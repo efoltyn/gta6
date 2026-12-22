@@ -1718,6 +1718,7 @@
     return true;
   };
   function damageChopper(dmg, quiet) {
+    if (CBZ.armyEyes && CBZ.armyEyes.air) CBZ.armyEyes.air.shot("police");       // (you fired at it: no more warnings)
     if (!chopper || chopper.downed || !(dmg > 0)) return;
     chopper.hp -= dmg;
     // quiet = the caller already stamped the impact at the exact hull point
@@ -2260,13 +2261,18 @@
     // firing envelope (chopperCanFire enforces maxFireDy, slant gunRange, depression).
     if (CBZ.cityChopperPaints && CBZ.cityChopperPaints() && !P.dead) {
       g.cityLastKnown = { x: P.pos.x, z: P.pos.z, t: CBZ.now };
+      // (a voice first, a burst beside you, then short ones; and it leaves you to the
+      // army's gunship when that is there: one rule, city/armyhunt.js air)
+      const ROE = CBZ.armyEyes && CBZ.armyEyes.air; if (ROE && stars >= 4) ROE.spot("police", chopper.pos);
       if (stars >= 4 && (!heliCrewOn() || crewHasAlive("Door Gunner"))) {
         chopper.shootCD -= dt;
         if (chopper.shootCD <= 0) {
           const muzzle = chopDoorMuzzle(P);
-          if (chopperCanFire(P, muzzle)) {
-            chopper.shootCD = 0.9 + rng() * 0.6;
+          if (chopperCanFire(P, muzzle) && (!ROE || ROE.may("gun", "police"))) {
             chopperFire(muzzle);
+            if (!(chopper._burst > 0)) chopper._burst = 2 + ((rng() * 2) | 0);
+            chopper._burst--;
+            chopper.shootCD = chopper._burst > 0 ? 0.22 : ROE ? ROE.gap("gun", "police") : 0.9 + rng() * 0.6;
           } else {
             chopper.shootCD = 0.25; // wait to descend into firing envelope
           }
@@ -2285,7 +2291,7 @@
     const rng3 = Math.hypot(from.x - P.pos.x, from.y - py, from.z - P.pos.z);
     const spread = Math.max(1.8, rng3 * 0.014);
     const ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread;
-    const hitP = Math.max(0.08, Math.min(0.42, 0.42 * (55 / Math.max(55, rng3))));
+    const hitP = Math.max(0.08, Math.min(0.42, 0.42 * (55 / Math.max(55, rng3)))) * (CBZ.armyEyes && CBZ.armyEyes.air ? CBZ.armyEyes.air.aim("police") : 1);
     const hitRoll = rng() < hitP;
     if (CBZ.tracer) CBZ.tracer(from, hitRoll ? { x: P.pos.x, y: py, z: P.pos.z } : { x: P.pos.x + ox, y: py, z: P.pos.z + oz },
       { muzzleScale: 1.2, hit: hitRoll, shooter: chopper, weapon: "carbine", targetActor: P });
@@ -3187,7 +3193,7 @@
       };
       _responding.push(car);
       if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
-      if (CBZ.sfxAt) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
+      if (CBZ.sfxAt && !armyThere()) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
     }
     if (info && (info.kind === "shot" || info.kind === "blast")) r.shotHit = true;
     r.seen = r.seen || !!seen;
@@ -3628,6 +3634,7 @@
   // mid-ragdoll → leave him to the world (corpse flow / normal response logic).
   function rbDetachCop(c) {
     c._post = null; c.sees = false; c.curTarget = null;
+    if (c._rbForce) { c._rbForce = false; if (!c.dead) forcePool = Math.min(POLICE_FORCE_MAX(), forcePool + 1); }   // back in the reserve; a dead man is not
     if (c.dead || (CBZ.body && CBZ.body.busy && CBZ.body.busy(c))) { c.retarget = 0.5; return; }
     LAW.discharge(c);                        // pooled off the street = out of the brain
     const i = CBZ.cityCops.indexOf(c); if (i >= 0) CBZ.cityCops.splice(i, 1);
@@ -3639,13 +3646,30 @@
   // stage the wall 120-200u DOWN THE ROAD the suspect is actually running —
   // snapped to the street's centre-line and kept out of the intersection box so
   // it reads as a deliberate wall, not parked cross-traffic.
-  function rbStage(stars) {
+  /* IT COMES FROM SOMEWHERE. Two cruisers and four officers used to stand up out
+     of nothing 120 to 200 m ahead of you, thirty seconds into any chase, and the
+     reserve never missed them. Now they are officers of the finite force (a wall
+     needs that many left, and gives back who lives), they need the time the drive
+     from the station takes, and nobody sees them arrive: where the near spot is in
+     front of your eyes the wall stands further down the road. */
+  // where the army is, the police turn their sirens off (city/armyhunt.js hush)
+  function armyThere() { return !!(CBZ.armyHunt && CBZ.armyHunt.hush && CBZ.armyHunt.hush()); }
+  function rbCanBe(x, z, stars, near) {
+    if (forcePool < (stars >= 4 ? 4 : 3)) return false;
+    // (in Frontier the office that answers for this town: src/frontier/law.js)
+    let st = null; try { st = CBZ.frontier && CBZ.frontier.lawStation ? CBZ.frontier.lawStation(CBZ.player.pos, stars) : null; } catch (e) {}
+    if (!st) st = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
+    if (st && Math.hypot(st.x - x, st.z - z) * 1.25 > (RB.run || 0) * 19) return false;      // still on the way
+    if (near && CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: x, y: 0, z: z }, { minDistance: 90 }); } catch (e) {} }
+    return true;
+  }
+  function rbStage(stars, D, near) {
     const A = arenaW(), P = CBZ.player;
     if (!A || !P || !P.driving || !P._vehicle || P._vehicle.dead || !A.xLines) return false;
     const car = P._vehicle;
     const dx = car.vx || 0, dz = car.vz || 0;
     if (Math.hypot(dx, dz) < 9) return false;          // only a suspect RUNNING gets a wall
-    const ROAD = A.ROAD || 9, D = 120 + rng() * 80;
+    const ROAD = A.ROAD || 9;
     let bx, bz, ux, uz;
     if (Math.abs(dx) >= Math.abs(dz)) {
       // running a cross-street (along x): same street, projected ahead
@@ -3670,6 +3694,7 @@
       if ((bz - P.pos.z) * s < 80) return false;
       bx = xl; ux = 0; uz = s;
     }
+    if (!rbCanBe(bx, bz, stars, near)) return false;
     const lx = -uz, lz = ux;                            // lateral, across the lane
     // ---- 2 cruisers, noses kissing mid-lane, the V pointed back at you ----
     for (let k = 0; k < 2; k++) {
@@ -3707,14 +3732,15 @@
         ? CBZ.cityPostStand(c, { x: c.pos.x, z: c.pos.z, fx: -ux, fz: -uz, kind: "roadblock", org: "police", verb: "roadblock", tag: "police:roadblock" })
         : { x: c.pos.x, z: c.pos.z, fx: -ux, fz: -uz, mount: null, mountT: 0 };
       drawGun(c, "post");
+      c._rbForce = true; forcePool--;                   // one of the finite force, on this road
       RB.cops.push(c);
     }
     RB.x = bx; RB.z = bz; RB.ux = ux; RB.uz = uz;
-    RB.state = 1; RB.age = 0; RB.flashT = 0;
+    RB.state = 1; RB.age = 0; RB.flashT = 0; RB.d0 = Math.hypot(P.pos.x - bx, P.pos.z - bz);
     // (CUT: the 📻 "wall it off" subtitle — police-net traffic the suspect
     // can't hear. The wall sells itself: the siren below, then a row of
     // light-bars strobing across the lane ahead of you.)
-    if (CBZ.sfxAt) CBZ.sfxAt("siren", RB.x, RB.z);
+    if (CBZ.sfxAt && !armyThere()) CBZ.sfxAt("siren", RB.x, RB.z);
     return true;
   }
   function rbAbort() {        // a half-staged wall is torn straight back down
@@ -3783,7 +3809,8 @@
   // cadence — runs on maintain's 1.1s beat. ONE wall citywide, ever.
   function rbMaintain(stars, P) {
     if (RB.state) return;
-    if (stars < 3) { RB.armed = false; return; }
+    if (stars < 3) { RB.armed = false; RB.run = 0; return; }
+    RB.run = (RB.run || 0) + 1.1;                       // how long they have been on the road for this
     if (!RB.armed) { RB.armed = true; RB.cd = 26 + rng() * 14; }   // first wall ~30s into a sustained chase
     if (!P || !P.driving || !P._vehicle || g.state !== "playing") return;
     // A WALL IS AN ORDER, AND SOMEBODY HAS TO GIVE IT. Closing a public road is
@@ -3793,7 +3820,7 @@
     // moment the next NCO reaches the street.
     if (!forceHas("roadblock")) return;
     RB.cd -= 1.1;
-    if (RB.cd <= 0 && !rbStage(stars)) RB.cd = 7;       // bad geometry (off-grid/edge) — retry shortly
+    if (RB.cd <= 0 && !rbStage(stars, 120 + rng() * 80, true) && !rbStage(stars, 250 + rng() * 50, false)) RB.cd = 7;       // bad geometry (off-grid/edge) — retry shortly
   }
   // per-frame while a wall exists: flash the bars, keep colliders honest,
   // hand a hot ram to the crash pass, and pull the trigger on teardown.
@@ -3813,7 +3840,7 @@
     // wall, or the wall went stale — pack up and roll out
     const pdx = P.pos.x - RB.x, pdz = P.pos.z - RB.z, pd = Math.hypot(pdx, pdz);
     const past = (pdx * RB.ux + pdz * RB.uz) > 26;
-    if (stars < 3 || P.dead || pd > 230 || past || (!P.driving && pd > 60) || RB.age > 60 || g.state !== "playing") rbTeardown();
+    if (stars < 3 || P.dead || pd > Math.max(230, (RB.d0 || 0) + 45) || past || (!P.driving && pd > 60) || RB.age > 60 || g.state !== "playing") rbTeardown();
   }
   // full reset (mode teardown): pooled rigs disposed. Posted
   // officers live in CBZ.cityCops, so clearCityCops' own loop disposes them.
@@ -4216,7 +4243,7 @@
         // so. The wanted level sets the ROE; being FIRED UPON (cityHurtCop
         // stamps a 15 s force-wide window and a per-cop memory) or 4+ stars
         // skip the ladder. The Chief holding the stand-down order is still the
-        // gate: arrestFirst() false = the department goes hard from 2 stars.
+        // gate: arrestFirst() false = the ladder may end in a bullet from the first star.
         const firedUpon = isPlayer && ((CBZ.now - (g._copsFiredUponT || -1e9)) < 15000 ||
           (c._firedUponT != null && (copClock - c._firedUponT) < 25));
         const roe = LAW.roe(c, tgt, isPlayer, stars, firedUpon, arrestFirst());
@@ -4304,6 +4331,7 @@
         // only advance on trigger frames and a cop would appear to "snap" onto
         // a target he had actually been tracking for a second.
         if (M && M.aimTick && c.sees) M.aimTick(c, tgt, dt);
+        if (isPlayer) c._eyeT = c.sees ? (c._eyeT || 0) + dt : 0;      // how long he has had you, without a break (clean)
         // THE SHOOTER TOKEN — the anti-chaos, applied to the police too. Six
         // responding units used to unload simultaneously the instant they had a
         // line; at most two (three for a SWAT stack) hold fire authority on one
@@ -4370,6 +4398,9 @@
             continue;
           }
         }
+
+        // the army is coming: he closes the street and waits for it (ring)
+        if (isPlayer && wantShoot && ring(c, dx, dz, dist, dt, near)) continue;
 
         // taking cover: sidestep perpendicular to the target, then peek back out
         // (shared cover-peek cycle — systems/aitactics.js)
@@ -4477,6 +4508,7 @@
           }
         }
         c.sees = false;
+        if (!c.npcSearch && g.cityLastKnown) { const rx = g.cityLastKnown.x - c.pos.x, rz = g.cityLastKnown.z - c.pos.z; if (ring(c, rx, rz, Math.hypot(rx, rz), dt, near)) continue; }
         if (!c.searchGoal && g.cityLastKnown && !c.npcSearch) c.searchGoal = { x: g.cityLastKnown.x, z: g.cityLastKnown.z };
         const step = AT.searchTick(c, dt, { sweepRadMin: 6, sweepRadMax: 16, reachR: 3, rng });
         if (step) stepTo(c, step.x, step.z, c.baseSpeed * (step.sweeping ? 0.7 : 1), dt, near);
@@ -4796,11 +4828,95 @@
   const _copWP = { x: 0, y: 0, z: 0 };   // where an officer's round lands on a ped (reused)
   // fireAt(c, tgt, dist, dt) — dt is optional and only used by the competence
   // layer (systems/combat_iq.js). Returns true if a round actually left the gun.
+  /* TWENTY GUNS ROUND ONE MAN. Every one of them hit: 280 health a second at five
+     stars, a man on foot had less than a second once they were all there, and no
+     care in the world helped him. They all shoot, and it is loud round him; but a
+     clean shot past the others is had by two or three at a time, and they take
+     turns at it (a turn is a few seconds, then he lets somebody else). From four
+     stars on; a car is a bigger thing to hit. Below that there are few enough. */
+  const TURN = [], TURN_T = 3000, IDLE_T = 900, REST_T = 9000;      // ms
+  let turnEnd = -1e9;                   // when the last turn was over: from the ring nobody takes the next one for GAP_T (your moment to run)
+  const GAP_T = 1100;
+  let turnAsked = -1e9;                 // when somebody was last told "not now" (two lone officers do not wait for anybody)
+  function fireTurn(c) {
+    const stars = g.wanted | 0, P = CBZ.player; if (stars < 4) return true;
+    const now = CBZ.now || 0, wait = ringed();
+    // (the army has it: from the ring one at a time; and where its soldiers are, nobody, unless you come at them)
+    if (wait && CBZ.armyHunt.near() > 0 && P && P.pos && c.pos && Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) > 10) return false;
+    // (he has had you for four seconds and you do not move: they have the range, and nobody waits for anybody)
+    const still = wait && (c._eyeT || 0) > 4 && (P.speed || 0) < 0.6;
+    const cap = wait ? (still ? 3 : 1) : (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
+    for (let i = TURN.length - 1; i >= 0; i--) { const q = TURN[i]; if (q.c.dead || now - q.t > IDLE_T || now < q.t || now - q.from > TURN_T) { q.c._turnRest = now - turnAsked < 1500 && now >= turnAsked ? now + REST_T : 0; turnEnd = now; TURN.splice(i, 1); } }
+    for (let i = 0; i < TURN.length; i++) if (TURN[i].c === c) { TURN[i].t = now; return true; }
+    if (wait && !still && now - turnEnd < GAP_T && now >= turnEnd) return false;
+    if ((c._turnRest || 0) > now && now - turnAsked < 1500) return false;
+    if (TURN.length >= cap) { turnAsked = now; return false; }
+    TURN.push({ c: c, t: now, from: now }); return true;
+  }
+  CBZ.cityFireTurn = fireTurn;
+  /* AND A CLEAN SHOT IS NOT EVERY SHOT. The skill table (systems/combat_iq.js)
+     knows how far off you are and whether you run; it does not know that you came
+     round the corner this very moment, that half of you is behind it, or that it is
+     dark. From four stars on, on foot, that counts: the first rounds go past you
+     and are the warning. 1 = you stand in the open in daylight. */
+  const BREATH = 1.4;                   // s he must have had you before one can hit (half of it at arm's length)
+  function clean(c, dist) {
+    const P = CBZ.player; if ((g.wanted | 0) < 4 || !P || P.driving) return 1;
+    if (c._eyeT != null && c._eyeT < (dist > 5 ? BREATH : BREATH / 2)) return 0;
+    let k = 1; const L = CBZ.clearLineOfFire;
+    if (L && dist > 1.6) {
+      const nx = (P.pos.z - c.pos.z) / dist * 0.42, nz = -(P.pos.x - c.pos.x) / dist * 0.42, ey = (c.pos.y || 0) + 1.4, py = P.pos.y || 0; let hid = 0;
+      if (!L(c.pos.x, ey, c.pos.z, P.pos.x + nx, py + 1.25, P.pos.z + nz)) hid++;
+      if (!L(c.pos.x, ey, c.pos.z, P.pos.x - nx, py + 1.25, P.pos.z - nz)) hid++;
+      if (!L(c.pos.x, ey, c.pos.z, P.pos.x, py + 0.45, P.pos.z)) hid++;
+      k = [1, 0.5, 0.28, 0.15][hid];
+    }
+    if ((P.speed || 0) > 3.4) k *= 0.45;                                  // (a man running, at twenty metres, off the shoulder)
+    else if (P.crouch && dist > 10) k *= 0.75;
+    if (!(CBZ.cityChopperPaints && CBZ.cityChopperPaints()) && !(CBZ.armyEyes && CBZ.armyEyes.light && CBZ.armyEyes.light()) && CBZ.lightAt) { const l = +CBZ.lightAt(P.pos.x, P.pos.z); if (l >= 0) k *= 0.4 + 0.6 * Math.min(1, l); }
+    return k;
+  }
+  /* THE RING. When the army is on its way for you the police stop storming: they
+     shut the streets round the place you were last seen, keep their guns on it and
+     wait. Two of them follow you, one corner at a time, so that you are never alone;
+     the others stand where they are, twenty to forty metres off, and shoot when you
+     show yourself. They used to come round every corner at once, and a man who did
+     everything right was dead after a minute, before a single soldier was there. */
+  const SHUT_IN = 20, SHUT_OUT = 40, PAIR = [], CORNER_T = 5, PAIR_IN = 13, REACH = 27;      // (a rifleman among them reaches 30 m)
+  function ringed() { const P = CBZ.player, A = CBZ.armyHunt; return (g.wanted | 0) >= 5 && !!P && !P.driving && !!(A && A.coming && A.coming()); }
+  let pairAt = -1;
+  function pairOf(c) {
+    if (copClock - pairAt > 0.5 || copClock < pairAt) {
+      pairAt = copClock; const K = g.cityLastKnown || CBZ.player.pos, L = CBZ.cityCops, d = (q) => Math.hypot(q.pos.x - K.x, q.pos.z - K.z);
+      for (let i = PAIR.length - 1; i >= 0; i--) { const q = PAIR[i]; if (q.dead || q.ko > 0 || L.indexOf(q) < 0 || d(q) > 60) PAIR.splice(i, 1); }
+      while (PAIR.length < 2) { let best = null, bd = 60; for (let i = 0; i < L.length; i++) { const q = L[i]; if (!q || q.dead || q.ko > 0 || q.ambient || q._rbForce || q.inCar || PAIR.indexOf(q) >= 0) continue; const e = d(q); if (e < bd) { bd = e; best = q; } } if (!best) break; PAIR.push(best); }
+    }
+    return PAIR.indexOf(c);
+  }
+  function ring(c, dx, dz, dist, dt, near) {
+    if (!ringed()) return false;
+    const n = pairOf(c);
+    if (n >= 0) {
+      // (the two who follow: the first goes round the corner, the second when he is there)
+      // and they keep their distance: they are there to see where you are, not to take
+      // you at arm's length (most of what he lost he lost between five and twelve metres)
+      if (c.sees) { c._cornerT = 0; if (dist < PAIR_IN) stepTo(c, -dx, -dz, c.baseSpeed * 0.5, dt, near); else if (dist > REACH) stepTo(c, dx, dz, c.baseSpeed, dt, near); else holdFace(c, dx, dz, dt, near); return true; }
+      c._cornerT = (c._cornerT || 0) + dt;
+      if (c._cornerT > CORNER_T * (1 + n)) return false;
+      holdFace(c, dx, dz, dt, near); return true;
+    }
+    if (dist > SHUT_OUT) stepTo(c, dx, dz, c.baseSpeed, dt, near);
+    else if (dist < SHUT_IN && !c.sees) stepTo(c, -dx, -dz, c.baseSpeed * 0.7, dt, near);
+    else holdFace(c, dx, dz, dt, near);
+    return true;
+  }
   function fireAt(c, tgt, dist, dt) {
     // A MAN IN CUFFS IS NOT SHOT (systems/cuffedplayer.js): his hands are
     // behind his back. Officers hold fire and walk him; if he runs, the lone
     // escort's chase (systems/arrest.js) takes him down, not a round.
     if (tgt && tgt.isPlayer && CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) { c.shootCD = Math.max(c.shootCD || 0, 0.5); return false; }
+    // NOR ONE WITH HIS HANDS UP (city/wayout.js): the gun stays on him, silent
+    if (tgt && tgt.isPlayer && !tgt.netKind && CBZ.cityHandsUp && CBZ.cityHandsUp()) { c.shootCD = Math.max(c.shootCD || 0, 0.3); if (CBZ.actorAimAt) CBZ.actorAimAt(c, tgt); return false; }
     // HOSTAGE DETERRENCE: regular officers & SWAT hold fire when the player
     // holds a live hostage; only a sniper can take the precision shot.
     if (CBZ.cityHostageDeters && CBZ.cityHostageDeters(c, tgt)) {
@@ -4849,7 +4965,7 @@
     // in the target, or goes past and lands behind it)
     const hitP = _shot ? _shot.hit
       : Math.max(0.18, 0.85 - dist * 0.02 - (tgt.isPlayer && CBZ.player.sprint ? 0.18 : 0));
-    const hitRoll = rng() < hitP;
+    const hitRoll = rng() < hitP * (tgt.isPlayer && !tgt.netKind ? clean(c, dist) : 1) && (!tgt.isPlayer || !!tgt.netKind || fireTurn(c));
     const cw = c.weapon || (c.swat ? "smg" : "sidearm");
     if (CBZ.tracer) CBZ.tracer(from, { x: tgt.pos.x, y: ty, z: tgt.pos.z }, { muzzleScale: c.swat ? 1.15 : 0.95, hit: hitRoll, shooter: c, weapon: cw, targetActor: tgt.isPlayer ? CBZ.player : tgt });
     // distance to the LISTENER (the player), not to the cop's target

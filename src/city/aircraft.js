@@ -574,7 +574,7 @@
         const waterMul = onWater ? 0.52 : 1.0;
         const incMul = 0.55 + 0.45 * cosInc;
         poolMat.color.setHex(onWater ? 0xd2e7ff : (opts.poolColor || 0xeaf3ff));
-        poolMat.opacity = (0.075 + 0.035 * overcast + nightCurve * 0.42) * waterMul * incMul;
+        poolMat.opacity = (0.075 + 0.035 * overcast + nightCurve * 0.24) * waterMul * incMul;
         pool.visible = poolMat.opacity > 0.015;
 
         // 3) Directional belly-gimbal lens glare sprite
@@ -600,9 +600,12 @@
 
         // 4) Real 3D xenon illumination on street/cars/buildings at dusk & night
         if (night > 0.15) {
-          light.position.copy(_slHitPos).addScaledVector(_slHitNorm, 2.5);
-          light.distance = Math.max(18, Math.min(34, spotR * 3.1));
-          light.intensity = Math.pow(night, 1.3) * 2.1 * (onWater ? 0.55 : 1.0);
+          // (5.5 m back up the beam: at 2.5 m it hung over the head of whoever stood in
+          // it, and wall, ground and he himself were one white patch: page, midnight.
+          // At the spot it is a little over half as bright now, and even across it.)
+          light.position.copy(_slHitPos).addScaledVector(_slDir, -5.5);
+          light.distance = Math.max(22, Math.min(38, spotR * 3.4));
+          light.intensity = Math.pow(night, 1.3) * 4.0 * (onWater ? 0.55 : 1.0);
           light.visible = light.intensity > 0.04;
         } else {
           light.intensity = 0;
@@ -1573,6 +1576,7 @@
       if (!j || j.downed || !j.pos) continue;
       if (cb(j, lockSeekFor(j), j.pos.x, j.pos.y, j.pos.z, craftRadius(j, 3.2), "aircraft") === false) return;
     }
+    for (let i = 0; i < EXTRA.length; i++) { const c = EXTRA[i]; if (!c.downed && cb(c, lockSeekFor(c), c.pos.x, c.pos.y, c.pos.z, c.radius || 4, "aircraft") === false) return; }
   };
 
   /* ==========================================================================
@@ -2953,6 +2957,9 @@
   // dir must be normalized. Which craft the ray struck is remembered so the
   // cityAircraftDamage call that immediately follows lands on the right frame.
   let lastRayCraft = null;
+  // whatever else of theirs is up there (city/armydrone.js): { pos, radius, downed, hurt(dmg) }
+  const EXTRA = CBZ.cityAirExtras || (CBZ.cityAirExtras = []);
+  CBZ.cityAirWreck = wreckImpact;
   CBZ.cityAircraftRayTest = function (ox, oy, oz, dx, dy, dz, range) {
     let best = null, bestT = Infinity, bestCraft = null;
     const test = function (craft, rad) {
@@ -2967,6 +2974,7 @@
     };
     test(heli, craftRadius(heli, 3.6));
     for (let i = 0; i < jets.length; i++) test(jets[i], craftRadius(jets[i], 3.2));
+    for (let i = 0; i < EXTRA.length; i++) test(EXTRA[i], EXTRA[i].radius || 4);
     lastRayCraft = bestCraft;
     return best;
   };
@@ -2974,8 +2982,9 @@
     // route to whatever the ray test just struck; the gunship stays the default
     // (splash callers and older paths never ray-tested first).
     const c = lastRayCraft;
+    if (CBZ.armyEyes && CBZ.armyEyes.air) CBZ.armyEyes.air.shot();                // you fired at them
     if (c && c !== heli) {
-      if (jets.indexOf(c) >= 0) damageJet(c, dmg);
+      if (jets.indexOf(c) >= 0) damageJet(c, dmg); else if (c.hurt && EXTRA.indexOf(c) >= 0) c.hurt(dmg);
       return;   // the ray hit a jet (possibly gone by now) — never misroute to the heli
     }
     damageHeli(dmg, fromX, fromZ);
@@ -2993,6 +3002,8 @@
       const dx = j.pos.x - x, dy = j.pos.y - y, dz = j.pos.z - z;
       if (dx * dx + dy * dy + dz * dz <= radius * radius) { damageJet(j, dmg); any = true; }
     }
+    for (let i = EXTRA.length - 1; i >= 0; i--) { const c = EXTRA[i]; if (c.downed) continue; const dx = c.pos.x - x, dy = c.pos.y - y, dz = c.pos.z - z; if (dx * dx + dy * dy + dz * dz <= radius * radius) { c.hurt(dmg); any = true; } }
+    if (any && CBZ.armyEyes && CBZ.armyEyes.air) CBZ.armyEyes.air.shot();         // (a rocket beside it is a shot at it)
     return any;
   };
 
@@ -3298,8 +3309,12 @@
     // stops tracking.
     const P = player();
     const optics = !crewLost(heli, "Weapons Systems Officer");
-    const tgtx = optics ? (P ? P.pos.x : cx) : (heli.searchlight ? heli.searchlight.aimX : heli.pool.position.x);
-    const tgtz = optics ? (P ? P.pos.z : cz) : (heli.searchlight ? heli.searchlight.aimZ : heli.pool.position.z);
+    // THE LIGHT SEARCHES (city/armyhunt.js): it is on you while one of them has
+    // you in sight, else it goes round the place you were last seen. It used to
+    // follow you wherever you were, seen or not.
+    const EY = CBZ.armyEyes, seek = optics && EY ? EY.beam(heli.pos, dt) : null;
+    const tgtx = seek ? seek.x : optics ? (P ? P.pos.x : cx) : (heli.searchlight ? heli.searchlight.aimX : heli.pool.position.x);
+    const tgtz = seek ? seek.z : optics ? (P ? P.pos.z : cz) : (heli.searchlight ? heli.searchlight.aimZ : heli.pool.position.z);
     if (heli.searchlight) {
       if (playerFastAir) {
         heli.searchlight.setVisible(false);
@@ -3346,14 +3361,17 @@
       crewHasAlive(heli, "Door Gunner") || crewHasAlive(heli, "Weapons Systems Officer");
     const wsoUp = !crewLost(heli, "Weapons Systems Officer");
     heli.gunCD -= dt;
-    if (gunnerUp && canFireGun) {
+    const has = !EY || EY.sees();                      // (nobody shoots at a man nobody sees)
+    // (what it may fire at whom, and how often: one rule, city/armyhunt.js air)
+    const ROE = EY && EY.air;
+    if (gunnerUp && canFireGun && has && (!ROE || ROE.may("gun"))) {
       if (heli.burst == null || heli.burst <= 0) {
         if (heli.gunCD <= 0) { heli.burst = 3 + ((rng() * 2) | 0); }   // 3–4 rounds
       }
       if (heli.burst > 0 && heli.gunCD <= 0) {
         heli.burst--;
-        heli.gunCD = heli.burst > 0 ? (0.1 + rng() * 0.06) : (0.85 + rng() * 0.7);
         heliGun(P);
+        heli.gunCD = heli.burst > 0 ? (0.1 + rng() * 0.06) : ROE ? ROE.gap("gun") : (0.85 + rng() * 0.7);
       }
     } else if (heli.burst > 0) {
       heli.burst = 0;   // lost firing envelope mid-burst → hold fire
@@ -3361,8 +3379,8 @@
     // missiles: only at 5 stars, on a long cooldown, inside tactical attack envelope
     if (stars >= JET_STAR && wsoUp) {
       heli.missileCD -= dt;
-      if (heli.missileCD <= 0 && (painted || onTarget) && canFireMissile) {
-        heli.missileCD = 4.5 + rng() * 2.5;
+      if (heli.missileCD <= 0 && has && (painted || onTarget) && canFireMissile && (!ROE || ROE.may("missile"))) {
+        heli.missileCD = ROE ? ROE.gap("missile") : 4.5 + rng() * 2.5;
         const side = rng() < 0.5 ? -1.5 : 1.5;
         // launch from a wing pod, lead the target a touch toward last-known
         const t = aimPoint();
@@ -3423,7 +3441,8 @@
     // nor phantom-misses one it can plainly see from above). LOS is to the player's
     // real position (the lead only nudges the visible tracer + hit roll).
     if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(from.x, from.y, from.z, P.pos.x, py, P.pos.z)) return;
-    const hitP = Math.max(0.10, Math.min(0.55, 0.55 * (60 / Math.max(60, rng3))));
+    const ROE = CBZ.armyEyes && CBZ.armyEyes.air;
+    const hitP = Math.max(0.10, Math.min(0.55, 0.55 * (60 / Math.max(60, rng3)))) * (ROE ? ROE.aim() : 1);
     const hitRoll = rng() < hitP;
     // a hit is drawn into you (sparks off your car or your airframe), a miss
     // is the dispersed round walking the street round you; the chin gun's
@@ -3833,7 +3852,8 @@
         j.group.rotation.z = Math.max(-0.42, Math.min(0.42, angleDelta(j.group.rotation.y, Math.atan2(j.target.x - j.pos.x, j.target.z - j.pos.z)) * -0.8));
         plume(j, 0.95);
         if (j.phase === "inbound" && d < 105) { j.phase = "attack"; j.phaseT = 0; }
-        if (j.phase === "attack" && d < 68) fireJet(j, false);
+        // (at a man in the street it comes over low and loud, and drops nothing: city/armyhunt.js air)
+        if (j.phase === "attack" && d < 68 && (!CBZ.armyEyes || !CBZ.armyEyes.air || CBZ.armyEyes.air.may("missile"))) fireJet(j, false);
         if (j.phase === "attack" && ((j.fired && j.phaseT > 2.6) || j.phaseT > 9)) { j.phase = "egress"; j.phaseT = 0; }
       } else if (j.phase === "egress") {
         j.speed += (JET_SPEED - j.speed) * Math.min(1, dt); fly(j, j.speed);

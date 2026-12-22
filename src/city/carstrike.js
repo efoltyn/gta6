@@ -663,7 +663,7 @@
     // A body riding ON TOP of this car (hood, roof) or INSIDE its pickup bed
     // is a passenger/surfer, never a pedestrian being struck by the bumper.
     if (actor._rideCar === car) return null;
-    if (CBZ.player && actor.pos === CBZ.player.pos && CBZ.player._rideCar === car) return null;
+    if (CBZ.player && actor.pos === CBZ.player.pos && (CBZ.player._rideCar === car || CBZ.player._atGun === car)) return null;
     const S = quickShape(car);                     // detection never pays for mesh sampling
     poseOf(car, _hp, 0);
     const ay = actor.pos.y || 0;

@@ -143,6 +143,7 @@ export function makeWorld(o) {
   const _o = {};
   function move(p, dt) {
     if (p.dead || p.inCar || p._npcAttached || p.ko > 0) return;
+    if (typeof fights !== "undefined" && fights.holds.some((S) => !S.done && S.t === p && S.phase !== "approach")) return;      // (somebody has him by the arm: city/peds.js leaves a held body to systems/verbs.js)
     const M = CBZ.moves, m = M.motor(p);
     if ((p.staffPost || p.vendor)) { M.step(m, p.pos, p.group.rotation.y, p.pos.x, p.pos.z, { speed: 0, stop: 0.3 }, dt); p.speed = 0; feet(p); return; }
     if (p.moveOrder && p.moveOrder.t > 0 && CBZ.now - p.moveOrder.t > 500) p.moveOrder = null;
@@ -238,7 +239,7 @@ export function makeWorld(o) {
   const PZ = CBZ.presidency;
   Object.assign(PZ, { seat: () => (seat.on ? { id: "republic", kind: "country", rec: {} } : null), current: () => (seat.on ? { kind: "player", seatId: "republic", sid: "player", ped: null, name: "You" } : seat.npc ? { kind: "npc", ped: seat.npc, seatId: "republic", sid: "x1", name: seat.npc.name } : { kind: "vacant" }), site: () => site, lockdown: () => ({ active: seat.lock }), emit(k, p) { (seat.bus[k] || []).forEach((f) => f(p)); }, on(k, f) { (seat.bus[k] = seat.bus[k] || []).push(f); }, onAssassinated() {}, serves: () => null });
   // the office and the staff keep no people of their own in this check
-  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 42.5, 99.97];
+  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 42.4, 42.5, 99.97];
   for (let i = upd.length - 1; i >= 0; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1);
   const onUpd0 = (o0, fn) => upd.push({ o: o0, fn, i: upd.length });
   // of the office file only the walk through the house (its walkers) runs
@@ -257,6 +258,37 @@ export function makeWorld(o) {
     onUpd0(33.9, (dt) => { for (const p of CBZ.cityPeds) if (p.ko > 0) p.ko = Math.max(0, p.ko - dt); });
   }
   const crowdBits = { news: [], voice: null, rec: null };
+  /* THE STORM (o.storm, with o.crowd): the real city/president_storm.js, and what it asks of files that are not here. STAND-INS, all of them: a shot
+     (a line of sight through the house's own walls, 34 each, his own rounds counted down; a guard hits with every second one, twice a second,
+     somebody who picked the gun up from the floor with every fourth: in the page, 2026-12-22, seventeen of the crowd died in the house and none of the guards), a fist (9 a blow at arm's length; at
+     nothing left he lies there, he does not die), a gun on the floor, and two men holding a third (systems/verbs.js: here a rope between two bodies). */
+  const fights = { shots: 0, blows: 0, killed: [], ko: 0, holds: [] };
+  function stormBits(loadNew) {
+    KEEP.push(34.6, 39.3, 39.31, 91);
+    const _h = {}, los = (ax, ay, az, bx, by, bz) => { const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz) || 1; return !CBZ.rayColliders(ax, ay, az, dx / L, dy / L, dz / L, Math.max(0, L - 0.35), _h, { any: true }); };
+    CBZ.clearLineOfFire = los; const drops = CBZ.cityDrops = [];
+    CBZ.cityDropWeapon = (x, z, weapon, ammo, op) => { drops.push({ x, z, y: (op && op.y) || 0, weapon, ammo }); return true; };
+    CBZ.cityNearestDrop = (x, z, r, op) => { let b = -1, bd = r; for (let i = 0; i < drops.length; i++) { const d = drops[i]; if (d.gone || Math.abs(d.y - ((op && op.y) || 0)) > 1.5 || (d._claimedBy && d._claimedBy !== (op && op.ped) && !d._claimedBy.dead)) continue; const e = Math.hypot(d.x - x, d.z - z); if (e < bd) { bd = e; b = i; } } return b; };
+    CBZ.cityPedTakeDrop = (p, i, cb) => { const d = drops[i]; if (!d || d.gone) return; d.gone = true; p.armed = true; p.weapon = d.weapon; p.ammo = Math.max(1, d.ammo | 0); if (cb) cb(p); };
+    const kill0 = CBZ.cityKillPed; CBZ.cityKillPed = (p, imp, cause) => { if (!p || p.dead) return; p._vt = { by: imp && imp.attacker, cause }; if (p.armed) { CBZ.cityDropWeapon(p.pos.x, p.pos.z, p.weapon, p.ammo, { y: p.pos.y }); p.armed = false; } fights.killed.push({ t: +T.toFixed(1), who: p._stormer ? "crowd" : p._protUnit || p._protRole ? "guard" : p.job || "?", by: imp && imp.attacker && (imp.attacker._stormer ? "crowd" : imp.attacker.isPlayer ? "him" : "guard"), cause }); kill0(p); };
+    const hurt = (a, t, n, gun) => {
+      if (t === PA) { P.hp -= n; if (P.hp <= 0 && !P.dead) { P.dead = true; P._deathCause = gun ? "killed in the street" : "beaten in the street"; } return; }
+      t.mem = a; t.hp -= n; if (t.hp <= 0) { if (gun) CBZ.cityKillPed(t, { attacker: a }, "shot"); else { t.hp = 12; t.ko = 14; fights.ko++; if (t.armed) { CBZ.cityDropWeapon(t.pos.x, t.pos.z, t.weapon, t.ammo, { y: t.pos.y }); t.armed = false; } t.rage = null; } return; }
+      if (!t.rage && !t._st) { t.rage = a; t.state = "fight"; }
+    };
+    CBZ.onUpdate(34.6, (dt) => { for (const p of CBZ.cityPeds.slice()) {
+      if (p.ko > 0) p.ko = Math.max(0, p.ko - dt); const t = p.rage; if (p.dead || p.ko > 0 || !t || t.dead || p.state !== "fight" || t.pos === undefined) continue;
+      p._fcd = (p._fcd || 0) - dt; const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z), level = Math.abs(t.pos.y - p.pos.y) < 2.4; const hands = t._mob && !t.armed && !t._stormIn && !p._stormer && !(t._stormer && p.hp < p.maxHp * 0.4);
+      if (p.armed && p.ammo > 0 && !hands) { if (d < 26 && level && p._fcd <= 0 && los(p.pos.x, p.pos.y + 1.4, p.pos.z, t.pos.x, t.pos.y + 1.2, t.pos.z)) { p._fcd = p._stormer ? 0.9 : 0.5; p.ammo--; fights.shots++; if (ctx.Math.random() < (p._stormer ? (d < 8 ? 0.3 : 0.15) : d < 8 ? 0.6 : 0.4)) hurt(p, t, 34, true); if (p.ammo <= 0) p.armed = false; } continue; }
+      if (d < 1.5 && level) { if (p._fcd <= 0) { p._fcd = 1; fights.blows++; hurt(p, t, 9, false); } } else if (!hands) p.moveOrder = Object.assign(p.moveOrder || {}, { x: t.pos.x, z: t.pos.z, speed: 3.6, stop: 1.1, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: CBZ.now });
+    } });
+    const V = CBZ.verbs = CBZ.verbs || {}, feetAt = (q, y) => { const g0 = CBZ.groundAt(q.x, q.z, y + 0.45); if (isFinite(g0)) q.y = g0; };
+    Object.assign(V, { playerActor: () => PA, isPlayer: (a) => a === PA || a === P, strike: () => true, assist: (a, S) => { S.b = a; return {}; }, unassist() {},
+      escort(a, t, op) { if (!a || a.dead || !t || t.dead) return null; const S = { verb: "escort", def: {}, a, t, opts: op || {}, phase: "approach", work: 0.62, done: false, at: T }; fights.holds.push(S); return S; },
+      release(S) { S.done = true; }, walk(S, S2, x, z, v, dt, face) { const q = S.a.pos, dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz), k = Math.min(d, v * dt); if (d > 0.01) { q.x += dx / d * k; q.z += dz / d * k; feetAt(q, q.y); } S.a.group.rotation.y = face; S.yaw = face; return d; } });
+    CBZ.onUpdate(91, () => { for (const S of fights.holds) { if (S.done) continue; if (S.phase === "approach") { const q = S.a.pos, t = S.t.pos; if (Math.hypot(q.x - t.x, q.z - t.z) < 1.1) { S.phase = "hold"; S.yaw = Math.atan2(t.x - q.x, t.z - q.z); } else { const d = Math.hypot(t.x - q.x, t.z - q.z); q.x += (t.x - q.x) / d * 0.06; q.z += (t.z - q.z) / d * 0.06; } continue; } const t = S.t.pos, x = S.a.pos.x + Math.sin(S.yaw) * S.work, z = S.a.pos.z + Math.cos(S.yaw) * S.work; t.x += (x - t.x) * 0.4; t.z += (z - t.z) * 0.4; feetAt(t, Math.max(t.y, S.a.pos.y)); } });
+    loadNew("src/city/president_storm.js");
+  }
   if (o.crowd) {
     CBZ.deviceClass = phone ? "phone" : "desktop";          // (config.js has its own idea of this machine)
     KEEP.push(38.788, 38.792, 38.9);
@@ -273,7 +305,8 @@ export function makeWorld(o) {
     CBZ.cityStreetShot = () => true; CBZ.bodyWound = () => {};
     CBZ.crowdVoiceAt = (x, z, op) => { crowdBits.voice = Object.assign({ t: T }, op); return true; };
     const loadNew = (rel) => { const n = upd.length; load(rel); for (let i = upd.length - 1; i >= n; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1); };
-    quiet(() => { for (const rel of ["src/systems/pushables.js", "src/entities/crowdstore.js", "src/city/perimeter.js", "src/city/politics.js", "src/city/mob.js", "src/city/president_public.js"]) loadNew(rel); });
+    quiet(() => { for (const rel of ["src/systems/pushables.js", "src/entities/crowdstore.js", "src/city/perimeter.js", "src/city/politics.js", "src/city/mob.js", "src/city/president_public.js"].concat(o.rivals ? ["src/city/address.js"] : [])) loadNew(rel); });
+    if (o.storm) stormBits(loadNew);
   } else CBZ.perimeter = { pen: () => (o.pen ? { officers: o.pen } : null), penOpen: () => W.pen };
 
   // ================================================================ THE LOG
@@ -326,7 +359,7 @@ export function makeWorld(o) {
   const byOrder = (a, b) => a.o - b.o || a.i - b.i;
   const W = {
     CBZ, THREE, ctx, P, PA, site, S, city, seat, said, phoneLines, errors, events, guards, blocks, day: 3, dt: 1 / 20, scene: "boot", logging: false, minted: 0, gone: 0, teleports: 0, unseenMoves: [], plans: [], mints: [], pen: false, sees, lens, drive, by: {}, cpu: 0, frames: 0, SEATS, doorOf, crowd: crowdBits, floored,
-    get T() { return T; }, _upd: upd,
+    get T() { return T; }, _upd: upd, fights,
     det() { const d = CBZ.protection.get("off_republic"); return d ? d.memberPedRefs.filter((q) => q && !q.dead) : []; },
     look(yaw, pitch) { CBZ.cam.yaw = yaw; if (pitch != null) CBZ.cam.pitch = pitch; }, lookAt(x, z) { CBZ.cam.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); },
     tick() {
