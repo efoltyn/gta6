@@ -94,7 +94,7 @@
     },
     /* WHAT THEY DO NEXT. s: { t (s in this state), n, down (how many of them),
        hard, d, front (they are ahead of him), fast (he is running), seen, lostT, lit, litT, gun, cop, crowd, off (indoors or in a
-       car), offT, lamped (s of your beam on them), score, beaten } */
+       car), offT, lamped (s of your beam on them), score, lowT (s it has been too low), beaten } */
     next: function (st, s) {
       if (st === "take") return null;                      // (it is done; the rest is you lying there)
       if (s.day) return ["done", "morning"];
@@ -121,7 +121,7 @@
       }
       if (st === "follow") {
         if (s.lamped > 0.6) return s.hard || s.n > 2 ? ["close", "seen: now or never"] : ["scatter", "a light in their faces"];
-        if (s.score < 0.36) return ["scatter", "not worth it"];
+        if (s.lowT > 4) return ["scatter", "not worth it"];     // (people about for a moment is not people about)
         if (s.t > 6 && s.lit < DARK && s.crowd < 2 && s.d < 22) return ["close", "dark enough"];
         return s.t > 60 ? ["scatter", "no good place"] : null;
       }
@@ -216,7 +216,7 @@
   }
 
   /* ================================================================ WHAT THEY SEE OF YOU */
-  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, fast: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, beaten: false, day: false,
+  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, fast: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, lowT: 0, beaten: false, day: false,
     cash: 0, shows: 0, alone: true, limp: false, tired: 0, rough: 0.5, level: 0, indoors: false, driving: false, child: false };
   let lastCash = null, showT = 0;
   function childPlayer(P) { return !!((CBZ.cityIsChild && CBZ.cityIsChild(P)) || (CBZ.charIsChild && CBZ.playerChar && CBZ.charIsChild(CBZ.playerChar))); }
@@ -249,6 +249,8 @@
     S.score = rules.mark(S).score;
     S.day = !nightOn();
   }
+  // how fast you are really going over the ground, whatever is moving you
+  function pace(P) { return P._nVx == null || stillT > 0.3 ? 0 : hyp(P._nVx, P._nVz); }
   // can this man make you out where you stand? (systems/nightsight.js: 34 m in
   // the light, a fifth of that in the black; four metres is close enough to hear)
   function sees(p, P) {
@@ -257,7 +259,7 @@
     const k = CBZ.nightTrack ? Math.max(0, (CBZ.nightTrack(p, P.pos.x, P.pos.z) - 0.5) * 2) : 1;
     // a man walking is heard, and moves against what is behind him; one who
     // stands still, or goes low, is only as visible as he is lit
-    const heard = P.crouch || P.prone || !((P.speed || 0) > 1) ? 0 : P.speed > 3 ? 32 : 23;
+    const heard = P.crouch || P.prone || !(pace(P) > 1) ? 0 : pace(P) > 3 ? 32 : 23;
     if (d > Math.max(34 * k, heard)) return false;
     return !(CBZ.wallBetween && CBZ.wallBetween(p.pos.x, p.pos.z, P.pos.x, P.pos.z, (P.pos.y || 0) + 1.4));
   }
@@ -317,30 +319,59 @@
   let pack = null, coolT = 25, tryT = 0, senseT = 0, stepT = 0;
   const count = { packs: 0, scenes: 0, paid: 0, beaten: 0, bluffed: 0, why: "" };
   function setState(k, st, why) { k.state = st; k.t = 0; k.why = why || ""; count.why = st + ": " + (why || ""); }
-  function draft(A, x, z, n, job) {
+  /* WHO THEY ARE. Not whoever stands nearest: the first pack in the real city was
+     a shop assistant and a tourist. A man who lives off the street (the city
+     deals those out itself: thugs, tweakers, hustlers, dealers) or one with the
+     temper for it, from anywhere in town, since nobody saw him walk here; and
+     where the street has too few of them, one is made, and goes when it is over. */
+  const fit = function (p) { return !!HARD[p.archetype] || (p.aggr || 0) >= 0.5; };
+  const FRESH = 4, made = [];
+  function draft(A, x, z, n, job, seen) {
     const L = CBZ.cityPeds || [], men = [];
     while (men.length < n) {
       let best = null, bs = 1e9;
       for (let i = 0; i < L.length; i++) {
         const p = L[i];
-        if (!free(p) || men.indexOf(p) >= 0) continue;
-        const d = hyp(p.pos.x - x, p.pos.z - z); if (d > 85) continue;
-        const s = d - 45 * (HARD[p.archetype] || 0) - 30 * (p.aggr || 0);
-        if (s < bs && hidden(p.pos.x, p.pos.z)) { bs = s; best = p; }
+        if (!free(p) || !fit(p)) continue;
+        const d = hyp(p.pos.x - x, p.pos.z - z); if (d > 500) continue;
+        const s = d - 60 * (HARD[p.archetype] || 0) - 40 * (p.aggr || 0);
+        if (s < bs && (seen || hidden(p.pos.x, p.pos.z))) { bs = s; best = p; }
       }
+      if (!best) best = make(A, x, z);
       if (!best) break;
       men.push(best); hire(best, job);
     }
     return men;
   }
+  function make(A, x, z) {
+    if (made.length >= FRESH || !CBZ.npcLife || !CBZ.npcLife.spawnCity || !A.root) return null;
+    const rnd = function () { return hash(41); };
+    const p = CBZ.npcLife.spawnCity("cityResident", { x: x + (hash(42) - 0.5) * 2, z: z + (hash(43) - 0.5) * 2, parent: A.root, rng: rnd },
+      { archetype: hash(44) < 0.65 ? "thug" : "tweaker", aggr: 0.62 + 0.3 * hash(45), armed: false, wealth: 0.08, bounty: 0 });
+    if (!p || p.child) return null;
+    p._nightMade = true; made.push(p);
+    return p;
+  }
+  // one that was made goes once nobody can see him go (a dead one stays where he fell)
+  function retire() {
+    for (let i = made.length - 1; i >= 0; i--) {
+      const p = made[i];
+      if (p.dead) { made.splice(i, 1); continue; }
+      if (p._nightJob || p.rage || p.companion || p.recruited || p.surrender || p.ko > 0 || !hidden(p.pos.x, p.pos.z)) continue;
+      const P = CBZ.player; if (P && P.pos && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 60) continue;
+      if (nightOn() && (p.cash || 0) > 60) continue;                    // he has your money: he is somebody now, until you find him or the night is over
+      made.splice(i, 1); try { CBZ.npcLife.destroyCity(p); } catch (e) {}
+      return;
+    }
+  }
   function form(A, P) {
-    const n = hash(1) < 0.58 ? 2 : 3, moving = (P.speed || 0) > 0.8;
+    const n = hash(1) < 0.58 ? 2 : 3, moving = pace(P) > 0.8;
     const head = moving && P._nVx != null ? Math.atan2(P._nVx, P._nVz) : null;
-    const fast = (P.speed || 0) > 3;                       // at a run the place has to be further on, and nearer your line
+    const fast = pace(P) > 3;                       // at a run the place has to be further on, and nearer your line
     if (!darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, fast ? 32 : 22, fast ? 60 : 40, 8, head, fast ? 0.6 : 1.3)) return null;
     if (CBZ.cityCampaignContractPoint) { let c = null; try { c = CBZ.cityCampaignContractPoint(); } catch (e) {} if (c && hyp(c.x - SPOT.x, c.z - SPOT.z) < 60) return null; }
     const k = { state: "gather", t: 0, x: SPOT.x, z: SPOT.z, men: null, hard: false, nerve: 0.4 + 0.5 * hash(3), take: 0, bluffed: false, why: "", lead: null, loot: 0, side: hash(4) < 0.5 ? -1 : 1 };
-    const men = draft(A, k.x, k.z, n, k);
+    const men = draft(A, k.x, k.z, n, k, false);
     if (men.length < 2) { men.forEach(letGo); return null; }
     k.men = men; k.lead = men[0];
     k.hard = k.nerve > 0.72 || (men[0].aggr || 0) > 0.75;
@@ -436,12 +467,13 @@
       S.n = k.men.length; S.down = k.men.length - k.men.filter(alive).length; S.hard = k.hard; S.t = k.t;
       S.d = 99; for (const p of k.men) if (alive(p)) S.d = Math.min(S.d, hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z));
       const v = P._nVx != null ? hyp(P._nVx, P._nVz) || 1 : 1;
-      S.front = (P.speed || 0) > 0.8 && P._nVx != null && ((lead.pos.x - P.pos.x) * P._nVx + (lead.pos.z - P.pos.z) * P._nVz) / v > 0.25 * S.d;
-      S.fast = (P.speed || 0) > 3;
+      S.front = pace(P) > 0.8 && P._nVx != null && ((lead.pos.x - P.pos.x) * P._nVx + (lead.pos.z - P.pos.z) * P._nVz) / v > 0.25 * S.d;
+      S.fast = pace(P) > 3;
       S.seen = false; for (const p of k.men) if (alive(p) && sees(p, P)) { S.seen = true; break; }
       k.lostT = S.seen ? 0 : (k.lostT || 0) + sense; S.lostT = k.lostT;
       if (S.seen || k.lx == null) { k.lx = P.pos.x; k.lz = P.pos.z; }       // where they last had you: that is where they go
       k.litT = S.lit > LIT ? (k.litT || 0) + sense : 0; S.litT = k.litT;
+      k.lowT = S.score < 0.36 ? (k.lowT || 0) + sense : 0; S.lowT = k.lowT;
       k.offT = S.off ? (k.offT || 0) + sense : 0; S.offT = k.offT;
       k.lampT = k.men.some((p) => alive(p) && lampedBy(P, p)) ? (k.lampT || 0) + sense : 0; S.lamped = k.lampT;
       const V = CBZ.vitals; S.beaten = !!((V && V.state && (V.state(P) === "ko" || V.state(P) === "down")) || (P._phys && P._phys.down > 0.5 && k.state === "beat"));
@@ -470,14 +502,14 @@
         const p = k.men[i]; if (!alive(p)) continue;
         const d = hyp(p.pos.x - px, p.pos.z - pz), back = 8.5 + i * 1.3, sd = (i ? (i === 1 ? 1 : -1) : 0) * 1.2;
         if (k.freezeT > 0 && d < 22) { hold(p, p.pos.x + bz * 3, p.pos.z - bx * 3); continue; }
-        if (d < back - 1.5 && (P.speed || 0) < 0.5) { hold(p, px, pz); continue; }
+        if (d < back - 1.5 && pace(P) < 0.5) { hold(p, px, pz); continue; }
         go(p, px + bx * back + bz * sd, pz + bz * back - bx * sd, d > 15 ? 2 : d > back + 1.5 ? 1 : 0);
       }
       stepT -= dt;
       if (stepT <= 0 && lead.speed > 0.4 && S.d < 18) { stepT = 0.46; if (CBZ.sfxAt) CBZ.sfxAt("step", lead.pos.x, lead.pos.z, { volume: 0.55 }); }
     } else if (st === "close") {
       // not at where you are but at where you will be when they get there
-      const q = sight && P._nVx != null && (P.speed || 0) > 0.8 ? Math.min(1.3, S.d / 7) : 0, ax = px + (q ? P._nVx * q : 0), az = pz + (q ? P._nVz * q : 0);
+      const q = sight && P._nVx != null && pace(P) > 0.8 ? Math.min(1.3, S.d / 7) : 0, ax = px + (q ? P._nVx * q : 0), az = pz + (q ? P._nVz * q : 0);
       for (let i = 0; i < k.men.length; i++) {
         const p = k.men[i]; if (!alive(p)) continue;
         if (!i || p === lead) { go(p, ax, az, 2); continue; }
@@ -554,6 +586,7 @@
       for (let i = 0; i < cops.length; i++) { const c = cops[i]; if (!c || c.dead || !c.ambient) continue; amb++; if (c._post || c.inCar || c.gunstop || c._arresting || c._custodyJob || c.curTarget || c.npcTarget || c._mate && c._mate.gunstop) continue; const d = hyp(c.pos.x - P.pos.x, c.pos.z - P.pos.z); if (d > fd && hidden(c.pos.x, c.pos.z)) { fd = d; far = c; } }
       if (amb > C.ambientCops && far) CBZ.cityDismissCop(far);
     }
+    retire();
     // the homeless: off the pavement and into the alley, back to it in the morning
     const L = CBZ.cityPeds || [];
     for (let s = 0; s < 40 && L.length; s++) {
@@ -657,7 +690,7 @@
   function ambush(P, A, how) {
     if (pack) done(pack);
     const k = { state: "scene", t: 0, x: P.pos.x, z: P.pos.z, men: [], hard: hash(31) < 0.4, nerve: 0.45 + 0.45 * hash(32), take: 0, bluffed: false, why: how, lead: null, loot: 0, side: 1, asleep: true };
-    pack = k; k.men = draftAny(P.pos.x, P.pos.z, hash(33) < 0.6 ? 2 : 3, k);
+    pack = k; k.men = draft(A, P.pos.x, P.pos.z, hash(33) < 0.6 ? 2 : 3, k, true);      // (hours have passed with your eyes shut: anybody may be anywhere)
     if (!k.men.length) { pack = null; return; }
     k.lead = k.men[0]; const car = how === "window", h = P._vehicle ? P._vehicle.heading || 0 : 0;
     for (let i = 0; i < k.men.length; i++) {
@@ -670,12 +703,6 @@
       if (P.driving) { if (!atTheDoor(k, P)) { setState(k, "scatter", "he drove off"); return true; } if (CBZ.cityExitVehicle) { try { CBZ.cityExitVehicle(); } catch (e) {} } }
       beat(k); return true;
     } })) done(k);
-  }
-  // (hours have passed with your eyes shut: anybody may be anywhere)
-  function draftAny(x, z, n, job) {
-    const L = CBZ.cityPeds || [], men = [];
-    while (men.length < n) { let best = null, bs = 1e9; for (let i = 0; i < L.length; i++) { const p = L[i]; if (!free(p)) continue; const s = hyp(p.pos.x - x, p.pos.z - z) - 60 * (HARD[p.archetype] || 0) - 40 * (p.aggr || 0); if (s < bs) { bs = s; best = p; } } if (!best) break; men.push(best); hire(best, job); }
-    return men;
   }
   function atDoor(who, lot, P, A) {
     const d = doorOf(lot); if (!d) return;

@@ -139,6 +139,13 @@ sec("a walk through the dark with $900");
 }
 const to = (state, o) => { const T = street(o); T.crowd(24); T.walk = { x: 1.6, z: 0 }; const t = T.run(140, () => { const k = T.pack(); return !!(k && k.state === state); }); T.ok = t != null; return T; };
 
+{ // a street with nobody on it who would
+  const T = street(); for (let i = 0; i < 30; i++) T.ped(8 + i * 11, (i % 2 ? 1 : -1) * 18, { aggr: 0.2, archetype: i % 3 ? "resident" : "tourist", job: "retail worker" });
+  const made = []; T.CBZ.npcLife.spawnCity = (id, at, o) => { const p = T.ped(at.x, at.z, Object.assign({ name: "made" + made.length }, o)); made.push(p); return p; }; T.CBZ.npcLife.destroyCity = (p) => { T.CBZ.cityPeds.splice(T.CBZ.cityPeds.indexOf(p), 1); return true; }; T.CBZ.city.arena.root = {};
+  T.walk = { x: 1.6, z: 0 }; T.N.force(); let men = null; T.run(60, () => { const k = T.pack(); if (k) men = k.men.slice(); return !!men; });
+  ok(men && men.every((p) => made.includes(p) && p.aggr >= 0.6), "no shop assistant and no tourist ever turns robber: men are made for it when the street has none");
+  T.S.gun = true; T.run(40); T.walk = { x: 5, z: 0 }; T.run(40); ok(made.every((p) => !T.CBZ.cityPeds.includes(p)), "...and they go when nobody is looking"); }
+
 sec("what gets rid of them");
 { const T = to("follow"); ok(T.ok, "(followed)"); T.S.gun = true; T.run(1.5); const k = T.pack(); ok(!k || k.state === "scatter" || k.state === "done", "a gun in your hand: gone"); ok(!T.S.blows, "...without a blow"); }
 { const T = to("follow"); T.P.pos.x = 1; T.walk.x = 0; const k = T.pack(); for (const p of k.men) p.pos.x = 1 - 11; T.run(9); ok(!T.pack() || /scatter|done/.test(T.pack().state), "standing under a lamp: they will not do it there"); }

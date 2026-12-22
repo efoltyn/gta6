@@ -63,27 +63,33 @@
     const B = CBZ.playerFlashlight && CBZ.playerFlashlight.beam;
     if (B && B.on && B.wall) put(B, "spot", B.x, B.z, 1.2);
   }
-  const TESTS = 26, HIT = {};
-  let tests = 0;
-  // the sight line from the lens to it, stopped a stride short (a lamp's own
-  // post, a window's own wall)
+  /* IS THERE A BUILDING IN FRONT OF IT. One sight line from the lens to the light,
+     stopped a stride short (a lamp's own post, a window's own wall). The answer is
+     kept with the light for a couple of seconds, and no more than two new ones are
+     asked in a pass (one on a phone): asking all of them at once, five times a
+     second, was half a frame every sixth frame. Not asked yet = not in the road yet. */
+  const NEW = CBZ.isMobileDevice ? 1 : 2, KEEP = CBZ.isMobileDevice ? 3000 : 2000, HIT = {}, known = new WeakMap();
+  let asked = 0;
   function behind(c) {
     if (!CBZ.rayColliders || c.kind === "spot") return false;
-    const r = c.ref, p = r.light ? r.light.position : r.pos || r, x = c.kind === "torch" ? r.ox : p.x, z = c.kind === "torch" ? r.oz : p.z, y = c.kind === "torch" ? r.oy : c.kind === "head" || c.kind === "tail" ? (p.y || 0) + 0.9 : p.y;
+    const r = c.ref, now = CBZ.now || 0; let K = known.get(r);
+    if (!K) { K = { t: -1e9, b: true }; known.set(r, K); }
+    if (now - K.t < KEEP && now >= K.t || asked >= NEW) return K.b;
+    asked++; K.t = now;
+    const p = r.light ? r.light.position : r.pos || r, x = c.kind === "torch" ? r.ox : p.x, z = c.kind === "torch" ? r.oz : p.z, y = c.kind === "torch" ? r.oy : c.kind === "head" || c.kind === "tail" ? (p.y || 0) + 0.9 : p.y;
     const dx = x - camX, dy = y - camY, dz = z - camZ, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (d < 6) return false;
-    const h = CBZ.rayColliders(camX, camY, camZ, dx / d, dy / d, dz / d, d - 3.2, HIT);
-    return !!h;
+    K.b = d >= 6 && !!CBZ.rayColliders(camX, camY, camZ, dx / d, dy / d, dz / d, d - 3.2, HIT);
+    return K.b;
   }
   function choose() {
-    tests = 0;
+    asked = 0;
     for (const S of slots) S.want = false;
     for (let n = 0; n < slots.length; n++) {        // (brightest first)
       let best = null;
       for (let i = 0; i < nc; i++) if (cand[i].s > 0 && (!best || cand[i].s > best.s)) best = cand[i];
       if (!best) break;
       // what a building stands in front of is not in the road either
-      if (tests < TESTS) { tests++; if (behind(best)) { best.s = -1; n--; continue; } }
+      if (behind(best)) { best.s = -1; n--; continue; }
       let S = null;
       for (const q of slots) if (q.ref === best.ref && q.kind === best.kind) { S = q; break; }
       if (!S) for (const q of slots) if (!q.ref) { S = q; break; }

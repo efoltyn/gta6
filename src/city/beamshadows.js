@@ -32,6 +32,8 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || !CBZ.nightSight || !CBZ.onAlways) return;
   const NS = CBZ.nightSight, PER = CBZ.isMobileDevice ? 2 : 4;
+  // frames between two looks for the wall behind him, and at the ground under his shadow
+  const LAG = CBZ.isMobileDevice ? 8 : 5;
   const LONG = 15, MAN = 1.76, ROWS = 6, COLS = 3;
 
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -194,7 +196,7 @@
     B.body = 0;
     for (let q = 0; q < 2; q++) {
       const L = q ? CBZ.cityPeds : CBZ.cityCops;
-      if (L) for (let i = 0; i < L.length; i++) { const p = L[i]; if (p === holder || !stands(p)) continue; const d = inCone(B, p.pos.x, p.pos.z, p.pos.y, far); if (d > 0) near(p, d); }
+      if (L) for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p || !p.pos || p === holder) continue; const d = inCone(B, p.pos.x, p.pos.z, p.pos.y, far); if (d > 0 && stands(p)) near(p, d); }
     }
     // you, in somebody else's light (not from behind your own eyes)
     const Y = CBZ.player;
@@ -224,14 +226,14 @@
     const e = S.k * (B.kind === "phone" ? 0.55 : 0.95) * (1 - step((B.reach || 20) * 0.45, (B.reach || 20) * 0.95, d));
     let far = hl > h + 0.05 ? Math.min(LONG, d * h / (hl - h)) : LONG;
     if (--S.cast <= 0) {
-      S.cast = 4;
+      S.cast = LAG;
       const H = CBZ.torchBeam && CBZ.torchBeam.cast(x + ux * 0.35, y0 + 0.9, z + uz * 0.35, ux, 0, uz, LONG, null, S.hit);
       S.t = H && H.hit && H.wall ? H.t + 0.35 : LONG;
     }
     const wall = S.t < Math.min(far + 0.01, LONG - 0.1);
     if (wall) far = S.t * 1.7;                                                 // (its fading end goes into the wall)
     // the wedge, laid on the drawn ground, the light's own spread its width
-    const P = S.floor.geometry.attributes.position.array, resample = (S.tick++ % 3) === 0;
+    const P = S.floor.geometry.attributes.position.array, resample = (S.tick++ % (LAG - 1)) === 0;
     for (let j = 0, o = 0; j < ROWS; j++) {
       const s = far * j / (ROWS - 1), w = 0.27 * (d + s) / d, cx = x + ux * s, cz = z + uz * s;
       if (resample) { const y = ground(cx, cz); S.rows[j] = y === y && Math.abs(y - y0) < 1.5 + s * 0.4 ? y : (j ? S.rows[j - 1] : y0); }
@@ -271,7 +273,7 @@
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
     t -= dt;
     if (t <= 0) {
-      t = 0.14;
+      t = 0.18;
       for (const S of slots) S.seen = false;
       if (a) pick(a, 0, null);
       if (b) pick(b, 1, b.holder);

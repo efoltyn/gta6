@@ -21,14 +21,16 @@ const NS = C.nightStreet, A = C.city.arena;
 console.log((frontier ? "FRONTIER" : "GANG CITY") + ", ready in " + Math.round(W.wall() / 1000) + " s");
 const errs = () => [...new Set(W.errors.map((e) => e.where + ": " + String((e.e && e.e.stack) || e.e)).filter((s) => /nightstreet|hunger\.js|propuse|ladder\.js|wetmirror/.test(s)).map((s) => s.split("\n").slice(0, 2).join(" ")))];
 const said = []; const say0 = C.citySay; C.citySay = function (p, l) { said.push((p && p.name) + ": " + l); return say0.apply(this, arguments); };
-C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1);
+C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1); await W.settle(0.5);          // (the lamps come on)
 // the darkest lived-in corner: near doors, far from lamps
 let at = null, best = -1;
-for (const l of (A.shopLots || []).slice(0, 200)) for (let k = 0; k < 8; k++) {
+for (const l of (A.shopLots || []).filter((q) => Math.hypot(q.cx - P.pos.x, q.cz - P.pos.z) < 500)) for (let k = 0; k < 8; k++) {
   const x = l.cx + Math.sin(k * 0.785) * ((l.w || 24) / 2 + 6), z = l.cz + Math.cos(k * 0.785) * ((l.d || 24) / 2 + 6), q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false };
-  if (q.inside) continue; const v = 1 - C.lightAt(x, z, A.groundHeightAt(x, z)) - Math.hypot(x - P.pos.x, z - P.pos.z) / 3000; if (v > best) { best = v; at = { x, z }; }
+  if (q.inside) continue; const D = A.districtAt ? A.districtAt(x, z) : null, v = 1 - C.lightAt(x, z, A.groundHeightAt(x, z)) - Math.hypot(x - P.pos.x, z - P.pos.z) / 3000 + (D && /projects|industrial/.test(D.kind) ? 0.3 : 0); if (v > best) { best = v; at = { x, z }; }
 }
 console.log("  walking about " + Math.round(at.x) + ", " + Math.round(at.z) + ", lit " + C.lightAt(at.x, at.z).toFixed(2));
+// they are waiting somewhere near: walk by twelve metres off, in their sight
+const goBy = () => { const k = NS.pack(); let b = null; for (let i = 0; k && i < 24; i++) { const a = i * Math.PI / 12, x = k.x + Math.sin(a) * 12, z = k.z + Math.cos(a) * 12, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || Math.abs(y - A.groundHeightAt(k.x, k.z)) > 1) continue; const v = C.lightAt(x, z, y) + (C.wallBetween(x, z, k.x, k.z, y + 1.4) ? 1 : 0); if (!b || v < b.v) b = { x, y, z, v }; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); return !!b; };
 const walk = async (secs, speed, each) => {
   let a = 0, last = "";
   for (let i = 0; i < secs * 20; i++) {
@@ -43,7 +45,7 @@ const walk = async (secs, speed, each) => {
 };
 P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(3);
 NS.force();
-const met = await walk(240, 1.5, (s) => s.pack && s.pack.state === "scene");
+let by = false; const met = await walk(240, 1.5, (s) => { if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return s.pack && s.pack.state === "scene"; });
 ok(met, "somebody asks him for it");
 if (met) {
   const k = NS.pack(), y = P.pos.y; console.log("    " + k.men.map((p) => p.name + " (" + (p.job || p.archetype) + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
