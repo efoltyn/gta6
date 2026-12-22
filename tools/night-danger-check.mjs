@@ -245,6 +245,15 @@ sec("where you sleep");
   ok(T2.CBZ.game.tired > 0 && T2.CBZ.game.tired < 60, "and you sleep badly: " + T2.CBZ.game.tired);
 }
 
+{ // they come to your door: a town writes its door outside the wall with the normal out, downtown inside it with the normal in
+  for (const [name, door] of [["downtown", { x: 60, z: -3.4, nx: 0, nz: 1 }], ["a town", { x: 60, z: -6.6, nx: 0, nz: -1 }]]) for (const withWay of [false, true]) {
+    const T = street({ hour: 23, cash: 700, x: 60 }); T.crowd(10); const lot = { cx: 60, cz: 0, building: { w: 10, d: 10, door } }, men = T.CBZ.cityPeds.filter((p) => !p.child).slice(0, 2), was = T.N.rules.night;
+    T.CBZ.cityGangs = [{ id: "g", hostility: 3, members: men }]; if (withWay) T.CBZ.cityErrand = { wayIn: () => ({ out: { x: 60, z: -7.6 }, nx: 0, nz: 1 }) }; else T.CBZ.cityErrand = null;
+    T.N.rules.night = () => ({ event: "door", hour: 3, tired: 40 }); const r = T.N.sleep({ kind: "own", x: 60, z: 0, lot }); if (r && r.after) r.after(); T.N.rules.night = was;
+    ok(r && r.event === "door" && men.every((p) => p.pos.z < -5.6 && p.pos.z > -11 && Math.abs(p.pos.x - 60) < 3), "somebody at your door in " + name + (withWay ? "" : " (without errand.js)") + " stands before it, not in your hall: " + men.map((p) => (-5 - p.pos.z).toFixed(1) + " m").join(", ") + " out");
+  }
+}
+
 { // the car
   const T = street({ hour: 23, cash: 700 }); T.crowd(10); T.run(0.2); const C = { heading: 0, pos: T.P.pos, group: {} }; let woke = 0;
   for (let d = 0; d < 12 && !woke; d++) { T.S.day = d; T.S.hour = 23; T.CBZ.game.tired = 85; T.P.driving = true; T.P._vehicle = C; T.N.rough("car"); if (T.pack()) woke++; }

@@ -794,8 +794,12 @@
   }
   function atDoor(who, lot, P, A) {
     const d = doorOf(lot); if (!d) return;
-    const nx = d.nx || 0, nz = d.nz != null ? d.nz : 1;                      // (a door's normal points in)
-    for (let i = 0; i < who.length; i++) { const p = who[i]; if (!p || p.dead) continue; set(p, d.x - nx * (1.4 + i * 0.4) + nz * (i - (who.length - 1) / 2) * 1.1, d.z - nz * (1.4 + i * 0.4) - nx * (i - (who.length - 1) / 2) * 1.1, A); }
+    // in front of it, on the street side. (A door is written a step inside its wall downtown and a step outside it in the
+    // towns, its normal in or out: city/errand.js wayIn knows both. They stood in the doorway itself, half in the wall.)
+    const W = CBZ.cityErrand && CBZ.cityErrand.wayIn ? CBZ.cityErrand.wayIn(lot) : null, at = W && W.out ? W.out : null;
+    const b = lot.building, inn = at ? 1 : ((b.ox != null ? b.ox : lot.cx) - d.x) * (d.nx || 0) + ((b.oz != null ? b.oz : lot.cz) - d.z) * (d.nz || 0) < 0 ? -1 : 1;
+    const nx = at ? W.nx : (d.nx || 0) * inn, nz = at ? W.nz : (d.nz != null ? d.nz : 1) * inn, bx = at ? at.x : d.x - nx * 3, bz = at ? at.z : d.z - nz * 3;
+    for (let i = 0; i < who.length; i++) { const p = who[i]; if (!p || p.dead) continue; const s = (i - (who.length - 1) / 2) * 1.1; set(p, bx - nx * i * 0.4 + nz * s, bz - nz * i * 0.4 - nx * s, A); }
     if (CBZ.sfxAt) for (let i = 0; i < 3; i++) setTimeout(function () { CBZ.sfxAt("hit", d.x, d.z, { volume: 0.5 }); }, 250 + i * 260);
     const lead = who[0]; if (!lead) return;
     if (lead.gang) { for (const p of who) { p.rage = PA(); p.state = "fight"; } }
