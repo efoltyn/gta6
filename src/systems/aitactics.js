@@ -85,14 +85,17 @@
   // THE LOOK IS THE BRAIN'S. When CBZ.brain is loaded (every build that has a
   // city), the line-of-sight test is brain.perception.sees — its blind states
   // (a KO'd or cuffed shooter sees nothing), its occlusion (the same
-  // losBlockers ray) — as a TRACKING look: no cone, no light, because a man
+  // losBlockers ray) — as a TRACKING look: no cone, because a man
   // already fighting you doesn't lose you by turning his head (noticing you
   // in the first place is the caller's awareness check). Every confirmed look
   // is stamped into brain.memory (lastSeen), so the police, the gangs and the
   // combat_iq positions all share one memory of where the target was. The
   // private raycast below stays only for pages without the brain
-  // (games/battle.html and friends).
-  const _look = { range: 60, fovHalf: Math.PI, eyeY: 1.4, targetY: 1.4, light: function () { return 1; } };
+  // (games/battle.html and friends). The city's dark costs a tracking look
+  // half of what it costs a noticing one (CBZ.nightTrack, systems/nightsight.js:
+  // 1 by day and in every other game): run into an unlit field and a man on
+  // your heels loses you at 30 m instead of 60, unless he has a torch on you.
+  const _look = { range: 60, fovHalf: Math.PI, eyeY: 1.4, targetY: 1.4, light: function (o, x, z) { return CBZ.nightTrack ? CBZ.nightTrack(o, x, z) : 1; } };
   const _pt = { x: 0, y: 0, z: 0 };
   function losClear(actor, tx, tz, range, opts) {
     const B = CBZ.brain;

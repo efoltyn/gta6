@@ -80,7 +80,7 @@
           where, inStore(x, z), nearDoor?, behind? } */
   function makeStore(d) {
     const S = {
-      kind: d.kind, lot: d.lot, FY: d.FY, C: d.C, wall: d.wall, runMax: d.runMax, bounds: d.bounds, root: d.root, gunCaseAt: d.gunCaseAt || null,
+      kind: d.kind, lot: d.lot, FY: d.FY, C: d.C, wall: d.wall, runMax: d.runMax, bounds: d.bounds, root: d.root, gunCaseAt: d.gunCaseAt || null, floorRuns: d.floorRuns || null,
       where: d.where, clerk: d.clerk, inStore: d.inStore, cols: [], group: null, goods: [], dressed: false, near: false, dead: false,
       sellDesk: null, loanDesk: null, offer: null, tillCand: null, panes: [],
       cx: (d.bounds.minX + d.bounds.maxX) / 2, cz: (d.bounds.minZ + d.bounds.maxZ) / 2,
@@ -199,6 +199,8 @@
     wallK.build(group);
     // the shelving is solid for walkers
     solidLocal(S, wallK, 0, 0.23, runW / 2, 0.23, FY - 0.1, FY + 2.1);
+    // ---- racks on the shop floor, either side of the way to the counter
+    if (S.floorRuns) for (const f of S.floorRuns) floorRack(S, group, K, f, FY, R);
     if (S.kind === "city" && CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("pawn-shop", S.lot.building, group);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
@@ -329,6 +331,21 @@
         if (what === "tv" && Math.abs(x0) < 0.55) what = "speakers";
         stockBoard(S, group, k, what, x0 + (R() - 0.5) * 0.1, FY + BOARDS[j] + 0.011, R);
       }
+    }
+  }
+  // A LOW RACK, both sides stocked (on a phone the side to the aisle): what the
+  // town has pawned, where you can pick it up and look at it. The floor in
+  // front of the counter was bare from wall to wall.
+  function floorRack(S, group, K, f, FY, R) {
+    const LOW = [0.12, 0.56, 1.0], n = f.bays, W = n * 1.2;
+    const ROWS = [["amp", "drill", "camera"], ["toolbox", "boombox", "phones"], ["speakers", "toolbox", "laptops"], ["boombox", "amp", "drill"]];
+    for (let q = 0; q < (CBZ.deviceClass === "phone" ? 1 : 2); q++) {
+      const k = K.create().frame(f.x, 0, f.z, K.yawOf(q ? -f.dx : f.dx, q ? -f.dz : f.dz));
+      for (let i = 0; i <= n; i++) for (const z of [0.02, DEPTH - 0.02]) k.box(-W / 2 + i * 1.2, FY + 0.56, z, 0.035, 1.12, 0.035, 0x5a6068, "metal");
+      for (const y of LOW) { k.box(0, FY + y, DEPTH / 2, W, 0.022, DEPTH, 0x8a6a44); k.box(0, FY + y - 0.006, DEPTH + 0.004, W, 0.034, 0.008, 0xefefe9); }
+      if (!q) solidLocal(S, k, 0, 0, W / 2, DEPTH, FY - 0.1, FY + 1.15);
+      for (let i = 0; i < n; i++) for (let j = 0; j < LOW.length; j++) stockBoard(S, group, k, ROWS[(i + q * 2 + f.k) % ROWS.length][j], -W / 2 + i * 1.2 + 0.6 + (R() - 0.5) * 0.1, FY + LOW[j] + 0.011, R);
+      k.build(group);
     }
   }
   // one board's goods: the pickable ones each in their own group, the boxed
@@ -808,6 +825,7 @@
         wall: { x: R.wall.x, z: R.wall.z, yaw: K.yawOf(tx, tz) },
         runMax: Math.min(R.wallRun, 6.4),
         gunCaseAt: { x: gc.x, z: gc.z, yaw: K.yawOf(tz, -tx) },     // its front to the room (+u)
+        floorRuns: floorRuns(P, R),
         inStore: function (x, z) { return x > A.minX - 0.3 && x < A.maxX + 0.3 && z > A.minZ - 0.3 && z < A.maxZ + 0.3; },
       };
     }
@@ -819,6 +837,19 @@
       runMax: Math.min(2 * halfTan - 2 * WT - 0.6, 6.4),
       inStore: function (x, z) { return Math.abs(x - ox) < W / 2 + 0.3 && Math.abs(z - oz) < D / 2 + 0.3; },
     };
+  }
+  // where the racks go in a planned room: a run each side of the aisle from the
+  // door to the counter, a body's width clear of the walls, the queue and the case
+  function floorRuns(P, R) {
+    const v0 = P.wt + 1.9, v1 = P.cv - P.CD / 2 - 1.7, bays = Math.min(3, Math.floor((v1 - v0) / 1.2)), out = [];
+    if (bays < 1) return null;
+    for (const s of [-1, 1]) {
+      const u = P.doorU + s * 2.15, side = s < 0 ? u - P.ua : P.ub - u;
+      if (side < DEPTH + 0.95) continue;                                        // (and room to walk round the back of it)
+      const at = R.w(u, v0 + bays * 0.6);
+      out.push({ x: at.x, z: at.z, dx: -s * P.inx, dz: -s * P.inz, bays: bays, k: s > 0 ? 1 : 0 });
+    }
+    return out.length ? out : null;
   }
   function isHostDown(lot, b) {
     const bb = b || (lot && lot.building) || null;

@@ -758,9 +758,13 @@
     try {
       st.activeTexture(gl.TEXTURE0);
       st.bindTexture(gl.TEXTURE_2D, S.tex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      // through the renderer's own state, never gl.pixelStorei: three remembers
+      // what it last set and skips a "repeat", so a value changed behind its
+      // back turned the NEXT canvas upload upside down (the phone's screen, a
+      // sign, a TV), whichever came first after somebody new was dressed
+      st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      st.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
       if (!S.att) {
         const flt = C.scaled ? gl.LINEAR : gl.NEAREST;
@@ -796,7 +800,6 @@
     } catch (e) {
       ok = false;
     } finally {
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevR);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevD);
       // Release scratch texture backing storage right after blitting so

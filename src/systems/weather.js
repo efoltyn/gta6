@@ -240,6 +240,12 @@
   const fallU = {
     uCam: { value: new THREE.Vector3() }, uBox: { value: BOX }, uOff: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3(0, -25, 0) },
     uMix: { value: new THREE.Vector3(0, 0, 0) }, uOp: { value: 0 }, uT: { value: 0 }, uCol: { value: new THREE.Color(1, 1, 1) },
+    // YOUR OWN LIGHT IN IT (systems/playerflashlight.js: the torch, the phone,
+    // the car you drive): lens + gain, the way it points + the cosine of its
+    // half-angle. A drop crossing the beam flares and is gone, and the ones
+    // outside it stay as dark as the night: that is what rain looks like from
+    // behind a torch. Gain 0 = no beam, no work.
+    uLo: { value: new THREE.Vector4(0, 0, 0, 0) }, uLd: { value: new THREE.Vector4(0, 0, 1, 0.9) },
   };
   const fallGeo = new THREE.InstancedBufferGeometry();
   (function () {
@@ -253,8 +259,8 @@
   const fallMat = new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), fallU),
     vertexShader: `
-      attribute vec4 aS; uniform vec3 uCam, uBox, uOff, uVel, uMix; uniform float uT;
-      varying vec2 vQ; varying float vA;
+      attribute vec4 aS; uniform vec3 uCam, uBox, uOff, uVel, uMix; uniform float uT; uniform vec4 uLo, uLd;
+      varying vec2 vQ; varying float vA; varying float vLit;
       #include <common>
       #include <fog_pars_vertex>
       void main() {
@@ -281,11 +287,16 @@
         vec3 e = abs( p - uCam ) / ( uBox * 0.5 );
         float edge = 1.0 - smoothstep( 0.72, 1.0, max( e.x, max( e.y, e.z ) ) );
         vA = edge * smoothstep( 0.5, 1.7, dist ) * min( 1.0, wd / px * mix( 1.5, 0.8, max( sn, ash ) ) );
+        vLit = 0.0;
+        if ( uLo.w > 0.0 ) {
+          vec3 l = p - uLo.xyz; float ld = length( l );
+          vLit = uLo.w * smoothstep( uLd.w, mix( uLd.w, 1.0, 0.75 ), dot( l, uLd.xyz ) / max( ld, 0.05 ) ) / ( 1.0 + ld * ld * 0.035 ) * smoothstep( 0.2, 1.2, ld );
+        }
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform vec3 uMix, uCol; uniform float uOp; varying vec2 vQ; varying float vA;
+      uniform vec3 uMix, uCol; uniform float uOp; varying vec2 vQ; varying float vA; varying float vLit;
       #include <common>
       #include <fog_pars_fragment>
       void main() {
@@ -295,7 +306,7 @@
         float dot_ = max( 0.0, 1.0 - r2 ); dot_ *= dot_;
         float a = mix( rain, dot_, max( uMix.y, uMix.z ) ) * vA * uOp;
         if ( a < 0.004 ) discard;
-        gl_FragColor = vec4( uCol, a );
+        gl_FragColor = vec4( uCol + vec3( 1.0, 0.95, 0.84 ) * vLit, a );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -382,6 +393,12 @@
       const r = hem ? hem.color.r : 0.85, g = hem ? hem.color.g : 0.9, b = hem ? hem.color.b : 1;
       const L = (k + sk) * (0.62 + 0.38 * snowMix);
       fallU.uCol.value.setRGB(r * L, g * L, b * L);
+      const B = CBZ.playerFlashlight && CBZ.playerFlashlight.beam, dark = CBZ.nightAmount || 0;
+      if (B && B.on && dark > 0.2) {
+        const bx = B.x - B.ox, by = B.y - B.oy, bz = B.z - B.oz, bl = Math.max(0.05, Math.sqrt(bx * bx + by * by + bz * bz));
+        fallU.uLo.value.set(B.ox, B.oy, B.oz, dark * (B.kind === "phone" ? 0.9 : 3.2));
+        fallU.uLd.value.set(bx / bl, by / bl, bz / bl, B.cos);
+      } else fallU.uLo.value.w = 0;
       if (ashMix > 0.001) fallU.uCol.value.lerp(_ashGrain.clone().multiplyScalar(Math.max(0.15, k)), ashMix);
     }
     // ---- splashes round your feet
@@ -822,6 +839,24 @@
      asserting the veil for minutes after the sky has finished releasing. */
   const uAshP = { value: new THREE.Vector4(0, 0, 1, 0) };
   const uAshK = { value: new THREE.Vector4(0, 60, 3, 0.06) };
+  /* ---- WHAT A WET STREET MIRRORS (night) ---------------------------------
+     Lamps, lit windows, headlights, brake lights and the wall your own torch is
+     on, each a small bright rectangle standing in the world (its middle, half
+     its width, half its height, how bright). Wet ground is a mirror broken up by
+     the grain under the film, so a light lies in it as a streak: as wide as
+     itself and a little, and drawn out long towards you, because a facet tilted
+     along your line of sight moves the picture far and one tilted across it
+     hardly at all. In a puddle the film is still and it is nearly the lamp
+     itself, upside down. No second render, no render target: a dozen multiplies
+     a light for the ground's own pixels, only while the ground is wet.
+       uCbzMirN  how many are on (0: the loop is skipped)
+       uCbzMirP  xyz the middle, w half its width (m)
+       uCbzMirC  rgb its light, w half its height (m)
+     city/wetmirror.js fills them (CBZ.weatherMirror): the city's night only. */
+  const MIR = CBZ.isMobileDevice ? 5 : 10;
+  const uMirN = { value: 0 }, uMirP = { value: [] }, uMirC = { value: [] };
+  for (let i = 0; i < MIR; i++) { uMirP.value.push(new THREE.Vector4(0, 1, 0, 1)); uMirC.value.push(new THREE.Vector4(0, 0, 0, 1)); }
+  CBZ.weatherMirror = { max: MIR, n: uMirN, pos: uMirP.value, col: uMirC.value };
   /* WHY THE WATER IS NOT JUST A DARK PATCH. Two terms, both free:
      · a FRESNEL sky reflection — water read at a grazing angle is mostly sky,
        which is the single strongest cue that a surface is wet rather than
@@ -851,6 +886,21 @@
     "    float cbzRing = smoothstep(0.055, 0.0, abs(length(cbzRf + (cbzRh - 0.5) * 0.5) - cbzRt * 0.42)) * (1.0 - cbzRt) * (1.0 - smoothstep(9.0, 22.0, cbzWd));\n" +
     "    float cbzWm = (0.10 + 0.90 * cbzPud) * uCbzWetK;\n" +
     "    gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.22 * cbzPud * uCbzWetK), uCbzSky.rgb, clamp(cbzWm * (0.03 + 0.72 * cbzWf) + cbzRing * cbzPud * 0.22 * uCbzWetK, 0.0, 0.8));\n" +
+    "    if (uCbzMirN > 0.5 && cbzWd < 90.0) {\n" +
+    "      float cbzMl = max(length(cbzWv.xz), 0.02);\n" +
+    "      vec2 cbzMf = -cbzWv.xz / cbzMl; float cbzMt = cbzWv.y / cbzMl;\n" +      // on past this spot, and how fast the mirrored sight line climbs
+    "      float cbzMs = mix(0.30, 0.06, cbzPud);\n" +                                // twice how far the film's facets lean
+    "      vec3 cbzMg = vec3(0.0);\n" +
+    "      for (int i = 0; i < " + MIR + "; i++) {\n" +
+    "        vec3 cbzMd = uCbzMirP[i].xyz - vCbzWP; float cbzMa = dot(cbzMd.xz, cbzMf);\n" +
+    "        float cbzMx = dot(cbzMd.xz, vec2(-cbzMf.y, cbzMf.x)), cbzMy = cbzMa * cbzMt - cbzMd.y, cbzMr = cbzMs * max(cbzMa, 0.0);\n" +
+    "        float cbzMw = uCbzMirP[i].w * uCbzMirP[i].w + cbzMr * cbzMr * (0.004 + cbzMt * cbzMt), cbzMh = uCbzMirC[i].w * uCbzMirC[i].w + cbzMr * cbzMr;\n" +
+    "        cbzMg += uCbzMirC[i].rgb * step(0.05, cbzMa) * exp(-min(cbzMx * cbzMx / cbzMw + cbzMy * cbzMy / cbzMh, 30.0)) * uCbzMirP[i].w * uCbzMirC[i].w / sqrt(cbzMw * cbzMh);\n" +
+    "      }\n" +
+    // turf drinks it: only what is not green gives a light back
+    "      float cbzMk = 1.0 - 0.85 * smoothstep(0.36, 0.42, gl_FragColor.g / max(dot(gl_FragColor.rgb, vec3(1.0)), 1e-4));\n" +
+    "      gl_FragColor.rgb += cbzMg * (0.05 + 0.95 * cbzWf) * (0.50 + 0.50 * cbzPud) * (0.82 + 0.36 * cbzCn(cbzPq * 5.7)) * cbzMk * uCbzWetK * (1.0 - smoothstep(55.0, 90.0, cbzWd));\n" +
+    "    }\n" +
     "  }\n" +
     "}\n" +
     "if (uCbzPool.w > 0.0) {\n" +
@@ -950,7 +1000,42 @@
   // facades, which are vertical and therefore contribute nothing anyway.
   const COAT_MIN_R = 34;     // metres of bounding radius to be worth coating
   const COAT_MAX = 220;      // hard ceiling on recompiles
-  const coatQueue = [];      // materials found but not yet patched
+  const coatQueue = [];      // [material, a mesh that wears it] found but not yet patched
+  /* THE STREET MUST NOT GO MISSING WHEN IT STARTS TO RAIN. A material that takes
+     the coat is a new program, and the game's frames leave out whatever is drawn
+     with a program the driver is still linking (core/fxwarm.js, NEVER WAIT FOR A
+     LINK): so for as long as each link took, the road, the pavement and the
+     ground plate were simply not drawn, and you stood over the night sky. A twin
+     of each material goes to the driver first, in the coat, on the same
+     geometry; the one on the street changes over when the twin's program is
+     ready, and finds it there. */
+  const coatTwins = [], coatWorn = [];      // { mat, twin, t }; [twin, when its material changed over]
+  function coatAhead(rec, now) {
+    const mat = rec[0], o = rec[1];
+    if (!CBZ.shaderQueue || !CBZ.renderer || !CBZ.renderer.properties || !o || !o.geometry) { coatMat(mat); return; }
+    let twin = null;
+    const ud = mat.userData;
+    try { mat.userData = {}; twin = mat.clone(); } catch (e) { twin = null; } finally { mat.userData = ud; }
+    if (!twin) { coatMat(mat); return; }
+    twin.userData = Object.assign({}, ud);
+    twin.onBeforeCompile = mat.onBeforeCompile; twin.customProgramCacheKey = mat.customProgramCacheKey;
+    if (!coatMat(twin, true)) { twin.dispose(); return; }
+    const mesh = new THREE.Mesh(o.geometry, twin);
+    mesh.receiveShadow = o.receiveShadow; mesh.castShadow = false;
+    let sent = null;
+    try { sent = CBZ.shaderQueue(mesh, { full: true }); } catch (e) { sent = null; }
+    if (!sent) { twin.dispose(); coatMat(mat); return; }
+    // (objects 0: a program like this one is already on its way for another material)
+    coatTwins.push({ mat: mat, twin: twin, t: now, wait: sent.objects ? 8 : 1.5 });
+  }
+  function twinReady(tw) {
+    let ps = null;
+    try { ps = CBZ.renderer.properties.get(tw.twin).programs; } catch (e) { return true; }
+    if (!ps || !ps.size) return false;
+    let ok = true;
+    ps.forEach(function (p) { if (p && p.cbzLinked !== true && p.isReady && p.isReady() !== true) ok = false; });
+    return ok;
+  }
   const coated = [];         // materials carrying the uniforms
   let coatScanned = false;
 
@@ -978,6 +1063,7 @@
       sh.uniforms.uCbzSky = uSky;
       sh.uniforms.uCbzAshP = uAshP;
       sh.uniforms.uCbzAshK = uAshK;
+      sh.uniforms.uCbzMirN = uMirN; sh.uniforms.uCbzMirP = uMirP; sh.uniforms.uCbzMirC = uMirC;
       sh.vertexShader = "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" + vs.replace(
         "#include <fog_vertex>",
         "vCbzWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n" +
@@ -994,6 +1080,7 @@
       sh.fragmentShader = "uniform float uCbzSnowK;\nuniform float uCbzWetK;\n" +
         "uniform vec4 uCbzPool;\nuniform vec4 uCbzSky;\n" +
         "uniform vec4 uCbzAshP;\nuniform vec4 uCbzAshK;\n" +
+        "uniform float uCbzMirN;\nuniform vec4 uCbzMirP[" + MIR + "];\nuniform vec4 uCbzMirC[" + MIR + "];\n" +
         "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" +
         "float cbzCh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
         "float cbzCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cbzCh(i), cbzCh(i + vec2(1.0, 0.0)), f.x), mix(cbzCh(i + vec2(0.0, 1.0)), cbzCh(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
@@ -1052,7 +1139,7 @@
         seen.add(m.uuid);
         if (m.userData && m.userData._cbzCoat) continue;
         if (coated.length + coatQueue.length >= COAT_MAX) return;
-        coatQueue.push(m);
+        coatQueue.push([m, o]);
       }
     });
   }
@@ -1065,7 +1152,16 @@
     if (!coatScanned && (wetLook > 0.004 || cover > 0.004 || pool > 0.004 || ash.amount > 0.004)) coatScan();
     // patched a FEW at a time: a material recompiles on needsUpdate, and
     // recompiling four hundred of them on one frame is a visible stall.
-    for (let n = 0; n < 3 && coatQueue.length; n++) coatMat(coatQueue.pop());
+    const nowS = (CBZ.now || 0) * 0.001;
+    for (let n = 0; n < 3 && coatQueue.length && coatTwins.length < 12; n++) coatAhead(coatQueue.pop(), nowS);
+    for (let i = coatTwins.length - 1, done = 0; i >= 0 && done < 3; i--) {
+      const tw = coatTwins[i];
+      if (!(nowS - tw.t > tw.wait) && !twinReady(tw)) continue;
+      coatTwins.splice(i, 1); done++;
+      coatMat(tw.mat); coatWorn.push([tw.twin, nowS]);
+    }
+    // the twin goes once the street has drawn with its program (let go first, the program would go with it)
+    while (coatWorn.length && nowS - coatWorn[0][1] > 5) coatWorn.shift()[0].dispose();
 
     uWet.value = wetLook;
     uSnow.value = cover;
@@ -1418,6 +1514,9 @@
     const fogK = Math.max(intensity * 0.6, drv.fog);
     if (scene.fog && scene.fog.color && fogK > 0.001) {
       _fogTmp.setHex(drv.fogColor >= 0 ? drv.fogColor : FOG_DARK);
+      // rain at night hangs in the night's own air: this slate is a daylight
+      // grey, and it turned a wet midnight into a pale one
+      if (CBZ.lightRig && CBZ.lightRig.cityHaze && CBZ.game && CBZ.game.mode === "city") CBZ.lightRig.cityHaze(_fogTmp);
       scene.fog.color.lerp(_fogTmp, Math.min(0.85, fogK));
     }
 

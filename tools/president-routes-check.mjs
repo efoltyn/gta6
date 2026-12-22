@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+/* ============================================================
+   tools/president-routes-check.mjs — THERE IS A WAY THERE, AND IT GOES
+   THROUGH THE DOORS.
+
+   Everybody the President sends for, and the Vice President all day, walks a
+   planned way through the Mansion (city/president_office.js houseRoute: the
+   storey's own walls, the stairs, the two front doors, the grounds). This
+   builds the real estate in a vm (as president-rooms-check does: a few
+   seconds, no city, no browser) and asks for every way they use, then walks
+   each one as a 0.3 m body against the real colliders: no leg may pass
+   through a wall, a sofa or a desk; only doors may be crossed.
+     node tools/president-routes-check.mjs [-v]        exit 1 on any failure
+   Then it runs whole visits on them, with the real office, presidency, staff
+   and meeting files and a stand-in body that simply walks its move orders:
+   how each kind of visit ends, and that it is filed as what it was. Seconds,
+   so run it after any change here. Whether a real person really arrives on his
+   own feet, past real doors and people, is president-visit-check.mjs (minutes).
+   ============================================================ */
+import fs from "fs";
+import vm from "vm";
+const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+const VERBOSE = process.argv.includes("-v");
+const ctx = { console, Math, Date, JSON, Object, Array, Number, String, Set, Map, WeakMap, Float32Array, Uint16Array, Uint32Array, Int32Array, Uint8Array, Float64Array, ArrayBuffer, Symbol, Error, parseInt, parseFloat, isFinite, isNaN, Infinity, NaN, Proxy, Reflect, Promise, setTimeout, clearTimeout };
+ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx; ctx.addEventListener = function () {}; ctx.removeEventListener = function () {};
+ctx.performance = { now: () => Date.now() }; ctx.requestAnimationFrame = function () {};
+function ctx2d(c) {
+  const base = {
+    canvas: c,
+    getImageData(x, y, w, h) { return { data: new Uint8ClampedArray(w * h * 4).fill(128), width: w, height: h }; },
+    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h }; },
+    measureText(t) { return { width: String(t).length * 8 }; },
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; },
+    createPattern() { return {}; },
+  };
+  return new Proxy(base, { get(t, k) { if (k in t) return t[k]; return function () {}; }, set(t, k, v) { t[k] = v; return true; } });
+}
+ctx.document = {
+  createElement() { return { width: 300, height: 150, style: {}, getContext() { return this._c || (this._c = ctx2d(this)); }, addEventListener() {}, toDataURL() { return ""; } }; },
+  getElementById() { return null; }, querySelector() { return null; }, body: { appendChild() {} }, addEventListener() {},
+};
+ctx.Uint8ClampedArray = Uint8ClampedArray;
+vm.createContext(ctx);
+function load(rel) { vm.runInContext(fs.readFileSync(ROOT + "/" + rel, "utf8"), ctx, { filename: rel }); }
+load("src/vendor/three.r187.js");
+const THREE = ctx.THREE;
+const matCache = new Map();
+const upd = [];
+const ticks = [];
+const CBZ = ctx.CBZ = {
+  CONFIG: {}, colliders: [], platforms: [], losBlockers: [], game: { mode: "city", state: "playing" },
+  cmat(c, o) { o = o || {}; const k = c + "|" + (o.emissive || 0) + "|" + (o.ei || 0); if (!matCache.has(k)) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: o.emissive || 0 }); m._shared = true; matCache.set(k, m); } return matCache.get(k); },
+  boxGeom(w, h, d) { return new THREE.BoxGeometry(w, h, d); },
+  hash01(x, z, s) { const v = Math.sin(x * 12.9898 + z * 78.233 + (s || 0) * 0.123) * 43758.5453; return v - Math.floor(v); },
+  onUpdate(o, fn) { upd.push(fn); ticks.push({ o, fn }); }, onAlways() {}, _lm: [], addLandmass(fn, order) { this._lm.push({ fn, order }); },
+  markCollidersDirty() {}, markPlatformsDirty() {},
+};
+CBZ.mat = CBZ.cmat; CBZ.cityPools = { add() {} };   // (city/pools.js water: not this check's)
+for (const rel of ["src/city/flags.js", "src/systems/solidground.js", "src/systems/physics.js", "src/systems/stairs.js", "src/systems/bodydoors.js", "src/city/buildings_civic.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/interior_programs.js",
+  "src/city/elevators.js", "src/city/furniture.js", "src/world/roombuild.js", "src/city/govcomplex.js"]) load(rel);
+
+let fails = 0, passes = 0;
+const notes = [];
+function ok(c, m, extra) { if (c) passes++; else { fails++; console.log("  FAIL " + m); if (extra && extra.length) for (const e of extra.slice(0, VERBOSE ? 40 : 8)) console.log("       " + e); } }
+
+CBZ.registerCityRegion = function (city, r) { (city.regions = city.regions || []).push(r); return r; };
+CBZ.registerNoSpawnZone = function () {};
+const city = { root: new THREE.Group(), roads: [], lots: [], shopLots: [], regions: [], minX: -500, maxX: 500, minZ: -500, maxZ: 500, center: { x: 0, z: 0 } };
+const oe = console.error, errs = []; console.error = (...a) => errs.push(a.map((x) => (x && x.stack ? x.stack.split("\n").slice(0, 3).join(" < ") : String(x))).join(" "));
+const ow = console.warn; console.warn = () => {};
+CBZ._lm.find((l) => l.order === 42).fn(city);
+CBZ.city = { arena: { root: new THREE.Group() } }; CBZ.scene = CBZ.city.arena.root; CBZ.interactions = { registerZone() {}, registerFor() {}, describe() {}, registerFixtures() {} }; CBZ.propRegisterSeat = () => {};
+CBZ.player = { pos: new THREE.Vector3(), dead: false }; CBZ.cityPeds = []; CBZ.cityCars = [];
+load("src/city/presidency.js"); load("src/city/president_office.js");
+try { CBZ.presidency._buildRoom(); } catch (e) { errs.push("sit room " + e.message); }
+console.error = oe; console.warn = ow;
+ok(!errs.length, "the estate builds", errs);
+const O = CBZ.presidentOffice, site = CBZ.govComplexes.find((s) => s.id === "execmansion"), S = site.security, rooms = CBZ.presidentInteriorRooms(), room = (k) => rooms.find((r) => r.key === k);
+const ov = room("ovaloffice"), vo = room("vpoffice"), oo = room("outeroffice"), rr = CBZ.presidency.sitRoom(), L = ov.landmarks;
+const step = (n) => { const d = S.doors[n]; return { x: d.x - d.nx * 4.6, y: 0.1, z: d.z - d.nz * 4.6 }; };
+const P = {
+  "your desk": { x: L.presidentialDesk.x - ov.approach.nx * 2.75, y: ov.floorY, z: L.presidentialDesk.z - ov.approach.nz * 2.75 },
+  "his office": { x: vo.landmarks.stand.x, y: vo.floorY, z: vo.landmarks.stand.z },
+  "the outer office": { x: L.arrivalPortal.x - 3.4, y: ov.floorY, z: L.arrivalPortal.z },
+  "the gate": { x: S.gate.arch.x, y: 0, z: S.gate.arch.z - 3.2 },
+  "the wing's front step": step("wing"),
+  "the Situation Room table": rr && rr.stations && rr.stations[0] ? { x: rr.stations[0].x, y: rr.floorY, z: rr.stations[0].z } : null,
+  "the balcony door": { x: site.cx + 1.2, y: site.layout.floorTops[1], z: site.layout.facadeZ - 2.5 },
+};
+// what a body meets on the way (a door is not a wall: it opens for him)
+const front = new Set((CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : []).map((d) => d.col));
+function hits(a, b, y) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.15)), R = 0.3, C = O.colsNear(Math.min(a.x, b.x) - 1, Math.max(a.x, b.x) + 1, Math.min(a.z, b.z) - 1, Math.max(a.z, b.z) + 1);
+  for (let i = 0; i <= n; i++) {
+    const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+    for (const c of C) {
+      if (c._bd || front.has(c) || x < c.minX - R || x > c.maxX + R || z < c.minZ - R || z > c.maxZ + R || (c.y1 != null && c.y1 < y + 0.45) || (c.y0 != null && c.y0 > y + 1.6)) continue;
+      if (c.yaw && c.hw != null) { const co = Math.cos(c.yaw), si = Math.sin(c.yaw), dx = x - c.cx, dz = z - c.cz; if (Math.abs(dx * co - dz * si) > c.hw + R || Math.abs(dx * si + dz * co) > c.hd + R) continue; }
+      return "at " + x.toFixed(1) + "," + z.toFixed(1) + " y " + y.toFixed(1) + " box " + [c.minX, c.maxX, c.minZ, c.maxZ, c.y0, c.y1].map((v) => (v == null ? "-" : v.toFixed(2))).join(" ");
+    }
+  }
+  return null;
+}
+const WAYS = [["his office", "the outer office"], ["his office", "your desk"], ["your desk", "his office"], ["the gate", "the outer office"], ["your desk", "the gate"], ["the wing's front step", "the outer office"],
+  ["his office", "the Situation Room table"], ["the Situation Room table", "his office"], ["the Situation Room table", "the outer office"], ["his office", "the balcony door"], ["the balcony door", "his office"]];
+for (const [f, t] of WAYS) {
+  if (!P[f] || !P[t]) { ok(false, f + " -> " + t + ": no such place"); continue; }
+  const t0 = Date.now(); let r = null; try { r = O.houseRoute(P[f], P[t]); } catch (e) { ok(false, f + " -> " + t + " threw " + e.stack.split("\n").slice(0, 3).join(" < ")); continue; }
+  const ms = Date.now() - t0;
+  if (!r) { ok(false, f + " -> " + t + ": no way"); continue; }
+  let len = 0, bad = [], prev = P[f], doors = 0;
+  for (const w of r) { len += Math.hypot(w.x - prev.x, w.z - prev.z); if (w.door) doors++; if (!w.stair && Math.abs((w.y || 0) - (prev.y || 0)) < 0.35) { const h = hits(prev, w, w.y || 0); if (h) bad.push(h); } prev = w; }
+  const e = r[r.length - 1], near = Math.hypot(e.x - P[t].x, e.z - P[t].z) < 0.6 && Math.abs((e.y || 0) - P[t].y) < 0.6;
+  ok(near && !bad.length, f + " -> " + t + ": " + len.toFixed(0) + " m, " + r.length + " points, " + doors + " doors, " + ms + " ms" + (near ? "" : " STOPS SHORT"), bad);
+  if (VERBOSE) console.log("  " + f + " -> " + t + ": " + len.toFixed(0) + " m, " + doors + " doors, " + ms + " ms\n     " + r.map((w) => (w.door ? "D" : w.stair ? "S" : "") + w.x.toFixed(1) + "," + (w.y || 0).toFixed(1) + "," + w.z.toFixed(1)).join("  "));
+}
+// ================================================================ WHOLE VISITS
+{
+  const g = CBZ.game, CO = { id: "republic", kind: "country", name: "Republic", approval: 60, treasury: 90000, govType: "democracy", office: { holder: "player", deputy: null } };
+  let clock = 0, sid = 0; const led = {}, gone = [];
+  Object.assign(CBZ, { now: 0, gov: { holds: () => ({ kind: "country", id: "republic", rec: CO, title: "President" }) }, polity: { get: (i) => (i === "republic" ? CO : null), list: (k) => (k === "country" ? [CO] : []) },
+    officials: { identityOf: (i) => (led[i] ? { name: led[i].name, gender: "m" } : null), titleFor: () => "President" }, worldDay: () => 3, dayTime: () => 3 + clock / 2880, dayCycleSeconds: () => 2880, citySunHour: () => 11,
+    cityWorldEnsure: () => ({ politics: g._pol || (g._pol = { scandal: 0 }) }), seedStream: (n) => { let x = 7; for (const c of String(n)) x = (Math.imul(x, 31) + c.charCodeAt(0)) >>> 0; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; },
+    cityMintName: (r) => ["Ada", "Ben", "Cy", "Dee", "Fay", "Gus"][(r() * 6) | 0] + " " + ["Reyes", "Lind", "Moreau", "Hale", "Novak", "Varga"][(r() * 6) | 0], cityPedStash: (o) => { o._sid = "p" + ++sid; led[o._sid] = o; }, billionaires: { founders: () => [{ sid: "own", companyId: "c1" }] }, corps: { get: () => ({ name: "Harrow Steel" }) },
+    citySay() { return true; }, cityFloorPed() {}, npcTransitionSafe: null });
+  led.own = { name: "Vince Harrow" };
+  const VEC = THREE.Vector3;
+  CBZ.cityPostNpc = (x, z, o) => { const pos = new VEC(x, o.floorY || 0, z); const p = { pos, group: { position: pos, rotation: { y: 0 }, parent: {}, getWorldPosition: (v) => v.copy(pos) }, target: new VEC(), state: "idle", job: o.job, _occupySrc: o.src, hp: 100 }; CBZ.cityPeds.push(p); return p; };
+  CBZ.cityUnpostNpc = (p) => { const i = CBZ.cityPeds.indexOf(p); if (i >= 0) CBZ.cityPeds.splice(i, 1); p.group.parent = null; gone.push(p.name); return true; };
+  CBZ.custody = { holds: (p) => !!p._held }; CBZ.leave = { unseen: () => true, busy: (p) => !!p._lv, go: (p, o) => { p._lv = o; return p; }, cancel() {} };
+  const ow2 = console.warn, thrown = []; console.warn = (...a) => thrown.push(a.map((x) => (x && x.stack ? x.stack.split("\n").slice(0, 3).join(" < ") : x)).join(" "));
+  load("src/city/politics.js"); load("src/city/president_staff.js"); load("src/city/president_meet.js");
+  const M = CBZ.presidentMeet, d = O.deskPoint(), me = CBZ.player.pos; me.set(L.presidentialDesk.x - ov.approach.nx * 1.1, ov.floorY, L.presidentialDesk.z - ov.approach.nz * 1.1);
+  let asked = null; CBZ.campaignUI = { say: (w, l, c) => new Promise((r) => { asked = { l, c, r }; }), clearDialogue() { asked = null; }, replies: () => null };
+  CBZ.sayThen = (a, l, f) => f(l);
+  // one tick: everybody walks his order (a stand-in for peds.js), the staff, the office, the leavers go
+  const officeTick = ticks.find((t) => t.o === 38.785).fn, staffTick = ticks.find((t) => t.o === 36.25).fn;
+  async function run(sec, stop) {
+    for (let t = 0; t < sec; t += 0.05) {
+      clock += 0.05; CBZ.now += 50;
+      for (const p of CBZ.cityPeds.slice()) {
+        const o = p.moveOrder; if (p._lv) { const w = p._lv; p._lv = null; w.remove(p); continue; }
+        if (!o || p.dead || p._held) continue;
+        const dx = o.x - p.pos.x, dz = o.z - p.pos.z, k = Math.hypot(dx, dz), st = Math.min(k, o.speed * 0.05); if (k > 1e-4) { p.pos.x += dx / k * st; p.pos.z += dz / k * st; }
+        const y = CBZ.groundAt ? CBZ.groundAt(p.pos.x, p.pos.z, p.pos.y + 0.5) : p.pos.y; if (isFinite(y)) p.pos.y = y;
+      }
+      staffTick(0.05); officeTick(0.05); await null;
+      if (stop && stop()) return t;
+    }
+    return null;
+  }
+  const phase = () => (O.guest() ? O.guest().phase : null), answers = async (id) => { const a = asked; asked = null; if (a) a.r(id); for (let i = 0; i < 6; i++) await null; };
+  const call = async (id) => { const m = M.memory(); m.who = {}; m.trap.length = 0; m.who[id] = { like: 40, fear: 0, owes: 0, wrong: null, wrongDay: -99, word: null, asked: -99, no: 0 }; const a = M.ask(id), v = M.expected(id); if (v) { v.t = CBZ.dayTime(); v.sub = null; } return a; };
+  await run(3);
+  const VPS = CBZ.presidentStaff; ok(VPS.vpHere() && VPS.audit().vpAt === "office", "the Vice President is in his office");
+  await call("vp"); let t = await run(60, () => phase() === "in:talk"); ok(t != null, "sent for, he is at your desk in " + (t || 0).toFixed(0) + " s");
+  await answers("favour"); await answers("f:truth"); await answers("bye"); t = await run(60, () => VPS.audit().vpAt === "office" && !M.expected("vp")); ok(t != null, "and back in his office");
+  await call("biz:c1"); t = await run(220, () => phase() === "in:talk"); ok(t != null, "an owner walks from the road to your desk in " + (t || 0).toFixed(0) + " s");
+  await answers("lean"); await answers("l:threat"); await answers("bye"); t = await run(10, () => !M.expected("biz:c1")); ok(t != null && M.memory("biz:c1").wrong === "threat", "threatened, he remembers it"); await run(6);
+  for (const [how, does, word] of [["detained", (p) => { p._held = true; }, "arrested"], ["died", (p) => { p.dead = true; }, "killed"]]) for (const where of ["check", "walk"]) {
+    await call("biz:c1"); await run(120, () => phase() === where); await run(2); const p = O.guest() && O.guest().ped; does(p); t = await run(5, () => !M.expected("biz:c1"));
+    const T = M.memory().trap; ok(t != null && T.length === 1 && T[0].how === how, word + " at \"" + where + "\": filed as " + (T[0] ? T[0].how : "nothing")); CBZ.cityUnpostNpc(p); await run(3);
+  }
+  await call("biz:c1"); await run(220, () => phase() === "in:talk"); { const p = O.guest().ped; p._held = true; await run(2); ok(M.memory().trap.length === 1 && !M.expected("biz:c1") && !O.guest(), "taken away in front of your desk: filed, and the room is free"); await run(4);
+    const a = M.answerFor("biz:c1"); ok(a.verdict === "no" && a.why === "held", "ring him in his cell: " + a.line); CBZ.cityUnpostNpc(p); }
+  await call("biz:c1"); await run(220, () => phase() === "in:talk"); const back = me.clone(); me.set(me.x, 0.1, me.z + 60); t = await run(12, () => !M.expected("biz:c1")); ok(t != null && t > 4 && M.memory("biz:c1").wrong === "waited", "you walk out on him: he goes after " + (t || 0).toFixed(0) + " s and minds"); await run(4);
+  await call("biz:c1"); t = await run(400, () => !M.expected("biz:c1")); ok(t != null && M.memory("biz:c1").wrong === "waited" && M.memory().trap.length === 0, "you never come: he waits, then leaves after " + (t || 0).toFixed(0) + " s"); me.copy(back); await run(4);
+  // the table
+  me.set((rr.rect.minX + rr.rect.maxX) / 2, rr.floorY, (rr.rect.minZ + rr.rect.maxZ) / 2 + 2.4); const inR = rr.inRoom(me.x, me.z); t = await run(200, () => VPS.audit().vpAt === "table"); const v = VPS.vpHere();
+  ok(inR && t != null && rr.inRoom(v.pos.x, v.pos.z), "you go to the Situation Room: he takes his place at the table after " + (t || 0).toFixed(0) + " s"); me.copy(back); t = await run(200, () => VPS.audit().vpAt === "office"); ok(t != null, "you go back up, and so does he");
+  console.warn = ow2; ok(!thrown.length, "nothing threw", thrown);
+}
+console.log("PRES-ROUTES: " + (fails ? "FAIL" : "OK") + " " + passes + " passed, " + fails + " failed");
+process.exit(fails ? 1 : 0);
