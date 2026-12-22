@@ -5913,8 +5913,6 @@
     if (car.engineHp == null) car.engineHp = 100;
     const fromGun = !!mode;                       // anything that is not a crash
     if (!fromGun && car._raceCar) amount *= CRASH.raceCrashDamageMul;
-    const armor = Math.max(0, Math.min(0.35, car.armor || 0));
-    amount *= Math.max(0.55, 1 - armor * (fromGun ? 1.25 : 0.85));
     car.engineHp = Math.max(-50, car.engineHp - amount);
     // what hurt it, kept apart: readers that must tell an attack from a
     // scrape (motorcade.js threatCheck) watch this, never the raw HP drop
@@ -6872,13 +6870,14 @@
     }
     // what somebody spilt here (city/carfluids.js): oil is worse than ice
     const slick = CBZ.carFluids ? CBZ.carFluids.grip(car) : 1;
+    if (car.mods && car.mods.lift && CBZ.carFittings) mul = Math.min(1, mul * CBZ.carFittings.grip(car, kind));      // mud tyres
     return { mul: Math.max(0.32, mul) * slick, kind };
   }
   CBZ.cityCarSurfaceGrip = surfaceGripMul;
 
   // WHAT IS WRONG WITH IT, FOR WHOEVER DRIVES IT: crashphys.js's one table, read
   // from the motor, the parts a crash broke and the tyres that are flat
-  function hurtOf(car, out) { const L = car.loadKg || 0; return CP.drive(car.engineHp == null ? 100 : car.engineHp, car._parts || null, car._flats | 0, out, L > 0 ? L / Math.max(300, carKg(car) - L) : 0); }
+  function hurtOf(car, out) { const L = car.loadKg || 0; return CP.drive(car.engineHp == null ? 100 : car.engineHp, car._parts || null, car._flats | 0, out, L > 0 ? L / Math.max(300, carKg(car) - L) : 0, !!(car.mods && car.mods.runflat)); }
   CBZ.carDrive = function (car, out) { return hurtOf(car, out || {}); };                   // { power, top, gripF, gripR, brake, pull, drag, lock, shake }
   CBZ.carBroken = function (car) { return CP.partsOf(car); };                              // the parts themselves (the chop shop, the police report)
 
@@ -8149,7 +8148,8 @@
     return Math.abs(f) >= Math.abs(u) ? (f > 0 ? "front" : "rear") : (u > 0 ? "left" : "right");
   }
   const kindFace = (f) => (f === "left" || f === "right" ? "side" : f);
-  const steel = (car, face, F) => (car.mods && car.mods.plates && CBZ.carPlates ? CP.plated(F, CBZ.carPlates.cover(car, face)) : F);     // bolted-on plate is in the way
+  // bolted-on steel is in the way: plate on that side, a bar or a blade in front of the nose
+  const steel = (car, face, F) => { if (!car.mods) return F; const k = (car.mods.plates && CBZ.carPlates ? CBZ.carPlates.cover(car, face) : 0) + (face === "front" && CBZ.carFittings ? CBZ.carFittings.front(car) : 0); return k > 0 ? CP.plated(F, k) : F; };
   function nearCam2(x, z, r) { const c = CBZ.camera.position; return (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r; }
 
   const _spec = { W: 1.9, L: 4.6, wb: 2.8, t: 1.6, rear: false, doors: null }, _hurtB = {};
@@ -8169,6 +8169,7 @@
       CP.partsOf(car).flats = car._flats | 0;
       if (car.mods && car.mods.plates && CBZ.carPlates) CBZ.carPlates.bent(car, face, b.depth);
       if (car.mods && car.mods.booster && CBZ.carRocket) CBZ.carRocket.bent(car, face, b.depth);
+      if (car.mods && (car.mods.bar || car.mods.wedge) && CBZ.carFittings) CBZ.carFittings.bent(car, face, b.depth);
       CP.breakParts(car._parts, fold, _spec, b.ebs, function (k, i) { if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
       C.jam = CP.drive(100, car._parts, 0, _hurtB).lock | car._parts.gone;
       if (car._raceCar && b.ebs * 2 >= CRASH.raceForceFire) car._parts.fuel = 1;            // a race car's fuel cell holds longer than a tank, not for ever
@@ -8186,7 +8187,9 @@
     }
     // the blow lands above or below its middle: it rocks on its springs, or goes over
     const P = rollOf(car), s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0);
-    const p = CP.kick((b.dx * c - b.dz * s), y, P, b.trip);
+    const lat = b.dx * c - b.dz * s, sc = b.scoop > 0 && Math.abs(C.a) < 0.35 ? CP.scoop(b.scoop) : 0; b.scoop = 0;
+    // (scooped: up on the side the blade is under and over the other; end on, over the corner it caught)
+    const p = sc ? -(Math.abs(lat) > 0.12 * b.dv ? Math.sign(lat) : -Math.sign((px - car.pos.x) * c - (pz - car.pos.z) * s) || 1) * sc : CP.kick(lat, y, P, b.trip);
     if (Math.abs(p) > 0.9 || C.a) C.p += p; else if (car._susp) car._susp.rv += p * 0.5;
     if (car._susp) car._susp.pv += (b.dx * s + b.dz * c) * -0.12;                          // nose down as it stops
     if (car.player) {
@@ -8214,7 +8217,7 @@
   function fare(car, b, face, fold, row, side, z, belt, u, rolls) {
     const w = _iw, P = car._parts, G = CBZ.carGlass, id = (row ? "R" : "F") + (side > 0 ? "L" : "R"); w.belt = belt; w.face = face; w.rear = row > 0; w.rolls = rolls || 0; w.u = u;
     w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar;
-    w.near = !!fold && fold.side && side !== 0 && (fold.p.x > 0) === (side > 0); w.intr = w.near ? CP.intrusion(fold, side * (vehicleDims(car).width || 1.9) * 0.42, z) * (1 - (car.armor || 0)) : 0;
+    w.near = !!fold && fold.side && side !== 0 && (fold.p.x > 0) === (side > 0); w.intr = w.near ? CP.intrusion(fold, side * (vehicleDims(car).width || 1.9) * 0.42, z) : 0;
     w.hole = !!(G && G.isBroken(car, face === "front" ? "windshield" : "door_" + id)) || !!(P && P.doors[id] >= 2);
     return CP.inside(b.dv, w, _io);
   }
@@ -8390,6 +8393,7 @@
     const rel = { x: A.vx - B.vx, z: A.vz - B.vz }, slip = o.slip, vn = o.vn;
     share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ea, slip, rel, null);
     share(_bb, o.bx - B.vx, o.bz - B.vz, o.bx, o.bz, o.bw, k.b, w, eb, slip, { x: -rel.x, z: -rel.z }, null);
+    _ba.scoop = b.mods && b.mods.wedge && fb === "front" ? vn : 0; _bb.scoop = a.mods && a.mods.wedge && fa === "front" ? vn : 0;        // (a ram's blade goes under what it meets)
     takeHit(a, fa, nx, nz, px, pz, y, _ba);
     takeHit(b, fb, -nx, -nz, px, pz, y, _bb);
     if (own && CBZ.cityRankEvent) CBZ.cityRankEvent("crash", { speed: sev, hard: hard, catastrophic: ebs >= CP.TOTAL, carA: a, carB: b });
@@ -8454,7 +8458,8 @@
     const b = CP.body(bodyKind(car)), d = vehicleDims(car);
     // (what stands on its roof lifts its middle: a gun up there and it goes over sooner)
     const up = CBZ.carGun ? CBZ.carGun.top(car) : 0, m0 = up > 0 ? carKg(car) - up : 0;
-    _rlP.h = up > 0 ? (b.h * m0 + ((d.height || 1.5) + 0.4) * up) / (m0 + up) : b.h; _rlP.t = Math.min(b.t, (d.width || 1.9) - 0.12); _rlP.W = d.width || 1.9; _rlP.H = d.height || 1.5;
+    const tall = CBZ.carFittings && car.mods && car.mods.lift ? CBZ.carFittings.high(car) : 0;
+    _rlP.h = up > 0 ? (b.h * m0 + ((d.height || 1.5) + 0.4) * up) / (m0 + up) : b.h; _rlP.h += tall; _rlP.t = Math.min(b.t, (d.width || 1.9) - 0.12); _rlP.W = d.width || 1.9; _rlP.H = d.height || 1.5;
     return _rlP;
   }
   // one step of a car with nobody's hands on it: _sl in and out (heading, velocity, yaw)
@@ -8468,7 +8473,9 @@
     const R = rollOf(car);
     if (C.a || C.p || (Math.abs(v0) > 2 && CP.tips(S.ay, R))) {
       const s0 = Math.sin(C.a); _rl.a = C.a; _rl.p = C.p;
-      CP.rolling(_rl, dt, S.ay, R, rock);
+      // the road turns it over only while its lower edge still slides: once it rolls as fast as it travels nothing pulls, faster and the road holds it back
+      let ay = S.ay; if (P.steel && C.p) { const u1 = S.vx * Math.cos(S.h) - S.vz * Math.sin(S.h), slip = u1 + C.p * (R.h + (C.y || 0)); ay *= (u1 < 0 ? -1 : 1) * Math.max(-1, Math.min(1, slip / 0.8)); }
+      CP.rolling(_rl, dt, ay, R, rock);
       C.a = _rl.a; C.p = _rl.p; C.y = _rl.y;
       const u = R.h * (Math.sin(C.a) - s0);                                                 // it goes over its edge, not on the spot
       car.pos.x += Math.cos(S.h) * u; car.pos.z -= Math.sin(S.h) * u;
@@ -8549,7 +8556,8 @@
   // a front wheel gone, two rears gone, a motor with nothing left: nobody is driving that anywhere (_hurtB: the rest of what is wrong with it)
   function finished(c, C) {
     const Hu = hurtOf(c, _hurtB), lost = c._parts ? c._parts.gone : 0;
-    return CP.lying(C.a) !== 0 || Hu.power < 0.2 || (lost & 3) !== 0 || lost === 12 || Hu.drag > 3.2 || C.front > 0.8;
+    return CP.lying(C.a) !== 0 || (C.turns || 0) >= 3 || Hu.power < 0.2 ||      // (it has been over its roof, wherever it came to rest)
+      (lost & 3) !== 0 || lost === 12 || Hu.drag > 3.2 || C.front > 0.8;
   }
   // it has stopped and the driver has his wits back: drive on, or get out
   function settle(c, C) {
@@ -10672,7 +10680,7 @@
          existing traffic case changes shape. */
       /* A CAR THAT HAS BEEN HIT IS NOBODY'S until it has come to rest: traffic,
          a parked car, a police unit, a roadblock, a burnt-out shell. */
-      if (c._crash && c._crash.on && !c.player && !c._disaster && !c._wedgeFlip && (!c.dead || c._husk)) { slideCar(c, baseDt, A); continue; }
+      if (c._crash && c._crash.on && !c.player && !c._disaster && (!c.dead || c._husk)) { slideCar(c, baseDt, A); continue; }
       const knockable = !c.ai && !c.player && !c.dead && (c._propParked || c._playerLeft || c.abandoned);
       const runaway = c.wreckT > 0 && (c._runaway === true || knockable);
       const routeActive = !!(c.ai && (c._routeDrive || (c.npcDriver && c.roadRageTarget)));

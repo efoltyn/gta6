@@ -6,7 +6,7 @@
    holds the camera where you would stand.
 
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/chop-page.js --var __cs \
-          --scenes shop,carry,engine,stripped,plating,built,builtrear,street,plain,hot,night,rocket,live
+          --scenes shop,carry,engine,stripped,plating,built,builtrear,street,plain,hot,night,desert,rocket,live
 
      window.__cs = "shop"       the room from its door: the lift, the man at his counter
                    "carry"      a saloon up on the lift, the man on his way with its door
@@ -21,6 +21,7 @@
                    "hot"        a stolen car, a policeman in the street: does he see it
                    "night"      eleven in the evening: the door pulled down to his hip,
                                 the light under it, seen from the street
+                   "desert"     an SUV lifted on mud tyres, ram bar, 6 mm plates, outside the door
                    "rocket"     outside the door, the rocket on the tail burning, somebody
                                 behind it, from behind
                    "live"       a door off at the real pace: does the man get there and
@@ -58,9 +59,9 @@
   else if (scene === "engine") { const c = put("Bison Stampede", -0.5); job({ kind: "strip", only: (p) => p.kind === "motor" }, c); quick(() => S.chain && S.chain.visible); stand(0.4, 3.9); await step(3.4); see([-4.4, 5.6], 1.75, [0.4, 1.2], 1.5); await step(0.05); }
   else if (scene === "stripped") { const c = put("Bison Vista", -0.5), all12 = H.sheet(c).parts.length; job({ kind: "strip" }, c); quick(() => S.floor.length >= all12); see([5.4, -6.2], 2.3, [0.2, 0.2], 0.7); await step(0.3); }
   else if (scene === "plating") { const c = put("Bison Vista", -0.5); job(fit("plates-side", "heavy"), c); quick(() => Object.keys((c.mods && c.mods.plates) || {}).length >= 3); stand(2.6, 6.5); for (let i = 0; i < 40 && !S.carry; i++) await step(0.5); for (let i = 0; i < 40 && S.carry; i++) await step(0.4); await step(1.6); see([4.6, 3.6], 1.7, [0.4, 0.3], 1.0); await step(0.05); }
-  else if (/^(built|builtrear|street|plain)$/.test(scene)) {
-    const c = put(scene === "plain" ? "Bison Vista" : "Bison Stampede", -0.5); all(c, scene === "plain" ? [["plates-side", "light"], ["plates-front", "light"], ["plates-rear", "light"]] : FULL); out.mods = Object.keys(c.mods || {}); out.kg = Math.round(c.loadKg || 0); out.lying = S.floor.map((p) => p.name);
-    if (scene === "street") { H.letGo(c); const q = at(1.6, front - 5.5); c.pos.set(q.x, Y(q.x, q.z), q.z); c.heading = B.yaw + Math.PI - 0.5; c.group.position.copy(c.pos); c.group.rotation.y = c.heading; await step(0.6); see([5.4, front - 9.6], 1.6, [1.4, front - 5.2], 0.8); } else see(scene === "builtrear" ? [3.3, -4.6] : [3.4, 4.9], 1.6, [0, 0.4], 0.8); await step(0.5);
+  else if (/^(built|builtrear|street|plain|desert)$/.test(scene)) {
+    const c = put(scene === "plain" ? "Bison Vista" : scene === "desert" ? "Bison Frontier" : "Bison Stampede", -0.5); all(c, scene === "desert" ? [["lift", 1], ["lift", 2], ["bar"], ["plates-side", "light"], ["plates-front", "light"], ["quiet"]] : scene === "plain" ? [["plates-side", "light"], ["plates-front", "light"], ["plates-rear", "light"]] : FULL); out.mods = Object.keys(c.mods || {}); out.kg = Math.round(c.loadKg || 0); out.lying = S.floor.map((p) => p.name);
+    if (scene === "street" || scene === "desert") { H.letGo(c); const q = at(1.6, front - 5.5); c.pos.set(q.x, Y(q.x, q.z), q.z); c.heading = B.yaw + Math.PI - 0.5; c.group.position.copy(c.pos); c.group.rotation.y = c.heading; await step(0.6); see([5.4, front - 9.6], 1.6, [1.4, front - 5.2], 0.8); } else see(scene === "builtrear" ? [3.3, -4.6] : [3.4, 4.9], 1.6, [0, 0.4], 0.8); await step(0.5);
   }
   else if (scene === "rocket") {
     const c = put("Kotori Pip", -0.5); all(c, [["booster"]]); out.mods = Object.keys(c.mods || {}); H.letGo(c); const q = at(2.2, front - 7); c.pos.set(q.x, Y(q.x, q.z), q.z); c.heading = B.yaw + Math.PI / 2; c.group.position.copy(c.pos); c.group.rotation.y = c.heading; await step(0.5);

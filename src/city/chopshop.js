@@ -513,7 +513,7 @@
       const c = CBZ.player && CBZ.player._vehicle; if (!c || Math.abs(c.v || 0) > 2) return null; let best = null;
       shops.forEach((S) => { if (S.job || S.car || !S.bay) return; const dx = x - S.bay.x, dz = z - S.bay.z, B = S.bay, f = dx * Math.sin(B.yaw) + dz * Math.cos(B.yaw), a = dx * Math.cos(B.yaw) - dz * Math.sin(B.yaw); if (Math.abs(f) < 3.6 && Math.abs(a) < 2.0) best = S; });
       return best ? target(best, "wheel", "wheel", best.bay.x, best.bay.z) : null; } });
-    I.registerZone({ id: "zone-chop-car", kind: "chopcar", prio: 66, radius: 3.4, options: slots("chop-car-", 9), find: function (x, z) {
+    I.registerZone({ id: "zone-chop-car", kind: "chopcar", prio: 66, radius: 3.4, options: slots("chop-car-", 11), find: function (x, z) {
       let t = null; shops.forEach((S) => { if (t || !S.bay || Math.hypot(x - S.bay.x, z - S.bay.z) > 9) return;
         let near = null, bd = 1.25; for (const p of S.floor) if (p.mine && p.obj) { const s = S.bay.spots[p.spot], d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; near = p; } }
         if (near) { t = target(S, near, "part", S.bay.spots[near.spot].x, S.bay.spots[near.spot].z); return; }

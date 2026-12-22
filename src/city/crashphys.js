@@ -222,6 +222,10 @@
      y above the ground: the roll rate it leaves with. A kerb is low and trips
      it; a bumper level with its middle only shoves it. `free`: it leaves the
      ground doing it (a trip), else its far wheels hold it. */
+  /* A BLADE UNDER ITS EDGE. A ram with a wedge does not push at the height of a bumper,
+     it lifts the side it gets under: rad/s of roll, away from it. It takes 2.7 to put a
+     car on its side; from about 10 m/s it goes, from 20 it goes on to its roof or round. */
+  const scoop = (vn) => (vn < 7 ? 0 : 1.3 + 0.14 * Math.min(vn, 26));
   const kick = (dv, y, P, free) => dv * (P.h - y) / ((P.W * P.W + P.H * P.H) / 12 + (free ? 0 : P.t * P.t / 4));
   // and how much of the blow that swallows (contact's A.low)
   const low = (y, P) => (P.h - y) * (P.h - y) * 12 / (P.W * P.W + P.H * P.H);
@@ -341,14 +345,14 @@
     bumper: { drag: 0.35 },
   };
   function power(hp) { return hp >= 60 ? 1 : hp <= 0 ? 0 : hp >= 15 ? 0.4 + 0.6 * (hp - 15) / 45 : 0.4 * hp / 15; }
-  function drive(hp, P, flats, out, load) {
+  function drive(hp, P, flats, out, load, ring) {                                          // ring: run-flats, a flat costs a third
     out = out || {};
     out.power = P && P.motor ? 0 : power(hp == null ? 100 : hp); out.gripF = out.gripR = out.brake = 1; out.pull = out.drag = out.shake = 0; out.lock = 0;
     const g = [1, 1];
     for (let i = 0; i < 4; i++) {
       const bit = 1 << i, s = i & 1 ? -1 : 1, front = i < 2 ? 1 : 0.35, k = i >> 1;
       if (P && P.gone & bit) { g[k] -= PER.gone.grip / 2; out.brake -= PER.gone.brake; out.drag += PER.gone.drag; out.pull += s * front * PER.gone.pull; continue; }
-      if (flats & bit) { g[k] -= PER.flat.grip / 2; out.brake -= PER.flat.brake; out.drag += PER.flat.drag; out.pull += s * front * PER.flat.pull; }
+      if (flats & bit) { const q = ring ? 0.33 : 1; g[k] -= q * PER.flat.grip / 2; out.brake -= q * PER.flat.brake; out.drag += q * PER.flat.drag; out.pull += q * s * front * PER.flat.pull; }
       if (!P) continue;
       const bend = Math.abs(P.toe[i]) + P.cam[i] * 0.4;
       if (bend) { g[k] -= Math.min(0.3, bend * PER.bent.grip); out.pull += (P.toe[i] * front) * PER.bent.pull; out.shake = Math.max(out.shake, Math.min(1, P.cam[i] * 2)); }
@@ -356,7 +360,7 @@
     }
     if (P) for (const e in P.bump) if (P.bump[e] === 1) out.drag += PER.bumper.drag;
     out.gripF = Math.max(0.25, g[0]); out.gripR = Math.max(0.25, g[1]); out.brake = Math.max(0.2, out.brake);
-    out.top = Math.cbrt(out.power) * (flats === 15 ? 0.5 : flats ? 0.8 : 1);
+    out.top = Math.cbrt(out.power) * (ring ? (flats ? 0.92 : 1) : flats === 15 ? 0.5 : flats ? 0.8 : 1);
     if (load > 0) { const k = 1 / (1 + load); out.power *= k; out.brake *= 1 / (1 + 0.75 * load); out.top *= 1 / (1 + 0.22 * load); out.gripF = Math.max(0.25, out.gripF * (1 - 0.10 * Math.min(1, load))); out.gripR = Math.max(0.25, out.gripR * (1 - 0.10 * Math.min(1, load))); }
     return out;
   }
@@ -446,7 +450,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, scoop, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

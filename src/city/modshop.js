@@ -31,14 +31,6 @@
     launcherCD: 0.9,          // seconds between rockets
     launcherAmmoMax: 12,
     crimeShots: 120,          // CBZ.cityCrime weight for opening fire
-    // ---- THE WEDGE (hydraulic ram blade) ----
-    wedgeMinSpeed: 11,        // m/s — below this the blade just shoves like any bumper
-    wedgeReach: 1.6,          // blade reach beyond the nose (scoop trigger distance)
-    wedgeCone: 0.45,          // dot(dirToVictim, forward) must exceed this (nose-mounted)
-    wedgeLaunchDmg: 30,       // engine damage on the scoop (plus a speed term)
-    wedgeLandDmg: 46,         // extra slam damage when the flipped car lands
-    wedgeGravity: 24,         // m/s² for the flip arc
-    wedgeArmor: 0.3,          // the plow soaks crash energy for the rammer (car.armor floor)
   };
 
   // tiered prices (gated on cash). Sell has no price (it pays YOU).
@@ -142,7 +134,7 @@
     return f;
   }
 
-  CBZ.carMods = { fitOf: function (car) { return fitOf(car, carDims(car)); } };      // (city/carplates.js, whoever bolts something on)
+  CBZ.carMods = { fitOf: function (car) { return fitOf(car, carDims(car)); }, assets: function () { return assets(); }, shape: function () { return shape(); } };      // (city/carplates.js, whoever bolts something on)
 
   // ---- one draw per material: bake the root's static meshes ------------------
   function mergeStatic(root) {
@@ -200,12 +192,13 @@
   function modRoot(car, make) {
     const grp = car && car.group;
     if (!grp) return null;
+    const body = (grp.userData && grp.userData.carVisual) || grp;                              // the part that dives and rolls on its springs
     let root = grp.userData && grp.userData._modRoot;
-    if (root && root.parent !== grp) root = null;   // a visual swap orphaned it
+    if (root && root.parent !== body) { if (root.parent) root.parent.remove(root); root = null; }   // a visual swap orphaned it
     if (!root && make) {
       root = new THREE.Group();
-      root.userData._modRoot = true;
-      grp.add(root);
+      root.userData._modRoot = true; root.userData.engineBay = true;                         // (no panel of the car's: a crash does not dent it as one)
+      body.add(root);
       grp.userData._modRoot = root;
     }
     return root || null;
@@ -296,7 +289,8 @@
   }
 
   // THE WEDGE — a raked, ribbed plow blade over the nose (battering-ram
-  // snowplow). Purely visual here; the flip physics live in the 37.7 step.
+  // snowplow). Only its drawing: what it does to the car it gets under is the
+  // crash's (crashphys.js scoop, vehicles.js takeHit).
   function buildWedge(root, f) {
     const M = assets(), S = shape();
     const grp = new THREE.Group();
@@ -438,7 +432,8 @@
     // and never the car (nor the perf reshape below)
     const dress = function (fn) { try { return fn(); } catch (e) { return null; } };
     if (shape()) {                         // no car kit on this page: nothing to bolt on with
-      if (m.wedge) dress(function () { buildWedge(root, fit); });
+      if (m.wedge) car._modFx.wedge = dress(function () { return buildWedge(root, fit); });
+      const FT = CBZ.carFittings; if (FT && m.bar) car._modFx.bar = dress(function () { return FT.buildBar(root, fit, assets(), shape()); }); if (FT && m.quiet) dress(function () { FT.buildCan(root, fit, assets(), shape()); });
       if (m.perf) dress(function () { buildPerf(root, fit, m.perf | 0); });
       if (m.booster) car._modFx.booster = dress(function () { return buildBooster(root, fit); });
       if (m.launcher) car._modFx.launcher = dress(function () { return buildLauncher(root, fit); });
@@ -447,6 +442,7 @@
     if (CBZ.carPlates && (m.armor || m.plates)) CBZ.carPlates.dress(car);
     if (CBZ.carGun && m.turret) CBZ.carGun.dress(car);
     if (CBZ.carRocket) CBZ.carRocket.weigh(car);
+    if (CBZ.carFittings) CBZ.carFittings.dress(car);
     // a respray / [C] style-cycle rebuilds car._playerCarFeel from the new
     // style's stock FEEL table (playercars.js) — re-assert the perf reshape
     // on top so a built motor doesn't quietly revert to stock after a paint job.
@@ -465,7 +461,8 @@
       case "turret":   m.turret = true; break;
       case "launcher": m.launcher = m.launcher || { ammo: 0 }; m.launcher.ammo = TUNE.launcherAmmoMax; break;
       case "perf":     m.perf = Math.max(m.perf || 0, tier | 0 || 1); applyPerf(car); break;
-      case "wedge":    m.wedge = true; car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor); break;
+      case "wedge":    m.wedge = { hp: 1 }; delete m.bar; break;
+      case "bar":      if (!m.wedge) m.bar = { hp: 1 }; break;
       case "glow":     m.glow = (GLOW_COLORS[tier] != null) ? tier : "violet"; break;
       case "paint":    m.paint = tier || m.paint; break;
       default: return false;
@@ -539,7 +536,6 @@
     }
     if (rec.mods) {
       try { car.mods = JSON.parse(JSON.stringify(rec.mods)); } catch (e) { car.mods = rec.mods; }
-      if (car.mods.wedge) car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor);
       car._perfBaseFeel = null;                 // fresh visual → fresh base feel
       if (car.mods.perf) applyPerf(car);
       applyMods(car);
@@ -641,163 +637,6 @@
   }
 
   // ============================================================
-  // THE WEDGE — flip physics. Runs at order 37.7: AFTER the AI traffic loop
-  // (37) and the solid collision resolve (37.6) have written this frame's car
-  // transforms, so the flip arc owns the FINAL pose (car.pos aliases
-  // group.position, and those writers stomp y to 0 / rotation.y to heading).
-  //
-  // Lifecycle per victim:
-  //   scoop  — player's wedge car at speed, victim inside the blade cone →
-  //            launch: ai=false + abandoned=true (AI loop and traffic
-  //            recyclers both leave such cars alone), damage ONCE through the
-  //            public CBZ.cityDamageCar chain (opts tagged _wedgeHit so any
-  //            wrapper can identify/idempote the impact).
-  //   flight — ballistic arc + tumble (rollRate/pitchRate chosen so total
-  //            rotation = π × halfTurns: odd → lands on its roof).
-  //   land   — roof landing = wrecked/disabled (slam damage, stays a solid
-  //            obstacle, pose re-asserted every frame); wheels landing =
-  //            battered but alive, handed back to traffic with a spin-out.
-  // ============================================================
-  const flips = [];
-  function wedgeVmag(car) {
-    return Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
-  }
-  // PRE-COLLISION speed sample (order 11.5 — right after the player drive at
-  // 11, BEFORE resolveCars at 37.6). The solid-collision pass bleeds most of
-  // the rammer's speed in the very frame first contact happens, so sampling
-  // speed at 37.7 would read the post-crash value and the scoop would never
-  // arm. This is the speed the blade actually ARRIVED with.
-  CBZ.onUpdate(11.5, function () {
-    if (g.mode !== "city" || g.state !== "playing") return;
-    const car = liveCar();
-    if (car && car.mods && car.mods.wedge) car._wedgePreV = wedgeVmag(car);
-  });
-  function stepWedgeScoop(car, dt) {
-    const vmag = Math.max(wedgeVmag(car), car._wedgePreV || 0);
-    if (vmag < TUNE.wedgeMinSpeed) return;
-    const fx = Math.sin(car.heading || 0), fz = Math.cos(car.heading || 0);
-    const myHalf = carDims(car).length / 2;
-    const cars = CBZ.cityCars || [];
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i];
-      if (!c || c === car || c.dead || c.player || c._wedgeFlip) continue;
-      if ((c._wedgeUntil || 0) > (CBZ.now || 0)) continue;
-      const dx = c.pos.x - car.pos.x, dz = c.pos.z - car.pos.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.001) continue;
-      const cd = carDims(c);
-      const reach = myHalf + Math.hypot(cd.length, cd.width) * 0.5 + TUNE.wedgeReach + vmag * dt;
-      if (dist > reach) continue;
-      if ((dx * fx + dz * fz) / dist < TUNE.wedgeCone) continue;   // not on the blade
-      launchFlip(car, c, vmag, dx / dist, dz / dist);
-    }
-  }
-  function launchFlip(rammer, victim, speed, dirx, dirz) {
-    victim._wedgeFlip = true;
-    victim._wedgeUntil = (CBZ.now || 0) + 4000;
-    // park the AI: the loop skips !ai cars, recyclers skip abandoned ones —
-    // from here until landing, the flip record owns this car's transform.
-    victim.ai = false; victim.abandoned = true;
-    victim.wreckT = 0; victim.spin = 0; victim.v = 0; victim.vx = 0; victim.vz = 0;
-    victim.pullover = 0; victim.turning = null; victim.roadRageTarget = null;
-    const vy0 = Math.min(13, 5.5 + speed * 0.28);
-    const T = 2 * vy0 / TUNE.wedgeGravity;                 // ballistic flight time
-    const halfTurns = speed > 24 ? 3 : 1;                  // fast ram = 1.5 flips; both land roof-down
-    const rate = Math.PI * halfTurns / Math.max(0.25, T);
-    // tumble about the axis that reads right for the contact: side hit → roll
-    // along its own length; head-on/rear → end-over-end pitch.
-    const vh = victim.heading || 0;
-    const along = dirx * Math.sin(vh) + dirz * Math.cos(vh);
-    const lat = dirx * Math.cos(vh) - dirz * Math.sin(vh);
-    const f = {
-      car: victim, y: 0, vy: vy0,
-      vx: dirx * speed * 0.6, vz: dirz * speed * 0.6,
-      pitch: 0, roll: 0, pitchRate: 0, rollRate: 0,
-      yawRate: (Math.random() - 0.5) * 2.2,
-      halfTurns, landed: false, restY: 0,
-    };
-    if (Math.abs(lat) >= Math.abs(along)) f.rollRate = rate * (lat >= 0 ? 1 : -1);
-    else f.pitchRate = rate * (along >= 0 ? -1 : 1);
-    flips.push(f);
-    // the scoop is a real hit — once, through the public damage chain (armor
-    // wraps et al. see it; _wedgeHit lets any wrapper idempote this impact).
-    if (CBZ.cityDamageCar) CBZ.cityDamageCar(victim, TUNE.wedgeLaunchDmg + speed * 0.8, { byPlayer: true, _wedgeHit: true });
-    if (CBZ.cityCrashFX) CBZ.cityCrashFX(victim.pos.x, victim.pos.z, { speed: speed, hard: true, dir: { x: dirx, z: dirz } });
-    if (CBZ.sfx) CBZ.sfx("ko");
-    if (CBZ.shake) CBZ.shake(0.5);
-    if (CBZ.doHitstop) CBZ.doHitstop(0.05);
-    if (CBZ.cityCrime) CBZ.cityCrime(28, { type: "vehicular-assault", x: victim.pos.x, z: victim.pos.z });
-    if (CBZ.cityRankEvent) { try { CBZ.cityRankEvent("crash", { speed: speed, hard: true, carA: rammer, carB: victim }); } catch (e) {} }
-  }
-  function landFlip(f) {
-    const c = f.car, dims = carDims(c);
-    f.landed = true;
-    const upside = (f.halfTurns % 2) === 1;
-    // snap the tumble to its exact final pose (integration ≈ π×halfTurns)
-    f.pitch = f.pitchRate ? Math.sign(f.pitchRate) * Math.PI * (upside ? 1 : 0) : 0;
-    f.roll = f.rollRate ? Math.sign(f.rollRate) * Math.PI * (upside ? 1 : 0) : 0;
-    if (upside) {
-      // resting on its roof: raise the group so the cabin sits ON the road,
-      // with a touch of roof-crush settle + a lazy resting tilt.
-      f.restY = dims.height * 0.88;
-      if (f.roll) f.pitch = (Math.random() - 0.5) * 0.12; else f.roll = (Math.random() - 0.5) * 0.12;
-      if (CBZ.cityDamageCar) CBZ.cityDamageCar(c, TUNE.wedgeLandDmg, { byPlayer: true, _wedgeHit: true });
-      c.ai = false; c.abandoned = true;          // wrecked — stays a dead solid obstacle
-    } else {
-      // 360° — slammed back onto its wheels: battered, spins out, drives on
-      f.restY = 0;
-      if (CBZ.cityDamageCar) CBZ.cityDamageCar(c, TUNE.wedgeLandDmg * 0.5, { byPlayer: true, _wedgeHit: true });
-      c._wedgeFlip = false;
-      c.ai = true; c.abandoned = false;
-      c.wreckT = 1.4; c.spin = (Math.random() - 0.5) * 2.4;
-    }
-    if (CBZ.cityCrashFX) CBZ.cityCrashFX(c.pos.x, c.pos.z, { speed: 14, hard: true });
-    if (CBZ.shake && CBZ.camera) {
-      const cm = CBZ.camera.position, dx = c.pos.x - cm.x, dz = c.pos.z - cm.z;
-      if (dx * dx + dz * dz < 70 * 70) CBZ.shake(0.4);
-    }
-  }
-  function stepFlips(dt) {
-    for (let i = flips.length - 1; i >= 0; i--) {
-      const f = flips[i], c = f.car;
-      // wreck exploded / world rebuilt / car reaped / player climbed into it →
-      // drop the record (a driven car belongs to the drive loop, not us)
-      if (!c || c.dead || c._reap || !c.group || !c.group.parent || c.player) {
-        if (c) c._wedgeFlip = false;
-        flips.splice(i, 1);
-        continue;
-      }
-      if (!f.landed) {
-        f.vy -= TUNE.wedgeGravity * dt;
-        f.y += f.vy * dt;
-        c.pos.x += f.vx * dt; c.pos.z += f.vz * dt;
-        f.vx *= Math.pow(0.6, dt); f.vz *= Math.pow(0.6, dt);   // air drag
-        f.pitch += f.pitchRate * dt; f.roll += f.rollRate * dt;
-        c.heading = (c.heading || 0) + f.yawRate * dt;
-        const A = CBZ.city && CBZ.city.arena;
-        if (A && A.clampToCity) { try { A.clampToCity(c.pos, 2); } catch (e) {} }
-        if (f.y <= 0 && f.vy < 0) landFlip(f);
-      } else if (!c._wedgeFlip) {
-        // landed upright and handed back to traffic — restore + release
-        c.pos.y = 0;
-        c.group.rotation.set(0, c.heading, 0);
-        flips.splice(i, 1);
-        continue;
-      }
-      // own the FINAL pose this frame (earlier writers zero y / rotation.y)
-      c.pos.y = f.landed ? f.restY : Math.max(0, f.y);
-      c.group.rotation.set(f.pitch, c.heading, f.roll);
-    }
-  }
-  CBZ.onUpdate(37.7, function (dt) {
-    if (g.mode !== "city") { if (flips.length) flips.length = 0; return; }
-    if (g.state !== "playing") return;
-    const car = liveCar();
-    if (car && !car.dead && car.mods && car.mods.wedge) stepWedgeScoop(car, dt);
-    if (flips.length) stepFlips(dt);
-  });
-
-  // ============================================================
   // PER-FRAME (order 12 — just after the player drive at order 11): aim,
   // booster physics, cooldowns, weapon, HUD.
   // ============================================================
@@ -810,7 +649,7 @@
     // ensure attachments exist (MP puppet / after a visual swap)
     if (car.mods && (!car._modFx || (car.mods.launcher && !car._modFx.launcher) || (car.mods.booster && !car._modFx.booster) ||
         (car.mods.glow && !car._modFx.glow) ||
-        !(car.group && car.group.userData && car.group.userData._modRoot))) {
+        !(car.group && car.group.userData && car.group.userData._modRoot && car.group.userData._modRoot.parent === (car.group.userData.carVisual || car.group)))) {
       applyMods(car);
     }
     // PERF feel survives re-entry/restyle: promote/citySetCarVisual reset
@@ -850,13 +689,9 @@
   let _hudTxt = "";
   function updateHud(car) {
     const m = car.mods;
-    if (!m || (!m.booster && !m.turret && !m.launcher && !m.wedge)) { hideHud(); return; }
+    if (!m || (!m.booster && !m.turret && !m.launcher)) { hideHud(); return; }
     const el = hudEl(); if (!el) return;
     let parts = [];
-    if (m.wedge) {
-      const sp = wedgeVmag(car);
-      parts.push(sp >= TUNE.wedgeMinSpeed ? "WEDGE ARMED" : "wedge " + (sp | 0) + "/" + TUNE.wedgeMinSpeed);
-    }
     if (m.booster && CBZ.carRocket) { const s = CBZ.carRocket.hud(car); if (s) parts.push(s); }
     if (m.turret && CBZ.carGun) { const s = CBZ.carGun.hud(car); if (s) parts.push(s); }
     if (m.launcher) parts.push("ROCKETS x" + (m.launcher.ammo | 0));
@@ -873,8 +708,8 @@
   // what comes in a box: a kit of small parts nobody would know by its shape
   let crateG = null, crateM = null;
   function crate() { if (!crateG) { crateG = new THREE.BoxGeometry(0.52, 0.34, 0.38); crateM = new THREE.MeshLambertMaterial({ color: 0x8a6a44 }); crateG._shared = crateM._shared = true; } const g = new THREE.Group(); g.add(new THREE.Mesh(crateG, crateM)); return g; }
-  function without(car, id) { const m = car.mods; if (!m || !m[id]) return null; const v = m[id]; delete m[id]; if (car._modFx) car._modFx[id] = null; if (id === "wedge") car.armor = 0; applyMods(car); return { v: v }; }
-  function again(id) { return function (car, stuff) { car.mods = car.mods || {}; car.mods[id] = stuff.v; if (id === "wedge") car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor); applyMods(car); }; }
+  function without(car, id) { const m = car.mods; if (!m || !m[id]) return null; const v = m[id]; delete m[id]; if (car._modFx) car._modFx[id] = null; applyMods(car); return { v: v }; }
+  function again(id) { return function (car, stuff) { car.mods = car.mods || {}; car.mods[id] = stuff.v; applyMods(car); }; }
   const has = (id) => (car) => !!(car.mods && car.mods[id]);
   if (SHOP) {
     SHOP.fits({ id: "wedge", name: "ram wedge", place: "front", over: ["bump"], sec: 24, kg: 210, how: "cut", rows: (c) => (has("wedge")(c) ? [] : [{ label: "Ram wedge", price: PRICE.wedge }]), instead: () => ["bump:front"],
@@ -885,7 +720,7 @@
       put: (c, t) => cityApplyCarMod(c, "perf", t), piece: crate });
     SHOP.fits({ id: "booster", name: "booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: function (c) { if (!has("booster")(c)) return [{ label: "Rocket booster", price: PRICE.booster }]; const R = CBZ.carRocket, f = R ? R.kg(c) : 0; return R && f < R.FULL - 2 ? [{ label: "Fill the rocket, " + Math.round(R.FULL - f) + " kg", price: Math.round((R.FULL - f) * 45), run: function () { R.fill(c); if (CBZ.sfx) CBZ.sfx("steam", { volume: 0.4 }); } }] : []; }, instead: () => ["bump:rear"],
       put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: (c) => PRICE.booster * RESALE * (CBZ.carRocket ? CBZ.carRocket.good(c) : 1) });
-    SHOP.fits({ id: "glow", name: "underglow", place: "side", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },
+    SHOP.fits({ id: "glow", name: "underglow", place: "man", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },
       put: (c, t) => cityApplyCarMod(c, "glow", t), piece: crate, has: has("glow"), off: (c) => without(c, "glow"), back: again("glow"), worth: () => PRICE.glow * RESALE });
   }
 

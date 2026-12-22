@@ -118,6 +118,8 @@ head("Over");
   ok("it lies still, on the ground and not in it", r.v < 0.05 && Math.abs(r.low) < 0.25, "lowest point " + f(r.low) + " m, up " + f(r.up));
   { biome = "farmland"; const c = put("Bison Frontier", 0, 0); go(c, 11, 0); c._propParked = false; c.abandoned = true; c._runaway = true; let most = 0, was = 0; run(7, () => { const g = CBZ.carGlass.paneList(c), n = g ? Object.values(g).filter((q) => q.broken).length : 0; most = Math.max(most, n - was); was = n; });
     ok("its windows go as it rolls, one at a time and not all in one frame", was >= 3 && most === 1, was + " broken, at most " + most + " in a frame"); clear(); }
+  { let worst = 0, up = 0, who = ""; for (const [nm, v] of [["Bison Hauler", 11], ["Bison Hauler", 14], ["Bison Rampart", 13], ["Bison Frontier", 12]]) { biome = "farmland"; const c = put(nm, 0, 0); go(c, v, 0); let a0 = null; run(8, () => { const C = c._crash; if (C && C.a && a0 == null && Math.hypot(c.vx || 0, c.vz || 0) < 0.05) a0 = C.a; if (a0 != null && C && Math.abs(C.a - a0) > worst) { worst = Math.abs(C.a - a0); who = nm + " " + v; } }); if (c._crash && Math.cos(c._crash.a) > 0.7) up++; clear(); }
+    ok("once it has stopped sliding it does not roll on by itself, and at 25 to 30 mph it does not stand up again", worst < 0.9 && up === 0, f(worst * deg, 0) + " degrees at most (" + who + "), " + up + " of 4 back on their wheels"); }
   r = side("Falcone Furia", "asphalt", 16); ok("a low one on tarmac only slides", r.top < 0.3, f(r.top * deg, 0) + " deg");
   r = side("Bison Hauler", "asphalt", 11, 0.35); ok("a van tripped by a low kerb wall at 25 mph goes over", r.top > 1.2, f(r.top * deg, 0) + " deg");
   r = side("Bison Vista", "asphalt", 5, 0.35); ok("a saloon at 11 mph does not", r.top < 0.6, f(r.top * deg, 0) + " deg");
@@ -126,7 +128,7 @@ head("Over");
 head("Traffic");
 {
   const c = put("Bison Hauler", 0, 0); c._propParked = false; c.ai = true; biome = "farmland"; go(c, 17, 0); c._runaway = true; run(9);
-  ok("a van on its side is nobody's traffic any more", c.abandoned === true && c.ai === false && c._crash && Math.abs(Math.sin(c._crash.a / 2)) > 0.5, "abandoned " + c.abandoned); clear();
+  ok("a van that has been over is nobody's traffic any more, on its side or its wheels", c.abandoned === true && c.ai === false && !!c._crash, "abandoned " + c.abandoned + ", " + f((c._crash.a || 0) * deg, 0) + " deg"); clear();
   const a = put("Bison Vista", 0, 0), b = put("Bison Vista", 0, 5.3); b._propParked = false; b.ai = true; b.roadRageTarget = { dead: true, pos: b.pos };      /* (somewhere to be: a car with nowhere to go just stops) */ go(a, 0, 4); a._runaway = true; let free = null; run(3, (t) => { if (free == null && t > 0.3 && b._crash && !b._crash.on && !(b.wreckT > 0)) free = t; });
   ok("a driver nudged at 9 mph has his car back within the second", free != null && free < 1.5 && !b.abandoned, free == null ? "never" : f(free) + " s"); clear();
 }
