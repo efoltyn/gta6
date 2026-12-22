@@ -580,7 +580,29 @@
   //  real state; "Answer" or "No comment" ride on him. E on a reporter asks
   //  for the question yourself.
   // ================================================================
-  const PRESS = { lastAsk: -1e9, asked: {}, newsDay: -1 };
+  const PRESS = { lastAsk: -1e9, asked: {}, newsDay: -1, open: null };      // open: { rp, dialogue }, the question that stands on the screen now
+  // nobody asks a man about the economy whom a crowd has by the arms
+  function noPress() {
+    const ST = CBZ.presStorm, V = CBZ.verbs;
+    try { return !!((ST && ST.crowdOn && ST.crowdOn()) || (V && V.playerHeld && V.playerHeld())); } catch (e) { return false; }
+  }
+  /* A QUESTION IS TAKEN BACK when the crowd comes in or somebody has hold of
+     him, when he is not the President any more, when the one who asked is dead
+     or he has walked away from him. (On a phone the two answers are buttons and
+     stay until one is pressed: they stood over his own doorstep while he was
+     being put out of office; page, storm4.) Neither answer counts, and it was
+     not asked: the reporter may try again when things are quiet. Only his own
+     question: by now it may be somebody else's that stands there. */
+  function tickQuestion() {
+    const Q = PRESS.open, UI = CBZ.campaignUI, P = CBZ.player;
+    if (!Q) return;
+    const D = UI && UI.state ? UI.state().dialogue : null;
+    if (!D || D !== Q.dialogue) { PRESS.open = null; return; }
+    const rp = Q.rp, away = !rp.pos || !P || !P.pos || Math.hypot(rp.pos.x - P.pos.x, rp.pos.z - P.pos.z) > 9;
+    if (!rp.dead && seat() && !away && !noPress()) return;
+    PRESS.open = null; delete PRESS.asked[rp._sid || rp.name || "r"];
+    if (UI.clearDialogue) { try { UI.clearDialogue(); } catch (e) {} }
+  }
   function question() {
     const pol = politics(), h = seat(), WR = CBZ.warroom, D = CBZ.dissent;
     const PP = CBZ.presidentPublic;
@@ -605,13 +627,14 @@
   }
   function askQuestion(rp) {
     const UI = CBZ.campaignUI;
-    if (!rp || rp.dead || !UI || !UI.say || !seat()) return false;
+    if (!rp || rp.dead || !UI || !UI.say || !seat() || noPress()) return false;
     const q = question();
     PRESS.lastAsk = CLOCK;
     PRESS.asked[rp._sid || rp.name || "r"] = day();
     let pr = null;
     try { pr = UI.say(rp.name || "Reporter", q.line, [{ id: "answer", label: "Answer" }, { id: "nc", label: "No comment" }], { actor: rp }); } catch (e) { pr = null; }
     if (!pr || !pr.then) return false;
+    PRESS.open = { rp: rp, dialogue: UI.state ? UI.state().dialogue : null };
     pr.then(function (c) {
       if (c !== "answer" && c !== "nc") return;
       const h = seat(), pol = politics();
@@ -639,12 +662,12 @@
     rp._iOnly = true;             // at work: the President takes a question, he does not mug the press
     CBZ.interactions.registerFor(rp, { id: "pv-reporter-ask", slot: "e", prio: 30, campaignSafe: true, forceYes: true,
       label: "Take question",
-      canShow: function () { return !!seat() && !rp.dead && PRESS.asked[rp._sid || rp.name || "r"] !== day(); },
+      canShow: function () { return !!seat() && !rp.dead && !noPress() && PRESS.asked[rp._sid || rp.name || "r"] !== day(); },
       onSelect: function () { askQuestion(rp); } });
   }
   function tickPress() {
     const P = CBZ.player, L = CBZ.cityPeds;
-    if (!P || !P.pos || !L || !seat()) return;
+    if (!P || !P.pos || !L || !seat() || noPress()) return;
     let near = null, nd = 6;
     for (let i = 0; i < L.length; i++) {
       const q = L[i];
@@ -1383,6 +1406,7 @@
     CLOCK += dt;
     if (!playing()) return;
     hook();
+    tickQuestion();                              // (also when he has just been put out of office)
     if (!seat()) { if (W.chief || W.press || W.vp) releaseOffice(); return; }
     // you were taken somewhere under a fade (the balcony, a door): he goes with you
     { const P0 = CBZ.player, q = P0 && P0.pos; if (q) { const jumped = VP.px != null && Math.hypot(q.x - VP.px, q.z - VP.pz) > 5 && !P0.driving && !P0._vehicle && !P0._aircraft; VP.px = q.x; VP.pz = q.z; if (jumped) tickVp(true); } }
