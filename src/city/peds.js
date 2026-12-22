@@ -5201,6 +5201,19 @@
   // nearest lot of a kind (park/plaza/landmark proxy) — cheap bounded scan. Parks
   // double as plazas (buskers draw crowds, tourists photograph, people sit). A
   // "landmark" is just a notable lot: a park, or a tall tower the tourist gawks at.
+  // a shop door within a few minutes' shuffle: one of those inside 110 m by `roll` (0..1), else the nearest within 300 m
+  const _shopNear = [];
+  function shopNear(lots, x, z, roll) {
+    _shopNear.length = 0; if (!lots) return null;
+    let best = null, bd = 300 * 300;
+    for (let i = 0; i < lots.length; i++) {
+      const l = lots[i], b = l && l.building, d = b && b.door; if (!l || (l.cx == null && !d)) continue;
+      const dx = (l.cx != null ? l.cx : d.x) - x, dz = (l.cx != null ? l.cz : d.z) - z, d2 = dx * dx + dz * dz;
+      if (d2 < 110 * 110) _shopNear.push(l);
+      if (d2 < bd) { bd = d2; best = l; }
+    }
+    return _shopNear.length ? _shopNear[Math.min(_shopNear.length - 1, (roll * _shopNear.length) | 0)] : best;
+  }
   function nearestLotKind(A, x, z, kinds, maxd) {
     const lots = A.lots || A.shopLots; if (!lots) return null;
     let best = null, bd = (maxd || 60) * (maxd || 60);
@@ -5460,8 +5473,10 @@
           }
         }
         // lingers near a busy spot (a shop door / plaza) and begs — barely moves.
-        const spot = nearestLotKind(A, ped.pos.x, ped.pos.z, ["park"], 50)
-          || (A.shopLots && A.shopLots.length ? A.shopLots[(rng() * A.shopLots.length) | 0] : null);
+        // Near where he lives (his camp's people, city/trolley.js) or stands: any shop of the whole world was
+        // his to pick, so a man from one end of a town set off on foot for a shop kilometres away, and his camp stood empty
+        const home = ped._campFolk || ped.pos;
+        const spot = nearestLotKind(A, home.x, home.z, ["park"], 50) || shopNear(A.shopLots, home.x, home.z, rng());
         if (spot && spot.demolished) return null;    // don't beg at a rubble pile
         if (spot) {
           const sx = spot.cx != null ? spot.cx : spot.building.door.x, sz = spot.cz != null ? spot.cz : spot.building.door.z;
