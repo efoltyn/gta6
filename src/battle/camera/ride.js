@@ -235,7 +235,8 @@ function rideEyes(m, dt) {
   }
   R.yaw = Math.atan2(Math.sin(R.yaw), Math.cos(R.yaw));
   R.pitch = Math.max(-1.25, Math.min(1.25, R.pitch));
-  const wr = m.dead || m.downed ? Math.max(-1.2, Math.min(1.2, tilt)) * 0.85 : tilt * 0.25;
+  // (tilt > 0: his left ear is up, he is over on his right side, so the frame's right side goes down)
+  const wr = m.dead || m.downed ? Math.max(-1.2, Math.min(1.2, -tilt)) * 0.85 : -tilt * 0.25;
   R.roll += (wr - R.roll) * Math.min(1, dt * (m.dead ? 7 : 5));
   // ---- through the sights: once he has stopped and settled on a man
   R.still = aiming && run < 0.3 ? R.still + dt : 0;
