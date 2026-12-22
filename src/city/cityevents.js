@@ -294,7 +294,14 @@
             const a = grid.bucket(ix, iz); if (!a) continue;
             for (let k = 0; k < a.length; k++) {
               const o = a[k];
-              if (o === p || o.panic <= 0.5) continue;
+              /* (asked the way round that a man with no fear AT ALL answers. He has
+                 no `panic` until something frightens him, and undefined <= 0.5 is
+                 false: the frightened man next to him caught "nothing" and his
+                 fear became no number. A number that is none is under no threshold,
+                 so he was sent running on every frame, and is not over 0.4, so his
+                 brain stopped him on every frame; it never faded, and it was
+                 catching: tools/panic-check.mjs.) */
+              if (o === p || !(o.panic > 0.5)) continue;
               const dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, dd = dx * dx + dz * dz;
               if (dd >= CONTAGION_R2) continue;
               // closer + more panicked neighbour spreads more, scaled by dt.
@@ -303,7 +310,7 @@
           }
         }
       }
-      if (p.panic <= 0) continue;
+      if (!(p.panic > 0)) continue;
       resolve(p, dt);
     }
 
@@ -321,6 +328,7 @@
     const dx = p.pos.x - ex, dz = p.pos.z - ez, dd = dx * dx + dz * dz;
     if (dd >= r2) return;
     const fall = 1 - Math.sqrt(dd) / er;          // 1 at centre → 0 at the edge
+    if (!(fall > 0)) return;                      // (a body with no place in the world, for a frame: not a fright)
     p.panic = Math.min(1, (p.panic || 0) + inten * fall);
     // remember WHERE the scare came from, so a break flees away from it / a gawk
     // faces it. Latest (usually nearest/loudest) source wins.
