@@ -82,7 +82,7 @@
     const man = !(p.gender === "f" || p.female), h = hash(p.pos.x * 3.1, p.pos.z * 1.7, 0x5e1), r = seeded("missed:" + p.name + ":" + Math.round(p.pos.x));
     if (mate && mate.name && !mate.dead) return { k: man ? "wife" : "husband", n: mate.name, g: ONE[man ? "wife" : "husband"], s: "missed:" + mate.name, _p: mate };
     const k = p.gang ? (h < 0.55 ? "mother" : h < 0.85 ? "brother" : "sister") : h < 0.38 ? (man ? "wife" : "husband") : h < 0.6 ? "mother" : h < 0.78 ? "brother" : h < 0.93 ? "sister" : "father";
-    const nm = CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(r, ONE[k]); }, "") : ""; return { k: k, n: (first(nm) || "Rosa") + " " + last(p.name), g: ONE[k], s: "missed:" + p.name + ":" + k };
+    const nm = CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(r, ONE[k]); }, "") : ""; return { k: k, n: ((first(nm) || "Rosa") + " " + last(p.name)).trim(), g: ONE[k], s: "missed:" + p.name + ":" + k };
   }
   // who stood where he could see him fall and you do it
   function saw(p) {
