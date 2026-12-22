@@ -1360,6 +1360,8 @@
     }
     e.cx = cx; e.cz = cz;
     // this frame's aim point: a 3-leg Manhattan route along real roads
+    // (steering round something it is off the line, not off the street: city/roadsense.js thread)
+    const near = 2.5 + Math.abs(e._off || 0);
     let aimX, aimZ;
     if (e.road) {
       // A ROUTE (the islands): at the junction with the next road of it, turn
@@ -1394,16 +1396,16 @@
       else { aimX = tx; aimZ = tz; }
     } else if (curbVert) {
       // curb sits on the avenue x=cx → run a cross-street over, then the avenue
-      if (Math.abs(e.pos.x - cx) > 2.5) {
+      if (Math.abs(e.pos.x - cx) > near) {
         const zr = nearestLine(A.zLines, e.pos.z);
-        if (Math.abs(e.pos.z - zr) > 2.5) { aimX = e.pos.x; aimZ = zr; }   // get onto a cross-street
+        if (Math.abs(e.pos.z - zr) > near) { aimX = e.pos.x; aimZ = zr; }   // get onto a cross-street
         else { aimX = cx; aimZ = zr; }                                     // run it to the avenue
       } else { aimX = cx; aimZ = cz; }                                     // run the avenue to the curb
     } else {
       // curb sits on the cross-street z=cz → run an avenue over, then the street
-      if (Math.abs(e.pos.z - cz) > 2.5) {
+      if (Math.abs(e.pos.z - cz) > near) {
         const xr = nearestLine(A.xLines, e.pos.x);
-        if (Math.abs(e.pos.x - xr) > 2.5) { aimX = xr; aimZ = e.pos.z; }   // get onto an avenue
+        if (Math.abs(e.pos.x - xr) > near) { aimX = xr; aimZ = e.pos.z; }   // get onto an avenue
         else { aimX = xr; aimZ = cz; }                                     // run it to the street
       } else { aimX = cx; aimZ = cz; }                                     // run the street to the curb
     }
@@ -1417,12 +1419,12 @@
       if (bd < 2 || bd > 40) e._bayExit = null;
       else { aimX = e._bayExit.x; aimZ = e._bayExit.z; outOfBay = true; }
     }
-    e._thread = null;
-    if (CBZ.road && !outOfBay && e.state === "drive" && dist > 12) {
+    const T0 = e._thread; e._thread = null;
+    if (CBZ.road && !outOfBay && (e.state === "drive" || e.state === "leave") && dist > 12) {
       // (only while what it is after lies ahead of it: called back for somebody behind, it turns round first)
       const hx = Math.round(Math.sin(e.heading)), hz = Math.round(Math.cos(e.heading)), run = (aimX - e.pos.x) * hx + (aimZ - e.pos.z) * hz;
       if (Math.abs(hx) + Math.abs(hz) === 1 && run > 9) {
-        const T = e._thread = CBZ.road.thread(e, { x: aimX, z: aimZ }, dt), nose = e.v < 5 ? 4.5 : 9;
+        const T = e._thread = CBZ.road.thread(e, { x: aimX, z: aimZ }, dt, e.kind === "ambulance" && T0 && T0.men ? 60 : 22)          /* (over the kerb round cars; not round somebody who lies there: its people get out) */, nose = e.v < 2 ? 2.6 : e.v < 5 ? 4.5 : 9;
         aimX = (hx ? e.pos.x + hx * nose : aimX) + hz * T.off; aimZ = (hz ? e.pos.z + hz * nose : aimZ) - hx * T.off;
       }
     }
@@ -1441,8 +1443,11 @@
       // ...and it ARRIVES: its nose stops two and a half metres short of whoever it was called for,
       // where it used to be "there" at six metres and twelve metres a second
       if (e.state === "drive" && !(e.route && e.routeI < e.route.length - 1)) topV = Math.min(topV, Math.sqrt(9 * Math.max(0, dist - CBZ.road.half(e).l - 2.5)) + 0.4);
-      if (dist > 12 && !outOfBay && e._thread) topV = Math.min(topV, Math.max(0, (e._thread.gap - 1.6) * 1.1));
+      if (dist > 12 && !outOfBay && e._thread) topV = Math.min(topV, Math.max(e._thread.free > e._thread.gap + 6 && e._thread.gap > 0.5 ? 1.4 : 0, (e._thread.gap - 1.6) * 1.1));
     }
+    // nose against something with the way free beside it: back a length, and out
+    if (CBZ.road && (e.state === "drive" || e.state === "leave") && CBZ.road.backs(e, dt)) e._revT = 1.9;
+    if (e._revT > 0) { e._revT -= dt; topV = -3; } else if (!e._thread && e._off) e._off *= Math.pow(0.2, dt);
     e.v += Math.max(-26 * dt, Math.min(14 * dt, topV - e.v));
     const px = e.pos.x, pz = e.pos.z;
     e.pos.x += Math.sin(e.heading) * e.v * dt;
