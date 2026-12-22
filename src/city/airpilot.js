@@ -53,7 +53,7 @@
   function make(skill, seed) {
     const s = clamp(skill == null ? 0.4 : +skill, 0, 1);
     const P = { s: s, r: (((seed | 0) || 1) * 48271) & 0x7fffffff, t: 0, mode: "attack", mt: 0, side: 1, knows: -1e9,
-      react: mix(0.95, 0.2, s), stick: mix(0.58, 1, s), look: mix(11, 2.4, s), steady: mix(0.085, 0.006, s), forget: mix(1.6, 9, s) /* s until he no longer trusts where you were going */, slow: mix(110, 190, s), hang: mix(105, 155, s),
+      react: mix(0.95, 0.2, s), stick: mix(0.44, 1, s), look: mix(11, 2.4, s), steady: mix(0.085, 0.006, s), forget: mix(1.6, 9, s) /* s until he no longer trusts where you were going */, slow: mix(110, 190, s), hang: mix(150, 172, s),
       seen: null, eyeT: 0, glance: 0, lookT: 0, wob: 0, circle: 0, hitT: -1e9, fearT: -1e9, dodge: 0, out: { pitch: 0, roll: 0, yaw: 0, thr: 0, gun: false, missile: false, mode: "attack" } };
     P.lookT = P.look * (0.3 + 0.7 * roll(P)); P.side = roll(P) < 0.5 ? -1 : 1; P.wob = roll(P) * 6.28;
     return P;
@@ -97,7 +97,7 @@
     const msl = w.missile && P.warn > P.late && w.missile.eta < mix(2.2, 3.2, P.s);
     if (w.hit) { P.hitT = P.t; if (me.hp < 0.75 || roll(P) < 0.5) { go(P, "dive"); P.dodge = 0; } else go(P, "break"); return; }
     if (msl) { if (P.mode !== "break") { go(P, "break"); P.side = w.missile.side || P.side; } return; }
-    if (P.mode === "dive") { if (P.mt > mix(7, 4.5, P.s)) go(P, slow ? "extend" : "attack"); return; }
+    if (P.mode === "dive") { if (P.mt > mix(4.6, 3.6, P.s) || (P.mt > 2.2 && F.d > 900)) go(P, slow ? "extend" : "attack"); return; }
     if (hunted && P.mode !== "extend") {
       if (P.mode !== "break") { go(P, "break"); P.side = Math.sin(Math.atan2(F.ux, F.uz) - me.heading) >= 0 ? 1 : -1; }
       // nobody turns for ever: an ace leaves while he still can, a rookie turns himself to a standstill
@@ -105,7 +105,7 @@
       return;
     }
     if (P.mode === "break" && P.mt < 2.2) return;
-    if (P.mode === "extend") { if ((v > mix(235, 290, P.s) && P.mt > 2.5) || P.mt > 7.5 || F.d > 2000) go(P, "attack"); return; }
+    if (P.mode === "extend") { if ((v > mix(225, 270, P.s) && P.mt > 1.6) || P.mt > 5 || F.d > mix(850, 1050, P.s)) go(P, "attack"); return; }      // (back in at eight or nine hundred metres: a fight one cannot see is none)
     if (!F.sure) { go(P, "search"); return; }
     if (w.wait) { go(P, "cover"); return; } if (P.mode === "cover") { P.gain = null; P.circle = 0; go(P, "attack"); return; }
     // gone past him from behind: nose up, throttle back, let him come out in front again
@@ -186,9 +186,9 @@
       const b = F.d < 1e8 ? Math.atan2(-F.ux, -F.uz) : me.heading, off = clamp(wrap(b - me.heading), -0.7, 0.7), q = me.heading + off;
       steer(P, me, w, Math.sin(q), me.y - w.floor > 300 ? -0.16 : 0.02, Math.cos(q), false, dt); throttle(P, me, 420);
     } else if (P.mode === "cover") {
-      // a kilometre off, beside where you are going, a little higher: he watches
-      const h = Math.atan2(-F.ux, -F.uz) + P.side * 0.7, x = F.x + F.vx * 2 + Math.sin(h) * 1000 - me.x, y = F.y + 140 - me.y, z = F.z + F.vz * 2 + Math.cos(h) * 1000 - me.z, d = Math.hypot(x, y, z) || 1;
-      steer(P, me, w, x / d, clamp(y / d, -0.25, 0.25), z / d, false, dt); throttle(P, me, F.d > 1500 ? 380 : 270);
+      // half a kilometre off, beside where you are going, a little higher: he watches, and you see him do it
+      const h = Math.atan2(-F.ux, -F.uz) + P.side * 0.7, x = F.x + F.vx * 1.5 + Math.sin(h) * 560 - me.x, y = F.y + 110 - me.y, z = F.z + F.vz * 1.5 + Math.cos(h) * 560 - me.z, d = Math.hypot(x, y, z) || 1;
+      steer(P, me, w, x / d, clamp(y / d, -0.25, 0.25), z / d, false, dt); throttle(P, me, F.d > 900 ? 370 : 250);
     } else if (P.mode === "over") {
       steer(P, me, w, F.ux, 0.55, F.uz, false, dt); throttle(P, me, 150);
     } else if (P.mode === "dive") {
@@ -212,7 +212,7 @@
       steer(P, me, w, x / d + Math.cos(me.heading) * wx, y / d + wy, z / d - Math.sin(me.heading) * wx, true, dt);
       // the speed that keeps him there: not past you, not left behind
       const close = -((F.vx - nx * me.v) * F.ux + (F.vy - ny * me.v) * F.uy + (F.vz - nz * me.v) * F.uz);
-      let want = near ? F.v + clamp((F.d - 260) * 0.35, -70, 150) : Math.abs(P.err) > 0.8 ? mix(330, 215, P.s) : 390;      // (an ace turns at the speed that turns best)
+      let want = near ? F.v + clamp((F.d - 260) * 0.35, -70, 150) : Math.abs(P.err) > 0.8 ? mix(290, 215, P.s) : F.d < 600 ? 290 : 370;      // (an ace turns at the speed that turns best)
       if (near && F.d < 320 && close > mix(120, 60, P.s)) want = F.v - 60;
       throttle(P, me, want);
       const dot = (x * nx + y * ny + z * nz) / d;

@@ -170,6 +170,15 @@
     // so left/right sway wraps cleanly across the loop boundary).
     { id: "dance", gait: false, pose: "dance", period: 0.9375, n: 16, impOf: "cheer" },
     { id: "danceB", gait: false, pose: "danceB", period: 0.9375, n: 16, impOf: "idle" },
+    // PEOPLE WHO WAIT (poses.js STANDS): the weight on one leg and each his own way
+    // with his hands; `idle` is somebody standing to attention.
+    { id: "waitEasy", gait: false, stand: "easy", period: 4.0, n: 4, impOf: "idle" },
+    { id: "waitPocket", gait: false, stand: "pocket", pose: "pocket", period: 4.0, n: 4, impOf: "idle" },
+    { id: "waitPockets", gait: false, stand: "pockets", pose: "pockets", period: 4.0, n: 4, impOf: "idle" },
+    { id: "waitFolded", gait: false, stand: "folded", pose: "foldarms", period: 4.0, n: 4, impOf: "idle" },
+    { id: "waitHip", gait: false, stand: "hip", pose: "handHip", period: 4.0, n: 4, impOf: "idle" },
+    { id: "waitFront", gait: false, stand: "front", pose: "handsFront", period: 4.0, n: 4, impOf: "idle" },
+    { id: "waitBack", gait: false, stand: "back", pose: "handsBack", period: 4.0, n: 4, impOf: "idle" },
   ];
   const CLIP_IX = Object.create(null);
   let ROWS = 0, IMP_ROWS = 0;
@@ -444,6 +453,7 @@
         ch.pose = (!C.gait && C.pose && !C.sit) ? C.pose : null;
         ch.soldier = C.soldier ? JSON.parse(JSON.stringify(C.soldier)) : null;
         if (!C.soldier) { ch.crouch = false; ch.pronePose = false; }
+        ch.standWay = C.stand || null; ch.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ch, C.stand ? -1 : 0);
         ch.phase = 0; ch._pubT = 0;
         const speed = C.gait ? C.speed : 0;
         const dt0 = 1 / 60;
@@ -490,7 +500,7 @@
           }
         }
       }
-      ch.sitting = false; ch.seatRef = null; ch.pose = null;
+      ch.sitting = false; ch.seatRef = null; ch.pose = null; ch.standWay = null; if (CBZ.stands) CBZ.stands.clear(ch, 0);
       ch.soldier = null; ch.crouch = false; ch.pronePose = false;
     }
     const t1 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();

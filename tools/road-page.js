@@ -1,6 +1,6 @@
 /* tools/road-page.js — SOMETHING IN THE WAY, for the coordinator's one page run (city/roadsense.js).
 
-     node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/road-page.js --var __cs --scenes kneels,calls,round,crew,inway,left,siren,knock,window,horn      (and jam in a page of its own)
+     node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/road-page.js --var __cs --scenes kneels,calls,round,crew,inway,left,siren,knock,window,horn,people      (and jam in a page of its own)
 
    A stretch of street by the casino between two crossings, a man on the ground in the lane, cars
    behind him. Starts in the moment and steps the sim to the picture; nothing waits on the clock.
@@ -15,6 +15,7 @@
      knock    two cars have touched: both drivers stand at the metal
      window   you have run into the car before you: its driver stands at your window and names a price
      horn     eight people stand before your bonnet and you lean on the horn: the moment they part
+     people   eight cross the street where your car stands across their way: round it, not against it
      jam      no picture worth having, a number: six cars behind him, when each is through (its own page)
    None runs over 40 s of sim. Nobody else is on the street while a scene runs (`alone`), and you cannot be
    hurt in it. `near`: how far he who got out is from him who lies there; `drawn`: whether he is to be seen.
@@ -49,6 +50,10 @@
     if (!lay()) return end({ err: "nobody to lie there" }); { const q = at(0, -lat * 0.8, 0); man.pos.x = q[0]; man.pos.z = q[2]; man.group.position.set(q[0], q[1], q[2]); } for (let i = 0; i < 5; i++) put(-20 + i * 12, i, 5); const e = unit(-80, 200); out.unit = !!e; if (e) { out.t = until(() => (C.cityMedics || []).some((m) => m.state === "work" && m.t > 0.8), 30); out.state = e.state; out.noseToHim = +(Math.hypot(e.pos.x - man.pos.x, e.pos.z - man.pos.z) - C.road.half(e).l).toFixed(1); out.medics = (C.cityMedics || []).length; } look([6.5, sg * 3.6, 3.0], [-2, -lat * 0.8, 0.8], 50); step(1 / 60);
   } else if (scene === "siren") {
     for (let i = 0; i < 5; i++) put(-i * 13, i, 7); const e = unit(-86, 200); out.unit = !!e; if (e) { const third = window.__rcars[2]; out.t = until(() => along(e.pos) > along(third.pos) - 3, 14); const a = along(e.pos); look([a + 17, 0.6, 5.2], [a - 6, 0, 0.6], 44); out.kerb = window.__rcars.slice(0, 5).map((c) => +((R.vertical ? c.pos.x - R.x : c.pos.z - R.z) * sg).toFixed(1)); out.speeds = window.__rcars.slice(0, 5).map((c) => +c.v.toFixed(1)); out.unitSpeed = +e.v.toFixed(1); step(0.05); out.unitDrawn = !!(e.grp && e.grp.visible); out.highest = +Math.max(...window.__rcars.map((c) => (c.group ? c.group.position.y - Y(c.pos.x, c.pos.z) : 0))).toFixed(2); }
+  } else if (scene === "people") {
+    const c = put(0, 0, 0); if (!c) return end({ err: "no car" }); Object.assign(c, { ai: false, road: null, v: 0, _playerLeft: true }); let r = 9; const L8 = []; for (let i = 0; i < 8; i++) { const s = i % 2 ? 1 : -1, q = at(-1.6 + (i % 4) * 1.0, s * (hw + 1.5 + i * 0.4), 0), p = C.cityMakePed(q[0], q[2], () => ((r = (r * 16807) % 2147483647) / 2147483647), { archetype: "resident", job: "clerk" }); if (!p) continue; A.root.add(p.group); if (C.cityPeds.indexOf(p) < 0) C.cityPeds.push(p); p._spawnHidden = false; p.group.visible = true; p._to = at(-1.6 + (i % 4) * 1.0, -s * (hw + 2.5), 0); p._sd = -s; L8.push(p); }
+    window.__rhorn = L8; const side = (p) => (R.vertical ? p.pos.x - R.x : p.pos.z - R.z), B = C.road.half(c), press = L8.map(() => 0); let worst = 0, shot = 0; const go = () => L8.forEach((p, i) => { if (side(p) * p._sd < hw + 1) { p.state = "walk"; p.pause = 0; p.path = null; p.finalGoal = null; p.target.set(p._to[0], 0, p._to[2]); } const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, s = Math.sin(c.heading), k = Math.cos(c.heading), g = Math.max(Math.abs(dx * s + dz * k) - B.l, Math.abs(dx * k - dz * s) - B.w); press[i] = g < 0.5 && (p.speed || 0) < 0.3 ? press[i] + 0.1 : 0; worst = Math.max(worst, press[i]); });
+    out.t = until((t) => { go(); if (!shot && L8.filter((p) => Math.abs(side(p) - lat) < 2.4).length > 3) shot = +t.toFixed(1); return shot && t > shot + 0.3; }, 14); look([-7.5, -sg * 3.2, 3.6], [0.2, lat, 0.7], 50); step(0.05); out.pressed = +worst.toFixed(1);
   } else if (scene === "window" || scene === "horn") {
     const b = scene === "window" ? put(-1, 0, 0) : null, a = put(-6.1, 3, 0); if (!a) return end({ err: "no car" }); a.ai = false; a.owned = true; if (C.cityEnterVehicle) C.cityEnterVehicle(a, { instant: true }); until(() => P.driving && P._vehicle === a, 3); out.driving = !!P.driving; const m = at(-3.5, lat, 0), held = { v: 0, vx: 0, vz: 0 };
     if (b) { a.vx = Math.sin(h) * 6; a.vz = Math.cos(h) * 6; b.vx = b.vz = 0; C.road.met(a, b, 5, m[0], m[2]); Object.assign(a, held); out.t = until(() => { Object.assign(a, held); const A = C.road.asks && C.road.asks(); return !!(A && A.list && A.list.length); }, 24); const A = C.road.asks(), q = men()[0]; out.says = A ? A.list.map((x) => x.t) : null; if (q) { out.near = +Math.hypot(q.p.pos.x - a.pos.x, q.p.pos.z - a.pos.z).toFixed(1); out.drawn = !!q.p.group.visible; } look([-1.6, -sg * 2.6, 1.9], [-6.2, lat - sg * 1.2, 1.1], 52); step(0.1); }

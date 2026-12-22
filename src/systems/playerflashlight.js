@@ -100,7 +100,7 @@
   // the handset's own light: in the city's pocket from dusk to dawn, for
   // anybody with no torch (city/phone.js: every player carries a phone)
   function phoneLight() {
-    return mode() === "city" && (CBZ.nightAmount || 0) > 0.3 && typeof CBZ.phoneBuildProp === "function";
+    return mode() === "city" && ((CBZ.nightAmount || 0) > 0.3 || !!(CBZ.sunless && CBZ.sunless())) && typeof CBZ.phoneBuildProp === "function";
   }
   function owned() { return torchOwned() || phoneLight(); }
   // which light the switch throws: "torch" | "phone" | null

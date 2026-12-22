@@ -3024,12 +3024,14 @@
       const aimX = tgt.pos.x + behX * 1.2 + px * side * 1.1;
       const aimZ = tgt.pos.z + behZ * 1.2 + pz * side * 1.1;
       const dx = aimX - c.pos.x, dz = aimZ - c.pos.z, d = Math.hypot(dx, dz) || 1;
-      const want = Math.atan2(dx / d, dz / d);
+      let want = Math.atan2(dx / d, dz / d), cap = 1e9;
+      // people on foot are not what it is after: it swerves past them, and brakes when it cannot (city/roadsense.js)
+      if (CBZ.road && CBZ.road.swerve) { const S = CBZ.road.swerve(c, want, null); want = S.h; cap = S.cap; if (cap < 1.5 && Math.abs(c.v || 0) < 1) { if ((c._hootT = (c._hootT || 0) + dt) > 0.6) { c._hootT = -1.2; if (CBZ.road.horn) CBZ.road.horn(c); if (CBZ.sfx) try { CBZ.sfx("horn", { dist: Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) }); } catch (e) {} } } }
       c.heading = lerpAngle(c.heading || 0, want, 1 - Math.pow(0.0006, dt));
       // accelerate up to pursuit speed; ease near contact so it nudges, not teleports
-      const cruise = c.baseV;
+      const cruise = Math.min(c.baseV, cap);
       c.v = c.v + Math.max(-22 * dt, Math.min(16 * dt, cruise - (c.v || 0)));
-      c.v = Math.max(2, c.v);
+      c.v = Math.max(Math.min(2, cap), c.v);
       c.pos.x += Math.sin(c.heading) * c.v * dt;
       c.pos.z += Math.cos(c.heading) * c.v * dt;
       // full oriented hull (body circle + front probe) — these are real cars
@@ -3774,9 +3776,10 @@
     for (const c of RB.cars) {
       if (!rbCarUsable(c)) continue;
       if (c._rbLeave > 0) { c._rbLeave -= dt; rolling = true; continue; }
-      const want = Math.atan2(RB.ux, RB.uz);            // off DOWN the road they closed, lights still going
+      let want = Math.atan2(RB.ux, RB.uz), cap = 13;    // off DOWN the road they closed, lights still going
+      if (CBZ.road && CBZ.road.swerve) { const S = CBZ.road.swerve(c, want, null); want = S.h; cap = Math.min(13, S.cap); }
       c.heading = lerpAngle(c.heading || 0, want, 1 - Math.pow(0.02, dt));
-      c.v = Math.min(13, (c.v || 0) + 9 * dt);
+      c.v = Math.max(Math.min(cap, (c.v || 0) + 9 * dt), (c.v || 0) - 20 * dt);
       c.pos.x += Math.sin(c.heading) * c.v * dt;
       c.pos.z += Math.cos(c.heading) * c.v * dt;
       // same wall contract as every driven car (oriented hull + front probe)

@@ -644,6 +644,15 @@
       // it gives back what came at it, and lets him up at a walk: it does not fire him out
       const most = (Math.max(0, -s.vn[i]) * 1.15 + 1.2) * h;
       if (d > most) d = most;
+      /* ..AND ONCE, not once for every part of him that is under it. Lying back
+         against a stair his seat, back, shoulders and nape are all inside the next
+         step in the same frame, and each of them lifted him by that much: five to
+         fourteen metres a second straight up, off the stair like a cork. */
+      if (b === TRK && d > 0.9 * h) {
+        turn(ro, b, C[k], C[k + 1], C[k + 2]);
+        const up = nx * (wx - (xo[c] + O[0] - nx * R)) + ny * (wy - (xo[c + 1] + O[1] - ny * R)) + nz * (wz - (xo[c + 2] + O[2] - nz * R));
+        d = Math.min(d, 1.3 * h - up); if (d <= 0) { s.on[i] = 1; n++; trunk++; continue; }
+      }
       const l = d / give(s, b, rx, ry, rz, nx, ny, nz);
       shift(s, b, rx, ry, rz, nx, ny, nz, l);
       s.on[i] = 1; n++; if (b === TRK || b === HED) trunk++;

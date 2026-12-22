@@ -681,7 +681,8 @@
       return { line: LINE[id], choices: qw ? [qw, resign(id)] : [resign(id)] };
     }
     if (id.indexOf("leader:") === 0 && me) {
-      const cid = id.slice(7);
+      const cid = id.slice(7), Rn = CBZ.presRun && CBZ.presRun.on() ? CBZ.presRun.ask(cid) : null;       // (he is on the run: one friend, one thing)
+      if (Rn) return Rn;
       const v = rel(me, cid), atWar = enemy() === cid;
       const line = atWar ? "You have some nerve calling me." : v <= -40 ? "What do you want?" : v >= 30 ? "Good to hear from you, friend." : "I'm listening.";
       const ch = [{ id: "threaten", label: "Threaten", run: function () { return threaten(cid); } }];

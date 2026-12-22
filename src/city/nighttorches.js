@@ -75,6 +75,7 @@
   }
   // "torch" | "gun" | "phone" | null: what this man would light his way with
   function lightOf(p) {
+    if (p._inDark) return p.armed ? "gun" : onDuty(p) ? "torch" : "phone";       // (nobody goes down there without one: city/prestunnel.js)
     if (onDuty(p)) return p.armed ? "gun" : "torch";
     if (p.armed || p.vagrant || p.child || p.reportState === "phone" || p.state === "film") return null;
     return hash(p, 0x70ac) < CIV_SHARE ? "phone" : null;
@@ -157,7 +158,7 @@
     const kind = lightOf(p);
     if (!kind) return Infinity;
     // how dark it is where he stands, his own light left out of it
-    const lit = NS.rig.level(p.pos.x, p.pos.z), have = p._nightLight ? 0.10 : 0;
+    const lit = p._inDark ? 0 : NS.rig.level(p.pos.x, p.pos.z), have = p._nightLight ? 0.10 : 0;
     if (lit > (kind === "phone" ? DARK_CIV : DARK_DUTY) + have) return Infinity;
     // a man on duty outranks a passer-by twice as near; whoever has one keeps it
     return d2 * (kind === "phone" ? 4 : 1) * (p._nightLight ? 0.7 : 1);

@@ -245,8 +245,12 @@
   VT.speedMul = function (a) {
     // the player near the end of his hp is slow on his feet too (the stagger
     // is sight() below): 1 at 40% hp down to 0.65 at the edge
-    const hm = isPlayer(a) ? 1 - 0.35 * hpLow() : 1;
-    const R = peek(a); if (!R) return hm;
+    const you = isPlayer(a), hm = you ? 1 - 0.35 * hpLow() : 1;
+    // you go no faster than the limp you are seen with (animChar limpSpeedMul: a bad
+    // landing, a shot leg). The crowd's is on its orders already (peds.js); yours was
+    // drawn and nothing else: he dragged the leg at a full run.
+    const limp = you && CBZ.playerChar && CBZ.playerChar.legHurt ? 1 - 0.5 * Math.min(1, CBZ.playerChar.legHurt.sev) : 1;
+    const R = peek(a); if (!R) return Math.min(hm, limp);
     if (R.band && R.band.medic === R.a) return 0.25;
     let m = (1 - 0.45 * weak(R)) * legMul(R) * hm;
     let legs = false, trunk = false;
@@ -257,7 +261,7 @@
       // bent over a hole in the gut or the chest he cannot open his stride
       else if (!trunk && (b.zone === "abdomen" || b.zone === "chest") && b.rate > 0.003) { m *= 0.85; trunk = true; }
     }
-    return m;
+    return Math.min(m, limp);
   };
   VT.busy = function (a) { const R = peek(a); return !!(R && R.band && R.band.medic === R.a); };
 

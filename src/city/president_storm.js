@@ -404,6 +404,11 @@
      ============================================================ */
   const H = { on: false };
   const BAND = 5, SIGHT = 22, LOOK_T = 3.4, HOLD_MAX = 100;
+  /* SOLDIERS DO NOT DAWDLE WITH HIM. (page, r44: held at 102 s, still in the corridor at 179: at a crowd's pace, three
+     abreast, seven seconds in every doorway before somebody took him along by himself.) They march him, and it is
+     settled within a minute of the first hand. */
+  const PACE = { crowd: { walk: 1.6, carry: 1.5, wait: 7, max: HOLD_MAX }, army: { walk: 2.6, carry: 2.4, wait: 3, max: 60 } };
+  function pace() { return H.army ? PACE.army : PACE.crowd; }
   const now = function () { return (CBZ.now || 0) / 1000; };
   const phone = function () { return CBZ.deviceClass === "phone"; };
   function hy(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
@@ -508,6 +513,7 @@
   // he is out of their reach: over the wall and away, in the air, in a car that is outside
   function himGone() {
     const q = himPos(), R = mansionRect(), p = P(); if (!q || !R) return true;
+    if (H.him.player && CBZ.presTunnel && CBZ.presTunnel.inside()) return true;       // (behind the cupboard: city/prestunnel.js)
     if (H.him.player && p && p._aircraft && (q.y || 0) > 6) return true;
     return q.x < R.minX - 14 || q.x > R.maxX + 14 || q.z < R.minZ - 14 || q.z > R.maxZ + 14;
   }
@@ -868,7 +874,7 @@
      know, whoever stands there. The way was found for a walking man, so it goes
      through no wall. */
   function carry(K, q, w, d, ux, uz, dt) {
-    const A = K.a.pos, s = Math.min(d, 1.5 * dt), k = Math.min(1, s / Math.max(d, 0.05)), up = ((w.y || 0) - (q.y || 0)) * k;
+    const A = K.a.pos, s = Math.min(d, pace().carry * dt), k = Math.min(1, s / Math.max(d, 0.05)), up = ((w.y || 0) - (q.y || 0)) * k;
     for (const o of [A, q]) { o.x += ux * s; o.z += uz * s; o.y = (o.y || 0) + up; }
     K.a.moveOrder = null; K.a.path = null; if (K.a.target && K.a.target.set) K.a.target.set(A.x, 0, A.z);
     if (K.a.group) K.a.group.rotation.y = Math.atan2(ux, uz);
@@ -903,13 +909,13 @@
     if (K.pd == null || d < K.pd - 0.02) { K.pd = d; K.stuck = 0; } else K.stuck += dt;
     // no way on (somebody, a chair, a door): the way out again from where they are; the third time one point further along it
     if (!K.at || hy(K.at, q) > 2 || Math.abs((K.at.y || 0) - (q.y || 0)) > 1) K.at = { x: q.x, y: q.y || 0, z: q.z, t: K.t };       // (two metres further on, whatever way)
-    if (K.t - K.at.t > 7 && !K.carry) { K.carry = true; note("they carry him"); if (K.b && V.unassist) { V.unassist(K.b); K.b = null; } }
+    if (K.t - K.at.t > pace().wait && !K.carry) { K.carry = true; note("they carry him"); if (K.b && V.unassist) { V.unassist(K.b); K.b = null; } }
     if (K.carry) { carry(K, q, w, d, dx / d, dz / d, dt); return; }
     if (K.stuck > 3.5) { K.stuck = 0; K.pd = null; if ((K.again = (K.again | 0) + 1) % 3) K.pts = null; else if (K.i < K.pts.length - 1) K.i++; return; }
     const ux = dx / d, uz = dz / d, work = K.S.verb === "drag" ? 0 : K.S.work || 0.6;
     // (his own legs go nowhere by themselves meanwhile: city/wanted.js marchTo does the same)
     for (const p of [K.a, K.b]) if (p) { p.moveOrder = null; p.path = null; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); }
-    try { V.walk(K.S, K.S, w.x - ux * work, w.z - uz * work, 1.6, dt, Math.atan2(ux, uz)); } catch (e) {}
+    try { V.walk(K.S, K.S, w.x - ux * work, w.z - uz * work, pace().walk, dt, Math.atan2(ux, uz)); } catch (e) {}
     if (H.him.player && CBZ.cam) { const want = Math.atan2(ux, uz) + Math.PI; CBZ.cam.yaw = CBZ.lerpAngle ? CBZ.lerpAngle(CBZ.cam.yaw, want, 1 - Math.pow(0.55, dt)) : want; }
   }
 
@@ -1160,7 +1166,7 @@
        at 126 s and still held at 350, on a stair, his men at it and nobody the
        stronger). Either they have him then, and it is said to him there, in his own
        house; or he has kept out of their hands, and they lose heart. */
-    if (H.heldAt != null && H.t - H.heldAt > HOLD_MAX) {
+    if (H.heldAt != null && H.t - H.heldAt > pace().max) {
       if (H.hold && H.hold.S && H.hold.S.phase !== "approach") { note("here and now"); onTheStep(); return; }
       if (H.will > 0.19) { note("he has kept out of their hands"); H.will = 0.19; }
     }
@@ -1200,7 +1206,7 @@
     }
     // every room looked through, and he was in none of them
     const L = rooms(), left = L.filter(function (r) { return r.way && !r.done; }).length;
-    if (H.inT && !left && !H.last && H.bands.every(function (b) { return /^(wait|in|lawn|to|door)$/.test(b.st); })) {
+    if (H.inT && !left && !H.last && !(CBZ.presTunnel && CBZ.presTunnel.chased()) && H.bands.every(function (b) { return /^(wait|in|lawn|to|door)$/.test(b.st); })) {
       H.emptyT = (H.emptyT || 0) + dt;
       if (H.emptyT > 3 && !H.told.gone) { H.told.gone = 1; const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "gone", 3); }
       if (H.emptyT > 7) over(himGone() ? "empty" : "hidden");
@@ -1247,6 +1253,12 @@
       for (let i = 0; i < L.length; i++) { turn(L[i]); L[i].organization = "junta"; L[i]._turned = true; enlist(L[i], b); L[i]._stormIn = !!houseOf(L[i].pos); }
       ST.turned.length = 0; H.bands.push(b); H.sent += L.length; H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: houseOf(q) }; note(k + " of his guard are theirs"); say(L[0], "I'm sorry, sir. It's over.", 3); radio("turned", "Some of our own are with them, sir!");
       return k;
+    },
+    // those who went after him down the way out are back (city/prestunnel.js): with him, or without (`room`: where they come up)
+    rejoin: function (men, room) {
+      if (!H.on || H.phase === "over" || !men || !men.length) return false; const q = himPos(), p0 = men[0].pos, b = { id: ++H.bandN, men: men, st: room ? "in" : "him", door: H.doors[0], room: null, at: null, t: 0, pts: null, crumbs: [], walk: false, planT: 0, house: houseOf(p0) };
+      for (let i = 0; i < men.length; i++) { const p = men[i]; p._st = { b: b, t: 0, bd: 1e9, side: 0.5 }; p._stormer = true; p._stormIn = true; p.rage = null; p.controlled = true; } b.at = joinAt(p0); H.bands.push(b); H.fresh = H.t;
+      if (!room) { H.known++; H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: houseOf(q) }; H.spot = H.last; note("they have him out of the way out"); } return true;
     },
     // he gives himself up (city/presjunta.js: the General has asked him): he resigns where he stands, and nobody has to find him
     giveUp: function () { if (!H.on || H.phase === "over" || H.done1 || !H.him || !H.him.player) return false; comesOf("resign"); return true; },

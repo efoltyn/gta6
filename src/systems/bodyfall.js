@@ -81,7 +81,7 @@
   const G_SLIDE_FALL = 2.6;      // m/s^2 root deceleration while still on his feet (legs giving)
   const G_SLIDE_FLOOR = 9.0;     // m/s^2 once he is on the floor (a skid, and it stops)
   const MAX_SLIDE = 7;           // m/s cap on the root's carried speed
-  const SLOPE_MAX = 0.45;        // rad: the most the lying body tilts to the ground under it
+  const SLOPE_MAX = 0.60;        // rad: the most the lying body tilts to the ground under it
   const SETTLE_T = 0.45, SETTLE_FAR = 0.1;      // s still on the floor before the pose freezes (a small one: FIT_EYE)
   const HEAD_BACK = 1.0;         // m from the hips to the crown, lying on the back (measured off the rig)
   const HEAD_FACE = 0.95;        // ...face down
@@ -727,6 +727,7 @@
     // the fall owns the body: no roll left over from anything before it
     g.rotation.x = 0; g.rotation.z = 0;
     if (rd.round && how !== "kept") roundKick(ch, g, o, dx, dz, rd.E);
+    if (ch === CBZ.playerChar && !dead) mindStep(CBZ.player, ch, dx * 0.6, dz * 0.6, o.landed || how === "kept");
     return ch.fall;
   }
 
@@ -1145,21 +1146,85 @@
     if (anyMoved) g.updateMatrixWorld(true);
     return anyMoved;
   }
+  // THE LIE OF THE LAND under somebody stretched out at (x, z), floor gy, facing ya: how
+  // far his root tips (x) and rolls (z) to lie along it
+  const _ls = { x: 0, z: 0 };
+  function lieSlope(x, z, gy, ya, variant) {
+    const face = variant === "face", head = face ? HEAD_FACE : HEAD_BACK, feet = face ? FEET_FACE : FEET_BACK, s = Math.sin(ya), c = Math.cos(ya), hx = face ? s : -s, hz = face ? c : -c;
+    let fh = floorAt(x + hx * head, z + hz * head, gy + 0.6);
+    let ff = floorAt(x - hx * feet, z - hz * feet, gy + 0.6);
+    // On upper floors (e.g. Oval Office), a probe just past a wall or stair lip
+    // can drop to grade y=0; ignore vertical cliff drops > 1.0 m so the body
+    // never flips tilt wildly in a doorway or against an interior wall.
+    if (Math.abs(fh - gy) > 1.0) fh = gy;
+    if (Math.abs(ff - gy) > 1.0) ff = gy;
+    let rise = Math.atan2(fh - ff, head + feet);     // + = head end higher
+    if (rise > SLOPE_MAX) rise = SLOPE_MAX; else if (rise < -SLOPE_MAX) rise = -SLOPE_MAX;
+    // rotation.x > 0 raises the rig's -z end (the back-lying head); the
+    // face-down head is at +z, so it takes the other sign
+    _ls.x = face ? -rise : rise;
+    const rx = c, rz = -s;                                 // his right, world
+    let fr = floorAt(x + rx * 0.3, z + rz * 0.3, gy + 0.6);
+    let fL = floorAt(x - rx * 0.3, z - rz * 0.3, gy + 0.6);
+    if (Math.abs(fr - gy) > 1.0) fr = gy;
+    if (Math.abs(fL - gy) > 1.0) fL = gy;
+    let roll = Math.atan2(fr - fL, 0.6);
+    if (roll > SLOPE_MAX) roll = SLOPE_MAX; else if (roll < -SLOPE_MAX) roll = -SLOPE_MAX;
+    _ls.z = roll;
+    return _ls;
+  }
   /* OVER A STAIR OR AN EDGE the lie the keys end in has no floor under it: he
      lay out along the air above the steps like a plank. His knees have gone
      and he is tipping; from there the body solver has him (city/ragdoll.js)
      and he goes down the steps. No solver, no place in it, or a wall there:
      he falls the keyed way as before. */
   const EDGE = 0.22;             // the ground rises or drops this much per metre from his hips (a stair is 0.6)
-  function overEdge(a, ch, g, R) {
+  // (k: how far through the fall he is. True: the solver has him; false: he falls the
+  // keyed way; null: ask again. Where the steps RISE behind him he is taken at once:
+  // half way down the keys had him sitting inside them, and out he came like a cork)
+  const TAKE_UP = 0.08, TAKE = 0.52, TAKE_BACK = 0.36;       // (on his back he is laid out by the half of it)
+  function overEdge(a, ch, g, R, k) {
     if (!CBZ.ragdollTake) return false;
     const e = lieEnds(R), p = g.position, gy = p.y, hx = R.hx, hz = R.hz;
     const dh = floorAt(p.x + hx * e[0], p.z + hz * e[0], gy + 0.6) - gy, df = floorAt(p.x - hx * e[1], p.z - hz * e[1], gy + 0.6) - gy;
-    if (Math.abs(dh) < EDGE * e[0] && Math.abs(df) < EDGE * e[1]) return false;
+    const at = R.variant === "face" ? TAKE : TAKE_BACK;
+    if (Math.abs(dh) < EDGE * e[0] && Math.abs(df) < EDGE * e[1]) return k < at ? null : false;
+    if (k < at && !(dh > EDGE * e[0])) return null;
     if (CBZ.collide && !lieClear(p.x, p.z, gy, hx, hz, e[0], e[1])) return false;
     const down = dh < -EDGE * e[0], tip = down ? 3.6 : 1.8, go = down ? 2.0 : 0.7;    // (head first down the steps he has a long way to go)
-    return CBZ.ragdollTake(a, { vx: R.vx + hx * go, vy: down ? -1.0 : -1.4, vz: R.vz + hz * go, wx: hz * tip, wz: -hx * tip });
+    const vel = { vx: R.vx + hx * go, vy: down ? -1.0 : -1.4, vz: R.vz + hz * go, wx: hz * tip, wz: -hx * tip };
+    return a === CBZ.player || a.isPlayer ? !!(CBZ.playerThrow && CBZ.playerThrow(vel)) : CBZ.ragdollTake(a, vel);
   }
+  /* ..AND WHOEVER GOES DOWN WITHOUT start(): a man punched out, floored, tackled
+     (verbs_strike.js knockdown: the rig's own fall, his root stays his), and you
+     (floorOnly). Nobody asked the floor for them: they lay level in the air over
+     the steps, held up by their hips. The same question at the same moment. */
+  const MIND = [];
+  function mindStep(a, ch, vx, vz, landed) {
+    const f = ch && ch.fall; if (!f || !f.on || (f.variant !== "back" && f.variant !== "face")) return;
+    for (const m of MIND) if (m.ch === ch) { m.f = f; m.asked = !!landed; return; }
+    MIND.push({ a, ch, f, asked: !!landed, tilt: 0, x: 0, z: 0, vx: vx || 0, vz: vz || 0 });
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(24.4, function (dt) {
+    for (let i = MIND.length - 1; i >= 0; i--) {
+      const m = MIND[i], f = m.ch.fall, g = m.ch.group, M = MP();
+      if (!f || f !== m.f || !f.on || !g || !M || a_dead(m.a) || (m.a._bf && m.a._bf.on) || m.a._ragSlot != null || (m.a === CBZ.player && m.a._ragOn)) {
+        if (m.tilt && g && !(m.a._bf && m.a._bf.on) && m.a._ragSlot == null && !(m.a === CBZ.player && m.a._ragOn)) { g.rotation.x = 0; g.rotation.z = 0; }
+        MIND.splice(i, 1); continue;
+      }
+      const yaw = g.rotation.y || 0, k = f.phase === "fall" ? f.t / M.fallTimes(f.variant, f.style || "").fall : 1;
+      // (nobody took him, or he has been put down here: he lies along the steps, not level over them)
+      const lies = f.phase === "getup" ? Math.max(0, 1 - (f.gt || 0) / 0.8) : Math.max(0, Math.min(1, (k - 0.5) / 0.5)), p = g.position;
+      if (lies > 0 && !f.riding) {
+        const S = lieSlope(p.x, p.z, p.y, yaw, f.variant), q = m.asked && !m.tilt ? 1 : 1 - Math.exp(-12 * (dt || 0.016));
+        if (S.x || S.z || m.tilt) { if (g.rotation.order !== "YXZ") g.rotation.order = "YXZ"; m.x += (S.x * lies - m.x) * q; m.z += (S.z * lies - m.z) * q; g.rotation.x = m.x; g.rotation.z = m.z; m.tilt = 1; }
+      } else if (m.tilt) { g.rotation.x = m.x *= 0.8; g.rotation.z = m.z *= 0.8; }
+      if (m.asked || k < TAKE_UP) continue;
+      const s = f.variant === "face" ? 1 : -1;
+      if (overEdge(m.a, m.ch, g, { variant: f.variant, hx: Math.sin(yaw) * s, hz: Math.cos(yaw) * s, vx: m.vx, vz: m.vz }, k) != null) m.asked = true;
+    }
+  });
+  const a_dead = (a) => !!(a && (a.dead || (a.isPlayer && CBZ.player && CBZ.player.dead)));
   function tick(a, dt) {
     const R = a && a._bf;
     if (!R || !R.on) return false;
@@ -1178,7 +1243,7 @@
     R.t += dt;
     const pos = g.position;
     const fall = ch.fall;
-    if (R.edge === 1 && R.t > R.fallT * 0.52) { R.edge = 2; if (overEdge(a, ch, g, R)) return true; }
+    if (R.edge === 1 && R.t > R.fallT * TAKE_UP) { const q = overEdge(a, ch, g, R, R.t / R.fallT); if (q != null) R.edge = 2; if (q) return true; }
     // ---- the pose: the rig's keyed collapse (animChar is skipped for a body
     //      this owns, so we run the pose layer ourselves) ----
     /* THE LAST BEAT OF A GET-UP blends into his own standing pose, so his own
@@ -1245,26 +1310,7 @@
       : down ? 1 : Math.min(1, k * 1.2);
     // sat against a wall he sits on the floor: nothing to lie along
     if (kd > 0.3 && !sat(R.style)) {
-      let fh = floorAt(pos.x + hx * ends[0], pos.z + hz * ends[0], gy + 0.6);
-      let ff = floorAt(pos.x - hx * ends[1], pos.z - hz * ends[1], gy + 0.6);
-      // On upper floors (e.g. Oval Office), a probe just past a wall or stair lip
-      // can drop to grade y=0; ignore vertical cliff drops > 1.0 m so the body
-      // never flips tilt wildly in a doorway or against an interior wall.
-      if (Math.abs(fh - gy) > 1.0) fh = gy;
-      if (Math.abs(ff - gy) > 1.0) ff = gy;
-      let rise = Math.atan2(fh - ff, ends[0] + ends[1]);     // + = head end higher
-      if (rise > SLOPE_MAX) rise = SLOPE_MAX; else if (rise < -SLOPE_MAX) rise = -SLOPE_MAX;
-      // rotation.x > 0 raises the rig's -z end (the back-lying head); the
-      // face-down head is at +z, so it takes the other sign
-      tx = (R.variant === "face" ? -rise : rise) * kd;
-      const rx = c, rz = -s;                                 // his right, world
-      let fr = floorAt(pos.x + rx * 0.3, pos.z + rz * 0.3, gy + 0.6);
-      let fL = floorAt(pos.x - rx * 0.3, pos.z - rz * 0.3, gy + 0.6);
-      if (Math.abs(fr - gy) > 1.0) fr = gy;
-      if (Math.abs(fL - gy) > 1.0) fL = gy;
-      let roll = Math.atan2(fr - fL, 0.6);
-      if (roll > SLOPE_MAX) roll = SLOPE_MAX; else if (roll < -SLOPE_MAX) roll = -SLOPE_MAX;
-      tz = roll * kd;
+      lieSlope(pos.x, pos.z, gy, ya, R.variant); tx = _ls.x * kd; tz = _ls.z * kd;
     }
     // any tumble the body arrived with (a throw) eases out as it settles
     const ta = Math.min(1, R.t / 0.18);
@@ -1667,7 +1713,7 @@
   }
 
   CBZ.bodyFall = {
-    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, drag, roundOf,
+    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, drag, roundOf, mindStep,
     active(a) { return !!(a && a._bf && a._bf.on); },
     asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
     FALL_DRIFT,
