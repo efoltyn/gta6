@@ -2081,7 +2081,7 @@
     const rec = ROOM.rec;
     // the last one is still on his way out: the next waits for the doorway
     // (well clear of it is enough: a visitor has a long way still to go)
-    if (AIDE.out && (AIDE.out.dead || !(CBZ.leave && CBZ.leave.busy(AIDE.out)) || clearOfDoor(AIDE.out))) AIDE.out = null;
+    if (AIDE.out && (AIDE.out.dead || !((CBZ.leave && CBZ.leave.busy(AIDE.out)) || walkerOf(AIDE.out)) || clearOfDoor(AIDE.out))) AIDE.out = null;
     if (!AIDE.ped) {
       if (!AIDE.out && M.aideQ.length && rec && inOffice(rec) && !READ.f && !M.onCall) {
         // urgent first
@@ -2208,6 +2208,7 @@
       : how === "kept" ? n + " waited for you, sir. " + He + " has gone."
       : how === "turnedback" ? n + " was turned back " + at + ", sir: " + (why === "danger" ? "there are armed men in the house." : why === "fight" ? "there was fighting around " + him + "." : why === "crowd" ? "the crowd frightened " + him + "." : "the grounds are shut.")
       : why === "held" ? n + " cannot come, sir. They have " + him + " in custody."
+      : why === "crowdgone" ? "The people at the gate have gone home, sir. " + n + " went with them."
       : why === "road" ? n + " cannot get here, sir. The road to the gate is shut."
       : why === "car" ? n + " never got here, sir. " + (f ? "Her" : "His") + " car was wrecked on the road."
       : why === "way" ? n + " could not get up to you, sir. There is no way through the house to " + (inOffice(ROOM.rec) ? "this office" : "your office") + "."
@@ -2354,8 +2355,17 @@
   function startGuest(v) {
     const T = MT(), who = T.faceOf(v), rec = ROOM.rec;
     if (!who) { endVisit(v, "gone"); return; }
-    const house = who.from === "house" && !v.sub;
-    let p = v.sub ? null : whole(T.bodyOf(who)), lent = null, posted = false, car = null;
+    const house = who.from === "house" && !v.sub, gate = who.from === "gate";
+    let p = v.sub || gate ? null : whole(T.bodyOf(who)), lent = null, posted = false, car = null;
+    if (gate) {
+      // THE ONE WHO SPEAKS FOR THE CROWD steps out of it, in the body he stands
+      // there in (president_public.js). Nobody can step out this moment: again
+      // in two seconds; the crowd went home before he did: he is not coming.
+      const PP = CBZ.presidentPublic;
+      try { p = PP && PP.crowdLeaderBody ? PP.crowdLeaderBody() : null; } catch (e) { p = null; }
+      if (!p) { GUEST.tryT = 2; if ((v.bodyT = (v.bodyT || 0) + 2) > 24) endVisit(v, "gone", null, "crowdgone"); return; }
+      whole(p); posted = true;
+    }
     const R = (estate() || {}).rect;
     const here = p && p.pos && R && p.pos.x > R.minX && p.pos.x < R.maxX && p.pos.z > R.minZ && p.pos.z < R.maxZ;
     if (p && inCustody(p)) { endVisit(v, "gone", p, "held"); return; }
@@ -2372,7 +2382,8 @@
       for (let i = GONE.length - 1; i >= 0; i--) if (GONE[i].p === p) GONE.splice(i, 1);
       was = p._guestFrom || null;
     }
-    if (house) {
+    if (gate) { /* on foot, from where he stands */ }
+    else if (house) {
       const S = CBZ.presidentStaff;
       if (p && here && /^(vp|chief|press)$/.test(who.role)) { p = S && S.lend ? S.lend(who.role) : null; if (!p) { GUEST.tryT = 3; return; } lent = who.role; }
       else if (p && here) lent = who.role;                         // an officer from the Situation Room table: he goes back to it
@@ -2481,6 +2492,7 @@
       if (S && S.wentOut) { try { S.wentOut(m.lent); } catch (e) {} }
       return;
     }
+    if (backToCrowd(p, m)) return;
     p._iOnly = true;
     m.visit._left = true;                                            // (he is going: what happens to him now happens on his way out)
     AIDE.out = p; GONE.push({ p: p, v: m.visit });
@@ -2497,6 +2509,30 @@
       if (q.target && q.target.set) q.target.set(back.x, 0, back.z);
     } });
   }
+  /* BACK TO THE CROWD: through the house, out of the arch, and on the road side
+     of it the crowd's own file takes the same body back into its front row.
+     Nobody to go back to, or no way out for him: he leaves like any visitor. */
+  function backToCrowd(p, m) {
+    const G = gateway(), PP = CBZ.presidentPublic;
+    if (m.visit.id !== "crowd" || !G || !PP || !PP.crowdLeaderBack || m.triedBack) return false;
+    const inn = houseRoute(p.pos, { x: G.inn.x, y: 0, z: G.inn.z });
+    if (!inn) return false;
+    m.triedBack = true;
+    p._iOnly = true; m.visit._left = true;
+    AIDE.out = p; GONE.push({ p: p, v: m.visit });
+    const pts = p.pos.z > G.arch.z ? [{ x: G.stand.x, z: G.stand.z, y: 0 }] : inn.concat([{ x: G.arch.x, z: G.arch.z, y: 0 }, { x: G.stand.x, z: G.stand.z, y: 0 }]);
+    return walkHouse(p, { x: G.stand.x, y: 0, z: G.stand.z, pts: pts }, { tag: "guest:crowd", done: function (ok) {
+      if (p.dead || inCustody(p)) return;                          // tickGuests has seen it
+      for (let i = GONE.length - 1; i >= 0; i--) if (GONE[i].p === p) GONE.splice(i, 1);
+      if (ok) {
+        badge(p, false); p._iOnly = false; p.controlled = false; p.moveOrder = null; p.path = null;
+        let back = false; try { back = PP.crowdLeaderBack(p) === true; } catch (e) { back = false; }
+        if (back) return;
+        badge(p, true);
+      }
+      guestOut(p, m);
+    } });
+  }
   function officerSpot(role) {
     const p = P(); let R = null;
     try { R = p && p.sitRoom ? p.sitRoom() : null; } catch (e) { R = null; }
@@ -2509,9 +2545,24 @@
     p.staffPost = { x: p.pos.x, z: p.pos.z, face: o.face };
     if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z);
   }
+  // YOU HAD HIM HUNTED while he was your guest (city/hunted.js runs him now):
+  // the visit is over, and his legs are not ours. If he lives he goes home.
+  function huntedGuest(p) { return !!(p && !p.dead && CBZ.hunted && CBZ.hunted.drives && CBZ.hunted.drives(p)); }
+  function letHimRun(p, v, m) {
+    if (v.stop) v.stop();
+    if (p._propSeat && CBZ.propStand) { try { CBZ.propStand(p); } catch (e) {} }
+    endVisit(v, "hunted", p);
+    p._presGuest = false; p._guestLoose = !(m && m.back);
+    if (m && m.car) CARS.push({ c: m.car, d: m.driver || null, p: p, t: 0 });
+  }
   // in the room, something ended it that was not the talk
   function visitBroken(p, dt) {
     const m = AIDE.m, v = m.visit;
+    if (huntedGuest(p)) {
+      letHimRun(p, v, m);
+      AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.talking = false; AIDE.route = null; AIDE.lent = null; AIDE.visitM = null;
+      return true;
+    }
     const drop = function (how) {
       if (v.stop) v.stop();
       endVisit(v, how, p);
@@ -2570,7 +2621,7 @@
       const q = GONE[i], bad = q.p.dead ? "died" : inCustody(q.p) ? "detained" : null;
       if (bad) { endVisit(q.v, bad, q.p); GONE.splice(i, 1); }        // killed or taken on his way out counts the same
       else if (CBZ.leave && CBZ.leave.busy(q.p)) doorsFor(q.p);
-      else GONE.splice(i, 1);
+      else if (!walkerOf(q.p)) GONE.splice(i, 1);
     }
     // a car whose man has gone pulls away, or is gone when nobody looks at it
     for (let i = CARS.length - 1; i >= 0; i--) {
@@ -2590,8 +2641,8 @@
       const v = ROOM.rec ? T.due() : null;
       GUEST.hold = null;
       if (!v) return;
-      const w = T.faceOf(v), house = w && w.from === "house" && !v.sub;
-      if (!house && shut()) {
+      const w = T.faceOf(v), house = w && w.from === "house" && !v.sub, gate = w && w.from === "gate";
+      if (!house && !gate && shut()) {
         // he sits in his car down the road for a while; then he is sent home and you are told
         GUEST.hold = v.id + " cannot get in: the grounds are shut";
         if ((v.shutT = (v.shutT || 0) + 0.5) > 25) { GUEST.last = v.id + " turnedback before the gate, the grounds are shut"; endVisit(v, "turnedback", null, "shut"); }
@@ -2608,6 +2659,7 @@
     // man you asked here is nobody's wanted man between the road and your desk.
     if (p.npcWanted || p.npcHeat) { p.npcWanted = 0; p.npcHeat = 0; }
     if (p.dead) { walkCancel(p); const m = guestMatter(); noteEnd("died", p); endVisit(GUEST.v, "died", p); clearGuest(); guestOut(p, m); return; }
+    if (huntedGuest(p)) { const m = guestMatter(); noteEnd("hunted", p); letHimRun(p, GUEST.v, m); clearGuest(); return; }
     if (inCustody(p)) { walkCancel(p); const m = guestMatter(); noteEnd("detained", p); endVisit(GUEST.v, "detained", p); clearGuest(); guestOut(p, m); return; }
     if (!inWorld(p)) {
       // somebody took his body out of the world: he starts again at the gate, once
@@ -2625,7 +2677,7 @@
       if ((GUEST.lookT = (GUEST.lookT || 0) - dt) <= 0) { GUEST.lookT = 0.4; GUEST.near = danger(p); }
       if (GUEST.near && !GUEST.lent) { GUEST.near = null; turnBack("turnedback", "I'm not staying in here!", "danger"); return; }
       if (p.state === "fight") { p.state = "idle"; p.rage = null; }
-    } else if (GUEST.phase !== "car" && !GUEST.lent && (shut() || p.state === "fight" || (GUEST.fleeT > 0 && !calm) || GUEST.fleeT > 5)) { turnBack("turnedback", p.state === "flee" ? null : "I'm not walking into this.", shut() ? "shut" : p.state === "fight" ? "fight" : "crowd"); return; }
+    } else if (GUEST.phase !== "car" && !GUEST.lent && ((shut() && GUEST.who.from !== "gate") || p.state === "fight" || (GUEST.fleeT > 0 && !calm) || GUEST.fleeT > 5)) { turnBack("turnedback", p.state === "flee" ? null : "I'm not walking into this.", shut() ? "shut" : p.state === "fight" ? "fight" : "crowd"); return; }
     if (GUEST.fleeT > 0.6) { p.state = GUEST.phase === "wait" ? "idle" : "walk"; p.fear = 0; p.path = null; }
     if (GUEST.phase === "car") {
       const c = GUEST.car, G = GUEST.lane, K = CBZ.motorcade.kit;
@@ -3258,6 +3310,8 @@
       news(v + " assassinated", { kind: "breaking", cat: "NATION", sub: e.successor && e.successor.name ? e.successor.name + " takes the oath" : "" });
     });
     on("lockdown", function (e) { if (e && e.active) news("The capital is in lockdown", { kind: "breaking", cat: "SECURITY", sub: e.reason ? clean(e.reason) : "" }); });
+    // whoever is on his way to you, or sits there: he gets up and goes
+    on("ousted", function () { if (GUEST.v) turnBack("ousted", null, "the President was thrown out of office"); });
     on("succession", function (e) {
       const n = e && e.successor && e.successor.name ? e.successor.name : null;
       news(n ? n + " takes the oath of office" : "A new head of state takes the oath", { kind: "breaking", cat: "NATION" });
@@ -3689,7 +3743,7 @@
     _outside: outsideRoute,
     // harness: send whoever is on his way home again (the gate's own test)
     _dismiss: function () { if (GUEST.v) turnBack("turnedback", null, "shut"); return !GUEST.v; },
-    walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute,
+    walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, houseOf: houseOf, bodyFor: guestBody,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },
     // still carrying him to the chair (the run's first seconds, before he has
@@ -3716,7 +3770,7 @@
     },
     audit: audit,
     // harness hooks only
-    _M: M, _room: ROOM, _answer: answer, _call: placeCall, _open: function () { openFolder(topFolder()); }, _sign: signFolder,
+    _M: M, _room: ROOM, _gateway: gateway, _answer: answer, _call: placeCall, _open: function () { openFolder(topFolder()); }, _sign: signFolder,
     _return: returnFolder, _issue: function (d) { M.folderDay = -1; issueFolders(d == null ? day() : d); },
     _relocate: function () { const r = office(); return r ? relocateToDesk(r) : false; }, _chief: chiefVisit,
     // ---- capture hooks (rAF frozen, stepSim ticks, no input) ----

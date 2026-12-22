@@ -356,6 +356,8 @@ function thinkMan(m, now) {
     }
   }
 
+  // men round something that can kill any one of them (melee.js)
+  if (m.fists && tgt.beast && mobThink(m, tgt)) return;
   if (m.fists) {
     // an unarmed man has one range: his arms. Close on the mark; inside it
     // IQ.melee (stepMan) owns the footwork, the guard and the swing.
