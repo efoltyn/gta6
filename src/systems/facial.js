@@ -405,6 +405,23 @@
      very picture is taken, and the instanced crowd is cut again for the lens
      if it is not the one it was cut for (CBZ.pedInstanceView). Going DOWN a
      tier waits for the tick. Cost: one distance per rig per render. */
+  /* THE NEAR HEAD WAITS FOR ITS PROGRAM. It draws itself (its neck bends), with a
+     program of its own; put on while that is still with the driver, he was a pair of
+     eyes and a mouth in the air until it came. He keeps the middle head till then,
+     which is drawn with what all the rest of him is. Once linked, for good. */
+  let nearAsk, nearOk = false;
+  function nearHeadReady(rig) {
+    if (nearOk) return true;
+    if (!CBZ.programTicket || !rig.head || !HU().geometry) return true;
+    if (nearAsk === undefined) {
+      const R = rig.faceRest, o = Object.create(rig.head);
+      o.geometry = HU().geometry.head(R.form, R.nose, 0, R.shade);
+      nearAsk = CBZ.programTicket(o);
+    }
+    if (!CBZ.programLinked(nearAsk)) return false;
+    if (!nearAsk || nearAsk.ok) nearOk = true;
+    return true;
+  }
   function measure(cam, H, stamp) {
     const e = cam.matrixWorld.elements, k = HEAD_M * H * 0.5 * Math.abs(cam.projectionMatrix.elements[5]);
     const ortho = !!cam.isOrthographicCamera;
@@ -422,8 +439,8 @@
       if (d < 3 || (dx * fx + dy * fy + dz * fz) / d > cosEdge - 1.6 / d) px = ortho ? k : k / Math.max(0.3, d);
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
       const R = rig.faceRest;
-      if (px >= NEAR_PX && !R.near) { HU().faceLod(rig, true); promoted = true; }
-      if (R.mid && px * eyeK > MID_OFF && HU().faceMid) { HU().faceMid(rig, false); promoted = true; }
+      if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !nearHeadReady(rig)) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
+      if (R.mid && px * eyeK > MID_OFF && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
     }
     return promoted;
   }
