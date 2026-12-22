@@ -568,7 +568,8 @@
     const lift = heldNeed + heldRoom > 0.002;
     EYE.r0 = lift ? boom + NEAR_IN + 4 * room : 0;
     EYE.r1 = lift ? boom + NEAR_OUT + 4 * room : 0;
-    EYE.box = heldRoom > 0.02 ? pl.box : null;
+    // in a building its own light; in the street, that of the lit one you stand before (who is in it is not a black shape)
+    EYE.box = inR > 0.05 ? pl.box : pl.peek; EYE.lamps = inR > 0.05 ? heldRoom : pl.peek ? N : 0;
     EYE.cut = N;
     EYE.rod = 0.75 * D * (1 - 0.5 * pl.town);
     EYE.black = N * (0.35 + 0.45 * D);
@@ -620,9 +621,9 @@
     // ---- the city's night and the eye in it (cityEye, above) ------------
     const cityOn = !!(g && g.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false && rig && rig.place);
     if (cityOn) cityEye(dt, rig.place);
-    else { EYE.box = null; EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
+    else { EYE.box = null; EYE.lamps = 0; EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
     if (CBZ.setNightEye) CBZ.setNightEye(EYE.r, EYE.g, EYE.b, EYE.r0, EYE.r1, EYE.cut, EYE.rod, EYE.rough, EYE.back);
-    if (CBZ.setRoomLight) CBZ.setRoomLight(EYE.box, ROOM_LIT[0] * heldRoom, ROOM_LIT[1] * heldRoom, ROOM_LIT[2] * heldRoom);
+    if (CBZ.setRoomLight) CBZ.setRoomLight(EYE.box, ROOM_LIT[0] * EYE.lamps, ROOM_LIT[1] * EYE.lamps, ROOM_LIT[2] * EYE.lamps);
     if (CBZ.setBlackLevel) CBZ.setBlackLevel(Math.max(+CBZ.skyCut || 0, EYE.black));
 
     // ---- eye adaptation. Slow, bounded, and purely presentational.

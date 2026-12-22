@@ -1661,6 +1661,7 @@
     return s.live[k] || null;
   };
   CBZ.fitoutLiveOn = function (b, k) { const s = b && SITES.get(siteKey(b)); if (!s || LIVE.indexOf(s) < 0) return false; if (k != null) return !!s.live[k]; for (const q in s.live) return true; return false; };     // is any floor of it (or storey k) fitted out now
+  CBZ.fitoutLive = function () { return LIVE; };      // the buildings that are fitted out now: { b, lot, dist, live } (two at most; read only)
   CBZ.fitoutFloorY = floorTopOf;
   CBZ.fitoutRebuild = function (b, k) {
     const s = b && SITES.get(siteKey(b));
