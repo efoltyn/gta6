@@ -3743,7 +3743,9 @@
 
       // Seamlessly transition between ground-strafe and 3D air-to-air dogfight
       // if the player takes off or lands mid-pursuit.
-      if (airDogfight && (j.phase === "inbound" || j.phase === "attack" || j.phase === "egress")) {
+      // (called home and called back: whoever is whole and has fuel turns round)
+      const back = j.phase === "return" && stars >= JET_STAR && j.hp >= j.maxHp * 0.4 && j.life < 260 && j.pos.y > 25;
+      if (airDogfight && (back || j.phase === "inbound" || j.phase === "attack" || j.phase === "egress")) {
         j.phase = "dogfight"; j.phaseT = 0; j.fly = null;
       } else if (!airDogfight && j.phase === "dogfight") {
         j.phase = "inbound"; j.phaseT = 0; j.fly = null;
@@ -3751,6 +3753,10 @@
 
       if (j.phase === "dogfight") {
         const o = flyPilot(j, liveAim, dt); if (!o) { j.phase = "inbound"; continue; }
+        // A PILOT WHO SEES YOU SEES YOU: your stars do not go grey while he is behind you
+        // (city/armyhunt.js: every eye of theirs is one "last seen"). They did, in the
+        // middle of a turning fight, and he broke off and landed.
+        if (j.mind.t - j.mind.knows < 1 && (j.sayT = (j.sayT || 0) - dt) <= 0 && CBZ.armyEyes && CBZ.armyEyes.report) { j.sayT = 0.5; CBZ.armyEyes.report("air", j); }
         plume(j, 0.35 + 0.85 * (j.fly.thr || 0)); if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
         j.missileCD = (j.missileCD || 0) - dt; j.gunCD = (j.gunCD || 0) - dt;
         if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); }
@@ -3890,7 +3896,7 @@
         vx: j.dir.x * (j.speed || 0), vy: j.dir.y * (j.speed || 0), vz: j.dir.z * (j.speed || 0),
         heading: j.heading || 0, pitch: j.pitch || 0, roll: j.roll || 0,
         speed: j.speed || 0, phase: j.phase, ammo: j.ammo || 0,
-        mode: j.mind ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
+        mode: j.mind && j.phase === "dogfight" ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
         dist: Math.hypot(dx, dy, dz), hp: j.hp, maxHp: j.maxHp,
         label: "F-35",
       });
