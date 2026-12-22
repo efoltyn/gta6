@@ -145,13 +145,17 @@
 
   // ---- one friend ---------------------------------------------------------------------------------------------
   function rel(a, b) { return CBZ.relations && CBZ.relations.get ? safe(function () { return +CBZ.relations.get(a, b); }, 0) : 0; }
-  function friend() { const r = R(); if (!r || !CBZ.polity || !CBZ.polity.list) return null; const L = CBZ.polity.list("country").filter(function (c) { return c.id !== r.seat && c.id !== r.rebels && !/_rebels_/.test(c.id); }).map(function (c) { return { id: c.id, v: rel(r.seat, c.id) }; }).sort(function (a, b) { return b.v - a.v; }); return L[0] && L[0].v >= FRIEND ? L[0].id : null; }
+  /* HE IS THE MAN WHO CAME TO DINNER (city/headsofstate.js: the same page in the ledger, the same name and face). Who gave
+     you his word in your office keeps it; who stood alone on your steps has not forgotten that either. */
+  function head(cid) { const H = CBZ.headsOfState; return H ? safe(function () { return { m: H.mem(cid), h: H.of(cid) }; }, null) : null; }
+  function word(cid) { const q = head(cid); return q && q.h ? (q.m.promise != null ? 30 : 0) + (q.m.like || 0) * 0.3 : 0; }
+  function friend() { const r = R(); if (!r || !CBZ.polity || !CBZ.polity.list) return null; const L = CBZ.polity.list("country").filter(function (c) { return c.id !== r.seat && c.id !== r.rebels && !/_rebels_/.test(c.id); }).map(function (c) { return { id: c.id, v: rel(r.seat, c.id) + word(c.id) }; }).sort(function (a, b) { return b.v - a.v; }); return L[0] && L[0].v >= FRIEND ? L[0].id : null; }
   // the leader's side of the call: { line, choices } for city/phone_apps.js, or null (an ordinary call)
   function ask(cid) {
-    const r = R(); if (!r) return null; const v = rel(r.seat, cid);
+    const r = R(); if (!r) return null; const v = rel(r.seat, cid) + word(cid), q = head(cid), m = (q && q.m) || {};
     if (r.asked) return { line: r.asked.id === cid ? (r.asked.what === "arms" ? "What I promised is on its way. Win." : "The offer stands. Come to us.") : "You have asked somebody already. I won't be the second.", choices: [] };
-    if (v < FRIEND) return { line: v <= -40 ? r.general + " rang me before you did. I wished him luck." : "I am sorry. We talk to whoever holds the capital.", choices: [] };
-    return { line: "You're alive. Good. I can do one thing for you before anybody notices. Which?", choices: [
+    if (v < FRIEND) return { line: v <= -40 ? r.general + " rang me before you did. I wished him luck." : m.said && m.said.alone != null && !m.met ? "I stood on your steps once, and nobody came. Good luck." : "I am sorry. We talk to whoever holds the capital.", choices: [] };
+    return { line: m.promise != null ? "You're alive. Good. I gave you my word in your own office. One thing, before anybody notices. Which?" : m.met ? "You're alive. Good. I still remember your handshake. I can do one thing for you before anybody notices. Which?" : "You're alive. Good. I can do one thing for you before anybody notices. Which?", choices: [
       { id: "arms", label: "Money and arms", run: function () { return arms(cid); } }, { id: "way", label: "A way over the border", run: function () { return way(cid); } }, { id: "later", label: "Not yet", run: function () { return { ok: true, line: "Don't wait too long." }; } }] };
   }
   function arms(cid) {

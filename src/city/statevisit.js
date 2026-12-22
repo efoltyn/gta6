@@ -47,7 +47,7 @@
 
   // ---- whether he comes --------------------------------------------------------------------------------------------
   function mood(cid) { const H = HS(); return rel(cid) + (H ? H.mem(cid).like || 0 : 0) * 0.6; }
-  function canAsk(cid) { return !!(seat() && HS() && HS().of(cid) && !book().plan && !V.phase && !atWar(cid)); }
+  function canAsk(cid) { return !!(seat() && !(CBZ.presGame && CBZ.presGame.on) && HS() && HS().of(cid) && !book().plan && !V.phase && !atWar(cid)); }
   function at(h) { let d = (h - hour()) / 24; if (d < 1.4 / 24) d += 1; return now() + d; }      // (never sooner than an hour and a half)
   function invite(cid) {
     const H = HS(), b = book(); if (!canAsk(cid)) return { ok: false, why: b.plan || V.phase ? "One guest at a time." : "The line is dead." };
@@ -152,7 +152,7 @@
     offerHand();
   }
   function goIn() {
-    const O = CBZ.presidentOffice, v = V.visit = { id: "state:" + V.cid, t: now(), state: "due", sub: null, state9: true, met: !!V.met }; V.phase = "inside"; V.t = 0; if (!CBZ.presidentMeet || !O || !O.receive || !O.receive(v, V.ped)) { V.visit = null; leave("way"); }
+    const O = CBZ.presidentOffice, v = V.visit = { id: "state:" + V.cid, t: now(), state: "due", sub: null, state9: true, met: !!V.met, head: V.head }; V.phase = "inside"; V.t = 0; if (!CBZ.presidentMeet || !O || !O.receive || !O.receive(v, V.ped)) { V.visit = null; leave("way"); }
   }
   // the office gives him back: he goes to his car
   function takeBack(p, v) { if (!V.phase || p !== V.ped || p.dead) return false; V.visit = null; leave(v && v.over); return true; }
@@ -163,7 +163,7 @@
   }
   function end(why) {
     const b = book(), m = V.cid && HS() ? HS().mem(V.cid) : null; if (V.cid && V.P) { if (m) m.visited = day(); b.done.push({ cid: V.cid, day: day(), how: why || V.how || "done", met: !!V.met }); if (b.done.length > 12) b.done.shift(); }
-    b.plan = null; if (CBZ.motorcade && CBZ.motorcade.yieldCourt) CBZ.motorcade.yieldCourt(false); V.phase = V.cid = V.P = V.ped = V.partner = V.visit = V.wired = V.shake = V.fin = V.how = null; V.met = V.stands = false; V.cars = []; V.crew = []; V.told = {}; V.hold = V.tries = 0;
+    b.plan = null; if (CBZ.motorcade && CBZ.motorcade.yieldCourt) CBZ.motorcade.yieldCourt(false); V.phase = V.cid = V.head = V.P = V.ped = V.partner = V.visit = V.wired = V.shake = V.fin = V.how = null; V.met = V.stands = false; V.cars = []; V.crew = []; V.told = {}; V.hold = V.tries = 0;
   }
 
   // ---- the evening ---------------------------------------------------------------------------------------------------
@@ -171,7 +171,7 @@
   function look(s) {                                                  // twice a second
     const b = book(), p = b.plan, k = K(); if (!V.phase) {
       if (!p || !k) return; const H = HS() && HS().of(p.cid), left = secs(p.t - now()); if (!H || H.sid !== p.sid || atWar(p.cid) || !seat()) { b.plan = null; return; }      // (somebody else sits in his chair now, or it is war, or you are not President)
-      if (left < -240) { b.plan = null; tell(H.display + " says another day, sir."); return; } if (left < 150) { V.phase = "ready"; V.t = 0; V.cid = p.cid; V.told = {}; } return;
+      if (left < -240) { b.plan = null; tell(H.display + " says another day, sir."); return; } if (left < 150) { V.phase = "ready"; V.t = 0; V.cid = p.cid; V.head = H; V.told = {}; } return;
     }
     const H = HS(), h = V.cid && H.of(V.cid);
     if (V.phase === "ready") {
@@ -180,12 +180,14 @@
       if (left > 0) return; if (shut() || !free) { V.hold += s; if (V.hold > 150) { news(h.country + ": the visit is called off", "The President's house was shut"); H.feel(V.cid, -8, "shut"); dropGuard(true); end("shut"); } return; }
       V.hold = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { dropGuard(true); end("road"); } return;
     }
-    if (V.ped && V.ped.dead && V.phase !== "off") { V.phase = "off"; V.t = 0; V.how = "killed"; return; }
+    if (V.ped && V.ped.dead && V.phase !== "off") { V.phase = "off"; V.t = 0; V.how = "killed"; if (CBZ.stateTalk) CBZ.stateTalk.died(V.cid, V.head); return; }
     if (V.phase === "coming" && !V.told.gate && V.s > V.gate - 60) { V.told.gate = 1; tell(h.display + " is at the gate, sir."); }
     if (V.phase === "greet" && V.stands && !V.shake && V.fin == null) {
       const P0 = CBZ.player, d = P0 && P0.pos ? hyp(P0.pos, V.ped.pos) : 99; if (V.ped.group && d < 30) V.ped.group.rotation.y = Math.atan2(P0.pos.x - V.ped.pos.x, P0.pos.z - V.ped.pos.z);
       if (V.t > WAIT) { speak(V.ped, H.say(V.cid, "alone")); H.feel(V.cid, -12, "alone"); V.fin = 3; news(h.full + " arrives, and nobody is at the door", h.country); }
     }
+    // taken away in your office, or gone out of the window: his people drive home without him
+    if (V.phase === "inside" && V.visit && V.visit.over) { V.lostT = (V.lostT || 0) + s; const held = V.ped && CBZ.custody && CBZ.custody.holds && safe(function () { return CBZ.custody.holds(V.ped); }, false); if (held || /^(detained|hunted|gone)$/.test(V.visit.over)) { const o = V.visit.over; if (V.crew.indexOf(V.ped) < 0) V.ped = null; V.visit = null; leave(o); } else if (V.lostT > 45) takeBack(V.ped, V.visit); } else V.lostT = 0;
     if (V.phase === "toCar") {
       const O = CBZ.presidentOffice, c = stateCar(), ok = function (q) { return !q || q.dead || q._in9; }; if (V.t > 150) [[V.ped, "rearR"], [V.partner, "rearL"]].forEach(function (q) { const m = q[0]; if (ok(m)) return; if (O && O.walkCancel) O.walkCancel(m); if (c && unseen(m.pos.x, m.pos.z, m.pos.y) && k.seatIn(m, c, q[1])) m._in9 = true; else { if (O && O.leaveHouse) O.leaveHouse(m, "statevisit"); m._in9 = true; } });
       if (ok(V.ped) && ok(V.partner)) { V.phase = "going"; V.t = 0; const G = k.gateOut(1); V.gate2 = k.projectS(V.P, G.x, G.z, V.stop + 20); }

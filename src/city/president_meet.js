@@ -240,6 +240,7 @@
     if (!id || !seat()) return null;
     if (STAFF_TITLE[id]) return staffPerson(id);
     if (id === "crowd") return crowdPerson();
+    if (id.indexOf("state:") === 0) return CBZ.stateVisit && CBZ.stateVisit.person ? safe(function () { return CBZ.stateVisit.person(id.slice(6)); }, null) : null;      // (he himself: city/statevisit.js)
     if (id.indexOf("leader:") === 0) return envoy(id.slice(7));       // you ring the leader; his ambassador is who can come
     if (id.indexOf("envoy:") === 0) return envoy(id.slice(6));
     const L = people();
@@ -273,6 +274,7 @@
     else if (P.kind === "gang") v = 46 + 0.4 * safe(function () { return +CBZ.cityGangStanding(P.org) || 0; }, 0) + 12 * (safe(function () { return Pol().debts()[P.org]; }, 0) | 0);
     else if (P.kind === "biz") v = 54 + (0.12 - W.tax) * 160 + (h01("biz:" + P.id) - 0.5) * 20 - (W.stage >= 2 ? 8 : 0);
     else if (P.kind === "press") v = 58 - W.scandal * 0.35 - (W.auth ? 25 : 0);
+    else if (P.kind === "state") v = ST() ? ST().like(P.org) : 50;
     else if (P.kind === "envoy") v = W.enemy === P.org ? 5 : 50 + relation(P.org) * 0.5;
     else if (P.kind === "met") {
       const b = bodyOf(P), r = b && b.relPlayer;
@@ -571,9 +573,11 @@
     return out.slice(0, 3);
   }
   // the choices on him right now, three at most
+  function ST() { return CBZ.stateTalk || null; }                      // (a head of state asks, he is not asked: city/statetalk.js)
   function menu(v) {
     const P = faceOf(v);
     if (!P) return [];
+    if (P.kind === "state" && ST()) return v.step === "end" ? [] : ST().menu(v);
     const W = world(), s = v.step || "root";
     let L;
     if (P.kind === "crowd" && s !== "lean" && s !== "end") {
@@ -614,6 +618,7 @@
     const P = faceOf(v), W = world();
     if (!P) return { line: "", end: true };
     const m = mem(v.id);
+    if (P.kind === "state" && ST()) { const r = ST().act(v, c, ped); if (r) return r; }
     v.asks = v.asks || 0;
     if (c === "favour" || c === "offer" || c === "lean") { v.step = c; return { line: "" }; }
     if (c === "again") { v.step = "root"; return { line: "" }; }
@@ -771,6 +776,7 @@
   function hello(v) {
     const P = faceOf(v), W = world(), L = like(whoIs(v), W);
     if (!P) return "";
+    if (P.kind === "state" && ST()) return ST().hello(v);
     if (v.sub) return "I speak for " + surname(P.boss) + ". Go ahead.";
     if (P.kind === "vp") return (PS() && PS().vpOpinion ? PS().vpOpinion() : "") || "You wanted me.";
     if (v.kept) return "I've been sitting out there a while.";
@@ -838,6 +844,7 @@
     const hurt = how === "died" || how === "detained";
     if (!v || v.over === how || (v.over && !hurt)) return;        // (a visit already over can still end worse)
     v.over = how;
+    if (String(v.id).indexOf("state:") === 0 && ST()) { safe(function () { ST().ended(v, how); }); emit("meeting", { phase: "ended", id: v.id, name: (v.head && v.head.name) || "", how: how, text: "" }); return; }
     const Pc = v.id === "crowd" ? v.P : null;
     const L = diary(), i = L.indexOf(v); if (i >= 0) { L.splice(i, 1); keep(); }
     // he was in here and goes back to them with nothing: that is what they hear
