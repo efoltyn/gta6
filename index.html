@@ -1286,7 +1286,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=roomlight1222t+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222"></script>
+<script src="src/city/buildings.js?v=roomlight1222t+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222+chop1222"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1696,10 +1696,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashfx.js?v=winfall1203+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
-<script src="src/city/enginebay.js?v=engine1222+crash1222+warm1222"></script>
-<script src="src/city/crashdeform.js?v=crowd1222+mem1220b+mem1220j+front1220+engine1222+crash1222"></script>
+<script src="src/city/enginebay.js?v=engine1222+crash1222+warm1222+chop1222"></script>
+<script src="src/city/crashdeform.js?v=crowd1222+mem1220b+mem1220j+front1220+engine1222+crash1222+chop1222"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
-<script src="src/city/crashparts.js?v=crash1222"></script>
+<script src="src/city/crashparts.js?v=crash1222+chop1222"></script>
 <script src="src/city/emergencykit.js?v=r187a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
 <script src="src/city/fuel_hazards.js?v=blasts1214+warm1222"></script>
@@ -1709,12 +1709,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/dustfx.js?v=dust1"></script>
 <script src="src/city/cardyn.js?v=emg1019"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js. -->
-<script src="src/city/crashphys.js?v=crash1222"></script>
+<script src="src/city/crashphys.js?v=crash1222+chop1222"></script>
 <!-- city/carlod.js: the far-car LOD (one simplified twin per shared car
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=guards1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222+crash1222"></script>
+<script src="src/city/vehicles.js?v=guards1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222+crash1222+chop1222"></script>
 <script src="src/city/carinstances.js?v=fc1224+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
@@ -1860,7 +1860,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=roomlight1222m+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=walkin1206b"></script>
-<script src="src/city/shops.js?v=fc1226+safe1203+civ3+regbag1208+armourhats1213+corpse1213+fc1221"></script>
+<script src="src/city/shops.js?v=fc1226+safe1203+civ3+regbag1208+armourhats1213+corpse1213+fc1221+chop1222"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
@@ -2180,7 +2180,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/aim_dossier.js?v=notag1122+fix1214"></script>
 <script src="src/city/millionaires.js?v=hostage1207+pop1209"></script>
 <script src="src/city/regionlife.js?v=street1009+pop1209"></script>
-<script src="src/city/modshop.js?v=nopanel1122"></script>
+<!-- the chop shop: what a car and its parts are worth, the man and his lift, what he can bolt on -->
+<script src="src/city/carworth.js?v=chop1222"></script>
+<script src="src/city/chopshop.js?v=chop1222"></script>
+<script src="src/city/modshop.js?v=nopanel1122+chop1222"></script>
 <script src="src/city/stuntjumps.js?v=metro0929+bld1122g+gnd1209"></script>
 <script src="src/city/storage.js?v=nopanel1122+assist1212+front1220"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift

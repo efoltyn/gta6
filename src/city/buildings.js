@@ -11361,21 +11361,7 @@
             (shop.kind === "bank" || shop.kind === "casino" || shop.kind === "jewelry") ? 2 : 1);
         if (shop.chop) {
           chopShop = lot;
-          // a drive-in sell bay just outside the door
-          lot.building.chopZone = { x: door.x + door.nx * 5, z: door.z + door.nz * 5, r: 5.5 };
-          // ===== THE MOD GARAGE / WAR-MACHINE BAY (city/modshop.js) =====
-          // The chop shop only DELETES a car for cash. Right alongside it we
-          // stamp a second drive-in bay — the customs/weapon workshop — so the
-          // player can KEEP a car by turning it into a war machine (respray,
-          // armor plating, rocket booster, roof turret, rocket launcher, perf).
-          // Offset down the wall-tangent from the chop bay so the two bays read
-          // as distinct lanes of the same garage; modshop.js registers the zone
-          // and the menu off this descriptor. (Mirror of the chopZone block.)
-          lot.building.modZone = {
-            x: door.x + door.nx * 5 - door.nz * 7,
-            z: door.z + door.nz * 5 + door.nx * 7,
-            r: 5.5,
-          };
+          // (the lift and the bay are the garage's: city/modshop.js, city/chopshop.js)
         }
         if (shop.realtor) realtor = lot;
         // ===== THE GUN STORE — the walk-in armory (city/gunstore.js) =====

@@ -6367,6 +6367,7 @@
     car._flats = 0; const ud = car.group && car.group.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = (vis && vis.userData && vis.userData.playerWheels) || [];
     for (let i = 0; i < list.length; i++) { const w = list[i]; if (!w._flatSq) continue; w._flatSq = false; const r = (w.geometry && w.geometry.parameters && w.geometry.parameters.radiusTop) || 0.4; w.scale.x /= 0.68; w.scale.z /= 0.68; w.position.y += r * 0.3; }
   }
+  CBZ.cityTyresMend = inflate;
   // PUBLIC: a bullet landed at `point` — if that's a wheel, blow the tire.
   // Returns true when the round hit rubber (callers soften engine damage).
   CBZ.cityCarTireHit = function (car, point) {
@@ -6551,6 +6552,8 @@
        equivalent controller, and this is the one door into its driver's seat:
        every path to driving (the interact verb, the touch pill, a jack, a
        mission) comes through here, so no future path can skip it. */
+    // (on the chop shop's lift: not until it is down and he is done with it)
+    if (car._onLift && CBZ.chopShop && !CBZ.chopShop.letGo(car)) return false;
     if (car._heldBy && CBZ.vehicleHoldRelease) {
       try { CBZ.vehicleHoldRelease(car); } catch (e) {}
     }
@@ -6804,19 +6807,11 @@
     if (car._bk) return car._bk;
     car._bk = modelBodyKind(car.model); return car._bk;
   }
+  // what state it is in, for whoever looks at it: the chop shop's own sheet
+  // (city/carworth.js), so the word on the card is the word on the price
   function vehicleCondition(car) {
-    const engine = Math.max(0, Math.min(100, !car || car.engineHp == null ? 100 : car.engineHp));
-    const cr = Math.max(0, Math.min(1, (car && car.crumple) || 0));
-    const burn = car && car._onFire ? 0.35 : 0;
-    const pct = Math.max(0, Math.min(1, engine / 100 - cr * 0.35 - burn));
-    const label = car && car._onFire ? "on fire"
-      : pct > 0.82 ? "clean"
-      : pct > 0.62 ? "dented"
-      : pct > 0.38 ? "wrecked"
-      : pct > 0.12 ? "barely running"
-      : "totaled";
-    const valueMul = Math.max(0.12, 0.42 + pct * 0.68 - cr * 0.22);
-    return { pct, label, valueMul, engine, crumple: cr };
+    const L = car && CBZ.chopShop ? CBZ.chopShop.sheet(car) : null, pct = L ? L.pct : 1;
+    return { pct: pct, label: CBZ.carWorth ? CBZ.carWorth.word(pct, !!(car && car._onFire)) : "clean", valueMul: Math.max(0.05, Math.pow(pct, 1.5) * (car && car._onFire ? 0.5 : 1)), sheet: L };
   }
   CBZ.cityVehicleCondition = vehicleCondition;
 
@@ -8048,7 +8043,6 @@
     if (CBZ.cityUpdatePlayerCarVisual) CBZ.cityUpdatePlayerCarVisual(car, dt);
     chaseYaw(car, vmag, dt);
     // chop shop: idle a stolen/owned car in the bay to cash it out
-    chopCheck(car, vmag, dt);
     // multi-stage damage: smoke → fire → explode (ticking burn under the player)
     tickDamageStage(car, dt);
   });
@@ -9918,32 +9912,6 @@
       car._routeDrive.slowForFire = !!car._drivebyInRange;
     }
     return stepRouteDrive(car, dt, arena);
-  }
-
-  function chopCheck(car, vmag, dt) {
-    const lot = CBZ.city && CBZ.city.arena && CBZ.city.arena.chopShop; if (!lot || !lot.building.chopZone) return;
-    const cz = lot.building.chopZone;
-    const inZone = Math.hypot(car.pos.x - cz.x, car.pos.z - cz.z) < cz.r;
-    if (inZone && vmag < 1.5 && (car.stolen || car.owned)) {
-      car.dwell = (car.dwell || 0) + dt;
-      if (car.dwell > 1.2) { sellToChop(car); }
-      else if (CBZ.city) CBZ.city.note("Hold still to chop this " + (car.model ? car.model.name : "car") + "…", 0.5);
-    } else car.dwell = 0;
-  }
-  function sellToChop(car) {
-    const E = (CBZ.CITY && CBZ.CITY.econ) || {};
-    const base = car.model ? car.model.value : 3000;
-    const frac = car.owned ? (E.chopOwned || 0.85) : (E.chopStolen || 0.42);
-    const cond = vehicleCondition(car);
-    const pay = Math.round(base * frac * cond.valueMul);
-    CBZ.cityExitVehicle();
-    if (car.group && car.group.parent) car.group.parent.remove(car.group);
-    const idx = CBZ.cityCars.indexOf(car); if (idx >= 0) CBZ.cityCars.splice(idx, 1);
-    CBZ.city.addCash(pay); CBZ.city.addRespect(2);
-    CBZ.city.big("CHOPPED " + (car.model ? car.model.name : "car") + " + $" + pay.toLocaleString());
-    CBZ.city.note("Condition: " + cond.label + ", payout adjusted", 1.5);
-    if (CBZ.sfx) CBZ.sfx("coin");
-    if (!car.owned && anyWitness(CBZ.player.pos.x, CBZ.player.pos.z, 26)) CBZ.cityCrime && CBZ.cityCrime((CBZ.CITY.econ && CBZ.CITY.econ.chopHeat) || 14, { type: "chop" });
   }
 
   // ---- ambient traffic AI (order 37) ----

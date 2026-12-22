@@ -275,8 +275,9 @@
        bump           front/rear: 0 on, 1 one end down, 2 off; bumpX which end
        cool fuel oil  0..1, how badly that holds what is in it
        roof           0..1, how far the roof has come down (what is bolted to
-                      it stands until about 0.5) */
-  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0 }; }
+                      it stands until about 0.5)
+       hood motor     1: it is not there (torn off, or taken out: a chop shop) */
+  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, motor: 0 }; }
   const partsOf = (car) => car._parts || (car._parts = newParts());
   /* c: { W, L, wb, t, rear (its engine is behind the seats), doors: [{ id, side,
      z0, z1 }] }. Marks P; says what broke this time in `say` (kind, which). */
@@ -338,7 +339,7 @@
   function power(hp) { return hp >= 60 ? 1 : hp <= 0 ? 0 : hp >= 15 ? 0.4 + 0.6 * (hp - 15) / 45 : 0.4 * hp / 15; }
   function drive(hp, P, flats, out) {
     out = out || {};
-    out.power = power(hp == null ? 100 : hp); out.gripF = out.gripR = out.brake = 1; out.pull = out.drag = out.shake = 0; out.lock = 0;
+    out.power = P && P.motor ? 0 : power(hp == null ? 100 : hp); out.gripF = out.gripR = out.brake = 1; out.pull = out.drag = out.shake = 0; out.lock = 0;
     const g = [1, 1];
     for (let i = 0; i < 4; i++) {
       const bit = 1 << i, s = i & 1 ? -1 : 1, front = i < 2 ? 1 : 0.35, k = i >> 1;

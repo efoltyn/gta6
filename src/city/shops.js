@@ -1587,7 +1587,6 @@
       add("dogs", "Bet the dogs", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("dogs", vv); });
     }
     if (kind === "gym" || kind === "arena") add("card", "Fight card", fightCard);
-    if (kind === "chop") add("chop", "Sell a car", function (vv) { tell(vv, "Drive it into the bay out front. I pay on the hook."); });
     // a security firm's desk takes on guards first; its kit is sold after
     if (kind === "security") add("guard", "Guard work", function () { career("security"); });
     if (kind === "realtor" && CBZ.cityHomeMenu && !(CBZ.cityRealtyLive && CBZ.cityRealtyLive(lot))) add("homes", "Homes", function () { CBZ.cityHomeMenu(); });
