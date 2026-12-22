@@ -71,6 +71,7 @@
     const prisonEnd = (s === "won" && !arena) || (s === "lost" && g.mode === "escape");
     screens.title.classList.toggle("hidden", s !== "title");
     syncTitleArt(s === "title");
+    if (s === "title" && CBZ.cityOriginMarks) { try { CBZ.cityOriginMarks(); } catch (e) {} }      // (which stories hold a life)
     screens.pause.classList.toggle("hidden", s !== "paused");
     if (screens.end) screens.end.classList.toggle("hidden", !prisonEnd);
     if (screens.survwin) screens.survwin.classList.toggle("hidden", !(s === "won" && arena));

@@ -880,6 +880,8 @@ body.touch #cityOrderBoard { min-width: min(380px, calc(100vw - 20px)) !importan
 body.touch #cityOrderBoard [data-act] { min-height: 44px !important; box-sizing: border-box; padding-top: 11px !important; }
 /* upright, their dial lay on the stick: it stands on top of the column, where the car's stands on the brake */
 @media (max-width: 560px) { body.touch #tveh:not(.tv-deck) #tvDial { right: 0; bottom: calc(100% + 10px); width: 104px; height: 104px; } }
+/* on the smallest one the rocket truck's line lay on the way out: beside the radar */
+@media (max-width: 560px) and (max-height: 600px) { body.touch #cityLauncherHud { top: 64px !important; left: calc(50% + 50px) !important; max-width: 236px !important; } }
 /* how you died, clear of the notch */
 #cityWasted { padding: 0 calc(16px + env(safe-area-inset-right, 0px)) 0 calc(16px + env(safe-area-inset-left, 0px)); box-sizing: border-box; }
 /* who is watched after you died: his card over the home bar */
@@ -887,7 +889,7 @@ body.touch #citySpectate { padding-bottom: calc(30px + env(safe-area-inset-botto
 @media (max-height: 480px) {
   body.touch.mode-city #waypointGuide { top: calc(44px + env(safe-area-inset-top, 0px)); }
   body.touch #cityGigBar, body.touch #cityLauncherHud { top: calc(92px + env(safe-area-inset-top, 0px)) !important; }
-  body.touch #cityLauncherHud { max-width: 300px !important; }
+  body.touch #cityLauncherHud { top: calc(80px + env(safe-area-inset-top, 0px)) !important; max-width: 300px !important; }
   body.touch #snowboard-hud { top: calc(84px + env(safe-area-inset-top, 0px)) !important; }
   body.touch .hm-verb { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   body.touch .dz-btn { top: calc(62px + env(safe-area-inset-top, 0px)); }

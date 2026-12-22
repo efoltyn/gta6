@@ -818,3 +818,32 @@ body.full-map-open #campaignPhonePeek {
 @media (prefers-reduced-motion: reduce) {
   .campaign-noti-banner { transition: none; }
 }
+
+/* ---------- THE HANDSET UNDER A THUMB (tools/glass.mjs "Hitman's telephone") ----------
+   On a phone's side it stood 7 px over the top of the glass and left 113 px of
+   the job to read, between its clock, its headline and its three pages. There
+   it lies on its side too: the pages in a column at the left, the job beside them. */
+body.touch .campaign-phone-close { width: 44px; height: 44px; }
+@media (max-width: 720px), (max-height: 650px) {
+  .campaign-phone-device { height: min(700px, calc(100vh - 14px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .campaign-phone-device { width: min(620px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); border-radius: 34px; }
+  .campaign-phone-glass {
+    grid-template-columns: 88px minmax(0, 1fr);
+    grid-template-rows: 24px auto minmax(0, 1fr) 14px;
+    grid-template-areas: "nav status" "nav head" "nav page" "nav home";
+    border-radius: 26px;
+  }
+  .campaign-phone-island { display: none; }
+  .campaign-phone-side { display: none; }
+  .campaign-phone-status { grid-area: status; padding-top: 5px; }
+  .campaign-phone-head { grid-area: head; padding: 0 12px 6px 16px; }
+  .campaign-phone-head small { display: none; }
+  .campaign-phone-app-title { font-size: 20px; }
+  .campaign-phone-screen { grid-area: page; padding: 10px 12px 14px; }
+  .campaign-phone-home { grid-area: home; padding: 2px 0 6px; }
+  .campaign-phone-nav { grid-area: nav; grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 6px; padding: 14px 8px; border-top: 0; border-right: 1px solid var(--campaign-line); }
+  .campaign-phone-nav button { justify-content: center; }
+  .campaign-phone-glass .campaign-noti-banner { left: 96px; top: 28px; }
+}

@@ -2638,6 +2638,23 @@
       "<div style='margin-top:7px;color:#8a93a3;font-size:11px;font-weight:500'>Everyone keeps their own money, gear and record, the city is shared.</div>";
   }
 
+  // THE STORIES ON THE TITLE ARE THE SAVE SLOTS: a tap switches lives and never
+  // wipes one, and nothing on a card said which of them had been lived. Its
+  // money stands under its name (systems/state.js asks when the title shows).
+  CBZ.cityOriginMarks = function () {
+    const cash = {}, v = loadVault();
+    for (const id in v.chars) if (v.chars[id]) cash[id] = v.chars[id].cash;
+    let w = g.cityWorld || null;
+    if (!w) { try { w = JSON.parse(localStorage.getItem(MAIN_KEY) || "null"); } catch (e) { w = null; } }
+    if (w && w.originPlayed) cash[normOrigin(w.origin)] = w.cash;
+    document.querySelectorAll("#originSelect .origin-btn").forEach(function (b) {
+      const id = b.dataset.origin; if (id === "random") return;      // (its line says what was rolled)
+      let s = b.querySelector("span");
+      if (!s) { if (cash[id] == null) return; s = b.appendChild(document.createElement("span")); }
+      s.textContent = cash[id] == null ? "" : moneyFmt(cash[id]);
+    });
+  };
+
   function wheelOpen() { return wheelEl && wheelEl.style.display === "block"; }
   function openWheel() {
     if (CBZ.cityCampaignActive && CBZ.cityCampaignActive()) return;

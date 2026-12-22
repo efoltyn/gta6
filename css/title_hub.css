@@ -453,3 +453,34 @@ body.escape-outro #hud{opacity:0; transition:opacity .6s ease;}
   color:rgba(232,237,244,.84); margin:0 0 18px; text-align:center;
 }
 @keyframes escEndIn{from{opacity:0;} to{opacity:1;}}
+
+/* ============================================================
+   THE TITLE UNDER A THUMB (tools/glass.mjs "title"). PLAY stood 57 px below
+   the glass of an iPhone SE, and with the Pilot chosen 42 to 208 px below it
+   on every phone: twelve stories six rows deep, a list of aircraft, and a
+   disclosure of keyboard keys. Upright the stories stand three in a row, the
+   aircraft and the boats are one strip to push sideways like the games below,
+   and a list of keys is not shown where there is no keyboard.
+============================================================ */
+body.touch #title .controls:not(:has(.keys-touch)){display:none;}
+body.touch #title .controls summary{min-height:44px;}
+body.touch #title .new-life-btn{min-height:44px; justify-content:center;}
+body.touch #title .origin-plane-btn{min-height:44px;}
+@media (orientation:portrait) and (max-width:560px){
+  body.touch #title .origin-select{grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;}
+  body.touch #title .origin-btn{align-items:center; text-align:center; min-height:46px; padding:4px;}
+  body.touch #title .origin-btn b{font-size:13px;}
+  body.touch #title .origin-plane-select{flex-wrap:nowrap; overflow-x:auto; margin:0 -16px; padding:0 16px; scrollbar-width:none;}
+  body.touch #title .origin-plane-select::-webkit-scrollbar{display:none;}
+  body.touch #title .origin-plane-btn{flex:0 0 auto;}
+}
+@media (orientation:portrait) and (max-width:560px) and (max-height:600px){      /* (iPhone SE with the browser's bars) */
+  body.touch #title .card-box{padding-top:12px;}
+  body.touch #title .hub-kicker{display:none;}
+}
+/* the prison's end on a phone's side: three answers under each other ran into the home bar */
+@media (max-height:480px){
+  #escEnd .card-box{width:min(680px,92vw); flex-flow:row wrap; padding:12px 16px;}
+  #escEnd .end-line{flex:0 0 100%;}
+  #escEnd .btn{flex:1 1 0; width:auto; min-width:0; padding:15px 8px; font-size:17px; letter-spacing:.08em;}
+}
