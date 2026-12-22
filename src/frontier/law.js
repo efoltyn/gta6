@@ -32,7 +32,7 @@
     return PLANS[i]={town:i,name:l.pick.name,lot:l,x:d.x,z:d.z,
       posts:[-1,1].map(s=>({x:d.x+tx*s*2.3+d.nx*1.5,z:d.z+tz*s*2.3+d.nz*1.5,fx:d.nx,fz:d.nz})),
       exits:[[d.x,d.z,d.nx,d.nz],...[-1,1].map(s=>{const w=(d.nx?l.d:l.w)/2;return[l.cx+tx*s*w,l.cz+tz*s*w,tx*s,tz*s];}),[l.cx-d.nx*l.w/2,l.cz-d.nz*l.d/2,-d.nx,-d.nz]]
-        .map(q=>({x:q[0],z:q[1],nx:q[2],nz:q[3]})).filter((q,k)=>{const x=q.x+q.nx*1.8,z=q.z+q.nz*1.8;return!k||!solid.some(o=>o!==l&&Math.abs(o.cx-x)<o.w/2+1&&Math.abs(o.cz-z)<o.d/2+1);}),car};
+        .map((q,k)=>({x:q[0],z:q[1],nx:q[2],nz:q[3],rear:k===3})).filter((q,k)=>{const x=q.x+q.nx*1.8,z=q.z+q.nz*1.8;return!k||!solid.some(o=>o!==l&&Math.abs(o.cx-x)<o.w/2+1&&Math.abs(o.cz-z)<o.d/2+1);}).filter((q,k,L)=>!q.rear||L.length<3),car};     // (from behind the house only when no side is free: nobody finds his way round two corners)
   };
   F.lawAt=(x,z)=>{
     let best=null,bd=REACH;for(let i=0;i<F.places.length;i++){const [,px,pz]=F.places[i];if(Math.abs(px-x)>REACH+400||Math.abs(pz-z)>REACH+400)continue;const p=F.lawPlan(i);if(!p)continue;const d=Math.hypot(p.x-x,p.z-z);if(d<bd){bd=d;best=p;}}
