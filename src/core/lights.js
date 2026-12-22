@@ -406,6 +406,7 @@
   const place = {
     town: 0,          // 0..1 how thick the lamps are round the eye
     room: 0,          // 0..1 the eye is inside a lit building
+    roof: 0,          // 1 there is a roof over you, lit or not
     box: null,        // ...and the building: { cx, cz, c, s, hx, hz, y0, y1, soft }, metres and heading
     lit: 0,           // 0..1 how lit the spot you stand on is (lamps, beams)
     moon: 0,          // 0..1 moonlight reaching the ground now

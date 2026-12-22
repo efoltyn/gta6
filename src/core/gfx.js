@@ -572,7 +572,7 @@
     EYE.cut = N;
     EYE.rod = 0.75 * D * (1 - 0.5 * pl.town);
     EYE.black = N * (0.35 + 0.45 * D);
-    EYE.rough = 0.72 * N; EYE.back = 3 * N;          // a lamp on a road, on paint, on a sign (core/renderer.js cbzLampOn)
+    EYE.rough = 0.72 * N; EYE.back = pl.roof ? 0 : 3 * N;          // a lamp on a road, on paint, on a sign (core/renderer.js cbzLampOn); under a roof a white door is only paint
   }
 
   CBZ.onAlways(94.5, function (dt) {
