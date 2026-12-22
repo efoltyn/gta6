@@ -2875,7 +2875,8 @@
   // Runs AFTER vehicles (11 / 37) and sea_craft movers (37.9), and BEFORE
   // water_buoyancy (38.5) so separation, recoil, yaw spin, and heel impulses
   // land on the exact same frame across EVERY boat in EVERY mode.
-  CBZ.onUpdate(38.2, function (dt) {
+  // (hull against hull: seldom, slow, and never two of them at once in front of you)
+  (CBZ.onThird || CBZ.onUpdate)(38.2, function (dt) {
     dt = clamp(num(dt, 0.016), 0.001, 0.05);
     const cars = CBZ.cityCars;
     if (cars && cars.length) {

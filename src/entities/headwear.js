@@ -161,11 +161,18 @@
       return [nx / l, ny / l, nz / l];
     }
     // distance from `o3` along unit `d` to the surface (o3 inside)
+    /* INSIDE OR NOT is all a cast asks, and the skull's own level says that by itself:
+       the distance is four of those. What is joined to a skull (ears, a neck, a nose) only
+       makes it bigger, so inside the skull is inside. A hat's thousands of casts, thirty
+       halvings each, were 22 ms in the step somebody put it on (phone profile, 2026-12-22). */
+    const lev = F.lev, bare = !ears && !neck && !nose;
     function cast(o3, d, maxT) {
       let lo = 0, hi = maxT || 0.9;
       for (let i = 0; i < 30; i++) {
-        const m = (lo + hi) * 0.5;
-        if (sdf(o3[0] + d[0] * m, o3[1] + d[1] * m, o3[2] + d[2] * m) < 0) lo = m; else hi = m;
+        const m = (lo + hi) * 0.5, x = o3[0] + d[0] * m, y = o3[1] + d[1] * m, z = o3[2] + d[2] * m;
+        let within;
+        if (lev) { const g = lev(x, y, z); within = g < 0 || (!bare && sdf(x, y, z) < 0); } else within = sdf(x, y, z) < 0;
+        if (within) lo = m; else hi = m;
       }
       return hi;
     }

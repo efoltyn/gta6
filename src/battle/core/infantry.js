@@ -868,7 +868,11 @@
       return e;
     }
     /* DETECTION HAZARD, per second, of b by a. 0.7 m2 is a standing man. */
+    /* THE HOST'S MAN IN THE DARK (Gang City's player): I.hostSee is how far off he can be made out in the light he
+       stands in; farther than that nobody finds him and nobody keeps him. His muzzle flash is the host's to add. */
+    function inDark(r, o) { if (o !== I.hostRow || !(I.hostSee < 1e8)) return false; const x = G.x[o] - G.x[r], z = G.z[o] - G.z[r]; return x * x + z * z > I.hostSee * I.hostSee; }
     function hazard(a, b, d, area) {
+      if (inDark(a, b)) return 0;
       if (area <= 0) {
         // nothing of him in view: only the flash and the noise of his rifle
         // say where he is, and only roughly (handled as a last-known point)
@@ -967,7 +971,7 @@
       }
       const near = enemyNear(G.side[r], x, z, SEE);
       if (tg >= 0) {
-        const e = expoC(r, tg, 0);
+        const e = inDark(r, tg) ? 0 : expoC(r, tg, 0);
         G.expo[r] = e;
         if (e > 0) {
           G.seenT[r] = I.simT; G.lkx[r] = G.x[tg]; G.lkz[r] = G.z[tg]; G.lkT[r] = I.simT;
@@ -1694,7 +1698,7 @@
     I.nadeFx = [];
     function fx(o) { if (I.nadeFx.length < 64) I.nadeFx.push(o); }
     const _nq = { x: 0, z: 0, sd: 0, hit: false };
-    function visitNear(o) { if (G.side[o] === _nq.sd && alive(o) && (G.x[o] - _nq.x) * (G.x[o] - _nq.x) + (G.z[o] - _nq.z) * (G.z[o] - _nq.z) < 121) { _nq.hit = true; return true; } return false; }
+    function visitNear(o) { if (G.side[o] === _nq.sd && alive(o) && (G.x[o] - _nq.x) * (G.x[o] - _nq.x) + (G.z[o] - _nq.z) * (G.z[o] - _nq.z) < (_nq.r2 || 121)) { _nq.hit = true; return true; } return false; }
     function throwNade(r, D, sq, tx, tz, dd) {
       if (!G.nad[r] || sq < 0 || dd < 13 || dd > 36 || I.simT < SQ.nadT[sq] || G.post[r] === POST.prone || G.postT[r] > 0 || G.supp[r] > D.pinAt * 0.7 || G.reloadT[r] > 0) return false;
       const tg = G.tgt[r];
@@ -1703,7 +1707,8 @@
       if (tg < 0 && I.simT - G.lkT[r] > 9) return false;
       SQ.nadT[sq] = I.simT + 1.5;                                  // (asked at most this often)
       _nq.x = tx; _nq.z = tz; _nq.sd = G.side[r]; _nq.hit = false;
-      forCells(tx, tz, 11, ++hbStamp, visitNear);
+      // (round ONE man they lie closer to each other than two lines ever do)
+      const room = SQ.oK[sq] === 4 ? 17 : 11; _nq.r2 = room * room; forCells(tx, tz, room, ++hbStamp, visitNear);
       if (_nq.hit || rnd() > 0.35 + 0.3 * D.press) return false;
       G.nad[r]--; SQ.nadT[sq] = I.simT + 9 + 7 * rnd();
       const e = dd * (0.05 + 0.09 * (1 - D.press)), x1 = tx + gauss() * e, z1 = tz + gauss() * e;

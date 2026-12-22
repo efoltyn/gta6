@@ -68,6 +68,8 @@ function terrainBlocked(ax, ay, az, bx, by, bz, ground) {
 // at 1.35; a wolf looks from half a metre and a giraffe from four — the
 // measured box each beast carries says so, and the default is the man.
 function eyeLos(m, o) {
+  // (the host's own man in the dark: made out from so far off and no farther. city/armyrealm.js CW_YOU.seenR)
+  if (o.hostActor && o.seenR < 1e8 && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) > o.seenR) return false;
   const ay = m.pos.y + (m.eyeH || 1.52), by = o.pos.y + (o.losY || 1.35);
   if (HOST.segmentBlocked(m.pos.x, ay, m.pos.z, o.pos.x, by, o.pos.z)) return false;
   return !(HOST.terrainLos && terrainBlocked(m.pos.x, ay, m.pos.z, o.pos.x, by, o.pos.z));

@@ -129,13 +129,15 @@
   // (the streets out here bend, and the city's route finder does not know them for roads: it went across country and stuck
   // between two houses. The way is laid here, in the right-hand lane; its driver follows it)
   const route=(c,p,x,z)=>drive(c,p,{x,z},20,10);
-  function drive(c,p,to,top,stop){
-    if(C.cityWakeCar){try{C.cityWakeCar(c);}catch(e){}}c._propParked=false;c._parkX=c._parkZ=c._parkH=null;c._crewIn=true;c.police=true;c.ai=true;c.abandoned=false;c.road=null;c.baseV=top;
-    const x=to.x,z=to.z,W=F.streetWay(p.town,c.pos.x,c.pos.z,x,z),G=C.roadGraph,o={mode:"goto",goalX:x,goalZ:z,topV:top,offRoadTopV:top,stopDist:stop,allowOffRoad:true};
-    if(W&&stop<5){while(W.length>2&&Math.hypot(W[W.length-1].x-x,W[W.length-1].z-z)<9)W.pop();W.push({x,z});}          // (right up to its own place at the kerb)
+  function drive(c,p,to,top,stop){c._crewIn=true;c.police=true;return F.streetDrive(c,p.town,to,top,stop);}
+  // (whoever drives here drives by it: a van too, town_work.js. `to.via`: a point to come past first, so that it pulls in the right way round)
+  F.streetDrive=(c,town,to,top,stop)=>{
+    if(C.cityWakeCar){try{C.cityWakeCar(c);}catch(e){}}c._propParked=false;c._parkX=c._parkZ=c._parkH=null;c.ai=true;c.abandoned=false;c.road=null;c.baseV=top;
+    const x=to.x,z=to.z,v=to.via,W=F.streetWay(town,c.pos.x,c.pos.z,v?v.x:x,v?v.z:z),G=C.roadGraph,o={mode:"goto",goalX:x,goalZ:z,topV:top,offRoadTopV:top,stopDist:stop,allowOffRoad:true};
+    if(W&&stop<5){while(W.length>2&&Math.hypot(W[W.length-1].x-x,W[W.length-1].z-z)<9)W.pop();if(v&&Math.hypot(W[W.length-1].x-v.x,W[W.length-1].z-v.z)>4)W.push({x:v.x,z:v.z});W.push({x,z});}          // (right up to its own place at the kerb)
     if(W&&G&&G.path&&W.length>1){const e=W[W.length-1];o.goalX=e.x;o.goalZ=e.z;try{const P=G.path(W,W.map((q,k)=>k&&k<W.length-1?14:0),null);o.route={P,capC:P.caps(top,6.2,6,1),kind:"road",tx:e.x,tz:e.z,at:C.now||0,ver:0};o.s=G.projectS(P,c.pos.x,c.pos.z,0,Math.min(P.len,40));o.dirty=false;}catch(err){o.route=null;}}
     c._routeDrive=null;return C.cityRouteDrive(c,o);
-  }
+  };
   function send(p,S,A,at){
     const c=S.car;if(!c||c.dead||c.player||c._unitResp||!C.cityRouteDrive)return;
     c.reckless=true;c.v=1.5;route(c,p,at.x,at.z);

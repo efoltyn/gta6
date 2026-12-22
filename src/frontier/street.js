@@ -176,13 +176,20 @@
     });
     // ---- who is about
     const post=(id,x,z,face,o)=>C.cityStaffPost&&C.cityStaffPost(Object.assign({venue:"frontier"+town.id,id:"frontier"+town.id+":"+id,x,z,face,near:150,far:260},o));
-    if(C.cityStaffVenue)C.cityStaffVenue("frontier"+town.id,{stations:(D.people||[]).length,note:"the people about in "+town.name});
+    if(C.cityStaffVenue)C.cityStaffVenue("frontier"+town.id,{stations:(D.people||[]).length+2,note:"the people about in "+town.name});
     (D.people||[]).forEach((q,i)=>{
       const [tag,a,b,job,o]=q;let p=spots[tag];
       if(!p&&tag.startsWith("door:")){const l=lay.lots.find(l=>l.pick&&l.pick.name.toLowerCase().includes(tag.slice(5)));if(l)p={x:l.door.x,z:l.door.z,ry:Math.atan2(l.door.nx,l.door.nz)};}
       if(!p&&D[tag])p={x:x0+D[tag].x,z:z0+D[tag].z,ry:0};if(!p)return;
       const co=Math.cos(p.ry),si=Math.sin(p.ry),x=p.x+a*co+b*si,z=p.z-a*si+b*co,seat=o&&o.sit!=null&&p.seats?p.seats[o.sit]:null,face=o&&o.face!=null?p.ry+o.face:Math.atan2(p.x-x,p.z-z);
-      post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,opts:Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts)});
+      const id=town.id+":"+i,l=tag.startsWith("door:")&&lay.lots.find(l=>l.pick&&l.pick.name.toLowerCase().includes(tag.slice(5))),who=F.localPlan?F.localPlan(id,{id,town:town.id,job,tag,kind:l?l.pick.shopKind:null}):null;
+      post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,alive:who?()=>F.localOn(id):null,after:who?p=>F.local(p,who):null,opts:Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts)});
+    });
+    // ---- and somebody at his own door of an evening, arms folded, looking who comes by: one a town, two in a big one (locals.js: after a while he says good evening)
+    const own=lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home"&&!l.grand).sort((a,b)=>H(a.cx,a.cz,0x91)-H(b.cx,b.cz,0x91));
+    own.slice(0,own.length>9?2:1).forEach((l,k)=>{
+      const n=l.door,s=H(l.cx,l.cz,0x92)<.5?1:-1,id=town.id+":door"+k,who=F.localPlan?F.localPlan(id,{id,town:town.id,job:"resident",tag:"home",hours:[16.8,21.6]}):null;
+      if(who)post("door"+k,n.x+n.nx*.75-n.nz*s*1.25,n.z+n.nz*.75+n.nx*s*1.25,Math.atan2(n.nx,n.nz),{job:"resident",archetype:"resident",pose:"foldarms",alive:()=>F.localOn(id),after:p=>F.local(p,who),opts:{wealth:.3,aggr:.15,age:46+Math.round(H(l.cx,l.cz,0x93)*28)}});
     });
   };
   /* A SHAFT OF LIGHT in haze, for a tower's lamp or a searchlight: one soft ribbon along +z that is turned about its
@@ -213,7 +220,7 @@
      first in the bar by the thumb (`offer`: city/interactions.js).                                          */
   F.fixtures=spec=>{
     const I=C.interactions,row=p=>{const l=p&&p.pos&&spec.list({ped:p},p.pos.x,p.pos.z);return l&&l.find(r=>r.ped===p)||null;};
-    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,forceYes:true,campaignSafe:true,
+    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,say:true,forceYes:true,campaignSafe:true,
       label:q=>{const r=row(q);return r?typeof v.label==="function"?v.label(r):v.label:"";},canShow:q=>{const r=row(q);return !!r&&(!v.canShow||!!v.canShow(r));},onSelect:q=>{const r=row(q);if(r)v.onSelect(r);}}));};
     return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
   };

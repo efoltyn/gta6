@@ -1156,13 +1156,17 @@
     // where on him: above his middle it pushes the head over, below it sweeps the legs
     const arm = point && point.y === point.y ? cl((point.y - s.x[1] + 0.08) / (0.5 * s.k), -1, 1) : 0.25;
     if (heavy) {
-      const out = boom ? 4.2 + (m - 20) * 0.31 : 2.0 + (m - 14) * 0.36, vary = 0.85 + 0.3 * rnd(s);
       // (a blast comes back up off the ground under a man who is lying on it)
-      const flat = boom && !standing && s.x[1] - groundUnder(s.x[0], s.x[2], s.x[1] + 0.3) < 0.4 * s.k;
-      const up = (boom ? 2.3 + (m - 20) * 0.15 : 1.0 + (m - 14) * 0.2) * (0.8 + 0.4 * rnd(s)) * (flat ? 1.75 : 1);
-      // about the line across the push: over backward, or his feet go first
-      const tip = boom ? (rnd(s) < 0.35 ? -1 : 1) * (1.8 + 2.6 * rnd(s)) : out * (0.5 * arm + 0.3 * (rnd(s) - 0.5));
-      const roll = (rnd(s) - 0.5) * (boom ? 4 : 0.3);
+      const flat = boom && !standing && s.x[1] - groundUnder(s.x[0], s.x[2], s.x[1] + 0.3) < 0.4 * s.k, near = boom ? Math.min(1, (m - 20) / 14) : 0;
+      const out = boom ? 4.2 + near * 4.6 : 2.0 + (m - 14) * 0.36, vary = 0.85 + 0.3 * rnd(s);
+      const up = (flat ? 4.0 + near * 3.6 : boom ? 3.2 + near * 3.2 : 1.0 + (m - 14) * 0.2) * (0.85 + 0.3 * rnd(s));
+      /* WHO STANDS AT IT TURNS OVER ONCE, whoever is at the rim goes over half
+         way: so much of a turn in the time he is off the ground, over backward
+         as often as not, or his legs are taken first. (He was lifted a hand's
+         breadth and tipped over like a board, wherever he had stood.) */
+      const air = (up + Math.sqrt(up * up + 2 * GRAV() * 0.7 * s.k)) / GRAV();
+      const tip = boom ? (rnd(s) < 0.35 ? -1 : 1) * Math.min(10.5, 6.283 * (0.28 + 0.80 * near) * (0.85 + 0.3 * rnd(s)) / air) : out * (0.5 * arm + 0.3 * (rnd(s) - 0.5));
+      const roll = (rnd(s) - 0.5) * (boom ? 3 : 0.3);
       heave(s, dx * out * vary, Math.max(0, dy) * out * 0.5 + up, dz * out * vary, dz * tip + dx * roll, (rnd(s) - 0.5) * (boom ? 1.6 : 0.2), -dx * tip + dz * roll);
       flail(s, dx, dz, out * (boom ? 0.55 : 0.25), boom ? 1 : 0.25);
     } else {
@@ -1226,7 +1230,7 @@
   }
   function start(target, point, dir, imp, fromNet, live, anyMode, vel) {
     if (!anyMode && !allowed()) return false;
-    if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0, wx: vel.wx, wz: vel.wz };      // (often his own _phys, which bumpPhys is about to clear)
+    if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0, wx: vel.wx, wz: vel.wz, loose: vel.loose || 0 };      // (often his own _phys, which bumpPhys is about to clear)
     if (!target) return false;
     if (fromNet) target.dead = true;          // the host's word is law — the rag ev beats the snapshot row
     else if (!target.dead && !live) return false;   // the living only by a car strike or a throw
@@ -1320,7 +1324,7 @@
     if (ch.hitReact) ch.hitReact.on = false;
     ch.punchT = 0; ch.kickT = 0;
     bumpPhys(target);
-    if (vel && vel.wx != null) heave(s, vel.vx, vel.vy, vel.vz, vel.wx, 0, vel.wz);      // in the middle of a fall: he goes on tipping as he was
+    if (vel && vel.wx != null) { heave(s, vel.vx, vel.vy, vel.vz, vel.wx, 0, vel.wz); if (vel.loose) { const h = Math.hypot(vel.vx, vel.vz) || 1; flail(s, vel.vx / h, vel.vz / h, vel.loose, 1); } }     // tipping as he was (a fall), or as it took him (a blast)
     else if (vel) thrown(s, vel, point);
     else {
       kick(s, point, dir, imp);

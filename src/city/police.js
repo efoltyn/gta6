@@ -2472,7 +2472,7 @@
         else { const ra = rng() * 6.28; rx = Math.cos(ra); ry = 0; rz = Math.sin(ra); }
         const rl = Math.hypot(rx, ry, rz) || 1;
         const rawForce = imp.force != null ? imp.force : 7;
-        const mag = Math.max(4.5, Math.min(18, rawForce * (imp.headshot ? 1.18 : 1)));
+        const mag = imp.cause === "explosion" ? 20 + Math.min(14, rawForce * 0.8) : Math.max(4.5, Math.min(18, rawForce * (imp.headshot ? 1.18 : 1)));   // (a blast throws an officer like anybody)
         copRagged = CBZ.cityRagdoll(cop, imp.point || null, { x: rx / rl, y: ry / rl, z: rz / rl }, mag);
       }
       if (CBZ.body && !copRagged && !copLaunch && CBZ.body.knockdown) {

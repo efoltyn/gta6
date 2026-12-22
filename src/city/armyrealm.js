@@ -288,6 +288,8 @@ const CW_YOU = {
   stance: "stand", hp: 100, maxHp: 200, dead: false, fled: false, downed: false, routed: false, beast: false, vehicle: false,
   air: false, armed: true, fists: false, launcher: false, rad: 0.45, eyeH: 1.62, losY: 1.35, aimY: 1.28, headY: 1.62,
   coverK: 1, supp: 0, kills: 0, name: "you",
+  seenR: 1e9,             // m: from how far off they make you out (the light on you, city/armyhunt.js seenFrom); five times a second
+  seenT: 0,
   hurt: function (dmg, imp) {
     if (!CBZ.cityHurtPlayer || CW_YOU.dead) return;
     const by = imp && imp.by;
@@ -312,6 +314,7 @@ function cwYouSync() {
   CW_YOU.dead = !!P.dead;
   CW_YOU.hp = P.hp; CW_YOU.maxHp = P.maxHp || 200;
   CW_YOU.speed = P.speed || 0;
+  if (CBZ.armyEyes && CBZ.armyEyes.seenFrom && !(Math.abs(simT - CW_YOU.seenT) < 0.2)) { CW_YOU.seenT = simT; try { CW_YOU.seenR = CBZ.armyEyes.seenFrom(); } catch (e) { CW_YOU.seenR = 1e9; } }
   const arm = CBZ.cityArmorProtection ? CBZ.cityArmorProtection() : null;
   if (arm && arm.rec) {
     CW_YOU.vehicle = true;
@@ -336,6 +339,7 @@ function cwTargets(m, range, out, spot) {
   if (Y.dead || !CITYWAR.youOn || !cwHostile(CITYWAR.sides[m.team])) return;
   const dx = Y.pos.x - m.pos.x, dz = Y.pos.z - m.pos.z, d2 = dx * dx + dz * dz;
   if (d2 > range * range) return;
+  if (range < 1e6 && Y.seenR < 1e8 && d2 > Y.seenR * Y.seenR) return;      // (the infantry's book asks with ten million: its own eye decides, core/infantry.js hostSee)
   if (spot && CBZ.brain && CBZ.brain.perception && !CBZ.brain.perception.sees(m, Y, spot)) return;
   out.push(Y, d2);
 }

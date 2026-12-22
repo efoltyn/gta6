@@ -98,7 +98,9 @@
 
   // ---- A SHEET OF PAPER. Read it, touch it, it is folded up again
   let sheet = null, sheetT = 0;
-  function read(t) {
+  // folded up again when he gets out, or when something else begins
+  let readIn = null; function fold() { if (sheet) sheet.style.display = "none"; readIn = null; }
+  function read(t) { readIn = CBZ.player && CBZ.player._vehicle || null;
     if (typeof document === "undefined" || !document.body) return; if (!sheet) { sheet = document.createElement("div"); sheet.id = "cLetter"; sheet.style.cssText = "position:fixed;left:50%;top:46%;transform:translate(-50%,-50%) rotate(-1.2deg);max-width:min(340px,82vw);padding:26px 28px 30px;background:#f1ead8;color:#2b2a35;font:17px/1.55 Georgia,'Times New Roman',serif;box-shadow:0 14px 44px rgba(0,0,0,.5);z-index:58;display:none"; document.body.appendChild(sheet); const shut = () => { if (sheet.style.display !== "none" && sheetT < 0) sheet.style.display = "none"; }; document.addEventListener("keydown", shut); document.addEventListener("mousedown", shut); document.addEventListener("touchstart", shut, { passive: true }); }
     sheet.textContent = t; sheet.style.display = "block"; sheetT = 0.6;
   }
@@ -175,7 +177,7 @@
   };
   CBZ.onUpdate(33.36, function (dt) {
     if (g.state === "playing" && CBZ.economyMode && CBZ.economyMode()) vansNear(dt);
-    const P = CBZ.player; if (sheetT > 0) { sheetT -= dt; if (sheetT <= 0) sheetT = -1; } if (inCar && inCar._flap) { const c = inCar, far = !(P && P.driving && P._vehicle === c); if (far || Math.abs(P.speed || c.v || 0) > 4) c._flap.want = 0; swing(c, c._flap, dt); if (far && c._flap.t === 0) inCar = null; }
+    const P = CBZ.player; if (readIn && !(P && P.driving && P._vehicle === readIn)) fold(); if (sheetT > 0) { sheetT -= dt; if (sheetT <= 0) sheetT = -1; } if (inCar && inCar._flap) { const c = inCar, far = !(P && P.driving && P._vehicle === c); if (far || Math.abs(P.speed || c.v || 0) > 4) c._flap.want = 0; swing(c, c._flap, dt); if (far && c._flap.t === 0) inCar = null; }
     if (!P || P.dead || !P.driving || !P._vehicle || g.state !== "playing" || !CBZ.prisonPrompt || !(CBZ.economyMode && CBZ.economyMode())) return; const c = P._vehicle; if (Math.abs(P.speed || 0) > 1.2 || Math.abs(c.v || 0) > 1.2) return; const T = of(c); if (!T) return; const F = c._flap || (c._gloveSeen && !left(T.v).length ? null : flap(c)); if (!F) return;
     if (F.want ? !left(T.v).length || F.t < 1 : c._gloveSeen && !left(T.v).length) return; inCar = c; F.f.updateWorldMatrix(true, false); vec.copy(F.at).applyMatrix4(F.f.matrixWorld); pin.x = vec.x; pin.y = vec.y; pin.z = vec.z; CBZ.prisonPrompt("car-glove", "@cityGloveBox", F.want ? "Take " + word(left(T.v)[0]) : "Glove box", { at: pin, d2: 2.2, key: "e", bind: true, city: true });
   });
@@ -222,6 +224,6 @@
 
   if (CBZ.interactions && CBZ.interactions.register) CBZ.interactions.register("mailbox", { id: "mailbox-post", slot: "e", prio: 40, label: "Post the letter", canShow: () => pocketed().some((q) => LETTERS[q[1]] && LETTERS[q[1]].mine), onSelect: post });
 
-  CBZ.carThings = { of: of, boot: boot, verb: (c) => "Take " + word(boot(c)[0]), take: (c) => { const T = of(c); return !!T && take(c, T.b); }, show: show, glove: (c) => { const T = of(c); return T ? left(T.v) : []; }, letters: LETTERS, post: post, owner: () => him, clear: (c) => { if (c._things) { lift(c._things); c._things = null; } },
+  CBZ.carThings = { of: of, boot: boot, verb: (c) => "Take " + word(boot(c)[0]), take: (c) => { const T = of(c); return !!T && take(c, T.b); }, show: show, glove: (c) => { const T = of(c); return T ? left(T.v) : []; }, letters: LETTERS, fold: fold, post: post, owner: () => him, clear: (c) => { if (c._things) { lift(c._things); c._things = null; } },
     audit: function () { const n = { cars: 0, boot: 0, glove: 0, dark: 0, worth: 0 }; for (const c of CBZ.cityCars || []) { const T = of(c); if (!T) continue; n.cars++; n.boot += left(T.b).length ? 1 : 0; n.glove += left(T.v).length ? 1 : 0; for (const e of left(T.b).concat(left(T.v))) { if (e.dark) n.dark++; const it = econ().ITEMS[e.n]; n.worth += e.cash || (it ? it.value * e.c : 0); } } return n; } };
 })();

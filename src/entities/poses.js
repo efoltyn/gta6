@@ -395,6 +395,18 @@
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.55, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.42, 12, dt); }
       elbow(J.ra, -2.35, dt, 12);
     },
+    // DEAF: something went off beside him. Both hands flat on the ears, elbows
+    // out, walking or standing (city/peds.js cityDeafen)
+    ears(ch, dt) {
+      const la = ch.parts && ch.parts.la, ra = ch.parts && ch.parts.ra, J = ch.low || {}; if (!la || !ra) return;
+      // (the walk has just written these arms: once the hands are up they are this pose's outright, or the two meet halfway)
+      if (!(CBZ.now - ch._earAt < 200)) ch._earK = 0;
+      ch._earAt = CBZ.now; const k = ch._earK = dt >= 1 ? 1 : Math.min(1, (ch._earK || 0) + dt * 4), u = k * k * (3 - 2 * k), to = (r, x, y, z) => r.set(r.x + (x - r.x) * u, r.y + (y - r.y) * u, r.z + (z - r.z) * u);
+      // (solved on both builds: a palm on each ear, the elbows out)
+      to(la.rotation, -1.60, -0.46, 1.29); to(ra.rotation, -1.60, 0.46, -1.29);
+      if (J.la) J.la.rotation.x += (-2.26 - J.la.rotation.x) * u; if (J.ra) J.ra.rotation.x += (-2.26 - J.ra.rotation.x) * u;
+      if (ch.neck && dt < 1) ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.3, 8, dt);
+    },
     // a cigarette: the hand comes up to the mouth for a draw every few
     // seconds, rests at the waist between
     smoke(ch, dt) {
@@ -467,6 +479,7 @@
   POSES.smoke.twist = true;
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
+  POSES.ears.carry = true;
   POSES.pubPlacard.carry = true;
   POSES.pubFlag.twist = true;
   POSES.pubFlag.carry = true;

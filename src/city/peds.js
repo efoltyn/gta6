@@ -2610,7 +2610,13 @@
     // counter — of course. Robbing/downing them drops it for the taking. A
     // higher nerve makes them stand their ground rather than flee.
     const packsHeat = lot.kind === "guns" || lot.kind === "security";
-    const ped = makePed(vs.x, vs.z, vrng, {
+    // THE SAME KEEPER TOMORROW: he came off one running stream, so each time a shop came back
+    // into the world another face stood behind its counter. The shop has its own stream now;
+    // a dead man's successor is somebody else. (His cash stays on the running one: emptied
+    // today, he does not have the very same sum again after a walk round the block.)
+    if (lot._keeper && lot._keeper.dead) lot._keeperNo = (lot._keeperNo | 0) + 1;
+    const his = CBZ.seedStream ? CBZ.seedStream("vendor:" + Math.round(vs.x) + ":" + Math.round(vs.z) + ":" + (lot._keeperNo | 0)) : vrng;
+    const ped = makePed(vs.x, vs.z, his, {
       vendor: lot, kind: "vendor", wealth: 0.7, cash: 80 + ((vrng() * 200) | 0),
       name: vendorName(lot), aggr: packsHeat ? 0.55 : 0.3,
       archetype: "merchant", job: vendorName(lot).toLowerCase(),
@@ -2621,7 +2627,7 @@
     const root = (pedArena() && pedArena().root) || CBZ.scene;
     root.add(ped.group);
     CBZ.cityPeds.push(ped);
-    b.vendor = ped;
+    b.vendor = lot._keeper = ped;
     return ped;
   }
   /* ONE BODY OFF THE ROSTER (a vendor whose shop shut, an island townsman
@@ -3696,7 +3702,7 @@
       }
     }
   });
-  CBZ.onUpdate(35.4, function () {
+  (CBZ.onThird || CBZ.onUpdate)(35.4, function () {
     if (!CBZ.CONFIG.LAZY_VENDORS) return;
     if (CBZ.game && CBZ.game.mode !== "city") return;
     const A = pedArena();
@@ -4011,7 +4017,27 @@
     HAULS.push({ S, ped, pt, x: s.x, z: s.z, t: 0, d: 1e9, stuck: 0 });
     return true;
   }
+  /* DEAF FROM A BLAST (crashfx.js blastLiving). On his feet again he has both
+     hands on his ears and his head down, whichever way he is running; now and
+     then he shouts that he cannot hear. A gun in the hand is not let go of. */
+  const DEAF = [];
+  CBZ.cityDeafen = function (ped, secs) {
+    if (!ped || ped.dead || !ped.char) return;
+    const q = DEAF.find(function (e) { return e.p === ped; }); if (q) { q.t = Math.max(q.t, secs); return; }
+    DEAF.push({ p: ped, t: secs, up: 0, said: false });
+  };
+  function tickDeaf(dt) {
+    for (let i = DEAF.length - 1; i >= 0; i--) {
+      const q = DEAF[i], p = q.p, ch = p.char, f = ch && ch.fall, up = ch && !(f && f.on) && p._ragSlot == null && !(p.ko > 0) && !ch.sitting;
+      if (up) { q.t -= dt; q.up += dt; }
+      if (p.dead || !ch || q.t <= 0 || p.culled || p.inCar) { if (ch && ch.pose === "ears") ch.pose = null; DEAF.splice(i, 1); continue; }
+      if (!up || p.armed || p.controlled) { if (ch.pose === "ears") ch.pose = null; continue; }
+      if (!ch.pose) ch.pose = "ears";
+      if (!q.said && q.up > 1.2) { q.said = true; if (rng() < 0.4 && CBZ.voice && CBZ.voice.say) CBZ.voice.say(p, "deaf"); }
+    }
+  }
   CBZ.onUpdate(35.9, function (dt) {
+    if (DEAF.length) tickDeaf(dt);
     for (let i = KNEEL.length - 1; i >= 0; i--) {
       const p = KNEEL[i]; if (!p.dead && p._aidTo === p._kneelTo && !p.rage && !(p.ko > 0) && p.state !== "flee" && p.state !== "fight") continue;
       KNEEL.splice(i, 1); p._kneelTo = null; if (p.char && p.char.pose === "tend") p.char.pose = null;

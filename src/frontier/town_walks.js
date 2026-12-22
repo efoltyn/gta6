@@ -85,8 +85,14 @@
         side.push(at);
       }
       // from one side to the other: near both ends, and every sixty metres (the highway: ninety)
-      const both=S.map((_,k)=>side[0][k]&&side[1][k]?k:-1).filter(k=>k>=0);let next=-1;
-      both.forEach((k,j)=>{if(k<next&&j!==both.length-1)return;if(j===both.length-1&&next-k>Math.round((r.high?90:60)/STEP)-8)return;links.push([side[0][k][0],side[0][k][1],side[1][k][0],side[1][k][1],1]);next=k+Math.round((r.high?90:60)/STEP);});
+      // (never before a door: whoever stands there would stand in everybody's way. It moves on to the next free bit of kerb)
+      const both=S.map((_,k)=>side[0][k]&&side[1][k]?k:-1).filter(k=>k>=0),ds=lay.lots.filter(l=>r.high||l.street===r.name).map(l=>l.door),room=k=>{let d=99;for(const q of ds)d=Math.min(d,Math.abs((q.x-S[k][0])*S[k][2]+(q.z-S[k][1])*S[k][3])+(Math.hypot(q.x-S[k][0],q.z-S[k][1])>30?99:0));return d;};
+      const every=Math.round((r.high?90:60)/STEP);let next=-1;
+      for(let j=0;j<both.length;j++){
+        let k=both[j];if(k<next&&!(j===both.length-1&&next-k<=8))continue;
+        for(let q=j,best=-1;q<both.length&&both[q]-k<7;q++){const m=room(both[q]);if(m>best){best=m;j=q;}if(m>5.5)break;}
+        k=both[j];links.push([side[0][k][0],side[0][k][1],side[1][k][0],side[1][k][1],1]);next=k+every;
+      }
     }
     // ---- round the corner: the end of a run to the nearest other one, on the same side of everything
     const long=runs.filter(r=>r.pts.length>1);

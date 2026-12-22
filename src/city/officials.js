@@ -801,7 +801,7 @@
 
   // order 35.73 — right after sim/billionaires.js's own 35.72 "who's embodied
   // right now" tick (both peek at cast/role state the same frame it changed).
-  CBZ.onUpdate(35.73, function (dt) {
+  (CBZ.onThird || CBZ.onUpdate)(35.73, function (dt) {
     const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
     const A = arena(); if (!A) return;
     const door = cityHallDoor(A);
