@@ -1613,10 +1613,13 @@
       const stock = econ.stockFor(kind) || [];
       for (let i = 0; i < stock.length; i++) {
         const name = stock[i];
-        if (!econ.ITEMS[name] || (onFloor && onFloor.indexOf(name) >= 0)) continue;
+        if (!econ.ITEMS[name] || (onFloor && onFloor.indexOf(name) >= 0) || (CBZ.shopShort && CBZ.shopShort(lot, name))) continue;
         add("buy-" + name, name + " " + fmt$(priceAt(v, name)), function (vv) { overCounter(vv, lot, name); });
       }
     }
+    // ---- what he is short of this morning, and you have it (city/nightgoods.js)
+    const NG = CBZ.nightGoods, bring = NG && NG.bring ? NG.bring(lot) : null;
+    if (bring) add("bring", (bring.n > 1 ? bring.n + " x " : "") + bring.w + " for " + fmt$(bring.pay), function (vv) { const r = NG.sell(lot); if (r && r.line) vsay(vv, r.line); });
     // ---- what he buys
     const sell = sellTotal(kind, lot);
     if (sell > 0) add("sell", (kind === "pawn" ? "Fence " : "Sell ") + fmt$(sell), function (vv) { if (sellAll(kind, lot) > 0) vsay(vv, "Pleasure."); });

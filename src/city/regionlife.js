@@ -86,9 +86,9 @@
     // beyond farming, since a village has no fields/ranch/office to route
     // to (unlike biome_farmland.js's real crop parcels).
     veridiacity: 5, lowport: 3,
-    keshtown: 4, kesh_north: 3, kesh_east: 3,
+    keshtown: 4, kesh_north: 5, kesh_east: 5,
     solaracity: 4,
-    mbeyacity: 4, mbeya_west: 3, mbeya_south: 3, mbeya_east: 3,
+    mbeyacity: 4, mbeya_west: 5, mbeya_south: 5, mbeya_east: 5,
     // THE PLANNED CITIES (city/metro.js): city/streetlife.js puts the crowds
     // on their pavements; these are the few full rigs with a job.
     kingsport: 5, cityborough: 4,
@@ -458,7 +458,7 @@
     // spawn at the anchor's home if it has one (reads as "arriving for work"),
     // else just off the anchor itself.
     var base = pick.home || { x: pick.x, z: pick.z };
-    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6, role: pick.hires ? pick.role : null };
+    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6, role: pick.hires ? pick.role : null, dress: !!pick.dress };
   }
   /* A PLACE THAT HIRES (an anchor with `hires`: a quay, a works): whoever is
      brought on at its door has come to work there, so he has its job, and only
@@ -476,14 +476,16 @@
     var A = CBZ.city && CBZ.city.arena; if (!A || !A.root) return false;
     // ~40% of the time, bias toward filling an open work-anchor in this biome.
     var pt = null;
-    if (Math.random() < 0.4) pt = unfilledAnchorPoint(biome, px, pz);
+    // (four in five where a place is hiring: a quay or a brickfield in its hours has hands on it before the street has strollers)
+    var open = unfilledAnchorPoint(biome, px, pz);
+    if (open && Math.random() < (open.role ? 0.8 : 0.4)) pt = open;
     if (pt && !transitionSafe(pt.x, pt.z)) pt = null;
     if (!pt) pt = spawnPointNear(reg, px, pz);
     if (!pt) return false;
     var castFn = CAST[biome]; if (!castFn) return false;
     var opts;
     try { opts = castFn(rng) || {}; } catch (e) { opts = {}; }
-    if (pt.role) { opts.job = pt.role; opts.archetype = "resident"; opts.armed = false; delete opts.weapon; delete opts.outfit; }
+    if (pt.role) { opts.job = pt.role; opts.archetype = "resident"; opts.armed = false; delete opts.weapon; if (!pt.dress) delete opts.outfit; }      // (dress: they work in what the village wears)
     var ped;
     try { ped = CBZ.cityMakePed(pt.x, pt.z, rng, opts); } catch (e) { return false; }
     if (!ped || !ped.group) return false;
