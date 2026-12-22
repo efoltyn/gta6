@@ -75,6 +75,8 @@ function world(o) {
   CBZ.brain.perception.setLight(() => 1); CBZ.brain.perception.setOcclusion(() => false); CBZ.brain.perception.setOcclusion(() => false, "city");
   const DT = 1 / 20;
   W.step = () => { W.clock += DT; CBZ.now = W.clock * 1000; for (const u of W.upd) u.fn(DT); if (W.each) W.each(DT);
+    // (peds.js: whoever nobody holds, and no pin, is a passer-by: he walks off. Seen in the page: she was 180 m from her own door when they rang)
+    if (o.stroll) for (const p of peds) if (p._sid && !p.dead && !p.staffPost && !p.controlled && !p.inCar && !p.restraint && !p.surrender && !p.rage && !(CBZ.custody && CBZ.custody.jobOf(p)) && !(CBZ.hunted && CBZ.hunted.state && (CBZ.hunted.state(p) || {}).act)) { p.pos.x -= 1.7 * DT; p.pos.z += 1.8 * DT; }
     for (const p of peds) { if (p.dead) continue; if (p.rage && !p.rage.dead && !p.inCar) { if (hyp(p, p.rage) > 10) legs(p, p.rage.pos.x, p.rage.pos.z, 4.6, DT, 1); p._aim = hyp(p, p.rage) < 25 ? (p._aim || 0) + DT : 0; if (p._aim > 1.5 && !p.rage.isPlayer) CBZ.cityKillPed(p.rage); } else if (p.state === "flee" && !p.restraint && !p.controlled) legs(p, p.target.x, p.target.z, 4.4, DT, 0.5); } };
   W.until = (fn, s) => { for (let i = 0; i < Math.round((s || 60) / DT); i++) { if (fn()) return true; W.step(); } return !!fn(); };
   W.secs = (s) => W.until(() => false, s);
@@ -137,6 +139,14 @@ console.log("D. near you");
 {
   const W = world(), S = W.S; W.P.pos.set(120, 0, -300); W.like.bureau = 90; W.trait = "loyal"; S.ask("bureau", "sen:s1", "kill"); W.secs(2); W.P.pos.set(20, 0, -300); W.until(() => S.out()[0] && S.out()[0].real, 200); W.until(() => W.peds.some((p) => p.name === "Lena Ortiz"), 100); const her = W.peds.find((p) => p.name === "Lena Ortiz");
   ok(W.until(() => her.dead, 40) && W.until(() => W.sms.includes("It's done."), 5), "a killing near you: they get out and shoot her"); ok(W.until(() => !S.out().length, 200), "and they are gone after it");
+}
+{
+  // SHE LIVES HERE: from the moment she is a body until they stand in front of her she is at the address
+  const W = world({ stroll: true }), S = W.S; W.P.pos.set(120, 0, -300); S.ask("police", "sen:s1", "detain"); W.secs(2); const her = W.peds.find((p) => p.name === "Lena Ortiz"), at = her && { x: her.pos.x, z: her.pos.z }; W.P.pos.set(20, 0, -300); let far = 0;
+  W.until(() => { if (her) far = Math.max(far, Math.hypot(her.pos.x - at.x, her.pos.z - at.z)); return S.out()[0] && S.out()[0].state === "there"; }, 200); ok(!!her && far < 4, "she is at her address when they come, not on a walk (" + far.toFixed(0) + " m from it)"); ok(W.until(() => her.restraint && her.restraint.state === "in_vehicle", 90), "and she ends in their car");
+  // SHE IS NOT: gone 180 m on foot before they are out of the car. They run there, all the way, and look THERE
+  const Y = world({ stroll: true }), T = Y.S; Y.P.pos.set(120, 0, -300); T.ask("police", "sen:s1", "detain"); Y.secs(2); const she = Y.peds.find((p) => p.name === "Lena Ortiz"); Y.P.pos.set(20, 0, -300); Y.until(() => T.out()[0] && T.out()[0].real && T.out()[0].left < 30, 200); she.staffPost = null; she.pos.set(she.pos.x - 130, 0, she.pos.z + 125); let near = 1e9;
+  Y.until(() => { const j = Y.CBZ.custody.jobOf(she); for (const q of (j && j.officers) || []) near = Math.min(near, hyp(q, she)); return near < 6 || !T.out()[0]; }, 120); ok(near < 6, "gone 180 m before they are there: they get to her (" + (near > 1e8 ? "never" : near.toFixed(0) + " m") + ")"); ok(Y.until(() => she.restraint && she.restraint.state === "in_vehicle", 160), "and she ends in their car all the same");
 }
 console.log("E. you can stop it");
 {

@@ -258,9 +258,14 @@
     if (o.car && kit) safe(function () { kit.removeCar(o.car); });
     o.men = []; o.car = null; o.hp = null;
   }
+  function pin(b, at) { b.staffPost = { x: at.x, z: at.z, face: b.group && b.group.rotation ? b.group.rotation.y : 0 }; b.path = null; b.finalGoal = null; b._sentPin = true; }
+  function unpin(b) { if (b && b._sentPin) { b._sentPin = false; b.staffPost = null; } }
   // the man at his address: the same person the country's books hold
   function bodyAt(P, at) {
     const O = CBZ.presidentOffice, b = O && O.bodyFor ? safe(function () { return O.bodyFor(P, at, 0); }) : null;
+    // she lives or works here: nobody held her, so she was an ordinary passer-by,
+    // and 180 m down the road when they rang at her door (seen in the page)
+    if (b) pin(b, at);
     if (b && CBZ.cityPersonWake) safe(function () { CBZ.cityPersonWake(b, true); });
     return b;
   }
@@ -268,13 +273,17 @@
      and nobody may appear in front of your eyes: from 150 m on her body is made
      at the address, where you cannot see it, else inside, behind the door. */
   function present(o) {
-    if (o.body && !o.body.dead && !o.body._gone) return o.body;
+    if (o.body && !o.body.dead && !o.body._gone) {
+      // out of the door, and there she stays
+      const q = o.body; if (o.outside && !o.job && !o.mine && hyp(q.pos.x, q.pos.z, o.to.x, o.to.z) < 2) { o.outside = false; pin(q, { x: q.pos.x, z: q.pos.z }); }
+      return q;
+    }
     if (o.result || o.held || o.warned || dYou(o.to) > 150) return null;
     const at = [o.to, o.to.inn].filter(function (q) { return q && unseen(q, 6); })[0];
     if (!at) return null;
     const b = o.body = bodyAt(o.P, at);
     // from inside she comes out of the door on her own feet
-    if (b && at === o.to.inn) { b.controlled = false; b.staffPost = null; b.finalGoal = { x: o.to.x, z: o.to.z }; b.path = null; b.state = "walk"; b.pause = 0; if (b.target && b.target.set) b.target.set(o.to.x, 0, o.to.z); }
+    if (b && at === o.to.inn) { unpin(b); o.outside = true; b.controlled = false; b.staffPost = null; b.finalGoal = { x: o.to.x, z: o.to.z }; b.path = null; b.state = "walk"; b.pause = 0; if (b.target && b.target.set) b.target.set(o.to.x, 0, o.to.z); }
     return b;
   }
   function alive(o) { let n = 0; for (let i = 0; i < o.men.length; i++) if (o.men[i] && !o.men[i].dead) n++; return n; }
@@ -395,6 +404,7 @@
     o.engaged = true;
     if (!b || !out.length) { o.result = "nobody"; tell(o, "lost", he(o.P) + " wasn't there."); o.leaveT = 6; return; }
     const O2 = CBZ.cityOrders2, CU = CBZ.custody;
+    unpin(b); o.outside = false;                                  // from here it is up to her (city/hunted.js)
     if (o.verb === "kill") {
       b._politicsOrder = { inst: o.inst, verb: "kill", day: day() }; if (CBZ.known) CBZ.known.claim(b);
       o.mine = !!(O2 && O2.send && O2.send(out, b, { onLost: function () { if (!o.result) { o.result = "lost"; if (CBZ.known) { CBZ.known.unclaim(b); if (o.P.kind !== "gang" && CBZ.hunted && (CBZ.hunted.state(b) || {}).knows) CBZ.known.deed({ verb: "kill", how: "lost", ped: b, P: o.P, rec: o.rec, by: o.inst, inst: o.inst, tellers: [{ ped: b }] }); } tell(o, "lost", "We lost " + him(o.P) + "."); o.leaveT = 3; } } }));
@@ -460,6 +470,7 @@
   function turn(o) {
     const f = o.held && CBZ.custody && CBZ.custody.facility ? safe(function () { return CBZ.custody.facility(o.inst); }) : null, to = f && f.x != null ? { x: f.outX != null ? f.outX : f.x, z: f.outZ != null ? f.outZ : f.z } : o.from;
     const here = { x: o.x, z: o.z };
+    o.outside = false; unpin(o.body);
     if (o.car && o.men.length) disbandWalkers(o);
     o.state = "back"; o.t = 0; o.s = 0; o.v = 0; o.engaged = false; o.path = route(here, to); o.fac = f;
     if (o.rec && !o.rec.how) o.rec.how = word(o.result);
@@ -486,7 +497,7 @@
   }
   function over(o, how, handed) {
     if (o.over) return;
-    o.over = how;
+    o.over = how; o.outside = false; unpin(o.body);
     if (how === "silent") tell(o, "silent", "Nobody's answering on their radio.");
     if (o.rec && !o.rec.how) o.rec.how = word(how);
     if (o.car && !handed) { const c = o.car; o.car = null; if (unseen(c.pos)) { for (let i = 0; i < o.men.length; i++) if (o.men[i].inCar) unpost(o.men[i]); safe(function () { K().removeCar(c); }); } }
@@ -508,7 +519,7 @@
     return n;
   }
   // SOMEBODY TELLS HIM they are coming (you, or the man you asked)
-  function warn(id) { let ok = false; OUT.forEach(function (o) { if (o.P.id === id && !o.result && o.state !== "back") { o.warned = true; ok = true; const b = o.body && !o.body.dead ? o.body : null; if (b && CBZ.hunted) safe(function () { CBZ.hunted.warn(b); }); emit("sent-men", { phase: "warned", id: o.id, name: o.P.name }); } }); return ok; }
+  function warn(id) { let ok = false; OUT.forEach(function (o) { if (o.P.id === id && !o.result && o.state !== "back") { o.warned = true; ok = true; const b = o.body && !o.body.dead ? o.body : null; o.outside = false; unpin(b); if (b && CBZ.hunted) safe(function () { CBZ.hunted.warn(b); }); emit("sent-men", { phase: "warned", id: o.id, name: o.P.name }); } }); return ok; }
 
   // ---- the save: who is on the road, and where to ------------------------------------------
   function keep() {

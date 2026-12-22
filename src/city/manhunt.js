@@ -51,7 +51,7 @@
   const EAR_R = 11;          // m: a running man is heard (half of it through a wall)
   const REACH = 2.4;         // m: he stands at the place
   const LOOK_T = 1.8;        // s: he looks round there
-  const LEG_T = 14;          // s: a place he cannot get to in this time is given up
+  const LEG_T = 14;          // s: a place he cannot get to in this time is given up (a far one: as long as the way needs)
   const GIVE_T = 80;         // s without a sight of him: he is gone
   const HOME_R = 150;        // m: his own door is looked at when it is this near (on foot)
   const RUN = 4.8;
@@ -224,7 +224,7 @@
     if (CLOCK - m.seen < HOLD_T) { fresh(m); m.ver = m.b.ver; return "sees"; }
     const b = m.b;
     if (b.lost) return "lost";
-    if (CLOCK - b.at > GIVE_T) { b.lost = true; return "lost"; }
+    if (CLOCK - b.at > GIVE_T + (m.way0 || 0)) { b.lost = true; return "lost"; }
     if (m.ver !== b.ver || m.on !== b) { m.ver = b.ver; m.on = b; fresh(m); }      // news: from there
     // first the place itself; the first man there finds it empty
     let to = b.spots ? m.place : b;
@@ -236,10 +236,14 @@
         b.lost = true; return "lost";
       }
     }
+    /* THE WAY TAKES AS LONG AS IT IS. 14 s are 67 m of running: three officers
+       sent to a place 180 m off "could not get there", looked round a street she
+       had never been in, and lost her (seen in the page, 2026-12-22). */
+    if (!m.leg) { const far = gap(a, to) / ((spd || RUN) * 0.7); m.most = Math.max(LEG_T, far); m.way0 = to === b ? Math.min(90, far) : m.way0; }
     m.leg += dt;
     if (!m.there) {
       // (through the house it can be a long way: as long as he is walking it)
-      const d = walk(a, m, to, spd || RUN, dt, REACH - 0.6), late = d < 0 || m.leg > (m.way === "walk" ? LEG_T * 3 : LEG_T);
+      const d = walk(a, m, to, spd || RUN, dt, REACH - 0.6), late = d < 0 || m.leg > (m.way === "walk" ? LEG_T * 3 : m.most || LEG_T);
       if (d < REACH || late) { offHouse(m); m.there = true; m.look = late && to !== b ? LOOK_T : 0; m.yaw = a.group && a.group.rotation ? a.group.rotation.y : 0; }
       return "search";
     }
