@@ -268,7 +268,8 @@
     // ---- arrival latch (hysteresis) --------------------------------------
     if (m.arrived) {
       const moved = m.gx == null ? 0 : Math.hypot(tx - m.gx, tz - m.gz);
-      if (vff > 0.25 || dist > stop + REARM || moved > REARM) m.arrived = false;
+      // (a point on the way is nobody's place: whoever stood within a step of the first of them never set out)
+      if (vff > 0.25 || dist > stop + REARM || moved > REARM || (o.leg && dist > 0.12)) m.arrived = false;
     }
     if (!m.arrived && !o.leg && vff < 0.25 && dist <= stop && Math.hypot(m.vx, m.vz) < 0.6) {
       m.arrived = true; m.gx = tx; m.gz = tz;

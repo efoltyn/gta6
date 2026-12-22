@@ -465,6 +465,7 @@
   function freeMate(p) {
     if (!p || p.dead || p.vendor || p.companion || p.controlled || p._parked) return false;
     if (p.inCar || p.ko > 0 || p.guard || p.kind === "cop") return false;
+    if (p.moveOrder && (p.moveOrder.speed > 0.2 || p.moveOrder._street)) return false;      // (his feet are somebody else's: a group on its way, a principal)
     if (p.rage || p.approach || p.surrender || (p.npcWanted | 0) >= 1 || p.alarmed > 0 || p.fear > 2) return false;
     const s = p.state;
     if (s === "fight" || s === "flee" || s === "confront" || s === "surrender" || s === "chat" || s === "loot") return false;
@@ -477,7 +478,7 @@
   // (CBZ.cityRel is the ped→PLAYER axis, so it can't say who knows whom; the
   // ped.partner/ped.friends web social.js weaves is the ped↔ped truth.)
   function chatMateFor(ped) {
-    if ((ped._chatCD || 0) > now() || _pairs.length >= PAIR_MAX) return null;
+    if ((ped._chatCD || 0) > now() || _pairs.length >= PAIR_MAX || ped.moveOrder) return null;
     const tryC = (c) => {
       if (!c || c === ped || !freeMate(c)) return null;
       const d = Math.hypot(c.pos.x - ped.pos.x, c.pos.z - ped.pos.z);

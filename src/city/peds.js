@@ -7058,7 +7058,7 @@
     if (ped._lean ? tickLean(ped) : (active && dpl < 60 && (startHurtSit(ped) || startLean(ped)))) return;
 
     // social: idle peds near each other pause to chat
-    if (ped.chatT <= 0 && rng() < 0.04) {
+    if (ped.chatT <= 0 && !(ped.moveOrder && ped.moveOrder._street) && rng() < 0.04) {
       const mate = nearestActor(ped, 3.2, _naIdleCivilian);
       if (mate) { ped.state = "chat"; ped.chatT = 2 + rng() * 3; ped.speed = 0; faceTo(ped, mate.pos.x, mate.pos.z, 1.5); return; }
     }
@@ -7341,7 +7341,7 @@
   // The shared array is safe: move() consumes it inside the same call.
   const NBR_CAP = 8, NBR_R2 = 3.5 * 3.5;
   function gatherNbrs(ped, withPlayer) {
-    let n = 0;
+    let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
     if (_pedGrid) {
       const gx = _pedGrid.cellIndex(ped.pos.x), gz = _pedGrid.cellIndex(ped.pos.z);
       for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
@@ -7351,6 +7351,7 @@
           // (the man he is going FOR is a goal, not an obstacle to pass)
           if (o === ped || o === ped.rage || o.dead || o.inCar || o._parked || o.enterT > 0) continue;
           const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz;
+          if (mates && od2 > 0.3 && o.cliqueId === mates && o.moveOrder && o.moveOrder._street) continue;      // (his own group: each has his place in it, streetlife.js; only out of each other's shoulders)
           if (od2 > NBR_R2 || od2 < 0.0004) continue;
           // keep the closest N (bounded insertion, no allocation, spawn order irrelevant)
           let at;
@@ -8182,11 +8183,17 @@
     if (ped.inCar) { ped.speed = 0; if (ped._mv) CBZ.moves.reset(ped._mv, null); return; }   // out on the road; vehicles.js drives it
     if (ped.callT > 0) ped.callT -= dt;
     if (ped.chatT > 0) {
-      ped.chatT -= dt; ped.speed = 0;
+      ped.chatT -= dt;
+      // (whoever walks by another's order, with his friends over a crossing or beside the President, says it as he goes)
+      const o = ped.moveOrder, walks = !!o && (o.speed > 0.2 || Math.abs(o.vffX || 0) + Math.abs(o.vffZ || 0) > 0.2) && !(o.t > 0 && (CBZ.now || 0) - o.t > 500);
+      if (walks) { if (ped.chatT <= 0 || ped.state === "chat") ped.state = "walk"; }
+      else {
+      ped.speed = 0;
       standStill(ped, dt, true);
       if (animate) animChar(ped.char, ped._mv ? ped._mv.gs : 0, dt);
       if (ped.chatT <= 0) ped.state = "walk";
       return;
+      }
     }
     if (ped.attackCD > 0) ped.attackCD -= dt;
     if (ped.shootCD > 0) ped.shootCD -= dt;
@@ -8435,7 +8442,8 @@
       const p0 = ped.path[0];
       const pdx = p0.x - ped.pos.x, pdz = p0.z - ped.pos.z;
       const pass = ped.path.length > 1 ? 1.2 : 0.6;
-      if (pdx * pdx + pdz * pdz <= pass * pass) {
+      // (as near as the wall lets him is there, too: his errand was a door he could not get into, and he stood a metre from it for good)
+      if (pdx * pdx + pdz * pdz <= pass * pass || (ped.path.length === 1 && ped._mv && ped._mv.arrived && pdx * pdx + pdz * pdz < 5)) {
         ped.path.shift();
         if (ped.path.length) ped.target.set(ped.path[0].x, 0, ped.path[0].z);
         else {
@@ -8642,7 +8650,7 @@
     // (a keeper walked to the vault at gunpoint squeezes past his colleagues
     // at their windows: city/keepers.js _keepThrough)
     if (lod === 0 && !ped._keepThrough && (cmdSpd > 0 || o.vffX || o.vffZ)) {
-      const n = gatherNbrs(ped, !order && (st === "walk" || st === "wander"));
+      const n = gatherNbrs(ped, order ? !!order._street : st === "walk" || st === "wander");
       if (n) { o.nbrs = _nbrO; o.nbrN = n; }
     }
     // A BODY AT REST LOOKS HEAD FIRST (CBZ.moves.look): a detail agent's
@@ -8674,8 +8682,11 @@
       ped.path = null; ped.finalGoal = null; ped.pause = Math.max(ped.pause, 0.8);
       if (ped.target && ped.target.set) ped.target.set(ped.pos.x, 0, ped.pos.z);
     }
-    // a stroller standing on his spot takes his beat before the next errand
-    if (!order && m.arrived && !ped.path && (st === "wander" || st === "walk")) ped.pause = Math.max(ped.pause, 0.4);
+    // a stroller come to his spot takes his beat before the next errand: ONCE. (It was given to him again every
+    // frame he stood there, so it never ran out, and the errand is picked when it has: two residents in three
+    // stood where they were born, all day.)
+    if (!order && m.arrived && !ped.path && (st === "wander" || st === "walk")) { if (!ped._beat) { ped._beat = true; ped.pause = Math.max(ped.pause, 0.4); } }
+    else if (ped._beat) ped._beat = false;
 
     // "entered" a building: hide briefly then re-emerge (cheap life)
     // (he comes back out only where nobody is looking at the door, too)

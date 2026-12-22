@@ -1553,6 +1553,38 @@
     mTY[r] = gY[g];
   }
 
+  /* WHO ELSE IS ON THE PAVEMENT. The groups knew of each other, of lamps and of trees, and of nobody else:
+     a resident who stopped to look round, a guard before his bank and an officer at the corner were walked
+     through (a small stage of downtown, 40 s: 38 times), and so were you. Read again on every beat, the near ones only. */
+  const AFOOT = []; let nAfoot = 0;
+  function onFoot(x, z, vx, vz, r) {
+    for (let i = 0; i < SITES.length; i++) {
+      const site = SITES[i]; if (!site) continue;
+      const q = nearestSide(site, x, z, 2.6); if (!q || Math.abs(q.v) > site.ehw[q.e] + 0.5) continue;
+      const b = AFOOT[nAfoot] || (AFOOT[nAfoot] = { site: null, x: 0, z: 0, e: 0, u: 0, v: 0, vu: 0, r: 0 }), a = site.ea[q.e], c = site.eb[q.e], L = site.elen[q.e] || 1;
+      nAfoot++; b.site = site; b.x = x; b.z = z; b.e = q.e; b.u = q.u; b.v = q.v; b.r = r; b.vu = (vx * (site.nx[c] - site.nx[a]) + vz * (site.nz[c] - site.nz[a])) / L;
+      return;
+    }
+  }
+  function lookAfoot(P) {
+    nAfoot = 0;
+    for (let w = 0; w < 2; w++) {
+      const L = w ? CBZ.cityCops : CBZ.cityPeds; if (!L) continue;
+      for (let i = 0; i < L.length; i++) {
+        const p = L[i]; if (!p || !p.pos || p._parked || p.inCar || p.culled || p.enterT > 0 || Math.abs(p.pos.x - P.x) > 60 || Math.abs(p.pos.z - P.z) > 60) continue;
+        const r = p._streetRow; if (r >= 0 && mG[r] >= 0 && mRig[r] >= 0 && POOL[mRig[r]] && POOL[mRig[r]].ped === p) continue;      // (one of theirs: his group has a lane)
+        if (Math.abs((p.pos.y || 0) - (P.y || 0)) > 12) continue;
+        const m = p._mv; onFoot(p.pos.x, p.pos.z, m && !p.dead ? m.vx || 0 : 0, m && !p.dead ? m.vz || 0 : 0, p.dead ? 0.85 : 0.6);
+      }
+    }
+    const Y = CBZ.player;
+    if (Y && Y.pos && !Y.driving && !Y.dead) {
+      const h = Math.max(0.03, CLOCK - youT), vx = (Y.pos.x - youX) / h, vz = (Y.pos.z - youZ) / h, near = h < 0.6 && Math.abs(vx) + Math.abs(vz) < 14;
+      youX = Y.pos.x; youZ = Y.pos.z; youT = CLOCK; onFoot(youX, youZ, near ? vx : 0, near ? vz : 0, 0.65);
+    }
+  }
+  let youX = 0, youZ = 0, youT = -9;
+
   // obstacles and oncoming people on this pavement: the free lane for a group of width w
   const _blk = [];
   function laneFor(g, w, want) {
@@ -1592,6 +1624,13 @@
       }
       h = gNxE[h];
     }
+    // whoever is on it and not of the street: a resident who has stopped, a guard at his door, an officer, you
+    for (let k = 0; k < nAfoot; k++) {
+      const b = AFOOT[k]; if (b.e !== e || b.site !== site) continue;
+      const ah = (d > 0 ? b.u : L - b.u) - s, to = b.vu * d;
+      if (ah < -0.8 || ah > (to < -0.3 ? 5.5 : 3.2) || to > gCur[g] - 0.1) continue;      // (who goes my way as fast as I do is nobody to pass)
+      const v = d * b.v; _blk.push(v - b.r, v + b.r);
+    }
     if (oncoming) gFileT[g] = Math.max(gFileT[g], 2.4);
     if (slowTo < 1e9) gCur[g] = Math.min(gCur[g], slowTo + 0.05);
     if (!_blk.length) return want;
@@ -1622,7 +1661,14 @@
     if (fits) return bestC;
     gFileT[g] = Math.max(gFileT[g], 0.8);          // no room abreast: single file through the gap
     if (after >= 0) gCur[g] = Math.min(gCur[g], Math.max(0.3, gCur[after] * 0.6));      // (and nobody walks in the back of the ones before him: he lets them get ahead)
-    return wide > 0 ? wideC : want;
+    if (wide > 0) return wideC;
+    // (nothing free, a bin on the one side and a guard on the other: where he brushes past them, not through the man)
+    let best = 1e9;
+    for (let i = 0; i < cuts.length; i++) {
+      let in_ = 0; for (let k = 0; k < _blk.length; k += 2) in_ = Math.max(in_, Math.min(cuts[i] - _blk[k], _blk[k + 1] - cuts[i]));
+      if (in_ < best - 0.02 || in_ < best + 0.02 && Math.abs(cuts[i] - wantIn) < Math.abs(bestC - wantIn)) { best = in_; bestC = cuts[i]; }
+    }
+    return bestC;
   }
 
   function stepAnchor(g, dt) {
@@ -1680,7 +1726,7 @@
   function arriveSpot(g, sp) {
     if (sp.type === "door" && gKind[g] <= KIND.TEENS) {
       // going in
-      gMode[g] = MODE.DOOR_IN; gT[g] = 0;
+      gMode[g] = MODE.DOOR_IN; gT[g] = 0; gT2[g] = 0;
       return;
     }
     // a walking group stops for a while: what it does there, and who it
@@ -1707,17 +1753,18 @@
     }
   }
   // where each member stands for this activity, which way they face, what they do
-  function standLayout(g, sp) {
+  function standLayout(g, sp, other) {
     const site = SITES[gSite[g]], ms = members(g, _ms), n = ms.length, kind = gKind[g];
     const e = sp.e, hw = site.ehw[e];
     const y = edgeY(site, e, sp.u);
-    let side = (sp.id & 1) ? 1 : -1;
+    let side = (sp.id & 1) ? 1 : -1; const su = other && sp.type === "front" ? clamp(sp.u + 2.1, 0.5, site.elen[e] - 0.5) : sp.u;
     // (in a town: to the side of the door where the pavement goes on for as long as they need)
     if (site.town && sp.type === "door") {
       const need = kind === KIND.QUEUE ? 1.4 + n * 0.78 : 2.8, dir = sp.tx * site.etx[e] + sp.tz * site.etz[e] > 0 ? 1 : -1, L = site.elen[e];
       const room = function (q) { return q * dir > 0 ? L - sp.u : sp.u; };
       if (room(side) < need && room(-side) > room(side)) side = -side;
     }
+    if (other) side = -side;
     gWide[g] = 0; gLat[g] = 0; gU0[g] = gU1[g] = 0;
     const th0 = rnd() * TAU;                                                // (one turn for the whole circle: each of them had his own, and two in three circles somebody stood in somebody else)
     for (let i = 0; i < n; i++) {
@@ -1757,16 +1804,18 @@
         // a shop front on the pavement: building at +v
         const room = hw;
         if (kind === KIND.CHAT) {
-          const rr = Math.min(0.5 + 0.07 * n, Math.max(0.42, room - 0.45)), vc = hw - rr - 0.25;
-          const cx = eX(site, e, sp.u, vc), cz = eZ(site, e, sp.u, vc), th = th0 + i * TAU / n;
-          x = cx + Math.cos(th) * rr; z = cz + Math.sin(th) * rr; face = Math.atan2(cx - x, cz - z); clip = 1;
-          gWide[g] = rr + 0.35; gLat[g] = vc;
+          // (on a two metre footway they stand along the wall, face to face, and leave the half of it free: a round
+          // one of three took all of it, and everybody who came by walked through them)
+          const slim = room < 1.2, ru = slim ? 0.45 + 0.05 * n : Math.min(0.5 + 0.07 * n, room - 0.45), rr = slim ? (n < 3 ? 0.06 : 0.34) : ru, vc = hw - (slim ? rr + 0.02 : rr + 0.25);
+          const cu = clamp(su, ru + 0.2, Math.max(ru + 0.2, site.elen[e] - ru - 0.2)), th = (slim ? 0 : th0) + i * TAU / n, du = Math.cos(th) * ru, dv = Math.sin(th) * rr;
+          x = eX(site, e, cu + du, vc + dv); z = eZ(site, e, cu + du, vc + dv); face = Math.atan2(eX(site, e, cu, vc) - x, eZ(site, e, cu, vc) - z); clip = 1;
+          gWide[g] = rr + (slim ? 0.28 : 0.35); gLat[g] = vc;
         } else if (kind === KIND.SMOKE) {
-          const v = hw - 0.3, u = clamp(sp.u + i * 0.8, 0.3, site.elen[e] - 0.3);
+          const v = hw - 0.3, u = clamp(su + i * 0.8, 0.3, site.elen[e] - 0.3);
           x = eX(site, e, u, v); z = eZ(site, e, u, v); face = Math.atan2(site.etz[e], -site.etx[e]) + (i ? 0.9 : -0.9); clip = i === 1 ? 1 : 3;
           gWide[g] = 0.4; gLat[g] = v;
         } else {
-          const v = hw - 0.28, u = clamp(sp.u + i * 0.62, 0.3, site.elen[e] - 0.3);
+          const v = hw - 0.28, u = clamp(su + i * 0.62, 0.3, site.elen[e] - 0.3);
           x = eX(site, e, u, v); z = eZ(site, e, u, v); face = Math.atan2(-site.etz[e], site.etx[e]); clip = 0;
           gWide[g] = 0.35; gLat[g] = v;
         }
@@ -1780,6 +1829,8 @@
       for (let i = 0; i < n; i++) { const q = project(site, e, mTX[ms[i]], mTZ[ms[i]]); u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v); }
       if (v0 - 0.3 < hw && v1 + 0.3 > -hw) { gU0[g] = u0 - 0.2; gU1[g] = u1 + 0.2; gLat[g] = (v0 + v1) / 2; gWide[g] = (v1 - v0) / 2 + 0.34; }
     }
+    // (somebody stands there already, the shop's guard or a resident: to the other side of the door, or two steps on)
+    if (!other && sp.type !== "place" && sp.type !== "bench") for (const r of ms) for (let k = 0; k < nAfoot; k++) if (Math.abs(AFOOT[k].x - mTX[r]) < 0.55 && Math.abs(AFOOT[k].z - mTZ[r]) < 0.55) { standLayout(g, sp, true); return; }
   }
   // done standing: walk on together from the spot's pavement
   function rejoin(g) {
@@ -1920,7 +1971,7 @@
       } else if (mode === MODE.STAND && gT[g] > gT2[g]) {
         const sp = gSpot[g] >= 0 ? site.spots[gSpot[g]] : null;
         const kind = gKind[g];
-        if (kind === KIND.SMOKE && sp && sp.type === "door") { gMode[g] = MODE.DOOR_IN; gT[g] = 1e3; }   // break over: back inside
+        if (kind === KIND.SMOKE && sp && sp.type === "door") { gMode[g] = MODE.DOOR_IN; gT[g] = 1e3; gT2[g] = 0; }   // break over: back inside
         else if (kind === KIND.BUS && sp && ms.every(function (r) { return mRig[r] < 0 && hidden(S.x[r], S.z[r]); })) { removeGroup(g); return; }
         else if (!rejoin(g)) { removeGroup(g); return; }
       }
@@ -1941,6 +1992,8 @@
         // (a smoking break is one to three people at one door: a cheap check)
         for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < (SHELTER ? 1.1 : 0.4) && (outOfSight(r) || SHELTER && awayFromYou(r) > 18)) removeRow(r);
         if (!gUsed[g]) return;
+        // (you go on looking: nobody comes to the door, and he walks on. He stood before it as long as you watched, half a minute of it)
+        if (t >= 1 && !SHELTER && (gT2[g] += dt) > 5 + (gSer[g] % 5)) { if (!rejoin(g)) removeGroup(g); return; }
       } else {
         gX[g] = sp.x + (fx - sp.x) * t; gZ[g] = sp.z + (fz - sp.z) * t; gTX[g] = -px; gTZ[g] = -pz;
         if (t >= 1) {
@@ -2203,6 +2256,8 @@
     ped.archetype = "resident"; ped.affluent = false; ped.job = null; ped.gang = null; ped.vendor = null; ped.vagrant = false;
     ped.bounty = 0; ped.bountyTag = null; ped._castFit = null; ped._wornOutfit = null; ped._dayCast = null; ped._role = null; ped._work = null;
     ped.rage = null; ped.mem = null; ped.alarmed = 0; ped.fear = 0; ped.surrender = false;
+    // (nor what the last one had begun: a talk with three seconds to go stood the next man still in the middle of the crossing)
+    ped.chatT = 0; ped.callT = 0; ped._faceT = 0; ped._faceAt = null; ped._faceHold = 0; ped._notedT = 0; ped._stuck = 0; ped._goalKind = null; ped._lean = null; ped.approach = null; ped.reactCD = 0; ped._streetPose = null;
     ped.state = "walk"; ped.path = null; ped.finalGoal = null; ped.pause = 0;
     if (ped.target) ped.target.set(S.x[r] + Math.sin(S.yaw[r]) * 4, 0, S.z[r] + Math.cos(S.yaw[r]) * 4);
     const sp = Math.hypot(S.vx[r], S.vz[r]);
@@ -2242,7 +2297,9 @@
       ent.row = -1; ent.g = -1;
       if (ped && !ped.dead) {
         if (keepRow && S.life[r] === ST.ALIVE) {
-          S.x[r] = ped.pos.x; S.z[r] = ped.pos.z; S.y[r] = ped.pos.y || S.y[r]; S.yaw[r] = ped.group.rotation.y;
+          // (where he was DRAWN: at this distance he steps every third to sixth frame and is drawn between his steps, a hand's breadth behind himself: peds.js `between`)
+          const on = ped._on && ped._on.in ? ped._on : null;
+          S.x[r] = on ? on.x : ped.pos.x; S.z[r] = on ? on.z : ped.pos.z; S.y[r] = (on ? on.y : ped.pos.y) || S.y[r]; S.yaw[r] = on ? on.h : ped.group.rotation.y;
           const mv = ped._mv;
           const vx = mv ? (mv.vx || 0) : 0, vz = mv ? (mv.vz || 0) : 0;
           const sp = mv ? Math.max(mv.gs || 0, Math.hypot(vx, vz)) : (ped.speed || 0);
@@ -2287,23 +2344,24 @@
     if (busy(ped)) { detach(r); return; }
     const standing = gMode[g] === MODE.STAND || gMode[g] === MODE.HELP || gMode[g] === MODE.WAIT;
     const dx = mTX[r] - ped.pos.x, dz = mTZ[r] - ped.pos.z, d = Math.hypot(dx, dz);
-    let ox = mTX[r], oz = mTZ[r], speed = 0;
+    let ox = mTX[r], oz = mTZ[r], speed = 0, vx = 0, vz = 0;
     if (standing) {
       speed = d > 0.35 ? 1.3 : 0;
       if (d <= 0.35) { ox = ped.pos.x; oz = ped.pos.z; }
     } else {
-      // aim a stride ahead along the way so the body carries on walking, at
-      // the group's pace plus what closes the gap to its slot (behind: a
-      // little faster; ahead: a little slower)
-      const along = dx * gFX[g] + dz * gFZ[g];
-      if (gMode[g] === MODE.FLEE) { ox += gFX[g] * 1.5; oz += gFZ[g] * 1.5; speed = 4; }
-      else if (gCur[g] < 0.25 || along < -0.3 || d > 1.5) speed = clamp(0.9 + d * 0.5, 0.6, 2.4);   // to the slot itself
-      else { ox += gFX[g] * 1.2; oz += gFZ[g] * 1.2; speed = clamp(gCur[g] + along * 0.9, 0.3, 2.4); }
+      /* HE WALKS WITH THEM: the group's own pace is under his feet (the motor's feed-forward) and `speed`
+         is only what brings him to his place in it. He was sent to a point a stride ahead at a pace of his
+         own, behind his own friends: he fell back half a metre in the first second, and the whole group
+         slowed, stopped and set off again for the man who had just become real. */
+      const along = dx * gFX[g] + dz * gFZ[g], c = gCur[g];
+      vx = gFX[g] * c; vz = gFZ[g] * c;
+      speed = gMode[g] === MODE.FLEE ? 1.8 : c < 0.25 ? (d <= 0.35 ? 0 : clamp(0.35 + d * 0.9, 0.6, 2.2))
+        : along < -0.2 && d < 1 ? c * 0.4 : clamp(0.35 + d * 0.9, 0.4, 2.2);      // (ahead of his place he lets it come up; they wait for him: he goes to it)
     }
     const now = CBZ.now || 0;
     let o = ped.moveOrder;
-    if (!o || !o._street) o = ped.moveOrder = { _street: true, x: 0, z: 0, speed: 0, stop: 0.3, face: undefined, t: 0 };
-    o.x = ox; o.z = oz; o.speed = speed; o.stop = standing ? 0.25 : 0.2; o.t = now;
+    if (!o || !o._street) o = ped.moveOrder = { _street: true, x: 0, z: 0, speed: 0, stop: 0.3, face: undefined, vffX: 0, vffZ: 0, t: 0 };
+    o.x = ox; o.z = oz; o.speed = speed; o.vffX = vx; o.vffZ = vz; o.stop = standing ? 0.25 : 0.2; o.t = now;
     o.face = standing && d <= 0.35 ? mFace[r] : undefined;
     // the activity's gesture on the real body
     if (CBZ.setCharPose && ped.char) {
@@ -2618,6 +2676,7 @@
       liveRows += fillOn(!spawnedOnce, P.x, P.z);
       if (target > 0) { spawnTick(!spawnedOnce, liveRows < target * 0.45); spawnedOnce = true; }
     }
+    lookAfoot(P);
     // the groups: keep visible & fleeing groups smooth (never use 1-frame-stale
     // occlusion at order 38.5); only strictly behind-camera or high-altitude
     // groups take a long sleep so GPU extrapolation never overshoots corners.
