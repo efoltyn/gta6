@@ -84,6 +84,33 @@ function foldA(d) {
 }
 // is (x) on the far half?
 function foldFar(x) { return (x - FOLD.cx) * FOLD.src < 0; }
+/* THE RIDGE BETWEEN THEM. Two lines formed up close (SET.gap, a ride) on open
+   ground shoot each other from where they stand, a hundred metres apart in the
+   first two seconds (measured on every map). So close lines get one ridge
+   across the middle, higher than a man can see over: they climb it from both
+   sides and meet over the top at twenty to fifty metres, on the skyline. The
+   top is broad and bare: with a sharp crest the two lines lay seventeen metres
+   apart and nobody on it lived five seconds. It
+   winds, it is higher here than there, and it is its own turned twin through
+   the centre (u flips with the point, the rest is even), so it is as fair as
+   the fold. Added to the field's own ground, which is laid flatter under it. */
+const RIDGE = { h: 0, w: 37, top: 14, len: 230, back: 78 };         // back: how far behind the middle the ranks reach
+function ridgeAt(x, z) {
+  if (!RIDGE.h) return 0;
+  const dx = x - FOLD.cx, dz = z - FOLD.cz;
+  const u = Math.abs(dx - 7 * Math.sin(dz * 0.047) - 2.2 * Math.sin(dz * 0.131));
+  if (u >= RIDGE.w) return 0;
+  const e = Math.min(1, Math.max(0, (RIDGE.len - Math.abs(dz)) / 60)), q = Math.max(0, (u - RIDGE.top) / (RIDGE.w - RIDGE.top)), t = 1 - q * q;
+  return RIDGE.h * (0.86 + 0.14 * Math.cos(dz * 0.09)) * t * t * e * e * (3 - 2 * e);
+}
+// how much of the field's own dunes is left near it (1: all)
+function ridgeLay(x, z) {
+  if (!RIDGE.h) return 1;
+  const d = Math.max(Math.abs(x - FOLD.cx) / RIDGE.back, Math.abs(z - FOLD.cz) / (RIDGE.len + 30));
+  if (d >= 1) return 1;
+  const t = Math.max(0, (d - 0.8) / 0.2);               // (low as far back as the ranks stand, then the dunes again)
+  return 0.24 + 0.76 * t * t * (3 - 2 * t);
+}
 /* Folds nest: whatever an emitted thing places in turn (a boulder's drift,
    a cluster's stones) is already on its own side, so an inner fold passes
    straight through. */
@@ -529,6 +556,7 @@ function ergMaterial(P) {
     PARCEL.tex = parcelTex;
   }
   const turfOn = surface === "grass" && !!CBZ.GROUND_TURF_GLSL;
+  mat.userData.land = true;                        // (begin.js landOnly: the sand is not lit by its own bounce)
   mat.onBeforeCompile = function (sh) {
     sh.uniforms.uC = { value: new THREE.Vector2(DUNE.cx, DUNE.cz) };
     sh.uniforms.uW = { value: new THREE.Vector2(DUNE.wx, DUNE.wz) };
@@ -795,6 +823,7 @@ function ergSkin(world) {
   const T = world && world.terrain;
   if (T && T.material) {
     T.userData.dynamic = true;
+    T.material.userData.land = true;
     T.material.onBeforeCompile = function (sh) {
       sh.uniforms.uHole = { value: new THREE.Vector3(DUNE.cx, DUNE.cz, DUNE.half - 4) };
       sh.uniforms.uHoleW = { value: new THREE.Vector2(DUNE.wx, DUNE.wz) };

@@ -2448,6 +2448,7 @@
     if (!m) {
       m = mat(col, { emissive: em, ei: ei });
       if (los) m.vertexColors = true;
+      if (CBZ.fitoutLamp) CBZ.fitoutLamp(m);        // out when the building it hangs in has no light on (city/fitout.js)
       _emisMats.set(k, m);
     }
     return m;

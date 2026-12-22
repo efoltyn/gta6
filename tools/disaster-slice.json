@@ -3942,6 +3942,8 @@
   "src/world/prisonwings.js",
   "src/systems/dayplan.js",
   "src/systems/nightsight.js",
+  "src/city/household.js",
+  "src/city/flare.js",
   "src/systems/fixtures.js",
   "src/systems/rest.js",
   "src/systems/prisonschedule.js",
