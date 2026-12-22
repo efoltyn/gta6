@@ -411,6 +411,7 @@
       ["G", "Slide over to the passenger seat"],
       ["F", "Get out, moving, that means jump"],
       ["L", "Headlights on or off"],
+      ["H", "Horn, as long as you hold it"],
       ["Q", "What you can do from the seat"],
     ],
     touchRows: [
@@ -419,6 +420,7 @@
       ["TILT", "Optional gentle tilt steering"],
       ["SEAT", "Slide over to the passenger seat"],
       ["LIGHTS", "Headlights on or off, after dark"],
+      ["HORN", "As long as you hold it"],
       ["EXIT / JUMP OUT", "Get out — moving, that means jump"],
     ],
     note: "Watch the fuel bar on the dash, run dry and the engine quits. Gas stations refuel on E.",

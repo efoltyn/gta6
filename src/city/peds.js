@@ -8578,6 +8578,8 @@
     let restLook = null;
     if (o.face != null && Mv.look && lod === 0 && (m.arrived || cmdSpd <= 0.05) && !(o.vffX || o.vffZ) &&
         st !== "fight" && !(ped._gd && ped._gd.lv >= 2)) { restLook = o.face; o.face = null; }
+    // a car stands in his way: round it (city/roadsense.js detour, the one rule; no route knows of cars)
+    if (cmdSpd > 0 && lod < 2 && CBZ.road && CBZ.road.detour) { const v = CBZ.road.detour(ped, tx, tz); if (v) { tx = v.x; tz = v.z; o.leg = true; o.stop = 0.2; } }
     // a compensated off-screen tick (stride/stagger) is sub-stepped, never clipped
     let rem = dt;
     while (rem > 1e-5) {
@@ -8638,7 +8640,7 @@
       const moved = Math.hypot(ped.pos.x - _px0, ped.pos.z - _pz0);
       if (moved < m.speed * dt * 0.4) {
         ped._stuck = (ped._stuck || 0) + dt;
-        if (ped._stuck > 0.45 && !(CBZ.pedNav && CBZ.pedNav.owns(ped))) {
+        if (ped._stuck > (CBZ.pedNav && CBZ.pedNav.owns(ped) ? 5 : 0.45)) {          // (the long way round is no reason to stand for two minutes)
           ped._stuck = 0;
           const held = !!(CBZ.boardingHolds && CBZ.boardingHolds(ped));
           if (ped.state === "fight") {
