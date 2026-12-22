@@ -310,6 +310,13 @@
     return { stores: rows.length, owed: owed, trib: trib, trouble: trouble, rows: rows };
   };
 
+  // the line on a keeper's card
+  CBZ.cityRacketNote = function (lot) {
+    const r = on() ? state.get(lot) : null;
+    if (!r || !r.gang) return "";
+    return isPlayerSide(r.gang) ? (r.owed > 0 ? "pays you, " + money(r.owed) + " waiting" : "pays you") : "pays the " + sideName(r.gang);
+  };
+
   // turf.js's zone recompute calls this (feature-detected there): protected
   // stores inside the zone count toward district control like turf lots do —
   // extorting a block's stores IS taking the block, which is the owner's
@@ -706,7 +713,7 @@
         gp.hostility = Math.min(5, (gp.hostility || 0) + 1.5);
         rec.reclaim = 2;                                    // they WILL come back for it
         if (pa) sendHunters(gp, pa, door.x, door.z, 2);
-        news("The " + gp.name + " just lost " + storeName(lot) + " — " + (mySide === "player" ? "a new player is" : "the " + sideName(mySide) + " are") + " collecting on that block.");
+        news("The " + gp.name + " just lost " + storeName(lot) + " — " + (mySide === "player" ? "somebody new is" : "the " + sideName(mySide) + " are") + " collecting on that block.");
       }
     }
   }
