@@ -2293,7 +2293,7 @@
   function toArch() {
     const G = gateway();
     GUEST.phase = "gate"; GUEST.t = 0;
-    walkHouse(GUEST.ped, { x: G.stand.x, y: 0, z: G.stand.z, pts: approach(GUEST.ped.pos) }, { fixed: true, tag: "guest:gate", done: function () { if (GUEST.phase === "gate") { GUEST.phase = "check"; GUEST.t = 0; gateLine(GUEST.ped); } } });
+    walkHouse(GUEST.ped, { x: G.stand.x, y: 0, z: G.stand.z, pts: approach(GUEST.ped.pos) }, { fixed: true, tag: "guest:gate", done: function () { if (GUEST.phase === "gate" && !GUEST.ped.dead && !inCustody(GUEST.ped)) { GUEST.phase = "check"; GUEST.t = 0; gateLine(GUEST.ped); } } });
   }
   // the officer nearest the arch says it; the arch's own lamp is protection.js's
   function gateLine(p) {
@@ -2310,7 +2310,7 @@
     if (inRoom(p)) { GUEST.phase = "wait"; return; }              // the Chief at his place by the wall: he is in the room already
     const to = { x: s.x, y: rec.floorY, z: s.z };
     walkHouse(p, to, { tag: "guest", done: function (ok) {
-      if (GUEST.ped !== p || GUEST.phase !== "walk") return;
+      if (GUEST.ped !== p || GUEST.phase !== "walk" || p.dead || inCustody(p)) return;     // killed or taken: tickGuests has it
       if (!ok && !(Math.abs((p.pos.y || 0) - rec.floorY) < 1 && Math.hypot(p.pos.x - to.x, p.pos.z - to.z) < 4)) { turnBack("gone"); return; }
       GUEST.phase = "wait"; GUEST.t = 0;
       MT().place(GUEST.v, "waiting");
@@ -2471,7 +2471,7 @@
       if (GUEST.t < 3.2) return;
       const G = gateway();
       GUEST.phase = "arch"; GUEST.t = 0;
-      walkHouse(p, { x: G.inn.x, y: 0, z: G.inn.z, pts: [{ x: G.arch.x, z: G.arch.z, y: 0 }, { x: G.inn.x, z: G.inn.z, y: 0 }] }, { fixed: true, tag: "guest:arch", done: function () { if (GUEST.phase === "arch") toOffice(); } });
+      walkHouse(p, { x: G.inn.x, y: 0, z: G.inn.z, pts: [{ x: G.arch.x, z: G.arch.z, y: 0 }, { x: G.inn.x, z: G.inn.z, y: 0 }] }, { fixed: true, tag: "guest:arch", done: function () { if (GUEST.phase === "arch" && !GUEST.ped.dead && !inCustody(GUEST.ped)) toOffice(); } });
       return;
     }
     if (GUEST.phase === "wait") {
