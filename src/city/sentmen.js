@@ -15,7 +15,11 @@
    is, who the man is, and what you ask. Then his men go. A TEAM is one record:
 
      forming   they get their things, at their own building
-     drive     by road (systems/roadgraph.js), at a car's speed
+     drive     by road (systems/roadgraph.js), at a car's speed. When their
+               building is at the other end of the country (6 km from the one
+               station downtown to the Capitol: 400 s, seen in the page
+               2026-12-22), the car of theirs that is nearest gets the call:
+               it is LONG metres of road away from him
      there     they get out where he is, or where he lives. He is found, or not
                (city/manhunt.js), and it is an arrest (city/custody.js) or a
                killing (city/orders.js) like any other
@@ -51,7 +55,8 @@
   };
   const SEATS = ["driver", "shotgun", "rearR", "rearL"];
   const NEAR = 175, FAR = 240;        // m from you: a car with men in it / a row of numbers again
-  const VMAX = 15;                    // m/s: they are in a hurry, in town
+  const VMAX = 17;                    // m/s: they are in a hurry, in town
+  const LONG = 1300;                  // m of road: the most a car is sent for
   const OUT = [], DEAD = [];          // teams on their way; people killed where you were not, whose bodies lie there
   let CLOCK = 0, SEQ = 0, saved = null;
 
@@ -78,7 +83,8 @@
   // ================================================================
   //  WHERE HE IS
   // ================================================================
-  function site(id) { const L = CBZ.govComplexes || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === id) { const s = L[i], q = s.gate || (isFinite(s.cx) ? { x: s.cx, z: s.cz } : null); return q ? { x: q.x, y: 0, z: q.z } : null; } return null; }
+  // the Capitol, the residence: where he comes out, and the room he sits in
+  function site(id) { const L = CBZ.govComplexes || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === id) { const s = L[i], q = s.gate || (isFinite(s.cx) ? { x: s.cx, z: s.cz } : null); return q ? { x: q.x, y: 0, z: q.z, inn: s.seatPoint ? { x: s.seatPoint.x, y: s.seatPoint.y || 0, z: s.seatPoint.z } : null } : null; } return null; }
   function doorOf(lot) { const d = lot && lot.building && lot.building.door; return d && isFinite(d.x) ? { x: d.x + (d.nx || 0) * 1.6, y: 0, z: d.z + (d.nz || 0) * 1.6, inn: d.nx || d.nz ? { x: d.x - d.nx * 1.8, y: 0, z: d.z - d.nz * 1.8 } : null } : lot && isFinite(lot.cx) ? { x: lot.cx, y: 0, z: lot.cz } : null; }
   // the same door every time: his address is as fixed as his name
   function homeOf(P) {
@@ -184,7 +190,7 @@
     if (!from || !w) return null;
     const T = TEAM[inst] || TEAM.police;
     const q = { id: ++SEQ, P: P, verb: verb, inst: inst, role: o.role || null, rec: o.rec || null, act: o.act !== false, state: "forming", t: 0, wait: o.wait != null ? o.wait : 8 + h01("form:" + P.id + day()) * 9,
-      n: T.n, x: from.x, z: from.z, from: from, to: { x: w.x, y: w.y || 0, z: w.z, what: w.what }, path: null, s: 0, v: 0, car: null, men: [], body: w.body || null, job: null,
+      n: T.n, x: from.x, z: from.z, from: from, to: { x: w.x, y: w.y || 0, z: w.z, what: w.what, inn: w.inn || null }, path: null, s: 0, v: 0, car: null, men: [], body: w.body || null, job: null,
       warned: false, result: null, held: null, blockT: 0, slowT: 0, hp: null, said: {} };
     OUT.push(q); keep();
     emit("sent-men", { phase: "sent", id: q.id, name: P.name, verb: verb, inst: inst });
@@ -265,7 +271,11 @@
     if (o.body && !o.body.dead && !o.body._gone) return o.body;
     if (o.result || o.held || o.warned || dYou(o.to) > 150) return null;
     const at = [o.to, o.to.inn].filter(function (q) { return q && unseen(q, 6); })[0];
-    return at ? (o.body = bodyAt(o.P, at)) : null;
+    if (!at) return null;
+    const b = o.body = bodyAt(o.P, at);
+    // from inside she comes out of the door on her own feet
+    if (b && at === o.to.inn) { b.controlled = false; b.staffPost = null; b.finalGoal = { x: o.to.x, z: o.to.z }; b.path = null; b.state = "walk"; b.pause = 0; if (b.target && b.target.set) b.target.set(o.to.x, 0, o.to.z); }
+    return b;
   }
   function alive(o) { let n = 0; for (let i = 0; i < o.men.length; i++) if (o.men[i] && !o.men[i].dead) n++; return n; }
 
@@ -290,7 +300,7 @@
   function setOut(o) {
     const w = whereIs(o.P);
     if (w) { o.to = { x: w.x, y: w.y || 0, z: w.z, what: w.what, inn: w.inn || null }; o.body = w.body || null; }
-    o.path = route(o.from, o.to); o.s = 0; o.v = 0; o.t = 0; o.state = "drive";
+    o.path = route(o.from, o.to); o.s = Math.max(0, o.path.len - LONG); o.v = o.s > 0 ? VMAX * 0.6 : 0; o.t = 0; o.state = "drive";
     keep();
   }
   function drive(o, dt, at) {
@@ -309,7 +319,8 @@
       if (o.blockT > 5) say(o, "block", "Get that out of the road!");
       if (o.blockT > 16) { o.blockT = 0; if (o.state === "drive" && hyp(q.x, q.z, o.to.x, o.to.z) < 140) { arrive(o); return; } if (o.state === "drive") { o.result = "blocked"; tell(o, "blocked", "The road to " + surname(o.P) + " is blocked. They're turning back."); turn(o); return; } }
     } else o.blockT = 0;
-    if (o.s < o.path.len - 0.8) return;
+    // (on the way back it is out of your sight and out of this story after LONG metres)
+    if (o.s < (o.state === "back" ? Math.min(o.path.len, LONG) : o.path.len) - 0.8) return;
     if (o.state === "drive") arrive(o); else home(o);
   }
   function say(o, k, line) { if (o.said["say" + k]) return; o.said["say" + k] = true; const p = o.men[0]; if (p && !p.dead && CBZ.citySay) safe(function () { CBZ.citySay(p, line, null, 2.4); }); }
@@ -541,7 +552,7 @@
   CBZ.sentMen = {
     ask: ask, answer: function (role, id, verb) { const m = Meet(); return answer(role, m && m.who ? m.who(id) : null, verb); }, names: names, send: send, fetch: fetch, callOff: callOff, warn: warn, whereIs: whereIs,
     heads: function () { return Object.assign({}, HEADS); }, chance: chance, book: book,
-    out: function (role) { return OUT.filter(function (o) { return !role || o.role === role; }).map(function (o) { return { id: o.id, pid: o.P.id, name: o.P.name, verb: o.verb, inst: o.inst, role: o.role, state: o.state, result: o.result, x: o.x, z: o.z, left: o.path ? Math.round(o.path.len - o.s) : null, men: o.men.length || o.n, real: !!o.car, warned: o.warned }; }); },
+    out: function (role) { return OUT.filter(function (o) { return !role || o.role === role; }).map(function (o) { return { id: o.id, pid: o.P.id, name: o.P.name, verb: o.verb, inst: o.inst, role: o.role, state: o.state, result: o.result, x: o.x, z: o.z, left: o.path ? Math.round((o.state === "back" ? Math.min(o.path.len, LONG) : o.path.len) - o.s) : null, len: o.path ? Math.round(o.path.len) : null, v: +(o.v || 0).toFixed(1), body: o.body && !o.body.dead ? { x: Math.round(o.body.pos.x), z: Math.round(o.body.pos.z) } : null, men: o.men.length || o.n, real: !!o.car, warned: o.warned }; }); },
     audit: function () { return { out: this.out(), dead: DEAD.length, orders: book().length }; },
     _out: OUT, _dead: DEAD,
   };

@@ -100,7 +100,7 @@ console.log("B. far from you");
   W.secs(2); ok(!W.acts.length && S.out()[0].state === "forming", "two seconds later nothing has happened to her");
   ok(W.until(() => S.out()[0].state === "drive", 30), "they set out"); const len = S._out[0].path.len, t0 = W.clock;
   ok(len > 300, "by road, " + len.toFixed(0) + " m from the station to the Capitol"); let real = false;
-  W.until(() => { real = real || S.out()[0].real; return S.out()[0].state !== "drive"; }, 200); const t1 = W.clock - t0; ok(t1 > len / 16 && t1 < len / 6, "it takes " + t1.toFixed(0) + " s"); ok(!real && W.cars.length === 0, "nobody is near: no car, no people, a few sums");
+  W.until(() => { real = real || S.out()[0].real; return S.out()[0].state !== "drive"; }, 200); const t1 = W.clock - t0; ok(t1 > len / 18 && t1 < len / 6, "it takes " + t1.toFixed(0) + " s"); ok(!real && W.cars.length === 0, "nobody is near: no car, no people, a few sums");
   W.until(() => W.acts.length, 60); ok(W.acts.length === 1 && W.acts[0].verb === "arrest" && W.acts[0].by === "police", "she is taken there, and only then does the country hear of it");
   ok(!W.CBZ.custody.held().length, "she is not in a cell yet: she is in the car"); ok(W.until(() => W.CBZ.custody.held().length, 200), "she is in a cell when the car is back");
   ok(W.sms.join(" | ") === "They're at the Capitol. | We have her. She's in the car. | Ortiz is in a cell at the precinct.", "you are told: " + W.sms.join(" | ")); ok(S.book()[0].how === "detained" && !S.out().length, "and it is written down how it ended");
@@ -109,6 +109,13 @@ console.log("B. far from you");
   // a gang boss has men at his door: over many days both ends happen, and the team can be lost
   let held = 0, not = 0, silent = 0; for (let d = 1; d < 40; d++) { const W = world(); W.day = d; W.P.pos.set(440, 0, 440); W.S.ask("police", "gang:g1", "detain"); W.until(() => !W.S.out().length, 400); const how = (W.S.book()[0] || {}).how; how === "detained" ? held++ : how === "silent" ? silent++ : not++; }
   ok(held > 8 && not + silent > 8 && silent > 1 && silent < 14, "a boss with men at the door, 39 days: taken " + held + ", not there " + not + ", the team never answered again " + silent);
+}
+{
+  // the only station at the other end of the country
+  const W = world(), S = W.S; W.CBZ.cityPoliceStation = () => ({ x: 480, z: 480 }); W.CBZ.govComplexes[1].gate = { x: -480, z: -478 }; W.CBZ.govComplexes[1].seatPoint = { x: -480, z: -452 }; for (const r of W.CBZ.city.arena.roads) r.len = 1000; W.P.pos.set(480, 0, -480);
+  S.ask("police", "sen:s1", "detain"); W.until(() => S.out()[0].state === "drive", 30); const o = S._out[0], t0 = W.clock; ok(o.path.len > 1500 && S.out()[0].left <= 1301, "the station is " + o.path.len.toFixed(0) + " m away by road: the nearest car gets the call, " + S.out()[0].left + " m off"); W.until(() => S.out()[0].state === "there", 200); ok(W.clock - t0 < 110, "it is there in " + (W.clock - t0).toFixed(0) + " s"); W.until(() => !S.out().length, 300); ok(!S.out().length, "and the whole thing is over after " + W.clock.toFixed(0) + " s");
+  // you stand before the building and look: she does not appear out of nothing, she comes out
+  const Y = world(); Y.CBZ.govComplexes[1].seatPoint = { x: 0, z: -360 }; Y.P.pos.set(20, 0, -300); Y.CBZ.leave.unseen = (p) => p.z < -340; Y.S.ask("police", "sen:s1", "detain"); Y.secs(3); const her = Y.peds.find((p) => p.name === "Lena Ortiz"); ok(!!her && her.pos.z < -340 && her.finalGoal && her.finalGoal.z === -330, "you stand at the door and look: she is inside, and on her way out");
 }
 console.log("C. a killing where you are not");
 {
