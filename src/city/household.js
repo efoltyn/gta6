@@ -14,8 +14,9 @@
    in): its own windows, its own dark. The corridor, the lobby, the laundry and
    the shop below keep their lights.
    A roll of the house and the night. They go to bed between nine and half
-   past twelve, one in twelve sits up till past two, and they are up again
-   between half past five and half past seven. No list, no bodies: the fit-out
+   past twelve, one in twelve sits up till past two, one in twenty-five
+   does not sleep at all, and they are up again between half past five and half
+   past seven. No list, no bodies: the fit-out
    (city/fitout_house.js) puts the person it finds here on the sofa or in the
    bed when you come near, and systems/nightsight.js asks the same people
    whether the light is on when you stand in the room.
@@ -38,7 +39,7 @@
   function night() { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }        // (turns at six in the morning: one night is one number)
   const IN = 0.8, IN_DAY = 0.55;
   function roll(x, z, k) { return h01(Math.round(x), Math.round(z), k + night() * 7.31); }
-  function bedtime(x, z) { return roll(x, z, 2) < 0.08 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }
+  function bedtime(x, z) { const r = roll(x, z, 2); return r < 0.04 ? 40 : r < 0.12 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }      // (40: not tonight)
   function rises(x, z) { return 5.5 + 2 * h01(Math.round(x), Math.round(z), 4); }
   function abed(x, z, h) { const t = h < 12 ? h + 24 : h; return t >= bedtime(x, z) && !(h < 12 && h >= rises(x, z)); }
   function home(x, z, h) { if (h == null) h = hour(); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
