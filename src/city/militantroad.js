@@ -468,7 +468,7 @@
     else if (g.state === "home") { g.x = c.x; g.z = c.z; }
     else { const q = g.state === "cut" ? g.cut : g.state === "back" ? (g.next === "block" && g.block || c) : { x: g.sx, z: g.sz }, d = Math.hypot(q.x - g.x, q.z - g.z), v = g.state === "back" ? 13 : 19; if (d > 6) { g.h = Math.atan2(q.x - g.x, q.z - g.z); g.x += Math.sin(g.h) * Math.min(d, v * dt); g.z += Math.cos(g.h) * Math.min(d, v * dt); } else if (g.state === "back") { g.state = g.next || "home"; g.next = null; } else if (g.state === "cut" && (g.t += dt) > 150) { g.state = "back"; } else if (g.state === "raid" || g.state === "hunt" || g.state === "seek") { if ((g.t += dt) > 60) calm(g); } }
     const d = dist(P, g);
-    if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > 240 && d < NEAR() || unseen(g.x, g.z)) realise(g); }
+    if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > NEAR() * 0.72 || unseen(g.x, g.z)) realise(g); }
     else if (g.real && d > FAR() && g.trucks.every(function (t) { return !t.car || dist(P, t.car.pos) > FAR() - 40 && unseen(t.car.pos.x, t.car.pos.z); })) { fold(g); return; }
     if (!g.real) return;
 
@@ -541,5 +541,5 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.97, tick);
 
   CBZ.militantRoad = { groups: GR, hostile: hostile, pay: pay, gunFor: gunFor, fold: fold, record: record, restore: restore, state: function (g) { return { id: g.id, state: g.state, real: g.real, x: Math.round(g.x), z: Math.round(g.z), men: g.trucks.reduce(function (n, t) { return n + (t.alive ? t.men : 0); }, 0), trucks: g.trucks.filter(function (t) { return t.alive; }).length, foe: !!g.foe, grudge: g.c.grudge || 0 }; },
-    _t: { step: step, tick: tick, slot: slot, plan: plan, routeOf: routeOf, blockOf: blockOf, start: start, realise: realise, tollStep: tollStep, huntStep: huntStep, call: call } };
+    _t: { near: NEAR, step: step, tick: tick, slot: slot, plan: plan, routeOf: routeOf, blockOf: blockOf, start: start, realise: realise, tollStep: tollStep, huntStep: huntStep, call: call } };
 })();
