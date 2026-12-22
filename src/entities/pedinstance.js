@@ -1401,10 +1401,46 @@
       o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
       o.matrixWorldNeedsUpdate = false;
       if (o.isMesh) _parts.push(o);
+      if (rig.q) rig.q.push(o);
       const ch = o.children;
       for (let i = 0; i < ch.length; i++) st.push(ch[i]);
     }
     placeRig(rig);
+    if (rig.q) {
+      // (his parts came off the stack in the order the nodes did)
+      let k = 0; const N = rig.q, Q = rig.qr;
+      Q.length = N.length;
+      for (let i = 0; i < N.length; i++) Q[i] = N[i].isMesh ? _parts[k++] : undefined;
+      rig.qAt = rig.selfDrawn ? -1 : stamp;
+    }
+  }
+  /* A MAN WALKING ALONG IS THE SAME MAN: seventeen joints of a body move, and
+     its other thirty nodes hang off them as they did a moment ago, in the same
+     clothes. Between full walks (every sixteenth frame, or at once when anything
+     of his is swapped: _tierN) only the joints are worked out again and the
+     world matrices run down the list the last walk left. The disaster crowd
+     only: whatever else may appear on a body between two
+     frames (a gun, a wound, a missing arm) is somebody else's. */
+  const QUICK = 16, QUICK_DEAD = 6;                           // (a body may be given a wound or a mark: he is looked over twice as often)
+  function jointsOf(ch) {
+    const P = ch.parts, L = ch.low || {}, S = new Set([ch.model, ch.body, ch.neck, ch._pelv]);
+    for (const k of ["la", "ra", "ll", "rl"]) { S.add(P[k]); S.add(L[k]); if (P[k] && P[k].userData.foot) S.add(P[k].userData.foot); }
+    return S;
+  }
+  function quickWalk(rig, ch) {
+    const N = rig.q, Q = rig.qr, J = rig.joints || (rig.joints = jointsOf(ch)), face = ch.faceRest && ch.faceRest.near && !ch.faceRest.mid;
+    for (let i = 0; i < N.length; i++) { const r = Q[i]; if (r && (r.dead || r.slot < 0 || r.parked || !r.pool.mesh)) return false; if (N[i].visible === false) return false; }
+    for (let i = 0; i < N.length; i++) {
+      const o = N[i];
+      if (o.matrixAutoUpdate && (J.has(o) || face)) o.updateMatrix();         // (a face big enough to see lives between walks)
+      o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); o.matrixWorldNeedsUpdate = false;
+      const r = Q[i];
+      if (!r) continue;
+      putInstance(r.pool.mesh.instanceMatrix.array, r.slot << 4, o.matrixWorld.elements, r);
+      r.pool.mDirty = true; r.pool.live++; r.stamp = stamp;
+    }
+    rig.clean = stamp;
+    return true;
   }
 
   /* ---- A BODY IS DRAWN WHOLE, BY ONE MECHANISM, OR NOT BY THIS FILE ------
@@ -1744,7 +1780,11 @@
       g.matrixWorldNeedsUpdate = false;
       r.parked = false;
       const bt0 = isFresh ? performance.now() : 0;
-      walk(r, g);
+      const calm = a._poseHeld != null && a.char;
+      if (!(calm && r.q && r.qAt > 0 && stamp - r.qAt < (a.dead ? QUICK_DEAD : QUICK) && r._tierN === tierN && !isFresh && quickWalk(r, a.char))) {
+        if (calm) { r.q = r.q || []; r.qr = r.qr || []; r.q.length = 0; } else r.q = null;
+        walk(r, g);
+      }
       r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y; r._tierN = tierN;
       if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
       /* MATRIX AUTHORITY: walk() just composed a fresh, correct world matrix
@@ -1828,6 +1868,33 @@
   const _camFr = new THREE.Frustum(), _camPM = new THREE.Matrix4();
   const _pedSph = new THREE.Sphere(), _pedV = new THREE.Vector3();
   let _camFrOn = false;
+  /* HOLES ARE CLOSED UP. A slot somebody left is used again by the next man, but
+     until there is one it is still sent to the GPU, a whole trunk or skull of
+     triangles shrunk to a point: a crowd that had all gone over to their light
+     bodies was drawing a third of its old ones as nothing. When enough of a
+     pool is holes, the men at its end move into them. */
+  function closeUp(p) {
+    const live = p.recs.length, holes = p.free;
+    if (!p.mesh || holes.length < 4 || holes.length * 6 < live) return;
+    const m = p.mesh.instanceMatrix.array, c = p.mesh.instanceColor && p.mesh.instanceColor.array, u = p.uv && p.uv.array;
+    let h = 0;
+    holes.sort((a, b) => a - b);
+    for (let i = 0; i < live; i++) {
+      const rec = p.recs[i], from = rec.slot;
+      if (from < live) continue;
+      const to = holes[h++];
+      if (to === undefined || to >= live) return;            // (a slot nobody accounts for: leave the pool as it is)
+      m.copyWithin(to * 16, from * 16, from * 16 + 16);
+      if (c) c.copyWithin(to * 3, from * 3, from * 3 + 3);
+      if (u) u.copyWithin(to * 4, from * 4, from * 4 + 4);
+      rec.slot = to;
+    }
+    // (what is left over: a hole for everybody who has no slot, and the end of the pool, which is gone)
+    let n = 0;
+    for (; h < holes.length; h++) if (holes[h] < live) holes[n++] = holes[h];
+    holes.length = n; p.next = live;
+    p.mDirty = p.cDirty = p.uDirty = true;
+  }
   function uploadOrRetire(p, key) {
     if (!p.recs.length) {
       if (p.idleAt < 0) {
@@ -1839,6 +1906,7 @@
       return;
     }
     if (p.idleAt >= 0) p.idleAt = -1;
+    if (p.free.length) closeUp(p);
     uploadPool(p);
   }
   function uploadPool(p) {

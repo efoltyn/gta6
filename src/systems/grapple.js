@@ -261,6 +261,11 @@
      way. (He used to spin about his heels, up to two turns a second, stiff as a
      shop dummy: the group's origin is at the feet.) Written outright every
      frame, so nothing winds up. */
+  function flyCheap(a, p) {
+    p.cheap = true;
+    if (CBZ.rigEase && a.char && a.group) CBZ.rigEase(a.char, a.group);         // out of the pose he was hit in
+    if (p.tip == null) { p.tip = 2; p.turn = p.rollA = 0; }
+  }
   function flyPose(a, p, dt) {
     const ch = a.char; if (!ch || !ch.parts || !ch.model) return;
     const s = a._deathSeed || 0, j = (k) => Math.sin(s * k), P = ch.parts, L = ch.low || {};
@@ -554,9 +559,7 @@
     // threw him (this file's hit, a gorilla, a ladder, a wave writing p.air)
     if (p.air && !p.cheap) {
       if (CBZ.ragdollThrow && a.char && CBZ.ragdollThrow(a, p)) { p.air = false; p.vx = p.vy = p.vz = 0; return true; }
-      p.cheap = true;
-      if (CBZ.rigEase && a.char && a.group) CBZ.rigEase(a.char, a.group);       // out of the pose he was hit in
-      if (p.tip == null) { p.tip = 2; p.turn = p.rollA = 0; }
+      flyCheap(a, p);
     }
 
     // ---- A BODY IN ITS COLLAPSE (systems/bodyfall.js) owns its own root:
@@ -1106,9 +1109,24 @@
   //      Runs in any non-escape mode (survival bots, city peds & cops) so every
   //      mode gets the shared knockback / fling / knockdown physics. The grab/
   //      throw verbs above stay survival-only (gated by active()). ----
+  /* WHO IS THROWN FOR REAL, on a phone: the biggest on the screen of all the
+     bodies leaving the ground this frame, decided before any of them does
+     (city/ragdoll.js ragdollLeast). The rest never ask. */
+  const _off = [];
+  function sortFliers() {
+    if (CBZ.deviceClass !== "phone" || !CBZ.ragdollLeast) return;
+    let n = 0;
+    const look = (L) => { if (L) for (let i = 0; i < L.length; i++) { const a = L[i], p = a._phys; if (p && p.air && !p.cheap && a._ragSlot == null && a.char) _off[n++] = a; } };
+    look(CBZ.bots); look((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds); look(CBZ.cityCops); look(CBZ.cityMedics);
+    if (!n) return;
+    const least = CBZ.ragdollLeast(_off, n);
+    if (least > 0) for (let i = 0; i < n; i++) if (CBZ.ragdollEye(_off[i].char) < least) flyCheap(_off[i], _off[i]._phys);
+    for (let i = 0; i < n; i++) _off[i] = null;
+  }
   CBZ.onUpdate(24, function (dt) {
     if (CBZ.game.mode === "escape") return;
     physFrame++;
+    sortFliers();
 
     for (const b of CBZ.bots) { ensureFall(b); step(b, dt); }
     // THE PHONE POOL (city/peds.js near list): the bodies inside the drawn

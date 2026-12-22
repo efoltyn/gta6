@@ -216,7 +216,7 @@
          cannot lift its own foot), so nothing snaps from one frame to the next;
          what they leave is taken by the whole body, a few centimetres up.
      Six floor queries a frame, for the second or two he is falling. */
-  const FIT_EYE = 12;
+  const FIT_EYE = 14;
   let _fT = null;
   const _fd = { toe: 0.18, heel: 0.08, sole: 0.07, fore: 0.035, arm: 0.045, shin: 0.05, thigh: 0.07, front: 0.12, rear: 0.12, wide: 0.19 };
   /* only the bones that are read: a whole body is a hundred nodes, most of them

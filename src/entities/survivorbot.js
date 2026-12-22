@@ -74,10 +74,29 @@
     return d * d;
   }
 
+  /* WHAT OF HIM THROWS A SHADOW: the trunk, the limbs, the skull and the hair.
+     His eyelids did, and his toes and his collar, each of them drawn a second
+     time into the sun's map for a shadow inside another shadow. */
+  function casts(ch, o) {
+    if (o === ch.head || o.userData.hairStyle) return true;
+    for (let p = o; p; p = p.parent) if (p === ch.neck || p === ch.parts.ll.userData.foot || p === ch.parts.rl.userData.foot || /hand/i.test(p.name)) return false;
+    const g = o.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    return g.boundingSphere.radius * (o.scale.x || 1) > 0.1;
+  }
+  /* A phone's sun map is small and so are its people: past the size at which a
+     body goes over to its light parts (character.js _autoLod) nobody sees whose
+     shadow it was. (The same size, so that one crowd is not two sets of pools.) */
+  const PHONE = CBZ.deviceClass === "phone";
+  function shadowSeen(b) {
+    if (!PHONE || !CBZ.rigEyePx) return true;
+    const px = CBZ.rigEyePx(b.char);
+    return px > (b._rigSlot.shadowOn ? 18 : 20);
+  }
   function setRigShadow(slot, on) {
     if (!slot || slot.shadowOn === on) return;
     slot.shadowOn = on;
-    const ms = slot.meshes;
+    const ms = slot.casters;
     for (let i = 0; i < ms.length; i++) ms[i].castShadow = on;
   }
 
@@ -100,9 +119,10 @@
     let slot = shelf && shelf.pop();
     if (!slot) {
       const ch = makeCharacter(b._spec);
+      if (ch.bakeLight) ch.bakeLight();
       const meshes = [];
       ch.group.traverse(function (o) { if (o.isMesh) { o.castShadow = false; meshes.push(o); } });
-      slot = { ch: ch, meshes: meshes, shadowOn: false };
+      slot = { ch: ch, meshes: meshes, casters: meshes.filter((o) => casts(ch, o)), shadowOn: false };
     }
     const g = slot.ch.group;
     g.position.copy(b.pos); g.rotation.set(0, b.group.rotation.y, 0); g.visible = true;
@@ -134,8 +154,9 @@
   /* HOW OFTEN A BODY IS RE-POSED: by how tall his head is on the screen that
      last drew him (systems/facial.js measures it, whichever camera that was).
      Off the screen he keeps the pose he had and picks his stride up again. */
+  const SHARE_FLAT = CBZ.deviceClass === "phone" ? 44 : 26, SHARE_ANY = 14;                       // heads this tall and under may walk a borrowed walk (gait.js share)
   function poseStride(b) {
-    const px = CBZ.rigHeadPx ? CBZ.rigHeadPx(b.char) : 99;
+    const px = CBZ.rigEyePx ? CBZ.rigEyePx(b.char) : 99;      // (as big as he is to the eye)
     return px >= 13 ? 1 : px >= 8 ? 2 : px >= 5 ? 3 : px > 0 ? 5 : 12;
   }
   CBZ.ensureSurvivorBotRig = function (b) { return b && b._rigSlot; };
@@ -538,6 +559,9 @@
     }
     crowdReset();
     for (let i = 0; i < CBZ.bots.length; i++) joinBrain(CBZ.bots[i]);
+    // one spare body of every build among them practises the walks (gait.js practise)
+    if (CBZ.gait && CBZ.gait.practise) for (let i = 0; i < CBZ.bots.length; i++) if (CBZ.gait.shareKey(CBZ.bots[i].char)) CBZ.gait.practise(makeCharacter(CBZ.bots[i]._spec));
+    CBZ.crowdReady(350);
   };
 
   /* WHAT THE CROWD'S SCHEDULE IS DOING. Both numbers are match state that no
@@ -1516,7 +1540,16 @@
     if (CBZ.bodyNet) CBZ.bodyNet.settle(b);
     if (CBZ.collide) CBZ.collide(b.pos, BOT_RADIUS, b.pos.y + 0.42, b.pos.y + 1.7);
     b.pos.y = CBZ.surv ? easeFeet(b.pos.y, standY(b), dt) : 0;
-    if (animate && b.char) animChar(b.char, m.gs, Math.min(b._poseDt, 0.1));
+    if (animate && b.char) {
+      // (small on the screen: a walk somebody else has just worked out will do, gait.js share)
+      if (CBZ.gait && CBZ.gait.share) {
+        // on the flat another man's step is his to a centimetre or two; on a slope his feet have their own ground to find
+        const y = b.pos.y, went = Math.abs(b._shX - b.pos.x) + Math.abs(b._shZ - b.pos.z), px = CBZ.rigEyePx ? CBZ.rigEyePx(b.char) : 99;
+        if (went > 0.4 || b._shX == null) { b._flat = b._shX != null && Math.abs(y - b._shY) < 0.03 * went; b._shX = b.pos.x; b._shY = y; b._shZ = b.pos.z; }
+        CBZ.gait.share(b.char, m.gs, Math.min(b._poseDt, 0.1), px < (b._flat ? SHARE_FLAT : SHARE_ANY));
+      }
+      else animChar(b.char, m.gs, Math.min(b._poseDt, 0.1));
+    }
   }
 
   /* ---- IN THE WATER, OFF THE BOTTOM ---------------------------------------
@@ -1659,6 +1692,7 @@
     }
     corpseN = 0; oldestT = -1; oldestB = null;
     // the crowd's morale on the sim clock, 4 Hz (shock decay, recount, latch)
+    if (CBZ.gait && CBZ.gait.practiseStep) CBZ.gait.practiseStep(6);
     if (BR) { moraleAcc += dt; if (moraleAcc >= 0.25) { BR.morale.tick(moraleAcc); moraleAcc = 0; } }
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i];
@@ -1670,7 +1704,7 @@
         if (b.tag) b.tag.visible = false;
         b.deadT = (b.deadT || 0) + dt;
         const cdx0 = b.pos.x - camx, cdz0 = b.pos.z - camz, cd2 = cdx0 * cdx0 + cdz0 * cdz0;
-        if (b._rigSlot) setRigShadow(b._rigSlot, !b.culled && shD2 > 0 && cd2 < shD2);
+        if (b._rigSlot) setRigShadow(b._rigSlot, !b.culled && shD2 > 0 && cd2 < shD2 && shadowSeen(b));
         /* THE BODY DOESN'T VANISH WHILE YOU'RE LOOKING AT IT (SURV_CORPSE_LINGER).
            Every corpse used to be deleted at a flat 6 seconds, wherever it was
            — which is long enough to see someone die and nowhere near long
@@ -1712,7 +1746,7 @@
       const dx = b.pos.x - camx, dz = b.pos.z - camz;
       const dist2 = dx * dx + dz * dz;
       if (b.tag) b.tag.visible = false;                  // identity stays in interaction UI, not over the head
-      if (b._rigSlot) setRigShadow(b._rigSlot, shD2 > 0 && dist2 < shD2);
+      if (b._rigSlot) setRigShadow(b._rigSlot, shD2 > 0 && dist2 < shD2 && shadowSeen(b));
       if (CBZ.body && CBZ.body.busy(b)) { if (b._mv) MV.reset(b._mv, b.pos); continue; }   // thrown / knocked down / held → body owns it
       /* ABOARD A BOAT. world/sea_craft.js owns this body's position and pose
          while it is sitting in a hull — a wander leg here walks it off the
@@ -1746,6 +1780,61 @@
       b._poseHeld = !near;                              // pedinstance.js: only his place changed
     }
   });
+
+  /* THE WALKS ARE PRACTISED BEFORE THE MATCH, by a man and a woman nobody sees,
+     while the title is up: a few milliseconds of every second of it. Without
+     them the first seconds of a match are the dearest (nobody knows a walk he
+     could lend) and those are the ones with everybody in the picture. */
+  let _titleT = 0;
+  /* ..AND THEN PEOPLE FALL, for the browser's sake: code it has never run is
+     code it is still compiling, and that was the first second and a half of the
+     first blast. They are real survivors, made as survivors are made (it
+     compiles for the very shape of thing it is handed, and starts again when it
+     is handed another), in no scene and on no list; some of them live and get
+     up, some do not. */
+  const cast = []; let _reh = 0, _rehN = 0, _rehA = null;
+  const REHEARSALS = 12;
+  function rehearseFall() {
+    const B = CBZ.body;
+    if (!CBZ.ragdollRehearse || !B || !B.step || _reh >= REHEARSALS) return false;
+    try {
+      if (!_rehA) {
+        const c = CBZ.camera && CBZ.camera.position;
+        let n = 11 + _reh * 97; const r = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
+        if (cast.length < 4) cast.push(makeBot(c ? c.x + 40 : 0, c ? c.z + 40 : 0, r, null));
+        const b = _rehA = cast[_reh % cast.length], an = _reh * 2.4;
+        b.dead = (_reh & 2) > 0; b._bf = null; if (b.char.fall) { b.char.fall.on = false; b.char.fall.phase = ""; }
+        b.group.rotation.set(0, _reh, 0); b.pos.y = 0; _rehN = 0;
+        const p = B.phys(b); p.down = b.dead ? 9999 : 1;
+        if (_reh & 1) Object.assign(p, { air: true, vx: Math.cos(an) * 4, vy: 5, vz: Math.sin(an) * 4, tip: null, cheap: false }), p.cheap = true, p.tip = 2, p.turn = p.rollA = 0;
+      }
+      let done = ++_rehN > 30;
+      if (!(_reh & 1)) done = CBZ.ragdollRehearse(_rehA, 12, 1 / 30) || done;
+      else for (let i = 0; i < 12; i++) B.step(_rehA, 1 / 30);
+      if (done || ((_reh & 1) && _rehN > 9)) { if (CBZ.ragdollDrop) CBZ.ragdollDrop(_rehA); if (CBZ.bodyFall && CBZ.bodyFall.clear) CBZ.bodyFall.clear(_rehA); _rehA = null; if (++_reh >= REHEARSALS) { for (const b of cast) if (b._rigSlot) disposeRigChar(b._rigSlot.ch); cast.length = 0; } }
+      return true;
+    } catch (e) { _reh = REHEARSALS; return false; }
+  }
+  if (CBZ.onAlways) CBZ.onAlways(87, function () {
+    const st = CBZ.game && CBZ.game.state;
+    if (st === "playing" || _titleT < 0) return;
+    if (_titleT < 40) { _titleT++; return; }                   // (the page is still putting itself together)
+    prepare();
+  });
+  // somebody who goes straight through the title has the rest of it while the match loads
+  CBZ.crowdReady = function (ms) {
+    if (_titleT < 0 || !CBZ.gait || !CBZ.gait.practise) return;
+    _titleT = Math.max(40, _titleT);
+    for (const t0 = performance.now(); _titleT >= 0 && performance.now() - t0 < ms;) prepare();
+  };
+  function prepare() {
+    if (!CBZ.gait || !CBZ.gait.practise) return;
+    _titleT++;
+    if (_titleT === 41 || _titleT === 42) { CBZ.gait.practise(makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xc08a5a, hair: 0x221a14 })); return; }
+    // the falls first: the first blast has nobody to borrow one from
+    if (rehearseFall()) return;
+    if (!CBZ.gait.practiseStep(24)) _titleT = -1;
+  }
 
   // ---- O(n) spatial-grid separation (order 26: prison actorcollide @25 gated off) ----
   // Uses the shared alloc-free grid (CBZ.makeGrid) — no per-frame Map/strings.

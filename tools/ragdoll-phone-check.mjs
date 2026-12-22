@@ -12,7 +12,7 @@ import vm from "node:vm";
 import { loadVerbsVM } from "./lib/verbs-vm.mjs";
 let fails = 0;
 const ok = (c, t) => { if (!c) fails++; console.log((c ? "ok   " : "FAIL ") + t); };
-const LIMIT = 5, N = 30;
+const LIMIT = 3, N = 30;
 // the solver's own clock, so that this machine's load is not part of the answer
 let tick = 0;                                                // ms every look at the clock costs
 function page(device) {

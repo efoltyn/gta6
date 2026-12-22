@@ -38,7 +38,7 @@
   // bodies solving at once (what one costs: tools/ragdoll-settle-check.mjs prints
   // it; a settled one costs nothing). The ceiling is for a mass-casualty second.
   const PHONE = CBZ.deviceClass === "phone";
-  const PHONE_SOLVE = 5;
+  const PHONE_SOLVE = 3;
   function MAX_ACTIVE() {
     // A SPECTATOR PAGE IS NOT THE CITY. games/battle.html watches two armies
     // from a flying camera: whole ranks go down in the same second and every
@@ -695,8 +695,8 @@
     floorScan(s, dt);
     s.solid = solidNear(s, dt);
     // small steps are for landing: a man in clear air, one who has as good as
-    // stopped, and one whose head is a dozen pixels tall have no use for them
-    const small = CBZ.rigHeadPx && s.ch ? CBZ.rigHeadPx(s.ch) < 12 : false;
+    // stopped, and one whose head is a dozen pixels tall (twenty, on a phone) have no use for them
+    const small = !!s.ch && eye(s.ch) < (PHONE ? 22 : 12);
     const n = 2 * Math.ceil(dt / (s.clear && !s.wet && s.wallT <= 0 ? HAIR : small || s.calm > 0.25 ? HLIE : HMAX) / 2), h = dt / n, h2 = h * h, hh = dt * 0.5, G = GRAV();
     // the current he is in (a river, a flood, the water behind a wave)
     let cux = 0, cuz = 0;
@@ -1198,7 +1198,7 @@
   function toCheap(s) {
     const t = s.ped, g = t.group, ch = s.ch, ph = CBZ.body && CBZ.body.phys ? CBZ.body.phys(t) : t._phys;
     if (s.lies || !ph) { s.asleep = true; restFit(s); return; }
-    const vx = s.v[0], vy = s.v[1], vz = s.v[2], off = s.clear;
+    const vx = s.v[0], vy = s.v[1], vz = s.v[2], off = s.clear || (s.life === 0 && vy > 1);      // (given a place and thrown out of it in one frame: he has not left the pose he was hit in)
     if (!off) { liveHandoff(s, vx, vz); return; }
     writePose(s);
     if (CBZ.rigEase) CBZ.rigEase(ch, g);
@@ -1915,6 +1915,42 @@
      to their own rig where they land, and get up. false = no rig, or out of
      RAGDOLL_RANGE: the caller keeps its cheap flight. */
   function flung(t, ok) { if (ok && t._ragSlot != null) slots[t._ragSlot].flung = true; return ok; }
+  /* THIRTY PEOPLE IN ONE FRAME, FIVE PLACES. Asked one by one, each bigger man
+     took a place from a smaller one who had only just been given it, and most of
+     the worst frame of the match went on bodies nobody was to see solved. So
+     whoever has a list of them asks first (grapple.js): how small may a man be
+     and still have a place? */
+  const _px = [];
+  CBZ.ragdollLeast = function (list, n) {                    // list[0..n): the bodies about to be thrown. 0 = room for them all
+    if (!PHONE) return 0;
+    const cap = MAX_ACTIVE(); let room = cap;
+    _px.length = 0;
+    for (let i = 0; i < slots.length; i++) { const s = slots[i]; if (!s.used || s.asleep) continue; if (s.isPlayer || s.pin) room--; else if (!s.lies) _px.push(eye(s.ch)); }
+    for (let i = 0; i < n; i++) _px.push(eye(list[i].char));
+    if (_px.length <= room) return 0;
+    _px.sort((a, b) => b - a);
+    return room > 0 ? _px[room - 1] : 1e9;
+  };
+  CBZ.ragdollEye = eye;
+  /* THE FIRST BLAST OF A MATCH ran code the browser had never run: for a second
+     and a half it was being compiled while thirty people were in the air, the
+     dearest frames there are. So somebody falls before anybody is looking (the
+     title screen, survivorbot.js): a body in no scene, silent, hurting nobody.
+     Returns true when he is down and done with. */
+  CBZ.ragdollRehearse = function (a, frames, dt) {
+    let s = a._ragSlot != null ? slots[a._ragSlot] : null;
+    if (!s) {
+      if (!start(a, null, null, 1, false, true, true, { vx: 3.4, vy: 5, vz: 4.2 })) return true;
+      s = slots[a._ragSlot]; s.thud = true;
+    }
+    for (let i = 0; i < frames && s.used && s.ped === a && !s.asleep; i++) {
+      waterProbe(s); solve(s, dt);
+      if (s.used && s.ped === a) writePose(s);
+    }
+    if (s.used && s.ped === a && !s.asleep) return false;
+    if (s.used && s.ped === a) releaseSlot(s);
+    return true;
+  };
   CBZ.ragdollThrow = function (target, vel, point) {
     if (!target || !vel) return false;
     return flung(target, start(target, point || null, null, 1, false, !target.dead, true, vel));

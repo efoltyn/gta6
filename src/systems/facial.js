@@ -55,6 +55,8 @@
 
   const HEAD_M = 0.24;                              // chin to crown, as drawn
   const NEAR_PX = 7.5, FAR_PX = 6.2;                 // the real head from this tall; the light one under that (hysteresis)
+  // the real head on fewer lines (character.js faceMid), as big as he is to the eye
+  const MID_ON = CBZ.deviceClass === "phone" ? 20 : 16, MID_OFF = MID_ON + 3;
   const LIVE_PX = 14;                               // blinks and gaze every frame from this tall
   const TRACK_DIST = 8;                             // the player is "noticed" inside this
   const SPEAK_RATE = 14;                            // characters per second of a spoken line
@@ -419,20 +421,28 @@
       let px = 0;
       if (d < 3 || (dx * fx + dy * fy + dz * fz) / d > cosEdge - 1.6 / d) px = ortho ? k : k / Math.max(0.3, d);
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
-      if (px >= NEAR_PX && !rig.faceRest.near) { HU().faceLod(rig, true); promoted = true; }
+      const R = rig.faceRest;
+      if (px >= NEAR_PX && !R.near) { HU().faceLod(rig, true); promoted = true; }
+      if (R.mid && px * eyeK > MID_OFF && HU().faceMid) { HU().faceMid(rig, false); promoted = true; }
     }
     return promoted;
   }
   CBZ.rigHeadPx = function (rig) { return rig && rig._pxAt != null ? rig._px : 99; };   // never measured: assume he is seen
-  /* ..AND HOW BIG THAT IS TO THE EYE. A phone packs its pixels two or three to
-     the point and is a hand's breadth tall: the same share of the picture is
-     about half the size to look at that it is on a desk. What decides whether a
-     HEAD may be the light one is pixels, on any screen; what decides how much
-     WORK a body is worth (how often it is posed, whether its fingers are
-     separate, whether the solver throws it) is this. The unit is a pixel of a
-     1080-line desktop picture. */
+  /* ..AND HOW BIG THAT IS TO THE EYE. A phone packs two or three pixels into a
+     point, and a point there is about 1.2 desktop pixels to look at (a sixth of
+     a millimetre from a foot away, against a quarter from two). So a phone on
+     its side shows a man at half the size a desk does, and one held upright at
+     nearly the same. What decides whether a HEAD may be the light one is pixels,
+     on any screen; what decides how much WORK a body is worth (how often it is
+     posed, whether its fingers are separate, whether the solver throws it) is
+     this. The unit is a pixel of a 1080-line desktop picture. */
   let eyeK = 1;
-  const PHONE_EYE = 0.48;
+  const POINT = 1.2;
+  function eyeOf(H, dom) {
+    if (CBZ.deviceClass !== "phone") return 1;
+    const css = (dom && dom.clientHeight) || (typeof window !== "undefined" && window.innerHeight) || H / 2;
+    return POINT * css / Math.max(1, H);
+  }
   CBZ.rigEyePx = function (rig) { return rig && rig._pxAt != null ? rig._px * eyeK : 99; };
   let hooked = null;
   function hook() {
@@ -445,7 +455,7 @@
       if (!camera || !HU() || !rigs.length) return;
       const H = target ? target.height : (renderer.domElement ? renderer.domElement.height : 720);
       const up = measure(camera, H, frame);
-      if (!target) eyeK = CBZ.deviceClass === "phone" ? PHONE_EYE * 1080 / Math.max(1, H) : 1;
+      if (!target) eyeK = eyeOf(H, renderer.domElement);
       if (!target && CBZ.pedInstanceView) CBZ.pedInstanceView(camera, up);
     };
   }
@@ -479,11 +489,13 @@
       const px = rig._pxAt != null ? rig._px : 99;
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
+        if (!R.mid && px > 0 && px * eyeK < MID_ON && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
       } else continue;                                      // a light head is promoted by the camera that sees it (measure)
       if (px <= 0 && !rig.faceCamera) continue;             // on nobody's screen: he keeps the face he had
-      const slow = px < LIVE_PX && !rig.faceCamera;
-      if (slow && ((i + frame) & 3)) continue;
-      updateRig(rig, Math.min(slow ? dt * 4 : dt, 0.1), now);
+      // (a blink is a tenth of a second and a few pixels: how often a face is worked out goes by its size too)
+      const ey = rig.faceCamera ? 99 : px * eyeK, ev = ey < 10 ? 16 : ey < LIVE_PX ? 8 : ey < 26 ? 2 : 1;
+      if (ev > 1 && (i + frame) % ev) continue;
+      updateRig(rig, Math.min(dt * ev, 0.1), now);
     }
   }
 

@@ -2018,6 +2018,11 @@
     near: { x: [0, 0.012, 0.025, 0.040, 0.056, 0.072, 0.090, 0.108, 0.126, 0.144, 0.161, 0.180, 0.204, 0.245, 0.300],
             u: [0, 0.028, 0.056, 0.080, 0.100, 0.120, 0.140, 0.158, 0.172, 0.184, 0.195, 0.208, 0.226, 0.246, 0.264, 0.279, 0.292, 0.304, 0.316, 0.327, 0.337, 0.345, 0.353, 0.361, 0.372, 0.392, 0.425, 0.470, 0.525, 0.600],
             z: [-0.300, -0.225, -0.150, -0.075, 0.000, 0.070, 0.135, 0.195, 0.245, 0.300] },
+    /* THE MIDDLE HEAD: the near one on every other line, for a face twenty
+       pixels tall. The same skull with the same sockets, eyeballs, lids and lips
+       in the same places (rows still run along the lids' rims and the mouth); a
+       fifth of the triangles. A hundred near heads are half a million of them. */
+    mid: { x: [0, 0.028, 0.056, 0.090, 0.126, 0.161, 0.204, 0.300], u: [0, 0.056, 0.100, 0.140, 0.172, 0.208, 0.246, 0.279, 0.304, 0.327, 0.345, 0.361, 0.392, 0.470, 0.600], z: [-0.300, -0.150, 0.000, 0.135, 0.245, 0.300] },
     far: { x: [0, 0.070, 0.165, 0.300], u: [0, 0.060, 0.130, 0.215, 0.320, 0.430, 0.520, 0.600], z: [-0.300, -0.180, -0.040, 0.110, 0.210, 0.300] },
   };
   // the shade and the blood round an eye, at (ax, u): the skin and the lids wear
@@ -2042,8 +2047,8 @@
     out[0] = x / l; out[1] = y / l; out[2] = 0.88 / l;
     return out;
   }
-  function skullGeometry(F, ni, far, stub) {
-    const H = far ? HEAD_GRID.far : HEAD_GRID.near, R = 0.18, C = 0.12;
+  function skullGeometry(F, ni, tier, stub) {                // tier: 0 near, 1 far, 2 middle
+    const far = tier === 1, H = far ? HEAD_GRID.far : tier === 2 ? HEAD_GRID.mid : HEAD_GRID.near, R = 0.18, C = 0.12;
     const gx = H.x.slice(1).reverse().map((v) => -v).concat(H.x), gy = H.u.map((v) => v - 0.30), gz = H.z, L = [gx, gy, gz];
     const g = new THREE.BoxGeometry(2, 2, 2, gx.length - 1, gy.length - 1, gz.length - 1);
     const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv, A = HEAD_ATLAS, p = [0, 0, 0], q = [0, 0, 0], d = [0, 0, 0];
@@ -2139,13 +2144,15 @@
     });
   }
   // shade: the same head with a day's growth in the skin of the jaw (men only)
-  function headGeometry(form, nose, far, shade) {
+  function headGeometry(form, nose, tier, shade) {           // tier: 0 / false near, 1 / true far, 2 middle
     const fk = HEAD_FORMS[form] ? form : "m";
     const ni = Math.max(0, Math.min(2, nose | 0));
+    tier = tier === true ? 1 : tier | 0;
+    const far = tier > 0;                                    // (the ears and the neck of a small head are the light ones)
     const st = !!shade && !far && fk === "m";
-    return shared("head|" + fk + "|" + ni + (far ? "|far" : "|near") + (st ? "|stubble" : ""), function () {
+    return shared("head|" + fk + "|" + ni + (tier === 1 ? "|far" : tier === 2 ? "|mid" : "|near") + (st ? "|stubble" : ""), function () {
       const F = HEAD_FORMS[fk];
-      const parts = [skullGeometry(F, ni, far, st)];
+      const parts = [skullGeometry(F, ni, tier, st)];
       // EARS — a real ear each side (see earGeometry), inside HAIR_EAR
       for (const s of [-1, 1]) parts.push(earGeometry(F, s, far));
       // NECK — a real column from inside the body up into the skull: the
@@ -2156,7 +2163,10 @@
       const g = mergeGeos(parts);
       // Three shared displacement fields let the base stay under the skull
       // while the actor nods. The skull, ears and facial landmarks stay rigid.
+      // (not the middle head: a nod moves its collar by less than a pixel, and a
+      // geometry with no morphs in it can be drawn for the whole crowd at once)
       const pos = g.attributes.position;
+      if (tier !== 2) {
       g.morphTargetsRelative = true;
       g.morphAttributes.position = [0, 1, 2].map(axis => {
         const delta = new Float32Array(pos.count * 3);
@@ -2165,6 +2175,7 @@
         }
         return new THREE.BufferAttribute(delta, 3);
       });
+      }
       // THE SKULL'S BOX ENVELOPE, in geometry units. systems/wounds.js seats
       // head decals on (and measures hits against) `geometry.parameters` as a
       // box, and warlord/outfits.js falls back to parameters.width for the
@@ -2238,11 +2249,11 @@
      touch over life size so it reads from the play camera) is a disc at the centre with the
      texels spent on what the lids leave open. */
   const EYE_MAP = 1.38;
-  function eyeballGeometry(form) {
+  function eyeballGeometry(form, mid) {
     const fk = FACE[form] ? form : "m";
-    return shared("eyeball|" + fk, function () {
+    return shared("eyeball|" + fk + (mid ? "|mid" : ""), function () {
       const R = eyeR(fk);
-      const g = new THREE.SphereGeometry(R, 16, 10);
+      const g = new THREE.SphereGeometry(R, mid ? 10 : 16, mid ? 7 : 10);
       const pos = g.attributes.position, uv = g.attributes.uv;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i) / R, y = pos.getY(i) / R, z = pos.getZ(i) / R;
@@ -2360,10 +2371,10 @@
   }
   // one upper ("U") or lower ("L") lid pair, in the lid mesh's frame (origin on
   // the eyes' shared centre line: x 0, y EYE.y, z = eyeball centre)
-  function lidGeometry(kind, shape, form) {
+  function lidGeometry(kind, shape, form, mid) {
     const fk = FACE[form] ? form : "m";
     const si = Math.max(0, Math.min(2, shape | 0));
-    return shared("lid|" + kind + "|" + si + "|" + fk, function () {
+    return shared("lid|" + kind + "|" + si + "|" + fk + (mid ? "|mid" : ""), function () {
       const S = lidShape(si, fk), R = eyeR(fk);
       const up = kind === "U";
       const rad = R * (up ? 1.04 : 1.065), rim = R * 1.01;
@@ -2374,7 +2385,7 @@
          has passed the lower edge" at every ph. */
       // (no two rows more than a third of a radian apart: a wider quad cuts inside
       // the ball, and a blink showed white over the lid)
-      const NA = 18, PHM = 1.45, TH = up ? [0, 0.10, 0.24, 0.40, 0.54, 0.66, 0.80, 1.05, 1.35, 1.67, 1.98, 2.3] : [0, 0.08, 0.20, 0.34, 0.50, 0.78, 1.1, 1.43, 1.76, 2.1], NE = TH.length - 1;
+      const NA = mid ? 8 : 18, PHM = 1.45, TH = up ? (mid ? [0, 0.24, 0.54, 0.86, 1.18, 1.5, 1.84, 2.3] : [0, 0.10, 0.24, 0.40, 0.54, 0.66, 0.80, 1.05, 1.35, 1.67, 1.98, 2.3]) : (mid ? [0, 0.20, 0.50, 0.84, 1.2, 1.6, 2.1] : [0, 0.08, 0.20, 0.34, 0.50, 0.78, 1.1, 1.43, 1.76, 2.1]), NE = TH.length - 1;
       const parts = [];
       for (const s of [-1, 1]) {
         const P = [], I = [], A = [], E = [];
@@ -2635,7 +2646,7 @@
     f.lidLow.rotation.x = -(p.lidL || 0) - pitch * 0.22 - bl * 0.12;
     // mouth
     const ek = LIP_EXPR[p.mouth] ? p.mouth : "n", E = LIP_EXPR[ek];
-    if (R.lipExpr !== ek) { R.lipExpr = ek; f.mouth.geometry = lipGeometry("U", ek, R.form); f.lipLow.geometry = lipGeometry("L", ek, R.form); }
+    if (R.lipExpr !== ek) { R.lipExpr = ek; f.mouth.geometry = lipGeometry("U", ek, R.form, R.mid); f.lipLow.geometry = lipGeometry("L", ek, R.form, R.mid); }
     const gap = Math.max(0, Math.min(0.055, p.open || 0));
     const top = R.mouthY + gap * 0.12, bot = R.mouthY - gap * 0.88;
     f.mouth.position.y = top; f.lipLow.position.y = bot;
@@ -2668,10 +2679,26 @@
     R.near = near;
     rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
     N.near.visible = near; N.far.visible = !near;
-    if (rig.head && rig.head.geometry && rig.head.geometry._shared) rig.head.geometry = headGeometry(R.form, R.nose, !near, R.shade);
+    if (rig.head && rig.head.geometry && rig.head.geometry._shared) rig.head.geometry = headGeometry(R.form, R.nose, near ? (R.mid ? 2 : 0) : 1, R.shade);
     if (!near) facePose(rig, REST_POSE);
     const f = rig.face;
-    if (f && f.mouth && f.lipLow) { f.mouth.geometry = lipGeometry("U", R.lipExpr, R.form, !near); f.lipLow.geometry = lipGeometry("L", R.lipExpr, R.form, !near); }
+    if (f && f.mouth && f.lipLow) { f.mouth.geometry = lipGeometry("U", R.lipExpr, R.form, !near || R.mid); f.lipLow.geometry = lipGeometry("L", R.lipExpr, R.form, !near || R.mid); }
+    return true;
+  }
+  /* THE SAME FACE ON FEWER LINES (HEAD_GRID.mid): still the near tier, with its
+     sockets, moving eyes, lids and lips. For a head too small to show the
+     difference; systems/facial.js says which. */
+  function faceMid(rig, mid) {
+    const R = rig && rig.faceRest, f = rig && rig.face;
+    if (!R || !R.v2 || !f || !f.lidUp) return false;
+    mid = !!mid;
+    if (!!R.mid === mid) return false;
+    R.mid = mid;
+    rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
+    if (R.near && rig.head && rig.head.geometry && rig.head.geometry._shared) rig.head.geometry = headGeometry(R.form, R.nose, mid ? 2 : 0, R.shade);
+    f.lidUp.geometry = lidGeometry("U", R.eyeShape, R.form, mid); f.lidLow.geometry = lidGeometry("L", R.eyeShape, R.form, mid);
+    f.eyeL.geometry = f.eyeR.geometry = eyeballGeometry(R.form, mid);
+    f.mouth.geometry = lipGeometry("U", R.lipExpr, R.form, mid || !R.near); f.lipLow.geometry = lipGeometry("L", R.lipExpr, R.form, mid || !R.near);
     return true;
   }
   /* BEARDS. Full / stubble / goatee were rounded boxes squeezed by jawMul — a
@@ -6286,6 +6313,14 @@
        how tall his head is on the screen that draws him (systems/facial.js
        rigHeadPx, with hysteresis), or, on a page without faces, by the old
        26/30 m from the camera. The player's own rig stays near. */
+    /* HIS LIGHT BODY, MADE WHILE HE IS. Its geometry is baked the first time it is
+       worn, and a crowd puts theirs on together, in the first second anybody
+       sees them. Worn once and taken off again, it is there. */
+    rig.bakeLight = function () {
+      setBodyHandLod(rig, 2); setLimbLod(rig, 2); setHairLod(rig, 2); setTorsoLod(rig, 2); faceMid(rig, true);
+      setBodyHandLod(rig, 1); setLimbLod(rig, 1); setHairLod(rig, 1); setTorsoLod(rig, 1); faceMid(rig, false);
+    };
+    const LIGHT = CBZ.deviceClass === "phone" ? 18 : 13;      // (a phone's crowd on one set of parts: two sets are twice the draws)
     let lodTick = (Math.random() * 24) | 0, lodNow = 1, handNow = 1;
     rig._autoLod = function () {
       if (++lodTick < 24) return;
@@ -6294,9 +6329,10 @@
       if (!cam || rig === CBZ.playerChar) return;
       let want, hand;
       if (CBZ.rigHeadPx) {
-        const px = CBZ.rigHeadPx(rig);
+        // (as big as he is to the eye: a phone's two pixels in every point show no more of him)
+        const px = CBZ.rigEyePx ? CBZ.rigEyePx(rig) : CBZ.rigHeadPx(rig);
         if (px <= 0) return;                         // on nobody's screen: no reason to touch him
-        want = lodNow === 2 ? (px > 10 ? 1 : 2) : (px < 8 ? 2 : 1);
+        want = lodNow === 2 ? (px > LIGHT + 2 ? 1 : 2) : (px < LIGHT ? 2 : 1);
         // two hands are a third of a body's vertices, and smaller than his head
         hand = handNow === 2 ? (px > 20 ? 1 : 2) : (px < 17 ? 2 : 1);
       } else {
@@ -12351,6 +12387,7 @@
   CBZ.poseSeizedSwimmer = poseSeizedSwimmer;
   CBZ.poseSeizedOnGround = poseSeizedOnGround;
   CBZ.lockCharacterHips = lockCharacterHips;
+  CBZ.charLegRoots = legRootsFollow;                         // (gait.js share: a borrowed walk hangs his own legs)
   CBZ.gaitPhaseDelta = gaitPhaseDelta;
   CBZ.deathPose = deathPose;
   CBZ.charSeatSlump = seatSlumpPose;
@@ -12476,6 +12513,7 @@
     // neutral pose object (read-only), faceExpressions the lip shapes.
     facePose: facePose,
     faceLod: faceLod,
+    faceMid: faceMid,
     faceRestPose: REST_POSE,
     faceExpressions: Object.keys(LIP_EXPR),
   };
