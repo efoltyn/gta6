@@ -26,7 +26,7 @@
   P.now=()=>F.rennerDay(hour(),wd());
   /* ---- the posts outside: [id, x, z, face, when, what]. A round is a list of points
      walked in turn; between two of them nothing stands in the way. */
-  const E=Math.PI/2,W=-Math.PI/2;
+  const E=Math.PI/2,W=-Math.PI/2,more=()=>!!(P.D&&P.D.guard!=null&&!P.D.gone);
   P.posts=[
     ["gate",53.4,-24.4,E,()=>true,{kind:"checkpoint",arm:"SMG"}],
     ["door",-20.3,-1.6,E,d=>!d.away,{kind:"guard",arm:"Pistol"}],
@@ -35,16 +35,21 @@
     ["bays",3,43.6,Math.PI,d=>!d.away&&d.n>=17||d.night,{kind:"watch",arm:"Pistol"}],
     ["roundN",26,-36,0,()=>true,{kind:"guard",arm:"SMG",leash:70,round:[[34,-37],[4,-48],[-26,-50],[-62,-47],[-66.6,-30],[-62,-47],[-26,-50],[4,-48]]}],
     ["roundS",28,30,0,d=>!d.away,{kind:"guard",arm:"SMG",leash:70,round:[[31,29],[31,-6],[27.5,-22],[31,-6],[31,29],[2,29],[-4,41],[-46,44],[-66,49],[-46,44],[-4,41],[2,29]]}],
+    // twice the men, for as long as he expects you back (renner_after.js)
+    ["gate2",53.4,-35.8,E,()=>more(),{kind:"checkpoint",arm:"Carbine"}],
+    ["kitchen",-17.4,-53.4,Math.PI,()=>more(),{kind:"guard",arm:"Shotgun"}],
+    ["quay",-70.6,8,W,()=>more(),{kind:"watch",arm:"SMG"}],
+    ["wall",31.6,-53.4,W,()=>more(),{kind:"guard",arm:"Shotgun"}],
   ];
   P.hands=[
     ["gardener",-24,-50.2,.4,d=>d.staff&&d.n<17,"gardener","farmer"],
-    ["driver",8,46.6,Math.PI*.9,d=>!d.away&&d.staff&&d.n<20,"driver","driver"],
+    ["driver",8,46.6,Math.PI*.9,d=>!d.away&&d.staff&&d.n<20&&!(P.D&&P.D.heir),"driver","driver"],
   ];
   /* ---- inside: the seat or spot a room offers (estate_rooms.js) -> who has it, when */
   const man=(job,when)=>({job,when,outfit:"security",arm:"Pistol"}),he=k=>[{who:"renner",when:d=>d.he===k,outfit:k==="party"?"tuxedo":k==="bed"?"street":"suit"}];
   P.inside={
     "den:desk":he("desk"),"lounge:sofa":he("lounge"),"dining16:head":he("table"),"cards:head":he("cards"),"master:bed":he("bed"),"party:bar":he("party"),
-    "cards:1":[{who:"marshal",job:"harbour marshal",outfit:"mariner",when:d=>d.cards}],
+    "cards:1":[{who:"marshal",job:"harbour marshal",outfit:"mariner",when:d=>d.cards&&!(P.D&&P.D.book==="law")}],
     "cards:3":[{job:"shipbroker",outfit:"suit",when:d=>d.cards}],
     "party:barman":[{job:"barman",outfit:"waiter",when:d=>d.party}],
     "kitchen:island":[{who:"cook",job:"cook",outfit:"chef",when:d=>d.staff&&d.n<21}],
@@ -70,7 +75,7 @@
     }
     // the rooms ask who sits here
     for(const n in S.shells)S.shells[n].people=(k,r,tag,spot)=>{
-      for(const q of P.inside[r.type+":"+tag]||[]){const w=PEOPLE[q.who],him=q.who==="renner",arms=!!q.arm;
+      for(const q of P.inside[r.type+":"+tag]||[]){const him=q.who==="renner",w=him&&P.owner?P.owner():PEOPLE[q.who],arms=!!q.arm;
         k.B.person({x:spot.x,z:spot.z,face:spot.face||0,seat:spot.seat||null,bed:spot.bed||null,job:q.job||"freight",when:()=>!(him&&life.dead)&&!!q.when(P.now()),
           opts:Object.assign(arms?looks(q.arm,{}):{wealth:him?1:.4,aggr:him?.3:.1,outfit:q.outfit},w?{name:w[0],gender:w[1]}:{},him?{hp:120}:{}),
           after:p=>{if(him){life.man=p;p._rennerHimself=true;}else if(arms){p._renner=1;p.ammo=40;}else p._rennerStaff=q.who||q.job;}});}
