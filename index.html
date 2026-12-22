@@ -451,14 +451,14 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=fw5+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
+<script src="src/config.js?v=perf1222g+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=sweep1222h+mem1220c+mem1220f+shell1222+keep1222"></script>
 <script src="src/core/drawcheck.js?v=pf0930a"></script>
 <script src="src/core/bakecache.js?v=beach1020-ph7b-ph8-pop1+airhz1220"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
-<script src="src/core/slice.js?v=edge1222+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
+<script src="src/core/slice.js?v=perf1222g+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=diet1222b+airhz1220"></script>
@@ -638,8 +638,8 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=perf1222f"></script>
-  <script src="src/entities/headwear.js?v=perf1222f"></script>
+  <script src="src/entities/character.js?v=perf1222g"></script>
+  <script src="src/entities/headwear.js?v=perf1222g"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -667,7 +667,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves.js?v=r23b"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
-<script src="src/entities/gait.js?v=r23b+floors1209"></script>
+<script src="src/entities/gait.js?v=perf1222g+floors1209"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
@@ -787,7 +787,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=dark1222e"></script>
-<script src="src/systems/actorweapons.js?v=perf1222b+floors1209+fix1214"></script>
+<script src="src/systems/actorweapons.js?v=perf1222g+floors1209+fix1214"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=anatomy1122+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -951,7 +951,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
-<script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1+fix1214"></script>
+<script src="src/systems/bodymove.js?v=perf1222g+fix1214"></script>
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
 <script src="src/systems/climb.js?v=speedway1009"></script>
 <!-- The tower post officers (entities/towerwatch.js): after guards.js, prisonkit.js (CBZ.prisonTowers) and climb.js. -->
@@ -1066,7 +1066,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=slice0929b"></script>
-<script src="src/systems/state.js?v=police2c-ph7"></script>
+<script src="src/systems/state.js?v=perf1222g"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1357,7 +1357,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/citynav.js?v=big1222+l3d3tw"></script>
 <script src="src/city/fracture.js?v=nukecost1013-ph7"></script>
 <script src="src/city/demolition.js?v=r24b+rubblecol1214+rubblephys1214+mem1220l"></script>
-<script src="src/city/elevators.js?v=sweep1222g+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k+mem1220l"></script>
+<script src="src/city/elevators.js?v=perf1222g+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k+mem1220l"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <script src="src/city/tower_lobby.js?v=sweep1222d"></script>
 <script src="src/city/exec_office.js?v=r24b+city1213"></script>
@@ -1604,7 +1604,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mode.js?v=police2c+l3d3tw+fall1208+airhz1220+mem1220m+front1221"></script>
 <script src="src/city/economy.js?v=r27f+civ3+fc1221"></script>
 <script src="src/city/clothes.js?v=r24a+neck1213+armourhats1213"></script>
-<script src="src/city/outfits.js?v=r24a"></script>
+<script src="src/city/outfits.js?v=perf1222g"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <script src="src/entities/wornkit.js?v=r24b"></script>
 <script src="src/city/hunger.js?v=night1222j"></script>
@@ -1627,7 +1627,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=fw8"></script>
+<script src="src/city/peds.js?v=perf1222g"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1684,7 +1684,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wetmirror.js?v=dark1222a"></script>
 <script src="src/city/medics.js?v=r28a+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222"></script>
-<script src="src/city/vips.js?v=mladdervoice1-ph7+pr4+pop1209"></script>
+<script src="src/city/vips.js?v=perf1222g+pr4+pop1209"></script>
 <script src="src/city/police.js?v=r27a+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222"></script>
 <script src="src/city/aircraftphysics.js?v=dog1222+fly1221"></script>
 <script src="src/city/airfight.js?v=away1222a"></script>
@@ -1842,7 +1842,7 @@ document.body.appendChild(b);}}catch(e){}})();
      hit and a flight can be planned over: CBZ.airspace.topNear / ringTop /
      sweep / sweepAirframe. Read by playeraircraft.js, airtraffic.js and
      systems/airline.js at runtime; needs nothing loaded before it. -->
-<script src="src/city/airspace.js?v=promote1020+aircol1214"></script>
+<script src="src/city/airspace.js?v=perf1222g+aircol1214"></script>
 <!-- ambient civilian air traffic (GA prop planes + a light heli orbiting the
      city, banking into their turns) — pure atmosphere, deterministic, gated by
      CBZ.CONFIG.AIR_TRAFFIC_AMBIENT -->
