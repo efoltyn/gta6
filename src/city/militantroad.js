@@ -420,6 +420,8 @@
     else if (g.real && d > FAR() && g.trucks.every(function (t) { return !t.car || dist(P, t.car.pos) > FAR() - 40 && unseen(t.car.pos.x, t.car.pos.z); })) { fold(g); return; }
     if (!g.real) return;
 
+    // called ahead by the radio they wait for you dark (carlamps.js `lightsOff`), and light up when they come
+    g.trucks.forEach(function (t) { if (t.car) t.car.lightsOff = g.state === "cut"; });
     if (g.foe) { huntStep(g, dt); return; }
     if (g.state === "raid") { g.sx = P.x; g.sz = P.z; hostile(g, PA(), "grudge"); return; }
     if (g.state === "home") { launch(g, dt); return; }

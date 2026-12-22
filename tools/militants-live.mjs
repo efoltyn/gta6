@@ -10,6 +10,8 @@
      words    you come up on foot: seen, warned, shot at
      fight    they fire at you from behind something; the leash holds
      down     you are gone; they go back to it
+     block    the checkpoint, its trucks and crews, the toll
+     chase    you cut across the sand: who follows, who is stuck, who shoots
    Heavy (a few minutes, one city's worth of memory): alone on the machine.
      node --max-old-space-size=3000 tools/militants-live.mjs [-v] [--camp west] [--phone] [--only day,shift,...] */
 import { bootCity } from "./lib/page-node.mjs";
@@ -82,6 +84,28 @@ await part("down", async () => {
   hold(60, 10, 200); ok(!c.up, "a minute after they lose you they stand down"); hold(70, 10, 120);
   const L = men(), late = L.filter((m) => { const s = place(m); return Math.hypot(m.ped.pos.x - s.x, m.ped.pos.z - s.z) > 1.7; }); L.forEach((m) => note(row(m)));
   ok(!late.length, "and are back at it" + (late.length ? ", not " + late.map((m) => m.row[0] + " (" + m.at + ")").join(", ") : ""));
+});
+const R = C.militantRoad, g = c.group || (R && R.groups.find((q) => q.id === want));
+const at = (x, z) => { const y = C.floorAt ? C.floorAt(x, z, 60) : 0; P.pos.set(x, y, z); if (P.vel && P.vel.set) P.vel.set(0, 0, 0); P.hp = P.maxHp || 100; if (C.camera) { C.camera.position.set(x, y + 2.2, z); C.camera.updateMatrixWorld(true); } };
+const trucks = () => g.trucks.filter((t) => t.car), tell = (t) => { const v = t.car, y = C.cityGroundHeightAt ? C.cityGroundHeightAt(v.pos.x, v.pos.z) : 0; return "truck " + t.i + "  " + v.pos.x.toFixed(0) + ", " + v.pos.z.toFixed(0) + "  " + ((v.v || 0) * 3.6).toFixed(0) + " km/h  " + (v.pos.y - y).toFixed(2) + " m over the sand  crew " + t.crew.map((p) => (p._role || "?") + (p._npcAttached ? "" : "*") + (p.dead ? "+" : "")).join(" ") + "  gun " + (t.mount ? (t.mount.turret ? "" : "(not drawn) ") + (t.mount.gunner ? "manned" : "empty") : "none"); };
+
+await part("block", async () => {
+  if (c.up) M.standDown(c); C.cityHour(12.5); R.fold && g.real && R.fold(g); g.foe = null; g.state = "block"; g.set = false; const b = g.block, at0 = (d, side) => at(b.x - Math.sin(b.h) * d + Math.cos(b.h) * (side || 1.8), b.z - Math.cos(b.h) * d - Math.sin(b.h) * (side || 1.8));
+  for (let k = 0; k < 40; k++) await W.settle(0.05); W.run(6, () => at0(300)); trucks().forEach((t) => note(tell(t))); ok(g.real && trucks().length === g.trucks.length, "from 300 m: " + trucks().length + " trucks across the road");
+  ok(trucks().every((t) => t.crew.length >= 3 && t.mount && t.mount.gunner && t.mount.gunner._npcAttached), "each with its crew and a man at the gun"); ok(trucks().every((t) => Math.abs(t.car.pos.y - (C.cityGroundHeightAt(t.car.pos.x, t.car.pos.z) || 0)) < 0.6), "on the ground");
+  const G = trucks().map((t) => t.mount.gunner), feet = G.map((p) => p.pos.y - C.cityGroundHeightAt(p.pos.x, p.pos.z)); ok(feet.every((y) => y > 0.7 && y < 1.2), "the gunners' feet are on the bed (" + feet.map((y) => y.toFixed(2)).join(", ") + " m)");
+  const said = [], sw = C.speech.say; C.speech.say = function (a, t) { said.push(t); return sw.apply(this, arguments); }; C.game.cash = 1500; W.run(5, (t) => { at0(90 - t * 14); }); W.run(5, () => at0(20)); note(said.join(" / ")); ok(g.toll && g.toll.stage >= 1, "on foot at 20 m he is asked for " + (g.toll ? "$" + g.toll.ask : "nothing")); const man = g.men && g.men[0]; W.run(6, () => at0(20)); if (man) ok(Math.hypot(man.pos.x - P.pos.x, man.pos.z - P.pos.z) < 6, "and the man comes to him (" + Math.hypot(man.pos.x - P.pos.x, man.pos.z - P.pos.z).toFixed(1) + " m)");
+  ok(R.pay(), "he pays"); C.speech.say = sw;
+});
+
+await part("chase", async () => {
+  C.cityHour(12.5); if (!g.real) { g.state = "block"; const b = g.block; W.run(6, () => at(b.x - Math.sin(b.h) * 200, b.z - Math.cos(b.h) * 200)); } M._t.S.pass = 0; const b = g.block; let x = b.x + Math.sin(b.h) * 40, z = b.z + Math.cos(b.h) * 40; at(x, z); R.hostile(g, C.city.playerActor || P, "test");
+  // you run for it across the sand at 60 km/h, standing in for a car
+  const d0 = [], stuck = new Map(), dx = Math.cos(b.h), dz = -Math.sin(b.h); let rounds = 0, near = 1e9, air = 0, tip = 0; const m0 = trucks().map((t) => t.mount && t.mount.shots || 0);
+  W.run(30, (t) => { x += (Math.sin(b.h) * 0.5 + dx * 0.86) * 13 / 20; z += (Math.cos(b.h) * 0.5 + dz * 0.86) * 13 / 20; at(x, z); for (const k of trucks()) { const v = k.car, d = Math.hypot(v.pos.x - x, v.pos.z - z); near = Math.min(near, d); if (Math.abs(v.v || 0) < 0.6) stuck.set(k.i, (stuck.get(k.i) || 0) + 0.05); air = Math.max(air, v.pos.y - C.cityGroundHeightAt(v.pos.x, v.pos.z)); } });
+  trucks().forEach((t) => note(tell(t) + "  " + Math.round(Math.hypot(t.car.pos.x - x, t.car.pos.z - z)) + " m from you, stood still " + (stuck.get(t.i) || 0).toFixed(1) + " s")); trucks().forEach((t, i) => { rounds += (t.mount && t.mount.shots || 0) - (m0[i] || 0); });
+  ok(g.state === "hunt" || g.state === "seek", "they are after you (" + g.state + ")"); ok(near < 70, "the nearest got to " + Math.round(near) + " m"); ok([...stuck.values()].every((s) => s < 12), "none of them is stuck in the sand"); ok(rounds > 0, "the guns fired " + rounds + " rounds"); ok(air < 2.5, "no truck flies (" + air.toFixed(1) + " m at most)");
+  M.log.slice(-8).forEach((e) => note(JSON.stringify(e)));
 });
 const E = (W.errors || []).filter((e) => /milit|kites/i.test(String(e && e.stack || e)));
 ok(!E.length, "nothing of theirs threw" + (E.length ? ": " + String(E[0]).slice(0, 200) : ""));
