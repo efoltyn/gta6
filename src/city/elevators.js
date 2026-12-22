@@ -500,6 +500,11 @@
   CBZ.cityLiftHasRoof = liftHasRoof;
   // the answer already given for this shell, or undefined (never picks)
   CBZ.cityLiftPeek = function (b) { const ud = b && b.group && b.group.userData; return ud ? ud.liftPick : undefined; };
+  // the floor that lift takes, in the building's own metres: its car, its door
+  // frame and the metre in front of its doors. Or null: none, or not picked yet.
+  // For whoever furnishes the ground floor: b.shaftRects and b.clearFloorPoint
+  // only know a lift that is already built, and it often goes up after them.
+  CBZ.cityLiftRect = function (b) { const p = CBZ.cityLiftPeek(b); return p && p.f && p.V ? cabFootprintRect(p.f, p.lat, p.V, slabInfo(b).wt) : null; };
   function rectCircleDist(rc, cx, cz) {
     const dx = cx < rc.x0 ? rc.x0 - cx : (cx > rc.x1 ? cx - rc.x1 : 0);
     const dz = cz < rc.z0 ? rc.z0 - cz : (cz > rc.z1 ? cz - rc.z1 : 0);
