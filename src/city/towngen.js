@@ -1642,13 +1642,30 @@
       if (kit && !pl.lt.fringe) pl.lotRec.street = { footway: FOOTWAY, yLot: LOT_Y, ground: true };
       else if (!kit) pl.lotRec.street = { footway: 0, yLot: 0.03, rural: true };
     }
+    /* A PARCEL IS A SHOP, OR IN A DRAWN TOWN (cfg.layout) UP TO FOUR NEIGHBOURS.
+       What a parcel leaves over after its merge (the window trim, the panes, the
+       house numbers, the loose dressing) is one set of draws a parcel, whatever is
+       in it: at Rivergate's exchange 130 of a phone's 591 draws, one set a shop.
+       Shops side by side on one street are raised as one job in steps
+       (core/citystream.js: a shop a frame, all of them in the scene at once). */
+    const parcels = [];
     for (const pl of plannedLots) {
+      const hw = pl.w / 2 + 6, hd = pl.d / 2 + 6, r = { minX: pl.lt.cx - hw, maxX: pl.lt.cx + hw, minZ: pl.lt.cz - hd, maxZ: pl.lt.cz + hd };
       pl.lateShell = false;
-      if (CBZ.sliceAt) {
-        const hw = pl.w / 2 + 6, hd = pl.d / 2 + 6;
-        CBZ.sliceAt({ minX: pl.lt.cx - hw, maxX: pl.lt.cx + hw, minZ: pl.lt.cz - hd, maxZ: pl.lt.cz + hd }, function () { pl.buildShell(pl.lateShell); }, { name: "town lot " + (cfg.name || "") });
-      } else pl.buildShell(false);
-      pl.lateShell = true;
+      let put = null;
+      if (LAY && pl.lt.street) for (const q of parcels) {
+        if (q.lots.length > 3 || q.street !== pl.lt.street || q.side !== pl.lt.doorSide) continue;
+        const u = { minX: Math.min(q.rect.minX, r.minX), maxX: Math.max(q.rect.maxX, r.maxX), minZ: Math.min(q.rect.minZ, r.minZ), maxZ: Math.max(q.rect.maxZ, r.maxZ) };
+        if (u.maxX - u.minX > 104 || u.maxZ - u.minZ > 104 || Math.min(u.maxX - u.minX, u.maxZ - u.minZ) > 52) continue;      // (a row, not a quarter of the town)
+        q.rect = u; q.lots.push(pl); put = q; break;
+      }
+      if (!put) parcels.push({ rect: r, lots: [pl], street: pl.lt.street, side: pl.lt.doorSide });
+    }
+    for (const q of parcels) {
+      const fns = q.lots.map(function (pl) { return function () { pl.buildShell(pl.lateShell); }; });
+      if (CBZ.sliceAt) CBZ.sliceAt(q.rect, fns.length > 1 ? fns : fns[0], { name: "town lot " + (cfg.name || "") });
+      else for (const f of fns) f();
+      for (const pl of q.lots) pl.lateShell = true;
     }
     flushCanopies();
 
