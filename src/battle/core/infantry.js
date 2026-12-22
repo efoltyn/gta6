@@ -433,6 +433,7 @@
       if (sq < 0) return;
       sqGrow(sq + 1);
       if (!o) { SQ.oK[sq] = 0; SQ.oD[sq] = 0; return; }
+      (SQ.keep || (SQ.keep = []))[sq] = o.keep || 28;       // (press: how near)
       SQ.oK[sq] = o.kind === "hold" ? 2 : o.kind === "move" ? 3 : o.kind === "press" ? 4 : 1; SQ.oX[sq] = o.x; SQ.oZ[sq] = o.z; SQ.oD[sq] = o.dig ? 1 : 0;
     };
     function orderOf(sq, side) {
@@ -1471,6 +1472,8 @@
           return;
         }
         march(r);
+        // (near enough to where he is said to be: down, and watch it)
+        if (sq >= 0 && SQ.oK[sq] === 4 && Math.hypot(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]) < SQ.keep[sq]) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; G.face[r] = Math.atan2(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]); if (G.post[r] === POST.stand && G.postT[r] <= 0) setPost(r, POST.kneel); return; }
         if (task === TASK.overwatch && (G.mv[r] === MOVE.walk || G.mv[r] === MOVE.march) && sq >= 0 && SQ.oK[sq] === 4) G.mv[r] = MOVE.run;      // (after one man, and they know where he is: at a run, five seconds each)
         return;
       }
@@ -1479,6 +1482,11 @@
       if (pinned && !G.pin[r]) I.led.pins++;
       G.pin[r] = pinned ? 1 : 0;
       const dd = known ? Math.hypot(tx - G.x[r], tz - G.z[r]) : 1e9;
+      // AFTER ONE MAN (order "press") he stops short of him, whatever he was running for: a bound, a wall, a better view
+      const press = sq >= 0 && SQ.oK[sq] === 4, keep = press ? SQ.keep[sq] : 0;
+      if (press && known && dd < keep && (G.mv[r] === MOVE.rush || G.mv[r] === MOVE.glide || G.mv[r] === MOVE.run || G.mv[r] === MOVE.walk) && Math.hypot(tx - G.gx[r], tz - G.gz[r]) < dd - 0.5) {
+        G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; leaveSpot(r); if (G.post[r] === POST.stand) setPost(r, POST.kneel);
+      }
       // an animal in front of a rifleman is not a firefight: nobody bounds toward a tiger
       if (known && tg >= 0 && G.ext[tg] === EXT.beast && beastDrill(r, D, tg, dd)) return;
       /* THE WAVE. Militia with the numbers do not stop at the crest and make a
@@ -1532,8 +1540,7 @@
          apart, never five men standing up on the same frame), each up his own
          lane to the next thing worth being behind. One rush a bound: he gets
          there, he gets down, and he shoots until his team has the move again. */
-      const press = sq >= 0 && SQ.oK[sq] === 4;                   // (after one man: he stops thirty metres short of him)
-      const bounding = sq >= 0 && known && !pinned && !(press && dd < 30) && boundingTeam(sq, r) &&
+      const bounding = sq >= 0 && known && !pinned && !(press && dd < keep + 3) && boundingTeam(sq, r) &&
         (task === TASK.bound || task === TASK.assault || task === TASK.flank || task === TASK.breakc);
       if (bounding && G.bnd[r] !== SQ.boundT[sq] && G.mv[r] !== MOVE.drag) {
         const s = G.slot[r], k = s === 0 ? 1.5 : s <= 4 ? s - 1 : s - 5;
@@ -1558,7 +1565,7 @@
       }
       if (aidStep(r, D, sq, pinned, tx, tz)) return;
       if (tg >= 0 && G.expo[r] > 0) G.seeT[r] = simT;
-      else if (known && !pinned && !moving && sq >= 0 && dd > (press ? 30 : 9) && dd < 130 && (task === TASK.base || task === TASK.bound || task === TASK.assault) &&
+      else if (known && !pinned && !moving && sq >= 0 && dd > (press ? keep + 3 : 9) && dd < 130 && (task === TASK.base || task === TASK.bound || task === TASK.assault) &&
         simT - Math.max(G.seeT[r], SQ.contact[sq]) > 3 + 9 * trait(r, 0x5EE) && simT > G.spotT[r] && G.reloadT[r] <= 0 && G.mag[r] > 0 && G.cap[r] > 0.6) {
         G.spotT[r] = simT + 3 + 3 * rnd();
         const ok = orderOf(sq, G.side[r]).kind;
@@ -1594,7 +1601,7 @@
          is training; an untrained man does it when he is shot at. A man with an
          enemy in his sights at forty metres shoots first. */
       if (cover && !pinned && simT > G.spotT[r] && G.reloadT[r] <= 0 && (D.tac || cracked || G.supp[r] > 0.15) && !(dd < 40 && tg >= 0 && G.expo[r] > 0 && simT - G.contactT[r] < 1)) {
-        const sp = coverSpot(r, G.x[r], G.z[r], 6 + D.coverR * 0.85, tx, tz, task === TASK.breakc ? -1 : G.supp[r] > D.pinAt * 0.5 ? 0 : 1);
+        const sp = coverSpot(r, G.x[r], G.z[r], 6 + D.coverR * 0.85, tx, tz, task === TASK.breakc || (press && dd < keep + 3) ? -1 : G.supp[r] > D.pinAt * 0.5 ? 0 : 1);
         if (sp) {
           G.spotT[r] = simT + 8 + 6 * trait(r, 0x5907);
           const go = Math.hypot(sp.x - G.x[r], sp.z - G.z[r]);
@@ -3229,7 +3236,7 @@
          first contact until somebody was dead: two platoons met at 300 m and
          one of them was gone in forty seconds.) */
       const win = nm ? low / nm : 0.3;
-      if (o.press && dTh < 30) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }       // near enough to one man: nobody runs into him
+      if (o.press && dTh < SQ.keep[sq] + 3) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }       // near enough to one man: nobody runs into him
       if (task0 !== TASK.bound && task0 !== TASK.assault) {
         SQ.task[sq] = TASK.base; SQ.bound[sq] = 0;
         if (SQ.contact[sq] <= 0) SQ.contact[sq] = I.simT;
@@ -3691,6 +3698,9 @@
           I.led.crossload = (I.led.crossload || 0) + 1;
           return true;
         }
+        // after one man (order "press") their trucks stand behind them with more: they do not go in with the knife after
+        // forty seconds of shooting, ten empty rifles in a row
+        if (G.sqd[r] >= 0 && SQ.oK[G.sqd[r]] === 4) { G.ammo[r] += t.magSize * 4; G.reloadT[r] = D.reload * 1.2 + 3.5; G.mv[r] = MOVE.hold; G.gx[r] = x; G.gz[r] = z; return true; }
         if (!dryA[r]) { dryA[r] = 1; I.led.ranDry = (I.led.ranDry || 0) + 1; }
       }
       if (e < 0) {

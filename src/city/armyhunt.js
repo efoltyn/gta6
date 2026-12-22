@@ -93,7 +93,8 @@
     near.sort(function (a, b) { return a.d - b.d; });
     EYE.targetY = P.crouch ? 0.8 : 1.3; EYE.range = CBZ.wayOut ? CBZ.wayOut.range(SOLDIER_R, "army") : SOLDIER_R;      // (who they take you for: city/wayout.js)
     for (let i = 0; i < near.length && i < 6; i++) if (B && B.sees ? safe(function () { return B.sees(near[i].s, P, EYE); }, false) : near[i].d < 30) return near[i].s;
-    return null;
+    // whoever has just put a round into you can see you, whether he has a body to look with or is a row in the infantry's book
+    return CLOCK - FIRE.shot < 1.5 && FIRE.who && !FIRE.who.dead ? FIRE.who : null;
   }
   function airSees(P, h) {
     const slant = Math.hypot(h.x - P.pos.x, h.y - (P.pos.y || 0), h.z - P.pos.z); if (slant > AIR_R) return false;
@@ -106,7 +107,7 @@
   }
   // ---- what a round at you does ----------------------------------------------------------
   const FIRE_MAX = 34, WARN_T = 2.4, CLOSE_T = 7;            // health a second; s over your head; s until they have the range
-  const FIRE = { from: -99, any: -99, bank: 0, at: 0, roll: 90017 };
+  const FIRE = { shot: -99, who: null, from: -99, any: -99, bank: 0, at: 0, roll: 90017 };
   function roll() { FIRE.roll = (Math.imul(FIRE.roll, 1103515245) + 12345) & 0x7fffffff; return FIRE.roll / 0x7fffffff; }
   // (four seconds out of their sight and they must find the range again: whoever
   // moves from cover to cover gets the warning every time. The drone sees you all
@@ -116,7 +117,7 @@
   function hit(dmg, imp, by) {
     const P = CBZ.player; if (!(dmg > 0) || !P || !P.pos) return dmg;
     if (imp && (imp.cause === "bomb" || imp.kind === "blast")) return Math.min(dmg, 95);
-    contact();
+    contact(); if (by && by.pos && !by.air) { FIRE.shot = CLOCK; FIRE.who = by; }
     if (CBZ.wayOut && CBZ.wayOut.holding()) return 0;                      // your hands are up
     const t = CLOCK - FIRE.from, d = by && by.pos ? hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) : 40, k = Math.max(0, Math.min(1, (t - WARN_T) / CLOSE_T)), sp = Math.abs(P.speed || 0);
     const max = FIRE_MAX * (sp > 5 ? 0.6 : sp > 2 ? 0.8 : P.crouch ? 0.85 : 1);
@@ -400,20 +401,20 @@
   function press(c, to) { return { type: "press", at: { x: to.x, z: to.z }, keep: KEEP, hull: { type: "hold", at: c.line, face: to } }; }
   /* AND YOU HEAR THEM. Whoever runs says so, whoever goes round your side says which
      side, and a man falls and somebody calls it. Read off what the squad is doing
-     (battle/core/tactics.js, on every man: m.sqd), never a line that is not true. */
-  const CALLS = { go: ["Moving!", "Go, go!", "Cover me!"], stay: ["Covering!", "I have him. Go!"], right: ["Round the right!"], left: ["Round the left!"], down: ["Get down!", "Stay down!"], man: ["Man down!"], lost: ["Where is he?", "I lost him."], there: ["There he is!", "Contact, front!"], look: ["Check that corner.", "Slowly. He is here."] };
+     (battle/core/tactics.js, on every man: m.sqd, or m.does), never a line that is not true. */
+  const CALLS = { go: ["Moving!", "Go, go!", "Cover me!"], stay: ["Covering!", "I have him. Go!"], right: ["Round the right!"], left: ["Round the left!"], round: ["Round the side!"], down: ["Get down!", "Stay down!"], man: ["Man down!"], lost: ["Where is he?", "I lost him."], there: ["There he is!", "Contact, front!"], look: ["Check that corner.", "Slowly. He is here."] };
   let callN = 0;
   function voices(c, dt) {
     const S = CBZ.speech, P = CBZ.player; if (!S || !S.say || !P || !P.pos || !c.F) return;
     const L = CBZ.cityArmy || [], V = c.voice || (c.voice = { t: 0, said: {}, men: 0, tk: {} }); V.t -= dt; let key = null, who = null, n = 0;
-    const o = c.F.rf && c.F.rf.order, ours = function (m) { return m && !m.dead && !m.downed && m.sqd && m.order && o && m.order.t === o.t; }, seen = {};
+    const o = c.F.rf && c.F.rf.order, sq = function (m) { return m.sqd || m.does; }, team = function (m) { return m.sqd ? m.ft : m.does.ft; }, ours = function (m) { return m && !m.dead && !m.downed && o && sq(m) && (m.force === c.F.rf || (m.order && m.order.t === o.t)); }, seen = {};
     const near = function (ok) { let b = null, bd = 85; for (let i = 0; i < L.length; i++) { const m = L[i]; if (!ours(m) || !ok(m)) continue; const d = dYou(m.pos.x, m.pos.z); if (d < bd) { bd = d; b = m; } } return b; }, any = function () { return true; };
     for (let i = 0; i < L.length; i++) {
-      const m = L[i]; if (!ours(m)) continue; n++; const q = m.sqd; if (seen[q.key]) continue; seen[q.key] = 1;
+      const m = L[i]; if (!ours(m)) continue; n++; const q = sq(m); if (seen[q.key]) continue; seen[q.key] = 1;
       const k = q.task + (q.task === "bound" ? q.mover : ""), was = V.tk[q.key]; if (k === was) continue; V.tk[q.key] = k;
-      if (q.task === "bound") { key = callN & 1 ? "stay" : "go"; who = near(function (w) { return w.sqd === q && (key === "go") === (w.ft === q.mover); }); }
-      else if (q.task === "flank") { key = q.flankSide > 0 ? "right" : "left"; who = near(function (w) { return w.sqd === q && w.ft === 1; }); }
-      else if (q.task === "pinned") { key = "down"; who = near(function (w) { return w.sqd === q; }); }
+      if (q.task === "bound") { key = callN & 1 ? "stay" : "go"; who = near(function (w) { return sq(w).key === q.key && (key === "go") === (team(w) === q.mover); }); }
+      else if (q.task === "flank") { key = !q.flankSide ? "round" : q.flankSide > 0 ? "right" : "left"; who = near(function (w) { return sq(w).key === q.key && team(w) === (q.flankSide ? 1 : q.mover); }); }
+      else if (q.task === "pinned") { key = "down"; who = near(function (w) { return sq(w).key === q.key; }); }
     }
     if (n && c.alive < (V.men || 0)) { key = "man"; who = near(any); } V.men = c.alive;
     const have = sees("ground"); if (V.have !== undefined && have !== V.have) { key = have ? "there" : "lost"; who = near(any); } else if (!key && !have && n && CLOCK - (V.lookT || 0) > 11) { V.lookT = CLOCK; key = "look"; who = near(any); } V.have = have;
