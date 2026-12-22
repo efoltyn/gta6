@@ -3597,7 +3597,7 @@
     if (doors.length) CBZ.mob.yard(PROT.mob, { x0: x0, x1: x1, z0: z0, z1: z1, doors: doors });
     if (Pr && Pr.fallBack && doors.length) { try { Pr.fallBack(doors); } catch (e) { console.error("[pub] fall back", e); } }
     const blood = bloodNow(), on = CBZ.presStorm && CBZ.presStorm.crowd && CBZ.presStorm.crowd({
-      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, anger: ms ? ms.anger : 0.9, line: overHim(), ended: stormEnds });
+      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
     // (his own people did not come to stand between a mob and a house)
     if (PROT.rival && CBZ.mob.get(PROT.rival)) { CBZ.mob.disperse(PROT.rival, true, { x: gp.x + o.x * 20, z: gp.z + o.z * 20 }); PROT.told.rivalEnd = true; }
     PROT.storm = !!on;
