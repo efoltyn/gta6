@@ -16,7 +16,7 @@
 (async () => {
   const C = window.CBZ, F = C.frontier, A = C.city.arena, P = C.player, g = C.game, T = F.towns[window.__fcTown || 8], scene = window.__fc || "", out = { scene, town: T.name };
   const step = async (s) => { if (window.__speed && __speed.step) __speed.step(Math.round(s * 60)); else await new Promise((r) => setTimeout(r, s * 1000)); };
-  const look = (x, z) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); if (C.cam) { C.cam.yaw = y; C.cam.pitch = 0.08; } if (C.playerChar && C.playerChar.group) C.playerChar.group.rotation.y = y; };
+  const look = (x, z) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); if (C.cam) { C.cam.yaw = y + Math.PI; C.cam.pitch = 0.08; } if (C.playerChar && C.playerChar.group) C.playerChar.group.rotation.y = y; };
   const go = async (x, z, y, s) => { P.pos.set(x, y || 0, z); await step(s == null ? 5 : s); P.pos.set(x, y || 0, z); };
   const shops = A.shopLots.filter((l) => Math.hypot(l.cx - T.x, l.cz - T.z) < 130), motel = T.motel, mb = motel.building, shop = shops.find((l) => l.kind === "food") || shops[0];
   const sign = (l) => { for (let k = 0; k < 60 && !C.cityRacketMine(l); k++) C.cityRacket.extort(l); g.wanted = 0; const v = l.building.vendor; if (v) { v.rage = null; v.state = "idle"; } return C.cityRacketMine(l); };
@@ -37,7 +37,7 @@
     for (let k = 0; run && k < 160 && run.phase === "case"; k++) await step(0.5); P.pos.set(w.inside.x, 0.1, w.inside.z); look(w.counter.x, w.counter.z); await step(1.2); out.phase = run && run.phase; out.armed = run && run.ped.armed;
   } else if (scene === "rounds") {
     out.signed = shops.filter((l) => l.kind !== "motel").slice(0, 3).map(sign); C.cityRacket.of(shops[0]).owed = 45; const B = C.cityRacketBook(); out.book = B.rows.map((r) => [r.name, r.owner, r.town, r.line]);
-    out.todo = "take the phone out and tap Rounds";
+    if (C.cityOpenPhone) { C.cityOpenPhone("rounds"); await step(1); out.phone = C._phoneState && C._phoneState().app; }
   } else if (scene === "steal") {
     out.goods = shops.map((l) => { let n = null; try { const q = C.cityGoodsLive && C.cityGoodsLive(l); n = q ? (q.length != null ? q.length : Object.keys(q)) : 0; } catch (e) { n = String(e); } return [l.kind, n]; });
     out.day = shops.map((l) => [l.kind, C.cityShopOpenNow(l), C.cityTill.holds(l, { point: "register" }).amount, C.cityTill.holds(l, { point: "safe" }).amount, !!(l._realSafe || l._safeSite)]);
