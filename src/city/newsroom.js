@@ -1668,7 +1668,14 @@
     // News One broadcast instead).
     const P = player();
     const allowStudio = studioOn() && CLOCK >= 4.5 && N.nearest <= 18 && !(P && P.driving);
-    if (allowStudio) { try { studioTick(dt); } catch (e) {} return; }
+    // (built a piece a tick from the first set in view on, and until its programs are
+    // linked the flat picture stays: newsstudio.js prepare)
+    let there = allowStudio;
+    if (allowStudio && studio().prepare && !ST.there) {
+      if (CLOCK - ST.onAt >= 0.25) { ST.onAt = CLOCK; ST.on = screenOnScreen(); }
+      try { there = ST.there = (ST.on || ST.begun) && (ST.begun = true) && studio().prepare(OVTEX); } catch (e) { there = ST.there = true; }
+    }
+    if (there) { try { studioTick(dt); } catch (e) {} return; }
     if (studio()) studio().idle();
     useFlat();
     const gap = N.nearest < CLOSE ? 0.5 : 1.0;
