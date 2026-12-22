@@ -3125,8 +3125,11 @@
   let deadAt = null;
   CBZ.cityDieAtWheel = function (push, head) {
     const P = CBZ.player, car = P && P._vehicle, ch = CBZ.playerChar;
-    if (!P || !P.driving || !car || car.dead || !car.group || !ch || drv.car !== car || paxIn(car)) return false;
-    const seat = playerSeatOf(car), fit = drv.fit, v = car.v || 0, vx = car.vx, vz = car.vz;
+    // (his seat and his size in it are worked out here: whether the drive loop had already sat him down this frame does not matter)
+    const ci = car && car.group && !car.dead ? cabinFrame(car) : null;
+    if (!P || !P.driving || !ch || !ci || paxIn(car)) return false;
+    const seat = playerSeatOf(car), v = car.v || 0, vx = car.vx, vz = car.vz;
+    const fit = drv.car === car ? drv.fit : fitSeatedRig(ch, seat ? { cushionY: seat.cushionY, floorY: ci.floorY, eye: seat.eye, roofY: seat.roofY } : ci);
     P.driving = false; P._vehicle = null;
     if (CBZ.carSeats) CBZ.carSeats.releaseRef(car, P);
     if (CBZ.carAudio) CBZ.carAudio.stop();

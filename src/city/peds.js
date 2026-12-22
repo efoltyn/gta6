@@ -4017,7 +4017,27 @@
     HAULS.push({ S, ped, pt, x: s.x, z: s.z, t: 0, d: 1e9, stuck: 0 });
     return true;
   }
+  /* DEAF FROM A BLAST (crashfx.js blastLiving). On his feet again he has both
+     hands on his ears and his head down, whichever way he is running; now and
+     then he shouts that he cannot hear. A gun in the hand is not let go of. */
+  const DEAF = [];
+  CBZ.cityDeafen = function (ped, secs) {
+    if (!ped || ped.dead || !ped.char) return;
+    const q = DEAF.find(function (e) { return e.p === ped; }); if (q) { q.t = Math.max(q.t, secs); return; }
+    DEAF.push({ p: ped, t: secs, up: 0, said: false });
+  };
+  function tickDeaf(dt) {
+    for (let i = DEAF.length - 1; i >= 0; i--) {
+      const q = DEAF[i], p = q.p, ch = p.char, f = ch && ch.fall, up = ch && !(f && f.on) && p._ragSlot == null && !(p.ko > 0) && !ch.sitting;
+      if (up) { q.t -= dt; q.up += dt; }
+      if (p.dead || !ch || q.t <= 0 || p.culled || p.inCar) { if (ch && ch.pose === "ears") ch.pose = null; DEAF.splice(i, 1); continue; }
+      if (!up || p.armed || p.controlled) { if (ch.pose === "ears") ch.pose = null; continue; }
+      if (!ch.pose) ch.pose = "ears";
+      if (!q.said && q.up > 1.2) { q.said = true; if (rng() < 0.4 && CBZ.voice && CBZ.voice.say) CBZ.voice.say(p, "deaf"); }
+    }
+  }
   CBZ.onUpdate(35.9, function (dt) {
+    if (DEAF.length) tickDeaf(dt);
     for (let i = KNEEL.length - 1; i >= 0; i--) {
       const p = KNEEL[i]; if (!p.dead && p._aidTo === p._kneelTo && !p.rage && !(p.ko > 0) && p.state !== "flee" && p.state !== "fight") continue;
       KNEEL.splice(i, 1); p._kneelTo = null; if (p.char && p.char.pose === "tend") p.char.pose = null;
