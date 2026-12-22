@@ -1189,7 +1189,8 @@
     /* A HANDFUL IS NOT A COUP. (page, r45: thirteen of eighteen had fallen, his guard stood round him, and the last five
        went on looking under tables at three and a half minutes.) When less than a third of the soldiers stand and more of
        his men than that, they have twenty seconds to find him; then somebody says it, and they run. */
-    if (H.army && !H.hold && H.killed > 3) {
+    // (who stands is counted, not who is dead: most of them lay there wounded, and nobody's nerve had noticed)
+    if (H.army && !H.hold && H.sent > 8) {
       let n = 0; for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) if (able(H.bands[k].men[i])) n++;
       H.few = n <= Math.max(3, H.sent * 0.34) && (H.guards || 0) >= n ? (H.few || 0) + dt : 0;
       if (H.few > 20 || (H.few > 6 && n <= 1)) { over("driven"); return; }
