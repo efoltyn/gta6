@@ -354,6 +354,10 @@
 
   function build() {
     if (city.built) return;
+    // THE PEOPLE'S PROGRAMS FIRST: the driver takes them one after the other, and a
+    // person is not shown before all of his are linked (entities/pedinstance.js): asked
+    // for here they have the whole build to do it in
+    if (CBZ.peopleWarm && CBZ.cityOutfitFor) { try { CBZ.peopleWarm(); } catch (e) { console.error("[people warm]", e); } }
     // every program the live scene already needs starts linking on the GPU
     // now, behind the build (core/fxwarm.js)
     if (CBZ.shaderQueueWorld) { try { CBZ.shaderQueueWorld(); } catch (e) { console.error("[shader queue]", e); } }

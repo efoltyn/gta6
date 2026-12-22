@@ -248,6 +248,7 @@
       draw(); CBZ.frameWorkMs = performance.now() - work0; schedule();
       return;
     }
+    if (CBZ.cardUp !== 1) first = null;        // (paused half way and the card gone: the next one begins its own)
     /* THE FIXED STEP (systems/fixedstep.js, survival only by default).
 
        Everything above measures TIME, which is right for one player on one

@@ -714,6 +714,12 @@
       if (!info) return "";
       return (info.programs ? info.programs.length : 0) + "|" + (V2 ? "" : info.memory.geometries + "|") + info.memory.textures;
     };
+    /* AS CHEAP AS THIS DEVICE GETS. A quarter-speed phone never draws a frame under 90 ms,
+       and "still" never comes while core/fxwarm.js links its programs one by one in the
+       background: such a phone would sit under the card to its cap. The first frames cost
+       seconds and fall; three in a row within half as much again as the cheapest of the
+       last eight are what play will be like, and the card goes. */
+    const last8 = [];
     let cheap = 0, n = 0, prev = performance.now(), lastSig = sig(), still = 0;
     const cap = CBZ.isMobileDevice && V2 ? 15000 : 25000;
     let deadline = prev + cap;
@@ -724,20 +730,29 @@
     // each. (A first frame that never comes: a minute, and the card goes.)
     CBZ.cardUp = 1;
     const first = prev + 60000;
+    /* AND UNTIL WHAT STANDS HERE CAN BE DRAWN. In play nothing waits for a program that
+       is still with the driver: what needs it is left out (core/fxwarm.js, job 4), and
+       on a phone that was half a person. Behind the card they are all asked for and the
+       card stays until they are linked, the people's first; ten seconds of that at most
+       after the first frame, and whoever is not whole by then comes later, whole. */
+    let linkBy = prev + 10000;
     // what is better made here than in the street (config.js CBZ.beforePlay): 60 ms of it
     // a frame, and no more than three seconds in all
     let left = CBZ.beforePlayStep ? 1 : 0, spent = 0;
     (function tick() {
       const t = performance.now(), d = t - prev; prev = t;
-      if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; lastSig = sig(); requestAnimationFrame(tick); return; }
+      if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; linkBy = t + 10000; lastSig = sig(); requestAnimationFrame(tick); return; }
       n++;
       cheap = d < 90 ? cheap + 1 : 0;
+      last8.push(d); if (last8.length > 8) last8.shift();
+      const calm = last8.length >= 3 && Math.max.apply(null, last8.slice(-3)) <= Math.min.apply(null, last8) * 1.5;
       const s = sig();
       still = (s === lastSig) ? still + 1 : 0; lastSig = s;
       if (left && spent < 3000) { do left = CBZ.beforePlayStep(); while (left && performance.now() - t < 60); prev = performance.now(); spent += prev - t; if (left && t < deadline) { requestAnimationFrame(tick); return; } }
       // (the people of the town are still coming in: city/peds.js)
-      if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = 0; requestAnimationFrame(tick); return; }
-      if ((cheap >= 3 && n >= 4) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) { CBZ.cardUp = 0; if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
+      if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
+      if (t < linkBy && g.state === "playing" && CBZ.programsReady && !CBZ.programsReady()) { requestAnimationFrame(tick); return; }
+      if ((cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) { CBZ.cardUp = 0; if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
       requestAnimationFrame(tick);
     })();
   }
