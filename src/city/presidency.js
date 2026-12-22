@@ -3507,7 +3507,8 @@
     const S = st(), P0 = S.plot;
     if (P0) {
       if (!cellCanAttack()) { S.plot = null; emitEvent("plot", { phase: "over", gate: P0.gate, cause: P0.cause, who: P0.who }); return; }
-      if (d < P0.due) return;
+      // nobody has had his answer yet: they ring once more the day before
+      if (d < P0.due) { if (d === P0.due - 1 && !P0.answer && !P0.again) { P0.again = true; emitEvent("plot", { phase: "warned", again: true, gate: P0.gate, cause: P0.cause, who: P0.who, due: P0.due }); } return; }
       S.plot = null;
       if (P0.guarded && h01(d, P0.made, 0x5a1f) < PLOT_FOILED) {
         S.lastAttackDay = d;
@@ -3528,7 +3529,7 @@
     if (!c || h01(d, 77, 0x5a18) >= c.p) return;
     const t = attackTarget(d);
     if (!t) return;
-    S.plot = { made: d, due: d + PLOT_LEAD_DAYS, gate: !!t.gate, cause: c.id, who: c.who || null, guarded: false };
+    S.plot = { made: d, due: d + PLOT_LEAD_DAYS, gate: !!t.gate, cause: c.id, who: c.who || null, guarded: false, answer: null, again: false };
     S.intelKnown = true;                                // that is how they know: the Bureau has its thread, and can raid
     emitEvent("plot", { phase: "warned", gate: S.plot.gate, cause: c.id, who: S.plot.who, due: S.plot.due });
   }
@@ -4664,7 +4665,7 @@
       roster: S.roster.map(function (m) { return { sid: m.sid, name: m.name, rank: m.rank, dead: !!m.dead, held: !!m.held }; }),
       rosterSeeded: !!S.rosterSeeded, supply: S.supply | 0,
       beganDay: S.beganDay, grudge: S.grudge ? { day: S.grudge.day, name: S.grudge.name } : null,
-      plot: S.plot ? { made: S.plot.made, due: S.plot.due, gate: !!S.plot.gate, cause: S.plot.cause, who: S.plot.who || null, guarded: !!S.plot.guarded } : null,
+      plot: S.plot ? { made: S.plot.made, due: S.plot.due, gate: !!S.plot.gate, cause: S.plot.cause, who: S.plot.who || null, guarded: !!S.plot.guarded, answer: S.plot.answer || null, again: !!S.plot.again } : null,
       lastAttackDay: S.lastAttackDay, attacksDone: S.attacksDone | 0,
       runsBlocked: S.runsBlocked | 0, runsThrough: S.runsThrough | 0,
       intelKnown: !!S.intelKnown,
@@ -4930,7 +4931,8 @@
     cellRegion: function () { return saltlandsRegion(); },
     // the plot his intelligence people have told him of, and his word to stop it
     plot: function () { const p = st().plot; return p ? Object.assign({}, p) : null; },
-    guardPlot: function () { const p = st().plot; if (!p) return false; p.guarded = true; return true; },
+    guardPlot: function () { const p = st().plot; if (!p) return false; p.guarded = true; p.answer = "stop"; return true; },
+    letPlot: function () { const p = st().plot; if (!p) return false; p.answer = "wait"; return true; },
     orderRaid: function () { const h = seat(); return h ? orderRaid(h) : { ok: false, why: "You do not hold the country." }; },
     audit: audit,
     reset: reset,

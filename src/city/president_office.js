@@ -306,7 +306,10 @@
 
   // (the phone's coiled cord loops to its left: it lies on the bare wood, off
   // the leather, clear of the briefing book; tools/president-desk-census.mjs)
-  const DESK_L = { phone: { x: 0.80, z: 0.14 }, pile: { x: -0.78, z: 0.26 }, open: { x: 0.0, z: 0.24 } };
+  // (the phone right of the blotter at the chair's edge: from the chair a man's
+  // hand gets about 80 cm out and 40 to the side, and at 0.80, 0.14 the
+  // President could not reach his own telephone. The briefing book lies outside it.)
+  const DESK_L = { phone: { x: 0.470, z: 0.270 }, pile: { x: -0.78, z: 0.26 }, open: { x: 0.0, z: 0.24 } };
   function layout0() { return { phone: DESK_L.phone, pile: DESK_L.pile, open: DESK_L.open }; }
   function layout(rec) {
     const lm = rec.landmarks, A = rec.approach;
@@ -490,13 +493,13 @@
   // handset lying front-to-back in its cradle on the left, the keypad and the
   // line buttons on the slope at the right, a red line lamp, and the coiled
   // cord from the handset's foot round to the jack in the body's side.
-  const PH = { W: 0.20, D: 0.21, FRONT: 0.028, BACK: 0.070, YAW: -0.42 };
+  const PH = { W: 0.20, D: 0.21, FRONT: 0.028, BACK: 0.070, YAW: -0.30 };
   const SLOPE = Math.atan2(PH.BACK - PH.FRONT, PH.D);
   function slopeY(z) { return PH.FRONT + (PH.D / 2 - z) / PH.D * (PH.BACK - PH.FRONT); }
   const HS_X = -0.052, HS_Z = 0.0, HS_Y = slopeY(0) + 0.022;   // the grip's centre: cups resting in the cradle
   function buildPhone(desk, at) {
     const ph = new THREE.Group();
-    ph.position.set(at.x, 0, at.z);
+    ph.position.set(at.x, LEATHER_Y, at.z); // on the leather, between the blotter and its edge
     ph.rotation.y = PH.YAW;                 // turned toward the chair
     desk.add(ph);
     const parts = [];
@@ -518,11 +521,11 @@
     // the coiled cord: from the handset's foot, down the front onto the desk,
     // a loose loop, into the jack on the body's left side
     const path = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(HS_X - 0.004, slopeY(0.1) + 0.006, 0.112),
-      new THREE.Vector3(HS_X - 0.03, 0.03, 0.135),
-      new THREE.Vector3(-0.118, 0.0088, 0.118),
-      new THREE.Vector3(-0.138, 0.0088, 0.04),
-      new THREE.Vector3(-0.128, 0.0092, -0.03),
+      new THREE.Vector3(HS_X - 0.004, slopeY(0.1) + 0.006, 0.110),
+      new THREE.Vector3(HS_X - 0.02, 0.03, 0.122),
+      new THREE.Vector3(-0.104, 0.0088, 0.112),
+      new THREE.Vector3(-0.115, 0.0088, 0.04),
+      new THREE.Vector3(-0.113, 0.0092, -0.03),
       new THREE.Vector3(-PH.W / 2 - 0.004, 0.016, -0.05),
     ]);
     const N = 260, fr = path.computeFrenetFrames(N, false), pts = [];
@@ -1157,6 +1160,7 @@
     // round the d-pad, a bar running out. Silence lets it lapse (ignore()).
     if (m.topic !== "schedule" && (m.kind === "security" || m.urgent || /^(general|bureau|foreign)$/.test(m.who.role))) {
       meta.cinematic = true;
+      if (m.wait > 0) meta.timeout = m.wait;                         // (a threat days away is not an eight-second question)
     }
     const UI = CBZ.campaignUI;
     if (!UI || !UI.say || !by) { ignore(m, source); if (onDone) onDone(null); return; }
@@ -1253,7 +1257,7 @@
         hs.rotation.z = Math.sin(CLOCK * 47) * 0.035;
       } else { hs.position.y = HS_Y; hs.rotation.z = 0; }
     }
-    if (M.onCall && hs && hs.parent !== ROOM.phone) earHandset(hs);
+    if (M.onCall) onTheLine(dt);
   }
   function answer() {
     const m = M.ringing;
@@ -1311,36 +1315,33 @@
   }
   function hangUp() {
     M.onCall = null; M.lastCallEnd = CLOCK;
-    const hs = ROOM.handset, home = ROOM.handsetHome;
-    if (hs && home && home.parent) {
-      if (hs.parent) hs.parent.remove(hs);
-      home.parent.add(hs);
-      hs.position.set(home.x, home.y, home.z);
-      hs.rotation.set(home.rx || 0, home.ry || 0, 0);
-      if (CBZ.sfx) { try { CBZ.sfx("switch", { vol: 0.4 }); } catch (e) {} }
-    }
+    const D = CBZ.deskHandset;
+    if (D && D.phase()) D.back();                                    // (the click is his putting it down: liftHandset onHome)
+    else if (LINE.speaker && CBZ.sfx) { try { CBZ.sfx("switch", { vol: 0.4 }); } catch (e) {} }
+    LINE.speaker = false;
   }
+  /* HE TAKES IT WITH HIS HAND, OR IT IS ON THE SPEAKER. Within reach of the
+     phone (city/desk_handset.js asks his arm, from the chair or on his feet)
+     his hand lifts the receiver to his ear and puts it back. From across the
+     room it stays in its cradle, the red lamp on, and the caller talks out of
+     the desk: a receiver used to fly to his ear from six metres off. */
+  const LINE = { speaker: false, pull: 0 };
+  const CORD = 1.35;                      // how far the cord lets him go from the phone
   function liftHandset() {
-    const hs = ROOM.handset, root = ROOM.root;
-    if (!hs || !root) return;
-    if (hs.parent) hs.parent.remove(hs);
-    root.add(hs);
-    earHandset(hs);
+    const D = CBZ.deskHandset, hs = ROOM.handset, home = ROOM.handsetHome, root = ROOM.root, y = ROOM.rec ? ROOM.rec.floorY : 0;
+    LINE.pull = 0;
+    const free = function (x, z) { return clearLine({ x: x, z: z }, { x: x, z: z }, y, 0.3); };
+    LINE.speaker = !(D && hs && home && root && D.take(hs, home, root, { free: free, onHome: function () { if (CBZ.sfx) { try { CBZ.sfx("switch", { vol: 0.4 }); } catch (e) {} } } }));
   }
-  const _ear = new THREE.Vector3();
-  function earHandset(hs) {
-    const Pp = player(), ch = CBZ.playerChar;
-    if (!Pp || !Pp.pos || !ROOM.root) return;
-    const yaw = (ch && ch.group) ? ch.group.rotation.y : 0;
-    const sit = !!(ch && ch.sitting);
-    const base = (ch && ch.group) ? ch.group.position : Pp.pos;
-    // right side of the head, a hand's width off the cheek
-    const rx = -Math.cos(yaw), rz = Math.sin(yaw);
-    _ear.set(base.x + rx * 0.13 + Math.sin(yaw) * 0.04, base.y + (sit ? 1.18 : 1.58), base.z + rz * 0.13 + Math.cos(yaw) * 0.04);
-    ROOM.root.updateMatrixWorld(true);
-    ROOM.root.worldToLocal(_ear);
-    hs.position.copy(_ear);
-    hs.rotation.set(0, yaw - ROOM.root.rotation.y - Math.PI / 2, -1.1);   // grip along the jaw, mouthpiece low and forward
+  /* THE CORD HAS A LENGTH. It holds him by the desk; walk against it and he
+     puts the receiver down, and whoever it is goes on over the speaker. */
+  function onTheLine(dt) {
+    const D = CBZ.deskHandset, Pp = player(), w = phoneWorld();
+    if (!D || D.phase() !== "ear" || !Pp || !Pp.pos || !w) return;
+    const dx = Pp.pos.x - w.x, dz = Pp.pos.z - w.z, d = Math.hypot(dx, dz);
+    if (d <= CORD) { LINE.pull = Math.max(0, LINE.pull - dt); return; }
+    Pp.pos.x = w.x + dx / d * CORD; Pp.pos.z = w.z + dz / d * CORD;
+    if ((LINE.pull += dt) > 0.7) { LINE.pull = 0; LINE.speaker = true; D.back(); }
   }
 
   // A desk phone's electronic trill, synthesized: two tones alternating at
@@ -3081,19 +3082,32 @@
   }
   /* INTELLIGENCE COMES FIRST (city/presidency.js THE PLOT): the CIA Director
      says it, or whoever of the others still has the job, days before it comes. */
-  function plotCall(e) {
+  function plotVoice() {
     const PS = CBZ.presidentStaff, free = function (r) { return !(PS && PS.vacant && PS.vacant(r)); };
-    const role = ["cia", "bureau", "ss", "general", "chief"].filter(free)[0];
+    return ["cia", "bureau", "ss", "general", "chief"].filter(free)[0] || null;
+  }
+  // he said he would call when they had them
+  function plotOver(e) {
+    const role = plotVoice();
+    if (!role) return null;
+    return offer({
+      id: "p:plotover:" + day(), via: "phone", topic: "security", who: whoOf(role), expires: 200, briefOnly: true,
+      line: e.phase === "over" ? "It's over, sir. There is nobody left to do it."
+        : e.gate ? "We have them, sir. Three men and their rifles, on the road to the house." : "We have them, sir. A truck full of men and guns, outside Dry Gulch.",
+    });
+  }
+  function plotCall(e) {
+    const role = plotVoice();
     if (!role) return null;
     const why = e.cause === "war" ? "It is about the war. The money comes from " + (e.who || "abroad") + "."
       : e.cause === "killing" ? "It is about " + (e.who || "the man you had killed") + ". They want to pay you back."
       : e.cause === "anger" ? "Some of the " + (e.who || "angry ones") + " have stopped shouting and started buying guns."
       : "The cell in the Saltlands has all the guns it needs.";
     return offer({
-      id: "p:plot:" + day(), via: "phone", urgent: true, topic: "security", who: whoOf(role), expires: 150,
-      line: "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few days at most.",
+      id: "p:plot:" + day(), via: "phone", urgent: true, topic: "security", who: whoOf(role), expires: 150, wait: 25,
+      line: e.again ? "Sir, it is about the attack " + (e.gate ? "on the house" : "at the market") + ". You never gave us your word, and it is tomorrow." : "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few days at most.",
       yes: { label: "Stop them", reply: "We'll watch every road. I'll call you when we have them.", run: function () { const p = P(); if (p && p.guardPlot) p.guardPlot(); } },
-      no: { label: "Wait", reply: "Then keep away from the windows, sir." },
+      no: { label: "Wait", reply: "Then keep away from the windows, sir.", run: function () { const p = P(); if (p && p.letPlot) p.letPlot(); } },
       missedLine: "Intelligence called about a threat. Nobody picked up.",
     });
   }
@@ -3190,7 +3204,7 @@
       if (n) news(n[0], { cat: n[1], poll: e.key === "address" });
       _btns = null;
     });
-    on("plot", function (e) { if (e && e.phase === "warned" && seated()) plotCall(e); });
+    on("plot", function (e) { if (!e || !seated()) return; if (e.phase === "warned") plotCall(e); else if (e.phase === "stopped" || e.phase === "over") plotOver(e); });
     on("attack-armed", function (e) {
       if (e && e.eta != null && seated()) armedAide(e);
     });
@@ -3588,6 +3602,7 @@
       built: !!ROOM.root, office: !!office(), inOffice: !!(ROOM.rec && inOffice(ROOM.rec)),
       ringing: !!M.ringing, onCall: !!M.onCall, phoneQueue: M.phoneQ.length, aideQueue: M.aideQ.length,
       guest: GUEST.v ? GUEST.v.id + ":" + GUEST.phase : null, turnedBack: GUEST.last || null, told: GUEST.told || null, hold: GUEST.hold || null, shut: shut(),
+      line: M.onCall ? (LINE.speaker ? "speaker" : (CBZ.deskHandset && CBZ.deskHandset.phase()) || "none") : null,
       aide: AIDE.phase, aideRole: AIDE.m && AIDE.m.who ? AIDE.m.who.role : null, folders: M.folders.map(function (f) { return { id: f.m.id, topic: f.m.topic, state: f.state, blocked: !!f.blocked }; }),
       reading: !!READ.f, stories: CBZ.news ? CBZ.news.stories().length : 0, headline: CBZ.news ? CBZ.news.current().h : null,
       secretary: !!SEC.ped, decisions: M.decisions, missed: M.missed.length, spawnPending: SPAWN.pending,
