@@ -89,9 +89,9 @@
                  colors: { legs: 0x1a1c24, torso: 0xeef0f2, collar: 0xd6d9dd, arms: 0xeef0f2, shoes: 0x101216 } },
     janitor:   { id: "janitor", hat: "ballcap", cap: true, capColor: 0x363b42,   name: "Custodian Greys",  tier: "work",   who: "custodians",       price: 0,    drip: 0,
                  colors: { legs: 0x3a3f46, torso: 0x4a5560, collar: 0x363b42, arms: 0x4a5560, shoes: 0x2b2b2b } },
-    valet:     { id: "valet",     name: "Valet Vest",       tier: "work",   who: "valets",           price: 0,    drip: 1,
-                 colors: { legs: 0x16171c, torso: 0x8a1f24, collar: 0xe9eaec, arms: 0x16171c, shoes: 0x101216 } },
-    busdriver: { id: "busdriver", name: "Transit Uniform",  tier: "work",   who: "bus drivers",      price: 0,    drip: 0,
+    valet:     { id: "valet", hat: "peaked:chauffeur", cap: true, capColor: 0x6e171c, worn: "keyring",     name: "Valet Vest",       tier: "work",   who: "valets",           price: 0,    drip: 1,
+                 colors: { legs: 0x16171c, torso: 0x8a1f24, collar: 0xe9eaec, arms: 0x16171c, shoes: 0x101216, gloves: 0xeeece4 } },
+    busdriver: { id: "busdriver", hat: "peaked:chauffeur", cap: true, capColor: 0x1c3a44, worn: "pass", name: "Transit Uniform",  tier: "work",   who: "bus drivers",      price: 0,    drip: 0,
                  colors: { legs: 0x24304a, torso: 0x2f5a6b, collar: 0x1c3a44, arms: 0x2f5a6b, shoes: 0x101216 } },
     coveralls: { id: "coveralls", hat: "ballcap", cap: true, capColor: 0x2a2f3a, worn: "toolbelt", name: "Work Coveralls",   tier: "work",   who: "grease monkeys",   price: 0,    drip: 0,
                  colors: { legs: 0x3a4150, torso: 0x3a4150, collar: 0x2a2f3a, arms: 0x3a4150, shoes: 0x2b241c } },
@@ -176,8 +176,8 @@
     // ---- work uniforms (a JOB on your back — casting wears these) ----
     vendor:    { id: "vendor", worn: "bibapron", wornHex: 0xf0ead8,    name: "Vendor Apron",     tier: "work",   who: "counter clerks",   price: 0,    drip: 0,
                  colors: { legs: 0x2e3138, torso: 0xc8553a, collar: 0xf0ead8, arms: 0xc8553a, shoes: 0x2b2b2b } },
-    hivis:     { id: "hivis",     name: "Dock Hi-Vis",      tier: "work",   who: "dock crews",       price: 0,    drip: 0,
-                 colors: { legs: 0x2f4f8a, torso: 0xffb43a, collar: 0x5d6052, arms: 0x5d6052, shoes: 0x4a3a26 } },
+    hivis:     { id: "hivis", hat: "hardhat", cap: true, capColor: 0x2f6fb4, worn: "dockbelt",     name: "Dock Hi-Vis",      tier: "work",   who: "dock crews",       price: 0,    drip: 0,
+                 colors: { legs: 0x2f4f8a, torso: 0xffb43a, collar: 0x5d6052, arms: 0x5d6052, shoes: 0x4a3a26, gloves: 0xb58a4c } },
     // ---- uniforms everybody KNOWS ON SIGHT (price 0 — never racked; the
     //      casting sprinkles them through the crowd so the street reads like
     //      a working city, not a costume party). Each is the real-world
