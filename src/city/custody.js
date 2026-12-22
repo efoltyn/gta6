@@ -584,7 +584,9 @@
     // THE ACT: the political model hears it now, with the witnesses who saw it
     if (j.opts.act && !ownHands && CBZ.politics && CBZ.politics.act) {
       const ao = Object.assign({}, j.opts.actOpts || {}, { target: t, by: j.opts.actBy || (j.opts.actOpts && j.opts.actOpts.by) || j.by, keepBody: true });
-      safe(function () { CBZ.politics.act(j.verb, ao); });
+      // who really saw him taken, and whether the country hears of it (city/known.js)
+      if (CBZ.known) safe(function () { CBZ.known.deed({ verb: j.verb, how: "detained", ped: t, by: ao.by, inst: j.key, rec: j.opts.rec || null, act: true, actOpts: ao }); });
+      else safe(function () { CBZ.politics.act(j.verb, ao); });
     }
     if (j.cuffS && !j.cuffS.done && j.cuffS.cancel) safe(function () { j.cuffS.cancel(); });
     j.cuffS = null;

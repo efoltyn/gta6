@@ -23,6 +23,8 @@
                    Commissioner; 13a they come, 13b the arrest, 13c their car
      14            who he is decides: a poor man runs and hides, a governor
                    talks first, a clerk gives up under a Kill order and they ask
+     15            who saw it: a killing on your word with two people looking
+                   on; when it comes out, and the news on your phone
      10            (no picture) a dozen people, one after the other, through
                    the gate: who sets a guard on them, and by which line
      8             (no picture, a boot of its own) a visitor nobody holds awake
@@ -30,7 +32,7 @@
    (Whether they walk, arrive and leave is tools/president-visit-check.mjs; this
    is only for a human eye.) The world is stepped, not waited for, so a visit
    of two minutes is taken as fast as the machine can step it.
-     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12,13,14] [--seed 260811] [--day 0.4] [--attack check]
+     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12,13,14,15] [--seed 260811] [--day 0.4] [--attack check]
    --full: the whole city as a player loads it, not the piece round the Mansion.
    --attack PHASE: the moment the visitor is at PHASE (gate, check, arch, walk,
    wait, in:talk) a car with gunmen starts up the drive; they get out 20 s
@@ -333,6 +335,22 @@ try {
       await run("CBZ.cityOrders2.standDown(true); if (CBZ.custody.jobOf(window.__hunt)) CBZ.custody.free(window.__hunt); var p = window.__hunt; if (!p.dead) { p.restraint = null; CBZ.cityUnpostNpc(p); } return 1;"); await until("true", 3);
     }
     await atDesk();
+  }
+  // WHO SAW IT (city/known.js): a clerk is killed on your word in front of the
+  // house, two people look on; News One has it when one of them has told it.
+  if (only.includes("15")) {
+    const at = JSON.parse(await run("var S = CBZ.presidency.site ? CBZ.presidency.site() : null, F = S && S.security && S.security.footprints ? S.security.footprints : []; F = F.slice().sort(function (a, b) { return (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ); })[0]; return JSON.stringify(F ? { x1: F.maxX, z1: F.maxZ } : null);"));
+    if (!at) console.log("  NOT REACHED: no footprint of the house");
+    else {
+      await stand(at.x1 - 14, 0.1, at.z1 + 12, at.x1 - 2, at.z1 + 9); await until("CBZ.cityOrders2.force().length > 1", 40); await until("true", 4);
+      await run("var a = " + JSON.stringify(at) + ", mk = function (n, x, z, y) { var p = CBZ.cityPostNpc(x, z, { job: 'clerk', armed: false, src: 'shots' }); p.name = n; p.nameKnown = true; p.group.rotation.y = y; return p; }; window.__hunt = mk('Dale Morrow', a.x1 - 2, a.z1 + 9, -1.57); window.__w = [mk('Ann Teller', a.x1 + 2, a.z1 + 13, -2.4), mk('Ben Teller', a.x1 + 3, a.z1 + 8, -1.7)]; window.__sen = CBZ.presidentMeet.people().filter(function (p) { return p.kind === 'sen'; })[0]; window.__f0 = window.__sen ? CBZ.presidentMeet._fear(window.__sen.id) : null; window.__kn = []; CBZ.presidency.on('order-known', function (e) { window.__kn.push(e); }); return 1;"); await until("true", 1); await shot("15a-before");
+      console.log("  the order:", await run("return JSON.stringify(CBZ.cityOrders2.order({ by: 'president', verb: 'kill', target: window.__hunt }));"));
+      let dead = false; for (let k = 0; k < 40 && !dead; k++) { await until("true", 1); const R = JSON.parse(await run("var h = CBZ.hunted.state(window.__hunt) || {}; if (h.quit) CBZ.cityOrders2.order({ by: 'president', verb: 'kill', target: window.__hunt }); return JSON.stringify({ dead: !!window.__hunt.dead, act: h.act, quit: h.quit });")); console.log("  " + (k + 1) + " s  " + JSON.stringify(R)); dead = R.dead; }
+      if (!dead) console.log("  NOT REACHED: he is alive after 40 s");
+      await until("true", 1); console.log("  who saw it:", await run("return JSON.stringify(CBZ.known.audit());")); await shot("15b-seen");
+      const out = await until("window.__kn.length > 0", 90); console.log("  it comes out:", await run("return JSON.stringify(window.__kn);") + (out ? "" : "  NOT REACHED")); console.log("  a senator's fear of you:", await run("return window.__sen ? window.__f0 + ' before, ' + CBZ.presidentMeet._fear(window.__sen.id) + ' now' : 'no senator';"));
+      await run("CBZ.phoneOpen('news'); return 1;"); await sleep(1500); await shot("15c-news"); await run("if (CBZ.phoneClose) CBZ.phoneClose(); window.__w.forEach(function (p) { if (!p.dead) CBZ.cityUnpostNpc(p); }); return 1;"); await atDesk();
+    }
   }
   if (want(7)) { await run("CBZ.presidentPublic._startNow('speech'); return 1;"); await until("CBZ.presidentStaff.audit().vpAt === 'stage'", 170); await run("if (CBZ.setFPS) CBZ.setFPS(false); if (CBZ.cam) { CBZ.cam.yaw += 2.6; CBZ.cam.pitch = 0.1; } return 1;"); await until("true", 1); await shot("7-side"); }
   if (FULL) console.log("world", await run("var s = CBZ.slice, J = CBZ.streamJobs || []; return (s ? s.name + (s.stream ? ', streamed, kept to ' + s.keepR().toFixed(0) + ' m' : ', fixed') : 'all of it at once') + ', pieces built ' + J.filter(function (j) { return j.state === 'built'; }).length + ', parked ' + J.filter(function (j) { return j.state === 'parked'; }).length + ', people ' + CBZ.cityPeds.length + ', cars ' + (CBZ.cityCars || []).length;"));

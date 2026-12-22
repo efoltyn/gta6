@@ -135,8 +135,9 @@
     return out(true, "yes", (YES[kill ? "kill" : "detain"])[inst]);
   }
   // what was asked of whom, and what came of it: one list, in the presidency's own save
-  function book() { const m = Meet(), M = m && m.memory ? m.memory() : (g._sentStub || (g._sentStub = {})); return M.orders || (M.orders = []); }
-  function note(o) { const L = book(); L.push(o); while (L.length > 24) L.shift(); return o; }
+  // (city/known.js keeps it, and what is known of each)
+  function book() { if (CBZ.known) return CBZ.known.book(); const m = Meet(), M = m && m.memory ? m.memory() : (g._sentStub || (g._sentStub = {})); return M.orders || (M.orders = []); }
+  function note(o) { if (CBZ.known) return CBZ.known.note(o); const L = book(); L.push(o); while (L.length > 24) L.shift(); return o; }
   function inCell(P) { const m = Meet(); return !!(m && m.answerFor && safe(function () { return m.answerFor(P.id).why === "held"; }, false)); }
 
   // THE ORDER ITSELF, said to a man who can say no
@@ -154,6 +155,8 @@
       if (S && S.nudge) safe(function () { S.nudge(role, verb === "kill" ? -7 : -2); });
       if (a.why === "men" && Pol() && Pol().instNudge) safe(function () { Pol().instNudge(HEADS[role], -3); });
       emit("order-refused", { inst: HEADS[role], verb: verb, target: P.name, by: role, name: rec.toName, line: a.line });
+      // one who does not like you does not keep it to himself
+      if (CBZ.known && a.like < 45 && h01("tells:" + role + P.id + day()) < (verb === "kill" ? 0.75 : 0.4)) { rec.role = role; CBZ.known.deed({ verb: verb, how: "refused", P: P, desc: desc(P), rec: rec, by: "president", inst: HEADS[role], tellers: [{ role: role, name: rec.toName }] }); }
       return { ok: false, line: a.line, refused: true, why: a.why };
     }
     const o = send(P, verb, HEADS[role], { role: role, rec: rec });
@@ -168,6 +171,8 @@
       .map(function (P) { const L = m._like ? safe(function () { return m._like(P.id); }, 50) : 50; return { P: P, v: L - P.notable * 14 + (P.role ? 14 : 0) + (P.kind === "met" || P.kind === "envoy" ? 12 : 0) }; })
       .sort(function (a, b) { return a.v - b.v; }).map(function (q) { return { id: q.P.id, name: q.P.name, title: q.P.title, gender: q.P.gender }; });
   }
+  // the record's own words (city/known.js): killed, detained, refused, lost, and what became of the rest
+  function word(h) { return h === "held" ? "detained" : h; }
   function onHim(P) { for (let i = 0; i < OUT.length; i++) if (OUT[i].state !== "back" && (OUT[i].P.id === P.id || (P.sid && OUT[i].P.sid === P.sid))) return OUT[i]; return null; }
 
   // ================================================================
@@ -380,12 +385,12 @@
     if (!b || !out.length) { o.result = "nobody"; tell(o, "lost", he(o.P) + " wasn't there."); o.leaveT = 6; return; }
     const O2 = CBZ.cityOrders2, CU = CBZ.custody;
     if (o.verb === "kill") {
-      b._politicsOrder = { inst: o.inst, verb: "kill", day: day() };
-      o.mine = !!(O2 && O2.send && O2.send(out, b, { onLost: function () { if (!o.result) { o.result = "lost"; tell(o, "lost", "We lost " + him(o.P) + "."); o.leaveT = 3; } } }));
+      b._politicsOrder = { inst: o.inst, verb: "kill", day: day() }; if (CBZ.known) CBZ.known.claim(b);
+      o.mine = !!(O2 && O2.send && O2.send(out, b, { onLost: function () { if (!o.result) { o.result = "lost"; if (CBZ.known) { CBZ.known.unclaim(b); if (o.P.kind !== "gang" && CBZ.hunted && (CBZ.hunted.state(b) || {}).knows) CBZ.known.deed({ verb: "kill", how: "lost", ped: b, P: o.P, rec: o.rec, by: o.inst, inst: o.inst, tellers: [{ ped: b }] }); } tell(o, "lost", "We lost " + him(o.P) + "."); o.leaveT = 3; } } }));
     } else {
-      const c = { by: o.inst, verb: "arrest", officers: out, act: o.act, actBy: o.inst, unit: { car: o.car, driver: o.men[0] },
+      const c = { by: o.inst, verb: "arrest", officers: out, act: o.act, actBy: o.inst, rec: o.rec, unit: { car: o.car, driver: o.men[0] },
         onCuffed: function () { o.result = "held"; tell(o, "held", "We have " + him(o.P) + "."); },
-        onEnd: function (j, why) { if (why === "escaped" || why === "nobody") { if (!o.result) { o.result = "lost"; tell(o, "lost", "We lost " + him(o.P) + "."); } o.leaveT = 3; } else { o.custody = why; if (o.rec && !o.rec.how) o.rec.how = why === "dead" ? "died" : "held"; } } };
+        onEnd: function (j, why) { if (why === "escaped" || why === "nobody") { if (!o.result) { o.result = "lost"; tell(o, "lost", "We lost " + him(o.P) + "."); } o.leaveT = 3; } else { o.custody = why; if (o.rec && !o.rec.how) o.rec.how = why === "dead" ? "died" : "detained"; } } };
       o.job = CU && CU.take ? safe(function () { return CU.take(b, c); }) : null;
       // (from here the car and its driver are custody's: the arrest ends in it)
       if (o.job) { o.gave = true; } else { o.result = "lost"; o.leaveT = 3; }
@@ -395,7 +400,7 @@
   function there(o, dt) {
     if (o.engaged) {
       const b = o.body;
-      if (o.verb === "kill" && b && b.dead && !o.result) { o.result = "killed"; tell(o, "killed", "It's done."); o.leaveT = 5; }
+      if (o.verb === "kill" && b && b.dead && !o.result) { o.result = "killed"; if (CBZ.known) CBZ.known.deed({ verb: "kill", how: "killed", ped: b, P: o.P, rec: o.rec, by: o.inst, inst: o.inst, act: true }); tell(o, "killed", "It's done."); o.leaveT = 5; }
       if (o.verb === "detain" && b && b.dead && o.result !== "held") { o.result = "died"; tell(o, "died", surname(o.P) + " is dead. It went wrong."); o.leaveT = 5; }
       if (o.gave && (o.result === "held" || o.job && o.job.done)) { over(o, o.result === "held" ? "held" : o.result || "lost", true); return; }
       if (o.leaveT != null && (o.leaveT -= dt) <= 0) { turn(o); }
@@ -427,12 +432,14 @@
     }
     if (kill) {
       o.result = "killed";
-      if (b) { b._politicsOrder = { inst: o.inst, verb: "kill", day: day() }; if (CBZ.cityPersonWake) safe(function () { CBZ.cityPersonWake(b, true); }); if (CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(b, { fromX: b.pos.x + 2, fromZ: b.pos.z + 2, force: 4 }, "shot"); }); }
-      else { if (Pol()) safe(function () { Pol().act("kill", { target: desc(P), by: o.inst, blame: true }); }); DEAD.push({ P: P, at: o.to, day: day() }); }
+      if (b) { b._politicsOrder = { inst: o.inst, verb: "kill", day: day() }; if (CBZ.known) CBZ.known.claim(b); if (CBZ.cityPersonWake) safe(function () { CBZ.cityPersonWake(b, true); }); if (CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(b, { fromX: b.pos.x + 2, fromZ: b.pos.z + 2, force: 4 }, "shot"); }); }
+      else { if (Pol() && !CBZ.known) safe(function () { Pol().act("kill", { target: desc(P), by: o.inst, blame: true }); }); DEAD.push({ P: P, at: o.to, day: day() }); }
+      if (CBZ.known) CBZ.known.deed({ verb: "kill", how: "killed", ped: b, P: P, desc: desc(P), rec: o.rec, by: o.inst, inst: o.inst, act: true, unseenTown: true });
       tell(o, "killed", "It's done.");
     } else {
       o.result = "held"; o.held = { body: null };
-      if (o.act && Pol()) safe(function () { Pol().act("arrest", { target: b || desc(P), by: o.inst, keepBody: true }); });
+      if (o.act && CBZ.known) CBZ.known.deed({ verb: "arrest", how: "detained", ped: b, P: P, desc: desc(P), rec: o.rec, by: o.inst, inst: o.inst, act: true, unseenTown: true });
+      else if (o.act && Pol()) safe(function () { Pol().act("arrest", { target: b || desc(P), by: o.inst, keepBody: true }); });
       if (b) { b._custodyExit = true; unpost(b); b._gone = true; }      // he is in their car now, and the car is on the road
       tell(o, "held", "We have " + him(P) + ". " + he(P) + "'s in the car.");
     }
@@ -444,7 +451,7 @@
     const here = { x: o.x, z: o.z };
     if (o.car && o.men.length) disbandWalkers(o);
     o.state = "back"; o.t = 0; o.s = 0; o.v = 0; o.engaged = false; o.path = route(here, to); o.fac = f;
-    if (o.rec && !o.rec.how) o.rec.how = o.result;
+    if (o.rec && !o.rec.how) o.rec.how = word(o.result);
     keep();
   }
   // whoever is out of the car walks to it: near it he gets in, else he goes his own way
@@ -470,7 +477,7 @@
     if (o.over) return;
     o.over = how;
     if (how === "silent") tell(o, "silent", "Nobody's answering on their radio.");
-    if (o.rec && !o.rec.how) o.rec.how = how;
+    if (o.rec && !o.rec.how) o.rec.how = word(how);
     if (o.car && !handed) { const c = o.car; o.car = null; if (unseen(c.pos)) { for (let i = 0; i < o.men.length; i++) if (o.men[i].inCar) unpost(o.men[i]); safe(function () { K().removeCar(c); }); } }
     const i = OUT.indexOf(o); if (i >= 0) OUT.splice(i, 1);
     emit("sent-men", { phase: "over", how: how, id: o.id, name: o.P.name, pid: o.P.id, verb: o.verb, inst: o.inst, role: o.role });

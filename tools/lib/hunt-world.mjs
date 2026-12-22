@@ -10,7 +10,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
-const FILES = ["src/city/hunted.js", "src/systems/brain.js", "src/systems/aitactics.js", "src/city/restrain.js", "src/city/custody.js", "src/city/orders.js", "src/city/manhunt.js"];
+const FILES = ["src/city/known.js", "src/city/hunted.js", "src/systems/brain.js", "src/systems/aitactics.js", "src/city/restrain.js", "src/city/custody.js", "src/city/orders.js", "src/city/manhunt.js"];
 const SRC = {};
 for (const f of FILES) { const p = path.join(ROOT, f); if (existsSync(p)) SRC[f] = readFileSync(p, "utf8"); }
 
@@ -26,7 +26,7 @@ function cross(ax, az, bx, bz, w) {
 export function world(o) {
   o = o || {};
   const walls = o.walls || [];
-  const W = { upd: [], said: [], acts: [], kills: [], left: [], clock: 0, light: 1, emits: [] };
+  const W = { upd: [], said: [], acts: [], kills: [], left: [], clock: 0, light: 1, emits: [], loyal: o.loyal, day: o.day };
   const hit = (ax, az, bx, bz) => walls.some((w) => cross(ax, az, bx, bz, w));
   W.hit = hit;
   const P = W.P = { pos: new V3(0, 0, 0), dead: false, driving: false, _vehicle: null, isPlayer: true };
@@ -53,10 +53,11 @@ export function world(o) {
     interactions: { register() {}, registerZone() {}, registerSource() {}, describe() {}, refresh() {} },
     cityPeds: peds, cityCops: [], cityCars: [],
     citySay: (p, line) => { W.said.push({ t: W.clock, by: p && p.name, line }); return true; },
-    worldDay: () => 3, nightTrack: () => 0.5 + 0.5 * W.light,
+    worldDay: () => W.day || 3, nightTrack: () => 0.5 + 0.5 * W.light,
+    presidentMeet: { memory: () => (W.memory = W.memory || o.memory || {}) },
     presidency: { seat: () => ({ id: "republic", kind: "country" }), emit: (k, d) => W.emits.push({ k, d, t: W.clock }) },
     protection: { get: (id) => (id === "off_republic" ? { id, memberPedRefs: W.detail } : null), release(p) { p._mo = null; }, moveToward: (p, x, z, spd, dt) => { p.state = "walk"; legs(p, x, z, spd, dt, 0.3); } },
-    politics: { act: (verb, a) => { W.acts.push({ t: W.clock, verb, target: a.target, by: a.by }); return { ok: true }; } },
+    politics: { act: (verb, a) => { W.acts.push({ t: W.clock, verb, target: a.target, by: a.by, witnesses: a.witnesses, quiet: a.quiet }); return { ok: true }; }, event: (k, x) => { (W.events = W.events || []).push(x); }, instLoyalty: W.loyal == null ? undefined : () => W.loyal },
     npcTransitionSafe: () => false,
     leave: { go: (b, q) => { W.left.push({ b, tag: q && q.tag }); return {}; }, unseen: () => false },
     cityKillPed: (p) => { if (!p.dead) { p.dead = true; p.hp = 0; W.kills.push({ p, t: W.clock }); } },
@@ -74,7 +75,7 @@ export function world(o) {
   const sb = { window: null, CBZ, THREE: { Raycaster: class { set() {} intersectObjects() { return []; } }, Vector3: V3 }, console, Math, Object, Array, Set, Map, WeakMap, WeakSet, Float32Array, Int32Array, Uint8Array, JSON, isFinite, Number, String, Date, Infinity, NaN, parseInt, parseFloat, performance: { now: () => W.clock * 1000 }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {} };
   sb.window = sb;
   vm.createContext(sb);
-  for (const f of FILES) if (SRC[f] && !(f.endsWith("hunted.js") && !o.hunted)) vm.runInContext(SRC[f], sb, { filename: f });
+  for (const f of FILES) if (SRC[f] && !(f.endsWith("hunted.js") && !o.hunted) && !(f.endsWith("known.js") && !o.known)) vm.runInContext(SRC[f], sb, { filename: f });
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz), "city"), CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz));
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setLight(() => W.light);
   const DT = 1 / 30;

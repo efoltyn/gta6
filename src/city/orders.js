@@ -392,6 +392,7 @@
     if (CBZ.cityPlayerGangIsMember && CBZ.cityPlayerGangIsMember(q)) s += 0.08;
     return clamp01(s);
   }
+  function hash01(s) { s = String(s); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
   function downed(t) {
     if (!t || t.dead) return true;
     if (t.restraint || (t.ko || 0) > 0 || (t.surrender && !t.rage)) return true;
@@ -783,6 +784,12 @@
         for (let i = 0; i < r.hesitate.length; i++) faceYou(r.hesitate[i], false);
       } else for (let i = 0; i < men.length; i++) if (cityExec(men[i], mode, t)) crew.push(men[i]);
     }
+    // A MAN WHO SAID NO GOES HOME WITH IT. Whether he tells it is what he thinks
+    // of you: one who trusts the seat keeps it to himself
+    if (pres && CBZ.known && (mode === "kill" || mode === "detain")) {
+      const talk = no.filter(function (q) { return stateMan(q) && q.kind !== "dog" && hash01("tell:" + (q._sid || q.name) + (t._sid || t.name || "")) < (1 - instLoyalty(q)) * 0.9; });
+      if (talk.length) CBZ.known.deed({ verb: mode, how: "refused", ped: t, by: "president", inst: instKey(talk[0]), tellers: talk.map(function (q) { return { ped: q }; }) });
+    }
     if (pres && no.some(stateMan) && CBZ.dissent && CBZ.dissent.bump) {
       try { CBZ.dissent.bump(0, 1, no.some(soldier) ? 3 : 1); } catch (e) {}
     }
@@ -793,6 +800,7 @@
     // the witnesses who saw it), never at the word
     if (pres && mode !== "detain" && crew.length > already.length) polAct(mode === "escort" ? "escort" : "take-down", t, crew[0]);
     PF.sure = asked && mode === "kill"; PF.askT = null; PF.asker = null;
+    if (pres && mode === "kill" && CBZ.known) CBZ.known.claim(t);          // (his death is this order's, not "persons unknown")
     PF.target = t; PF.mode = mode; PF.crew = crew; PF.billed = false; PF.by = pres ? "president" : "player";
     for (let i = 0; i < crew.length; i++) if (crew[i]._order) crew[i]._order.force = true;
     // the department's officers take him in through their own case (copExec);
@@ -860,6 +868,8 @@
     const near = a && a.pos && P && P.pos && hyp(a.pos.x, a.pos.z, P.pos.x, P.pos.z) < 20;
     if (!near && CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 3 }); } catch (e) {} }
     else if (a) say(a, line);
+    // he knows who they were, and he is alive to say it (a gang's man does not)
+    if (pres && CBZ.known && t.gangId == null && !t.gang && CBZ.hunted && (CBZ.hunted.state(t) || {}).knows) CBZ.known.deed({ verb: mode === "kill" ? "kill" : "detain", how: "lost", ped: t, by: "president", inst: "ss", tellers: [{ ped: t }] });
     const Pz = CBZ.presidency;
     if (pres && Pz && Pz.emit) { try { Pz.emit("guards-lost", { name: t.name || null, mode: mode }); } catch (e) {} }
   }
@@ -886,6 +896,7 @@
     // the car takes him (custody.cancel refuses a cuffed man)
     if (PF.mode === "detain" && t && CBZ.custody && CBZ.custody.cancel) { try { CBZ.custody.cancel(t); } catch (e) {} }
     const wasPres = PF.by === "president";
+    if (t && !t.dead && CBZ.known) CBZ.known.unclaim(t);
     PF.target = null; PF.mode = null; PF.crew = []; PF.by = null; PF.askT = null; PF.asker = null; PF.sure = false;
     for (let i = 0; i < crew.length; i++) {
       const q = crew[i];
@@ -954,6 +965,13 @@
     if (!t || t._ordBilled) return;
     t._ordBilled = true;
     if (PF.target === t) PF.billed = true;
+    // WHO REALLY SAW IT, who tells it, and what it costs (city/known.js)
+    if (CBZ.known) {
+      const r = CBZ.known.deed({ verb: "kill", how: "killed", ped: t, by: "president", inst: PF.crew[0] ? instKey(PF.crew[0]) : "ss", act: true });
+      const Pz = CBZ.presidency;
+      if (Pz && Pz.emit) { try { Pz.emit("guards-kill", { name: t.name || null, notable: r.notable >= 0.6, witnesses: r.seen, role: t._presOfficer || t._presStaff || null }); } catch (e) {} }
+      return;
+    }
     let seen = 0;
     const L = CBZ.cityPeds || [];
     for (let i = 0; i < L.length; i++) {

@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let fails = 0, passes = 0;
 function ok(c, m) { if (c) { passes++; console.log("  ok " + m); } else { fails++; console.log("  FAIL " + m); } }
-const FILES = ["src/systems/roadgraph.js", "src/systems/brain.js", "src/city/restrain.js", "src/city/custody.js", "src/city/orders.js", "src/city/manhunt.js", "src/city/sentmen.js"];
+const FILES = ["src/systems/roadgraph.js", "src/systems/brain.js", "src/city/restrain.js", "src/city/custody.js", "src/city/orders.js", "src/city/known.js", "src/city/manhunt.js", "src/city/hunted.js", "src/city/sentmen.js"];
 const SRC = FILES.map((f) => [f, readFileSync(path.join(ROOT, f), "utf8")]);
 class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
 const hyp = (a, b) => Math.hypot((a.pos || a).x - (b.pos || b).x, (a.pos || a).z - (b.pos || b).z);
@@ -103,11 +103,11 @@ console.log("B. far from you");
   W.until(() => { real = real || S.out()[0].real; return S.out()[0].state !== "drive"; }, 200); const t1 = W.clock - t0; ok(t1 > len / 16 && t1 < len / 6, "it takes " + t1.toFixed(0) + " s"); ok(!real && W.cars.length === 0, "nobody is near: no car, no people, a few sums");
   W.until(() => W.acts.length, 60); ok(W.acts.length === 1 && W.acts[0].verb === "arrest" && W.acts[0].by === "police", "she is taken there, and only then does the country hear of it");
   ok(!W.CBZ.custody.held().length, "she is not in a cell yet: she is in the car"); ok(W.until(() => W.CBZ.custody.held().length, 200), "she is in a cell when the car is back");
-  ok(W.sms.join(" | ") === "They're at the Capitol. | We have her. She's in the car. | Ortiz is in a cell at the precinct.", "you are told: " + W.sms.join(" | ")); ok(S.book()[0].how === "held" && !S.out().length, "and it is written down how it ended");
+  ok(W.sms.join(" | ") === "They're at the Capitol. | We have her. She's in the car. | Ortiz is in a cell at the precinct.", "you are told: " + W.sms.join(" | ")); ok(S.book()[0].how === "detained" && !S.out().length, "and it is written down how it ended");
 }
 {
   // a gang boss has men at his door: over many days both ends happen, and the team can be lost
-  let held = 0, not = 0, silent = 0; for (let d = 1; d < 40; d++) { const W = world(); W.day = d; W.P.pos.set(440, 0, 440); W.S.ask("police", "gang:g1", "detain"); W.until(() => !W.S.out().length, 400); const how = (W.S.book()[0] || {}).how; how === "held" ? held++ : how === "silent" ? silent++ : not++; }
+  let held = 0, not = 0, silent = 0; for (let d = 1; d < 40; d++) { const W = world(); W.day = d; W.P.pos.set(440, 0, 440); W.S.ask("police", "gang:g1", "detain"); W.until(() => !W.S.out().length, 400); const how = (W.S.book()[0] || {}).how; how === "detained" ? held++ : how === "silent" ? silent++ : not++; }
   ok(held > 8 && not + silent > 8 && silent > 1 && silent < 14, "a boss with men at the door, 39 days: taken " + held + ", not there " + not + ", the team never answered again " + silent);
 }
 console.log("C. a killing where you are not");
@@ -117,7 +117,7 @@ console.log("C. a killing where you are not");
   ok(b.dead && Math.abs(b.pos.x - 150) < 1, "he himself is dead, where he stood"); ok(W.sms.includes("It's done."), "you are told");
   let q = null, how = null; for (W.day = 4; W.day < 12 && how !== "killed"; W.day++) { W.sms.length = 0; q = S.ask("bureau", "sen:s1", "kill"); W.until(() => !S.out().length, 500); how = S.book()[S.book().length - 1].how; if (how === "killed") break; } ok(q.ok && how === "killed", "a woman with no body anywhere (" + how + ")");
   ok(W.acts.some((a) => a.verb === "kill" && a.target.name === "Lena Ortiz") && S._dead.length === 1, "the country hears of it, and she lies where it happened"); const at = S._dead[0].at;
-  W.P.pos.set(at.x + 60, 0, at.z); W.dark = true; W.secs(3); const c = W.peds.find((p) => p.name === "Lena Ortiz"); ok(!!c && c.dead && hyp(c, at) < 3, "you go there: her body is at the Capitol"); ok(W.acts.filter((a) => a.verb === "kill").length === 1, "and it is not counted twice");
+  W.P.pos.set(at.x + 60, 0, at.z); W.dark = true; W.secs(3); const c = W.peds.find((p) => p.name === "Lena Ortiz"); ok(!!c && c.dead && hyp(c, at) < 3, "you go there: her body is at the Capitol"); ok(W.acts.filter((a) => a.verb === "kill" && a.target.name === "Lena Ortiz").length === 1, "and it is not counted twice");
 }
 console.log("D. near you");
 {
@@ -145,7 +145,7 @@ console.log("E. you can stop it");
 }
 {
   const W = world(), S = W.S; W.P.pos.set(-440, 0, -440); S.ask("police", "sen:s1", "detain"); W.secs(30); ok(S.callOff("police") === 1, "call it off on the road"); W.until(() => !S.out().length, 300); ok(!W.acts.length && S.book()[0].how === "calledoff", "nothing happens to her");
-  let a = 0, b = 0; for (let d = 1; d < 30; d++) for (const w of [0, 1]) { const Y = world(); Y.day = d; Y.P.pos.set(-440, 0, -440); Y.S.ask("police", "sen:s1", "detain"); if (w) Y.S.warn("sen:s1"); Y.until(() => !Y.S.out().length, 400); if (Y.S.book()[0].how === "held") w ? b++ : a++; } ok(a > 20 && b < 14, "warned, she is mostly gone when they come: taken on " + a + " of 29 days, warned on " + b);
+  let a = 0, b = 0; for (let d = 1; d < 30; d++) for (const w of [0, 1]) { const Y = world(); Y.day = d; Y.P.pos.set(-440, 0, -440); Y.S.ask("police", "sen:s1", "detain"); if (w) Y.S.warn("sen:s1"); Y.until(() => !Y.S.out().length, 400); if (Y.S.book()[0].how === "detained") w ? b++ : a++; } ok(a > 20 && b < 14, "warned, she is mostly gone when they come: taken on " + a + " of 29 days, warned on " + b);
 }
 {
   const W = world(), S = W.S; W.P.pos.set(-440, 0, -440); const b = W.mk("Dale Morrow", 150, 160, { _sid: "m1" }); S.ask("police", "met:1", "detain"); W.secs(25); W.CBZ.cityKillPed(b); W.secs(2); ok(W.sms.join() === "Somebody got to Morrow first.", "he is dead before they are there: " + W.sms.join()); W.until(() => !S.out().length, 300); ok(!W.acts.length, "and it is not theirs");
