@@ -142,6 +142,7 @@
     if (!J.on) return; const g = CBZ.game; if (!g || g.mode !== "city") { stop(); return; } if (g.state !== "playing") return; dt = Math.min(0.1, dt || 0); J.t += dt;
     if (J.phase === "over") { J.overT += dt; if (J.done && (J.overT > J.tellT || !him() && !(CBZ.player && CBZ.player.dead))) report(); if (J.overT > 75) stop(); return; }
     if (J.phase !== "house" && !him()) { finish(CBZ.player && CBZ.player.dead ? "success" : "partial", "before they came"); return; }
+    if (J.phase !== "house" && CBZ.presStorm.ready) CBZ.presStorm.ready();          // (the ways through the house, one a second, while they are on the road)
     if (J.phase === "road") drive(dt); else unload(dt);
   }
   // whoever is left goes when nobody looks; the lorries stay where they were left, like any car
