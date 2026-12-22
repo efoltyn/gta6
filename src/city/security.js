@@ -29,7 +29,9 @@
     return p;
   }
 
-  CBZ.spawnCitySecurity = function () {
+  CBZ.spawnCitySecurity = function () { for (const _ of securitySteps()); };
+  CBZ.spawnCitySecurity.steps = securitySteps;          // (a guard a step: peds.js's spawn job)
+  function* securitySteps() {
     const A = CBZ.city && CBZ.city.arena;
     if (!A || !CBZ.cityMakePed) return;
     _s = 91337;
@@ -72,6 +74,7 @@
           });
         }
         CBZ.citySecurity.push(ped);
+        const at = _s; yield; _s = at;
       }
     }
   };
