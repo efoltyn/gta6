@@ -34,10 +34,21 @@
   /* A bench: everything of one material lies in one heap and becomes one mesh.
      tri / quad: flat, facing `to`; poly: a flat polygon with holes; bar: a beam from
      a to b; tube: a round one; wall: the inside of a hole, from loop to loop */
+  /* CHROME ONE CAN SEE EVERYWHERE. A mirror shows what is round it: on the two lowest
+     graphics tiers there is nothing round it (core/gfx.js takes the sky away) and a mirror
+     is black; on the others an upright face shows the road, which is nearly black too. So
+     chrome here is light grey, half metal, and carries its own reflection: bright where it
+     looks up at the sky, light where it looks ahead, a hard dark edge just under the
+     horizon, a little light again from the road. */
+  function sheen(y) { return y > 0.35 ? 1 : y > -0.03 ? lerp(0.84, 1, (y + 0.03) / 0.38) : y > -0.16 ? lerp(0.30, 0.84, (y + 0.16) / 0.13) : lerp(0.30, 0.42, clamp((-0.16 - y) / 0.84, 0, 1)); }
+  const chromes = new Map(); function chrome(name, color, rough, metal) { let m = chromes.get(name); if (!m) { m = std(name, color, rough, metal); m.vertexColors = true; m.userData.sheen = true; chromes.set(name, m); } return m; }
+  const bright = () => chrome("hero-chrome", 0xc6ccd2, 0.20, 0.50);
+  // the same metal at one brightness, whichever way it looks: the two sides of a bar
+  const tone = (m, k) => ({ of: m, dye: [k, k, k] });
   function Bench() { this.h = new Map(); }
   Bench.prototype = {
-    m: function (mat) { const M = mat.dye ? mat.of : mat; let q = this.h.get(M); if (!q) this.h.set(M, q = { p: [], n: [], c: mat.dye ? [] : null }); if (mat.dye) for (let i = 0; i < 3; i++) q.c.push(mat.dye[0], mat.dye[1], mat.dye[2]); return q; },     // (once for every triangle)
-    tri: function (mat, a, b, c, to, na, nb, nc) { let n = unit(cross(sub(b, a), sub(c, a))); if (to && dot(n, to) < 0) { const t = b; b = c; c = t; const u = nb; nb = nc; nc = u; n = [-n[0], -n[1], -n[2]]; } const q = this.m(mat); q.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (const k of [na || n, nb || n, nc || n]) q.n.push(k[0], k[1], k[2]); },
+    m: function (mat) { const M = mat.dye ? mat.of : mat; let q = this.h.get(M); if (!q) this.h.set(M, q = { p: [], n: [], c: mat.dye || M.userData.sheen ? [] : null }); if (mat.dye) for (let i = 0; i < 3; i++) q.c.push(mat.dye[0], mat.dye[1], mat.dye[2]); return q; },     // (once for every triangle)
+    tri: function (mat, a, b, c, to, na, nb, nc) { let n = unit(cross(sub(b, a), sub(c, a))); if (to && dot(n, to) < 0) { const t = b; b = c; c = t; const u = nb; nb = nc; nc = u; n = [-n[0], -n[1], -n[2]]; } const q = this.m(mat); q.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (const k of [na || n, nb || n, nc || n]) { q.n.push(k[0], k[1], k[2]); if (mat.userData && mat.userData.sheen) { const t = sheen(k[1]); q.c.push(t, t, t); } } },
     quad: function (mat, a, b, c, d, to) { this.tri(mat, a, b, c, to); this.tri(mat, a, c, d, to); },
     poly: function (mat, ring, holes, at, to) { const v2 = (L) => L.map((q) => new THREE.Vector2(q[0], q[1])), A = v2(ring), H = (holes || []).map(v2), T = THREE.ShapeUtils.triangulateShape(A, H), all = ring.concat(...(holes || [])); for (const t of T) this.tri(mat, at(all[t[0]]), at(all[t[1]]), at(all[t[2]]), to); },
     bar: function (mat, a, b, w, h, up) { const d = unit(sub(b, a)), s = unit(cross(d, up || [0, 1, 0])), u = cross(s, d), c = (p, i, j) => add(add(p, s, i * w / 2), u, j * h / 2), A = [c(a, -1, -1), c(a, 1, -1), c(a, 1, 1), c(a, -1, 1)], B = [c(b, -1, -1), c(b, 1, -1), c(b, 1, 1), c(b, -1, 1)]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, m = mixV(mixV(A[i], A[j], 0.5), mixV(B[i], B[j], 0.5), 0.5); this.quad(mat, A[i], A[j], B[j], B[i], sub(m, mixV(a, b, 0.5))); } this.quad(mat, A[0], A[1], A[2], A[3], [-d[0], -d[1], -d[2]]); this.quad(mat, B[0], B[1], B[2], B[3], d); },
@@ -141,5 +152,5 @@
   }
   let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { for (const c of alive) { const F = c._hero, H = F && F.pit && HERO[c.group && c.group.userData.carStyle]; if (H) H.sway(F.pit, c, dt); } if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
 
-  CBZ.carBench = { P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, atY: atY, std: std, flat: flat, dye: dye, lens: lensMat, glint: glintMat, tend: tend };
+  CBZ.carBench = { P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, atY: atY, std: std, flat: flat, dye: dye, chrome: chrome, bright: bright, tone: tone, lens: lensMat, glint: glintMat, tend: tend };
 })();

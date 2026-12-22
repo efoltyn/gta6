@@ -32,8 +32,8 @@
   let set = null;
   function mats(trim) {
     if (!set) set = {
-      deep: K.flat("kanzler-deep", 0x040506), rib: K.flat("kanzler-rib", 0x1a1d21), bright: K.std("kanzler-bright", 0xc9ced4, 0.10, 1.0), satin: K.std("kanzler-satin", 0x8b9096, 0.34, 0.95),
-      cut: K.std("kanzler-crystal", 0xe4edf5, 0.04, 0.86), ruby: K.std("kanzler-ruby", 0x7a0610, 0.07, 0.42), amber: K.std("kanzler-amber", 0x9a3d06, 0.10, 0.30), walnut: K.std("kanzler-walnut", 0x2a0f05, 0.10, 0.0), burr: K.std("kanzler-burr", 0x43190a, 0.12, 0.0),
+      deep: K.flat("kanzler-deep", 0x040506), rib: K.flat("kanzler-rib", 0x1a1d21), bright: K.bright(), satin: K.chrome("hero-satin", 0x7d8389, 0.36, 0.50),
+      cut: K.chrome("hero-crystal", 0xdfe9f2, 0.08, 0.40), ruby: K.std("kanzler-ruby", 0x7a0610, 0.07, 0.42), amber: K.std("kanzler-amber", 0x9a3d06, 0.10, 0.30), walnut: K.std("kanzler-walnut", 0x2a0f05, 0.10, 0.0), burr: K.std("kanzler-burr", 0x43190a, 0.12, 0.0),
       hide: K.dye(0x2e2113), wool: K.dye(0x3e3323), cloth: K.dye(0x170f08), thread: K.dye(0x0c0502), dial: K.dye(0x3c3a31), pit: K.dye(0x040404), glow: K.dye(0x7a3a10, 1.6), lens: K.lens(), glint: K.glint(),
     };
     if (trim) set.dark = trim; if (!set.dark) set.dark = set.rib; return set;
@@ -74,7 +74,8 @@
     B.wall(C.satin, I.map((q) => pt(q, z - 0.010)), I.map((q) => pt(q, z - 0.055)), mid); B.wall(C.deep, I.map((q) => pt(q, z - 0.055)), I.map((q) => pt(q, back)), mid); B.poly(C.deep, I, null, (q) => pt(q, back), front);
     // the radiator a hand behind, and before it the vanes: eleven a side, standing on edge
     for (let i = 0; i < 9; i++) B.bar(C.rib, V(-0.21, 0.385 + i * 0.047, back + 0.03), V(0.21, 0.385 + i * 0.047, back + 0.03), 0.004, 0.02, front);
-    for (let i = -10; i <= 10; i++) { const x = i * 0.0212, yb = 0.372, yt = lerp(cy, topY(x / 0.905), 0.915) - 0.002, lean = 1 + 0.10 * 0; if (!i) { B.bar(C.bright, V(0, yb, z - 0.016), V(0, yt, z - 0.016), 0.016, 0.026, front); continue; } B.bar(C.bright, V(x * lean, yb, z - 0.026), V(x * lean * 1.06, yt, z - 0.026), 0.0062, 0.030, front); }
+    // (each a bar with an edge: one side takes the light, the other the shade)
+    const lit = K.tone(C.bright, 1), dim = K.tone(C.bright, 0.52), deep = K.tone(C.bright, 0.20); for (let i = -10; i <= 10; i++) { const x = i * 0.0212, w = i ? 0.0052 : 0.0095, h = i ? 0 : 0.008, yb = 0.372, yt = lerp(cy, topY(x / 0.905), 0.915) - 0.002, x1 = x * 1.06, q = (X, Y, d) => V(X, Y, z - d); for (const s of [1, -1]) { B.quad(s > 0 ? lit : dim, q(x, yb, 0.006 - h), q(x1, yt, 0.006 - h), q(x1 + s * w, yt, 0.013 - h), q(x + s * w, yb, 0.013 - h), [s, 0, 1]); B.quad(deep, q(x + s * w, yb, 0.013 - h), q(x1 + s * w, yt, 0.013 - h), q(x1 + s * w * 0.6, yt, 0.046), q(x + s * w * 0.6, yb, 0.046), [s, 0, 0.1]); } }
     // on top of it, two wings lifted off the hood
     { const y = 0.836, o = V(0, y, zN - 0.035); B.bar(C.bright, V(0, y - 0.012, zN + 0.015), V(0, y - 0.004, zN - 0.090), 0.020, 0.010, [0, 1, 0]); for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const a = add(o, [s * 0.003, 0.002, 0.012 - i * 0.016]), b = add(o, [s * (0.026 - i * 0.004), 0.060 - i * 0.013, -0.030 - i * 0.020]), c = add(a, [0, 0.003, -0.017]); B.tri(C.bright, a, b, c, [s, 0.3, 0.3]); B.tri(C.bright, a, b, c, [-s, -0.3, -0.3]); } B.bar(C.bright, add(o, [0, 0, 0.012]), add(o, [0, 0.030, 0.026]), 0.008, 0.010, front); }
   }
