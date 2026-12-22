@@ -3298,8 +3298,12 @@
     // stops tracking.
     const P = player();
     const optics = !crewLost(heli, "Weapons Systems Officer");
-    const tgtx = optics ? (P ? P.pos.x : cx) : (heli.searchlight ? heli.searchlight.aimX : heli.pool.position.x);
-    const tgtz = optics ? (P ? P.pos.z : cz) : (heli.searchlight ? heli.searchlight.aimZ : heli.pool.position.z);
+    // THE LIGHT SEARCHES (city/armyhunt.js): it is on you while one of them has
+    // you in sight, else it goes round the place you were last seen. It used to
+    // follow you wherever you were, seen or not.
+    const EY = CBZ.armyEyes, seek = optics && EY ? EY.beam(heli.pos, dt) : null;
+    const tgtx = seek ? seek.x : optics ? (P ? P.pos.x : cx) : (heli.searchlight ? heli.searchlight.aimX : heli.pool.position.x);
+    const tgtz = seek ? seek.z : optics ? (P ? P.pos.z : cz) : (heli.searchlight ? heli.searchlight.aimZ : heli.pool.position.z);
     if (heli.searchlight) {
       if (playerFastAir) {
         heli.searchlight.setVisible(false);
@@ -3346,7 +3350,8 @@
       crewHasAlive(heli, "Door Gunner") || crewHasAlive(heli, "Weapons Systems Officer");
     const wsoUp = !crewLost(heli, "Weapons Systems Officer");
     heli.gunCD -= dt;
-    if (gunnerUp && canFireGun) {
+    const has = !EY || EY.sees();                      // (nobody shoots at a man nobody sees)
+    if (gunnerUp && canFireGun && has) {
       if (heli.burst == null || heli.burst <= 0) {
         if (heli.gunCD <= 0) { heli.burst = 3 + ((rng() * 2) | 0); }   // 3–4 rounds
       }
@@ -3361,7 +3366,7 @@
     // missiles: only at 5 stars, on a long cooldown, inside tactical attack envelope
     if (stars >= JET_STAR && wsoUp) {
       heli.missileCD -= dt;
-      if (heli.missileCD <= 0 && (painted || onTarget) && canFireMissile) {
+      if (heli.missileCD <= 0 && has && (painted || onTarget) && canFireMissile) {
         heli.missileCD = 4.5 + rng() * 2.5;
         const side = rng() < 0.5 ? -1.5 : 1.5;
         // launch from a wing pod, lead the target a touch toward last-known

@@ -2711,7 +2711,12 @@
     const st = g.wanted | 0;
     return { stars: st, unseen: unseenT, hold: EVADE_HOLD[Math.min(5, st)], state: evadeState };
   };
+  // EYES THAT ARE NOT A POLICEMAN'S (city/armyhunt.js: soldiers, the gunship):
+  // fn() -> somebody of theirs has you in sight now
+  const EYES = [];
+  CBZ.cityWantedEyes = function (fn) { if (typeof fn === "function" && EYES.indexOf(fn) < 0) EYES.push(fn); return fn; };
   function playerSeen() {
+    for (let i = 0; i < EYES.length; i++) { try { if (EYES[i]()) return true; } catch (e) {} }
     const pa = CBZ.city && CBZ.city.playerActor;
     const cops = CBZ.cityCops;
     for (let i = 0; i < cops.length; i++) {
