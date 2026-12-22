@@ -930,7 +930,7 @@
        cycle as it can on the hurt leg and hurries the good one through
        (character.js legHurt: side < 0 is ll). The body's dip onto the hurt
        side is animChar's; the feet stay planted through it. */
-    const lh = ch.legHurt, hurtI = lh && lh.sev > 0.02 ? (lh.side < 0 ? 0 : 1) : -1;
+    const lh = ch.legHurt || ch.limp, hurtI = lh && lh.sev > 0.02 ? (lh.side < 0 ? 0 : 1) : -1;
     const lsev = hurtI >= 0 ? Math.min(1, lh.sev) : 0;
     const dutyOf = (i) => hurtI < 0 ? M.duty : i === hurtI ? M.duty * (1 - 0.30 * lsev) : Math.min(0.86, M.duty * (1 + 0.14 * lsev));
     // ---- the clock decides who is on the ground (moving) ----

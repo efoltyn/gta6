@@ -1468,46 +1468,109 @@
     return parts;
   };
 
-  // ---- HOMELESS: layered, mismatched, dirty, frayed (websearch: an open
-  //      ragged outer coat over a different-colored under-layer, distressed,
-  //      oversized; warmth-by-layering). The OUTER coat = the jacket shell
-  //      (open, tattered hem); the torso beneath = a mismatched under-shirt.
+  /* ---- SLEEPING ROUGH -----------------------------------------------------------
+     Everything he has is on him, none of it was bought together and all of it
+     has been slept in. c.look says which man (city/outfits.js ROUGH deals them):
+       coat    a heavy coat buttoned wrong over a jumper      (worn: ropecoat)
+       parka   an open parka over a hoodie, taped where it tore
+       bed     long underwear and a stretched cardigan, under a blanket
+       layers  a jacket too small over a jumper too long
+       liner   a track suit, the shins bagged and taped, under bin liners
+     torso = the outer cloth, collar = what is under it, legs, tape / wrap.
+     What hangs loose over this (skirts, blanket, rope, sack) is
+     entities/wornkit.js. */
   PAINT.homeless = function (P, c) {
-    const coat = (c && c.torso != null) ? c.torso : 0x4a4236, under = (c && c.collar != null) ? c.collar : 0x6b5a48;
-    const cc = hx(coat), uc = hx(under), grime = "rgba(38,30,20,0.4)";
-    const T = P.T, J = P.J, A = P.A, L = P.L;
-    // torso = a grubby mismatched under-shirt/hoodie the open coat reveals
+    const look = (c && c.look) || "parka";
+    const outer = (c && c.torso != null) ? c.torso : 0x4a4236, under = (c && c.collar != null) ? c.collar : 0x6b5a48, trou = (c && c.legs != null) ? c.legs : 0x3a3026;
+    const T = P.T, J = P.J, A = P.A, L = P.L, oc = hx(outer), uc = hx(under), ALL = ["front", "back", "side"];
+    let n = 17; for (let i = 0; i < look.length; i++) n = (n * 31 + look.charCodeAt(i)) >>> 0;
+    const rnd = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; };
+    // dirt goes where a man lies, leans and wipes his hands: soft, one over another
+    const stain = (R, col, x, y, r, dark) => { for (let i = 0; i < 5; i++) R.dot(col, x + (rnd() - 0.5) * r * 1.5, y + (rnd() - 0.5) * r * 1.2, r * (0.35 + 0.5 * rnd()), "rgba(" + (dark ? "16,13,10," : "44,33,20,") + (0.14 + 0.10 * rnd()).toFixed(2) + ")"); };
+    // a tear: the hole, and what has come out of its edge
+    const tear = (R, col, x, y, w, h, inside) => { R.poly(col, [[x, y], [x + w * 0.5, y - h * 0.35], [x + w, y + h * 0.1], [x + w * 0.62, y + h], [x + w * 0.2, y + h * 0.7]], inside); for (let i = 0; i < 4; i++) R.rect(col, x + w * (0.15 + 0.2 * i), y + h * (0.1 + 0.3 * rnd()), 0.012, h * 0.5, "rgba(205,195,175,0.45)"); };
+    const sew = (R, col, x, y, w, h, hex) => { R.rect(col, x, y, w, h, hx(hex)); for (let i = 0; i < 6; i++) { R.rect(col, x + w * i / 6, y - 0.008, w * 0.07, 0.016, tone(hex, 0.45)); R.rect(col, x + w * i / 6, y + h - 0.008, w * 0.07, 0.016, tone(hex, 0.45)); } };
+    const TAPE = "#8b9096", tape = (R, col, x, y, w, h) => { R.rect(col, x, y, w, h, TAPE); R.rect(col, x, y + h * 0.55, w, h * 0.14, "rgba(40,44,50,0.5)"); };
+    // cloth wound round a wrist or a shin, y0 .. y1 of the row
+    const wind = (R, y0, y1, hex, turns) => { const st = (y1 - y0) / turns; for (const col of ALL) for (let i = 0; i < turns; i++) { R.rect(col, 0, y0 + st * i, 1, st, tone(hex, (i & 1 ? -0.10 : 0.06) - 0.10 * rnd())); R.poly(col, [[0, y0 + st * (i + 0.80)], [1, y0 + st * (i + 0.55)], [1, y0 + st * (i + 0.72)], [0, y0 + st]], tone(hex, -0.50)); } for (const col of ALL) stain(R, col, 0.5, (y0 + y1) / 2, 0.3, true); };
+    const WRAP = (c && c.wrap != null) ? c.wrap : 0x9a8f78;
+
+    // ---- what is under the coat
     T.fill(uc);
-    T.poly("front", [[0.36, 0], [0.5, 0.16], [0.64, 0]], tone(under, -0.3));   // ragged neckline
-    T.rect("front", 0.2, 0.6, 0.3, 0.14, grime);                              // a dirt smear
-    T.rect("front", 0.55, 0.35, 0.18, 0.1, grime);
-    T.rect("front", 0.4, 0.66, 0.2, 0.02, tone(under, -0.4));                 // a frayed tear line
+    if (look === "bed") {                                             // a vest that was white
+      T.poly("front", [[0.30, 0], [0.70, 0], [0.62, 0.20], [0.50, 0.25], [0.38, 0.20]], tone(under, -0.42));
+      T.rect("front", 0.488, 0.22, 0.024, 0.24, tone(under, -0.22)); for (let i = 0; i < 3; i++) T.dot("front", 0.5, 0.26 + i * 0.075, 0.013, tone(under, -0.5));
+      stain(T, "front", 0.40, 0.42, 0.17); stain(T, "front", 0.60, 0.58, 0.15); stain(T, "back", 0.5, 0.4, 0.4);
+    } else {
+      for (let y = 0.04; y < 0.76; y += 0.036) T.rect("front", 0, y, 1, 0.012, tone(under, -0.13));          // (a knit)
+      T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.17]], tone(under, -0.45));
+      if (look === "parka") { T.rect("front", 0.42, 0.13, 0.018, 0.26, "#b8b09c"); T.rect("front", 0.56, 0.13, 0.018, 0.17, "#b8b09c"); }   // (one drawstring has pulled through)
+      stain(T, "front", 0.5, 0.45, 0.16, true); tear(T, "front", 0.40, 0.60, 0.12, 0.08, tone(under, -0.65));
+    }
+    hemBand(T, tone(under, -0.3));
+
+    // ---- the coat
+    const shell = look !== "bed" && look !== "liner";
+    if (shell) {
+      J.fill(oc); J.clear("cap", 0, 0, 1, 1);
+      for (const col of ALL) for (let i = 0; i < 9; i++) J.rect(col, rnd(), 0.02 + rnd() * 0.7, 0.012, 0.2 + 0.2 * rnd(), i & 1 ? tone(outer, 0.08) : tone(outer, -0.14));   // (creases it was slept into)
+      const w0 = look === "coat" ? 0.09 : look === "parka" ? 0.17 : 0.15, w1 = look === "coat" ? 0.012 : look === "parka" ? 0.24 : 0.20, yv = look === "coat" ? 0.34 : 1;
+      J.clearPoly("front", [[0.5 - w0, 0], [0.5 + w0, 0], [0.5 + w1, yv], [0.5 - w1, yv]]);
+      const lap = (sg) => [[0.5 + sg * w0, 0], [0.5 + sg * (w0 + 0.13), 0], [0.5 + sg * (w0 + 0.19), 0.17], [0.5 + sg * (w1 + (look === "coat" ? 0.05 : 0.04)), look === "coat" ? 0.36 : 0.50], [0.5 + sg * w1, look === "coat" ? 0.36 : 0.62]];
+      for (const sg of [-1, 1]) { J.poly("front", lap(sg), tone(outer, look === "parka" ? -0.42 : -0.24)); J.poly("front", lap(sg).slice(2).concat([[0.5 + sg * (w0 + 0.17), 0.20]]), tone(outer, -0.5)); }
+      if (look === "coat") {
+        // done up one button wrong, one hanging, two gone
+        J.rect("front", 0.505, 0.36, 0.014, 0.64, tone(outer, -0.5)); J.rect("front", 0.519, 0.36, 0.010, 0.64, tone(outer, 0.14));
+        for (const [x, y] of [[0.60, 0.44], [0.39, 0.52], [0.61, 0.74]]) { J.dot("front", x, y, 0.026, "#15120f"); J.dot("front", x - 0.006, y - 0.004, 0.012, "#5b5348"); }
+        for (const [x, y] of [[0.60, 0.59], [0.39, 0.67]]) { J.rect("front", x - 0.01, y, 0.008, 0.03, "#b7ab92"); J.rect("front", x + 0.004, y, 0.006, 0.02, "#b7ab92"); }
+        sew(J, "front", 0.13, 0.62, 0.17, 0.16, 0x5f4a2c); sew(J, "back", 0.56, 0.26, 0.28, 0.17, 0x44505c);
+      } else if (look === "parka") {
+        for (const sg of [-1, 1]) { const x = 0.5 + sg * 0.285; J.rect("front", x - 0.004, 0.30, 0.010, 0.70, "#9a9270"); }                       // (the zip, that does not)
+        J.rect("front", 0.06, 0.60, 0.19, 0.20, tone(outer, -0.16)); J.rect("front", 0.06, 0.60, 0.19, 0.035, tone(outer, -0.4)); J.rect("front", 0.76, 0.60, 0.19, 0.20, tone(outer, -0.16));
+        J.poly("front", [[0.76, 0.60], [0.95, 0.66], [0.93, 0.80], [0.80, 0.86]], tone(outer, -0.55));                                         // (a pocket torn down)
+        tape(J, "front", 0.07, 0.33, 0.20, 0.055); J.poly("back", [[0.12, 0.40], [0.88, 0.30], [0.88, 0.36], [0.12, 0.46]], TAPE); tape(J, "back", 0.30, 0.62, 0.34, 0.05);
+        tear(J, "side", 0.2, 0.45, 0.5, 0.12, "#c9c2ae");                                                                                       // (the stuffing)
+      } else {
+        J.rect("front", 0.09, 0.30, 0.15, 0.016, tone(outer, -0.5)); sew(J, "front", 0.76, 0.44, 0.17, 0.15, 0x6a3a2a); tear(J, "back", 0.36, 0.20, 0.30, 0.22, tone(under, -0.35));
+        tape(J, "side", 0, 0.66, 1, 0.05);
+      }
+      // the hem has gone to threads
+      for (const col of ALL) for (let x = 0.02; x < 0.98; x += 0.075) if (rnd() > 0.35 && look !== "coat") J.clear(col, x, 0.94 + 0.04 * rnd(), 0.05, 0.08);
+      stain(J, "front", 0.20, 0.85, 0.16, true); stain(J, "front", 0.80, 0.50, 0.16); stain(J, "back", 0.45, 0.72, 0.42, true); stain(J, "back", 0.70, 0.45, 0.3); stain(J, "side", 0.5, 0.6, 0.6, true);
+      J.shade();
+    }
     T.shade();
-    // the OUTER coat shell — open, uneven tattered hem, a patch, grime
-    J.fill(cc);
-    J.clear("cap", 0, 0, 1, 1);
-    J.clearPoly("front", [[0.5 - 0.06, 0], [0.5 + 0.06, 0], [0.5 + 0.2, 1], [0.5 - 0.2, 1]]); // hangs open
-    // a ragged, uneven bottom hem (clear small notches out of the coat edge)
-    J.clear("front", 0.1, 0.92, 0.08, 0.08); J.clear("front", 0.3, 0.95, 0.1, 0.05);
-    J.clear("front", 0.62, 0.93, 0.08, 0.07); J.clear("front", 0.82, 0.95, 0.1, 0.05);
-    J.clear("back", 0.2, 0.94, 0.12, 0.06); J.clear("back", 0.55, 0.95, 0.14, 0.05);
-    J.rect("front", 0.16, 0.4, 0.14, 0.12, tone(coat, 0.18));                  // a mismatched patch
-    J.rect("front", 0.16, 0.4, 0.14, 0.12, grime);
-    J.rect("back", 0.3, 0.3, 0.3, 0.2, grime);                                // back grime
-    J.poly("front", [[0.32, 0], [0.44, 0], [0.4, 0.22]], tone(coat, -0.22));   // sloppy lapels
-    J.poly("front", [[0.56, 0], [0.68, 0], [0.6, 0.22]], tone(coat, -0.22));
-    J.shade();
-    A.fill(cc);
-    hemBand(A, tone(coat, -0.3), 0.84, 0.16);                                  // cuffs rolled back, frayed
-    A.rect("front", 0.3, 0.45, 0.4, 0.1, grime);                               // (grime is where it wore:
-    A.rect("back", 0.2, 0.6, 0.6, 0.12, grime);                                //  forearm and elbow)
+
+    // ---- the arms: the coat's sleeve, and the longer one under it, and rags round the wrist
+    const slv = look === "bed" ? tone(outer, 0) : oc, cut = { coat: 0.80, parka: 0.74, bed: 0.92, layers: 0.50, liner: 0.90 }[look] || 0.80, wrap = look === "coat" || look === "parka" || look === "layers";
+    A.fill(slv);
+    for (const col of ALL) {
+      A.rect(col, 0, cut, 1, 1 - cut, look === "bed" ? tone(outer, -0.2) : uc);
+      if (look !== "bed") for (let y = cut + 0.02; y < 0.98; y += 0.035) A.rect(col, 0, y, 1, 0.012, tone(under, -0.16));
+      A.rect(col, 0, cut - 0.03, 1, 0.03, tone(outer, -0.45));
+      for (let x = 0.05; x < 1; x += 0.16) if (rnd() > 0.4) A.rect(col, x, cut, 0.04, 0.03 * rnd() + 0.01, tone(outer, 0.1));
+    }
+    tear(A, "back", 0.25, 0.52, 0.5, 0.10, look === "parka" ? "#c9c2ae" : tone(under, -0.3)); stain(A, "back", 0.5, 0.6, 0.4, true); stain(A, "front", 0.5, 0.72, 0.35);
+    if (look === "parka") for (const col of ALL) A.rect(col, 0, 0.30, 1, 0.045, TAPE);
+    if (wrap) wind(A, 0.88, 1, WRAP, 3);
     A.shade();
-    const trou = (c && c.legs != null) ? c.legs : 0x3a3026;
+
+    // ---- the legs: out at the knee, another pair under them, hems walked away
     L.fill(hx(trou));
-    L.rect("front", 0.2, 0.5, 0.3, 0.05, tone(trou, -0.4));                    // knee tear
-    hemBand(L, grime, 0.86, 0.14);                                             // dirty, dragged hems
+    if (look === "liner") { for (const col of ["side"]) L.rect(col, 0.38, 0, 0.24, 0.55, tone(trou, 0.5)); for (const col of ALL) { L.rect(col, 0, 0.56, 1, 0.44, "#191a1e"); for (const y of [0.57, 0.72, 0.88]) L.rect(col, 0, y, 1, 0.028, TAPE); for (let i = 0; i < 4; i++) L.poly(col, [[rnd(), 0.6], [rnd(), 0.75], [rnd(), 0.9]], "rgba(150,156,168,0.20)"); } }
+    else {
+      L.rect("side", 0.48, 0, 0.03, 1, tone(trou, -0.3));
+      tear(L, "front", 0.22, 0.44, 0.52, 0.10, look === "bed" ? "#6d675b" : tone(under, -0.25)); tear(L, "front", 0.55, 0.60, 0.25, 0.05, "#14110d");
+      if (look === "layers") tape(L, "front", 0.1, 0.66, 0.8, 0.035);
+      if (look === "coat") sew(L, "back", 0.2, 0.2, 0.5, 0.12, 0x4c4a3a);
+      stain(L, "front", 0.5, 0.30, 0.4, true); stain(L, "back", 0.5, 0.15, 0.5, true); stain(L, "side", 0.5, 0.7, 0.6);
+      for (const col of ALL) { L.rect(col, 0, 0.80, 1, 0.20, "rgba(30,24,16,0.35)"); L.rect(col, 0, 0.90, 1, 0.10, "rgba(24,19,13,0.55)"); }
+      if (look === "bed") wind(L, 0.80, 1, 0x7d745f, 3);
+    }
     L.shade();
-    return { torso: 1, arms: 1, legs: 1, jacket: 1 };
+    const parts = { torso: 1, arms: 1, legs: 1 };
+    if (shell) { parts.jacket = 1; if (look !== "coat") parts.boxy = 1; }
+    return parts;
   };
 
   // TRACK JACKET + TRACK PANTS. The stripe is ONE line: flank of the jacket,
@@ -2934,6 +2997,8 @@
       if (si < 0 || si >= SUIT_STYLES.length) si = 0;
       return "suit|" + si;
     }
+    // sleeping rough: one atlas per man in the table (city/outfits.js ROUGH), not per person
+    if (id === "homeless") return "homeless|" + (c.look || "parka") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0);
     if (id === "construction") return "construction|" + (c.torso != null ? c.torso | 0 : 0xff5f08);
     // skin-showing garments: the bare shoulders/arms/shins in the atlas must
     // match the WEARER's actual skin, so the tone joins the cache key (one

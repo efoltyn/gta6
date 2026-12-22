@@ -1,0 +1,340 @@
+/* ============================================================
+   entities/wornkit.js: CBZ.wornKit, WHAT HANGS ON A PERSON OVER HIS CLOTHES.
+
+   A painted garment (city/clothes.js) is skin tight: it is the body's own
+   surface in another colour. That is right for a shirt and wrong for a coat to
+   the shins, a blanket round the shoulders, a rope for a belt or a sack on the
+   back, and it is why a man who sleeps in the street stood there like a
+   dancer in a brown leotard. Those things have a shape of their own. They are
+   cloth here: built round THIS body's real outline (character.js
+   CBZ.bodySection), hanging, folded and torn.
+
+   ONE mesh a person whatever he carries, its colours in its corners, on one
+   material for cloth and one for plastic. The shape is cached per body shape
+   and kind, and two bodies of nearly one size are drawn in one set of the
+   crowd's (CBZ.bodyKin: loose cloth forgives a finger's breadth), so a street
+   of coats is a handful of draw calls. Nothing runs per frame.
+
+     CBZ.wornKit.wear(ch, kind | null)   dress / strip. city/outfits.js calls it
+                                         for every dress with the record's `worn`.
+     CBZ.wornKit.geometry(ch, kind)      the cached shape
+     CBZ.wornKit.KINDS                   what there is
+
+   Model units, the frame of rig.body: +z the front, +x the wearer's left.
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ, THREE = window.THREE;
+  if (!CBZ || !THREE || CBZ.wornKit) return;
+
+  const TAU = Math.PI * 2;
+  const cl01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t), sm01 = (t) => { t = cl01(t); return t * t * (3 - 2 * t); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  // one number per (i, k), the same on every machine
+  const hash = (i, k) => { let h = Math.imul((i | 0) + 0x9e3779b9, 0x85ebca6b) ^ Math.imul((k | 0) + 0x632be5ab, 0xc2b2ae35); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+  const mix = (a, b, t) => (Math.round(lerp(a >> 16 & 255, b >> 16 & 255, t)) << 16) | (Math.round(lerp(a >> 8 & 255, b >> 8 & 255, t)) << 8) | Math.round(lerp(a & 255, b & 255, t));
+  const dim = (h, k) => (Math.min(255, Math.round((h >> 16 & 255) * k)) << 16) | (Math.min(255, Math.round((h >> 8 & 255) * k)) << 8) | Math.min(255, Math.round((h & 255) * k));
+  const GRIME = 0x241d14;
+
+  // ---- the mesh being built: corners with a colour, and how the cloth lies there
+  function Mesh() { this.p = []; this.c = []; this.f = []; this.i = []; }
+  // fold 0..1: folds in the cloth; deep 0..1: in a crease (world/materials.js, bodyFx)
+  Mesh.prototype.v = function (x, y, z, hex, fold, deep) {
+    this.p.push(x, y, z); this.c.push((hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255);
+    this.f.push(Math.round(255 * cl01(deep || 0)), 0, Math.round(255 * cl01(fold || 0)), 128);
+    return this.p.length / 3 - 1;
+  };
+  Mesh.prototype.quad = function (a, b, c, d) { this.i.push(a, b, c, a, c, d); };
+  // rows of corners [x, y, z, hex, fold, deep], sewn into a sheet; loop: the last column meets the first
+  Mesh.prototype.sheet = function (rows, loop) {
+    const id = rows.map((r) => r.map((q) => this.v(q[0], q[1], q[2], q[3], q[4], q[5]))), n = rows[0].length;
+    for (let r = 0; r + 1 < rows.length; r++) for (let k = 0; k < (loop ? n : n - 1); k++) this.quad(id[r][k], id[r + 1][k], id[r + 1][(k + 1) % n], id[r][(k + 1) % n]);
+    return id;
+  };
+  // a cord along pts; hexAt(i): its colour there; r: a number or a function of i
+  Mesh.prototype.cord = function (pts, r, hexAt, sides, loop) {
+    sides = sides || 5;
+    const n = pts.length, rows = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[loop ? (i + n - 1) % n : Math.max(0, i - 1)], b = pts[loop ? (i + 1) % n : Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+      let ux = 0, uy = 1, uz = 0; if (Math.abs(ty) > 0.9) { ux = 1; uy = 0; }
+      const d = ux * tx + uy * ty + uz * tz; ux -= d * tx; uy -= d * ty; uz -= d * tz; const m = Math.hypot(ux, uy, uz) || 1; ux /= m; uy /= m; uz /= m;
+      const wx = ty * uz - tz * uy, wy = tz * ux - tx * uz, wz = tx * uy - ty * ux, rr = typeof r === "function" ? r(i) : r, row = [];
+      for (let k = 0; k < sides; k++) { const g = k / sides * TAU, c = Math.cos(g) * rr, s = Math.sin(g) * rr; row.push([pts[i][0] + ux * c + wx * s, pts[i][1] + uy * c + wy * s, pts[i][2] + uz * c + wz * s, typeof hexAt === "function" ? hexAt(i, k) : hexAt, 0, 0]); }
+      rows.push(row);
+    }
+    if (loop) rows.push(rows[0]);
+    this.sheet(rows, true);
+  };
+  Mesh.prototype.geometry = function () {
+    const g = new THREE.BufferGeometry(), nv = this.p.length / 3;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.p), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(this.f), 4, true));
+    g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1));
+    g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+    g._shared = true;
+    return g;
+  };
+
+  /* THE BODY BEING HUNG ON. m: a metre in its units. out(y, th, off): the point
+     `off` outside its outline at height y, th round from the front to his left. */
+  function bodyOf(ch) {
+    const S = ch && ch.torsoShape, P = ch && ch.profile, BS = CBZ.bodySection;
+    if (!S || !P || !BS || !S.pel) return null;
+    const hs = ch.group && ch.group.userData && ch.group.userData.humanScale, m = 1 / (hs > 0 ? hs : 0.7), rings = new Map();
+    const ring = (y) => { const k = Math.round(y * 200); let r = rings.get(k); if (!r) rings.set(k, r = BS.outline(ch, y)); return r; };
+    const reach = (y, th) => { const q = BS.at(ring(y), ((th % TAU) + TAU) % TAU); return Math.hypot(q[0], q[1]); };
+    return { S, P, m, ch, reach, out(y, th, off) { const r = reach(y, th) + (off || 0); return [Math.sin(th) * r, y, Math.cos(th) * r]; } };
+  }
+
+  /* ---- THE SKIRTS OF A COAT --------------------------------------------------
+     From the waist down: out over the hips, then straight and a little wider,
+     in folds that open toward the hem. Open in front (gap: rad each side at the
+     hem), torn along the hem, darker and greasier the lower it goes. */
+  function skirts(M, B, o) {
+    const S = B.S, N = o.cols || 34, R = 7, yT = S.pTop + (o.up != null ? o.up : 0.10) * B.m, yB = Math.max(0.05 * B.m, S.hipY * (1 - o.len)), yH = S.hipY - 0.02;
+    const rows = [], hem = [];
+    for (let k = 0; k <= N; k++) { const a = hash(k, o.seed), b = hash((k / 3) | 0, o.seed + 7); hem.push((a - 0.4) * 0.05 * B.m * o.torn + (b > 0.80 ? 0.13 * B.m * o.torn * hash(k, o.seed + 9) : 0)); }
+    for (let r = 0; r <= R; r++) {
+      const t = r / R, row = [];
+      for (let k = 0; k <= N; k++) {
+        const g = lerp(o.shut || 0.02, o.gap, Math.pow(t, 0.8)), th = lerp(g, TAU - g, k / N), y = lerp(yT, yB + hem[k], t);
+        // (over the hips it lies on them; under them it falls)
+        const u = cl01((yH - y) / Math.max(0.1, yH - yB)), base = y > yH ? B.reach(y, th) : B.reach(yH, th);
+        const side = Math.abs(Math.sin(th)), wave = Math.sin(th * 9 + 1.3 * Math.sin(th * 2 + o.seed)) * 0.6 + Math.sin(th * 17 + o.seed) * 0.4;
+        let q = base + (r === 0 ? 0.026 : 0.052) + (o.flare || 0.10) * u * (1 - 0.45 * side) + wave * (0.006 + 0.030 * u);
+        if (o.tied) q -= 0.022 * (1 - sm01((yT - y) / (0.10 * B.m)));                         // (drawn in by the rope)
+        const n = hash(k * 31 + r, o.seed + 3), dirt = 0.10 + 0.55 * Math.pow(t, 2.2) + 0.22 * (n > 0.72 ? 1 : 0) * t;
+        row.push([Math.sin(th) * q, y, Math.cos(th) * q, mix(dim(o.hex, 0.94 + 0.12 * hash(k, o.seed + 5)), GRIME, cl01(dirt)), 0.55, cl01(0.45 - wave * 0.5) * (0.2 + 0.5 * u)]);
+      }
+      rows.push(row);
+    }
+    M.sheet(rows, false);
+    // the patches: somebody else's cloth, sewn on
+    for (const p of o.patches || []) {
+      const [k0, r0, w, h, hex] = p, rr = [];
+      for (let r = 0; r <= h; r++) { const row = []; for (let k = 0; k <= w; k++) { const q = rows[Math.min(R, r0 + r)][Math.min(N, k0 + k)], l = Math.hypot(q[0], q[2]) || 1, e = r === 0 || k === 0 || r === h || k === w ? 0.004 : 0.014; row.push([q[0] * (1 + e / l), q[1], q[2] * (1 + e / l), mix(dim(hex, 0.9 + 0.2 * hash(k + r * 5, o.seed)), GRIME, 0.2), 0.3, 0]); } rr.push(row); }
+      M.sheet(rr, false);
+    }
+  }
+
+  /* ---- A ROPE FOR A BELT ------------------------------------------------------
+     Twice round, not level, a knot off the middle and two ends hanging. */
+  const HEMP = 0x8a7449;
+  const strand = (hex) => (i, k) => dim(hex, ((i + k) & 1 ? 0.70 : 1.06) * (0.92 + 0.16 * hash(i, 3)));
+  function rope(M, B, y, off, hex) {
+    const N = 40, r = 0.0072 * B.m, col = strand(hex || HEMP);
+    for (const [dy, tilt, o2] of [[0, 0.010, 0], [-0.017, -0.012, 0.003]]) {
+      const pts = [];
+      for (let i = 0; i < N; i++) { const th = i / N * TAU; pts.push(B.out(y + (dy + tilt * Math.sin(th + 0.8)) * B.m, th, off + o2)); }
+      M.cord(pts, r, col, 5, true);
+    }
+    const kn = 0.26, c = B.out(y - 0.006 * B.m, kn, off + 0.014);
+    M.cord([[c[0] - 0.030, c[1] + 0.022, c[2]], [c[0] - 0.006, c[1] + 0.006, c[2] + 0.022], [c[0] + 0.016, c[1] - 0.008, c[2] + 0.020], [c[0] + 0.034, c[1] - 0.026, c[2]]], (i) => (i === 1 || i === 2 ? 0.026 : 0.012), col, 6);
+    for (const [dx, len, sw] of [[-0.012, 0.21, -0.03], [0.026, 0.13, 0.035]]) {
+      const pts = [], n = 7;
+      for (let i = 0; i <= n; i++) { const t = i / n; pts.push([c[0] + dx + sw * t, c[1] - 0.02 - len * B.m * t, c[2] + 0.012 + 0.028 * Math.sin(t * 2.6)]); }
+      M.cord(pts, (i) => (i === n ? 0.016 : 0.0088), (i, k) => (i >= n - 1 ? dim(hex || HEMP, 1.2) : col(i, k)), 5);      // (the end has come undone)
+    }
+  }
+
+  /* ---- SOMETHING THROWN ROUND THE SHOULDERS ------------------------------------
+     A blanket, a sheet of plastic: from the neck out over the shoulders and the
+     arms that hang there, and down. back / side / front: how far, in metres
+     under the shoulder. open: rad each side of the front (0.02 = pulled shut). */
+  function shawl(M, B, o) {
+    const S = B.S, P = B.P, m = B.m, N = o.cols || 38, yS = S.shoulderY, top = yS + S.R * 1.0 + 0.020 * m, yN = S.yN + (o.neckUp != null ? o.neckUp : 0.012) * m;
+    const A = S.AX + S.R * 0.86 + 0.030 * m, ZF = B.reach(yS - 0.30, 0) + 0.045 * m, ZB = B.reach(yS - 0.12, Math.PI) + 0.045 * m;
+    const reach = (th) => { const s = Math.sin(th), c = Math.cos(th), b = c >= 0 ? ZF : ZB, n = 2.7; return Math.pow(Math.pow(Math.abs(s) / A, n) + Math.pow(Math.abs(c) / b, n), -1 / n); };
+    const neck = (th) => { const s = Math.sin(th), c = Math.cos(th); return 1 / Math.hypot(s / (S.nRx + 0.030 * m), c / (S.nRz + 0.030 * m)); };
+    const edge = (s, c) => lerp(yS - (c > 0 ? 0.045 : 0.015) * m, top - 0.045 * m, Math.pow(s, 1.6));      // where the roof ends and it hangs
+    const rows = [], R1 = 5, R2 = o.rows || 7, tear = [];
+    for (let k = 0; k <= N; k++) tear.push((hash(k, o.seed) - 0.35) * 0.05 * m * o.torn + (hash((k / 2) | 0, o.seed + 1) > 0.82 ? 0.12 * m * o.torn : 0));
+    const pin = o.open + (o.pinned || 0);
+    for (let r = 0; r <= R1 + R2; r++) {
+      const row = [], roof = r <= R1, t = roof ? r / R1 : (r - R1) / R2;
+      for (let k = 0; k <= N; k++) {
+        const g = roof ? lerp(o.open, o.open + 0.10, t) : lerp(o.open + 0.10, pin, t), th = lerp(g, TAU - g, k / N), s = Math.abs(Math.sin(th)), c = Math.cos(th);
+        const R0 = neck(th), RR = reach(th), wave = Math.sin(th * 8 + o.seed) * 0.6 + Math.sin(th * 15 + 2) * 0.4;
+        let y, q;
+        if (roof) {
+          // (up the slope of the neck, over the point of the shoulder; flatter over the chest and the back)
+          // (it slopes like the muscle under it and turns down over the arm, no shelf)
+          q = lerp(R0, RR, Math.pow(t, 0.92)); y = lerp(yN, edge(s, c), 0.55 * t + 0.45 * t * t * t) + 0.012 * m * Math.sin(Math.PI * t) * s + (r === 0 ? 0.010 * m : 0);
+        } else {
+          const drop = (c > 0 ? lerp(o.side, o.front, c * c) : lerp(o.side, o.back, Math.pow(-c, 1.4))) * m, y0 = edge(s, c);
+          y = y0 - Math.max(0.05, drop - tear[k]) * t;
+          q = RR + (0.012 + 0.05 * t) * (1 - 0.5 * s) + wave * 0.028 * t;
+        }
+        const band = !roof && o.band != null && ((t > 0.56 && t < 0.66) || (t > 0.78 && t < 0.88));
+        const dirt = (roof ? 0.10 : 0.12 + 0.50 * Math.pow(t, 2)) + (hash(k * 17 + r, o.seed + 4) > 0.78 ? 0.16 : 0);
+        row.push([Math.sin(th) * q, y, c * q + (roof ? S.nZc * (1 - t) : 0), mix(dim(band ? o.band : o.hex, 0.92 + 0.14 * hash(k, o.seed + 2)), GRIME, cl01(dirt * (o.dirt != null ? o.dirt : 1))), 0.6, cl01(0.4 - wave * 0.5) * (roof ? 0.15 : 0.15 + 0.5 * t)]);
+      }
+      rows.push(row);
+    }
+    M.sheet(rows, o.open <= 0.03);
+    // a rolled edge round the neck, and where it is held together
+    const e = rows[0].map((q) => [q[0], q[1], q[2]]);
+    M.cord(e, 0.013 * m, dim(o.hex, 0.62), 5, false);
+    if (o.open > 0.03) { const a = rows[1][0], b = rows[1][N], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = Math.max(a[2], b[2]) + 0.012; M.cord([[a[0], a[1], a[2]], [x, y - 0.02, z], [b[0], b[1], b[2]]], (i) => (i === 1 ? 0.030 : 0.016), dim(o.hex, 0.7), 6); }
+  }
+
+  /* ---- WHAT HE OWNS, ON HIS BACK ----------------------------------------------- */
+  // a bed: a mat rolled round a blanket, across the shoulder blades, on a rope
+  function bedroll(M, B, o) {
+    const S = B.S, m = B.m, y = S.shoulderY - 0.17 * m, r = 0.088 * m, L = 0.29 * m, zb = -B.reach(y, Math.PI) - r - (o.off || 0.05), n = 12, rows = [];
+    const roll = (x, k) => { const a = k / n * TAU, w = 1 + 0.05 * Math.sin(a * 3 + x * 7) + 0.03 * hash(k, 21); return [x + 0, y + Math.cos(a) * r * w + 0.02 * m * Math.sin(x * 2.2), zb + Math.sin(a) * r * w]; };
+    for (const t of [-1, -0.93, -0.52, -0.46, 0, 0.46, 0.52, 0.93, 1]) { const row = [], tie = Math.abs(Math.abs(t) - 0.49) < 0.05; for (let k = 0; k < n; k++) { const q = roll(t * L, k), s = tie ? 0.90 : 1; row.push([q[0], y + (q[1] - y) * s, zb + (q[2] - zb) * s, mix(dim(o.hex, 0.9 + 0.16 * hash(k, 5)), GRIME, 0.16), 0.4, tie ? 0.5 : 0]); } rows.push(row); }
+    M.sheet(rows, true);
+    for (const s of [-1, 1]) for (let j = 0; j < 3; j++) {                                    // (the ends: the turns of the roll)
+      const r0 = r * (1 - j * 0.32), r1 = r * (1 - (j + 1) * 0.32), a = [], b = [], hex = j & 1 ? o.in : dim(o.hex, 0.75);
+      for (let k = 0; k < n; k++) { const g = k / n * TAU, x = s * (L - (j === 2 ? 0.01 : 0) * m), y1 = y + 0.02 * m * Math.sin(s * L * 2.2); a.push([x, y1 + Math.cos(g) * r0, zb + Math.sin(g) * r0, hex, 0, 0.1]); b.push([x, y1 + Math.cos(g) * r1, zb + Math.sin(g) * r1, hex, 0, 0.5]); }
+      M.sheet([a, b], true);
+    }
+    const col = strand(HEMP);
+    for (const s of [-1, 1]) { const pts = []; for (let k = 0; k < 10; k++) { const g = k / 10 * TAU; pts.push([s * 0.49 * L, y + Math.cos(g) * r * 0.97 + 0.02 * m * Math.sin(s * 0.49 * L * 2.2), zb + Math.sin(g) * r * 0.97]); } M.cord(pts, 0.0065 * m, col, 5, true); }
+    // the rope it hangs from: over the right shoulder, across the chest, under the left arm
+    const F = (x, yy) => (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x, yy) : B.reach(yy, 0)) + (o.off || 0.05) + 0.012, pts = [];
+    const xR = -0.62 * S.AX, yTop = S.shoulderY + 0.055 * m;
+    pts.push([xR * 0.86, y + r * 0.9, zb + r * 0.7]); pts.push([xR * 0.92, yTop - 0.012 * m, -0.10]); pts.push([xR * 0.92, yTop + 0.004 * m, 0.03]);
+    for (let i = 1; i <= 8; i++) { const t = i / 8, x = lerp(xR * 0.92, S.at(S.shoulderY - 0.26 * m).a * 0.97, t), yy = lerp(yTop - 0.03 * m, S.shoulderY - 0.29 * m, t); pts.push([x, yy, t > 0.95 ? F(x * 0.9, yy) * 0.5 : F(Math.min(x, S.at(yy).a * 0.9), yy)]); }
+    pts.push([S.at(S.shoulderY - 0.28 * m).a + 0.05, S.shoulderY - 0.28 * m, -0.06]); pts.push([0.80 * L, y - r * 0.6, zb + r * 0.6]);
+    M.cord(pts, 0.0075 * m, col, 5);
+  }
+  // a black sack over one shoulder, all he has in it
+  function sack(M, B, o) {
+    const S = B.S, m = B.m, n = 14, cx = -0.16 * m, yt = S.shoulderY + 0.005 * m, H = 0.50 * m, rows = [], R = 9;
+    for (let r = 0; r <= R; r++) {
+      const t = r / R, w = (t < 0.12 ? lerp(0.05, 0.028, t / 0.12) : 0.028 + 0.155 * Math.pow(Math.sin(Math.PI * Math.min(1, (t - 0.12) / 0.90) * 0.92), 0.62)) * m, y = yt + 0.05 * m - H * t, zc = -B.reach(Math.max(S.hipY, Math.min(S.shoulderY - 0.02, y)), Math.PI) - w * 0.72 - 0.035 - 0.05 * t, row = [];
+      for (let k = 0; k < n; k++) { const g = k / n * TAU, l = 1 + (0.22 * hash(k * 3 + r * 7, o.seed) - 0.11) * (t > 0.15 ? 1 : 0.3); row.push([cx + 0.03 * m * t + Math.sin(g) * w * l, y + (hash(k + r, 8) - 0.5) * 0.02 * m, zc + Math.cos(g) * w * 0.82 * l, dim(o.hex, 0.75 + 0.75 * hash(k * 5 + r * 11, o.seed + 2)), 0, 0]); }
+      rows.push(row);
+    }
+    M.sheet(rows, true);
+    const last = rows[R], c = [0, 0, 0]; for (const q of last) for (let j = 0; j < 3; j++) c[j] += q[j] / n;
+    M.sheet([last, last.map(() => [c[0], c[1] - 0.01, c[2], o.hex, 0, 0])], true);
+    const y2 = yt + 0.05 * m - H * 0.12, z2 = rows[1][0][2]; const pts = []; for (let k = 0; k < 8; k++) { const g = k / 8 * TAU; pts.push([cx + Math.sin(g) * 0.034 * m, y2, z2 - 0.03 * m + Math.cos(g) * 0.034 * m]); } M.cord(pts, 0.006 * m, strand(HEMP), 5, true);
+  }
+  // carrier bags tied on at the hip, full of bottles
+  function carriers(M, B, list, y) {
+    const m = B.m;
+    for (const [th, hex, s] of list) {
+      const p = B.out(y, th, 0.075), n = 10, R = 6, rows = [], tx = Math.cos(th), tz = -Math.sin(th), nx = Math.sin(th), nz = Math.cos(th);
+      for (let r = 0; r <= R; r++) {
+        const t = r / R, w = (t < 0.15 ? 0.030 : 0.050 + 0.045 * Math.sin(Math.PI * cl01((t - 0.15) / 0.98) * 0.9)) * m * s, yy = p[1] - 0.02 * m - 0.24 * m * s * t, row = [];
+        for (let k = 0; k < n; k++) { const g = k / n * TAU, l = 1 + 0.16 * (hash(k * 7 + r, 3 + (th * 10 | 0)) - 0.5), a = Math.sin(g) * w * l, b = Math.cos(g) * w * 0.62 * l + 0.035 * m * t; row.push([p[0] + tx * a + nx * b, yy, p[2] + tz * a + nz * b, mix(dim(hex, 0.80 + 0.3 * hash(k * 3 + r * 5, 6)), GRIME, 0.10 + 0.25 * t), 0, 0]); }
+        rows.push(row);
+      }
+      M.sheet(rows, true);
+      const last = rows[R]; let c = [0, 0, 0]; for (const q of last) for (let j = 0; j < 3; j++) c[j] += q[j] / n;
+      M.sheet([last, last.map(() => [c[0], c[1] - 0.008, c[2], dim(hex, 0.7), 0, 0])], true);
+      M.cord([[p[0] - nx * 0.05, y + 0.006 * m, p[2] - nz * 0.05], [p[0], y - 0.004 * m, p[2]], [p[0] + nx * 0.01, y - 0.035 * m, p[2] + nz * 0.01]], 0.011 * m, dim(hex, 0.8), 5);
+    }
+  }
+  // a scarf wound round and round, one end down
+  function scarf(M, B, o) {
+    const S = B.S, m = B.m, N = 22;
+    for (const [dy, r, k] of [[-0.012, 0.030, 0.94], [0.014, 0.026, 1.05]]) {
+      const pts = []; for (let i = 0; i < N; i++) { const th = i / N * TAU, a = (S.nRx + 0.038 * m) * k, b = (S.nRz + 0.038 * m) * k; pts.push([Math.sin(th) * a, S.yN - 0.022 * m + (dy + 0.006 * Math.sin(th * 2 + k)) * m - (Math.cos(th) > 0 ? 0.026 * Math.cos(th) : 0) * m, S.nZc + Math.cos(th) * b]); }
+      M.cord(pts, (i) => r * m * (0.86 + 0.22 * hash(i, 4)), (i, q) => mix(dim(o.hex, 0.86 + 0.24 * hash(i * 3 + q, 7)), GRIME, 0.14), 6, true);
+    }
+    const rows = [], x0 = 0.055 * m, L = o.len * m;
+    for (let r = 0; r <= 6; r++) { const t = r / 6, y = S.yN - 0.035 * m - L * t, row = []; for (let k = 0; k <= 3; k++) { const x = x0 + (k / 3 - 0.5) * 0.095 * m + 0.015 * m * t; row.push([x, y - (r === 6 ? (hash(k, 9)) * 0.03 * m : 0), (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x, Math.max(S.base, y)) : B.reach(y, 0)) + 0.060 + 0.010 * Math.sin(k * 2 + t * 5), mix(o.hex, GRIME, 0.12 + 0.35 * t), 0.4, k === 0 || k === 3 ? 0.3 : 0]); } rows.push(row); }
+    M.sheet(rows, false);
+  }
+
+  /* ---- THE KINDS ---------------------------------------------------------------
+     plastic: drawn on the shiny material. bent: how far whoever wears it stoops
+     (rad; his record in city/outfits.js reads it back, see STOOP below). */
+  const KINDS = {
+    // the winter coat, a dead man's: to the shins, tied shut with rope
+    ropecoat: { bent: 0.30, build(M, B) {
+      const y = B.S.pTop + 0.075 * B.m;
+      skirts(M, B, { hex: 0x3b352d, len: 0.66, flare: 0.15, gap: 0.30, shut: -0.10, torn: 1, seed: 11, tied: true, patches: [[6, 3, 4, 2, 0x5b4a30], [23, 2, 3, 2, 0x3c4650]] });
+      rope(M, B, y, 0.050);
+      scarf(M, B, { hex: 0x5c3a2c, len: 0.22 });
+      carriers(M, B, [[1.95, 0xb9b4a6, 1]], y);
+    } },
+    // the parka: open, to the thigh, the lining out; a bed on his back
+    parka: { bent: 0.22, build(M, B) {
+      skirts(M, B, { hex: 0x4a4a36, len: 0.30, flare: 0.10, gap: 0.62, shut: 0.34, torn: 0.8, seed: 29, patches: [[4, 2, 4, 3, 0x6a5c40]] });
+      bedroll(M, B, { hex: 0x4d5a5e, in: 0x8f8a72, off: 0.055 });
+    } },
+    // a blanket round the shoulders, held shut with a knot
+    blanket: { bent: 0.36, build(M, B) {
+      shawl(M, B, { hex: 0x6d675b, band: 0x5a2f2a, back: 0.78, side: 0.34, front: 0.44, open: 0.16, pinned: 0.62, torn: 1.2, seed: 5 });
+      rope(M, B, B.S.pTop + 0.02 * B.m, 0.014, 0x6f6a5e);
+    } },
+    // three coats too small for each other, and everything he owns in a sack
+    sack: { bent: 0.34, build(M, B) {
+      skirts(M, B, { hex: 0x33363c, len: 0.20, flare: 0.08, gap: 0.70, shut: 0.40, torn: 1.1, seed: 41, patches: [[20, 1, 4, 3, 0x4e3a2a]] });
+      scarf(M, B, { hex: 0x4c5148, len: 0.30 });
+      sack(M, B, { hex: 0x15161a, seed: 3 });
+    } },
+    // bin liners against the rain, one over another, taped
+    liner: { bent: 0.20, plastic: true, build(M, B) {
+      shawl(M, B, { hex: 0x1b1c20, back: 0.62, side: 0.52, front: 0.58, open: 0.02, torn: 1.6, seed: 17, dirt: 0.25, rows: 8 });
+      for (const [y, a0, a1, off] of [[B.S.shoulderY - 0.21 * B.m, -1.15, 1.15, 0.150], [B.S.shoulderY - 0.245 * B.m, 2.1, 4.2, 0.135]]) { const r = []; for (const dy of [0, -0.048 * B.m]) { const row = []; for (let k = 0; k <= 12; k++) { const th = lerp(a0, a1, k / 12), s = Math.abs(Math.sin(th)), q = B.reach(y, th) + off + 0.055 * B.m * s * s; row.push([Math.sin(th) * q, y + dy + 0.012 * Math.sin(th * 3), Math.cos(th) * q, k % 5 === 3 ? 0x757a80 : 0x8b9096, 0, 0]); } r.push(row); } M.sheet(r, false); }
+      skirts(M, B, { hex: 0x191a1e, len: 0.44, flare: 0.13, gap: 0.42, shut: 0.05, torn: 1.8, seed: 19, up: 0.04 });
+    } },
+  };
+
+  // ---- materials: one for cloth, one for plastic ---------------------------------
+  let _cloth = null, _plastic = null;
+  function material(plastic) {
+    const have = plastic ? _plastic : _cloth;
+    if (have) return have;
+    let m = plastic ? new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, specular: 0x15171a, shininess: 26 })
+      : new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
+    if (CBZ.lookMat) m = CBZ.lookMat(m);
+    m._shared = true; m.name = plastic ? "worn-plastic" : "worn-cloth";
+    return plastic ? (_plastic = m) : (_cloth = m);
+  }
+
+  const GEO = Object.create(null);
+  function geometry(ch, kind) {
+    const K = KINDS[kind], B = K && bodyOf(ch);
+    if (!B) return null;
+    const key = B.S.key + "|" + kind + "|" + B.m.toFixed(3);
+    if (GEO[key]) return GEO[key];
+    const M = new Mesh();
+    K.build(M, B);
+    /* A COAT HANGS PLUMB. Whoever wears this kind is bent over by `bent` rad
+       (city/outfits.js gives him the coat and the back together), and the coat
+       is on his trunk: under the hips it is sheared forward by the same angle,
+       so it falls straight to the ground over legs that stand straight. */
+    if (K.bent) { const k = Math.tan(K.bent), y0 = B.S.pTop; for (let i = 0; i < M.p.length; i += 3) if (M.p[i + 1] < y0) M.p[i + 2] += k * (y0 - M.p[i + 1]); }
+    const g = M.geometry();
+    g.userData.wornKit = kind;
+    // (loose cloth: a neighbour's size is his size to within a couple of centimetres)
+    if (CBZ.bodyKin) CBZ.bodyKin(g, "worn " + kind, 0.05);
+    return (GEO[key] = g);
+  }
+  function strip(ch) {
+    const k = ch && ch._wornKit;
+    if (!k) return;
+    if (k.parent) k.parent.remove(k);
+    ch._wornKit = null;
+    if (CBZ.humanArmGear) CBZ.humanArmGear(ch, "worn-kit", null);
+  }
+  function wear(ch, kind) {
+    if (!ch) return null;
+    const young = ch.child || (ch.ageYears != null && ch.ageYears < 16);
+    if (!kind || !KINDS[kind] || young || !ch.body || !ch.torsoShape) { strip(ch); return null; }
+    const cur = ch._wornKit;
+    if (cur && cur.userData.kind === kind && cur.parent === ch.body) return cur;
+    const g = geometry(ch, kind);
+    if (!g) { strip(ch); return null; }
+    let o = cur;
+    if (!o) { o = new THREE.Mesh(g, material(KINDS[kind].plastic)); o.name = "worn-kit"; o.castShadow = true; o.receiveShadow = false; o.userData.clothingPart = "worn-kit"; }
+    o.geometry = g; o.material = material(KINDS[kind].plastic); o.userData.kind = kind;
+    if (o.parent !== ch.body) ch.body.add(o);
+    ch._wornKit = o;
+    return o;
+  }
+
+  // STOOP: the one number for a bent back and the coat that hangs from it
+  const bent = (kind) => (KINDS[kind] && KINDS[kind].bent) || 0;
+  CBZ.wornKit = { KINDS, bent, wear, strip, geometry, material };
+})();

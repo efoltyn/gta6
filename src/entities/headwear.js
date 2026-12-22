@@ -1647,6 +1647,56 @@
     return { P, cover: { hide: true, hideBeard: true } };
   }
 
+  /* ---- A HOOD, UP ------------------------------------------------------
+     The hood of a coat pulled over the head: one bag of cloth from the
+     shoulders over the crown, its rim standing out in front of the face and
+     hanging at the brow, so the face is at the end of a short tunnel. The
+     inside is lined back to the skin, dark. Hair is in it; a beard is not. */
+  function buildHood(lod, form) {
+    const F = formOf(form), P = parts(), C2 = [0, 0.27, -0.03];
+    const sdf = (x, y, z) => {
+      let d = smin(skullSdf(F, x, y, z), earSdf(F, x, y, z), 0.05) - 0.034;
+      // pulled forward: the same head again, a hand's breadth further out in front
+      d = smin(d, skullSdf(F, x * 0.98, y - 0.004, z - 0.135) - 0.026, 0.06);
+      // the point it was sewn with, slack behind the crown
+      const px = x / 0.17, py = (y - 0.50) / 0.17, pz = (z + 0.20) / 0.22;
+      d = smin(d, (Math.sqrt(px * px + py * py + pz * pz) - 1) * 0.17, 0.10);
+      d = smin(d, skullSdf(F, x * 1.12, y + 0.20, z + 0.075) - 0.012, 0.10);             // (down the nape in one line)
+      d = Math.min(d, neckSdf(F, x, y, z) - 0.040);
+      const ry = 0.225 + Math.max(0, 0.10 - y) * 0.95;
+      return smin(d, Math.max(Math.hypot(x, (z + 0.02) * 1.02) - ry, y - 0.10, -0.15 - y), 0.12);
+    };
+    const cast = (d) => { let lo = 0, hi = 0.95; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m) < 0) lo = m; else hi = m; } return hi; };
+    const pt = (th, ph) => { const d = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)], t = cast(d); return [C2[0] + d[0] * t, C2[1] + d[1] * t, C2[2] + d[2] * t]; };
+    // the opening: narrow at the chin, its top edge hanging at the brow
+    const inOpen = (p) => { const y = p[1] - 0.185, r = y > 0 ? 0.190 : 0.225; return p[2] > 0 && (p[0] / 0.205) ** 2 + (y / r) ** 2 < 1; };
+    const seg = Q(lod, 44, 22), rows = Q(lod, 15, 7), G = [];
+    const th0 = [];
+    for (let i = 0; i < seg; i++) {
+      const ph = i / seg * TAU;
+      let lo = 0.01, hi = PI / 2 + 0.3;
+      for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (inOpen(pt(m, ph))) lo = m; else hi = m; }
+      th0.push(hi);
+    }
+    for (let j = 0; j <= rows; j++) {
+      const row = [];
+      for (let i = 0; i < seg; i++) {
+        const ph = i / seg * TAU, t = j / rows;
+        let p = pt(lerp(th0[i], PI - 0.002, t), ph);
+        // (it hangs in folds from the crown, and the rim is rolled)
+        const w = 1 + 0.018 * Math.sin(ph * 11 + 2 * Math.sin(ph * 3)) * sm01(t * 3) * (1 - sm01((t - 0.75) * 4)) + (j === 0 ? 0.012 : j === 1 ? 0.020 : 0);
+        p = [C2[0] + (p[0] - C2[0]) * w, C2[1] + (p[1] - C2[1]) * w, C2[2] + (p[2] - C2[2]) * w];
+        if (p[1] < -0.145) { const r = 0.225 + 0.245 * 0.95, h = Math.atan2(p[0], p[2] + 0.02); p = [Math.sin(h) * r, -0.145, Math.cos(h) * r / 1.02 - 0.02]; }
+        row.push(p);
+      }
+      G.push(row);
+    }
+    addGrid(P("main"), G, true, outFrom(C2));
+    const H = Head(form, { ears: true, neck: true }), rim = G[0], back = rim.map((p) => H.project([p[0] * 0.96, p[1], p[2] - 0.10], 0.002).p);
+    addGrid(P("inside"), [rim, rim.map((p, i) => V.lerp(p, back[i], 0.45)), back], true, (i, j, p) => [-p[0], 0.27 - p[1], 0.10]);
+    return { P, cover: { hide: true } };
+  }
+
   /* ---- HELMETS --------------------------------------------------------- */
   // High-cut Ops-Core FAST / ACH / MICH rim: low enough on the brow and occiput
   // to read protective, swept cleanly over the ears
@@ -2011,6 +2061,7 @@
     turban: (l, f) => buildTurban(l, f),
     shemagh: (l, f, v) => buildShemagh(l, f, v),
     hijab: (l, f) => buildHijab(l, f),
+    hood: (l, f) => buildHood(l, f),
     ballistic: (l, f, v) => buildBallistic(l, f, v),
     pasgt: (l, f) => buildPasgt(l, f),
     b6b47: (l, f) => build6b47(l, f),
@@ -2059,7 +2110,7 @@
   }
   // how far every hat surface stays off the head (1 mm at HUMAN_SCALE)
   const CLEAR_M = 0.0015;
-  const ROLE_ORDER = ["main", "under", "accent", "accent2", "trim", "hard", "strap", "metal", "peak", "smoke", "clear", "tail"];
+  const ROLE_ORDER = ["main", "under", "inside", "accent", "accent2", "trim", "hard", "strap", "metal", "peak", "smoke", "clear", "tail"];
 
   /* ---- MATERIALS: shared PBR + procedural surface micro-textures (CBZ_LOOK) ---
      Every hat & helmet material carries CBZ.lookMat so authored blacks (riot /
@@ -2215,6 +2266,7 @@
     turban:    { surf: "twill", rough: 0.90, metal: 0.01, bump: 0.010 },
     shemagh:   { surf: "twill", rough: 0.92, metal: 0.01, bump: 0.011 },
     hijab:     { surf: "twill", rough: 0.88, metal: 0.01, bump: 0.007 },
+    hood:      { surf: "twill", rough: 0.95, metal: 0.00, bump: 0.012 },
     fedora:    { surf: "felt",  rough: 0.95, metal: 0.00, bump: 0.012 },
     trilby:    { surf: "felt",  rough: 0.95, metal: 0.00, bump: 0.012 },
     cowboy:    { surf: "felt",  rough: 0.94, metal: 0.00, bump: 0.013 },
@@ -2235,7 +2287,7 @@
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
     beanie: [0x2a2d33], beret: [0x6a1a1e], durag: [0x121316], bandana: [0xa0282a], headband: [0xa0282a], turban: [0x1f3a6b],
-    shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
+    shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
   };
   function roleMat(kind, role, color, accent) {
     const def = DEFAULTS[kind] || [0x333333];
@@ -2245,6 +2297,7 @@
     switch (role) {
       case "main": return hwMat(main, sf);
       case "under": return hwMat(shade(main, 0.68), { surf: sf.surf || "twill", rough: Math.min(0.96, sf.rough + 0.08), metal: 0.01, bump: sf.bump || 0.007 });
+      case "inside": return hwMat(shade(main, 0.30), sf);                              // (the inside of a hood: no light gets there)
       case "accent": return hwMat(acc, kind === "cowboy" || kind === "campaign" ? { surf: "leather", rough: 0.58, metal: 0.04, bump: 0.006 } : sf);
       case "accent2": return visorMat("iridium");                                     // an iridium race visor
       case "trim": return hwMat(kind === "shemagh" ? acc : 0x131518, { surf: "leather", rough: 0.56, metal: 0.04, bump: 0.006 });

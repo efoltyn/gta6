@@ -735,6 +735,7 @@
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
       detailKit(ch, null);
       if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, null);
+      if (CBZ.wornKit) CBZ.wornKit.wear(ch, null);
       if (CBZ.combatKit && ch._combatKit) CBZ.combatKit.strip(ch);
       paintGloves(ch, null);
       if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
@@ -828,6 +829,14 @@
     // radio, torch, cuff case, epaulettes and the metal badge ride the uniform
     // as ONE mesh, and any other fit (or none) takes them off.
     if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, rec || null);
+    // WHAT HANGS OVER IT (entities/wornkit.js): rec.worn names it, a coat's
+    // skirts, a blanket, a sack; any other fit takes it off.
+    if (CBZ.wornKit) CBZ.wornKit.wear(ch, rec && rec.worn);
+    // THE LIFE BEHIND THE CLOTHES: a record that says what it did to the body
+    // (rec.groom) is that person, not only his coat. Your own face stays yours,
+    // and so does a dead man's who is left in somebody else's clothes: a body
+    // that BECOMES somebody else is put right by redressPed.
+    if (rec && rec.groom && CBZ.charGroom && ch !== CBZ.playerChar) CBZ.charGroom(ch, rec.groom);
     // THE COMBAT KIT (entities/combatkit.js): rec.kit names a soldier's loadout
     // (plate carrier, helmet, eye pro, gloves, knee pads, boots, the nation's
     // camouflage) and it IS armour (systems/armour.js); any other fit strips it.
@@ -1955,7 +1964,7 @@
     hunter: 1, ranger: 1, hiker: 1, farmer: 1, fisherman: 1, mariner: 1, lifeguard: 1,
     ski: 1, ski_patrol: 1, groundcrew: 1, cabincrew: 1, bartender: 1, driver: 1,
     housekeeping: 1, athletic: 1, pitcrew: 1, marshal: 1, racer: 1,
-    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1,
+    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1, homeless: 1,
   };
   function minorBanned(rec) {
     if (!rec) return false;                      // null = plain civvies, always fine
@@ -2294,19 +2303,10 @@
     // or "military" body posted with an unlisted job string.
     if (a === "security") return CAT.security;
     if (a === "military") return CAT.soldier;
-    // ---- BUM RAGS: peds.js has THREE bum producers now (spawnVagrants' camp,
-    //      aigoals' evictions, and cityDealRole's dealt bums) and they share one
-    //      identity (vagrant) — so they share one wardrobe: the same drab
-    //      palette spawnVagrants already paints its camp with, dealt off the
-    //      body's own seed. No painted atlas — rags are the ABSENCE of a
-    //      garment, which is exactly what the PLAIN path renders. Without this
-    //      row a dealt bum kept whatever shirt he was wearing when the caster
-    //      reached him. ----
-    if (a === "vagrant") {
-      const RAGS = [0x4a4438, 0x5a5244, 0x3e3a33, 0x6b5d4a];
-      const rag = RAGS[h32(seed, 151) % RAGS.length];
-      return recolored(CAT.street, { torso: rag, arms: rag, collar: tone(rag, -0.18), legs: tone(rag, -0.3), shoes: 0x2b241c });
-    }
+    // sleeping rough. peds.js has three doors into that life (spawnVagrants'
+    // camp, aigoals' evictions, cityDealRole) and scenedirector a fourth: one
+    // archetype, one wardrobe, dealt off the body's own seed.
+    if (a === "vagrant") return roughFit(spec, seed);
     // ---- THE SUITED CROWD: higher archetypes wear VARIED painted suits
     //      (suit|N) so the rich read as bespoke, each one different. The mapping:
     //        mobster/made          → pinstripe
@@ -2370,6 +2370,44 @@
       .filter(function (r) { return !!r; });
     if (!pool.length) return null;
     return pool[seed % pool.length];
+  }
+
+  /* ---- SLEEPING ROUGH ----------------------------------------------------------
+     Owner: "bums looking much scarier". They were four shades of drab on the
+     cleanest young men in the city: a brown leotard, combed hair, new trainers.
+     What frightens at night is real: a shape that is not a body's (a coat to the
+     shins on a rope, a blanket, a sack), no face under the hood, a beard nobody
+     cut, a man bent over with one leg dragging, who smiles and has no teeth.
+     Five people. Each row is one record, made once, so everybody dealt the same
+     man shares his atlas, his coat and his hood in the crowd's sets.
+       look     the painted layers (clothes.js PAINT.homeless)
+       worn     what hangs over them (entities/wornkit.js)
+       groom    what the life has done to the body (character.js charGroom) */
+  const HAIR_ROUGH = [0x2a211a, 0x4a3b2c, 0x6d6456, 0x8d877b, 0x17120f];
+  const ROUGH = [
+    { look: "coat", worn: "ropecoat", hat: "beanie", capColor: 0x4b2c24, gloves: 0x3a332a, foot: "work", hair: "long", limp: 0.45,
+      cloth: [{ torso: 0x3b352d, collar: 0x7a6330, legs: 0x2d2c2b }, { torso: 0x3b352d, collar: 0x5c3034, legs: 0x3a3d42 }] },
+    { look: "parka", worn: "parka", hat: "hood", capColor: 0x2b2e33, gloves: 0x3b362d, foot: "combat", hair: "locs", limp: 0, hood: 1,
+      cloth: [{ torso: 0x4a4a36, collar: 0x2b2e33, legs: 0x35393f }, { torso: 0x4a4a36, collar: 0x33292a, legs: 0x4b4437 }] },
+    { look: "bed", worn: "blanket", foot: "bare", hair: "locs", limp: 0.34,
+      cloth: [{ torso: 0x7c725e, collar: 0xa29a84, legs: 0x4a4d52 }, { torso: 0x51493e, collar: 0x968c74, legs: 0x5a5144 }] },
+    { look: "layers", worn: "sack", hat: "bucket", capColor: 0x35352d, gloves: 0x2e2c29, foot: "work", hair: "bob", limp: 0.26,
+      cloth: [{ torso: 0x33363c, collar: 0x6a4a34, legs: 0x463f34 }, { torso: 0x33363c, collar: 0x4d5a48, legs: 0x2f3338 }] },
+    { look: "liner", worn: "liner", hat: "hood", capColor: 0x1b1c20, gloves: 0x33302b, foot: "work", hair: "long", limp: 0.40, hood: 1,
+      cloth: [{ torso: 0x26303c, collar: 0x26303c, legs: 0x232a33 }, { torso: 0x3a2a2a, collar: 0x3a2a2a, legs: 0x2a2626 }] },
+  ];
+  const _rough = Object.create(null);
+  function roughFit(spec, seed) {
+    const man = !isFem(spec), i = h32(seed, 151) % ROUGH.length, R = ROUGH[i], v = h32(seed, 157) % R.cloth.length, h = h32(seed, 163) % HAIR_ROUGH.length, side = h32(seed, 167) & 1;
+    const key = i + "|" + v + "|" + h + "|" + side + "|" + (man ? 1 : 0);
+    if (_rough[key]) return _rough[key];
+    const c = R.cloth[v], hair = HAIR_ROUGH[h];
+    return (_rough[key] = {
+      id: "homeless", name: "Slept-In Layers", tier: "street", who: "the streets", price: 0, drip: 0, footwear: R.foot, worn: R.worn,
+      cap: !!R.hat, hat: R.hat, capColor: R.capColor,
+      colors: { look: R.look, torso: c.torso, arms: c.torso, collar: c.collar, legs: c.legs, shoes: 0x241d17, gloves: R.gloves },
+      groom: { hair: R.hair, hairHex: hair, beard: man ? "matted" : null, beardHex: hair, life: R.hood ? 3 : 2, teeth: "bad", stoop: CBZ.wornKit ? CBZ.wornKit.bent(R.worn) : 0.25, limp: R.limp ? { side: side ? 1 : -1, sev: R.limp } : null },
+    });
   }
 
   // ============================================================
@@ -2447,6 +2485,7 @@
       // hour recast, a schedule deal-in) — the grey-tycoon bug's age twin.
       sex: pedSex(ped), age: pedAge(ped), band: pedBand(ped),
     });
+    if (ped.char._groomed && !(fit && fit.groom) && CBZ.charGroom) CBZ.charGroom(ped.char, null);      // (somebody else's body now: his own hair again)
     if (fit && fit.colors) { dressRig(ped.char, fit.colors, fit, opts); ped._castFit = fit.id; return; }
     if (ped._castFit || ped._crowd) plainRedress(ped, opts);
   }
@@ -2908,6 +2947,17 @@
     }
     return true;
   }
+  /* EVICTED, STILL IN HIS OFFICE SHIRT. Two doors into the street life write the
+     new life on a body and never ask what it wears (aigoals.js tryEvict,
+     scenedirector.js stageHobo: the man who jumps you at night was a passer-by
+     in a clean tee). This walk already looks at everybody on screen every few
+     seconds, so it asks for them, once a life. */
+  function fellOnHardTimes(p) {
+    if (p.archetype !== "vagrant") { if (p._roughAsked) p._roughAsked = false; return; }
+    if (p._roughAsked || p._castFit === "homeless" || p._wornOutfit || p._outfitPinned) return;
+    p._roughAsked = true;
+    redressPed(p);
+  }
   function integritySweep(dt) {
     if (!guaranteeOn() || !CBZ.cityClothesBare) return;
     _integT -= dt;
@@ -2931,7 +2981,7 @@
       if (_integCur >= total) _integCur = 0;
       const i = _integCur++;
       const p = i < peds.length ? peds[i] : cops[i - peds.length];
-      if (integrityCandidate(p)) { try { repairOutfit(p); } catch (e) {} }
+      if (integrityCandidate(p)) { try { repairOutfit(p); fellOnHardTimes(p); } catch (e) {} }
     }
   }
 
