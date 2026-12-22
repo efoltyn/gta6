@@ -283,7 +283,7 @@
     {
       const cu = uR - 15, cv = -14, CW = 12, CD = 8, CH = 4.4;
       fbox(C.wall, cu, Y + CH / 2, cv, CD, CH, CW);
-      fbox(C.iron, cu, Y + 0.25, cv, CD + 0.2, 0.5, CW + 0.2);                          // stone plinth base
+      fbox(C.iron, cu, Y + 0.25, cv, CD + 0.12, 0.5, CW + 0.12);                          // stone plinth base
       // corner pilasters
       for (const su of [-CW / 2, CW / 2]) for (const sv of [-CD / 2, CD / 2]) {
         fbox(C.white, cu + su, Y + CH / 2, cv + sv, 0.32, CH, 0.32);

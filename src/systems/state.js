@@ -844,7 +844,7 @@
        ?cfg_MENU_BUILD=0 off      CBZ.menuBuild() what it has done, the longest pieces first */
   if (CBZ.CONFIG.MENU_BUILD == null) CBZ.CONFIG.MENU_BUILD = true;
   const QUIET = 250, PIECE = 8;
-  CBZ.menuBuild = function () { return { state: MB.state, step: MB.step, ms: Math.round(MB.ms), pieces: MB.pieces, began: MB.began, built: MB.built, linked: MB.linked, long: MB.long.slice() }; };
+  CBZ.menuBuild = function () { return { state: MB.state, step: MB.step, ms: Math.round(MB.ms), pieces: MB.pieces, began: MB.began, built: MB.built, linked: MB.linked, dressed: MB.dressed || 0, long: MB.long.slice() }; };
   ["pointerdown", "touchstart", "mousedown"].forEach(function (k) { addEventListener(k, function () { MB.down = true; MB.touched = performance.now(); }, { capture: true, passive: true }); });
   ["pointerup", "pointercancel", "touchend", "touchcancel", "mouseup"].forEach(function (k) { addEventListener(k, function () { MB.down = false; MB.touched = performance.now(); }, { capture: true, passive: true }); });
   ["wheel", "scroll", "keydown"].forEach(function (k) { addEventListener(k, function () { MB.touched = performance.now(); }, { capture: true, passive: true }); });
@@ -855,11 +855,14 @@
   // (a gamepad's button is read by the loop that would stand still)
   function padThere() { try { const L = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < L.length; i++) if (L[i]) return true; } catch (e) {} return false; }
   function menuQuiet() { return !MB.down && !document.hidden && performance.now() - MB.touched > QUIET; }
+  function piece(what, d) {
+    MB.ms += d; MB.pieces++;
+    if (d > 40) { MB.long.push([Math.round(d), what]); MB.long.sort(function (x, y) { return y[0] - x[0]; }); if (MB.long.length > 40) MB.long.length = 40; }
+  }
   function menuStep() {
     const b = performance.now(); let done = true;
     try { done = MB.it.next().done; } catch (e) { MB.it = null; MB.state = "failed"; menuFree(); console.error("[menu build]", e); return; }
-    const d = performance.now() - b; MB.ms += d; MB.pieces++;
-    if (d > 40) { MB.long.push([Math.round(d), MB.step]); MB.long.sort(function (x, y) { return y[0] - x[0]; }); if (MB.long.length > 40) MB.long.length = 40; }
+    piece(MB.step || "people", performance.now() - b);
     if (done) { MB.it = null; MB.state = "built"; MB.built = Math.round(performance.now()); }
   }
   function menuTurn() {
@@ -878,9 +881,12 @@
     if (MB.state === "ready") { setTimeout(menuTurn, 500); return; }
     if (!menuQuiet()) { setTimeout(menuTurn, 120); return; }
     // (what the card would make before the first step, config.js CBZ.beforePlay: here there is time)
-    if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; MB.ms += performance.now() - b; setTimeout(menuTurn, 30); return; }
-    const A = CBZ.city && CBZ.city.arena;
-    if (CBZ.programsAhead && CBZ.programsAhead(A && A.root)) setTimeout(menuTurn, 60);
+    if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; piece("shelf", performance.now() - b); setTimeout(menuTurn, 16); return; }
+    const A = CBZ.city && CBZ.city.arena, link = !!(CBZ.programsAhead && CBZ.programsAhead(A && A.root));
+    // (the first people's clothes are cut meanwhile: city/outfits.js cityDressRehearsal)
+    if (MB.cast === undefined) MB.cast = CBZ.cityDressRehearsal ? CBZ.cityDressRehearsal() : null;
+    if (MB.cast) { const b = performance.now(); if (MB.cast.next().done) { MB.cast = null; MB.dressed = Math.round(performance.now()); } piece("dress", performance.now() - b); }
+    if (link || MB.cast) setTimeout(menuTurn, MB.cast ? 16 : 60);
     else { MB.state = "ready"; MB.linked = Math.round(performance.now()); setTimeout(menuTurn, 500); }
   }
   function menuBegin() {
@@ -895,7 +901,7 @@
       menuTurn();
     });
   }
-  if (CBZ.bootStep) { const f = CBZ.bootStep; CBZ.bootStep = function (k) { MB.step = k; return f.apply(this, arguments); }; }
+  if (CBZ.bootStep) { const f = CBZ.bootStep; CBZ.bootStep = function (k) { MB.step = k || "terrain"; return f.apply(this, arguments); }; }
   { const rest = function () { setTimeout(menuBegin, 1200); }; if (document.readyState === "complete") rest(); else addEventListener("load", rest); }
 
   // SELECTING the CITY tile builds the whole world too (setMode -> mode.build),

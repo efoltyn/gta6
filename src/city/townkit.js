@@ -180,7 +180,7 @@
     // barge boards up the back gable
     for (const sx of [-1, 1]) {
       const len = Math.hypot(HW + 0.45, RH + 0.4);
-      F.box("trim", sx * (HW + 0.45) / 2, WH + RH / 2 - 0.12, Z1 + 0.32, len, 0.2, 0.06, 0, 0, sx * -Math.atan2(RH, HW));
+      F.box("trim", sx * (HW + 0.45) / 2, WH + RH / 2 - 0.12, Z1 + 0.36, len, 0.2, 0.06, 0, 0, sx * -Math.atan2(RH, HW));
     }
     F.solid(-HW, HW, Z0, Z1, 0, WH + RH);
     // ---- the tower: four walls with their openings, a string course, the belfry
@@ -235,7 +235,9 @@
     { const g = k.K.prism([[-DW / 2, PL + DH - 0.5], [DW / 2, PL + DH - 0.5], [0, PL + DH + 0.3]], 0.07); g.translate(0, 0, TZ0 + T - 0.1); F.put("door", g); }
     for (let s = 0; s < 3; s++) {
       const top = PL - (s * PL) / 3, dz = 0.34 * (s + 1);
-      F.box("stone", 0, top / 2, TZ0 - dz + 0.17, DW + 1.0, top, 0.34);
+      // (the top step ends at the plinth, which stands 0.15 out and is as high)
+      const d = s ? 0.34 : 0.19;
+      F.box("stone", 0, top / 2, TZ0 - dz + d / 2, DW + 1.0, top, d);
       F.plat(-DW / 2 - 0.5, DW / 2 + 0.5, TZ0 - dz, TZ0 - dz + 0.34, top);
     }
     // ---- the chancel: a lower gabled end

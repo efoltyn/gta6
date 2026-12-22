@@ -162,6 +162,20 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     };
     m.customProgramCacheKey=()=>key;return m;
   };
+  /* THE FAR HOUSES (city/metro.js BUILT). A whole town's came at once at 1400 m, eight pixels high and as clear as a mile away in a
+     big city, on land that is haze there. They go into it now with the land, by distance: wholly before their tile is left out. */
+  F.valleyHaze=m=>{
+    const was=m.onBeforeCompile,key=m.customProgramCacheKey;
+    m.onBeforeCompile=function(sh,r){
+      was&&was.call(this,sh,r);if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <fog_fragment>")<0)return;
+      sh.uniforms.uLim=LIM;sh.vertexShader="varying float vValley;\n"+sh.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\nvValley=length(mvPosition.xyz);");
+      sh.fragmentShader="varying float vValley;\nuniform float uLim;\n"+sh.fragmentShader.replace("#include <fog_fragment>",`#include <fog_fragment>
+#ifdef USE_FOG
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vValley));
+#endif`);
+    };
+    m.customProgramCacheKey=function(){return(key?key.call(this):"")+"|valley";};m.needsUpdate=true;return m;
+  };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
   F.landSkin=opts=>{

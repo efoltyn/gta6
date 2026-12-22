@@ -164,7 +164,7 @@
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4; t._shared = true;
     if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
-    adMat = new THREE.MeshLambertMaterial({ map: t }); adMat._shared = true; adMat.name = "wall-ads";
+    adMat = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); adMat._shared = true; adMat.name = "wall-ads";
     return adMat;
   }
 

@@ -1132,10 +1132,10 @@
       /* AND IF YOU STAND STILL, THEY GO ROUND YOU. Half of every press was yours even then:
          a President who waited on his steps for a minute and a half was three metres back
          behind a column, put there by his own eight guards on the way to their places
-         (page, r49). Whoever is on duty for you gives all of it, a stranger nearly all;
+         (page, r49). Whoever is on duty for you gives as good as all of it, a stranger nearly all;
          a man who is after you still drives into you as before. */
       const he = pa ? B : A, stand = CBZ.player && !((CBZ.player.speed || 0) > 0.3) && !fightingYou(he) && !inFight;
-      const mine = stand && !(CBZ.protection && CBZ.protection.his && CBZ.protection.his(he)) ? 0.08 : 0;
+      const mine = CBZ.protection && CBZ.protection.his && stand && CBZ.protection.his(he) ? 0.03 : 0.08;      // (not nothing: with a wall behind him he cannot give, and would stand in you)
       if (stand) { if (pa) { wA = mine; wB = 1 - mine; } else { wB = mine; wA = 1 - mine; } }
       else { if (pa) wA = Math.max(wA, 0.5); else wB = Math.max(wB, 0.5); }
       const s = wA + wB; wA /= s; wB /= s;
