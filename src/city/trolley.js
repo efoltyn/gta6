@@ -17,7 +17,7 @@
    What a camp gives (CBZ.cityCamps): x, z where its fire is, and cart: { x, z,
    yaw } where the trolley is parked (rotation.y; its bar is at local -x), with
    tx, tz along the wall behind it if there may be a second. His stops are the
-   doors of the lots (building.door with its normal pointing in) within 85 m of
+   doors of the lots (city/errand.js wayIn) within 85 m of
    the camp, 12 to 60 m from one to the next; peds.js finds the way.
 
    Cost: one mesh for the cart and one for its load, shared; nothing moves
@@ -104,7 +104,13 @@
       }
     });
     const lots = A.lots || [];
-    if (stopsN !== lots.length) { stopsN = lots.length; stops = []; for (const l of lots) { const d = l && l.building && l.building.door; if (!d || d.nx == null || l.building.park) continue; const out = 2.6; stops.push({ x: d.x - d.nx * out + d.nz * 3.4, z: d.z - d.nz * out - d.nx * 3.4 }); } }       // beside the door, on the pavement
+    if (stopsN !== lots.length) { stopsN = lots.length; stops = []; for (const l of lots) { if (!l || !l.building || l.building.park) continue; const s = beside(l); if (s) stops.push(s); } }
+  }
+  // on the pavement, beside a building's door. A door's own normal points in downtown and out in the towns: city/errand.js wayIn knows both
+  function beside(l) {
+    const E = CBZ.cityErrand, w = E && E.wayIn ? E.wayIn(l) : null; if (w && w.out) return { x: w.out.x + w.nz * 3.4, z: w.out.z - w.nx * 3.4 };
+    const b = l.building, d = b.door; if (!d || d.nx == null) return null; const mx = (b.ox != null ? b.ox : l.cx) - d.x, mz = (b.oz != null ? b.oz : l.cz) - d.z, s = mx * d.nx + mz * d.nz < 0 ? -1 : 1, nx = d.nx * s, nz = d.nz * s;
+    return { x: d.x - nx * 2.6 + nz * 3.4, z: d.z - nz * 2.6 - nx * 3.4 };
   }
   function drop(c) { letGo(c, true); solid(c, false); if (c.group && c.group.parent) c.group.parent.remove(c.group); c.group = null; }
 
