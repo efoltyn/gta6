@@ -32,7 +32,7 @@ try { C.startRun(); } catch (e) { W.errors.push({ where: "startRun", e }); }
 await sim(2);
 const A = C.city.arena, F = C.frontier, P = C.player, T = F.towns[TOWN];
 ok(!W.errors.length && g.state === "playing", "boot: no script or frame threw", JSON.stringify(err()).slice(0, 600));
-const bad = {}; for (const w of W.warns) if (/Error|\[always\]|\[update\]|threw/.test(w)) { const k = w.slice(0, 200); bad[k] = (bad[k] || 0) + 1; }
+const bad = {}; for (const w of W.warns) if (/Error|\[always\]|\[update\]|threw/.test(w) && !/no network/.test(w)) { const k = w.slice(0, 200); bad[k] = (bad[k] || 0) + 1; }
 ok(!Object.keys(bad).length, "boot: nothing logged an error", JSON.stringify(bad).slice(0, 900));
 const go = (x, z, y) => { P.pos.x = x; P.pos.z = z; P.pos.y = y || 0; };
 const near = (l, r) => Math.hypot(l.cx - T.x, l.cz - T.z) < r;
