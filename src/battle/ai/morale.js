@@ -178,6 +178,11 @@ function updateMorale() {
       if (!v.dead && !q.dead) { A.alive++; A.pNow += q._mw; }
     }
   }
+  /* NOT WHILE THEY ARE STILL COMING ON. The infantry core has its men on the field from the first instant, the rest
+     (a hull, its riders, a launcher) come ten a frame: counted in between, an army was four against thirty, and
+     every man who then arrived ran. All thirty-four riders of a convoy were gone in three seconds, seven hundred
+     metres from the enemy, and their trucks drove to the war empty. */
+  if (spawnQueue.length) { R.morale = B.morale = 1; R.broken = B.broken = false; return; }
   ["red", "blue"].forEach(function (t) {
     const A = ARMY[t], F = ARMY[t === "red" ? "blue" : "red"];
     /* brain.morale.armyStep: shock decays over ~7 s, then

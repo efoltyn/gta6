@@ -276,7 +276,7 @@
       for (const s of ["e0", "e1"]) { S.col(s + "o", I32, -1); S.col(s + "t", F); S.col(s + "v", F); S.col(s + "k", U8); S.col(s + "x", F); S.col(s + "z", F); S.col(s + "X", F); S.col(s + "Z", F); }
       S.col("acqT", F); S.col("aimT", F); S.col("cool", F); S.col("burst", U8);
       S.col("mag", I16); S.col("ammo", I16); S.col("reloadT", F); S.col("heat", F); S.col("rngE", F); S.col("rngTgt", I32, -1);
-      S.col("supp", F); S.col("dgx", F); S.col("dgz", F); S.col("dgs", U8); S.col("dgt", F); S.col("stress", F); S.col("cap", F); S.col("bleed", F); S.col("down", U8); S.col("aidBy", I32, -1); S.col("aidOn", I32, -1); S.col("aidEnd", F);
+      S.col("supp", F); S.col("dgx", F); S.col("dgz", F); S.col("dgs", U8); S.col("dgt", F); S.col("ahs", U8); S.col("aht", F); S.col("rt0", F); S.col("rtS", F); S.col("stress", F); S.col("cap", F); S.col("bleed", F); S.col("down", U8); S.col("aidBy", I32, -1); S.col("aidOn", I32, -1); S.col("aidEnd", F);
       S.col("pin", U8); S.col("flashT", F, -99); S.col("thinkAt", F); S.col("contactT", F, -99); S.col("crackT", F, -99);
       S.col("hitX", F); S.col("hitZ", F); S.col("shots", I32); S.col("hits", I32);
       S.col("plF", U8); S.col("plB", U8); S.col("plS", U8); S.col("helm", U8);
@@ -320,7 +320,7 @@
         e0o: c.e0o, e0t: c.e0t, e0v: c.e0v, e0k: c.e0k, e0x: c.e0x, e0z: c.e0z, e0X: c.e0X, e0Z: c.e0Z,
         e1o: c.e1o, e1t: c.e1t, e1v: c.e1v, e1k: c.e1k, e1x: c.e1x, e1z: c.e1z, e1X: c.e1X, e1Z: c.e1Z,
         acqT: c.acqT, aimT: c.aimT, cool: c.cool, burst: c.burst, mag: c.mag, ammo: c.ammo, reloadT: c.reloadT, heat: c.heat, rngE: c.rngE, rngTgt: c.rngTgt,
-        supp: c.supp, dgx: c.dgx, dgz: c.dgz, dgs: c.dgs, dgt: c.dgt, stress: c.stress, cap: c.cap, bleed: c.bleed, down: c.down, aidBy: c.aidBy, aidOn: c.aidOn, aidEnd: c.aidEnd, pin: c.pin,
+        supp: c.supp, dgx: c.dgx, dgz: c.dgz, dgs: c.dgs, dgt: c.dgt, ahs: c.ahs, aht: c.aht, rt0: c.rt0, rtS: c.rtS, stress: c.stress, cap: c.cap, bleed: c.bleed, down: c.down, aidBy: c.aidBy, aidOn: c.aidOn, aidEnd: c.aidEnd, pin: c.pin,
         flashT: c.flashT, thinkAt: c.thinkAt, contactT: c.contactT, crackT: c.crackT, hitX: c.hitX, hitZ: c.hitZ, shots: c.shots, hits: c.hits,
         plF: c.plF, plB: c.plB, plS: c.plS, helm: c.helm, inF: c.inF, inB: c.inB, inS: c.inS, inH: c.inH, plSo: c.plSo, inSo: c.inSo, vx: c.vx, vz: c.vz,
         spd: c.spd, postAt: c.postAt, cvk: c.cvk, cvp: c.cvp, cvl: c.cvl, cvx: c.cvx, cvz: c.cvz, cpx: c.cpx, cpz: c.cpz,
@@ -1412,6 +1412,7 @@
         }
         return;
       }
+      if (armourDrill(r, D, tx, tz, inContact)) return;
       /* OUT OF A HULL (mass.js massFan, dgs 2): away from the door and into a line, both sides of it, before
          anything else. They stayed where they had jumped down, a metre from each other, and one burst had
          them all: thirty men on nineteen metres against thirty-four on a hundred and seventy. Pinned he
@@ -1768,6 +1769,50 @@
       setPost(r, dd < 40 || G.expo[r] <= 0 ? POST.stand : POST.kneel);
       return true;
     }
+    /* ARMOUR. A rifle does nothing to it, so a man does what is left to him: he gets out of its sight. While one it
+       cannot hurt can see him he makes for the nearest dead ground (behind a fold, a wall, a wreck) and lies there;
+       if there is none within thirty metres he goes flat where he is. Out of its sight he stays out of it, and fights
+       whoever comes on foot. When it is upon him he runs. (They knelt in the open under two Bradleys for forty
+       seconds, looking for riflemen, and then all twenty ran in the same second with nobody hit.) Whoever has a
+       rocket is the host's own body and fires it (fire.js armsLauncher). ahs: 0 nothing, 1 down, 2 on his way. */
+    const HULLS = [[], []], EXTS = []; let hullT = -9;
+    function hullsAgainst(sd) {
+      if (I.simT - hullT > 0.4 || I.simT < hullT) {
+        hullT = I.simT; HULLS[0].length = HULLS[1].length = 0;
+        for (let i = 0; i < EXTS.length; i++) { const q = EXTS[i]; if (G.ext[q] === EXT.vehicle && G.extMM[q] >= 8 && G.life[q] === LIFE.alive) HULLS[1 - G.side[q]].push(q); }
+      }
+      return HULLS[sd];
+    }
+    function hullSees(h, x, z, up) { return lineClear(G.x[h], G.y[h] + G.extH[h] * 0.85, G.z[h], x, hAt(x, z) + up, z); }
+    function armourDrill(r, D, tx, tz, inContact) {
+      const L = hullsAgainst(G.side[r]), t = I.simT, x = G.x[r], z = G.z[r]; if (!L.length) { G.ahs[r] = 0; return false; }
+      if (G.ahs[r] === 2) {
+        const left = Math.hypot(G.gx[r] - x, G.gz[r] - z); if (left > 1 && t < G.aht[r] && G.supp[r] <= D.pinAt * 1.6) { G.mv[r] = MOVE.run; if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand, true); return true; }
+        G.ahs[r] = 1; G.aht[r] = 0; G.mv[r] = MOVE.hold; G.gx[r] = x; G.gz[r] = z; setPost(r, POST.prone, true);
+      }
+      if (G.mv[r] === MOVE.rush) return false;
+      const calm = G.ahs[r] === 1 && G.tgt[r] < 0;                                       // (somebody on foot to shoot at: that he does as always)
+      if (t < G.aht[r]) { if (calm && G.mv[r] !== MOVE.hold) { G.mv[r] = MOVE.hold; G.gx[r] = x; G.gz[r] = z; } return calm; }
+      G.aht[r] = t + 0.9 + 0.7 * trait(r, 0xA7B);
+      let h = -1, hd = 520; for (let i = 0; i < L.length; i++) { const d = Math.hypot(G.x[L[i]] - x, G.z[L[i]] - z); if (d < hd) { hd = d; h = L[i]; } }
+      if (h < 0) { G.ahs[r] = 0; return false; }
+      const tag0 = losTag; losTag = 3;
+      try {
+        // (on a knee he is hidden: down on it he goes, standing it sees his head)
+        if (!hullSees(h, x, z, 1.05)) { if (G.tgt[r] < 0 && G.postT[r] <= 0 && (G.post[r] === POST.stand || G.post[r] === POST.prone && G.supp[r] < D.pinAt * 0.3)) setPost(r, POST.kneel); G.ahs[r] = 1; return G.tgt[r] < 0; }
+        if (hd < 45 && !G.cvk[r]) { G.life[r] = LIFE.routed; ev(EV.rout, r, -1, 0); I.led.overrun = (I.led.overrun || 0) + 1; return true; }
+        G.ahs[r] = 1; if (G.mv[r] !== MOVE.hold) { G.mv[r] = MOVE.hold; G.gx[r] = x; G.gz[r] = z; }
+        if (!hullSees(h, x, z, 0.3)) { if (G.post[r] !== POST.prone && G.postT[r] <= 0) setPost(r, POST.prone, true); return true; }
+        // it sees him even lying down: the nearest place where it does not, away from it and to the sides first
+        const ax = (x - G.x[h]) / (hd || 1), az = (z - G.z[h]) / (hd || 1), sg = trait(r, 0xA7C) < 0.5 ? -1 : 1, off = (trait(r, 0xA7D) - 0.5) * 0.6;
+        for (let R = 5; R <= 32; R *= 1.6) for (let k = 0; k < 7; k++) {
+          const a = off + sg * (k & 1 ? 1 : -1) * ((k + 1) >> 1) * 0.6, c = Math.cos(a), s = Math.sin(a), px = x + (ax * c - az * s) * R, pz = z + (ax * s + az * c) * R;
+          if (hullSees(h, px, pz, 0.35)) continue;
+          leaveSpot(r); G.gx[r] = px; G.gz[r] = pz; G.ahs[r] = 2; G.aht[r] = t + 3 + R / 3; G.mv[r] = MOVE.run; setPost(r, POST.stand, true); I.led.toGround = (I.led.toGround || 0) + 1; return true;
+        }
+        G.aht[r] = t + 2.5; if (G.post[r] !== POST.prone && G.postT[r] <= 0) setPost(r, POST.prone, true); return true;
+      } finally { losTag = tag0; }
+    }
     // the lowest posture from which his eye still sees the threat; a man who
     // does not use the ground (habit 1) kneels or stands
     function firePost(r, tx, tz, habit) {
@@ -1860,7 +1905,12 @@
       if (G.cvk[r] || G.duck[r]) leaveSpot(r);
       if (G.post[r] !== POST.stand) setPost(r, POST.stand, true);
       if (G.vlt[r] <= 0) G.mv[r] = MOVE.run;
-      if (d > 400) { G.life[r] = LIFE.fled; I.stats.fled[G.side[r]]++; ev(EV.fled, r, -1, 0); }
+      /* GONE IS WHO HAS RUN. Four hundred metres is where a flight ends, and a man hit at four hundred and eighty was
+         past it before he had taken a step: off the field and out of his army's sum in the instant he turned, like a
+         dead man. A squad that broke took the army's morale from 0.36 to 0.03 in a second and the other two, nine
+         fit of ten, ran after it. He runs for twenty seconds, and may still be stopped. */
+      if (I.simT - G.rtS[r] > 2 || I.simT < G.rtS[r]) G.rt0[r] = I.simT; G.rtS[r] = I.simT;
+      if (d > 400 && I.simT - G.rt0[r] > 20) { G.life[r] = LIFE.fled; I.stats.fled[G.side[r]]++; ev(EV.fled, r, -1, 0); }
     }
 
     /* ============================================================ THE TRIGGER */
@@ -3142,7 +3192,11 @@
          hands it in (I.army). A losing army weighs on every squad in it; a
          broken one takes them all with it. */
       const A = I.army[SQ.side[sq]];
-      const P = losses + stress / nFight + (A && !o.press ? Math.max(0, 0.4 - A.morale) * 0.8 + (A.broken ? 0.4 : 0) : 0);
+      let P = losses + stress / nFight + (A && !o.press ? Math.max(0, 0.4 - A.morale) * 0.8 + (A.broken ? 0.4 : 0) : 0);
+      /* NOBODY RUNS BEFORE ANYBODY HAS BEEN HIT. Rounds going past add up, and after forty seconds of them a whole
+         trained squad ran with not a scratch on it (and the next with it: half the army was running). Without a man
+         lost it is pinned, or it pulls back in order; it does not dissolve. */
+      if (losses <= 0 && D.press >= 0.3 && !o.press) P = Math.min(P, D.nerve * 1.2);
       const task0 = SQ.task[sq];
       /* A BROKEN ARMY (half of it running, or its morale gone: under 0.2 with
          the shock of the last deaths left out, an army that has lost half its
@@ -4123,6 +4177,7 @@
       G.life[r] = LIFE.alive; G.down[r] = 0; G.tgt[r] = -1; G.post[r] = G.post[r] || POST.stand;
       G.cap[r] = 1; G.bleed[r] = 0; G.supp[r] = 0;
       I.nRows = Math.max(I.nRows || 0, r + 1);
+      if (EXTS.indexOf(r) < 0) EXTS.push(r);
     };
     // one of our men becomes the host's (the player took him): he keeps his row
     // (standing free: not ducked behind the wall he was working, or half way over it)
