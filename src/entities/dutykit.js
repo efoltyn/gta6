@@ -261,6 +261,7 @@
 
   // ---- the kit geometry ------------------------------------------------------
   const GEO = Object.create(null);
+  (CBZ.wornShelves || (CBZ.wornShelves = [])).push(GEO);             // (character.js geoForget)
   function scaleOf(ch) {
     const g = ch && ch.group, hs = g && g.userData && g.userData.humanScale;
     return hs > 0 ? hs : ((ch && ch.model && ch.model.scale && ch.model.scale.x) || 0.7);

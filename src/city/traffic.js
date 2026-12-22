@@ -89,7 +89,7 @@
 
   let lightT = 0, ticketCD = 0, prevInside = false;
 
-  CBZ.onUpdate(36, function (dt) {
+  CBZ.onThird(36, function (dt) {
     // Gang City's grid, or an island town's signalled crossings
     // (world/island_town.js: the same phase clock, the same law)
     if (!(CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city")) return;
@@ -732,7 +732,7 @@
 
   // ---- behaviour + density tick (order 36.5: after lights, before AI 37) --
   let beh = 0;
-  CBZ.onUpdate(36.5, function (dt) {
+  CBZ.onThird(36.5, function (dt) {
     // (no streets in force, the open sea between the isles: let go of the last)
     const A = streetArena(); if (!A) { lastArena = null; return; }
     const ring = CBZ.trafficRing ? CBZ.trafficRing() : null;
@@ -1574,7 +1574,7 @@
     }
   }
 
-  let emgLastElapsed = 0, emgArena = null;
+  let emgLastElapsed = 0, emgArena = null, emgN = 0;
   CBZ.onUpdate(36.7, function (dt) {
     if (!emgOn()) { if (emg.length || liveHonks.length) CBZ.cityEmergencyReset(); return; }
     const A = streetArena();
@@ -1605,8 +1605,21 @@
       if (!e.grp || !e.grp.parent || e.dead || e._reap) { stolenEmg.splice(i, 1); continue; }   // chopped / exploded / cleared
       flashBeacon(e, dt);
     }
+    const cm = CBZ.deviceClass === "phone" && CBZ.camera ? CBZ.camera.matrixWorld.elements : null, dtF = dt;
+    emgN++;
     for (let i = emg.length - 1; i >= 0; i--) {
       const e = emg[i];
+      // (a phone: one behind you and not near takes one step in three, on the time it sat out)
+      dt = dtF;
+      if (cm && e.pos && !e.dead && !e._reap) {
+        const ex = e.pos.x - cm[12], ez = e.pos.z - cm[14];
+        if (ex * ex + ez * ez > 3600 && ex * cm[8] + ez * cm[10] > 0) {
+          e._emBank = Math.min(0.15, (e._emBank || 0) + dtF);
+          if ((i + emgN) % 3) continue;
+          dt = e._emBank;
+        } else if (e._emBank) dt = Math.min(0.15, dtF + e._emBank);
+        e._emBank = 0;
+      }
       // DESTROYED while on duty (splash damage at a car fire → explodeCar sets
       // dead/_reap and the order-38 reaper pulls it from cityCars): stop
       // driving the corpse — release the scene and drop the record.

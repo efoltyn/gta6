@@ -359,7 +359,7 @@
       }
     }
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(34.32, function (dt) { playerStep(); tick(dt || 0.016); prisonSync(); });
+  if (CBZ.onUpdate) CBZ.onThirdDriving(34.32, function (dt) { playerStep(); tick(dt || 0.016); prisonSync(); });
 
   /* ---- THE PRISON'S PROVIDER -----------------------------------------------
      The prison's doors are already one registry (systems/interactions.js:

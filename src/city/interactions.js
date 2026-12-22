@@ -885,7 +885,7 @@
   const cands = [];   // reused each pass (zero-alloc steady state)
   let scanGen = 0;         // one per pass: what the touch dock's body verbs were read from
   let insideCand = null;   // the car you are driving, as a wheel target
-  CBZ.onUpdate(39, function (dt) {
+  CBZ.onThirdDriving(39, function (dt) {
     if (!econ()) { if (current || (panel && panel.style.display)) releasePanel(); return; }
     if (g.state !== "playing" || CBZ.cityMenuOpen || CBZ.player.dead) { if (current) hidePanel(); holdKey = ""; holdPinTap = false; return; }
     // FLIGHT: nothing on the ground is in reach of a cockpit, so the card is
@@ -1702,7 +1702,7 @@
     bodyDock.t = cand.t;
     return bodyDock;
   }
-  CBZ.onUpdate(46.3, function () {
+  CBZ.onThirdDriving(46.3, function () {
     const H = CBZ.handVerbs;
     if (!H || !H.dock) return;
     if (!econ() || !CBZ.touchMode) { handsDockOff(); return; }

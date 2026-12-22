@@ -762,7 +762,7 @@
   // ============================================================
   //  PER-FRAME — order 35.8 (just after vips.js at 35.7).
   // ============================================================
-  CBZ.onUpdate(35.8, function (dt) {
+  CBZ.onThird(35.8, function (dt) {
     if (g.mode !== "city") return;
     const A = arena(); if (!A || !CBZ.cityPeds || !CBZ.cityPeds.length) return;
     if (CBZ.citySpawnDraining) return;   // wait until the roster is whole

@@ -1024,7 +1024,7 @@
      §8  BOOT — one deferred pass, retried until the world exists.
      ========================================================================= */
   let stood = { fort: false, hq: false }, bootT = 0, bootTries = 0, bootArena = null;
-  if (CBZ.onUpdate) CBZ.onUpdate(41.93, function (dt) {
+  if (CBZ.onUpdate) CBZ.onThird(41.93, function (dt) {
     if (!milOn() || !playing()) return;
     const A = arena();
     // A NEW WORLD IS A NEW GARRISON. citystaff.js's own venue declaration

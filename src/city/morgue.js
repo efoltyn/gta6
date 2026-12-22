@@ -476,7 +476,7 @@
   CBZ.morgueReset = reset;
 
   let lastStreet = null;
-  CBZ.onUpdate(34.5, function (dt) {
+  CBZ.onThird(34.5, function (dt) {
     // Gang City and the islands (CBZ.economyMode); a new island in force is a
     // new street, its scenes its own
     if (!g || !(CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city")) return;

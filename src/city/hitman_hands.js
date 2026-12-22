@@ -87,6 +87,7 @@
      ================================================================ */
   const H = { mesh: null, tex: null, canvas: null, kind: null, onClose: null, t: 0, out: false, openedAt: 0 };
   function texFor(c) {
+    c._cbzRead = "held";                          // (it fills the screen and is read: core/texfree.js)
     const t = new THREE.CanvasTexture(c);
     const R = CBZ.renderer;
     if (R && R.outputColorSpace === THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;

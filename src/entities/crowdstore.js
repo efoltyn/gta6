@@ -1504,6 +1504,7 @@
   function undrawn(G) { const rows = G.rows; for (let k = 0; k < rows.length; k++) S.drawn[rows[k]] = 0; }
   // layer instance -> row, for the cut that is being written
   const LROW = new Int32Array(CAP);
+  let TAP = null;                 // tools/smooth-page.js: told of every row as it is cut (what the GPU carries on from), null in play
   function cut(G, cam) {
     const CG = CBZ.crowdGPU;
     if (!CG || !CG.layer) { undrawn(G); return 0; }
@@ -1517,6 +1518,7 @@
     if (G.beforeCut) { try { G.beforeCut(); } catch (e) {} }
     const L = G.layer, now = gpuNow();
     L.begin();
+    if (TAP) TAP(-1, G);
     const rows = G.rows;
     for (let k = 0; k < rows.length; k++) {
       const r = rows[k];
@@ -1535,7 +1537,7 @@
         x += S.vx[r] * age; z += S.vz[r] * age; ph += age * rate;
       }
       const li = L.add(x, S.y[r], z, S.yaw[r], S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r]);
-      if (li >= 0) LROW[li] = r;
+      if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, S.yaw[r], S.vx[r], S.vz[r]); }
     }
     L.commit(cam && cam.isCamera ? cam : null);
     // who the GPU actually drew this cut: what they hold is drawn with them, never before them
@@ -1626,7 +1628,7 @@
     if (cleanT >= 5) { cleanT = 0; cleanup(); }
     cutAll();
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(38.9, frame);
+  if (CBZ.onUpdate) CBZ.onThird(38.9, frame);
 
   // ---------------------------------------------------------------- public
   CBZ.crowds = {
@@ -1659,7 +1661,7 @@
       for (let r = 0; r < hi; r++) { const l = S.life[r]; if (l === ALIVE) alive++; else if (l === HURT) hurt++; else if (l === DEAD) dead++; }
       return { device: DEVICE, cap: CAP, rows: live, alive: alive, hurt: hurt, dead: dead, groups: GROUPS.filter(Boolean).length, active: nAct, events: EVENTS.length, cutBudget: CUT_BUDGET, bodyTtl: BODY_TTL };
     },
-    _step: frame,
+    _step: frame, _tap: function (f) { TAP = f || null; },
     _report: function () { for (let i = 0; i < EVENTS.length; i++) EVENTS[i].t1 -= 10; tickEvents(); },
     _reset: function () { for (let i = 0; i < GROUPS.length; i++) if (GROUPS[i]) dispose(GROUPS[i]); EVENTS.length = 0; nAct = 0; },
   };

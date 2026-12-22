@@ -3227,13 +3227,25 @@
     if (u.tpl && u.tpl.attributes && u.tpl.attributes.position && u.tpl.attributes.position.count === nv && !u.refined) TWID.set(u.tpl, u.wid);
     return u.wid;
   }
+  /* AS FLOATS, WHATEVER THE SPECIES KEEPS. A wolf's and a shark's normals and colours are
+     bytes (units/kit/canid.js, city/wildlife/aquatic.js, since 1 December), and all that
+     follows writes numbers from 0 to 1 into the copy: into bytes that is 0. The flesh of a
+     bite was black, the skin round it had no normal and was black too, and the torn edge
+     read the coat as 255 times its colour. */
+  function floats(A) {
+    const n = A.count, s = A.itemSize, src = A.array;
+    if (src instanceof Float32Array) return src.slice(0);
+    const out = new Float32Array(n * s);
+    for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) out[i * s + c] = A.getComponent(i, c);
+    return out;
+  }
   function copyGeo(g, rec) {
     const o = new THREE.BufferGeometry();
     const own = [];
     for (const k in g.attributes) {
       const A = g.attributes[k];
       if (k === "position" || k === "normal" || k === "color") {
-        o.setAttribute(k, new THREE.BufferAttribute(A.array.slice(0), A.itemSize, A.normalized));
+        o.setAttribute(k, new THREE.BufferAttribute(floats(A), A.itemSize, false));
         own.push(k);
       } else o.setAttribute(k, A);
     }
@@ -4156,10 +4168,9 @@
     if (m && m.color) { r = m.color.r; g = m.color.g; b = m.color.b; }
     const ca = S.geo.attributes.color;
     if (ca && m && m.vertexColors && !ca.isInterleavedBufferAttribute) {
-      const s = ca.itemSize, A = ca.array;
-      r *= A[h.i0 * s] * h.b0 + A[h.i1 * s] * h.b1 + A[h.i2 * s] * h.b2;
-      g *= A[h.i0 * s + 1] * h.b0 + A[h.i1 * s + 1] * h.b1 + A[h.i2 * s + 1] * h.b2;
-      b *= A[h.i0 * s + 2] * h.b0 + A[h.i1 * s + 2] * h.b1 + A[h.i2 * s + 2] * h.b2;
+      r *= ca.getX(h.i0) * h.b0 + ca.getX(h.i1) * h.b1 + ca.getX(h.i2) * h.b2;
+      g *= ca.getY(h.i0) * h.b0 + ca.getY(h.i1) * h.b1 + ca.getY(h.i2) * h.b2;
+      b *= ca.getZ(h.i0) * h.b0 + ca.getZ(h.i1) * h.b1 + ca.getZ(h.i2) * h.b2;
     }
     out[0] = r; out[1] = g; out[2] = b;
     return out;

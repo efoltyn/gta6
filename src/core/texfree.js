@@ -17,8 +17,8 @@
 
    The cost is the same as for freed vertex arrays: a lost GL context cannot
    re-upload them, so systems/glcontext.js reloads at the player's position
-   (CBZ.freedStaticArrays). A texture that is repainted AFTER its canvas was
-   released would upload the 1x1; that is logged loudly (CBZ.texFreeAudit()).
+   (CBZ.freedStaticArrays). A canvas that is painted on again after that has
+   its size back first (THE PAINTER'S CANVAS, below).
    ?cfg_TEX_FREE=0 turns it off.
 ============================================================ */
 (function () {
@@ -41,14 +41,27 @@
   const tracked = [];                 // WeakRef<CanvasTexture>
   const A = { tracked: 0, freed: 0, freedMB: 0, repaintedAfterFree: 0, names: [], lazyPainted: 0, lazyReleased: 0, capped: 0 };
 
-  function giveBack(c) { if (c && !c.isConnected && c.width * c.height > 1) { c.width = 1; c.height = 1; } }
+  function giveBack(c) {
+    if (!c || c.isConnected || !(c.width * c.height > 1)) return;
+    const S = c._cbzSleep, P = S && Object.getPrototypeOf(c);
+    if (S) Object.setPrototypeOf(c, S.bc);                 // (one that sleeps, below, stays asleep)
+    c.width = 1; c.height = 1;
+    if (S) Object.setPrototypeOf(c, P);
+  }
 
-  function cappedDims(w, h, keepSize) {
+  /* HOW LARGE A PICTURE GOES TO A PHONE'S CARD. A wall, a poster, a label: 256 x 256
+     pixels' worth. What somebody READS has more: a board that is painted again in play,
+     and whatever its owner calls so (canvas._cbzRead = "board"; "held" for a sheet that
+     fills the screen in your hand). */
+  const PHONE = CBZ.deviceClass === "phone";
+  const READ = { board: [1024, 512 * 768], held: [1536, 1024 * 768] };
+  function cappedDims(w, h, keepSize, read) {
     if (keepSize || !(w > 0 && h > 0)) return [w, h];
-    let s = (w > MAX_DIM || h > MAX_DIM) ? (MAX_DIM / Math.max(w, h)) : 1;
+    const R = PHONE && read ? READ[read] || READ.board : null, D = R ? R[0] : MAX_DIM, AREA = R ? R[1] : MAX_AREA;
+    let s = (w > D || h > D) ? (D / Math.max(w, h)) : 1;
     let dw = Math.max(1, Math.round(w * s)), dh = Math.max(1, Math.round(h * s));
-    if (dw * dh > MAX_AREA) {
-      const as = Math.sqrt(MAX_AREA / (w * h));
+    if (dw * dh > AREA) {
+      const as = Math.sqrt(AREA / (w * h));
       s = Math.min(s, as);
       dw = Math.max(1, Math.round(w * s));
       dh = Math.max(1, Math.round(h * s));
@@ -56,23 +69,114 @@
     return [dw, dh];
   }
 
+  /* THE PAINTER'S CANVAS IS THE PAINTER'S. It is made smaller the moment its texture is
+     made (a phone holds hundreds of signs nobody has looked at yet) and gives all its
+     pixels back once the card has them. Whoever then painted on it again still counted in
+     the size he had made it: the President's Daily Brief was its own top left corner and
+     its boxes could not be tapped, a television lacked its bottom line, a town's sign its
+     right edge; or he painted on one pixel, and what he wrote never came (2026-12-22).
+     Now such a canvas SLEEPS. The first thing its painter does with it (a stroke, a fill,
+     getContext, a new width) wakes it: it has its own size again, what was on it if that
+     is still here, and the brush as he had it. What goes to the card is measured when it
+     goes (cbzTexImage below), so his size and the card's need not be the same.
+     One that wakes after it has been on the card is a BOARD from then on: it is not put to
+     sleep again. Whoever paints on top of what is there and has not touched it since the
+     card got it finds it blank: he says so beforehand (CBZ.texKeep). */
+  const BRUSH = ["fillStyle", "strokeStyle", "lineWidth", "lineCap", "lineJoin", "miterLimit", "lineDashOffset", "font", "textAlign", "textBaseline",
+    "direction", "globalAlpha", "globalCompositeOperation", "shadowBlur", "shadowColor", "shadowOffsetX", "shadowOffsetY", "imageSmoothingEnabled", "imageSmoothingQuality"];
+  function brushOf(x) { const b = {}; for (const k of BRUSH) b[k] = x[k]; return b; }
+  function brushTo(x, b) { for (const k of BRUSH) if (b[k] !== undefined && x[k] !== b[k]) x[k] = b[k]; }
+  const asleepProtos = new Map();
+  // the canvas's (or its brush's) own prototype with every method waking it first
+  function asleepOf(o, methods) {
+    const base = Object.getPrototypeOf(o);
+    let P = asleepProtos.get(base);
+    if (P) return P;
+    P = Object.create(base);
+    const names = methods || (function () { const L = []; for (let q = base; q && q !== Object.prototype; q = Object.getPrototypeOf(q)) for (const k of Object.getOwnPropertyNames(q)) if (L.indexOf(k) < 0) L.push(k); return L; })();
+    for (const k of names) {
+      if (k === "constructor") continue;
+      let d = null; for (let q = base; q && !d; q = Object.getPrototypeOf(q)) d = Object.getOwnPropertyDescriptor(q, k);
+      if (!d) continue;
+      if (typeof d.value === "function") {
+        const fn = d.value;
+        Object.defineProperty(P, k, { configurable: true, value: function () { wake(this._cbzSleep ? this : this.canvas); return fn.apply(this, arguments); } });
+      } else if (methods && d.set) {                      // (width, height: a painter who makes it anew)
+        Object.defineProperty(P, k, { configurable: true, get: d.get, set: function (v) { wake(this); d.set.call(this, v); } });
+      }
+    }
+    asleepProtos.set(base, P);
+    return P;
+  }
+  function ctx2d(c) { try { return Object.getPrototypeOf(c).getContext.call(c, "2d"); } catch (e) { return null; } }
+  // w x h are what its painter believes it has
+  function sleep(c, w, h, x, brush, turn) {
+    x = x || ctx2d(c);
+    c._cbzSleep = { w: w, h: h, x: x, brush: brush || (x ? brushOf(x) : null), turn: turn || null, bx: x ? Object.getPrototypeOf(x) : null, bc: Object.getPrototypeOf(c) };
+    if (x) { brushTo(x, c._cbzSleep.brush); Object.setPrototypeOf(x, asleepOf(x)); }
+    Object.setPrototypeOf(c, asleepOf(c, ["getContext", "width", "height"]));
+  }
+  function wake(c) {
+    const S = c && c._cbzSleep; if (!S) return;
+    c._cbzSleep = null;
+    Object.setPrototypeOf(c, S.bc); if (S.x) Object.setPrototypeOf(S.x, S.bx);
+    const x = S.x || c.getContext("2d"), had = c.width > 1 && c.height > 1, brush = x ? brushOf(x) : null;
+    let old = null;
+    if (had && x) { old = document.createElement("canvas"); old.width = c.width; old.height = c.height; const o = old.getContext("2d"); if (o) o.drawImage(c, 0, 0); else old = null; }
+    c.width = S.w; c.height = S.h;
+    if (x) {
+      if (old) { x.drawImage(old, 0, 0, old.width, old.height, 0, 0, S.w, S.h); giveBack(old); }
+      if (brush) brushTo(x, brush);
+      if (S.turn && x.setTransform) x.setTransform(S.turn);
+    }
+    A.woken = (A.woken || 0) + 1;
+    const R = CBZ.renderer, refs = c._cbzTexRefs || [];
+    for (let i = 0; i < refs.length; i++) {
+      const t = refs[i].deref(); if (!t) continue;
+      const p = R && R.properties ? R.properties.get(t) : null, seen = t._cbzFreed || !!(p && p.__webglTexture);
+      if (seen) { c._cbzBoard = true; if (!c._cbzRead) c._cbzRead = "board"; }
+      t._cbzFreed = false;
+    }
+  }
+  CBZ.canvasWake = wake;
+  /* WHAT THREE UPLOADS (vendor/three.r187.js uploadTexture asks here): the texture's own
+     picture, or a smaller copy of it. A board's size on the card can grow when it is first
+     painted in play; a texture's storage cannot: then it is let go of and made anew. */
+  let scratch = null;
+  function cardDims(t) {
+    const c = t.image;
+    return !c || !c._cbzTexRefs || c.isConnected ? null : cappedDims(c.width, c.height, !!c._cbzKeepSize, c._cbzRead);
+  }
+  self.__cbzTexImage = function (t) {
+    const c = t.image, d = t._cbzLazy || t._cbzLive ? null : cardDims(t);
+    if (!d) return c;
+    t._cbzUpW = d[0]; t._cbzUpH = d[1];
+    if (d[0] >= c.width && d[1] >= c.height) return c;
+    if (!scratch) scratch = document.createElement("canvas");
+    scratch.width = d[0]; scratch.height = d[1];
+    const x = scratch.getContext("2d"); if (!x) return c;
+    x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, c.width, c.height, 0, 0, d[0], d[1]);
+    return scratch;
+  };
+
   function capCanvasInPlace(c) {
-    if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzKeepSize) return c;
+    if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzKeepSize || c._cbzSleep || c._cbzBoard) return c;
     const w = c.width | 0, h = c.height | 0;
-    const dims = cappedDims(w, h, false), dw = dims[0], dh = dims[1];
+    const dims = cappedDims(w, h, false, c._cbzRead), dw = dims[0], dh = dims[1];
     if (dw === w && dh === h) return c;
     try {
+      const x = c.getContext("2d"), brush = x ? brushOf(x) : null, turn = x && x.getTransform ? x.getTransform() : null;
       const tmp = document.createElement("canvas");
       tmp.width = dw; tmp.height = dh;
       const tctx = tmp.getContext("2d");
-      if (!tctx) return c;
+      if (!x || !tctx) return c;
       tctx.drawImage(c, 0, 0, w, h, 0, 0, dw, dh);
       c.width = dw; c.height = dh;
-      const cctx = c.getContext("2d");
-      if (cctx) cctx.drawImage(tmp, 0, 0);
+      x.drawImage(tmp, 0, 0);
       giveBack(tmp);
+      sleep(c, w, h, x, brush, turn);
       A.capped++;
-    } catch (e) {}
+    } catch (e) { console.warn("[texfree] cap", e); }
     return c;
   }
 
@@ -193,29 +297,26 @@
     if ((t._cbzLazy || t._cbzLive) && t._cbzRelease) t._cbzRelease();
   };
 
-  // a repaint after the canvas went: say so (the texture now uploads 1x1)
   const TP = THREE.Texture.prototype, desc = Object.getOwnPropertyDescriptor(TP, "needsUpdate");
   if (desc && desc.set) {
     Object.defineProperty(TP, "needsUpdate", {
       configurable: true,
       get: desc.get,
       set: function (v) {
-        if (v === true && this._cbzFreed) {
-          /* IT WAS LIVE AFTER ALL. The sweep's "not repainted for 30 s" read
-             a canvas painted on EVENTS (the sky dome, which repaints only
-             when the light moves: a still mid-morning on the title screen
-             is minutes; a TV nobody is near; a board) as settled and shrank
-             it, and this repaint just drew onto 1x1. Uploading that is the
-             black sky (the whole dome one corner pixel). Instead: give the
-             canvas its size back, never sweep it again, and SKIP this upload,
-             so the GPU keeps the last good picture until the painter's next
-             paint lands on a full-size canvas. */
+        // (a self-painting picture's .image paints it: not asked)
+        const c = v === true && this.isCanvasTexture && !this._cbzLazy && !this._cbzLive ? this.image : null, sized = c && typeof c.getContext === "function" && c.width * c.height > 1;
+        if (v === true && this._cbzFreed && !sized) {
+          /* NOBODY PAINTED (whoever paints wakes the canvas, above): a setting of the
+             texture changed. The card keeps the picture it has. */
           A.repaintedAfterFree++;
-          const c = this.image;
-          if (c && this._cbzW) { c.width = this._cbzW; c.height = this._cbzH; }
-          this._cbzFreed = false; this._cbzKeep = true;
           if (typeof this._cbzRepaint === "function") { try { this._cbzRepaint(); } catch (e) {} }
           return;
+        }
+        if (sized) {
+          this._cbzFreed = false;
+          trackCanvasRef(c, this);                          // (a new canvas put into an old texture)
+          // (painted at another size than the card has room for: made anew)
+          if (this._cbzUpW && c._cbzTexRefs) { const d = cardDims(this); if (d && (d[0] !== this._cbzUpW || d[1] !== this._cbzUpH)) { this._cbzUpW = 0; this.dispose(); } }
         }
         desc.set.call(this, v);
       },
@@ -223,7 +324,7 @@
   }
 
   function freeCanvasIfReady(c, R, now, forceNow, justUploaded) {
-    if (!c || typeof c.getContext !== "function" || c.isConnected || c.width * c.height <= 1) return false;
+    if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzBoard || c.width * c.height <= 1) return false;
     const refs = c._cbzTexRefs;
     const live = [];
     if (refs && refs.length) {
@@ -252,9 +353,11 @@
       }
     }
 
-    const w = c.width, h = c.height;
-    const mb = w * h * 4 / 1048576;
+    const w = c.width, h = c.height, S = c._cbzSleep, x = S ? S.x : ctx2d(c), turn = S ? S.turn : x && x.getTransform ? x.getTransform() : null, brush = x ? brushOf(x) : null;
+    const mb = w * h * 4 / 1048576, ow = S ? S.w : w, oh = S ? S.h : h;
+    if (S) { c._cbzSleep = null; Object.setPrototypeOf(c, S.bc); if (S.x) Object.setPrototypeOf(S.x, S.bx); }
     c.width = 1; c.height = 1;
+    sleep(c, ow, oh, x, brush, turn);
     for (let i = 0; i < live.length; i++) {
       const rt = live[i];
       rt._cbzW = w; rt._cbzH = h;
@@ -334,7 +437,7 @@
     opts = opts || {};
     const t = new Orig(undefined);          // not Watched: this one frees itself
     t._cbzOwner = CBZ._texOwner || null;
-    const dims = cappedDims(w, h, !!opts.keepSize), dw = dims[0], dh = dims[1];
+    const dims = cappedDims(w, h, !!opts.keepSize, opts.read), dw = dims[0], dh = dims[1];
     const isCapped = dw < w || dh < h;
     let cv = null, job = null;
     /* A PAINTER MAY BE A GENERATOR (yield between its passes): read .image

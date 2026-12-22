@@ -903,12 +903,12 @@
     return true;
   }
   wireInteraction();
-  if (!wired) CBZ.onUpdate(14.62, function () { if (!wired) wireInteraction(); });
+  if (!wired) CBZ.onThirdDriving(14.62, function () { if (!wired) wireInteraction(); });
 
   // World-pinned [E] Lower / Raise on a van/cargo ramp sill (same seam as
   // cartrunk.js), so walking up to a van/truck rear door when a person comes up
   // keeps BOTH the ramp [E] AND the person's I/J/K/L + HOLD E live simultaneously.
-  CBZ.onUpdate(33.36, function () {
+  CBZ.onThirdDriving(33.36, function () {
     pinHold = null;
     if (!on() || !holds.length || !CBZ.prisonPrompt || !inCity()) return;
     const gm = CBZ.game, P = CBZ.player;

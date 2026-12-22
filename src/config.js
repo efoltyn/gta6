@@ -2012,7 +2012,7 @@
   CBZ.debugBoot = (function () {
     try { const o = JSON.parse(localStorage.getItem("CBZ_SETTINGS_V1") || "{}"); return !!(o && o.debug); } catch (e) { return false; }
   })();
-  const keepFrameSource = profileFrameWork || CBZ.debugBoot || CBZ.deviceClass === "phone";
+  const keepFrameSource = profileFrameWork || CBZ.debugBoot;
   // Files that only ever FORWARD a registration are never the answer to "who
   // registered this work". config.js is this file; core/prio.js wraps
   // CBZ.onUpdate/onAlways in place (its collision-warning dev aid), so its
@@ -2069,8 +2069,18 @@
   /* ONE STEP IN THREE, ON A PHONE. For work nobody can see happen: who has a shop to
      stand in, whose guard is down again, which man in the queue is next. It gets the
      time of the steps it sat out (core/loop.js _dtBank), a third of these run in each
-     step, and on a computer they run in every one. Not for anything that moves. */
-  CBZ.onThird = function (order, fn) { fn._third = true; CBZ.onUpdate(order, fn); };
+     step, and on a computer they run in every one. Not for anything that moves.
+     onThirdDriving: only while you drive or fly (nobody at a counter then).
+     WHAT IS NEITHER MOTION, POSE NOR SHADOW, AND NOT HALF OF A PAIR. From 20 to 22
+     December this went by file names, sixty registrations of them (core/loop.js), and
+     took with it what must run in every step: the offsets of a flinch were put on in one
+     step and taken off two later, with the walk eased over them in between; an animal
+     was set on the ground by one and lifted into its jump by another a step later; two
+     people's arms were kept apart in one picture of three; ambulances, their crews,
+     whoever you ran over, the load of a truck and the shadow under every car moved
+     twenty times a second. On a phone, nowhere else. */
+  CBZ.onThird = function (order, fn) { fn._third = 1; CBZ.onUpdate(order, fn); };
+  CBZ.onThirdDriving = function (order, fn) { fn._third = 2; CBZ.onUpdate(order, fn); };
   CBZ.onHz = function (hz, order, fn) { CBZ.onUpdate(order, wrapHz(hz, fn)); };
   CBZ.onAlwaysHz = function (hz, order, fn) { CBZ.onAlways(order, wrapHz(hz, fn)); };
   /* AFTER THE BOOT, IN IDLE TIME. Work a run needs soon but not before its

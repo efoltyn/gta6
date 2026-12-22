@@ -54,8 +54,9 @@
 
   /* ---------------- canvases + async photos ---------------- */
   function canvas(w, h, reuse) {
+    if (reuse && CBZ.canvasWake) CBZ.canvasWake(reuse);     // (on a phone it may have given its pixels back: core/texfree.js)
     const c = reuse && reuse.width === w && reuse.height === h ? reuse : document.createElement("canvas");
-    c.width = w; c.height = h;
+    c.width = w; c.height = h; c._cbzRead = c._cbzRead || "board";
     return c;
   }
   const IMG = {};

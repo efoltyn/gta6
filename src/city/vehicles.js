@@ -10110,6 +10110,27 @@
      (warming, a promoted rig at the wheel, an emergency unit) draws itself
      out to 150 m, as before. `d2` is the ground distance the callers have;
      the height is added here. */
+  /* BETWEEN TWO STEPS A FAR CAR ROLLS ON, by the way it took in the last one and what its speed was doing:
+     a place and a heading, nothing asked and nothing decided. rollFrom notes where it stands before a step,
+     rollOn carries it, takeBack undoes that before the next step (what pushed it meanwhile stays pushed). */
+  function rollFrom(c, T) {
+    const q = c._roll || (c._roll = { on: false, seen: false, t: 0, T: 0, x: 0, y: 0, z: 0, h: 0, v: 0, ux: 0, uy: 0, uz: 0, sp: 0, a: 0, w: 0, dx: 0, dy: 0, dz: 0, dh: 0, px: 0, pz: 0 });
+    q.T = T; q.x = c.pos.x; q.y = c.pos.y; q.z = c.pos.z; q.h = c.heading; q.v = c.v || 0; q.t = 0; q.seen = false;
+  }
+  function rollOn(c, dt) {
+    const q = c._roll; if (!q || !(q.T > 0) || !c.group || !carDrawn(c) || (c._proxyRec && c._proxyRec.inView === false)) return false;
+    if (!q.seen) {                                    // the first frame after a step: what did it do?
+      q.seen = true; const x = c.pos.x - q.x, z = c.pos.z - q.z, l = Math.hypot(x, z), v = Math.abs(c.v || 0);
+      if (l < 0.02 || v < 0.15 || l > 60 * q.T + 1) q.sp = 0;
+      else { q.ux = x / l; q.uz = z / l; q.uy = (c.pos.y - q.y) / l; q.sp = v; q.a = Math.max(-9, Math.min(6, (v - Math.abs(q.v)) / q.T)); let h = c.heading - q.h; h = Math.atan2(Math.sin(h), Math.cos(h)); q.w = Math.abs(h) < 0.6 ? h / q.T : 0; }
+    }
+    if (!(q.sp > 0)) return false;
+    q.t += dt; const u = Math.min(q.t, 0.4), stop = q.a < 0 ? Math.min(u, -q.sp / q.a) : u, s = q.sp * stop + 0.5 * q.a * stop * stop;
+    q.dx = q.ux * s; q.dy = q.uy * s; q.dz = q.uz * s; q.dh = q.w * u; q.on = true;
+    c.pos.x += q.dx; c.pos.y += q.dy; c.pos.z += q.dz; c.heading += q.dh; c.group.rotation.y = c.heading; q.px = c.pos.x; q.pz = c.pos.z; return true;
+  }
+  function takeBack(c) { const q = c._roll; q.on = false; if (Math.abs(c.pos.x - q.px) > 1.5 || Math.abs(c.pos.z - q.pz) > 1.5) return;          // (somebody has put it elsewhere)
+    c.pos.x -= q.dx; c.pos.y -= q.dy; c.pos.z -= q.dz; c.heading -= q.dh; }
   function moverVis(c, d2) {
     const CI = CBZ.carInstances;
     const cam = CBZ.camera && CBZ.camera.position;
@@ -10498,7 +10519,8 @@
     const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz, py = P && P.pos ? (P.pos.y || 0) : 0;
     // Standing high inside a tower (e.g. Executive Floor 50 at y=160 m): never
     // materialize street-level deferred cars 50 floors underneath the floor slab.
-    if (P && !P._aircraft && py > 25) return 0;
+    // (over the land you stand on: a seventh of Frontier lies higher than that by itself)
+    if (P && !P._aircraft && py > 25 && py - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(px, pz) : 0) > 25) return 0;
     const phone = CBZ.deviceClass === "phone";
     const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
     const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR;
@@ -10566,7 +10588,8 @@
     const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
     const n = Math.min(WAKE_SLICE, sleepers.length);
     const P = CBZ.player;
-    const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft;
+    const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft &&
+      P.pos.y - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(P.pos.x, P.pos.z) : 0) > 25;
     for (let k = 0; k < n; k++) {
       if (!sleepers.length) return;
       if (_wakeCursor >= sleepers.length) _wakeCursor = 0;
@@ -10819,6 +10842,7 @@
       // a Bullring race car is posed by its own race (city/speedway_race.js), parked or racing
       if (c._raceCar) continue;
       dt = baseDt;     // reset each car (a strided far car overrides this below)
+      if (c._roll && c._roll.on) takeBack(c);          // (the piece it rolled on by itself since its last step: the step does it exactly)
       /* A CHAINED-DOWN LOAD HAS NO GROUND UNDER IT. This pass runs at 37 and
          vehicle_hold.js writes strapped freight at 12.7, so anything this loop
          does to a latched car is the LAST word — and what it does to a car with
@@ -10892,10 +10916,15 @@
           // recompose too (the stamp expires next frame by construction; the
           // frame the car actually ticks it moves and is left unstamped).
           // ?cfg_CAR_MATRIX_HOLD=0 reverts.
+          // ...IF IT STANDS, OR NOBODY SEES IT. A car that drives was held here for four to six frames and then
+          // set a metre and a half on: at a hundred metres on a phone every car in the street moved in jerks.
+          // Its driver thinks at this pace; the car rolls on every frame (rollOn).
+          if (rollOn(c, baseDt)) continue;
           if (CBZ.CONFIG.CAR_MATRIX_HOLD !== false && c.group) c.group._cbzMatrixOwnedFrame = CBZ._matrixOwnStamp;
           continue;     // skipped this frame
         }
         dt = c._acc; c._acc = 0;                         // catch-up step
+        rollFrom(c, dt);
       }
       // DRIVER SHOT DEAD AT THE WHEEL (cops / gunfire): the car careens to a
       // stop with nobody on the pedals. A real body in the seat STAYS there,

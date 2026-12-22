@@ -170,10 +170,14 @@
     const line=z+2380+310*sin(x/770)+180*cos(x/350);
     const range=smooth(1-abs(line)/1120)*smooth((x+3170)/1200)*smooth((2780-x)/1220);
     const rock=range*(85+422*ridges+136*noise(x,z,240)+62*noise(x,z,80)+39*noise(x,z,40));
+    // THE PASS (the highway goes north through the range at x=0): the summits stood four hundred metres from the kerb and fell to it
+    // like a cut loaf. They step down to it over a kilometre now, the crests as spurs, the gullies further back. Not the north side:
+    // Pinecrest's ski run comes down there, from (-628, -2502) to (-206, -2688)
+    const pass=abs(x)<1400?mix(1,smooth((abs(x)-40+300*(ridges-.45))/960),smooth((z-(x>0?-2720:min(-2440,-2440-.44*(x+628))))/120)):1;
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     // (a valley town's walls stand up behind its last houses: towns.js)
-    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
+    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*pass*rock+mix(hills,dune,smooth((x-1050)/600)));
     // (over the tree line it is no hill any more: aretes, and gullies between them that run together at the summits. Under 230 m
     //  nothing moves: no road, piste, lot or wood)
     return h>230&&C.mtnRidgeMF?h+smooth((h-230)/190)*(-50+150*C.mtnRidgeMF(x,z,{cell:290,oct:3,warp:120,sharp:1.05,gain:.46,salt:131})):h;

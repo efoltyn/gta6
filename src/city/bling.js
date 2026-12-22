@@ -495,7 +495,7 @@
 
   // ---- per-frame: maintain the dressed set (cheap, ≤60), time-slice the scan ----
   let cursor = 0;
-  CBZ.onUpdate(34.7, function (dt) {
+  CBZ.onThird(34.7, function (dt) {
     // YOUR ice is worn wherever money is real (Gang City and the islands,
     // CBZ.economyMode): a watch bought on an island is on your wrist there.
     // The street's dressed peds below are Gang City's alone.

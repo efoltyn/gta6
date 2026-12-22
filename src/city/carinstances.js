@@ -310,6 +310,7 @@
     if (!warmedShaders.has(sk) && newShadersThisFrame >= NEW_SHADERS_PER_FRAME) return false;
     return true;
   }
+  function poolLinked(p) { return !p.ticket || !CBZ.programLinked || CBZ.programLinked(p.ticket); }
   function getPool(key, src, geo, paint, neg, paintSigKey) {
     let p = pools.get(key);
     if (p) return p;
@@ -334,6 +335,10 @@
     else p.mat = src.material;
     p.cap = CHUNK;
     p.mesh = makeMesh(p, p.cap);
+    // (a pool whose program is still with the driver is left out of the picture: the car
+    // keeps drawing itself until the pool can, core/fxwarm.js)
+    p.ticket = CBZ.programTicket ? CBZ.programTicket(p.mesh) : null;
+    if (!p.warmUntil && !poolLinked(p)) p.warmUntil = frame + 1;
     CBZ.scene.add(p.mesh);
     pools.set(key, p); poolList.push(p);
     newPoolsThisFrame++;
@@ -507,9 +512,22 @@
     // roughness, metalness, and live dynamic fallback.
     const protoGeoCache = new Map();
     const trimMatCache = new Map();
-    function getTrimMat(isStd, isMetal, envMap) {
-      const envId = envMap ? envMap.id : 0;
-      const k = (isStd ? "S" : "L") + (isMetal ? "1" : "0") + "|" + envId;
+    /* WHAT A PART'S OWN MATERIAL ADDS TO THE SHADER GOES WITH IT: the light its trim gives
+       off by itself (vehicles.js cbzEmis: indicators, an ambulance's lamps) and the
+       reflections that dim with the sun (world/carfx.js cbzEnvK). Left out, a car's lamps
+       went dull and its chrome kept the noon sky at midnight from 75 m on. */
+    const PLAIN_HOOK = THREE.Material.prototype.onBeforeCompile;
+    function ownHook(m) { return m.onBeforeCompile && m.onBeforeCompile !== PLAIN_HOOK ? m.onBeforeCompile : null; }
+    const hookIds = new Map();
+    function hooksOf(items) {
+      const out = [];
+      for (let i = 0; i < items.length; i++) { const h = ownHook(items[i].mat); if (h && out.indexOf(h) < 0) out.push(h); }
+      for (let i = 0; i < out.length; i++) if (!hookIds.has(out[i])) hookIds.set(out[i], hookIds.size + 1);
+      return out.sort(function (a, b) { return hookIds.get(a) - hookIds.get(b); });
+    }
+    function getTrimMat(isStd, isMetal, envMap, hooks) {
+      const envId = envMap ? envMap.id : 0, hk = (hooks || []).map(function (h) { return hookIds.get(h); }).join("+");
+      const k = (isStd ? "S" : "L") + (isMetal ? "1" : "0") + "|" + envId + (hk ? "|" + hk : "");
       let m = trimMatCache.get(k);
       if (m) return m;
       if (isStd) {
@@ -521,6 +539,10 @@
         });
       } else {
         m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+      }
+      if (hk) {
+        m.onBeforeCompile = function (sh, r) { for (let i = 0; i < hooks.length; i++) hooks[i].call(this, sh, r); };
+        m.customProgramCacheKey = function () { return "cbzCarTrim|" + hk; };
       }
       m._shared = true;
       m.name = "car-inst-trim-" + k;
@@ -534,7 +556,7 @@
        graphics card (core/batch.js) cannot be read at all: no merge for this
        car, and the caller draws its parts as they are. */
     function readable(g, withColors) {
-      const A = g.attributes, need = [A.position, A.normal, withColors ? A.color : null, g.index];
+      const A = g.attributes, need = [A.position, A.normal, withColors ? A.color : null, withColors ? A.cbzEmis : null, g.index];
       const gone = function (a) { return !!a && !a.array && !(a.data && a.data.array); };
       if (need.some(gone) && CBZ.geoExpandAll) CBZ.geoExpandAll(g);
       return !need.some(gone);
@@ -550,11 +572,12 @@
       const pos = new Float32Array(totalV * 3);
       const nrm = new Float32Array(totalV * 3);
       const col = withColors ? new Uint8Array(totalV * 3) : null;
-      let off = 0;
+      let emi = null, off = 0;
+      if (withColors) for (let i = 0; i < items.length && !emi; i++) if (items[i].geo.attributes.cbzEmis) emi = new Uint8Array(totalV * 3);
       for (let i = 0; i < items.length; i++) {
         const it = items[i], g = it.geo, mat4 = it.relM;
         const pa = g.attributes.position, na = g.attributes.normal, ca = withColors ? g.attributes.color : null, idx = g.index;
-        const caScale = (ca && ca.normalized && ca.array instanceof Uint8Array) ? (1 / 255) : 1;
+        const ea = emi ? g.attributes.cbzEmis : null;
         _mn.getNormalMatrix(mat4);
         const mr = (it.mat && it.mat.color) ? it.mat.color.r : 1;
         const mg = (it.mat && it.mat.color) ? it.mat.color.g : 1;
@@ -575,15 +598,25 @@
           }
           if (col) {
             if (ca && it.mat && it.mat.vertexColors) {
-              const vr = ca.getX(vi) * caScale * mr * 255;
-              const vg = ca.getY(vi) * caScale * mg * 255;
-              const vb = ca.getZ(vi) * caScale * mb * 255;
+              // (getX gives a byte colour back as 0 to 1 by itself. It was divided by 255
+              // again here, and a phone keeps all of a car's colours in bytes: number
+              // plate, grille, lamp frames, stripes and the driver were BLACK on every
+              // moving car from 75 m on, every parked one from 26, and right again near by.
+              // "black squares on cars hoods far away that disappears", iPhone, 2026-12-22)
+              const vr = ca.getX(vi) * mr * 255;
+              const vg = ca.getY(vi) * mg * 255;
+              const vb = ca.getZ(vi) * mb * 255;
               col[off] = vr < 0 ? 0 : vr > 255 ? 255 : (vr + 0.5) | 0;
               col[off + 1] = vg < 0 ? 0 : vg > 255 ? 255 : (vg + 0.5) | 0;
               col[off + 2] = vb < 0 ? 0 : vb > 255 ? 255 : (vb + 0.5) | 0;
             } else {
               col[off] = cr0; col[off + 1] = cg0; col[off + 2] = cb0;
             }
+          }
+          if (ea) {
+            emi[off] = Math.min(255, ea.getX(vi) * 255 + 0.5) | 0;
+            emi[off + 1] = Math.min(255, ea.getY(vi) * 255 + 0.5) | 0;
+            emi[off + 2] = Math.min(255, ea.getZ(vi) * 255 + 0.5) | 0;
           }
           off += 3;
         }
@@ -592,6 +625,7 @@
       out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
       if (col) out.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      if (emi) out.setAttribute("cbzEmis", new THREE.BufferAttribute(emi, 3, true));
       out.computeBoundingSphere();
       out._shared = true;
       return out;
@@ -728,7 +762,7 @@
           }
           return;
         }
-        const protoMat = bk.kind === "trim" ? getTrimMat(bk.isStd, bk.isMetal, bk.envMap) : bk.mat;
+        const protoMat = bk.kind === "trim" ? getTrimMat(bk.isStd, bk.isMetal, bk.envMap, hooksOf(bk.items)) : bk.mat;
         rawItems.push({
           o: bk.items[0].o, geo: mGeo, m: protoMat, paint: bk.kind === "paint",
           sig: bk.kind === "paint" ? bk.sig : null, neg: false, isMerged: true,
@@ -1089,7 +1123,7 @@
     }
     for (let i = poolList.length - 1; i >= 0; i--) {
       const p = poolList[i];
-      if (p.warmUntil && frame >= p.warmUntil) { p.warmUntil = 0; p.dirty = true; p.emptyAt = 0; }
+      if (p.warmUntil && frame >= p.warmUntil && poolLinked(p)) { p.warmUntil = 0; p.dirty = true; p.emptyAt = 0; }
       if (p.dirty) rebuild(p);
       // an empty pool is kept a while (a car re-proxies on the next block);
       // one empty for ~10 s at 60 fps goes, so crashed/one-off buckets don't pile up

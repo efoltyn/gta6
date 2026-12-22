@@ -3310,7 +3310,7 @@
     }
     return out;
   };
-  CBZ.onUpdate(34.8, function (dt) {
+  CBZ.onThird(34.8, function (dt) {
     if (g.mode !== "city") {
       if (_appliedId !== null) {
         // leaving the city in PAINTED cloth: strip it (restores the rig's flat
