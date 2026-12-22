@@ -8733,7 +8733,30 @@
     ch._armV = fast / dt;
   }
 
+  /* BACK AGAINST THE WALL. Whoever leans says so every tick: ch.leanTilt (rad, how
+     far his whole body tips back, about his heels) and ch.leanAt (CBZ.now). His feet
+     stay where they are planted (entities/gait.js solves the legs from wherever the
+     hips have gone), his chin stays level. Nobody says it any more, or he moves:
+     upright in a quarter of a second. Whatever takes his body off the animator (a
+     blow, a fall) finds it upright: leanersUp. */
+  const LEANERS = [];
+  function leanBack(ch, dt, speed) {
+    const on = ch.leanAt != null && CBZ.now - ch.leanAt < 600 && speed < 0.25 && ch._ab === "locomotion" && !(ch._mK > 0.05) && !(ch.crouchK > 0.05);
+    const want = on ? ch.leanTilt || 0 : 0, k0 = ch._lnK || 0;
+    ch._lnV = on ? Math.min((ch._lnV || 0) + dt * 0.5, 0.26) : 1.1;                     // (down slowly, his weight arriving; up at once)
+    let k = k0 + Math.max(-ch._lnV * dt, Math.min(ch._lnV * dt, (want - k0) * Math.min(1, (on ? 7 : 12) * dt)));
+    if (!on && ch._lnPose) { if (ch.pose === ch._lnPose) ch.pose = null; ch._lnPose = null; }      // (his arms are his own again)
+    if (!on && k < 0.004) { k = 0; ch.leanAt = null; ch._lnV = 0; const i = LEANERS.indexOf(ch); if (i >= 0) LEANERS.splice(i, 1); }
+    else if (LEANERS.indexOf(ch) < 0) LEANERS.push(ch);
+    ch._lnK = k;
+    if (ch.model) ch.model.rotation.x = -k;
+    if (ch.neck) { ch._lnN = k * 0.8; ch.neck.rotation.x += ch._lnN; }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(0.05, function () {
+    for (let i = LEANERS.length - 1; i >= 0; i--) { const ch = LEANERS[i]; if (CBZ.now - (ch._animAt || 0) < 90) continue; if (ch.model) ch.model.rotation.x = 0; ch._lnK = 0; ch._lnV = 0; ch._lnN = 0; ch.leanAt = null; LEANERS.splice(i, 1); }
+  });
   function animChar(ch, speed, dt) {
+    if (ch._lnN && ch.neck) { ch.neck.rotation.x -= ch._lnN; ch._lnN = 0; }
     ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
       const foot = i ? ch.feet.rl : ch.feet.ll;
@@ -8775,6 +8798,7 @@
     // pelvis 26 cm below them. The leg roots go where the pelvis draws its
     // hip joints (THE LEGS HANG FROM THE PELVIS'S OWN HIP JOINTS).
     legRootsFollow(ch);
+    if (ch.leanAt != null || ch._lnK) leanBack(ch, dt, ch._abSpd || 0);
     // THE FEET PLANT: the legs solved onto their footfalls, after every pose
     // writer has put the pelvis where it goes (entities/gait.js)
     if (CBZ.gait) CBZ.gait.post(ch, dt);

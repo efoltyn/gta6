@@ -6834,6 +6834,9 @@
     }
     if (ped._notedT > 0) ped._notedT -= dt;
 
+    // somebody with nothing on puts his back to a wall for a while
+    if (ped._lean ? tickLean(ped) : (active && dpl < 60 && startLean(ped))) return;
+
     // social: idle peds near each other pause to chat
     if (ped.chatT <= 0 && rng() < 0.04) {
       const mate = nearestActor(ped, 3.2, _naIdleCivilian);
@@ -6939,6 +6942,66 @@
     // cooldown AND a small chance, on top of the hard city-wide gap in scream(),
     // so it only PUNCTUATES the worst moments instead of every startled bolt.
     if (ped.fear >= 8 && (ped._screamT || 0) <= 0) { ped._screamT = 18 + rng() * 14; if (rng() < 0.12) scream(); }
+  }
+
+  /* ---- WAITING WITH ONE'S BACK TO A WALL ------------------------------------
+     Everybody on the street who stopped stood in the open like a post. One in six
+     (and it is always the same ones) goes to a wall that is near when he has
+     nothing on, turns round, lets his back down on it with his arms folded or his
+     hands in his pockets, stays a while and walks on. Anything that happens
+     outranks it: think() only gets here when nothing has. The body is
+     entities/character.js leanBack. */
+  const _lnHit = {}, _lnO = { filter: function (c) { return !c._street && !c._bd && !c.door && !c.car && !c.ent; } }, LEAN_D = 0.36, LEAN_BACK = 0.13, LEAN_H = 1.3;
+  function leanSpot(ped) {
+    if (!CBZ.rayColliders) return null;
+    const x = ped.pos.x, y = ped.pos.y || 0, z = ped.pos.z;
+    for (let i = 0; i < 4; i++) {
+      const dx = i === 0 ? 1 : i === 1 ? -1 : 0, dz = i === 2 ? 1 : i === 3 ? -1 : 0;      // (the city's walls run along x and z)
+      const c = CBZ.rayColliders(x, y + LEAN_H, z, dx, 0, dz, 4.5, _lnHit, _lnO); if (!c) continue;
+      const t = _lnHit.t; if (t < 0.4 || !(Math.abs(_lnHit.nx) > 0.98 || Math.abs(_lnHit.nz) > 0.98)) continue;
+      // flat and whole where his back and his seat go: the same wall a shoulder to each side, and low down
+      let flat = true;
+      for (let s = -1; s <= 1 && flat; s += 2) for (let h = 0; h < 2 && flat; h++) { const q = CBZ.rayColliders(x + dz * 0.32 * s, y + (h ? LEAN_H : 0.6), z + dx * 0.32 * s, dx, 0, dz, 5, _lnHit, _lnO); flat = !!q && Math.abs(_lnHit.t - t) < 0.04; }
+      if (!flat) continue;
+      const sx = x + dx * (t - LEAN_D), sz = z + dz * (t - LEAN_D);
+      // not in anybody's doorway, and not on top of somebody
+      let free = true; const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(sx, sz, 1.7, _doorNear) : null;
+      if (near) for (let k = 0; k < near.length && free; k++) if (near[k]._street || near[k]._bd) free = false;
+      if (free && nearestActor(ped, 6, function (o) { return Math.hypot(o.pos.x - sx, o.pos.z - sz) < 1.1; })) free = false;
+      if (free) return { x: sx, z: sz, nx: -dx, nz: -dz };
+    }
+    return null;
+  }
+  function startLean(ped) {
+    const now = CBZ.now || 0;
+    if (ped._leanNext == null) ped._leanNext = now + roleHash(ped, 0x1EA5) * 40000;      // (not everybody at once)
+    if (now < ped._leanNext) return false;
+    ped._leanNext = now + 25000 + roleHash(ped, 0x1EA6) * 60000;
+    if (roleHash(ped, 0x1EA4) > 0.17 || ped._role === "jogger" || ped.child || ped.staffPost || ped.guard || ped.companion || ped.partner || ped.controlled || ped.moveOrder || !ped.char || !ped.char.model) return false;
+    const s = leanSpot(ped); if (!s) return false;
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.55 ? "foldarms" : "tellPockets" };
+    return true;
+  }
+  function endLean(ped) { const L = ped._lean; ped._lean = null; if (ped.moveOrder && ped.moveOrder._ln) ped.moveOrder = null; if (L && ped.char && ped.char.pose === L.pose) ped.char.pose = null; }
+  function tickLean(ped) {
+    const L = ped._lean, now = CBZ.now || 0, d = Math.hypot(ped.pos.x - L.x, ped.pos.z - L.z);
+    if (now - L.t > (L.ph === 2 ? L.secs * 1000 : 7000) || (L.ph > 0 && d > 0.45)) { endLean(ped); ped.state = "walk"; return false; }
+    ped.path = null; ped.finalGoal = null; ped.pause = 0.3; if (!ped._cr) { ped._cr = LEAN_D - 0.02; ped._crT = now; }
+    if (L.ph === 0) {
+      let o = ped.moveOrder; if (!o || !o._ln) o = ped.moveOrder = { _ln: true, x: 0, z: 0, speed: 0, stop: 0.1, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: 0 };
+      o.x = L.x; o.z = L.z; o.speed = (ped.baseSpeed || 1.4) * 0.85; o.t = now; ped.state = "walk";
+      if (d < 0.16 || (d < 0.4 && now - L.t > 5000)) { L.ph = 1; L.t = now; ped.moveOrder = null; ped.state = "idle"; }
+      return true;
+    }
+    ped.speed = 0; ped.state = "idle"; ped.target.set(ped.pos.x, 0, ped.pos.z);
+    const yaw = Math.atan2(L.nx, L.nz); faceYaw(ped, yaw, 0.8);
+    const off = Math.abs(((yaw - ped.group.rotation.y + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI);
+    if (L.ph === 1) { if (off < 0.12) { L.ph = 2; L.t = now; } return true; }
+    // how far back: until his shoulders are on it
+    const gap = Math.max(0, (ped.pos.x - L.x) * L.nx + (ped.pos.z - L.z) * L.nz + LEAN_D - LEAN_BACK), k = ped.char.group.scale.y || 1;
+    ped.char.leanTilt = Math.asin(Math.min(0.26, gap / (LEAN_H * k))); ped.char.leanAt = now;
+    if (!ped.char.pose) ped.char._lnPose = ped.char.pose = L.pose;
+    return true;
   }
 
   // FLEE along a CLEAR path: sample several headings biased away from the threat
@@ -7739,6 +7802,14 @@
     vffX: 0, vffZ: 0, nbrs: null, nbrN: 0, radius: 0.32, lod: 0,
   };
 
+  // how wide he is to a wall: his own half metre, but one who leans on it is close to it (and is not shot out of it when he goes)
+  function bodyR(ped) {
+    if (!ped._cr) return PED_R;
+    const now = CBZ.now || 0, dt = Math.min(0.1, Math.max(0, (now - (ped._crT || now)) / 1000)); ped._crT = now;
+    ped._cr = ped._lean ? LEAN_D - 0.02 : ped._cr + dt * 0.5;
+    if (ped._cr >= PED_R) { ped._cr = 0; return PED_R; }
+    return ped._cr;
+  }
   function move(ped, dt, animate, lod) {
     if (lod == null) lod = animate ? 0 : 2;
     // physics.js owns the short vault/mantle trajectory once this pedestrian
@@ -7773,7 +7844,7 @@
         standStill(ped, dt, !ped.vendor);
         ped.speed = 0; ped.pause = Math.max(ped.pause, 0.3);
         if (animate) animChar(ped.char, ped._mv ? ped._mv.gs : 0, dt);
-        if (!ped.vendor) { if (CBZ.collide) CBZ.collide(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7); settleFeet(ped, dt); }
+        if (!ped.vendor) { if (CBZ.collide) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7); settleFeet(ped, dt); }
         return;
       }
     }
@@ -8311,11 +8382,11 @@
     // solve, up to four passes — the old 3x loop here predates that), then
     // the city bounds; a bounds clamp that moved him is cleared once more.
     if (CBZ.bodyNet) CBZ.bodyNet.settle(ped);
-    if (CBZ.collide) CBZ.collide(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
+    if (CBZ.collide) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
     if (pedArena()) {
       const bx = ped.pos.x, bz = ped.pos.z;
       pedArena().clampToCity(ped.pos, PED_R);
-      if (CBZ.collide && (Math.abs(ped.pos.x - bx) > 0.002 || Math.abs(ped.pos.z - bz) > 0.002)) CBZ.collide(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
+      if (CBZ.collide && (Math.abs(ped.pos.x - bx) > 0.002 || Math.abs(ped.pos.z - bz) > 0.002)) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
     }
     settleFeet(ped, dt);
     /* STUCK: the motor was carrying real speed and the walls ate most of it.
