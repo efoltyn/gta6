@@ -146,6 +146,7 @@ sec("what gets rid of them");
 { const T = to("follow"); const k = T.pack(); k.hard = false; T.S.beam.on = true; T.S.beam.hits = () => true; T.run(2); ok(!T.pack() || /scatter|done/.test(T.pack().state), "your torch in their faces: gone"); }
 { const T = to("follow"); const k = T.pack(); T.P.crouch = true; T.walk = { x: 0, z: 2.4 }; T.run(7); T.walk = { x: 0, z: 0 }; let st = {}; T.run(16, () => { if (T.pack()) st[T.pack().state] = 1; }); ok(st.lost && !st.scene && !T.pack(), "going low and slipping aside in the black: they lose you (" + Object.keys(st).join(", ") + ")"); }
 { const T = street({ hour: 13 }); T.crowd(24); T.walk = { x: 0.3, z: 0 }; T.run(90); ok(!T.pack(), "at one in the afternoon: nobody"); }
+{ const T = to("scene"); T.walk = { x: 0, z: 0 }; T.CBZ.cityCops.push({ pos: T.vec(T.P.pos.x + 15, 0), dead: false, kind: "cop", group: { position: T.vec(0, 0) } }); T.run(2); ok(!T.S.blows && (!T.pack() || /scatter|done/.test(T.pack().state)), "an officer walks in on it: gone, and your money with you ($" + T.CBZ.game.cash + ")"); }
 { const T = to("follow"); const k = T.pack(), men = k.men.slice(); T.S.hour = 8; T.run(14); ok(!T.pack() && men.every((p) => !p.controlled && !p._nightJob), "daylight sends them home"); }
 
 sec("refusing them");
@@ -214,7 +215,7 @@ sec("where you sleep");
   for (let d = 0; d < 12 && !woke; d++) { T.S.day = d; T.S.hour = 23; T.CBZ.game.tired = 85; T.P.driving = true; T.P._vehicle = C; T.N.rough("car"); if (T.pack()) woke++; }
   const k = T.pack(), Z = T.CBZ.interactions.list.find((q) => q.id === "zone-car-robbed"); T.run(0.5);
   ok(woke && T.P.driving && k.men.every((p) => Math.hypot(p.pos.x - T.P.pos.x, p.pos.z - T.P.pos.z) < 5) && Z.find() === k.lead, "woken in the car: they are round it, and you can pay through the glass");
-  T.walk = { x: 12, z: 0 }; T.run(5); ok(!T.S.blows && (!T.pack() || T.pack().state !== "scene"), "...or drive off");
+  k.hard = true; T.walk = { x: 12, z: 0 }; T.run(5); ok(T.P.driving && !T.S.blows && (!T.pack() || T.pack().state !== "scene"), "...or drive off");
   const N = street({ hour: 23, cash: 0 }); N.CBZ.game.tired = 80; N.run(1); N.CBZ.advanceClock(8 / 24); N.run(1); ok(N.CBZ.game.tired < 5, "a night slept somewhere this file never heard of rests you as well");
 }
 
@@ -223,10 +224,12 @@ sec("corners and officers");
   const T = street({ hour: 22 }); const lot = { cx: 60, cz: 30, w: 20, d: 20 };
   const G = { id: "g1", name: "Eastside", turf: [lot], members: [], center: { x: 60, z: 30 } }; T.CBZ.cityGangs.push(G); T.CBZ.cityGangById = () => G; T.CBZ.cityGangOpSpots = () => [{ x: 52, z: 22 }, { x: 68, z: 22 }, { x: 52, z: 38 }, { x: 68, z: 38 }, { x: 60, z: 30 }];
   for (let i = 0; i < 6; i++) G.members.push(T.ped(58 + i, 34, { kind: "gang", gang: "g1", rank: "soldier", guard: { x: 58 + i, z: 34 } }));
-  const home = G.members.map((m) => m.guard);
+  const home = G.members.map((m) => m.guard); T.P.pos.z = -30;
   T.run(20); const on = G.members.filter((m) => m._nightCorner); const s = on.map((m) => m.guard);
   ok(on.length >= 3 && s.every((q) => Math.hypot(q.x - s[0].x, q.z - s[0].z) < 4), on.length + " of six hold one corner together");
   ok(T.CBZ.CITY.ambientCops <= 3 && T.CBZ.CITY.patrolCars <= 2, "officers on foot after dark: " + T.CBZ.CITY.ambientCops + ", cars " + T.CBZ.CITY.patrolCars);
+  const c = on[0]._nightCorner; T.P.pos.x = c.x; T.P.pos.z = c.z - 3; T.run(2); ok(T.said.some((q) => /Go round/.test(q[1])), "walk up to it and you are told to go round");
+  T.walk = { x: 0, z: -2 }; T.run(6); T.walk = { x: 0, z: 0 }; T.run(14); ok(!T.S.blows && !G.members.some((m) => m.rage), "go round, and that is all it was");
   T.S.hour = 9; T.run(12); ok(G.members.every((m, i) => m.guard === home[i] && !m._nightCorner) && T.CBZ.CITY.ambientCops === 7 && T.CBZ.CITY.patrolCars === 4, "in the morning everybody is back where he was");
 }
 

@@ -39,7 +39,8 @@
    the same walk and the same first words; you find out at arm's length.
 
    CORNERS. A crew stands three or four to a corner of its own ground, under
-   the lamp, where you can see them. OFFICERS are few: the night watch is
+   the lamp, where you can see them: walk up to it and you are told to go round.
+   OFFICERS are few: the night watch is
    less than half the day's.
 
    SLEEP (city/propuse.js asks CBZ.nightStreet.sleep before the clock moves).
@@ -95,6 +96,7 @@
        hard, d, front (they are ahead of him), seen, lostT, lit, litT, gun, cop, crowd, off (indoors or in a
        car), offT, lamped (s of your beam on them), score, beaten } */
     next: function (st, s) {
+      if (st === "take") return null;                      // (it is done; the rest is you lying there)
       if (s.day) return ["done", "morning"];
       const lit = s.litT > 5 || (s.litT > 2 && s.crowd >= 2);
       if (st === "lurk") {
@@ -118,6 +120,7 @@
         if (s.t > 6 && s.lit < DARK && s.crowd < 2 && s.d < 22) return ["close", "dark enough"];
         return s.t > 60 ? ["scatter", "no good place"] : null;
       }
+      if (st === "scene") return s.cop < 26 ? ["scatter", "police"] : s.crowd >= 4 && s.litT > 2 ? ["scatter", "people"] : null;
       if (st === "close") return s.d < 2.6 ? ["scene", "in his face"] : s.t > 16 ? ["scatter", "he is too quick"] : null;
       if (st === "beat") {
         if (s.down * 2 >= s.n) return ["scatter", "half of them down"];
@@ -260,6 +263,8 @@
      what this file changes on him is written down and put back. */
   function free(p) {
     if (!p || p.dead || p.child || p.vagrant || p._killer || p._nightJob || !p.pos || !p.group) return false;
+    // somebody's guest, guard, customer or quarry, or not on the street at all
+    if (p.enterT > 0 || p.staffPost || p._occupyPost || p._occupyY || p.vip || p._vipGuard || p._milli || p._milliGuard || (p.npcWanted | 0) || p.bounty || p._clubLine || p.rampage || p._op) return false;
     if (CBZ.cityIsChild && CBZ.cityIsChild(p)) return false;
     return CBZ.npcLife && CBZ.npcLife.draftableCity ? CBZ.npcLife.draftableCity(p) : p.kind === "civilian" && !p.controlled && !p.vendor && !p.gang;
   }
@@ -335,6 +340,8 @@
     count.packs++;
     return k;
   }
+  // a car: only a man at the door can pull you out of it, and only if it stands
+  function atTheDoor(k, P) { const l = k.lead, c = P._vehicle; return !!(l && hyp(l.pos.x - P.pos.x, l.pos.z - P.pos.z) < 3.2 && !(Math.abs((c && (c.speed || c.v)) || 0) > 2)); }
   const alive = function (p) { return p && !p.dead && !(p.ko > 0) && !p.culled && !p.surrender; };
   function talker(k) { if (!alive(k.lead)) k.lead = k.men.find(alive) || null; return k.lead; }
 
@@ -343,7 +350,7 @@
     warn: ["Don't make this worse.", "There's more of us than you."],
     warnGun: ["Don't make me pull it out."],
     show: ["Last chance."], showGun: ["Last chance."],
-    comply: ["Now stay there."], left: ["Get back here."], fled: ["Get him!"],
+    comply: ["Now stay there."], left: ["Leave him."], fled: ["Leave him."], act: ["Get him."],
     gaveup: ["Forget it. Come on."], backoff: ["Whoa. Easy."],
   };
   function openScene(k, o) {
@@ -539,6 +546,7 @@
     for (let s = 0; s < 40 && L.length; s++) {
       const p = L[turnI = (turnI + 1) % L.length];
       if (!vagrantOk(p) || !p._beg || !hidden(p.pos.x, p.pos.z)) continue;
+      if (night && p._bumHunter == null && CFG.CITY_BUM_PREDATOR !== false) continue;     // (peds.js decides who he is by where he begs: not before it has)
       if (night && !p._begDay) {
         if (!darkSpot(A, p._beg.x, p._beg.z, p.pos.y || 0, 4, 42, 8, null)) continue;
         p._begDay = p._beg; p._beg = { x: SPOT.x, z: SPOT.z }; set(p, SPOT.x, SPOT.z, A); break;
@@ -569,6 +577,24 @@
       const a = 0.8 + n * 1.55; m._nightHome = m.guard; m._nightCorner = at; m.guard = { x: at.x + Math.sin(a) * 1.3, z: at.z + Math.cos(a) * 1.3 };
       m.path = null; m.pause = 0; if (m.state === "idle") m.state = "walk"; if (m.target) m.target.set(m.guard.x, 0, m.guard.z);
       posted.push(m); n++;
+    }
+  }
+  /* THEIR CORNER, AFTER DARK. Come right up to it and one of them tells you to go
+     round (the turf ladder, once a night from each crew); go, and that is all it
+     was. Stay, and the corner is on you. Not to a friend of the crew, nor to a
+     man with a name of his own. */
+  function toll(P) {
+    if (S.off || S.child || P.dead || S.level >= 60 || busy()) return;
+    for (let i = 0; i < posted.length; i++) {
+      const m = posted[i]; if (!alive(m) || m.rage || m._ladder || hyp(m.pos.x - P.pos.x, m.pos.z - P.pos.z) > 6) continue;
+      const q = CBZ.cityGangById ? CBZ.cityGangById(m.gang) : null; if (!q || q.isPlayer || q.playerFriendly || q._tollNight === nightNo()) continue;
+      q._tollNight = nightNo(); const at = m._nightCorner;
+      if (CBZ.cityLadder) CBZ.cityLadder.begin(m, "turf", {
+        hold: true, patience: [6, 5, 3], leaveR: 0, lines: { demand: ["This corner's taken. Go round."], warn: ["I said go round."], show: ["You got about two seconds."] },
+        inside: function () { return hyp(at.x - P.pos.x, at.z - P.pos.z) < 8; },
+        onAct: function () { const pa = PA(); for (const o of posted) if (o.gang === m.gang && alive(o)) { o.rage = pa; o.state = "fight"; } return true; },
+      });
+      return;
     }
   }
   function unpost(m) { if (!m || !m._nightCorner) return; m.guard = m._nightHome; m._nightHome = null; m._nightCorner = null; m.path = null; m.pause = 0; if (!m.dead && m.guard && m.target) m.target.set(m.guard.x, 0, m.guard.z); }
@@ -627,7 +653,10 @@
       set(k.men[i], P.pos.x + Math.sin(a) * r, P.pos.z + Math.cos(a) * r, A); hold(k.men[i], P.pos.x, P.pos.z);
     }
     const L = car ? Object.assign({}, LINES, { demand: ["Open the door.", "Out of the car."], warn: ["I'll put this window in."] }) : Object.assign({}, LINES, { demand: ["Stay down.", "Go back to sleep."] });
-    if (!openScene(k, { lines: L, onAct: function () { if (P.driving && CBZ.cityExitVehicle) { try { CBZ.cityExitVehicle(); } catch (e) {} } beat(k); return true; } })) done(k);
+    if (!openScene(k, { lines: L, onAct: function () {
+      if (P.driving) { if (!atTheDoor(k, P)) { setState(k, "scatter", "he drove off"); return true; } if (CBZ.cityExitVehicle) { try { CBZ.cityExitVehicle(); } catch (e) {} } }
+      beat(k); return true;
+    } })) done(k);
   }
   // (hours have passed with your eyes shut: anybody may be anywhere)
   function draftAny(x, z, n, job) {
@@ -724,7 +753,7 @@
   let stillT = 0, ox = null, oz = null, wasA = null;
   function tick(dt) {
     const A = city(), P = CBZ.player;
-    if (!A || !P || !P.pos || g.state !== "playing" || CFG.NIGHT_STREET === false || guest()) { if (pack || beg || dial || posted.length) reset(); return; }
+    if (!A || !P || !P.pos || g.state !== "playing" || CFG.NIGHT_STREET === false || guest()) { lastH = null; if (pack || beg || dial || posted.length) reset(); return; }
     if (A !== wasA) { if (wasA) reset(); wasA = A; }
     wire();
     dt = Math.min(dt || 0, 0.1);
@@ -738,6 +767,7 @@
     if (senseT <= 0) { sense = 0.2 - senseT; senseT = 0.2; look(A, P, sense); }
     if ((turnT -= dt) <= 0) { turnT = 0.5; turn(A, P, night); }
     if ((cornerT -= dt) <= 0) { cornerT = 2.5; corners(P, night); }
+    if (sense && posted.length) toll(P);
     if (pack) run(pack, P, A, dt, sense);
     else if (night && !P.dead) {
       coolT -= dt;
