@@ -89,7 +89,8 @@
     if (!cheap) return null;
     if (near === "couple" && !T.quiet && roll(lot, 0x7c2) < 0.45) return { kind: "help", rec: rec, lot: lot, note: "Somebody is at the door, quietly." };
     if ((near === "bag" || near === "hiding") && roll(lot, 0x7c3) < 0.5) return { kind: "askers", rec: rec, lot: lot, note: "Somebody is at the door." };
-    if (r.event === "tried" && roll(lot, 0x7c4) < 0.6) return { kind: "thief", rec: rec, lot: lot, note: "Something scratches at the lock." };
+    // (a voice behind the door: he goes on to the next one, city/nightradio.js)
+    if (r.event === "tried" && roll(lot, 0x7c4) < (CBZ.nightRadio && CBZ.nightRadio.on(rec) ? 0.12 : 0.6)) return { kind: "thief", rec: rec, lot: lot, note: "Something scratches at the lock." };
     return null;
   }
 
@@ -196,7 +197,8 @@
   // nobody said anything
   function silent() {
     if (K.kind === "help") { phase("fetched"); return; }
-    if (K.kind === "askers" && K.h < 0.5) { speak(lead(), "He's next door, then."); toNext(); return; }
+    const loud = CBZ.nightRadio && CBZ.nightRadio.on(K.r); if (K.heard) speak(lead(), loud ? "I can hear your radio." : "It just went off. Somebody is in there.");
+    if (K.kind === "askers" && !K.heard && K.h < 0.5) { speak(lead(), "He's next door, then."); toNext(); return; }
     phase("force");
   }
 
@@ -281,7 +283,7 @@
       if (d.open) { answered(); return; }
       if ((K.next -= dt) > 0) return;
       if (K.n >= LAST) { silent(); return; }
-      K.next = KNOCK; K.raps = K.kind === "help" ? 2 : 4; speak(a, K.lines[K.n++], K.kind === "help"); return;
+      if (!K.n) K.heard = !!(CBZ.nightRadio && CBZ.nightRadio.on(K.r)); K.next = KNOCK; K.raps = K.kind === "help" ? 2 : 4; speak(a, K.lines[K.n++], K.kind === "help"); return;
     }
     if (K.ph === "talk") { if (K.t > 12) toNext(); return; }
     if (K.ph === "pick") {
