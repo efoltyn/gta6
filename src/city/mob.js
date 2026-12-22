@@ -635,6 +635,8 @@
     m.hotT = m.anger >= MOOD_AT[3] ? m.hotT + dt : Math.max(0, m.hotT - dt * 2);
     const k = moodIx(m.anger, m.mood);
     if (k !== m.mood) { const up = k > m.mood; m.mood = k; note(m, "mood", { mood: MOOD[k], up: up }); }
+    // people who only shout get out of a car's way; angry people let it wait
+    if (m.G) m.G.dodge = m.mood < 2;
     // angry people pack up against what is in front of them, and ease off again
     const w = m.bar && m.mood >= 2 && m.stage !== "disperse" ? 1 : 0;
     m.press += clamp(w - m.press, -dt * 0.12, dt * 0.12);

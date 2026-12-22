@@ -859,7 +859,7 @@
   function depart(R) {
     R.phase = "drive"; MC.phase = "drive"; MC.stopT = 0;
     MC.onCourt = false; MC.where = "away";                        // the column has left its stand
-    MC.shutSaid = false; MC.shutT = 0;
+    MC.shutSaid = 0; MC.shutT = 0;
     detailSay("depart");
     if (CBZ.sfxAt) { const c = stateCar(); if (c) { try { CBZ.sfxAt("door_close", c.pos.x, c.pos.z, { volume: 0.5 }); } catch (e) {} } }
     emit("motorcade", { phase: "depart", to: R.to, route: R.route });
@@ -886,30 +886,36 @@
      is closed: the man in front says so, once, and the car waits. Under fire it
      goes at a pace that pushes people aside and puts nobody under a wheel. */
   const ROAD_SHUT = ["They've closed the road, sir. We're not getting out this way.", "They won't move, sir. The helicopter's on the pad."];
+  function carSay(line) {
+    const c = fc("state") || MC.cars[0], a = c && c.crew ? c.crew.filter(function (p) { return p && !p.dead; })[0] : null;
+    if (a && CBZ.citySay) { try { CBZ.citySay(a, line, "#d8e6ff", 3.4); } catch (e) {} }
+  }
   function throughCrowd(dt, panic) {
     MC.crowdT = (MC.crowdT || 0) - dt;
     if (MC.crowdT <= 0) {
       MC.crowdT = 0.2;
       const M = CBZ.mob, L = M && M.ahead ? liveCars() : [];
+      const look = function (c, len, half) { return M.ahead(c.pos.x, c.pos.z, Math.sin(c.heading), Math.cos(c.heading), len, half); };
+      const A = MC.adv;
+      MC.advCap = Infinity;
+      if (A && !A.parked && carLive(A.car) && !A.car.player && M && M.ahead) {
+        const q = look(A.car, 16, 1.5), hot = q && (q.mood === "angry" || q.mood === "furious");
+        MC.advCap = q ? (hot ? (q.d < 5 ? 0 : Math.sqrt(2 * BRAKE_N * (q.d - 4.5))) : 1.5) : look(A.car, 12, 4) ? 3.2 : Infinity;
+      }
+      MC.crowd = null; MC.beside = null;
       let f = L[0]; for (let i = 1; i < L.length; i++) if (L[i].off > f.off) f = L[i];
-      if (MC.adv && !MC.adv.parked && carLive(MC.adv.car) && !MC.adv.car.player && M && M.ahead) { const c = MC.adv.car, h = c.heading, q = M.ahead(c.pos.x, c.pos.z, Math.sin(h), Math.cos(h), 16, 1.5); MC.advCap = !q || q.d > 14 ? Infinity : q.mood === "angry" || q.mood === "furious" ? (q.d < 4.5 ? 0 : 1.2) : 1.5; } else MC.advCap = Infinity;
-      const h = f && f.car ? f.car.heading : 0;
-      MC.crowd = f && f.car ? M.ahead(f.car.pos.x, f.car.pos.z, Math.sin(h), Math.cos(h), 9 + MC.v * 1.6, 1.5) : null;
-      MC.beside = f && f.car && !MC.crowd ? M.ahead(f.car.pos.x, f.car.pos.z, Math.sin(h), Math.cos(h), 12 + MC.v * 1.6, 4) : null;
+      if (f && f.car) MC.crowd = look(f.car, 9 + MC.v * 1.6, 1.5);
+      // (until the last car of the column is out from among them)
+      for (let i = 0; i < L.length && !MC.crowd && !MC.beside; i++) MC.beside = look(L[i].car, L[i] === f ? 12 + MC.v * 1.6 : 7, 4);
     }
-    const q = MC.crowd;
-    if (!q) { MC.shutT = 0; return MC.beside ? (panic ? 6 : 3.2) : Infinity; }        // people either side of the lane: past them, not at them
+    const q = MC.crowd, hot = !!q && (q.mood === "angry" || q.mood === "furious"), shut = !panic && MC.v < 0.4 && (MC.advCap === 0 || (hot && q.d <= 4.5));
+    MC.shutT = shut ? (MC.shutT || 0) + dt : 0;
+    if (MC.shutT > 3 && !MC.shutSaid) { MC.shutSaid = 1; carSay(ROAD_SHUT[0]); }
+    if (MC.shutT > 12 && MC.shutSaid === 1 && heliAlive()) { MC.shutSaid = 2; carSay(ROAD_SHUT[1]); }
+    if (!q) return MC.beside ? (panic ? 6 : 3.2) : Infinity;          // people either side of the lane: past them, not at them
     if (panic) return 2.1;
-    const hot = q.mood === "angry" || q.mood === "furious";
-    if (!hot) { MC.shutT = 0; return 1.5; }
+    if (!hot) return 1.5;
     if (q.d > 4.5) return Math.max(0.6, Math.sqrt(2 * BRAKE_N * (q.d - 4)));
-    MC.shutT = (MC.shutT || 0) + dt;
-    if (MC.shutT > 3 && !MC.shutSaid) {
-      MC.shutSaid = true;
-      const c = fc("state") || MC.cars[0], a = c && c.crew ? c.crew.filter(function (p) { return p && !p.dead; })[0] : null;
-      if (a && CBZ.citySay) { try { CBZ.citySay(a, ROAD_SHUT[0], "#d8e6ff", 3.4); } catch (e) {} }
-    }
-    if (MC.shutT > 12 && MC.shutSaid === true && heliAlive()) { MC.shutSaid = 2; const c = fc("state") || MC.cars[0], a = c && c.crew ? c.crew.filter(function (p) { return p && !p.dead; })[0] : null; if (a && CBZ.citySay) { try { CBZ.citySay(a, ROAD_SHUT[1], "#d8e6ff", 3.4); } catch (e) {} } }
     return 0;
   }
 
