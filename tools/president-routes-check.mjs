@@ -211,6 +211,10 @@ for (const [f, t] of WAYS) {
   // his body is taken from under us: once he starts again, twice you are told
   { told.length = 0; await call("biz:c1"); for (let k = 0; k < 2; k++) { await run(120, () => phase() === "check"); const g = O.guest(); if (!g) break; CBZ.cityUnpostNpc(g.ped); await run(1); if (k === 0) ok(!!M.expected("biz:c1") && !told.length, "his body lost once: he is still expected"); }
     ok(!M.expected("biz:c1") && told.length === 1, "lost twice: you are told: " + told.join(" | ")); await run(4); }
+  const spokenAll = [], say0_ = CBZ.citySay; CBZ.citySay = (p, l) => { spokenAll.push(l); return say0_ ? say0_(p, l) : true; }; const said_ = () => spokenAll.slice();
+  // YOU ORDER YOUR GUEST KILLED (city/hunted.js runs him; a stand-in here): two owners, one at your desk, one on the lawn
+  for (const where of ["in:talk", "walk"]) { told.length = 0; await call("biz:c1"); await run(220, () => phase() === where); const p = O.guest() && O.guest().ped, said0 = said_(); let on = true; const H0 = CBZ.hunted; CBZ.hunted = { drives: (q) => on && q === p, state: () => ({ knows: true }) };
+    await run(3); const T = M.memory().trap; ok(!!p && !M.expected("biz:c1") && !O.guest() && !p._lv && T.length === 1 && T[0].how === "hunted", (where === "walk" ? "on the lawn" : "at your desk") + ", and you have him hunted: the visit is over, nobody shows him out, and it is remembered"); ok(!said_().slice(said0.length).some((l) => /show myself out/.test(l)), "  he does not say goodbye"); ok(M.answerFor("biz:c1").verdict === "no", "  he will not come again: " + M.answerFor("biz:c1").line); on = false; CBZ.hunted = H0; CBZ.cityUnpostNpc(p); await run(3); }
   // THE ONE WHO SPEAKS FOR THE CROWD (city/president_public.js has the crowd: a stand-in here)
   { const st = CBZ.presidentPublic, G = O._gateway(), at = { x: G.stand.x - 9, z: G.stand.z + 7 }, safe0 = CBZ.protection; let lead = { name: "Nora Vance", gender: "f", what: "the curfew", ask: "Lift the curfew. That's all of it.", give: "Lift the curfew", mood: "angry", souls: 60 }, can = true, heard = [], gave = 0, cars = 0, took = [], bodyOf = null, crowdThere = true, giveOk = true;
     const mk = () => { const p = CBZ.cityPostNpc(at.x, at.z, { job: "activist", src: "crowd" }); p.name = lead.name; p.gender = "f"; p._recKeep = true; return (bodyOf = p); };
@@ -253,6 +257,15 @@ for (const [f, t] of WAYS) {
   { const him = VPS.vpHere(); const all = () => CBZ.cityPeds.concat(asleep).filter((p) => p._presStaff === "vp").length; let most = 0;
     for (const m of [100, 180, 400]) { me.set(back.x + m, 0, back.z); await run(12, () => { most = Math.max(most, all()); return false; }); } me.copy(back); await run(30, () => { most = Math.max(most, all()); return VPS.audit().vpAt === "office" && all() === 1; });
     ok(him && most === 1 && all() === 1 && !VPS.vpHere()._dormant, "you go 100, 180 and 400 m off and come back: never two of him, and he is in his office"); }
+  // A MAN IS HUNTED THROUGH THE HOUSE (city/manhunt.js), and nobody can see him: by doors and stairs to where he is said to be
+  { load("src/city/manhunt.js"); const H = CBZ.manhunt, hTick = ticks.find((q) => q.o === 36.38).fn, clf = CBZ.clearLineOfFire; CBZ.clearLineOfFire = () => false;
+    const G = O._gateway(), oval = { x: back.x, y: ov.floorY, z: back.z }, sit = { x: (rr.rect.minX + rr.rect.maxX) / 2, y: rr.floorY, z: (rr.rect.minZ + rr.rect.maxZ) / 2 + 2.4 };
+    const hunt = async (from, at, sec) => { const a = CBZ.cityPostNpc(from.x, from.z, { job: "secret service", floorY: from.y }), t_ = { pos: new VEC(at.x, at.y, at.z), group: { position: new VEC(at.x, at.y, at.z), rotation: { y: 0 }, parent: {} }, name: "Marked", speed: 0, dead: false }; a._recKeep = true; a.controlled = false; const h = H.open(t_); H.tell(t_, at.x, at.z, "told", null, at.y); let best = 99, state = "", when = null, wild = 0, py = a.pos.y;
+      const s0 = clock; await run(sec, () => { hTick(0.05); state = H.drive(h, a, 0.05, 4.8); const d = Math.hypot(a.pos.x - at.x, a.pos.z - at.z) + Math.abs(a.pos.y - at.y) * 3; if (Math.abs(a.pos.y - py) > 0.7) wild++; py = a.pos.y; if (d < best) best = d; if (best < 2.8 && when == null) when = clock - s0; return state === "lost" || when != null && clock - s0 > when + 25; });
+      const r = { best, when, state, wild, ctl: a.controlled, places: h.net.spots ? h.net.spots.length : 0 }; H.end(t_); r.ctlAfter = a.controlled; r.walking = O.walkBusy(a); CBZ.cityUnpostNpc(a); return r; };
+    let r = await hunt({ x: G.inn.x, y: 0, z: G.inn.z - 6 }, oval, 150); ok(r.when != null, "from the lawn to the Oval Office: he stands there after " + (r.when || 0).toFixed(0) + " s (nearest " + r.best.toFixed(1) + ")"); ok(r.wild === 0, "every step on a floor or a stair (" + r.wild + " jumps)");
+    r = await hunt(oval, sit, 150); ok(r.when != null, "from the Oval Office to the Situation Room: " + (r.when || 0).toFixed(0) + " s (nearest " + r.best.toFixed(1) + ")"); ok(!r.walking && !r.ctlAfter, "called off, his legs are his own again");
+    CBZ.clearLineOfFire = clf; }
   console.warn = ow2; ok(!thrown.length, "nothing threw", thrown);
 }
 console.log("PRES-ROUTES: " + (fails ? "FAIL" : "OK") + " " + passes + " passed, " + fails + " failed");

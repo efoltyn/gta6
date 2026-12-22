@@ -116,6 +116,8 @@
     m.wrong = what; m.wrongDay = day();
   }
   // what happened to a visitor in this building is known to the next one
+  // what the country knows you had done to somebody (city/known.js), as it weighs on one like him
+  function deeds(P) { const K = CBZ.known; return (K && safe(function () { return K.weight(P); }, null)) || { w: 0, top: null }; }
   function trapped() { const d = day(); let w = 0; M().trap.forEach(function (t) { if (d - t.day <= 12) w += t.w * (1 - (d - t.day) / 16); }); return w; }
   function lastTrap() { const L = M().trap; return L.length ? L[L.length - 1] : null; }
 
@@ -282,7 +284,7 @@
   // how sure he is that he walks out again
   function fear(P, W) {
     const m = mem(P.id);
-    let v = m.fear + W.fear * 0.25 + (W.auth ? 14 : 0) + trapped() * 26;
+    let v = m.fear + W.fear * 0.25 + (W.auth ? 14 : 0) + trapped() * 26 + Math.min(64, deeds(P).w * 19);
     if (P.role) v *= 0.5;
     if (P.kind === "gang") v += 40 - 12 * (safe(function () { return Pol().debts()[P.org]; }, 0) | 0);
     if (P.kind === "press" && W.auth) v += 15;
@@ -316,6 +318,7 @@
     vote: { all: "They vote on you in {d}. I can't be seen in that room.", vp: "They vote on you in {d}. If I walk in there, I'm part of it." },
     war: { all: "We are at war. Send your surrender and I'll read it." },
     trap: { all: "{who} went in there and didn't walk out. No.", gang: "{who} walked in there and never walked out. You think I'm stupid?" },
+    deed: { all: "I read what happened to {dead}. I'm not coming.", gang: "You had {dead} taken care of. I'm next? No.", press: "I wrote the story about {dead}. I'm not walking in there.", envoy: "My government has read about {dead}." },
     afraid: { all: "I don't think I'd be coming home after that meeting.", gang: "I walk in there, your people put me in a car. No.", press: "The last thing I'll do is walk into that building alone." },
     numbers: { all: "You're at {n} percent. I'm not standing next to that.", biz: "You're at {n} percent. My shareholders would eat me." },
     threat: { all: "You threatened me. We're done talking." },
@@ -329,7 +332,7 @@
     asked: { all: "I gave you my answer already.", crowd: "You heard me. Come out here." },
     crowd: { all: "Come out here and say it to all of us." },
   };
-  const WHY = { danger: "Shots were reported near the gate", vote: "Congress is about to vote on removing the President", war: "The two countries are at war", trap: "Others were detained in that office",
+  const WHY = { deed: "What happened to others was cited", danger: "Shots were reported near the gate", vote: "Congress is about to vote on removing the President", war: "The two countries are at war", trap: "Others were detained in that office",
     afraid: "Fears of being detained were cited", numbers: "The President's approval was cited", threat: "Threats by the President were cited", waited: "", broke: "A broken promise was cited", refused: "", scene: "", hate: "" };
   const SENDS = { gang: { title: "Lieutenant", line: "I don't go to your house. My cousin will hear you out." }, biz: { title: "Company lawyer", line: "I'll send my lawyer. She speaks for me." },
     envoy: { title: "Embassy counsellor", line: "I'm not available. My deputy will come." }, sen: { title: "Senate aide", line: "I can't come myself. My chief aide will." }, gov: { title: "Lieutenant Governor", line: "I'll send my lieutenant governor." },
@@ -338,7 +341,7 @@
     o = o || {};
     const T = lastTrap(), hw = hourWord(o.at || 0);
     return String(t).replace(/\{s\}/g, sir()).replace(/\{n\}/g, String(W.approval)).replace(/\{h\}/g, hw).replace(/\{H\}/g, hw.charAt(0).toUpperCase() + hw.slice(1))
-      .replace(/\{who\}/g, T ? surname(T.name) : "The last one").replace(/\{d\}/g, W.impeachIn != null && W.impeachIn > 1 ? W.impeachIn + " days" : W.impeachIn === 0 ? "a few hours" : "a day");
+      .replace(/\{who\}/g, T ? surname(T.name) : "The last one").replace(/\{dead\}/g, o.dead || "them").replace(/\{d\}/g, W.impeachIn != null && W.impeachIn > 1 ? W.impeachIn + " days" : W.impeachIn === 0 ? "a few hours" : "a day");
   }
   function lineOf(T, kind) { const v = T[kind] || T.all; return Array.isArray(v) ? v : [v]; }
   function held(gid) { return safe(function () { return Pol().held().filter(function (x) { return x.gang === gid; })[0] || null; }, null); }
@@ -380,7 +383,8 @@
     const out = function (verdict, why, line, o) { return Object.assign({ verdict: verdict, why: why, line: line, person: P, like: Math.round(L), fear: Math.round(F) }, o || {}); };
     const no = function (why) {
       const T = NO[why] || NO.hate, ls = lineOf(T, P.kind);
-      const a = out("no", why, fill(ls[hash(P.id + W.day) % ls.length], W));
+      const dt = why === "deed" ? deeds(P).top : null;
+      const a = out("no", why, fill(ls[hash(P.id + W.day) % ls.length], W, dt ? { dead: dt.name ? surname(dt.name) : dt.gender === "f" ? "that woman" : "that man" } : null));
       // a refusal by somebody the country knows gets out, when he has a reason to let it
       if (P.notable >= 0.6 && P.kind !== "gang" && (L < 42 || why === "vote" || why === "numbers") && m.news !== W.day)
         a.headline = { h: (P.title ? P.title.replace(/^News One /, "") + " " : "") + P.name + " refuses to meet the President", sub: WHY[why] || "" };
@@ -405,6 +409,7 @@
     // he is afraid of you, and with reason
     if (F >= 60 && F > L * 0.9) {
       if (trapped() >= 0.75) return no("trap");
+      if (deeds(P).w >= 0.7 && deeds(P).top) return no("deed");
       if (P.kind === "gang" && !(m.wrong === "broke" && W.day - m.wrongDay < 20)) { const p = price(P, W); return out("price", "afraid", p.line, { price: p }); }
       return no("afraid");
     }
@@ -541,11 +546,12 @@
     vote: { label: "I need your vote", cost: 50 }, stop: { label: "Stop the vote on me", cost: 62 },
     back: { label: "Stand with me", cost: 54 }, quiet: { label: "Keep the streets quiet", cost: 48 }, name: { label: "Give me a name", cost: 58 },
     fund: { label: "Money for the treasury", cost: 56 }, bury: { label: "Bury the story", cost: 66 }, fair: { label: "Hear my side", cost: 40 },
-    trade: { label: "A trade deal", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Call off your people", cost: 44 }, word: { label: "What do people say?", cost: 10 },
+    order: { label: "There's a name", cost: 0 }, calloff: { label: "Call them off", cost: 0 }, trade: { label: "A trade deal", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Call off your people", cost: 44 }, word: { label: "What do people say?", cost: 10 },
   };
+  function SM() { return CBZ.sentMen || null; }                         // (an order about somebody who is not here: city/sentmen.js)
   function favours(P, W) {
     if (P.kind === "vp") return ["speak", "hill", W.stage >= 1 ? "street" : "truth"];
-    if (P.kind === "staff") return ["truth", "withme"];
+    if (P.kind === "staff") return ["truth", "withme"].concat(SM() && SM().heads()[P.role] ? [SM().out(P.role).some(function (o) { return o.state !== "back" && !o.result; }) ? "calloff" : "order"] : []);
     if (P.kind === "sen") return W.impeachIn != null ? ["stop", "vote"] : ["vote", "back"];
     if (P.kind === "gov") return ["back", "street"];
     if (P.kind === "rival") return ["truce"];
@@ -579,7 +585,13 @@
       return L.map(function (o) { return { id: o[0], label: o[1] }; });
     }
     if (s === "favour") L = favours(P, W).map(function (k) { return ["f:" + k, FAV[k].label]; });
-    else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
+    else if (s === "who") {
+      const N = SM() ? SM().names(P.role) : [], i = (v.page | 0) * 2 % Math.max(2, N.length);
+      L = N.slice(i, i + 2).map(function (q) { return ["w:" + q.id, q.name]; }); if (N.length > 2) L.push(["w:more", "Somebody else"]);
+    } else if (s === "how") {
+      const T = who(v.name), o = T ? him(T) : "him";
+      L = [["h:detain", "Bring " + o + " in"], ["h:kill", "Have " + o + " killed"], ["h:no", "Never mind"]];
+    } else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
     else if (s === "lean") {
       L = [["l:threat", "Threaten " + him(P)]];
       if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Resign"]);
@@ -615,6 +627,13 @@
       return { line: r.line || "I'll tell them.", end: true, how: "done" };
     }
     const after = function (line, o) { v.asks++; v.step = v.asks >= 3 ? "end" : "again"; return Object.assign({ line: line }, o || {}); };
+    // A NAME, said to the head of a service: he decides, and his men go
+    if (c === "f:order") { v.step = "who"; v.page = 0; return { line: "Who?" }; }
+    if (c === "f:calloff") return after(SM() && SM().callOff(P.role) ? "I'm turning them around." : "It's too late for that.");
+    if (c === "w:more") { v.page = (v.page | 0) + 1; return { line: "" }; }
+    if (c.indexOf("w:") === 0) { v.name = c.slice(2); v.step = "how"; return { line: "What do you want done?" }; }
+    if (c === "h:no") return after("I didn't hear a name.");
+    if (c.indexOf("h:") === 0) return after((SM() && SM().ask(P.role, v.name, c.slice(2)) || {}).line || "Who?");
     if (c.indexOf("f:") === 0) {
       const k = c.slice(2), F = FAV[k];
       const score = like(whoIs(v), W) + fear(whoIs(v), W) * 0.35 + m.owes * 12 + (h01("fav:" + v.id + k + W.day) - 0.5) * 16 - F.cost - (v.sub ? 8 : 0);
@@ -813,7 +832,8 @@
   /* done / silent   he said his goodbye and goes
      kept            he waited outside and you never came
      walkedout       you left the room while he was talking
-     detained / died / stormed / resigned / turnedback (the gate closed) */
+     detained / died / stormed / resigned / turnedback (the gate closed)
+     hunted          you had your men go for him, and he ran */
   function ended(v, how, o) {
     const hurt = how === "died" || how === "detained";
     if (!v || v.over === how || (v.over && !hurt)) return;        // (a visit already over can still end worse)
@@ -826,7 +846,10 @@
     const name = v.sub ? v.sub.name : P.name, m = mem(v.id), d = day();
     if (how === "kept") { wrong(v.id, "waited", 12, 0); if (P.notable >= 0.6 && P.kind !== "gang" && !P.role) news("snub", "President keeps " + P.name + " waiting, then doesn't show", ""); if (P.role && PS() && PS().nudge) PS().nudge(P.role, -4); }
     else if (how === "walkedout") { wrong(v.id, "waited", 8, 0); if (P.role && PS() && PS().nudge) PS().nudge(P.role, -3); }
-    else if (how === "detained" || how === "died") {
+    else if (how === "hunted") {                                        // he ran for his life out of your office, and he knows whose men they were
+      M().trap.push({ day: d, w: v.sub ? 0.6 : 0.9, how: how, name: name }); if (M().trap.length > 8) M().trap.shift();
+      wrong(v.id, "threat", 45, 45);
+    } else if (how === "detained" || how === "died") {
       const broke = m.word != null && d - m.word <= 3;
       M().trap.push({ day: d, w: (how === "died" ? 1.6 : 1) * (broke ? 1.3 : 1) * (v.sub ? 0.7 : 1), how: how, name: name });
       if (M().trap.length > 8) M().trap.shift();
@@ -839,6 +862,10 @@
     }
     emit("meeting", { phase: "ended", id: v.id, name: name, how: how, text: name + ": " + how });
   }
+
+  // thrown out of office: nobody comes to see you there any more (nobody holds it
+  // against you either: it is not you who sends them home)
+  if (CBZ.presidency && CBZ.presidency.on) CBZ.presidency.on("ousted", function () { visits().forEach(function (v) { ended(v, "ousted"); }); });
 
   CBZ.presidentMeet = {
     people: people, who: who, answerFor: answerFor, ask: ask, pay: pay, declined: declined,

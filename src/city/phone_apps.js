@@ -596,11 +596,40 @@
     return (r && r.why) || "It can't be done.";
   }
 
+  /* AN ORDER ABOUT SOMEBODY WHO IS NOT HERE, given to the head of a service
+     (city/sentmen.js): a name, what you want done, and he decides. */
+  function SM() { return CBZ.sentMen || null; }
+  function orderBy(id) {
+    const S = SM();
+    if (!S || !us() || !S.heads()[id]) return null;
+    if (S.out(id).some(function (o) { return o.state !== "back" && !o.result; })) return { id: "calloff", label: "Call them off", run: function () { return S.callOff(id) ? { ok: true, line: "I'm turning them around." } : { ok: false, why: "It's too late for that." }; } };
+    const page = function (n) {
+      const N = S.names(id), i = (n * 3) % Math.max(3, N.length);
+      const ch = N.slice(i, i + 3).map(function (q) { return { id: "who:" + q.id, label: q.name + (q.title ? ", " + q.title : ""), run: function () { return what(q); } }; });
+      if (N.length > 3) ch.push({ id: "more", label: "Somebody else", run: function () { return page(n + 1); } });
+      return ch.length ? { ok: false, pending: true, why: "Who?", choices: ch } : { ok: false, why: "Who?" };
+    };
+    const what = function (q) {
+      const o = q.gender === "f" ? "her" : "him", go = function (v) { return function () { const r = S.ask(id, q.id, v); return r.ok ? { ok: true, line: r.line } : { ok: false, why: r.line }; }; };
+      return { ok: false, pending: true, why: "What do you want done?", choices: [{ id: "detain", label: "Bring " + o + " in", run: go("detain") }, { id: "kill", label: "Have " + o + " killed", run: go("kill") }, { id: "no", label: "Never mind", run: function () { return { ok: true, line: "I didn't hear a name." }; } }] };
+    };
+    return { id: "name", label: "There's a name", run: function () { return page(0); } };
+  }
+  // ...and you can ring the man himself while they are on the road
+  function warnHim(id) {
+    const S = SM(), o = S && S.out().filter(function (q) { return q.pid === id && q.state !== "back" && !q.result && !q.warned; })[0];
+    return o ? { id: "warn", label: "They're coming for you", run: function () { S.warn(id); return { ok: true, line: "Who is? ... I'm leaving." }; } } : null;
+  }
+
   // what a person says when you ring him, and what you can say back; to a
   // President, the first thing he can say is "Come to my office"
   function script(id) {
     const s = scriptOf(id), sm = summon(id, id.indexOf("leader:") === 0 ? "Send me your ambassador" : null);
-    if (sm) s.choices = [sm].concat(s.choices || []).slice(0, 5);
+    const L = [warnHim(id), sm, orderBy(id)].filter(Boolean).concat(s.choices || []);
+    // five fit under a thumb (city/phone.js drawCall): the quiet word makes room
+    // first, and the last one (letting him go) stays
+    while (L.length > 5) { let i = L.findIndex(function (c) { return c.id === "deal"; }); if (i < 0) i = L.length - 2; L.splice(i, 1); }
+    s.choices = L;
     return s;
   }
   function scriptOf(id) {

@@ -2545,9 +2545,24 @@
     p.staffPost = { x: p.pos.x, z: p.pos.z, face: o.face };
     if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z);
   }
+  // YOU HAD HIM HUNTED while he was your guest (city/hunted.js runs him now):
+  // the visit is over, and his legs are not ours. If he lives he goes home.
+  function huntedGuest(p) { return !!(p && !p.dead && CBZ.hunted && CBZ.hunted.drives && CBZ.hunted.drives(p)); }
+  function letHimRun(p, v, m) {
+    if (v.stop) v.stop();
+    if (p._propSeat && CBZ.propStand) { try { CBZ.propStand(p); } catch (e) {} }
+    endVisit(v, "hunted", p);
+    p._presGuest = false; p._guestLoose = !(m && m.back);
+    if (m && m.car) CARS.push({ c: m.car, d: m.driver || null, p: p, t: 0 });
+  }
   // in the room, something ended it that was not the talk
   function visitBroken(p, dt) {
     const m = AIDE.m, v = m.visit;
+    if (huntedGuest(p)) {
+      letHimRun(p, v, m);
+      AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.talking = false; AIDE.route = null; AIDE.lent = null; AIDE.visitM = null;
+      return true;
+    }
     const drop = function (how) {
       if (v.stop) v.stop();
       endVisit(v, how, p);
@@ -2644,6 +2659,7 @@
     // man you asked here is nobody's wanted man between the road and your desk.
     if (p.npcWanted || p.npcHeat) { p.npcWanted = 0; p.npcHeat = 0; }
     if (p.dead) { walkCancel(p); const m = guestMatter(); noteEnd("died", p); endVisit(GUEST.v, "died", p); clearGuest(); guestOut(p, m); return; }
+    if (huntedGuest(p)) { const m = guestMatter(); noteEnd("hunted", p); letHimRun(p, GUEST.v, m); clearGuest(); return; }
     if (inCustody(p)) { walkCancel(p); const m = guestMatter(); noteEnd("detained", p); endVisit(GUEST.v, "detained", p); clearGuest(); guestOut(p, m); return; }
     if (!inWorld(p)) {
       // somebody took his body out of the world: he starts again at the gate, once
@@ -3294,6 +3310,8 @@
       news(v + " assassinated", { kind: "breaking", cat: "NATION", sub: e.successor && e.successor.name ? e.successor.name + " takes the oath" : "" });
     });
     on("lockdown", function (e) { if (e && e.active) news("The capital is in lockdown", { kind: "breaking", cat: "SECURITY", sub: e.reason ? clean(e.reason) : "" }); });
+    // whoever is on his way to you, or sits there: he gets up and goes
+    on("ousted", function () { if (GUEST.v) turnBack("ousted", null, "the President was thrown out of office"); });
     on("succession", function (e) {
       const n = e && e.successor && e.successor.name ? e.successor.name : null;
       news(n ? n + " takes the oath of office" : "A new head of state takes the oath", { kind: "breaking", cat: "NATION" });
@@ -3725,7 +3743,7 @@
     _outside: outsideRoute,
     // harness: send whoever is on his way home again (the gate's own test)
     _dismiss: function () { if (GUEST.v) turnBack("turnedback", null, "shut"); return !GUEST.v; },
-    walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute,
+    walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, houseOf: houseOf, bodyFor: guestBody,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },
     // still carrying him to the chair (the run's first seconds, before he has
