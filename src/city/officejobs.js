@@ -265,6 +265,9 @@
       if (a.occupants.indexOf(ped) >= 0) { best = a; bestD = 0; break; }  // ours already
       if (a.occupants.length >= (a.cap | 0)) continue;                    // full
       const dd = (a.x - px) * (a.x - px) + (a.z - pz) * (a.z - pz);
+      // somebody who only lives while you are near (city/regionlife.js) works where he is: a
+      // village farmer took the nearest field in the world and set off for it, kilometres away
+      if (ped._regionLife && dd > 400 * 400) continue;
       if (dd < bestD) { bestD = dd; best = a; }
     }
     if (!best) return null;

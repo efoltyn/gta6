@@ -90,7 +90,7 @@
     if (!near) return;
     whistle();
     gone.forEach(function (p, i) { W.leave.push({ p: p, t: 1.5 + i * 1.7 }); });
-    if (CBZ.regionLifeHire) W.arrive = { t: 5, left: 4 };
+    if (CBZ.regionLifeHire) { W.arrive = { t: 5, left: 4 }; A.wait = 40; }      // (they walk in at the gate; nobody is put at the furnace meanwhile)
   }
   function sendHome(p, i) {
     if (!p || p.dead || !p.pos || !p.target) return;
