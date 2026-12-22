@@ -808,12 +808,30 @@
     refreshInUse();
     compactTreeNow(o);
   }
+  /* A SHAPE TWO MESHES WEAR IS NOBODY'S TO PACK. A builder's unit box, a kit's
+     cached leg: the module keeps it and builds the next thing with it. It was
+     packed with the first job that was put away while nothing in the scene wore
+     it, unless its author had thought to mark it _shared, and whatever was
+     built with it next read an array that was gone and was not drawn
+     (_cbzNoDraw): downtown's lifts on a phone whose run began at the Mansion.
+     What is packed is what one mesh owns: the merged walls and rooms, which is
+     where the megabytes are. */
+  const wornBy = new WeakMap(), SHARED = -1;      // geometry -> the id of the first mesh seen in it, or SHARED
+  function wornOnce(c) {
+    const g = c.geometry, w = wornBy.get(g);
+    if (w === undefined) { wornBy.set(g, c.id); return true; }
+    if (w === c.id) return true;
+    if (w !== SHARED) { wornBy.set(g, SHARED); if (g._cbzNoDraw) expandGeo(g); }   // (packed when it had one)
+    return false;
+  }
   function compactTreeNow(o) {
     if (CFG.STREAM_COMPACT === false || !inUse) return;
     let saved = 0;
+    o.traverse(function (c) { if (c.isMesh && c.geometry) wornOnce(c); });          // (all of the tree first)
     o.traverse(function (c) {
       if (!c.isMesh || c.isInstancedMesh || c.isSkinnedMesh || !c.geometry || !c.geometry.attributes) return;
       if (c.userData && c.userData.dynamic) return;
+      if (!wornOnce(c)) return;
       if (reuploadable(c.geometry)) saved += compactGeo(c.geometry);
     });
     if (CBZ.streamStats) CBZ.streamStats.compactMB = +(((CBZ.streamStats.compactMB || 0) + saved / 1048576)).toFixed(1);
