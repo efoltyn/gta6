@@ -1469,6 +1469,11 @@
     //      little, the hands in the lap and on the floor beside him ----
     seatWall: { h: 0.20, mZ: -0.12, bx: -0.30, by: 0.04, bz: 0.12, nx: 0.62, ny: 0.22, nz: 0.18,
                L: { f: 0.78, lift: 0.04, z: 0.14 }, R: { f: 0.58, lift: 0.10, z: 0.04 }, aL: [0.20, 0.32, -0.25], aR: [-0.25, 0.12, -0.70] },
+    // ---- SAT DOWN HURT, AWAKE: he has let himself down against a wall, one
+    //      hand on the floor, the good leg out, the shot one (the RIGHT; mirrored)
+    //      drawn up with a hand clamped on it. His head is up: he is looking who comes ----
+    seatHurt: { h: 0.20, mZ: -0.12, bx: -0.16, by: 0.03, bz: 0.05, nx: 0.16, ny: 0.16, nz: 0.05,
+               L: { f: 0.84, lift: 0.03, z: 0.12 }, R: { f: 0.50, lift: 0.0, z: 0.02 }, aL: [0.34, 0.34, -0.12], aR: [-0.62, 0.0, -0.42] },
   };
   // the sequences: [key, t_end] — the first segment blends from whatever the
   // body was doing, the last hands back to it (weight → 0)
@@ -1489,6 +1494,7 @@
     dropFace: [["crumple", 0.23], ["knees", 0.36], ["lieFace", 0.62]],
     foldBack: [["foldGut", 0.26], ["seat", 0.52], ["lieBack", 0.86]],
     wallBack: [["buckle", 0.20], ["seat", 0.46], ["seatWall", 0.66]],
+    sitHurt:  [["legGive", 0.45], ["seat", 1.15], ["seatHurt", 1.60]],     // (nobody drops him: he lets himself down)
     legBack:  [["legGive", 0.17], ["seat", 0.46], ["lieBack", 0.77]],
     legFace:  [["legGive", 0.17], ["knees", 0.38], ["lieFace", 0.65]],
   };
@@ -1503,6 +1509,7 @@
     fold: { back: "foldBack" },
     leg: { back: "legBack", face: "legFace" },
     wall: { back: "wallBack", lie: "seatWall" },
+    hurt: { back: "sitHurt", lie: "seatHurt" },
   };
   function seqName(f, FR) {
     const st = f.style && STYLES[f.style];
@@ -2004,6 +2011,8 @@
       const out = n % 2 ? 1 : -1;                              // la out = +z, ra out = -z
       if (lead) lead.rotation.z = lerp(lead.rotation.z, out * 2.5, 0.85 * reach);
       if (lo) lo.rotation.x = lerp(lo.rotation.x, -1.2, 1 - reach);   // bent while it pulls
+      // (rolled so that the bend lies ALONG the floor: face down an elbow folds into it)
+      if (lead) { const q = out * 0.7 * (1 - reach); lead.quaternion.multiply(_rollQ.set(0, Math.sin(q), 0, Math.cos(q))); }
       if (other) other.rotation.z = lerp(other.rotation.z, -out * 0.9, 0.6);
       if (ch.neck) ch.neck.rotation.x -= 0.30;                   // the head up off the floor
       const knee = n % 2 ? LO.ll : LO.rl;                          // the opposite knee comes up and pushes

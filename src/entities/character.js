@@ -8755,11 +8755,39 @@
     if (ch.model) ch.model.rotation.x = -k;
     if (ch.neck) { ch._lnN = k * 0.8; ch.neck.rotation.x += ch._lnN; }
   }
+  /* A HAND ON THE BAD LEG. Whoever limps badly goes bent over it with the hand of
+     that side pressed on the thigh (ch.legHurt; the side with the gun in it keeps
+     the gun, a run and a pose need the arm). Laid over the walk after everything
+     else has written the arm and the trunk, and taken off again before the next
+     step reads them. */
+  const inHand = (o) => o.visible && !o.userData.isSocket;
+  function holdLeg(ch, speed, dt) {
+    const lh = ch.legHurt, side = lh ? lh.side : ch._hgS || 1, P = ch.parts, J = ch.low;
+    const on = lh && lh.sev > 0.3 && !ch.legGone && speed < 3 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !(ch._lnK > 0.02) && !(ch.crouchK > 0.1) && !(side < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand));
+    ch._hgS = side;
+    const k = ch._hgK = damp(ch._hgK || 0, on ? Math.min(1, 0.55 + lh.sev * 0.5) : 0, 6, dt);
+    if (k < 0.01) { ch._hgK = 0; return; }
+    const arm = side < 0 ? P.ra : P.la, low = side < 0 ? J.ra : J.la, leg = side < 0 ? P.ll : P.rl, out = side < 0 ? -1 : 1, A = ch._hg || (ch._hg = { arm: null, low: null, x: 0, z: 0, e: 0, bx: 0, bz: 0 });
+    A.arm = arm; A.low = low;
+    // (in from the shoulder to the thigh: a broad man has further to reach)
+    const pf = ch.profile || {}, reach = Math.asin(Math.min(0.4, Math.max(0, Math.abs(arm.position.x) - Math.abs(leg.position.x) - 0.02) / Math.max(0.4, (pf.armUp || ARM_UP) + (pf.armLo || ARM_LO))));
+    A.bx = 0.24 * k; A.bz = -0.09 * out * k;                                   // over it, and toward it
+    ch.body.rotation.x += A.bx; ch.body.rotation.z += A.bz;
+    A.x = (Math.max(-0.95, -0.36 + leg.rotation.x * 0.45) - arm.rotation.x) * k; A.z = (-out * reach - arm.rotation.z) * k; A.e = low ? (-0.34 - low.rotation.x) * k : 0;
+    arm.rotation.x += A.x; arm.rotation.z += A.z; if (low) low.rotation.x += A.e;
+    lockCharacterHips(ch);
+  }
+  function holdLegOff(ch) {
+    const A = ch._hg; if (!A || !A.arm) return;
+    A.arm.rotation.x -= A.x; A.arm.rotation.z -= A.z; if (A.low) A.low.rotation.x -= A.e;
+    beginCharacterHipFrame(ch); ch.body.rotation.x -= A.bx; ch.body.rotation.z -= A.bz; A.arm = null;
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(0.05, function () {
     for (let i = LEANERS.length - 1; i >= 0; i--) { const ch = LEANERS[i]; if (CBZ.now - (ch._animAt || 0) < 90) continue; if (ch.model) ch.model.rotation.x = 0; ch._lnK = 0; ch._lnV = 0; ch._lnN = 0; ch.leanAt = null; LEANERS.splice(i, 1); }
   });
   function animChar(ch, speed, dt) {
     if (ch._lnN && ch.neck) { ch.neck.rotation.x -= ch._lnN; ch._lnN = 0; }
+    if (ch._hg) holdLegOff(ch);
     ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
       const foot = i ? ch.feet.rl : ch.feet.ll;
@@ -8800,6 +8828,7 @@
     // the tops of the thighs out through the waistband, a crouch dropped the
     // pelvis 26 cm below them. The leg roots go where the pelvis draws its
     // hip joints (THE LEGS HANG FROM THE PELVIS'S OWN HIP JOINTS).
+    if (ch.legHurt || ch._hgK) holdLeg(ch, ch._abSpd || 0, dt);
     legRootsFollow(ch);
     if (ch.leanAt != null || ch._lnK) leanBack(ch, dt, ch._abSpd || 0);
     // THE FEET PLANT: the legs solved onto their footfalls, after every pose
