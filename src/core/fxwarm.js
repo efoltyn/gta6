@@ -20,7 +20,13 @@
 
    2. PLAY-START PREWARM. On the first playing frames every material in the
       ACTIVE world, the effect pools parked hidden in the scene included, is
-      queued (six a frame on a phone).
+      queued (six a frame on a phone). BEHIND THE LOADING CARD (CBZ.cardUp,
+      core/loop.js and systems/state.js) it goes as fast as the driver takes
+      them, and the card waits until it holds nothing of them any more
+      (CBZ.programsReady): six a frame meant that whatever stood in the first
+      twenty frames was drawn before it was asked for, and on a phone, where a
+      program takes a third of a second, left out of the picture until it came:
+      a face without a head (owner, 2026-12-22).
 
    3. THE DECLARED WARM SETS (CBZ.warmSets, flag CBZ.CONFIG.SHADER_WARM).
       Jobs 1 and 2 only see what is IN THE SCENE. What an effect builds on
@@ -102,13 +108,14 @@
     const g = CBZ.game;
     if (!g || g.state !== "playing") return;
     const key = g.mode || "?";
-    if (key === warmed) return;
+    if (key === warmed && !CBZ.cardUp) return;
     /* A PAGE THAT IS NOT DRAWING HAS NOTHING TO PRE-COMPILE (?cfg_RENDER_FRAMES=0,
        tools only): every program would be dead work, minutes of it on a
        software rasterizer. */
     if (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false) { warmed = key; return; }
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
     if (!r || typeof r.compile !== "function" || !sc || !cam) { warmed = key; return; }
+    if (CBZ.cardUp) { cardPrewarm(sc); return; }
     // On mobile, throttle play-start shader prewarm to 6 programs/frame so
     // Frame 1 never triggers a synchronous full-scene Metal pipeline spike.
     if (CBZ.isMobileDevice) {
@@ -122,6 +129,51 @@
     }
     warmed = key;                  // one attempt per mode entry, success or not
     lastReport = queue(sc, { depth: true, async: typeof r.compileAsync === "function" });
+  });
+
+  /* BEHIND THE CARD: the whole active world, never more than CARD_FLIGHT programs
+     with the driver at once (a storm of them is what a phone tab does not survive).
+     The town is still filling up meanwhile, so the scene is walked again: every
+     frame while there is something to ask for, every tenth once there was not. */
+  const CARD_FLIGHT = 24;
+  let cardClean = false, cardWalk = 0;
+  function cardPrewarm(sc) {
+    if (cardClean && frameNo < cardWalk) return;
+    const room = CARD_FLIGHT - OPEN.length;
+    if (room <= 0) return;
+    const rep = queue(sc, { depth: true, limit: room });
+    lastReport = rep;
+    cardClean = !!rep && !rep.objects && !rep.depth;
+    cardWalk = frameNo + 10;
+  }
+  /* WHAT THE DRIVER STILL HOLDS: every program is put on this list as it is built (THE
+     LEDGER) and leaves it when the driver says it is linked. The question never
+     waits, but it is a round trip, so only so many of the oldest are asked a frame.
+     Behind the card a linked one is asked for its uniforms at once: its first draw
+     has that behind it. */
+  const OPEN = [];
+  function pollOpen(most, touch) {
+    for (let i = 0, asked = 0; i < OPEN.length && asked < most;) {
+      const p = OPEN[i];
+      let done = !p.program || p.cbzLinked === true;                       // (taken down, or drawn with already)
+      if (!done) { asked++; try { done = p.isReady() === true; } catch (e) { done = true; } }
+      if (!done) { i++; continue; }
+      if (p.program && p.cbzLinked !== true) {
+        if (touch > 0) { touch--; try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {} }
+        else if (touch === 0) { i++; continue; }                            // (linked, its turn is next frame; -1: nobody wants it touched)
+      }
+      OPEN.splice(i, 1);
+    }
+    return OPEN.length;
+  }
+  // the card asks: is all of what stands here linked, the people first? (state.js)
+  CBZ.programsReady = function () {
+    if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
+    return cardClean && OPEN.length === 0 && !(CBZ.peopleLinked && !CBZ.peopleLinked());
+  };
+  CBZ.onAlways(1.21, function () {
+    if (CBZ.cardUp) pollOpen(48, 12);
+    else { cardClean = false; if (OPEN.length) pollOpen(2, -1); }
   });
 
   // ---- the walker ---------------------------------------------------------
@@ -170,8 +222,9 @@
      blending, alpha test / alpha hash (pedinstance.js's fade-in variants
      differ from their base by that alone), flat shading, defines, a custom
      cache key / onBeforeCompile). */
-  const sigSeen = new Set();
-  let sigLight = null;
+  // (a list for every light set: two callers under two of them used to empty the one
+  // list for each other)
+  const SIGS = new Map();
   function texSig(t) { return t ? "T" + (t.colorSpace || "") + (t.isCubeTexture ? "c" : "") + (t.mapping | 0) + (t.channel ? "u" + t.channel : "") : "-"; }
   function progSig(m, bits) {
     let k = m.type + "|" + bits + "|" + (m.vertexColors ? 1 : 0) + (m.fog ? 1 : 0) + (m.flatShading ? 1 : 0) + (m.transparent ? 1 : 0) +
@@ -188,7 +241,8 @@
     return k;
   }
   function freshProgram(m, variant) {
-    if (sigLight !== lightSig) { sigSeen.clear(); sigLight = lightSig; }
+    let sigSeen = SIGS.get(lightSig);
+    if (!sigSeen) SIGS.set(lightSig, sigSeen = new Set());
     const k = progSig(m, variant);
     if (sigSeen.has(k)) return false;
     sigSeen.add(k);
@@ -720,7 +774,7 @@
     if (!LAZY) return null;
     if (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false) return null;
     if (!CBZ.scene) return null;
-    if (CBZ.isMobileDevice) return queue(CBZ.scene, { depth: true, limit: 6 });
+    if (CBZ.isMobileDevice) return queue(CBZ.scene, { depth: true, limit: CBZ.bootMeter && CBZ.bootMeter.active && CBZ.bootMeter.active() ? CARD_FLIGHT : 6 });
     const r = CBZ.renderer;
     return queue(CBZ.scene, { depth: true, async: !!(r && typeof r.compileAsync === "function") });
   };
@@ -762,6 +816,13 @@
         const ph = inPlay ? (asking ? "warm" : "draw") : playing || !everPlayed ? "boot" : "other";
         if (inPlay) everPlayed = true;
         LEDGER[ph]++;
+        OPEN.push(p);
+        /* IT STAYS FOR AS LONG AS THE PAGE DOES. three takes a program down with the
+           last material that wears it, and materials go with every parcel the
+           streamer frees; the walker, which asks once a kind, still believed it
+           was there, and the next parcel's was built by a draw. (One wearer more:
+           a few hundred programs is what a run holds anyway.) */
+        p.usedTimes++;
         const e = { p: p, ph: ph, frame: frameNo, t: Math.round(performance.now()), set: asking && pumpSet ? pumpSet.id : "",
           held: ph === "draw" && KHR && r.cbzDeferUnlinked === true && r.getRenderTarget() === null };
         if (stacks) {
@@ -971,11 +1032,13 @@
     const playing = !!(g && g.state === "playing");
     if (!playing) { PUMP.startAt = -1; PUMP.lit = false; if (r) r.cbzDeferUnlinked = false; return; }
     // NEVER WAIT FOR A LINK, from the third playing frame on: the first
-    // frames of a run draw complete, as they always have
+    // frames of a run draw complete, as they always have. Behind the card from
+    // the first: nobody sees what is missing, and the card stays until nothing is.
     // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
-    if (r) r.cbzDeferUnlinked = cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && playFrames > 2 && CBZ.shaderDeferHold !== true;
+    if (r) r.cbzDeferUnlinked = cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
     if (cfg.SHADER_WARM === false || cfg.RENDER_FRAMES === false || !r || typeof r.compile !== "function" || !r.isWebGLRenderer) return;
     if (warmed !== (g.mode || "?")) { PUMP.startAt = -1; return; }       // the world's own programs first
+    if (CBZ.cardUp) return;                                              // (the card waits for the world and its people, not for what may happen)
     if (PUMP.startAt < 0) PUMP.startAt = frameNo + START_FRAMES;
     if (frameNo < PUMP.startAt) return;
     adoptSets();
@@ -1038,8 +1101,10 @@
     const count = function () { try { return CBZ.cityCarTemplates ? CBZ.cityCarTemplates().length : 0; } catch (e) { return 0; } };
     const city = function () { return !!(CBZ.game && CBZ.game.mode === "city"); };
     const cars = function () { return city() && count() > 0; };
-    sets.push({ id: "car-bodies", order: 40, upload: false, ready: cars, live: count, make: from("cityCarTemplates") });
-    sets.push({ id: "car-pools", order: 41, upload: false, ready: cars, live: count, make: from("carInstancesWarmObjects") });
+    // (first of all sets: a car is before you two seconds into play, and the bodies came
+    // in the third, after the wounds and the rubble)
+    sets.push({ id: "car-bodies", order: 1, upload: false, ready: cars, live: count, make: from("cityCarTemplates") });
+    sets.push({ id: "car-pools", order: 2, upload: false, ready: cars, live: count, make: from("carInstancesWarmObjects") });
     sets.push({ id: "water-fx", order: 60, upload: false, ready: city, make: from("waterFxWarmObjects") });
     sets.push({ id: "fitout", order: 61, upload: false, ready: city, make: from("fitoutWarmObjects") });
     sets.push({ id: "phone-combat-extras", order: 62, upload: false, ready: city, make: function () {
