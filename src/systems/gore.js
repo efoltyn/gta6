@@ -6821,7 +6821,7 @@
       // generic cube), then sinks/shrinks away. Flag off → the ORIGINAL short
       // jail/survival limb life and no fade.
       const cityLimb = debrisLaw();
-      bits.push({
+      const bit = {
         m: fly, vx: dx * sp + (Math.random() - 0.5) * 1.5, vy: up, vz: dz * sp + (Math.random() - 0.5) * 1.5,
         kind: "gib", mat: null,
         sx: (Math.random() - 0.5) * 12, sy: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12,
@@ -6837,7 +6837,11 @@
         // the shrink reads right; vScale captures that base. City-only.
         fade: cityLimb, vScale: cityLimb ? fly.scale.clone() : null,
         life: cityLimb ? 14 + Math.random() * 6 : 9 + Math.random() * 5,
-      });
+      };
+      bits.push(bit);
+      // it is made of what everybody is made of, and is drawn with them
+      // (entities/pedinstance.js): on its own a leg was seven draw calls
+      if (fly !== realGib) limbRigs.push({ group: fly, dead: true, deadT: 9, get _ragActive() { return !bit.landed || (bit.fade && bit.life < 1.8); } });
       // the wound VENTS at the joint — a bright burst riding the part out.
       // Armed with the joint's real medium (see wetHere): under water that burst
       // becomes a bloom through spawnBit's redirect instead of ballistic drops.
@@ -6850,6 +6854,16 @@
     }
     return true;
   }
+
+  const limbRigs = CBZ.goreLimbs = [];
+  // the stump of a torn limb, alone and in a set, before the first one is torn
+  // (core/fxwarm.js, THE DECLARED WARM SETS)
+  let stumpL = null;
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "stumps", order: 9, keep: true,
+    ready: function () { return !!CBZ.scene && !!CBZ.pedInstanceStandIn; },
+    make: function () { if (!stumpL) { const m = new THREE.Mesh(stumpGeo(), stumpMat()); stumpL = [CBZ.pedInstanceStandIn(m), m]; } return stumpL; },
+  });
 
   function restoreRecord(r) {
     if (!r) return;

@@ -344,10 +344,18 @@
   /* A source's size WITHOUT reading .image: a lazy canvas texture
      (core/texfree.js) paints itself when .image is read, so a size question
      must not repaint it (its canvas would then live on with nobody to give it
-     back); it knows its size, and it is always a canvas. */
+     back); it knows its size, and it is always a canvas.
+     NOR IS A CANVAS THAT WAS GIVEN BACK 1x1 (texfree.js, _cbzFreed: its picture
+     is on the GPU, and what is left of it is one empty pixel). Read as that size
+     it was a picture that had changed: its place in the page was thrown away and
+     the empty pixel copied into another, and on a phone everybody who came after
+     with those eyes had two black holes and no eyebrows. It is the size it was;
+     its place in the page holds it still; and one that has no place is refused
+     there (nothing is left to copy) and draws from its own texture. */
   const _dims = { w: 0, h: 0, canvas: false };
   function srcDims(t) {
     if (t._cbzLazy && t._cbzLazyW > 0) { _dims.w = t._cbzLazyW; _dims.h = t._cbzLazyH; _dims.canvas = true; return _dims; }
+    if (t._cbzFreed && t._cbzW > 0) { _dims.w = t._cbzW; _dims.h = t._cbzH; _dims.canvas = true; return _dims; }
     const im = t.image;
     _dims.w = im ? im.width : 0; _dims.h = im ? im.height : 0; _dims.canvas = !!(im && typeof im.getContext === "function");
     return _dims;
@@ -733,7 +741,7 @@
     const R = CBZ.renderer;
     if (!R || !R.capabilities || !R.capabilities.isWebGL2 || !R.getContext || !gpuPagesOk()) return false;
     const im = t && t.image;
-    if (!im || im.width !== C.srcW || im.height !== C.srcH || typeof im.getContext !== "function") return false;
+    if (!im || im.width * im.height <= 1 || im.width !== C.srcW || im.height !== C.srcH || typeof im.getContext !== "function") return false;
     try {
       const c = im.getContext("2d");
       const a = c && c.getContextAttributes ? c.getContextAttributes() : null;
@@ -999,6 +1007,17 @@
 
   // ---- pooling policy ---------------------------------------------------
 
+  /* A WOUND IS A SHARED PIECE TOO (systems/wounds.js). A hole, its torn cloth and
+     the wet ring round it are three see-through scraps out of a dozen shapes and
+     a handful of materials, laid on in an order of their own (renderOrder); each
+     drew itself, so thirty people killed at once were a hundred draw calls. A set
+     of them is drawn in that same order, with that same material. The ones bent
+     round a limb are one of a kind, and draw themselves as before. */
+  function isWound(o) {
+    const m = o.material;
+    return !!o._baseGeo && o.geometry === o._baseGeo && m.depthWrite === false && m.vertexColors === true && !m.map;
+  }
+
   /* A part is poolable only if it is an ordinary opaque single-material
      mesh. Everything rejected here keeps drawing exactly as it does today
      (that is the point of a fallback: the worst case is the status quo). */
@@ -1010,7 +1029,7 @@
     if (o.userData && o.userData.pedInstSkip) return false;
     const g = o.geometry, m = o.material;
     if (!g || !m || Array.isArray(m)) return false;
-    if (m.visible === false || m.transparent === true) return false;
+    if (m.visible === false || (m.transparent === true && !isWound(o))) return false;
     if (g.morphAttributes && g.morphAttributes.position) return false;
     // A geometry carrying its OWN vertex colours poolS only when its material
     // already draws them (vertexColors:true): r128's color_vertex multiplies
@@ -1098,6 +1117,7 @@
      Everything else keeps the exact-geometry bucket ("G" + uuid). */
   function keyOf(o, L, ps) {
     const g = o.geometry, m = o.material;
+    if (m.transparent === true) return "W" + g.uuid + "|" + m.uuid + "|" + o.renderOrder;      // (its blending and its offset are the material's own)
     return (L ? (g._cbzUnit ? "U" + g._cbzUnit.geo.uuid : "B") : "G" + g.uuid) + "|" + m.type +
       "|" + (ps ? "P" + ps.page.id : m.map ? m.map.uuid : "-") +
       "|" + (m.emissive ? m.emissive.getHex() : 0) +
@@ -1108,7 +1128,7 @@
       "|" + (m.flatShading ? 1 : 0) + (m._cbzLook ? "L" : "") + "|" + (m.fog === false ? 0 : 1) +
       "|" + (m.depthWrite === false ? 0 : 1) +
       "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) +
-      "|" + (o.renderOrder | 0);
+      "|" + (o.renderOrder || 0);
   }
 
   // ---- pools ------------------------------------------------------------
@@ -1124,6 +1144,27 @@
     return poolRoot;
   }
 
+  // the material a set draws with: the part's own, white, tinted per instance
+  function setMaterial(src) {
+    const mat = src.clone();
+    if (mat.color) mat.color.setRGB(1, 1, 1);
+    mat.vertexColors = true;
+    mat._shared = false;              // ours alone; never handed to the caches
+    return mat;
+  }
+  /* WHAT A PART WILL LOOK LIKE TO THE DRIVER IN A SET, for whoever declares it
+     ahead of its first use (core/fxwarm.js warmSets): drawn in a set it is
+     another shader than drawn alone, and the first thirty people wounded in
+     one frame waited a fifth of a second for theirs. Made of what makePool
+     makes a set of, so the two are the same program. */
+  CBZ.pedInstanceStandIn = function (o) {
+    const L = boxLocal(o.geometry);
+    const im = new THREE.InstancedMesh(tintGeo(L ? (o.geometry._cbzUnit ? o.geometry._cbzUnit.geo : unitBox()) : o.geometry), setMaterial(o.material), 1);
+    im.setColorAt(0, WHITE);
+    im.castShadow = false; im.receiveShadow = !!o.receiveShadow; im.renderOrder = o.renderOrder || 0; im.frustumCulled = false;
+    im.name = "pedinst-stand-in";
+    return im;
+  };
   function makePool(o, key, L, ps) {
     if (pools.size >= MAX_POOLS) return null;
     const src = o.material;
@@ -1139,10 +1180,7 @@
        must carry a white one or every instance renders black. That is what
        tintGeo() above supplies, and it is the same fix city/crowd.js's
        tintUnit carries for the same reason. */
-    const mat = src.clone();
-    if (mat.color) mat.color.setRGB(1, 1, 1);
-    mat.vertexColors = true;
-    mat._shared = false;              // ours alone; never handed to the caches
+    const mat = setMaterial(src);
     // A box pool draws the SHARED unit cube; every other pool draws the
     // exact geometry its members carry. Both go through tintGeo so the
     // instance tint has a white attribute to multiply (see above).
@@ -1162,7 +1200,7 @@
       key: key, geo: geo, mat: mat, paged: !!ps, page: ps ? ps.page : null, uv: null, uDirty: false,
       box: !!L && !o.geometry._cbzUnit, unit: !!(L && o.geometry._cbzUnit),
       ownGeo: !L && geo !== o.geometry,      // a wrapper of this look's own (killPool frees it)
-      cast: wantCast, recv: !!o.receiveShadow, order: o.renderOrder | 0,
+      cast: wantCast, recv: !!o.receiveShadow, order: o.renderOrder || 0,
       mesh: null, cap: 0, next: 0, free: [],
       recs: [], mDirty: false, cDirty: false, live: 0, unparked: 0, idleAt: -1,
     };
@@ -1300,12 +1338,34 @@
 
   // ---- slot binding -----------------------------------------------------
 
+  /* THE SET A SHAPE AND A MATERIAL BELONG TO, remembered. The key is a hundred
+     letters put together from both, and thirty people wounded in one frame ask
+     for a few dozen of them five hundred times. (Not a garment out of a texture
+     page: its page is the key.) */
+  const known = new WeakMap();
+  // (whatever the key is made of, and the version three.js counts up when a
+  // material is changed in a way its shader must know about)
+  const SAME = ["version", "opacity", "emissiveIntensity", "roughness", "metalness", "alphaTest", "side", "flatShading", "_cbzLook", "fog", "depthWrite", "transparent"];
+  function setOf(o) {
+    const M = known.get(o.geometry), m = o.material, e = M && M.get(m), em = m.emissive;
+    if (!e || e.cast !== o.castShadow || e.recv !== o.receiveShadow || e.order !== o.renderOrder || e.unit !== o.geometry._cbzUnit ||
+        (em && (em.r !== e.er || em.g !== e.eg || em.b !== e.eb)) || pools.get(e.pool.key) !== e.pool) return null;
+    for (let i = 0; i < SAME.length; i++) if (e.same[i] !== m[SAME[i]]) return null;
+    return e.pool;
+  }
+  function know(o, pool) {
+    let M = known.get(o.geometry); if (!M) known.set(o.geometry, M = new WeakMap());
+    const m = o.material, em = m.emissive;
+    M.set(m, { pool: pool, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, unit: o.geometry._cbzUnit,
+      same: SAME.map(function (k) { return m[k]; }), er: em ? em.r : 0, eg: em ? em.g : 0, eb: em ? em.b : 0 });
+  }
   function bind(rig, o) {
     const L = boxLocal(o.geometry);
     const ps = pageable(o.material) ? slotFor(o.material.map) : null;
     if (ps === DEFER) return null;          // paged on a later frame (slotFor); the body draws itself meanwhile
-    const key = keyOf(o, L, ps);
-    let p = pools.get(key);
+    let p = o.material.map ? null : setOf(o);
+    const key = p ? p.key : keyOf(o, L, ps);
+    if (!p) { p = pools.get(key); if (p && !o.material.map) know(o, p); }
     if (!p) {
       p = makePool(o, key, L, ps);
       // Pool table full. Don't rebuild this mesh's key string every frame
@@ -1354,7 +1414,7 @@
 
   function park(rec) {
     if (rec.parked) return;
-    rec.parked = true;
+    rec.parked = true; rec.rig.qAt = -1;                 // (whatever a quick walk knew about him is off: walk him)
     const p = rec.pool;
     if (p && p.unparked > 0) p.unparked--;
     if (rec.slot >= 0 && p.mesh) { p.mesh.setMatrixAt(rec.slot, _park); p.mDirty = true; }
@@ -1365,7 +1425,7 @@
   function release(rec) {
     if (rec.dead) return;
     const p = rec.pool, r = rec.rig;
-    park(rec);
+    park(rec); r.qAt = -1;
     show(rec);
     if (rec.slot >= 0) { p.free.push(rec.slot); rec.slot = -1; }
     let last = p.recs.pop();
@@ -1403,12 +1463,124 @@
       // all if something skips updateMatrixWorld for non-rendering trees).
       o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
       o.matrixWorldNeedsUpdate = false;
+      // (on a light body the hole in a bent wound, and the tear round it, are a
+      // pixel inside its red ring, two draw calls apiece)
+      if (o._wrapGeo && o.renderOrder > 0.1) {
+        if (rig.light) { if (o.layers.mask === 1) o.layers.mask = HIDE_MASK; continue; }
+        if (o.layers.mask === HIDE_MASK) o.layers.mask = 1;
+      }
       if (o.isMesh) _parts.push(o);
+      if (rig.q) rig.q.push(o);
       const ch = o.children;
       for (let i = 0; i < ch.length; i++) st.push(ch[i]);
     }
     placeRig(rig);
+    if (rig.q) {
+      // (his parts came off the stack in the order the nodes did)
+      let k = 0; const N = rig.q, Q = rig.qr;
+      Q.length = N.length;
+      for (let i = 0; i < N.length; i++) Q[i] = N[i].isMesh ? _parts[k++] : undefined;
+      rig.qAt = rig.selfDrawn ? -1 : stamp;
+    }
   }
+  /* A MAN WALKING ALONG IS THE SAME MAN: seventeen joints of a body move, and
+     its other thirty nodes hang off them as they did a moment ago, in the same
+     clothes. Between full walks (every sixteenth frame, or at once when anything
+     of his is swapped: _tierN) only the joints are worked out again and the
+     world matrices run down the list the last walk left. The disaster crowd
+     only: whatever else may appear on a body between two
+     frames (a gun, a wound, a missing arm) is somebody else's. */
+  const QUICK = 16, QUICK_DEAD = 6;                           // (a body may be given a wound or a mark: he is looked over twice as often)
+  function jointsOf(ch) {
+    const P = ch.parts, L = ch.low || {}, S = new Set([ch.model, ch.body, ch.neck, ch._pelv]);
+    for (const k of ["la", "ra", "ll", "rl"]) { S.add(P[k]); S.add(L[k]); if (P[k] && P[k].userData.foot) S.add(P[k].userData.foot); }
+    return S;
+  }
+  /* WHAT MOVES AND WHAT RIDES. Of a person's fifty nodes seventeen are joints;
+     the rest sit on one of them as they were put. So the last full walk notes,
+     for every part drawn in a set, the joint it rides and where on it its
+     instance sits (the set's own stretch included), and a quick walk works the
+     joints out and writes each part from its joint, once. Whatever draws itself
+     (hair that bends, a head) still gets its own matrix.
+     THE PARTS' OWN matrixWorld ARE AS OLD AS THE LAST FULL WALK then: whoever is
+     about to read them asks CBZ.pedInstanceFresh(group) first (systems/
+     trauma.js, before anybody is wounded). */
+  const _rel = new THREE.Matrix4(), _down = [], _spare = [];
+  function riders(rig, ch) {
+    const N = rig.q, Q = rig.qr, J = rig.joints || (rig.joints = jointsOf(ch)), face = ch.faceRest && ch.faceRest.near && !ch.faceRest.mid;
+    const n = N.length, at = new Map(), moves = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { at.set(N[i], i); moves[i] = J.has(N[i]) || face || (N[i].isMesh && !Q[i]) ? 1 : 0; }
+    // (a plain group with a joint hanging in it is on the way to that joint)
+    for (let i = n - 1; i >= 0; i--) if (moves[i]) { const p = at.get(N[i].parent); if (p !== undefined) moves[p] = 1; }
+    const M = rig.mv || (rig.mv = []), P = rig.rd || (rig.rd = []), B = rig.rb || (rig.rb = []);
+    M.length = P.length = B.length = 0;
+    if (!rig.rel || rig.rel.length < n * 12) rig.rel = new Float32Array(n * 12 + 48);
+    const A = rig.rel;
+    // from a part down to its joint: the local matrices between them (the walk's
+    // order has every parent before its children)
+    _down.length = n;
+    for (let i = 0, k = 0, sp = 0; i < n; i++) {
+      const o = N[i], rec = Q[i];
+      if (moves[i]) { M.push(o); _down[i] = null; if (!rec) continue; }
+      else {
+        const p = at.get(o.parent), up = p === undefined ? null : _down[p];
+        _down[i] = up ? (_spare[sp] || (_spare[sp] = new THREE.Matrix4())).multiplyMatrices(up, o.matrix) : o.matrix;
+        if (up) sp++;
+        if (!rec) continue;
+      }
+      let b = o; if (!moves[i]) { b = o.parent; for (let q; b !== rig.group && ((q = at.get(b)) === undefined || !moves[q]);) b = b.parent; }
+      if (moves[i]) { if (rec.L) _rel.copy(rec.L); else _rel.identity(); }
+      else if (rec.L) _rel.multiplyMatrices(_down[i], rec.L); else _rel.copy(_down[i]);
+      const e = _rel.elements, q = k * 12;
+      A[q] = e[0]; A[q + 1] = e[1]; A[q + 2] = e[2]; A[q + 3] = e[4]; A[q + 4] = e[5]; A[q + 5] = e[6];
+      A[q + 6] = e[8]; A[q + 7] = e[9]; A[q + 8] = e[10]; A[q + 9] = e[12]; A[q + 10] = e[13]; A[q + 11] = e[14];
+      P.push(rec); B.push(b); k++;
+    }
+    seats(rig);
+    return true;
+  }
+  // his places in the sets (closeUp moves people up into the gaps: rig.moved)
+  function seats(rig) {
+    const P = rig.rd, L = rig.pools || (rig.pools = []);
+    if (!rig.seats || rig.seats.length < P.length) rig.seats = new Int32Array(P.length + 8);
+    L.length = P.length;
+    for (let i = 0; i < P.length; i++) { L[i] = P[i].pool; rig.seats[i] = P[i].slot; }
+    rig.moved = false;
+  }
+  function quickWalk(rig, ch) {
+    /* HE IS TOUCHED AS LITTLE AS CAN BE: a crowd is megabytes of nodes, and
+       fetching fifty of them a man, to find each as it was, cost three times
+       the sums. His joints, his numbers, his places in the sets; anything that
+       changes those puts qAt back and has him walked. */
+    if (rig.rideAt !== rig.qAt) { rig.rideAt = rig.qAt; rig.rides = riders(rig, ch); }
+    if (!rig.rides) return false;
+    const M = rig.mv, P = rig.pools, B = rig.rb, A = rig.rel;
+    if (rig.moved) seats(rig);
+    const S = rig.seats;
+    for (let i = 0; i < M.length; i++) if (M[i].visible === false) return false;
+    for (let i = 0; i < M.length; i++) {
+      const o = M[i];
+      if (o.matrixAutoUpdate) o.updateMatrix();
+      o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); o.matrixWorldNeedsUpdate = false;
+    }
+    for (let i = 0, q = 0; i < P.length; i++, q += 12) {
+      const w = B[i].matrixWorld.elements, p = P[i], a = p.mesh.instanceMatrix.array;
+      let k = S[i] << 4;
+      const w0 = w[0], w1 = w[1], w2 = w[2], w4 = w[4], w5 = w[5], w6 = w[6], w8 = w[8], w9 = w[9], w10 = w[10];
+      for (let c = 0; c < 4; c++, k += 4) {
+        const x = A[q + c * 3], y = A[q + c * 3 + 1], z = A[q + c * 3 + 2];
+        a[k] = w0 * x + w4 * y + w8 * z; a[k + 1] = w1 * x + w5 * y + w9 * z; a[k + 2] = w2 * x + w6 * y + w10 * z;
+      }
+      k -= 4; a[k] += w[12]; a[k + 1] += w[13]; a[k + 2] += w[14];
+      p.mDirty = true; p.live++;
+    }
+    rig.clean = stamp;
+    return true;
+  }
+  CBZ.pedInstanceFresh = function (g) {
+    const r = g && rigs.get(g), N = r && r.q;
+    if (N) for (let i = 0; i < N.length; i++) N[i].matrixWorld.multiplyMatrices(N[i].parent.matrixWorld, N[i].matrix);
+  };
 
   /* ---- A BODY IS DRAWN WHOLE, BY ONE MECHANISM, OR NOT BY THIS FILE ------
      Owner (2026-09-27): "some female characters (female security) have an
@@ -1515,11 +1687,13 @@
   let _pageHadDefers = false;
   function placeRig(rig) {
     let whole = true, stamped = 0;
+    rig.loose.length = 0;
     const rawMaps = [];
     for (let i = 0; i < _parts.length; i++) {
       const m0 = _parts[i] && _parts[i].material;
       rawMaps[i] = m0 && m0.map ? m0.map : null;
       const rec = claim(rig, _parts[i]);
+      if (rec === null) rig.loose.push(_parts[i]);        // draws itself, always (a head with a bending neck)
       _parts[i] = rec;                                    // the mesh is rec.mesh from here on
       if (rec === false) whole = false;                   // poolable, but no pool would take it
       else if (rec) { if (rec.rig === rig) stamped++; if (rec.slot < 0) whole = false; }
@@ -1582,13 +1756,13 @@
 
   function rigOf(g) {
     let r = rigs.get(g);
-    if (!r) { r = { group: g, recs: [], stamp: stamp, parked: false }; rigs.set(g, r); }
+    if (!r) { r = { group: g, recs: [], loose: [], stamp: stamp, parked: false }; rigs.set(g, r); }
     return r;
   }
 
   function parkRig(r) {
     if (r.parked) return;
-    r.parked = true;
+    r.parked = true; r.qAt = -1;
     for (let i = 0; i < r.recs.length; i++) park(r.recs[i]);
   }
 
@@ -1634,6 +1808,12 @@
       arr[off + 14] += dz;
       p.mDirty = true;
     }
+    // ..and the parts that draw themselves go with him: the render walk skips
+    // this subtree (it is ours this frame), so a head left out of the shift
+    // trailed its own body by a step
+    const loose = r.loose;
+    for (let i = 0; i < loose.length; i++) { const e = loose[i].matrixWorld.elements; e[12] += dx; e[13] += dy; e[14] += dz; }
+    const e = r.group.matrixWorld.elements; e[12] += dx; e[13] += dy; e[14] += dz;
   }
   function scan(list) {
     if (!list) return;
@@ -1670,10 +1850,11 @@
         let skipVis = false;
         if (_camFrOn) {
           _pedSph.center.set(gx, gy, gz); _pedSph.radius = 2.4;
-          if (!_camFr.intersectsSphere(_pedSph)) skipVis = true;
+          if (!_camFr.intersectsSphere(_pedSph) && !(_lensOn && _lensFr.intersectsSphere(_pedSph))) skipVis = true;
         }
         if (!skipVis && _occOn && CBZ.isSphereOccluded(gx, gy, gz, 1.85)) skipVis = true;
         if (skipVis) {
+          r.unseen = stamp;
           parkRig(r);
           if (_own) g._cbzMatrixOwnedFrame = _own;
           continue;
@@ -1683,10 +1864,12 @@
       // settled, hold its uploaded GPU instance matrices at 0.00 ms CPU cost
       // (re-verifying once every 32 frames or if moved/disturbed). Allows 100+
       // persistent corpses in a shootout room with zero per-frame CPU overhead.
-      if (a.dead && (a.deadT || 0) > 4.5 && !a._ragActive && !a._beingCarried && !a._dragged &&
+      // (or as soon as whoever laid him down says he is at rest: bodyfall.js, city/ragdoll.js)
+      const atRest = a.dead && !a._ragActive && ((a.deadT || 0) > 4.5 || (a._bf && a._bf.on && a._bf.asleep) || a._ragSlot != null);
+      if (atRest && !a._beingCarried && !a._dragged &&
           !r.parked && !isFresh && !r.selfDrawn && !a._npcAttached) {
         const gx = g.position.x, gy = g.position.y, gz = g.position.z, gry = g.rotation.y;
-        if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && ((stamp + g.id) & 31) !== 0) {
+        if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 31) !== 0) {
           r.skipStamp = stamp;
           if (_own) g._cbzMatrixOwnedFrame = _own;
           continue;
@@ -1697,7 +1880,24 @@
          ragdolling, or turning bodies also walk every single frame so distant
          runners NEVER freeze-teleport. Calm distant walkers (>64 m) skip at most
          every other limb-pose frame while translating their GPU slots smoothly. */
-      if (_stagger && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null) {
+      /* POSE HELD (entities/survivorbot.js poseStride): his mover says no
+         joint was written this frame, only his place. A move is a shift of the
+         slots he has; a turn is not, so a turning body is walked. */
+      const tierN = a.char ? a.char._tierN | 0 : 0;
+      // (his lean as well as his way: a man thrown over a street tumbles about
+      // his other two axes, and slid along he was drawn a frame behind himself)
+      const lean = g.rotation.x + 7.31 * g.rotation.z;
+      if (a._poseHeld && !r.parked && !isFresh && r._lwX != null && g.rotation.y === r._lwR && lean === r._lwL && r._tierN === tierN) {
+        const mx = g.position.x - r._lwX, my = g.position.y - r._lwY, mz = g.position.z - r._lwZ;
+        if (mx * mx + my * my + mz * mz > 1e-10) {
+          shiftRig(r, mx, my, mz);
+          r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
+        }
+        r.skipStamp = stamp;
+        if (_own) g._cbzMatrixOwnedFrame = _own;
+        continue;
+      }
+      if (_stagger && !a.dead && lean === r._lwL && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null && r._tierN === tierN) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
         const syncD2 = (CBZ.deviceClass === "phone" && _driving) ? (28 * 28) : FAR_SYNC_D2;
         if (dx * dx + dz * dz > syncD2 && ((stamp + g.id) & 1) !== 0) {
@@ -1725,8 +1925,13 @@
       g.matrixWorldNeedsUpdate = false;
       r.parked = false;
       const bt0 = isFresh ? performance.now() : 0;
-      walk(r, g);
-      r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y;
+      r.light = !!a.char && a.char._tierAt === 2;
+      const calm = a._poseHeld != null && a.char;
+      if (!(calm && r.q && r.qAt > 0 && stamp - r.qAt < (a.dead ? QUICK_DEAD : QUICK) && r._tierN === tierN && !isFresh && quickWalk(r, a.char))) {
+        if (calm) { r.q = r.q || []; r.qr = r.qr || []; r.q.length = 0; } else r.q = null;
+        walk(r, g);
+      }
+      r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y; r._lwL = lean; r._tierN = tierN;
       if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
       /* MATRIX AUTHORITY: walk() just composed a fresh, correct world matrix
          for every visible node of this rig — the render pass recomputing the
@@ -1809,6 +2014,37 @@
   const _camFr = new THREE.Frustum(), _camPM = new THREE.Matrix4();
   const _pedSph = new THREE.Sphere(), _pedV = new THREE.Vector3();
   let _camFrOn = false;
+  // the lens that took the last picture, when it was not the one cut for (a film
+  // camera, a scope, a tool): whoever it sees is in the next cut as well
+  const _lensFr = new THREE.Frustum(), _lensPM = new THREE.Matrix4();
+  let _lensOn = false, _lensAt = -9;
+  /* HOLES ARE CLOSED UP. A slot somebody left is used again by the next man, but
+     until there is one it is still sent to the GPU, a whole trunk or skull of
+     triangles shrunk to a point: a crowd that had all gone over to their light
+     bodies was drawing a third of its old ones as nothing. When enough of a
+     pool is holes, the men at its end move into them. */
+  function closeUp(p) {
+    const live = p.recs.length, holes = p.free;
+    if (!p.mesh || holes.length < 4 || holes.length * 6 < live) return;
+    const m = p.mesh.instanceMatrix.array, c = p.mesh.instanceColor && p.mesh.instanceColor.array, u = p.uv && p.uv.array;
+    let h = 0;
+    holes.sort((a, b) => a - b);
+    for (let i = 0; i < live; i++) {
+      const rec = p.recs[i], from = rec.slot;
+      if (from < live) continue;
+      const to = holes[h++];
+      if (to === undefined || to >= live) return;            // (a slot nobody accounts for: leave the pool as it is)
+      m.copyWithin(to * 16, from * 16, from * 16 + 16);
+      if (c) c.copyWithin(to * 3, from * 3, from * 3 + 3);
+      if (u) u.copyWithin(to * 4, from * 4, from * 4 + 4);
+      rec.slot = to; rec.rig.moved = true;
+    }
+    // (what is left over: a hole for everybody who has no slot, and the end of the pool, which is gone)
+    let n = 0;
+    for (; h < holes.length; h++) if (holes[h] < live) holes[n++] = holes[h];
+    holes.length = n; p.next = live;
+    p.mDirty = p.cDirty = p.uDirty = true;
+  }
   function uploadOrRetire(p, key) {
     if (!p.recs.length) {
       if (p.idleAt < 0) {
@@ -1820,6 +2056,7 @@
       return;
     }
     if (p.idleAt >= 0) p.idleAt = -1;
+    if (p.free.length) closeUp(p);
     uploadPool(p);
   }
   function uploadPool(p) {
@@ -1895,19 +2132,94 @@
     if (_camFrOn && !p.mesh.castShadow && p.bValid) {
       _pedV.set(p.bx, p.by, p.bz);
       _pedSph.set(_pedV, p.br);
-      wantVis = _camFr.intersectsSphere(_pedSph);
+      wantVis = _camFr.intersectsSphere(_pedSph) || (_lensOn && _lensFr.intersectsSphere(_pedSph));
     }
     if (p.mesh.visible !== wantVis) p.mesh.visible = wantVis;
   }
 
-  function tick() {
+  /* THE CAMERA THAT DRAWS. This pass parks every rig its camera cannot see, and
+     it runs once, off CBZ.camera, before the frame is drawn. A page that then
+     moves the lens (a film take, a photograph, two shots of one tick) drew the
+     world without the people the first camera had its back to. So the pass
+     remembers the view it cut for, and CBZ.pedInstanceView(camera), asked by
+     systems/facial.js from the scene's own before-render hook, cuts again when
+     the lens really drawing is somewhere else. The game's own frames never
+     are: same matrix, one compare. */
+  /* A PARKED BODY IS NOT THERE. Parking used to empty his instance slots and
+     nothing else. But a few parts of a person draw themselves (a head whose
+     neck bends, hair that follows it, hips) and any part that has only just
+     been shown has no slot yet; and the render walk leaves a parked body's
+     matrices alone because this pass owns them. So those parts were drawn
+     where he was LAST walked: a street of people thrown by a meteor left
+     their heads, hair and hips hanging in the air behind them
+     (wave3/looks/01-meteor-hit-floating-heads.jpg), and the same waited in
+     every game for anybody who left the picture fast. Now whatever this pass
+     parked is out of the scene for exactly the length of the draw: his root is
+     hidden in the before-render hook and shown again right after, so no part
+     of him, slotted or not, known or not, can be drawn without him. (visible
+     on a rig's ROOT and only inside render(): the parts' own flags, which the
+     games read, are never touched.) */
+  const _away = [];
+  let _hooked = null;
+  function comeBack() { for (let i = 0; i < _away.length; i++) _away[i].visible = true; _away.length = 0; }
+  function hookScene() {
+    const S = CBZ.scene;
+    if (!S || _hooked === S) return;
+    _hooked = S;
+    const before = S.onBeforeRender, after = S.onAfterRender;
+    S.onBeforeRender = function () {
+      if (before) before.apply(this, arguments);             // (systems/facial.js: the heads, and the cut for this camera)
+      if (_away.length) comeBack();
+      rigs.forEach(function (r) { if (r.parked && r.group.visible) { r.group.visible = false; _away.push(r.group); } });
+    };
+    S.onAfterRender = function () { comeBack(); if (after) after.apply(this, arguments); };
+  }
+  const _cutM = new THREE.Matrix4(), _cutP = new THREE.Matrix4();
+  let _cutFor = null, _cutOn = false;
+  CBZ.pedInstanceView = function (camera, force) {
+    if (!camera || !_cutOn || CBZ.CONFIG.PED_INSTANCED === false) return false;
+    const same = camera === _cutFor && _cutM.equals(camera.matrixWorld) && _cutP.equals(camera.projectionMatrix);
+    if (same && !force) return false;
+    if (!same) {
+      /* ANOTHER LENS THAN THE ONE CUT FOR. The crowd was cut again for it every
+         time, and everybody the game's camera had not in view was put away and
+         taken out again, each frame, for as long as a picture was taken by any
+         other. The next cut takes this lens in; this one is only made again if
+         somebody it left out is in the picture. */
+      _lensPM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _lensFr.setFromProjectionMatrix(_lensPM); _lensAt = stamp;
+      if (!force) {
+        let missing = false;
+        for (const r of rigs.values()) {
+          if (r.unseen !== stamp || !r.group) continue;
+          _pedSph.center.set(r.group.position.x, (r.group.position.y || 0) + 1, r.group.position.z); _pedSph.radius = 1.6;
+          if (_lensFr.intersectsSphere(_pedSph)) { missing = true; break; }
+        }
+        if (!missing) {
+          // (a set of parts the first camera had none of in view was left out whole)
+          pools.forEach(function (p) {
+            if (!p.mesh || p.mesh.visible || !(p.next > 0) || !p.bValid) return;
+            _pedSph.center.set(p.bx, p.by, p.bz); _pedSph.radius = p.br;
+            if (_lensFr.intersectsSphere(_pedSph)) p.mesh.visible = true;
+          });
+          return false;
+        }
+      }
+    }
+    tick(0, camera);
+    return true;
+  };
+  function tick(dt, lens) {
     if (CBZ.CONFIG.PED_INSTANCED === false) { if (armed || pools.size) teardown(); return; }
     if (!THREE.InstancedMesh || !CBZ.scene) return;      // headless → no-op
+    if (_away.length) comeBack();                        // (a draw that threw half way)
+    hookScene();
     const P = CBZ.player;
-    const _cam = CBZ.camera;
+    const _cam = lens || CBZ.camera;
     // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads
     // and hide the instanced ped root so zero ped pools submit during flight.
-    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220));
+    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220)) &&
+      !(CBZ.bots && CBZ.bots.length);             // a spectator over the island still has people under him
     if (_highAir) {
       if (poolRoot && poolRoot.visible) poolRoot.visible = false;
       return;
@@ -1937,16 +2249,19 @@
     // Build camera frustum & read software occlusion BEFORE scan() so off-screen
     // and skyscraper-occluded rigs skip 50-node matrix walks & GPU uploads on
     // THIS exact frame (and unpark instantaneously the frame they enter view).
-    const cam = CBZ.camera;
+    const cam = _cam;
+    _cutOn = false;
     if (cam && cam.projectionMatrix && cam.matrixWorldInverse) {
       cam.updateMatrixWorld();
+      _cutFor = cam; _cutM.copy(cam.matrixWorld); _cutP.copy(cam.projectionMatrix); _cutOn = true;
       _camPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       _camFr.setFromProjectionMatrix(_camPM);
       _camFrOn = true;
     } else {
       _camFrOn = false;
     }
-    _occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
+    _lensOn = !lens && stamp - _lensAt <= 2;
+    _occOn = !lens && !_lensOn && !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());   // (the occluders were drawn for the game's own camera)
     // the loop bumps CBZ._matrixOwnStamp once per frame; a stamp equal to it
     // is only ever good for THIS frame, so nothing here needs a teardown path
     _own = CBZ.CONFIG.PED_MATRIX_OWN !== false ? (CBZ._matrixOwnStamp || 0) : 0;
@@ -1959,7 +2274,13 @@
     } else {
       scan((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds);
       scan(CBZ.cityCops);
+      // the disaster crowd, the sharks' beach, the gun game: a hundred full
+      // rigs were ~2,900 draws, which is why half of them used to be mannequins
+      scan(CBZ.bots);
     }
+    // torn limbs (systems/gore.js), until it takes them away
+    const GL = CBZ.goreLimbs;
+    if (GL && GL.length) { for (let i = GL.length - 1; i >= 0; i--) if (!GL[i].group.parent) GL.splice(i, 1); scan(GL); }
     // Park anything the walk did not reach this frame (a severed limb, a
     // subtree someone hid, a rig that stopped drawing) and retire the rigs
     // that left the lists — a despawn/cull must vanish on the SAME frame,
@@ -2251,7 +2572,7 @@
       if (r.parked || r.selfDrawn) return;
       for (let i = 0; i < r.recs.length; i++) {
         const rec = r.recs[i];
-        if (rec.dead || rec.parked || rec.slot < 0 || rec.stamp !== stamp || !rec.pool.mesh) continue;
+        if (rec.dead || rec.parked || rec.slot < 0 || (rec.stamp !== stamp && r.clean !== stamp) || !rec.pool.mesh) continue;
         chain.length = 0;
         for (let o = rec.mesh; o && o !== r.group.parent; o = o.parent) chain.push(o);
         W.copy(r.group.parent ? r.group.parent.matrixWorld : I.identity());
@@ -2264,6 +2585,91 @@
       }
     });
     return { ok: bad === 0, instances: n, mismatched: bad, worst: worst };
+  };
+  /* WHAT THE CROWD IS DRAWN AS, RIGHT NOW. Read only: call it after a picture has
+     been taken (CBZ.renderFrame, or any frame of play).
+       CBZ.crowdAudit()        every number below
+     tier    full / middle head / light body / far head, of those in the picture
+     px      heads in device pixels and as big as they are to the eye
+     colour, shadow   draws and thousands of triangles by part: `sets` are the
+             instanced ones, `own` the parts that drew themselves
+     why     what kept a body out of the sets
+     ready   what the title screen makes beforehand */
+  CBZ.crowdAudit = function (list) {
+    const L = list || CBZ.bots || [], cam = CBZ.camera, R = CBZ.renderer, dom = R && R.domElement, sun = CBZ.sun;
+    const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
+    pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
+    const triOf = (g) => (g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3;
+    const shown = (o) => { for (let p = o; p; p = p.parent) if (p.visible === false) return false; return true; };
+    const sees = (o) => { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return fr.intersectsSphere(sp.copy(g.boundingSphere).applyMatrix4(o.matrixWorld)); };
+    const partOf = (ch, o) => {
+      if (o === ch.head) return "skull";
+      const P = ch.parts, l = P.ll && P.ll.userData, r = P.rl && P.rl.userData;
+      for (let p = o; p; p = p.parent) {
+        if (p === ch.neck) return o.userData.hairStyle ? "hair" : (o.name || "face").replace(/[0-9_.:-]+.*/, "") || "face";
+        if ((l && p === l.foot) || (r && p === r.foot)) return "foot";
+        if (/hand/i.test(p.name)) return "hand";
+        if (p === P.la || p === P.ra) return "arm"; if (p === P.ll || p === P.rl) return "leg";
+      }
+      return "trunk";
+    };
+    const out = { stamp: stamp, device: CBZ.deviceClass, level: CBZ.qualityLevel, canvas: dom ? dom.width + "x" + dom.height + " css " + dom.clientWidth + "x" + dom.clientHeight : "?",
+      fov: +(+cam.fov).toFixed(1), aspect: +(+cam.aspect).toFixed(3), sunShadow: !!(sun && sun.castShadow) && !!(R && R.shadowMap && R.shadowMap.enabled), shadowFrom: (CBZ.pedLOD || {}).shadow,
+      people: L.length, noBody: 0, dead: 0, inPicture: 0, tier: {}, dyingTier: {}, hands: {}, castsShadow: 0, measured: 0, px: null, eyePx: null,
+      colour: { people: { sets: 0, own: 0, kTris: 0 }, world: { draws: 0, kTris: 0 } }, shadow: { people: { sets: 0, own: 0, kTris: 0 }, world: { draws: 0, kTris: 0 } },
+      parts: {}, why: { fading: 0, parked: 0, fallback: 0, notYetBound: 0, drawsItself: 0 }, lensCut: _lensOn, ready: {} };
+    const px = [], eye = [], poolPart = new Map(), mine = new Set(), add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+    for (const b of L) {
+      const ch = b && b.char; if (b && b.dead) out.dead++;
+      if (!ch || !ch.group) { out.noBody++; continue; }
+      const r = rigs.get(ch.group), p = ch._pxAt != null ? ch._px : -1;
+      if (p >= 0) out.measured++;
+      if (b._pedFade) out.why.fading++; if (r && r.parked) out.why.parked++; if (r && r.selfDrawn) out.why.drawsItself++; if (!r || !r.recs.length) out.why.notYetBound++;
+      if (b._rigSlot && b._rigSlot.shadowOn) out.castsShadow++;
+      const inside = p > 0 && shown(ch.group);
+      if (inside) {
+        out.inPicture++; px.push(p); eye.push(CBZ.rigEyePx ? CBZ.rigEyePx(ch) : p);
+        const F = ch.faceRest, t = (ch._tierAt === 2 ? "light body" : "full body") + ", " + (!F ? "?" : !F.near ? "far head" : F.mid ? "middle head" : "real head");
+        add(b.dead ? out.dyingTier : out.tier, t, 1); add(out.hands, ch._handAt === 2 ? "light" : "full", 1);
+      }
+      ch.group.traverse(function (o) {
+        if (!o.isMesh) return; mine.add(o);
+        const n = partOf(ch, o), rec = o._pinst;
+        if (rec && !rec.parked && rec.slot >= 0) { if (!poolPart.has(rec.pool)) poolPart.set(rec.pool, {}); add(poolPart.get(rec.pool), n, 1); return; }
+        if (o.layers.mask === HIDE_MASK || (r && r.parked) || !shown(o)) return;
+        const P = out.parts[n] || (out.parts[n] = { sets: 0, own: 0, kTris: 0 }), t = triOf(o.geometry) / 1000;
+        if (sees(o)) { P.own++; P.kTris += t; out.colour.people.own++; out.colour.people.kTris += t; out.why.fallback++; }
+        if (out.sunShadow && o.castShadow) { out.shadow.people.own++; out.shadow.people.kTris += t; }
+      });
+    }
+    const sets = new Set();
+    pools.forEach(function (p) {
+      if (!p.mesh) return; sets.add(p.mesh);
+      if (!p.mesh.count || !shown(p.mesh)) return;
+      const by = Object.entries(poolPart.get(p) || { others: 1 }).sort((a, b) => b[1] - a[1])[0][0], t = triOf(p.mesh.geometry) * p.mesh.count / 1000;
+      const P = out.parts[by] || (out.parts[by] = { sets: 0, own: 0, kTris: 0 });
+      P.sets++; P.kTris += t; out.colour.people.sets++; out.colour.people.kTris += t;
+      if (out.sunShadow && p.mesh.castShadow) { out.shadow.people.sets++; out.shadow.people.kTris += t; }
+    });
+    const W = {};
+    CBZ.scene.traverse(function (o) {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.geometry || mine.has(o) || sets.has(o) || !o.layers.test(cam.layers) || !shown(o) || (o.isInstancedMesh && !o.count)) return;
+      const t = triOf(o.geometry) * (o.isInstancedMesh ? o.count : 1) / 1000;
+      if (o.frustumCulled === false || (o.isInstancedMesh && o.boundingSphere ? fr.intersectsSphere(sp.copy(o.boundingSphere).applyMatrix4(o.matrixWorld)) : sees(o))) {
+        out.colour.world.draws++; out.colour.world.kTris += t;
+        let n = o; while (n && !n.name) n = n.parent; const k = (n && n.name || o.type).replace(/[0-9.:_-]+$/, "").slice(0, 28); W[k] = W[k] || [0, 0]; W[k][0]++; W[k][1] += t;
+      }
+      if (out.sunShadow && o.castShadow) { out.shadow.world.draws++; out.shadow.world.kTris += t; }
+    });
+    out.worldTop = Object.entries(W).sort((a, b) => b[1][0] - a[1][0]).slice(0, 14).map((e) => e[0] + " " + e[1][0] + " draws " + Math.round(e[1][1]) + "k");
+    const span = (a) => { a.sort((x, y) => x - y); return a.length ? { far: +a[0].toFixed(1), middle: +a[a.length >> 1].toFixed(1), near: +a[a.length - 1].toFixed(1) } : null; };
+    out.px = span(px); out.eyePx = span(eye);
+    const G = CBZ.gait || {}, WK = G.shareWalks; let full = 0; if (WK) WK.forEach((t) => { if (t.full === true || (t.at && t.at.every(Boolean))) full++; });
+    out.ready = Object.assign({ walks: WK ? full + " whole of " + WK.size : "none" }, CBZ.crowdPrepared ? CBZ.crowdPrepared() : {});
+    const tidy = (o) => { for (const k in o) { if (typeof o[k] === "number") o[k] = +o[k].toFixed(1); else if (o[k] && typeof o[k] === "object" && !Array.isArray(o[k])) tidy(o[k]); } };
+    tidy(out.colour); tidy(out.shadow); tidy(out.parts);
+    out.renderer = R && R.info && R.info.render ? { calls: R.info.render.calls, kTris: Math.round(R.info.render.triangles / 1000) } : null;
+    return out;
   };
   CBZ.pedInstanceAudit = function () {
     let active = 0, capacity = 0, live = 0, boxPools = 0, unitPools = 0, blackPools = 0, pagedPools = 0;

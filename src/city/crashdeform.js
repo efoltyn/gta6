@@ -22,8 +22,11 @@
        ~7..28) — the least-recently-hit one is silently restored to pristine
        when one past the cap takes damage.
      • Consequences past thresholds: headlights smashed dark (material
-       pointer swap, pooled like the brake lights), hood hangs + sin-jitters
-       while driving then detaches as debris (crashfx chunk pool), struck-side
+       pointer swap, pooled like the brake lights), the HOOD (cut out of the
+       body by city/enginebay.js, with a real engine bay under it) buckles onto
+       its safety catch, then springs up on its hinge, then is torn off and
+       lies on the road (a rear engine's cover does the same from behind);
+       struck-side
        door sags open, a dropped bumper drags sparks, glasshouse frosts over,
        and one engine-damage nudge at heavy cumulative deformation.
      • Headless harness: any stub-renderer throw flips a dead flag and the
@@ -34,7 +37,7 @@
        and stretches the crater's footprint along that travel axis — a T-bone
        digs a long gouge down the side, a square head-on caves the whole nose,
        not a radially-symmetric dimple either way.
-     • Determinism: every random draw in this file (hood/door/bumper spring
+     • Determinism: every random draw in this file (lid/door/bumper spring
        angles+phase, bumper-tilt sign, spark timing) runs off a local seeded
        LCG — NEVER Math.random() — so replay/multiplayer-sync stays bit-exact.
      • Eviction/fade: the LRU cap no longer silently pristine-snaps the oldest
@@ -238,8 +241,8 @@
     const e = {
       car, meshes: null, heads: null, glass: null,
       front: 0, rear: 0, sideL: 0, sideR: 0, total: 0,
-      hood: null, door: null, bump: null,
-      lightsOut: false, frosted: false, hoodGone: false, nudged: false,
+      lids: null, hits: null, door: null, bump: null,
+      lightsOut: false, frosted: false, nudged: false,
       wheelPop: null, bendApplied: false, bendRotZ: 0, bendRotX: 0, bendScale: null,
       fading: false, fadeT: 0,
       // ---- aircraft-only state (unset for cars; costs one hidden-class slot) ----
@@ -281,13 +284,15 @@
     const fi = fading.indexOf(e);
     if (fi >= 0) fading.splice(fi, 1);
     e.fading = false;
-    removeFlap(e.hood); removeFlap(e.door); removeFlap(e.bump);
-    e.hood = e.door = e.bump = null;
+    removeFlap(e.door); removeFlap(e.bump);
+    e.door = e.bump = null;
+    dropLids(e, dropOnly);
     unpopWheel(e);
     unbendChassis(e);
     if (dropOnly) return;
     if (e.meshes) for (let m = 0; m < e.meshes.length; m++) {
       const r = e.meshes[m], mesh = r.mesh;
+      if (r.own) continue;                                // the lid and the bay went with dropLids
       try {
         if (r.orig) {
           // we deformed a clone of a SHARED geometry: hand the pristine
@@ -296,7 +301,8 @@
           mesh.geometry = r.orig;
         } else if (r.base && mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position) {
           const attr = mesh.geometry.attributes.position;
-          if (attr.array && attr.array.length === r.base.length) {
+          if (attr.array && attr.array.length !== r.base.length) continue;   // it is no longer the geometry we dented (a hood opened by hand, shut again)
+          if (attr.array) {
             attr.array.set(r.base);                       // memcpy back to rest
             attr.needsUpdate = true;
             if (mesh.geometry.computeVertexNormals) {
@@ -329,6 +335,8 @@
     // refits itself onto the new surface, so it must never be dented itself
     if (o.userData && o.userData.goreDecal) return;
     if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzCarPane || o.userData.carGlass)) return;
+    // the open lid and the engine bay are registered by adoptLid, with their own rest shape
+    if (o.userData && o.userData.engineBay) return;
     // seated people/corpses inside the cabin must never have their SkinnedMesh
     // bind vertices warped by car-panel denting
     if (isOccupantSubtree(o)) return;
@@ -338,6 +346,44 @@
     const ch = o.children;
     for (let i = 0; i < ch.length; i++) collect(ch[i], list);
   }
+  // this car's own copy of a shared panel, unpacked (clearCars/explodeCar may dispose it)
+  function panelCopy(geo) { const c = geo.clone(); c._shared = false; ensureFloatNormal(c); return c; }
+  /* A PANEL CAN ONLY BEND WHERE IT HAS CORNERS. The flat face of a nose or a
+     tail is a couple of dozen big triangles round its rim, so a hit in the
+     middle of it moved the grille, the plate and the lamps in and left the
+     painted face where it was, over them. Edges longer than L are halved (by
+     length alone, so two triangles that share an edge split it alike and no
+     crack opens), twice. */
+  const REFINE_L = 0.30;
+  function refine(geo) {
+    for (let pass = 0; pass < 2; pass++) {
+      const pos = geo.attributes.position; if (geo.index || !pos || pos.itemSize !== 3) return geo;
+      const p = pos.array, nT = (pos.count / 3) | 0, L2 = REFINE_L * REFINE_L, names = Object.keys(geo.attributes);
+      const len = function (a, b) { const x = p[a] - p[b], y = p[a + 1] - p[b + 1], z = p[a + 2] - p[b + 2]; return x * x + y * y + z * z > L2; };
+      const cut = new Uint8Array(nT); let more = 0;
+      for (let t = 0; t < nT; t++) {
+        const o = t * 9, m = (len(o, o + 3) ? 1 : 0) | (len(o + 3, o + 6) ? 2 : 0) | (len(o + 6, o) ? 4 : 0);
+        cut[t] = m; more += (m & 1) + (m >> 1 & 1) + (m >> 2);
+      }
+      if (!more || more > 6000) return geo;
+      const N = (nT + more) * 3, out = {};
+      for (const k of names) { const A = geo.attributes[k], S = A.itemSize, src = A.array, D = new src.constructor(N * S); let w = 0;
+        const put = function (a, b) { for (let c = 0; c < S; c++) D[w++] = b < 0 ? src[a * S + c] : (src[a * S + c] + src[b * S + c]) / 2; };
+        for (let t = 0; t < nT; t++) {
+          const i = t * 3, m = cut[t];
+          if (!m) { for (let c = 0; c < 3 * S; c++) D[w++] = src[i * S + c]; continue; }
+          // corners A B C, halves AB BC CA: fan them so every cut edge gets its middle
+          const a = [i, -1], b = [i + 1, -1], c = [i + 2, -1], ab = [i, i + 1], bc = [i + 1, i + 2], ca = [i + 2, i];
+          const T = m === 7 ? [a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca] : m === 1 ? [a, ab, c, ab, b, c] : m === 2 ? [b, bc, a, bc, c, a] : m === 4 ? [c, ca, b, ca, a, b]
+            : m === 3 ? [ab, b, bc, a, ab, bc, a, bc, c] : m === 6 ? [bc, c, ca, b, bc, ca, b, ca, a] : [ca, a, ab, c, ca, ab, c, ab, b];
+          for (const q of T) put(q[0], q[1]);
+        }
+        out[k] = new THREE.BufferAttribute(D, S, A.normalized); }
+      for (const k of names) geo.setAttribute(k, out[k]);
+    }
+    return geo;
+  }
+  CBZ.carPanelCopy = panelCopy;               // city/enginebay.js cuts a hood out of one
   function snapshot(e, root, budget) {
     if (budget == null) budget = OUTER_BUDGET;
     const list = [];
@@ -350,11 +396,10 @@
       if (geo._carLodSrc) { geo = geo._carLodSrc; mesh.geometry = geo; }
       if (geo._shared) {                      // box rig / [C]-cycle template cache
         orig = geo;
-        geo = geo.clone();
-        geo._shared = false;                  // per-car now: clearCars/explodeCar may dispose it
+        geo = panelCopy(geo);
+        if (mesh.material._bodyPaint || mesh.material._playerCarOwned) refine(geo);
         mesh.geometry = geo;
-      }
-      ensureFloatNormal(geo);
+      } else ensureFloatNormal(geo);
       // craters move verts up to the outer budget past the rest hull — widen the
       // cull sphere once so a deformed fender can't flicker out at screen edge
       let bsr = null;
@@ -574,6 +619,7 @@
     // (1) the paint is gone (skip seated occupants / skinned bodies inside cabin)
     (function charWalk(o) {
       if (isOccupantSubtree(o)) return;
+      if (o.isMesh && o.userData && o.userData.engineBay && o.name !== "hood_skin") return;   // the bay burns in its own colours (enginebay.js stage 3)
       const m = o.material;
       if (m && !Array.isArray(m) && !m._carCharred) {
         const cm = charMat(m);
@@ -595,14 +641,10 @@
       if (!o.userData || !o.userData.playerWheel) return;
       o.traverse(function (w) { if (w.material && !Array.isArray(w.material)) w.material = burntRimMat(); });
     });
-    // (3) the hood is somewhere else now. spawnHood is idempotent per entry
-    //     and detachHood hands it to crashfx's debris pool, so it tumbles off
-    //     the way any other piece of wreckage does.
-    if (!e.hoodGone) {
-      spawnHood(e, root, d);
-      const a = (car.heading || 0);
-      detachHood(e, car, Math.sin(a) * 0.6, Math.cos(a) * 0.6, 22);
-    }
+    // (3) the lid over the engine is somewhere else now, and what it covered
+    //     is burnt out: the hood, or the engine cover of a car that has its
+    //     engine behind the seats.
+    { const a = (car.heading || 0), EB = CBZ.engineBay; setLid(e, car, EB && EB.isRear(EB.kindOf(car)) ? "rear" : "front", 3, Math.sin(a) * 0.6, Math.cos(a) * 0.6, 22); }
     // (4) one corner is on the ground, and the frame is no longer straight.
     //     The tallies are forced past the file's own BEND_THRESHOLD rather
     //     than a new number being invented for wrecks.
@@ -614,7 +656,7 @@
     return true;
   };
 
-  // ---- hung panels: hood / door / bumper ---------------------------------
+  // ---- hung panels: door / bumper ----------------------------------------
   // ONE shared unit box (hinge at z=0, panel spanning +z); mesh.scale sizes it
   // per car, so 14 cars' worth of flaps cost one geometry total.
   function ensureFlapGeo() {
@@ -648,15 +690,138 @@
     root.add(pivot);
     return { pivot, mesh };
   }
-  function spawnHood(e, root, d) {
-    if (e.hood || e.hoodGone || !ensureFlapGeo()) return;
-    const paint = paintMatOf(root);
-    const f = spawnFlap(root, paint, 0, d.height * 0.55, d.length * 0.1,
-      d.width * 0.66, 0.05, d.length * 0.3);
-    f.base = -0.55 - rng() * 0.25;    // sprung open toward the windshield
-    f.ph = rng() * 6.28;
-    f.pivot.rotation.x = f.base;
-    e.hood = f;
+  /* ---- THE LIDS: the hood, and the engine cover of a rear-engined car -----
+     city/enginebay.js cuts the lid out of this car's own (dented) body, hangs
+     it on its hinge and builds what is under it. This keeps how far the crash
+     has got, and dents all of it with the body:
+       1 bent   buckled, resting on its safety catch, a hand's gap to look in by
+       2 up     the catch let go: it stands on its hinges (and blows off at speed)
+       3 gone   torn off; a loose panel on the road, the bay open to the sky
+     e.lids[end] = { st, H, ang, vel, tgt, ph, wind }. Out of the camera's reach
+     only `st` is written: nothing is cut or built until somebody can see it. */
+  const LID_NEAR2 = 75 * 75, LID_NAME = ["shut", "bent", "up", "gone"];
+  function setLid(e, car, end, want, dx, dz, energy) {
+    const EB = CBZ.engineBay;
+    if (!EB || !EB.has(car, end)) return;                  // no hood on this body: nothing pops
+    const F = EB.frameFor(car, end);
+    if (want === 2 && F.tilt) want = 1;                    // a tractor's hood tips over its bumper: into the wall it hit
+    const L = (e.lids || (e.lids = {}))[end] || (e.lids[end] = { st: 0, H: null, ang: 0, vel: 0, tgt: 0, ph: rng() * 6.28, lean: rng(), wind: 2.4 + rng() * 2.6, end: end });
+    if (want <= L.st || L.dead) return;
+    L.st = want;
+    /* THE CUT WAITS A FRAME. The frame of a crash already dents every panel,
+       breaks the glass and throws the sparks; the lid is cut on the next one
+       and the bay built on the one after (stepLid), before it has swung open. */
+    if (want === 3) {
+      // the car stops and the hood does not hold: up, back over the roof and off to one side
+      const h = car.heading || 0, back = 1.6 + energy * 0.05, side = (rng() < 0.5 ? -1 : 1) * (1.4 + rng() * 1.6);
+      L.fly = { x: (car.vx || 0) * 0.12 + dx * back + Math.cos(h) * side, y: 4 + energy * 0.06, z: (car.vz || 0) * 0.12 + dz * back - Math.sin(h) * side,
+        w: new THREE.Vector3((rng() - 0.5) * 6, (rng() - 0.5) * 4, (rng() - 0.5) * 6) };
+    }
+    L.stale = true;
+  }
+  // cut it, dent what is new as the body was dented, buckle it, let it go
+  function showLid(e, L) {
+    const EB = CBZ.engineBay, car = e.car, F = EB.frameFor(car, L.end);
+    let H = L.H;
+    if (!H) {
+      const had = EB.get(car, L.end);
+      H = L.H = EB.open(car, L.end, { recs: e.meshes, own: panelCopy, later: true });
+      if (!H) { L.dead = true; return; }
+      if (had && had.lid) EB.angle(had, 0);
+      H.onFresh = function () { adoptLid(e, H); };
+      if (H.hitN == null) H.hitN = e.hitN || 0;
+      adoptLid(e, H);
+      if (!F.box) buckle(H, F, L.st >= 2 ? 0.055 : 0.04);
+      if (had && had.hold) EB.angle(had, F.open * had.hold);
+    }
+    H.crash = LID_NAME[L.st];
+    L.tgt = L.st >= 2 ? F.open * (0.90 + 0.10 * L.lean) : F.latch;
+    L.stale = L.st === 3 && !H.gone && H.stage < 0;          // the bay first: nobody is to see an empty hole
+    if (L.stale) return;
+    if (L.st === 3 && !H.gone) { const f = L.fly || { x: 0, y: 1, z: 0 }; EB.lose(H, f.x, f.y, f.z, f.w); prune(e); }
+  }
+  // the lid folds along the crease a hood is made to fold at
+  function buckle(H, F, amt) {
+    const a = F.z0 - F.hinge.z, b = F.z1 - F.hinge.z;
+    for (let i = 0; i < H.recs.length; i++) {
+      const r = H.recs[i]; if (r.mesh.parent !== H.lid) continue;
+      const P = r.mesh.geometry.attributes.position, A = P.array, B = r.base;
+      for (let o = 0; o < B.length; o += 3) {
+        const v = (B[o + 2] - a) / (b - a), t = v < 0.56 ? v / 0.56 : (1 - v) / 0.44, y = amt * Math.max(0, Math.min(1, t));
+        A[o + 1] += y; B[o + 1] += y;
+      }
+      P.needsUpdate = true; if (!r.keepN) panelNormals(r.mesh.geometry, null, null);
+      r.mesh.geometry.computeBoundingSphere();
+    }
+  }
+  function prune(e) { if (e.meshes) e.meshes = e.meshes.filter(function (r) { return !r.own || !!r.mesh.parent; }); }
+  // the lid's and the bay's meshes join the dent ledger; new ones take every hit so far
+  function adoptLid(e, H) {
+    if (!e.meshes) return;
+    prune(e);
+    const fresh = [];
+    for (let i = 0; i < H.recs.length; i++) { const r = H.recs[i]; if (e.meshes.indexOf(r) < 0) e.meshes.push(r); if (r.fresh) { r.fresh = false; fresh.push(r); } }
+    if (!fresh.length || !e.hits || !e.hits.length || !ensureScratch()) return;
+    const keep = H.lid ? H.ang : 0;
+    if (H.lid && keep) CBZ.engineBay.angle(H, 0);
+    replay(e, fresh, 0);
+    if (H.lid && keep) CBZ.engineBay.angle(H, keep);
+  }
+  // give these meshes every hit the car has taken since hit number `since`
+  function replay(e, recs, since) {
+    const grp = e.car.group;
+    grp.updateWorldMatrix(true, true);
+    const M = grp.matrixWorld, p = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3();
+    for (let i = 0; i < e.hits.length; i++) {
+      const h = e.hits[i]; if (h.i <= since) continue;
+      p.copy(h.p).applyMatrix4(M); n.copy(h.n).transformDirection(M); t.copy(h.t); if (t.lengthSq() > 0) t.transformDirection(M);
+      carveMeshes({ meshes: recs }, p, n.x, n.y, n.z, t.x, t.y, t.z, h.st, h.sq, h.R, h.amp, h.cz, h.cy, OUTER_BUDGET, CABIN_BUDGET);
+    }
+  }
+  /* A HOOD OPENED BY HAND ON A DENTED CAR (CBZ.carHoodPose: a shop). The cut
+     must be made in this ledger's copy of the body, and a body whose hood was
+     cut or put back while it is in the ledger keeps its dents. */
+  function ledgerOf(car) { for (let i = 0; i < damaged.length; i++) if (damaged[i].car === car) return damaged[i].meshes ? damaged[i] : null; return null; }
+  CBZ.carDents = {
+    recs: function (car) { const e = ledgerOf(car); return e ? e.meshes : null; },
+    opened: function (car, H) { const e = ledgerOf(car); H.hitN = e ? e.hitN || 0 : 0; if (e) { H.onFresh = function () { adoptLid(e, H); }; adoptLid(e, H); } },
+    closed: function (car, H) {
+      const e = ledgerOf(car); if (!e) return;
+      prune(e);
+      for (let i = 0; i < H.cuts.length; i++) {
+        const c = H.cuts[i], r = e.meshes.find(function (q) { return q.mesh === c.mesh; }); if (!r) continue;
+        if (!c.rec) { const g0 = c.mesh.geometry, g = panelCopy(g0); r.orig = g0._shared ? g0 : null; c.mesh.geometry = g; r.base = new Float32Array(g.attributes.position.array); }
+        if (e.hits && ensureScratch()) replay(e, [r], c.rec ? H.hitN : 0);
+      }
+    },
+  };
+  function dropLids(e, dropOnly) {
+    if (!e.lids) return;
+    for (const end in e.lids) { const L = e.lids[end]; if (L.H) { L.H.onFresh = null; L.H.crash = null; } if (L.H || !dropOnly) CBZ.engineBay.close(e.car, end, dropOnly); }
+    e.lids = null;
+  }
+  function stepLid(e, L, dt, sp) {
+    const EB = CBZ.engineBay, H = L.H;
+    if (!H || L.stale) {
+      if (L.dead || camDist2(e) >= LID_NEAR2) return;
+      // (a body the cutter cannot read keeps its hood shut: it must not take the dents down with it)
+      try { showLid(e, L); } catch (err) { L.dead = true; EB.failed = String(err && err.stack || err).slice(0, 400); }
+      return;
+    }
+    if (H.gone || !H.lid) return;
+    const F = H.F;
+    if (H.hold != null) { L.ang = F.open * H.hold; L.vel = 0; EB.angle(H, L.ang); return; }              // somebody is holding it (a shop)
+    let tgt = L.tgt;
+    if (L.st === 2 && F.dir > 0) {
+      // air under it: pushed back against its hinges, shaking; long enough and it goes
+      tgt += Math.min(0.30, sp * 0.012) + Math.sin(wob * 21 + L.ph) * Math.min(0.10, sp * 0.006);
+      if (sp > 17) { L.wind -= dt * (sp - 14) / 8; if (L.wind <= 0) { L.st = 3; H.crash = "gone"; const h = e.car.heading || 0; EB.lose(H, Math.sin(h) * sp * 0.35, 5.5, Math.cos(h) * sp * 0.35, new THREE.Vector3(-7, 1.2, 1.6)); prune(e); return; } }
+    } else if (sp > 3) tgt += (0.5 + 0.5 * Math.sin(wob * 17 + L.ph)) * Math.min(0.022, sp * 0.0012);     // it rattles on the catch
+    if (Math.abs(tgt - L.ang) < 0.0004 && Math.abs(L.vel) < 0.001) return;                                  // at rest
+    const h = Math.min(0.033, dt);
+    L.vel += ((tgt - L.ang) * 120 - L.vel * 11) * h; L.ang += L.vel * h;
+    if (L.ang < 0) { L.ang = 0; L.vel *= -0.25; }
+    EB.angle(H, L.ang);
   }
   function spawnDoor(e, root, d, side) {
     if (e.door || !ensureFlapGeo()) return;
@@ -686,6 +851,11 @@
   function spawnBumper(e, root, d, sgn) {
     if (e.bump || !ensureFlapGeo()) return;
     const tilt = (rng() < 0.5 ? 1 : -1) * (0.38 + rng() * 0.14);
+    /* A LOFTED BODY WEARS ITS OWN BUMPER, crushed with the rest of it: the
+       black slab hung in front of it was a second one. Its low corner still
+       drags and throws sparks. (Taking the real cover off is the hood's cutter,
+       CBZ.engineBay, pointed at the fascia.) */
+    if (root.userData && root.userData.loftBody) { e.bump = { pivot: null, cx: (tilt > 0 ? -1 : 1) * d.width * 0.40, cz: sgn * (d.length * 0.5 - 0.05), sparkT: 0 }; return; }
     const f = spawnFlap(root, bumperMat, 0, 0.4, sgn * (d.length * 0.5 + 0.04),
       d.width * 0.85, 0.09, 0.2);
     f.pivot.rotation.z = tilt;
@@ -695,24 +865,6 @@
     f.sparkT = 0;
     e.bump = f;
   }
-  function detachHood(e, car, dx, dz, energy) {
-    const f = e.hood; if (!f) return;
-    e.hood = null; e.hoodGone = true;
-    try {
-      f.pivot.updateWorldMatrix(true, true);    // it may have spawned THIS impact
-      f.mesh.getWorldPosition(_wp);
-      f.mesh.getWorldQuaternion(_wq);
-      f.pivot.remove(f.mesh);
-      removeFlap(f);
-      f.mesh.position.copy(_wp);
-      f.mesh.quaternion.copy(_wq);
-      if (CBZ.cityDebrisAdopt) {
-        // the hood tumbles off like any other piece of wreckage (crashfx pool)
-        CBZ.cityDebrisAdopt(f.mesh, (car.vx || 0) * 0.7 + dx * 2.5, 4 + energy * 0.08, (car.vz || 0) * 0.7 + dz * 2.5);
-      }
-    } catch (err) { removeFlap(f); }
-  }
-
   // ---- consequence-ladder addition: a POPPED / LEANING WHEEL at high
   // front/rear cumulative damage. Reuses the same playerWheels tagging
   // playercars.js/vehicles.js already hang off the visual root (the flat-tire
@@ -859,7 +1011,8 @@
   function carveMeshes(e, point, wdx, wdy, wdz, tanX, tanY, tanZ, stretch, squash,
                        R, amp, cabinZ, cabinY, outerBudget, cabinBudget) {
     for (let m = 0; m < e.meshes.length; m++) {
-      const rec = e.meshes[m], mesh = rec.mesh, geo = mesh.geometry;
+      const rec = e.meshes[m], mesh = rec.mesh;
+      let geo = mesh.geometry;
       if (!geo || !geo.attributes || !geo.attributes.position) continue;
       _inv.copy(mesh.matrixWorld).invert();
       _pt.set(point.x, point.y, point.z).applyMatrix4(_inv);
@@ -871,6 +1024,8 @@
         const bd = _pt.distanceTo(bs.center);
         if (bd > Rmax + bs.radius) continue;       // crater can't reach this bucket
       }
+      // an engine bay is one geometry for every such car until it is dented
+      if (rec.shared && geo === rec.shared) { geo = mesh.geometry = geo.clone(); geo._shared = false; }
       _dir.set(wdx, wdy, wdz).transformDirection(_inv);
       const lx = _dir.x, ly = _dir.y, lz = _dir.z;
       // tangent axis into the SAME local space as the panel verts (mesh-local,
@@ -909,12 +1064,29 @@
       }
       if (moved) {
         attr.needsUpdate = true;
-        if (geo.computeVertexNormals) {
-          ensureFloatNormal(geo);
-          geo.computeVertexNormals();
-        }
+        if (!rec.keepN) panelNormals(geo, pos, base);
       }
     }
+  }
+  /* ONLY THE METAL THAT MOVED IS RELIT. A body's triangles share no vertices,
+     so computeVertexNormals gave every one of them its own flat normal: one
+     scrape on a wing and the whole car, roof to boot, turned into facets. A
+     triangle none of whose corners moved keeps its smooth shading; a crumpled
+     one takes the normal it has now. (No pos/base: all of it.) */
+  function panelNormals(geo, pos, base) {
+    ensureFloatNormal(geo);
+    const nA = geo.attributes.normal;
+    if (geo.index || !nA) { if (geo.computeVertexNormals) geo.computeVertexNormals(); return; }
+    const p = geo.attributes.position.array, n = nA.array;
+    for (let o = 0; o + 8 < p.length; o += 9) {
+      if (pos) { let k = 0; for (; k < 9; k++) { const q = p[o + k] - base[o + k]; if (q > 0.004 || q < -0.004) break; } if (k === 9) continue; }
+      const ux = p[o + 3] - p[o], uy = p[o + 4] - p[o + 1], uz = p[o + 5] - p[o + 2], vx = p[o + 6] - p[o], vy = p[o + 7] - p[o + 1], vz = p[o + 8] - p[o + 2];
+      let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.sqrt(x * x + y * y + z * z);
+      if (l < 1e-12) continue;
+      x /= l; y /= l; z /= l;
+      for (let k = 0; k < 9; k += 3) { n[o + k] = x; n[o + k + 1] = y; n[o + k + 2] = z; }
+    }
+    nA.needsUpdate = true;
   }
 
   function impact(car, grp, point, dir, energy, opts) {
@@ -961,6 +1133,10 @@
 
     // ---- classify the hit in GROUP space + run the consequence ladder ----
     _gInv.copy(grp.matrixWorld).invert();
+    // remembered in the car's own frame: a bay built later takes the same dents
+    { const H = e.hits || (e.hits = []); if (H.length >= 12) H.shift();
+      H.push({ i: (e.hitN = (e.hitN || 0) + 1), p: new THREE.Vector3(point.x, point.y, point.z).applyMatrix4(_gInv), n: new THREE.Vector3(wdx, wdy, wdz).transformDirection(_gInv),
+        t: glance > 0 ? new THREE.Vector3(tanX, tanY, tanZ).transformDirection(_gInv) : new THREE.Vector3(), st: stretch, sq: squash, R: R, amp: amp, cz: cabinZ, cy: cabinY }); }
     _gp.set(point.x, point.y, point.z).applyMatrix4(_gInv);
     const frac = amp / OUTER_BUDGET;
     let fwdKick = 0;
@@ -970,11 +1146,10 @@
     else e.sideL = Math.min(2, e.sideL + frac);
     e.total += frac;
 
-    if (e.front > 0.5) {
-      killHeadlights(e);                                     // night reads: the stare goes dark
-      if (!e.hoodGone) spawnHood(e, root, d);
-    }
-    if (fwdKick && e.hood && (e.front >= 1.5 || energy >= 26)) detachHood(e, car, dir.x || 0, dir.z || 0, energy);
+    if (e.front > 0.5) killHeadlights(e);                    // night reads: the stare goes dark
+    const ballistic = !!(opts && opts.r && opts.r < 0.5);     // a round or a knee dents a hood, it does not spring it
+    if (fwdKick && !ballistic && e.front > 0.3) setLid(e, car, "front", e.front >= 1.5 || energy >= 30 ? 3 : e.front >= 0.62 ? 2 : 1, dir.x || 0, dir.z || 0, energy);
+    if (_gp.z < -d.length * 0.18 && !ballistic && e.rear > 0.4) setLid(e, car, "rear", e.rear >= 1.6 || energy >= 34 ? 3 : e.rear >= 0.8 ? 2 : 1, dir.x || 0, dir.z || 0, energy);
     if (e.sideR > 0.55) spawnDoor(e, root, d, 1);
     else if (e.sideL > 0.55) spawnDoor(e, root, d, -1);
     if (e.front > 0.65) spawnBumper(e, root, d, 1);
@@ -2105,6 +2280,7 @@
   CBZ.cityCarDeformReset = function () {
     for (let i = damaged.length - 1; i >= 0; i--) release(damaged[i], true);
     damaged.length = 0;
+    if (CBZ.engineBay) CBZ.engineBay.poolsReset();
   };
 
   // step one car's fade-back-to-pristine over FADE_T: lerps every deformed
@@ -2121,14 +2297,15 @@
     if (e.meshes) for (let m = 0; m < e.meshes.length; m++) {
       const r = e.meshes[m], mesh = r.mesh, geo = mesh.geometry;
       if (!geo || !geo.attributes || !geo.attributes.position || !r.base) continue;
+      if (r.shared && geo === r.shared) continue;           // a bay nobody dented is everybody's
       const attr = geo.attributes.position, pos = attr.array, base = r.base;
       if (pos.length !== base.length) continue;
       for (let i = 0; i < pos.length; i++) pos[i] = base[i] + (pos[i] - base[i]) * keep;
       attr.needsUpdate = true;
     }
-    if (e.hood) e.hood.pivot.rotation.x = e.hood.base * keep;
+    if (e.lids) for (const end in e.lids) { const L = e.lids[end]; if (L.H && L.H.lid) CBZ.engineBay.angle(L.H, L.ang * keep); }
     if (e.door) setDoorSag(e.door, 0.55 * keep);
-    if (e.bump) e.bump.pivot.rotation.z *= keep;
+    if (e.bump && e.bump.pivot) e.bump.pivot.rotation.z *= keep;
     if (e.wheelPop && e.wheelPop.w) {
       const wp = e.wheelPop, w = wp.w;
       w.rotation.z = wp.baseRotZ + (wp.lean) * keep;
@@ -2155,11 +2332,18 @@
   // ---- the only per-frame work: flap sway + bumper-drag sparks + fades -----
   // ≤14 entries, numbers only; sparks throttle per car and gate on camera range.
   let wob = 0;
+  function nearLeak(car) {
+    const c = CBZ.camera && CBZ.camera.position, p = car.pos; if (!c || !p) return false;
+    const dx = p.x - c.x, dz = p.z - c.z; return dx * dx + dz * dz < 60 * 60;
+  }
   const _sparkPos = { x: 0, y: 0.12, z: 0 }, _sparkUp = { x: 0, y: 1, z: 0 };
   CBZ.onUpdate(37.9, function (dt) {
     // every vehicle world (config.js CBZ.VEHICLE_MODES): the island's cars dent too
     const vw = !g || (CBZ.vehicleModeOn ? CBZ.vehicleModeOn(g.mode) : g.mode === "city");
-    if (dead || !damaged.length || !vw) return;
+    if (dead || !vw) return;
+    const EB = CBZ.engineBay;
+    if (EB) EB.tick(dt, nearLeak);
+    if (!damaged.length) return;
     wob += dt;
     // drain any fading entries first
     if (fading.length) for (let i = fading.length - 1; i >= 0; i--) {
@@ -2172,9 +2356,11 @@
       if (e.fading) continue;            // mid-fade entries are driven by stepFade above only
       if (entGone(e)) { release(e, true); continue; }
       if (e.air) { stepAirBurn(e, dt, cam); continue; }   // airframes have no flaps/bumper
-      if (!e.hood && !e.door && !e.bump) continue;
       const sp = Math.abs(car.v || 0);
-      if (e.hood) e.hood.pivot.rotation.x = e.hood.base + Math.sin(wob * 21 + e.hood.ph) * Math.min(0.13, sp * 0.012);
+      if (e.lids) for (const end in e.lids) stepLid(e, e.lids[end], dt, sp);
+      // a split radiator steams with the hood shut too (an open one is tick's)
+      if (EB && car.engineHp < 85 && !EB.get(car, "front")) EB.leak(car, dt, nearLeak(car));
+      if (!e.door && !e.bump) continue;
       if (e.door) setDoorSag(e.door, 0.55 + Math.sin(wob * 5.5 + e.door.ph) * Math.min(0.2, 0.04 + sp * 0.014));
       if (e.bump && sp > 4 && cam) {
         e.bump.sparkT -= dt;

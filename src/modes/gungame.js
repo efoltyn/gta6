@@ -429,7 +429,7 @@
   // cargo in muted colours, some in a plate carrier and a helmet. (The old
   // roster wore fourteen candy colours and read as a toy box.)
   const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xf2cbb0, 0x9c6b47];
-  const HAIR = [0x2a2018, 0x4a3526, 0x101820, 0x6d655c, 0x7a4a2e, 0x1c1c1c, 0x3b2a1d];
+  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0x6d655c, 0x7a4a2e, 0x1c1c1c, 0x3b2a1d];
   const TOPS = [0x4b5320, 0x6b5b3e, 0x2f3236, 0x1f2a3a, 0x7d6f52, 0x55595e, 0x5a2a2a, 0x2b3b36, 0x3d3a34, 0x6e7069, 0x28303f, 0x4a4436];
   const LEGS = [0x2e3b52, 0x1e1f22, 0x5f5543, 0x3f4a2a, 0x46494e, 0x33302b, 0x243049];
   const FIRST = ["Liam", "Mia", "Noah", "Ava", "Kai", "Zoe", "Leo", "Ivy", "Max", "Ada",
@@ -920,12 +920,11 @@
     const melee = cause === "melee" || cause === "fists";
     const weapon = melee ? (byBot && rungAt(byBot.rung).melee ? "fists" : "gun butt") : (cause || "gunfire");
     gg.killer = byBot ? { name: byBot.name, weapon: weapon, bot: byBot } : null;
+    // a shot man falls, he is not launched (it was 4 to 6 m/s straight up): the
+    // one collapse, along the round (systems/physics.js, bodyfall.js)
     const a = byBot ? Math.atan2(CBZ.player.pos.z - byBot.pos.z, CBZ.player.pos.x - byBot.pos.x) : rand() * 6.28;
-    CBZ.player._death = {
-      vx: Math.cos(a) * (2.5 + rand() * 2), vz: Math.sin(a) * (2.5 + rand() * 2),
-      vy: 4 + rand() * 2, spin: (rand() * 2 - 1) * 5, spin2: (rand() * 2 - 1) * 4,
-      t: 0, landed: false, seed: rand() * 6.28,
-    };
+    CBZ.player._death = { vx: 0, vz: 0, vy: 0, t: 0, landed: false, seed: rand() * 6.28,
+      dir: { x: Math.cos(a), z: Math.sin(a) }, cause: melee ? "beaten" : "shot", fall: melee ? {} : { cal: 1 } };
     if (CBZ.player._phys) { CBZ.player._phys.air = false; CBZ.player._phys.down = 0; CBZ.player._phys.kx = CBZ.player._phys.kz = 0; }
     if (CBZ.fpsApplyView) CBZ.fpsApplyView(false);   // the death cam takes the lens
     // your gun leaves your hand too, and lies where you fell (fpsmode's shared drop)
