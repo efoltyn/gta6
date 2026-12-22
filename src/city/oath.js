@@ -69,7 +69,7 @@
     const S = CBZ.presidentStaff, id = CBZ.officials && CBZ.officials.identityOf ? safe(function () { return CBZ.officials.identityOf(who.sid); }) : null;
     // (now, before the office sends its people home: president_staff.js)
     const b = S && S.give ? safe(function () { return S.give("vp", who.sid); }) : null;
-    W = { who: { name: who.name, sid: who.sid, gender: (b && b.gender) || (id && id.gender) || "m" }, why: because || null, t: 0, calm: 0, phase: "wait", P: { man: live(b) ? b : null }, book: null, k: 0, said: 0 };
+    W = { who: { name: who.name, sid: who.sid, gender: (b && b.gender) || (id && id.gender) || "m" }, why: because || null, t: 0, calm: 0, phase: "wait", retry: [], P: { man: live(b) ? b : null }, book: null, k: 0, said: 0 };
     if (W.P.man) { const p = W.P.man; p.staffPost = { x: p.pos.x, z: p.pos.z, face: p.group.rotation.y }; p.controlled = false; }
     return true;
   }
@@ -87,11 +87,30 @@
   }
 
   // ---- they come out ------------------------------------------------------------------
-  function send(key, p, at) {
+  /* HE IS THERE WHEN HE IS THERE. A walk that ends is not an arrival: in the real
+     house the Vice President came out of the West Wing's own door, found no straight
+     way to the court, stood on its step, and swore his oath 50 m from the book. From
+     another building he goes the way into the big house, which is known, and turns
+     off to the court at its front steps. */
+  function way(p, to, at) {
+    const O = office(); if (!O || !O.houseOf || !O.houseRoute) return null;
+    const mine = O.houseOf(p.pos), big = O.houseOf({ x: at.hall.x, y: 0, z: at.hall.z }); if (!mine || mine === big) return null;
+    const R = safe(function () { return O.houseRoute(p.pos, { x: at.hall.x, y: 0, z: at.hall.z }); }); if (!R || !R.length) return null;
+    let k = -1; for (let i = 0; i < R.length; i++) if (!O.houseOf(R[i])) k = i;               // (the last step of it under the open sky)
+    return k < 0 ? null : R.slice(0, k + 1).concat([{ x: to.x, y: 0, z: to.z }]);
+  }
+  function send(key, p, at, again) {
     const O = office(), m = MARKS[key], to = { x: at.x + m.dx, y: 0, z: at.z + m.dz };
     p.staffPost = null; W.there = W.there || {}; W.there[key] = false;
-    const done = function (ok) { if (!W || W.P[key] !== p) return; W.there[key] = true; p.controlled = false; p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0; p.moveOrder = null; if (ok || hyp(p.pos.x, p.pos.z, to.x, to.z) < 1.2) { p.staffPost = { x: to.x, z: to.z, face: m.face }; if (p.target && p.target.set) p.target.set(to.x, 0, to.z); } };
-    if (!(O && O.walkHouse && O.walkHouse(p, to, { tag: "oath", speed: 1.5, done: done }))) done(false);
+    const done = function () {
+      if (!W || W.P[key] !== p) return;
+      p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0; p.moveOrder = null; p.controlled = false;
+      if (hyp(p.pos.x, p.pos.z, to.x, to.z) < 1.2) { W.there[key] = true; p.staffPost = { x: to.x, z: to.z, face: m.face }; if (p.target && p.target.set) p.target.set(to.x, 0, to.z); return; }
+      p.staffPost = { x: p.pos.x, z: p.pos.z, face: p.group.rotation.y };
+      if ((again | 0) < 3) W.retry.push({ key: key, p: p, n: (again | 0) + 1, at: W.t + 0.8 });
+    };
+    const pts = way(p, to, at), q = pts ? Object.assign({ pts: pts }, to) : to;
+    if (!(O && O.walkHouse && O.walkHouse(p, q, { tag: "oath", speed: 1.6, done: done }))) done();
   }
   function gather(at) {
     let n = 0;
@@ -141,6 +160,7 @@
     for (const k in W.P) if (W.P[k] && !live(W.P[k])) { end("broken off"); return; }
     if (W.phase === "come") {
       const all = gather(at), T = W.there || {};
+      for (let i = W.retry.length - 1; i >= 0; i--) { const q = W.retry[i]; if (W.t < q.at) continue; W.retry.splice(i, 1); if (live(q.p)) send(q.key, q.p, at, q.n); }
       if (all && T.man && T.judge && ((T.left && T.right && T.agent) || W.pt > 60)) { W.phase = "oath"; W.pt = 0; }
       else if (W.pt > 110) end("nobody came out");
       return;
@@ -195,7 +215,10 @@
       for (let i = GOING.length - 1; i >= 0; i--) {
         const q = GOING[i]; q.t += dt;
         if (!q.p || q.p.dead || !q.p.group || !q.p.group.parent) { GOING.splice(i, 1); continue; }
-        if (q.t > 2 && unseen(q.p.pos.x, q.p.pos.z)) { const O = office(); if (O && O.walkCancel) O.walkCancel(q.p); safe(function () { CBZ.cityUnpostNpc(q.p); }); GOING.splice(i, 1); }
+        // (indoors, and nobody sees him for a whole second: a pillar on the way hides
+        // him too, and in the real house three people never came out behind it)
+        const O9 = office(), in_ = !O9 || !O9.houseOf || !!O9.houseOf(q.p.pos); q.un = unseen(q.p.pos.x, q.p.pos.z) ? (q.un || 0) + dt : 0;
+        if (q.t > 2 && q.un > (in_ ? 1 : 20)) { const O = office(); if (O && O.walkCancel) O.walkCancel(q.p); safe(function () { CBZ.cityUnpostNpc(q.p); }); GOING.splice(i, 1); }
       }
       if (W && g.state === "playing") step(dt);
     });
