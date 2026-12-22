@@ -258,7 +258,7 @@
   }
 
   // where the answer buttons stand while a question is up (city/campaign_ui.js), else null
-  let stackTop = 1e9;
+  let stackTop = 1e9, cardTop = 1e9;
   function answers() { const U = CBZ.campaignUI; try { return U && U.answersRect ? U.answersRect() : null; } catch (e) { return null; } }
   function place(s, dt) {
     const cam = CBZ.camera;
@@ -329,6 +329,19 @@
         x = Math.max(bw / 2 + 8, Math.min(w - bw / 2 - 8, x));
       }
     }
+    // The card has its place as well: it stands beside the man who speaks, so his own words reach into it. The shortest way out of it.
+    const K = CBZ.interactCardBox ? CBZ.interactCardBox() : null;
+    if (K) {
+      const bw = (s.el.offsetWidth || 0) * scale, bh = (s.el.offsetHeight || 0) * scale, hit = (px, py, R) => px + bw / 2 > R.left - 8 && px - bw / 2 < R.right + 8 && py > R.top - 8 && py - bh < R.bottom + 8;
+      if (bw && hit(x, y, K)) {
+        let best = null, bd = 1e9;
+        for (const q of [[x, Math.min(K.top - 10, cardTop)], [K.left - 10 - bw / 2, y], [K.right + 10 + bw / 2, y], [x, K.bottom + 10 + bh]]) {
+          if (q[0] - bw / 2 < 4 || q[0] + bw / 2 > w - 4 || q[1] - bh < 4 || q[1] > h - 4 || (A && hit(q[0], q[1], A))) continue;
+          const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = q; }
+        }
+        if (best) { if (best[1] < K.top) cardTop = best[1] - bh - 6; x = best[0]; y = best[1]; }
+      }
+    }
     s.el.style.visibility = "";
     s.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-100%) scale(" + scale.toFixed(2) + ")";
     s.el.style.setProperty("--a", alpha.toFixed(2));
@@ -342,7 +355,7 @@
     if (!live.length) return;
     if (!playing()) { clear(); return; }
     if (CBZ.camera) CBZ.camera.updateMatrixWorld();
-    stackTop = 1e9;
+    stackTop = cardTop = 1e9;
     for (let i = live.length - 1; i >= 0; i--) {
       const s = live[i];
       s.t += dt;

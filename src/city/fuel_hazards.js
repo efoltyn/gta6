@@ -416,16 +416,25 @@
   /* ============================================================
      3. IGNITING PUDDLES & PROPAGATING FIRE TRAILS
      ============================================================ */
+  /* HOW MUCH THERE IS TO BURN: 0 a drop of a leaking car's trail, 1 a tanker's
+     load. A film on the road burns knee high with hardly any smoke, for seconds.
+     Every drop of a trail used to burn like a tanker: a wall of puffs 20 m high,
+     half a minute long, seventeen pictures for each.
+     (0xffaa44 is linear light here and comes out as cream; the low flame is orange.) */
+  const LOW_FLAME = 0xff5210, mix = (a, b, k) => a + (b - a) * k;
+  const depth = (p) => Math.max(0, Math.min(1, (p.r - 0.65) / 1.15));
   function ignitePuddle(p, byPlayer) {
     if (!p || p.lit) return false;
     p.lit = true;
     p.fireT = 0;
+    const thin = 1 - depth(p);
+    if (p.targetR < 1.2) p.burnLife = Math.min(p.burnLife, 4 + p.targetR * 4);      // a film has little in it
     p.nextSpreadT = 0.14;
     p.nextFlameT = 0;
     if (byPlayer) p.byPlayer = true;
     // Ignition flash burst + whoosh
-    spawnPuff(p.x, p.y + 0.7, p.z, { s0: p.r * 1.4, s1: p.r * 2.8, vy: 4.5, maxLife: 0.45 });
-    spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
+    spawnPuff(p.x, p.y + 0.7 - 0.4 * thin, p.z, { s0: p.r * 1.4, s1: p.r * (2.8 - 0.9 * thin), vy: 4.5 - 3.6 * thin, maxLife: 0.45, color: thin > 0.5 ? LOW_FLAME : null, additive: thin > 0.5 });
+    if (thin < 0.5) spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
     if (CBZ.sfx) { try { CBZ.sfx("fire"); } catch (e) {} }
     return true;
   }
@@ -996,18 +1005,20 @@
 
       // Spawn roaring orange oil flames + dark black soot smoke
       if (p.nextFlameT <= 0) {
-        p.nextFlameT = 0.085 + Math.random() * 0.06;
+        const D = depth(p), R = Math.random;
+        p.nextFlameT = mix(0.17, 0.085, D) + Math.random() * 0.06;
         const a = Math.random() * Math.PI * 2, d = Math.random() * p.r * 0.78;
         const fx = p.x + Math.cos(a) * d, fz = p.z + Math.sin(a) * d;
-        spawnPuff(fx, p.y + 0.55, fz, {
-          s0: 1.0 + p.r * 0.48, s1: 2.1 + p.r * 0.85,
-          vx: (Math.random() - 0.5) * 0.8, vy: 2.8 + Math.random() * 2.2, vz: (Math.random() - 0.5) * 0.8,
-          maxLife: 0.55 + Math.random() * 0.35,
+        spawnPuff(fx, p.y + mix(0.22, 0.55, D), fz, {
+          s0: mix(0.5, 1.0 + p.r * 0.48, D), s1: mix(0.85, 2.1 + p.r * 0.85, D),
+          vx: (R() - 0.5) * mix(0.3, 0.8, D), vy: mix(0.8, 2.8, D) + R() * mix(0.6, 2.2, D), vz: (R() - 0.5) * mix(0.3, 0.8, D),
+          maxLife: mix(0.34, 0.55, D) + R() * mix(0.2, 0.35, D),
+          color: D < 0.5 ? LOW_FLAME : null, additive: D < 0.5,
         });
-        if (Math.random() < 0.45) {
-          spawnPuff(fx, p.y + 1.4, fz, {
-            smoke: true, s0: 1.2 + p.r * 0.4, s1: 3.4 + p.r * 0.9,
-            vy: 3.6 + Math.random() * 2.0, maxLife: 2.2 + Math.random() * 1.4, opacity: 0.78,
+        if (R() < mix(0.10, 0.45, D)) {
+          spawnPuff(fx, p.y + mix(0.6, 1.4, D), fz, {
+            smoke: true, s0: mix(0.45, 1.2 + p.r * 0.4, D), s1: mix(1.3, 3.4 + p.r * 0.9, D),
+            vy: mix(0.8, 3.6, D) + R() * mix(0.4, 2.0, D), maxLife: mix(0.9, 2.2, D) + R() * mix(0.4, 1.4, D), opacity: mix(0.28, 0.78, D),
           });
         }
       }
