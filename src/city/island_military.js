@@ -442,7 +442,7 @@
       const L = T[i]; if (!L.rec) { L.rec = { on: false, ox: L.x, oz: L.z, oy: L.y, x: 0, z: 0, reach: 0, cos: 1, wall: false }; L.at = { x: L.path[0].x, z: L.path[0].z }; if (CBZ.nightSight && CBZ.nightSight.beam) CBZ.nightSight.beam(L.rec); }
       L.rec.on = on; if (!on) { if (L.g) L.g.visible = false; continue; }
       const far = S && S.x != null && Math.hypot(S.x - L.x, S.z - L.z) < 210; lampStep(L, dt, alarm && far ? S : null); lampBuild(L);
-      const d = Math.hypot(L.at.x - L.x, L.at.z - L.z), len = Math.hypot(d, L.y); ux = (L.at.x - L.x) / (d || 1), uz = (L.at.z - L.z) / (d || 1);
+      const d = Math.hypot(L.at.x - L.x, L.at.z - L.z), len = Math.hypot(d, L.y), ux = (L.at.x - L.x) / (d || 1), uz = (L.at.z - L.z) / (d || 1);
       // (what it lights is the spot, not the way to it: the beam is over your head until it comes down)
       L.rec.ox = L.at.x - ux * 8; L.rec.oz = L.at.z - uz * 8; L.rec.oy = 1; L.rec.x = L.at.x; L.rec.z = L.at.z; L.rec.reach = 8 + LAMP_R; L.rec.cos = LAMP_COS;
       if (L.g) {
