@@ -82,7 +82,7 @@
   const G_SLIDE_FLOOR = 9.0;     // m/s^2 once he is on the floor (a skid, and it stops)
   const MAX_SLIDE = 7;           // m/s cap on the root's carried speed
   const SLOPE_MAX = 0.45;        // rad: the most the lying body tilts to the ground under it
-  const SETTLE_T = 0.45;         // s still on the floor before the pose freezes
+  const SETTLE_T = 0.45, SETTLE_FAR = 0.1;      // s still on the floor before the pose freezes (a small one: FIT_EYE)
   const HEAD_BACK = 1.0;         // m from the hips to the crown, lying on the back (measured off the rig)
   const HEAD_FACE = 0.95;        // ...face down
   const FEET_BACK = 0.62;        // m from the hips to the soles, lying on the back
@@ -1249,7 +1249,7 @@
     const settlingWall = uwMoved && R.t < R.fallT + 2.8;
     const still = down && !jolting && !settlingWall && !ch._ease && Math.hypot(R.vx, R.vz) < 0.05;
     R.still = still ? R.still + dt : 0;
-    if (R.still > SETTLE_T && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
+    if (R.still > (CBZ.rigEyePx && CBZ.rigEyePx(ch) < FIT_EYE ? SETTLE_FAR : SETTLE_T) && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
     if (!fall || !fall.on) {                         // a living man finished his get-up
       dropFit(ch);
       R.on = false;

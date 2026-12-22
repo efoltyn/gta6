@@ -1363,7 +1363,7 @@
 
   function park(rec) {
     if (rec.parked) return;
-    rec.parked = true;
+    rec.parked = true; rec.rig.qAt = -1;                 // (whatever a quick walk knew about him is off: walk him)
     const p = rec.pool;
     if (p && p.unparked > 0) p.unparked--;
     if (rec.slot >= 0 && p.mesh) { p.mesh.setMatrixAt(rec.slot, _park); p.mDirty = true; }
@@ -1374,7 +1374,7 @@
   function release(rec) {
     if (rec.dead) return;
     const p = rec.pool, r = rec.rig;
-    park(rec);
+    park(rec); r.qAt = -1;
     show(rec);
     if (rec.slot >= 0) { p.free.push(rec.slot); rec.slot = -1; }
     let last = p.recs.pop();
@@ -1485,29 +1485,43 @@
       A[q + 6] = e[8]; A[q + 7] = e[9]; A[q + 8] = e[10]; A[q + 9] = e[12]; A[q + 10] = e[13]; A[q + 11] = e[14];
       P.push(rec); B.push(b); k++;
     }
+    seats(rig);
     return true;
   }
+  // his places in the sets (closeUp moves people up into the gaps: rig.moved)
+  function seats(rig) {
+    const P = rig.rd, L = rig.pools || (rig.pools = []);
+    if (!rig.seats || rig.seats.length < P.length) rig.seats = new Int32Array(P.length + 8);
+    L.length = P.length;
+    for (let i = 0; i < P.length; i++) { L[i] = P[i].pool; rig.seats[i] = P[i].slot; }
+    rig.moved = false;
+  }
   function quickWalk(rig, ch) {
-    const N = rig.q, Q = rig.qr;
-    for (let i = 0; i < N.length; i++) { const r = Q[i]; if (r && (r.dead || r.slot < 0 || r.parked || !r.pool.mesh)) return false; if (N[i].visible === false) return false; }
+    /* HE IS TOUCHED AS LITTLE AS CAN BE: a crowd is megabytes of nodes, and
+       fetching fifty of them a man, to find each as it was, cost three times
+       the sums. His joints, his numbers, his places in the sets; anything that
+       changes those puts qAt back and has him walked. */
     if (rig.rideAt !== rig.qAt) { rig.rideAt = rig.qAt; rig.rides = riders(rig, ch); }
     if (!rig.rides) return false;
-    const M = rig.mv, P = rig.rd, B = rig.rb, A = rig.rel;
+    const M = rig.mv, P = rig.pools, B = rig.rb, A = rig.rel;
+    if (rig.moved) seats(rig);
+    const S = rig.seats;
+    for (let i = 0; i < M.length; i++) if (M[i].visible === false) return false;
     for (let i = 0; i < M.length; i++) {
       const o = M[i];
       if (o.matrixAutoUpdate) o.updateMatrix();
       o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); o.matrixWorldNeedsUpdate = false;
     }
     for (let i = 0, q = 0; i < P.length; i++, q += 12) {
-      const r = P[i], w = B[i].matrixWorld.elements, p = r.pool, a = p.mesh.instanceMatrix.array;
-      let k = r.slot << 4;
+      const w = B[i].matrixWorld.elements, p = P[i], a = p.mesh.instanceMatrix.array;
+      let k = S[i] << 4;
       const w0 = w[0], w1 = w[1], w2 = w[2], w4 = w[4], w5 = w[5], w6 = w[6], w8 = w[8], w9 = w[9], w10 = w[10];
       for (let c = 0; c < 4; c++, k += 4) {
         const x = A[q + c * 3], y = A[q + c * 3 + 1], z = A[q + c * 3 + 2];
         a[k] = w0 * x + w4 * y + w8 * z; a[k + 1] = w1 * x + w5 * y + w9 * z; a[k + 2] = w2 * x + w6 * y + w10 * z;
       }
       k -= 4; a[k] += w[12]; a[k + 1] += w[13]; a[k + 2] += w[14];
-      p.mDirty = true; p.live++; r.stamp = stamp;
+      p.mDirty = true; p.live++;
     }
     rig.clean = stamp;
     return true;
@@ -1697,7 +1711,7 @@
 
   function parkRig(r) {
     if (r.parked) return;
-    r.parked = true;
+    r.parked = true; r.qAt = -1;
     for (let i = 0; i < r.recs.length; i++) park(r.recs[i]);
   }
 
@@ -1969,7 +1983,7 @@
       m.copyWithin(to * 16, from * 16, from * 16 + 16);
       if (c) c.copyWithin(to * 3, from * 3, from * 3 + 3);
       if (u) u.copyWithin(to * 4, from * 4, from * 4 + 4);
-      rec.slot = to;
+      rec.slot = to; rec.rig.moved = true;
     }
     // (what is left over: a hole for everybody who has no slot, and the end of the pool, which is gone)
     let n = 0;
@@ -2504,7 +2518,7 @@
       if (r.parked || r.selfDrawn) return;
       for (let i = 0; i < r.recs.length; i++) {
         const rec = r.recs[i];
-        if (rec.dead || rec.parked || rec.slot < 0 || rec.stamp !== stamp || !rec.pool.mesh) continue;
+        if (rec.dead || rec.parked || rec.slot < 0 || (rec.stamp !== stamp && r.clean !== stamp) || !rec.pool.mesh) continue;
         chain.length = 0;
         for (let o = rec.mesh; o && o !== r.group.parent; o = o.parent) chain.push(o);
         W.copy(r.group.parent ? r.group.parent.matrixWorld : I.identity());

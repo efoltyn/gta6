@@ -2032,7 +2032,10 @@
     // (on-demand bite/wound paths finish the atlas immediately if ever needed).
     const _sg = CBZ.sight ? CBZ.sight() : null;
     if (_sg && _sg.speed > 5) return;
-    if (CBZ.game && CBZ.game.mode === "city" && !(CBZ.player && CBZ.player.inWater)) {
+    // (and a phone in play on dry land: two milliseconds of every frame, for
+    // sharks, were a fifth of what it had, in the middle of a blast)
+    const g0 = CBZ.game, slow = g0 && (g0.mode === "city" || (CBZ.deviceClass === "phone" && g0.state === "playing"));
+    if (slow && !(CBZ.player && CBZ.player.inWater)) {
       if ((++skinWarmSkip % 12) !== 0) return;
       if (!atlasRows(0.6)) return;
     } else if (!atlasRows(2)) return;
