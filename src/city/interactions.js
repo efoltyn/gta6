@@ -1663,6 +1663,9 @@
     const hk = H.game ? H.game() : null;
     if (g.state !== "playing" || !P || P.dead || CBZ.cityMenuOpen || pilotingAircraft() ||
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
+    // a man whom a crowd has by the arms is not asked whether he would like to
+    // strip the one who lies beside him
+    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) { handsDockOff(); return; }
     let r = H.held();
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not

@@ -842,15 +842,65 @@
     if (H.him.player && CBZ.cam) { const want = Math.atan2(ux, uz) + Math.PI; CBZ.cam.yaw = CBZ.lerpAngle ? CBZ.lerpAngle(CBZ.cam.yaw, want, 1 - Math.pow(0.55, dt)) : want; }
   }
 
+  /* ---- YOU SEE IT FROM WHERE THEY STAND
+     Through the house he is followed from behind, as always. On the step the lens
+     goes to the people: in front of him, at the height of a man's eyes, him and
+     whoever holds him in the picture, the broken door behind them. (From behind
+     it showed a pillar and the back of a head: page, storm4.) The spot is looked
+     for: nothing solid and nobody's head between, straight ahead first; when
+     somebody stands in it for more than half a second, the next one. It is
+     city/cinematics.js's lens, and it is his again three seconds after they let
+     go of him, or when he tears loose, or dies. */
+  const SHOT = { on: false, x: 0, y: 0, z: 0, badT: 0, look: 0 };
+  function outOfDoor(q) { let D = null, bd = 1e9; for (let i = 0; i < H.doors.length; i++) { const d = hy(H.doors[i], q); if (d < bd) { bd = d; D = H.doors[i]; } } return D ? { x: -D.nx, z: -D.nz } : { x: 0, z: 1 }; }
+  function shotAt() { const q = himPos(), a = H.hold && H.hold.a && H.hold.a.pos, k = a && hy(a, q) < 1.6 ? 0.36 : 0; return { x: q.x + (a ? (a.x - q.x) * k : 0), y: (q.y || 0) + 1.22, z: q.z + (a ? (a.z - q.z) * k : 0) }; }
+  // how many heads stand between the lens and him, and is there anything solid (Infinity)
+  function lensBlocked(x, y, z, c) {
+    const dx = x - c.x, dz = z - c.z, l2 = dx * dx + dz * dz, len = Math.sqrt(l2 + (y - c.y) * (y - c.y)); let n = 0;
+    if (CBZ.camClearDist ? CBZ.camClearDist(c.x, c.y, c.z, x, y, z, 0.22) < len - 0.02 : CBZ.clearLineOfFire && !CBZ.clearLineOfFire(x, y, z, c.x, c.y, c.z)) return Infinity;
+    const L = CBZ.cityPeds || [];
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i]; if (!p || p.dead || p.ko > 0 || !p.pos || p === (H.hold && H.hold.a) || p === (H.hold && H.hold.b) || Math.abs((p.pos.y || 0) - (c.y - 1.22)) > 1.6) continue;
+      const ex = p.pos.x - c.x, ez = p.pos.z - c.z; if (ex * ex + ez * ez > 36) continue;
+      const t = (ex * dx + ez * dz) / l2; if (t < 0.12 || t > 1.25) continue;
+      if (Math.hypot(ex - dx * t, ez - dz * t) < 0.3 + 0.25 * t) n++;
+    }
+    return n;
+  }
+  function findShot() {
+    const c = shotAt(), o = outOfDoor(c), cam = CBZ.camera, base = cam && cam.aspect && cam.aspect < 0.9 ? 3.7 : 3.1; let best = null, bs = Infinity;
+    for (const a of [0.22, -0.22, 0, 0.5, -0.5, 0.8, -0.8, 1.15, -1.15]) for (const k of [1, 0.8, 1.25]) for (const h of [0.42, 1.0]) {
+      const d = base * k, ca = Math.cos(a), sa = Math.sin(a), x = c.x + (o.x * ca - o.z * sa) * d, z = c.z + (o.z * ca + o.x * sa) * d, y = c.y + h, w = lensBlocked(x, y, z, c), s = w * 3 + Math.abs(a) + Math.abs(k - 1) * 1.2 + (h > 0.5 ? 0.35 : 0);
+      if (s < bs) { bs = s; best = { x: x, y: y, z: z }; }
+    }
+    if (best) { SHOT.x = best.x; SHOT.y = best.y; SHOT.z = best.z; SHOT.badT = 0; }
+    return !!best;
+  }
+  function shotOver() { return !H.on || H.phase === "in" || (H.phase === "over" && H.overT > 3); }
+  function showHim() {
+    if (!H.him || !H.him.player || !CBZ.cinePlay || (CBZ.cineBusy && CBZ.cineBusy()) || !findShot()) return;
+    SHOT.on = true; SHOT.look = 0;
+    const cam = function () { return { pos: SHOT, look: shotAt() }; };
+    SHOT.on = CBZ.cinePlay([{ dur: 0.5, cut: true, track: true, hideRig: false, cam: cam, until: shotOver }], {}, function () { SHOT.on = false; }, { noHolster: true, keepBody: true }) !== false;
+  }
+  function tickShot(dt) {
+    if (!SHOT.on || (SHOT.look -= dt) > 0) return;
+    SHOT.look = 0.15;
+    if (!lensBlocked(SHOT.x, SHOT.y, SHOT.z, shotAt())) { SHOT.badT = 0; return; }
+    if ((SHOT.badT += 0.15) > 0.55) { const x = SHOT.x, z = SHOT.z; findShot(); if (CBZ.cineCam && Math.hypot(SHOT.x - x, SHOT.z - z) > 0.8) CBZ.cineCam.snap = true; }
+  }
+
   // ---- in front of everybody
   function onTheStep() {
     if (H.phase === "out") return;
-    H.phase = "out"; H.outT = 0; note("on the step");
+    H.phase = "out"; H.outT = 0; note("on the step"); showHim();
     try { CBZ.mob.react("roar", H.mob); } catch (e) {}
     say(H.hold && H.hold.a, H.line || "Here he is. Look at him. He's not your President any more.", 4);
     tell("The President is dragged out of the Executive Mansion.");
   }
   function tickOut(dt) {
+    // (torn loose, or the man who held him has been shot, before it was said and done: they are after him again. It stood still for ever here.)
+    if (!H.hold && !H.done1) { H.phase = "in"; return; }
     H.outT += dt;
     if (!H.done1 && H.outT > 4.5) {
       H.done1 = true;
@@ -860,9 +910,10 @@
       if (H.blood >= 0.35 && h.player && Pz && Pz.charge) H.charge = true;
       H.after = r;
     }
-    if (H.outT > 7 && H.hold) {
-      const K = H.hold, V = CBZ.verbs; H.hold = null; if (K.b && V.unassist) V.unassist(K.b); try { V.release(K.S); } catch (e) {}
-      say(K.a, H.charge ? "The law can have him." : "Now walk. Go on. Like the rest of us.", 3.2);
+    if (H.outT > 7) {
+      const K = H.hold, V = CBZ.verbs; H.hold = null;
+      if (K) { if (K.b && V.unassist) V.unassist(K.b); try { V.release(K.S); } catch (e) {} }
+      if (K) say(K.a, H.charge ? "The law can have him." : "Now walk. Go on. Like the rest of us.", 3.2);
       if (H.charge) { try { CBZ.presidency.charge("The people killed on your orders", "TAKEN"); } catch (e) {} }
       if (!H.him.player) {                                          // a private man: he goes, on his own feet, and is gone when nobody looks
         const q = H.him.a; q.controlled = false; q.staffPost = null; q.moveOrder = null; q.state = "walk"; q._iOnly = false;
@@ -899,7 +950,7 @@
   function tickCrowdStorm(dt) {
     H.t += dt; H.scan -= dt; H.waveT -= dt;
     if (g.mode !== "city") { stopCrowd(); return; }
-    ready();
+    ready(); tickShot(dt);
     if (H.phase === "over") {
       H.overT += dt;
       for (let k = H.bands.length - 1; k >= 0; k--) tickBand(H.bands[k], dt);
@@ -976,6 +1027,8 @@
     active: function () { return ST.on || H.on; },
     // the people through the gate (city/president_public.js breachGate); their ways through the house, one a call, before they are
     crowd: crowd, ready: ready, stop: stopCrowd, crowdOn: function () { return H.on; },
+    hasHim: function () { return !!(H.on && H.hold && H.hold.S && H.hold.S.phase !== "approach"); },
+    _shot: function () { return SHOT.on ? { x: SHOT.x, y: SHOT.y, z: SHOT.z, way: lensBlocked(SHOT.x, SHOT.y, SHOT.z, shotAt()) } : null; },
     house: function () {
       if (!H.on && !H.how) return null;
       return { on: H.on, phase: H.phase, how: H.how, t: Math.round(H.t), mean: H.mean, will: +H.will.toFixed(2), doors: H.doors.map(function (d) { return { name: d.name, did: Math.round(d.did), need: d.need, broken: d.broken }; }), sent: H.sent, inside: H.bands.reduce(function (n, b) { return n + b.men.filter(function (p) { return p._stormIn; }).length; }, 0),

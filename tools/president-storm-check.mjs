@@ -36,6 +36,9 @@ function world(o) {
   const D = W.det(); for (let i = o.guards != null ? o.guards : 6; i < D.length; i++) { D[i].dead = true; D[i].hp = 0; } if (o.guards === 0) C.protection.get("off_republic").standing = 0;
   if (o.gateDown) for (const q of C.protection._presidential().posts) if (q.ped && /gate/.test(q.id)) { q.ped.dead = true; q.ped.hp = 0; }
   if (o.unarmed) for (const q of C.cityPeds) if (q._protUnit || q._protRole || q.kind === "cop") { q.armed = false; q.ammo = 0; q.hp = q.maxHp = 5000; }
+  // the scripted lens: which step of a scene is running, and whether it is in front of him with nobody's head before it
+  W.lens = { n: 0, bad: 0, near: 1e9, far: 0, back: 0, at: null }; C.cinePlay = (steps) => { W.lens.n++; W.lens.st = steps[0]; return true; };
+  C.onUpdate(39.4, () => { const L = W.lens, st = L.st; if (!st) return; if (st.until()) { L.st = null; L.over = +(W.T - W.t0).toFixed(1); return; } const c = st.cam(), q = W.P.pos, S = C.presStorm._shot(), D = Math.hypot(c.pos.x - q.x, c.pos.z - q.z); L.near = Math.min(L.near, D); L.far = Math.max(L.far, D); L.frames = (L.frames || 0) + 1; if (S && S.way) L.bad++; const dr = Object.values(W.S.doors).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]; if ((c.pos.x - q.x) * -dr.nx + (c.pos.z - q.z) * -dr.nz < 0) L.back++; });
   if (o.leave) W.gone = o.leave; W.logging = true; W.t0 = W.T; C.presidentPublic._stormGate(); if (o.hold) for (const d of C.presStorm._H.doors) d.need = 1e9; return W;
 }
 const T = (W) => +(W.T - W.t0).toFixed(1);
@@ -72,7 +75,9 @@ const honest = (L) => { fault(L.inside != null && L.door != null && L.inside < L
 const SCENES = {
   /* he sits in his office, nobody between them and him; it is about a curfew. They look for him, find him, bring him out, and he is out */
   taken() { const W = world({ room: "ovaloffice", guards: 0, gateDown: true }), L = follow(W, 420); say(W, L, { "he was moved": (L.dragged || 0).toFixed(0) + " m, longest step " + (L.jump || 0).toFixed(1), "put out": JSON.stringify(W.ousted), "ends": [Math.round(W.P.pos.x - W.site.cx), Math.round(W.P.pos.z - W.site.cz)].join(",") + (W.P.dead ? ", dead" : ", alive") });
-    honest(L); fault(L.how !== "ousted", "it ended: " + L.how); fault(!W.ousted.length || L.step == null, "nobody put him out on the step"); fault(W.P.dead, "they killed a man over a curfew"); },
+    honest(L); fault(L.how !== "ousted", "it ended: " + L.how); fault(!W.ousted.length || L.step == null, "nobody put him out on the step");
+    const Z = W.lens; console.log("    the lens on the step: " + Z.n + " time, " + (Z.frames / 20).toFixed(1) + " s, " + Z.near.toFixed(1) + " to " + Z.far.toFixed(1) + " m from him, somebody before it " + (Z.bad / 20).toFixed(1) + " s, behind him " + Z.back + " frames, given back at " + Z.over);
+    fault(Z.n !== 1 || !Z.over, "the lens was not put in front of him, or never given back"); fault(Z.back > 0, "the lens stood behind him"); fault(Z.bad > Z.frames * 0.25, "somebody stood before the lens a quarter of the time"); fault(Z.far > 6 || Z.near < 1.5, "too near or too far"); fault(W.P.dead, "they killed a man over a curfew"); },
   /* the same, and people died at his gate */
   blood() { const W = world({ room: "privatesuite", guards: 0, gateDown: true, blood: 0.9 }), L = follow(W, 420); say(W, L, { "he": W.P.dead ? "dead: " + W.P._deathCause : "alive" }); honest(L); fault(L.how !== "killed" || !W.P.dead, "it ended: " + L.how); },
   /* he is on the top floor, every man of his is there and has his rounds, and the crowd is only just furious: they shoot at whoever is inside, and the nerve goes out of the rest */
@@ -84,6 +89,8 @@ const SCENES = {
   /* he stays in his office; all his men are there, none of them has a gun and none of them goes down (page, storm3: ten of the crowd fought the same
      four officers in front of the West Wing for five minutes, and the storm was still going on when the film ended) */
   fists() { const W = world({ room: "ovaloffice", unarmed: true }), L = follow(W, 420); say(W, L); honest(L); fault(!L.how, "it never ended"); fault(L.how && L.how !== "ousted" && L.how !== "killed", "it ended: " + L.how); fault(L.found == null || L.found > 200, "past men with empty hands in " + L.found + " s"); },
+  /* on the step somebody shoots the man who has him: they are after him again, or he is out; it does not stop there */
+  loose() { let shot = 0; const W = world({ room: "ovaloffice", guards: 0, gateDown: true }), H = W.CBZ.presStorm._H, L = follow(W, 420, (t, h) => { if (!shot && h.phase === "out" && H.outT > 1 && H.hold) { shot = t; H.hold.a.dead = true; H.hold.a.hp = 0; } }); say(W, L, { "the man who had him was shot at": shot + " s" }); honest(L); fault(!shot, "nobody had him on the step"); fault(!L.how, "it never ended"); },
   /* and when they get nowhere at all (every door holds), it ends: they lose heart and go home */
   nowhere() { const W = world({ room: "ovaloffice", guards: 0, gateDown: true, hold: true }), L = follow(W, 420); say(W, L); fault(!L.how, "it never ended"); fault(L.over > 260, "it took them " + L.over + " s to see it"); fault(L.wall > 0, "through a wall"); },
   /* the same for a President who is not you: you stand on the grass and see it */

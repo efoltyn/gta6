@@ -23,9 +23,9 @@
      lawn      ninety metres from the house, looking back at the gate, 12 s after the breach: thousands
                running for the house, the guards in front of the doors
      door      in front of the front door, from 14 m to the side: shoulders against it
-     hall      his office, eight seconds after the first of them is in the house; `where` says
-               who is in and how far from him
-     found     in his office, the moment after somebody has seen him
+     hall      he is in his office; the picture is the door that has just given, from inside the
+               house, and who comes through it (`where`: how far from him they are)
+     found     over his shoulder, at the first of them who stands in front of him
      step      on the step, in front of everybody (or: how else it ended, `storm.how`)
      after     25 s later: who is President, what the paper says, where he is and in what state
 
@@ -78,6 +78,9 @@
   const face = (x, z, pitch) => { C.cam.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); if (pitch != null) C.cam.pitch = pitch; };
   // where he watches from: on the drive, inside the gate, a little to the side of the lane
   const stand = () => { put(G.x - 4, 0, G.z - 13); face(G.x + 1, G.z + 12, 0.16); };
+  // a lens of its own for the pictures of what he cannot see (the game's own scripted-camera channel); the next scene gives it back
+  const lens = async (x, y, z, lx, ly, lz) => { const c = C.cineCam; if (!c || (C.cineBusy && C.cineBusy())) return false; Object.assign(c, { active: true, rigid: null, snap: true, x, y, z, lx, ly, lz }); await step(3); return true; };
+  if (C.cineCam && C.cineCam.active && !(C.cineBusy && C.cineBusy())) C.cineCam.active = false;
   const out = { scene, NOT_REACHED: null };
   if (C.setFPS) C.setFPS(false);
   try {
@@ -94,10 +97,21 @@
     const ST = C.presStorm, H = () => ST.house() || {}, D = site.security.doors, R = (k) => C.presidentInteriorRooms().find((r) => r.key === k), office = R("ovaloffice") || R("privatesuite"); K.hopsBad = K.hopsBad || 0;
     if (scene === "lawn") { if (!H().on) out.NOT_REACHED = "nobody is in"; put(D.mansion.x - 24, 0, D.mansion.z - D.mansion.nz * 30); face(G.x, G.z, 0.12); await run(8); }
     else if (scene === "door") { put(D.mansion.x - D.mansion.nz * 9 + 4, 0, D.mansion.z - D.mansion.nz * 9); face(D.mansion.x, D.mansion.z, 0.1); if (await until(90, () => (H().doors || []).some((d) => d.did > 12)) == null) out.NOT_REACHED = "nobody at a door"; }
-    else if (scene === "hall") { put(office.x, office.floorY, office.z); if (await until(120, () => H().inside > 0) == null) out.NOT_REACHED = "nobody inside"; await run(8); out.where = C.cityPeds.filter((q) => q._stormIn && !q.dead).slice(0, 15).map((q) => q.name + ", " + q.state + ", " + Math.round(Math.hypot(q.pos.x - office.x, q.pos.z - office.z)) + " m from him"); face(site.cx, site.cz + 20, 0.05); await step(2); }       // (he stays where he is: storm3 put him in the hall for the picture, two bands saw him there and looked for him in the wrong house)
-    else if (scene === "found") { if (P.pos.y < 2 || Math.hypot(P.pos.x - office.x, P.pos.z - office.z) > 12) put(office.x, office.floorY, office.z); if (await until(330, () => H().seen > 0 || H().how) == null) out.NOT_REACHED = "nobody found him"; await run(1.2); const p = C.cityPeds.filter((q) => q._stormIn && !q.dead).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (p) face(p.pos.x, p.pos.z, 0.08); await step(2); }
-    else if (scene === "step") { if (await until(240, () => H().phase === "out" || H().how) == null) out.NOT_REACHED = "neither the step nor an end"; if (H().phase === "out") { face(G.x, G.z, 0.1); await run(2); } }
-    else { await run(25); out.president = C.presidency.current(); if (out.president) delete out.president.ped; out.alive = !P.dead; out.at = [P.pos.x - D.mansion.x, P.pos.y, P.pos.z - D.mansion.z].map((v) => +v.toFixed(0)); }
+    else if (scene === "hall") {          // he stays in his office; the lens stands in the house, seven metres inside the door that gives
+      put(office.x, office.floorY, office.z);
+      const gone = () => (H().doors || []).find((d) => d.broken); if (await until(240, () => gone() && C.cityPeds.some((q) => q._stormIn && !q.dead)) == null) out.NOT_REACHED = "nobody inside"; await run(1.2);
+      out.where = C.cityPeds.filter((q) => q._stormIn && !q.dead).slice(0, 15).map((q) => q.name + ", " + q.state + ", " + Math.round(Math.hypot(q.pos.x - office.x, q.pos.z - office.z)) + " m from him");
+      const g = gone(), d = g && D[g.name]; if (d) { out.door = g.name; await lens(d.x + d.nx * 7 + d.nz * 1.6, (C.floorAt ? C.floorAt(d.x + d.nx * 3, d.z + d.nz * 3) : 0) + 1.65, d.z + d.nz * 7 - d.nx * 1.6, d.x + d.nx * 1.2, 1.35, d.z + d.nz * 1.2); }
+    }
+    else if (scene === "found") {         // over his shoulder, at the first of them who stands in front of him (seen from the lawn does not count)
+      if (P.pos.y < 2 || Math.hypot(P.pos.x - office.x, P.pos.z - office.z) > 12) put(office.x, office.floorY, office.z);
+      const who1 = () => C.cityPeds.filter((q) => q._stormIn && !q.dead && !(q.ko > 0) && Math.abs(q.pos.y - P.pos.y) < 1 && Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z) < 14 && (!C.clearLineOfFire || C.clearLineOfFire(q.pos.x, q.pos.y + 1.55, q.pos.z, P.pos.x, P.pos.y + 1.4, P.pos.z))).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0];
+      if (await until(330, () => who1() || H().held || H().how) == null) out.NOT_REACHED = "nobody found him"; await run(0.5);
+      const p = who1(); out.finder = p ? p.name + ", " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" : null;
+      if (p) { const l = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) || 1, ux = (p.pos.x - P.pos.x) / l, uz = (p.pos.z - P.pos.z) / l, y = P.pos.y + 1.72; let best = null; for (const s of [0.75, -0.75]) { const x = P.pos.x - ux * 1.2 + uz * s, z = P.pos.z - uz * 1.2 - ux * s; if (!C.camClearDist || C.camClearDist(P.pos.x, y, P.pos.z, x, y, z, 0.2) > 1.38) { best = [x, z]; break; } } if (!best) best = [P.pos.x + uz * 0.5, P.pos.z - ux * 0.5]; await lens(best[0], y, best[1], p.pos.x, p.pos.y + 1.25, p.pos.z); }
+    }
+    else if (scene === "step") { if (await until(240, () => H().phase === "out" || H().how) == null) out.NOT_REACHED = "neither the step nor an end"; if (H().phase === "out") await run(2.4); out.lens = ST._shot ? ST._shot() : null; }          // (the lens in front of him is the game's own)
+    else { await run(25); { const d = Object.values(D).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0]; if (!P.dead) { face(d.x, d.z, 0.1); await step(4); } } out.president = C.presidency.current(); if (out.president) delete out.president.ped; out.alive = !P.dead; out.at = [P.pos.x - D.mansion.x, P.pos.y, P.pos.z - D.mansion.z].map((v) => +v.toFixed(0)); }
     out.storm = ST.house(); out.his = PR._presidential().posts.filter((p) => p.ped && !p.ped.dead && p.role === "gate").map((p) => Math.round(Math.hypot(p.ped.pos.x - D.mansion.x, p.ped.pos.z - D.mansion.z)) + " m from the front door, " + p.ped.state);
   }
   else if (scene === "speak") { put(G.x, 0, G.z - 5); if (await until(240, () => { const q = mob(); return q && /angry|furious/.test(q.mood); }) == null) out.NOT_REACHED = "angry"; const g0 = PP.crowdGive(); out.gave = g0 && (g0.why || g0.ok); await run(60); stand(); await run(1); }
@@ -117,6 +131,6 @@
   const m = mob(), gd = PR.gateDefenseCount(), st = PP._state().prot, au = M.audit();
   let wall = 0, inside = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && !A.aside[i] && S.z[i] < G.z - 0.6 && S.z[i] > site.rect.minZ && S.x[i] > site.rect.minX && S.x[i] < site.rect.maxX) { inside++; if (S.z[i] > G.z - 6 && Math.abs(S.x[i] - G.x) > 13.5) wall++; }
   Object.assign(out, { "since the first of them": K.t0 == null ? null : Math.round(K.t - K.t0) + " s", souls: m && m.size, bodies: m && m.agents, anger: m && m.anger, mood: m && m.mood, stage: m && m.stage, "ground lost": m && m.give, push: m && m.push, hold: m && m.hold,
-    "men at the gate": gd.onPost + " of " + gd.total, "not at their posts": PR._presidential().posts.filter((p) => p.role === "gate" && p.ped && Math.hypot(p.ped.pos.x - p.x, p.ped.pos.z - p.z) > 2.4).map((p) => [p.id, p.ped.name, p.ped.state, Math.round(Math.hypot(p.ped.pos.x - p.x, p.ped.pos.z - p.z)) + " m off", [p.ped.pos.x - G.x, p.ped.pos.z - G.z].map((v) => +v.toFixed(1))]), shots: K.shots.slice(-14), racksOver: st.racks, why: PP.why(), slain: m && m.slain, slainBy: m && m.slainBy, deadOfAll: m && m.dead, whatHappenedToThem: (C.crowds.events ? C.crowds.events() : []).map((e) => ({ cause: e.cause || e.family, dead: e.dead, hurt: e.hurt, trampled: e.trampled, by: e.byPlayer ? "him" : typeof e.by === "string" ? e.by : e.by && (e.by.name || e.by.job), at: e.x != null ? [Math.round(e.x - G.x), Math.round(e.z - G.z)] : null })).slice(0, 8), inside, throughTheWall: wall, popIn: K.popIn, pops: K.pops, radio: K.said.slice(-8), news: K.news.slice(-8), down: K.down.slice(-12), rigs: au.rigs, stepMs: au.stepMs, hitByThings: au.struck, posture: PR.posture("president"), t: Math.round(K.t) });
+    "men at the gate": gd.onPost + " of " + gd.total, "not at their posts": PR._presidential().posts.filter((p) => p.role === "gate" && p.ped && Math.hypot(p.ped.pos.x - p.x, p.ped.pos.z - p.z) > 2.4).map((p) => [p.id, p.ped.name, p.ped.state, Math.round(Math.hypot(p.ped.pos.x - p.x, p.ped.pos.z - p.z)) + " m off", [p.ped.pos.x - G.x, p.ped.pos.z - G.z].map((v) => +v.toFixed(1))]), shots: K.shots.slice(-14), racksOver: st.racks, why: PP.why(), slain: m && m.slain, slainBy: m && m.slainBy, deadOfAll: m && m.dead, whatHappenedToThem: (C.crowds.events ? C.crowds.events() : []).map((e) => ({ car: e.car || undefined, cause: e.cause || e.family, dead: e.dead, hurt: e.hurt, trampled: e.trampled, by: e.byPlayer ? "him" : typeof e.by === "string" ? e.by : e.by && (e.by.name || e.by.job), at: e.x != null ? [Math.round(e.x - G.x), Math.round(e.z - G.z)] : null })).slice(0, 8), inside, throughTheWall: wall, popIn: K.popIn, pops: K.pops, radio: K.said.slice(-8), news: K.news.slice(-8), down: K.down.slice(-12), rigs: au.rigs, stepMs: au.stepMs, hitByThings: au.struck, posture: PR.posture("president"), t: Math.round(K.t) });
   return JSON.stringify(out);
 })()
