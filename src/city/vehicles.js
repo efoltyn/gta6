@@ -4687,6 +4687,7 @@
     try { c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined); } finally { bornParked = false; }
     c.ai = false; c.v = 0; c.baseV = 0; c.stolen = false;
     c._persist = true; c._propParked = true; c._arenaRoot = root;
+    c._home = { x: x, z: z };             // where its owner left it (city/carthings.js: the same place, the same things in it)
     const dress = function (cc) {
       if (opts.color != null && cc.group) {
         // repaint deterministically via the shared recolor hook when present
