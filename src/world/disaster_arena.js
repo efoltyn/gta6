@@ -4264,13 +4264,13 @@
         if (kind !== "shop") box(FB, 0, (leafTop + FR + o.h - FR) / 2, zc, 0.03, o.h - FR - (leafTop + FR), 0.03, frameHex);
       }
       box(FB, 0, fy + 0.012, zc, W - FR * 2, 0.024, o.wt + 0.06, steel, false, 0.8);   // threshold
-      meshOf(FB, bgroup);
+      const frame = meshOf(FB, bgroup);
       // ---- the leaves, each its own mesh on its hinge
       const lw = (W - FR * 2) / 2 - 0.006, lh = leafTop - fy - 0.02, T = 0.046;
       const paint = kind === "home" ? DOOR_PAINTS[(h01(2) * DOOR_PAINTS.length) | 0]
         : kind === "civic" ? DOOR_CIVIC[(h01(2) * DOOR_CIVIC.length) | 0] : frameHex;
       const lite = kind === "home" && h01(3) < 0.55;     // a glazed light in the upper part
-      const rec = { g: bgroup, w: W, zc: zc, leaves: [], t: 0, hold: 0, shove: false, pd: 9, ps: 1, pAt: -1 };
+      const rec = { g: bgroup, frame: frame, w: W, zc: zc, leaves: [], t: 0, hold: 0, shove: false, pd: 9, ps: 1, pAt: -1 };
       for (const sg of [-1, 1]) {
         const B = newBuf();
         const cx = -sg * lw / 2, cy = fy + 0.02 + lh / 2;   // hinge-local: the leaf runs from the hinge to the middle
@@ -4313,7 +4313,133 @@
         rec.leaves.push({ m: m, sg: sg, a: 0, k: 0.85 + 0.3 * h01(6 + sg) });
       }
       DOORS.push(rec);
+      hookDoors();
       return rec;
+    }
+    /* THE SHUT DOORS ARE DRAWN AS ONE. Every frame, leaf and pane in a street was
+       a draw call of its own (48 of the 209 a phone made for the island), and
+       nearly all of them stand shut all match. So two dozen doors at a time are
+       also one mesh, and their glass another, and whatever is in those is left out of
+       the picture while the picture is taken. NOTHING ELSE CHANGES: every door
+       is still its own mesh, visible, where it was, for everything that asks
+       (the hand that opens it, the ray of a tap, a house coming down). Asked
+       again for every picture: a leaf that has swung, a door or a house that
+       has moved, gone, been hidden or been given another material draws itself
+       from that picture on, and comes back when it is as it was. */
+    const SHUT = CBZ._islandShut || (CBZ._islandShut = { sets: [], away: [], hooked: null });
+    function doorPieces(D) {
+      const L = [{ m: D.frame, D: D, leaf: null }];
+      for (const lf of D.leaves) L.push({ m: lf.m, D: D, leaf: lf });
+      return L;
+    }
+    // (its numbers are given up once the GPU has them: world/archipelago.js ONE COPY)
+    function readable(m) {
+      if (!m.geometry) return false;
+      for (const k in m.geometry.attributes) if (m.geometry.attributes[k]._cbzGone) return false;
+      return true;
+    }
+    function under(o, top) { for (; o; o = o.parent) if (o === top) return true; else if (o.visible === false) return false; return false; }
+    // (a lot of doors at a time and a lot a picture: a whole island's at once was
+    // a picture that came late)
+    const LOT = 24;
+    function joinDoors(root) {
+      let lot = 0;
+      const pieces = [], M = new THREE.Matrix4(), inv = new THREE.Matrix4();
+      for (const D of DOORS) {
+        if (D.asked || D.g.parent !== root) continue;
+        if (++lot > LOT) break;
+        D.asked = true;
+        const L = doorPieces(D);
+        if (L.every(function (q) { return q.m && q.m.parent === D.g && readable(q.m) && (!q.m.children[0] || readable(q.m.children[0])); })) for (const q of L) pieces.push(q);
+      }
+      if (!pieces.length) return;
+      root.updateWorldMatrix(true, false); inv.copy(root.matrixWorld).invert();
+      const build = function (glass) {
+        const src = pieces.map(function (q) { return glass ? q.m.children[0] || null : q.m; });
+        let n = 0; for (const m of src) if (m) n += m.geometry.attributes.position.count;
+        if (!n) return null;
+        const P = new Float32Array(n * 3), R = new Float32Array(n * 3), C = glass ? null : new Uint8Array(n * 3), I = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+        let at = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+        for (let i = 0; i < src.length; i++) {
+          const m = src[i]; if (!m) continue;
+          const q = pieces[i], A = m.geometry.attributes, c = A.position.count, a0 = q.leaf ? q.leaf.m.rotation.y : 0;
+          // (where it stands shut, whatever way it is swinging as this is made)
+          if (a0) q.leaf.m.rotation.y = 0;
+          m.updateWorldMatrix(true, false); M.multiplyMatrices(inv, m.matrixWorld);
+          if (a0) { q.leaf.m.rotation.y = a0; m.updateWorldMatrix(true, false); }
+          // (fifty thousand corners in the first picture of an island: straight
+          // off the numbers. A house is turned, never stretched, so its normals
+          // turn as its corners do)
+          const e = M.elements, p = A.position.array, r = A.normal.array, f = A.normal.normalized ? 1 / 127 : 1;
+          for (let k = 0, o = at * 3; k < c * 3; k += 3, o += 3) {
+            const x = p[k], y = p[k + 1], z = p[k + 2], u = r[k] * f, w = r[k + 1] * f, t = r[k + 2] * f;
+            const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
+            P[o] = X; P[o + 1] = Y; P[o + 2] = Z;
+            if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z;
+            R[o] = e[0] * u + e[4] * w + e[8] * t; R[o + 1] = e[1] * u + e[5] * w + e[9] * t; R[o + 2] = e[2] * u + e[6] * w + e[10] * t;
+          }
+          for (let k = 0; k < c; k++) I[at + k] = at + k;
+          if (C) C.set(A.color.array, at * 3);
+          q[glass ? "g0" : "p0"] = at; q[glass ? "gn" : "pn"] = c;
+          at += c;
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+        g.setAttribute("normal", new THREE.BufferAttribute(R, 3));
+        if (C) g.setAttribute("color", new THREE.BufferAttribute(C, 3, true));
+        g.setIndex(new THREE.BufferAttribute(I, 1)); g.index.setUsage(THREE.DynamicDrawUsage);
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
+        const first = src.find(Boolean), one = new THREE.Mesh(g, first.material);
+        one.name = glass ? "island-doors-shut-glass" : "island-doors-shut";
+        one.castShadow = false; one.receiveShadow = first.receiveShadow; one.renderOrder = first.renderOrder;
+        one.matrixAutoUpdate = false; one.raycast = function () {};      // (a ray finds the door itself)
+        root.add(one);
+        return one;
+      };
+      const set = { root: root, mesh: build(false), glass: build(true), pieces: pieces };
+      for (const q of pieces) {
+        const g = q.D.g;
+        q.in = true; q.mat = q.m.material; q.pane = q.m.children[0] || null; q.gmat = q.pane && q.pane.material; q.x = q.m.position.x; q.y = q.m.position.y; q.z = q.m.position.z;
+        q.gp = g.position.clone(); q.gq = g.quaternion.clone(); q.gs = g.scale.clone();
+      }
+      SHUT.sets.push(set);
+    }
+    function asJoined(q, root) {
+      const m = q.m, g = q.D.g, p = m.position, r = m.rotation;
+      return g.parent === root && m.parent === g && g.visible !== false && m.visible !== false && m.material === q.mat &&
+        r.y === 0 && r.x === 0 && r.z === 0 && p.x === q.x && p.y === q.y && p.z === q.z && m.scale.x === 1 &&
+        (!q.pane || (q.pane.parent === m && q.pane.visible !== false && q.pane.material === q.gmat)) &&
+        g.position.equals(q.gp) && g.quaternion.equals(q.gq) && g.scale.equals(q.gs);
+    }
+    function range(one, at, n, on) {
+      const ix = one.geometry.index, a = ix.array;
+      for (let i = 0; i < n; i++) a[at + i] = on ? at + i : at;            // (out: triangles with no area)
+      ix.addUpdateRange(at, n); ix.needsUpdate = true;
+    }
+    function beforeDoors() {
+      afterDoors();
+      const S = CBZ.scene;
+      for (let i = 0; i < DOORS.length; i++) if (!DOORS[i].asked && DOORS[i].g.parent && under(DOORS[i].g, S)) { joinDoors(DOORS[i].g.parent); break; }
+      for (let i = SHUT.sets.length - 1; i >= 0; i--) {
+        const B = SHUT.sets[i];
+        // (an island taken down takes its doors with it; nothing here may hold on to it)
+        if (!B.mesh || B.mesh.parent !== B.root || !B.root.parent) { SHUT.sets.splice(i, 1); continue; }
+        B.mesh.matrixWorld.copy(B.root.matrixWorld); if (B.glass) B.glass.matrixWorld.copy(B.root.matrixWorld);
+        for (let k = 0; k < B.pieces.length; k++) {
+          const q = B.pieces[k], ok = asJoined(q, B.root);
+          if (ok !== q.in) { q.in = ok; range(B.mesh, q.p0, q.pn, ok); if (q.pane && B.glass) range(B.glass, q.g0, q.gn, ok); }
+          if (ok) { q.m.visible = false; SHUT.away.push(q.m); }
+        }
+      }
+    }
+    function afterDoors() { const A = SHUT.away; for (let i = 0; i < A.length; i++) A[i].visible = true; A.length = 0; }
+    function hookDoors() {
+      const S = CBZ.scene;
+      if (!S || SHUT.hooked === S) return;
+      SHUT.hooked = S;
+      const before = S.onBeforeRender, after = S.onAfterRender;
+      S.onBeforeRender = function () { if (before) before.apply(this, arguments); beforeDoors(); };
+      S.onAfterRender = function () { afterDoors(); if (after) after.apply(this, arguments); };
     }
     function doorAttached(g) {
       if (!g || !g.parent) return false;
@@ -4326,6 +4452,7 @@
     const _doorActors = [];
     function stepDoors(dt) {
       if (!DOORS.length || !(dt > 0)) return;
+      hookDoors(); afterDoors();                         // (a draw that threw half way)
       if (CBZ.now != null) { if (CBZ.now === CBZ._islandDoorAt) return; CBZ._islandDoorAt = CBZ.now; }   // once a tick, whoever calls
       const cam = CBZ.camera ? CBZ.camera.position : null;
       const A = _doorActors; A.length = 0;

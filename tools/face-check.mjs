@@ -143,6 +143,23 @@ for (const id of IDS) for (const b of forms) for (const shape of [0, 1, 2]) {
   check(rig.head.geometry !== nearGeo && !rig.faceNodes.near.visible && rig.faceNodes.far.visible, `${tag} far tier: light skull, eye line`);
   H.faceLod(rig, true);
   check(rig.head.geometry === nearGeo && rig.faceNodes.near.visible && !rig.faceNodes.far.visible, `${tag} near tier restored`);
+  // 6b: the middle head: the same face on fewer lines. Real eyes, lids that shut over them, lips that meet
+  if (H.faceMid) {
+    const tri = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+    const f = rig.face, all = () => tri(rig.head) + tri(f.lidUp) + tri(f.lidLow) + tri(f.eyeL) + tri(f.eyeR) + tri(f.mouth) + tri(f.lipLow);
+    const was = all(), geo = [rig.head, f.lidUp, f.lidLow, f.eyeL, f.eyeR, f.mouth, f.lipLow].map((m) => m.geometry);
+    H.faceMid(rig, true);
+    check(R.near && rig.faceNodes.near.visible && all() < was * 0.42, `${tag} middle head: a real face on ${Math.round(all())} triangles (near ${Math.round(was)})`);
+    const eyeAt = (dx, dy) => { const o = hitFirst(rig, f.eyeL.parent, [f.eyeL.position.x + dx, R.eyeY + dy, 3], [f.eyeL.position.x + dx, R.eyeY + dy, 0.25]); return o; };
+    pose(rig, {});
+    check(eyeAt(0, 0) === f.eyeL, `${tag} middle head: his eye is open (${(eyeAt(0, 0) || {}).name})`);
+    pose(rig, { blink: 1 });
+    let white = 0; for (const dx of [-0.03, -0.015, 0, 0.015, 0.03]) for (const dy of [-0.02, -0.01, 0, 0.01, 0.02]) if (eyeAt(dx, dy) === f.eyeL) white++;
+    check(white === 0, `${tag} middle head: a blink shuts it (${white} rays see the ball)`);
+    pose(rig, {});
+    H.faceMid(rig, false);
+    check([rig.head, f.lidUp, f.lidLow, f.eyeL, f.eyeR, f.mouth, f.lipLow].every((m, i) => m.geometry === geo[i]), `${tag} middle head: the full face back, part for part`);
+  }
 }
 // 7: systems/facial.js drives a face: blinks, talks in time with a line,
 //    looks at the player, shuts its eyes when he dies, drops to the far tier
@@ -154,14 +171,15 @@ for (const id of IDS) for (const b of forms) for (const shape of [0, 1, 2]) {
   check(typeof tickFn === "function" && typeof CBZ.faceRegister === "function", "facial.js registers its tick + CBZ.faceRegister");
   const scene = new T.Scene();
   const cam = new T.PerspectiveCamera(60, 1, 0.1, 500);
-  cam.position.set(0, 1.6, 3); scene.add(cam); CBZ.camera = cam;
+  cam.position.set(0, 1.6, 3); scene.add(cam); CBZ.camera = cam; CBZ.scene = scene;
+  const screen = { domElement: { width: 1280, height: 720 } };   // the tier is chosen by the camera that draws, as it draws (facial.js)
   const rig = H.build({ torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x1a1a1a, skin: 0xc08a5a, hair: 0x221a14 });
   scene.add(rig.group);
   const a = { char: rig, group: rig.group, pos: rig.group.position };
   CBZ.npcs = [a];
   CBZ.player = { pos: new T.Vector3(0, 0, 3) };
   const R = rig.faceRest, f = rig.face;
-  const step = (secs, fn) => { for (let t = 0; t < secs; t += 1 / 60) { CBZ.now += 1000 / 60; scene.updateMatrixWorld(true); tickFn(1 / 60); if (fn) fn(); } };
+  const step = (secs, fn) => { for (let t = 0; t < secs; t += 1 / 60) { CBZ.now += 1000 / 60; scene.updateMatrixWorld(true); tickFn(1 / 60); scene.onBeforeRender(screen, scene, cam, null); if (fn) fn(); } };
   let blinks = 0, wasShut = false, maxYaw = 0;
   step(12, () => { const shut = f.lidUp.rotation.x > R.lidClose * 0.8; if (shut && !wasShut) blinks++; wasShut = shut; });
   check(blinks >= 2 && blinks <= 8, `idle face blinks at a human rate (${blinks} in 12 s)`);

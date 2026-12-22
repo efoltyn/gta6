@@ -30,10 +30,10 @@ const mkEl = () => ({ width: 1, height: 1, style: {}, getContext: () => ctx2d(),
 function world(merge, pbr) {
   const document = { createElement: mkEl, addEventListener() {}, body: mkEl(), documentElement: mkEl(), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
   const ctx = vm.createContext({ console, Math, document, performance, setTimeout, clearTimeout, navigator: { userAgent: "node" }, location: { search: "" },
-    URLSearchParams, Float32Array, Uint8Array, Uint16Array, Uint32Array, Uint8ClampedArray, Map, Set, WeakMap, Proxy });
+    URLSearchParams, URL, AbortController, AbortSignal, Headers, Request: class { constructor(u) { this.url = u; } }, fetch: () => new Promise(() => {}), Float32Array, Uint8Array, Uint16Array, Uint32Array, Uint8ClampedArray, Map, Set, WeakMap, Proxy });
   ctx.window = ctx; ctx.self = ctx;
   // pbr: a PBR tier after core/gfx.js armed it (world/materials.js cmat hands out Standard twins)
-  ctx.CBZ = { CONFIG: { CAR_VC_MERGE: merge, GFX_PBR_MATERIALS: !!pbr }, gfxPbrArmed: !!pbr, gfxTier: { pbr: !!pbr }, onAlways() {}, onUpdate() {}, on() {}, flags: {} };
+  ctx.CBZ = { CONFIG: { CAR_VC_MERGE: merge, GFX_PBR_MATERIALS: !!pbr }, gfxPbrArmed: !!pbr, gfxTier: { pbr: !!pbr }, game: { mode: "test" }, onAlways() {}, onUpdate() {}, on() {}, flags: {} };
   ctx.addEventListener = () => {}; ctx.removeEventListener = () => {}; ctx.requestAnimationFrame = () => 0;
   for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/world/carfx.js", "src/city/carlamps.js", "src/city/carparts.js",
     "src/city/carbody.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/vehicles.js"]) {

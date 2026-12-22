@@ -701,13 +701,30 @@ CBZ.battleDress = (function () {
      nests at junction corners. Each
      is tested against the real buildings (blocked) so nothing stands in a
      wall. `roads` are the town's own records: {x, z, len, w, vertical}. */
+  /* THE STREET TWO SIDES FIGHT DOWN (field.js STREET): something to be behind
+     every six or seven metres, never in the same half of the road twice running,
+     and a way through past each. Every piece is placed again turned about the
+     middle of the street, so both ends have the same one. [along, across, what] */
+  const STREET_KIT = [[4, 3.4, "hulk"], [10.5, -2.6, "jersey"], [16, 3.0, "sandbags"], [20.5, -4.4, "hulk"], [25, 1.2, "barricade"], [33, -5.2, "hulk"], [40, 5.2, "hulk"], [49, -5.0, "sandbags"], [58, 5.4, "hulk"]];
+  function street(ctx) {
+    const S = ctx.street;
+    for (let i = 0; i < STREET_KIT.length; i++) for (let sd = -1; sd <= 1; sd += 2) {
+      const k = STREET_KIT[i], x = ctx.cx + sd * k[0], z = S.z + sd * k[1], w = i * 0.37 % 0.5 - 0.2, yaw = Math.PI / 2 + (sd > 0 ? Math.PI : 0) + w;
+      claim(x, z, 3);
+      if (k[2] === "barricade") barricade(x, z, yaw);
+      else if (k[2] === "jersey") { place("jersey", x, z - 1.6, yaw); place("jersey", x + 0.2, z + 1.6, yaw); }
+      else place(k[2], x, z, k[2] === "hulk" ? yaw - Math.PI / 2 + (i === 0 ? 0.9 : 0) : yaw);
+    }
+  }
   function city(ctx) {
     D.ctx = ctx; taken.length = 0;
+    if (ctx.street) street(ctx);
     _ds = 0xc17 ^ ((ctx.seed || 3) * 2654435761);
     const roads = ctx.roads || [];
     const R = ctx.reach || 260;
     let made = 0;
     roads.forEach(function (rd, ri) {
+      if (ctx.street && !rd.vertical && Math.abs(rd.z - ctx.street.z) < 1) return;       // (it has its own)
       if (Math.abs(rd.x - ctx.cx) > R || Math.abs(rd.z - ctx.cz) > R) return;
       // along the street (ax, az) and across it (az, ax)
       const ax = rd.vertical ? 0 : 1, az = rd.vertical ? 1 : 0;

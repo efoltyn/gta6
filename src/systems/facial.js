@@ -7,11 +7,15 @@
    decides WHAT the face does:
 
      • TIER — every rig makeCharacter builds registers here
-       (CBZ.faceRegister). Within ~16 m of the camera a face is NEAR (the
-       socketed head, real eyes, animated every frame); past ~19 m it drops
-       to the FAR tier (light skull, a flat eye line, face at rest) and gets
-       NO per-frame work — its tier is re-checked every 4th frame, a
-       distance compare, nothing else.
+       (CBZ.faceRegister), and is judged by ONE number: how many pixels tall
+       his head is on the screen that draws him (rigHeadPx, below). While a
+       head is NEAR_PX or taller it is the real one: sockets, eyeballs, lids,
+       lips. Only under that, where a whole eye is one pixel, does it drop to
+       the FAR tier (light skull, a flat eye line). A lens, a big screen or a
+       photograph asks for more pixels and so gets more real heads; a distance
+       in metres (it was 16-19) knew nothing about any of them, and put blank
+       eyes on people a zoomed camera had at arm's length.
+       Heads LIVE_PX and up are animated every frame, smaller ones every 4th.
      • BLINKS at human intervals (~every 2.5-6 s; quicker while talking,
        rarer when staring in fear or anger), a fast close and a slower open,
        the occasional double blink, and a blink on a big gaze shift.
@@ -38,9 +42,8 @@
    CBZ.faceMood(rig, mood, k, ms) lets a system force a mood for a while
    (reactions.js: the terrified stare at gunpoint).
 
-   rig.faceCamera (an Object3D, a camera): a face that is FILMED. It is always
-   the near tier (the player's camera is not the one looking at it) and the
-   eyes go to that lens. city/newsstudio.js's anchor reads the news this way.
+   rig.faceCamera (an Object3D, a camera): a face that is FILMED: the eyes go
+   to that lens. city/newsstudio.js's anchor reads the news this way.
 
    Runs LATE (88) so animChar has posed the neck this frame. No per-frame
    allocation in the hot loop.
@@ -50,8 +53,11 @@
   const CBZ = window.CBZ;
   if (!CBZ || typeof THREE === "undefined") return;
 
-  const NEAR_IN2 = 16 * 16, NEAR_OUT2 = 19 * 19;   // tier hysteresis (m², camera to body)
-  const FAR_EVERY = 4;                              // far rigs: tier check every Nth frame
+  const HEAD_M = 0.24;                              // chin to crown, as drawn
+  const NEAR_PX = 7.5, FAR_PX = 6.2;                 // the real head from this tall; the light one under that (hysteresis)
+  // the real head on fewer lines (character.js faceMid), as big as he is to the eye
+  const MID_ON = CBZ.deviceClass === "phone" ? 20 : 16, MID_OFF = MID_ON + 3;
+  const LIVE_PX = 14;                               // blinks and gaze every frame from this tall
   const TRACK_DIST = 8;                             // the player is "noticed" inside this
   const SPEAK_RATE = 14;                            // characters per second of a spoken line
 
@@ -385,21 +391,85 @@
     st.addPitch = 0; st.addYaw = 0; st.look = 0;
   }
 
+  /* ---- HOW TALL IS HIS HEAD ON THE SCREEN? --------------------------------
+     Asked of the camera that DRAWS, when it draws. This file used to look at
+     CBZ.camera once a tick, and so did everything else that decides how much
+     of a person to show. A film take moves that camera after the tick, two
+     shots of one tick move it twice, a scope or the news desk is another
+     camera altogether: each drew faces chosen for somebody else's view, and
+     as the view changed hands they flickered. So the scene's own
+     before-render hook measures every head for the camera in hand:
+       rig._px     the tallest any camera drew it since the last tick
+       rigHeadPx   that number (0 = on nobody's screen)
+     A head too big for the light skull is swapped right there, before this
+     very picture is taken, and the instanced crowd is cut again for the lens
+     if it is not the one it was cut for (CBZ.pedInstanceView). Going DOWN a
+     tier waits for the tick. Cost: one distance per rig per render. */
+  function measure(cam, H, stamp) {
+    const e = cam.matrixWorld.elements, k = HEAD_M * H * 0.5 * Math.abs(cam.projectionMatrix.elements[5]);
+    const ortho = !!cam.isOrthographicCamera;
+    const cx = e[12], cy = e[13], cz = e[14], fx = -e[8], fy = -e[9], fz = -e[10];
+    // the cone of the picture's own corner, padded a body's width
+    const ax = 1 / (Math.abs(cam.projectionMatrix.elements[0]) || 1), ay = 1 / (Math.abs(cam.projectionMatrix.elements[5]) || 1);
+    const cosEdge = ortho ? -2 : 1 / Math.sqrt(1 + ax * ax + ay * ay);
+    let promoted = false;
+    for (let i = 0; i < rigs.length; i++) {
+      const rig = rigs[i], g = rig.group;
+      if (!g || !g.parent || !g.visible) continue;
+      const m = g.matrixWorld.elements;
+      const dx = m[12] - cx, dy = m[13] + 1.5 - cy, dz = m[14] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3;
+      let px = 0;
+      if (d < 3 || (dx * fx + dy * fy + dz * fz) / d > cosEdge - 1.6 / d) px = ortho ? k : k / Math.max(0.3, d);
+      if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
+      const R = rig.faceRest;
+      if (px >= NEAR_PX && !R.near) { HU().faceLod(rig, true); promoted = true; }
+      if (R.mid && px * eyeK > MID_OFF && HU().faceMid) { HU().faceMid(rig, false); promoted = true; }
+    }
+    return promoted;
+  }
+  CBZ.rigHeadPx = function (rig) { return rig && rig._pxAt != null ? rig._px : 99; };   // never measured: assume he is seen
+  /* ..AND HOW BIG THAT IS TO THE EYE. A phone packs two or three pixels into a
+     point, and a point there is about 1.2 desktop pixels to look at (a sixth of
+     a millimetre from a foot away, against a quarter from two). So a phone on
+     its side shows a man at half the size a desk does, and one held upright at
+     nearly the same. What decides whether a HEAD may be the light one is pixels,
+     on any screen; what decides how much WORK a body is worth (how often it is
+     posed, whether its fingers are separate, whether the solver throws it) is
+     this. The unit is a pixel of a 1080-line desktop picture. */
+  let eyeK = 1;
+  const POINT = 1.2;
+  function eyeOf(H, dom) {
+    if (CBZ.deviceClass !== "phone") return 1;
+    const css = (dom && dom.clientHeight) || (typeof window !== "undefined" && window.innerHeight) || H / 2;
+    return POINT * css / Math.max(1, H);
+  }
+  CBZ.rigEyePx = function (rig) { return rig && rig._pxAt != null ? rig._px * eyeK : 99; };
+  let hooked = null;
+  function hook() {
+    const S = CBZ.scene;
+    if (!S || hooked === S) return;
+    hooked = S;
+    const was = S.onBeforeRender;
+    S.onBeforeRender = function (renderer, scene, camera, target) {
+      if (was) was.apply(this, arguments);
+      if (!camera || !HU() || !rigs.length) return;
+      const H = target ? target.height : (renderer.domElement ? renderer.domElement.height : 720);
+      const up = measure(camera, H, frame);
+      if (!target) eyeK = eyeOf(H, renderer.domElement);
+      if (!target && CBZ.pedInstanceView) CBZ.pedInstanceView(camera, up);
+    };
+  }
+
+  CBZ.rigTiers = true;                                      // who is worth his full body is asked here (character.js _autoLod)
   function tick(dt) {
     const H = HU();
     if (!H || !H.facePose) return;
-    frame++;
     const _P = CBZ.player;
+    frame++;
     if (_P && _P._aircraft && _P.pos && _P.pos.y > 110 && (frame & 3) !== 0) return;
+    hook();
     if (frame % 30 === 1) sweepActors();
     const now = CBZ.now || 0;
-    const cam = CBZ.camera;
-    const ce = cam && cam.matrixWorld ? cam.matrixWorld.elements : null;
-    const cx = ce ? ce[12] : 0, cy = ce ? ce[13] : 0, cz = ce ? ce[14] : 0;
-    const cfx = ce ? -ce[8] : 0, cfz = ce ? -ce[10] : -1;
-    const cfl = Math.hypot(cfx, cfz) || 1;
-    const fnx = cfx / cfl, fnz = cfz / cfl;
-    const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const prune = frame % 240 === 0;
     for (let i = rigs.length - 1; i >= 0; i--) {
       const rig = rigs[i], g = rig.group, R = rig.faceRest;
@@ -415,24 +485,19 @@
       }
       rig._faceOrphan = 0;
       rig._faceIx = i;
-      const isNear = R.near;
-      if (!isNear && (i + frame) % FAR_EVERY) continue;     // far: nothing, most frames
       if (!g.visible) continue;
-      let wantNear = true, skipUpdate = false;
-      if (ce && !rig.faceCamera) {          // a filmed face is near for its own camera
-        const e = g.matrixWorld.elements;
-        const dx = e[12] - cx, dy = e[13] - cy, dz = e[14] - cz, d2 = dx * dx + dy * dy + dz * dz;
-        wantNear = isNear ? d2 < NEAR_OUT2 : d2 < NEAR_IN2;
-        if (wantNear && d2 > 6 * 6) {
-          if (dx * fnx + dz * fnz < -0.25 * Math.sqrt(d2)) skipUpdate = true;
-          else if (occOn && d2 > 14 * 14 && CBZ.isSphereOccluded(e[12], e[13] + 1.4, e[14], 1.5)) skipUpdate = true;
-        }
-      }
-      if (wantNear !== isNear) {
-        if (!wantNear) releaseNeck(rig);
-        H.faceLod(rig, wantNear);
-      }
-      if (wantNear && !skipUpdate) updateRig(rig, Math.min(dt, 0.1), now);
+      // (what the last picture made of him; a face nobody has drawn yet is real)
+      const px = rig._pxAt != null ? rig._px : 99;
+      if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
+      if (R.near) {
+        if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
+        if (!R.mid && px > 0 && px * eyeK < MID_ON && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
+      } else continue;                                      // a light head is promoted by the camera that sees it (measure)
+      if (px <= 0 && !rig.faceCamera) continue;             // on nobody's screen: he keeps the face he had
+      // (a blink is a tenth of a second and a few pixels: how often a face is worked out goes by its size too)
+      const ey = rig.faceCamera ? 99 : px * eyeK, ev = ey < 10 ? 16 : ey < LIVE_PX ? 8 : ey < 26 ? 2 : 1;
+      if (ev > 1 && (i + frame) % ev) continue;
+      updateRig(rig, Math.min(dt * ev, 0.1), now);
     }
   }
 

@@ -56,10 +56,19 @@ const SETTINGS = (function () {
   S.apply = function () {
     const c = S.cur;
     if (typeof MASS !== "undefined" && MASS.caps) {
-      MASS.caps.full = c.fullcap; MASS.caps.mid = c.midcap;
+      MASS.caps.full = MASS.closeCap ? MASS.closeCap(c.fullcap) : c.fullcap; MASS.caps.mid = c.midcap;
       MASS.opt.fullr = c.fullr; MASS.opt.midr = c.midr;
     }
-    if (CBZ.crowdGPU && CBZ.crowdGPU.setTier) CBZ.crowdGPU.setTier({ d1: c.d1, d2: c.d2, cap1: c.cap1, cap2: c.cap2 });
+    /* A STAND-IN KEEPS HIS FACE AS FAR AS A FACE CAN BE SEEN. Past d1 the crowd's
+       head is a blank one, and these qualities put d1 at 16 m on a phone and 36
+       on a desktop, where the nearest stand-in in a close battle is 32 and 37 m
+       off (tools/npcwar-heads-check.mjs). So the near body goes out to where a
+       head is about six pixels, whatever the quality. Only on a crowd whose near
+       body past d0 is the light one: before that it was sixteen thousand
+       triangles a man, and a phone could not carry sixty of them. */
+    const near = CBZ.crowdGPU && CBZ.crowdGPU.tier ? CBZ.crowdGPU.tier() : null;
+    const light = !!(near && near.d0 != null), d1 = light ? Math.max(c.d1, 46) : c.d1;
+    if (CBZ.crowdGPU && CBZ.crowdGPU.setTier) CBZ.crowdGPU.setTier({ d1: d1, d2: Math.max(c.d2, d1 + 6), cap1: light ? Math.max(c.cap1, { phone: 60, tablet: 110 }[dev] || 160) : c.cap1, cap2: c.cap2 });
     if (CBZ.massDraw && CBZ.massDraw.on) CBZ.massDraw.applySettings();
     const R = CBZ.renderer || (CBZ.micro && CBZ.micro.renderer);
     if (R && R.shadowMap) {

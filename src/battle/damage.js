@@ -142,6 +142,29 @@ function onItsFeet(m, dmg, imp) {
   } else m._doomT = Math.max(m._doomMin || 0, m._doomT - win * Math.min(0.15, 0.25 * dmg / Math.max(1, m.maxHp)));
   return simT < m._doomT;
 }
+// the rifle leaves his hands and lands like hardware, not like a prop: he is dead, or down and holding a wound
+function dropRifle(m, imp) {
+  const prop = m._weaponProp;
+  /* (the man the lens is in: it goes out of his hands and out of the picture.
+     Let go a hand from his eye it hung there, a rifle as wide as the frame) */
+  if (prop && m._carry) { if (prop.parent) prop.parent.remove(prop); m._weaponProp = null; m._weaponPropId = null; return; }
+  if (!prop || !CBZ.weaponPhysics || !CBZ.weaponPhysics.drop) return;
+  try {
+    CBZ.scene.attach(prop);
+    m._weaponProp = null; m._weaponPropId = null;
+    // (out of a hand that has let go: it falls with him, it is not thrown up in the air)
+    const lying = m.downed || m.stance === "prone";
+    CBZ.weaponPhysics.drop(prop, {
+      vx: (m._vx || (imp && imp.vx) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4), vy: (lying ? 0.1 : 0.35) + lcg() * 0.3, vz: (m._vz || (imp && imp.vz) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4),
+      source: "npcwar-death",
+    });
+    dropGuns.push(prop);
+    if (dropGuns.length > 140) {
+      const old = dropGuns.shift();
+      if (old && old.parent) old.parent.remove(old);
+    }
+  } catch (e) {}
+}
 const DEADN = { red: 0, blue: 0 };       // the dead, by side (corpses retire; this does not)
 function killMan(m, imp) {
   m.dead = true; m.hp = 0;
@@ -173,30 +196,18 @@ function killMan(m, imp) {
       emitWar("streak", { team: by.team, id: by.id, name: manName(by), kills: by.kills });
     }
   }
-  // sprawl: the rig's own death variety; the topple is ours (caller owns it)
-  if (m.char && CBZ.deathPose) { try { CBZ.deathPose(m.char, m.i * 3.7 + 1.3, lcg()); } catch (e) {} }
+  /* (NOT the sprawl. CBZ.deathPose used to be called here: it writes a finished
+     heap, arms flung and knees drawn up, onto a rig that is still standing, and
+     the ragdoll starts from the joints as they are drawn. So every man shot on
+     his feet flashed into a starfish, upright, and then fell. A body falls from
+     the pose it is in.) */
+  lcg();                                  // (the draw it took: the page's stream is what it was)
   m.dieT = 0.0001;
   m.dieDir = lcg() < 0.5 ? -1 : 1;
   if (m.vehicle) vehicleWrecked(m, imp);
   else if (m.beast) beastDeathPhysics(m, imp);
   else manDeathPhysics(m, imp);
-  // the rifle leaves his hands and lands like hardware, not like a prop
-  const prop = m._weaponProp;
-  if (prop && CBZ.weaponPhysics && CBZ.weaponPhysics.drop) {
-    try {
-      CBZ.scene.attach(prop);
-      m._weaponProp = null; m._weaponPropId = null;
-      CBZ.weaponPhysics.drop(prop, {
-        vx: (lcg() - 0.5) * 2.4, vy: 1.6 + lcg(), vz: (lcg() - 0.5) * 2.4,
-        source: "npcwar-death",
-      });
-      dropGuns.push(prop);
-      if (dropGuns.length > 140) {
-        const old = dropGuns.shift();
-        if (old && old.parent) old.parent.remove(old);
-      }
-    } catch (e) {}
-  }
+  dropRifle(m, imp);
   m.armed = false;
   // AND THE PAGE LOOKS AT IT. A 15 m animal going down is the moment this
   // arena exists for and it used to happen in three frames somewhere off

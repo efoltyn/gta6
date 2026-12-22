@@ -129,6 +129,76 @@ function lieOnGround(m, dt) {
   const plane = hB + (hF - hB) * (0.7 / 1.55);
   g.position.y = hC + (Math.max(plane, hC - 0.05) - hC + 0.02) * k;
 }
+/* A MAN LYING BEHIND HIS RIFLE. The hold itself is the shared one
+   (CBZ.gunHold, systems/actorweapons.js: level along the ground, square to the
+   way he faces, on his elbows); until 2026-12-22 it was solved for a chest that
+   is upright and pointed every prone man's barrel into the sand, and this file
+   turned it back. What is the battle's to say: that he is behind the gun when he
+   has nobody to aim at (soldier.js asks for no carry on a prone man), and the
+   lie of the ground in front of him. Changing magazines and crawling have their
+   own arms, drawn for a man on his feet: those are turned about his shoulders
+   until the gun is up off the ground, and otherwise left as they are. */
+const PH = { b: null, w: null, q: null, r: null, x: null };
+function proneHold(m) {
+  const ch = m.char, prop = m._weaponProp;
+  if (!prop || !prop.visible || m.ragdoll || !CBZ.gunHold || !CBZ.gunHold.ready) return;
+  const aiming = m.tgt && !m.tgt.dead && m.sees;
+  if (aiming) return;                                       // (actorAimAt has him)
+  if (!m._carry && (m.reloadT > 0 || (m.speed || 0) > 0.3)) {
+    const P = ch.parts;
+    if (!P || !P.la || !P.ra || !P.ra.parent) return;
+    if (!PH.b) { PH.b = new THREE.Vector3(); PH.w = new THREE.Vector3(); PH.q = new THREE.Quaternion(); PH.r = new THREE.Quaternion(); PH.x = new THREE.Vector3(1, 0, 0); }
+    m.group.updateMatrixWorld(true);
+    PH.b.set(0, 0, -1).applyQuaternion(prop.getWorldQuaternion(PH.q));                // the bore, and a line a little under level
+    const w = PH.w.set(Math.sin(m.yaw), -0.24, Math.cos(m.yaw));
+    P.ra.parent.getWorldQuaternion(PH.q).invert(); PH.b.applyQuaternion(PH.q); w.applyQuaternion(PH.q);
+    let a = Math.atan2(w.z, w.y) - Math.atan2(PH.b.z, PH.b.y);
+    while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2;
+    PH.r.setFromAxisAngle(PH.x, a * Math.min(1, (m._lieK || 0) * 1.15));
+    P.ra.quaternion.premultiply(PH.r); P.la.quaternion.premultiply(PH.r);
+    return;
+  }
+  const x = m.pos.x, z = m.pos.z, fx = Math.sin(m.yaw), fz = Math.cos(m.yaw), g = HOST.groundAt(x, z);
+  // (along the ground three metres on, and never through a lip a metre in front of the muzzle)
+  ch._lieAim = Math.max(-0.5, Math.min(0.6, Math.max((HOST.groundAt(x + fx * 3, z + fz * 3) - g) / 3, (HOST.groundAt(x + fx * 1.1, z + fz * 1.1) - g - 0.1) / 1.1)));
+  try { CBZ.gunHold.ready(ch, prop, true); } catch (e) {}
+}
+/* FROM ONE POSE INTO ANOTHER THAT DOES NOT KNOW ABOUT IT. The rig's fall and
+   its prone pose are two owners of the whole body, and neither fades into the
+   other: a wounded man lying where he fell jumped 30 cm (measured on the rig)
+   on the frame he began to crawl. poseFrom(m, s) remembers how he is drawn now
+   and, for s seconds, draws him part way between that and whatever the animator
+   says. The animator never sees it: its own pose is put back before it runs. */
+const POSE_Q = { a: null, b: null };
+function poseJoints(ch) {
+  if (ch._pjL) return ch._pjL;
+  const P = ch.parts || {}, L = ch.low || {}, out = [];
+  [ch.body && ch.body.parent && ch.body.parent !== ch.group ? ch.body.parent : null, ch.body, ch.neck, P.la, P.ra, P.ll, P.rl, L.la, L.ra, L.ll, L.rl].forEach(function (o) { if (o && o.isObject3D && out.indexOf(o) < 0) out.push(o); });
+  return (ch._pjL = out);
+}
+function poseRead(J, A) { for (let i = 0, k = 0; i < J.length; i++) { const o = J[i], q = o.quaternion, p = o.position; A[k++] = q.x; A[k++] = q.y; A[k++] = q.z; A[k++] = q.w; A[k++] = p.x; A[k++] = p.y; A[k++] = p.z; A[k++] = o.scale.y; } return A; }
+function poseWrite(J, A) { for (let i = 0, k = 0; i < J.length; i++, k += 8) { const o = J[i]; o.quaternion.set(A[k], A[k + 1], A[k + 2], A[k + 3]); o.position.set(A[k + 4], A[k + 5], A[k + 6]); o.scale.y = A[k + 7]; } }
+function poseFrom(m, secs) {
+  const ch = m.char;
+  if (!ch || !ch.parts) return;
+  const J = poseJoints(ch);
+  m._pf = { J: J, a: poseRead(J, new Float32Array(J.length * 8)), b: new Float32Array(J.length * 8), t: 0, T: secs, has: false };
+}
+function poseFade(m, dt) {
+  const F = m._pf, J = F.J;
+  F.t += dt;
+  poseRead(J, F.b); F.has = true;
+  if (F.t >= F.T) { m._pf = null; return; }
+  if (!POSE_Q.a) { POSE_Q.a = new THREE.Quaternion(); POSE_Q.b = new THREE.Quaternion(); }
+  const u = F.t / F.T, w = u * u * (3 - 2 * u);
+  for (let i = 0, k = 0; i < J.length; i++, k += 8) {
+    const o = J[i], A = F.a, B = F.b;
+    POSE_Q.a.set(A[k], A[k + 1], A[k + 2], A[k + 3]); POSE_Q.b.set(B[k], B[k + 1], B[k + 2], B[k + 3]);
+    o.quaternion.copy(POSE_Q.a.slerp(POSE_Q.b, w));
+    o.position.set(A[k + 4] + (B[k + 4] - A[k + 4]) * w, A[k + 5] + (B[k + 5] - A[k + 5]) * w, A[k + 6] + (B[k + 6] - A[k + 6]) * w);
+    o.scale.y = A[k + 7] + (B[k + 7] - A[k + 7]) * w;
+  }
+}
 function animFrame(dt, realDt) {
   const camP = CBZ.camera.position;
   for (let i = 0; i < men.length; i++) {
@@ -139,6 +209,7 @@ function animFrame(dt, realDt) {
        be stomped here every frame and the body would ride round the swing in
        a walk cycle. Held and airborne bodies get their own rig write instead
        — arms and legs fighting the grip, not strolling. */
+    if (m._rideQ) { m.group.quaternion.copy(m._rideQ); m._rideQ = null; m.group.rotation.y = m.yaw; }      // (camera/ride.js rideHold turned him to put his gun square to his own lens)
     if (m._apeHeld || m._apeFlying) {
       if (CBZ.apePoseVictim) { try { CBZ.apePoseVictim(m, dt); } catch (e) {} }
       continue;
@@ -171,7 +242,9 @@ function animFrame(dt, realDt) {
       // included), cover peek / lean / blind fire as entities/soldier.js's
       // ch.soldier record (ai/squad.js)
       soldierRig(m);
+      if (m._pf && m._pf.has) poseWrite(m._pf.J, m._pf.b);
       try { CBZ.animChar(m.char, m.speed * speed, dt * every); } catch (e) {}
+      if (m._pf) poseFade(m, dt * every);
     }
     const engaged = m.tgt && !m.tgt.dead && m.sees;
     if (engaged && d2 < 190 * 190) {
@@ -190,7 +263,7 @@ function animFrame(dt, realDt) {
       }
     }
     if (m._weaponProp) {
-      const showGun = d2 < 130 * 130 && !m.flying;    // a drone pilot's rifle is slung while he flies
+      const showGun = d2 < 130 * 130 && !m.flying && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
       if (m._weaponProp.visible !== showGun) m._weaponProp.visible = showGun;
     }
   }
@@ -201,6 +274,8 @@ function animFrame(dt, realDt) {
     if (m.dead || m.vehicle || m.beast || !m.group || m._apeHeld || m._apeFlying) continue;
     if (!m._lay && m.stance !== "prone" && !m.downed) continue;
     const dx = m.pos.x - camP.x, dz = m.pos.z - camP.z;
-    if (dx * dx + dz * dz < 260 * 260) lieOnGround(m, dt);
+    const d2 = dx * dx + dz * dz;
+    if (d2 < 260 * 260) lieOnGround(m, dt);
+    if (d2 < 90 * 90 && m.stance === "prone" && !m.downed && m.armed && !m.fists) proneHold(m);
   }
 }
