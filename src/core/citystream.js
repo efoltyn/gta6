@@ -319,7 +319,7 @@
     }
     if (root) for (let i = r0; i < root.children.length; i++) {
       const o = root.children[i];
-      if (o.userData && (o.userData.worldSpacePool === "cityInteriorGlow" || o.userData.worldSpacePool === "cityBrokenWindowRooms")) continue;
+      if (CBZ.sliceCityPool(o)) continue;
       R.objs.push({ o: o, parent: root });
     }
     if (scene) for (let i = s0; i < scene.children.length; i++) { const o = scene.children[i]; if (o !== root) R.objs.push({ o: o, parent: scene }); }
@@ -924,7 +924,7 @@
             const t = m[k];
             if (!t || !t.isTexture || texDone.has(t)) continue;
             texDone.add(t);
-            if (CBZ.texDisposable && CBZ.texDisposable(t, opts)) CBZ.texDispose(t);
+            if (CBZ.texDisposable && CBZ.texDisposable(t, opts)) CBZ.texDispose(t, { own: !!opts.owner && t._cbzOwner === job });
           }
         }
       });
@@ -1016,30 +1016,10 @@
   }
   function unpark(job) {
     noteAdd(job, "unpark");
-    // A boot-pruned cell unparked before afterBoot's streamCompactParked ran
-    // would otherwise re-attach thousands of unbatched raw BoxGeometries (e.g.
-    // 62k downtown skyscraper draw calls in Pilot Mode). Batch it right now!
+    // a pruned job the player reached before it was merged: merged now (62k
+    // single draws of downtown came back at once in a Pilot run without it)
     const root = cityRoot();
-    if (job._needsBatch && root && root.userData && root.userData._batched && CBZ.batchStaticUnder && window.THREE && job.objs && job.objs.length) {
-      const mine = job.objs.filter(function (it) { return it.parent === root && it.o && !it.o.parent; });
-      if (mine.length >= 1) {
-        const G = new window.THREE.Group();
-        G.name = "stream-job"; G.userData.streamJob = true;
-        if (isAirLandmark(job)) G.userData.keepFar = true;
-        for (const it of mine) { expandTree(it.o); G.add(it.o); }
-        const L = CBZ.losBlockers;
-        const los = L && job.los && job.los.length ? job.los : null;
-        const base = L ? L.length : 0;
-        if (los) for (let i = 0; i < los.length; i++) L.push(los[i]);
-        try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[unpark batch " + (job.name || "?") + "]", e); }
-        try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {}
-        try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(G); } catch (e) {}
-        if (los) L.length = base;
-        job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
-        job.objs.push({ o: G, parent: root });
-      }
-      job._needsBatch = false;
-    }
+    if (job._needsBatch && root && CBZ.batchStaticUnder && window.THREE) batchPruned(job, root);
     const deadCols = new Set(), deadPlats = new Set(), deadLos = new Set();
     for (const it of job.objs) {
       expandTree(it.o);
@@ -1389,124 +1369,118 @@
   };
 
   /* ---- the pruned downtown/world content (core/slice.js slicePrune) ------
-     In a streamed boot the prune parks instead of discarding: each removed
-     subtree becomes a parked job keyed by its bounds. */
+     In a streamed boot the prune PARKS what stands outside the keep circle:
+     each removed subtree becomes part of a parked job keyed by its bounds.
+     No builder can raise any of it a second time (the downtown's own lots,
+     the parts of a landmass past the circle), so it is parked on every
+     device and never destroyed. From 2026-12-01 to 12-21 a phone or tablet
+     disposed it to save memory: started as the Pilot, it threw away the whole
+     downtown it had just built, 45 buildings, for good (their colliders were
+     parked, and came back as invisible walls), and with it every texture
+     those buildings shared with what still stood. What waits here costs what
+     the same buildings cost standing past a downtown start's 135 m, less:
+     merged, and their positions in 16-bit steps. */
+  const prunedJobs = [];
+  const prunedCells = new Map();
+  const jobOfTop = new WeakMap();
+  function prunedJob(name, rect) {
+    const job = { rect: rect, name: name, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [] };
+    prunedJobs.push(job); jobs.push(job);
+    return job;
+  }
   CBZ.streamParkColliders = function (rect, cols, plats) {
     jobs.push({ rect: rect, name: "colliders", pure: false, state: "parked", objs: [], cols: cols || [], plats: plats || [] });
   };
-  // one parked job per 400 m cell (by the subtree's centre), not per object:
-  // the streamer scans its job list twice a second
-  const prunedCells = new Map();
-  const jobOfTop = new WeakMap();
   // a pruned LOS blocker rides with the parked job that holds its subtree
   CBZ.streamParkLos = function (top, m) {
     const job = jobOfTop.get(top); if (!job) return;
     (job.los || (job.los = [])).push(m);
   };
+  /* ONE JOB A BUILDING (bld: its record): it comes back whole, with its own
+     colliders, floors and sight blockers, nearest building first, a frame
+     each. Everything else by 400 m cell (by the subtree's centre): the
+     streamer scans its job list ten times a second. Something wider than a
+     cell (the one sheet that holds every street sign's face in the world) is
+     a job of its own, or its reach would make its whole cell wanted from
+     kilometres away. Returns the job: the prune files the building's
+     colliders into it. */
+  CBZ.streamParkPruned = function (o, parent, box, bld) {
+    const r = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
+    let job;
+    if (bld) job = prunedJob("shell " + Math.round(bld.ox) + "," + Math.round(bld.oz), r);
+    else if (r.maxX - r.minX > 400 || r.maxZ - r.minZ > 400) job = prunedJob("pruned wide " + (o.name || o.type), r);
+    else {
+      const k = Math.floor((r.minX + r.maxX) / 800) + "," + Math.floor((r.minZ + r.maxZ) / 800);
+      job = prunedCells.get(k);
+      if (!job || job.state !== "parked") prunedCells.set(k, job = prunedJob("pruned " + k, r));
+    }
+    const R = job.rect;
+    R.minX = Math.min(R.minX, r.minX); R.maxX = Math.max(R.maxX, r.maxX);
+    R.minZ = Math.min(R.minZ, r.minZ); R.maxZ = Math.max(R.maxZ, r.maxZ);
+    job.objs.push({ o: o, parent: parent });
+    jobOfTop.set(o, job);
+    releaseGPU(o);
+    return job;
+  };
   /* PARKED, BUT MERGED. What the prune parks was built for real and never
-     went through the batch pass (the prune runs before it), so a far cell
-     sat in memory as thousands of single meshes (the estates alone: ~7.8k)
-     and came back as thousands of draw calls. Each parked cell's root-level
-     subtrees are batched here, exactly as a streamed job's are when it
-     settles: static parts merge into a few buffers, live parts stay. */
-  /* THE PASSES SEE THE REFERENCES THE BOOT BATCH SEES. The prune takes a
-     parked subtree's LOS blockers out of CBZ.losBlockers (job.los) BEFORE
-     this runs, and core/batch.js / localinst decide "keep this mesh's
-     identity" from that very list. So every mesh known only as a blocker
-     (a floor slab, the carved slab a stair opened, a parapet) was merged as
-     inert deco here and its original thrown away. When the stair core was
-     built on the way in (elevators.js cityStairCore, the first time anybody
-     walks up) buildings.js carved the slab: the walk surface left, but
-     batchWallHide had no slice for a mesh that went down the inert path, so
-     the drawn slab stayed across the stairwell in the merged buffer.
-     OWNER (iPad, the Mansion): "there's this white floor in the stairwell,
-     and you have to walk through the floor". Every parked building on a
-     streamed boot had it. The parked blockers are put back in the list for
-     the two passes (walls path: hidden originals with their own slices, LOS
-     raycasts keep a mesh that is in the graph) and taken out again after. */
-  CBZ.streamCompactParked = function (root) {
+     went through the batch pass (the prune runs before it), so it would sit
+     in memory as thousands of single meshes (the estates alone: ~7.8k) and
+     come back as thousands of draw calls. Its root-level subtrees are batched
+     here, exactly as a streamed job's are when it settles: static parts merge
+     into a few buffers, live parts stay.
+
+     THE PASSES SEE THE REFERENCES THE BOOT BATCH SEES. The prune takes a
+     parked subtree's LOS blockers, colliders and platforms out of the live
+     lists (job.los / cols / plats), and core/batch.js / localinst decide
+     "keep this mesh's identity" from those very lists. So every mesh known
+     only as a blocker (a floor slab, the carved slab a stair opened, a
+     parapet) was merged as inert deco here and its original thrown away. When
+     the stair core was built on the way in (elevators.js cityStairCore, the
+     first time anybody walks up) buildings.js carved the slab: the walk
+     surface left, but batchWallHide had no slice for a mesh that went down
+     the inert path, so the drawn slab stayed across the stairwell in the
+     merged buffer. OWNER (iPad, the Mansion): "there's this white floor in
+     the stairwell, and you have to walk through the floor". The job's own
+     entries are put back in the lists for the passes (walls path: hidden
+     originals with their own slices, LOS raycasts keep a mesh that is in the
+     graph) and taken out again after: the passes only read them. */
+  function batchPruned(job, root) {
+    job._needsBatch = false;
+    const mine = job.objs.filter(function (it) { return it.parent === root && it.o && !it.o.parent; });
+    // (nothing to merge: a lone mesh is already one draw)
+    if (!mine.length || (mine.length === 1 && !(mine[0].o.children && mine[0].o.children.length))) return;
+    const G = new window.THREE.Group();
+    G.name = "stream-job"; G.userData.streamJob = true;
+    if (isAirLandmark(job)) G.userData.keepFar = true;
+    // THE PER-FRAME PACKER MAY HAVE BEEN FIRST: a job is queued for packing
+    // (packQ) the moment it parks, and bakeMergeV2 threw on a position whose
+    // array was already a 16-bit copy (seen on the phone profile: "[park
+    // batch pruned -1,0]", the airport terminal). Unpack, merge, pack again.
+    for (const it of mine) { expandTree(it.o); G.add(it.o); }
+    const lists = [[CBZ.losBlockers, job.los], [CBZ.colliders, job.cols], [CBZ.platforms, job.plats]];
+    const back = [];
+    for (const [L, own] of lists) if (L && own && own.length) { back.push([L, L.length]); for (let i = 0; i < own.length; i++) Array.prototype.push.call(L, own[i]); }
+    try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[park batch " + job.name + "]", e); }
+    try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {}
+    try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(G); } catch (e) {}
+    for (const [L, n] of back) L.length = n;
+    job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
+    job.objs.push({ o: G, parent: root });
+  }
+  // merge and pack up to `max` parked jobs; how many it did (0: none left)
+  CBZ.streamCompactParked = function (root, max) {
     if (!root || !window.THREE || !CBZ.batchStaticUnder) return 0;
     root.updateWorldMatrix(true, false);
     if (!root.matrixWorld.equals(new window.THREE.Matrix4())) return 0;   // merged verts are root-space
     let n = 0;
-    const L = CBZ.losBlockers;
-    prunedCells.forEach(function (job) {
-      if (job.state !== "parked" || !job.objs || !job.objs.length) return;
-      const mine = job.objs.filter(function (it) { return it.parent === root && it.o && !it.o.parent; });
-      if (mine.length < 2) { for (const it of job.objs) if (it.o) compactTree(it.o); return; }
-      const G = new window.THREE.Group();
-      G.name = "stream-job"; G.userData.streamJob = true;
-      // THE PER-FRAME PACKER MAY HAVE BEEN FIRST. A pruned cell is queued for
-      // packing (packQ) the moment it parks, and this pass waits for
-      // CBZ.afterBoot: when the packer won, the cell's meshes reach the merge
-      // with position = null (16-bit copy in _cbzQ) and bakeMergeV2 threw
-      // (seen on the phone profile: "[park batch pruned -1,0]", the meshes of
-      // city/airport_kit.js's "terminal" group). Unpack, merge, pack again.
-      for (const it of mine) expandTree(it.o);
-      for (const it of mine) G.add(it.o);
-      const los = L && job.los && job.los.length ? job.los : null;
-      const base = L ? L.length : 0;
-      if (los) for (let i = 0; i < los.length; i++) L.push(los[i]);
-      try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[park batch " + job.name + "]", e); }
-      try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {}
-      if (los) L.length = base;           // (nothing else touches the list between: the passes only read it)
-      root.remove(G);
-      job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
-      job.objs.push({ o: G, parent: root });
-      job._needsBatch = false;
+    for (let i = 0; i < prunedJobs.length && n < max; i++) {
+      const job = prunedJobs[i];
+      if (!job._needsBatch || job.state !== "parked") continue;
+      batchPruned(job, root);
       for (const it of job.objs) if (it.o) compactTree(it.o);
       n++;
-    });
+    }
     return n;
-  };
-  function disposePrunedTree(o) {
-    const texDone = new Set();
-    o.traverse(function (c) {
-      const g = c.geometry;
-      if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) {
-        try { g.dispose(); } catch (e) {}
-      }
-      const mats = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : null;
-      if (mats) for (let i = 0; i < mats.length; i++) {
-        const m = mats[i];
-        if (!m) continue;
-        if (!m._shared) {
-          for (const k in m) {
-            const t = m[k];
-            if (!t || !t.isTexture || texDone.has(t)) continue;
-            texDone.add(t);
-            if (CBZ.texDisposable && CBZ.texDisposable(t, { shared: false })) {
-              try { CBZ.texDispose(t); } catch (e) {}
-            }
-          }
-          if (m.dispose) { try { m.dispose(); } catch (e) {} }
-        }
-      }
-    });
-  }
-  CBZ.streamParkPruned = function (o, parent, box) {
-    // On mobile, pruned boot subtrees have no re-build fn and would otherwise
-    // sit parked in RAM for the whole session (e.g. 33k+ distant govcomplex
-    // meshes). Dispose non-shared geometries/materials/textures immediately
-    // instead of parking them in memory forever.
-    if (CBZ.isMobileDevice) {
-      disposePrunedTree(o);
-      if (CBZ.streamStats) CBZ.streamStats.prunedDisposed = (CBZ.streamStats.prunedDisposed || 0) + 1;
-      return;
-    }
-    const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
-    const k = Math.floor(cx / 400) + "," + Math.floor(cz / 400);
-    let job = prunedCells.get(k);
-    if (!job || job.state !== "parked") {
-      job = { rect: { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z }, name: "pruned " + k, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [] };
-      prunedCells.set(k, job); jobs.push(job);
-    }
-    const r = job.rect;
-    r.minX = Math.min(r.minX, box.min.x); r.maxX = Math.max(r.maxX, box.max.x);
-    r.minZ = Math.min(r.minZ, box.min.z); r.maxZ = Math.max(r.maxZ, box.max.z);
-    job.objs.push({ o: o, parent: parent });
-    jobOfTop.set(o, job);
-    releaseGPU(o);
   };
   // Park all currently built streamed jobs when switching from city -> escape
   // on mobile so their GPU buffers and colliders release while in prison;

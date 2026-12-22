@@ -146,11 +146,21 @@
     if (opts.owner && t._cbzOwner === opts.owner) return true;
     return !!(opts.dataGone && t.isDataTexture && t.image && "data" in t.image);
   };
-  // ... and the dispose itself (a self-painting canvas also hands its canvas back)
-  CBZ.texDispose = function (t) {
+  /* ... and the dispose itself. A self-painting canvas also hands its canvas
+     back (the next draw paints it again). ANY OTHER CANVAS IS THE ONLY COPY OF
+     ITS PICTURE once the GPU's is gone, so it goes only when the caller says
+     the texture is its own (opts.own: born in what is being torn down, and on
+     no shared material). It used to go every time: a town freed before the
+     first tree was ever drawn (a Pilot's first minute is in the air) gave back
+     the one bark canvas, the one leaf canvas, the one house-number plate, and
+     from then on every street tree in the world was a black post with no
+     crown (a blank picture is transparent black: a trunk draws it, the leaves'
+     cut-out drops every pixel of it). Not its own: the GPU copy goes, the
+     canvas stays, and the next draw uploads it again. */
+  CBZ.texDispose = function (t, opts) {
     t.dispose();
     if ((t._cbzLazy || t._cbzLive) && t._cbzRelease) t._cbzRelease();
-    else if (t.isCanvasTexture && !t._shared && !t._cbzFreed) {
+    else if (opts && opts.own && t.isCanvasTexture && !t._shared && !t._cbzFreed) {
       const d = Object.getOwnPropertyDescriptor(t, "image");
       if (!(d && d.get)) {
         const im = t.image;
