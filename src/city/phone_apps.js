@@ -507,6 +507,8 @@
     const out = [];
     const me = us();
     if (me) {
+      // the one who speaks for the crowd at your gate, while there is one
+      callable().forEach(function (p) { if (p.kind === "crowd") out.push({ id: p.id, name: p.name, role: p.title, kind: "crowd" }); });
       // every post that has somebody in it (city/president_staff.js); the
       // Treasury Secretary has no body anywhere, so this is how you reach him
       STAFF.forEach(function (s) {
