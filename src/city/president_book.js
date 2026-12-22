@@ -56,7 +56,9 @@
   function PO() { return CBZ.presidentOffice || null; }
   function canvas() { const c = document.createElement("canvas"); c.width = (CBZ.presPapers && CBZ.presPapers.PAGE_W) || 768; c.height = (CBZ.presPapers && CBZ.presPapers.PAGE_H) || 1024; return c; }
   function texOf(cv) {
+    cv._cbzRead = "board";
     const t = new THREE.CanvasTexture(cv);
+    if (CBZ.texKeep) CBZ.texKeep(t);              // (a pressed box is painted on top of the page)
     t.colorSpace = THREE.SRGBColorSpace;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     try { t.anisotropy = Math.min(8, CBZ.renderer.capabilities.getMaxAnisotropy()); } catch (e) { t.anisotropy = 4; }

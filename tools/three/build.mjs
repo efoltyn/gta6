@@ -107,6 +107,13 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\tif ( normal ) {\n\n\t\t\tintersection.normal = Triangle.getInterpolatedAttribute(",
     "\t\tif ( normal && ( normal._cbzGO === true ? normal._cbzArr : normal.array ) ) {\n\n\t\t\tintersection.normal = Triangle.getInterpolatedAttribute(", 1, "raycast: released normal"],
 
+  // ---- the picture that goes to the card may be a smaller copy -------------
+  // core/texfree.js: a phone keeps a sign at 256 x 256 pixels' worth, and the
+  // canvas belongs to its painter, who counts in the size he made it.
+  ["build/three.module.js",
+    "let image = resizeImage( texture.image, false, capabilities.maxTextureSize );",
+    "let image = resizeImage( self.__cbzTexImage ? self.__cbzTexImage( texture ) : texture.image, false, capabilities.maxTextureSize );", 1, "uploadTexture: the size for the card"],
+
   // ---- InstancedMesh is not frustum culled by default (r128) --------------
   // r187 culls a pool by a sphere over its instances computed ONCE and never
   // again, so a pool whose instances move (crowds, traffic, debris) culls on

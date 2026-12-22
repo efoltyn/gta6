@@ -768,6 +768,7 @@
     if (typeof document === "undefined") return false;
     CV = document.createElement("canvas"); CV.width = W; CV.height = H;
     CTX = CV.getContext("2d");
+    CV._cbzRead = "board";                       // (read, and painted again: core/texfree.js)
     TEX = new THREE.CanvasTexture(CV);
     if (THREE.SRGBColorSpace != null) TEX.colorSpace = THREE.SRGBColorSpace;     // match core/renderer.js
     TEX.anisotropy = 4;
@@ -1464,6 +1465,7 @@
     if (typeof document === "undefined") return false;
     OV = document.createElement("canvas"); OV.width = W; OV.height = H;
     OVCTX = OV.getContext("2d");
+    OV._cbzRead = "board";
     OVTEX = new THREE.CanvasTexture(OV);
     if (THREE.SRGBColorSpace != null) OVTEX.colorSpace = THREE.SRGBColorSpace;
     OVTEX.generateMipmaps = false;
