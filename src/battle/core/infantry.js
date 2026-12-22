@@ -1532,7 +1532,8 @@
          apart, never five men standing up on the same frame), each up his own
          lane to the next thing worth being behind. One rush a bound: he gets
          there, he gets down, and he shoots until his team has the move again. */
-      const bounding = sq >= 0 && known && !pinned && boundingTeam(sq, r) &&
+      const press = sq >= 0 && SQ.oK[sq] === 4;                   // (after one man: he stops thirty metres short of him)
+      const bounding = sq >= 0 && known && !pinned && !(press && dd < 30) && boundingTeam(sq, r) &&
         (task === TASK.bound || task === TASK.assault || task === TASK.flank || task === TASK.breakc);
       if (bounding && G.bnd[r] !== SQ.boundT[sq] && G.mv[r] !== MOVE.drag) {
         const s = G.slot[r], k = s === 0 ? 1.5 : s <= 4 ? s - 1 : s - 5;
@@ -1557,7 +1558,7 @@
       }
       if (aidStep(r, D, sq, pinned, tx, tz)) return;
       if (tg >= 0 && G.expo[r] > 0) G.seeT[r] = simT;
-      else if (known && !pinned && !moving && sq >= 0 && dd > 9 && dd < 130 && (task === TASK.base || task === TASK.bound || task === TASK.assault) &&
+      else if (known && !pinned && !moving && sq >= 0 && dd > (press ? 30 : 9) && dd < 130 && (task === TASK.base || task === TASK.bound || task === TASK.assault) &&
         simT - Math.max(G.seeT[r], SQ.contact[sq]) > 3 + 9 * trait(r, 0x5EE) && simT > G.spotT[r] && G.reloadT[r] <= 0 && G.mag[r] > 0 && G.cap[r] > 0.6) {
         G.spotT[r] = simT + 3 + 3 * rnd();
         const ok = orderOf(sq, G.side[r]).kind;
@@ -3107,7 +3108,9 @@
         const p = I.wave && massOf(sq, D) && o.x === o.x && (I.led.firstShot[0] >= 0 || I.led.firstShot[1] >= 0) && Math.hypot(o.x - cx, o.z - cz) < 118 ? { x: o.x, z: o.z } : platoonHear(SQ.side[sq], cx, cz);
         if (p) { SQ.lastC[sq] = I.simT; SQ.thx[sq] = p.x; SQ.thz[sq] = p.z; }
       }
-      const losses = 1 - nFight / Math.max(1, SQ.cnt[sq]);
+      // (men who got out of hulls are in a squad with the crews that stayed in: after one man it counts who was ever on his feet)
+      const most = SQ.most || (SQ.most = []); if (!o.press) most[sq] = 0; else most[sq] = Math.max(most[sq] || 0, nAlive);
+      const losses = 1 - nFight / Math.max(1, o.press ? most[sq] : SQ.cnt[sq]);
       /* MORALE. The pressure on the squad is its losses (men down and dead,
          the ones they can see) plus the mean stress its men carry (cracks,
          wounds, mates falling beside them). Past its nerve it breaks contact
@@ -3117,7 +3120,7 @@
          hands it in (I.army). A losing army weighs on every squad in it; a
          broken one takes them all with it. */
       const A = I.army[SQ.side[sq]];
-      const P = losses + stress / nFight + (A ? Math.max(0, 0.4 - A.morale) * 0.8 + (A.broken ? 0.4 : 0) : 0);
+      const P = losses + stress / nFight + (A && !o.press ? Math.max(0, 0.4 - A.morale) * 0.8 + (A.broken ? 0.4 : 0) : 0);
       const task0 = SQ.task[sq];
       /* A BROKEN ARMY (half of it running, or its morale gone: under 0.2 with
          the shock of the last deaths left out, an army that has lost half its
@@ -3126,7 +3129,8 @@
          bounds), and once it is clear it keeps going: there is nothing left
          to hold the line with. Before, only a squad far past its own nerve
          went, and ten steady men sat on a lost field for good. */
-      if (A && (A.broken || A.morale + (A.shock || 0) < 0.2) && task0 !== TASK.gone) {
+      // (men after ONE man do not run because their army stands badly in the books: their own losses count, below)
+      if (A && !o.press && (A.broken || A.morale + (A.shock || 0) < 0.2) && task0 !== TASK.gone) {
         if (P > D.nerve * 0.8 || !inContact) { routSquad(sq); return; }
         if (task0 !== TASK.breakc) { SQ.task[sq] = TASK.breakc; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; SQ.brkX[sq] = cx; SQ.brkZ[sq] = cz; SQ.brkT[sq] = I.simT; }
         if (Math.hypot(cx - SQ.brkX[sq], cz - SQ.brkZ[sq]) > 150) { routSquad(sq); return; }
@@ -3233,7 +3237,7 @@
         // (a mass does not wait to be winning: it has the numbers, and it keeps coming until the fire stops it)
         const wait = o.press ? 1.6 + 1.6 * trait(sq + 0x50000, 5) : massOf(sq, D) ? 1.5 + 3 * trait(sq + 0x50000, 5) : (7 + 9 * (1 - D.press) + 14 * (1 - win) + 9 * trait(sq + 0x50000, (SQ.boundT[sq] * 3) | 0) + (losses > 0.3 ? 30 : 0)) * (dTh < 45 && win > 0.4 ? 0.5 : 1);
         const gone = I.simT - Math.max(SQ.contact[sq], SQ.boundT[sq]);
-        if (gone > wait && (baseOn || gone > wait * 2)) { SQ.task[sq] = dTh < 45 ? TASK.assault : TASK.bound; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
+        if (gone > wait && (baseOn || gone > wait * 2)) { SQ.task[sq] = dTh < 45 && !o.press ? TASK.assault : TASK.bound; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
         return;
       }
       // no fire covering the move: the move stops, the squad gets its base of fire going again
@@ -3243,7 +3247,7 @@
         if (SQ.bound[sq] !== 1) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }
         SQ.bound[sq] = 2;
       }
-      SQ.task[sq] = dTh < 45 ? TASK.assault : TASK.bound;
+      SQ.task[sq] = dTh < 45 && !o.press ? TASK.assault : TASK.bound;
     }
 
     /* ============================================================ THE LINE OF BATTLE
