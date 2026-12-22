@@ -826,7 +826,7 @@
     for (let r = 0; r < 2; r++) {
       const s = r ? 1 : -1, cx = s * W / 4, hw = W / 4 - T;
       pen.push(cx, 0, 0);
-      for (const sx of [-1, 1]) pen.box("frame", 0.05, 2.2, 0.2, sx * 0.575, 1.1, 0);
+      for (const sx of [-1, 1]) pen.box("frame", 0.07, 2.2, 0.2, sx * 0.565, 1.1, 0);        // (2 cm into the opening, not in its reveal)
       pen.box("frame", 1.2, 0.05, 0.2, 0, 2.22, 0);
       signs.put(pen, r ? "WOMEN" : "MEN", 0, 2.48, 0.19, 0.9, 0);
       // the baffle: you turn round it, nobody sees in
@@ -1005,7 +1005,7 @@
         else if (op.belt) { pen.push(m, 0, 0); hatch(pen, op.b - op.a, op.y0, op.y1); pen.pop(); }
         else if (op.portal) {
           for (const s of [-1, 1]) pen.box("steel", 0.12, ph, 0.4, m + s * (op.b - op.a) / 2, ph / 2, 0);
-          pen.box("steel", op.b - op.a + 0.24, 0.12, 0.4, m, ph + 0.06, 0);
+          pen.box("steel", op.b - op.a + 0.24, 0.14, 0.4, m, ph + 0.05, 0);      // (2 cm under the wall it holds)
           signs.put(pen, "ARRIVALS", m, ph + 0.34, 0.17, 3.2, 0);
           signs.put(pen, "EXIT", m, ph + 0.34, -0.17, 2.4, Math.PI);
         }
