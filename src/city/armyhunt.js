@@ -378,7 +378,7 @@
   // the road that is left. They stop SHORT of the place: nobody drives up to the
   // man he hunts, and a ring of soldiers round one man shoots its own (seen in the
   // real sim: one down in front of you with their bullet in him)
-  const SHORT = 45, APART = 26;            // m
+  const SHORT = 45, APART = 26, GAP = 11;  // m; GAP: between two of its vehicles, bumper to bumper
   function rest(c, all) {
     const out = [], st = 26, end = Math.max(c.s + 6, c.path.len - (all ? 0 : SHORT));
     for (let s = c.s + st; s < end; s += st) { const q = c.path.at(s); out.push({ x: q.x, z: q.z }); }
@@ -451,7 +451,11 @@
     const A = CBZ.army; if (!A || !A.spawnForce) return false;
     const room = CAP() - Math.min(8, policeNear()) - realMen(), men = Math.min(c.men, room); if (men < 3) return false;
     const q = c.path.at(c.s);
-    const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt column " + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h, order: { type: "route", route: rest(c), dismount: true } }); });
+    // (in a line ON the road, closed up, the first of them where the column is: set down in a heap round this
+    // point they stood on both sides of the road, on a causeway in its railing)
+    const s0 = Math.max(0, c.s - (c.n - 1) * (GAP + 7) - 10), q0 = c.path.at(s0);
+    const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt column " + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h,
+      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true } }); });
     if (!F) return false;
     c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
     return true;
