@@ -119,6 +119,7 @@
       rows.push(row);
     }
     M.sheet(rows, false);
+    if (!o.gap && o.len > 0.3) M.round = true;                // (closed all the way round: a leg put forward has cloth in front of it)
     // the patches: somebody else's cloth, sewn on
     for (const p of o.patches || []) {
       const [k0, r0, w, h, hex] = p, rr = [];
@@ -611,7 +612,7 @@
       if (r < need) { M.p[i] = x * need / r; M.p[i + 2] = z * need / r; }
     }
     const g = M.geometry();
-    g.userData.wornKit = kind;
+    g.userData.wornKit = kind; g.userData.round = !!M.round;
     // (loose cloth: a neighbour's size is his size to within a couple of centimetres)
     if (CBZ.bodyKin) CBZ.bodyKin(g, "worn " + kind + (seated ? " sat" : ""), 0.05);
     return (GEO[key] = g);

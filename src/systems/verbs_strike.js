@@ -1422,6 +1422,7 @@
     const bl = variant === "back" && !o.variant && MP.blowFall ? MP.blowFall(ch) : null;
     const side = o.side || (bl ? bl.side : lx >= 0 ? 1 : -1);
     MP.startFall(ch, { variant, side, ko: o.ko !== false, dur, style: bl ? bl.style : "" });
+    if (CBZ.bodyFall && CBZ.bodyFall.mindStep) CBZ.bodyFall.mindStep(B.isPlayer ? CBZ.player : t, ch, dx * 0.6, dz * 0.6);      // (on a stair he does not lie on the air)
     dropReel(t);
     const times = MP.fallTimes(variant, bl ? bl.style : "");
     // noKo: a mode whose brain reads a.ko as something else (gun game: a KO

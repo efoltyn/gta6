@@ -1052,6 +1052,14 @@
         age: ageYears, job: opts.job, archetype: opts.archetype, cop: !!opts.cop,
       }) : null),
     };
+    /* GREY HAIR IS OLD. One grown-up in eight got a grey or a white head on the
+       body and the face of a thirty-year-old: nobody in the city was old, though
+       the rig has an older body (torsoSpec `elder`) and the near face a skin for
+       it. The roll that greyed him is the one that says so; no draw of its own.
+       One build for them all: two shapes more in the whole city, not sixteen. */
+    const elder = ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
+      (_look.hair === HAIR[3] ? 61 : _look.hair === HAIR[5] ? 68 : 0) || 0;
+    if (elder) { _look.age = elder; _look.physique = "average"; }
     // On phone, distant ambient civilians (> recWakeM from spawn eye) skip
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
     // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
@@ -1064,7 +1072,7 @@
     // up walking still creeps rather than freezing. Derived from the profile the
     // rig was actually built from, so it can never drift out of sync with it.
     const _pf = ch && ch.profile;
-    const legSpeedMul = _pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1;
+    const legSpeedMul = (_pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1) * (elder ? 0.80 : 1);
     const nm = opts.name || (demo && demo.name) || name(r, gender);
     // Identity is read through the aim dossier / interaction UI. Never attach
     // a name, job, bounty or level board to a living person's skeleton.
@@ -1280,7 +1288,7 @@
       // every other system wants (systems/childsafe.js seals a child's hp
       // against all ~32 raw `.hp -=` sites off exactly this). Adults carry
       // ageYears null and child false — nothing downstream changes for them.
-      ageYears: ageYears, child: isChild, band: (ch && ch.band) || "adult",
+      ageYears: elder || ageYears, child: isChild, band: (ch && ch.band) || "adult",
       _longHair: longHair, // W5: persisted by schedule.js's ledger (deal-in restores it)
       tag, outfit, skin, kind: opts.kind || "civilian", milRank,
       aggr, wealth: mWealth, valuables, bounty, bountyTag, affluent,
@@ -7183,7 +7191,7 @@
     ped._leanNext = now + 25000 + roleHash(ped, 0x1EA6) * 60000;
     if (roleHash(ped, 0x1EA4) > 0.17 || ped._role === "jogger" || ped.child || ped.staffPost || ped.guard || ped.companion || ped.partner || ped.controlled || ped.moveOrder || !ped.char || !ped.char.model) return false;
     const s = leanSpot(ped); if (!s) return false;
-    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, h: s.h || LEAN_H, car: s.car || null, cx: s.car ? s.car.pos.x : 0, cz: s.car ? s.car.pos.z : 0, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.42 ? "foldarms" : roleHash(ped, 0x1EA8) < 0.72 ? "smoke" : "tellPockets" };
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, h: s.h || LEAN_H, car: s.car || null, cx: s.car ? s.car.pos.x : 0, cz: s.car ? s.car.pos.z : 0, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.42 ? "foldarms" : roleHash(ped, 0x1EA8) < 0.72 ? "smoke" : "pockets" };
     return true;
   }
   /* SHOT IN THE LEG, AND THE STREET IS QUIET AGAIN: he does not walk it off. He
