@@ -3787,7 +3787,7 @@
         // middle of a turning fight, and he broke off and landed.
         if (j.mind.t - j.mind.knows < 1 && (j.sayT = (j.sayT || 0) - dt) <= 0 && CBZ.armyEyes && CBZ.armyEyes.report) { j.sayT = 0.5; CBZ.armyEyes.report("air", j); }
         plume(j, 0.35 + 0.85 * (j.fly.thr || 0)); if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
-        j.missileCD = (j.missileCD || 0) - dt; j.gunCD = (j.gunCD || 0) - dt;
+        j.missileCD = (j.missileCD || 0) - dt; j.gunCD = Math.max(-dt, (j.gunCD || 0) - dt);      // (what he has not fired is not saved up: after ten quiet seconds a rookie let two hundred rounds go in four frames, 193 health in half a second, r40)
         if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); }
         if (o.flare && j.flares > 0 && CBZ.airFight) { j.flares--; CBZ.airFight.flares(j, j.pos.x, j.pos.y, j.pos.z, j.dir.x * j.speed, j.dir.y * j.speed, j.dir.z * j.speed); }
         // a burst is half a second, then he looks where it went

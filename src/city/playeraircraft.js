@@ -80,7 +80,7 @@
   //   autoLevel how fast a released bank fades (per s)   span  ground effect
   const WING_V2 = {
     prop:     { vmax: 110, thrust: 4.5, dragK: 0.000307, vstall: 20, vminfly: 16, vr: 24, gacc: 9,  rollMax: 0.95, rollRate: 2.6, rollGain: 5.5, turnK: 0.78, pitchMax: 0.70, pitchRate: 0.85, bleed: 9.8, autoLevel: 1.0, span: 10 },
-    jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 26 },
+    jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
     airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, gacc: 9,  rollMax: 0.60, rollRate: 0.95, rollGain: 4, turnK: 0.42, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, autoLevel: 1.0, span: 34 },
   };
   CBZ.cityWingRow = function (cls) { return WING_V2[cls] || null; };      // (the enemy flies the same aeroplane: city/aircraft.js flyPilot)
@@ -1889,8 +1889,9 @@
     const now = CBZ.now || 0; if (now < FOE.t + 60 && now >= FOE.t) return FOE.on ? FOE : null; FOE.t = now; FOE.on = false; FOE.d = 1700;
     const T = CBZ.cityAirThreats ? CBZ.cityAirThreats() : null; if (!T) return null;
     // the one before your nose counts double: that is who you mean
-    const cp = Math.cos(craft.pitch), nx = Math.sin(craft.heading) * cp, ny = Math.sin(craft.pitch), nz = Math.cos(craft.heading) * cp; let best = 1e9;
-    for (let k = 0; k < 2; k++) { const L = k ? T.helis : T.jets; for (let i = 0; i < L.length; i++) { const q = L[i]; if (q.dist > 1700) continue; const dot = ((q.x - craft.pos.x) * nx + (q.y - craft.pos.y) * ny + (q.z - craft.pos.z) * nz) / (q.dist || 1), s = q.dist * (dot > 0.8 ? 0.5 : 1); if (s < best) { best = s; FOE.on = true; FOE.d = q.dist; FOE.x = q.x; FOE.y = q.y; FOE.z = q.z; FOE.vx = q.vx || 0; FOE.vy = q.vy || 0; FOE.vz = q.vz || 0; } } }
+    const cp = Math.cos(craft.pitch), nx = Math.sin(craft.heading) * cp, ny = Math.sin(craft.pitch), nz = Math.cos(craft.heading) * cp; let best = 1e9, pick = null;      // (who you are at stays who you are at, unless another is much nearer: the view and the ring jumped between two of them)
+    for (let k = 0; k < 2; k++) { const L = k ? T.helis : T.jets; for (let i = 0; i < L.length; i++) { const q = L[i]; if (q.dist > 1700) continue; const dot = ((q.x - craft.pos.x) * nx + (q.y - craft.pos.y) * ny + (q.z - craft.pos.z) * nz) / (q.dist || 1), s = q.dist * (dot > 0.8 ? 0.5 : dot < -0.4 ? 1.7 : 1) * (FOE.id === (k ? 'h' : 'j') + q.id && now - FOE.at < 4000 ? 0.6 : 1); if (s < best) { best = s; pick = (k ? 'h' : 'j') + q.id; FOE.on = true; FOE.d = q.dist; FOE.x = q.x; FOE.y = q.y; FOE.z = q.z; FOE.vx = q.vx || 0; FOE.vy = q.vy || 0; FOE.vz = q.vz || 0; } } }
+    if (pick != null) { FOE.id = pick; FOE.at = now; }
     return FOE.on ? FOE : null;
   }
   function triggerIs(craft) {
@@ -1936,6 +1937,46 @@
     const k = 1 - Math.exp(-dt * 8), most = 2.6 * dt; craft.lean = (craft.lean || 0) + Math.max(-most, Math.min(most, (want - (craft.lean || 0)) * k)); craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * (1 - Math.exp(-dt * 4)); craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
     return craft.lean;
   }
+  /* THE FIGHT, SEEN. In the clip of r40 one saw one's own aeroplane, names and arrows: he was in the picture in
+     8 of 24 looks, a dozen points wide. While he is in front of you or beside you the view now stands on the
+     line from him through you: you at the bottom, he at the top, whatever you do. And it stands further off
+     the further he is, through a longer lens (D and fov go together, so you stay the size you are): he is
+     about forty points wide at a hundred and fifty metres and at five hundred. Behind you is behind you (the
+     arrow); hold the eye and he is in the picture from there as well. Somebody who has just gone down is watched, him and the man who got out, unless
+     another one is near. Answers { k 0..1, x,y,z, f forward, v up, fov } for systems/camera.js. */
+  const FV = { k: 0, on: false, d: 400, at: 400, u: [0, 0, 1], r: [0, 0, 0], who: null, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 1, vx: 0, vy: 1, vz: 0, fov: 60 };
+  function fightView(craft, dt, off9, eye) {
+    const unit = function (a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; a[0] /= l; a[1] /= l; a[2] /= l; return a; }, now = CBZ.now || 0, W = CBZ.airWatch; let f = null, w = null;
+    if (!off9 && fighter(craft) && !craft.onGround && CBZ.camera && CBZ.camera.aspect && dt > 0) {
+      f = foe(craft); w = W && W.pos && now < W.until && now >= W.from && !(f && f.d < 380) ? W.pos : null; if (w) f = w;
+    }
+    let want = 0;
+    if (f) {
+      // (foe() looks sixteen times a second: where he is by now)
+      const age = f.t > 0 ? Math.min(0.1, Math.max(0, (now - f.t) / 1000)) : 0, x = f.x + (f.vx || 0) * age - craft.pos.x, y = f.y + (f.vy || 0) * age - craft.pos.y, z = f.z + (f.vz || 0) * age - craft.pos.z, d = Math.hypot(x, y, z) || 1, U = [x / d, y / d, z / d], cp = Math.cos(craft.pitch), off = Math.acos(Math.max(-1, Math.min(1, U[0] * Math.sin(craft.heading) * cp + U[1] * Math.sin(craft.pitch) + U[2] * Math.cos(craft.heading) * cp)));
+      want = d < (FV.on ? 1650 : 1400) && (eye || off < (w ? 2.9 : FV.on ? 2.3 : 2.0)) ? 1 : 0;
+      /* ON HIM, NOT AFTER HIM: through a long lens a tenth of a second late is half way to the edge. Only when it is
+         another one all at once (or a parachute) does the view swing over, in half a second. */
+      const who = w ? (W.man ? "m" : "w") : f.id != null ? f.id : 0; if (FV.k < 0.02) { FV.r = [0, 0, 0]; FV.d = d; } else if (FV.who !== who) FV.r = [FV.u[0] - U[0], FV.u[1] - U[1], FV.u[2] - U[2]];
+      FV.who = who; const e = Math.exp(-dt * 5.5); for (let i = 0; i < 3; i++) FV.r[i] *= e; FV.u = unit([U[0] + FV.r[0], U[1] + FV.r[1], U[2] + FV.r[2]]); FV.at = d;
+      FV.d *= Math.exp(Math.max(-1.5 * dt, Math.min(1.5 * dt, Math.log(d / FV.d) * 3.5 * dt)));
+    }
+    FV.on = want > 0; FV.k += (want - FV.k) * (1 - Math.exp(-dt * (want ? 4 : 3))); if (FV.k < 0.003) { FV.k = 0; return null; }
+    const asp = CBZ.camera.aspect, tall = asp < 1, D = Math.max(38, Math.min(170, FV.d * (FV.who === 'm' ? 0.55 : 0.3))), half = Math.max(0.13, Math.min(0.75, 0.5 * 11 / ((tall ? 0.38 * asp : 0.26) * D))), v = 2 * Math.atan(half), S = Math.max(60, FV.d), u = FV.u;
+    // up is up, as long as he is not straight overhead
+    let q = [-u[0] * u[1], 1 - u[1] * u[1], -u[2] * u[1]]; const lv = Math.abs(u[1]) < 0.96 ? 1 - Math.exp(-dt * 7) : 0, o = FV.vx * u[0] + FV.vy * u[1] + FV.vz * u[2], V = unit([FV.vx - u[0] * o, FV.vy - u[1] * o, FV.vz - u[2] * o]); if (lv) { unit(q); for (let i = 0; i < 3; i++) V[i] += (q[i] - V[i]) * (FV.k < 0.05 ? 1 : lv); unit(V); } FV.vx = V[0]; FV.vy = V[1]; FV.vz = V[2];
+    const h = Math.min(D * 0.95, D * Math.tan(0.42 * v) * (S + D) / S), cx = craft.pos.x, cy = craft.pos.y, cz = craft.pos.z; FV.x = cx - u[0] * D + V[0] * h; FV.y = cy - u[1] * D + V[1] * h; FV.z = cz - u[2] * D + V[2] * h;
+    const g = floorY(FV.x, FV.z) + 7; if (FV.y < g) FV.y = g;
+    const a = unit([cx - FV.x, cy - FV.y, cz - FV.z]), far = Math.max(60, FV.at || S), b = unit([cx + u[0] * far - FV.x, cy + u[1] * far - FV.y, cz + u[2] * far - FV.z]), F = unit([a[0] * 0.55 + b[0] * 0.45, a[1] * 0.55 + b[1] * 0.45, a[2] * 0.55 + b[2] * 0.45]); FV.fx = F[0]; FV.fy = F[1]; FV.fz = F[2]; FV.fov = v * 180 / Math.PI;
+    return FV;
+  }
+  CBZ.airFightView = function (dt, off, eye) { const c = _aircraftFlying(); if (!c) { FV.k = 0; return null; } return fightView(c, dt, off, eye); };
+  // your own jet smokes as theirs do (city/airwound.js), and burns when the engine is gone
+  function hurtSmoke(craft, dt) {
+    const Wd = CBZ.airWound; if (!Wd || !Wd.smoke || !fighter(craft)) return; if (craft.onGround || !(craft.hp < craft.maxHp * 0.85)) { if (craft.wd && craft.wd.tube) Wd.clear(craft); return; }
+    const cp = Math.cos(craft.pitch), D = craft.smokeDir || (craft.smokeDir = { x: 0, y: 0, z: 0 }); D.x = Math.sin(craft.heading) * cp; D.y = Math.sin(craft.pitch); D.z = Math.cos(craft.heading) * cp; Wd.smoke({ hp: craft.hp, maxHp: craft.maxHp, pos: craft.pos, dir: D, wd: craft.wd || (craft.wd = {}) }, dt);
+  }
+  function clamp1of(v) { return v > 1 ? 1 : v < -1 ? -1 : v || 0; }
   // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
   function leadOf(craft) {
     const f = foe(craft); if (!f || f.d > 1150 || !CBZ.airFight) return null;
@@ -1948,8 +1989,8 @@
     craft.gunAcc = Math.min(3, (craft.gunAcc || 0) + dt * GUN_HZ);
     while (craft.gunAcc >= 1 && craft.gun > 0) {
       craft.gunAcc -= 1; craft.gun--; const cp = Math.cos(craft.pitch), S = _shot; S.dx = Math.sin(craft.heading) * cp; S.dy = Math.sin(craft.pitch); S.dz = Math.cos(craft.heading) * cp;
-      // (nearly on him is on him: a thumb is not a hand. Two degrees and a half with a stick on glass, one with a mouse)
-      const L = leadOf(craft); if (L && L.off < (CBZ.touchMode ? 0.044 : 0.018)) { S.dx = (L.x - craft.pos.x) / L.d; S.dy = (L.y - craft.pos.y) / L.d; S.dz = (L.z - craft.pos.z) / L.d; }
+      // (nearly on him is on him: a thumb is not a hand. Three degrees and a half with a stick on glass, one with a mouse)
+      const L = leadOf(craft); if (L && L.off < (CBZ.touchMode ? 0.06 : 0.018)) { S.dx = (L.x - craft.pos.x) / L.d; S.dy = (L.y - craft.pos.y) / L.d; S.dz = (L.z - craft.pos.z) / L.d; }
       S.x = craft.pos.x + S.dx * 8; S.y = craft.pos.y + S.dy * 8; S.z = craft.pos.z + S.dz * 8; S.vx = craft.vx || 0; S.vy = craft.vy || 0; S.vz = craft.vz || 0; CBZ.airFight.fire(S);
       if ((craft.gun & 1) && CBZ.muzzleFlash) { try { CBZ.muzzleFlash({ x: S.x, y: S.y, z: S.z }, { scale: 1.3, dir: S, life: 0.04 }); } catch (e) {} }
       if ((craft.gun % 3) === 0) { if (CBZ.sfx) CBZ.sfx("shoot_lmg", { pitch: 0.75, volume: 0.6 }); if (CBZ.shake) CBZ.shake(0.06); }
@@ -2781,17 +2822,29 @@
     // while you turn and gives everything when you do not.
     if (ax && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
+    /* A THUMB IS LATE AND SHAKES. Within fifteen degrees of where the rounds have to go, and nearer than 900 m, the
+       nose goes there by itself a little, the more the nearer it is; pull away and it lets you. (Measured with a
+       beginner's thumb against three rookies, ninety seconds: two and a half of them come down. In a close fight
+       without it 0.6: his gun never hit anybody.) */
+    if (ax && fighter(craft) && !craft.onGround && !(craft.hp <= 0)) {
+      const Ld = leadOf(craft); if (Ld && Ld.d < 950 && Ld.off < 0.3) {
+        const k = 0.7 * (1 - Ld.off / 0.3), lx = Ld.x - craft.pos.x, lz = Ld.z - craft.pos.z, cl = clamp1of; let dh = Math.atan2(lx, lz) - craft.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
+        const wr = cl(-dh * 4), wp = cl((Math.atan2(Ld.y - craft.pos.y, Math.hypot(lx, lz)) - craft.pitch) * 4), away = inp.roll * wr < -0.25 && Math.abs(inp.roll) > 0.7;
+        if (!away) { inp.roll = cl(inp.roll * (1 - k) + wr * k); inp.pitch = cl(inp.pitch * (1 - k) + wp * k); }
+      }
+    }
+
     /* NOTHING LEFT: the engine is gone. No thrust, a fire, half a hand on the stick: you
        bring it down somewhere or you jump. (It flew on for a minute and a half and
        climbed 500 m with no health at all: the film of 2026-12-22.) */
     const dead = craft.maxHp > 0 && craft.hp <= 0 && !craft.onGround;
     if (dead) { inp.thr = 0; craft.thr = Math.max(0, craft.thr - dt * 0.9); if (inp.pitch > 0) inp.pitch *= 0.5; if (!craft.told) { craft.told = true; if (CBZ.city && CBZ.city.note) CBZ.city.note("The engine is gone. Bring her down or jump.", 5); } } else craft.told = craft.told && craft.hp <= 0;
     const env = _wingEnv;
-    env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft);
+    env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft); env.dead = dead;
     env.groundMul = (A && !craft.onGround && agl < C.span * 1.25) ? A.groundEffectMul(agl, C.span) : 1;
     if (!A || !A.planeStep) return;
     A.planeStep(craft, inp, dt, env, C);
-    craft.speed = craft.airspeed; gunTick(craft, dt);
+    craft.speed = craft.airspeed; gunTick(craft, dt); hurtSmoke(craft, dt);
     craft.aoa = craft.stalled ? 24 : Math.abs(craft.pitch) * 12;
 
     // engine visuals: burner glow + throttle-driven plume
@@ -3241,7 +3294,7 @@
     };
     if (!show) { S.cross.style.display = S.ring.style.display = "none"; return; }
     const L = leadOf(craft), cp = Math.cos(craft.pitch), d = L ? L.d : 700; put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 11);
-    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.044 : 0.018), r = on ? 14 : 19; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffb62e"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
+    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.06 : 0.018), r = on ? 14 : 19; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffb62e"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
     // what you hear
     let lock = 0, msl = 0; if (th) { for (let i = 0; i < th.jets.length; i++) lock = Math.max(lock, th.jets[i].lock || 0); for (let i = 0; i < th.missiles.length; i++) if (th.missiles[i].inbound) msl++; }
     if ((_tickT -= dt) <= 0 && (msl || lock > 0.12)) { _tickT = msl ? 0.13 : 0.62 - 0.46 * lock; if (CBZ.sfx) try { CBZ.sfx("key", { pitch: msl ? 2.3 : 1.7, volume: msl ? 0.42 : 0.16 + 0.16 * lock }); } catch (e) {} }
