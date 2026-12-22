@@ -82,7 +82,8 @@ function makeDom(html, size) {
     }
     get className() { return [...this._cls].join(" "); } set className(v) { this._cls.clear(); String(v || "").split(/\s+/).filter(Boolean).forEach((x) => this._cls.add(x)); }
     get id() { return this._id || ""; } set id(v) { this._id = v; if (v) byId.set(String(v), this); }
-    get innerHTML() { return this._html; } set innerHTML(v) { this._html = String(v); this._text = ""; for (const c of this.children) c.parentNode = null; this.children.length = 0; for (const m of this._html.matchAll(/\bid="([^"]+)"/g)) { const n = new Node_("div"); n.id = m[1]; n.parentNode = this; this.children.push(n); } }
+    get innerHTML() { return this._html; }
+    set innerHTML(v) { this._html = String(v); this._text = ""; for (const c of this.children) c.parentNode = null; this.children.length = 0; parseInto(this, this._html); }
     get textContent() { return this._text; } set textContent(v) { this._text = String(v == null ? "" : v); } get innerText() { return this._text; } set innerText(v) { this._text = String(v); }
     get firstChild() { return this.children[0] || null; } get lastChild() { return this.children[this.children.length - 1] || null; } get firstElementChild() { return this.children[0] || null; } get lastElementChild() { return this.lastChild; } get childElementCount() { return this.children.length; }
     get parentElement() { return this.parentNode; } get isConnected() { return true; } get ownerDocument() { return document; } get nextSibling() { return null; } get previousSibling() { return null; } get nextElementSibling() { return null; } get previousElementSibling() { return null; }
@@ -107,6 +108,21 @@ function makeDom(html, size) {
       return null;
     }
     toDataURL() { return "data:,"; } toBlob(cb) { cb && cb(null); } transferControlToOffscreen() { return this; }
+  }
+  // markup set as a string becomes real children, so a file that looks its own
+  // panel's parts up by class or id finds them
+  const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr|path|circle|rect|line|use|stop|polyline|polygon|ellipse)$/i;
+  function parseInto(root, markup) {
+    let at = root; const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*?)(\/?)>|([^<]+)/g; let m;
+    while ((m = re.exec(markup))) {
+      if (m[5] != null) { const t = m[5].trim(); if (t) at._text += (at._text ? " " : "") + t; continue; }
+      if (!m[2]) continue;
+      if (m[1]) { let n = at; while (n && n !== root && n.tagName !== m[2].toUpperCase()) n = n.parentNode; if (n && n !== root) at = n.parentNode || root; continue; }
+      const n = document.createElement(m[2]);
+      for (const a of (m[3] || "").matchAll(/([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) n.setAttribute(a[1], a[2] != null ? a[2] : a[3] != null ? a[3] : a[4] != null ? a[4] : "");
+      n.parentNode = at; at.children.push(n);
+      if (!m[4] && !VOID.test(m[2])) at = n;
+    }
   }
   function matchOne(n, sel) {
     sel = sel.trim(); if (!sel) return false;
@@ -160,8 +176,8 @@ export async function bootCity(opts = {}) {
     performance: { now: () => clock, mark() {}, measure() {}, getEntriesByType: () => [], getEntriesByName: () => [], timeOrigin: 0, memory: null },
     matchMedia: (q) => ({ matches: phone ? /coarse|hover: none|max-width/.test(q) : /fine|hover: hover/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
     getComputedStyle: () => new Proxy({}, { get: (t, k) => (k === "getPropertyValue" ? () => "" : "") }), alert() {}, confirm: () => true, prompt: () => null, open() {}, close() {}, scrollTo() {}, postMessage() {}, fetch: () => Promise.reject(new Error("no network")), focus() {}, blur() {}, getSelection: () => null,
-    URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, Event: class { constructor(t, o) { Object.assign(this, o); this.type = t; } preventDefault() {} stopPropagation() {} stopImmediatePropagation() {} }, Blob: class { constructor() { this.size = 0; } }, Image: class extends Node_ { constructor() { super("img"); } }, HTMLElement: Node_, HTMLCanvasElement: Node_, HTMLImageElement: Node_, HTMLVideoElement: class {}, Element: Node_, Node: Node_,
-    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } }, structuredClone, atob, btoa, crypto: globalThis.crypto, WebAssembly, DOMException };
+    URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, AbortSignal, Event: class { constructor(t, o) { Object.assign(this, o); this.type = t; } preventDefault() {} stopPropagation() {} stopImmediatePropagation() {} }, Blob: class { constructor() { this.size = 0; } }, Image: class extends Node_ { constructor() { super("img"); } }, HTMLElement: Node_, HTMLCanvasElement: Node_, HTMLImageElement: Node_, HTMLVideoElement: class {}, Element: Node_, Node: Node_,
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } }, Request: class { constructor(u) { this.url = u; } }, Response: class {}, Headers: class {}, Worker: class { postMessage() {} terminate() {} addEventListener() {} }, structuredClone, atob, btoa, crypto: globalThis.crypto, WebAssembly, DOMException };
   for (const n of ["CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "TouchEvent", "WheelEvent", "UIEvent"]) sb[n] = sb.Event;
   sb.clearInterval = sb.clearTimeout;
   sb.window = sb.self = sb.globalThis = sb.top = sb.parent = sb; document.defaultView = sb; document.location = sb.location;
