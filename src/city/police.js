@@ -926,6 +926,10 @@
     // (on the islands the beat starts there too: every officer of an island
     // town walks out of its station's door)
     let station = (!ambient || onIsles()) && CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
+    // IN FRONTIER THE TOWN'S OWN SHERIFF ANSWERS (src/frontier/law.js): out of the office nearest to
+    // you, as many as it has. Everybody used to walk there from the one precinct, two kilometres off.
+    const local = !ambient && CBZ.frontier && CBZ.frontier.lawStation ? CBZ.frontier.lawStation(P.pos, g.wanted | 0) : null;
+    if (local) { if (local.full) return null; station = local; swat = false; }
     if (station && station.inside) {
       // a station with a hall: he comes from inside and walks out of the door
       x = station.inside.x + (rng() - 0.5) * 1.0;
@@ -939,6 +943,7 @@
       do { const p = A.randomRoadPoint(); x = p.x; z = p.z; tries++; } while (tries < 8 && !ambient && Math.hypot(x - P.pos.x, z - P.pos.z) < 90);
     }
     const c = makeCop(x, z, swat, ambient);
+    if (local) CBZ.frontier.deputize(c, local);
     if (station && station.inside && station.inside.y != null) c.pos.y = station.inside.y;   // on the station's floor
     // OUT OF THE DOOR FIRST. He starts in the hall; walked straight at a beat
     // point down the street he met the front wall and stood there, and every
@@ -2557,6 +2562,8 @@
   // FLOOR: every district can still be picked even if its cops weight is low, so
   // the outskirts aren't left wholly unpatrolled. Falls back to randomRoadPoint.
   function patrolSeedPoint(A) {
+    const beat = CBZ.frontier && CBZ.frontier.lawBeat ? CBZ.frontier.lawBeat(patrolNear) : null;    // (the town you are in has none on its rounds)
+    if (beat) return beat;
     let best = null, bestCover = 1e9;
     for (let t = 0; t < 6; t++) {
       const p = (A.copBeatPoint ? A.copBeatPoint() : (A.randomRoadPoint ? A.randomRoadPoint() : null));
@@ -2647,7 +2654,8 @@
       // debris until vehicles.js reaps it).
       if (!patrolUsable(c)) { c._patrolCar = false; _patrolCars.splice(i, 1); }
     }
-    const cap = patrolCap();
+    // (Frontier's towns are two kilometres apart: the car that goes round this one is not one of the city's)
+    const cap = patrolCap() + (CBZ.frontier && CBZ.frontier.lawBeat && patrolCap() && CBZ.frontier.lawBeat(patrolNear) ? 1 : 0);
     // a unit's crew are officers (they get out as the force's own when it is
     // called): a department with nobody left in reserve puts no new car out
     if (_patrolCars.length < cap && forcePool > 0) spawnPatrolCar(A);   // one per maintain beat (1.1s) — eases them in
