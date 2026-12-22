@@ -3,7 +3,8 @@
 
      window.__fw = "day3"      the third day, from what the second left him ($918, one job done for Holub): Nell's fifth, and he
                                brings the envelope. "day3no": he says "Not her", warns her, and stands before her window
-                               at night. "day3quiet": he says nothing to anybody
+                               at night. "day3quiet": he says nothing to anybody. "day3law": the marshal calls him over,
+                               Ray has seen it, and is driven to Westhaven in Nell's truck
    Every call plays the NEXT station and stands still there for the picture. Call it till it answers {done:true}.
      window.__fw = "restart"   begin again (it sets itself back to null): he drives Ray's car past the marshal, and is taken
      window.__fw = "free"      begin again: he leaves it where it stands, goes about the town, and nobody takes him
@@ -20,7 +21,7 @@
    ok: false, "why": there the chain breaks. "helped": what he then did by hand, so that the rest is played as well. */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, N = F.nell, D = F.first, S = F.stop, H = Math.hypot, g = C.game, K = C.keys || (C.keys = {});
-  let free = false, day2 = false; if (/^(restart|free|day2|day2rock|day3|day3no|day3quiet)$/.test(window.__fw || "")) { free = window.__fw === "free"; day2 = /^day[23]/.test(window.__fw) && window.__fw; window.__walk = null; window.__fw = null; }
+  let free = false, day2 = false; if (/^(restart|free|day2|day2rock|day3|day3no|day3quiet|day3law)$/.test(window.__fw || "")) { free = window.__fw === "free"; day2 = /^day[23]/.test(window.__fw) && window.__fw; window.__walk = null; window.__fw = null; }
   const W = window.__walk || (window.__walk = { free, day2, i: 0, t: 0, said: [], steer: null, log: [] });
   // ---------------------------------------------------------------- hands and feet
   const key = (k, on) => { K[k] = !!on; }, loose = () => { for (const k of ["w", "a", "s", "d", " ", "shift"]) key(k, false); W.steer = null; };
@@ -165,6 +166,9 @@
     van: (c) => { const q = F.places[12], P0 = F.layoutOf(12).lanes.find((l) => l.name === "Port Road").pts.filter((p) => p[1] < 1972).slice().reverse(); return here(c, 7).concat(lane(P0, 1.7), [[q[1] + 3, q[2] + 8], [q[1] + 8, q[2] + 3.6], [q[1] + 18, q[2] + 2.8], [Y.x + 104, q[2] + 2.8], [Y.x + 114, q[2] + 5], [Y.x + 116.4, q[2] + 16]], lane(xz(F.rennerDrive()), 1.5).slice(4, -1), renner([[52, -30], [42, -29.6], [32, -25], [23, -16], [16, -8]])); },
     cove: (c) => outOfTown(c, false).concat([[-2386, 597.2], [-2399, 598.6], [-2402.8, 610], [-2402.8, 1886], [-2401, 1899], [-2388, 1902.8], [Y.x + 104, 1902.8], [Y.x + 114, 1905], [Y.x + 116.4, 1916]], lane(xz(F.rennerDrive()), 1.5).slice(4, -1), renner([[52, -30], [42, -29.6], [32, -25], [23, -16], [16, -8]])),
     coveHome: (c) => here(c, 3).concat(renner([[9, -13], [15, -21], [27, -27], [40, -30.6], [54, -31.4]]), lane(xz(F.rennerDrive()).reverse(), 1.5).slice(2, -4), [[Y.x + 119.6, 1916], [Y.x + 121.6, 1905], [Y.x + 132, 1902.8], [-14, 1902.8], [0, 1901], [2.8, 1888], [2.8, 614], [4.6, 604.6], [16, 602.8]], toShop()),
+    gate: (c) => outOfTown(c, true).concat([[2.8, 404], [4.4, 394.6], [13, 390.6]], lane(F.layoutOf(14).lanes.find((l) => l.name === "Gate Street").pts.filter((p) => p[0] > 16 && p[0] < F.marshal.across.x - 3), 1.7)),
+    westhavenIn: (c) => { const I = F.layoutOf(14).lanes; return here(c, 4).concat(lane(I.find((l) => l.name === "Gate Street").pts.filter((p) => p[0] > c.pos.x + 6 && p[0] < 141), 1.7), lane(I.find((l) => l.name === "Market Street").pts.filter((p) => p[1] > 398 && p[1] < 586).slice().sort((a, b) => a[1] - b[1]), 1.7), [[144.6, 595], [134, 597.2], [-2386, 597.2], [-2395.6, 595.4], [-2397.2, 584], [-2397.2, -540], [-2393.4, -554], [-2393, -562]]); },
+    eastFromW: (c) => here(c, 3).concat([[-2393.6, -574], [-2397, -584], [-2402, -587], [-2406.4, -582], [-2405.6, -570], [-2402.8, -556], [-2402.8, 588], [-2401, 600.6], [-2388, 602.8], [10, 602.8]], toShop()),
     southport: (c) => outOfTown(c, false).concat([[-2386, 597.2], [-2399, 598.6], [-2402.8, 610], [-2402.8, 1846], [-2407, 1866], [-2408, 1874], [-2408, 1882]]),
     westhaven: (c) => here(c, 3).concat([[-3440, -697.2], [-2414, -697.2], [-2290, -697.2], [-2280, -698.6], [-2268, -704.6]].slice(1)),
     east: (c) => here(c, 4).concat([[-2254, -699.6], [-2240, -697.2], [-14, -697.2], [-4.6, -695.4], [-2.8, -684], [-2.8, 584], [-1.5, 598], [10, 602.8]], toShop()),
@@ -247,7 +251,18 @@
     ["good morning", async () => { const T = W.t, k = await nells(); if (!k) return { ok: false, why: "she is not in her shop" }; await upTo(k); await step(7); return { ok: D.nell === (W3 === "day3" ? "sold" : W3 === "day3quiet" ? "cold" : "friend"), nell: D.nell, bar: bar(), said: since(T).slice(-3), fifth: Object.assign({}, Q3()) }; }],
     ["the street", async () => { const T = W.t; await outOf(NELL().door); const L = [[150, 520], [150, 486], [96, 484]]; const w = await walkFar(98, 486, 3, 120); await step(2); return { ok: true, walk: w, said: since(T).slice(-8), locals: F.localsLive ? F.localsLive.size : null }; }]
   ];
-  const LIST = /^day3/.test(W.day2 || "") ? DAY3 : W.day2 ? DAY2 : STATIONS;
+  const LAW3 = DAY3.slice(0, 3).concat([
+    ["a word with the marshal", async () => { const T = W.t, q = F.lawPlan(14), m = () => F.marshal && F.marshal.ped && !F.marshal.ped._gone ? F.marshal.ped : null; await outOf(NELL().door); const a = F.marshal.at || q, w = await walkFar(a.x + 1, a.z + 7, 2, 150); for (let t = 0; t < 8 && !m(); t++) await step(1); if (!m()) return { ok: false, why: "nobody stands beside her door", walk: w }; await step(2); await upTo(m()); for (let t = 0; t < 26 && !(D.quill && D.quill.ask); t++) await step(1); await step(4); const b = bar(), p = await press(/^What van\?$/, () => D.quill && !D.quill.ask); await step(3); return Object.assign(p, { ok: !!D.quill && !D.quill.ask, bar: b, said: since(T).slice(-6), walk: w, cops: (C.cityCops || []).filter((k) => !k.dead && from(k) < 12).length }); }],
+    ["somebody has seen it", async () => { const T = W.t, r = () => (C.cityPeds || []).filter((p) => p.name === "Ray" && !p.dead && !p._gone && p.pos); let t = 0; while (t < 8 && !r().length) { await step(1); t++; } const m = r().sort((a, b) => from(a) - from(b))[0]; if (!m) return { ok: false, why: "nobody stands across the street" }; const n = +from(m).toFixed(1); await walk(m.pos.x, m.pos.z - 1.4, 1.6, 30); face(m.pos.x, m.pos.z); await step(3); return { ok: r().length === 1 && /south/.test(last("Ray") || ""), why: r().length > 1 ? r().length + " of him" : null, across: n + " m", bar: bar(), said: since(T).slice(-3) }; }],
+    ["the truck to Gate Street", async () => { const c = truck(), d = NELL().door; if (!c) return { ok: false, why: "no truck" }; await walkFar(d.x - d.nx * 2.2, d.z - d.nz * 2.2, 2, 150); return ride("gate", 13, (k) => H(k.pos.x - F.marshal.across.x, k.pos.z - F.marshal.across.z) < 12, 160, { look: true, fresh: true }); }],
+    ["get in", async () => { const T = W.t; await getOut(); const m = (C.cityPeds || []).find((p) => p.name === "Ray" && !p.dead && !p._gone && p.pos && from(p) < 40); if (!m) return { ok: false, why: "he is not there any more" }; await walk(m.pos.x, m.pos.z - 1.4, 1.6, 20); face(m.pos.x, m.pos.z); await step(1); const b = bar(), p = await press(/^You are leaving town/, () => F.rayRide.phase === "ride"); await step(1); const g2 = await getIn(truck()); let t = 0; while (t < 25 && !m._cbzSeat) { await step(0.5); t += 0.5; } return Object.assign(p, { ok: !!m._cbzSeat && P.driving, why: !m._cbzSeat ? "he does not get in: " + F.rayRide.phase : g2.why, waited: t, bar: b, said: since(T).slice(-3) }); }],
+    ["to Westhaven", async () => { const T = W.t, r = await ride("westhavenIn", 23, [-2393, -562, 14], 360, { fresh: true }); for (let t = 0; t < 12 && D.tale.s === "ride"; t++) await step(1); await step(3); return Object.assign(r, { ok: D.tale.s === "gone", why: D.tale.s === "gone" ? null : r.why || "he does not get out: " + D.tale.s, said: since(T).slice(-4) }); }],
+    ["home from the west", async () => ride("eastFromW", 23, (c) => H(c.pos.x - 154.6, c.pos.z - NELL().door.z) < 9, 360, { look: true, fresh: true })],
+    DAY3.find((q) => q[0] === "a bed"),
+    ["the night", async () => { const r = await NIGHT(1)(); return Object.assign(r, { ok: !(Y.D && Y.D.hunt) && D.tale.s === "gone", tale: D.tale.s, hunted: !!(Y.D && Y.D.hunt), quill: D.quill && D.quill.s }); }],
+    DAY3.find((q) => q[0] === "the street")
+  ]);
+  const LIST = W.day2 === "day3law" ? LAW3 : /^day3/.test(W.day2 || "") ? DAY3 : W.day2 ? DAY2 : STATIONS;
   if (W.i >= LIST.length) return JSON.stringify({ done: true, free: !!W.free, day2: !!W.day2, money: purse.map((q) => (q.n > 0 ? "+" : "") + q.n + "  " + q.by), errors: errs, minutes: +(W.t / 60).toFixed(1), chain: W.log });
   if (C.carFpSetView) C.carFpSetView(false); if (C.camFreeLook) C.camFreeLook(false);
   const spent = purse.length, fired = shots.length ? shots[shots.length - 1].t : -1;

@@ -24,11 +24,11 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F)return;
-  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,NEW={came:false,nell:"",ride:-9,post:null,ray:null,truck:null,back:null,lent:null,fare:null,fifth:null},D=F.first=Object.assign({},NEW);
+  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,NEW={came:false,nell:"",ride:-9,post:null,ray:null,truck:null,back:null,lent:null,fare:null,fifth:null,quill:null,tale:null},D=F.first=Object.assign({},NEW);
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
   const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
-  F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.dogsAnew)F.dogsAnew();if(F.fifthAnew)F.fifthAnew();                       // (whom one robbed or shot in another life is alive in this one)
+  F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.dogsAnew)F.dogsAnew();if(F.fifthAnew)F.fifthAnew();if(F.quillAnew)F.quillAnew();                       // (whom one robbed or shot in another life is alive in this one)
     fresh={t:0};save();return{x:p.x,z:p.z};};
 
   /* ---- WHAT SHE SAYS, AND WHERE. [where, line]: said once, in this order, when the car is there */
@@ -156,12 +156,12 @@
   F.rayPrice=cash=>Math.max(60,Math.min(450,Math.floor(cash*.92/5)*5));
   function ray(){
     const d=motel();if(!d||!C.cityStaffPost)return;R.post=true;const tx=-d.nz,tz=d.nx,at=(o,l)=>({x:d.x-d.nx*o+tx*l,z:d.z-d.nz*o+tz*l}),a=at(8.5,7),c=at(9,10.2);R.at=a;R.lot=c;
-    C.cityStaffPost({venue:"first",id:"first:ray",x:a.x,z:a.z,face:Math.atan2(-d.nx,-d.nz),near:90,far:170,job:null,archetype:"hustler",alive:()=>{const h=hour();return h>=9&&h<19.5&&!(D.ray&&D.ray.sold!=null);},opts:HE(),after:p=>{R.ped=F.part(p);}});
+    C.cityStaffPost({venue:"first",id:"first:ray",x:a.x,z:a.z,face:Math.atan2(-d.nx,-d.nz),near:90,far:170,job:null,archetype:"hustler",alive:()=>{const h=hour();return h>=9&&h<19.5&&!(D.ray&&D.ray.sold!=null)&&!(D.tale&&(D.tale.s!=="paid"||D.tale.day===day()));},opts:HE(),after:p=>{R.ped=F.part(p);}});
   }
   // (his place in the bar: once the bar stands. A town is built when one comes near it; asked for at the start there was
   // no room yet, and he was never in it)
   function rayBar(){
-    if(!C.cityStaffPost)return;const b=(()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE PORTCULLIS");})();if(b&&C.interiorDoorPost){const q=C.interiorDoorPost(b.building,4,1.8)||C.interiorDoorPost(b.building,3.2,-1.8);if(q){R.bar=true;C.cityStaffPost({venue:"first",id:"first:ray2",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"hustler",alive:()=>{const h=hour();return(h>=19||h<1)&&!!(D.ray&&D.ray.hot&&!D.ray.even);},opts:F.same("ray",Object.assign({occlusion:true},HE())),after:p=>{R.ped=F.part(p);}});}}
+    if(!C.cityStaffPost)return;const b=(()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE PORTCULLIS");})();if(b&&C.interiorDoorPost){const q=C.interiorDoorPost(b.building,4,1.8)||C.interiorDoorPost(b.building,3.2,-1.8);if(q){R.bar=true;C.cityStaffPost({venue:"first",id:"first:ray2",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"hustler",alive:()=>{const h=hour();return(h>=19||h<1)&&!!(D.ray&&D.ray.hot&&!D.ray.even)&&!(D.tale&&(D.tale.s!=="paid"||D.tale.day===day()));},opts:F.same("ray",Object.assign({occlusion:true},HE())),after:p=>{R.ped=F.part(p);}});}}
   }
   function rayTick(dt){
     if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos;
