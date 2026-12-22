@@ -13,7 +13,7 @@
    Prints every step of whatever happens to him, where, and what the bodies did. */
 import { walkCity } from "./lib/city-walk.mjs";
 import { checkSlice } from "./lib/city-slice.mjs";
-const args = process.argv.slice(2), frontier = args.includes("frontier"), SCENES = ["robbery", "homeless", "bench"];
+const args = process.argv.slice(2), frontier = args.includes("frontier"), SCENES = ["robbery", "homeless", "bench", "trolley"];
 const play = args.includes("all") ? SCENES : SCENES.filter((q) => args.includes(q)); if (!play.length) play.push("robbery");
 const town = args.find((q) => !SCENES.includes(q) && q !== "all" && q !== "frontier") || "307,-626,120", slice = frontier || town === "whole" ? "" : "&slice=" + checkSlice(town);
 let fails = 0; const ok = (c, m) => { if (!c) fails++; log((c ? "  ok    " : "  FAIL  ") + m); };
@@ -25,7 +25,7 @@ for (let i = 0; i < 400 && g.state !== "playing"; i++) await W.settle(0.5);
 await W.settle(4);
 const NS = C.nightStreet, A = C.city.arena;
 log((frontier ? "FRONTIER" : "GANG CITY") + ", ready in " + Math.round(W.wall() / 1000) + " s");
-const errs = () => [...new Set(W.errors.filter((s) => /nightstreet|hunger\.js|propuse|ladder\.js|wetmirror/.test(s)).map((s) => s.split("\n").slice(0, 2).join(" ")))];
+const errs = () => [...new Set(W.errors.filter((s) => /nightstreet|trolley|hunger\.js|propuse|ladder\.js|wetmirror/.test(s)).map((s) => s.split("\n").slice(0, 2).join(" ")))];
 const said = []; const say0 = C.citySay; C.citySay = function (p, l) { said.push((p && p.name) + ": " + l); return say0.apply(this, arguments); };
 if (C.speech && C.speech.say) { const s1 = C.speech.say; C.speech.say = function (p, l) { const line = (p && (p.name || (p.group ? "somebody" : "from a window"))) + ": " + l; if (said[said.length - 1] !== line) said.push(line); return s1.apply(this, arguments); }; }
 C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1); await W.settle(0.5);          // (the lamps come on)
@@ -69,6 +69,18 @@ if (met) {
   log("    said: " + JSON.stringify(said.slice(-5)) + "  cash " + g.cash + "  hp " + Math.round(P.hp) + "/" + P.maxHp + "  " + JSON.stringify(NS.state().count));
   ok(NS.state().count.beaten === 1 && g.cash === 0 && !P.dead, "he said nothing: beaten, robbed, and alive"); P._walkHold = false;
 }
+}
+if (play.includes("trolley")) {
+  // half past five by a camp: does one of its people take the cart down the street, and what do his own legs make of it
+  const T = C.campTrolley, camps = C.cityCamps || []; C.dayPhase(((17.5 - 6) / 24 + 1) % 1); NS.reset(); g.cash = 0; P.hp = P.maxHp; ok(!!T && camps.length > 0, "camps: " + camps.length + ", with a trolley " + camps.filter((k) => k.cart).length);
+  const k = camps.find((q) => q.cart && C.cityPeds.some((p) => p.vagrant && !p.dead && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 60)) || camps.find((q) => q.cart);
+  if (T && k) {
+    P.pos.set(k.x, A.groundHeightAt(k.x, k.z) + 0.05, k.z); if (C.camera) C.camera.position.set(k.x + 4, 3, k.z + 4); for (const c of T.list()) c.restT = Math.min(c.restT, 2);
+    const seen = {}; let far = 0, off = 0, path = 0, last = null, name = ""; const t0 = Date.now();
+    for (let i = 0; i < 90 && Date.now() - t0 < 240000; i++) { await W.settle(1); for (const c of T.list()) if (c.man) { const j = c.job; name = c.man.name; seen[j.state] = (seen[j.state] || 0) + 1; far = Math.max(far, Math.hypot(c.x - c.home.x, c.z - c.home.z)); if (j.state !== "fetch") off = Math.max(off, Math.abs(c.y - A.groundHeightAt(c.x, c.z))); if (last) path += Math.min(3, Math.hypot(c.x - last[0], c.z - last[1])); last = [c.x, c.z]; } if ((seen.look || 0) > 3 && far > 15) break; }
+    log("    " + (name || "nobody") + ": " + JSON.stringify(seen) + ", " + far.toFixed(0) + " m from its place, " + path.toFixed(0) + " m walked, wheels off the ground by at most " + off.toFixed(2) + " m");
+    ok(seen.push > 5 && far > 6, "somebody of the camp pushes the trolley down the street"); ok(off < 0.35, "and it stays on the ground");
+  }
 }
 if (play.includes("homeless")) {
 NS.reset(); NS.force(); g.cash = 0; P.hp = P.maxHp;

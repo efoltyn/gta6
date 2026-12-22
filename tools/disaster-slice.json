@@ -3944,6 +3944,7 @@
   "src/systems/nightsight.js",
   "src/city/household.js",
   "src/city/flare.js",
+  "src/city/trolley.js",
   "src/systems/fixtures.js",
   "src/systems/rest.js",
   "src/systems/prisonschedule.js",

@@ -1,0 +1,196 @@
+/* ============================================================
+   city/trolley.js — A HOMELESS MAN'S TROLLEY, AND THE ROUND HE MAKES WITH IT.
+
+   A camp (city/props.js) had one shopping cart, baked into the pavement. Now
+   every camp has one, some have two, loaded with what he owns (bin bags and a
+   blanket roll; flattened cardboard; cans and a tarpaulin), and from late
+   afternoon until half past nine somebody of the camp pushes it along the
+   street: both hands on the bar, from one building's bins to the next, a look
+   at each, and on. Then he brings it back and leaves it by the fire, where it
+   stands until the next afternoon.
+
+   He is a man of the camp who is there anyway (peds.js vagrants): his own
+   name, clothes and temper. Hit him, frighten him, arrest him and he lets go;
+   the trolley stays where it stopped, in the way of anybody walking, and he,
+   or another of the camp, comes back for it when it is quiet.
+
+   Cost: one mesh for the cart and one for its load, shared; nothing moves
+   further than ACTIVE metres from you, and nothing is pushed out of sight.
+     CBZ.campTrolley = { rules, list(), reset() }
+   ============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ, THREE = window.THREE;
+  if (!CBZ || !CBZ.onUpdate) return;
+  const CFG = (CBZ.CONFIG = CBZ.CONFIG || {}); if (CFG.CAMP_TROLLEY == null) CFG.CAMP_TROLLEY = true;
+  const PHONE = !!CBZ.isMobileDevice, ACTIVE = PHONE ? 90 : 130, SEEN = PHONE ? 90 : 160, PUSHED = PHONE ? 2 : 4;
+  const REACH = 0.46, BAR = 0.52, GRIP_Y = 1.02, GRIP_HALF = 0.17;       // m: chest to bar, bar to the cart's middle, the bar's height, a hand either side
+  function hyp(x, z) { return Math.sqrt(x * x + z * z); }
+  function h01(a, b, c) { return CBZ.hash01 ? CBZ.hash01(a, b, c) : 0.5; }
+
+  // ---------------------------------------------------------------- the rules (tools/trolley-check.mjs)
+  const rules = {
+    // is it the hour for a round
+    out: function (h) { return h >= 16.5 && h < 21.5; },
+    // the turn of the cart towards where he walks: it trails a corner (a loaded trolley does not pivot), never by more than his arms allow
+    turn: function (yaw, want, dt) { let d = want - yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const m = 2.6 * dt, lag = 0.32; yaw += Math.abs(d) < m ? d : d > 0 ? m : -m; const s = d > 0 ? 1 : -1; d = Math.abs(d) - m; return d > lag ? yaw + s * (d - lag) : yaw; },
+    // where the cart stands for a man at (x, z) pushing it along `yaw`
+    cart: function (x, z, yaw) { const k = REACH + BAR; return { x: x + Math.sin(yaw) * k, z: z + Math.cos(yaw) * k, ry: yaw - Math.PI / 2 }; },
+    // the next stop: in front of a building near the camp he has not just been to, not too far, and not across the whole block
+    stop: function (stops, camp, from, last, r) {
+      let best = null, bv = -1;
+      for (let i = 0; i < stops.length; i++) {
+        const s = stops[i], c = hyp(s.x - camp.x, s.z - camp.z), d = hyp(s.x - from.x, s.z - from.z);
+        if (c > 85 || d < 12 || d > 60 || last.indexOf(s) >= 0) continue;
+        const v = h01(s.x + r * 13.1, s.z, 71) - d / 200; if (v > bv) { bv = v; best = s; }
+      }
+      return best;
+    },
+  };
+
+  // ---------------------------------------------------------------- the thing itself
+  const geos = {};
+  function loadGeo(k) {
+    if (geos[k]) return geos[k];
+    const B = CBZ.kerbBake(), BLACK = 0x17181b, TARP = [0x0f2a5c, 0x26361e, 0x35383e][k % 3];
+    if (k === 0) {                                      // two bin bags, a blanket roll across them, a bag hung off the bar
+      B.sph(0.25, 9, 7, BLACK, 0.14, 0.72, 0.03, 1.1, 0.95, 0.9); B.sph(0.23, 9, 7, 0x1f2024, -0.18, 0.74, -0.05, 1.05, 0.9, 0.95); B.sph(0.05, 6, 5, BLACK, 0.16, 0.97, 0.03, 1, 1.2, 1);
+      B.cyl(0.13, 0.13, 0.56, 10, TARP, 0.02, 1.05, 0, Math.PI / 2, 0, 0); for (const s of [-1, 1]) B.cyl(0.134, 0.134, 0.02, 10, 0x8a8478, 0.02, 1.05, s * 0.16, Math.PI / 2, 0, 0);
+      B.sph(0.13, 8, 6, 0xb9b4a6, -0.56, 0.78, 0.17, 0.7, 1.25, 0.8); B.sph(0.2, 8, 6, 0x2a2c30, 0.02, 0.3, 0, 1.3, 0.5, 0.75);
+    } else if (k === 1) {                               // flattened boxes standing on edge, a crate, a rolled mat underneath
+      for (let i = 0; i < 6; i++) B.box(0.62 - i * 0.03, 0.62 - (i % 3) * 0.07, 0.012, i % 2 ? 0xa8895c : 0x967a50, 0.03 + (i % 2) * 0.03, 0.78, -0.13 + i * 0.03, 0.05 * (i % 3), 0, 0.02 * (i % 2 ? 1 : -1));
+      B.box(0.3, 0.2, 0.26, 0x7a2f2a, -0.14, 0.56, 0.1, 0, 0.2, 0); B.sph(0.17, 8, 6, BLACK, 0.2, 0.62, 0.12, 1, 1, 0.8); B.cyl(0.1, 0.1, 0.5, 9, 0x5d6b52, 0.02, 0.32, 0, 0, 0, Math.PI / 2);
+    } else {                                            // clear bags of cans and bottles, a tarpaulin folded over the front
+      B.sph(0.27, 10, 7, 0x8f979c, 0.1, 0.76, 0, 1.15, 1, 0.92); B.sph(0.2, 8, 6, 0x9da39a, -0.22, 0.7, 0.03, 1, 1, 1);
+      for (let i = 0; i < 9; i++) B.cyl(0.033, 0.033, 0.11, 7, [0xb23a32, 0xc9ccd0, 0x2d6a42, 0x31507c][i % 4], 0.1 + Math.cos(i * 2.4) * 0.26, 0.76 + Math.sin(i * 1.7) * 0.17, Math.sin(i * 2.4) * 0.2, i, i * 0.7, 0.8);
+      B.box(0.26, 0.05, 0.5, TARP, 0.34, 1.0, 0, 0, 0, -0.18); B.box(0.03, 0.34, 0.48, TARP, 0.47, 0.83, 0, 0, 0, 0.1); B.sph(0.19, 8, 6, BLACK, 0, 0.31, 0, 1.4, 0.5, 0.8);
+    }
+    return (geos[k] = B.geo());
+  }
+  function build(c) {
+    const HW = CBZ.streetHW, KC = CBZ.streetPropKit && CBZ.streetPropKit.cart ? CBZ.streetPropKit.cart() : null, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    if (!HW || !KC || !root || !CBZ.kerbBake) return false;
+    const g = new THREE.Group(), m = HW.hardwareMaterial(false), a = new THREE.Mesh(KC, m), b = new THREE.Mesh(loadGeo(c.load), m);
+    a.castShadow = b.castShadow = true; g.name = "camp-trolley"; g.userData.dynamic = true; g.add(a, b); root.add(g); c.group = g; place(c); return true;
+  }
+  function groundAt(x, z, y) { const A = CBZ.city && CBZ.city.arena; let v = CBZ.floorAt ? +CBZ.floorAt(x, z, y + 0.6) : NaN; if (!Number.isFinite(v)) v = A && A.groundHeightAt ? +A.groundHeightAt(x, z) : 0; return Number.isFinite(v) ? v : 0; }
+  function place(c) { if (c.group) { c.group.position.set(c.x, c.y, c.z); c.group.rotation.y = c.ry; } }
+  // a standing trolley is in the way; a pushed one is his to steer
+  function solid(c, on) {
+    if (c.col) { if (CBZ.colliderRemove) CBZ.colliderRemove(c.col); c.col = null; }
+    if (!on || !CBZ.colliderAdd) return;
+    const s = Math.abs(Math.sin(c.ry)), k = Math.abs(Math.cos(c.ry)), ex = 0.5 * k + 0.28 * s, ez = 0.5 * s + 0.28 * k;
+    c.col = { minX: c.x - ex, maxX: c.x + ex, minZ: c.z - ez, maxZ: c.z + ez, y0: c.y, y1: c.y + 1.05, dynamic: true, noBreach: true, ref: null }; CBZ.colliderAdd(c.col);
+  }
+
+  // ---------------------------------------------------------------- the camps' carts
+  let world = null, carts = [], stops = [], stopsN = -1;
+  function take(A) {
+    if (world !== A) { carts.forEach(drop); carts = []; world = A; stopsN = -1; }
+    const camps = CBZ.cityCamps || [];
+    if (!carts.length && camps.length) camps.forEach(function (k, i) {
+      const at = k.cart; if (!at) return;
+      const n = h01(k.x, k.z, 41) < 0.4 ? 2 : 1;
+      for (let j = 0; j < n; j++) {
+        // the second stands on the other side of the fire, along the wall, where the camp still is
+        const p = j ? { x: 2 * k.x - at.x, z: 2 * k.z - at.z, ry: at.yaw + 2.2 } : { x: at.x, z: at.z, ry: at.yaw };
+        carts.push({ camp: k, home: p, x: p.x, y: groundAt(p.x, p.z, 0.1), z: p.z, ry: p.ry, yaw: p.ry + Math.PI / 2, load: (i + j) % 3, group: null, col: null, man: null, job: null, restT: 4 + 9 * h01(k.x, k.z, 43 + j), seq: i * 7 + j });
+      }
+    });
+    const lots = A.lots || [];
+    if (stopsN !== lots.length) { stopsN = lots.length; stops = []; for (const l of lots) { const d = l && l.building && l.building.door; if (!d || d.nx == null || l.building.park) continue; const out = 2.6; stops.push({ x: d.x - d.nx * out + d.nz * 3.4, z: d.z - d.nz * out - d.nx * 3.4 }); } }       // beside the door, on the pavement
+  }
+  function drop(c) { letGo(c, true); solid(c, false); if (c.group && c.group.parent) c.group.parent.remove(c.group); c.group = null; }
+
+  // ---------------------------------------------------------------- the man
+  function calm(p) { return p && !p.dead && !(p.ko > 0) && !p.rage && !p.surrender && !p.restraint && !p._ragdoll && !p.culled && p.state !== "flee" && p.state !== "fight" && !p._ladder && !p._grabbed && !(p.reactT > 0.4); }
+  function fits(p) { return calm(p) && p.vagrant && !p.child && !p._parked && !p.inCar && !p._nightJob && !p.controlled && !p._killer && !p._bumHunt && !p._propBed && !p._propSeat && !p._npcAttached && !(p.enterT > 0) && p.pos && p.group; }
+  function hire(c, list) {
+    let best = null, bd = 22; for (let i = 0; i < list.length; i++) { const p = list[i]; if (!fits(p)) continue; const d = hyp(p.pos.x - c.x, p.pos.z - c.z); if (d < bd) { bd = d; best = p; } }
+    if (!best) return false;
+    c.man = best; c.job = { state: "fetch", t: 0, last: [], to: null, n: 0 }; best._nightJob = c.job; best._scene = best._scene || c.job; best.controlled = true; best._navOk = true; best.approach = null; best.path = null; best.pause = 0; c.base = best.baseSpeed; return true;
+  }
+  function letGo(c, quiet) {
+    const p = c.man, j = c.job; c.man = null; c.job = null; if (!p) return;
+    if (p._nightJob === j) p._nightJob = null; if (p._scene === j) p._scene = null;
+    p.controlled = false; p._navOk = false; p.path = null; p.finalGoal = null; if (c.base > 0) p.baseSpeed = c.base;
+    if (p.char && p.char.setHandPose) { try { p.char.setHandPose("both", "relaxed"); } catch (e) {} }
+    if (!p.dead && calm(p)) { p.state = "walk"; p.pause = 0.6; }
+    c.restT = quiet ? 5 : 40; c.y = groundAt(c.x, c.z, c.y); place(c); solid(c, true);
+  }
+  function go(p, x, z) { p.state = "walk"; p.pause = 0; const q = p._cartGoal; if (q && hyp(q.x - x, q.z - z) < 0.6 && (p.path || hyp(p.pos.x - x, p.pos.z - z) < 3)) return; p._cartGoal = { x: x, z: z }; p.path = null; p.target.set(x, 0, z); }
+  function hold(p, fx, fz) { p.state = "idle"; p.speed = 0; p.path = null; p._cartGoal = null; p.pause = Math.max(p.pause || 0, 0.4); p.target.set(p.pos.x, 0, p.pos.z); if (fx != null && CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, fx, fz, 0.5); }
+  function headingOf(p) { return p.group ? p.group.rotation.y : p.heading || 0; }
+
+  function run(c, dt, h, near) {
+    const p = c.man, j = c.job; j.t += dt;
+    if (!calm(p) || p._nightJob !== j) { letGo(c); return; }
+    if (j.state === "fetch") {                                                   // to the bar of it
+      const b = { x: c.x - Math.sin(c.yaw) * (BAR + REACH), z: c.z - Math.cos(c.yaw) * (BAR + REACH) }, d = hyp(b.x - p.pos.x, b.z - p.pos.z);
+      if (d > 0.7 && j.t < 25) { go(p, b.x, b.z); return; }
+      if (j.t >= 25 && d > 1.6) { letGo(c, true); c.restT = 60; return; }
+      solid(c, false); j.state = "push"; j.grip = 0; j.from = { x: c.x, z: c.z }; j.t = 0; j.to = null; p.baseSpeed = Math.min(c.base || 1.2, 0.85); return;
+    }
+    const back = !rules.out(h) || j.n >= 9;
+    if (j.state === "look") {                                                    // what is in the bin
+      hold(p); if (j.t > 7 + 9 * h01(c.seq, j.n, 47)) { j.state = "push"; j.t = 0; j.to = null; } return;
+    }
+    if (!j.to) {
+      if (back) j.to = { x: c.home.x, z: c.home.z, home: true }; else { j.to = rules.stop(stops, c.camp, p.pos, j.last, j.n + c.seq); if (!j.to) j.to = { x: c.home.x, z: c.home.z, home: true }; else { j.last.push(j.to); if (j.last.length > 4) j.last.shift(); } }
+      j.t = 0;
+    }
+    const d = hyp(j.to.x - p.pos.x, j.to.z - p.pos.z);
+    if (d < (j.to.home ? 1.7 : 2.0) || j.t > 90) {
+      if (j.to.home) { letGo(c, true); if (d < 6 && !near) { c.x = c.home.x; c.z = c.home.z; c.ry = c.home.ry; c.yaw = c.ry + Math.PI / 2; c.y = groundAt(c.x, c.z, 0.1); place(c); solid(c, true); } c.restT = back && !rules.out(h) ? 30 : 60 + 90 * h01(c.seq, j.n, 49); return; }
+      j.n++; j.state = "look"; j.t = 0; return;
+    }
+    go(p, j.to.x, j.to.z);
+  }
+  // the cart goes where his hands are (after he has moved)
+  function follow(c, dt) {
+    const p = c.man; if (!p || !c.job || c.job.state === "fetch") return;
+    c.yaw = rules.turn(c.yaw, headingOf(p), dt); const q = rules.cart(p.pos.x, p.pos.z, c.yaw), j = c.job;
+    if (j.grip < 1) { j.grip = Math.min(1, j.grip + dt * 1.6); const k = j.grip * j.grip * (3 - 2 * j.grip); q.x = j.from.x + (q.x - j.from.x) * k; q.z = j.from.z + (q.z - j.from.z) * k; }      // he pulls it round to him
+    c.x = q.x; c.z = q.z; c.ry = q.ry;
+    const y = groundAt(c.x, c.z, p.pos.y || 0); c.y += (y - c.y) * Math.min(1, dt * 9); place(c);
+  }
+  const _w = THREE ? new THREE.Vector3() : null, _f = THREE ? new THREE.Vector3() : null;
+  function hands(c) {
+    const p = c.man, ch = p && p.char, S = CBZ.charArmTo && CBZ.charArmTo.wrist; if (!ch || !S || !c.job || c.job.state === "fetch" || p.group.visible === false) return;
+    if (ch.setHandPose) { try { ch.setHandPose("both", "torch"); } catch (e) {} }
+    const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), bx = c.x - sx * BAR, bz = c.z - sz * BAR;
+    for (const s of [-1, 1]) {                           // the wrist a hand's length short of the bar and over it; the forearm comes from below and behind
+      _w.set(bx - sx * 0.075 + sz * s * GRIP_HALF * -1, c.y + GRIP_Y + 0.045, bz - sz * 0.075 - sx * s * GRIP_HALF * -1);
+      _f.set(-sx * 0.82, 0.34, -sz * 0.82).normalize();
+      try { S(ch, _w, s < 0 ? "l" : "r", _f, Math.min(1, c.job.grip * 1.5)); } catch (e) {}
+    }
+  }
+
+  let tick = 0;
+  function guest() { return !!(CBZ.net && CBZ.net.active && CBZ.net.guest && CBZ.net.guest()); }
+  function live() { const A = CBZ.city && CBZ.city.arena; return CFG.CAMP_TROLLEY !== false && CBZ.game && CBZ.game.mode === "city" && A && THREE ? A : null; }
+  CBZ.onUpdate(34.45, function (dt) {                    // (after peds.js has moved him)
+    const A = live(); if (!A) { if (carts.length) { carts.forEach(drop); carts = []; world = null; } return; }
+    const P = CBZ.player && CBZ.player.pos; if (!P) return; dt = Math.min(dt || 0, 0.1);
+    for (const c of carts) if (c.man) follow(c, dt);
+    tick -= dt; if (tick > 0) return; const step = 0.2 - tick; tick = 0.2; take(A);
+    const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, list = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || []; let busy = 0; for (const c of carts) if (c.man) busy++;
+    for (const c of carts) {
+      const d = hyp(c.x - P.x, c.z - P.z), seen = d < SEEN;
+      if (seen && !c.group) { if (!build(c)) continue; if (!c.man) solid(c, true); }
+      if (c.group) c.group.visible = seen;
+      if (c.man) { if (d > ACTIVE + 40) letGo(c, true); else run(c, step, h, d < 60); continue; }
+      c.restT -= step;
+      // left standing somewhere and nobody looking: it is back at the camp
+      if (d > ACTIVE && (c.x !== c.home.x || c.z !== c.home.z)) { c.x = c.home.x; c.z = c.home.z; c.ry = c.home.ry; c.yaw = c.ry + Math.PI / 2; c.y = groundAt(c.x, c.z, 0.1); place(c); if (c.group) solid(c, true); }
+      const away = hyp(c.x - c.home.x, c.z - c.home.z) > 3;
+      if (c.group && c.restT <= 0 && busy < PUSHED && !guest() && d < ACTIVE && (rules.out(h) || away)) { if (hire(c, list)) busy++; else c.restT = 6; }
+    }
+  });
+  if (CBZ.onAlways) CBZ.onAlways(54.85, function () {    // (after the animation, with the torches' hands)
+    if (!carts.length) return; const C = CBZ.camera && CBZ.camera.position; if (!C) return;
+    for (const c of carts) if (c.man && hyp(c.x - C.x, c.z - C.z) < (PHONE ? 30 : 45)) hands(c);
+  });
+
+  CBZ.campTrolley = { rules: rules, list: function () { return carts; }, reset: function () { carts.forEach(drop); carts = []; world = null; } };
+})();
