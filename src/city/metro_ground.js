@@ -205,6 +205,19 @@
     }
     S.inExcl = inExcl; S.inRailBand = inRailBand;
 
+    /* AN ORDINARY ROAD MET AT GRADE (metro.js worldConstraints: grade) IS NOT A
+       FREEWAY. Our street runs up to its carriageway and on from the other
+       side; a road that only ends at our kerb takes nothing out of us; and the
+       strip of land registered round a road is not a road. All three used to
+       take their width plus 12 m a side out of the street, like a freeway's
+       land: 32 m of grass across Cape Harbor's west avenue where a town street
+       meets its kerb, 50 m where the Joint Command's approach crosses it. */
+    function gradeCut(s, c) {
+      const ax = c.ax || (c.axis === "z" ? "x" : "z");
+      if (c.road == null || ax === s.axis) return null;
+      if (Math.min(c.a0, c.a1) > s.at - s.h + 1 || Math.max(c.a0, c.a1) < s.at + s.h - 1) return null;
+      return c.at + c.road < s.a0 || c.at - c.road > s.a1 ? null : [c.at - c.road, c.at + c.road];
+    }
     // ---------------- straight streets ----------------
     for (const s of P.streets) {
       if (!s.axis || s.pts.length !== 2) continue;
@@ -926,7 +939,18 @@
       return false;
     }
     // 1 EXCL
-    for (const r of S.excl) item(1, r.minX, r.maxX, r.minZ, r.maxZ, function () { K = FK.excl; return null; });
+    for (const r of S.excl) {
+      // (our own street goes on through a road's margin, streetPieces: ask it)
+      const ours = r.c && r.c.grade ? S.streets.filter(function (s) { return s.axis === "x" ? s.at + s.h > r.minX && s.at - s.h < r.maxX && s.a1 > r.minZ && s.a0 < r.maxZ : s.at + s.h > r.minZ && s.at - s.h < r.maxZ && s.a1 > r.minX && s.a0 < r.maxX; }) : [];
+      item(1, r.minX, r.maxX, r.minZ, r.maxZ, function (x, z) {
+        for (let i = 0; i < ours.length; i++) {
+          const s = ours[i], u = (s.axis === "x" ? x : z) - s.at, a = s.axis === "x" ? z : x;
+          if (Math.abs(u) > s.h || a < s.a0 || a > s.a1) continue;
+          const g = gradeCut(s, r.c); if (!g || a < g[0] || a > g[1]) return undefined;
+        }
+        K = FK.excl; return null;
+      });
+    }
     // 2 PAD
     for (const pad of S.pads) {
       item(2, pad.x0, pad.x1, pad.z0, pad.z1, function (x, z) {
@@ -1398,6 +1422,7 @@
         }
         // a crossing street's ramp band: the piece stops at the retaining wall
         for (const r of S.excl) {
+          if (r.c && r.c.grade) { const g = gradeCut(s, r.c); if (g) cuts.push([g[0], g[1], null]); continue; }
           const hit = s.axis === "x" ? (s.at + s.h > r.minX && s.at - s.h < r.maxX) : (s.at + s.h > r.minZ && s.at - s.h < r.maxZ);
           if (!hit) continue;
           const e0 = s.axis === "x" ? r.minZ : r.minX, e1 = s.axis === "x" ? r.maxZ : r.maxX;
