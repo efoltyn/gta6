@@ -20,18 +20,21 @@
   F.prisonWall=()=>{const S=[],n=PLAN.seg;for(const s of [-1,1])for(let x=-PLAN.w+n/2;x<PLAN.w;x+=n)S.push({x,z:s*PLAN.d,ax:true});for(const s of [-1,1])for(let z=-PLAN.d+n/2;z<PLAN.d;z+=n)S.push({x:s*PLAN.w,z,ax:false,gate:s>0&&Math.abs(z)<PLAN.gate});return S;};
   if(!window.THREE)return;
   const THREE=window.THREE,JAILS=F.prisons=[],g=C.game,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,ZERO=new THREE.Matrix4().makeScale(0,0,0),m4=new THREE.Matrix4();
+  // (a coil of wire is a ribbon seen from both sides: a third of the triangles of a bar)
+  const strip=(k,a,b,c,d)=>{const q=new THREE.BufferGeometry();q.setAttribute("position",new THREE.Float32BufferAttribute([...a,...b,...c,...a,...c,...d,...a,...c,...b,...a,...d,...c],3));q.setAttribute("uv",new THREE.Float32BufferAttribute(new Float32Array(24),2));q.computeVertexNormals();k.put("steel",q);};
   const inst=(A,geo,n,name)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}),n);m.name=name;m.castShadow=C.deviceClass!=="phone";m.receiveShadow=true;m.frustumCulled=false;m.userData.dynamic=true;A.root.add(m);return m;};
   F.prison=(A,town,at)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+at.x,Z=town.z+at.z,L=O.mats(),K=new O.Frame(A.root,X,0,Z,0),P=PLAN,geoOf=(M,draw)=>{const k=new O.Frame(new THREE.Group(),0,0,0,0);draw(k);return F.finishPaint(k,M,{}).children[0].geometry;};
     const M={conc:L.paint(0x8f8b80),concB:L.paint(0x7a766c),dark:L.paint(0x24272a),steel:L.paint(0x6c7276),rust:L.paint(0x6e4a34),glass:L.paint(0x24343c),white:L.paint(0xc9c6ba),orange:L.paint(0xc8621c),yellow:L.paint(0xc29a2c),snow:L.paint(0xdfe5ea),wood:L.paint(0x6b5a44),blue:L.paint(0x3a5a7a),lamp:L.glow(0xffeccb,1.2)};
     // ---- the wall in lengths, wire coiled along the top; the gate's own lengths are steel
-    const S=F.prisonWall(),W=P.h,len=P.seg,wall=geoOf(M,k=>{k.box("conc",0,W/2,0,len+.02,W,.62);k.box("concB",0,.35,0,len+.02,.7,.8);k.box("concB",0,W+.08,0,len+.02,.2,.84);for(let i=0;i<5;i++){const x=-len/2+.4+i*.8;for(let q=0;q<6;q++){const a=q/6*Math.PI*2,b=(q+1)/6*Math.PI*2;k.bar("steel",x+q*.13,W+.52+Math.sin(a)*.3,Math.cos(a)*.3,x+(q+1)*.13,W+.52+Math.sin(b)*.3,Math.cos(b)*.3,.018,.018);}}k.box("snow",0,W+.2,0,len,.05,.7);}),
+    const S=F.prisonWall(),W=P.h,len=P.seg,wall=geoOf(M,k=>{k.box("conc",0,W/2,0,len+.02,W,.62);k.box("concB",0,.35,0,len+.02,.7,.8);k.box("concB",0,W+.08,0,len+.02,.2,.84);k.box("concB",-len/2,W/2,0,.5,W,.86);for(let i=0;i<5;i++){const x=-len/2+.4+i*.8;for(let q=0;q<6;q++){const a=q/6*Math.PI*2,b=(q+1)/6*Math.PI*2,w3=(u,r,o)=>[x+u*.13+o,W+.52+Math.sin(r)*.3,Math.cos(r)*.3];strip(k,w3(q,a,0),w3(q+1,b,0),w3(q+1,b,.03),w3(q,a,.03));}}k.box("snow",0,W+.2,0,len,.05,.7);}),
       gate=geoOf(M,k=>{k.box("steel",0,2.7,0,len+.02,5.2,.18);for(let i=0;i<4;i++)k.box("rust",-len/2+.5+i,2.7,.12,.1,5.2,.08);for(const y of [.3,2.7,5.1])k.box("dark",0,y,.12,len,.22,.1);k.box("conc",0,5.95,0,len+.02,1.0,.9);k.box("snow",0,6.48,0,len,.06,.9);}),
-      rubble=geoOf(M,k=>{for(let i=0;i<17;i++){const x=(H(i,1,7)-.5)*4.4,z=(H(i,2,7)-.5)*3.6,r=.25+.55*H(i,3,7);k.box(i%3?"conc":"concB",x,r*.36,z,r*1.5,r*.8,r,H(i,4,7)*3,H(i,5,7)-.5,H(i,6,7)-.5);}for(let i=0;i<5;i++)k.bar("rust",(H(i,7,7)-.5)*3.6,.2,(H(i,8,7)-.5)*2.6,(H(i,9,7)-.5)*4.6,1.3*H(i,10,7),(H(i,11,7)-.5)*3,.03,.03);});
-    const J={A,town,x:X,z:Z,S,wall:inst(A,wall,S.length,"prison wall"),gate:inst(A,gate,S.length,"prison gate"),rubble:inst(A,rubble,S.length,"prison rubble"),men:[],guards:[],beams:[],hole:null,t:0};JAILS.push(J);
-    S.forEach((s,i)=>{
-      m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(X+s.x,0,Z+s.z);(s.gate?J.gate:J.wall).setMatrixAt(i,m4);(s.gate?J.wall:J.gate).setMatrixAt(i,ZERO);J.rubble.setMatrixAt(i,ZERO);s.up=true;
+      rubble=geoOf(M,k=>{for(let i=0;i<20;i++){const x=(H(i,1,7)-.5)*4.4,z=(H(i,2,7)-.5)*4.2,r=.35+.85*H(i,3,7)*(1-Math.abs(z)/3.4);k.box(i%3?"conc":"concB",x,r*.36,z,r*1.5,r*.8,r,H(i,4,7)*3,H(i,5,7)-.5,H(i,6,7)-.5);}for(let i=0;i<5;i++)k.bar("rust",(H(i,7,7)-.5)*3.6,.2,(H(i,8,7)-.5)*2.6,(H(i,9,7)-.5)*4.6,1.3*H(i,10,7),(H(i,11,7)-.5)*3,.03,.03);});
+    const J={A,town,x:X,z:Z,S,wall:inst(A,wall,S.filter(s=>!s.gate).length,"prison wall"),gate:inst(A,gate,S.filter(s=>s.gate).length,"prison gate"),rubble:inst(A,rubble,16,"prison rubble"),down:0,men:[],guards:[],beams:[],hole:null,t:0};JAILS.push(J);
+    J.rubble.count=0;let nw=0,ng=0;
+    S.forEach(s=>{
+      m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(X+s.x,0,Z+s.z);s.k=s.gate?ng++:nw++;(s.gate?J.gate:J.wall).setMatrixAt(s.k,m4);s.up=true;
       s.col={minX:X+s.x-(s.ax?len/2:.42),maxX:X+s.x+(s.ax?len/2:.42),minZ:Z+s.z-(s.ax?.42:len/2),maxZ:Z+s.z+(s.ax?.42:len/2),y0:0,y1:W,ref:null,veh:s.gate?J.gate:J.wall};if(C.colliderAdd)C.colliderAdd(s.col);else C.colliders.push(s.col);
     });
     // ---- the towers: a shaft, a cabin of glass, a light on its roof
@@ -39,7 +42,7 @@
       const b=new THREE.Group();b.position.set(X+ox,12.9,Z+oz);b.rotation.y=Math.atan2(-x,-z);b.name="tower light";b.userData.dynamic=true;b.visible=false;const c=new THREE.CylinderGeometry(3.4,.3,62,12,1,true);c.rotateX(Math.PI/2);c.translate(0,0,31);c.rotateX(.2);const mm=new THREE.Mesh(c,J.beamMat||(J.beamMat=new THREE.MeshBasicMaterial({color:0xfff2d8,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false})));mm.frustumCulled=false;b.add(mm);A.root.add(b);J.beams.push({b,y:b.rotation.y,k:H(x,z,4)*6});F.lightAt?.(A,X+x-Math.sign(x)*4,6,Z+z-Math.sign(z)*4,0);}
     // ---- the gatehouse outside, its sign
     K.box("conc",P.w+6.4,1.7,-9.6,6.4,3.4,5);K.box("dark",P.w+6.4,3.5,-9.6,7,.24,5.6);K.box("snow",P.w+6.4,3.7,-9.6,6.8,.18,5.4);K.box("glass",P.w+9.62,1.9,-9.6,.05,1.1,3);K.box("dark",P.w+6.4,1.15,-7.06,1,2.2,.05);K.box("lamp",P.w+6.4,2.9,-6.98,1.4,.12,.12);K.solid(P.w+3.2,P.w+9.6,-12.1,-7.1,0,3.5);F.lightAt?.(A,X+P.w+6.4,3.4,Z-6,0);for(const s of [-1,1]){K.box("yellow",P.w+2.6,.5,s*6.2,.4,1,.4);K.solid(P.w+2.3,P.w+2.9,s*6.2-.3,s*6.2+.3,0,1);}
-    K.box("white",P.w+1.0,4.4,11.5,.1,2.2,8.4);K.box("dark",P.w+1.07,4.9,11.5,.03,.5,7.2);K.box("dark",P.w+1.07,4.1,11.5,.03,.34,5.4);
+    K.box("white",P.w+.62,4.3,12,.3,1.6,10.6);F.board?.(A,"RED BLUFF STATE PRISON",10.2,1.3,X+P.w+.79,4.3,Z+12,Math.PI/2,"#d8d3c4","#1f2326");
     // ---- the yard: a court, tables, iron to lift, telephones, a painted line nobody crosses
     {const [cx,cz,cw,cd]=P.court;for(const s of [-1,1]){K.box("white",cx+s*cw/2,.04,cz,.09,.012,cd);K.box("white",cx,.04,cz+s*cd/2,cw,.012,.09);K.cyl("steel",cx,1.8,cz+s*(cd/2+.7),.09,.11,3.6,8);K.box("white",cx,3.6,cz+s*(cd/2+.05),1.8,1.1,.06);K.cyl("orange",cx,3.05,cz+s*(cd/2-.35),.24,.24,.04,14);K.solid(cx-.15,cx+.15,cz+s*(cd/2+.7)-.15,cz+s*(cd/2+.7)+.15,0,3.6);}K.box("white",cx,.04,cz,cw,.012,.09);}
     P.tables.forEach(([x,z])=>{K.box("steel",x,.76,z,1.7,.08,.9);K.box("steel",x,.38,z,.2,.76,.2);for(const s of [-1,1])K.box("steel",x,.46,z+s*.85,1.7,.07,.32);K.solid(x-.9,x+.9,z-1.05,z+1.05,0,.8);});
@@ -58,7 +61,7 @@
   };
   // ---- a length of it goes
   F.prisonBreach=(J,i,by)=>{
-    const s=J.S[i];if(!s||!s.up)return false;s.up=false;(s.gate?J.gate:J.wall).setMatrixAt(i,ZERO);(s.gate?J.gate:J.wall).instanceMatrix.needsUpdate=true;J.rubble.setMatrixAt(i,m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(J.x+s.x,0,J.z+s.z));J.rubble.instanceMatrix.needsUpdate=true;
+    const s=J.S[i];if(!s||!s.up)return false;s.up=false;(s.gate?J.gate:J.wall).setMatrixAt(s.k,ZERO);(s.gate?J.gate:J.wall).instanceMatrix.needsUpdate=true;J.rubble.setMatrixAt(J.down%16,m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(J.x+s.x,0,J.z+s.z));J.rubble.count=Math.min(16,++J.down);J.rubble.instanceMatrix.needsUpdate=true;
     if(C.colliderRemove)C.colliderRemove(s.col);else{const k=C.colliders.indexOf(s.col);if(k>=0)C.colliders.splice(k,1);if(C.markCollidersDirty)C.markCollidersDirty();}
     if(!J.hole){
       const nx=s.ax?0:Math.sign(s.x),nz=s.ax?Math.sign(s.z):0;J.hole={x:J.x+s.x,z:J.z+s.z,nx,nz,t:0};J.run=J.men.filter(p=>p&&p.ped&&!p.ped.dead&&!(p.ped.ko>0)).map((p,k)=>({b:p.ped,leg:0,wait:.4+k*.45}));

@@ -25,23 +25,23 @@
   if(!window.THREE)return;
   const THREE=window.THREE,g=C.game,PORTS=F.ports=[],m4=new THREE.Matrix4(),ZERO=new THREE.Matrix4().makeScale(0,0,0),COL=[0x8d3b2c,0x2f5a78,0x3f6b4a,0xb9822c,0x7c8488,0x5a3a3a,0xc4c1b4,0x274052],money=n=>"$"+Math.round(n).toLocaleString("en-US");
   // one box, 12 m: ribbed sides, a frame, doors with bars at +x. Painted white: each takes its colour from its instance
-  function boxGeo(){
+  function boxGeo(plain,shell){                                    // (plain: the same box for the ship's deck, where nobody comes close)
     const P=[],K=[],N=[],[l,h,w]=BOX,X=l/2,Z=w/2,quad=(a,b,c,d,k,n)=>{for(const q of [a,b,c,a,c,d]){P.push(...q);K.push(k,k,k);N.push(...n);}};
-    const n=18;for(const s of [-1,1])for(let i=0;i<n;i++){const a=-X+.14+i*(l-.28)/n,b=-X+.14+(i+1)*(l-.28)/n,z=s*(Z-(i%2?.05:.01)),k=i%2?.74:1.02,A=[a,.16,z],B=[b,.16,z],D=[a,h-.12,z],E=[b,h-.12,z];s>0?quad(A,B,E,D,k,[0,0,1]):quad(B,A,D,E,k,[0,0,-1]);}
+    // (the ribs are a hand deep and two hands wide: light and shade on a flat side, no gaps to look through)
+    const n=plain?9:26;for(const s of [-1,1])for(let i=0;i<n;i++){const w0=(l-.2)/n,o=plain?0:w0*.2,a=-X+.1+i*w0+(i?(i%2?o:-o):0),b=-X+.1+(i+1)*w0+(i<n-1?(i%2?-o:o):0),z=s*(Z-.02),k=i%2?.72:1.02,A=[a,.16,z],B=[b,.0,z],D=[a,h,z],E=[b,h,z];A[1]=0;s>0?quad(A,B,E,D,k,[0,0,1]):quad(B,A,D,E,k,[0,0,-1]);}
     const bar=(x0,x1,y0,y1,z0,z1,k)=>{const v=(x,y,z)=>[x,y,z];quad(v(x0,y0,z1),v(x1,y0,z1),v(x1,y1,z1),v(x0,y1,z1),k,[0,0,1]);quad(v(x1,y0,z0),v(x0,y0,z0),v(x0,y1,z0),v(x1,y1,z0),k,[0,0,-1]);quad(v(x1,y0,z1),v(x1,y0,z0),v(x1,y1,z0),v(x1,y1,z1),k,[1,0,0]);quad(v(x0,y0,z0),v(x0,y0,z1),v(x0,y1,z1),v(x0,y1,z0),k,[-1,0,0]);quad(v(x0,y1,z1),v(x1,y1,z1),v(x1,y1,z0),v(x0,y1,z0),k,[0,1,0]);};
-    for(const s of [-1,1]){bar(-X,X,0,.17,s>0?Z-.06:-Z,s>0?Z:-Z+.06,.6);bar(-X,X,h-.13,h,s>0?Z-.06:-Z,s>0?Z:-Z+.06,.86);for(const q of [-1,1])bar(q>0?X-.15:-X,q>0?X:-X+.15,0,h,s>0?Z-.15:-Z,s>0?Z:-Z+.15,.8);}
-    quad([-X,h-.03,Z],[X,h-.03,Z],[X,h-.03,-Z],[-X,h-.03,-Z],.9,[0,1,0]);quad([-X+.03,.1,-Z],[-X+.03,.1,Z],[-X+.03,h,Z],[-X+.03,h,-Z],.84,[-1,0,0]);quad([X-.04,.1,Z],[X-.04,.1,-Z],[X-.04,h,-Z],[X-.04,h,Z],.92,[1,0,0]);
+    if(!plain)for(const s of [-1,1]){bar(-X,X,0,.17,s>0?Z-.06:-Z,s>0?Z:-Z+.06,.6);bar(-X,X,h-.13,h,s>0?Z-.06:-Z,s>0?Z:-Z+.06,.86);for(const q of [-1,1])bar(q>0?X-.15:-X,q>0?X:-X+.15,0,h,s>0?Z-.15:-Z,s>0?Z:-Z+.15,.8);}
+    quad([-X,h-.03,Z],[X,h-.03,Z],[X,h-.03,-Z],[-X,h-.03,-Z],.9,[0,1,0]);quad([-X+.03,0,-Z],[-X+.03,0,Z],[-X+.03,h,Z],[-X+.03,h,-Z],.84,[-1,0,0]);if(!shell)quad([X-.04,0,Z],[X-.04,0,-Z],[X-.04,h,-Z],[X-.04,h,Z],.92,[1,0,0]);if(plain||shell){const o=new THREE.BufferGeometry();o.setAttribute("position",new THREE.Float32BufferAttribute(P,3));o.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));o.setAttribute("color",new THREE.Float32BufferAttribute(K,3));return o;}
     for(const z of [-.86,-.32,.32,.86])bar(X-.04,X+.01,.2,h-.16,z-.025,z+.025,1.3);bar(X-.04,X+.0,.12,h-.1,-.02,.02,.3);
     const o=new THREE.BufferGeometry();o.setAttribute("position",new THREE.Float32BufferAttribute(P,3));o.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));o.setAttribute("color",new THREE.Float32BufferAttribute(K,3));return o;
   }
   // the same box with its doors thrown back and a dark inside you can walk into
   function openGeo(){
-    const src=boxGeo(),p=src.attributes.position,n=src.attributes.normal,k=src.attributes.color,P=[],N=[],K=[],[l,h,w]=BOX,X=l/2,Z=w/2;
-    for(let i=0;i<p.count;i+=3){let door=true;for(let j=0;j<3;j++)if(p.getX(i+j)<X-.05||Math.abs(p.getZ(i+j))>Z-.16||p.getY(i+j)<.1)door=false;const lid=n.getX(i)>.5&&p.getX(i)>X-.06&&!(Math.abs(p.getZ(i))>Z-.01&&p.getY(i)===0);if(door||(lid&&Math.min(p.getX(i),p.getX(i+1),p.getX(i+2))>X-.06&&Math.abs(p.getZ(i)-p.getZ(i+1))+Math.abs(p.getZ(i)-p.getZ(i+2))>1))continue;for(let j=0;j<3;j++){P.push(p.getX(i+j),p.getY(i+j),p.getZ(i+j));N.push(n.getX(i+j),n.getY(i+j),n.getZ(i+j));K.push(k.getX(i+j),k.getY(i+j),k.getZ(i+j));}}
+    const src=boxGeo(false,true),[l,h,w]=BOX,X=l/2,Z=w/2,P=[...src.attributes.position.array],N=[...src.attributes.normal.array],K=[...src.attributes.color.array];
     const quad=(a,b,c,d,s,q)=>{for(const v of [a,b,c,a,c,d]){P.push(...v);K.push(s,s,s);N.push(...q);}};
-    quad([-X,.17,Z-.1],[X,.17,Z-.1],[X,.17,-Z+.1],[-X,.17,-Z+.1],.42,[0,1,0]);for(const s of [-1,1]){const z=s*(Z-.08),a=[-X,.17,z],b=[X-.1,.17,z],c=[X-.1,h-.1,z],d=[-X,h-.1,z];s>0?quad(b,a,d,c,.34,[0,0,-1]):quad(a,b,c,d,.34,[0,0,1]);}quad([-X+.06,.17,Z-.1],[-X+.06,.17,-Z+.1],[-X+.06,h-.1,-Z+.1],[-X+.06,h-.1,Z-.1],.26,[1,0,0]);
+    quad([-X,.17,Z-.1],[X,.17,Z-.1],[X,.17,-Z+.1],[-X,.17,-Z+.1],.42,[0,1,0]);quad([-X,h-.1,-Z+.05],[X-.02,h-.1,-Z+.05],[X-.02,h-.1,Z-.05],[-X,h-.1,Z-.05],.22,[0,-1,0]);for(const s of [-1,1]){const z=s*(Z-.08),a=[-X,.17,z],b=[X-.1,.17,z],c=[X-.1,h-.1,z],d=[-X,h-.1,z];s>0?quad(b,a,d,c,.34,[0,0,-1]):quad(a,b,c,d,.34,[0,0,1]);}quad([-X+.06,.17,Z-.1],[-X+.06,.17,-Z+.1],[-X+.06,h-.1,-Z+.1],[-X+.06,h-.1,Z-.1],.26,[1,0,0]);
     // the two leaves folded back along the sides
-    for(const s of [-1,1]){const z0=s*(Z+.03),z1=s*(Z+.1);quad([X-1.2,.14,z1],[X,.14,z1],[X,h-.1,z1],[X-1.2,h-.1,z1],.9,[0,0,s]);quad([X,.14,z1],[X-1.2,.14,z1],[X-1.2,h-.1,z1],[X,h-.1,z1],.9,[0,0,s]);quad([X,.14,z0],[X,.14,z1],[X,h-.1,z1],[X,h-.1,z0],.7,[1,0,0]);quad([X,.14,z1],[X,.14,z0],[X,h-.1,z0],[X,h-.1,z1],.7,[1,0,0]);}
+    for(const s of [-1,1]){const z0=s*(Z+.03),z1=s*(Z+.1);const leaf=(a,b,c,d,k,n)=>n>0?quad(a,b,c,d,k,[0,0,1]):quad(b,a,d,c,k,[0,0,-1]);leaf([X-1.2,.14,z1],[X,.14,z1],[X,h-.1,z1],[X-1.2,h-.1,z1],.62,s);for(const u of [.3,.84])leaf([X-u-.03,.2,z1+s*.03],[X-u+.03,.2,z1+s*.03],[X-u+.03,h-.16,z1+s*.03],[X-u-.03,h-.16,z1+s*.03],1.3,s);s>0?quad([X,.14,z1],[X,.14,z0],[X,h-.1,z0],[X,h-.1,z1],.5,[1,0,0]):quad([X,.14,z0],[X,.14,z1],[X,h-.1,z1],[X,h-.1,z0],.5,[1,0,0]);}
     const o=new THREE.BufferGeometry();o.setAttribute("position",new THREE.Float32BufferAttribute(P,3));o.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));o.setAttribute("color",new THREE.Float32BufferAttribute(K,3));return o;
   }
   const inst=(A,geo,n,name)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}),n);m.name=name;m.castShadow=C.deviceClass!=="phone";m.receiveShadow=true;m.frustumCulled=false;m.userData.dynamic=true;for(let i=0;i<n;i++)m.setMatrixAt(i,ZERO);A.root.add(m);return m;};
@@ -63,11 +63,12 @@
     // ---- the fence and the gate, a hut, a barrier that stands up all day
     const run=(x0,z0,x1,z1)=>{const l=Math.hypot(x1-x0,z1-z0),n=Math.round(l/3.4),ax=x0!==x1;for(let i=0;i<=n;i++)K.cyl("fence",x0+(x1-x0)*i/n,1.4,z0+(z1-z0)*i/n,.05,.05,2.8,6);for(const y of [.15,.95,1.75,2.55,2.8])K.box("fence",(x0+x1)/2,y,(z0+z1)/2,ax?l:.03,.035,ax?.03:l);K.solid(Math.min(x0,x1)-.06,Math.max(x0,x1)+.06,Math.min(z0,z1)-.06,Math.max(z0,z1)+.06,0,2.8);};
     run(-Q.w,Q.n,-Q.gate,Q.n);run(Q.gate,Q.n,Q.w,Q.n);run(-Q.w,Q.n,-Q.w,Q.quay-1);run(Q.w,Q.n,Q.w,Q.quay-1);
-    {const [x,z]=Q.hut;K.box("white",x,1.6,z,6.4,3.2,4);K.box("dark",x,3.3,z,7,.2,4.8);K.box("glass",x-3.22,1.9,z,.05,1.2,2.6);K.box("glass",x-.6,1.9,z-2.02,3,1.2,.05);K.box("dark",x+2.1,1.1,z-2.02,1,2.2,.05);K.box("red",x,2.95,z-2.05,6.4,.34,.05);K.box("lamp",x-.6,2.7,z-2.1,1.6,.1,.12);K.solid(x-3.2,x+3.2,z-2,z+2,0,3.3);F.lightAt?.(A,X+x-4,3,Z+z-3,0);K.box("yellow",Q.gate+.5,.55,Q.n+1.4,.5,1.1,.5);K.solid(Q.gate+.2,Q.gate+.8,Q.n+1.1,Q.n+1.7,0,1.1);K.rod("red",Q.gate+.5,1.05,Q.n+1.4,Q.gate+.9,7,Q.n+1.4,.07,8);}
+    {const [x,z]=Q.hut;K.box("white",x,1.6,z,6.4,3.2,4);K.box("dark",x,3.3,z,7,.2,4.8);K.box("glass",x-3.22,1.9,z,.05,1.2,2.6);K.box("glass",x-.6,1.9,z-2.02,3,1.2,.05);K.box("dark",x+2.1,1.1,z-2.02,1,2.2,.05);K.box("red",x,2.95,z-2.05,6.4,.34,.05);K.box("lamp",x-.6,2.7,z-2.1,1.6,.1,.12);K.solid(x-3.2,x+3.2,z-2,z+2,0,3.3);F.lightAt?.(A,X+x-4,3,Z+z-3,0);K.box("yellow",Q.gate+.5,.55,Q.n+1.4,.5,1.1,.5);K.solid(Q.gate+.2,Q.gate+.8,Q.n+1.1,Q.n+1.7,0,1.1);K.rod("red",Q.gate+.5,1.05,Q.n+1.4,Q.gate+.9,7,Q.n+1.4,.07,8);F.board?.(A,"CUSTOMS",2.6,.34,X+x-.6,2.95,Z+z-2.09,Math.PI,"#8f2f24","#efe9da");}
+    for(const s of [-1,1]){K.box("steel",s*(Q.gate+.2),3.6,Q.n,.3,7.2,.3);K.solid(s*(Q.gate+.2)-.16,s*(Q.gate+.2)+.16,Q.n-.16,Q.n+.16,0,7);}K.box("dark",0,6.6,Q.n,Q.gate*2+.9,1.3,.24);F.board?.(A,"PORT OF SOUTHPORT",13.4,1.1,X,6.6,Z+Q.n-.14,Math.PI,"#1f4560","#efe9da");F.board?.(A,"PORT OF SOUTHPORT",13.4,1.1,X,6.6,Z+Q.n+.14,0,"#1f4560","#efe9da");
     for(const [x,z] of Q.masts){K.cyl("steel",x,11,z,.16,.3,22,10);K.box("dark",x,22.1,z,3.2,.3,.6);for(const s of [-1.2,-.4,.4,1.2])K.box("lamp",x+s,21.9,z,.6,.3,.5);K.solid(x-.35,x+.35,z-.35,z+.35,0,22);for(const s of [-9,9])F.lightAt?.(A,X+x+s,6,Z+z,0);}
     // ---- the ship
     {const y=(C.SEA_Y!=null?C.SEA_Y:-.48),x0=S.x,z0=S.z,h=S.len/2,b=S.beam/2,put=(k,q)=>{q.translate(x0,0,z0);K.put(k,q);},st=[[-h,b*.86,b*.6,6.6],[-h+8,b,b*.9,6.2],[-h+30,b,b,5.6],[h-34,b,b,5.6],[h-16,b*.86,b*.7,6.4],[h-5,b*.44,b*.22,7.8],[h,.35,.1,8.6]];
-      put("hullA",hull(st,1.4,y+1.3));put("hullB",hull(st.map(([x,a,c,q],i)=>[x,c*1.004,c*.98,y+1.32]),3,y+.2));
+      F.board?.(A,"MERIDIAN STAR",8,.95,X+x0-h-.05,5.1,Z+z0,-Math.PI/2,"#1f3346","#ded9ca");put("hullA",hull(st,1.4,y+1.3));put("hullB",hull(st.map(([x,a,c,q],i)=>[x,c*1.004,c*.98,y+1.32]),3,y+.2));
       for(let i=0;i<st.length-1;i++){const [xa,wa,,ha]=st[i],[xb,wb,,hb]=st[i+1];for(const s of [-1,1])K.bar("white",x0+xa,ha+.05,z0+s*wa,x0+xb,hb+.05,z0+s*wb,.18,.22);}
       K.box("deck",x0-6,5.3,z0,S.len-34,.2,S.beam-.7);K.box("deck",x0+h-20,6.0,z0,22,.2,S.beam*.62);
       // the house aft: five decks of it, a wheelhouse with wings, the funnel, a mast
@@ -87,8 +88,9 @@
     // ---- the boxes: the field, the deck, the trailers and the two that hang from the cranes
     const id=town.id,B=F.portBoxes(id),deck=[],P={A,town,id,x:X,z:Z,B,open:[],men:[],t:0,day:0,tip:null};
     for(let a=0;a<6;a++)for(let r=0;r<7;r++){const n=2+Math.floor(H(a,r,id+51)*2.5);for(let k=0;k<n;k++)deck.push({x:S.x-34+a*12.9+(a>1?.9:0)+(a>3?.9:0),z:S.z-7.4+r*2.47,y:5.42+k*BOX[1],door:1,c:Math.floor(H(a*5+k,r,id+53)*8)});}
-    const truck=Q.trucks.slice(0,2).map(([x,z])=>({x:x+3.0,z,y:1.2,door:-1,c:Math.floor(H(x,z,5)*8)})),all=B.concat(deck,truck),col=new THREE.Color();
+    const truck=Q.trucks.slice(0,2).map(([x,z])=>({x:x+3.0,z,y:1.2,door:-1,c:Math.floor(H(x,z,5)*8)})),all=B.concat(truck),col=new THREE.Color();
     P.im=inst(A,boxGeo(),all.length,"port boxes");all.forEach((b,i)=>{P.im.setMatrixAt(i,at(P,b));P.im.setColorAt(i,col.setHex(COL[b.c]).multiplyScalar(.86+.24*H(b.x+b.y,b.z,8)));});
+    P.dm=inst(A,boxGeo(true),deck.length,"ship boxes");deck.forEach((b,i)=>{P.dm.setMatrixAt(i,at(P,b));P.dm.setColorAt(i,col.setHex(COL[b.c]).multiplyScalar(.86+.24*H(b.x+b.y,b.z,8)));});
     P.om=inst(A,openGeo(),14,"port open boxes");P.gm=inst(A,geoOf(k=>{for(let i=0;i<14;i++){const x=-4.6+(i%7)*1.15,s=i<7?-1:1,h=.5+.6*H(i,3,4);k.box(i%3?"conc":"deck",x,.17+h/2,s*.62,1.0,h,.86);if(h<.9)k.box(i%2?"white":"yellow",x,.17+h+.2,s*.62,.8,.38,.7,H(i,1,4)*.4);}}),14,"port cargo");for(let i=0;i<14;i++)P.om.setColorAt(i,col.setHex(0xffffff));
     for(const b of B)if(!b.level)b.col=wall(P,b,P.im);
     // the crane that is working: a trolley with its ropes and a box, back and forth
