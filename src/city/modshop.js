@@ -219,7 +219,7 @@
   // BUILD each attachment (local space: +z = nose, +y = up).
   // ============================================================
   function buildBooster(root, f) {
-    const M = assets(), S = shape(), TILT = CBZ.crashPhys && CBZ.crashPhys.ROCKET ? CBZ.crashPhys.ROCKET.tilt : 0.35;
+    const M = assets(), S = shape(), TILT = CBZ.crashPhys && CBZ.crashPhys.ROCKET ? CBZ.crashPhys.ROCKET.tilt : 0.21;
     const grp = new THREE.Group(), jet = new THREE.Group();
     grp.userData._booster = true;
     // at the height of the bumper it stands in place of: that is where it pushes
@@ -229,24 +229,17 @@
     // the tank across, strapped down, its caps, and a line to each throat
     S.CYLX(grp, M.pod, 0.135, w * 1.24, 0, y + 0.40, z + 0.0, "x", 22); for (const e of [-1, 1]) { S.CYLX(grp, M.pod, 0.10, 0.07, e * w * 0.65, y + 0.40, z, "x", 18); S.CYLX(grp, M.metal, 0.142, 0.03, e * w * 0.36, y + 0.40, z, "x", 22); S.CYLX(grp, M.chrome, 0.022, 0.05, e * w * 0.16, y + 0.55, z, "y", 10); S.rod(grp, M.chrome, [e * w * 0.16, y + 0.27, z - 0.02], [e * w * 0.34, y + 0.03, z - 0.10], 0.013); }
     S.CYLX(grp, M.hazard, 0.1365, 0.05, 0, y + 0.40, z, "x", 22);
-    const flames = [];
-    jet.position.set(0, y, z - 0.03); jet.rotation.x = TILT;                                        // back, and up
+    const flames = [], mouths = [];
+    jet.position.set(0, y - 0.11, z - 0.03); jet.rotation.x = TILT;                                 // under the cross member, and straight back
     [-1, 1].forEach(function (sx) {
       const x = sx * w * 0.36;
       S.CYLX(jet, M.metal, 0.10, 0.18, x, 0, -0.06, "z", 16);                // throat housing
       S.CYLX(jet, M.nozzle, 0.11, 0.40, x, 0, -0.32, "z", 22, 0.225, true);  // bell (open)
       S.CYLX(jet, M.soot, 0.105, 0.38, x, 0, -0.31, "z", 22, 0.215, true);   // sooted inner
       [-0.20, -0.36].forEach(function (dz) { S.CYLX(jet, M.chrome, 0.14 + (-dz) * 0.2, 0.022, x, 0, dz, "z", 22); });
-      const flame = CBZ.createRocketPlume
-        ? CBZ.createRocketPlume({ name: "car-rocket-booster", lightRange: 6 })
-        : new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 8), M.flame);
-      if (flame.userData && flame.userData.light) flame.remove(flame.userData.light);              // (a lamp that comes and goes makes every shader in the street new)
-      if (!(flame.userData && flame.userData.rocketPlume)) flame.rotation.x = -Math.PI / 2;
-      flame.position.set(x, 0, -0.52);
-      flame.visible = false;
-      jet.add(flame);
-      flames.push(flame);
+      mouths.push([x, 0, -0.51]);
     });
+    if (CBZ.carFlame) { const flame = CBZ.carFlame.make(mouths); jet.add(flame); flames.push(flame); }
     grp.add(jet); grp.userData.flames = flames; grp.userData.jet = jet;
     root.add(grp);
     return grp;

@@ -42,7 +42,8 @@
   const S = H.shops.get(lot); out.room = [b.w, b.d].map((x) => +x.toFixed(1)); if (!S) return bad("the garage has no lift: the room is " + out.room.join(" x "));
   const B = S.bay, sn = Math.sin(B.yaw), cs = Math.cos(B.yaw), at = (lat, dep) => ({ x: B.x + cs * lat + sn * dep, z: B.z - sn * lat + cs * dep });                 // lat: to the left of the way in, dep: further in
   const front = -Math.abs((B.x - ox) * d.nx + (B.z - oz) * d.nz + half);                                                                                              // the door's wall, from the lift
-  const see = (e, y, t, ty) => { const q = at(...e), w = at(...t); window.__cscam.on = { eye: [q.x, B.y + y, q.z], at: [w.x, B.y + ty, w.z] }; };
+  const see = (e, y, t, ty) => { const q = at(...e), w = at(...t); if (e[1] < front - 1) { const k = at(e[0] + (e[0] - t[0]) * 0.1, e[1] - 1.6); go(k.x, k.z); }     // (you stand where you look from: in the street the man indoors has nothing to say to you)
+    window.__cscam.on = { eye: [q.x, B.y + y, q.z], at: [w.x, B.y + ty, w.z] }; };
   // the last scene goes
   for (const c of window.__cscars || []) { try { C.cityScrapCar(c); } catch (e) {} } window.__cscars = []; for (const p of S.floor.slice()) if (p.obj && p.obj.parent) p.obj.parent.remove(p.obj); S.floor.length = 0; if (S.loose && S.loose.parent) S.loose.parent.remove(S.loose); S.loose = null; S.his.length = 0; S.car = S.job = S.run = S.carry = null; S.h = 0; if (B.lift) B.lift(0); if (S.chain) S.chain.visible = false; if (window.__csundo) { window.__csundo(); window.__csundo = null; }
   { const q = at(3.6, 5.2); go(q.x, q.z); } await step(0.4);

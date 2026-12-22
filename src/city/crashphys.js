@@ -128,6 +128,18 @@
     if (b) { out.Eb = taken(b, w, f); out.b = clamp((f - b.A) / b.B, 0, b.max); }
     return out;
   }
+  /* A POST IN THE WAY: a lamp, a signal, a street tree. Its foot holds so much (kN) and
+     then it goes: a car folds round it until it presses that hard or has stopped,
+     so a hatchback at a walk is stopped, a truck does not notice, and nothing here
+     asks how fast anybody was. kJ: what bends in the post; kg: what has to come along.
+     E as in crush(). Fills out { keep: share of the speed it goes on with, a: how deep
+     the car is folded, Ea: kJ in the car }, or gives null: it stands. */
+  const POST = { lamp: { kN: 100, kJ: 9, kg: 60 }, signal: { kN: 200, kJ: 22, kg: 170 }, tree: { kN: 190, kJ: 30, kg: 140 } }, POSTW = 0.45;
+  function give(P, F, E, m, vn, out) {
+    const f = Math.min(P.kN / POSTW, F.A + F.B * F.max), Ec = taken(F, POSTW, f); if (!(E > Ec)) return null;
+    const left = E - Ec - P.kJ - 0.5 * P.kg * vn * vn / 1000;
+    out.keep = left > 0 ? Math.sqrt(left / Math.max(E, 1e-6)) : 0; out.a = clamp((f - F.A) / F.B, 0, F.max); out.Ea = Ec; return out;
+  }
   // how fast into a wall would have cost this car as much: the one number the damage ladders read
   const barrier = (E, m) => Math.sqrt(2000 * Math.max(0, E) / m);
   /* THE LADDER, in barrier speed (m/s). HARD: 18 mph into a wall, the frame is
@@ -384,15 +396,16 @@
   /* ---- 7c. A ROCKET ON THE TAIL -------------------------------------------------
      F newtons for as long as there is fuel (`flow` kilograms a second out of `full`),
      whatever the engine and the tyres do. What it gives is F over what the car
-     weighs, so a plated car gets less of it. It stands at bumper height and blows
-     back and UP (`tilt`), which presses the tail into the road: turned about the
-     rear axle that is weight off the front one.
+     weighs, so a plated car gets less of it. It hangs under the bumper and blows
+     back, a little upward (`tilt`: twelve degrees, and a nose that comes up takes half of
+     that away again). It pushes below the car's middle, it presses the tail down, and
+     it hangs there itself (`hang` kg): all three take weight off the front axle.
        push(kg, thr, d) -> { a m/s^2, lift: share of the front axle's weight gone }
-     Past about 1 the nose is in the air. d: { wb, tail: rear axle to nozzle, h, y } */
-  const ROCKET = { F: 27000, flow: 2.6, full: 26, dry: 118, tilt: 0.42, hp: 55 };
+     Past about 1 the nose is in the air. d: { wb, tail: rear axle to nozzle, h, y, hang } */
+  const ROCKET = { F: 28500, flow: 2.6, full: 26, dry: 118, tilt: 0.21, hp: 55 };
   function push(kg, thr, d, out) {
     out = out || {}; const F = ROCKET.F * clamp(thr, 0, 1), c = Math.cos(ROCKET.tilt), s = Math.sin(ROCKET.tilt), wb = d.wb || 2.8;
-    out.a = F * c / kg; out.lift = (F * c * Math.max(0, (d.h || 0.55) - (d.y || 0.45)) + F * s * (d.tail || 1)) / (kg * G * wb * 0.48); return out;
+    out.a = F * c / kg; out.lift = (F * c * Math.max(0, (d.h || 0.55) - (d.y || 0.45)) + (F * s + (d.hang || 0) * G) * (d.tail || 1)) / (kg * G * wb * 0.48); return out;
   }
   const lampsLeft = (P) => (P ? 2 - (P.lamps & 1) - (P.lamps >> 1 & 1) : 2);
 
@@ -450,7 +463,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, scoop, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

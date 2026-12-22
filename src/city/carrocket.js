@@ -46,9 +46,9 @@
   const good = (car) => { const s = state(car); return s ? 0.25 + 0.75 * s.hp : 0; }, burning = (car) => !!(car && car._rocket && car._rocket.thr > 0.1);
 
   // ---- WHAT STANDS BEHIND IT ---------------------------------------------------------
-  // the flame: six metres, opening as it goes, back and up a little from the nozzle
+  // what it burns: twice as far as one sees it burn (city/carflame.js), opening as it goes
   function scorch(car, thr) {
-    const h = car.heading || 0, s = Math.sin(h), c = Math.cos(h), L = (dims(car).length || 4.6) / 2 + 0.45, x0 = car.pos.x - s * L, z0 = car.pos.z - c * L, reach = 6.2 * thr, mine = !!car.player || !!car._crewCar, me = CBZ.city && CBZ.city.playerActor;
+    const h = car.heading || 0, s = Math.sin(h), c = Math.cos(h), L = (dims(car).length || 4.6) / 2 + 0.45, x0 = car.pos.x - s * L, z0 = car.pos.z - c * L, reach = 4.6 * thr, mine = !!car.player || !!car._crewCar, me = CBZ.city && CBZ.city.playerActor;
     const inIt = (p, r) => { const dx = p.x - x0, dz = p.z - z0, a = -(dx * s + dz * c), b = Math.abs(dx * c - dz * s); return a > -0.3 && a < reach + r && b < 0.5 + a * 0.22 + r ? clamp(1 - a / (reach + r + 0.5), 0.15, 1) : 0; };
     const man = (p) => { if (!p || p.dead || !p.pos || p.inCar || p.isPlayer) return; const k = inIt(p.pos, 0.35); if (!k) return; if (CBZ.cityHurtPed) CBZ.cityHurtPed(p, 5 + 17 * k, { fromX: x0, fromZ: z0, attacker: mine ? me : null, byPlayer: mine, cause: "burned", force: 3 + 6 * k, fling: k > 0.55 ? 4 : 0, dir: { x: -s, y: 0.35, z: -c } }); };
     for (const p of CBZ.cityPeds || []) man(p); for (const p of CBZ.cityCops || []) man(p);
@@ -57,14 +57,25 @@
     if (CBZ.fuelHazards && CBZ.fuelHazards.igniteAt) for (const a of [1.5, 4]) CBZ.fuelHazards.igniteAt(x0 - s * a, z0 - c * a, 1.0, { byPlayer: mine });
   }
 
+  // a little thin smoke where the fire ends, one tube of it (systems/smoketrail.js), torn up in a second
+  const grey = new THREE.Color(0.20, 0.19, 0.18), V3S = new THREE.Vector3();
+  function smoke(car, r, thr, dt) {
+    const T = CBZ.smokeTrail; if (!T || !T.shared) return; const P = T.shared(); if (thr < 0.12) { if (r.sm && r.thr < 0.05) { P.close(r.sm); r.sm = null; } return; }
+    if (!r.sm || !P.alive(r.sm)) { r.sm = P.open({ w0: 0.16, w1: 0.62, life: 1.15, a0: 0.20, col: grey, rise: 0.55, wind: 0.6, drag: 2.6 }); r.smT = 0; if (!r.sm) return; }
+    const h = car.heading || 0, L = (dims(car).length || 4.6) / 2 + 0.5 + (CBZ.carFlame ? CBZ.carFlame.LONG : 2) * 0.8 * thr; V3S.set(car.pos.x - Math.sin(h) * L, (car.pos.y || 0) + 0.45, car.pos.z - Math.cos(h) * L);
+    if ((r.smT -= dt) <= 0) { r.smT = 0.036; P.push(r.sm, V3S.x, V3S.y, V3S.z, (car.vx || 0) * 0.15 - Math.sin(h) * 5 * thr, 0.2, (car.vz || 0) * 0.15 - Math.cos(h) * 5 * thr); } else P.head(r.sm, V3S.x, V3S.y, V3S.z);
+  }
+
   // ---- IT GOES -----------------------------------------------------------------------------
   function step(car, dt) {
     const s = state(car), r = run(car), fx = car._modFx && car._modFx.booster, F = fx && fx.userData.flames; if (!s) { r.thr = 0; car._lift = car._liftUp = 0; return false; }
     if (s.fuel <= 0 || s.hp <= 0 || car._husk) r.held = false; if (r.wild > 0) { r.wild -= dt; r.held = s.fuel > 0; }
     r.thr += clamp((r.held ? 1 : 0) - r.thr, -dt / 0.18, dt / 0.28);                        // it comes up in a quarter of a second
-    r.t += dt; const thr = r.thr, one = s.hp < 0.5 ? 0.55 : 1;                               // (a bell knocked shut: half of it, and from one side)
+    r.t += dt; const one = s.hp < 0.5 ? 0.55 : 1;                                            // (a bell knocked shut: half of it, and from one side)
+    // the last kilo and a half comes in gulps: it coughs, and the push coughs with it
+    const low = s.fuel < 0.06, n0 = Math.floor(r.t * 13), cough = low && ((n0 * 7919) % 13) / 13 < 0.45 ? 0.22 : 1, thr = r.thr * cough;
     if (thr > 0.02) {
-      const d = dims(car), m = CBZ.carKg ? CBZ.carKg(car) : 1500, h = car.heading || 0; D2.wb = d.wheelbase || (d.length || 4.6) * 0.6; D2.tail = Math.max(0.5, (d.length || 4.6) / 2 - D2.wb / 2 + 0.3); D2.h = 0.55; D2.y = 0.45; CP.push(m, thr * one, D2, _o);
+      const d = dims(car), m = CBZ.carKg ? CBZ.carKg(car) : 1500, h = car.heading || 0; D2.wb = d.wheelbase || (d.length || 4.6) * 0.6; D2.tail = Math.max(0.5, (d.length || 4.6) / 2 - D2.wb / 2 + 0.3); D2.h = 0.55; D2.y = 0.34; D2.hang = R.dry + s.fuel * R.full; CP.push(m, thr * one, D2, _o);
       const dv = _o.a * dt; car.v = (car.v || 0) + dv; car.vx = (car.vx || 0) + Math.sin(h) * dv; car.vz = (car.vz || 0) + Math.cos(h) * dv;
       if (one < 1) { car.heading = h + (car._rocketSide || 1) * 0.55 * thr * dt; car._yawRate = (car._yawRate || 0) + (car._rocketSide || 1) * 1.1 * thr * dt; }
       s.fuel = Math.max(0, s.fuel - R.flow * thr * one * dt / R.full); weigh(car);
@@ -74,8 +85,9 @@
       r.sndT -= dt; if (r.sndT <= 0) { r.sndT = 0.34; sfx("fire", { volume: 0.7 * thr, pitch: 0.55 }); sfx("whoosh", { volume: 0.5 * thr, pitch: 0.6 }); if (CBZ.brain && CBZ.brain.noise) CBZ.brain.noise(car.pos.x, car.pos.z, 110, "rocket", car.player && CBZ.city ? CBZ.city.playerActor : null); if (car.player && CBZ.shake) CBZ.shake(0.09 * thr); }
       if (s.fuel <= 0) { r.held = false; sfx("steam", { volume: 0.4 }); }
     } else { car._lift = 0; car._liftUp = Math.max(0, (car._liftUp || 0) - dt * 0.7); }
-    if (F) for (let i = 0; i < F.length; i++) { const dead = one < 1 && (i === 0) === ((car._rocketSide || 1) > 0), p = dead ? 0 : thr; if (!(CBZ.setRocketPlume && CBZ.setRocketPlume(F[i], p, r.t, 1.05 + 0.5 * p, 0.8))) F[i].visible = p > 0.05; }
-    return thr > 0.001 || r.held || car._liftUp > 0;
+    if (F && F[0] && CBZ.carFlame) { const side = one < 1 ? (car._rocketSide || 1) : 0; CBZ.carFlame.set(F[0], side > 0 ? 0 : thr, side < 0 ? 0 : thr, dt, car.pos.y || 0); }
+    smoke(car, r, thr, dt);
+    return r.thr > 0.001 || r.held || car._liftUp > 0;
   }
 
   // ---- AND IT BREAKS ---------------------------------------------------------------------------
@@ -115,7 +127,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(10.9, function (dt) {
     if (g.mode !== "city" || g.state !== "playing") return; if (!wrapped) wrap(); const c = mine();
     if (c) { if (latch && kg(c) <= 0) latch = false; const want = key || latch; if (want || was) on(c, want); was = want; } else latch = was = false;          // (only what you do yourself: a driver of yours has his own hand on it)
-    for (let i = list.length - 1; i >= 0; i--) { const car = list[i]; if (!car.group || car._scrapped || !step(car, dt)) { car._lift = 0; list.splice(i, 1); } }
+    for (let i = list.length - 1; i >= 0; i--) { const car = list[i]; if (!car.group || !car.group.parent || car._scrapped || !step(car, dt)) { car._lift = 0; const r = car._rocket; if (r) { r.thr = 0; r.held = false; if (r.sm) { CBZ.smokeTrail.shared().close(r.sm); r.sm = null; } } list.splice(i, 1); } }
   });
   function wire() {
     const I = CBZ.interactions; if (wire.done || !I || !I.register) return; wire.done = true;
