@@ -1403,6 +1403,20 @@
         }
         return;
       }
+      /* TOLD TO DIG IN (order.dig, mass.js orderRows): first to his own place in the line,
+         then down in the grass, three in four of them flat: with the enemy in sight five
+         hundred metres off as much as without him. (In contact they stood in the bunch
+         they had got out in, on a knee.) Pinned he lies where he is; with somebody
+         inside forty metres it is a fight like any other. */
+      if (sq >= 0 && SQ.oD[sq] && !G.cvk[r] && G.aidOn[r] < 0 && !(known && Math.hypot(tx - G.x[r], tz - G.z[r]) < 40)) {
+        if (G.dgs[r] && !(G.supp[r] > D.pinAt)) {
+          const d = Math.hypot(G.dgx[r] - G.x[r], G.dgz[r] - G.z[r]);
+          if (d > 1) { G.gx[r] = G.dgx[r]; G.gz[r] = G.dgz[r]; G.mv[r] = d > 6 ? MOVE.run : MOVE.walk; if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand); return; }
+          G.dgs[r] = 0; G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r];
+        }
+        const low = trait(r, 0xD16) < 0.75 ? POST.prone : POST.kneel;
+        if (G.mv[r] === MOVE.hold && G.postT[r] <= 0 && (G.post[r] === POST.stand || low === POST.prone && G.post[r] !== low && !(G.tgt[r] >= 0 && G.aimT[r] > 0))) setPost(r, low);
+      }
       if (!inContact) {
         // ---- no contact: the order (march, hold, bounding overwatch). A man
         // who was in a fight stays down for a while after it goes quiet.
@@ -1413,12 +1427,6 @@
              on a knee facing the enemy. */
           const o = I.order[G.side[r] ? 0 : 1], ex = sideX[G.side[r] ? 0 : 1], ez = sideZ[G.side[r] ? 0 : 1]; void o;
           if (!known && liveN[G.side[r] ? 0 : 1]) G.face[r] = Math.atan2(ex - G.x[r], ez - G.z[r]);
-          // told to dig in: first to his own place in the line (mass.js orderRows), then down
-          if (G.dgs[r] && sq >= 0 && SQ.oD[sq] && !G.cvk[r]) {
-            const d = Math.hypot(G.dgx[r] - G.x[r], G.dgz[r] - G.z[r]);
-            if (d > 1 && G.rushT[r] < 40) { G.gx[r] = G.dgx[r]; G.gz[r] = G.dgz[r]; G.mv[r] = d > 10 ? MOVE.run : MOVE.walk; if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand); return; }
-            G.dgs[r] = 0; G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r];
-          }
           if (G.mv[r] === MOVE.crawl || G.mv[r] === MOVE.walk) {
             if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) > 0.4) return;
             G.mv[r] = MOVE.hold;
