@@ -48,7 +48,7 @@
   const CBZ = (window.CBZ = window.CBZ || {});
   const THREE = window.THREE;
   if (!THREE || !THREE.InstancedMesh) return;
-  if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = true;
+  if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = false;   // off until a struck building gives up the right pieces (feat/downtown-diet 09b993072)
 
   const MIN_PX = 0.7;          // thinner than this on the screen: not drawn (CSS pixels)
   const SMALL_PX = 2.5;        // a whole mesh on its own less than this long, or a pixel thick: not drawn (it is a draw of its own)
