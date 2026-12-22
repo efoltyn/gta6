@@ -473,11 +473,11 @@
     let rec = g._cbzPk;
     // (its owner draws part of it himself: his range, his business)
     if (g.drawRange && (g.drawRange.count !== Infinity || g.drawRange.start)) { if (rec) { drop(rec); rec.k = -1; } return tiny(o, g); }
-    // (its corners were written again: measure once more; a mesh that keeps bending is left whole. A merged
-    // one, core/batch.js, only ever has pieces hidden or its arrays brought back)
-    if (rec && !g._evictable && rec.pv !== g.attributes.position.version) { drop(rec); g._cbzPk = rec = null; g._cbzMoves = (g._cbzMoves || 0) + 1; if (g._cbzMoves > 2) g._cbzPackNo = true; if (g._cbzPackNo) return tiny(o, g); }
+    // (its corners or its triangles were written again: measure once more; a mesh that keeps changing is left whole.
+    // A merged one, core/batch.js, only ever has pieces hidden or its arrays brought back, each in its own place)
+    if (rec && !g._evictable && (rec.pv !== g.attributes.position.version || (rec.attr === X && rec.ver !== X.version))) { drop(rec); g._cbzPk = rec = null; g._cbzMoves = (g._cbzMoves || 0) + 1; if (g._cbzMoves > 2) g._cbzPackNo = true; if (g._cbzPackNo) return tiny(o, g); }
     // (pieces taken out of a merged one, or put back: the same clusters, gathered again)
-    if (rec && rec.attr === X && X._cbzPkIndex && rec.ver !== X.version) { rec.ver = X.version; rec.k = -1; }
+    if (rec && g._evictable && rec.attr === X && X._cbzPkIndex && rec.ver !== X.version) { rec.ver = X.version; rec.k = -1; }
     if (rec && (rec.attr !== X || rec.ver !== X.version || rec.pos !== g.attributes.position || rec.o !== o)) { if (rec.o !== o) { g._cbzPackNo = true; drop(rec); g._cbzPk = null; return tiny(o, g); } drop(rec); rec = g._cbzPk = null; }      // (shared by two meshes: each needs its own order)
     if (!rec) {
       if (!fit(o)) { g._cbzPackNo = true; return tiny(o, g); }
