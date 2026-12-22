@@ -60,6 +60,7 @@
     "Phone Charger": { value: 15, tag: "goods" },
     Batteries:       { value: 5,  tag: "goods" },
     Newspaper:       { value: 2,  tag: "goods" },
+    Letter:          { value: 0,  tag: "key" },              // somebody's own (city/carthings.js): worth nothing to anybody else
     "Duct Tape":     { value: 6,  tag: "goods" },
     // what ties a man's hands (city/restrain.js): tape and ties are used up, cuffs come back
     "Zip Ties":      { value: 4,  tag: "goods" },
