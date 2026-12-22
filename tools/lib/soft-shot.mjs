@@ -23,6 +23,7 @@ import { writePng } from "./png.mjs";
 /* The static batches let go of their vertex arrays once the GPU has them
    (core/batch.js): remember each one as it goes up. */
 export function keepArrays(G) {
+  if (G.CBZ) G.CBZ.keepTextures = true;                 // (src/frontier/land.js lets go of its pictures too)
   G.THREE.BufferAttribute.prototype.onUpload = function (cb) { this.onUploadCallback = function () { this._kept = this.array; cb.call(this); }; return this; };
 }
 const back = (a) => { if (a && !a.array && a._kept) { a.array = a._kept; return a; } return null; };

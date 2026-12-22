@@ -1103,7 +1103,7 @@
            builds two storeys where a poor one builds a bungalow, and each
            wears a house grammar of its own kind. Pure geometry: no rng draw. */
         const HK = !isShop && CBZ.cityHouse ? CBZ.cityHouse : null, HUTS = RURAL && !LAY;
-        const hWealth = HK && !HUTS ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
+        const hWealth = HK && !HUTS ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: lt.wealth != null ? lt.wealth : cfg.wealth,
           building: { home: { rent: pick.rent != null ? pick.rent : 90 } } }) : 0.5;
         const hTier = HK && !HUTS ? HK.tierOf(hWealth) : "mid";
         /* WHAT KIND OF HOME (city/house_plan.js plans it inside): a SHACK is a

@@ -124,7 +124,7 @@
       districtIndexAt:x=>x < -52?0:x<52?1:2};
   };
   // Use one survey for visible terrain, wheel support and wildlife.
-  const step=20, heights=new Map();
+  const step=20;
   function coast(x,z) {
     let m=min(3720-abs(x),3600-abs(z+500))+155*sin(x/233+z/365)+85*cos(z/120-x/515);
     if(abs(x)>3650)for(const [a,b,w,h] of F.islands){
@@ -265,10 +265,14 @@
     paint(mapCol,x,z,y,n,r.slope,r.conc,r.hold,r.face).getRGB(mapRGB,THREE.SRGBColorSpace);
     return mapRGB;
   };
+  // (a survey point is worked out once. They were kept in a Map: a quarter of a
+  //  million entries, 12 MB of a phone's memory for 1.4 MB of heights)
+  const HI=360,HJ=246,HW=2*HI+1,grid=new Float32Array(HW*(2*HJ+1)).fill(NaN);
   function vertex(i,j){
-    const key=i+1024*j;
-    if(!heights.has(key))heights.set(key,elevation(i*step,j*step));
-    return heights.get(key);
+    if(i<-HI||i>HI||j<-HJ||j>HJ)return elevation(i*step,j*step);
+    const k=(j+HJ)*HW+i+HI;
+    if(grid[k]!==grid[k])grid[k]=elevation(i*step,j*step);
+    return grid[k];
   }
   F.height=function(x,z){
     if(abs(x)>7000||abs(z)>4800)return 0;

@@ -12,6 +12,8 @@
                    "iron:night"    the street again at ten at night
                    "cape:pier"     out on a harbour's first pier (cape), "cape:light" at its lighthouse
                    "orchard:barn"  the farm's yard
+                   "river:street" Market Street, "river:end" the Bottoms, "river:row" Crown Hill,
+                   "river:road" the old gate, "river:air", "river:night"
                    "copper:..."    the same ones                                  */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, [who, from] = String(window.__ft || "iron:street").split(":"), T = F.towns.find((t) => t.name.toLowerCase().includes(who)), L = T.layout, R = L ? L.rect : { minX: T.x - 60, maxX: T.x + 60, minZ: T.z - 60, maxZ: T.z + 60 };
@@ -22,7 +24,9 @@
   const look = (x, z, pitch) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); if (C.cam) { C.cam.yaw = y + Math.PI; C.cam.pitch = pitch == null ? 0.08 : pitch; } if (C.playerChar && C.playerChar.group) C.playerChar.group.rotation.y = y; };
   const go = async (x, z, s) => { P.pos.set(x, C.cityGroundHeightAt ? C.cityGroundHeightAt(x, z) || 0 : 0, z); await step(s); P.pos.x = x; P.pos.z = z; };
   const cx = (R.minX + R.maxX) / 2, cz = (R.minZ + R.maxZ) / 2, main = L && L.lanes[0].pts, road = F.routes.find(([a, b, u, v]) => Math.max(Math.min(a, u) - T.x, T.x - Math.max(a, u), Math.min(b, v) - T.z, T.z - Math.max(b, v)) <= 0), alongX = road && road[1] === road[3];
-  if (from === "air") { await go(cx, cz, 7); const s = Math.max(R.maxX - R.minX, R.maxZ - R.minZ); window.__ftcam.on = { eye: [cx - s * 0.62, 90 + s * 0.42, cz - s * 0.5], at: [cx + s * 0.04, 0, cz + s * 0.03] }; await step(2); }
+  const V = L && L.def.view && L.def.view[from];                                // a town may say where it is best seen from
+  if (V) { await go(T.x + V[0], T.z + V[1], 7); look(T.x + V[2], T.z + V[3], 0.04); await step(0.6); }
+  else if (from === "air") { await go(cx, cz, 7); const s = Math.max(R.maxX - R.minX, R.maxZ - R.minZ); window.__ftcam.on = { eye: [cx - s * 0.62, 90 + s * 0.42, cz - s * 0.5], at: [cx + s * 0.04, 0, cz + s * 0.03] }; await step(2); }
   else if (from === "road") { const x = T.x - (alongX ? 105 : 6), z = T.z - (alongX ? 5 : 105); await go(x, z, 6); look(T.x + (alongX ? 40 : 0), T.z + (alongX ? 4 : 40)); await step(0.6); }
   else if (from === "pier") { const [px, pz, dx, dz, n] = L.def.piers[0]; await go(T.x + px + dx * 8, T.z + pz + dz * 8, 6); P.pos.y = 0.45; look(T.x + px + dx * n + dz * 14, T.z + pz + dz * n + dx * 14, 0.06); await step(0.8); }
   else if (from === "light" || from === "barn") { const q = L.def[from], a = from === "light" ? [-34, -56] : [34, 26]; await go(T.x + q.x + a[0], T.z + q.z + a[1], 6); look(T.x + q.x, T.z + q.z, from === "light" ? -0.06 : 0.04); await step(0.6); }

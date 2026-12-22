@@ -39,7 +39,10 @@
       const L=lists[k];if(!L.length)continue;
       // (the kit's merger unindexes every piece in order and keeps no colours: they are laid on after it)
       const n=L.map(([g])=>g.index?g.index.count:g.attributes.position.count),c=new Uint8Array(n.reduce((a,b)=>a+b,0)*3);let o=0;
-      L.forEach(([,q],i)=>{const v=[q.r,q.g,q.b].map(x=>Math.max(0,Math.min(255,Math.round(x*255))));for(let e=o+n[i]*3;o<e;o+=3){c[o]=v[0];c[o+1]=v[1];c[o+2]=v[2];}});
+      L.forEach(([g,q],i)=>{
+        const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour)
+        for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f)));}
+      });
       const g=P.mergeGeos(L.map(q=>q[0]));if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
       g.setAttribute("color",new THREE.BufferAttribute(c,3,true));g.deleteAttribute("uv");
       const m=new THREE.Mesh(g,PAINT);m.name=k;m.castShadow=k==="painted";m.receiveShadow=true;m.matrixAutoUpdate=false;m.updateMatrix();m.userData.outskirts=k;grp.add(m);
@@ -182,7 +185,8 @@
         for(let j=0;j<9;j++)for(const q of [-1,1])K.box("gdk",s*W-4.3+(j%3)*3.1+(j>2?.7:0),3.4+j*1.9,q*4.71,1.5+(j%2)*.6,.75,.05);
         K.solid(s*W-5.5,s*W+5.5,-5.5,5.5,0,22);K.cyl("gdk",s*W-s*3,26.2,0,.07,.07,6,6);K.box("gred",s*W-s*3+1.1,28.2,0,2.2,1.3,.04);
       }
-      const R=14.3,n=14;for(let i=0;i<n;i++){const a=(i+.5)/n*Math.PI,c=Math.cos(a),s=Math.sin(a);K.box("gst",c*(R+.9),6.4+s*7.6,0,1.9,2.9,6.6,0,0,a-Math.PI/2);}
+      // the arch: each stone as wide as its share of the curve, square to it
+      const RX=15.2,RY=7.6,n=23;for(let i=0;i<n;i++){const p=q=>[Math.cos(q)*RX,Math.sin(q)*RY],a=i/n*Math.PI,b=(i+1)/n*Math.PI,[ax,ay]=p(a),[ex,ey]=p(b),L=Math.hypot(ex-ax,ey-ay),z=Math.atan2(ay-ey,ax-ex);K.box(i%2?"gst":"gdk",(ax+ex)/2,6.4+(ay+ey)/2,0,L*1.12,i===11?3.3:2.7,6.6,0,0,z);}
       K.box("gst",0,17.2,0,29,3.4,6);K.box("gdk",0,19.05,0,29.4,.4,6.6);for(let i=0;i<9;i++)for(const q of [-1,1])K.box("gst",(i-4)*3.2,19.9,q*2.9,1.7,1.4,.7);for(let i=0;i<8;i++)K.box("giron",(i-3.5)*3.2,14.9,-1.2,.16,1.9-Math.abs(i-3.5)*.25,.16);
       K.box("gdk",0,17.3,3.05,7,2.2,.12);K.box("gst",0,17.3,3.14,6.2,1.5,.06);
       K.finish({gst:L.conc(0x958d7c),gdk:L.conc(0x6f695c),gbk:L.paint(0x14130f),gred:L.paint(0x8f2b22),giron:L.paint(0x23211f)},{});
@@ -206,7 +210,7 @@
       for(let j=0;j<11;j++){const h=[3.4,3.1,1.2,.8,2.4,3.6,1.6,.6,1.1,2.8,3.2][j];K.box(j%3?"brick":"brickDk",hx-W-.35,h/2,hz-15+j*3,.4,h,3.02);K.solid(hx-W-.6,hx-W-.1,hz-16.5+j*3,hz-13.5+j*3,0,h);}
       K.bar("rust",hx-3,.3,hz-8,hx+5.5,2.2,hz-3,.3,.3);K.bar("steel",hx+1,.25,hz+3,hx-5,.4,hz+9,.26,.26);
       for(const [x,z] of [[4,9],[5.2,9.6],[-5,-11],[2,12.5]]){K.cyl("rust",hx+x,.5,hz+z,.32,.32,.9,12);K.solid(hx+x-.3,hx+x+.3,hz+z-.3,hz+z+.3,0,.95);}
-      for(const [x,z,r,h] of [[-34,10,15,6.5],[-26,24,11,4.6],[-42,-2,9,3.4]]){K.put("slag",F.lumps(r,h,r*.8).translate(s.x+x,-.1,s.z+z));K.solid(s.x+x-r*.62,s.x+x+r*.62,s.z+z-r*.5,s.z+z+r*.5,0,h*.62);}
+      for(const [x,z,r,h] of [[-34,10,15,9.5],[-24,25,10,6.4],[-43,-3,8.5,5]]){K.put("slag",F.lumps(r,h,r*.8).translate(s.x+x,-.1,s.z+z));K.solid(s.x+x-r*.62,s.x+x+r*.62,s.z+z-r*.5,s.z+z+r*.5,0,h*.62);}
     }
     if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},raise,{name:"street "+town.name});else raise();
   };
