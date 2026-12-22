@@ -7555,6 +7555,7 @@
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
+      rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer
       // face + its INWARD normal (like localDoor), its face and t; or null
       backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t } : null,
@@ -11363,21 +11364,7 @@
             (shop.kind === "bank" || shop.kind === "casino" || shop.kind === "jewelry") ? 2 : 1);
         if (shop.chop) {
           chopShop = lot;
-          // a drive-in sell bay just outside the door
-          lot.building.chopZone = { x: door.x + door.nx * 5, z: door.z + door.nz * 5, r: 5.5 };
-          // ===== THE MOD GARAGE / WAR-MACHINE BAY (city/modshop.js) =====
-          // The chop shop only DELETES a car for cash. Right alongside it we
-          // stamp a second drive-in bay — the customs/weapon workshop — so the
-          // player can KEEP a car by turning it into a war machine (respray,
-          // armor plating, rocket booster, roof turret, rocket launcher, perf).
-          // Offset down the wall-tangent from the chop bay so the two bays read
-          // as distinct lanes of the same garage; modshop.js registers the zone
-          // and the menu off this descriptor. (Mirror of the chopZone block.)
-          lot.building.modZone = {
-            x: door.x + door.nx * 5 - door.nz * 7,
-            z: door.z + door.nz * 5 + door.nx * 7,
-            r: 5.5,
-          };
+          // (the lift and the bay are the garage's: city/modshop.js, city/chopshop.js)
         }
         if (shop.realtor) realtor = lot;
         // ===== THE GUN STORE — the walk-in armory (city/gunstore.js) =====

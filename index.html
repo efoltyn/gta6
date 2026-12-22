@@ -1701,7 +1701,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/enginebay.js?v=desert1222+crash1222+warm1222"></script>
 <script src="src/city/crashdeform.js?v=desert1222+mem1220b+mem1220j+front1220+engine1222+crash1222"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
-<script src="src/city/crashparts.js?v=crash1222"></script>
+<script src="src/city/crashparts.js?v=crash1222+chop1222"></script>
 <script src="src/city/emergencykit.js?v=r187a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
 <script src="src/city/fuel_hazards.js?v=desert1222+warm1222"></script>
@@ -1711,7 +1711,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/dustfx.js?v=desert1222"></script>
 <script src="src/city/cardyn.js?v=emg1019"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js. -->
-<script src="src/city/crashphys.js?v=crash1222"></script>
+<script src="src/city/crashphys.js?v=crash1222+chop1222"></script>
 <!-- city/carlod.js: the far-car LOD (one simplified twin per shared car
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
@@ -1862,7 +1862,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=roomlight1222m+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=walkin1206b"></script>
-<script src="src/city/shops.js?v=fc1226+safe1203+civ3+regbag1208+armourhats1213+corpse1213+fc1221"></script>
+<script src="src/city/shops.js?v=fc1226+safe1203+civ3+regbag1208+armourhats1213+corpse1213+fc1221+chop1222"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
@@ -1896,7 +1896,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=eyes1222+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220"></script>
+<script src="src/city/interactions.js?v=eyes1222+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -2101,7 +2101,7 @@ document.body.appendChild(b);}}catch(e){}})();
      on CBZ.cityTsunami() unless ?cfg_TSUNAMI_AUTO=1. After swim.js and
      waterfield.js. Revert with ?cfg_TSUNAMI=0. -->
 <script src="src/city/tsunami.js?v=c1122"></script>
-<script src="src/city/empire.js?v=nopanel1122"></script>
+<script src="src/city/empire.js?v=nopanel1122+chop1222"></script>
 <script src="src/city/construction.js?v=news0930+mem1220c"></script>
 <script src="src/city/companies.js?v=fallstay1-ph7+city1213+mem1220n"></script>
 <script src="src/city/citystaff.js?v=keep1122d-ph2+fixB2+pop1209"></script>
@@ -2182,7 +2182,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/aim_dossier.js?v=notag1122+fix1214"></script>
 <script src="src/city/millionaires.js?v=hostage1207+pop1209"></script>
 <script src="src/city/regionlife.js?v=street1009+pop1209"></script>
-<script src="src/city/modshop.js?v=nopanel1122"></script>
+<!-- the chop shop: what a car and its parts are worth, the man and his lift, what he can bolt on -->
+<script src="src/city/carworth.js?v=chop1222"></script>
+<script src="src/city/chopshop.js?v=chop1222"></script>
+<script src="src/city/modshop.js?v=nopanel1122+chop1222"></script>
+<script src="src/city/carplates.js?v=chop1222"></script>
+<script src="src/city/cargun.js?v=chop1222"></script>
 <script src="src/city/stuntjumps.js?v=metro0929+bld1122g+gnd1209"></script>
 <script src="src/city/storage.js?v=nopanel1122+assist1212+front1220"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
@@ -2357,7 +2362,7 @@ document.body.appendChild(b);}}catch(e){}})();
      metre 683 pedestrians tried to walk went into geometry, 37 of them grinding
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
-<script src="src/city/pednav.js?v=nav2h"></script>
+<script src="src/city/pednav.js?v=nav2h+chop1222"></script>
 <script src="src/systems/fullmap.js?v=fc1222+civ3+aptflow1209+bagbody1210+nukerocket1213+front1221+fc1221"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
