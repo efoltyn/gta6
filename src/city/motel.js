@@ -1737,7 +1737,7 @@
       for (const lz of [-1.6, 1.3]) { S.box("steel", 1.3, 0.04, 0.2, 0, OH - 0.02, lz); S.rbox("lampOn", 1.22, 0.03, 0.14, 0.01, 0, OH - 0.05, lz); }
       S.pop();
       const od = toLot((DO.x0 + DO.x1) / 2, ez), oi = toLot((DO.x0 + DO.x1) / 2, hz - 1.6);
-      M.office = { door: WL(od[0], od[1]), inside: WL(oi[0], oi[1]) };
+      M.office = { door: WL(od[0], od[1]), inside: WL(oi[0], oi[1]), room: { a: WL(ox - hx, oz - hz), b: WL(ox + hx, oz + hz) } };   // (room: its clear inside, for the night's light)
     }
 
     /* What is in the corner block, behind the door marked LAUNDRY (lot metres;

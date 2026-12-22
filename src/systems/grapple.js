@@ -16,10 +16,11 @@
      • RELEASE(let go of E) — set them down.
 
    It also owns the BODY PHYSICS that make every impact look real — for
-   bots AND the player: directional knockback that slides + decays, a
-   ragdoll TUMBLE when thrown or flung by a blast, and a directional
-   KNOCKDOWN (you fall in the direction you were hit, then get back up).
-   Disasters call CBZ.body.fling() so the dead go flying believably.
+   bots AND the player: directional knockback that slides + decays, and a
+   directional KNOCKDOWN (you fall in the direction you were hit, then get
+   back up; systems/bodyfall.js). A body that leaves the GROUND (a blast, a
+   throw, a wave) is not posed here at all: step() hands it, with the speed it
+   left at, to the one body solver (city/ragdoll.js CBZ.ragdollThrow).
 ============================================================ */
 (function () {
   "use strict";
@@ -33,26 +34,6 @@
   // flag enables substepped integration + hard joint stops + impulse caps.
   // false restores the raw integrator byte-for-byte.
   if (CBZ.CONFIG.SURV_RAGDOLL_STABLE == null) CBZ.CONFIG.SURV_RAGDOLL_STABLE = true;
-  // THROWN BODIES STAY IN ONE PIECE (owner report, round 2 — the substep/
-  // joint-stop pass above was the wrong lever for the THROW path). Root
-  // cause: while a body is grapple-OWNED (thrown/airborne, carried, downed)
-  // animChar is SKIPPED for it — but writeRag layers the limb springs
-  // ADDITIVELY (`rotation.x += ...`), a design that assumes animChar just
-  // rewrote an absolute base pose this frame. With no base rewrite the
-  // additions ACCUMULATE frame over frame: limbs wind up like propellers
-  // ("mangled while flying"), then snap back the instant the get-up hands
-  // the rig back to animChar ("just come back together"). Clamping the
-  // spring STATE (the stable-ragdoll pass) never bounded the accumulated
-  // WRITE. The fix is constructive, not tuned: a LIVE body in ballistic
-  // flight gets a rigid seeded BRACE pose written ABSOLUTELY every frame —
-  // one articulated piece, tumbling only via the whole-group spin (hard
-  // attachment beats spring tuning); a carried body gets a HANG pose; and
-  // only LANDING unlocks the loose limb ragdoll (kicked by the impact,
-  // written absolutely so it can never wind up either). Death paths
-  // (deathPose + gore/dismemberment) are untouched. false = old behaviour.
-  if (CBZ.CONFIG.SURV_THROW_INTACT == null) CBZ.CONFIG.SURV_THROW_INTACT = true;
-  const intactOn = () => CBZ.CONFIG.SURV_THROW_INTACT !== false;
-
   const BOT_R = 0.5;
   // every root move in this file goes through THE ONE MOVER (systems/
   // bodymove.js CBZ.bodyMove): swept against the walker's colliders, slid
@@ -274,21 +255,42 @@
   function hipLock(ch) {
     if (ch && CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
   }
-  // ---- POSE-LOCK poses (SURV_THROW_INTACT): rigid, seeded, written as
-  //      ABSOLUTE assignments every owned frame so nothing can accumulate.
-  //      The body reads as one held-together piece; all the drama comes from
-  //      the whole-group tumble (air) or the carry (held). ----
-  function bracePose(a) {
-    const ch = a.char; if (!ch || !ch.parts) return;
-    const s = a._deathSeed || 0, j = (k) => Math.sin(s * k);
-    if (ch.body) ch.body.rotation.set(0.16 + 0.06 * j(1.3), 0, 0.05 * j(2.1));   // slight curl
-    if (ch.neck) ch.neck.rotation.set(-0.18 + 0.05 * j(1.9), 0, 0.06 * j(2.7));  // chin tucked
-    const P = ch.parts;
-    if (P.la) P.la.rotation.set(-0.55 + 0.1 * j(3.1), 0, 0.42 + 0.08 * j(1.7));  // arms braced out
-    if (P.ra) P.ra.rotation.set(-0.40 + 0.1 * j(2.3), 0, -0.45 - 0.08 * j(1.2));
-    if (P.ll) P.ll.rotation.set(0.32 + 0.08 * j(2.9), 0, 0.12);                  // legs a light scissor
-    if (P.rl) P.rl.rotation.set(-0.12 + 0.08 * j(3.7), 0, -0.12);
+  /* THE CHEAP FLIGHT: a body in the air that the solver has no room for (past
+     its range, no slot, a page without it). He turns about his own MIDDLE, at
+     under a turn a second, arms and legs thrown out and folded each their own
+     way. (He used to spin about his heels, up to two turns a second, stiff as a
+     shop dummy: the group's origin is at the feet.) Written outright every
+     frame, so nothing winds up. */
+  function flyCheap(a, p) {
+    p.cheap = true;
+    if (CBZ.rigEase && a.char && a.group) CBZ.rigEase(a.char, a.group);         // out of the pose he was hit in
+    if (p.tip == null) { p.tip = 2; p.turn = p.rollA = 0; }
+  }
+  function flyPose(a, p, dt) {
+    const ch = a.char; if (!ch || !ch.parts || !ch.model) return;
+    const s = a._deathSeed || 0, j = (k) => Math.sin(s * k), P = ch.parts, L = ch.low || {};
+    if (ch._ease) ch._ease.d.set(0, 0, 0);                   // (the model is placed outright below)
+    p.turn = (p.turn || 0) + (p.tip || 0) * dt; p.rollA = (p.rollA || 0) + 0.9 * j(5.3) * dt;
+    const m = ch.model, c = 0.95, cx = Math.cos(p.turn), sx = Math.sin(p.turn), cz = Math.cos(p.rollA), sz = Math.sin(p.rollA);
+    m.rotation.set(p.turn, 0, p.rollA);
+    m.position.set(sz * c, c - cx * cz * c, -sx * cz * c);   // (the middle of him stays where he is)
+    if (ch.body) ch.body.rotation.set(0.22 + 0.12 * j(1.3), 0.1 * j(3.3), 0.10 * j(2.1));
+    if (ch.neck) ch.neck.rotation.set(0.15 + 0.25 * j(1.9), 0.35 * j(2.3), 0.15 * j(2.7));
+    if (P.la) P.la.rotation.set(-1.1 + 0.7 * j(3.1), 0, 0.75 + 0.45 * j(1.7));
+    if (P.ra) P.ra.rotation.set(-0.8 + 0.7 * j(2.3), 0, -0.75 - 0.45 * j(1.2));
+    if (P.ll) P.ll.rotation.set(-0.55 + 0.5 * j(2.9), 0, -0.16);
+    if (P.rl) P.rl.rotation.set(-0.35 - 0.5 * j(2.9), 0, 0.16);
+    if (L.la) L.la.rotation.set(-0.7 - 0.4 * j(4.1), 0, 0); if (L.ra) L.ra.rotation.set(-0.7 + 0.4 * j(4.1), 0, 0);
+    if (L.ll) L.ll.rotation.set(0.8 + 0.5 * j(3.7), 0, 0); if (L.rl) L.rl.rotation.set(0.6 - 0.4 * j(3.7), 0, 0);
     hipLock(ch);
+    if (CBZ.charAnkleSolve) CBZ.charAnkleSolve(ch, dt, true);
+    if (ch._ease && a.group) CBZ.rigEaseStep(ch, a.group, dt);
+  }
+  // down again: his own frame back, eased by whoever lays him down (CBZ.rigEase)
+  function flyEnd(a) {
+    const m = a.char && a.char.model;
+    if (m) { m.rotation.set(0, 0, 0); m.position.set(0, 0, 0); }
+    if (a.char) a.char._mMy = a.char._mMz = a.char._mMx = a.char._mMr = a.char._ffY = 0;
   }
   function hangPose(a) {
     const ch = a.char; if (!ch || !ch.parts) return;
@@ -345,10 +347,14 @@
   //   light   (f<6)   → flinch + a little knockback slide
   //   medium  (6..12) → stagger, chance to stumble down (limbs flail)
   //   heavy   (>12)   → full launch / hard knockdown with violent ragdoll
+  // a body's own dice: the same body, the same blast, the same throw, on every machine
+  function dice(a, k) { const v = Math.sin((a._deathSeed || 0) * 12.9898 * k + k * 78.233) * 43758.5453; return v - Math.floor(v); }
+  let seedN = 0;
+  function seedFor(g) { return ((Math.imul((g.x * 512) | 0, 73856093) ^ Math.imul((g.z * 512) | 0, 19349663) ^ Math.imul(++seedN, 83492791)) >>> 0) % 6283 / 1000; }
   function hit(a, o) {
     o = o || {};
     const p = phys(a), g = a.isPlayer ? CBZ.player.pos : (a.group ? a.group.position : a.pos);
-    if (a && a._deathSeed == null) a._deathSeed = Math.random() * 6.28;
+    if (a && a._deathSeed == null) a._deathSeed = seedFor(g);
     let dx, dz;
     if (o.dir) { dx = o.dir.x; dz = o.dir.z; }
     else { dx = g.x - (o.fromX != null ? o.fromX : g.x); dz = g.z - (o.fromZ != null ? o.fromZ : g.z); }
@@ -360,36 +366,36 @@
     const sk = Math.min(2.2, 0.18 + f * 0.085 + (o.fling ? 0.6 : 0));
     const BF = !a.isPlayer && CBZ.bodyFall ? CBZ.bodyFall : null;
     if (o.fling) {
-      // LAUNCH: a blast/throw — full airborne tumble, both spin axes, every
-      // limb thrown wide. vy is the launch height; horizontal carries the body.
-      // A body lying in its collapse leaves it: the landing starts a new one.
+      /* OFF HIS FEET. The caller says how hard; what leaves the ground is a
+         person. A push measured from a POINT (a blast) is priced as one: more
+         out than up, never the same twice, so a street full of people is not
+         lifted as one raft of planks (it was: everybody in a blast's radius
+         got the same speed straight up). A push given as a DIRECTION (a hand,
+         a jaw, a wave) was worked out by somebody who meant it, and is his. */
       if (BF && BF.active(a)) BF.clear(a);
-      p.air = true;
-      p.vx += dx * f; p.vz += dz * f;
-      p.vy = Math.max(p.vy, 0) + o.fling;
-      const heavy = f * 0.45 + 2;
-      p.spin = (Math.random() * 2 - 1) * heavy;     // pitch tumble
-      p.spinZ = (Math.random() * 2 - 1) * heavy * 0.6; // roll/windmill
+      let out = f, up = o.fling;
+      if (!o.dir) {
+        const j1 = 0.8 + 0.4 * dice(a, 1.7), j2 = 0.75 + 0.5 * dice(a, 2.9), turn = (dice(a, 4.3) - 0.5) * 0.7;
+        out = Math.min(11, f > 6 ? 6 + (f - 6) * 0.35 : f) * j1;
+        up = Math.min(6.2, o.fling * 0.55) * j2;
+        const c = Math.cos(turn), q = Math.sin(turn), x0 = dx;
+        dx = dx * c - dz * q; dz = x0 * q + dz * c;
+      }
+      if (a._ragSlot != null && CBZ.ragdollVelocity) {
+        // already in the air (the wave and the car it carries land on one body
+        // in the same moment): he goes the faster way, he does not get both
+        CBZ.ragdollVelocity(a, dx * out * 0.35, Math.min(2, up * 0.3), dz * out * 0.35);
+        flashHead(a);
+        return;
+      }
+      const had = p.air ? Math.hypot(p.vx, p.vz) : 0;
+      if (had < out) { p.vx = dx * out; p.vz = dz * out; }
+      p.vy = p.air ? Math.max(p.vy, up) : up;
+      p.air = true; p.cheap = false; p.turn = 0; p.tip = (dice(a, 3.1) < 0.7 ? -1 : 1) * Math.min(4, 0.35 * out + 1); p.rollA = 0;
       p.shock = Math.max(p.shock, sk + 0.6);
-      if (!a.dead && intactOn()) {
-        // POSE-LOCK (SURV_THROW_INTACT): a LIVE thrown/flung body flies as
-        // ONE piece — no spring kick; zero the limb springs so the landing
-        // ragdoll unlocks from a clean state instead of stored flail energy.
-        const r = ensureRag(p);
-        for (const k in r) { const L = r[k]; L.rx = L.rz = L.vx = L.vz = 0; }
-      } else {
-        kickRag(a, p, sk + 0.5, 1, a._deathSeed);   // lift=1 → limbs fly overhead
-      }
-      // stacked-launch cap: disasters can land several flings on one body in a
-      // single frame — unbounded p.v* rocketed bodies to orbit with the limb
-      // rig streaming behind (the other half of the exploding-ragdoll bug).
-      if (CBZ.CONFIG.SURV_RAGDOLL_STABLE !== false) {
-        const hv = Math.hypot(p.vx, p.vz);
-        if (hv > 30) { p.vx *= 30 / hv; p.vz *= 30 / hv; }
-        if (p.vy > 18) p.vy = 18;
-        if (p.spin > 12) p.spin = 12; else if (p.spin < -12) p.spin = -12;
-        if (p.spinZ > 12) p.spinZ = 12; else if (p.spinZ < -12) p.spinZ = -12;
-      }
+      const hv = Math.hypot(p.vx, p.vz);
+      if (hv > 30) { p.vx *= 30 / hv; p.vz *= 30 / hv; }
+      if (p.vy > 18) p.vy = 18;
     } else {
       const kx0 = p.kx, kz0 = p.kz;
       p.kx += dx * f; p.kz += dz * f;
@@ -420,9 +426,9 @@
           p.ddir = Math.atan2(dx, dz);
           p.shock = Math.max(p.shock, sk + 0.25);     // crumpling stirs the limbs
         }
-      } else if (f >= 10 && !a.isPlayer && Math.random() < (f - 10) * 0.05) {
+      } else if (f >= 10 && !a.isPlayer && dice(a, 5.7 + seedN * 0.01) < (f - 10) * 0.05) {
         // a hard non-knockdown shove can still buckle a ped (euphoria stumble)
-        p.down = Math.max(p.down, 0.8 + Math.random() * 0.5);
+        p.down = Math.max(p.down, 0.8 + 0.5 * dice(a, 6.1));
         p.ddir = Math.atan2(dx, dz);
       }
       /* THE FALL (systems/bodyfall.js): a man who goes down collapses in his
@@ -431,8 +437,9 @@
          yawed toward the hit (the pivot-on-a-foot). It carries its own root
          momentum, so the knockback slide above is handed to it instead. */
       if (BF && p.down > 0) {
+        // (o.fall: how THIS death goes down, for bodyfall: style, variant, rate, the round)
         const going = BF.active(a) ? BF.poke(a, dx, dz, f)
-          : !!BF.start(a, { dirX: dx, dirZ: dz, force: f, dead: !!a.dead, hold: true });
+          : !!BF.start(a, Object.assign({ dirX: dx, dirZ: dz, force: f, dead: !!a.dead, hold: true }, o.fall));
         if (going) { p.kx = kx0; p.kz = kz0; }
       } else if (BF && BF.active(a)) {
         BF.poke(a, dx, dz, f);
@@ -445,8 +452,8 @@
   // ---- pose a downed / flung / carried / flinching rig ----
   function poseActor(a, p, dt) {
     const ch = a.char, grp = a.group; if (!ch || !grp) return;
-    if (a._deathSeed == null) a._deathSeed = Math.random() * 6.28;
-    const intact = !a.dead && intactOn();
+    if (a._deathSeed == null) a._deathSeed = seedFor(grp.position);
+    const intact = !a.dead;
     if (p.heldBy && p.heldBy.verb) return;          // CBZ.verbs poses a body it holds
     if (p.heldBy && intact) {
       // HELD by something that is not a person (the ape's fist): a rigid hang
@@ -458,19 +465,7 @@
       hangPose(a);
       return;
     }
-    if (p.air) {
-      // a flung body tumbles as a whole on BOTH axes; the group spin carries
-      // all the violence. LIVE + intact: the limbs are POSE-LOCKED to the
-      // pelvis (bracePose, absolute) — one rigid articulated piece in flight,
-      // exactly the owner's spec; it unlocks into the loose ragdoll only on
-      // landing (see step()). Dead bodies keep the legacy deathPose + flail.
-      grp.rotation.x += p.spin * dt;
-      grp.rotation.z += p.spinZ * dt;
-      if (intact) { bracePose(a); if (CBZ.charAnkleSolve) CBZ.charAnkleSolve(ch, dt, true); return; }
-      if (a.dead && CBZ.deathPose) CBZ.deathPose(ch, a._deathSeed);
-      applyRag(a, p, dt);
-      return;
-    }
+    if (p.air) { flyPose(a, p, dt); return; }
     if (p.down > 0) {
       // dead = crumpled on the ground in a dramatic sprawl; living = on their back.
       // topple is CAPPED at exactly 90° (flat on the back) — it must NEVER exceed
@@ -500,7 +495,7 @@
       grp.rotation.z = damp(grp.rotation.z, roll, 9, dt);
       if (a.dead && CBZ.deathPose) CBZ.deathPose(ch, a._deathSeed);
       if (intact) {
-        // LIVE downed body: same loose spring ragdoll, but written ABSOLUTELY
+        // LIVE downed body: the loose spring ragdoll, but written ABSOLUTELY
         // (animChar is skipped while owned, so the additive write had no base
         // and accumulated — the wind-up half of the mangled-bodies bug).
         integRag(a, p, dt); writeRag(a, p, true);
@@ -555,6 +550,16 @@
       if (a._bf && a._bf.on) a._bf.held = true;
       poseActor(a, p, dt);
       return true;
+    }
+
+    // A BODY WITH NOBODY HOLDING IT UP (city/ragdoll.js, order 25) is posed and
+    // placed there, every frame it is anything but asleep
+    if (a._ragSlot != null) { p.air = false; p.kx = p.kz = 0; if (p.fl > 0) p.fl = Math.max(0, p.fl - dt); return true; }
+    // ..and that is where anybody goes the moment he leaves the ground, whoever
+    // threw him (this file's hit, a gorilla, a ladder, a wave writing p.air)
+    if (p.air && !p.cheap) {
+      if (CBZ.ragdollThrow && a.char && CBZ.ragdollThrow(a, p)) { p.air = false; p.vx = p.vy = p.vz = 0; return true; }
+      flyCheap(a, p);
     }
 
     // ---- A BODY IN ITS COLLAPSE (systems/bodyfall.js) owns its own root:
@@ -620,7 +625,6 @@
               // the impact stir the tumble.
               if (into > 4) {
                 p.vx += nx * into * 1.22; p.vz += nz * into * 1.22;
-                p.spin += (Math.random() * 2 - 1) * Math.min(8, into * 0.35);
                 p.shock = Math.max(p.shock, Math.min(1.8, 0.4 + into * 0.07));
                 if (CBZ.sfx && near(grp.position, 14)) CBZ.sfx("hit");
                 if (CBZ.shake && a.isPlayer) CBZ.shake(Math.min(0.8, 0.15 + into * 0.04));
@@ -634,7 +638,7 @@
       if (p.vy < 0 && !a.dead && CBZ.waterSubmergence &&
           CBZ.waterSubmergence(grp.position.x, grp.position.y + 0.9, grp.position.z) > 0) {
         p.air = false; p.vx = p.vy = p.vz = 0; p.kx = p.kz = 0; p.down = 0; p.bounce = 0;
-        grp.rotation.x = 0; grp.rotation.z = 0;
+        flyEnd(a); grp.rotation.x = 0; grp.rotation.z = 0;
         if (CBZ.sfx && near(grp.position, 16)) CBZ.sfx("splash");
         return false;
       }
@@ -655,31 +659,17 @@
         // whether this speed opened anyone up; the bounce cooldown in there
         // stops the second and third touch re-reporting the same fall.
         if (CBZ.trauma) CBZ.trauma.slam(a, Math.max(impact, speed * 0.6), { dir: { x: 0, y: 1, z: 0 } });
-        // BOUNCE: a hard landing kicks the body back up once or twice (it
-        // doesn't stick instantly — euphoria bodies skip and tumble). Bleed a
-        // lot of energy each bounce so it converges quickly and never loops.
-        if (impact > 7 && p.bounce < 2) {
-          p.vy = impact * 0.34; p.bounce++;
-          p.vx *= 0.55; p.vz *= 0.55;
-          p.spin *= 0.6; p.spinZ *= 0.6;
-          p.shock = Math.max(p.shock, 0.4);
-          if (CBZ.shake && lensNear(grp.position, 16)) CBZ.shake(0.18);
-          poseActor(a, p, dt);
-          return true;
-        }
         // SETTLED ONTO THE GROUND: convert remaining horizontal speed into a
         // ground SLIDE (kx/kz, decays via friction below) so a launched body
         // skids to a stop instead of snapping in place; spin carries into a
         // brief tumble that the topple-damp resolves.
+        if (CBZ.rigEase) CBZ.rigEase(a.char, grp);
+        flyEnd(a);
         p.air = false; p.vy = 0; p.bounce = 0;
         p.kx += p.vx * 0.7; p.kz += p.vz * 0.7; p.vx = p.vz = 0;
         p.down = a.dead ? 9999 : Math.max(p.down, 1.4);  // dead stay sprawled; living get up
         p.ddir = speed > 0.5 ? Math.atan2(p.kx, p.kz) : p.ddir; // sprawl along travel
         p.shock = Math.max(p.shock, Math.min(0.8, impact * 0.04 + speed * 0.03));
-        // UNLOCK on landing (SURV_THROW_INTACT): the pose-locked flight ends
-        // here — kick the limb springs with the impact so the body flops
-        // loose into the sprawl the moment it actually hits something.
-        if (!a.dead && intactOn()) kickRag(a, p, Math.min(1.6, 0.5 + impact * 0.05), 0, a._deathSeed);
         if (CBZ.shake && lensNear(grp.position, 16)) CBZ.shake(Math.min(0.4, 0.12 + impact * 0.012));
         if (CBZ.sfx && impact > 9 && near(grp.position, 12)) CBZ.sfx("hit");
         // the landing is where the collapse takes the body: it arrives on the
@@ -1119,9 +1109,24 @@
   //      Runs in any non-escape mode (survival bots, city peds & cops) so every
   //      mode gets the shared knockback / fling / knockdown physics. The grab/
   //      throw verbs above stay survival-only (gated by active()). ----
+  /* WHO IS THROWN FOR REAL, on a phone: the biggest on the screen of all the
+     bodies leaving the ground this frame, decided before any of them does
+     (city/ragdoll.js ragdollLeast). The rest never ask. */
+  const _off = [];
+  function sortFliers() {
+    if (CBZ.deviceClass !== "phone" || !CBZ.ragdollLeast) return;
+    let n = 0;
+    const look = (L) => { if (L) for (let i = 0; i < L.length; i++) { const a = L[i], p = a._phys; if (p && p.air && !p.cheap && a._ragSlot == null && a.char) _off[n++] = a; } };
+    look(CBZ.bots); look((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds); look(CBZ.cityCops); look(CBZ.cityMedics);
+    if (!n) return;
+    const least = CBZ.ragdollLeast(_off, n);
+    if (least > 0) for (let i = 0; i < n; i++) if (CBZ.ragdollEye(_off[i].char) < least) flyCheap(_off[i], _off[i]._phys);
+    for (let i = 0; i < n; i++) _off[i] = null;
+  }
   CBZ.onUpdate(24, function (dt) {
     if (CBZ.game.mode === "escape") return;
     physFrame++;
+    sortFliers();
 
     for (const b of CBZ.bots) { ensureFall(b); step(b, dt); }
     // THE PHONE POOL (city/peds.js near list): the bodies inside the drawn

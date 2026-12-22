@@ -760,6 +760,10 @@
     if (!a) return true;
     if (a.dead || a._death || a._recycled || a._despawned) return true;
     if (a !== CBZ.player && !groupOf(a)) return true;
+    // his record can outlive his rig (streamed out half way into a chair). Every
+    // beat writes the rig, so one such man threw here each frame and nobody
+    // before him in the list sat down or stood up any more
+    if (!charOf(a)) return true;
     return false;
   }
   function claimedAway(R) {
