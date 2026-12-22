@@ -6238,6 +6238,17 @@
     const cm = CBZ.camera.position, dx = car.pos.x - cm.x, dz = car.pos.z - cm.z;
     return dx * dx + dz * dz < r * r;
   }
+  /* WHERE THE ENGINE IS (city/enginebay.js CBZ.carEngine): under the hood, or
+     behind the seats of a mid-engined car, or 6 m ahead of a tractor-trailer's
+     middle. Smoke and flames used to stand 1.7 m ahead of every car's centre. */
+  function engineAt(car, up) {
+    const E = CBZ.carEngine && CBZ.carEngine(car, car._engAt || (car._engAt = { at: { x: 0, y: 0, z: 0 } }));
+    if (E && E.kind) { _eng.x = E.at.x; _eng.y = E.at.y + up; _eng.z = E.at.z; return _eng; }
+    const a = car.heading || 0;                       // a boat, a bike: as ever
+    _eng.x = car.pos.x + Math.sin(a) * 1.7; _eng.y = (car.pos.y || 0) + 0.9 + up; _eng.z = car.pos.z + Math.cos(a) * 1.7;
+    return _eng;
+  }
+  const _eng = { x: 0, y: 0, z: 0 };
   // run the smoke/fire/explosion lifecycle for ONE car for this frame. Called for
   // the player's car (every frame) and for AI cars (time-sliced in the AI loop).
   function tickDamageStage(car, dt) {
@@ -6252,9 +6263,8 @@
         const rate = car._onFire ? 0.05 : 0.16;   // fire smokes harder
         if (car._smkT > rate) {
           car._smkT = 0;
-          const a = car.heading, hx = Math.sin(a) * 1.7, hz = Math.cos(a) * 1.7;
-          // (heights are off the car, not off sea level: a car on a hill smokes from its bonnet)
-          spawnVPart(car.pos.x + hx + (Math.random() - 0.5) * 0.6, (car.pos.y || 0) + 1.1, car.pos.z + hz + (Math.random() - 0.5) * 0.6, "smoke");
+          const E = engineAt(car, 0.2);
+          spawnVPart(E.x + (Math.random() - 0.5) * 0.6, E.y, E.z + (Math.random() - 0.5) * 0.6, "smoke");
         }
       }
     }
@@ -6271,8 +6281,8 @@
         car._fireT = (car._fireT || 0) + dt;
         if (car._fireT > 0.06) {
           car._fireT = 0;
-          const a = car.heading, hx = Math.sin(a) * 1.7, hz = Math.cos(a) * 1.7;
-          spawnVPart(car.pos.x + hx + (Math.random() - 0.5) * 0.7, (car.pos.y || 0) + 1.0, car.pos.z + hz + (Math.random() - 0.5) * 0.7, "fire");
+          const E = engineAt(car, 0.1);
+          spawnVPart(E.x + (Math.random() - 0.5) * 0.7, E.y, E.z + (Math.random() - 0.5) * 0.7, "fire");
         }
       }
       // tick damage to whoever's inside while it burns

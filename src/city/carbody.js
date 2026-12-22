@@ -14,6 +14,7 @@
      CBZ.carBody.loft(spec) -> {
        geos:  { paint, paintU, glass, trim, under }  BufferGeometry each
        doors: [{ spec, geos: { paint, dark, glass } }]  door leaves
+       hood:  { S, zs, cut }  where the hood / engine cover is cut (enginebay.js)
        section(z), ctx samplers for the brand face / accessories
      }
    The body is a SECTIONAL LOFT: N stations along z (nose +z, tail -z),
@@ -920,7 +921,8 @@
     const geos = {};
     for (const k in acc) geos[k] = acc[k].geo();
     if (geos.glass) geos.glass._cbzGlassPanes = glassRanges;
-    const out = { geos: geos, doors: doorOut, lid: lidOut, section: SH.section, shape: SH, stations: zs, secs: secs };
+    const out = { geos: geos, doors: doorOut, lid: lidOut, section: SH.section, shape: SH, stations: zs, secs: secs,
+      hood: { S: S, zs: zs, cut: hoodCut(S, SH) } };   // plain numbers: city/enginebay.js opens the lid and builds what is under it
     CBZ.carBody.last = out;          // the most recent loft (node checks / debugging)
     return out;
   }
@@ -950,8 +952,25 @@
     }
     return p[P.RC][1];
   }
+  /* WHERE THE HOOD IS CUT. The seam addDetails draws and the edge
+     city/enginebay.js cuts along when the lid opens are the same numbers.
+       front  the hood (a front boot on a rear- or mid-engine car)
+       rear   the engine cover behind the cabin (rearLid "engine"), or null
+     z0 = the hinged edge, z1 = the free edge, xk = half width as a fraction
+     of the shell's upper edge (section().xG0), zw = the wall the bay ends at. */
+  function hoodCut(S, SH) {
+    const zN = SH.zN, zT = SH.zT;
+    const lip = S.hoodLip != null ? S.hoodLip : Math.max(0.09, S.rcNose * 0.4);
+    const z0 = S.zCowl + (S.cowlDepth != null ? S.cowlDepth : 0.09), z1 = zN - lip;
+    const zr = S.backGlassR != null ? S.backGlassR : S.zDeck;
+    return {
+      front: z1 - z0 > 0.25 ? { z0: z0, z1: z1, xk: 0.9, zw: S.zCowl + 0.02 } : null,
+      rear: S.rearLid === "engine" && zr - zT > 0.4 ? { z0: zr - 0.03, z1: zT + 0.12, xk: 0.82, zw: zr - 0.055 } : null,
+    };
+  }
   function addDetails(S, SH, out, doors, zs, lidOut) {
     const sec = SH.section;
+    const CUT = hoodCut(S, SH);
     const zN = SH.zN, zT = SH.zT, zF = SH.zF, zR = SH.zR, Ra = SH.Ra;
     const OFF = 0.0025, SEAM = 0.007;
     const sideX = sideXOf;
@@ -1027,10 +1046,9 @@
 
     // -- HOOD (or front lid): two lines inboard of the fender ridges and one
     //    across, where the lid meets the bumper cover
-    const hoodLip = S.hoodLip != null ? S.hoodLip : Math.max(0.09, S.rcNose * 0.4);
-    const zH0 = S.zCowl + (S.cowlDepth != null ? S.cowlDepth : 0.09), zH1 = zN - hoodLip;
-    if (zH1 - zH0 > 0.25) {
-      const xh = (z) => sec(z).xG0 * 0.9;
+    if (CUT.front) {
+      const zH0 = CUT.front.z0, zH1 = CUT.front.z1;
+      const xh = (z) => sec(z).xG0 * CUT.front.xk;
       [1, -1].forEach((sd) => strip(zRange(zH0, zH1, 0.08).map((z) => topPt(sd * xh(z), z)), SEAM));
       const x1 = xh(zH1);
       strip(range(-x1, x1, 0.08).map((x) => topPt(x, zH1)), SEAM);
@@ -1104,9 +1122,9 @@
         const zg = S.zRoofR - 0.03, xr = sec(zg).pts[P.G1][0] * 0.94;
         strip(range(-xr, xr, 0.1).map((x) => topPt(x, zg)), SEAM);
       }
-    } else if (lid === "engine" && (S.backGlassR != null ? S.backGlassR : S.zDeck) - zT > 0.4) {
-      const zE1 = zT + 0.12, zE0 = (S.backGlassR != null ? S.backGlassR : S.zDeck) - 0.03;
-      const xe = (z) => sec(z).xG0 * 0.82;
+    } else if (CUT.rear) {
+      const zE1 = CUT.rear.z1, zE0 = CUT.rear.z0;
+      const xe = (z) => sec(z).xG0 * CUT.rear.xk;
       [1, -1].forEach((sd) => strip(zRange(zE1, zE0, 0.08).map((z) => topPt(sd * xe(z), z)), SEAM));
       strip(range(-xe(zE1), xe(zE1), 0.08).map((x) => topPt(x, zE1)), SEAM);
     }
@@ -1262,5 +1280,6 @@
     return out;
   }
 
-  CBZ.carBody = { loft: loft, faceGrid: faceGrid, lines: lines, P: P, makeShape: makeShape, upperY: upperY };
+  CBZ.carBody = { loft: loft, faceGrid: faceGrid, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
+    hoods: new Map() };       // style -> the hood of its template's loft (playercars.js makeProcedural files it)
 })();
