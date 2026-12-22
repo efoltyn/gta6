@@ -60,7 +60,7 @@
       blade(x,z+1.35,12.0,"CASINO","gold",.92);for(const h of [4.2,8,11.8])K.box("steel",x,h,z+.4,.14,.14,.9);        // (on the street side of its mast, which ran through the letters)
       // the marquee over the door: a lit soffit, two lines of tube round its edge, gold uprights on the front
       K.box("dark",dx,4.5,f+2.1,15,.75,4.4);N2.box("warm",dx,4.09,f+2.1,14.4,.05,3.9);for(const h of [4.22,4.78]){N2.box("gold",dx,h,f+4.35,15.1,.13,.09);for(const s of [-1,1])N2.box("gold",dx+s*7.55,h,f+2.1,.09,.13,4.4);}for(let i=0;i<13;i++)N2.box(i%2?"pink":"warm",dx-6.9+i*1.15,4.5,f+4.36,.5,.2,.08);
-      for(const s of [-1,1]){K.cyl("brassN",dx+s*7,2.1,f+3.9,.11,.13,4.2,10);K.solid(dx+s*7-.14,dx+s*7+.14,f+3.76,f+4.04,0,4.2);}for(let i=0;i<8;i++){const u=dx-casino.w/2+2.2+i*(casino.w-4.4)/7;if(Math.abs(u-dx)<7.8)continue;N2.box("gold",u,5,f-.05,.12,5.6,.08);}
+      for(const s of [-1,1]){K.cyl("brassN",dx+s*7,2.1,f+3.3,.11,.13,4.2,10);K.solid(dx+s*7-.14,dx+s*7+.14,f+3.16,f+3.44,0,4.2);}for(let i=0;i<8;i++){const u=dx-casino.w/2+2.2+i*(casino.w-4.4)/7;if(Math.abs(u-dx)<7.8)continue;N2.box("gold",u,5,f-.05,.12,5.6,.08);}
       K.box("clC",dx,.03,f+3.2,3.2,.03,5.6);
       for(const [a,b] of [[-5,3],[5,3],[-13,2.4],[13,2.4]])F.lightAt?.(A,casino.door.x+a,4.6,casino.door.z+b,0);F.lightAt?.(A,x0+x,8,z0+z+2,0);
     }
