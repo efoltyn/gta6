@@ -3786,10 +3786,11 @@
     const h = carHash(x, z, 0x5a1);
     const keep = model.rarity >= 0.9 ? 0.4 : 0.06;
     if (h < keep) return null;
-    let r = ((h - keep) / (1 - keep)) * _paintTot;
-    for (let i = 0; i < STREET_PAINT.length; i++) {
-      r -= STREET_PAINT[i][1];
-      if (r <= 0) return _paintC.setHex(STREET_PAINT[i][0]).multiplyScalar(0.92 + carHash(x, z, 0x5a2) * 0.14).getHex();
+    const own = model.paints, table = own || STREET_PAINT;             // (a car ordered in its own few colours: economy.js `paints`)
+    let r = ((h - keep) / (1 - keep)) * (own ? own.reduce((n, q) => n + q[1], 0) : _paintTot);
+    for (let i = 0; i < table.length; i++) {
+      r -= table[i][1];
+      if (r <= 0) return _paintC.setHex(table[i][0]).multiplyScalar(0.92 + carHash(x, z, 0x5a2) * 0.14).getHex();
     }
     return null;
   }

@@ -51,7 +51,7 @@
   // fallback so the builder still runs (and verifies in node) without it.
   const CH = CBZ.WHEEL_CH || {
     tread: 0, side: 1, alloy: 2, chrome: 3, rotor: 4, satin: 5, gloss: 6, dark: 7,
-    groove: 8, shoulder: 9, face: 10, pocket: 11, hat: 12, lip: 13,
+    groove: 8, shoulder: 9, face: 10, pocket: 11, hat: 12, lip: 13, silver: 14,
   };
   const RAMP_W = CBZ.WHEEL_RAMP_W || 16;
 
@@ -264,6 +264,7 @@
   //  lugs: count (0 = centre-lock / covered)  metal: the lip + spoke finish
   //  twoTone: machined bright spoke faces over gunmetal-painted flanks/pockets
   //  drilled: cross-drilled rotor
+  //  silver: its bright parts are painted silver, not mirror (a mirror is black on a tier with no sky to show)
   const STYLE = {
     sport5:  { face: 0.46, lugs: 5, metal: "alloy", twoTone: true, drilled: true },
     twin10:  { face: 0.44, lugs: 5, metal: "alloy", twoTone: true, drilled: true },
@@ -274,7 +275,7 @@
     aero:    { face: 0.62, lugs: 0, metal: "alloy" },
     wire:    { face: 0.02, lugs: 0, metal: "chrome" },
     cover:   { face: 0.55, lugs: 0, metal: "steel" },                                             // a steel wheel under a plastic trim, silver once
-    fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
+    fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
     wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
   };
   const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
@@ -297,8 +298,8 @@
     const mc = chrome ? COL.chrome : steel ? COL.steel : COL.alloy;
     const mch = chrome ? CH.chrome : steel ? CH.satin : CH.alloy;
     const lipC = chrome ? COL.chrome : steel ? COL.steel : COL.lip;
-    const lipCh = chrome ? CH.chrome : steel ? CH.satin : CH.lip;
-    const faceC = st.twoTone ? COL.face : mc, faceCh = st.twoTone ? CH.face : mch;
+    const lipCh = chrome ? CH.chrome : steel ? CH.satin : st.silver ? CH.silver : CH.lip;
+    const faceC = st.twoTone ? COL.face : mc, faceCh = st.silver ? CH.silver : st.twoTone ? CH.face : mch;
     const flankC = st.twoTone ? COL.pocket : mc, flankCh = st.twoTone ? CH.pocket : mch;
 
     // ---- TYRE ---------------------------------------------------------------

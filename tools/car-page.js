@@ -21,8 +21,8 @@
   const A = C.city.arena, Y = (x, z) => (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0), casino = (A.lots || []).concat(A.shopLots || []).find((l) => l && /casino/i.test((l.kind || "") + " " + (l.name || ""))), near = casino ? { x: casino.cx, z: casino.cz } : { x: P.pos.x, z: P.pos.z }; out.casino = !!casino;
   const R = (A.roads || []).filter((r) => r.len > 60 && !r.elevated && r.deckLo == null).sort((a, b) => { const d = (r) => { const u = r.vertical ? near.x - r.x : near.z - r.z, v = Math.max(0, Math.abs(r.vertical ? near.z - r.z : near.x - r.x) - r.len / 2 + 14); return Math.hypot(u, v); }; return d(a) - d(b); })[0]; if (!R) return end({ err: "no road" });
   const half = (R.w || 18) / 2, side = Math.sign((R.vertical ? near.x - R.x : near.z - R.z) || 1), h = R.vertical ? 0 : Math.PI / 2, s = Math.sin(h), k = Math.cos(h), rx = R.vertical ? -side : 0, rz = R.vertical ? 0 : -side;      // (rx, rz): from the kerb out into the road
-  if (C.controls && C.controls.hide) C.controls.hide();
-  if (P.driving && C.cityExitVehicle) C.cityExitVehicle(); if (window.__fcar) try { C.cityScrapCar(window.__fcar); } catch (e) {}
+  C.CONFIG.CONTROLS_CARD = false; if (C.controls && C.controls.hide) C.controls.hide();          // no help card over a picture: it opens by itself a moment after one is at a wheel
+  if (P.driving && C.cityExitVehicle) { C.cityExitVehicle(); for (let i = 0; i < 8 && P.driving; i++) step(0.25); } if (window.__fcar) try { C.cityScrapCar(window.__fcar); } catch (e) {}
   // along the kerb to where nothing stands within three metres of it, five metres on from the middle first
   const q = [], mid = Math.max(-R.len / 2 + 16, Math.min(R.len / 2 - 16, R.vertical ? near.z - R.z : near.x - R.x)), spot = (a) => [R.vertical ? R.x - rx * (half - 2.5) : R.x + a, R.vertical ? R.z + a : R.z - rz * (half - 2.5)]; let along = mid + 5; for (const d of [5, -5, 10, -10, 15, -15, 20, -20, 26, -26]) { const a = mid + d; if (Math.abs(a) > R.len / 2 - 12) continue; const [u, v] = spot(a); if (C.queryCollidersNear) C.queryCollidersNear(u, v, 3.6, q); if (!q.some((c) => c.minX < u + 3.4 && c.maxX > u - 3.4 && c.minZ < v + 3.4 && c.maxZ > v - 3.4 && !(c.y1 != null && c.y1 < 0.3))) { along = a; break; } } const [x, z] = spot(along);
   for (const c of (C.cityCars || []).slice()) if (c && c.pos && !c.player && Math.hypot(c.pos.x - x, c.pos.z - z) < 14) try { C.cityScrapCar(c); } catch (e) {}
@@ -39,6 +39,5 @@
   else look(...E);
   if (scene === "doors") open((t) => { for (const id of CAR.style === "aventador" ? ["FL", "FR"] : ["F" + road, "R" + road]) C.carDoorPose(c, id, t); });
   if (scene === "boot" && C.carLidPose) open((t) => C.carLidPose(c, t));
-  if (C.controls && C.controls.hide) C.controls.hide();          // the driving card, once read, stays away
   step(0.3); let tris = 0, draws = 0; V.traverse((o) => { if (o.isMesh && o.visible && o.geometry) { draws++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } }); out.triangles = Math.round(tris); out.draws = draws; out.engine = !!V.getObjectByName("hero_engine"); out.cockpit = !!V.getObjectByName("hero_pit"); if (C.carHero[CAR.style].who) out.whose = C.carHero[CAR.style].who(c); return end();
 })()
