@@ -11,7 +11,7 @@
      <town>_church   the church
      <town>_out      the end of Main Street, looking on down the road
      <town>_quay     on the quay, where the town has one; else ten metres short of where that road ends
-     <town>_works    what the town lives on, from where it is seen best: the ironworks (foundry), the border post (keshjunction), the stockyard (coylesiding), a quay, or what a village has (kesh_north the dye yard, kesh_east the well, mbeya_west the coffee, mbeya_south the dates, mbeya_east the bricks)
+     <town>_works    what the town lives on, from where it is seen best: the ironworks (foundry), the border post (keshjunction), the stockyard (coylesiding), a quay, or what a village has (kesh_north the dye yard, kesh_east the well, mbeya_west the coffee, mbeya_south the dates, mbeya_east the bricks), or a market (cityborough)
      <town>_night    the same, at eleven at night
      <town>_shift    the same at two in the afternoon, twenty seconds after the hooter: `men` says who is about and where they go
      <town>_at_X_Y_Z_AX_AY_AZ   an eye and what it looks at, for anything else
@@ -28,6 +28,7 @@
   const A = C.city.arena, plan = C.worldPlan && C.worldPlan.places && C.worldPlan.places[id]; let c = null;
   for (const n of C.COUNTRIES || []) for (const s of n.settlements) if (s.id === id) c = [s.cx, s.cz];
   if (!c && plan && plan.at) c = plan.at; if (!c) for (const t of (C.worldPlan && C.worldPlan.towns) || []) if (t.id === id) c = [t.cx, t.cz];
+  if (!c && C.harbourViews && C.harbourViews[id]) c = [C.harbourViews[id][0], C.harbourViews[id][2]];       // (a place in a city: cityborough, the market)
   if (!c) return JSON.stringify(Object.assign(out, { error: "no such town" }));
   if (C.dayPhase) C.dayPhase(0.22);
   const raf = window.requestAnimationFrame; let cb = null; window.requestAnimationFrame = (f) => { cb = f; return 0; };
@@ -51,7 +52,7 @@
       const men = () => (C.cityPeds || []).filter((p) => p && p.pos && /foundry|border|rancher|docker|lorry|dyer|gardener|coffee|date picker|brickmaker/.test(p.job || "") && Math.hypot(p.pos.x - C.harbourViews[id][0], p.pos.z - C.harbourViews[id][2]) < 140).map((p) => [p.job, p.state, p._goalKind, Math.round(p.pos.x) + "," + Math.round(p.pos.z), "to", p.target && Math.round(p.target.x) + "," + Math.round(p.target.z), p.rage ? "ANGRY AT " + (p.rage === C.city.playerActor || p.rage === P ? "the player" : (p.rage.job || p.rage.kind || "a thing") + " " + (p.rage.name || "")) + ", told: " + (p._saidWhy || p.rageWhy || p._why || "-") : "", "aggr " + (p.aggr || 0).toFixed(2), "hp " + Math.round(p.hp == null ? -1 : p.hp), p.armed ? "armed " + p.weapon : "", p._sceneRole || p._scene ? "in a scene" : ""].filter(Boolean).join(" "));
       const first = (out.quarrels = []), watch = () => { for (const p of C.cityPeds || []) if (p && !p._watched && /foundry/.test(p.job || "")) { p._watched = true; let st = p.state; Object.defineProperty(p, "state", { configurable: true, enumerable: true, get: () => st, set: (v) => { if (v === "fight" && st !== "fight" && first.length < 6) first.push((p.job || "") + " " + (p.name || "") + " at " + Math.round(p.pos.x) + "," + Math.round(p.pos.z) + " at whom: " + (p.rage === C.city.playerActor ? "the player" : p.rage ? (p.rage.job || p.rage.kind) + " " + (p.rage.name || "") : "nobody yet") + " | " + new Error().stack.split("\n").slice(2, 7).map((l) => l.replace(/\?v=[^:)]*|https?:\/\/[^/]*\//g, "").trim()).join(" < ")); st = v; } }); } };
       const step0 = C.stepSim; C.stepSim = function () { watch(); return step0.apply(this, arguments); };
-      stand(q[0], q[2]); look(...q); if (view === "night") await to(23); if (view === "shift") { await to(13.2); await step(900); out.before = men(); await to(13.95); await step(690); } else if (view === "works") { if (/^(kesh|mbeya)_/.test(id)) await to(10); await step(id.includes("_") ? 1500 : 300); } out.hour = C.citySunHour && C.citySunHour(); out.men = men(); out.works = C._foundryWorks; C.stepSim = step0; }
+      stand(q[0], q[2]); look(...q); if (view === "night") await to(23); if (view === "shift") { await to(13.2); await step(900); out.before = men(); await to(13.95); await step(690); } else if (view === "works") { if (/^(kesh|mbeya)_|^cityborough/.test(id)) await to(10); await step(id.includes("_") ? 1500 : id === "cityborough" ? 900 : 300); } out.hour = C.citySunHour && C.citySunHour(); out.men = men(); out.works = C._foundryWorks; C.stepSim = step0; }
     else if (view === "quay" && C.harbourViews && C.harbourViews[id]) { const q = C.harbourViews[id]; stand(q[0], q[2]); look(...q); }
     else if (view === "quay") { const f = go ? go.far - 10 * s : 0, q = main.vertical ? [M[0], go ? f : e[1]] : [go ? f : e[0], M[1]]; stand(q[0], q[1]); look(q[0], 1.9, q[1], q[0] + d[0] * s * 40, 2.2, q[1] + d[1] * s * 40); }
     else if (view === "green" || view === "church") { let q = null;

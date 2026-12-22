@@ -168,11 +168,22 @@
     const lev = F.lev, bare = !ears && !neck && !nose;
     function cast(o3, d, maxT) {
       let lo = 0, hi = maxT || 0.9;
+      /* (six halvings say WHERE it leaves the head, to a centimetre and a half; from there
+         the level's own slope walks onto the skin in a handful of steps, where halving
+         alone took two dozen more. The answer is the same to a thousandth of a millimetre.) */
+      let gl = 0, gh = 0, side = 0, was = -1; const near = bare ? 6 : 8;          // (between an ear and the skull there are two ways out)
       for (let i = 0; i < 30; i++) {
-        const m = (lo + hi) * 0.5, x = o3[0] + d[0] * m, y = o3[1] + d[1] * m, z = o3[2] + d[2] * m;
-        let within;
-        if (lev) { const g = lev(x, y, z); within = g < 0 || (!bare && sdf(x, y, z) < 0); } else within = sdf(x, y, z) < 0;
-        if (within) lo = m; else hi = m;
+        let m = (lo + hi) * 0.5;
+        if (i >= near && gl < 0 && gh > 0) {
+          m = lo + (hi - lo) * gl / (gl - gh);
+          const e = (hi - lo) * 1e-3; if (m < lo + e) m = lo + e; else if (m > hi - e) m = hi - e;
+        }
+        const x = o3[0] + d[0] * m, y = o3[1] + d[1] * m, z = o3[2] + d[2] * m;
+        let g = lev ? lev(x, y, z) : sdf(x, y, z);
+        if (lev && !bare) g = g < 0 ? g * 0.3 : sdf(x, y, z);          // (the level climbs some three times as fast as the distance)
+        if (g < 0) { if (i > near && side < 0) gh *= 0.5; side = -1; lo = m; gl = g; } else { if (i > near && side > 0) gl *= 0.5; side = 1; hi = m; gh = g; }
+        if (i > near && (hi - lo < 1e-7 || Math.abs(m - was) < 1e-7)) return m;
+        was = m;
       }
       return hi;
     }

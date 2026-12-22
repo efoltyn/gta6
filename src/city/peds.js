@@ -417,7 +417,9 @@
      lists, city/gangs.js, were rewritten for the same reason: there it was most of them.) */
   const SOMEBODY = new Set(["Rosa Salazar", "Ray Park", "Ivy Park", "Rosa Diaz", "Ray Romano", "Ray Quinn", "Ray Boyd", "Marcus Banks", "Marcus Webb", "Marcus Stone", "Carlos Reyes", "Carlos Diaz", "Carlos Vega",
     "Carlos Costa", "Carlos Cruz", "Carlos Salas", "Omar Vega", "Omar Cruz", "Omar Reyes", "Eddie Diaz", "Eddie Reyes", "Eddie Cruz", "Nico Diaz", "Trey Boyd", "Malik Boyd", "Tyrone Boyd", "Darnell Boyd", "Cedric Boyd", "Jerome Boyd", "Marcus Boyd",
-    "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano"]);
+    "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano",
+    "Victor Reyes", "Luis Reyes", "Oscar Reyes", "Frank Reyes", "Daniel Hale", "Victor Moreau", "Luis Serrano", "Carl Banks", "Carl Boyd", "Dion Banks", "Rico Reyes", "Marco Diaz", "Gabe Diaz", "Rosa Cruz", "Sam Webb", "Nina Vega", "Omar Costa",
+    "Klaus Fischer", "Anil Kapoor", "Sanjay Kapoor", "Sanjay Gupta", "Ravi Patel", "Naomi Watanabe"]);
   CBZ.cityNamePair = function (first, list, i) {
     for (let k = 0; k < list.length && SOMEBODY.has(first + " " + list[i]); k++) i = (i + 1) % list.length;
     return first + " " + list[i];
@@ -8576,6 +8578,8 @@
     let restLook = null;
     if (o.face != null && Mv.look && lod === 0 && (m.arrived || cmdSpd <= 0.05) && !(o.vffX || o.vffZ) &&
         st !== "fight" && !(ped._gd && ped._gd.lv >= 2)) { restLook = o.face; o.face = null; }
+    // a car stands in his way: round it (city/roadsense.js detour, the one rule; no route knows of cars)
+    if (cmdSpd > 0 && lod < 2 && CBZ.road && CBZ.road.detour) { const v = CBZ.road.detour(ped, tx, tz); if (v) { tx = v.x; tz = v.z; o.leg = true; o.stop = 0.2; } }
     // a compensated off-screen tick (stride/stagger) is sub-stepped, never clipped
     let rem = dt;
     while (rem > 1e-5) {
@@ -8636,7 +8640,7 @@
       const moved = Math.hypot(ped.pos.x - _px0, ped.pos.z - _pz0);
       if (moved < m.speed * dt * 0.4) {
         ped._stuck = (ped._stuck || 0) + dt;
-        if (ped._stuck > 0.45 && !(CBZ.pedNav && CBZ.pedNav.owns(ped))) {
+        if (ped._stuck > (CBZ.pedNav && CBZ.pedNav.owns(ped) ? 5 : 0.45)) {          // (the long way round is no reason to stand for two minutes)
           ped._stuck = 0;
           const held = !!(CBZ.boardingHolds && CBZ.boardingHolds(ped));
           if (ped.state === "fight") {
@@ -9373,7 +9377,8 @@
       // (hysteresis, so a body on the line never flips geometry each frame).
       if (vis && p.char && p.char.setHandLod) {
         const hl = p._handLod === 2 ? (d2 < 26 * 26 ? 1 : 2) : (d2 > 30 * 30 ? 2 : 1);
-        if (hl !== p._handLod) { p.char.setHandLod(hl); p._handLod = hl; }
+        // (his clothes for that distance are cut first, a piece a frame: character.js lodReady; at arm's length there is no waiting)
+        if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }
       const far = d2 > FAR_D2;
       const stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));

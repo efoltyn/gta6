@@ -501,6 +501,8 @@
     if (site.square && CBZ.metroPlanLib.ceremonialSquare) CBZ.metroPlanLib.ceremonialSquare(P, site.square);
     if (F) CBZ.metroPlanLib.translatePlan(P, dx, dz);
     P.cores = site.cores || [];
+    // Gang City West's market (city/market_square.js): one more block, on the land its plan left bare beside City Hall
+    if (site.id === "cityborough" && CBZ.marketSquare) CBZ.marketSquare.plan(P);
     return P;
   }
 

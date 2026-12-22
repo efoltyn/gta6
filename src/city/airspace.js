@@ -189,6 +189,9 @@
     else scanColliderTop(false);
   }
   AS.refresh = function () { checkT = -1; sig = ""; fresh(); };
+  // every building of the map in its cells: 30 ms, and it fell into the step the first
+  // aeroplane came over
+  if (CBZ.beforePlay) CBZ.beforePlay(function () { if (inCity()) fresh(); });
 
   // ---- height queries -----------------------------------------------------
   AS.maxTop = function () { fresh(); return Math.max(maxTop, colTop); };

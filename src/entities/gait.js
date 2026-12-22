@@ -950,22 +950,30 @@
   }
   // Sweep both ends of the shoe from the body (always on the near side
   // of a thin wall). Keep tangential travel when striding along a face.
+  // HOW FAR THE NEAREST FACE IS (wallGap): most of a pavement walks within a stride of a
+  // house front and never touches it, and each of them had four sweeps a step for his two
+  // feet and two more for his knees. What reaches less far than that needs no sweep: the
+  // sweep would find nothing.
   const end = {}, hit = {}, wallCandidates = [];
+  let wallGap = 0;
   function nearWall(p, radius) {
+    wallGap = 0;
     if (!CBZ.queryCollidersInto) return true;
     const n = CBZ.queryCollidersInto(p.x, p.z, radius, wallCandidates);
-    let found = false;
+    let found = false, g2 = Infinity;
     for (let i = 0; i < n; i++) {
       const c = wallCandidates[i];
-      if (c.maxX < p.x-radius || c.minX > p.x+radius ||
-          c.maxZ < p.z-radius || c.minZ > p.z+radius) continue;
-      if (c.y1 <= p.y || c.y0 > p.y+1.5) continue;
-      found = true;
-      break;
+      if (c.y1 <= p.y-0.5 || c.y0 > p.y+1.5) continue;      // (half a metre under him: a foot on the stair below)
+      const dx = c.minX > p.x ? c.minX-p.x : c.maxX < p.x ? p.x-c.maxX : 0, dz = c.minZ > p.z ? c.minZ-p.z : c.maxZ < p.z ? p.z-c.maxZ : 0;
+      const d2 = dx*dx + dz*dz;
+      if (d2 < g2) g2 = d2;
+      if (dx <= radius && dz <= radius && !(c.y1 <= p.y)) found = true;
     }
+    wallGap = Math.sqrt(g2) - 0.002;
     wallCandidates.length = 0;
     return found;
   }
+  const outOfReach = (o, r) => { const x = end.x-o.x, z = end.z-o.z, d = wallGap-r; return d > 0 && x*x + z*z < d*d; };
   function clearWall(origin, F, g) {
     const yaw = F.sw ? F.yaw : F.cyaw;
     const x = Math.sin(yaw), z = Math.cos(yaw), r = g.W * g.s * 0.54;
@@ -973,6 +981,7 @@
     for (let i = 0; i < 2; i++) {
       const d = (i ? -0.13 : 0.51) * g.D * g.s;
       end.x = F.ax + x * d; end.z = F.az + z * d;
+      if (outOfReach(origin, r)) continue;
       if (!CBZ.sweepCircle(origin, end, r, base, base + 0.16, hit)) continue;
       const push = Math.max(0, (hit.x-end.x)*hit.nx + (hit.z-end.z)*hit.nz + 0.006);
       F.ax += push * hit.nx; F.az += push * hit.nz;
@@ -983,9 +992,11 @@
   // A high knee can reach past a safe toe. Shorten that stride and
   // fold the shin back enough to preserve the ankle's landing height.
   function clearKnee(ch, leg, low, g) {
+    if ((g.T + g.hipX + 0.25 + g.W*0.55) * g.s < wallGap) return;      // (a knee is a thigh from its hip)
     low.updateWorldMatrix(true, false);
     const e = low.matrixWorld.elements, origin = ch.group.position;
     end.x = e[12]; end.z = e[14];
+    if (outOfReach(origin, g.W*g.s*0.55)) return;
     if (!CBZ.sweepCircle(origin, end, g.W*g.s*0.55, e[13]-0.06, e[13]+0.08, hit)) return;
     const push = (hit.x-end.x)*hit.nx + (hit.z-end.z)*hit.nz;
     if (push <= 0) return;

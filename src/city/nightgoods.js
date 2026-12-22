@@ -54,7 +54,7 @@
   /* ---- the run that is on: what is in each box */
   let J = null; const DOORS = [];                          // DOORS: { shop, kind, boxes, t } what stands at a door and has not been taken in
   function pack(kind, n, seed) {
-    const e = E(), L = (e && e.stockFor ? e.stockFor(kind) || [] : []).filter(function (w) { return e.ITEMS[w] && e.buyPrice(w) > 0 && e.buyPrice(w) <= DEAR; }), out = []; if (!L.length) return out;
+    const e = E(), L = (kind !== "jewelry" && e && e.stockFor ? e.stockFor(kind) || [] : []).filter(function (w) { return e.ITEMS[w] && e.buyPrice(w) > 0 && e.buyPrice(w) <= DEAR; }), out = []; if (!L.length) return out;
     let i = Math.floor(hash(seed, n, 0x6a1) * L.length); const step = 1 + Math.floor(hash(seed, n, 0x6a2) * Math.max(1, L.length - 1));
     for (let k = 0; k < n; k++) { const w = L[i % L.length]; i += step; out.push({ w: w, q: Math.max(1, Math.min(8, Math.round(WORTH / e.buyPrice(w)))) }); } return out;
   }
@@ -117,9 +117,10 @@
     return { w: o.w, n: o.n, pay: o.pay, line: "I was out of it. I won't ask." };
   }
 
-  let acc = 0, wired = false;
+  let acc = 0, wired = false, fresh = false;
   function step(dt) {
     if ((acc += dt || 0) < 0.2) return; const d = acc; acc = 0; if (g.mode !== "city") return; const h = hour(); book(); wire();
+    if (!night(h)) fresh = false; else if (!fresh) { fresh = true; V.last = ""; if (F.visit) F.visit.last = ""; }          // (a new night: a village with two shops had none left that nobody had been to)
     if (night(h) && !V.phase && V.wait > 5) V.wait = 5;                                         // (the night is short)
     // somebody has the van: the rest of it is his, and the shop goes without
     if (J && (J.car.stolen || J.car.dead || J.car.player)) { const c = J.car; if (V.box && V.box.userData.goods) c._cargo.push(V.box.userData.goods); for (const q of c._cargo) gone(J.shop, q.w); if (!c.dead) { TAKEN.push(c); if (TAKEN.length > 3) TAKEN.shift(); } shut(); }
@@ -136,6 +137,8 @@
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
     I.registerZone({ id: "zone-goods-box", kind: "goodsbox", prio: 10, driving: false, find: near, options: [{ id: "goods-take", slot: "e", bad: true, label: function (t) { return t && t.car ? "Take a box out" : "Take the box"; }, onSelect: function () { take(); } }] });
+    // (and by the thumb: the guard of the shop stands there too, and the bar offered to tackle him. In a fight it is his)
+    (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = (CBZ.player && CBZ.player._fighting || 0) > 0 ? null : near(); return t ? { name: "For " + (t.box ? t.door.shop : t.car._cargoFor), set: [{ id: "goods-take", label: t.car ? "Take a box out" : "Take the box", fn: function () { take(); } }] } : null; });
     if (I.describe) I.describe("goodsbox", function (t) { return { label: "For " + (t.box ? t.door.shop : t.car._cargoFor), note: t.car ? t.car._cargo.length + (t.car._cargo.length === 1 ? " box left" : " boxes left") : "" }; });
   }
   CBZ.onUpdate(41.84, step);

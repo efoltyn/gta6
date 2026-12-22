@@ -211,8 +211,8 @@
     const ch = charOf(actor);
     if (!ch) return;
     const s = sleepStyle(actor);
-    if (ch.lying) { ch.lying.back = s.back; ch.lying.fold = s.fold; ch.lying.vary = s.vary; }
-    else ch.lying = { back: s.back, phase: s.phase, fold: s.fold, vary: s.vary };
+    if (ch.lying) { ch.lying.back = s.back; ch.lying.fold = s.fold; ch.lying.vary = s.vary; ch.lying.flat = s.flat; }
+    else ch.lying = { back: s.back, phase: s.phase, fold: s.fold, vary: s.vary, flat: s.flat };        // (flat: a patient, city/hospital.js)
     ch.sitting = false;
   }
   function lieMetrics(actor) {

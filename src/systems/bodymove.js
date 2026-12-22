@@ -262,6 +262,12 @@
     const p = posOf(a);
     if (!p) return;
     if (!early) stats.bodies++;
+    // WHOEVER HAS NOT MOVED crossed nothing, exempt or not: asked first, before some
+    // twenty questions about where he sits (half the street stands still)
+    if (a._bnF === f - 1 && a._bnTp !== f) {
+      const mx = p.x - a._bnX, mz = p.z - a._bnZ;
+      if (mx * mx + mz * mz < NET_EPS * NET_EPS) { if (!early) a._bnF = f; return; }
+    }
     // FAR FROM THE EYE, A WALKING STEP: the skip below, asked before the
     // exemption list (~20 field reads a body, the net's biggest cost with a
     // city crowd). Same answer either way: nothing out there is swept.

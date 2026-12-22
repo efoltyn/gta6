@@ -164,6 +164,8 @@
        laid over them. CBZ.verbs.touch puts the index PAD (contactOf "point")
        on the button with the finger pressing along the button's normal. */
     point:   { flex: [[0.06, 0.10, 0.06], [1.52, 1.84, 0.95], [1.52, 1.84, 0.95], [1.50, 1.80, 0.95]], thumb: T_FIST, cup: 0.005, stub: 0, lone: 0 },
+    // what some people hold up to a horn (city/roadsense.js)
+    finger:  { flex: [[1.50, 1.82, 0.95], [0.06, 0.10, 0.06], [1.52, 1.84, 0.95], [1.50, 1.80, 0.95]], thumb: T_FIST, cup: 0.005, stub: 0, lone: 1 },
   };
   // the plane a planted palm rests on: under the heel and the finger pads
   // (hand metres, right-hand frame: y below the palm centre, z = the palm's middle)

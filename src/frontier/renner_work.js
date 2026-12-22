@@ -5,6 +5,8 @@
 
      the van      it stands by the port road with something in it. Bring it to the ring at the
                   house. $900. (Sell it, or let a day go by, and you have stolen it from him.)
+     the grey     back to the hall with it: nobody walks nine hundred metres up a hill for him.
+     car          Leave the key. (Or keep it, and he asks where it is.)
      the short    one of his bars has not paid. Go and ask. What the keeper gives is what is in
      envelope     his drawer; bring it to Marek and a fifth is yours. (Or keep it.)
 
@@ -24,7 +26,7 @@
   P.vanAt=()=>{const q=F.places[SOUTH];return{x:q[1]+8.4,z:q[2]+99,face:Math.PI};};
   const hall=()=>{const T=F.towns&&F.towns[SOUTH];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE HIRING HALL");};
   const goto=(x,z,label)=>{const M=C.fullMap;if(M&&M.setWaypoint){try{M.setWaypoint(x,z,label,{exact:true});}catch(e){}}};
-  const W=P.work={van:null,marek:null};
+  const W=P.work={van:null,marek:null,grey:null};
   // he is wronged: whatever you were to him, you are not
   P.wronged=(why)=>{const D=P.D;D.work=null;D.trust=0;if(P.life)P.life.pass=null;D.owed=(D.owed||0)+(why==="van"?9000:3000);D.hunt={until:day()+3,sent:0};D.talk={day:day(),what:why==="van"?"cars":"cash"};save();};
   P.start=(kind)=>{
@@ -33,11 +35,20 @@
     else{const L=(P.shops?P.shops():[]).filter(l=>l.building.name!=="THE HIRING HALL"),l=L[Math.floor((C.hash01?C.hash01(day(),D.done||0,0x91):.5)*L.length)];if(!l){D.work=null;return null;}w.shop=l.building.name;w.town=l.town||"";const d=l.building.door;goto(d?d.x:l.cx,d?d.z:l.cz,w.shop);}
     save();return w;
   };
+  // the grey car: it stands in the court when you come with the van, and it is yours as far as the hall
+  const GREY=[25.5,9,Math.PI];
+  function grey(D,p){
+    const c=W.grey;if(!D.lift){return;}if(!c||c._scrapped){D.lift=null;W.grey=null;save();return;}
+    const gx=P.x+P.wall.x1,gz=P.z+P.gate.z;if(c.player&&Math.hypot(c.pos.x-gx,c.pos.z-gz)<26)P.openGate(6);
+    const l=hall(),d=l&&l.building.door;if(d&&!c.player&&Math.hypot(c.pos.x-d.x,c.pos.z-d.z)<45){c.owned=false;c.stolen=false;c._persist=false;D.lift=null;W.grey=null;save();return;}
+    if(c.dead||c.exploded||c._sold||day()>D.lift.day&&P.now().n>9){const at=Math.hypot(c.pos.x-P.x,c.pos.z-P.z)<70;D.lift=null;W.grey=null;c.owned=false;if(at)return save();c.stolen=true;P.wronged("cash");note("Marek Holub asks where the grey car is.",3.4);}
+  }
   P.finish=(n)=>{const D=P.D;D.work=null;D.done=(D.done||0)+1;D.trust=(D.trust||0)+1;pay(n);save();};
   // what the keeper of that bar has in the drawer: half of it, he keeps the rest and says so
   P.ask=l=>{const D=P.D;let n=0;try{n=C.cityTill&&C.cityTill.take?C.cityTill.take(l,{frac:.5,by:"renner"}).taken||0:0;}catch(e){}D.work.got=n||0;D.work.asked=true;save();return n;};
   // the pass a man of his has: the yard always; the cards on a Thursday once he trusts you
-  P.standing=(D,d)=>!D||D.gone||D.hunt||!(D.trust>0)?null:D.trust>=4&&d.cards?"friend":"hand";
+  // (and whoever brings the van is let through with it, the first time too: they asked him who had let him in)
+  P.standing=(D,d)=>D&&D.work&&D.work.kind==="van"&&D.work.in&&!D.gone&&!D.hunt?"hand":!D||D.gone||D.hunt||!(D.trust>0)?null:D.trust>=4&&d.cards?"friend":"hand";
 
   let wired=false;
   function wire(){
@@ -58,7 +69,7 @@
   const marek=()=>{for(const m of [W.marek,P.life&&P.life.driver])if(m&&!m.dead&&!m._gone&&m.pos&&!m.rage&&!(m.ko>0))return m;return null;};
   let acc=0,posted=false;
   if(C.onUpdate)C.onUpdate(41.898,dt=>{
-    if((acc+=dt||0)<.5)return;acc=0;const D=P.D,p=C.player&&C.player.pos;if(!D||!p||!P.life||g.mode&&g.mode!=="city")return;wire();
+    if((acc+=dt||0)<.5)return;acc=0;const D=P.D,p=C.player&&C.player.pos;if(!D||!p||!P.life||g.mode&&g.mode!=="city")return;wire();grey(D,p);
     // his table at the hiring hall, from one to five
     if(!posted){const l=hall();if(l&&C.interiorDoorPost&&C.cityStaffPost){const at=C.interiorDoorPost(l.building,4,1.8)||C.interiorDoorPost(l.building,3.2,-1.8)||C.interiorDoorPost(l.building,5,0);if(at){posted=true;                                                        // (once the hall stands: asked for before, there was no room yet and he was never there)
       C.cityStaffPost({venue:"renner",id:"renner:marek-town",x:at.x,z:at.z,face:at.face,near:60,far:120,job:"driver",archetype:"laborer",alive:()=>{const d=P.now();return d.n>=13&&d.n<17&&!D.gone&&!D.heir;},opts:F.same("renner:driver",{name:"Marek Holub",gender:"m",age:36,outfit:"driver",wealth:.35,aggr:.12,occlusion:true}),after:q=>{W.marek=F.part(q);q._rennerStaff="driver";}});}}}
@@ -69,7 +80,9 @@
     if(!c){if(Math.abs(p.x-a.x)<170&&Math.abs(p.z-a.z)<170&&C.cityAddParkedCar&&(!C.npcMintSafe||C.npcMintSafe(a.x,a.z,24)))W.van=C.cityAddParkedCar(a.x,a.z,a.face,{modelName:"Bison Hauler",color:0xe9e7e0,force:true})||null;return;}
     if(c._sold||c._scrapped||c.dead||c.exploded){W.van=null;P.wronged("van");return;}
     if(c.player&&!w.in){w.in=true;goto(P.x+P.wall.x1+12,P.z+P.gate.z,"Renner's");P.openGate&&P.openGate(4);}
+    if(w.in&&!W.grey&&!D.lift&&C.cityAddParkedCar&&Math.hypot(p.x-P.x,p.z-P.z)>150){const q=W.grey=C.cityAddParkedCar(P.x+GREY[0],P.z+GREY[1],GREY[2],{modelName:"Bison Vista",color:0x7d8286,force:true})||null;if(q)q._persist=true;}
     if(!c.pos)return;const gx=P.x+P.wall.x1,gz=P.z+P.gate.z;if(c.player&&Math.hypot(c.pos.x-gx,c.pos.z-gz)<26)P.openGate(6);
-    if(Math.hypot(c.pos.x-P.x-P.court.x,c.pos.z-P.z-P.court.z)<18&&!(c.player&&Math.abs(c.v||0)>1.5)){W.van=null;const first=!(D.trust>0);P.finish(900);say(L.gateman,first?"That's the one. $900, from Marek. I'll know you next time.":"In the ring, leave the key. $900.");}
+    if(Math.hypot(c.pos.x-P.x-P.court.x,c.pos.z-P.z-P.court.z)<18&&!(c.player&&Math.abs(c.v||0)>1.5)){W.van=null;const first=!(D.trust>0),q=W.grey;if(q&&!q._scrapped&&!q.dead){D.lift={day:day()};q.owned=true;q.stolen=false;goto((hall()||{building:{door:p}}).building.door.x,(hall()||{building:{door:p}}).building.door.z,"The hiring hall");}
+      P.finish(900);say(L.gateman,(first?"That's the one. $900, from Marek. I'll know you next time.":"In the ring, leave the key. $900.")+(D.lift?" The grey one goes back to the hall.":""),6);}
   });
 })(window.CBZ);

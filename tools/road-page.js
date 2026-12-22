@@ -1,6 +1,6 @@
 /* tools/road-page.js — SOMETHING IN THE WAY, for the coordinator's one page run (city/roadsense.js).
 
-     node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/road-page.js --var __cs --scenes kneels,calls,round,crew,inway,left,siren,knock      (and jam in a page of its own)
+     node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/road-page.js --var __cs --scenes kneels,calls,round,crew,inway,left,siren,knock,window,horn      (and jam in a page of its own)
 
    A stretch of street by the casino between two crossings, a man on the ground in the lane, cars
    behind him. Starts in the moment and steps the sim to the picture; nothing waits on the clock.
@@ -13,6 +13,8 @@
      left     the driver who knelt by him is shot: his car stands there, open, and the next one goes round it
      siren    an ambulance threads a street whose cars have drawn to the kerb
      knock    two cars have touched: both drivers stand at the metal
+     window   you have run into the car before you: its driver stands at your window and names a price
+     horn     eight people stand before your bonnet and you lean on the horn: the moment they part
      jam      no picture worth having, a number: six cars behind him, when each is through (its own page)
    None runs over 40 s of sim. Nobody else is on the street while a scene runs (`alone`), and you cannot be
    hurt in it. `near`: how far he who got out is from him who lies there; `drawn`: whether he is to be seen.
@@ -20,7 +22,7 @@
 (async () => {
   const C = window.CBZ, P = C.player, scene = String(window.__cs || "kneels"), out = { scene }, end = (o) => JSON.stringify(Object.assign(out, o || {})), T0 = performance.now();
   // nobody but ours within ninety metres, and you unhurt
-  const ours = (p) => p === window.__rman || p === window.__rman2 || p._aiding || p.isPlayer || C.road.men.some((m) => m.p === p) || (window.__rcars || []).some((c) => (c._drvOut && c._drvOut.p === p) || c.npcDriver === p || p._occCar === c || p.inCar === c);
+  const ours = (p) => p === window.__rman || (window.__rhorn || []).indexOf(p) >= 0 || p === window.__rman2 || p._aiding || p.isPlayer || C.road.men.some((m) => m.p === p) || (window.__rcars || []).some((c) => (c._drvOut && c._drvOut.p === p) || c.npcDriver === p || p._occCar === c || p.inCar === c);
   const alone = () => { C.game.wanted = 0; if (P.hp != null) P.hp = P.maxHp || 100; for (const L of [C.cityPeds || [], C.cityCops || []]) for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; if (!p || !p.pos || ours(p) || Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) > 90) continue; try { if (L === C.cityPeds) C.cityDespawnPed(p); else { p.rage = null; p.pos.x += 400; if (p.group) p.group.position.x = p.pos.x; } } catch (e) {} } };
   const step = (s) => { alone(); for (let i = 0; i < Math.max(1, Math.round(s * 60)); i++) { if (window.__speed && __speed.step) __speed.step(1); else C.stepSim(1 / 60); } };
   for (let i = 0; i < 600 && !(C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena); i++) await new Promise((r) => setTimeout(r, 200));
@@ -28,7 +30,7 @@
   C.CONFIG.CONTROLS_CARD = false; if (C.controls && C.controls.hide) C.controls.hide(); if (P.driving && C.cityExitVehicle) C.cityExitVehicle(); if (C.dayPhase) C.dayPhase(0.22); C.game.wanted = 0;
   if (!window.__rcam) { window.__rcam = { on: null }; for (const at of [96.1, 9999]) C.onAlways(at, () => { const q = window.__rcam.on; if (q && C.camera) { C.camera.position.set(...q.eye); C.camera.lookAt(...q.at); if (q.fov && C.camera.fov !== q.fov) { C.camera.fov = q.fov; C.camera.updateProjectionMatrix(); } C.camera.updateMatrixWorld(true); } }); }
   // away with what the last scene left
-  const left = C.road.men.map((m) => m.p); C.road.reset(); for (const p of left) try { C.cityDespawnPed(p); } catch (e) {} for (const c of window.__rcars || []) try { C.cityScrapCar(c); } catch (e) {} if (window.__rman) try { C.cityDespawnPed(window.__rman); } catch (e) {} if (window.__rman2) try { C.cityDespawnPed(window.__rman2); } catch (e) {} window.__rcars = []; window.__rman = window.__rman2 = null; if (C.cityEmergencyReset) C.cityEmergencyReset(); if (C.morgueReset) C.morgueReset();
+  const left = C.road.men.map((m) => m.p); C.road.reset(); for (const p of left) try { C.cityDespawnPed(p); } catch (e) {} for (const c of window.__rcars || []) try { C.cityScrapCar(c); } catch (e) {} if (window.__rman) try { C.cityDespawnPed(window.__rman); } catch (e) {} if (window.__rman2) try { C.cityDespawnPed(window.__rman2); } catch (e) {} for (const p of window.__rhorn || []) try { C.cityDespawnPed(p); } catch (e) {} window.__rhorn = []; window.__rcars = []; window.__rman = window.__rman2 = null; if (C.cityEmergencyReset) C.cityEmergencyReset(); if (C.morgueReset) C.morgueReset();
   const A = C.city.arena, Y = (x, z) => (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0), casino = (A.lots || []).concat(A.shopLots || []).find((l) => l && /casino/i.test((l.kind || "") + " " + (l.name || ""))), near = casino ? { x: casino.cx, z: casino.cz } : { x: P.pos.x, z: P.pos.z };
   const R = (A.roads || []).filter((r) => r.len > 160 && !r.elevated && r.deckLo == null && !r.oneWay).sort((a, b) => Math.abs(a.vertical ? near.x - a.x : near.z - a.z) - Math.abs(b.vertical ? near.x - b.x : near.z - b.z))[0]; if (!R) return end({ err: "no straight road" });
   // the middle of the block, off the crossings
@@ -47,6 +49,10 @@
     if (!lay()) return end({ err: "nobody to lie there" }); { const q = at(0, -lat * 0.8, 0); man.pos.x = q[0]; man.pos.z = q[2]; man.group.position.set(q[0], q[1], q[2]); } for (let i = 0; i < 5; i++) put(-20 + i * 12, i, 5); const e = unit(-80, 200); out.unit = !!e; if (e) { out.t = until(() => (C.cityMedics || []).some((m) => m.state === "work" && m.t > 0.8), 30); out.state = e.state; out.noseToHim = +(Math.hypot(e.pos.x - man.pos.x, e.pos.z - man.pos.z) - C.road.half(e).l).toFixed(1); out.medics = (C.cityMedics || []).length; } look([6.5, sg * 3.6, 3.0], [-2, -lat * 0.8, 0.8], 50); step(1 / 60);
   } else if (scene === "siren") {
     for (let i = 0; i < 5; i++) put(-i * 13, i, 7); const e = unit(-86, 200); out.unit = !!e; if (e) { const third = window.__rcars[2]; out.t = until(() => along(e.pos) > along(third.pos) - 3, 14); const a = along(e.pos); look([a + 17, 0.6, 5.2], [a - 6, 0, 0.6], 44); out.kerb = window.__rcars.slice(0, 5).map((c) => +((R.vertical ? c.pos.x - R.x : c.pos.z - R.z) * sg).toFixed(1)); out.speeds = window.__rcars.slice(0, 5).map((c) => +c.v.toFixed(1)); out.unitSpeed = +e.v.toFixed(1); step(0.05); out.unitDrawn = !!(e.grp && e.grp.visible); out.highest = +Math.max(...window.__rcars.map((c) => (c.group ? c.group.position.y - Y(c.pos.x, c.pos.z) : 0))).toFixed(2); }
+  } else if (scene === "window" || scene === "horn") {
+    const b = scene === "window" ? put(-1, 0, 0) : null, a = put(-6.1, 3, 0); if (!a) return end({ err: "no car" }); a.ai = false; a.owned = true; if (C.cityEnterVehicle) C.cityEnterVehicle(a, { instant: true }); until(() => P.driving && P._vehicle === a, 3); out.driving = !!P.driving; const m = at(-3.5, lat, 0), held = { v: 0, vx: 0, vz: 0 };
+    if (b) { a.vx = Math.sin(h) * 6; a.vz = Math.cos(h) * 6; b.vx = b.vz = 0; C.road.met(a, b, 5, m[0], m[2]); Object.assign(a, held); out.t = until(() => { Object.assign(a, held); const A = C.road.asks && C.road.asks(); return !!(A && A.list && A.list.length); }, 24); const A = C.road.asks(), q = men()[0]; out.says = A ? A.list.map((x) => x.t) : null; if (q) { out.near = +Math.hypot(q.p.pos.x - a.pos.x, q.p.pos.z - a.pos.z).toFixed(1); out.drawn = !!q.p.group.visible; } look([-1.6, -sg * 2.6, 1.9], [-6.2, lat - sg * 1.2, 1.1], 52); step(0.1); }
+    else { let r = 5; const P8 = []; for (let i = 0; i < 8; i++) { const q = at(-2.6 + (i % 3) * 0.9, lat - 1.1 + (i % 4) * 0.75, 0), p = C.cityMakePed(q[0], q[2], () => ((r = (r * 16807) % 2147483647) / 2147483647), { archetype: "resident", job: "clerk" }); if (!p) continue; A.root.add(p.group); if (C.cityPeds.indexOf(p) < 0) C.cityPeds.push(p); p._spawnHidden = false; p.group.visible = true; p.aggr = [0.1, 0.2, 0.4, 0.5, 0.7, 0.8, 0.35, 0.9][i]; p.state = "idle"; p.pause = 9; p.group.rotation.y = h + Math.PI; P8.push(p); } window.__rhorn = P8; look([2.6, -sg * 3.6, 2.3], [-3.2, lat, 0.9], 50); step(0.5); C.keys.h = true; out.t = until(() => P8.filter((p) => p.char && p.char.pose === "finger").length > 1, 4); out.fingers = P8.filter((p) => p.char && p.char.pose === "finger").length; step(0.35); C.keys.h = false; }
   } else if (scene === "knock") {
     const b = put(-1, 0, 0), a = put(-6.1, 3, 0); put(-30, 1, 8); if (!a || !b) return end({ err: "no cars" }); const m = at(-3.5, lat, 0); C.road.met(a, b, 5, m[0], m[2]); out.t = until(() => (men().length > 1 && men().every((q) => q.k > 0)) || men().some((q) => q.ph === "talk" && q.t > 5), 20); out.men = men().length; look([-6.5, sg * -5.2, 1.9], [-3.4, sg * 0.4, 1.0], 48); step(1 / 60);
   } else {

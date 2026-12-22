@@ -56,6 +56,11 @@
     const pts = road.concat([{ x: gx - 2.5, z: gz + 0.5 }, { x: gx - 2.5, z: gz - 8 }, { x: gx - 2.5, z: stop }]), P = G.path(pts, pts.map(function (_, i) { return i && i < pts.length - 1 ? 7 : 0; }));
     return { P: P, gate: G.projectS(P, gx - 2.5, gz), len: P.len };
   }
+  /* THE LORRY'S MODEL is on the page only near the fort (city/unitmodels.js loads a unit when somebody wants one): the
+     first coup in the real page never came, for want of a lorry. It is sent for the day the coup is planned
+     (dissent.js), again when they set out, and if it never arrives they come on foot. */
+  function prepare() { const M = CBZ.milModels; if (M && M.load && M.has && !M.has("truck")) safe(function () { const q = M.load(["truck"]); if (q && q.then) q.then(function () {}, function () {}); }); }
+  function haveLorry() { const M = CBZ.milModels; return !!(M && M.has && M.has("truck")); }
   function lorry(q) {
     const M = CBZ.milModels, A = CBZ.city && CBZ.city.arena; if (!A || !A.root || !CBZ.cityRegisterVehicle) return null;
     const made = M && M.has && M.has("truck") ? safe(function () { return M.truck({ seed: 60 + J.cars.length }); }, null) : null, g = made && made.group; if (!g) return null;
@@ -111,15 +116,21 @@
 
   function start(o) {
     if (!can()) return false; const s = site(), W = way(s); if (!W || !W.P) return false; o = o || {};
-    Object.assign(J, { on: true, run: (J.run | 0) + 1, phase: "road", site: s, W: W, t: 0, v: V_ROAD, cars: [], men: [], pool: [], left: 0, general: o.general || { name: "The General" }, done: o.done || null, gated: false, asked: false, gives: false, askT: 0, how: null, kind: null, turned: 0, log: [], overT: 0, ss: inst("ss"), told: false });
-    const each = o.each || (phone() ? 8 : 12);
+    Object.assign(J, { on: true, run: (J.run | 0) + 1, phase: "call", each: o.each || (phone() ? 8 : 12), site: s, W: W, t: 0, v: V_ROAD, cars: [], men: [], pool: [], left: 0, general: o.general || { name: "The General" }, done: o.done || null, gated: false, asked: false, gives: false, askT: 0, how: null, kind: null, turned: 0, log: [], overT: 0, ss: inst("ss"), told: false });
+    prepare(); if (haveLorry()) setOut(); return true;
+  }
+  function setOut() {
+    const W = J.W, each = J.each; J.phase = "road"; J.s = GAP;
     for (let i = 0; i < 2; i++) {
       const q = CBZ.roadGraph.pathAt(W.P, GAP * (1 - i)), c = lorry(q); if (!c) continue; const d = soldier(q.x, q.z);
       if (d) { if (safe(function () { return CBZ.motorcade.kit.seatIn(d, c, "driver"); }, false)) c.npcDriver = d; J.men.push(d); }
       J.cars.push({ car: c, off: -GAP * i, driver: d, men: each, t: 0.4 + i * 0.3 }); J.left += each;
     }
-    if (!J.cars.length) { J.on = false; return false; }
-    J.s = GAP; return true;
+    if (!J.cars.length) onFoot();
+  }
+  function onFoot() {
+    const s = J.site, n = s.gate.z > s.cz ? 1 : -1; J.log.push("on foot"); for (let i = 0; i < 2; i++) { J.cars.push({ car: { pos: { x: s.gate.x + (i ? 5 : -5), y: 0, z: s.gate.z + n * 26 }, heading: n > 0 ? Math.PI : 0 }, walk: true, off: 0, driver: null, men: J.each, t: 0.4 + i * 0.3 }); J.left += J.each; }
+    J.s = J.W.len; J.phase = "court"; atGate();
   }
   function wreck(c) { return !c || c.dead || c._husk || c.engineHp != null && c.engineHp <= 0; }
   function drive(dt) {
@@ -142,15 +153,19 @@
     if (!J.on) return; const g = CBZ.game; if (!g || g.mode !== "city") { stop(); return; } if (g.state !== "playing") return; dt = Math.min(0.1, dt || 0); J.t += dt;
     if (J.phase === "over") { J.overT += dt; if (J.done && (J.overT > J.tellT || !him() && !(CBZ.player && CBZ.player.dead))) report(); if (J.overT > 75) stop(); return; }
     if (J.phase !== "house" && !him()) { finish(CBZ.player && CBZ.player.dead ? "success" : "partial", "before they came"); return; }
+    if (J.phase !== "house" && CBZ.presStorm.ready) CBZ.presStorm.ready();          // (the ways through the house, one a second, while they are on the road)
+    if (J.phase === "call") { if (haveLorry()) setOut(); else if (J.t > 8) onFoot(); return; }
     if (J.phase === "road") drive(dt); else unload(dt);
   }
   // whoever is left goes when nobody looks; the lorries stay where they were left, like any car
   function stop() {
     if (J.on && J.done) { if (J.phase !== "over") { J.kind = "partial"; J.how = "left"; } report(); }
     for (const p of J.men || []) if (p && !p.dead) { p._stormer = false; p.rage = null; if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(p, { tag: "junta" }); }); }
-    for (const q of J.cars || []) if (q.car) { q.car.persist = false; q.car.parked = true; } J.on = false; J.men = []; J.cars = []; J.pool = [];
+    for (const q of J.cars || []) if (q.car && !q.walk) { q.car.persist = false; q.car.parked = true; } J.on = false; J.men = []; J.cars = []; J.pool = [];
   }
   if (CBZ.onUpdate) CBZ.onUpdate(39.29, tick);
-  CBZ.presJunta = { can: can, start: start, on: function () { return J.on && J.phase !== "over"; }, stop: stop, step: tick, _J: J,
+  // they are through the gate, or have been and hold it: the day's business and its pay wait
+  function inside() { return J.on && J.gated && J.phase !== "over"; }
+  CBZ.presJunta = { inside: inside, can: can, prepare: prepare, start: start, on: function () { return J.on && J.phase !== "over"; }, stop: stop, step: tick, _J: J,
     state: function () { return J.on ? { phase: J.phase, t: Math.round(J.t), to: Math.round(J.W.len - J.s), out: J.men.length, standing: J.men.filter(function (p) { return p && !p.dead && !(p.ko > 0); }).length, aboard: J.left, turned: J.turned, kind: J.kind, how: J.how, log: J.log.slice() } : null; } };
 })();

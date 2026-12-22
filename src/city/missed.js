@@ -64,7 +64,7 @@
     inmate: "prison clothes", inmate_tank: "prison clothes", inmate_orderly: "prison clothes", inmate_chapel: "prison clothes", detective: "a plain suit", leather: "a leather jacket", tactical: "all black", suit: "a suit", designer: "expensive clothes", tuxedo: "a tuxedo", homeless: "rags" };
   function wore(o) { return !o ? "ordinary clothes" : WORE[o.id] || (/police/i.test(o.id + o.name) ? "a police uniform" : /army|military|soldier/i.test(o.id + o.name) ? "an army uniform" : /gang/i.test(o.id + o.tier) ? "gang colours" : "dark clothes"); }
 
-  let L = [], W = null, S = null, acc = 0;                    // the cases; the ledger they came from; who is out there now
+  let L = [], W = null, S = null, LAST = null, acc = 0;                    // the cases; the ledger they came from; who is out there now
 
   /* ---- the book */
   function save() { const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (!w) return; w.missed = L.map(function (c) { const o = {}; for (const k in c) if (k.charAt(0) !== "_") o[k] = c[k]; o.rel = { k: c.rel.k, n: c.rel.n, g: c.rel.g, s: c.rel.s }; return o; }); if (CBZ.cityWorldCommit) safe(CBZ.cityWorldCommit, 0); }
@@ -154,19 +154,22 @@
        CBZ.handCarry(p.char, F, "r"); }, 0);
   }
   // where she comes from: a door not far off that you are not looking at
+  // (nobody begins his way where a car is about to be)
+  function inLane(q) { return (CBZ.cityCars || []).some(function (k) { return k && k.pos && !k.dead && hyp(k.pos, q) < 5; }); }
   function comesFrom(c) {
     const A = CBZ.city && CBZ.city.arena, E = CBZ.cityErrand, at = { x: c.x, z: c.z }, hidden = function (q) { return !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: 0, z: q.z }); }; let best = null, bd = 1e9;
     for (const l of (A && A.lots) || []) { const d = l && !l.demolished && l.building && l.building.door; if (!d) continue; const r = Math.hypot(d.x - c.x, d.z - c.z); if (r < 16 || r > 70 || r >= bd) continue; const w = E && E.wayIn ? safe(function () { return E.wayIn(l); }, null) : null, q = w && w.out ? w.out : d; if (hidden(q)) { bd = r; best = q; } }
-    for (let i = 0; !best && i < 12; i++) { const a = i * 2.4 + c.x, r = 26 + (i % 4) * 8, q = { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r }; if (hidden(q) && !(CBZ.wallBetween && CBZ.wallBetween(q.x, q.z, c.x, c.z, 1.2))) best = q; }
+    for (let i = 0; !best && i < 12; i++) { const a = i * 2.4 + c.x, r = 26 + (i % 4) * 8, q = { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r }; if (hidden(q) && !inLane(q) && !(CBZ.wallBetween && CBZ.wallBetween(q.x, q.z, c.x, c.z, 1.2))) best = q; }
     return best;
   }
   function comes(c) {
-    const E = CBZ.cityErrand, A = CBZ.city && CBZ.city.arena; if (!E || !A || !CBZ.cityPostNpc) return false; let p = c.rel._p, mine = false;
+    const E = CBZ.cityErrand, A = CBZ.city && CBZ.city.arena; if (!E || !A || !CBZ.cityPostNpc) return false; let p = c.rel._p, mine = !!p && p === c._mine;
+    if (mine && !p.dead && (!CBZ.cityPeds || CBZ.cityPeds.indexOf(p) >= 0) && !E.fit(p)) return false;        // (he is still running: the same man comes back, not a second one)
     if (!(p && !p.dead && E.fit(p) && hyp(p.pos, c) < 160 && (!CBZ.cityPeds || CBZ.cityPeds.indexOf(p) >= 0))) {
       const q = comesFrom(c); if (!q) return false; mine = true;
       p = safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "missed", job: "resident", archetype: "resident", kind: "civilian", gender: c.rel.g, name: c.rel.n, aggr: c.rel.g === "m" ? 0.5 : 0.15, wealth: 0.35, rng: seeded(c.rel.s), age: c.rel.k === "mother" || c.rel.k === "father" ? 58 : undefined }); }, null);
     }
-    if (!p) return false; p._missedSeeker = c; E.hold(p); picture(p, c); S = { c: c, p: p, mine: mine, ph: "come", t: 0, go: 0, n: 0, wait: 0, had: [], who: null, you: false, log: [] }; rows(p); return true;
+    if (!p) return false; p._missedSeeker = c; E.hold(p); picture(p, c); S = { c: c, p: p, mine: mine, from: [Math.round(p.pos.x), Math.round(p.pos.z)], ph: "come", t: 0, go: 0, n: 0, wait: 0, had: [], who: null, you: false, log: [] }; rows(p); return true;
   }
   function phase(ph) { hold(S.p, ph === "hear" || ph === "you"); S.ph = ph; S.t = 0; S.go = 0; }
   function leave() {
@@ -197,7 +200,15 @@
 
   function step(dt) {
     const c = S.c, p = S.p, P = CBZ.player, E = CBZ.cityErrand; S.t += dt;
-    if (p.dead || p.ko > 0 || p.rage || p.restraint || p.hostage || p.surrender || p.state === "flee" || p.state === "fight") { if (S.confessed) police(c); c.went = night(); save(); const s = S; S = null; p._missedSeeker = null; if (!p.dead && E) { p.controlled = false; p._navOk = false; } void s; return; }
+    /* WHAT CAN COME BETWEEN. Every one of these used to be the end of the night, and nobody knew which it had been (page:
+       "she asked nobody", every second time). A car knocks him over: he gets up and goes on. A fright: he runs, and in half a
+       minute he is back, twice at most. Only his death, blows, a gun in his face or a pair of cuffs end it. */
+    const cut = p.dead ? "dead" : p.restraint || p.hostage ? "in somebody's hands" : p.surrender ? "hands up" : p.rage || p.state === "fight" ? "a fight with " + ((p.rage && (p.rage.name || p.rage.kind || (p.rage.isPlayer && "you"))) || "somebody") : p.ko > 0 ? "on the ground" : p.state === "flee" ? "a fright" : CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0 ? "taken off the street" : "";
+    if (cut === "on the ground" && (S.lay = (S.lay || 0) + dt) < 25) { LAST = { why: "knocked over, and up again", ph: S.ph }; if (S.ph !== "come") phase("come"); return; }
+    if (cut) {
+      LAST = { why: cut, ph: S.ph, t: Math.round(S.t * 10) / 10, x: Math.round(p.pos.x), z: Math.round(p.pos.z), from: S.from }; const back = /fright|taken|ground/.test(cut) && (c._again = (c._again || 0) + 1) <= 2;
+      if (S.confessed) police(c); if (back) { c._try = -26; if (S.mine) c._mine = c.rel._p = p; } else c.went = night(); save(); S = null; p._missedSeeker = null; if (!p.dead && E) { p.controlled = false; p._navOk = false; } return;
+    }
     if (!P || !P.pos || hyp(P.pos, p.pos) > NEAR + 60) { home(c); drop(); return; }
     if (late() > 5.4 || late() < 0) { over(); return; }
     if (S.ph === "come") { if (hyp(p.pos, c) < 1.6 || S.t > 45) { phase("look"); stand(p); } else if ((S.go -= dt) <= 0) { S.go = 1; E.go(p, c.x, c.z); } return; }
@@ -333,7 +344,7 @@
     }
   }
   CBZ.onUpdate(41.96, tick);
-  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, answer: answer, accuse: accuse, charge: charge, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, counts: counts, relative: relative, likeness: likeness, wore: wore,
+  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, last: function () { return LAST; }, answer: answer, accuse: accuse, charge: charge, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, counts: counts, relative: relative, likeness: likeness, wore: wore,
     report: function (q) { L = L.filter(open); const old = L.filter(function (c) { return c.n === q.n; })[0]; if (old) return old; if (L.length >= MOST) { const i = L.findIndex(function (c) { return !c.me || c.cleared; }); L.splice(Math.max(0, i), 1); }
       const c = { id: q.n + "@" + night(), n: q.n, g: q.g, rel: { k: q.rel.k, n: q.rel.n, g: q.rel.g, s: q.rel.s }, x: q.x, z: q.z, y: 0, dk: "witness:" + q.n, day: night(), from: 1e9, me: 1, by: "", saw: 1, mask: 0, look: q.look, wore: q.wore, how: q.how, pic: null, found: 1, knows: 1, nights: 0, went: -1, st: "police", tell: night(), lives: 1 }; L.push(c); save(); return c; },
     bereave: function (q) { const dk = district(q.x, q.z); L = L.filter(open); if (L.length >= MOST || L.some(function (c) { return c.dk === dk; })) return null;

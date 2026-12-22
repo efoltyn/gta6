@@ -301,7 +301,7 @@
     view: { w: 60, h: 48 }, dial: { w: 118, h: 118 },
     steerL: { w: 92, h: 70 }, steerR: { w: 92, h: 70 },
     gas: { w: 88, h: 120 }, brake: { w: 80, h: 84 },
-    tilt: { w: 88, h: 48 }, seat: { w: 68, h: 48 }, lamps: { w: 72, h: 48 },
+    tilt: { w: 88, h: 48 }, seat: { w: 68, h: 48 }, lamps: { w: 72, h: 48 }, horn: { w: 68, h: 48 },
     take: { w: 176, h: 62 },
   };
   const STORE_CELL = { w: 66, h: 46, gap: 3, pad: 3 };
@@ -336,7 +336,10 @@
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1, two: { id: "view", x: "L", row: "util2", stack: 1 } },
-      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "-" }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
+      // THE HORN over the steering, by the left thumb; by night on an upright phone the lights sit beside it
+      { id: "horn", x: "L", row: "horn", stack: 1, two: { id: "horn", x: { right: ["view", "lamps"] }, row: "util2", stack: 1 } },
+      { id: "-", x: "L", tall: { id: "lamps", x: { right: ["horn"] }, row: "horn", stack: 1 }, two: { id: "-" } },
     ],
     driveHigh: [
       { id: "gas", x: "R", floor: 1 },
@@ -350,7 +353,10 @@
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1, two: { id: "view", x: "L", row: "util2", stack: 1 } },
-      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "-" }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
+      // THE HORN over the steering, by the left thumb; by night on an upright phone the lights sit beside it
+      { id: "horn", x: "L", row: "horn", stack: 1, two: { id: "horn", x: { right: ["view", "lamps"] }, row: "util2", stack: 1 } },
+      { id: "-", x: "L", tall: { id: "lamps", x: { right: ["horn"] }, row: "horn", stack: 1 }, two: { id: "-" } },
     ],
     // THE SHOTGUN SEAT: TAKE THE WHEEL under the right thumb, VIEW inboard,
     // the dial beside them on the floor (or on TAKE when the bar is wide)

@@ -386,6 +386,12 @@
       elbow(J.ra, -1.2, dt, 12);
     },
     // a phone held to the right ear, the left arm easy
+    // the right fist up beside the shoulder, its back to whoever it is meant for
+    finger(ch, dt) {
+      const ra = ch.parts && ch.parts.ra, J = ch.low || {};
+      if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.42, 13, dt); ra.rotation.y = damp(ra.rotation.y, 0, 13, dt); ra.rotation.z = damp(ra.rotation.z, -0.34, 13, dt); }
+      elbow(J.ra, -1.72, dt, 13);
+    },
     phone(ch, dt) {
       crowdArms(ch, dt, -0.05, 0.08, -0.55, -0.42, -0.15, -2.35);
     },
