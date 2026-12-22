@@ -201,18 +201,34 @@
 
     /* ---------------- MAIN GATE ---------------- */
     P.gates.push({ side: "east", x: E, z: 0, w: 26 });
-    build("guardhouse", E - 14, -24, 8, 6, { id: "guardhouse", storeys: 1, color: 0x55603f, door: 1 });
+    build("guardhouse", E - 14, -32, 8, 6, { id: "guardhouse", storeys: 1, color: 0x55603f, door: 1 });
+    /* WHO COMES IN IS LOOKED AT. Traffic keeps right: in on the north half, out
+       on the south. A roof over the way in, where a man with a list stands in the
+       dry; beside it, off the road, the bay a lorry is sent to when somebody
+       wants to see inside (one stands there); the guardhouse behind the bay. */
+    // (its inner posts stand three metres north of the middle line: columns drive out down the middle)
+    build("gatecanopy", E - 20, -8.65, 13, 11.1, { id: "canopy", h: 5.6 });
+    pave("lot", rect(E - 32, -22, E - 4, -13), "search-bay");
+    P.marks.bays = [{ x0: E - 31, x1: E - 6, z: -20.6 }, { x0: E - 31, x1: E - 6, z: -14.2 }];
+    stand("truck", E - 19, -17.4, -Math.PI / 2, "Cargo Truck", { rank: "gate" });
+    // who stands at it: the man with the list, the man who looks into the lorry
+    P.guards = [{ id: "gate", x: E - 14.5, z: -5.1, face: Math.PI / 2, kind: "checkpoint" }, { id: "search", x: E - 13.6, z: -18.6, face: -Math.PI / 2 }];
+    P.signs = [{ text: "stop", x: E + 3, z: -14.2, face: 1 }, { text: "area", x: E + 14, z: -15.5, face: 1 }, { text: "area", x: E + 14, z: 15.5, face: 1 }, { text: "bay", x: E - 5, z: -21.5, face: 1 }];
     build("watchtower", E - 9, -42, 3.4, 3.4, { id: "gatetower" });
     P.hesco.push({ x0: E - 4, z0: 15, x1: E - 4, z1: 24, layers: 2 });
     P.hesco.push({ x0: E - 4, z0: -15, x1: E - 4, z1: -32, layers: 2 });
-    P.booms = [{ x: E - 4, z: -6.5, toward: 1 }, { x: E - 4, z: 6.5, toward: -1 }];
+    // the barriers: x, z of the foot, the way the arm points, which lane it shuts
+    P.booms = [{ gate: "east", x: E - 4, z: -10.8, dx: 0, dz: 1, lane: "in" }, { gate: "east", x: E - 4, z: 10.8, dx: 0, dz: -1, lane: "out" }];
     P.anchors.gate = { x: E - 4, z: 0 };
     if (NGX != null) {
       P.gates.push({ side: "north", x: NGX, z: N, w: 14 });
       build("booth", NGX + 11, N + 8, 3.2, 3.2, { id: "northbooth" });
       P.hesco.push({ x0: NGX + 9, z0: N + 4, x1: NGX + 40, z1: N + 4, layers: 2 });
       P.hesco.push({ x0: NGX - 9, z0: N + 4, x1: NGX - 40, z1: N + 4, layers: 2 });
-      P.booms.push({ x: NGX - 3.5, z: N + 4, toward: 1, axis: "x" });
+      // (one arm from each kerb: the single one left five metres of the road open)
+      P.booms.push({ gate: "north", x: NGX + 7.6, z: N + 4, dx: -1, dz: 0, lane: "out", len: 7.2 }, { gate: "north", x: NGX - 7.6, z: N + 4, dx: 1, dz: 0, lane: "in", len: 7.2 });
+      P.guards.push({ id: "northgate", x: NGX + 8.8, z: N + 11.6, face: Math.PI, kind: "checkpoint" });
+      P.signs.push({ text: "stop", x: NGX - 9.5, z: N - 3, face: 2 }, { text: "area", x: NGX + 9.5, z: N - 12, face: 2 });
       P.anchors.northGate = { x: NGX, z: N + 6 };
     }
     // corner towers: the wire is watched
@@ -354,7 +370,7 @@
     }
     // structures vs roads/aprons (a building is never ON the pavement)
     P.build.forEach(function (b) {
-      if (b.kind === "has" || b.kind === "hangar" || b.kind === "revetment" || b.kind === "stand") return;
+      if (b.kind === "has" || b.kind === "hangar" || b.kind === "revetment" || b.kind === "stand" || b.kind === "gatecanopy") return;
       P.pave.forEach(function (p) {
         if (p.kind === "grass" || p.kind === "concrete" || p.kind === "gravel") return;
         if (overlaps(b.rect, p, 0.01)) bad.push(b.id + " stands on " + p.id);
@@ -789,6 +805,7 @@
       for (let i = 0; i <= s.n; i++) line(s.x0 + i * step, s.z, s.x0 + i * step, s.z + s.dir * s.d, 0.15, SURF.white);
     });
     (P.marks.rows || []).forEach(function (r) { line(r.x0, r.z, r.x1, r.z, 0.3, SURF.yellow); });
+    (P.marks.bays || []).forEach(function (r) { line(r.x0, r.z, r.x1, r.z, 0.3, SURF.yellow, [1.6, 1.2]); });
     // the flag circle and the parade field's border
     const fl = P.anchors.flag;
     if (fl) { c.fillStyle = SURF.concrete; c.beginPath(); c.ellipse(X(fl.x), Z(fl.z), 5 * sx, 5 * sz, 0, 0, 7); c.fill(); }
@@ -1190,6 +1207,60 @@
     K.root.add(g);
     host.solid(b.x, b.z, b.w, b.d, 0, 2.9, "booth");
   }
+  // THE ROOF OVER THE WAY IN: four posts, a flat roof with its lamps, a kerbed
+  // island with a man's shelter between the lanes. Clear to `h` for a lorry.
+  function gateCanopy(K, host, b) {
+    const THREE = T(), y = host.y || 0, H = b.h || 5.6, hw = b.w / 2, hd = b.d / 2;
+    const g = new THREE.Group(); g.position.set(b.x, y, b.z);
+    const B = new Batch(), post = cm(C.steelD), roofM = cm(C.oliveD), lite = cm(0xf2f4f0, { emissive: 0xdfe6e0, ei: 0.9 }), kerb = cm(0x9d9a90);
+    B.box(roofM, 0, H + 0.25, 0, b.w, 0.5, b.d); B.box(cm(0x3a3f38), 0, H + 0.56, 0, b.w - 0.5, 0.12, b.d - 0.5);
+    [-1, 1].forEach(function (sx) {
+      [-1, 1].forEach(function (sz) {
+        const px = sx * (hw - 1), pz = sz * (hd - 0.5);
+        B.box(post, px, H / 2, pz, 0.34, H, 0.34); B.box(cm(C.warn), px, 0.6, pz, 0.62, 1.2, 0.62); B.box(cm(0x1d1f1e), px, 0.72, pz, 0.64, 0.2, 0.64);
+        host.solid(b.x + px, b.z + pz, 0.62, 0.62, 0, H, "canopy");
+      });
+      B.box(lite, sx * hw * 0.42, H - 0.03, -hd * 0.35, 0.35, 0.08, 3.4); B.box(lite, sx * hw * 0.42, H - 0.03, hd * 0.3, 0.35, 0.08, 3.4);
+    });
+    // the island beside the way in, with the shelter the man stands in
+    B.box(kerb, 0, 0.09, hd - 0.5, b.w - 1, 0.18, 1.1);
+    B.box(cm(0x7a7560), -1.6, 1.25, hd - 0.5, 1.7, 2.3, 1.1); B.box(cm(0x22303c, { emissive: 0x0f1a24, ei: 0.6 }), -1.6, 1.75, hd - 0.5, 1.76, 0.8, 1.16); B.box(roofM, -1.6, 2.5, hd - 0.5, 2.2, 0.14, 1.6);
+    host.solid(b.x - 1.6, b.z + hd - 0.5, 1.7, 1.1, 0, 2.5, "canopy");
+    B.flush(g, "base-canopy"); K.root.add(g);
+    return g;
+  }
+  /* WHAT THE BOARDS SAY: one picture with every board on it, one plane each.
+     `face`: 1 toward +x (the road in), 2 toward -z (the north road). */
+  const SIGNS = {
+    stop: { r: [0, 0, 256, 256], w: 1.5, h: 1.5, y: 2.1 }, area: { r: [256, 0, 256, 256], w: 1.9, h: 1.9, y: 1.9 },
+    bay: { r: [0, 256, 256, 128], w: 2.2, h: 1.1, y: 2.5 }, ammo: { r: [256, 256, 256, 128], w: 2.2, h: 1.1, y: 1.6 }, field: { r: [0, 384, 256, 128], w: 2.2, h: 1.1, y: 1.6 },
+  };
+  function signTex() {
+    if (MATS._signs) return MATS._signs;
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas"); c.width = c.height = 512; const q = c.getContext("2d"); q.textAlign = "center"; q.textBaseline = "middle";
+    const board = function (r, bg, ink, lines) {
+      q.fillStyle = bg; q.fillRect(r[0], r[1], r[2], r[3]); q.strokeStyle = ink; q.lineWidth = 6; q.strokeRect(r[0] + 9, r[1] + 9, r[2] - 18, r[3] - 18); q.fillStyle = ink;
+      lines.forEach(function (l) { q.font = "bold " + l[1] + "px sans-serif"; q.fillText(l[0], r[0] + r[2] / 2, r[1] + l[2], r[2] - 34); });
+    };
+    board(SIGNS.stop.r, "#a3261e", "#f2efe6", [["STOP", 74, 78], ["HAVE YOUR", 34, 150], ["PASS READY", 34, 192]]);
+    board(SIGNS.area.r, "#e9e6da", "#1f2220", [["RESTRICTED", 38, 48], ["AREA", 52, 98], ["Armed guards.", 27, 158], ["No entry without a pass.", 21, 192], ["No photographs.", 21, 220]]);
+    board(SIGNS.bay.r, "#d4a017", "#1f2220", [["SEARCH BAY", 34, 44], ["Engine off. Step out.", 22, 88]]);
+    board(SIGNS.ammo.r, "#c8641e", "#1f2220", [["EXPLOSIVES", 34, 44], ["No smoking. No engines.", 21, 88]]);
+    board(SIGNS.field.r, "#e9e6da", "#a3261e", [["AIRFIELD", 36, 44], ["Aircrew and ground crew only", 18, 88]]);
+    return (MATS._signs = new (T().CanvasTexture)(c));
+  }
+  function signBoards(K, host, L) {
+    const tex = signTex(); if (!tex || !L.length) return;
+    const THREE = T(), y = host.y || 0, B = new Batch(), post = cm(C.steelD), back = cm(0x6d726c), mat = own("signs", function () { return new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.06 }); });
+    L.forEach(function (s) {
+      const S = SIGNS[s.text]; if (!S) return; const n = s.face === 2 ? [0, -1] : s.face === 3 ? [-1, 0] : s.face === 4 ? [0, 1] : [1, 0], ry = Math.atan2(n[0], n[1]);
+      const p = new THREE.PlaneGeometry(S.w, S.h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (S.r[0] + uv.getX(i) * S.r[2]) / 512, 1 - (S.r[1] + (1 - uv.getY(i)) * S.r[3]) / 512);
+      B.add(p, mat, s.x + n[0] * 0.05, y + S.y, s.z + n[1] * 0.05, ry); B.box(back, s.x, y + S.y, s.z, S.w, S.h, 0.05, ry);
+      [-1, 1].forEach(function (k) { B.box(post, s.x + n[1] * k * S.w * 0.38 - n[0] * 0.05, y + S.y / 2, s.z - n[0] * k * S.w * 0.38 - n[1] * 0.05, 0.08, S.y, 0.08); });
+    });
+    B.flush(K.root, "base-signs");
+  }
   // A PLAIN BLOCK BUILDING, for a host with no shell factory (the portable
   // base on a slice page): storeys of punched windows, a parapet, a door on
   // the door side, plant on the roof. Solid; not enterable.
@@ -1316,6 +1387,7 @@
           case "stand": reviewStand(K, host, b); break;
           case "revetment": revetmentRuns(b).forEach(function (r) { runs.push(r); }); break;
           case "booth": booth(K, host, b); break;
+          case "gatecanopy": gateCanopy(K, host, b); break;
           case "firestation": K.out.fire = fireStation(K, host, b); break;
           case "watchtower": {
             const t = watchtower(K, host, b, b.corner ? 0 : b.x - 20, b.corner ? 0 : b.z);
@@ -1335,6 +1407,7 @@
       if (b.kind !== "revetment") yield b.kind + ":" + (b.id || i);      // (a revetment only lists its runs: no work to hand over)
     }
     hescoRuns(K, host, runs);
+    signBoards(K, host, P.signs || []);
     yield "hesco";
     if (host.merge !== false) K.out.drawCalls = mergeStatic(K.root, K.out.ground);
     return K.out;

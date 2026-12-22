@@ -313,6 +313,7 @@
     armG.position.set(0, 0.95, 0.27);
     armG.rotation.x = -ARM_A;                  // +z end raised
     g.add(armG);
+    g.userData.arm = armG;
     const BANDS = 8;
     for (let i = 0; i < BANDS; i++) {
       const seg = cyl(armG, 0, 0, (i + 0.5) * ARM_L / BANDS, 0.055, 0.055, ARM_L / BANDS, i % 2 ? 0xf2f2ee : 0xc8261e, 10);
@@ -323,6 +324,90 @@
     return g;
   }
   CBZ.milBarrierModel = function () { return barrierModel(9.5, 1.15); };
+
+  /* ========================================================================
+     THE GATE. The barriers were painted sticks, parked up for good: anybody
+     drove in. Now they are down, and somebody has to want you through.
+
+       the army      for every column and every vehicle of theirs they are up
+                     long before it arrives (GATE_FAR): nobody of the army ever
+                     brakes at his own gate. Whoever sends one can also ask
+                     (CBZ.fortGate.open).
+       a stranger    waits in front of it. On foot he walks round the end of it,
+                     and is seen doing it.
+       a uniform     the man looks at him, a second or so, and lifts it.
+       leaving       is lifted for anybody, unless they are looking for him.
+       a lorry       of the day's traffic is let through, and the arm stays up
+                     behind it for a moment. (A car close behind it gets in.)
+       stand-to      shut, for everybody but the army.
+       at speed      it comes off. Everybody has seen that.
+     ======================================================================== */
+  const GATE_FAR = 150, GATE_NEAR = 24, ARM_UP = 1.15;
+  const GATE = { arms: [], hold: 0, t: 0 };
+  // is this arm up? s: { lane, army (m to the nearest of them), lorry (m), you (m, in a car on the side this lane comes from; null: not there), looked (s he has been looked at), trusted, level, stand, hold (s) }
+  function gateRule(s) {
+    if (s.hold > 0 || s.army < GATE_FAR) return true;
+    if (s.stand || s.level >= 3) return false;
+    if (s.lorry < GATE_NEAR) return true;
+    if (s.you == null || s.you > GATE_NEAR) return false;
+    return s.lane === "out" || (s.trusted && s.level < 2 && s.looked > 1.1);
+  }
+  // the nearest of their vehicles, from whichever list it is in: the war engine's
+  // forces (city/army.js: columns, a war's battalions), and a machine of this base an AI drives
+  function armyAt(x, z) {
+    let d = 1e9; const A = CBZ.army, L = A && A.forces ? A.forces() : null;
+    for (let i = 0; L && i < L.length; i++) { let s = null; try { s = A.status(L[i]); } catch (e) {} if (s && s.vehicles > 0 && isFinite(s.x)) d = Math.min(d, Math.max(0, Math.hypot(s.x - x, s.z - z) - 14 * Math.min(6, s.vehicles))); }
+    for (let i = 0; i < placed.length; i++) { const r = placed[i]; if (r && (r._aiActive || r._heldBy) && r.pos && (r.pos.y || 0) < 4) d = Math.min(d, Math.hypot(r.pos.x - x, r.pos.z - z)); }
+    const C = CBZ.cityCars; for (let i = 0; C && i < C.length; i++) { const c = C[i]; if (c && c._army && c.pos && !c.dead) d = Math.min(d, Math.hypot(c.pos.x - x, c.pos.z - z)); }
+    return d;
+  }
+  function gateSolid(a, on) {
+    if (on === !!a.solid) return;
+    if (!on) { if (CBZ.colliderRemove) CBZ.colliderRemove(a.solid); else { const k = CBZ.colliders.indexOf(a.solid); if (k >= 0) CBZ.colliders.splice(k, 1); } a.solid = null; return; }
+    const x1 = a.x + a.dx * a.len, z1 = a.z + a.dz * a.len, c = { minX: Math.min(a.x, x1) - 0.12, maxX: Math.max(a.x, x1) + 0.12, minZ: Math.min(a.z, z1) - 0.12, maxZ: Math.max(a.z, z1) + 0.12, y0: 0.8, y1: 1.12, ref: a.group, noBreach: true };
+    if (CBZ.colliderAdd) CBZ.colliderAdd(c); else CBZ.colliders.push(c); a.solid = c;
+  }
+  function gateTick(dt) {
+    const G = GATE.arms, P = CBZ.player; if (!G.length || !P || !P.pos) return;
+    if (!G[0].group.parent) { for (let i = 0; i < G.length; i++) gateSolid(G[i], false); return; }       // (the base was freed: its arms take their solids with them)
+    if (GATE.hold > 0) GATE.hold -= dt;
+    const car = P.driving && !P._aircraft ? P._vehicle : null, v = car ? Math.abs(+car.v || 0) : 0;
+    // drive at it and it comes off its post
+    for (let i = 0; car && v > 6.5 && i < G.length; i++) {
+      const a = G[i]; if (a.broken || a.up > 0.45) continue;
+      const along = (P.pos.x - a.x) * a.dx + (P.pos.z - a.z) * a.dz, off = Math.abs((P.pos.x - a.x) * a.dz) + Math.abs((P.pos.z - a.z) * a.dx);
+      if (along > -1 && along < a.len + 1 && off < 3.2 + v * 0.06) {
+        a.broken = 1e-3; a.side = Math.sign((P.pos.x - a.x) * a.dz + (P.pos.z - a.z) * a.dx) * -1 || 1; gateSolid(a, false);
+        if (CBZ.sfx) { try { CBZ.sfx("glass"); } catch (e) {} } if (CBZ.shake) { try { CBZ.shake(0.25); } catch (e) {} }
+        if (CBZ.cityBaseBlow) { try { CBZ.cityBaseBlow(null, "He's through the barrier!", 4); } catch (e) {} } if (CBZ.fortAlert) { try { CBZ.fortAlert(a.x, a.z, { level: 2, by: CBZ.city && CBZ.city.playerActor }); } catch (e) {} }
+      }
+    }
+    if ((GATE.t -= dt) <= 0) {
+      GATE.t = 0.25; let level = 0, stand = false; const S = CBZ.cityBaseStanding ? CBZ.cityBaseStanding() : null, ST = CBZ.cityBaseStandTo; if (S) level = S.level || 0; stand = !!(ST && ST.on && ST.on());
+      const trusted = !!(CBZ.cityDisguiseTrust && CBZ.cityDisguiseTrust("army")), D = {};
+      for (let i = 0; i < G.length; i++) {
+        const a = G[i], mx = a.x + a.dx * a.len * 0.5, mz = a.z + a.dz * a.len * 0.5, q = D[a.gate] || (D[a.gate] = { army: armyAt(mx, mz), lorry: 1e9 });
+        if (q.lorry === 1e9) { q.lorry = 1e8; const L = CBZ.cityCars; for (let k = 0; L && k < L.length; k++) { const c = L[k]; if (c && c.pos && !c.dead && !c.player && (c.ai || c.npcDriver) && Math.abs(c.v || 0) > 0.5) q.lorry = Math.min(q.lorry, Math.hypot(c.pos.x - mx, c.pos.z - mz)); } }
+        // which side of the wire is he on: "in" is his lane when he comes from outside
+        const inside = a.gate === "east" ? P.pos.x < a.x : P.pos.z > a.z, mine = !!car && (a.lane === "out") === inside, you = mine ? Math.hypot(P.pos.x - mx, P.pos.z - mz) : null;
+        a.look = you != null && you < GATE_NEAR && v < 4 ? a.look + 0.25 : 0;
+        a.open = gateRule({ lane: a.lane, army: q.army, lorry: q.lorry, you: you, looked: a.look, trusted: trusted, level: level, stand: stand, hold: GATE.hold });
+      }
+    }
+    for (let i = 0; i < G.length; i++) {
+      const a = G[i];
+      if (a.broken) {                                      // it hangs off its post, pushed aside; mended when nobody is there to see
+        a.broken += dt; const k = Math.min(1, a.broken / 0.45); a.node.rotation.set(0.1 * k, a.side * 1.25 * k, 0);
+        if (a.broken > 240 && Math.hypot(P.pos.x - a.x, P.pos.z - a.z) > 160) { a.broken = 0; a.up = 0; a.node.rotation.set(0, 0, 0); }
+        continue;
+      }
+      const to = a.open ? ARM_UP : 0; if (a.up === to) { gateSolid(a, to === 0); continue; }
+      a.up = a.open ? Math.min(to, a.up + dt * 1.1) : Math.max(to, a.up - dt * 0.8); a.node.rotation.x = -a.up; gateSolid(a, a.up < 0.12);
+    }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(38.72, gateTick);
+  // whoever sends a column: up now, for `s` seconds. state(): what each arm does
+  CBZ.fortGate = { open: function (s) { GATE.hold = Math.max(GATE.hold, s == null ? 20 : s); }, state: function () { return GATE.arms.map(function (a) { return { gate: a.gate, lane: a.lane, up: +(a.up / ARM_UP).toFixed(2), broken: !!a.broken, x: a.x, z: a.z }; }); }, rule: gateRule };
 
   // ========================================================================
   //   CAUSEWAY — drivable bridge deck + curb colliders + the gate.
@@ -355,24 +440,17 @@
     }
 
     // ---- THE CHECKPOINT, at the gate in the wire (the plan's gate) ----
-    // The guardhouse, the overwatch tower and the HESCO wing walls are the
-    // plan's (world/basekit.js). What is drawn here is the barrier itself:
-    // a short striped arm per carriageway pivoting at the kerb, parked RAISED
-    // (the base is open to traffic), the pivot posts the only colliders.
-    // (THE FLOATING-YELLOW-LINE FIX stays fixed: the arm is sized by the
-    // carriageway, never by the causeway's length.)
+    // The guardhouse, the roof over the way in, the search bay, the tower and
+    // the HESCO wing walls are the plan's (world/basekit.js). The barriers are
+    // THE GATE's, below: they stand shut and are opened.
     const gx = MAXX - 4;
-    const ARM_L = 9.5, ARM_A = 1.15;            // arm length / raised angle (rad)
-    function boom(px, pz, dirX, dirZ) {
-      const g = barrierModel(ARM_L, ARM_A);
-      g.position.set(px, 0, pz);
-      g.rotation.y = Math.atan2(dirX, dirZ);
-      root.add(g);
-      col(px, pz, 0.5, 0.5, 0, 1.4);
-    }
-    boom(gx, CW_CZ - 10.8, 0, 1);
-    boom(gx, CW_CZ + 10.8, 0, -1);
-    if (PLAN && PLAN.anchors.northGate) boom(CEN_X + PLAN.anchors.northGate.x + 7.6, CEN_Z - PLAN.hz + 4, -1, 0);
+    GATE.arms.length = 0;
+    (PLAN ? PLAN.booms : [{ gate: "east", x: HX - 4, z: -10.8, dx: 0, dz: 1, lane: "in" }, { gate: "east", x: HX - 4, z: 10.8, dx: 0, dz: -1, lane: "out" }]).forEach(function (q) {
+      const g = barrierModel(q.len || 9.5, 0), px = CEN_X + q.x, pz = CEN_Z + q.z;
+      g.position.set(px, 0, pz); g.rotation.y = Math.atan2(q.dx, q.dz); g.userData.dynamic = true;
+      root.add(g); col(px, pz, 0.5, 0.5, 0, 1.4);
+      GATE.arms.push({ gate: q.gate, lane: q.lane, x: px, z: pz, dx: q.dx, dz: q.dz, len: q.len || 9.5, node: g.userData.arm, up: 0, open: false, solid: null, broken: 0, look: 0, group: g });
+    });
     return { gx: gx };
   }
 
@@ -1099,14 +1177,14 @@
     //  a room until it racks real weapons the way city/gunstore.js does.)
     const armoryWired = "none";
 
-    // ---- WATCHTOWERS: the kit stood them; the corner decks are published on
-    // CBZ._militaryBase.towers (garrison.js stands the corner sentries on
-    // them, and they climb the ladders to get there)
-    const towers = (KIT.towers || []).filter(function (t) { return t.corner; });
+    // ---- WATCHTOWERS: the kit stood them; every deck is published on
+    // CBZ._militaryBase.towers (garrison.js stands a man on each, and they
+    // climb the ladders to get there; the one at the gate stood empty)
+    const towers = (KIT.towers || []).slice();
 
     // ---- SANDBAG POSITIONS at both gates --------------------------------------
     if (CBZ.baseKit && CBZ.baseKit.sandbags && PLAN) {
-      CBZ.baseKit.sandbags({ root: BASE }, host, PLAN.hx - 26, -19);
+      CBZ.baseKit.sandbags({ root: BASE }, host, PLAN.hx - 27, -26);
       if (PLAN.anchors.northGate) CBZ.baseKit.sandbags({ root: BASE }, host, PLAN.anchors.northGate.x - 14, -PLAN.hz + 10);
     }
     yield "stands";

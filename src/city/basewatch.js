@@ -216,6 +216,7 @@
     STAND.at = on && at && isFinite(at.x) ? { x: at.x, z: at.z } : null;
     return STAND.on;
   };
+  CBZ.cityBaseStandTo.on = function () { return STAND.on; };       // (the gate asks: city/island_military.js)
   // "that one, there": the cover is gone and the ladder jumps to `level`
   // (3 reported as an intruder, 4 hostile). `by` says it; null for nobody.
   function blowCover(by, line, level) {
