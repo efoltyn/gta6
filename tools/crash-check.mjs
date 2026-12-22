@@ -251,4 +251,14 @@ head("The people in it");
   CBZ.hash01 = null; CBZ.ragdollThrow = null; CBZ.cityKillPed = null;
 }
 
+head("what a crash shows for the first time was painted before it (core/fxwarm.js warmSets)");
+{ const X = carWorld({ phone: true, files: ["src/systems/spatialgrid.js", "src/city/crashfx.js"] }), B = X.CBZ, T = X.THREE, SLOTS = ["map", "bumpMap", "normalMap", "roughnessMap", "emissiveMap", "alphaMap"]; let wall = [], warmed = new Set(), late = [], at = -1;
+  Object.assign(B, { vehicleModeOn: () => true, vehicleInWorld: () => true, city: { arena: { root: B.scene, roads: [], ROAD: 9 }, note() {} }, floorAt: () => 0, cityPeds: [], cityCops: [], queryCollidersNear: (x, z, r, o) => { o.length = 0; for (const c of wall) o.push(c); return o; },
+    warmStandIn: (m, a, k) => (k === "s" ? new T.Sprite(m) : new T.Mesh(new T.BufferGeometry(), m)) });
+  const pics = (o, fn) => o.traverseVisible((q) => { for (const m of q.material ? (Array.isArray(q.material) ? q.material : [q.material]) : []) for (const s of SLOTS) if (m[s]) fn(m[s], (m.name || m.type) + "." + s + " " + ((m[s].image || {}).width || 0) + "px", m); });
+  for (const s of B.warmSets || []) { let L = []; try { L = !s.ready || s.ready() ? s.make() : []; } catch (e) {} for (const o of [].concat(L || [])) if (o) pics(o, (t) => warmed.add(t)); }
+  const c = X.make(X.models.find((m) => m.name === "Bison Vista")), L = c.dims.length / 2; c._propParked = true; c.vz = c.v = 15; c.wreckT = 9; wall = [{ minX: 0.1, maxX: 0.5, minZ: L + 1.3, maxZ: L + 1.7 }]; pics(B.scene, (t) => warmed.add(t));
+  for (let i = 0; i < 150; i++) { B.now = i * 16.7; if (i === 90 && c._parts) B.cityCarIgnite(c, true); for (const o of [0.01, 37, 37.6]) X.update(o, dt); X.tick(dt); X.update(38, dt); if (at < 0 && c._crash && c._crash.n) at = i; pics(B.scene, (t, nm) => { if (!warmed.has(t)) { warmed.add(t); late.push("+" + (i - at) + " " + nm); } }); }
+  ok("a pole at 34 mph, oil, water and then fire: not one picture painted while it happens", at > 0 && c._parts && c._parts.oil > 0 && late.length === 0, late.length + " late: " + late.slice(0, 9).join(", ")); }
+
 console.log("\n" + (fails ? fails + " of " + n + " FAILED" : "OK " + n + " checks: cars crash like cars")); process.exit(fails ? 1 : 0);
