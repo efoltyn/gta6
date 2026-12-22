@@ -103,11 +103,11 @@
   const KIND={cypress,apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
   F.grow=(root,kind,points)=>{
     if(!points.length)return 0;
-    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));if(!MAT.userData.air)leaf(MAT);
+    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));if(!MAT.userData.air)leaf(MAT,true);
     lay(root,kind,geo,MAT,points,CELL,"Frontier "+kind);return points.length;
   };
   // (what stands high stands in the mountain's air: land.js. It moves no corner, so what is out of view is still left out)
-  const leaf=m=>{F.highAir?.(m,null,"frontier-trees-1");m.userData.cbzInstanceBounded=true;return m;};
+  const leaf=(m,seen)=>{F.highAir?.(m,null,seen?"frontier-trees-2":"frontier-wood-2",seen);m.userData.cbzInstanceBounded=true;return m;};
   function lay(root,kind,geo,MAT,points,CELL,name){
     const cells=new Map(),out=[];for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
     const q=new THREE.Object3D(),c=new THREE.Color(),wide=LOW[kind]?1:1.08;
@@ -141,7 +141,7 @@
     for(const k in pts){
       if(!pts[k].length)continue;yield;
       const g=GEO[k]||(GEO[k]=KIND[k]()),f=firFar(k==="firSnow");g._shared=f._shared=true;
-      for(const m of lay(root,k,g,near,pts[k],240,"Frontier wood"))m.userData.drawDist=SWAP.value+20;
+      for(const m of lay(root,k,g,near,pts[k],240,"Frontier wood"))m.userData.drawDist=Math.hypot(SWAP.value+20,300);      // (the fade goes by the ground, this by the air: a fir three hundred metres up the slope is still near)
       yield;for(const m of lay(root,k,f,far,pts[k],1700,"Frontier wood, far")){m.castShadow=false;m.userData.dynamic=true;}
     }
     return pts.fir.length+pts.firSnow.length;

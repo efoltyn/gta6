@@ -8071,6 +8071,43 @@
     if (ped._cr >= PED_R) { ped._cr = 0; return PED_R; }
     return ped._cr;
   }
+  /* WHOEVER IS DRAWN BUT STEPS ONLY EVERY n-TH FRAME IS DRAWN BETWEEN HIS LAST TWO STEPS: place, height and
+     turn, no decision and no collision, one stride (a tenth to a fifth of a second) behind himself. Never past
+     where he went, so nobody slides back when he stops or turns. The offset is laid on after everything has
+     moved (before pedinstance.js reads him) and taken off before he is stepped again. */
+  const strideWalkers = [], turnBy = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
+  function between(p, every) {
+    let q = p._on; if (!q) q = p._on = { on: false, in: false, f: -1, ev: 1, k: 0, x: 0, y: 0, z: 0, h: 0, tx: 0, ty: 0, tz: 0, th: 0 };
+    if (!q.in) { q.in = true; q.k = 0; q.x = q.tx = p.pos.x; q.y = q.ty = p.pos.y; q.z = q.tz = p.pos.z; q.h = q.th = p.group.rotation.y; strideWalkers.push(p); }
+    q.ev = every; q.f = frame;
+  }
+  function setAt(p, x, y, z, h) { const a = p.pos, b = p.group.position; a.x = x; a.y = y; a.z = z; if (b !== a) { b.x = x; b.y = y; b.z = z; } p.group.rotation.y = h; }
+  function walkBack(p) {
+    const q = p._on, a = p.pos; q.on = false;
+    // (whoever pushed him meanwhile keeps the push; whoever set him down elsewhere is right)
+    if (Math.abs(a.x - q.x) < 1 && Math.abs(a.z - q.z) < 1) setAt(p, a.x === q.x ? q.tx : a.x + q.tx - q.x, a.y === q.y ? q.ty : a.y, a.z === q.z ? q.tz : a.z + q.tz - q.z, p.group.rotation.y === q.h ? q.th : p.group.rotation.y);
+  }
+  CBZ.onAlways(95.9, function (dt) {
+    for (let i = strideWalkers.length - 1; i >= 0; i--) {
+      const p = strideWalkers[i], q = p._on; if (q.on) walkBack(p);
+      const a = p.pos, g = p.group; let go = !g || g.visible === false || p.dead || p.ko > 0 || p.inCar || p._npcAttached || p._dormant;
+      if (!go) {
+        const h = g.rotation.y, far = Math.abs(a.x - q.x) + Math.abs(a.z - q.z) > 5;
+        if (far) { q.x = a.x; q.y = a.y; q.z = a.z; q.h = h; q.k = 0; }
+        else if (q.f === frame) {                       // still on the stride: a step begins a new stretch
+          if (a.x !== q.tx || a.z !== q.tz || h !== q.th) q.k = q.ev;
+          const k = q.k > 1 ? 1 / q.k : 1; if (q.k > 0) q.k--;
+          q.x += (a.x - q.x) * k; q.y += (a.y - q.y) * k; q.z += (a.z - q.z) * k; q.h += turnBy(h - q.h) * k;
+        } else {                                        // he steps every frame again: he catches up with himself
+          const k = Math.exp(-7 * dt), ox = (q.x - q.tx) * k, oy = (q.y - q.ty) * k, oz = (q.z - q.tz) * k, oh = turnBy(q.h - q.th) * k;
+          q.x = a.x + ox; q.y = a.y + oy; q.z = a.z + oz; q.h = h + oh; go = Math.abs(ox) + Math.abs(oz) + Math.abs(oh) < 0.01;
+        }
+        q.tx = a.x; q.ty = a.y; q.tz = a.z; q.th = h;
+      }
+      if (go) { q.in = false; strideWalkers[i] = strideWalkers[strideWalkers.length - 1]; strideWalkers.pop(); continue; }
+      setAt(p, q.x, q.y, q.z, q.h); q.on = true;
+    }
+  });
   function move(ped, dt, animate, lod) {
     if (lod == null) lod = animate ? 0 : 2;
     // WHO LIES IN A BED AND CANNOT GET UP (city/hospital.js) is the bed's: nobody turns
@@ -9044,7 +9081,7 @@
     const _budFrom = _budgetOn ? _simCursor : 0;
     let _budOver = false, _budStop = 0, _budDone = 0;
     for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
+      const p = peds[i]; if (p._on && p._on.on) walkBack(p);
       // a body in the lean far record sits out until his next stagger tick
       // (not one field of him is read: see THE LEAN FAR RECORD)
       if (leanOn) {
@@ -9296,6 +9333,9 @@
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
         const every = phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
+        // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
+        // frames and then put a stride further, and at a distance everybody walked in jerks)
+        if (p.group.visible !== false) between(p, every);
         if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;
