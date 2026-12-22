@@ -125,7 +125,7 @@ ok(r.worst < 0.05, `...and after a world build (worst ${(r.worst * 100).toFixed(
 // out of the car you stand, on the banking
 {
   let loaded = true;
-  try { run("src/city/vehicles.js"); } catch (e) { loaded = false; console.log("  (vehicles.js would not load in the vm: " + (e && e.message) + ")"); }
+  try { run("src/city/crashphys.js"); run("src/city/vehicles.js"); } catch (e) { loaded = false; console.log("  (vehicles.js would not load in the vm: " + (e && e.message) + ")"); }
   const P = CBZ.player, ch = CBZ.playerChar;
   if (loaded && CBZ.cityExitVehicle) {
     const gp = SW.gridPose(5);

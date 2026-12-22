@@ -112,7 +112,7 @@
   function makeOilTex() {
     if (_oilTex) return _oilTex;
     const c = document.createElement("canvas"); c.width = 256; c.height = 256;
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, 256, 256);
     // Organic irregular puddle silhouette built from overlapping soft blobs
     g.save();
@@ -226,7 +226,7 @@
   function makeScorchTex() {
     if (_scorchTex) return _scorchTex;
     const c = document.createElement("canvas"); c.width = 256; c.height = 256;
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, 256, 256);
     const gr = g.createRadialGradient(128, 128, 14, 128, 128, 124);
     gr.addColorStop(0.0, "rgba(8, 7, 7, 0.94)");
@@ -279,6 +279,14 @@
       _fieryChunkMat = new THREE.MeshBasicMaterial({ color: 0xff8a24 });
     }
   }
+
+  /* THE FIRST PUDDLE OF A GAME COST A THIRD OF A SECOND (phone profile, 22 Dec):
+     its picture was painted and sent up in the frame the first car leaked, a
+     fifth of a second after a crash. Painted once play has begun instead
+     (core/fxwarm.js, the declared warm sets). */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "fuel-spill", order: 45,
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
+    make: function () { ensureShared(); return [CBZ.warmStandIn(_oilMat, "nu"), CBZ.warmStandIn(_scorchMat, "nu")]; } });
 
   function fxParent() {
     return (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
@@ -562,6 +570,44 @@
           timers.push({ t: 0.45, fn: () => detonateStation(st, { byPlayer: byPlayer }) });
         }
       }
+      tanksNear(x, z, 13 * scale, { byPlayer: byPlayer }, opts.ignoreTank);
+    }
+  }
+
+  /* ============================================================
+     4b. STORAGE TANKS AND PUMP JACKS (CBZ.fuelTanks): anything that holds
+         oil and is neither a car nor a petrol station. Whoever builds one adds
+           { x, z, y, r, h, hp, scale, leak, blow(byPlayer) }
+         y its foot, r and h what a bullet has to hit, leak true if a hole in it
+         lays a puddle, blow() what the builder does with it when it goes (hide
+         it, stand the wreck). Bullets, blasts and burning puddles reach it the
+         way they reach a pump. It goes once.
+     ============================================================ */
+  const tanks = CBZ.fuelTanks = CBZ.fuelTanks || [];
+  let tankCrimeAt = -1e9;
+  function detonateTank(t, opts) {
+    if (!t || t.destroyed || t.detonateQueued) return false;
+    t.detonateQueued = true;
+    const byPlayer = !!(opts && opts.byPlayer);
+    // one charge for a tank farm, not one a tank
+    if (byPlayer && CBZ.cityCrime && !((CBZ.now || 0) - tankCrimeAt < 9000)) { tankCrimeAt = CBZ.now || 0; try { CBZ.cityCrime(150, { x: t.x, z: t.z, type: "bombing" }); } catch (e) {} }
+    timers.push({ t: opts && opts.delay != null ? opts.delay : 0.2, fn: function () {
+      if (t.destroyed) return;
+      t.destroyed = true;
+      if (t.blow) { try { t.blow(byPlayer); } catch (e) { if (window.console) console.error("[fuel tank]", e); } }
+      detonateFuelMassive(t.x, (t.y || 0) + Math.min(3, (t.h || 4) * 0.5), t.z, { scale: t.scale || 1, byPlayer: byPlayer, cause: "fuel explosion", ignoreTank: t });
+      if (CBZ.volfx && CBZ.volfx.fire) { try { CBZ.volfx.fire(t.x, (t.y || 0) + 0.3, t.z, { size: Math.min(3.6, 1.2 + (t.r || 2) * 0.35), dur: 70 }); } catch (e) {} }
+      persistentFires.push({ x: t.x, y: (t.y || 0) + 1, z: t.z, radius: Math.max(2, (t.r || 2) * 0.8), life: 70, nextPuffT: 0, hasVolFire: !!(CBZ.volfx && CBZ.volfx.fire) });
+    } });
+    return true;
+  }
+  // every tank whose skin is within `reach` of a point goes, the near ones first
+  function tanksNear(x, z, reach, opts, skip) {
+    for (let i = 0; i < tanks.length; i++) {
+      const t = tanks[i];
+      if (t === skip || t.destroyed || t.detonateQueued) continue;
+      const d = Math.hypot(t.x - x, t.z - z) - (t.r || 2);
+      if (d < reach) detonateTank(t, { byPlayer: !!(opts && opts.byPlayer), delay: 0.3 + Math.max(0, d) * 0.06 });
     }
   }
 
@@ -850,6 +896,15 @@
           // 1. Did bullet hit an oil puddle on the ground? -> START FIRE!
           igniteAt(pos.x, pos.z, 0.95, { byPlayer: true });
 
+          // ...or an oil tank, or a pump jack?
+          for (let i = 0; i < tanks.length; i++) {
+            const t = tanks[i];
+            if (t.destroyed || t.detonateQueued || Math.hypot(pos.x - t.x, pos.z - t.z) > (t.r || 2) + 0.5 || pos.y > (t.y || 0) + (t.h || 4) + 0.6) continue;
+            t.hp -= 12 * ((opts && opts.power) || 1);
+            if (t.leak && (t.holes = (t.holes || 0) + 1) <= 3) { const k = ((t.r || 2) + 1.1) / Math.max(0.1, Math.hypot(pos.x - t.x, pos.z - t.z)); spawnOilPuddle(t.x + (pos.x - t.x) * k, t.z + (pos.z - t.z) * k, { radius: 1.4 + 0.5 * t.holes }); }
+            if (t.hp <= 0) detonateTank(t, { byPlayer: true });
+            break;
+          }
           // 2. Did bullet hit a Gas Station pump dispenser or propane cage?
           const stations = CBZ.fuelStations || [];
           for (let i = 0; i < stations.length; i++) {
@@ -905,6 +960,7 @@
             timers.push({ t: 0.25, fn: () => detonateStation(st, { byPlayer: !!opts.byPlayer }) });
           }
         }
+        tanksNear(x, z, r * 0.6, opts);
         return res;
       };
       Object.assign(wrappedExp, origExp);
@@ -1030,6 +1086,7 @@
             }
           }
         }
+        tanksNear(p.x, p.z, p.r + 0.8, { byPlayer: p.byPlayer });
         // Check if fire reached any Gas Station pump or propane cage!
         const stations = CBZ.fuelStations || [];
         for (let s = 0; s < stations.length; s++) {
@@ -1222,6 +1279,7 @@
     detonateTanker: detonateTanker,
     detonateStation: detonateStation,
     detonateFuelMassive: detonateFuelMassive,
+    detonateTank: detonateTank,
     clearFx: clearFx,
     puddles: puddles,
     step: tick,

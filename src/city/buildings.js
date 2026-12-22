@@ -344,7 +344,7 @@
     // tight sector sphere above specifically so off-screen glass sectors can
     // skip their whole draw and vertex workload.
     im.frustumCulled = true;
-    im.userData.glassPool = true;
+    im.userData.glassPool = true; im.userData.packFar = 1;      // (core/drawpack.js: gone where its building stands as a far copy)
     return im;
   }
   function buildGlassPools() {
@@ -468,6 +468,7 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
+      im.userData.packFar = 1;
       // Keep window frames, mullions, sills, lintels, canopies & stoops across street blocks.
       im.userData.drawDist = CBZ.isMobileDevice ? 85 : 160;
       root.add(im); glassPools.push(im);
@@ -522,6 +523,7 @@
     im.castShadow = false; im.receiveShadow = true; im.renderOrder = 0;
     im.frustumCulled = true;
     im.userData.masonryPool = true;    // non-empty userData → core/batch.js skips it
+    im.userData.packFar = 1;
     return im;
   }
   function buildMasonryPools() {
@@ -7481,6 +7483,19 @@
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
       if (kitRecs.length) FO.cutRecs(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass });
+      /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
+         dormer, a gable's attic window) is a box in the glass colour with nothing
+         behind it: two black windows on the front of a lit house. Each gets the
+         painted room every other window has, on its outer face, and goes with the
+         household (city/household.js). Houses only: a tower's crown has thousands; and
+         not the villa's tower (an open arcade) nor the Greek gable's loft light. */
+      if (CBZ.cityInteriorGlow && kitGlass && storeys <= 4 && dressedId && dressedId !== "romanvilla" && dressedId !== "greekrev" && (HOUSE_STYLES[dressedId] || TOWNHOUSE_STYLES[dressedId])) for (const r of kitRecs) {
+        const alongX = r[3] > r[5], span = alongX ? r[3] : r[5], thin = alongX ? r[5] : r[3];
+        if (!kitGlass.has(r[6] >>> 0) || thin > 0.14 || span < 0.3 || r[4] < 0.5) continue;
+        const c = alongX ? r[2] : r[0];
+        for (const s of Math.abs(c) > 0.3 ? [Math.sign(c)] : [-1, 1])                         // (a pane faces away from the middle of the house: tools/painted-pane-check.mjs)
+          CBZ.cityInteriorGlow(bgroup, ox + r[0] + (alongX ? 0 : s * thin / 2), r[1], oz + r[2] + (alongX ? s * thin / 2 : 0), span / 1.04, r[4] / 1.04, alongX ? { x: 0, z: s } : { x: s, z: 0 }, { lit: false, warm: 0.8, inset: -0.01, keep: true });
+      }
       for (const r of kitRecs) dbox(r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
       kitRecs.length = 0;
       if (kitTint) {
@@ -7540,6 +7555,7 @@
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
+      rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer
       // face + its INWARD normal (like localDoor), its face and t; or null
       backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t } : null,
@@ -11348,21 +11364,7 @@
             (shop.kind === "bank" || shop.kind === "casino" || shop.kind === "jewelry") ? 2 : 1);
         if (shop.chop) {
           chopShop = lot;
-          // a drive-in sell bay just outside the door
-          lot.building.chopZone = { x: door.x + door.nx * 5, z: door.z + door.nz * 5, r: 5.5 };
-          // ===== THE MOD GARAGE / WAR-MACHINE BAY (city/modshop.js) =====
-          // The chop shop only DELETES a car for cash. Right alongside it we
-          // stamp a second drive-in bay — the customs/weapon workshop — so the
-          // player can KEEP a car by turning it into a war machine (respray,
-          // armor plating, rocket booster, roof turret, rocket launcher, perf).
-          // Offset down the wall-tangent from the chop bay so the two bays read
-          // as distinct lanes of the same garage; modshop.js registers the zone
-          // and the menu off this descriptor. (Mirror of the chopZone block.)
-          lot.building.modZone = {
-            x: door.x + door.nx * 5 - door.nz * 7,
-            z: door.z + door.nz * 5 + door.nx * 7,
-            r: 5.5,
-          };
+          // (the lift and the bay are the garage's: city/modshop.js, city/chopshop.js)
         }
         if (shop.realtor) realtor = lot;
         // ===== THE GUN STORE — the walk-in armory (city/gunstore.js) =====

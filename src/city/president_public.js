@@ -43,14 +43,20 @@
       well each stance fits. Skip it and the crowd waits, drifts off, and it
       is on the news. An NPC President walks out and does the same by himself.
 
-   5. PROTESTS. When approval is low or after an unpopular order, a protest
-      forms OUTSIDE the Mansion gate in the pen behind the bike racks, with
-      signs and chanting, for a few minutes, uniformed officers on the apron
-      facing it (protection.js). If police or soldiers are deployed a shield
-      line stands against the racks. A crackdown or soldiers on the street
-      breaks it up and people run. Only a crowd that BREAKS that line gets
-      in: it forces the gate, runs up the drive to the door, the house goes
-      to evac (breachGate).
+   5. PROTESTS. A crowd comes to the Mansion gate for a REASON the President
+      can know (§5, WHY): an order he gave, somebody he had killed or taken,
+      an attack, a war going badly, or the controversy he inherited; the news,
+      the boards and the man at the gate all name it. Nobody is born there and
+      nobody is born furious (city/mob.js GATHER, TEMPER): a few dozen walk in
+      from the streets, thousands follow over some minutes, and how angry they
+      get depends on how angry the country is and on what is done to them. You
+      can hear it from the house and see it from any window at the front:
+      chants, fists, bottles, the racks going over. The man at the gate tells
+      you on the radio. They stand in the pen behind the bike racks; uniformed
+      officers stand on the strip between it and the gate (protection.js).
+      A crowd furious for a while goes at the racks, and the men who are
+      really there hold it or lose the strip a metre at a time: only when all
+      of it is gone are they through, at the vehicle lane (breachGate).
 
    6. THE STATE ON THE STREET. statecraft.js already puts real troopers at the
       martial-law point and adds real cops to the police pool for a surge. What
@@ -975,20 +981,22 @@
   // ============================================================
   const BUDGET = 50;
   const CROWD = { members: [], slots: [], stage: null, want: 0, tries: 0, drifting: [], supporters: 0, protesters: 0, propsGroup: null };
-  const PROT = { active: false, at: null, size: 0, anger: 0, until: 0, members: [], police: [], slogans: [], chantT: 0, cooldownUntil: -1, drifting: [], startT: 0, lastEval: 0, captain: null, micGroup: null, micAt: null, cruisers: [], lineAdv: false, lineFiring: false, speech: null, overrun: false, overrunT: 0, stormers: [], escalated: false, mobLine: null, stormRefillT: 0 };
+  const PROT = { active: false, at: null, size: 0, anger: 0, until: 0, members: [], police: [], slogans: [], chantT: 0, cooldownUntil: -1, drifting: [], startT: 0, lastEval: 0, captain: null, micGroup: null, micAt: null, cruisers: [], lineAdv: false, lineFiring: false, speech: null, overrun: false, overrunT: 0, stormers: [], mobLine: null, stormRefillT: 0,
+    why: null, told: {}, tempT: 0, dead: 0, furyT: 0, endedAt: null, racks: 0, gate: null, gateT: -1 };
   const CONS = { items: [], t: 0 };
   function owned() {
     let n = CROWD.members.length + CROWD.drifting.length + PROT.members.length + PROT.police.length + PROT.drifting.length;
     for (let i = 0; i < CONS.items.length; i++) n += CONS.items[i].bodies.length;
     return n;
   }
+  // may somebody (or a patrol car) come to be at this spot, or stop being
+  // there: only where you could neither see nor hear it (city/protection.js
+  // offstage, the one rule for everybody of the state's)
   function spawnSafe(x, z, force) {
     if (CBZ.citySpawnDraining) return false;
     if (force) return true;
-    if (CBZ.protection && CBZ.protection.isUnseenSpot) {
-      try { return !!CBZ.protection.isUnseenSpot(x, z, 0, { minD: 14, occMinD: 10, allowOccluded: false }); } catch (e) {}
-    }
-    if (CBZ.npcTransitionSafe) { try { return !!CBZ.npcTransitionSafe(x, z, { minDistance: 14, maxDistance: 1e6, margin: 0.30, occlusion: false }); } catch (e) {} }
+    if (CBZ.protection && CBZ.protection.offstage) { try { return !!CBZ.protection.offstage(x, z, 0, false); } catch (e) {} }
+    if (CBZ.npcTransitionSafe) { try { return !!CBZ.npcTransitionSafe(x, z, { minDistance: 95, maxDistance: 260, margin: 0.30, occlusion: false }); } catch (e) {} }
     return true;
   }
   function unpost(ped) {
@@ -1143,7 +1151,7 @@
     if (L < 1e-3) { ax = 0; az = 1; L = 1; }
     ax /= L; az /= L;
     const DIRS = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI];
-    for (let r = 22; r <= 110; r += 11) {
+    for (let r = 22; r <= 176; r += 14) {
       for (let k = 0; k < DIRS.length; k++) {
         const a = DIRS[k], c = Math.cos(a), si = Math.sin(a);
         const dx = ax * c + az * si, dz = -ax * si + az * c;
@@ -1156,9 +1164,7 @@
           for (let i = 0; i < cs.length && !inside; i++) { const b = cs[i]; if (b.yaw == null && ex > b.minX - 0.5 && ex < b.maxX + 0.5 && ez > b.minZ - 0.5 && ez < b.maxZ + 0.5 && !(b.y0 > 1.5)) inside = true; }
           if (inside) continue;
         }
-        if (CBZ.protection && CBZ.protection.isUnseenSpot) {
-          if (!CBZ.protection.isUnseenSpot(ex, ez, 0, { minD: 18, occMinD: 10, allowOccluded: false })) continue;
-        } else if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(ex, ez, { minDistance: 18, maxDistance: 1e6, margin: 0.30, occlusion: false })) continue;
+        if (!spawnSafe(ex, ez, false)) continue;
         return { x: ex, z: ez };
       }
     }
@@ -1668,6 +1674,11 @@
     return null;
   }
   function onCrisisAct(id, side, angerDelta) {
+    const C0 = crisis();
+    if (angerDelta && C0 && (!id || id === C0.id)) {
+      CRIS.id = C0.id; CRIS.how = angerDelta < 0 ? "given" : "defied";
+      if (angerDelta > 0) why("crisis", C0.title, 0.6); else whyNot("crisis");
+    }
     if (!PROT.active || !PROT.mob || !CBZ.mob) return;
     if (angerDelta) {
       try { CBZ.mob.provoke(PROT.mob, angerDelta, angerDelta > 0 ? 12 : -10); } catch (e) {}
@@ -1695,7 +1706,7 @@
     const out = [];
     const T = now();
     const S = status();
-    const recent = function (k, days) { return ORD[k] != null && T - ORD[k] < pace(days || 1.6); };
+    const recent = function (k, days) { return ORD[k] != null && T - ORD[k] < pace(days || 3); };
     const dep = deployments();
     const sn = presSurname(), land = landName();
     // explosive live reactions to violence or authoritarian acts at the gate
@@ -1707,6 +1718,7 @@
     if (recent("crown")) out.push("NO KINGS", sn ? "NO KING " + sn : "NO CROWN");
     if (recent("fascism")) out.push("NO DICTATOR", land ? "FREE " + land : "NEVER AGAIN");
     if ((S.emergency || 0) >= 40 || recent("emergency")) out.push("END THE EMERGENCY", "NO DICTATOR");
+    if (recent("gatedead", 4)) out.push("SAY THEIR NAMES", "HOW MANY MORE");
     if (recent("taxup")) out.push("TAX THE BILLIONAIRES", "NO NEW TAXES");
     if (recent("war") || recent("strike") || recent("nuke")) out.push("WAR CRIMINAL", "NO BLOOD FOR OIL");
     // the active national controversy leads the signs from minute one!
@@ -2205,9 +2217,27 @@
       p.on("order", function (e) {
         if (!e || !e.key || e.ok === false) return;
         ORD[e.key] = now();
+        const W = WHY_ORDER[e.key]; if (W) why(e.key, W[0], W[1]);
+        if (e.key === "peace") whyNot("war");
         if ((e.key === "crackdown" || e.key === "martial") && PROT.active) disperseProtest("crackdown");
       });
-      p.on("attack", function () { ATTACK.t = now(); });
+      p.on("attack", function (e) { ATTACK.t = now(); why("attack", e && e.gate ? "the attack at the gate" : "the bombing", 0.3); });
+      // somebody dead or taken on his word: whoever it was had people
+      p.on("act", function (e) {
+        const V = e && e.target && { kill: 0.35, arrest: 0.2, detain: 0.15, ban: 0.5, deploy: 0.8 }[e.verb];
+        if (!V || e.by === "unknown" || !(e.reactions || []).some(function (r) { return r.mood === "angry"; })) return;
+        const n = clamp(+e.target.notable || 0, 0, 1), many = !(n >= 0.25) && (e.count | 0) >= 3;
+        if (!(n >= 0.25) && !many) return;
+        const who = e.target.plural || (e.target.title ? e.target.title + " " : "") + (e.target.name || "them");
+        const what = many ? (e.verb === "kill" ? "the killings" : "the arrests") : { kill: "the killing of " + who, arrest: "the arrest of " + who, detain: "the arrest of " + who, ban: "the ban on " + who, deploy: "the troops sent against " + who }[e.verb];
+        why(e.verb + ":" + (many ? "many" : who), what, V + n * 0.5);
+      });
+      // a war that goes badly comes home
+      p.on("battle-ended", function (e) {
+        const me = seatId(); if (!e || !me || !e.dead || e.dead[me] == null) return;
+        const lost = e.loser === me, n = e.dead[me] | 0;
+        if (lost || n >= 20) why("war", lost ? "the defeat" + (e.where ? " at " + e.where : "") : "the war dead", clamp((lost ? 0.5 : 0.35) + n / 400, 0, 0.9));
+      });
       p.on("guards-escort", onEscort);
       p.on("lockdown", function (e) { if (e && e.active) cancelRest("lockdown"); });
     } catch (e) {}
@@ -2215,6 +2245,46 @@
       try { p.onAssassinated(function (ev) { onPresidentDown(ev); }); } catch (e) {}
     }
   }
+  /* WHY THEY ARE HERE. A ledger of what the street holds against him: every
+     entry is something that happened (an order of his on the bus, a death or
+     an arrest laid at his door, an attack, a lost battle, force used on the
+     people at his gate), how much it weighs (0..1) and when. It fades over
+     WHY_FADE pace days. The heaviest one now is what a crowd at the gate is
+     about: the news says it, the boards say it, the man at the gate says it. */
+  const WHY = [], WHY_FADE = 5;
+  const CRIS = { id: null, how: null };           // the inherited controversy: null (open), "given" (he gave in), "defied"
+  const WHY_ORDER = {
+    curfew: ["the curfew", 0.5], martial: ["the soldiers in the streets", 0.8], crackdown: ["the crackdown", 0.8], crown: ["the crown", 0.9],
+    fascism: ["the end of the republic", 0.95], communism: ["the state takeover", 0.8], emergency: ["the emergency powers", 0.6], taxup: ["the new taxes", 0.45],
+    war: ["the war", 0.6], strike: ["the bombing", 0.5], nuke: ["the bomb", 1], "strike-own": ["bombs on our own people", 1], "nuke-own": ["the bomb on our own people", 1],
+    surveillance: ["the listening", 0.5], nationalise: ["the seizures", 0.4], surge: ["the police on every corner", 0.35], wall: ["the wall", 0.3], pardon: ["the pardon", 0.3],
+  };
+  function why(key, what, w) {
+    const T = now();
+    for (let i = 0; i < WHY.length; i++) if (WHY[i].key === key) { const q = WHY[i]; q.w = clamp(Math.max(w, weighs(q, T) + w * 0.35), 0, 1); q.t = T; q.what = what || q.what; return q; }
+    const q = { key: key, what: what, w: clamp(w, 0, 1), t: T };
+    WHY.push(q);
+    if (WHY.length > 16) { let lo = 0; for (let i = 1; i < WHY.length; i++) if (weighs(WHY[i], T) < weighs(WHY[lo], T)) lo = i; WHY.splice(lo, 1); }
+    return q;
+  }
+  function weighs(q, T) { return q.w * clamp(1 - (T - q.t) / pace(WHY_FADE), 0, 1); }
+  function whyNot(key) { for (let i = WHY.length - 1; i >= 0; i--) if (WHY[i].key === key) WHY.splice(i, 1); }
+  // the heaviest reason now, {key, what, w, t}; the open controversy when nothing outweighs it
+  function whyNow() {
+    const T = now(), C = crisis();
+    let best = null, bw = 0.05;
+    for (let i = 0; i < WHY.length; i++) { const w = weighs(WHY[i], T); if (w > bw) { bw = w; best = WHY[i]; } }
+    if (C && C.id === CRIS.id && CRIS.how === "given") return best ? { key: best.key, what: best.what, w: bw, t: best.t } : null;
+    if (C && bw < 0.3) return { key: "crisis", what: C.title, w: 0.3, t: null };
+    return best ? { key: best.key, what: best.what, w: bw, t: best.t } : null;
+  }
+  // HOW ANGRY A CROWD GETS if nobody does anything (city/mob.js temper.top):
+  // how angry the country is, and how heavy what brought them is. A country at
+  // ease that has one thing to say shouts; one that hates him, with blood on
+  // the road, comes over the racks.
+  function boils() { const R = whyNow(); return clamp(0.26 + anger() * 0.5 + (R ? R.w * 0.3 : 0), 0.26, 1); }
+  function boilsAt() { return 0.0016 + clamp(anger(), 0, 1) * 0.0016; }      // a second
+
   // THE STREET'S ANGER IS THE COUNTRY'S (city/politics.js): the groups'
   // loyalty after every act and order, and the movement the angriest of
   // them has organised. Only a bombing on your watch is felt here first.
@@ -2792,7 +2862,7 @@
     if (PROT.micGroup && PROT.micGroup.parent) PROT.micGroup.parent.remove(PROT.micGroup);
     PROT.micGroup = null; PROT.micAt = null;
     if (PROT.captain) { dropBody(PROT.captain, nowFlag); PROT.captain = null; }
-    for (let i = 0; i < PROT.cruisers.length; i++) dropCar(PROT.cruisers[i]);
+    for (let i = 0; i < PROT.cruisers.length; i++) dropCar(PROT.cruisers[i], nowFlag);
     PROT.cruisers.length = 0;
     PROT.lineAdv = false; PROT.lineFiring = false; PROT.speech = null;
   }
@@ -2801,7 +2871,9 @@
     const lo = CBZ.mob.lineOf(PROT.mob);
     return !!(lo && !lo.broken);
   }
-  function ensureShieldLine() {
+  // a line sent out to a crowd that has already won some of the strip forms up on what is left of it
+  function lineAt(x, z, o) { const d = PROT.mob && CBZ.mob.give ? CBZ.mob.give(PROT.mob) : 0; return { x: x - o.x * d, z: z - o.z * d }; }
+  function ensureShieldLine(n) {
     if (!PROT.active || !PROT.mob || !CBZ.mob || !CBZ.mob.line) return null;
     if (hasLiveLine()) return PROT.mobLine;
     const gp = gatePoint(), pen = PROT.pen || penPlan();
@@ -2814,10 +2886,10 @@
       if (!spawnAt) return null;          // defer until an unseen staging spot exists
     }
     PROT.mobLine = CBZ.mob.line(PROT.mob, {
-      at: { x: lx, z: lz },
+      at: lineAt(lx, lz, o),
       spawnAt: spawnAt,
       face: Math.atan2(o.x, o.z),
-      width: 18, n: 12, kind: "police", shields: true, gas: 6,
+      width: 18, n: n || 12, kind: "police", shields: true, gas: n ? 0 : 6,
       retreat: { x: gp.x - o.x * 6, z: gp.z - o.z * 6 },
     });
     return PROT.mobLine;
@@ -2844,7 +2916,7 @@
         const z1 = base.z + o.z * (9 + Math.abs(lat) * 0.4) + t.z * lat;
         try { CBZ.mob.lob(x0, y0, z0, x1, z1, "gas"); } catch (e) {}
       }
-      ORD.gategas = now();
+      ORD.gategas = now(); why("gas", "the tear gas at the gate", 0.45);
       if (cap) say(cap, "Gas masks on! Fire tear gas!", "#ffd6b0", 3.2);
       if (!polAct("clear-protest", null)) { shock(-1.2); scandalUp(3); }
       else { scandalUp(3); }
@@ -2872,7 +2944,8 @@
       }
       ensureShieldLine();
       PROT.lineFiring = true;
-      ORD.gatefire = now();
+      ORD.gatefire = now(); why("fire", "the shooting at the gate", 1);
+      try { CBZ.mob.provoke(PROT.mob, 0.3, 0); } catch (e) {}
       try { CBZ.mob.openFire(PROT.mob, 6.5); } catch (e) {}
       try {
         const bloodSigns = ["BLOOD ON YOUR HANDS", "MURDERER IN CHIEF", "ARREST THE PRESIDENT", "STOP KILLING US"];
@@ -3035,24 +3108,55 @@
     const o = gateOutN();
     return { gate: gp, out: o, along: { x: o.z, z: -o.x }, at: { x: gp.x + o.x * 8.2, z: gp.z + o.z * 8.2 }, face: Math.atan2(-o.x, -o.z), half: 17, barricadeD: 6.5, frontD: 8.2, officers: [] };
   }
-  function startProtest(size, force) {
+  /* THE GATE, AS THE CROWD MEETS IT: the men who are standing there now
+     (protection.js counts bodies on their feet at their posts, and only
+     those), asked at most twice a second. */
+  function gateMen() {
+    const T = CBZ.now || 0;
+    if (!PROT.gate || T - PROT.gateT > 500 || T < PROT.gateT) {
+      PROT.gateT = T;
+      let g0 = null;
+      const Pr = CBZ.protection;
+      if (Pr && Pr.gateDefenseCount) { try { g0 = Pr.gateDefenseCount(); } catch (e) { g0 = null; } }
+      const G = g0 && Array.isArray(g0.guards) ? g0.guards.filter(function (q) { return q && !q.dead && !(q.ko > 0); }) : [];
+      if (PROT.captain && !PROT.captain.dead && !(PROT.captain.ko > 0)) G.push(PROT.captain);
+      PROT.gate = { on: (g0 ? (g0.onPost != null ? g0.onPost : g0.alive) | 0 : 4), total: g0 ? g0.total | 0 : 4, men: G };
+    }
+    return PROT.gate;
+  }
+  function gateBar() {
+    const gp = gatePoint(), o = gateOutN();
+    // the opening they would come in by: the 12 m vehicle lane, whose boom and bollards stop a car and nobody else
+    const s = site(), G = s && s.security ? s.security.gate : null, V = G && G.vehicle;
+    const mid = V ? { x: (V.minX + V.maxX) / 2, z: gp.z } : gp, half = V ? (V.maxX - V.minX) / 2 : 6;
+    return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, gap: { x: mid.x, z: mid.z, out: o, half: half } };
+  }
+  /* o.here: they were standing there before the picture came up (a term that
+     opens on a crowd). Otherwise they come: a few dozen first, the rest over
+     two to four minutes, and calm: what they feel when they get here is that
+     something has to be said (city/mob.js). */
+  function startProtest(size, force, o) {
+    o = o || {};
     const gp = gatePoint(); if (!gp) return false;
     const pen = penUse("protest", true) || penPlan();
     if (!pen) return false;
     const a = anger();
+    const R = o.why || whyNow();
     PROT.active = true;
     PROT.anger = a;
+    PROT.why = R;
+    PROT.told = {};
     PROT.breached = false;
     PROT.overrun = false;
     PROT.overrunT = 0;
     PROT.stormers = [];
-    PROT.escalated = false;
     PROT.stormRefillT = 0;
+    PROT.dead = 0; PROT.furyT = 0; PROT.tempT = 0; PROT.racks = 0; PROT.gate = null;
     PROT.size = clamp(Math.round(size != null ? size : 6 + a * 14), 4, 22);
     PROT.pen = pen;
     PROT.at = { x: pen.at.x, z: pen.at.z };          // the pen's front row: the public side of the racks
     PROT.startT = now();
-    PROT.until = now() + pace(size != null ? 1.6 : 1.0 + 0.6 * h01(Math.floor(now()), PROT.size, 0x5c1));
+    PROT.until = now() + pace(2.4 + 1.4 * h01(Math.floor(now()), PROT.size, 0x5c1));
     PROT.slogans = slogansNow();
     PROT.slots = null;
     PROT.chantT = 3;
@@ -3064,8 +3168,9 @@
     // the country is furious — dressed by the groups that are angry, the
     // nearest of them ordinary people you can walk up to.
     PROT.mob = null;
+    const words = R ? " over " + R.what : "";
     if (CBZ.mob && CBZ.mob.form) {
-      const souls = Math.round(1500 + a * 22000 + a * a * 40000 + (size != null ? size * 400 : 0));
+      const a1 = clamp(a, 0, 1), souls = Math.round(1500 + a1 * 22000 + a1 * a1 * 40000 + (size != null ? size * 400 : 0));
       let G = null;
       const A = CBZ.address;
       if (A && A.groups) { try { G = A.groups().filter(function (q) { return q.loyalty < 45; }).map(function (q) { return { id: q.id, name: q.name, share: q.share, color: q.color, cap: 0.2, shirt: 0.35 }; }); } catch (e) { G = null; } }
@@ -3073,11 +3178,13 @@
       PROT.mob = CBZ.mob.form({
         at: { x: pen.at.x, z: pen.at.z }, face: pen.face, size: souls, side: "opposition", kind: "protest", place: "the Mansion", hold: true, quiet: true,
         slogans: PROT.slogans, chants: PROT.slogans.map(chantOf),
-        groups: G && G.length ? G : null, violent: 0.04 + a * 0.18, anger: a, width: 34, aspect: 1.35,
+        groups: G && G.length ? G : null, violent: 0.04 + clamp(a, 0, 1) * 0.18, width: 34, aspect: 1.35,
+        anger: 0.2 + clamp(a, 0, 1) * 0.12, temper: { top: boils(), rise: boilsAt() }, bar: gateBar(),
+        arrive: o.here ? null : { secs: 130 + clamp(a, 0, 1) * 90, first: 40 },
       });
     }
-    emit("protest", { phase: "start", size: PROT.mob ? PROT.souls : PROT.size, at: { x: PROT.at.x, z: PROT.at.z }, group: PROT.group, groupName: PROT.group ? angriest.name : null });
-    news((PROT.mob ? PROT.souls >= 10000 : PROT.size >= 14) ? "A large crowd of protesters fills the road outside the Executive Mansion." : "Protesters gather outside the Executive Mansion gate.");
+    emit("protest", { phase: "start", size: PROT.mob ? PROT.souls : PROT.size, at: { x: PROT.at.x, z: PROT.at.z }, why: R ? R.key : null, what: R ? R.what : null, group: PROT.group, groupName: PROT.group ? angriest.name : null });
+    news(o.here ? "A large crowd of protesters fills the road outside the Executive Mansion" + words + "." : "Protesters gather at the Executive Mansion gate" + words + ".");
     buildGateCommand(pen);
     fillProtest(force);
     return true;
@@ -3127,7 +3234,7 @@
           spawnAt = entryFor(lx, lz, false);
           if (!spawnAt) return;
         }
-        PROT.mobLine = CBZ.mob.line(PROT.mob, { at: { x: lx, z: lz }, spawnAt: spawnAt, face: Math.atan2(o.x, o.z), width: 16, n: 10, kind: LW.soldiers ? "army" : "police", gas: 2, retreat: { x: gp.x - o.x * 6, z: gp.z - o.z * 6 } });
+        PROT.mobLine = CBZ.mob.line(PROT.mob, { at: lineAt(lx, lz, o), spawnAt: spawnAt, face: Math.atan2(o.x, o.z), width: 16, n: 10, kind: LW.soldiers ? "army" : "police", gas: 2, retreat: { x: gp.x - o.x * 6, z: gp.z - o.z * 6 } });
       }
       return;
     }
@@ -3184,7 +3291,8 @@
       if (sp) { sp._stormer = false; sp._order = null; sp.huntPlayer = 0; sp._boardRun = false; }
     }
     PROT.stormers.length = 0;
-    PROT.overrun = false; PROT.overrunT = 0; PROT.escalated = false; PROT.stormRefillT = 0;
+    PROT.overrun = false; PROT.overrunT = 0; PROT.stormRefillT = 0; PROT.endedAt = now();
+    if (CBZ.protection && CBZ.protection.giveGround) { try { CBZ.protection.giveGround(0); } catch (e) {} }
     if (CBZ.protection && CBZ.protection.setGateOverrun) { try { CBZ.protection.setGateOverrun(false); } catch (e) {} }
     if (PROT.mob && CBZ.mob) { CBZ.mob.disperse(PROT.mob, flee); PROT.mob = null; PROT.mobLine = null; }
     // home is AWAY from the gate: the flee point is on the gate side of them
@@ -3438,38 +3546,104 @@
     });
     return words.join(" ") + "!";
   }
+  // THE MAN AT THE GATE, to his President: in person when he is standing
+  // there, on the radio otherwise. Each thing once a crowd.
+  function gateSays(key, line) {
+    if (PROT.told[key] || !playerPres()) return;
+    PROT.told[key] = true;
+    const c = PROT.captain, P = playerPos();
+    if (c && !c.dead && P && distXZ(P, c.pos.x, c.pos.z) < 26 && Math.abs((P.y || 0) - (c.pos.y || 0)) < 3) { say(c, line, "#cfe0ff", 3.6); return; }
+    if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 4 }); } catch (e) {} }
+  }
+  // THE RACKS GO OVER as the ground behind them is lost, from the middle out
+  function racksGo(lost) {
+    const PU = CBZ.pushables, pen = PROT.pen;
+    if (!PU || !PU.tip || !pen || !PEN.recs.length) return;
+    const gp = gatePoint(), reach = lost * 7;
+    for (let i = 0; i < PEN.recs.length; i++) {
+      const r = PEN.recs[i];
+      if (!r || r._over || Math.abs((r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z) > reach) continue;
+      r._over = true; PROT.racks++;
+      try { PU.tip(r, -pen.out.x, -pen.out.z); } catch (e) {}
+      if (CBZ.sfxAt) { try { CBZ.sfxAt("metal", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
+      return;                                             // one at a time: you see each of them go
+    }
+  }
+  function tickCrowd(ms, T, dt) {
+    const M = CBZ.mob, id = PROT.mob;
+    // what they are heading for: the country's anger and the weight of the reason, read once a second
+    PROT.tempT -= dt;
+    if (PROT.tempT <= 0) {
+      PROT.tempT = 1;
+      M.temper(id, { top: boils(), rise: boilsAt() });
+      const R = whyNow();
+      if (R && PROT.why && R.key !== PROT.why.key && R.key !== "crisis") {
+        // something new has happened while they stood here: it is on the boards within the minute
+        PROT.why = R; PROT.slogans = slogansNow();
+        M.setSlogans(id, PROT.slogans, PROT.slogans.map(chantOf));
+        news("The crowd outside the Executive Mansion grows angrier over " + R.what + ".");
+      }
+      if (!PROT.why) PROT.why = R;
+      // the dead among them who were killed by his people, or by him (somebody
+      // run over by a car on the way here is a sad thing, not a reason)
+      const dead = ms.slain | 0;
+      if (dead > PROT.dead) {
+        const n = dead - PROT.dead; PROT.dead = dead; ORD.gatedead = T;
+        why("dead", dead === 1 ? "a death at the gate" : "the dead at the gate", clamp(0.45 + dead * 0.08, 0, 1));
+        M.provoke(id, Math.min(0.2, n * 0.05), 0);
+      }
+    }
+    const what = PROT.why ? PROT.why.what : "you", lost = M.ground(id);
+    PROT.souls = ms.size;
+    for (const n of [1500, 20000]) if (ms.size >= n && ms.total > n && !PROT.told["n" + n] && ms.total !== ms.size) {
+      PROT.told["n" + n] = true;
+      news(n === 1500 ? "Thousands at the Executive Mansion gate over " + what + "." : "Tens of thousands fill the avenue outside the Executive Mansion.");
+    }
+    if (ms.stage === "rally" || ms.stage === "confront") {
+      if (ms.mood === "angry" || ms.mood === "furious") {
+        gateSays("angry", "Gate here, sir. They're up against the racks and throwing things. It's about " + what + ".");
+        if (!PROT.told.newsAngry) { PROT.told.newsAngry = true; news("Bottles thrown at officers outside the Executive Mansion."); }
+      } else if (PROT.told.angry && ms.mood === "calm") gateSays("ease", "It's going out of them, sir. They're stepping back from the racks.");
+      if (ms.mood === "furious") {
+        PROT.furyT += dt;
+        gateSays("furious", "Sir, they've stopped listening. If they come at us, " + gateMen().on + " men won't hold them long.");
+        // nobody has given an order: he looks after his own men
+        if (PROT.furyT > 14 && !hasLiveLine() && !PROT.told.shields) {
+          if (ensureShieldLine(8)) { PROT.told.shields = true; gateSays("bringing", "I'm bringing up the shields I have."); }
+        }
+      } else PROT.furyT = Math.max(0, PROT.furyT - dt);
+      if (ms.stage === "confront") {
+        if (!PROT.told.pushNews) { PROT.told.pushNews = true; news("The crowd is pushing at the barriers outside the Executive Mansion."); }
+        gateSays("push", "They're on the racks! They're pushing!");
+        if (ms.give > 2.8) gateSays("losing", "We're going back! I need more men on this gate, now!");
+      }
+    }
+    if (lost > 0.3) racksGo(lost);
+    if (CBZ.perimeter && CBZ.perimeter.yieldPen) CBZ.perimeter.yieldPen("execmansion", lost);
+    if (CBZ.protection && CBZ.protection.giveGround) CBZ.protection.giveGround(lost);
+    if (!PROT.breached && ms.stage === "breach") breachGate();
+  }
   function tickProtest(dt) {
-    const T = now();
+    const T = now(), C = current();
+    // a new President starts with nobody dead at his gate and one open controversy
+    const who = C.kind === "vacant" ? null : C.kind + ":" + (C.sid || C.name || "");
+    if (who !== PROT.pres) {
+      const was = PROT.pres; PROT.pres = who; PROT.tookT = T;
+      if (was) WHY.length = 0;
+      CRIS.id = null; CRIS.how = null; PROT.endedAt = null;
+    }
     if (PROT.active) {
-      if (T >= PROT.until || current().kind === "vacant") { endProtest("end"); return; }
+      if (C.kind === "vacant") { endProtest("end"); return; }
       haltTrafficAtProtest();
       // a curfew at night clears the street
       if (curfewLive() && isNight() && policeLineWanted().want) { endProtest("dispersed"); return; }
+      const ms = PROT.mob && CBZ.mob ? CBZ.mob.get(PROT.mob) : null;
+      if (PROT.mob && !ms) { PROT.mob = null; endProtest("end"); return; }
+      // people go home when they have said it. Angry people do not look at the time
+      if (T >= PROT.until && !(ms && (ms.mood === "angry" || ms.mood === "furious") && !PROT.breached)) { endProtest("end"); return; }
+      if (isNight() && ms && !PROT.breached && ms.mood !== "furious") { endProtest("end"); return; }      // it is late, and they are not that angry
       fillProtest(false);
-      if (PROT.mob) {
-        const ms = CBZ.mob && CBZ.mob.get ? CBZ.mob.get(PROT.mob) : null;
-        const st = ms ? ms.stage : (CBZ.mob ? CBZ.mob.stage(PROT.mob) : null);
-        if (!st) { PROT.mob = null; endProtest("end"); return; }
-        const mAnger = ms ? ms.anger : PROT.anger;
-        const mPress = ms ? ms.pressure : 0;
-        const provoked = !!(PROT.lineFiring || recentGateForce() || (ATTACK.t != null && T - ATTACK.t < pace(1.0)));
-        if (!PROT.escalated && !PROT.breached && (mAnger >= 0.62 || mPress >= 0.35 || provoked)) {
-          PROT.escalated = true;
-          if (CBZ.mob.confront) { try { CBZ.mob.confront(PROT.mob); } catch (e) {} }
-        }
-        if (!PROT.breached) {
-          let overrunByDef = false;
-          if (PROT.escalated || st === "confront") {
-            const gd = CBZ.protection && CBZ.protection.gateDefenseCount ? CBZ.protection.gateDefenseCount() : null;
-            const lineThin = !PROT.mobLine || !ms || !ms.line || ms.line.broken || (ms.line.officers | 0) <= 2;
-            const gp = gatePoint();
-            const nearGate = gp && distXZ(playerPos(), gp.x, gp.z) < 140;
-            if (gd && (gd.total > 0 || nearGate) && (gd.alive | 0) <= 2 && lineThin) overrunByDef = true;
-          }
-          if (st === "breach" || overrunByDef) breachGate();
-        }
-        return;                                                     // the crowd chants for itself
-      }
+      if (ms) { tickCrowd(ms, T, dt); return; }            // the crowd chants for itself
       PROT.chantT -= dt;
       if (PROT.chantT <= 0 && PROT.members.length) {
         PROT.chantT = 5 + Math.random() * 3;
@@ -3483,9 +3657,16 @@
     // does one form?
     if (T - PROT.lastEval < sec(2)) return;
     PROT.lastEval = T;
-    if (T < PROT.cooldownUntil || current().kind === "vacant") return;
-    const a = anger();
-    if (a >= 0.3 && clockHour(T) > 7 && clockHour(T) < 22) startProtest(null, false);
+    if (T < PROT.cooldownUntil || C.kind === "vacant") return;
+    const a = anger(), h = clockHour(T);
+    if (a < 0.3 || h <= 7 || h >= 22) return;
+    const R = whyNow(), first = PROT.endedAt == null;
+    if (!R) return;                                        // nobody comes about nothing
+    // they came, they were heard or they were not: the same people do not come
+    // back for the same thing the same hour, unless the country is past patience
+    const fresh = R.t != null && (first || R.t > PROT.endedAt - pace(0.4));
+    if (!first && !fresh && a < 0.6 && T - PROT.endedAt < pace(3)) return;
+    startProtest(null, false, { why: R, here: first && T - PROT.tookT < sec(12) });
   }
 
   // ============================================================
@@ -3562,10 +3743,13 @@
     c.ai = false; c.v = 0; c.baseV = 0; c.road = null; c.parked = true; c._presPublic = true;
     return c;
   }
-  function dropCar(c) {
+  // a patrol car that is done here stands where it is until you could not see it go
+  const LEFT = [];
+  function dropCar(c, now) {
     if (!c) return;
     const P = CBZ.player;
     if (c.stolen || c.wrecked || c.dead || (P && P._vehicle === c)) return;       // it is somebody's now
+    if (!now && c.pos && !spawnSafe(c.pos.x, c.pos.z, false)) { if (LEFT.indexOf(c) < 0) LEFT.push(c); return; }
     const L = CBZ.cityCars; if (L) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
     if (c.group && c.group.parent) c.group.parent.remove(c.group);
   }
@@ -3613,7 +3797,7 @@
   function dropItem(it, now) {
     if (it.group && it.group.parent) it.group.parent.remove(it.group);
     for (let i = 0; i < it.bodies.length; i++) dropBody(it.bodies[i], now);
-    for (let i = 0; i < (it.cars || []).length; i++) dropCar(it.cars[i]);
+    for (let i = 0; i < (it.cars || []).length; i++) dropCar(it.cars[i], now);
     for (let i = 0; i < (it.cols || []).length; i++) uncol(it.cols[i]);
     if (it.cols && it.cols.length) dirtyCols();
     it.bodies = []; it.cars = []; it.cols = [];
@@ -3716,6 +3900,7 @@
     CONS.t -= dt;
     if (CONS.t > 0) return;
     CONS.t = 3;
+    for (let i = LEFT.length - 1; i >= 0; i--) dropCar(LEFT.splice(i, 1)[0]);
     const P = playerPos();
     const Pl = CBZ.player;
     const want = {};
@@ -3810,8 +3995,10 @@
       if (sp) { sp._stormer = false; sp._order = null; sp.huntPlayer = 0; sp._boardRun = false; }
     }
     PROT.stormers.length = 0;
-    PROT.active = false; PROT.pen = null; PROT.breached = false; PROT.overrun = false; PROT.overrunT = 0; PROT.escalated = false; PROT.stormRefillT = 0;
+    PROT.active = false; PROT.pen = null; PROT.breached = false; PROT.overrun = false; PROT.overrunT = 0; PROT.stormRefillT = 0; PROT.endedAt = null; PROT.pres = null;
+    WHY.length = 0; CRIS.id = null; CRIS.how = null;
     if (CBZ.protection && CBZ.protection.setGateOverrun) { try { CBZ.protection.setGateOverrun(false); } catch (e) {} }
+    if (CBZ.protection && CBZ.protection.giveGround) { try { CBZ.protection.giveGround(0); } catch (e) {} }
     penReset();
     for (let i = 0; i < CONS.items.length; i++) dropItem(CONS.items[i], true);
     CONS.items.length = 0;
@@ -3934,23 +4121,25 @@
     },
     // a crowd at the gate now, for a reason another file owns (the President
     // game's own unrest, city/president_game.js); the cooldown still holds
-    protest: function (size) {
+    protest: function (size, what) {
       if (PROT.active || (PROT.cooldownUntil != null && now() < PROT.cooldownUntil)) return false;
-      return startProtest(size != null ? size : null, true);
+      return startProtest(size != null ? size : null, true, what ? { why: { key: "game", what: what, w: 0.4, t: now() } } : null);
     },
+    // what the street holds against him, heaviest first: [{key, what, w}]
+    why: function () { const T = now(); return WHY.map(function (q) { return { key: q.key, what: q.what, w: +weighs(q, T).toFixed(2) }; }).filter(function (q) { return q.w > 0; }).sort(function (a, b) { return b.w - a.w; }); },
+    because: function (key, what, w) { return !!why(key, what, w); },
     _protestNow: function (size) {
       if (PROT.active) endProtest("end");
       PROT.cooldownUntil = -1;
-      return startProtest(size != null ? size : 14, true);
+      return startProtest(size != null ? size : 14, true, { here: true });
     },
     _stormGate: function () {
       if (!site()) return false;
       if (!PROT.active) {
         PROT.cooldownUntil = -1;
-        startProtest(14, true);
+        startProtest(14, true, { here: true });
       }
       if (!PROT.active) return false;
-      PROT.escalated = true;
       if (PROT.mob && CBZ.mob) {
         try { if (CBZ.mob.setAnger) CBZ.mob.setAnger(PROT.mob, Math.max(0.85, PROT.anger || 0.85)); } catch (e) {}
         try { if (CBZ.mob.confront) CBZ.mob.confront(PROT.mob); } catch (e) {}

@@ -95,11 +95,17 @@
   // half of what it costs a noticing one (CBZ.nightTrack, systems/nightsight.js:
   // 1 by day and in every other game): run into an unlit field and a man on
   // your heels loses you at 30 m instead of 60, unless he has a torch on you.
-  const _look = { range: 60, fovHalf: Math.PI, eyeY: 1.4, targetY: 1.4, light: function (o, x, z) { return CBZ.nightTrack ? CBZ.nightTrack(o, x, z) : 1; } };
+  const _hot = { range: 60, fovHalf: Math.PI, eyeY: 1.4, targetY: 1.4, light: function (o, x, z) { return CBZ.nightTrack ? CBZ.nightTrack(o, x, z) : 1; } };
+  // A MAN WHO SEARCHES HAS HIS EYES, NOTHING ELSE: the cone he looks through
+  // (his archetype's) and the light there is on you (systems/nightsight.js),
+  // so standing still in the dark, behind him or behind something works.
+  const _seek = { range: 60, eyeY: 1.4, targetY: 1.4 };
+  function hasEyes() { const B = CBZ.brain; return !!(B && B.perception && B.perception.sees); }
   const _pt = { x: 0, y: 0, z: 0 };
   function losClear(actor, tx, tz, range, opts) {
     const B = CBZ.brain;
-    if (B && B.perception && B.perception.sees) {
+    if (hasEyes()) {
+      const _look = actor.searchT > 0 ? _seek : _hot;
       _look.range = range;
       _look.targetY = opts.targetY != null ? opts.targetY - (opts.target && opts.target.pos ? (opts.target.pos.y || 0) : 0) : 1.4;
       let r;
@@ -140,7 +146,9 @@
         actor._losClear = CBZ.clearLineOfFire(ax, (actor.pos.y || 0) + 1.4, az, tx, ty, tz);
       }
     }
-    const sees = dist < range && (actor._losClear || !!opts.painted || dist < 4);
+    // (within 4 m a man on your heels knows you are there; one who is only
+    // searching does not know it through a wall)
+    const sees = dist < range && (actor._losClear || !!opts.painted || (dist < 4 && !(actor.searchT > 0 && hasEyes())));
     actor.sees = sees;
     let justLost = false;
     if (sees) {
@@ -166,9 +174,31 @@
     const dur = opts.dur != null ? opts.dur : (6 + rng() * 4);
     actor.searchT = dur;
     actor.searchGoal = { x: last.x, z: last.z };
-    actor._sweepGoal = null;
+    actor._sweepGoal = null; actor._sweepAt = null;
     return true;
   };
+  // HE GIVES UP. A search used to end and start again on the next frame,
+  // because his rage never ended: nobody ever stopped looking for you. When
+  // the time is up he lets go, and says so (one of them, over his own head).
+  // Not here: an officer (police.js stands him down by the stars), a man under
+  // an order or sent for the player's life, a man a story sent to fight to the
+  // end (coup.js, agency.js and cinematics.js raise his aggr to 0.95; the
+  // hitman missions keep _hm on him), and any game but the city.
+  const GAVE_UP = ["Gone.", "Nobody here.", "I got nothing.", "Not here."];
+  let _saidAt = -1e9;
+  function giveUp(actor) {
+    const g = CBZ.game;
+    if (!g || g.mode !== "city" || actor.dead) return;
+    const t = nowS();
+    if (CBZ.citySay && t - _saidAt > 5) {
+      _saidAt = t;
+      const n = String(actor.name || ""), k = (n.length * 7 + (n.charCodeAt(0) || 0)) % GAVE_UP.length;
+      try { CBZ.citySay(actor, GAVE_UP[k], null, 1.8); } catch (e) {}
+    }
+    if (actor.kind === "cop" || actor._stormer || actor.huntPlayer > 0 || (actor._order && actor._order.kind) || (actor.aggr || 0) >= 0.95 || actor._hm) return;
+    if (actor.rage) { actor.rage = null; actor.lostT = 0; if (actor.state === "fight") actor.state = "walk"; }
+  }
+  function nowS() { return (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000; }
   // returns the next {x,z} to walk toward, or null when the search just ended
   // (caller should then clear its own target/giveUp state for this actor).
   CBZ.aiTactics.searchTick = function (actor, dt, opts) {
@@ -181,20 +211,28 @@
     const sdx = sg.x - actor.pos.x, sdz = sg.z - actor.pos.z, sd = Math.hypot(sdx, sdz);
     const reachR = opts.reachR != null ? opts.reachR : 3;
     let goalDx = sdx, goalDz = sdz;
-    if (sd < reachR) {
-      // reached the last-known — pick a new nearby sweep point (wander, hoping
-      // to re-spot), re-rolled once the previous sweep point is reached too.
-      if (!actor._sweepGoal || Math.hypot(actor.pos.x - actor._sweepGoal.x, actor.pos.z - actor._sweepGoal.z) < 2.5) {
-        const ang = rng() * 6.28;
+    // ONCE HE HAS BEEN THERE HE SWEEPS. This asked "is he within reachR of the
+    // place" again on every step, so the first step away sent him back: nobody
+    // searched further than 3.1 m (tools/search-sweep-check.mjs).
+    if (sd < reachR) actor._sweepAt = sg;
+    const sweeping = actor._sweepAt === sg;
+    if (sweeping) {
+      // a new sweep point (wander, hoping to re-spot), re-rolled once the last
+      // one is reached, or once he gets no nearer to it (a wall is in the way)
+      const k = actor._sweepGoal, kd = k ? Math.hypot(actor.pos.x - k.x, actor.pos.z - k.z) : 0;
+      if (k) { if (kd < k.best - 0.3) { k.best = kd; k.stall = 0; } else k.stall += dt || 0; }
+      if (!k || kd < 2.5 || k.stall > 1.5) {
+        // stopped by a wall: the next place is on the other side of him
+        const ang = k && kd >= 2.5 ? Math.atan2(sg.z - k.z, sg.x - k.x) + (rng() - 0.5) * 2 : rng() * 6.28;
         const radMin = opts.sweepRadMin != null ? opts.sweepRadMin : 6;
         const radMax = opts.sweepRadMax != null ? opts.sweepRadMax : 16;
         const rad = radMin + rng() * (radMax - radMin);
-        actor._sweepGoal = { x: sg.x + Math.cos(ang) * rad, z: sg.z + Math.sin(ang) * rad };
+        actor._sweepGoal = { x: sg.x + Math.cos(ang) * rad, z: sg.z + Math.sin(ang) * rad, best: Infinity, stall: 0 };
       }
       goalDx = actor._sweepGoal.x - actor.pos.x; goalDz = actor._sweepGoal.z - actor.pos.z;
     }
-    if (actor.searchT <= 0) { actor.searchGoal = null; actor._sweepGoal = null; return null; }
-    return { x: goalDx, z: goalDz, sweeping: sd < reachR };
+    if (actor.searchT <= 0) { actor.searchGoal = null; actor._sweepGoal = null; actor._sweepAt = null; giveUp(actor); return null; }
+    return { x: goalDx, z: goalDz, sweeping: sweeping };
   };
 
   // ============================================================
@@ -365,7 +403,9 @@
         canBreach: !!actor.armed, canRouteDoors: true, rng: rng,
       });
       if (!goal) {
-        if (los.justLost) CBZ.aiTactics.searchStart(actor, { x: actor.lkx, z: actor.lkz }, opts.search);
+        // (once: justLost stays true while he is lost, and arming it again on
+        // every frame meant the time never ran out)
+        if (los.justLost && !(actor.searchT > 0)) CBZ.aiTactics.searchStart(actor, { x: actor.lkx, z: actor.lkz }, opts.search);
         goal = CBZ.aiTactics.searchTick(actor, dt, opts.search);
       }
       if (!goal) goal = CBZ.aiTactics.blindFlank(actor, dx, dz, dist, dt, opts.blind);

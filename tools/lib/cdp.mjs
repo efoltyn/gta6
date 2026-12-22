@@ -50,7 +50,7 @@ function socket(wsUrl, sink) {
         `${((d.exception && d.exception.description) || d.text || "").split("\n")[0]}`.slice(0, 300));
     } else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
       sink.errors.push("console.error: " + m.params.args
-        .map((a) => a.value || a.description || "").join(" ").slice(0, 300));
+        .map((a) => a.value || a.description || "").join(" ").replace(/\?v=[^:)\s]*/g, "").slice(0, 1500));   // the whole trail: at 300 it stopped inside three.js
     } else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") {
       const e = m.params.entry;
       // A 404 for a script we deliberately dropped is the single most useful

@@ -536,6 +536,14 @@
     across(F.z1, F.z1 - d * W, (x) => T1(x) - 0.028, (x) => T1(x) - 0.032, WHITE, [0, 1, 0]);
     across(F.z1 - d * W, F.z1 - d * W, (x) => T1(x) - 0.032, (x) => T1(x) - 0.085, WHITE, [0, 0, -d]);
     if (boot) return;
+    // what the floor is made of: the two chassis legs the nose hangs on, the cross-member under the engine, the anti-roll bar across in front of it
+    { let w = 9, f = -9; sec.forEach((S, i) => { if (Z[i] > lo + 0.05 && Z[i] < hi - 0.05) { w = Math.min(w, S[4][0]); f = Math.max(f, S[5][1]); } });
+      const xi = w - 0.115, za = lo + 0.03, zb = hi - 0.05, zc = clamp(F.axle, lo + 0.2, hi - 0.35);
+      if (xi > 0.18 && zb - za > 0.45) {
+        [1, -1].forEach((s) => K.box("T", 0xc4c4c4, Math.min(s * xi, s * (xi + 0.085)), Math.max(s * xi, s * (xi + 0.085)), f + 0.004, f + 0.075, za, zb, PHONE ? 0 : 0.01));
+        K.box("M", 0x6d7176, -xi, xi, f + 0.004, f + 0.05, zc - 0.07, zc + 0.07, 0);
+        const zr = zc + d * 0.30; if (zr > lo + 0.1 && zr < hi - 0.12) K.cyl("M", 0x74787d, [-xi - 0.04, f + 0.095, zr], [xi + 0.04, f + 0.095, zr], 0.013, 0.013, PHONE ? 5 : 8, 0);
+      } }
     // strut towers on the wheel wells: a domed top, its bolts
     const zt = clamp(F.axle, lo + 0.12, hi - 0.3), sy = F.shelf(zt);
     if (sy > 0) [1, -1].forEach(function (s) {
@@ -622,7 +630,8 @@
     K.stain = false;
   }
 
-  function buildBay(F, kind, st) {
+  // `out`: the engine is not in it (the chop shop has it on a stand): its mounts, its hoses and a hole
+  function buildBay(F, kind, st, away) {
     const K = new Kit(), d = F.dir, boot = kind === "boot";
     const lo = Math.min(F.zw, F.ze), hi = Math.max(F.zw, F.ze);
     const topQ = F.q.top, CLR = 0.062;
@@ -709,11 +718,13 @@
     }
     const yb = yT - Z.H * k, xc = E.across ? clamp(-0.05, -(XA - wid * k / 2), XA - wid * k / 2) : 0;
     // across: the belts face the right wing, the gearbox the left (offside left out of the light)
-    K.push(xc, yb, zc, E.across ? -Math.PI / 2 : E.tail ? Math.PI : 0, k);
-    K.push(-Z.cx, 0, -Z.cz);
-    E.draw(K, st, o);
-    K.pop(); K.pop();
-    note("engine", xc, yT, zc, wid * k / 2, Math.max(yF, yb), len * k / 2);
+    if (!away) {
+      K.push(xc, yb, zc, E.across ? -Math.PI / 2 : E.tail ? Math.PI : 0, k);
+      K.push(-Z.cx, 0, -Z.cz);
+      E.draw(K, st, o);
+      K.pop(); K.pop();
+      note("engine", xc, yT, zc, wid * k / 2, Math.max(yF, yb), len * k / 2);
+    }
     out.at = [xc, yT - 0.12, zc]; out.k = k;
     // its mounts, out to the wings (or down to the frame rails of a tractor)
     [1, -1].forEach(function (s) {
@@ -721,7 +732,7 @@
       K.box("M", 0x26282b, Math.min(xi, xo), Math.max(xi, xo), F.rail ? 0.80 : y, F.rail ? 0.86 : y + 0.05, z - 0.05, z + 0.05, 0.01);
       K.cyl("D", RUB, [xo * 0.86, F.rail ? 0.86 : y + 0.05, z], [xo * 0.86, (F.rail ? 0.86 : y + 0.05) + 0.03, z], 0.032, 0.03, 8, 2);
     });
-    if (st >= 1 && st < 3) drawMess(K, F, st, { x: xc, z: zc });
+    if (st >= 1 && st < 3 && !away) drawMess(K, F, st, { x: xc, z: zc });
     const eng = { x0: xc - wid * k / 2, x1: xc + wid * k / 2, top: yT, z0: zc - len * k / 2, z1: zc + len * k / 2, front: zc + d * len * k / 2, rear: zc - d * len * k / 2 };
 
     if (front) {
@@ -864,11 +875,11 @@
 
   // ---- the caches: per body, engine and state; the ones nobody has open go first
   const bays = new Map(), unders = new Map(), BAY_CACHE = 10;
-  function bayOf(F, kind, st) {
-    const key = F.key + "|" + kind + "|" + st;
+  function bayOf(F, kind, st, away) {
+    const key = F.key + "|" + kind + "|" + st + (away ? "|away" : "");
     let b = bays.get(key);
     if (b) { bays.delete(key); bays.set(key, b); return b; }
-    b = buildBay(F, kind, st); b.key = key; b.uses = 0;
+    b = buildBay(F, kind, st, away); b.key = key; b.uses = 0;
     bays.set(key, b);
     if (bays.size > BAY_CACHE) for (const q of bays) { if (bays.size <= BAY_CACHE) break; if (q[1].uses <= 0 && q[1] !== b) { for (const c in q[1].geos) { if (CBZ.carLodForget) CBZ.carLodForget(q[1].geos[c]); q[1].geos[c].dispose(); } bays.delete(q[0]); } }
     return b;
@@ -1113,7 +1124,8 @@
     for (const m of list) {
       const src = m.geometry._carLodSrc || m.geometry, rec = recOf(m), ud = m.userData;
       _rel.multiplyMatrices(_inv, m.matrixWorld);
-      if (ud.goreDecal || ud.decal) { m.getWorldPosition(_v).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
+      // (a bullet hole or a splash is laid on the panel's triangles: its place is its shape's middle, not its origin)
+      if (ud.goreDecal || ud.decal) { const S = src.boundingSphere || (src.computeBoundingSphere(), src.boundingSphere); _v.copy(S.center).applyMatrix4(m.matrixWorld).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
       if (!src.boundingBox) src.computeBoundingBox();
       _box.copy(src.boundingBox).applyMatrix4(_rel);
       if (_box.max.z < F.zMin || _box.min.z > F.zMax || _box.max.y < F.q.rim(F.z1) - 0.1) continue;
@@ -1191,8 +1203,9 @@
   }
   // the bay for what the engine is now
   function setStage(H, st) {
-    if (H.stage === st) return false;
-    const B = bayOf(H.F, H.kind, st);
+    const away = !!(H.kind !== "boot" && H.car && H.car._parts && H.car._parts.motor);
+    if (H.stage === st && H.away === away) return false;
+    const B = bayOf(H.F, H.kind, st, away); H.away = away;
     dropBay(H);
     B.uses++; count.built++;
     H.stage = st; H.bayRef = B; H.bay = {};
@@ -1221,6 +1234,24 @@
     if (H.lid) { if (H.lid.parent) H.lid.parent.remove(H.lid); for (const r of H.recs) r.mesh.geometry.dispose(); }
     if (dropOnly) return;
     for (const c of H.cuts) { const g = c.mesh.geometry; if (g !== c.was) { c.mesh.geometry = c.was; if (g.dispose) g.dispose(); } if (c.rec) c.rec.base = c.wasBase; }
+  }
+  /* BY HAND: unbolted and handed over, where it is, in the world's own frame
+     (the caller stands it somewhere). The hole stays open, as after a crash. */
+  function takeLid(car) {
+    let H = get(car, "front");
+    if (!H) { if (!CBZ.carHoodPose(car, 0.2)) return null; H = get(car, "front"); }
+    if (!H || H.gone || !H.lid) return null;
+    const lid = H.lid; H.gone = true; H.hold = null; H.lid = null; H.crash = "gone";
+    lid.updateWorldMatrix(true, true); lid.matrixWorld.decompose(lid.position, lid.quaternion, lid.scale); lid.parent.remove(lid);
+    H.recs = H.recs.filter((q) => { let o = q.mesh; while (o && o !== lid) o = o.parent; return !o; });
+    return lid;
+  }
+  // the engine by itself, standing on its sump at 0
+  function motorOf(kind, st) {
+    const d = ENG_OF[kind]; if (!d) return null;
+    const K = new Kit(), g = new THREE.Group(), Z = sizeOf(kind); K.push(-Z.cx, 0, -Z.cz); ENG[d[0]].draw(K, Math.min(st || 0, 2), d[1]); K.pop();
+    for (const ch in K.ch) { const C = K.ch[ch]; if (!C.p.length) continue; if (st >= 3) for (let i = 0; i < C.c.length; i++) C.c[i] = C.c[i] * 0.14 + 0.012; const q = geoOf(C.p, C.n, C.c); q._shared = false; g.add(meshOf(q, ch === "M" ? matM() : matD(), "motor_" + ch)); }
+    g.name = "motor"; g.userData.size = { w: Z.W, h: Z.H, l: Z.L }; return g;
   }
   // torn off: the lid leaves as ONE loose panel and the hole stays open
   function loseLid(H, vx, vy, vz, spin) {
@@ -1286,12 +1317,15 @@
      open hoods and for the few cars in crashdeform's ledger, never for a whole
      car. */
   const pools = [], POOLS = 8; let poolGeo = null, poolMat = null, poolDead = false;
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "coolant-film", order: 46,           // (its picture, before the first radiator splits)
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
+    make: function () { return poolMesh() ? [CBZ.warmStandIn(poolMat, "nu")] : []; } });
   function poolMesh() {
     if (poolDead) return null;
     if (!poolMat) {
       try {
         // water on tarmac: you see the road through it, darker, a breath of green, and a wet edge that thins to nothing
-        const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d");
+        const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d", { willReadFrequently: true });
         const edge = (k, seed) => { x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = (92 + Math.sin(a * 2 + seed) * 10 + Math.sin(a * 5 + seed * 2.1) * 9 + Math.sin(a * 11 + seed * 3.7) * 5 + Math.sin(a * 23 + seed) * 2.5) * k; const X = S / 2 + Math.cos(a) * r, Y = S / 2 + Math.sin(a) * r; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); } x.closePath(); };
         for (let i = 0; i < 9; i++) { edge(1.16 - i * 0.035, 1.3); x.fillStyle = "rgba(16,46,14,0.052)"; x.fill(); }                    // many thin coats: the edge feathers
         edge(0.80, 1.3); x.strokeStyle = "rgba(60,120,44,0.10)"; x.lineWidth = 5; x.stroke();
@@ -1331,12 +1365,12 @@
   function leak(car, dt, near) {
     const L = car._engLeak || (car._engLeak = { t: 0, water: 1, pool: null, oil: 0 });
     const k = kindOf(car); if (!k || car._husk) return;
-    const hp = hpOf(car); if (hp >= 85) { L.water = 1; L.pool = null; return; }
+    const hp = hpOf(car), P = car._parts, W = car._fluid; if (hp >= 85 && !(P && P.cool)) { L.water = 1; L.pool = null; return; }
     const F = frameFor(car, "front"), root = rootOf(car); if (!F || !root || !near) return;
     const slow = Math.abs(car.v || 0) < 1.2;
     L.t -= dt; if (L.t > 0) { if (L.pool && slow && L.pool.r < L.pool.max * 0.995) grow(L.pool, dt); return; }
     if (L.water <= 0) { L.t = 1; return; }
-    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); L.water -= 0.0032;                       // about two minutes of water
+    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); if (W && P && P.cool) L.water = W.water / 7; else L.water -= 0.0032;   // a holed one is counted by city/carfluids.js, which cooks the engine when it is gone; else about two minutes
     _at.set((hash(L.water, 1, 2) - 0.5) * 0.5, F.top(0, F.z1) - 0.02, F.z1 - F.dir * 0.10);
     root.updateWorldMatrix(true, false); root.localToWorld(_at);
     if (CBZ.cityCrashSmoke) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
@@ -1344,7 +1378,7 @@
     // the drip: under the crack, always the same one while the car stands
     _at.set(0.05, 0, F.z1 - F.dir * 0.14); root.localToWorld(_at);
     if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) L.pool = newPool(_at.x, _at.z, car.pos.y);
-    if (hp <= 60 && k !== "ev" && CBZ.fuelHazards && L.oil < 1) { L.oil = 1; const e = CBZ.carEngine(car); try { CBZ.fuelHazards.spawnOilPuddle(e.at.x, e.at.z, { y: car.pos.y, radius: 0.6, startR: 0.2 }); } catch (err) {} }
+    if (hp <= 60 && k !== "ev" && CBZ.carFluids && CBZ.crashPhys && L.oil < 1) { L.oil = 1; const Q = CBZ.crashPhys.partsOf(car); Q.oil = Math.max(Q.oil, 0.25); CBZ.carFluids.add(car); }     // a block as torn as that loses its oil
   }
   function groundY(x, z, ref) {
     const A = CBZ.city && CBZ.city.arena; let g = NaN;
@@ -1371,7 +1405,7 @@
     open: openHood, close: closeHood, get: get, angle: angle, setStage: setStage, stageOf: stageOf, lose: loseLid,
     kindOf: kindOf, frameOf: frameOf, frameFor: frameFor, leak: leak, tick: tick, poolsReset: poolsReset, isRear: isRear,
     has: function (car, end) { return !!CBZ.carHoodSpec(car, end || "front"); },
-    build: buildBay, KINDS: Object.keys(ENG_OF),
+    take: takeLid, motor: motorOf, build: buildBay, KINDS: Object.keys(ENG_OF),
     audit: function () { return { opened: count.open, built: count.built, bays: bays.size, lids: unders.size, frames: frames.size, pools: pools.length }; },
   };
 })();

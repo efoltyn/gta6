@@ -385,6 +385,11 @@
     // wrap below is the same text for every faded material: key on the
     // material's own key, else on the hook it had before (two materials with
     // different hooks must never share a program)
+    // the fade itself never moves a corner (it only throws away what is wholly
+    // the other form's), so a material that could be culled by its bounds
+    // before still can (core/instcull.js, core/drawpack.js)
+    const cull = THREE && THREE.InstancedMesh && THREE.InstancedMesh.cbzCull;
+    if (cull && cull.materialOk && cull.materialOk(mat)) mat.userData.cbzInstanceBounded = true;
     const prev = mat.onBeforeCompile;
     const ownKey = Object.prototype.hasOwnProperty.call(mat, "customProgramCacheKey") ? mat.customProgramCacheKey : null;
     const prevSrc = prev ? String(prev) : "";

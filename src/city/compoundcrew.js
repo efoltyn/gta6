@@ -49,7 +49,10 @@
     worker: { price: 900,  wage: 80,  hp: 120, job: "street seller",  label: "Worker" },
     driver: { price: 1200, wage: 100, hp: 130, job: "driver",         label: "Driver" },
   };
-  const BODY_R = 260, DROP_R = 290;         // bodies live inside BODY_R, go past DROP_R
+  // bodies live inside bodyR(), go past DROP more. Never nearer than a man can
+  // be made out from (city/protection.js farOut), or you drove up to an empty
+  // wall and the guards were on it when you looked back.
+  const BODY_R = 260, DROP = 40;
   const RAID_NEAR_R = 300;                  // raids only launch while the fight is live
   const RAID_FIRST_AFTER = 180;             // s of being fortified before the first raid
   const RAID_COOLDOWN = 420;                // s between raids (real time)
@@ -81,6 +84,15 @@
     const K = kit(); if (!K || typeof K[name] !== "function") return null;
     try { return K[name](a, b); } catch (e) { return null; }
   }
+  function PR() { return CBZ.protection || null; }
+  function bodyR() { const F = PR() && PR().farOut ? PR().farOut() : 0; return Math.max(BODY_R, F + 15); }
+  // may somebody of yours (or of theirs) come into the world, or leave it, here:
+  // the one rule for guards (city/protection.js offstage)
+  function mayCome(x, z, y) {
+    if (PR() && PR().offstage) { try { return !!PR().offstage(x, z, y || 0, false); } catch (e) {} }
+    return !CBZ.npcTransitionSafe || !!CBZ.npcTransitionSafe(x, z, { minDistance: 95, maxDistance: 290 });
+  }
+  function inWorld(ped) { return !!(ped && (ped._dormant || (CBZ.cityPeds || []).indexOf(ped) >= 0)); }   // (asleep on a phone's far list is not gone)
   function nearPlayer(x, z, r) { const p = P(); return !!(p && p.pos && !p.dead && d2(p.pos.x, p.pos.z, x, z) < r * r); }
   function say(ped, lines, secs) {
     if (!ped || ped.dead || !CBZ.citySay) return;
@@ -365,7 +377,7 @@
       archetype: role === "worker" ? "dealer" : "gangster", job: ROLES[role].job,
       armed: true, weapon: entry.weapon || weaponFor(role, 2), hp: ROLES[role].hp,
       aggr: role === "guard" ? 0.93 : 0.8, name: entry.name, cash: entry.cash || 15,
-      face: face,
+      face: face, allowVisibleSpawn: true,      // the place has been asked about (mayCome)
     };
     let ped = null;
     try { ped = CBZ.cityPostNpc(x, z, opts); } catch (e) { ped = null; }
@@ -456,21 +468,22 @@
      which on a 52 m block grid is the MIDDLE OF THE BLOCK ACROSS THE STREET:
      the man spawned inside somebody else's building and walked a straight
      line at the gate that never left it (the guards seen standing in the road
-     outside the wire were the ones who got half way). */
+     outside the wire were the ones who got half way).
+     OUT OF YOUR SIGHT is a hundred metres down the street or more, off your
+     screen, or behind a building (mayCome): the point used to be 30-60 m off
+     and behind your back, and when every one of them was in view the furthest
+     was used anyway. null: nowhere just now, he comes in a moment. */
   function streetSpawnPoint(plot) {
     const f = front(plot), tx = -f.nz, tz = f.nx;
     const A = arena();
-    let fallback = null, fd = -1;
-    for (let k = 0; k < 12; k++) {
-      const side = (k & 1) ? 1 : -1, along = 30 + (k >> 1) * 6;
+    for (let k = 0; k < 28; k++) {
+      const side = (k & 1) ? 1 : -1, along = 34 + (k >> 1) * 11;
       const p = { x: f.x + f.nx * 4 + tx * side * along, z: f.z + f.nz * 4 + tz * side * along };
       if (A && A.clampToCity) { try { A.clampToCity(p, 2); } catch (e) {} }
-      const safe = !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.x, p.z, { minDistance: 25, maxDistance: 150 });
-      if (safe) return p;
-      const pl = P(); const dd = pl ? d2(p.x, p.z, pl.pos.x, pl.pos.z) : 0;
-      if (dd > fd) { fd = dd; fallback = p; }
+      if (CBZ.cityVehicleBlockedAt) { try { if (CBZ.cityVehicleBlockedAt(p.x, p.z, 0.6)) continue; } catch (e) {} }
+      if (mayCome(p.x, p.z, 0)) return p;
     }
-    return fallback || { x: f.x + f.nx * 4 + tx * 40, z: f.z + f.nz * 4 + tz * 40 };
+    return null;
   }
 
   function hire(plot, role) {
@@ -491,16 +504,18 @@
     const rt = rtOf(plot);
     let ped = null;
     const c = center(plot);
-    if (nearPlayer(c.x, c.z, BODY_R) && playing()) {
-      const sp = streetSpawnPoint(plot);
-      ped = spawnBody(plot, rt, entry, sp.x, sp.z, 0, 0);
-      if (ped) routeHome(plot, rt, ped, slotFor(plot, rt, entry));
-    }
+    if (nearPlayer(c.x, c.z, bodyR()) && playing()) ped = fromStreet(plot, rt, entry);   // (nowhere out of sight: tendPresence sends him)
     note(entry.name + " hired as a " + R.label.toLowerCase() + ". " + fmt(R.wage) + " a day. On his way.", 2.8);
     sfx("coin");
     return ped;
   }
 
+  function fromStreet(plot, rt, entry) {
+    const sp = streetSpawnPoint(plot); if (!sp) return null;
+    const ped = spawnBody(plot, rt, entry, sp.x, sp.z, 0, 0);
+    if (ped) routeHome(plot, rt, ped, slotFor(plot, rt, entry));
+    return ped;
+  }
   function station(plot, ped, role) {
     if (!plot || !ped || ped.dead || noSim()) return false;
     role = ROLES[role] ? role : "guard";
@@ -931,6 +946,7 @@
     const d = crewData(plot);
     const n = Math.max(4, Math.min(8, 4 + Math.floor(cash / 6000) + Math.floor(countRole(d, "guard") / 3)));
     const sp = streetSpawnPoint(plot);
+    if (!sp) return false;                       // they are not round the corner yet: the director asks again
     // fight from the street side: the axis runs spawn -> gate
     const gate0 = refreshGate(plot, rt, true);
     // the guards shut the gate the moment they see them coming
@@ -951,7 +967,7 @@
         ped = CBZ.cityPostNpc(jx, jz, {
           src: "compoundcrew:raid", parent: A.root, kind: "gang", gang: gang.id, faction: gang.id,
           outfit: gang.color, archetype: "gangster", job: i === 0 ? "gang lt" : "gang soldier",
-          armed: true, weapon: w, hp: 130, aggr: 0.95,
+          armed: true, weapon: w, hp: 130, aggr: 0.95, allowVisibleSpawn: true,
         });
       } catch (e) { ped = null; }
       if (!ped) continue;
@@ -971,7 +987,7 @@
       ped._ccArc = { x: gx, z: gz };
       ped.guard = { x: gx, z: gz }; ped.homeGuard = { x: sp.x, z: sp.z };
       if (ped.target && ped.target.set) ped.target.set(gx, 0, gz);
-      ped.state = "walk"; ped.pause = 0; ped.path = null;
+      ped.state = "walk"; ped.pause = 0; ped.path = null; ped._boardRun = true;    // they come up the street at a run
       R.raiders.push(ped);
     }
     if (!R.raiders.length) return false;
@@ -1023,15 +1039,17 @@
 
   // a body whose part here is over WALKS OFF and leaves the world only where
   // nobody can see him (systems/leave.js); they used to vanish on the spot
-  function walkOff(p, tag) {
+  // (this was a second function called walkOff: it replaced the one above it, so
+  // a crew member you did not pay never walked, he stood there off the books)
+  function walkGone(p, tag) {
     if (!p || p.dead) return;
-    if (CBZ.leave && p.pos && p.group && p.group.parent && CBZ.leave.go(p, { tag: tag, remove: CBZ.cityUnpostNpc })) return;
+    if (CBZ.leave && p.pos && p.group && p.group.parent && CBZ.leave.go(p, { tag: tag, remove: CBZ.cityUnpostNpc, away: 25, hidden: 6 })) return;
     if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(p);
   }
   function endRaid(plot, rt, why) {
     const R = rt.raid; if (!R) return;
     if (R.charge && R.charge.mesh && R.charge.mesh.parent) R.charge.mesh.parent.remove(R.charge.mesh);
-    for (const r of R.raiders) walkOff(r, "raid:over");
+    for (const r of R.raiders) walkGone(r, "raid:over");
     let text;
     const who = R.gang.name || "They";
     if (R.escaped > 0) text = who + " got away with " + fmt(R.escaped) + " from the stash.";
@@ -1062,9 +1080,14 @@
     }
     R.alertT -= dt;
     if (R.alertT <= 0) { R.alertT = 3; if (CBZ.cityPostAlert) { try { CBZ.cityPostAlert(c.x, c.z, 80); } catch (e) {} } }
-    if (R.phase === "approach" && R.t > 9) R.phase = R.breached ? "push" : "siege";
+    // the fight starts when they are there, not nine seconds after they set out
+    if (R.phase === "approach") {
+      let there = false;
+      for (let i = 0; i < R.raiders.length && !there; i++) { const r = R.raiders[i]; there = !!(r && !r.dead && r.pos && d2(r.pos.x, r.pos.z, gp.x, gp.z) < 26 * 26); }
+      if ((there && R.t > 9) || R.t > 60) { R.phase = R.breached ? "push" : "siege"; R.t0 = R.t; for (const r of R.raiders) if (r) r._boardRun = false; }
+    }
     const st = stashSpot(plot);
-    const retreat = R.t > RAID_MAX_T;
+    const late = R.t - (R.t0 || R.t), retreat = late > RAID_MAX_T;
     let alive = 0;
     for (let i = R.raiders.length - 1; i >= 0; i--) {
       const r = R.raiders[i];
@@ -1082,12 +1105,12 @@
         if (r._ccR !== "run") r._ccR = "out";
         r.rage = null; r.guard = null;
         if (!r._ccFled || (R.t - r._ccFled) > 4) { r._ccFled = R.t; if (CBZ.cityFleeFrom) { try { CBZ.cityFleeFrom(r, c.x, c.z); } catch (e) {} } else if (r.target && r.target.set) { r.target.set(R.spawn.x, 0, R.spawn.z); r.state = "walk"; } }
-        const pl = P();
-        const far = !pl || d2(r.pos.x, r.pos.z, pl.pos.x, pl.pos.z) > 85 * 85;
-        const gone = far || d2(r.pos.x, r.pos.z, c.x, c.z) > 95 * 95 || (retreat && R.t > RAID_MAX_T + 45);
-        if (gone && (far || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(r.pos.x, r.pos.z, { minDistance: 30 }) || R.t > RAID_MAX_T + 45)) {
+        // he is away when he is clear of the lot and nobody could see him go; a
+        // man who never gets out of your sight walks on (systems/leave.js)
+        const clear = d2(r.pos.x, r.pos.z, c.x, c.z) > 60 * 60, out = clear && mayCome(r.pos.x, r.pos.z, r.pos.y);
+        if (out || late > RAID_MAX_T + 45 || (clear && r._ccR === "run" && R.t - (r._ccOff || (r._ccOff = R.t)) > 40)) {
           if (r._ccLoot > 0) R.escaped += r._ccLoot;
-          if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(r);
+          if (out) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(r); } else walkGone(r, "raid:away");
           R.raiders.splice(i, 1); alive--;
         }
         continue;
@@ -1172,29 +1195,32 @@
     if (!pl || !pl.pos) return;
     const dd = d2(pl.pos.x, pl.pos.z, c.x, c.z);
     const d = crewData(plot);
-    if (dd > DROP_R * DROP_R && !rt.raid) {
+    const near = bodyR(), drop = near + DROP;
+    if (dd > drop * drop && !rt.raid) {
       for (const e of d.members) {
         const ped = rt.bodies.get(e.id);
-        if (!ped || ped._ccTask || ped._cbzSeat || ped._cbzArc || ped.inCar) continue;
+        if (!ped || ped._ccTask || ped._cbzSeat || ped._cbzArc || ped.inCar || !mayCome(ped.pos.x, ped.pos.z, ped.pos.y)) continue;
         despawnBody(plot, rt, e, ped);
       }
       return;
     }
-    if (dd > BODY_R * BODY_R) return;
+    if (dd > near * near) return;
     let spawned = 0;
-    const peds = CBZ.cityPeds || [];
     for (const e of d.members) {
       if (rt.bodies.has(e.id)) {
         const ped = rt.bodies.get(e.id);
         // a city rebuild reaps rosters without telling anyone: drop the stale ref
-        if (ped && peds.indexOf(ped) < 0) { releaseBody(ped); rt.bodies.delete(e.id); continue; }
+        if (ped && !inWorld(ped)) { releaseBody(ped); rt.bodies.delete(e.id); continue; }
         if (ped && !ped.dead) e.hp = Math.round(ped.hp || e.hp);
         continue;
       }
-      if (spawned >= 3) break;               // spread the mint over a few seconds
-      const slot = slotFor(plot, rt, e);
-      const ped = spawnBody(plot, rt, e, slot.x, slot.z, slot.tower ? slot.y : 0, slot.face);
-      if (ped) { settleOnSlot(ped, plot, slot); spawned++; }
+      if (spawned >= 3 && dd > 60 * 60) break;     // spread the mint over a few seconds (not when you are standing among them: the run has just begun)
+      const slot = slotFor(plot, rt, e), sy = slot.tower ? slot.y : 0;
+      // at his place if you could not have seen it empty; else he is on his way up the street
+      if (mayCome(slot.x, slot.z, sy)) {
+        const ped = spawnBody(plot, rt, e, slot.x, slot.z, sy, slot.face);
+        if (ped) { settleOnSlot(ped, plot, slot); spawned++; }
+      } else if (fromStreet(plot, rt, e)) spawned += 3;
     }
   }
 
@@ -1326,7 +1352,7 @@
       // forget plots you no longer own
       for (const [id, rt] of RT) if (plots.indexOf(rt.plot) < 0) {
         if (rt.raid) endRaid(rt.plot, rt, "done");
-        for (const ped of rt.bodies.values()) { releaseBody(ped); walkOff(ped, "crew:not-yours"); }
+        for (const ped of rt.bodies.values()) { releaseBody(ped); walkGone(ped, "crew:not-yours"); }
         RT.delete(id);
       }
       for (const plot of plots) {

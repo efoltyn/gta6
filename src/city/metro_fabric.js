@@ -688,6 +688,7 @@
     m.fog = true;
     m.extensions = { derivatives: true };           // WebGL1: fwidth (r128 reads material.extensions.derivatives)
     m.userData.metroFabric = true;
+    m.userData.cbzInstanceBounded = true;      // (its shader reads where a corner is and never moves one: core/drawpack.js may divide a tile)
     if (opts.raw) m.defines = { MF_RAW: "" };
     m.onBeforeCompile = function (sh) {
       if (!okShader(sh)) return;

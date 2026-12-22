@@ -19,6 +19,8 @@
                an enemy in his line of sight drawn at least 14 pixels tall on a
                540 line picture (a standing man at 50 m); the horizon tipped
                more than 8 degrees; and `bare`: neither a mate nor an enemy.
+               `crowded`: somebody's body inside 1.1 m of the lens and ahead of
+               it, his back over half the picture (longest stretch of it too)
                (His own rifle: the bodies here are stand-ins with no gun; the
                real rig and rifle are measured by tools/npcwar-prone-check.mjs)
      motion    the lens's fastest turn (deg/s) and fastest move (m/s) on any
@@ -38,7 +40,7 @@ async function war(ride, extra) {
   const W = boot(`?map=${MAP}&red=${N}&blue=${N}&rw=carbine&bw=ak47&rt=elite&bt=pro&auto=1&probe=0&slowmo=0&killcam=0&gap=${arg("gap", 60)}` + (ride ? "&cam=ride:a" : "") + (extra || ""), { seed: SEED, town: MAP === "city", boxes: MAP === "city" ? [{ minX: 9000, maxX: 9001, minZ: 9000, maxZ: 9001, y0: 0, y1: 2 }] : undefined });
   if (W.err) throw W.err;
   await settle();
-  const B = W.B(), R = { t: 0, frames: 0, in: 0, wrong: 0, turn: 0, move: 0, low: 1e9, hops: 0, gap: 0, g: 0, ads: 0, crack: 0, downed: 0, dead: 0, view: 0, first: -1, last: 0, wait: 0, five: 0, fiveHit: 0, kinds: {}, seen: 0, dark: 0, skips: 0, mate: 0, foe: 0, tip: 0, bare: 0, foeD: [] };
+  const B = W.B(), R = { t: 0, frames: 0, in: 0, wrong: 0, turn: 0, move: 0, low: 1e9, hops: 0, gap: 0, g: 0, ads: 0, crack: 0, downed: 0, dead: 0, view: 0, first: -1, last: 0, wait: 0, five: 0, fiveHit: 0, kinds: {}, seen: 0, dark: 0, skips: 0, mate: 0, foe: 0, tip: 0, bare: 0, crowd: 0, crowdRun: 0, crowdMax: 0, foeD: [] };
   let p = null;
   const ground = G(W, "HOST.groundAt");
   while (R.t < 600) {
@@ -63,16 +65,19 @@ async function war(ride, extra) {
         const X = G(W, "({ m: RIDE.m, C: STORE.cols, n: STORE.rows, I: MASS.I, roll: RIDE.roll })"), K = W.CBZ.camera, T = W.CBZ.THREE || W.sb.THREE, v = R.v || (R.v = new T.Vector3());
         K.updateMatrixWorld(true); K.matrixWorldInverse.copy(K.matrixWorld).invert();
         const inShot = (x, y, z) => { v.set(x, y, z).applyMatrix4(K.matrixWorldInverse); if (v.z > -0.05) return false; const h = Math.tan(K.fov * Math.PI / 360) * -v.z; return Math.abs(v.y) < h && Math.abs(v.x) < h * 16 / 9; };
-        let mate = false, foe = false, near = 1e9;
+        let mate = false, foe = false, near = 1e9, crowd = false;
         const me = X.m ? X.m.row : -1, side = me >= 0 ? X.C.side[me] : 0;
         for (let o = 0; o < X.n; o++) {
-          if (o === me || X.C.life[o] !== 1) continue;
+          if (o === me || (X.C.life[o] !== 1 && X.C.life[o] !== 4)) continue;
+          { const dx = X.C.x[o] - c.x, dz = X.C.z[o] - c.z, d = Math.hypot(dx, dz); if (d < 1.1 && dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw) > 0.1 * d) crowd = true; }
+          if (X.C.life[o] !== 1) continue;
           const d = Math.hypot(X.C.x[o] - c.x, X.C.z[o] - c.z), h = X.C.down[o] || X.C.post[o] === 2 ? 0.45 : X.C.post[o] === 1 ? 1.2 : 1.8, y = ground(X.C.x[o], X.C.z[o]) + h * 0.6;
           if (X.C.side[o] === side) { if (!mate && d < 20 && inShot(X.C.x[o], y, X.C.z[o])) mate = true; continue; }
           if (d < near) near = d;
           if (!foe && h / d / (2 * Math.tan(K.fov * Math.PI / 360)) * 540 >= 14 && inShot(X.C.x[o], y, X.C.z[o]) && X.I.lineClear(c.x, c.y, c.z, X.C.x[o], y, X.C.z[o])) foe = true;
         }
         if (mate) R.mate += DT; if (foe) R.foe += DT; if (Math.abs(X.roll) > 0.14) R.tip += DT; if (!mate && !foe) R.bare += DT;
+        if (crowd) { R.crowd += DT; R.crowdRun += DT; R.crowdMax = Math.max(R.crowdMax, R.crowdRun); } else R.crowdRun = 0;
         if (R.frames % 30 === 0) R.foeD.push(near);
       }
       R.skips = s.skips;
@@ -101,11 +106,11 @@ console.log(`  events   first at ${f(r.first)} s (${r.first2 == null ? "never" :
 console.log(`           ${evs}`);
 console.log(`           with every second left in (?skip=0): first at ${f(a0.R.first)} s, longest wait ${f(a0.R.wait)} s, ${a0.R.fiveHit} of ${a0.R.n5 || 0}`);
 const pc = (x) => Math.round(100 * x / Math.max(0.01, r.view)) + "%", fd = r.foeD.slice().sort((x, y) => x - y);
-console.log(`  picture  a mate within 20 m ${pc(r.mate)}, an enemy you can make out ${pc(r.foe)}, horizon tipped ${pc(r.tip)}, bare ${pc(r.bare)}, dying or wounded ${pc(r.dead + r.downed)}; nearest enemy ${Math.round(fd[fd.length >> 1] || 0)} m median`);
+console.log(`  picture  a mate within 20 m ${pc(r.mate)}, an enemy you can make out ${pc(r.foe)}, horizon tipped ${pc(r.tip)}, bare ${pc(r.bare)}, dying or wounded ${pc(r.dead + r.downed)}, crowded ${pc(r.crowd)} (longest ${f(r.crowdMax)} s); nearest enemy ${Math.round(fd[fd.length >> 1] || 0)} m median`);
 console.log(`  motion   fastest turn ${Math.round(r.turn)} deg/s, fastest move ${f(r.move)} m/s; ${f(r.ads)} s down the sights, ${f(r.crack)} s under fire`);
 console.log(`  ground   lowest the eye got: ${Math.round(r.low)} cm`);
 console.log(`  same war ${a0.end === b.end ? "yes (skip=0)" : "NO: " + a0.end + " v " + b.end}`);
 if (process.argv.includes("--check")) {
-  const bad = [r.in / r.frames < 0.98 && "cover", r.turn > 420 && "turn", r.move > 12 && "move", r.low < 10 && "ground", a0.end !== b.end && "same war", (r.first2 == null || r.first2 > 3) && "first event", (r.wait2 || r.view) > 9 && "wait", r.foe < 0.4 * r.view && "enemy", r.tip > 0.12 * r.view && "horizon", r.bare > 0.1 * r.view && "bare"].filter(Boolean);
+  const bad = [r.in / r.frames < 0.98 && "cover", r.turn > 420 && "turn", r.move > 12 && "move", r.low < 10 && "ground", a0.end !== b.end && "same war", (r.first2 == null || r.first2 > 3) && "first event", (r.wait2 || r.view) > 9 && "wait", r.foe < 0.4 * r.view && "enemy", r.tip > 0.12 * r.view && "horizon", r.bare > 0.1 * r.view && "bare", r.crowdMax > 1.5 && "crowded"].filter(Boolean);
   console.log(bad.length ? "npcwar-ride: FAIL " + bad.join(", ") : "npcwar-ride: ok"); process.exit(bad.length ? 1 : 0);
 }
