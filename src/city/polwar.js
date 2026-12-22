@@ -892,6 +892,8 @@
       fronts: w.fronts.map(function (f) { return { id: f.id, x: f.x, z: f.z, real: !!f.real, position: f.position, collapsedSide: f.collapsedSide }; }),
       fatigue: Object.assign({}, w.fatigue), ended: !!w.ended, endedDay: w.endedDay, loser: w.loser, winner: w.winner, endReason: w.endReason,
       log: w.log.slice(-20),
+      // where its armies stand and what is left of them (city/frontline.js pack)
+      camp: (!w.ended && CBZ.frontline && CBZ.frontline.pack ? CBZ.frontline.pack(w) : null) || undefined,
     };
   }
   function serialize() {
@@ -942,6 +944,7 @@
         fatigue: Object.assign({}, src.fatigue), ended: !!src.ended, endedDay: src.endedDay != null ? src.endedDay : null,
         loser: src.loser || null, winner: src.winner || null, endReason: src.endReason || null,
         log: Array.isArray(src.log) ? src.log.slice(-20) : [],
+        camp: src.camp && typeof src.camp === "object" ? src.camp : null,
       };
     }
     if (Array.isArray(obj.reparations)) for (const d of obj.reparations) {
