@@ -987,7 +987,7 @@
   // his rifle and the posture went to alert, "drawn weapon", on a colleague)
   function friendly(p) {
     if (!p) return true;
-    if (p._coup) return false;                 // a minister in an announced coup is not his
+    if (p._coup || p._turned || p._presStorm) return false;      // a minister in an announced coup, a man who turned on him, is not his
     return !!(p._protUnit || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
       p.organization === "military" || p.organization === "state" || p._venueStaff || p.companion ||
       p._occupySrc === "motorcade" || p._presPublic || p._presRaid || p.swat || p._stateStaff || p._presStaff || p._presOfficer);
@@ -1064,8 +1064,24 @@
     }
     return false;
   }
+  /* ONE OF THEIR OWN IS NEVER THE TARGET. In the page (2026-12-22): gunmen at
+     the gate, and then four officers shot down by each other. A stray round
+     (city/peds.js crossfire) that catches a colleague does two things there:
+     the man hit takes his colleague for his attacker (struck: rage, mem), and
+     the shooter is booked for an assault (cityNpcOffense: npcWanted 1), which
+     makes him the "intruder" every other officer's post brain is looking for
+     (security.js citySecurityIntruder), and each of their rounds can catch the
+     next man. So before any brain of theirs is asked: whoever they hold against
+     each other is forgotten, and a man of the state shooting on duty is not a
+     wanted man. (A plotter, or one who turned on you, is no friend: friendly().) */
+  function keepFaith(q, state) {
+    if (q.rage && !q._order && friendly(q.rage)) { q.rage = null; if (q.state === "fight" || q.state === "confront") q.state = "walk"; }
+    if (q.mem && friendly(q.mem)) q.mem = null;
+    if (q._post && q._post.seen && friendly(q._post.seen)) q._post.seen = null;
+    if (state && (q.npcWanted || q.npcHeat)) { q.npcWanted = 0; q.npcHeat = 0; }
+  }
   function engage(ped, t) {
-    if (!t || t.dead) return;
+    if (!t || t.dead || friendly(t)) return;
     if (ped && ped._carries) return;  // the football aide does not fight (city/warroom.js THE FOOTBALL)
     release(ped);                     // the fight brain (peds.js + combat_iq) moves him now
     ped.rage = t; ped.state = "fight"; ped.path = null; ped.pause = 0; ped._boardRun = false;
@@ -1214,6 +1230,7 @@
     return true;
   }
   // a lockdown post is manned in a lockdown, a pen post while the pen is open
+  function penNow() { return !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id)); }
   function onDuty(u) { return !(u.lockdown && !MS.lock) && !(u.pen && !MS.pen); }
   function releasePosts() {
     for (let i = 0; i < MS.units.length; i++) dropUnit(MS.units[i]);
@@ -1514,7 +1531,7 @@
     const gx = G ? G.x : (MS.site ? MS.site.cx : 0);
     const gz = G ? G.z : (MS.site && MS.site.rect ? MS.site.rect.maxZ : 0);
     let total = 0, alive = 0, onPost = 0, coming = 0;
-    const list = [];
+    const list = [], pen = penNow();
     for (let i = 0; i < MS.units.length; i++) {
       const u = MS.units[i], q = u.ped;
       if (u.role === "patrol") {
@@ -1524,7 +1541,8 @@
         total++; if (!fallen(q)) { alive++; onPost++; list.push({ ped: q, d: d }); }
         continue;
       }
-      if (u.role !== "gate" || !onDuty(u)) continue;
+      // (a crowd that arrived this very frame has the six for it called already)
+      if (u.role !== "gate" || !(onDuty(u) || (u.pen && pen))) continue;
       total++;
       if (u.lost || fallen(q)) continue;
       alive++;
@@ -2358,7 +2376,8 @@
     for (let i = 0; i < n; i++) {
       const q = peds[i];
       if (!q || q.dead) continue;
-      if (q._order) continue;                    // city/orders.js has him (guarding / tailing / going after someone)
+      if (q._order) continue;
+      keepFaith(q, isPres);                      // city/orders.js has the others (guarding / tailing / going after someone)
       const leader = q._protRole === "shift-leader";
       const ki = leader ? -1 : k++;
       if (CBZ.boardingHolds && CBZ.boardingHolds(q)) continue;
@@ -2560,6 +2579,8 @@
 
     // ---- per frame: bodies ----
     if (MS.live) {
+      // (all of them first: the first man's brain must not find the second still "wanted")
+      for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && !q._order) keepFaith(q, true); }
       for (let i = 0; i < MS.units.length; i++) {
         const u = MS.units[i];
         if (!u.ped || u.ped.dead) continue;
