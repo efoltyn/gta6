@@ -81,6 +81,7 @@ if (play.includes("trolley")) {
     log("    " + (name || "nobody") + ": " + JSON.stringify(seen) + ", " + far.toFixed(0) + " m from its place, " + path.toFixed(0) + " m walked, wheels off the ground by at most " + off.toFixed(2) + " m");
     ok(seen.push > 5 && far > 6, "somebody of the camp pushes the trolley down the street"); ok(off < 0.35, "and it stays on the ground");
   }
+}
 if (play.includes("asks")) {      // three questions frontier has about its own towns at night, printed along the way
   NS.reset(); g.cash = 0; const clock = (h) => C.dayPhase((((h - 6) / 24) % 1 + 1) % 1), go = async (x, z, s) => { P.pos.set(x, A.groundHeightAt(x, z) + 0.1, z); if (C.camera) C.camera.position.set(x + 4, P.pos.y + 3, z + 4); await W.settle(s); };
   const panels = (x, z, r) => { let live = 0, used = 0; const at = new Set(); A.root.traverse((o) => { if (!/^cityInteriorGlow_/.test(o.name || "")) return; const a = o.instanceMatrix.array; used += o.count; for (let i = 0; i < o.count; i++) { const k = i * 16; if (!a[k] && !a[k + 2] && !a[k + 5]) continue; if (Math.hypot(a[k + 12] - x, a[k + 14] - z) < r) { live++; at.add(a[k + 12].toFixed(1) + "," + a[k + 13].toFixed(1) + "," + a[k + 14].toFixed(1)); } } }); return live + " live in " + at.size + " places, " + used + " used"; };

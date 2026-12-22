@@ -39,5 +39,14 @@ hour = 21.6; run(200); ok(!c.man && Math.hypot(c.x - c.home.x, c.z - c.home.z) <
 run(120); ok(!c.man, "...and there it stays for the night");
 hour = 18; for (const k of L()) k.restT = 0; run(60); const cc = L().find((k) => k.man); ok(!!cc, "the next evening he goes out again"); const at = [cc.x, cc.z]; cc.man.rage = {}; run(1); ok(!cc.man && !A.controlled && cc.col && Math.hypot(cc.x - at[0], cc.z - at[1]) < 0.3 && A.rage, "hit him and he lets go: the trolley stands where it was, and his temper is his own");
 A.rage = null; A.dead = true; run(90); ok(L().every((k) => !k.man), "a dead man pushes nothing"); const B = man(cc.x + 3, cc.z); C.cityPeds.push(B); run(60); ok(L().some((k) => k.man === B), "another of the camp comes for it");
+{ // a town's camp written later, with people of its own (Frontier)
+  let seen = false; const made = []; C.npcMintSafe = () => !seen; C.npcLife = { spawnCity: (k, at, o) => { const p = man(at.x, at.z); Object.assign(p, o, { vagrant: false, name: "p" + Math.round(at.rng() * 1e6) }); made.push(p); C.cityPeds.push(p); return p; }, destroyCity: (p) => { p.gone = true; C.cityPeds.splice(C.cityPeds.indexOf(p), 1); } };
+  const k = { x: 700, z: 40, r: 3.6, folk: 3, cart: { x: 703, z: 41, yaw: 0 } }; C.cityCamps.push(k); for (let i = 0; i < 6; i++) lots.push({ cx: 660 + i * 16, cz: 20, building: { door: { x: 660 + i * 16, z: 30, nx: 0, nz: 1 } } }); hour = 12; C.player.pos.x = 690; C.player.pos.z = 40; run(8); const F = C.campTrolley.folk(), names = F.map((p) => p.name).sort().join();
+  ok(F.length === 3 && F.every((p) => p.vagrant && Math.hypot(p.pos.x - 700, p.pos.z - 40) < 6) && L().some((c) => c.camp === k && c.group), "a camp added to a running world has its three people and its trolley");
+  hour = 17; for (const c of L()) if (c.camp === k) c.restT = 0; run(30); ok(L().some((c) => c.camp === k && c.man && F.includes(c.man)), "and one of them takes it out");
+  seen = true; C.player.pos.x = 2000; run(8); const stay = C.campTrolley.folk().length; seen = false; run(8); ok(stay === 3 && C.campTrolley.folk().length === 0 && made.every((p) => p.gone), "you are far away: they go, but not while anybody looks");
+  C.player.pos.x = 690; run(8); ok(C.campTrolley.folk().map((p) => p.name).sort().join() === names, "you come back: the same three people"); C.campTrolley.folk()[0].dead = true; run(8); ok(C.campTrolley.folk().length === 2, "one of them killed stays dead: two are left");
+  C.npcLife = null; k.folk = 0; C.player.pos.z = 0;
+}
 C.player.pos.x = 900; run(5); ok(L().every((k) => !k.man && (!k.group || !k.group.visible) && k.x === k.home.x), "you are gone: nobody is steered, nothing is drawn, and it is back at the camp");
 console.log(bad ? "\nFAIL " + bad + " of " + n : "\nALL " + n + " checks pass"); process.exit(bad ? 1 : 0);

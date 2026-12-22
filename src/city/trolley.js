@@ -14,6 +14,11 @@
    the trolley stays where it stopped, in the way of anybody walking, and he,
    or another of the camp, comes back for it when it is quiet.
 
+   WHO LIVES THERE. Gang City's camps have peds.js's homeless. A town that is not
+   Gang City (Frontier) says how many a camp has, folk: 2 or 3, and they are
+   made when you come within CALL metres, out of your sight, the same people the
+   same camp had before, and go when you are far away.
+
    What a camp gives (CBZ.cityCamps): x, z where its fire is, and cart: { x, z,
    yaw } where the trolley is parked (rotation.y; its bar is at local -x), with
    tx, tz along the wall behind it if there may be a second. His stops are the
@@ -29,6 +34,7 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !CBZ.onUpdate) return;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {}); if (CFG.CAMP_TROLLEY == null) CFG.CAMP_TROLLEY = true;
+  const CALL = 150, COAT = [0x4a4438, 0x5a5244, 0x3e3a33, 0x6b5d4a];
   const PHONE = !!CBZ.isMobileDevice, ACTIVE = PHONE ? 90 : 130, SEEN = PHONE ? 90 : 160, PUSHED = PHONE ? 2 : 4;
   const REACH = 0.46, BAR = 0.52, GRIP_Y = 1.02, GRIP_HALF = 0.17;       // m: chest to bar, bar to the cart's middle, the bar's height, a hand either side
   function hyp(x, z) { return Math.sqrt(x * x + z * z); }
@@ -92,10 +98,10 @@
   // ---------------------------------------------------------------- the camps' carts
   let world = null, carts = [], stops = [], stopsN = -1;
   function take(A) {
-    if (world !== A) { carts.forEach(drop); carts = []; world = A; stopsN = -1; }
+    if (world !== A) { carts.forEach(drop); carts = []; world = A; stopsN = -1; folk.length = 0; }
     const camps = CBZ.cityCamps || [];
-    if (!carts.length && camps.length) camps.forEach(function (k, i) {
-      const at = k.cart; if (!at) return;
+    camps.forEach(function (k, i) {                    // (a camp may be written into the list at any time)
+      const at = k.cart; if (!at || k._cartOf === carts) return; k._cartOf = carts;
       const n = at.tx != null && h01(k.x, k.z, 41) < 0.4 ? 2 : 1;
       for (let j = 0; j < n; j++) {
         // the second stands beyond the first, along the wall (never nearer to it or to the kerb)
@@ -111,6 +117,31 @@
     const E = CBZ.cityErrand, w = E && E.wayIn ? E.wayIn(l) : null; if (w && w.out) return { x: w.out.x + w.nz * 3.4, z: w.out.z - w.nx * 3.4 };
     const b = l.building, d = b.door; if (!d || d.nx == null) return null; const mx = (b.ox != null ? b.ox : l.cx) - d.x, mz = (b.oz != null ? b.oz : l.cz) - d.z, s = mx * d.nx + mz * d.nz < 0 ? -1 : 1, nx = d.nx * s, nz = d.nz * s;
     return { x: d.x - nx * 2.6 + nz * 3.4, z: d.z - nz * 2.6 - nx * 3.4 };
+  }
+  /* THE CAMP'S OWN PEOPLE, where nobody else puts them (camp.folk). One a look, never where you can see him come or go. */
+  const folk = [];
+  function unseen(x, z) { return CBZ.npcMintSafe ? CBZ.npcMintSafe(x, z, 14) : true; }
+  function people(A, P) {
+    const camps = CBZ.cityCamps || [], L = CBZ.npcLife; if (!L || !L.spawnCity || !A.root || guest()) return;
+    for (let i = folk.length - 1; i >= 0; i--) {
+      const f = folk[i], p = f.p, d = hyp(p.pos.x - P.x, p.pos.z - P.z);
+      if (p.dead) { f.camp._lost = (f.camp._lost || 0) + 1; folk.splice(i, 1); continue; }              // (he is not born again: the camp is one fewer)
+      if (hyp(f.camp.x - P.x, f.camp.z - P.z) < CALL + 90 || d < 80 || p.controlled || p._nightJob || p.rage || p.companion || p.recruited || !unseen(p.pos.x, p.pos.z)) continue;
+      folk.splice(i, 1); try { L.destroyCity(p); } catch (e) {} return;
+    }
+    for (let i = 0; i < camps.length; i++) {
+      const k = camps[i], want = Math.min(4, (k.folk | 0) - (k._lost || 0)); if (!(want > 0) || hyp(k.x - P.x, k.z - P.z) > CALL) continue;
+      let have = 0; const used = {}; for (const f of folk) if (f.camp === k) { have++; used[f.n] = 1; } if (have >= want) continue;
+      let n = 0; while (used[n]) n++;
+      for (let t = 0; t < 6; t++) {
+        const a = h01(k.x + n * 3.7, k.z, 61 + t) * 6.283, r = 1.6 + h01(k.x, k.z + n * 5.1, 67 + t) * (k.r || 3.6), x = k.x + Math.cos(a) * r, z = k.z + Math.sin(a) * r; if (!unseen(x, z)) continue;
+        let seq = 0; const mad = h01(k.x, k.z, 73 + n) < 1 / 6;
+        const p = L.spawnCity("cityResident", { x: x, z: z, parent: A.root, rng: function () { return h01(k.x + 0.37 * ++seq, k.z - 0.61 * seq, 79 + n); } },
+          { archetype: "vagrant", job: "panhandling", armed: false, bounty: 0, wealth: 0.03, cash: (h01(k.x, k.z, 83 + n) * 9) | 0, aggr: mad ? 0.92 : 0.08 + 0.18 * h01(k.x, k.z, 89 + n), snitch: 0.02, outfit: COAT[(h01(k.x, k.z, 97 + n) * 4) | 0] });
+        if (!p) return; if (p.child) { try { L.destroyCity(p); } catch (e) {} return; }
+        p.vagrant = true; p._role = "panhandler"; p._beg = { x: x, z: z }; p.baseSpeed = 0.65 + 0.35 * h01(k.x, k.z, 101 + n); p._campFolk = true; folk.push({ p: p, camp: k, n: n }); return;
+      }
+    }
   }
   function drop(c) { letGo(c, true); solid(c, false); if (c.group && c.group.parent) c.group.parent.remove(c.group); c.group = null; }
 
@@ -178,14 +209,14 @@
     }
   }
 
-  let tick = 0;
+  let tick = 0, folkT = 0;
   function guest() { return !!(CBZ.net && CBZ.net.active && CBZ.net.guest && CBZ.net.guest()); }
   function live() { const A = CBZ.city && CBZ.city.arena; return CFG.CAMP_TROLLEY !== false && CBZ.game && CBZ.game.mode === "city" && A && THREE ? A : null; }
   CBZ.onUpdate(34.45, function (dt) {                    // (after peds.js has moved him)
     const A = live(); if (!A) { if (carts.length) { carts.forEach(drop); carts = []; world = null; } return; }
     const P = CBZ.player && CBZ.player.pos; if (!P) return; dt = Math.min(dt || 0, 0.1);
     for (const c of carts) if (c.man) follow(c, dt);
-    tick -= dt; if (tick > 0) return; const step = 0.2 - tick; tick = 0.2; take(A);
+    tick -= dt; if (tick > 0) return; const step = 0.2 - tick; tick = 0.2; take(A); folkT -= step; if (folkT <= 0) { folkT = 1; people(A, P); }
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, list = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || []; let busy = 0; for (const c of carts) if (c.man) busy++;
     for (const c of carts) {
       const d = hyp(c.x - P.x, c.z - P.z), seen = d < SEEN;
@@ -204,5 +235,5 @@
     for (const c of carts) if (c.man && hyp(c.x - C.x, c.z - C.z) < (PHONE ? 30 : 45)) hands(c);
   });
 
-  CBZ.campTrolley = { rules: rules, list: function () { return carts; }, reset: function () { carts.forEach(drop); carts = []; world = null; } };
+  CBZ.campTrolley = { rules: rules, list: function () { return carts; }, folk: function () { return folk.map(function (f) { return f.p; }); }, reset: function () { carts.forEach(drop); carts = []; world = null; } };
 })();
