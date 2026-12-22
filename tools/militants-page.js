@@ -31,6 +31,7 @@
   const face = (x, z, pitch) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); if (C.cam) { C.cam.yaw = y + Math.PI; C.cam.pitch = pitch == null ? 0.1 : pitch; } if (C.playerChar && C.playerChar.group && !P.driving) C.playerChar.group.rotation.y = y; };
   const heal = () => { P.dead = false; P.hp = P.maxHp || 100; if (C.cityHealWounds) C.cityHealWounds(); if (C.clearWounds) C.clearWounds(); g.wanted = 0; };
   const go = (x, z) => { window.__kd = null; if (P.driving && C.cityExitVehicle) { try { C.cityExitVehicle(); } catch (e) {} } P.pos.set(x, H(x, z), z); if (P.vel && P.vel.set) P.vel.set(0, 0, 0); };
+  const tap = () => { document.querySelectorAll("button, .btn, [role=button]").forEach((q) => { if (/^\s*got it\s*$/i.test(q.textContent || "") && q.offsetParent !== null) q.click(); }); };          // the first-time driving card
   const quiet = () => { M.camps.forEach((k) => { M.standDown(k); k.wary = 0; k.pass = 0; }); M._t.S.pass = 0; for (const k of R.groups) { k.foe = null; k.toll = null; k.done = -999; } };
   if (!window.__kdOn) { window.__kdOn = true; C.onUpdate(36.9, () => { const f = window.__kd; if (f) f(); }); }
   heal(); if (!R.groups.length) await until(() => R.groups.length, 1); quiet(); if (C.carFpSetView) C.carFpSetView(scene === "stop");
@@ -40,26 +41,26 @@
   const seen = () => c.place && c.men.filter((m) => m.ped && m.ped.group && m.ped.group.visible !== false).length >= Math.min(6, c.men.length);
   const atBlock = async (d) => { C.cityHour(12.2); if (k.real) R.fold(k); k.state = "block"; k.set = false; k.toll = null; go(...at(d, 2)); return until(() => k.real && k.set && k.trucks.every((t) => !t.alive || t.car && (!t.mount || t.mount.turret || t.mount.dead)), 5); };
   if (scene === "rim" || scene === "glow") {
-    C.cityHour(scene === "rim" ? 10.6 : 1.1); const [x, z] = rim(52, 92); go(x, z); out.moment = await until(seen, 6); quiet(); face(c.x, c.z, 0.06); await until(null, 1.5);
+    C.cityHour(scene === "rim" ? 10.6 : 1.1); const [x, z] = rim(52, 92); go(x, z); out.moment = await until(scene === "rim" ? seen : () => c.place && c.place.glow && c.place.glow.on, 6); quiet(); face(c.x, c.z, 0.06); await until(null, 1.5);
     out.men = c.men.map((m) => [m.row[0], m.at, !!m.ped, m.ped && m.ped.char && (m.ped.char.pose || m.ped.state)]); out.smoke = !!(c.place && c.place.smoke && c.place.smoke.visible);
   } else if (scene === "gate") {
     C.cityHour(15); const w = c.place && c.place.w(1.2, 44) || { x: rim(0, 44)[0], z: rim(0, 44)[1] }; go(w.x, w.z); face(c.x, c.z, 0.05); out.moment = await until(() => c.warn > 0 || c.up, 8); await until(null, 0.6); face(c.x, c.z, 0.05); out.warn = c.warn; out.up = c.up;
   } else if (b && scene === "stop") {
-    out.moment = await atBlock(-120); g.cash = Math.max(g.cash || 0, 900); const v = car(...at(-46, 1.8), b.h); v.v = 9; window.__kd = () => { const d = near(v.pos, b), w = Math.max(0, Math.min(9, (d - 17) * 0.7)); v.heading = b.h; v.v = w < 0.3 ? 0 : w; if (C.cam) { C.cam.yaw = b.h + Math.PI; C.cam.pitch = 0.08; } };
-    out.moment = await until(() => k.toll && k.toll.stage, 9); await until(null, 1); out.toll = k.toll && { stage: k.toll.stage, ask: k.toll.ask };
+    out.moment = await atBlock(-260); g.cash = Math.max(g.cash || 0, 900); const v = car(...at(-46, 1.8), b.h); v.v = 9; window.__kd = () => { const d = near(v.pos, b), w = Math.max(0, Math.min(9, (d - 17) * 0.7)); v.heading = b.h; v.v = w < 0.3 ? 0 : w; if (C.cam) { C.cam.yaw = b.h + Math.PI; C.cam.pitch = 0.08; } };
+    out.moment = await until(() => k.toll && k.toll.stage, 9); tap(); await until(null, 1); tap(); out.toll = k.toll && { stage: k.toll.stage, ask: k.toll.ask };
   } else if (b && scene === "truck") {
-    out.moment = await atBlock(-60); const t = k.trucks.find((q) => q.car && q.mount) || k.trucks.find((q) => q.car);
+    out.moment = await atBlock(-260); const t = k.trucks.find((q) => q.car && q.mount) || k.trucks.find((q) => q.car);
     if (t) { const p = t.car.pos, h = t.car.heading; go(p.x + Math.sin(h) * 5.5 + Math.cos(h) * 4.2, p.z + Math.cos(h) * 5.5 - Math.sin(h) * 4.2); face(p.x, p.z, 0.02); await until(null, 1); face(p.x, p.z, 0.02); out.gun = t.mount && { rounds: t.mount.rounds, manned: !!t.mount.gunner, drawn: !!t.mount.turret }; }
   } else if (b && (scene === "chase" || scene === "sand")) {
-    const sand = scene === "sand", L = !sand && M.roadPath({ x: at(30, 0)[0], z: at(30, 0)[1] }, C.desertGas || M.camps[1].road), top = sand ? 13 : 22; out.block = await atBlock(-40);
+    const sand = scene === "sand", L = !sand && M.roadPath({ x: at(30, 0)[0], z: at(30, 0)[1] }, C.desertGas || M.camps[1].road), top = sand ? 13 : 22; out.block = await atBlock(-260);
     const p0 = sand ? { x: at(40, 70)[0], z: at(40, 70)[1] } : M._t.along(L, 60, 1.8), p1 = sand ? { x: p0.x + u.x * 30 + r.x * 44, z: p0.z + u.z * 30 + r.z * 44 } : M._t.along(L, 90, 1.8), h0 = Math.atan2(p1.x - p0.x, p1.z - p0.z); let s = 60;
     const v = car(p0.x, p0.z, h0); v.v = top;
-    window.__kd = () => { heal(); let q = { x: v.pos.x + Math.sin(h0) * 16, z: v.pos.z + Math.cos(h0) * 16 }; if (L) for (let n = 0; n < 40; n++) { q = M._t.along(L, s, 1.8); if (near(q, v.pos) > 16) break; s += 3; } let e = Math.atan2(q.x - v.pos.x, q.z - v.pos.z) - v.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); v.heading += Math.max(-0.05, Math.min(0.05, e)); v.v += (top - v.v) * 0.06; if (C.cam) { C.cam.yaw = v.heading; C.cam.pitch = 0.1; } };
+    window.__kd = () => { heal(); v.engineHp = 100; v.dead = false; let q = { x: v.pos.x + Math.sin(h0) * 16, z: v.pos.z + Math.cos(h0) * 16 }; if (L) for (let n = 0; n < 40; n++) { q = M._t.along(L, s, 1.8); if (near(q, v.pos) > 16) break; s += 3; } let e = Math.atan2(q.x - v.pos.x, q.z - v.pos.z) - v.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); v.heading += Math.max(-0.05, Math.min(0.05, e)); v.v += (top - v.v) * 0.06; if (C.cam) { C.cam.yaw = v.heading; C.cam.pitch = 0.1; } };
     // everybody aboard, and the trucks thirty metres behind you at your speed
     k.trucks.forEach((t, i) => { if (!t.car) return; const q = L ? M._t.along(L, Math.max(0, 30 - i * 15), 1.8) : { x: p0.x - Math.sin(h0) * (30 + i * 15), z: p0.z - Math.cos(h0) * (30 + i * 15), face: h0 }; t.car.pos.set(q.x, H(q.x, q.z), q.z); t.car.heading = q.face == null ? h0 : q.face; if (t.car.group) t.car.group.rotation.y = t.car.heading; t.car.v = top; t.crew.forEach((p) => { if (p && !p.dead && !p._npcAttached) p.pos.set(q.x, H(q.x, q.z), q.z); }); });
     R.hostile(k, C.city.playerActor || P, "ran"); out.moment = await until((t) => t > 2.5 && k.trucks.some((q) => q.car && near(q.car.pos, v.pos) < 20), 9);
     const gap = () => k.trucks.filter((t) => t.car).map((t) => { const dx = t.car.pos.x - v.pos.x, dz = t.car.pos.z - v.pos.z; return { ahead: Math.round(dx * Math.sin(v.heading) + dz * Math.cos(v.heading)), side: Math.round(dx * Math.cos(v.heading) - dz * Math.sin(v.heading)), kmh: Math.round((t.car.v || 0) * 3.6), shots: t.mount && t.mount.shots, aboard: t.crew.filter((p) => p._npcAttached).length + "/" + t.crew.length }; });
-    out.then = gap(); const ms = []; let last = performance.now(); await new Promise((done) => { const f = () => { const n = performance.now(); ms.push(n - last); last = n; if (ms.length > 160 || wall() > 19) done(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });      // the page's own frames, for their times
+    tap(); out.then = gap(); const ms = []; let last = performance.now(); await new Promise((done) => { const f = () => { const n = performance.now(); ms.push(n - last); last = n; if (ms.length > 160 || wall() > 19) done(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });      // the page's own frames, for their times
     const a = ms.slice(10).sort((x, y) => x - y); if (a.length) out.ms = { p50: +a[a.length >> 1].toFixed(1), p95: +a[Math.floor(a.length * 0.95)].toFixed(1), max: +a[a.length - 1].toFixed(1), frames: a.length }; out.now = gap();
   } else if (scene === "stray") {
     C.cityHour(11); M.walker.on = false; M.walker.day = -9; await until(() => M.walker.on, 1.5); const q = M.walker.post && M.walker.post.at();
