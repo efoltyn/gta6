@@ -16,7 +16,7 @@
   const F=C&&C.frontier;if(!F||!F.vane)return;
   const OFFER=true;                                       // the second offer: false, and Julian never makes it
   const P=F.vane,D=P.D,g=C.game||{},PRICE=280000,FEE={fright:4000,death:15000};Object.assign(D,{jul:D.jul||0,job:D.job||null,paid:D.paid||null,told:!!D.told,mine:D.mine||false});
-  const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||4.5);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
+  let last=-1;const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||4.5);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
   F.vaneFate=(D,d)=>{
     if(D.gone)return null;
     if(D.job&&D.job.k==="fright"&&D.job.n>=3&&d>D.job.last)return{why:"left",day:d};
@@ -31,6 +31,8 @@
   P.give=()=>{const l=lot();if(!l)return;l.forSale=true;const h=home(true);h.owned=true;h.listed=false;const r=rec();if(r){r.name="Vane House";r.base=r.value=PRICE;r.ownerId="player";r.boughtAt=0;(g.cityRealtyOwned=g.cityRealtyOwned||{})[r.id]=true;}D.mine="left";save();};
   const mine=()=>{const l=lot();return !!(l&&C.cityOwnsLot&&(()=>{try{return C.cityOwnsLot(l);}catch(e){return false;}})());};
 
+  // a new life: she is alive, the tower is dark, the house is hers (first_hour.js)
+  P.anew=()=>{if(F.data)delete F.data.vane;if(!P.base)return;for(const k in D)delete D[k];Object.assign(D,JSON.parse(P.base));if(F.data)F.data.vane=D;const l=lot(),b=l&&l.building,r=rec(),A=P.built&&P.built.A,L=P.life;if(l){l.forSale=false;if(b)b.home=null;if(A&&A.homeLots){const i=A.homeLots.indexOf(l);if(i>=0)A.homeLots.splice(i,1);}}if(r){r.marketable=false;r.homeListed=false;r.ownerId=r.initialOwnerId;if(g.cityRealtyOwned)delete g.cityRealtyOwned[r.id];}if(L){L.ask=null;L.abed=-1;L.her=null;L.old=0;}last=-1;const s=P.built&&P.built.safe;if(s){s.open=false;s._bal=D.safe;}};
   // ---- him
   const bar=()=>{const T=F.towns&&F.towns[3];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE DIPSTICK");};
   let him=null,posted=false,wired=false;
@@ -51,7 +53,7 @@
       ]});
   }
   const price=()=>{const r=rec();return r&&C.cityZillow.buyPriceOf?C.cityZillow.buyPriceOf("vane-house"):PRICE;};
-  let acc=0,ready=false,last=-1;
+  let acc=0,ready=false;
   if(C.onUpdate)C.onUpdate(41.872,dt=>{
     if((acc+=dt||0)<1)return;acc=0;const L=P.life,p=C.player&&C.player.pos;if(!L||!L.house||!p||g.mode&&g.mode!=="city")return;wire();
     if(!ready){ready=true;if(D.mine==="left")P.give();else if(D.gone&&D.gone.why!=="died")P.sell();else if(D.mine)home(true);}                      // (as it was when one stopped playing)

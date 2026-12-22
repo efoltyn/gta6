@@ -185,6 +185,16 @@
       post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,opts:Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts)});
     });
   };
+  /* A SHAFT OF LIGHT in haze, for a tower's lamp or a searchlight: one soft ribbon along +z that is turned about its
+     own length to the eye. Brightest at the lamp, gone at its end, nothing at its edges, so that it has no shape of its own.
+       F.shaft(len, w0, spread)                         the geometry
+       F.shaftTurn(mesh, yaw, pitch, ex, ey, ez)        turn it: the way its group looks, and the eye, from the lamp
+       F.glowDisc()                                     a round soft patch, one metre, to lie on the ground where it falls */
+  const SHAFTS={};let DISC=null;
+  F.shaft=(len,w0,spread)=>{const key=len+"|"+w0+"|"+spread;if(SHAFTS[key])return SHAFTS[key];const R=9,n=14,pos=[],col=[],idx=[];for(let j=0;j<=n;j++){const u=j/n,z=.4+len*Math.pow(u,1.7),w=w0+z*spread,f=Math.exp(-z/(len*.42))*(1-u*u);for(let i=0;i<=R;i++){const x=i/R*2-1,e=f*Math.pow(1-x*x,2.2);pos.push(x*w,0,z);col.push(e,e*.97,e*.88);if(i<R&&j<n){const q=j*(R+1)+i;idx.push(q,q+R+1,q+1,q+1,q+R+1,q+R+2);}}}const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);return SHAFTS[key]=g;};
+  // (its group is turned "YXZ": yaw, then pitch, downwards positive; what is left is the roll)
+  F.shaftTurn=(mesh,yaw,pitch,ex,ey,ez)=>{const a=ex*Math.cos(yaw)-ez*Math.sin(yaw),f=ex*Math.sin(yaw)+ez*Math.cos(yaw),b=ey*Math.cos(pitch)+f*Math.sin(pitch);mesh.rotation.z=Math.hypot(a,b)>.01?Math.atan2(b,a)+Math.PI/2:0;};
+  F.glowDisc=()=>{if(DISC)return DISC;const pos=[0,0,0],col=[1,.97,.88],idx=[],n=20;for(let r=1;r<=6;r++)for(let i=0;i<n;i++){const a=i/n*6.2832,q=r/6,f=q<.62?1-.18*q:Math.pow(Math.max(0,1-(q-.62)/.38),1.6)*.888;pos.push(Math.cos(a)*q,0,Math.sin(a)*q);col.push(f,f*.97,f*.88);const p=1+(r-1)*n+i,o=1+(r-1)*n+(i+1)%n;if(r===1)idx.push(0,o,p);else idx.push(p-n,o-n,p,o-n,o,p);}const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);return DISC=g;};
   /* ONE PERSON, ONE BODY. Somebody with a name who sits here at noon and there at four is two posts, and the one
      who had to get up walked out of the house while the other already sat in his chair: four of her, once.
        F.body.may(name, row)      may a body be made for him at this post: no, while another of him is about and seen
