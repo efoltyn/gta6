@@ -4942,6 +4942,8 @@
     if (colleagues(att, tgt) || own === "house" || (own && att.armed)) { if (att.mem === tgt) att.mem = null; if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
     // your hands are up: whoever carries the state's gun keeps it on you, silent (city/wayout.js)
     if (tgt.isPlayer && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
+    // AN ORDINARY MAN'S PISTOL STAYS ON HIS BELT in a quarrel: fear or blood, or fists (city/brain_city.js fistsOnly)
+    if (att.armed && CBZ.cityBrain && CBZ.cityBrain.fistsOnly && CBZ.cityBrain.fistsOnly(att, tgt) && !att.rage) { att.attackCD = 0.4; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
     const dh = Math.hypot(dx, dz);                        // horizontal gap
     // A RIFLE'S RANGE IS THE RIFLE'S. The old flat 26 was the same for a
