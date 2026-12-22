@@ -698,7 +698,7 @@
     R.edge = o.landed || how === "kept" || sat(rd.style) ? 0 : 1;          // (is there a floor where he is going to lie? asked once, in tick)
     R.bedTop = null;
     R.towelTop = null;
-    R._tuckL = 0; R._tuckR = 0;
+    R._tuckL = 0; R._tuckR = 0; ch._armTuck = null;
     R.corpseLift = 0; R._corpseT = 0;
     return R;
   }
@@ -851,6 +851,7 @@
     const up = side === "L" ? ch.parts.la : ch.parts.ra;
     const lo = ch.low && (side === "L" ? ch.low.la : ch.low.ra);
     const sgn = side === "L" ? 1 : -1;
+    (ch._armTuck || (ch._armTuck = { L: 0, R: 0 }))[side] = amt;             // (the limp pass rolls a tucked arm no further open)
     // Pull abduction (rotation.z) back flush against the ribs and bend the elbow across the torso
     if (up) up.rotation.z *= (1 - 0.85 * amt);
     if (lo) {

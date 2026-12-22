@@ -1929,9 +1929,9 @@
        about its own length as it comes to the floor, and the forearm lies. */
     const roll = k * ((f.variant !== "face" && f.style !== "wall" ? 1.38 * clamp01((wr - 0.55) / 0.45) : 0) - (f.style === "fold" ? 1.05 * grip * clamp01(wr / 0.16) : 0));
     if (roll) {
-      const sr = Math.sin(roll / 2), cr = Math.cos(roll / 2);
-      if (P.la) P.la.quaternion.multiply(_rollQ.set(0, sr, 0, cr));
-      if (P.ra) P.ra.quaternion.multiply(_rollQ.set(0, -sr, 0, cr));
+      const tk = ch._armTuck, rl = 0.5 * roll * (tk ? 1 - tk.L : 1), rr = 0.5 * roll * (tk ? 1 - tk.R : 1);      // (an arm folded in off a wall stays folded over him)
+      if (P.la) P.la.quaternion.multiply(_rollQ.set(0, Math.sin(rl), 0, Math.cos(rl)));
+      if (P.ra) P.ra.quaternion.multiply(_rollQ.set(0, -Math.sin(rr), 0, Math.cos(rr)));
     }
     if (ch.neck) { const nr = ch.neck.rotation; nr.x += x[6] * k; nr.y += x[7] * k; nr.z += x[8] * k; }
     ch.body.rotation.y += x[9] * k;
