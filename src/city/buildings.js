@@ -4363,7 +4363,7 @@
       m.matrixWorld.multiplyMatrices(p.matrixWorld, m.matrix);
       if (R.slice[i]) CBZ.batchWallSliceSet(m, R.slice[i]);
       if (R.walls[i]) for (const e of R.walls[i]) e.walls.push(m);
-      if (R.cols[i]) for (const c of R.cols[i]) c.ref = m;
+      if (R.cols[i]) { for (const c of R.cols[i]) c.ref = m; if (CBZ.colliderRefSay) CBZ.colliderRefSay(m); }
       if (f & 4) losP.push(m);
       if (f & 64) ownP.push(m);
     }
@@ -8251,10 +8251,17 @@
   // a real, purposeful room, not scattered furniture.
   function rcx(r) { return (r.x0 + r.x1) / 2; }
   function rcz(r) { return (r.z0 + r.z1) / 2; }
+  /* WHAT LIES ON A ROOM'S FLOOR ENDS ABOVE IT. The finished floor of a flat is a
+     slab on the plate, 0 to 40 mm. A rug and a bathroom's tiles were boxes of 0
+     to 40 mm too: two tops in one plane, and which of them won a pixel changed
+     with every move of the eye. They end 12 mm higher now, and still start on
+     the plate, for the rooms that have no slab. */
+  const RUG_H = 0.052, RUG_Y = RUG_H / 2;
+
   function setBedroom(k, r, linen) {
     linen = linen || 0x6b7da0;
     const cx = rcx(r), z0 = r.z0;
-    k.put(cx, 0.02, rcz(r), Math.min(r.x1 - r.x0 - 0.6, 3.2), 0.04, Math.min(r.z1 - r.z0 - 0.6, 3.0), 0x4a3f4a, 1.2);  // rug
+    k.put(cx, RUG_Y, rcz(r), Math.min(r.x1 - r.x0 - 0.6, 3.2), RUG_H, Math.min(r.z1 - r.z0 - 0.6, 3.0), 0x4a3f4a, 1.2);  // rug
     // THE BED IS THE KIT'S. F.bed's yaw runs from the mattress centre toward
     // the PILLOW, so PI (forward = -z) puts the headboard against the r.z0
     // wall — the same wall the hand-rolled version leaned on, at the same
@@ -8270,7 +8277,7 @@
       k.put(cx, 0.35, z0 + 1.5, 2.0, 0.4, 2.2, 0x4a4036, 1.0);          // bed frame AGAINST wall
       if (k.put(cx, 0.62, z0 + 1.5, 1.9, 0.2, 2.1, linen, 1.0))         // mattress
         k.bedAt(cx, z0 + 1.5, 0, -1, 2.1, 0.72);
-      k.put(cx, 0.8, z0 + 0.6, 1.9, 0.22, 0.5, 0xe8e8ee, 1.0);          // pillows
+      k.put(cx, 0.8, z0 + 0.6, 1.84, 0.22, 0.5, 0xe8e8ee, 1.0);         // pillows (in from the mattress's sides, never level with them)
       k.put(cx, 1.15, z0 + 0.2, 2.1, 0.95, 0.16, 0x55606e, 1.0);        // headboard against wall
     }
     for (const s of [-1, 1]) { k.put(cx + s * 1.35, 0.4, z0 + 0.7, 0.5, 0.5, 0.5, 0x55452e, 0.9); }  // 2 nightstands
@@ -8286,7 +8293,7 @@
   function setLiving(k, r, sofa) {
     sofa = sofa || 0x8a5a2b;
     const cx = rcx(r), cz = rcz(r);
-    k.put(cx, 0.02, cz, Math.min(r.x1 - r.x0 - 0.6, 3.4), 0.04, Math.min(r.z1 - r.z0 - 0.8, 2.8), 0x4a3f55, 1.4);  // rug
+    k.put(cx, RUG_Y, cz, Math.min(r.x1 - r.x0 - 0.6, 3.4), RUG_H, Math.min(r.z1 - r.z0 - 0.8, 2.8), 0x4a3f55, 1.4);  // rug
     // THE SOFA IS THE KIT'S. It was TWO boxes — a 0.55-tall slab with a second
     // slab behind it — and three seat anchors declaring nothing, which is what
     // put every living room in the game in propUseAudit().noGeom and gave
@@ -8332,11 +8339,11 @@
       if (k.put(sx, 0.45, cz - 0.9, 0.38, 0.9, 0.38, 0x3a2b1e, 0.9))  // 2 stools
         k.seatAt(sx, cz - 0.9, face, "stool");   // face the island
     }
-    k.put(r.x0 + 0.6, 0.55, r.z1 - 0.55, 0.6, 1.0, 0.6, 0x2a2f37, 0.9);             // range/sink block
+    k.put(r.x0 + 0.6, 0.556, r.z1 - 0.55, 0.6, 1.012, 0.6, 0x2a2f37, 0.9);             // range/sink block
   }
   function setBath(k, r) {
     const cx = rcx(r), cz = rcz(r);
-    k.put(cx, 0.02, cz, r.x1 - r.x0 - 0.4, 0.04, r.z1 - r.z0 - 0.4, 0x3a4250, 1.0);  // tile floor
+    k.put(cx, RUG_Y, cz, r.x1 - r.x0 - 0.4, RUG_H, r.z1 - r.z0 - 0.4, 0x3a4250, 1.0);  // tile floor
     k.put(r.x1 - 0.8, 0.3, r.z1 - 1.0, 1.4, 0.6, 1.6, 0xd8dde6, 0.8);                // tub/shower base
     k.put(r.x1 - 0.8, 1.4, r.z1 - 1.0, 1.4, 1.6, 0.08, GLASS, 0.8);                  // shower glass
     k.put(r.x0 + 0.6, 0.45, cz, 0.7, 0.9, 1.2, 0x55606e, 0.8);                       // vanity
@@ -8345,7 +8352,7 @@
   }
   function setDining(k, r) {
     const cx = rcx(r), cz = rcz(r);
-    k.put(cx, 0.02, cz, Math.min(r.x1 - r.x0 - 0.6, 3.4), 0.04, Math.min(r.z1 - r.z0 - 0.6, 3.0), 0x3a2f3a, 1.4);  // rug
+    k.put(cx, RUG_Y, cz, Math.min(r.x1 - r.x0 - 0.6, 3.4), RUG_H, Math.min(r.z1 - r.z0 - 0.6, 3.0), 0x3a2f3a, 1.4);  // rug
     // THE DINING SET IS ONE KIT CALL. F.table rings its own chairs, all facing
     // the centre, all declaring the 0.45 they actually draw — where the old set
     // drew six 0.9-tall blocks (top at 0.90: a chair you sit on at worktop
@@ -9252,7 +9259,7 @@
           for (const e1 of [-1, 1]) for (const e2 of [-1, 1]) kb(e1 * (Dp / 2 - 0.04), e2 * (Lg / 2 - 0.04), FL + 0.435, 0.04, 0.87, 0.04, 0x9aa0a6);
           kb(-0.05, -0.45, FL + 0.91, 0.3, 0.02, 0.45, 0xd8c3a0);                                // cutting board
           kb(-0.02, 0.35, FL + 0.935, 0.32, 0.065, 0.52, 0xc9cfd4);                              // hotel pan
-          kb(-0.02, 0.35, FL + 0.966, 0.29, 0.004, 0.49, 0x8e3b24);                              // what is in it
+          kb(-0.02, 0.35, FL + 0.972, 0.29, 0.004, 0.49, 0x8e3b24);                              // what is in it
         }
       } else if (kind === "bank") {
         // (DELETED: two full-height partitions that walled off a back corner as
@@ -9496,7 +9503,7 @@
       decor(-W / 2 + 2.0, 0.35, -D / 2 + 2.6, 2.0, 0.4, 2.2, 0x4a4036, 1.1);   // frame
       if (decor(-W / 2 + 2.0, 0.62, -D / 2 + 2.6, 1.9, 0.2, 2.1, linen, 1.1))  // mattress
         bedH(-W / 2 + 2.0, -D / 2 + 2.6, 0, -1, 2.1, 0.72);
-      decor(-W / 2 + 2.0, 0.8, -D / 2 + 1.7, 1.9, 0.22, 0.5, 0xe8e8ee, 1.1);   // pillow
+      decor(-W / 2 + 2.0, 0.8, -D / 2 + 1.7, 1.84, 0.22, 0.5, 0xe8e8ee, 1.1);   // pillow
       if (t >= 2) decor(-W / 2 + 2.0, 1.1, -D / 2 + 1.4, 2.0, 0.9, 0.16, [0x55606e, 0x6b4a2a, 0x5a1622][Math.min(2, t - 2)], 1.1);  // headboard (head end)
     }
     if (t >= 3) { decor(-W / 2 + 0.9, 0.45, -D / 2 + 2.2, 0.5, 0.5, 0.5, 0x55452e, 1.1); glowAt(-W / 2 + 0.9, 0.85, -D / 2 + 2.2, 0.4, 0.16, 0.4, 0xffe6b0, 0.5, 1.1); }  // nightstand + lamp
@@ -9505,7 +9512,7 @@
       decor(-W / 2 + 2.0, 0.35, D / 2 - 2.6, 1.8, 0.4, 2.2, 0x4a4036, 1.1);
       if (decor(-W / 2 + 2.0, 0.62, D / 2 - 2.6, 1.7, 0.2, 2.1, 0x7a6f8c, 1.1))
         bedH(-W / 2 + 2.0, D / 2 - 2.6, 0, 1, 2.1, 0.72);
-      decor(-W / 2 + 2.0, 0.8, D / 2 - 1.7, 1.7, 0.22, 0.5, 0xe8e8ee, 1.1);
+      decor(-W / 2 + 2.0, 0.8, D / 2 - 1.7, 1.64, 0.22, 0.5, 0xe8e8ee, 1.1);
     }
 
     // KITCHEN counter along the back wall (every tier gets a real kitchen). Higher
@@ -9523,7 +9530,7 @@
           seatH(W / 2 - 2.4, -D / 2 + 2.6, Math.PI, "chair");                          // back at +z → faces -z
         decor(W / 2 - 2.4, 0.95, -D / 2 + 3.0, 0.9, 0.6, 0.16, 0x6b5a4a, 1.0);         // chair back
       }
-      decor(W / 2 - 2.0, 0.02, -D / 2 + 2.8, 2.2, 0.04, 2.0, 0x5a4a4a, 1.2);         // small rug
+      decor(W / 2 - 2.0, RUG_Y, -D / 2 + 2.8, 2.2, RUG_H, 2.0, 0x5a4a4a, 1.2);         // small rug
       decor(W / 2 - 1.6, 0.7, -D / 2 + 1.4, 0.12, 1.4, 0.12, 0x2a2f37, 0.7);         // lamp pole
       glowAt(W / 2 - 1.6, 1.5, -D / 2 + 1.4, 0.42, 0.32, 0.42, 0xffe6b0, 0.6, 0.7);  // lamp shade
       glowAt(0, 2.4, -D / 2 + 0.18, 1.2, 0.8, 0.05, 0x5b8bff, 0.16, 0.4);            // one piece of art
@@ -9557,7 +9564,7 @@
     // F.coffee lands at 0.40, level with it. Gold on the aerie, as before.
     if (!kitH("coffee", 0, 0, 0, { len: 1.4, deep: 0.9, tone: { wood: t >= 4 ? 0xcaa64a : 0x9aa0a8 } }, 1.0))
       decor(0, 0.4, 0, 1.4, 0.5, 0.9, t >= 4 ? 0xcaa64a : 0x9aa0a8, 1.0);             // coffee table (gold on aerie)
-    decor(W / 2 - 1.4, 0.02, -D / 2 + 2.6, 3.0, 0.04, 2.6, [0,0,0x5a4a6a,0x4a3f55,0x4a3550][Math.min(4, t)], 1.4);  // rug
+    decor(W / 2 - 1.4, RUG_Y, -D / 2 + 2.6, 3.0, RUG_H, 2.6, [0,0,0x5a4a6a,0x4a3f55,0x4a3550][Math.min(4, t)], 1.4);  // rug
 
     // a TV on a low STAND / console facing the couch (dark screen + under-glow)
     decor(W / 2 - 1.6, 0.35, 0, 1.8, 0.5, 0.5, 0x2a2f37, 1.0);                       // stand
@@ -9738,13 +9745,13 @@
       if (put(bx, 0.35, bz, 1.9, 0.4, 2.2, 0x4a4036, 1.1)) {
         if (put(bx, 0.62, bz, 1.8, 0.2, 2.1, linen, 1.1) && CBZ.propRegisterBed)
           CBZ.propRegisterBed(abx + bx, Y, abz + bz, 0, -1, 2.1, Y + 0.72, "bed", null);   // head at the -z pillow end
-        put(bx, 0.8, bz - 0.75, 1.8, 0.2, 0.5, 0xe8e8ee, 1.1);
+        put(bx, 0.8, bz - 0.75, 1.74, 0.2, 0.5, 0xe8e8ee, 1.1);
       }
     }
     const kw = Math.min(W * 0.32, 3.6), kz = D / 2 - 1.6;
     if (put(W / 2 - 2.6, 0.5, kz, kw, 1.0, 0.9, 0x55606e, 1.0))
       put(W / 2 - 2.6, 1.06, kz, kw + 0.1, 0.08, 1.0, 0xe6e8ee, 1.0);
-    put(1.2, 0.02, 0.2, 3.0, 0.04, 2.4, 0x4a3f55, 1.6);
+    put(1.2, RUG_Y, 0.2, 3.0, RUG_H, 2.4, 0x4a3f55, 1.6);
     // KIT SOFA (back at +z → the sitters look -z, unchanged) and a KIT coffee
     // table at the real 0.40 instead of a 0.46-topped slab.
     if (!kitPiece(k, "sofa", 1.2, 1.0, Math.PI, { len: 2.2, tone: { cloth: sofa } }, 1.2)) {
@@ -10626,7 +10633,7 @@
 
   // Separate parcels keep the original shops, landmark reservations and lot ids.
   // Place only after the annex and the ground/water regions have been built.
-  CBZ.cityOutskirts = function (city) {
+  CBZ.cityOutskirts = CBZ.steps(function* (city) {              // (a house at a time: config.js)
     if (!CBZ.cityClearParcel || !city.homeLots || !city.shopLots) return;
     const occupied = city.lots.concat(city.annex && city.annex.lots || []);
     const metros=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
@@ -10741,7 +10748,7 @@
         }
       }
     }
-    specs.forEach(function ([name,style,color,w,d,st,price,address],i) {
+    const place = function ([name,style,color,w,d,st,price,address],i) {
       let lot=estateSite(w,d,price ? null : {commercial:true,minDist:210});
       if (!price && !lot) for (let radius=210; radius<=1050 && !lot; radius+=32) {
         for (let k=0;k<36;k++) {
@@ -10836,10 +10843,12 @@
         }
       }
       occupied.push(lot); city.lots.push(lot);
-    });
-  };
+    };
+    for (let i = 0; i < specs.length; i++) { yield; place(specs[i], i); }
+  });
 
-  CBZ.cityBuildings = function (city) {
+  // (a build that can stop, config.js CBZ.steps: at every parcel)
+  CBZ.cityBuildings = CBZ.steps(function* (city) {
     const root = city.root, rng = city.rng;
     if (CBZ.cityLazyInteriorReset) CBZ.cityLazyInteriorReset(root);
     _postOptRoot = null;
@@ -11039,6 +11048,7 @@
       return P.map(function (p) { return p.side; });
     }
     for (const lot of city.lots) {
+      yield;
       const P = lot.plan || {}, use = String(P.use || "");
       if (!lot.plan) console.error("[city buildings] a parcel with no plan at", lot.cx, lot.cz);
       const isLux = use === "lux";                                      // the Apex tower
@@ -11899,7 +11909,7 @@
     city.clubLot = clubLot;          // THE Velvet Club lot (city/club.js reads its .building.club)
     city.gunShopLot = gunLot;        // the walk-in armory lot (city/gunstore.js hangs the real stock here)
     city.jewelryLot = jewelryLot;    // the smash-and-grab lot (city/jewelry.js stands the glass cases here)
-  };
+  });
 
   // pick black or white text for the best contrast against a sign colour
   function readableText(hex) {
@@ -12120,7 +12130,7 @@
         // the steel: a wall rail, two drop arms from the wall up to the front
         // bar, and the front bar the canvas is laced to
         place(steelG, new THREE.BoxGeometry(...fx(AW + 0.08, 0.07, 0.07)), tc, railY + 0.02, 0.04);
-        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.01);
+        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.032);      // (behind the valance, not in its face)
         const armL = Math.hypot(vOff, 0.62), armA = Math.atan2(0.62 - drop, vOff);
         for (const te of [t0 + 0.15, t1 - 0.15]) {
           const ag = new THREE.BoxGeometry(...fx(0.03, 0.03, armL));

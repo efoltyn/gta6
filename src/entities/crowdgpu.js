@@ -547,14 +547,17 @@
     "  r1 = iAnim.x + mod(f0 + 1.0, n);",
     "  return iAnim.x + f0;",
     "}",
-    "vec3 cgYaw(vec3 p) { float c = cos(iPos.w), s = sin(iPos.w); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }",
+    "vec3 cgTurn(vec3 p, float w) { float c = cos(w), s = sin(w); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }",
+    "vec3 cgYaw(vec3 p) { return cgTurn(p, iPos.w); }",
   ].join("\n");
   // THE GPU CARRIES A MOVING PERSON BETWEEN RE-CUTS: iVel = (vx, vz, t0) is
   // the velocity at the cut and the GPU clock then. A crowd of thousands is
   // re-cut a few times a second, not every frame; between cuts each body
   // walks on along its own velocity (capped at 0.6 s), its legs on its own
   // rate-driven gait. Not in GLSL_SKIN: the atlas bake has no instances.
-  const GLSL_VEL = "attribute vec4 iVel;\nvec3 cgBase() { return iPos.xyz + vec3(iVel.x, 0.0, iVel.y) * clamp(uTime - iVel.z, 0.0, 0.6); }";
+  const GLSL_VEL = "attribute vec4 iVel;\nvec3 cgBase() { return iPos.xyz + vec3(iVel.x, 0.0, iVel.y) * clamp(uTime - iVel.z, 0.0, 0.6); }\n" +
+    // iPos.w = the heading at the cut (-pi..pi) + 16 x how fast he turns, in tenths of a radian a second
+    "float cgW() { float k = floor((iPos.w + 8.0) / 16.0); return iPos.w - 16.0 * k + 0.1 * k * clamp(uTime - iVel.z, 0.0, 0.15); }";
   // WHAT THIS PERSON WEARS: iVel.w = gear code (bit 0 helmet, bit 1 rifle, bit 2 kit,
   // bit 3 the rifle is the second one, bits 8..15 the helmet's palette index);
   // a part's class is aPart.y / 16
@@ -611,8 +614,8 @@
           "  float r1, a; float r0 = cgFrame(r1, a); float c = aPart.x * 3.0;\n" +
           "  vec4 m0 = mix(cgT(c, r0), cgT(c, r1), a), m1 = mix(cgT(c + 1.0, r0), cgT(c + 1.0, r1), a), m2 = mix(cgT(c + 2.0, r0), cgT(c + 2.0, r1), a);\n" +
           "  vec4 p = vec4(position, 1.0);\n" +
-          "  cgP = cgYaw(vec3(dot(m0, p), dot(m1, p), dot(m2, p))) * iLook2.w + cgBase();\n" +
-          "  cgN = normalize(cgYaw(vec3(dot(m0.xyz, normal), dot(m1.xyz, normal), dot(m2.xyz, normal))));\n}\n" +
+          "  float w = cgW();\n  cgP = cgTurn(vec3(dot(m0, p), dot(m1, p), dot(m2, p)), w) * iLook2.w + cgBase();\n" +
+          "  cgN = normalize(cgTurn(vec3(dot(m0.xyz, normal), dot(m1.xyz, normal), dot(m2.xyz, normal)), w));\n}\n" +
           "vec3 cgColor() {\n  float s = mod(aPart.y, 16.0);\n" +
           "  if (s < 0.5) return cgPal(iLook.x);\n  if (s < 1.5) return cgPal(iLook.y);\n  if (s < 2.5) return cgPal(iLook.z);\n" +
           "  if (s < 3.5) return cgPal(iLook.w);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
@@ -643,7 +646,7 @@
           "  vec3 right = vec3(d.z, 0.0, -d.x);\n" +
           "  cgP = base + (right * (position.x * uAtlasCell.z) + vec3(0.0, position.y * uAtlasCell.w, 0.0)) * iLook2.w;\n" +
           "  cgN = normalize(d + vec3(0.0, 0.35, 0.0));\n" +
-          "  float rel = atan(d.x, d.z) - iPos.w;\n" +
+          "  float rel = atan(d.x, d.z) - cgW();\n" +
           "  float col = mod(floor(rel / 6.2831853 * 8.0 + 0.5), 8.0) + iLook2.z * 8.0;\n" +
           "  float n = max(abs(iAnim.y), 1.0), ph = iAnim.z + uTime * iAnim.w;\n" +
           "  float row = iAnim.x + (iAnim.y < 0.0 ? floor(clamp(ph, 0.0, 1.0) * (n - 1.0) + 0.5) : floor(fract(ph) * n));\n" +
@@ -822,7 +825,7 @@
     const cap = Math.max(1, opts.cap | 0 || 256);
     const sx = new Float32Array(cap), sy = new Float32Array(cap), sz = new Float32Array(cap), syaw = new Float32Array(cap);
     const slook = new Int32Array(cap), sclip = new Uint8Array(cap), sph = new Float32Array(cap), srate = new Float32Array(cap), sscale = new Float32Array(cap);
-    const svx = new Float32Array(cap), svz = new Float32Array(cap), sgear = new Float32Array(cap);
+    const svx = new Float32Array(cap), svz = new Float32Array(cap), sturn = new Float32Array(cap), sgear = new Float32Array(cap);
     const sbin = new Uint16Array(cap), order = new Int32Array(cap), binCount = new Int32Array(NBIN + 1);
     // shown[i] = 1 when the last commit drew instance i (in range, in front,
     // inside a tier's cap): a caller hangs a held prop ONLY on a body that is
@@ -835,13 +838,14 @@
       begin: function () { n = 0; },
       // scale: optional uniform size (1 = the real body); warlord's map zoom reads it
       // vx, vz: optional velocity (m/s) the GPU carries the body along until the next cut
-      add: function (x, y, z, yaw, lk, clip, phase, rate, scale, vx, vz, gear) {
+      // turn: optional rate (rad/s) it turns him at meanwhile
+      add: function (x, y, z, yaw, lk, clip, phase, rate, scale, vx, vz, gear, turn) {
         if (n >= cap) return -1;
         sgear[n] = gear || (HAT ? hatCode(lk | 0) : 0);
         sx[n] = x; sy[n] = y; sz[n] = z; syaw[n] = yaw; slook[n] = lk | 0;
         const C = typeof clip === "number" ? CLIPS[clip] : CLIP_IX[clip];
         sclip[n] = C ? C.index : 0; sph[n] = phase || 0; srate[n] = rate || 0; sscale[n] = scale > 0 ? scale : 1;
-        svx[n] = vx || 0; svz[n] = vz || 0;
+        svx[n] = vx || 0; svz[n] = vz || 0; sturn[n] = turn || 0;
         return n++;
       },
       count: function () { return n; },
@@ -894,7 +898,7 @@
     function put(P, i, row0, frames, body) {
       const k = P.n++, o = k * 4, A = P.A;
       const lk = LOOKS[slook[i]] || LOOKS[0];
-      A.iPos.array[o] = sx[i]; A.iPos.array[o + 1] = sy[i]; A.iPos.array[o + 2] = sz[i]; A.iPos.array[o + 3] = syaw[i];
+      A.iPos.array[o] = sx[i]; A.iPos.array[o + 1] = sy[i]; A.iPos.array[o + 2] = sz[i]; A.iPos.array[o + 3] = Math.atan2(Math.sin(syaw[i]), Math.cos(syaw[i])) + (sturn[i] ? 16 * Math.round(sturn[i] * 10) : 0);
       A.iAnim.array[o] = row0; A.iAnim.array[o + 1] = frames; A.iAnim.array[o + 2] = sph[i]; A.iAnim.array[o + 3] = srate[i];
       const ix = lk.ix;
       A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3];
@@ -989,15 +993,18 @@
     }
     return L;
   }
-  let _clock0 = 0;
-  function clockNow() {
-    const t = (typeof performance !== "undefined" && performance.now) ? performance.now() / 1000 : Date.now() / 1000;
-    if (!_clock0) _clock0 = t;
-    return (t - _clock0) % 3600;
-  }
+  /* ONE CLOCK FOR WHO WALKS AND WHO DRAWS HIM: the frames' own time. It was the wall's (performance.now)
+     while the walkers were stepped by the frames' dt, on a phone every third frame and with less than had
+     passed: the card carried a walker on at full pace and every cut set him back, ten times a second.
+     THE BEAT: whoever feeds the crowd steps and cuts on the same frame, about ten times a second; between
+     two beats the card alone moves people (place and turn), every frame. */
+  let _time = 0, _beatT = 1, _beat = true;
+  function clockNow() { return _time % 3600; }
+  if (CBZ.onUpdate) CBZ.onUpdate(-1e6, function (dt) { _time += dt; _beatT += dt; _beat = _beatT > 0.09; if (_beat) _beatT = 0; });
   // the GPU clock ticks every frame, whether or not any layer re-cut this
   // frame (a seated bowl re-cuts a few times a second; it animates always)
-  if (CBZ.onAlways) CBZ.onAlways(95, function () {
+  if (CBZ.onAlways) CBZ.onAlways(95, function (dt) {
+    if (CBZ.game && CBZ.game.state !== "playing") _time += dt || 0;      // (a menu: nobody is stepped, they still breathe)
     if (!GPU.U) return;
     GPU.U.uTime.value = clockNow();
     if (palDirty && palTex) { palTex.needsUpdate = true; palDirty = false; }
@@ -1065,7 +1072,7 @@
     },
     // the GPU clock (s) the shaders animate on: a caller that hands a moving
     // body's gait phase "as of now" converts it with this
-    now: clockNow,
+    now: clockNow, time: function () { return _time; }, beat: function () { return _beat; },
     audit: function () {
       const drawn = [0, 0, 0, 0];
       for (let i = 0; i < LAYERS.length; i++) for (let k = 1; k < 4; k++) drawn[k] += LAYERS[i].drawn[k];

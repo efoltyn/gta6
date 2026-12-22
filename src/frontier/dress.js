@@ -116,7 +116,7 @@
     const lines=lay.lanes.map(s=>({pts:s.pts,half:s.half,s,main:s.main}));
     // (a town along a road has its poles there too: the road's own stretch, or the whole width of the town)
     if(D.road){const a=D.road.line?[x0+D.road.line[0][0],z0+D.road.line[0][1]]:[R.minX-30,z0],b=D.road.line?[x0+D.road.line[1][0],z0+D.road.line[1][1]]:[R.maxX+30,z0],n=Math.max(2,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/4)),q=Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);lines.push({pts:[a,b],half:14.4,main:true,road:true});lay.roadLine={pts:q.filter(p=>p[0]>=R.minX&&p[0]<=R.maxX&&p[1]>=R.minZ&&p[1]<=R.maxZ),half:12.5};}
-    for(const q of D.park||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null});
+    for(const q of D.park||[]){const k=F.atKerb?F.atKerb(town.id,x0+q[0],z0+q[1],q[2]):{x:x0+q[0],z:z0+q[1],face:q[2]};PARKED.push({x:k.x,z:k.z,face:k.face,model:q[3],A,car:null});}
     const raise=()=>{
       const O=C.outskirts;if(!O?.Frame||!C.airfieldParts)return;
       const L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),X=x=>x-x0,Z=z=>z-z0,poles=[];
@@ -248,10 +248,13 @@
     if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},raise,{name:"street "+town.name});else raise();
   };
   // the trucks and cars standing about: once the city's own kerbs are parked
-  let t=0;
+  // (two hundred metres off one is fifteen pixels long: they stand there from where the haze closes. One whose hour comes while
+  //  you are near waits until you look away. All at once at the start, and wherever you are set down anew)
+  let t=0,lx=1e9,lz=0,calm=0;
   C.onUpdate&&C.onUpdate(41.8,dt=>{
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena;if(!p||!A||A.kerbParked==null||!C.cityAddParkedCar)return;
-    for(const q of PARKED)if(!q.car&&q.A===A&&(!q.when||q.when())&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
+    if(Math.hypot(p.x-lx,p.z-lz)>200)calm=4;lx=p.x;lz=p.z;if(calm>0)calm--;const far=(C.sight?C.sight().far:680)+90;
+    for(const q of PARKED)if(!q.car&&q.A===A&&(!q.when||q.when())&&(d=>d<far&&(calm>0||d>far-150||!C.sightCanSee||!C.sightCanSee(q.x,1,q.z,3)))(Math.hypot(p.x-q.x,p.z-q.z)))q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
   });
 })(window.CBZ);

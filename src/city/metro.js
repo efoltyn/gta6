@@ -740,7 +740,7 @@
   //  THE BUILDER
   // ------------------------------------------------------------------
   let solidRef = null;
-  function build(city) {
+  function* build(city) {                          // (a city at a time: config.js CBZ.steps)
     // a rebuilt world: let go of the last one's cities
     for (const m of CBZ.metroCities.concat(STREAMED)) { try { if (m.group && m.group.parent) m.group.parent.remove(m.group); } catch (e) {} }
     CBZ.metroCities.length = 0;
@@ -750,7 +750,9 @@
     const planned = [];
     for (const site of siteTable(city)) {
       try {
+        yield;
         const P = planSite(city, site, planned);
+        yield;
         const regions = planRegions(P);
         const rec = { id: site.id, name: site.name, tier: site.tier, biome: site.biome, plan: P, regions: regions, group: null, tiles: [], site: site, lakes: site.lakes || [] };
         planned.push(rec);
@@ -763,6 +765,7 @@
     // THE COUNTRYSIDE, planned from the same zoning field once every city has
     // claimed its land (their regions are registered above)
     CBZ.metroCountryside = null;
+    yield;
     if (CBZ.countrysidePlan && CBZ.zoningFor) {
       try {
         const CP = CBZ.countrysidePlan(city, CBZ.zoningFor(city));
@@ -1739,7 +1742,10 @@
           const col = b.farWall != null
             ? (b.farWallGraded ? b.farWall : (grade ? grade(b.farWall) : b.farWall))
             : (grade && typeof b.sign === "number" ? grade(b.sign) : b.sign);
-          rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, h: +b.h, storeys: b.storeys, color: col, facade: "office",
+          const f = b.far;                                // (city/towngen.js: what the shell will be)
+          if (f) rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, storeys: f.storeys, fh: f.fh, color: f.color, facade: f.facade, masonry: f.masonry,
+            isHouse: f.isHouse, lived: livedIn(b, lot), roof: f.roof, style: f.style }, "lots");
+          else rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, h: +b.h, storeys: b.storeys, color: col, facade: "office",
             isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null }, "lots");
         }
       }
@@ -1759,6 +1765,7 @@
     // Share terrainFogScale(0.10) + aerialHaze with metro cities & continent ground
     // instead of plain fogScale=1.0 (which turned distant downtown towers chalk-white)
     BUILT.mat = MF.fadeMaterial("far", { raw: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
+    if (CBZ.FRONTIER && CBZ.frontier && CBZ.frontier.valleyHaze) CBZ.frontier.valleyHaze(BUILT.mat);      // (a town's tile comes at 1400 m: its houses are haze there, as the ground under them is)
     BUILT.prep = MF.prepare(P, { root: g, tile: TILE, name: "built", noKit: true });
     const M = BUILT.M = { id: "built", name: "Built world", tier: "built", biome: null, plan: P, regions: [], group: g, tiles: [], site: null, lakes: [],
       fabric: BUILT.prep, ground: null, trees: [], built: true };
@@ -2073,7 +2080,7 @@
   CBZ.metroStream = { buildPart: buildPart, dropTile: dropTile, pump: function (ms) { pump(ms); return !!(_cur || _pending.length); },
     queue: function () { const q = {}; for (const j of _pending) q[j.part] = (q[j.part] || 0) + 1; if (_cur) q.cur = _cur.part; return q; } };
   CBZ.metroLib = { siteTable: siteTable, planSite: planSite, worldConstraints: worldConstraints, planRegions: planRegions, roadRecords: roadRecords, riverBody: riverBody, TILE: TILE };
-  if (THREE && CBZ.addLandmass) CBZ.addLandmass(function (city) {
-    try { build(city); } catch (e) { console.error("[metro]", e); }
-  }, 43);
+  if (THREE && CBZ.addLandmass) CBZ.addLandmass(CBZ.steps(function* (city) {
+    try { yield* build(city); } catch (e) { console.error("[metro]", e); }
+  }), 43);
 })();

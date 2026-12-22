@@ -5,6 +5,7 @@
      street    in Rivergate's main street, looking along it
      highway   at the coach stop, looking along the highway
      avenue    (without frontier=1) the longest street of the city
+     walk      down the footway through the people: who turns from a crowd member into a body, and back
      :30 (the default, a phone's frame), :60, :24, :uneven (33 33 50 33 17 33 ms, as a phone really has them)
 
    240 frames one after another. For every car and person within 500 m that the camera sees, the place it is
@@ -24,19 +25,20 @@
   C.CONFIG.CONTROLS_CARD = false; if (C.controls && C.controls.hide) C.controls.hide(); if (P.driving && C.cityExitVehicle) C.cityExitVehicle(); if (C.dayPhase) C.dayPhase(0.3); C.game.wanted = 0;
   // THE CLOCK RUNS WITH THE FRAMES. The crowd is carried on by performance.now(); a page that is stepped would show it a clock of its own
   let vt = R0(), rs = R0(), last = vt; const now = performance.now; performance.now = () => (last = Math.max(last, vt + (R0() - rs) * 0.05)); const draw = () => { try { if (C.renderFrame) C.renderFrame(); } catch (e) {} };
+  const clock = () => (C.crowdGPU && C.crowdGPU.time ? C.crowdGPU.time() : performance.now() / 1000);                 // (the clock the card carries the crowd on by)
   let fi = 0; const frame = () => { const dt = DT[fi++ % DT.length]; vt = Math.max(vt + dt * 1000, last); rs = R0(); C.game.wanted = 0; if (P.hp != null) P.hp = P.maxHp || 100; C.stepSim(dt); draw(); return dt; };
   let bad = null; const res = [];
   try {
     // ---- where, and which way
     let eye, to; const road = () => { const L = (A.roads || []).filter((r) => r.len > 300 && !r.elevated && r.deckLo == null).sort((a, b) => b.len - a.len)[0], v = L.vertical, c = v ? L.z : L.x; return [v ? [L.x + L.w / 2 + 1.5, c - L.len * 0.2] : [c - L.len * 0.2, L.z + L.w / 2 + 1.5], v ? [L.x, c + L.len * 0.4] : [c + L.len * 0.4, L.z]]; };
-    if (where === "street" && F && F.towns) { const T = F.towns.find((t) => /river/i.test(t.name)) || F.towns[0], L = T.layout, m = (L && L.main) || (L && L.lanes && L.lanes[0] && L.lanes[0].pts) || null; if (m && m.length > 3) { const i = Math.floor(m.length * 0.12), j = Math.min(m.length - 1, i + 14), a = (q) => (Array.isArray(q) ? q : [q.x, q.z]); eye = a(m[i]); to = a(m[j]); const dx = to[0] - eye[0], dz = to[1] - eye[1], l = Math.hypot(dx, dz) || 1; eye = [eye[0] + dz / l * 5.5, eye[1] - dx / l * 5.5]; } out.town = T.name; }
+    if ((where === "street" || where === "walk") && F && F.towns) { const T = F.towns.find((t) => /river/i.test(t.name)) || F.towns[0], L = T.layout, m = (L && L.main) || (L && L.lanes && L.lanes[0] && L.lanes[0].pts) || null; if (m && m.length > 3) { const i = Math.floor(m.length * 0.12), j = Math.min(m.length - 1, i + 14), a = (q) => (Array.isArray(q) ? q : [q.x, q.z]); eye = a(m[i]); to = a(m[j]); const dx = to[0] - eye[0], dz = to[1] - eye[1], l = Math.hypot(dx, dz) || 1; eye = [eye[0] + dz / l * 5.5, eye[1] - dx / l * 5.5]; } out.town = T.name; }
     if (where === "highway" && F) { const q = F.stop || { x: 648, z: -683 }, s = window.__smAt || [q.x - 6, q.z, q.x + 420, q.z - 14]; eye = [s[0], s[1]]; to = [s[2], s[3]]; }
     if (!eye) [eye, to] = road();
-    const yaw = Math.atan2(-(to[0] - eye[0]), -(to[1] - eye[1])), stand = () => { P.pos.x = eye[0]; P.pos.z = eye[1]; P.pos.y = Y(eye[0], eye[1]); if (C.cam) { C.cam.yaw = yaw; C.cam.pitch = 0.04; } };
+    const yaw = Math.atan2(-(to[0] - eye[0]), -(to[1] - eye[1])), walk = where === "walk" ? 1.6 : 0; let gone = 0; const stand = () => { const q = Math.min(1, gone / Math.hypot(to[0] - eye[0], to[1] - eye[1])); P.pos.x = eye[0] + (to[0] - eye[0]) * q; P.pos.z = eye[1] + (to[1] - eye[1]) * q; P.pos.y = Y(eye[0], eye[1]); if (C.cam) { C.cam.yaw = yaw; C.cam.pitch = 0.04; } };
     // (nobody is made in plain sight: look the other way first, until the street has filled)
     stand(); if (C.streamTick) try { C.streamTick(true); } catch (e) {} for (let i = 0; i < 150; i++) { stand(); if (C.cam) C.cam.yaw = yaw + Math.PI; frame(); if (i % 15 === 0) await new Promise((r) => setTimeout(r, 0)); } for (let i = 0; i < 60; i++) { stand(); frame(); if (i % 15 === 0) await new Promise((r) => setTimeout(r, 0)); }
     // ---- what is drawn
-    const cut = new Map(); if (C.crowds && C.crowds._tap) C.crowds._tap((r, G, x, z, yw, vx, vz) => { if (r < 0) { for (const [k, q] of cut) if (q.G === G) q.on = false; return; } let q = cut.get(r); if (!q) cut.set(r, (q = {})); q.G = G; q.on = true; q.x = x; q.z = z; q.yaw = yw; q.vx = vx; q.vz = vz; q.t = performance.now() / 1000; });
+    const cut = new Map(); if (C.crowds && C.crowds._tap) C.crowds._tap((r, G, x, z, yw, vx, vz, turn) => { if (r < 0) { for (const [k, q] of cut) if (q.G === G) q.on = false; return; } let q = cut.get(r); if (!q) cut.set(r, (q = {})); q.G = G; q.on = true; q.x = x; q.z = z; q.yaw = yw; q.vx = vx; q.vz = vz; q.turn = turn || 0; q.t = clock(); });
     const cam = C.camera, W = innerWidth || 390, H = innerHeight || 760, v = new THREE.Vector3(), o = { x: 0, z: 0, yaw: 0, on: false }, f = H / 2 / Math.tan(((cam.fov || 60) * Math.PI) / 360), inView = (x, y, z) => { v.set(x, y + 1, z).project(cam); return v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; }, shown = (g) => { for (let q = g; q; q = q.parent) if (q.visible === false) return false; return !!g; };
     const T = new Map(), put = (id, kind, who, x, y, z, h) => { const d = Math.hypot(x - cam.position.x, z - cam.position.z); if (d > 500 || d < 4 || !inView(x, y, z)) return; let e = T.get(id); if (!e) T.set(id, (e = { id: id, kind: kind, who: who, n0: n, s: [] })); if (e.kind !== kind) e.kinds = (e.kinds || 0) + 1; e.kind = kind; e.s.push([n, x, z, h, d]); };
     const world = (g) => { const m = g.matrixWorld.elements; return [m[12], m[13], m[14], Math.atan2(m[8], m[10])]; };
@@ -45,10 +47,10 @@
       cam.updateMatrixWorld();
       for (const c of C.cityCars || []) { if (!c || !c.pos || c.player || !c.group || !c.group.parent) continue; const id = c._smId || (c._smId = "c" + (C._smSeq = (C._smSeq || 0) + 1)), rec = c._proxyRec, base = c._emergency || c.state ? "unit" : c._routeDrive ? "route car" : c.ai ? "car" : "still car"; if (c._proxy && rec) { if (rec.exact && rec.entries[0] && rec.entries[0].m) { const m = rec.entries[0].m; put(id, base + " (pool)", c.model && c.model.name, m[12], 0, m[14], c.heading); } else put(id, base + " (pool)", c.model && c.model.name, rec.cx, rec.cy || 0, rec.cz, rec.ph); } else if (shown(c.group)) { const m = world(c.group); put(id, base, c.model && c.model.name, m[0], m[1], m[2], m[3]); } }
       for (const L of [C.cityPeds, C.cityCops, C.cityMedics]) for (const p of L || []) { if (!p || !p.group || p.inCar || p._npcAttached || !shown(p.group)) continue; const id = p._smId || (p._smId = "p" + (C._smSeq = (C._smSeq || 0) + 1)), k = L === C.cityMedics ? "medic" : p.kind === "cop" ? "cop" : "body", q = C.pedPoolAt && C.pedPoolAt(p.group, o); if (q) { if (q.on) put(id, k + " (pool)", p.name || p.job, q.x, p.pos.y || 0, q.z, q.yaw); } else { const m = world(p.group); put(id, k, p.name || p.job, m[0], m[1], m[2], m[3]); } }
-      const t = performance.now() / 1000, S = C.crowds && C.crowds.S; for (const [r, q] of cut) if (q.on && (!S || !S.drawn || S.drawn[r])) { const a = Math.min(0.6, Math.max(0, t - q.t)); put("w" + r, "walker", "row " + r, q.x + q.vx * a, S && S.y ? S.y[r] : 0, q.z + q.vz * a, q.yaw); }
-      for (const [k, L] of [["dog", C.cityDogs], ["animal", C.cityAnimals], ["animal", C.wildlife && C.wildlife.list]]) for (const p of Array.isArray(L) ? L : []) { const g = p && (p.group || p.mesh); if (!g || !g.matrixWorld || !shown(g)) continue; const m = world(g); put(p._smId || (p._smId = "a" + (C._smSeq = (C._smSeq || 0) + 1)), k, p.kind || p.species || "", m[0], m[1], m[2], m[3]); }
+      const t = clock(), S = C.crowds && C.crowds.S; for (const [r, q] of cut) if (q.on && (!S || !S.drawn || S.drawn[r])) { const a = Math.min(0.6, Math.max(0, t - q.t)); put("w" + r, "walker", "row " + r, q.x + q.vx * a, S && S.y ? S.y[r] : 0, q.z + q.vz * a, q.yaw + q.turn * Math.min(0.15, a)); }
+      for (const [k, L] of [["dog", C.cityDogs], ["animal", C.cityAnimals], ["animal", C.cityWildlife]]) for (const p of Array.isArray(L) ? L : []) { const g = p && (p.group || p.mesh); if (!g || !g.matrixWorld || !shown(g)) continue; const m = world(g); put(p._smId || (p._smId = "a" + (C._smSeq = (C._smSeq || 0) + 1)), k, p.kind || p.species || "", m[0], m[1], m[2], m[3]); }
     };
-    for (n = 0; n < N; n++) { stand(); dts.push(frame()); read(); if (n % 20 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    for (n = 0; n < N; n++) { gone += walk / 30; stand(); dts.push(frame()); read(); if (n % 20 === 0) await new Promise((r) => setTimeout(r, 0)); }
     if (C.crowds && C.crowds._tap) C.crowds._tap(null);
     // ---- how smooth was it
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), mid = (L) => { const q = L.slice().sort((a, b) => a - b); return q.length ? q[q.length >> 1] : 0; }, ends = { gone: [], came: [] };

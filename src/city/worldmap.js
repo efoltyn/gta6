@@ -1055,7 +1055,9 @@
   // world.js calls this once, after the original expansion island. Runs every
   // registered landmass builder in order; each is independently try/caught so
   // one bad biome can never take down the rest of the world.
-  CBZ.cityWorldGeo = function (city) {
+  // (a build that can stop, config.js CBZ.steps: after every builder, and inside one
+  // that publishes its own steps)
+  CBZ.cityWorldGeo = CBZ.steps(function* (city) {
     city.regions = city.regions || [];
     CBZ._biomeBlendSpecs.length = 0;
     city.biomeBlends = CBZ._biomeBlendSpecs;
@@ -1106,11 +1108,12 @@
       const t0 = trace ? performance.now() : 0;
       if (trace) trace.before(b);
       const k0 = city.root ? city.root.children.length : 0;
-      try { b.fn(city); } catch (e) { console.error("[landmass]", e); }
+      try { yield* CBZ.stepped(b.fn, null, [city, true]); } catch (e) { console.error("[landmass]", e); }
       // who drew it (memory census, core/citystream.js parked-job reports)
       if (city.root) for (let i = k0; i < city.root.children.length; i++) { const o = city.root.children[i]; if (o.userData && !o.userData._builder) o.userData._builder = bkey(b); }
       if (trace) trace.after(b, performance.now() - t0);
       if (CBZ.shaderQueue && city.root) CBZ.shaderQueue(city.root, { skip: deferSurface });
+      yield;
     }
     if (plan) CBZ.slicePlanResult = { ran: list.length - plan.skip.size, skipped: [...plan.skip], always: plan.always, manifest: !!plan.manifest };
     // ---- FOG-RATE HARMONY SWEEP (owner, from the air: "city areas look
@@ -1143,5 +1146,5 @@
       } catch (e) { console.error("[map-reserve]", e); }
     }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-  };
+  });
 })();

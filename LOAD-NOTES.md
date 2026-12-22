@@ -174,8 +174,10 @@ Both are `CBZ.CONFIG` flags with a one-line URL revert, per doctrine. Gated:
    buys an earlier paint — measure with `load-profile.mjs` before spending risk
    on it.
 
-Not worth doing: bundling. The no-build-step rule is load-bearing —
-**pushing to main IS the deploy** (`scrolls/claude/project.md`).
+Not worth doing in the source: bundling. The no-build-step rule is load-bearing
+(`scrolls/claude/project.md`). (2026-12-22: the PUBLISHED copy has a build step,
+`tools/build-web-release.mjs`, and there the 926 scripts of Gang City and
+Frontier are joined into 13 files both share: `tools/web-bundle.mjs`.)
 
 ---
 

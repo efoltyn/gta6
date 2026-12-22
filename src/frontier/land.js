@@ -162,6 +162,20 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     };
     m.customProgramCacheKey=()=>key;return m;
   };
+  /* THE FAR HOUSES (city/metro.js BUILT). A whole town's came at once at 1400 m, eight pixels high and as clear as a mile away in a
+     big city, on land that is haze there. They go into it now with the land, by distance: wholly before their tile is left out. */
+  F.valleyHaze=m=>{
+    const was=m.onBeforeCompile,key=m.customProgramCacheKey;
+    m.onBeforeCompile=function(sh,r){
+      was&&was.call(this,sh,r);if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <fog_fragment>")<0)return;
+      sh.uniforms.uLim=LIM;sh.vertexShader="varying float vValley;\n"+sh.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\nvValley=length(mvPosition.xyz);");
+      sh.fragmentShader="varying float vValley;\nuniform float uLim;\n"+sh.fragmentShader.replace("#include <fog_fragment>",`#include <fog_fragment>
+#ifdef USE_FOG
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vValley));
+#endif`);
+    };
+    m.customProgramCacheKey=function(){return(key?key.call(this):"")+"|valley";};m.needsUpdate=true;return m;
+  };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
   F.landSkin=opts=>{
@@ -316,7 +330,13 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   }
   function add(root,g,mat,name,order){const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=true;m.renderOrder=order||0;m.matrixAutoUpdate=false;m.updateMatrix();root.add(m);return m;}
   /* Streets of one width and kind as one mesh. lines: [{pts, half, fade0, fade1}] */
-  F.ribbon=(root,lines,kind,order)=>all(ribbonSteps(root,lines,kind,order));
+  // (what an airstrip, a car lot, an estate or a trail asks for by itself is laid like a
+  // town's: when one comes near it. C.sliceAt lays it at once where nothing streams)
+  const later=(name,pts,pad,steps)=>{
+    if(!pts.length)return;let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const [x,z] of pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,z);d=Math.max(d,z);}
+    if(C.sliceAt)C.sliceAt({minX:a-pad,maxX:b+pad,minZ:c-pad,maxZ:d+pad},()=>all(steps()),{name,pure:true,defer:true,gen:steps});else all(steps());
+  };
+  F.ribbon=(root,lines,kind,order)=>later("street "+kind,lines.flatMap(l=>l.pts),Math.max(0,...lines.map(l=>+l.half||0))+4,()=>ribbonSteps(root,lines,kind,order));
   function* ribbonSteps(root,lines,kind,order){
     const by={};for(const l of lines)(by[l.half]||(by[l.half]=[])).push(l);
     for(const k in by){
@@ -334,7 +354,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   }
   /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim
      (a path that is `crisp` keeps its width and its edge: a pavement). */
-  F.patch=(root,list,kind)=>all(patchSteps(root,list,kind));
+  F.patch=(root,list,kind)=>later("ground "+kind,list.flatMap(p=>p.path||[[p.x-p.w/2,p.z-p.d/2],[p.x+p.w/2,p.z+p.d/2]]),Math.max(0,...list.map(p=>p.path?(p.halves?Math.max(...p.halves):p.half):0))+4,()=>patchSteps(root,list,kind));
   function* patchSteps(root,list,kind){
     const pos=[],uv=[],al=[],idx=[];
     for(const p of list){

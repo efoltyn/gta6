@@ -928,6 +928,7 @@
     if (!ctx) return null;
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return null;
+    canvas._cbzRead = "board";
     const tex = new THREE.CanvasTexture(canvas);
     tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
     if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;

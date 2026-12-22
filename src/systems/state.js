@@ -21,6 +21,21 @@
   const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
 
   let titleArtReleased = false;
+  // the world that is being built behind the menu (THE WORLD IS BUILT, below)
+  const MB = { it: null, state: "off", ms: 0, pieces: 0, long: [], step: "", began: 0, built: 0, linked: 0, touched: 0, down: false, hold: false };
+  /* The loop stands still while there is half a world, and goes on standing while the whole
+     one waits for PLAY: the menu is a page with a picture on it and needs none of it, and
+     what the city calls every frame would begin its day round nobody (its first calls alone
+     are 0.7 s on the Mac). Whoever leaves the menu lets it go. */
+  function menuHold() { MB.hold = true; CBZ.loopHold = true; }
+  function menuFree() { if (MB.hold) { MB.hold = false; CBZ.loopHold = false; } }
+  // what is left of it, for whoever cannot wait: PLAY, or another mode
+  function* menuRest() {
+    const it = MB.it; if (!it) return;
+    MB.it = null; MB.state = "taken"; menuFree();          // (behind the card it stands still all the same: present)
+    while (!it.next().done) yield;
+  }
+
   function syncTitleArt(showTitle) {
     if (!CBZ.isMobileDevice || !screens.title) return;
     if (!showTitle && !titleArtReleased) {
@@ -45,6 +60,7 @@
   }
 
   function setState(s) {
+    if (s !== "title") menuFree();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
     document.body.classList.toggle("state-playing", s === "playing");
@@ -66,7 +82,9 @@
     roleButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.role === g.role));
   }
 
-  function setMode(id) {
+  const setMode = CBZ.steps(function* (id) {           // (a build that can stop: config.js)
+    if (MB.it) yield* menuRest(); else menuFree();     // (half a world is left to nobody)
+    if (MB.state === "waiting") MB.state = "off";
     // Momentary hit-stop / finisher slow-mo must never survive an arrest,
     // escape, retry, or mode transition.
     CBZ.hitstop = 0;
@@ -101,7 +119,7 @@
     document.body.classList.toggle("mode-city", g.mode === "city");
     document.body.classList.toggle("mode-gungame", g.mode === "gungame");
     const m = CBZ.modes[g.mode];
-    if ((g.mode === "survival" || g.mode === "sharksim" || g.mode === "archipelago" || g.mode === "city" || g.mode === "gungame") && m && m.build) { try { m.build(); } catch (e) { console.error("[mode build]", e); } }
+    if ((g.mode === "survival" || g.mode === "sharksim" || g.mode === "archipelago" || g.mode === "city" || g.mode === "gungame") && m && m.build) { try { yield* CBZ.stepped(m.build, m); } catch (e) { console.error("[mode build]", e); } }
     // GUN GAME borrows worlds it never builds: the prison stays visible when
     // its JAIL map is chosen, the disaster island when ISLAND is (the match
     // reset re-applies this per the picker; CBZ.gungameWorlds is the truth).
@@ -130,10 +148,11 @@
     // leaving city cleanly cancels any in-progress WASTED/spectate state so the
     // kill-cam HUD + global respawn listeners can't leak into another mode.
     if (g.mode !== "city" && CBZ.cityDeathReset) CBZ.cityDeathReset();
-  }
+  });
   CBZ.setMode = setMode;
 
-  function resetGame() {
+  // (a build that can stop, config.js CBZ.steps: inside the mode's own reset)
+  const resetGame = CBZ.steps(function* () {
     if (CBZ.bootStep) CBZ.bootStep("boot:reset");
     CBZ.hitstop = 0;
     CBZ.slowmo = 0;
@@ -258,10 +277,10 @@
     } // end escape-only reset
 
     const m = CBZ.modes[mode];
-    if (m && m.reset) { try { m.reset(g); } catch (e) { console.error("[mode reset]", e); } }
+    if (m && m.reset) { try { yield* CBZ.stepped(m.reset, m, [g]); } catch (e) { console.error("[mode reset]", e); } }
 
     CBZ.hideHint();
-  }
+  });
 
   function setText(id, v) { const e = document.getElementById(id); if (e) e.textContent = v; }
 
@@ -390,7 +409,7 @@
         // start populates it — one presented operation, one meter, so this
         // path can never freeze the result screen with nothing on it.
         if (CBZ.bootComplete && bootMeterOn() && !bootBusy) {
-          present("city", false, function () { setMode("city"); startRun(); });
+          present("city", false, CBZ.steps(function* () { yield* setMode.steps("city"); yield* startRun.steps(); }));
         } else {
           setMode("city");
           if (CBZ.startRun) CBZ.startRun();
@@ -596,16 +615,17 @@
     btn.addEventListener("pointerup", run);
   }
 
-  function startRun() {
+  const startRun = CBZ.steps(function* () {
     // Never start on a partially-parsed game: the PLAY button exists in the
     // DOM long before the last script tag runs, and a start in that window
     // builds a fraction of the world (late-tag landmasses never register)
     // which main.js then stomps back to "title". main.js sets bootComplete
     // as the very first thing it does.
     if (!CBZ.bootComplete) return;
+    if (MB.it) yield* menuRest(); else menuFree();
     // Release title keyart bitmaps BEFORE buildCity/resetGame peak on mobile
     syncTitleArt(false);
-    CBZ.initAudio(); resetGame(); setState("playing");
+    CBZ.initAudio(); yield* resetGame.steps(); setState("playing");
     screens.title.classList.add("hidden");
     // CITY origin intro: city/mode.js's reset() (just run inside resetGame())
     // already called CBZ.cityOriginApply and knows whether a fresh character's
@@ -636,7 +656,7 @@
     if (g.mode === "escape" && !arrestIntake) g._cityArrestRun = false;
     if (!plainCitySandbox && !arrestIntake) CBZ.startIntro(introOpts);
     CBZ.requestLock();
-  }
+  });
   CBZ.startRun = startRun;
 
   // =======================================================================
@@ -773,13 +793,31 @@
     bootBusy = true;
     if (!worldOnly) syncTitleArt(false);
     CBZ.bootMeter.show(mode, worldOnly);
+    const built = function () {
+      waitForCheapFrames(function () {
+        CBZ.bootMeter.finish(function () { bootBusy = false; });
+      });
+    };
+    /* THE BUILD IN PIECES (config.js CBZ.steps). It was one task of 10 s in the city and 7
+       in Frontier on a Mac, 49 and 34 at a quarter of its speed, and a phone may take a
+       page that is silent for so long for a dead one. After every piece past a fifteenth
+       of a second the browser has its turn (the card moves where no worker draws it, a
+       touch is answered); the game's own loop stands still between them (core/loop.js
+       loopHold: nothing walks through half a world). */
     const run = function () {
-      try { work(); }
-      finally {
-        waitForCheapFrames(function () {
-          CBZ.bootMeter.finish(function () { bootBusy = false; });
-        });
-      }
+      if (!work.steps) { try { work(); } finally { built(); } return; }
+      const it = work.steps(), door = typeof MessageChannel === "function" ? new MessageChannel() : null;
+      const again = door ? function () { door.port2.postMessage(0); } : function () { setTimeout(turn, 0); };
+      const over = function () { CBZ.loopHold = false; if (door) door.port1.close(); built(); };
+      const turn = function () {
+        const t0 = performance.now();
+        try { do { if (it.next().done) { over(); return; } } while (performance.now() - t0 < 66); }
+        catch (e) { over(); throw e; }
+        again();
+      };
+      if (door) door.port1.onmessage = turn;
+      MB.hold = false; CBZ.loopHold = true;              // (the card's now, no longer the menu's)
+      turn();
     };
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
@@ -794,6 +832,78 @@
     return CBZ.bakeShipReady && !(CBZ.city && CBZ.city.built) ? CBZ.bakeShipReady() : null;
   }
 
+  /* THE WORLD IS BUILT WHILE HE READS THE MENU. The build comes in pieces (config.js
+     CBZ.steps), and the first half minute on this page is a man choosing who he will be.
+     So it begins when the page has come to rest, and goes on whenever he does: nothing of
+     it runs while a finger is on the glass or was there a quarter of a second ago, nor
+     while the page is out of sight. PLAY takes over what is left, behind the card. What it
+     builds is the world for the choice that stands there (the last life, or the default);
+     another choice finds it built all the same and its own corner is streamed in, as for
+     every second life. When it stands, the graphics driver gets its programs, a few at a
+     time. The game's loop stands still for as long as there is half a world.
+       ?cfg_MENU_BUILD=0 off      CBZ.menuBuild() what it has done, the longest pieces first */
+  if (CBZ.CONFIG.MENU_BUILD == null) CBZ.CONFIG.MENU_BUILD = true;
+  const QUIET = 250, PIECE = 8;
+  CBZ.menuBuild = function () { return { state: MB.state, step: MB.step, ms: Math.round(MB.ms), pieces: MB.pieces, began: MB.began, built: MB.built, linked: MB.linked, dressed: MB.dressed || 0, long: MB.long.slice() }; };
+  ["pointerdown", "touchstart", "mousedown"].forEach(function (k) { addEventListener(k, function () { MB.down = true; MB.touched = performance.now(); }, { capture: true, passive: true }); });
+  ["pointerup", "pointercancel", "touchend", "touchcancel", "mouseup"].forEach(function (k) { addEventListener(k, function () { MB.down = false; MB.touched = performance.now(); }, { capture: true, passive: true }); });
+  ["wheel", "scroll", "keydown"].forEach(function (k) { addEventListener(k, function () { MB.touched = performance.now(); }, { capture: true, passive: true }); });
+  function menuOn() {
+    return CBZ.CONFIG.MENU_BUILD !== false && CBZ.CONFIG.RENDER_FRAMES !== false && CBZ.bootComplete && !bootBusy && g.state === "title" && g.mode === "city" &&
+      bootMeterOn() && CBZ.modes && CBZ.modes.city && CBZ.modes.city.early && !padThere();
+  }
+  // (a gamepad's button is read by the loop that would stand still)
+  function padThere() { try { const L = navigator.getGamepads ? navigator.getGamepads() : []; for (let i = 0; i < L.length; i++) if (L[i]) return true; } catch (e) {} return false; }
+  function menuQuiet() { return !MB.down && !document.hidden && performance.now() - MB.touched > QUIET; }
+  function piece(what, d) {
+    MB.ms += d; MB.pieces++;
+    if (d > 40) { MB.long.push([Math.round(d), what]); MB.long.sort(function (x, y) { return y[0] - x[0]; }); if (MB.long.length > 40) MB.long.length = 40; }
+  }
+  function menuStep() {
+    const b = performance.now(); let done = true;
+    try { done = MB.it.next().done; } catch (e) { MB.it = null; MB.state = "failed"; menuFree(); console.error("[menu build]", e); return; }
+    piece(MB.step || "people", performance.now() - b);
+    if (done) { MB.it = null; MB.state = "built"; MB.built = Math.round(performance.now()); }
+  }
+  function menuTurn() {
+    if (MB.state === "building") {
+      if (!MB.it) return;
+      if (!menuOn() || !menuQuiet()) { if (padThere()) menuFree(); setTimeout(menuTurn, 60); return; }
+      menuHold();
+      const t0 = performance.now();
+      do menuStep(); while (MB.it && performance.now() - t0 < PIECE);
+      setTimeout(menuTurn, 4);
+      return;
+    }
+    if (MB.state !== "built" && MB.state !== "ready" || g.state !== "title") return;
+    if (!menuOn()) { if (padThere() || g.mode !== "city") menuFree(); setTimeout(menuTurn, 500); return; }
+    menuHold();
+    if (MB.state === "ready") { setTimeout(menuTurn, 500); return; }
+    if (!menuQuiet()) { setTimeout(menuTurn, 120); return; }
+    // (what the card would make before the first step, config.js CBZ.beforePlay: here there is time)
+    if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; piece("shelf", performance.now() - b); setTimeout(menuTurn, 16); return; }
+    const A = CBZ.city && CBZ.city.arena, link = !!(CBZ.programsAhead && CBZ.programsAhead(A && A.root));
+    // (the first people's clothes are cut meanwhile: city/outfits.js cityDressRehearsal)
+    if (MB.cast === undefined) MB.cast = CBZ.cityDressRehearsal ? CBZ.cityDressRehearsal() : null;
+    if (MB.cast) { const b = performance.now(); if (MB.cast.next().done) { MB.cast = null; MB.dressed = Math.round(performance.now()); } piece("dress", performance.now() - b); }
+    if (link || MB.cast) setTimeout(menuTurn, MB.cast ? 16 : 60);
+    else { MB.state = "ready"; MB.linked = Math.round(performance.now()); setTimeout(menuTurn, 500); }
+  }
+  function menuBegin() {
+    if (MB.state !== "off" || !CBZ.modes) return;
+    if (!menuOn() || CBZ.city && CBZ.city.built) { if (g.state === "title" && !(CBZ.city && CBZ.city.built)) setTimeout(menuBegin, 1000); return; }
+    MB.state = "waiting";
+    // (the player's own save says where he begins, the shipped ground spares half the work)
+    Promise.all([CBZ.cityWorldStoreReady ? CBZ.cityWorldStoreReady(6000) : null, cityBakesGate()]).then(function () {
+      if (MB.state !== "waiting") return;
+      if (!menuOn() || CBZ.city && CBZ.city.built) { MB.state = "off"; setTimeout(menuBegin, 1000); return; }
+      MB.it = CBZ.modes.city.early(); MB.state = "building"; MB.began = Math.round(performance.now());
+      menuTurn();
+    });
+  }
+  if (CBZ.bootStep) { const f = CBZ.bootStep; CBZ.bootStep = function (k) { MB.step = k || "terrain"; return f.apply(this, arguments); }; }
+  { const rest = function () { setTimeout(menuBegin, 1200); }; if (document.readyState === "complete") rest(); else addEventListener("load", rest); }
+
   // SELECTING the CITY tile builds the whole world too (setMode -> mode.build),
   // and that used to freeze the title screen for half a minute with nothing on
   // it at all — the boot card only ever covered PLAY. Any human-facing switch
@@ -805,8 +915,8 @@
     const heavy = prisonHeavy || (id === "city" && CBZ.modes && CBZ.modes.city && !(CBZ.city && CBZ.city.built))
       // the archipelago stands its spawn island whole on first selection
       || (id === "archipelago" && CBZ.archipelago && !CBZ.archipelago.state().built);
-    if (!heavy || !bootMeterOn()) { setMode(id); return; }
-    present(id, true, function () { setMode(id); }, id === "city" && !prisonHeavy ? cityBakesGate() : null);
+    if (!(heavy || MB.it) || !bootMeterOn()) { setMode(id); return; }
+    present(id, true, CBZ.steps(function* () { yield* setMode.steps(id); }), id === "city" && !prisonHeavy ? cityBakesGate() : null);
   }
   CBZ.presentModeSwitch = presentModeSwitch;
 

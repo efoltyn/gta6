@@ -76,6 +76,7 @@
     cvScale = sc;
     ctx = cv.getContext("2d");
     if (!ctx) { cv = null; return false; }
+    cv._cbzRead = "board";                       // (read, and painted again: core/texfree.js)
     tex = new THREE.CanvasTexture(cv);
     if (THREE.SRGBColorSpace != null) tex.colorSpace = THREE.SRGBColorSpace;   // core/renderer.js outputs sRGB
     tex.generateMipmaps = false;

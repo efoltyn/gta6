@@ -2127,6 +2127,44 @@
   CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; };      // (the card is going up)
   CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); };
 
+  /* A BUILD THAT CAN STOP. The world's building is one function calling the next, ten to
+     fifty seconds on a phone in one task, and a page that does not answer for so long is
+     a page the phone may take for dead. Those functions are generators now: they yield
+     where a pause is harmless, and each has them as `.steps` beside its plain name,
+     which runs them to the end in one go, as every tool and every other caller wants
+     it. The loading card (systems/state.js) takes them a piece at a time.
+       CBZ.steps(gen, partial)   the plain function over a generator function. Whoever
+                             calls it while one is under way elsewhere finishes that one
+                             first and then has its own; called from inside itself it
+                             gives partial() if there is one (what there is so far)
+       yield* CBZ.stepped(fn, self, args)   run fn's steps if it has any, else fn */
+  CBZ.steps = function (gen, partial) {
+    let under = null;                        // { it, busy, over, value }: the one under way
+    const next = function (b) {
+      b.busy = true;
+      try { const r = b.it.next(); if (r.done) { b.over = true; b.value = r.value; if (under === b) under = null; } }
+      catch (e) { b.over = true; if (under === b) under = null; throw e; }
+      finally { b.busy = false; }
+    };
+    const finish = function (b) { while (!b.over) next(b); return b.value; };
+    const make = function (self, args) { return { it: gen.apply(self, args), busy: false, over: false, value: undefined }; };
+    const run = function () {
+      const own = make(this, arguments);
+      if (under && under.busy) return partial ? partial() : finish(own);
+      if (under) finish(under);
+      under = own;
+      return finish(own);
+    };
+    run.steps = function* () {
+      if (under && !under.busy) finish(under);
+      const own = under = make(this, arguments);
+      while (!own.over) { next(own); if (!own.over) yield; }      // (over by itself, or because somebody could not wait and finished it)
+      return own.value;
+    };
+    return run;
+  };
+  CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
+
   // ---- THE ONE QUALITY KNOB (owner rule: NO hardcoded content budgets). ----
   // Every content system (decal pools, gore counts, rain density, LOD draw
   // ranges, scenery scatter…) sizes itself through this instead of a magic

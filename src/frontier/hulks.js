@@ -60,7 +60,7 @@ vHulkN=mat3(modelMatrix)*normal;
       for(let j=0;j<st;j++)for(let i=0;i<n;i++){
         const u=-run/2+(i+.5)*b,y0=base+j*FH+(ware?1.15:.9),ow=b-pier,oh=FH-(ware?1.5:1.25),q=H(seed.x+i*3.1+j*7,seed.z+out+j,0xc2),front=ax==="z";
         if(front&&j===0&&(ware?i%2===0:i===Math.floor(n/2))){at(u,base+(ware?1.6:1.05),ow+.1,ware?3.2:2.2,.1,-.06,ware?0x4e4f4c:live?[0x3a4a3c,0x5a2c26,0x2c3a4e][Math.floor(h(4)*3)]:0x3c2f26,0);if(live){at(u,base+2.45,ow+.9,.14,.95,.9,trim,0);at(u,.35,ow+.5,.7,.9,.75,0x77726a,0);at(u,base+1.75,ow*.5,.42,.04,-.02,0xffd9a0,2);}if(ware)for(let k=0;k<4;k++)at(u,base+.5+k*.8,ow+.1,.07,.14,-.04,0x3a3b39,0);continue;}
-        at(u,y0-.06,ow+.3,.12,.2,.08,trim,0);
+        at(u,y0-.045,ow+.3,.15,.2,.08,trim,0);                                               // (3 cm above the course it lies on)
         if(live){                                                                          // glass, a sash across it, a blind or a curtain, somebody home
           const lit=q<.36;at(u,y0+oh/2,ow,oh,.05,-.14,lit?0x3a3326:[0x2b353c,0x232c33,0x33404a][Math.floor(q*9)%3],0);at(u,y0+oh/2,ow,.07,.06,-.10,trim,0);
           const cv=q*13%1;if(cv<.55)at(u,y0+oh*(1-.22-.2*cv),ow-.08,oh*(.4+.36*cv),.03,-.09,[0xb8ad96,0x8f8a7c,0xa0785c,0x7c8a8e][Math.floor(cv*7)%4],0);

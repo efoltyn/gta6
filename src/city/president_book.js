@@ -56,7 +56,9 @@
   function PO() { return CBZ.presidentOffice || null; }
   function canvas() { const c = document.createElement("canvas"); c.width = (CBZ.presPapers && CBZ.presPapers.PAGE_W) || 768; c.height = (CBZ.presPapers && CBZ.presPapers.PAGE_H) || 1024; return c; }
   function texOf(cv) {
+    cv._cbzRead = "board";
     const t = new THREE.CanvasTexture(cv);
+    if (CBZ.texKeep) CBZ.texKeep(t);              // (a pressed box is painted on top of the page)
     t.colorSpace = THREE.SRGBColorSpace;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     try { t.anisotropy = Math.min(8, CBZ.renderer.capabilities.getMaxAnisotropy()); } catch (e) { t.anisotropy = 4; }
@@ -312,12 +314,13 @@
     const side = hs[0].object.userData.side, cv = B.cv[side];
     return { side: side, x: hs[0].uv.x * cv.width, y: (1 - hs[0].uv.y) * cv.height };
   }
-  function tapPage(p) {
+  const FINGER = 16;                               // CSS pixels beside a box that still mean it
+  function tapPage(p, near) {
     if (!p) { close(); return; }
     const cv = B.cv[p.side], W = cv.width, H = cv.height;
     // the curled corner
     if (p.y > H - CORNER * 1.4 && (p.side === "R" ? p.x > W - CORNER * 1.4 : p.x < CORNER * 1.4)) { turn(p.side === "R" ? 1 : -1); return; }
-    const h = CBZ.presPapers ? CBZ.presPapers.hit(B.hits[p.side], p.x, p.y) : null;
+    const h = CBZ.presPapers ? CBZ.presPapers.hit(B.hits[p.side], p.x, p.y, near) : null;
     if (!h || !SRC) return;
     flash(p.side, h);
     let again = true;
@@ -367,7 +370,10 @@
     ptr.id = null;
     const dx = e.clientX - ptr.x0;
     if (ptr.moved > 40 && Math.abs(dx) > 50) { turn(dx < 0 ? 1 : -1); return; }      // a swipe
-    if (ptr.moved < 14) tapPage(pickPage(e.clientX, e.clientY));
+    if (ptr.moved < 14) {
+      const p = pickPage(e.clientX, e.clientY), q = p && e.pointerType !== "mouse" ? pickPage(e.clientX + 6, e.clientY) || pickPage(e.clientX - 6, e.clientY) : null;
+      tapPage(p, q && q.side === p.side ? Math.abs(q.x - p.x) / 6 * FINGER : 0);      // (how many of the page's units lie under a finger, as it lies there now)
+    }
   }
   function swallow(e) { if (B.isOpen && e.target === (CBZ.renderer && CBZ.renderer.domElement)) { e.preventDefault(); e.stopImmediatePropagation(); } }
   addEventListener("pointerdown", onDown, true);

@@ -298,7 +298,7 @@
     const i=floor(x),j=floor(z),u=x-i,v=z-j,a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
     return max(0,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
   };
-  function ground(A) {
+  const ground=C.steps(function*(A) {                                        // (a strip of land at a time)
     A.mapTerrain={shoreAt:coast,heightAt:F.height,colorAt:F.colorAt,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
     C.registerCityGroundHeight(F.height);
     const surf=document.createElement("canvas");surf.width=surf.height=256;
@@ -314,8 +314,9 @@
     const col=new THREE.Color();
     const ix=[];
     for(let i=0;i<20;i++)for(let j=0;j<20;j++){const a=21*j+i;ix.push(a,a+21,a+1,a+1,a+21,a+22);}
-    for(let bx=-280;bx<340;bx+=20)for(let bz=-220;bz<180;bz+=20){
+    for(let bx=-280;bx<340;bx+=20){yield;for(let bz=-220;bz<180;bz+=20){
       if(coast(bx*step+200,bz*step+200)<-480)continue;
+      yield;
       const pos=[], colors=[],uv=[];
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
@@ -349,13 +350,13 @@
       for(const [k,p,n] of [["position",pos,3],["color",colors,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));
       g.setIndex(ix);g.computeVertexNormals();
       const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
-    }
+    }}
     for(const [name,biome,minX,maxX,minZ,maxZ] of [
       ["Frostback Range","snow",-3690,3690,-4050,-2010],["Amber Desert","desert",1400,3690,-2010,3060],
       ["High Meadow","forest",-3690,1400,-2010,3060]])
       C.registerCityRegion(A,{name,biome,minX,maxX,minZ,maxZ});
     for(const [x,z,w,h] of F.islands)C.registerCityRegion(A,{name:"Outer Isles",biome:"beach",kind:"circle",cx:x,cz:z,r:min(w,h)});
-  }
+  });
   F.prepare=function(A){
     F.arena=A;
     for(const k of ["shopLots","homeLots","abandonedLots","elevatorLots","fireEscapeLots"])A[k] ||= [];
@@ -366,11 +367,11 @@
     C._landmassBuilders.length=0;
     // wraps: the builder this record runs, so a far plan follows a reused builder (city/metro.js builtPlans)
     function add(name,fn){
-      C._landmassBuilders.push({order:C._landmassBuilders.length,bootKey:"lm:frontier-"+name+".js",wraps:fn,fn(city){
+      C._landmassBuilders.push({order:C._landmassBuilders.length,bootKey:"lm:frontier-"+name+".js",wraps:fn,fn:C.steps(function*(city,whole){                              // (a build that can stop: config.js)
         const start=performance.now(),cols=C.colliders.length,n=city.root.children.length;
-        fn(city);
+        yield* C.stepped(fn,null,[city,whole]);
         F.costs.push({name,ms:Math.round(performance.now()-start),colliders:C.colliders.length-cols,roots:city.root.children.length-n});
-      }});
+      })});
     }
     // Only reuse builders with an explicit role in the new survey.
     function reuse(names){

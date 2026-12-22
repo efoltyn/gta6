@@ -94,7 +94,7 @@
         posts:     [{ role, x, y, z, r, manned, lost }],   r = coverage metres
         checkpoints: [{ x, z, kind: "magnetometer"|"barrier", open? }] }
        personId: "president", "player", a sid string, or a ped. Unknown -> null.
-     CBZ.protection.alarm(x, z, reason) -> "president"|"player"|null
+     CBZ.protection.alarm(x, z, reason, who?) -> "president"|"player"|null
        raises the protocol around the nearest protected principal (a reason
        naming shots/guns/explosions/an attack is an evac when close).
      CBZ.protection.posture(personId) -> "normal"|"alert"|"evac"
@@ -3658,7 +3658,9 @@
     }
     return { principal: { kind: "npc", name: null, sid: sid }, posture: "normal", reason: null, units: units, posts: posts, checkpoints: checkpoints };
   }
-  function alarmAt(x, z, reason) {
+  // who: the one it is about, when the caller knows him (then those on duty have a face to it, and not only a place)
+  function alarmAt(x, z, reason, who) {
+    if (who && (who.dead || friendly(who))) who = null;
     x = +x || 0; z = +z || 0;
     const r = String(reason || "alarm");
     const level = /shot|gun|fire|explos|bomb|attack|sniper/i.test(r) ? 2 : 1;
@@ -3669,7 +3671,7 @@
       (site && site.rect && x > site.rect.minX - 60 && x < site.rect.maxX + 60 && z > site.rect.minZ - 60 && z < site.rect.maxZ + 60);
     if (nearPres) {
       const d = body && body.pos ? hyp(body.pos.x, body.pos.z, x, z) : 999;
-      raise(PRES, d < 40 ? level : 1, r, x, z, null, false);
+      raise(PRES, d < 40 ? level : 1, r, x, z, who || null, !!who);
       return "president";
     }
     const P = CBZ.player;

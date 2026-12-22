@@ -13,7 +13,12 @@
    Every script boundary and order is preserved; JS/CSS is whitespace-and-
    syntax minified only (HARNESS TRAP: identifier minification emitted helper
    names that COLLIDED across classic script tags). A sha256 manifest is
-   written so `ship web` can verify every byte before it publishes. */
+   written so `ship web` can verify every byte before it publishes.
+
+   The pages of the city's engine (Gang City, Frontier, Stick City: 926 scripts
+   each) ask for a dozen bundles instead, the same scripts joined in the same
+   order (tools/web-bundle.mjs says how a file stays its own). --bundle none
+   leaves every page its single scripts, --bundle all joins every mode's. */
 import {readFileSync,writeFileSync,mkdirSync,readdirSync,copyFileSync,existsSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -22,6 +27,7 @@ import {createHash} from 'node:crypto';
 import {transform} from 'esbuild';
 import {GAMES,renderPortal} from './portal-view.mjs';
 import {pruneHtmlForMode} from './mode-slices.mjs';
+import {bundlePage,cutsOf} from './web-bundle.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -107,12 +113,24 @@ async function copyTree(rel){
 }
 for(const dir of ['src','css','assets'])await copyTree(dir);
 
+/* ---- a page's scripts, joined ---- */
+const bundling=arg('--bundle',app?'none':'city'),bundleReport={};
+const shared=new Map();let cuts=null;
+function joined(game,html){
+  if(bundling==='none'||(bundling!=='all'&&game.mode!==bundling))return html;
+  const text=p=>{const f=path.join(output,p);return existsSync(f)?readFileSync(f,'utf8'):null;};
+  if(!cuts){const order=[...new Set([...indexSrc.replace(/<!--[^]*?-->/g,'').matchAll(/<script\b[^>]*\bsrc="([^"?#]+)/g)].map(m=>m[1]))];cuts=cutsOf(order,p=>(text(p)||'').length);}
+  const r=bundlePage(html,game.slug,{cuts,code:text,put,shared});
+  bundleReport[game.slug]={scripts:r.tags,joined:r.joined,bundles:r.files.length,MB:+(r.files.reduce((n,f)=>n+text(f).length,0)/1e6).toFixed(1)};
+  return r.html;
+}
+
 if(!portal){
-  put('index.html',standalonePage);
+  put('index.html',joined(GAMES.find(g=>g.name===product)||{mode:'',slug:'game'},standalonePage));
 }else{
   product='Play';
   for(const g of GAMES){
-    if(g.mode)put(g.slug+'.html',modePage(g,{home:true}).html);
+    if(g.mode)put(g.slug+'.html',joined(g,modePage(g,{home:true}).html));
   }
   // the standalone pages resolve the engine as ../src off their own script tag
   await copyTree('games');
@@ -157,7 +175,7 @@ if(!portal){
 put('.nojekyll','');
 
 const entries=files.map(file=>{const b=readFileSync(path.join(output,file));return{file,bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});
-const manifest={product,mode:portal?'portal':arg('--mode','sharksim'),sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).trim(),createdAt:new Date().toISOString(),fileCount:files.length,totalBytes:entries.reduce((n,e)=>n+e.bytes,0),slices:sliceReport,files:entries};
+const manifest={product,mode:portal?'portal':arg('--mode','sharksim'),sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).trim(),createdAt:new Date().toISOString(),fileCount:files.length,totalBytes:entries.reduce((n,e)=>n+e.bytes,0),slices:sliceReport,bundles:bundleReport,files:entries};
 writeFileSync(path.join(output,'release-manifest.json'),JSON.stringify(manifest,null,2));
 console.log(JSON.stringify({...manifest,files:undefined,output},null,2));
 if(!portal&&!app&&(manifest.fileCount>1499||manifest.totalBytes>50*1024*1024))throw new Error('Exceeds CrazyGames Basic Launch package limits; do not submit');

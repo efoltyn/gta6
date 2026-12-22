@@ -5217,20 +5217,19 @@
   CBZ.goreNoteStatics = function (root) {
     if (!root || !root.traverse) return 0;
     const cap = Math.round(CBZ.qScale ? CBZ.qScale(12000, 40000) : 24000);
-    const refs = new Set();
-    const C = CBZ.colliders || [];
-    for (let i = 0; i < C.length; i++) { const r = C[i] && C[i].ref; if (r) refs.add(r); }
+    const isRef = CBZ.colliderRefHas, refs = new Set();                 // (whose box is it: physics.js)
+    if (!isRef) { const C = CBZ.colliders || []; for (let i = 0; i < C.length; i++) { const r = C[i] && C[i].ref; if (r) refs.add(r); } }
     try { root.updateMatrixWorld(true); } catch (e) { /* as they are */ }
     const owners = new Map();
     let added = 0;
     root.traverse(function (o) {
-      if (added >= cap || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || refs.has(o) || dbSeen.has(o)) return;
+      if (added >= cap || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || dbSeen.has(o)) return;
       const g = o.geometry, p = g && g.parameters;
       // a box, or a ROUND BAR / PIPE (a thin cylinder along a world axis:
       // its box is its square envelope, a few mm off the round on the
       // diagonals, which is the bar for a drop that hits it)
       const cyl = !!(p && g.type === "CylinderGeometry" && Math.max(p.radiusTop, p.radiusBottom) <= 0.08);
-      if (!p || (g.type !== "BoxGeometry" && !cyl)) return;
+      if (!p || (g.type !== "BoxGeometry" && !cyl) || (isRef ? isRef(o) : refs.has(o))) return;
       const P = g.attributes && g.attributes.position;
       if (!P || !P.array || P.isInterleavedBufferAttribute || P.itemSize !== 3) return;
       const mat = o.material;

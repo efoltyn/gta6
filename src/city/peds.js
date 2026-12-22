@@ -1057,6 +1057,7 @@
        the rig has an older body (torsoSpec `elder`) and the near face a skin for
        it. The roll that greyed him is the one that says so; no draw of its own.
        One build for them all: two shapes more in the whole city, not sixteen. */
+    if (opts.physique) _look.physique = opts.physique; if (opts.stature) _look.stature = opts.stature;      // (who must be the one you saw from afar: streetlife.js makePooled)
     const elder = ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
       (_look.hair === HAIR[3] ? 61 : _look.hair === HAIR[5] ? 68 : 0) || 0;
     if (elder) { _look.age = elder; _look.physique = "average"; }
@@ -2666,7 +2667,7 @@
     const root = (pedArena() && pedArena().root) || CBZ.scene;
     root.add(ped.group);
     CBZ.cityPeds.push(ped);
-    b.vendor = lot._keeper = ped;
+    b.vendor = lot._keeper = ped; ped._vsX = vs.x; ped._vsZ = vs.z;
     return ped;
   }
   /* ONE BODY OFF THE ROSTER (a vendor whose shop shut, an island townsman
@@ -3782,6 +3783,12 @@
         // (systems/leave.js's rule: off the screen, behind a wall, or past
         // the farthest a watched rig is still drawn)
         const gone = CBZ.leave ? CBZ.leave.unseen(v.pos || vs) : vendorPlaceSafe(vs.x, vs.z);
+        // THE COUNTER CAME AFTER HIM. A town's shop is a record long before its shell stands, and the keeper was posted
+        // where the record thought his counter would be: when the shell came, with its own plan, he stood in the middle
+        // of it to the belt, for as long as he lived. He goes behind it while nobody looks.
+        if (gone && v._vsX != null && Math.hypot(v._vsX - vs.x, v._vsZ - vs.z) > 0.25 && !v.rage && Math.hypot(v.pos.x - v._vsX, v.pos.z - v._vsZ) < 0.8) {
+          v.pos.x = v._vsX = vs.x; v.pos.z = v._vsZ = vs.z; v.group.rotation.y = vs.face; if (v._mv && CBZ.moves && CBZ.moves.reset) CBZ.moves.reset(v._mv, v.pos); if (CBZ.bodyTeleported) CBZ.bodyTeleported(v);
+        }
         if (!(openNow && d2 <= VEND_KEEP2) && gone) { removeVendor(v); b.vendor = null; }
         continue;
       }
@@ -8076,10 +8083,10 @@
      where he went, so nobody slides back when he stops or turns. The offset is laid on after everything has
      moved (before pedinstance.js reads him) and taken off before he is stepped again. */
   const strideWalkers = [], turnBy = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
-  function between(p, every) {
+  function between(p, every, more) {                    // more: frames until he is stepped again, if nobody says so each frame
     let q = p._on; if (!q) q = p._on = { on: false, in: false, f: -1, ev: 1, k: 0, x: 0, y: 0, z: 0, h: 0, tx: 0, ty: 0, tz: 0, th: 0 };
     if (!q.in) { q.in = true; q.k = 0; q.x = q.tx = p.pos.x; q.y = q.ty = p.pos.y; q.z = q.tz = p.pos.z; q.h = q.th = p.group.rotation.y; strideWalkers.push(p); }
-    q.ev = every; q.f = frame;
+    q.ev = every; q.f = frame + (more || 0);
   }
   function setAt(p, x, y, z, h) { const a = p.pos, b = p.group.position; a.x = x; a.y = y; a.z = z; if (b !== a) { b.x = x; b.y = y; b.z = z; } p.group.rotation.y = h; }
   function walkBack(p) {
@@ -8087,6 +8094,7 @@
     // (whoever pushed him meanwhile keeps the push; whoever set him down elsewhere is right)
     if (Math.abs(a.x - q.x) < 1 && Math.abs(a.z - q.z) < 1) setAt(p, a.x === q.x ? q.tx : a.x + q.tx - q.x, a.y === q.y ? q.ty : a.y, a.z === q.z ? q.tz : a.z + q.tz - q.z, p.group.rotation.y === q.h ? q.th : p.group.rotation.y);
   }
+  CBZ.between = { note: between, back: walkBack };      // (for whoever else strides: city/wildlife.js, city/dogs.js)
   CBZ.onAlways(95.9, function (dt) {
     for (let i = strideWalkers.length - 1; i >= 0; i--) {
       const p = strideWalkers[i], q = p._on; if (q.on) walkBack(p);
@@ -8094,7 +8102,7 @@
       if (!go) {
         const h = g.rotation.y, far = Math.abs(a.x - q.x) + Math.abs(a.z - q.z) > 5;
         if (far) { q.x = a.x; q.y = a.y; q.z = a.z; q.h = h; q.k = 0; }
-        else if (q.f === frame) {                       // still on the stride: a step begins a new stretch
+        else if (q.f >= frame) {                       // still on the stride: a step begins a new stretch
           if (a.x !== q.tx || a.z !== q.tz || h !== q.th) q.k = q.ev;
           const k = q.k > 1 ? 1 / q.k : 1; if (q.k > 0) q.k--;
           q.x += (a.x - q.x) * k; q.y += (a.y - q.y) * k; q.z += (a.z - q.z) * k; q.h += turnBy(h - q.h) * k;
@@ -9376,7 +9384,8 @@
       // (`_lodOk`: a scripted body that is happy to stop drawing at the band
       // like anybody else: the hitman jobs' details and garrisons, thirty men
       // a job, who were otherwise drawn at any range for being `controlled`)
-      const renderImportant = (p.controlled && !p._lodOk) || p._farDraw || p.companion || p.recruited || p.faction === "player" || p === g.cityPartner;
+      // (and whoever is shooting: a phone's band ends at fifty metres and a rifle does not. Shots came out of an empty street)
+      const renderImportant = (p.controlled && !p._lodOk) || p._farDraw || (p.armed && (p.state === "fight" || p.rage) && !p.dead && d2 < 130 * 130) || p.companion || p.recruited || p.faction === "player" || p === g.cityPartner;
       const active = near || important;
       // A PHONE'S UNSEEN SENTRY. `important` keeps a guard, a scripted detail,
       // a posted or armed body thinking at the near rate wherever it stands

@@ -10123,7 +10123,7 @@
     if (!q.seen) {                                    // the first frame after a step: what did it do?
       q.seen = true; const x = c.pos.x - q.x, z = c.pos.z - q.z, l = Math.hypot(x, z), v = Math.abs(c.v || 0);
       if (l < 0.02 || v < 0.15 || l > 60 * q.T + 1) q.sp = 0;
-      else { q.ux = x / l; q.uz = z / l; q.uy = (c.pos.y - q.y) / l; q.sp = v; q.a = Math.max(-9, Math.min(6, (v - Math.abs(q.v)) / q.T)); let h = c.heading - q.h; h = Math.atan2(Math.sin(h), Math.cos(h)); q.w = Math.abs(h) < 0.6 ? h / q.T : 0; }
+      else { q.ux = x / l; q.uz = z / l; q.uy = (c.pos.y - q.y) / l; q.sp = v; q.a = Math.max(-9, Math.min(6, (v - Math.abs(q.v)) / q.T)); if (q.a < -0.3) q.a *= 1.5; /* (whoever brakes brakes harder at the end: a hand short, never past where he stops) */ let h = c.heading - q.h; h = Math.atan2(Math.sin(h), Math.cos(h)); q.w = Math.abs(h) < 0.6 ? h / q.T : 0; }
     }
     if (!(q.sp > 0)) return false;
     q.t += dt; const u = Math.min(q.t, 0.4), stop = q.a < 0 ? Math.min(u, -q.sp / q.a) : u, s = q.sp * stop + 0.5 * q.a * stop * stop;
@@ -10158,7 +10158,7 @@
      device. Never nearer than the parked ring or the 150 m it always had.
      city/carinstances.js and city/roadrules.js (where traffic may be born)
      read this one number. ?cfg_TRAFFIC_DRAW_FOG=0 is the old ring. */
-  const MOVER_CAP = { phone: 520, tablet: 640, desktop: 760 };
+  const MOVER_CAP = { phone: CBZ.FRONTIER ? 720 : 520, tablet: CBZ.FRONTIER ? 960 : 640, desktop: 760 };      // (Frontier: out to the fog's end, whatever the setting)
   let _moverD2 = 150 * 150, _moverF = -1;
   function moverD2() {
     if (_moverF === _vframe) return _moverD2;
@@ -10196,7 +10196,8 @@
   // cars (3,500+ raw draw calls & 2.5M tris) from 1,750 m altitude.
   CBZ.carSleepD2 = function () {
     const f0 = Math.max(150, (CBZ.sight ? CBZ.sight().far : (+CBZ.cityFogFar || 150)) + 30);
-    const f = CBZ.deviceClass === "phone" ? Math.min(115, f0) : Math.min(300, f0);
+    // (Frontier: a town has a dozen cars at its kerbs, not hundreds, and nothing hides them. At 115 m one is twenty-seven pixels long)
+    const f = CBZ.deviceClass === "phone" ? Math.min(CBZ.FRONTIER ? 720 : 115, f0) : Math.min(CBZ.FRONTIER ? 720 : 300, f0);
     return f * f;
   };
   let SLEEP_D2 = 150 * 150, WAKE_D2 = 140 * 140;
@@ -10454,6 +10455,7 @@
   const PHONE_DEF_WAKE2 = 60 * 60;
   const PHONE_DEF_NEAR2 = 24 * 24;
   const PHONE_MAX_ACTIVE = CBZ.deviceClass === "phone" ? 10 : 20;
+  const OPEN_PARKED = 40;             // Frontier: parked bodies at once (two towns' kerbs and yards)
   /* A MOVING CAR HAS ITS BODY BEFORE IT CAN BE SEEN (phone; owner 2026-12-21:
      cars "spawn in view, which looks dumb"). A phone places a car past 62 m
      as a record with an empty group (makeCar's phoneFar) and this pump built
@@ -10520,7 +10522,8 @@
     const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz, py = P && P.pos ? (P.pos.y || 0) : 0;
     // Standing high inside a tower (e.g. Executive Floor 50 at y=160 m): never
     // materialize street-level deferred cars 50 floors underneath the floor slab.
-    if (P && !P._aircraft && py > 25) return 0;
+    // (over the land you stand on: a seventh of Frontier lies higher than that by itself)
+    if (P && !P._aircraft && py > 25 && py - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(px, pz) : 0) > 25) return 0;
     const phone = CBZ.deviceClass === "phone";
     const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
     const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR;
@@ -10535,7 +10538,8 @@
       const cc = all[i];
       if (cc && !cc._deferred && !cc._shed && !cc.dead) { active++; if (movingCar(cc)) moving++; }
     }
-    const slow = phone && dt > 0.035;
+    const slow = phone && dt > 0.035, OPEN = !!CBZ.FRONTIER, DY = OPEN ? 140 : 20;            // (a road up a hill is above you, not a floor above you)
+    const parkR = Math.sqrt(CBZ.carSleepD2()) + 60, park2 = parkR * parkR;
     const maxBuilds = slow ? 0 : (phone ? 1 : 2);
     const n = Math.min(24, _phoneDeferred.length);
     let builds = 0, best = null, bestD2 = Infinity;
@@ -10552,14 +10556,23 @@
       const dpx = c.pos.x - px, dpz = c.pos.z - pz;
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
+      // FRONTIER, PARKED TOO: a body only at sixty metres (or at twenty-four, with ten bodies about) was a car fifty pixels long
+      // out of nothing. A town there has a dozen of them: the nearest that is due one, before the pools can show it
+      if (OPEN && lead && !movingCar(c)) {
+        if (d2 < park2 && dy < DY && d2 < bestD2 && (active - moving < OPEN_PARKED || d2 < PHONE_DEF_WAKE2)) { best = c; bestD2 = d2; }
+        _phoneDefCursor++;
+        continue;
+      }
       if (lead && movingCar(c)) {
         // the nearest moving car in this slice that is due a body
-        if (d2 < lead2 && dy < 20 && d2 < bestD2 && (moving < PHONE_TRAFFIC_BODIES || d2 < PHONE_DEF_NEAR2)) { best = c; bestD2 = d2; }
+        if (d2 < lead2 && dy < DY && d2 < bestD2 && (moving < PHONE_TRAFFIC_BODIES || d2 < PHONE_DEF_NEAR2)) { best = c; bestD2 = d2; }
         _phoneDefCursor++;
         continue;
       }
       if (d2 < PHONE_DEF_WAKE2 && dy < 20 && (active < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
-        if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
+        // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
+        if (slow && !builds && d2 < PHONE_DEF_NEAR2 && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
+        else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
         builds++;
         _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
         _phoneDeferred.pop();
@@ -10585,10 +10598,13 @@
   function wakeSlice(camx, camz, dt) {
     let builds = pumpPhoneDeferred(camx, camz, dt) || 0;
     sleepRing();                        // the fog can change with the quality tier / weather
-    const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
+    let maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
+    // (on a slow frame one all the same, every so often: nothing hides a kerb in Frontier)
+    if (!maxBuilds && CBZ.FRONTIER) { const now = performance.now() / 1000; if (now - _trafSlowAt >= TRAFFIC_SLOW_GAP) { maxBuilds = 1; _trafSlowAt = now; } }
     const n = Math.min(WAKE_SLICE, sleepers.length);
     const P = CBZ.player;
-    const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft;
+    const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft &&
+      P.pos.y - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(P.pos.x, P.pos.z) : 0) > 25;
     for (let k = 0; k < n; k++) {
       if (!sleepers.length) return;
       if (_wakeCursor >= sleepers.length) _wakeCursor = 0;

@@ -1391,15 +1391,17 @@
     }
   }
 
-  function buildAll(A) {
-    built = true;
+  // (one at a time for whoever has time, city/mode.js `early`; all of it at the first step otherwise)
+  const buildAll = CBZ.steps(function* (A) {
+    if (built) return; built = true;
     try {
-      for (const lot of A.elevatorLots || []) { try { buildElevator(lot); } catch (e) { console.error("[elevator]", e); } }
-      for (const lot of A.fireEscapeLots || []) { try { buildFireEscape(lot); } catch (e) { console.error("[fire escape]", e); } }
+      for (const lot of A.elevatorLots || []) { try { buildElevator(lot); } catch (e) { console.error("[elevator]", e); } yield; }
+      for (const lot of A.fireEscapeLots || []) { try { buildFireEscape(lot); } catch (e) { console.error("[fire escape]", e); } yield; }
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       if (CBZ.losGridDirty) CBZ.losGridDirty();
     } catch (e) { console.error("[elevators]", e); }
-  }
+  });
+  CBZ.cityLiftsBuild = buildAll;
 
   // ============================ THE RIDE ==================================
   // The machine is systems/liftcore.js (shared with the island tower lifts);
@@ -2845,12 +2847,16 @@
     const A = CBZ.city && CBZ.city.arena, P = CBZ.player;
     const shells = A && A.root && A.root.userData && A.root.userData.shells;
     if (!shells || !P || !P.pos) return;
-    if (CBZ.isMobileDevice && (P._aircraft || P.driving || P.pos.y > 30)) return;
+    if (CBZ.isMobileDevice && (P._aircraft || P.driving)) return;
+    /* A PHONE, AND YOU ARE UPSTAIRS: the building you are in and no other. It built none
+       at all above 30 m, and that was the one you stand on: put down on a roof by a
+       helicopter, or beginning on the fiftieth floor, there was no lift and no stair. */
+    const up = CBZ.isMobileDevice && P.pos.y > 30;
     if (coreGridOf !== shells || coreGridN !== shells.length) coreGridBuild(shells);
     const px = P.pos.x, pz = P.pos.z;
-    try { if (!liftJob) lazyLift(A, px, pz); } catch (e) { console.warn("[elevator, lazy]", e); }
+    try { if (!liftJob) lazyLift(A, px, pz, up ? 1 : LIFT_R); } catch (e) { console.warn("[elevator, lazy]", e); }
     const gx = Math.floor(px / CORE_CELL), gz = Math.floor(pz / CORE_CELL);
-    let best = null, bd = CORE_R;
+    let best = null, bd = up ? 1 : CORE_R;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const a = coreGrid.get((gx + i) + "," + (gz + j));
       if (!a) continue;
@@ -2873,7 +2879,7 @@
      time somebody comes within LIFT_R of it: the same rig, the same pick. */
   const LIFT_MIN = 5, LIFT_R = 40;
   const liftTried = new WeakSet();
-  function lazyLift(A, px, pz) {
+  function lazyLift(A, px, pz, reach) {
     if (!built) return;
     const ev = A.elevatorLots || [];
     for (const list of [A.shopLots || [], A.lots || []]) {
@@ -2884,7 +2890,7 @@
         if (b.park || b.abandoned || b.hangar || b.fuelStation || b.w == null || b.d == null) continue;
         if (!Array.isArray(b.floorTops) || b.floorTops.length - 1 < LIFT_MIN) continue;
         const dx = Math.max(0, Math.abs(px - b.ox) - b.w / 2), dz = Math.max(0, Math.abs(pz - b.oz) - b.d / 2);
-        if (Math.hypot(dx, dz) > LIFT_R || ev.indexOf(l) >= 0) continue;
+        if (Math.hypot(dx, dz) > reach || ev.indexOf(l) >= 0) continue;
         liftTried.add(b.group);
         liftJob = { lot: l, it: liftSteps(l), col: [], frames: 0, ms: 0, worst: 0 };
         return;

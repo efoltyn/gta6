@@ -1644,7 +1644,7 @@
       }
       const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(0, 0, 0, "YZX"), _cm = new THREE.Matrix4(), _cs = new THREE.Vector3(), _cp = new THREE.Vector3();
 
-      CBZ.onThird(99.25, function (dt) {
+      CBZ.onUpdate(99.25, function (dt) {          // (birds in the air: every step)
         if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!dt || dt > 0.5) dt = 0.05;        // clamp pauses / first frame
         if (!birdAlarmOk) installBirdAlarm();  // retry until the combat hook exists

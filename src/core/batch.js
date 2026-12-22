@@ -1183,8 +1183,11 @@
     // (knockable cans/cones/meters tip by writing the group transform); their
     // meshes must never bake into a static buffer. (v2 only — the old pass
     // merged some and far-town knockables visibly froze mid-air when hit.)
+    // (whose box a mesh is, systems/physics.js: the boxes say it once, as they are filed;
+    // a page without it lays all of them in Sets here, as this pass did for every parcel)
+    const isRef = CBZ.colliderRefHas || null;
     const liveGroups = new Set();
-    if (v2) {
+    if (v2 && !isRef) {
       for (const c of (CBZ.colliders || [])) if (c && c.ref && c.ref.isGroup) liveGroups.add(c.ref);
     }
     // every mesh a collider points back to (buildings register colliders with a
@@ -1192,7 +1195,7 @@
     // and platforms, which are stood on. Merging these would orphan the physics
     // /camera-occlusion reference. Keep every referenced mesh's identity.
     const refSet = new Set();
-    for (const c of (CBZ.colliders || [])) if (c && c.ref) refSet.add(c.ref);
+    if (!isRef) for (const c of (CBZ.colliders || [])) if (c && c.ref) refSet.add(c.ref);
     for (const p of (CBZ.platforms || [])) if (p && p.ref) refSet.add(p.ref);
 
     // ---- CARVEABLE-WALL lookup (wall pass only) ----------------------------
@@ -1317,7 +1320,7 @@
       // slab swallowing the walnut desk on the executive floor and the
       // z-fighting stripes on its sill cabinets. Hidden stays hidden, live.
       if (m.visible === false) return;
-      const referenced = losSet.has(m) || refSet.has(m);
+      const referenced = losSet.has(m) || refSet.has(m) || (isRef !== null && isRef(m));
       if (referenced) {
         // INERT path can't touch referenced meshes. The WALL path may — but only
         // for provably-static structural boxes that NO runtime system mutates.
@@ -1371,7 +1374,7 @@
       if (o.userData && o.userData.dynamic) return;
       // v2: movers (door hinge pivots) and collider-ref'd groups (knockable
       // props) move at runtime — everything under them stays live.
-      if (v2 && ((o.userData && o.userData.mover) || liveGroups.has(o))) return;
+      if (v2 && ((o.userData && o.userData.mover) || (isRef ? o.isGroup && isRef(o) : liveGroups.has(o)))) return;
       if (o.isMesh) { consider(o); return; }
       const kids = o.children ? o.children.slice() : [];
       for (const c of kids) walk(c);

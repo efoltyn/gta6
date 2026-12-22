@@ -78,11 +78,11 @@
     if(rec)rec.name=name(i);
     return rec;
   }
-  F.settlements=A=>{
-    F.places.forEach(([,x,z,recipe],i)=>{
+  F.settlements=C.steps(function*(A){                                                  // (a town at a time: config.js)
+    for(const [i,[,x,z,recipe]] of F.places.entries()){
       const town={id:i,x,z,seat:register(i),name:name(i)};
       F.towns.push(town);
-      if(!i)return;
+      if(!i)continue;
       const cfg=Object.assign({},C.CITY_TEMPLATES[recipe],{arena:A,cx:x,cz:z,name:name(i),id:"frontier"+i,
         district:"frontier"+i,pattern:"grid",plan:"grid",streetStyle:"town",cols:2,rows:2,
         blockW:34,blockD:34,roadW:14,density:i>7?.62:.84,fringe:i<8,integratedSkyline:false,skyline:{townMax:2},
@@ -98,7 +98,9 @@
         Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
         town.layout=lay;
       }
+      yield;
       town.site=C.buildTown(A.root,cfg);
+      yield;
       // (its ground is laid when one comes near it, in pieces: the streets of all
       // fifteen were painted before the first step, a second of the start)
       if(lay&&F.townGround)C.sliceAt({...lay.rect},()=>F.townGround(A.root,lay),{name:"town ground "+i,pure:true,defer:true,gen:()=>F.townGroundSteps(A.root,lay)});
@@ -106,8 +108,9 @@
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
       if(lay&&F.walks&&town.region)town.region.walked=true;
-    });
-  };
+      yield;
+    }
+  });
   /* GROUND KEPT FOR WHAT COMES NEXT (the board's F2 and D1). Nothing grows, is
      built or is laid on it: the groves (life.js), a town's woods (trees.js) and
      the towns' own check all ask F.reservedAt. Whoever builds one of these reads
@@ -161,11 +164,12 @@
       if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
     }
   };
-  F.estates=A=>{
+  F.estates=C.steps(function*(A){
     const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
       [-2368,-1680,"Alder Lodge"],[34,-3430,"Winter Cabin"],[4100,1000,"Glass Key"],[4600,2700,"Heron Point"],
       [-4400,1500,"West Sound"],[6100,-900,"Dawn Palace"],[5500,300,"Sail House"],[-4900,500,"Plover Cottage"]];
-    sites.forEach(([x,z,title],i)=>{
+    for(const [i,[x,z,title]] of sites.entries()){
+      yield;
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
       const side=z===-667?0:z===-732?1:(x>0?2:3);
       const b=C.cityMakeBuilding(A.root,x,z,w,d,st,rich?0xe9e3d6:0xb57650,side,{facade:"house",stairs:rich});
@@ -180,12 +184,12 @@
         for(let j=-1;j<=1;j+=2)block(A.root,x+j*6,1.75,z+d/2+1,.42,3.5,.42,0xe6dac7);
         block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
       }
-    });
-    F.firstStop?.(A,sign);                                                              // (first_hour.js)
-    F.capital?.(A,sign);                                                                // (capital.js)
-    F.westEstate?.(A);                                                                 // (estate_west.js)
-    F.southEstate?.(A);                                                                // (estate_south.js)
-  };
+    }
+    yield;F.firstStop?.(A,sign);                                                        // (first_hour.js)
+    yield;F.capital?.(A,sign);                                                          // (capital.js)
+    yield;F.westEstate?.(A);                                                           // (estate_west.js)
+    yield;F.southEstate?.(A);                                                          // (estate_south.js)
+  });
   // Sample separate stretches of each habitat so a lucky valley cannot
   // claim the whole population. One shared herd per band, solitary bears.
   F.wildlife=A=>{

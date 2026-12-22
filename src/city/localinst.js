@@ -144,8 +144,8 @@
     // reference sets — never touch a mesh some system reads (LOS raycasts,
     // collider/platform refs); identical policy to core/batch.js consider().
     const losSet = new Set(CBZ.losBlockers || []);
-    const refSet = new Set();
-    for (const c of (CBZ.colliders || [])) if (c && c.ref) refSet.add(c.ref);
+    const refSet = new Set(), isRef = CBZ.colliderRefHas || null;                      // (whose box: physics.js)
+    if (!isRef) for (const c of (CBZ.colliders || [])) if (c && c.ref) refSet.add(c.ref);
     for (const p of (CBZ.platforms || [])) if (p && p.ref) refSet.add(p.ref);
 
     function topGroupOf(m) {
@@ -156,7 +156,7 @@
     function isCandidate(m) {
       if (only && !only.has(m)) return false;
       if (!poolable(m)) return false;
-      return !(losSet.has(m) || refSet.has(m));                      // referenced — keep identity
+      return !(losSet.has(m) || refSet.has(m) || (isRef && isRef(m)));                      // referenced — keep identity
     }
 
     const buckets = new Map();   // key -> { geo, mat, proto, items:[{mesh,mat4,top}], box }

@@ -24,7 +24,7 @@
   const CBZ = window.CBZ; if (!CBZ || CBZ.stateVisit) return;
   const THREE = window.THREE, g = CBZ.game || (CBZ.game = {});
   const FORM = [{ role: "police", off: 24 }, { role: "lead", off: 12 }, { role: "state", off: 0 }, { role: "follow", off: -12 }];
-  const HOUR = 19, WAIT = 50, NEAR = 2.7;            // o'clock; s he waits for you at the steps; m: a hand's length and a step
+  const ARM = 1.25, HOUR = 19, WAIT = 50, NEAR = 2.7;            // o'clock; s he waits for you at the steps; m: a hand's length and a step
   const V = { phase: null, t: 0, cid: null, cars: [], crew: [], P: null, s: 0, v: 0, gate: 0, stop: 0, end: 0, ped: null, partner: null, guard: [], visit: null, hold: 0, tries: 0, shake: null, fin: null, told: {}, met: false, stands: false };
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function HS() { return CBZ.headsOfState || null; }
@@ -72,12 +72,18 @@
       if (here) take(); else { out = true; O.walkHouse(p, { x: q.x, y: y, z: q.z }, { tag: "statevisit", done: take }); }
     }
   }
-  // the salute: from the car's coming round the court until he is in at the door, and again when he goes (city/frontvisit.js's arm)
+  // the salute: from the car's coming round the court until he is in at the door, and again when he goes
   function saluteStep(dt) {
-    const c = stateCar(), d = K() && K().door(), who = V.phase === "coming" || V.phase === "going" ? c : V.phase === "greet" || V.phase === "toCar" ? V.ped : null, on = !!(who && who.pos && d && hyp(who.pos, d) < 26); V.sal = Math.max(0, Math.min(1, (V.sal || 0) + (on ? dt : -dt) / 0.4)); if (!(V.sal > 0)) return; const k = V.sal * V.sal * (3 - 2 * V.sal);
-    for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i], r = p && p._gh && !p.dead && !(p.ko > 0) && p.char && p.char.parts && p.char.parts.ra; if (r) { r.rotation.x += (-2.55 - r.rotation.x) * k; r.rotation.z += (0.9 - r.rotation.z) * k; } }
+    const c = stateCar(), d = K() && K().door(), who = V.phase === "coming" || V.phase === "going" ? c : V.phase === "greet" || V.phase === "toCar" ? V.ped : null, on = !!(who && who.pos && d && hyp(who.pos, d) < 26); V.sal = Math.max(0, Math.min(1, (V.sal || 0) + (on ? dt : -dt) / 0.4)); const k = V.sal * V.sal * (3 - 2 * V.sal); if (!CBZ.saluteArm) return;
+    for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i], ch = p && p.char; if (ch && (k > 0 || ch._saluting)) CBZ.saluteArm(ch, p._gh && !p.dead && !(p.ko > 0) ? k : 0); }      // (entities/salute.js)
   }
-  function dropGuard(hard) { let left = 0; for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i]; if (!p) continue; if (p.dead) { V.guard[i] = null; continue; } if (hard || unseen(p.pos.x, p.pos.z, p.pos.y)) { unpost(p); V.guard[i] = null; } else left++; } if (!left) V.guard = []; return !left; }
+  // it is over: gone where nobody looks; and before your eyes they march in at the door they came out of, one after the other
+  function dropGuard(hard) {
+    let left = 0; const O = CBZ.presidentOffice, hall = inside(); for (let i = 0; i < V.guard.length; i++) {
+      const p = V.guard[i]; if (!p) continue; if (p.dead) { V.guard[i] = null; continue; } if (hard || unseen(p.pos.x, p.pos.z, p.pos.y)) { if (p._ghIn && O && O.walkCancel) O.walkCancel(p); unpost(p); V.guard[i] = null; continue; }
+      if (!p._ghIn && hall && O && O.walkHouse && (V.ghT = (V.ghT || 0) - 1) <= 0) { V.ghT = 2; p._ghIn = true; p._gh = false; p.staffPost = null; O.walkHouse(p, { x: hall.x, y: 0.14, z: hall.z }, { tag: "statevisit", done: function (ok) { if (ok) p._ghDone = true; else p._ghIn = false; } }); } if (p._ghDone) { unpost(p); V.guard[i] = null; continue; } left++;
+    } if (!left) { V.guard = []; V.ghT = 0; } return !left;
+  }
 
   // ---- his cars -----------------------------------------------------------------------------------------------------
   // a stretch of road some three hundred metres from the gate that nobody looks at
@@ -93,7 +99,8 @@
     const pts = r.pts.slice(), rad = r.radii.slice(); ar.pts.forEach(function (p) { pts.push(p); rad.push(8); }); de.pts.slice(7).forEach(function (p) { pts.push(p); rad.push(8); }); for (let i = 1; i < out.pts.length; i++) { pts.push(out.pts[i]); rad.push(out.radii[i] || 6); } rad[0] = 0; rad[rad.length - 1] = 0;
     const P = k.path(pts, rad), d = k.door(), g0 = k.projectS(P, G.x, G.z, 0, P.len * 0.75), sD = k.projectS(P, d.x, d.z, g0 + 20); return { P: P, gate: g0, stop: sD, end: P.len - 30, from: from };
   }
-  function seatMan(k, c, slot, o) { const p = safe(function () { return CBZ.cityPostNpc(c.pos.x + 2, c.pos.z + 2, Object.assign({ archetype: "security", job: "close protection", armed: true, weapon: "Pistol", aggr: 0.4, hp: 130, allowVisibleSpawn: true, src: "statevisit:crew" }, o)); }, null); if (!p) return null; p._iOnly = true; p.controlled = true; if (!k.seatIn(p, c, slot)) { unpost(p); return null; } if (slot === "driver") c.npcDriver = p; return p; }
+  function seatMan(k, c, slot, o) { const p = safe(function () { return CBZ.cityPostNpc(c.pos.x + 2, c.pos.z + 2, Object.assign({ archetype: "security", job: "close protection", armed: true, weapon: "Pistol", aggr: 0.4, hp: 130, allowVisibleSpawn: true, src: "statevisit:crew" }, o)); }, null); if (!p) return null; p._iOnly = true; p.controlled = true; p._stateStaff = true;      // (expected tonight: an armed man beside a state car was "Gun! Show me your hands!" to your own detail, all the way up the drive)
+    if (!k.seatIn(p, c, slot)) { unpost(p); return null; } if (slot === "driver") c.npcDriver = p; return p; }
   function bring(k) {
     const W = makeWay(k), H = HS(); if (!W) return false; V.P = W.P; V.from = W.from; V.shutT = 0; V.crowd = null; V.gate = W.gate; V.stop = W.stop; V.end = W.end; V.s = 14; V.v = 8; V.cars = []; V.crew = [];
     for (let i = 0; i < FORM.length; i++) { const f = FORM[i], q = k.pathAt(V.P, V.s + f.off), c = k.spawnCar(f.role === "state" ? "guest" : f.role, q.x, q.z, q.h); if (!c) continue; c.parked = false; V.cars.push({ c: c, role: f.role, off: f.off }); k.poseCar(c, q, V.v); const d = seatMan(k, c, "driver", f.role === "police" ? { job: "police officer" } : { job: "chauffeur", armed: false }); if (d) V.crew.push(d); }
@@ -102,6 +109,7 @@
     if (CBZ.flags && CBZ.flags.car) safe(function () { const D = S.dims || (S.group.userData && S.group.userData.vehicleDims) || {}, w = D.width || 2, l = D.length || 4.9, h = D.height || 1.45; for (let s = -1; s <= 1; s += 2) CBZ.flags.car(S.group, { id: V.cid, x: s * w * 0.4, y: h * 0.55, z: l * 0.41 }); });
     if (CBZ.bulletproofCar) CBZ.bulletproofCar(S, true); S.engineHp = 420; S.armor = 0.35;
     V.ped = H.body(V.cid, { x: S.pos.x + 2, z: S.pos.z }, 0); V.partner = H.partnerBody(V.cid, { x: S.pos.x + 3, z: S.pos.z }, 0);
+    [V.ped, V.partner].forEach(function (p) { if (p) p._presGuest = true; });      // (one of yours for this evening: his button says "Shake hands", and not Tackle, Shove and Punch under it, city/interactions.js)
     if (!V.ped || !k.seatIn(V.ped, S, "rearR")) { gone(true); return false; } if (V.partner && !k.seatIn(V.partner, S, "rearL")) { unpost(V.partner); V.partner = null; } return true;
   }
   function stateCar() { const q = V.cars.filter(function (c) { return c.role === "state"; })[0]; return q ? q.c : null; }
@@ -149,14 +157,20 @@
   function hand(ch, p, q, k, y) { const CA = CBZ.charArmTo; if (!CA || !CA.plant || !ch || !_m) return; const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; _f.set(dx / l, 0.12, dz / l); _n.set(-dz / l, 0, dx / l); _m.set((p.x + q.x) / 2, y, (p.z + q.z) / 2); safe(function () { CA.plant(ch, _m, "r", _n, _f, k, "grip"); }); }
   function letGo(ch) { const CA = CBZ.charArmTo; if (CA && CA.plantRelease && ch) safe(function () { CA.plantRelease(ch, "r"); }); }
   function shakeStep(dt) {
-    const S = V.shake, p = V.ped, P0 = CBZ.player; if (!S || !p || !P0) return; S.t += dt; const you = CBZ.playerChar, k = Math.min(1, S.t / 0.45, Math.max(0, (S.T - S.t) / 0.4)), y = (p.pos.y || 0) + 1.02 + (S.t > 0.45 && S.t < S.T - 0.4 ? Math.sin((S.t - 0.45) * 11) * 0.045 : 0);
+    const S = V.shake, p = V.ped, P0 = CBZ.player; if (!S || !p || !P0) return; const you = CBZ.playerChar, d = hyp(p.pos, P0.pos);
+    /* HE STEPS UP TO YOU FIRST. Two arms meet at a metre and a quarter and less; the button is there from three metres, and
+       from there each of them held out his hand to nobody. Then you look at each other. */
+    if (S.near == null) { S.w = (S.w || 0) + dt; if (d > ARM && S.w < 4 && !p.dead) { if ((S.go = (S.go || 0) - dt) <= 0) { S.go = 0.5; const q = { x: P0.pos.x + (p.pos.x - P0.pos.x) / d * 1.08, z: P0.pos.z + (p.pos.z - P0.pos.z) / d * 1.08 }; walk(p, q, [q]); } return; } S.near = d <= ARM + 0.15; const O = CBZ.presidentOffice; if (O && O.walkCancel) O.walkCancel(p); speak(p, S.line); }
+    if (!S.near) { V.shake = null; if (!p.dead) shaken(); return; }      // (you walked off, or something stands between: then it is a greeting)
+    const f = Math.atan2(P0.pos.x - p.pos.x, P0.pos.z - p.pos.z); if (p.group) p.group.rotation.y = f; if (you && you.group && !((P0.speed || 0) > 0.3)) { let a = f + Math.PI - you.group.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); you.group.rotation.y += a * Math.min(1, dt * 9); }
+    if (d > ARM + 0.4) S.t = Math.max(S.t, S.T - 0.3); S.t += dt; const k = Math.min(1, S.t / 0.45, Math.max(0, (S.T - S.t) / 0.4)), y = ((p.pos.y || 0) + (P0.pos.y || 0)) / 2 + 1.02 + (S.t > 0.45 && S.t < S.T - 0.4 ? Math.sin((S.t - 0.45) * 11) * 0.045 : 0);
     if (S.t < S.T && !p.dead) { hand(p.char || p.ch, p.pos, P0.pos, k, y); hand(you, P0.pos, p.pos, k, y); return; } letGo(p.char || p.ch); letGo(you); V.shake = null; if (!p.dead) shaken();
   }
   function offerHand() {
     const p = V.ped; if (V.wired === p || !CBZ.interactions || !CBZ.interactions.registerFor) return; V.wired = p;
-    CBZ.interactions.registerFor(p, { id: "sv-shake", slot: "e", prio: 70, campaignSafe: true, forceYes: true, label: "Shake hands", canShow: function () { return V.phase === "greet" && !V.shake && V.fin == null && !V.hold9 && !p.dead && hyp(p.pos, CBZ.player.pos) < NEAR + 0.6; }, onSelect: function () { shake(); } });
+    CBZ.interactions.registerFor(p, { id: "sv-shake", offer: true, slot: "e", prio: 70, campaignSafe: true, forceYes: true, label: "Shake hands", canShow: function () { return V.phase === "greet" && !V.shake && V.fin == null && !V.hold9 && !p.dead && hyp(p.pos, CBZ.player.pos) < NEAR + 0.6; }, onSelect: function () { shake(); } });
   }
-  function shake() { if (V.phase !== "greet" || V.shake || V.fin != null || !V.ped || V.ped.dead) return false; V.shake = { t: 0, T: 2.5 }; V.met = true; const H = HS(), m = H.mem(V.cid); speak(V.ped, H.say(V.cid, m.met ? "greetAgain" : "greet")); return true; }
+  function shake() { if (V.phase !== "greet" || V.shake || V.fin != null || !V.ped || V.ped.dead) return false; V.met = true; const H = HS(), m = H.mem(V.cid); V.shake = { t: 0, T: 2.5, near: null, line: H.say(V.cid, m.met ? "greetAgain" : "greet") }; return true; }
   function shaken() {
     const H = HS(), h = H.of(V.cid), m = H.mem(V.cid); m.met = (m.met || 0) + 1; H.feel(V.cid, 6, "shook"); if (V.partner && !V.partner.dead) speak(V.ped, H.say(V.cid, "partner")); if (h) news("The President receives " + h.name + " of " + h.country, "A handshake on the steps"); V.fin = 2.4;
   }
@@ -201,7 +215,7 @@
       if (!h || !p || !seat()) { dropGuard(true); end("off"); return; } const left = secs(p.t - now()), free = CBZ.motorcade.yieldCourt(true); postGuard();
       if (!V.told.soon) { V.told.soon = 1; tell(h.display + " of " + h.country + " is on the way from the airport, sir. You are expected at the foot of the steps."); }
       if (left > 0) return; if (shut() || !free) { V.hold += s; if (V.hold > 150) { news(h.country + ": the visit is called off", "The President's house was shut"); H.feel(V.cid, -8, "shut"); dropGuard(true); end("shut"); } return; }
-      V.hold = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { dropGuard(true); end("road"); } return;
+      V.hold = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { tell(h.display + " has turned back at the airport, sir. There was no way through to us."); const G = V.guard; dropGuard(); end("road"); V.guard = G.filter(Boolean); } return;
     }
     if (V.ped && V.ped.dead && V.phase !== "off") { V.phase = "off"; V.t = 0; V.how = "killed"; if (CBZ.stateTalk) CBZ.stateTalk.died(V.cid, V.head); return; }
     if (V.phase === "coming" && !V.told.gate && V.s > V.gate - 60) { V.told.gate = 1; tell(h.display + " is at the gate, sir."); }
@@ -216,7 +230,7 @@
       if (ok(V.ped) && ok(V.partner)) { V.phase = "going"; V.t = 0; const G = k.gateOut(1); V.gate2 = k.projectS(V.P, G.x, G.z, V.stop + 20); }
     }
     if (V.phase === "going" && V.s > V.gate2) dropGuard();
-    if (V.phase === "off" || ((V.phase === "going" || V.phase === "back") && V.s >= V.end - 1)) { const a = dropGuard(), c = gone(false); if (a && c) end(); else if (V.t > 300) { dropGuard(true); gone(true); end(); } }
+    if (V.phase === "off" || ((V.phase === "going" || V.phase === "back") && V.s >= V.end - 1)) { dropGuard(); if (gone(false)) end(); else if (V.t > 300) { gone(true); end(); } }      // (the guard goes in by itself, and nobody waits for it)
   }
   let acc = 0;
   if (CBZ.onUpdate) {
@@ -234,7 +248,7 @@
     sendHome: sendHome, guest: function () { return V.phase && V.phase !== "off" && V.phase !== "back" ? V.head : null; },      // (for the crowd at the gate)
     invite: invite, canAsk: canAsk, mood: mood, plan: function () { return book().plan || null; }, person: person, takeBack: takeBack, shake: shake,
     cars: function () { return V.cars.length ? V.cars.map(function (q) { return q.c; }) : null; }, ped: function () { return V.ped; }, partner: function () { return V.partner; }, spot: function () { const k = K(), d = k && k.door(); return d ? { x: d.x, z: d.z - 4.2 } : null; },
-    state: function () { return { phase: V.phase, cid: V.cid, t: +V.t.toFixed(1), s: Math.round(V.s), gate: Math.round(V.gate || 0), stop: Math.round(V.stop || 0), v: +V.v.toFixed(1), cars: V.cars.length, guard: V.guard.filter(Boolean).length, stands: !!V.stands, met: !!V.met, how: V.how || null }; },
+    state: function () { return { phase: V.phase, cid: V.cid, t: +V.t.toFixed(1), s: Math.round(V.s), gate: Math.round(V.gate || 0), stop: Math.round(V.stop || 0), v: +V.v.toFixed(1), cars: V.cars.length, guard: V.guard.filter(Boolean).length, stands: !!V.stands, met: !!V.met, hand: V.shake ? +(V.shake.t || 0).toFixed(2) : null, how: V.how || null }; },
     // for a film, and for whoever cannot wait until seven
     now: function (cid, s) { const b = book(), H = HS(), L = H.list(); cid = cid || (L[0] || {}).cid; if (!cid || !H.of(cid) || V.phase) return false; b.plan = { cid: cid, t: now() + (s == null ? 40 : s) / (secs(1) || 2880), sid: H.of(cid).sid, asked: day() }; return true; },
     _in: { leave: leave, walk: walk, speak: speak, news: news, tell: tell, unseen: unseen, hyp: hyp, door: function () { const k = K(); return k ? k.door() : null; }, hall: inside, book: book, safe: safe, unpost: unpost, shut: shut },

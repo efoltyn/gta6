@@ -72,6 +72,21 @@
      did not go through colliderAdd / colliderRemove / colliderRemoveMany. */
   const gridWork = { rebuilds: 0, rebuiltBoxes: 0, dirtied: 0 };
   CBZ.colliderGridWork = gridWork;
+  /* IS THIS MESH SOMEBODY'S WALL? Every streamed parcel that settled asked it of its
+     meshes twice (core/citystream.js freeStaticArrays, systems/gore.js) by laying the
+     ref of every one of the world's 57 thousand boxes in a new Set first. A box says it
+     once, as it is filed; one that has no mesh yet is asked again at the next question,
+     and whoever gives a filed box its mesh later says so (colliderRefSay).
+     (Once a wall, always a wall: nobody takes a mesh's corners away for a box that is
+     gone.) */
+  const refSeen = new WeakSet(), refLate = [];
+  function refAsk() { for (let i = 0; i < refLate.length; i++) { const r = refLate[i].ref; if (r && typeof r === "object") refSeen.add(r); } refLate.length = 0; }
+  function refNote(c) {
+    const r = c.ref;
+    if (r && typeof r === "object") refSeen.add(r); else if (r === undefined || r === null) { refLate.push(c); if (refLate.length > 131072) refAsk(); }
+  }
+  CBZ.colliderRefSay = function (o) { if (o && typeof o === "object") refSeen.add(o); };
+  CBZ.colliderRefHas = function (o) { gridFresh(); if (refLate.length) refAsk(); return refSeen.has(o); };
   // a box's place in CBZ.colliders relative to every other indexed box (see
   // CBZ.collidersNearOrdered): stamped as it is filed, always in array order
   let ordSeq = 0;
@@ -80,10 +95,10 @@
     colBuckets.clear();
     const cols = CBZ.colliders;
     gridWork.rebuilds++; gridWork.rebuiltBoxes += cols.length;
-    ordSeq = cols.length;
+    ordSeq = cols.length; refLate.length = 0;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
-      c._ord = i;
+      c._ord = i; refNote(c);
       const x0 = Math.floor((c.minX - COL_PAD) / COL_CELL);
       const x1 = Math.floor((c.maxX + COL_PAD) / COL_CELL);
       const z0 = Math.floor((c.minZ - COL_PAD) / COL_CELL);
@@ -127,7 +142,7 @@
   }
   function cellRange(c) { return cellRangeInto(c, _cr0); }
   function gridInsert(c) {
-    c._ord = ordSeq++;                 // (only ever called for a box appended to the array)
+    c._ord = ordSeq++; refNote(c);     // (only ever called for a box appended to the array)
     const r = cellRangeInto(c, _cr0);
     for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) {
       const key = colKey(gx, gz);

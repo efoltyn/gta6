@@ -1811,7 +1811,7 @@
     return null;
   }
 
-  function sweepColliders(city) {
+  function* sweepColliders(city) {
     const cols = CBZ.colliders;
     const R = (city && city.roads) || gapRoads();
     if (!cols || !cols.length || !R || !R.length) return;
@@ -1823,6 +1823,7 @@
     const dead = [];
     let guard = 0;
     while (queue.length && guard++ < 20000) {
+      if (!(guard & 511)) yield;
       const c = queue.pop();
       if (c._roadGapDead) continue;
       if (colliderExempt(c)) { gapExempt++; continue; }
@@ -1869,7 +1870,7 @@
     }
   }
 
-  if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
+  if (CBZ.addLandmass) CBZ.addLandmass(CBZ.steps(function* (city) {
     lateCity = city || null;
     if (!gapOn()) { pendingRuns.length = 0; pendingSteps.length = 0; return; }
     // whole build steps first: they may themselves register runs
@@ -1886,9 +1887,10 @@
       for (let k = 0; k < pieces.length; k++) { try { j.draw(pieces[k], k); drew++; } catch (e) { console.error("[roadrules gap]", e); } }
     }
     pendingRuns.length = 0;
-    if (CBZ.CONFIG.ROAD_GAP_ENFORCE !== false) { try { sweepColliders(city); } catch (e) { console.error("[roadrules gap sweep]", e); } }
+    yield;
+    if (CBZ.CONFIG.ROAD_GAP_ENFORCE !== false) { try { yield* sweepColliders(city); } catch (e) { console.error("[roadrules gap sweep]", e); } }
     if (drew || trimmedColliders) { if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-  }, 98.6);
+  }), 98.6);
 
   /* ---- THE BLOCKED-ROAD RATCHET (CLAUDE.md BLOCK LAW #5) -----------------
      `crossingsRemaining` is a LIVE re-ask of the FINAL world: every run this

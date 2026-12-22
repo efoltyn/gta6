@@ -2159,8 +2159,8 @@
   const cityMode = CBZ.modes && CBZ.modes.city;
   if (cityMode && cityMode.reset && !cityMode.reset._campaignWrapped) {
     const baseReset = cityMode.reset;
-    const wrappedReset = function (game) {
-      const out = baseReset.apply(this, arguments);
+    const wrappedReset = CBZ.steps(function* (game) {
+      const out = yield* CBZ.stepped(baseReset, this, arguments);
       if (active()) {
         if (g.cityCampaignPending) CBZ.cityCampaignRestore(g.cityCampaignPending);
         state();
@@ -2186,7 +2186,7 @@
         activatePhase(true);
       }
       return out;
-    };
+    });
     wrappedReset._campaignWrapped = true;
     cityMode.reset = wrappedReset;
   }

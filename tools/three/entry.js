@@ -64,7 +64,50 @@ THREE.TSL = TSL;
 // r128's examples/js attached BufferGeometryUtils as a class with static
 // methods; the names it had then still answer.
 const BGU = Object.assign( {}, BufferGeometryUtils );
-BGU.mergeBufferGeometries = BufferGeometryUtils.mergeGeometries;
+/* A PACKED PART AMONG FLOAT ONES. A phone keeps the normals and colours of every
+   standing shape in bytes (core/citystream.js quantizeStaticAttrs), shared ones
+   too: a kit's leg, a lamp's arm. Whoever joined such a part with fresh ones was
+   refused ("must be of consistent array types") and got null: a mesh of nothing,
+   a builder that stopped halfway, or a thousand parts drawn one by one, on a
+   phone and from the second house on. The VALUES are taken, as floats. */
+const alike = function ( list ) {
+
+	const first = list && list[ 0 ];
+	if ( ! first || ! first.attributes ) return list;
+	let odd = null;
+	for ( const k in first.attributes ) {
+
+		const a = first.attributes[ k ];
+		for ( let i = 1; i < list.length; i ++ ) {
+
+			const b = list[ i ].attributes[ k ];
+			if ( b && b.itemSize === a.itemSize && ( b.normalized !== a.normalized || b.array.constructor !== a.array.constructor ) ) { ( odd || ( odd = [] ) ).push( k ); break; }
+
+		}
+
+	}
+
+	if ( ! odd ) return list;
+	return list.map( function ( g ) {
+
+		const h = new THREE.BufferGeometry();
+		h.index = g.index; h.groups = g.groups; h.morphAttributes = g.morphAttributes; h.morphTargetsRelative = g.morphTargetsRelative;
+		for ( const k in g.attributes ) {
+
+			const a = g.attributes[ k ];
+			if ( odd.indexOf( k ) < 0 || ( ! a.normalized && a.array instanceof Float32Array ) ) { h.setAttribute( k, a ); continue; }
+			const n = a.count, s = a.itemSize, f = new Float32Array( n * s );
+			for ( let i = 0; i < n; i ++ ) for ( let c = 0; c < s; c ++ ) f[ i * s + c ] = a.getComponent( i, c );
+			h.setAttribute( k, new THREE.BufferAttribute( f, s ) );
+
+		}
+
+		return h;
+
+	} );
+
+};
+BGU.mergeGeometries = BGU.mergeBufferGeometries = ( list, useGroups ) => BufferGeometryUtils.mergeGeometries( alike( list ), useGroups );
 BGU.mergeBufferAttributes = BufferGeometryUtils.mergeAttributes;
 THREE.BufferGeometryUtils = BGU;
 THREE.SkeletonUtils = Object.assign( {}, SkeletonUtils );

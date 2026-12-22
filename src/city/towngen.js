@@ -1238,6 +1238,16 @@
         const doorPt = HLOT
           ? { x: bx + lt.door.nx * (HLOT.hd / 2 + 1.6), z: bz + lt.door.nz * (HLOT.hd / 2 + 1.6), nx: lt.door.nx, nz: lt.door.nz }
           : { x: lt.door.x + lt.door.nx * 1.6, z: lt.door.z + lt.door.nz * 1.6, nx: lt.door.nx, nz: lt.door.nz };
+        // the shell this lot will raise, as cityMakeBuilding will raise it, for its far copy (city/metro.js BUILT): the wall's
+        // own colour (buildings.js shellColorway), the roof its grammar has, its storeys
+        const farOf = function () {
+          const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(bx, bz, shellColor, shellOpts) : null;
+          const rawCol = cw ? cw.color : shellColor;
+          return { storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol,
+            facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), isHouse: !!isHouse,
+            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat",
+            style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2 };
+        };
         if (PLAN) {
           // a fuel lot raises a filling station, not a shell (buildShell
           // below): no shell is planned, or its far copy would stand on the
@@ -1247,14 +1257,7 @@
           if (isShop && (pick.shopKind || inferShopKind(pick.name) || "food") === "gas" && stationFits(lt)) { planned.push({ x: lt.cx, z: lt.cz, station: true }); continue; }
           // the shell this lot will raise, as cityMakeBuilding will raise it
           // (its colour: buildings.js shellColorway, the shell's own answer)
-          const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(bx, bz, shellColor, shellOpts) : null;
-          const rawCol = cw ? cw.color : shellColor;
-          const gradedCol = CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol;
-          const roof = isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat";
-          planned.push({ x: bx, z: bz, w: w, d: d, storeys: storeys, color: gradedCol,
-            facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), shop: isShop,
-            isHouse: !!isHouse, roof: roof, style: hStyle || null,
-            fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2 });
+          planned.push(Object.assign({ x: bx, z: bz, w: w, d: d, shop: isShop }, farOf()));
           continue;
         }
         // is this a commercial lot or a home? (zone default, prefab override)
@@ -1325,6 +1328,12 @@
             face: face, at: at, half: HLOT.driveHalf || 1.6, flare: 1.1,
           });
         }
+        // (a town whose shells wait for the player says what they will look like: without it a far shop stood in the colour of its
+        //  sign and a house as a flat-roofed box, and both changed when one came near)
+        lotRec.building.far = farOf();
+        // (what its own grammar paints over that is known only once it is built, and is written down: src/frontier/far_walls.js)
+        const seenAs = CBZ.farWalls && CBZ.farWalls[Math.round(bx) + "," + Math.round(bz)];
+        if (seenAs && seenAs[0] === lotRec.building.far.color) { lotRec.building.far.color = seenAs[1]; lotRec.building.far.roof = seenAs[2]; lotRec.building.far.isHouse = seenAs[2] !== "flat" || lotRec.building.far.isHouse; }
         if (lt.fringe) lotRec.fringe = true;
         // the parcel the house stands on (the record's w, d are the shell's),
         // and who lives there
@@ -1348,7 +1357,9 @@
           // T2 — a vendor STANDS at a counter just inside the door (mirror
           // buildings.js vsx/vsz: a couple metres in from the door face) and the
           // lot carries a REAL shop record Zillow/shops/peds-staffing consume.
-          const ins = Math.min(w, d) / 2 - 2.6;
+          // (behind where the plain counter will stand, below: 2.8 m off the back wall and he 1.2 behind it. It said 2.6 off the
+          // shorter side: the middle of the counter)
+          const ins = (lt.door.nx ? w : d) / 2 - 1.6;
           bb.vendorSpot = { x: lt.cx - lt.door.nx * ins, z: lt.cz - lt.door.nz * ins, face: Math.atan2(lt.door.nx, lt.door.nz) };
           bb.shop = { kind: sk, name: pick.name || "Shop", sign: color };
           // trade-specific flags shops.js / careers feature-detect on the building
@@ -1704,7 +1715,7 @@
     }
     for (const q of parcels) {
       const fns = q.lots.map(function (pl) { return function () { pl.buildShell(pl.lateShell); }; });
-      if (CBZ.sliceAt) CBZ.sliceAt(q.rect, fns.length > 1 ? fns : fns[0], { name: "town lot " + (cfg.name || "") });
+      if (CBZ.sliceAt) CBZ.sliceAt(q.rect, fns.length > 1 ? fns : fns[0], { name: "town lot " + (cfg.name || ""), see: q.lots.some(function (pl) { return pl.lotRec.building && pl.lotRec.building.fuelStation; }) });      // (a filling station has no far copy: it stands out to the haze)
       else for (const f of fns) f();
       for (const pl of q.lots) pl.lateShell = true;
     }

@@ -170,6 +170,7 @@
     return m;
   }
   function canvasTex(cv) {
+    cv._cbzRead = "board";                        // (a page on his desk is read: core/texfree.js)
     const t = new THREE.CanvasTexture(cv);
     if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;     // match core/renderer.js
     t.anisotropy = 4;

@@ -21,6 +21,19 @@
   // a thing of boxes and rounds, built in its own frame (front +z) and set down turned
   function thing(K,x,z,ry){
     const set=(k,g)=>{g.rotateY(ry);g.translate(x,0,z);return K.put(k,g);};
+    /* SOLID OVER ITS OWN FOOTPRINT. One upright box round a thing that stands
+       turned is a third air: a log rick at 45 degrees stopped you up to 2.3 m from its
+       logs, and stood half a metre into the street it was set down beside. A turned
+       footprint is two to five upright slabs, each as deep as the thing is there. */
+    const slabs=(px,pz,hw,hd,h)=>{
+      const c=Math.cos(ry),s=Math.sin(ry),X=hw*Math.abs(c)+hd*Math.abs(s),Z=hw*Math.abs(s)+hd*Math.abs(c);
+      if(Math.min(Math.abs(c),Math.abs(s))<.12)return K.solid(px-X,px+X,pz-Z,pz+Z,0,h);
+      const m=Math.max(2,Math.min(5,Math.ceil(X/.6)));
+      for(let i=0;i<m;i++){
+        const u=X*((2*i+1)/m-1),e=[[(-hw-u*c)/-s,(hw-u*c)/-s],[(-hd-u*s)/c,(hd-u*s)/c]],lo=Math.max(...e.map(q=>Math.min(...q))),hi=Math.min(...e.map(q=>Math.max(...q)));
+        if(hi-lo>.12)K.solid(px+u-X/m,px+u+X/m,pz+lo,pz+hi,0,h);
+      }
+    };
     const T={
       box(k,a,y,b,w,h,d,yaw,rx,rz){const g=new THREE.BoxGeometry(w,h,d);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);if(yaw)g.rotateY(yaw);g.translate(a,y,b);set(k,g);},
       cyl(k,a,y,b,r,h,seg,rx,rz,r2){const g=new THREE.CylinderGeometry(r2==null?r:r2,r,h,seg||10);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);g.translate(a,y,b);set(k,g);},
@@ -29,9 +42,8 @@
       ball(k,a,y,b,r){const g=new THREE.SphereGeometry(r,7,5);g.translate(a,y,b);set(k,g);},
       heap(k,a,b,R,h,q){set(k,F.lumps(R,h,R*(q||.8)).translate(a,-.04,b));},
       w(a,b){return{x:x+a*Math.cos(ry)+b*Math.sin(ry),z:z-a*Math.sin(ry)+b*Math.cos(ry)};},
-      wall(p,hw,hd,h){const c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hd*s,Z=hw*s+hd*c;K.solid(p.x-X,p.x+X,p.z-Z,p.z+Z,0,h);},
-      // solid over its own footprint, as the nearest upright box
-      solid(hw,hd,h){const c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hd*s,Z=hw*s+hd*c;K.solid(x-X,x+X,z-Z,z+Z,0,h);},
+      wall(p,hw,hd,h){slabs(p.x,p.z,hw,hd,h);},
+      solid(hw,hd,h){slabs(x,z,hw,hd,h);},
     };
     return T;
   }
@@ -139,7 +151,7 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={skis:1.8,snowman:1,crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
+    const SIZE={skis:1.8,snowman:1,crushed:2.7,logs:3.4,fire:2,plough:5.1,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;
     // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
     for(const [cx,cz] of D.camps||[]){
@@ -257,7 +269,8 @@
   F.fixtures=spec=>{
     if(!OFFERED.length)(C.dockWords=C.dockWords||[]).push(()=>{if(thumb.n--<=0){thumb.n=6;thumb.v=things();}return thumb.v;});
     const I=C.interactions,row=p=>{const l=p&&p.pos&&spec.list({ped:p},p.pos.x,p.pos.z);return l&&l.find(r=>r.ped===p)||null;};
-    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,say:true,forceYes:true,campaignSafe:true,
+    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;if(spec.name)(p._calls=p._calls||[]).push(q=>{const r=row(q);return r?spec.name(r):"";});      // (and what he is called while he plays it: city/roles.js titleOf)
+    for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,say:true,forceYes:true,campaignSafe:true,
       label:q=>{const r=row(q);return r?typeof v.label==="function"?v.label(r):v.label:"";},canShow:q=>{const r=row(q);return !!r&&(!v.canShow||!!v.canShow(r));},onSelect:q=>{const r=row(q);if(r)v.onSelect(r);}}));};
     OFFERED.push(spec);return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
   };
