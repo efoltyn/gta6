@@ -1655,6 +1655,25 @@
     if (c.kind === "corpse") return true;
     return !!(c.layers && c.layers.indexOf("ped") >= 0 && CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(c.t));
   }
+  // the nearest person of this pass with something of his own to say to you: { cand, t, set } | null
+  const askDock = { gen: -1, v: null };
+  function roleTitle(cand) { let d = null; try { d = descs[cand.kind] ? descs[cand.kind](cand.t, buildCtx()) : null; } catch (e) { d = null; } return d ? String(d.label || "") : ""; }
+  function offersNear() {
+    if (askDock.gen === scanGen) return askDock.v;
+    askDock.gen = scanGen; askDock.v = null;
+    let ctx = null, bd = 1e9;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i], own = c.t && c.t._iopts;
+      if (!own || !own.length || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > 4.6 || c.d >= bd || isDownCand(c)) continue;
+      ctx = ctx || buildCtx();
+      let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
+      const L = (pool || []).filter((o) => o.offer && own.indexOf(o) >= 0).slice(0, 2);
+      if (!L.length) continue;
+      bd = c.d;
+      askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: verbHead(labelOf(o, c.t, ctx)), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };
+    }
+    return askDock.v;
+  }
   // the body verbs for `t` (a man the hands found down), else the nearest body the scan found
   function bodyVerbsFor(t) {
     if (bodyDock.gen === scanGen && (!t || bodyDock.t === t)) return bodyDock;
@@ -1689,6 +1708,11 @@
     // strip the one who lies beside him
     if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) { handsDockOff(); return; }
     let r = H.held(); const inHands = !!r;
+    // WHAT SOMEBODY ASKS OR OFFERS COMES BEFORE THE FISTS (a woman at the roadside asks
+    // "Can you drive?" and the bar said Tackle, Shove, Punch, Grab): the verbs that hang on
+    // this very person stand right under his name, two at most, and take the place of as
+    // many of the hands'. They are his `_iopts`, through the same gates as E and the wheel.
+    const asks = !inHands && !(CBZ.cityHasGun && CBZ.cityHasGun()) ? offersNear() : null;
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not
     // the one who stands beside him and not himself. A man in your hands stays
@@ -1719,8 +1743,16 @@
     // on a phone nobody could. city/wayout.js offer, null when nobody has you.)
     const up = !inHands && CBZ.wayOut && CBZ.wayOut.offer ? CBZ.wayOut.offer() : null;
     if (up) { H.dock.show(set && set.length ? [up].concat(set).slice(0, 5) : up.alone, { name: up.name, off: r ? r.off : undefined }); handDock = true; return; }
-    if (!t || !set || !set.length) { handsDockOff(); return; }
+    // (a man on the ground whom you look at comes first: he wants picking up)
+    const ask = r && r.kind === "down" ? null : asks;
+    if (ask) { t = t || ask.t; set = set || []; }
+    if (!t || ((!set || !set.length) && !ask)) { handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
+    if (ask) {
+      const his = ask.t === t && r ? set.slice(0, 3) : [];
+      const who = roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
+      H.dock.show(his.concat(ask.set.slice().reverse()), { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
+    }
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined });
     handDock = true;
   });

@@ -1078,7 +1078,9 @@
     if (ped._cbzSeat && ped._cbzSeat.veh === veh) return true;
     if (ped._cbzArc) return false;
     if (ped._cbzSeat) orderAlight(ped, { silent: true });
-    const seat = pickSeat(veh, ped, (opts && opts.slot === "driver") ? "driver" : role);
+    // (a named seat, when it is free: the woman whose truck it is sits beside you, not between you)
+    const named = opts && opts.slot && opts.slot !== "driver" ? seatById(veh, opts.slot) : null;
+    const seat = named && !seatTaken(veh, named) ? named : pickSeat(veh, ped, (opts && opts.slot === "driver") ? "driver" : role);
     if (!seat) {
       /* NO ROOM. This is a STATE, not a popup: they stop trying, hold where
          they are, and the fact is readable from the audit and from the fact

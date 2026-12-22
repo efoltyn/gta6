@@ -42,15 +42,21 @@
   // ---------------------------------------------------------------- the stop, drawn
   if(!window.THREE)return;
   const THREE=window.THREE;let A=null,coach=null,box=null;
+  const stopPaint=L=>({conc:L.conc(0x9c978c),steel:L.paint(0x4c5559),green:L.paint(0x2f5a4c),cream:L.paint(0xd9cfb4),glass:L.glass(),wood:L.paint(0x7b6042),dark:L.paint(0x22262a),lamp:L.glow(0xffe2ae,1.1),red:L.paint(0x9c3a2c),paper:L.paint(0xd8d2c0)});
+  // a coach shelter, open to the road (ry 0: the road lies north of it): three walls, a bench, a timetable, a lamp
+  F.shelter=(A,x,z,ry,name,times)=>{
+    const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;const L=O.mats(),K=new O.Frame(A.root,x,0,z,ry),M=stopPaint(L),w=(a,b)=>K.w(a,b);
+    for(const s of [-1,1])K.box("steel",s*2.5,1.25,-1.1,.09,2.5,.09);K.box("green",0,1.2,1.05,5.1,2.4,.1);for(const s of [-1,1]){K.box("green",s*2.5,.45,0,.09,.9,2.1);K.box("glass",s*2.5,1.6,0,.03,1.4,2);K.box("steel",s*2.5,2.36,0,.09,.09,2.2);}K.box("cream",0,2.56,-.15,5.7,.14,2.9);K.box("green",0,2.56,-1.62,5.7,.26,.06);
+    K.box("wood",-.3,.46,.7,3.4,.07,.46);K.box("wood",-.3,.84,.93,3.4,.36,.05);for(const x of [-1.8,-.3,1.2])K.box("steel",x,.23,.7,.06,.46,.42);K.solid(-2.6,2.6,.95,1.15,0,2.5);for(const s of [-1,1])K.solid(s*2.5-.08,s*2.5+.08,-1,1,0,2.4);K.solid(-2,1.4,.5,.95,0,.5);K.box("lamp",0,2.44,0,.9,.06,.22);
+    K.box("paper",1.9,1.5,.98,.8,1.1,.03);K.box("dark",1.9,1.86,.955,.6,.14,.02);for(let i=0;i<5;i++)K.box("dark",1.9,1.62-i*.11,.955,.56,.03,.02);
+    F.finishPaint(K,M,{lamp:false,glass:false});const l=w(0,-1.4),p=w(0,-1.62),q=w(0,-1.66);F.lightAt?.(A,l[0],3,l[1],0);
+    F.board?.(A,name,3.6,.42,p[0],2.92,p[1],Math.PI+ry,"#2f5a4c","#e9e2cc");F.board?.(A,times,2.4,.2,q[0],2.58,q[1],Math.PI+ry,"#e9e2cc","#2a2e30");
+  };
   F.firstStop=(arena,sign)=>{
     A=arena;const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;const L=O.mats(),K=new O.Frame(A.root,S.x,0,S.z,0),b=(k,x,y,z,w,h,d,ry,rx,rz)=>K.box(k,x,y,z,w,h,d,ry,rx,rz);
-    const M={conc:L.conc(0x9c978c),steel:L.paint(0x4c5559),green:L.paint(0x2f5a4c),cream:L.paint(0xd9cfb4),glass:L.glass(),wood:L.paint(0x7b6042),dark:L.paint(0x22262a),lamp:L.glow(0xffe2ae,1.1),red:L.paint(0x9c3a2c),paper:L.paint(0xd8d2c0)};
+    const M=stopPaint(L);
     F.patch?.(A.root,[{x:S.x+9,z:S.z-1.6,w:42,d:8}],"slabs");
-    // a shelter open to the road: three walls, a bench, a timetable, a lamp that will be the only one out here
-    for(const s of [-1,1])b("steel",s*2.5,1.25,-1.1,.09,2.5,.09);b("green",0,1.2,1.05,5.1,2.4,.1);for(const s of [-1,1]){b("green",s*2.5,.45,0,.09,.9,2.1);b("glass",s*2.5,1.6,0,.03,1.4,2);b("steel",s*2.5,2.36,0,.09,.09,2.2);}b("cream",0,2.56,-.15,5.7,.14,2.9);b("green",0,2.56,-1.62,5.7,.26,.06);
-    b("wood",-.3,.46,.7,3.4,.07,.46);b("wood",-.3,.84,.93,3.4,.36,.05);for(const x of [-1.8,-.3,1.2])b("steel",x,.23,.7,.06,.46,.42);K.solid(-2.6,2.6,.95,1.15,0,2.5);for(const s of [-1,1])K.solid(s*2.5-.08,s*2.5+.08,-1,1,0,2.4);K.solid(-2,1.4,.5,.95,0,.5);b("lamp",0,2.44,0,.9,.06,.22);F.lightAt?.(A,S.x,3,S.z-1.4,0);
-    b("paper",1.9,1.5,.98,.8,1.1,.03);b("dark",1.9,1.86,.955,.6,.14,.02);for(let i=0;i<5;i++)b("dark",1.9,1.62-i*.11,.955,.56,.03,.02);
-    F.board?.(A,"WHITE HOUSE ROAD",3.6,.42,S.x,2.92,S.z-1.62,Math.PI,"#2f5a4c","#e9e2cc");F.board?.(A,"COACH  10.15  DAILY",2.4,.2,S.x,2.58,S.z-1.66,Math.PI,"#e9e2cc","#2a2e30");
+    F.shelter(A,S.x,S.z,0,"WHITE HOUSE ROAD","COACH  10.15  DAILY");
     // the pole with the sign, a bin, a crate with yesterday's papers, tufts of grass at the wall
     K.cyl("steel",-4.6,1.5,-1.2,.05,.05,3,8);b("red",-4.6,2.7,-1.2,.62,.62,.05);b("cream",-4.6,2.7,-1.235,.4,.12,.01);K.cyl("dark",3.6,.45,.5,.26,.22,.9,10);K.solid(3.3,3.9,.2,.8,0,.9);b("wood",-3.7,.22,.6,.7,.44,.5);b("paper",-3.7,.47,.6,.5,.08,.36,.2);
     F.finishPaint(K,M,{lamp:false,glass:false});
@@ -80,7 +86,7 @@
   const N=F.nell={ped:null,car:null,phase:"",t:0,said:0,k:0,off:0};
   // A NEW LIFE: nobody and nothing of the last one stands about (each arrival had put another of her, and another truck, beside the first)
   N.clear=()=>{const p=N.ped;if(p){if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A&&A.root,state:"idle"});p.inCar=null;if(p.dead)p.collected=true;if(C.cityUnpostNpc)C.cityUnpostNpc(p);}
-    for(const c of [N.car,R.car])if(c&&!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,said:0,k:0,off:0,in:false,has:false,hop:0,lift:0,tell:0,fast:false,pause:0});if(box)box.visible=false;};
+    for(const c of [N.car,R.car])if(c&&!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,said:0,k:0,off:0,in:false,has:false,hop:0,wait:false,home:null,lift:0,tell:0,fast:false,pause:0});if(box)box.visible=false;};
   const shop=()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");};
   const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
   const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
@@ -89,12 +95,20 @@
     if(!N.car||N.car._scrapped)N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;if(N.car)N.car._persist=true;if(box){box.position.set(S.x+13.4,.02,S.z-2.2);box.visible=true;}N.phase="wait";N.t=0;N.said=0;return true;
   }
   const sit=()=>{const p=N.ped,c=N.car;if(!p||!c||!C.npcLife||!C.carSeatPlacement)return false;const s=C.carSeatPlacement(c,"shotgun")||C.carSeatPlacement(c,"rearR");if(!s||!C.npcLife.attach(p,s.parent,s.anchor))return false;p.inCar=c;p.controlled=true;N.in=true;if(box){box.visible=false;N.has=true;}return true;};
-  const out=()=>{const p=N.ped,c=N.car;if(!p||!N.in)return;if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A.root,state:"walk"});p.inCar=null;const h=c&&c.heading!=null?c.heading:0,x=(c?c.pos.x:p.pos.x)-Math.cos(h)*1.9,z=(c?c.pos.z:p.pos.z)+Math.sin(h)*1.9;p.pos.set(x,0,z);if(p.group){p.group.position.set(x,0,z);p.group.visible=true;}N.in=false;};
+  const out=()=>{const p=N.ped,c=N.car;if(!p||!N.in)return;if(aboard()&&B()&&C.boarding.alight(p)){N.in=false;return;}if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A.root,state:"walk"});p.inCar=null;const h=c&&c.heading!=null?c.heading:0,x=(c?c.pos.x:p.pos.x)-Math.cos(h)*1.9,z=(c?c.pos.z:p.pos.z)+Math.sin(h)*1.9;p.pos.set(x,0,z);if(p.group){p.group.position.set(x,0,z);p.group.visible=true;}N.in=false;};
+  // round the truck, the door, and in beside him: the city's own way of getting into a car (city/boarding.js). Nobody
+  // else has her in the meantime: given to the street she took fright and ran off along the road
+  const B=()=>C.boarding&&C.boarding.board?C.boarding:null,aboard=()=>N.ped&&N.ped._cbzSeat&&N.ped._cbzSeat.veh===N.car;
+  function board(dt){
+    const m=N.ped,c=N.car,b=B();m.controlled=true;if(!b){if((N.hop=(N.hop||0)+dt)>2.1&&c.player)sit();return;}
+    if(aboard()){N.in=true;if(box){box.visible=false;N.has=true;}return;}if(m._cbzArc)return;if((N.hop=(N.hop||0)+dt)<1)return;N.hop=0;
+    if(Math.hypot(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<13)b.board(m,c,{slot:"shotgun",role:"partner",run:false});
+  }
   const goHome=(x,z)=>{const p=N.ped;if(!p)return;p.controlled=false;if(C.cityPostStand)C.cityPostStand(p,{x,z,kind:"watch",relaxed:true,minStars:9,tag:"first:nell",radius:.8});};
-  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
+  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;N.hop=1;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
   function robbed(){N.phase="robbed";D.nell="robbed";const c=N.car;if(c){c.owned=false;c.stolen=true;}say(N.ped,"That is my truck! That is MY TRUCK!",5);if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(N.ped)goHome(S.x+1,S.z-.6);save();}
   function there(){
-    N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&l.building.door;if(d)goHome(d.x-d.nx*.4,d.z-d.nz*.4);
+    N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&l.building.door;if(d)N.home=[d.x-d.nx*.4,d.z-d.nz*.4];
   }
   function nellTick(dt){
     const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||!m)return;if(m.dead){if(N.phase!=="over"){N.phase="over";D.nell="dead";if(c&&!c.player)c.owned=false;save();}return;}
@@ -108,14 +122,17 @@
     }
     if(N.phase==="go"){
       if(!c||c.dead||c.exploded||c._scrapped||c._sold){out();if(c&&c._sold)robbed();else{N.phase="over";say(m,"Thirty years I had that truck.",5);D.nell="wreck";save();}return;}
-      if(!N.in){if(c.player){if(d<11){if((N.hop=(N.hop||0)+dt)>1.1)sit();}else if(d>26)robbed();}else{N.hop=0;const x=c.pos.x+1.6,z=c.pos.z-1.9;if(m._post==null&&C.cityPostStand){m.controlled=false;C.cityPostStand(m,{x,z,kind:"watch",relaxed:true,minStars:9,tag:"first:nell",radius:.9});}}return;}
+      if(N.in&&m._cbzSeat==null&&B())N.in=false;                                              // (he got out for a moment and she with him)
+      if(!N.in){board(dt);if(c.player&&!m._cbzArc&&!aboard()&&d>26){robbed();return;}if(c.player&&!N.in&&Math.abs(c.v||0)>2&&!N.wait){N.wait=true;say(m,"Wait. WAIT! I am not in yet!",3);}if(!N.in)return;}
+      // (he got in on her side: he is the one who drives)
+      if(c.player&&C.carSeats&&C.carSeats.seatOf&&C.citySeatShift&&C.carSeats.seatOf(c,C.player)&&C.carSeats.seatOf(c,C.player)!=="driver")C.citySeatShift({to:"driver",quiet:true});
       if(!c.player){if((N.off+=dt)>70){out();c.owned=false;N.phase="over";say(m,"I could have walked by now.",5);D.nell="";save();}return;}N.off=0;
       const reads=!!(C.controls&&C.controls.open&&C.controls.open());if(reads)N.pause=Math.max(N.pause||0,1.2);   // (she waits until he has read how one drives)
       const x=c.pos.x,z=c.pos.z;if((N.pause=(N.pause||0)-dt)<=0){const i=F.nellSays(x,z,N.k);if(i>=0){N.k=i+1;N.pause=9;say(m,ROAD[i][1],6.5);}}
       const v=Math.abs(c.v||0);if(v>34&&!N.fast&&!reads){N.fast=true;N.pause=5;say(m,"It is post. It is not a heart.",3.5);}
       const l=shop(),q=l&&l.building.door;if(q&&Math.hypot(x-q.x,z-q.z)<21&&v<1.4)there();return;
     }
-    if(N.phase==="there"){if(c&&c.owned&&!c._scrapped){const l=shop(),q=l&&l.building.door;if(!c.player){c.owned=false;c.stolen=false;}else if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)>45){robbed();N.phase="over";}}
+    if(N.phase==="there"){if(N.home&&!m._cbzArc&&!m._cbzSeat){goHome(N.home[0],N.home[1]);N.home=null;}if(c&&c.owned&&!c._scrapped){const l=shop(),q=l&&l.building.door;if(!c.player){c.owned=false;c.stolen=false;}else if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)>45){robbed();N.phase="over";}}
       if(N.t>25&&Math.hypot(m.pos.x-p.x,m.pos.z-p.z)>12&&(!C.leave||C.leave.unseen(m.pos))){N.phase="over";if(C.cityUnpostNpc)C.cityUnpostNpc(m);N.ped=null;}}
   }
 
