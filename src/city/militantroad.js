@@ -139,7 +139,9 @@
   }
   function aboard(t, p, role) {
     if (!p) return false;
-    const car = t.car; p._role = role; if (t.crew.indexOf(p) < 0) t.crew.push(p);
+    const car = t.car;
+    if (role === "gun" && !(t.mount && !t.mount.dead && (!t.mount.gunner || t.mount.gunner.dead || t.mount.gunner === p))) role = t.crew.some(function (q) { return q !== p && !q.dead && q._role === "shotgun"; }) ? "rearR" : "shotgun";       // (no gun left, or somebody at it: he sits)
+    p._role = role; if (t.crew.indexOf(p) < 0) t.crew.push(p);
     if (p._post && CBZ.cityPostRelease) CBZ.cityPostRelease(p, "aboard");
     p.rage = null; p.controlled = true; p.inCar = car; p.guard = null; p._holdAt = null;
     if (role === "gun") { if (!(t.mount && CBZ.gunMount.man(t.mount, p))) return false; }
