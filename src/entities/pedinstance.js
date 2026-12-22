@@ -1927,6 +1927,35 @@
      systems/facial.js from the scene's own before-render hook, cuts again when
      the lens really drawing is somewhere else. The game's own frames never
      are: same matrix, one compare. */
+  /* A PARKED BODY IS NOT THERE. Parking used to empty his instance slots and
+     nothing else. But a few parts of a person draw themselves (a head whose
+     neck bends, hair that follows it, hips) and any part that has only just
+     been shown has no slot yet; and the render walk leaves a parked body's
+     matrices alone because this pass owns them. So those parts were drawn
+     where he was LAST walked: a street of people thrown by a meteor left
+     their heads, hair and hips hanging in the air behind them
+     (wave3/looks/01-meteor-hit-floating-heads.jpg), and the same waited in
+     every game for anybody who left the picture fast. Now whatever this pass
+     parked is out of the scene for exactly the length of the draw: his root is
+     hidden in the before-render hook and shown again right after, so no part
+     of him, slotted or not, known or not, can be drawn without him. (visible
+     on a rig's ROOT and only inside render(): the parts' own flags, which the
+     games read, are never touched.) */
+  const _away = [];
+  let _hooked = null;
+  function comeBack() { for (let i = 0; i < _away.length; i++) _away[i].visible = true; _away.length = 0; }
+  function hookScene() {
+    const S = CBZ.scene;
+    if (!S || _hooked === S) return;
+    _hooked = S;
+    const before = S.onBeforeRender, after = S.onAfterRender;
+    S.onBeforeRender = function () {
+      if (before) before.apply(this, arguments);             // (systems/facial.js: the heads, and the cut for this camera)
+      if (_away.length) comeBack();
+      rigs.forEach(function (r) { if (r.parked && r.group.visible) { r.group.visible = false; _away.push(r.group); } });
+    };
+    S.onAfterRender = function () { comeBack(); if (after) after.apply(this, arguments); };
+  }
   const _cutM = new THREE.Matrix4(), _cutP = new THREE.Matrix4();
   let _cutFor = null, _cutOn = false;
   CBZ.pedInstanceView = function (camera, force) {
@@ -1938,6 +1967,8 @@
   function tick(dt, lens) {
     if (CBZ.CONFIG.PED_INSTANCED === false) { if (armed || pools.size) teardown(); return; }
     if (!THREE.InstancedMesh || !CBZ.scene) return;      // headless → no-op
+    if (_away.length) comeBack();                        // (a draw that threw half way)
+    hookScene();
     const P = CBZ.player;
     const _cam = lens || CBZ.camera;
     // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads

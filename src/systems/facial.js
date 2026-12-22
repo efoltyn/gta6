@@ -54,7 +54,7 @@
   if (!CBZ || typeof THREE === "undefined") return;
 
   const HEAD_M = 0.24;                              // chin to crown, as drawn
-  const NEAR_PX = 8, FAR_PX = 6.5;                  // the real head from this tall; the light one under that (hysteresis)
+  const NEAR_PX = 7.5, FAR_PX = 6.2;                 // the real head from this tall; the light one under that (hysteresis)
   const LIVE_PX = 14;                               // blinks and gaze every frame from this tall
   const TRACK_DIST = 8;                             // the player is "noticed" inside this
   const SPEAK_RATE = 14;                            // characters per second of a spoken line
@@ -415,7 +415,7 @@
       const rig = rigs[i], g = rig.group;
       if (!g || !g.parent || !g.visible) continue;
       const m = g.matrixWorld.elements;
-      const dx = m[12] - cx, dy = m[13] + 1.2 - cy, dz = m[14] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3;
+      const dx = m[12] - cx, dy = m[13] + 1.5 - cy, dz = m[14] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3;
       let px = 0;
       if (d < 3 || (dx * fx + dy * fy + dz * fz) / d > cosEdge - 1.6 / d) px = ortho ? k : k / Math.max(0.3, d);
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;

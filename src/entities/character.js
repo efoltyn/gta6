@@ -2641,10 +2641,9 @@
     f.mouth.position.y = top; f.lipLow.position.y = bot;
     if (M) {
       const show = gap > 0.0015 || E.sn > 0;
-      if (M.cavity.visible !== show) M.cavity.visible = show;
-      if (M.teethUp.visible !== show) M.teethUp.visible = show;
       const lowT = show && gap > 0.005;
-      if (M.teethLow.visible !== lowT) M.teethLow.visible = lowT;
+      if (M.cavity.visible !== show || M.teethLow.visible !== lowT) rig._tierN = (rig._tierN | 0) + 1;   // (pedinstance.js: walk him, his parts changed)
+      M.cavity.visible = M.teethUp.visible = show; M.teethLow.visible = lowT;
       if (show) {
         const sx = R.lipSx * E.wide, hTop = top + E.sn * R.lipSy;
         M.cavity.scale.set(LIP_W * 0.99 * sx, (hTop - bot) + 0.014, 1);

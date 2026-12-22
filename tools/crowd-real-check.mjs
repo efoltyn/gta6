@@ -46,7 +46,8 @@ const arena = { root, center: { x: 0, z: 0 }, radius: 60, hills: [], fragile: []
   randomPoint: () => ({ x: (rnd() - 0.5) * 44, z: (rnd() - 0.5) * 44 }) };
 CBZ.buildDisasterArena = () => arena;
 CBZ.surv = { arena, floorAt: () => 0, stats: { total: 0 } };
-for (const f of ["src/systems/facial.js", "src/entities/pedinstance.js", "src/entities/survivorbot.js"]) {
+// (core/matrixskip.js: the page's render walk leaves alone the bodies pedinstance has already composed)
+for (const f of ["src/core/matrixskip.js", "src/systems/facial.js", "src/entities/pedinstance.js", "src/entities/survivorbot.js"]) {
   const u = new URL(f, SRC); if (existsSync(u)) vm.runInContext(readFileSync(u, "utf8"), v.ctx, { filename: f });
 }
 v.updaters.sort((a, b) => a.order - b.order); always.sort((a, b) => a[0] - b[0]);
@@ -101,6 +102,7 @@ function shoot(c, H, tag, T) {
       if (Math.hypot(e[a + 12] - b.pos.x, e[a + 14] - b.pos.z) > 1.6 || Math.abs(e[a + 13] - b.pos.y) > 2.6) T.astray++;
     });
   }
+  if (CBZ.scene.onAfterRender) CBZ.scene.onAfterRender(CBZ.renderer, CBZ.scene, c);
 }
 const bearded = (ch) => { let y = false; ch.neck.traverse((o) => { if (o.name === "beard" && o.visible) y = true; }); return y; };
 const fresh = () => ({ seen: 0, fake: 0, fakePx: 0, light: 0, lightPx: 0, other: 0, missing: 0, astray: 0, maxPx: 0 });
@@ -155,6 +157,39 @@ CBZ.CONFIG.PED_INSTANCED = true;
   });
   console.log(`cost, 100 people, camera in the crowd: ${draws} draw calls, ${(verts / 1000).toFixed(0)}k vertices, ${(cpu / ticks).toFixed(2)} ms of script a tick (this machine, node)`);
   ok(draws < 700, `draw calls stay under 700 (${draws})`);
+}
+{ // A BLAST: everybody standing, then everybody thrown in one tick, filmed from where they stood
+  // (01-meteor-hit-floating-heads.jpg: heads and hips left hanging in the air). Whatever is DRAWN of
+  // a man, by a pool or by itself, must be where that part of him is, for as long as he flies.
+  const T = { drawn: 0, left: 0, far: 0, who: {} }, own = new THREE.Matrix4(), inv = new THREE.Matrix4();
+  for (let f = 0; f < 20; f++) { place(cam, 0, 1.7, -24, 0, 1.4, 0, 58, 0.56); tick(); shoot(cam, 1920, "", fresh()); }
+  CBZ.bots.forEach((b, i) => { b._throwV = [Math.cos(i * 2.4) * (6 + i % 7), 9 + i % 5, Math.sin(i * 2.4) * (6 + i % 5)]; b.dead = true; b.deadT = 0; b._fallSeen = true; });      // (in the air: nothing lays him down)
+  for (let f = 0; f < 90; f++) {
+    for (const b of CBZ.bots) { const V = b._throwV; b.group.position.x += V[0] * DT; b.group.position.y = Math.max(0, b.group.position.y + V[1] * DT); b.group.position.z += V[2] * DT; V[1] -= 22 * DT; b.group.rotation.x += 0.05; }
+    place(cam, 40, 12, 40, 80, 2, 80, 60, 0.56); tick();              // the tick looks the other way, as a film's does
+    place(cam, 0, 1.7, -9, 0, 1.4, 6, 58, 0.56);
+    CBZ.scene.updateMatrixWorld(); CBZ.scene.onBeforeRender(CBZ.renderer, CBZ.scene, cam, null);
+    if (f === 0) for (const b of CBZ.bots) if (!b.group.visible) T.parked = 1;
+    for (const b of CBZ.bots) b.group.traverse((o) => {
+      if (!o.isMesh) return;
+      for (let p = o; p; p = p.parent) if (p.visible === false) return;
+      // where this part really is: composed fresh from the joints, whatever anybody left in matrixWorld
+      own.identity(); for (let p = o; p; p = p.parent) { inv.compose(p.position, p.quaternion, p.scale); own.premultiply(inv); }
+      let e = o.matrixWorld.elements, x = e[12], y = e[13], z = e[14];
+      if (HIDE && o.layers.mask === HIDE) {
+        const r = o._pinst; if (!r || r.parked || r.slot < 0 || !r.pool.mesh) return;      // drawn by nothing
+        r.pool.mesh.getMatrixAt(r.slot, im); if (r.L) im.multiply(inv.copy(r.L).invert());
+        x = im.elements[12]; y = im.elements[13]; z = im.elements[14];
+      }
+      T.drawn++;
+      const d = Math.hypot(x - own.elements[12], y - own.elements[13], z - own.elements[14]);
+      if (d > 0.02) { T.left++; T.far = Math.max(T.far, d); const n = o === b.char.head ? "head" : o.userData.hairStyle ? "hair" : o.name || "body"; T.who[n] = (T.who[n] || 0) + 1; }
+    });
+    if (CBZ.scene.onAfterRender) CBZ.scene.onAfterRender(CBZ.renderer, CBZ.scene, cam);
+    for (const b of CBZ.bots) if (!b.group.visible) T.gone = (T.gone || 0) + 1;
+  }
+  ok(!T.gone, `a hundred thrown at once: everybody is back in the scene after the draw`);
+  ok(T.drawn > 0 && !T.left, `a hundred thrown at once: nothing of anybody is left behind (${T.drawn} drawn parts, ${T.left} not where he is, up to ${T.far.toFixed(1)} m off ${JSON.stringify(T.who)})`);
 }
 if (v.errors.length) { console.log("runtime errors: " + [...new Set(v.errors)].slice(0, 5).join(" | ")); fails++; }
 console.log(fails ? `\n${fails} FAILED` : "\nall ok");
