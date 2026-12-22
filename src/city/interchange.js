@@ -1015,7 +1015,7 @@
       const topAt = function (lx, lz) {
         const along = G.alongZ ? lz : lx;
         const lat = G.alongZ ? lx : lz;
-        if (Math.abs(lat) > hw + 0.1 || Math.abs(along) > halfSpan + 0.5) return NaN;
+        if (!(Math.abs(lat) <= hw + 0.1 && Math.abs(along) <= halfSpan + 0.5)) return NaN;   // (asked this way round, a place that is no number is off the deck too)
         const f = (along + halfSpan) / 2;
         const i0 = Math.max(0, Math.min(n - 2, Math.floor(f)));
         const t = Math.max(0, Math.min(1, f - i0));
