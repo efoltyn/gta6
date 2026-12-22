@@ -627,6 +627,10 @@
       return { x: x + dx * s, z: z + dz * s };
     }
     const _lastReg = new WeakMap();
+    // (the nearest so far; a function of its own for every actor and step was half a
+    // kilobyte each for the collector)
+    let _cpx = 0, _cpz = 0, _cbx = 0, _cbz = 0, _cbd = 0;
+    function tryPt(qx, qz) { const d = (qx - _cpx) * (qx - _cpx) + (qz - _cpz) * (qz - _cpz); if (d < _cbd) { _cbd = d; _cbx = qx; _cbz = qz; } }
     function clampToCity(p, r) {
       // This helper is containment for autonomous actors, not a player/world
       // boundary. The player and their current vehicle must be allowed to leave
@@ -662,9 +666,9 @@
       // (one {x,z} per registered region each call: ~11 MB/s of garbage in
       // the phone drive)
       const px = p.x, pz = p.z;
-      let bx = Math.max(x0, Math.min(x1, px)), bz = Math.max(z0, Math.min(z1, pz));
-      let bd = (bx - px) * (bx - px) + (bz - pz) * (bz - pz);
-      const tryPt = function (qx, qz) { const d = (qx - px) * (qx - px) + (qz - pz) * (qz - pz); if (d < bd) { bd = d; bx = qx; bz = qz; } };
+      const bx = Math.max(x0, Math.min(x1, px)), bz = Math.max(z0, Math.min(z1, pz));
+      const bd = (bx - px) * (bx - px) + (bz - pz) * (bz - pz);
+      _cpx = px; _cpz = pz; _cbx = bx; _cbz = bz; _cbd = bd;
       if (B) tryPt(Math.max(B.minX + r, Math.min(B.maxX - r, px)), Math.max(B.minZ + r, Math.min(B.maxZ - r, pz)));
       if (A && A.nearest) { const q = A.nearest(px, pz, r); tryPt(q.x, q.z); }
       else if (A) {
@@ -684,7 +688,7 @@
           }
         }
       }
-      p.x = bx; p.z = bz;
+      p.x = _cbx; p.z = _cbz;
     }
 
     // ---- THE CITY FLOOR IS THE DRAWN STREET ----
