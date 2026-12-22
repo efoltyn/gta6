@@ -568,6 +568,8 @@
   //  default is a net REDUCTION in geometry and the survivors are free.
   // ========================================================================
   const WALLOPT = { cast: false, solid: true };
+  // the wall itself, floor to slab: a look and a round stop at it too (over a doorway there is nothing worth a box)
+  const WALLSEE = { cast: false, solid: true, los: true, inner: true };
   const WALL_TALLY = { solid: 0, doors: 0 };
 
   // a SOLID partition along X at fixed z with ONE doorway + lintel over it.
@@ -578,7 +580,7 @@
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
       if (s1 - s0 < 0.2) continue;
-      h.b.lbox((s0 + s1) / 2, y + wallH / 2, z, s1 - s0, wallH, PWT, P.wall, WALLOPT);
+      h.b.lbox((s0 + s1) / 2, y + wallH / 2, z, s1 - s0, wallH, PWT, P.wall, WALLSEE);
       WALL_TALLY.solid++;
     }
     if (gapX > lo && gapX < hi) {
@@ -594,7 +596,7 @@
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
       if (s1 - s0 < 0.2) continue;
-      h.b.lbox(x, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLOPT);
+      h.b.lbox(x, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLSEE);
       WALL_TALLY.solid++;
     }
     if (gapZ > lo && gapZ < hi) {
@@ -1572,6 +1574,7 @@
   // file (index.html 989 vs 1390), so a registration written at parse time
   // would be dead on arrival — the same lesson armReset() below records.
   let doorVerbWired = false;
+  const chained = function (d) { return !!(d && d.chain && CBZ.cityMotelChained && CBZ.cityMotelChained(d)); };       // (city/lodging.js: a motel's good room, somebody in it)
   function wireDoorVerb() {
     const I = CBZ.interactions;
     if (doorVerbWired || !I || !I.registerZone) return false;
@@ -1613,9 +1616,9 @@
         // door stays forced (it shuts, it no longer locks).
         id: "unit-door-force", slot: "i",
         canShow: function (d) { return !!d && !d.open && !d.noForce && !unitMayOpen(d); },
-        label: function () {
+        label: function (d) {
           const E = CBZ.cityEcon;
-          if (E && E.count && E.count("Lockpick") > 0) return "Pick";
+          if (E && E.count && E.count("Lockpick") > 0 && !(d.unlocked && chained(d))) return "Pick";
           if (E && E.count && E.count("Crowbar") > 0) return "Pry open";
           return "Kick in";
         },
@@ -1626,7 +1629,9 @@
             if (CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(d.x, d.z, r); } catch (e) {} }
             if (CBZ.cityCrime) { try { CBZ.cityCrime(sev, { x: d.x, z: d.z, type: "burglary" }); } catch (e) {} }
           };
-          if (E && E.count && E.count("Lockpick") > 0) {
+          if (E && E.count && E.count("Lockpick") > 0 && !(d.unlocked && chained(d))) {
+            // a chain is not the lock's business: the pick turns, the door opens a hand's width
+            if (chained(d)) { d.unlocked = true; note("The lock turns. The chain holds.", 1.8); return; }
             if (Math.random() < 0.25 && E.take) { E.take("Lockpick", 1); note("The pick snaps in the lock.", 1.8); return; }
             d.forced = true; unitSetOpen(d, true);
             note("The lock gives. " + d.label + ".", 1.8);
@@ -1642,7 +1647,8 @@
           d.kicks = (d.kicks | 0) + 1;
           d._loudT = (CBZ.now || 0) / 1000;           // whoever is home heard that
           if (CBZ.sfx) { try { CBZ.sfx("punch"); } catch (e) {} }
-          if (d.kicks < 3) { loud(d.kicks === 1 ? 30 : 45, 0.9); note(d.kicks === 1 ? "The door shudders in its frame." : "The frame cracks.", 1.4); return; }
+          // (a hollow door gives at once; a chain and a bolt are twice the work, or once the lock is picked only the chain)
+          if (d.kicks < (d.thin ? 1 : chained(d) ? (d.unlocked ? 2 : 6) : 3)) { loud(d.kicks === 1 ? 30 : 45, 0.9); note(d.kicks === 1 ? "The door shudders in its frame." : "The frame cracks.", 1.4); return; }
           d.forced = true; unitSetOpen(d, true);
           loud(70, 1.2);
           note("The door bangs open against the wall.", 1.8);
@@ -3061,8 +3067,8 @@
       gaps.sort(function (p, q) { return p - q; });
       const seg = function (s0, s1) {
         if (s1 - s0 < 0.05) return;
-        if (ax) h.b.lbox((s0 + s1) / 2, y + wallH / 2, W.at, s1 - s0, wallH, PWT, P.wall, WALLOPT);
-        else h.b.lbox(W.at, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLOPT);
+        if (ax) h.b.lbox((s0 + s1) / 2, y + wallH / 2, W.at, s1 - s0, wallH, PWT, P.wall, WALLSEE);
+        else h.b.lbox(W.at, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLSEE);
         WALL_TALLY.solid++;
       };
       // (each run reaches half a wall past its end, so two walls meeting at a corner close it)
@@ -7612,7 +7618,7 @@
       o = o || {};
       if (!p || !inRect(r, p.x, p.z, o.edge == null ? 0.05 : o.edge)) return null;
       if (o.clear && !h.clear(p.x, p.z, o.clear)) return null;
-      const lo = o.emit ? { emissive: o.emit, ei: o.ei || 0.6, cast: false } : { cast: false, solid: !!o.solid };
+      const lo = o.emit ? { emissive: o.emit, ei: o.ei || 0.6, cast: false } : { cast: false, solid: !!o.solid, los: !!o.los, inner: !!o.inner };
       return h.b.lbox(p.x, r.y + yb + hh / 2, p.z, A.along ? deep : across, hh, A.along ? across : deep, c, lo);
     }
     function lit(p, yb, across, hh, deep, c, ei) {
@@ -7674,7 +7680,7 @@
       for (const g of cuts.concat([hi + gw])) {
         const b = Math.min(hi, g - gw / 2);
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(D, t); })) {
-          B(A.at(D, (q[0] + q[1]) / 2), 0, q[1] - q[0], ceil, PWT, P.wall, { solid: true, edge: -0.3 });
+          B(A.at(D, (q[0] + q[1]) / 2), 0, q[1] - q[0], ceil, PWT, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           B(A.at(D - (into || 1) * 0.1, (q[0] + q[1]) / 2), 0, q[1] - q[0], 0.10, 0.03, P.bezel, { edge: -0.3 });   // skirting
         }
         if (g <= hi) {
@@ -7693,7 +7699,7 @@
       for (const g of cuts.concat([hi + gw])) {
         const b = Math.min(hi, g - gw / 2);
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(t, l); })) {
-          B(A.at((q[0] + q[1]) / 2, l), 0, PWT, ceil, q[1] - q[0], P.wall, { solid: true, edge: -0.3 });
+          B(A.at((q[0] + q[1]) / 2, l), 0, PWT, ceil, q[1] - q[0], P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           B(A.at((q[0] + q[1]) / 2, l - (into || 1) * 0.1), 0, 0.03, 0.10, q[1] - q[0], P.bezel, { edge: -0.3 });
         }
         if (g <= hi) {

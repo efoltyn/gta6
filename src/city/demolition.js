@@ -750,6 +750,7 @@
       for (const c of b.colliders) deadCols.add(c);
       for (const p of b.platforms || []) deadPlats.add(p);
       for (const m of b.losMeshes || []) deadLos.add(m);
+      for (const m of (b.group && b.group._losWalls) || []) deadLos.add(m);
       for (const dr of b.doors || []) {
         dr.demolished = true;
         if (dr.colIn) { deadCols.add(dr.col); dr.colIn = false; }
@@ -779,6 +780,7 @@
       for (const c of b.colliders) { const i = CBZ.colliders.indexOf(c); if (i >= 0) CBZ.colliders.splice(i, 1); }
       for (const p of b.platforms || []) { const i = CBZ.platforms.indexOf(p); if (i >= 0) CBZ.platforms.splice(i, 1); }
       for (const m of b.losMeshes || []) { const i = CBZ.losBlockers.indexOf(m); if (i >= 0) CBZ.losBlockers.splice(i, 1); }
+      if (CBZ.losWallsDrop && b.group) CBZ.losWallsDrop(b.group);
       for (const dr of b.doors || []) {
         dr.demolished = true;
         if (dr.colIn) { const i = CBZ.colliders.indexOf(dr.col); if (i >= 0) CBZ.colliders.splice(i, 1); dr.colIn = false; }

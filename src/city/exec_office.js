@@ -923,6 +923,7 @@
       b.group.add(m);
       const c = { minX: ox + x - w / 2, maxX: ox + x + w / 2, minZ: oz + z - d / 2, maxZ: oz + z + d / 2, ref: m, y0: Y + y - h / 2, y1: Y + y + h / 2 };
       if (CBZ.colliders) CBZ.colliders.push(c);
+      if (CBZ.losInner && h >= 1.9 && Math.max(w, d) >= 0.75) CBZ.losInner(b.group, m, c.minX, c.y0, c.minZ, c.maxX, c.y1, c.maxZ);        // (a wall: a look stops at it)
       if (cols) cols.push(c);
       return c;
     }

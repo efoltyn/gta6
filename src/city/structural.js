@@ -1561,6 +1561,7 @@
       for (const c of b.colliders || []) deadCols.add(c);
       for (const p of b.platforms || []) deadPlats.add(p);
       for (const m of b.losMeshes || []) deadLos.add(m);
+      for (const m of (b.group && b.group._losWalls) || []) deadLos.add(m);
       for (const dr of b.doors || []) {
         dr.demolished = true;
         if (dr.colIn) { deadCols.add(dr.col); dr.colIn = false; }

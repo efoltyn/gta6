@@ -1972,6 +1972,9 @@
     if (p.guard) return false;                       // posted guards stay on post
     // (nor does one of the state's own: a Secret Service man at a door ran amok in every film of the Mansion, and police shot it out with him)
     if (CBZ.cityStateMan && CBZ.cityStateMan(p)) return false;
+    // Nor does anybody with a fortune or a post. The draw goes by who has a gun, and that was, time and again, the heiress on her terrace and the man
+    // with the hedge fund: every other film of a President's first minutes had one of them shooting at her own guard, four kilometres off, for nothing.
+    if (p.vip || (p.wealth || 0) >= 0.8 || p.staffPost || p._post || p.organization || p.kind === "security" || p.archetype === "security" || p._mob || p._presGuest) return false;
     return true;
   }
 

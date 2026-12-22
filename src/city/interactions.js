@@ -1687,7 +1687,12 @@
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     // a man whom a crowd has by the arms is not asked whether he would like to
     // strip the one who lies beside him
-    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) { handsDockOff(); return; }
+    // (what he can say to them is what stands there: president_storm.js words)
+    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) {
+      const W = CBZ.presStorm.words ? CBZ.presStorm.words() : null;
+      if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff();
+      return;
+    }
     let r = H.held(); const inHands = !!r;
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not

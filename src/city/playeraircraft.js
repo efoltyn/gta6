@@ -1894,6 +1894,8 @@
     const L = CBZ.lockonState ? CBZ.lockonState() : null; return L && L.locked && f.d > GUN_NEAR && craft.ammo > 0 ? "missile" : "gun";
   }
   CBZ.cityIsFighter = fighter;
+  // you and one of theirs in the air: the red square looks for him, not for what is parked below (systems/lockon.js)
+  CBZ.cityInDogfight = function () { const c = _aircraftFlying(); if (!fighter(c) || c.onGround) return false; const f = foe(c); return !!f && f.y > floorY(f.x, f.z) + 14; };
   CBZ.cityAircraftTrigger = function (down) {
     const c = _aircraftFlying(); if (!c) return false; if (!down) { c.trig = false; return true; }
     if (fighter(c) && triggerIs(c) === "gun") c.trig = true; else fireMissile(c); return true;
@@ -1903,6 +1905,27 @@
     c.flares--; c.flareT = (CBZ.now || 0) + 700; return CBZ.airFight.flares("you", c.pos.x, c.pos.y, c.pos.z, c.vx || 0, c.vy || 0, c.vz || 0);
   };
   const _shot = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, mine: true, by: null, dmg: 12 }, _ld = { x: 0, y: 0, z: 0, t: 0 };
+  /* THE CAMERA LEANS TO THE FIGHT. An upright phone shows thirty degrees: whoever was
+     not dead ahead was an arrow at the edge, and his smoke, his wing and his fall
+     happened beside the picture. So the view turns round your aeroplane towards him,
+     by as much as he would be outside of it and no more: he stands over your nose
+     against the sky, you stay in the middle. Behind you is behind you (the arrow, and
+     [C]). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
+     craft.lean / craft.tilt rad, craft.camFar 0..1 (systems/camera.js reads the two last). */
+  function leanTo(craft, dt) {
+    let want = 0, tilt = 0, far = 0;
+    if (fighter(craft) && !craft.onGround && CBZ.camera) {
+      const W = CBZ.airWatch, w = W && W.pos && (CBZ.now || 0) < W.until && (CBZ.now || 0) >= W.from ? W.pos : null, f = w || foe(craft);
+      const dx = f ? f.x - craft.pos.x : 0, dy = f ? f.y - craft.pos.y : 0, dz = f ? f.z - craft.pos.z : 0, h = Math.hypot(dx, dz);
+      if (f && h < 1200) {
+        const vh = (CBZ.camera.fov || 60) * Math.PI / 360, hh = Math.atan(Math.tan(vh) * (CBZ.camera.aspect || 1)); let a = Math.atan2(dx, dz) - craft.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
+        far = 1; const b = Math.abs(a), e = Math.atan2(dy, h || 1);
+        if (b < 1.9) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
+      }
+    }
+    const k = 1 - Math.exp(-dt * 2.8); craft.lean = (craft.lean || 0) + (want - (craft.lean || 0)) * k; craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * k; craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
+    return craft.lean;
+  }
   // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
   function leadOf(craft) {
     const f = foe(craft); if (!f || f.d > 1150 || !CBZ.airFight) return null;
@@ -2743,6 +2766,10 @@
     }
     inp.yaw = (k["e"] ? 1 : 0) - (k["q"] ? 1 : 0);
     inp.thr = ((k[" "] || k["shift"]) ? 1 : 0) - (k["control"] ? 1 : 0);
+    // ONE THUMB FLIES, THE OTHER FIRES: nobody has a third for the throttle. In a fight,
+    // on glass, hands off the power buttons, the engine keeps the speed that turns best
+    // while you turn and gives everything when you do not.
+    if (ax && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
     const env = _wingEnv;
     env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft);
@@ -3001,7 +3028,7 @@
         !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
       // 0.04^dt: the chase swings in behind the nose with a ~0.3 s lag (it was
       // 0.15^dt, ~0.55 s, so a turn showed the camera catching up first)
-      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI, 1 - Math.pow(0.04, dt));
+      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + leanTo(craft, dt), 1 - Math.pow(0.04, dt));
     }
     // resupply if you settle back onto the base
     if (RESUPPLY_AT_BASE && (craft.ammo < craft.maxAmmo || craft.gun < GUN_ROUNDS || craft.flares < FLARE_BURSTS)) {
@@ -3187,7 +3214,7 @@
     const show = fighter(craft) && !craft.onGround && !campaignActive();
     if (!_sight) {
       if (!show) return; const mk = function (css) { const d = document.createElement("div"); d.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:57;display:none;will-change:transform;box-sizing:border-box;" + css; document.body.appendChild(d); return d; };
-      _sight = { cross: mk("width:16px;height:16px;background:linear-gradient(#dff4ff,#dff4ff) 50% 50%/16px 1.5px no-repeat,linear-gradient(#dff4ff,#dff4ff) 50% 50%/1.5px 16px no-repeat;opacity:.85;filter:drop-shadow(0 0 1px #000);"), ring: mk("border:2px solid #ffd27a;border-radius:50%;box-shadow:0 0 4px rgba(0,0,0,.6);"), on: null };
+      _sight = { cross: mk("width:22px;height:22px;background:linear-gradient(#fff,#fff) 50% 50%/20px 2px no-repeat,linear-gradient(#fff,#fff) 50% 50%/2px 20px no-repeat,linear-gradient(#0009,#0009) 50% 50%/22px 5px no-repeat,linear-gradient(#0009,#0009) 50% 50%/5px 22px no-repeat;"), ring: mk("border:3px solid #ffb62e;border-radius:50%;box-shadow:0 0 0 1.5px rgba(0,0,0,.65),inset 0 0 0 1.5px rgba(0,0,0,.65);"), on: null };
       _sight.cross.id = "airNose"; _sight.ring.id = "airLead";
     }
     const S = _sight, W = window.innerWidth || 1280, H = window.innerHeight || 720, put = function (el, x, y, z, r) {
@@ -3195,8 +3222,8 @@
       _rwrProj.set(x, y, z).project(CBZ.camera); el.style.display = "block"; el.style.transform = "translate(" + ((_rwrProj.x * 0.5 + 0.5) * W - r).toFixed(1) + "px," + ((-_rwrProj.y * 0.5 + 0.5) * H - r).toFixed(1) + "px)";
     };
     if (!show) { S.cross.style.display = S.ring.style.display = "none"; return; }
-    const L = leadOf(craft), cp = Math.cos(craft.pitch), d = L ? L.d : 700; put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 8);
-    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.044 : 0.018), r = on ? 11 : 16; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffd27a"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
+    const L = leadOf(craft), cp = Math.cos(craft.pitch), d = L ? L.d : 700; put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 11);
+    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.044 : 0.018), r = on ? 14 : 19; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffb62e"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
     // what you hear
     let lock = 0, msl = 0; if (th) { for (let i = 0; i < th.jets.length; i++) lock = Math.max(lock, th.jets[i].lock || 0); for (let i = 0; i < th.missiles.length; i++) if (th.missiles[i].inbound) msl++; }
     if ((_tickT -= dt) <= 0 && (msl || lock > 0.12)) { _tickT = msl ? 0.13 : 0.62 - 0.46 * lock; if (CBZ.sfx) try { CBZ.sfx("key", { pitch: msl ? 2.3 : 1.7, volume: msl ? 0.42 : 0.16 + 0.16 * lock }); } catch (e) {} }

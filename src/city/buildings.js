@@ -3439,7 +3439,8 @@
     wall.visible = false;
     if (CBZ.batchWallHide) CBZ.batchWallHide(wall);
     // (in place: core/losgrid.js keeps its grid instead of rebuilding ~17k walls)
-    if (CBZ.losBlockers) {
+    if (CBZ.losOpen && CBZ.losOpen(wall)) rec.wallWasLos = true;             // a partition (its own box, not a mesh in the list)
+    else if (CBZ.losBlockers) {
       if (CBZ.losRemoveMany) { if (CBZ.losRemoveMany([wall])) rec.wallWasLos = true; }
       else { const li = CBZ.losBlockers.indexOf(wall); if (li >= 0) { CBZ.losBlockers.splice(li, 1); rec.wallWasLos = true; } }
     }
@@ -6183,7 +6184,9 @@
         CBZ.colliders.push(c); cols.push(c);
       }
       if (o.plat) { const p = { minX: ox + lx - bw / 2, maxX: ox + lx + bw / 2, minZ: oz + lz - bd / 2, maxZ: oz + lz + bd / 2, top: ly + bh / 2 }; CBZ.platforms.push(p); plats.push(p); }
-      if (o.los) { CBZ.losBlockers.push(m); losMeshes.push(m); }
+      // (inner: a partition between two rooms is one more box in its house's own entry, core/losgrid.js, not a blocker of its own)
+      if (o.los && o.inner && CBZ.losInner) CBZ.losInner(bgroup, m, ox + lx - bw / 2, ly - bh / 2, oz + lz - bd / 2, ox + lx + bw / 2, ly + bh / 2, oz + lz + bd / 2);
+      else if (o.los) { CBZ.losBlockers.push(m); losMeshes.push(m); }
       // the shell's structure (walls, slabs, parapets, the foundation): fixed
       // planes no dressing may share (facadeOpenings.resolveCoplanar)
       // (inner: a partition between two rooms stops a look, and is no plane the outside is dressed against)
