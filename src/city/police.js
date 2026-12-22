@@ -2619,7 +2619,8 @@
                                                                : (rng() < 0.5 ? 1 : -1);
     const laneIdx = (rng() * lanesPerDirP(r)) | 0;
     const lane = laneCenterP(r, dir, laneIdx);
-    const along = (rng() - 0.5) * Math.min(r.len * 0.8, 120);
+    // (a highway out there is three kilometres long, and its middle is not where he was asked for)
+    const along = p.beat ? (r.vertical ? p.z - r.z : p.x - r.x) : (rng() - 0.5) * Math.min(r.len * 0.8, 120);
     const x = r.vertical ? r.x + lane : r.x + along;
     const z = r.vertical ? r.z + along : r.z + lane;
     const heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
