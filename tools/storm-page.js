@@ -50,8 +50,10 @@
       }
     } else if (scene === "torches") {
       C.dayPhase(15 / 24); await step(4); PP._protestNow(9000); await step(10); const G = S.gate, m = PP.protests()[0]; if (!m) throw new Error("no crowd");
-      put({ x: G.x - 5, y: 0, z: G.z - 9 }); C.cam.yaw = Math.atan2(P.pos.x - (G.x + 2), P.pos.z - (G.z + 14)); C.cam.pitch = 0.14;
-      for (let i = 0; i < 6; i++) { C.mob.setAnger(m.mob, 0.93); C.mob.temper(m.mob, { top: 0.93 }); P.hp = P.maxHp || 100; await step(30); }
+      // (his own beginning puts him at his desk a moment after the page is ready: put him there until he stays)
+      const spot = { x: G.x - 5, y: 0, z: G.z - 9 }; out.putBack = -1; for (let i = 0; i < 12; i++) { if (d2(P.pos, spot) > 1.5 || P.pos.y > 1) { put(spot); out.putBack++; } await step(8); }
+      C.cam.yaw = Math.atan2(P.pos.x - (G.x + 2), P.pos.z - (G.z + 14)); C.cam.pitch = 0.14;
+      for (let i = 0; i < 6; i++) { C.mob.setAnger(m.mob, 0.93); C.mob.temper(m.mob, { top: 0.93 }); P.hp = P.maxHp || 100; if (d2(P.pos, spot) > 1.5) { put(spot); out.putBack++; } await step(30); }
       const A = C.mob._agents(); let n = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && A.arole[i] === 9) n++; out.torches = n; const L = C.city.arena._lightCandidates || []; out.lights = L.filter((l) => l.ref && l.ref.broken === false && Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 60).length;
     } else if (scene === "step") { if (!(await until(90, () => H.phase === "out" || H.how))) out.NOT_REACHED = "not on the step"; await step(40); out.lens = ST._shot && ST._shot(); }
     else if (scene === "killed") { if (!(await until(90, () => H.how))) out.NOT_REACHED = "no end"; await step(20); }
