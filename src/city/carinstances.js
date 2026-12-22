@@ -526,24 +526,31 @@
       for (let i = 0; i < out.length; i++) if (!hookIds.has(out[i])) hookIds.set(out[i], hookIds.size + 1);
       return out.sort(function (a, b) { return hookIds.get(a) - hookIds.get(b); });
     }
-    function getTrimMat(isStd, isMetal, envMap, hooks) {
+    /* EACH PART KEEPS ITS OWN GLOSS AND METAL. Joined they had one of two values between them (0.78 and 0.08,
+       0.30 and 0.75), so two fifths of every car changed its shine where it went to the pools: the trim is
+       0.52, the chrome 0.07 and all metal. The values ride in the shape now (cbzSurf), and how strongly
+       a part mirrors the sky (envMapIntensity) parts the buckets, which are no more than they were. */
+    function surfHook(sh) {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 cbzSurf;\nvarying vec2 vCbzSurf;").replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvCbzSurf = cbzSurf;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vCbzSurf;").replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n\troughnessFactor = vCbzSurf.x;").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n\tmetalnessFactor = vCbzSurf.y;");
+    }
+    function getTrimMat(isStd, envK, envMap, hooks) {
       const envId = envMap ? envMap.id : 0, hk = (hooks || []).map(function (h) { return hookIds.get(h); }).join("+");
-      const k = (isStd ? "S" : "L") + (isMetal ? "1" : "0") + "|" + envId + (hk ? "|" + hk : "");
+      const k = (isStd ? "S" : "L") + envK.toFixed(2) + "|" + envId + (hk ? "|" + hk : "");
       let m = trimMatCache.get(k);
       if (m) return m;
       if (isStd) {
         m = new THREE.MeshStandardMaterial({
           color: 0xffffff, vertexColors: true,
-          roughness: isMetal ? 0.30 : 0.78,
-          metalness: isMetal ? 0.75 : 0.08,
-          envMap: envMap || null,
+          roughness: 1, metalness: 1,                     // (each part's own: cbzSurf)
+          envMap: envMap || null, envMapIntensity: envK,
         });
       } else {
         m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
       }
-      if (hk) {
-        m.onBeforeCompile = function (sh, r) { for (let i = 0; i < hooks.length; i++) hooks[i].call(this, sh, r); };
-        m.customProgramCacheKey = function () { return "cbzCarTrim|" + hk; };
+      if (hk || isStd) {
+        m.onBeforeCompile = function (sh, r) { for (let i = 0; hooks && i < hooks.length; i++) hooks[i].call(this, sh, r); if (isStd) surfHook(sh); };
+        m.customProgramCacheKey = function () { return "cbzCarTrim|" + (isStd ? "surf|" : "") + hk; };
       }
       m._shared = true;
       m.name = "car-inst-trim-" + k;
@@ -562,7 +569,7 @@
       if (need.some(gone) && CBZ.geoExpandAll) CBZ.geoExpandAll(g);
       return !need.some(gone);
     }
-    function buildMergedCarGeo(items, withColors) {
+    function buildMergedCarGeo(items, withColors, withSurf) {
       let totalV = 0;
       for (let i = 0; i < items.length; i++) if (!readable(items[i].geo, withColors)) return null;
       for (let i = 0; i < items.length; i++) {
@@ -573,7 +580,7 @@
       const pos = new Float32Array(totalV * 3);
       const nrm = new Float32Array(totalV * 3);
       const col = withColors ? new Uint8Array(totalV * 3) : null;
-      let emi = null, off = 0;
+      let emi = null, off = 0; const surf = withSurf ? new Uint8Array(totalV * 2) : null;
       if (withColors) for (let i = 0; i < items.length && !emi; i++) if (items[i].geo.attributes.cbzEmis) emi = new Uint8Array(totalV * 3);
       for (let i = 0; i < items.length; i++) {
         const it = items[i], g = it.geo, mat4 = it.relM;
@@ -614,6 +621,7 @@
               col[off] = cr0; col[off + 1] = cg0; col[off + 2] = cb0;
             }
           }
+          if (surf) { const q = off / 3 * 2; surf[q] = Math.round(255 * Math.min(1, it.mat.roughness != null ? it.mat.roughness : 1)); surf[q + 1] = Math.round(255 * Math.min(1, it.mat.metalness || 0)); }
           if (ea) {
             emi[off] = Math.min(255, ea.getX(vi) * 255 + 0.5) | 0;
             emi[off + 1] = Math.min(255, ea.getY(vi) * 255 + 0.5) | 0;
@@ -627,6 +635,7 @@
       out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
       if (col) out.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
       if (emi) out.setAttribute("cbzEmis", new THREE.BufferAttribute(emi, 3, true));
+      if (surf) out.setAttribute("cbzSurf", new THREE.BufferAttribute(surf, 2, true));
       out.computeBoundingSphere();
       out._shared = true;
       return out;
@@ -719,11 +728,11 @@
       if (canFoldChassis && !paint && foldableTrim(o, m, neg)) {
         const relM = new THREE.Matrix4().multiplyMatrices(_gi, o.matrixWorld);
         const isStd = !!m.isMeshStandardMaterial;
-        const isMetal = isStd && (m.metalness || 0) >= 0.35;
+        const envK = isStd && m.envMap && m.envMapIntensity != null ? m.envMapIntensity : 1;
         const envId = (isStd && m.envMap) ? m.envMap.id : 0;
-        const bk = "FT|" + (isStd ? "S" : "L") + (isMetal ? "1" : "0") + "|" + envId + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (o.renderOrder | 0);
+        const bk = "FT|" + (isStd ? "S" : "L") + envK.toFixed(2) + "|" + envId + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (o.renderOrder | 0);
         let arr = foldBuckets.get(bk);
-        if (!arr) { arr = { kind: "trim", isStd: isStd, isMetal: isMetal, envMap: isStd ? (m.envMap || null) : null, cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder | 0, items: [] }; foldBuckets.set(bk, arr); }
+        if (!arr) { arr = { kind: "trim", isStd: isStd, envK: envK, envMap: isStd ? (m.envMap || null) : null, cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder | 0, items: [] }; foldBuckets.set(bk, arr); }
         arr.items.push({ o: o, geo: geo, mat: m, relM: relM });
         continue;
       }
@@ -746,14 +755,14 @@
           return;
         }
         // Build deterministic cache key for this exact car-model part bundle
-        let ck = bk.kind + "|" + (bk.isStd ? "S" : "L") + (bk.isMetal ? "1" : "0") + "|";
+        let ck = bk.kind + "|" + (bk.isStd ? "S" : "L") + "|";
         for (let i = 0; i < bk.items.length; i++) {
           const it = bk.items[i], mc = it.mat && it.mat.color;
-          ck += it.geo.id + "@" + matSigLocal(it.relM.elements) + (bk.kind === "trim" && mc ? ":" + Math.round(mc.r * 31) + "," + Math.round(mc.g * 31) + "," + Math.round(mc.b * 31) + (it.mat.vertexColors ? "v" : "") : "") + ";";
+          ck += it.geo.id + "@" + matSigLocal(it.relM.elements) + (bk.kind === "trim" && mc ? ":" + Math.round(mc.r * 31) + "," + Math.round(mc.g * 31) + "," + Math.round(mc.b * 31) + (bk.isStd ? "s" + Math.round((it.mat.roughness || 0) * 100) + "/" + Math.round((it.mat.metalness || 0) * 100) : "") + (it.mat.vertexColors ? "v" : "") : "") + ";";
         }
         let mGeo = protoGeoCache.get(ck);
         if (!mGeo) {
-          mGeo = buildMergedCarGeo(bk.items, bk.kind === "trim");
+          mGeo = buildMergedCarGeo(bk.items, bk.kind === "trim", bk.kind === "trim" && bk.isStd);
           if (mGeo) protoGeoCache.set(ck, mGeo);
         }
         if (!mGeo) {
@@ -763,7 +772,7 @@
           }
           return;
         }
-        const protoMat = bk.kind === "trim" ? getTrimMat(bk.isStd, bk.isMetal, bk.envMap, hooksOf(bk.items)) : bk.mat;
+        const protoMat = bk.kind === "trim" ? getTrimMat(bk.isStd, bk.envK, bk.envMap, hooksOf(bk.items)) : bk.mat;
         rawItems.push({
           o: bk.items[0].o, geo: mGeo, m: protoMat, paint: bk.kind === "paint",
           sig: bk.kind === "paint" ? bk.sig : null, neg: false, isMerged: true,
