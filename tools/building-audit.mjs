@@ -20,6 +20,10 @@
 
      nice -n 10 node tools/building-audit.mjs --world gang|frontier [--device phone] [--json out.json] [--seed n]
 
+   IT READS THE SHELLS, NOT THE FIT-OUT: rooms furnished when somebody walks in
+   (a bank's vault, a flat) are not built, so what waits on their furniture
+   (the money on the vault's cart) reads as floating.
+
    ONE TOWN AT A TIME (only that town is built: seconds, not minutes). Run it
    on a town after redrawing it:
      nice -n 10 node tools/building-audit.mjs --world frontier --town "Red Bluff"
@@ -48,6 +52,8 @@ if (AT) {
   q.view = () => 60; q.keepR = () => q.r + q.view(); C.slice = q;
 }
 const A = bootCity(G, { origin: "exec", passes: false }), root = A.root;
+// (window frames, shutters, brickwork: written down by the build, drawn once pooled)
+if (C.cityFlushPools) C.cityFlushPools();
 const near = (x, z) => !NEAR || Math.hypot(x - NEAR.x, z - NEAR.z) < NEAR.r;
 C.scene.updateMatrixWorld(true); root.updateWorldMatrix(true, true);
 const found = { bare: [], hole: [], pane: [], floats: [], base: [], overlap: [], road: [], black: [] };
