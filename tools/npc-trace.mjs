@@ -188,9 +188,15 @@ for (const n of names) {
   catch (e) { console.log(`${n}: STOPPED ${e.message}`); }
   const evs = (await ev("return __NT.ev")) || [];
   all.push(...evs); cover.push({ scene: n, ...(r || {}), wall: Math.round((Date.now() - t0) / 1000) });
+  await report();
   console.log(`${n.padEnd(7)} ${r ? `${r.n} people, ${r.personSecs} person-seconds, ${r.events} events` : "no result"}${r && r.err ? "  SCENE ERROR " + r.err.split("\n")[0] : ""}  (${Math.round((Date.now() - t0) / 1000)} s)`);
 }
 await ev("window.__NT.off(); return 1");
+const kinds = await report();
+console.log(`\n${kinds} kinds of glitch -> ${path.join(OUT, TAG + ".md")}`);
+
+// written after every scene, so a run cut short still leaves its findings
+async function report() {
 // ---- group
 const G = new Map();
 for (const e of all) { const k = e.kind + " | " + e.what; let g = G.get(k); if (!g) G.set(k, g = { kind: e.kind, what: e.what, n: 0, people: new Set(), scenes: new Set(), who: new Map(), wr: new Map(), by: new Map(), max: 0 });
@@ -206,4 +212,5 @@ for (const g of rows.slice(0, 60)) { md += `\n## ${g.kind}: ${g.what}\n${g.n} ti
   for (const [b, n] of top(g.by, 3)) md += `- moved by ${b} (${n})\n`; for (const [w, n] of top(g.wr, 4)) md += `- ${w} (${n})\n`; }
 await writeFile(path.join(OUT, TAG + ".json"), JSON.stringify({ cover, events: all }));
 await writeFile(path.join(OUT, TAG + ".md"), md);
-console.log(`\n${rows.length} kinds of glitch -> ${path.join(OUT, TAG + ".md")}`);
+return rows.length;
+}
