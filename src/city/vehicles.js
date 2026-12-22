@@ -10519,7 +10519,8 @@
     const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz, py = P && P.pos ? (P.pos.y || 0) : 0;
     // Standing high inside a tower (e.g. Executive Floor 50 at y=160 m): never
     // materialize street-level deferred cars 50 floors underneath the floor slab.
-    if (P && !P._aircraft && py > 25) return 0;
+    // (over the land you stand on: a seventh of Frontier lies higher than that by itself)
+    if (P && !P._aircraft && py > 25 && py - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(px, pz) : 0) > 25) return 0;
     const phone = CBZ.deviceClass === "phone";
     const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
     const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR;
@@ -10587,7 +10588,8 @@
     const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
     const n = Math.min(WAKE_SLICE, sleepers.length);
     const P = CBZ.player;
-    const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft;
+    const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft &&
+      P.pos.y - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(P.pos.x, P.pos.z) : 0) > 25;
     for (let k = 0; k < n; k++) {
       if (!sleepers.length) return;
       if (_wakeCursor >= sleepers.length) _wakeCursor = 0;
