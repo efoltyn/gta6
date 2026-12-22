@@ -21,6 +21,13 @@
        transfer through the CG height), a friction budget mu*Fz, and a
        slip-angle tyre curve that rises to a peak and falls to a sliding
        value — so grip is real, sliding is real, and recovery is real;
+     - THE WEIGHT GOES OUT IN A BEND: how far is the car's own height over its
+       own half track, when is its own springs (S.lt, second order: it swings
+       past and comes back, so the second half of a swerve is the hard one).
+       A tyre pressed twice as hard does not hold twice as much, so an axle
+       with its weight on one side holds less: the front more so in a car that
+       pushes wide. All of it out (|lt| = 1) and the inner wheels are in the
+       air: vehicles.js hands the car to the rollover (crashphys.js rolling);
      - FRICTION CIRCLE: drive/brake force on an axle spends the same budget
        its cornering force needs, so power oversteers a RWD car, braking in
        a corner washes the nose out, and a spinning tyre holds a drift;
@@ -40,10 +47,12 @@
   // ---- TUNING — one line of why each ------------------------------------
   const SUBSTEP = 1 / 120;          // tyre forces are stiff; 120 Hz explicit steps stay stable even when a frame is 0.2 s
   const MAX_SUBSTEPS = 12;          // a 0.1 s hitch still integrates; a longer one is clamped rather than exploding
-  const MU_BASE = 0.56, MU_SLOPE = 0.05; // carDynamics' arcade grip (≈2.5..11) -> peak friction 0.69 g (semi) .. 1.11 g (super): street tyres, not ice
-  const FRONT_BIAS = 0.87;          // front axle ~10% weaker than the rear: road cars leave the factory understeering, so a lift never spins them
+  const MU_BASE = 0.60, MU_SLOPE = 0.052; // carDynamics' arcade grip (≈2.5..11) -> peak friction with the weight even, 0.75 g (semi) .. 1.17 g (super): street tyres, not ice
+  const FRONT_BIAS = 0.93;          // front axle a little weaker than the rear even with its weight level: road cars leave the factory understeering, so a lift never spins them
+  const HEAVY_MU = 0.84;            // a truck's tyre is made to last: a sixth less grip than a car's
+  const RSC_LT = 0.80;              // stability control takes lock out of your hands from here on, before the inner wheels lift (a truck has had to have it since 2017)
+  const LOAD_SENS = 0.24;           // grip an axle has lost when all its weight stands on one tyre (a truck's harder tyres: half)
   const REAR_DRIFT_K = 0.12;        // rear grip lost per unit of FEEL 'drift' above 1: loose-tailed classes, still stable on a lift
-  const UNDER_K = 0.28;             // extra front weakness per unit of soft 'roll' above a sedan: tall and heavy pushes wide
   const SLIDE_RATIO = 0.80;         // sliding friction / peak: a lit tyre keeps 80%, so drifts hold and spins are catchable
   const SPIN_KEEP = 0.88;          // a spinning drive tyre still pushes at 88% of peak (real tyres: ~0.8-0.9 at full slip)
   const MU_LONG = 1.12;             // tyres grip ~10% harder in line than sideways (longitudinal vs lateral peak)
@@ -129,23 +138,27 @@
   // wf = front weight fraction; drive = front share of drive torque
   // (1 FWD, 0 RWD, between = AWD split). Class = playercars FEEL class for the
   // driven car, else vehicles.js's bodyKind.
+  // rs = the front springs' share of holding the body up in a bend (what makes a
+  // car push wide or turn in), iz = how unwilling it is to start turning (weight
+  // at its ends), h/t = height of its middle and track, m, when nobody says
+  // (vehicles.js does: crashphys.js BODY, plus what stands on its roof).
   const CLASS = {
-    super:    { wf: 0.43, drive: 0.30 },   // mid-engine, rear-biased AWD
-    sports:   { wf: 0.46, drive: 0.15 },
-    coupe:    { wf: 0.48, drive: 0.15 },
-    muscle:   { wf: 0.53, drive: 0.0 },    // nose-heavy V8, all the torque at the back: the tail steps out
-    lowrider: { wf: 0.55, drive: 0.0 },
-    sedan:    { wf: 0.58, drive: 0.55 },
-    compact:  { wf: 0.62, drive: 1.0 },    // FWD hatch: pushes wide, never power-oversteers
-    hatch:    { wf: 0.62, drive: 1.0 },
-    suv:      { wf: 0.54, drive: 0.45 },
-    pickup:   { wf: 0.57, drive: 0.0 },
-    van:      { wf: 0.55, drive: 0.0 },
-    semi:     { wf: 0.45, drive: 0.0 },
-    truck:    { wf: 0.42, drive: 0.0 },    // rigid heavy (pumper, armoured truck): the pump/tank/plate sit over the rear axle
-    motorcycle: { wf: 0.48, drive: 0.0 },
+    super:    { wf: 0.43, drive: 0.30, rs: 0.50, iz: 0.86, h: 0.44, t: 1.64 },   // mid-engine, rear-biased AWD
+    sports:   { wf: 0.46, drive: 0.15, rs: 0.51, iz: 0.92, h: 0.47, t: 1.60 },
+    coupe:    { wf: 0.48, drive: 0.15, rs: 0.52, iz: 0.92, h: 0.47, t: 1.60 },
+    muscle:   { wf: 0.53, drive: 0.0, rs: 0.53, iz: 1.06, h: 0.53, t: 1.62 },    // nose-heavy V8, all the torque at the back: the tail steps out
+    lowrider: { wf: 0.55, drive: 0.0, rs: 0.57, iz: 1.12, h: 0.52, t: 1.60 },
+    sedan:    { wf: 0.58, drive: 0.55, rs: 0.61, iz: 1.0, h: 0.55, t: 1.58 },
+    compact:  { wf: 0.62, drive: 1.0, rs: 0.63, iz: 0.94, h: 0.55, t: 1.50 },    // FWD hatch: pushes wide, never power-oversteers
+    hatch:    { wf: 0.62, drive: 1.0, rs: 0.63, iz: 0.94, h: 0.55, t: 1.50 },
+    suv:      { wf: 0.54, drive: 0.45, rs: 0.60, iz: 1.12, h: 0.74, t: 1.68 },
+    pickup:   { wf: 0.57, drive: 0.0, rs: 0.62, iz: 1.18, h: 0.76, t: 1.70 },
+    van:      { wf: 0.55, drive: 0.0, rs: 0.60, iz: 1.22, h: 0.92, t: 1.72 },
+    semi:     { wf: 0.45, drive: 0.0, rs: 0.50, iz: 1.30, h: 1.55, t: 2.05, heavy: true },
+    truck:    { wf: 0.42, drive: 0.0, rs: 0.48, iz: 1.30, h: 1.35, t: 2.02, heavy: true },    // rigid heavy (pumper, armoured truck): the pump/tank/plate sit over the rear axle
+    motorcycle: { wf: 0.48, drive: 0.0, rs: 0.5, iz: 1.0, h: 0.55, t: 1e3 },     // (it leans instead)
   };
-  const CLASS_DEF = { wf: 0.56, drive: 0.5 };
+  const CLASS_DEF = { wf: 0.56, drive: 0.5, rs: 0.59, iz: 1.0, h: 0.55, t: 1.58 };
 
   // Build (into `out`, no allocation) the physical parameters for a car from
   // carDynamics()'s record D and a class key. Cheap enough to run per frame.
@@ -158,12 +171,14 @@
     P.L = L; P.wf = C.wf; P.drive = C.drive;
     P.a = L * (1 - C.wf);                // CG -> front axle
     P.b = L * C.wf;                      // CG -> rear axle
-    P.h = 0.40 + 0.30 * roll;            // CG height: the soft cars ARE the tall ones
-    P.k2 = IZ_K * P.a * P.b;             // yaw radius of gyration squared
+    P.h = D.h > 0 ? D.h : C.h;           // height of its middle: with what stands on the roof, with a lift under it
+    P.t = C.t > 100 ? C.t : D.t > 0 ? D.t : C.t;
+    P.rsF = C.rs; P.ls = LOAD_SENS * (C.heavy ? 0.5 : 1);
+    P.k2 = IZ_K * C.iz * P.a * P.b;      // yaw radius of gyration squared
     const surf = D.surfMul == null ? 1 : Math.max(0.2, D.surfMul);
     const baseGrip = (D.grip || 7) / surf;
-    P.mu = G * (MU_BASE + MU_SLOPE * baseGrip) * surf;   // peak friction, m/s^2
-    P.fBias = FRONT_BIAS * (1 - UNDER_K * Math.max(0, roll - 0.6));
+    P.mu = G * (MU_BASE + MU_SLOPE * baseGrip) * surf * (C.heavy ? HEAVY_MU : 1);   // peak friction, m/s^2
+    P.fBias = FRONT_BIAS;                // (why a tall car pushes wide is its weight now, not a number for it)
     P.rBias = clamp(1 - REAR_DRIFT_K * (drift - 1), 0.85, 1.08);   // FEEL drift 1.35 (muscle) -> rear 0.96: loose, not a spinner
     const turnMul = clamp((D.turn || 2.6) / 2.6, 0.4, 1.7);
     P.alphaPeak = (0.085 + 0.035 * roll) / Math.sqrt(turnMul);   // stiff sidewalls peak early
@@ -192,7 +207,7 @@
   function newState() {
     return {
       vx: 0, vy: 0, r: 0, steer: 0, delta: 0, gear: 0, rpm: IDLE_REV, shiftT: 0, shifted: false,
-      axF: 0, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
+      axF: 0, lt: 0, ltv: 0, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
       hbSlide: 0, hbHold: 0, esc: 0, tcs: 0, brakeSatF: 0, brakeSatR: 0, skid: 0, skidF: 0, skidR: 0, squeal: 0, beta: 0,
       heading: 0, throttleOut: 0, braking: false, reversing: false,
     };
@@ -274,6 +289,8 @@
         const floorLock = spd > 1 ? P.L * P.mu * AY_FLOOR / (spd * spd) : 9;
         lockPos = Math.min(P.steerLock, Math.max(floorLock, thF + kA));
         lockNeg = Math.min(P.steerLock, Math.max(floorLock, -thF + kA));
+        // about to lift its inner wheels: the lock that would lift them is not given (a quick swerve still beats it: the weight comes back harder than it went)
+        if (!aidsOff && !hb && (S.lt > RSC_LT || S.lt < -RSC_LT)) { const k = 1 - 0.8 * clamp((Math.abs(S.lt) - RSC_LT) / 0.18, 0, 1); if (S.lt > 0) lockPos *= k; else lockNeg *= k; }
       }
       const delta = (S.steer >= 0 ? S.steer * lockPos : S.steer * lockNeg) + (In.flatPull || 0);
       S.delta = delta; S.beta = beta;
@@ -284,8 +301,10 @@
       const FzF = Math.max(0.15 * G, G * P.wf - tr), FzR = Math.max(0.15 * G, G * (1 - P.wf) + tr);
       // longitudinal budget per axle; the class balance (fBias/rBias) is a
       // CORNERING trait, so it scales only the lateral share below
-      const capF = air ? 0 : (P.mu / G) * MU_LONG * FzF;
-      const capR = air ? 0 : (P.mu / G) * MU_LONG * FzR;
+      // (and by how unevenly the axle's weight stands on its two tyres)
+      const lt = S.lt < 0 ? -S.lt : S.lt, uF = Math.min(1, lt * P.rsF * G / FzF), uR = Math.min(1, lt * (1 - P.rsF) * G / FzR);
+      const capF = air ? 0 : (P.mu / G) * MU_LONG * FzF * (1 - P.ls * uF * uF);
+      const capR = air ? 0 : (P.mu / G) * MU_LONG * FzR * (1 - P.ls * uR * uR);
       const latF0 = P.fBias / MU_LONG, latR0 = P.rBias / MU_LONG;
 
       // ---- longitudinal demand per axle ----------------------------------
@@ -412,7 +431,8 @@
       if (S.shiftT > 0) S.shiftT -= h;
       // the specific force the body feels, for suspension + head
       axSum += Fx; aySum += Fy;
-      S.axF += (Fx - S.axF) * Math.min(1, h * 14);   // load transfer lags the force a touch (sprung mass)
+      S.axF += (Fx - S.axF) * Math.min(1, h * P.wP * 1.05);   // the weight comes forward as the nose goes down, not before
+      S.ltv += (P.wR * P.wR * ((air ? 0 : Fy) * P.h * 2 / (G * P.t) - S.lt) - 2 * P.zR * P.wR * S.ltv) * h; S.lt += S.ltv * h;
     }
     if (S.vx > P.top * 1.02) S.vx = P.top * 1.02;
     if (S.vx < -REV_MAX) S.vx = -REV_MAX;

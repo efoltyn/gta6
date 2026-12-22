@@ -6963,7 +6963,8 @@
       accel *= 1 + car._draft * 0.18;
       drag *= 1 - car._draft * 0.35;      // it is a DRAG reduction; say so
     }
-    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind };
+    const stand = CP && !(feel && (feel.twoWheel || feel.marine)) ? rollOf(car) : null;                // how high its middle is and how wide it stands: the rollover's own numbers
+    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind, h: stand ? stand.h : 0, t: stand ? stand.t : 0 };
   }
   function vehicleDims(car) {
     return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
@@ -7748,8 +7749,8 @@
     const Cr = car._crash;
     _dynIn.aidsOff = !!(Cr && Cr.aids > 0);
     if (Cr && Cr.aids > 0) Cr.aids -= dt;
-    if (Cr && (Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5) || CP.digs(S.vy, D.surfKind))) thrown(car, Cr, S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
-    else CD.step(S, _dynIn, DP, dt);
+    if (Cr && !Cr.tip && (Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5) || CP.digs(S.vy, D.surfKind))) thrown(car, Cr, S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
+    else { CD.step(S, _dynIn, DP, dt); if (S.lt > 0.9 || S.lt < -0.9 || (Cr && Cr.tip)) onTwo(car, S, dt); }
     // what rubs, rubs: a tyre in its arch, a bare hub, a bumper on the road
     if (Hu.drag && !_dynIn.air) { const f = Hu.drag * dt; S.vx -= Math.abs(S.vx) < f ? S.vx : Math.sign(S.vx) * f; if (spd0 > 3 && (car._parts && (car._parts.gone || car._parts.bump.front === 1 || car._parts.bump.rear === 1))) car._scrapeAmt = Math.max(car._scrapeAmt || 0, Math.min(0.6, 0.2 + spd0 * 0.015)); }
     if (Hu.power <= 0 && !car._deadNoted) { car._deadNoted = true; if (CBZ.carAudio) CBZ.carAudio.stop(); CBZ.city && CBZ.city.note && CBZ.city.note("The engine is dead.", 1.8); }
@@ -8578,6 +8579,17 @@
     S.heading = Q.h; S.r = Q.w; S.vx = Q.vx * s1 + Q.vz * c1; S.vy = Q.vx * c1 - Q.vz * s1;
     S.ax = 0; S.ay = Q.ay; S.steer += (steer - S.steer) * Math.min(1, dt * 5); S.beta = 0; S.braking = lock === 15; S.throttleOut = 0; S.shifted = false;
     S.skid = C.a ? 0 : Math.min(1, Math.hypot(S.vx, S.vy) / 9); S.squeal = S.skid;
+  }
+  /* ON TWO WHEELS. All its weight is out and the inner wheels have left the road
+     (cardyn.js S.lt). The outer ones still steer: turn the wheel the other way and it
+     comes down again; hold it there and it goes past the point where it stands by
+     itself, and then it is a rollover like any other and nobody drives it. */
+  function onTwo(car, S, dt) {
+    const R = rollOf(car); let C = car._crash;
+    if (!(C && C.tip)) { if (!CP.tips(S.ay, R) && Math.abs(S.lt + 0.07 * S.ltv) < 1) return; C = crashOf(car); C.tip = true; C.p = Math.sign(S.lt) * Math.min(1.1, 0.15 + Math.abs(S.ltv) * 0.22); C.a = Math.sign(S.lt) * 0.004; }      // (the body swung out: it takes the wheels up with it)
+    _rl.a = C.a; _rl.p = C.p; CP.rolling(_rl, dt, S.ay, R, 0); C.a = _rl.a; C.p = _rl.p; C.y = _rl.y;
+    S.lt = Math.max(-1, Math.min(1, S.lt)); if (Math.abs(C.a) > Math.atan2(R.t / 2, R.h) * 0.96) { C.tip = false; C.on = true; return; }
+    if (_rl.still || (Math.abs(C.a) < 0.012 && C.p * C.a <= 0 && !CP.tips(S.ay, R))) { if (car._susp) CD.suspKick(car._susp, -Math.min(0.5, 0.12 + Math.abs(C.p) * 0.3)); C.tip = false; C.a = C.p = C.y = 0; }
   }
   const wrapPi = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
   // PUBLIC: straight again, every way a crash bent it (a shop, a sale, a pooled car handed out new)
