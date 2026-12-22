@@ -97,8 +97,10 @@
       if (K.order === "go" && (left < 70 || !rd || rd.arrived || K.t > 22)) { K.t = 0; send(K); }
       else if (K.order === "ram") {
         const T = K.target, C = T.inCar || (T.group && T.model ? T : null), X = car._crash, hit = !!(X && X.T > 0); K.hitT = Math.max(0, (K.hitT || 0) - dt); if (hit && K.hitT <= 0) K.goes++; if (hit) K.hitT = 1.2;
+        // the rocket, if there is one: straight at him, and not from right behind
+        if (CBZ.carRocket && CBZ.carRocket.kg(car) > 0) { const dx = (K.gx = (C || T).pos.x) - car.pos.x, dz = (K.gz = (C || T).pos.z) - car.pos.z, off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - (car.heading || 0)), Math.cos(Math.atan2(dx, dz) - (car.heading || 0)))), d = Math.hypot(dx, dz), light = d > 9 && d < 95 && off < (CBZ.carRocket.burning(car) ? 0.22 : 0.1); car._crewCar = true; CBZ.carRocket.on(car, light); if (rd) rd.topV = light ? 46 : TOP.ram; }
         const done = C ? C.dead || C._husk || (C._crash && (C._crash.a || (C.engineHp != null && C.engineHp <= 0))) : T.dead;
-        if (done || K.goes >= 3 || K.t > 40) { if (done) say(p, "That's him done."); K.order = "go"; K.t = 0; send(K); } else if (!rd || !rd.ram) send(K);
+        if (done || K.goes >= 3 || K.t > 40) { if (done) say(p, "That's him done."); K.order = "go"; K.t = 0; if (CBZ.carRocket) CBZ.carRocket.on(car, false); send(K); } else if (!rd || !rd.ram) send(K);
       } else if ((K.order === "stop" || K.order === "there") && K.t > 0.5 && Math.abs(car.v || 0) < 0.3 && (left < 12 || K.order === "stop" || (rd && rd.arrived)) && p._cbzDriving && K.dest) { p._cbzDriving.dest = { x: car.pos.x, z: car.pos.z, name: K.dest.name }; K.dest = null; }
     }
   });

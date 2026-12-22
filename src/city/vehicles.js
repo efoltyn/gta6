@@ -7703,6 +7703,7 @@
     if (car._perfGearTorque) DP.torque = car._perfGearTorque;   // modshop Stage N reshapes the band
     const Hu = hurtOf(car, _hurt);                              // the car as it stands: crashphys.js drive
     DP.engine *= Hu.power; DP.fBias *= Hu.gripF; DP.rBias *= Hu.gripR; DP.brake *= Hu.brake;
+    if (car._lift > 0) { const k = Math.max(0.06, 1 - car._lift); DP.fBias *= k; DP.brake *= 0.4 + 0.6 * k; }      // a rocket on the tail takes the weight off its nose (city/carrocket.js): it steers and brakes with what is left
     const h0 = car.heading || 0, sh0 = Math.sin(h0), ch0 = Math.cos(h0);
     S.heading = h0;
     S.vx = car.v || 0;
@@ -7813,7 +7814,7 @@
     const sp = car._susp || (car._susp = CD.newSusp());
     CD.suspStep(sp, _dynIn.air ? 0 : S.ax, _dynIn.air ? 0 : S.ay, DP, dt);
     // the GROUP only carries what moves the wheels too: the sag of a blown tyre
-    let pitchT2 = 0, rollTarget = 0;
+    let pitchT2 = -(car._liftUp || 0), rollTarget = 0;
     if (car._flats || car._parts) {
       const FL = flatLean(car);
       if (FL) { pitchT2 += FL.pitch; rollTarget += FL.roll; }
@@ -8167,6 +8168,7 @@
       _spec.W = d.width || 1.9; _spec.L = d.length || 4.6; _spec.wb = d.wheelbase || _spec.L * 0.6; _spec.t = _spec.W * 0.84; _spec.rear = rearEngine(car); _spec.doors = D;
       CP.partsOf(car).flats = car._flats | 0;
       if (car.mods && car.mods.plates && CBZ.carPlates) CBZ.carPlates.bent(car, face, b.depth);
+      if (car.mods && car.mods.booster && CBZ.carRocket) CBZ.carRocket.bent(car, face, b.depth);
       CP.breakParts(car._parts, fold, _spec, b.ebs, function (k, i) { if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
       C.jam = CP.drive(100, car._parts, 0, _hurtB).lock | car._parts.gone;
       if (car._raceCar && b.ebs * 2 >= CRASH.raceForceFire) car._parts.fuel = 1;            // a race car's fuel cell holds longer than a tank, not for ever

@@ -28,9 +28,6 @@
 
   // ---- tuning ---------------------------------------------------------------
   const TUNE = {
-    boostBurst: 22,           // velocity added (m/s) over the burst
-    boostDur: 0.6,            // seconds of burst
-    boostRecharge: 2.5,       // seconds to refill
     launcherCD: 0.9,          // seconds between rockets
     launcherAmmoMax: 12,
     crimeShots: 120,          // CBZ.cityCrime weight for opening fire
@@ -79,7 +76,9 @@
                  3: + a polished roots blower with a butterfly scoop through
                     the hood, and a GT wing on swan-neck uprights with
                     endplates and a gurney
-       booster   twin bell nozzles with throats and cooling rings on a frame
+       booster   where the rear bumper was: two bell nozzles with throats and
+                 cooling rings on a frame, blowing back and up, the tank across
+                 over them with its lines (city/carrocket.js makes it go)
        (the gun on a roof or a bed is city/gunmount.js's: city/cargun.js)
        launcher  two seven-tube rocket pods on rails with their fins
      Handles unchanged: launcher.userData.muzzles,
@@ -227,29 +226,35 @@
   // BUILD each attachment (local space: +z = nose, +y = up).
   // ============================================================
   function buildBooster(root, f) {
-    const M = assets(), S = shape();
-    const grp = new THREE.Group();
+    const M = assets(), S = shape(), TILT = CBZ.crashPhys && CBZ.crashPhys.ROCKET ? CBZ.crashPhys.ROCKET.tilt : 0.35;
+    const grp = new THREE.Group(), jet = new THREE.Group();
     grp.userData._booster = true;
-    const y = Math.max(f.base + 0.25, f.tailTop - 0.1), z = f.rear - 0.12;
-    // the frame the bells hang on
-    S.RBX(grp, M.metal, -f.hw * 0.62, f.hw * 0.62, y - 0.03, y + 0.03, z + 0.02, z + 0.18, 0.01);
+    // at the height of the bumper it stands in place of: that is where it pushes
+    const y = f.base + 0.22, z = f.rear + 0.02, w = f.hw;
+    S.RBX(grp, M.metal, -w * 0.72, w * 0.72, y - 0.06, y + 0.06, z - 0.02, z + 0.10, 0.01);          // the cross member, on the car's own bumper irons
+    for (const e of [-1, 1]) { S.RBX(grp, M.metal, e * w * 0.5 - 0.035, e * w * 0.5 + 0.035, y - 0.04, y + 0.34, z + 0.0, z + 0.07, 0.008); S.rod(grp, M.metal, [e * w * 0.5, y + 0.3, z + 0.03], [e * w * 0.62, y - 0.02, z - 0.02], 0.016); }
+    // the tank across, strapped down, its caps, and a line to each throat
+    S.CYLX(grp, M.pod, 0.135, w * 1.24, 0, y + 0.40, z + 0.0, "x", 22); for (const e of [-1, 1]) { S.CYLX(grp, M.pod, 0.10, 0.07, e * w * 0.65, y + 0.40, z, "x", 18); S.CYLX(grp, M.metal, 0.142, 0.03, e * w * 0.36, y + 0.40, z, "x", 22); S.CYLX(grp, M.chrome, 0.022, 0.05, e * w * 0.16, y + 0.55, z, "y", 10); S.rod(grp, M.chrome, [e * w * 0.16, y + 0.27, z - 0.02], [e * w * 0.34, y + 0.03, z - 0.10], 0.013); }
+    S.CYLX(grp, M.hazard, 0.1365, 0.05, 0, y + 0.40, z, "x", 22);
     const flames = [];
+    jet.position.set(0, y, z - 0.03); jet.rotation.x = TILT;                                        // back, and up
     [-1, 1].forEach(function (sx) {
-      const x = sx * f.hw * 0.36;
-      S.CYLX(grp, M.metal, 0.11, 0.16, x, y, z - 0.03, "z", 16);                // throat housing
-      S.CYLX(grp, M.nozzle, 0.12, 0.42, x, y, z - 0.30, "z", 22, 0.24, true);   // bell (open)
-      S.CYLX(grp, M.soot, 0.115, 0.40, x, y, z - 0.29, "z", 22, 0.23, true);    // sooted inner
-      [-0.18, -0.36].forEach(function (dz) { S.CYLX(grp, M.chrome, 0.15 + (-dz) * 0.22, 0.025, x, y, z + dz, "z", 22); });
+      const x = sx * w * 0.36;
+      S.CYLX(jet, M.metal, 0.10, 0.18, x, 0, -0.06, "z", 16);                // throat housing
+      S.CYLX(jet, M.nozzle, 0.11, 0.40, x, 0, -0.32, "z", 22, 0.225, true);  // bell (open)
+      S.CYLX(jet, M.soot, 0.105, 0.38, x, 0, -0.31, "z", 22, 0.215, true);   // sooted inner
+      [-0.20, -0.36].forEach(function (dz) { S.CYLX(jet, M.chrome, 0.14 + (-dz) * 0.2, 0.022, x, 0, dz, "z", 22); });
       const flame = CBZ.createRocketPlume
         ? CBZ.createRocketPlume({ name: "car-rocket-booster", lightRange: 6 })
         : new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 8), M.flame);
+      if (flame.userData && flame.userData.light) flame.remove(flame.userData.light);              // (a lamp that comes and goes makes every shader in the street new)
       if (!(flame.userData && flame.userData.rocketPlume)) flame.rotation.x = -Math.PI / 2;
-      flame.position.set(x, y, z - 0.56);
+      flame.position.set(x, 0, -0.52);
       flame.visible = false;
-      grp.add(flame);
+      jet.add(flame);
       flames.push(flame);
     });
-    grp.userData.flames = flames;
+    grp.add(jet); grp.userData.flames = flames; grp.userData.jet = jet;
     root.add(grp);
     return grp;
   }
@@ -441,6 +446,7 @@
     if (m.glow) car._modFx.glow = dress(function () { return buildGlow(root, dims, m.glow); });
     if (CBZ.carPlates && (m.armor || m.plates)) CBZ.carPlates.dress(car);
     if (CBZ.carGun && m.turret) CBZ.carGun.dress(car);
+    if (CBZ.carRocket) CBZ.carRocket.weigh(car);
     // a respray / [C] style-cycle rebuilds car._playerCarFeel from the new
     // style's stock FEEL table (playercars.js) — re-assert the perf reshape
     // on top so a built motor doesn't quietly revert to stock after a paint job.
@@ -455,7 +461,7 @@
     const m = car.mods;
     switch (modId) {
       case "armor":    m.armor = (tier === "heavy") ? "heavy" : "light"; delete m.plates; break;       // (a whole set: city/carplates.js)
-      case "booster":  m.booster = true; break;
+      case "booster":  m.booster = { fuel: 1, hp: 1 }; break;
       case "turret":   m.turret = true; break;
       case "launcher": m.launcher = m.launcher || { ammo: 0 }; m.launcher.ammo = TUNE.launcherAmmoMax; break;
       case "perf":     m.perf = Math.max(m.perf || 0, tier | 0 || 1); applyPerf(car); break;
@@ -617,20 +623,9 @@
 
   // ============================================================
   // INPUT: own keydown / mousedown handlers gated on driving.
-  //   • [Shift]  → booster burst
+  //   • (the rocket has its own: city/carrocket.js)
   //   • L-click  → a rocket
   // ============================================================
-  addEventListener("keydown", function (e) {
-    if (g.mode !== "city" || g.state !== "playing") return;
-    const car = liveCar();
-    if (!car || CBZ.cityMenuOpen || (CBZ.player && CBZ.player.dead)) return;
-    const k = (e.key || "").toLowerCase();
-    if ((k === "shift" || e.key === "Shift") && car.mods && car.mods.booster) {
-      if (!e.repeat) startBoost(car);
-      return;
-    }
-  });
-
   addEventListener("mousedown", function (e) {
     if (e.button !== 0) return;
     if (g.mode !== "city" || g.state !== "playing") return;
@@ -645,41 +640,6 @@
     fireLauncher(car);
   }
 
-  // ---- booster physics -------------------------------------------------------
-  function startBoost(car) {
-    if ((car._boostReady == null ? 1 : car._boostReady) < 1) return;  // still recharging
-    car._boostT = TUNE.boostDur;
-    car._boostReady = 0;
-    if (CBZ.sfx) CBZ.sfx("whoosh");
-    if (CBZ.shake) CBZ.shake(0.4);
-  }
-  function stepBooster(car, dt) {
-    // recharge
-    if ((car._boostReady == null ? 1 : car._boostReady) < 1 && (car._boostT || 0) <= 0) {
-      car._boostReady = Math.min(1, (car._boostReady || 0) + dt / TUNE.boostRecharge);
-    }
-    const fx = car._modFx && car._modFx.booster;
-    const flames = fx && fx.userData.flames;
-    if ((car._boostT || 0) > 0) {
-      car._boostT -= dt;
-      // push velocity along the heading (vehicles.js reads car.v + car.vx/vz)
-      const add = TUNE.boostBurst * dt / TUNE.boostDur;
-      car.v = (car.v || 0) + add;
-      const fwdX = Math.sin(car.heading), fwdZ = Math.cos(car.heading);
-      if (car.vx != null) car.vx += fwdX * add;
-      if (car.vz != null) car.vz += fwdZ * add;
-      if (flames) for (let i = 0; i < flames.length; i++) {
-        if (!(CBZ.setRocketPlume && CBZ.setRocketPlume(flames[i], 1, (CBZ.now || performance.now()) * 0.001, 0.9, 0.72))) flames[i].visible = true;
-      }
-    } else if (flames) {
-      for (let i = 0; i < flames.length; i++) {
-        if (!(CBZ.setRocketPlume && CBZ.setRocketPlume(flames[i], 0, 0))) flames[i].visible = false;
-      }
-    }
-  }
-
-  // ---- turret aim + auto-fire while held -------------------------------------
-  const _carPosW = new THREE.Vector3();
   // ============================================================
   // THE WEDGE — flip physics. Runs at order 37.7: AFTER the AI traffic loop
   // (37) and the solid collision resolve (37.6) have written this frame's car
@@ -862,7 +822,6 @@
       applyPerf(car);
     }
     car._modLaunchCD = Math.max(0, (car._modLaunchCD || 0) - dt);
-    if (car.mods && car.mods.booster) stepBooster(car, dt);
     // underglow breathes a little (shared material per colour — all glow cars
     // of that colour pulse together; one uniform write, no per-car cost)
     _glowT += dt;
@@ -898,12 +857,7 @@
       const sp = wedgeVmag(car);
       parts.push(sp >= TUNE.wedgeMinSpeed ? "WEDGE ARMED" : "wedge " + (sp | 0) + "/" + TUNE.wedgeMinSpeed);
     }
-    if (m.booster) {
-      const r = (car._boostReady == null ? 1 : car._boostReady);
-      const pct = Math.round(r * 100);
-      const bars = Math.round(r * 10);
-      parts.push("BOOST [" + "█".repeat(bars) + "-".repeat(10 - bars) + "] " + (r >= 1 ? "READY" : pct + "%"));
-    }
+    if (m.booster && CBZ.carRocket) { const s = CBZ.carRocket.hud(car); if (s) parts.push(s); }
     if (m.turret && CBZ.carGun) { const s = CBZ.carGun.hud(car); if (s) parts.push(s); }
     if (m.launcher) parts.push("ROCKETS x" + (m.launcher.ammo | 0));
     const txt = parts.join("   |   ");
@@ -929,8 +883,8 @@
       put: (c) => cityApplyCarMod(c, "launcher"), piece: alone(buildLauncher), has: has("launcher"), off: (c) => without(c, "launcher"), back: again("launcher"), worth: () => PRICE.launcher * RESALE });
     SHOP.fits({ id: "perf", name: "motor", place: "front", at: "motor", sec: 26, kg: 40, rows: function (c) { if (c._parts && c._parts.motor) return []; const n = ((c.mods && c.mods.perf) | 0) + 1; return n <= 3 ? [{ label: "Motor, stage " + n, price: PRICE.perf[n], tier: n }] : []; },
       put: (c, t) => cityApplyCarMod(c, "perf", t), piece: crate });
-    SHOP.fits({ id: "booster", name: "booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: (c) => (has("booster")(c) ? [] : [{ label: "Rocket booster", price: PRICE.booster }]), instead: () => ["bump:rear"],
-      put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: () => PRICE.booster * RESALE });
+    SHOP.fits({ id: "booster", name: "booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: function (c) { if (!has("booster")(c)) return [{ label: "Rocket booster", price: PRICE.booster }]; const R = CBZ.carRocket, f = R ? R.kg(c) : 0; return R && f < R.FULL - 2 ? [{ label: "Fill the rocket, " + Math.round(R.FULL - f) + " kg", price: Math.round((R.FULL - f) * 45), run: function () { R.fill(c); if (CBZ.sfx) CBZ.sfx("steam", { volume: 0.4 }); } }] : []; }, instead: () => ["bump:rear"],
+      put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: (c) => PRICE.booster * RESALE * (CBZ.carRocket ? CBZ.carRocket.good(c) : 1) });
     SHOP.fits({ id: "glow", name: "underglow", place: "side", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },
       put: (c, t) => cityApplyCarMod(c, "glow", t), piece: crate, has: has("glow"), off: (c) => without(c, "glow"), back: again("glow"), worth: () => PRICE.glow * RESALE });
   }

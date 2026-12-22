@@ -6,7 +6,7 @@
    holds the camera where you would stand.
 
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/chop-page.js --var __cs \
-          --scenes shop,carry,engine,stripped,plating,built,builtrear,street,plain,hot,night,live
+          --scenes shop,carry,engine,stripped,plating,built,builtrear,street,plain,hot,night,rocket,live
 
      window.__cs = "shop"       the room from its door: the lift, the man at his counter
                    "carry"      a saloon up on the lift, the man on his way with its door
@@ -21,6 +21,8 @@
                    "hot"        a stolen car, a policeman in the street: does he see it
                    "night"      eleven in the evening: the door pulled down to his hip,
                                 the light under it, seen from the street
+                   "rocket"     outside the door, the rocket on the tail burning, somebody
+                                behind it, from behind
                    "live"       a door off at the real pace: does the man get there and
                                 back in this room, and how long does it take            */
 (async () => {
@@ -59,6 +61,12 @@
   else if (/^(built|builtrear|street|plain)$/.test(scene)) {
     const c = put(scene === "plain" ? "Bison Vista" : "Bison Stampede", -0.5); all(c, scene === "plain" ? [["plates-side", "light"], ["plates-front", "light"], ["plates-rear", "light"]] : FULL); out.mods = Object.keys(c.mods || {}); out.kg = Math.round(c.loadKg || 0); out.lying = S.floor.map((p) => p.name);
     if (scene === "street") { H.letGo(c); const q = at(1.6, front - 5.5); c.pos.set(q.x, Y(q.x, q.z), q.z); c.heading = B.yaw + Math.PI - 0.5; c.group.position.copy(c.pos); c.group.rotation.y = c.heading; await step(0.6); see([5.4, front - 9.6], 1.6, [1.4, front - 5.2], 0.8); } else see(scene === "builtrear" ? [3.3, -4.6] : [3.4, 4.9], 1.6, [0, 0.4], 0.8); await step(0.5);
+  }
+  else if (scene === "rocket") {
+    const c = put("Kotori Pip", -0.5); all(c, [["booster"]]); out.mods = Object.keys(c.mods || {}); H.letGo(c); const q = at(2.2, front - 7); c.pos.set(q.x, Y(q.x, q.z), q.z); c.heading = B.yaw + Math.PI / 2; c.group.position.copy(c.pos); c.group.rotation.y = c.heading; await step(0.5);
+    const p = (C.cityPeds || []).find((k) => k && !k.dead && !k.inCar && !k.vendor && !k.child && k.pos && k.kind === "civilian"), bx = c.pos.x - Math.sin(c.heading) * 4.6, bz = c.pos.z - Math.cos(c.heading) * 4.6; if (p) { p.pos.set(bx, Y(bx, bz), bz); p.controlled = true; window.__csundo = () => { p.controlled = false; }; } const hp0 = p ? p.hp : null;
+    const w = { x: c.pos.x - Math.sin(c.heading) * 3.6 + Math.cos(c.heading) * 4.4, z: c.pos.z - Math.cos(c.heading) * 3.6 - Math.sin(c.heading) * 4.4 }; window.__cscam.on = { eye: [w.x, c.pos.y + 1.5, w.z], at: [c.pos.x - Math.sin(c.heading) * 2.4, c.pos.y + 0.8, c.pos.z - Math.cos(c.heading) * 2.4] };
+    if (C.carRocket) { C.carRocket.on(c, true); await step(0.55); out.fuel = +C.carRocket.kg(c).toFixed(1); out.nose = +(c._lift || 0).toFixed(2); out.behind = p ? [hp0, Math.round(p.hp)] : null; setTimeout(() => C.carRocket.on(c, false), 4000); }
   }
   else if (scene === "hot") { const c = put("Bison Vista", -0.5, { owned: false, stolen: true }); job({ kind: "strip" }, c); const q = at(0.4, front - 14); let cop = (C.cityCops || []).find((k) => k && !k.dead && !k.inCar && k.pos); if (cop) { const was = cop.pos.clone(); cop.pos.set(q.x, Y(q.x, q.z), q.z); window.__csundo = () => cop.pos.copy(was); out.sees = H.sees(S, cop); await step(1.5); out.stopped = !!S.halt || !S.job; out.stars = C.game.wanted; } else out.sees = "no policeman about"; see([1.2, front - 17], 1.7, [0, -2], 1.2); await step(0.05); }
   else if (scene === "night") { const c = put("Bison Stampede", -0.5, { owned: false, stolen: true }); out.refused = !job({ kind: "strip" }, c); stand(2.4, 3); await step(7); out.door = +(S.door || 0).toFixed(2); see([2.6, front - 9], 1.6, [0.2, front], 1.1); await step(0.4); }

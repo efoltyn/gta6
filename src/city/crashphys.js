@@ -376,6 +376,20 @@
   }
   // a plated side folds less (k 0..1: how much of it is covered, and in what)
   function plated(F, k) { return k > 0 ? { A: F.A * (1 + 0.5 * k), B: F.B * (1 + 0.8 * k), max: F.max } : F; }
+
+  /* ---- 7c. A ROCKET ON THE TAIL -------------------------------------------------
+     F newtons for as long as there is fuel (`flow` kilograms a second out of `full`),
+     whatever the engine and the tyres do. What it gives is F over what the car
+     weighs, so a plated car gets less of it. It stands at bumper height and blows
+     back and UP (`tilt`), which presses the tail into the road: turned about the
+     rear axle that is weight off the front one.
+       push(kg, thr, d) -> { a m/s^2, lift: share of the front axle's weight gone }
+     Past about 1 the nose is in the air. d: { wb, tail: rear axle to nozzle, h, y } */
+  const ROCKET = { F: 27000, flow: 2.6, full: 26, dry: 118, tilt: 0.42, hp: 55 };
+  function push(kg, thr, d, out) {
+    out = out || {}; const F = ROCKET.F * clamp(thr, 0, 1), c = Math.cos(ROCKET.tilt), s = Math.sin(ROCKET.tilt), wb = d.wb || 2.8;
+    out.a = F * c / kg; out.lift = (F * c * Math.max(0, (d.h || 0.55) - (d.y || 0.45)) + F * s * (d.tail || 1)) / (kg * G * wb * 0.48); return out;
+  }
   const lampsLeft = (P) => (P ? 2 - (P.lamps & 1) - (P.lamps >> 1 & 1) : 2);
 
   /* ---- 8. WHAT RUNS OUT OF IT ------------------------------------------------
@@ -432,7 +446,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);
