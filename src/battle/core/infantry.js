@@ -425,17 +425,18 @@
     }
     I.squads = SQ;
     /* A SQUAD'S OWN ORDER (a host that fields forces: Gang City): march on
-       (x, z) and fight there ("advance"), or go there and hold it ("hold").
+       (x, z) and fight there ("advance"), or go there and hold it ("hold"), or come
+       for one man ("press": an advance that does not wait to be winning first).
        null hands it back to its side's order. */
-    const _sqo = { kind: "advance", x: 0, z: 0 };
+    const _sqo = { kind: "advance", x: 0, z: 0, press: false };
     I.squadOrder = function (sq, o) {
       if (sq < 0) return;
       sqGrow(sq + 1);
       if (!o) { SQ.oK[sq] = 0; SQ.oD[sq] = 0; return; }
-      SQ.oK[sq] = o.kind === "hold" ? 2 : o.kind === "move" ? 3 : 1; SQ.oX[sq] = o.x; SQ.oZ[sq] = o.z; SQ.oD[sq] = o.dig ? 1 : 0;
+      SQ.oK[sq] = o.kind === "hold" ? 2 : o.kind === "move" ? 3 : o.kind === "press" ? 4 : 1; SQ.oX[sq] = o.x; SQ.oZ[sq] = o.z; SQ.oD[sq] = o.dig ? 1 : 0;
     };
     function orderOf(sq, side) {
-      if (sq >= 0 && SQ.oK[sq]) { _sqo.kind = SQ.oK[sq] === 2 ? "hold" : SQ.oK[sq] === 3 ? "move" : "advance"; _sqo.x = SQ.oX[sq]; _sqo.z = SQ.oZ[sq]; return _sqo; }
+      if (sq >= 0 && SQ.oK[sq]) { _sqo.kind = SQ.oK[sq] === 2 ? "hold" : SQ.oK[sq] === 3 ? "move" : "advance"; _sqo.press = SQ.oK[sq] === 4; _sqo.x = SQ.oX[sq]; _sqo.z = SQ.oZ[sq]; return _sqo; }
       return I.order[side];
     }
 
@@ -1469,6 +1470,7 @@
           return;
         }
         march(r);
+        if (task === TASK.overwatch && (G.mv[r] === MOVE.walk || G.mv[r] === MOVE.march) && sq >= 0 && SQ.oK[sq] === 4) G.mv[r] = MOVE.run;      // (after one man, and they know where he is: at a run, five seconds each)
         return;
       }
       // ---- contact
@@ -3171,7 +3173,7 @@
            kneeling at any moment.) */
         if (o.kind === "advance" && dEn < 300 && nFight >= 4 && !massOf(sq, D)) {
           if (task0 !== TASK.overwatch) { SQ.task[sq] = TASK.overwatch; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
-          else if (I.simT - SQ.boundT[sq] > (SQ.bound[sq] === 1 ? 20 : 14)) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
+          else if (I.simT - SQ.boundT[sq] > (o.press ? 5 : SQ.bound[sq] === 1 ? 20 : 14)) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
           return;
         }
         SQ.task[sq] = TASK.advance;
@@ -3222,12 +3224,13 @@
          first contact until somebody was dead: two platoons met at 300 m and
          one of them was gone in forty seconds.) */
       const win = nm ? low / nm : 0.3;
+      if (o.press && dTh < 30) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }       // near enough to one man: nobody runs into him
       if (task0 !== TASK.bound && task0 !== TASK.assault) {
         SQ.task[sq] = TASK.base; SQ.bound[sq] = 0;
         if (SQ.contact[sq] <= 0) SQ.contact[sq] = I.simT;
         const baseOn = firing >= Math.max(1, Math.ceil(nFight / 4));
         // (a mass does not wait to be winning: it has the numbers, and it keeps coming until the fire stops it)
-        const wait = massOf(sq, D) ? 1.5 + 3 * trait(sq + 0x50000, 5) : (7 + 9 * (1 - D.press) + 14 * (1 - win) + 9 * trait(sq + 0x50000, (SQ.boundT[sq] * 3) | 0) + (losses > 0.3 ? 30 : 0)) * (dTh < 45 && win > 0.4 ? 0.5 : 1);
+        const wait = o.press ? 1.6 + 1.6 * trait(sq + 0x50000, 5) : massOf(sq, D) ? 1.5 + 3 * trait(sq + 0x50000, 5) : (7 + 9 * (1 - D.press) + 14 * (1 - win) + 9 * trait(sq + 0x50000, (SQ.boundT[sq] * 3) | 0) + (losses > 0.3 ? 30 : 0)) * (dTh < 45 && win > 0.4 ? 0.5 : 1);
         const gone = I.simT - Math.max(SQ.contact[sq], SQ.boundT[sq]);
         if (gone > wait && (baseOn || gone > wait * 2)) { SQ.task[sq] = dTh < 45 ? TASK.assault : TASK.bound; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
         return;
