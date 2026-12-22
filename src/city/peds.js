@@ -4609,7 +4609,7 @@
      up, silent, and the man steps off the line to the other side (move()). */
   function stateMan(p) {
     return !!(p && !p._presStorm && !p._coup && !p._turned && !p.rampage &&
-      (p.kind === "cop" || p._protUnit || p._protRole || p.organization === "state" || p.organization === "military"));
+      (p.kind === "cop" || p._protUnit || p._protRole || p._protOff || p._motorcade || p.organization === "state" || p.organization === "military"));
   }
   function sameSide(a, b) {
     if (a.gang || b.gang) return !!a.gang && a.gang === b.gang;
