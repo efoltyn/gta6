@@ -135,7 +135,7 @@ for (const [f, t] of WAYS) {
   CBZ.cityPersonsEach = (fn) => CBZ.cityPeds.find((p) => fn(p, false) === true) || asleep.find((p) => fn(p, true) === true) || null;
   const doze = () => { for (const p of CBZ.cityPeds.slice()) if (!p._recKeep && !p.moveOrder && !p.dead && !p._held && !p._lv && !p.inCar) { CBZ.cityPeds.splice(CBZ.cityPeds.indexOf(p), 1); asleep.push(p); p._dormant = true; p.group.parent = null; } };
   CBZ.cityPhoneNotify = (m) => { if (/, sir/.test(m.text)) told.push(m.text); };
-  CBZ.custody = { holds: (p) => !!p._held }; CBZ.leave = { unseen: () => true, busy: (p) => !!p._lv, go: (p, o) => { p._lv = o; return p; }, cancel() {} };
+  CBZ.custody = { holds: (p) => !!p._held }; CBZ.leave = { unseen: () => true, busy: (p) => !!p._lv, go: (p, o) => { p._lv = o; return p; }, cancel(p) { p._lv = null; } };
   const ow2 = console.warn, thrown = []; console.warn = (...a) => thrown.push(a.map((x) => (x && x.stack ? x.stack.split("\n").slice(0, 3).join(" < ") : x)).join(" "));
   load("src/city/politics.js"); load("src/city/president_staff.js"); load("src/city/president_meet.js");
   const M = CBZ.presidentMeet, d = O.deskPoint(), me = CBZ.player.pos; me.set(L.presidentialDesk.x - ov.approach.nx * 1.1, ov.floorY, L.presidentialDesk.z - ov.approach.nz * 1.1);
@@ -180,6 +180,20 @@ for (const [f, t] of WAYS) {
     t = await run(9, () => { if (p._scared) p.state = "flee"; return !M.expected("biz:c1"); }); p._scared = false; if (un) un();
     ok(t != null && told.length === 1 && told[0].includes(say) && told[0].includes("at the gate"), "turned back at the gate, and you are told why: " + told.join(" | ")); await run(6);
   }
+  // THE SIEGE (seen in the real page on a phone, 2026-12-22: she was in the outer
+  // office, an aide was talking, armed men came near the gate, and she was sent home)
+  { const safe0 = CBZ.protection, at = (id) => { told.length = 0; return call(id); }; let evac = false, held = false;
+    CBZ.protection = Object.assign({}, safe0 || {}, { posture: () => (evac ? "evac" : "normal"), gateDefenseCount: () => ({ overrun: held }) });
+    await at("biz:c1"); await run(200, () => phase() === "walk"); CBZ.presBookOpen = true; t = await run(200, () => phase() === "wait"); const g = O.guest(), p = g && g.ped;
+    evac = held = true; await run(400); ok(t != null && O.guest() && O.guest().ped === p && phase() === "wait" && !told.length, "in the outer office, you busy for 400 s, the gate overrun and the detail on evac: he waits (" + phase() + ")" + told.join());
+    CBZ.presBookOpen = false; let far = null; t = await run(60, () => { if (phase() === "in:talk" && far == null) far = Math.hypot(p.pos.x - me.x, p.pos.z - me.z); return phase() === "in:talk"; }); ok(t != null && far < 4.7, "you are free: he comes in, and says nothing before he stands at your desk (" + (far || 0).toFixed(1) + " m from you)");
+    await answers("bye"); await run(20, () => !M.expected("biz:c1"));
+    const no = M.answerFor("biz:c1"); ok(no.verdict === "no" && no.why === "danger", "ring somebody in town meanwhile: " + no.line);
+    evac = held = false; await run(1); await at("biz:c1"); evac = true; t = await run(60, () => !M.expected("biz:c1")); ok(t != null && t < 40 && told.length === 1 && /shut/.test(told[0]), "due while the grounds are shut: told after " + (t || 0).toFixed(0) + " s: " + told.join());
+    evac = false; await run(4); await at("biz:c1"); t = await run(220, () => phase() === "in:talk"); ok(t != null, "when it is over the next one comes as if nothing had happened"); await answers("bye"); await run(20, () => !M.expected("biz:c1"));
+    await at("biz:c1"); CBZ.presBookOpen = true; await run(260, () => phase() === "wait"); await run(3); const q = O.guest().ped, thug = { pos: q.pos.clone(), group: { position: q.pos.clone(), rotation: { y: 0 }, parent: {} }, target: new VEC(), state: "fight", armed: true, _stormer: true, _recKeep: true, hp: 100, name: "x" }; thug.pos.x += 5;
+    thug.pos.y -= 4; CBZ.cityPeds.push(thug); await run(5); ok(phase() === "wait", "an armed man a floor below: he waits"); thug.pos.y += 4; t = await run(5, () => !M.expected("biz:c1")); ok(t != null && /armed men/.test(told.join()), "an armed man five metres from him: he goes, and you are told: " + told.join());
+    CBZ.cityPeds.splice(CBZ.cityPeds.indexOf(thug), 1); CBZ.presBookOpen = false; CBZ.protection = safe0; await run(6); }
   // his body is taken from under us: once he starts again, twice you are told
   { told.length = 0; await call("biz:c1"); for (let k = 0; k < 2; k++) { await run(120, () => phase() === "check"); const g = O.guest(); if (!g) break; CBZ.cityUnpostNpc(g.ped); await run(1); if (k === 0) ok(!!M.expected("biz:c1") && !told.length, "his body lost once: he is still expected"); }
     ok(!M.expected("biz:c1") && told.length === 1, "lost twice: you are told: " + told.join(" | ")); await run(4); }

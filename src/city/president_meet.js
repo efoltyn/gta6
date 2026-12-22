@@ -92,7 +92,7 @@
       hour: hour(), day: day(), auth: auth, enemy: enemy(),
       impeachIn: st.impeachDay != null ? Math.max(0, st.impeachDay - day()) : null,
       party: con ? con.presParty : null, congress: con,
-      danger: !!(storm || (lock && lock.active) || (st.threat && st.threat.armed)),
+      danger: !!(storm || safe(function () { return CBZ.presidentOffice.shut(); }, null) || (lock && lock.active) || (st.threat && st.threat.armed)),
       fear: safe(function () { return +Pol().fear() || 0; }, 0),
       stage: safe(function () { return CBZ.dissent.stage() | 0; }, 0),
       campaign: !!(st.election && st.election.campaigning),
