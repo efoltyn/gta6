@@ -399,7 +399,7 @@
         c._persist = true; c._propParked = true; c._arenaRoot = A.root; c._emergency = true;
       }
     } else {
-      const state = role === "state";
+      const state = role === "state" || role === "guest";      // (guest: another country's head of state, city/statevisit.js; he brings his own flags)
       const name = state ? STATE_MODEL : SUV_MODEL, paint = state ? STATE_PAINT : SUV_PAINT;
       if (CBZ.cityAddParkedCar) { try { c = CBZ.cityAddParkedCar(x, z, h, { modelName: name, color: paint, force: true }); } catch (e) { c = null; } }
       if (!c && CBZ.cityMakeCar) {
@@ -413,10 +413,10 @@
     if (CBZ.carOccupancyClear) { try { CBZ.carOccupancyClear(c); } catch (e) {} }   // no invented blob crew
     c.ai = false; c.v = 0; c.vx = 0; c.vz = 0; c.baseV = 0; c.road = null; c.parked = true; c.stolen = false;
     c._motorcade = role;
-    if (role === "state") {
+    if (role === "state" || role === "guest") {
       c.name = "State Car"; c.engineHp = STATE_HP; c.armor = STATE_ARMOR;
       if (CBZ.bulletproofCar) CBZ.bulletproofCar(c, true);
-      addFlags(c);
+      if (role === "state") addFlags(c);
     } else if (role !== "police") {
       c.engineHp = SUV_HP; c.armor = SUV_ARMOR;
     }
@@ -1986,7 +1986,10 @@
     const SG = CBZ.sight ? CBZ.sight() : null;
     const dHome = Math.min(pp ? d2(pp.x, pp.z, site.cx, site.cz) : Infinity, SG ? d2(SG.x, SG.z, site.cx, site.cz) : Infinity);
     const stageR = Math.max(STAGE_R, SG ? SG.reach + 60 : 0), dropR = Math.max(STAGE_DROP_R, stageR + 150);
-    if (!RUN) {
+    if (!RUN && MC.yield) {                          // (the court is somebody else's this evening)
+      MC.strays = MC.strays.filter(function (c) { if (!carLive(c)) return false; if (c.player || !unseen(c.pos.x, c.pos.z)) return true; removeCar(c); return false; });
+      if (MC.where === "home") teardown(false);
+    } else if (!RUN) {
       if (MC.where === "home" || MC.where === "none") {
         if (dHome < stageR) ensureStaged(MC.where === "none" && dHome > 140);
         else if (dHome > dropR && MC.where !== "none") teardown(false);
@@ -2138,7 +2141,19 @@
     // the column's parts, for a convoy that is not the President's
     // (city/hitman_m_army.js): a parked escort car, a car posed on a path, a
     // body in a seat and out of it, the road part of a trip
-    kit: { spawnCar: spawnCar, removeCar: removeCar, carLive: carLive, poseCar: poseCar, seatIn: seatIn, unseat: unseat, roadRoute: roadRoute },
+    kit: { spawnCar: spawnCar, removeCar: removeCar, carLive: carLive, poseCar: poseCar, seatIn: seatIn, unseat: unseat, roadRoute: roadRoute,
+      // the motor court for a guest's column (city/statevisit.js): the two drives as points, a path over them with the grounds' own slow speed, and where the state car's door stands on it
+      court: function (kind) { const s = mansion(); if (!s) return null; const pts = courtPoints(s, kind === "arr" ? "arr" : "dep"); return { pts: pts, radii: courtRadii(pts.length) }; },
+      path: function (pts, radii) { const P = makePath(pts, radii, slowZones()); P.poly = pts; return P; }, pathAt: pathAt, capAt: capAt, projectS: projectS, carPoint: carPoint,
+      // a column that turns round in the road: its own stretch of the old path, the turn, and the way to `to` (buildTrip's own steps). { P, s } with s the state car's place on it
+      turned: function (P0, s, lo, hi, to) {
+        const a = Math.max(0, s + lo - 4), sl = pathSlice(P0, a, s + hi), pts = sl.pts, rad = sl.radii, L = pathAt(P0, s + hi), u = uTurn(L.x, L.z, L.h); for (let i = 1; i < u.length; i++) { pts.push(u[i]); rad.push(0); }
+        const r = roadRoute(u[u.length - 1], to); for (let i = 1; i < r.pts.length; i++) { pts.push(r.pts[i]); rad.push(r.radii[i] || 0); } rad[0] = 0; rad[rad.length - 1] = 0; const P = makePath(pts, rad, slowZones()); P.poly = pts; return { P: P, s: s - a };
+      },
+      door: function () { const s = mansion(); return s ? doorWorld(s) : null; }, gateOut: function (m) { const s = mansion(); return s ? gateOut(s, m) : null; } },
+    /* THE COURT IS WANTED FOR SOMEBODY ELSE'S CARS. Your own column stands in front of the steps. While this is on it is not
+       put there, and what stands there goes while nobody looks (city/statevisit.js). Answers true when the court is free. */
+    yieldCourt: function (on) { MC.yield = !!on; if (on && MC.where === "home" && !RUN) teardown(false); return MC.where !== "home" && !MC.strays.some(carLive); },
   };
   CBZ.motorcadeAudit = function () {
     const G = graph();

@@ -24,11 +24,11 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F)return;
-  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,NEW={came:false,nell:"",ride:-9,post:null,ray:null,truck:null,back:null,lent:null,fare:null,fifth:null,quill:null,tale:null},D=F.first=Object.assign({},NEW);
+  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,NEW={came:false,nell:"",ride:-9,post:null,ray:null,truck:null,back:null,lent:null,fare:null,fifth:null,quill:null,tale:null,boat:null,voss:null,lens:null},D=F.first=Object.assign({},NEW);
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
   const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
-  F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.dogsAnew)F.dogsAnew();if(F.fifthAnew)F.fifthAnew();if(F.quillAnew)F.quillAnew();                       // (whom one robbed or shot in another life is alive in this one)
+  F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.dogsAnew)F.dogsAnew();if(F.fifthAnew)F.fifthAnew();if(F.quillAnew)F.quillAnew();if(F.bargainsAnew)F.bargainsAnew();                       // (whom one robbed or shot in another life is alive in this one)
     fresh={t:0};save();return{x:p.x,z:p.z};};
 
   /* ---- WHAT SHE SAYS, AND WHERE. [where, line]: said once, in this order, when the car is there */
@@ -92,7 +92,7 @@
     for(const c of [N.car,R.car])if(c&&!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,said:0,k:0,off:0,in:false,has:false,hop:0,wait:false,home:null,lift:0,tell:0,fast:false,pause:0,call:0,hurt:false});if(box)box.visible=false;};
   const shop=()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");};
   // (nobody talks to her through the window)
-  F.inNells=(x,z)=>{const l=shop(),d=l&&l.building&&l.building.door;return !d||(x-d.x)*d.nx+(z-d.z)*d.nz>-.4;};
+  F.inNells=(x,z)=>{const l=shop(),d=l&&F.doorIn(l.building);return !d||(x-d.x)*d.nx+(z-d.z)*d.nz>-.4;};
   const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
   const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
   function meet(){
@@ -113,7 +113,7 @@
   F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;N.hop=1;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
   function robbed(){N.phase="robbed";D.nell="robbed";const c=N.car;if(c){c.owned=false;c.stolen=true;}say(N.ped,"That is my truck! That is MY TRUCK!",5);if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(N.ped)goHome(S.x+1,S.z-.6);save();}
   function there(){
-    N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&l.building.door;if(d)N.home=[d.x-d.nx*.4,d.z-d.nz*.4];
+    N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&F.doorIn(l.building);if(d)N.home=[d.x-d.nx*1.1,d.z-d.nz*1.1];
   }
   function nellTick(dt){
     const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||!m)return;if(m.dead){if(N.phase!=="over"){N.phase="over";D.nell="dead";if(c&&!c.player)c.owned=false;save();}return;}

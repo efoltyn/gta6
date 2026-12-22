@@ -290,6 +290,9 @@
     // `dock`: on touch this group sits in the dock by the thumb instead.
     p.box = typeof opts.box === "function" ? opts.box : null;
     p.dock = !!opts.dock;
+    // `glass`: { left, bottom } in CSS px: a fixed place on the screen, the rows stacked up from it. At the wheel of a
+    // car on a phone (city/roadsense.js: the driver at your window) the answers stand by the left thumb, over HORN
+    p.glass = opts.glass || null;
     p.id = id;
     p.act = act;
     p.bind = opts.bind ? String(opts.key || "e").toLowerCase() : "";
@@ -444,6 +447,10 @@
   const EDGE = 0.03, SLIVER = 1.12;
   const groupRows = { min: 0, max: 0 };   // the shown side column's row span (the sweep fills it)
   function placePrompt(p) {
+    if (p.glass) {
+      if (p._lay) { p._lay = ""; p.wrap.classList.remove("wabs", "wdock"); p.wrap.style.width = ""; }
+      moveTo(p, Math.round(p.glass.left + (p.wrap.offsetWidth || 150) / 2), Math.round(p.glass.bottom - (p.row || 0) * (onTouch() ? 62 : 36))); return;
+    }
     if (!p.at) return;
     const cam = CBZ.camera;
     if (!cam) return;

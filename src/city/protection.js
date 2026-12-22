@@ -1676,9 +1676,12 @@
       if ((tased || up) && d < 2.4 && CBZ.cityArrestTake) { let L = null; try { L = CBZ.cityArrestTake(q, { violent: !up, surrender: up }); } catch (e) {} if (L) { letGo(h, MS.sec.gate, true); return true; } }
       else if (!tased && !up && d < 5 && u.taseT <= 0 && AR.tase && !(AR.tasePending && AR.tasePending())) { u.taseT = 3; u.downT = 0.5; still(q); turnTo(q, yawTo(q, h.pos.x, h.pos.z), dt); try { AR.tase(q); } catch (e) {} return true; }
     }
-    if (d < 2.2 && CBZ.verbs && CBZ.verbs.tackle && !MS.gripT) {
+    // (at a man who runs he leaps when he is nearer: from two metres he went past eight of ten; and the two who run beside
+    // him take a shoulder: whoever has them round him does not keep his feet)
+    const pace9 = hw && hw.vx != null ? Math.hypot(hw.vx, hw.vz) : 0, leap = Math.max(1.45, Math.min(2.2, 2.45 - 0.17 * pace9)); let by = 0; for (let i = 0; i < MS.units.length; i++) { const o = MS.units[i], b = o.ped; if (o !== u && o.after && b && !b.dead && !fallen(b) && hyp(b.pos.x, b.pos.z, h.pos.x, h.pos.z) < 4.5) by++; }
+    if (d < leap && CBZ.verbs && CBZ.verbs.tackle && !MS.gripT) {
       let S = null; try {
-        S = CBZ.verbs.tackle(q, playerActor(), { far: true, onEnd: function (r) {
+        S = CBZ.verbs.tackle(q, playerActor(), { far: true, backup: Math.min(2, by), onEnd: function (r) {
           q._seizing = null; MS.gripT = 0; const o = r && r.result && r.result.outcome;
           if (o === "open" || o === "wall") {
             if (CBZ.arrest && CBZ.arrest.subdue) CBZ.arrest.subdue(2.2, "pinned"); let took = false;
@@ -1972,6 +1975,8 @@
       }
     }
     if (!wantOpen && playerIsPres && P && (P.driving || P._vehicle) && hyp(P.pos.x, P.pos.z, G.barrier.x, G.barrier.z) < 26) wantOpen = true;
+    // a guest of the state drives in with his own cars (city/statevisit.js), and out again
+    const gc = CBZ.stateVisit && CBZ.stateVisit.cars ? CBZ.stateVisit.cars() : null; if (gc) for (let i = 0; i < gc.length && !wantOpen; i++) { const c = gc[i]; if (c && c.pos && hyp(c.pos.x, c.pos.z, G.barrier.x, G.barrier.z) < 46) wantOpen = true; }
     if (MS.lock && !mc) wantOpen = false;
     if (MS.overrun) wantOpen = true;
     /* AND FOR THE MAN THEY LEAD AWAY. The car waits on the road and the way to it is the vehicle lane: in cuffs, an

@@ -139,6 +139,22 @@
   }
   function smin(a, b, k) { const h = cl01(0.5 + 0.5 * (b - a) / k); return lerp(b, a, h) - k * h * (1 - h); }
 
+  /* WHERE A FIELD COMES THROUGH NOTHING between lo (inside) and hi (outside): walked
+     down its slope, a handful of questions, where the bags of cloth below halved
+     sixteen to thirty times (a hood is 1700 rays; the first man in one was 0.3 s
+     of the first minute). To a ten-thousandth of a millimetre. */
+  function through(at, lo, hi, gl, gh) {
+    let side = 0, was = -1, m = hi;
+    for (let i = 0; i < 24; i++) {
+      const e = (hi - lo) * 1e-3;
+      m = Math.max(lo + e, Math.min(hi - e, lo + (hi - lo) * gl / (gl - gh)));
+      if (Math.abs(m - was) < 1e-7 || hi - lo < 1e-7) break;
+      was = m; const g = at(m);
+      if (g < 0) { lo = m; gl = g; if (side < 0) gh *= 0.5; side = -1; } else { hi = m; gh = g || 1e-12; if (side > 0) gl *= 0.5; side = 1; }
+    }
+    return m;
+  }
+
   /* A head context: the sdf this hat fits against, ray casts from HC, the
      surface normal, band elevations, horizontal cross-section radii. */
   function Head(form, o) {
@@ -1700,7 +1716,11 @@
       const cone = Math.max(Math.hypot(x, (z + 0.02) * 1.05) - ry, y - 0.06, -0.12 - y);
       return smin(d, cone, 0.05);
     };
-    const cast = (d) => { let lo = 0, hi = 0.9; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m) < 0) lo = m; else hi = m; } return hi; };
+    const cast = (d) => {
+      const at = (m) => sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m);
+      let lo = 0, hi = 0.9, gl = 0, gh = 0; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2, g = at(m); if (g < 0) { lo = m; gl = g; } else { hi = m; gh = g; } }
+      return through(at, lo, hi, gl || at(lo), gh || at(hi));
+    };
     const dirTP = (th, ph) => [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
     const pt = (th, ph) => { const d = dirTP(th, ph), t = cast(d); return [C2[0] + d[0] * t, C2[1] + d[1] * t, C2[2] + d[2] * t]; };
     const inOpen = (p) => p[2] > 0 && (p[0] / 0.228) ** 2 + ((p[1] - 0.285) / 0.265) ** 2 < 1;
@@ -1734,7 +1754,11 @@
   function buildBalaclava(lod, form) {
     const F = formOf(form), P = parts(), C2 = [0, 0.27, -0.01];
     const sdf = (x, y, z) => { let d = smin(skullSdf(F, x, y, z), earSdf(F, x, y, z), 0.04); d = smin(d, noseSdf(F, x, y, z), 0.05); return smin(d, neckSdf(F, x, y, z), 0.05) - 0.014; };
-    const cast = (d) => { let lo = 0, hi = 0.03; const at = (m) => sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m); while (hi < 0.7 && at(hi) < 0) { lo = hi; hi += 0.03; } for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (at(m) < 0) lo = m; else hi = m; } return hi; };
+    const cast = (d) => {
+      const at = (m) => sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m);
+      let lo = 0, hi = 0.03, gl = -1, gh = at(hi); while (hi < 0.7 && gh < 0) { lo = hi; gl = gh; hi += 0.03; gh = at(hi); }
+      return gh < 0 ? hi : through(at, lo, hi, gl, gh);
+    };
     const pt = (th, ph) => { const d = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)], t = cast(d); return [C2[0] + d[0] * t, C2[1] + d[1] * t, C2[2] + d[2] * t]; };
     // the slot: brow to the bridge of the nose, corner to corner of the eyes
     const inOpen = (p) => p[2] > 0 && Math.pow(Math.abs(p[0]) / 0.215, 2.6) + Math.pow(Math.abs(p[1] - 0.312) / 0.058, 2.6) < 1;
@@ -1768,7 +1792,11 @@
     };
     // the FIRST way out (a skull's field is only true near the skull: far off it
     // dips below nothing again, and halving the whole ray found that as well)
-    const cast = (d) => { let lo = 0, hi = 0.03; const at = (m) => sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m); while (hi < 0.95 && at(hi) < 0) { lo = hi; hi += 0.03; } for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (at(m) < 0) lo = m; else hi = m; } return hi; };
+    const cast = (d) => {
+      const at = (m) => sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m);
+      let lo = 0, hi = 0.03, gl = -1, gh = at(hi); while (hi < 0.95 && gh < 0) { lo = hi; gl = gh; hi += 0.03; gh = at(hi); }
+      return gh < 0 ? hi : through(at, lo, hi, gl, gh);
+    };
     const pt = (th, ph) => { const d = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)], t = cast(d); return [C2[0] + d[0] * t, C2[1] + d[1] * t, C2[2] + d[2] * t]; };
     // the opening: narrow at the chin, its top edge hanging at the brow
     const inOpen = (p) => { const y = p[1] - 0.185, r = y > 0 ? 0.190 : 0.225; return p[2] > 0 && (p[0] / 0.205) ** 2 + (y / r) ** 2 < 1; };

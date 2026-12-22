@@ -574,7 +574,9 @@
       return boss;
   }
 
-  CBZ.spawnCityGangs = function () {
+  CBZ.spawnCityGangs = function () { for (const _ of gangSteps()); };
+  CBZ.spawnCityGangs.steps = gangSteps;                 // (a gang a step: peds.js's spawn job)
+  function* gangSteps() {
     const A = CBZ.city && CBZ.city.arena; if (!A) return;
     // GANG_SEEDED: derive this build's stream from the world seed so gang
     // layout/personality varies with ?seed=N; off = the classic literal.
@@ -680,12 +682,16 @@
       gang.recruitT = gang.recruitInterval;
       gang.lastDownT = 0;   // counts up since the player last dropped one of theirs
       CBZ.cityGangs.push(gang);
+      // (what the frames in between draw is not this layout's: the crews are the seed's)
+      const mine = _sStream, at = _s; if (mine) _sStream = CBZ.seedStream("gangs-meanwhile");
+      yield;
+      _sStream = mine; _s = at;
     }
     // GANG_PERSIST: a fresh spawn is the default per-seed layout — if the
     // ledger carries a saved takeover state for THIS world, the next upkeep
     // tick fast-forwards the board to it (see the PERSISTENCE block below).
     _pNeedApply = true;
-  };
+  }
 
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function rollGang(ag) { const r = (rng() + rng()) / 2; return (ag.meanGang != null ? ag.meanGang : 0.8) + (r - 0.5) * 2 * (ag.spreadGang || 0.14); }

@@ -1046,7 +1046,8 @@
         animateDog(d, dt, P); continue;
       }
       if (d._seizedBy || d._jawHeld) { animateDog(d, dt, P); continue; }
-      if (d.role === "pet") petBrain(d, dt);
+      if (typeof d.brain === "function") d.brain(d, dt, HANDS);                    // (somebody else thinks for it: src/frontier/packs.js)
+      else if (d.role === "pet") petBrain(d, dt);
       else if (d.role === "k9") k9Brain(d, dt);
       else if (d.role === "guard") guardBrain(d, dt);
       else strayBrain(d, dt);
@@ -1142,6 +1143,8 @@
     return null;
   }, 96);
 
+  // what a dog can do, for whoever thinks for one (d.brain above)
+  const HANDS = { goTo: goTo, faceTo: faceTo, hunt: huntPlayer, say: sfxDog, calm: dogCalm, speed: { run: RUN, trot: TROT, walk: WALK } };
   CBZ.cityDogList = function () { return dogs; };
   CBZ.cityDogAudit = function () {
     const out = { total: 0, pet: 0, stray: 0, guard: 0, k9: 0, dead: 0, fighting: 0, hunting: 0 };

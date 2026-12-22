@@ -931,13 +931,14 @@
     const EPS = 0.02;
     const n = recs.length;
     if (!n) return 0;
-    // box bounds, mutable
-    const B = new Float64Array(n * 6);
+    // box bounds, mutable; a box's colour as a small number
+    const B = new Float64Array(n * 6), hue = new Int32Array(n), hues = new Map();
     for (let i = 0; i < n; i++) {
       const r = recs[i];
       B[i * 6] = r[0] - r[3] / 2; B[i * 6 + 1] = r[0] + r[3] / 2;
       B[i * 6 + 2] = r[1] - r[4] / 2; B[i * 6 + 3] = r[1] + r[4] / 2;
       B[i * 6 + 4] = r[2] - r[5] / 2; B[i * 6 + 5] = r[2] + r[5] / 2;
+      let c = hues.get(r[6]); if (c === undefined) hues.set(r[6], c = hues.size); hue[i] = c;
     }
     // the fixed solids (walls, slabs, veneer) on a coarse grid, to ask "is the
     // air in front of this face really air?" — a face laid against a wall
@@ -948,7 +949,7 @@
       const w = W[k];
       const i0 = Math.floor(w[0] / GC), i1 = Math.floor(w[1] / GC), k0 = Math.floor(w[4] / GC), k1 = Math.floor(w[5] / GC);
       if ((i1 - i0 + 1) * (k1 - k0 + 1) > 200) continue;
-      for (let i = i0; i <= i1; i++) for (let j = k0; j <= k1; j++) { const key = i * 73856093 ^ j * 19349663; let L = wg.get(key); if (!L) { L = []; wg.set(key, L); } L.push(k); }
+      for (let i = i0; i <= i1; i++) for (let j = k0; j <= k1; j++) { const key = ((i + 4096) * 8192 + (j + 4096)) | 0; let L = wg.get(key); if (!L) { L = []; wg.set(key, L); } L.push(k); }
     }
     /* IS THE FACE (a, s) OF BOX i HIDDEN over the rect [u0,u1] x [v0,v1]?
        Hidden only where the WHOLE overlap is backed by solid (a face half over
@@ -981,7 +982,7 @@
       wStampN++;
       let nh = 0, nm = 0;
       for (let gi = Math.floor(xs0 / GC); gi <= Math.floor(xs1 / GC); gi++) for (let gk = Math.floor(zs0 / GC); gk <= Math.floor(zs1 / GC); gk++) {
-        const L = wg.get(gi * 73856093 ^ gk * 19349663); if (!L) continue;
+        const L = wg.get(((gi + 4096) * 8192 + (gk + 4096)) | 0); if (!L) continue;
         for (let q = 0; q < L.length; q++) {
           const k = L[q];
           if (wStamp[k] === wStampN) continue; wStamp[k] = wStampN;
@@ -1019,137 +1020,177 @@
     }
     let moved = 0, work = 0;
     const CELL = 0.02;
+    /* THE PASS WALKS PLAIN NUMBERS. Eighteen times (three rounds, three axes, two
+       sides) every face went into a Map of arrays by its plane, every wall into
+       another, and all of them were sorted anew: 1.4 s of the 18 before the first
+       step in the city. A plane is a chain now (the last face in a slot, and from
+       each the one before it), filled only where something may have to move; the
+       walls' chains are filled once; the order of the round before is the start of
+       the next one's; and what was calm and has not been touched since is calm. The
+       faces it moves, and where to, are the same. */
+    const nW = W.length, bits = Math.max(6, Math.min(16, 33 - Math.clz32(Math.max(n, nW)))), SLOT = 32 - bits;
+    const slotOf = function (k) { return Math.imul(k, 0x9E3779B1) >>> SLOT; };
+    const cellOf = function (p) { return Math.round(p / CELL); };
+    const V = new Float64Array(nW * 6);
+    for (let k = 0; k < nW; k++) for (let c = 0; c < 6; c++) V[k * 6 + c] = W[k][c];
+    const head = new Int32Array(1 << bits), next = new Int32Array(n);              // the faces of one side, by plane
+    const wHead = [], wNext = [];                                                  // the walls', per side
+    const wallsOf = function (q) {
+      if (wHead[q]) return;
+      const H = wHead[q] = new Int32Array(1 << bits).fill(-1), N = wNext[q] = new Int32Array(nW);
+      for (let k = 0; k < nW; k++) { const h = slotOf(cellOf(V[k * 6 + q])); N[k] = H[h]; H[h] = k; }
+    };
+    // faces in the order of one of their bounds (to a micrometre; at the same place, as
+    // they were laid): the bound and the number in one double, so no comparing by function
+    const KEY = new Float64Array(n), LOT = 1048576;
+    const inOrder = function (L, m, f, lo) {
+      if (m < 12) {
+        for (let x = 1; x < m; x++) { const i = L[x], k = B[i * 6 + f]; let y = x - 1; while (y >= 0) { const d = B[L[y] * 6 + f] - k; if (d < 1e-7 && (d < -1e-7 || L[y] < i)) break; L[y + 1] = L[y]; y--; } L[y + 1] = i; }
+        return;
+      }
+      for (let x = 0; x < m; x++) { const i = L[x]; KEY[x] = Math.round((B[i * 6 + f] - lo) * 1e6) * LOT + i; }
+      KEY.subarray(0, m).sort();
+      for (let x = 0; x < m; x++) L[x] = KEY[x] % LOT;
+    };
     const pos = new Int32Array(n);                 // a face's place in its cluster's plane order
+    const orders = [];                             // per side: the faces by plane, as the last round left them
+    const mark = new Int32Array(n);                // the cluster that struck a face
+    let marks = 0;
+    const seen = new Int32Array(n), calm = new Int32Array(n * 6).fill(-1), calmV = new Int32Array(n * 6), free = new Int32Array(n * 6).fill(-1);   // seen: how often a box has moved; calm / free: in which cluster, out of every wall, at which count
+    let calms = 0;
     // rounds over all three axes: settling a face on one axis can make a box
     // reach into a wall, putting a SIDE face in a jamb's plane
     for (let round = 0; round < 3; round++) {
     const movedBefore = moved;
     for (let a = 0; a < 3; a++) {
-      const u = a === 0 ? 1 : 0, v = a === 2 ? 1 : 2;
+      const u = a === 0 ? 1 : 0, v = a === 2 ? 1 : 2, u0 = u * 2, u1 = u0 + 1, v0 = v * 2, v1 = v0 + 1;
       for (let s = 0; s < 2; s++) {
+        const q = a * 2 + s;
         // CLUSTERS, not pairs: every face on (about) one plane that overlaps a
         // face of another colour gets its OWN plane, in the order the boxes
         // were laid: the last one laid stays, each earlier one steps back
         // behind it (a box too thin to give up the depth steps forward
         // instead), to the nearest plane 20 mm (EPS) steps away where it overlaps
         // NO other face of another colour. Pairwise nudging cascaded.
-        const idx = new Map();                     // plane cell -> face indices
-        const cellOf = function (p) { return Math.round(p / CELL); };
         // the fixed planes of this side (walls, slabs, veneer, column caps)
-        const wb = new Map();
-        for (const w of W) {
-          const key = cellOf(w[a * 2 + s]);
-          let L = wb.get(key); if (!L) { L = []; wb.set(key, L); } L.push(w);
-        }
         const fixedAt = function (i, p) {
-          const k = cellOf(p);
-          for (let kk = k - 1; kk <= k + 1; kk++) {
-            const L = wb.get(kk); if (!L) continue;
-            for (const w of L) {
-              if (Math.abs(w[a * 2 + s] - p) > tol) continue;
-              if (Math.min(B[i * 6 + u * 2 + 1], w[u * 2 + 1]) - Math.max(B[i * 6 + u * 2], w[u * 2]) < 0.002) continue;
-              if (Math.min(B[i * 6 + v * 2 + 1], w[v * 2 + 1]) - Math.max(B[i * 6 + v * 2], w[v * 2]) < 0.002) continue;
-              return true;
-            }
+          if (!nW) return false;
+          wallsOf(q);
+          const H = wHead[q], N = wNext[q], b = i * 6, c = cellOf(p);
+          const bu0 = B[b + u0], bu1 = B[b + u1], bv0 = B[b + v0], bv1 = B[b + v1];
+          for (let kk = c - 1; kk <= c + 1; kk++) for (let k = H[slotOf(kk)]; k >= 0; k = N[k]) {
+            const w = k * 6;
+            if (Math.abs(V[w + q] - p) > tol) continue;
+            if (Math.min(bu1, V[w + u1]) - Math.max(bu0, V[w + u0]) < 0.002) continue;
+            if (Math.min(bv1, V[w + v1]) - Math.max(bv0, V[w + v0]) < 0.002) continue;
+            return true;
           }
           return false;
         };
-        const put = function (i) { const k = cellOf(B[i * 6 + a * 2 + s]); let L = idx.get(k); if (!L) { L = []; idx.set(k, L); } L.push(i); };
-        const take = function (i) { const k = cellOf(B[i * 6 + a * 2 + s]); const L = idx.get(k); if (L) { const q = L.indexOf(i); if (q >= 0) L.splice(q, 1); } };
-        for (let i = 0; i < n; i++) put(i);
-        if (late()) yield 0;
-        const overlapsUV = function (i, j) {
-          return Math.min(B[i * 6 + u * 2 + 1], B[j * 6 + u * 2 + 1]) - Math.max(B[i * 6 + u * 2], B[j * 6 + u * 2]) >= 0.002 &&
-                 Math.min(B[i * 6 + v * 2 + 1], B[j * 6 + v * 2 + 1]) - Math.max(B[i * 6 + v * 2], B[j * 6 + v * 2]) >= 0.002;
+        let filed = false;
+        const put = function (i) { const h = slotOf(cellOf(B[i * 6 + q])); next[i] = head[h]; head[h] = i; };
+        const take = function (i) {
+          const h = slotOf(cellOf(B[i * 6 + q])); let k = head[h];
+          if (k === i) { head[h] = next[i]; return; }
+          while (k >= 0) { const m = next[k]; if (m === i) { next[k] = next[i]; return; } k = m; }
         };
+        const move = function (i, p) { take(i); B[i * 6 + q] = p; put(i); seen[i]++; moved++; };
         // does face i, set at plane p, share it with an overlapping face of another colour?
         const clash = function (i, p) {
-          const k = cellOf(p);
-          for (let kk = k - 1; kk <= k + 1; kk++) {
-            const L = idx.get(kk); if (!L) continue;
-            for (const j of L) {
-              if (j === i || recs[j][6] === recs[i][6]) continue;
-              if (Math.abs(B[j * 6 + a * 2 + s] - p) > tol) continue;
-              if (overlapsUV(i, j)) return true;
-            }
+          if (!filed) { filed = true; head.fill(-1); for (let k = 0; k < n; k++) put(k); }
+          const b = i * 6, c = cellOf(p), hi = hue[i], bu0 = B[b + u0], bu1 = B[b + u1], bv0 = B[b + v0], bv1 = B[b + v1];
+          for (let kk = c - 1; kk <= c + 1; kk++) for (let j = head[slotOf(kk)]; j >= 0; j = next[j]) {
+            if (hue[j] === hi) continue;
+            const w = j * 6;
+            if (Math.abs(B[w + q] - p) > tol) continue;
+            if (Math.min(bu1, B[w + u1]) - Math.max(bu0, B[w + u0]) >= 0.002 && Math.min(bv1, B[w + v1]) - Math.max(bv0, B[w + v0]) >= 0.002) return true;
           }
           return fixedAt(i, p);
         };
-        const order = [];
-        for (let i = 0; i < n; i++) order.push(i);
-        order.sort(function (p, q) { return B[p * 6 + a * 2 + s] - B[q * 6 + a * 2 + s]; });
+        let order = orders[q], lo = Infinity;
+        if (!order) { order = orders[q] = new Int32Array(n); for (let i = 0; i < n; i++) order[i] = i; }
+        for (let i = 0; i < n; i++) { const p = B[i * 6 + q]; if (p < lo) lo = p; }
+        inOrder(order, n, q, lo);
         if (late()) yield 0;
         const dir = s === 1 ? -1 : 1;              // "back" = into the box
         let c0 = 0;
         while (c0 < order.length) {
           let c1 = c0 + 1;
-          while (c1 < order.length && B[order[c1] * 6 + a * 2 + s] - B[order[c1 - 1] * 6 + a * 2 + s] <= tol) c1++;
-          if (c1 - c0 >= 2) {
+          while (c1 < order.length && B[order[c1] * 6 + q] - B[order[c1 - 1] * 6 + q] <= tol) c1++;
+          // (nobody in it has moved since they stood together and nothing was wrong)
+          let same = c1 - c0 >= 2 ? calm[order[c0] * 6 + q] : -1;
+          for (let x = c0; same >= 0 && x < c1; x++) { const f = order[x] * 6 + q; if (calm[f] !== same || calmV[f] !== seen[order[x]]) same = -1; }
+          if (c1 - c0 >= 2 && same < 0) {
             const L = order.slice(c0, c1);
-            const hit = new Set();
+            let struck = 0; marks++;
             /* THE PAIRS, SWEPT. Only faces that overlap along u can clash, so
                the cluster is walked in u order and each face meets only the
                ones whose u range starts before its own ends (the exact
-               overlap test still decides). A pair whose two faces are both
-               already marked adds nothing, so its hidden-face test is
-               skipped. `i` is still the face earlier in the plane order, as
-               in the all-pairs loop this replaced (2 s + 6 s of a 25 s build
+               overlap test still decides); along v instead where the faces lie
+               less over one another that way (a column of bands). A pair whose
+               two faces are both already marked adds nothing, so its hidden-face
+               test is skipped. `i` is still the face earlier in the plane order,
+               as in the all-pairs loop this replaced (2 s + 6 s of a 25 s build
                on downtown's long ornament runs): the same set of faces. */
-            for (let x = 0; x < L.length; x++) pos[L[x]] = x;
-            const byU = L.slice().sort(function (p, q) { return B[p * 6 + u * 2] - B[q * 6 + u * 2]; });
-            for (let xp = 0; xp < byU.length; xp++) for (let yp = xp + 1; yp < byU.length; yp++) {
-              if (++work >= 64) { work = 0; if (late()) yield 0; }
-              const pp = byU[xp], qq = byU[yp];
-              if (B[qq * 6 + u * 2] >= B[pp * 6 + u * 2 + 1]) break;   // no u overlap from here on
-              const i = pos[pp] < pos[qq] ? pp : qq, j = i === pp ? qq : pp;
-              if (recs[i][6] === recs[j][6]) continue;
-              if (hit.has(i) && hit.has(j)) continue;
-              if (Math.abs(B[i * 6 + a * 2 + s] - B[j * 6 + a * 2 + s]) > tol) continue;
-              if (!overlapsUV(i, j)) continue;
-              if (W.length) {
-                const u0 = Math.max(B[i * 6 + u * 2], B[j * 6 + u * 2]), u1 = Math.min(B[i * 6 + u * 2 + 1], B[j * 6 + u * 2 + 1]);
-                const v0 = Math.max(B[i * 6 + v * 2], B[j * 6 + v * 2]), v1 = Math.min(B[i * 6 + v * 2 + 1], B[j * 6 + v * 2 + 1]);
-                if (faceHidden(i, a, s, u, v, u0, u1, v0, v1)) continue;
-              }
-              hit.add(i); hit.add(j);
+            let su = 0, sv = 0, au = Infinity, bu = -Infinity, av = Infinity, bv = -Infinity;
+            for (let x = 0; x < L.length; x++) {
+              const b = L[x] * 6, p0 = B[b + u0], p1 = B[b + u1], q0 = B[b + v0], q1 = B[b + v1]; pos[L[x]] = x;
+              su += p1 - p0; sv += q1 - q0; if (p0 < au) au = p0; if (p1 > bu) bu = p1; if (q0 < av) av = q0; if (q1 > bv) bv = q1;
             }
-            if (hit.size >= 2) {
-              const H = Array.from(hit).sort(function (p, q) { return q - p; });   // latest first
-              const base = B[H[0] * 6 + a * 2 + s];
+            const f0 = su * (bv - av) <= sv * (bu - au) ? u0 : v0, f1 = f0 + 1;
+            inOrder(L, L.length, f0, f0 === u0 ? au : av);
+            for (let xp = 0; xp < L.length; xp++) {
+              const pp = L[xp], bp = pp * 6, end = B[bp + f1], hp = hue[pp];
+              for (let yp = xp + 1; yp < L.length; yp++) {
+              if (++work >= 64) { work = 0; if (late()) yield 0; }
+              const qq = L[yp], bq = qq * 6;
+              if (B[bq + f0] >= end) break;                      // no overlap from here on
+              if (hp === hue[qq]) continue;
+              if (mark[pp] === marks && mark[qq] === marks) continue;
+              if (Math.abs(B[bp + q] - B[bq + q]) > tol) continue;
+              const a0 = Math.max(B[bp + u0], B[bq + u0]), a1 = Math.min(B[bp + u1], B[bq + u1]); if (!(a1 - a0 >= 0.002)) continue;
+              const b0 = Math.max(B[bp + v0], B[bq + v0]), b1 = Math.min(B[bp + v1], B[bq + v1]); if (!(b1 - b0 >= 0.002)) continue;
+              if (nW && faceHidden(pos[pp] < pos[qq] ? pp : qq, a, s, u, v, a0, a1, b0, b1)) continue;
+              if (mark[pp] !== marks) { mark[pp] = marks; struck++; } if (mark[qq] !== marks) { mark[qq] = marks; struck++; }
+              }
+            }
+            if (struck >= 2) {
+              const H = L.filter(function (x) { return mark[x] === marks; }).sort().reverse();   // latest first
+              const base = B[H[0] * 6 + q];
               for (let r = 1; r < H.length; r++) {
                 if (late()) yield 0;
                 const i = H[r];
-                if (!clash(i, B[i * 6 + a * 2 + s])) continue;    // an earlier move already freed it
+                if (!clash(i, B[i * 6 + q])) continue;    // an earlier move already freed it
                 const size = B[i * 6 + a * 2 + 1] - B[i * 6 + a * 2];
                 let placed = false;
                 // back first (the box gives up depth), then forward
                 for (let k = 1; k <= 12 && !placed; k++) {
                   if (size - EPS * k < 0.006) break;
                   const p = base + dir * EPS * k;
-                  if (!clash(i, p)) { take(i); B[i * 6 + a * 2 + s] = p; put(i); placed = true; }
+                  if (!clash(i, p)) { move(i, p); placed = true; }
                 }
                 for (let k = 1; k <= 12 && !placed; k++) {
                   const p = base - dir * EPS * k;
-                  if (!clash(i, p)) { take(i); B[i * 6 + a * 2 + s] = p; put(i); placed = true; }
+                  if (!clash(i, p)) { move(i, p); placed = true; }
                 }
-                if (placed) moved++;
               }
-            }
+            } else { calms++; for (let x = c0; x < c1; x++) { const f = order[x] * 6 + q; calm[f] = calms; calmV[f] = seen[order[x]]; } }
           }
           c0 = c1;
           if ((work += 8) >= 64) { work = 0; if (late()) yield 0; }
         }
         // a deco face lying in a fixed face (a wall's, a slab's): out of it,
         // to the nearest free plane in EPS (20 mm) steps (never onto another face)
-        if (W.length) {
+        if (nW) {
           const outDir = s === 1 ? 1 : -1;
           for (let i = 0; i < n; i++) {
             if ((work += 4) >= 64) { work = 0; if (late()) yield 0; }
-            const p0 = B[i * 6 + a * 2 + s];
-            if (!fixedAt(i, p0)) continue;
+            if (free[i * 6 + q] === seen[i]) continue;             // (it was in no wall, and has not moved)
+            const p0 = B[i * 6 + q];
+            if (!fixedAt(i, p0)) { free[i * 6 + q] = seen[i]; continue; }
             for (let k = 1; k <= 12; k++) {
               const p = p0 + outDir * EPS * k;
-              if (!clash(i, p)) { take(i); B[i * 6 + a * 2 + s] = p; put(i); moved++; break; }
+              if (!clash(i, p)) { move(i, p); break; }
             }
           }
         }

@@ -301,22 +301,6 @@
   // ------------------------------------------------------------------
   //  WHAT IS ALREADY THERE: obstacles (places) and corridors (roads)
   // ------------------------------------------------------------------
-  /* THE ROADS THAT COME LATER. A government site claims its land at the start,
-     but it is built, its access road too, when you come near it
-     (city/govcomplex.js). The cities are planned at the start: on every
-     streamed boot Gang City West had no idea that City Hall has a road, and
-     laid a block of two office buildings across it. The recording
-     (city/slice_manifest.js) knows every such road: what is on it and not on
-     the lists yet is planned round like the rest. */
-  function lateRoads(city) {
-    const M = CBZ.SLICE_MANIFEST, rec = M && !CBZ.frontier && (M.seed == null || M.seed === CBZ.WORLD_SEED) && M.builders && M.builders["lm:govcomplex.js"], D = rec && rec.data;
-    if (!D) return { regions: [], roads: [] };
-    const near = function (a, b) { return Math.abs((a || 0) - (b || 0)) < 1; }, R = city.regions || [], L = city.roads || [];
-    return {
-      regions: (D.regions || []).filter(function (r) { return r && r._govOwner && r.road && !R.some(function (q) { return q && near(q.minX, r.minX) && near(q.maxX, r.maxX) && near(q.minZ, r.minZ) && near(q.maxZ, r.maxZ); }); }),
-      roads: (D.roads || []).filter(function (r) { return r && r._govOwner && !L.some(function (q) { return q && !!q.vertical === !!r.vertical && near(q.x, r.x) && near(q.z, r.z) && near(q.len, r.len); }); }),
-    };
-  }
   const ROADLIKE = /bridge|causeway|link|approach|spur|connector|corridor|ramp|highway|road/i;
   function worldConstraints(city, site, planned) {
     const box = padR(site.bounds, 60);
@@ -334,8 +318,7 @@
     }
     // regions: road-like ones are corridors (crossed at grade), the rest
     // are places nobody builds on
-    const late = lateRoads(city);
-    for (const r of (city.regions || []).concat(late.regions)) {
+    for (const r of city.regions || []) {
       if (!r || r.underlay || r.biome === "wilds" || r.metro) continue;   // metro cities: `planned` below
       if (guarded.has(r.minX + "," + r.maxX + "," + r.minZ + "," + r.maxZ)) continue;   // protected land: above
       const R = { minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ };
@@ -352,7 +335,7 @@
     }
     // road records laid before us (causeways, connectors, town streets
     // outside a core): crossed at grade, never built on
-    for (const r of (city.roads || []).concat(late.roads)) {
+    for (const r of city.roads || []) {
       if (!r || !isFinite(r.x) || !isFinite(r.len) || r.metro) continue;
       const hw = (r.w || r.width || 12) / 2;
       const R = r.vertical ? { minX: r.x - hw, maxX: r.x + hw, minZ: r.z - r.len / 2, maxZ: r.z + r.len / 2 }

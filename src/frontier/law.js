@@ -99,6 +99,7 @@
     if(!c||!c.pos)return null;c._cruiser=true;c.police=true;if(C.cityMarkCruiser){try{C.cityMarkCruiser(c);}catch(e){}}
     const dark=q=>{const b=q._rbBar;if(b)for(const k of ["red","blue","mid"])if(b[k])b[k].visible=false;};if(C.cityWhenCarBuilt)C.cityWhenCarBuilt(c,dark);else dark(c);return c;
   }
+  F.lawCar=at=>cruiser({car:at},at);                                        // (one of theirs, somewhere else: night_boat.js)
   // you are looking at its place: it comes round the corner like the two men do, and parks there
   function bring(p,S,A,P){
     const N=F.streetNodes(p.town),far=q=>Math.hypot(q[0]-p.car.x,q[1]-p.car.z);let best=null;

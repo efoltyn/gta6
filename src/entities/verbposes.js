@@ -502,22 +502,29 @@
       armsReady(T, 0.3);
       return G_ALL;
     },
-    // TACKLED: folds over the shoulder, arms thrown up; down on his back after
+    /* TACKLED. His thighs are stopped and the rest of him is not: he folds over the
+       shoulder and both hands come down on the man's back; then his legs are gone and he
+       opens and goes over backwards. One arm (which: his own) goes back and down for the
+       ground, the other is thrown up by the fall; he tucks his chin, lands on the seat and
+       the elbow, and the thrown arm comes down last. (p.fall: 0 .. 1, the way down; he used
+       to stand there with both arms out like a scarecrow and lay flat in the next frame.) */
     "t.tackled": function (ch, T, p) {
-      const k = smooth(p.k);
+      const s = (p.seed || 0) > 0.5 ? 1 : -1, f = p.ground ? (p.fall == null ? 1 : p.fall) : 0;
       if (p.ground) {
-        legs(T, -0.35, 0.55, -0.15, 0.25, 0.22);
-        torso(T, -0.12, 0, 0);
-        head(T, -0.3, 0.2);
-        arm(T, 1, -2.0, 0.55, -0.6);
-        arm(T, -1, -1.6, 0.8, -0.9);
+        const mid = Math.sin(Math.PI * clamp01(f)), down = smooth((f - 0.72) / 0.28), late = p.fallen == null ? 1 : smooth(p.fallen);
+        legs(T, lerp(-0.75, s > 0 ? -0.62 : -0.18, down), lerp(0.95, s > 0 ? 0.95 : 0.25, down), lerp(-0.45, s > 0 ? -0.18 : -0.62, down), lerp(0.70, s > 0 ? 0.25 : 0.95, down), 0.16 + 0.06 * down);
+        torso(T, lerp(0.42, -0.06, down), s * 0.30 * (1 - down), 0);
+        head(T, lerp(0.55, -0.05, down) + 0.12 * mid * down, s * (0.35 - 0.10 * down));
+        arm(T, s, lerp(0.95, -0.15, down), lerp(0.42, 0.80, down), lerp(-0.18, -0.75, down));
+        arm(T, -s, lerp(-1.95, -2.45, late), lerp(0.55, 0.85, late), lerp(-0.55, -0.80, late));
         return G_ALL;
       }
-      stance(ch, T, 0.05 + 0.1 * k, 0.05, 0.12, -0.12, 0.12);
-      torso(T, 0.55 * k, 0, 0);
-      head(T, 0.45 * k);
-      arm(T, 1, -1.5 * k, 0.4 + 0.4 * k, -0.5);
-      arm(T, -1, -1.5 * k, 0.4 + 0.4 * k, -0.5);
+      const k = p.phase === "drive" ? clamp01(p.k) : 0, hit = p.phase === "drive" ? 1 : smooth(p.k), open = smooth((k - 0.30) / 0.60), step = Math.sin(Math.PI * clamp01(k / 0.7));
+      stance(ch, T, 0.05 + 0.12 * hit, s > 0 ? 0.05 - 0.26 * step : 0.08, 0.12, s > 0 ? -0.10 : -0.10 - 0.26 * step, 0.12);
+      torso(T, 0.62 * hit - 0.30 * open, s * 0.28 * open, 0);
+      head(T, 0.30 * hit + 0.18 * open, s * 0.35 * open);
+      arm(T, s, lerp(-0.95 * hit, 0.70, open), lerp(0.22, 0.48, open), lerp(-0.85, -0.25, open));
+      arm(T, -s, lerp(-1.20 * hit, -1.90, open), lerp(0.30, 0.62, open), lerp(-0.95, -0.60, open));
       return G_ALL;
     },
     // BEING CUFFED: bent at the waist, head down, feet apart

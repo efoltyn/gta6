@@ -24,10 +24,15 @@
   P.ready=()=>!!(D.parts.lens&&D.parts.burner&&D.parts.key);
   // ---- what she says, one thing a visit
   P.topic=(D,d)=>{
+    const B=F.first&&F.first.boat;
+    if(!D.light&&B&&B.broke!=null&&!D.saidIron){D.saidIron=true;return"They came in the night with an iron bar. I gave them tea, one does. ... It burned for a while. I counted the nights.";}
+    if(!D.light&&D.litOn!=null&&!D.saidOut&&!(B&&B.broke!=null)){D.saidOut=true;D.kind=Math.max(0,D.kind-3);return"It was dark last night. ... You will have had a reason.";}
+    if(D.ask===2&&D.askOn!==d&&!D.saidBoat&&!P.ready()){D.saidBoat=true;D.askOn=d;if(F.first)(F.first.boat||(F.first.boat={})).known=F.first.boat.known||"told";return"On Mondays and Thursdays a boat goes by without a lamp. They used to hoot, for Edmund. These do not.";}
+    if(D.ask===2&&F.lensTaken&&F.lensTaken()&&!D.saidSpoken){D.saidSpoken=true;D.kind=Math.max(0,D.kind-1);return"They write from Lantern Key that the lens is spoken for. ... Well. It was only an idea.";}
     if(D.ask===1&&D.askOn===d)return null;                                                            // (what she wants she says the second time he comes)
     if(D.light)return D.saidLit?null:(D.saidLit=true,"I slept. Do you know how long it is since I slept? ... It goes over the ceiling. Every seven seconds.");
     if(D.ask===0){D.ask=1;D.askOn=d;return"You are looking at the tower. Everybody does. It has not burned since he went out to see to it.";}
-    if(D.ask===1){D.ask=2;return"The lens went to Lantern Key, to SALT & PLEDGE. A burner one could get in Southport, at RIGGING & TOOL. The key hangs in his room. I have never asked anybody. I am asking you.";}
+    if(D.ask===1){D.ask=2;D.askOn=d;return"The lens went to Lantern Key, to SALT & PLEDGE. A burner one could get in Southport, at RIGGING & TOOL. The key hangs in his room. I have never asked anybody. I am asking you.";}
     if(P.ready())return"You have it? All of it? Then go up before I change my mind.";
     const w=[!D.parts.lens&&"the lens",!D.parts.burner&&"the burner",!D.parts.key&&"the key in his room"].filter(Boolean);return"Still "+w.join(" and ")+"? There is no hurry. There has not been for thirty-one years.";
   };
@@ -47,7 +52,7 @@
         if(y>T.top-1&&Math.hypot(T.x-px,T.z-pz)<4)o.push({who:"lamp",x:T.x,y:T.top+1.4,z:T.z});return o.length?o:null;},
       reach:()=>4.6,dot:()=>-.4,name:r=>r.who==="key"?"A key on a hook":r.who==="lamp"?"The lantern":SELL[r.who].name,
       verbs:[
-        {id:"vane-buy",slot:"e",prio:12,label:r=>SELL[r.who].name+", "+$(SELL[r.who].cost),canShow:r=>!!SELL[r.who],onSelect:r=>{const q=SELL[r.who];if((g.cash||0)<q.cost){say(r.ped,"For that? No.");return;}if(C.city&&C.city.spend?!C.city.spend(q.cost):!((g.cash-=q.cost)>=0))return;D.parts[r.who]=true;save();say(r.ped,r.who==="lens"?"Thirty years it has stood there. Mind the edges. Whose light is it for?":"Paraffin mantle, old thread. I did not think anybody still asked for these.",4.5);}},
+        {id:"vane-buy",slot:"e",prio:12,label:r=>SELL[r.who].name+", "+$(SELL[r.who].cost),canShow:r=>!!SELL[r.who],onSelect:r=>{if(r.who==="lens"&&F.lensTaken&&F.lensTaken()){say(r.ped,"It is not for sale any more. Somebody has paid for it to stand there. You ought to know.",5);return;}const q=SELL[r.who];if((g.cash||0)<q.cost){say(r.ped,"For that? No.");return;}if(C.city&&C.city.spend?!C.city.spend(q.cost):!((g.cash-=q.cost)>=0))return;D.parts[r.who]=true;save();say(r.ped,r.who==="lens"?"Thirty years it has stood there. Mind the edges. Whose light is it for?":"Paraffin mantle, old thread. I did not think anybody still asked for these.",4.5);}},
         {id:"vane-key",slot:"e",prio:11,label:()=>"Take the key",canShow:r=>r.who==="key",onSelect:()=>{D.parts.key=true;save();note("A key as long as a hand, still oiled.",3);}},
         {id:"vane-mend",slot:"e",prio:12,label:()=>P.ready()?"Set the lens and light it":"Locked, and nothing in it",canShow:r=>r.who==="lamp"&&!work,onSelect:()=>{if(!P.ready()){note(D.parts.key?"The lantern is empty: no lens, no burner.":"The lantern door is locked.",3);return;}work=.001;note("The lens goes home in its ring. A match.",3.4);}},
       ]});

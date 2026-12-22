@@ -6984,7 +6984,15 @@
   CBZ.carDrive = function (car, out) { return hurtOf(car, out || {}); };                   // { power, top, gripF, gripR, brake, pull, drag, lock, shake }
   CBZ.carBroken = function (car) { return CP.partsOf(car); };                              // the parts themselves (the chop shop, the police report)
 
-  function carDynamics(car) {
+  /* HOW FAST CARS REALLY ARE. The tops below are real ones (a van 85 mph, an old saloon 109, the
+     Kanzler 145, the Furia 192). They used to be half of that, and everything hung on it: to hold a
+     van at 52 the chassis dragged it with six times real air and squeezed five gears under it, so it
+     could not climb and lifting your foot was a brake. Gears, drag and pull are the real car's now.
+     TOP_SHARE is the one thing held back: beyond TOP_FREE a car is governed to this share of what it
+     could do, until somebody has driven them on a phone at speed. 1 = the real numbers. (The dial on
+     the glass, systems/touch_vehicle.js, ends at 160: it needs to go on to 220 then.) */
+  const TOP_SHARE = 0.85, TOP_FREE = 49;           // m/s: 110 mph
+  function carDynamics(car, as) {
     const bk = bodyKind(car);
     const rarity = car.model ? Math.max(0, Math.min(1, car.model.rarity || 0)) : 0.35;
     // Base profile per body type. Wheelbase + steering lock feed a bicycle-model
@@ -6992,17 +7000,17 @@
     // from braking, so letting off the throttle no longer feels like braking.
     // GTA vehicle-class feel — super/sports grip + accel high, muscle grunty but
     // loose-tailed, SUV/van/pickup heavy & numb with weaker brakes.
-    let accel = 30, top = 33, turn = 2.5, grip = 7.0, brake = 30;
+    let accel = 30, top = 48, turn = 2.5, grip = 7.0, brake = 30;
     let wheelbase = 2.62, steerLock = 0.56, drag = 0.0065, rolling = 1.15;
-    if (bk === "coupe") { accel = 42; top = 44; turn = 3.0; grip = 9.4; brake = 38; }
-    else if (bk === "muscle") { accel = 40; top = 41; turn = 2.45; grip = 6.6; brake = 30; }   // fast in a line, tail steps out
-    else if (bk === "sedan") { accel = 32; top = 35; turn = 2.6; grip = 7.4; brake = 32; }
-    else if (bk === "suv") { accel = 26; top = 31; turn = 2.1; grip = 5.6; brake = 27; }
-    else if (bk === "pickup") { accel = 27; top = 32; turn = 2.0; grip = 5.2; brake = 26; }
-    else if (bk === "van") { accel = 23; top = 29; turn = 1.85; grip = 4.8; brake = 24; }
-    else if (bk === "semi") { accel = 14; top = 25; turn = 1.05; grip = 3.6; brake = 11; }
-    else if (bk === "truck") { accel = 18; top = 27; turn = 1.35; grip = 4.2; brake = 17; }
-    else if (bk === "hatch") { accel = 29; top = 31; turn = 2.85; grip = 7.2; brake = 31; wheelbase = 2.42; steerLock = 0.6; }
+    if (bk === "coupe") { accel = 38.6; top = 63.4; turn = 3.0; grip = 9.4; brake = 38; }
+    else if (bk === "muscle") { accel = 39.2; top = 50; turn = 2.45; grip = 6.9; brake = 30; }   // fast in a line, tail steps out
+    else if (bk === "sedan") { accel = 32; top = 50.4; turn = 2.6; grip = 7.4; brake = 32; }
+    else if (bk === "suv") { accel = 25.5; top = 46.5; turn = 2.1; grip = 7.3; brake = 28.6; }
+    else if (bk === "pickup") { accel = 25.4; top = 50.6; turn = 2.0; grip = 8.3; brake = 28.3; }
+    else if (bk === "van") { accel = 25.3; top = 47.6; turn = 1.85; grip = 7.7; brake = 26.9; }
+    else if (bk === "semi") { accel = 14; top = 41; turn = 1.05; grip = 3.6; brake = 11; }
+    else if (bk === "truck") { accel = 18; top = 42; turn = 1.35; grip = 4.2; brake = 17; }
+    else if (bk === "hatch") { accel = 23.2; top = 51.5; turn = 2.85; grip = 7.2; brake = 31; wheelbase = 2.42; steerLock = 0.6; }
     if (bk === "coupe") { wheelbase = 2.48; steerLock = 0.58; drag = 0.0055; rolling = 0.9; }
     else if (bk === "muscle") { wheelbase = 2.78; steerLock = 0.52; rolling = 1.05; }
     else if (bk === "suv") { wheelbase = 2.9; steerLock = 0.48; drag = 0.008; rolling = 1.4; }
@@ -7024,10 +7032,13 @@
     // old use of `s` accidentally made long vans faster than short sports cars.
     top *= 0.88 + rarity * 0.28;
     accel *= 0.9 + rarity * 0.22;
+    // WHAT THE BRAKES COST. An old car on thin tyres stood as short as a new one worth twenty of it.
+    if (bk === "coupe") accel *= 0.70 + 0.30 * Math.min(1, ((car.model && car.model.value) || 9000) / 22000);          // (looking fast is cheaper than being it)
+    if (bk === "sedan" || bk === "hatch" || bk === "coupe" || bk === "suv" || bk === "muscle") brake *= 0.80 + 0.20 * Math.min(1, Math.max(0, ((car.model && car.model.value) || 9000) - 3800) / 26000);
     // the promoted player-car STYLE layers its GTA-class feel on top (a Veyron
     // grips and rockets, a van wallows) so swapping style ([C]) actually drives
     // differently — published by playercars.js as car._playerCarFeel.
-    const feel = car.player ? car._playerCarFeel : null;
+    const feel = as || (car.player ? car._playerCarFeel : null);
     let roll = 0.6, drift = 1.0;
     if (feel) {
       accel *= feel.accel; top *= feel.top; turn *= feel.turn; grip *= feel.grip; brake *= feel.brake;
@@ -7039,7 +7050,7 @@
       // rate + widen the effective turning circle here instead of in the FEEL
       // table: a long, low steerLock means holding full rudder still sweeps a
       // big arc rather than snapping the bow around like a wheeled steer lock.
-      if (feel.marine) { turn *= 0.5; steerLock *= 0.55; wheelbase *= 1.6; }
+      if (feel.marine) { top *= 33 / 48; turn *= 0.5; steerLock *= 0.55; wheelbase *= 1.6; }
     } else {
       if (bk === "coupe") { roll = 0.4; drift = 0.9; }
       else if (bk === "muscle") { roll = 0.7; drift = 1.35; }
@@ -7066,8 +7077,14 @@
       drag *= 1 - car._draft * 0.35;      // it is a DRAG reduction; say so
     }
     const stand = CP && !(feel && (feel.twoWheel || feel.marine)) ? rollOf(car) : null;                // how high its middle is and how wide it stands: the rollover's own numbers
-    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind, ground: surf, h: stand ? stand.h : 0, t: stand ? stand.t : 0 };
+    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind, ground: surf, h: stand ? stand.h : 0, limit: top > TOP_FREE ? Math.max(TOP_FREE, top * TOP_SHARE) : 0, t: stand ? stand.t : 0 };
   }
+  /* WHAT A CAR CAN DO, whoever drives it (city/police.js: a chase is by what the cars are, not by a number):
+     top, m/s; pull(v), m/s2 with the foot down; brake, m/s2. The same chassis numbers you drive on. */
+  CBZ.cityCarPerf = function (car) {
+    const k = car.group && car.group.userData && car.group.userData.carStyle; if (car._perf && car._perf.k === k) return car._perf;
+    const D = carDynamics(car, CBZ.cityFeelFor ? CBZ.cityFeelFor(k) : null), e = 0.30 * D.accel; return (car._perf = { k: k, top: D.top, engine: e, brake: Math.min(9.5, 0.34 * D.brake), pull: function (v) { return e * Math.max(0, 1 - 0.8 * v / D.top) * (v >= D.top ? 0 : 1); } });
+  };
   function vehicleDims(car) {
     return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
   }
@@ -7825,6 +7842,7 @@
     const spd0 = Math.hypot(S.vx, S.vy);
     if (Hu.shake) { car._bentT = (car._bentT || 0) + S.vx * dt / 0.33; if (car._susp) car._susp.rv += Math.sin(car._bentT) * Hu.shake * Math.min(1, spd0 / 12) * 3.5 * dt; }
     _dynIn.throttle = throttle > 0 ? throttle : 0;
+    if (D.limit > 0 && S.vx > D.limit - 1) _dynIn.throttle *= Math.max(0, D.limit - S.vx);          // the governor takes the gas, never the brakes
     _dynIn.brake = throttle < 0 ? -throttle : 0;
     _dynIn.handbrake = handbrake;
     _dynIn.steer = steer;
@@ -9302,6 +9320,8 @@
   }
   CBZ.cityVehicleBlockedAt = vehicleBlockedAt;
 
+  // nothing built between a car and (x, z)
+  CBZ.cityDriveClear = function (car, x, z) { return !segmentBlocked(car.pos.x, car.pos.z, x, z, 1.15, car); };
   function segmentBlocked(x0, z0, x1, z1, r, ignoreCar) {
     const L = Math.hypot(x1 - x0, z1 - z0);
     if (L < 0.4) return false;
@@ -9619,10 +9639,10 @@
     }
 
     const bk = bodyKind(car);
-    const topV = rd.topV || Math.max(12, car.baseV || 14);
-    const latA = bk === "van" ? 3.8 : (bk === "suv" || bk === "pickup" ? 4.3 : 5.0);
+    const topV = rd.capTop || rd.topV || Math.max(12, car.baseV || 14);          // (capTop, latA, brakeA, pull: a chase, city/police.js)
+    const latA = rd.latA ? rd.latA : bk === "van" ? 3.8 : (bk === "suv" || bk === "pickup" ? 4.3 : 5.0);
     const P = RG.path(pl.pts, pl.radii, null);
-    const capC = P.caps(topV, latA, 5.2, 1);
+    const capC = P.caps(topV, latA, rd.brakeA || 5.2, 1);
     const s0 = RG.projectS(P, car.pos.x, car.pos.z, 0, Math.min(P.len, 35));
     rd.route = {
       P: P, capC: capC, kind: pl.kind,
@@ -9654,8 +9674,8 @@
           return false;
         }
       } else {
-        rd.goalX = rd.target.pos.x;
-        rd.goalZ = rd.target.pos.z;
+        rd.goalX = rd.target.pos.x + (rd.leadX || 0);          // (a chase drives to where he is going: a route that ends behind him is braked for)
+        rd.goalZ = rd.target.pos.z + (rd.leadZ || 0);
         if (rd.target.isPlayer && CBZ.player && CBZ.player.driving && CBZ.player._vehicle) {
           targetCar = CBZ.player._vehicle;
         } else if (rd.target.inCar) {
@@ -9794,7 +9814,7 @@
       const sNew = RG.projectS(P, car.pos.x, car.pos.z, Math.max(0, (rd.s || 0) - 6), Math.min(P.len, (rd.s || 0) + 26));
       rd.s = Math.max(rd.s || 0, sNew);
       const rem = P.len - rd.s;
-      const lookDist = Math.max(5.0, Math.min(16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
+      const lookDist = Math.max(5.0, Math.min(rd.capTop ? 46 : 16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
       const q = RG.pathAt(P, Math.min(P.len, rd.s + lookDist));
       // Apply smooth lane-pass offset (driver's LEFT = (+cos h, -sin h))
       const pLat = rd.passLat || 0; rd._lineX = q.x; rd._lineZ = q.z;
@@ -9825,7 +9845,9 @@
     // ---- Traffic car awareness & clean lane-passing around stopped cars ----
     let waitingTraffic = false;
     const blk = !holdingStandoff ? carAhead(car) : null;
-    if (blk && blk.car && blk.gap < 15) {
+    if (rd.capTop) {          // a chase threads the traffic (roadsense.js aside, below) and brakes only for what is still in its line
+      if (blk && blk.car && blk.car !== targetCar) { const safe = Math.max(0, blk.v) + Math.sqrt(2 * 7 * Math.max(0, blk.gap - 2)); if (safe < wantV) { wantV = safe; waitingTraffic = blk.v > 1.5; } }
+    } else if (blk && blk.car && blk.gap < 15) {
       const isTgtCar = targetCar && blk.car === targetCar;
       if (isTgtCar) {
         if (blk.gap < 4.5 && !rd.ram) wantV = Math.min(wantV, Math.max(0, blk.v * 0.85));
@@ -9853,7 +9875,7 @@
        Not for the one it is after, and not when it was told to ram. */
     let past = null;
     if (!holdingStandoff && wantV > 0.4 && CBZ.road) {
-      const hot = !!car.reckless || rd.mode === "pursuit"; past = CBZ.road.aside(car, rd._lineX != null ? rd._lineX : aimX, rd._lineZ != null ? rd._lineZ : aimZ, dt, hot);
+      const hot = !!car.reckless || rd.mode === "pursuit"; past = CBZ.road.aside(car, rd._lineX != null ? rd._lineX : aimX, rd._lineZ != null ? rd._lineZ : aimZ, dt, hot, !!rd.capTop);
       const W = CBZ.road.way(car); if (W && W.cap < wantV) { wantV = W.cap; waitingTraffic = true; }
       if (car._thread && car._thread.slow < wantV) wantV = car._thread.slow;
       if (!((rd.revT || 0) > 0) && CBZ.road.backs(car, dt)) { rd.revT = 1.35; rd.revSign = past < (rd.passLat || 0) - 0.2 || past < 0 ? 1 : -1; }
@@ -9933,12 +9955,12 @@
     // Smooth longitudinal acceleration / braking
     const curV = car.v || 0;
     const dv = cmdV - curV;
-    const rate = (cmdV >= 0 && curV >= 0) ? (dv > 0 ? 11.0 : 20.0) : 18.0;
+    const rate = (cmdV >= 0 && curV >= 0) ? (dv > 0 ? (rd.pull != null ? rd.pull : 11.0) : (rd.brakeA || 20.0)) : 18.0;
     car.v = curV + Math.max(-rate * dt, Math.min(rate * dt, dv));
     if (holdingStandoff && Math.abs(car.v) < 0.2) car.v = 0;
 
     // True Ackermann speed-coupled yaw rate (ZERO spinning in place!)
-    const maxYaw = Math.min(2.1, (Math.abs(car.v) / L) * Math.tan(steerLock));
+    const maxYaw = Math.min(2.1, (Math.abs(car.v) / L) * Math.tan(steerLock), rd.latA ? (rd.latA + 1.5) / Math.max(3, Math.abs(car.v)) : 9);          // (tyres: nobody turns on the spot at a hundred)
     if (maxYaw > 0.001) {
       const stepH = Math.max(-maxYaw * dt, Math.min(maxYaw * dt, steerErr));
       car.heading = wrapRad((car.heading || 0) + stepH);
@@ -11163,7 +11185,7 @@
         // round something: slowly. Somebody else's turn on a narrow stretch: he waits before it. A siren: to the kerb
         if (c._round) target = Math.min(target, RS.pace(c));
         const hd = RS.hold(c); if (hd != null) { if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, hd + IDM.s0), c.v, c)); if (hd < 0.8) target = 0; }
-        const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : 6); }
+        const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : Y.go || 6); }
       }
       if ((c._knock && !c._goes) || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
 
