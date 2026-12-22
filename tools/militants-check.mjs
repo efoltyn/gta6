@@ -130,6 +130,17 @@ print("\nTHE MAN ON THE ROAD");
   if (W.on) { const q = posts[0] && posts[0].at(); ok(q && !M._t.onRoadHard, "he starts at " + Math.round(q.x) + ", " + Math.round(q.z) + ", on the shoulder"); let off = 0; for (let s = 0; s < W.len; s += 20) { const a = M._t.along(W.L, s, 0); if (!M.onRoad(a.x, a.z)) off++; } ok(off < 3, "his line leaves the road at " + off + " of " + Math.ceil(W.len / 20) + " points"); }
 }
 
+print("\nTHE OLD TRACK");
+{
+  if (process.argv.includes("--track")) { const S = M.oldTrack(true), o = []; let d = 99; S.forEach((p, i) => { if (i) d += Math.hypot(p.x - S[i - 1].x, p.z - S[i - 1].z); if (d >= 25 || i === S.length - 1) { o.push(Math.round(p.x * 2) / 2, Math.round(p.z * 2) / 2); d = 0; } }); print("OLD " + o.join(",")); process.exit(0); }
+  const t = performance.now(), L = M.oldTrack(), ms = performance.now() - t; ok(L && L.length > 100, "there is a way round (" + ms.toFixed(1) + " ms)");
+  if (L) {
+    let len = 0, g = 0, open = 0, n = 0, camp = 1e9; const R = M.roads(); for (let i = 1; i < L.length; i++) { const d = Math.hypot(L[i].x - L[i - 1].x, L[i].z - L[i - 1].z); len += d; if (d > 1) g = Math.max(g, Math.abs(H(L[i].x, L[i].z) - H(L[i - 1].x, L[i - 1].z)) / d); }
+    for (let i = 0; i < L.length; i += 2) { const p = L[i]; for (const c of M.camps) camp = Math.min(camp, Math.hypot(p.x - c.x, p.z - c.z)); let q = null, bd = 1e9; for (const l of R) for (const v of l) { const e = Math.hypot(v.x - p.x, v.z - p.z); if (e < bd) { bd = e; q = v; } } n++; if (bd < 400 && bd > 0 && !M._t.duneBetween(q.x, H(q.x, q.z) + 1.5, q.z, p.x, H(p.x, p.z) + 1.4, p.z)) open++; }
+    const e = L[L.length - 1], j = M.camps[0].road; ok(M.onRoad(e.x, e.z), Math.round(len) + " m, back on the highway " + Math.round(Math.hypot(e.x - j.x, e.z - j.z)) + " m past the camp's tracks"); ok(Math.atan(g) * 57.3 < 20, "steepest " + (Math.atan(g) * 57.3).toFixed(0) + " deg"); ok(camp > 225, "never nearer than " + Math.round(camp) + " m to a camp"); ok(open / n < 0.3, Math.round(100 - 100 * open / n) + "% of it cannot be seen from the road");
+  }
+}
+
 print("\nTHE ROAD (their groups; stand-in cars and people, no city)");
 {
   const R = CBZ.militantRoad, g0 = CBZ.game.mode; CBZ.game.mode = "city"; const P = CBZ.player, you = CBZ.city.playerActor || P;

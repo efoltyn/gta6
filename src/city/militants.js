@@ -383,7 +383,7 @@
      smoke is, that a man who pays drives on, that lights are seen. Another walks
      it two days later. */
   const TELL = [
-    ["They took my car. Two trucks, a gun on each.", "Smoke over the dunes, that's the Kites. Turn round.", "If they stop you, stop. They only want money.", "And at night, no lights. They see lights for miles."],
+    ["They took my car. Two trucks, a gun on each.", "Smoke over the dunes, that's the Kites. Turn round.", "If they stop you, stop. They only want money.", "Or take the old track, behind the pumps. It goes round them."],
     ["Walked since morning. Kites got my truck.", "See smoke out there? Don't go and look.", "I ran. Don't run. Pay them.", "After dark drive slow, lights off. That's how the locals do it."],
   ];
   const W = { on: false, L: null, s: 0, len: 0, side: 1, ped: null, said: 0, sayT: 0, day: -9, n: 0 };
@@ -454,6 +454,46 @@
     if (W.s >= W.len && d > 260) { W.on = false; if (W.post) W.post.lost = true; }                // somebody gave him a lift
   }
 
+  // ---- THE OLD TRACK ------------------------------------------------------------------------------------
+  /* A WAY ROUND. From the pumps to the highway beyond the first camp's tracks,
+     behind the dunes the whole way: it may not come within 230 m of a camp or a
+     checkpoint, and every metre of it that a man on the road could look at costs
+     six. */
+  // Gang City's, found once by the search below and kept (the sand is the same for
+  // everybody, and the search is not for a frame): x, z every 25 m or so.
+  // tools/militants-check.mjs --track prints it again and proves the one here.
+  const OLD = [
+    5397, 2585, 5396.5, 2559.5, 5396.5, 2533, 5396.5, 2507, 5396.5, 2480.5, 5383.5, 2454.5, 5362.5, 2433.5, 5354.5, 2407, 5351.5, 2381, 5331, 2360, 5334.5, 2333.5, 5355.5, 2312.5,
+    5376.5, 2291.5, 5397.5, 2270.5, 5410.5, 2249.5, 5410.5, 2223.5, 5406, 2197, 5393.5, 2171, 5373, 2150, 5355.5, 2129, 5339.5, 2102.5, 5318.5, 2081.5, 5297.5, 2060.5, 5276.5, 2039.5,
+    5255.5, 2018.5, 5234.5, 1997.5, 5213.5, 1976.5, 5200.5, 1955.5, 5186.5, 1929.5, 5186.5, 1903, 5200, 1877, 5200.5, 1850.5, 5200.5, 1824.5, 5200, 1798, 5182, 1777, 5172.5, 1751,
+    5170.5, 1724.5, 5150.5, 1703.5, 5129.5, 1682.5, 5108.5, 1661.5, 5087.5, 1640.5, 5066.5, 1619.5, 5045.5, 1598.5, 5024.5, 1577.5, 5003.5, 1556.5, 4982.5, 1535.5, 4961.5, 1514.5, 4940.5, 1493.5,
+    4919.5, 1472.5, 4898.5, 1459.5, 4872.5, 1453.5, 4851.5, 1432.5, 4830.5, 1411.5, 4809.5, 1390.5, 4788.5, 1369.5, 4780.5, 1343, 4767.5, 1317, 4766.5, 1290.5, 4753.5, 1264.5, 4732.5, 1243.5,
+    4711.5, 1224, 4685, 1221.5, 4659, 1221.5, 4632.5, 1221.5, 4606.5, 1221.5, 4580, 1221.5, 4554, 1221.5, 4527.5, 1221.5, 4501.5, 1221.5, 4475, 1210, 4454, 1194, 4428, 1190.5,
+    4407, 1170, 4389.5, 1149, 4388.5, 1122.5, 4387.5, 1096.5, 4368.5, 1075.5, 4347.5, 1054.5, 4326.5, 1033.5, 4300, 1025.5, 4274, 1025.5, 4247.5, 1023.5, 4221.5, 1013, 4200.5, 1031.5,
+    4179.5, 1052.5, 4158.5, 1073.5, 4132, 1081.5, 4106, 1081.5, 4079.5, 1081.5, 4053.5, 1081.5, 4027, 1081.5, 4001, 1081.5, 3974.5, 1081.5, 3948.5, 1081.5, 3922, 1068, 3896, 1054,
+    3869.5, 1038.5, 3848.5, 1017.5, 3822.5, 1005.5, 3796, 997.5, 3770, 1001, 3749, 1021, 3736.5, 1047.5, 3715.5, 1068.5, 3694.5, 1089.5, 3673.5, 1110.5, 3652.5, 1131.5, 3631.5, 1150.5,
+    3605.5, 1151.5, 3579, 1151.5, 3553, 1151.5, 3548.5, 1151.5];
+  function oldTrack(search) {
+    if (!search && S.old !== undefined) return S.old; S.old = null;
+    if (!search && !CBZ.frontier && OLD.length) { const L = []; for (let i = 0; i + 3 < OLD.length; i += 2) { const n = Math.max(1, Math.round(Math.hypot(OLD[i + 2] - OLD[i], OLD[i + 3] - OLD[i + 1]) / 5)); for (let k = 0; k < n; k++) L.push({ x: OLD[i] + (OLD[i + 2] - OLD[i]) * k / n, z: OLD[i + 1] + (OLD[i + 3] - OLD[i + 1]) * k / n }); } L.push({ x: OLD[OLD.length - 2], z: OLD[OLD.length - 1] }); return (S.old = L); }
+    if (!search) return null;
+    const gas = CBZ.desertGas || (CBZ.frontier && CBZ.frontier.desertGas), c = S.camps[0]; if (!gas || !c || !c.road) return null;
+    const N = graph().N, base = roadPath(gas, c.road); if (!base) return null; let len = 0; for (let i = 0; i + 1 < base.length; i++) len += Math.hypot(base[i + 1].x - base[i].x, base[i + 1].z - base[i].z);
+    let end = null, bd = 1e9;                                                                             // 400 m of road past the junction, still going away from the pumps
+    N.forEach(function (p) { const d = Math.hypot(p.x - c.road.x, p.z - c.road.z); if (Math.abs(d - 400) > 60 || Math.hypot(p.x - gas.x, p.z - gas.z) < Math.hypot(c.road.x - gas.x, c.road.z - gas.z) + 200) return; const e = Math.abs(d - 400); if (e < bd) { bd = e; end = p; } });
+    if (!end) return null;
+    const bar = []; S.camps.forEach(function (o) { bar.push({ x: o.x, z: o.z, r: 230 }); const b = o.group && o.group.block || (CBZ.militantRoad && CBZ.militantRoad._t.blockOf(o)); if (b) bar.push({ x: b.x, z: b.z, r: 230 }); });
+    const near = N.filter(function (p) { return p.x > Math.min(gas.x, end.x) - 500 && p.x < Math.max(gas.x, end.x) + 500 && p.z > Math.min(gas.z, end.z) - 500 && p.z < Math.max(gas.z, end.z) + 500; });
+    const L = MC.findPath({ x: gas.x - 6, z: gas.z + 26 }, end, { cell: 14, pad: 420, bar: bar, cost: function (x, z) {
+      let d = 1e9, p = null; for (let i = 0; i < near.length; i++) { const e = (near[i].x - x) * (near[i].x - x) + (near[i].z - z) * (near[i].z - z); if (e < d) { d = e; p = near[i]; } } d = Math.sqrt(d);
+      if (d > 420) return 0; if (d < 60) return 10; return duneBetween(p.x, MC.ground(p.x, p.z) + 1.5, p.z, x, MC.ground(x, z) + 1.4, z) ? 0 : 6; } });
+    return (S.old = L && L.length > 20 ? L : null);
+  }
+  function oldTrackTick(P) {
+    if (S.oldG || S.old === null) return; const gas = CBZ.desertGas || (CBZ.frontier && CBZ.frontier.desertGas); if (!gas || Math.hypot(P.x - gas.x, P.z - gas.z) > 520) return;
+    const L = oldTrack(); if (L) S.oldG = MC.oldTrack(L, S.root);
+  }
+
   // ---- THE TICK ----------------------------------------------------------------------------------------
   let acc = 0;
   function tick(dt) {
@@ -468,14 +508,14 @@
       if (Math.hypot(P.x - c.x, P.z - c.z) < 460) think(c, step);
       else if (c.up) standDown(c);
     }
-    walkerTick(step);
+    walkerTick(step); oldTrackTick(P);
   }
 
-  function reset() { S.camps.length = 0; S.road = S.graph = null; MC.reset(); W.on = false; W.ped = null; W.day = -9; W.post = null; }
+  function reset() { S.camps.length = 0; S.road = S.graph = null; S.old = undefined; S.oldG = null; MC.reset(); W.on = false; W.ped = null; W.day = -9; W.post = null; }
   function buildAll(city) {
     if (!CFG.MILITANTS) return;
     reset();
-    const root = (city && city.root) || CBZ.scene;
+    const root = S.root = (city && city.root) || CBZ.scene;
     MC.sites().forEach(function (site) {
       const c = camp(site); S.camps.push(c);
       const R = { minX: site.x - 40, maxX: site.x + 40, minZ: site.z - 40, maxZ: site.z + 40 };
@@ -487,7 +527,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.95, tick);               // (after garrison.js moved the men)
 
   CBZ.militants = {
-    ORG: ORG, NAME: MC.NAME, camps: S.camps, log: S.log, sees: sees, raise: raise, standDown: standDown, roads: roads, signOf: signOf, onRoad: onRoad, roadPath: roadPath,
+    ORG: ORG, NAME: MC.NAME, camps: S.camps, log: S.log, sees: sees, raise: raise, standDown: standDown, roads: roads, signOf: signOf, onRoad: onRoad, roadPath: roadPath, oldTrack: oldTrack,
     campAt: function (x, z, r) { return S.camps.find(function (c) { return Math.hypot(c.x - x, c.z - z) < (r || 40); }) || null; },
     on: function (fn) { S.fns.push(fn); },
     walker: W, _t: { S: S, CAST: CAST, think: think, tick: tick, buildAll: buildAll, station: station, want: want, part: part, duneBetween: duneBetween, along: along, stand: stand },

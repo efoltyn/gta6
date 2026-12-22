@@ -374,27 +374,34 @@
   function track(site) { const k = site.id + ":" + Math.round(site.x); return tracks[k] || (tracks[k] = trackPath(frameOf(site))); }
   function trackPath(camp) {
     const g = camp.w(0, 15), g1 = camp.w(0, 40), r = camp.road; if (!r) return [g, g1];
-    const C = 7, x0 = Math.min(g1.x, r.x) - 84, z0 = Math.min(g1.z, r.z) - 84, nx = Math.ceil((Math.max(g1.x, r.x) + 84 - x0) / C), nz = Math.ceil((Math.max(g1.z, r.z) + 84 - z0) / C), N = nx * nz;
+    return findPath(g1, r, { lead: g, bar: [{ x: camp.x, z: camp.z, r: 33 }] });            // (round the camp, not through its wall)
+  }
+  /* THE CHEAPEST WAY A TRUCK CAN DRIVE from a to b over the sand. o.bar: circles
+     it may not enter; o.cost(x, z): what a metre there costs besides (1 is a
+     metre more); o.cell, o.pad: the lattice and how far round the two it looks. */
+  function findPath(a0, b0, o) {
+    const C = o.cell || 7, pad = o.pad || 84, bar = o.bar || [], x0 = Math.min(a0.x, b0.x) - pad, z0 = Math.min(a0.z, b0.z) - pad, nx = Math.ceil((Math.max(a0.x, b0.x) + pad - x0) / C), nz = Math.ceil((Math.max(a0.z, b0.z) + pad - z0) / C), N = nx * nz;
     const H = new Float32Array(N).fill(NaN), h = function (i, k) { const q = k * nx + i; if (H[q] !== H[q]) H[q] = ground(x0 + i * C, z0 + k * C); return H[q]; };
+    const X = new Float32Array(N).fill(NaN), extra = function (q, x, z) { if (!o.cost) return 0; if (X[q] !== X[q]) X[q] = o.cost(x, z); return X[q]; };
     const D = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), heap = [], done = new Uint8Array(N);
     const push = function (q, d) { let c = heap.length; heap.push([d, q]); while (c) { const u = (c - 1) >> 1; if (heap[u][0] <= heap[c][0]) break; const t = heap[u]; heap[u] = heap[c]; heap[c] = t; c = u; } };
     const pop = function () { const top = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let c = 0; for (;;) { let m = c; const a = 2 * c + 1, b = a + 1; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === c) break; const t = heap[m]; heap[m] = heap[c]; heap[c] = t; c = m; } } return top; };
-    const at = function (q) { return Math.round((q.z - z0) / C) * nx + Math.round((q.x - x0) / C); }, s = at(g1), e = at(r);
+    const at = function (q) { return Math.round((q.z - z0) / C) * nx + Math.round((q.x - x0) / C); }, s = at(a0), e = at(b0);
     D[s] = 0; push(s, 0);
     while (heap.length) {
       const q = pop()[1]; if (done[q]) continue; done[q] = 1; if (q === e) break;
       const i = q % nx, k = (q / nx) | 0;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
         const ii = i + a, kk = k + b; if ((!a && !b) || ii < 1 || kk < 1 || ii >= nx - 1 || kk >= nz - 1) continue;
-        const x = x0 + ii * C, z = z0 + kk * C; if (Math.hypot(x - camp.x, z - camp.z) < 33) continue;             // (round the camp, not through its wall)
+        const x = x0 + ii * C, z = z0 + kk * C; let shut = false; for (let m = 0; m < bar.length; m++) if (Math.hypot(x - bar[m].x, z - bar[m].z) < bar[m].r) { shut = true; break; } if (shut) continue;
         const L = C * Math.hypot(a, b), up = Math.abs(h(ii, kk) - h(i, k)) / L, lean = Math.abs(h(ii + b, kk - a) - h(ii - b, kk + a)) / (2 * L);
-        const d = D[q] + L * (1 + 60 * up * up + 40 * lean * lean + (up > 0.32 || lean > 0.36 ? 30 : 0)) + 0.4 * Math.max(0, h(ii, kk)), n = kk * nx + ii;
+        const d = D[q] + L * (1 + 60 * up * up + 40 * lean * lean + (up > 0.32 || lean > 0.36 ? 30 : 0) + extra(kk * nx + ii, x, z)) + 0.4 * Math.max(0, h(ii, kk)), n = kk * nx + ii;
         if (d < D[n]) { D[n] = d; from[n] = q; push(n, d); }
       }
     }
-    let P = [{ x: r.x, z: r.z }];
+    let P = [{ x: b0.x, z: b0.z }];
     for (let q = from[e]; q >= 0 && q !== s; q = from[q]) P.push({ x: x0 + (q % nx) * C, z: z0 + ((q / nx) | 0) * C });
-    P.push(g1, g); P.reverse();
+    P.push({ x: a0.x, z: a0.z }); if (o.lead) P.push(o.lead); P.reverse();
     for (let n = 0; n < 3; n++) { const R = [P[0]]; for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1]; R.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 }); } R.push(P[P.length - 1]); P = R; }
     const out = [P[0]]; let need = 5; for (let i = 0; i + 1 < P.length; i++) { const L = Math.hypot(P[i + 1].x - P[i].x, P[i + 1].z - P[i].z); if ((need -= L) <= 0) { out.push(P[i + 1]); need = 5; } } if (out[out.length - 1] !== P[P.length - 1]) out.push(P[P.length - 1]);
     return out;
@@ -402,13 +409,13 @@
   /* THE GROUND AS MEN LEAVE IT: one mesh on the sand, its alpha per vertex. The
      ruts; the earth trodden dark inside the wall, darkest round the fire and in
      the way to the gate; oil under the trucks; the scorch round a burnt wreck. */
-  function soil(camp, P, spots) {
+  function soil(camp, P, spots, faint) {
     const pos = [], col = [], idx = [], rgba = function (hex, a) { col.push(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, a); };
-    for (const old of [0, 1]) for (const s of [-1, 1]) for (let e = 0; e < 3; e++) {             // a rut: dark in the middle, lost at its edges; an older pair wanders beside it
+    for (const old of faint ? [0] : [0, 1]) for (const s of [-1, 1]) for (let e = 0; e < 3; e++) {             // a rut: dark in the middle, lost at its edges; an older pair wanders beside it
       const b0 = pos.length / 3;
       for (let i = 0; i < P.length; i++) {
         const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, o = s * 0.78 + (e - 1) * 0.31 + 0.06 * Math.sin(i * 1.7 + s) + old * (1.6 + 1.5 * Math.sin(i * 0.31)) * Math.min(1, i / 9), x = P[i].x + (b.z - a.z) / L * o, z = P[i].z - (b.x - a.x) / L * o;
-        pos.push(x, drawn(x, z) + 0.045, z); rgba(0x6a502d, e === 1 ? (old ? 0.36 : 0.74) * Math.min(1, (P.length - i) / 5 + 0.3) : 0);
+        pos.push(x, drawn(x, z) + 0.045, z); rgba(0x6a502d, e === 1 ? (faint ? 0.30 + 0.16 * Math.sin(i * 0.23) : old ? 0.36 : 0.74) * Math.min(1, (P.length - i) / 5 + 0.3) : 0);
         if (i && e) { const q = b0 + i, w = P.length; idx.push(q - 1 - w, q - w, q - 1, q - 1, q - w, q); }
       }
     }
@@ -420,13 +427,24 @@
         if (j) { const q = b0 + j * nu + i, w = b0 + j * nu + (i + 1) % nu; idx.push(q - nu, q, w - nu, q, w, w - nu); }
       }
     };
-    blob(camp.x, camp.z, 24, 0x8a6b41, 0.46, false);
+    if (camp) blob(camp.x, camp.z, 24, 0x8a6b41, 0.46, false);
     spots.forEach(function (q) { blob(q[0], q[1], q[2], q[3], q[4], true); });
     const g = new THREE.BufferGeometry(), nrm = new Float32Array(pos.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, matR); m.name = "kites-ground"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.renderOrder = 1;
     return m;
+  }
+
+  /* THE OLD TRACK: from the pumps, round behind the dunes, back to the highway past
+     the last checkpoint. One pair of ruts nobody has driven for years, half blown
+     over, and a leaning post where it leaves the pumps. militants.js finds the way
+     and says why it is worth finding. */
+  function oldTrack(P, parent) {
+    mats(); const g = new THREE.Group(); g.name = "kites-old-track"; g.userData.dynamic = true; const m = soil(null, P, [], true); m.name = "old-track"; g.add(m);
+    const B = CBZ.kerbBake(); B.box(0.1, 1.9, 0.1, WOOD, 0, 0.9, 0, 0, 0, 0.16); B.box(1.25, 0.24, 0.04, 0x8b6c45, 0.32, 1.52, 0.07, 0, 0, 0.12); B.box(0.3, 0.3, 0.035, 0x8b6c45, 0.94, 1.6, 0.07, 0, 0, 0.12 + PI / 4); for (let i = 0; i < 6; i++) B.box(0.09, 0.03, 0.045, 0x4a3422, -0.08 + i * 0.14, 1.49 + i * 0.017, 0.075, 0, 0, 0.12 + (i % 2) * 0.5);
+    const a = P[0], b = P[Math.min(P.length - 1, 6)], f = Math.atan2(b.x - a.x, b.z - a.z), s = new THREE.Mesh(B.geo(), matS); s.position.set(a.x + Math.cos(f) * 2.6, drawn(a.x, a.z), a.z - Math.sin(f) * 2.6); s.rotation.y = f - HP; s.castShadow = true; g.add(s);
+    (parent || (CBZ.city && CBZ.city.root) || CBZ.scene).add(g); return g;
   }
 
   // ---- STAND ONE UP ------------------------------------------------------------
@@ -634,6 +652,6 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(61.3, tick);
 
-  CBZ.militantCamp = { sites: sites, build: build, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, track: track, frameOf: frameOf, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
+  CBZ.militantCamp = { sites: sites, build: build, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, track: track, frameOf: frameOf, findPath: findPath, oldTrack: oldTrack, drawn: drawn, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
     reset: function () { camps.length = 0; } };
 })();
