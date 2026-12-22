@@ -536,6 +536,14 @@
     across(F.z1, F.z1 - d * W, (x) => T1(x) - 0.028, (x) => T1(x) - 0.032, WHITE, [0, 1, 0]);
     across(F.z1 - d * W, F.z1 - d * W, (x) => T1(x) - 0.032, (x) => T1(x) - 0.085, WHITE, [0, 0, -d]);
     if (boot) return;
+    // what the floor is made of: the two chassis legs the nose hangs on, the cross-member under the engine, the anti-roll bar across in front of it
+    { let w = 9, f = -9; sec.forEach((S, i) => { if (Z[i] > lo + 0.05 && Z[i] < hi - 0.05) { w = Math.min(w, S[4][0]); f = Math.max(f, S[5][1]); } });
+      const xi = w - 0.115, za = lo + 0.03, zb = hi - 0.05, zc = clamp(F.axle, lo + 0.2, hi - 0.35);
+      if (xi > 0.18 && zb - za > 0.45) {
+        [1, -1].forEach((s) => K.box("T", 0xc4c4c4, Math.min(s * xi, s * (xi + 0.085)), Math.max(s * xi, s * (xi + 0.085)), f + 0.004, f + 0.075, za, zb, PHONE ? 0 : 0.01));
+        K.box("M", 0x6d7176, -xi, xi, f + 0.004, f + 0.05, zc - 0.07, zc + 0.07, 0);
+        const zr = zc + d * 0.30; if (zr > lo + 0.1 && zr < hi - 0.12) K.cyl("M", 0x74787d, [-xi - 0.04, f + 0.095, zr], [xi + 0.04, f + 0.095, zr], 0.013, 0.013, PHONE ? 5 : 8, 0);
+      } }
     // strut towers on the wheel wells: a domed top, its bolts
     const zt = clamp(F.axle, lo + 0.12, hi - 0.3), sy = F.shelf(zt);
     if (sy > 0) [1, -1].forEach(function (s) {
@@ -1113,7 +1121,8 @@
     for (const m of list) {
       const src = m.geometry._carLodSrc || m.geometry, rec = recOf(m), ud = m.userData;
       _rel.multiplyMatrices(_inv, m.matrixWorld);
-      if (ud.goreDecal || ud.decal) { m.getWorldPosition(_v).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
+      // (a bullet hole or a splash is laid on the panel's triangles: its place is its shape's middle, not its origin)
+      if (ud.goreDecal || ud.decal) { const S = src.boundingSphere || (src.computeBoundingSphere(), src.boundingSphere); _v.copy(S.center).applyMatrix4(m.matrixWorld).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
       if (!src.boundingBox) src.computeBoundingBox();
       _box.copy(src.boundingBox).applyMatrix4(_rel);
       if (_box.max.z < F.zMin || _box.min.z > F.zMax || _box.max.y < F.q.rim(F.z1) - 0.1) continue;
@@ -1331,12 +1340,12 @@
   function leak(car, dt, near) {
     const L = car._engLeak || (car._engLeak = { t: 0, water: 1, pool: null, oil: 0 });
     const k = kindOf(car); if (!k || car._husk) return;
-    const hp = hpOf(car); if (hp >= 85) { L.water = 1; L.pool = null; return; }
+    const hp = hpOf(car), P = car._parts, W = car._fluid; if (hp >= 85 && !(P && P.cool)) { L.water = 1; L.pool = null; return; }
     const F = frameFor(car, "front"), root = rootOf(car); if (!F || !root || !near) return;
     const slow = Math.abs(car.v || 0) < 1.2;
     L.t -= dt; if (L.t > 0) { if (L.pool && slow && L.pool.r < L.pool.max * 0.995) grow(L.pool, dt); return; }
     if (L.water <= 0) { L.t = 1; return; }
-    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); L.water -= 0.0032;                       // about two minutes of water
+    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); if (W && P && P.cool) L.water = W.water / 7; else L.water -= 0.0032;   // a holed one is counted by city/carfluids.js, which cooks the engine when it is gone; else about two minutes
     _at.set((hash(L.water, 1, 2) - 0.5) * 0.5, F.top(0, F.z1) - 0.02, F.z1 - F.dir * 0.10);
     root.updateWorldMatrix(true, false); root.localToWorld(_at);
     if (CBZ.cityCrashSmoke) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
@@ -1344,7 +1353,7 @@
     // the drip: under the crack, always the same one while the car stands
     _at.set(0.05, 0, F.z1 - F.dir * 0.14); root.localToWorld(_at);
     if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) L.pool = newPool(_at.x, _at.z, car.pos.y);
-    if (hp <= 60 && k !== "ev" && CBZ.fuelHazards && L.oil < 1) { L.oil = 1; const e = CBZ.carEngine(car); try { CBZ.fuelHazards.spawnOilPuddle(e.at.x, e.at.z, { y: car.pos.y, radius: 0.6, startR: 0.2 }); } catch (err) {} }
+    if (hp <= 60 && k !== "ev" && CBZ.carFluids && CBZ.crashPhys && L.oil < 1) { L.oil = 1; const Q = CBZ.crashPhys.partsOf(car); Q.oil = Math.max(Q.oil, 0.25); CBZ.carFluids.add(car); }     // a block as torn as that loses its oil
   }
   function groundY(x, z, ref) {
     const A = CBZ.city && CBZ.city.arena; let g = NaN;

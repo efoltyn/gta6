@@ -115,7 +115,7 @@ CBZ.lab.kit("car-enter-drive", {
         M.odo += step; M.last.x = car.pos.x; M.last.z = car.pos.z;
         const v = Math.hypot(car.vx || 0, car.vz || 0);
         if (v > M.maxV) M.maxV = v;
-        if (car._wallCD > 0.29) M.walls++;
+        if (car._crash && (car._crash.n || 0) > (M.wallN || 0)) { M.walls++; M.wallN = car._crash.n; }
         // THE ROUTE: hold the street's centre line; where the street ahead is
         // blocked (a junction's signal post, the sea, a parked car), turn onto
         // whichever cross street (or back the way it came) is clearest
