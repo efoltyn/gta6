@@ -2104,6 +2104,7 @@
         // Clearing it here — not just on the paths that reach the FSM — is what
         // makes the hand-back total.
         if (p.dead || p._parked || p.inCar || p.ko > 0 || p.enterT > 0 || p._npcAttached) { p._bumHunt = false; continue; }
+        if (p.controlled) { p._bumHunt = false; continue; }        // another system is walking him (city/nightstreet.js): not two at once
         const killer = !!p._killer;
         if (!killer && (!p.vagrant || !isHunterBum(p))) continue;
         if (p.cuffed || p.surrender || p.rage) { p._bumHunt = false; continue; }
@@ -4464,6 +4465,7 @@
       if (!down && CBZ.propWake) { try { CBZ.propWake(tgt); } catch (e) {} }
     } else if (tgt.char && tgt.char.sitting) leaveSit(tgt);   // a struck desk worker is off the seat NOW (C3 interrupt)
     if (down) { tgt.rage = null; return; }
+    if (CBZ.cityBrain && CBZ.cityBrain.blow) CBZ.cityBrain.blow(att, tgt);      // (two people are at it here: the street gathers round, brain_city.js)
     tgt.alarmed = Math.max(tgt.alarmed || 0, 6); tgt.fear = Math.min(10, (tgt.fear || 0) + 2);
     tgt.mem = att;                                     // who did it: the threat the brain reads
     const dare = CBZ.citySizeUpHit ? CBZ.citySizeUpHit(tgt, att) : true;
@@ -4506,7 +4508,7 @@
       _plHit.blocked = !!(res && res.blocked);
       _plHit.heavy = !!(res && res.heavy);
       _plHit.cal = att.swat ? 1.1 : 0.9;
-      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : att._stormer ? (melee ? "beaten to death by the crowd" : "shot by the crowd") : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
       if (melee && res && (CBZ.player.dead || (CBZ.vitals && CBZ.vitals.cuffable(CBZ.player)))) res.reaction = "none";
       if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
       return;
@@ -4639,9 +4641,10 @@
      frame, with what is in his hand (struck(), then this tick), before his own
      post has had a word in it: one shove at the gate, one man shot dead. The
      state's people keep their fingers off the trigger for a member of a crowd
-     who carries nothing, unless they were ordered to (city/orders.js) or he is
-     one of those who broke in: they have their hands for him. */
-  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormer && !att._order && stateMan(att)); }
+     who carries nothing, unless they were ordered to (city/orders.js), or he is
+     inside the house, or they are being beaten to death: they have their hands
+     for him. */
+  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormIn && !att._order && stateMan(att) && !(tgt._stormer && att.hp < (att.maxHp || 100) * 0.4)); }
   function mateInLane(att, tgt, d) {
     const st = stateMan(att);
     if (!(d > 1.4) || !(st || att.gang || att.faction)) return 0;
@@ -4802,6 +4805,8 @@
     // suppressed itself via attackCD; this covers cuffed/escorted/in_vehicle.
     if (att.attackCD > 0 || !tgt || tgt.dead || att.restraint) return;
     if (colleagues(att, tgt)) { if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
+    // your hands are up: whoever carries the state's gun keeps it on you, silent (city/wayout.js)
+    if (tgt.isPlayer && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
     const dh = Math.hypot(dx, dz);                        // horizontal gap
     // A RIFLE'S RANGE IS THE RIFLE'S. The old flat 26 was the same for a
@@ -4866,7 +4871,10 @@
       // made BEFORE the round is drawn so the round you see does what it did:
       // it stops in the target, or it goes past and lands behind (gunfx.js).
       const d3 = Math.hypot(dh, to.y - from.y);
-      const hit = shot ? (rng() < shot.hit) : (rng() < Math.max(0.15, 0.8 - d3 * 0.03));
+      let hit = shot ? (rng() < shot.hit) : (rng() < Math.max(0.15, 0.8 - d3 * 0.03));
+      // (one count for everybody who is after you for your stars: a guard or a man of
+      // the state's is not a third gun on top of the police's two. city/police.js)
+      if (hit && tgt.isPlayer && CBZ.cityFireTurn && (att.kind === "security" || stateMan(att))) hit = CBZ.cityFireTurn(att);
       if (CBZ.tracer) CBZ.tracer(from, to, { muzzleScale: 1.0, hit: hit, shooter: att, weapon: att.weapon, targetActor: tgt.isPlayer ? CBZ.player : tgt });
       else if (CBZ.muzzleFlash) CBZ.muzzleFlash(from, {});
       // the shot SPEAKS its gun (AK bark vs pistol crack) and muffles with distance
@@ -5200,6 +5208,19 @@
   // nearest lot of a kind (park/plaza/landmark proxy) — cheap bounded scan. Parks
   // double as plazas (buskers draw crowds, tourists photograph, people sit). A
   // "landmark" is just a notable lot: a park, or a tall tower the tourist gawks at.
+  // a shop door within a few minutes' shuffle: one of those inside 110 m by `roll` (0..1), else the nearest within 300 m
+  const _shopNear = [];
+  function shopNear(lots, x, z, roll) {
+    _shopNear.length = 0; if (!lots) return null;
+    let best = null, bd = 300 * 300;
+    for (let i = 0; i < lots.length; i++) {
+      const l = lots[i], b = l && l.building, d = b && b.door; if (!l || (l.cx == null && !d)) continue;
+      const dx = (l.cx != null ? l.cx : d.x) - x, dz = (l.cx != null ? l.cz : d.z) - z, d2 = dx * dx + dz * dz;
+      if (d2 < 110 * 110) _shopNear.push(l);
+      if (d2 < bd) { bd = d2; best = l; }
+    }
+    return _shopNear.length ? _shopNear[Math.min(_shopNear.length - 1, (roll * _shopNear.length) | 0)] : best;
+  }
   function nearestLotKind(A, x, z, kinds, maxd) {
     const lots = A.lots || A.shopLots; if (!lots) return null;
     let best = null, bd = (maxd || 60) * (maxd || 60);
@@ -5459,8 +5480,10 @@
           }
         }
         // lingers near a busy spot (a shop door / plaza) and begs — barely moves.
-        const spot = nearestLotKind(A, ped.pos.x, ped.pos.z, ["park"], 50)
-          || (A.shopLots && A.shopLots.length ? A.shopLots[(rng() * A.shopLots.length) | 0] : null);
+        // Near where he lives (his camp's people, city/trolley.js) or stands: any shop of the whole world was
+        // his to pick, so a man from one end of a town set off on foot for a shop kilometres away, and his camp stood empty
+        const home = ped._campFolk || ped.pos;
+        const spot = nearestLotKind(A, home.x, home.z, ["park"], 50) || shopNear(A.shopLots, home.x, home.z, rng());
         if (spot && spot.demolished) return null;    // don't beg at a rubble pile
         if (spot) {
           const sx = spot.cx != null ? spot.cx : spot.building.door.x, sz = spot.cz != null ? spot.cz : spot.building.door.z;
@@ -5953,7 +5976,7 @@
   function tickViolentWindup(ped, dt) {
     if (!ped._windup) return false;
     const P = CBZ.player;
-    if (P.dead || !ped.target) { ped._windup = null; ped.poseAimBack = false; return false; }
+    if (P.dead || !ped.target || youAreTheVictim()) { ped._windup = null; ped.poseAimBack = false; return false; }
     // you drew while he was squaring up to beat you: fists do not walk at a gun
     if (ped._windup === "beat" && !(ped.armed || ped._holster) && CBZ.cityHasGun && CBZ.cityHasGun()) {
       ped._windup = null; ped.poseAimBack = false; ped.reactCD = 8;
@@ -5978,9 +6001,30 @@
   }
 
   // returns true if a reaction was chosen (think() should return immediately).
+  /* WHO IS DOING IT TO WHOM. A man being robbed, beaten or lying knocked out in
+     the street is not somebody to pick a quarrel with, sell to, or shoot: what a
+     bystander does about it is a witness's answer to the men doing it
+     (city/nightstreet.js names them to cityTagWitnesses). A passer-by with a
+     rifle opened fire on the VICTIM of a mugging: the verbs below read the
+     player's distance and nothing about his situation. Asked by everybody near
+     you, so the answer is kept for a quarter of a second. */
+  let _vicT = -1e9, _vic = false;
+  function youAreTheVictim() {
+    const t = CBZ.now || 0;
+    if (t - _vicT < 250 && t >= _vicT) return _vic;
+    _vicT = t;
+    const k = CBZ.nightStreet && CBZ.nightStreet.pack ? CBZ.nightStreet.pack() : null, V = CBZ.vitals, st = V && V.state ? V.state(CBZ.player) : "ok";
+    _vic = !!(k && (k.state === "scene" || k.state === "beat" || k.state === "take")) || st === "ko" || st === "down";
+    return _vic;
+  }
+  CBZ.cityYouAreTheVictim = youAreTheVictim;
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
-    if (P.dead) { ped.approach = null; return false; }
+    if (P.dead || youAreTheVictim()) { ped.approach = null; return false; }
+    // The street's own ideas (a beating, a lifted wallet, "You hiring?") are for the street. One of a crowd is there for something else, and nobody asks a
+    // man for work whom others have by the arms. (Page, storm7: put out of office alive, and beaten to death a quarter of a minute later by a woman of the
+    // crowd who had taken him for a passer-by; and "I can drive. I can keep quiet." on his own doorstep.) Whoever he hits still hits back: struck().
+    if (ped._mob || ped._stormer || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._windup = null; return false; }
     // a reaction "intent" already in flight: an approacher walking up to you.
     // (runs even on cooldown — the cooldown only gates picking a NEW intent.)
     if (ped.approach) {
@@ -6126,7 +6170,10 @@
 
     // KILL: armed/violent ped with a reason — provoked gang, a hot armed threat
     // in their space, pure aggression, or a personal grudge — opens fire/charges.
-    if (ped.aggr >= (B.violent || 0.85) && dpl < 12 && (prov > 0.2 || (hot && playerArmed) || ped.armed || grudge2 > 50)) {
+    // ("with a reason" is the rule; `ped.armed` used to be one by itself, so any
+    // violent stranger who happened to carry a gun opened fire on you for being
+    // within twelve metres. Carrying it is how he does it, not why.)
+    if (ped.aggr >= (B.violent || 0.85) && dpl < 12 && (prov > 0.2 || (hot && playerArmed) || grudge2 > 50 || (ped.armed && (playerArmed || grudge2 > 20 || host >= 1)))) {
       let s = 0.22 + ped.aggr * 0.5 + prov * 0.5 + grudge2 / 140 + (hot && playerArmed ? 0.2 : 0) + (ped.armed ? 0.12 : 0);
       s -= fear2 / 200;                              // even a killer hesitates if truly scared of you
       cand.push(["kill", Math.max(0, s) * (0.85 + rng() * 0.3)]);
@@ -6393,7 +6440,12 @@
     const ddx = ped.pos.x - px, ddz = ped.pos.z - pz, dpl = Math.hypot(ddx, ddz);
     const playerArmed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     const playerThreat = !P.dead && (((g.wanted | 0) >= 1 && playerArmed &&
-      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) || P._fighting > 0);   // armed in his own uniform: one of his
+      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) ||
+      // YOUR FISTS ARE FOR THE MAN YOU ARE HITTING. A punch at somebody was a threat to
+      // everybody within fourteen metres: four ran from it, the rest ran because they
+      // saw those run, and the bold ones took a swing at you for it. With something in
+      // your hand it still is; bare fists frighten who stands right beside you.
+      (P._fighting > 0 && (g.cityMeleeWeapon || playerArmed || dpl < 2) && !youAreTheVictim()));   // (hitting back at men who are robbing you frightens nobody)   // armed in his own uniform: one of his
     const bnd = band(ped.aggr);
     if (ped.reactCD > 0) ped.reactCD -= dt;
 
@@ -6813,6 +6865,9 @@
     }
     if (ped._notedT > 0) ped._notedT -= dt;
 
+    // somebody with nothing on puts his back to a wall for a while
+    if (ped._lean ? tickLean(ped) : (active && dpl < 60 && startLean(ped))) return;
+
     // social: idle peds near each other pause to chat
     if (ped.chatT <= 0 && rng() < 0.04) {
       const mate = nearestActor(ped, 3.2, _naIdleCivilian);
@@ -6865,7 +6920,7 @@
   function fleeing(ped) {
     if (ped.state !== "flee") return false;
     const t = ped.target, far = !!(ped.path && ped.path.length) || (t && Math.hypot(t.x - ped.pos.x, t.z - ped.pos.z) > 1.2);
-    const scared = (ped.panic || 0) > 0.4;
+    const scared = (ped.panic || 0) > 0.25;               // (it takes 0.6 and more to set him off: he must not stop where he would start again)
     if (far) return scared || (ped._fleeTill || 0) > (CBZ.now || 0);
     // he got where he was running to. Still terrified: another leg of it.
     if (!scared || ped._panicSrcX === undefined) return false;
@@ -6918,6 +6973,66 @@
     // cooldown AND a small chance, on top of the hard city-wide gap in scream(),
     // so it only PUNCTUATES the worst moments instead of every startled bolt.
     if (ped.fear >= 8 && (ped._screamT || 0) <= 0) { ped._screamT = 18 + rng() * 14; if (rng() < 0.12) scream(); }
+  }
+
+  /* ---- WAITING WITH ONE'S BACK TO A WALL ------------------------------------
+     Everybody on the street who stopped stood in the open like a post. One in six
+     (and it is always the same ones) goes to a wall that is near when he has
+     nothing on, turns round, lets his back down on it with his arms folded or his
+     hands in his pockets, stays a while and walks on. Anything that happens
+     outranks it: think() only gets here when nothing has. The body is
+     entities/character.js leanBack. */
+  const _lnHit = {}, _lnO = { filter: function (c) { return !c._street && !c._bd && !c.door && !c.car && !c.ent; } }, LEAN_D = 0.36, LEAN_BACK = 0.13, LEAN_H = 1.3;
+  function leanSpot(ped) {
+    if (!CBZ.rayColliders) return null;
+    const x = ped.pos.x, y = ped.pos.y || 0, z = ped.pos.z;
+    for (let i = 0; i < 4; i++) {
+      const dx = i === 0 ? 1 : i === 1 ? -1 : 0, dz = i === 2 ? 1 : i === 3 ? -1 : 0;      // (the city's walls run along x and z)
+      const c = CBZ.rayColliders(x, y + LEAN_H, z, dx, 0, dz, 4.5, _lnHit, _lnO); if (!c) continue;
+      const t = _lnHit.t; if (t < 0.4 || !(Math.abs(_lnHit.nx) > 0.98 || Math.abs(_lnHit.nz) > 0.98)) continue;
+      // flat and whole where his back and his seat go: the same wall a shoulder to each side, and low down
+      let flat = true;
+      for (let s = -1; s <= 1 && flat; s += 2) for (let h = 0; h < 2 && flat; h++) { const q = CBZ.rayColliders(x + dz * 0.32 * s, y + (h ? LEAN_H : 0.6), z + dx * 0.32 * s, dx, 0, dz, 5, _lnHit, _lnO); flat = !!q && Math.abs(_lnHit.t - t) < 0.04; }
+      if (!flat) continue;
+      const sx = x + dx * (t - LEAN_D), sz = z + dz * (t - LEAN_D);
+      // not in anybody's doorway, and not on top of somebody
+      let free = true; const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(sx, sz, 1.7, _doorNear) : null;
+      if (near) for (let k = 0; k < near.length && free; k++) if (near[k]._street || near[k]._bd) free = false;
+      if (free && nearestActor(ped, 6, function (o) { return Math.hypot(o.pos.x - sx, o.pos.z - sz) < 1.1; })) free = false;
+      if (free) return { x: sx, z: sz, nx: -dx, nz: -dz };
+    }
+    return null;
+  }
+  function startLean(ped) {
+    const now = CBZ.now || 0;
+    if (ped._leanNext == null) ped._leanNext = now + roleHash(ped, 0x1EA5) * 40000;      // (not everybody at once)
+    if (now < ped._leanNext) return false;
+    ped._leanNext = now + 25000 + roleHash(ped, 0x1EA6) * 60000;
+    if (roleHash(ped, 0x1EA4) > 0.17 || ped._role === "jogger" || ped.child || ped.staffPost || ped.guard || ped.companion || ped.partner || ped.controlled || ped.moveOrder || !ped.char || !ped.char.model) return false;
+    const s = leanSpot(ped); if (!s) return false;
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.55 ? "foldarms" : "tellPockets" };
+    return true;
+  }
+  function endLean(ped) { const L = ped._lean; ped._lean = null; if (ped.moveOrder && ped.moveOrder._ln) ped.moveOrder = null; if (L && ped.char && ped.char.pose === L.pose) ped.char.pose = null; }
+  function tickLean(ped) {
+    const L = ped._lean, now = CBZ.now || 0, d = Math.hypot(ped.pos.x - L.x, ped.pos.z - L.z); L.at = now;
+    if (now - L.t > (L.ph === 2 ? L.secs * 1000 : 7000) || (L.ph > 0 && d > 0.45)) { endLean(ped); ped.state = "walk"; return false; }
+    ped.path = null; ped.finalGoal = null; ped.pause = 0.3; if (!ped._cr) { ped._cr = LEAN_D - 0.02; ped._crT = now; }
+    if (L.ph === 0) {
+      let o = ped.moveOrder; if (!o || !o._ln) o = ped.moveOrder = { _ln: true, x: 0, z: 0, speed: 0, stop: 0.1, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: 0 };
+      o.x = L.x; o.z = L.z; o.speed = (ped.baseSpeed || 1.4) * 0.85; o.t = now; ped.state = "walk";
+      if (d < 0.16 || (d < 0.4 && now - L.t > 5000)) { L.ph = 1; L.t = now; ped.moveOrder = null; ped.state = "idle"; }
+      return true;
+    }
+    ped.speed = 0; ped.state = "idle"; ped.target.set(ped.pos.x, 0, ped.pos.z);
+    const yaw = Math.atan2(L.nx, L.nz); faceYaw(ped, yaw, 0.8);
+    const off = Math.abs(((yaw - ped.group.rotation.y + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI);
+    if (L.ph === 1) { if (off < 0.12) { L.ph = 2; L.t = now; } return true; }
+    // how far back: until his shoulders are on it
+    const gap = Math.max(0, (ped.pos.x - L.x) * L.nx + (ped.pos.z - L.z) * L.nz + LEAN_D - LEAN_BACK), k = ped.char.group.scale.y || 1;
+    ped.char.leanTilt = Math.asin(Math.min(0.26, gap / (LEAN_H * k))); ped.char.leanAt = now;
+    if (!ped.char.pose) ped.char._lnPose = ped.char.pose = L.pose;
+    return true;
   }
 
   // FLEE along a CLEAR path: sample several headings biased away from the threat
@@ -7192,6 +7307,14 @@
     if (!ped || !ped.pos || ped.dead || ped.ko > 0 || ped.controlled || ped.vendor || ped.inCar) return false;
     const sx = ctx.sx, sz = ctx.sz;
     const by = vActor(ctx.by);
+    // WHOEVER IS AT WORK STAYS AT HIS PLACE (keepers.js has his fear, staffThink
+    // stands him back up): sent off, he took one step and was put back, over and over
+    // whoever stands and watches a fight has made up his mind about it: only something worse moves him
+    if (ped._cbResp === "watch" && how !== "watch" && CBZ.cityBrain && CBZ.cityBrain.unwatch) {
+      if (how === "glance" || how === "walkOff" || how === "hurry" || how === "backOff" || how === "ignore") return true;
+      CBZ.cityBrain.unwatch(ped);
+    }
+    if (ped.staffPost && !ped._keepFree) how = how === "walkOff" || how === "hurry" || how === "backOff" || how === "watch" ? "glance" : how === "sprint" ? "cower" : how;
     switch (how) {
       case "ignore": return true;
       case "glance": {
@@ -7201,6 +7324,10 @@
         f.x = sx; f.z = sz; ped._faceAt = f;
         ped._faceT = Math.max(ped._faceT || 0, 0.55 + roleHash(ped, 0x61A7) * 0.6);
         return true;
+      }
+      case "watch": {
+        if (ped.state === "flee" || ped.state === "fight" || ped.surrender) return false;
+        return !!(CBZ.cityBrain && CBZ.cityBrain.watch && CBZ.cityBrain.watch(ped, sx, sz, by, ctx.victim)) || cityPerform(ped, "glance", ctx);
       }
       case "walkOff": vAway(ped, sx, sz, 6, 7); vHurry(ped, 1.3, 4); return true;
       case "hurry": vAway(ped, sx, sz, 12, 5); vHurry(ped, 1.7, 5); ped.fear = Math.min(10, (ped.fear || 0) + 1.5); return true;
@@ -7711,6 +7838,15 @@
     vffX: 0, vffZ: 0, nbrs: null, nbrN: 0, radius: 0.32, lod: 0,
   };
 
+  // how wide he is to a wall: his own half metre, but one who leans on it is close to it (and is not shot out of it when he goes)
+  function bodyR(ped) {
+    if (!ped._cr) return PED_R;
+    const now = CBZ.now || 0, dt = Math.min(0.1, Math.max(0, (now - (ped._crT || now)) / 1000)); ped._crT = now;
+    if (ped._lean && now - (ped._lean.at || 0) > 700) endLean(ped);       // (something else has him: he has left the wall)
+    ped._cr = ped._lean ? LEAN_D - 0.02 : ped._cr + dt * 0.5;
+    if (ped._cr >= PED_R) { ped._cr = 0; return PED_R; }
+    return ped._cr;
+  }
   function move(ped, dt, animate, lod) {
     if (lod == null) lod = animate ? 0 : 2;
     // physics.js owns the short vault/mantle trajectory once this pedestrian
@@ -7745,7 +7881,7 @@
         standStill(ped, dt, !ped.vendor);
         ped.speed = 0; ped.pause = Math.max(ped.pause, 0.3);
         if (animate) animChar(ped.char, ped._mv ? ped._mv.gs : 0, dt);
-        if (!ped.vendor) { if (CBZ.collide) CBZ.collide(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7); settleFeet(ped, dt); }
+        if (!ped.vendor) { if (CBZ.collide) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7); settleFeet(ped, dt); }
         return;
       }
     }
@@ -8194,10 +8330,15 @@
       // slot alternate frame to frame: the walker's "left-right" glance,
       // the largest class of yaw flips in the npc-intent trace). The goal
       // swinging away from the held direction still re-asks at once.
-      if (!(ped._probeT > 0) || psx * hx + psz * hz < 0.3) {
+      if (!(ped._probeT > 0) || ((psx || psz) && psx * hx + psz * hz < 0.3)) {
         ped._probeT = lod === 0 ? 0.14 : 0.25 + (ped.slice & 3) * 0.05;
-        const out = CBZ.cityNav.contextSteer(ped.pos.x, ped.pos.z, hx, hz, null, 0, psx, psz, _ctxOut, 1, ped.pos.y || 0);
-        if (out && (out.x || out.z)) { ped._prevSteerX = out.x; ped._prevSteerZ = out.z; }
+        // (the last metres to a place by a wall are walked straight: citynav.js lastLeg)
+        const leg = CBZ.cityNav.lastLeg ? CBZ.cityNav.lastLeg(ped.pos.x, ped.pos.y || 0, ped.pos.z, hx, hz, dist, psx, psz) : 0;
+        if (leg) { ped._prevSteerX = 0; ped._prevSteerZ = 0; }
+        if (leg !== 1) {
+          const out = CBZ.cityNav.contextSteer(ped.pos.x, ped.pos.z, hx, hz, null, 0, leg ? 0 : psx, leg ? 0 : psz, _ctxOut, 1, ped.pos.y || 0);
+          if (out && (out.x || out.z)) { ped._prevSteerX = out.x; ped._prevSteerZ = out.z; }
+        }
       }
       if (ped._prevSteerX || ped._prevSteerZ) {
         // the steered heading, at the goal's own distance (the arrival profile stays honest)
@@ -8278,11 +8419,11 @@
     // solve, up to four passes — the old 3x loop here predates that), then
     // the city bounds; a bounds clamp that moved him is cleared once more.
     if (CBZ.bodyNet) CBZ.bodyNet.settle(ped);
-    if (CBZ.collide) CBZ.collide(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
+    if (CBZ.collide) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
     if (pedArena()) {
       const bx = ped.pos.x, bz = ped.pos.z;
       pedArena().clampToCity(ped.pos, PED_R);
-      if (CBZ.collide && (Math.abs(ped.pos.x - bx) > 0.002 || Math.abs(ped.pos.z - bz) > 0.002)) CBZ.collide(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
+      if (CBZ.collide && (Math.abs(ped.pos.x - bx) > 0.002 || Math.abs(ped.pos.z - bz) > 0.002)) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
     }
     settleFeet(ped, dt);
     /* STUCK: the motor was carrying real speed and the walls ate most of it.

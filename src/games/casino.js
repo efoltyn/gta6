@@ -1047,12 +1047,19 @@
     const L = function (dep, lat) { return { x: ix * dep + tx * lat, z: iz * dep + tz * lat }; };
     const yawTo = function (dDep, dLat) { return Math.atan2(ix * dDep + tx * dLat, iz * dDep + tz * dLat); };
     const YAW_T = yawTo(-1, 0);                 // a table: players on the door side, dealer toward the back
-    // HARNESS TRAP: the shell's obstacles (stair core, lift shaft) are only
-    // known through bld.clearFloorPoint; a shell without it gets this layout
-    // unchecked, and the pit and the island assume a hall at least ~21 m across.
+    // HARNESS TRAP: the shell's obstacles (stair core, a lift already built)
+    // are only known through bld.clearFloorPoint; a shell without it gets this
+    // layout unchecked, and the pit and the island assume a hall at least ~21 m
+    // across. The lift goes up after this floor is laid, so its picked place is
+    // asked for by name (a slot machine stood in the car at every storey).
+    const liftR = bld && CBZ.cityLiftRect ? CBZ.cityLiftRect(bld) : null;
     const clear = function (dep, lat, r) {      // the shell's own obstacles (stair core, lift)
-      if (!bld || typeof bld.clearFloorPoint !== "function") return true;
       const p = L(dep, lat);
+      if (liftR) {
+        const lx = p.x + O.x - (bld.ox != null ? bld.ox : O.x), lz = p.z + O.z - (bld.oz != null ? bld.oz : O.z), m = 0.4;
+        if (lx > liftR.x0 - m && lx < liftR.x1 + m && lz > liftR.z0 - m && lz < liftR.z1 + m) return false;
+      }
+      if (!bld || typeof bld.clearFloorPoint !== "function") return true;
       try { return !!bld.clearFloorPoint(p.x + O.x - (bld.ox != null ? bld.ox : O.x), p.z + O.z - (bld.oz != null ? bld.oz : O.z), r || 0.05); } catch (e) { return true; }
     };
     const rectClear = function (d0, d1, l0, l1) {
@@ -1216,8 +1223,13 @@
     const reelMat = new THREE.MeshLambertMaterial({ map: stripTex });
     const slotYawIn = function (side) { return yawTo(0, -side); };    // a wall machine faces away from its wall
     const wallLat = function (side) { return side * (HL - 0.45); };
+    // (where it always stood, else the first run of that wall past the bar that is clear)
     let reelDep = 2.2;
-    if (!rectClear(1.9, 4.6, barSide * (HL - 1.4), barSide * (HL - 0.1))) reelDep = -3.9;
+    const reelFits = function (at) { return rectClear(at - 0.3, at + 2.4, barSide * (HL - 1.4), barSide * (HL - 0.1)); };
+    if (!reelFits(2.2)) {
+      reelDep = -3.9;
+      for (let at = -HD + 2.4 + Math.min(7.0, HD - 3.5); at + 2.4 < HD - 4.6; at += 0.3) if (reelFits(at)) { reelDep = at; break; }
+    }
     for (let i = 0; i < 4; i++) {
       const p = L(reelDep + i * 0.66, wallLat(barSide)), yaw = slotYawIn(barSide);
       if (k && FX) {

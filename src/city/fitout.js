@@ -999,13 +999,15 @@
         if (!o.noCasing && g1 - g0 > 0.5) {
           const ch = g.h || 2.1, cc = o.casing == null ? 0xf2efe8 : o.casing;
           if (axis === "x") {
-            box(g0 - 0.03, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
-            box(g1 + 0.03, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
-            box((g0 + g1) / 2, y0 + ch + 0.03, at, g1 - g0 + 0.12, 0.06, t + 0.04, cc);
+            // (1 cm into the opening on three sides: ending where the wall ends, the
+            // paint and the plaster lay in one plane in every doorway of the city)
+            box(g0 - 0.02, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
+            box(g1 + 0.02, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
+            box((g0 + g1) / 2, y0 + ch + 0.02, at, g1 - g0 + 0.1, 0.06, t + 0.04, cc);
           } else {
-            box(at, y0 + ch / 2, g0 - 0.03, t + 0.04, ch, 0.06, cc);
-            box(at, y0 + ch / 2, g1 + 0.03, t + 0.04, ch, 0.06, cc);
-            box(at, y0 + ch + 0.03, (g0 + g1) / 2, t + 0.04, 0.06, g1 - g0 + 0.12, cc);
+            box(at, y0 + ch / 2, g0 - 0.02, t + 0.04, ch, 0.06, cc);
+            box(at, y0 + ch / 2, g1 + 0.02, t + 0.04, ch, 0.06, cc);
+            box(at, y0 + ch + 0.02, (g0 + g1) / 2, t + 0.04, 0.06, g1 - g0 + 0.1, cc);
           }
         }
         // THE DOOR ITSELF, standing open against the room (g.leaf = {hinge:
@@ -1580,6 +1582,8 @@
     if (!list.length || !CBZ.cityStaffPost || CFG.INTERIOR_LIFE_V1 === false) return;
     if (!PEOPLE.opened) { PEOPLE.opened = true; if (CBZ.cityStaffVenue) CBZ.cityStaffVenue("fitout", { stations: 0, note: "people at home and at work" }); }
     const wx = site.wx != null ? site.wx : (site.b.ox || 0), wz = site.wz != null ? site.wz : (site.b.oz || 0);
+    // (a building on a crooked street is turned about its middle after it is drawn: so are the people in it)
+    const turn = +site.b.frameYaw || 0, tc = Math.cos(turn), ts = Math.sin(turn);
     for (let i = 0; i < list.length; i++) {
       if (PEOPLE.live >= PEOPLE_MAX) break;
       const sp = list[i];
@@ -1588,7 +1592,7 @@
       rec.posted = (rec.posted | 0) + 1;
       CBZ.cityStaffPost({
         venue: "fitout", id: "fit:" + site.key + ":" + k + ":" + i + ":" + (++PEOPLE.serial),
-        x: wx + sp.x, z: wz + sp.z, face: sp.face || 0, job: sp.job || null,
+        x: wx + sp.x * tc + sp.z * ts, z: wz - sp.x * ts + sp.z * tc, face: (sp.face || 0) + turn, job: sp.job || null,
         seat: sp.seat || null, bed: sp.bed || null, pose: sp.pose || null,
         opts: Object.assign({ floorY: floorTopOf(site.b, k) }, sp.opts || {}),
         near: 34, far: 48,

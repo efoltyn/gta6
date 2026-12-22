@@ -17,6 +17,7 @@
      CBZ.cityNav.nearestExit(x, z, awayX, awayZ)           -> {x,z,nx,nz} | null
      CBZ.cityNav.routeTo(fromX, fromZ, goalX, goalZ, out)  -> out (waypoints)
      CBZ.cityNav.contextSteer(px,pz, gdx,gdz, _,_, px0,pz0, out) -> out
+     CBZ.cityNav.lastLeg(x,y,z, hx,hz, dist, px0,pz0) -> 0|1|2 (ask it before contextSteer)
        (the two middle arguments were a neighbour buffer; neighbours are
        CBZ.moves' predictive avoidance now, and they are ignored)
 
@@ -519,6 +520,24 @@
      radius of clearance, so they pass a small scale here and keep only the
      neighbour half of the kernel. Nothing else passes anything: omit it and
      the behaviour is byte-identical to what shipped. */
+  /* THE LAST METRES STRAIGHT, AND ROUND WHEN THE GOAL IS BEHIND HIM (frontier's
+     find, for officers: tools/officer-walk-check.mjs; the street's own people had it
+     worse: tools/walker-arrive-check.mjs). The kernel below keeps a body two metres
+     off every wall, and a shop window, a bench, a cash machine is nearer to one than
+     that: of two hundred walks to such places not one arrived. And it keeps a way
+     once chosen (rightly: two equal ways round a house), so with the goal behind his
+     back he walked on for ever. Both only where nothing stands between.
+       (hx, hz) unit way to the goal, gd how far, (px0, pz0) the way he holds
+       -> 0 ask the kernel | 1 walk straight at it | 2 ask it, but forget the way held */
+  // (a street door that is shut still opens for whoever walks at it: no wall, unless it is locked to him)
+  const opens = function (c) { return !!(c._street && !c._street._ownerLock); };
+  const _llHit = {}, _llOpts = { any: true, filter: function (c) { return !opens(c); } };
+  CBZ.cityNav.lastLeg = function (x, y, z, hx, hz, gd, px0, pz0) {
+    const back = (px0 || 0) * hx + (pz0 || 0) * hz < -0.3;
+    if ((gd >= 7 && !back) || !CBZ.rayColliders) return 0;
+    if (CBZ.rayColliders(x, (y || 0) + 0.9, z, hx, 0, hz, gd < 7 ? Math.max(0.1, gd - 0.1) : 3, _llHit, _llOpts)) return 0;
+    return gd < 7 ? 1 : 2;
+  };
   CBZ.cityNav.contextSteer = function (px, pz, goalDirX, goalDirZ, nbrs, nbrCount, prevX, prevZ, out, wallScale, py) {
     out = out || _out;
     const wScale = wallScale == null ? 1 : wallScale;
@@ -553,6 +572,7 @@
       const sense2 = (WALL_SENSE + 2) * (WALL_SENSE + 2);
       for (let c = 0; c < cols.length; c++) {
         const box = cols[c];
+        if (box._street && opens(box)) continue;
         // When caller passes body floor height `py`, ignore boxes on other
         // storeys, floor slabs underfoot, and overhead door lintels/ceilings —
         // otherwise every doorway lintel and lower-storey wall repels bodies

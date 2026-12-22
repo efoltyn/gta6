@@ -3822,6 +3822,17 @@
         if (ICONS_V2()) pickAdd(mx, mz, 10, "chopper", "Police helicopter", "Hunting you", hp.x, hp.z);
       }
     }
+    // the army's column, where somebody last saw it (city/armyhunt.js seen)
+    if (wanted >= 5 && CBZ.armyHunt) {
+      const L = CBZ.armyHunt.seen();
+      for (let k = 0; k < L.length; k++) {
+        const q = L[k], mx = p.x(q.x), mz = p.z(q.z);
+        ctx.save(); ctx.globalAlpha = Math.max(0.35, 1 - q.ago / 24); ctx.fillStyle = "#ff9234"; ctx.strokeStyle = "rgba(0,0,0,.7)"; ctx.lineWidth = 1.2;
+        for (let j = -1; j <= 1; j += 2) { ctx.beginPath(); ctx.rect(mx - 4, mz + j * 5.4 - 3.6, 8, 7.2); ctx.fill(); ctx.stroke(); }
+        ctx.restore();
+        if (ICONS_V2()) pickAdd(mx, mz, 12, "seen", "Army column", q.ago < 3 ? "In sight" : "Seen " + Math.round(q.ago) + " s ago", q.x, q.z);
+      }
+    }
     // 5★ Military air threats: fighter jets, Apache gunship, inbound missiles
     if (CBZ.cityAirThreats) {
       const th = CBZ.cityAirThreats();

@@ -65,6 +65,7 @@ const CBZ = ctx.CBZ = {
 CBZ.mat = CBZ.cmat;
 load("src/systems/stairs.js");
 load("src/city/buildings_civic.js");
+load("src/city/facade_openings.js");
 load("src/city/buildings.js");
 load("src/city/interior_programs.js");
 load("src/city/govcomplex.js");
@@ -202,6 +203,20 @@ function garageCheck(R, name, GA) {
   console.log(name, "bays", GA.bays, "open", nOpen, "floor", wk.toFixed(2));
 }
 garageCheck(R, "mansion garage", L.garage);
+
+// ---------------- its lamps: written down where they stand (city/shopglow.js lights them) -----
+{
+  const E = CBZ.estateLamps || [], S = (R.site.security && R.site.security.doors) || {}, near = [];
+  for (const k in S) {
+    const d = S[k], out = E.filter((t) => (t.x - d.x) * -d.nx + (t.z - d.z) * -d.nz > 0.2).map((t) => [Math.hypot(t.x - d.x, t.z - d.z), t.y - walkAt(R, t.x, t.z, 1)]).sort((a, b) => a[0] - b[0]);
+    near.push(k + ": " + out.slice(0, 3).map((q) => q[0].toFixed(1) + " m off, " + q[1].toFixed(1) + " m up").join("; "));
+    const sx = d.x - d.nx * 5.4, sz = d.z - d.nz * 5.4, step = Math.min(...E.map((t) => Math.hypot(t.x - sx, t.z - sz)));       // (president_storm.js stands him there, in front of everybody)
+    near[near.length - 1] += ", " + step.toFixed(1) + " m from the step";
+    ok(out.length && out[0][0] < 7 && out[0][1] > 1.8 && out[0][1] < 9 && step < 4, "a lamp stands before the " + k + " door");
+  }
+  console.log("lamps", E.length, "|", near.join(" | "));
+  ok(E.length > 6 && E.every((t) => isFinite(t.x + t.y + t.z) && t.x > R.site.rect.minX && t.x < R.site.rect.maxX && t.z > R.site.rect.minZ && t.z < R.site.rect.maxZ), "every lamp stands on the estate");
+}
 
 // ---------------- the Governor's Residence ----------------------------------
 const R2 = build("governor", -3000, 1500);

@@ -276,6 +276,12 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
       if (role === "clear") continue;
       // (a hood's lining runs from its rim back to the skin BEHIND the face: a
       // beard hangs over it. What it must not do is asked of it below.)
+      // (worn, a hat is one mesh: its lining is a run of its triangles, userData.parts)
+      const parts = m.geometry.userData.parts;
+      if (parts && parts.inside) {
+        const some = (keep) => { const g = new T.BufferGeometry(); for (const k in m.geometry.attributes) g.setAttribute(k, m.geometry.attributes[k]); const ix = []; for (const r in parts) if (keep(r)) for (let i = 0; i < parts[r][1]; i++) ix.push(m.geometry.index.array[parts[r][0] + i]); g.setIndex(ix); return g; };
+        const q = new T.Mesh(some((r) => r === "inside")); q.matrix.copy(m.matrix); q.matrixAutoUpdate = false; lining.push(q); shell.addMesh(some((r) => r !== "inside"), m.matrix); continue;
+      }
       if (role === "inside") { lining.push(m); continue; }
       (role === "strap" ? straps : shell).addMesh(m.geometry, m.matrix);
     }

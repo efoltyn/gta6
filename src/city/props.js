@@ -1229,18 +1229,19 @@
   ====================================================================== */
   // per type: kind (debris material), need (effective force to break),
   // keepCol (leave the collider: a stump / a planter box still stands),
+  // post (a car has to press it over: the crash decides, crashphys.js give),
   // whole (heavy iron: comes off in one piece or not at all), maxD (whole
   // only: never further than this from the blast), pieces (budget cap).
   const BREAK = {
-    lamp:     { kind: "metal",   need: 0.45, keepCol: true,  pieces: 12, carBreak: true },
-    signal:   { kind: "metal",   need: 0.45, keepCol: true,  pieces: 12, carBreak: true },
+    lamp:     { kind: "metal",   need: 0.45, keepCol: true,  pieces: 12, post: true },
+    signal:   { kind: "metal",   need: 0.45, keepCol: true,  pieces: 12, post: true },
     meter:    { kind: "metal",   need: 0.3,  keepCol: false, pieces: 6,  carBreak: true },
     bin:      { kind: "plastic", need: 0.12, pieces: 6, carBreak: true },
     newsbox:  { kind: "metal",   need: 0.25, pieces: 8, carBreak: true },
     cone:     { kind: "plastic", need: 0.06, pieces: 3, carBreak: true },
     mailbox:  { kind: "metal",   need: 0.8,  whole: true, maxD: 4 },
     hydrant:  { kind: "metal",   need: 1.1,  whole: true, maxD: 2.6 },
-    tree:     { kind: "wood",    need: 0.3,  keepCol: true, pieces: 12, carBreak: true },
+    tree:     { kind: "wood",    need: 0.3,  keepCol: true, pieces: 12, post: true },
     shrub:    { kind: "foliage", need: 0.18, keepCol: true, pieces: 6 },
     aframe:   { kind: "wood",    need: 0.12, pieces: 6, carBreak: true },
     patio:    { kind: "plastic", need: 0.2,  pieces: 12, carBreak: true },
@@ -1369,14 +1370,16 @@
   // per mesh, so the iron comes off its bolts in one piece.
   function wholeSource(T) {
     T.updateWorldMatrix(true, true);
-    const P = [], N = [], mats = [], spans = [];
-    let v = 0;
+    const P = [], N = [], K = [], U = [], mats = [], spans = [];
+    let v = 0, tint = false, pic = false;
     T.traverse(function (m) {
       if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       g.applyMatrix4(m.matrixWorld);
       const pa = g.attributes.position.array, na = g.attributes.normal ? g.attributes.normal.array : null;
-      const n = g.attributes.position.count;
+      const n = g.attributes.position.count, ca = g.attributes.color, ua = g.attributes.uv;
+      // (street hardware is a white material: its grey is in the vertices. A post that fell without them fell white)
+      if (ca) tint = true; if (ua) pic = true; for (let i = 0; i < n; i++) { K.push(ca ? ca.getX(i) : 1, ca ? ca.getY(i) : 1, ca ? ca.getZ(i) : 1); U.push(ua ? ua.getX(i) : 0, ua ? ua.getY(i) : 0); }
       for (let i = 0; i < n * 3; i++) { P.push(pa[i]); N.push(na ? na[i] : (i % 3 === 1 ? 1 : 0)); }
       spans.push([v, n, mats.length]);
       mats.push(Array.isArray(m.material) ? m.material[0] : m.material);
@@ -1387,6 +1390,7 @@
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    if (tint) geo.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); if (pic) geo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
     for (const sp of spans) geo.addGroup(sp[0], sp[1], sp[2]);
     return { geometry: geo, matrixWorld: new THREE.Matrix4(), material: mats };
   }
@@ -1408,6 +1412,60 @@
       if (hit && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
     b.cols.length = 0;
+  }
+  /* A CAR HAS PRESSED IT OVER. The crash (vehicles.js crashWall) has decided that its
+     foot gives; here it goes dark, its box goes, and it comes down as one long thing.
+     v: how fast the car goes on. Quick, and the foot is swept from under it, so the
+     top falls back where the car came from; slow, and it is bent over and falls ahead. */
+  function layDown(b, dx, dz, v) {
+    if (b.smashed || !b.g) return; b.smashed = true;
+    if (b.rec) { b.rec.smashed = true; b.rec.over = true; }
+    if (b.type === "lamp" && b.rec) killLamp(b.rec); if (b.type === "signal") killSignal(b);
+    if (b.onSmash) try { b.onSmash(b); } catch (e) { /* never into the crash */ }
+    dropCols(b);
+    try {
+      const T = new THREE.Group(); let n = 0; for (const r of ["main", "snap", "keep"]) { const t = tempOf(b, r); if (t) { T.add(t); n++; } }
+      const W = n ? wholeSource(T) : null; if (W) fall(b, W, dx, dz, v);
+    } catch (e) { /* the post is down either way */ }
+    if (CBZ.batchHideGroup) try { CBZ.batchHideGroup(b.g); } catch (e) {}
+    b.g.visible = false; b.g.userData.cullLocked = true;
+    if (CBZ.sfx) try { CBZ.sfx("rumble", { volume: 0.5, pitch: 0.8 }); } catch (e) {}
+  }
+  /* THE FALL: a rod going over its own foot (3g/2L sin), the foot sliding on a little.
+     It lies where its lowest point meets the ground, rocks once, and is rubble like
+     any other (systems/debris.js bake). The debris solver is for pieces: eight metres
+     of post sank through the road in it and came back out. */
+  const falls = []; CBZ.cityPostsFalling = falls;
+  const _ax = new THREE.Vector3(), _yy = new THREE.Vector3(0, 1, 0), _qt = new THREE.Quaternion(), _m4 = new THREE.Matrix4();
+  function fall(b, W, dx, dz, v) {
+    const g = W.geometry, x = b.x, y = b.g.position.y, z = b.z, P = g.attributes.position; g.translate(-x, -y, -z);
+    const back = v > 6 && b.type !== "tree", s = back ? -1 : 1, fx = dx * s, fz = dz * s; let L = 1; for (let i = 0; i < P.count; i++) L = Math.max(L, P.getY(i));
+    const m = new THREE.Mesh(g, W.material); m.name = "post_down"; m.castShadow = true; m.receiveShadow = true; m.position.set(x, y, z); (b.g.parent || CBZ.scene).add(m);
+    // how far it can go over: until something of it touches the ground (an arm, a lamp's head), on the slope that is there
+    const F = { m: m, L: L, a: 0.02, w: back ? Math.min(1.4, 0.35 + v * 0.05) : 0.5 + v * 0.08, fx: fx, fz: fz, dx: dx, dz: dz, u: back ? Math.min(6.4, v * 0.6) : v * 0.3, end: Math.PI / 2, turn: 0, r0: 0, y: y, n: 0, b: b };
+    const yT = CBZ.floorAt ? +CBZ.floorAt(x + fx * L, z + fz * L) : y, tilt = isFinite(yT) && Math.abs(yT - y) < L * 0.4 ? Math.atan2(yT - y, L) : 0;
+    // an arm out over the road (a lamp's, a signal's) comes round to the side as it goes, so that it lies there and does not stand up or dig in
+    // (the longest one: a signal's mast may carry a lamp's arm as well, the other way)
+    let cx = 0, cz = 0, far = 0.6; for (let i = 0; i < P.count; i++) if (P.getY(i) > L * 0.4) { const X = P.getX(i), Z = P.getZ(i), q = Math.hypot(X, Z); if (q > far) { far = q; cx = X; cz = Z; } }
+    if (far > 0.6 && b.type !== "tree") { const q = Math.atan2(cx * fx + cz * fz, cx * fz - cz * fx); F.turn = Math.abs(q) <= Math.PI / 2 ? q : q - Math.sign(q) * Math.PI; }
+    // its foot rests on its flange (r0); a point at height Y, along the way it falls al, is down when it is over by atan2(Y, al - r0)
+    const ct = Math.cos(F.turn), st = Math.sin(F.turn); for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.4) F.r0 = Math.max(F.r0, Math.min(0.45, Math.hypot(P.getX(i), P.getZ(i))));
+    for (let i = 0; i < P.count; i++) { const X = P.getX(i), Z = P.getZ(i), Y = P.getY(i); if (Y > 0.8) F.end = Math.min(F.end, Math.atan2(Y, (X * ct + Z * st) * fx + (Z * ct - X * st) * fz - F.r0)); }
+    F.end = Math.max(0.9, F.end - tilt); falls.push(F);
+  }
+  function stepFalls(dt) {
+    for (let i = falls.length - 1; i >= 0; i--) {
+      const F = falls[i], m = F.m; if (!m.parent) { falls.splice(i, 1); continue; }
+      F.w += 14.7 / F.L * Math.sin(F.a) * dt; F.a += F.w * dt;
+      if (F.u > 0) { m.position.x += F.dx * F.u * dt; m.position.z += F.dz * F.u * dt; F.u = Math.max(0, F.u - 6 * dt); }
+      if (F.a >= F.end) { F.a = F.end; const hit = F.w; F.w = F.n++ < 2 && hit > 0.5 ? -hit * 0.22 : 0; if (F.n === 1) { if (CBZ.sfx) try { CBZ.sfx("rumble", { volume: 0.8, pitch: 0.6 }); } catch (e) {} if (CBZ.cityDriftDust) CBZ.cityDriftDust(m.position.x + F.fx * F.L * 0.8, m.position.y + 0.1, m.position.z + F.fz * F.L * 0.8, { amt: 0.8 }); } }
+      _ax.set(F.fz, 0, -F.fx); m.quaternion.setFromAxisAngle(_ax, F.a);
+      if (F.turn) m.quaternion.multiply(_qt.setFromAxisAngle(_yy, F.turn * (1 - Math.cos(F.a)) / (1 - Math.cos(F.end))));
+      // it rests on whatever of it is lowest: its flange, an arm half round, the lamp's head
+      const P = m.geometry.attributes.position.array, e = _m4.makeRotationFromQuaternion(m.quaternion).elements; let low = 0; for (let k = 0; k < P.length; k += 3) { const q = P[k] * e[1] + P[k + 1] * e[5] + P[k + 2] * e[9]; if (q < low) low = q; }
+      m.position.y = F.y - low;
+      if (F.w === 0 && F.a >= F.end && F.u <= 0) { falls.splice(i, 1); m.updateMatrixWorld(true); if (CBZ.debris && CBZ.debris.bake) try { CBZ.debris.bake(m, { owner: "street-props", kind: BREAK[F.b.type].kind }); } catch (e) {} }
+    }
   }
   /* BREAK ONE PROP. at = impact point, dir = push (x,z; y lifts), f = the
      effective force at the prop (already over its need). Returns true when it
@@ -1463,7 +1521,9 @@
     if (CBZ.batchHideGroup) try { CBZ.batchHideGroup(b.g); } catch (e) {}
     b.g.visible = false;
     b.g.userData.cullLocked = true;                    // core/farcull must never re-show it
+    // what is left standing is a stump, not the whole height of it in clear air
     if (!T0.keepCol) dropCols(b);
+    else if (T0.post) for (const c of b.cols) { c.y0 = b.g.position.y; c.y1 = b.g.position.y + (b.type === "tree" ? 0.35 : 0.2); c.post = null; }
     return true;
   }
   // PROPS_WIRED_V1 propane cook-off, shared by the last bullet and a blast
@@ -1609,6 +1669,7 @@
 
   // one always-driver animates tips + geysers; idles to a length check when quiet
   if (CBZ.onAlways) CBZ.onAlways(7.8, function (dt) {
+    if (falls.length) stepFalls(Math.min(dt, 0.05));
     if (!knocks.length && !geysers.length && !drops.length) return;
     // knock-overs: eased tip + slide (+ a hop for the cones)
     for (let i = knocks.length - 1; i >= 0; i--) {
@@ -1676,9 +1737,9 @@
   // CAR_BREAK_V: a breakable prop in the car's path (ahead of its centre by
   // up to a bonnet plus two frames of travel, within a half-width sideways)
   // breaks along the car's velocity BEFORE the collider can stop the car —
-  // a lamp mast snaps over the bonnet, a pallet splinters, a bin bursts. The
-  // car pays for it (a mast costs real speed, a bin barely any). Under that
-  // speed the old 10 Hz tip below is untouched.
+  // a pallet splinters, a bin bursts, and the car barely pays for it. Under that
+  // speed the old 10 Hz tip below is untouched. (Lamps, signals and trees are
+  // not here: they are a crash, vehicles.js crashWall, and fall by layDown.)
   const _carNear = [];
   function carBreakScan(cars, dt) {
     const DK = CBZ.detailKit;
@@ -1699,8 +1760,7 @@
         const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
         if (along < -1.5 || along > reach || lat > 1.05 + (b.rec && b.rec.r ? Math.min(0.5, b.rec.r) : 0.3)) continue;
         if (smashProp(b, { x: b.x, y: 0.75, z: b.z }, { x: fx, y: 0.25, z: fz }, Math.max(T0.need, f0))) {
-          const heavy = b.type === "lamp" || b.type === "signal" || b.type === "tree" || b.type === "meter";
-          car.v *= heavy ? 0.72 : 0.93;
+          car.v *= b.type === "meter" ? 0.72 : 0.93;
         }
       }
       if (DK && DK.instancesNear) {
@@ -2111,7 +2171,7 @@
     shootables = [];
     carKnockables.length = 0;
     breakables = []; bgrid.clear(); cookQ.length = 0;
-    knocks.length = 0; geysers.length = 0;
+    knocks.length = 0; geysers.length = 0; falls.length = 0;
     for (let i = drops.length - 1; i >= 0; i--) { drops[i].s.visible = false; dropPool.push(drops[i].s); }
     drops.length = 0;
     // ---- THE ROAD STOPS BULLETS: one invisible raycast plane just above the
@@ -2265,6 +2325,7 @@
       if (o.extra) for (const p of o.extra) parts.push(p);
       const b = regBreakable({ type, x, z, g, parts, cols: (o.cols || []).filter(Boolean), rec: o.rec || null, cand: o.cand || null, smashed: false });
       if (o.rec) o.rec.brk = b;
+      if (BREAK[type].post) for (const c of b.cols) c.post = { type: type, fall: function (dx, dz, v) { layDown(b, dx, dz, v); } };
       return b;
     }
 
@@ -4571,9 +4632,10 @@
       }
       // a loaded SHOPPING CART parked at the end of the row (clear of curb/road)
       const cp = at(tOff + ((rng() < 0.5 && !SHK) ? -1 : 1) * 3.4, 1.65 + rng() * 0.35);
-      shoppingCart(cp.x, cp.z, rng() * 6.28);
+      const cartYaw = rng() * 6.28, moves = !!(CBZ.campTrolley && CBZ.streetPropKit && CBZ.streetHW);
+      if (moves) rng(); else shoppingCart(cp.x, cp.z, cartYaw);      // (city/trolley.js pushes it; the draw is the baked one's tarpaulin)
       const cc = at(tOff, 1.0);
-      camps.push({ x: cc.x, z: cc.z, r: 3.6 });        // anchor: vagrants/cops read this
+      camps.push({ x: cc.x, z: cc.z, r: 3.6, cart: moves ? { x: cp.x, z: cp.z, yaw: cartYaw, tx: F.tx, tz: F.tz } : null });      // (tx, tz: along the wall)        // anchor: vagrants/cops read this
       city.streetProps.push({ x: cc.x, z: cc.z, type: "camp" });
       return true;
     }

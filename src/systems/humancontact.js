@@ -1972,12 +1972,33 @@
       const vx = f[oW + 3] - f[oW], vy = f[oW + 4] - f[oW + 1], vz = f[oW + 5] - f[oW + 2], vl = Math.hypot(vx, vy, vz) || 1, q = D.g2 * PX.s / vl;
       _T.set(f[oW] + vx * q + ex, f[oW + 1] + vy * q + ey, f[oW + 2] + vz * q + ez); chX.model.worldToLocal(_T);
       _Pv.set(f[oW] + mx, f[oW + 1] + my, f[oW + 2] + mz); chX.model.worldToLocal(_Pv); _Pv.sub(part.position);
+      if (!flat && !(chX._mountK > 0) && !(chX.fall && chX.fall.on) && !chX.lying) kneeAhead(_Pv, _T, part.position);
       MP.solveLeg(chX, k ? "R" : "L", _T, _Pv, 1);
     }
     // the limb as it now is
     part.updateMatrixWorld(true);
     PX.frame = -1; partsOf(chX, 2);
     return true;
+  }
+  /* A STANDING MAN'S KNEE POINTS AHEAD. The leg was turned about its own length
+     until the knee lay where it had been pushed to. But a leg he stands on is
+     nearly straight, its knee is a centimetre or two in front of the line from hip
+     to foot, and a push of four to the side turned the whole of it seventy degrees
+     and more, shoe and all: whoever you brushed against had one foot on backwards
+     for as long as you touched him. A hip turns out thirty-five; the rest of the
+     push is the roots' to make. P: the knee from the hip, T: the leg's end. */
+  const KNEE_OUT = 0.60;
+  function kneeAhead(P, T, hip) {
+    let ux = T.x - hip.x, uy = T.y - hip.y, uz = T.z - hip.z; const ul = Math.hypot(ux, uy, uz); if (ul < 1e-4) return;
+    ux /= ul; uy /= ul; uz /= ul;
+    const along = P.x * ux + P.y * uy + P.z * uz, px = P.x - along * ux, py = P.y - along * uy, pz = P.z - along * uz;
+    // ahead (+Z) and aside, square to the leg
+    let fx = -uz * ux, fy = -uz * uy, fz = 1 - uz * uz; const fl = Math.hypot(fx, fy, fz); if (fl < 0.2) return;      // (a leg swung straight out in front: no ahead left)
+    fx /= fl; fy /= fl; fz /= fl;
+    const sx = uy * fz - uz * fy, sy = uz * fx - ux * fz, sz = ux * fy - uy * fx, a = Math.atan2(px * sx + py * sy + pz * sz, px * fx + py * fy + pz * fz);
+    if (Math.abs(a) <= KNEE_OUT) return;
+    const r = Math.max(0.05, Math.hypot(px, py, pz)), t = Math.sign(a) * KNEE_OUT, c = Math.cos(t) * r, q = Math.sin(t) * r;
+    P.set(along * ux + fx * c + sx * q, along * uy + fy * c + sy * q, along * uz + fz * c + sz * q);
   }
   // a fighter's own fists out of his own trunk and head
   function ownHands(X, chX, PX) {

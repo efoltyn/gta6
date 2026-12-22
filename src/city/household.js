@@ -42,9 +42,15 @@
   function bedtime(x, z) { const r = roll(x, z, 2); return r < 0.04 ? 40 : r < 0.12 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }      // (40: not tonight)
   function rises(x, z) { return 5.5 + 2 * h01(Math.round(x), Math.round(z), 4); }
   function abed(x, z, h) { const t = h < 12 ? h + 24 : h; return t >= bedtime(x, z) && !(h < 12 && h >= rises(x, z)); }
-  function home(x, z, h) { if (h == null) h = hour(); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
-  function up(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && !abed(x, z, h); }
-  function asleep(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && abed(x, z, h); }
+  /* A HOUSE THAT WAS PAINTED A MOMENT AGO (a metro suburb's: city/house_metro.js)
+     has the household its painting had: one roll, up while it is under the share
+     of the far homes that are lit (city/metro_fabric.js houseRoll). So a lit
+     house is still lit when you have walked up to it. */
+  const painted = new Map();
+  function paintedUp(u, h) { return u < share(h) / 0.6 && !(h >= 9 && h < 17 && u >= IN_DAY); }
+  function home(x, z, h) { if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return u < (h >= 9 && h < 17 ? IN_DAY : 0.52 / 0.6); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
+  function up(x, z, h) { if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
+  function asleep(x, z, h) { if (h == null) h = hour(); if (painted.has(key(x, z))) return home(x, z, h) && !up(x, z, h); return home(x, z, h) && abed(x, z, h); }
 
   /* THE FAR CITY'S HOMES are painted (city/metro_fabric.js, and their dots,
      core/lodlights.js) and have no household, only a share of windows lit:
@@ -109,11 +115,18 @@
       for (const u of U) {
         const t = u._tenancy !== undefined ? u._tenancy : (u._tenancy = CBZ.fitoutTenancy(bx, bz, u)); if (!t) continue;
         const f = { b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.1, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
+        const yaw = +b.frameYaw || 0;
+        if (yaw) {                                 // its street lies crooked: the box is the turned flat's, and what is in it is asked in its own metres
+          const c = Math.cos(yaw), s = Math.sin(yaw), q0 = { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 };
+          f.own = function (x, z, pad) { const dx = x - bx, dz = z - bz, lx = bx + dx * c - dz * s, lz = bz + dx * s + dz * c; return lx > q0.x0 - pad && lx < q0.x1 + pad && lz > q0.z0 - pad && lz < q0.z1 + pad; };
+          const P4 = [[u.x0, u.z0], [u.x1, u.z0], [u.x0, u.z1], [u.x1, u.z1]].map(function (p) { return [bx + p[0] * c + p[1] * s, bz - p[0] * s + p[1] * c]; });
+          f.x0 = Math.min.apply(0, P4.map(function (p) { return p[0]; })); f.x1 = Math.max.apply(0, P4.map(function (p) { return p[0]; })); f.z0 = Math.min.apply(0, P4.map(function (p) { return p[1]; })); f.z1 = Math.max.apply(0, P4.map(function (p) { return p[1]; }));
+        }
         flats.push(f); const k = key(bx, bz), a = byLot.get(k); if (a) a.push(f); else byLot.set(k, [f]);
       }
     }
   }
-  function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1; }
+  function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1 && (!f.own || f.own(p.x, p.z, pad)); }
   function flatAt(b, p) { takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
   function flatLit(f) {
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
@@ -123,7 +136,7 @@
     if (gone(k, f.b, f.k)) return false;
     return f.t.in && !abed(f.t.x, f.t.z, hour());
   }
-  function flatWindow(f) { if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0); }
+  function flatWindow(f) { if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0, f.own ? function (x, z) { return f.own(x, z, 0.6); } : null); }
   function city() { return CBZ.game && CBZ.game.mode === "city" && CBZ.city && CBZ.city.arena; }
   const NONE = [1e9, 1e9, -1e9, -1e9];
   function boxes(P) {
@@ -161,5 +174,6 @@
   });
 
   CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
+    painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
     seated: function (x, z) { seats.set(key(x, z), { came: false }); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
 })();

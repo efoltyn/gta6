@@ -16,6 +16,10 @@
    its lamp heads glowed white over a black road. Whatever has been added to
    city._townLampHeads since is served here, the same three ways.
 
+   AND THE LAMPS OF THE STATE'S HOUSES (city/govcomplex.js CBZ.estateLamps):
+   the standards on their drives, the lantern in the portico, those beside the
+   door. The same three ways again, with a round pool.
+
    Two in three are lit at night, by a hash of the door, and the ones that do
    their business after dark always are. Built once per world, a few seconds
    into its first dusk; the night ramp is one uniform.
@@ -62,7 +66,26 @@
     if (CBZ.nightSight) CBZ.nightSight.shopfronts(lit);
   }
   const late = [];                    // the pool sets of the towns that came later
-  let served = -1, lateT = 0, lateOn = -1;
+  let served = -1, lateT = 0, lateOn = -1, estates = 0;
+  function estateLamps(A) {
+    const E = CBZ.estateLamps || [], HW = CBZ.streetHW, LL = CBZ.lodLights;
+    if (E.length <= estates || !HW || !HW.lightPools) return;
+    const P = HW.LAMP, items = [], far = [], wall = [], from = estates;
+    for (let i = from; i < E.length; i++) {
+      const t = E[i]; let y = HW.seatY(A, t.x, t.z, 0, t.wide, t.wide);
+      // (a portico has a floor of its own over the ground: the pool lies on that)
+      if (CBZ.floorAt) { const f = +CBZ.floorAt(t.x, t.z) || 0; if (f + 0.02 > y && f < t.y - 1.5) y = f + 0.02; }
+      items.push({ x: t.x, y: y, z: t.z, ry: 0, sx: t.wide, sz: t.wide, color: P ? P.hex : WARM, k: P ? P.k : GAIN, nz: 0, h: Math.max(2.2, t.y - y) });
+      (t.wide < 10 ? wall : far).push({ x: t.x, y: t.y, z: t.z, c: 0xffd29a, s: t.wide < 10 ? 0.5 : 0.9, g: t.wide < 10 ? 5 : 8, f: 60 });
+      if (A._lightCandidates) A._lightCandidates.push({ x: t.x, y: t.y, z: t.z, kind: "lamp", ref: t });
+    }
+    estates = E.length; lateOn = -1;
+    const p = HW.lightPools(items);
+    if (p) { p.name = "estate-lamp-pools"; p.addTo(A.root); late.push(p); }
+    // (a lantern beside a door is no street lamp: nightsight.js counts what is called "town-lamps", sixteen metres of it)
+    if (LL && far.length) LL.lights("town-lamps-estate:" + from, far);
+    if (LL && wall.length) LL.lights("estate-lanterns:" + from, wall);
+  }
   function lateLamps(A) {
     const heads = A._townLampHeads || [], HW = CBZ.streetHW, LL = CBZ.lodLights;
     if (served < 0) served = LL && LL.count ? LL.count("town-lamps") : heads.length;
@@ -85,7 +108,7 @@
   CBZ.onAlways(7.4, function (dt) {
     const g = CBZ.game, A = g && g.mode === "city" && CBZ.city && CBZ.city.arena;
     if (!A || !A.root) return;
-    if (A !== world) { world = A; set = null; wait = 3; last = -1; count = 0; late.length = 0; fronts = []; served = -1; if (CBZ.nightSight) CBZ.nightSight.shopfronts(null); }
+    if (A !== world) { world = A; set = null; wait = 3; last = -1; count = 0; late.length = 0; fronts = []; served = -1; estates = 0; if (CBZ.nightSight) CBZ.nightSight.shopfronts(null); }
     const n = CBZ.nightAmount || 0;
     if (wait > 0) {
       if (n < 0.1 || g.state !== "playing") return;
@@ -93,7 +116,7 @@
       if (wait <= 0) { try { build(A); } catch (e) { console.error("[shopglow]", e); } }
       return;
     }
-    if ((lateT -= dt || 0) <= 0) { lateT = 2; try { lateLamps(A); } catch (e) { console.error("[shopglow] town lamps", e); } }
+    if ((lateT -= dt || 0) <= 0) { lateT = 2; try { lateLamps(A); estateLamps(A); } catch (e) { console.error("[shopglow] town lamps", e); } }
     let again = (cullT -= dt || 0) <= 0;
     if (late.length && Math.abs(n - lateOn) >= 0.02) {
       lateOn = n; again = true;
