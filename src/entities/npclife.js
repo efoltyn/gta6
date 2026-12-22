@@ -145,6 +145,7 @@
     const band = actor.band || (actor.char && actor.char.band);
     if (actor.child || (band && band !== "adult") || (CBZ.isProtectedActor && CBZ.isProtectedActor(actor))) return false;
     return !!(actor.kind === "civilian" && !actor.controlled && !actor.companion && !actor.recruited &&
+      !actor.staffPost &&                                   // (somebody on a post stays on it: a passing car took the clerk for its driver)
       !actor._crowd && !actor._parked && !actor._npcAttached && !actor._scene && !actor.inCar &&
       !(actor.ko > 0) && !actor.rage && !actor.surrender && !actor.reportState && !actor.approach &&
       !actor.isFamily && !actor.protectGang && !actor.hostage && !actor.kidnapped);

@@ -37,6 +37,13 @@ function stepMan(m, sdt) {
       if (!CBZ.wildlifeDeathStep || !CBZ.wildlifeDeathStep(m, sdt)) m.tumble = false;
       return;
     }
+    // the shared fall (systems/bodyfall.js), when no solver took him (death.js)
+    if (m.bodyfall) {
+      let on = false;
+      try { on = CBZ.bodyFall.tick(m, sdt); } catch (e) { on = false; }
+      if (!on || CBZ.bodyFall.asleep(m)) m.bodyfall = false;
+      return;
+    }
     if (m.dieT > 0 && m.dieT < 1) {
       m.dieT = Math.min(1, m.dieT + sdt * 2.4);
       const k = 1 - (1 - m.dieT) * (1 - m.dieT);
@@ -116,7 +123,7 @@ function stepMan(m, sdt) {
   const tdist = tgt0 && !tgt0.dead
     ? Math.hypot(tgt0.pos.x - m.pos.x, tgt0.pos.z - m.pos.z) : 1e9;
   let spd = 0;
-  if (d > 1.1) {
+  if (d > (m.slot === "mob" ? 0.3 : 1.1)) {
     const hurtish = m.hp < m.maxHp * 0.45;
     // a wounded man limps AWAY slower than a fresh man walks IN — the old
     // 7.0 fallback outran every pursuer and froze a whole battle behind
@@ -131,6 +138,8 @@ function stepMan(m, sdt) {
       if (m.hunt && tdist < 999) spd = Math.max(spd, tn.chase * 1.08);
     } else if (m.cvTask && (spd = convoyManPace(m)) >= 0) {
       // a convoy task's own pace (src/battle/convoyhost.js): a brisk walk to the door
+    } else if (m.slot === "mob" && m.mobV > 0) {
+      spd = hurtish ? m.mobV * 0.8 : m.mobV;      // the ring round an animal (melee.js mobThink)
     } else if ((spd = tacSpeed(m, hurtish)) >= 0 && m.slot !== "rout") {
       // the squad's paces (ai/squad.js): march, bound, crawl, drag, withdraw
     } else {

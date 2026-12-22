@@ -89,6 +89,22 @@ function lookOf(teamId, wid) {
   const R = CBZ.countries ? CBZ.countries.rifle(nationOf(teamId)) : null;
   return R && R.look && R.gun === wid ? R.look : null;
 }
+/* CAMOUFLAGE THAT CAN BE SEEN. The tiles are real cloth's reflectance (4 to 8 %
+   for a dark woodland pattern), and a page exposed for bright sand puts that at
+   the black end of the picture. Where the page says so (CBZ.npcwar.camoLift,
+   begin.js: the dunes) the cloth is drawn that much lighter; the pattern, the
+   skin and everything he carries are left alone. */
+let _camoLift = null;
+function liftCamo(ch, K) {
+  const k = CBZ.npcwar && CBZ.npcwar.camoLift;
+  if (!(k > 1) || !K.camoMaterial || !ch.skinSlots || !THREE.Color) return;
+  if (!_camoLift || _camoLift.k !== k) { _camoLift = new THREE.Color(k, k, k); _camoLift.k = k; }
+  for (const s in ch.skinSlots) {
+    const L = ch.skinSlots[s];
+    if (!Array.isArray(L)) continue;
+    for (let i = 0; i < L.length; i++) { const m = L[i] && L[i].material; if (m && m.userData && m.userData.camo) L[i].material = K.camoMaterial(m.userData.camo, _camoLift); }
+  }
+}
 function kitUp(man, teamId, trId, wid, i) {
   const ch = man.char, K = CBZ.combatKit;
   if (!ch || !K) return;
@@ -96,6 +112,7 @@ function kitUp(man, teamId, trId, wid, i) {
   const role = K.roleFor({ tier: trId, wid: wid, i: i, nation: nation });
   const kit = K.wear(ch, { loadout: role, nation: nation, mark: TEAMS[teamId].color,
     grade: trId === "pro" ? "second" : null, seed: i * 7 + (teamId === "red" ? 1 : 2) });
+  liftCamo(ch, K);
   man.role = role;
   man.armour = kit ? kit.armour : null;
   man.kitSpeed = kit && kit.weight ? kit.weight : 1;

@@ -162,12 +162,16 @@ function camFeel(dt) {
       roll += r * 0.8 * Math.sin(t * 13.7 + 0.6);
       bob = r * 9 * Math.sin(t * 15.1);
     } else {
-      // a man's head on a man's stride: two steps to a cycle, and it sways
-      F.gait += dt * (2.2 + sp * 1.45);
-      const g = Math.min(1, sp / 5.5);
-      bob = 0.045 * g * Math.sin(F.gait * 2);
-      roll += 0.012 * g * Math.sin(F.gait);
-      pitch += 0.006 * g * Math.sin(F.gait * 2 + 0.8);
+      // a man's chest under it, and his nerves (his stride is in the lens already: it sits where his head is drawn)
+      const B = m.beast ? null : rideBreath(t, m);
+      if (B) { pitch += B.p; yaw += B.y; roll += B.r; bob = B.h; }
+      else {
+        F.gait += dt * (2.2 + sp * 1.45);
+        const g = Math.min(1, sp / 5.5);
+        bob = 0.045 * g * Math.sin(F.gait * 2);
+        roll += 0.012 * g * Math.sin(F.gait);
+        pitch += 0.006 * g * Math.sin(F.gait * 2 + 0.8);
+      }
     }
   }
   if (!Number.isFinite(pitch + yaw + roll + bob + F.x + F.h + F.z)) {
@@ -183,7 +187,7 @@ function camFeel(dt) {
   const px = Math.max(-0.9, Math.min(0.9, F.x)), pz = Math.max(-0.9, Math.min(0.9, F.z));
   const py = Math.max(-0.5, Math.min(0.9, F.h)) + bob;
   c.position.x += px; c.position.z += pz;
-  c.position.y = Math.max(c.position.y + py, MAP.camFloor(c.position.x, c.position.z));
+  c.position.y = Math.max(c.position.y + py, cam.mode === "fp" ? eyeFloor(c.position.x, c.position.z) : MAP.camFloor(c.position.x, c.position.z));
 }
 // the concussion's breath of wider glass, for camApply's lens
 function feelFov() { return FEEL_ON ? FEEL.fov : 0; }
