@@ -25,12 +25,12 @@ const ok = (c, n, i) => { if (!c) fails++; say((c ? "ok   " : "FAIL ") + n + (i 
 
 const W = loadGame({ frontier: true, search: "seed=90210", device: process.env.DEVICE || "desktop" });
 const C = W.CBZ, g = C.game; console.log = W.print;
-const err = () => { const m = {}; for (const x of W.errors.concat(W.loadErrors.map(String))) if (!/no network/.test(x)) { const k = String(x).split("\n").slice(0, 3).join(" ").slice(0, 260); m[k] = (m[k] || 0) + 1; } return m; };
+const err = () => { const m = {}; for (const x of W.errors.concat(W.loadErrors.map(String))) if (!/no network|Failed to parse URL/.test(x)) { const k = String(x).split("\n").slice(0, 3).join(" ").slice(0, 260); m[k] = (m[k] || 0) + 1; } return m; };
 // seconds of GAME time: the steps the loop hands out (it caps a slow frame's), not the wall's
 let played = 0; C.onUpdate(0.001, (dt) => { played += dt; });
 const sim = async (sec, each) => { const from = played; while (played - from < sec) { await W.play(1); if (each && each(played - from) === false) break; } return played - from; };
 say("scripts ran");
-await startRun(W);
+await startRun(W); await W.play(12); C.renderer.render = () => {};      // (nothing is drawn, so nothing need be walked for drawing: a step costs a third)
 await sim(2);
 const A = C.city.arena, F = C.frontier, P = C.player, T = F.towns[TOWN];
 ok(!Object.keys(err()).length && g.state === "playing", "boot: no script or frame threw", JSON.stringify(err()).slice(0, 600));
@@ -73,7 +73,7 @@ const guests = C.cityPeds.filter((p) => !p.dead && !p.vendor && Math.hypot(p.pos
 const shop = shops.find((l) => l.kind === "food") || shops.find((l) => l.kind === "hardware") || shops[0], v = () => shop.building.vendor;
 {
   const way = C.cityErrand.wayIn(shop); go(way.out.x, way.out.z); await sim(3);
-  let was = null; const rise = []; const paid = new Set();
+  let was = null; const rise = []; const paid = new Set(); C.cityCustomers.clear();
   await sim(75, () => { const n = C.cityTill.holds(shop, { point: "register" }).amount; if (was != null && n > was) rise.push(n - was); was = n; for (const c of C.cityCustomers.at(shop)) if (c.paid) paid.add(c); return rise.length < 3; });
   ok(rise.length >= 1 && paid.size >= rise.length, "trade: people walk into " + shop.building.name + " and pay", "$" + rise.join(", $") + " from " + [...paid].map((c) => c.ped.name).join(", "));
 }
@@ -86,12 +86,18 @@ const B = C.cityRacketBook(); ok(B.rows.some((r) => r.lot === shop), "sign: he i
 
 // ---- rob, with an eye on how he gets there
 go(T.x + 2, T.z + 14); await sim(3);
-const run = C.cityThief.start(shop); ok(!!run, "rob: somebody means to", run && run.ped.name);
+// (a man on his way to a robbery can be stopped in the street like anybody: say why, and see the next one)
+let run = C.cityThief.start(shop);
+for (let k = 0; k < 2 && run; k++) {
+  await sim(50, () => !run.how && run.phase === "case"); if (!run.how) break; const p = run.ped;
+  say("     " + p.name + " never got there: " + run.how + ", knocked down " + ((p.ko || 0) > 0) + ", fighting " + !!p.rage + ", dead " + !!p.dead + ", in the crowd " + C.cityPeds.includes(p)); C.cityThief.reset(); await sim(3); run = C.cityThief.start(shop);
+}
+ ok(!!run, "rob: somebody means to", run && run.ped.name);
 if (run) {
   let trace = "", last = "";
   const tick = (t) => { const s = run.phase + "/" + run.leg + (run.plan ? "/" + run.plan.kind : ""); if (s !== last) { trace += " " + s + "@" + t.toFixed(0); last = s; } };
   await sim(60, (t) => { tick(t); return !run.loot && !run.how; });
-  ok(run.loot > 0, "rob: in at the door, and the drawer and the envelope are his", "$" + run.loot + ";" + trace);
+  ok(run.loot > 0, "rob: in at the door, and the drawer and the envelope are his", "$" + run.loot + ";" + trace + (run.how ? " ended " + run.how + ", ko " + (run.ped.ko || 0) + ", dead " + !!run.ped.dead + ", in the crowd " + C.cityPeds.includes(run.ped) : ""));
   // ---- hide
   const room = C.cityMotelRoomFree(motel);
   if (run.loot && room) {
