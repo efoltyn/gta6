@@ -486,6 +486,12 @@
       dur: o.dur, style: rd.style, rate: rd.rate, seed });
     return "new";
   }
+  /* A BODY THAT ARRIVES FROM THE AIR (thrown, blasted, off a bonnet) is on the
+     floor already: straight to the last beat of the collapse (key time). Both
+     doors in here ask it. The player's (floorOnly) did not, so whatever threw
+     you and left you alive laid you down, stood you up on your knees and
+     dropped you a second time. */
+  function onTheFloor(fl, P, rd) { fl.t = Math.max(0, MP().fallTimes(P.variant, rd.style).fall - 0.12); }
   let _lyH = null, _lyL = null, _lyR = null;
   function start(a, o) {
     o = o || {};
@@ -650,12 +656,7 @@
     }
     const fl = ch.fall;
     fl.dead = dead;
-    if (o.landed) {
-      // a body that arrives from the air (thrown, blasted) is already on the
-      // floor: straight to the last beat of the collapse (key time)
-      const T = M.fallTimes(P.variant, rd.style).fall;
-      fl.t = Math.max(0, T - 0.12);
-    }
+    if (o.landed) onTheFloor(fl, P, rd);
     if (g.rotation.order !== "YXZ") g.rotation.order = "YXZ";
     // the round goes into the part it found, and turns the shoulders
     if (rd.round && how !== "kept") roundKick(ch, g, o, dx, dz, rd.E);
@@ -694,6 +695,7 @@
     const fo = (dead || o.hold !== undefined) ? o : Object.assign({}, o, { hold: false });
     const how = floorRig(ch, P, fo, dead, rd, seed);
     if (ch.fall) ch.fall.dead = dead;
+    if (o.landed && ch.fall && how !== "kept") onTheFloor(ch.fall, P, rd);
     // the fall owns the body: no roll left over from anything before it
     g.rotation.x = 0; g.rotation.z = 0;
     if (rd.round && how !== "kept") roundKick(ch, g, o, dx, dz, rd.E);
