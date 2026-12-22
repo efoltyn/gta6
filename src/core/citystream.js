@@ -588,9 +588,22 @@
     return true;
   }
   CBZ.geoReuploadable = reuploadable;
-  function releaseGPU(o) {
+  function releaseGPU(o, away) {
     o.traverse(function (c) {
       const g = c.geometry;
+      /* A MERGED MESH WHOSE ONLY COPY IS THE GPU'S (freeStaticArrays), in a job
+         that is parked for good and never freed: read back a piece at a time
+         and packed (core/batch.js's queue, as core/farcull.js evicts a far
+         one), or its buffers would stay on the GPU for as long as it waits. */
+      if (away && g && g._cbzFreed && g._evictable && CBZ.batchQueueEvict && CBZ.isMobileDevice && g.attributes && g.attributes.position && g.attributes.position._cbzUploaded && !reuploadable(g)) {
+        CBZ.batchQueueEvict(g, away, function () {
+          compactGeo(g, true);
+          g.dispose();
+          for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false;
+          if (g.index) g.index._cbzUploaded = false;
+        });
+        return;
+      }
       // Never dispose a geometry whose CPU arrays were already freed (unpark would
       // crash WebGL reading null.byteLength); when disposing, clear _cbzUploaded so
       // freeStaticArrays / gpuOnlyAttrs know the buffer must upload before dropping.
@@ -858,18 +871,23 @@
   function park(job) {
     for (const k of childrenOf(job)) if (k.state === "built" && k.objs) park(k);
     takeLos(job);
+    const away = job.fn ? null : function () { return job.state === "parked"; };
     for (const it of job.objs) {
       if (it.o.parent) it.o.parent.remove(it.o);
       if (CBZ.metroBuiltOnDetach) CBZ.metroBuiltOnDetach(it.o);
-      releaseGPU(it.o);
+      releaseGPU(it.o, away);
     }
+    // (a downtown shell's stand-in boxes leave with it: city/buildings.js)
+    const standIns = job.bld && CBZ.cityShellLeaves ? CBZ.cityShellLeaves(job.bld) : null;
     if (!job.pure && CFG.STREAM_COMPACT !== false) packQ.push({ job: job, t: performance.now() });
     if (_parkBatch) {
       if (job.cols) for (let i = 0; i < job.cols.length; i++) _parkBatch.cols.add(job.cols[i]);
+      if (standIns) for (const c of standIns) _parkBatch.cols.add(c);
       if (job.plats) for (let i = 0; i < job.plats.length; i++) _parkBatch.plats.add(job.plats[i]);
     } else {
       const inSync = CBZ.colliderRemoveMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
-      if (inSync) CBZ.colliderRemoveMany(job.cols); else removeFrom(CBZ.colliders, job.cols);
+      const out = standIns ? job.cols.concat(standIns) : job.cols;
+      if (inSync) CBZ.colliderRemoveMany(out); else removeFrom(CBZ.colliders, out);
       removeFrom(CBZ.platforms, job.plats);
       if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
@@ -1020,9 +1038,13 @@
     // single draws of downtown came back at once in a Pilot run without it)
     const root = cityRoot();
     if (job._needsBatch && root && CBZ.batchStaticUnder && window.THREE) batchPruned(job, root);
+    // what stands keeps one copy of its vertices, like everything else the
+    // boot and the streamer stand (a phone paid for these twice)
+    const freeArrays = !job.fn && CBZ.isMobileDevice && !!CBZ.freeStaticArrays;
     const deadCols = new Set(), deadPlats = new Set(), deadLos = new Set();
     for (const it of job.objs) {
       expandTree(it.o);
+      if (freeArrays) { try { CBZ.freeStaticArrays(it.o); } catch (e) {} }
       if (it.parent) it.parent.add(it.o);
       collectDownFromObj(it.o, deadCols, deadPlats, deadLos);
       if (CBZ.farcullAdopt && !isStreamObjDown(it.o)) CBZ.farcullAdopt(it.o);
@@ -1032,8 +1054,11 @@
     // a collider its owner had TAKEN OUT while the job was built (`_out`: an
     // open door, interior_programs.js) stays out, and any collider belonging to
     // a demolished/down building stays out.
-    const cols = job.cols.filter(function (c) {
-      if (!c || c._out || deadCols.has(c)) return false;
+    // (a downtown shell comes back as it left: with its hidden pieces out, its
+    // stand-in boxes are solid and its own colliders wait, city/buildings.js)
+    const standIns = job.bld && CBZ.cityShellStands ? CBZ.cityShellStands(job.bld, job.cols) : null;
+    const cols = job.cols.concat(standIns || []).filter(function (c) {
+      if (!c || c._out || deadCols.has(c) || (job.bld && CBZ.cityShellColOut && CBZ.cityShellColOut(c))) return false;
       if (c.ref) { const rb = bldFromRef(c.ref); if (rb && isBldDown(rb)) return false; }
       return true;
     });
@@ -1057,8 +1082,20 @@
     job.state = "built";
     if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
+  /* Out of the scene while it settles, and its sight blockers out of the live
+     list with it: they stayed in for the four frames a settle takes, so a
+     bullet, the camera boom or a guard's eye met the walls of a building that
+     was not standing (stepHold's trap, one step later). */
   function holdSettle(job) {
+    takeLos(job);
     for (const it of job.objs || []) if (it.parent && it.o && it.o.parent === it.parent) it.parent.remove(it.o);
+  }
+  // the merge passes decide what keeps its identity from the live blocker list:
+  // a held job's own are in it for as long as fn runs
+  function withBlockers(job, fn) {
+    const L = CBZ.losBlockers, own = job.los, n = L ? L.length : 0;
+    if (L && own) for (let i = 0; i < own.length; i++) L.push(own[i]);
+    try { fn(); } finally { if (L && own) L.length = n; }
   }
   function settleGroup(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
@@ -1078,14 +1115,14 @@
         job._settleG = G;
         job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
         job.objs.push({ o: G, parent: root });
-        try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
+        withBlockers(job, function () { try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); } });
       }
     }
   }
   function settleInstAndSpill(job) {
     const G = job._settleG;
     job._settleG = null;
-    if (G) { try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {} }
+    if (G) withBlockers(job, function () { try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {} });
     if (job.spill == null) { try { measureSpill(job); } catch (e) {} }
   }
   function settleFreeze(job) {
@@ -1099,6 +1136,12 @@
     }
   }
   function settleAttach(job) {
+    if (job.los && CBZ.losBlockers) {
+      for (const it of job.objs || []) if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
+      for (const it of job.objs || []) if (it.o) it.o.updateWorldMatrix(true, true);      // (a ray may meet it before a frame is drawn)
+      for (const m of job.los) { if (CBZ.losAdd) CBZ.losAdd(m); else CBZ.losBlockers.push(m); }
+      job.los = null;
+    }
     for (const it of job.objs || []) {
       if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
@@ -1407,7 +1450,7 @@
   CBZ.streamParkPruned = function (o, parent, box, bld) {
     const r = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
     let job;
-    if (bld) job = prunedJob("shell " + Math.round(bld.ox) + "," + Math.round(bld.oz), r);
+    if (bld) { job = prunedJob("shell " + Math.round(bld.ox) + "," + Math.round(bld.oz), r); job.bld = bld; }
     else if (r.maxX - r.minX > 400 || r.maxZ - r.minZ > 400) job = prunedJob("pruned wide " + (o.name || o.type), r);
     else {
       const k = Math.floor((r.minX + r.maxX) / 800) + "," + Math.floor((r.minZ + r.maxZ) / 800);
