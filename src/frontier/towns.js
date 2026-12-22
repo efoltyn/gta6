@@ -512,9 +512,39 @@
   /* The level ground a town has: `level` metres either side of its streets. (The
      old towns flattened a box 360 m on a side, so no hill came near one.) */
   const raw = {};
-  F.townReach = (i, x, z) => {
-    const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz]))));
-    let d = Infinity; for (const l of L) d = Math.min(d, near(l, x, z).d);
+  /* (asked for every corner of the land, 120 thousand times: the streets lie as
+     plain numbers, eight pieces and the box round them at a time, and a box no
+     nearer than the best so far is passed over) */
+  const RUN = 8;
+  function strip(pts) {
+    const n = pts.length - 1, S = new Float64Array(n * 5), B = new Float64Array(Math.ceil(n / RUN) * 4);
+    for (let b = 0; b * 4 < B.length; b++) { B[b * 4] = B[b * 4 + 2] = Infinity; B[b * 4 + 1] = B[b * 4 + 3] = -Infinity; }
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], b = Math.floor(i / RUN) * 4;
+      S[i * 5] = p[0]; S[i * 5 + 1] = p[1]; S[i * 5 + 2] = dx; S[i * 5 + 3] = dz; S[i * 5 + 4] = dx * dx + dz * dz || 1;
+      for (const e of [p, q]) { B[b] = Math.min(B[b], e[0]); B[b + 1] = Math.max(B[b + 1], e[0]); B[b + 2] = Math.min(B[b + 2], e[1]); B[b + 3] = Math.max(B[b + 3], e[1]); }
+    }
+    return { S, B, n };
+  }
+  // the square of the way from (x, z) to the strip, or `best` if it is no nearer
+  function gap2(l, x, z, best) {
+    const S = l.S, B = l.B;
+    for (let b = 0; b < B.length; b += 4) {
+      const u = x < B[b] ? B[b] - x : x > B[b + 1] ? x - B[b + 1] : 0, v = z < B[b + 2] ? B[b + 2] - z : z > B[b + 3] ? z - B[b + 3] : 0;
+      if (u * u + v * v >= best) continue;
+      for (let k = b * 2, e = Math.min(k + RUN, l.n); k < e; k++) {
+        const o = k * 5, ax = x - S[o], az = z - S[o + 1], dx = S[o + 2], dz = S[o + 3];
+        let t = (ax * dx + az * dz) / S[o + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = ax - dx * t, pz = az - dz * t, d = px * px + pz * pz; if (d < best) best = d;
+      }
+    }
+    return best;
+  }
+  // (`most`: one who only asks whether it is less than what he has gets that back if it is not)
+  F.townReach = (i, x, z, most) => {
+    const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => strip(smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])))));
+    let d = most == null ? Infinity : most + T.level <= 0 ? 0 : (most + T.level) * (most + T.level); for (let k = 0; k < L.length; k++) d = gap2(L[k], x, z, d);
+    d = Math.sqrt(d);
     for (const k in MARKS) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - (FLAT[k] || 14));
     for (const [a, b, c, e] of T.pads || []) d = Math.min(d, Math.hypot(Math.max(cx + a - x, 0, x - cx - b), Math.max(cz + c - z, 0, z - cz - e)));
     return d - T.level;

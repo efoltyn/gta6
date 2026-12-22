@@ -140,7 +140,7 @@
     let dist=Infinity;
     for(const [u,v,a,b] of F.routes)dist=min(dist,max(min(u,a)-x,x-max(u,a),min(v,b)-z,z-max(v,b)));
     // (a town with streets of its own keeps the hills at its back doors: towns.js)
-    F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z):max(abs(x-u),abs(z-v))-180);});
+    F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z,dist):max(abs(x-u),abs(z-v))-180);});
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
     // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)

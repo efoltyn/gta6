@@ -336,9 +336,13 @@
     } catch (e) {}
     return y;
   }
-  // a solid collider (not a lamp or post) containing the point
+  // a solid collider (not a lamp or post) containing the point: the first one a
+  // walk of the whole array would meet (systems/physics.js), asked of the few
+  // near it. (All of them were walked for every 4 cm of every wall looked for:
+  // half a second of the first frame in Frontier.)
+  const _at = [];
   function colliderAt(px, py, pz) {
-    const L = CBZ.colliders || [];
+    const L = CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered(px, pz, 0.01, _at) : CBZ.colliders || [];
     for (let i = 0; i < L.length; i++) {
       const c = L[i];
       if (!c) continue;
