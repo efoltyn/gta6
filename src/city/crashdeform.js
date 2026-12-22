@@ -152,11 +152,11 @@
     const n = geo.attributes.normal;
     if (!n) return;
     const d = Object.getOwnPropertyDescriptor(n, "array");
-    const own = d && !d.get ? d.value : null;
+    const own = d && !d.get ? d.value : n._cbzHeld ? n.array : null;       // (_cbzHeld: core/heldpack.js, packed when nobody reads it)
     if (!n._cbzGO && (!own || own instanceof Float32Array)) return;
     // the GPU-only copy's CPU array, if a read-back still holds it (reading
     // n.array would force a synchronous read-back; the shape is enough)
-    const src = own || (n._cbzGO && !n._cbzGone ? n._cbzArr : null);
+    const src = own || (n._cbzGO && !n._cbzGone ? n.array : null);
     const N = new Float32Array(geo.attributes.position.count * 3);
     geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
     if (src && src.length >= N.length) {

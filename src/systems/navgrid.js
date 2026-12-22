@@ -116,8 +116,14 @@
      up to four; a fifth merges into the fourth), a coarse node is one PIECE,
      and two pieces of neighbouring cells are joined only where a fine cell of
      one touches a fine cell of the other. `crep` is each piece's standing
-     cell, the waypoint the walk is pulled through. */
+     cell, the waypoint the walk is pulled through: which of the coarse cell's
+     sixteen it is, 255 for none (repOf gives the fine cell). */
   let ccomp = null, crep = null;
+  function repOf(n) {
+    const r = crep[n]; if (r === 255) return -1;
+    const c = n >> 2;
+    return (((c / cnx) | 0) * COARSE + ((r / COARSE) | 0)) * nx + (c % cnx) * COARSE + r % COARSE;
+  }
   let version = 0, builtCols = -1, builtT = -1e9, buildMs = 0, builds = 0;
   let cx0 = 0, cz0 = 0;                       // centre of the built window
 
@@ -305,8 +311,8 @@
       const CN = Math.ceil(J.n / COARSE);
       if (!sCoarse || sCoarse.length !== CN * CN || sCoarse === coarse) sCoarse = new Uint8Array(CN * CN);
       if (!sComp || sComp.length !== J.n * J.n || sComp === ccomp) sComp = new Uint8Array(J.n * J.n);
-      if (!sRep || sRep.length !== CN * CN * 4 || sRep === crep) sRep = new Int32Array(CN * CN * 4);
-      sRep.fill(-1); sComp.fill(255);
+      if (!sRep || sRep.length !== CN * CN * 4 || sRep === crep) sRep = new Uint8Array(CN * CN * 4);
+      sRep.fill(255); sComp.fill(255);
       carveDoorways(J); markVoids(J);
       if (!whole) { J.ms += now() - t0; return false; }
     }
@@ -345,7 +351,7 @@
         for (let fz = fz0; fz < fz1; fz++) { const q = fz * N + fx0; shut += (buf[q] ? 1 : 0) + (buf[q + 1] ? 1 : 0) + (buf[q + 2] ? 1 : 0) + (buf[q + 3] ? 1 : 0); }
         if (!shut) {
           for (let fz = fz0; fz < fz1; fz++) { const q = fz * N + fx0; comp[q] = comp[q + 1] = comp[q + 2] = comp[q + 3] = 0; }
-          rep[c * 4] = (fz0 + 1) * N + fx0 + 1; sCoarse[c] = 0; continue;
+          rep[c * 4] = COARSE + 1; sCoarse[c] = 0; continue;
         }
         if (shut === COARSE * COARSE) { sCoarse[c] = 1; continue; }
       }
@@ -357,15 +363,15 @@
         const L = label < 4 ? label : 3;
         if (label < 4) label++;
         let qh = 0, qt = 0, best = rep[c * 4 + L], bestD = Infinity;
-        if (best >= 0) {
-          const bx = best % N, bz = (best / N) | 0;
+        if (best !== 255) {
+          const bx = fx0 + best % COARSE, bz = fz0 + ((best / COARSE) | 0);
           bestD = (bx - mx) * (bx - mx) + (bz - mz) * (bz - mz);
         }
         comp[id0] = L; _lq[qt++] = id0;
         while (qh < qt) {
           const id = _lq[qh++], x = id % N, z = (id / N) | 0;
           const d = (x - mx) * (x - mx) + (z - mz) * (z - mz);
-          if (d < bestD) { bestD = d; best = id; }
+          if (d < bestD) { bestD = d; best = (z - fz0) * COARSE + x - fx0; }
           if (x > fx0 && !buf[id - 1] && comp[id - 1] === 255) { comp[id - 1] = L; _lq[qt++] = id - 1; }
           if (x + 1 < fx1 && !buf[id + 1] && comp[id + 1] === 255) { comp[id + 1] = L; _lq[qt++] = id + 1; }
           if (z > fz0 && !buf[id - N] && comp[id - N] === 255) { comp[id - N] = L; _lq[qt++] = id - N; }
@@ -502,7 +508,36 @@
   // Stamped visit marks instead of clearing 400k cells per plan; a binary heap
   // of (cell, score). Both are reused across plans — no per-plan allocation
   // beyond the returned point list.
-  let gScore = null, parent = null, seen = null, stamp = 0;
+  /* WHAT A SEARCH HAS SEEN. A search opens at most NODE_BUDGET squares and looks at
+     their neighbours, some ten thousand of the city window's 640,000, and the cost, the
+     parent and the mark of every square there is were kept in three arrays for it:
+     7.3 MB on a phone, more than anything else in this file. The squares go by strips of
+     64; a strip has a page from the moment a search first looks at it (`dir`), and there
+     are as many pages as the widest search needed. */
+  let stamp = 0, vN = 0, vCap = 0;                          // pages in this search, pages there are
+  let dir = null, dMark = null;                             // strip -> its page, and the search it was for
+  let vG = null, vFrom = null, vOut = null, vIn = null;     // cost, parent; the squares a walk leaves and enters a piece by
+  function pages(cap) {
+    const g = vG, f = vFrom, o = vOut, e = vIn, n = cap * 64;
+    vG = new Float32Array(n); vFrom = new Int32Array(n); vOut = new Int32Array(n); vIn = new Int32Array(n); vCap = cap;
+    if (g) { vG.set(g); vFrom.set(f); vOut.set(o); vIn.set(e); }
+  }
+  function fresh() {
+    const strips = Math.ceil(nx * nz / 64) + 1;
+    if (!dir || dir.length < strips) { dir = new Int32Array(strips); dMark = new Int32Array(strips); stamp = 0; }
+    if (!vG) pages(256);
+    if (!heapId) { heapId = new Int32Array(4096); heapScore = new Float32Array(4096); }
+    stamp++; vN = 0; heapN = 0;
+  }
+  function at(id) {
+    const b = id >> 6;
+    if (dMark[b] !== stamp) {
+      if (vN === vCap) pages(vCap * 2);
+      dMark[b] = stamp; dir[b] = vN;
+      vG.fill(Infinity, vN * 64, vN * 64 + 64); vN++;
+    }
+    return dir[b] * 64 + (id & 63);
+  }
   let heapId = null, heapScore = null, heapN = 0;
 
   function heapPush(id, score) {
@@ -573,7 +608,6 @@
   }
   // the coarse tier: A* over coarse PIECES (see `ccomp`), then the same
   // string-pull against the fine grid. undefined = "ask the fine tier".
-  let pExit = null, pEnter = null;
   // the fine cells strictly between u and v, walking inside their one piece
   const _pq = new Int32Array(COARSE * COARSE), _pp = new Map();
   function inPiece(u, v) {
@@ -607,19 +641,10 @@
     if (sF < 0 || gF < 0) { planFails++; return null; }
     const start = pieceOf(sF), goal = pieceOf(gF);
     if (start === goal) return undefined;
-    const count = nx * nz;
-    if (!gScore || gScore.length !== count) {
-      gScore = new Float32Array(count); parent = new Int32Array(count); seen = new Int32Array(count);
-      heapId = new Int32Array(4096); heapScore = new Float32Array(4096); stamp = 0;
-    }
-    // (indexed by PIECE, cell * 4 + part: a quarter of the fine grid's cells)
-    const pc = cnx * cnz * 4;
-    if (!pExit || pExit.length !== pc) { pExit = new Int32Array(pc); pEnter = new Int32Array(pc); }
     const CN = cnx, N = nx;
-    stamp++;
+    fresh();
     const gc = goal >> 2, gj = gc % CN, gk = (gc / CN) | 0;
-    heapN = 0;
-    seen[start] = stamp; gScore[start] = 0; parent[start] = -1;
+    { const s = at(start); vG[s] = 0; vFrom[s] = -1; }
     heapPush(start, 0);
     let nodes = 0, found = false, bestNode = start;
     let bestH = Math.hypot(gj - ((start >> 2) % CN), gk - (((start >> 2) / CN) | 0));
@@ -628,7 +653,7 @@
       const cur = heapPop();
       if (cur === goal) { found = true; bestNode = goal; break; }
       if (++nodes > NODE_BUDGET) break;
-      const c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, base = gScore[cur];
+      const c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, base = vG[at(cur)];
       const h = Math.hypot(gj - cj, gk - ck);
       if (h < bestH) { bestH = h; bestNode = cur; }
       for (let d = 0; d < DIRS.length; d += 3) {
@@ -666,9 +691,9 @@
         for (let r = 0; r < 4; r++) {
           if (!(m & (1 << r))) continue;
           const ni = nc * 4 + r, next = base + DIRS[d + 2] * CSTEP;
-          if (seen[ni] === stamp && next >= gScore[ni]) continue;
-          seen[ni] = stamp; gScore[ni] = next; parent[ni] = cur;
-          pExit[ni] = _ca[r]; pEnter[ni] = _cb[r];
+          const s = at(ni);
+          if (next >= vG[s]) continue;
+          vG[s] = next; vFrom[s] = cur; vOut[s] = _ca[r]; vIn[s] = _cb[r];
           heapPush(ni, next + Math.hypot(gj - nj, gk - nk) * CSTEP * HEUR_W);
         }
       }
@@ -676,7 +701,7 @@
     lastNodes = nodes;
     lastPlanMs = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
     const end = found ? goal : bestNode;
-    const rp = (n) => { const f = crep[n] >= 0 ? crep[n] : sF; return { x: cx(f % nx), z: cz((f / nx) | 0) }; };
+    const rp = (n) => { const r = repOf(n), f = r >= 0 ? r : sF; return { x: cx(f % nx), z: cz((f / nx) | 0) }; };
     const bp = rp(bestNode);
     const sealed = !found && (heapN === 0 || (bestH * CSTEP < 2.5 && lineBlocked(bp.x, bp.z, to.x, to.z, 0)));
     if (!found) {
@@ -697,10 +722,12 @@
     // drawn across whatever split the two
     const fp = (f) => ({ x: cx(f % nx), z: cz((f / nx) | 0), portal: null });
     const ids = [];
-    for (let at = end; at >= 0; at = parent[at]) {
-      if (at === start) { ids.push(sF); break; }
-      if (at === end && !found) ids.push(crep[at] >= 0 ? crep[at] : pEnter[at]);
-      ids.push(pEnter[at]); ids.push(pExit[at]);
+    for (let n = end; n >= 0;) {
+      if (n === start) { ids.push(sF); break; }
+      const s = at(n);
+      if (n === end && !found) ids.push(repOf(n) >= 0 ? repOf(n) : vIn[s]);
+      ids.push(vIn[s]); ids.push(vOut[s]);
+      n = vFrom[s];
     }
     ids.reverse();
     if (found) ids.push(gF);
@@ -755,11 +782,6 @@
     const g = blocked, gn = nx, gs = STEP;
     const ctrX = (i) => oX + ((i % gn) + 0.5) * gs;
     const ctrZ = (i) => oZ + (((i / gn) | 0) + 0.5) * gs;
-    const count = nx * nz;
-    if (!gScore || gScore.length !== count) {
-      gScore = new Float32Array(count); parent = new Int32Array(count); seen = new Int32Array(count);
-      heapId = new Int32Array(4096); heapScore = new Float32Array(4096); stamp = 0;
-    }
     const start = nearestFreeIn(g, gn, gs, from.x, from.z, 14, true), goal = nearestFreeIn(g, gn, gs, to.x, to.z, 14);
     if (start < 0 || goal < 0) { planFails++; return null; }
     if (start === goal) return [{ x: to.x, z: to.z }];
@@ -779,10 +801,9 @@
     }
     let portalOf = null;
 
-    stamp++;
+    fresh();
     const gx1 = goal % gn, gz1 = (goal / gn) | 0;
-    heapN = 0;
-    seen[start] = stamp; gScore[start] = 0; parent[start] = -1;
+    { const s = at(start); vG[s] = 0; vFrom[s] = -1; }
     heapPush(start, 0);
     let nodes = 0, found = false;
     let bestNode = start, bestH = Math.hypot(gx1 - (start % gn), gz1 - ((start / gn) | 0));
@@ -790,7 +811,7 @@
       const cur = heapPop();
       if (cur === goal) { found = true; bestNode = goal; break; }
       if (++nodes > NODE_BUDGET) break;
-      const j = cur % gn, k = (cur / gn) | 0, base = gScore[cur];
+      const j = cur % gn, k = (cur / gn) | 0, base = vG[at(cur)];
       const h = Math.hypot(gx1 - j, gz1 - k);
       if (h < bestH) { bestH = h; bestNode = cur; }
       for (let d = 0; d < DIRS.length; d += 3) {
@@ -803,8 +824,9 @@
         // through a doorjamb, and a route that says it can is a route that grinds
         if (DIRS[d] && DIRS[d + 1] && (g[k * gn + a] || g[b * gn + j])) continue;
         const next = base + DIRS[d + 2] * gs;
-        if (seen[ni] === stamp && next >= gScore[ni]) continue;
-        seen[ni] = stamp; gScore[ni] = next; parent[ni] = cur;
+        const s = at(ni);
+        if (next >= vG[s]) continue;
+        vG[s] = next; vFrom[s] = cur;
         if (portalOf) portalOf.delete(ni);
         heapPush(ni, next + Math.hypot(gx1 - a, gz1 - b) * gs * HEUR_W);
       }
@@ -812,8 +834,9 @@
         const exits = pMap.get(cur);
         if (exits) for (let e = 0; e < exits.length; e++) {
           const ex = exits[e], next = base + ex.cost;
-          if (seen[ex.id] === stamp && next >= gScore[ex.id]) continue;
-          seen[ex.id] = stamp; gScore[ex.id] = next; parent[ex.id] = cur;
+          const s = at(ex.id);
+          if (next >= vG[s]) continue;
+          vG[s] = next; vFrom[s] = cur;
           if (!portalOf) portalOf = new Map();
           portalOf.set(ex.id, ex.label || "maintenance route");
           heapPush(ex.id, next + Math.hypot(gx1 - (ex.id % gn), gz1 - ((ex.id / gn) | 0)) * gs * HEUR_W);
@@ -863,10 +886,10 @@
     // straight line to the next one is blocked. A grid path is a staircase;
     // a man walks the diagonal.
     const raw = [];
-    for (let at = end; at >= 0; at = parent[at]) {
-      const label = portalOf ? portalOf.get(at) : null;
-      raw.push({ x: ctrX(at), z: ctrZ(at), portal: label || null });
-      if (at === start) break;
+    for (let n = end; n >= 0; n = vFrom[at(n)]) {
+      const label = portalOf ? portalOf.get(n) : null;
+      raw.push({ x: ctrX(n), z: ctrZ(n), portal: label || null });
+      if (n === start) break;
     }
     raw.reverse();
     return pull(raw, from, to, found, sealed);
@@ -919,10 +942,9 @@
      what keeps a busy moment from turning into a spike. */
   let lastPlanAt = 0;
   function releaseScratchIfIdle(now) {
-    if (gScore && CBZ.deviceClass === "phone" && now - lastPlanAt > 10000) {
-      gScore = parent = seen = null;
+    if (vG && CBZ.deviceClass === "phone" && now - lastPlanAt > 10000) {
+      vG = vFrom = vOut = vIn = null;
       heapId = heapScore = null;
-      stamp = 0;
     }
   }
   function frame(plansPerFrame, msPerFrame) {
