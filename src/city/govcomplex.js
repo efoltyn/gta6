@@ -1302,10 +1302,10 @@
      lit part, and its cap. Iron is ONE instanced draw for every standard in
      the world; the glass is a second. */
   /* WHERE THE LAMPS OF THE STATE'S HOUSES STAND: {x, y, z, wide}. A standard on a
-     drive, the lantern in a portico and those beside a door glowed and lit
-     nothing: the whole estate was black at night with its lamps on. The city's
-     night (city/shopglow.js) serves this list like a town's lamps. Emptied when
-     the world is built again. */
+     drive, the lantern in a portico, those beside a door and the fanlight over
+     it glowed and lit nothing: the whole estate was black at night with its
+     lamps on. The city's night (city/shopglow.js) serves this list like a town's
+     lamps. Emptied when the world is built again. */
   const ESTATE_LAMPS = CBZ.estateLamps = [];
   let _lampG = null;
   function lampGeos() {
@@ -2756,7 +2756,7 @@
   }
 
   /* ---- THE COLONNADE: a covered walk, columns both sides, flat roof ----- */
-  let _colG = null;
+  let _colG = null, _hangG = null;
   function colonnade(F, a, b, w) {
     if (!_colG) _colG = lathe([[0, 0], [0.34, 0], [0.34, 0.14], [0.26, 0.24], [0.22, 0.32], [0.2, 2.9], [0.24, 3.0], [0.3, 3.12], [0.34, 3.2], [0, 3.2]], 16);
     const alongU = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
@@ -2774,6 +2774,13 @@
     const um = (a[0] + b[0]) / 2, vm = (a[1] + b[1]) / 2;
     F.box(um, 3.36, vm, alongU ? len + 0.8 : w + 0.2, 0.32, alongU ? w + 0.2 : len + 0.8, M.stone);          // architrave + roof
     F.box(um, 3.6, vm, alongU ? len + 1.1 : w + 0.5, 0.16, alongU ? w + 0.5 : len + 1.1, M.stoneD, { cast: false }); // cornice
+    // a lantern on a short rod under the roof every other bay, the first by the door
+    if (!_hangG) _hangG = mergeGeos([new THREE.BoxGeometry(0.04, 0.2, 0.04).translate(0, 3.1, 0), new THREE.CylinderGeometry(0.02, 0.23, 0.16, 6).translate(0, 2.96, 0), new THREE.CylinderGeometry(0.17, 0.15, 0.04, 6).translate(0, 2.36, 0)]);
+    const L = [], m = Math.max(1, Math.floor((len - 2) / 6.2) + 1);
+    for (let i = 0; i < m; i++) { const t = Math.min(0.5, 1.7 / len) + i * 6.2 / len; if (t <= 1) L.push(F.p(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)); }
+    repeat(F.root, _hangG, 0x24282c, L, function () { return 0; });
+    repeat(F.root, lampGeos().glass, M.lampHead, L, function () { return 2.63 - 4.59; }, null, { emissive: M.lampHead, ei: 0.85 });
+    for (const q of L) ESTATE_LAMPS.push({ x: q.x, y: 2.6, z: q.z, wide: 7 });
   }
 
   /* ---- THE HOUSE, DRESSED -------------------------------------------------
@@ -3043,6 +3050,7 @@
       info.doorPed = { f: fD, t: dt, y: 3.8, n: nO + 0.2, span: 2 * half + 0.2, rise: 0.36, dep: 0.36 };
       fb(TRIM, fD, dt, 2.36, hN + 0.06, 2.2, 0.08, 0.12);
       fb("lit:" + 0xffdfa6 + ":0.5", fD, dt, 2.72, hN + 0.03, 2.0, 0.62, 0.04);
+      { const qf = facePt(fD, dt, nO + 0.9); ESTATE_LAMPS.push({ x: ox + qf.x, y: (G.position.y || 0) + 2.72, z: oz + qf.z, wide: 7 }); }       // the hall's light through it, onto the step
       if (!framed) for (const sg of [-1, 1]) lamps.push({ f: fD, t: dt + sg * 2.25, y: 2.55, n: nO });
     }
 
