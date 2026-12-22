@@ -638,8 +638,10 @@
       putV(u - ow / 2 - 0.02, u - w / 2, vF, vF + 0.04, ySill, yTop - 0.02, cols.trim);
       putV(u + w / 2, u + ow / 2 + 0.02, vF, vF + 0.04, ySill, yTop - 0.02, cols.trim);
       putV(u - ow / 2 - 0.02, u + ow / 2 + 0.02, vF, vF + 0.04, yTop - 0.14, yTop, cols.trim);
-      putV(u - w / 2, u + w / 2, vF - 0.06, vF - 0.02, ySill + 0.02, yTop - 0.14, cols.glass);
-      putV(u - w / 2, u + w / 2, vF - 0.03, vF + 0.0, (ySill + yTop - 0.14) / 2 - 0.025, (ySill + yTop - 0.14) / 2 + 0.025, cols.trim);
+      // (proud of the front wall, which runs across the whole dormer: 2 cm
+      // behind it nobody ever saw the window, only its frame round a blank panel)
+      putV(u - w / 2, u + w / 2, vF - 0.03, vF + 0.012, ySill + 0.02, yTop - 0.14, cols.glass);
+      putV(u - w / 2, u + w / 2, vF - 0.01, vF + 0.03, (ySill + yTop - 0.14) / 2 - 0.025, (ySill + yTop - 0.14) / 2 + 0.025, cols.trim);
       putV(u - ow / 2 - 0.06, u + ow / 2 + 0.06, vF - 0.02, vF + 0.08, ySill - 0.06, ySill + 0.02, cols.trim);
       // its roof: a little gable, ridge running back into the slope
       const put2 = function (uu0, uu1, vv0, vv1, y0, y1, col) { putV(vv0, vv1, uu0, uu1, y0, y1, col); };
