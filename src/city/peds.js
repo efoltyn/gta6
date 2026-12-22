@@ -8194,10 +8194,15 @@
       // slot alternate frame to frame: the walker's "left-right" glance,
       // the largest class of yaw flips in the npc-intent trace). The goal
       // swinging away from the held direction still re-asks at once.
-      if (!(ped._probeT > 0) || psx * hx + psz * hz < 0.3) {
+      if (!(ped._probeT > 0) || ((psx || psz) && psx * hx + psz * hz < 0.3)) {
         ped._probeT = lod === 0 ? 0.14 : 0.25 + (ped.slice & 3) * 0.05;
-        const out = CBZ.cityNav.contextSteer(ped.pos.x, ped.pos.z, hx, hz, null, 0, psx, psz, _ctxOut, 1, ped.pos.y || 0);
-        if (out && (out.x || out.z)) { ped._prevSteerX = out.x; ped._prevSteerZ = out.z; }
+        // (the last metres to a place by a wall are walked straight: citynav.js lastLeg)
+        const leg = CBZ.cityNav.lastLeg ? CBZ.cityNav.lastLeg(ped.pos.x, ped.pos.y || 0, ped.pos.z, hx, hz, dist, psx, psz) : 0;
+        if (leg) { ped._prevSteerX = 0; ped._prevSteerZ = 0; }
+        if (leg !== 1) {
+          const out = CBZ.cityNav.contextSteer(ped.pos.x, ped.pos.z, hx, hz, null, 0, leg ? 0 : psx, leg ? 0 : psz, _ctxOut, 1, ped.pos.y || 0);
+          if (out && (out.x || out.z)) { ped._prevSteerX = out.x; ped._prevSteerZ = out.z; }
+        }
       }
       if (ped._prevSteerX || ped._prevSteerZ) {
         // the steered heading, at the goal's own distance (the arrival profile stays honest)
