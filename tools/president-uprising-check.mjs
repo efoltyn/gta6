@@ -127,6 +127,51 @@ const SCENES = {
     }
     return [last, L, more];
   },
+  /* ---- WHAT HE CAN DO ABOUT IT. Each starts from the same furious country and the same curfew ---- */
+  /* he gives them what they came for when they are at their angriest */
+  give() {
+    const W = later(25), C = W.CBZ; let r = null, a0 = 0, a1 = null, home = null; C.gov.lift = (k) => { W.lifted = k; return true; }; C.presidency.emit("order", { key: "curfew", ok: true });
+    const L = watch(W, 460, (t, m) => { if (!r && m && m.stage === "confront" && m.give > 0.6) { a0 = m.anger; r = C.presidentPublic.crowdGive(); r.t = t; } if (r && m && a1 == null && t > r.t + 60) a1 = m.anger; if (r && !C.presidentPublic.protests().length && home == null) home = t; return home != null; });
+    fault(!r || !r.ok, "the curfew could not be lifted"); fault(W.lifted !== "curfew", "the order was not really taken back (" + W.lifted + ")"); fault(L.breach != null, "they broke the gate although they got what they came for"); fault(!(a1 < 0.56), "a minute later they are still at " + a1); fault(home == null, "they never went home");
+    return [W, L, { "gave in at": r && r.t + " s, anger " + a0, "a minute later": a1, "gone home after": home == null ? "never" : (home - r.t).toFixed(0) + " s", "he hears": r && r.line }];
+  },
+  /* he goes out and speaks: what he says is about the curfew, not about something else */
+  speak() {
+    const W = later(25), C = W.CBZ; C.gov.lift = () => true; C.presidency.emit("order", { key: "curfew", ok: true }); let said = null, a0 = 0, x0 = null, moved = 0;
+    const L = watch(W, 260, (t, m) => { const st = C.presidentPublic._state().prot; if (!said && m && m.anger > 0.62 && st.micAt) { W.P.pos.set(st.micAt.x + 1.2, 0, st.micAt.z - 1); x0 = W.P.pos.clone(); a0 = m.anger; C.presidentPublic._startGateSpeech(); moved = W.P.pos.distanceTo(x0); said = { t, line: st.speech && st.speech.beats[0].line, a: st.speech && st.speech.beats[0].a.label, b: st.speech && st.speech.beats[0].b.label }; } if (said && !said.done && t > said.t + 1) { said.done = true; C.presidentPublic._chooseGate(0); } return said && t > said.t + 70; });
+    fault(!said || !/curfew/.test(said.line || ""), "he spoke about " + (said && said.line)); fault(moved > 0.05, "he was put at the microphone, " + moved.toFixed(1) + " m"); const a1 = at(L.anger, said ? said.t + 60 : 0); fault(!(a1 < a0 - 0.2), "it did nothing: " + a0 + " to " + a1);
+    return [W, L, { "he says": said && said.line + " [" + said.a + " / " + said.b + "]", "anger": a0 + " to " + a1 }];
+  },
+  /* more men, twice, once they are furious: they hold only when they are there */
+  more() {
+    const W = later(25), C = W.CBZ; C.presidency.emit("order", { key: "curfew", ok: true }); let n = 0, t1 = null, right = null, best = 0;
+    const L = watch(W, 460, (t, m) => { const st = C.presidentPublic._state().prot; if (m && m.mood === "furious" && n < 3 && (t1 == null || t > t1 + 25)) { const r = C.presidentPublic.gateOrder("more"); if (r.ok) { n++; t1 = t; const lo = C.mob.lineOf(st.mob); if (n === 1) right = lo && lo.there; } } const lo = st.mob && C.mob.lineOf(st.mob); if (lo) best = Math.max(best, lo.there); return false; });
+    fault(n < 2, "he could send for more men only " + n + " times"); fault(right > 0, right + " men stood there the moment he asked"); fault(L.breach != null && L.breach - L.hot < 260, "thirty more men lasted " + (L.breach - L.hot).toFixed(0) + " s");
+    return [W, L, { "sent for": n + " times", "in the line at most": best, "ground lost": L.give + " m of 5.6" }];
+  },
+  /* he has them cleared: a calm crowd goes, and it is held against him */
+  clear() {
+    const W = world(45), C = W.CBZ; let t0 = null, done = null; const top0 = () => { const q = C.mob.get(C.presidentPublic.protests()[0].mob); return q.top; };
+    W.run(20); const before = top0(); C.presidentPublic.gateOrder("push");
+    const L = watch(W, 240, (t, m) => { if (t0 == null) t0 = t; const st = C.presidentPublic._state().prot; if (done == null && st.told && st.told.cleared) done = t; return done != null && t > done + 5; });
+    const y = C.presidentPublic.why().filter((q) => q.key === "cleared")[0]; fault(done == null, "twelve men could not clear a calm crowd"); fault(!y || y.w < 0.4, "nobody holds it against him"); fault(L.breach != null, "they broke the gate");
+    return [W, L, { "cleared after": done + " s", "remembered as": y && y.what + " (" + y.w + ")", "what they climbed to before": before }];
+  },
+  /* the same order against a furious avenue: they stand still and say so */
+  stall() {
+    const W = later(25), C = W.CBZ; C.presidency.emit("order", { key: "curfew", ok: true }); let t1 = null;
+    const L = watch(W, 330, (t, m) => { if (t1 == null && m && m.anger > 0.9 && m.size > 40000) { const r = C.presidentPublic.gateOrder("push"); if (r.line !== null) t1 = t; } return t1 != null && t > t1 + 80; });
+    const st = C.presidentPublic._state().prot; fault(st.told.cleared, "a dozen men drove sixty thousand furious people off the street"); fault(t1 != null && !st.told.stall && L.breach == null, "nobody told him it does not work");
+    return [W, L, { "ordered at": t1 + " s", "told him": W.said.filter((q) => /move them/.test(q.line)).map((q) => q.line).join(" ") }];
+  },
+  /* the one who speaks for them steps out in his own body, and goes back in with what he was told */
+  leader() {
+    const W = world(55), C = W.CBZ, PP = C.presidentPublic; W.run(30); const id = PP.protests()[0].mob, M = C.mob, L0 = PP.crowdLeader(); const n0 = M.get(id).agents, body = PP.crowdLeaderBody(), n1 = M.get(id).agents;
+    fault(!L0 || !L0.name || !/sweeps|list|bailout|guns|gun|spy|surveillance|draft|war|memo|list/i.test(L0.what), "nobody speaks for them: " + JSON.stringify(L0)); fault(!body || body.name !== L0.name, "no body stepped out"); fault(n1 !== n0 - 1, "he is still in the crowd too: " + n0 + " and " + n1); fault(body && body._mob, "he still belongs to the crowd");
+    if (body) { body.controlled = true; W.run(5); } const a0 = M.get(id).anger; PP.crowdLeaderTold("threat"); const a1 = M.get(id).anger; fault(!(a1 > a0 + 0.1), "a threat to him did not reach the crowd"); C.presidency.emit("meeting", { phase: "ended", id: "crowd", how: "detained" }); const y = PP.why().filter((q) => q.key === "leader")[0]; fault(!y, "they do not mind that he was taken");
+    const back = PP.crowdLeaderBack(body), n2 = M.get(id).agents; fault(!back || n2 !== n0, "he did not go back in: " + n2 + " of " + n0); W.run(8); fault(!C.cityPeds.includes(body), "his body was thrown away on the way back");
+    const L = watch(W, 20); return [W, L, { "speaks for them": L0 && L0.name + ", about " + L0.what + ": " + L0.ask + " [" + L0.give + "]", "after a threat": a0 + " to " + a1, "if he is taken": y && y.what }];
+  },
 };
 
 const t0 = Date.now();
