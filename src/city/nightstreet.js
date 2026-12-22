@@ -508,6 +508,16 @@
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0, dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d = hyp(dx, dz) || 1;
     return d < 26 && (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d > 0.86;
   }
+  /* A GUN GOING OFF ABOUT HERE: what these men have just heard (systems/brain.js
+     memory; every shot in the city goes there by city/law.js cityGunshot and
+     peds.js cityPanic). Not one of their own, and not merely people running:
+     the people who run are mostly running from them. */
+  function gunfire(k) {
+    const B = CBZ.brain; if (!B || !B.memory || !B.memory.heard) return false;
+    const now = B.now ? B.now() : 0;
+    for (const p of k.men) { if (!alive(p)) continue; const h = B.memory.heard(p); if (h && (h.kind === "gunshot" || h.kind === "explosion") && now - h.t < 3 && h.d < (h.kind === "explosion" ? 120 : 55) && !k.men.includes(h.source)) return true; }
+    return false;
+  }
   function run(k, P, A, dt, sense) {
     k.t += dt;
     const lead = talker(k);
@@ -525,7 +535,7 @@
       k.lowT = S.score < 0.36 ? (k.lowT || 0) + sense : 0; S.lowT = k.lowT;
       k.offT = S.off ? (k.offT || 0) + sense : 0; S.offT = k.offT;
       k.lampT = k.men.some((p) => alive(p) && lampedBy(P, p)) ? (k.lampT || 0) + sense : 0; S.lamped = k.lampT;
-      S.shots = !!(CBZ.cityPanicAt && CBZ.cityPanicAt(lead.pos.x, lead.pos.z) > 0.9);
+      S.shots = gunfire(k);
       k.boltT = k.state === "beat" && !k.men.some((p) => alive(p) && p.state !== "flee") ? (k.boltT || 0) + sense : 0; S.bolted = k.boltT; S.shout = k.voice ? k.t - k.voiceT : 0;
       /* BEATEN: out cold, on the floor, or three quarters of the way there by
          their hands. (Two men's fists would take a minute to knock you out by
