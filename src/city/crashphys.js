@@ -328,7 +328,11 @@
        pull   rad the wheel is held over to go straight, + to its left
        drag   m/s^2 of rubbing, whatever it does
        lock   bits: wheels that do not turn at all
-       shake  0..1, a bent wheel going round                                   */
+       shake  0..1, a bent wheel going round
+     `load`: what it carries beyond itself, as a share of its own weight (car.loadKg:
+     armour plate, a gun on the roof). The same motor and the same brakes move
+     more; its tyres hold a little less for each kilo; it is slower over the top
+     only by what the extra weight costs in rolling. */
   const PER = {
     flat: { grip: 0.30, brake: 0.10, drag: 0.35, pull: 0.012 },
     gone: { grip: 0.55, brake: 0.25, drag: 1.7, pull: 0.05 },
@@ -337,7 +341,7 @@
     bumper: { drag: 0.35 },
   };
   function power(hp) { return hp >= 60 ? 1 : hp <= 0 ? 0 : hp >= 15 ? 0.4 + 0.6 * (hp - 15) / 45 : 0.4 * hp / 15; }
-  function drive(hp, P, flats, out) {
+  function drive(hp, P, flats, out, load) {
     out = out || {};
     out.power = P && P.motor ? 0 : power(hp == null ? 100 : hp); out.gripF = out.gripR = out.brake = 1; out.pull = out.drag = out.shake = 0; out.lock = 0;
     const g = [1, 1];
@@ -353,8 +357,25 @@
     if (P) for (const e in P.bump) if (P.bump[e] === 1) out.drag += PER.bumper.drag;
     out.gripF = Math.max(0.25, g[0]); out.gripR = Math.max(0.25, g[1]); out.brake = Math.max(0.2, out.brake);
     out.top = Math.cbrt(out.power) * (flats === 15 ? 0.5 : flats ? 0.8 : 1);
+    if (load > 0) { const k = 1 / (1 + load); out.power *= k; out.brake *= 1 / (1 + 0.75 * load); out.top *= 1 / (1 + 0.22 * load); out.gripF = Math.max(0.25, out.gripF * (1 - 0.10 * Math.min(1, load))); out.gripR = Math.max(0.25, out.gripR * (1 - 0.10 * Math.min(1, load))); }
     return out;
   }
+
+  /* ---- 7b. PLATE ---------------------------------------------------------------
+     Steel bolted over a door, a window, the hood. It stops what it is thick
+     enough for, whole; of anything heavier a share comes through; and every round
+     wears it, until what is left lets go. Calibre is fpsmode.js's scale: 0.8 a
+     pistol, 1.2 a carbine, 1.6 a Kalashnikov, 1.9 a sniper's, 2 a 12.7.
+       kg   per square metre      hp  how much it takes (a carbine round is 5)
+       stop the calibre it keeps out                                             */
+  const STEEL = { light: { mm: 6, kg: 47, hp: 60, stop: 1.0 }, heavy: { mm: 12, kg: 94, hp: 170, stop: 1.7 } };
+  // -> { left: what the plate has left, pass: the share that goes through }
+  function plateHit(grade, hp, dmg, cal, out) {
+    const S = STEEL[grade] || STEEL.light, over = Math.max(0, cal - S.stop); out = out || {};
+    out.left = Math.max(0, hp - dmg * (1 + over)); out.pass = over > 0 ? Math.min(0.75, over) : 0; return out;
+  }
+  // a plated side folds less (k 0..1: how much of it is covered, and in what)
+  function plated(F, k) { return k > 0 ? { A: F.A * (1 + 0.5 * k), B: F.B * (1 + 0.8 * k), max: F.max } : F; }
   const lampsLeft = (P) => (P ? 2 - (P.lamps & 1) - (P.lamps >> 1 & 1) : 2);
 
   /* ---- 8. WHAT RUNS OUT OF IT ------------------------------------------------
@@ -411,7 +432,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

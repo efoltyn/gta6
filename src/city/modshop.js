@@ -3,7 +3,7 @@
 
    Three things live here:
      the parts     drawn as hardware and fitted to the body they go on (fitOf):
-                   plating, the ram wedge, the rocket booster, the roof gun, the
+                   the ram wedge, the rocket booster, the roof gun, the
                    rocket pods, motor stages, underglow
      what they do  from the driver's seat (the aim is the camera's, not the
                    car's: you drive one way and shoot another)
@@ -28,7 +28,6 @@
 
   // ---- tuning ---------------------------------------------------------------
   const TUNE = {
-    armorMul: { light: 0.5, heavy: 0.2 },   // fraction of bullet/ram damage taken
     boostBurst: 22,           // velocity added (m/s) over the burst
     boostDur: 0.6,            // seconds of burst
     boostRecharge: 2.5,       // seconds to refill
@@ -52,7 +51,6 @@
   // tiered prices (gated on cash). Sell has no price (it pays YOU).
   const PRICE = {
     respray:   1200,
-    armor:    { light: 6500, heavy: 14000 },
     booster:   9000,
     turret:    18000,
     launcher:  26000,
@@ -76,9 +74,7 @@
      every lofted body publishes: nose and tail planes, the bonnet and deck
      heights, cowl and deck stations, belt line, roof) and falls back to the
      bounding dims on a body without one (the trucks).
-       armour    plated door skins with bolt rows, window grilles (bars in a
-                 frame), a ribbed hood plate, a tubular bull bar with uprights
-                 and a skid plate; heavy adds a roof cage
+       (armour is city/carplates.js: plate by plate)
        wedge     a ribbed plow blade raked over the nose, chevroned hazard
                  edge, a steel cutting lip, side wings, two hydraulic rams
                  with chrome pistons
@@ -143,6 +139,8 @@
       cowl: c && c.zCowl != null ? c.zCowl : hl * 0.35,
       deck: c && c.zDeck != null ? c.zDeck : -hl * 0.55,
     };
+    f.roofF = c && c.zRoofF != null ? c.zRoofF : f.roofZ + f.roofLen / 2; f.roofR = c && c.zRoofR != null ? c.zRoofR : f.roofZ - f.roofLen / 2;
+    f.yCowl = c && c.yCowl != null ? c.yCowl : f.belt; f.yDeck = c && c.yDeck != null ? c.yDeck : f.belt;
     // the hood runs from the cowl to just short of the nose; the doors span the cabin
     f.hoodLen = Math.max(0.5, f.front - 0.18 - f.cowl);
     f.hoodZ = f.cowl + f.hoodLen / 2;
@@ -150,6 +148,8 @@
     f.doorZ0 = f.deck + 0.1; f.doorZ1 = f.cowl - 0.05;
     return f;
   }
+
+  CBZ.carMods = { fitOf: function (car) { return fitOf(car, carDims(car)); } };      // (city/carplates.js, whoever bolts something on)
 
   // ---- one draw per material: bake the root's static meshes ------------------
   function mergeStatic(root) {
@@ -232,59 +232,6 @@
   // ============================================================
   // BUILD each attachment (local space: +z = nose, +y = up).
   // ============================================================
-  function buildArmor(root, f, tier) {
-    const M = assets(), S = shape();
-    const heavy = tier === "heavy";
-    const th = heavy ? 0.035 : 0.025;
-    const z0 = f.doorZ0, z1 = f.doorZ1, zm = (z0 + z1) / 2;
-    const yLo = f.base + 0.12, yHi = f.belt - 0.03;
-    [-1, 1].forEach(function (s) {
-      const x = s * (f.hw + 0.005);
-      // door skin plate + its bolt rows
-      S.RBX(root, M.plate, x, x + s * th, yLo, yHi, z0, z1, 0.012);
-      [yLo + 0.05, yHi - 0.05].forEach(function (y) {
-        for (let z = z0 + 0.08; z < z1 - 0.04; z += 0.16) S.CYLX(root, M.plateE, 0.014, 0.012, x + s * (th + 0.004), y, z, "x", 6);
-      });
-      S.RBX(root, M.plateE, x + s * th, x + s * (th + 0.012), yLo, yHi, zm - 0.015, zm + 0.015, 0.004);
-      // window grille: a frame and vertical bars over the side glass
-      // (the side glass leans in: bars run from the belt out at the door to
-      // the roof rail in at the greenhouse, a hand's width off the glass)
-      const gx0 = s * (f.hw - 0.02), gx1 = s * (f.roofW / 2 + 0.05);
-      const gy0 = f.belt + 0.02, gy1 = f.roof - 0.08;
-      if (gy1 - gy0 > 0.12) {
-        S.rod(root, M.metal, [gx0, gy0, z0 + 0.1], [gx0, gy0, z1 - 0.1], 0.016);
-        S.rod(root, M.metal, [gx1, gy1, z0 + 0.15], [gx1, gy1, z1 - 0.2], 0.016);
-        for (let z = z0 + 0.16; z < z1 - 0.18; z += 0.11) S.rod(root, M.metal, [gx0, gy0, z], [gx1, gy1, z], 0.009, 0.009, 6);
-      }
-    });
-    // ribbed hood plate following the bonnet
-    S.RBX(root, M.plate, -f.hw * 0.78, f.hw * 0.78, f.hoodY + 0.005, f.hoodY + 0.005 + th, f.hoodZ - f.hoodLen * 0.44, f.hoodZ + f.hoodLen * 0.44, 0.01);
-    [-0.4, 0, 0.4].forEach(function (k) {
-      S.RBX(root, M.plateE, k * f.hw - 0.025, k * f.hw + 0.025, f.hoodY + th, f.hoodY + th + 0.025, f.hoodZ - f.hoodLen * 0.4, f.hoodZ + f.hoodLen * 0.4, 0.008);
-    });
-    // tubular bull bar on two uprights, skid plate under the nose
-    const zb = f.front + 0.16, yb0 = f.base + 0.05, yb1 = Math.max(f.noseTop, f.base + 0.6) + 0.05;
-    [-1, 1].forEach(function (s) {
-      S.rod(root, M.metal, [s * f.hw * 0.55, yb0, zb], [s * f.hw * 0.55, yb1, zb], 0.035);
-      S.rod(root, M.metal, [s * f.hw * 0.55, yb1, zb], [s * f.hw * 0.25, yb1 + 0.06, zb + 0.02], 0.035);
-      S.rod(root, M.metal, [s * f.hw * 0.55, yb0 + 0.08, zb], [s * f.hw * 0.55, yb0 + 0.08, zb - 0.22], 0.03);
-    });
-    S.rod(root, M.metal, [-f.hw * 0.25, yb1 + 0.06, zb + 0.02], [f.hw * 0.25, yb1 + 0.06, zb + 0.02], 0.035);
-    S.rod(root, M.metal, [-f.hw * 0.75, yb0 + 0.12, zb + 0.02], [f.hw * 0.75, yb0 + 0.12, zb + 0.02], 0.04);
-    S.rod(root, M.metal, [-f.hw * 0.55, (yb0 + yb1) / 2, zb], [f.hw * 0.55, (yb0 + yb1) / 2, zb], 0.03);
-    S.RBX(root, M.plate, -f.hw * 0.7, f.hw * 0.7, yb0 - 0.04, yb0 + 0.0, f.front - 0.3, zb + 0.04, 0.01);
-    if (heavy) {
-      // roof cage: a rail frame round the roof on four posts
-      const rw = f.roofW / 2 + 0.03, ry = f.roof + 0.1, rz0 = f.roofZ - f.roofLen * 0.42, rz1 = f.roofZ + f.roofLen * 0.42;
-      [[-rw, rz0], [rw, rz0], [-rw, rz1], [rw, rz1]].forEach(function (p) { S.rod(root, M.metal, [p[0], f.roof - 0.01, p[1]], [p[0], ry, p[1]], 0.022); });
-      S.rod(root, M.metal, [-rw, ry, rz0], [rw, ry, rz0], 0.025); S.rod(root, M.metal, [-rw, ry, rz1], [rw, ry, rz1], 0.025);
-      S.rod(root, M.metal, [-rw, ry, rz0], [-rw, ry, rz1], 0.025); S.rod(root, M.metal, [rw, ry, rz0], [rw, ry, rz1], 0.025);
-      for (let i = 1; i < 4; i++) { const z = rz0 + (rz1 - rz0) * i / 4; S.rod(root, M.metal, [-rw, ry, z], [rw, ry, z], 0.016); }
-      S.RBX(root, M.plate, -rw + 0.04, rw - 0.04, ry - 0.03, ry - 0.01, rz1 - 0.3, rz1, 0.01);
-    }
-    mergeStatic(root);
-  }
-
   function buildBooster(root, f) {
     const M = assets(), S = shape();
     const grp = new THREE.Group();
@@ -523,7 +470,6 @@
     // and never the car (nor the perf reshape below)
     const dress = function (fn) { try { return fn(); } catch (e) { return null; } };
     if (shape()) {                         // no car kit on this page: nothing to bolt on with
-      if (m.armor) dress(function () { buildArmor(root, fit, m.armor); });
       if (m.wedge) dress(function () { buildWedge(root, fit); });
       if (m.perf) dress(function () { buildPerf(root, fit, m.perf | 0); });
       if (m.booster) car._modFx.booster = dress(function () { return buildBooster(root, fit); });
@@ -531,6 +477,7 @@
       if (m.launcher) car._modFx.launcher = dress(function () { return buildLauncher(root, fit); });
     }
     if (m.glow) car._modFx.glow = dress(function () { return buildGlow(root, dims, m.glow); });
+    if (CBZ.carPlates && (m.armor || m.plates)) CBZ.carPlates.dress(car);
     // a respray / [C] style-cycle rebuilds car._playerCarFeel from the new
     // style's stock FEEL table (playercars.js) — re-assert the perf reshape
     // on top so a built motor doesn't quietly revert to stock after a paint job.
@@ -544,7 +491,7 @@
     car.mods = car.mods || {};
     const m = car.mods;
     switch (modId) {
-      case "armor":    m.armor = (tier === "heavy") ? "heavy" : "light"; break;
+      case "armor":    m.armor = (tier === "heavy") ? "heavy" : "light"; delete m.plates; break;       // (a whole set: city/carplates.js)
       case "booster":  m.booster = true; break;
       case "turret":   m.turret = true; break;
       case "launcher": m.launcher = m.launcher || { ammo: 0 }; m.launcher.ammo = TUNE.launcherAmmoMax; break;
@@ -631,45 +578,11 @@
     return car;
   };
 
-  // ============================================================
-  // ARMOR: wrap cityDamageCar ONCE (idempotent), mirroring armored.js.
-  // Explosives bypass this (they route through cityExplosion) so RPG/C4 stays
-  // the counter. Everything that isn't a modded car passes straight through.
-  // ============================================================
-  function installDamageWrap() {
-    const orig = CBZ.cityDamageCar;
-    if (typeof orig !== "function" || orig._modWrapped) return;
-    const wrapped = function (car, amount, opts) {
-      let amt = amount;
-      try {
-        if (car && car.mods && car.mods.armor && g.mode === "city" && !car.dead) {
-          const ram = !opts || (!opts.point && !opts.crumple);   // crash path passes no point
-          // explosives DON'T arrive here as car-damage — but if a caller routes
-          // a blast through here we still let it through unscaled (opts.blast).
-          // ram and bullet both shrug equally here (the armor is omnidirectional);
-          // `ram` is kept readable for future per-direction tuning.
-          if (!(opts && opts.blast)) {
-            void ram;
-            amt = amount * (TUNE.armorMul[car.mods.armor] || 1);
-          }
-        }
-      } catch (e) { /* never break the shared damage chain */ }
-      return orig.call(this, car, amt, opts);
-    };
-    wrapped._modWrapped = true;
-    // preserve any flags prior wrappers (armored.js) stamped so feature-detects
-    // elsewhere keep working through our wrapper.
-    wrapped._armoredWrapped = orig._armoredWrapped;
-    wrapped._origArmored = orig._origArmored;
-    wrapped._origMod = orig;
-    CBZ.cityDamageCar = wrapped;
-  }
-
   // PERF must survive re-entry SYNCHRONOUSLY: cityPromotePlayerCar (inside
   // cityEnterVehicle) resets car._playerCarFeel to the stock style feel, so we
   // re-compose the tier right after every enter — not a frame later (the
   // per-frame re-assert in the 12.2 loop stays as the restyle safety net).
-  // Same idempotent wrap style as installDamageWrap.
+  // Wrapped once.
   function installEnterWrap() {
     const orig = CBZ.cityEnterVehicle;
     if (typeof orig !== "function" || orig._modPerfWrapped) return;
@@ -1097,7 +1010,6 @@
   // booster physics, cooldowns, weapon, HUD.
   // ============================================================
   CBZ.onUpdate(12.2, function (dt) {
-    installDamageWrap();   // idempotent; survives load-order + hot reloads
     installEnterWrap();
     stepTracers(dt);
     if (g.mode !== "city") { hideHud(); return; }
@@ -1188,17 +1100,15 @@
   function again(id) { return function (car, stuff) { car.mods = car.mods || {}; car.mods[id] = stuff.v; if (id === "wedge") car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor); applyMods(car); }; }
   const has = (id) => (car) => !!(car.mods && car.mods[id]);
   if (SHOP) {
-    SHOP.fits({ id: "wedge", name: "ram wedge", place: "front", sec: 24, kg: 210, how: "cut", rows: (c) => (has("wedge")(c) ? [] : [{ label: "Ram wedge", price: PRICE.wedge }]), instead: () => ["bump:front"],
+    SHOP.fits({ id: "wedge", name: "ram wedge", place: "front", over: ["bump"], sec: 24, kg: 210, how: "cut", rows: (c) => (has("wedge")(c) ? [] : [{ label: "Ram wedge", price: PRICE.wedge }]), instead: () => ["bump:front"],
       put: (c) => cityApplyCarMod(c, "wedge"), piece: alone(buildWedge), has: has("wedge"), off: (c) => without(c, "wedge"), back: again("wedge"), worth: () => PRICE.wedge * RESALE });
-    SHOP.fits({ id: "launcher", name: "rocket pods", place: "front", sec: 20, kg: 90, rows: function (c) { const L = c.mods && c.mods.launcher; if (!L) return [{ label: "Rocket pods", price: PRICE.launcher }]; return (L.ammo | 0) < TUNE.launcherAmmoMax ? [{ label: "Load the rockets", price: PRICE.launcherAmmo, tier: "load" }] : []; },
+    SHOP.fits({ id: "launcher", name: "rocket pods", place: "front", over: ["hood"], sec: 20, kg: 90, rows: function (c) { const L = c.mods && c.mods.launcher; if (!L) return [{ label: "Rocket pods", price: PRICE.launcher }]; return (L.ammo | 0) < TUNE.launcherAmmoMax ? [{ label: "Load the rockets", price: PRICE.launcherAmmo, tier: "load" }] : []; },
       put: (c) => cityApplyCarMod(c, "launcher"), piece: alone(buildLauncher), has: has("launcher"), off: (c) => without(c, "launcher"), back: again("launcher"), worth: () => PRICE.launcher * RESALE });
     SHOP.fits({ id: "perf", name: "motor", place: "front", at: "motor", sec: 26, kg: 40, rows: function (c) { if (c._parts && c._parts.motor) return []; const n = ((c.mods && c.mods.perf) | 0) + 1; return n <= 3 ? [{ label: "Motor, stage " + n, price: PRICE.perf[n], tier: n }] : []; },
       put: (c, t) => cityApplyCarMod(c, "perf", t), piece: crate });
-    SHOP.fits({ id: "armor", name: "plating", place: "side", sec: 30, kg: 0, how: "cut", rows: function (c) { const a = c.mods && c.mods.armor, R = []; if (!a) R.push({ label: "Light plating", price: PRICE.armor.light, tier: "light" }); if (a !== "heavy") R.push({ label: "Heavy plating", price: PRICE.armor.heavy, tier: "heavy" }); return R; },
-      put: (c, t) => cityApplyCarMod(c, "armor", t), has: has("armor"), off: (c) => without(c, "armor"), back: again("armor"), worth: (c) => PRICE.armor[(c.mods && c.mods.armor) || "light"] * RESALE });
     SHOP.fits({ id: "turret", name: "roof gun", place: "side", at: "roof", low: true, sec: 22, kg: 120, rows: (c) => (has("turret")(c) ? [] : [{ label: "Roof gun", price: PRICE.turret }]),
       put: (c) => cityApplyCarMod(c, "turret"), piece: alone(buildTurret), has: has("turret"), off: (c) => without(c, "turret"), back: again("turret"), worth: () => PRICE.turret * RESALE });
-    SHOP.fits({ id: "booster", name: "rocket booster", place: "rear", sec: 24, kg: 140, how: "cut", rows: (c) => (has("booster")(c) ? [] : [{ label: "Rocket booster", price: PRICE.booster }]), instead: () => ["bump:rear"],
+    SHOP.fits({ id: "booster", name: "rocket booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: (c) => (has("booster")(c) ? [] : [{ label: "Rocket booster", price: PRICE.booster }]), instead: () => ["bump:rear"],
       put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: () => PRICE.booster * RESALE });
     SHOP.fits({ id: "glow", name: "underglow", place: "side", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },
       put: (c, t) => cityApplyCarMod(c, "glow", t), piece: crate, has: has("glow"), off: (c) => without(c, "glow"), back: again("glow"), worth: () => PRICE.glow * RESALE });

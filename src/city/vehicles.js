@@ -6878,7 +6878,7 @@
 
   // WHAT IS WRONG WITH IT, FOR WHOEVER DRIVES IT: crashphys.js's one table, read
   // from the motor, the parts a crash broke and the tyres that are flat
-  function hurtOf(car, out) { return CP.drive(car.engineHp == null ? 100 : car.engineHp, car._parts || null, car._flats | 0, out); }
+  function hurtOf(car, out) { const L = car.loadKg || 0; return CP.drive(car.engineHp == null ? 100 : car.engineHp, car._parts || null, car._flats | 0, out, L > 0 ? L / Math.max(300, carKg(car) - L) : 0); }
   CBZ.carDrive = function (car, out) { return hurtOf(car, out || {}); };                   // { power, top, gripF, gripR, brake, pull, drag, lock, shake }
   CBZ.carBroken = function (car) { return CP.partsOf(car); };                              // the parts themselves (the chop shop, the police report)
 
@@ -8148,6 +8148,7 @@
     return Math.abs(f) >= Math.abs(u) ? (f > 0 ? "front" : "rear") : (u > 0 ? "left" : "right");
   }
   const kindFace = (f) => (f === "left" || f === "right" ? "side" : f);
+  const steel = (car, face, F) => (car.mods && car.mods.plates && CBZ.carPlates ? CP.plated(F, CBZ.carPlates.cover(car, face)) : F);     // bolted-on plate is in the way
   function nearCam2(x, z, r) { const c = CBZ.camera.position; return (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r; }
 
   const _spec = { W: 1.9, L: 4.6, wb: 2.8, t: 1.6, rear: false, doors: null }, _hurtB = {};
@@ -8165,6 +8166,7 @@
       fold = CP.foldOf(face, rx * c - rz * s, rx * s + rz * c, -(nx * c - nz * s), -(nx * s + nz * c), b.depth, b.w, d.width || 1.9, d.length || 4.6);
       _spec.W = d.width || 1.9; _spec.L = d.length || 4.6; _spec.wb = d.wheelbase || _spec.L * 0.6; _spec.t = _spec.W * 0.84; _spec.rear = rearEngine(car); _spec.doors = D;
       CP.partsOf(car).flats = car._flats | 0;
+      if (car.mods && car.mods.plates && CBZ.carPlates) CBZ.carPlates.bent(car, face, b.depth);
       CP.breakParts(car._parts, fold, _spec, b.ebs, function (k, i) { if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
       C.jam = CP.drive(100, car._parts, 0, _hurtB).lock | car._parts.gone;
       if (car._raceCar && b.ebs * 2 >= CRASH.raceForceFire) car._parts.fuel = 1;            // a race car's fuel cell holds longer than a tank, not for ever
@@ -8366,7 +8368,7 @@
     if (o.vn < 1.2) { nudge(a, o.ax, o.az, o.aw); nudge(b, o.bx, o.bz, o.bw); return; }
     meeting(_rcA, _rcB, nx, nz, _mt);
     const fa = faceAt(a, nx, nz), fb = faceAt(b, -nx, -nz), Ca = crashOf(a), Cb = crashOf(b);
-    const Fa = CP.faceOf(bodyKind(a), kindFace(fa), Ca[fa]), Fb = CP.faceOf(bodyKind(b), kindFace(fb), Cb[fb]);
+    const Fa = steel(a, fa, CP.faceOf(bodyKind(a), kindFace(fa), Ca[fa])), Fb = steel(b, fb, CP.faceOf(bodyKind(b), kindFace(fb), Cb[fb]));
     let w = CP.width(_mt.over, _mt.sn, 0.4), k = CP.crush(o.E, w, Fa, Fb, _ck);
     if (_mt.sn > 0.09) { w = CP.width(_mt.over, _mt.sn, k.a + k.b); k = CP.crush(o.E, w, Fa, Fb, _ck); }
     const T = CP.rideTime(k.a + k.b, o.vn), ea = CP.barrier(k.Ea, A.m), eb = CP.barrier(k.Eb, B.m), ebs = Math.max(ea, eb), hard = ebs >= CP.HARD;
@@ -8412,7 +8414,7 @@
     const face = faceAt(car, nx, nz), Cr = crashOf(car);
     let over = 1.6, sn = 0;
     if (col) { VC.setColliderBox(_wb, col); meeting(box, _wb, nx, nz, _mt); over = _mt.over; sn = _mt.sn; }
-    const F = CP.faceOf(bodyKind(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]);
+    const F = steel(car, face, CP.faceOf(bodyKind(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]));
     let w = CP.width(over, sn, 0.4), k = CP.crush(o.E, w, F, null, _ck);
     if (sn > 0.09) { w = CP.width(over, sn, k.a); k = CP.crush(o.E, w, F, null, _ck); }
     Cr.n = (Cr.n || 0) + 1; Cr.vIn = o.vn;                                                 // (the probes count these)

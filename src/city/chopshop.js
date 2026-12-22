@@ -62,6 +62,8 @@
       doors: (CBZ.carDoors && CBZ.carDoors(root) || []).map((d) => d.id), hood: !!(EB && EB.has(car)), motor: kind, bumpers: !!(root && root.userData && root.userData.loftBody && D.height <= 2.3),
       kg: CBZ.carKg ? CBZ.carKg(car) : 1400, rate: { owned: E.chopOwned || W.RATE.owned, stolen: E.chopStolen || W.RATE.stolen } });
   }
+  // what is bolted on to it, sold with the car
+  const extras = (car) => Math.round(FITS.reduce((a, f) => a + (f.has && f.worth && f.has(car) ? f.worth(car) : 0), 0) * (car.owned && !car.stolen ? 0.8 : 0.5));
   const tooBig = (car) => { const D = dims(car); return D.length > 6.6 || D.width > 2.75; };
 
   /* WHAT HE CAN BOLT ON. A part registers itself: { id, name, place: "front" |
@@ -241,10 +243,12 @@
     if (S.hot) say(S, J.kind === "whole" ? "No papers, no questions. That's the price." : "It's hot. Quick, then.");
     if (J.kind === "whole") {
       for (const p of ["front", "door:FL", "rear"]) { const s = spotOf(S, p); yield* walk(S, s.sx, s.sz); const m = manOf(S); face(m, s.x, s.z); yield* wait(S, 1.1); }
-      const L = sheet(c); paid(S, L.whole, (L.pct > 0.93 ? "Clean. " : "") + money(L.whole) + "."); sold(S, c); return;
+      const L = sheet(c), n = L.whole + extras(c); paid(S, n, (L.pct > 0.93 ? "Clean. " : "") + money(n) + "."); sold(S, c); return;
     }
     const low = J.fit && J.fit.low; yield* lift(S, low ? 0.12 : Math.max(0.3, Math.min(UP, S.bay.H - dims(c).height - 0.35)));
     if (J.kind === "strip") {
+      // what you had bolted on comes off first, and stays yours
+      for (const f of FITS) if (!S.halt && f.has && f.has(c) && f.off && (!J.only || (f.over || []).some((k) => J.only({ kind: k, id: k + ":x" })))) yield* unfit(S, f);
       let n = 0; const total = () => sheet(c).parts.filter((p) => !J.only || J.only(p));
       for (let L = total(); L.length && !S.halt && S.car === c; L = total()) { yield* offOne(S, L.sort(order)[0]); if (++n > 24) break; }
       if (!J.only && !S.halt && S.car === c) { yield* walk(S, spotOf(S, "rear").sx, spotOf(S, "rear").sz); yield* labour(S, "rear", 6, "cut"); const L = sheet(c); paid(S, L.shell, "And " + money(L.shell) + " for the shell."); sold(S, c); }
@@ -264,6 +268,16 @@
   const order = (a, b) => b.pay / b.sec - a.pay / a.sec;
   function* fitIt(S, J) {
     const f = J.fit, c = S.car, bench = S.bay.rack, it = J.item; let o = null, M = null;
+    if (!it && f.steps) {                                    // a job in pieces: each cut, carried and fixed by itself
+      for (const q of f.steps(c, J.tier)) {
+        if (S.halt || !S.car) break; const m = manOf(S), s = spotOf(S, q.at); let o = null, M = null; yield* walk(S, bench.x, bench.z); try { o = q.piece ? q.piece() : null; } catch (e) { o = null; }
+        if (o) { M = measure(o); world().add(o); place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S)) take(S, m, o, M); }
+        yield* walk(S, s.sx, s.sz); S.carry = null; if (!S.car) { if (o && o.parent) o.parent.remove(o); return; }
+        q.put(); const g = c._plateG && o && c._plateG[o.userData.plate]; if (o) { if (g) yield* seatIt(S, o, M, g); if (o.parent) o.parent.remove(o); drop3(o); }
+        yield* labour(S, q.at, q.sec, f.how || "wrench");
+      }
+      if (S.car) say(S, "That's on."); return;
+    }
     // what is in the way comes off first and is yours
     if (f.instead) for (const id of f.instead(c, J.tier) || []) { const p = sheet(c).parts.find((q) => q.id === id); if (p) yield* offOne(S, p, true); }
     if (it) yield* walk(S, S.bay.spots[it.spot].x, S.bay.spots[it.spot].z); else yield* walk(S, bench.x, bench.z);
@@ -278,13 +292,19 @@
     if (it && f.back) f.back(c, it.stuff); else f.put(c, J.tier);
     yield* labour(S, f.at || f.place, f.sec, f.how || "wrench"); say(S, "That's on.");
   }
+  // the last arm's length: from his hands to where it is going to sit (`g`, already there, unseen until it arrives)
+  function* seatIt(S, o, M, g) {
+    g.updateWorldMatrix(true, true); const q1 = g.getWorldQuaternion(new THREE.Quaternion()), p1 = _v.copy(M.c).applyQuaternion(q1).add(g.getWorldPosition(new V3())).clone(), q0 = o.quaternion.clone(), c0 = _v.copy(M.c).multiply(o.scale).applyQuaternion(q0).add(o.position).clone(); g.visible = false;
+    yield* wait(S, 0.9, (t) => { const k = ease(t); place(o, M, c0.x + (p1.x - c0.x) * k, c0.y + (p1.y - c0.y) * k, c0.z + (p1.z - c0.z) * k, _q.copy(q0).slerp(q1, k)); }); g.visible = true;
+  }
   function* unfit(S, f) {
     const c = S.car, s = spotOf(S, f.at || f.place); yield* walk(S, s.sx, s.sz); yield* labour(S, f.at || f.place, f.sec * 0.6, "wrench"); if (!S.car) return;
     const pay = f.worth ? Math.round(f.worth(c)) : 0; let o = null; try { o = f.piece ? f.piece(c, null) : null; } catch (e) { o = null; }
     const stuff = f.off(c); if (stuff == null) return; let M = null, spot = 0;
     if (o) { world().add(o); if (!o.position.lengthSq()) o.position.set(s.x, S.bay.y + S.h + s.y, s.z); o.rotation.y = c.heading || 0; M = measure(o); place(o, M, s.x, S.bay.y + S.h + s.y, s.z, o.quaternion.clone()); spot = yield* bring(S, o, M, "fit", true); }
-    lay(S, { id: "fit:" + f.id, kind: "fit", fit: f.id, name: f.name, pay: pay, kg: f.kg, obj: o, M: M, t: M ? M.s.y : 0.3, spot: spot, y: o && M ? _v.copy(M.c).applyQuaternion(o.quaternion).add(o.position).y : 0, mine: true, stuff: stuff });
+    lay(S, { id: "fit:" + f.id, kind: "fit", fit: f.id, name: f.name, pay: pay, kg: f.kg, obj: o, M: M, t: M ? M.s.y : 0.3, spot: spot, y: o && M ? _v.copy(M.c).applyQuaternion(o.quaternion).add(o.position).y : 0, mine: true, stuff: stuff, body: styleOf(c) });
   }
+  const styleOf = (c) => (c.group && c.group.userData && c.group.userData.carStyle) || (c.model && c.model.name) || "";
   function drop3(o) { o.traverse((q) => { if (q.geometry && !q.geometry._shared) q.geometry.dispose(); }); }
   function mend(c) {
     c._kept = false; c.engineHp = 100; c._smoking = false; c._flats = 0; if (c._onFire && CBZ.cityCarExtinguish) { try { CBZ.cityCarExtinguish(c); } catch (e) {} }
@@ -385,8 +405,8 @@
   function fitRows(S, place) {
     const R = [], car = S.car;
     for (const f of FITS) { if (f.place !== place || (f.when && !f.when(car))) continue; let L = []; try { L = f.rows(car) || []; } catch (e) { L = []; }
-      const mine = S.floor.find((p) => p.fit === f.id && p.mine);
-      if (mine && L.length) R.push({ label: "Fit the " + f.name + " that lies here " + money(f.labour || 400), run: () => start(S, { kind: "fit", fit: f, item: mine, price: f.labour || 400 }) });
+      const mine = S.floor.find((p) => p.fit === f.id && p.mine && (!f.sameBody || p.body === styleOf(car)));
+      if (mine && !(f.has && f.has(car))) R.push({ label: "Fit your " + f.name + " " + money(f.labour || 400), run: () => start(S, { kind: "fit", fit: f, item: mine, price: f.labour || 400 }) });
       for (const q of L) R.push({ label: q.label + " " + money(q.price), run: () => (q.run ? pay(S, q) : start(S, { kind: "fit", fit: f, tier: q.tier, price: q.price })) });
       if (f.has && f.has(car)) R.push({ label: "Take the " + f.name + " off", run: () => start(S, { kind: "unfit", fit: f }) }); }
     return R;
@@ -396,7 +416,7 @@
   function whole(S, car) {
     const c = car || S.car, L = sheet(c), R = [], go = (J) => () => start(S, J, c), big = tooBig(c); if (!L) return R;
     if (car && !big) R.push({ label: "Put it on the lift", run: go({ kind: "wait" }) });
-    R.push({ label: "Sell it as it stands " + money(L.whole), run: go({ kind: "whole" }) });
+    R.push({ label: "Sell it as it stands " + money(L.whole + extras(c)), run: go({ kind: "whole" }) });
     if (big) return R;
     if (L.strip > 0) R.push({ label: "Strip it for the parts " + money(L.strip + L.shell), run: go({ kind: "strip" }) });
     if (L.right.jobs.length && L.right.cost < (c.model ? c.model.value || 3000 : 3000)) R.push({ label: "Put it right " + money(L.right.cost), run: go({ kind: "right", price: L.right.cost }) });
