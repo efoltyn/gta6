@@ -271,7 +271,7 @@
   }
   // what came of it. `live`: how it went when he was there and his own house has seen it (its soldiers are on the lawn already)
   function land(h, d, kind, live) {
-    const s = S(), rec = h.rec;
+    const s = S(), rec = h.rec, who = { name: (s.plotter && s.plotter.name) || generalName() || "the General" };
     s.coupDay = null;
     s.coups++;
     s.lastCoup = { day: d, kind: kind };
@@ -293,7 +293,9 @@
       say(4, "coup", "The army seizes " + capitalName(rec), { sub: live === "killed" ? "The President is dead" : live ? "The President is out of office" : "The President is missing", breaking: true });
       if (Po) { Po.instFloor("army", 100); Po.event("coup", { fear: 60, all: 4 }); }
     }
-    if (kind !== "failure" && !live) juntaTakesTheSeat(rec);
+    // (it has his house and not him: he is on the run, city/presrun.js, which puts the junta's men on his drive when he is there to see them)
+    const fr = out && out.fracture, ran = kind === "partial" && fr && CBZ.presRun ? CBZ.presRun.start({ general: who, rebelId: fr.rebelId }) : false;
+    if (kind !== "failure" && !live && !ran) juntaTakesTheSeat(rec);
     s.stage = 0;
     return { kind: kind, result: out };
   }
@@ -319,7 +321,7 @@
     });
   }
   if (CBZ.onNewDay) CBZ.onNewDay(function () {
-    if (!junta || !CBZ.army) return;
+    if (!junta || !CBZ.army || (CBZ.presRun && CBZ.presRun.on())) return;
     const P = CBZ.player, st = CBZ.army.status(junta);
     const far = !P || !P.pos || !st || !st.ready || Math.hypot(P.pos.x - st.x, P.pos.z - st.z) > 400;
     if (far) { CBZ.army.disband(junta); junta = null; }
@@ -446,6 +448,8 @@
   if (CBZ.onAlways) CBZ.onAlways(46.6, tick);
 
   CBZ.dissent = {
+    // the junta's men on his drive, and off it (city/presrun.js)
+    holdSeat: juntaTakesTheSeat, leaveSeat: function () { if (junta && CBZ.army) { try { CBZ.army.disband(junta); } catch (e) {} } junta = null; },
     status: function () {
       const s = S(), n = nums();
       return {

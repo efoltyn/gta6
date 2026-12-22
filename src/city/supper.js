@@ -85,7 +85,7 @@
   /* ---- the plates */
   let PM = null; function plate(s) {
     PM = PM || { p: new THREE.MeshLambertMaterial({ color: 0xe9e4d8 }), f: new THREE.MeshLambertMaterial({ color: 0x8a5a34 }), g: new THREE.MeshLambertMaterial({ color: 0x9fb8bd }), pg: new THREE.CylinderGeometry(0.115, 0.085, 0.016, 18), fg: new THREE.SphereGeometry(0.075, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), gg: new THREE.CylinderGeometry(0.03, 0.026, 0.1, 10) };
-    const G = new THREE.Group(), a = Math.atan2(R.mid.x - s.x, R.mid.z - s.z), f = s.face != null && Math.cos(s.face - a) > 0.2 ? s.face : a, x = s.x + Math.sin(f) * 0.47, z = s.z + Math.cos(f) * 0.47, p = new THREE.Mesh(PM.pg, PM.p), e = new THREE.Mesh(PM.fg, PM.f), w = new THREE.Mesh(PM.gg, PM.g);
+    const G = new THREE.Group(), a = Math.atan2(R.mid.x - s.x, R.mid.z - s.z), f = s.face != null && Math.cos(s.face - a) > 0.2 ? s.face : a, x = s.x + Math.sin(f) * 0.58, z = s.z + Math.cos(f) * 0.58, p = new THREE.Mesh(PM.pg, PM.p), e = new THREE.Mesh(PM.fg, PM.f), w = new THREE.Mesh(PM.gg, PM.g);
     p.position.y = 0.008; e.position.y = 0.014; e.scale.set(1, 0.42, 1); w.position.set(Math.cos(f) * 0.17, 0.05, -Math.sin(f) * 0.17); G.add(p, e, w); G.position.set(x, R.y + 0.742, z); G.userData.food = e; const A = CBZ.city && CBZ.city.arena; if (A && A.root) A.root.add(G); return G;
   }
 

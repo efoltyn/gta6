@@ -410,6 +410,8 @@
     const usedVerb = {};
     for (let i = 0; i < said.length; i++) usedVerb[said[i].verb + ":" + (said[i].tid || "")] = 1;
     const push = function (s) { if (!usedVerb[s.verb + ":" + (s.tid || "")]) out.push(s); };
+    // ---- the army has his house, and he is heard for the first time (city/presrun.js)
+    if (CBZ.presRun && CBZ.presRun.words) { const W = CBZ.presRun.words(); for (let i = 0; i < W.length; i++) push(W[i]); }
     // ---- the live national controversy (president_public.js)
     const PP = CBZ.presidentPublic;
     const CR = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
@@ -750,6 +752,7 @@
   function deskPt() { const O = CBZ.presidentOffice; try { return O && O.deskPoint ? O.deskPoint() : null; } catch (e) { return null; } }
   function whereSet() {
     const P = player(); if (!P || !P.pos) return "podium";
+    if (CBZ.presRun && CBZ.presRun.on()) return "street";
     const d = deskPt();
     if (d && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 4 && Math.abs((P.pos.y || 0) - (d.y || 0)) < 2.5) return "desk";
     return "podium";
@@ -769,6 +772,8 @@
     opts = opts || {};
     if (A.live) return { ok: false, why: "You are already on the air." };
     if (!seat() && !opts.force) return { ok: false, why: "Only the President takes the networks." };
+    // (the General has the networks: a camera is where he goes and stands, city/presrun.js)
+    if (CBZ.presRun && CBZ.presRun.on() && !CBZ.presRun.near()) return { ok: false, why: "No camera can get to you. Go to the Capitol or City Hall." };
     A.live = true; A.said = []; A.beat = 0; A.opts = null; A.phase = "intro"; A.waitT = 2.2; A.token++;
     A.set = opts.set || whereSet();
     A.startedAt = CLOCK; A.reason = opts.reason || null;

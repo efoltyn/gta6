@@ -566,7 +566,9 @@
     const desp = !!ped._desperate;
     const robGate = desp ? (A0().bold || 0.5) : (A0().crook || 0.72);
     const robReach = desp ? 38 : 26;
-    if (ped.aggr >= robGate) {
+    // (at noon, before everybody, hardly anybody: five a day on one street. After dark as before)
+    const seen = nightAmt() < 0.4 && !ped.gang && (!desp || (CBZ.hash01 ? CBZ.hash01(Math.round((ped.aggr || 0) * 9973), CBZ.dayCount ? CBZ.dayCount() | 0 : 0, 0x4d3) : 0.5) > 0.1);        // (one roll a man and a day, not one a thought)
+    if (ped.aggr >= robGate && !seen) {
       const mark = nearestPed(ped, robReach, (p) => !p.vendor && p.kind === "civilian" && (p.wealth || 0) > (desp ? 0.4 : 0.55) && (p.cash | 0) > (desp ? 20 : 40) && p.aggr < ped.aggr && !p.surrender && p.state !== "flee");
       if (mark) {
         ped.rage = mark; ped.state = "fight";
@@ -733,9 +735,11 @@
   function goFeud(ped) {
     const foe = feudOf(ped);
     if (!foe || foe.companion || Math.hypot(foe.pos.x - ped.pos.x, foe.pos.z - ped.pos.z) > 30) return false;
-    ped.rage = foe; ped.state = "fight";
+    // (between two ordinary people it is words, a shove, seldom fists: brain_city.js quarrel)
+    const how = CBZ.cityBrain && CBZ.cityBrain.quarrel ? CBZ.cityBrain.quarrel(ped, foe) : "";
+    if (!how) { ped.rage = foe; ped.state = "fight"; }
     ped.target.set(foe.pos.x, 0, foe.pos.z);
-    if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(ped, 12, "assault");
+    if (how !== "words" && how !== "shove" && CBZ.cityNpcOffense) CBZ.cityNpcOffense(ped, 12, "assault");
     // settling it spends most of it: one feud, not a daily appointment
     if (CBZ.brain) CBZ.brain.memory.grudge(ped, foe, -0.35);
     ped._goalKind = "feud";
@@ -1725,7 +1729,7 @@
     if (victim.family) for (let i = 0; i < victim.family.length && kin.length < 3; i++) {
       const f = victim.family[i]; if (f && !f.dead && kin.indexOf(f) < 0) kin.push(f);
     }
-    for (let i = 0; i < kin.length; i++) CBZ.cityNpcGrudge(kin[i], killer);
+    for (let i = 0; i < kin.length; i++) { CBZ.cityNpcGrudge(kin[i], killer); kin[i]._bloodFor = killer; }        // (the one quarrel a gun comes out for: brain_city.js)
     // a couple of nearby SAME-GANG crew also take it personally (bounded n-cap)
     if (victim.gang) {
       const peds = CBZ.cityPeds, R2 = 22 * 22;

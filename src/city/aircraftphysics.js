@@ -383,7 +383,7 @@
   function planeStep(st, inp, dt, env, C) {
     const auth = env.authority != null ? env.authority : 1;
     const onGround = !!env.onGround, agl = env.agl || 0;
-    const pIn = clamp1(inp.pitch) * auth, rIn = clamp1(inp.roll) * auth;
+    let pIn = clamp1(inp.pitch) * auth; const rIn = clamp1(inp.roll) * auth;
     const yIn = clamp1(inp.yaw) * auth, tIn = clamp1(inp.thr);
     // throttle
     st.thr = Math.max(0, Math.min(1, (st.thr || 0) + tIn * PLANE_THR_RATE * dt));
@@ -419,6 +419,14 @@
       else pitch += (0 - pitch) * Math.min(1, dt * 3);
       pitch = Math.max(0, Math.min(PLANE_ROTATE_MAX, pitch));
     } else {
+      /* THE WING HAS ONLY WHAT THE SPEED GIVES IT (a row that names a fighting speed). Slow and
+         high up, the stick has less and less to pull with and the nose comes down by itself, until
+         the speed is back: the jet's own computer does that. Whoever pulled and pulled used to
+         stand on his engine at forty metres a second. Near the ground it lets you: that is a landing. */
+      if (C.fight) {
+        const slow = Math.max(0, Math.min(1, (C.fight - v) / (C.fight * 0.35))) * Math.max(0, Math.min(1, (agl - 120) / 180));
+        if (slow > 0) { const cap = C.pitchMax * (1 - slow) - (env.dead ? 0.34 : 0.2) * slow; if (pIn > 0) pIn *= 1 - 0.85 * slow; if (pitch > cap) pitch += (cap - pitch) * Math.min(1, dt * 1.8); }
+      }
       if (pIn) pitch += pIn * C.pitchRate * (pIn > 0 ? Math.abs(cr) : 1) * dt;
       else pitch *= Math.max(0, 1 - PLANE_PITCH_LEVEL * dt);
       pitch = Math.max(-C.pitchMax, Math.min(C.pitchMax, pitch));
@@ -447,7 +455,7 @@
       // or slower it comes round wider. Whoever turns hard for long is slow, and
       // slow is where the other one wants him.
       if (C.corner) {
-        const c = v / C.corner; yawRate *= C.cornerK * (c < 1 ? 0.7 + 0.3 * c : Math.pow(c, -0.35));
+        const c = v / C.corner; yawRate *= C.cornerK * (c < 1 ? Math.max(0.3, c) : Math.pow(c, -0.35));      // (below it, what the wing can pull falls with the speed; it used to keep two thirds of it standing still)
         const load = yawRate / (C.turnK * 1.58);      // (1 = the hardest turn there is)
         st.airspeed = v = Math.max(C.vminfly, v - C.turnBleed * load * load * dt);
       }

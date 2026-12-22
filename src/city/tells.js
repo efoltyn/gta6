@@ -29,7 +29,7 @@
    Everything below is a MAPPING LINE from a scalar somebody else already
    writes onto a body somebody else already animates.
 
-   THE VOCABULARY (five tells, and deliberately only five):
+   THE VOCABULARY (three tells, and how he stands):
 
      1. WARY — the graded middle of fear. Between "nothing is wrong" and
         "hands in the air" there is a whole band where a person has noticed
@@ -46,20 +46,17 @@
      3. THE ACKNOWLEDGMENT — a high signed bond (social.js's own cityBond),
         near, seen, and not recently. They turn and throw you a wave. It
         reuses kinship.js's `kinWave` row for the same reason.
-     4. POCKETS — low wealth/cash. Hands go in the pockets, elbows back,
-        shoulders closed: the default idle of somebody with nothing on them.
-     5. SWAGGER — high aggr. Shoulders rolled back a few degrees, arms carried
-        out off the ribs, a slow weight-shift. SUBTLE by instruction; the city
-        already animates beautifully and a cartoon here would cheapen it.
+     4. HOW HE STANDS (not a tell: everybody, all the time). His weight on one
+        leg, and hands in the pockets, arms folded, a hand on the hip, hands
+        behind the back .. dealt by temper, age and purse (WAYS below), worn by
+        animChar under everything else (entities/poses.js STANDS).
 
-   WHO GETS 4 AND 5 IS A CHARACTER TRAIT, NOT A DIE. Both ambient tells are
-   gated on CBZ.hash01 off the person's own spawn cell — the peds.js roleHash
-   idiom, copied field-for-field (combat_iq.js:131 and dialogue.js:102 copy the
-   same three lines for the same reason) so every file in the repo that asks
-   "who is this person" gets one answer. The same broke man always has his
-   hands in his pockets and the same hothead always stands wide, across a
-   reload, across a save, forever. cityScare settled this law for runners and
-   it settles it here.
+   THE WAY SOMEBODY STANDS IS A CHARACTER TRAIT, NOT A DIE: CBZ.hash01 off the
+   person's own spawn cell — the peds.js roleHash idiom, copied field-for-field
+   (combat_iq.js:131 and dialogue.js:102 copy the same three lines for the same
+   reason) so every file in the repo that asks "who is this person" gets one
+   answer: the same man always stands the same, across a reload, across a save,
+   forever. cityScare settled this law for runners and it settles it here.
 
    THE ONE-SEAM LAW. A tell is a ROW in CBZ.charPoses plus a mapping line in
    this file. That is the whole extent of the mechanism and it must stay that
@@ -117,9 +114,8 @@
   // twitches". A tell is a thing you notice on ONE person; twenty at once is
   // wallpaper, and wallpaper is what makes a good idea look fake.
   const REACT_R = 26;        // reactive tells (wary/stare/greet) need you near
-  const AMBIENT_R = 46;      // ambient tells only where a camera could see them
+  const SEEN_R = 46;         // only where a camera could see it
   const REACT_CAP = 8;       // people reacting to you at once
-  const AMBIENT_CAP = 14;    // people idling in character at once
   const SCAN = 0.32;         // classify cadence, seconds
   const LOS_PER_SCAN = 6;    // hard ceiling on ray casts per classify pass
 
@@ -136,7 +132,7 @@
   const GREET_QUIET = 18;    // relPlayer.t — not fresh off an interaction
 
   // ---- counters (the gate reads these) -------------------------------------
-  let _fWary = 0, _fPockets = 0, _fSwagger = 0, _fStare = 0, _fGreet = 0;
+  let _fWary = 0, _fStare = 0, _fGreet = 0;
   let _clock = 0, _scanT = 0;
   const telling = [];        // peds currently expressing a tell (<= the caps)
 
@@ -201,43 +197,6 @@
       elbow(J.la, -0.24 - 1.58 * k, dt, r);
       elbow(J.ra, -0.24 - 1.64 * k, dt, r);
     };
-
-    // POCKETS — hands in, elbows back, shoulders closed. Upper arms swing a
-    // few degrees BEHIND the hip line (positive x is back; the carry hangs at
-    // -0.18, character.js:2196) and the elbow folds the forearm forward into
-    // the front pocket. Almost no motion on purpose: a person standing like
-    // this is conserving something.
-    CBZ.charPoses.tellPockets = function (ch, dt) {
-      const J = ch.low || {}, r = 12, t = ch.breath || 0;
-      const la = ch.parts && ch.parts.la, ra = ch.parts && ch.parts.ra;
-      const br = Math.sin(t * 1.1) * 0.014;          // slow, small — a settled idle
-      if (la) { la.rotation.x = damp(la.rotation.x, 0.26 + br, r, dt); la.rotation.z = damp(la.rotation.z, -0.15, r, dt); }
-      if (ra) { ra.rotation.x = damp(ra.rotation.x, 0.24 + br, r, dt); ra.rotation.z = damp(ra.rotation.z, 0.15, r, dt); }
-      // Storyboard-tuned: at the first amplitudes the hands finished FORWARD of
-      // the thighs, floating in space, and a photograph of it read "reaching"
-      // rather than "pockets". Swinging the shoulder further back and folding
-      // the elbow further lands the hand ON the hip line, which is the only
-      // place the gesture is legible from — a pocket is a location, not an angle.
-      elbow(J.la, -0.92, dt, r); elbow(J.ra, -0.90, dt, r);
-    };
-
-    // SWAGGER — and the whole design of this one is restraint. Shoulders
-    // rolled back about four degrees, arms carried a little off the ribs (the
-    // lat-spread stance), elbows soft, and a slow antiphase weight shift so it
-    // reads as a man standing wide rather than a man posing. Every number here
-    // is small deliberately: the owner's instruction was to make it realer,
-    // not louder, and the city's existing idle is already good.
-    CBZ.charPoses.tellSwagger = function (ch, dt) {
-      const J = ch.low || {}, r = 12, t = ch.breath || 0;
-      const la = ch.parts && ch.parts.la, ra = ch.parts && ch.parts.ra;
-      const roll = Math.sin(t * 0.85) * 0.035;       // the weight going hip to hip
-      if (la) { la.rotation.x = damp(la.rotation.x, 0.07, r, dt); la.rotation.z = damp(la.rotation.z, 0.215 + roll, r, dt); }
-      if (ra) { ra.rotation.x = damp(ra.rotation.x, 0.07, r, dt); ra.rotation.z = damp(ra.rotation.z, -0.215 + roll, r, dt); }
-      // Storyboard-tuned, and only barely: the gap between arm and ribs is the
-      // entire read, and it wanted about three more degrees before it survived
-      // a still frame. Still the smallest change in this file, on purpose.
-      elbow(J.la, -0.38 - roll * 0.4, dt, r); elbow(J.ra, -0.38 + roll * 0.4, dt, r);
-    };
   }
   if (on()) registerPoses();
 
@@ -246,9 +205,9 @@
   //  safety contract. Anything on this list means the body belongs to somebody
   //  else and we let go of it on THIS frame, not the next one.
   // ============================================================
-  function free(p) {
+  function own(p) {
     if (!p || p.dead || !p.pos || !p.group || !p.char || !p.char.parts) return false;
-    if (p.isPlayer || p._parked || p.culled || p.vendor) return false;
+    if (p.isPlayer || p._parked || p.culled) return false;
     if ((p.ko || 0) > 0) return false;
     // a body seated on a moving parent must never have its yaw written — that
     // is the sideways-passenger bug class (peds.js:5623 skips the whole walk
@@ -257,10 +216,7 @@
     if (p._npcAttached || p._propSeat || p._deskAnchor || p.inCar || p.driving) return false;
     if (p.state === "sit" || p.char.sitting) return false;
     if ((p.enterT || 0) > 0 || p._traversal) return false;
-    // a person with a gun in their hands is not idling, and their weapon pose
-    // owns the arms anyway (peds.js's post-anim tell block skips armed peds
-    // for the same reason).
-    if (p.armed || p.rage) return false;
+    if (p.rage) return false;
     if (p.state === "fight" || p.state === "flee" || p.state === "confront" ||
         p.state === "stalk" || p.state === "charge" || p.state === "film" ||
         p.state === "loot" || p.state === "surrender") return false;
@@ -270,14 +226,21 @@
     // they beat any pose we could set — a dialing witness would keep the phone
     // to their ear and quietly ignore us. Yield rather than fight.
     if (p.reportState || (p.posePoint || 0) > 0) return false;
-    if (p.controlled || p.companion || p.recruited || p._covered) return false;
-    if (p.staffPost || p.guard || p._bumHunt || p.rampage) return false;
+    if (p._bumHunt || p.rampage) return false;
     if (p._kidHeld || p._kidInside) return false;
     // kinship.js is mid-hello, mid-grief or walking them somewhere; its beats
     // own the same pose slot and the same yaw, and it ran 0.2 orders ago.
     if (p._kinBeat || p._kinGrief || p._kinUnit) return false;
     const ch = p.char;
     if (ch.aimingPose || ch.carryPose || ch.handsUp || ch.surrender || ch.cuffed || ch.traversePose) return false;
+    return true;
+  }
+  // ..and free to show what he feels as well
+  function free(p) {
+    // a person with a gun in their hands is not idling, and their weapon pose
+    // owns the arms anyway (peds.js's post-anim tell block skips armed peds
+    // for the same reason).
+    if (!own(p) || p.vendor || p.armed || p.staffPost || p.guard || p.controlled || p.companion || p.recruited || p._covered) return false;
     // animChar runs a registry pose ONLY while the body is still
     // (character.js:2185 — `ch.pose && !moving`). Posing a walker would be a
     // silent no-op that still parked our name in the pose slot, which is how
@@ -384,19 +347,42 @@
   function threatX(p, P) { return (p.mem && p.mem.pos) ? p.mem.pos.x : (P ? P.pos.x : p.pos.x); }
   function threatZ(p, P) { return (p.mem && p.mem.pos) ? p.mem.pos.z : (P ? P.pos.z : p.pos.z); }
 
-  // 4/5. THE AMBIENT PAIR — a character trait, so a stable hash and never a
-  //      die. Not every broke man pockets and not every hothead swaggers;
-  //      about three in five do, and it is always the SAME three in five.
-  function pocketsMan(p) {
-    if ((p.wealth != null ? p.wealth : 0.5) > 0.18 && (p.cash != null ? p.cash : 99) > 14) return false;
-    return pedHash(p, 0x7E11) < 0.62;
+  /* 4. HOW HE STANDS WHEN HE ONLY WAITS (entities/poses.js STANDS): by temper, age and
+     purse, and always the same one for the same person. This was two rows of idling, for
+     fourteen people at a time; everybody else stood to attention. It is no tell and it
+     takes no pose slot: animChar wears it under everything else, for everybody. */
+  const WAYS = {
+    kid:     [["easy", 0.62], ["pocket", 0.14], ["back", 0.14], ["front", 0.10]],
+    oldMan:  [["back", 0.46], ["front", 0.18], ["pocket", 0.14], ["folded", 0.10], ["easy", 0.12]],
+    oldWoman:[["front", 0.50], ["folded", 0.20], ["easy", 0.20], ["back", 0.10]],
+    broke:   [["pockets", 0.60], ["folded", 0.22], ["easy", 0.18]],
+    hot:     [["wide", 0.40], ["folded", 0.28], ["hip", 0.14], ["pockets", 0.18]],
+    manMid:  [["folded", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["easy", 0.16], ["hip", 0.14]],
+    womanMid:[["folded", 0.30], ["hip", 0.28], ["easy", 0.22], ["pocket", 0.20]],
+    manMild: [["easy", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["front", 0.14], ["back", 0.16]],
+    womanMild:[["easy", 0.28], ["front", 0.28], ["folded", 0.16], ["hip", 0.14], ["pocket", 0.14]],
+  };
+  function wayOf(p) {
+    const ch = p.char, age = p.ageYears, a = p.aggr || 0, f = p.gender === "f";
+    const row = p.child || ch.child || (age != null && age < 13) ? "kid" : age != null && age >= 55 ? (f ? "oldWoman" : "oldMan") : a >= 0.55 ? "hot"
+      : (p.wealth != null ? p.wealth : 0.5) <= 0.18 || (p.cash != null ? p.cash : 99) <= 14 ? "broke" : a >= 0.3 ? (f ? "womanMid" : "manMid") : (f ? "womanMild" : "manMild");
+    let h = pedHash(p, 0x7E11);
+    for (const w of WAYS[row]) if ((h -= w[1]) < 0) return w[0];
+    return "easy";
   }
-  function swaggerMan(p) {
-    if ((p.aggr || 0) < 0.55) return false;
-    return pedHash(p, 0x7E12) < 0.55;
+  function deal(p) {
+    const ch = p && p.char; if (!ch || !ch.parts || p.dead) return;
+    if ((p.speed || 0) > 0.2) return;                      // (walking: as it was, he will stand like that again)
+    let w = null;
+    if (own(p) && !(p.guard && p.armed)) {                 // (a man on sentry stands like one)
+      const out = p._gd ? p._gd.lv >= 1 : p.armed && !p._holstered;
+      w = out || p.vendor || p.staffPost || p.controlled || p._covered ? "easy" : p.kind === "cop" ? "belt" : p._way || (p._way = wayOf(p));
+      if (!ch.standSide) ch.standSide = pedHash(p, 0x7E12) < 0.62 ? -1 : 1;
+    }
+    ch.standWay = w;
   }
 
-  // classify ONE ped -> "wary" | "stare" | "greet" | "pockets" | "swagger" | null.
+  // classify ONE ped -> "wary" | "stare" | "greet" | null.
   // Priority is emotional truth: a frightened man is not waving, and a man
   // with a grudge is not standing there with his hands in his pockets.
   function classify(p, P, dpl2, reactive) {
@@ -410,19 +396,15 @@
           (p._tellGreetCD || 0) <= _clock && CBZ.cityBond && CBZ.cityBond(p) > BOND_MIN &&
           sees(p, P)) return "greet";
     }
-    if (pocketsMan(p)) return "pockets";
-    if (swaggerMan(p)) return "swagger";
     return null;
   }
 
-  const ROW = { wary: "tellWary", pockets: "tellPockets", swagger: "tellSwagger", stare: "foldarms", greet: "kinWave" };
+  const ROW = { wary: "tellWary", stare: "foldarms", greet: "kinWave" };
   function begin(p, kind) {
     if (!setPose(p, ROW[kind])) return false;
     p._tellKind = kind;
     p._tellT = 0;
     if (kind === "wary") { p.char._tellK = p._tellW || 0.5; _fWary++; }
-    else if (kind === "pockets") _fPockets++;
-    else if (kind === "swagger") _fSwagger++;
     else if (kind === "stare") _fStare++;
     else if (kind === "greet") {
       _fGreet++;
@@ -457,7 +439,7 @@
       faceAt(p, P.pos.x, P.pos.z, 0.22);
       return true;
     }
-    return true;                                            // ambient: the pose is the whole tell
+    return true;
   }
 
   // ============================================================
@@ -494,15 +476,14 @@
     _losBudget = LOS_PER_SCAN;
     const cam = (CBZ.camera && CBZ.camera.position) || (P && P.pos) || null;
     if (!cam) return;
-    let react = 0, ambient = 0;
-    for (let i = 0; i < telling.length; i++) {
-      const k = telling[i]._tellKind;
-      if (k === "pockets" || k === "swagger") ambient++; else react++;
-    }
-    if (react >= REACT_CAP && ambient >= AMBIENT_CAP) return;
+    let react = telling.length;
+    for (let i = 0; i < peds.length; i++) deal(peds[i]);
+    if (CBZ.playerChar) CBZ.playerChar.standWay = "you";     // (animChar knows when he has a gun up, or is down, or sits)
+    const cops = CBZ.cityCops; if (cops) for (let i = 0; i < cops.length; i++) deal(cops[i]);
+    if (react >= REACT_CAP) return;
     const pdx = P && !P.dead ? P.pos.x : cam.x, pdz = P && !P.dead ? P.pos.z : cam.z;
     for (let i = 0; i < peds.length; i++) {
-      if (react >= REACT_CAP && ambient >= AMBIENT_CAP) break;
+      if (react >= REACT_CAP) break;
       const p = peds[i];
       if (!p || p._tellKind) continue;                       // already telling
       // he has to have been STANDING a moment, and not to have just dropped one:
@@ -512,16 +493,13 @@
       if (p._tellSlow < 3 || (p._tellOff || 0) > _clock) continue;
       if (!free(p) || !poseFree(p)) continue;
       const dcam = d2(p.pos.x, p.pos.z, cam.x, cam.z);
-      if (dcam > AMBIENT_R * AMBIENT_R) continue;            // nobody could see it
+      if (dcam > SEEN_R * SEEN_R) continue;            // nobody could see it
       const dpl2 = (P && !P.dead) ? d2(p.pos.x, p.pos.z, pdx, pdz) : Infinity;
-      const reactive = react < REACT_CAP && !!P && !P.dead && dpl2 < REACT_R * REACT_R;
+      const reactive = !!P && !P.dead && dpl2 < REACT_R * REACT_R;
       const kind = classify(p, P, dpl2, reactive);
       if (!kind) continue;
-      const isAmbient = (kind === "pockets" || kind === "swagger");
-      if (isAmbient && ambient >= AMBIENT_CAP) continue;
-      if (!isAmbient && react >= REACT_CAP) continue;
       if (!begin(p, kind)) continue;
-      if (isAmbient) ambient++; else react++;
+      react++;
     }
   });
 
@@ -537,12 +515,10 @@
   // ============================================================
   CBZ.cityTellsAudit = function () {
     const peds = CBZ.cityPeds || [];
-    let wary = 0, pockets = 0, swagger = 0, stares = 0, greets = 0, stray = 0;
+    let wary = 0, stares = 0, greets = 0, stray = 0;
     for (let i = 0; i < telling.length; i++) {
       const k = telling[i]._tellKind;
       if (k === "wary") wary++;
-      else if (k === "pockets") pockets++;
-      else if (k === "swagger") swagger++;
       else if (k === "stare") stares++;
       else if (k === "greet") greets++;
     }
@@ -552,16 +528,15 @@
       if (!p.dead) alive++;
       if (p._tellPose && telling.indexOf(p) < 0) stray++;
     }
-    const fired = { wary: _fWary, pockets: _fPockets, swagger: _fSwagger, grudgeStares: _fStare, greets: _fGreet };
+    const fired = { wary: _fWary, grudgeStares: _fStare, greets: _fGreet };
     return {
       peds: alive,                       // live city peds this driver can see
       telling: telling.length,           // bodies expressing a tell right now
       wary: wary,                        // …of which, per row (live)
-      pockets: pockets,
-      swagger: swagger,
+      ways: peds.reduce(function (o, p) { const w = p && !p.dead && p.char && p.char.standWay; if (w) o[w] = (o[w] || 0) + 1; return o; }, {}),   // how they stand, now
       grudgeStares: stares,
       greets: greets,
-      firedTotal: _fWary + _fPockets + _fSwagger + _fStare + _fGreet,   // cumulative
+      firedTotal: _fWary + _fStare + _fGreet,   // cumulative
       fired: fired,                      // cumulative, split by tell
       strayPoses: stray,                 // MUST be 0 — leaked pose slots
       rows: !!(CBZ.charPoses && CBZ.charPoses.tellWary),
@@ -576,6 +551,6 @@
     const peds = CBZ.cityPeds || [];
     for (let i = 0; i < peds.length; i++) { const p = peds[i]; if (p) { p._tellGreetCD = 0; p._tellW = 0; } }
     _clock = 0; _scanT = 0;
-    _fWary = _fPockets = _fSwagger = _fStare = _fGreet = 0;
+    _fWary = _fStare = _fGreet = 0;
   };
 })();

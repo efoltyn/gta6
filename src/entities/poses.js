@@ -496,6 +496,164 @@
   POSES.pubBullhorn.twist = true;
   POSES.pubBullhorn.carry = true;
   POSES.pubBullhorn.oneArm = "r";
+
+  /* ---- HOW SOMEBODY STANDS WHO ONLY WAITS ----------------------------------
+     Everybody who stood about stood the same: both feet level, both knees
+     straight, both arms down his sides. Nobody stands like that who is not on
+     parade. The weight goes over ONE leg; that hip comes up and out over the
+     foot, the other knee gives and its foot stands a little in front, turned
+     out; and after a while he changes legs. What the hands do meanwhile is the
+     man himself: ch.standWay names a row of STANDS, and city/tells.js deals the
+     rows by temper, age and purse.
+       w      how much of the weight goes over (1 = all of it)
+       still  seconds until he changes legs, about
+       out    each foot that much further out, body units
+       pose   what the arms do: a row of POSES (none: they hang)
+     The legs are entities/gait.js's (restSpot, the shift), the hips animChar's.
+     Nothing here is asked of a body that walks. */
+  const STANDS = {
+    easy: { w: 1, still: 13 },
+    pockets: { w: 0.8, still: 20, pose: "pockets" },
+    pocket: { w: 1, still: 14, pose: "pocket" },
+    folded: { w: 1, still: 16, pose: "foldarms" },
+    hip: { w: 1, still: 11, pose: "handHip" },
+    front: { w: 0.55, still: 24, pose: "handsFront" },
+    back: { w: 0.35, still: 26, pose: "handsBack" },
+    wide: { w: 0.25, still: 17, out: 0.07, pose: "swagger" },
+    you: { w: 0.8, still: 18, from: 2.5 },
+    belt: { w: 0.7, still: 22, out: 0.03, pose: "handsBelt" },
+  };
+  // HANDS THAT ARE PUT SOMEWHERE ON HIMSELF. Where the wrist goes (body units; m: his
+  // measures, s: +1 the left arm, -1 the right), the way from there up the forearm, and
+  // how the hand lies: [its back, its fingers]. Solved once per body (charArmTo: his own
+  // arms, round what he wears), then it is four numbers an arm.
+  const POCKET = { at: (m, s) => [s * (m.side(s, m.hip, 0) - 0.03), m.hip + 0.03, 0.005], fore: (s) => [s * 0.16, 0.90, -0.34], hand: (s) => [[s, -0.10, 0.05], [-s * 0.10, -1, 0.02]] };
+  const BELT = { at: (m, s) => [s * (m.side(s, m.hip + 0.14, 0.05) - 0.035), m.hip + 0.17, m.front(m.hip + 0.12) - 0.03], fore: (s) => [s * 0.72, 0.40, -0.55], hand: (s) => [[s * 0.55, 0.20, 1], [s * 0.06, -1, 0.02]] };
+  const HANDS = {
+    // arms folded: each forearm across the ribs, one over the other, the hands on the other arm
+    foldarms: {
+      l: { at: (m, s) => [s * -0.04, m.hip + 0.43, m.front(m.hip + 0.42) + 0.105], fore: (s) => [s, -0.10, -0.02], hand: (s) => [[0.10, 0.10, 1], [-s, 0.12, -0.25]] },
+      r: { at: (m, s) => [s * -0.02, m.hip + 0.38, m.front(m.hip + 0.40) + 0.055], fore: (s) => [s, -0.16, -0.02], hand: (s) => [[0, 0.10, 1], [-s, 0.16, -0.35]] } },
+    pockets: { l: POCKET, r: POCKET },
+    pocket: { one: POCKET },
+    handHip: { one: { at: (m, s) => [s * (m.side(s, m.hip + 0.16, -0.03) + 0.05), m.hip + 0.19, -0.06], fore: (s) => [s * 0.72, 0.42, -0.50], hand: (s) => [[s * 0.9, 0.42, 0.12], [-s * 0.12, -0.42, 1]] } },
+    handsFront: {
+      l: { at: (m, s) => [s * 0.085, m.hip + 0.005, m.front(m.hip) + 0.075], fore: (s) => [s * 0.62, 0.78, -0.12] },
+      r: { at: (m, s) => [s * 0.075, m.hip - 0.02, m.front(m.hip) + 0.04], fore: (s) => [s * 0.62, 0.78, -0.12] } },
+    handsBack: {
+      l: { at: (m, s) => [s * 0.075, m.hip + 0.10, -m.rear(m.hip + 0.08) - 0.075], fore: (s) => [s * 0.80, 0.55, 0.12], hand: (s) => [[s * 0.10, 0.15, 1], [-s * 0.75, -0.66, 0.02]] },
+      r: { at: (m, s) => [s * 0.075, m.hip + 0.075, -m.rear(m.hip + 0.08) - 0.04], fore: (s) => [s * 0.80, 0.55, 0.12], hand: (s) => [[s * 0.10, 0.15, 1], [-s * 0.75, -0.66, 0.02]] } },
+  };
+  HANDS.handsBelt = { l: BELT, r: BELT };
+  const _st = new THREE.Vector3(), _sf = new THREE.Vector3(), _sn = new THREE.Vector3(), _sx = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sm = new THREE.Matrix4();
+  let solvedAt = -1;
+  // the same turn, said without going over the top: whoever eases these numbers home takes the arm down, not round
+  function shortEuler(r) {
+    if (Math.abs(r.x) > Math.PI / 2 && Math.abs(r.z) > Math.PI / 2) r.set(r.x - Math.sign(r.x) * Math.PI, Math.sign(r.y || 1) * Math.PI - r.y, r.z - Math.sign(r.z) * Math.PI);
+  }
+  function handsSolve(ch, name) {
+    const m = M(ch), H = HANDS[name], CA = CBZ.charArmTo, B = ch.body, P = ch.parts, J = ch.low;
+    if (!m || !CA || !P || !P.la || !P.ra || !J || !J.la || !J.ra) return null;
+    // (how far out he is there, in what he wears: from the side, the front, the back)
+    const edge = (fn) => { let d = 0.5; while (d > 0.05 && !(CA.bodyPen(ch, fn(d), 0.005) > 0)) d -= 0.01; return d; };
+    m.side = (s, y, z) => edge((d) => _sn.set(s * d, y, z));
+    m.front = (y) => edge((d) => _sn.set(0.06, y, d));
+    m.rear = (y) => edge((d) => _sn.set(0.06, y, -d));
+    const A = { name, body: B, la: null, ra: null, hands: [] }, used = ch._ikUsed;
+    B.updateWorldMatrix(true, false); B.getWorldQuaternion(_sq);
+    for (const k of ["la", "ra"]) {
+      const s = k === "la" ? 1 : -1, l = s > 0 ? "l" : "r", R = H[l] || ((ch.standSide || 1) === s ? H.one : null); if (!R) continue;
+      const arm = P[k], low = J[k], cap = arm.userData.cap, r = arm.rotation, e = low.rotation, was = [r.x, r.y, r.z, e.x, e.y, e.z, arm.position.z];
+      B.localToWorld(_st.fromArray(R.at(m, s)));
+      if (CA.wrist(ch, _st, l, _sf.fromArray(R.fore(s)).normalize().applyQuaternion(_sq), 1) != null) {
+        const q = arm.quaternion.clone(); shortEuler(r); A[k] = [r.x, r.y, r.z, e.x, q];
+        if (R.hand && cap) {
+          // (the hand's own frame: +Y its back, -Z its fingers)
+          const [n, f] = R.hand(s); _sf.fromArray(f).normalize(); _sn.fromArray(n).addScaledVector(_sf, -_sf.dot(_sn)).normalize(); _sf.negate(); _sx.crossVectors(_sn, _sf);
+          arm.updateMatrix(); low.updateMatrix();
+          const q = new THREE.Quaternion().setFromRotationMatrix(_sm.makeBasis(_sx, _sn, _sf)), up = arm.quaternion.clone().multiply(low.quaternion).invert();
+          A.hands.push({ cap, q: up.multiply(q), q0: cap.quaternion.clone(), pose: cap.userData.handPose });
+        }
+      }
+      r.set(was[0], was[1], was[2]); e.set(was[3], was[4], was[5]); arm.position.z = was[6];
+    }
+    ch._ikUsed = used;
+    return (ch._stA = A);
+  }
+  // (whatever takes his body off this pose all at once — a blow, a fall, a seat — finds hands, not hooks)
+  const TURNED = [];
+  if (CBZ.onUpdate) CBZ.onUpdate(0.06, function () {
+    for (let i = TURNED.length - 1; i >= 0; i--) { const ch = TURNED[i]; if (ch._stHk > 0 && CBZ.now - ch._stHf < 300) continue; TURNED.splice(i, 1); if (ch._stHk > 0) handsTurn(ch, ch._stA, 0); }
+  });
+  // the hands turned at the wrist, k of the way; a hand something else has taken up meanwhile is let go
+  function handsTurn(ch, A, k) {
+    if (k > 0 && !(ch._stHk > 0) && TURNED.indexOf(ch) < 0) TURNED.push(ch);
+    ch._stHk = k; const u = k * k * (3 - 2 * k);
+    for (const h of A.hands) if (h.cap.userData.handPose === h.pose && !h.cap.userData._planted) h.cap.quaternion.copy(h.q0).slerp(h.q, u);
+  }
+  for (const name in HANDS) {
+    POSES[name] = function (ch, dt) {
+      let A = ch._stA;
+      if (!A || A.name !== name || A.body !== ch.body) {
+        if (ch._stHk > 0) handsTurn(ch, A, 0);
+        if (dt < 1 && solvedAt === CBZ.now) return false;                 // (one body a frame works out where its hands go)
+        solvedAt = CBZ.now; A = handsSolve(ch, name); if (!A) return false;
+      }
+      const br = Math.sin((ch.breath || 0) * 1.3) * 0.012, P = ch.parts, J = ch.low;
+      // (from wherever the arms are, in most of a second: picked up, carried there, laid down)
+      let K = ch._stGo; const fresh = !K || K.name !== name || CBZ.now - ch._stHf > 250;
+      if (fresh) K = ch._stGo = { name, k: 0, la: P.la.quaternion.clone(), ra: P.ra.quaternion.clone(), el: J.la.rotation.x, er: J.ra.rotation.x };
+      K.k = dt >= 1 ? 1 : Math.min(1, K.k + dt * 1.3); const u = K.k * K.k * (3 - 2 * K.k);
+      for (const k of ["la", "ra"]) {
+        const q = A[k], r = P[k].rotation; if (!q) { armRest(ch, k, dt); continue; }
+        if (u < 1) { P[k].quaternion.slerpQuaternions(K[k], q[4], u); shortEuler(r); r.x += br * u; } else r.set(q[0] + br, q[1], q[2]);
+        const e0 = k === "la" ? K.el : K.er; J[k].rotation.set(Math.min(0, e0 + (q[3] - br - e0) * u), 0, 0);
+      }
+      ch._stHf = CBZ.now; if (A.hands.length && !(ch._stHk >= 1)) handsTurn(ch, A, Math.min(1, (ch._stHk || 0) + dt * 2.5));
+      return true;
+    };
+    POSES[name].twist = true;
+  }
+  // the arm that has nothing to do hangs
+  function armRest(ch, k, dt) {
+    const s = k === "la" ? 1 : -1, r = ch.parts[k].rotation, br = Math.sin((ch.breath || 0) * 1.9 + (s < 0 ? 0.7 : 0));
+    r.x = damp(r.x, -0.04 + br * 0.014, 12, dt); r.y = damp(r.y, -0.07 * s, 12, dt); r.z = damp(r.z, s * ((ch.armOutZ != null ? ch.armOutZ : 0.105) + br * 0.006), 12, dt);
+    elbow(ch.low[k], -0.22 - br * 0.016, dt, 14);
+  }
+  /* The shoulders rolled back a few degrees, the arms carried off the ribs, the elbows
+     soft, going hip to hip: a man who stands wide, not one who poses. */
+  POSES.swagger = function (ch, dt) {
+    const roll = Math.sin((ch.breath || 0) * 0.85) * 0.035;
+    armsTo(ch, dt, 12, 0.07, -0.05, 0.215 + roll, -0.38 - roll * 0.4, 0.07, 0.05, -0.215 + roll, -0.38 + roll * 0.4);
+  };
+  POSES.swagger.twist = true;
+  // (held by people who only wait: their weight is on one leg as well)
+  for (const k of ["foldarms", "phone", "smoke", "talk", "film", "pockets", "pocket", "handHip", "handsFront", "handsBack", "handsBelt", "swagger"]) POSES[k].wait = true;
+
+  // the weight: on which leg, how much of it by now, and when he has had enough of that leg.
+  // Returns the row whose arms he wears, when nothing else wants them (free)
+  const frac = (x) => x - Math.floor(x);
+  function standStep(ch, dt, idle, free) {
+    if (CBZ.now - ch._wtAt > 250) standClear(ch, 0);                    // (he was sitting, down, or carried since: he begins again)
+    ch._wtAt = CBZ.now;
+    const W = STANDS[ch.standWay] || STANDS.easy, t = ch._stT = idle ? (ch._stT || 0) + dt : 0;
+    if (!(t > (W.from || 0.45))) ch._wtS = 0;
+    else if (!ch._wtS || (ch._wtN -= dt) < 0) { ch._wtS = ch._wtL = -(ch._wtL || ch.standSide || 1); ch._wtN = W.still * (0.6 + 0.8 * frac((ch.breath || 0) * 7.13)); }
+    const to = ch._wtS * W.w, was = ch._wt || 0, most = (idle ? 0.95 : 5) * dt;
+    ch._wt = dt >= 1 ? to : was + Math.max(-most, Math.min(most, to - was));
+    ch._wtO = ch._wtS ? W.out || 0 : 0;
+    return free && W.pose && ch.standWay && t > 0.6 ? POSES[W.pose] : null;
+  }
+  // his hands are his own again (animChar, once a frame while they are not)
+  function handsBackAgain(ch, dt) { if (CBZ.now !== ch._stHf && ch._stA) handsTurn(ch, ch._stA, ch.aimingPose || ch.carryPose ? 0 : Math.max(0, ch._stHk - dt * 5)); }
+  // put to rest at once (now: side = already standing on that leg, as the far crowd's picture of him does)
+  function standClear(ch, side) {
+    if (ch._stHk > 0 && ch._stA) handsTurn(ch, ch._stA, 0);
+    const W = side ? STANDS[ch.standWay] : null;
+    ch._stT = W ? 1 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
+  }
+  CBZ.stands = { WAYS: STANDS, step: standStep, handsOff: handsBackAgain, clear: standClear };
+
   // contract-vocabulary aliases so packages/ped brains can name poses naturally
   POSES.handsOnTable = POSES.table;
   POSES.croupier = POSES.deal;

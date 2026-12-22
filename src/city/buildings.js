@@ -1646,7 +1646,12 @@
     // glass remnants wedged in their frames. Only thick 3D box display cases
     // (jewelry cubes where both horizontal extents > 0.16m) skip frame teeth.
     const flatPane = Math.min(gp.hw, gp.hd) <= 0.14;
-    if (flatPane && !gp.noTeeth) { try { addTeeth(gp, hit); } catch (e) {} }
+    // (they are wedged in the frame a step after a single shot, behind the falling pieces)
+    if (flatPane && !gp.noTeeth) {
+      const h = hit ? { x: hit.x, y: hit.y, z: hit.z } : null;
+      if (CBZ.debris && CBZ.debris.later && !(hit && (hit.mass || hit.wave))) CBZ.debris.later(function () { if (gp.shattered && !gp.teethIds) addTeeth(gp, h); });
+      else { try { addTeeth(gp, h); } catch (e) {} }
+    }
     if (gp.mesh) return;
     const w = gp.win;
     if (!w) return;
@@ -1723,7 +1728,7 @@
       _shatM.compose(_shatP, _shatQ, _shatS);
       CBZ.debris.shatter({ geometry: unitBox(), matrixWorld: _shatM, material: mat }, {
         kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
-        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5, optional: wave,
+        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5, optional: wave, later: !wave,
       });
     } else {
       CBZ.debris.shatterBox({
@@ -1731,7 +1736,7 @@
         minZ: gp.z - d * 0.5, maxZ: gp.z + d * 0.5,
       }, mat, {
         kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
-        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5, optional: wave,
+        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5, optional: wave, later: !wave,
       });
     }
   }

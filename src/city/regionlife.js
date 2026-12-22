@@ -331,7 +331,12 @@
   function hasAnchorJob(ped) {
     if (!ped || ped.dead) return false;
     var J = CBZ.cityJobs && CBZ.cityJobs[ped.job];
-    return !!(J && J.anchor);
+    if (!(J && J.anchor)) return false;
+    if (ped._workAnchor) return true;
+    // (a farmer where there is no field has no work to go to: he strolls like the rest)
+    var L = CBZ.cityWorkAnchors || [];
+    for (var i = 0; i < L.length; i++) if (L[i].kind === J.anchor && Math.abs(L[i].x - ped.pos.x) < 400 && Math.abs(L[i].z - ped.pos.z) < 400) return true;
+    return false;
   }
 
   // a tiny deterministic-enough rng (Math.random wrapper) makePed expects an
@@ -444,13 +449,12 @@
     var cands = [];
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
-      if (a.biome !== biome) continue;
+      if (a.biome !== biome || a.hires) continue;         // (a place that hires is manned first: manPlaces)
       if ((a.occupants ? a.occupants.length : 0) >= (a.cap | 0)) continue;
       // only if it's within streaming reach so the spawn lands near the player
       var dx = a.x - px, dz = a.z - pz;
       var reach = ringOut();
       if (dx * dx + dz * dz > reach * reach) continue;
-      if (a.hires && !onShift(a.role)) continue;          // nobody turns up for a shift that is over
       cands.push(a);
     }
     if (!cands.length) return null;
@@ -458,12 +462,12 @@
     // spawn at the anchor's home if it has one (reads as "arriving for work"),
     // else just off the anchor itself.
     var base = pick.home || { x: pick.x, z: pick.z };
-    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6, role: pick.hires ? pick.role : null, dress: !!pick.dress };
+    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6 };
   }
-  /* A PLACE THAT HIRES (an anchor with `hires`: a quay, a works): whoever is
-     brought on at its door has come to work there, so he has its job, and only
-     while that job's hours run. A biome's cast knows what lives in the town,
-     not that this corner of it is a dock. */
+  /* A PLACE THAT HIRES (an anchor with `hires`: a quay, a works, a dye yard):
+     whoever is there has its job, and only while that job's hours run. A
+     biome's cast knows what lives in the town, not that this corner of it is a
+     dock. */
   function onShift(job) {
     var J = CBZ.cityJobs && CBZ.cityJobs[job], h = CBZ.citySunHour ? CBZ.citySunHour() : null;
     if (!J || !J.hours || h == null) return true;
@@ -476,16 +480,13 @@
     var A = CBZ.city && CBZ.city.arena; if (!A || !A.root) return false;
     // ~40% of the time, bias toward filling an open work-anchor in this biome.
     var pt = null;
-    // (four in five where a place is hiring: a quay or a brickfield in its hours has hands on it before the street has strollers)
-    var open = unfilledAnchorPoint(biome, px, pz);
-    if (open && Math.random() < (open.role ? 0.8 : 0.4)) pt = open;
+    if (Math.random() < 0.4) pt = unfilledAnchorPoint(biome, px, pz);
     if (pt && !transitionSafe(pt.x, pt.z)) pt = null;
     if (!pt) pt = spawnPointNear(reg, px, pz);
     if (!pt) return false;
     var castFn = CAST[biome]; if (!castFn) return false;
     var opts;
     try { opts = castFn(rng) || {}; } catch (e) { opts = {}; }
-    if (pt.role) { opts.job = pt.role; opts.archetype = "resident"; opts.armed = false; delete opts.weapon; if (!pt.dress) delete opts.outfit; }      // (dress: they work in what the village wears)
     var ped;
     try { ped = CBZ.cityMakePed(pt.x, pt.z, rng, opts); } catch (e) { return false; }
     if (!ped || !ped.group) return false;
@@ -502,27 +503,100 @@
 
   /* SOMEBODY COMES TO WORK, now and on foot: he is put down at (x, z), out of
      sight, with the job the place hires for, takes his slot and walks `way`
-     (points) to it. For a place that changes shifts (city/foundry_works.js).
-     Ours like the rest: he counts, and he is taken away like them. */
+     (points) to it. For a place that changes shifts (city/foundry_works.js),
+     and for manPlaces below. Ours like the rest: he counts, and he is taken
+     away like them. */
   CBZ.regionLifeHire = function (anchor, x, z, way) {
+    if (!anchor || !anchor.role || mine.length >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
+    return hire(anchor, x, z, way, -1);
+  };
+  function hire(anchor, x, z, way, spot) {
     var A = CBZ.city && CBZ.city.arena;
-    if (!anchor || !anchor.role || !A || !A.root || !CBZ.cityMakePed || !CBZ.cityPeds || mine.length >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
+    if (!A || !A.root || !CBZ.cityMakePed || !CBZ.cityPeds) return null;
+    var o = {}, cast = anchor.dress && CAST[anchor.biome];           // (dress: they work in what the village wears)
+    if (cast) { try { o = { outfit: (cast(rng) || {}).outfit }; } catch (e) { o = {}; } }
+    o.job = anchor.role; o.archetype = "resident"; o.kind = "civilian"; o.armed = false;
     var ped = null;
-    try { ped = CBZ.cityMakePed(x, z, rng, { job: anchor.role, archetype: "resident", kind: "civilian", armed: false }); } catch (e) { return null; }
+    try { ped = CBZ.cityMakePed(x, z, rng, o); } catch (e) { return null; }
     if (!ped || !ped.group) return null;
     ped._regionLife = true; ped._regionBiome = anchor.biome; ped._strollT = STROLL_RETARGET;
     A.root.add(ped.group); CBZ.cityPeds.push(ped); mine.push(ped);
-    if (CBZ.cityClaimWorkAnchor && CBZ.cityClaimWorkAnchor(ped) === anchor && ped.target && ped.target.set) {
-      var i = Math.max(0, anchor.occupants.indexOf(ped)) % anchor.spots.length, s = anchor.spots[i];
-      ped._anchorSpot = i; ped._goalKind = "fieldwork"; ped._payAt = { x: s.x, z: s.z }; ped._payIsJob = true; ped._goalCD = 30;
-      ped.finalGoal = { x: s.x, z: s.z }; ped.path = (way || []).concat([ped.finalGoal]);
-      ped.target.set(ped.path[0].x, 0, ped.path[0].z); ped.state = "walk"; ped.pause = 0.2;
-    }
+    sendToWork(ped, anchor, way, spot);
     return ped;
-  };
+  }
+  // he takes his slot there and walks to it (spot: the one he is to stand at; -1: his turn's)
+  function sendToWork(ped, anchor, way, spot) {
+    if (!CBZ.cityClaimWorkAnchor || CBZ.cityClaimWorkAnchor(ped) !== anchor || !ped.target || !ped.target.set) return false;
+    var i = spot >= 0 ? spot : Math.max(0, anchor.occupants.indexOf(ped)) % anchor.spots.length, s = anchor.spots[i];
+    ped._anchorSpot = i; ped._goalKind = "fieldwork"; ped._payAt = { x: s.x, z: s.z }; ped._payIsJob = true; ped._goalCD = 30;
+    ped.finalGoal = { x: s.x, z: s.z }; ped.path = (way || []).concat([ped.finalGoal]);
+    ped.target.set(ped.path[0].x, 0, ped.path[0].z); ped.state = "walk"; ped.pause = 0.2;
+    return true;
+  }
+
+  /* THE PLACES THAT HIRE ARE MANNED FIRST. (2026-12, r42: five yards with not a
+     soul in them at ten in the morning.) A hand was brought on by the same draw
+     as the strollers and out of the same few places a phone has (three): the
+     street had filled them long before you came within reach of the yard, and
+     nothing gave one back. And he could only arrive at the gate, which is just
+     where you stand to look in, so he was refused.
+     Now a place in its hours is looked at on its own, twice a second, and gets
+     its hands from whatever is left to it: somebody already at his work, put
+     there where you cannot see it; somebody walking in from out of your sight;
+     or one of the people already strolling there, who goes to work. */
+  var hireCD = 0, cutT = 0, lastX = null, lastZ = 0;
+  function atWork(p) { return !!(p._workAnchor && p._workAnchor.hires); }
+  function handsMax(a) { return Math.min(a.cap | 0, CBZ.qScale ? Math.round(CBZ.qScale(3, 6)) : 4); }
+  function standsClear(x, z) {
+    if (CBZ.citySpawnBlocked && CBZ.citySpawnBlocked(x, z, 1, true)) return false;
+    var L = CBZ.colliders || [];
+    for (var i = 0; i < L.length; i++) { var c = L[i]; if (c && x > c.minX - 0.5 && x < c.maxX + 0.5 && z > c.minZ - 0.5 && z < c.maxZ + 0.5 && !(c.y1 < 0.3) && !(c.y0 > 1.8)) return false; }
+    return true;
+  }
+  function manPlaces(dt, px, pz) {
+    // (you were set down here a moment ago: the place has its people before you have looked round)
+    if (lastX !== null && Math.abs(px - lastX) + Math.abs(pz - lastZ) > 40) { cutT = 1; hireCD = 0; }
+    lastX = px; lastZ = pz; cutT = Math.max(0, cutT - dt);
+    if ((hireCD -= dt) > 0) return;
+    hireCD = cutT > 0 ? 0.05 : 0.5;
+    var L = CBZ.cityWorkAnchors || [], reach = ringOut(), best = null, bd = reach * reach;
+    for (var i = 0; i < L.length; i++) {
+      var a = L[i]; if (!a.hires) continue;
+      if (a.wait > 0) { a.wait -= 0.5; continue; }
+      if (!a.role || a.occupants.length >= handsMax(a) || !onShift(a.role)) continue;
+      var dx = a.x - px, dz = a.z - pz, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = a; }
+    }
+    if (best) man(best);
+  }
+  function man(a) {
+    var at = null, k, n = a.spots.length, o = a.occupants.length, i, p;
+    for (k = 0; k < n && !at; k++) {
+      var s = a.spots[(o + k) % n], taken = false;
+      for (i = 0; i < o; i++) { p = a.occupants[i]; if (p && p.pos && (p.pos.x - s.x) * (p.pos.x - s.x) + (p.pos.z - s.z) * (p.pos.z - s.z) < 4) taken = true; }
+      if (!taken && (cutT > 0 || transitionSafe(s.x, s.z))) at = { x: s.x, z: s.z, spot: (o + k) % n };
+    }
+    var full = mine.length >= REGION_CAP() + 2;
+    if (at && full) {                                    // one of the strollers nobody can see makes room
+      for (i = 0; i < mine.length; i++) { p = mine[i]; if (!hasAnchorJob(p) && !busy(p) && leaveSafe(p.pos.x, p.pos.z)) { despawn(p); mine.splice(i, 1); full = false; break; } }
+    }
+    if (at && !full) { hire(a, at.x, at.z, null, at.spot); return; }
+    // one of the people about goes to work
+    if (a.dress) {
+      var who = null, wd = 120 * 120;
+      for (i = 0; i < mine.length; i++) { p = mine[i]; if (p._regionBiome !== a.biome || p._workAnchor || p.armed || busy(p)) continue; var dx = p.pos.x - a.x, dz = p.pos.z - a.z, d = dx * dx + dz * dz; if (d < wd) { wd = d; who = p; } }
+      if (who) { who.job = a.role; if (sendToWork(who, a, a.home ? [{ x: a.home.x, z: a.home.z }] : null, -1)) return; }
+    }
+    if (full || !a.home) return;
+    // somebody walks in: from the gate, or from up the road that comes to it
+    var hx = a.home.x - a.x, hz = a.home.z - a.z, hl = Math.hypot(hx, hz) || 1;
+    for (k = 0; k <= 12; k++) { var x = a.home.x + hx / hl * k * 6, z = a.home.z + hz / hl * k * 6; if (transitionSafe(x, z) && standsClear(x, z)) { hire(a, x, z, k ? [{ x: a.home.x, z: a.home.z }] : null, -1); return; } }
+  }
+  function busy(p) { return !!(p.dead || p.rage || p.controlled || p.inCar || p.surrender || p.ko > 0 || p.alarmed > 0 || p.npcWanted > 0 || p._customer || p.state === "fight" || p.state === "flee" || p.state === "confront"); }
 
   // ---- despawn one of OUR peds cleanly (mirrors clearCityPeds disposal) -----
   function despawn(ped) {
+    // (his slot at his work goes back with him: kept, a place you had been to once was full for good)
+    if (ped._workAnchor && CBZ.cityReleaseWorkAnchor) { try { CBZ.cityReleaseWorkAnchor(ped); } catch (e) {} }
     try {
       if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
       if (ped.group && ped.group.traverse) {
@@ -588,6 +662,9 @@
         }
       }
 
+      // 1b) the places that hire, whatever land you stand on
+      manPlaces(dt, px, pz);
+
       // 2) Which new region is the player in / near? (skip mainland 'city'.)
       var reg = CBZ.cityAnyRegion(A, px, pz, 0);
       if (!reg) {
@@ -614,7 +691,7 @@
       //    ambient stroll; the rest are handed to the job brain.
       for (var s = 0; s < mine.length; s++) {
         var mp = mine[s];
-        if (hasAnchorJob(mp)) continue;       // job-brain owns it — never stroll-stomp
+        if (hasAnchorJob(mp) || busy(mp)) continue;       // job-brain owns it — never stroll-stomp
         mp._strollT -= dt;
         if (mp._strollT <= 0) {
           mp._strollT = STROLL_RETARGET * (0.6 + Math.random() * 0.9);
@@ -641,6 +718,7 @@
     var n = 0;
     for (var i = 0; i < mine.length; i++) {
       var p = mine[i];
+      if (atWork(p)) continue;               // (the hands at a works are not the street's people)
       if (CBZ.cityRegionHit && CBZ.cityRegionHit(reg, p.pos.x, p.pos.z, 0)) n++;
     }
     return n;

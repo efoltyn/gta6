@@ -708,6 +708,7 @@
   const look = new THREE.Vector3(player.pos.x, player.pos.y + 1.4, player.pos.z);
   const lookV = { x: { v: 0 }, y: { v: 0 }, z: { v: 0 } };
   let fov = 62, fovV = { v: 0 }, heightV = { v: 0 };
+  const fightCam = { on: false, chase: new THREE.Vector3(), at: new THREE.Vector3(), q: new THREE.Quaternion() };      // (a dogfight's view, laid over the chase)
   let height = 1.4;
   const prev = new THREE.Vector3().copy(player.pos);
   const vel = new THREE.Vector3();
@@ -1701,6 +1702,7 @@
       const fastAir = craft && (!CBZ.CONFIG || CBZ.CONFIG.FLIGHT_SPEED_V2 !== false);
       const posS = fastAir ? Math.max(0.03, 0.12 - airSpd * 0.00035) : (armorRec ? 0.045 : (underRoof || _carCamAudit.clipped ? 0.06 : 0.12));
       const lookSf = fastAir ? Math.max(0.03, 0.10 - airSpd * 0.00028) : (armorRec ? 0.025 : 0.10);
+      if (fightCam.on) { camera.position.copy(fightCam.chase); fightCam.on = false; }      // (the chase goes on from its own place, not from the fight's: below)
       camera.position.x = smoothDamp(camera.position.x, tx, camV.x, posS, fdt);
       camera.position.y = smoothDamp(camera.position.y, ty, camV.y, posS, fdt);
       camera.position.z = smoothDamp(camera.position.z, tz, camV.z, posS, fdt);
@@ -1758,6 +1760,17 @@
         bankK += (tBank - bankK) * (1 - Math.exp(-7 * fdt));
         if (Math.abs(bankK) > 0.0006) camera.rotateZ(bankK);
       } else bankK = 0;
+      // A DOGFIGHT: you at the bottom of the picture, he at the top (city/playeraircraft.js fightView). The eye holds him in it
+      // from behind as well; looking round with your finger is yours, then it is the chase again.
+      if (craft && CBZ.airFightView) {
+        const fv = CBZ.airFightView(fdt, !lookBackHeld && !!(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended()), lookBackHeld);
+        if (fv && fv.k > 0) {
+          const F = fightCam, k = fv.k * fv.k * (3 - 2 * fv.k); F.on = true; F.chase.copy(camera.position); F.q.copy(camera.quaternion);
+          camera.position.set(fv.x, fv.y, fv.z); camera.up.set(fv.vx, fv.vy, fv.vz); camera.lookAt(fv.x + fv.fx * 50, fv.y + fv.fy * 50, fv.z + fv.fz * 50); camera.up.set(0, 1, 0); camera.rotateZ(bankK * 0.5);
+          F.at.copy(camera.position); F.q.slerp(camera.quaternion, k); camera.quaternion.copy(F.q); camera.position.lerpVectors(F.chase, F.at, k);
+          camera.fov = fov + (fv.fov - fov) * k; camera.updateProjectionMatrix();
+        }
+      }
       return;
     }
 

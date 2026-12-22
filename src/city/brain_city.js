@@ -1291,7 +1291,60 @@
   function tickHolster(p) {
     const r = p.rage;
     if (!r || r.dead || p.dead) { unholster(p); return; }
+    if (ordinary(p)) { if (drawsFor(p, r)) unholster(p); return; }
     if (armedOf(r) || (p.hp != null && p.maxHp && p.hp < p.maxHp * 0.5)) unholster(p);
+  }
+
+  /* A QUARREL AT NOON IS NO GUNFIGHT. One resident in seven owns a pistol (peds.js
+     makePed), a bump on the pavement leaves a grudge (humancontact.js), a grudge
+     becomes an errand (aigoals.js goFeud), and whoever was angry and had a pistol
+     shot: residents killed each other in the street by day, over nothing. The
+     pistol stays on the belt now unless there is a reason for it:
+       fear    the other one has a gun in his hand and it is him he wants, or he is
+               being beaten to death (and then one in three)
+       blood   that man killed somebody of his (aigoals.js cityNpcFriendDeath)
+     Money is the robbers' (`_npcJob`, a demand: they are not asked here), and a
+     gang, a guard, the state, a crew, a crowd, a spree have their own rules.
+     Asked at the trigger (peds.js npcAttack), so whoever makes somebody angry,
+     for whatever reason, does not have to know it. */
+  function ordinary(p) {
+    return !!(p && !p.isPlayer && (p.kind == null || p.kind === "civilian") && !p.gang && !p.faction && !p.organization && !p.companion && !p.recruited && !p.vendor && !p.guard && !p.homeGuard && !p.staffPost && !p._post &&
+      !p.rampage && !p._npcJob && !p._order && !p._scene && !p._sceneRole && !p._nightJob && !p._motelCaller && !p._killer && !p._campaignTarget && !p._hitMark && !p._iOnly && !p.vip && !p._vip && !p._coup && !p._presStorm && !p._stormer && !p._mob && !p._turned && !p._ladder && !(p.bounty > 0) && !p.isBoss);
+  }
+  function drawsFor(p, r) {
+    if (!r || r.dead) return "";
+    const hp = p.hp != null && p.maxHp ? p.hp / p.maxHp : 1;
+    if (isPlayerActor(r)) return playerArmed() || hp < 0.5 || (g.wanted | 0) >= 3 ? "fear" : "";
+    if (p._bloodFor === r) return "blood";
+    if (r.armed && (r.rage === p || r.rampage)) return "fear";
+    return hp < 0.3 && hash01(p, 0xFEA7) < 0.34 ? "fear" : "";
+  }
+  // true: this one has it out with his fists, and the gun is on his belt
+  function fistsOnly(p, r) {
+    if (!p.armed || !ordinary(p)) return false;
+    const why = drawsFor(p, r);
+    if (why) { if (!isPlayerActor(r) && p._drewFor !== r) { p._drewFor = r; news(p, r, why); } return false; }
+    holster(p);
+    // somebody who shoots at others: he does not walk up to that with his fists
+    if (r.armed && !isPlayerActor(r)) { const q = posOf(r); p.rage = null; if (q) perform(p, "flee", setTh(_pth, q.x, q.z, r, true)); }
+    return true;
+  }
+  // rarely, and then the town talks about it (nightradio.js)
+  function news(p, r, why) {
+    const R = CBZ.nightRadio, F = CBZ.frontier; if (!R || !R.tell || !p.name || !r.name) return;
+    let at = ""; try { const i = F && F.townHere ? F.townHere(p.pos.x, p.pos.z) : -1; at = i >= 0 ? F.places[i][0] : CBZ.cityEcon && CBZ.cityEcon.districtAt ? CBZ.cityEcon.districtName(CBZ.cityEcon.districtAt(p.pos.x, p.pos.z)) : ""; } catch (e) { at = ""; }
+    R.tell("shots:" + p.name, ["Shots were fired" + (at ? " in " + at.replace(/^The /, "the ") : "") + " today.", p.name + " drew on " + r.name + ".", why === "blood" ? "They say it was for a death in the family." : "It began with fists, they say."]);
+  }
+  /* THE ERRAND ITSELF. Whoever has a grudge goes over: mostly it is words, now and
+     then a shove, seldom fists, and only for blood more than that. */
+  function quarrel(p, foe) {
+    if (!ordinary(p)) return "";
+    if (p._bloodFor === foe) { p.rage = foe; p.state = "fight"; return "blood"; }
+    const h = hash01(p, 0x9A2 + Math.floor((CBZ.now || 0) / 17000) % 977), hot = Math.max(0, (p.aggr || 0.4) - 0.5), q = posOf(foe);
+    if (h < 0.05 + hot * 0.3) { p.rage = foe; p.state = "fight"; holster(p); return "fists"; }
+    if (q) EXEC.face(p, q.x, q.z);
+    if (h < 0.3 + hot * 0.3) { EXEC.verb("shove", p, foe, {}); vsay(p, "shoved", foe); return "shove"; }
+    p.pause = Math.max(p.pause || 0, 2.4); if (CBZ.voice && CBZ.voice.react) { try { CBZ.voice.react(p, "bumped", { by: foe }); } catch (e) {} } return "words";
   }
 
   // ============================================================
@@ -1458,7 +1511,7 @@
   CBZ.cityBrain = {
     adopt: adopt, release: release, reset: reset, update: update,
     exec: EXEC, crime: crime, hearBang: hearBang, think: think, threat: threat, perform: perform, respond: respond,
-    watch: watch, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate,
+    watch: watch, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate, fistsOnly: fistsOnly, quarrel: quarrel, ordinary: ordinary, drawsFor: drawsFor,
     dismiss: dismiss, homeOf: homeOf,
     grudge: grudge, feud: feud,
     memberDown: memberDown, broken: broken, moraleOf: moraleOf,
