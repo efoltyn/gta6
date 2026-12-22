@@ -1437,7 +1437,18 @@
       // the ball sideways along the floor. (At partial weight the ankle solve
       // blends it, see footPitch.)
       const foot = leg.userData.foot;
-      if (foot && W0 >= 0.98 && THREE()) footOrient(foot, yaw, leg, low, F.sw ? F.yaw : F.cyaw, F.psi);
+      let pitch = F.psi;
+      if (F.sw && foot) {
+        /* A SWINGING FOOT HANGS FROM ITS SHIN. It was held level with the ground
+           through the whole swing, with the shin laid back sixty degrees behind
+           the knee: an ankle folded up to eighty-five, and the leg came out
+           through the back of the shoe. It goes with the shin (an ankle pulls the
+           toes up ~28 degrees and no further), as far as the toes clear the floor. */
+        const shin = th + kn + (mdl.rotation.x || 0), free = (F.ay - lerp(F.y, F.ty, F.u)) / g.s - g.ha - 0.015;
+        const hang = Math.min(shin - 0.49, Math.asin(clamp(free / g.tf, -1, 1)));
+        if (hang > pitch) pitch = more(hang, pitch, 0.12);
+      }
+      if (foot && W0 >= 0.98 && THREE()) footOrient(foot, yaw, leg, low, F.sw ? F.yaw : F.cyaw, pitch);
     }
     ch._gFootW = W0;
     ch._gFeetNow = false;
@@ -1514,7 +1525,7 @@
   const PLAIN = ["pose", "sitting", "seatRef", "surrender", "handsUp", "cuffed", "aimingPose", "aimLong", "aimHands", "adsK", "carryPose", "reachKind", "reachT", "typing",
     "pronePose", "lying", "airPose", "landPose", "slidePose", "skydiving", "riding", "mount", "driveSteer", "traversePose", "punchT", "kickT", "blockT", "blockHitT", "dodgeT",
     "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "crouch", "handCarry", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
-    "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast"];
+    "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop"];
   const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt"];                                       // (records that say `on`)
   const _walkIds = new WeakMap(); let _walkId = 0;
   function walkOf(ch) {
@@ -1528,6 +1539,7 @@
       ok: false, on: false, run: 0, from: null, left: 0, sp: -1, T: null });
   }
   function unchanged(ch, W) {
+    if (ch.limp || ch.stoop) return false;                   // (a man bent by years outside, or lame: his walk is not lent and he borrows none)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
     for (let i = 0; i < BUSY.length; i++) { const r = ch[BUSY[i]]; if (r && r.on) return false; }
