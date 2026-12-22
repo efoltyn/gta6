@@ -794,9 +794,29 @@
     if (!s.thud && hard < -4) {
       s.thud = true;
       const cm = CBZ.camera && CBZ.camera.position;
+      met(s, Math.max(-hard, Math.hypot(s.v[0], s.v[2]) * 0.6), 0, 1, 0, false);
       if (cm && CBZ.sfx) { const tx = s.cx - cm.x, tz = s.cz - cm.z; if (tx * tx + tz * tz < 900) CBZ.sfx("hit"); }
     }
     rest(s, dt);
+  }
+  /* A MAN WHO WAS THROWN MEETS THE GROUND, OR A WALL, AT A SPEED: that speed is
+     the injury (systems/trauma.js decides what it opens). A body shot or blown
+     up in the street has its wounds already. */
+  const _md = { x: 0, y: 0, z: 0 }, _mo = { wall: false, dir: _md, y: null };
+  function met(s, speed, nx, ny, nz, wall) {
+    if (!s.flung || !CBZ.trauma || !CBZ.trauma.slam) return;
+    const who = s.isPlayer ? (CBZ.surv && CBZ.surv.playerActor && !CBZ.player.dead ? CBZ.surv.playerActor : null) : s.ped;
+    if (!who) return;
+    _md.x = nx; _md.y = ny; _md.z = nz; _mo.wall = wall; _mo.y = null;               // (slam writes the height it chose into this)
+    CBZ.trauma.slam(who, speed, _mo);
+  }
+  function intoWall(s, speed, nx, nz) {
+    if (!s.flung || !(speed > 1)) return;
+    met(s, speed, nx, 0, nz, true);
+    if (speed < 4) return;
+    const cm = CBZ.camera && CBZ.camera.position;
+    if (cm && CBZ.sfx && (s.cx - cm.x) ** 2 + (s.cz - cm.z) ** 2 < 400) CBZ.sfx("hit");
+    if (s.isPlayer && CBZ.shake) CBZ.shake(Math.min(0.8, 0.15 + speed * 0.04));
   }
   /* The rest of the world, through the points. */
   function meet(s, half, hh, dt) {
@@ -813,11 +833,18 @@
     if (CBZ.collide && wallPass(p, q, sk, skipCar)) wall = true;
     if (wall) {
       any = true;
+      const w0 = s.pw, fresh = s.nearWall <= 0;
       s.nearWall = 3;                                        // (and as long as he is still settling beside it)
-      // LEANING ON IT is his back, a shoulder or his head on the wall; a foot
-      // against the skirting board holds nobody up
-      const w0 = s.pw;
-      for (let i = 0; i < 15; i += 3) if (Math.abs(p[i] - w0[i]) + Math.abs(p[i + 2] - w0[i + 2]) > 1e-4) { s.wallT = 0.5; break; }
+      let told = !fresh;
+      for (let i = 0; i < 39; i += 3) {
+        const dx = p[i] - w0[i], dz = p[i + 2] - w0[i + 2], l = Math.hypot(dx, dz);
+        if (l < 1e-4) continue;
+        // whatever of him gets there first, it is all of him that was going into it
+        if (!told) { told = true; intoWall(s, -(s.v[0] * dx + s.v[2] * dz) / l, dx / l, dz / l); }
+        // LEANING ON IT is his back, a shoulder or his head on the wall; a foot
+        // against the skirting board holds nobody up
+        if (i < 15) { s.wallT = 0.5; break; }
+      }
     }
     if (s.pin) { applyPin(s); any = true; }
     if (any && pushPoints(s, hh)) pullPoints(s, hh);
@@ -912,6 +939,8 @@
     }
     if (s.pin) return;
     if (s.live) {
+      // in the water he swims; the rest of it is the swimmer's
+      if (s.wet && s.life > 0.45) { intoWater(s); return; }
       // a living man does not wait to be still: once he is down and slow he starts to get up
       if (((held || s.life > 2.2) && s.floorT > 0.25 && (Math.sqrt(e) < 0.9 || s.quiet)) || s.life > MAX_LIFE) liveHandoff(s);
       return;
@@ -1205,7 +1234,7 @@
     if (wasDown && CBZ.bodyFall) CBZ.bodyFall.clear(target);
     s.noBeat = wasDown;
     s.used = true; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer;
-    s.live = !target.dead; s.strike = null; s.anyMode = !!anyMode;
+    s.live = !target.dead; s.flung = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
     s.dyt = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
     seedDice(s, target);
@@ -1574,6 +1603,20 @@
      keyed lie has them (CBZ.rigEase, systems/bodyfall.js). */
   const _ho = { dirX: 0, dirZ: 0, vx: 0, vz: 0, force: 0, landed: true, dead: false, hold: true };
   const _hoMv = { posture: "down", baseY: 0, cars: false, out: { hit: false, nx: 0, nz: 0, c: null, pushed: false, landed: false, y: 0, floor: 0 } };
+  function intoWater(s) {
+    const g = s.ped.group, me = s.isPlayer, t = s.ped;
+    writePose(s);
+    if (CBZ.rigEase) CBZ.rigEase(s.ch, g);
+    turn(s.r, TRK, 0, 0, 1);
+    const yaw = Math.hypot(ox, oz) > 0.2 ? Math.atan2(ox, oz) : Math.atan2(s.fwx, s.fwz), x = s.cx, y = s.cy - s.hk, z = s.cz;
+    releaseSlot(s);
+    g.rotation.set(0, yaw, 0); g.position.set(x, y, z);
+    const P = me ? CBZ.player : null;
+    if (P) { P.pos.copy(g.position); P.vy = 0; }
+    const ph = me ? P._phys : t._phys;
+    if (ph) { ph.down = 0; ph.air = false; ph.vx = ph.vy = ph.vz = 0; ph.kx = ph.kz = 0; ph.settle = 0; }
+    if (CBZ.sfx) { const cm = CBZ.camera && CBZ.camera.position; if (cm && (x - cm.x) ** 2 + (z - cm.z) ** 2 < 256) CBZ.sfx("splash"); }
+  }
   function liveHandoff(s) {
     const t = s.ped, g = t && t.group, ch = s.ch, me = s.isPlayer;
     if (!t || !g || t.dead) { s.live = false; return; }
@@ -1783,9 +1826,10 @@
      was, which decides whether his head or his feet lead. The living come back
      to their own rig where they land, and get up. false = no rig, or out of
      RAGDOLL_RANGE: the caller keeps its cheap flight. */
+  function flung(t, ok) { if (ok && t._ragSlot != null) slots[t._ragSlot].flung = true; return ok; }
   CBZ.ragdollThrow = function (target, vel, point) {
     if (!target || !vel) return false;
-    return start(target, point || null, null, 1, false, !target.dead, true, vel);
+    return flung(target, start(target, point || null, null, 1, false, !target.dead, true, vel));
   };
   /* ..and you. player._ragOn while the solver has your body (physics.js stands
      by for as long). Every mode has its own player actor; this is only a body. */
@@ -1793,7 +1837,7 @@
   CBZ.playerThrow = function (vel) {
     if (!CBZ.player || !CBZ.playerChar) return false;
     ME._deathSeed = null;
-    return start(ME, null, null, 1, false, !CBZ.player.dead, true, vel);
+    return flung(ME, start(ME, null, null, 1, false, !CBZ.player.dead, true, vel));
   };
   /* THE BODY ARRIVES WITH ITS OWN VELOCITY. A man who hits the street from
      a height is not standing still with a shove to come: every point of him
