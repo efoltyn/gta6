@@ -639,6 +639,15 @@
   // ============================================================
   //  PER-WAR DAILY TICK
   // ============================================================
+  /* A COUNTRY THAT CAN STAND NO MORE GIVES UP: asked after every battle
+     (frontline.js apply) and every day. If both are past it, the wearier. */
+  function exhausted(war) {
+    if (!war || war.ended) return false;
+    const a = war.sides[0], b = war.sides[1], fa = war.fatigue[a] || 0, fb = war.fatigue[b] || 0;
+    if (Math.max(fa, fb) < FATIGUE_T) return false;
+    endWar(war.id, fa >= fb ? a : b, "war exhaustion");
+    return true;
+  }
   function tickWar(war, day) {
     if (war.ended) return;
     const aId = war.sides[0], bId = war.sides[1];
@@ -663,8 +672,7 @@
     }
 
     tickFatigue(war, aId); tickFatigue(war, bId);
-    if (war.fatigue[aId] >= FATIGUE_T) { endWar(war.id, aId, "war exhaustion"); return; }
-    if (war.fatigue[bId] >= FATIGUE_T) { endWar(war.id, bId, "war exhaustion"); return; }
+    if (exhausted(war)) return;
 
     checkConscription(aId, day); checkConscription(bId, day);
     checkDesperate(aId, war, day); checkDesperate(bId, war, day);
@@ -822,7 +830,7 @@
     declareWar: declareWar,
     endWar: endWar,
     warsOf: warsOf,
-    frontsOf: frontsOf, warOf: warOf,
+    frontsOf: frontsOf, warOf: warOf, exhausted: exhausted,
     militaryOf: militaryOf,
     activeWarFor: activeWarFor,
     allWars: allWars,

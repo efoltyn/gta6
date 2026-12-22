@@ -2046,6 +2046,17 @@
         : pressButton(key);
       if (!r || !r.ok || !r.picking) warAnswer(r, role);
     };
+    /* THE ARMY IS COMMANDED FROM THE MAP (city/frontline.js order): attack, hold,
+       withdraw, each once there are men out there to obey it. The General at the
+       table says what it means; the wall and the blocks show it. */
+    const tell = function (what, label, prio) {
+      const war = function () { const W = CBZ.warroom, PW = CBZ.polwar, us = W && W.enemy && W.enemy() ? W.nation() : null; return us && PW ? PW.activeWarFor(us) : null; };
+      return {
+        id: "pres-map-" + what, prio: prio, campaignSafe: true, label: label,
+        canShow: function () { const w = war(); if (!w || !CBZ.frontline || !CBZ.frontline.order) return false; const q = CBZ.frontline.status(); return !!q.phase && q.order !== what && !(q.order == null && what !== "withdraw" && q.phase !== "muster" && q.holds === (what === "hold")); },
+        onSelect: function () { const w = war(); if (!w) return; warAnswer(CBZ.frontline.order(w.id, CBZ.warroom.nation(), what), "general"); warMapDirty = true; paintBoard(); },
+      };
+    };
     const markMap = function () { if (CBZ.fullMap && CBZ.fullMap.open) { try { CBZ.fullMap.open(); } catch (e) {} } };
     CBZ.interactions.registerZone({
       id: "pres-war-phone", kind: "preswarphone", radius: 1.6, prio: 14,
@@ -2083,7 +2094,7 @@
         label: "Front",
         canShow: function () { return !!(CBZ.frontline && CBZ.warroom && CBZ.warroom.enemy()); },
         onSelect: function () { warAnswer(CBZ.frontline.go(), "general"); },          // (where it is, and what they are doing there)
-      }, {
+      }, tell("attack", "Attack", 18.6), tell("hold", "Hold", 18.4), tell("withdraw", "Withdraw", 18.2), {
         id: "pres-map-mark", hold: true, prio: 18, campaignSafe: true,
         label: "Mark",
         canShow: function () { return !!(CBZ.fullMap && CBZ.fullMap.open); },
@@ -2780,7 +2791,7 @@
       let fs = null;
       try { fs = CBZ.frontline && CBZ.frontline.status ? CBZ.frontline.status() : null; } catch (e) { fs = null; }
       if (fs && fs.battle && isFinite(fs.battle.x)) S.battle = { x: fs.battle.x, z: fs.battle.z, called: !!fs.battle.called, fell: fs.battle.called ? null : fs.battle.fell };
-      if (fs) { S.phase = fs.phase; S.battles = fs.battles; S.units = (fs.columns || []).map(function (c) { return { side: c.mine ? "us" : "them", x: c.x, z: c.z, h: c.h || 0, men: c.men, vehicles: c.vehicles, dead: c.dead, moving: c.moving, contact: c.contact }; }); }
+      if (fs) { S.phase = fs.phase; S.battles = fs.battles; S.order = fs.order; S.units = (fs.columns || []).map(function (c) { return { side: c.mine ? "us" : "them", x: c.x, z: c.z, h: c.h || 0, men: c.men, vehicles: c.vehicles, dead: c.dead, moving: c.moving, contact: c.contact }; }); }
     }
     const LG = st().strikes || [];
     for (let i = 0; i < LG.length; i++) {
@@ -3046,7 +3057,7 @@
     const of = function (side) { return (W.units || []).reduce(function (o, q) { if (q.side === side) { o.men += q.men; o.veh += q.vehicles; } return o; }, { men: 0, veh: 0 }); }, a = of("us"), b = of("them");
     const what = W.phase === "fight" ? "FIGHTING NOW" : W.phase === "march" ? (W.battles ? "moving up" : "both columns on the road") : W.phase === "rest" ? "quiet" : "the army is getting ready";
     const dead = function (id) { const m = PW.militaryOf(id); return (m && m.warDead) || 0; }, tired = function (id) { return Math.min(99, Math.round(w.fatigue[id] || 0)); }, now = W.battle && W.battle.fell;
-    return "WAR        " + what + ": " + a.men + " men and " + a.veh + " vehicles against " + b.men + " and " + b.veh + ", dead " + (dead(W.us) + (now ? now.red : 0)) + " to " + (dead(W.foe) + (now ? now.blue : 0)) + ", weary " + tired(W.us) + "% to " + tired(W.foe) + "%";
+    return "WAR        " + what + (W.order ? ", ordered to " + W.order : "") + ": " + a.men + " men and " + a.veh + " vehicles against " + b.men + " and " + b.veh + ", dead " + (dead(W.us) + (now ? now.red : 0)) + " to " + (dead(W.foe) + (now ? now.blue : 0)) + ", weary " + tired(W.us) + "% to " + tired(W.foe) + "%";
   }
   // ---- the board - painted on events, never per frame --------------------
   // the wall paints itself when it is next drawn (core/texfree.js paintWith):
