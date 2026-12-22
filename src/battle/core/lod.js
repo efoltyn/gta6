@@ -92,9 +92,22 @@
     const NB = 512, binW = Math.max(1, midR * hyst * 2 / NB);
     if (_bins.length < NB + 2) _bins = new Int32Array(NB + 2);
     _bins.fill(0);
+    /* WHAT THE LENS IS LOOKING AT, not only what it is near (opt.view = { x, z:
+       the way it points, zoom: how long the glass is, 1 = the director's own }).
+       A man 150 m off on a 15 degree lens fills the frame; one 40 m behind the
+       lens is not in it. In front, the distance is divided by the zoom; well
+       behind, it counts for more. */
+    const vw = opt.view, zm = vw ? Math.max(1, Math.min(3.5, vw.zoom || 1)) : 1;
     for (let q = 0; q < n; q++) {
       const dx = sq.cx[q] - camX, dz = sq.cz[q] - camZ;
-      _d[q] = Math.sqrt(dx * dx + dz * dz);
+      let d0 = Math.sqrt(dx * dx + dz * dz);
+      if (vw && d0 > 25) {
+        const al = (dx * vw.x + dz * vw.z) / d0;
+        if (al > 0.6) d0 /= zm; else if (al < -0.2) d0 *= 1.35;
+      }
+      // (opt.hid: the ground is between it and the lens, so whoever can be seen goes first)
+      if (opt.hid && opt.hid[q] && d0 > 24) d0 += 70;
+      _d[q] = d0;
       _bins[Math.min(NB + 1, (_d[q] / binW) | 0)]++;
     }
     let acc = 0;

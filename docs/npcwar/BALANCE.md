@@ -23,6 +23,46 @@ side (30 identical riflemen won 83% from slot A). The open grounds are fair now 
 start" below), and the swap stays for the raised venues, which are real places. Each run writes
 `~/harness/out/gta6/npcwar-arena/<stamp>.txt` and `.json`.
 
+## Men round an animal, 2026-12-22 (branch npcwar-better)
+
+Unarmed men no longer walk into an animal and stand in the pile. They ring it just outside its
+reach, a few go in from behind at a time, hold on and hit, and are thrown off
+(`src/battle/melee.js` `mobThink`, `mobHold`). Their weight on it slows its legs and its blows by
+their mass against its own (`beasts.js` `_mobLoad`). A man holding on lands a blow at 1.25 of a full
+punch (`MOB.FORCE`); nothing else about a fist or an animal changed.
+
+`npcwar-arena --only <row>`, full seeds, the share the first-named side wins:
+
+| matchup | band | documented before | now |
+|---|---|---|---|
+| gorilla v 10 unarmed | 55-100% | 100% IN | 100% IN (12) |
+| 50 unarmed v gorilla | 60-100% | 20% FAR | 50% [24-76] OUT (10) |
+| 100 unarmed v gorilla | 85-100% | 88% IN | 88% IN (8) |
+| bear v 10 unarmed | 80-100% | 100% IN | 100% IN (10) |
+| tiger v 1 unarmed | 95-100% | 100% IN | 100% IN (10) |
+| tiger v 10 unarmed | 80-100% | 100% IN | 100% IN (12) |
+| tiger v 30 unarmed | 35-95% | 58% IN | 58% IN (12) |
+| tiger v 100 unarmed | 5-60% | 0% OUT | 0% OUT (8) |
+
+The known FAR row (50 men v a gorilla) is OUT, not FAR: its interval now reaches the band.
+`npcwar-balance-check` on the final code gave it 33% [10-70] over 6 (main 17% [3-56]): 0 FAR rows.
+
+The even fight, 30 v 30 pro riflemen, read 17% over that check's 6 battles; over 48 it is 46%
+[33-60], both sides losing about the same (7.8 and 7.4 dead). No side is favoured.
+
+In front of an animal over 900 kg half the men freeze where they stand; the rest see it late. Animals
+under that (every row above) are unchanged by it.
+
+Militia (press under 0.4) at three to one or better, sixty of them or more, no longer bound by teams
+or go round a flank: most run in, the rest kneel and fire. A battle whose sides form up close (a
+ride, `?gap=N` to 100) cannot end in an army-wide rout in its first minute of shooting.
+
+The riflemen changed how they fight (cover, lanes of fire, the rhythm of fire and movement,
+coming up to where they can see, grenades: ARCHITECTURE.md 9), not what a round or a wound does. No number in `DOCTRINE`,
+`ballistics.js` or `armour.js` moved. Grenades are new to them (the page's own men always had
+them): two a trained man, one a militiaman, none a civilian, one throw a squad every 9 to 16 s, only
+at a man out of sight 13 to 36 m off, by the M67's own blast rule.
+
 ## A fair start, 2026-10-11
 
 **The cause.** Every open ground (dunes, snow, fields, wood) is a 1.2 km window cut out of the

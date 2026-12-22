@@ -4602,7 +4602,10 @@
      shoulders and the round's spread), asked here by the people who have mates:
      the state's own (police, guards, soldiers, and the President and his guests
      are theirs too) and the members of one gang. Somebody firing in a panic asks
-     nobody. 0 = clear, else the side he is on (+1 right, -1 left): the gun stays
+     nobody. A man of the state who is after somebody who is not shooting (an
+     order, city/orders.js) waits for a passer-by as well: six people along a
+     street, and every round of an ordered killing found one of them. When there
+     is a gun going off at the other end he does not have that time. 0 = clear, else the side he is on (+1 right, -1 left): the gun stays
      up, silent, and the man steps off the line to the other side (move()). */
   function stateMan(p) {
     return !!(p && !p._presStorm && !p._coup && !p._turned && !p.rampage &&
@@ -4625,25 +4628,28 @@
     const st = stateMan(att);
     if (!(d > 1.4) || !(st || att.gang || att.faction)) return 0;
     const ax = att.pos.x, az = att.pos.z, nx = (tgt.pos.x - ax) / d, nz = (tgt.pos.z - az) / d;
-    const reach = Math.min(d + 2, 90), ey = (att.pos.y || 0) + 1.4, sl = ((tgt.pos.y || 0) + 1.3 - ey) / d;
+    const reach = Math.min(d + 3.2, 90), ey = (att.pos.y || 0) + 1.4, sl = ((tgt.pos.y || 0) + 1.3 - ey) / d;
     let worst = 0, off = 9;
-    const look = function (o, op) {
+    const look = function (o, op, stranger) {
       const ox = op.x - ax, oz = op.z - az, al = ox * nx + oz * nz;
       if (al < 0.8 || al > reach) return;
       const s = ox * nz - oz * nx, w = s < 0 ? -s : s;
-      if (w >= 0.62 + al * 0.012 || w >= off) return;
+      if (w >= (stranger ? 0.4 + al * 0.03 : 0.62 + al * 0.012) || w >= off) return;      // (a stranger: exactly where a stray round of his could go, crossfire below)
       const h = ey + sl * al - (op.y || 0);                 // does the line pass through him, or over him / under him
       if (h < -0.1 || h > 2.0) return;
       off = w; worst = s >= 0 ? 1 : -1;
     };
     const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
-    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o && o !== att && o !== tgt && !o.dead && !o.inCar && o.pos && !(o.ko > 0) && sameSide(att, o)) look(o, o.pos); }
+    const waits = st && !(tgt.isPlayer ? CBZ.cityHasGun && CBZ.cityHasGun() : tgt.armed && (tgt.rage || tgt.rampage || tgt.state === "fight"));
+    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o && o !== att && o !== tgt && !o.dead && !o.inCar && o.pos && !(o.ko > 0) && (sameSide(att, o) || (waits && !o.rampage && o.rage !== att))) look(o, o.pos, !sameSide(att, o)); }
     const K = CBZ.cityCops;
     if (st && K) for (let i = 0; i < K.length; i++) { const o = K[i]; if (o && o !== att && o !== tgt && !o.dead && !o.inCar && o.pos && !(o.ko > 0)) look(o, o.pos); }
     const P = CBZ.player;
     if (st && !tgt.isPlayer && P && P.pos && !P.dead && !P.driving && CBZ.isSittingPresident && CBZ.isSittingPresident()) look(P, P.pos);
     return worst;
   }
+
+  CBZ.cityInLane = mateInLane;                  // (the one question, for whoever else holds a trigger: city/orders.js)
 
   // ---- CROSSFIRE: a fired round that doesn't cleanly hit its mark can catch an
   //      innocent BYSTANDER near the line of fire. Real GTA chaos: get caught in a

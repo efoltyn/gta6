@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 443
+     Natural Disaster Survival, standing alone: index.html minus the 445
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -466,7 +466,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=iphone1201b+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
-<script src="src/core/lodlights.js?v=dark1222e"></script>
+<script src="src/core/lodlights.js?v=roomlight1222j"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
 <script src="src/core/citystream.js?v=lift1222+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
@@ -524,7 +524,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=dark1222e"></script>
+<script src="src/core/renderer.js?v=roomlight1222h"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -551,7 +551,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- A ROOM UNDER AN INTACT STREET: a hole with a lid on it. -->
 <!-- A TUNNEL IS A HOLE LYING DOWN: a swept carving with its lid intact. -->
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
-<script src="src/core/lights.js?v=dark1222e"></script>
+<script src="src/core/lights.js?v=roomlight1222q"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
 <script src="src/core/daynight.js?v=dark1222e"></script>
 
@@ -618,7 +618,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 3. entities -->
   <!-- the ONE hand: first person (gun kit hands, fists, car wheel, bailout) AND
        every body's hand (character.js builds it) — so it loads before bodies -->
-  <script src="src/systems/fphands.js?v=people1221f"></script>
+  <script src="src/systems/fphands.js?v=lights1222"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
@@ -844,6 +844,8 @@ document.body.appendChild(b);}}catch(e){}})();
      burn (core/lodlights.js), the moon, rooms, torches and headlights. After
      fixtures.js (it is a rig of it), brain.js (every eye reads it) and
      playerflashlight.js (whose beam it reads). -->
+<!-- ONE BIG FIRE THAT LIGHTS THE COUNTRY ROUND IT (CBZ.bigFlame): a gas flare, a
+     burning tank. One term in every surface's light, and nightsight's answer. -->
 <script src="src/world/prisonlook.js?v=day1122"></script>
 <!-- BODIES USE THE FURNITURE. The bunks in this wing had never once become
      propuse anchors (city/propuse.js loads 337 tags after world/cellblock.js,
@@ -1333,7 +1335,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=inf1028f"></script>
+<script src="src/city/army.js?v=war1222"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
@@ -1480,7 +1482,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=crowd1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
+<script src="src/city/vehicles.js?v=lights1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
 <script src="src/city/carinstances.js?v=fc1224+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -1608,7 +1610,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/tornado.js?v=fx1121+dc1206+real78768a"></script>
 <script src="src/city/aircraftimpact.js?v=jetbound1022+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221"></script>
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g+l3d3m"></script>
-<script src="src/city/house_metro.js?v=iphone1201+l3d3m"></script>
+<script src="src/city/house_metro.js?v=roomlight1222m+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=walkin1206b"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
@@ -1717,7 +1719,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the cone. (systems/craft.js is DELETED — owner mandate "kill crafting";
      its one live organ, the mode-aware item store, moved to
      CBZ.econ.itemStore in systems/economy.js.) -->
-<script src="src/systems/helditems.js?v=iphone1201"></script>
+<script src="src/systems/helditems.js?v=lights1222"></script>
 <script src="src/city/ragdoll.js?v=crowd1222+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=protest1022"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
@@ -1771,10 +1773,12 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=r187a+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
-<script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d+l3d3h+ten1209"></script>
+<script src="src/city/fitout.js?v=roomlight1222q+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
+<script src="src/city/fitout_plans.js?v=roomlight1222l+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
-<script src="src/city/fitout_house.js?v=house1122+l3d3h+city1213"></script>
+<!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
+     for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
+<script src="src/city/fitout_house.js?v=roomlight1222l+l3d3h+city1213"></script>
 <script src="src/city/fitout_work.js?v=fc1222+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
@@ -1822,9 +1826,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
-<script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_fabric.js?v=roomlight1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=sweep1222+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=sweep1222+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=roomlight1222n+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=wreal0929+l3d2veh+l3d3m"></script>
@@ -1844,7 +1848,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
 <script src="src/city/errand.js?v=fc1221"></script>
 <script src="src/city/customers.js?v=fc1223"></script>
-<script src="src/city/chase.js?v=fc1221"></script>
+<script src="src/city/chase.js?v=lights1222"></script>
 <script src="src/city/stickup.js?v=c1122+vbag1209"></script>
 <script src="src/city/stuntjumps.js?v=metro0929+bld1122g+gnd1209"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
@@ -2570,7 +2574,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
-<script src="src/core/gfx.js?v=roomlight1222a"></script>
+<script src="src/core/gfx.js?v=roomlight1222q"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=ft1223&frontier1220+front1221+mtn1221+fc1221"></script>
 <script src="src/frontier/land.js?v=ft1224"></script>

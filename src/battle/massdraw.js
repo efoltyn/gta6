@@ -26,7 +26,14 @@
               on the same frame
      far      everyone else alive: re-cut on a slower clock (the GPU carries
               each man along his velocity in between, from his own clock)
-     dead     the fallen, laid in the "down" pose, re-cut when somebody falls
+     dead     the fallen, laid as their fall left them, re-cut when somebody
+              has finished falling
+   A MAN DRAWN HERE FALLS TOO. Shot, he used to leave the living layer on that
+   frame and turn up lying flat when the dead one was next cut, up to a quarter
+   of a second later: he blinked out and came back as a corpse. Now he stays in
+   the living layers and plays a baked fall (CBZ.crowdGPU.addClip, the same
+   keyed collapse every rig falls with: entities/meleeposes.js), the way the
+   round was going, and is handed to the dead layer on its last frame.
    Every number that decides what is drawn (LOD bands, caps, draw distance,
    the far re-cut rate) is the settings panel's (src/battle/settingspanel.js).
    Every src/battle file shares ONE script scope (see ARCHITECTURE.md). */
@@ -39,6 +46,41 @@ CBZ.massDraw = (function () {
   };
   const TAU = Math.PI * 2;
   let CL = null;        // clip records
+  /* THE FALLS, baked. Each frame is the rig's own fall (meleePoses.startFall,
+     then react) from the posture he was in. `t` runs 0..1 in order. */
+  const FALLS = [
+    { id: "fallBack", variant: "back", stance: "stand", dur: 1.0 },
+    { id: "fallFace", variant: "face", stance: "stand", dur: 1.05 },
+    { id: "fallKneel", variant: "face", stance: "crouch", dur: 0.8 },
+  ];
+  D.addFalls = function () {
+    const G = CBZ.crowdGPU, M = CBZ.meleePoses;
+    if (!G || !G.addClip || !M || !M.startFall || !M.react || !CBZ.animChar) return false;
+    let ok = true;
+    FALLS.forEach(function (F) {
+      const N = 18;
+      const good = G.addClip({ id: F.id, n: N, period: F.dur, once: true, imp: 4, impOf: "down", pose: function (ch, t) {
+        if (t <= 0) {
+          ch.fall = null; ch.soldier = { carry: "low", stance: F.stance, cover: null };
+          for (let i = 0; i < 40; i++) CBZ.animChar(ch, 0, 1 / 30);      // into the posture he is shot in
+          M.startFall(ch, { variant: F.variant, side: 1, ko: true, hold: true, seed: 2.1 });
+          CBZ.animChar(ch, 0, 1e-4);
+          return;
+        }
+        /* (the whole animator, not the fall's own layer alone: it is what takes
+           last frame's root offset back out before the fall writes this one's.
+           Stepping the layer by itself sank him a little more every frame, and
+           he ended a metre under the ground) */
+        ch.soldier.stance = "stand";             // (his knees are not holding him any more: the crouch's own drop lets go)
+        const h = M.fallTimes(F.variant, "", 1).fall * 1.02 / (N - 1) / 3;
+        for (let i = 0; i < 3; i++) CBZ.animChar(ch, 0, h);
+        ch.group.position.y = F.variant === "back" ? 0.035 * Math.sin(Math.PI * t) : 0;       // (half way over backward his heels and seat went through the ground)
+        if (t >= 1) { ch.fall = null; ch.soldier = null; ch.group.position.y = 0; }
+      } });
+      ok = ok && good !== false;
+    });
+    return ok;
+  };
   /* THE KIT ON THE BAKE RIG. Registered before the first bake (the crowd
      bakes when the first layer is built, in begin()). */
   function gearOn(ch) {
@@ -83,6 +125,7 @@ CBZ.massDraw = (function () {
     if (D.look.length >= n) return;
     const g = function (A, T) { const b = new T(n); b.set(A); return b; };
     D.look = g(D.look, Int32Array); D.gear = g(D.gear, Float32Array); D.ph = g(D.ph, Float32Array); D.clipOf = g(D.clipOf, Uint8Array);
+    D.inDead = g(D.inDead, Uint8Array); D.fellAs = g(D.fellAs, Uint8Array); D.fallT = g(D.fallT, Float32Array);
   };
   /* WHO ROW r LOOKS LIKE: the same man the rig is when he is promoted */
   function lookRow(r) {
@@ -99,7 +142,8 @@ CBZ.massDraw = (function () {
     let U = uniformFor(team, tr.id, i);
     if (K && role && role !== "civilian" && role !== "militia") {
       const cl = K.crowdLook({ loadout: role, nation: nat });
-      U = { torso: K.lin(cl.shirt), arms: K.lin(cl.sleeve), legs: K.lin(cl.pants), shoes: K.lin(cl.shoes) };
+      const lf = (CBZ.npcwar && CBZ.npcwar.camoLift) || 1;          // (the same cloth the rigs wear: men.js liftCamo)
+      U = { torso: shade(K.lin(cl.shirt), lf), arms: shade(K.lin(cl.sleeve), lf), legs: shade(K.lin(cl.pants), lf), shoes: K.lin(cl.shoes) };
     }
     let skin = 0xc9a07a, hair = 0x2a1f18;
     const v = i * 2 + (team === "red" ? 0 : 1);
@@ -121,7 +165,7 @@ CBZ.massDraw = (function () {
   D.added = function (rows) {
     if (!D.on) return;
     D.grow();
-    for (let k = 0; k < rows.length; k++) lookRow(rows[k]);
+    for (let k = 0; k < rows.length; k++) { const r = rows[k]; lookRow(r); D.inDead[r] = 0; D.fellAs[r] = 0; D.fallT[r] = 0; }
   };
   D.begin = function () {
     D.on = false;
@@ -137,14 +181,17 @@ CBZ.massDraw = (function () {
     D.rifleA = rifleOf("red") || { name: "AK-47", look: null };
     const rb = rifleOf("blue");
     D.rifleB = rb && (rb.name !== D.rifleA.name || rb.look !== D.rifleA.look) ? rb : null;
+    D.hasFalls = D.addFalls();                    // (before the first bake; false on a crowd that cannot take a clip)
     G.gear(gearOn);
     if (!G.ok()) { D.why = G.audit().why; return false; }
     CL = {
       idle: G.clip("rifleIdle"), walk: G.clip("rifleWalk"), run: G.clip("rifleRun"),
       crouch: G.clip("crouchRun"), down: G.clip("down"),
+      fallBack: D.hasFalls ? G.clip("fallBack") : null, fallFace: D.hasFalls ? G.clip("fallFace") : null, fallKneel: D.hasFalls ? G.clip("fallKneel") : null,
       crawl: G.clip("proneCrawl"), prone: G.clip("rifleProne") || G.clip("proneCrawl"), kneel: G.clip("rifleKneel") || G.clip("rifleIdle"),
     };
     D.look = new Int32Array(0); D.gear = new Float32Array(0); D.ph = new Float32Array(0); D.clipOf = new Uint8Array(0);
+    D.inDead = new Uint8Array(0); D.fellAs = new Uint8Array(0); D.fallT = new Float32Array(0); D.falling = [];
     D.cache = new Map();
     D.grow();
     for (let r = 0; r < STORE.rows; r++) lookRow(r);
@@ -167,9 +214,35 @@ CBZ.massDraw = (function () {
     const T = CBZ.crowdGPU ? CBZ.crowdGPU.tier() : { d2: 78 };
     D.nearR = Math.max(fr, T.d2) + 14;
   };
+  /* HE IS SHOT DOWN (mass.js, on the core's kill and down events), drawn by
+     the crowd: which way he goes over is the round's direction in his own
+     frame, from the posture he was in. A man already flat just lies there. */
+  D.fell = function (r, dead) {
+    if (!D.on || !CL || D.look[r] < 0) return;
+    const C = STORE.cols;
+    if (C.tier[r] === 0) return;                          // (a rig: it has its own fall)
+    if (D.fellAs[r]) { if (dead) D.deadDirty = true; return; }      // he was down already
+    // (the posture he was in: killed outright, the core still has it; wounded, it has laid him down already)
+    const c0 = D.clipOf[r], pw = C.down[r] ? (c0 === CL.prone.index || c0 === CL.crawl.index ? 2 : c0 === CL.kneel.index || c0 === CL.crouch.index ? 1 : 0) : C.postT[r] > 0 ? Math.min(C.post[r], C.postTo[r]) : C.post[r];
+    const flat = pw === 2;
+    if (!CL.fallBack || flat) { D.fellAs[r] = flat ? 255 : 0; if (dead) D.deadDirty = true; return; }
+    const along = Math.cos(C.hda[r] - C.heading[r]);        // 1: hit from behind, -1: from the front
+    const run = C.spd ? C.spd[r] > 2 : false;
+    const k = pw === 1 ? CL.fallKneel : (along > 0 || run || !dead) ? CL.fallFace : CL.fallBack;
+    D.fellAs[r] = k.index; D.fallT[r] = 0;
+    D.falling.push(r);
+  };
+  // did he go over onto his back? (mass.js, giving a dead man a rig)
+  D.fellBack = function (r) { return !!(CL && CL.fallBack && D.fellAs[r] === CL.fallBack.index); };
+  const FALL_LEN = {};
+  function fallLen(ix) { return FALL_LEN[ix] || (FALL_LEN[ix] = (CBZ.crowdGPU.clip(ix) || {}).period || 1); }
+  // the fall he is in, or lies at the end of: the phase to hold
+  function fallPhase(r) { const L = fallLen(D.fellAs[r]); return Math.min(0.999, D.fallT[r] / L); }
   // which clip and how fast: his posture (the core's: standing, kneeling,
   // flat), and how he is moving in it (a walk, a run, a rush, a crawl)
+  const FELL = {};
   function clipFor(r, spd, C) {
+    if (C.life[r] === 1 && C.down && C.down[r] && spd <= 0.12 && CL.fallBack && D.fellAs[r] && D.fellAs[r] !== 255) return FELL[D.fellAs[r]] || (FELL[D.fellAs[r]] = CBZ.crowdGPU.clip(D.fellAs[r]));
     const p = C.down && C.down[r] ? 2 : C.post ? (C.postT[r] > 0 ? C.postTo[r] : C.post[r]) : 0;
     if (p === 2) return spd > 0.3 ? CL.crawl : CL.prone;
     if (C.life[r] === 2 || spd > 3.0) return CL.run;
@@ -177,8 +250,17 @@ CBZ.massDraw = (function () {
     if (spd > 0.35) return CL.walk;
     return CL.idle;
   }
-  function addRow(L, r, C, age, dt) {
+  /* `near`: he stands on the ground as it is DRAWN (HOST.groundAt), like the
+     rigs. The core's own height is a 1.5 m grid's, up to a hand off it on a
+     dune's face: feet in the sand, or a man floating over his shadow, and a
+     jump in height when he became a rig. */
+  function addRow(L, r, C, age, dt, near) {
     const vx = C.vx[r], vz = C.vz[r], spd = Math.sqrt(vx * vx + vz * vz);
+    const fell = C.life[r] === 4 || (C.down[r] && spd <= 0.12);
+    if (fell && D.fellAs[r] && D.fellAs[r] !== 255) {
+      L.add(C.x[r], near ? HOST.groundAt(C.x[r], C.z[r]) : C.y[r], C.z[r], C.heading[r], D.look[r], D.fellAs[r], fallPhase(r), 0, 1, 0, 0, D.gear[r] & ~2);
+      return;
+    }
     const c = clipFor(r, spd, C);
     const rate = c.speed > 0 ? spd * c.radPerM / TAU : (c.period ? 1 / c.period : 0.25);
     let ph = D.ph[r] + rate * dt;
@@ -186,7 +268,9 @@ CBZ.massDraw = (function () {
     D.ph[r] = ph;
     D.clipOf[r] = c.index;
     const a = age > 0.6 ? 0.6 : age;
-    L.add(C.x[r] + vx * a, C.y[r], C.z[r] + vz * a, C.heading[r], D.look[r], c.index, ph, rate, 1, vx, vz, D.gear[r]);
+    const px = C.x[r] + vx * a, pz = C.z[r] + vz * a;
+    const y = near && !(C.vlt && C.vlt[r] > 0) ? HOST.groundAt(px, pz) : C.y[r];
+    L.add(px, y, pz, C.heading[r], D.look[r], c.index, ph, rate, 1, vx, vz, D.gear[r]);
   }
   D.frame = function (dt) {
     if (!D.on) return;
@@ -195,23 +279,32 @@ CBZ.massDraw = (function () {
     const nr2 = D.nearR * D.nearR, inner = Math.max(0, D.nearR - 14), in2 = inner * inner;
     // (the core steps every 0.1 s: a man is carried along his velocity since)
     const age0 = Math.max(0, simT - (MASS.lastStepT || simT));
+    // the falls run on the battle's clock
+    const fdt0 = D.simWas != null ? Math.max(0, Math.min(0.5, simT - D.simWas)) : 0;
+    D.simWas = simT;
+    for (let k = D.falling.length - 1; k >= 0; k--) {
+      const r = D.falling[k];
+      D.fallT[r] += fdt0;
+      if (D.fallT[r] >= fallLen(D.fellAs[r])) { D.falling[k] = D.falling[D.falling.length - 1]; D.falling.pop(); if (C.life[r] === 4) D.deadDirty = true; }
+    }
     // NEAR: every frame
     D.near.begin();
     let cn = 0;
     for (let r = 0; r < n; r++) {
       if (C.tier[r] === 0 || D.look[r] < 0) continue;
       const l = C.life[r];
-      if (l !== 1 && l !== 2) continue;
+      if (l !== 1 && l !== 2 && !(l === 4 && !D.inDead[r])) continue;       // (the dead not yet in the dead layer: falling, or just down)
       const dx = C.x[r] - cp.x, dz = C.z[r] - cp.z, d2 = dx * dx + dz * dz;
       if (d2 > nr2) continue;
-      addRow(D.near, r, C, age0, dt);
+      if (l === 4 && !D.fellAs[r]) { D.near.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], CL.down.index, 0, 0, 1, 0, 0, D.gear[r] & ~2); continue; }
+      addRow(D.near, r, C, age0, dt, true);
       cn++;
     }
     D.near.commit();
     // FAR: on its own clock (and at once when the lens has jumped)
     D.farN++;
     const moved = Math.hypot(cp.x - D.camAt.x, cp.z - D.camAt.z);
-    if (D.farN >= D.farEvery || moved > 25) {
+    if (D.farN >= D.farEvery || moved > 8) {
       D.farN = 0; D.camAt.x = cp.x; D.camAt.z = cp.z;
       const fdt = dt * D.farEvery;
       D.far.begin();
@@ -219,11 +312,11 @@ CBZ.massDraw = (function () {
       for (let r = 0; r < n; r++) {
         if (C.tier[r] === 0 || D.look[r] < 0) continue;
         const l = C.life[r];
-        if (l !== 1 && l !== 2) continue;
+        if (l !== 1 && l !== 2 && !(l === 4 && !D.inDead[r] && D.fellAs[r])) continue;
         const dx = C.x[r] - cp.x, dz = C.z[r] - cp.z, d2 = dx * dx + dz * dz;
         // the band [inner, nearR] is in both: two identical impostors, never a gap
         if (d2 < in2) continue;
-        addRow(D.far, r, C, age0, fdt);
+        addRow(D.far, r, C, age0, fdt, d2 < 220 * 220);
         cf++;
       }
       D.far.commit();
@@ -237,7 +330,10 @@ CBZ.massDraw = (function () {
       let cd = 0;
       for (let r = 0; r < n; r++) {
         if (C.life[r] !== 4 || C.tier[r] === 0 || D.look[r] < 0) continue;
-        D.dead.add(C.x[r], C.y[r], C.z[r], C.heading[r], D.look[r], CL.down.index, 0, 0, 1, 0, 0, D.gear[r] & ~2);
+        const fk = D.fellAs[r], flat = fk === 255;
+        if (fk && !flat && D.fallT[r] < fallLen(fk)) continue;            // still going down: the living layers have him
+        D.inDead[r] = 1;
+        D.dead.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], flat ? CL.prone.index : fk || CL.down.index, fk && !flat ? 0.999 : 0, 0, 1, 0, 0, D.gear[r] & ~2);
         cd++;
       }
       D.dead.commit();
@@ -250,7 +346,8 @@ CBZ.massDraw = (function () {
     ["near", "far", "dead"].forEach(function (k) { if (D[k]) { try { D[k].dispose(); } catch (e) {} D[k] = null; } });
     D.on = false; D.deadDirty = true; D.farN = 0;
   };
-  D.died = function () { D.deadDirty = true; };
+  // (a row; none: rows were taken off the field, or freed and given out again)
+  D.died = function (r) { if (r == null && D.on) { D.inDead.fill(0); } D.deadDirty = true; };
   D.gone = function () {};
   /* THE HAND-OFF. The rig takes the instance's stride (promotion), or the
      instance takes the rig's (demotion), so the legs do not jump. */

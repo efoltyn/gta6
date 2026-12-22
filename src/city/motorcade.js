@@ -124,7 +124,11 @@
   const ADV_OFF = 38;                              // the advance car's staging slot
   const ADV_GAP = 10;                              // arc metres a column car keeps behind the advance car
   const RAM_HP = 12;                               // engine HP one crash must take off the state car to count as a ram
-  const V_ROAD = 14, V_EVAC = 22, V_YARD = 6;      // m/s
+  /* HOW FAST A PRESIDENT IS DRIVEN. Eight kilometres at the 50 km/h of a town took
+     ten minutes (page, 2026-12-22). On an open road an escorted column goes at a
+     hundred; at a crossing, while the car in front holds the traffic, and where
+     people stand at the kerb, it is a car in a town. */
+  const V_ROAD = 27, V_TOWN = 14, V_CROSS = 12, V_EVAC = 34, V_YARD = 6;      // m/s
   const LAT_N = 3.0, LAT_E = 5.5;                  // lateral grip budget (m/s^2) for bend speed
   const BRAKE_N = 3.2, BRAKE_E = 5.0, ACC_N = 2.2, ACC_E = 4.0;
   const MAX_POSTS = 3;                             // side-street police posts per trip
@@ -942,7 +946,10 @@
         if (behind > -Infinity) vt = Math.min(vt, Math.sqrt(2 * brake * Math.max(0, A0.s - behind - ADV_GAP)));
       }
       let held = vt < 0.5 ? (MC.stopS - MC.s < 1 ? "at its stop" : "the advance car or the road's own limit") : null;
-      if (MC.blocked && !panic) { vt = 0; held = "something on the road"; }
+      if (!panic) {
+        vt = Math.min(vt, townCap(), MC.clear < 1e9 ? Math.sqrt(2 * BRAKE_N * Math.max(0, MC.clear - 9)) : Infinity);
+        if (MC.blocked) { vt = 0; held = "something on the road"; }
+      }
       const vc = throughCrowd(dt, panic);
       if (vc < vt) { vt = vc; if (vc < 0.5) held = "people on the road (" + (MC.crowd ? MC.crowd.mood : "?") + ")"; }
       MC.held = held;                               // for whoever asks (activeRead)
@@ -960,7 +967,7 @@
     const A = MC.adv;
     if (A && !A.parked && carLive(A.car) && !A.car.player && P) {
       const end = P.len;
-      let vt = Math.min(16, capAt(P, A.s, false) * 1.15, Math.sqrt(2 * BRAKE_N * Math.max(0, end - A.s)), MC.advCap != null ? MC.advCap : Infinity);
+      let vt = Math.min(MC.phase === "drive" ? Math.max(16, MC.v * 1.15 + 1) : 16, capAt(P, A.s, false) * 1.15, Math.sqrt(2 * BRAKE_N * Math.max(0, end - A.s)), MC.advCap != null ? MC.advCap : Infinity);
       // never run into the back of the column (a new trip's path starts behind it)
       // Only a car wholly BEHIND the column (a new trip's path can start behind
       // it) holds back. One level with or ahead of any column car drives its
@@ -1152,6 +1159,22 @@
   }
   function inConvoy(c) { return !!(c && c._motorcade); }
 
+  // the road ahead of the front car, a point every six metres as far as it needs to stop in
+  const LOOK = [];
+  function lookAhead(s, len) {
+    let n = 0;
+    for (let d = 0; d <= len; d += 6, n++) { const q = pathAt(MC.path, s + d), o = LOOK[n] || (LOOK[n] = { x: 0, z: 0, h: 0, d: 0 }); o.x = q.x; o.z = q.z; o.h = q.h; o.d = d; }
+    LOOK.n = n; return n;
+  }
+  function stopIn(v) { return 9 + v * v / (2 * BRAKE_N); }
+  // what the road says: a crossing within reach, people at the kerb
+  function townCap() {
+    const P = MC.path, s = MC.s + maxOff(), J = P.junctions || [], v = MC.v;
+    let cap = Infinity;
+    for (let i = 0; i < J.length; i++) { const d = J[i].s - s; if (d > -(maxOff() - minOff()) - 10 && d < stopIn(v)) cap = Math.min(cap, Math.sqrt(V_CROSS * V_CROSS + 2 * BRAKE_N * Math.max(0, d - 12))); }
+    if (MC.kerbN >= 3) cap = Math.min(cap, V_TOWN);
+    return cap;
+  }
   // 10 Hz while driving: what is in the road ahead, and waving traffic aside
   function scanRoad(dt) {
     const L = liveCars(); if (!L.length) { MC.blocked = null; return; }
@@ -1159,8 +1182,14 @@
     for (let i = 1; i < L.length; i++) if (L[i].off > front.off) front = L[i];
     const c0 = front.car, h = c0.heading, fx = Math.sin(h), fz = Math.cos(h);
     const panic = !!(RUN && RUN.panic);
-    const reach = 6 + MC.v * 0.9;
-    let blocker = null;
+    const reach = 6 + MC.v * 0.9, len = Math.max(48, stopIn(MC.v) + 12), n = MC.path ? lookAhead(MC.s + front.off, len) : 0;
+    let blocker = null, clear = Infinity;
+    // people at the kerb of it (half the heads, twice a second)
+    if ((MC.kerbT = (MC.kerbT || 0) - dt) <= 0) {
+      MC.kerbT = 0.5; let k = 0; const Q = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [], far = Math.min(n, 13);
+      for (let i = 0; i < Q.length && k < 3; i++) { const q = Q[i]; if (!q || q.dead || q.inCar || !q.pos || q._motorcade || q._protRole) continue; if (Math.abs(q.pos.x - c0.pos.x) > 80 || Math.abs(q.pos.z - c0.pos.z) > 80) continue; for (let j = 0; j < far; j += 2) if (d2(q.pos.x, q.pos.z, LOOK[j].x, LOOK[j].z) < 11) { k++; break; } }
+      MC.kerbN = k;
+    }
     const cars = CBZ.cityCars || [];
     for (let i = 0; i < cars.length; i++) {
       const o = cars[i];
@@ -1168,20 +1197,27 @@
       // every car of the column checks its own nose when panicking (shove),
       // only the front car decides "blocked"
       const dx = o.pos.x - c0.pos.x, dz = o.pos.z - c0.pos.z;
-      if (dx * dx + dz * dz > 60 * 60) continue;
-      const ahead = dx * fx + dz * fz, lat = dx * fz - dz * fx;
-      if (ahead < -2 || ahead > 45) continue;
+      if (dx * dx + dz * dz > (len + 8) * (len + 8)) continue;
+      // where on the road ahead he is (it bends), and how far off the middle of our lane
+      let ahead = dx * fx + dz * fz, lat = dx * fz - dz * fx, hx = fx, hz = fz;
+      if (n && (ahead > 8 || Math.abs(lat) > 7)) {
+        let b = -1, bd = 12 * 12; for (let j = 1; j < n; j++) { const q = LOOK[j], e = (o.pos.x - q.x) * (o.pos.x - q.x) + (o.pos.z - q.z) * (o.pos.z - q.z); if (e < bd) { bd = e; b = j; } }
+        if (b < 0) continue;
+        const q = LOOK[b]; hx = Math.sin(q.h); hz = Math.cos(q.h); const rx = o.pos.x - q.x, rz = o.pos.z - q.z; ahead = q.d + rx * hx + rz * hz; lat = rx * hz - rz * hx;
+      }
+      if (ahead < -2 || ahead > len) continue;
       const al = Math.abs(lat);
       if (o.ai && !o.player && al < 7) {
         // the escort waves it to the kerb: stop, and out of our lane
         if (o.pullover !== 4) { o.pullover = 2; o.stopT = 0; }
         if (al < 3.4) {
           const side = lat >= 0 ? 1 : -1, step = Math.min(3.4 - al, 2.6 * dt);
-          o.pos.x += fz * side * step; o.pos.z += -fx * side * step;
+          o.pos.x += hz * side * step; o.pos.z += -hx * side * step;
           o.v = Math.min(o.v || 0, 1);
         }
       }
       if (ahead > 1.5 && ahead < reach && al < 2.3) blocker = blocker || o;
+      if (ahead > 1.5 && al < 2.3) clear = Math.min(clear, ahead);
     }
     const P = CBZ.player;
     if (!blocker && P && P.pos && !P.dead && !P.driving) {
@@ -1207,10 +1243,10 @@
           o._mcShoved = true;
         }
       }
-      MC.blocked = null; MC.stopT = 0;
+      MC.blocked = null; MC.stopT = 0; MC.clear = Infinity;
       return;
     }
-    MC.blocked = blocker;
+    MC.blocked = blocker; MC.clear = clear;
     if (blocker && MC.v < 0.8) MC.stopT += dt; else if (!blocker) MC.stopT = 0;
     if (MC.stopT > BLOCK_T) { MC.stopT = 0; evacuate("the road is blocked"); }
   }
@@ -1996,8 +2032,8 @@
         R.advT -= dt;
         const sc = stateCar(), P = CBZ.player;
         const aboard = R.npc ? (R.p && R.p.stage === "seated") : !!(sc && P && P._vehicle === sc);
-        // his detail is still getting into the follow and lead cars: a few seconds
-        const wait = !R.npc && R.t < 14 && CBZ.protection && CBZ.protection.boardingNow && CBZ.protection.boardingNow();
+        // his detail is still getting into the follow and lead cars: it goes with all of them, or half a minute later
+        const wait = !R.npc && R.t < 32 && CBZ.protection && CBZ.protection.boardingNow && CBZ.protection.boardingNow();
         if (aboard && R.advT <= 0 && R.t > 1.2 && !wait) depart(R);
       }
       if (R.npc) tickPrincipal(R, dt);

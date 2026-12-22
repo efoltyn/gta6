@@ -1803,12 +1803,16 @@
     for (let i = 0; i < covered.length; i++) if (now.indexOf(covered[i]) < 0) { try { covered[i].classList.remove("phone-covered"); } catch (e) {} }
     covered = now;
   }
-  function placeView() {
-    const v = view();
-    const L = layout();
+  // the handset where the eye reads it; the hand under it is laid on this too
+  function seatView() {
+    const v = view(), L = layout();
     v.position.set(L.x, L.y, L.z);
     v.rotation.set(-0.05, L.x > 0 ? -0.07 : 0, 0);
     v.scale.setScalar(L.s);
+    return L;
+  }
+  function placeView() {
+    const L = seatView(), v = VIEW;
     // first person: the hand is in the same late pass and occludes the glass
     // where it should; third person: drawn over the world, nothing in front
     const fp = fpActive() && ST.fpFrame >= ST.frame - 2;
@@ -1819,37 +1823,37 @@
 
   /* helditems.js calls this from fpsmode's viewmodel pass while the phone is
      the held thing: pose the right wrist under the handset (vm space). */
-  /* THE HAND THAT HOLDS IT (first person). It used to be the fist path's
-     default: fingers continuing the forearm, rolled 1.15 rad about it, so the
-     hand pointed diagonally up and across the glass with its palm to the side
-     and the wrist in front of the screen. A phone is cradled: the palm under
-     its back, the fingers up behind it, the thumb on the right edge. So the
-     wrist sits a little BEHIND the glass below its bottom right corner, and
-     the hand's frame is set outright (T.handQ, vm space): palm toward you
-     (against the handset's back), fingers up and a little in and away. The
-     elbow stays down and out (fpsmode's pole), the forearm rising into it. */
-  const _hq = new THREE.Quaternion(), _hx = new THREE.Vector3(), _hy = new THREE.Vector3(), _hz = new THREE.Vector3(), _hm = new THREE.Matrix4();
-  CBZ.phoneFpHold = function (vm, T) {
-    if (!ST.open || !vm || !T) return false;
+  /* THE HAND THAT HOLDS IT (first person): the palm and the fingers flat on
+     its back, the thumb round the right edge (fphands.js slabHold). It was
+     laid out by eye from the glass's corner with the pose of a hand closed
+     round a 34 mm pipe, whatever the phone's size and the hand's: the fingers
+     curled up through the case and four tips lay on the text. The hand is set
+     ON the handset now: its frame is the handset's (VIEW, its tilt and all),
+     its back plane on the case's back, its edge on the case's edge, in the
+     hand's own size, so a small hand and the big phone of a small screen fit
+     each other as well. `hand`: the hand's mesh (fpsmode.js scales it). */
+  const _hq = new THREE.Quaternion(), _hm = new THREE.Matrix4(), _hs = new THREE.Vector3();
+  const HAND_ON_BACK = new THREE.Quaternion();              // palm to you, fingers up: the hand's X, Y, Z in the handset's frame
+  if (_hm.makeBasis) HAND_ON_BACK.setFromRotationMatrix(_hm.makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
+  const WRIST_BELOW = 0.026;                                // the case's foot stands this far up the palm from the wrist (hand metres)
+  CBZ.phoneFpHold = function (vm, T, hand) {
+    const FPH = CBZ.fpHands;
+    if (!ST.open || !vm || !T || !FPH || !FPH.slabHold) return false;
     ST.fpFrame = ST.frame;
-    const L = layout();
-    _v.set(L.x + L.w * 0.30, L.y - L.h * 0.5 - 0.06, L.z - 0.02);
+    const L = seatView(), v = VIEW;
     vm.updateMatrix();
+    vm.matrix.decompose(_v, _hq, _hs);
+    const S = (hand ? hand.scale.x : 1.9) * _hs.x;          // camera units to one hand metre
+    const h = FPH.slabHold(BODY.d * L.s / S);
+    // the wrist, in the handset's own frame (camera units), then camera, then vm
+    _v.set(L.w / 2 + S * h.edge, -L.h / 2 - S * WRIST_BELOW, -L.s * BODY.d / 2 + S * h.back);
+    _v.applyQuaternion(v.quaternion).add(v.position);
     _m.copy(vm.matrix).invert();
     _v.applyMatrix4(_m);
-    T.vis = true; T.hook = 0; T.curl = "hold034";
+    T.vis = true; T.hook = 0; T.curl = h.pose;
     T.x = _v.x; T.y = _v.y; T.z = _v.z; T.roll = 0.6; T.bend = 0.2;
-    // the hand frame in camera space (right hand: +Y_h the back of the hand,
-    // -Z_h the fingers): palm to the camera, fingers up / in / away
-    _hy.set(0.30, 0, -1).normalize();                     // back of the hand faces away
-    _hz.set(0.18, -1, 0.35).normalize();                  // fingers (-Z) up, a touch left, away
-    _hz.addScaledVector(_hy, -_hz.dot(_hy)).normalize();
-    _hx.crossVectors(_hy, _hz);
-    _hm.makeBasis(_hx, _hy, _hz);
-    _hq.setFromRotationMatrix(_hm);
-    // camera -> vm space
     if (!T.handQ) T.handQ = new THREE.Quaternion();
-    T.handQ.copy(vm.quaternion).invert().multiply(_hq);
+    T.handQ.copy(_hq).invert().multiply(v.quaternion).multiply(HAND_ON_BACK);
     T.handW = 1;
     return true;
   };

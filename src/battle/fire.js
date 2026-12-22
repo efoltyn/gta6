@@ -588,7 +588,16 @@ function armsMuzzle(m, A, w, from, hx, hz, cd2) {
   if (cd2 > 320 * 320 || fxBudget >= 34) return;
   fxBudget++;
   _mzDir.x = hx; _mzDir.y = 0; _mzDir.z = hz;
-  CBZ.muzzleFlash(from, { scale: 0.45 + Math.sqrt(E) / 55, dir: _mzDir });
+  /* AS BIG AS IT IS, BESIDE YOU. Drawn to be read across a battlefield, a
+     rifle's flash is over a metre long; half a metre from the eye that was a
+     star over a third of the picture (a ride, 2026-12-22). Within a few metres
+     it is what a carbine with a flash hider shows in daylight: a hand's length
+     of light at the muzzle, a frame or two, and the smoke after it. It sits on
+     the barrel as the gun is drawn (reAnchor, systems/gunfx.js), not on the
+     line the round was worked out along. */
+  const nearK = Math.max(0.17, Math.min(1, dCam / 26));
+  CBZ.muzzleFlash(from, { scale: (0.45 + Math.sqrt(E) / 55) * nearK, dir: _mzDir, life: dCam < 12 ? 0.034 : 0.06, peak: dCam < 4 ? 0.8 : 1,
+    actor: dCam < 60 && m && m.group && m.group.visible && m._weaponProp && !m.vehicle ? m : null });
   // the smoke a burst leaves hanging at the muzzle
   if (CBZ.munitions && cd2 < 140 * 140 && fxSmoke < 16) {
     fxSmoke++;
