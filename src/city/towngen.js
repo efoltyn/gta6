@@ -1132,14 +1132,14 @@
         const shopFlavor = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
         const townStyle = cfg.shopDress && storeysBase <= 4 ? { style: cfg.shopDress }
           : storeys <= 2 && !baseOpts0.showroom && !baseOpts0.garageGround && CBZ.facadeDef && CBZ.facadeDef("mainstreet")
-            ? { style: "mainstreet", flavor: shopFlavor } : null;
+            ? { style: "mainstreet", flavor: shopFlavor, material: (LAY && LAY.def && LAY.def.walls) || undefined } : null;
         const baseOpts = townStyle && isShop && baseOpts0.dress === undefined
           ? Object.assign({}, baseOpts0, { dress: townStyle }) : baseOpts0;
         // its shell is painted in what that grammar builds this lot of (the
         // shop front's piers are the shell's own wall); the trade's colour
         // stays on the sign
         const shellColor = baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
-          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : color;
+          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor, LAY && LAY.def && LAY.def.walls) : color;
         /* THE SHELL FITS ITS FACADE ON ITS OWN LOT. A town lot is its parcel
            (the footway runs round the block outside it, the next lot abuts
            it), and the shell used to be the lot less 0.75 m a side whatever
