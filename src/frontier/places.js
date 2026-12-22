@@ -93,6 +93,15 @@
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76});
     });
   };
+  // the motels (world.js F.motelSites), each a streamed parcel and a shop like
+  // any other from the first minute: a till, a clerk, two rooms that are let
+  F.lodgings=A=>{
+    for(const m of F.motels||(F.motels=F.motelSites())){
+      m.lot=C.cityMotelStand?.(A,{name:m.name,x:m.x,z:m.z,nx:m.nx,nz:m.nz,hw:15,hd:15,reach:11.5,
+        district:m.town==null?"frontier-road":"frontier"+m.town,town:m.town==null?null:name(m.town)});
+      if(m.town!=null)F.towns[m.town].motel=m.lot;
+    }
+  };
   F.estates=A=>{
     const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
       [-2368,-1680,"Alder Lodge"],[34,-3430,"Winter Cabin"],[4100,1000,"Glass Key"],[4600,2700,"Heron Point"],

@@ -431,6 +431,8 @@
     // a boarding house's board: what the landlady hands over the office hatch
     // (the rooms are city/lodging.js's)
     lodging:     ["Coffee", "Sandwich"],
+    // a motel clerk's side of the counter (the rooms are city/lodging.js's too)
+    motel:       ["Coffee", "Soda", "Chips", "Candy Bar", "Newspaper"],
     bank:        [],
     hospital:    ["Bandage", "Painkillers", "First Aid Kit", "Medkit", "Body Armor", "Water"],
     realtor:     [],

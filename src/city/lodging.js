@@ -20,7 +20,15 @@
      Coffee / Sandwich          over the hatch (city/economy.js
                                 SHOP_STOCK.lodging, city/shops.js's rows)
 
+   A MOTEL (city/motel.js) rents the same way over its own counter, $45: one
+   of the two rooms that are let is yours until noon, its door opens to you
+   and to nobody else without a boot, the map marks it, and its bed is a full
+   night's rest. The clerk will not let you a room somebody is holed up in
+   (city/chase.js), and says so in his own way.
+
    API: CBZ.cityLodgingDesk(b)       where the landlady stands (towngen.js)
+        CBZ.cityLodgingMotelBed(bed) is this motel bed yours tonight
+        CBZ.cityMotelRoomFree(lot)   a let room nobody has, or null
         CBZ.cityLodgingBedMine(bed)  is this bed in the room you rented
         CBZ.cityLodgingRental()      the live rental { lot, room, until } or null
 ============================================================ */
@@ -30,9 +38,9 @@
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
 
-  const RATE = 35;
+  const RATE = 35, MOTEL_RATE = 45;
   const NOON = 0.25;                     // dayPhase of noon (core/daynight.js: sunrise is 0)
-  const R = { lot: null, room: null, until: 0, plan: null };
+  const R = { lot: null, room: null, until: 0, plan: null, motel: null };
 
   function dayNow() { return CBZ.dayTime ? CBZ.dayTime() : 0; }
   // noon tomorrow, or the day after if tomorrow's noon is under six hours off
@@ -43,8 +51,38 @@
     return until;
   }
   function planOf(lot) { const b = lot && lot.building; return (b && b._house && b._house.use === "inn") ? b._house : null; }
+  /* ---- A MOTEL'S ROOMS. The building is streamed, so a room is known by its
+     NUMBER and looked up in whatever stands there now. `held` is a room
+     somebody has who is not you: { label, by } (city/chase.js). */
+  function motelOf(lot) { const b = lot && lot.building, M = b && b.motelOf; return M && M.group && M.group.parent ? M : null; }
+  function letRoom(lot, label) { const M = motelOf(lot); return M ? M.lets.filter(function (r) { return r.label === label; })[0] || null : null; }
+  CBZ.cityMotelRoomFree = function (lot) {
+    const M = motelOf(lot);
+    if (!M) return null;
+    const mine = R.motel && R.lot === lot && live() ? R.motel : null;
+    for (const r of M.lets) if (r.label !== mine && !(lot._held && lot._held[r.label])) return r;
+    return null;
+  };
+  CBZ.cityMotelHold = function (lot, label, by) { if (lot) (lot._held || (lot._held = {}))[label] = by || null; };
+  CBZ.cityLodgingMotelBed = function (bed) { const L = live(); return !!(L && L.motel && bed && bed.lot === L.lot && bed.motelBed === L.motel); };
+  // the lock knows who paid: said again whenever the building comes back
+  let lockT = 0;
+  function tendLock(dt) {
+    if ((lockT -= dt) > 0) return;
+    lockT = 1;
+    if (!R.motel) return;
+    const lot = R.lot, label = R.motel, r = letRoom(lot, label), ok = !!live();
+    if (r && r.door) r.door.playerTenant = ok;
+  }
   function live() {
     if (!R.lot) return null;
+    if (R.motel) {
+      if (dayNow() <= R.until && !R.lot.demolished) return R;
+      const r = letRoom(R.lot, R.motel);
+      if (r && r.door) r.door.playerTenant = false;
+      R.lot = null; R.motel = null; R.room = null;
+      return null;
+    }
     const plan = planOf(R.lot);
     const A = CBZ.city && CBZ.city.arena;
     const here = !!A && ((A.lots || []).indexOf(R.lot) >= 0 || (A.shopLots || []).indexOf(R.lot) >= 0);
@@ -113,7 +151,7 @@
   }
   CBZ.cityLodgingBedMine = function (bed) {
     const L = live();
-    if (!L || !bed) return false;
+    if (!L || !bed || L.motel) return false;
     const b = L.lot.building;
     return !!(b && inRoom(L.plan, b, L.room, bed));
   };
@@ -129,9 +167,25 @@
     if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(RATE)) { say(v, fmt$(RATE) + " a night. Come back when you have it."); return; }
     v.cash = (v.cash | 0) + RATE;
     if (CBZ.sfx) CBZ.sfx("coin");
-    R.lot = lot; R.room = r; R.plan = plan; R.until = checkout();
+    R.lot = lot; R.room = r; R.plan = plan; R.motel = null; R.until = checkout();
     say(v, "Room " + (r.n || "") + ". " + where(r) + ". Checkout's noon.");
     if (CBZ.city.note) CBZ.city.note("Room " + (r.n || "") + " is yours until noon. Sleep in its bed.", 3.0);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+  }
+
+  function rentMotel(v, lot) {
+    const r = CBZ.cityMotelRoomFree(lot);
+    if (!r) { say(v, "Nothing tonight. Both rooms are taken."); return; }
+    if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(MOTEL_RATE)) { say(v, fmt$(MOTEL_RATE) + " a night, up front."); return; }
+    // over the counter and into the drawer, like any other guest's
+    if (!(CBZ.cityTill && CBZ.cityTill.sale(lot, { amt: MOTEL_RATE, name: "Room " + r.label }))) v.cash = (v.cash | 0) + MOTEL_RATE;
+    if (CBZ.sfx) CBZ.sfx("coin");
+    if (R.motel) { const was = letRoom(R.lot, R.motel); if (was && was.door) was.door.playerTenant = false; }
+    R.lot = lot; R.motel = r.label; R.room = { n: r.label, k: 0 }; R.plan = null; R.until = checkout();
+    if (r.door) r.door.playerTenant = true;
+    say(v, "Room " + r.label + ". Out by noon.");
+    if (CBZ.city.note) CBZ.city.note("Room " + r.label + " is yours until noon. Sleep in its bed.", 3.0);
+    if (CBZ.fullMap && CBZ.fullMap.setWaypoint && r.walk) { try { CBZ.fullMap.setWaypoint(r.walk.x, r.walk.z, "Room " + r.label, { exact: true }); } catch (e) {} }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
 
@@ -141,13 +195,20 @@
     if (wired || !CBZ.cityCounterAsk) return;
     wired = true;
     CBZ.cityCounterAsk(function (v, lot, kind, add) {
+      if (kind === "motel") {
+        if (!motelOf(lot)) return;
+        const L = live();
+        if (L && L.lot === lot) add("lodging-room", "Your room, " + L.motel, function (vv) { say(vv, "Room " + L.motel + ", along the walk."); });
+        else add("lodging-room", "A room for the night " + fmt$(MOTEL_RATE), function (vv) { rentMotel(vv, lot); });
+        return;
+      }
       if (kind !== "lodging" || !planOf(lot)) return;
       const L = live();
       if (L && L.lot === lot) { add("lodging-room", "Your room, " + (L.room.n || ""), function (vv) { say(vv, "Room " + (L.room.n || "") + ". " + where(L.room) + "."); }); return; }
       add("lodging-room", "A room for the night " + fmt$(RATE), function (vv) { rent(vv, lot); });
     });
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(38.6, function () { if (!wired) wire(); });
+  if (CBZ.onUpdate) CBZ.onUpdate(38.6, function (dt) { if (!wired) wire(); if (R.motel) tendLock(dt || 0.016); });
   // a new run lets nothing
-  CBZ.cityLodgingReset = function () { R.lot = null; R.room = null; R.plan = null; R.until = 0; };
+  CBZ.cityLodgingReset = function () { R.lot = null; R.room = null; R.plan = null; R.motel = null; R.until = 0; };
 })();

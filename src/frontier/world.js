@@ -48,6 +48,32 @@
     [-2920,-2350,-2400,-2350],[-240,-700,-240,-1025],[-2400,-2900,-2400,-3620]];
   if(F.expanded)F.routes.push([0,-2900,2400,-2900],[2400,-2900,2400,-700],
     [-2400,-700,-2400,1900],[-2400,1900,0,1900],[-2400,600,2400,600]);
+  /* A MOTEL IN EVERY TOWN, AND MORE ON THE ROAD (city/motel.js cityMotelStand).
+     Owner, 2026-12-21: "I want you to add in the motels from Gang City". There
+     was exactly one, on Juniper's grid: the other towns come off recipes that
+     have no motel in them. Each stands by the road into its town, just past the
+     last street, its court open to the highway: 30 m square, 22 m off the
+     centreline to its front. Juniper keeps the one on its own plan. */
+  const MOTEL_NAMES=["","Salt Pan Motel","Snowline Motel","Orchard Motor Court","Cape Motel","Reef Motel","Cold Creek Motel","Mesa Motor Lodge",
+    "Red Bluff Motel","Pass Motel","Marigold Motor Court","Copper Motel","Southport Motel","Orchard Row Motel","Riverbend Motel","Timberline Motor Lodge"];
+  F.motelSites=()=>{
+    const out=[], on=(x,z)=>F.routes.find(([a,b,u,v])=>max(min(a,u)-x,x-max(a,u),min(b,v)-z,z-max(b,v))<=0);
+    // clear of the survey lots (48 m), the landmarks by the town's corner and the open sea
+    const free=(x,z)=>F.plots.every(p=>abs(p.x-x)>41||abs(p.z-z)>41)&&coast(x,z)>45&&out.every(m=>abs(m.x-x)>60||abs(m.z-z)>60);
+    F.places.forEach(([name,x,z],i)=>{
+      if(!i)return;
+      for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])for(const s of [-1,1]){
+        if(out.some(m=>m.town===i)||!on(x+dx*120,z+dz*120)||!on(x+dx*62,z+dz*62))continue;
+        // the water tower, church or school stands at (x-90, z+86)
+        const mx=x+dx*90+(dz?s*37:0),mz=z+dz*90+(dx?s*37:0);
+        if(free(mx,mz)&&!(abs(mx-x+90)<34&&abs(mz-z-86)<37))out.push({town:i,name:MOTEL_NAMES[i],x:mx,z:mz,nx:dz?-s:0,nz:dx?-s:0});
+      }
+    });
+    for(const [name,x,z,nx,nz] of [["Halfway Motel",1240,-663,0,-1],["Long Haul Motel",-1500,-737,0,1],["Winter Road Motel",37,-1900,-1,0],
+      ["Desert Rose Motel",1240,637,0,-1],["Valley Motel",-37,1240,1,0],["West Road Motel",-1240,563,0,1]])
+      if(on(x-nx*0+nx*37,z+nz*37)&&free(x,z))out.push({town:null,name,x,z,nx,nz});
+    return out;
+  };
   F.plan=function (cx,cz) {
     const uses=[
       ["hideout","carlot","chop","home:flat","hideout","bar"],
@@ -94,6 +120,7 @@
     for(const [,u,v] of F.places)dist=min(dist,max(abs(x-u),abs(z-v))-180);
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
+    for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
     dist=min(dist,max(abs(x+224)-55,abs(z+1046)-44));
     return min(dist,max(abs(x+3160)-260,abs(z+2350)-270));
   }
@@ -302,6 +329,7 @@
     if(level>=1)add("roads",F.roads);
     if(level>=2){
       add("towns",F.settlements);
+      add("motels",F.lodgings);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
     if(level>=3)add("estates",F.estates);
