@@ -6,6 +6,10 @@
                    "dock"     Dock Road at half past seven in the morning
                    "bottoms"  Bottoms Road at six in the evening
                    "southport" | "pinecrest" | "lantern" | "saltflats"   their main streets at one
+                   "break"    the school yard at half past ten          "school"   three o'clock: out through the gate
+                   "papers"   the queue at Nell's at half past eight    "hall"     before the hiring hall in Southport at one
+                   "stop"     waiting for the coach at the crossing     "van"      a man carries boxes from his van to a shop
+                   "dog"      Rivergate's dog                            "door"     somebody at his own door at seven, and what he says
                    "who"      no picture: where everybody in the world is, town by town                                */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, what = String(window.__tp || "market");
@@ -16,6 +20,25 @@
     const by = {}, add = (k, w) => { const q = by[k] || (by[k] = {}); q[w] = (q[w] || 0) + 1; };
     for (const p of C.cityPeds || []) { if (!p || p.dead || !p.pos) continue; let b = "between the towns", bd = 520; F.places.forEach(([n, x, z]) => { const d = H(p.pos.x - x, p.pos.z - z); if (d < bd) { bd = d; b = n; } }); if (p.pos.y < -500 || p._parked || H(p.pos.x, p.pos.z) > 9000) b = "waiting, not in the world"; add(b, p.vendor ? "shops" : p._occupySrc || p.staffPost ? "posts" : p.gang ? "crews" : p._streetRig ? "street" : "others"); }
     return JSON.stringify({ people: (C.cityPeds || []).length, where: by, street: C.streetLife ? C.streetLife.audit().rows : null });
+  }
+  const see = (x, z, p) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); C.cam.yaw = y + Math.PI; C.cam.pitch = p == null ? 0.05 : p; if (C.playerChar) C.playerChar.group.rotation.y = y; };
+  const put = (x, z) => { P.pos.set(x, Math.max(0, F.height(x, z)) + 0.05, z); P.vy = 0; if (C.bodyTeleported) C.bodyTeleported(P); }, near = (x, z, q) => C.streetLife.inspect().filter((o) => H(o.x - x, o.z - z) < q);
+  const E = { break: 10.4, school: 14.85, papers: 8.5, hall: 13.1, stop: 9, van: 11, dog: 11, door: 19 }[what];
+  if (E != null) {
+    const X = 0, Z = 600, Wk = F.walks(what === "hall" ? 12 : 14), day = C.dayCount ? C.dayCount() : 1; if (/break|school/.test(what) && C.dayCount) { let q = day; while ((q + 1) % 7 > 4) q++; if (q !== day) C.dayCount(q); }
+    C.cityHour(E); let at, from, out = {};
+    if (/break|school/.test(what)) { at = [X + 72, Z + 34]; from = [X + 60, Z + 14]; } else if (what === "stop") { const q = Wk.places.find((o) => o.type === "bus"); at = [q.x + 1.4, q.z]; from = [q.x - 8, q.z + 9]; }
+    else if (/papers|hall/.test(what)) { const d = Wk.doors.find((o) => (what === "papers" ? /GATE NEWS/ : /HIRING/).test(o.name)); at = [d.x + d.nx, d.z + d.nz]; from = [d.x + d.nx * 9 - d.nz * 7, d.z + d.nz * 9 + d.nx * 7]; }
+    else if (what === "van") { at = [X + 148, Z - 60]; from = [X + 148, Z - 28]; }
+    else if (what === "dog") { const q = F.dogHome(14, 11); at = [q.x, q.z]; from = [q.x + 9, q.z + 5]; }
+    else { const q = (C.cityStaffPosts ? C.cityStaffPosts() : []).find((o) => o.id === "frontier14:door0"); if (!q) return JSON.stringify({ scene: what, err: "nobody posted at his door" }); at = [q.x, q.z]; from = [q.x + Math.sin(q.face) * 3.6, q.z + Math.cos(q.face) * 3.6]; out.who = q; const M = F.data.locals || (F.data.locals = {}), m = M["14:door0"] || (M["14:door0"] = { n: 0, d: -99, k: 1 }); m.n = 2; m.d = -99; }
+    // (from farther off and looking away, so that whoever belongs there can be there; then he walks up)
+    if (C.streetLife.reset) C.streetLife.reset(); const dx = from[0] - at[0], dz = from[1] - at[1], n = H(dx, dz) || 1; put(at[0] + dx / n * 52, at[1] + dz / n * 52); see(P.pos.x + dx, P.pos.z + dz); await step(6); put(from[0], from[1]); see(at[0], at[1]); await step(1.5);
+    if (what === "school") { C.cityHour(15.02); await step(9); see(at[0], at[1]); }
+    if (what === "van") { const V = F.van; V.wait = 0; let s = 0; for (; s < 130 && !(V.phase === "carry" && V.leg === 1 && V.trip > 0); s += 2) { if (V.phase === "carry" && !out.near) { out.near = 1; const j = V.job.door; put(j.x + j.nx * 7 + j.nz * 5, j.z + j.nz * 7 - j.nx * 5); } see(V.job ? V.job.door.x : at[0], V.job ? V.job.door.z : at[1]); await step(V.phase === "carry" ? 0.5 : 2); if (V.phase === "carry") s -= 1.5; } out = { phase: V.phase, trip: V.trip, stack: V.stack.length, shop: V.last, why: V.why, box: !!V.box, secs: s }; if (V.man) see(V.man.pos.x, V.man.pos.z); }
+    if (what === "dog") { const d = F.townDogs.get(14); out = { dog: d && !d.gone ? [d.breed, d.pos.x.toFixed(1), d.pos.z.toFixed(1)] : null }; if (d && d.pos) see(d.pos.x, d.pos.z, 0.12); }
+    if (what === "door") { const q = out.who; out = { there: !!q.ped, name: q.ped && q.ped.name, known: q.ped && q.ped.nameKnown }; see(at[0], at[1]); await step(1.2); }
+    await step(0.3); const L = near(at[0], at[1], 14); return JSON.stringify(Object.assign({ scene: what, hour: +C.cityHour().toFixed(2), there: L.length, children: L.filter((o) => o.kid).length, kinds: L.reduce((m, o) => (m[o.kind] = (m[o.kind] || 0) + 1, m), {}), at: [P.pos.x, P.pos.z].map((v) => +v.toFixed(1)) }, out));
   }
   const S = { market: [14, 148, -52, 149, -150, 13], cross: [14, 7, 24, 4, -120, 13.25], night: [14, 148, -52, 149, -150, 22], dock: [14, 160, 60, 150, 150, 7.5], bottoms: [14, -40, 102, -130, 96, 18], southport: [12], pinecrest: [2], lantern: [5], saltflats: [1] }[what];
   if (!S) return JSON.stringify({ scene: what, err: "no such scene" });

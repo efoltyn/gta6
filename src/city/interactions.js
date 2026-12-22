@@ -537,7 +537,7 @@
   function keyRow(key, hold, o, t, ctx) {
     const proposal = proposalOf(o, t, ctx);
     const standing = standingGates(o, t) ? interactionStanding(t) : null;
-    return { key: key, hold: hold, label: verbHead(proposal), bad: !!o.bad, opt: o, decision: "yes", proposal: proposal, standing: standing };
+    return { key: key, hold: hold, label: o.say ? proposal : verbHead(proposal), bad: !!o.bad, opt: o, decision: "yes", proposal: proposal, standing: standing };
   }
   function resolveRows(cand, ctx) {
     const t = cand.t;
@@ -646,7 +646,10 @@
     return s || "Use";
   }
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
-  function verbText(r) { return vw(r.proposal || r.label); }
+  // (WHAT YOU SAY TO SOMEBODY IS NOT A VERB: "I can drive" came out as "I", "Any work?" as
+  // "Any". An option marked `say` keeps all its words, on the card, the wheel and the bar)
+  function verbText(r) { return r.opt && r.opt.say ? String(r.proposal || r.label) : vw(r.proposal || r.label); }
+  function sayHTML(text) { const s = esc(text); return s.length > 19 ? '<span class="say">' + s + "</span>" : s; }
   function verbHead(text) { return vw(text); }
 
   /* ---- THE ONE ROW RENDERER --------------------------------------------
@@ -1664,13 +1667,13 @@
     let ctx = null, bd = 1e9;
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i], own = c.t && c.t._iopts;
-      if (!own || !own.length || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > 4.6 || c.d >= bd || isDownCand(c)) continue;
+      if (!own || !own.length || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
       const L = (pool || []).filter((o) => o.offer && own.indexOf(o) >= 0).slice(0, 2);
       if (!L.length) continue;
       bd = c.d;
-      askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: verbHead(labelOf(o, c.t, ctx)), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };
+      askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };
     }
     return askDock.v;
   }

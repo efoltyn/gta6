@@ -117,6 +117,8 @@
   cursor: pointer;
 }
 .svbtn:active{ background: rgba(127,231,255,.28); }
+/* what you SAY to somebody (city/interactions.js, options marked `say`): all of it, on two lines when it is long */
+.svbtn .say{ white-space: normal; font-size: 14px; line-height: 1.12; letter-spacing: .3px; }
 /* a verb that needs him at your fist while he is still a few steps off */
 .svbtn.off{ opacity: .42; border-color: rgba(127,231,255,.22); }
 .svbtn.off:active{ background: rgba(10,20,32,.68); }
