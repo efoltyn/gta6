@@ -16,7 +16,7 @@
   const F=C&&C.frontier;if(!F||!F.vane)return;
   const OFFER=true;                                       // the second offer: false, and Julian never makes it
   const P=F.vane,D=P.D,g=C.game||{},PRICE=280000,FEE={fright:4000,death:15000};Object.assign(D,{jul:D.jul||0,job:D.job||null,paid:D.paid||null,told:!!D.told,mine:D.mine||false});
-  let last=-1;const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||4.5);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
+  let last=-1;const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.5);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
   F.vaneFate=(D,d)=>{
     if(D.gone)return null;
     if(D.job&&D.job.k==="fright"&&D.job.n>=3&&d>D.job.last)return{why:"left",day:d};
@@ -57,7 +57,8 @@
   if(C.onUpdate)C.onUpdate(41.872,dt=>{
     if((acc+=dt||0)<1)return;acc=0;const L=P.life,p=C.player&&C.player.pos;if(!L||!L.house||!p||g.mode&&g.mode!=="city")return;wire();
     if(!ready){ready=true;if(D.mine==="left")P.give();else if(D.gone&&D.gone.why!=="died")P.sell();else if(D.mine)home(true);}                      // (as it was when one stopped playing)
-    if(!posted){const l=bar();if(l&&C.interiorDoorPost&&C.cityStaffPost){posted=true;const at=C.interiorDoorPost(l.building,3.6,-1.9)||C.interiorDoorPost(l.building,3,1.9)||C.interiorDoorPost(l.building,4.6,0);if(at)C.cityStaffPost({venue:"vane",id:"vane:julian",x:at.x,z:at.z,face:at.face,near:60,far:120,job:null,archetype:"laborer",alive:()=>{const h=C.cityHour?C.cityHour():12;return(h>=12||h<1)&&D.mine!=="left";},opts:{name:"Julian Vane",gender:"m",age:41,outfit:"suit",wealth:.4,aggr:.05,occlusion:true},after:q=>{him=q;P.julian=q;}});}}
+    if(!posted){const l=bar();if(l&&C.interiorDoorPost&&C.cityStaffPost){const at=C.interiorDoorPost(l.building,3.6,-1.9)||C.interiorDoorPost(l.building,3,1.9)||C.interiorDoorPost(l.building,4.6,0);if(at){posted=true;                                                         // (once the bar stands)
+      C.cityStaffPost({venue:"vane",id:"vane:julian",x:at.x,z:at.z,face:at.face,near:60,far:120,job:null,archetype:"laborer",alive:()=>{const h=C.cityHour?C.cityHour():12;return(h>=12||h<1)&&D.mine!=="left";},opts:F.same("julian",{name:"Julian Vane",gender:"m",age:41,outfit:"suit",wealth:.4,aggr:.05,occlusion:true}),after:q=>{him=F.part(q);P.julian=q;}});}}}
     const h=C.cityHour?C.cityHour():12,d=day();
     // at half past six in the morning, whatever the night has brought
     if(h>=6.5&&h<18&&last!==d){last=d;const f=F.vaneFate(D,d);if(f){D.gone=f;save();

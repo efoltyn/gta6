@@ -23,7 +23,7 @@
   const F=C&&C.frontier;if(!F)return;
   const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,D=F.first={came:false,nell:"",ride:-9,post:null,ray:null};
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
-  const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
+  const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
   F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,{came:true,nell:"",ride:-9,post:null,ray:null});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.dogsAnew)F.dogsAnew();                       // (whom one robbed or shot in another life is alive in this one)
     fresh={t:0};save();return{x:p.x,z:p.z};};
@@ -91,7 +91,7 @@
   const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
   const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
   function meet(){
-    if(N.ped&&F.body.of("nell")===N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+15.2,S.z-1.0,Object.assign({src:"first:nell",face:-Math.PI/2,archetype:"resident",kind:"civilian"},looks));if(!p)return false;N.ped=p;dress(p,"stop");p.controlled=true;p.state="idle";p.speed=0;
+    if(N.ped&&F.body.of("nell")===N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+15.2,S.z-1.0,F.same("nell",Object.assign({src:"first:nell",face:-Math.PI/2,archetype:"resident",kind:"civilian"},looks)));if(!p)return false;N.ped=p;dress(p,"stop");p.controlled=true;p.state="idle";p.speed=0;
     if(!N.car||N.car._scrapped)N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;if(N.car)N.car._persist=true;if(box){box.position.set(S.x+13.4,.02,S.z-2.2);box.visible=true;}N.phase="wait";N.t=0;N.said=0;return true;
   }
   const sit=()=>{const p=N.ped,c=N.car;if(!p||!c||!C.npcLife||!C.carSeatPlacement)return false;const s=C.carSeatPlacement(c,"shotgun")||C.carSeatPlacement(c,"rearR");if(!s||!C.npcLife.attach(p,s.parent,s.anchor))return false;p.inCar=c;p.controlled=true;N.in=true;if(box){box.visible=false;N.has=true;}return true;};
@@ -137,16 +137,20 @@
   }
 
   // ---------------------------------------------------------------- Ray, and a car
-  const R={ped:null,car:null,post:false,find:0};
+  const R=F.ray={ped:null,car:null,post:false,bar:false,find:0},HE=()=>F.same("ray",{name:"Ray",gender:"m",age:34,outfit:"tracksuit",wealth:.3,aggr:.2});
   const motel=()=>{const q=F.places[RIVER];let b=null,bd=420;for(const m of C.cityMotels?C.cityMotels():[]){const d=m.lot&&m.lot.building&&m.lot.building.door;if(!d)continue;const e=Math.hypot(d.x-q[1],d.z-q[2]);if(e<bd){bd=e;b=d;}}return b;};
   F.rayPrice=cash=>Math.max(60,Math.min(450,Math.floor(cash*.92/5)*5));
   function ray(){
     const d=motel();if(!d||!C.cityStaffPost)return;R.post=true;const tx=-d.nz,tz=d.nx,at=(o,l)=>({x:d.x-d.nx*o+tx*l,z:d.z-d.nz*o+tz*l}),a=at(8.5,7),c=at(9,10.2);R.at=a;R.lot=c;
-    C.cityStaffPost({venue:"first",id:"first:ray",x:a.x,z:a.z,face:Math.atan2(-d.nx,-d.nz),near:90,far:170,job:null,archetype:"hustler",alive:()=>{const h=hour();return h>=9&&h<19.5&&!(D.ray&&D.ray.sold!=null);},opts:{name:"Ray",gender:"m",age:34,outfit:"tracksuit",wealth:.3,aggr:.2},after:p=>{R.ped=p;}});
-    const b=(()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE PORTCULLIS");})();if(b&&C.interiorDoorPost){const q=C.interiorDoorPost(b.building,4,1.8)||C.interiorDoorPost(b.building,3.2,-1.8);if(q)C.cityStaffPost({venue:"first",id:"first:ray2",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"hustler",alive:()=>{const h=hour();return(h>=19||h<1)&&!!(D.ray&&D.ray.hot&&!D.ray.even);},opts:{name:"Ray",gender:"m",age:34,outfit:"tracksuit",wealth:.3,aggr:.2,occlusion:true},after:p=>{R.ped=p;}});}
+    C.cityStaffPost({venue:"first",id:"first:ray",x:a.x,z:a.z,face:Math.atan2(-d.nx,-d.nz),near:90,far:170,job:null,archetype:"hustler",alive:()=>{const h=hour();return h>=9&&h<19.5&&!(D.ray&&D.ray.sold!=null);},opts:HE(),after:p=>{R.ped=F.part(p);}});
+  }
+  // (his place in the bar: once the bar stands. A town is built when one comes near it; asked for at the start there was
+  // no room yet, and he was never in it)
+  function rayBar(){
+    if(!C.cityStaffPost)return;const b=(()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE PORTCULLIS");})();if(b&&C.interiorDoorPost){const q=C.interiorDoorPost(b.building,4,1.8)||C.interiorDoorPost(b.building,3.2,-1.8);if(q){R.bar=true;C.cityStaffPost({venue:"first",id:"first:ray2",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"hustler",alive:()=>{const h=hour();return(h>=19||h<1)&&!!(D.ray&&D.ray.hot&&!D.ray.even);},opts:F.same("ray",Object.assign({occlusion:true},HE())),after:p=>{R.ped=F.part(p);}});}}
   }
   function rayTick(dt){
-    if(!R.post)ray();if(!R.post)return;const p=C.player.pos;
+    if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos;
     if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<150&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.npcMintSafe||C.npcMintSafe(R.lot.x,R.lot.z,18)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
     // somebody in uniform looks at the number plate
     const c=R.car,q=D.ray;if(!c||!q||q.sold==null||q.hot||!c.player)return;if((R.find-=dt)>0)return;R.find=.7;const see=C.brain&&C.brain.perception&&C.brain.perception.sees,me=C.city&&C.city.playerActor;if(!see||!me)return;
@@ -172,7 +176,7 @@
       ]});
   }
   // she stands in her shop, every day from eight to seven
-  let kept=false;function keep(){const l=shop();if(kept||!l||!C.interiorDoorPost||!C.cityStaffPost)return;const q=C.interiorDoorPost(l.building,3,1.7)||C.interiorDoorPost(l.building,3.4,-1.7)||C.interiorDoorPost(l.building,4.4,0);if(!q)return;kept=true;C.cityStaffPost({venue:"first",id:"first:nell",x:q.x,z:q.z,face:q.face,near:60,far:120,job:"newsagent",archetype:"merchant",alive:()=>{const h=hour();return h>=8&&h<19&&/friend|robbed/.test(D.nell)&&(N.phase==="over"||!N.phase||N.phase==="robbed"&&D.ride!==-9)&&F.body.may("nell","shop");},opts:Object.assign({occlusion:true},looks),after:p=>{N.keep=p;dress(p,"shop");}});}
+  let kept=false;function keep(){const l=shop();if(kept||!l||!C.interiorDoorPost||!C.cityStaffPost)return;const q=C.interiorDoorPost(l.building,3,1.7)||C.interiorDoorPost(l.building,3.4,-1.7)||C.interiorDoorPost(l.building,4.4,0);if(!q)return;kept=true;C.cityStaffPost({venue:"first",id:"first:nell",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"resident",alive:()=>{const h=hour();return h>=8&&h<19&&/friend|robbed/.test(D.nell)&&(N.phase==="over"||!N.phase||N.phase==="robbed"&&D.ride!==-9)&&F.body.may("nell","shop");},opts:F.same("nell",Object.assign({occlusion:true,kind:"civilian"},looks)),after:p=>{N.keep=p;dress(p,"shop");}});}
 
   let acc=0,loaded=false;
   if(C.onUpdate)C.onUpdate(41.86,dt=>{

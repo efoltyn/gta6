@@ -1595,7 +1595,9 @@
         venue: "fitout", id: "fit:" + site.key + ":" + k + ":" + i + ":" + (++PEOPLE.serial),
         x: wx + sp.x * tc + sp.z * ts, z: wz - sp.x * ts + sp.z * tc, face: (sp.face || 0) + turn, job: sp.job || null,
         seat: sp.seat || null, bed: sp.bed || null, pose: sp.pose || null,
-        opts: Object.assign({ floorY: floorTopOf(site.b, k) }, sp.opts || {}),
+        // (as they are, not copied: somebody with a name brings his own dice, thrown afresh each
+        // time he comes into the room, or he had another face at every return)
+        opts: Object.defineProperties({ floorY: floorTopOf(site.b, k) }, Object.getOwnPropertyDescriptors(sp.opts || {})),
         near: 34, far: 48,
         after: sp.after || null,
         // the post lives exactly as long as the floor it was drawn on (and only
