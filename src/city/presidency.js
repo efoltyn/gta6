@@ -2082,7 +2082,7 @@
         id: "pres-map-front", slot: "f", prio: 19, campaignSafe: true,
         label: "Front",
         canShow: function () { return !!(CBZ.frontline && CBZ.warroom && CBZ.warroom.enemy()); },
-        onSelect: function () { const r = CBZ.frontline.go(); if (!r.ok) warAnswer(r, "general"); },
+        onSelect: function () { warAnswer(CBZ.frontline.go(), "general"); },          // (where it is, and what they are doing there)
       }, {
         id: "pres-map-mark", hold: true, prio: 18, campaignSafe: true,
         label: "Mark",
