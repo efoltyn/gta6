@@ -8017,7 +8017,7 @@
       site.seatPoint = { x: site.cx, z: site.cz + 6, face: 0 };
       // the gate is where the row says it is, from the start: it was put on the
       // south side for all of them until the site was built, and the road of one
-      // that streams (linkRoad "land", below) left from there
+      // that streams (linkRoad, below) left from there
       site.side = typeof def.gateOn === "function" ? def.gateOn(city, site.cx, site.cz) : (def.gateSide != null ? def.gateSide : 1);
       site.gate = gateOf(site);
       const siteParts = (function (site, def) {
