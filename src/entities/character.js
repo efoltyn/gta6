@@ -12556,7 +12556,7 @@
     });
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });
     out.forEach(function (g) {
-      let gone = false; const A = g.attributes; for (const k in A) if (A[k]._cbzGO && !A[k]._cbzArr) gone = true; if (g.index && g.index._cbzGO && !g.index._cbzArr) gone = true;
+      let gone = false; const A = g.attributes; const off = (a) => a._cbzGO && !a._cbzArr && !a._cbzZ; for (const k in A) if (off(A[k])) gone = true; if (g.index && off(g.index)) gone = true;
       for (const q of [g._cbzTintGeo, g]) if (q) { if (gone) q._cbzNoDraw = true; q.dispose(); }
       g._cbzTintGeo = null;
     });

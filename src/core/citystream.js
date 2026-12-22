@@ -581,7 +581,7 @@
   // boxes, can always make its array again: never read it here, that would
   // build what the park is trying not to hold)
   function hasArray(a) {
-    if (a._cbzGO) return !!a._cbzArr;
+    if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ);         // (here, or packed: core/heldpack.js)
     const d = Object.getOwnPropertyDescriptor(a, "array");
     if (d && d.get) return true;
     return !!(a.array || (a.data && a.data.array));
@@ -704,7 +704,7 @@
      rejoin the scene. Normals and colour are already 8-bit there. */
   function rawFloatArray(a) {
     if (!a) return null;
-    if (a._cbzGO) return a._cbzArr instanceof Float32Array ? a._cbzArr : null;
+    if (a._cbzGO || a._cbzHeld) return a._cbzArr instanceof Float32Array ? a._cbzArr : null;
     const d = Object.getOwnPropertyDescriptor(a, "array");
     return (d && !d.get && d.value instanceof Float32Array) ? d.value : null;
   }
