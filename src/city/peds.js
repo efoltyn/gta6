@@ -7341,7 +7341,10 @@
   // The shared array is safe: move() consumes it inside the same call.
   const NBR_CAP = 8, NBR_R2 = 3.5 * 3.5;
   const _nbrRows = [];
-  function gatherNbrs(ped, withPlayer) {
+  // the same for whoever walks by a mover of his own (an officer, a medic): cityNbrs(who, countYou, theOneHeIsGoingTo) -> how many, in cityNbrs.list
+  CBZ.cityNbrs = function (a, withPlayer, skip) { return gatherNbrs(a, withPlayer, skip); };
+  CBZ.cityNbrs.list = _nbrO;
+  function gatherNbrs(ped, withPlayer, skip) {
     let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
     if (_pedGrid) {
       const gx = _pedGrid.cellIndex(ped.pos.x), gz = _pedGrid.cellIndex(ped.pos.z);
@@ -7350,7 +7353,7 @@
         for (let i = 0; i < cell.length; i++) {
           const o = cell[i];
           // (the man he is going FOR is a goal, not an obstacle to pass)
-          if (o === ped || o === ped.rage || o.dead || o.inCar || o._parked || o.enterT > 0) continue;
+          if (o === ped || o === ped.rage || o === skip || o.dead || o.inCar || o._parked || o.enterT > 0) continue;
           const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz;
           if (mates && od2 > 0.3 && o.cliqueId === mates && o.moveOrder && o.moveOrder._street) continue;      // (his own group: each has his place in it, streetlife.js; only out of each other's shoulders)
           if (od2 > NBR_R2 || od2 < 0.0004) continue;
@@ -7366,6 +7369,9 @@
         }
       }
     }
+    // (officers are on a list of their own: they and the town walked through each other)
+    { const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length && n < NBR_CAP; i++) { const o = L[i]; if (o === ped || o === skip || o === ped.rage || !o.pos || o.dead || o.inCar || o.enterT > 0) continue;
+      const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz; if (od2 < NBR_R2 && od2 > 0.0004) { _nbrO[n] = o; _nbrD2[n] = od2; n++; } } }
     // (and whoever of the crowd is drawn by the card: people he walks past, not through)
     if (withPlayer && !mates && n < NBR_CAP && CBZ.crowds && CBZ.crowds.near) {
       const L = CBZ.crowds.near(ped.pos.x, ped.pos.z, 2.4, _nbrRows);
