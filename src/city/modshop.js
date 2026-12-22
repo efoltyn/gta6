@@ -28,20 +28,9 @@
 
   // ---- tuning ---------------------------------------------------------------
   const TUNE = {
-    boostBurst: 22,           // velocity added (m/s) over the burst
-    boostDur: 0.6,            // seconds of burst
-    boostRecharge: 2.5,       // seconds to refill
     launcherCD: 0.9,          // seconds between rockets
     launcherAmmoMax: 12,
     crimeShots: 120,          // CBZ.cityCrime weight for opening fire
-    // ---- THE WEDGE (hydraulic ram blade) ----
-    wedgeMinSpeed: 11,        // m/s — below this the blade just shoves like any bumper
-    wedgeReach: 1.6,          // blade reach beyond the nose (scoop trigger distance)
-    wedgeCone: 0.45,          // dot(dirToVictim, forward) must exceed this (nose-mounted)
-    wedgeLaunchDmg: 30,       // engine damage on the scoop (plus a speed term)
-    wedgeLandDmg: 46,         // extra slam damage when the flipped car lands
-    wedgeGravity: 24,         // m/s² for the flip arc
-    wedgeArmor: 0.3,          // the plow soaks crash energy for the rammer (car.armor floor)
   };
 
   // tiered prices (gated on cash). Sell has no price (it pays YOU).
@@ -79,7 +68,9 @@
                  3: + a polished roots blower with a butterfly scoop through
                     the hood, and a GT wing on swan-neck uprights with
                     endplates and a gurney
-       booster   twin bell nozzles with throats and cooling rings on a frame
+       booster   where the rear bumper was: two bell nozzles with throats and
+                 cooling rings on a frame, blowing back and up, the tank across
+                 over them with its lines (city/carrocket.js makes it go)
        (the gun on a roof or a bed is city/gunmount.js's: city/cargun.js)
        launcher  two seven-tube rocket pods on rails with their fins
      Handles unchanged: launcher.userData.muzzles,
@@ -143,7 +134,7 @@
     return f;
   }
 
-  CBZ.carMods = { fitOf: function (car) { return fitOf(car, carDims(car)); } };      // (city/carplates.js, whoever bolts something on)
+  CBZ.carMods = { fitOf: function (car) { return fitOf(car, carDims(car)); }, assets: function () { return assets(); }, shape: function () { return shape(); } };      // (city/carplates.js, whoever bolts something on)
 
   // ---- one draw per material: bake the root's static meshes ------------------
   function mergeStatic(root) {
@@ -201,12 +192,13 @@
   function modRoot(car, make) {
     const grp = car && car.group;
     if (!grp) return null;
+    const body = (grp.userData && grp.userData.carVisual) || grp;                              // the part that dives and rolls on its springs
     let root = grp.userData && grp.userData._modRoot;
-    if (root && root.parent !== grp) root = null;   // a visual swap orphaned it
+    if (root && root.parent !== body) { if (root.parent) root.parent.remove(root); root = null; }   // a visual swap orphaned it
     if (!root && make) {
       root = new THREE.Group();
-      root.userData._modRoot = true;
-      grp.add(root);
+      root.userData._modRoot = true; root.userData.engineBay = true;                         // (no panel of the car's: a crash does not dent it as one)
+      body.add(root);
       grp.userData._modRoot = root;
     }
     return root || null;
@@ -227,29 +219,28 @@
   // BUILD each attachment (local space: +z = nose, +y = up).
   // ============================================================
   function buildBooster(root, f) {
-    const M = assets(), S = shape();
-    const grp = new THREE.Group();
+    const M = assets(), S = shape(), TILT = CBZ.crashPhys && CBZ.crashPhys.ROCKET ? CBZ.crashPhys.ROCKET.tilt : 0.21;
+    const grp = new THREE.Group(), jet = new THREE.Group();
     grp.userData._booster = true;
-    const y = Math.max(f.base + 0.25, f.tailTop - 0.1), z = f.rear - 0.12;
-    // the frame the bells hang on
-    S.RBX(grp, M.metal, -f.hw * 0.62, f.hw * 0.62, y - 0.03, y + 0.03, z + 0.02, z + 0.18, 0.01);
-    const flames = [];
+    // at the height of the bumper it stands in place of: that is where it pushes
+    const y = f.base + 0.22, z = f.rear + 0.02, w = f.hw;
+    S.RBX(grp, M.metal, -w * 0.72, w * 0.72, y - 0.06, y + 0.06, z - 0.02, z + 0.10, 0.01);          // the cross member, on the car's own bumper irons
+    for (const e of [-1, 1]) { S.RBX(grp, M.metal, e * w * 0.5 - 0.035, e * w * 0.5 + 0.035, y - 0.04, y + 0.34, z + 0.0, z + 0.07, 0.008); S.rod(grp, M.metal, [e * w * 0.5, y + 0.3, z + 0.03], [e * w * 0.62, y - 0.02, z - 0.02], 0.016); }
+    // the tank across, strapped down, its caps, and a line to each throat
+    S.CYLX(grp, M.pod, 0.135, w * 1.24, 0, y + 0.40, z + 0.0, "x", 22); for (const e of [-1, 1]) { S.CYLX(grp, M.pod, 0.10, 0.07, e * w * 0.65, y + 0.40, z, "x", 18); S.CYLX(grp, M.metal, 0.142, 0.03, e * w * 0.36, y + 0.40, z, "x", 22); S.CYLX(grp, M.chrome, 0.022, 0.05, e * w * 0.16, y + 0.55, z, "y", 10); S.rod(grp, M.chrome, [e * w * 0.16, y + 0.27, z - 0.02], [e * w * 0.34, y + 0.03, z - 0.10], 0.013); }
+    S.CYLX(grp, M.hazard, 0.1365, 0.05, 0, y + 0.40, z, "x", 22);
+    const flames = [], mouths = [];
+    jet.position.set(0, y - 0.11, z - 0.03); jet.rotation.x = TILT;                                 // under the cross member, and straight back
     [-1, 1].forEach(function (sx) {
-      const x = sx * f.hw * 0.36;
-      S.CYLX(grp, M.metal, 0.11, 0.16, x, y, z - 0.03, "z", 16);                // throat housing
-      S.CYLX(grp, M.nozzle, 0.12, 0.42, x, y, z - 0.30, "z", 22, 0.24, true);   // bell (open)
-      S.CYLX(grp, M.soot, 0.115, 0.40, x, y, z - 0.29, "z", 22, 0.23, true);    // sooted inner
-      [-0.18, -0.36].forEach(function (dz) { S.CYLX(grp, M.chrome, 0.15 + (-dz) * 0.22, 0.025, x, y, z + dz, "z", 22); });
-      const flame = CBZ.createRocketPlume
-        ? CBZ.createRocketPlume({ name: "car-rocket-booster", lightRange: 6 })
-        : new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 8), M.flame);
-      if (!(flame.userData && flame.userData.rocketPlume)) flame.rotation.x = -Math.PI / 2;
-      flame.position.set(x, y, z - 0.56);
-      flame.visible = false;
-      grp.add(flame);
-      flames.push(flame);
+      const x = sx * w * 0.36;
+      S.CYLX(jet, M.metal, 0.10, 0.18, x, 0, -0.06, "z", 16);                // throat housing
+      S.CYLX(jet, M.nozzle, 0.11, 0.40, x, 0, -0.32, "z", 22, 0.225, true);  // bell (open)
+      S.CYLX(jet, M.soot, 0.105, 0.38, x, 0, -0.31, "z", 22, 0.215, true);   // sooted inner
+      [-0.20, -0.36].forEach(function (dz) { S.CYLX(jet, M.chrome, 0.14 + (-dz) * 0.2, 0.022, x, 0, dz, "z", 22); });
+      mouths.push([x, 0, -0.51]);
     });
-    grp.userData.flames = flames;
+    if (CBZ.carFlame) { const flame = CBZ.carFlame.make(mouths); jet.add(flame); flames.push(flame); }
+    grp.add(jet); grp.userData.flames = flames; grp.userData.jet = jet;
     root.add(grp);
     return grp;
   }
@@ -291,7 +282,8 @@
   }
 
   // THE WEDGE — a raked, ribbed plow blade over the nose (battering-ram
-  // snowplow). Purely visual here; the flip physics live in the 37.7 step.
+  // snowplow). Only its drawing: what it does to the car it gets under is the
+  // crash's (crashphys.js scoop, vehicles.js takeHit).
   function buildWedge(root, f) {
     const M = assets(), S = shape();
     const grp = new THREE.Group();
@@ -433,7 +425,8 @@
     // and never the car (nor the perf reshape below)
     const dress = function (fn) { try { return fn(); } catch (e) { return null; } };
     if (shape()) {                         // no car kit on this page: nothing to bolt on with
-      if (m.wedge) dress(function () { buildWedge(root, fit); });
+      if (m.wedge) car._modFx.wedge = dress(function () { return buildWedge(root, fit); });
+      const FT = CBZ.carFittings; if (FT && m.bar) car._modFx.bar = dress(function () { return FT.buildBar(root, fit, assets(), shape()); }); if (FT && m.quiet) dress(function () { FT.buildCan(root, fit, assets(), shape()); });
       if (m.perf) dress(function () { buildPerf(root, fit, m.perf | 0); });
       if (m.booster) car._modFx.booster = dress(function () { return buildBooster(root, fit); });
       if (m.launcher) car._modFx.launcher = dress(function () { return buildLauncher(root, fit); });
@@ -441,6 +434,8 @@
     if (m.glow) car._modFx.glow = dress(function () { return buildGlow(root, dims, m.glow); });
     if (CBZ.carPlates && (m.armor || m.plates)) CBZ.carPlates.dress(car);
     if (CBZ.carGun && m.turret) CBZ.carGun.dress(car);
+    if (CBZ.carRocket) CBZ.carRocket.weigh(car);
+    if (CBZ.carFittings) CBZ.carFittings.dress(car);
     // a respray / [C] style-cycle rebuilds car._playerCarFeel from the new
     // style's stock FEEL table (playercars.js) — re-assert the perf reshape
     // on top so a built motor doesn't quietly revert to stock after a paint job.
@@ -455,11 +450,12 @@
     const m = car.mods;
     switch (modId) {
       case "armor":    m.armor = (tier === "heavy") ? "heavy" : "light"; delete m.plates; break;       // (a whole set: city/carplates.js)
-      case "booster":  m.booster = true; break;
+      case "booster":  m.booster = { fuel: 1, hp: 1 }; break;
       case "turret":   m.turret = true; break;
       case "launcher": m.launcher = m.launcher || { ammo: 0 }; m.launcher.ammo = TUNE.launcherAmmoMax; break;
       case "perf":     m.perf = Math.max(m.perf || 0, tier | 0 || 1); applyPerf(car); break;
-      case "wedge":    m.wedge = true; car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor); break;
+      case "wedge":    m.wedge = { hp: 1 }; delete m.bar; break;
+      case "bar":      if (!m.wedge) m.bar = { hp: 1 }; break;
       case "glow":     m.glow = (GLOW_COLORS[tier] != null) ? tier : "violet"; break;
       case "paint":    m.paint = tier || m.paint; break;
       default: return false;
@@ -533,7 +529,6 @@
     }
     if (rec.mods) {
       try { car.mods = JSON.parse(JSON.stringify(rec.mods)); } catch (e) { car.mods = rec.mods; }
-      if (car.mods.wedge) car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor);
       car._perfBaseFeel = null;                 // fresh visual → fresh base feel
       if (car.mods.perf) applyPerf(car);
       applyMods(car);
@@ -617,20 +612,9 @@
 
   // ============================================================
   // INPUT: own keydown / mousedown handlers gated on driving.
-  //   • [Shift]  → booster burst
+  //   • (the rocket has its own: city/carrocket.js)
   //   • L-click  → a rocket
   // ============================================================
-  addEventListener("keydown", function (e) {
-    if (g.mode !== "city" || g.state !== "playing") return;
-    const car = liveCar();
-    if (!car || CBZ.cityMenuOpen || (CBZ.player && CBZ.player.dead)) return;
-    const k = (e.key || "").toLowerCase();
-    if ((k === "shift" || e.key === "Shift") && car.mods && car.mods.booster) {
-      if (!e.repeat) startBoost(car);
-      return;
-    }
-  });
-
   addEventListener("mousedown", function (e) {
     if (e.button !== 0) return;
     if (g.mode !== "city" || g.state !== "playing") return;
@@ -645,198 +629,6 @@
     fireLauncher(car);
   }
 
-  // ---- booster physics -------------------------------------------------------
-  function startBoost(car) {
-    if ((car._boostReady == null ? 1 : car._boostReady) < 1) return;  // still recharging
-    car._boostT = TUNE.boostDur;
-    car._boostReady = 0;
-    if (CBZ.sfx) CBZ.sfx("whoosh");
-    if (CBZ.shake) CBZ.shake(0.4);
-  }
-  function stepBooster(car, dt) {
-    // recharge
-    if ((car._boostReady == null ? 1 : car._boostReady) < 1 && (car._boostT || 0) <= 0) {
-      car._boostReady = Math.min(1, (car._boostReady || 0) + dt / TUNE.boostRecharge);
-    }
-    const fx = car._modFx && car._modFx.booster;
-    const flames = fx && fx.userData.flames;
-    if ((car._boostT || 0) > 0) {
-      car._boostT -= dt;
-      // push velocity along the heading (vehicles.js reads car.v + car.vx/vz)
-      const add = TUNE.boostBurst * dt / TUNE.boostDur;
-      car.v = (car.v || 0) + add;
-      const fwdX = Math.sin(car.heading), fwdZ = Math.cos(car.heading);
-      if (car.vx != null) car.vx += fwdX * add;
-      if (car.vz != null) car.vz += fwdZ * add;
-      if (flames) for (let i = 0; i < flames.length; i++) {
-        if (!(CBZ.setRocketPlume && CBZ.setRocketPlume(flames[i], 1, (CBZ.now || performance.now()) * 0.001, 0.9, 0.72))) flames[i].visible = true;
-      }
-    } else if (flames) {
-      for (let i = 0; i < flames.length; i++) {
-        if (!(CBZ.setRocketPlume && CBZ.setRocketPlume(flames[i], 0, 0))) flames[i].visible = false;
-      }
-    }
-  }
-
-  // ---- turret aim + auto-fire while held -------------------------------------
-  const _carPosW = new THREE.Vector3();
-  // ============================================================
-  // THE WEDGE — flip physics. Runs at order 37.7: AFTER the AI traffic loop
-  // (37) and the solid collision resolve (37.6) have written this frame's car
-  // transforms, so the flip arc owns the FINAL pose (car.pos aliases
-  // group.position, and those writers stomp y to 0 / rotation.y to heading).
-  //
-  // Lifecycle per victim:
-  //   scoop  — player's wedge car at speed, victim inside the blade cone →
-  //            launch: ai=false + abandoned=true (AI loop and traffic
-  //            recyclers both leave such cars alone), damage ONCE through the
-  //            public CBZ.cityDamageCar chain (opts tagged _wedgeHit so any
-  //            wrapper can identify/idempote the impact).
-  //   flight — ballistic arc + tumble (rollRate/pitchRate chosen so total
-  //            rotation = π × halfTurns: odd → lands on its roof).
-  //   land   — roof landing = wrecked/disabled (slam damage, stays a solid
-  //            obstacle, pose re-asserted every frame); wheels landing =
-  //            battered but alive, handed back to traffic with a spin-out.
-  // ============================================================
-  const flips = [];
-  function wedgeVmag(car) {
-    return Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
-  }
-  // PRE-COLLISION speed sample (order 11.5 — right after the player drive at
-  // 11, BEFORE resolveCars at 37.6). The solid-collision pass bleeds most of
-  // the rammer's speed in the very frame first contact happens, so sampling
-  // speed at 37.7 would read the post-crash value and the scoop would never
-  // arm. This is the speed the blade actually ARRIVED with.
-  CBZ.onUpdate(11.5, function () {
-    if (g.mode !== "city" || g.state !== "playing") return;
-    const car = liveCar();
-    if (car && car.mods && car.mods.wedge) car._wedgePreV = wedgeVmag(car);
-  });
-  function stepWedgeScoop(car, dt) {
-    const vmag = Math.max(wedgeVmag(car), car._wedgePreV || 0);
-    if (vmag < TUNE.wedgeMinSpeed) return;
-    const fx = Math.sin(car.heading || 0), fz = Math.cos(car.heading || 0);
-    const myHalf = carDims(car).length / 2;
-    const cars = CBZ.cityCars || [];
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i];
-      if (!c || c === car || c.dead || c.player || c._wedgeFlip) continue;
-      if ((c._wedgeUntil || 0) > (CBZ.now || 0)) continue;
-      const dx = c.pos.x - car.pos.x, dz = c.pos.z - car.pos.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.001) continue;
-      const cd = carDims(c);
-      const reach = myHalf + Math.hypot(cd.length, cd.width) * 0.5 + TUNE.wedgeReach + vmag * dt;
-      if (dist > reach) continue;
-      if ((dx * fx + dz * fz) / dist < TUNE.wedgeCone) continue;   // not on the blade
-      launchFlip(car, c, vmag, dx / dist, dz / dist);
-    }
-  }
-  function launchFlip(rammer, victim, speed, dirx, dirz) {
-    victim._wedgeFlip = true;
-    victim._wedgeUntil = (CBZ.now || 0) + 4000;
-    // park the AI: the loop skips !ai cars, recyclers skip abandoned ones —
-    // from here until landing, the flip record owns this car's transform.
-    victim.ai = false; victim.abandoned = true;
-    victim.wreckT = 0; victim.spin = 0; victim.v = 0; victim.vx = 0; victim.vz = 0;
-    victim.pullover = 0; victim.turning = null; victim.roadRageTarget = null;
-    const vy0 = Math.min(13, 5.5 + speed * 0.28);
-    const T = 2 * vy0 / TUNE.wedgeGravity;                 // ballistic flight time
-    const halfTurns = speed > 24 ? 3 : 1;                  // fast ram = 1.5 flips; both land roof-down
-    const rate = Math.PI * halfTurns / Math.max(0.25, T);
-    // tumble about the axis that reads right for the contact: side hit → roll
-    // along its own length; head-on/rear → end-over-end pitch.
-    const vh = victim.heading || 0;
-    const along = dirx * Math.sin(vh) + dirz * Math.cos(vh);
-    const lat = dirx * Math.cos(vh) - dirz * Math.sin(vh);
-    const f = {
-      car: victim, y: 0, vy: vy0,
-      vx: dirx * speed * 0.6, vz: dirz * speed * 0.6,
-      pitch: 0, roll: 0, pitchRate: 0, rollRate: 0,
-      yawRate: (Math.random() - 0.5) * 2.2,
-      halfTurns, landed: false, restY: 0,
-    };
-    if (Math.abs(lat) >= Math.abs(along)) f.rollRate = rate * (lat >= 0 ? 1 : -1);
-    else f.pitchRate = rate * (along >= 0 ? -1 : 1);
-    flips.push(f);
-    // the scoop is a real hit — once, through the public damage chain (armor
-    // wraps et al. see it; _wedgeHit lets any wrapper idempote this impact).
-    if (CBZ.cityDamageCar) CBZ.cityDamageCar(victim, TUNE.wedgeLaunchDmg + speed * 0.8, { byPlayer: true, _wedgeHit: true });
-    if (CBZ.cityCrashFX) CBZ.cityCrashFX(victim.pos.x, victim.pos.z, { speed: speed, hard: true, dir: { x: dirx, z: dirz } });
-    if (CBZ.sfx) CBZ.sfx("ko");
-    if (CBZ.shake) CBZ.shake(0.5);
-    if (CBZ.doHitstop) CBZ.doHitstop(0.05);
-    if (CBZ.cityCrime) CBZ.cityCrime(28, { type: "vehicular-assault", x: victim.pos.x, z: victim.pos.z });
-    if (CBZ.cityRankEvent) { try { CBZ.cityRankEvent("crash", { speed: speed, hard: true, carA: rammer, carB: victim }); } catch (e) {} }
-  }
-  function landFlip(f) {
-    const c = f.car, dims = carDims(c);
-    f.landed = true;
-    const upside = (f.halfTurns % 2) === 1;
-    // snap the tumble to its exact final pose (integration ≈ π×halfTurns)
-    f.pitch = f.pitchRate ? Math.sign(f.pitchRate) * Math.PI * (upside ? 1 : 0) : 0;
-    f.roll = f.rollRate ? Math.sign(f.rollRate) * Math.PI * (upside ? 1 : 0) : 0;
-    if (upside) {
-      // resting on its roof: raise the group so the cabin sits ON the road,
-      // with a touch of roof-crush settle + a lazy resting tilt.
-      f.restY = dims.height * 0.88;
-      if (f.roll) f.pitch = (Math.random() - 0.5) * 0.12; else f.roll = (Math.random() - 0.5) * 0.12;
-      if (CBZ.cityDamageCar) CBZ.cityDamageCar(c, TUNE.wedgeLandDmg, { byPlayer: true, _wedgeHit: true });
-      c.ai = false; c.abandoned = true;          // wrecked — stays a dead solid obstacle
-    } else {
-      // 360° — slammed back onto its wheels: battered, spins out, drives on
-      f.restY = 0;
-      if (CBZ.cityDamageCar) CBZ.cityDamageCar(c, TUNE.wedgeLandDmg * 0.5, { byPlayer: true, _wedgeHit: true });
-      c._wedgeFlip = false;
-      c.ai = true; c.abandoned = false;
-      c.wreckT = 1.4; c.spin = (Math.random() - 0.5) * 2.4;
-    }
-    if (CBZ.cityCrashFX) CBZ.cityCrashFX(c.pos.x, c.pos.z, { speed: 14, hard: true });
-    if (CBZ.shake && CBZ.camera) {
-      const cm = CBZ.camera.position, dx = c.pos.x - cm.x, dz = c.pos.z - cm.z;
-      if (dx * dx + dz * dz < 70 * 70) CBZ.shake(0.4);
-    }
-  }
-  function stepFlips(dt) {
-    for (let i = flips.length - 1; i >= 0; i--) {
-      const f = flips[i], c = f.car;
-      // wreck exploded / world rebuilt / car reaped / player climbed into it →
-      // drop the record (a driven car belongs to the drive loop, not us)
-      if (!c || c.dead || c._reap || !c.group || !c.group.parent || c.player) {
-        if (c) c._wedgeFlip = false;
-        flips.splice(i, 1);
-        continue;
-      }
-      if (!f.landed) {
-        f.vy -= TUNE.wedgeGravity * dt;
-        f.y += f.vy * dt;
-        c.pos.x += f.vx * dt; c.pos.z += f.vz * dt;
-        f.vx *= Math.pow(0.6, dt); f.vz *= Math.pow(0.6, dt);   // air drag
-        f.pitch += f.pitchRate * dt; f.roll += f.rollRate * dt;
-        c.heading = (c.heading || 0) + f.yawRate * dt;
-        const A = CBZ.city && CBZ.city.arena;
-        if (A && A.clampToCity) { try { A.clampToCity(c.pos, 2); } catch (e) {} }
-        if (f.y <= 0 && f.vy < 0) landFlip(f);
-      } else if (!c._wedgeFlip) {
-        // landed upright and handed back to traffic — restore + release
-        c.pos.y = 0;
-        c.group.rotation.set(0, c.heading, 0);
-        flips.splice(i, 1);
-        continue;
-      }
-      // own the FINAL pose this frame (earlier writers zero y / rotation.y)
-      c.pos.y = f.landed ? f.restY : Math.max(0, f.y);
-      c.group.rotation.set(f.pitch, c.heading, f.roll);
-    }
-  }
-  CBZ.onUpdate(37.7, function (dt) {
-    if (g.mode !== "city") { if (flips.length) flips.length = 0; return; }
-    if (g.state !== "playing") return;
-    const car = liveCar();
-    if (car && !car.dead && car.mods && car.mods.wedge) stepWedgeScoop(car, dt);
-    if (flips.length) stepFlips(dt);
-  });
-
   // ============================================================
   // PER-FRAME (order 12 — just after the player drive at order 11): aim,
   // booster physics, cooldowns, weapon, HUD.
@@ -850,7 +642,7 @@
     // ensure attachments exist (MP puppet / after a visual swap)
     if (car.mods && (!car._modFx || (car.mods.launcher && !car._modFx.launcher) || (car.mods.booster && !car._modFx.booster) ||
         (car.mods.glow && !car._modFx.glow) ||
-        !(car.group && car.group.userData && car.group.userData._modRoot))) {
+        !(car.group && car.group.userData && car.group.userData._modRoot && car.group.userData._modRoot.parent === (car.group.userData.carVisual || car.group)))) {
       applyMods(car);
     }
     // PERF feel survives re-entry/restyle: promote/citySetCarVisual reset
@@ -862,7 +654,6 @@
       applyPerf(car);
     }
     car._modLaunchCD = Math.max(0, (car._modLaunchCD || 0) - dt);
-    if (car.mods && car.mods.booster) stepBooster(car, dt);
     // underglow breathes a little (shared material per colour — all glow cars
     // of that colour pulse together; one uniform write, no per-car cost)
     _glowT += dt;
@@ -891,19 +682,10 @@
   let _hudTxt = "";
   function updateHud(car) {
     const m = car.mods;
-    if (!m || (!m.booster && !m.turret && !m.launcher && !m.wedge)) { hideHud(); return; }
+    if (!m || (!m.booster && !m.turret && !m.launcher)) { hideHud(); return; }
     const el = hudEl(); if (!el) return;
     let parts = [];
-    if (m.wedge) {
-      const sp = wedgeVmag(car);
-      parts.push(sp >= TUNE.wedgeMinSpeed ? "WEDGE ARMED" : "wedge " + (sp | 0) + "/" + TUNE.wedgeMinSpeed);
-    }
-    if (m.booster) {
-      const r = (car._boostReady == null ? 1 : car._boostReady);
-      const pct = Math.round(r * 100);
-      const bars = Math.round(r * 10);
-      parts.push("BOOST [" + "█".repeat(bars) + "-".repeat(10 - bars) + "] " + (r >= 1 ? "READY" : pct + "%"));
-    }
+    if (m.booster && CBZ.carRocket) { const s = CBZ.carRocket.hud(car); if (s) parts.push(s); }
     if (m.turret && CBZ.carGun) { const s = CBZ.carGun.hud(car); if (s) parts.push(s); }
     if (m.launcher) parts.push("ROCKETS x" + (m.launcher.ammo | 0));
     const txt = parts.join("   |   ");
@@ -919,8 +701,8 @@
   // what comes in a box: a kit of small parts nobody would know by its shape
   let crateG = null, crateM = null;
   function crate() { if (!crateG) { crateG = new THREE.BoxGeometry(0.52, 0.34, 0.38); crateM = new THREE.MeshLambertMaterial({ color: 0x8a6a44 }); crateG._shared = crateM._shared = true; } const g = new THREE.Group(); g.add(new THREE.Mesh(crateG, crateM)); return g; }
-  function without(car, id) { const m = car.mods; if (!m || !m[id]) return null; const v = m[id]; delete m[id]; if (car._modFx) car._modFx[id] = null; if (id === "wedge") car.armor = 0; applyMods(car); return { v: v }; }
-  function again(id) { return function (car, stuff) { car.mods = car.mods || {}; car.mods[id] = stuff.v; if (id === "wedge") car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor); applyMods(car); }; }
+  function without(car, id) { const m = car.mods; if (!m || !m[id]) return null; const v = m[id]; delete m[id]; if (car._modFx) car._modFx[id] = null; applyMods(car); return { v: v }; }
+  function again(id) { return function (car, stuff) { car.mods = car.mods || {}; car.mods[id] = stuff.v; applyMods(car); }; }
   const has = (id) => (car) => !!(car.mods && car.mods[id]);
   if (SHOP) {
     SHOP.fits({ id: "wedge", name: "ram wedge", place: "front", over: ["bump"], sec: 24, kg: 210, how: "cut", rows: (c) => (has("wedge")(c) ? [] : [{ label: "Ram wedge", price: PRICE.wedge }]), instead: () => ["bump:front"],
@@ -929,9 +711,9 @@
       put: (c) => cityApplyCarMod(c, "launcher"), piece: alone(buildLauncher), has: has("launcher"), off: (c) => without(c, "launcher"), back: again("launcher"), worth: () => PRICE.launcher * RESALE });
     SHOP.fits({ id: "perf", name: "motor", place: "front", at: "motor", sec: 26, kg: 40, rows: function (c) { if (c._parts && c._parts.motor) return []; const n = ((c.mods && c.mods.perf) | 0) + 1; return n <= 3 ? [{ label: "Motor, stage " + n, price: PRICE.perf[n], tier: n }] : []; },
       put: (c, t) => cityApplyCarMod(c, "perf", t), piece: crate });
-    SHOP.fits({ id: "booster", name: "booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: (c) => (has("booster")(c) ? [] : [{ label: "Rocket booster", price: PRICE.booster }]), instead: () => ["bump:rear"],
-      put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: () => PRICE.booster * RESALE });
-    SHOP.fits({ id: "glow", name: "underglow", place: "side", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },
+    SHOP.fits({ id: "booster", name: "booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: function (c) { if (!has("booster")(c)) return [{ label: "Rocket booster", price: PRICE.booster }]; const R = CBZ.carRocket, f = R ? R.kg(c) : 0; return R && f < R.FULL - 2 ? [{ label: "Fill the rocket, " + Math.round(R.FULL - f) + " kg", price: Math.round((R.FULL - f) * 45), run: function () { R.fill(c); if (CBZ.sfx) CBZ.sfx("steam", { volume: 0.4 }); } }] : []; }, instead: () => ["bump:rear"],
+      put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: (c) => PRICE.booster * RESALE * (CBZ.carRocket ? CBZ.carRocket.good(c) : 1) });
+    SHOP.fits({ id: "glow", name: "underglow", place: "man", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },
       put: (c, t) => cityApplyCarMod(c, "glow", t), piece: crate, has: has("glow"), off: (c) => without(c, "glow"), back: again("glow"), worth: () => PRICE.glow * RESALE });
   }
 
@@ -961,6 +743,7 @@
      trolley), a second lift with a car up on it, a scrap skip, heavy racking
      of doors, bumpers, bonnets and seats, stacked tyres and leaning doors.
      ========================================================================== */
+  let FLOORM = null; const afterDark = function () { const h = CBZ.citySunHour ? CBZ.citySunHour() : 12; return h >= 19.5 || h < 5; };
   const GAR = { built: null, group: null, bounds: null, stats: null, cols: null };
   function isModHostDown(lot, b) {
     const bb = b || (lot && lot.building);
@@ -1039,10 +822,10 @@
 
     // ---- the floor: sealed concrete, trench drain, stains ----
     at(0, halfIn, 0, -1);
-    k.box(0, 0.004, 0, 2 * Tf, 0.008, 2 * halfIn - 2 * wt, 0x8e8c86, "gloss");
     k.box(0, 0.0085, halfIn - wt - 1.2, 2 * Tf - 0.4, 0.002, 0.12, 0x2a2a2a, "metal");   // trench drain grate near the door
     const rr = KIT.rng(Math.round(ox * 11 + oz * 3));
-    for (let i = 0; i < 7; i++) k.cyl((rr() - 0.5) * (2 * Tf - 2), 0.0092, (rr() - 0.5) * (2 * halfIn - 4), 0.3 + rr() * 0.5, 0.3 + rr() * 0.5, 0.001, 0x6a6862, "gloss", 0, 0, 0, 14);
+    // fresh oil on the old: each drip a few that ran together, still wet
+    for (let i = 0; i < 9; i++) { const lx = i < 3 ? (rr() - 0.5) * 1.3 : (rr() - 0.5) * (2 * Tf - 2.5), lz = i < 3 ? halfIn - 6.2 - rr() * 2.6 : (rr() - 0.5) * (2 * halfIn - 4), r0 = 0.10 + rr() * 0.2; for (let j = 0; j < 5; j++) { const a = rr() * 6.28, d = j ? r0 * (0.5 + rr() * 0.7) : 0, r = r0 * (j ? 0.35 + rr() * 0.45 : 1); k.cyl(lx + Math.cos(a) * d, 0.0072 + j * 0.0002, lz + Math.sin(a) * d, r, r, 0.001, i % 3 === 2 ? 0x33302b : 0x1a1815, "gloss", 0, 0, 0, 12); } }
 
     // ---- the service desk (the room's counter) + its queue/staff side ----
     const C = KIT.counterOf(lot);
@@ -1122,7 +905,6 @@
       lift = true;
       twoPost(0, bayDep, 0, true); mover = movers(0, bayDep); roll = shutter();
       take(-4.15, 4.15, bayDep - 2.9, bayDep + 2.9);                                  // the lift, and the floor either side of it
-      for (const e of [-1, 1]) { at(e * 3.1, bayDep, 0, -1); k.box(0, 0.0045, 0, 1.9, 0.003, 5.7, 0x77756f, "gloss"); }     // worn darker, where the parts lie
     }
     // what city/chopshop.js works with: the floor, the way in, where the six piles go, where the new parts stand
     out.bay = lift ? (function () {
@@ -1222,8 +1004,53 @@
       }
     } };
     const s = (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "garside") : 0.3) < 0.5 ? -1 : 1;
-    wallRun(s, 1.2, back - 0.2, [chest, bench, chest]);
-    wallRun(-s, 1.2, back - 0.2, [compressor, drums, chest]);
+    /* WHAT STANDS ABOUT IN A SHOP THAT IS USED (2026-12-22, the coordinator's look at
+       it: "one wide pale floor with much emptiness"): along the walls what is waiting
+       for somebody, on the floor what he put down. */
+    const RUST = 0x6a4a34, DIRT = 0x3a3733, CAR = [0x8a1f24, 0x1c3a6a, 0xc8c5ba, 0x2a2c30, 0xb08a22, 0x2e5b41];
+    const col = function (i) { return CAR[(i + Math.abs(Math.round(ox * 3 + oz))) % CAR.length]; };
+    // bonnets and a boot lid leaning on the wall, the first one stripped to its primer
+    const lids = { len: 2.3, deep: 0.55, h: 1.3, draw: function () {
+      for (let i = 0; i < 4; i++) { const x = -0.55 + i * 0.36, z = 0.12 + i * 0.09, c = i === 3 ? 0x7d7a74 : col(i); k.box(x, 0.66, z + 0.12, 1.3, 1.28, 0.035, c, "gloss", -0.17, 0, (i % 2 ? 0.02 : -0.03)); k.box(x, 0.66, z + 0.095, 1.05, 1.0, 0.012, 0x34363a, "solid", -0.17, 0, 0); }
+      k.box(0.95, 0.12, 0.38, 0.32, 0.22, 0.3, 0x7d6240); k.box(0.95, 0.235, 0.38, 0.33, 0.012, 0.31, 0x8d7250);                 // a box of clips
+    } };
+    // windscreens on edge in an A-frame, chalked with what they are off
+    const screens = { len: 1.7, deep: 0.7, h: 1.2, draw: function () {
+      for (const e of [-0.7, 0.7]) { k.box(e, 0.5, 0.2, 0.05, 1.05, 0.05, 0x6a4a2a, "solid", 0.22, 0, 0); k.box(e, 0.5, 0.5, 0.05, 1.05, 0.05, 0x6a4a2a, "solid", -0.22, 0, 0); k.box(e, 0.08, 0.35, 0.05, 0.05, 0.66, 0x6a4a2a); }
+      for (let i = 0; i < 5; i++) { k.box(0.02 * i, 0.52, 0.26 + i * 0.045, 1.36, 0.8, 0.006, 0x5f7f86, "glass", -0.10, 0, 0.01 * i); k.box(0.02 * i, 0.13, 0.27 + i * 0.045, 1.36, 0.03, 0.012, 0x101112, "solid", -0.10, 0, 0.01 * i); }
+    } };
+    // exhausts and pipes stood in the corner of a rack, a bumper across two nails
+    const pipes = { len: 1.5, deep: 0.45, h: 1.8, draw: function () {
+      for (let i = 0; i < 6; i++) k.cyl(-0.55 + i * 0.2, 0.86, 0.16 + (i % 2) * 0.07, 0.027, 0.03, 1.72 - (i % 3) * 0.22, i % 2 ? RUST : 0x77716a, "metal", 0.09 + (i % 3) * 0.02, 0, (i - 2.5) * 0.035, 7);
+      for (const e of [-0.3, 0.35]) k.cyl(e, 0.3, 0.24, 0.085, 0.085, 0.5, RUST, "metal", 0.1, 0, e * 0.2, 10);
+      k.box(0, 1.72, 0.08, 1.42, 0.2, 0.12, col(2), "gloss", 0, 0, 0.03); for (const e of [-0.5, 0.5]) k.cyl(e, 1.63, 0.05, 0.01, 0.01, 0.12, 0x8a9096, "metal", Math.PI / 2, 0, 0, 5);
+    } };
+    // the corner where he sits: a car's back seat on a pallet, a crate, his radio, a coffee tin of ends
+    const corner = { len: 2.2, deep: 0.85, h: 0.95, draw: function () {
+      for (let i = 0; i < 5; i++) k.box(-0.35, 0.12, 0.12 + i * 0.16, 1.5, 0.022, 0.1, 0x8a6a42); for (const e of [-1, -0.35, 0.3]) k.box(e, 0.06, 0.44, 0.09, 0.1, 0.78, 0x7a5c38);
+      k.box(-0.35, 0.28, 0.45, 1.36, 0.17, 0.52, 0x4a3326); k.box(-0.35, 0.58, 0.2, 1.36, 0.52, 0.15, 0x4a3326, "solid", -0.2, 0, 0); for (const e of [-0.68, -0.02]) k.box(e, 0.37, 0.45, 0.02, 0.012, 0.5, 0x2e1f17);
+      k.box(0.72, 0.24, 0.42, 0.42, 0.46, 0.36, 0x9a7a4a); for (const y of [0.1, 0.24, 0.38]) k.box(0.72, y, 0.605, 0.42, 0.09, 0.012, 0xa98a58);
+      k.box(0.68, 0.6, 0.4, 0.3, 0.2, 0.11, 0x1c1d20, "gloss"); k.cyl(0.6, 0.59, 0.46, 0.062, 0.062, 0.012, 0x3a3c40, "metal", Math.PI / 2, 0, 0, 14); k.box(0.755, 0.62, 0.459, 0.1, 0.05, 0.006, 0xd8b45a, "glow"); k.box(0.68, 0.715, 0.4, 0.2, 0.02, 0.02, 0x2a2c30); k.cyl(0.8, 0.84, 0.38, 0.003, 0.003, 0.34, 0xa8aeb4, "metal", 0, 0, -0.35, 4);
+      k.cyl(0.86, 0.53, 0.52, 0.045, 0.045, 0.11, 0x8a2a20, "gloss", 0, 0, 0, 12); k.cyl(0.86, 0.588, 0.52, 0.04, 0.04, 0.004, 0x5a564e, "solid", 0, 0, 0, 12);
+    } };
+    // dead batteries on a pallet, an engine block nobody came back for
+    const pallet = { len: 1.6, deep: 0.95, h: 0.75, draw: function () {
+      for (let i = 0; i < 6; i++) k.box(0, 0.13, 0.1 + i * 0.16, 1.2, 0.022, 0.1, 0x8a6a42); for (const e of [-0.52, 0, 0.52]) k.box(e, 0.06, 0.5, 0.09, 0.1, 0.9, 0x7a5c38);
+      for (let i = 0; i < 5; i++) { const x = -0.42 + (i % 3) * 0.27, z = 0.26 + ((i / 3) | 0) * 0.24; k.box(x, 0.235, z, 0.24, 0.19, 0.17, i % 2 ? 0x17181b : 0x23262b, "gloss"); for (const e of [-0.07, 0.07]) k.cyl(x + e, 0.34, z, 0.012, 0.012, 0.03, 0x9aa0a6, "metal", 0, 0, 0, 6); }
+      k.box(0.36, 0.36, 0.62, 0.42, 0.34, 0.5, 0x4a4540, "metal"); for (let i = 0; i < 4; i++) k.cyl(0.36, 0.535, 0.44 + i * 0.12, 0.042, 0.042, 0.012, 0x121314, "solid", 0, 0, 0, 12); k.box(0.36, 0.2, 0.62, 0.34, 0.1, 0.46, RUST, "metal");
+    } };
+    wallRun(s, 1.2, back - 0.2, [chest, bench, chest, lids, corner, screens]);
+    wallRun(-s, 1.2, back - 0.2, [compressor, drums, chest, pipes, pallet, lids]);
+    // on the floor, where he was last at it: his board, a drain pan, a flattened box to kneel on, rags, the air hose from its reel
+    if (lift) {
+      const put = function (lat, dep, w, fn) { if (Math.abs(lat) < Tf - 0.6 && dep < back - 1) { at(lat, dep, Math.sin(w), Math.cos(w)); fn(); } };
+      put(-side0 * 4.75, bayDep + 2.2, 0.5, function () { k.box(0, 0.07, 0, 0.42, 0.03, 1.02, 0x8a1f1c, "gloss"); k.box(0, 0.1, 0.42, 0.34, 0.05, 0.14, 0x1c1c1c); for (const e of [-0.18, 0.18]) for (const z of [-0.44, 0, 0.44]) k.cyl(e, 0.03, z, 0.03, 0.03, 0.03, 0x121212, "solid", 0, 0, Math.PI / 2, 8); });
+      put(0.55, bayDep + 2.1, 0.2, function () { k.cyl(0, 0.045, 0, 0.22, 0.19, 0.08, 0x2a2c30, "gloss", 0, 0, 0, 16); k.cyl(0, 0.084, 0, 0.2, 0.2, 0.004, 0x0b0a09, "gloss", 0, 0, 0, 16); });
+      put(-0.8, bayDep - 3.5, 0.9, function () { k.box(0, 0.011, 0, 1.0, 0.004, 0.72, 0x7d684a); k.box(0.18, 0.0145, -0.1, 0.36, 0.002, 0.3, 0x3e3528); });
+      for (let i = 0; i < 5; i++) put((rr() - 0.5) * 9, 2 + rr() * (back - 4.5), rr() * 6, function () { k.box(0, 0.016, 0, 0.2 + rr() * 0.12, 0.014, 0.14 + rr() * 0.1, [0x7a2a22, 0x9a9282, 0x34506e][i % 3], "solid", 0.05, 0, 0.06); });
+      // the hose lies where it was dropped: from the wall across to the lift's post
+      { const P0 = [-s * (Tf - 0.4), 2.2], P1 = [-s * 2.1, bayDep - 0.4]; let q = P0; for (let i = 1; i <= 14; i++) { const t = i / 14, w = Math.sin(t * 9) * 0.32 * Math.sin(t * Math.PI), n = [P0[0] + (P1[0] - P0[0]) * t, P0[1] + (P1[1] - P0[1]) * t + w], dl = n[0] - q[0], dd = n[1] - q[1], L = Math.hypot(dl, dd); at((n[0] + q[0]) / 2, (n[1] + q[1]) / 2, dl / L, dd / L); k.cyl(0, 0.02, 0, 0.011, 0.011, L + 0.02, 0xb8860e, "solid", Math.PI / 2, 0, 0, 5); q = n; } }
+    }
     // the tyre rack against the back wall, beside the desk
     const rackL = 2.4;
     for (const side of [-1, 1]) {
@@ -1409,12 +1236,37 @@
 
     // ---- LED battens off the ceiling, over the bays and the benches ----
     const lampH = Math.min(CEIL - FF - 0.35, 3.6);
+    /* THE FLOOR IS ONE SKIN with what has happened to it in its colours: brightest under
+       the lamps and by the open door, dark along the walls; two dark tracks from the
+       door on to the lift; years of oil under where cars stand. By day and by night. */
+    const floorOf = function (L) {
+      const step = CBZ.isMobileDevice ? 0.62 : 0.42, NX = Math.ceil(2 * Tf / step), NZ = Math.ceil((back - wt) / step), P = new Float32Array((NX + 1) * (NZ + 1) * 3), N = new Float32Array(P.length), A = [new Float32Array(P.length), new Float32Array(P.length)], I = [];
+      const h = function (a, b) { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); }, noise = function (x, y) { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), c = v * v * (3 - 2 * v); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - c) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * c; };
+      const soft = function (d, r) { const t = Math.max(0, 1 - d / r); return t * t * (3 - 2 * t); }, stand = [[0, bayDep], [side0 * Math.min(Tf - 4.4, 7.0), Math.min(back - 8.5, 13.4)], [-side0 * Math.min(Tf - 2.4, 6.2), 5.2]];
+      let q = 0; for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++, q += 3) {
+        const lat = -Tf + 2 * Tf * i / NX, dep = wt + (back - wt) * j / NZ, w = W(lat, dep); P[q] = w.x; P[q + 1] = FF + 0.0055; P[q + 2] = w.z; N[q + 1] = 1;
+        let day = 0, dark = 0; for (const l of L) { const d2 = (lat - l[0]) * (lat - l[0]) + (dep - l[1]) * (dep - l[1]), g1 = 1 / (1 + d2 / 3.2); day += g1; if (l[2]) dark += 1 / (1 + d2 / 2.4) * (1 / (1 + d2 / 30)); }
+        const n1 = noise(lat * 0.55 + ox, dep * 0.55 + oz), n2 = noise(lat * 2.1 + oz, dep * 2.1 + ox), wall = Math.min(1, Math.min(Tf - Math.abs(lat), back - dep) / 1.5);
+        let dirt = (0.80 + 0.30 * n1) * (0.88 + 0.22 * n2) * (0.62 + 0.38 * wall);
+        const track = Math.max(soft(Math.abs(lat - 0.78), 0.34), soft(Math.abs(lat + 0.78), 0.34)) * (dep < bayDep + 1.8 ? 1 : 0); dirt *= 1 - 0.40 * track * (0.55 + 0.45 * n2);
+        for (const c of stand) dirt *= 1 - 0.46 * soft(Math.hypot((lat - c[0]) * 1.5, dep - c[1]), 2.9) * (0.45 + 0.75 * n2);
+        const door = Math.exp(-Math.max(0, dep - 0.5) / 3.4) * soft(Math.abs(lat), 5.5), a = (0.60 + 0.30 * Math.min(1.25, day) + 0.34 * door) * dirt, b = (0.13 + 0.80 * Math.min(1.1, dark)) * dirt;
+        for (let k2 = 0; k2 < 2; k2++) { const v = k2 ? b : a; A[k2][q] = 0.385 * v; A[k2][q + 1] = 0.373 * v; A[k2][q + 2] = 0.348 * v * (k2 ? 0.96 : 1); }
+        if (i < NX && j < NZ) { const o = j * (NX + 1) + i, u = o + NX + 1; I.push(o, o + 1, u, o + 1, u + 1, u); }
+      }
+      const g3 = new THREE.BufferGeometry(); g3.setAttribute("position", new THREE.BufferAttribute(P, 3)); g3.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g3.setAttribute("color", new THREE.BufferAttribute(A[0].slice(), 3)); g3.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); g3.computeBoundingSphere();
+      const m = new THREE.Mesh(g3, FLOORM || (FLOORM = Object.assign(new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, shininess: 22, specular: 0x1c1c1c }), { _shared: true }))); m.receiveShadow = true; m.name = "garage-floor"; let was = false;
+      return { mesh: m, night: function (n) { if (n === was) return; was = n; const c = g3.attributes.color; c.array.set(A[n ? 1 : 0]); c.needsUpdate = true; } };
+    };
+    const lamps = [], kOff = KIT.create();                                      // (the tubes he switches off at night: a build of their own)
     const hang = function (lat, dep, len) {
+      const on = lift ? Math.abs(lat) < 4.4 && Math.abs(dep - bayDep) < 3.6 || (dep > back - 3.4 && Math.abs(lat) < 3) : true; lamps.push([lat, dep, on ? 1 : 0]);
       at(lat, dep, 0, -1);
       const drop = CEIL - FF - lampH;
       for (const e of [-1, 1]) k.cyl(0, lampH + drop / 2, e * (len / 2 - 0.1), 0.003, 0.003, drop, 0x6a6e74, "metal", 0, 0, 0, 4);
       k.box(0, lampH + 0.03, 0, 0.14, 0.05, len, 0xd8dade, "metal");
-      k.box(0, lampH, 0, 0.1, 0.012, len - 0.06, 0xf4f8ff, "glow");
+      if (on) k.box(0, lampH, 0, 0.1, 0.012, len - 0.06, 0xf4f8ff, "glow");
+      else { k.box(0, lampH + 0.002, 0, 0.096, 0.01, len - 0.08, 0x8d9298); const p = W(lat, dep); kOff.frame(p.x, FF, p.z, yawF(0, -1)); kOff.box(0, lampH - 0.001, 0, 0.1, 0.012, len - 0.06, 0xf4f8ff, "glow"); }
     };
     if (lampH > 2.4) {
       for (let lat = -(Tf - 1.2); lat <= Tf - 1.2 + 1e-6; lat += Math.max(2.6, (2 * Tf - 2.4) / 3)) {
@@ -1425,6 +1277,9 @@
     const group = new THREE.Group();
     k.build(group);
     if (mover) group.add(mover.root, roll.root);
+    const off = new THREE.Group(); kOff.build(off); off.name = "daylamps"; group.add(off); const ground = floorOf(lamps); group.add(ground.mesh);
+    // night: only the lamps over the lift and the desk burn, and the floor lies in their pools
+    out.night = function (n) { off.visible = !n; ground.night(n); };
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return false;
     root.add(group);
@@ -1444,7 +1299,8 @@
       group.add(v);
       (out.cars = out.cars || []).push(v);                 // (a car's geometry is the car cache's: never disposed here)
     }
-    out.bounds = { minX: ox - b.w / 2 - 3, maxX: ox + b.w / 2 + 3, minZ: oz - b.d / 2 - 3, maxZ: oz + b.d / 2 + 3 };
+    // seen from as far as anybody can look in at that door: it was hidden 3 m outside, and a car on the lift stood on air
+    out.bounds = { minX: ox - b.w / 2 - 3 - (inx > 0.5 ? 45 : 0), maxX: ox + b.w / 2 + 3 + (inx < -0.5 ? 45 : 0), minZ: oz - b.d / 2 - 3 - (inz > 0.5 ? 45 : 0), maxZ: oz + b.d / 2 + 3 + (inz < -0.5 ? 45 : 0) };
     out.lot = lot;
     if (out.bay && CBZ.chopShop) CBZ.chopShop.open(lot, out.bay);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
@@ -1477,6 +1333,7 @@
       const B = GAR.bounds, x = P.pos.x, z = P.pos.z;
       const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
       if (GAR.group.visible !== vis) GAR.group.visible = vis;
+      if (vis && GAR.night) GAR.night(afterDark());
     }
   });
   /* THE TOWNS' CHOP SHOPS (Foundry Flats builds one): the same working
@@ -1501,6 +1358,7 @@
       const B = R.bounds, x = P.pos.x, z = P.pos.z;
       const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
       if (R.group.visible !== vis) R.group.visible = vis;
+      if (vis && R.night) R.night(afterDark());
     });
     tgarT -= dt || 0;
     if (tgarT > 0) return;

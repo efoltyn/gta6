@@ -14,6 +14,11 @@
    of all the triangles in the picture. A flat thing goes when the picture of it is
    under a pixel and a half high; get on a roof or into the air and it is back.
 
+   And the works out of town: a port's boxes, a prison's wire, a mill's planks are
+   tens of thousands of triangles, and from two kilometres off they are a smudge.
+   F.farOff(x, z, r, things): not drawn from further than r metres (three quarters of
+   that on a phone). What stands up over the country, a crane, a stack, is left out of it.
+
      F.thriftFlat(o, eye) how high a flat mesh stands in the picture, in pixels
      F.thrift(lot)        the small pieces of a standing building (checks read it)
      F.thriftStats()      { pieces, off }                                          */
@@ -50,12 +55,17 @@
     if((flatT-=.35)<=0){flatA=A;flatT=3;for(const o of A.root.children)if(o.isMesh&&FLAT.test(o.name)&&!FLATS.some(q=>q.o===o))FLATS.push({o,was:o.layers.mask});for(let i=FLATS.length-1;i>=0;i--)if(!FLATS[i].o.parent){FLATS[i].o.layers.mask=FLATS[i].was;FLATS.splice(i,1);}}
     flatOff=0;for(const q of FLATS){const m=F.thriftFlat(q.o,eye)<1.5?0:q.was;if(q.o.layers.mask!==m)q.o.layers.mask=m;if(!m)flatOff++;}
   }
-  F.thriftStats=()=>({pieces,off,flats:FLATS.length,flatsOff:flatOff});
+  const WORKS=[];let worksOff=0,worksA=null;
+  F.farOff=(x,z,r,things)=>{const M=[];for(const o of [].concat(things))if(o)o.traverse(q=>{if(q.isMesh)M.push({o:q,was:q.layers.mask});});WORKS.push({x,z,r:PHONE?r*.75:r,M,on:true});};
+  function works(A,eye){
+    if(A!==worksA){worksA=A;for(let i=WORKS.length-1;i>=0;i--){let o=WORKS[i].M[0]&&WORKS[i].M[0].o;while(o&&o!==A.root)o=o.parent;if(!o)WORKS.splice(i,1);}}      // (a new game: let go of the old world's)
+    worksOff=0;for(let i=WORKS.length-1;i>=0;i--){const w=WORKS[i];const on=Math.hypot(eye.x-w.x,eye.z-w.z)<w.r*(w.on?1.04:1);if(on!==w.on){w.on=on;for(const q of w.M)q.o.layers.mask=on?q.was:0;}if(!on)worksOff+=w.M.length;}}
+  F.thriftStats=()=>({pieces,off,flats:FLATS.length,flatsOff:flatOff,works:WORKS.length,worksOff});
   let t=0;
   C.onUpdate&&C.onUpdate(41.95,dt=>{
     if(C.game.mode!=="city"||(t-=dt)>0)return;t=.35;
     const A=C.city&&C.city.arena,p=C.camera&&C.camera.position;if(!A||!p||!F.layoutOf)return;
-    pieces=off=0;flats(A,p);
+    pieces=off=0;flats(A,p);works(A,p);
     for(const T of F.towns||[]){
       if(!T.layout||Math.abs(p.x-T.x)>700||Math.abs(p.z-T.z)>700)continue;
       const lots=T._thrift||(T._thrift=[]);

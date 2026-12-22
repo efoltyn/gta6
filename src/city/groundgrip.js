@@ -83,7 +83,9 @@
     const G = car._ground || (car._ground = { x: 1e9, z: 1e9, on: "asphalt" }), p = car.pos, B = C(), dx = p.x - G.x, dz = p.z - G.z;
     if (dx * dx + dz * dz > 2.2) { G.x = p.x; G.z = p.z; G.on = at(p.x, p.z); if (way.on) Object.assign(G.way || (G.way = {}), way); else G.way = null; G.line = null; }
     const W = (B && B.weather) || {}, snowing = W.snow || 0, wet = Math.max(W.wetness || 0, (W.groundWater || 0) * 40, (W.intensity || 0) * (1 - snowing));      // (groundWater: metres of it standing)
-    hold(G.on, car.v, wet, W.snowCover, G); if (B && B.carFluids) G.mul *= B.carFluids.grip(car);                    // oil is worse than ice
+    hold(G.on, car.v, wet, W.snowCover, G); const lift = car.mods && car.mods.lift | 0;
+    if (lift && B && B.carFittings) { const hard = G.on === "asphalt" || G.on === "setts"; G.mul = Math.min(1, G.mul * B.carFittings.grip(car, hard ? "asphalt" : G.on)); if (!hard) G.roll *= 1 - 0.2 * lift; }      // mud tyres bite, and ride over it
+    if (B && B.carFluids) G.mul *= B.carFluids.grip(car);                    // oil is worse than ice
     return G;
   }
   /* THE ROAD AS WHOEVER DRIVES ON IT HAS IT, for the hands on the wheel (cardyn.js

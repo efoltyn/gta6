@@ -37,8 +37,14 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf("--" + k); return i >= 0 && argv[i + 1] != null ? argv[i + 1] : d; };
 const OUT = opt("out", "/tmp/npc-trace"), SECS = +opt("secs", 20), TAG = opt("tag", "city");
 /* --boot "frontier=1" starts its own world on the real GPU (about half a minute); without it, a running tools/cityhost.mjs is used. */
+/* --node runs it in the whole real city in plain node (tools/lib/city-node.mjs: no browser, no pixels, ten minutes to boot, ONE at a time on this Mac):
+     node --max-old-space-size=4096 tools/npc-trace.mjs --node --out DIR [--frontier] [--scenes bump,fists] [--secs 20] */
 let rig = null, ev;
-if (opt("boot", null) != null) {
+if (argv.includes("--node")) {
+  const { loadGame, startRun } = await import("./lib/city-node.mjs"), W = loadGame({ frontier: argv.includes("--frontier"), search: "seed=90210", device: "desktop" }); console.log = W.print;
+  await startRun(W); await W.play(30); W.CBZ.renderer.render = () => {}; for (const k of ["MouseEvent", "KeyboardEvent"]) if (!globalThis[k]) globalThis[k] = class { constructor(t, o) { this.type = t; Object.assign(this, o); } preventDefault() {} stopPropagation() {} };
+  ev = async (expr) => { const v = (0, eval)("(function(){ " + (expr.includes("return ") ? expr : "return (" + expr + ")") + " })()"); return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); };
+} else if (opt("boot", null) != null) {
   const { launch, sleep } = await import("./lib/cdp.mjs");
   rig = await launch({ rafBudget: 0, gpu: "real", window: "960,600" });
   // the updaters keep their file:line only when Debug was on at load
@@ -112,6 +118,8 @@ const INPAGE = String(function () {
     const w = r.w.filter((e) => T.t - e[0] < 0.75).slice(-4).map((e) => `${e[1]} ${e[2]}>${e[3]} by ${e[4]}`);
     T.ev.push(Object.assign({ scene: T.scene, t: +T.t.toFixed(2), kind, what, who: who(r.a, r.tag), id: r.id, st: String(r.a.state || ""), writers: w }, extra || {}));
   }
+  // where the gait has his feet, from under him: ahead, aside, up (m)
+  function gaitOf(ch, g) { const G = ch._gv; if (!G) return null; const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), f = (F) => { const x = F.x - g.position.x, z = F.z - g.position.z; return [+(x * s + z * c).toFixed(2), +(x * c - z * s).toFixed(2), +(F.y - g.position.y).toFixed(2), F.sw ? (F.idle ? "idle " : "swing ") + F.u.toFixed(2) : "planted"]; }; return { w: +G.w.toFixed(2), init: !!G.init, moving: !!G.moving, carried: !!G.carried, v: +G.v.toFixed(2), drop: +(G.drop || 0).toFixed(2), l: f(G.feet[0]), r: f(G.feet[1]) }; }
   let nid = 0;
   function see(a, ch, tag, P) {
     if (!a || !ch || !ch.group || !a.pos) return;
@@ -139,7 +147,7 @@ const INPAGE = String(function () {
       const mv = Math.hypot(x - r.x, z - r.z), v = mv / DT;
       if (!fall && !r.fall) {
         for (let j = 0; j < 11; j++) { const d = ang(r.j, A, j * 3); if (d > 1.1 && once("pop" + j, 0.25)) {
-          const by = r.by.filter((e) => T.t - e[0] < 0.02 && e[1] === NAMES[j]); put(r, "pop", `${NAMES[j]} in ${r.ab}/${r.aa} > ${ab}/${aa}${pose ? " pose " + pose : ""}`, { rad: +d.toFixed(2), by: by.map((e) => e[2]) }); r.hotT = T.t; } }
+          const by = r.by.filter((e) => T.t - e[0] < 0.02 && e[1] === NAMES[j]); put(r, "pop", `${NAMES[j]} in ${r.ab}/${r.aa} > ${ab}/${aa}${pose ? " pose " + pose : ""}`, Object.assign({ rad: +d.toFixed(2), by: by.map((e) => e[2]) }, j === 2 || j === 3 || j === 6 || j === 7 ? { gait: gaitOf(ch, g), was: [...r.j.slice(j * 3, j * 3 + 3)].map((q) => +q.toFixed(2)), is: [...A.slice(j * 3, j * 3 + 3)].map((q) => +q.toFixed(2)), moved: +mv.toFixed(3) } : null)); r.hotT = T.t; } }
         if (!incar) {
           if (mv > 1.2 && once("jump", 1)) put(r, "jump", `${ab} ${mv > 5 ? "far" : "near"}`, { m: +mv.toFixed(2) });
           const yr = Math.abs(wrap(y - r.y)) / DT; if (yr > 14 && once("spin", 0.5)) put(r, "spin", `${ab}/${aa}`, { rate: +yr.toFixed(1) });
@@ -149,7 +157,8 @@ const INPAGE = String(function () {
           const fwd = (x - r.x) * Math.sin(y) + (z - r.z) * Math.cos(y);
           r.back = v > 1.4 && fwd / DT < -1.2 && mv < 1 ? r.back + DT : 0; if (r.back > 0.4 && once("back", 3)) put(r, "backwards", `${ab}/${aa}`, { mps: +v.toFixed(2) });
           const ran = ch._animAt != null && ch._animAt !== r.at; r.froz = !ran && v > 0.4 ? r.froz + DT : 0; if (r.froz > 0.3 && once("froz", 3)) put(r, "frozen", `last branch ${ab}`, { mps: +v.toFixed(2) });
-          if (ab === "locomotion" && CBZ.floorAt) { let f = null; try { f = CBZ.floorAt(x, z, gy + 0.6); } catch (e) {} const off = f == null ? 0 : gy - f; r.hgt = Math.abs(off) > 0.4 && Math.abs(off) < 6 ? r.hgt + DT : 0; if (r.hgt > 0.5 && once("hgt", 4)) put(r, "height", off > 0 ? "floating" : "sunk", { off: +off.toFixed(2) }); }
+          if (ab === "locomotion" && CBZ.floorAt) { let f = null; try { f = (CBZ.groundAt || CBZ.floorAt)(x, z, gy + 0.6); }      // (groundAt knows the storeys: floorAt called everybody upstairs a man in the air)
+            catch (e) {} const off = f == null ? 0 : gy - f; r.hgt = Math.abs(off) > 0.4 && Math.abs(off) < 6 ? r.hgt + DT : 0; if (r.hgt > 0.5 && once("hgt", 4)) put(r, "height", off > 0 ? "floating" : "sunk", { off: +off.toFixed(2) }); }
         }
       }
       r.j.set(A);
@@ -182,8 +191,8 @@ const INPAGE = String(function () {
     walk: { go: calm, tick: (t) => { key("w", true); if (every(t, 240, 0)) CBZ.cam.yaw += 1.57; } },
     bump: { go: calm, tick: (t) => { key("w", true); key("shift", ((t | 0) % 6) > 2); if (every(t, 12, 0)) T.face(near((a) => Math.hypot(a.pos.x - CBZ.player.pos.x, a.pos.z - CBZ.player.pos.z) > 1.2)); } },
     aim: { go: () => { calm(); gun(); }, tick: (t) => { const p = near(); if (every(t, 6, 0)) T.face(p); const d = p ? Math.hypot(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z) : 0; key("w", d > 4); CBZ.game.cityHolstered = ((t | 0) % 10) > 6; } },
-    shots: { go: () => { calm(); gun(); }, tick: (t) => { CBZ.game.cityHolstered = false; if (every(t, 120, 0) && CBZ.cityPanic) CBZ.cityPanic(CBZ.player.pos.x, CBZ.player.pos.z, 1, CBZ.player); } },
-    fists: { go: calm, tick: (t) => { const p = near(); if (every(t, 6, 0)) T.face(p); const d = p ? Math.hypot(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z) : 9; key("w", d > 1.3); if (d < 1.9 && every(t, 40, 0) && CBZ.punch) CBZ.punch(p); } },
+    shots: { go: () => { calm(); gun(); }, tick: (t) => { CBZ.game.cityHolstered = false; if (every(t, 120, 0) && CBZ.cityCrime) CBZ.cityCrime(55, { x: CBZ.player.pos.x, z: CBZ.player.pos.z, type: "shots-fired" }); } },      // (what a pulled trigger calls: systems/fpsmode.js)
+    fists: { go: calm, tick: (t) => { const p = near(); if (every(t, 6, 0)) T.face(p); const d = p ? Math.hypot(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z) : 9; key("w", d > 1.3); if (d < 1.9 && every(t, 40, 0)) { if (CBZ.citySwingOn) CBZ.citySwingOn(p); else if (CBZ.punch) CBZ.punch(p); } } },      // (CBZ.punch is the prison's: the street is told nothing of it)
     blast: { go: calm, tick: (t) => { if (every(t, 360, 30) && CBZ.cityExplosion) { const p = near((a) => Math.hypot(a.pos.x - CBZ.player.pos.x, a.pos.z - CBZ.player.pos.z) > 14); if (p) CBZ.cityExplosion(p.pos.x + 3, p.pos.z, {}); } CBZ.player.hp = CBZ.player.maxHp || 100; } },
     cops: { go: () => { calm(); CBZ.game.wanted = 3; }, tick: (t) => { CBZ.game.wanted = Math.max(CBZ.game.wanted, 3); CBZ.player.hp = CBZ.player.maxHp || 100; if (every(t, 300, 0)) CBZ.cam.yaw += 2; key("w", ((t | 0) % 8) > 3); } },
     rob: { go: () => { calm(); gun(); const s = shopNear(); if (s) { T.shop = s; const v = (s.building && s.building.shop && s.building.shop.vendor) || null; const P = CBZ.player.pos; P.x = v && v.pos ? v.pos.x + 2 : s.cx; P.z = v && v.pos ? v.pos.z : s.cz; try { P.y = CBZ.floorAt(P.x, P.z, 2); } catch (e) {} } }, tick: (t) => { if (every(t, 600, 60) && T.shop && CBZ.cityRacket) T.robbed = CBZ.cityRacket.rob(T.shop); CBZ.player.hp = CBZ.player.maxHp || 100; } },

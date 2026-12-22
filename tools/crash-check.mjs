@@ -118,6 +118,8 @@ head("Over");
   ok("it lies still, on the ground and not in it", r.v < 0.05 && Math.abs(r.low) < 0.25, "lowest point " + f(r.low) + " m, up " + f(r.up));
   { biome = "farmland"; const c = put("Bison Frontier", 0, 0); go(c, 11, 0); c._propParked = false; c.abandoned = true; c._runaway = true; let most = 0, was = 0; run(7, () => { const g = CBZ.carGlass.paneList(c), n = g ? Object.values(g).filter((q) => q.broken).length : 0; most = Math.max(most, n - was); was = n; });
     ok("its windows go as it rolls, one at a time and not all in one frame", was >= 3 && most === 1, was + " broken, at most " + most + " in a frame"); clear(); }
+  { let worst = 0, up = 0, who = ""; for (const [nm, v] of [["Bison Hauler", 11], ["Bison Hauler", 14], ["Bison Rampart", 13], ["Bison Frontier", 12]]) { biome = "farmland"; const c = put(nm, 0, 0); go(c, v, 0); let a0 = null; run(8, () => { const C = c._crash; if (C && C.a && a0 == null && Math.hypot(c.vx || 0, c.vz || 0) < 0.05) a0 = C.a; if (a0 != null && C && Math.abs(C.a - a0) > worst) { worst = Math.abs(C.a - a0); who = nm + " " + v; } }); if (c._crash && Math.cos(c._crash.a) > 0.7) up++; clear(); }
+    ok("once it has stopped sliding it does not roll on by itself, and at 25 to 30 mph it does not stand up again", worst < 0.9 && up === 0, f(worst * deg, 0) + " degrees at most (" + who + "), " + up + " of 4 back on their wheels"); }
   r = side("Falcone Furia", "asphalt", 16); ok("a low one on tarmac only slides", r.top < 0.3, f(r.top * deg, 0) + " deg");
   r = side("Bison Hauler", "asphalt", 11, 0.35); ok("a van tripped by a low kerb wall at 25 mph goes over", r.top > 1.2, f(r.top * deg, 0) + " deg");
   r = side("Bison Vista", "asphalt", 5, 0.35); ok("a saloon at 11 mph does not", r.top < 0.6, f(r.top * deg, 0) + " deg");
@@ -126,7 +128,7 @@ head("Over");
 head("Traffic");
 {
   const c = put("Bison Hauler", 0, 0); c._propParked = false; c.ai = true; biome = "farmland"; go(c, 17, 0); c._runaway = true; run(9);
-  ok("a van on its side is nobody's traffic any more", c.abandoned === true && c.ai === false && c._crash && Math.abs(Math.sin(c._crash.a / 2)) > 0.5, "abandoned " + c.abandoned); clear();
+  ok("a van that has been over is nobody's traffic any more, on its side or its wheels", c.abandoned === true && c.ai === false && !!c._crash, "abandoned " + c.abandoned + ", " + f((c._crash.a || 0) * deg, 0) + " deg"); clear();
   const a = put("Bison Vista", 0, 0), b = put("Bison Vista", 0, 5.3); b._propParked = false; b.ai = true; b.roadRageTarget = { dead: true, pos: b.pos };      /* (somewhere to be: a car with nowhere to go just stops) */ go(a, 0, 4); a._runaway = true; let free = null; run(3, (t) => { if (free == null && t > 0.3 && b._crash && !b._crash.on && !(b.wreckT > 0)) free = t; });
   ok("a driver nudged at 9 mph has his car back within the second", free != null && free < 1.5 && !b.abandoned, free == null ? "never" : f(free) + " s"); clear();
 }
@@ -177,6 +179,9 @@ head("What breaks where it is hit");
   // a round
   c = put("Bison Vista", 0, 0); c.ai = true; c._propParked = false; CBZ.cityDamageCar(c, 4, { point: { x: c.dims.width * 0.37, y: 0.66, z: c.dims.length / 2 - 0.05 }, normal: { x: 0, y: 0, z: 1 }, cal: 1 }); lampTick();
   ok("a round through a headlamp puts that one out", parts(c).lamps === 1 && c._lampSide === -1, "broken " + parts(c).lamps); clear(); CBZ.nightAmount = 0;
+  { /* with the lights switched off the lenses wear a dimmer copy of the same glass (carlamps.js, the L switch): they still break, and stay broken */
+    const c = put("Bison Vista", 0, 0), swap = new Map(); c.group.traverse((o) => { if (!o.isMesh || Array.isArray(o.material) || !o.material.emissive || o.material.emissive.r < 0.6) return; let d = swap.get(o.material); if (!d) { d = o.material.clone(); d.emissiveIntensity *= 0.12; swap.set(o.material, d); } o.material = d; });
+    c.lightsOff = c._lensOff = true; W.crash(c, 14); for (let i = 0; i < 90; i++) W.tick(dt); ok("a crash with the lights off breaks the lamps all the same", swap.size > 0 && (parts(c).lamps & 3) !== 0, swap.size + " kinds of lens, broken " + parts(c).lamps); clear(); }
 }
 
 head("A bullet hole is in the metal");
@@ -214,6 +219,13 @@ head("What runs out of it");
   const FH = CBZ.fuelHazards; if (FH) FH.clearFx();
   const slick = (kind) => { const c = put("Bison Vista", 0, 0); c._propParked = false; c.ai = true; c.v = 15; c.vz = 15; if (kind && FH) for (let z = -1; z < 3; z++) { const p = FH.spawnOilPuddle(0, z * 1.2, { radius: 1.6, startR: 1.6 }); if (p) p.slick = kind; } W.update(37.95, 0.2); const spun = !!(c._crash && c._crash.on), g = CBZ.cityCarSurfaceGrip(c).mul; clear(); if (FH) FH.clearFx(); return { spun, g }; };
   const dry = slick(null), oil = slick("oil"); ok("traffic on somebody's oil lets go of the road, on dry tarmac it does not", oil.spun && !dry.spun, "oil " + oil.spun + ", dry " + dry.spun); ok("and so do your tyres", oil.g < dry.g * 0.4, f(oil.g) + " against " + f(dry.g));
+  /* A TRAIL OF PETROL BURNS LOW (page run 2026-12-22: a leaking car had left a wall of tan
+     cotton wool as high as the shop). Every drop of it burned like a tanker's load. */
+  if (FH) { FH.clearFx(); const all = []; CBZ.scene.traverse((o) => { if (o.userData && o.userData.fuelFx) all.push(o); }); for (const o of all) if (o.parent) o.parent.remove(o);
+    const drops = 12; for (let i = 0; i < drops; i++) FH.spawnOilPuddle(i * 2.1, 40, { radius: 0.55, startR: 0.5 }); FH.igniteAt(0, 40, 0.5);
+    let top = 0, fire = 0, wide = 0, most = 0, out = null; for (let i = 0; i < 60 * 40; i++) { FH.step(dt); let k = 0; CBZ.scene.traverse((o) => { if (!o.isSprite || !o.userData.fuelFx || o.material.opacity < 0.04) return; k++; top = Math.max(top, o.position.y + o.scale.y * 0.36); wide = Math.max(wide, o.scale.x); if (o.material.color.r > 0.9) fire = Math.max(fire, o.position.y + o.scale.y * 0.36); }); most = Math.max(most, k); if (!k && i > 60 && out == null && !FH.puddles.some((p) => p.lit)) { out = i * dt; break; } }
+    ok("a burning trail is knee to chest high, not a wall as high as a shop", fire > 0.4 && fire < 1.6 && top < 2.8 && wide < 1.6, "flames " + f(fire) + " m, smoke " + f(top) + " m, widest puff " + f(wide) + " m"); ok("a thin film is burnt off in seconds, smoke and all", out != null && out < 14, out == null ? "still burning after 40 s" : f(out, 1) + " s"); ok("and it costs few pictures", most < drops * 6, most + " puffs for " + drops + " drops");
+    FH.clearFx(); const big = FH.spawnOilPuddle(0, 40, { radius: 2.2, startR: 2.0 }); FH.igniteAt(0, 40, 0.5); let t2 = 0; for (let i = 0; i < 180; i++) { FH.step(dt); CBZ.scene.traverse((o) => { if (o.isSprite && o.userData.fuelFx && o.material.opacity > 0.04) t2 = Math.max(t2, o.position.y + o.scale.y * 0.36); }); } ok("a tanker's load still burns like one", !!big && t2 > 4, f(t2) + " m"); FH.clearFx(); }
   // a trail to it, lit at the far end
   const c = put("Bison Vista", 0, 0), q = put("Bison Rampart", 0, -5.7); go(q, 0, 21); run(0.8); W.scrap(q); c._propParked = false; c.vz = 6; c.v = 6; c.wreckT = 9; c._runaway = true; run(3, () => { if (FH) FH.step(dt); }); const trail = FH ? FH.puddles.filter((p) => p.slick === "fuel") : [];
   ok("a holed tank leaves a trail", trail.length > 1, trail.length + " puddles"); if (trail.length) { FH.igniteAt(trail[0].x, trail[0].z, 0.5); for (let i = 0; i < 60; i++) { FH.step(0.1); W.update(37.95, 0.1); } } ok("light the far end of it and the fire comes to the car", !!c._onFire && c._burnsOut === true, "on fire " + !!c._onFire); clear(); if (FH) FH.clearFx();

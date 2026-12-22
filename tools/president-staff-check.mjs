@@ -354,6 +354,27 @@ ok(/function staffSays\(m\)/.test(off) && /PS\.chiefStyle/.test(off) && /presoff
   CBZ.cityPeds = [];
 }
 
+// ---- 9b. the reporter takes his question back (page, storm4: "Answer / No comment" over the man the crowd was dragging out) ------
+{
+  let D = null, cleared = 0; const UI0 = CBZ.campaignUI, P = CBZ.player, V0 = CBZ.verbs, holds0 = CBZ.gov.holds;
+  CBZ.campaignUI = { say: (who, line, ch, meta) => { if (!Array.isArray(ch) || !ch.length) return Promise.resolve(null); D = { who, line, choices: ch, actor: meta && meta.actor }; return new Promise(() => {}); }, state: () => ({ dialogue: D }), clearDialogue: () => { cleared++; D = null; }, replies: () => (D && D.choices ? { actor: D.actor, labels: D.choices.map((c) => c.label) } : null) };
+  const rp = { pos: { x: P.pos.x + 2, y: P.pos.y, z: P.pos.z }, group: { rotation: {} }, state: "idle", name: "Iris Vance", job: "press correspondent" }; CBZ.cityPeds = [rp];
+  let crowd = false, held = false; CBZ.presStorm = { crowdOn: () => crowd }; CBZ.verbs = { playerHeld: () => held };
+  tick(45); ok(!!D && D.who === "Iris Vance", "she asks when he comes near");
+  crowd = true; tick(1); ok(!D && cleared === 1, "the crowd is in the house: she takes it back");
+  tick(60); ok(!D, "and nobody asks while it lasts");
+  crowd = false; tick(45); ok(!!D, "she may ask again when it is quiet (it did not count as asked)");
+  held = true; tick(1); ok(!D, "somebody has hold of him: taken back"); held = false;
+  tick(45); ok(!!D, "asked again"); rp.pos.x += 14; tick(1); ok(!D, "he has walked away from her: taken back"); rp.pos.x -= 14;
+  tick(45); ok(!!D, "asked again"); const other = D = { who: "a guest", choices: [] }, c0 = cleared; crowd = true; tick(1); ok(D === other && cleared === c0, "somebody else's question is left alone"); crowd = false; D = null;
+  CBZ.cityPeds = []; tick(1); rp.dead = false; CBZ.cityPeds = [rp]; tick(1);
+  D = null; const hers = () => D && D.who === "Iris Vance"; for (let i = 0; i < 3 && !hers(); i++) { nextDay(); for (let t = 0; t < 60 && !hers(); t++) { if (D && !hers()) D = null; tick(1); } }
+  // (the Chief's own question is answered meanwhile)
+  ok(hers(), "the next day she has a question");
+  CBZ.gov.holds = () => null; tick(1); ok(!hers(), "he is not the President any more: taken back" + (D ? ": " + D.who + ": " + D.line : "")); CBZ.gov.holds = holds0;
+  CBZ.campaignUI = UI0; CBZ.verbs = V0; CBZ.presStorm = undefined; CBZ.cityPeds = [];
+}
+
 // ---- 10. text law ------------------------------------------------------------------------
 const src = readFileSync(path.join(ROOT, "src/city/president_staff.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const strings = (src.match(/"[^"\n]*"/g) || []).join("\n");

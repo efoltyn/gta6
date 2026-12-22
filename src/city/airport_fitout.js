@@ -501,7 +501,7 @@
     for (const s of [-1, 1]) pen.box("frame", 0.16, 2.62, 0.34, s * 1.28, 1.31, 0.06);
     pen.box("frame", 2.72, 0.36, 0.34, 0, 2.8, 0.06);
     signs.put(pen, "GATE " + num, 0, 2.8, 0.235, 2.0, 0, true);
-    pen.box("steel", 2.4, 0.02, 0.4, 0, 0.012, 0.05);                         // the threshold plate
+    pen.box("steel", 2.4, 0.034, 0.4, 0, 0.018, 0.05);                        // the threshold plate (12 mm over the floors that meet under it: level with one, the two tops were one plane)
     for (const s of [-1, 1]) {
       pen.box("frame", 0.3, 0.02, 0.3, s * 0.82, 0.01, 1.4);
       pen.box("steel", 0.12, 0.96, 0.16, s * 0.82, 0.5, 1.4);

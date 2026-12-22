@@ -657,6 +657,11 @@
      ============================================================ */
   let live = null;
   const TAKEDOWN = 0.6;            // contest progress at which a standing cuff becomes a takedown
+  const CARRY = 0.75;              // how much of it he still has when he is on the floor
+  // DOES HE GET YOU DOWN: hands and breath. Alone with a fresh man, seldom; with a
+  // mate, or with a man who has pulled himself out of breath, mostly. In a prison
+  // they have all done it a hundred times. (A certainty before: see stepTake.)
+  function downOdds(backup) { return 0.02 + 0.4 * Math.min(2, backup | 0) + 0.55 * (1 - clamp01(A.wind.get())) + (CBZ.game && CBZ.game.mode === "escape" ? 0.45 : 0); }
   A.TAKEDOWN = TAKEDOWN;
   A.active = function () { return live && !live.done ? live : null; };
   function end(h, outcome, why) {
@@ -744,7 +749,7 @@
     const down = playerDown();
     if (down && Vb.cuffDown) {
       const o = sessOpts(h);
-      o.far = 6;
+      o.far = 6; o.prog0 = h.prog0 || 0;
       o.lift = true;                    // cuffed, he comes up off his knee with a hand on your arm
       o.onOutcome = function (S, k) { if (k === "cuffed") h._tied = true; };
       const S = Vb.cuff(h.officer, pa, o);
@@ -837,9 +842,14 @@
          go of: the officer drives him forward onto his face along the line
          he holds him on, and kneels on him for the rest of it (the ground
          cuff, pinned odds). Once per take; a man who wins it again on the
-         floor is loose. */
+         floor is loose. WHAT HE HAD WON COUNTS: they both go down, and the grip
+         is not a new one. It used to be certain, and to start from nothing, with
+         his breath spent on the first half and a knee in his back: nobody ever
+         got free of a lone officer again, 0 of 30, while one in two tore away
+         with the cuffs on. Now the officer tries it once (downOdds). */
       if (h.phase === "cuffing" && !S.done && !S.ground && !h._tdown && S.cst && S.cst.prog > TAKEDOWN && Vb.knockdown) {
-        h._tdown = true;
+        h._tdown = true; h.prog0 = S.cst.prog * CARRY;
+        if (rnd(S.cst) >= downOdds(S.opts.backupN)) { say(off, "Get down! Get on the ground!"); S.writhe = 1; return; }
         const op = posOf(off);
         let dx = P.pos.x - op.x, dz = P.pos.z - op.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
         S.cancel();

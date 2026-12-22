@@ -439,9 +439,7 @@
     traffic: typeof CBZ.CITY_TRAFFIC === "number" ? CBZ.CITY_TRAFFIC : 84,   // was 66: nine cars per km of road read as a ghost town
     hungerDrain: 0.22,     // hunger lost per second (slow — the real pressure is night/sleep, not starving)
     starveDmg: 2.2,        // hp/s once hunger hits 0
-    tireNight: 0.07,       // tiredness/s gained while up & about at deep night (~15 min of night to get heavy-legged, not one minute)
-    tireRest: 5.0,         // tiredness/s recovered while resting (sleeping)
-    tireExhaustDmg: 1.4,   // hp/s once you're fully exhausted and still awake
+    awakeHours: 24,        // game hours awake from slept (0) to spent (100); heavy legs start at 70 of it (city/hunger.js)
     sprintMul: 3.5,        // x TUNE.walkSpeed = a 7 m/s sprint over the 5 m/s run (physics.js reads THIS in the city; it was dead config and the city sprinted on SURV's)
     staminaMax: 100, staminaDrain: 12, staminaRegen: 18,   // ~8 s sprint from full, refills in ~5.5 s
     // wanted: heat needed to reach each star, and the cop response per star.

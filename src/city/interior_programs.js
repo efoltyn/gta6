@@ -1224,6 +1224,7 @@
     // one the PLAYER opened, by walking into it or with E, is his and stays
     // as he left it: nothing shuts it but a person
     d._byBody = d.open && by === "body";
+    d._who = d._byBody ? who || null : null; d._pw = null;
     const pv = swingPivot(d);
     /* IT SWINGS AWAY FROM WHOEVER OPENS IT. The leaf is solid
        (systems/doorleaf.js): a door hung to swing toward you came round
@@ -1321,6 +1322,13 @@
       }
     });
   }
+  // the slab itself among what hangs on a hinge (its biggest mesh), kept
+  function leafOf(pv) {
+    if (pv._slab && pv._slab.parent === pv) return pv._slab;
+    let big = pv.children[0] || pv, bv = -1;
+    for (const o of pv.children) { const g = o.isMesh && o.geometry; if (!g) continue; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, q = (b.max.x - b.min.x) * (b.max.y - b.min.y); const z = (b.max.z - b.min.z) * (b.max.y - b.min.y); if (Math.max(q, z) > bv) { bv = Math.max(q, z); big = o; } }
+    return (pv._slab = big);
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(34.31, function (dt) {
     if (!doorVerbWired) wireDoorVerb();
     dressTick(dt || 0.016);
@@ -1331,7 +1339,16 @@
       if (isDoorHostDown(d)) { dropDownDoor(d); continue; }
       const pv = d.pivot;
       if (!pv) { SWINGING.splice(i, 1); continue; }
-      const target = d.open ? 1 : 0;
+      let target = d.open ? 1 : 0;
+      // pushed open by a hand: as far as he has come (systems/bodydoors.js push)
+      if (d.open && d._who && CBZ.bodyDoors && CBZ.bodyDoors.push) {
+        const w = d._who, hasDir = d.dirX != null && d.dirZ != null, wp = w.pos || (w.group && w.group.position);
+        const nx = hasDir ? -d.dirZ : (d.runX ? 0 : 1), nz = hasDir ? d.dirX : (d.runX ? 1 : 0);
+        let s = wp ? (wp.x - d.x) * nx + (wp.z - d.z) * nz : -9;
+        if (d._pw !== w) d._pside = s < 0 ? -1 : 1;
+        const lim = CBZ.bodyDoors.push(d, w, s * d._pside, leafOf(pv), d.swingTo, dt || 0.016);
+        if (lim == null) d._who = null; else target = Math.max(d.t, lim);
+      }
       // If a living or dead body is lying across the threshold, hold the door
       // leaf open and keep its collider out so the leaf never clips a corpse.
       if (!d.open && d.pendingShut && bodyInDoorway(d)) {
@@ -1339,11 +1356,11 @@
         pv.rotation.y = d.t * d.swingTo;
         continue;
       }
-      d.t += (target - d.t) * (d.open && d._kick ? Math.min(1, k * (1 + d._kick * 0.3)) : k);
+      d.t += (target - d.t) * (d.open && d._who ? Math.min(1, k * 2.4) : d.open && d._kick ? Math.min(1, k * (1 + d._kick * 0.3)) : k);
       if (Math.abs(d.t - target) < 0.01) { d.t = target; d._kick = 0; }
       pv.rotation.y = d.t * d.swingTo;
       if (!d.open && d.pendingShut && d.t < 0.15 && !bodyInDoorway(d)) shutNow(d);
-      if (d.t === target && !d.pendingShut) SWINGING.splice(i, 1);
+      if (d.t === target && !d.pendingShut && !(d.open && d.t < 1)) SWINGING.splice(i, 1);
     }
   });
 
@@ -4774,7 +4791,7 @@
   }
   const NOCAST = { cast: false };
   const SOLID = { cast: false, solid: true };
-  const OVAL_CAST = { cast: true };
+  const OVAL_CAST = { cast: true }, OVAL_WALL = { cast: true, los: true, inner: true };      // (the wall itself stops a look and a round)
   // how far a drawn structural box stands inside the solid one its finish
   // covers (see stateWall). 3 cm: a face 3.6 cm behind the plaster is
   // separate on any depth buffer at any distance inside a room.
@@ -5081,7 +5098,8 @@
       const sh = { d0: 0, d1: 0, l0: 0, l1: 0, y0: head ? WALL_INSET : 0, y1: 0 };
       if (axis === "d") { sh.d0 = sh.d1 = WALL_INSET; sh.l0 = openA ? WALL_INSET : 0; sh.l1 = openC ? WALL_INSET : 0; }
       else { sh.l0 = sh.l1 = WALL_INSET; sh.d0 = openA ? WALL_INSET : 0; sh.d1 = openC ? WALL_INSET : 0; }
-      const o2 = { cast: true, solid: true, shrink: frameShrink(F, sh) };
+      // (los: a look and a round stop at it too. It held a body and nothing else: guards shot through it, and a man was seen from the next room.)
+      const o2 = { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, sh) };
       if (axis === "d") F.box(at, (a + c) / 2, y0, y1, T, c - a, col, o2);
       else F.box((a + c) / 2, at, y0, y1, c - a, T, col, o2);
       WALL_TALLY.solid++;
@@ -6053,8 +6071,8 @@
         const whole = parts.length === 1 && parts[0][0] === 0 && parts[0][1] === 1;
         if (win && whole) {
           const yb = ov.sill || 0.8, yt = Math.min(H - 0.5, ov.head || 3.1);
-          seg(a, c, 0, yb, wallOff, wallDep, col);
-          seg(a, c, yt, H, wallOff, wallDep, col);
+          seg(a, c, 0, yb, wallOff, wallDep, col, OVAL_WALL);
+          seg(a, c, yt, H, wallOff, wallDep, col, OVAL_WALL);
           // the window unit, on the inner face
           const pa = F.P(a.d, a.l), pc = F.P(c.d, c.l), cc = F.P(dc, lc);
           const vx = pc.x - pa.x, vz = pc.z - pa.z, L = Math.hypot(vx, vz);
@@ -6065,7 +6083,7 @@
           fseg("plaster", a, c, 0, yb, 0.003, 0.006, paint, true);
           fseg("plaster", a, c, yt, H, 0.003, 0.006, paint, true);
         } else {
-          const fm = seg(a, c, 0, H, wallOff, wallDep, col);
+          const fm = seg(a, c, 0, H, wallOff, wallDep, col, OVAL_WALL);
           facets++;
           if (fm) {
             // colliders every half metre along the facet: an ellipse is not a box
@@ -6121,10 +6139,10 @@
         if (!p) continue;
         if (g.dir === "d+" || g.dir === "d-") {
           const a = Math.min(p.d, g.to), z2 = Math.max(p.d, g.to);
-          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, H, z2 - a, T, col, { cast: true, solid: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, H, z2 - a, T + 0.012, paint); }
+          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, H, z2 - a, T, col, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, H, z2 - a, T + 0.012, paint); }
         } else {
           const a = Math.min(p.l, g.to), z2 = Math.max(p.l, g.to);
-          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, H, T, z2 - a, col, { cast: true, solid: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, H, T + 0.012, z2 - a, paint); }
+          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, H, T, z2 - a, col, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, H, T + 0.012, z2 - a, paint); }
         }
       }
       // an arch head over the gap in the curve
