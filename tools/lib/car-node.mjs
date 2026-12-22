@@ -47,6 +47,8 @@ export function carWorld(o = {}) {
   return {
     CBZ, THREE, ctx, models, load,
     tick(dt, n = 1) { for (let i = 0; i < n; i++) for (const u of ups) if (u[0] > 37.8 && u[0] < 37.95) u[1](dt); },
+    // run one updater by its order (38: vehicles.js's smoke and fire)
+    update(order, dt, n = 1) { for (let i = 0; i < n; i++) for (const u of ups) if (u[0] === order) u[1](dt); },
     make(q, x = 0, z = 0) {
       let grp;
       const inf = CBZ.cityInferCarStyle;

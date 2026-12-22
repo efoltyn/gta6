@@ -19,12 +19,15 @@
 
    NOTHING IS BUILT FOR A CLOSED CAR. No mesh, no geometry, no per-frame work:
    the first time a hood opens near the camera this file cuts and builds.
-   An open bay is 3 draws (inner wings, metal, dark parts), its lid 2 or 3.
+   An open bay is 3 draws (inner wings, metal, dark parts), its lid 2 to 4,
+   never more than 6 together.
    Bays are cached per body, engine and state, and copied only to be dented.
 
    THE ONE NUMBER is car.engineHp (vehicles.js: 100 whole, 45 smokes, 15 can
    burn, 0 dead; an armoured state car starts higher). What is seen under the
-   hood is read off it (STAGES below). Everybody reads it through here:
+   hood is read off it: stage 0 clean, 1 below 85 the radiator is split (green
+   coolant, steam, a pool), 2 at 60 and below oil over everything, belt off,
+   3 at 15 and below, or burning, or burnt: soot. Everybody reads it through:
      CBZ.carEngine(car) -> { hp: 0..100, stage: 0..3, kind, ev, rear, runs,
                              leak, at: {x,y,z} world point of the engine }
    OPENING ONE (a shop, a mechanic):
@@ -858,7 +861,7 @@
     if (b) { bays.delete(key); bays.set(key, b); return b; }
     b = buildBay(F, kind, st); b.key = key; b.uses = 0;
     bays.set(key, b);
-    if (bays.size > BAY_CACHE) for (const q of bays) { if (bays.size <= BAY_CACHE) break; if (q[1].uses <= 0 && q[1] !== b) { for (const c in q[1].geos) q[1].geos[c].dispose(); bays.delete(q[0]); } }
+    if (bays.size > BAY_CACHE) for (const q of bays) { if (bays.size <= BAY_CACHE) break; if (q[1].uses <= 0 && q[1] !== b) { for (const c in q[1].geos) { if (CBZ.carLodForget) CBZ.carLodForget(q[1].geos[c]); q[1].geos[c].dispose(); } bays.delete(q[0]); } }
     return b;
   }
   function underOf(F) { let u = unders.get(F.key); if (u === undefined) unders.set(F.key, u = buildUnder(F)); return u; }
@@ -945,7 +948,11 @@
        shared corners, standing 3 cm or more proud. Each goes whole with the
        side its middle is on; only what lies flat on the skin is cut.        */
     const own = new Int32Array(near.length), part = new Uint8Array(near.length);                    // part: 1 the lid's, 2 the body's, whole
-    const proud = (x, y, z) => z > zMin - 0.04 && z < zMax + 0.04 && Math.abs(x) < q.cutX(z) + 0.3 && y > q.top(x, z) + 0.03;
+    // (4 cm past the free edge counts, where a wing overhangs; never past the hinge, where the screen begins to rise)
+    const p0 = zMin + (F.dir > 0 ? 0.03 : -0.04), p1 = zMax + (F.dir > 0 ? 0.04 : -0.03);
+    // (and a wing is wider than its cover; ahead, what stands beside the hood is the fender over the wheel)
+    const side = F.dir > 0 ? 0.04 : 0.3;
+    const proud = (x, y, z) => z > p0 && z < p1 && Math.abs(x) < q.cutX(z) + side && y > q.top(x, z) + 0.03;
     if (!F.box && NP.some((P) => proud(P[0], P[1], P[2]) || proud(P[3], P[4], P[5]) || proud(P[6], P[7], P[8]))) {
       const root = (i) => { while (own[i] !== i) i = own[i] = own[own[i]]; return i; }, at = new Map();
       for (let i = 0; i < near.length; i++) own[i] = i;
@@ -1251,6 +1258,8 @@
   // opens too, and goes back to how the crash left it at 0.
   CBZ.carHoodPose = function (car, t, end) {
     end = end || "front"; t = clamp(+t || 0, 0, 1);
+    // a parked car nobody has driven opens like any other: asleep, instanced or not even built yet
+    if (t > 0.001 && car && (car._proxy || car._sleep || car._deferred) && CBZ.cityWakeCar) CBZ.cityWakeCar(car);
     let H = get(car, end);
     const D = CBZ.carDents;                                // crashdeform.js: the body may be a dented copy of its own
     if (t <= 0.001) { if (!H) return !!CBZ.carHoodSpec(car, end); H.hold = null; if (!H.crash && !H.gone) { closeHood(car, end); if (D) D.closed(car, H); } return true; }

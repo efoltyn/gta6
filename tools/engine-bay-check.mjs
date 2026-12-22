@@ -133,7 +133,8 @@ function look(q) {
     const A = (list) => list.reduce((s, T) => s + (isSkin(T.o) ? area(T) : 0), 0), a0 = A(whole), a1 = A(shut);
     ok(Math.abs(a0 - a1) < a0 * 0.004, tag, "metal went missing in the cut (" + a0.toFixed(3) + " m2 before, " + a1.toFixed(3) + " after)");
     const la = A(lid.filter((T) => T.o.name === "hood_skin")); lidArea[end] = la;
-    ok(la > sp.halfX * Fe.len * 1.2, tag, "the lid is not the hood: " + la.toFixed(2) + " m2 of paint");
+    let hw = 0; for (let i = 0; i <= 8; i++) hw = Math.max(hw, Fe.cutX(Fe.zMin + Fe.len * i / 8));
+    ok(la > sp.halfX * Fe.len * 1.2 && (Fe.box || la < hw * 2 * Fe.len * 1.12 + (end === "rear" ? 1.1 : 0)), tag, "the lid is not the hood: " + la.toFixed(2) + " m2 of paint for a hole of " + (hw * 2 * Fe.len).toFixed(2));
     ok(under.length > 40, tag, "the lid has no inside");
     // thickness: from the skin straight down to the inside
     { const x = Fe.box ? 0.02 : sp.halfX * 0.22, z = (sp.z0 + sp.z1) / 2 + 0.013, skin = lid.filter((T) => T.o.name === "hood_skin"), s = ray([x, 4, z], [0, -1, 0], skin), u = ray([x, 4, z], [0, -1, 0], under); ok(s && u && u.t - s.t > 0.009 && u.t - s.t < 0.3, tag, "the lid has no thickness (" + (s && u ? ((u.t - s.t) * 1000).toFixed(0) + " mm" : "no hit") + ")"); }
@@ -201,6 +202,40 @@ function look(q) {
 function Fe0(F) { return { s: F.dir }; }
 
 for (const q of W.models) { if (only && !q.name.toLowerCase().includes(only.toLowerCase())) continue; let r; try { r = look(q); } catch (e) { fails.push(q.name + ": threw " + String(e && e.message).slice(0, 160) + " " + String(e && e.stack).split("\n").filter((l) => /^ {4}at/.test(l)).slice(0, 3).join(" ").slice(0, 300)); r = q.name + " THREW"; } console.log(r); }
+
+// ---- things happen in any order: opened by hand on a dented car, hit while it is up, shut, resprayed, burnt, evicted
+if (EB && (!only || /order/.test(only))) {
+  const who = "order", q = W.models.find((m) => m.name === "Bison Rampart"), nan = (g) => { let bad = 0; g.traverse((o) => { if (o.isMesh) { const p = o.geometry.attributes.position.array; for (let i = 0; i < p.length; i++) if (!isFinite(p[i])) { bad++; break; } } }); return bad; };
+  const paintArea = (car) => trisOf(W, car.group, car.group, loose).reduce((t, T) => t + (isSkin(T.o) ? area(T) : 0), 0);
+  { const car = W.make(q), a0 = paintArea(car), first = []; car.group.traverse((o) => { if (o.isMesh) first.push([o, o.geometry]); });
+    W.crash(car, 8, -1); const dented = paintArea(car);                                            // a dented tail, then the hood by hand
+    ok(CBZ.carHoodPose(car, 1) && CBZ.carHoodState(car) === "open", who, "a car with a dented tail does not open its hood");
+    CBZ.cityCarImpact(car, { x: 0.95, y: 0.8, z: 0.7 }, { x: -1, y: 0, z: 0 }, 9); W.tick(1 / 60, 5);   // struck in the wing while it is up
+    ok(nan(car.group) === 0, who, "a hit with the hood up left broken corners");
+    ok(CBZ.carHoodPose(car, 0) && !EB.get(car, "front"), who, "it does not shut again"); W.tick(1 / 60, 5);
+    const back = paintArea(car); ok(Math.abs(back - dented) < a0 * 0.02 && nan(car.group) === 0, who, "shutting it lost metal or dents (" + dented.toFixed(2) + " -> " + back.toFixed(2) + ")");
+    W.crash(car, 14); W.tick(1 / 60, 120); ok(CBZ.carHoodState(car) === "up" && nan(car.group) === 0, who, "then a wall: " + CBZ.carHoodState(car));
+    // resprayed with the hood up: the wings and the lid's inside follow
+    const H = EB.get(car, "front"), was = H.bay.T.mesh.material; CBZ.cityRecolorCarBody(car.group.userData.carVisual, 0x1144cc); W.tick(1 / 60, 2); ok(H.bay.T.mesh.material !== was, who, "a respray leaves the old colour under the hood");
+    // held open at a shop, let go: back to where the crash left it
+    CBZ.carHoodPose(car, 0.5); W.tick(1 / 60, 60); const held = H.ang; CBZ.carHoodPose(car, 0); W.tick(1 / 60, 200); ok(Math.abs(held - H.F.open * 0.5) < 1e-6 && CBZ.carHoodState(car) === "up" && H.ang > H.F.open * 0.8, who, "a crashed hood held by hand and let go stands at " + H.ang.toFixed(2));
+    CBZ.cityCarImpactReset(car); ok(first.every((b) => b[0].geometry === b[1]), who, "a repair does not give back the first metal"); W.scrap(car); }
+  { const car = W.make(q); thrown.length = 0; car.dead = true; car._husk = true; CBZ.cityCarBurnOut(car); W.tick(1 / 60, 5); const H = EB.get(car, "front"); ok(CBZ.carHoodState(car) === "gone" && H && H.stage === 3 && thrown.length === 1, who, "a burnt-out car: hood " + CBZ.carHoodState(car) + ", bay stage " + (H && H.stage)); W.scrap(car); }
+  { const car = W.make(W.models.find((m) => m.name === "Falcone Rondine")); thrown.length = 0; car._husk = car.dead = true; CBZ.cityCarBurnOut(car); W.tick(1 / 60, 5); ok(CBZ.carHoodState(car, "rear") === "gone" && CBZ.carHoodState(car, "front") === "shut", who, "a burnt mid-engined car loses the wrong lid"); W.scrap(car); }
+  { // far away nothing is cut; walk up to it and it is
+    const car = W.make(q, 0, -400); CBZ.camera.position.set(0, 1.7, 6); W.crash(car, 14); W.tick(1 / 60, 30); let n = 0; car.group.traverse((o) => { if (o.userData.engineBay) n++; }); ok(n === 0, who, "a hood was cut 400 m from the camera");
+    CBZ.camera.position.set(0, 1.7, -390); W.tick(1 / 60, 60); ok(CBZ.carHoodState(car) === "up", who, "and is still shut when you get there"); CBZ.camera.position.set(0, 1.7, 6); W.scrap(car); }
+  { // a split radiator: steam near the nose, a green pool under a standing car, none for a whole one
+    const car = W.make(q); let puffs = 0, high = 0; EB.poolsReset(); /* the pools other cars left stay on the road */ CBZ.cityCrashSmoke = (x, y, z, o) => { puffs++; if (o.shade < 0.7) high++; }; W.crash(car, 14); car.engineHp = 90; W.tick(1 / 60, 240); ok(puffs === 0, who, "a whole radiator steams"); car.engineHp = 60; W.tick(1 / 60, 600); ok(puffs > 10 && high === 0 && EB.audit().pools === 1, who, "at 60 it does not steam (" + puffs + " puffs) or leaves " + EB.audit().pools + " pools"); W.scrap(car); }
+  { const cars = []; for (let i = 0; i < 34; i++) { const c = W.make(q, i * 4 - 60, 0); cars.push(c); W.crash(c, 14); W.tick(1 / 60, 2); } W.tick(1 / 60, 90); let n = 0; for (const c of cars) if (EB.get(c, "front")) n++; ok(n <= 28 && !EB.failed, who, n + " open hoods after 34 crashes" + (EB.failed ? ", and " + EB.failed : "")); ok(EB.audit().bays <= 12, who, EB.audit().bays + " bays kept"); cars.forEach((c) => W.scrap(c)); }
+  { // a car set down for sale, never driven, never hurt, asleep: its hood opens; and what smokes is the engine, wherever it is
+    CBZ.city = { arena: { root: CBZ.scene } }; CBZ.vehicleModeOn = () => true; CBZ.vehicleInWorld = () => true; CBZ.cityCars.length = 0;
+    const car = CBZ.cityAddParkedCar(30, 0, 0.7, { modelName: "Kotori Pip" }); ok(!!car, who, "no parked car to try"); if (car) { car._sleep = true; car.group.visible = false; ok(CBZ.carHoodPose(car, 1) && CBZ.carHoodState(car) === "open" && car.group.visible, who, "a parked car that was never driven does not open its hood"); CBZ.scene.remove(car.group); CBZ.cityCars.length = 0; }
+    for (const [name, lo, hi] of [["Falcone Rondine", -2.3, -0.5], ["Bison Vista", 1.0, 2.6], ["semi", 4.6, 7.2]]) {
+      const c = W.make(W.models.find((m) => m.name === name)), had = new Set(CBZ.scene.children); c.engineHp = 30; CBZ.camera.position.set(3, 1.7, 5); W.update(38, 1 / 30, 40);
+      const z = CBZ.scene.children.filter((o) => o.isSprite && !had.has(o)).map((o) => o.position.z); ok(z.length > 3 && z.every((v) => v > lo && v < hi), who, "a " + name + " smokes at z " + z.slice(0, 5).map((v) => v.toFixed(1)).join(", ") + ", not from its engine"); CBZ.scene.children.filter((o) => o.isSprite).forEach((o) => CBZ.scene.remove(o)); W.scrap(c); } }
+  console.log("order: opened by hand, hit, shut, resprayed, burnt, evicted");
+}
 
 // ---- the phone's bays, and a street of shut hoods
 if (WP.CBZ.engineBay) {
