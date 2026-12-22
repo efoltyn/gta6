@@ -138,9 +138,9 @@
     if (c && rng() < 0.6) return { kind: "car", car: c, x: c.pos.x, z: c.pos.z };
     const m = motelFor(p.x, p.z);
     if (m && !run.hid && rng() < 0.75) return { kind: "motel", lot: m.lot, room: m.room, x: m.room.walk.x, z: m.room.walk.z };
-    const q = roadOut(run);
-    return { kind: "road", x: q.x, z: q.z };
+    return away(run);
   }
+  function away(run) { const q = roadOut(run); return { kind: "road", x: q.x, z: q.z }; }
 
   /* ---- moving him: city/errand.js walks him; a runner's gait is "flee" ------- */
   function hold(p) { E().hold(p); p.surrender = false; }
@@ -164,10 +164,19 @@
   /* ---- the call ------------------------------------------------------------- */
   function looks(p) { return p.gender === "f" || p.female ? "a woman" : "a man"; }
   function where(run) { return "heading " + compass(run.plan.x - run.ped.pos.x, run.plan.z - run.ped.pos.z) + (run.plan.kind === "car" ? " to a car" : run.car ? " in a car" : " on foot"); }
-  function mark(run, exact) {
+  /* THE PIN IS PUT DOWN ONCE AND MOVED. Setting a waypoint says so on the
+     screen and lays a route; doing that every second he ran flashed "Waypoint
+     set" the whole way down the street. After the first it is only slid along,
+     and if you have put a pin of your own down since, that one is left alone. */
+  function mark(run, exact, fresh) {
     const F = CBZ.fullMap; if (!F || !F.setWaypoint || !run.mine) return;
-    run.pin = { x: exact ? run.ped.pos.x : run.last.x, z: exact ? run.ped.pos.z : run.last.z };
-    try { F.setWaypoint(run.pin.x, run.pin.z, exact ? "Thief" : "Thief, last seen", { exact: true, quiet: true }); } catch (e) {}
+    const at = exact ? run.ped.pos : run.last, now = F.waypoint ? F.waypoint("city") : null;
+    if (run.pin && !fresh) {
+      if (now !== run.pin) return;
+      run.pin.x = at.x; run.pin.z = at.z; run.pin.label = exact ? "Thief" : "Thief, last seen";
+      return;
+    }
+    try { run.pin = F.setWaypoint(at.x, at.z, exact ? "Thief" : "Thief, last seen", { exact: true }) || { x: at.x, z: at.z }; } catch (e) {}
   }
   function call(run) {
     if (!run.mine || !CBZ.city || !CBZ.city.note) return;
@@ -227,7 +236,7 @@
     if (how === "gone" && p) { p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; }      // spent, stashed, over the county line
     if (run.gang && how === "home") { run.gang.treasury = Math.min(8000, (run.gang.treasury || 0) + run.loot); p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; }
     if (run.loot > 0 && CBZ.cityRacketChaseOver) { try { CBZ.cityRacketChaseOver(run.lot, how, run.loot, p, run.entry); } catch (e) {} }
-    if (run.mine && (how === "gone" || how === "home") && CBZ.fullMap && CBZ.fullMap.clearWaypoint && run.pin) { try { CBZ.fullMap.clearWaypoint("city"); } catch (e) {} }
+    if (run.mine && (how === "gone" || how === "home") && CBZ.fullMap && CBZ.fullMap.clearWaypoint && run.pin && (!CBZ.fullMap.waypoint || CBZ.fullMap.waypoint("city") === run.pin)) { try { CBZ.fullMap.clearWaypoint("city"); } catch (e) {} }
   }
   // the money has come off him, and you are the one standing there
   function yours(run) {
@@ -237,8 +246,6 @@
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(run.way.out.x, run.way.out.z, shopName(run.lot), { exact: true }); } catch (e) {} }
     end(run, "caught");
   }
-  // is the take still on him?
-  function onHim(run) { return Math.min(run.loot, Math.max(0, (run.ped.cash | 0) - 0)) > 0; }
 
   /* ---- the car ------------------------------------------------------------------ */
   function takeCar(run, c) {
@@ -301,7 +308,7 @@
     const d = dist(run), sees = seesYou(run);
     if (run.loot > 0) {
       if (d < 45 && (sees || d < 16)) { run.last.x = p.pos.x; run.last.z = p.pos.z; run.lostT = 0; run.seenT += dt; if (run.mine && !(run.pinT > run.all)) { run.pinT = run.all + 1.2; mark(run, true); } }
-      else run.lostT += dt;
+      else { run.lostT += dt; if (run.mine && run.lostT > 3 && run.pin && run.pin.label === "Thief") mark(run, false); }
       // out of reach and out of sight for long enough: he has got away
       if (d > T.LOSE_R && run.lostT > T.LOSE_T && run.phase !== "hide" && run.phase !== "corner") return end(run, run.plan && run.plan.kind === "home" ? "home" : "gone");
     }
@@ -352,7 +359,7 @@
       if (pl.kind === "car" && left < 3.2) { if (!takeCar(run, pl.car)) run.plan = plan(run); return; }
       if (pl.kind === "motel" && left < 1.6) {
         // nobody goes to ground with you watching him do it
-        if (sees && d < 22) { run.hid = true; run.plan = { kind: "road", x: roadOut(run).x, z: roadOut(run).z }; return; }
+        if (sees && d < 22) { run.hid = true; run.plan = away(run); return; }
         run.room = pl.room; run.roomLot = pl.lot; run.phase = "hide"; run.t = 0; run.leg = 0; run.hideFor = span(T.HIDE_T);
         if (CBZ.cityMotelHold) CBZ.cityMotelHold(pl.lot, pl.room.label, p);
         return;
@@ -360,9 +367,8 @@
       if (pl.kind === "home" && left < 6) return end(run, "home");
       if (pl.kind === "road" && left < 8) { run.plan = plan(run); if (run.plan.kind === "road" && run.lostT > 6) return end(run, "gone"); }
       // stopped dead: by a wall he cannot get round, or by you
-      run.moved = (run.moved || 0) + (p.speed > 0.6 ? dt : 0);
       run.stuck = p.speed > 0.6 ? 0 : (run.stuck || 0) + dt;
-      if (run.stuck > 2.5) { run.stuck = 0; run.tries = (run.tries | 0) + 1; run.plan = { kind: "road", x: roadOut(run).x, z: roadOut(run).z }; if (d < 14 || run.tries > 4) return corner(run); }
+      if (run.stuck > 2.5) { run.stuck = 0; run.tries = (run.tries | 0) + 1; run.plan = away(run); if (d < 14 || run.tries > 4) return corner(run); }
       if (d < T.CORNER_R && run.breath < 1.5 && you && !you.driving) return corner(run);
       return;
     }
@@ -459,7 +465,7 @@
       if (kind !== "motel") return;
       const r = near(lot);
       if (r) add("motel-seen", "Anybody just come in?", function (vv) {
-        r.last.x = r.ped.pos.x; r.last.z = r.ped.pos.z; mark(r, true);
+        r.last.x = r.ped.pos.x; r.last.z = r.ped.pos.z; mark(r, true, true);
         say(vv, "Paid cash, wouldn't look at me. Room " + r.room.label + ".", 3.4);
       });
     });

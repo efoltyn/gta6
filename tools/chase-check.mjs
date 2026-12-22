@@ -44,7 +44,7 @@ function world(o = {}) {
     onUpdate: (k, fn) => ups.push([k, fn]), onAlways() {}, dayTime: () => day, hourSeconds: () => 120, PACE_DAY_SECONDS: 150, citySunHour: () => (day * 24 + 6) % 24, worldDay: () => pace,
     city: { arena: { shopLots: [], lots: [], root: {} }, note: (t, s, q) => notes.push({ t, from: q && q.from }), big() {}, addCash: (n) => { g.cash += n; }, addRespect: (n) => { g.respect += n; } },
     citySay: (p, t) => says.push(t), interactions: new Proxy({ register: (k, v) => verbs.push(v), REACH: 5 }, { get: (t, k) => (k in t ? t[k] : () => {}) }),
-    fullMap: { setWaypoint: (x, z, l) => pins.push({ x, z, l }), clearWaypoint() {} }, cityFleeFrom() {}, sfx() {},
+    fullMap: { at: null, setWaypoint(x, z, label) { this.at = { x, z, label }; pins.push({ x, z, l: label }); return this.at; }, waypoint() { return this.at; }, clearWaypoint() { this.at = null; } }, cityFleeFrom() {}, sfx() {},
     citySurrender: (p, q) => { p.surrender = true; p.surrenderT = q.hold; if (q.disarm) p.armed = false; return true; }, clearLineOfFire: () => !o.blind,
     cityUnitDoors: { setOpen: (d, v) => { d.open = v; } }, cityMotels: () => C._motels || [] };
   C.city.playerActor = { isPlayer: true, pos: C.player.pos };
@@ -116,6 +116,11 @@ function motel(W, label) {
   ok(thief.cash === purse + got && r.owed === 0, "take: it is on his body");
   ok(W.notes.some((n) => /took \$/.test(n.t) && /heading/i.test(n.t) && /yours/.test(n.t) && /food/.test(n.from)), "call: who, how much and which way", (last(W.notes) || {}).t);
   ok(W.pins.length && Math.hypot(W.pins[0].x - thief.pos.x, W.pins[0].z - thief.pos.z) < 6, "call: the map is marked where he is");
+  // the pin follows him, and is put down once
+  W.at(thief.pos.x + 6, thief.pos.z + 6); W.run(6, () => { W.at(thief.pos.x + 9, thief.pos.z + 9); });
+  ok(W.pins.length === 1 && Math.hypot(C.fullMap.at.x - thief.pos.x, C.fullMap.at.z - thief.pos.z) < 9, "call: one pin, and it keeps up with him", W.pins.length + " set, " + Math.hypot(C.fullMap.at.x - thief.pos.x, C.fullMap.at.z - thief.pos.z).toFixed(1) + " m behind");
+  const own = C.fullMap.setWaypoint(500, 500, "Home"); W.run(3, () => { W.at(thief.pos.x + 9, thief.pos.z + 9); });
+  ok(C.fullMap.at === own && own.x === 500, "call: a pin of your own is left alone");
   // stay on him until he has no wind left
   W.run(120, () => { W.at(thief.pos.x + 1, thief.pos.z + 1); return run.phase !== "corner"; });
   ok(run.phase === "corner", "caught: run down, he stops", run.phase);
