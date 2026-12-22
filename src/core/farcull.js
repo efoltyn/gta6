@@ -474,7 +474,7 @@
     if (mode === "escape") return CBZ.prisonRoot || null;
     return null;
   }
-  CBZ.onAlways(3.6, function () {
+  function sweep() {
     // WALL-CLOCK pacing, not game-dt: dt is clamped to 0.05s/frame, so on a
     // low-fps machine (the exact machines the cull radius exists FOR) a
     // dt-accumulated "4Hz" sweep degraded to once per several wall-seconds
@@ -597,7 +597,12 @@
       }
       judge(o, b, P, covers, RV, RB);
     }
-  });
+  }
+  CBZ.onAlways(3.6, sweep);
+  /* (from the menu, round where he will stand, after all the others there: what is past
+     the fog is neither linked nor drawn beforehand. Primed again in play: he may begin
+     elsewhere, and what is measured is measured.) */
+  CBZ.farcullAtStart = function () { lastSweepAt = 0; sweep(); primedRoot = null; };
   function mergedCovered(o, covers) {
     if (!covers) return false;
     const ud = o.userData;

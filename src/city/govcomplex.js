@@ -8072,7 +8072,7 @@
         const _gz = (_pGov && _pGov.pos && (_pGov.pos.x || _pGov.pos.z)) ? _pGov.pos.z : (_sGov ? _sGov.z : 0);
         const _govFar = CBZ.deviceClass === "phone" && !site.job &&
           Math.hypot(Math.max(site.rect.minX - _gx, 0, _gx - site.rect.maxX), Math.max(site.rect.minZ - _gz, 0, _gz - site.rect.maxZ)) > 75;
-        if (_govFar) site._pendingDress = function () { runDress(dressParts(site), def.id); };
+        if (_govFar) site._pendingDress = function () { return dressParts(site); };
         else Q = dressParts(site);
         };
         // a few milliseconds of the inside (at least one floor) a part
@@ -8163,11 +8163,20 @@
      driven by power.js.
      ==================================================================== */
   let acc = 0;
+  // the insides that waited for him (a phone), a floor at a time while he walks the last
+  // sixty metres: a whole house was dressed in the one step in which he came near
+  const dressing = [];
+  function dressOn() {
+    const s = dressing[0], b = s.lot && s.lot.building;
+    if (b && CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) { dressing.shift(); return; }
+    if (runDress(s._dressQ, s.id, 4)) { dressing.shift(); s._dressQ = null; if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+  }
   if (CBZ.onUpdate) {
     CBZ.onThirdDriving(38.74, function (dt) {
       if (!on() || !SITES.length) return;
       const g = CBZ.game || window.g;
       if (g && g.mode !== "city") return;
+      if (dressing.length) dressOn();
       acc += dt || 0;
       if (acc < 1.2) return;
       acc = 0;
@@ -8203,8 +8212,7 @@
             if (dpx * dpx + dpz * dpz < 65 * 65) {
               const fn = s._pendingDress;
               s._pendingDress = null;
-              fn();
-              if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+              s._dressQ = fn(); dressing.push(s);
             }
           }
         }

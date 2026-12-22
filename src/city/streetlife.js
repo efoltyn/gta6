@@ -974,6 +974,7 @@
   }
   // (the crowd's bodies and how they move, made once for the first who walks by: config.js CBZ.beforePlay)
   if (CBZ.beforePlay) CBZ.beforePlay(function () { if (CBZ.game && CBZ.game.mode === "city" && CBZ.city && CBZ.city.arena) clips(); });
+  if (CBZ.beforePlay) CBZ.beforePlay(function () { const C = CBZ.crowdGPU; if (CL && C && C.atlas) C.atlas(); });
   // standing clips: 0 idle, 1 talk, 2 phone, 3 smoke, 4 sit
   const STAND_CLIP = ["idle", "talk", "phone", "smoke", "sit"];
   /* ..and whoever is not doing any of that stands his own way (entities/poses.js
