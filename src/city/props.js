@@ -1370,14 +1370,16 @@
   // per mesh, so the iron comes off its bolts in one piece.
   function wholeSource(T) {
     T.updateWorldMatrix(true, true);
-    const P = [], N = [], mats = [], spans = [];
-    let v = 0;
+    const P = [], N = [], K = [], U = [], mats = [], spans = [];
+    let v = 0, tint = false, pic = false;
     T.traverse(function (m) {
       if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       g.applyMatrix4(m.matrixWorld);
       const pa = g.attributes.position.array, na = g.attributes.normal ? g.attributes.normal.array : null;
-      const n = g.attributes.position.count;
+      const n = g.attributes.position.count, ca = g.attributes.color, ua = g.attributes.uv;
+      // (street hardware is a white material: its grey is in the vertices. A post that fell without them fell white)
+      if (ca) tint = true; if (ua) pic = true; for (let i = 0; i < n; i++) { K.push(ca ? ca.getX(i) : 1, ca ? ca.getY(i) : 1, ca ? ca.getZ(i) : 1); U.push(ua ? ua.getX(i) : 0, ua ? ua.getY(i) : 0); }
       for (let i = 0; i < n * 3; i++) { P.push(pa[i]); N.push(na ? na[i] : (i % 3 === 1 ? 1 : 0)); }
       spans.push([v, n, mats.length]);
       mats.push(Array.isArray(m.material) ? m.material[0] : m.material);
@@ -1388,6 +1390,7 @@
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    if (tint) geo.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); if (pic) geo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
     for (const sp of spans) geo.addGroup(sp[0], sp[1], sp[2]);
     return { geometry: geo, matrixWorld: new THREE.Matrix4(), material: mats };
   }

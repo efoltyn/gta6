@@ -21,6 +21,13 @@
        transfer through the CG height), a friction budget mu*Fz, and a
        slip-angle tyre curve that rises to a peak and falls to a sliding
        value — so grip is real, sliding is real, and recovery is real;
+     - THE WEIGHT GOES OUT IN A BEND: how far is the car's own height over its
+       own half track, when is its own springs (S.lt, second order: it swings
+       past and comes back, so the second half of a swerve is the hard one).
+       A tyre pressed twice as hard does not hold twice as much, so an axle
+       with its weight on one side holds less: the front more so in a car that
+       pushes wide. All of it out (|lt| = 1) and the inner wheels are in the
+       air: vehicles.js hands the car to the rollover (crashphys.js rolling);
      - FRICTION CIRCLE: drive/brake force on an axle spends the same budget
        its cornering force needs, so power oversteers a RWD car, braking in
        a corner washes the nose out, and a spinning tyre holds a drift;
@@ -40,13 +47,15 @@
   // ---- TUNING — one line of why each ------------------------------------
   const SUBSTEP = 1 / 120;          // tyre forces are stiff; 120 Hz explicit steps stay stable even when a frame is 0.2 s
   const MAX_SUBSTEPS = 12;          // a 0.1 s hitch still integrates; a longer one is clamped rather than exploding
-  const MU_BASE = 0.56, MU_SLOPE = 0.05; // carDynamics' arcade grip (≈2.5..11) -> peak friction 0.69 g (semi) .. 1.11 g (super): street tyres, not ice
-  const FRONT_BIAS = 0.87;          // front axle ~10% weaker than the rear: road cars leave the factory understeering, so a lift never spins them
+  const MU_BASE = 0.60, MU_SLOPE = 0.052; // carDynamics' arcade grip (≈2.5..11) -> peak friction with the weight even, 0.75 g (semi) .. 1.17 g (super): street tyres, not ice
+  const FRONT_BIAS = 0.93;          // front axle a little weaker than the rear even with its weight level: road cars leave the factory understeering, so a lift never spins them
+  const HEAVY_MU = 0.84;            // a truck's tyre is made to last: a sixth less grip than a car's
+  const RSC_LT = 0.80;              // stability control takes lock out of your hands from here on, before the inner wheels lift (a truck has had to have it since 2017)
+  const LOAD_SENS = 0.24;           // grip an axle has lost when all its weight stands on one tyre (a truck's harder tyres: half)
   const REAR_DRIFT_K = 0.12;        // rear grip lost per unit of FEEL 'drift' above 1: loose-tailed classes, still stable on a lift
-  const UNDER_K = 0.28;             // extra front weakness per unit of soft 'roll' above a sedan: tall and heavy pushes wide
   const SLIDE_RATIO = 0.80;         // sliding friction / peak: a lit tyre keeps 80%, so drifts hold and spins are catchable
   const SPIN_KEEP = 0.88;          // a spinning drive tyre still pushes at 88% of peak (real tyres: ~0.8-0.9 at full slip)
-  const MU_LONG = 1.12;             // tyres grip ~10% harder in line than sideways (longitudinal vs lateral peak)
+  const MU_LONG = 1.02;             // tyres grip a shade harder in line than sideways; what road tests measure as a stop leaves no more than this
   const SLIDE_SPAN = 1.6;           // slip past the peak (in peak units) over which grip falls to the sliding value
   const V_EPS = 3.0;                // m/s floor in the slip-angle denominator: no parking-lot singularity
   const KIN_V0 = 1.0, KIN_V1 = 4.0; // below V0 the car turns on pure wheelbase geometry, above V1 purely on its tyres
@@ -57,7 +66,12 @@
   const SHIFT_CUT = 0.14;           // s of torque cut on an upshift — the dip you feel in your back and hear in the note
   const BRAKE_K = 0.34;             // arcade brake (15..38) -> demand m/s^2: tyre-limited for cars, brake-limited for trucks
   const BRAKE_BIAS = 0.66;          // front share of brake force, as on every road car
-  const ABS_STEER = 0.40;           // ABS keeps at least this share of cornering grip under full braking
+  const BRAKE_BITE = 0.09;          // s for the pedal to become force (a truck's brakes work with air: AIR_BITE)
+  const AIR_BITE = 0.42;
+  const LOCK_T = 0.38;              // s of standing on it before the front wheels of a car without ABS stop turning: time to feel it and let go
+  const ABS_STEER = 0.40;           // ABS keeps at least this share of cornering grip under full braking,
+  const ABS_TURN = 0.34;            // and as you turn the wheel gives this much more of it, out of the braking: you can go round what you brake for
+  const ABS_HOLD = 0.94;            // it works a little under the peak
   const HB_SLIDE = 0.72;            // a locked rear slides at this share of its peak
   const ROLL_RES = 0.16;            // m/s^2 rolling resistance
   const ENGINE_BRAKE = 0.75;        // m/s^2 of engine braking off-throttle at the redline (scales with rpm)
@@ -129,23 +143,29 @@
   // wf = front weight fraction; drive = front share of drive torque
   // (1 FWD, 0 RWD, between = AWD split). Class = playercars FEEL class for the
   // driven car, else vehicles.js's bodyKind.
+  // rs = the front springs' share of holding the body up in a bend (what makes a
+  // car push wide or turn in), iz = how unwilling it is to start turning (weight
+  // at its ends), h/t = height of its middle and track, m, when nobody says
+  // (vehicles.js does: crashphys.js BODY, plus what stands on its roof). noAbs:
+  // stand on the brake and the front wheels lock: it goes straight on, whatever
+  // the steering wheel says, and takes longer to stop. Let go and it steers.
   const CLASS = {
-    super:    { wf: 0.43, drive: 0.30 },   // mid-engine, rear-biased AWD
-    sports:   { wf: 0.46, drive: 0.15 },
-    coupe:    { wf: 0.48, drive: 0.15 },
-    muscle:   { wf: 0.53, drive: 0.0 },    // nose-heavy V8, all the torque at the back: the tail steps out
-    lowrider: { wf: 0.55, drive: 0.0 },
-    sedan:    { wf: 0.58, drive: 0.55 },
-    compact:  { wf: 0.62, drive: 1.0 },    // FWD hatch: pushes wide, never power-oversteers
-    hatch:    { wf: 0.62, drive: 1.0 },
-    suv:      { wf: 0.54, drive: 0.45 },
-    pickup:   { wf: 0.57, drive: 0.0 },
-    van:      { wf: 0.55, drive: 0.0 },
-    semi:     { wf: 0.45, drive: 0.0 },
-    truck:    { wf: 0.42, drive: 0.0 },    // rigid heavy (pumper, armoured truck): the pump/tank/plate sit over the rear axle
-    motorcycle: { wf: 0.48, drive: 0.0 },
+    super:    { wf: 0.43, drive: 0.30, rs: 0.50, iz: 0.86, h: 0.44, t: 1.64 },   // mid-engine, rear-biased AWD
+    sports:   { wf: 0.46, drive: 0.15, rs: 0.51, iz: 0.92, h: 0.47, t: 1.60 },
+    coupe:    { wf: 0.48, drive: 0.15, rs: 0.52, iz: 0.92, h: 0.47, t: 1.60 },
+    muscle:   { wf: 0.53, drive: 0.0, rs: 0.53, iz: 1.06, h: 0.53, t: 1.62, noAbs: true },    // nose-heavy V8, all the torque at the back: the tail steps out
+    lowrider: { wf: 0.55, drive: 0.0, rs: 0.57, iz: 1.12, h: 0.52, t: 1.60, noAbs: true },
+    sedan:    { wf: 0.58, drive: 0.55, rs: 0.61, iz: 1.0, h: 0.55, t: 1.58 },
+    compact:  { wf: 0.62, drive: 1.0, rs: 0.63, iz: 0.94, h: 0.55, t: 1.50 },    // FWD hatch: pushes wide, never power-oversteers
+    hatch:    { wf: 0.62, drive: 1.0, rs: 0.63, iz: 0.94, h: 0.55, t: 1.50 },
+    suv:      { wf: 0.54, drive: 0.45, rs: 0.60, iz: 1.12, h: 0.74, t: 1.68 },
+    pickup:   { wf: 0.57, drive: 0.0, rs: 0.62, iz: 1.18, h: 0.76, t: 1.70 },
+    van:      { wf: 0.55, drive: 0.0, rs: 0.60, iz: 1.22, h: 0.92, t: 1.72 },
+    semi:     { wf: 0.45, drive: 0.0, rs: 0.50, iz: 1.30, h: 1.55, t: 2.05, heavy: true },
+    truck:    { wf: 0.42, drive: 0.0, rs: 0.48, iz: 1.30, h: 1.35, t: 2.02, heavy: true },    // rigid heavy (pumper, armoured truck): the pump/tank/plate sit over the rear axle
+    motorcycle: { wf: 0.48, drive: 0.0, rs: 0.5, iz: 1.0, h: 0.55, t: 1e3 },     // (it leans instead)
   };
-  const CLASS_DEF = { wf: 0.56, drive: 0.5 };
+  const CLASS_DEF = { wf: 0.56, drive: 0.5, rs: 0.59, iz: 1.0, h: 0.55, t: 1.58 };
 
   // Build (into `out`, no allocation) the physical parameters for a car from
   // carDynamics()'s record D and a class key. Cheap enough to run per frame.
@@ -158,15 +178,19 @@
     P.L = L; P.wf = C.wf; P.drive = C.drive;
     P.a = L * (1 - C.wf);                // CG -> front axle
     P.b = L * C.wf;                      // CG -> rear axle
-    P.h = 0.40 + 0.30 * roll;            // CG height: the soft cars ARE the tall ones
-    P.k2 = IZ_K * P.a * P.b;             // yaw radius of gyration squared
+    P.h = D.h > 0 ? D.h : C.h;           // height of its middle: with what stands on the roof, with a lift under it
+    P.t = C.t > 100 ? C.t : D.t > 0 ? D.t : C.t;
+    P.abs = !C.noAbs; P.bite = C.heavy ? AIR_BITE : BRAKE_BITE; P.rsF = C.rs; P.ls = LOAD_SENS * (C.heavy ? 0.5 : 1);
+    P.k2 = IZ_K * C.iz * P.a * P.b;      // yaw radius of gyration squared
     const surf = D.surfMul == null ? 1 : Math.max(0.2, D.surfMul);
     const baseGrip = (D.grip || 7) / surf;
-    P.mu = G * (MU_BASE + MU_SLOPE * baseGrip) * surf;   // peak friction, m/s^2
-    P.fBias = FRONT_BIAS * (1 - UNDER_K * Math.max(0, roll - 0.6));
+    P.mu = G * (MU_BASE + MU_SLOPE * baseGrip) * surf * (C.heavy ? HEAVY_MU : 1);   // peak friction, m/s^2
+    P.fBias = FRONT_BIAS;                // (why a tall car pushes wide is its weight now, not a number for it)
     P.rBias = clamp(1 - REAR_DRIFT_K * (drift - 1), 0.85, 1.08);   // FEEL drift 1.35 (muscle) -> rear 0.96: loose, not a spinner
     const turnMul = clamp((D.turn || 2.6) / 2.6, 0.4, 1.7);
-    P.alphaPeak = (0.085 + 0.035 * roll) / Math.sqrt(turnMul);   // stiff sidewalls peak early
+    const gr = D.ground || null;         // city/groundgrip.js: how it drags, how late it lets go, what a slide keeps
+    P.rollRes = ROLL_RES + (gr ? gr.roll : 0); P.slide = gr ? gr.slide : SLIDE_RATIO;
+    P.alphaPeak = (0.085 + 0.035 * roll) / Math.sqrt(turnMul) * (gr ? gr.soft : 1);   // stiff sidewalls peak early
     P.steerLock = D.steerLock || 0.56;
     P.steerRate = Math.sqrt(turnMul);
     P.top = Math.max(5, D.top || 35);
@@ -192,7 +216,7 @@
   function newState() {
     return {
       vx: 0, vy: 0, r: 0, steer: 0, delta: 0, gear: 0, rpm: IDLE_REV, shiftT: 0, shifted: false,
-      axF: 0, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
+      axF: 0, lt: 0, ltv: 0, brk: 0, lockF: 0, thK: 0, thT: 0, thY: null, thH: null, thIn: false, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
       hbSlide: 0, hbHold: 0, esc: 0, tcs: 0, brakeSatF: 0, brakeSatR: 0, skid: 0, skidF: 0, skidR: 0, squeal: 0, beta: 0,
       heading: 0, throttleOut: 0, braking: false, reversing: false,
     };
@@ -201,9 +225,9 @@
   // tyre lateral force shape, in units of the axle's lateral budget.
   // s = slip / peak slip. Rises (stiffness 2/peak), peaks at s=1, falls to
   // SLIDE_RATIO by s = 1+SLIDE_SPAN.
-  function tyreShape(s) {
+  function tyreShape(s, slide) {
     const m = s < 0 ? -s : s;
-    const f = m <= 1 ? m * (2 - m) : 1 - (1 - SLIDE_RATIO) * Math.min(1, (m - 1) / SLIDE_SPAN);
+    const f = m <= 1 ? m * (2 - m) : 1 - (1 - (slide || SLIDE_RATIO)) * Math.min(1, (m - 1) / SLIDE_SPAN);
     return s < 0 ? -f : f;
   }
 
@@ -236,6 +260,11 @@
     else if (S.vx < -0.5) { drive = -sKey; brake = wKey; }
     else { drive = wKey - sKey; }
     S.braking = brake > 0; S.reversing = drive < 0;
+    if (!(S.brk >= 0)) S.brk = 0;                                             // (a state from before this)
+    S.brk = brake > S.brk ? Math.min(brake, S.brk + dt / P.bite) : brake; brake = S.brk;
+    const locks = !P.abs && brake > 0.9 && Math.abs(S.vx) > 2 && !air;
+    S.lockF = clamp((S.lockF || 0) + (locks ? dt / LOCK_T : -dt / 0.10), 0, 1);
+    const locked = S.lockF >= 1 ? 1 : 0, turnIn = Math.abs(S.steer), absX = ABS_HOLD * (1 - 0.26 * turnIn * turnIn), absY = ABS_STEER + ABS_TURN * turnIn;
     S.throttleOut = Math.abs(drive);
 
     // ---- gearbox (once per frame; torque cut runs down in the substeps) ----
@@ -274,6 +303,8 @@
         const floorLock = spd > 1 ? P.L * P.mu * AY_FLOOR / (spd * spd) : 9;
         lockPos = Math.min(P.steerLock, Math.max(floorLock, thF + kA));
         lockNeg = Math.min(P.steerLock, Math.max(floorLock, -thF + kA));
+        // about to lift its inner wheels: the lock that would lift them is not given (a quick swerve still beats it: the weight comes back harder than it went)
+        if (!aidsOff && !hb && (S.lt > RSC_LT || S.lt < -RSC_LT)) { const k = 1 - 0.8 * clamp((Math.abs(S.lt) - RSC_LT) / 0.18, 0, 1); if (S.lt > 0) lockPos *= k; else lockNeg *= k; }
       }
       const delta = (S.steer >= 0 ? S.steer * lockPos : S.steer * lockNeg) + (In.flatPull || 0);
       S.delta = delta; S.beta = beta;
@@ -284,8 +315,10 @@
       const FzF = Math.max(0.15 * G, G * P.wf - tr), FzR = Math.max(0.15 * G, G * (1 - P.wf) + tr);
       // longitudinal budget per axle; the class balance (fBias/rBias) is a
       // CORNERING trait, so it scales only the lateral share below
-      const capF = air ? 0 : (P.mu / G) * MU_LONG * FzF;
-      const capR = air ? 0 : (P.mu / G) * MU_LONG * FzR;
+      // (and by how unevenly the axle's weight stands on its two tyres)
+      const lt = S.lt < 0 ? -S.lt : S.lt, uF = Math.min(1, lt * P.rsF * G / FzF), uR = Math.min(1, lt * (1 - P.rsF) * G / FzR);
+      const capF = air ? 0 : (P.mu / G) * MU_LONG * FzF * (1 - P.ls * uF * uF);
+      const capR = air ? 0 : (P.mu / G) * MU_LONG * FzR * (1 - P.ls * uR * uR);
       const latF0 = P.fBias / MU_LONG, latR0 = P.rBias / MU_LONG;
 
       // ---- longitudinal demand per axle ----------------------------------
@@ -322,15 +355,18 @@
         if (Math.abs(dF) > capF) {                         // wheelspin (drive) or ABS at the limit (brake)
           const over = (Math.abs(dF) - capF) / capF;
           if (drive !== 0 && Math.sign(dF) === Math.sign(drive)) { wsF = Math.max(wsF, Math.min(1, over)); FxF = Math.sign(dF) * capF * (1 - (1 - SPIN_KEEP) * Math.min(1, over)); }
-          else { satF = Math.max(satF, Math.min(1, 0.5 + over)); FxF = Math.sign(dF) * capF * 0.97; }
+          else { satF = Math.max(satF, Math.min(1, 0.5 + over)); FxF = Math.sign(dF) * capF * absX; }
         } else FxF = dF;
         latCapF = Math.sqrt(Math.max(0, capF * capF - FxF * FxF));
-        if (brk > 0) latCapF = Math.max(latCapF, ABS_STEER * capF);
+        if (brk > 0) latCapF = Math.max(latCapF, absY * capF);
         if (wsF > 0) latCapF = Math.min(latCapF, capF * 0.6);      // a lit tyre has little left for cornering
         latCapF *= latF0;
         const s = alphaF / P.alphaPeak;
         if (Math.abs(s) > sFmax) sFmax = Math.abs(s);
-        FyF = -latCapF * tyreShape(s);
+        FyF = -latCapF * tyreShape(s, P.slide);
+        if (locked) {                                                         // it does not turn any more: it rubs along, whichever way it points
+          const pv = Math.hypot(vlF, vtF), k = pv > 0.3 ? P.slide * 0.94 * capF / pv : 0; FxF = -vlF * k; FyF = -vtF * k; satF = 1;
+        }
       }
       S.alphaF = alphaF;
 
@@ -349,21 +385,21 @@
           if (Math.abs(dR) > capR) {
             const over = (Math.abs(dR) - capR) / capR;
             if (drive !== 0 && Math.sign(dR) === Math.sign(drive)) { wsR = Math.max(wsR, Math.min(1, over)); FxR = Math.sign(dR) * capR * (1 - (1 - SPIN_KEEP) * Math.min(1, over)); }
-            else { satR = Math.max(satR, Math.min(1, 0.5 + over)); FxR = Math.sign(dR) * capR * 0.97; }
+            else { satR = Math.max(satR, Math.min(1, 0.5 + over)); FxR = Math.sign(dR) * capR * absX; }
           } else FxR = dR;
           let latCapR = Math.sqrt(Math.max(0, capR * capR - FxR * FxR));
-          if (brk > 0) latCapR = Math.max(latCapR, ABS_STEER * capR);
+          if (brk > 0) latCapR = Math.max(latCapR, (absY + 0.06) * capR);
           if (wsR > 0) latCapR = Math.min(latCapR, capR * 0.6);
           latCapR *= latR0;
           const s = alphaR / P.alphaPeak;
           if (Math.abs(s) > sRmax) sRmax = Math.abs(s);
-          FyR = -latCapR * tyreShape(s);
+          FyR = -latCapR * tyreShape(s, P.slide);
         }
       }
       S.alphaR = alphaR;
 
       // ---- body forces (per unit mass) ------------------------------------
-      const drag = (air ? 0 : ROLL_RES * clamp(avx, 0, 1)) + P.cd * vx * vx;
+      const drag = (air ? 0 : P.rollRes * clamp(avx, 0, 1)) + P.cd * vx * vx;
       let Fx = FxF * cd - FyF * sd + FxR - drag * sgn;
       const FyFb = FxF * sd + FyF * cd;
       const Fy = FyFb + FyR;
@@ -412,7 +448,8 @@
       if (S.shiftT > 0) S.shiftT -= h;
       // the specific force the body feels, for suspension + head
       axSum += Fx; aySum += Fy;
-      S.axF += (Fx - S.axF) * Math.min(1, h * 14);   // load transfer lags the force a touch (sprung mass)
+      S.axF += (Fx - S.axF) * Math.min(1, h * P.wP * 1.05);   // the weight comes forward as the nose goes down, not before
+      S.ltv += (P.wR * P.wR * ((air ? 0 : Fy) * P.h * 2 / (G * P.t) - S.lt) - 2 * P.zR * P.wR * S.ltv) * h; S.lt += S.ltv * h;
     }
     if (S.vx > P.top * 1.02) S.vx = P.top * 1.02;
     if (S.vx < -REV_MAX) S.vx = -REV_MAX;
@@ -454,6 +491,58 @@
     return S;
   }
 
+  /* ---- A THUMB ON LEFT AND RIGHT -------------------------------------------
+     A button is all or nothing, and a thumb is late and lets go late: half a second
+     in all. Taken as the wheel itself that is 25 degrees of heading at 36 mph before
+     he sees that five were enough, and then he does it again the other way. (Slower
+     hands or a smaller lock do not cure it: measured. With this he is half a metre
+     off on dry road, wet and snow, 2.3 at the very worst.) So on a phone the button is
+     what you want, not where the wheel is:
+       on a road  LEFT is "over to the left": the car points across the road just so
+                  far that it moves OVER metres a second sideways, at once, and no
+                  further. Held on past TURN_T it is "turn left", with all it can do;
+                  so it is from the first moment where a street goes off (line.cross)
+                  and he is slow or on the brake, as whoever means to turn is; at
+                  walking pace, off the road, and with the handbrake;
+       let go     the hands keep it in the lane it points into. They have little to
+                  give (HANDS): a long bend they follow, a corner is yours.
+     line: { dh: heading of the car against the road's (rad, + = pointing to its
+     left), off: m left of the road's middle, half: m to its edge, lane: m from one
+     lane's middle to the next (0: one lane), cross: a street goes off here, rh: which
+     way the road runs } or null.
+     Returns what goes into step()'s In.steer. */
+  const OVER = 2.6, TURN_T = 1.15, HANDS = 0.5;
+  function wheelFor(kap, v, P) {                                              // the share of the wheel that drives this bend (1/m)
+    const k = Math.abs(kap), need = k * P.L + 0.55 * P.alphaPeak * Math.min(1, k * v * v / P.mu), have = Math.min(P.steerLock, k * P.L + 1.1 * P.alphaPeak);
+    return Math.sign(kap) * Math.min(1, need / Math.max(0.02, have));
+  }
+  function thumb(S, key, line, P, dt, free) {
+    const v = Math.max(0, S.vx), on = !!line && Math.abs(line.dh) < 0.8 && Math.abs(line.off) < line.half + 1.5;
+    if (key) {
+      if (key !== S.thK) { S.thK = key; S.thT = 0; S.thH = line ? line.rh : null; S.thIn = false; } S.thT += dt;
+      // HE HAS TURNED INTO THE STREET HE WANTED, and is still pressing: thumbs do. The hands straighten it there; to turn on he presses again
+      if (on && !free && !S.thIn && S.thH != null && Math.abs(Math.sin(line.rh - S.thH)) > 0.5 && -key * line.dh < 0.12 + 0.24 * Math.abs(S.r)) S.thIn = true;
+      if (S.thIn && on) return hands(S, line, P, v, 0.85);
+      S.thY = null;
+      const quick = free || !on || (line.cross && (v < 9.5 || S.braking)), slow = clamp((v - 4) / 4, 0, 1), T = (quick ? 0.10 : TURN_T) * slow, u = clamp((S.thT - T) / (0.14 + 0.014 * v), 0, 1);
+      if (u >= 1) return key;
+      const A = clamp(OVER / Math.max(v, 1), 0.08, 0.2), dh = on ? line.dh : 0, r = clamp((key * A - dh) / 0.34, -0.5, 0.5), n = on ? clamp(wheelFor((r - 0.35 * (S.r - r)) / Math.max(v, 4), v, P), -0.8, 0.8) : key * 0.45;
+      return n + (key - n) * u * u;
+    }
+    S.thK = 0; S.thT = 0; S.thIn = false; if (v < 3) return 0;
+    if (on) return hands(S, line, P, v, HANDS);
+    S.thY = null; return clamp(wheelFor(-0.9 * S.r / Math.max(v, 4), v, P), -HANDS, HANDS);
+  }
+  // along the road it is on, in the lane it points into
+  function hands(S, line, P, v, give) {
+      if (S.thY == null) {                                                    // where he is going, and the lane that is
+        const room = Math.max(0, line.half - 1.3), y = clamp(line.off + v * 0.45 * Math.sin(line.dh), -room, room), w = line.lane || 0;
+        S.thY = w > 0 ? clamp((Math.floor(y / w) + 0.5) * w, -room, room) : Math.abs(y) < 1.6 ? 0 : y;
+      }
+      const L = 4 + v * 0.62, a = clamp(Math.atan2(S.thY - line.off, L) - line.dh, -0.5, 0.5), kap = 2 * Math.sin(a) / L;
+      return clamp(wheelFor(kap - 0.25 * (S.r / Math.max(v, 4) - kap), v, P), -give, give);
+  }
+
   // ---- THE BODY on its springs ------------------------------------------
   // sp = { p, pv, r, rv, h, hv }. ax, ay = specific forces (m/s^2, body frame,
   // +x forward, +y the +heading side). Pitch sign: + is NOSE DOWN (this rig's
@@ -481,7 +570,7 @@
   function suspKick(sp, dv) { sp.hv += dv; return sp; }
 
   const API = {
-    params, step, newState, newSusp, suspStep, suspKick, tyreShape,
+    params, step, thumb, newState, newSusp, suspStep, suspKick, tyreShape,
     gearFor, lerpCurve, GEAR_TOP, GEAR_TORQUE, REV_MAX, G,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

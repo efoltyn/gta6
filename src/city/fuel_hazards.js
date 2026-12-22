@@ -362,10 +362,10 @@
     const assets = CBZ.cityBlastPuffAssets ? CBZ.cityBlastPuffAssets() : null;
     const tex = isSmoke
       ? ((assets && assets.smokeB && assets.smokeB.length) ? assets.smokeB[(Math.random() * assets.smokeB.length) | 0] : makeSmokeTex())
-      : ((assets && assets.fireTex && assets.fireTex.length) ? assets.fireTex[(Math.random() * assets.fireTex.length) | 0] : makeFireTex());
+      : (assets && assets.flame) || makeFireTex();                            // (soft: the blast's fire picture has dark flecks in it, and fifty of those are a heap of wool)
     const mat = new THREE.SpriteMaterial({
       map: tex,
-      color: opts.color != null ? opts.color : (isSmoke ? 0x161413 : 0xffaa44),
+      color: isSmoke ? 0x080706 : 0xff5210,
       transparent: true,
       opacity: opts.opacity != null ? opts.opacity : (isSmoke ? 0.78 : 0.88),
       depthWrite: false,
@@ -386,12 +386,20 @@
       s0: s0, s1: opts.s1 != null ? opts.s1 : (s0 * 2.4),
       baseOpacity: mat.opacity,
       isSmoke: isSmoke,
+      hot: isSmoke ? 0 : 0.85 + Math.random() * 0.3,
       rotSpeed: (Math.random() - 0.5) * 1.6,
     };
     flames.push(rec);
     return rec;
   }
 
+  /* PETROL BURNS ORANGE: yellow where it leaves the ground, orange, then a dark red as
+     it goes out. These are linear light (0xffaa44 was meant to be orange and came
+     out as sand). Laid over one another, never added: added, orange is white. */
+  function fireColor(c, u, k) {
+    const a = Math.min(1, u / 0.3), b = Math.max(0, (u - 0.3) / 0.7);
+    c.setRGB((1.45 - 0.15 * a - 0.95 * b) * k, (0.44 - 0.25 * a - 0.155 * b) * k, (0.055 - 0.046 * a - 0.006 * b) * k);
+  }
   function addScorchDecal(x, z, radius) {
     const parent = fxParent();
     if (!parent) return;
@@ -420,8 +428,8 @@
      load. A film on the road burns knee high with hardly any smoke, for seconds.
      Every drop of a trail used to burn like a tanker: a wall of puffs 20 m high,
      half a minute long, seventeen pictures for each.
-     (0xffaa44 is linear light here and comes out as cream; the low flame is orange.) */
-  const LOW_FLAME = 0xff5210, mix = (a, b, k) => a + (b - a) * k;
+     */
+  const mix = (a, b, k) => a + (b - a) * k;
   const depth = (p) => Math.max(0, Math.min(1, (p.r - 0.65) / 1.15));
   function ignitePuddle(p, byPlayer) {
     if (!p || p.lit) return false;
@@ -433,7 +441,7 @@
     p.nextFlameT = 0;
     if (byPlayer) p.byPlayer = true;
     // Ignition flash burst + whoosh
-    spawnPuff(p.x, p.y + 0.7 - 0.4 * thin, p.z, { s0: p.r * 1.4, s1: p.r * (2.8 - 0.9 * thin), vy: 4.5 - 3.6 * thin, maxLife: 0.45, color: thin > 0.5 ? LOW_FLAME : null, additive: thin > 0.5 });
+    spawnPuff(p.x, p.y + 0.7 - 0.4 * thin, p.z, { s0: p.r * 1.4, s1: p.r * (2.8 - 0.9 * thin), vy: 4.5 - 3.6 * thin, maxLife: 0.45 });
     if (thin < 0.5) spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
     if (CBZ.sfx) { try { CBZ.sfx("fire"); } catch (e) {} }
     return true;
@@ -1077,17 +1085,19 @@
       // Spawn roaring orange oil flames + dark black soot smoke
       if (p.nextFlameT <= 0) {
         const D = depth(p), R = Math.random;
-        p.nextFlameT = mix(0.17, 0.085, D) + Math.random() * 0.06;
-        const a = Math.random() * Math.PI * 2, d = Math.random() * p.r * 0.78;
-        const fx = p.x + Math.cos(a) * d, fz = p.z + Math.sin(a) * d;
-        spawnPuff(fx, p.y + mix(0.22, 0.55, D), fz, {
-          s0: mix(0.5, 1.0 + p.r * 0.48, D), s1: mix(0.85, 2.1 + p.r * 0.85, D),
-          vx: (R() - 0.5) * mix(0.3, 0.8, D), vy: mix(0.8, 2.8, D) + R() * mix(0.6, 2.2, D), vz: (R() - 0.5) * mix(0.3, 0.8, D),
-          maxLife: mix(0.34, 0.55, D) + R() * mix(0.2, 0.35, D),
-          color: D < 0.5 ? LOW_FLAME : null, additive: D < 0.5,
-        });
+        p.nextFlameT = mix(0.15, 0.06, D) + Math.random() * mix(0.06, 0.03, D);
+        let fx = p.x, fz = p.z;
+        // tongues all over it, tall in the middle and short at the rim
+        for (let k = Math.round(mix(1, 4 * (CBZ.qScale ? CBZ.qScale(0.5, 1) : 1), D)); k > 0; k--) {
+          const a = R() * Math.PI * 2, q = Math.sqrt(R()), d = q * p.r * 0.86, tall = 1 - 0.55 * q * D; fx = p.x + Math.cos(a) * d; fz = p.z + Math.sin(a) * d;
+          spawnPuff(fx, p.y + mix(0.2, 0.32, D), fz, {
+            s0: mix(0.6, 1.4, D), s1: mix(0.55, 0.85, D),                                       // (broad at its foot, a tongue at its top)
+            vx: (R() - 0.5) * mix(0.3, 0.7, D) - (fx - p.x) * 0.35, vy: (mix(0.9, 2.5, D) + R() * mix(0.6, 1.8, D)) * tall, vz: (R() - 0.5) * mix(0.3, 0.7, D) - (fz - p.z) * 0.35,
+            maxLife: mix(0.36, 0.50, D) + R() * mix(0.22, 0.38, D), opacity: mix(0.9, 0.95, D),
+          });
+        }
         if (R() < mix(0.10, 0.45, D)) {
-          spawnPuff(fx, p.y + mix(0.6, 1.4, D), fz, {
+          spawnPuff(fx, p.y + mix(0.6, 2.3, D), fz, {
             smoke: true, s0: mix(0.45, 1.2 + p.r * 0.4, D), s1: mix(1.3, 3.4 + p.r * 0.9, D),
             vy: mix(0.8, 3.6, D) + R() * mix(0.4, 2.0, D), maxLife: mix(0.9, 2.2, D) + R() * mix(0.4, 1.4, D), opacity: mix(0.28, 0.78, D),
           });
@@ -1191,6 +1201,7 @@
       f.spr.position.z += f.vz * dt;
       const s = f.s0 + (f.s1 - f.s0) * Math.pow(u, 0.72);
       f.spr.scale.set(s, s, 1);
+      if (f.hot) fireColor(f.mat.color, u, f.hot);
       f.mat.rotation += f.rotSpeed * dt;
       f.mat.opacity = f.baseOpacity * (u < 0.15 ? u / 0.15 : Math.pow(1 - (u - 0.15) / 0.85, 1.35));
     }

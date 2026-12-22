@@ -603,27 +603,57 @@
   function lights(camp) {
     if (!CBZ.lodLights || !CBZ.lodLights.lights) return;
     const L = [], h = camp.w(4.3, -12.4), g = camp.w(4.6, 20.4);
-    if (camp.fire.lit) L.push({ x: camp.fire.x, y: camp.y + 0.9, z: camp.fire.z, c: 0xff8a3a, g: 11, s: 1.5 });
-    if (!camp.dead) { L.push({ x: h.x, y: camp.y + 1.9, z: h.z, c: 0xffc074, g: 5, s: 0.7 }); L.push({ x: g.x, y: camp.y + 1.5, z: g.z, c: 0xffb060, g: 4, s: 0.6 }); }
+    if (camp.fire.lit) L.push({ x: camp.fire.x, y: camp.y + 0.9, z: camp.fire.z, c: 0xff8a3a, g: 11, s: 1.5, f: 40 });
+    if (!camp.dead) { L.push({ x: h.x, y: camp.y + 1.9, z: h.z, c: 0xffc074, g: 8, s: 0.5, f: 5 }); L.push({ x: g.x, y: camp.y + 1.5, z: g.z, c: 0xffb060, g: 8, s: 0.45, f: 5 }); }
     CBZ.lodLights.lights("kites:" + camp.id, L);
+  }
+  /* ...AND CLOSE BY: what those points hand over to. The flame itself, its light on the
+     sand, the tents and the men (the light budget's nearest, core/lightpin.js; one more
+     at the gate's lantern), and the shine that stands over the dune: that is what a
+     driver sees from the road, a mile before he sees a tent. */
+  let matF = null, matH = null;
+  function fireOf(camp) {
+    if (camp.glow !== undefined) return camp.glow;
+    const tex = puff(); if (!tex || !THREE.Sprite || !THREE.PointLight) return (camp.glow = null);
+    if (!matF) {
+      matF = new THREE.SpriteMaterial({ map: tex, color: 0xff9238, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+      matH = new THREE.SpriteMaterial({ map: tex, color: 0xff7a2c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    }
+    const G = { on: false, flames: [], halo: new THREE.Sprite(matH), fire: new THREE.PointLight(0xff8a3a, 0, 36, 1.7), gate: new THREE.PointLight(0xffb060, 0, 15, 2) }, g = camp.w(4.6, 20.4), f = camp.fire;
+    for (let i = 0; i < 3; i++) { const q = new THREE.Sprite(matF); q.position.set(f.x + (i - 1) * 0.16, f.y + 0.3, f.z + (i === 1 ? 0.1 : -0.08)); q.name = "kites-flame"; camp.group.add(q); G.flames.push(q); }
+    G.halo.name = "kites-shine"; G.halo.position.set(f.x, camp.y + 7, f.z); G.halo.scale.set(78, 40, 1); G.halo.renderOrder = 2;
+    G.fire.position.set(f.x, f.y + 1.5, f.z); G.gate.position.set(g.x, camp.y + 1.7, g.z);
+    camp.group.add(G.halo, G.fire, G.gate); G.halo.visible = G.fire.visible = G.gate.visible = false;
+    return (camp.glow = G);
+  }
+  function burn(camp, d, night) {
+    const lit = camp.fire.lit, near = d < 420, far = d < 2200 && night > 0.05; if (!(lit && (near || far)) && !camp.glow) return;
+    const G = fireOf(camp); if (!G) return;
+    const fl = 0.86 + Math.sin(clock * 9.3 + camp.x) * 0.09 + Math.sin(clock * 23.7) * 0.05;
+    for (let i = 0; i < 3; i++) { const q = G.flames[i], on = lit && near; if (q.visible !== on) q.visible = on; if (on) { const s = 0.46 + 0.12 * Math.sin(clock * 11 + i * 2.1) + 0.04 * Math.sin(clock * 27 + i); q.scale.set(s, s * 1.7, 1); q.position.y = camp.fire.y + 0.22 + s * 0.5; } }
+    const h = lit && far; if (G.halo.visible !== h) G.halo.visible = h; if (h) matH.opacity = 0.2 * night * fl;
+    const l = lit && night > 0.05 && d < 300; if (G.fire.visible !== l) G.fire.visible = l; if (l) G.fire.intensity = 2.6 * night * fl;
+    const e = !camp.dead && night > 0.05 && d < 160; if (G.gate.visible !== e) G.gate.visible = e; if (e) G.gate.intensity = 1.1 * night;
+    G.on = h || l;
   }
 
   /* BY DAY: THE SMOKE. A thin grey thread off the cooking fire that stands forty
      metres over the dunes and leans with the wind. One Points per camp, its puffs
      recycled up the column; moved only when the camera could see it. */
   let puffTex = null, matP = null;
+  function puff() {
+    if (puffTex || typeof document === "undefined") return puffTex;
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const x = c.getContext("2d"), g = x && x.createRadialGradient ? x.createRadialGradient(32, 32, 2, 32, 32, 31) : null; if (!g) return null;
+    g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.5, "rgba(255,255,255,0.32)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return (puffTex = new THREE.CanvasTexture(c));
+  }
   function smokeOf(camp) {
     if (camp.smoke !== undefined) return camp.smoke;
     if (typeof document === "undefined" || !THREE.Points) return (camp.smoke = null);
-    if (!puffTex) {
-      const c = document.createElement("canvas"); c.width = c.height = 64;
-      const x = c.getContext("2d"), g = x && x.createRadialGradient ? x.createRadialGradient(32, 32, 2, 32, 32, 31) : null;
-      if (!g) return (camp.smoke = null);
-      g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.5, "rgba(255,255,255,0.32)"); g.addColorStop(1, "rgba(255,255,255,0)");
-      x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-      puffTex = new THREE.CanvasTexture(c);
-      matP = new THREE.PointsMaterial({ size: 7, map: puffTex, color: 0x8d8579, transparent: true, opacity: 0.34, depthWrite: false, sizeAttenuation: true });
-    }
+    if (!puff()) return (camp.smoke = null);
+    if (!matP) matP = new THREE.PointsMaterial({ size: 7, map: puffTex, color: 0x8d8579, transparent: true, opacity: 0.34, depthWrite: false, sizeAttenuation: true });
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(camp.x, camp.y + 22, camp.z), 60);
     const p = new THREE.Points(g, matP); p.name = "kites-smoke"; p.matrixAutoUpdate = false; p.renderOrder = 3;
@@ -638,6 +668,7 @@
     for (let i = 0; i < camps.length; i++) {
       const k = camps[i], d = Math.hypot(c.x - k.x, c.z - k.z);
       if (k.mesh) { const near = d < 700; if (k.mesh.visible !== near) { k.mesh.visible = near; if (k.canvas) k.canvas.visible = near; if (k.soil) k.soil.visible = near; if (k.mast.mesh) k.mast.mesh.visible = near; } }
+      burn(k, d, CBZ.nightAmount || 0);
       const night = CBZ.nightAmount || 0, show = k.fire.lit && d < 1500 && night < 0.75, P = show || k.smoke ? smokeOf(k) : null;
       if (!P) continue;
       if (P.visible !== show) P.visible = show;
