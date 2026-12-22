@@ -160,42 +160,80 @@
   }
 
   /* ================================================================ INDOORS
-     city/citynav.js knows every lot building's footprint. Inside one, at night,
-     the lights are on (city/fitout.js lights every room it draws after dark);
-     on its roof you are outside. */
-  /* Not every room is on a lot (the White House, a base's barracks, a motel, a
-     bunker), so where YOU stand is also asked of the world itself: a ceiling
-     within reach overhead and walls on at least three sides. A bridge, a
-     canopy or a tree is a roof with no walls: outdoors. Five short rays, three
-     times a second, and only at night. */
-  const YOU = { x: 1e9, y: 0, z: 1e9, in: false };
+     Inside a building, at night, the lights are on; on its roof you are outside.
+     Two answers, and either is enough:
+
+     THE FOOTPRINT, of every building there is. It was asked of city/citynav.js,
+     which takes one picture of the core city's lots the first time anybody asks:
+     the Mansion, the Capitol, the outer districts and every town raised later
+     were not in it, and at night their rooms were the open street, a visitor two
+     metres off under a burning chandelier a black shape. This list is every lot
+     the arena has, and it is taken again when there are more of them.
+
+     THE ROOM ITSELF, where YOU stand: not everything with rooms is on a lot (a
+     bunker, a motel, a barracks, a hangar). A lid overhead and walls on at least
+     three sides, by the camera's own measure (systems/camera.js clearDist: the
+     sight list, the solid walls and slabs, and the lids only a lens knows; the
+     sight list alone has no ceiling for most rooms). A bridge, a canopy or a
+     tree is a roof with no walls: outdoors. Whoever is between the same walls as
+     you is in the same light. Five short rays, three times a second, at night. */
+  const LOTS = { of: null, n: -1, at: 0, grid: new Map() }, LC = 48;
+  function lotLists(A) { const X = A.annex || {}; return [A.lots, A.shopLots, A.homeLots, X.lots, X.shopLots, X.homeLots]; }
+  function takeLots(A) {
+    const now = CBZ.now || 0;
+    if (LOTS.of === A && now - LOTS.at < 2000 && now >= LOTS.at) return;
+    LOTS.at = now;
+    const lists = lotLists(A); let n = 0;
+    for (let i = 0; i < lists.length; i++) if (Array.isArray(lists[i])) n += lists[i].length;
+    if (LOTS.of === A && LOTS.n === n) return;
+    LOTS.of = A; LOTS.n = n; LOTS.grid.clear();
+    const seen = new Set();
+    for (let i = 0; i < lists.length; i++) if (Array.isArray(lists[i])) for (const l of lists[i]) {
+      const b = l && l.building; if (!b || seen.has(b) || !(b.w > 0 && b.d > 0)) continue;
+      seen.add(b);
+      const x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz; if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      const r = { b: b, x0: x - b.w / 2 + 0.4, x1: x + b.w / 2 - 0.4, z0: z - b.d / 2 + 0.4, z1: z + b.d / 2 - 0.4 };
+      for (let cx = Math.floor(r.x0 / LC); cx <= Math.floor(r.x1 / LC); cx++) for (let cz = Math.floor(r.z0 / LC); cz <= Math.floor(r.z1 / LC); cz++) {
+        const k = cx * 100003 + cz, c = LOTS.grid.get(k); if (c) c.push(r); else LOTS.grid.set(k, [r]);
+      }
+    }
+  }
+  function inBuilding(x, z, y) {
+    const A = CBZ.city && CBZ.city.arena; if (!A) return false;
+    takeLots(A);
+    const c = LOTS.grid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC));
+    if (c) for (let i = 0; i < c.length; i++) {
+      const r = c[i], b = r.b;
+      if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1 || b.park || b._down) continue;
+      if (y != null && b.h > 0 && y > (Number.isFinite(b.oy) ? b.oy : 0) + b.h - 0.6) continue;
+      return true;
+    }
+    return false;
+  }
+
+  const YOU = { x: 1e9, y: 0, z: 1e9, in: false, x0: 0, x1: 0, z0: 0, z1: 0 };
+  const LID = 22, WALL = 26;                 // m: a rotunda, a hangar, a hall
   let ray = null;
-  function hits(ox, oy, oz, dx, dy, dz, far) {
+  // how far you can go that way before something stops you, up to `far`
+  function open(ox, oy, oz, dx, dy, dz, far) {
+    if (CBZ.camClearDist) return CBZ.camClearDist(ox, oy, oz, ox + dx * far, oy + dy * far, oz + dz * far, 0.02);
     const blk = CBZ.losBlockers, TH = window.THREE;
-    if (!blk || !blk.length || !TH || !TH.Raycaster) return false;
+    if (!blk || !blk.length || !TH || !TH.Raycaster) return far;
     if (!ray) ray = new TH.Raycaster();
     ray.ray.origin.set(ox, oy, oz); ray.ray.direction.set(dx, dy, dz); ray.near = 0; ray.far = far;
     const h = CBZ.losRaycast ? CBZ.losRaycast(ray, blk) : ray.intersectObjects(blk, false);
-    return !!(h && h.length);
+    return h && h.length ? h[0].distance : far;
   }
-  function enclosed(x, y, z) {
-    if (!hits(x, y + 1.5, z, 0, 1, 0, 9)) return false;
-    let n = 0;
-    if (hits(x, y + 1.3, z, 1, 0, 0, 16)) n++;
-    if (hits(x, y + 1.3, z, -1, 0, 0, 16)) n++;
-    if (hits(x, y + 1.3, z, 0, 0, 1, 16)) n++;
-    if (n < 3 && hits(x, y + 1.3, z, 0, 0, -1, 16)) n++;
-    return n >= 3;
+  function enclosed(x, y, z, out) {
+    if (open(x, y + 1.5, z, 0, 1, 0, LID) > LID - 0.1) return false;
+    const e = y + 1.3, a = open(x, e, z, 1, 0, 0, WALL), b = open(x, e, z, -1, 0, 0, WALL), c = open(x, e, z, 0, 0, 1, WALL), d = open(x, e, z, 0, 0, -1, WALL), M = WALL - 0.1;
+    if ((a < M) + (b < M) + (c < M) + (d < M) < 3) return false;
+    if (out) { out.x0 = x - b - 0.3; out.x1 = x + a + 0.3; out.z0 = z - d - 0.3; out.z1 = z + c + 0.3; }
+    return true;
   }
   function indoors(x, z, y) {
-    if (YOU.in && Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 && (y == null || Math.abs(y - YOU.y) < 3)) return true;
-    const N = CBZ.cityNav;
-    if (!N || !N.indoorLotAt) return false;
-    const lot = N.indoorLotAt(x, z);
-    if (!lot || !lot.building) return false;
-    const b = lot.building;
-    if (y != null && b.h > 0 && y > (Number.isFinite(b.oy) ? b.oy : 0) + b.h - 0.6) return false;
-    return !b.park && !b._down;
+    if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
+    return inBuilding(x, z, y);
   }
 
   /* ================================================================ THE BEAMS
@@ -336,7 +374,7 @@
     if (roomT <= 0) {
       roomT = 0.33;
       YOU.x = P.x; YOU.y = P.y; YOU.z = P.z;
-      YOU.in = !(CBZ.player.driving || CBZ.player._aircraft) && enclosed(P.x, P.y, P.z);
+      YOU.in = !(CBZ.player.driving || CBZ.player._aircraft) && !inBuilding(P.x, P.z, P.y) && enclosed(P.x, P.y, P.z, YOU);   // (a footprint already answers: no rays)
     }
     if (askT <= 0) {
       askT = 0.1;
@@ -372,6 +410,8 @@
     lampLevel: lampLevel,
     townGlow: townGlow,
     indoors: indoors,
+    // why a spot counts as a room: "building" (a footprint), "walls" (what stands round it), or "" (tools/night-rooms-check.mjs)
+    roomAt: function (x, z, y) { return inBuilding(x, z, y) ? "building" : enclosed(x, y || 0, z, null) ? "walls" : ""; },
     minSight: MIN_SIGHT,
     audit: function () {
       const P = CBZ.player && CBZ.player.pos;

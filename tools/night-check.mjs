@@ -56,7 +56,7 @@ function boot(mode, more) {
     files: ["src/core/lightpin.js", "src/core/lodlights.js", "src/systems/brain.js", "src/systems/fixtures.js", "src/entities/searchlight.js", "src/weapons/flashlight.js",
       "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js"],
     cbz: Object.assign({
-      city: { arena: { groundHeightAt: () => 0 } }, cityNav: { indoorLotAt: (x, z) => (x > -10 && x < 10 && z > 14 && z < 34 ? { building: { h: 12, oy: 0 } } : null) },
+      city: { arena: { groundHeightAt: () => 0, lots: [{ cx: 0, cz: 24, building: { w: 20.8, d: 20.8, h: 12, oy: 0 } }] } },
       towerHeadY: 18, prisonTowers: [], cityCars: [], cityPeds: [], cityCops: [], guards: [], clearLineOfFire: () => true, floorAt: () => 0, groundAt: () => 0,
       phoneBuildProp() { return new N0.THREE.Group(); },
     }, more && more.cbz),
@@ -161,6 +161,20 @@ ok(was > 0.85 && lit(spot) < was - 0.2, "a lamp shot out leaves a darker spot: "
 for (const j of [5, 6, 8, 9]) C.lodLights.kill("city-lamps", j);
 N.settle(1.2);
 ok(lit(spot) < 0.35, "...and the whole block out, a dark one: " + lit(spot).toFixed(2));
+
+/* ---------------------------------------------------------------- 4b */
+console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a town raised after midnight)");
+{ // a room 8 x 12 with a lid, as the camera measures it (systems/camera.js clearDist), standing in the black desert
+  const D = PLACE.desert, box = (w, d, h, sides) => (ox, oy, oz, px, py, pz) => { const dx = px - ox, dy = py - oy, dz = pz - oz, far = Math.hypot(dx, dy, dz); if (dy > 1) return Math.abs(ox - D.x) < w / 2 && Math.abs(oz - D.z) < d / 2 && h > oy ? Math.min(far, h - oy) : far;
+    if (dx) return (dx > 0 ? sides > 0 : sides > 1) ? Math.min(far, dx > 0 ? D.x + w / 2 - ox : ox - D.x + w / 2) : far; return (dz > 0 ? sides > 2 : sides > 3) ? Math.min(far, dz > 0 ? D.z + d / 2 - oz : oz - D.z + d / 2) : far; };
+  const at = (f) => { C.camClearDist = f; N.stand(D); N.settle(2); return C.lightAt(D.x, D.z, 0); }, out = at(undefined), room = at(box(8, 12, 3.2, 4)), place = C.lightRig.place.room, body = lumOf(N.surface(ALB.shirt, "z", 3));
+  ok(out < 0.1 && room > 0.85 && place > 0.9, "a lid and four walls: " + out.toFixed(2) + " outside, " + room.toFixed(2) + " in it");
+  ok(body > 45, "and somebody three metres off in a dark suit can be seen: " + body.toFixed(0) + " of 255");
+  ok(C.lightAt(D.x + 3.4, D.z + 5.4, 0) > 0.85 && C.lightAt(D.x + 6, D.z, 0) < 0.1, "whoever is in the same room is in the same light, and past its wall it is night");
+  ok(at(box(8, 12, 3.2, 3)) > 0.85 && at(box(8, 12, 3.2, 2)) < 0.1 && at(box(8, 12, 99, 4)) < 0.1, "one side open is still a room; a bridge on two walls, or a yard with no lid, is not");
+  C.camClearDist = undefined; const A = C.city.arena, was = A.annex; A.annex = { lots: [{ cx: D.x, cz: D.z, building: { w: 20, d: 20, h: 9, oy: 0 } }] }; N.settle(3);
+  ok(C.lightAt(D.x, D.z, 0) > 0.85, "a building that went up after the first question is found (it was one picture, taken once)"); A.annex = was; N.settle(3); ok(C.lightAt(D.x, D.z, 0) < 0.1, "...and forgotten when it is gone");
+}
 
 /* ---------------------------------------------------------------- 5 */
 console.log("\nhow far an officer notices you (range 48 m by day)");
