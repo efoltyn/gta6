@@ -936,8 +936,9 @@
     CL = {
       idle: ST.clip("idle"), walk: ST.clip("walk"), run: ST.clip("run"), sit: ST.clip("sit"),
       talk: ST.clip("talk"), talkWalk: ST.clip("talkWalk"), phone: ST.clip("phone"), phoneWalk: ST.clip("phoneWalk"), smoke: ST.clip("smoke"),
-      rpm: {},
+      rpm: {}, wait: {},
     };
+    for (const w of ["easy", "pocket", "pockets", "folded", "hip", "front", "back"]) CL.wait[w] = ST.clip("wait" + w[0].toUpperCase() + w.slice(1));
     CL.rpm[CL.walk] = rpm("walk", 4.4); CL.rpm[CL.run] = rpm("run", 2.3);
     CL.rpm[CL.talkWalk] = rpm("talkWalk", CL.rpm[CL.walk]); CL.rpm[CL.phoneWalk] = rpm("phoneWalk", CL.rpm[CL.walk]);
     CL.period = {};
@@ -946,6 +947,17 @@
   }
   // standing clips: 0 idle, 1 talk, 2 phone, 3 smoke, 4 sit
   const STAND_CLIP = ["idle", "talk", "phone", "smoke", "sit"];
+  /* ..and whoever is not doing any of that stands his own way (entities/poses.js
+     STANDS), the same way far off, where he is a row of the crowd, and near, where he
+     is a body: the row says which. */
+  const WAIT_F = ["easy", "front", "folded", "hip", "easy", "front", "folded", "hip", "pocket", "easy"], WAIT_M = ["easy", "pocket", "pockets", "folded", "back", "easy", "pockets", "folded", "pocket", "back"];
+  function waitOf(r) {
+    if (mKid[r]) return "easy";
+    const L = CBZ.crowdGPU && CBZ.crowdGPU.lookOf ? CBZ.crowdGPU.lookOf(S.look[r]) : null;
+    return (L && L.build === "f" ? WAIT_F : WAIT_M)[Math.floor(seedOf(r) * 10) % 10];
+  }
+  const seedOf = (r) => { const h = Math.imul(r + 1, 2654435761) ^ Math.imul((S.look[r] | 0) + 7, 1597334677); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
+  const standClip = (C, r) => { const c = mStand[r] ? C[STAND_CLIP[mStand[r]]] : C.wait[waitOf(r)]; return c != null ? c : C.idle; };
 
   // ================================================================ formations
   // slot (lateral, forward) in the travel frame, lateral + = right
@@ -2009,8 +2021,7 @@
         S.rate[r] = rate;
         S.phase[r] = ((S.phase[r] + rate * dt) % 1 + 1) % 1;
       } else {
-        const want = STAND_CLIP[mStand[r]] || "idle";
-        let clip = C[want] != null ? C[want] : C.idle;
+        let clip = standClip(C, r);
         if (mode === MODE.WAIT && mPhone[r]) clip = C.phone;
         const per = C.period[clip] || 4;
         S.clip[r] = clip; S.rate[r] = 1 / per;
@@ -2104,6 +2115,9 @@
       try { const mv = CBZ.moves.motor(ped); CBZ.moves.reset(mv, ped.pos); mv.vx = S.vx[r]; mv.vz = S.vz[r]; mv.speed = sp; mv.gs = sp; mv.yaw = S.yaw[r]; } catch (e) {}
     }
     paintRig(ped, S.look[r]);
+    // (who he is, for every file that asks it of where he was born: the pool is all born on one spot)
+    ped._roleSeedX = r + seedOf(r) * 100; ped._roleSeedZ = (S.look[r] | 0) * 1.7;
+    if (ped.char) { ped._way = ped.char.standWay = waitOf(r); ped.char.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ped.char, sp > 0.25 ? 0 : -1); }
     if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, "stand");
     if (ped.char && sp > 0.25) ped.char.phase = (((S.phase[r] || 0) % 1) + 1) % 1 * TAU;
     ped._streetRow = r;
@@ -2149,8 +2163,7 @@
             S.pnow[r] = 1;
           } else {
             S.vx[r] = 0; S.vz[r] = 0;
-            const want = STAND_CLIP[mStand[r]] || "idle";
-            const clip = C[want] != null ? C[want] : C.idle;
+            const clip = standClip(C, r);
             const per = C.period[clip] || 4;
             S.clip[r] = clip; S.rate[r] = 1 / per; S.pnow[r] = 0;
           }

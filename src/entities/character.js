@@ -7851,7 +7851,7 @@
       // (the pelvis's own turn against the chest, animChar: the hip joint on
       // the side of the leading leg goes forward with it)
       const pa = ch._pelvYaw || 0;
-      _lrP.set(pa ? sx * Math.cos(pa) : sx, hy, pa ? -sx * Math.sin(pa) : 0).applyMatrix4(ch.body.matrix);
+      _lrP.set(pa ? sx * Math.cos(pa) : sx, hy + sx * (ch._pelvR || 0), pa ? -sx * Math.sin(pa) : 0).applyMatrix4(ch.body.matrix);
       leg.position.copy(_lrP);
     }
     ch._legRootsMoved = true;
@@ -8728,7 +8728,7 @@
      touched. */
   const ARM_ACC = 120, _ax = new Float32Array(12);
   function armsChange(ch, speed, dt) {
-    const w = (ch.aimingPose ? 1 : 0) | (ch.handsUp || ch.surrender ? 2 : 0) | (ch.carryPose ? 4 : 0) | (ch.cuffed ? 8 : 0) | (ch.sitting ? 16 : 0) | (ch.kneelB > 0 ? 32 : 0) | (ch.pose && speed > 0.2 ? 64 : 0);
+    const w = (ch._aa === "stands" ? speed > 0.2 ? 64 : 128 : 0) | (ch.aimingPose ? 1 : 0) | (ch.handsUp || ch.surrender ? 2 : 0) | (ch.carryPose ? 4 : 0) | (ch.cuffed ? 8 : 0) | (ch.sitting ? 16 : 0) | (ch.kneelB > 0 ? 32 : 0) | (ch.pose && speed > 0.2 ? 64 : 0);
     if (w !== ch._armW || ch.pose !== ch._armP) { if (ch._armW != null) { if (!(ch._armT > 0)) ch._armV = 0; ch._armT = 0.5; } ch._armW = w; ch._armP = ch.pose; }
     if (!(ch._armT > 0) || !(dt > 0)) return false;
     ch._armT -= dt;
@@ -8795,6 +8795,13 @@
   if (CBZ.onUpdate) CBZ.onUpdate(0.05, function () {
     for (let i = LEANERS.length - 1; i >= 0; i--) { const ch = LEANERS[i]; if (CBZ.now - (ch._animAt || 0) < 90) continue; if (ch.model) ch.model.rotation.x = 0; ch._lnK = 0; ch._lnV = 0; ch._lnN = 0; ch.leanAt = null; LEANERS.splice(i, 1); }
   });
+  // the pelvis rolled about the middle of the hips (its own origin is not there)
+  function pelvRoll(ch) {
+    const pv = ch._pelv !== undefined ? ch._pelv : (ch._pelv = (ch.skinSlots && ch.skinSlots.pelvis && ch.skinSlots.pelvis[0]) || null), a = ch._pelvR; ch._pelvRd = a;
+    if (!pv) return;
+    if (pv.userData._x0 == null) pv.userData._x0 = pv.position.x;
+    pv.rotation.z = a; pv.position.x = pv.userData._x0 - (pv.position.y - hipYOf(ch)) * a;
+  }
   function animChar(ch, speed, dt) {
     if (ch._lnN && ch.neck) { ch.neck.rotation.x -= ch._lnN; ch._lnN = 0; }
     if (ch._hg) holdLegOff(ch);
@@ -8808,7 +8815,7 @@
       }
     }
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
-    ch._pelvT = 0;
+    ch._pelvT = 0; ch._pelvR = 0;
     const easing = armsChange(ch, speed, dt);
     animCharBody(ch, speed, dt);
     if (easing) armsEase(ch, dt);
@@ -8832,6 +8839,7 @@
       ch._pelvYaw = a;
       if (pv) pv.rotation.y = a;
     }
+    if (ch._pelvR || ch._pelvRd) pelvRoll(ch);
     // THE THIGHS HANG FROM THE PELVIS, IN EVERY POSE: the walk's bob, the
     // crouch's drop, the counter-rotation and every posed branch move `body`
     // (the pelvis is on it) while the legs ride `model` — a sprint's bob put
@@ -10571,6 +10579,13 @@
       posing = poseFn.carry || ch._hpOn;
     } else if (ch._hpName) ch._hpName = null;
     let poseRan = false;
+    /* HOW HE STANDS (entities/poses.js, HOW SOMEBODY STANDS WHO ONLY WAITS): the weight
+       on one leg (ch._wt, signed; also under a held pose that is only waiting: `wait`),
+       and his own thing to do with his hands when nothing else wants them. */
+    const waits = ch.standWay || ch._wt ? !moving && !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp && !ch.carryPose && cb < 0.05 && !legGone && sev < 0.02 &&
+      !(ch._mK > 0.02) && !ch.leanAt && (!poseFn || poseFn.wait) : false;
+    const WAY = (ch.standWay || ch._wt) && CBZ.stands ? CBZ.stands.step(ch, dt, waits, waits && !poseFn && !ch.handCarry) : null;
+    const wtA = Math.abs(ch._wt || 0), wtK = (ch._wt < 0 ? -1 : 1) * wtA * wtA * (3 - 2 * wtA);     // (eased; + = the leg on +X)
     function swingLeftArm() {
       const mvL = smooth01((speed - 0.08) / 0.38);
       const wRunL = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
@@ -10769,6 +10784,8 @@
       // the left arm keeps natural gait locomotion while moving.
       if (moving && poseFn.oneArm === "r") swingLeftArm();
       poseFn(ch, dt, speed);
+    } else if (WAY && WAY(ch, dt) !== false) {
+      ch._aa = "stands"; poseRan = true;
     } else {
       /* INTENTIONAL BIOMECHANICAL ARM LOCOMOTION (idle -> walk -> run -> sprint).
          Smooth speed blend (no 0.2 m/s twitch), asymmetric human pendulum
@@ -10810,12 +10827,14 @@
       // purposefully inward toward midline on forward swing (not flat robot rails).
       const laY = (-0.07 - 0.07 * cb - mv * Math.max(0, -rawL) * (0.28 + 0.16 * wRun)) * (1 - gd);
       const raY = (0.07 + 0.07 * cb + mv * Math.max(0, -rawR) * (0.28 + 0.16 * wRun)) * (1 - gd);
-      ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate, dt);
-      ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, raTarget, armRate, dt);
-      ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12, dt);
-      ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, raY, 12, dt);
-      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12, dt);
-      ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, raZ, 12, dt);
+      // (hands that were in a pocket or folded come out of it, they do not fly out)
+      const since = ch._stHf ? CBZ.now - ch._stHf : 9999, armR = since < 700 ? 0.3 + since / 1000 : 1;
+      ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate * armR, dt);
+      ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, raTarget, armRate * armR, dt);
+      ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12 * armR, dt);
+      ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, raY, 12 * armR, dt);
+      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12 * armR, dt);
+      ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, raZ, 12 * armR, dt);
       // Elbow flexion: soft 13 deg idle, natural 18-36 deg walk pendulum,
       // compact 68-88 deg jog/run carry, 76-96 deg sprint pump.
       const idleElb = 0.22 + 0.44 * cb;
@@ -10824,8 +10843,8 @@
       const elbBase = idleElb * (1 - mv) + (walkElb * (1 - wRun) + runElb * wRun) * mv;
       const foldL = mv * (Math.max(0, -rawL) * (0.38 + 0.14 * wRun) - Math.max(0, rawL) * 0.14 * wRun) + (1 - mv) * brL * 0.016;
       const foldR = mv * (Math.max(0, -rawR) * (0.38 + 0.14 * wRun) - Math.max(0, rawR) * 0.14 * wRun) + (1 - mv) * brR * 0.014;
-      setElbow(J.la, -(elbBase + foldL + gd * 0.55), armRate);
-      setElbow(J.ra, -(elbBase + foldR + gd * 0.55), armRate);
+      setElbow(J.la, -(elbBase + foldL + gd * 0.55), armRate * armR);
+      setElbow(J.ra, -(elbBase + foldR + gd * 0.55), armRate * armR);
     }
     /* A CASE IN THE HAND (CBZ.handCarry, below animChar). The arm that holds
        a loaded case by its handle hangs STRAIGHT: the elbow locks, the swing
@@ -10845,10 +10864,11 @@
     // a held pose that turns the humerus (poses.js `twist: true`, folded
     // arms, carried grips) or the natural locomotion branch above owns
     // rotation.y; other branches recover rotation.y and protraction (position.z) cleanly.
-    const keepTwistL = !!(poseRan && poseFn.twist && poseFn.oneArm !== "r");
-    const keepTwistR = !!(poseRan && poseFn.twist);
+    if (ch._stHk > 0) CBZ.stands.handsOff(ch, dt);
+    const keepTwistL = !!(poseRan && (!poseFn || poseFn.twist && poseFn.oneArm !== "r"));
+    const keepTwistR = !!(poseRan && (!poseFn || poseFn.twist));
     const locoOwnsLaY = !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp &&
-      !(poseRan && !(moving && poseFn.oneArm === "r")) &&
+      !(poseRan && !(moving && poseFn && poseFn.oneArm === "r")) &&
       !(ch.carryPose && ch.aimLong === true && CBZ.CONFIG.CHAR_PORT_ARMS_CARRY === false);
     const locoOwnsRaY = !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp &&
       !poseRan && !ch.carryPose;
@@ -10873,6 +10893,9 @@
     // the bounce by a third of it and halved it; the target is already smooth)
     ch.bob = damp(ch.bob, bobTarget, 12 + 30 * (GB ? GB.run : 0), dt);
     ch.body.position.y = ch.bob + idleBreath;
+    // (the hip of the free leg hangs: the pelvis rolls about the one he stands on, see legRootsFollow)
+    ch._pelvR = wtK * 0.075;
+    if (wtK) { ch.body.position.y -= Math.abs(ch._pelvR) * (ch.profile ? ch.profile.hipX : 0.14); ch._pelvT = wtK * 0.11; }
     // The upper-body group is authored in model space with its origin at the
     // feet, while the legs pivot at the hips.  Pitching that group to create a
     // run lean therefore used to swing the whole chest forward around the
@@ -10902,7 +10925,7 @@
     // no separate pelvis pivot), and it is the loudest female cue in motion:
     // women carry markedly more pelvic obliquity than men (Cho 2004), and it
     // reads from every angle at 30m where a waistline does not.
-    const swayTarget = (moving ? sinP * (0.015 + 0.03 * norm) * GA.sway * (1 - 0.7 * aimK) : Math.sin(ch.breath * 0.9) * 0.012) + turnBank + (GB ? GB.roll : 0);
+    const swayTarget = (moving ? sinP * (0.015 + 0.03 * norm) * GA.sway * (1 - 0.7 * aimK) : Math.sin(ch.breath * 0.9) * 0.012 - wtK * 0.022) + turnBank + (GB ? GB.roll : 0);
     ch.sway = damp(ch.sway, swayTarget, 10, dt);
     ch.body.rotation.z = ch.sway;
 

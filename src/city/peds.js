@@ -7150,7 +7150,7 @@
     ped._leanNext = now + 25000 + roleHash(ped, 0x1EA6) * 60000;
     if (roleHash(ped, 0x1EA4) > 0.17 || ped._role === "jogger" || ped.child || ped.staffPost || ped.guard || ped.companion || ped.partner || ped.controlled || ped.moveOrder || !ped.char || !ped.char.model) return false;
     const s = leanSpot(ped); if (!s) return false;
-    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, h: s.h || LEAN_H, car: s.car || null, cx: s.car ? s.car.pos.x : 0, cz: s.car ? s.car.pos.z : 0, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.42 ? "foldarms" : roleHash(ped, 0x1EA8) < 0.72 ? "smoke" : "tellPockets" };
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, h: s.h || LEAN_H, car: s.car || null, cx: s.car ? s.car.pos.x : 0, cz: s.car ? s.car.pos.z : 0, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.42 ? "foldarms" : roleHash(ped, 0x1EA8) < 0.72 ? "smoke" : "pockets" };
     return true;
   }
   /* SHOT IN THE LEG, AND THE STREET IS QUIET AGAIN: he does not walk it off. He
