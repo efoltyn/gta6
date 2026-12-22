@@ -2493,12 +2493,12 @@
      { archetype: "dancer" }. */
   const RUBY = 0xb3122e, EMERALD = 0x0f7a54, SAPPHIRE = 0x1e3fae, GOLD = 0xd9a93a, SILVER = 0xc3c9d4, PINK = 0xe2478f, NOIR = 0x17181c, IVORY = 0xf2ece0;
   const STAGE_F = [
-    { cut: "revue", torso: RUBY, accent: GOLD, legs: 0x5a3b34, worn: "feathers", wornHex: RUBY, hat: "plume", hatHex: GOLD, hatAcc: RUBY, gloves: RUBY, hair: "bun" },
-    { cut: "revue", torso: SAPPHIRE, accent: SILVER, legs: 0x3b3a4c, worn: "feathers", wornHex: IVORY, hat: "plume", hatHex: SILVER, hatAcc: IVORY, gloves: IVORY, hair: "bun" },
+    { cut: "revue", torso: RUBY, accent: GOLD, legs: 0x8e1226, shoes: GOLD, worn: "feathers", wornHex: RUBY, hat: "plume", hatHex: GOLD, hatAcc: RUBY, gloves: RUBY, hair: "bun" },
+    { cut: "revue", torso: SAPPHIRE, accent: SILVER, legs: 0x1b3796, shoes: SILVER, worn: "feathers", wornHex: IVORY, hat: "plume", hatHex: SILVER, hatAcc: IVORY, gloves: IVORY, hair: "bun" },
     { cut: "cabaret", torso: RUBY, coat: NOIR, accent: GOLD, legs: 0x232226, worn: "tailcoat", wornHex: NOIR, hat: "tophat", hatHex: NOIR, hatAcc: RUBY, gloves: IVORY, hair: "long" },
     { cut: "cabaret", torso: NOIR, coat: EMERALD, accent: SILVER, legs: 0x232226, worn: "tailcoat", wornHex: EMERALD, hat: "tophat", hatHex: EMERALD, hatAcc: NOIR, gloves: NOIR, hair: "curly" },
-    { cut: "flapper", torso: GOLD, accent: NOIR, legs: 0x4a3830, worn: "fringe", wornHex: GOLD, hat: "plume:one", hatHex: GOLD, hatAcc: NOIR, gloves: NOIR, hair: "bob" },
-    { cut: "flapper", torso: EMERALD, accent: SILVER, legs: 0x3a3634, worn: "fringe", wornHex: EMERALD, hat: "plume:one", hatHex: SILVER, hatAcc: IVORY, gloves: IVORY, hair: "bob" },
+    { cut: "flapper", torso: GOLD, accent: NOIR, legs: 0x201e22, worn: "fringe", wornHex: GOLD, hat: "plume:one", hatHex: GOLD, hatAcc: NOIR, gloves: NOIR, hair: "bob" },
+    { cut: "flapper", torso: EMERALD, accent: SILVER, legs: 0x201e22, shoes: SILVER, worn: "fringe", wornHex: EMERALD, hat: "plume:one", hatHex: SILVER, hatAcc: IVORY, gloves: IVORY, hair: "bob" },
     { cut: "gogo", torso: PINK, accent: 0xf28c1e, legs: 0x6b4a40, shoes: IVORY, worn: "swing", wornHex: PINK, foot: "cowboy", hair: "long" },
     { cut: "gogo", torso: 0x1aa3b8, accent: 0xf2c21e, legs: 0x5a4a48, shoes: IVORY, worn: "swing", wornHex: 0x1aa3b8, foot: "cowboy", hair: "bob" },
     { cut: "disco", torso: SILVER, accent: 0x7b3fd0, legs: SILVER, shoes: SILVER, foot: "cowboy", hair: "curly" },

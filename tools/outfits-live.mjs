@@ -39,6 +39,12 @@ for (const l of lines) say("     " + l);
   for (const p of C.cityPeds) if (p.char && !p.dead && (p.gang || p.archetype === "vagrant") && !p._wornOutfit) { const was = p.char._clothesKey + kit(p); C.cityRedressPed(p); if (p.char._clothesKey + kit(p) !== was) turned.push(p._castFit); }
   ok(!one.length, "crews: both cuts are on the street", one.join(" ")); ok(!turned.length, "dressed again, the same clothes", turned.length + " changed " + JSON.stringify(tally(turned, (x) => x))); } ok(lines.length >= 3 && !crewsBad, "crews: every member in his crew's cut", lines.length + " crews, " + crewsBad + " with somebody out of it");
 
+// a child has no trade (births.js asks for a body of no age with an empty job, and got a street vendor)
+{ let seed = 5; const rng = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, bad = [], kids = C.cityPeds.filter((p) => p.child && !p.dead), at = C.cityPeds[0].pos;
+  for (let i = 0; i < 60; i++) { const age = [0, 0, 3, 8, 12, 16][i % 6], p = C.cityMakePed(at.x, at.z, rng, { gender: i % 2 ? "m" : "f", archetype: "resident", job: null, aggr: 0, armed: false, age }); if (!p || p.job || p.drugUser || !p.child || /vendor|biz|suit|gang/.test(p._castFit || "")) bad.push(p && [age, p.job, p.drugUser, p._castFit]); }
+  const grown = Array.from({ length: 40 }, () => C.cityMakePed(at.x, at.z, rng, { archetype: "resident", aggr: 0.2, armed: false })).filter((p) => p.job).length;
+  ok(!bad.length && grown === 40, "children: no trade, no habit; the grown ones still have theirs", "60 born, " + bad.length + " wrong " + JSON.stringify(bad.slice(0, 5)) + ", " + grown + " of 40 adults with a job"); say("     children about: " + JSON.stringify(tally(kids, (p) => String(p.job) + "/" + p._castFit))); }
+
 // the brass stands at the precinct door: stand near it and let the wardrobe's walk go round
 { const st = C.cityPoliceStation && C.cityPoliceStation(); if (st) { P.pos.x = st.x + 30; P.pos.z = st.z + 30; } await sim(24); const cops = (C.cityCops || []).filter((c) => !c.dead && c.char && !c.swat); const m = tally(cops, (c) => (c.copRank || "patrol") + ":" + (c.char._clothesKey || "flat").split("|").slice(0, 2).join("|"));
   const off = cops.filter((c) => c.copRank && !(c.char._clothesKey || "").includes("|" + c.copRank)); ok(cops.length && off.length <= Math.max(1, cops.length * 0.2), "police: a rank can be seen", JSON.stringify(m)); }
