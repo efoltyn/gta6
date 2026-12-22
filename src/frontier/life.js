@@ -164,7 +164,7 @@
   function citizens(){
     const rng=C.seedStream("frontier-mayors");
     for(const t of F.towns){
-      const x=t.x+(t.id?8.2:12.5),z=t.z-(t.id?13:18);
+      const at=t.layout?.def.mayor,x=t.x+(at?at.x:t.id?8.2:12.5),z=t.z+(at?at.z:t.id?-13:-18);
       const p=C.cityMakePed(x,z,rng,{name:mayors[t.id],job:"Mayor of "+t.name,archetype:"resident",behavior:"wander",wealth:.85,aggr:.1});
       if(!p)continue;
       p.name=mayors[t.id];p.nameKnown=true;p.frontierMayor=t.id;

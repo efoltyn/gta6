@@ -1,0 +1,167 @@
+/* Frontier's towns, each its own shape (pure data and geometry, no THREE).
+
+   Owner, 2026-12-22: Frontier was "dumb because it's random squares identical
+   sized cities". Fifteen of its sixteen towns were the same two by two table of
+   blocks, 110 m square, dropped on the highway, which stopped at one side and
+   began again at the other.
+
+   A town here is AUTHORED: where its streets run (points, smoothed), who trades
+   on them in what order, how deep its lots are, what stands at the end. It
+   grows off the road: the highway is never cut, it runs on past, and the street
+   leaves it. This file turns that into the plan city/towngen.js raises
+   (cfg.layout: the shape a village's plan already had): lanes, their straight
+   road records, and lots cut along the streets, each square to the world and
+   fronting its street, none on a street, a road or another lot.
+
+     F.layouts[i]   the plan of town i, or undefined (still the old table)
+     F.townReach(i,x,z) metres past the level ground town i keeps round its
+                    streets: a valley town has its mountain at the back doors
+     F.valleyAt(x,z) how fast the mountain climbs there (world.js elevation) */
+(function (C) {
+  "use strict";
+  const F = C && C.frontier;
+  if (!F) return;
+  const RET = { retail: true };
+  const shop = (name, shopKind, color, storeys, more) => Object.assign({ name, shopKind, color, storeys: storeys || 1, opts: RET, lotKind: "shop" }, more);
+  const home = (name, color, more) => Object.assign({ name, storeys: 1, color, lotKind: "home" }, more);
+  const DEAD = "dead";                       // a shop nobody opened today, or this year
+
+  /* Each street: pts [x, z] from the town's place on the map; half its width;
+     left / right: what stands on each side in order as you leave the highway.
+     A row is [what, frontage, depth] (metres); a number is that much gap. */
+  const TOWNS = {
+    // IRON PASS: up a valley on one crooked street, the company at the bottom,
+    // the bars in the middle, the miners' rows off it, the mine at the top
+    9: {
+      palette: { ground: 0x57524a, verge: 0x4d4a40, road: 0x6a6257, wood: 0x6b5a44, accent: 0x7a4a2c, sidewalk: 0x6a655c }, biome: "foundry", level: 22, valley: 2.4,
+      streets: [
+        { name: "Pass Street", half: 4.8, main: true, pts: [[0, 12], [0, 34], [-15, 64], [-9, 98], [17, 130], [25, 168], [5, 204], [0, 236]],
+          left: [[shop("PASS FUEL", "gas", 0x5a544a), 26, 20], [shop("IRON PASS HARDWARE", "hardware", 0x6b5a44), 16, 15], [shop("THE LAST SHIFT", "bar", 0x6a4a32, 2), 15, 15],
+            [shop("ASSAY & LOAN", "pawn", 0x5f6b70), 15, 15], 4, [home("Foreman's House", 0x8a7a62, { rent: 120 }), 20, 24], [shop("BLASTING SUPPLY", "guns", 0x504a40), 15, 15], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x74685a), 17, 20]],
+          right: [6, [shop("COMPANY DINER", "food", 0x8a5a3a), 16, 15], [shop("MINERS' BANK", "bank", 0x736d63, 2), 22, 18], [shop("PASS OUTFITTERS", "clothing", 0x6f6a62), 15, 15],
+            [shop("SECOND SHAFT BAR", "bar", 0x5a3d2c), 15, 15], 6, [home("Bunkhouse", 0x6b5a44, { storeys: 2, rent: 55 }), 20, 18], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x6d6252), 17, 20]] },
+        { name: "Miners Row", half: 3.2, pts: [[-14, 92], [-46, 100], [-82, 94], [-112, 104]],
+          left: [8, [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14]],
+          right: [14, [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14]] },
+        { name: "Tailings Road", half: 3.2, pts: [[22, 132], [54, 140], [92, 130]],
+          left: [12, [home("Miner's House", 0x74685a), 17, 18], [home("Miner's House", 0x7d6f5a), 17, 18]], right: [18, [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x74624a, { rent: 40 }), 13, 14]] },
+      ],
+      mine: { x: 0, z: 256, ry: 0 }, mayor: { x: 7, z: 30 }, tower: { x: 58, z: 104 },
+    },
+    // COPPER BEND: what is left of it. The smelter shut, the highway did not:
+    // a strip of fronts along the road, most of them boarded, trailers behind
+    11: {
+      palette: { ground: 0xb79a6c, verge: 0xa88d63, road: 0x8d7650, wood: 0x9c7b4e, accent: 0x8a5a3a, sidewalk: 0xb8a884 }, biome: "desert", level: 46,
+      road: { half: 11, set: 8 },           // it has no street of its own at the front: the lots stand along the highway
+      streets: [
+        { name: "Highway", highway: true, half: 11, pts: [[-150, 0], [150, 0]],
+          left: [[DEAD, 15, 15], 22, [shop("LAST CHANCE GAS", "gas", 0xb79a6c), 28, 22], 9, [DEAD, 15, 15], 3, [DEAD, 15, 15], 12, [shop("THE BEND DINER", "food", 0xa8683a), 17, 16], 26, [DEAD, 16, 15]],
+          right: [44, [DEAD, 15, 15], 10, [shop("SMELTERMEN'S BAR", "bar", 0x8a5a3a), 16, 16], 3, [DEAD, 15, 15], 3, [DEAD, 20, 18], 16, [shop("BEND SALVAGE", "chop", 0x7a6a52, 1, { opts: { showroom: true } }), 22, 20]] },
+        { name: "Smelter Road", half: 3.2, pts: [[-22, 12], [-26, 40], [-8, 66], [34, 74], [72, 62], [104, 70]],
+          left: [30, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 16], 6, [home("Trailer", 0xc9c0a8, { rent: 45 }), 20, 16], 10, [home("SHACK", 0x9c7b4e, { rent: 35 }), 13, 14]],
+          right: [34, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 16], 14, [home("SHACK", 0x8d6f48, { rent: 35 }), 13, 14], 6, [home("Trailer", 0xc4b99c, { rent: 45 }), 20, 16]] },
+      ],
+      stack: { x: -62, z: 78 }, mayor: { x: 8, z: 18 },
+    },
+  };
+
+  // the points as a smooth line (Catmull-Rom), a point every couple of metres
+  function smooth(P) {
+    if (P.length < 3) { const out = [], n = Math.max(1, Math.round(Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / 3)); for (let i = 0; i <= n; i++) out.push([P[0][0] + (P[1][0] - P[0][0]) * i / n, P[0][1] + (P[1][1] - P[0][1]) * i / n]); return out; }
+    const out = [];
+    for (let i = 0; i + 1 < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(2, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 3));
+      for (let k = 0; k < n; k++) { const t = k / n, u = t * t, v = u * t; out.push([0, 1].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * v))); }
+    }
+    out.push(P[P.length - 1].slice());
+    return out;
+  }
+  function near(pts, x, z) {
+    let bd = Infinity, bx = 0, bz = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const ax = pts[i][0], az = pts[i][1], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+      const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz); if (d < bd) { bd = d; bx = px; bz = pz; }
+    }
+    return { d: bd, x: bx, z: bz };
+  }
+  // the least distance from a street to a lot's rectangle
+  function rectGap(pts, r) { let g = Infinity; for (const p of pts) { const dx = Math.max(r.x0 - p[0], 0, p[0] - r.x1), dz = Math.max(r.z0 - p[1], 0, p[1] - r.z1); g = Math.min(g, Math.hypot(dx, dz)); } return g; }
+  const SIDE = (nx, nz) => nx > 0 ? "east" : nx < 0 ? "west" : nz > 0 ? "south" : "north";
+
+  /* LOTS ALONG A STREET. Walk the line; each row's next building takes the first
+     place from there on where its rectangle, square to the world and fronting
+     the street, clears every street, the highway and everything already down. */
+  function layout(i) {
+    const T = TOWNS[i];
+    if (!T) return undefined;
+    const [, cx, cz] = F.places[i], streets = T.streets.map((s) => Object.assign({}, s, { line: smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])) }));
+    const taken = [], lots = [], dead = [], keep = (r) => taken.every((q) => r.x1 + 1.2 < q.x0 || r.x0 - 1.2 > q.x1 || r.z1 + 1.2 < q.z0 || r.z0 - 1.2 > q.z1);
+    for (const k of ["mine", "tower", "stack"]) if (T[k]) { const h = k === "mine" ? 17 : 8; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
+    // the motel and the crew house by the road are this town's too
+    for (const m of (F.motels || []).concat(F.crewLots || [])) if (m.town === i) { const h = m.name && m.nx != null && F.motels && F.motels.includes(m) ? 16 : 11; taken.push({ x0: m.x - h, x1: m.x + h, z0: m.z - h, z1: m.z + h }); }
+    const misses = [];
+    for (const s of streets) for (const sg of [1, -1]) {
+      const row = sg > 0 ? s.left : s.right; if (!row) continue;
+      let at = 0; const L = s.line, cum = [0]; for (let k = 1; k < L.length; k++) cum.push(cum[k - 1] + Math.hypot(L[k][0] - L[k - 1][0], L[k][1] - L[k - 1][1]));
+      const on = (d) => { let k = 1; while (k < L.length - 1 && cum[k] < d) k++; const t = (d - cum[k - 1]) / (cum[k] - cum[k - 1] || 1), ux = L[k][0] - L[k - 1][0], uz = L[k][1] - L[k - 1][1], n = Math.hypot(ux, uz) || 1; return { x: L[k - 1][0] + ux * t, z: L[k - 1][1] + uz * t, ux: ux / n, uz: uz / n }; };
+      for (const it of row) {
+        if (typeof it === "number") { at += it; continue; }
+        const [what, front, depth] = it; let put = null;
+        for (let d = at + front / 2; d < cum[cum.length - 1] + 6 && !put; d += 1.5) {
+          const p = on(Math.min(d, cum[cum.length - 1])), lx = p.uz * sg, lz = -p.ux * sg;                        // out from the street, on this side
+          const nx = Math.abs(lx) >= Math.abs(lz) ? -Math.sign(lx) : 0, nz = nx ? 0 : -Math.sign(lz);              // the way the front faces
+          const w = nx ? depth : front, dp = nx ? front : depth, set = s.highway ? (T.road && T.road.set) || 7 : 2.6;
+          for (let push = 0; push < 9 && !put; push += 0.75) {
+            const o = s.half + set + depth / 2 + push, x = p.x - nx * o, z = p.z - nz * o, r = { x0: x - w / 2, x1: x + w / 2, z0: z - dp / 2, z1: z + dp / 2 };
+            if (streets.every((q) => rectGap(q.line, r) >= q.half + (q.highway ? 5 : 1.8)) && F.routes.every(([a, b, u, v]) => r.x1 < Math.min(a, u) - 15 || r.x0 > Math.max(a, u) + 15 || r.z1 < Math.min(b, v) - 15 || r.z0 > Math.max(b, v) + 15) && keep(r)) put = { x, z, w, dp, nx, nz, r, d };
+          }
+        }
+        if (!put) { misses.push(what === DEAD ? "dead shop" : what.name); continue; }
+        taken.push(put.r); at = put.d + front / 2 + 1.2;
+        const door = { x: put.x + put.nx * put.w / 2, z: put.z + put.nz * put.dp / 2, nx: put.nx, nz: put.nz }, n = near(s.line, door.x, door.z);
+        const lot = { cx: put.x, cz: put.z, w: put.w, d: put.dp, zone: what.lotKind === "home" ? "residential" : "commercial", ring: 0, door, doorSide: SIDE(put.nx, put.nz), street: s.name,
+          laneTarget: { x: n.x + (door.x - n.x) * Math.min(1, s.half / Math.max(0.1, n.d)), z: n.z + (door.z - n.z) * Math.min(1, s.half / Math.max(0.1, n.d)) }, laneGap: Math.max(0.5, n.d - s.half) };
+        if (what === DEAD) dead.push(lot); else { lot.pick = Object.assign({}, what, { opts: what.lotKind === "home" ? undefined : what.opts }); lots.push(lot); }
+      }
+    }
+    // the town's streets as straight records (lamps, the map and the navigator read those)
+    const lanes = [], records = [];
+    for (const s of streets) {
+      if (s.highway) continue;
+      lanes.push({ pts: s.line, half: s.half, main: !!s.main, name: s.name });
+      for (let k = 0; k + 1 < s.line.length;) {
+        let e = k + 1; const hz = (a, b) => Math.abs(s.line[b][0] - s.line[a][0]) >= Math.abs(s.line[b][1] - s.line[a][1]), H = hz(k, e);
+        while (e + 1 < s.line.length && hz(e, e + 1) === H && Math.hypot(s.line[e + 1][0] - s.line[k][0], s.line[e + 1][1] - s.line[k][1]) < 20) e++;
+        const a = s.line[k], b = s.line[e], len = H ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1]);
+        if (len > 3) records.push({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, vertical: !H, len, w: s.half * 2, main: s.main || undefined, name: s.name });
+        k = e;
+      }
+    }
+    const xs = [], zs = []; for (const r of taken) { xs.push(r.x0, r.x1); zs.push(r.z0, r.z1); } for (const s of streets) if (!s.highway) for (const p of s.line) { xs.push(p[0]); zs.push(p[1]); }
+    return { id: i, def: T, lanes, records, lots, dead, misses, square: null, rect: { minX: Math.min(...xs) - 4, maxX: Math.max(...xs) + 4, minZ: Math.min(...zs) - 4, maxZ: Math.max(...zs) + 4 } };
+  }
+
+  const made = {};
+  F.layoutOf = (i) => (i in made ? made[i] : (made[i] = TOWNS[i] ? layout(i) : undefined));
+  F.hasLayout = (i) => !!TOWNS[i];
+  /* The level ground a town has: `level` metres either side of its streets. (The
+     old towns flattened a box 360 m on a side, so no hill came near one.) */
+  const raw = {};
+  F.townReach = (i, x, z) => {
+    const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz]))));
+    let d = Infinity; for (const l of L) d = Math.min(d, near(l, x, z).d);
+    for (const k of ["mine", "tower", "stack"]) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - 14);
+    return d - T.level;
+  };
+  /* How much faster the mountain climbs here than in open country: `valley` at a
+     valley town's streets, easing to 1 by 700 m out. */
+  const VALLEYS = Object.keys(TOWNS).filter((i) => TOWNS[i].valley);
+  F.valleyAt = (x, z) => {
+    let k = 1;
+    for (const i of VALLEYS) {
+      const [, cx, cz] = F.places[i]; if (Math.abs(x - cx) > 1000 || Math.abs(z - cz) > 1000) continue;
+      const t = Math.max(0, Math.min(1, (700 - Math.max(0, F.townReach(i, x, z))) / 450)); k = Math.max(k, 1 + (TOWNS[i].valley - 1) * t * t * (3 - 2 * t));
+    }
+    return k;
+  };
+})(window.CBZ);

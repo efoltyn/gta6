@@ -53,7 +53,8 @@
         const at=axis?cz:cx;
         if(at<start||at>end)return;
         const rad=i?54:axis?111:163;
-        cuts.push([at-rad,at+rad]);
+        // (a town that grows off the road does not stop it: the highway runs on past)
+        if(!F.hasLayout?.(i))cuts.push([at-rad,at+rad]);
         for(const k of [-1,1]){
           if(at+k*(rad+75)<start||at+k*(rad+75)>end)continue;
           const p=pos(at+k*(rad+75));
@@ -90,11 +91,48 @@
         wants:[1,4,5,7,8,10,12,15].includes(i)?["pawn"]:null,
         rng:C.seedStream("frontier-town-"+i),gates:[{x:x+55,z,horiz:true,half:10},{x:x-55,z,horiz:true,half:10},
           {x,z:z+55,horiz:false,half:10},{x,z:z-55,horiz:false,half:10}]});
-      const n=A.shopLots.length;
+      const n=A.shopLots.length,lay=F.layoutOf?.(i);
+      if(lay){
+        Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
+        town.layout=lay;
+      }
       town.site=C.buildTown(A.root,cfg);
+      if(lay)F.townExtras(A,town,lay);
       town.shops=A.shopLots.slice(n);
-      town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76});
+      town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
     });
+  };
+  /* What a drawn town has besides its lots: the shops nobody opened (the shell,
+     planks across the glass and the door), and the one thing only it has. */
+  F.townExtras=(A,town,lay)=>{
+    const D=lay.def,x0=town.x,z0=town.z;
+    lay.dead.forEach((l,k)=>{
+      const along=!!l.door.nz,w=l.w-1,d=l.d-1,side=l.door.nz<0?0:l.door.nz>0?1:l.door.nx<0?2:3;
+      const raise=()=>{
+        const b=C.cityMakeBuilding(A.root,l.cx,l.cz,w,d,1,[0x9a8258,0x8d7a5c,0xa08a66][k%3],side,{retail:true,stairs:false,dress:{style:"mainstreet",flavor:"desert"}});
+        if(!b)return;
+        // planks, a hand's width of dark between them, nailed up at a slant
+        const hw=(along?w:d)/2,out=(along?d:w)/2+.09,g=new THREE.Group();
+        g.position.set(l.cx+l.door.nx*out,0,l.cz+l.door.nz*out);g.rotation.y=Math.atan2(l.door.nx,l.door.nz);
+        for(let r=0;r<6;r++)for(const s of [-1,1]){
+          const m=block(g,s*hw*.48,.42+r*.44,0,hw*.98,.3,.05,[0x8a7350,0x7b6648,0x97805a][(r+k+(s>0?1:0))%3]);m.rotation.z=.035*((r*7+k*3+(s>0?2:0))%5-2);
+        }
+        A.root.add(g);
+        const q={minX:l.cx+l.door.nx*out-(along?hw:.12),maxX:l.cx+l.door.nx*out+(along?hw:.12),minZ:l.cz+l.door.nz*out-(along?.12:hw),maxZ:l.cz+l.door.nz*out+(along?.12:hw),y0:0,y1:3,ref:g};
+        C.colliders.push(q);C.markCollidersDirty?.();
+      };
+      if(C.sliceAt)C.sliceAt({minX:l.cx-12,maxX:l.cx+12,minZ:l.cz-12,maxZ:l.cz+12},raise,{name:"dead shop "+town.name});else raise();
+    });
+    if(D.mine)C.outskirts?.mineHead?.({root:A.root,x:x0+D.mine.x,y:0,z:z0+D.mine.z,ry:D.mine.ry||0});
+    if(D.tower)C.townKit?.waterTower?.({root:A.root,x:x0+D.tower.x,z:z0+D.tower.z,nx:0,nz:-1,w:16,d:16,name:town.name});
+    if(D.stack){
+      // the smelter's chimney: 42 m of brick, seen from ten kilometres, and the slab it stood over
+      const g=new THREE.Group(),x=x0+D.stack.x,z=z0+D.stack.z,brick=new THREE.MeshLambertMaterial({color:0x8a4a34}),band=new THREE.MeshLambertMaterial({color:0x4a3a32});
+      const put=(geo,mat,y)=>{const m=new THREE.Mesh(geo,mat);m.position.y=y;m.castShadow=true;g.add(m);};
+      put(new THREE.CylinderGeometry(1.9,3.1,42,20,1,true),brick,21);put(new THREE.CylinderGeometry(2.15,2.05,1.2,20),band,41.6);put(new THREE.CylinderGeometry(3.6,3.8,2.4,20),band,1.2);
+      g.position.set(x,0,z);A.root.add(g);block(A.root,x+13,.12,z+2,18,.24,12,0x6d675e);
+      C.colliders.push({minX:x-3,maxX:x+3,minZ:z-3,maxZ:z+3,y0:0,y1:42,ref:g});
+    }
   };
   // the motels (world.js F.motelSites), each a streamed parcel and a shop like
   // any other from the first minute: a till, a clerk, two rooms that are let
@@ -205,6 +243,7 @@
     if(!kit)return;
     for(const t of F.towns){
       const x=t.x,z=t.z,i=t.id,root=A.root;
+      if(t.layout)continue;                       // (a drawn town has its own: F.townExtras)
       const north=z<=-2000;
       const fringe={root,x:x-90,z:z+86,nx:0,nz:-1,w:28,d:35,name:t.name};
       if([1,3,9,11,13].includes(i))kit.waterTower(fringe);

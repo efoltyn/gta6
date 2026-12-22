@@ -397,7 +397,12 @@
        no kerb, no paint — a hut village has neither.
        ===================================================================== */
     const FOOTWAY = 2.4;                               // kerb face to lot line
-    const RURAL = cfg.streetStyle === "rural" || !(CBZ.streetKit && CBZ.streetKit.build);
+    /* A PLAN SOMEBODY DREW (cfg.layout: src/frontier/towns.js): lanes that bend,
+       lots cut along them, each with the building that stands on it (lt.pick).
+       It is laid like a village's plan, on the land, with no kerbed grid; its
+       houses and shops are a town's. */
+    const LAY = cfg.layout || null;
+    const RURAL = !!LAY || cfg.streetStyle === "rural" || !(CBZ.streetKit && CBZ.streetKit.build);
     /* A SMALL TOWN IS PLANNED AS ONE (city/townplan.js, the layout sweep):
        a Main Street the road into town becomes, narrow streets behind it,
        shops in a row, houses in rows, and an edge of houses, lanes, a church
@@ -445,12 +450,12 @@
     }
     // a village's plan: tracks from where the road arrives, its meeting
     // ground, its compounds (city/townplan.js villagePlan)
-    const VP = VILLAGE ? TP.villagePlan({ R: authoredRect(), gates: TP.gates(cfg, authoredRect()), salt: 0x7a1 }) : null;
+    const VP = LAY ? LAY : VILLAGE ? TP.villagePlan({ R: authoredRect(), gates: TP.gates(cfg, authoredRect()), salt: 0x7a1 }) : null;
     const isMainLine = function (vertical, k) { return SP ? SP.isMain(vertical, k) : (!vertical && k === spineJ); };
     // (a planned town lays its own lines: not cols + 1 of them)
     const NXL = xLines.length - 1, NZL = zLines.length - 1;
-    const minX = xLines[0] - xW[0] / 2, maxX = xLines[NXL] + xW[NXL] / 2;
-    const minZ = zLines[0] - zW[0] / 2, maxZ = zLines[NZL] + zW[NZL] / 2;
+    const minX = LAY ? LAY.rect.minX : xLines[0] - xW[0] / 2, maxX = LAY ? LAY.rect.maxX : xLines[NXL] + xW[NXL] / 2;
+    const minZ = LAY ? LAY.rect.minZ : zLines[0] - zW[0] / 2, maxZ = LAY ? LAY.rect.maxZ : zLines[NZL] + zW[NZL] / 2;
     const rect = { minX, maxX, minZ, maxZ };
     const townRoads = [];   // {x,z,vertical,len,w,...}
     // the block (i,j): the rectangle between its four road edges
@@ -507,7 +512,7 @@
        straight stretches where each mostly runs; nobody drives a car down
        them. HARNESS TRAP: the records are the tracks' straight stand-ins,
        up to a couple of metres off a bend. */
-    if (VILLAGE) {
+    if (VP) {
       for (const r0 of VP.records) {
         const seg = Object.assign({}, r0, { district: cfg.district || "town", lanesPerDir: 1, laneW: Math.min(3.4, r0.w / 2), litByTown: true,
           kit: true, footway: 0, rural: true, track: true, village: true, noTraffic: true, main: r0.main || undefined });
@@ -568,7 +573,8 @@
     }
     if (STREET) squareCell = null;      // a planned town's green is a lot on Main Street (section 4)
     // (a village's meeting ground is its plan's: the well stands in it)
-    if (VP) squareCell = { bx: VP.square.x, bz: VP.square.z, w: VP.square.r * 2 + 3, d: VP.square.r * 2 + 3 };
+    if (LAY) squareCell = null;
+    else if (VP) squareCell = { bx: VP.square.x, bz: VP.square.z, w: VP.square.r * 2 + 3, d: VP.square.r * 2 + 3 };
 
     function ringOf(i, j) {
       return Math.max(Math.abs(i - centerCol), Math.abs(j - centerRow));
@@ -1059,7 +1065,8 @@
     const shopFlavor0 = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
     for (const lt of lots) {
       let pick = null;
-      if (deal) pick = deal.assign.get(lt) || null;
+      if (LAY) pick = lt.pick || null;
+      else if (deal) pick = deal.assign.get(lt) || null;
       else {
         // DETERMINISM-SACRED: exactly the same two cfg.rng() draws per lot as the
         // baseline — draw #1 (density roll) then, if not skipped, draw #2 (wpick).
@@ -1095,17 +1102,17 @@
            level, nudged by what the home rents for). A street with money
            builds two storeys where a poor one builds a bungalow, and each
            wears a house grammar of its own kind. Pure geometry: no rng draw. */
-        const HK = !isShop && CBZ.cityHouse ? CBZ.cityHouse : null;
-        const hWealth = HK && !RURAL ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
+        const HK = !isShop && CBZ.cityHouse ? CBZ.cityHouse : null, HUTS = RURAL && !LAY;
+        const hWealth = HK && !HUTS ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
           building: { home: { rent: pick.rent != null ? pick.rent : 90 } } }) : 0.5;
-        const hTier = HK && !RURAL ? HK.tierOf(hWealth) : "mid";
+        const hTier = HK && !HUTS ? HK.tierOf(hWealth) : "mid";
         /* WHAT KIND OF HOME (city/house_plan.js plans it inside): a SHACK is a
            one-room shack on its lot (it was a ten-metre two-bedroom house
            with a hall), a Trailer a double-wide manufactured home
            (city/facades/trailer.js); every other home a house. */
         const homeNm = !isShop ? String(pick.name || "") : "";
         const SHACK = /^shack$/i.test(homeNm), TRAILER = /trailer/i.test(homeNm);
-        const storeys = (SHACK || TRAILER) ? 1 : (!RURAL && HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
+        const storeys = (SHACK || TRAILER) ? 1 : (!HUTS && HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
         const color = pick.color != null ? pick.color : WOOD;
         // V2: numeric door side (see SIDE_IDX finding). Homes use the shared
         // clean glass shell; buildings.js deliberately normalizes the removed
@@ -1147,7 +1154,7 @@
            front yard with side yards, beside a garage on the lot's centreline
            (where city/approach.js lays the driveway), and the land round it is
            dressed after the shell is built. Pure geometry: no rng draw. */
-        const HLOT = !isShop && CBZ.houseLot && !RURAL ? CBZ.houseLot.plan({
+        const HLOT = !isShop && CBZ.houseLot && !HUTS ? CBZ.houseLot.plan({
           cx: lt.cx, cz: lt.cz, w: lt.w, d: lt.d, nx: lt.door.nx, nz: lt.door.nz,
           want: TRAILER ? { w: Math.min(16.0, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE), d: 8.6 }
             : SHACK ? { w: 6.6, d: 5.6 }
@@ -1165,9 +1172,9 @@
         // stair instead of a service core, a house grammar by who lives there.
         // Rural village homes (<= 2 storeys) ALSO get a real house floor plan
         // instead of falling into an apartment dresser on floor 0.
-        const isHouse = !!((HLOT || (RURAL && storeys <= 2)) && HK && storeys <= 4);
-        const hStyle = !RURAL && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
-          : !RURAL && isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
+        const isHouse = !!((HLOT || (HUTS && storeys <= 2)) && HK && storeys <= 4);
+        const hStyle = !HUTS && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
+          : !HUTS && isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
           ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district }, storeys, hWealth) : null;
         /* SHOP FRONTS STAND SIDE BY SIDE. A shop in the row on Main Street
            runs from lot line to lot line less 15 cm a side, so the next

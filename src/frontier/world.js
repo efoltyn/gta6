@@ -137,7 +137,8 @@
   function clearance(x,z) {
     let dist=Infinity;
     for(const [u,v,a,b] of F.routes)dist=min(dist,max(min(u,a)-x,x-max(u,a),min(v,b)-z,z-max(v,b)));
-    for(const [,u,v] of F.places)dist=min(dist,max(abs(x-u),abs(z-v))-180);
+    // (a town with streets of its own keeps the hills at its back doors: towns.js)
+    F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-420<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z):max(abs(x-u),abs(z-v))-180);});
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
@@ -159,7 +160,8 @@
     const rock=range*(85+422*ridges+136*noise(x,z,240)+62*noise(x,z,80)+39*noise(x,z,40));
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
-    return k*(smooth((reach-25)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
+    // (a valley town's walls stand up behind its last houses: towns.js)
+    return k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
   }
   /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
      (systems/fullmap.js reads A.mapTerrain.colorAt).
