@@ -1644,7 +1644,8 @@
       else if (L && aside[i] === 0) ahd[i] = Math.atan2(-L.nx, -L.nz);
       aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : GAIT.walk) : 0);     // the baked stride: feet do not skate
       S.posT[i] = ST.clock();
-      if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L)) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
+      if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L || (m.bar && m.give > 0.15) || (m.clash && m.clash.on))) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
+      if (aact[i] === ACT.climb && !(aclimb[i] > 0)) aact[i] = 0;
       // (a cover-taker crouches on his own feet: the coverHead clip; only the
       // old seated stand-in sat 0.45 below its chair)
       if (!coarse || (stepN & 7) === 0 || aact[i] === ACT.cover) {
@@ -1777,7 +1778,7 @@
       const tz = L ? (L.cz + L.tz * (h01(i, stepN, 2) - 0.5) * L.half * 1.6 - L.nz * 1.5) : (m.at.z + fz * 4 + (h01(i, stepN, 2) - 0.5) * 10);
       lob(ax[i], ay[i] + 1.9, az[i], tx, tz, "bottle", 0.9);
       if (!m.bar) m.anger = clamp(m.anger + 0.004, 0, 1);
-    } else if (r === ROLE.climber && m.anger > 0.45) {
+    } else if (r === ROLE.climber && m.anger > 0.45 && !(m.bar && m.give > 0.15)) {      // (the racks lie on the ground by then: there is nothing left to stand on)
       aact[i] = ACT.climb;
       aclimb[i] = Math.min(1.05, aclimb[i] + dt * 0.7);
     } else if (r === ROLE.fighter && acd[i] <= 0 && m.anger > 0.4) {
