@@ -179,6 +179,9 @@ head("What breaks where it is hit");
   // a round
   c = put("Bison Vista", 0, 0); c.ai = true; c._propParked = false; CBZ.cityDamageCar(c, 4, { point: { x: c.dims.width * 0.37, y: 0.66, z: c.dims.length / 2 - 0.05 }, normal: { x: 0, y: 0, z: 1 }, cal: 1 }); lampTick();
   ok("a round through a headlamp puts that one out", parts(c).lamps === 1 && c._lampSide === -1, "broken " + parts(c).lamps); clear(); CBZ.nightAmount = 0;
+  { /* with the lights switched off the lenses wear a dimmer copy of the same glass (carlamps.js, the L switch): they still break, and stay broken */
+    const c = put("Bison Vista", 0, 0), swap = new Map(); c.group.traverse((o) => { if (!o.isMesh || Array.isArray(o.material) || !o.material.emissive || o.material.emissive.r < 0.6) return; let d = swap.get(o.material); if (!d) { d = o.material.clone(); d.emissiveIntensity *= 0.12; swap.set(o.material, d); } o.material = d; });
+    c.lightsOff = c._lensOff = true; W.crash(c, 14); for (let i = 0; i < 90; i++) W.tick(dt); ok("a crash with the lights off breaks the lamps all the same", swap.size > 0 && (parts(c).lamps & 3) !== 0, swap.size + " kinds of lens, broken " + parts(c).lamps); clear(); }
 }
 
 head("A bullet hole is in the metal");
