@@ -597,6 +597,17 @@ function massShots() {
     }
     if (QUAL.firstShotT < 0) QUAL.firstShotT = Math.round(simT * 10) / 10;
     stats[STORE.cols.side[sh] ? "blue" : "red"].shots++;
+    // THE CRACK of a round past the lens, heard as it passes and before the report (fire.js does its own rounds')
+    if (cam && fxSnap < 3) {
+      const u = (cam.x - ox) * dx + (cam.y - oy) * dy + (cam.z - oz) * dz;
+      if (u > 8 && u < stop) {
+        const miss = Math.hypot(ox + dx * u - cam.x, oy + dy * u - cam.y, oz + dz * u - cam.z), v = miss < 8 ? CBZ.ballistics.vAt(S[q + 8], S[q + 9], u) : 0;
+        if (v > CBZ.ballistics.SOUND * 1.08) {
+          fxSnap++;
+          try { CBZ.sfx("bullet_snap", { dist: miss, ghost: true, volume: Math.min(0.85, 1.0 - miss / 8.5) * Math.min(1.15, 0.65 + t.c.mm / 16), delay: CBZ.ballistics.tof(S[q + 8], S[q + 9], u) }); } catch (e) {}
+        }
+      }
+    }
     if (cam) {
       const d2 = (ox - cam.x) * (ox - cam.x) + (oz - cam.z) * (oz - cam.z);
       if (m && m.puppet && !m.dead) {
@@ -1294,14 +1305,21 @@ MASS.takeRow = function (team, x, z) {
     const d = (C.x[r] - x) * (C.x[r] - x) + (C.z[r] - z) * (C.z[r] - z);
     if (d < bd) { bd = d; best = r; }
   }
-  if (best < 0) return null;
+  return best < 0 ? null : MASS.rigOf(best);
+};
+// one row's rig, made for him now if he has none (the rifle button; a lens that wants this man)
+MASS.rigOf = function (best) {
+  const C = STORE.cols;
   let m = STORE.ref[best];
+  if (m && m.puppet && m._massWait) { STORE.ref[best] = null; massPark(best, m); m = null; }
   if (m && m.puppet) return m;
   m = massMakeObj(best);
   if (!m) return null;
   STORE.ref[best] = m; m.row = best; m._mc = 1; m._mw = (MASS.unitOf[C.unit[best]] || {}).w || 1;
   m.yaw = C.heading[best]; m.group.rotation.y = m.yaw;
   puppetSync(m, 1);
+  massSettlePose(m);
+  m.group.visible = true;
   C.tier[best] = 0;
   men.push(m);
   const q = C.squad[best];

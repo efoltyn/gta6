@@ -190,6 +190,8 @@ function begin(asBench) {
    is up (every body spawned), the lens goes to the named subject and holds
    on it (the STUDY desk: it never cuts), and freeze stops the clock there.
      cam=a | b            ride that side's front (FOLLOW)
+     cam=ride | ride:a | ride:b   one soldier's eyes, passed on when he dies
+                          (SOLDIER, camera/ride.js)
      cam=<unit id>        the first living body of that kind (STUDY)
      cam=a:3 | b:0        that side's body by spawn index (STUDY)
    Runs once and stands down. */
@@ -199,6 +201,7 @@ function urlLens() {
   urlLensDone = true;
   const c = SET.cam;
   if (c === "a" || c === "b") setCamMode("follow", c === "a" ? "red" : "blue");
+  else if (/^ride(:[ab])?$/.test(c || "")) RIDE.start(c === "ride:b" ? "blue" : "red");
   else if (c) {
     // the study desk follows it, and finds the next of its kind if it falls
     const pick = studyFind(c);

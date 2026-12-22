@@ -221,14 +221,19 @@ function eyeShot() {
 /* FIRST PERSON is not an orbit with a short arm: the eye IS the position and
    the glass looks where the unit looks. No occlusion pass (the eye is inside
    the thing that would block it); the ground still holds it up. */
+function eyeFloor(x, z) {
+  const eye = cam.mode === "fp" && cam.followM && !cam.followM.vehicle && !cam.followM.beast;
+  return eye ? MAP.groundAt(x, z) + 0.14 : MAP.camFloor(x, z) + 0.25;
+}
 function camApplyFp(dt) {
   const c = CBZ.camera;
   if (!_fpWas) { _fpWas = true; _fpNear = c.near; c.rotation.order = "YXZ"; }
   c.near = 0.12;
   const P = cam.fpEye;
   if (!P) return;
-  const g = MAP.camFloor(P.x, P.z);
-  c.position.set(P.x, Math.max(P.y, g + 0.25), P.z);
+  // (an eye is in a head, and a head can be on the ground: MAP.camFloor is where a crane
+  // may go, a man's height up, and it stood every soldier lying flat on his feet)
+  c.position.set(P.x, Math.max(P.y, eyeFloor(P.x, P.z)), P.z);
   c.rotation.set(cam.fpUp, cam.fpDir + Math.PI, cam.fpRoll || 0);
   cam.fov += (cam.wFov - cam.fov) * Math.min(1, dt * 5);
   const sticks = cam.mode !== "fp";
@@ -1049,6 +1054,7 @@ function lockTo(m) {
   cam.snap = true;
 }
 function lockStep(dir) {
+  if (RIDE.on) return RIDE.next();
   const m = lockPick(dir);
   if (m) lockTo(m);
   return m;
@@ -1065,6 +1071,7 @@ function lockSmooth(m, key, dt, tau) {
   return cam[key];
 }
 function lockAlive(dt) {
+  if (RIDE.on && cam.mode === "fp") return rideAlive(dt);      // one soldier's war (camera/ride.js)
   let m = cam.lockM;
   if (m && (m.fled || m.inVeh)) m = null;
   if (m && m.dead) {
@@ -1147,17 +1154,8 @@ function frameFp(dt) {
     ey = m.pos.y + (m.eyeH || 1) * 0.95;
     yaw = h;
   } else {
-    // a soldier's eyes: his yaw, tipped onto the mark he is shooting at
-    const h = lockSmooth(m, "fpH", dt, 0.1);
-    const low = m.stance === "crouch" || m.stance === "prone";
-    ex = m.pos.x + Math.sin(h) * 0.16; ez = m.pos.z + Math.cos(h) * 0.16;
-    ey = m.pos.y + (m.stance === "prone" ? 0.35 : low ? 1.1 : 1.62);
-    yaw = h;
-    const t = m.tgt && !m.tgt.dead ? m.tgt : null;
-    if (t) {
-      const dx = t.pos.x - m.pos.x, dz = t.pos.z - m.pos.z, d = Math.hypot(dx, dz);
-      if (d > 0.5 && d < 120) up = Math.max(-0.5, Math.min(0.5, Math.atan2(bodyAimY(t) + 1.2 + (t.vehicle ? 0.3 : 0.5) - ey, d)));
-    }
+    rideEyes(m, dt);                    // a soldier's eyes, and everything that happens to them: camera/ride.js
+    return;
   }
   if (!Number.isFinite(ex + ey + ez + yaw + up)) return;
   if (!cam.fpEye) cam.fpEye = V();

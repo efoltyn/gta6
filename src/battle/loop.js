@@ -60,6 +60,8 @@ function frame(dt) {
       else setCamMode("lock");
     }
     if (IN.pressed("KeyY")) setCamMode(cam.mode === "fp" ? "lock" : "fp");
+    // R: one soldier's eyes for the whole war (camera/ride.js); again, a man of the other side
+    if (IN.pressed("KeyR")) RIDE.start(RIDE.on ? (RIDE.team === "red" ? "blue" : "red") : null);
     if (IN.pressed("KeyC")) setCamMode(cam.mode === "auto" ? "free" : "auto");
     /* THE TEST BED'S OWN KEYS. V locks the lens on one animal, [ and ] walk
        the roster, U drops it under the swell and B sits it on the waterline.

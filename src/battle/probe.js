@@ -595,6 +595,10 @@ CBZ.npcwar.onBoot(function () {
       camApply(1);
       return { id: m.id, mode: cam.mode, x: Math.round(m.pos.x), y: Math.round(m.pos.y), z: Math.round(m.pos.z) };
     },
+    /* ride(team): one soldier's eyes (camera/ride.js), "red" | "blue"; ride(false)
+       hands the lens back; rideState() is where his eyes are and what they do. */
+    ride: function (team) { if (team === false) { setCamMode("auto"); return null; } RIDE.start(team || null); return RIDE.state(); },
+    rideState: function () { return RIDE.state(); },
     /* camShot("tripod", sel): the director's long lens on sticks, planted
        on one unit by the names camFollow takes. Returns null when there is
        no clear place to stand. The shot runs its own length, then the
