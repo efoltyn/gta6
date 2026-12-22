@@ -8816,6 +8816,7 @@
     if (CBZ.gait) CBZ.gait.post(ch, dt);
     // a held pose that closed a hand ON something (poses.js gripPole: the
     // flag) lets go the frame the pose stops driving IK
+    if ((ch._cig || ch._cigA) && (ch.pose !== "smoke" || ch.handsUp || ch.cuffed || ch._ab !== "locomotion") && CBZ.cigOut) CBZ.cigOut(ch);
     if (ch._ikPose && !ch._ikUsed) { charArmTo.contactRelease(ch, "both"); ch._ikPose = null; }
     else if (ch._ikPose && ch._ikPose !== ch.pose) {
       const pf = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];

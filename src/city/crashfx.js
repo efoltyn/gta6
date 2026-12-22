@@ -817,6 +817,12 @@
     }
   }
 
+  // a breath of cigarette smoke (entities/poses.js smoke): one small pale puff of the same pool
+  CBZ.breathSmoke = function (x, y, z, dx, dz) {
+    blastTexReady();
+    spawnPuff(x, y, z, { additive: false, smoke: true, tex: smokeB[0] || null, base: 0.05, pop: 0.42 + rng() * 0.2, life: 1.5 + rng() * 0.7, maxOp: 0.20, noHeat: true, fin: 0.18, shade: 0.86, spin: (rng() - 0.5) * 0.6, vx: (dx || 0) * 0.45, vy: 0.10, vz: (dz || 0) * 0.45, buoy: 0.12 });
+  };
+
   // A bounded reusable wreck plume for aircraft modules. Several callers have
   // long feature-detected this hook; defining it here keeps those crashes on
   // the same pooled smoke sprites as explosions instead of silently doing
