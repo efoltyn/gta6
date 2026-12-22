@@ -8190,6 +8190,7 @@
     const lat = b.dx * c - b.dz * s, sc = b.scoop > 0 && Math.abs(C.a) < 0.35 ? CP.scoop(b.scoop) : 0; b.scoop = 0;
     // (scooped: up on the side the blade is under and over the other; end on, over the corner it caught)
     const p = sc ? -(Math.abs(lat) > 0.12 * b.dv ? Math.sign(lat) : -Math.sign((px - car.pos.x) * c - (pz - car.pos.z) * s) || 1) * sc : CP.kick(lat, y, P, b.trip);
+    if (b.lean && Math.abs(C.a) > 0.6) C.p *= 0.6; b.lean = false;                         // (already over, and somebody leans on it: he holds it, he does not spin it)
     if (Math.abs(p) > 0.9 || C.a) C.p += p; else if (car._susp) car._susp.rv += p * 0.5;
     if (car._susp) car._susp.pv += (b.dx * s + b.dz * c) * -0.12;                          // nose down as it stops
     if (car.player) {
@@ -8393,7 +8394,7 @@
     const rel = { x: A.vx - B.vx, z: A.vz - B.vz }, slip = o.slip, vn = o.vn;
     share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ea, slip, rel, null);
     share(_bb, o.bx - B.vx, o.bz - B.vz, o.bx, o.bz, o.bw, k.b, w, eb, slip, { x: -rel.x, z: -rel.z }, null);
-    _ba.scoop = b.mods && b.mods.wedge && fb === "front" ? vn : 0; _bb.scoop = a.mods && a.mods.wedge && fa === "front" ? vn : 0;        // (a ram's blade goes under what it meets)
+    _ba.lean = _bb.lean = true; _ba.scoop = b.mods && b.mods.wedge && fb === "front" ? vn : 0; _bb.scoop = a.mods && a.mods.wedge && fa === "front" ? vn : 0;        // (a ram's blade goes under what it meets)
     takeHit(a, fa, nx, nz, px, pz, y, _ba);
     takeHit(b, fb, -nx, -nz, px, pz, y, _bb);
     if (own && CBZ.cityRankEvent) CBZ.cityRankEvent("crash", { speed: sev, hard: hard, catastrophic: ebs >= CP.TOTAL, carA: a, carB: b });

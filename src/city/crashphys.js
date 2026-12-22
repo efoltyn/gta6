@@ -237,7 +237,7 @@
   /* A BLADE UNDER ITS EDGE. A ram with a wedge does not push at the height of a bumper,
      it lifts the side it gets under: rad/s of roll, away from it. It takes 2.7 to put a
      car on its side; from about 10 m/s it goes, from 20 it goes on to its roof or round. */
-  const scoop = (vn) => (vn < 7 ? 0 : 1.3 + 0.14 * Math.min(vn, 26));
+  const scoop = (vn) => (vn < 7 ? 0 : 1.45 + 0.105 * Math.min(vn, 26));
   const kick = (dv, y, P, free) => dv * (P.h - y) / ((P.W * P.W + P.H * P.H) / 12 + (free ? 0 : P.t * P.t / 4));
   // and how much of the blow that swallows (contact's A.low)
   const low = (y, P) => (P.h - y) * (P.h - y) * 12 / (P.W * P.W + P.H * P.H);
