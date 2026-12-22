@@ -1406,7 +1406,10 @@
     acc = 0;
     tickPress();
     // in the office she comes to get you; anywhere else she goes alone
-    if (!W.pressAsking && !(W.press && r && nearOffice(r) && pressAsk())) brief();
+    // (never over somebody else's conversation: one question stands at a time,
+    // and hers took the visitor's answers away from him)
+    const Of = Ofc(), taken = VP.talking || !!(Of && Of.busy && Of.busy());
+    if (!taken && !W.pressAsking && !(W.press && r && nearOffice(r) && pressAsk())) brief();
     needNames();
     const inOffice = r && nearOffice(r);
     const staffed = r && nearOffice(r, postR()), keep = r && nearOffice(r, postR() + 40);
