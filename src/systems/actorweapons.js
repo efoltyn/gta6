@@ -734,8 +734,14 @@
       _gbM.copy(ch.body.matrixWorld).invert().multiply(prop.matrixWorld);
       let pen = 0;
       const V = CBZ.charArmTo.bodyVolume(ch);
+      /* (most of a gun is in front of him: a point further forward or back than anything
+         he is cannot be in him, and is not asked about. Some 25,000 points a hold tried,
+         up to twenty holds tried: 8 to 14 ms in the step a man first drew.) */
+      const e = _gbM.elements, zf = V ? V.zf : -Infinity, zb = V ? V.zb : Infinity;
       for (let i = 0; i < S.length; i += 3) {
-        _gbP.set(S[i], S[i + 1], S[i + 2]).applyMatrix4(_gbM);
+        const x = S[i], y = S[i + 1], z = S[i + 2], w = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (w >= zf || w <= zb) continue;
+        _gbP.set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], w);
         const q = CBZ.charArmTo.bodyPen(ch, _gbP, 0, V);
         if (q > pen) pen = q;
       }
@@ -779,6 +785,7 @@
     const PATROL = { pitch: 0.95, yaw: 0.62, blade: 0.08, drop: 0.24, inb: 0.04 };
     const CARRY_MODES = { low: LOW, lowc: LOW_CROUCH, high: HIGH, patrol: PATROL };
     function solveReady(ch, prop, spec, C, pitch, mode, force) {
+      maySolve(ch); solves++;
       const low0 = !!CARRY_MODES[mode];
       const LW = CARRY_MODES[mode] || LOW;
       const elev = -(low0 ? LW.pitch : (pitch || 0));          // combat's convention: negative pitch = barrel up
@@ -1030,6 +1037,30 @@
         // the body AS WORN: a plate carrier changes the answer
         CBZ.charArmTo && CBZ.charArmTo.bodyVolume ? (CBZ.charArmTo.bodyVolume(ch) || {}).id : ""].join("|");
     }
+    /* ONE HOLD A FRAME. A squad that draws, or a street that starts shooting, asked for
+       four and five of these in the same step: 12 to 26 ms, felt as a hitch (phone
+       profile, Fort Brandt and downtown, 2026-12-22). Now one body a frame gets his own
+       answer; the others hold the gun as the last man with the same gun does, for the
+       frame or two until it is their turn. The player never waits. */
+    const LIKE = new Map();                                    // gun | level | mode -> the last answer anybody got
+    let solveAt = -1, solves = 0, standIn = false;
+    function maySolve(ch) {
+      const f = CBZ._matrixOwnStamp;
+      if (f == null || ch === CBZ.playerChar) return true;
+      if (f !== solveAt) { solveAt = f; solves = 0; }
+      return solves < 1;
+    }
+    // getReady, or somebody else's answer for now (standIn says which: do not keep that one)
+    function holdFor(ch, prop, spec, hr, level, arms, mode, old) {
+      standIn = false;
+      if (maySolve(ch)) return getReady(ch, prop, spec, hr, level, arms, mode);
+      const C = READY.get(readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""));
+      if (C) return C;
+      const id = prop.userData.weaponId + "|", near = old || LIKE.get(id + level + "|" + (mode || "")) || LIKE.get(id + "0|" + (mode || ""));
+      if (!near) return getReady(ch, prop, spec, hr, level, arms, mode);
+      standIn = true;
+      return near;
+    }
     // the cached solve for this body + gun at one pitch level (0.05 rad steps)
     const PITCH_STEP = 0.05;
     function getReady(ch, prop, spec, hr, level, arms, mode) {
@@ -1040,6 +1071,7 @@
       const keep = arms ? null : [ch.parts.ra.quaternion.clone(), ch.parts.ra.position.z, ch.parts.ra.userData.low.rotation.clone(),
         ch.parts.la.quaternion.clone(), ch.parts.la.position.z, ch.parts.la.userData.low.rotation.clone()];
       C = solveReady(ch, prop, spec, null, level * PITCH_STEP, mode);
+      LIKE.set(prop.userData.weaponId + "|" + level + "|" + (mode || ""), C); if (LIKE.size > 512) LIKE.clear();
       if (keep) {
         ch.parts.ra.quaternion.copy(keep[0]); ch.parts.ra.position.z = keep[1]; ch.parts.ra.userData.low.rotation.copy(keep[2]);
         ch.parts.la.quaternion.copy(keep[3]); ch.parts.la.position.z = keep[4]; ch.parts.la.userData.low.rotation.copy(keep[5]);
@@ -1202,14 +1234,16 @@
       let C = prop.userData._ready;
       const vid = CBZ.charArmTo && CBZ.charArmTo.bodyVolume ? (CBZ.charArmTo.bodyVolume(ch) || {}).id : 0;
       if (!C || prop.userData._readyCh !== ch || C.s !== hr.userData.fit.s || prop.userData._readyVol !== vid) {
-        prop.userData._readyVol = vid;
         // The answer depends on the body's arm geometry and the gun, not on
         // who the body is: every cop of one build with one pistol shares it,
         // so a squad spawning at once solves once.
-        C = getReady(ch, prop, specOf(prop), hr, 0, arms);
-        prop.userData._ready = C;
-        prop.userData._readyCh = ch;
-        if (prop.userData._readyLv) prop.userData._readyLv.clear();
+        C = holdFor(ch, prop, specOf(prop), hr, 0, arms, undefined, C && prop.userData._readyCh === ch ? C : null);
+        if (!standIn) {
+          prop.userData._readyVol = vid;
+          prop.userData._ready = C;
+          prop.userData._readyCh = ch;
+          if (prop.userData._readyLv) prop.userData._readyLv.clear();
+        }
       }
       applyReady(ch, prop, C, null, 0, arms);
       // a rifle at the shoulder: the legs walk soft and level under it
@@ -1233,9 +1267,8 @@
       const vid = CBZ.charArmTo && CBZ.charArmTo.bodyVolume ? (CBZ.charArmTo.bodyVolume(ch) || {}).id : 0;
       const mode = ch.crouch ? "lowc" : "low";
       if (!C || prop.userData._lowCh !== ch || C.s !== hr.userData.fit.s || prop.userData._lowVol !== vid || prop.userData._lowMode !== mode) {
-        prop.userData._lowVol = vid; prop.userData._lowMode = mode;
-        C = getReady(ch, prop, specOf(prop), hr, 0, true, mode);
-        prop.userData._low = C; prop.userData._lowCh = ch;
+        C = holdFor(ch, prop, specOf(prop), hr, 0, true, mode, C && prop.userData._lowCh === ch && prop.userData._lowMode === mode ? C : null);
+        if (!standIn) { prop.userData._lowVol = vid; prop.userData._lowMode = mode; prop.userData._low = C; prop.userData._lowCh = ch; }
       }
       const d = lieK(ch);                                      // (as carry: lying there is one hold)
       if (d > 0) ch._lieAim = null;
@@ -1253,9 +1286,11 @@
       const M = prop.userData._carry || (prop.userData._carry = {});
       let C = M[mode];
       if (!C || M._ch !== ch || C.s !== hr.userData.fit.s || M._vol !== vid) {
-        if (M._ch !== ch || M._vol !== vid) for (const k in M) if (k[0] !== "_") delete M[k];
-        M._ch = ch; M._vol = vid;
-        C = M[mode] = getReady(ch, prop, specOf(prop), hr, 0, true, mode);
+        C = holdFor(ch, prop, specOf(prop), hr, 0, true, mode, C && M._ch === ch ? C : null);
+        if (!standIn) {
+          if (M._ch !== ch || M._vol !== vid) for (const k in M) if (k[0] !== "_") delete M[k];
+          M._ch = ch; M._vol = vid; M[mode] = C;
+        }
       }
       // (lying there is one hold, the aimed one: a muzzle dropped 37 degrees is in the ground)
       const d = lieK(ch);
@@ -1306,8 +1341,8 @@
       return worst;
     }
     function levelOf(ch, prop, spec, hr, L, lv) {
-      let C = L.get(lv);
-      if (!C) { C = getReady(ch, prop, spec, hr, lv, true); L.set(lv, C); }
+      let C = L.get(lv); standIn = false;
+      if (!C) { C = holdFor(ch, prop, spec, hr, lv, true); if (!standIn) L.set(lv, C); }
       return C;
     }
     // the midpoint of a split: the neighbours' own placement, halfway, solved
@@ -1340,7 +1375,11 @@
         const key = "pair" + a + ":" + b;
         let st = L.get(key);
         if (st === undefined) {
-          const w = depth >= SPLIT_MAX ? 0 : blendWorst(ch, prop, levelOf(ch, prop, spec, hr, L, a), levelOf(ch, prop, spec, hr, L, b));
+          // (its two levels, and the question whether the way between them is clear, wait for a frame of their own)
+          const A = levelOf(ch, prop, spec, hr, L, a); if (standIn) return _br.set(a, b);
+          const B = levelOf(ch, prop, spec, hr, L, b); if (standIn) return _br.set(a, b);
+          const w = depth >= SPLIT_MAX ? 0 : blendWorst(ch, prop, A, B);
+          if (w >= 0.006 && L.get((a + b) / 2) === undefined && !maySolve(ch)) return _br.set(a, b);
           // 1 = blend it; 2 = split it (only if the midpoint is a good hold)
           st = w < 0.006 || !splitLevel(ch, prop, spec, L, a, b) ? 1 : 2;
           L.set(key, st);
