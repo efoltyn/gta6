@@ -175,7 +175,8 @@
         // him, by what he saw himself or what the others could tell him
         const M = CBZ.manhunt;
         if (M && o.force && a.kind !== "dog") {
-          const w = M.drive(M.open(t), a, dt);
+          const w = M.drive(M.open(t, { verb: o.kind === "take" ? "detain" : "kill" }), a, dt);
+          if (w === "sees" && o.kind === "attack" && !o.team && mercy(a, t, dt)) return;
           if (w !== "sees") {
             if (a.rage === t) { a.rage = null; if (a.state === "fight") a.state = "walk"; }
             if (w === "lost") lostMan(a, t);
@@ -730,6 +731,9 @@
     if (!t || t.dead || t.player) return { ok: false, why: "" };
     if ((mode === "escort") && !pres) return { ok: false, why: "" };
     if (PF.target && PF.target !== t) standDown(true);
+    // you were asked, and this is the answer: it is done, or he is taken
+    const asked = PF.target === t && PF.askT != null;
+    if (asked && mode === "detain") standDown(true);
     // the men already on him stay on him; the order goes to the rest
     const already = PF.target === t ? PF.crew.filter(function (q) { return q && !q.dead && q._order && q._order.force; }) : [];
     let all = force().filter(function (q) { return q !== t && already.indexOf(q) < 0; });
@@ -788,6 +792,7 @@
     // a detention is priced when the cuffs go on (custody fires the act, with
     // the witnesses who saw it), never at the word
     if (pres && mode !== "detain" && crew.length > already.length) polAct(mode === "escort" ? "escort" : "take-down", t, crew[0]);
+    PF.sure = asked && mode === "kill"; PF.askT = null; PF.asker = null;
     PF.target = t; PF.mode = mode; PF.crew = crew; PF.billed = false; PF.by = pres ? "president" : "player";
     for (let i = 0; i < crew.length; i++) if (crew[i]._order) crew[i]._order.force = true;
     // the department's officers take him in through their own case (copExec);
@@ -815,6 +820,25 @@
     const Pz = CBZ.presidency;
     if (pres && Pz && Pz.emit) { try { Pz.emit("guards-order", { mode: mode === "kill" ? "attack" : mode, name: t.name || null, n: crew.length, refused: no.length }); } catch (e) {} }
     return { ok: true, n: crew.length, refused: no.length, hesitate: hes };
+  }
+  /* HE HAS GIVEN UP, AND YOU SAID KILL. The state's men do not shoot a man with
+     his hands up on their own account: they hold him there, guns on him, and one
+     of them tells you. Kill again, and they do it. Detain, and he is taken. No
+     word from you for ten seconds, and they take him. Your own crew asks nobody. */
+  function mercy(a, t, dt) {
+    if (PF.target !== t || PF.mode !== "kill" || PF.by !== "president" || PF.sure || !stateMan(a) || !(CBZ.hunted && CBZ.hunted.quit(t))) return false;
+    a.rage = null; if (a.state === "fight") a.state = "idle";
+    const d = hyp(a.pos.x, a.pos.z, t.pos.x, t.pos.z);
+    if (d > 4.5) follow(a, t, 4, dt);
+    else { if (CBZ.protection && CBZ.protection.release) CBZ.protection.release(a); a.speed = 0; if (a.group) a.group.rotation.y = Math.atan2(t.pos.x - a.pos.x, t.pos.z - a.pos.z); a.poseAimBack = !!a.armed; }
+    if (PF.askT == null) {
+      PF.askT = 10; PF.asker = a;
+      const P = CBZ.player, line = (t.gender === "f" ? "She's" : "He's") + " given up. Still want it done?", near = P && P.pos && hyp(a.pos.x, a.pos.z, P.pos.x, P.pos.z) < 22, Pz = CBZ.presidency;
+      if (near) say(a, line); else if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 5 }); } catch (e) {} }
+      if (Pz && Pz.emit) { try { Pz.emit("guards-mercy", { name: t.name || null }); } catch (e) {} }
+    }
+    if (a === PF.asker || PF.asker.dead) { PF.asker = a; PF.askT -= dt || 0; if (PF.askT <= 0) { standDown(true); takeDown(t, "detain", true); } }
+    return true;
   }
   // A TEAM SENT FOR HIM (city/sentmen.js): not the men round you, and not your one
   // order (PF); the same body, the same eyes, and they report to who sent them
@@ -862,7 +886,7 @@
     // the car takes him (custody.cancel refuses a cuffed man)
     if (PF.mode === "detain" && t && CBZ.custody && CBZ.custody.cancel) { try { CBZ.custody.cancel(t); } catch (e) {} }
     const wasPres = PF.by === "president";
-    PF.target = null; PF.mode = null; PF.crew = []; PF.by = null;
+    PF.target = null; PF.mode = null; PF.crew = []; PF.by = null; PF.askT = null; PF.asker = null; PF.sure = false;
     for (let i = 0; i < crew.length; i++) {
       const q = crew[i];
       if (!q) continue;
@@ -1042,7 +1066,7 @@
       for (let i = 0; i < f.length; i++) if (f[i].rage === t || (f[i]._cmdOrder && f[i]._cmdOrder.target === t)) return true;
       return false;
     };
-    const busyOn = function (t) { return PF.target === t && PF.mode === "kill"; };
+    const busyOn = function (t) { return PF.target === t && PF.mode === "kill" && PF.askT == null; };       // (you were asked: the word is yours again)
     I.register("ped", { id: "order-detain", prio: 69, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
       canShow: function (t) { return markable(t) && lawHands(t) && !t.restraint && !t.vendor && t.kind !== "cop" && !(CBZ.custody && CBZ.custody.jobOf(t)); },
       label: "Detain", onSelect: function (t) { order({ by: by(), verb: "detain", target: t }); } });

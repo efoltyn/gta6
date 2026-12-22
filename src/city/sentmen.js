@@ -490,7 +490,7 @@
     return n;
   }
   // SOMEBODY TELLS HIM they are coming (you, or the man you asked)
-  function warn(id) { let ok = false; OUT.forEach(function (o) { if (o.P.id === id && !o.result && o.state !== "back") { o.warned = true; ok = true; emit("sent-men", { phase: "warned", id: o.id, name: o.P.name }); } }); return ok; }
+  function warn(id) { let ok = false; OUT.forEach(function (o) { if (o.P.id === id && !o.result && o.state !== "back") { o.warned = true; ok = true; const b = o.body && !o.body.dead ? o.body : null; if (b && CBZ.hunted) safe(function () { CBZ.hunted.warn(b); }); emit("sent-men", { phase: "warned", id: o.id, name: o.P.name }); } }); return ok; }
 
   // ---- the save: who is on the road, and where to ------------------------------------------
   function keep() {

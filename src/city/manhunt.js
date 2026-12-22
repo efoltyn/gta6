@@ -67,11 +67,14 @@
   function open(t, o) {
     if (!t || !t.pos) return null;
     let h = of(t);
-    if (!h) { h = { t: t, net: mkBelief(t.pos.x, t.pos.y || 0, t.pos.z, (o && o.how) || "told"), men: [], used: CLOCK }; HUNTS.push(h); }
+    if (!h) { h = { t: t, net: mkBelief(t.pos.x, t.pos.y || 0, t.pos.z, (o && o.how) || "told"), men: [], used: CLOCK, clock: CLOCK, prey: null, verb: null }; HUNTS.push(h); }
+    if (o && o.verb) h.verb = o.verb;
     h.used = CLOCK;
     return h;
   }
-  function end(t) { const h = of(t); if (h) { h.men.forEach(offHouse); HUNTS.splice(HUNTS.indexOf(h), 1); } }
+  // the man himself (city/hunted.js): he is hunted as long as there is a hunt
+  function freed(h) { if (h.prey && CBZ.hunted) safe(function () { CBZ.hunted.done(h); }); }
+  function end(t) { const h = of(t); if (h) { freed(h); h.men.forEach(offHouse); HUNTS.splice(HUNTS.indexOf(h), 1); } }
   function radio(a) {
     return !!(a && (a.kind === "cop" || a._protUnit || a._custodyJob && a.kind !== "crew" && !a.gang || a.organization === "military" || a.organization === "state" || /secret service|police|soldier|agent|security/.test(String(a.job || "").toLowerCase())));
   }
@@ -253,7 +256,9 @@
     for (let i = HUNTS.length - 1; i >= 0; i--) {
       const h = HUNTS[i];
       // a hunt nobody drives any more is over, and a man who was called off is off it
-      if (!h.t || h.t.dead || CLOCK - h.used > 3) { h.men.forEach(offHouse); HUNTS.splice(i, 1); continue; }
+      if (!h.t || h.t.dead || CLOCK - h.used > (h.prey && h.prey.how === "warned" ? 60 : 3)) { freed(h); h.men.forEach(offHouse); HUNTS.splice(i, 1); continue; }
+      h.clock = CLOCK;
+      if (CBZ.hunted) { try { CBZ.hunted.step(h, dt || 0); } catch (e) { console.warn("[hunted]", e); } }
       for (let k = h.men.length - 1; k >= 0; k--) if (h.men[k].house && CLOCK - h.men[k].used > 0.25) offHouse(h.men[k]);      // (called off on the stairs)
       for (let k = h.men.length - 1; k >= 0; k--) if (h.men[k].a.dead || CLOCK - h.men[k].used > 3) { if (h.men[k].a._mh === h.men[k]) h.men[k].a._mh = null; h.men.splice(k, 1); }
     }

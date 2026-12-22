@@ -21,6 +21,8 @@
                    12d over (with --day 0.75 the same at midnight)
      13            (with --full) a senator across town, named to the
                    Commissioner; 13a they come, 13b the arrest, 13c their car
+     14            who he is decides: a poor man runs and hides, a governor
+                   talks first, a clerk gives up under a Kill order and they ask
      10            (no picture) a dozen people, one after the other, through
                    the gate: who sets a guard on them, and by which line
      8             (no picture, a boot of its own) a visitor nobody holds awake
@@ -28,7 +30,7 @@
    (Whether they walk, arrive and leave is tools/president-visit-check.mjs; this
    is only for a human eye.) The world is stepped, not waited for, so a visit
    of two minutes is taken as fast as the machine can step it.
-     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12,13] [--seed 260811] [--day 0.4] [--attack check]
+     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12,13,14] [--seed 260811] [--day 0.4] [--attack check]
    --full: the whole city as a player loads it, not the piece round the Mansion.
    --attack PHASE: the moment the visitor is at PHASE (gate, check, arch, walk,
    wait, in:talk) a car with gunmen starts up the drive; they get out 20 s
@@ -303,6 +305,34 @@ try {
       console.log("  SENT: " + (done ? "over" : "NOT REACHED: still going") + ", first a real car at " + (first == null ? "NOT REACHED" : first + " m") + ", arrest " + (c ? "seen" : "NOT REACHED") + ", in their car " + (v ? "yes" : "NOT REACHED") + "; written down:", await run("var b = CBZ.sentMen.book(); return JSON.stringify(b[b.length - 1]);"));
       await atDesk();
     }
+  }
+  // THE MAN THEY COME FOR (city/hunted.js), three of them in front of the house: a
+  // poor man wanted by the street (Detain), a governor (Detain), and a clerk you
+  // order killed, who gives up: they ask you again, and this time you say Detain.
+  if (only.includes("14")) {
+    const at = JSON.parse(await run("var S = CBZ.presidency.site ? CBZ.presidency.site() : null, F = S && S.security && S.security.footprints ? S.security.footprints : []; F = F.slice().sort(function (a, b) { return (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ); })[0]; return JSON.stringify(F ? { x1: F.maxX, z0: F.minZ, z1: F.maxZ } : null);"));
+    const CAST = [["poor", "{ job: 'drifter', wealth: 0.1, armed: false, src: 'shots' }", "Otto Pike", "detain"], ["governor", "{ job: 'governor', gender: 'f', armed: false, src: 'shots' }", "Rosa Quill", "detain"], ["clerk", "{ job: 'clerk', armed: false, src: 'shots' }", "Dale Morrow", "kill"]];
+    if (!at) console.log("  NOT REACHED: no footprint of the house");
+    else for (const [tag, o, name, verb] of CAST) {
+      console.log("  --- " + tag + ", " + verb); await stand(at.x1 - 14, 0.1, at.z1 + 12, at.x1 + 3, at.z1 + 7); await until("CBZ.cityOrders2.force().length > 1", 40); await until("true", 5);
+      await run("var p = CBZ.cityPostNpc(" + (at.x1 + 3) + ", " + (at.z1 + 7) + ", " + o + "); p.name = '" + name + "'; p.nameKnown = true; p.hp = p.maxHp = 3000; if ('" + tag + "' === 'poor') p.npcWanted = 1; p.group.rotation.y = -1.57; window.__hunt = p; return 1;"); await until("true", 1);
+      console.log("  the order:", await run("return JSON.stringify(CBZ.cityOrders2.order({ by: 'president', verb: '" + verb + "', target: window.__hunt }));"));
+      if (tag === "clerk") await run("var h = CBZ.manhunt.open(window.__hunt, { verb: 'kill' }); return 1;");
+      let seen = {}, end = false, asked = false;
+      for (let k = 0; k < 75 && !end; k++) {
+        await until("true", 1);
+        const R = JSON.parse(await run("var p = window.__hunt, s = CBZ.hunted.state(p) || {}, j = CBZ.custody.jobOf(p), O = CBZ.cityOrders2.forceOrder(), P = CBZ.player.pos; if (" + (tag === "clerk") + " && CBZ.manhunt.of(p) && CBZ.manhunt.of(p).prey && s.act === 'run' && s.runT > 4) CBZ.manhunt.of(p).prey.tries = Math.max(2, s.tries); return JSON.stringify({ at: [Math.round(p.pos.x), Math.round(p.pos.z)], x: p.pos.x, z: p.pos.z, act: s.act, knows: s.how, hides: s.hiding, quit: s.quit, job: j ? j.phase : null, cuffs: p.restraint ? p.restraint.state : null, dead: !!p.dead, mode: O ? O.mode : null, said: CBZ.speech.audit().lines.map(function (l) { return l.who + ': ' + l.text; }) });"));
+        const near = await run("var p = window.__hunt, b = 99; CBZ.cityOrders2.force().concat((CBZ.custody._job(p) || { officers: [] }).officers).forEach(function (q) { if (q && q.pos && !q.dead) b = Math.min(b, Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z)); }); return b.toFixed(1);");
+        const row = Object.assign({}, R, { nearest: near }); delete row.x; delete row.z; console.log("  " + (k + 1) + " s  " + JSON.stringify(row));
+        const pic = async (n) => { if (seen[n]) return; seen[n] = 1; await stand(R.x - 5, 0.2, R.z + 6, R.x, R.z); await shot("14-" + tag + "-" + n); await stand(at.x1 - 14, 0.1, at.z1 + 12, at.x1 + 3, at.z1 + 7); };
+        if (R.act === "run" && !R.hides && !R.quit) await pic("runs"); if (R.hides) await pic("hides"); if (R.quit) await pic("hands-up"); if (tag === "governor" && R.job === "close" && R.act === "stay") await pic("talks"); if (R.cuffs) await pic("taken");
+        if (R.said.some((l) => /Still want it done/.test(l)) && !asked) { asked = true; console.log("  you say Detain:", await run("return JSON.stringify(CBZ.cityOrders2.order({ by: 'president', verb: 'detain', target: window.__hunt }));")); }
+        end = R.dead || !!R.cuffs || (!R.job && !R.mode && k > 3);
+      }
+      console.log("  " + tag.toUpperCase() + ": " + (end ? "over" : "NOT REACHED: no end in 75 s") + ", pictures: " + Object.keys(seen).join(", ") + (tag === "clerk" && !asked ? ", NOT REACHED: nobody asked you" : ""));
+      await run("CBZ.cityOrders2.standDown(true); if (CBZ.custody.jobOf(window.__hunt)) CBZ.custody.free(window.__hunt); var p = window.__hunt; if (!p.dead) { p.restraint = null; CBZ.cityUnpostNpc(p); } return 1;"); await until("true", 3);
+    }
+    await atDesk();
   }
   if (want(7)) { await run("CBZ.presidentPublic._startNow('speech'); return 1;"); await until("CBZ.presidentStaff.audit().vpAt === 'stage'", 170); await run("if (CBZ.setFPS) CBZ.setFPS(false); if (CBZ.cam) { CBZ.cam.yaw += 2.6; CBZ.cam.pitch = 0.1; } return 1;"); await until("true", 1); await shot("7-side"); }
   if (FULL) console.log("world", await run("var s = CBZ.slice, J = CBZ.streamJobs || []; return (s ? s.name + (s.stream ? ', streamed, kept to ' + s.keepR().toFixed(0) + ' m' : ', fixed') : 'all of it at once') + ', pieces built ' + J.filter(function (j) { return j.state === 'built'; }).length + ', parked ' + J.filter(function (j) { return j.state === 'parked'; }).length + ', people ' + CBZ.cityPeds.length + ', cars ' + (CBZ.cityCars || []).length;"));
