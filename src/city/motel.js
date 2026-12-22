@@ -2430,10 +2430,38 @@
      few cars in the bays once the city's own kerbs are parked. The clerk is the
      shop's own (city/peds.js posts him at lot.building.vendorSpot). */
   let parkT = 0;
+  /* THE GUESTS: two people who are staying, out on the walk by their own doors
+     with nowhere to be (city/citystaff.js posts: a body only when you are near,
+     and nobody re-minted once he has been shot). The rest come in at the desk
+     (city/customers.js) and go along to a door. */
+  function guests(M) {
+    if (M.guests || !CBZ.cityStaffPost) return;
+    M.guests = true;
+    const doors = M.rooms.filter(function (r) { return !r.let && r !== M.hit; });
+    for (let k = 0; k < Math.min(2, doors.length); k++) {
+      const r = doors[Math.floor((k + 0.5) * doors.length / 2)], h = CBZ.hash01 ? CBZ.hash01(r.x, r.z, 0x4d11 + k) : 0.5;
+      const id = "motel:" + Math.round(M.x) + ":" + Math.round(M.z) + ":" + r.label, tx = r.nz, tz = -r.nx, out = U.OZ + 1.0, side = -0.5 - h * 0.8;
+      if (CBZ.cityStaffPosts && CBZ.cityStaffPosts().some(function (p) { return p.id === id; })) continue;     // (the building came back; he never left)
+      const lot = M.lot;
+      CBZ.cityStaffPost({ venue: "motel", id: id, job: "motel guest", archetype: "worker", x: r.x + r.nx * out + tx * side, z: r.z + r.nz * out + tz * side,
+        face: Math.atan2(r.nx, r.nz) + (h - 0.5) * 0.9, opts: { wealth: 0.2 + h * 0.3, aggr: 0.15 }, near: 130, far: 210,
+        alive: function () { const m = lot && lot.building && lot.building.motelOf; return !!(m && m.group.parent && !lot.demolished); } });
+    }
+  }
+  // a door along the row that is somebody's (not a let one): where a guest who has just paid is going
+  CBZ.cityMotelDoorFor = function (lot, h) {
+    const M = lot && lot.building && lot.building.motelOf;
+    if (!M || !M.group.parent) return null;
+    const L = M.rooms.filter(function (r) { return !r.let && r !== M.hit; });
+    if (!L.length) return null;
+    const r = L[Math.floor(h * L.length) % L.length], tx = r.nz, tz = -r.nx, a = (U.DOOR.x0 + U.DOOR.x1) / 2, o = U.OZ + 0.7;
+    return { x: r.x + r.nx * o + tx * a, z: r.z + r.nz * o + tz * a, fx: r.x + tx * a, fz: r.z + tz * a, label: r.label };
+  };
   function tend(M, slow) {
     const pl = CBZ.player, d = pl && pl.pos ? Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) : Infinity;
     if (M.inside) M.inside.visible = d < 85 && (pl.pos.y || 0) < 30;
     if (!slow || d > 200) return;
+    guests(M);
     const A = arena();
     if (!CBZ.cityAddParkedCar || !CBZ.cityCars || !A || A.root !== M.root || A.kerbParked == null) return;
     for (const c of CBZ.cityCars) if (c && c._motelParked === M.name && c._arenaRoot === A.root) return;

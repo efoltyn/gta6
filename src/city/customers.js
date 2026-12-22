@@ -108,7 +108,17 @@
       }
       if (c.t > 2.6) next("leave");
     } else if (c.phase === "leave") { E.go(p, w.inside.x, w.inside.z); if (at(w.inside, 0.9) || c.t > 9) next("out"); }
-    else if (c.phase === "out") { E.through(p, w.out); if (at(w.out, 0.6) || c.t > 6) { p._shopT = (CBZ.now || 0) + 120000; return true; } }
+    else if (c.phase === "out") { E.through(p, w.out); if (at(w.out, 0.6) || c.t > 6) {
+      p._shopT = (CBZ.now || 0) + 120000;
+      c.room = c.paid && S.lot.kind === "motel" && CBZ.cityMotelDoorFor ? CBZ.cityMotelDoorFor(S.lot, rng()) : null;
+      if (!c.room) return true;
+      c.all = 40; next("room");
+    } }
+    // he has a key in his hand: along the walk to his door, and in, if nobody is watching him do it
+    else if (c.phase === "room") {
+      if (!c.there2) { E.go(p, c.room.x, c.room.z); if (at(c.room, 0.7)) { c.there2 = true; c.t = 0; } else if (c.t > 30) return true; }
+      else { E.stand(p); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, c.room.fx, c.room.fz, 0.4); if (c.t > 1.8) { if (CBZ.leave && CBZ.leave.unseen(p.pos)) p.enterT = 30 + rng() * 40; return true; } }
+    }
     return false;
   }
   function face(p, S) { const v = S.lot.building.vendor; if (v && CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, v.pos.x, v.pos.z, 0.4); }
