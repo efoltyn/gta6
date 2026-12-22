@@ -4115,17 +4115,47 @@
      stretched round both of them is the least the skirt can be there; where it
      hangs wider than that anyway it hangs as it did, drawn in a little at the
      sides by what the stride takes. It is pushed at once and falls back in its own
-     time. Five hundred points, for a woman near enough to see it; further off, and
-     sitting, the stiff one, which the crowd draws together. */
+     time. Five hundred points, for a woman near enough to see it; further off she is asked every third frame, and
+     past that wears the stiff one, which the crowd draws together. */
+  /* ON A CHAIR it is a sleeve round both thighs: out of the lap forward to the knee and
+     down from there, the back of it under her. (It hung straight down through the seat,
+     a bell with two bare trouser legs coming out in front.) So each ring keeps its
+     distance along the cloth and is laid across the way the thighs go. One for each skirt
+     and length of leg. */
+  function skirtLap(base, ch) {
+    const L = base.userData.laps || (base.userData.laps = {}), P = ch.profile, S = ch.torsoShape, k = P.legUp.toFixed(3) + "|" + (P.legW || 0).toFixed(3);
+    if (L[k]) return L[k];
+    const K = base.userData.skirt, N = K.N, p = new Float32Array(base.attributes.position.array), q = base.attributes.position.array, r = (P.legW || 0.2) * 0.5, T = P.legUp - 0.01, y0 = S.hipY + 0.02, sm = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+    for (let row = 1; row < K.rows; row++) {
+      const y = q[row * N * 3 + 1], l = y0 - y; if (l <= 0) continue;
+      let wx = 0, wf = 0, wb = 0; for (let c = 0; c < N; c++) { const i = (row * N + c) * 3; wx = Math.max(wx, Math.abs(q[i])); wf = Math.max(wf, q[i + 2]); wb = Math.max(wb, -q[i + 2]); }
+      // up: how far the front of the cloth has turned to face the ceiling; it turns back to the front over the knee
+      const lap = sm(l / 0.13), knee = sm((l - T + 0.05) / 0.13), a = (lap * (1 - knee)) * Math.PI / 2, up = Math.sin(a), fr = Math.cos(a), hem = Math.max(0, l - T);
+      const cy = y0 - 0.02 - Math.max(0, l - T - 0.02), cz = Math.min(l, T) * lap, half = P.hipX + r + 0.016 + 0.05 * hem, top = r + 0.014, under = r * (1 - 0.25 * knee);
+      for (let c = 0; c < N; c++) {
+        const i = (row * N + c) * 3, u = q[i] / wx, v = q[i + 2] >= 0 ? q[i + 2] / wf : q[i + 2] / wb, d = (v >= 0 ? top : under) * Math.sign(v) * Math.pow(Math.abs(v), 0.7), w = lap < 1 ? 1 - lap : 0;
+        const x = Math.sign(u) * Math.pow(Math.abs(u), 0.8) * half, ny = cy + d * up, nz = cz + d * fr;
+        p[i] = x + (q[i] - x) * w; p[i + 1] = ny + (y - ny) * w; p[i + 2] = nz + (q[i + 2] - nz) * w;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(base.index.array, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); g._shared = true; g.userData.lapOf = base;
+    return (L[k] = g);
+  }
   const _sh = [0, 1].map(() => ({ hx: 0, hy: 0, hz: 0, kx: 0, ky: 0, kz: 0, ax: 0, ay: 0, az: 0, flex: 0 }));
   const { sqrt, max, min, abs, exp } = Math;
   const _sk = new THREE.Vector3(), _sbq = new THREE.Quaternion(), _slq = new THREE.Quaternion();
   function skirtFollow(ch, dt) {
     const sm = ch._skirtMesh; if (!sm || !sm.visible) return;
-    const own = sm.userData.own, base = own && sm.geometry === own.g ? own.base : sm.geometry, K = base.userData.skirt, P = ch.parts, L = ch.low, B = ch.body;
+    const own = sm.userData.own, base = own && sm.geometry === own.g ? own.base : sm.geometry.userData.lapOf || sm.geometry, K = base.userData.skirt, P = ch.parts, L = ch.low, B = ch.body;
     if (!K || !P || !L || !L.ll || !L.rl) return;
-    const stiff = () => { if (own) { sm.geometry = base; sm.userData.pedInstSkip = false; own.g.dispose(); sm.userData.own = null; } };
-    if (CBZ.rigEyePx && CBZ.rigEyePx(ch) < 13) { stiff(); return; }
+    const shared = (g) => { if (own) { sm.userData.pedInstSkip = false; own.g.dispose(); sm.userData.own = null; } if (sm.geometry !== g) sm.geometry = g; };
+    // (near: every frame. As far as a stride shows: every third, each in her turn. Past that, and on a chair: one shape for all)
+    const px = CBZ.rigEyePx ? CBZ.rigEyePx(ch) : 99, bx0 = B.rotation.x, sat = Math.max(P.ll.rotation.x, P.rl.rotation.x) - bx0 < (sm.geometry.userData.lapOf ? -0.6 : -0.8);
+    if (sat && ch.torsoShape && ch.profile) { shared(skirtLap(base, ch)); return; }
+    if (px < 6.5) { shared(base); return; }
+    if (px < 13 && own && (own.turn = (own.turn + 1) % 3)) { own.dt = (own.dt || 0) + (dt || 0); return; }
+    if (own && own.dt) { dt = (dt || 0) + own.dt; own.dt = 0; }
     _sbq.copy(B.quaternion).invert();
     for (let i = 0; i < 2; i++) {
       const leg = i ? P.rl : P.ll, low = i ? L.rl : L.ll, foot = leg.userData.foot, o = _sh[i];
@@ -4135,14 +4165,13 @@
       o.flex = _sk.z / max(0.05, abs(low.position.y));
       _sk.set(0, foot ? foot.position.y : low.position.y, 0).applyQuaternion(_slq.multiply(low.quaternion)); o.ax = o.kx + _sk.x; o.ay = o.ky + _sk.y; o.az = o.kz + _sk.z;
     }
-    if (_sh[0].flex > 0.75 && _sh[1].flex > 0.75) { stiff(); return; }                       // (sitting)
     let S = own;
     if (!S || S.base !== base) {
       const g = new THREE.BufferGeometry(), n = base.attributes.position.count;
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(base.attributes.position.array), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(base.attributes.normal.array), 3));
       g.setIndex(new THREE.BufferAttribute(base.index.array, 1)); g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45;
       if (S) S.g.dispose();
-      S = sm.userData.own = { g, base, out: new Float32Array(n) };
+      S = sm.userData.own = { g, base, out: new Float32Array(n), turn: ch.group ? ch.group.id % 3 : 0, dt: 0 };
     }
     if (sm.geometry !== S.g) { sm.geometry = S.g; sm.userData.pedInstSkip = true; }
     const p = S.g.attributes.position.array, p0 = base.attributes.position.array, out = S.out, N = K.N, w = ((ch.profile && ch.profile.legW) || 0.2) * 0.5, back = 1 - exp(-9 * (dt || 0.016));

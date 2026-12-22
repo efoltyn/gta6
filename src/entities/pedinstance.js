@@ -2180,6 +2180,10 @@
     if (!camera || !_cutOn || CBZ.CONFIG.PED_INSTANCED === false) return false;
     const same = camera === _cutFor && _cutM.equals(camera.matrixWorld) && _cutP.equals(camera.projectionMatrix);
     if (same && !force) return false;
+    // (we are inside the draw, and its walk goes by the list of batches that had anybody in
+    // view of the FIRST lens. A woman only the second one sees was drawn as far as her parts
+    // are somebody else's as well: two brown hands beside a counter, and no Nell)
+    if (CBZ.walkWhole) CBZ.walkWhole(poolRoot);
     if (!same) {
       /* ANOTHER LENS THAN THE ONE CUT FOR. The crowd was cut again for it every
          time, and everybody the game's camera had not in view was put away and
