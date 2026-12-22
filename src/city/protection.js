@@ -1974,6 +1974,11 @@
     if (!wantOpen && playerIsPres && P && (P.driving || P._vehicle) && hyp(P.pos.x, P.pos.z, G.barrier.x, G.barrier.z) < 26) wantOpen = true;
     if (MS.lock && !mc) wantOpen = false;
     if (MS.overrun) wantOpen = true;
+    /* AND FOR THE MAN THEY LEAD AWAY. The car waits on the road and the way to it is the vehicle lane: in cuffs, an
+       officer's hand on his arm, he was walked against the lowered arm and stood there, 14 m from the car, until the
+       scene gave up and cut to the desk (r45). It goes up when he is in cuffs (the way is planned then), and down
+       when he is five metres outside. */
+    if (!wantOpen && !MS.overrun && P && !P.dead && CBZ.playerChar && CBZ.playerChar.cuffed && inHands() && P.pos.z < G.barrier.z + 6 && hyp(P.pos.x, P.pos.z, G.barrier.x, G.barrier.z) < 130) wantOpen = true;
     G.setArm(wantOpen); G.setBollards(!wantOpen);
 
     // -- the arch: everybody crossing the screening line inbound
