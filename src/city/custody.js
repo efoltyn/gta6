@@ -519,7 +519,10 @@
       });
       if (!off.length) off = findOfficers(key, t, 2, j);
       if (!off.length) {
-        // AN ARREST NOBODY SEES happens where nobody sees it
+        // NOBODY IS NEAR HIM: a team sets out from its own building, and it takes
+        // as long as the road is (city/sentmen.js). He was "held" the same instant.
+        const far = CBZ.sentMen && unseen(t.pos.x, t.pos.z, 60) ? safe(function () { return CBZ.sentMen.fetch(t, key, opts); }) : null;
+        if (far) return { sent: far.id, t: t, phase: "sent", officers: [], done: false };
         if (unseen(t.pos.x, t.pos.z, 60)) { JOBS.push(j); offscreen(j); return j; }
         off = spawnOfficers(key, t, 2);
         j.spawned = off.slice();
@@ -530,6 +533,15 @@
       }
       j.officers = off;
       for (let i = 0; i < off.length; i++) claim(j, off[i]);
+    }
+    // THEY CAME IN THEIR OWN CAR (city/sentmen.js): he goes away in that one
+    if (opts.unit && opts.unit.car && !opts.unit.car.dead) {
+      const c = opts.unit.car, kp = kerbPlan(t) || openPlan(t);
+      if (kp.seg && hyp(kp.stop.x, kp.stop.z, c.pos.x, c.pos.z) > 14) { kp.seg = null; kp.road = null; }
+      kp.stop = { x: c.pos.x, z: c.pos.z };
+      j.car = c; c._custodyUnit = j.id; c._persist = true; c.ai = false; c.v = 0;
+      j.unit = { ours: true, state: "parked", t: 0, plan: kp, driver: opts.unit.driver || null, riders: [], best: 0, stall: 0 };
+      j.spawned = j.officers.slice();
     }
     t._custody = { job: j.id, state: "taken" };
     JOBS.push(j);

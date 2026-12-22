@@ -19,6 +19,8 @@
      12            a man is hunted: a Kill order in front of the house, he runs
                    round its corner; 12a before, 12b after him, 12c the search,
                    12d over (with --day 0 the same in the dark)
+     13            (with --full) a senator across town, named to the
+                   Commissioner; 13a they come, 13b the arrest, 13c their car
      10            (no picture) a dozen people, one after the other, through
                    the gate: who sets a guard on them, and by which line
      8             (no picture, a boot of its own) a visitor nobody holds awake
@@ -26,7 +28,7 @@
    (Whether they walk, arrive and leave is tools/president-visit-check.mjs; this
    is only for a human eye.) The world is stepped, not waited for, so a visit
    of two minutes is taken as fast as the machine can step it.
-     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12] [--seed 260811] [--day 0.4] [--attack check]
+     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12,13] [--seed 260811] [--day 0.4] [--attack check]
    --full: the whole city as a player loads it, not the piece round the Mansion.
    --attack PHASE: the moment the visitor is at PHASE (gate, check, arch, walk,
    wait, in:talk) a car with gunmen starts up the drive; they get out 20 s
@@ -272,6 +274,32 @@ try {
       }
       console.log("  HUNT: " + (done ? "over after " + took + " s" : "NOT REACHED: still going after " + took + " s") + ", aimed at him blind in " + wrong + " of them" + (wrong ? " FAIL" : "") + ", searched " + blind + " s; said:", await run("var a = CBZ.speech.audit().lines; return JSON.stringify(a);")); await shot("12d-over");
       await run("if (window.__hunt && !window.__hunt.dead) { CBZ.presidentOffice.walkCancel(window.__hunt); CBZ.cityUnpostNpc(window.__hunt); } return 1;"); await atDesk();
+    }
+  }
+  // GO AND GET HER (city/sentmen.js): a senator who is not here, named to the
+  // Commissioner. You wait near her door. (Run it with --full: the city has to be
+  // there.) A line every two seconds: where they are, how far they have to go, and
+  // whether there is a car with people in it.
+  if (only.includes("13")) {
+    await run("CBZ.presidentStaff.nudge('police', 45); return 1;");
+    const t = JSON.parse(await run("var N = CBZ.sentMen.names('police'), n = N.filter(function (q) { return q.id.indexOf('sen:') === 0; })[0] || N[0]; if (!n) return 'null'; var P = CBZ.presidentMeet.who(n.id), a = CBZ.sentMen.answer('police', n.id, 'detain'), w = CBZ.sentMen.whereIs(P); return JSON.stringify({ id: n.id, name: n.name, ok: a.ok, line: a.line, x: w && w.x, z: w && w.z, what: w && w.what });"));
+    console.log("  the name:", JSON.stringify(t));
+    if (!t || t.x == null) console.log("  NOT REACHED: nobody to send for, or no address");
+    else {
+      await stand(t.x + 95, 0.3, t.z + 60, t.x, t.z); await until("true", 3); console.log("  the order:", await run("return JSON.stringify(CBZ.sentMen.ask('police', '" + t.id + "', 'detain'));")); await until("true", 3);
+      const nearby = await run("var L = CBZ.cityPeds.filter(function (p) { return p.name === '" + t.name.replace(/'/g, "") + "' && !p.dead; }); return L.length ? 'she is there, ' + Math.hypot(L[0].pos.x - " + t.x + ", L[0].pos.z - " + t.z + ").toFixed(1) + ' m from the address' : 'nobody there yet';"); console.log("  at the address:", nearby);
+      await stand(t.x + 24, 0.3, t.z + 16, t.x, t.z); let done = false, a = 0, c = 0, v = 0, first = null;
+      for (let k = 0; k < 170 && !done; k++) {
+        await until("true", 2);
+        const R = JSON.parse(await run("var o = CBZ.sentMen.out()[0], b = CBZ.cityPeds.filter(function (p) { return p.name === '" + t.name.replace(/'/g, "") + "'; })[0], j = b && CBZ.custody.jobOf(b); return JSON.stringify({ o: o ? { s: o.state, x: Math.round(o.x), z: Math.round(o.z), left: o.left, real: o.real, men: o.men, r: o.result } : null, j: j ? j.phase : null, r: b && b.restraint ? b.restraint.state : null, d: o ? Math.hypot(o.x - CBZ.player.pos.x, o.z - CBZ.player.pos.z) : null, bx: b ? b.pos.x : null, bz: b ? b.pos.z : null });"));
+        console.log("  " + (k + 1) * 2 + " s  " + JSON.stringify(R)); if (R.o && R.o.real && first == null) first = Math.round(R.d);
+        if (R.o && R.o.real && R.d < 60 && !a) { a = 1; await stand(t.x + 24, 0.3, t.z + 16, R.o.x, R.o.z); await shot("13a-they-come"); }
+        if (R.j && !c && R.bx != null) { c = 1; await until("true", 2); await stand(R.bx + 5, 0.3, R.bz + 5, R.bx, R.bz); await shot("13b-arrest"); }
+        if (R.r === "in_vehicle" && !v) { v = 1; await shot("13c-in-their-car"); }
+        done = !R.o && !R.j;
+      }
+      console.log("  SENT: " + (done ? "over" : "NOT REACHED: still going") + ", first a real car at " + (first == null ? "NOT REACHED" : first + " m") + ", arrest " + (c ? "seen" : "NOT REACHED") + ", in their car " + (v ? "yes" : "NOT REACHED") + "; written down:", await run("var b = CBZ.sentMen.book(); return JSON.stringify(b[b.length - 1]);"));
+      await atDesk();
     }
   }
   if (want(7)) { await run("CBZ.presidentPublic._startNow('speech'); return 1;"); await until("CBZ.presidentStaff.audit().vpAt === 'stage'", 170); await run("if (CBZ.setFPS) CBZ.setFPS(false); if (CBZ.cam) { CBZ.cam.yaw += 2.6; CBZ.cam.pitch = 0.1; } return 1;"); await until("true", 1); await shot("7-side"); }

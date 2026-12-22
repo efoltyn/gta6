@@ -541,11 +541,12 @@
     vote: { label: "I need your vote", cost: 50 }, stop: { label: "Stop the vote on me", cost: 62 },
     back: { label: "Stand with me", cost: 54 }, quiet: { label: "Keep the streets quiet", cost: 48 }, name: { label: "Give me a name", cost: 58 },
     fund: { label: "Money for the treasury", cost: 56 }, bury: { label: "Bury the story", cost: 66 }, fair: { label: "Hear my side", cost: 40 },
-    trade: { label: "A trade deal", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Call off your people", cost: 44 }, word: { label: "What do people say?", cost: 10 },
+    order: { label: "There's a name", cost: 0 }, calloff: { label: "Call them off", cost: 0 }, trade: { label: "A trade deal", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Call off your people", cost: 44 }, word: { label: "What do people say?", cost: 10 },
   };
+  function SM() { return CBZ.sentMen || null; }                         // (an order about somebody who is not here: city/sentmen.js)
   function favours(P, W) {
     if (P.kind === "vp") return ["speak", "hill", W.stage >= 1 ? "street" : "truth"];
-    if (P.kind === "staff") return ["truth", "withme"];
+    if (P.kind === "staff") return ["truth", "withme"].concat(SM() && SM().heads()[P.role] ? [SM().out(P.role).some(function (o) { return o.state !== "back" && !o.result; }) ? "calloff" : "order"] : []);
     if (P.kind === "sen") return W.impeachIn != null ? ["stop", "vote"] : ["vote", "back"];
     if (P.kind === "gov") return ["back", "street"];
     if (P.kind === "rival") return ["truce"];
@@ -579,7 +580,13 @@
       return L.map(function (o) { return { id: o[0], label: o[1] }; });
     }
     if (s === "favour") L = favours(P, W).map(function (k) { return ["f:" + k, FAV[k].label]; });
-    else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
+    else if (s === "who") {
+      const N = SM() ? SM().names(P.role) : [], i = (v.page | 0) * 2 % Math.max(2, N.length);
+      L = N.slice(i, i + 2).map(function (q) { return ["w:" + q.id, q.name]; }); if (N.length > 2) L.push(["w:more", "Somebody else"]);
+    } else if (s === "how") {
+      const T = who(v.name), o = T ? him(T) : "him";
+      L = [["h:detain", "Bring " + o + " in"], ["h:kill", "Have " + o + " killed"], ["h:no", "Never mind"]];
+    } else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
     else if (s === "lean") {
       L = [["l:threat", "Threaten " + him(P)]];
       if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Resign"]);
@@ -615,6 +622,13 @@
       return { line: r.line || "I'll tell them.", end: true, how: "done" };
     }
     const after = function (line, o) { v.asks++; v.step = v.asks >= 3 ? "end" : "again"; return Object.assign({ line: line }, o || {}); };
+    // A NAME, said to the head of a service: he decides, and his men go
+    if (c === "f:order") { v.step = "who"; v.page = 0; return { line: "Who?" }; }
+    if (c === "f:calloff") return after(SM() && SM().callOff(P.role) ? "I'm turning them around." : "It's too late for that.");
+    if (c === "w:more") { v.page = (v.page | 0) + 1; return { line: "" }; }
+    if (c.indexOf("w:") === 0) { v.name = c.slice(2); v.step = "how"; return { line: "What do you want done?" }; }
+    if (c === "h:no") return after("I didn't hear a name.");
+    if (c.indexOf("h:") === 0) return after((SM() && SM().ask(P.role, v.name, c.slice(2)) || {}).line || "Who?");
     if (c.indexOf("f:") === 0) {
       const k = c.slice(2), F = FAV[k];
       const score = like(whoIs(v), W) + fear(whoIs(v), W) * 0.35 + m.owes * 12 + (h01("fav:" + v.id + k + W.day) - 0.5) * 16 - F.cost - (v.sub ? 8 : 0);

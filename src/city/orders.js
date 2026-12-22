@@ -816,6 +816,19 @@
     if (pres && Pz && Pz.emit) { try { Pz.emit("guards-order", { mode: mode === "kill" ? "attack" : mode, name: t.name || null, n: crew.length, refused: no.length }); } catch (e) {} }
     return { ok: true, n: crew.length, refused: no.length, hesitate: hes };
   }
+  // A TEAM SENT FOR HIM (city/sentmen.js): not the men round you, and not your one
+  // order (PF); the same body, the same eyes, and they report to who sent them
+  function send(men, t, o) {
+    let n = 0;
+    if (!t || t.dead) return 0;
+    for (let i = 0; i < men.length; i++) {
+      const q = men[i]; if (!q || q.dead || q === t) continue;
+      drawFor(q, t); mark(q, "attack", t); q._order.force = true; q._order.team = o || {};
+      q.fear = 0; q.surrender = false; if (q.armed && q.ammo != null && q.ammo < 8) q.ammo = 60;
+      n++;
+    }
+    return n;
+  }
   // THEY LOST HIM. The one who finds that out says so: over his own head when
   // you are there, over the telephone when you are not. The order is over.
   function gone(t, mode, a) {
@@ -827,7 +840,9 @@
     if (pres && Pz && Pz.emit) { try { Pz.emit("guards-lost", { name: t.name || null, mode: mode }); } catch (e) {} }
   }
   function lostMan(a, t) {
-    const M = CBZ.manhunt;
+    const M = CBZ.manhunt, tm = a._order && a._order.team;
+    // a team sent from across town (city/sentmen.js) tells the one who sent it
+    if (tm) { const last = !(M && M.others(t, a)); clear(a); drawFor(a, null); if (last) { if (M) M.end(t); if (tm.onLost) { try { tm.onLost(); } catch (e) {} } } return; }
     // one of them has nothing to go on any more: he comes back, the rest go on
     if (PF.target !== t || (M && M.others(t, a))) { const i = PF.crew.indexOf(a); if (i >= 0) PF.crew.splice(i, 1); clear(a); drawFor(a, null); return; }
     gone(t, PF.mode, a);
@@ -1244,7 +1259,7 @@
 
   CBZ.cityOrders2 = {
     give: give, clear: clear, worksForYou: worksForYou, attackerOf: attackerOf,
-    order: order, standDown: standDown, threaten: threaten,
+    order: order, send: send, standDown: standDown, threaten: threaten,
     // a man executed in the President's custody: the same bill as a death under the order
     billKill: function (t) { if (t && presSeat()) bill(t); },
     // the same order, by its old name (president_public.js escorts a protester)
