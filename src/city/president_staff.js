@@ -1044,18 +1044,22 @@
   }
   // a free end of the Situation Room table, clear of the officers' places
   function vpTableSpot(R) {
-    const O = Ofc(), T = R.table;
+    // (looked for once a room: this is asked twice a second while you are in it)
+    if (VP.table && VP.table.rect === R.rect && VP.table.y === R.floorY) return VP.table.at;
+    const O = Ofc(), T = R.table, near = O && O.colsNear ? O.colsNear(R.rect.minX - 1, R.rect.maxX + 1, R.rect.minZ - 1, R.rect.maxZ + 1) : null;
     const cx = T && isFinite(T.x) ? T.x : (R.rect.minX + R.rect.maxX) / 2, cz = T && isFinite(T.z) ? T.z : (R.rect.minZ + R.rect.maxZ) / 2;
     const st = R.stations || [];
     let best = null, bd = 1e9;
     for (let x = R.rect.minX + 0.8; x <= R.rect.maxX - 0.8; x += 0.4) for (let z = R.rect.minZ + 0.8; z <= R.rect.maxZ - 0.8; z += 0.4) {
       if (st.some(function (q) { return Math.hypot(q.x - x, q.z - z) < 1.5; })) continue;
       if (R.doorPt && Math.hypot(R.doorPt.x - x, R.doorPt.z - z) < 2.2) continue;
-      if (O && O.standableAt && !O.standableAt(x, z, R.floorY, 0.45)) continue;
       const d = Math.abs(Math.hypot(x - cx, z - cz) - 1.2) + (x + z) * 1e-5;
-      if (d < bd) { bd = d; best = { x: x, z: z }; }
+      if (d >= bd || (O && O.standableAt && !O.standableAt(x, z, R.floorY, 0.45, near))) continue;
+      bd = d; best = { x: x, z: z };
     }
-    return best ? { key: "table", x: best.x, z: best.z, y: R.floorY, face: Math.atan2(cx - best.x, cz - best.z) } : null;
+    const at = best ? { key: "table", x: best.x, z: best.z, y: R.floorY, face: Math.atan2(cx - best.x, cz - best.z) } : null;
+    VP.table = { rect: R.rect, y: R.floorY, at: at };
+    return at;
   }
   function vpBody(at, plan) {
     const c = person("vp");

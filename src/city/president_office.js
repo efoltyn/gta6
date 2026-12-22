@@ -1568,7 +1568,8 @@
     const la = toLocal(rec, a.x, a.z), lt = toLocal(rec, to.x, to.z);
     if (Math.abs(la.z - lt.z) < 1.0) return [];
     const y = rec.floorY;
-    if (clearLine(a, to, y, 0.5)) return [];
+    const near = colsNear(Math.min(a.x, to.x) - 6, Math.max(a.x, to.x) + 6, Math.min(a.z, to.z) - 6, Math.max(a.z, to.z) + 6);
+    if (clearLine(a, to, y, 0.5, near)) return [];
     // a lane down the room clear of the furniture: along the aisle to it, down
     // it, across to the desk; the lane's first corner may sit a little into
     // the room from the aisle (past an armchair or a planter at its end).
@@ -1580,7 +1581,7 @@
         const lx = lt.x + s * k * 0.25, bz = la.z + dir * j * 0.3;
         if ((lt.z - bz) * dir < 0.6) break;
         const b = toWorld(rec, lx, bz), c = toWorld(rec, lx, lt.z);
-        if (clearLine(a, b, y, R) && clearLine(b, c, y, R) && clearLine(c, to, y, R)) {
+        if (clearLine(a, b, y, R, near) && clearLine(b, c, y, R, near) && clearLine(c, to, y, R, near)) {
           return [{ x: b.x, z: b.z }, { x: c.x, z: c.z }];
         }
       }
@@ -1593,8 +1594,15 @@
     return t > 0.02 && t < 0.98;
   }
   // nothing a body would walk into between p and q (colliders on this floor, R metres either side)
-  function clearLine(p, q, y, R) {
-    const C = CBZ.colliders || [];
+  // (`list`: the boxes of one room, for a search that asks a hundred times:
+  // the city has 120,000 of them and every ask walked them all)
+  function colsNear(x0, x1, z0, z1) {
+    const C = CBZ.colliders || [], out = [];
+    for (let i = 0; i < C.length; i++) { const c = C[i]; if (c && c.maxX > x0 && c.minX < x1 && c.maxZ > z0 && c.minZ < z1) out.push(c); }
+    return out;
+  }
+  function clearLine(p, q, y, R, list) {
+    const C = list || CBZ.colliders || [];
     R = R || 0.36;
     const ux = q.x - p.x, uz = q.z - p.z, L2 = ux * ux + uz * uz || 1e-9;
     for (let i = 0; i < C.length; i++) {
@@ -2203,13 +2211,13 @@
     const L = CBZ.presidentInteriorRooms ? CBZ.presidentInteriorRooms() : [];
     let o = null; for (let i = 0; i < L.length; i++) if (L[i] && L[i].key === "outeroffice") o = L[i];
     if (!o) return { x: D.out2.x, z: D.out2.z };
+    const near = colsNear(o.x - o.w / 2 - 1, o.x + o.w / 2 + 1, o.z - o.d / 2 - 1, o.z + o.d / 2 + 1);
     let best = null, bd = 1e9;
     for (let x = o.x - o.w / 2 + 0.7; x <= o.x + o.w / 2 - 0.7; x += 0.5) for (let z = o.z - o.d / 2 + 0.7; z <= o.z + o.d / 2 - 0.7; z += 0.5) {
       const off = Math.hypot(x - D.out2.x, z - D.out2.z);
-      if (off < 1.7 || !clearLine({ x: x, z: z }, { x: x, z: z }, rec.floorY, 0.5)) continue;
-      if (Math.hypot(x - ROOM.L.secPostW.x, z - ROOM.L.secPostW.z) < 1.6) continue;
       const d = Math.abs(off - 2.6);
-      if (d < bd) { bd = d; best = { x: x, z: z }; }
+      if (off < 1.7 || d >= bd || Math.hypot(x - ROOM.L.secPostW.x, z - ROOM.L.secPostW.z) < 1.6) continue;
+      if (clearLine({ x: x, z: z }, { x: x, z: z }, rec.floorY, 0.5, near)) { bd = d; best = { x: x, z: z }; }
     }
     return best || { x: D.out2.x, z: D.out2.z };
   }
@@ -3473,7 +3481,9 @@
     doorway: doorway, entryRoute: entryRoute, exitRoute: exitRoute, aisle: aisle, walkOut: walkOut, openDoorAt: openDoorAt,
     // a spot a body can stand on this floor of the office (nothing within R, 0.45 m)
     standable: function (x, z, R) { const r = ROOM.rec || office(); return r ? clearLine({ x: x, z: z }, { x: x, z: z }, r.floorY, R || 0.45) : true; },
-    standableAt: function (x, z, y, R) { return clearLine({ x: x, z: z }, { x: x, z: z }, y, R || 0.45); },
+    // (anywhere, on any floor; `list` = colsNear() of the room being searched)
+    colsNear: colsNear,
+    standableAt: function (x, z, y, R, list) { return clearLine({ x: x, z: z }, { x: x, z: z }, y, R || 0.45, list); },
     // anybody of the house walking anywhere in it (§ THE WALK THROUGH THE HOUSE)
     _outside: outsideRoute,
     walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute,

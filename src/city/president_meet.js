@@ -323,6 +323,11 @@
   function lineOf(T, kind) { const v = T[kind] || T.all; return Array.isArray(v) ? v : [v]; }
   function held(gid) { return safe(function () { return Pol().held().filter(function (x) { return x.gang === gid; })[0] || null; }, null); }
 
+  function inCell(P) {
+    const b = bodyOf(P);
+    if (b && CBZ.custody && CBZ.custody.holds && safe(function () { return CBZ.custody.holds(b); }, false)) return true;
+    return !!(P.sid && safe(function () { return Pol().held().some(function (x) { return x.sid === P.sid; }); }, false));
+  }
   // what would get him through the door (null: nothing you have)
   function price(P, W) {
     const T = function (id, label, line, o) { return Object.assign({ id: id, label: label, line: line }, o || {}); };
@@ -360,6 +365,7 @@
         a.headline = { h: (P.title ? P.title.replace(/^News One /, "") + " " : "") + P.name + " refuses to meet the President", sub: WHY[why] || "" };
       return a;
     };
+    if (inCell(P)) return out("no", "held", P.kind === "sen" || P.kind === "gov" ? "This is the office. They took " + him(P) + " away. You know that." : (P.gender === "f" ? "She" : "He") + "'s in custody. " + (P.gender === "f" ? "She" : "He") + " can't take calls.");
     const v = expected(P.id);
     if (v) return out("coming", "coming", v.state === "due" ? "I said I'd come, and I'm coming." : "I'm already here.");
     // said no today, and nothing has changed since
@@ -407,7 +413,7 @@
     const P = a.person, m = mem(P.id);
     m.asked = day();
     if (a.verdict === "now" || a.verdict === "later" || a.verdict === "sends") book(P, a);
-    else if (a.verdict === "no" && a.why !== "asked") {
+    else if (a.verdict === "no" && a.why !== "asked" && a.why !== "held") {
       m.no = day(); m.noKey = stateKey(like(P, world()), fear(P, world()), world());
       if (a.headline) { m.news = day(); feel({ scandal: 1, all: -0.3 }); news("snub", a.headline.h, a.headline.sub); }
       emit("meeting", { phase: "refused", id: P.id, name: P.name, why: a.why, text: P.name + " will not come: " + a.why });
