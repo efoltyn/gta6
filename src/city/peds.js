@@ -9377,7 +9377,8 @@
       // (`_lodOk`: a scripted body that is happy to stop drawing at the band
       // like anybody else: the hitman jobs' details and garrisons, thirty men
       // a job, who were otherwise drawn at any range for being `controlled`)
-      const renderImportant = (p.controlled && !p._lodOk) || p._farDraw || p.companion || p.recruited || p.faction === "player" || p === g.cityPartner;
+      // (and whoever is shooting: a phone's band ends at fifty metres and a rifle does not. Shots came out of an empty street)
+      const renderImportant = (p.controlled && !p._lodOk) || p._farDraw || (p.armed && (p.state === "fight" || p.rage) && !p.dead && d2 < 130 * 130) || p.companion || p.recruited || p.faction === "player" || p === g.cityPartner;
       const active = near || important;
       // A PHONE'S UNSEEN SENTRY. `important` keeps a guard, a scripted detail,
       // a posted or armed body thinking at the near rate wherever it stands
