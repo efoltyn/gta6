@@ -139,6 +139,11 @@ function motel(W, label) {
   ok(r.trust > t0 + 0.3 && !G.canShow(v), "give back: and the owner is yours", t0.toFixed(2) + " to " + r.trust.toFixed(2));
 }
 // ---- keep it
+// ---- his own money is not the shop's: what leaves his pocket is the shop's first
+{ const W = world(), { C } = W, lot = W.shop("food", 0, 0); mineOf(W, lot); const t = W.ped(12, 30); t.cash = 900; const run = C.cityThief.start(lot, { ped: t });
+  W.run(60, () => !run.loot); const n = run.loot; W.at(t.pos.x, t.pos.z + 2); W.run(0.3); const k = Math.floor(n / 3); t.cash -= k; W.run(0.2);
+  ok(n > 3 && !run.how && C.cityThief.owes(lot) === k && run.loot === n - k, "rich thief: you squeeze some of it out of him, and he still has the rest", "$" + k + " of $" + n + ", " + (run.how || "still running"));
+  W.at(t.pos.x, t.pos.z + 2); W.run(0.1); t.cash -= n - k; W.run(0.2); ok(run.how === "caught" && C.cityThief.owes(lot) === n && t.cash === 900, "rich thief: and then all of it, with $900 of his own left on him", run.how + ", owes $" + C.cityThief.owes(lot)); }
 {
   const W = world(), { C } = W, lot = W.shop("food", 0, 0), r = mineOf(W, lot), thief = W.ped(12, 30), run = C.cityThief.start(lot, { ped: thief });
   W.run(60, () => !run.loot); W.at(thief.pos.x, thief.pos.z + 2); W.run(0.3); thief.cash = 0; W.run(0.2);     // (frisked by the city's own verb)

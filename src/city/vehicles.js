@@ -2498,7 +2498,13 @@
     c._occPass = occ.seats[1] ? occ.seats[1].blob : null;
     syncOccupants(c);
   }
+  // A CAR BORN PARKED IS BORN EMPTY. makeCar makes every car as traffic, and near
+  // the camera a traffic car's seats are filled as it is built: a parked one made
+  // there got a real driver before anybody could say it was parked, he counted as
+  // its driver from then on, and nobody could take the car (cityAddParkedCar).
+  let bornParked = false;
   function occWanted(c) {
+    if (bornParked) return false;
     // _crewIn: a police unit's officers stay in their seats while police.js
     // steers or brakes the car off the lane AI (a chase, a stop)
     return !!(c && !c.player && !c.dead && (c.ai || c.npcDriver || c._crewIn));
@@ -4647,7 +4653,9 @@
     let model = opts.model || null;
     if (!model && opts.modelName && econ && econ.carByName) model = econ.carByName(opts.modelName);
     if (!model) model = parkedModelAt(x, z);
-    const c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined);
+    let c = null;
+    bornParked = true;
+    try { c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined); } finally { bornParked = false; }
     c.ai = false; c.v = 0; c.baseV = 0; c.stolen = false;
     c._persist = true; c._propParked = true; c._arenaRoot = root;
     const dress = function (cc) {
@@ -4717,9 +4725,9 @@
   const JACK_R = 11;
   // a lane for a car that has none (the player's own car, a parked one): the
   // road under it, in the direction it is already pointing
-  function rejoinRoad(c) {
+  function rejoinRoad(c, pad) {
     if (c.road) return true;
-    const r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(c.pos.x, c.pos.z, 3) : null;
+    const r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(c.pos.x, c.pos.z, pad || 3) : null;
     if (!r) return false;
     const fx = Math.sin(c.heading || 0), fz = Math.cos(c.heading || 0);
     const dir = r.vertical ? (fz >= 0 ? 1 : -1) : (fx >= 0 ? 1 : -1);
@@ -4753,10 +4761,12 @@
     return best;
   }
   // the claim: the car is his and he drives it like he stole it
-  function npcTakeCar(ped, car, target) {
+  // o.pad: how far off a road it may stand (3 m). A caller that steers it out with
+  // cityRouteDrive itself (chase.js: a car parked in a yard) may reach further.
+  function npcTakeCar(ped, car, target, o) {
     if (!ped || ped.dead || !car || car.dead || car.player) return false;
     if (car.npcDriver && car.npcDriver !== ped) ejectNpcDriver(car);
-    if (!rejoinRoad(car)) return false;
+    if (!rejoinRoad(car, o && o.pad)) return false;
     car.npcDriver = ped; car.ai = true; car.stolen = true; car.reckless = true;
     car.abandoned = false; car._playerLeft = false; car.wreckT = 0; car._jackDone = false;
     car.driver = car.driver || { aggr: 0.2 };

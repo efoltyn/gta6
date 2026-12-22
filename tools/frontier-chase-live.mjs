@@ -14,10 +14,15 @@
      fight      a thief with the nerve for it, cornered, turns and shoots; hurt,
                 he gives it up, and the money is yours to take back
 
+   The car stands where the world parks them: 3 to 9 m off a road, in a yard or
+   before a shop. (On the road itself it always worked, and hid that he could
+   not drive 20 of the 23 cars he would run to outside Juniper.)
+
    Slow and heavy: ONE at a time.
-   Usage: node --max-old-space-size=4096 tools/frontier-chase-live.mjs [town index, default 8] */
+   Usage: node --max-old-space-size=4096 tools/frontier-chase-live.mjs [town index, default 8]
+   ACTS=car,fight plays only those. */
 import { loadGame, startRun } from "./lib/city-node.mjs";
-const TOWN = +(process.argv[2] || 8), t0 = Date.now(); let fails = 0;
+const ACTS = (process.env.ACTS || "envelope,car,fight").split(","), TOWN = +(process.argv[2] || 8), t0 = Date.now(); let fails = 0;
 const say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(5) + "s ", ...a), ok = (c, n, i) => { if (!c) fails++; say((c ? "ok   " : "FAIL ") + n + (i != null ? "  (" + i + ")" : "")); };
 const W = loadGame({ frontier: true, search: "seed=90210", device: process.env.DEVICE || "desktop" }), C = W.CBZ, g = C.game; console.log = W.print;
 const err = () => { const m = {}; for (const x of W.errors.concat(W.loadErrors.map(String))) if (!/no network|Failed to parse URL/.test(x)) { const k = String(x).split("\n").slice(0, 3).join(" ").slice(0, 260); m[k] = (m[k] || 0) + 1; } return m; };
@@ -31,7 +36,7 @@ for (let k = 0; k < 60 && !C.cityRacketMine(shop); k++) { C.cityRacket.extort(sh
 const rec = C.cityRacket.of(shop); g.wanted = 0; ok(C.cityRacketMine(shop), "signed: " + shop.building.name, "$" + C.cityRacket.tribute(shop) + " a day");
 
 // ---- the envelope: wait for the day to turn, away from the counter so nothing else moves the money
-{ go(T.x + 60, T.z + 4); await sim(2); rec.owed = 0; let took = 0; const take = C.cityTill.take; C.cityTill.take = function (l, o) { const r = take.call(C.cityTill, l, o); if (l === shop && o && o.by === "racket") took += r.taken | 0; return r; };
+if (ACTS.includes("envelope")) { go(T.x + 60, T.z + 4); await sim(2); rec.owed = 0; let took = 0; const take = C.cityTill.take; C.cityTill.take = function (l, o) { const r = take.call(C.cityTill, l, o); if (l === shop && o && o.by === "racket") took += r.taken | 0; return r; };
   const s = await sim(200, () => !(rec.owed > 0)); C.cityTill.take = take; const trib = C.cityRacket.tribute(shop), row = C.cityRacketBook().rows.find((r) => r.lot === shop);
   ok(rec.owed > 0 && rec.owed <= trib && took === rec.owed, "envelope: the day turned and he has put your money by, out of his own till", "$" + rec.owed + " of $" + trib + " after " + s.toFixed(0) + " s, $" + took + " came out of the shop, " + (row && row.line)); }
 
@@ -45,11 +50,21 @@ async function rob(name) {
   }
   ok(run && run.loot > 0, name + ": a robbery to begin with", run && run.ped.name + ", $" + run.loot); return run && run.loot ? run : null;
 }
+// open ground 8 to 40 m from the door that is off the road by more than 3 m and less than 9
+function yard(o) {
+  for (let r = 8; r < 40; r += 2) for (let a = 0; a < 6.28; a += 0.26) { const x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
+    if (A.lots.concat(A.shopLots).some((l) => Math.abs(x - l.cx) < l.w / 2 + 3 && Math.abs(z - l.cz) < l.d / 2 + 3)) continue;      // (the middle of a dining room is open floor too)
+    if (!C.roadSegmentAt(x, z, 4.5) && C.roadSegmentAt(x, z, 8) && !(C.colliders || []).some((c) => c.minX < x + 2.6 && c.maxX > x - 2.6 && c.minZ < z + 2.6 && c.maxZ > z - 2.6 && (c.y1 == null || c.y1 > 0.3))) return { x, z }; }
+  return { x: o.x + 9, z: o.z };
+}
 // ---- the car
-{ const trust = rec.trust, run = await rob("car"); if (run) {
-  const p = run.ped, face = Math.atan2(way.out.x - way.door.x, way.out.z - way.door.z), side = { x: Math.cos(face), z: -Math.sin(face) }, car = C.cityAddParkedCar(way.out.x + side.x * 9 + Math.sin(face) * 4, way.out.z + side.z * 9 + Math.cos(face) * 4, face + Math.PI / 2, { modelName: "Bison Vista" });
-  if (run.phase === "run") { run.dumped = false; run.plan = { kind: "car", car, x: car.pos.x, z: car.pos.z }; }
-  const at0 = { x: car.pos.x, z: car.pos.z }; let top = 0; go(way.out.x + 24, way.out.z); await sim(45, () => { if (run.phase === "run" && run.leg === 2 && run.plan.kind !== "car" && !run.dumped) run.plan = { kind: "car", car, x: car.pos.x, z: car.pos.z }; return run.phase !== "car" && !run.how; });
+if (ACTS.includes("car")) { const trust = rec.trust, run = await rob("car"); if (run) {
+  const p = run.ped, face = Math.atan2(way.out.x - way.door.x, way.out.z - way.door.z), spot = yard(way.out), car = C.cityAddParkedCar(spot.x, spot.z, face + Math.PI / 2, { modelName: "Bison Vista" });
+  say("     the car stands " + D(spot, way.out).toFixed(0) + " m from the door, off the road: " + !C.roadSegmentAt(car.pos.x, car.pos.z, 3) + ", within 9 m of it: " + !!C.roadSegmentAt(car.pos.x, car.pos.z, 9));
+  ok(!car.npcDriver && !(car.occ && car.occ.seats.some((q) => q.ped)), "car: a car parked beside you is empty", car.npcDriver ? car.npcDriver.name + " (" + car.npcDriver.job + ") is in it" : "nobody in it");
+  const posted = C.cityPeds.find((q) => q.staffPost && !q.dead && q.kind === "civilian" && !q.controlled); ok(!posted || !C.npcLife.draftableCity(posted), "car: and nobody is taken off his post to drive a passing one", posted ? posted.name + ", " + posted.job : "nobody on a post here");
+  if (run.phase === "run") { run.dumped = false; run.plan = C.cityThief.toCar(car); }
+  const at0 = { x: car.pos.x, z: car.pos.z }; let top = 0; go(way.out.x + 24, way.out.z); await sim(45, () => { if (run.phase === "run" && run.leg === 2 && run.plan.kind !== "car" && !run.dumped) run.plan = C.cityThief.toCar(car); return run.phase !== "car" && !run.how; });
   ok(run.phase === "car" && car.npcDriver === p, "car: he got to it and is behind the wheel", run.phase + ", " + (run.how || "still running"));
   if (run.phase === "car") {
     const s = await sim(30, () => { top = Math.max(top, Math.abs(car.v || 0)); return run.phase === "car" && D(car.pos, at0) < 60; });
@@ -59,7 +74,7 @@ async function rob(name) {
     // ---- away
     go(T.x - 900, T.z + 5); const lost = await sim(260, () => !run.how); ok(["gone", "home", "law"].includes(run.how) && !C.cityThief.owes(shop), "away: nobody came, and he is gone with it", run.how + " after " + lost.toFixed(0) + " s"); ok(run.how === "law" || rec.trust < trust, "away: the owner thinks less of you", trust.toFixed(2) + " to " + rec.trust.toFixed(2)); } } }
 // ---- the fight
-{ go(T.x + 6, T.z + 8); await sim(5); if (!C.cityRacketMine(shop)) for (let k = 0; k < 60 && !C.cityRacketMine(shop); k++) C.cityRacket.extort(shop);
+if (ACTS.includes("fight")) { go(T.x + 6, T.z + 8); await sim(5); if (!C.cityRacketMine(shop)) for (let k = 0; k < 60 && !C.cityRacketMine(shop); k++) C.cityRacket.extort(shop);
   const run = await rob("fight"); if (run) {
     const p = run.ped; p.nerve = 1; p.aggr = 1; run.dumped = true; run.hid = true; P.hp = P.maxHp || 100; await sim(25, () => run.leg < 2 && !run.how); run.breath = 0; const hp0 = P.hp; let shots = 0; const fire = C.cityMuzzleFlash; if (fire) C.cityMuzzleFlash = function () { shots++; return fire.apply(this, arguments); };
     await sim(12, () => { if (run.phase === "run") { go(p.pos.x + 2.2, p.pos.z + 1); run.breath = 0; } return run.phase !== "corner" && !run.how; });
