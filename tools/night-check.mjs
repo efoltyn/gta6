@@ -194,10 +194,10 @@ function crowd(budget, device) {
   const M = boot("city", { config: { LIGHT_BUDGET_POINT: budget.p, LIGHT_BUDGET_SPOT: budget.s }, cbz: { deviceClass: device, isMobileDevice: device !== "desktop" } });
   const K = M.CBZ, TH = M.THREE;
   // the renderer the pin hooks: count what a render would be given
-  let worst = { p: 0, s: 0 }, least = { p: 99, s: 99 };
+  let theirs = 0, yours = 0, worst = { p: 0, s: 0 }, least = { p: 99, s: 99 };
   K.renderer = { isWebGLRenderer: true, shadowMap: {}, info: {}, render() {
     let p = 0, s = 0;
-    K.scene.traverseVisible((o) => { if (o.layers.mask && o.isPointLight) p++; if (o.layers.mask && o.isSpotLight) s++; });
+    K.scene.traverseVisible((o) => { if (o.layers.mask && o.isPointLight) p++; if (o.layers.mask && o.isSpotLight) { s++; if (!o._cbzPinDummy && !o.userData.pinFirst && o.intensity > 0.5) theirs++; if (o.userData.pinFirst && o.intensity > 0) yours++; } });
     worst = { p: Math.max(worst.p, p), s: Math.max(worst.s, s) }; least = { p: Math.min(least.p, p), s: Math.min(least.s, s) };
   }, compile() {} };
   M.stand(PLACE.highway); M.at(0, 6);
@@ -217,6 +217,7 @@ function crowd(budget, device) {
   ok(worst.s === budget.s && least.s === budget.s && worst.p === budget.p && least.p === budget.p,
     device + ": " + least.s + " spots and " + least.p + " points in every one of 240 frames (budget " + budget.s + " and " + budget.p + "), " + most + " torches carried (cap " + K.nightTorches.slots + ")");
   ok(most === K.nightTorches.slots && look > 0, device + ": in the dark people carry lights, and some turned them on you");
+  ok(yours > 0 && theirs > 0, device + ": your torch gets a real lamp, and with yours off somebody else's does");
   M.at(12, 2); M.settle(2);
   ok(K.nightTorches.state().on === 0, device + ": by noon every one is away");
   return M;

@@ -51,10 +51,11 @@
    the pool lands on the FIRST surface — a wall in front of you gets the
    pool, not the floor behind it — and the lit-dust cone ends there too.
 
-   BUILT ONCE, NEVER HIDDEN. The light count is compiled into every lit
+   BUILT ONCE. The light count is compiled into every lit
    program; the SpotLights are made the first time you OWN a light (the
    hitch lands on the pickup, not on the click), are pinned by core/lightpin.js
-   (always inside the spot budget), and off is `intensity = 0`. Shadowless.
+   (always inside the spot budget), and off is `intensity = 0`, their slots
+   handed back in the city (lampsIn). Shadowless.
 
    THREE LIGHTS, ONE RIG (the city's dark, core/lights.js cityNight):
      torch   the Flashlight you buy: a white-hot spot that still lands at 40 m
@@ -698,10 +699,19 @@
     return mode() === "city" && !!(CBZ.cityCam && CBZ.cityCam.fp);
   }
 
+  /* OFF, THEY GIVE THEIR SLOTS BACK, in the city: pinned first into the spot
+     budget, a dark pair kept every one of a phone's or a tablet's slots from
+     the headlights and torches coming at you (city/nighttorches.js). The
+     count in the shader does not move: core/lightpin.js tops it up at the
+     render call. The prison keeps them in the scene, as it always has. */
+  function lampsIn(on) {
+    const free = mode() === "city" && CBZ.CONFIG.LIGHT_COUNT_PIN !== false;
+    R.hot.visible = on || !free;
+    R.spill.visible = on ? !(free && R.one) : !free;
+  }
   function lampsOff() {
     BEAM.on = false; BEAM.kind = null;
-    if (R.hot) R.hot.intensity = 0;
-    if (R.spill) R.spill.intensity = 0;
+    if (R.hot) { R.hot.intensity = 0; R.spill.intensity = 0; lampsIn(false); }
     if (R.pool) R.pool.visible = false;
     if (R.cone) R.cone.visible = false;
     R.lands = "none";
@@ -911,6 +921,7 @@
     R.target.position.copy(_org).addScaledVector(_fwd, 8);
     R.hot.intensity = (K.hot[2] + (K.hot[3] - K.hot[2]) * dark) * near;
     R.spill.intensity = R.one ? 0 : (K.spill[2] + (K.spill[3] - K.spill[2]) * dark) * near;
+    lampsIn(true);
     R.hot.updateMatrixWorld(); R.spill.updateMatrixWorld(); R.target.updateMatrixWorld();
     if (src && src.userData.lensMat) src.userData.lensMat.emissiveIntensity = 1.2 + dark * 0.8;
 
