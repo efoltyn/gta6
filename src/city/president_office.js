@@ -210,7 +210,7 @@
   function seededName(role) {
     const h = seatH();
     const k = strHash((h ? h.id : "republic") + ":" + role);
-    return FIRST[k % FIRST.length] + " " + LAST[(k >> 5) % LAST.length];
+    const f = FIRST[k % FIRST.length], i = (k >>> 5) % LAST.length; return CBZ.cityNamePair ? CBZ.cityNamePair(f, LAST, i) : f + " " + LAST[i];
   }
   function person(role) {
     // the press secretary is the one at her desk (city/president_staff.js)

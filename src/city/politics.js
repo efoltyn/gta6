@@ -224,6 +224,7 @@
   // ================================================================
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function hash(s) { s = String(s); let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
+  function pair(f, i) { return CBZ.cityNamePair ? CBZ.cityNamePair(f, LAST, i) : f + " " + LAST[i]; }      // (nobody who exists: city/peds.js)
   function h01(s) { return (hash(s) % 100003) / 100003; }
   function day() { try { return CBZ.worldDay ? (CBZ.worldDay() | 0) : 0; } catch (e) { return 0; } }
   function surname(n) { const a = String(n || "").trim().split(/\s+/); return a[a.length - 1] || String(n || ""); }
@@ -247,7 +248,7 @@
     if (!gender) gender = rng() < 0.6 ? "m" : "f";
     let name = null;
     if (CBZ.cityMintName) { try { name = CBZ.cityMintName(rng, gender); } catch (e) { name = null; } }
-    if (!name) name = FIRST[(rng() * FIRST.length) | 0] + " " + LAST[(rng() * LAST.length) | 0];
+    if (!name) { const f = FIRST[(rng() * FIRST.length) | 0], i = (rng() * LAST.length) | 0; name = pair(f, i); }
     return { name: name, gender: gender };
   }
   function stash(name, gender, job) {
@@ -780,7 +781,7 @@
       const k = L[i][0], v = VOICE[k];
       const lines = L[i][1] < 0 ? v.angry : v.pleased;
       const seq = (S().log.length | 0) + i;
-      const nm = FIRST[(hash(k + seq) % FIRST.length)] + " " + LAST[(hash(seq + k) % LAST.length)];
+      const nm = pair(FIRST[(hash(k + seq) % FIRST.length)], hash(seq + k) % LAST.length);
       out.push({ group: k, groupName: GROUPS[k].name, mood: L[i][1] < 0 ? "angry" : "pleased", name: nm,
         handle: "@" + v.handle + nm.split(" ")[0].toLowerCase() + ((hash(nm) % 90) + 10), text: lines[hash(kind + seq + k) % lines.length] });
     }
@@ -1299,7 +1300,7 @@
       const militia = k === "nazi" || k === "fas" || k === "nat";
       if (CBZ.cityPostEvent && P && P.pos) { try { CBZ.cityPostEvent({ type: "riot", pos: { x: P.pos.x + 60, y: 0, z: P.pos.z + 40 }, radius: 26, intensity: militia ? 0.95 : 0.75 }); } catch (e) {} }
       emit("act", { verb: militia ? "militia" : "riot", headline: militia ? "Armed " + GROUPS[k].adj + " militia marches in the capital" : GROUPS[k].name + " riot in the capital", breaking: true, news: true,
-        reactions: [{ group: k, groupName: GROUPS[k].name, mood: "angry", name: FIRST[hash(k + d) % FIRST.length] + " " + LAST[hash(d + k) % LAST.length], handle: "@" + VOICE[k].handle + (d % 90 + 10), text: VOICE[k].angry[d % VOICE[k].angry.length] }] });
+        reactions: [{ group: k, groupName: GROUPS[k].name, mood: "angry", name: pair(FIRST[hash(k + d) % FIRST.length], hash(d + k) % LAST.length), handle: "@" + VOICE[k].handle + (d % 90 + 10), text: VOICE[k].angry[d % VOICE[k].angry.length] }] });
     });
   }
   function congressDay(d) {
