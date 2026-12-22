@@ -142,6 +142,26 @@ function onItsFeet(m, dmg, imp) {
   } else m._doomT = Math.max(m._doomMin || 0, m._doomT - win * Math.min(0.15, 0.25 * dmg / Math.max(1, m.maxHp)));
   return simT < m._doomT;
 }
+// the rifle leaves his hands and lands like hardware, not like a prop: he is dead, or down and holding a wound
+function dropRifle(m, imp) {
+  const prop = m._weaponProp;
+  if (!prop || !CBZ.weaponPhysics || !CBZ.weaponPhysics.drop) return;
+  try {
+    CBZ.scene.attach(prop);
+    m._weaponProp = null; m._weaponPropId = null;
+    // (out of a hand that has let go: it falls with him, it is not thrown up in the air)
+    const lying = m.downed || m.stance === "prone";
+    CBZ.weaponPhysics.drop(prop, {
+      vx: (m._vx || (imp && imp.vx) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4), vy: (lying ? 0.1 : 0.35) + lcg() * 0.3, vz: (m._vz || (imp && imp.vz) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4),
+      source: "npcwar-death",
+    });
+    dropGuns.push(prop);
+    if (dropGuns.length > 140) {
+      const old = dropGuns.shift();
+      if (old && old.parent) old.parent.remove(old);
+    }
+  } catch (e) {}
+}
 const DEADN = { red: 0, blue: 0 };       // the dead, by side (corpses retire; this does not)
 function killMan(m, imp) {
   m.dead = true; m.hp = 0;
@@ -184,25 +204,7 @@ function killMan(m, imp) {
   if (m.vehicle) vehicleWrecked(m, imp);
   else if (m.beast) beastDeathPhysics(m, imp);
   else manDeathPhysics(m, imp);
-  // the rifle leaves his hands and lands like hardware, not like a prop
-  const prop = m._weaponProp;
-  if (prop && CBZ.weaponPhysics && CBZ.weaponPhysics.drop) {
-    try {
-      CBZ.scene.attach(prop);
-      m._weaponProp = null; m._weaponPropId = null;
-      // (out of a hand that has let go: it falls with him, it is not thrown up in the air)
-      const lying = m.downed || m.stance === "prone";
-      CBZ.weaponPhysics.drop(prop, {
-        vx: (m._vx || (imp && imp.vx) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4), vy: (lying ? 0.1 : 0.35) + lcg() * 0.3, vz: (m._vz || (imp && imp.vz) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4),
-        source: "npcwar-death",
-      });
-      dropGuns.push(prop);
-      if (dropGuns.length > 140) {
-        const old = dropGuns.shift();
-        if (old && old.parent) old.parent.remove(old);
-      }
-    } catch (e) {}
-  }
+  dropRifle(m, imp);
   m.armed = false;
   // AND THE PAGE LOOKS AT IT. A 15 m animal going down is the moment this
   // arena exists for and it used to happen in three frames somewhere off

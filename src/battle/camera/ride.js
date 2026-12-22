@@ -24,6 +24,18 @@
                 blows the breath out of him and closes the edges of the picture
      PASSED ON  he dies, the picture goes dark, and it opens in the nearest
                 mate's eyes, looking at the man you were
+     NO DEAD AIR  a soldier's war is mostly walking and waiting. The first ride
+                (2026-12-22) was a minute of sand and a wrecked car while men
+                died three streets away. So: he is a man who is in the fight, with
+                his mates round him; the picture opens on the first contact, not
+                on the march to it; and when nothing has happened to him for four
+                seconds (six and a half with an enemy in sight) it dips to black and opens on the next thing that does
+                (the battle is run on behind it, step for step: loop.js warRoll).
+                If nothing does, it opens in somebody it is happening to. ?skip=0
+                leaves every second in
+     THE FIRE   rounds landing near him throw up the ground, closer ones put it
+                in his face; a burst or a wound takes his sight for a second; his
+                mates call it
 
    RIDE.start(team) / RIDE.stop(). ?cam=ride, ride:a, ride:b. The camera row's
    SOLDIER button, or R. The arrows walk to the next man. Every src/battle file
@@ -34,13 +46,17 @@ const RIDE = {
   x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vyaw: 0, vpitch: 0, fresh: true, eyes: null,
   ads: 0, still: 0, exert: 0, fear: 0, hurt: 0, cap: 1, crackT: -99, flashT: -99, lookT: 0, look: null, relT: 0,
   deadT: 0, dark: 0, wantDark: 0, lid: null, rim: null, scan: 0,
+  evT: 0, hardT: 0, openT: 0, skip: null, skips: 0, log: [], foe: null, foeT: -9, foeAt: 0, mates: null, matesT: -9, grit: 0, daze: 0, gritEl: null, filt: "", sayT: -9, sq0: null,
 };
+const RIDE_SKIP = Q.get("skip") !== "0", RIDE_DULL = 4, RIDE_LONG = 6.5;
 CBZ.npcwar.onBoot(function () {
   RIDE.eyes = V(); RIDE.look = V();
   try {
     const mk = function (id, css) { const d = document.createElement("div"); d.id = id; d.style.cssText = "position:fixed;inset:0;pointer-events:none;opacity:0;z-index:6;" + css; document.body.appendChild(d); return d; };
     RIDE.lid = mk("rideLid", "background:#000;");
     RIDE.rim = mk("rideRim", "background:radial-gradient(ellipse at center, rgba(0,0,0,0) 46%, rgba(38,4,2,.55) 78%, rgba(12,0,0,.92) 100%);");
+    // the ground in his face: a few soft clots of it, thickest at the bottom
+    RIDE.gritEl = mk("rideGrit", "background:radial-gradient(circle at 22% 88%, rgba(150,128,92,.95) 0, rgba(150,128,92,0) 34%),radial-gradient(circle at 71% 96%, rgba(138,118,86,.95) 0, rgba(138,118,86,0) 42%),radial-gradient(circle at 48% 60%, rgba(160,138,100,.5) 0, rgba(160,138,100,0) 30%),radial-gradient(circle at 88% 40%, rgba(150,128,92,.6) 0, rgba(150,128,92,0) 20%);");
   } catch (e) { RIDE.lid = RIDE.rim = null; }
 });
 function rideAble(m) { return !!m && !m.beast && !m.vehicle && !m.inVeh; }
@@ -48,20 +64,34 @@ function rideAble(m) { return !!m && !m.beast && !m.vehicle && !m.inVeh; }
    in the squad nearest the enemy; or, when the last man fell, the nearest mate
    of his, his own squad first. Rows of the core have no body until somebody
    looks: MASS.rigOf gives him one. */
+const _rpF = [];
 function ridePick(team, from, not) {
   let best = null, bs = 1e18;
   const foe = teamCOM[team === "red" ? "blue" : "red"];
-  const score = function (x, z, slot, sq) {
-    if (from) return Math.hypot(x - from.x, z - from.z) + (sq === from.sq ? 0 : 35);
-    return Math.hypot(x - foe.x, z - foe.z) + (slot === 0 ? 60 : slot === 1 || slot === 5 ? 0 : 6);
-  };
   if (MASS.on && STORE) {
-    const C = STORE.cols, sd = team === "blue" ? 1 : 0;
+    const C = STORE.cols, sd = team === "blue" ? 1 : 0, n = STORE.rows;
+    // the other side, thinned to a few hundred: only how near the nearest one is matters
+    _rpF.length = 0;
+    for (let r = 0, st = Math.max(1, Math.floor(n / 600)); r < n; r += st) if (C.side[r] !== sd && (C.life[r] === 1) && !C.down[r]) _rpF.push(r);
     let br = -1;
-    for (let r = 0, n = STORE.rows; r < n; r++) {
+    for (let r = 0; r < n; r++) {
       if (C.side[r] !== sd || C.life[r] !== 1 || C.down[r] || (C.ext && C.ext[r]) || C.kind[r] !== 0) continue;
       if (not && not.row === r) continue;
-      const s = score(C.x[r], C.z[r], C.slot[r], C.sqd[r]);
+      let fd = 1e9;
+      for (let k = 0; k < _rpF.length; k++) { const o = _rpF[k], d = (C.x[o] - C.x[r]) * (C.x[o] - C.x[r]) + (C.z[o] - C.z[r]) * (C.z[o] - C.z[r]); if (d < fd) fd = d; }
+      // a man who is in it: close to them, seeing them, shot at, shooting
+      let s = Math.min(260, Math.sqrt(fd)) * 0.5;
+      if (simT - C.contactT[r] < 6) s -= 30;
+      if (C.tgt[r] >= 0 && C.expo[r] > 0) s -= 30;
+      if (simT - C.crackT[r] < 4) s -= 35;
+      if (simT - C.flashT[r] < 4) s -= 25;
+      // with his mates about him, and ahead of him
+      const q = C.sqd[r];
+      let mates = 0;
+      if (q >= 0) for (let j = 0; j < 10; j++) { const o = MASS.I.squads.mem[q * 10 + j]; if (o < 0 || o === r || C.life[o] !== 1) continue; const d = Math.hypot(C.x[o] - C.x[r], C.z[o] - C.z[r]); if (d > 2 && d < 17) mates += d > 4 ? 1 : 0.5; }
+      s -= Math.min(5, mates) * 7;
+      s += (C.slot[r] === 0 ? 12 : 0) + (C.cap[r] < 0.7 ? 40 : 0) + (C.mag[r] + C.ammo[r] <= 0 ? 30 : 0) + (C.post[r] === 2 ? 10 : 0);
+      if (from) s += Math.hypot(C.x[r] - from.x, C.z[r] - from.z) * 0.8 + (q === from.sq ? 0 : 15);
       if (s < bs) { bs = s; br = r; }
     }
     if (br >= 0) best = { row: br };
@@ -69,11 +99,152 @@ function ridePick(team, from, not) {
   for (let i = 0; i < men.length; i++) {
     const m = men[i];
     if (m.team !== team || !rideAble(m) || m.puppet || m.dead || m.fled || m.downed || m.you || m === not) continue;
-    const s = score(m.pos.x, m.pos.z, m.sqSlot, m.sq);
+    const s = from ? Math.hypot(m.pos.x - from.x, m.pos.z - from.z) + (m.sq === from.sq ? 0 : 15) : Math.hypot(m.pos.x - foe.x, m.pos.z - foe.z) + (m.sqSlot === 0 ? 20 : 0);
     if (s < bs) { bs = s; best = m; }
   }
   if (!best) return null;
   return best.pos ? best : MASS.rigOf(best.row);
+}
+/* SOMETHING HAPPENED TO HIM. The log is what the check reads
+   (tools/npcwar-ride-check.mjs): when, what. */
+// (an enemy in sight is a reason to go on watching, not a thing that happened: hardT is the last of those)
+function rideEvent(k) { RIDE.evT = simT; if (k !== "enemy") RIDE.hardT = simT; if (RIDE.log.length < 4000) RIDE.log.push({ t: simT, k: k }); }
+// what would be worth opening the picture on, for the man in hand (a row), since `S` was noted
+function rideNote(m) {
+  const C = STORE && MASS.on && m && m.row != null && m.row >= 0 ? STORE.cols : null, r = m ? m.row : -1;
+  return { m: m, r: r, C: !!C, crack: C ? C.crackT[r] : 0, flash: C ? C.flashT[r] : 0, cap: C ? C.cap[r] : 1, t: simT };
+}
+function rideHappens(S) {
+  const m = S.m;
+  if (!m || m.dead || m.fled || m.downed) return true;
+  if (S.C) { const C = STORE.cols, r = S.r; return C.crackT[r] > S.crack + 0.01 || C.flashT[r] > S.flash + 0.01 || C.cap[r] < S.cap - 0.02 || C.life[r] !== 1 || !!C.down[r]; }
+  const t = m.tgt;
+  return !!(t && !t.dead && Math.hypot(t.pos.x - m.pos.x, t.pos.z - m.pos.z) < 14);
+}
+function rideFirstContact() {
+  if (MASS.on && MASS.I) { const L = MASS.I.led.firstShot; if (L[0] >= 0 || L[1] >= 0) return true; }
+  for (let i = 0; i < men.length; i++) { const m = men[i], t = m.tgt; if (m.puppet || m.dead || m.vehicle) continue; if ((m.lastShotT || -9) > simT - 0.2) return true; if (t && !t.dead && Math.hypot(t.pos.x - m.pos.x, t.pos.z - m.pos.z) < 14) return true; }
+  return false;
+}
+/* THE CUT FORWARD. One man's war, with the waiting taken out of it. */
+function rideSkip(first) {
+  if (!RIDE_SKIP || RIDE.skip || over) return;
+  RIDE.skip = { first: !!first, done: 0, max: first ? 150 : 30, S: rideNote(RIDE.m) };
+  RIDE.wantDark = 1;
+}
+function rideSkipStep() {
+  const R = RIDE, K = R.skip;
+  if (R.dark < 0.93 && !(K.first && K.done === 0)) return;       // (not until the picture is dark)
+  R.dark = 1;
+  const hit = warRoll(5, COARSE ? 16 : 30, K.first ? rideFirstContact : function () { return rideHappens(K.S); });
+  K.done += warRoll.done;
+  if (over) { R.skip = null; R.wantDark = 0; return; }
+  if (!hit && K.done < K.max) return;
+  const m = R.m, bad = !m || m.dead || m.downed || m.fled || (m.group && !m.group.parent);
+  if (K.first || !hit || bad) {
+    // whoever is in the thick of it now; then on to the next thing that happens to HIM
+    const n = ridePick(R.team, bad && m ? { x: m.pos.x, z: m.pos.z, sq: -2 } : null, bad ? m : null);
+    if (!n) { R.skip = null; R.wantDark = 0; return; }
+    if (n !== m) { if (!K.first) R.passed++; rideTake(n, null); }
+    R.wantDark = 1; R.dark = 1;
+    if ((K.tries = (K.tries || 0) + 1) < 4 && (K.first || bad)) { K.first = false; K.done = 0; K.max = 12; K.S = rideNote(n); return; }
+  }
+  R.skip = null; R.skips++; R.wantDark = 0; R.fresh = true; R.openT = simT; rideEvent("open");
+}
+/* WHAT HIS MATES SAY. A few words over the man who says them (systems/
+   speech.js), when there is a reason to and never two at once. */
+const RIDE_SAY = {
+  contact: ["Contact! Front!", "There! Straight ahead!", "I see them!"], down: ["Man down!", "He's hit! He's hit!", "Medic!"], frag: ["Frag out!"], nade: ["Grenade!", "Grenade! Get down!"],
+  move: ["Moving!", "Cover me!", "Go, go!"], reload: ["Reloading!", "Changing mags!"], close: ["Get down!", "They've got us!", "Stay low!"], hit: ["You're hit! Stay with me!"],
+};
+function rideSay(kind, who) {
+  const R = RIDE;
+  if (!CBZ.speech || !CBZ.speech.say || simT - R.sayT < 2.4 || !R.m) return;
+  let m = who || null;
+  if (!m) {
+    let bd = 20 * 20;
+    for (let i = 0; i < men.length; i++) {
+      const o = men[i];
+      if (o === R.m || o.team !== R.team || o.dead || o.downed || !rideAble(o) || !o.group || !o.group.visible) continue;
+      const dx = o.pos.x - R.x, dz = o.pos.z - R.z, d2 = dx * dx + dz * dz;
+      if (d2 < bd && dx * Math.sin(R.yaw) + dz * Math.cos(R.yaw) > 0) { bd = d2; m = o; }
+    }
+  }
+  if (!m || m === R.m) return;
+  const L = RIDE_SAY[kind];
+  R.sayT = simT;
+  try { CBZ.speech.say(m, L[Math.floor(frand() * L.length)], { ear: 45, secs: 1.7, important: true }); } catch (e) {}
+}
+/* A ROUND IN THE GROUND BESIDE HIM (mass.js calls it for every strike near the
+   lens). The gun's own puff is a real one, a hand high; standing next to it, it
+   is dirt going up past your face. */
+function rideLand(x, y, z, r, mat) {
+  const R = RIDE;
+  if (!R.on || R.dark > 0.6) return;
+  const d = Math.hypot(x - R.x, y - R.y, z - R.z);
+  if (d > 18) return;
+  rideEvent("strike");
+  const hard = !(mat === "sand" || mat === "dirt" || mat === "snow" || mat === "ground"), c = groundColor(hard ? "dirt" : mat === "ground" ? "sand" : mat);
+  const cr = hard ? 0.62 : ((c >> 16) & 255) / 255, cg = hard ? 0.6 : ((c >> 8) & 255) / 255, cb = hard ? 0.57 : (c & 255) / 255;
+  if (CBZ.munitions && CBZ.munitions.smoke) for (let i = 0; i < 3; i++) {
+    try { CBZ.munitions.smoke(x, y + 0.06, z, (frand() - 0.5) * 1.1, 1.9 + 1.5 * i + frand(), (frand() - 0.5) * 1.1, 0.07, 0.3 + 0.16 * i, 0.75 + 0.25 * i, 0.55 - 0.1 * i, cr, cg, cb, { drag: 2.4, rise: -0.6, wind: 0.8 }); } catch (e) {}
+  }
+  if (d < 6) {
+    const k = 1 - d / 6, a = Math.atan2(x - R.x, z - R.z) - R.yaw, sd = Math.sin(a) > 0 ? 1 : -1;
+    feelKick(-0.3 * k, sd * 0.25 * k, sd * 0.25 * k, 0, -0.3 * k, 0);
+    if (d < 3.2) R.grit = Math.min(1, R.grit + 0.75 * (1 - d / 3.2) + 0.15);
+    rideSay("close");
+  }
+}
+function rideNade(n, m, d2) {
+  const R = RIDE;
+  if (!R.on || R.dark > 0.6) return;
+  const d = Math.hypot(n.x1 - R.x, n.z1 - R.z);
+  if (n.k === "throw") {
+    if (m && m.team === R.team && d < 60) rideSay("frag", m);
+    else if (d < 13) { R.look.set(n.x1, HOST.groundAt(n.x1, n.z1), n.z1); R.lookT = 0.8; R.lookIn = n.rel + n.fly * 0.7; rideSay("nade"); rideEvent("grenade"); }
+    return;
+  }
+  if (d < 90) rideEvent("burst");
+  if (d < 16) { const k = 1 - d / 16; R.daze = Math.min(1, R.daze + k); if (d < 9) R.grit = Math.min(1, R.grit + 0.4 + k * 0.6); }
+}
+/* THE MEN ROUND HIM, three times a second: a mate hit is seen, an enemy in the
+   open in front of him is seen. */
+function rideRound(m, C, r) {
+  const R = RIDE;
+  if (simT - R.matesT < 0.3 && simT >= R.matesT) return;
+  R.matesT = simT;
+  const q = C.sqd[r], I = MASS.I, now_ = {};
+  if (q >= 0) for (let j = 0; j < 10; j++) {
+    const o = I.squads.mem[q * 10 + j];
+    if (o < 0 || o === r) continue;
+    const ok = C.life[o] === 1 && !C.down[o];
+    now_[o] = ok;
+    if (R.sq0 && R.sqOf === q && R.sq0[o] && !ok && C.life[o] !== 3 && C.life[o] !== 2) {
+      const d = Math.hypot(C.x[o] - R.x, C.z[o] - R.z);
+      if (d < 28) { rideEvent("mate"); if (!m.sees || d < 9) { R.look.set(C.x[o], HOST.groundAt(C.x[o], C.z[o]) + 0.5, C.z[o]); R.lookT = 1.0; } rideSay("down"); }
+    }
+  }
+  R.sq0 = now_; R.sqOf = q;
+  // the nearest enemy he has a line to, in front of him
+  const e = STORE.rows, fx = Math.sin(R.yaw), fz = Math.cos(R.yaw), L = [];
+  for (let o = 0; o < e; o++) {
+    if (C.side[o] === C.side[r] || (C.life[o] !== 1 && C.life[o] !== 2)) continue;
+    const dx = C.x[o] - R.x, dz = C.z[o] - R.z, d = Math.sqrt(dx * dx + dz * dz);
+    if (d > 130 || dx * fx + dz * fz < 0.55 * d) continue;
+    L.push([d, o]);
+  }
+  L.sort(function (a, b) { return a[0] - b[0]; });
+  R.foe = null;
+  for (let i = 0; i < L.length && i < 5; i++) {
+    const o = L[i][1], y = HOST.groundAt(C.x[o], C.z[o]) + (C.post[o] === 2 ? 0.25 : C.post[o] === 1 ? 0.9 : 1.4);
+    if (!I.lineClear(R.x, R.y, R.z, C.x[o], y, C.z[o])) continue;
+    R.foe = o; R.foeY = y;
+    if (simT - R.foeT > 12) rideSay("contact");
+    R.foeT = simT;
+    if (L[i][0] < 95) rideEvent("enemy");
+    break;
+  }
 }
 function rideTake(m, from) {
   rideHead(null);
@@ -81,6 +252,7 @@ function rideTake(m, from) {
   RIDE.cap = 1; RIDE.crackT = RIDE.flashT = -99; RIDE.lookT = 0; RIDE.wantDark = 0;
   if (!m) return;
   if (m.row != null && m.row >= 0 && STORE) { const C = STORE.cols; RIDE.cap = C.cap[m.row]; RIDE.crackT = C.crackT[m.row]; }
+  RIDE.sq0 = null; RIDE.foe = null; RIDE.lookIn = 0; RIDE.evT = RIDE.hardT = simT;
   if (from) { RIDE.look.copy(from.pos); RIDE.look.y += 0.4; RIDE.lookT = 1.3; }       // (the man you were)
   lockTo(m);
   cam.fpIdle = 9;
@@ -90,15 +262,24 @@ RIDE.start = function (team) {
   const f = cam.followM;
   const m = f && rideAble(f) && !f.dead && !f.fled && f.team === RIDE.team && f.row != null ? f : ridePick(RIDE.team, null, null) || ridePick(RIDE.team = RIDE.team === "red" ? "blue" : "red", null, null);
   if (!m) return null;
-  RIDE.on = true; RIDE.passed = 0;
+  RIDE.on = true; RIDE.passed = 0; RIDE.skips = 0; RIDE.log.length = 0; RIDE.openT = simT;
+  MASS.onLand = rideLand; MASS.onNade = rideNade;
   cam.lockM = m;
   setCamMode("fp");
   rideTake(m, null);
-  RIDE.dark = 1;                              // the picture opens
+  RIDE.dark = 1;                              // the picture opens...
+  if (!rideHappensNow()) rideSkip(true);      // ...on the fight, not on the walk to it
   paintCam();
   return m;
 };
-RIDE.stop = function () { if (!RIDE.on && !RIDE.hidden) return; RIDE.on = false; RIDE.m = null; rideHead(null); RIDE.wantDark = 0; RIDE.dark = 0; RIDE.hurt = 0; ridePaint(); };
+// is he in it already? (a ride started in the middle of a battle)
+function rideHappensNow() {
+  const m = RIDE.m;
+  if (!m || !(MASS.on && STORE && m.row != null && m.row >= 0)) return rideFirstContact();
+  const C = STORE.cols, r = m.row;
+  return simT - C.crackT[r] < 3 || simT - C.flashT[r] < 3 || (C.tgt[r] >= 0 && C.expo[r] > 0);
+}
+RIDE.stop = function () { if (!RIDE.on && !RIDE.hidden) return; RIDE.on = false; RIDE.m = null; RIDE.skip = null; MASS.onLand = MASS.onNade = null; rideHead(null); RIDE.wantDark = 0; RIDE.dark = 0; RIDE.hurt = RIDE.grit = RIDE.daze = 0; ridePaint(); };
 RIDE.next = function () {
   const m = RIDE.m, n = ridePick(RIDE.team, m ? { x: m.pos.x, z: m.pos.z, sq: -2 } : null, m);
   if (n) { rideTake(n, null); RIDE.dark = 0.8; }
@@ -120,11 +301,19 @@ function ridePaint() {
   if (RIDE.lid) RIDE.lid.style.opacity = RIDE.dark > 0.01 ? RIDE.dark.toFixed(2) : "0";
   const w = Math.min(1, RIDE.hurt + (RIDE.on ? Math.max(0, 0.75 - RIDE.cap) * 0.9 : 0));
   if (RIDE.rim) RIDE.rim.style.opacity = w > 0.02 ? w.toFixed(2) : "0";
+  if (RIDE.gritEl) RIDE.gritEl.style.opacity = RIDE.grit > 0.02 ? Math.min(0.85, RIDE.grit).toFixed(2) : "0";
+  /* HIS SIGHT GOES for a moment when he is hit or a burst goes off beside him */
+  if (CBZ.canvasFilter && !COARSE) {
+    const b = Math.min(1, RIDE.hurt * 0.9 + RIDE.daze) * (RIDE.on ? 1 : 0), q = Math.round(b * 10) / 10;
+    const f = q > 0.05 ? "blur(" + (q * 4).toFixed(1) + "px) saturate(" + (1 - 0.65 * q).toFixed(2) + ") contrast(" + (1 + 0.15 * q).toFixed(2) + ")" : "";
+    if (f !== RIDE.filt) { RIDE.filt = f; try { CBZ.canvasFilter("ride", f); } catch (e) {} }
+  }
 }
 /* WHOSE EYES THIS FRAME (camera.js lockAlive asks when a ride is on). He is
    ridden down to the ground and for a beat after; a wounded man for as long as
    he is worth watching; a man who runs, until he is off the field. */
 function rideAlive(dt) {
+  if (RIDE.skip) { rideSkipStep(); if (!RIDE.on) return null; return RIDE.m; }
   let m = RIDE.m;
   const gone = !m || m.fled || m.inVeh || (m.group && !m.group.parent);
   if (!gone && (m.dead || m.downed)) {
@@ -132,7 +321,12 @@ function rideAlive(dt) {
     const hold = m.dead ? 2.6 : 9;
     RIDE.wantDark = RIDE.deadT > hold - 0.7 ? 1 : 0;
     if (RIDE.deadT < hold) return m;
-  } else if (!gone) { RIDE.deadT = 0; RIDE.wantDark = 0; return m; }
+  } else if (!gone) {
+    RIDE.deadT = 0; RIDE.wantDark = 0;
+    // nothing has happened to him for a while: on to the next thing that does
+    if (!over && speed > 0 && RIDE.dark < 0.1 && (simT - RIDE.evT > RIDE_DULL || simT - RIDE.hardT > RIDE_LONG)) rideSkip(false);
+    return m;
+  }
   const at = m ? { x: m.pos.x, z: m.pos.z, sq: m.row != null && m.row >= 0 && STORE ? STORE.cols.sqd[m.row] : m.sq } : null;
   const n = ridePick(RIDE.team, at, m);
   if (!n) { RIDE.stop(); setCamMode("auto"); return null; }
@@ -174,10 +368,13 @@ function rideEyes(m, dt) {
   R.exert += ((run > 2.5 ? 1 : 0) - R.exert) * Math.min(1, dt / (run > 2.5 ? 5 : 14));
   const supp = C ? C.supp[r] : m.supp || 0;
   R.fear += (Math.min(1, supp / 1.6) - R.fear) * Math.min(1, dt * 4);
-  R.hurt *= Math.exp(-dt / 0.8);
+  R.hurt *= Math.exp(-dt / 0.8); R.grit *= Math.exp(-dt / 0.9); R.daze *= Math.exp(-dt / 1.1);
   if (C && !m.dead) {
     // A ROUND PAST HIS HEAD: he is off it before he has thought about it
+    rideRound(m, C, r);
+    if (C.flashT[r] > R.flashT + 0.01) { if (R.flashT > -90) rideEvent("fires"); R.flashT = C.flashT[r]; }
     if (C.crackT[r] > R.crackT + 0.05) {
+      rideEvent("crack");
       if (R.crackT > -90) {
         const a = Math.atan2(C.hitX[r] - m.pos.x, C.hitZ[r] - m.pos.z) - R.yaw, sd = Math.sin(a) > 0 ? 1 : -1;
         const k = 0.6 + 0.6 * frand();
@@ -187,6 +384,7 @@ function rideEyes(m, dt) {
     }
     // HE IS HIT
     if (C.cap[r] < R.cap - 0.02) {
+      rideEvent("hit"); rideSay("hit");
       const k = Math.min(1, (R.cap - C.cap[r]) * 2 + 0.35), h = C.hda[r];
       R.hurt = Math.min(1, R.hurt + k);
       feelKick(-0.9 * k, (frand() - 0.5) * 1.2 * k, (frand() - 0.5) * 1.4 * k, Math.sin(h) * 2.2 * k, -0.8 * k, Math.cos(h) * 2.2 * k, 3 * k);
@@ -197,13 +395,16 @@ function rideEyes(m, dt) {
   const t = m.tgt && !m.tgt.dead && !m.tgt.fled ? m.tgt : null, aiming = !!(t && m.sees) && !m.downed;
   let wy = m.yaw, wp = 0, quick = 5;
   const at = function (x, y, z) { const dx = x - R.x, dz = z - R.z, d = Math.hypot(dx, dz); if (d > 0.6) { wy = Math.atan2(dx, dz); wp = Math.atan2(y - R.y, d); } return d; };
+  if (R.lookIn > 0) R.lookIn -= dt;
   if (m.dead) { wy = R.yaw; wp = R.pitch * 0.9; quick = 2; }
-  else if (R.lookT > 0) { R.lookT -= dt; at(R.look.x, R.look.y, R.look.z); quick = 6; }
+  else if (R.lookT > 0 && !(R.lookIn > 0)) { R.lookT -= dt; at(R.look.x, R.look.y, R.look.z); quick = 6; }
   else if (m.reloadT > 0 && !m.downed && run < 1) {
     // down at the magazine, and up again before it is home
     R.relT += dt; const u = Math.min(1, R.relT / 0.35) * Math.min(1, m.reloadT / 0.5);
     wp = -0.42 * u; wy = m.yaw - 0.08 * u;
   } else if (aiming) { const d = at(t.pos.x, t.pos.y + (t.aimY || 1.1), t.pos.z); quick = d < 25 ? 11 : 8; }
+  else if (R.foe != null && simT - R.foeT < 0.8 && run < 1.5 && C) { at(C.x[R.foe], R.foeY, C.z[R.foe]); quick = 6; }     // there he is
+  else if (C && simT - C.crackT[r] < 1.6 && run < 1.5) { at(C.hitX[r], HOST.groundAt(C.hitX[r], C.hitZ[r]) + 1.1, C.hitZ[r]); quick = 6; }   // where that came from
   else if (run > 1) {
     // where he is going, with a look over at them
     const vy = C ? Math.atan2(C.vx[r], C.vz[r]) : m.yaw;
@@ -279,5 +480,6 @@ function rideBreath(t, m) {
 RIDE.state = function () {
   const m = RIDE.m;
   return { on: RIDE.on, team: RIDE.team, id: m ? m.id : null, row: m && m.row != null ? m.row : null, dead: !!(m && m.dead), downed: !!(m && m.downed), passed: RIDE.passed,
+    skips: RIDE.skips, skipping: !!RIDE.skip, events: RIDE.log.length, lastEvent: RIDE.log.length ? RIDE.log[RIDE.log.length - 1] : null,
     x: RIDE.x, y: RIDE.y, z: RIDE.z, yaw: RIDE.yaw, pitch: RIDE.pitch, roll: RIDE.roll, ads: RIDE.ads, exert: RIDE.exert, fear: RIDE.fear, hurt: RIDE.hurt, dark: RIDE.dark };
 };

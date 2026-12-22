@@ -5,6 +5,24 @@
    to the other battle files. Anything that needs the loaded engine runs in
    CBZ.npcwar.onBoot(), in file order, once the armoury is in. */
 
+const LONGF = [], WORK = { sim: 0, body: 0, cut: 0, roll: 0 };
+/* THE BATTLE RUN ON BEHIND A DARK PICTURE: the same steps, nothing drawn and
+   nothing heard, until stop() says so, for at most maxSim seconds of battle and
+   maxMs of this frame. Returns true when it was stopped. (camera/ride.js) */
+function warRoll(maxSim, maxMs, stop) {
+  const t0 = performance.now();
+  MASS.mute = true;
+  let done = 0, hit = false;
+  while (done < maxSim && !over && performance.now() - t0 < maxMs) {
+    simT += 1 / 30; CBZ.now += 1000 / 30; done += 1 / 30;
+    simSubStep(1 / 30);
+    if (stop()) { hit = true; break; }
+  }
+  MASS.mute = false;
+  WORK.roll += performance.now() - t0;
+  warRoll.done = done;
+  return hit;
+}
 /* ============================================================ FRAME */
 let winCheckT = 0, lastWall = 0, whoT = 0;
 /* THE PROBE'S CLOCK. The sim below reads performance.now() on purpose — the
@@ -27,6 +45,12 @@ function frame(dt) {
   // integration solid however long the frame took.
   const wall = performance.now();
   let realDt = lastWall ? Math.min(0.25, (wall - lastWall) / 1000) : dt;
+  /* EVERY LONG FRAME, AND WHAT IT WAS DOING. `ms` is the whole frame; sim, body
+     (rigs built), cut (settling the bodies after the lens jumped) and roll (a
+     ride's cut forward) are this page's own share of it; what is left over is
+     the draw, a shader compiling, or the browser. __battle.bodies().long */
+  if (lastWall && wall - lastWall > 90 && LONGF.length < 80) LONGF.push({ t: Math.round(simT * 10) / 10, ms: Math.round(wall - lastWall), sim: Math.round(WORK.sim), body: Math.round(WORK.body), cut: Math.round(WORK.cut), roll: Math.round(WORK.roll) });
+  WORK.sim = WORK.body = WORK.cut = WORK.roll = 0;
   lastWall = wall;
   if (injectDt > 0) { realDt = injectDt; injectDt = 0; }   // the probe's clock
 
@@ -90,11 +114,13 @@ function frame(dt) {
   if (simDt > 0) {
     const sub = Math.min(8, Math.max(1, Math.ceil(simDt / 0.055)));
     const sdt = Math.min(0.055, simDt / sub);
+    const w0 = performance.now();
     for (let s = 0; s < sub; s++) {
       simT += sdt;
       CBZ.now += sdt * 1000;             // combat_iq's clocks follow the dial
       simSubStep(sdt);                    // the sim itself (src/battle/tick.js)
     }
+    WORK.sim += performance.now() - w0;
   }
 
   /* THE SOLVER'S OWN VERDICT, ONCE A FRAME. It has to sweep where the
@@ -119,7 +145,9 @@ function frame(dt) {
   animFrame(dt, realDt);               // the rigs follow the sim (src/battle/tick.js)
   stepKill(realDt);                     // ...on WALL time: see THE KILL CAM
   stepCamera(dt);
+  const wc = performance.now();
   if (MASS.on) MASS.lensMoved();        // a cut: the men in the new frame have their bodies before it is drawn
+  WORK.cut += performance.now() - wc; WORK.body += MASS.lastBuild || 0; MASS.lastBuild = 0;
   if (SEA.on) seaUnderwater();          // after the camera moved, before the draw
   stepRes(dt);
 

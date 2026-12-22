@@ -228,7 +228,7 @@ function animFrame(dt, realDt) {
       }
     }
     if (m._weaponProp) {
-      const showGun = d2 < 130 * 130 && !m.flying;    // a drone pilot's rifle is slung while he flies
+      const showGun = d2 < 130 * 130 && !m.flying && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
       if (m._weaponProp.visible !== showGun) m._weaponProp.visible = showGun;
     }
   }

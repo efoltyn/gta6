@@ -73,6 +73,8 @@ function massIsRow(team, i) {
 /* ---------------------------------------------------------------- begin */
 MASS.reset = function () {
   if (CBZ.massDraw && CBZ.massDraw.reset) CBZ.massDraw.reset();
+  for (let i = 0; i < NV.length; i++) if (NV[i].mesh) CBZ.scene.remove(NV[i].mesh);
+  NV.length = 0; MASS.mute = MASS.quiet = false;
   MASS.park.forEach(function (m) { massDropObj(m); }); MASS.park.clear(); MASS.deadUp.length = 0; MASS.lens = null;
   MASS.on = false; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
@@ -445,6 +447,7 @@ MASS.step = function (sdt) {
     I.camX = cp.x; I.camZ = cp.z; I.shotR = typeof document !== "undefined" ? 260 : 0;
     I.step(MASS.DT);
     MASS.lastStepT = simT;
+    if (I.nadeFx.length) massNadeFx(I.nadeFx);
     massEvents(I.events, I.nEv); I.nEv = 0;
     massExtHits(); I.nExt = 0;
     massShots(); I.nShot = 0;
@@ -453,6 +456,45 @@ MASS.step = function (sdt) {
   MASS.stats.ms.sync += t1 - t0; MASS.stats.ms.step += performance.now() - t1;
 };
 
+/* THE CORE'S GRENADES, SEEN. It throws them, flies them and does the wounding;
+   the page shows the arm come over, the thing in the air, and the burst (the
+   same M67 burst fire.js's own men get, with the core's blast not run twice). */
+const NV = [];
+function massNadeFx(L) {
+  const cam = CBZ.camera && CBZ.camera.position;
+  for (let i = 0; i < L.length; i++) {
+    const n = L[i], m = n.r >= 0 ? STORE.ref[n.r] : null;
+    const d2 = cam ? (n.x1 - cam.x) * (n.x1 - cam.x) + (n.z1 - cam.z) * (n.z1 - cam.z) : 1e9;
+    if (n.k === "throw") {
+      if (MASS.mute || d2 > 200 * 200) continue;
+      if (m && m.puppet && !m.dead && m.char && CBZ.soldier) { try { CBZ.soldier.throwGrenade(m.char, { dur: 1.25 }); } catch (e) {} }
+      const y0 = HOST.groundAt(n.x0, n.z0) + 1.75, y1 = HOST.groundAt(n.x1, n.z1) + 0.04;
+      NV.push({ x0: n.x0, z0: n.z0, y0: y0, x1: n.x1, z1: n.z1, y1: y1, t0: simT + n.rel, T: Math.max(0.5, n.fly), mesh: null, r: n.r });
+      if (MASS.onNade) MASS.onNade(n, m, d2);
+      continue;
+    }
+    // it goes off
+    for (let k = NV.length - 1; k >= 0; k--) if (Math.abs(NV[k].x1 - n.x1) + Math.abs(NV[k].z1 - n.z1) < 0.01) { if (NV[k].mesh) CBZ.scene.remove(NV[k].mesh); NV.splice(k, 1); }
+    MASS.lastBlast = { t: simT, x: n.x1, z: n.z1, R: 12, W: 0.18 };
+    if (MASS.mute || !STUDIO || !STUDIO.boom) continue;
+    MASS.quiet = true;
+    try { STUDIO.boom({ x: n.x1, y: HOST.groundAt(n.x1, n.z1) + 0.3, z: n.z1 }, { mun: "m67", by: m || (n.r >= 0 ? massGhost(n.r) : null) }); } catch (e) {}
+    MASS.quiet = false;
+    if (MASS.onNade) MASS.onNade(n, m, d2);
+  }
+  L.length = 0;
+}
+function massNadeDraw(dt) {
+  for (let i = NV.length - 1; i >= 0; i--) {
+    const n = NV[i], t = simT - n.t0;
+    if (t < 0) continue;
+    if (!n.mesh) { try { n.mesh = nadeMesh(); } catch (e) { n.mesh = null; } if (!n.mesh) { NV.splice(i, 1); continue; } }
+    const u = Math.min(1, t / n.T), h = 4.9 * n.T * n.T;            // (the arc a thing thrown for T seconds makes)
+    n.mesh.position.set(n.x0 + (n.x1 - n.x0) * u, n.y0 + (n.y1 - n.y0) * u + h * u * (1 - u), n.z0 + (n.z1 - n.z0) * u);
+    if (u < 1) n.mesh.rotation.x += dt * 9;
+    if (t > n.T + 6) { CBZ.scene.remove(n.mesh); NV.splice(i, 1); }
+  }
+}
 /* ---------------------------------------------------------------- what the core said */
 let massShotN = 0;
 const _mates7 = [];
@@ -597,6 +639,7 @@ function massShots() {
     }
     if (QUAL.firstShotT < 0) QUAL.firstShotT = Math.round(simT * 10) / 10;
     stats[STORE.cols.side[sh] ? "blue" : "red"].shots++;
+    if (MASS.mute) { V.length = 0; continue; }          // (the battle is being run on behind a dark picture: loop.js warRoll)
     // THE CRACK of a round past the lens, heard as it passes and before the report (fire.js does its own rounds')
     if (cam && fxSnap < 3) {
       const u = (cam.x - ox) * dx + (cam.y - oy) * dy + (cam.z - oz) * dz;
@@ -644,7 +687,9 @@ function massDrawRounds(dt) {
         if (r.hit < 0 && cam) {
           const x = r.ox + r.dx * s, y = r.oy + r.dy * s, z = r.oz + r.dz * s;
           const mat = r.mat > 0 ? COVER_MATS[r.mat] || "concrete" : groundMatAt();
-          try { armsImpactAt(x, Math.max(y, HOST.groundAt(x, z)), z, 0, 1, 0, mat, r.c, B.vAt(r.v0, r.k, s * r.hk), false); } catch (e) {}
+          const gy = Math.max(y, HOST.groundAt(x, z));
+          try { armsImpactAt(x, gy, z, 0, 1, 0, mat, r.c, B.vAt(r.v0, r.k, s * r.hk), false); } catch (e) {}
+          if (MASS.onLand) MASS.onLand(x, gy, z, r, mat);       // (somebody is standing there: camera/ride.js)
         }
       }
     }
@@ -954,6 +999,15 @@ function puppetSync(m, dt) {
     T.team = m.team === "red" ? "blue" : "red"; T.used = simT;
     T.pos.set(C.lkx[r], HOST.groundAt(C.lkx[r], C.lkz[r]), C.lkz[r]);
     m.tgt = T; m.sees = true;
+  } else if (!m.sees && st === "prone" && !m.downed && C.reloadT[r] <= 0) {
+    /* FLAT, THE RIFLE LIES ALONG THE GROUND IN FRONT OF HIM. The low ready is a
+       standing man's carry, muzzle down: on his belly it put the barrel 40 cm
+       and more into the sand (tools/npcwar-ground-contact.mjs). */
+    const T = m._spot || (m._spot = { ghost: true, spot: true, row: -1, pos: V(), aimY: 0.6, eyeH: 1, losY: 0.6, headY: 0.8, dead: false, fled: false, used: 0 });
+    T.team = m.team === "red" ? "blue" : "red"; T.used = simT;
+    const ax = x + Math.sin(C.heading[r]) * 30, az = z + Math.cos(C.heading[r]) * 30;
+    T.pos.set(ax, HOST.groundAt(ax, az), az);
+    m.tgt = T; m.sees = true;
   }
   m.slot = m.speed > 0.3 ? "move" : "fire";
   if (m._cqbT > 0) m._cqbT -= dt;
@@ -975,6 +1029,8 @@ function puppetFalls(m, dead, by) {
   const C = STORE.cols, r = m.row;
   const zone = _HITZ[C.hz[r]] || "torso", dx = Math.sin(C.hda[r]), dz = Math.cos(C.hda[r]);
   if (!dead) {
+    // (his rifle falls beside him: held on to, it lay half a metre into the sand under his hand)
+    dropRifle(m, null); m.armed = false;
     m.downed = true; setStance(m, "prone");
     if (m.char && CBZ.bodyFall && CBZ.bodyFall.floorOnly && camDist2(m.pos) < 200 * 200) {
       // (a man who will drag himself off goes down onto his front)
@@ -1054,6 +1110,9 @@ MASS.ahead = function (ms) {
   }
   MASS.aheadDone = true;
 };
+/* what building bodies has cost (ms): at each cut, and in the battle's first
+   seconds (__battle.bodies() reads it: a long frame is this, or it is not) */
+MASS.cost = { cuts: [], start: 0, startMax: 0, ahead: 0, aheadMax: 0, built: 0, parkedBack: 0 };
 /* after the camera has moved this frame, before it is drawn (loop.js) */
 MASS.lensMoved = function () {
   if (!MASS.on || !MASS.sq || !CBZ.camera) return;
@@ -1062,10 +1121,13 @@ MASS.lensMoved = function () {
   L.x = p.x; L.z = p.z;
   if (far < 8) return;
   MASS.schedAt = simT;
+  const c0 = performance.now(), b0 = MASS.cost.built, k0 = MASS.cost.parkedBack;
   massSchedule(0);
   massBuild(MASS.caps.promote >= 3 ? 24 : MASS.caps.promote === 2 ? 12 : 8, true);      // (desktop, tablet, phone)
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.puppet) puppetSync(m, 1); }
   if (CBZ.massDraw) CBZ.massDraw.frame(0);
+  const K = MASS.cost;
+  if (K.cuts.length < 200) K.cuts.push({ t: Math.round(simT * 10) / 10, ms: Math.round((performance.now() - c0) * 10) / 10, built: K.built - b0, back: K.parkedBack - k0, waiting: MASS.pending.length });
 };
 /* THE DEAD NEAR THE LENS HAVE FACES TOO: a crowd corpse the lens walks up to
    becomes a rig lying the way his fall left him, one a frame, nearest first. */
@@ -1132,8 +1194,9 @@ function massAbandon(q) {
 function massMakeObj(r) {
   const C = STORE.cols, team = C.side[r] ? "blue" : "red", i = C.spawnI[r];
   const kept = massUnpark(r);
-  if (kept) return kept;
+  if (kept) { MASS.cost.parkedBack++; return kept; }
   const m = makeMan(team, i);
+  MASS.cost.built++;
   if (!m) return null;
   // the rig is a picture of the row: out of every brain the page runs
   const L = squads[team] && squads[team][m.sq];
@@ -1153,6 +1216,7 @@ function massPromote(q) {
     m.yaw = C.heading[r]; m.group.rotation.y = m.yaw;
     m._mc = 1; m._mw = (MASS.unitOf[C.unit[r]] || {}).w || 1;
     puppetSync(m, 1);
+    if (m.downed && m._weaponProp) { m._weaponProp.visible = false; m.armed = false; }       // (he dropped it where he fell)
     massSettlePose(m);
     if (CBZ.massDraw) CBZ.massDraw.handoff(r, m, true);
     m.group.visible = true;
@@ -1261,10 +1325,15 @@ MASS.frame = function (dt) {
     MASS.ghosts.forEach(function (g, r) { if (!used.has(g) && simT - g.used > 4) MASS.ghosts.delete(r); });
   }
   if (simT - MASS.schedAt >= 0.25 || MASS.schedAt < 0) { MASS.schedAt = simT; massSchedule(0.25); }
+  const bt = performance.now();
   massBuild();
   if (!MASS.pending.length) { MASS.ahead(3); massRaiseDead(); }
+  const bd = performance.now() - bt;
+  MASS.lastBuild = bd;
+  if (simT < 5) { MASS.cost.start += bd; if (bd > MASS.cost.startMax) MASS.cost.startMax = bd; } else { MASS.cost.ahead += bd; if (bd > MASS.cost.aheadMax) MASS.cost.aheadMax = bd; }
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.puppet) puppetSync(m, dt); }
   massDrawRounds(dt);
+  if (NV.length) massNadeDraw(dt);
   const t1 = performance.now();
   MASS.stats.ms.sched += t1 - t0;
   if (CBZ.massDraw) CBZ.massDraw.frame(dt);
@@ -1345,7 +1414,7 @@ CBZ.npcwar.onBoot(function () {
   if (boom && !boom._mass) {
     STUDIO.boom = function (p, o) {
       const res = boom.apply(this, arguments);
-      try { if (MASS.on && p) MASS.blast(p.x, p.z, (res && res.R) || (o && o.radius) || 6, o && o.by, (res && res.W) || (o && o.W) || 0); } catch (e) {}
+      try { if (MASS.on && p && !MASS.quiet) MASS.blast(p.x, p.z, (res && res.R) || (o && o.radius) || 6, o && o.by, (res && res.W) || (o && o.W) || 0); } catch (e) {}
       return res;
     };
     STUDIO.boom._mass = true;

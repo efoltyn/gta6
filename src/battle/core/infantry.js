@@ -296,6 +296,7 @@
       S.col("spd", F); S.col("postAt", F, -9);
       S.col("cvk", U8); S.col("cvp", U8); S.col("cvl", F); S.col("cvx", F); S.col("cvz", F); S.col("cpx", F); S.col("cpz", F);
       S.col("up", U8, 1); S.col("upT", F); S.col("duck", U8); S.col("bnd", F, -9); S.col("laneT", F, -9); S.col("dev", F); S.col("vlt", F);
+      S.col("nad", U8);                              // fragmentation grenades he has left
       S.col("hz", U8); S.col("hda", F); S.col("drg", U8); S.col("crT", F);
       // THE LINE OF BATTLE (an ancient army's men): his block and his place in
       // it (file, rank as formed, rank now), the slot's offset off the block's
@@ -322,7 +323,7 @@
         flashT: c.flashT, thinkAt: c.thinkAt, contactT: c.contactT, crackT: c.crackT, hitX: c.hitX, hitZ: c.hitZ, shots: c.shots, hits: c.hits,
         plF: c.plF, plB: c.plB, plS: c.plS, helm: c.helm, inF: c.inF, inB: c.inB, inS: c.inS, inH: c.inH, plSo: c.plSo, inSo: c.inSo, vx: c.vx, vz: c.vz,
         spd: c.spd, postAt: c.postAt, cvk: c.cvk, cvp: c.cvp, cvl: c.cvl, cvx: c.cvx, cvz: c.cvz, cpx: c.cpx, cpz: c.cpz,
-        up: c.up, upT: c.upT, duck: c.duck, bnd: c.bnd, laneT: c.laneT, dev: c.dev, vlt: c.vlt, hz: c.hz, hda: c.hda, drg: c.drg, crT: c.crT,
+        up: c.up, upT: c.upT, duck: c.duck, bnd: c.bnd, laneT: c.laneT, dev: c.dev, vlt: c.vlt, hz: c.hz, nad: c.nad, hda: c.hda, drg: c.drg, crT: c.crT,
         ext: c.ext, extW: c.extW, extH: c.extH, extMM: c.extMM,
         anc: c.anc, blk: c.blk, bfl: c.bfl, brk0: c.brk0, brk: c.brk, bsx: c.bsx, bsb: c.bsb, shd: c.shd, pil: c.pil, pvol: c.pvol,
         fat: c.fat, stc: c.stc, swT: c.swT, thrT: c.thrT, eng: c.eng,
@@ -404,7 +405,7 @@
     const SQ = { n: 0, side: new U8(0), mem: new I32(0), cnt: new U8(0), task: new U8(0), at: new F(0), lead: new I32(0),
       cx: new F(0), cz: new F(0), contact: new F(0), bound: new U8(0), boundT: new F(0), thx: new F(0), thz: new F(0), hurt: new U8(0), fx: new F(0), fz: new F(0),
       lostT: new F(0), brkX: new F(0), brkZ: new F(0), brkT: new F(0), lastC: new F(0),
-      oK: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0) };
+      oK: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0), nadT: new F(0) };
     const TASK = { advance: 0, contact: 1, base: 2, bound: 3, assault: 4, hold: 5, breakc: 6, gone: 7, overwatch: 8, flank: 9 };
     I.TASK = TASK;
     let sqCap = 0;
@@ -450,6 +451,7 @@
       G.flashT[r] = -99; G.thinkAt[r] = I.simT + rnd() * 0.25; G.contactT[r] = -99; G.crackT[r] = -99;
       G.shots[r] = 0; G.hits[r] = 0; G.vx[r] = 0; G.vz[r] = 0;
       freshBody(r);
+      G.nad[r] = sq != null && sq >= 0 && t.armed && !t.anc ? (t.trn === "civ" ? 0 : t.trn === "thug" ? 1 : 2) : 0;
       G.plF[r] = t.plate; G.plB[r] = t.plate; G.plS[r] = t.side; G.helm[r] = t.helm;
       G.inF[r] = 1; G.inB[r] = 1; G.inS[r] = 1; G.inH[r] = 1; G.plSo[r] = t.soft; G.inSo[r] = 1;
       G.hp[r] = G.maxHp[r] = 100;
@@ -1489,6 +1491,7 @@
       }
       if (G.mv[r] === MOVE.walk || G.mv[r] === MOVE.run || G.mv[r] === MOVE.march || G.mv[r] === MOVE.drag) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; leaveSpot(r); }
       if (!known) return;
+      if (dd < 36 && throwNade(r, D, sq, tx, tz, dd)) return;
       if (G.mv[r] === MOVE.step && !G.cvk[r]) { if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) < 0.2) G.mv[r] = MOVE.hold; return; }
       if (G.mv[r] === MOVE.hold && G.postT[r] <= 0 && elbowRoom(r)) return;
       // ---- he has a place to fight from: he works it, while it is any good
@@ -1575,6 +1578,62 @@
         }
       }
       if (pinned && G.post[r] === POST.stand) setPost(r, POST.prone, true);
+    }
+    /* THE GRENADE. For the man a rifle cannot reach: he was there a moment ago
+       and is behind the crest, the wall, the crate now, inside a throw (13-36 m).
+       One at a time a squad, never with one of his own near where it is going.
+       It is thrown, it flies, it lies there while everybody who saw it land gets
+       away from it or gets flat, and it goes off (blast(), the M67's own rule).
+       The host is told of the throw and the burst (I.nadeFx) so it can be seen. */
+    const ND = [];
+    I.nadeFx = [];
+    function fx(o) { if (I.nadeFx.length < 64) I.nadeFx.push(o); }
+    const _nq = { x: 0, z: 0, sd: 0, hit: false };
+    function visitNear(o) { if (G.side[o] === _nq.sd && alive(o) && (G.x[o] - _nq.x) * (G.x[o] - _nq.x) + (G.z[o] - _nq.z) * (G.z[o] - _nq.z) < 121) { _nq.hit = true; return true; } return false; }
+    function throwNade(r, D, sq, tx, tz, dd) {
+      if (!G.nad[r] || sq < 0 || dd < 13 || dd > 36 || I.simT < SQ.nadT[sq] || G.post[r] === POST.prone || G.postT[r] > 0 || G.supp[r] > D.pinAt * 0.7 || G.reloadT[r] > 0) return false;
+      const tg = G.tgt[r];
+      // (in plain sight a rifle is quicker)
+      if (tg >= 0 && G.expo[r] > 0.12 && !G.cvk[tg]) return false;
+      if (tg < 0 && I.simT - G.lkT[r] > 9) return false;
+      SQ.nadT[sq] = I.simT + 1.5;                                  // (asked at most this often)
+      _nq.x = tx; _nq.z = tz; _nq.sd = G.side[r]; _nq.hit = false;
+      forCells(tx, tz, 11, ++hbStamp, visitNear);
+      if (_nq.hit || rnd() > 0.35 + 0.3 * D.press) return false;
+      G.nad[r]--; SQ.nadT[sq] = I.simT + 9 + 7 * rnd();
+      const e = dd * (0.05 + 0.09 * (1 - D.press)), x1 = tx + gauss() * e, z1 = tz + gauss() * e;
+      const T = 0.55 + 0.75 + dd * 0.028;                           // the wind-up, the flight
+      ND.push({ r: r, x: x1, z: z1, land: I.simT + T, boom: I.simT + T + 1.1 + 1.6 * rnd(), down: false });
+      G.face[r] = Math.atan2(tx - G.x[r], tz - G.z[r]); G.acqT[r] = Math.max(G.acqT[r], 1.3); G.aimT[r] = 0; G.cool[r] = 1.3;
+      I.led.nades = (I.led.nades || 0) + 1;
+      fx({ k: "throw", r: r, x0: G.x[r], z0: G.z[r], x1: x1, z1: z1, rel: 0.55, fly: T - 0.55 });
+      return true;
+    }
+    // where one has come down: away from it, or flat
+    function visitNade(o) {
+      if (!fighting(o) || G.ext[o] || G.anc[o] || G.vlt[o] > 0) return false;
+      const dx = G.x[o] - _nq.x, dz = G.z[o] - _nq.z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d > 8.5) return false;
+      const D = D_(o), u = rnd();
+      G.supp[o] += 0.6 * D.suppK;
+      if (u > 0.55 + 0.4 * D.press) return false;                    // (he has not seen it)
+      leaveSpot(o); if (G.aidOn[o] >= 0) { G.aidOn[o] = -1; G.drg[o] = 0; }
+      if (d < 5.5 && u > 0.2) {
+        const k = 7.5 / (d || 1), a = (rnd() - 0.5) * 1.1, c = Math.cos(a), s = Math.sin(a), ex = d > 0.1 ? dx * k : 7, ez = d > 0.1 ? dz * k : 0;
+        G.gx[o] = G.x[o] + ex * c + ez * s; G.gz[o] = G.z[o] + ez * c - ex * s;
+        setPost(o, POST.stand, true); G.mv[o] = MOVE.rush; G.rushT[o] = 0;
+      } else { G.mv[o] = MOVE.hold; setPost(o, POST.prone, true); }
+      return false;
+    }
+    function stepNades() {
+      for (let i = ND.length - 1; i >= 0; i--) {
+        const n = ND[i];
+        if (!n.down && I.simT >= n.land) { n.down = true; _nq.x = n.x; _nq.z = n.z; forCells(n.x, n.z, 8.5, ++hbStamp, visitNade); }
+        if (I.simT < n.boom) continue;
+        ND[i] = ND[ND.length - 1]; ND.pop();
+        fx({ k: "boom", r: n.r, x1: n.x, z1: n.z });
+        blast({ x: n.x, z: n.z, W: 0.18, by: n.r });
+      }
     }
     /* AN ANIMAL. Men with rifles do not fire and move against a tiger: they
        stand or kneel in a loose line and shoot it, and the one it has picked
@@ -1995,7 +2054,11 @@
       const o = nR * RF;
       RB[o] = r; RB[o + 1] = ox; RB[o + 2] = oy; RB[o + 3] = oz; RB[o + 4] = dx; RB[o + 5] = dy; RB[o + 6] = dz;
       RB[o + 7] = stop; RB[o + 9] = t.v0; RB[o + 10] = t.k; RB[o + 11] = G.typ[r]; RB[o + 12] = L; RB[o + 13] = hk; RB[o + 14] = tg;
-      RB[o + 15] = _stopMat;
+      /* ONE ROUND IN A FEW BURNS. A belt is linked four ball to a tracer and a
+         rifleman loads some: the shooter's own count says which. (+100 on the
+         strike's material: the host draws it.) Until now no round of the core's
+         ever carried the mark, so a battle of two armies had not one tracer in it. */
+      RB[o + 15] = _stopMat + (r >= 0 && G.shots[r] % (g.tracer || (g.cls === "lmg" ? 5 : 6)) === 0 ? 100 : 0);
       // it is resolved when it reaches the mark's plane (or where the world stopped it)
       RB[o + 8] = I.simT + B.tof(t.v0, t.k, Math.min(stop, L + 0.5) * hk);
       nR++;
@@ -3861,6 +3924,7 @@
       if (BK.n) moveBlocks(dt);
       moveAll(dt);
       if (nJ) stepJav(dt);
+      if (ND.length) stepNades();
       resolveRounds();
       armyTick();
       I.ms.total += now() - T0;
