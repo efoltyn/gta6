@@ -1943,6 +1943,22 @@
   // are pressed against actually is. Bounded to roughly a body radius so it can
   // never reach a different pane standing behind you, and it defaults to 0, so
   // every gun/blast caller keeps byte-identical behaviour.
+  /* WHERE EVERY PANE IS, IN ONE ROW OF NUMBERS. The slab test below was asked of every
+     pane in the city, and a pane is an object somewhere in memory: up to 2 ms a shot, for
+     every shot anybody fires within 85 m of you (phone profile, 2026-12-22). Three numbers
+     a pane (its middle and how far it reaches from it) say which ones the line comes near;
+     only those are asked. Taken anew when panes were added, moved or taken away. */
+  let glassAt = null, glassN = -1, glassLast = null, glassVer = 0, glassOf = -1;
+  function glassRow() {
+    const n = cityGlass.length, last = n ? cityGlass[n - 1] : null;
+    if (glassN === n && glassLast === last && glassOf === glassVer) return glassAt;
+    // (only more of them at the end: the ones before stay)
+    let i0 = glassOf === glassVer && glassN > 0 && glassN < n && cityGlass[glassN - 1] === glassLast ? glassN : 0;
+    if (!glassAt || glassAt.length < n * 3) { const a = new Float32Array(Math.ceil(n * 1.25) * 3 + 96); if (i0) a.set(glassAt.subarray(0, i0 * 3)); glassAt = a; }
+    for (let i = i0; i < n; i++) { const gp = cityGlass[i]; glassAt[i * 3] = gp.x; glassAt[i * 3 + 1] = gp.z; glassAt[i * 3 + 2] = Math.hypot(gp.hw, gp.hd) + 0.05; }
+    glassN = n; glassLast = last; glassOf = glassVer;
+    return glassAt;
+  }
   CBZ.cityShatterRay = function (ox, oy, oz, dx, dy, dz, maxDist, force, opts) {
     opts = opts || {};
     const nl = Math.hypot(dx, dy, dz) || 1; dx /= nl; dy /= nl; dz /= nl;
@@ -1953,7 +1969,15 @@
     // they actually pass through (bus shelters, glass vestibules, showcases, etc.,
     // up to 3 panes), while melee still strikes only the single nearest pane.
     const hits = [];
-    for (let i = 0; i < cityGlass.length; i++) {
+    const GA = glassRow(), flat = dx * dx + dz * dz, steep = flat < 1e-6, fl = Math.sqrt(flat) || 1;
+    for (let i = 0, j = 0, n = cityGlass.length; i < n; i++, j += 3) {
+      const px = GA[j] - ox, pz = GA[j + 1] - oz, pr = GA[j + 2], pd2 = px * px + pz * pz;
+      if (steep) { if (pd2 > pr * pr) continue; }
+      else {
+        const al = px * dx + pz * dz;                  // along the line on the ground (its own length times)
+        if (pd2 - al * al / flat > pr * pr) continue;
+        const tn = al / flat; if (tn < -back - pr / fl || tn > lim + pr / fl) continue;
+      }
       const gp = cityGlass[i]; if (gp.shattered) continue;
       let tmin = -1e9, tmax = 1e9;                     // ray-vs-AABB / OBB slab test
       let rox, roy, roz, rdx, rdy, rdz;
@@ -2150,7 +2174,7 @@
       for (let i = 0; i < list.length; i++) if (!dead.has(list[i])) list[k++] = list[i];
       const n = list.length - k; list.length = k; return n;
     };
-    const n = drop(cityGlass);
+    const n = drop(cityGlass); glassVer++;
     drop(crackedPanes);
     shatteredPanes = Math.max(0, shatteredPanes - drop(shatteredList));
     for (let i = burstQ.length - 1; i >= burstQi; i--) if (dead.has(burstQ[i].gp)) burstQ.splice(i, 1);
@@ -2368,6 +2392,7 @@
   // Rotate/translate cityGlass records built before `turnAll` (house_metro.js diagonal houses)
   CBZ.cityTransformGlass = function (fromIdx, X) {
     if (!X || !X.pt) return;
+    glassVer++;
     const r = X.r || 0;
     for (let i = Math.max(0, fromIdx | 0); i < cityGlass.length; i++) {
       const gp = cityGlass[i];
