@@ -66,7 +66,7 @@ function makeDom(gl) {
       textContent: "", innerHTML: "", innerText: "", value: "", className: "", id: "", hidden: false, disabled: false, checked: false,
       width: 300, height: 150, clientWidth: 390, clientHeight: 844, offsetWidth: 390, offsetHeight: 844, offsetTop: 0, offsetLeft: 0, scrollTop: 0, scrollHeight: 0, naturalWidth: 0,
       parentNode: null, parentElement: null, firstChild: null, lastChild: null, nextSibling: null, previousSibling: null, isConnected: false,
-      appendChild(c) { kids.push(c); if (c && typeof c === "object") { c.parentNode = e; c.parentElement = e; } return c; }, append(...c) { c.forEach((x) => e.appendChild(x)); }, prepend(...c) { c.forEach((x) => e.appendChild(x)); },
+      appendChild(c) { kids.push(c); if (c && typeof c === "object") { c.parentNode = e; c.parentElement = e; if (c.tagName === "SCRIPT" && c.src && doc._inject) doc._inject(c); } return c; }, append(...c) { c.forEach((x) => e.appendChild(x)); }, prepend(...c) { c.forEach((x) => e.appendChild(x)); },
       insertBefore(c) { return e.appendChild(c); }, insertAdjacentHTML() {}, insertAdjacentElement(p, c) { return c; }, removeChild(c) { const i = kids.indexOf(c); if (i >= 0) kids.splice(i, 1); return c; }, replaceChild(c) { return c; }, replaceChildren() { kids.length = 0; }, remove() {},
       setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => (k in attrs ? attrs[k] : null), hasAttribute: (k) => k in attrs, removeAttribute(k) { delete attrs[k]; }, toggleAttribute() {},
       addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true, focus() {}, blur() {}, click() {}, select() {}, scrollIntoView() {}, scrollTo() {},
@@ -167,7 +167,11 @@ export function loadGame(opts) {
   const say = quiet ? { log() {}, info() {}, warn: (...a) => warns.push(a.map(String).join(" ").slice(0, 300)), error: (...a) => errors.push(a.map((x) => (x && x.stack) || String(x)).join(" ").slice(0, 900)) } : null;
   const G = { errors, warns, doc, gl, blank, listeners, play, clock, print: (quiet || console).log, loadErrors: [] };
   if (say) Object.assign(console, say);
-  const html = fs.readFileSync(root + "/index.html", "utf8");
+  // opts.page: another page of the game (games/battle.html), its scripts
+  // resolved from its own folder
+  const page = opts.page || "index.html", dir = path.posix.dirname(page);
+  const html = fs.readFileSync(root + "/" + page, "utf8");
+  const rel = (u) => path.posix.normalize(path.posix.join(dir, String(u).replace(/^https?:\/\/[^/]+\//, "").replace(/[?#].*$/, "")));
   const run = (rel) => {
     const code = fs.readFileSync(root + "/" + rel, "utf8");
     doc.currentScript = { src: "http://localhost/" + rel };
@@ -176,6 +180,11 @@ export function loadGame(opts) {
     // core/slice.js writes the manifest's tag from a parser-inserted script
     for (const w of doc._written.splice(0)) for (const m of w.matchAll(/src="([^"?]+)/g)) if (fs.existsSync(root + "/" + m[1])) run(m[1]);
   };
+  // a script tag a loader appends (core/studio.js's packs): run, then its onload
+  doc._inject = (e) => {
+    const u = String(e.src || ""), f = /^https?:/.test(u) ? u.replace(/^https?:\/\/[^/]+\//, "").replace(/[?#].*$/, "") : rel(u);
+    later(() => { const there = fs.existsSync(root + "/" + f); if (there) run(f); const h = there ? e.onload : e.onerror; if (typeof h === "function") h({ target: e }); }, 0);
+  };
   const stop = opts.until ? new RegExp(opts.until) : null;
   // (comments out first: the page keeps notes about script tags in them)
   for (const m of html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
@@ -183,7 +192,7 @@ export function loadGame(opts) {
     if (/type="(module|application|x-|text\/template)/.test(m[1])) continue;
     if (!s) { if (m[2].trim()) try { vm.runInThisContext(m[2], { filename: "index.html(inline)" }); } catch (e) { G.loadErrors.push(["inline", String(e)]); } continue; }
     if (/^https?:/.test(s[1]) || (opts.skip && opts.skip.test(s[1]))) continue;
-    if (fs.existsSync(root + "/" + s[1])) run(s[1]);
+    if (fs.existsSync(root + "/" + rel(s[1]))) run(rel(s[1]));
     if (stop && stop.test(s[1])) break;
   }
   doc.readyState = "complete"; doc.currentScript = null;

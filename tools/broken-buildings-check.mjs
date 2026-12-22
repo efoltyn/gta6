@@ -32,6 +32,8 @@ import { loadGame, startRun, ROOT } from "./lib/city-node.mjs";
 const argv = process.argv.slice(2);
 const arg = (k, d) => (argv.indexOf(k) >= 0 ? argv[argv.indexOf(k) + 1] : d);
 const STARTS = {
+  president: { device: "phone", origin: "president", go: [-78, -812], why: "boots at the Mansion, 4 km from downtown" },
+  captain: { device: "phone", origin: "captain", go: [-78, -812], why: "boots at the harbour, 250 m east of the centre" },
   // name: device, frontier, origin, plane, the place to walk to
   pilot: { device: "phone", origin: "pilot", plane: "Learjet", go: [-78, -812], why: "the owner's picture: boots at the airport, 400 m short of downtown" },
   jet: { device: "phone", origin: "pilot", plane: "F-35", go: [-78, -812], why: "boots at Fort Brandt, 3.4 km from downtown" },

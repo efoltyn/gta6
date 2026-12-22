@@ -4653,23 +4653,24 @@
   };
 
   CBZ.onUpdate(0.01, function () {
-    if (CBZ.game.mode !== "city") {
-      if (glassNightOn) CBZ.cityGlassNight(false);
-      if (burstQ.length) dropBursts();
-      return;
-    }
-    // fold freshly-registered pools (during live play, slice at most 1 pool
-    // type per frame so streaming a new town never spikes 29 ms on one frame).
-    if (CBZ.game.state === "playing") {
+    /* A SHELL'S GLASS, TRIM AND VENEER ARE DRAWN ON WHATEVER PAGE IT STANDS.
+       makeBuilding only writes them down; this turns them into pools. It used
+       to wait for game.mode "city", so every page that stands a real building
+       in another mode (NPC War's Talloran: 60 towers) drew bare frames and
+       floor slabs, with no pane, mullion or brick on them. During live play
+       in the city, at most 1 pool type a frame, so streaming a new town never
+       spikes 29 ms on one frame. */
+    const live = CBZ.game.mode === "city" && CBZ.game.state === "playing";
+    if (live) {
       if (pendingGlass.length) buildGlassPools();
       else if (pendingTrim.length) buildTrimPools();
       else if (pendingMasonry.length) buildMasonryPools();
       else if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
-    } else {
-      if (pendingGlass.length) buildGlassPools();
-      if (pendingTrim.length) buildTrimPools();
-      if (pendingMasonry.length) buildMasonryPools();
-      if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    } else CBZ.cityFlushPools();
+    if (CBZ.game.mode !== "city") {
+      if (glassNightOn) CBZ.cityGlassNight(false);
+      if (burstQ.length) dropBursts();
+      return;
     }
     /* THE TEETH POOLS EXIST BEFORE THE FIRST PANE BREAKS. They were made by
        the first break: three instanced pools and a glass material whose
