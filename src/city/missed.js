@@ -105,7 +105,8 @@
     const h = hour(), wit = saw(p), out = g.cityWornOutfit, c = { id: p.name + "@" + night(), n: p.name, g: p.gender === "f" || p.female ? "f" : "m", rel: relative(p, mate), x: Math.round(p.pos.x * 10) / 10, z: Math.round(p.pos.z * 10) / 10, y: p.pos.y || 0, dk: dk, day: night(),
       from: h >= 6 && h < 20 ? night() : night() + 1, me: me ? 1 : 0, by: att ? (att.gang && CBZ.cityGangById ? safe(function () { return CBZ.cityGangById(att.gang).name; }, "") : att.cop || att.kind === "cop" ? "police" : "") : "", saw: wit.length, mask: me && g.cityMasked ? 1 : 0, look: me && out ? out.id || "" : "", wore: me ? wore(out) : "", how: /shot|bled/.test(cause || "") ? "shot" : /run over|crash/.test(cause || "") ? "ran down" : /stab/.test(cause || "") ? "stabbed" : /beat|punch|kick/.test(cause || "") ? "beat" : "killed",
       pic: likeness(p), found: 0, knows: 0, nights: 0, went: -1, st: "open", _w: wit, _b: p };
-    L.push(c); save(); return c;
+    L.push(c); save(); if (me && CBZ.cityWindow) safe(function () { return CBZ.cityWindow.saw("murder", c.x, c.z, c); }, 0);        // (somebody at a lit window: city/windowman.js)
+    return c;
   }
   function wrap() {
     const f = CBZ.cityKillPed; if (typeof f !== "function" || f._missedWrap) return;
@@ -185,7 +186,10 @@
     if (!P || !P.pos || hyp(P.pos, p.pos) > NEAR + 60) { home(c); drop(); return; }
     if (late() > 5.4 || late() < 0) { over(); return; }
     if (S.ph === "come") { if (hyp(p.pos, c) < 1.6 || S.t > 45) { phase("look"); stand(p); } else if ((S.go -= dt) <= 0) { S.go = 1; E.go(p, c.x, c.z); } return; }
-    if (S.ph === "look") { stand(p); if (S.t > 1.5 && !S.sighed) { S.sighed = true; say(p, c.tore ? "Somebody took his picture down.".replace("his", c.g === "f" ? "her" : "his") : c.found ? "Here. It was here." : first(c.n) + "?", 2.6); if (c.tore) { c.tore = 0; c.post = null; } } if (S.t > 5.5) next(); return; }
+    if (S.ph === "look") { stand(p); if (S.t > 1.5 && !S.sighed) { S.sighed = true; say(p, c.tore ? "Somebody took his picture down.".replace("his", c.g === "f" ? "her" : "his") : c.found ? "Here. It was here." : first(c.n) + "?", 2.6); if (c.tore) { c.tore = 0; c.post = null; } } if (S.t > 5.5) {
+        // somebody saw it from his window, and there she stands
+        const w = c.me && !c.knows && CBZ.cityWindow ? safe(function () { return CBZ.cityWindow.calls(c); }, null) : null; if (w) { S.up = w; phase("up"); } else next(); } return; }
+    if (S.ph === "up") { stand(p, S.up.pos); if (S.t > 1.2 && !S.heard) { S.heard = true; safe(function () { return CBZ.speech.say(S.up, told(c), { secs: 4, force: true, ear: 60 }); }, 0); S.log.push(first(S.up.name) + ", from a window: " + told(c)); if (!c.mask) c.knows = 1; else c.masked = 1; save(); } if (S.t > 6) { S.heard = false; next(); } return; }
     if (S.ph === "rest") { stand(p); if (S.t > 5) next(); return; }
     if (S.ph === "go") {
       const q = S.at.pos; if (S.who.dead || S.t > 14 || S.who !== PA() && S.who.state === "flee") { S.had.push(S.who); next(); return; }
@@ -303,5 +307,5 @@
     }
   }
   CBZ.onUpdate(41.96, tick);
-  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, answer: answer, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, _died: died, _wrap: wrap, _all: function () { return L; }, _comes: comes };
+  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, answer: answer, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, told: function (c) { if (c && c.st === "open") { c.knows = 1; police(c); } }, _died: died, _wrap: wrap, _all: function () { return L; }, _comes: comes };
 })();
