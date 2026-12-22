@@ -9,7 +9,7 @@
    seconds after the last bomb one long even note: it is over, and they come out.
 
    DARK. From the first raid on, for as long as the war lasts, the city shows no
-   light at night: CBZ.blackout = 1 (core/daynight.js and the lamps answer it).
+   light at night: CBZ.blackoutAsk.war = 1 (core/daynight.js and the lamps answer it).
    What shines then is somebody's own headlights.
 
    Only in a country at war with one that has jets, and only while you are in it.
@@ -106,7 +106,7 @@
     else if (R.phase === "warn") { if (R.bombT != null && (R.bombT += dt) > AFTER || R.t > LONGEST) clear(); }
     else if (R.t > NOTE) R.phase = "none";
     const h = CBZ.cityHour ? +safe(CBZ.cityHour, 12) : 12, v = w && R.raided && (h >= 20 || h < 6) ? 1 : 0; if (!w) R.war = null;
-    if ((CBZ.blackout || 0) !== v) CBZ.blackout = v;
+    (CBZ.blackoutAsk || (CBZ.blackoutAsk = {})).war = v;      // (one of those who may ask for it: never the number itself)
   }
   let heard = false;
   function listen() { const P = CBZ.presidency; if (heard || !P || !P.on) return; heard = true; P.on("airstrike", function (e) { const w = war(); if (w && R.phase === "warn" && e && (e.attacker === w.foe || e.target === w.id || e.nation === w.id)) R.bombT = 0; }); }
@@ -118,5 +118,5 @@
     sound(dt);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(46.47, step);
-  CBZ.warHome = { step: step, state: function () { return { phase: R.phase, t: Math.round(R.t), running: R.run.length, inside: R.hid.length, raids: R.n, dark: CBZ.blackout || 0 }; }, siren: function (on) { if (on) { if (R.phase === "none") start(); } else if (R.phase === "warn") clear(); } };
+  CBZ.warHome = { step: step, state: function () { return { phase: R.phase, t: Math.round(R.t), running: R.run.length, inside: R.hid.length, raids: R.n, dark: (CBZ.blackoutAsk && CBZ.blackoutAsk.war) || 0 }; }, siren: function (on) { if (on) { if (R.phase === "none") start(); } else if (R.phase === "warn") clear(); } };
 })();
