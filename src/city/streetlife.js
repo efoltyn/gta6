@@ -781,16 +781,18 @@
       if (w > 3.2 || d > 3.2 || (c.y0 != null && c.y0 > 1.6) || (c.y1 != null && c.y1 < 0.25)) continue;      // (a house is no obstacle on a pavement: the pavement goes round it)
       out.push({ x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, r: Math.max(0.12, Math.max(w, d) / 2) });
     }
-    // a car with two wheels on the pavement, or all four (the plans of six towns park twelve so):
-    // they walked through it (page r49/feet: somebody up to his chest in a car)
+    // a car somebody has left on the pavement: they walked through it
     let n = 0;
     for (const c of CBZ.cityCars || []) {
       if (!c || !c.pos || !(c._propParked || c._kerbParked) || c.player || c.pos.x < s.minX || c.pos.x > s.maxX || c.pos.z < s.minZ || c.pos.z > s.maxZ) continue;
-      const h = c.heading || 0; n++; for (const k of [-1.7, 0, 1.7]) out.push({ x: c.pos.x + Math.sin(h) * k, z: c.pos.z + Math.cos(h) * k, r: 0.95 });
+      // (as big as the store takes it to be, which lets nobody into it: with a common car's width somebody walked against a truck for good)
+      const q = ST.footprint(c, _foot), hw = q && q.hw > 0 ? q.hw : 0.95, hl = Math.max(hw, q && q.hl > 0 ? q.hl : 2.4), h = c.heading || 0, m = Math.max(1, Math.ceil((hl - hw) / hw)); n++;
+      for (let k = -m; k <= m; k++) { const a = (hl - hw) * k / m; out.push({ x: c.pos.x + Math.sin(h) * a, z: c.pos.z + Math.cos(h) * a, r: hw + 0.2 }); }
     }
     s.nCar = n;
     binObstacles(s, out);
   }
+  const _foot = {};
   function parkedIn(s) { let n = 0; for (const c of CBZ.cityCars || []) if (c && c.pos && (c._propParked || c._kerbParked) && !c.player && c.pos.x > s.minX && c.pos.x < s.maxX && c.pos.z > s.minZ && c.pos.z < s.maxZ) n++; return n; }
 
   // ---- the hour on every pavement
@@ -1645,7 +1647,8 @@
         anchorOnEdge(g);
         // queue back from the kerb by the groups already there: back along the
         // crossing's own line, which is the pavement this corner continues
-        const back = 0.4 + q * 1.15;
+        // (where there are no lights nobody waits longer than it takes to look: they stand beside each other at the kerb, not in a line behind it)
+        const back = 0.4 + (sigOk ? q * 1.15 : 0); if (!sigOk && q) gLat[g] = (q & 1 ? -1 : 1) * ((q + 1) >> 1) * 0.9;
         const o = other(site, next, n);
         const cx = site.nx[o] - site.nx[n], cz = site.nz[o] - site.nz[n], cl = Math.hypot(cx, cz) || 1;
         gTX[g] = cx / cl; gTZ[g] = cz / cl;
@@ -2043,7 +2046,9 @@
       let vx = 0, vz = 0;
       const pace = standing ? 0 : gCur[g];
       if (pace > 0.05 || d > (going ? 0.1 : 0.25)) {
-        vx = gFX[g] * pace + dx * 3; vz = gFZ[g] * pace + dz * 3;
+        // (no faster than he can stop there again at 4 m/s a second: with three times the way he ran past his place, turned, ran past it again, and his group waited)
+        const k3 = Math.min(3, 2.1 / Math.sqrt(Math.max(0.01, d)));
+        vx = gFX[g] * pace + dx * k3; vz = gFZ[g] * pace + dz * k3;
         // (ahead of his slot he lets it come up, he does not walk backwards to it)
         if (!standing && d < 1) { const f = vx * gFX[g] + vz * gFZ[g]; if (f < 0) { vx -= gFX[g] * f; vz -= gFZ[g] * f; } }
         const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
@@ -2061,7 +2066,8 @@
       S.vx[r] = moving ? vx : 0; S.vz[r] = moving ? vz : 0;
       // heading: the way the body moves, else the way it was told to face
       let yawT;
-      if (moving && speed > 0.3) yawT = Math.atan2(vx, vz);
+      // (a step or two to where he waits he takes facing the road: at every kerb people turned right round, stepped back, and turned round again)
+      if (moving && speed > 0.3 && !(standing && d < 0.9)) yawT = Math.atan2(vx, vz);
       else yawT = standing ? mFace[r] : Math.atan2(gFX[g], gFZ[g]);
       let dy = yawT - S.yaw[r];
       dy = ((dy + Math.PI) % TAU + TAU) % TAU - Math.PI;

@@ -123,5 +123,21 @@
     for(const [x,z] of D.stops||[])for(const d of [-1.4,1.6])places.push({type:"bus",x:X+x+d,z:Z+z,name:"the coach stop",busy:at([[6,21,"BUS",3]])});
     return made[i]={nodes:N,edges:E,rings,doors,places};
   };
+  /* A CAR STANDS AT THE KERB, NOT ON THE PATH. The plans of six towns park twelve cars where
+     the pavement was laid afterwards: people walked through them (page r49/feet: up to the
+     chest in a car), or against them for good. It is set over to the street's edge, along the
+     street, where it leaves the path free. { x, z, face } */
+  F.atKerb=(i,x,z,face)=>{
+    const w=F.walks(i),W=1.1,L=2.7;if(!w)return{x,z,face};
+    for(let n=0;n<4;n++){
+      let b=null;for(const [a,c,kind,r] of w.edges){const A=w.nodes[a],B=w.nodes[c],l=Math.hypot(B[0]-A[0],B[1]-A[1])||1,ux=(B[0]-A[0])/l,uz=(B[1]-A[1])/l,u=(x-A[0])*ux+(z-A[1])*uz,v=-(x-A[0])*uz+(z-A[1])*ux,s=Math.abs(Math.sin(face)*uz-Math.cos(face)*ux),q=Math.abs(Math.sin(face)*ux+Math.cos(face)*uz),hw=kind?1.2:w.rings[r].hw;
+        if(u<-(L*q+W*s)||u>l+L*q+W*s)continue;const need=hw+L*s+W*q+.15,over=need-Math.abs(v);if(over>.02&&(!b||over>b.over))b={over,kind,ux,uz,v,u,l,hw,s};}
+      if(!b)break;
+      if(b.kind){const t=(b.v<0?-1:1)*b.over;x-=b.uz*t;z+=b.ux*t;continue;}                       // (off a crossing: on along the street)
+      if(b.s>.3){const f=Math.atan2(b.ux,b.uz);face=Math.cos(face-f)<0?f+Math.PI:f;}                 // (across the path: along it)
+      const to=-(b.hw+W+.2)-b.v;x-=b.uz*to;z+=b.ux*to;                                            // (the street is on the path's left)
+    }
+    return{x,z,face};
+  };
   C.walkTowns=F.places.map((p,i)=>i).filter(i=>F.hasLayout(i)).map(i=>({key:"town:"+i,id:i,name:F.places[i][0],get rect(){return F.layoutOf(i).rect;},walks:()=>F.walks(i)}));
 })(window.CBZ);
