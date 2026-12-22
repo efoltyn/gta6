@@ -120,9 +120,12 @@
     // Frame 1 never triggers a synchronous full-scene Metal pipeline spike.
     if (CBZ.isMobileDevice) {
       if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
-      const rep = queue(sc, { depth: true, limit: 6 });
+      // (never a line the next thing one meets has to stand behind: four with the
+      // driver, and the cars' sets before what is hidden)
+      if (OPEN.length >= 4 || carsFirst()) return;
+      const rep = queue(sc, { depth: true, limit: Math.min(6, 4 - OPEN.length) });
       lastReport = rep;
-      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 120) {
+      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 400) {
         warmed = key; warmMobileFrames = 0;
       }
       return;
@@ -131,20 +134,26 @@
     lastReport = queue(sc, { depth: true, async: typeof r.compileAsync === "function" });
   });
 
-  /* BEHIND THE CARD: the whole active world, never more than CARD_FLIGHT programs
-     with the driver at once (a storm of them is what a phone tab does not survive).
-     The town is still filling up meanwhile, so the scene is walked again: every
-     frame while there is something to ask for, every tenth once there was not. */
+  /* BEHIND THE CARD, IN THIS ORDER: what is in view (the draws themselves ask for it),
+     then whatever else is shown anywhere in the active world, for the first look
+     round; what is hidden (effect pools, the originals behind merged walls) only when
+     the driver has nothing else to do. Never more than CARD_FLIGHT programs with it at
+     once: a storm of them is what a phone tab does not survive. The town is still
+     filling up meanwhile, so the scene is walked again: every frame while there is
+     something to ask for, every tenth once there was not. */
   const CARD_FLIGHT = 24;
-  let cardClean = false, cardWalk = 0;
+  let cardClean = false, cardAll = false, cardWalk = 0;
   function cardPrewarm(sc) {
-    if (cardClean && frameNo < cardWalk) return;
     const room = CARD_FLIGHT - OPEN.length;
-    if (room <= 0) return;
-    const rep = queue(sc, { depth: true, limit: room });
-    lastReport = rep;
-    cardClean = !!rep && !rep.objects && !rep.depth;
-    cardWalk = frameNo + 10;
+    if (room > 0 && (!cardClean || frameNo >= cardWalk)) {
+      const rep = queue(sc, { limit: room, shown: true });
+      lastReport = rep;
+      cardClean = !!rep && !rep.objects;
+      if (!cardClean) cardAll = false;
+      cardWalk = frameNo + 10;
+    }
+    if (cardClean && !OPEN.length) cardAll = true;
+    if (cardAll && OPEN.length < 6 && frameNo % 3 === 0) lastReport = queue(sc, { depth: true, limit: 6 - OPEN.length });
   }
   /* WHAT THE DRIVER STILL HOLDS: every program is put on this list as it is built (THE
      LEDGER) and leaves it when the driver says it is linked. The question never
@@ -160,21 +169,41 @@
       if (!done) { i++; continue; }
       if (p.program && p.cbzLinked !== true) {
         if (touch > 0) { touch--; try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {} }
-        else if (touch === 0) { i++; continue; }                            // (linked, its turn is next frame; -1: nobody wants it touched)
+        else { i++; continue; }                                              // (linked; its turn is next frame)
       }
       OPEN.splice(i, 1);
     }
     return OPEN.length;
   }
-  // the card asks: is all of what stands here linked, the people first? (state.js)
-  CBZ.programsReady = function () {
+  /* THE CARD ASKS: CAN IT GO? (systems/state.js; ms: since the first whole frame.) Not
+     while anything in view is left out of the picture: with the people first and a
+     limit of ten seconds a slow driver had the card go up over Nell, whole, in a white
+     void (2026-12-22, looks/r50/nell). So: two frames in a row in which nothing was
+     left out, and the people's programs; a minute and a half of that at most. Then
+     what else is shown in this world, for the first look round: twenty-five seconds at
+     most. (A driver that takes several at once is through long before.) */
+  let heldAt = 0, whole = 0;
+  CBZ.programsReady = function (ms) {
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
-    return cardClean && OPEN.length === 0 && !(CBZ.peopleLinked && !CBZ.peopleLinked());
+    if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
+    return cardAll || ms > 25000;
   };
+  function countHeld() {
+    const d = CBZ.renderer ? CBZ.renderer.cbzDeferred | 0 : 0, n = d - heldAt;
+    heldAt = d;
+    whole = CBZ.cardUp !== 2 || n ? 0 : whole + 1;
+  }
   CBZ.onAlways(1.21, function () {
+    countHeld();
     if (CBZ.cardUp) pollOpen(48, 12);
-    else { cardClean = false; if (OPEN.length) pollOpen(2, -1); }
+    else { cardClean = cardAll = false; if (OPEN.length) pollOpen(2, 1); }
   });
+  // the picture stands still and only the driver works (core/loop.js, CBZ.cardStill)
+  CBZ.programsTick = function () {
+    frameNo++;
+    countHeld(); pollOpen(48, 12);
+    if (CBZ.scene) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } }
+  };
 
   // ---- the walker ---------------------------------------------------------
   // material -> { v: material.version, l: light signature, f: the variant
@@ -309,7 +338,7 @@
   let lastReport = null;
 
   /* SHADOW-DEPTH PROGRAMS. compile() never builds them: WebGLShadowMap picks
-     its own depth material per caster (MeshDepthMaterial, RGBA packing, one
+     its own depth material per caster (MeshDepthMaterial, one
      per morph/skin/instancing combo, side mirrored to the shadow side; or the
      caster's customDepthMaterial) and compiles it inside the first shadow
      render, i.e. in the first frame. Programs are cached by KEY, not by
@@ -341,7 +370,7 @@
     const mk = (morph ? 1 : 0) + "|" + (skin ? 1 : 0) + "|" + side;
     let d = depthMats.get(mk);
     if (!d) {
-      d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      d = new THREE.MeshDepthMaterial();                 // (r187's shadow map keeps a depth texture: no packing; packed, it was a program nobody drew with)
       d.side = side;
       depthMats.set(mk, d);
     }
@@ -395,7 +424,7 @@
     const rep = { objects: 0, programsBefore: 0, programs: 0, badMaterials: 0, threw: false };
     if (!r || typeof r.compile !== "function" || !sc || !cam) return rep;
     const skip = opts && opts.skip;
-    const limit = (opts && opts.limit) | 0, visOnly = !!(opts && opts.visibleOnly);
+    const limit = (opts && opts.limit) | 0, visOnly = !!(opts && opts.visibleOnly), shown = !!(opts && opts.shown);
     const hidden = hiddenRoots();
     // THE LIGHT SET. A program key carries light COUNTS only, and lightpin
     // makes the point/spot counts a constant; so the per-builder calls reuse
@@ -428,6 +457,7 @@
       // (what is drawn now, and the effect pools parked hidden at the top of
       // the scene for the next shot; the rest compile at their first draw, as ever)
       if (visOnly && o.visible === false && !(o.parent === sc && (!o.children.length || /prewarm/.test(o.name || "")))) return;
+      if (shown && o.visible === false) return;      // (what is drawn if one looks at it, and nothing else)
       if (hidden.has(o)) return;
       if (skip && skip(o)) return;
       const m = o.material;
@@ -453,6 +483,7 @@
     for (let i = 0; i < list.length; i++) if (list[i]) visit(list[i]);
     rep.objects = reps.length;
     rep.badMaterials = bad;
+    if (opts && opts.only) { rep.list = reps; rep.casters = casters; rep.lights = lights; return rep; }      // (what is missing; the caller asks for it)
     rep.programsBefore = (r.info && r.info.programs && r.info.programs.length) || 0;
     if (reps.length) {
       // opts.target: compile for a render target (a render-to-texture pass keys
@@ -563,42 +594,89 @@
     return t.ok;
   };
 
-  /* THE SUN'S SHADOW, SWITCHED WITHOUT A BURST (core/quality.js). Whether the
-     sun casts is in EVERY program's key (numDirLightShadows, shadowMapEnabled),
-     so flipping it in play recompiled every lit material in view, the explosion
-     and smoke shaders and the shadow pass's depth programs in one frame: on a
-     phone the auto tier goes Fastest -> Fast (shadows on) a few seconds into a
-     smooth stretch, such as a flight, and that burst is a compile storm a phone
-     tab does not survive. The target state's programs are compiled first, a few
-     a frame, with the sun casting (or not) only for the length of each compile
-     call; when nothing is left the sun really switches, and every program it
-     needs is already in its material's cache. Same light, same shadow, about a
-     second later. */
+  /* THE SUN'S SHADOW, SWITCHED WITHOUT A STANDSTILL (core/quality.js). Whether the
+     sun casts is in EVERY program's key (numDirLightShadows, shadowMapEnabled), and a
+     phone that runs well switches it on by itself some seconds into play (tier 0 to 1).
+     The programs of what was in view were asked for six a frame and then the sun
+     switched, linked or not: the driver had 150 programs in hand, and the first shadow
+     map, a render target, waited for all of them. 10.4 s in one frame and 3.8 in the
+     next, twelve seconds into a life (2026-12-22, looks/r49/progF, frame 759).
+     Now nothing switches before everything the scene holds, seen or hidden, and
+     everything people wear (CBZ.peopleWarmObjects) is LINKED under the other sun; and
+     never more than FLIP_FLIGHT of them are with the driver, so that whatever play
+     needs meanwhile waits behind two and not behind a hundred. It takes a phone half a
+     minute; the light is the same without. The sun casts (or not) only for the length
+     of each question.
+     A MATERIAL THAT CHANGES WITH THE TIER goes the same way: the asphalt's finer grain
+     is another program, and changed at once the road was left out of the picture until
+     it was linked. CBZ.shaderSwitchWith(to, from, set): set(value) puts it on. */
+  const FLIP_FLIGHT = 2;
   let flip = null;
   CBZ.shadowFlipWarm = function (sun, want) {
     if (!sun) return false;
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) { sun.castShadow = want; return true; }
-    flip = { sun: sun, want: !!want, frames: 0 };
+    // (one that is under way and overtaken: what hung on it changes now, with the next one's)
+    const was = flip ? flip.also : [];
+    flip = { sun: sun, want: !!want, list: [], casters: [], lights: null, i: 0, walkAt: 0, walks: 0, also: was };
     return true;
   };
+  CBZ.shaderSwitchWith = function (to, from, set) {
+    if (!flip) { set(to); return; }
+    const had = flip.also.find(function (a) { return a.set === set; });
+    if (had) had.to = to; else flip.also.push({ to: to, from: from, set: set });
+  };
   CBZ.shadowFlipPending = function () { return flip ? flip.want : null; };
+  // `fn` with the world as it will be; what this file knows of the lights stays as it is
+  function asItWillBe(f, fn) {
+    const sun = f.sun, was = sun.castShadow, sig = lightSig, lights = cachedLights;
+    try { sun.castShadow = f.want; for (const a of f.also) if (a.to !== a.from) a.set(a.to); return fn(); }
+    finally { for (const a of f.also) if (a.to !== a.from) a.set(a.from); sun.castShadow = was; lightSig = sig; cachedLights = lights; }
+  }
+  function flipNow(f) {
+    f.sun.castShadow = f.want;
+    for (const a of f.also) if (a.to !== a.from) a.set(a.to);
+    flip = null;
+    cachedLights = null; PUMP.lit = false;
+    // (the declared sets were linked for the other sun: again, behind what is in view)
+    for (const s of PUMP.sets) if (s.state === "done") { s.state = "wait"; s.runs = 0; s.checkAt = 0; }
+    if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true); else CBZ.renderer.shadowMap.needsUpdate = true;
+  }
   CBZ.onAlways(1.25, function () {
-    const f = flip;
+    const f = flip, r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
     if (!f) return;
-    const sun = f.sun, r = CBZ.renderer;
-    if (sun.castShadow === f.want || !r) { flip = null; return; }
-    const prev = sun.castShadow;
-    let rep = null;
-    sun.castShadow = f.want;
-    try { rep = queue(CBZ.scene, { full: true, depth: f.want, limit: 6, visibleOnly: true }); }
-    finally { sun.castShadow = prev; }
-    // done (or given up after ~10 s of frames): switch for real
-    if (!rep || (!rep.objects && !rep.depth) || ++f.frames > 600) {
-      sun.castShadow = f.want;
-      flip = null;
-      if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true); else r.shadowMap.needsUpdate = true;
+    if (!r || !sc || !cam) { flip = null; return; }
+    const g = CBZ.game;
+    // (behind the card nobody sees it, and the card asks for everything itself)
+    if (CBZ.cardUp || !g || g.state !== "playing") { flipNow(f); return; }
+    if (f.sun.castShadow === f.want && f.also.every(function (a) { return a.to === a.from; })) { flip = null; return; }
+    if (OPEN.length >= FLIP_FLIGHT) return;
+    if (f.i < f.list.length) {
+      const part = f.list.slice(f.i, f.i += FLIP_FLIGHT - OPEN.length);
+      asItWillBe(f, function () { askFor(r, sc, cam, part, f.lights); });
+      return;
     }
+    if (f.casters.length) { const c = f.casters.splice(0, 1); asItWillBe(f, function () { asking++; try { queueDepth(r, cam, c, f.lights); } finally { asking--; } }); return; }
+    if (OPEN.length || frameNo < f.walkAt) return;
+    // what is there now and was not asked for under this sun: nothing left, and it switches
+    f.walkAt = frameNo + 15;
+    const rep = asItWillBe(f, function () { return queue([sc].concat(CBZ.peopleWarmObjects ? CBZ.peopleWarmObjects() : []), { full: true, depth: f.want, only: true }); });
+    f.list = rep.list || []; f.casters = rep.casters || []; f.lights = rep.lights; f.i = 0;
+    if ((!f.list.length && !f.casters.length) || ++f.walks > 8) flipNow(f);
   });
+  // (three leaves a material on the program it was last asked for. A lit one finds back by
+  // itself at its next draw, its lights are not those; an unlit one would stay on it and
+  // be left out of the picture until it is linked: it is put back)
+  function askFor(r, sc, cam, objs, lights) {
+    const back = [];
+    for (const o of objs) for (const m of Array.isArray(o.material) ? o.material : [o.material]) { const q = r.properties.get(m); if (q && q.currentProgram) back.push([q, q.currentProgram]); }
+    asking++;
+    STAND_IN.fog = sc.fog; STAND_IN.environment = sc.environment; STAND_IN.background = sc.background;
+    STAND_IN._lights = lights; STAND_IN._objs = objs;
+    try { compileFrom(r, cam, objs, {}); }
+    finally { STAND_IN._lights = null; STAND_IN._objs = null; asking--; }
+    for (const [q, p] of back) if (q.currentProgram !== p && q.needsLights === false) { q.currentProgram = p; q.uniformsList = null; }
+    try { const gl = r.getContext(); if (gl && gl.flush) gl.flush(); } catch (e) {}
+  }
 
   /* THE BUFFERS, BEFORE THE FIRST DRAW. r128 uploads a geometry's vertex
      buffers (gl.bufferData, every attribute, then the index) the first time
@@ -774,7 +852,8 @@
     if (!LAZY) return null;
     if (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false) return null;
     if (!CBZ.scene) return null;
-    if (CBZ.isMobileDevice) return queue(CBZ.scene, { depth: true, limit: CBZ.bootMeter && CBZ.bootMeter.active && CBZ.bootMeter.active() ? CARD_FLIGHT : 6 });
+    // (behind the loading card: what is shown, the sky first of all; the effect pools have time)
+    if (CBZ.isMobileDevice) return queue(CBZ.scene, CBZ.bootMeter && CBZ.bootMeter.active && CBZ.bootMeter.active() ? { shown: true, limit: CARD_FLIGHT } : { depth: true, limit: 6 });
     const r = CBZ.renderer;
     return queue(CBZ.scene, { depth: true, async: !!(r && typeof r.compileAsync === "function") });
   };
@@ -911,6 +990,16 @@
     }
     PUMP.sets.sort(function (a, b) { return a.order - b.order || a.seq - b.seq; });
   }
+  // a set of the first order (the cars) that is still to be linked, for ten seconds of play at most
+  function carsFirst() {
+    if (CBZ.cardUp || !CBZ.isMobileDevice || playFrames > 600 || (CBZ.CONFIG && CBZ.CONFIG.SHADER_WARM === false)) return false;
+    adoptSets();
+    for (const s of PUMP.sets) {
+      if (s.order > 9) break;                                  // (they are kept in order)
+      if (s.state === "compile" || s.state === "upload" || (s.state === "wait" && s.runs === 0 && setReady(s))) return true;
+    }
+    return false;
+  }
   function setReady(s) {
     if (s.checkAt > frameNo) return false;
     const d = s.def;
@@ -1037,7 +1126,7 @@
     // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
     if (r) r.cbzDeferUnlinked = cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
     if (cfg.SHADER_WARM === false || cfg.RENDER_FRAMES === false || !r || typeof r.compile !== "function" || !r.isWebGLRenderer) return;
-    if (warmed !== (g.mode || "?")) { PUMP.startAt = -1; return; }       // the world's own programs first
+    if (warmed !== (g.mode || "?") && !carsFirst()) { PUMP.startAt = -1; return; }       // the world's own programs first
     if (CBZ.cardUp) return;                                              // (the card waits for the world and its people, not for what may happen)
     if (PUMP.startAt < 0) PUMP.startAt = frameNo + START_FRAMES;
     if (frameNo < PUMP.startAt) return;

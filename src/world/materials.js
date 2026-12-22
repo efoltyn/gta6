@@ -1325,6 +1325,13 @@
     asphaltMats.push(okWR ? new WeakRef(material) : material);
     return material;
   }
+  let asphaltNow = null;
+  const setAsphalt = function (q) {
+    for (let i = 0; i < asphaltMats.length; i++) {
+      const ref = asphaltMats[i], m = (ref && typeof ref.deref === "function") ? ref.deref() : ref;
+      if (m && m._asphaltQ !== q) { m._asphaltQ = q; m.needsUpdate = true; }
+    }
+  };
   onQuality(function (level) {
     const q = asphaltQ(level);
     let w = 0;
@@ -1333,9 +1340,13 @@
       const m = (ref && typeof ref.deref === "function") ? ref.deref() : ref;
       if (!m) continue;
       asphaltMats[w++] = ref;
-      if (m._asphaltQ !== q) { m._asphaltQ = q; m.needsUpdate = true; }
     }
     asphaltMats.length = w;
+    /* (in play a road is not re-dressed before its new program is linked: until then it
+       would be left out of the picture, core/fxwarm.js shaderSwitchWith) */
+    if (q === asphaltNow) return;
+    const was = asphaltNow; asphaltNow = q;
+    if (CBZ.shaderSwitchWith && CBZ.game && CBZ.game.state === "playing") CBZ.shaderSwitchWith(q, was, setAsphalt); else setAsphalt(q);
   });
   CBZ.asphaltDetail = asphaltDetail;
 
