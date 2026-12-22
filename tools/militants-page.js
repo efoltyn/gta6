@@ -15,6 +15,11 @@
                    "chase"   you on the highway at 80 km/h, one truck on your
                              tail (the camera looks back); out.ms: frame times
                    "sand"    the same across the dunes
+                   "foot"    a pickup coming at a man on foot from 150 m of open
+                             sand; out.had: the seconds until a hundred of health
+                             were gone (counted, he is not killed), out.way: the
+                             metres between them, second by second
+                   "footrun" the same, and he runs across
                    "stray"   the man whose car they took, at the roadside
                    "old"     where the old track leaves the pumps
      (no scene: the numbers only: who is where)
@@ -64,6 +69,17 @@
     const gap = () => k.trucks.filter((t) => t.car).map((t) => { const dx = t.car.pos.x - v.pos.x, dz = t.car.pos.z - v.pos.z; return { ahead: Math.round(dx * Math.sin(v.heading) + dz * Math.cos(v.heading)), side: Math.round(dx * Math.cos(v.heading) - dz * Math.sin(v.heading)), kmh: Math.round((t.car.v || 0) * 3.6), shots: t.mount && t.mount.shots, aboard: t.crew.filter((p) => p._npcAttached).length + "/" + t.crew.length }; });
     tap(); out.then = gap(); const ms = []; let last = performance.now(); await new Promise((done) => { const f = () => { const n = performance.now(); ms.push(n - last); last = n; if (ms.length > 160 || wall() > 19) done(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });      // the page's own frames, for their times
     const a = ms.slice(10).sort((x, y) => x - y); if (a.length) out.ms = { p50: +a[a.length >> 1].toFixed(1), p95: +a[Math.floor(a.length * 0.95)].toFixed(1), max: +a[a.length - 1].toFixed(1), frames: a.length }; out.now = gap();
+  } else if (b && (scene === "foot" || scene === "footrun")) {
+    // a man in the open sand and a pickup that comes at him from 150 m: how long he had. What hits him is added up, not
+    // taken from him (dead, the picture would be the death card); a hundred is what a man has without a vest
+    out.block = await atBlock(-far); const T = k.trucks.find((q) => q.car && q.mount && q.mount.gunner), t = T && T.car; if (t) {
+      const [tx, tz] = at(40, 80), [mx, mz] = at(40, 230), h = Math.atan2(mx - tx, mz - tz), run = scene === "footrun", hurt = C.cityHurtPlayer, log = []; let sum = 0, now = 0, had = null, first = null, shot = null;
+      go(mx, mz); await until(null, 0.4); go(mx, mz); face(tx, tz, 0.04); t.pos.set(tx, H(tx, tz), tz); t.heading = h; t.v = 10; t.vx = Math.sin(h) * 10; t.vz = Math.cos(h) * 10; if (t.group) t.group.rotation.y = h;
+      k.trucks.forEach((q, i) => { if (q !== T && q.car) { const [x, z] = at(40 - 14 * (i + 1), 60); q.car.pos.set(x, H(x, z), z); } });
+      C.cityHurtPlayer = (d, x, z, why) => { if (first == null) first = now; sum += d; if (log.length < 12) log.push([+now.toFixed(1), Math.round(d), String(why || "").slice(0, 40)]); if (sum >= 100 && had == null) had = now; };
+      const s0 = T.mount.shots; R.hostile(k, C.city.playerActor || P, "gun"); window.__kd = () => { P.dead = false; if (run) { P.pos.x += Math.sin(h + Math.PI / 2) * 6 / 30; P.pos.z += Math.cos(h + Math.PI / 2) * 6 / 30; P.pos.y = H(P.pos.x, P.pos.z); } }; out.way = [];
+      try { await until((q) => { now = q; if (shot == null && T.mount.shots > s0) shot = q; if (Math.floor(q) > out.way.length - 1) out.way.push(Math.round(near(t.pos, P.pos))); return had != null; }, 30, 1 / 30); } finally { C.cityHurtPlayer = hurt; window.__kd = null; }
+      face(t.pos.x, t.pos.z, 0.04); C.stepSim(1 / 60); face(t.pos.x, t.pos.z, 0.04); out.firstShot = shot && +shot.toFixed(1); out.firstHit = first && +first.toFixed(1); out.had = had == null ? "30+" : +had.toFixed(1); out.gap = Math.round(near(t.pos, P.pos)); out.rounds = T.mount.shots - s0; out.hits = log; out.moment = had != null; }
   } else if (scene === "stray") {
     C.cityHour(11); M.walker.on = false; M.walker.day = -9; await until(() => M.walker.on, 1.5); const q = M.walker.post && M.walker.post.at();
     if (q) { go(q.x + 9, q.z + 4); out.moment = await until(() => M.walker.ped, 5); const p = M.walker.ped; if (p) { go(p.pos.x + 3, p.pos.z + 3); await until(() => M.walker.said, 4); face(p.pos.x, p.pos.z, 0.05); await until(null, 0.6); } out.said = M.walker.said; }
