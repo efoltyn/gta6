@@ -427,14 +427,37 @@
     setState(k, "scene", "asks for it"); count.scenes++;
     return true;
   }
+  /* WHAT THE THIRD MAN IS THERE FOR. Two can hit a man at once (systems/melee.js);
+     the third had no room and stood four metres off with his fists up, waiting.
+     He watches the street: his back to it all, looking one way and then the other,
+     and tells them to hurry. So does a man who cannot get at him (a hedge, a wall,
+     the others in the way). Hit him, or run past him, and he is one of them again. */
+  const HURRY = ["Hurry up.", "Come on, come on.", "Somebody's going to come."];
+  function join(k, p) { const i = k.look.indexOf(p); if (i >= 0) k.look.splice(i, 1); p._nightFar = -4; loose(p); legs(p, true); p.rage = PA(); p.state = "fight"; if (p.rage) p.target.set(p.rage.pos.x, 0, p.rage.pos.z); }
+  function lookouts(k, P, dt) {
+    const still = pace(P) < 1.2, near = k.men.some((p) => alive(p) && !k.look.includes(p) && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 2);
+    for (const p of k.men) if (alive(p) && !k.look.includes(p)) { p._nightFar = still && near && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) > 2.7 ? (p._nightFar || 0) + dt : Math.min(0, p._nightFar || 0); if (p._nightFar > 2.5) { k.look.push(p); p._nightHp = p.hp; p.rage = null; } }
+    for (let i = k.look.length - 1; i >= 0; i--) {
+      const p = k.look[i]; if (!alive(p)) { k.look.splice(i, 1); continue; }
+      const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d = hyp(dx, dz) || 1;
+      if (p.rage || p.hp < p._nightHp - 0.5 || !near || !still && d > 3) { join(k, p); continue; }
+      p.controlled = true; p._navOk = true;
+      if (d < 2.6 || d > 7) { go(p, P.pos.x + dx / d * 3.6, P.pos.z + dz / d * 3.6, 1); continue; }
+      const a = Math.atan2(dx, dz) + Math.sin(k.t * 0.8 + i * 2.6) * 1.1; hold(p, p.pos.x + Math.sin(a) * 6, p.pos.z + Math.cos(a) * 6);
+      if (CBZ.citySay && !i) { if (k.voice && !k.saidUp) { k.saidUp = k.saidHurry = true; CBZ.citySay(p, "They've seen us. Come on!"); } else if (!k.saidHurry && k.t > 3.5) { k.saidHurry = true; CBZ.citySay(p, HURRY[Math.min(HURRY.length - 1, (hash(66) * HURRY.length) | 0)]); } }
+    }
+  }
   function beat(k) {
-    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands"); k.hp0 = P ? P.hp : 0;
+    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands"); k.hp0 = P ? P.hp : 0; k.look = [];
     if (P && (P._propSeat || P._propBed) && CBZ.propStand) CBZ.propStand(P, { instant: true });      // dragged up off it
     for (let i = 0; i < k.men.length; i++) {
       const p = k.men[i]; if (!alive(p)) continue;
       loose(p); legs(p, true); p.rage = pa; p.state = "fight"; p.alarmed = Math.max(p.alarmed || 0, 6); p.snitch = 0;
       if (pa) p.target.set(pa.pos.x, 0, pa.pos.z);
+      p._nightFar = 0;
     }
+    const up = P ? k.men.filter(alive) : [];
+    if (up.length > 2) { let far = null, fd = -1; for (const p of up) { const d = hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (p !== k.lead && d > fd) { fd = d; far = p; } } if (far) { far.rage = null; far._nightHp = far.hp; k.look.push(far); } }
     if (CBZ.cityNpcOffense && k.lead) CBZ.cityNpcOffense(k.lead, 14, "assault");
     seenBy(k, 45, "assault");
   }
@@ -536,7 +559,7 @@
       k.offT = S.off ? (k.offT || 0) + sense : 0; S.offT = k.offT;
       k.lampT = k.men.some((p) => alive(p) && lampedBy(P, p)) ? (k.lampT || 0) + sense : 0; S.lamped = k.lampT;
       S.shots = gunfire(k);
-      k.boltT = k.state === "beat" && !k.men.some((p) => alive(p) && p.state !== "flee") ? (k.boltT || 0) + sense : 0; S.bolted = k.boltT; S.shout = k.voice ? k.t - k.voiceT : 0;
+      k.boltT = k.state === "beat" && !k.men.some((p) => alive(p) && p.state !== "flee" && !k.look.includes(p)) ? (k.boltT || 0) + sense : 0; S.bolted = k.boltT; S.shout = k.voice ? k.t - k.voiceT : 0;
       /* BEATEN: out cold, on the floor, or as good as there by their hands: a
          third of all he has for a pair after a quick wallet, half for men who
          mean it. (In the city two of them landed 5 hp a second between them: to
@@ -551,6 +574,7 @@
       }
     }
     if (k.state === "beat") {
+      lookouts(k, P, dt);
       if (!k.shouted && k.t > 2.2 + 2.6 * k.nerve) shout(k, P, A);
       if (k.callAt && k.t > k.callAt) { k.callAt = 0; k.called = true; count.calls = (count.calls || 0) + 1; if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(lead, 30, "assault"); }      // (city/police.js sends somebody for a wanted man)
     }
