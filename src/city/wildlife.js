@@ -4461,7 +4461,9 @@
         const edx = grp.position.x - EYE.x, edy = grp.position.y - eyeY, edz = grp.position.z - EYE.z;
         const ed2 = edx * edx + edy * edy + edz * edz;
         const underwater = !!(sp.aquatic && grp.position.y < -0.25);
-        const vr0 = visR * (SZ(a) >= 1.3 ? 1.6 : 1);
+        // (Frontier is open country and holds ninety animals in all: a deer stands there until the haze has it. At 90 m, the
+        //  lowest setting's ring, it was thirteen pixels long out of nothing)
+        const vr0 = CBZ.FRONTIER && !sp.aquatic && EYE.far && !EYE.airborne ? Math.max(visR, EYE.far + 6) : visR * (SZ(a) >= 1.3 ? 1.6 : 1);
         const vr = underwater ? Math.min(vr0, 220) : vr0, vo = vr * 1.25;
         /* APPEAR AND GO ONLY UNSEEN (GTA). An animal is real inside vr. It
            shows the moment it is inside vr, and already inside vo while the

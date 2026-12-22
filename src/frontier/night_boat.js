@@ -91,7 +91,7 @@
   function quill(){
     if(!post&&C.cityStaffPost){post=true;C.cityStaffPost({venue:"first",id:"first:quill2",x:X.x+X.way.x1+4,z:X.z-9.5,face:-Math.PI/2,near:120,far:230,job:null,archetype:"professional",alive:vigil,opts:F.same("quill",{name:"Ada Quill",gender:"f",age:52,outfit:"sheriff",wealth:.5,aggr:.3,organization:"state",hp:140}),after:p=>{ped=F.part(p);p.job="city marshal";p.nameKnown=true;line=0;}});}
     const p=C.player.pos,v=vigil();
-    if(v&&!car&&C.cityAddParkedCar&&hyp(p.x-X.x-X.way.x1,p.z-X.z)<200&&(!C.npcMintSafe||C.npcMintSafe(X.x+X.way.x1+8,X.z-13,14))){car=F.lawCar&&F.lawCar({x:X.x+X.way.x1+8.5,z:X.z-14,face:-2.4})||{none:true};}
+    if(v&&!car&&C.cityAddParkedCar&&hyp(p.x-X.x-X.way.x1,p.z-X.z)<(C.sight?C.sight().far+60:200)&&(!C.sightMayStand||C.sightMayStand(X.x+X.way.x1+8,X.z-13,3))){car=F.lawCar&&F.lawCar({x:X.x+X.way.x1+8.5,z:X.z-14,face:-2.4})||{none:true};}
     if(!v&&car){if(car.none)car=null;else if(!car.player&&(!C.leave||C.leave.unseen(car.pos))){if(C.cityScrapCar)C.cityScrapCar(car);car=null;}}
     if(!ped||ped.dead||ped._gone)return;const near=hyp(ped.pos.x-p.x,ped.pos.z-p.z)<14,n=late();
     if(line===0&&near&&n<22.8){line=1;say(ped,"You could not sleep either. ... Coffee? Then stand where I stand, and look at the water, not at the light.",6);}

@@ -670,6 +670,11 @@
     // it, can only ever cut sky-coloured sea
     body.push("  if ( cbzTailOn > 0.5 ) cbzFogFactor = mix( cbzFogFactor, 1.0, smoothstep( cbzFarAir.z, cbzFarAir.w, cbzFogRaw ) );");
 
+    /* IN FRONTIER THE HAZE CLOSES AT ITS END, AT EVERY HEIGHT. The height term above keeps part of a thing's own colour for good:
+       13 % of a chimney forty metres up, however far. In Gang City a far copy stands on behind it; here whatever is past the fog's
+       end is left out (core/farcull.js, core/drawpack.js, the streamer), and a thing left out with an eighth of its colour is seen
+       to go. By the fog's own distance: what has its fog scaled down (far houses, src/city/metro_fabric.js) keeps its air. */
+    if (CBZ.FRONTIER) body.push("  #ifndef FOG_EXP2", "  cbzFogFactor = max( cbzFogFactor, smoothstep( 0.84 * fogFar, 0.995 * fogFar, cbzFogD ) );", "  #endif");
     body.push("  vec3 cbzFogCol = fogColor;");
     if (wantGrade) {
       // Put the fog through the SAME output transform the rest of the frame
