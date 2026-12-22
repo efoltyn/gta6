@@ -57,6 +57,7 @@
      drop(key)                       remove a group from every layer
      version                         goes up whenever a static light comes,
                                      goes or dies
+     count(key)                      how many lights a group holds
      each(fn)                        fn(key, x, y, z, size, gain, blink) for
                                      every static light still burning: this IS
                                      the list of the world's lamps, and
@@ -313,6 +314,7 @@
     STATIC.mark(k, k + 1);
   }
 
+  function count(key) { const g = STATIC.groups.get(key); return g ? g.n : 0; }
   function each(fn) {
     if (!STATIC.cap) return;
     const P = STATIC.arr.position, C = STATIC.arr.aCol, R = STATIC.arr.aPar;
@@ -502,7 +504,7 @@
   function drop(key) { api.version++; for (const L of LAYERS) L.drop(key); }
 
   Object.assign(api, {
-    reset: reset, lights: lights, kill: kill, each: each, windows: windows, windowKeep: windowKeep, drop: drop, uniforms: U,
+    reset: reset, lights: lights, kill: kill, each: each, count: count, windows: windows, windowKeep: windowKeep, drop: drop, uniforms: U,
     stats: function () {
       return { static: STATIC.n, windows: WINDOWS.n, traffic: TRAFFIC.n, groups: STATIC.groups.size + WINDOWS.groups.size + TRAFFIC.groups.size,
         drawCalls: LAYERS.filter(function (L) { return L.pts && L.pts.visible && L.n > 0; }).length };

@@ -268,6 +268,15 @@ ok(tq.road[1] > 60 && tq.sand[1] > 120, "...and the ground on the way to him is 
 ok(cr.road[1] > 70 && cr.road[3] > 60 && cr.road[4] > 35 && cr.road[5] > 12, "headlights light the road itself out to sixty metres");
 ok(cr.paint[3] > 1.8 * cr.road[3] && cr.man[3] > 150, "lane paint flares, and a man at the roadside at 25 m stands in full light");
 ok(ph.road[0] > 25 && ph.road[0] < tq.road[0] && ph.man[1] > 60 && ph.man[3] < 12, "the phone: the ground at your feet, a face across a room, nothing at 25 m");
+{ // a pale wall nine metres off: the hot middle must still have the wall in it
+  C.game.cityInv = { Flashlight: 1 }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true);
+  const wz = PLACE.desert.z - 9;
+  C.rayColliders = (ox, oy, oz, dx, dy, dz, maxT, out) => { const t = dz < 0 ? (wz - oz) / dz : 1e9; if (!(t > 0.03 && t < maxT)) return null; Object.assign(out, { hit: true, t, x: ox + dx * t, y: oy + dy * t, z: wz, nx: 0, ny: 0, nz: 1 }); return {}; };
+  N.settle(4);
+  const eye = [C.camera.position.x, C.camera.position.y, C.camera.position.z], p = [PLACE.desert.x, 1.1, wz], mid = (k) => lumOf(N.screen(N.spots(ALB.wall.map((q) => q * k), p, [0, 0, 1], eye)));
+  ok(mid(1) > 200 && mid(1) - mid(0.8) >= 7, "a pale wall at 9 m: " + mid(1).toFixed(0) + ", and a board a fifth darker " + mid(0.8).toFixed(0) + ": the wall is still there in the hot middle");
+  C.rayColliders = null; C.playerFlashlight.set(false); C.game.cityInv = {}; N.settle(0.3);
+}
 let drawn = true; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); C.fpsArmed = () => drawn; C.cityHolster = () => { drawn = false; }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);
 ok(C.playerFlashlightAudit().kind === null && !C.player.flashlightOn, "a gun in the hand puts the phone's light away");
 C.game.cityInv = { Flashlight: 1 }; N.settle(0.3);

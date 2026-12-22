@@ -191,6 +191,7 @@
   function pick(B, bi, holder) {
     nw = 0;
     const far = Math.min(B.reach || 20, 30);
+    B.body = 0;
     for (let q = 0; q < 2; q++) {
       const L = q ? CBZ.cityPeds : CBZ.cityCops;
       if (L) for (let i = 0; i < L.length; i++) { const p = L[i]; if (p === holder || !stands(p)) continue; const d = inCone(B, p.pos.x, p.pos.z, p.pos.y, far); if (d > 0) near(p, d); }
@@ -198,6 +199,7 @@
     // you, in somebody else's light (not from behind your own eyes)
     const Y = CBZ.player;
     if (bi && Y && Y.pos && !Y.dead && !Y.driving && !Y._aircraft && !(CBZ.fps && CBZ.fps.active)) { const d = inCone(B, Y.pos.x, Y.pos.z, Y.pos.y, far); if (d > 0) near(Y, d * 0.5); }
+    if (nw && !bi) B.body = _d[0];                                              // your eye stops down for him (playerflashlight.js shine)
     for (let i = 0; i < nw; i++) {
       const p = _w[i]; _w[i] = null;
       let S = null, idle = null;

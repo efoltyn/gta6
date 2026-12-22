@@ -3023,6 +3023,7 @@
     // real lamps near you (the pooled PointLights below) light the asphalt
     // itself instead of painting over it.
     const LAMP_POOL_HEX = 0xffc88a, LAMP_POOL_K = 0.28, LAMP_POOL_ALONG = 28, LAMP_POOL_ACROSS = 16, LAMP_POOL_SHIFT = 3.2;
+    if (HW) HW.LAMP = { hex: LAMP_POOL_HEX, k: LAMP_POOL_K, along: LAMP_POOL_ALONG, across: LAMP_POOL_ACROSS, shift: LAMP_POOL_SHIFT };   // (city/shopglow.js: the lamps of towns built later)
     const SIG_POOL = { red: [0xff2a1c, 0.16], yel: [0xffae00, 0.13], grn: [0x1cff8e, 0.11] };
     const lampBulbSpots = [];                     // {x,z,ang} per luminaire; index == lampIdx
     const lampPosts = [];                         // pole instances (the full lamp prototype)
@@ -3160,6 +3161,7 @@
       // footprint scaled by that 0.74). Appended after the signals: they are
       // not shootable, so no lampIdx bookkeeping.
       for (const t of city._townLampHeads || []) {
+        lightCandidates.push({ x: t.x, y: t.y, z: t.z, kind: "lamp", ref: t });   // a town's lamp is a real light close by, like the city's
         const k = Math.max(0.5, Math.min(1, t.h / 8.4));
         const al = LAMP_POOL_ALONG * k, ac = LAMP_POOL_ACROSS * k, sh = LAMP_POOL_SHIFT * k;
         const cx = t.x + Math.sin(t.ang) * sh, cz = t.z + Math.cos(t.ang) * sh;

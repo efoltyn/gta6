@@ -47,9 +47,9 @@
 
   // kind -> what the light is like: colour, pool gain/radius, air, reach
   const LIGHT = {
-    torch: { color: 0xeaf4ff, pool: 0.40, spread: 0.24, air: 0.16, reach: 26, half: 0.36, real: 3.0, angle: 0.34, dist: 60 },
-    gun:   { color: 0xf4f8ff, pool: 0.38, spread: 0.20, air: 0.15, reach: 28, half: 0.32, real: 3.0, angle: 0.30, dist: 62 },
-    phone: { color: 0xe6eeff, pool: 0.17, spread: 0.46, air: 0.04, reach: 10, half: 0.60, real: 0.7, angle: 0.66, dist: 16 },
+    torch: { color: 0xeaf4ff, pool: 0.40, spread: 0.24, air: 0.16, reach: 26, half: 0.36, real: 3.3, angle: 0.54, dist: 60 },
+    gun:   { color: 0xf4f8ff, pool: 0.38, spread: 0.20, air: 0.15, reach: 28, half: 0.32, real: 3.3, angle: 0.48, dist: 62 },
+    phone: { color: 0xe6eeff, pool: 0.17, spread: 0.46, air: 0.04, reach: 10, half: 0.60, real: 0.8, angle: 0.98, dist: 16 },
   };
 
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -310,7 +310,7 @@
      stand in, else the nearest pair of headlights or torch thrown across what
      you see. Chosen four times a second, faded down before it jumps. */
   const OTHER = { light: null, target: null, of: null, next: null, k: 0, t: 0 };
-  const CAR = { color: 0xfff0d2, real: 5, angle: 0.46, dist: 110 };
+  const CAR = { color: 0xfff0d2, real: 5.5, angle: 0.70, dist: 110 };
   function otherLamp() {
     if (OTHER.light) return OTHER.light;
     const l = OTHER.light = new THREE.SpotLight(0xffffff, 0, 40, 0.3, 0.9, 2.6);
@@ -353,7 +353,7 @@
       OTHER.of = OTHER.next;
       if (!OTHER.of) { if (OTHER.light) { OTHER.light.visible = false; OTHER.light.intensity = 0; } return; }
       const l = otherLamp(), L = OTHER.of.beam ? LIGHT[OTHER.of.kind] || LIGHT.torch : CAR;
-      l.color.setHex(L.color); l.angle = L.angle; l.distance = L.dist; l.decay = OTHER.of.beam ? 2.4 : 3; l.penumbra = 0.95;
+      l.color.setHex(L.color); l.angle = L.angle; l.distance = L.dist; l.decay = OTHER.of.beam ? 2.4 : 3; l.penumbra = 1;
     }
     const l = OTHER.light, o = OTHER.of;
     if (!l || !o) return;
@@ -417,7 +417,7 @@
     LAMP.ox = P.x; LAMP.oy = P.y; LAMP.oz = P.z;
     if (o.beam) { LAMP.x = o.beam.x; LAMP.y = o.beam.y; LAMP.z = o.beam.z; LAMP.wall = o.beam.wall; LAMP.reach = o.beam.reach; LAMP.kind = o.kind; LAMP.holder = o.who; }
     else { LAMP.x = P.x + (T.x - P.x) * 3; LAMP.y = P.y; LAMP.z = P.z + (T.z - P.z) * 3; LAMP.wall = false; LAMP.reach = 45; LAMP.kind = "car"; LAMP.holder = null; }
-    LAMP.cos = Math.cos(l.angle * 0.95);
+    LAMP.cos = Math.cos(l.angle * 0.62);
     return LAMP;
   }
 

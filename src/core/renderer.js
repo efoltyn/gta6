@@ -199,11 +199,15 @@
       "  float k = clamp( nl, 0.0, 1.0 );",
       "  float back = max( lv, 0.0 ); back *= back; back *= back; back *= back; back *= back; back *= back;",      // ^32: within ~15 degrees of the lamp
       "  return pow( max( k, 0.004 ), - cbzEyeR.z ) * smoothstep( 0.0, 0.010, nl ) * ( 1.0 + cbzEyeR.w * back * smoothstep( 0.80, 0.90, max( alb.r, max( alb.g, alb.b ) ) ) );",
-      "}", "",
+      "}",
+      // a reflector has no rim: its light thins to nothing. Three's cone ends in
+      // one smoothstep, and forgiving the cosine lifted the tail of it to a
+      // knife edge on the ground; cubed, it is a hot middle in a long skirt
+      "float cbzSkirt( const in float t ) { return t * t; }", "",
     ].join("\n") + SC.lights_pars_begin;
     const SPOT = "getSpotLightInfo( spotLight, geometryPosition, directLight );";
     SC.lights_fragment_begin = SC.lights_fragment_begin.replace(SPOT, SPOT +
-      "\n\t\tif ( cbzEyeR.z > 0.0 ) directLight.color *= cbzLampOn( dot( geometryNormal, directLight.direction ), dot( geometryViewDir, directLight.direction ), material.diffuseColor );");
+      "\n\t\tif ( cbzEyeR.z > 0.0 ) directLight.color *= cbzLampOn( dot( geometryNormal, directLight.direction ), dot( geometryViewDir, directLight.direction ), material.diffuseColor ) * cbzSkirt( smoothstep( spotLight.coneCos, spotLight.penumbraCos, dot( directLight.direction, spotLight.direction ) ) );");
     SC.lights_fragment_begin += [
       "",
       "#if defined( RE_IndirectDiffuse )",

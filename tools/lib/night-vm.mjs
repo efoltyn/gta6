@@ -106,7 +106,7 @@ export function bootNight(o) {
         const axis = unit([l.position.x - l.target.position.x, l.position.y - l.target.position.y, l.position.z - l.target.position.z]);
         const cone = ss(Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)), dot(Ld, axis)), nl = dot(n, Ld);
         if (cone <= 0 || nl <= 0) return;
-        const k = l.intensity * cone * Math.pow(Math.max(0, 1 - d / l.distance), l.decay) * nl;
+        const k = l.intensity * cone * (rough > 0 ? cone * cone : 1) * Math.pow(Math.max(0, 1 - d / l.distance), l.decay) * nl;
         const f = rough > 0 ? Math.pow(Math.max(nl, 0.004), -rough) * ss(0, 0.010, nl) * (1 + back * Math.pow(Math.max(0, dot(V, Ld)), 32) * ss(0.80, 0.90, Math.max(...alb))) : 1;
         ["r", "g", "b"].forEach((c, i) => { out[i] += alb[i] * l.color[c] * k * f; });
       });

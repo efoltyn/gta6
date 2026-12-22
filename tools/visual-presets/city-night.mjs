@@ -19,7 +19,8 @@
      shadow       the torch on a man 4 m off with a wall behind him: his shape
                   on it, bigger than he is
      phone        only the phone's own light, a man at 5 m
-     car          a country road with verges, lamps on: the road lit for 40 to
+     car, driver  a country road with verges, lamps on (from beside the car,
+                  and from the driver's height): the road lit for 40 to
                   60 m, paint and signs flaring, the verges and a man at the
                   roadside in the light
      search       two officers come up a passage at you with torches: glare,
@@ -43,7 +44,8 @@ const subjects = [
   S("search", "Two officers come up the passage with torches", { at: "alley", cops: 2 }),
   S("out-1", "One second out of a lit shop", { at: "alley", from: "room", wait: 1 }),
   S("out-8", "Eight seconds out: the shapes have come up", { at: "alley", from: "room", wait: 8 }),
-  S("car", "Driving a country road, lamps on", { at: "lane", car: true, man: 24, side: 5.5 }),
+  S("car", "Driving a country road, lamps on", { at: "lane", car: true, lens: "low", man: 24, side: 6.5 }),
+  S("driver", "The same road from the driver's height", { at: "lane", car: true, lens: "driver", man: 24, side: 6.5 }),
   S("rain", "The torch in the rain", { at: "alley", light: "torch", rain: true, man: 9 }),
 ];
 
@@ -67,7 +69,9 @@ async function stage(input) {
     const dry = (x, z) => { const y = A.groundHeightAt ? A.groundHeightAt(x, z) : 0; return y > -0.2; };
     const c = lots.length ? { x: lots.reduce((q, l) => q + l.cx, 0) / lots.length, z: lots.reduce((q, l) => q + l.cz, 0) / lots.length } : A.center;
     const near = lots.slice().sort((a, b) => Math.hypot(a.cx - c.x, a.cz - c.z) - Math.hypot(b.cx - c.x, b.cz - c.z)).slice(0, 60);
-    const lit = roads.filter((r) => r.len > 60 && lampD(r.x, r.z) < 16 && near.some((l) => Math.hypot(l.cx - r.x, l.cz - r.z) < 45 && l.building.shop)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0] || roads[0];
+    const post = (A.streetProps || []).filter((p) => p && p.type === "lamp"), postD = (x, z) => { let d = 1e9; for (const p of post) d = Math.min(d, Math.hypot(p.x - x, p.z - z)); return d; };
+    const gx = A.xLines && A.xLines.length ? A.xLines[A.xLines.length >> 1] : c.x, gz = A.zLines && A.zLines.length ? A.zLines[A.zLines.length >> 1] : c.z;
+    const lit = roads.filter((r) => r.grid && r.len > 60 && postD(r.x + (r.vertical ? 0 : r.len * 0.2), r.z + (r.vertical ? r.len * 0.2 : 0)) < 16).sort((a, b) => Math.hypot(a.x - gx, a.z - gz) - Math.hypot(b.x - gx, b.z - gz))[0] || roads.filter((r) => r.len > 60 && lampD(r.x, r.z) < 16 && near.some((l) => Math.hypot(l.cx - r.x, l.cz - r.z) < 45 && l.building.shop)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0] || roads[0];
     // the passage: walls both sides, long, as far from a lamp as the town has
     let alley = null, ad = -1;
     const gap = C.alleyGapAt || (() => ({ w: 99, ax: 99, az: 99, inside: false }));
@@ -88,8 +92,11 @@ async function stage(input) {
     const open0 = roads.filter((r) => r.len > 220 && !r.elevated && !r.track && lampD(r.x, r.z) > 60 && !inLot(r.x, r.z, 10));
     const flat = open0.map((r) => ({ r, v: verge(r) })).filter((q) => q.v < 2.5 && dry(q.r.x, q.r.z));
     const far = (flat.sort((a, b) => b.r.len - a.r.len)[0] || {}).r || open0[0] || roads[0];
-    const lane = (flat.filter((q) => q.r.rural || q.r.w < 14).sort((a, b) => a.v - b.v)[0] || {}).r || far;
+    const spine = roads.filter((r) => r.owner === "desert" && !r.track && !r.lane && r.len > 200)[0];
+    const lane = spine || (flat.filter((q) => q.r.rural || q.r.w < 14).sort((a, b) => a.v - b.v)[0] || {}).r || far;
     const mid = (r, t) => ({ x: r.vertical ? r.x : r.x + (t || 0) * r.len, z: r.vertical ? r.z + (t || 0) * r.len : r.z, yaw: r.vertical ? 0 : Math.PI / 2 });
+    // the stretch of it furthest from a lamp, in the lane, off the centre line
+    const best = (r) => { let b = null, d = -1; for (let t = -0.42; t <= 0.42; t += 0.04) { const q = mid(r, t), e = Math.min(lampD(q.x, q.z), 160) + (inLot(q.x, q.z, 8) ? -200 : 0); if (e > d) { d = e; b = q; } } if (r.vertical) b.x -= 1.9; else b.z += 1.9; return b; };
     // open sand: near a building of the desert, looking past it
     const sandy = lots.concat(A.shopLots || []).filter((l) => l && l.building && /salt|dune|desert|mesa/i.test((l.building.name || "") + (l.name || "")));
     let open = null;
@@ -105,7 +112,7 @@ async function stage(input) {
     let wall = null, wd = -1;
     for (const l of near) { const b = l.building, ox = isFinite(b.ox) ? b.ox : l.cx, oz = isFinite(b.oz) ? b.oz : l.cz; for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const r = (nx ? (b.w || 10) : (b.d || 10)) / 2 + 9, x = ox + nx * r, z = oz + nz * r; if (inLot(x, z, 1) || inLot(x - nx * 4.5, z - nz * 4.5, 0.5)) continue; const d = lampD(x, z); if (d > wd) { wd = d; wall = { x, z, yaw: Math.atan2(-nx, -nz) }; } } }
     const shop = near.map((l) => l.building).find((b) => b && b.door && b.door.nx != null) || near[0].building;
-    M = window.__cityNight = { A, spots: { street: { x: lit.x + (lit.vertical ? 0 : lit.len * 0.2), z: lit.z + (lit.vertical ? lit.len * 0.2 : 0), yaw: lit.vertical ? 0 : Math.PI / 2 }, alley, wall: wall || alley, highway: mid(far), lane: C.frontier ? { x: 900, z: -700 - 3.6, yaw: Math.PI / 2 } : mid(lane, -0.2), open },
+    M = window.__cityNight = { A, spots: { street: { x: lit.x + (lit.vertical ? 0 : lit.len * 0.2), z: lit.z + (lit.vertical ? lit.len * 0.2 : 0), yaw: lit.vertical ? 0 : Math.PI / 2 }, alley, wall: wall || alley, highway: mid(far), lane: C.frontier ? { x: 900, z: -700 - 3.6, yaw: Math.PI / 2 } : best(lane), open },
       room: { x: isFinite(shop.ox) ? shop.ox : near[0].cx, z: isFinite(shop.oz) ? shop.oz : near[0].cz }, cast: [] };
     const canvas = C.renderer.domElement;
     M.hide = () => { for (const el of document.body.children) if (el !== canvas && !el.contains(canvas)) el.style.visibility = "hidden"; };
@@ -113,14 +120,21 @@ async function stage(input) {
   const A = M.A, P = C.player, at = M.spots[s.at], g = C.game;
   const ground = (x, z) => (A.groundHeightAt ? A.groundHeightAt(x, z) : 0);
   const clock = () => { C.dayCount(s.day); C.dayPhase((((s.hour - 6) / 24) % 1 + 1) % 1); };           // day 6 = no moon, day 2 = a full one
-  const own = !!(s.light || s.car);                                       // the game's own lens: it is what aims the light
+  const own = !!(s.light);                                       // the game's own lens: it is what aims the light
   const fx = Math.sin(at.yaw), fz = Math.cos(at.yaw);
   const step = (sec) => { for (let i = 0; i < sec * 30; i++) { P.hp = 100; P.dead = false; g.wanted = 0; clock(); try { C.stepSim(1 / 30); } catch (e) {} pose(); } };
   // the lens: behind and a little over the shoulder, looking down the way you face
-  const lens = () => { if (own) return; const y = ground(P.pos.x, P.pos.z); C.camera.position.set(P.pos.x - fx * 5.2 - fz * 0.8, y + 2.25, P.pos.z - fz * 5.2 + fx * 0.8); C.camera.lookAt(P.pos.x + fx * 9, y + 1.0, P.pos.z + fz * 9); C.camera.updateMatrixWorld(true); };
+  const lens = () => { if (own) return;
+    if (s.lens) {
+      const y = ground(P.pos.x, P.pos.z), k = s.lens === "driver" ? [1.9, 0.35, 1.32, 16, 0.4] : [-6.4, 2.9, 1.55, 14, 0.7];      // ahead, to the left, up; looks at (ahead, height)
+      C.camera.position.set(P.pos.x + fx * k[0] + fz * k[1], y + k[2], P.pos.z + fz * k[0] - fx * k[1]);
+      C.camera.lookAt(P.pos.x + fx * k[3], y + k[4], P.pos.z + fz * k[3]); C.camera.updateMatrixWorld(true); return;
+    }
+    const y = ground(P.pos.x, P.pos.z); C.camera.position.set(P.pos.x - fx * 5.2 - fz * 0.8, y + 2.25, P.pos.z - fz * 5.2 + fx * 0.8); C.camera.lookAt(P.pos.x + fx * 9, y + 1.0, P.pos.z + fz * 9); C.camera.updateMatrixWorld(true); };
   function pose() {
     if (C.playerChar && C.playerChar.group && !s.car) { C.playerChar.group.rotation.y = at.yaw; if (M.placed) { P.pos.x = at.x; P.pos.z = at.z; } }
     if (C.cam) { C.cam.yaw = at.yaw + Math.PI; C.cam.pitch = s.car ? 0.10 : 0.05; if (C.fps) C.fps.fp = -0.05; }
+    if (s.car && M.car && M.placed) { M.car.pos.set(at.x, M.car.pos.y, at.z); M.car.heading = at.yaw; M.car.speed = M.car.v = 0; if (M.car.group) { M.car.group.position.x = at.x; M.car.group.position.z = at.z; M.car.group.rotation.y = at.yaw; } }
     M.cast.forEach((k) => { k.p.pos.set(k.x, ground(k.x, k.z), k.z); k.p.group.rotation.y = k.yaw; k.p.group.visible = true; if (k.search) { k.p.searchT = 5; k.p.npcSearch = true; k.p.speed = 0.8; } });
     lens();
   }

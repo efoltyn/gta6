@@ -137,7 +137,7 @@
   // in a beam is being lit, for every eye in the prison). One record, reused.
   // reach / cos are the beam's own (systems/nightsight.js reads them): how far
   // it still shows a man, and the cosine of its half-angle.
-  const BEAM = { on: false, ox: 0, oy: 0, oz: 0, x: 0, y: 0, z: 0, wall: false, reach: 15, cos: Math.cos(0.42), kind: null };
+  const BEAM = { on: false, ox: 0, oy: 0, oz: 0, x: 0, y: 0, z: 0, wall: false, reach: 15, cos: Math.cos(0.42), kind: null, body: 0, at: 0 };
   CBZ.playerFlashlight = {
     owned: owned,
     // shining, or it would be if you were not at the wheel (a phone's light
@@ -171,12 +171,12 @@
   const KIND = {
     prison: { color: COLOR, hot: [0.19, 0.55, 0.22, 1.75], spill: [0.50, 0.95, 0.07, 0.55], dist: 26, decay: 2,
       pool: 0.36, poolA: 0.34, reach: 22, air: [0.15, 0.06], half: 0.42, near: 0 },
-    torch: { color: COLOR, hot: [0.19, 0.8, 0.25, 3.0], spill: [0.70, 1.0, 0.08, 1.35], dist: 80, decay: 3.4,
-      pool: 0.12, poolA: 0.12, reach: 50, air: [0.20, 0.09], half: 0.50, near: 8 },
-    phone: { color: 0xeaf1ff, hot: [0.66, 1.0, 0.05, 0.7], spill: [0.98, 1.0, 0.02, 0.3], dist: 17, decay: 2,
+    torch: { color: COLOR, hot: [0.30, 1.0, 0.25, 3.8], spill: [1.02, 1.0, 0.08, 1.8], dist: 80, decay: 3.4,
+      pool: 0.05, poolA: 0.12, reach: 50, air: [0.20, 0.09], half: 0.50, near: 22 },
+    phone: { color: 0xeaf1ff, hot: [0.95, 1.0, 0.05, 0.75], spill: [1.35, 1.0, 0.02, 0.35], dist: 17, decay: 2,
       pool: 0, poolA: 0.5, reach: 12, air: [0.04, 0], half: 0.62, near: 3 },
     // (the pair is the two lamps: one each side of the nose, see aimFromCar)
-    car: { color: 0xfff0d2, hot: [0.42, 0.95, 0, 3.2], spill: [0.42, 0.95, 0, 3.2], dist: 130, decay: 3.2,
+    car: { color: 0xfff0d2, hot: [0.64, 1.0, 0, 3.5], spill: [0.64, 1.0, 0, 3.5], dist: 130, decay: 3.2,
       pool: 0, poolA: 0.2, reach: 75, air: [0.06, 0.02], half: 0.50, near: 9, twin: true },
   };
   function setOf(k) { return mode() === "escape" ? KIND.prison : KIND[k] || KIND.torch; }
@@ -917,9 +917,12 @@
     BEAM.reach = K === KIND.prison ? 15 : K.reach;
     BEAM.cos = Math.cos(K.half);
     // ---- the lights -----------------------------------------------------
-    // the eye stops down for a wall a metre away (K.near metres): without it
-    // a torch good for forty metres whites out everything within three
-    const near = K.near > 0 && h.hit ? Math.min(1, 0.30 + 0.70 * h.t / K.near) : 1;
+    // the eye stops down for whatever is close (K.near metres): without it a
+    // torch good for forty metres is one flat white on a wall at nine
+    // (city/beamshadows.js says how near the nearest body in the beam is)
+    const at = Math.min(h.hit ? h.t : 1e9, BEAM.body > 0 ? BEAM.body : 1e9);
+    const near = K.near > 0 ? Math.min(1, 0.13 + 0.87 * at / K.near) : 1;
+    BEAM.at = at;
     R.hot.position.copy(_org);
     R.spill.position.copy(_org);
     R.target.position.copy(_org).addScaledVector(_fwd, 8);

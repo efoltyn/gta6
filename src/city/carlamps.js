@@ -93,16 +93,22 @@
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
     return tex;
   }
+  // the tail lamps' red on the ground: brightest right under the bumper, gone
+  // in two metres (row 0 = the bumper, as above). It was a round blob centred
+  // a metre and a half behind the car, and on a dark road that is a red ball
+  // following it.
   function glowTexture() {
-    const S = 64, cv = document.createElement("canvas");
-    cv.width = S; cv.height = S;
-    const g = cv.getContext("2d");
-    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-    grad.addColorStop(0, "rgba(255,40,40,1)");
-    grad.addColorStop(0.45, "rgba(255,30,30,0.45)");
-    grad.addColorStop(1, "rgba(255,20,20,0)");
-    g.fillStyle = grad; g.fillRect(0, 0, S, S);
+    const W = 32, H = 64, cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"), img = g.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = y / (H - 1), u = (x / (W - 1)) * 2 - 1, i = (y * W + x) * 4;
+      const a = Math.pow(1 - t, 2.4) * Math.exp(-u * u * 3.2) * (1 - Math.pow(Math.abs(u), 6));
+      img.data[i] = 255; img.data[i + 1] = 34; img.data[i + 2] = 26; img.data[i + 3] = Math.round(255 * Math.max(0, a));
+    }
+    g.putImageData(img, 0, 0);
     const tex = new THREE.CanvasTexture(cv);
+    tex.flipY = false;
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
     return tex;
   }
@@ -227,7 +233,7 @@
     if (k !== lastNight) {
       lastNight = k;
       head.material.opacity = HEAD_GAIN * k;
-      tail.material.opacity = 0.62 * k;
+      tail.material.opacity = 0.30 * k;
       if (lampFront) lampFront.emissiveIntensity = baseFront + 1.9 * k;
       if (lampTail) lampTail.emissiveIntensity = baseTail + 1.2 * k;
     }

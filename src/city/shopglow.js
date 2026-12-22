@@ -10,6 +10,12 @@
    nothing recompiled) in the colour of what is inside, and an entry in the
    lamp list of systems/nightsight.js, so a man standing in it is seen.
 
+   AND THE LAMPS OF LATE TOWNS. city/props.js lays a pool, a real-light slot and
+   a far light for every town lamp standing when the city's props go down. A
+   town raised after that (an expansion, a far settlement) got none of them:
+   its lamp heads glowed white over a black road. Whatever has been added to
+   city._townLampHeads since is served here, the same three ways.
+
    Two in three are lit at night, by a hash of the door, and the ones that do
    their business after dark always are. Built once per world, a few seconds
    into its first dusk; the night ramp is one uniform.
@@ -51,10 +57,31 @@
     if (count) { set = HW.lightPools(items); if (set) { set.name = "shop-glow"; set.addTo(A.root); } }
     if (CBZ.nightSight) CBZ.nightSight.shopfronts(lit);
   }
+  const late = [];                    // the pool sets of the towns that came later
+  let served = -1, lateT = 0, lateOn = -1;
+  function lateLamps(A) {
+    const heads = A._townLampHeads || [], HW = CBZ.streetHW, LL = CBZ.lodLights;
+    if (served < 0) served = LL && LL.count ? LL.count("town-lamps") : heads.length;
+    if (heads.length <= served || !HW || !HW.LAMP) return;
+    const P = HW.LAMP, items = [], far = [], from = served;
+    for (let i = from; i < heads.length; i++) {
+      const t = heads[i], k = Math.max(0.5, Math.min(1, (t.h - (A.groundHeightAt ? +A.groundHeightAt(t.x, t.z) || 0 : 0)) / 8.4));
+      const al = P.along * k, ac = P.across * k, sh = P.shift * k, x = t.x + Math.sin(t.ang) * sh, z = t.z + Math.cos(t.ang) * sh;
+      const y = HW.seatY(A, x, z, t.ang, al, ac);
+      items.push({ x: x, y: y, z: z, ry: t.ang, sx: al, sz: ac, color: P.hex, k: P.k, nz: -sh, h: Math.max(3, t.y - y) });
+      far.push({ x: t.x, y: t.y - 0.1, z: t.z, c: 0xffd29a, s: 1.3, g: 10, f: 60 });
+      if (A._lightCandidates) A._lightCandidates.push({ x: t.x, y: t.y, z: t.z, kind: "lamp", ref: t });
+    }
+    served = heads.length; lateOn = -1;
+    const p = HW.lightPools(items);
+    if (p) { p.name = "town-lamp-pools"; p.addTo(A.root); late.push(p); }
+    if (LL) LL.lights("town-lamps-late:" + from, far);
+  }
+
   CBZ.onAlways(7.4, function (dt) {
     const g = CBZ.game, A = g && g.mode === "city" && CBZ.city && CBZ.city.arena;
     if (!A || !A.root) return;
-    if (A !== world) { world = A; set = null; wait = 3; last = -1; count = 0; if (CBZ.nightSight) CBZ.nightSight.shopfronts(null); }
+    if (A !== world) { world = A; set = null; wait = 3; last = -1; count = 0; late.length = 0; served = -1; if (CBZ.nightSight) CBZ.nightSight.shopfronts(null); }
     const n = CBZ.nightAmount || 0;
     if (wait > 0) {
       if (n < 0.1 || g.state !== "playing") return;
@@ -62,10 +89,16 @@
       if (wait <= 0) { try { build(A); } catch (e) { console.error("[shopglow]", e); } }
       return;
     }
+    if ((lateT -= dt || 0) <= 0) { lateT = 2; try { lateLamps(A); } catch (e) { console.error("[shopglow] town lamps", e); } }
+    if (late.length && Math.abs(n - lateOn) >= 0.02) {
+      lateOn = n;
+      for (let i = 0; i < late.length; i++) CBZ.streetHW.setPoolIntensity(late[i], n * 0.9);
+      CBZ.streetHW.cullSets(late, CBZ.camera && CBZ.camera.position);
+    }
     if (!set || Math.abs(n - last) < 0.02) return;
     last = n;
     CBZ.streetHW.setPoolIntensity(set, Math.max(0, n - 0.1) / 0.9);
     CBZ.streetHW.cullSets([set], CBZ.camera && CBZ.camera.position);
   });
-  CBZ.shopGlow = { count: function () { return count; } };
+  CBZ.shopGlow = { count: function () { return count; }, late: function () { return { towns: late.length, lamps: late.reduce(function (n, p) { return n + p.count; }, 0) }; } };
 })();

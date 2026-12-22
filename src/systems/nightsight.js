@@ -85,7 +85,7 @@
   function addLamp(key, x, y, z, size, gain, blink) {
     if (blink) return;                                      // a beacon, not a lamp
     let r, v, lamp = 0;
-    if (key === "city-lamps" || key === "town-lamps") { r = key === "city-lamps" ? 19 : 16; v = 0.95; lamp = 1; }
+    if (key === "city-lamps" || key.lastIndexOf("town-lamps", 0) === 0) { r = key === "city-lamps" ? 19 : 16; v = 0.95; lamp = 1; }
     else if (key.charCodeAt(0) === 112 && key.lastIndexOf("panes:", 0) === 0) {      // "panes:"
       const h = y - groundY(x, z);
       if (h > 4.2 || h < -1) return;
@@ -352,7 +352,7 @@
       // glow: it stands in the shadow of everything round it
       want.town = on * townGlow(x, z) * (0.34 + 0.66 * smooth(34, 12, near)) * (1 - clamp01(high));
       const beam = CBZ.playerFlashlight && CBZ.playerFlashlight.beam;
-      want.lit = Math.max(lamp * on, want.town * 0.12, beam && beam.on ? (beam.kind === "phone" ? 0.22 : 0.36) : 0);
+      want.lit = Math.max(lamp * on, want.town * 0.12, beam && beam.on ? (beam.kind === "phone" ? 0.22 : 0.36 + 0.36 * clamp01(1 - beam.at / 14)) : 0);
       if (want.lit < 0.6 && litByBeam(x, z)) want.lit = Math.max(want.lit, 0.4);
     }
     const kT = first ? 1 : Math.min(1, dt * 1.1), kR = first ? 1 : Math.min(1, dt * 5);
