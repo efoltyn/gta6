@@ -12408,12 +12408,16 @@
      bakes it again (the same function of the same inputs). Nothing is
      disposed here: a geometry still on some rig stays where it is.
      ?cfg_PHONE_GEO_TRIM=0 keeps them all. */
-  const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000;
-  let _geoTrimT = 0;
-  function geoTrim() {
+  /* ONE LOOK ROUND, A FEW BODIES A FRAME. It walked every rig there is in the one
+     frame its ten seconds were up: 36 ms, a hitch every ten seconds for as long as
+     you play (phone profile, downtown, 2026-12-22). A body that changes clothes
+     after it was looked at only means that a cache forgets a cut it could have
+     kept, never that anybody loses what he wears. */
+  const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000, GEO_TRIM_RIGS = 2;
+  let _geoTrimT = 0, _geoWalk = null;
+  function geoSee(ch, seen) { if (ch && ch.group) ch.group.traverse(function (o) { if (o.geometry) seen.add(o.geometry); }); }
+  function geoForget(seen) {
     const now = performance.now();
-    const seen = new Set();
-    CBZ.forEachCharacter(function (ch) { if (ch.group) ch.group.traverse(function (o) { if (o.geometry) seen.add(o.geometry); }); });
     let n = 0;
     [LIMB_GEO, SHAPE, TORSO_GEO].forEach(function (C) {
       for (const k in C) {
@@ -12425,12 +12429,19 @@
     });
     return n;
   }
+  function geoTrim() { const seen = new Set(); CBZ.forEachCharacter(function (ch) { geoSee(ch, seen); }); _geoWalk = null; return geoForget(seen); }
   CBZ.charGeoTrim = geoTrim;
+  // a step of the look round: true when it is done
+  function geoTrimStep(rigs) {
+    if (!_geoWalk) _geoWalk = { it: RIGS.values(), seen: new Set() };       // (a body made meanwhile is met too; one that is gone is passed over)
+    for (let n = 0; n < rigs;) { const q = _geoWalk.it.next(); if (q.done) { geoForget(_geoWalk.seen); _geoWalk = null; return true; } const ch = q.value.deref(); if (ch) { geoSee(ch, _geoWalk.seen); n++; } else RIGS.delete(q.value); }
+    return false;
+  }
+  CBZ.charGeoTrimStep = geoTrimStep;
   if (typeof CBZ.onAlways === "function") CBZ.onAlways(97.6, function (dt) {
     if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_GEO_TRIM === false)) return;
-    if ((_geoTrimT -= (dt || 0.016)) > 0) return;
-    _geoTrimT = GEO_TRIM_EVERY;
-    try { geoTrim(); } catch (e) {}
+    if (!_geoWalk && (_geoTrimT -= (dt || 0.016)) > 0) return;
+    try { if (geoTrimStep(GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }
   });
   CBZ.charProfile = charProfile;
   // Published so city/clothes.js can stop keeping its own copy of it — a
