@@ -3,7 +3,7 @@
 
    Three things live here:
      the parts     drawn as hardware and fitted to the body they go on (fitOf):
-                   the ram wedge, the rocket booster, the roof gun, the
+                   the ram wedge, the rocket booster, the
                    rocket pods, motor stages, underglow
      what they do  from the driver's seat (the aim is the camera's, not the
                    car's: you drive one way and shoot another)
@@ -31,10 +31,6 @@
     boostBurst: 22,           // velocity added (m/s) over the burst
     boostDur: 0.6,            // seconds of burst
     boostRecharge: 2.5,       // seconds to refill
-    turretCD: 0.1,            // seconds between turret shots
-    turretDmgPed: 34,         // hitscan damage to a ped
-    turretDmgCar: 26,         // hitscan damage to a car
-    turretRange: 90,
     launcherCD: 0.9,          // seconds between rockets
     launcherAmmoMax: 12,
     crimeShots: 120,          // CBZ.cityCrime weight for opening fire
@@ -52,7 +48,6 @@
   const PRICE = {
     respray:   1200,
     booster:   9000,
-    turret:    18000,
     launcher:  26000,
     launcherAmmo: 4000,       // a full resupply
     perf:     { 1: 5000, 2: 11000, 3: 20000 },
@@ -85,10 +80,9 @@
                     the hood, and a GT wing on swan-neck uprights with
                     endplates and a gurney
        booster   twin bell nozzles with throats and cooling rings on a frame
-       turret    a ring mount, a gun cradle with cooling jacket and flash
-                 hider, an ammo can and a gunner's shield
+       (the gun on a roof or a bed is city/gunmount.js's: city/cargun.js)
        launcher  two seven-tube rocket pods on rails with their fins
-     Handles unchanged: turret.userData.muzzle, launcher.userData.muzzles,
+     Handles unchanged: launcher.userData.muzzles,
      booster.userData.flames (the per-frame loops read these). Static parts
      are merged per material inside the mod root (one draw per material). */
   let MAT = null;
@@ -256,37 +250,6 @@
       flames.push(flame);
     });
     grp.userData.flames = flames;
-    root.add(grp);
-    return grp;
-  }
-
-  function buildTurret(root, f) {
-    const M = assets(), S = shape();
-    const grp = new THREE.Group();          // yaws each frame
-    grp.userData._turret = true;
-    grp.position.set(0, f.roof + 0.02, f.roofZ);
-    // ring mount + pedestal
-    S.CYLX(grp, M.metal, 0.36, 0.06, 0, 0.03, 0, "y", 24);
-    S.CYLX(grp, M.plateE, 0.30, 0.04, 0, 0.08, 0, "y", 24);
-    S.CYLX(grp, M.metal, 0.07, 0.2, 0, 0.2, 0, "y", 12);
-    // cradle + receiver + barrel with cooling jacket and flash hider (local +z)
-    S.RBX(grp, M.metal, -0.12, 0.12, 0.26, 0.38, -0.30, 0.22, 0.02);
-    S.RBX(grp, M.barrel, -0.09, 0.09, 0.30, 0.44, -0.26, 0.20, 0.02);
-    S.CYLX(grp, M.barrel, 0.055, 0.42, 0, 0.36, 0.42, "z", 14);
-    S.CYLX(grp, M.metal, 0.07, 0.3, 0, 0.36, 0.36, "z", 14);
-    for (let i = 0; i < 4; i++) S.CYLX(grp, M.soot, 0.072, 0.015, 0, 0.36, 0.25 + i * 0.07, "z", 14);
-    S.CYLX(grp, M.barrel, 0.04, 0.5, 0, 0.36, 0.86, "z", 12);
-    S.CYLX(grp, M.metal, 0.05, 0.08, 0, 0.36, 1.12, "z", 12);
-    // spade grips, ammo can, the shield
-    [-1, 1].forEach(function (s) { S.rod(grp, M.barrel, [s * 0.06, 0.32, -0.30], [s * 0.06, 0.40, -0.40], 0.018); });
-    S.RBX(grp, M.pod, 0.12, 0.30, 0.24, 0.42, -0.14, 0.12, 0.015);
-    S.RBX(grp, M.plate, -0.36, 0.36, 0.20, 0.70, 0.12, 0.16, 0.02);
-    S.RBX(grp, M.soot, -0.08, 0.08, 0.40, 0.48, 0.115, 0.165, 0.01);
-    // muzzle anchor (worldpos read for tracers/hitscan origin)
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.36, 1.18); grp.add(muzzle);
-    grp.userData.muzzle = muzzle;
-    mergeStatic(grp);
     root.add(grp);
     return grp;
   }
@@ -473,11 +436,11 @@
       if (m.wedge) dress(function () { buildWedge(root, fit); });
       if (m.perf) dress(function () { buildPerf(root, fit, m.perf | 0); });
       if (m.booster) car._modFx.booster = dress(function () { return buildBooster(root, fit); });
-      if (m.turret) car._modFx.turret = dress(function () { return buildTurret(root, fit); });
       if (m.launcher) car._modFx.launcher = dress(function () { return buildLauncher(root, fit); });
     }
     if (m.glow) car._modFx.glow = dress(function () { return buildGlow(root, dims, m.glow); });
     if (CBZ.carPlates && (m.armor || m.plates)) CBZ.carPlates.dress(car);
+    if (CBZ.carGun && m.turret) CBZ.carGun.dress(car);
     // a respray / [C] style-cycle rebuilds car._playerCarFeel from the new
     // style's stock FEEL table (playercars.js) — re-assert the perf reshape
     // on top so a built motor doesn't quietly revert to stock after a paint job.
@@ -620,96 +583,7 @@
     return (P && P.driving && P._vehicle) ? P._vehicle : null;
   }
 
-  // ============================================================
-  // TRACER pool (turret fire) — a few reused thin boxes.
-  // ============================================================
-  const tracers = [];
-  let TRACER_GEO = null, TRACER_MAT = null;
-  function fireTracer(x, y, z, dx, dy, dz, len) {
-    if (!TRACER_GEO) {
-      TRACER_GEO = new THREE.BoxGeometry(0.04, 0.04, 1);
-      TRACER_MAT = new THREE.MeshBasicMaterial({ color: 0xffe27a });
-      TRACER_GEO._shared = TRACER_MAT._shared = true;
-    }
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-    if (!root) return;
-    const t = new THREE.Mesh(TRACER_GEO, TRACER_MAT);
-    t.position.set(x + dx * len * 0.5, y + dy * len * 0.5, z + dz * len * 0.5);
-    t.scale.z = len;
-    t.lookAt(x + dx * len, y + dy * len, z + dz * len);
-    root.add(t);
-    tracers.push({ mesh: t, life: 0.06 });
-  }
-  function stepTracers(dt) {
-    for (let i = tracers.length - 1; i >= 0; i--) {
-      const t = tracers[i];
-      t.life -= dt;
-      if (t.life <= 0) { if (t.mesh.parent) t.mesh.parent.remove(t.mesh); tracers.splice(i, 1); }
-    }
-  }
-
-  // ============================================================
-  // TURRET hitscan: ray from muzzle worldpos along camera dir; damage the
-  // first ped/car hit (closest along the ray within a small lateral radius).
-  // ============================================================
   const _muzW = new THREE.Vector3();
-  function fireTurret(car) {
-    const turret = car._modFx && car._modFx.turret;
-    if (!turret || !turret.userData.muzzle) return;
-    turret.userData.muzzle.getWorldPosition(_muzW);
-    const dir = cameraForward();
-    const ox = _muzW.x, oy = _muzW.y, oz = _muzW.z;
-    const dx = dir.x, dy = dir.y, dz = dir.z;
-    const R = TUNE.turretRange;
-    let bestT = R, hitKind = null, hitObj = null, hx = 0, hy = 0, hz = 0;
-
-    // helper: closest-approach test of a point to the ray
-    function consider(px, py, pz, radius, kind, obj) {
-      const rx = px - ox, ry = py - oy, rz = pz - oz;
-      const along = rx * dx + ry * dy + rz * dz;
-      if (along < 0.5 || along > bestT) return;
-      const cx = ox + dx * along, cy = oy + dy * along, cz = oz + dz * along;
-      const off = Math.hypot(px - cx, py - cy, pz - cz);
-      if (off > radius) return;
-      bestT = along; hitKind = kind; hitObj = obj; hx = px; hy = py; hz = pz;
-    }
-
-    const peds = CBZ.cityPeds || [];
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i]; if (!p || p.dead || !p.pos) continue;
-      consider(p.pos.x, 1.0, p.pos.z, 1.0, "ped", p);
-    }
-    const cops = CBZ.cityCops || [];
-    for (let i = 0; i < cops.length; i++) {
-      const c = cops[i]; if (!c || c.dead || !c.pos) continue;
-      consider(c.pos.x, 1.0, c.pos.z, 1.0, "ped", c);
-    }
-    const cars = CBZ.cityCars || [];
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i]; if (!c || c === car || c.dead || !c.pos) continue;
-      consider(c.pos.x, 0.9, c.pos.z, 1.6, "car", c);
-    }
-
-    const tlen = (hitKind ? bestT : R);
-    fireTracer(ox, oy, oz, dx, dy, dz, tlen);
-    if (CBZ.sfx) CBZ.sfx("hit");
-
-    if (hitKind === "ped") {
-      const p = hitObj;
-      p.hp = (p.hp == null ? 100 : p.hp) - TUNE.turretDmgPed;
-      if (p.hp <= 0) {
-        if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: ox, fromZ: oz, attacker: (CBZ.city && CBZ.city.playerActor) || null, byPlayer: true, force: 6, fling: 5 }, "turret");
-        else { p.dead = true; }
-      } else if (CBZ.body && CBZ.body.hit) {
-        const ndx = hx - ox, ndz = hz - oz, nl = Math.hypot(ndx, ndz) || 1;
-        CBZ.body.hit(p, { dir: { x: ndx / nl, z: ndz / nl }, force: 4 });
-      }
-    } else if (hitKind === "car") {
-      if (CBZ.cityDamageCar) CBZ.cityDamageCar(hitObj, TUNE.turretDmgCar, { byPlayer: true, point: { x: hx, y: hy, z: hz } });
-    }
-    if (CBZ.cityCrime) CBZ.cityCrime(TUNE.crimeShots, { type: "shots-fired", x: car.pos.x, z: car.pos.z });
-  }
-
   // ============================================================
   // ROCKET LAUNCHER: real missile via aircraft.js cityFireMissile.
   // ============================================================
@@ -744,20 +618,8 @@
   // ============================================================
   // INPUT: own keydown / mousedown handlers gated on driving.
   //   • [Shift]  → booster burst
-  //   • [R]      → toggle active weapon (turret ⇄ launcher)
-  //   • L-click  → fire the active weapon (hold for turret)
+  //   • L-click  → a rocket
   // ============================================================
-  let mouseDown = false;
-  function activeWeapon(car) {
-    // prefer the explicitly-toggled weapon if it exists; else whichever is fitted
-    const m = car.mods || {};
-    if (car._modWeapon === "launcher" && m.launcher) return "launcher";
-    if (car._modWeapon === "turret" && m.turret) return "turret";
-    if (m.turret) return "turret";
-    if (m.launcher) return "launcher";
-    return null;
-  }
-
   addEventListener("keydown", function (e) {
     if (g.mode !== "city" || g.state !== "playing") return;
     const car = liveCar();
@@ -767,11 +629,6 @@
       if (!e.repeat) startBoost(car);
       return;
     }
-    if (k === "r" && !e.repeat && car.mods && car.mods.turret && car.mods.launcher) {
-      car._modWeapon = (activeWeapon(car) === "turret") ? "launcher" : "turret";
-      if (CBZ.city && CBZ.city.note) CBZ.city.note("Weapon: " + (car._modWeapon === "turret" ? "roof turret" : "rocket launcher"), 1.0);
-      e.preventDefault();
-    }
   });
 
   addEventListener("mousedown", function (e) {
@@ -779,12 +636,8 @@
     if (g.mode !== "city" || g.state !== "playing") return;
     const car = liveCar();
     if (!car || CBZ.cityMenuOpen || (CBZ.player && CBZ.player.dead)) return;
-    const w = activeWeapon(car);
-    if (!w) return;
-    mouseDown = true;
-    if (w === "launcher") fireLauncherGated(car);   // single shot per click
+    if (car.mods && car.mods.launcher) fireLauncherGated(car);   // single shot per click
   });
-  addEventListener("mouseup", function (e) { if (e.button === 0) mouseDown = false; });
 
   function fireLauncherGated(car) {
     if ((car._modLaunchCD || 0) > 0) return;
@@ -827,27 +680,6 @@
 
   // ---- turret aim + auto-fire while held -------------------------------------
   const _carPosW = new THREE.Vector3();
-  function stepTurret(car, dt) {
-    const t = car._modFx && car._modFx.turret;
-    if (!t) return;
-    // yaw the turret toward camera-forward, in the car-group's LOCAL frame
-    const dir = cameraForward();
-    const worldYaw = Math.atan2(dir.x, dir.z);
-    const localYaw = worldYaw - (car.heading || 0);
-    // ease toward target
-    let cur = t.rotation.y;
-    let diff = localYaw - cur;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    t.rotation.y = cur + diff * Math.min(1, dt * 12);
-    // fire while held (turret weapon active)
-    car._modTurretCD = Math.max(0, (car._modTurretCD || 0) - dt);
-    if (mouseDown && activeWeapon(car) === "turret" && car._modTurretCD <= 0 && !CBZ.cityMenuOpen) {
-      car._modTurretCD = TUNE.turretCD;
-      fireTurret(car);
-    }
-  }
-
   // ============================================================
   // THE WEDGE — flip physics. Runs at order 37.7: AFTER the AI traffic loop
   // (37) and the solid collision resolve (37.6) have written this frame's car
@@ -1011,14 +843,12 @@
   // ============================================================
   CBZ.onUpdate(12.2, function (dt) {
     installEnterWrap();
-    stepTracers(dt);
     if (g.mode !== "city") { hideHud(); return; }
     if (g.state !== "playing") { hideHud(); return; }
     const car = liveCar();
     if (!car) { hideHud(); return; }
     // ensure attachments exist (MP puppet / after a visual swap)
-    if (car.mods && (!car._modFx || (car.mods.turret && !car._modFx.turret) ||
-        (car.mods.launcher && !car._modFx.launcher) || (car.mods.booster && !car._modFx.booster) ||
+    if (car.mods && (!car._modFx || (car.mods.launcher && !car._modFx.launcher) || (car.mods.booster && !car._modFx.booster) ||
         (car.mods.glow && !car._modFx.glow) ||
         !(car.group && car.group.userData && car.group.userData._modRoot))) {
       applyMods(car);
@@ -1033,7 +863,6 @@
     }
     car._modLaunchCD = Math.max(0, (car._modLaunchCD || 0) - dt);
     if (car.mods && car.mods.booster) stepBooster(car, dt);
-    if (car.mods && car.mods.turret) stepTurret(car, dt);
     // underglow breathes a little (shared material per colour — all glow cars
     // of that colour pulse together; one uniform write, no per-car cost)
     _glowT += dt;
@@ -1075,14 +904,8 @@
       const bars = Math.round(r * 10);
       parts.push("BOOST [" + "█".repeat(bars) + "-".repeat(10 - bars) + "] " + (r >= 1 ? "READY" : pct + "%"));
     }
-    const w = activeWeapon(car);
-    if (m.turret || m.launcher) {
-      let ws = "";
-      if (w === "turret") ws = "TURRET";
-      else if (w === "launcher") ws = "ROCKETS x" + ((m.launcher && m.launcher.ammo) | 0);
-      if (m.turret && m.launcher) ws += "   [R] swap";
-      parts.push(ws);
-    }
+    if (m.turret && CBZ.carGun) { const s = CBZ.carGun.hud(car); if (s) parts.push(s); }
+    if (m.launcher) parts.push("ROCKETS x" + (m.launcher.ammo | 0));
     const txt = parts.join("   |   ");
     if (txt !== _hudTxt) { el.innerHTML = txt; _hudTxt = txt; }
     if (el.style.display !== "block") el.style.display = "block";
@@ -1106,8 +929,6 @@
       put: (c) => cityApplyCarMod(c, "launcher"), piece: alone(buildLauncher), has: has("launcher"), off: (c) => without(c, "launcher"), back: again("launcher"), worth: () => PRICE.launcher * RESALE });
     SHOP.fits({ id: "perf", name: "motor", place: "front", at: "motor", sec: 26, kg: 40, rows: function (c) { if (c._parts && c._parts.motor) return []; const n = ((c.mods && c.mods.perf) | 0) + 1; return n <= 3 ? [{ label: "Motor, stage " + n, price: PRICE.perf[n], tier: n }] : []; },
       put: (c, t) => cityApplyCarMod(c, "perf", t), piece: crate });
-    SHOP.fits({ id: "turret", name: "roof gun", place: "side", at: "roof", low: true, sec: 22, kg: 120, rows: (c) => (has("turret")(c) ? [] : [{ label: "Roof gun", price: PRICE.turret }]),
-      put: (c) => cityApplyCarMod(c, "turret"), piece: alone(buildTurret), has: has("turret"), off: (c) => without(c, "turret"), back: again("turret"), worth: () => PRICE.turret * RESALE });
     SHOP.fits({ id: "booster", name: "rocket booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: (c) => (has("booster")(c) ? [] : [{ label: "Rocket booster", price: PRICE.booster }]), instead: () => ["bump:rear"],
       put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: () => PRICE.booster * RESALE });
     SHOP.fits({ id: "glow", name: "underglow", place: "side", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },

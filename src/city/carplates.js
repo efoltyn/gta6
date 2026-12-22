@@ -125,6 +125,7 @@
     if (typeof dc === "function" && !once.dc) {
       once.dc = 1;
       const f = function (car, amount, o) {
+        if (car && car.player && o && o.point && !o.byPlayer && CBZ.carUnderFire) CBZ.carUnderFire(car);
         const P = car && car.mods && car.mods.plates; if (!P || car.dead) return dc.apply(this, arguments);
         if (o && o.blast) { if (amount > 25) for (const id in P) { P[id].hp -= amount / 420; if (P[id].hp <= 0) shed(car, id, 3); } return dc.apply(this, arguments); }
         const id = o && o.point && !o.bite && !o.crash ? at(car, o.point) : null; if (!id) return dc.apply(this, arguments);
@@ -138,7 +139,8 @@
     if (typeof hp === "function" && !once.hp) {
       once.hp = 1;
       const f = function (dmg, x, z, why, head, by, soft, hit) {
-        const P = CBZ.player, car = P && P.driving && P._vehicle; if (!car || !car.mods || !car.mods.plates || x == null || z == null || soft || P.dead || !round(why, by, hit)) return hp.apply(this, arguments);
+        const P = CBZ.player, car = P && P.driving && P._vehicle; if (car && x != null && CBZ.carUnderFire && round(why, by, hit)) CBZ.carUnderFire(car);
+        if (!car || !car.mods || !car.mods.plates || x == null || z == null || soft || P.dead || !round(why, by, hit)) return hp.apply(this, arguments);
         if (Math.hypot(x - car.pos.x, z - car.pos.z) < 1.2) return hp.apply(this, arguments);
         const id = behind(car, x, z); if (!id) return hp.apply(this, arguments);
         const k = shot(car, id, dmg * 0.55, calOf(hit, by)); if (k <= 0) { if (CBZ.shake) CBZ.shake(0.05); return; }

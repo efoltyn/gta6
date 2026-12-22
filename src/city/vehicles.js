@@ -8450,7 +8450,9 @@
   const _rlP = { h: 0.5, t: 1.6, W: 1.9, H: 1.5 }, _rl = { a: 0, p: 0, y: 0, still: true, hit: 0 };
   function rollOf(car) {
     const b = CP.body(bodyKind(car)), d = vehicleDims(car);
-    _rlP.h = b.h; _rlP.t = Math.min(b.t, (d.width || 1.9) - 0.12); _rlP.W = d.width || 1.9; _rlP.H = d.height || 1.5;
+    // (what stands on its roof lifts its middle: a gun up there and it goes over sooner)
+    const up = CBZ.carGun ? CBZ.carGun.top(car) : 0, m0 = up > 0 ? carKg(car) - up : 0;
+    _rlP.h = up > 0 ? (b.h * m0 + ((d.height || 1.5) + 0.4) * up) / (m0 + up) : b.h; _rlP.t = Math.min(b.t, (d.width || 1.9) - 0.12); _rlP.W = d.width || 1.9; _rlP.H = d.height || 1.5;
     return _rlP;
   }
   // one step of a car with nobody's hands on it: _sl in and out (heading, velocity, yaw)
