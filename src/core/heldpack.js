@@ -236,9 +236,10 @@
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
   }
   // stands, and has not been in the picture yet, and is a good way off: opened when it is
-  function farOff(o, g) {
+  function farOff(o, g, cx, cz) {
     const s = g.boundingSphere, c = CBZ.camera; if (!s || !c || o.isInstancedMesh) return false;
-    const e = o.matrixWorld.elements, p = s.center, x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12] - c.position.x, z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14] - c.position.z;
+    if (cx === undefined) { cx = c.position.x; cz = c.position.z; }
+    const e = o.matrixWorld.elements, p = s.center, x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12] - cx, z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14] - cz;
     const r = 120 + s.radius; return x * x + z * z > r * r;
   }
   function walk(until) {
@@ -264,6 +265,36 @@
   // what waits in JS for its turn after an upload is never more than this
   const BACKLOG = 24 * 1048576;
   function settled(h) { h._cbzFresh = false; freshB = Math.max(0, freshB - (h._cbzOn ? h._cbzOn.size : 0)); if (!fresh.length) freshB = 0; }
+  // one array, whole, now
+  function now(h, key, st) {
+    if (h._cbzZ || h._cbzNoPack || h._cbzFresh || h._cbzAsk || (h._cbzPkIndex && !h._cbzHeld)) return;
+    if (!h._cbzGO && !h._cbzHeld) { const d = Object.getOwnPropertyDescriptor(h, key), a = d && !d.get ? d.value : null; if (!a || a.byteLength < MIN || !hang(h, key)) return; }
+    if (!h._cbzArr || h._cbzArr.byteLength < MIN) return;
+    const J = begin(h, st); while (!step(J)); finish(J);
+  }
+  /* THE WHOLE WORLD, ONCE, WHEN IT STANDS AND NOBODY HAS SEEN IT (city/mode.js settle).
+     The build leaves 150 MB of arrays; what is drawn opens as it is sent to the card and
+     is packed again in the same breath (asItWas), so they are never all open again. It
+     may stop (config.js CBZ.steps). `ahead`: behind the menu, there is time for all of it;
+     else what stands within 120 m of the start is left, the first frames want it at once. */
+  const all = CBZ.steps ? CBZ.steps(function* (root, ahead) {
+    if (!on()) return 0;
+    const tired = CBZ.pacer(), st = [], C = CBZ.slice, J = CBZ.streamJobs, at = ahead || !C ? null : C;
+    for (const c of root.children) st.push(c, false);               // (the root itself is out of sight until the first frame: that says nothing)
+    if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) st.push(it.o, true);
+    while (st.length) {
+      const away = st.pop(), o = st.pop(), g = o.geometry, dark = away || o.visible === false;
+      if (g && g.attributes && !(o.userData && o.userData.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
+        const A = g.attributes;
+        for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) now(a._cbzQ, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
+        if (g.index && plain(g.index)) now(g.index, "array", 1);
+        if (o.isInstancedMesh && (dark || !at)) { if (o.instanceMatrix && plain(o.instanceMatrix)) now(o.instanceMatrix, "array", 16); if (o.instanceColor && plain(o.instanceColor)) now(o.instanceColor, "array", o.instanceColor.itemSize); }
+      }
+      if (tired()) { yield; tired(true); }
+      const ch = o.children; for (let i = 0; i < ch.length; i++) st.push(ch[i], dark);
+    }
+    return true;
+  }) : null;
   function work(until) {
     do {
       if (!job) {
@@ -346,5 +377,5 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, asItWas: asItWas, frame: frame, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576 }; }, strays: strays };
+  CBZ.held = { stats: S, open: open, after: after, asItWas: asItWas, frame: frame, all: all, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576 }; }, strays: strays };
 })();

@@ -1302,7 +1302,9 @@
     }
     return false;
   }
-  CBZ.quantizeStaticAttrs = function (root) {
+  /* (these two may stop, config.js CBZ.steps: between the root's own parts, and between
+     two shapes. They were 100 ms in one go behind the menu.) */
+  CBZ.quantizeStaticAttrs = CBZ.steps(function* (root) {
     if (!root || !CBZ.isMobileDevice || (CFG && CFG.PHONE_QUANTIZE_STATIC === false) || !window.THREE) return 0;
     const T = window.THREE;
     const phone = CBZ.deviceClass === "phone";
@@ -1337,9 +1339,12 @@
       const ch = o.children;
       if (ch) for (let i = 0; i < ch.length; i++) walk(ch[i], dyn);
     }
-    walk(root, false);
+    const tired = CBZ.pacer();
+    if (root.isMesh || !root.children) walk(root, false);
+    else { const u = root.userData || {}, dyn = !!u.dynamic || !!u.mover || !!u.carveable; for (const c of root.children.slice()) { walk(c, dyn); if (tired()) { yield; tired(true); } } }
     let savedBytes = 0, attrsChanged = 0;
     for (let i = 0; i < cands.length; i++) {
+      if (tired()) { yield; tired(true); }
       const g = cands[i];
       g._cbzQuantized = true;
       let geoTouched = false;
@@ -1396,7 +1401,7 @@
       QSTATS.savedMB = +((QSTATS.savedMB || 0) + savedBytes / 1048576).toFixed(2);
     }
     return attrsChanged;
-  };
+  });
   /* STILL THERE FOR A BULLET. three's hit test reads the normals and the texture
      places of the face it strikes, and those are what the phone gives away: a
      ray at the annex's streets, its bridge or the quay walk threw, and whoever
@@ -1415,10 +1420,11 @@
     this.geometry = b;
     try { T.Mesh.prototype.raycast.call(this, ray, hits); } finally { this.geometry = g; }
   }
-  CBZ.freeStaticArrays = function (root, opts) {
+  CBZ.freeStaticArrays = CBZ.steps(function* (root, opts) {
     if (!root || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
     const allMerged = !!(opts && opts.merged);
-    if (!allMerged && CBZ.isMobileDevice) CBZ.quantizeStaticAttrs(root);
+    if (!allMerged && CBZ.isMobileDevice) yield* CBZ.stepped(CBZ.quantizeStaticAttrs, null, [root]);
+    const tired = CBZ.pacer();
     const phoneGO = !allMerged && CBZ.isMobileDevice && CFG.CITY_STREAM === true &&
       CFG.PHONE_FREE_ALL_STATIC !== false && typeof CBZ.gpuOnlyAttrs === "function";
     const phone = CBZ.deviceClass === "phone";
@@ -1488,19 +1494,21 @@
       const ch = o.children;
       if (ch) for (let i = 0; i < ch.length; i++) visit(ch[i], subDyn, mv);
     }
-    visit(root, false, false);
+    if (root.isMesh || !root.children) visit(root, false, false);
+    else { const u = root.userData || {}; for (const c of root.children.slice()) { visit(c, !!u.dynamic, !!u.mover); if (tired()) { yield; tired(true); } } }
     const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold|fire-escape|airfield-dressing|jet-bridge)/;
     const _noopRaycast = function () {};
     let losSet = null, colRefSet = null; const isRef = CBZ.colliderRefHas;      // (physics.js: whose box is it)
     if (cands && cands.length) {
       const L = CBZ.losBlockers || [], C = CBZ.colliders || [];
       if (L.length) { losSet = new Set(); for (let i = 0; i < L.length; i++) if (L[i]) losSet.add(L[i]); }
+      if (tired()) { yield; tired(true); }
       if (C.length && !isRef) { colRefSet = new Set(); for (let i = 0; i < C.length; i++) if (C[i] && C[i].ref) colRefSet.add(C[i].ref); }
       for (let i = 0; i < cands.length; i++) {
+        if (tired()) { yield; tired(true); }
         const o = cands[i], g = o.geometry;
         if (geoRefs && geoRefs.get(g) !== 1) continue;
-        if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) {}
-        if (!g.boundingSphere) try { g.computeBoundingSphere(); } catch (e) {}
+        if (!g.boundingBox || !g.boundingSphere) try { if (CBZ.geoBounds) CBZ.geoBounds(g); else { g.computeBoundingBox(); g.computeBoundingSphere(); } } catch (e) {}
         const u = o.userData || {}, pu = (o.parent && o.parent.userData) || {};
         let isDecor = false;
         for (let a = o, depth = 0; a && depth < 4; a = a.parent, depth++) {
@@ -1516,13 +1524,14 @@
     }
     if (sharedCands && sharedCands.length) {
       for (let i = 0; i < sharedCands.length; i++) {
+        if (tired()) { yield; tired(true); }
         const g = sharedCands[i];
         g._cbzGOSharedDone = true;
         n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
       }
     }
     return n;
-  };
+  });
 
   /* ---- the pruned downtown/world content (core/slice.js slicePrune) ------
      In a streamed boot the prune PARKS what stands outside the keep circle:

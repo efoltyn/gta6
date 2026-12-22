@@ -129,7 +129,8 @@
      batch.js THE FAR INTERIOR, which hands the same record to the merge
      first). Only the tops' subtrees are walked and only the objects in
      `only` are candidates; their pools join the root's pool container. */
-  CBZ.instanceStaticUnder = function (root, late) {
+  // (it may stop between two of the root's own parts, and between two pools: config.js CBZ.steps)
+  CBZ.instanceStaticUnder = CBZ.steps(function* (root, late) {
     if (!CBZ.CONFIG || !CBZ.CONFIG.LOCAL_INSTANCING) return null;
     if (!root) return null;
     if (!root.userData) root.userData = {};
@@ -177,7 +178,8 @@
       const kids = o.children ? o.children.slice() : [];
       for (let i = 0; i < kids.length; i++) walk(kids[i]);
     }
-    for (const c of (late ? late.tops : root.children.slice())) walk(c);
+    const tired = CBZ.pacer();
+    for (const c of (late ? late.tops : root.children.slice())) { walk(c); if (tired()) { yield; tired(true); } }
 
     // All pools live under ONE container child of the root. core/farcull sweeps
     // root.children and would fight our per-pool visibility if the pools were
@@ -203,8 +205,9 @@
 
     let poolCount = 0, collapsed = 0;
     const _c = new THREE.Vector3(), _s = new THREE.Vector3();
-    buckets.forEach(function (b) {
-      if (b.items.length < MIN_POOL()) return;
+    for (const b of buckets.values()) {
+      if (tired()) { yield; tired(true); }
+      if (b.items.length < MIN_POOL()) continue;
       const im = new THREE.InstancedMesh(b.geo, b.mat, b.items.length);
       im.name = "local-inst";
       im.userData._localInst = true;
@@ -253,13 +256,13 @@
       if (!poolRoot) { poolRoot = new THREE.Group(); poolRoot.name = "local-inst-pools-late"; root.add(poolRoot); }
       poolRoot.add(im);
       poolCount++;
-    });
+    }
 
     armPoolCull();
 
     CBZ.localInstStats = { pools: poolCount, collapsed: collapsed, buckets: buckets.size };
     return CBZ.localInstStats;
-  };
+  });
 
   /* Per-frame frustum cull for the pools — replicates the exact per-object
      culling the original individual props got (which is why disabling it
