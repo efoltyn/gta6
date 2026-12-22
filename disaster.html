@@ -454,12 +454,12 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=perf1222h+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
+<script src="src/config.js?v=perf1222i+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=sweep1222h+mem1220c+mem1220f+shell1222+keep1222"></script>
-<script src="src/core/drawcheck.js?v=pf0930a"></script>
-<script src="src/core/bakecache.js?v=beach1020-ph7b-ph8-pop1+airhz1220"></script>
+<script src="src/core/drawcheck.js?v=perf1222i"></script>
+<script src="src/core/bakecache.js?v=perf1222i+airhz1220"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
 <script src="src/core/slice.js?v=perf1222g+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
@@ -468,7 +468,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=perf1222h+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
+<script src="src/core/citystream.js?v=perf1222i+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -625,8 +625,8 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=perf1222h"></script>
-  <script src="src/entities/headwear.js?v=r28d"></script>
+  <script src="src/entities/character.js?v=perf1222i"></script>
+  <script src="src/entities/headwear.js?v=perf1222i"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -878,7 +878,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/camera.js?v=fight1222a+ceil1210+duck1210+fa1221"></script>
-<script src="src/systems/physics.js?v=r29a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
+<script src="src/systems/physics.js?v=perf1222i+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -972,7 +972,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=slice0929b"></script>
-<script src="src/systems/state.js?v=perf1222h"></script>
+<script src="src/systems/state.js?v=perf1222i"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1180,7 +1180,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=diet1222b+house1122"></script>
+<script src="src/city/facade_openings.js?v=perf1222i+house1122"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
@@ -1244,7 +1244,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
-<script src="src/city/worldmap.js?v=plan1122-ph2+city1213&frontier1220"></script>
+<script src="src/city/worldmap.js?v=perf1222i+city1213&frontier1220"></script>
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
@@ -2074,7 +2074,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=big1222c+corpse1213b+fix1214+mem1220e+mem1220l"></script>
+<script src="src/systems/gore.js?v=perf1222i+corpse1213b+fix1214+mem1220e+mem1220l"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
@@ -2669,18 +2669,18 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=nodash1+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=diet1222e+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222"></script>
+<script src="src/core/batch.js?v=perf1222i+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222q"></script>
-<script src="src/core/loop.js?v=perf1222h+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=fh1&frontier1220+front1221+mtn1221+fc1221"></script>
-<script src="src/frontier/land.js?v=ft1331"></script>
-<script src="src/frontier/trees.js?v=ft1331"></script>
-<script src="src/frontier/towns.js?v=in1223"></script>
+<script src="src/core/loop.js?v=perf1222i+hd1220+mem1220i+mem1220j"></script>
+<script src="src/frontier/world.js?v=perf1222i&frontier1220+front1221+mtn1221+fc1221"></script>
+<script src="src/frontier/land.js?v=perf1222i"></script>
+<script src="src/frontier/trees.js?v=perf1222i"></script>
+<script src="src/frontier/towns.js?v=perf1222i"></script>
 <script src="src/frontier/town_walks.js?v=fw1"></script>
 <script src="src/frontier/locals.js?v=fw11"></script>
 <script src="src/frontier/first_hour.js?v=fw12"></script>
@@ -2699,7 +2699,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5"></script>
 <script src="src/frontier/vane_light.js?v=r28d"></script>
 <script src="src/frontier/vane_will.js?v=fh2"></script>
-<script src="src/frontier/places.js?v=fh1&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/places.js?v=perf1222i&frontier1220+fa1221+fc1221"></script>
 <script src="src/frontier/street.js?v=fh2"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
 <script src="src/frontier/hulks.js?v=dark1222a"></script>
@@ -2721,7 +2721,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/marshal.js?v=fw12"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->
 <script src="src/city/nightgoods.js?v=nw1223"></script>
-<script src="src/frontier/life.js?v=fh1&frontier1220+front1221+fc1221"></script>
+<script src="src/frontier/life.js?v=perf1222i&frontier1220+front1221+fc1221"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>
