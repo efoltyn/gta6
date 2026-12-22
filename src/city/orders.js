@@ -859,6 +859,9 @@
   }
   function lineOfFire(a, o, t, dt) {
     if (!a.armed) return true;
+    // THE ONE RULE is at the trigger (city/peds.js cityInLane, for every shooter):
+    // where it is loaded this one is silent, and can be deleted
+    if (CBZ.cityInLane) return true;
     if ((o.lineT = (o.lineT || 0) - (dt || 0)) <= 0) { o.lineT = 0.15; o.way = inTheWay(a, t); }
     if (!o.way) { o.held = 0; return true; }
     a.attackCD = Math.max(a.attackCD || 0, 0.25);
