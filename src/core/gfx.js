@@ -538,6 +538,7 @@
   // more of the near light through the first black beat, and a little more of it
   const NEAR_START = CBZ.isMobileDevice ? 0.22 : 0.10, NEAR_GAIN = CBZ.isMobileDevice ? 1.25 : 1.1;
   const NEAR_COOL = [0.27, 0.31, 0.37], ROOM_WARM = [0.78, 0.68, 0.54];
+  const ROOM_LIT = [1.50, 1.34, 1.10];                // under a building's ceiling lights, everywhere in it (core/renderer.js cbzRoom)
   let boom = 0, heldNeed = 0, heldRoom = 0;
   function cityEye(dt, pl) {
     const N = pl.night, room = pl.room;
@@ -567,6 +568,7 @@
     const lift = heldNeed + heldRoom > 0.002;
     EYE.r0 = lift ? boom + NEAR_IN + 4 * room : 0;
     EYE.r1 = lift ? boom + NEAR_OUT + 4 * room : 0;
+    EYE.box = heldRoom > 0.02 ? pl.box : null;
     EYE.cut = N;
     EYE.rod = 0.75 * D * (1 - 0.5 * pl.town);
     EYE.black = N * (0.35 + 0.45 * D);
@@ -618,8 +620,9 @@
     // ---- the city's night and the eye in it (cityEye, above) ------------
     const cityOn = !!(g && g.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false && rig && rig.place);
     if (cityOn) cityEye(dt, rig.place);
-    else { EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
+    else { EYE.box = null; EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
     if (CBZ.setNightEye) CBZ.setNightEye(EYE.r, EYE.g, EYE.b, EYE.r0, EYE.r1, EYE.cut, EYE.rod, EYE.rough, EYE.back);
+    if (CBZ.setRoomLight) CBZ.setRoomLight(EYE.box, ROOM_LIT[0] * heldRoom, ROOM_LIT[1] * heldRoom, ROOM_LIT[2] * heldRoom);
     if (CBZ.setBlackLevel) CBZ.setBlackLevel(Math.max(+CBZ.skyCut || 0, EYE.black));
 
     // ---- eye adaptation. Slow, bounded, and purely presentational.

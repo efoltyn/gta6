@@ -175,9 +175,18 @@ console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a tow
   C.camClearDist = undefined; const A = C.city.arena, was = A.annex; A.annex = { lots: [{ cx: D.x, cz: D.z, building: { w: 20, d: 20, h: 9, oy: 0 } }] }; N.settle(3);
   ok(C.lightAt(D.x, D.z, 0) > 0.85, "a building that went up after the first question is found (it was one picture, taken once)"); A.annex = was; N.settle(3); ok(C.lightAt(D.x, D.z, 0) < 0.1, "...and forgotten when it is gone");
   // a terminal 160 m long on a field that lies crooked: its plan is its own record (city/airport_kit.js)
-  const yaw = 0.5, c = Math.cos(yaw), s = Math.sin(yaw), ap = { toWorld: (lx, lz) => ({ x: D.x + lx * c + lz * s, z: D.z - lx * s + lz * c }), toLocal: (wx, wz) => { const dx = wx - D.x, dz = wz - D.z; return { lx: dx * c - dz * s, lz: dx * s + dz * c }; }, terminal: { plan: { x0: -80, x1: 80, z0: -15, z1: 15 }, eave: 11 } };
+  const yaw = 0.5, c = Math.cos(yaw), s = Math.sin(yaw), ap = { yaw, toWorld: (lx, lz) => ({ x: D.x + lx * c + lz * s, z: D.z - lx * s + lz * c }), toLocal: (wx, wz) => { const dx = wx - D.x, dz = wz - D.z; return { lx: dx * c - dz * s, lz: dx * s + dz * c }; }, terminal: { plan: { x0: -80, x1: 80, z0: -15, z1: 15 }, eave: 11 } };
   C.airports = [ap]; N.settle(3); const hall = ap.toWorld(70, 0), apron = ap.toWorld(70, 24);
-  ok(C.lightAt(hall.x, hall.z, 4.6) > 0.85 && C.lightAt(apron.x, apron.z, 0) < 0.1, "a terminal's gate hall, 70 m from its middle, is lit; the apron beside it is not"); C.airports = [];
+  ok(C.lightAt(hall.x, hall.z, 4.6) > 0.85 && C.lightAt(apron.x, apron.z, 0) < 0.1, "a terminal's gate hall, 70 m from its middle, is lit; the apron beside it is not");
+  { // and it LOOKS lit, whoever built it: plain walls, plain ceiling, no light of their own
+    N.stand(hall); C.player.pos.y = 4.6; N.settle(3); const P3 = (lx, y, lz) => { const q = ap.toWorld(lx, lz); return { x: q.x, y, z: q.z }; }, L3 = (a, f, d, w) => N.surface(a, f, d, w);
+    const floor = L3(ALB.wall, "up", 6, P3(66, 4.6, 0)), roof = L3(ALB.wall, "down", 12, P3(60, 10.5, 0)), end = L3(ALB.wall, "z", 140, P3(-75, 6, 0)), far = L3(ALB.shirt, "z", 60, P3(10, 5.8, 0)), face = L3(ALB.skin, "z", 5, P3(66, 6, 2)), out = L3(ALB.wall, "z", 30, P3(66, 5, -30));
+    console.log("    the gate hall, plain materials: floor " + floor + "   ceiling " + roof + "   the far end, 140 m " + end + "   a man 60 m off " + far + "   a face 5 m off " + face + "   a wall outside the glass " + out);
+    ok([floor, roof, end].every((q) => lumOf(q) > 95) && lumOf(far) > 45 && lumOf(face) > 85, "floor, ceiling and far wall of it are lit by its lamps, and so is a man at the other end");
+    ok(lumOf(out) < 25, "the apron through the glass is still the night");
+    console.log("    a fitted wall, by its own light " + N.screen(ALB.wall.map((q) => q * 0.54)) + ", a plain one in the same room " + L3(ALB.wall, "z", 9, P3(62, 6, 0)));
+    C.player.pos.y = 0; N.stand(D); N.settle(3);
+  } C.airports = [];
   // a motel (city/motel.js M.bays, M.office.room): no building size, no solid ceiling, and in Frontier not standing until you come near
   const B = { motel: true, motelOf: null }; A.annex = { lots: [{ cx: D.x, cz: D.z, w: 40, d: 40, building: B }] }; N.settle(3); const before = C.lightAt(D.x + 8.5, D.z + 1.5, 0.2);
   B.motelOf = { gy: 0, bays: [{ x: D.x + 5, z: D.z, gy: 0.2, nx: 1, nz: 0 }], office: { room: { a: { x: D.x - 4, z: D.z - 6 }, b: { x: D.x - 12, z: D.z - 12 } } } }; N.settle(1);
