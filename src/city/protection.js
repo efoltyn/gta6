@@ -3241,6 +3241,94 @@
   });
 
   // ------------------------------------------------------------
+  //  CHALLENGED: OFFICERS COME FOR THE MAN THEY GUARD.
+  /* city/orders.js's people shout at somebody who has guards, and ask, once, at
+     that moment, what the guards do about it (and once more ten seconds on, when
+     the answer was to stand between):
+       null     nobody guards him here
+       "aside"  they step back from him and let it happen
+       "stand"  they step between, hands empty, and say so
+       "fight"  they draw
+     WHO THEY ARE decides it. The state's own men do not draw on the state: an
+     order is an order, and they step back at once (unless it is no arrest but
+     a gang come to kill him). Paid men weigh what they are paid for against how
+     many have come: a loyal crew stands in the way of an arrest and fights a
+     killing, a crew that is owed wages or does not like him looks at its shoes.
+     A gang's people stand by their boss while they are not badly outnumbered.
+     Never a dice roll at the moment: a man's nerve is his own (his name, his
+     temper), so the same crew answers the same way twice. */
+  const CHAL = [];                    // {ped, men, by, mode, t}: whoever stands between, or has stepped back
+  const CHAL_SAY = {
+    aside: { state: ["They have a warrant, sir. Step out.", "It's signed. We can't help you with this."], paid: ["This isn't what we're paid for.", "Not our fight. Sorry."], gang: ["There's too many of them, boss."] },
+    stand: { paid: ["That's close enough. Show us the paper.", "Nobody touches him until I've read that."], gang: ["You're not taking him anywhere.", "Turn round and walk away."] },
+    fight: { state: ["Gun! Get him down!"], paid: ["Get back! Get back!"], gang: ["Light them up!"] },
+  };
+  function guardsAround(ped) {
+    const out = [], P = ped.pos, near = function (q) { return q && !q.dead && !(q.ko > 0) && q !== ped && q.pos && !q.restraint && (q._subornT || 0) <= 0 && hyp(q.pos.x, q.pos.z, P.x, P.z) < 26 && Math.abs((q.pos.y || 0) - (P.y || 0)) < 4; };
+    const D = state().details; let det = null, kind = "paid";
+    for (const id in D) { const d = D[id]; if (d.principal && d.principal.kind === "sid" && ped._sid && d.principal.ref === ped._sid) { det = d; break; } }
+    if (det) { for (let i = 0; i < det.memberPedRefs.length; i++) if (near(det.memberPedRefs[i])) out.push(det.memberPedRefs[i]); if (det.fundingSource === "treasury" || det.legalStatus === "state") kind = "state"; }
+    if (!out.length && CBZ.powerGuardsOf) { try { const G = CBZ.powerGuardsOf(ped) || []; for (let i = 0; i < G.length; i++) if (near(G[i])) out.push(G[i]); if (out.length && out.every(function (q) { return q.kind === "cop" || q._powerCop || q.organization === "state"; })) kind = "state"; } catch (e) {} }
+    if (!out.length && ped.gang != null) {
+      const gs = CBZ.cityGangs || []; let boss = false;
+      for (let i = 0; i < gs.length; i++) if (gs[i] && gs[i].boss === ped) boss = true;
+      if (boss) { kind = "gang"; const L = CBZ.cityPeds || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].gang === ped.gang && near(L[i])) out.push(L[i]); }
+    }
+    return { men: out, kind: kind, det: det };
+  }
+  function nerve(q) { let h = 7; const n = String(q.name || q.id || ""); for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) & 0xffff; return 0.25 + (h / 65535) * 0.45 + (q.aggr || 0) * 0.3; }
+  function challenged(ped, o) {
+    if (!ped || ped.dead || !ped.pos) return null;
+    o = o || {};
+    const G = guardsAround(ped), men = G.men;
+    if (!men.length) return null;
+    const by = (o.by || []).filter(function (q) { return q && !q.dead && q.pos; }), kill = o.verb === "kill", gang = /^gang/.test(String(o.inst || ""));
+    let how;
+    if (G.kind === "state") how = gang ? "fight" : "aside";
+    else {
+      let heart = 0; for (let i = 0; i < men.length; i++) heart += nerve(men[i]); heart /= men.length;
+      const d = G.det;
+      if (d && d.fundingSource === "wallet") heart -= 0.15;                      // hired by the day
+      let loy = 0; for (let i = 0; i < men.length; i++) loy += men[i].organizationLoyalty != null ? men[i].organizationLoyalty : 60;
+      heart += (loy / men.length - 60) / 160;                                    // what they think of him, and of what he pays
+      if ((o.public | 0) >= 8) heart -= 0.08;                                    // a street full of people with telephones
+      const odds = men.length / Math.max(1, by.length) * (o.inst === "army" ? 0.5 : 1), g0 = G.kind === "gang";
+      const fights = heart + Math.min(0.5, (odds - 1) * 0.35) + (kill ? 0.3 : 0) + (g0 ? 0.15 : 0) + (gang && !g0 ? 0.2 : 0);
+      if (fights > (kill ? 0.72 : 1.35)) how = "fight";                    // (to draw on officers with a warrant takes a great deal more than to defend a life)
+      else if (kill || gang) how = "aside";                                      // nobody stands with empty hands before a man who has come to shoot
+      else how = heart + (g0 ? 0.1 : 0) > 0.42 && odds > 0.3 && !o.again ? "stand" : "aside";
+    }
+    for (let i = CHAL.length - 1; i >= 0; i--) if (CHAL[i].ped === ped) CHAL.splice(i, 1);
+    let lead = men[0]; for (let i = 1; i < men.length; i++) if (hyp(men[i].pos.x, men[i].pos.z, ped.pos.x, ped.pos.z) < hyp(lead.pos.x, lead.pos.z, ped.pos.x, ped.pos.z)) lead = men[i];
+    const L = CHAL_SAY[how][G.kind] || CHAL_SAY[how].paid; if (L) say(lead, L[Math.floor(nerve(lead) * 97) % L.length], how === "aside" ? "#d8e6ff" : "#ffd6b0");
+    if (how === "fight") {
+      for (let i = 0; i < men.length; i++) {
+        const q = men[i]; let t = null, td = 1e9; for (let k = 0; k < by.length; k++) { const e = hyp(by[k].pos.x, by[k].pos.z, q.pos.x, q.pos.z); if (e < td) { td = e; t = by[k]; } }
+        if (!t) continue;
+        release(q); q.rage = t; q.state = "fight"; q.path = null; q.pause = 0; q.fear = 0; q.alarmed = Math.max(q.alarmed || 0, 8); if (q.armed && q.ammo != null && q.ammo < 8) q.ammo = 40;
+      }
+    } else CHAL.push({ ped: ped, men: men.slice(0, 6), by: by, mode: how, t: how === "stand" ? 11 : 25 });
+    return how;
+  }
+  // after everybody who walks these men has had his say this frame
+  function tickChallenged(dt) {
+    for (let i = CHAL.length - 1; i >= 0; i--) {
+      const c = CHAL[i]; c.t -= dt;
+      if (c.t <= 0 || !c.ped || c.ped.dead || !c.ped.pos) { CHAL.splice(i, 1); continue; }
+      let ox = 0, oz = 0, n = 0; for (let k = 0; k < c.by.length; k++) { const b = c.by[k]; if (b && !b.dead && b.pos) { ox += b.pos.x; oz += b.pos.z; n++; } }
+      if (!n) { CHAL.splice(i, 1); continue; }
+      ox = ox / n - c.ped.pos.x; oz = oz / n - c.ped.pos.z; const l = Math.hypot(ox, oz) || 1; ox /= l; oz /= l;
+      for (let k = 0; k < c.men.length; k++) {
+        const q = c.men[k]; if (!q || q.dead || q.ko > 0 || q.restraint || q.rage || q.state === "fight") continue;
+        const side = (k - (c.men.length - 1) / 2) * 0.95, d = c.mode === "stand" ? 1.5 : -4.2;
+        order(q, c.ped.pos.x + ox * d + oz * side, c.ped.pos.z + oz * d - ox * side, 2.4, Math.atan2(ox, oz), true, 0, 0, 0.3);
+        q.state = "walk"; q.staffPost = null;
+      }
+    }
+  }
+  CBZ.onUpdate(42.4, function (dt) { if (CHAL.length && CBZ.game && CBZ.game.mode === "city") tickChallenged(dt || 0.016); });
+
+  // ------------------------------------------------------------
   //  THE SEAM — detail(personId), alarm(x, z, reason), posture(personId)
   // ------------------------------------------------------------
   function resolveKey(personId) {
@@ -3462,6 +3550,7 @@
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
     giveGround: giveGround,
+    challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {
       const S = state();

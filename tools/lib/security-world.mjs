@@ -238,7 +238,7 @@ export function makeWorld(o) {
   const PZ = CBZ.presidency;
   Object.assign(PZ, { seat: () => (seat.on ? { id: "republic", kind: "country", rec: {} } : null), current: () => (seat.on ? { kind: "player", seatId: "republic", sid: "player", ped: null, name: "You" } : seat.npc ? { kind: "npc", ped: seat.npc, seatId: "republic", sid: "x1", name: seat.npc.name } : { kind: "vacant" }), site: () => site, lockdown: () => ({ active: seat.lock }), emit(k, p) { (seat.bus[k] || []).forEach((f) => f(p)); }, on(k, f) { (seat.bus[k] = seat.bus[k] || []).push(f); }, onAssassinated() {}, serves: () => null });
   // the office and the staff keep no people of their own in this check
-  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 42.5, 99.97];
+  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 42.4, 42.5, 99.97];
   for (let i = upd.length - 1; i >= 0; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1);
   const onUpd0 = (o0, fn) => upd.push({ o: o0, fn, i: upd.length });
   // of the office file only the walk through the house (its walkers) runs
