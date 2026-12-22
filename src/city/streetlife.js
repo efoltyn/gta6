@@ -715,7 +715,7 @@
 
   // ---- the hour on every pavement
   function refreshDensity(site, h) {
-    const mul = CFG.STREET_DENSITY > 0 ? +CFG.STREET_DENSITY : 1;
+    const mul = (CFG.STREET_DENSITY > 0 ? +CFG.STREET_DENSITY : 1) * (SHELTER ? 0.02 : 1);
     for (let e = 0; e < site.nE; e++) {
       if (site.ek[e] !== 0) { site.edens[e] = 0; continue; }
       const g = site.rings[site.ering[e]];
@@ -987,6 +987,8 @@
     return hidden(S.x[r], S.z[r]);
   }
 
+  function awayFromYou(r) { const c = CBZ.camera && CBZ.camera.position; return c ? Math.hypot(S.x[r] - c.x, S.z[r] - c.z) : 999; }
+
   // what kind of group, at this pavement at this hour
   function rollGroup(mix, h) {
     const u = rnd();
@@ -1197,12 +1199,48 @@
   }
 
   // ================================================================ goals and routes
+  /* THE SIREN (city/warhome.js). Everybody off the street: each group drops what it is
+     doing and runs for the nearest door it can reach, goes in at it (seen from twenty
+     metres off and more a man who steps into a doorway is inside), and nobody new comes
+     out until it is over; then the street fills again the way it does in the morning,
+     out of the doors. */
+  let SHELTER = false;
+  function nearDoor(site, x, z) {
+    let best = null, bd = 130 * 130;
+    for (const s of site.spots) { if (s.type !== "door" || s.lot && s.lot.demolished) continue; const d = (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  function toDoor(g) {
+    const site = SITES[gSite[g]], s = site && nearDoor(site, gX[g], gZ[g]); if (!s) return false;
+    gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0;
+    // the door is behind him: he turns round (a walking group keeps its way, and ran right round the block to a door five metres back)
+    const e = gE[g];
+    if (gMode[g] === MODE.WALK && e >= 0 && site.ek[e] === 0) {
+      const u = gDir[g] > 0 ? gS[g] : site.elen[e] - gS[g], a = site.ea[e], b = site.eb[e];
+      const want = s.e === e ? (s.u >= u ? 1 : -1) : Math.hypot(site.nx[b] - s.x, site.nz[b] - s.z) < Math.hypot(site.nx[a] - s.x, site.nz[a] - s.z) ? 1 : -1;
+      if (want !== gDir[g]) { gDir[g] = want; gS[g] = site.elen[e] - gS[g]; anchorOnEdge(g); }
+    }
+    return true;
+  }
+  function shelter(on) {
+    on = !!on; if (on === SHELTER) return; SHELTER = on; densT = 99;
+    for (let g = 0; g < gHi; g++) {
+      if (!gUsed[g]) continue;
+      if (!on) { gSpd[g] = Math.min(gSpd[g], 1.45); continue; }
+      unwait(g);
+      if (gMode[g] !== MODE.WALK && gMode[g] !== MODE.CROSS && gMode[g] !== MODE.DOOR_IN && !rejoin(g)) continue;
+      // each in his own time: a mother with a child is slower than two students
+      gSpd[g] = (hasKid(g) ? 2.5 : 3.3) + 0.7 * ((gSer[g] * 37 % 11) / 11);
+      if (gMode[g] === MODE.WALK) pickGoal(g);
+    }
+  }
   function pickGoal(g) {
     const site = SITES[gSite[g]];
     if (gSpot[g] >= 0 && gMode[g] !== MODE.DOOR_OUT) {
       const old = site.spots[gSpot[g]]; if (old) old.occ = Math.max(0, old.occ - 1);
       gSpot[g] = -1;
     }
+    if (SHELTER && gMode[g] !== MODE.DOOR_OUT && toDoor(g)) return;
     // somewhere busy: an active pavement drawn by its people (so the crowd
     // concentrates where the field says it should)
     for (let t = 0; t < 6; t++) {
@@ -1719,7 +1757,7 @@
         // each one goes in at the door: off the world when nobody sees the
         // doorway, else he stands at it (finishing his cigarette) until then
         // (a smoking break is one to three people at one door: a cheap check)
-        for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < 0.4 && outOfSight(r)) removeRow(r);
+        for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < (SHELTER ? 1.1 : 0.4) && (outOfSight(r) || SHELTER && awayFromYou(r) > 18)) removeRow(r);
         if (!gUsed[g]) return;
       } else {
         gX[g] = sp.x + (fx - sp.x) * t; gZ[g] = sp.z + (fz - sp.z) * t; gTX[g] = -px; gTZ[g] = -pz;
@@ -2493,6 +2531,7 @@
     sites: function () { return SITES.filter(Boolean).map(function (s) { return { key: s.key, rings: s.rings.length, edges: s.nE, crossings: s.crossings, spots: s.spots.length, obstacles: s.obsU ? s.obsU.length : 0 }; }); },
     // a scare on the street (a gunshot, a scene): the pavement runs, not the rallies
     retire: retire,
+    shelter: shelter, sheltering: function () { return SHELTER; },
     panic: function (x, z, r, secs) { const G = GS; if (!G || G.gone) return 0; return ST.panic(x, z, r || 30, { only: G, secs: secs || 8 }); },
     MODE: MODE, _step: frame,
   };

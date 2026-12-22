@@ -79,11 +79,11 @@
     const P = you(), pad = CBZ.cityHelipads().slice().sort(function (a, b) { return d2(a, P) - d2(b, P); })[0], own = (CBZ.cityMilitaryVehicles || []).find(function (r) { return r && r.kind === "heli" && !r.destroyed && !r.taken && !r._ferry && r.pos && d2(r.pos, pad) < (pad.r || 10) + 4; });
     if (own) {
       V = { phase: "stand", t: T, war: gt.war, rec: own, lent: { owned: own.owned, hot: own.hot, reboard: own.reboard }, pad: { x: own.pos.x, z: own.pos.z }, lz: null, pilot: null, man: null, told: 0, said: null };
-      own.owned = true; own.hot = false; own.reboard = true;
+      own.owned = true; own.hot = false; own.reboard = true; own._crewFlies = true;
       return { ok: true, line: "She's standing on the pad, sir. Get in, and they take you behind our line." };
     }
     const v = { phase: "call", t: T, war: gt.war, rec: null, pad: null, lz: null, pilot: null, man: null, told: 0, said: null };
-    const r = CBZ.cityAssistant.sendHeli({ unitId: "uh60_black_hawk", name: "Black Hawk", src: src, from: "The General" }, function (craft, rec) { v.rec = rec; v.phase = "stand"; v.t = T; if (rec && rec.pos) v.pad = { x: rec.pos.x, z: rec.pos.z }; });
+    const r = CBZ.cityAssistant.sendHeli({ unitId: "uh60_black_hawk", name: "Black Hawk", src: src, from: "The General" }, function (craft, rec) { v.rec = rec; if (rec) rec._crewFlies = true; v.phase = "stand"; v.t = T; if (rec && rec.pos) v.pad = { x: rec.pos.x, z: rec.pos.z }; });
     if (!r.ok) return r;
     V = v;
     return { ok: true, line: "A Black Hawk is coming to the pad, sir. Get in, and they take you behind our line." };
@@ -163,11 +163,13 @@
     if (V.lines && V.lines.length && (V.lineT -= 0.25) <= 0) { const l = V.lines.shift(); speak(p, l); V.told++; V.lineT = Math.max(2.6, l.length * 0.066); }
   }
   // the salute: the right arm up and across, the hand at the brim, while he looks at you (after the pose)
-  if (CBZ.onAlways) CBZ.onAlways(61.4, function (dt) { if (!V || !(V.salute > 0)) return; V.salute -= dt; const p = V.man, r = p && !p.dead && p.char && p.char.parts && p.char.parts.ra; if (r) { r.rotation.x = -2.55; r.rotation.z = 0.9; } });
+  // ...and he looks at you while you stand before him (his post turned him the way he had come)
+  if (CBZ.onAlways) CBZ.onAlways(61.4, function (dt) { if (!V || !V.man || V.man.dead) return; const P = you(); if (V.near && P && V.man.group && d2(P, V.man.pos) < 9) { V.man.group.rotation.y = Math.atan2(P.x - V.man.pos.x, P.z - V.man.pos.z); } if (!(V.salute > 0)) return; V.salute -= dt; const p = V.man, r = p && !p.dead && p.char && p.char.parts && p.char.parts.ra; if (r) { r.rotation.x = -2.55; r.rotation.z = 0.9; } });
 
   // ---- it goes ------------------------------------------------------------------------------------
   function leave() {
     const r = V.rec; if (flying()) return;
+    if (r) r._crewFlies = false;
     if (V.lent) { r.owned = V.lent.owned; r.hot = V.lent.hot; r.reboard = V.lent.reboard; if (V.man) { send(V.man); V.man = null; } V.phase = "over"; V = null; return; }
     if (r && !r.destroyed && r.pos && CBZ.airFerry && !r._ferry && !r.taken) {
       if (you() && d2(you(), r.pos) < 9 && T - V.t < 40) return;                        // (not over his head)

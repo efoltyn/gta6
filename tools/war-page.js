@@ -20,6 +20,8 @@
                     "meet"    sixty metres behind them as the enemy comes and
                               his first hull burns; out.ms: the page's frame times
                     "camp"    the aid tent, somebody carried in
+                    "siren"   a street at lunch, three seconds into the siren
+                    "empty"   the same street half a minute later
                     "after"   the field when it is over; who holds it, who fell
 
    One command, from a worktree root:
@@ -55,6 +57,10 @@
       await loaded(); await fast(() => { const m = hulls(true); return m && Math.abs(sOf(m[0]) - (home > 0 ? O.s0 : O.s1)) > 900; }, 120);
       const m0 = hulls(true); if (m0) { const s = sOf(m0[0]) + home * 95, q = along(s, home * 11), b = along(s - home * 60, 0); go(q.x, q.z); face(b.x, b.z, 0.05); out.moment = await until(() => { const m = hulls(true); return m && m.some((v) => Math.hypot(v.x - q.x, v.z - q.z) < 24); }, 14, 0.05); face(b.x, b.z, 0.05); }
       const m = hulls(true); out.kmh = m && m.map((v) => Math.round(v.v * 3.6)); out.hulls = m && m.map((v) => v.def.id);
+    } else if (scene === "siren" || scene === "empty") {
+      // a busy street at lunch; the siren; the same street half a minute later
+      if (P._aircraft && C.cityPlayerAircraftExit) C.cityPlayerAircraftExit(); const L = (C.city.arena.lots || []).filter((l) => l.building && l.building.door && /food|clothing|bank|shop|electronics/.test(l.kind || "")), l = L.sort((a, b) => Math.hypot(a.cx, a.cz) - Math.hypot(b.cx, b.cz))[0], d = l && l.building.door, n = () => { const q = C.streetLife.audit(), h = C.warHome.state(); return { street: q.rows, running: h.running, inside: h.inside, phase: h.phase }; };
+      if (scene === "siren") { C.cityHour(12.6); go(d.x - d.nx * 5 + d.nz * 14, d.z - d.nz * 5 - d.nx * 14); face(d.x - d.nx * 5 - d.nz * 30, d.z - d.nz * 5 + d.nx * 30, 0.06); await until(null, 7, 0.1); out.before = n(); C.warHome.siren(true); await until(null, 3.2, 0.05); out.now = n(); out.moment = out.before.street > 10; } else { await until(null, 26, 0.1); out.now = n(); out.moment = out.now.street < 40; C.warHome.siren(false); }
     } else if (scene === "map" || scene === "wall") {
       const R = C.presidency._room, M = R && R.warMap; if (!M) { out.err = "the room is not built"; }
       else { const s = Math.sin(M.yaw), c = Math.cos(M.yaw); go(M.x + s * (scene === "map" ? 0.95 : 0.2), M.z + c * (scene === "map" ? 0.95 : 0.2), (R.floorY || 0) + 0.02); await until(null, 4); if (scene === "map") face(M.x - s * 0.1, M.z - c * 0.1, 0.95); else { let b = null; R.group.traverse((o) => { if (o.isMesh && o.material && o.material.map && o.material.map === R.board.tex) b = o; }); let p = { x: M.x - s * 6, z: M.z - c * 6 }; if (b) { b.geometry.computeBoundingBox(); p = b.localToWorld(b.geometry.boundingBox.getCenter(new window.THREE.Vector3())); } out.screen = !!b; face(p.x, p.z, -0.06); } await until(null, 0.6, 0.05); out.moment = true; out.blocks = M.units && M.units.children.length; }

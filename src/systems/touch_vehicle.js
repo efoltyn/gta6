@@ -626,6 +626,7 @@
   const paxOn = () => !!(CBZ.citySeatShift && (!CBZ.CONFIG || CBZ.CONFIG.PASSENGER_SEAT_V1 !== false));
   function rideMode(P) {
     if (!P) return "";
+    if (P._aircraft && CBZ.airFlown && CBZ.airFlown(P._aircraft)) return "";      // you are in the back: no stick, no throttle
     if (P._aircraft) return P._aircraft.kind === "heli" ? "heli" : "wing";
     /* RIDING SHOTGUN IS ITS OWN CONTEXT. A thumb column with GAS, BRAKE, LEFT
        and RIGHT on it while nobody is driving is four buttons that lie, and
