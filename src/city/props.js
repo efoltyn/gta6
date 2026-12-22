@@ -2136,7 +2136,7 @@
     });
   }
 
-  CBZ.cityProps = function (city) {
+  CBZ.cityProps = CBZ.steps(function* (city) {                                  // (a build that can stop: config.js)
     const root = city.root, rng = city.rng;
     _lazyProps.length = 0;
     _lazyPropsRoot = root;
@@ -2773,6 +2773,7 @@
       return DRAW ? list : [];
     })();
 
+    yield;
     // ---- TRAFFIC SIGNALS: real US mast-arm installations ----
     // Standard four-leg layout, FAR-SIDE signals (a driver reads the heads
     // across the junction, not the ones beside their bumper):
@@ -3032,6 +3033,7 @@
       part("pedHead", "ped-head", HW.pedHead(), MDS, {});
     }
 
+    yield;
     // ---- STREET LIGHTS: cobra heads on davit poles, both kerbs ----
     // Roads span the whole map, so a lamp marched down a road's length will,
     // wherever it crosses a perpendicular street, land in the MIDDLE of that
@@ -3257,6 +3259,7 @@
       if (pools) { pools.addTo(root); lampPools.glow = pools; }
     }
 
+    yield;
     // ---- BREAKABLE HARDWARE (props.js breakable() / smashProp / CBZ.debris) ----
     // The standing hardware is instanced and chunked, so nothing per pole is
     // drawn. Each pole registers an EMPTY group; on the break, b.onSmash zeroes
@@ -4111,6 +4114,7 @@
     // Rooftop & building-wall billboards run whenever BILLBOARDS_ON is true
     const lots = (STREET_CLUTTER || BILLBOARDS_ON) ? city.lots : [];
 
+    yield;
     // ----- BILLBOARDS: real freestanding steel-leg billboards + clean rooftops --
     // Ads live on REAL billboards (tall steel-leg roadside structures on the wide
     // waterfront ring-road aprons, clear boulevard setbacks & East Annex approaches,
@@ -4762,6 +4766,7 @@
     }
 
 
+    yield;
     // ---- SIGNAL LENSES ------------------------------------------------------
     // One InstancedMesh per colour SLOT (red/amber/green) for every vehicle
     // head in the city, flat 12-inch discs under their visors, unlit Basic
@@ -4987,7 +4992,7 @@
       if (sigLit(h.grn)) return 0x39ff66;
       return 0xffe0a0;
     }
-  };
+  });
   if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (_lot, b, realB) {
     for (const bb of [b, realB]) {
       if (!bb || !bb._roofExtras) continue;

@@ -500,7 +500,7 @@
     };
   };
 
-  CBZ.addLandmass(function (city) {
+  CBZ.addLandmass(CBZ.steps(function* (city) {                                  // (a build that can stop: config.js)
     if (CFG.CITY_CONTINENT === false) return;
     const T_BUILD0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
     const regs = (city.regions || []).slice();
@@ -963,6 +963,7 @@
     // every inland body is in now: the far grid can be built
     inlandFarGrid();
 
+    yield;
     // ================= CONTINUOUS COUNTRY RELIEF =========================
     // The old continent only changed Y inside the 20m beach rim.  Everywhere
     // else its 100k vertices were mathematically flat, so even a huge map read
@@ -1013,6 +1014,7 @@
     }
     // (THE RIM LAW — interior relief at 0.2x under a 23 m ceiling — is retired:
     //  it is what made the inhabited core a tabletop. See THE LANDFORM below.)
+    yield;
     // ---- THE BUILT-GROUND GATE (TERRAIN_FLATTEN_UNDER_BUILT) -------------
     // PLATE_SEG must agree with the SEG used to build the plate below — the
     // whole point of the flat band is that it is at least one PLATE CELL wide,
@@ -1638,6 +1640,7 @@
       inlandWaterAt: function (x, z) { return inlandWaterField(x, z) < 0; },
     };
 
+    yield;
     // ---- the ground plate: one draw call, vertex-coloured country ---------
     // With COAST on the grid is denser (the rim needs resolution) and the
     // outer band slopes through sand into carved seabed under the sea plane.
@@ -1858,6 +1861,7 @@
       if (sGrid && PLATE_BAKE.s && PLATE_BAKE.s.length === pos.count) sGrid.set(PLATE_BAKE.s);
     }
     for (let i = PLATE_BAKE ? pos.count : 0; i < pos.count; i++) {
+      if (!(i & 4095)) yield;
       const wx = pos.getX(i) + cx0, wz = pos.getZ(i) + cz0;
       // two octaves of position-hash "noise" pick the patch tone —
       // deterministic per seed, no shared rng stream touched.
@@ -2003,6 +2007,7 @@
     // countryTerrainHeightAt again — that is the analytic field, and it is not
     // what is drawn.
     CBZ.countryReliefAt = function (x, z) { return reliefAt(x, z); };
+    yield;
     // ---- STRATA + ASPECT on the backcountry relief -----------------------
     // The plate painted its land cover from a position hash alone: two
     // kilometres of hill country and a flat field got the same treatment, so
@@ -2051,6 +2056,7 @@
       const lightV = new THREE.Vector3(-0.36, 0.83, 0.43).normalize();
       const nv = new THREE.Vector3();
       for (let j = 0; j <= SEG; j++) {
+        if (!(j & 31)) yield;
         for (let k = 0; k <= SEG; k++) {
           const i = j * stride + k;
           const ry = rGrid[i];
@@ -2105,6 +2111,7 @@
     // neither country nor ocean in it (the sea discards "land" there, so the
     // fog colour showed through). Its lower Y + polygon offset make the real
     // pad win while guaranteeing continuous earth at the seam.
+    yield;
     const CARVE_SEAM_INSET = CBZ.plateCarve.inset(W / SEG, D / SEG);
     let keptMask = null;      // one bit per grid triangle, set = kept (the bake's record of the carve)
     if (!FIN && geo.index) {
@@ -2112,6 +2119,7 @@
       keptMask = cut.mask; carvedTriangles = cut.carved;
       geo.setIndex(new THREE.BufferAttribute(pos.count > 65535 ? cut.index : Uint16Array.from(cut.index), 1));
     }
+    yield;
     if (!FIN && (COAST || CFG.CONTINENT_RELIEF_V1 !== false)) geo.computeVertexNormals(); // coast + country slopes want real shading
     if (!FIN && PLATE_SIG && CBZ.bakePut && geo.index && keptMask) {
       // the finished plate, one record: the loop's heights and relief, the
@@ -2151,6 +2159,7 @@
       // (gpuOnlyAttrs runs right after the 6x6 spatial tile index split below
       //  so the split reads CPU index/position before dropping GPU-only buffers.)
     }
+    yield;
     // THE GROUND SKIN (world/textures_surface.js, shared with the disaster
     // island): the land cover above stays the macro albedo; per pixel the
     // shader lays grass / soil / sand / stone detail over it by what the
@@ -2274,6 +2283,7 @@
       CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal"] : ["normal"]);
       for (let ti = 0; ti < tileIndexGeos.length; ti++) CBZ.gpuOnlyAttrs(tileIndexGeos[ti], ["index"]);
     }
+    yield;
     // THE LAST WALKABLE METRE, published. Anything that must stand CLEAR of the
     // playable world (the decorative offshore skyline in world/terrain_overhaul.js)
     // has to measure against THIS rect, not against CBZ.TERRAIN_FLAT: FLAT is the
@@ -2541,6 +2551,7 @@
       };
     };
 
+    yield;
     // ---- FRONTIER EXPANSION: real travel distance, not a camera trick -------
     /* NO RING ROAD. There used to be a "frontier loop" here: four dead-straight
        rural highways, 60 km of them, laid on a rectangle 760 m inside the plate
@@ -2585,6 +2596,7 @@
       landformMs: Math.round(landformMs),
     };
 
+    yield;
     // ---- FOAM BREAKERS: marched along the true coast ----------------------
     // Scan the plate grid for zero crossings of the cached shore field and
     // drop a small white dash at each, oriented along the coast (perpendicular
@@ -2667,6 +2679,7 @@
       });
     })();
 
+    yield;
     // ---- dressing: trees + rocks, instanced -------------------------------
     // SUPERSEDED 2026-09-29 (owner: "too many trees", "much much thinner but
     // more intentional"): the carpet below became a PLACEMENT PLAN — see
@@ -2744,6 +2757,7 @@
     const CELL = 46;
     const spots = [];
     for (let gx = minX + CELL / 2; !TREE_BAKE && gx < maxX; gx += CELL) {
+      yield;
       for (let gz = minZ + CELL / 2; gz < maxZ; gz += CELL) {
         const h = CBZ.hash01 ? CBZ.hash01(Math.floor(gx), Math.floor(gz), 8803) : 1;
         const coverHit = CBZ.biomeBlendDominantAt ? CBZ.biomeBlendDominantAt(biomeBlends, gx, gz) : null;
@@ -3052,7 +3066,9 @@
 
         // ---- 1. STANDS, cell by cell --------------------------------------
         const dStand = DEN("backcountry"), dSpec = DEN("specimen");
+        let nth = 0;
         for (const s of spots) {
+          if (!(++nth & 127)) yield;
           if (s.steep) continue;
           if (s.cover && s.cover.biome === "desert" && (s.cover.weight || 0) > 0.5) continue;
           const alt = s.grad ? s.grad.alt : 0;
@@ -3119,6 +3135,7 @@
             const ax = P[i].x, az = P[i].z, vx = P[i + 1].x - ax, vz = P[i + 1].z - az;
             const L = Math.hypot(vx, vz); if (!(L > 1)) continue;
             const tx = vx / L, tz = vz / L, nx = -tz, nz = tx;
+            yield;
             for (let u = 0; u < L; u += STEP_R) {
               const cx = ax + tx * u, cz = az + tz * u;
               const half = Hf[i] + (Hf[i + 1] - Hf[i]) * (u / L);
@@ -3233,6 +3250,7 @@
           for (let fi = i0; fi <= i1; fi++) for (let fj = j0; fj <= j1; fj++) {
             farmOf(fi, fj, F);
             if (F.x < minX - R || F.x > maxX + R || F.z < minZ - R || F.z > maxZ + R) continue;
+            if (!(++nth & 7)) yield;
             const r0 = Math.floor(-R / F.B), r1 = Math.ceil(R / F.B);
             for (let row = r0; row <= r1; row++) {
               stripOf(F, row, Sg);
@@ -3765,9 +3783,10 @@
       let forestMeshes = 0;
       const _spawnX = CBZ.slice ? CBZ.slice.x : 0, _spawnZ = CBZ.slice ? CBZ.slice.z : -700;
       if (CARPET) {
-        chunkMap.forEach(function (ch) {
+        for (const ch of chunkMap.values()) {
           const nT = ch.stems.length;
-          if (!nT && !ch.scrub.length) return;
+          if (!nT && !ch.scrub.length) continue;
+          yield;
           let cone = 0;
           for (let i = 0; i < nT; i++) if (ch.stems[i].conifer) cone++;
           const broad = nT - cone;
@@ -3883,7 +3902,8 @@
               { name: "backcountry forest " + ch.cx + "," + ch.cz });
             ch.job = job;
           } else plant();
-        });
+        }
+        yield;
         if (LODK) { buildImpostors(); impostorsBuilt = true; }
         /* ---- WHICH MID BAND (the near form is planted or not) ------------
            The streamer can plant, park or free a chunk's near form on any
@@ -4117,5 +4137,5 @@
     } else {
       reg(minX + WALK_IN, maxX - WALK_IN, minZ + WALK_IN, maxZ - WALK_IN);
     }
-  }, 97);   // after every island/biome/mini-city/country builder
+  }), 97);   // after every island/biome/mini-city/country builder
 })();
