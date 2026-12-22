@@ -339,7 +339,7 @@
       stats: { shots: [0, 0], hits: [0, 0], kills: [0, 0], downs: [0, 0], fled: [0, 0], thinks: 0, los: 0, rounds: 0 },
       led: { shotsAt: [0, 0, 0, 0, 0, 0, 0], hitsAt: [0, 0, 0, 0, 0, 0, 0], organs: { brain: 0, spine: 0, vital: 0, gut: 0, torso: 0, head: 0, limb: 0, plate: 0 },
         plate: 0, platePen: 0, firstShot: [-1, -1], firstHit: [-1, -1], firstSee: [-1, -1], firstSeeD: [0, 0], cracks: 0, aids: 0, posts: 0, rushes: 0, pins: 0 },
-      order: [{ kind: "advance", x: 0, z: 0 }, { kind: "advance", x: 0, z: 0 }],
+      order: [{ kind: "advance", x: 0, z: 0 }, { kind: "advance", x: 0, z: 0 }], lane: null,
       // the army's morale: the host's (it steps one over every body it has: I.armySelf = false),
       // else this sim's own, by the same rule (CBZ.brain.morale.armyStep) over its own men
       army: [armyRec(), armyRec()], armySelf: true,
@@ -1458,6 +1458,23 @@
       const dd = known ? Math.hypot(tx - G.x[r], tz - G.z[r]) : 1e9;
       // an animal in front of a rifleman is not a firefight: nobody bounds toward a tiger
       if (known && tg >= 0 && G.ext[tg] === EXT.beast && beastDrill(r, D, tg, dd)) return;
+      /* THE WAVE. Militia with the numbers do not stop at the crest and make a
+         firing line of it: most of them run in, up their own lanes, and the rest
+         drop to a knee for a few seconds and fire past them; then others do. It
+         takes more to stop a man in a crowd than a man on his own. (They used to
+         halt at the lip, fifty metres short, a thousand dots on a skyline.) */
+      if (known && dd > 8 && dd < 140 && sq >= 0 && (task === TASK.base || task === TASK.bound || task === TASK.assault) && G.supp[r] < D.pinAt * 1.7 &&
+        G.reloadT[r] <= 0 && G.mag[r] > 0 && G.mv[r] !== MOVE.drag && massOf(sq, D) && orderOf(sq, G.side[r]).kind === "advance") {
+        const k = (simT / 5 + trait(r, 0x3AE)) | 0;
+        if (trait(r, 0x3B0 + (k & 63)) > 0.32) {
+          if (G.cvk[r]) leaveSpot(r);
+          if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand, true);
+          const L = Math.min(dd - 5, 16), wob = (trait(r, 0x3F1) - 0.5) * 5;
+          G.gx[r] = G.x[r] + (tx - G.x[r]) / dd * L - (tz - G.z[r]) / dd * wob; G.gz[r] = G.z[r] + (tz - G.z[r]) / dd * L + (tx - G.x[r]) / dd * wob;
+          G.mv[r] = MOVE.run;
+          return;
+        }
+      }
       /* THE BOUND. The moving team goes, one man after another (half a second
          apart, never five men standing up on the same frame), each up his own
          lane to the next thing worth being behind. One rush a bound: he gets
@@ -2689,6 +2706,8 @@
         if (SU[r] > 0) { SU[r] *= CALM_K[G.typ[r]]; if (SU[r] < 0.01) SU[r] = 0; }
         if (ST[r] > 0) ST[r] *= I.simT - G.contactT[r] < 10 ? kIn : kOut;
         if (AC[r]) { ancMove(r, dt); continue; }             // the line of battle: his slot in the frame
+        // (a fight down one street: nobody's errand takes him through a house. host: I.lane = { z0, z1 })
+        if (I.lane) { if (G.gz[r] < I.lane.z0) G.gz[r] = I.lane.z0; else if (G.gz[r] > I.lane.z1) G.gz[r] = I.lane.z1; }
         const m = G.mv[r];
         if (BL[r] > 0) {
           G.cap[r] -= G.bleed[r] * dt;
@@ -3100,7 +3119,7 @@
         if (I.simT - SQ.boundT[sq] > 8) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
         return;
       }
-      if (nt && nFight >= 3 && !massOf(sq, D) && I.simT - SQ.fireT[sq] > 25 && I.simT - SQ.contact[sq] > 25 && dTh > 40) {
+      if (nt && nFight >= 3 && !I.lane && !massOf(sq, D) && I.simT - SQ.fireT[sq] > 25 && I.simT - SQ.contact[sq] > 25 && dTh > 40) {
         const ax = cx - SQ.thx[sq], az = cz - SQ.thz[sq], al = Math.hypot(ax, az) || 1;
         // the side: the one the squad already stands toward, off its own army's
         // middle, across the line to the threat (the outer squads go round the outside)

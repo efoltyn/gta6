@@ -81,6 +81,7 @@ function frame(dt) {
      the draw, a shader compiling, or the browser. __battle.bodies().long */
   if (lastWall && wall - lastWall > 90 && LONGF.length < 80) LONGF.push({ t: Math.round(simT * 10) / 10, ms: Math.round(wall - lastWall), sim: Math.round(WORK.sim), body: Math.round(WORK.body), cut: Math.round(WORK.cut), roll: Math.round(WORK.roll) });
   WORK.sim = WORK.body = WORK.cut = WORK.roll = 0;
+  if (lastWall && MASS.on && !CURTAIN.on && !RIDE.skip && !(injectDt > 0)) MASS.govern(wall - lastWall);
   lastWall = wall;
   if (injectDt > 0) { realDt = injectDt; injectDt = 0; curtainUp(); }   // the probe's clock
   if (CURTAIN.on) { curtainStep(wall); realDt = 0; }

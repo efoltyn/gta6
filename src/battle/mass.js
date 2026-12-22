@@ -191,11 +191,21 @@ function massSquadId(team, sq) {
   if (id == null) { id = M.size; M.set(key, id); }
   return id;
 }
+// (the settings panel writes the caps again after begin: it asks this too)
+MASS.closeCap = function (n) { return SET.gap && SET.gap <= 100 ? Math.min(n, { desktop: 120, tablet: 72, phone: 40 }[CBZ.battleLod.device()] || 120) : n; };
 MASS.begin = function (asBench, how) {
   const S = typeof SETTINGS !== "undefined" ? SETTINGS.cur : null;
   if (S && !asBench) SETTINGS.clampArmy();
   const cp = CBZ.battleLod.caps();
   MASS.caps = { full: MASS.opt.fullcap || (S && S.fullcap) || cp.full, promote: cp.promote };
+  /* CLOSE LINES ARE ALL NEAR THE LENS. The cap was set for armies strung out
+     over half a mile, where a few squads stand near anybody; formed up close a
+     thousand filled it, 337 whole bodies walked and drawn one by one, and the
+     page ran at fifteen frames a second (2026-12-22). The nearest men in front
+     of the lens are whole; past them the crowd's drawn body is as tall as his
+     own on the glass and nobody can tell. */
+  MASS.caps.full = MASS.closeCap(MASS.caps.full);
+  MASS.gov = { ms: 16, bad: 0, cuts: 0 };
   if (!MASS.opt.fullr && S) MASS.opt.fullr = S.fullr;
   // EVERY BATTLE WITH RIFLEMEN IN IT: there is no size below which men are fought differently
   let rows = 0;
@@ -222,6 +232,7 @@ MASS.begin = function (asBench, how) {
   MASS.ground = massGround(ext);
   MASS.cover = massCover(ext, MASS.ground);
   MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { ground: MASS.ground, cover: MASS.cover, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
+  if (HOST.street) MASS.I.lane = { z0: HOST.street.z0, z1: HOST.street.z1 };      // (a fight down one street: arenas/field.js)
   MASS.I.armySelf = false;                      // (the page steps one army morale over every body: morale.js)
   MASS.unitOf = [];
   spawnQueue.length = 0;
@@ -1113,6 +1124,17 @@ MASS.ahead = function (ms) {
     if (performance.now() > lim) return;
   }
   MASS.aheadDone = true;
+};
+/* AND IF IT STILL RUNS SLOW, FEWER. A second of frames past 21 ms takes a sixth
+   of the whole bodies off (the farthest squads first), down to forty. It is
+   never given back in the same battle: bodies that come and go are worse to
+   look at than fewer of them. (loop.js, with the wall's own frame time) */
+MASS.govern = function (ms) {
+  const G = MASS.gov;
+  if (!G || !MASS.caps || !(ms > 0) || ms > 400 || MASS.rows <= MASS.caps.full) return;
+  G.ms += (ms - G.ms) * 0.06;
+  G.bad = G.ms > 21 ? G.bad + ms : 0;
+  if (G.bad > 1000 && MASS.caps.full > 40) { MASS.caps.full = Math.max(40, Math.round(MASS.caps.full * 5 / 6)); G.bad = -1500; G.cuts++; }
 };
 /* what building bodies has cost (ms): at each cut, and in the battle's first
    seconds (__battle.bodies() reads it: a long frame is this, or it is not) */

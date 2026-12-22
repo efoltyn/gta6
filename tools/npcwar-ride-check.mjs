@@ -35,7 +35,7 @@ const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ?
 const N = +arg("n", 40), MAP = arg("map", "dunes"), SEED = +arg("seed", 3), DT = 1 / 60;
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 async function war(ride, extra) {
-  const W = boot(`?map=${MAP}&red=${N}&blue=${N}&rw=carbine&bw=ak47&rt=elite&bt=pro&auto=1&probe=0&slowmo=0&killcam=0&gap=${arg("gap", 60)}` + (ride ? "&cam=ride:a" : "") + (extra || ""), { seed: SEED });
+  const W = boot(`?map=${MAP}&red=${N}&blue=${N}&rw=carbine&bw=ak47&rt=elite&bt=pro&auto=1&probe=0&slowmo=0&killcam=0&gap=${arg("gap", 60)}` + (ride ? "&cam=ride:a" : "") + (extra || ""), { seed: SEED, town: MAP === "city", boxes: MAP === "city" ? [{ minX: 9000, maxX: 9001, minZ: 9000, maxZ: 9001, y0: 0, y1: 2 }] : undefined });
   if (W.err) throw W.err;
   await settle();
   const B = W.B(), R = { t: 0, frames: 0, in: 0, wrong: 0, turn: 0, move: 0, low: 1e9, hops: 0, gap: 0, g: 0, ads: 0, crack: 0, downed: 0, dead: 0, view: 0, first: -1, last: 0, wait: 0, five: 0, fiveHit: 0, kinds: {}, seen: 0, dark: 0, skips: 0, mate: 0, foe: 0, tip: 0, bare: 0, foeD: [] };

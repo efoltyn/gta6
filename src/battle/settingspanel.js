@@ -56,7 +56,7 @@ const SETTINGS = (function () {
   S.apply = function () {
     const c = S.cur;
     if (typeof MASS !== "undefined" && MASS.caps) {
-      MASS.caps.full = c.fullcap; MASS.caps.mid = c.midcap;
+      MASS.caps.full = MASS.closeCap ? MASS.closeCap(c.fullcap) : c.fullcap; MASS.caps.mid = c.midcap;
       MASS.opt.fullr = c.fullr; MASS.opt.midr = c.midr;
     }
     if (CBZ.crowdGPU && CBZ.crowdGPU.setTier) CBZ.crowdGPU.setTier({ d1: c.d1, d2: c.d2, cap1: c.cap1, cap2: c.cap2 });

@@ -79,6 +79,26 @@ function freeSpot(x, z, r) {
    So the lanes are chosen by how near they are to the declared start line
    (cx ± gap/2) instead of by how far out they can possibly be, and the
    number in the table above is finally the number on the ground. */
+/* ONE STREET (a close fight in the city, SET.gap). The two sides are at the two
+   ends of a straight street sixty metres apart, down the middle of it in two
+   files, with wrecks and barricades between them (arenas/dress.js street), and
+   the fight stays between the house fronts (STREET is handed to the core as its
+   lane, mass.js). Spread over a grid of blocks it was forty men looking for each
+   other through shop windows, and a man's own eyes saw a wall. */
+let STREET = null;
+function pickStreet(roads, cz) {
+  let b = null;
+  (roads || []).forEach(function (r) { if (!r.vertical && (r.len || 0) > 160 && (!b || Math.abs(r.z - cz) < Math.abs(b.z - cz))) b = r; });
+  return b ? { z: b.z, w: b.w || 14, z0: b.z - (b.w || 14) / 2 - 2.6, z1: b.z + (b.w || 14) / 2 + 2.6 } : null;
+}
+function streetEnds(S, cx, side, gap) {
+  return function (i) {
+    const sq = (i / 10) | 0, slot = i % 10, half = sq & 1 ? 1 : -1, rank = sq >> 1;
+    // (the far end is the near end turned about the middle of the street)
+    return { x: cx + side * (gap / 2 + rank * 15 + (slot >> 1) * 2.7 + (half > 0 ? 1.3 : 0)) + (sWorld() - 0.5) * 0.7,
+      z: S.z + side * half * (1.5 + (slot & 1) * 1.7) + (sWorld() - 0.5) * 0.4 };
+  };
+}
 function streetSpawner(roads, cx, cz, side, gap) {
   const want = cx + side * gap * 0.5;
   const lanes = (roads || []).filter(function (r) {
@@ -169,6 +189,7 @@ function venueDress(id, cx, cz, gap, g) {
     roads: town && town.roads, reach: gap * 0.5 + 110 };
   CBZ.battleDress.begin(ctx);                 // every map: the pools and the context, even where nothing is added
   if (id !== "city" || !town || !town.roads) return;
+  if (STREET) ctx.street = STREET;
   try { CBZ.battleDress.city(ctx); } catch (e) { console.warn("[battle] venue dressing failed:", e); }
 }
 
@@ -414,7 +435,8 @@ function buildMap(id) {
       // buffer. Ground that runs out to the fog is the honest answer here:
       // bare earth and scrub where the streets end, not a poured slab
       apron(town.rect.minX - 900, town.rect.maxX + 900, town.rect.minZ - 900, town.rect.maxZ + 900, 0x6a6353);
-      spawners = {
+      STREET = SET.gap && SET.gap <= 100 ? pickStreet(town.roads, cz) : null;
+      spawners = STREET ? { red: streetEnds(STREET, cx, -1, gap), blue: streetEnds(STREET, cx, 1, gap) } : {
         red: streetSpawner(town.roads, cx, cz, -1, gap),
         blue: streetSpawner(town.roads, cx, cz, 1, gap),
       };
@@ -542,6 +564,7 @@ function buildMap(id) {
     water: water, bodyY: bodyY, camFloor: camFloor,
     // THE ROADS a column routes on (systems/roadgraph.js): the downtown's
     // street records; every open ground has none and a column plans across it
+    street: id === "city" ? STREET : null,
     roads: (town && town.roads && town.roads.length) ? town.roads : null,
     /* TERRAIN JOINS THE SIGHT LINE — but only where groundAt is genuinely
        TERRAIN. The dunes map's height function is the desert's own analytic

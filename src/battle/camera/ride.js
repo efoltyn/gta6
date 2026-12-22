@@ -46,7 +46,7 @@ const RIDE = {
   x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vyaw: 0, vpitch: 0, fresh: true, eyes: null,
   ads: 0, still: 0, exert: 0, fear: 0, hurt: 0, cap: 1, crackT: -99, flashT: -99, lookT: 0, look: null, relT: 0,
   deadT: 0, dark: 0, wantDark: 0, lid: null, rim: null, scan: 0,
-  evT: 0, hardT: 0, viewT: -9, openT: 0, skip: null, skips: 0, log: [], foe: null, foeT: -9, foeAt: 0, mates: null, matesT: -9, grit: 0, daze: 0, gritEl: null, filt: "", sayT: -9, sq0: null,
+  evT: 0, hardT: 0, viewT: -9, mateT: -9, openT: 0, skip: null, skips: 0, log: [], foe: null, foeT: -9, foeAt: 0, mates: null, matesT: -9, grit: 0, daze: 0, gritEl: null, filt: "", sayT: -9, sq0: null,
 };
 const RIDE_SKIP = Q.get("skip") !== "0", RIDE_DULL = 4, RIDE_LONG = 6.5;
 CBZ.npcwar.onBoot(function () {
@@ -69,7 +69,7 @@ const _rpF = [], _rpB = [];
    out (RIDE_NEAR) with a clear line from his own eye. Being close to the enemy
    is not it: the nearest man to them is often the one flat behind the crest
    with a yard of sand in front of him. */
-const RIDE_NEAR = 58;
+const RIDE_NEAR = 46;
 // friends the lens would have in it: any squad's, three to eighteen metres off, ahead of him (four is plenty)
 function rideMates(r, C) {
   const t = C.tgt[r], hx = t >= 0 ? C.x[t] - C.x[r] : Math.sin(C.heading[r]), hz = t >= 0 ? C.z[t] - C.z[r] : Math.cos(C.heading[r]), l = Math.hypot(hx, hz) || 1;
@@ -137,14 +137,14 @@ function ridePick(team, from, not) {
       let mates = 0;
       if (q >= 0) for (let j = 0; j < 10; j++) { const o = MASS.I.squads.mem[q * 10 + j]; if (o < 0 || o === r || C.life[o] !== 1) continue; const d = Math.hypot(C.x[o] - C.x[r], C.z[o] - C.z[r]); if (d > 2 && d < 17) mates += (d > 4 ? 1 : 0.5) * (Math.sin(C.heading[r]) * (C.x[o] - C.x[r]) + Math.cos(C.heading[r]) * (C.z[o] - C.z[r]) > 1 ? 1.6 : 0.7); }
       s -= Math.min(5, mates) * 8;
-      s += (C.slot[r] === 0 ? 12 : 0) + (C.cap[r] < 0.7 ? 40 : 0) + (C.mag[r] + C.ammo[r] <= 0 ? 30 : 0) + (C.post[r] === 2 ? 10 : 0);
+      s += (C.slot[r] === 0 ? 12 : 0) + (C.cap[r] < 0.7 ? 40 : 0) + (C.mag[r] + C.ammo[r] <= 0 ? 30 : 0) + (C.post[r] === 2 ? 34 : 0);       // (flat, his world is the yard of sand in front of him)
       if (from) s += Math.hypot(C.x[r] - from.x, C.z[r] - from.z) * 0.8 + (q === from.sq ? 0 : 15);
       _rpB.push([s, r]);
     }
     // the likeliest dozen, and what each of them has in front of him
     _rpB.sort(function (a, b) { return a[0] - b[0]; });
     for (let k = 0; k < _rpB.length && k < 24; k++) {
-      const v = rideSees(_rpB[k][1], C), s = _rpB[k][0] - (v ? 70 + 12 * v : 0) - 8 * rideMates(_rpB[k][1], C) + 32 * rideWalled(_rpB[k][1], C);
+      const v = rideSees(_rpB[k][1], C), mt = rideMates(_rpB[k][1], C), s = _rpB[k][0] - (v ? 70 + 12 * v : 0) - 8 * mt + (mt ? 0 : 45) + 32 * rideWalled(_rpB[k][1], C);
       if (s < bs) { bs = s; br = _rpB[k][1]; }
     }
     if (br >= 0) best = { row: br };
@@ -285,6 +285,12 @@ function rideRound(m, C, r) {
     }
   }
   R.sq0 = now_; R.sqOf = q;
+  // somebody of his own in the picture is something to look at too
+  for (let o = 0, hx = Math.sin(R.yaw), hz = Math.cos(R.yaw); o < STORE.rows; o++) {
+    if (o === r || C.side[o] !== C.side[r] || C.life[o] !== 1) continue;
+    const dx = C.x[o] - R.x, dz = C.z[o] - R.z, d2 = dx * dx + dz * dz;
+    if (d2 < 400 && d2 > 1 && dx * hx + dz * hz > 0.76 * Math.sqrt(d2)) { R.mateT = simT; break; }
+  }
   // the nearest enemy he has a line to, in front of him
   const e = STORE.rows, fx = Math.sin(R.yaw), fz = Math.cos(R.yaw), L = [];
   for (let o = 0; o < e; o++) {
@@ -383,7 +389,9 @@ function rideAlive(dt) {
   } else if (!gone) {
     RIDE.deadT = 0; RIDE.wantDark = 0;
     // nothing has happened to him for a while: on to the next thing that does
-    if (!over && speed > 0 && RIDE.dark < 0.1 && MASS.on && m.row >= 0 && simT - RIDE.openT > 4 && simT - RIDE.viewT > 2.4 && simT - RIDE.hardT > 1.2) rideSkip(false, true);
+    if (!over && speed > 0 && RIDE.dark < 0.1 && MASS.on && m.row >= 0 && ((simT - RIDE.openT > 2.6 && simT - Math.max(RIDE.viewT, RIDE.mateT) > 1.5 && simT - RIDE.hardT > 0.7) ||      // (nothing in the picture)
+      (simT - RIDE.openT > 5 && simT - RIDE.viewT > 4 && simT - RIDE.hardT > 2.2)))                                                                       // (his mates, and no war)
+      rideSkip(false, true);
     else if (!over && speed > 0 && RIDE.dark < 0.1 && (simT - RIDE.evT > RIDE_DULL || simT - RIDE.hardT > RIDE_LONG)) rideSkip(false);
     return m;
   }
@@ -465,7 +473,7 @@ function rideEyes(m, dt) {
     const bx = ex - _rv.b.x, bz = ez - _rv.b.z;
     if (Math.hypot(bx, bz) > 0.3) lie = Math.atan2(bx, bz);
   }
-  if (lie != null) { wy = lie + (m.dead ? 0 : 0.3 * Math.sin(simT * 0.7)); wp = 0.06; quick = 7; }
+  if (lie != null) { wy = lie + (m.dead ? 0 : 0.3 * Math.sin(simT * 0.7)); wp = 0.06; quick = 4.2; }
   else if (m.dead) { wy = R.yaw; wp = R.pitch * 0.9; quick = 2; }
   else if (R.lookT > 0 && !(R.lookIn > 0)) { R.lookT -= dt; at(R.look.x, R.look.y, R.look.z); quick = 6; }
   else if (m.reloadT > 0 && !m.downed && run < 1) {

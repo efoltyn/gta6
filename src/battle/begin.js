@@ -114,7 +114,7 @@ function begin(asBench) {
 
   MAP = buildMap(SET.map);
   fillLight(PLACE, SKY[SET.map] ? SET.map : "dunes");
-  CBZ.npcwar.camoLift = { dunes: 1.6, snow: 1.3 }[SKY[SET.map] ? SET.map : "dunes"] || 1;      // men.js liftCamo
+  CBZ.npcwar.camoLift = { dunes: 1.6, snow: 1.3, city: 1.3 }[SKY[SET.map] ? SET.map : "dunes"] || 1;      // men.js liftCamo
   HOST = CBZ.battleHost.fromArena(MAP, CBZ.micro, CBZ.scene);
   STORE = CBZ.battleStore.create(Math.max(1024, SET.redN + SET.blueN));
   // THE GROUND IS FINISHED — settle it before a single man walks on. The
@@ -238,7 +238,7 @@ function urlLens() {
    craters). It is the land's own light, and it would fill the shaded slip
    faces, which are what gives a dune its shape. Their shaders are given the
    lights with this one left off the end of the list. */
-const FILL = { dunes: 0.75, snow: 0.6, grass: 0.45, forest: 0.4, arena: 0.4 };       // a share of the sun's own strength
+const FILL = { dunes: 0.75, snow: 0.6, grass: 0.45, forest: 0.4, arena: 0.4, city: 0.45 };       // a share of the sun's own strength
 function landOnly(mat) {
   if (!mat || mat.userData.landOnly) return mat;
   mat.userData.landOnly = true;
