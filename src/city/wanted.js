@@ -61,10 +61,16 @@
   // stars end in a fine and a release outside the precinct (bust → pettyRelease
   // below); 3+ is County booking and then the prison van. That rule is only
   // fair if you are told the moment it starts to apply to you.
+  /* EACH STAR IS ONE SENTENCE, said when you reach it (again only after a while):
+     what comes for you now, and what it costs to be caught. */
+  const STAR_SAYS = ["", "One star. Caught now, you pay a fine and walk.", "Two stars. They have a description now: your car, your clothes.", "Three stars. The helicopter is up, and caught now it's County, not a fine.",
+    "Four stars. SWAT is on its way and the roads ahead of you close.", "Five stars. The army has left its base."];
+  const STAR_AT = [-1e9, -1e9, -1e9, -1e9, -1e9, -1e9];
   function tierWarn(prev) {
-    if ((prev | 0) < 3 && (g.wanted | 0) >= 3 && CBZ.city && CBZ.city.note) {
-      CBZ.city.note("Three stars. Get caught now and it's County, not a fine.", 3.2, { urgent: true });
-    }
+    const n = Math.min(5, g.wanted | 0);
+    if ((prev | 0) >= n || n < 1 || !CBZ.city || !CBZ.city.note) return;
+    const t = CBZ.now || 0; if (t - STAR_AT[n] < 90000) return; STAR_AT[n] = t;
+    CBZ.city.note(STAR_SAYS[n], n >= 3 ? 3.4 : 2.6, { urgent: n >= 3 });
   }
 
   // ---- ESCAPED CONVICT FLOOR: while g.escapedConvict is set (you broke OUT of

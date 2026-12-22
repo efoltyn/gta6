@@ -3616,6 +3616,7 @@
   // mid-ragdoll → leave him to the world (corpse flow / normal response logic).
   function rbDetachCop(c) {
     c._post = null; c.sees = false; c.curTarget = null;
+    if (c._rbForce) { c._rbForce = false; if (!c.dead) forcePool = Math.min(POLICE_FORCE_MAX(), forcePool + 1); }   // back in the reserve; a dead man is not
     if (c.dead || (CBZ.body && CBZ.body.busy && CBZ.body.busy(c))) { c.retarget = 0.5; return; }
     LAW.discharge(c);                        // pooled off the street = out of the brain
     const i = CBZ.cityCops.indexOf(c); if (i >= 0) CBZ.cityCops.splice(i, 1);
@@ -3627,13 +3628,26 @@
   // stage the wall 120-200u DOWN THE ROAD the suspect is actually running —
   // snapped to the street's centre-line and kept out of the intersection box so
   // it reads as a deliberate wall, not parked cross-traffic.
-  function rbStage(stars) {
+  /* IT COMES FROM SOMEWHERE. Two cruisers and four officers used to stand up out
+     of nothing 120 to 200 m ahead of you, thirty seconds into any chase, and the
+     reserve never missed them. Now they are officers of the finite force (a wall
+     needs that many left, and gives back who lives), they need the time the drive
+     from the station takes, and nobody sees them arrive: where the near spot is in
+     front of your eyes the wall stands further down the road. */
+  function rbCanBe(x, z, stars, near) {
+    if (forcePool < (stars >= 4 ? 4 : 3)) return false;
+    const st = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
+    if (st && Math.hypot(st.x - x, st.z - z) * 1.25 > (RB.run || 0) * 19) return false;      // still on the way
+    if (near && CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: x, y: 0, z: z }, { minDistance: 90 }); } catch (e) {} }
+    return true;
+  }
+  function rbStage(stars, D, near) {
     const A = arenaW(), P = CBZ.player;
     if (!A || !P || !P.driving || !P._vehicle || P._vehicle.dead || !A.xLines) return false;
     const car = P._vehicle;
     const dx = car.vx || 0, dz = car.vz || 0;
     if (Math.hypot(dx, dz) < 9) return false;          // only a suspect RUNNING gets a wall
-    const ROAD = A.ROAD || 9, D = 120 + rng() * 80;
+    const ROAD = A.ROAD || 9;
     let bx, bz, ux, uz;
     if (Math.abs(dx) >= Math.abs(dz)) {
       // running a cross-street (along x): same street, projected ahead
@@ -3658,6 +3672,7 @@
       if ((bz - P.pos.z) * s < 80) return false;
       bx = xl; ux = 0; uz = s;
     }
+    if (!rbCanBe(bx, bz, stars, near)) return false;
     const lx = -uz, lz = ux;                            // lateral, across the lane
     // ---- 2 cruisers, noses kissing mid-lane, the V pointed back at you ----
     for (let k = 0; k < 2; k++) {
@@ -3695,10 +3710,11 @@
         ? CBZ.cityPostStand(c, { x: c.pos.x, z: c.pos.z, fx: -ux, fz: -uz, kind: "roadblock", org: "police", verb: "roadblock", tag: "police:roadblock" })
         : { x: c.pos.x, z: c.pos.z, fx: -ux, fz: -uz, mount: null, mountT: 0 };
       drawGun(c, "post");
+      c._rbForce = true; forcePool--;                   // one of the finite force, on this road
       RB.cops.push(c);
     }
     RB.x = bx; RB.z = bz; RB.ux = ux; RB.uz = uz;
-    RB.state = 1; RB.age = 0; RB.flashT = 0;
+    RB.state = 1; RB.age = 0; RB.flashT = 0; RB.d0 = Math.hypot(P.pos.x - bx, P.pos.z - bz);
     // (CUT: the 📻 "wall it off" subtitle — police-net traffic the suspect
     // can't hear. The wall sells itself: the siren below, then a row of
     // light-bars strobing across the lane ahead of you.)
@@ -3771,7 +3787,8 @@
   // cadence — runs on maintain's 1.1s beat. ONE wall citywide, ever.
   function rbMaintain(stars, P) {
     if (RB.state) return;
-    if (stars < 3) { RB.armed = false; return; }
+    if (stars < 3) { RB.armed = false; RB.run = 0; return; }
+    RB.run = (RB.run || 0) + 1.1;                       // how long they have been on the road for this
     if (!RB.armed) { RB.armed = true; RB.cd = 26 + rng() * 14; }   // first wall ~30s into a sustained chase
     if (!P || !P.driving || !P._vehicle || g.state !== "playing") return;
     // A WALL IS AN ORDER, AND SOMEBODY HAS TO GIVE IT. Closing a public road is
@@ -3781,7 +3798,7 @@
     // moment the next NCO reaches the street.
     if (!forceHas("roadblock")) return;
     RB.cd -= 1.1;
-    if (RB.cd <= 0 && !rbStage(stars)) RB.cd = 7;       // bad geometry (off-grid/edge) — retry shortly
+    if (RB.cd <= 0 && !rbStage(stars, 120 + rng() * 80, true) && !rbStage(stars, 250 + rng() * 50, false)) RB.cd = 7;       // bad geometry (off-grid/edge) — retry shortly
   }
   // per-frame while a wall exists: flash the bars, keep colliders honest,
   // hand a hot ram to the crash pass, and pull the trigger on teardown.
@@ -3813,7 +3830,7 @@
     // wall, or the wall went stale — pack up and roll out
     const pdx = P.pos.x - RB.x, pdz = P.pos.z - RB.z, pd = Math.hypot(pdx, pdz);
     const past = (pdx * RB.ux + pdz * RB.uz) > 26;
-    if (stars < 3 || P.dead || pd > 230 || past || (!P.driving && pd > 60) || RB.age > 60 || g.state !== "playing") rbTeardown();
+    if (stars < 3 || P.dead || pd > Math.max(230, (RB.d0 || 0) + 45) || past || (!P.driving && pd > 60) || RB.age > 60 || g.state !== "playing") rbTeardown();
   }
   // full reset (mode teardown): pooled rigs disposed. Posted
   // officers live in CBZ.cityCops, so clearCityCops' own loop disposes them.
