@@ -530,6 +530,7 @@
     };
   }
   const GEO = Object.create(null);
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(GEO);        // (core/heldpack.js: what waits here unread is packed)
   function geometry(style, lod, side) {
     const st = STYLES[style] || STYLES.sneaker;
     lod = lod >= 2 ? 2 : 1;

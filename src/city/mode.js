@@ -371,7 +371,7 @@
     // before the batch pass ever sees it. No-op without ?slice=.
     if (CBZ.slice && CBZ.slicePrune) {
       if (CBZ.bootStep) CBZ.bootStep("city:slice");
-      try { CBZ.slicePrune(city.arena.root, colStart, platStart); } catch (e) { console.error("[slice prune]", e); }
+      try { yield* CBZ.stepped(CBZ.slicePrune, CBZ, [city.arena.root, colStart, platStart]); } catch (e) { console.error("[slice prune]", e); }
     }
     // CITY COLLIDER STAMP: the airport rect (x -370..290, z -280..40) — and
     // potentially other city content — OVERLAPS the prison arena's coordinate
@@ -750,11 +750,49 @@
     if (CBZ.spawnCityTraffic) CBZ.spawnCityTraffic((CBZ.CITY && CBZ.CITY.traffic) || 0);
   });
 
+  /* THE WORLD PUT IN ORDER, once it is built and before anybody walks in it: merged,
+     pooled, frozen, its arrays given back. Part of every reset (each of these minds for
+     itself what it has done already), or of the menu before it (systems/state.js THE WORLD
+     IS BUILT WHILE HE READS THE MENU). */
+  const settle = function* () {
+    const A = city.arena; if (!A || !A.root) return;
+    // Collapse the city's thousands of static decoration boxes into a handful
+    // of merged meshes. Runs ONCE (guarded per-root) — after buildCity built
+    // the root but BEFORE spawnCityPeds/Traffic add dynamic rigs to it. The
+    // load-time batch pass (core/batch.js) can't reach the city: it's built
+    // lazily, long after the page-load event that triggers that pass.
+    if (CBZ.bootStep) CBZ.bootStep("city:batch");   // loading meter, see systems/bootprogress.js
+    if (CBZ.batchStaticUnder) CBZ.batchStaticUnder(A.root);
+    yield;
+    // LOCAL_INSTANCING (city/localinst.js): collapse the repeated static props
+    // batch LEFT (emissive/transparent/textured trim) into per-tile
+    // InstancedMesh pools. Runs AFTER batch (only sees leftovers) and BEFORE
+    // freeze (its pools inherit matrixAutoUpdate=false). Flag-gated + inert off.
+    if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(A.root);
+    yield;
+    // (core/batch.js batchTexturedUnder is NOT run here: measured 2026-09-28
+    // it found 9 buckets / 32 meshes in the whole city, because nearly every
+    // textured city mesh carries userData or is alone in its tile. It earns
+    // its walk in the prison: 26,639 meshes into 188 draws.)
+    // Freeze matrix recompute for everything provably static under the root
+    // (core/staticfreeze.js) — after the batch pass (its merged output is
+    // already frozen), before actors spawn (they arrive with live matrices).
+    if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(A.root);
+    yield;
+    // static surfaces + merged meshes keep one copy (the GPU's) of their
+    // non-position arrays (core/citystream.js)
+    if (CBZ.freeStaticArrays) { try { CBZ.freeStaticArrays(A.root); } catch (e) { console.error("[free arrays]", e); } }
+  };
+  // (what the menu runs: the world, and all of the above)
+  const early = function* () { yield* CBZ.stepped(build, null); yield* settle(); const A = city.arena; if (!A || !A.root) return;
+    if (CBZ.cityLiftsBuild && A.lots) yield* CBZ.stepped(CBZ.cityLiftsBuild, null, [A]);       // (they stand on the settled world, as at the first step)
+    city.settled = A.root; A.root.visible = false; };                                          // (not drawn under the menu)
+
   CBZ.registerMode("city", {
     id: "city",
     label: "City",
     objective: "Make money any way you can, hustle, steal, deal, or go legit. Obey the lights or run them. Cops escalate to 5 stars; get cuffed and you're off to jail.",
-    build,
+    build, early,
     /* WHERE IT MAY STOP: while the world is built and merged, and again once the life is
        on its feet and the first parcels are built round it. Not in between: there the
        purse is empty and not yet given back, and a page that is closed then saves. */
@@ -762,30 +800,8 @@
       yield* CBZ.stepped(build, null);
       const A = city.arena;
       const campaignMode = !!(CBZ.cityCampaignActive && CBZ.cityCampaignActive());
-      // Collapse the city's thousands of static decoration boxes into a handful
-      // of merged meshes. Runs ONCE (guarded per-root) — after buildCity built
-      // the root but BEFORE spawnCityPeds/Traffic add dynamic rigs to it. The
-      // load-time batch pass (core/batch.js) can't reach the city: it's built
-      // lazily, long after the page-load event that triggers that pass.
-      if (CBZ.bootStep) CBZ.bootStep("city:batch");   // loading meter, see systems/bootprogress.js
-      if (CBZ.batchStaticUnder) CBZ.batchStaticUnder(A.root);
-      yield;
-      // LOCAL_INSTANCING (city/localinst.js): collapse the repeated static props
-      // batch LEFT (emissive/transparent/textured trim) into per-tile
-      // InstancedMesh pools. Runs AFTER batch (only sees leftovers) and BEFORE
-      // freeze (its pools inherit matrixAutoUpdate=false). Flag-gated + inert off.
-      if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(A.root);
-      // (core/batch.js batchTexturedUnder is NOT run here: measured 2026-09-28
-      // it found 9 buckets / 32 meshes in the whole city, because nearly every
-      // textured city mesh carries userData or is alone in its tile. It earns
-      // its walk in the prison: 26,639 meshes into 188 draws.)
-      // Freeze matrix recompute for everything provably static under the root
-      // (core/staticfreeze.js) — after the batch pass (its merged output is
-      // already frozen), before actors spawn (they arrive with live matrices).
-      if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(A.root);
-      // static surfaces + merged meshes keep one copy (the GPU's) of their
-      // non-position arrays (core/citystream.js)
-      if (CBZ.freeStaticArrays) { try { CBZ.freeStaticArrays(A.root); } catch (e) { console.error("[free arrays]", e); } }
+      if (city.settled !== A.root) yield* settle();
+      city.settled = null;
       A.root.visible = true;
       // the finished, batched world: queue whatever programs the builders'
       // queue (core/fxwarm.js) has not, so the GPU links them during pop /

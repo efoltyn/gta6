@@ -794,6 +794,7 @@
      and flagged _shared: crashdeform.js copies a _shared geometry before it
      dents it (copy-on-write) and every teardown path skips _shared buffers. */
   const _mergeCache = new Map();
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(_mergeCache);        // (core/heldpack.js: what waits here unread is packed)
   function mergeKey(parts) {
     let k = "";
     for (let i = 0; i < parts.length; i++) {
@@ -10559,7 +10560,9 @@
         continue;
       }
       if (d2 < PHONE_DEF_WAKE2 && dy < 20 && (active < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
-        if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
+        // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
+        if (slow && !builds && d2 < PHONE_DEF_NEAR2 && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
+        else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
         builds++;
         _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
         _phoneDeferred.pop();

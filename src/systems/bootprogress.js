@@ -346,7 +346,8 @@
   }
 
   function begin(mode, worldOnly) {
-    const keys = planFor(mode, worldOnly);
+    const keys = planFor(mode, worldOnly).filter(function (k) { return !early.has(k) || k === lastEarly; });
+    early.clear(); lastEarly = null;
     plan = keys.map(function (k) { return { key: k, w: weightOf(k) }; });
     retotal();
     idx = -1; stepT = performance.now(); measured = {}; running = true; log = []; floor = 0;
@@ -354,7 +355,10 @@
     if (fbFill) { fbShown = 0; fbTimer = requestAnimationFrame(fbLoop); }
   }
 
+  // (steps the menu has taken already, systems/state.js: they are not in the bar's plan)
+  const early = new Set(); let lastEarly = null;
   function step(key) {
+    if (!running && key) { early.add(key); lastEarly = key; }
     if (!running || !key) return;
     const t = performance.now();
     if (idx >= 0) {

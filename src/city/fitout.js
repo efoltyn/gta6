@@ -107,6 +107,13 @@
     }
     return s;
   }
+  // A FREED DISTRICT'S HOUSES ARE NOBODY'S SITES (core/citystream.js): each record held its
+  // building, and with it all that stood round it. The next build declares its floors again.
+  if (CBZ.streamBusHook) CBZ.streamBusHook({
+    mark: function () { return SITES.size; },
+    since: function (m) { return SITES.size > m ? Array.from(SITES.keys()).slice(m) : []; },
+    drop: function (keys) { for (const k of keys) { const s = SITES.get(k); if (s) { freeSite(s); SITES.delete(k); } } SITE_LIST = null; },
+  });
   // DECLARE a floor. `prog` names the planner; `rect` is the host-local usable
   // band; `info` rides along to the planner (units, door, kind, gang…).
   const STICKY = { hideout: 1 };

@@ -483,6 +483,7 @@
 
   // PUBLIC: built escalators (minimap markers / missions could target them)
   CBZ.cityEscalators = function () { return escalators; };
+  if (CBZ.streamBus) CBZ.streamBus(escalators, "escalators");     // (a freed district's go with it)
   // the lab turntable builds one bank on the floor (the asset kit); nothing in the game calls it
   CBZ.escalatorBank = makeBank;
   CBZ.makeEscalator = makeEscalator;   // exposed for future hand-placement

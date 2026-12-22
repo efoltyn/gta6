@@ -43,6 +43,8 @@
   function loanSum() { const h = seat(), r = h && rec(h.id), t = (r && r.treasury) || 0; return clamp(Math.round(t * 0.2 / 5000) * 5000, 10000, 60000); }
   function allied(cid) { const m = HS() && HS().mem(cid); return !!(m && m.ally != null); }
 
+  /* (Every sentence of his fits in one breath, 56 characters, systems/speech.js pieces; the last breath stands over the
+     three answers, so it has to say what he wants. "At home. Pull it back." stood there once.) */
   /* ---- THE DEMANDS ---------------------------------------------------------------------------------------------------
      soft: what he opens with; hard: what he really came for. `ok`: whether it makes sense today. yes / half / no: what it
      does now, and what comes the next morning (later). half can be turned down by somebody who does not like you. */
@@ -57,13 +59,13 @@
       ask: function (c) { return "You have said things about my country. Tell your own newspapers that you were wrong."; }, opt: ["I'll tell them", "I'll say it to you, here", "No"],
       yes: function (c) { move(c, "trade", 22); later(1, { k: "sorry", cid: c }); }, half: function (c) { move(c, "trade", 8); }, no: function (c) { move(c, "insult", 12); } },
     withdraw: { ok: function (c) { const h = seat(), m = h && mil(h.id); return !!(m && m.readiness > 0.3); },
-      ask: function (c) { return "Your army stands closer to my border than I can explain at home. Pull it back."; }, opt: ["I'll pull it back", "If you pull back too", "It stays"],
+      ask: function (c) { return "My farmers see your tanks from their fields. Pull your army back from my border."; }, opt: ["I'll pull it back", "If you pull back too", "It stays"],
       yes: function (c) { move(c, "trade", 14); ready(seat().id, -0.15); later(1, { k: "withdraw", cid: c }); }, half: function (c) { move(c, "trade", 10); ready(seat().id, -0.08); ready(c, -0.12); later(1, { k: "bothback", cid: c }); }, no: function (c) { move(c, "border", 10); later(1, { k: "mass", cid: c }); } },
     stand: { ok: function (c) { return !allied(c) && !!rival(c); },
       ask: function (c) { return name(rival(c)) + " is arming. If they march on me, will you come?"; }, opt: ["We will come", "With weapons, not with men", "That is your war"],
       yes: function (c) { const x = rival(c); move(c, "aid", 18); HS().mem(c).ally = day(); later(1, { k: "ally", cid: c, x: x }); }, half: function (c) { const h = seat(), a = h && mil(h.id), b = mil(c), n = a ? Math.min(4, a.missiles | 0) : 0; if (n) { a.missiles -= n; if (b) b.missiles = (b.missiles || 0) + n; } move(c, "aid", 11); later(1, { k: "arms", cid: c, x: rival(c) }); }, no: function (c) { move(c, "insult", 8); } },
     paper: { ok: function (c) { const m = HS().mem(c); return !(m.said && m.said.paper != null); },
-      ask: function (c) { return "A newspaper in your capital prints what my enemies write. Close it."; }, opt: ["It closes tomorrow", "I'll talk to the editor", "We don't do that here"],
+      ask: function (c) { return "My enemies write, and your capital prints it. Close that newspaper of theirs."; }, opt: ["It closes tomorrow", "I'll talk to the editor", "We don't do that here"],
       yes: function (c) { move(c, "aid", 14); HS().feel(c, 0, "paper"); later(1, { k: "paper", cid: c }); }, half: function (c) { move(c, "trade", 4); later(1, { k: "editor", cid: c }); }, no: function (c) { move(c, "insult", 6); people({ all: 0.6 }); } },
   };
   const FEEL = { yes: 9, half: 3, no: -8 };

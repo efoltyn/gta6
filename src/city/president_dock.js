@@ -59,6 +59,8 @@
       "#presDock.reading button{min-width:96px}" +
       // on its side the spread fills the height and leaves the sides: the buttons stand in the right margin
       "@media (orientation:landscape){#presDock.reading{flex-direction:column;top:50%;bottom:auto;left:auto;right:calc(12px + env(safe-area-inset-right,0px));transform:translateY(-50%)}}" +
+      // who was shot stands top right as well, 150 px down: on the second and third of these buttons. Under the last of them, then
+      "@media (orientation:portrait){body.pres-dock-on #cityKillFeed{top:calc(64px + 60px * var(--pres-dock-n,5) + env(safe-area-inset-top,0px))!important}}" +
       // a question on screen has its own buttons; the phone menu is its own screen
       "body.cine-prompt-open #presDock,body.campaign-phone-open #presDock{display:none!important}";
     (document.head || document.documentElement).appendChild(st);
@@ -143,6 +145,7 @@
     acts = r.out;
     el.classList.toggle("on", show);
     el.classList.toggle("reading", r.reading);
+    document.body.classList.toggle("pres-dock-on", show && !r.reading); if (show) document.documentElement.style.setProperty("--pres-dock-n", String(r.out.length));
     el.innerHTML = "";
     r.out.forEach(function (a, i) {
       const b = document.createElement("button");

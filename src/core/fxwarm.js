@@ -175,6 +175,21 @@
     }
     return OPEN.length;
   }
+  /* THE MENU HAS THE WORLD BUILT (systems/state.js): what is shown in it is asked for while
+     he still reads, few at a time, and linked before there is a card. true: not yet done. */
+  CBZ.programsAhead = function (root) {
+    if (!LAZY || !CBZ.scene || !root) return false;
+    if (CBZ.renderer) CBZ.renderer.cbzDeferUnlinked = true;
+    pollOpen(24, 1);
+    let more = OPEN.length > 0;
+    if (OPEN.length < 6) {
+      const was = root.visible; root.visible = true;               // (its lights and its shapes as in play; nothing is drawn)
+      try { const rep = queue(CBZ.scene, { limit: 6 - OPEN.length, shown: true }); if (rep && rep.objects) more = true; }
+      catch (e) { more = false; console.error("[fxwarm]", e); }
+      finally { root.visible = was; }
+    }
+    return more || !!(CBZ.peopleLinked && !CBZ.peopleLinked());
+  };
   /* THE CARD ASKS: CAN IT GO? (systems/state.js; ms: since the first whole frame.) Not
      while anything in view is left out of the picture: with the people first and a
      limit of ten seconds a slow driver had the card go up over Nell, whole, in a white
@@ -766,9 +781,10 @@
   function geoBytes(g) {
     let n = 0;
     // (a GPU-only attribute, core/batch.js gpuOnlyAttrs, is sized by its count: reading .array would read it back)
-    for (const k in g.attributes) { const a = g.attributes[k]; if (!a || a.isInterleavedBufferAttribute) continue; if (a._cbzGO) n += a.count * a.itemSize * 4; else if (a.array) n += a.array.byteLength; }
-    if (g.index && g.index.array) n += g.index.array.byteLength;
-    return n;
+    // and so is a packed one, core/heldpack.js: to be asked its size is no reason to open it)
+    const of = (a) => (!a || a.isInterleavedBufferAttribute ? 0 : a._cbzGO || a._cbzHeld ? a._cbzBytes || a.count * a.itemSize * (a === g.index ? 2 : 4) : a.array ? a.array.byteLength : 0);
+    for (const k in g.attributes) n += of(g.attributes[k]);
+    return n + of(g.index);
   }
   CBZ.uploadSteps = function* (root, opts) {
     const r = CBZ.renderer;
