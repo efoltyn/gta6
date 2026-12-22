@@ -1554,6 +1554,7 @@
 
     // Register the lightweight desert highway road record eagerly for the map
     // and traffic graph even when 3D desert details stream in lazily on mobile.
+    let mainStreet = null;
     const _desertRoadMin = TOWN_SPINE_MIN, _desertRoadMax = MAXX - 4;
     const _desertSpineRuns = HAS_TOWN ? [[TOWN_SPINE_MAX, _desertRoadMax]] : [[_desertRoadMin, _desertRoadMax]];
     if (CBZ.buildHighway && city.roads) {
@@ -1563,6 +1564,12 @@
         city.roads.push({ x: (a + run[1]) / 2, z: HWY_Z, vertical: false, len: run[1] - a,
           district: "highway", w: SPINE_W, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "desert" });
       }
+      /* MAIN STREET BEFORE THE TOWN IS BUILT. Dry Gulch writes its own street into the
+         network when it is built, and a phone builds it when somebody comes near: until
+         then the one road through the basin had a hole of 240 m in it, for traffic, for
+         the map's route and for an army. This stands in for it and goes when it comes. */
+      if (HAS_TOWN) city.roads.push(mainStreet = { x: (TOWN_SPINE_MIN + TOWN_SPINE_MAX) / 2, z: HWY_Z, vertical: false, len: TOWN_SPINE_MAX - TOWN_SPINE_MIN,
+        district: "highway", w: SPINE_W, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "desert", standIn: true });
     }
 
     const buildDesertDetails = function () {
@@ -2050,6 +2057,7 @@
       // reserve the existing landmark/road colliders so the generator's
       // placement (when present) never drops a lot on the gas station etc.
       if (CBZ.placement && CBZ.placement.seedFromColliders) { try { CBZ.placement.seedFromColliders(); } catch (e) {} }
+      if (mainStreet) { const i = city.roads.indexOf(mainStreet); if (i >= 0) city.roads.splice(i, 1); mainStreet = null; }
       const town = CBZ.buildTown(root, townConfig());
 
       // WORK ANCHORS — give town NPCs a reason to be here. A separate jobs

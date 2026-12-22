@@ -392,7 +392,10 @@
     const ownCar = P && P._vehicle;
     // ---- street cars ----
     const cars = CBZ.game.mode === "city" && CBZ.cityCars;
-    if (cars) {
+    // IN A DOGFIGHT only whoever is up there is meant (city/playeraircraft.js): over the
+    // base the square sat on a parked jet while the other one was behind you
+    const duel = platKey === "air" && CBZ.cityInDogfight && CBZ.cityInDogfight();
+    if (cars && !duel) {
       for (let i = 0; i < cars.length && slotCount < MAX_CANDS; i++) {
         const c = cars[i];
         if (!c || c.dead || c === ownCar || (c.player && P && P.driving) || !c.pos || !c.group || (c.group.visible === false && !c._proxy)) continue;
@@ -420,7 +423,7 @@
       }
     }
     const mil = CBZ.game.mode === "city" && CBZ.cityMilitaryVehicles;
-    if (mil) {
+    if (mil && !duel) {
       for (let i = 0; i < mil.length && slotCount < MAX_CANDS; i++) {
         const v = mil[i];
         if (!v || v.destroyed || !v.pos || !v.group || !v.group.parent || v.group.visible === false || (v.group.userData && v.group.userData.wrecked)) continue;
@@ -448,6 +451,7 @@
       _enumT = T;
       for (let i = 0; i < ENUM_SOURCES.length && slotCount < MAX_CANDS; i++) {
         const fn = CBZ[ENUM_SOURCES[i]];
+        if (duel && i !== 0 && i !== 2) continue;
         if (fn) { try { fn(enumCB); } catch (e) {} }
       }
     }

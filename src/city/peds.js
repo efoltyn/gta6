@@ -3962,14 +3962,17 @@
         if (a.kind === "cop") {
           // (no fromX: combat.js's LOS gate drops a cop hit whose shooter is walled off
           // right now, and a man bleeding out is not being shot this frame)
-          if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, 1e6, { attacker: att || (byPlayer ? CBZ.city.playerActor : null), byPlayer: byPlayer, force: 2, cause: cause || "bled out" });
+          if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, 1e6, { attacker: att || (byPlayer ? CBZ.city.playerActor : null), byPlayer: byPlayer, force: 2, cause: cause || "bled out", zone: o.zone, cal: o.cal });
           return !!a.dead;
         }
         if (!CBZ.cityKillPed) return false;
-        CBZ.cityKillPed(a, { fromX: fx, fromZ: fz, attacker: att, byPlayer: byPlayer, force: o.force != null ? o.force : 2 }, cause || "bled out");
+        CBZ.cityKillPed(a, { fromX: fx, fromZ: fz, attacker: att, byPlayer: byPlayer, force: o.force != null ? o.force : 2, zone: o.zone, cal: o.cal, point: o.point }, cause || "bled out");
         return !!a.dead;
       },
+      crawlTo: crawlTo,
       safe: function (p) {
+        // (somebody is at his side already: he leaves the wrapping to them)
+        if (p._aidBy && !p._aidBy.dead && p._aidBy._aidTo === p && Math.hypot(p._aidBy.pos.x - p.pos.x, p._aidBy.pos.z - p.pos.z) < 5) return false;
         if (p.alarmed > 3 || p.restraint || p.surrender) return false;
         if (p.kind === "cop") return !(p.curTarget || p.npcTarget || p.rage);   // an officer on a suspect finishes that first
         const V = CBZ.vitals, st = V ? V.state(p) : "ok";
@@ -3978,6 +3981,64 @@
       },
     });
   }
+  /* WHERE A MAN WHO CANNOT STAND CRAWLS TO: the nearest door within a dozen
+     metres that does not lie toward the gun; no door, the nearest wall. */
+  function crawlTo(ped, gun) {
+    const A = pedArena(), x = ped.pos.x, z = ped.pos.z; let best = null, bd = 12;
+    const L = (A && A.lots) || [];
+    for (let i = 0; i < L.length; i++) {
+      const D = L[i].building && !L[i].demolished && L[i].building.door; if (!D || D.x == null) continue;
+      const dx = D.x - x, dz = D.z - z, d = Math.hypot(dx, dz);
+      if (d >= bd || d < 1.2 || Math.abs((L[i].building.baseY || 0) - (ped.pos.y || 0)) > 1.5) continue;
+      if (gun && dx * (gun.x - x) + dz * (gun.z - z) > 0.3 * d * Math.hypot(gun.x - x, gun.z - z)) continue;
+      bd = d; best = D;
+    }
+    if (best) return { x: best.x, z: best.z };
+    const s = leanSpot(ped); return s && !(gun && (s.x - x) * (gun.x - x) + (s.z - z) * (gun.z - z) > 0) ? { x: s.x, z: s.z } : null;
+  }
+  /* OUT OF THE ROAD FIRST. Whoever comes to a man who lies bleeding in the open
+     takes him by the collar and drags him to the nearest wall (CBZ.verbs' drag,
+     the one you use), and kneels to the wound there. Once for each time he is
+     down; a hand on him already, or no wall near, and he is helped where he lies. */
+  const HAULS = [], KNEEL = [];
+  // down on one knee beside him, both hands at the wound, until it is wrapped or something drives him off
+  function kneelBy(ped, pt) {
+    const ch = ped.char, MV = CBZ.moves; if (!ch || !MV || !MV.kneel) return;
+    if (KNEEL.indexOf(ped) < 0) { KNEEL.push(ped); ped._kneelTo = pt; }
+    if (!(ch.kneelB > 0)) { try { MV.kneel(ped, { look: { x: pt.pos.x, z: pt.pos.z } }); } catch (e) {} } else if (ch.kneelB > 0.9 && !ch.pose) ch.pose = "tend";
+  }
+  function startHaul(ped, pt) {
+    const V = CBZ.verbs, now = CBZ.now || 0; if (!V || !V.drag || !V.walk || now < (pt._hauledAt || -1e9) + 60000 || pt.restraint || V.held(pt)) return false;
+    pt._hauledAt = now;
+    const s = leanSpot(pt); if (!s || Math.hypot(s.x - pt.pos.x, s.z - pt.pos.z) < 1.5) return false;
+    let S = null; try { S = V.drag(ped, pt, { far: true }); } catch (e) { S = null; }
+    if (!S) return false;
+    ped.controlled = true; ped.path = null; ped.moveOrder = null; ped.finalGoal = null;
+    HAULS.push({ S, ped, pt, x: s.x, z: s.z, t: 0, d: 1e9, stuck: 0 });
+    return true;
+  }
+  CBZ.onUpdate(35.9, function (dt) {
+    for (let i = KNEEL.length - 1; i >= 0; i--) {
+      const p = KNEEL[i]; if (!p.dead && p._aidTo === p._kneelTo && !p.rage && !(p.ko > 0) && p.state !== "flee" && p.state !== "fight") continue;
+      KNEEL.splice(i, 1); p._kneelTo = null; if (p.char && p.char.pose === "tend") p.char.pose = null;
+      if (!p.dead && CBZ.moves && CBZ.moves.kneel) { try { CBZ.moves.kneel(p, false); } catch (e) {} }
+    }
+    for (let i = HAULS.length - 1; i >= 0; i--) {
+      const H = HAULS[i], V = CBZ.verbs, p = H.ped, S = H.S; H.t += dt;
+      const able = !p.dead && !(p.ko > 0) && !p.rage && (p.alarmed || 0) <= 4 && !H.pt.dead && CBZ.vitals && CBZ.vitals.state(p) === "ok";
+      let there = false;
+      if (able && !S.done && S.phase !== "approach") {
+        const d = Math.hypot(H.x - p.pos.x, H.z - p.pos.z); there = d < 0.45;
+        if (d < H.d - 0.02) { H.d = d; H.stuck = 0; } else H.stuck += dt;
+        if (!there) { try { V.walk(S, S, H.x, H.z, 0.95, dt); } catch (e) { H.stuck = 9; } }
+        p.target.set(p.pos.x, 0, p.pos.z);
+      }
+      if (able && !S.done && !there && H.stuck < 2.5 && H.t < 20 && !(S.phase === "approach" && H.t > 5)) continue;
+      if (!S.done) { try { V.release(S); } catch (e) {} }
+      HAULS.splice(i, 1); p.controlled = false;
+      if (able) { p._aidTo = H.pt; H.pt._aidBy = p; }                       // and now the wound
+    }
+  });
   // THE AID SCAN (1 Hz): a man down and bleeding, and a gang-mate or his
   // partner close by with nothing better to do, is sent over (think() walks
   // him there and vitals does the wrap). Walks vitals' short live list only.
@@ -3997,7 +4058,9 @@
       for (let j = 0; j < peds.length; j++) {
         const h = peds[j];
         if (!h || h === pt || h.dead || h._parked || h.inCar || h.vendor || h.staffPost || h.controlled || h.restraint || h._aidTo) continue;
-        if (!((pt.gang && h.gang === pt.gang) || h.partner === pt || pt.partner === h)) continue;
+        // his own people; or one passer-by in three, who cannot walk past it
+        if (!((pt.gang && h.gang === pt.gang) || h.partner === pt || pt.partner === h) &&
+            (h.kind !== "civilian" || h.child || h.vagrant || h.companion || h.moveOrder || (h.aggr || 0) > 0.6 || roleHash(h, 0x1EAB) > 0.34)) continue;
         if (h.rage || h.ko > 0 || h.alarmed > 3 || h.state === "flee" || h.state === "fight" || V.state(h) !== "ok") continue;
         const dx = h.pos.x - pt.pos.x, dz = h.pos.z - pt.pos.z, dd = dx * dx + dz * dz;
         if (dd < bd) { bd = dd; best = h; }
@@ -4172,6 +4235,9 @@
     // grounded Y. The knockdown fallback below guarantees a downed state even on the
     // off-chance a fling can't resolve (e.g. body already at floor), so we never
     // depend on the airborne path alone.
+    // the solver has him already (thrown, and dead of the landing, or shot on the
+    // way down): he dies in that fall, he is not given a second one
+    if (!ragged && ped._ragSlot != null && !(ped._bf && ped._bf.on)) { ragged = true; if (CBZ.body && CBZ.body.phys) CBZ.body.phys(ped).down = 9999; }
     if (CBZ.body && !ragged && !seatedCorpse) {
       /* A MAN WHO IS SHOT FALLS; HE IS NOT LAUNCHED. Every cheap-path death
          used to be an airborne fling (callers pass fling 3-5 for a bullet or a
@@ -4195,7 +4261,7 @@
       } else if (CBZ.body.knockdown) {
         // no direction at all (a bleed-out, a heart attack): he folds where he stands
         if (!hasDir) { const yw = (ped.group && ped.group.rotation.y) || 0; kdx = -Math.sin(yw); kdz = -Math.cos(yw); }
-        CBZ.body.knockdown(ped, { dir: { x: kdx, z: kdz }, force: hasDir ? hitForce : 1, t: 9999 });
+        CBZ.body.knockdown(ped, { dir: { x: kdx, z: kdz }, force: hasDir ? hitForce : 1, t: 9999, fall: CBZ.bodyFall && CBZ.bodyFall.roundOf(ped, imp, cause) });
       }
     }
     // attribute the kill: a real actor (player or NPC) is the offender; a
@@ -4513,7 +4579,8 @@
       _plHit.power = melee && res ? res.power : 0.6;
       _plHit.blocked = !!(res && res.blocked);
       _plHit.heavy = !!(res && res.heavy);
-      _plHit.cal = att.swat ? 1.1 : 0.9;
+      _plHit.cal = melee ? 0 : att.swat ? 1.1 : 0.9;
+      _plHit.wkey = !melee && /shotgun/i.test(att.weapon || "") ? "shotgun" : ""; _plHit.dist = Math.hypot(tgt.pos.x - fx, tgt.pos.z - fz);
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : att._stormer ? (melee ? "beaten to death by the crowd" : "shot by the crowd") : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
       if (melee && res && (CBZ.player.dead || (CBZ.vitals && CBZ.vitals.cuffable(CBZ.player)))) res.reaction = "none";
       if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
@@ -6739,9 +6806,11 @@
         ped._aidTo = null;
       } else {
         const d = Math.hypot(pt.pos.x - ped.pos.x, pt.pos.z - ped.pos.z);
-        if (d < 1.4) {
+        if (d < 1.2) {
           ped.path = null; ped.finalGoal = null; ped.speed = 0; ped.state = "idle"; ped.pause = Math.max(ped.pause, 0.6);
+          if (V.bandaging(ped) >= 0) { kneelBy(ped, pt); return; }
           faceTo(ped, pt.pos.x, pt.pos.z, 0.6);
+          if (V.bandaging(ped) < 0 && startHaul(ped, pt)) return;            // not here, in the open
           if (V.bandaging(ped) < 0 && !V.bandage(ped, pt, { roll: !!ped.medic })) {
             if (pt._aidBy === ped) pt._aidBy = null;
             ped._aidTo = null;
@@ -6872,7 +6941,7 @@
     if (ped._notedT > 0) ped._notedT -= dt;
 
     // somebody with nothing on puts his back to a wall for a while
-    if (ped._lean ? tickLean(ped) : (active && dpl < 60 && startLean(ped))) return;
+    if (ped._lean ? tickLean(ped) : (active && dpl < 60 && (startHurtSit(ped) || startLean(ped)))) return;
 
     // social: idle peds near each other pause to chat
     if (ped.chatT <= 0 && rng() < 0.04) {
@@ -6984,8 +7053,9 @@
   /* ---- WAITING WITH ONE'S BACK TO A WALL ------------------------------------
      Everybody on the street who stopped stood in the open like a post. One in six
      (and it is always the same ones) goes to a wall that is near when he has
-     nothing on, turns round, lets his back down on it with his arms folded or his
-     hands in his pockets, stays a while and walks on. Anything that happens
+     nothing on, or to a railing or a parked car (his seat against it), turns round,
+     lets his back down on it with his arms folded, his hands in his pockets or a
+     cigarette, stays a while and walks on. Anything that happens
      outranks it: think() only gets here when nothing has. The body is
      entities/character.js leanBack. */
   const _lnHit = {}, _lnO = { filter: function (c) { return !c._street && !c._bd && !c.door && !c.car && !c.ent; } }, LEAN_D = 0.36, LEAN_BACK = 0.13, LEAN_H = 1.3;
@@ -6994,18 +7064,37 @@
     const x = ped.pos.x, y = ped.pos.y || 0, z = ped.pos.z;
     for (let i = 0; i < 4; i++) {
       const dx = i === 0 ? 1 : i === 1 ? -1 : 0, dz = i === 2 ? 1 : i === 3 ? -1 : 0;      // (the city's walls run along x and z)
-      const c = CBZ.rayColliders(x, y + LEAN_H, z, dx, 0, dz, 4.5, _lnHit, _lnO); if (!c) continue;
+      let H = LEAN_H, c = CBZ.rayColliders(x, y + LEAN_H, z, dx, 0, dz, 4.5, _lnHit, _lnO);
+      if (!c) {                                            // (nothing that high: a railing, a low wall)
+        c = CBZ.rayColliders(x, y + 0.7, z, dx, 0, dz, 4.5, _lnHit, _lnO); const top = c && c.y1 != null ? c.y1 - y : 0;
+        if (!(top > 0.82 && top < 1.3)) continue; H = top - 0.05;
+      }
       const t = _lnHit.t; if (t < 0.4 || !(Math.abs(_lnHit.nx) > 0.98 || Math.abs(_lnHit.nz) > 0.98)) continue;
       // flat and whole where his back and his seat go: the same wall a shoulder to each side, and low down
       let flat = true;
-      for (let s = -1; s <= 1 && flat; s += 2) for (let h = 0; h < 2 && flat; h++) { const q = CBZ.rayColliders(x + dz * 0.32 * s, y + (h ? LEAN_H : 0.6), z + dx * 0.32 * s, dx, 0, dz, 5, _lnHit, _lnO); flat = !!q && Math.abs(_lnHit.t - t) < 0.04; }
+      for (let s = -1; s <= 1 && flat; s += 2) for (let h = 0; h < 2 && flat; h++) { const q = CBZ.rayColliders(x + dz * 0.32 * s, y + (h ? H - 0.03 : 0.6), z + dx * 0.32 * s, dx, 0, dz, 5, _lnHit, _lnO); flat = !!q && Math.abs(_lnHit.t - t) < 0.04; }
       if (!flat) continue;
       const sx = x + dx * (t - LEAN_D), sz = z + dz * (t - LEAN_D);
       // not in anybody's doorway, and not on top of somebody
       let free = true; const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(sx, sz, 1.7, _doorNear) : null;
       if (near) for (let k = 0; k < near.length && free; k++) if (near[k]._street || near[k]._bd) free = false;
       if (free && nearestActor(ped, 6, function (o) { return Math.hypot(o.pos.x - sx, o.pos.z - sz) < 1.1; })) free = false;
-      if (free) return { x: sx, z: sz, nx: -dx, nz: -dz };
+      if (free) return { x: sx, z: sz, nx: -dx, nz: -dz, h: H };
+    }
+    return carSpot(ped);
+  }
+  // the near side of a car that is parked and empty, by its front door
+  function carSpot(ped) {
+    const cars = CBZ.cityCars; if (!cars) return null;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i]; if (!c || !c.pos || c.dead || c.player || c.driver || c._driver || Math.abs(c.v || 0) > 0.02 || c.burning || c.onFire) continue;
+      const px = ped.pos.x - c.pos.x, pz = ped.pos.z - c.pos.z; if (px * px + pz * pz > 36 || Math.abs((c.pos.y || 0) - (ped.pos.y || 0)) > 0.6) continue;
+      const D = c.model || {}, w = D.w || 1.9, l = D.l || 4.3; if ((D.h || 1.45) < 1.2 || w < 1.4 || l > 7) continue;
+      const h = c.heading != null ? c.heading : 0, fx = Math.sin(h), fz = Math.cos(h), side = px * fz - pz * fx; if (Math.abs(side) < w / 2 + 0.2) continue;      // (he is beside it already, on the pavement's side)
+      const s = side > 0 ? 1 : -1, nx = fz * s, nz = -fx * s, along = l * 0.10, sx = c.pos.x + fx * along + nx * (w / 2 + LEAN_D), sz = c.pos.z + fz * along + nz * (w / 2 + LEAN_D);
+      const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(sx, sz, 0.45, _doorNear) : null, y = ped.pos.y || 0; let free = true;
+      if (near) for (let k = 0; k < near.length && free; k++) { const b = near[k]; if (b.minX != null && b.maxX > sx - 0.4 && b.minX < sx + 0.4 && b.maxZ > sz - 0.4 && b.minZ < sz + 0.4 && !(b.y1 < y + 0.3) && !(b.y0 > y + 1.8)) free = false; }
+      if (free && !nearestActor(ped, 7, function (o) { return Math.hypot(o.pos.x - sx, o.pos.z - sz) < 1.1; })) return { x: sx, z: sz, nx: nx, nz: nz, h: 0.95, car: c };
     }
     return null;
   }
@@ -7016,13 +7105,35 @@
     ped._leanNext = now + 25000 + roleHash(ped, 0x1EA6) * 60000;
     if (roleHash(ped, 0x1EA4) > 0.17 || ped._role === "jogger" || ped.child || ped.staffPost || ped.guard || ped.companion || ped.partner || ped.controlled || ped.moveOrder || !ped.char || !ped.char.model) return false;
     const s = leanSpot(ped); if (!s) return false;
-    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.55 ? "foldarms" : "tellPockets" };
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, h: s.h || LEAN_H, car: s.car || null, cx: s.car ? s.car.pos.x : 0, cz: s.car ? s.car.pos.z : 0, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.42 ? "foldarms" : roleHash(ped, 0x1EA8) < 0.72 ? "smoke" : "tellPockets" };
     return true;
+  }
+  /* SHOT IN THE LEG, AND THE STREET IS QUIET AGAIN: he does not walk it off. He
+     limps to the nearest wall, turns round, lets himself down against it with a
+     hand on the leg, and calls. Half a minute later he pulls himself up and limps
+     on; a while after that he sits down again, if it is still bad. */
+  function startHurtSit(ped) {
+    const lh = ped.char && ped.char.legHurt, now = CBZ.now || 0;
+    if (!lh || lh.sev < 0.32 || now < (ped._hurtNext || 0) || ped.child || ped.controlled || ped.moveOrder || ped.partner || ped.companion || !CBZ.bodyFall) return false;
+    const s = leanSpot(ped); ped._hurtNext = now + (s ? 70000 : 2500);        // (no wall here: a few more steps)
+    if (!s) return false;
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, ph: 0, t: now, secs: 22 + roleHash(ped, 0x1EA9) * 14, hurt: lh.side };
+    return true;
+  }
+  function sitHurt(ped, L) {
+    const p = CBZ.body && CBZ.body.phys ? CBZ.body.phys(ped) : null; if (!p) return;
+    // (into the wall behind him; side: the keys are written for the right leg)
+    if (!CBZ.bodyFall.start(ped, { dirX: -L.nx, dirZ: -L.nz, force: 0, dead: false, ko: false, hold: true, style: "hurt", variant: "back", side: L.hurt < 0 ? 1 : -1 })) return;
+    p.down = L.secs; p.air = false; ped.speed = 0; ped.state = "idle"; ped.alarmed = 0;
+    if (CBZ.voice && CBZ.voice.say) CBZ.voice.say(ped, "wounded");
+    ped.char.legHurt.sev *= 0.8;
   }
   function endLean(ped) { const L = ped._lean; ped._lean = null; if (ped.moveOrder && ped.moveOrder._ln) ped.moveOrder = null; if (L && ped.char && ped.char.pose === L.pose) ped.char.pose = null; }
   function tickLean(ped) {
     const L = ped._lean, now = CBZ.now || 0, d = Math.hypot(ped.pos.x - L.x, ped.pos.z - L.z); L.at = now;
-    if (now - L.t > (L.ph === 2 ? L.secs * 1000 : 7000) || (L.ph > 0 && d > 0.45)) { endLean(ped); ped.state = "walk"; return false; }
+    if (now - L.t > (L.ph === 2 ? L.secs * 1000 : 7000) || (L.ph > 0 && d > 0.45) ||
+        (L.car && (L.car.dead || L.car.player || L.car.driver || Math.hypot(L.car.pos.x - L.cx, L.car.pos.z - L.cz) > 0.06))) { endLean(ped);      // (somebody wants his car)
+      ped.state = "walk"; return false; }
     ped.path = null; ped.finalGoal = null; ped.pause = 0.3; if (!ped._cr) { ped._cr = LEAN_D - 0.02; ped._crT = now; }
     if (L.ph === 0) {
       let o = ped.moveOrder; if (!o || !o._ln) o = ped.moveOrder = { _ln: true, x: 0, z: 0, speed: 0, stop: 0.1, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: 0 };
@@ -7033,10 +7144,10 @@
     ped.speed = 0; ped.state = "idle"; ped.target.set(ped.pos.x, 0, ped.pos.z);
     const yaw = Math.atan2(L.nx, L.nz); faceYaw(ped, yaw, 0.8);
     const off = Math.abs(((yaw - ped.group.rotation.y + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI);
-    if (L.ph === 1) { if (off < 0.12) { L.ph = 2; L.t = now; } return true; }
+    if (L.ph === 1) { if (off < 0.12) { if (L.hurt) { endLean(ped); sitHurt(ped, L); return true; } L.ph = 2; L.t = now; } return true; }
     // how far back: until his shoulders are on it
     const gap = Math.max(0, (ped.pos.x - L.x) * L.nx + (ped.pos.z - L.z) * L.nz + LEAN_D - LEAN_BACK), k = ped.char.group.scale.y || 1;
-    ped.char.leanTilt = Math.asin(Math.min(0.26, gap / (LEAN_H * k))); ped.char.leanAt = now;
+    ped.char.leanTilt = Math.asin(Math.min(0.26, gap / (L.h * k))); ped.char.leanAt = now;
     if (!ped.char.pose) ped.char._lnPose = ped.char.pose = L.pose;
     return true;
   }

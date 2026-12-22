@@ -146,7 +146,7 @@
   const STYLE_BRAND = {
     ferrari: "falcone", enzo: "falcone", aventador: "falcone",
     veyron: "vitesse", porsche: "adler",
-    "tesla-s": "voltra", "tesla-3": "voltra", "tesla-x": "voltra", "tesla-y": "voltra",
+    kanzler: "adler", vista: "bison", "tesla-s": "voltra", "tesla-3": "voltra", "tesla-x": "voltra", "tesla-y": "voltra",
     cybertruck: "voltra",
     muscle: "bison", lowrider: "bison", suv: "bison", van: "bison", pickup: "bison",
     hatch: "kotori",
@@ -822,7 +822,7 @@
   //  marque is told apart by its lamps, its openings and its tail.
   // ============================================================
   const CLASS = {
-    "tesla-3": "sedan", "tesla-s": "sedan", hatch: "hatch", "tesla-y": "cross", "tesla-x": "cross",
+    "tesla-3": "sedan", "tesla-s": "sedan", kanzler: "sedan", vista: "sedan", hatch: "hatch", "tesla-y": "cross", "tesla-x": "cross",
     suv: "suv", pickup: "truck", van: "van", semi: "semi", cybertruck: "cyber",
     porsche: "sports", ferrari: "super", enzo: "super", aventador: "super", veyron: "super",
     muscle: "muscle", lowrider: "classic",
@@ -1172,6 +1172,7 @@
     return parts;
   }
   function applyBrandFace(root, brandKey, ctx) {
+    if (ctx && CBZ.carHero && CBZ.carHero[ctx.style] && CBZ.carHero[ctx.style].dress) { plate(root, ctx, -1, CBZ.carHero[ctx.style].plateY || 0.62, 0.0); return; }      // it has a face of its own (city/carfuria.js), built with the body
     const face = FACES[brandKey] || FACES.bison;
     let per = faceCache.get(ctx);
     if (!per) { per = new Map(); faceCache.set(ctx, per); }
@@ -1272,16 +1273,8 @@
     if (!model || !ctx) return;
     const ds = model.designStyle;
     if (model.livery === "police" && CBZ.emergencyKit) CBZ.emergencyKit.policeLivery(root, ctx, model);
-    if (model.livery === "taxi" || ds === "cab") addTaxiSign(root, ctx);
-    if (ds === "kanzler") {
-      // hood ornament + a chrome rocker strip between the arches
-      add(root, 0.03, 0.07, 0.03, 0, topAt(ctx, ctx.frontZ - 0.34) + 0.03, ctx.frontZ - 0.34, chrome()).userData.noSeal = true;
-      const R = ctx.lines && ctx.lines.rock;
-      if (R) {
-        const mid = R[(R.length / 2) | 0];
-        [1, -1].forEach(function (s) { add(root, 0.02, 0.03, ctx.len * 0.36, s * (mid[1] + 0.012), mid[2] - 0.02, 0, chrome()).userData.noSeal = true; });
-      }
-    } else if (ds === "surge" && ctx.paint) {
+    if (model.livery === "taxi" || ds === "cab") { addTaxiSign(root, ctx); const H = CBZ.carHero && CBZ.carHero[ctx.style]; if (H && H.livery) H.livery(root, ctx); }
+    if (ds === "surge" && ctx.paint) {
       const z = ctx.rearZ + 0.1;
       add(root, ctx.w * 0.55, 0.03, 0.1, 0, topAt(ctx, z) + 0.02, z, ctx.paint).userData.noSeal = true;   // lip spoiler
     } else if (ds === "kaze") {
@@ -1393,7 +1386,7 @@
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
-      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh",
+      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", kanzler: "fine", vista: "cover",
         interceptor: "steel", pursuit: "steel", ambulance: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];

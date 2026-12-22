@@ -334,6 +334,8 @@
     down: svg('<path d="M6 5.5l6 6 6-6"/><path d="M6 11.5l6 6 6-6"/>'),
     view: svg('<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/>'),
     // the pickle: a store hanging nose-down from its rack
+    // flares: a burst of light, falling away
+    flare: svg('<circle class="fill" cx="12" cy="7.5" r="2.6"/><path d="M12 1.8v1.6M6.4 7.5H4.8M19.2 7.5h-1.6M8 3.5l1 1M16 3.5l-1 1"/><path d="M9.6 12.5l-3 8M14.4 12.5l3 8M12 13.5V21"/>'),
     bomb: svg('<path d="M4.5 3h15"/><path d="M12 6v1.5"/><path class="fill" d="M12 22c-2.1-1.7-3.3-4.2-3.3-7.2V11h6.6v3.8c0 3-1.2 5.5-3.3 7.2z"/><path d="M8.7 11L7.2 7.5h9.6L15.3 11"/>'),
   };
   function ico(id, label, icon, cls) {
@@ -440,6 +442,7 @@
         '<button type="button" id="tvFire" class="tvbtn tv-fire" aria-label="Fire missile" style="display:none">' + FIRE_SVG + '<span id="tvAmmo" class="tvAmmo"></span></button>' +
         ico("tvView", "Cockpit view", ICON.view, "tv-sm") +
         ico("tvBomb", "Release", ICON.bomb, "tv-round tv-bomb") +
+        ico("tvFlare", "Flares", ICON.flare, "tv-round tv-flare") +
         '<div id="tvStores" class="tv-stores" style="display:none"></div>';
     } else if (next === "chute") {
       // Falling out of an aircraft is a CONTEXT, not a vehicle, but it is the
@@ -478,8 +481,11 @@
     if (q("tvThrUp")) holdBtn(q("tvThrUp"), " ");
     if (q("tvThrDn")) holdBtn(q("tvThrDn"), "control");
     if (q("tvBomb")) holdFn(q("tvBomb"), (down) => { if (CBZ.strategicBombHold) CBZ.strategicBombHold(down); });
+    if (q("tvFlare")) tapBtn(q("tvFlare"), () => { if (CBZ.cityAircraftFlare) CBZ.cityAircraftFlare(); });
     if (q("tvFire")) {
-      if (mode === "drive") holdFn(q("tvFire"), function (down) {
+      // the fighter's trigger is held (its cannon) or tapped (a missile): playeraircraft.js cityAircraftTrigger decides which
+      if (mode === "wing" && CBZ.cityAircraftTrigger) holdFn(q("tvFire"), function (down) { CBZ.cityAircraftTrigger(!!down); });
+      else if (mode === "drive") holdFn(q("tvFire"), function (down) {
         if (CBZ.carLeanOut) CBZ.carLeanOut(down);
         if (CBZ.fpsFire) CBZ.fpsFire(!!down);
       });
@@ -620,6 +626,7 @@
   const paxOn = () => !!(CBZ.citySeatShift && (!CBZ.CONFIG || CBZ.CONFIG.PASSENGER_SEAT_V1 !== false));
   function rideMode(P) {
     if (!P) return "";
+    if (P._aircraft && CBZ.airFlown && CBZ.airFlown(P._aircraft)) return "";      // you are in the back: no stick, no throttle
     if (P._aircraft) return P._aircraft.kind === "heli" ? "heli" : "wing";
     /* RIDING SHOTGUN IS ITS OWN CONTEXT. A thumb column with GAS, BRAKE, LEFT
        and RIGHT on it while nobody is driving is four buttons that lie, and
@@ -833,7 +840,7 @@
     const els = {
       pwrUp: q(heli ? "tvUp" : "tvThrUp"), pwrDn: q(heli ? "tvDown" : "tvThrDn"),
       fire: q("tvFire"), view: q("tvView"),
-      bomb: q("tvBomb"), stores: q("tvStores"), dial: dial,
+      bomb: q("tvBomb"), stores: q("tvStores"), dial: dial, flare: q("tvFlare"),
     };
     // THE BOMBER IS THE CONTEXT, not the aircraft: only the B-2 has a bay
     // (strategic.js answers [B] in anything else with NO BOMB BAY), so the
@@ -845,6 +852,7 @@
       fire: !!(craft && craft.armed !== false),
       view: !!CBZ.cockpitToggleView,
       bomb: !!(stores && CBZ.strategicBombHold),
+      flare: !!(craft && craft.armed !== false && !craft.civilian && CBZ.cityAircraftFlare && CBZ.airFight),
       stores: !!(stores && stores.length),
     };
     for (const id in els) if (id !== "dial") show(els[id], present[id]);
@@ -1132,6 +1140,8 @@
     V("heli-collective", { ctx: "heli", key: "Space/Ctrl", hook: null }); W("heli-collective", "#tvUp/#tvDown");
     V("wing-throttle", { ctx: "wing", key: "Space/Ctrl", hook: null }); W("wing-throttle", "#tvThrUp/#tvThrDn");
     V("air-missile", { ctx: "air", key: "LMB", hook: "cityAircraftFireMissile" }); W("air-missile", "#tvFire");
+    V("air-gun", { ctx: "wing", key: "G / LMB hold", hook: "cityAircraftTrigger" }); W("air-gun", "#tvFire");
+    V("air-flares", { ctx: "air", key: "X", hook: "cityAircraftFlare" }); W("air-flares", "#tvFlare");
     V("chute-pull", { ctx: "chute", key: "Space/F", hook: "cityChuteDeploy" }); W("chute-pull", "#tvChute");
     V("chute-cut", { ctx: "chute", key: "Space/F", hook: "cityChuteCut" }); W("chute-cut", "#tvChute");
     V("swim-vertical", { ctx: "swim", key: "Space/Ctrl", hook: null }); W("swim-vertical", "#tvRise/#tvDive");

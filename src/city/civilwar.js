@@ -101,16 +101,9 @@
        inert data (polwar.js's declareWar is kind-agnostic and ignores
        unknown opts fields by design, per its own header), kept here purely
        so a future reader can tell a civil fracture's war apart from an
-       international one. FRONTS: a country splitting its OWN mainland
-       territory is exactly the case polwar.js's findCausewayBetween() was
-       built for but never got to exercise (its own header says so
-       verbatim) — see this file's harness report for what it actually
-       finds among city/worldmap.js's registered causeway/bridge regions
-       between the republic's capital anchor and a rebel-held district
-       centroid.
-
-   ENDINGS (this file owns all three; P8's own endWar() only ever assigns
-   ONE winner+loser, which cleanly covers two of the three):
+       international one. FRONTS: the road between the
+       republic's gate and the rebels' (city/frontline.js frontAt), the
+       same as any other war's.
      - RECONQUEST: P8's own dailyTick already ends ANY war (ours included)
        via front collapse or fatigue — when it does and the REBEL is the
        recorded loser, that's reconquest. The fragment's remaining military
@@ -456,12 +449,8 @@
       // federal-territory polity record (city/polity.js's own FORTBRANDT_RECT,
       // physically distant from the city core), so a coup fracture's anchor
       // is stamped there instead of a district centroid: the actual holdout
-      // geography the plan names, not a same-city district. This is exactly
-      // the "country splitting across its OWN mainland territory" case
-      // polwar.js's findCausewayBetween() was built for but never got to
-      // exercise (see that file's header) — anchorForPolity(parentId) reads
-      // libertyville's centre, anchorForPolity(rebelId) reads THIS rect, and
-      // the search runs between two real, distant mainland points.
+      // geography the plan names, not a same-city district. The country's
+      // own column then leaves from the city (frontline.js gateOf).
       if (cause === "coup") {
         const fb = CBZ.polity.get("fortbrandt");
         if (fb && fb.rect) anchor = { x: fb.rect.cx, z: fb.rect.cz };
@@ -982,7 +971,7 @@
     // isolated math hooks — the full daily _tick also runs P8's own
     // casualty/front/fatigue pass, which confounds an isolated arithmetic
     // assertion on defection/meddling/atrocity math alone (matches polwar's
-    // own _combatPower/_findCausewayBetween "expose the pure step" precedent).
+    // own _combatPower "expose the pure step" precedent).
     _tickDefection: tickDefection, _tickMeddling: tickMeddling, _tickAtrocity: tickAtrocity,
     _tickRebelConscription: tickRebelConscription, _resolveEndingIfDue: resolveEndingIfDue,
   };

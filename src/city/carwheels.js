@@ -51,7 +51,7 @@
   // fallback so the builder still runs (and verifies in node) without it.
   const CH = CBZ.WHEEL_CH || {
     tread: 0, side: 1, alloy: 2, chrome: 3, rotor: 4, satin: 5, gloss: 6, dark: 7,
-    groove: 8, shoulder: 9, face: 10, pocket: 11, hat: 12, lip: 13,
+    groove: 8, shoulder: 9, face: 10, pocket: 11, hat: 12, lip: 13, silver: 14,
   };
   const RAMP_W = CBZ.WHEEL_RAMP_W || 16;
 
@@ -193,6 +193,7 @@
     }
   }
 
+  const lerpN = (a, b, t) => a + (b - a) * t;
   function pt(r, y, col, ch, crease) { return { r: r, y: y, col: col, ch: ch, crease: !!crease }; }
 
   // one quad with per-corner normals (winding fixed by Acc.tri)
@@ -263,6 +264,7 @@
   //  lugs: count (0 = centre-lock / covered)  metal: the lip + spoke finish
   //  twoTone: machined bright spoke faces over gunmetal-painted flanks/pockets
   //  drilled: cross-drilled rotor
+  //  silver: its bright parts are painted silver, not mirror (a mirror is black on a tier with no sky to show)
   const STYLE = {
     sport5:  { face: 0.46, lugs: 5, metal: "alloy", twoTone: true, drilled: true },
     twin10:  { face: 0.44, lugs: 5, metal: "alloy", twoTone: true, drilled: true },
@@ -272,6 +274,9 @@
     steel:   { face: 0.30, lugs: 4, metal: "steel" },
     aero:    { face: 0.62, lugs: 0, metal: "alloy" },
     wire:    { face: 0.02, lugs: 0, metal: "chrome" },
+    cover:   { face: 0.55, lugs: 0, metal: "steel" },                                             // a steel wheel under a plastic trim, silver once
+    fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
+    wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
   };
   const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
 
@@ -293,8 +298,8 @@
     const mc = chrome ? COL.chrome : steel ? COL.steel : COL.alloy;
     const mch = chrome ? CH.chrome : steel ? CH.satin : CH.alloy;
     const lipC = chrome ? COL.chrome : steel ? COL.steel : COL.lip;
-    const lipCh = chrome ? CH.chrome : steel ? CH.satin : CH.lip;
-    const faceC = st.twoTone ? COL.face : mc, faceCh = st.twoTone ? CH.face : mch;
+    const lipCh = chrome ? CH.chrome : steel ? CH.satin : st.silver ? CH.silver : CH.lip;
+    const faceC = st.twoTone ? COL.face : mc, faceCh = st.silver ? CH.silver : st.twoTone ? CH.face : mch;
     const flankC = st.twoTone ? COL.pocket : mc, flankCh = st.twoTone ? CH.pocket : mch;
 
     // ---- TYRE ---------------------------------------------------------------
@@ -376,7 +381,7 @@
     lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr * 1.04, -0.74 * h, COL.shield, CH.satin)], 16);
 
     // ---- HUB boss + centre cap ----------------------------------------------
-    const rHub = rr * (S === "wire" ? 0.24 : S === "steel" ? 0.30 : 0.34);
+    const rHub = rr * (S === "wye" ? 0.27 : S === "wire" ? 0.24 : S === "steel" ? 0.30 : 0.34);
     const rise = S === "wire" ? 0.30 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
     const yH = yF + rise;                                 // hub face sits proud of the lip end: concave spokes
     const rCap = rHub * 0.5;
@@ -411,7 +416,30 @@
         }, extra.col || faceC, extra.ch == null ? faceCh : extra.ch);
       }
     }
-    if (S === "sport5") spokes(5, rr * 0.22, rr * 0.30, 0);
+    if (S === "wye") {
+      // five Ys: a stem from the hub, two arms that part and reach the lip; dark, with a machined edge down each arm
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2, rj = rr * 0.52, yj = lerpN(yH, yF, 0.45), dark = COL.pocket, dc = CH.pocket;
+        spoke(acc, { a0: a, a1: a, r0: s0, r1: rj + rr * 0.03, w0: rr * 0.20, w1: rr * 0.17, yf0: yH, yf1: yj, t: t * 1.1, caps: false }, dark, dc);
+        for (const k of [-1, 1]) {
+          spoke(acc, { a0: a + k * 0.085, a1: a + k * 0.40, r0: rj - rr * 0.02, r1: s1, w0: rr * 0.115, w1: rr * 0.135, yf0: yj, yf1: yF, t: t, caps: false }, dark, dc);
+          spoke(acc, { a0: a + k * 0.150, a1: a + k * 0.445, r0: rj, r1: s1, w0: rr * 0.030, w1: rr * 0.040, yf0: yj + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh);
+        }
+      }
+      // one nut holds it: six-sided, with a groove round it
+      const nut = [0.62, 0.30, 0.06];
+      lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket, true), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });
+    } else if (S === "cover") {
+      const tin = [0.40, 0.41, 0.43];
+      // the steel wheel is behind the seven slots; the trim is a dish with seven flat fins, and pretends to have nuts
+      lathe(acc, [pt(barrelIn, yF - 0.030, COL.pocket, CH.pocket), pt(rHub, yF - 0.034, COL.pocket, CH.pocket)], 14);
+      lathe(acc, [pt(rr * 1.00, yF - 0.010, tin, CH.satin), pt(rr * 0.93, yF + 0.004, tin, CH.satin), pt(rr * 0.80, yF - 0.002, tin, CH.satin)], 16);
+      spokes(7, rr * 0.34, rr * 0.40, 0, { t: 0.010, dy: 0.004, back: false, col: tin, ch: CH.satin });
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3, rl = rHub * 0.72; lathe(acc, [pt(0.010, yH + 0.004, tin, CH.satin), pt(0, yH + 0.013, tin, CH.satin)], 5, { cx: Math.cos(a) * rl, cz: Math.sin(a) * rl, smooth: false }); }
+    } else if (S === "fine") {
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: s0, r1: s1, w0: rr * 0.050, w1: rr * 0.078, yf0: yH + 0.004, yf1: yF, t: t * 0.8, caps: false, back: false, sideCol: flankC, sideCh: flankCh }, faceC, faceCh); }
+      lathe(acc, [pt(rr * 0.985, yF - 0.004, faceC, faceCh), pt(rr * 0.93, yF + 0.006, faceC, faceCh)], SEG_RIM);
+    } else if (S === "sport5") spokes(5, rr * 0.22, rr * 0.30, 0);
     else if (S === "twin10") { spokes(5, rr * 0.09, rr * 0.12, 0, { phase: -0.13 }); spokes(5, rr * 0.09, rr * 0.12, 0, { phase: 0.13 }); }
     else if (S === "turbine") spokes(10, rr * 0.10, rr * 0.17, 0.50);
     else if (S === "sixlug") spokes(6, rr * 0.24, rr * 0.28, 0, { t: t * 1.25 });
@@ -616,6 +644,8 @@
     wheelGeo: wheelGeo,
     caliperGeo: caliperGeo,
     wheelMat: wheelMat,
+    // this one has lost its trim: the steel wheel that was under it (city/carvista.js)
+    steel: function (mesh) { for (const [k, g] of cache) if (g === mesh.geometry) { const p = k.split("|"); mesh.geometry = wheelGeo(+p[0], +p[1], "steel", +p[3]); return true; } return false; },
     tagSteer: tagSteer,
     steer: steerWheels,
   };

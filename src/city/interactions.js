@@ -1709,12 +1709,17 @@
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     // a man whom a crowd has by the arms is not asked whether he would like to
     // strip the one who lies beside him
-    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) { handsDockOff(); return; }
+    // (what he can say to them is what stands there: president_storm.js words)
+    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) {
+      const W = CBZ.presStorm.words ? CBZ.presStorm.words() : null;
+      if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff();
+      return;
+    }
     let r = H.held(); const inHands = !!r;
     // WHAT SOMEBODY ASKS OR OFFERS COMES BEFORE THE FISTS (a woman at the roadside asks
     // "Can you drive?" and the bar said Tackle, Shove, Punch, Grab): the verbs that hang on
-    // this very person stand right under his name, two at most, and take the place of as
-    // many of the hands'. They are his `_iopts`, through the same gates as E and the wheel.
+    // this very person stand by the thumb, two at most, as Hands up and Resign do, and take the
+    // place of as many of the hands'. They are his `_iopts`, through the same gates as E and the wheel.
     const asks = !inHands && !(CBZ.cityHasGun && CBZ.cityHasGun()) ? offersNear() : null;
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not
@@ -1754,7 +1759,7 @@
     if (ask) {
       const his = ask.t === t && r ? set.slice(0, 3) : [];
       const who = roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
-      H.dock.show(his.concat(ask.set.slice().reverse()), { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
+      H.dock.show(ask.set.concat(his), { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
     }
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined });
     handDock = true;

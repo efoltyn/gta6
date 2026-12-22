@@ -1686,6 +1686,7 @@
     }
     BUILT.shellsSeen = shells.length;
     // the plans of this world's towns whose builder may not have run
+    const bare = [];                                 // plots a town's plan leaves empty
     for (const fn of builtPlans(A)) {
       let list = [];
       try { list = fn() || []; } catch (e) { console.error("[metro built plan]", e); }
@@ -1696,6 +1697,7 @@
            filled it with a box no shell ever dissolves: the phantom store in
            front of every town's pumps. */
         if (r.station) { if (!builtFind(r.x, r.z)) BUILT.grid.set(bgk(Math.round(r.x / 4), Math.round(r.z / 4)), { x: r.x, z: r.z, held: true }); continue; }
+        if (r.empty) { bare.push(r); continue; }     // (nothing recorded stands there either)
         if (isEvicted(+r.x, +r.z, +r.w || 0, +r.d || 0)) continue;
         builtPut({ x: r.x, z: r.z, y: 0, w: r.w, d: r.d, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: r.masonry,
           isHouse: !!r.isHouse, roof: r.roofKind || r.roof || null, style: r.style || null }, "plans");
@@ -1707,7 +1709,7 @@
     for (const r of CBZ.farReplay || []) {
       const rx = +r.x, rz = +r.z, rw = +r.w, rd = +r.d;
       if (isEvicted(rx, rz, rw, rd)) continue;
-      let clashes = false;
+      let clashes = bare.some(function (e) { return Math.abs(e.x - rx) < (e.w + rw) * 0.5 - 3 && Math.abs(e.z - rz) < (e.d + rd) * 0.5 - 3; });
       for (let k = 0; k < BUILT.recs.length; k++) {
         const e = BUILT.recs[k];
         if (Math.abs(e.x - rx) < (e.w + rw) * 0.5 - 1 && Math.abs(e.z - rz) < (e.d + rd) * 0.5 - 1) { clashes = true; break; }

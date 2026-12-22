@@ -2899,6 +2899,20 @@
         return { x: o, z: o };
       };
     })();
+    // A CORNER HOUSE MAY HAVE ITS DOOR AT THE CORNER. The pole goes along the
+    // footway until a man can walk out past it: away from the crossing first,
+    // then back toward it, never into a wall or off the kerb. (On the annex a
+    // signal mast stood 0.7 m from a door on Annex Street, in the middle of it.)
+    function offTheDoor(x, z, s) {
+      if (!nearDoor(x, z, 1.0)) return [x, z];
+      const y = footY(x, z);
+      const walled = function (u, v) { return doorLots().some(function (l) { const b = l.building; return b && b.group && b.w && b.d && Math.abs(u - l.cx) < b.w / 2 + 0.3 && Math.abs(v - l.cz) < b.d / 2 + 0.3; }); };
+      for (let k = 0.3; k <= 2.4; k += 0.3) for (const q of [[0, s[1] * k], [s[0] * k, 0], [0, -s[1] * k], [-s[0] * k, 0]]) {
+        const u = x + q[0], v = z + q[1];
+        if (!nearDoor(u, v, 1.0) && Math.abs(footY(u, v) - y) < 0.03 && !walled(u, v)) return [u, v];
+      }
+      return [x, z];
+    }
     const NL = city.N != null ? city.N : ((city.xLines || [1]).length - 1);
     for (const it of city.intersections) {
       // a bend of the quay road, or the back lane's STOP junction (world.js):
@@ -2914,7 +2928,7 @@
         const k = s[0] + "," + s[1];
         let c = corners.get(k);
         if (!c) {
-          const cx = it.x + s[0] * off.x, cz = it.z + s[1] * off.z;
+          const at = offTheDoor(it.x + s[0] * off.x, it.z + s[1] * off.z, s), cx = at[0], cz = at[1];
           c = { sx: s[0], sz: s[1], x: cx, z: cz, y: footY(cx, cz), kind: kind, own: [], heads: [], cands: [], peds: [], lums: [], col: null };
           corners.set(k, c);
         }
@@ -4701,7 +4715,7 @@
       CBZ.onAlways(7, function () {
         const g = CBZ.game;
         if (!g || g.mode !== "city" || !root.visible) return;
-        const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+        const n = CBZ.litAmount == null ? 0 : CBZ.litAmount;
         if (Math.abs(n - lastN) < 0.02) return;     // only touch materials on real change
         lastN = n;
         const on = n;                               // 0..1
@@ -4730,7 +4744,7 @@
         if (sig === lastSig) return;
         lastSig = sig;
         const wAd = wantedAd() || BRAND_ADS[0];
-        const lit = (CBZ.nightAmount == null ? 0 : CBZ.nightAmount);
+        const lit = (CBZ.litAmount == null ? 0 : CBZ.litAmount);
         for (const e of dynAds) {
           if (e.mesh.userData.adLease) continue;    // the player RENTS this face (adboard.js) — their creative outranks any live driver
           if (e.dyn !== "wanted") continue;

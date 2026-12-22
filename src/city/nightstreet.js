@@ -159,12 +159,27 @@
          door    whoever is after you is outside
          window  somebody at the car
          rifled  you slept through it
-         hands   you wake with a hand in your pocket */
+         hands   you wake with a hand in your pocket
+         noise   (a cheap room) half the night through the wall
+         tried   (a cheap room) the door was open when you woke
+       grade: what the room cost (city/lodging.js): "cheap" | "good" | null.
+       car: yours stands before the door (city/lodging.js cityLodgingCarFront): whoever
+       is after you knows it, and whoever tries doors goes to another one.
+       next: what comes through the wall (city/motelnight.js: "" is quiet, null when
+       nobody can say and the roll decides).
+       poor: you wake half rested. warned: the clerk rang before they were at
+       your door. */
     night: function (s) {
       const out = { event: null, hour: 2 + s.roll2 * 2.6, lose: 0, tired: s.kind === "car" ? 25 : s.kind === "bench" || s.kind === "ground" ? 35 : 0 };
       if (s.kind === "own" || s.kind === "motel" || s.kind === "bed") {
-        // a clerk remembers a face for twenty dollars; your own door does not talk
-        if (s.hunted && s.roll < (s.kind === "own" ? 0.35 : 0.6)) out.event = "door";
+        // a clerk remembers a face for twenty dollars; your own door does not talk. One who is paid to stay awake sends fewer of them on, and rings
+        const good = s.grade === "good", cheap = s.grade === "cheap";
+        if (s.hunted && s.roll < (s.kind === "own" || good ? 0.35 : cheap ? 0.8 : 0.6) + (s.car ? 0.15 : 0)) { out.event = "door"; out.warned = good; return out; }
+        if (cheap) {
+          if (s.cash > 0 && s.roll > (s.car ? 0.97 : 0.92 - 0.12 * s.rough)) { out.event = "tried"; out.lose = 0.3 + 0.3 * s.rough; out.tired = 20; out.poor = true; }
+          else if (s.next != null ? s.next : s.roll2 < 0.62) { out.event = "noise"; out.tired = 28; out.poor = true; }
+          else out.tired = 8;
+        }
         return out;
       }
       if (!(s.cash > 0)) return out;
@@ -798,6 +813,7 @@
     }
     return out;
   }
+  let woke = -1;                                            // the night somebody last woke you in
   function doorOf(lot) { const d = lot && lot.building && lot.building.door; return d && isFinite(d.x) ? d : null; }
   /* THE ONE QUESTION: what happens tonight where you lie down. Asked before the
      clock moves; the caller skips to `phase` (null: to morning) and then calls
@@ -809,16 +825,42 @@
     const x = where.x == null ? P.pos.x : where.x, z = where.z == null ? P.pos.z : where.z, d = nightNo();
     const H = CBZ.hash01 || function () { return 0.99; };
     const who = hunters();
-    const r = rules.night({ kind: where.kind, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
+    const room = where.kind === "motel" && CBZ.cityLodgingRoom ? CBZ.cityLodgingRoom() : null;
+    const next = room && room.lot === where.lot && CBZ.cityMotelNight ? CBZ.cityMotelNight.noise(where.lot) : null;       // who is behind the wall tonight
+    const r = rules.night({ next: next, car: !!(room && room.lot === where.lot && CBZ.cityLodgingCarFront && CBZ.cityLodgingCarFront()), kind: where.kind, grade: room && room.lot === where.lot ? room.grade : null, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
+    // ONCE A NIGHT. (Woken at half past two and back in bed, the same night was asked again: half past two had gone, so he slept a
+    // whole day to the next one and was woken to the same thing.) And not at an hour that has gone when he lies down.
+    if (woke === d) { if (r.event === "door" || r.event === "window" || r.event === "hands") r.event = null; }
+    else { const h = CBZ.dayPhase ? (CBZ.dayPhase() * 24 + 6) % 24 : 22, n = function (q) { return (q + 6) % 24; }; if (h >= 18 || h < 6) { if (n(r.hour) < n(h) + 0.3) r.hour = (h + 0.7) % 24; if (n(r.hour) > 11.6) { if (r.event === "door" || r.event === "window" || r.event === "hands") r.event = null; woke = d; } } }
+    // a motel room: somebody may come to that very door (city/motelcaller.js)
+    const flat = where.kind === "own" && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.room(where.lot) : null;                          // (or to your own flat's, city/homedoor.js)
+    const caller = woke !== d && CBZ.cityMotelCaller && (flat || room && room.lot === where.lot) ? CBZ.cityMotelCaller.plan(flat || room, r) : null;
     const out = { event: r.event, phase: null, tired: r.tired, note: null, broken: false, after: null };
+    if (caller) {
+      woke = d; out.event = caller.kind; out.phase = (((r.hour - 6) / 24) % 1 + 1) % 1; out.broken = true; out.tired = Math.max(r.tired, Math.min(60, Math.round((g.tired || 0) * 0.6))); out.note = caller.note;
+      out.after = function () { if (!CBZ.cityMotelCaller.start(caller, who) && r.event === "door") atDoor(who, where.lot, P, A, room, r.warned); };
+      return out;
+    }
+    // (your own flat's wall is no thicker: the two next door, city/neighbours.js)
+    if (!r.event && flat && CBZ.cityMotelNight) { const q = CBZ.cityMotelNight.noise(where.lot); if (q) { out.note = q; out.tired = Math.max(out.tired, 14); } }
     if (r.event === "rifled") {
       out.note = "Somebody has been through your pockets." + (bankTold ? "" : (g.cityBank || 0) > 0 ? " What is in the bank is still there." : " A bank would have kept it."); bankTold = true;
       out.after = function () { const lose = Math.round((g.cash | 0) * r.lose); if (lose > 0 && CBZ.city) CBZ.city.addCash(-lose); lastCash = g.cash | 0; count.rifled = (count.rifled || 0) + 1; };
+    } else if (r.event === "noise" || r.event === "tried") {
+      // a cheap room: nobody wakes you to anything, it was just that kind of night
+      out.poor = true;
+      out.note = r.event === "tried" ? "The door is open. Some of your money is gone." : next || ["They fought next door till four.", "A television through the wall, all night.", "Somebody walked up and down till it was light.", "A baby cried two doors down till it was light."][Math.floor(hash(41) * 4) % 4];
+      out.after = function () {
+        if (r.event !== "tried") return;
+        const lose = Math.round((g.cash | 0) * r.lose); if (lose > 0 && CBZ.city) CBZ.city.addCash(-lose); lastCash = g.cash | 0; count.rifled = (count.rifled || 0) + 1;
+        if (room && room.door && !room.door.open && CBZ.cityUnitDoors) { try { CBZ.cityUnitDoors.setOpen(room.door, true, "body"); } catch (e) {} }
+      };
     } else if (r.event) {
       // woken in the small hours: the night is not over and you have not slept it off
+      woke = d;
       out.phase = (((r.hour - 6) / 24) % 1 + 1) % 1; out.broken = true; out.tired = Math.max(r.tired, Math.min(60, Math.round((g.tired || 0) * 0.6)));
-      out.note = r.event === "door" ? "Somebody is at the door." : r.event === "window" ? "Somebody is at the window." : "A hand is in your pocket.";
-      out.after = function () { if (r.event === "door") atDoor(who, where.lot, P, A); else ambush(P, A, r.event); };
+      out.note = r.warned ? "The phone rings. It's the clerk: they are asking for your room." : r.event === "door" ? "Somebody is at the door." : r.event === "window" ? "Somebody is at the window." : "A hand is in your pocket.";
+      out.after = function () { if (r.event === "door") atDoor(who, where.lot, P, A, room, r.warned); else ambush(P, A, r.event); };
     }
     return out;
   }
@@ -842,13 +884,15 @@
       beat(k); return true;
     } })) done(k);
   }
-  function atDoor(who, lot, P, A) {
-    const d = doorOf(lot); if (!d) return;
+  function atDoor(who, lot, P, A, room, warned) {
+    let d = doorOf(lot); if (!d) return;
+    // a motel's door is the office's: they are at yours, along the walk. If the clerk rang they are still at his desk, and you have the length of the walk.
+    const mine = room && !warned && room.walk ? room : null; if (mine && mine.door) d = { x: mine.door.x, z: mine.door.z, nx: mine.nx, nz: mine.nz };
     // in front of it, on the street side. (A door is written a step inside its wall downtown and a step outside it in the
     // towns, its normal in or out: city/errand.js wayIn knows both. They stood in the doorway itself, half in the wall.)
-    const W = CBZ.cityErrand && CBZ.cityErrand.wayIn ? CBZ.cityErrand.wayIn(lot) : null, at = W && W.out ? W.out : null;
+    const W = CBZ.cityErrand && CBZ.cityErrand.wayIn ? CBZ.cityErrand.wayIn(lot) : null, at = mine ? mine.walk : W && W.out ? W.out : null;
     const b = lot.building, inn = at ? 1 : ((b.ox != null ? b.ox : lot.cx) - d.x) * (d.nx || 0) + ((b.oz != null ? b.oz : lot.cz) - d.z) * (d.nz || 0) < 0 ? -1 : 1;
-    const nx = at ? W.nx : (d.nx || 0) * inn, nz = at ? W.nz : (d.nz != null ? d.nz : 1) * inn, bx = at ? at.x : d.x - nx * 3, bz = at ? at.z : d.z - nz * 3;
+    const nx = mine ? -mine.nx : at ? W.nx : (d.nx || 0) * inn, nz = mine ? -mine.nz : at ? W.nz : (d.nz != null ? d.nz : 1) * inn, bx = at ? at.x : d.x - nx * 3, bz = at ? at.z : d.z - nz * 3;
     for (let i = 0; i < who.length; i++) { const p = who[i]; if (!p || p.dead) continue; const s = (i - (who.length - 1) / 2) * 1.1; set(p, bx - nx * i * 0.4 + nz * s, bz - nz * i * 0.4 - nx * s, A); }
     if (CBZ.sfxAt) for (let i = 0; i < 3; i++) setTimeout(function () { CBZ.sfxAt("hit", d.x, d.z, { volume: 0.5 }); }, 250 + i * 260);
     const lead = who[0]; if (!lead) return;
@@ -972,7 +1016,7 @@
     if (beg) { const b = beg; beg = null; letGo(b.man); }
     while (posted.length) unpost(posted.pop());
     if (dial && CBZ.CITY) { CBZ.CITY.ambientCops = dial.cops; CBZ.CITY.patrolCars = dial.cars; } dial = null;
-    coolT = 25; begT = 20; lastCash = null; showT = 0; sleeping = false;
+    coolT = 25; begT = 20; lastCash = null; showT = 0; sleeping = false; woke = -1;
   }
   CBZ.onUpdate(34.4, tick);
 

@@ -37,6 +37,9 @@
                             axis-aligned {x, z, vertical, len, w} or {ax, az, bx, bz, w});
                             null where the ground has none (the terrain planner drives it)
      waterAt(x, z)          true over water a vehicle cannot cross
+     sightMax?              m: no crew picks a mark further off than this (the city)
+     escort?(u)             the head of the column a helicopter flies with: {x, z, h}
+     townAt?(x, z)          true on a town's street (a column closes up and slows down)
      entryAt(x, z)          a point inside a building/compound -> its way in {x, z}
                             (a vehicle's goal is the kerb there: roadgraph driveTarget)
 
@@ -143,6 +146,14 @@
       },
       scene: o.scene || CBZ.scene,
       roads: (CBZ.city && ((CBZ.city.arena && CBZ.city.arena.roads) || CBZ.city.roads)) || null,
+      // a street in a town is driven at a town's pace and closed up; the highway between two towns is not (every road here
+      // was "town": an army crossed the country at 40 km/h)
+      townAt: function (x, z) { const r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(x, z, 4) : null; return !!r && r.district !== "highway" && !r.rural; },
+      /* HOW FAR A CREW LOOKS HERE (m). On a battlefield of its own a Hellfire flies eight kilometres; in the country a
+         helicopter over the capital shot an army dead at the far border, four kilometres off, before it had left home.
+         A battle is fought where somebody standing in it can see it: at nine hundred metres two armies had killed each
+         other in their trucks before a man was on the ground. */
+      sightMax: 450,
       waterAt: function (x, z) { try { return CBZ.cityWaterAt ? !!CBZ.cityWaterAt(x, z) : false; } catch (e) { return false; } },
       // a point inside a building or compound -> its way in (city/citynav.js)
       entryAt: function (x, z) { return CBZ.cityNav && CBZ.cityNav.driveEntry ? CBZ.cityNav.driveEntry(x, z) : null; },

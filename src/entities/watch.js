@@ -776,9 +776,31 @@
      (1 = box corners, ~0.7 = round). Works for a box (two vertex levels) and
      a tube (a ring per level) alike: levels are bracketed and interpolated. */
   const _v = new THREE.Vector3();
+  /* (under a sleeve one placement asks this up to fifty times, of one forearm: its
+     rings are measured once and kept until another arm is asked about. 6 to 8 ms in
+     the step somebody's watch was put on, phone profile, 2026-12-22) */
+  let secG = null, secV = -1, secAx = -1, secGood = null;
+  const secM = new Float64Array(16);
   function sliceSection(geometry, M, ax, value) {
     const pos = geometry && geometry.attributes && geometry.attributes.position;
     if (!pos) return null;
+    let same = secG === pos && secV === (pos.version | 0) && secAx === ax;
+    for (let i = 0; i < 16; i++) { const e = M ? M.elements[i] : (i % 5 ? 0 : 1); if (secM[i] !== e) { same = false; secM[i] = e; } }
+    const good = same ? secGood : ringsOf(pos, M, ax);
+    secG = pos; secV = pos.version | 0; secAx = ax; secGood = good;
+    if (!good.length) return null;
+    let lo = good[0], hi = good[good.length - 1];
+    for (let i = 0; i < good.length; i++) {
+      if (good[i].at <= value) lo = good[i];
+      if (good[i].at >= value) { hi = good[i]; break; }
+    }
+    if (value < good[0].at) lo = hi = good[0];
+    if (value > good[good.length - 1].at) lo = hi = good[good.length - 1];
+    const f = hi.at > lo.at ? (value - lo.at) / (hi.at - lo.at) : 0;
+    const mix = function (a, b) { return a + (b - a) * f; };
+    return { hu: mix(lo.hu, hi.hu), hw: mix(lo.hw, hi.hw), cu: mix(lo.cu, hi.cu), cw: mix(lo.cw, hi.cw), sq: Math.max(lo.sq, hi.sq), min: good[0].at, max: good[good.length - 1].at };
+  }
+  function ringsOf(pos, M, ax) {
     const u = (ax + 1) % 3, w = (ax + 2) % 3;
     const lv = new Map();
     for (let i = 0; i < pos.count; i++) {
@@ -806,17 +828,7 @@
     }
     // drop degenerate levels (a closed tube's cap centre)
     const good = levels.filter(function (L) { return L.hu > 1e-6 && L.hw > 1e-6; });
-    if (!good.length) return null;
-    let lo = good[0], hi = good[good.length - 1];
-    for (let i = 0; i < good.length; i++) {
-      if (good[i].at <= value) lo = good[i];
-      if (good[i].at >= value) { hi = good[i]; break; }
-    }
-    if (value < good[0].at) lo = hi = good[0];
-    if (value > good[good.length - 1].at) lo = hi = good[good.length - 1];
-    const f = hi.at > lo.at ? (value - lo.at) / (hi.at - lo.at) : 0;
-    const mix = function (a, b) { return a + (b - a) * f; };
-    return { hu: mix(lo.hu, hi.hu), hw: mix(lo.hw, hi.hw), cu: mix(lo.cu, hi.cu), cw: mix(lo.cw, hi.cw), sq: Math.max(lo.sq, hi.sq), min: good[0].at, max: good[good.length - 1].at };
+    return good;
   }
   // a fit record from a section: a = across (wrist X), b = depth (wrist Z)
   // a, b: the wrist's half-extents the strap wraps; hs: the head's scale (the

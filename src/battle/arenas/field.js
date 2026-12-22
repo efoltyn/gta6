@@ -581,7 +581,11 @@ function buildMap(id) {
        their own colliders. So: dunes only, until a map's ground is measured
        by something that knows the difference. */
     terrainTrue: !!M.erg,
-    terrainLos: !!M.erg && relief > 6 && Q.get("tlos") !== "0",
+    /* A metre of it is enough: a kneeling man's eye is at one. It took six before, and two small armies
+       start so close that there are three between them: a man out of a truck saw through the dune (the
+       infantry core never did, and no round ever has) and emptied his rifle into the sand in front of
+       him. 494 rounds, 34 men, nobody hit. */
+    terrainLos: !!M.erg && relief > 1 && Q.get("tlos") !== "0",
     // team spawn: down the streets where there are streets, ranked columns
     // where there are not, and in both cases OUT of the geometry
     spawnAt: function (team, i, r) {

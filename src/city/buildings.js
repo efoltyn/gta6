@@ -436,7 +436,7 @@
     if (!root) root = CBZ.scene;
     if (!root) return;
     const bySect = new Map();
-    const TRIM_SECT = 48;
+    const TRIM_SECT = CBZ.deviceClass === "phone" ? 192 : 48;      // (a phone is sent bar by bar, core/drawpack.js: small sectors only cost draws)
     for (const r of batch) {
       const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
@@ -1943,6 +1943,22 @@
   // are pressed against actually is. Bounded to roughly a body radius so it can
   // never reach a different pane standing behind you, and it defaults to 0, so
   // every gun/blast caller keeps byte-identical behaviour.
+  /* WHERE EVERY PANE IS, IN ONE ROW OF NUMBERS. The slab test below was asked of every
+     pane in the city, and a pane is an object somewhere in memory: up to 2 ms a shot, for
+     every shot anybody fires within 85 m of you (phone profile, 2026-12-22). Three numbers
+     a pane (its middle and how far it reaches from it) say which ones the line comes near;
+     only those are asked. Taken anew when panes were added, moved or taken away. */
+  let glassAt = null, glassN = -1, glassLast = null, glassVer = 0, glassOf = -1;
+  function glassRow() {
+    const n = cityGlass.length, last = n ? cityGlass[n - 1] : null;
+    if (glassN === n && glassLast === last && glassOf === glassVer) return glassAt;
+    // (only more of them at the end: the ones before stay)
+    let i0 = glassOf === glassVer && glassN > 0 && glassN < n && cityGlass[glassN - 1] === glassLast ? glassN : 0;
+    if (!glassAt || glassAt.length < n * 3) { const a = new Float32Array(Math.ceil(n * 1.25) * 3 + 96); if (i0) a.set(glassAt.subarray(0, i0 * 3)); glassAt = a; }
+    for (let i = i0; i < n; i++) { const gp = cityGlass[i]; glassAt[i * 3] = gp.x; glassAt[i * 3 + 1] = gp.z; glassAt[i * 3 + 2] = Math.hypot(gp.hw, gp.hd) + 0.05; }
+    glassN = n; glassLast = last; glassOf = glassVer;
+    return glassAt;
+  }
   CBZ.cityShatterRay = function (ox, oy, oz, dx, dy, dz, maxDist, force, opts) {
     opts = opts || {};
     const nl = Math.hypot(dx, dy, dz) || 1; dx /= nl; dy /= nl; dz /= nl;
@@ -1953,7 +1969,15 @@
     // they actually pass through (bus shelters, glass vestibules, showcases, etc.,
     // up to 3 panes), while melee still strikes only the single nearest pane.
     const hits = [];
-    for (let i = 0; i < cityGlass.length; i++) {
+    const GA = glassRow(), flat = dx * dx + dz * dz, steep = flat < 1e-6, fl = Math.sqrt(flat) || 1;
+    for (let i = 0, j = 0, n = cityGlass.length; i < n; i++, j += 3) {
+      const px = GA[j] - ox, pz = GA[j + 1] - oz, pr = GA[j + 2], pd2 = px * px + pz * pz;
+      if (steep) { if (pd2 > pr * pr) continue; }
+      else {
+        const al = px * dx + pz * dz;                  // along the line on the ground (its own length times)
+        if (pd2 - al * al / flat > pr * pr) continue;
+        const tn = al / flat; if (tn < -back - pr / fl || tn > lim + pr / fl) continue;
+      }
       const gp = cityGlass[i]; if (gp.shattered) continue;
       let tmin = -1e9, tmax = 1e9;                     // ray-vs-AABB / OBB slab test
       let rox, roy, roz, rdx, rdy, rdz;
@@ -2150,7 +2174,7 @@
       for (let i = 0; i < list.length; i++) if (!dead.has(list[i])) list[k++] = list[i];
       const n = list.length - k; list.length = k; return n;
     };
-    const n = drop(cityGlass);
+    const n = drop(cityGlass); glassVer++;
     drop(crackedPanes);
     shatteredPanes = Math.max(0, shatteredPanes - drop(shatteredList));
     for (let i = burstQ.length - 1; i >= burstQi; i--) if (dead.has(burstQ[i].gp)) burstQ.splice(i, 1);
@@ -2368,6 +2392,7 @@
   // Rotate/translate cityGlass records built before `turnAll` (house_metro.js diagonal houses)
   CBZ.cityTransformGlass = function (fromIdx, X) {
     if (!X || !X.pt) return;
+    glassVer++;
     const r = X.r || 0;
     for (let i = Math.max(0, fromIdx | 0); i < cityGlass.length; i++) {
       const gp = cityGlass[i];
@@ -3439,7 +3464,8 @@
     wall.visible = false;
     if (CBZ.batchWallHide) CBZ.batchWallHide(wall);
     // (in place: core/losgrid.js keeps its grid instead of rebuilding ~17k walls)
-    if (CBZ.losBlockers) {
+    if (CBZ.losOpen && CBZ.losOpen(wall)) rec.wallWasLos = true;             // a partition (its own box, not a mesh in the list)
+    else if (CBZ.losBlockers) {
       if (CBZ.losRemoveMany) { if (CBZ.losRemoveMany([wall])) rec.wallWasLos = true; }
       else { const li = CBZ.losBlockers.indexOf(wall); if (li >= 0) { CBZ.losBlockers.splice(li, 1); rec.wallWasLos = true; } }
     }
@@ -4756,7 +4782,8 @@
     // the dusk/dawn LIT-PANE flip — the same hysteresis thresholds as
     // view.js's emissive night pass so the whole night look lands together.
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
-    CBZ.cityGlassNight(glassNightOn ? n > 0.45 : n > 0.6);
+    const lit = CBZ.litAmount == null ? n : CBZ.litAmount;          // (the panes that are lit; how dark the sky in the others is stays the night's)
+    CBZ.cityGlassNight(glassNightOn ? lit > 0.45 : lit > 0.6);
     glassSkylight(n);
     // PLAYER CLIMBING THROUGH a shot-out window: crossing the wall plane inside
     // a live opening, street→room, fires the burglary hook. buildings.js only
@@ -4988,9 +5015,9 @@
     if (v < 0.25) return false;
     const va = vx * dr.inx + vz * dr.inz; if (va * across > 0 || Math.abs(va) < v * 0.3) return false;
     const T = Math.abs(across / va), at = side + (vz * dr.inx - vx * dr.inz) * T;         // where he crosses the door's line
-    if (Math.abs(at) > half + 0.45 || Math.abs(across) > 1.1 + v * 0.55) return false;
-    // from the side it opens away from: with his hand
-    if (across < 0 && (!dr._who || dr._pw !== dr._who) && CBZ.bodyDoors && CBZ.bodyDoors.walksAt && CBZ.bodyDoors.walksAt(pd)) dr._who = pd;
+    if (Math.abs(at) > half + 0.45 || Math.abs(across) > (across > 0 ? 1.35 : 1.1) + v * 0.55) return false;
+    // with his hand: pushed from the side it opens away from, pulled from the other
+    if ((!dr._who || dr._pw !== dr._who) && CBZ.bodyDoors && CBZ.bodyDoors.walksAt && CBZ.bodyDoors.walksAt(pd)) dr._who = pd;
     return true;
   }
   const _pvA = new THREE.Vector3(), _pvB = new THREE.Vector3();
@@ -5208,9 +5235,10 @@
         const sg = dr.swingSign || 1;
         // pushed open by a hand, a leaf is as far open as he has come (systems/bodydoors.js push)
         if (target === 1 && dr._who && !playerNear) {
-          const wp = dr._who.pos, s = wp ? -((wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz) : -9;
+          const wp = dr._who.pos, into = wp ? (wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz : 9; if (dr._pw !== dr._who) { dr._pull = into > 0; dr._pArm = null; }
+          const s = wp ? (dr._pull ? into : -into) : -9;
           if (dr._pw !== dr._who || !dr._plf) dr._plf = dr.leaf2 && wp && dr.pivot2 && nearer(dr.pivot2, dr.pivot, wp) ? dr.leaf2 : dr.leaf;      // (of two leaves, the one he started on)
-          const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors.push(dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
+          const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors[dr._pull ? "pull" : "push"](dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
           if (lim == null) dr._who = null; else target = Math.max(dr.t, lim);
         }
         const rate = (dr._who ? 9.5 : 0) + 6.5 + (dr.open && playerNear ? (CBZ.player.speed || 0) * 2.2 : 0);
@@ -5237,7 +5265,7 @@
       // broadphase dirty, so every door that swung near you cost a full
       // grid rebuild — tens of ms — on the next collide: a hitch per door.)
       // (or as soon as a hand has it moving: he is right behind it)
-      if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && dr._ps < 0.6))) {
+      if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && !dr._pull && dr._ps < 0.6))) {
         CBZ.colliderRemove(dr.col);
         dr.colIn = false;
         // the doorway is open; the leaf standing in the room is solid (systems/doorleaf.js)
@@ -6182,7 +6210,9 @@
         CBZ.colliders.push(c); cols.push(c);
       }
       if (o.plat) { const p = { minX: ox + lx - bw / 2, maxX: ox + lx + bw / 2, minZ: oz + lz - bd / 2, maxZ: oz + lz + bd / 2, top: ly + bh / 2 }; CBZ.platforms.push(p); plats.push(p); }
-      if (o.los) { CBZ.losBlockers.push(m); losMeshes.push(m); }
+      // (inner: a partition between two rooms is one more box in its house's own entry, core/losgrid.js, not a blocker of its own)
+      if (o.los && o.inner && CBZ.losInner) CBZ.losInner(bgroup, m, ox + lx - bw / 2, ly - bh / 2, oz + lz - bd / 2, ox + lx + bw / 2, ly + bh / 2, oz + lz + bd / 2);
+      else if (o.los) { CBZ.losBlockers.push(m); losMeshes.push(m); }
       // the shell's structure (walls, slabs, parapets, the foundation): fixed
       // planes no dressing may share (facadeOpenings.resolveCoplanar)
       // (inner: a partition between two rooms stops a look, and is no plane the outside is dressed against)

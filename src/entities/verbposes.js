@@ -548,9 +548,12 @@
       const swing = Math.sin(p.t * 3.3) * 0.08 * (p.moving ? 1 : 0);
       legs(T, 0.06 + swing, 0.18, 0.08 - swing, 0.12, 0.14);
       torso(T, 0.18, 0, 0.05);
-      head(T, -0.35, 0.25);
-      arm(T, 1, -0.4 + swing, 0.55, -0.35);
-      arm(T, -1, -0.3 - swing, 0.65, -0.5);
+      head(T, -0.15, 0.25);
+      // (he lies back: his arms trail on the ground behind his shoulders)
+      // as far as he is raised: flat on the ground, going up or down, they lie beside him
+      const up = p.phase === "release" ? 1 - smooth(p.k) : p.phase === "align" || p.phase === "approach" ? smooth(p.k || 0) * 0.9 : 1;
+      arm(T, 1, -0.05 + 0.67 * up + swing * up, 0.30, -0.25);
+      arm(T, -1, -0.05 + 0.75 * up - swing * up, 0.36, -0.35);
       return G_ALL;
     },
     // CHOKED: pulled back onto the choker, on his toes; the legs go as it sinks

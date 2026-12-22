@@ -354,7 +354,7 @@
       if (CBZ.game && CBZ.game.mode !== "city") return;
       dt = dt || 0;
       glowT -= dt;
-      const n = Math.max(0, Math.min(1, CBZ.nightAmount == null ? 0 : CBZ.nightAmount));
+      const n = Math.max(0, Math.min(1, CBZ.litAmount == null ? 0 : CBZ.litAmount));
       if (glowT <= 0) {
         glowT = 0.5;
         for (let i = glow.length - 1; i >= 0; i--) {

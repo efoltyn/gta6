@@ -29,7 +29,8 @@
        small-arms range on the west wire; the motor pool (maintenance sheds,
        hardstand, vehicles in ranks facing the gate road); the Patriot/HIMARS
        battery in HESCO revetments; the ammunition igloos behind traverses,
-       as far from the airfield as the wire allows.
+       beyond the runway, alone behind its own fence; a supply yard by the north
+       gate; a gravel track inside the wire all the way round.
 
    Every footprint in the plan is a rect, so overlap is CHECKABLE, and the
    check exists (tools/base-plan-check.mjs): no structure overlaps another,
@@ -134,7 +135,7 @@
     pave("apron", rect(W + 8, AZ1 - 41, AX0, AZ1), "has-pad");
     const hasZ = AZ1 - 20;
     for (let i = 0; i < 3; i++) {
-      const hx = W + 24 + i * 32;
+      const hx = W + 28 + i * 32;
       build("has", hx, hasZ, 32, 30, { id: "has" + i, inner: 22 });
       stand("fighter", hx, hasZ, 0, "Fighter Jet", { shelter: "has" + i, lead: AZ1 });
     }
@@ -199,25 +200,74 @@
     }
     P.roads = R;
 
+    /* THE WAY ROUND: a gravel track just inside the wire, all the way. A patrol
+       drives it; whoever comes through the wire crosses it. */
+    [[W + 4.5, N + 4.5, E - 5, N + 9], [E - 9.5, N + 9, E - 5, S - 5], [W + 4.5, S - 9.5, E - 9.5, S - 5], [W + 4.5, N + 9, W + 9, S - 9.5]].forEach(function (q, i) { pave("track", rect(q[0], q[1], q[2], q[3]), "track" + i); });
+    P.track = [[E - 7.2, N + 6.7], [E - 7.2, S - 7.2], [W + 6.7, S - 7.2], [W + 6.7, N + 6.7]];
+
     /* ---------------- MAIN GATE ---------------- */
     P.gates.push({ side: "east", x: E, z: 0, w: 26 });
-    build("guardhouse", E - 14, -24, 8, 6, { id: "guardhouse", storeys: 1, color: 0x55603f, door: 1 });
-    build("watchtower", E - 9, -42, 3.4, 3.4, { id: "gatetower" });
+    build("guardhouse", E - 14, -32, 8, 6, { id: "guardhouse", storeys: 1, color: 0x55603f, door: 1 });
+    /* WHO COMES IN IS LOOKED AT. Traffic keeps right: in on the north half, out
+       on the south. A roof over the way in, where a man with a list stands in the
+       dry; beside it, off the road, the bay a lorry is sent to when somebody
+       wants to see inside (one stands there); the guardhouse behind the bay. */
+    // (its inner posts stand three metres north of the middle line: columns drive out down the middle)
+    build("gatecanopy", E - 20, -8.65, 13, 11.1, { id: "canopy", h: 5.6 });
+    pave("lot", rect(E - 32, -22, E - 4, -13), "search-bay");
+    P.marks.bays = [{ x0: E - 31, x1: E - 6, z: -20.6 }, { x0: E - 31, x1: E - 6, z: -14.2 }];
+    stand("truck", E - 19, -17.4, -Math.PI / 2, "Cargo Truck", { rank: "gate" });
+    // who stands at it: the man with the list, the man who looks into the lorry
+    P.guards = [{ id: "gate", x: E - 14.5, z: -5.1, face: Math.PI / 2, kind: "checkpoint" }, { id: "search", x: E - 13.6, z: -18.6, face: -Math.PI / 2 }];
+    P.signs = [{ text: "stop", x: E + 3, z: -14.2, face: 1 }, { text: "area", x: E + 14, z: -15.5, face: 1 }, { text: "area", x: E + 14, z: 15.5, face: 1 }, { text: "bay", x: E - 3.2, z: -18, face: 1 }];
+    build("watchtower", E - 14, -42, 3.4, 3.4, { id: "gatetower", sweep: [[250, -20], [275, 0], [250, 24], [243, -110]] });
     P.hesco.push({ x0: E - 4, z0: 15, x1: E - 4, z1: 24, layers: 2 });
     P.hesco.push({ x0: E - 4, z0: -15, x1: E - 4, z1: -32, layers: 2 });
-    P.booms = [{ x: E - 4, z: -6.5, toward: 1 }, { x: E - 4, z: 6.5, toward: -1 }];
+    // the barriers: x, z of the foot, the way the arm points (dx, dz), the way in (nx, nz), which lane it shuts
+    P.booms = [{ gate: "east", x: E - 4, z: -10.8, dx: 0, dz: 1, nx: -1, nz: 0, lane: "in" }, { gate: "east", x: E - 4, z: 10.8, dx: 0, dz: -1, nx: -1, nz: 0, lane: "out" }];
     P.anchors.gate = { x: E - 4, z: 0 };
     if (NGX != null) {
       P.gates.push({ side: "north", x: NGX, z: N, w: 14 });
-      build("booth", NGX + 11, N + 8, 3.2, 3.2, { id: "northbooth" });
+      build("booth", NGX + 11, N + 12.5, 3.2, 3.2, { id: "northbooth" });
       P.hesco.push({ x0: NGX + 9, z0: N + 4, x1: NGX + 40, z1: N + 4, layers: 2 });
       P.hesco.push({ x0: NGX - 9, z0: N + 4, x1: NGX - 40, z1: N + 4, layers: 2 });
-      P.booms.push({ x: NGX - 3.5, z: N + 4, toward: 1, axis: "x" });
+      // (one arm from each kerb: the single one left five metres of the road open)
+      P.booms.push({ gate: "north", x: NGX + 7.6, z: N + 4, dx: -1, dz: 0, nx: 0, nz: 1, lane: "out", len: 7.2 }, { gate: "north", x: NGX - 7.6, z: N + 4, dx: 1, dz: 0, nx: 0, nz: 1, lane: "in", len: 7.2 });
+      P.guards.push({ id: "northgate", x: NGX + 8.4, z: N + 12, face: Math.PI, kind: "checkpoint" });
+      P.signs.push({ text: "stop", x: NGX - 9.5, z: N - 3, face: 2 }, { text: "area", x: NGX + 9.5, z: N - 12, face: 2 });
       P.anchors.northGate = { x: NGX, z: N + 6 };
     }
-    // corner towers: the wire is watched
-    [[W + 18, N + 18], [E - 18, N + 18], [W + 18, S - 18], [E - 18, S - 18]].forEach(function (c, i) {
-      build("watchtower", c[0], c[1], 3.4, 3.4, { id: "corner" + i, corner: true });
+    /* THE TOWERS: seven, none further than three hundred metres from the next, so
+       that each man has another in sight. (Four corners, 450 m apart, saw nothing
+       of each other.) The north-west one stands beside the range, not behind its
+       targets. What they do not see is meant: the north-east corner behind the
+       containers, the west wire behind the fuel tanks and the shelters.
+       `sweep`: what the lamp on its roof goes over after dark, from the first
+       point to the last and back. */
+    [["northwest", W + 42, N + 18, [[-236, -170], [-236, -246], [-130, -246], [-40, -246]]], ["north", 92, N + 14, [[-20, -246], [60, -262], [150, -246]]],
+     ["west", W + 18, -52, [[-238, -100], [-238, -20], [-238, 24]]], ["southwest", W + 18, S - 18, [[-238, 160], [-238, 246], [-160, 246]]], ["south", 46, S - 15, [[-20, 246], [60, 246], [140, 246]]],
+     ["southeast", E - 18, S - 18, [[150, 246], [238, 246], [238, 170], [238, 120]]]].forEach(function (c) {
+      build("watchtower", c[1], c[2], 3.4, 3.4, { id: c[0], corner: true, sweep: c[3] });
+    });
+
+    /* ---------------- THE WIRE ----------------
+       Whole all the way round but for the gates. (It had three open gaps, six
+       metres each, with a sand ramp down to a sea that is no longer there.)
+       One bay is torn, behind the fuel farm: nine-metre tanks hide it from the
+       base, no lamp reaches it and no tower looks behind them. Somebody has
+       been through there before you. */
+    P.tears = [{ side: "west", at: 58, w: 1.3 }];
+    P.wire = [];
+    [["north", W, N, E, N], ["east", E, N, E, S], ["south", E, S, W, S], ["west", W, S, W, N]].forEach(function (e) {
+      const dx = Math.sign(e[3] - e[1]), dz = Math.sign(e[4] - e[2]), len = Math.abs(e[3] - e[1]) + Math.abs(e[4] - e[2]);
+      const cuts = P.gates.filter(function (q) { return q.side === e[0]; }).map(function (q) { return [dx ? (q.x - e[1]) * dx : (q.z - e[2]) * dz, q.w / 2]; })
+        .concat(P.tears.filter(function (q) { return q.side === e[0]; }).map(function (q) { return [dx ? (q.at - e[1]) * dx : (q.at - e[2]) * dz, q.w / 2]; }))
+        .sort(function (a, b) { return a[0] - b[0]; });
+      let t = 0;
+      cuts.concat([[len, 0]]).forEach(function (c) {
+        if (c[0] - c[1] > t + 0.3) P.wire.push([e[1] + dx * t, e[2] + dz * t, e[1] + dx * (c[0] - c[1]), e[2] + dz * (c[0] - c[1])]);
+        t = c[0] + c[1];
+      });
     });
 
     /* ---------------- CANTONMENT: HQ, PARADE, PARKING ---------------- */
@@ -248,7 +298,7 @@
     build("radar", 36, -160, 6, 6, { id: "radar" });
 
     /* ---------------- RANGE (west wire) ---------------- */
-    build("range", W + 21, -143, 26, 166, { id: "range" });
+    build("range", W + 24, -143, 24, 166, { id: "range" });
 
     /* ---------------- MOTOR POOL ---------------- */
     [96, 140, 184].forEach(function (x, i) { build("shed", x, -119, 40, 18, { id: "mpshed" + i, h: 7 }); });
@@ -272,11 +322,69 @@
       build("revetment", x, -166, 16, 19, { id: "revet" + i, open: "+z" });
       stand(v[0], x, -167, 0, v[1], { shelter: "revet" + i });
     });
-    /* ---------------- AMMUNITION: igloos behind traverses ---------------- */
-    pave("gravel", rect(108, -216, 210, -198), "ammo-apron");
-    [120, 158, 196].forEach(function (x, i) { build("igloo", x, -226, 14, 18, { id: "igloo" + i }); });
-    P.hesco.push({ x0: 139, z0: -235, x1: 139, z1: -217, layers: 2, traverse: true });
-    P.hesco.push({ x0: 177, z0: -235, x1: 177, z1: -217, layers: 2, traverse: true });
+    /* ---------------- AMMUNITION ----------------
+       As far from everybody as the wire allows: beyond the runway, three hundred
+       metres from the nearest bed. Three earth-covered bunkers, an earth wall on
+       each side of every one, so that one going up is one and not three; doors
+       to the south, toward nobody. Its own fence, one way in off the track, a man
+       on it. (It stood fifty-five metres from the north gate, with the missile
+       launchers across the lane and a wall of sandbags between the doors.) */
+    const AMX = -78, AMZ = S - 33;
+    [-32, 0, 32].forEach(function (dx, i) { build("igloo", AMX + dx, AMZ, 14, 18, { id: "igloo" + i }); });
+    [-48, -16, 16, 48].forEach(function (dx, i) { build("earthwall", AMX + dx, AMZ - 1, 8, 20, { id: "earth" + i, h: 3.6 }); });
+    pave("gravel", rect(AMX - 50, AMZ + 9, AMX + 50, S - 12), "ammo-apron");
+    pave("gravel", rect(AMX - 3.5, S - 12, AMX + 3.5, S - 9.5), "ammo-way");
+    const AF = P.ammo = rect(AMX - 58, AMZ - 12.5, AMX + 58, S - 12);
+    P.fences = [{ id: "ammo", x: AMX, z: AMZ, runs: [[AF.x0, AF.z0, AF.x1, AF.z0], [AF.x1, AF.z0, AF.x1, AF.z1], [AF.x1, AF.z1, AMX + 3.4, AF.z1], [AMX - 3.4, AF.z1, AF.x0, AF.z1], [AF.x0, AF.z1, AF.x0, AF.z0]] }];
+    P.booms.push({ gate: "ammo", x: AMX - 3.4, z: AF.z1, dx: 1, dz: 0, nx: 0, nz: -1, lane: "both", len: 6.6 });
+    P.guards.push({ id: "ammo", x: AMX + 4.6, z: AF.z1 + 1.2, face: 0 });
+    P.signs.push({ text: "ammo", x: AMX - 5.6, z: AF.z1 + 0.35, face: 4 }, { text: "ammo", x: AF.x1 + 0.4, z: AMZ + 4, face: 1 }, { text: "ammo", x: AF.x0 - 0.4, z: AMZ + 4, face: 3 });
+    P.anchors.ammo = { x: AMX, z: AMZ + 13 };
+
+    /* ---------------- THE AIRFIELD'S FENCE ----------------
+       From the west wire round the fuel farm, along the south side of the gate
+       road, round the helicopters to the east wire. Vehicles go in at the cargo
+       lane (the tanks to the transport's ramp) and on the way round; on foot there
+       are two gaps in it, one with a man, one between the tower and the fire
+       station without. (Whoever had got through the wire walked up to the bomber.) */
+    const FZ = 10, CL = [E - 115.5, E - 94.5];
+    P.fences.push({ id: "field", x: 0, z: 90, runs: [[W + 9.4, 83, -166, 83], [-166, 83, -166, FZ], [-166, FZ, -93, FZ], [-89, FZ, 0, FZ], [3.4, FZ, CL[0], FZ], [CL[1], FZ, E - 50, FZ], [E - 50, FZ, E - 50, 18], [E - 50, 18, E - 9.9, 18], [E - 4.6, 18, E, 18], [W, 83, W + 4.1, 83]] });
+    P.gaps = [{ x: -91, z: FZ, w: 4 }, { x: 1.7, z: FZ, w: 3.4 }];
+    P.booms.push({ gate: "cargo", x: CL[0], z: FZ, dx: 1, dz: 0, nx: 0, nz: 1, lane: "both", len: 10.2 }, { gate: "cargo", x: CL[1], z: FZ, dx: -1, dz: 0, nx: 0, nz: 1, lane: "both", len: 10.2 });
+    P.booms.push({ gate: "track east", x: E - 9.9, z: 18, dx: 1, dz: 0, nx: 0, nz: 1, lane: "both", len: 5 }, { gate: "track west", x: W + 9.4, z: 83, dx: -1, dz: 0, nx: 0, nz: 1, lane: "both", len: 5 });
+    P.guards.push({ id: "flight", x: -95, z: FZ - 1.6, face: Math.PI }, { id: "cargo", x: CL[0] - 1.6, z: FZ - 1.4, face: Math.PI });
+    [[-98.5, 2], [-60, 2], [6.6, 2], [70, 2], [CL[1] + 3, 2], [-140, 2]].forEach(function (q) { P.signs.push({ text: "field", x: q[0], z: FZ - 0.35, face: 2 }); });
+
+    /* ---------------- SUPPLY YARD ----------------
+       Where the ammunition was, by the north gate: a warehouse open to the back
+       road and rows of containers, where the lorries load and unload. (And a
+       maze nobody can see into, a few steps from the darkest corner of the wire.) */
+    build("shed", 128, -222, 44, 20, { id: "supply", h: 7.5 });
+    pave("gravel", rect(152, -238, 214, -198), "supply-yard"); pave("gravel", rect(106, -212, 152, -198), "supply-front");
+    P.boxes = [];
+    [-234.5, -228.2, -221.9, -215.6, -209.3].forEach(function (z, r) {
+      [159, 166.4, 173.8, 186.6, 194, 201.4, 208.8].forEach(function (x, i) {
+        const k = (r * 7 + i * 3) % 11; if (k === 4 || k === 9) return;                      // gaps to step into
+        P.boxes.push({ x: x, z: z, up: k === 0 || k === 5 || k === 7 ? 2 : 1, c: (r * 5 + i * 2) % 4 });
+      });
+    });
+    // the lorry being loaded, its tail to the warehouse's west end
+    stand("truck", 120, -204.6, Math.PI / 2, "Cargo Truck", { rank: "supply" });
+    P.anchors.supply = { x: 128, z: -205 };
+
+    /* ---------------- LIGHT ----------------
+       Lamps where people work and walk after dark: the gate road, the gates, the
+       motor pool, the streets between the barracks, the headquarters, the edge of
+       the apron. (The base had none: after dark it was one black field with the
+       runway's lamps in it.) Where there is none: the wire, the range, behind the
+       tanks, the containers, the far side of the runway. [x, z, height, the way it looks] */
+    const NO = Math.PI, SO = 0, EA = Math.PI / 2, WE = -Math.PI / 2;
+    P.poles = [[-176, -9, 7, SO], [-131, -9, 7, SO], [-60, -9, 7, SO], [-14, -9, 7, SO], [44, -9, 7, SO], [196, 14.6, 8, NO], [228.5, 14.6, 8, NO], [205.5, -23.5, 8, EA], [221, -24.8, 8, SO],
+      [70.5, -30, 11, EA], [70.5, -104, 11, EA], [210, -60, 11, WE], [210, -106, 11, WE], [140, -107.5, 9, SO],
+      [-150, -148, 7, SO], [-46, -148, 7, SO], [20, -148, 7, SO], [-95, -186, 7, NO], [-35, -186, 7, NO], [24, -186, 7, NO], [-98, -95, 6, SO], [-122, -95, 6, SO], [-38, -94, 7, NO], [-152, -48, 7, EA], [-68, -48, 7, WE],
+      [51, N + 11.5, 7, SO], [69, -200, 7, WE], [104, -208.4, 8, EA], [152, -199, 8, NO], [-85.4, S - 11, 6, SO],
+      [-147, 58.6, 12, SO], [-36, 58.6, 12, SO], [4, 58.6, 12, SO], [88, 58.6, 12, SO], [147.5, 28, 10, EA], [147.5, 58, 10, EA], [-166.8, 44, 6, WE]].map(function (q) { return { x: q[0], z: q[1], h: q[2], ang: q[3] }; });
+    P.poles.push({ x: E - 20, z: -10, h: 5.4, ang: SO, bare: true });          // (the lamps under the roof at the gate: no mast)
 
     /* ---------------- KEEP-OUTS + SITES FOR OTHER PACKAGES ---------------- */
     P.keepOut = rect(RW.x0 - 8, RW.z - RW.w / 2 - 2, RW.x1 + 8, RW.z + RW.w / 2 + 2);
@@ -333,7 +441,7 @@
     }
     // structures vs roads/aprons (a building is never ON the pavement)
     P.build.forEach(function (b) {
-      if (b.kind === "has" || b.kind === "hangar" || b.kind === "revetment" || b.kind === "stand") return;
+      if (b.kind === "has" || b.kind === "hangar" || b.kind === "revetment" || b.kind === "stand" || b.kind === "gatecanopy") return;
       P.pave.forEach(function (p) {
         if (p.kind === "grass" || p.kind === "concrete" || p.kind === "gravel") return;
         if (overlaps(b.rect, p, 0.01)) bad.push(b.id + " stands on " + p.id);
@@ -496,6 +604,16 @@
     this.sets.clear();
     return out;
   };
+  /* ONE MESH, ITS COLOURS IN ITS CORNERS: for a thing of its own that can go (a bunker, a
+     crater). Not baked into the base (its name does not begin with base-): one draw. */
+  Batch.prototype.fuse = function (parent, name) {
+    const THREE = T(), tmp = new THREE.Group(), out = this.flush(tmp, name); let n = 0; out.forEach(function (m) { n += m.geometry.attributes.position.count; });
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), K = new Float32Array(n * 3); let o = 0;
+    out.forEach(function (m) { const a = m.geometry.attributes, c = m.material.color || { r: 1, g: 1, b: 1 }; P.set(a.position.array, o * 3); N.set(a.normal.array, o * 3); for (let i = 0; i < a.position.count; i++) { K[(o + i) * 3] = c.r; K[(o + i) * 3 + 1] = c.g; K[(o + i) * 3 + 2] = c.b; } o += a.position.count; m.geometry.dispose(); });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3)); geo.setAttribute("color", new THREE.BufferAttribute(K, 3)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+    MATS._fused = MATS._fused || new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); const mesh = new THREE.Mesh(geo, MATS._fused); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.dynamic = true; parent.add(mesh); return mesh;
+  };
+  CBZ.baseKit.fusedMat = function () { return MATS._fused || (MATS._fused = new (T().MeshLambertMaterial)({ color: 0xffffff, vertexColors: true })); };
   CBZ.baseKit.Batch = Batch;
 
   /* ---- shapes ---- */
@@ -641,7 +759,7 @@
   ====================================================================== */
   const SURF = {
     dirt: "#6b5d44", grass: "#5b6838", grassL: "#66733f", runway: "#2c2f33", taxi: "#35383c", road: "#3b3e41",
-    apron: "#8f8c84", hardstand: "#888579", lot: "#3d4043", gravel: "#857c69", concrete: "#9a978e",
+    apron: "#8f8c84", hardstand: "#888579", lot: "#3d4043", gravel: "#857c69", track: "#7b705a", concrete: "#9a978e",
     yellow: "#d9b02a", white: "#e7e5dc",
   };
   function paintGround(P, res, opt) {
@@ -680,7 +798,7 @@
     for (let z = -P.hz; z < P.hz; z += 12) R(rect(-P.hx, z, P.hx, z + 6), SURF.grassL);
     c.globalAlpha = 1;
     // pavements, in painting order
-    const ORDER = ["gravel", "grass", "concrete", "lot", "hardstand", "road", "apron", "taxi", "runway"];
+    const ORDER = ["track", "gravel", "grass", "concrete", "lot", "hardstand", "road", "apron", "taxi", "runway"];
     ORDER.forEach(function (k) {
       P.pave.forEach(function (p) {
         if (p.kind !== k) return;
@@ -768,6 +886,7 @@
       for (let i = 0; i <= s.n; i++) line(s.x0 + i * step, s.z, s.x0 + i * step, s.z + s.dir * s.d, 0.15, SURF.white);
     });
     (P.marks.rows || []).forEach(function (r) { line(r.x0, r.z, r.x1, r.z, 0.3, SURF.yellow); });
+    (P.marks.bays || []).forEach(function (r) { line(r.x0, r.z, r.x1, r.z, 0.3, SURF.yellow, [1.6, 1.2]); });
     // the flag circle and the parade field's border
     const fl = P.anchors.flag;
     if (fl) { c.fillStyle = SURF.concrete; c.beginPath(); c.ellipse(X(fl.x), Z(fl.z), 5 * sx, 5 * sz, 0, 0, 7); c.fill(); }
@@ -905,17 +1024,22 @@
     const tankM = cm(C.tank), band = cm(C.tankBand), steel = cm(C.steelD), bund = cm(0x8d8a80), pipe = cm(0x6a6f60);
     const g = new THREE.Group(); g.position.set(b.x, y, b.z);
     const B = new Batch();
+    // each tank is its own (one can burn and the next one stand): one set of pieces, drawn as often as there are tanks
+    const TB = new Batch(), N = (b.tanks || []).length;
+    TB.add(new THREE.CylinderGeometry(r, r, h, 24), tankM, 0, h / 2, 0);
+    TB.add(new THREE.CylinderGeometry(0.4, r + 0.05, 1.2, 24), tankM, 0, h + 0.6, 0);       // the cone roof
+    TB.add(new THREE.CylinderGeometry(r + 0.04, r + 0.04, 0.8, 24, 1, true), band, 0, h * 0.62, 0);
+    TB.add(new THREE.TorusGeometry(r - 0.15, 0.04, 4, 24), steel, 0, h + 1.0, 0, 0, Math.PI / 2);   // roof rail
+    // a caged ladder up the side that faces the bund gate
+    TB.box(steel, r + 0.25, h / 2 + 0.5, 0, 0.08, h + 1, 0.6);
+    for (let k = 0; k < 4; k++) TB.box(steel, r + 0.6, 2.5 + k * 2, 0, 0.08, 0.08, 0.9);
+    const live = TB.flush(new THREE.Group(), "base-fuel-tank").map(function (m) {
+      const im = new THREE.InstancedMesh(m.geometry, m.material, N), q = new THREE.Matrix4(); (b.tanks || []).forEach(function (t, i) { im.setMatrixAt(i, q.makeTranslation(t[0], 0, t[1])); });
+      im.name = "base-fuel-tank"; im.castShadow = im.receiveShadow = true; im.userData.dynamic = true; g.add(im); return im;
+    });
     (b.tanks || []).forEach(function (t) {
-      const tx = t[0], tz = t[1];
-      B.add(new THREE.CylinderGeometry(r, r, h, 24), tankM, tx, h / 2, tz);
-      B.add(new THREE.CylinderGeometry(0.4, r + 0.05, 1.2, 24), tankM, tx, h + 0.6, tz);       // the cone roof
-      B.add(new THREE.CylinderGeometry(r + 0.04, r + 0.04, 0.8, 24, 1, true), band, tx, h * 0.62, tz);
-      B.add(new THREE.CylinderGeometry(r + 0.6, r + 0.6, 0.25, 24), cm(0x77746c), tx, 0.12, tz);   // ring footing
-      B.add(new THREE.TorusGeometry(r - 0.15, 0.04, 4, 24), steel, tx, h + 1.0, tz, 0, Math.PI / 2);   // roof rail
-      // a caged ladder up the side that faces the bund gate
-      B.box(steel, tx + r + 0.25, h / 2 + 0.5, tz, 0.08, h + 1, 0.6);
-      for (let k = 0; k < 4; k++) B.box(steel, tx + r + 0.6, 2.5 + k * 2, tz, 0.08, 0.08, 0.9);
-      B.box(pipe, tx, 0.6, tz + r + 1.5, 0.35, 0.35, 3, 0, 0, 0);
+      B.add(new THREE.CylinderGeometry(r + 0.6, r + 0.6, 0.25, 24), cm(0x77746c), t[0], 0.12, t[1]);   // ring footing
+      B.box(pipe, t[0], 0.6, t[1] + r + 1.5, 0.35, 0.35, 3, 0, 0, 0);
     });
     // the bund: a 1.2 m concrete wall with a gate gap on the road side (north)
     const hw = b.w / 2, hd = b.d / 2;
@@ -930,7 +1054,8 @@
     for (let x = -hw + 4; x <= hw - 4; x += 6) B.box(steel, x, 1.0, -hd + 3, 0.2, 2.1, 0.8);
     B.flush(g, "base-fuel");
     K.root.add(g);
-    (b.tanks || []).forEach(function (t) { host.solid(b.x + t[0], b.z + t[1], r * 1.6, r * 1.6, 0, h + 1.2, "fuel"); });
+    const walls = (b.tanks || []).map(function (t) { return host.solid(b.x + t[0], b.z + t[1], r * 1.6, r * 1.6, 0, h + 1.2, "fuel"); });
+    if (host.stores) host.stores({ kind: "fuel", group: g, x: b.x, z: b.z, r: r, h: h, tanks: b.tanks || [], live: live, solids: walls });
     host.solid(b.x, b.z + hd, b.w, 0.4, 0, 1.2, "bund");
     host.solid(b.x - hw, b.z, 0.4, b.d, 0, 1.2, "bund");
     host.solid(b.x + hw, b.z, 0.4, b.d, 0, 1.2, "bund");
@@ -938,23 +1063,78 @@
     host.solid(b.x + hw / 2 + 2.5, b.z - hd, hw - 5, 0.4, 0, 1.2, "bund");
     return g;
   }
-  // EARTH-COVERED MAGAZINE: a grassed mound, a concrete headwall, steel doors
+  /* EARTH-COVERED MAGAZINE: a grassed mound over a concrete room, a headwall, two
+     steel leaves on hinges. (It was a solid block with doors painted on.) The room
+     is 7.2 m wide and 13 m deep, dark, and what is in it is city/basestores.js's. */
+  const MAG = { half: 3.6, back: -5.5, front: 7.5, h: 3.4, door: 2.55, doorH: 3.2, lane: 1.0, stack: 5.8 };
   function igloo(K, host, b) {
-    const THREE = T(), y = host.y || 0, w = b.w, d = b.d;
-    const earth = cm(0x56603a), conc = cm(0xa3a097), steel = cm(0x4a5048);
-    const g = new THREE.Group(); g.position.set(b.x, y, b.z);
-    const B = new Batch();
-    B.add(vaultGeo(w, 5.2, d - 2, 18, false), earth, 0, 0, -1);
-    B.box(conc, 0, 2.6, d / 2 - 1, w + 2, 5.2, 1.0);                             // headwall
-    [-1, 1].forEach(function (s) { B.box(conc, s * (w / 2 + 1.5), 1.5, d / 2 + 0.4, 0.8, 3.0, 3.2, s * 0.35); });   // wing walls
-    B.box(steel, -1.3, 1.6, d / 2 - 0.45, 2.5, 3.2, 0.12);
-    B.box(steel, 1.3, 1.6, d / 2 - 0.45, 2.5, 3.2, 0.12);
+    const THREE = T(), y = host.y || 0, w = b.w, d = b.d, hw = w / 2, face = d / 2 - 0.5, L = MAG.front - MAG.back, zc = (MAG.front + MAG.back) / 2;
+    const earth = cm(0x56603a), conc = cm(0xa3a097), steel = cm(0x4a5048), dark = cm(0x57554f);
+    const g = new THREE.Group(); g.name = "fort-igloo"; g.position.set(b.x, y, b.z);
+    const B = new Batch(), md = MAG.front + d / 2;
+    B.add(vaultGeo(w, 5.2, md, 18, true), earth, 0, 0, MAG.front - md / 2);
+    const cap = new THREE.CircleGeometry(hw, 18, 0, Math.PI); cap.scale(1, 5.2 / hw, 1); B.add(cap, earth, 0, 0, -d / 2, Math.PI);      // its back
+    [-1, 1].forEach(function (s) {
+      B.box(conc, s * (MAG.door + (hw + 1 - MAG.door) / 2), 2.6, d / 2 - 1, hw + 1 - MAG.door, 5.2, 1.0);                                  // headwall, left and right of the door
+      B.box(conc, s * (w / 2 + 1.5), 1.5, d / 2 + 0.4, 0.8, 3.0, 3.2, s * 0.35);                                                          // wing walls
+      B.box(dark, s * (MAG.half + 0.15), MAG.h / 2, zc, 0.3, MAG.h, L);                                                                   // the room
+    });
+    B.box(conc, 0, (MAG.doorH + 5.2) / 2, d / 2 - 1, MAG.door * 2, 5.2 - MAG.doorH, 1.0);
+    B.box(dark, 0, MAG.h / 2, MAG.back - 0.15, MAG.half * 2, MAG.h, 0.3); B.box(dark, 0, MAG.h + 0.15, zc, MAG.half * 2 + 0.6, 0.3, L); B.box(dark, 0, 0.02, zc + 0.5, MAG.half * 2, 0.04, L + 1);
     B.box(cm(C.warn), 0, 4.0, d / 2 - 0.45, 3.2, 0.5, 0.06);
     B.box(cm(C.steel), 0, 6.3, -d / 2 + 2, 0.15, 3, 0.15);                        // lightning mast
-    B.flush(g, "base-igloo");
+    const shell = B.fuse(g, "fort-igloo");
+    const leaves = [-1, 1].map(function (s) {                                      // hinged on the outer edge; +y turns the left one open
+      const leaf = new THREE.Group(), D = new Batch(); leaf.name = "igloo-leaf"; leaf.position.set(s * MAG.door, 0, d / 2 - 0.42); leaf.userData.dynamic = true;
+      D.box(steel, -s * MAG.door / 2, MAG.doorH / 2 + 0.02, 0, MAG.door - 0.03, MAG.doorH - 0.04, 0.12);
+      [0.5, 1.6, 2.7].forEach(function (h) { D.box(cm(0x3a3f39), -s * MAG.door / 2, h, 0.08, MAG.door - 0.3, 0.12, 0.05); D.box(cm(0x2b2f2b), -s * 0.05, h, 0.09, 0.16, 0.26, 0.09); });
+      D.box(cm(0x2b2f2b), -s * (MAG.door - 0.16), 1.25, 0.1, 0.12, 0.7, 0.08); if (s > 0) D.box(cm(0x8b7a3a), -s * (MAG.door - 0.04), 1.22, 0.16, 0.12, 0.16, 0.07);       // the bar, the padlock
+      D.fuse(leaf, "igloo-leaf"); g.add(leaf); return leaf;
+    });
     K.root.add(g);
-    host.solid(b.x, b.z - 1, w, d - 1, 0, 4.6, "igloo");
+    const S = [], z0 = b.z - d / 2, side = hw - MAG.half;
+    [-1, 1].forEach(function (s) { S.push(host.solid(b.x + s * (MAG.half + side / 2), b.z + (MAG.front - d / 2) / 2, side, md, 0, 4.3, "igloo")); S.push(host.solid(b.x + s * (MAG.door + (hw + 1 - MAG.door) / 2), b.z + d / 2 - 1, hw + 1 - MAG.door, 1, 0, 5.2, "igloo")); });
+    S.push(host.solid(b.x, z0 + (d / 2 + MAG.back) / 2, MAG.half * 2, d / 2 + MAG.back, 0, 4.6, "igloo"), host.solid(b.x, b.z + zc, MAG.half * 2, L, MAG.h, 4.8, "igloo"), host.solid(b.x, b.z + d / 2 - 1, MAG.door * 2, 1, MAG.doorH, 5.2, "igloo"));
+    // it is full: stacks along both sides to the roof, a lane two metres wide between them (what stands there is city/basestores.js's)
+    [-1, 1].forEach(function (s) { S.push(host.solid(b.x + s * (MAG.lane + MAG.half) / 2, b.z + (MAG.back + MAG.stack) / 2, MAG.half - MAG.lane, MAG.stack - MAG.back, 0, 3.1, "stacks")); });
+    const door = host.solid(b.x, b.z + d / 2 - 0.42, MAG.door * 2, 0.24, 0, MAG.doorH, "igloo door");
+    if (host.stores) host.stores({ kind: "igloo", id: b.id, group: g, shell: shell, x: b.x, z: b.z, w: w, d: d, leaves: leaves, door: door, solids: S, room: MAG, face: face });
     return g;
+  }
+  // AN EARTH WALL, long along its deeper side: what is behind it stays standing
+  function earthWall(K, host, b) {
+    const THREE = T(), H = b.h || 3.6, along = b.d >= b.w, L = along ? b.d : b.w, W = along ? b.w : b.d, s = new THREE.Shape();
+    s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); s.lineTo(0.7, H); s.lineTo(-0.7, H); s.lineTo(-W / 2, 0);
+    const g = new THREE.ExtrudeGeometry(s, { depth: L - 3, bevelEnabled: false }); g.translate(0, 0, -(L - 3) / 2);
+    const B = new Batch(), m = cm(0x5b6438), ry = along ? 0 : Math.PI / 2; B.add(g, m, b.x, host.y || 0, b.z, ry);
+    [-1, 1].forEach(function (k) { const e = new THREE.ConeGeometry(W / 2, H, 10, 1, false); B.add(e, m, b.x + (along ? 0 : k * (L / 2 - 1.9)), (host.y || 0) + H / 2 - 0.05, b.z + (along ? k * (L / 2 - 1.9) : 0), 0, 0, 0, along ? 1 : 0.55, 1, along ? 0.55 : 1); });
+    B.flush(K.root, "base-earth");
+    // (the foot of its slope can be walked up, the wall not walked through)
+    const c = host.solid(b.x, b.z, along ? W * 0.62 : L - 1, along ? L - 1 : W * 0.62, 0, H * 0.72, "earth"); if (c) c.mat = "sand";
+  }
+  // THE LAMP POLES: a mast, an arm, a flat head; one instanced mesh each. What they
+  // light is the city's to do (the host hands them to its street lamps)
+  function lampPoles(K, host, L) {
+    L = L.filter(function (p) { return !p.bare; }); if (!L.length) return; const THREE = T(), y = host.y || 0, d = new THREE.Object3D(), ARM = 1.5;
+    const put = function (geo, mat, f, name) { const im = new THREE.InstancedMesh(geo, mat, L.length); L.forEach(function (p, i) { f(p); d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.instanceMatrix.needsUpdate = true; im.name = name; im.castShadow = name === "base-poles"; K.root.add(im); };
+    const mast = new THREE.CylinderGeometry(0.07, 0.12, 1, 8); mast.translate(0, 0.5, 0);
+    put(mast, cm(0x5c6066), function (p) { d.position.set(p.x, y, p.z); d.rotation.set(0, 0, 0); d.scale.set(p.h > 9 ? 1.6 : 1, p.h, p.h > 9 ? 1.6 : 1); }, "base-poles");
+    const arm = new THREE.BoxGeometry(0.09, 0.09, ARM); arm.translate(0, 0, ARM / 2); put(arm, cm(0x5c6066), function (p) { d.position.set(p.x, y + p.h - 0.06, p.z); d.rotation.set(0, p.ang, 0); d.scale.set(1, 1, 1); }, "base-pole-arms");
+    const head = new THREE.BoxGeometry(0.34, 0.12, 0.7); head.translate(0, -0.06, ARM); put(head, cm(0xf6efe0, { emissive: 0xffe2b0, ei: 0.8 }), function (p) { d.position.set(p.x, y + p.h, p.z); d.rotation.set(0, p.ang, 0); d.scale.setScalar(p.h > 9 ? 1.5 : 1); }, "base-pole-heads");
+    L.forEach(function (p) { host.solid(p.x, p.z, 0.28, 0.28, 0, p.h, "pole"); });
+  }
+  // SHIPPING CONTAINERS: twenty feet, doors at one end; one instanced mesh for the yard
+  function boxYard(K, host, L) {
+    if (!L.length) return null; const THREE = T(), BW = 6.06, BH = 2.59, BD = 2.44, y = host.y || 0, TINT = [0x4d573d, 0x7a4a34, 0x9a8a63, 0x3f5560];
+    const parts = new Batch(), m = own("boxes", function () { return new THREE.MeshLambertMaterial({ color: 0xffffff }); }); parts.box(m, 0, BH / 2, 0, BW, BH - 0.06, BD - 0.06);
+    for (let i = 0; i < 15; i++) [-1, 1].forEach(function (k) { parts.box(m, -BW / 2 + 0.35 + i * 0.383, BH / 2, k * (BD / 2 - 0.02), 0.2, BH - 0.3, 0.06); });      // its folded sides
+    [-1, 1].forEach(function (k) { [-1, 1].forEach(function (q) { parts.box(m, k * (BW / 2 - 0.08), BH / 2, q * (BD / 2 - 0.08), 0.16, BH, 0.16); }); parts.box(m, BW / 2 + 0.03, BH / 2, k * 0.3, 0.05, BH - 0.3, 0.05); });      // corner posts, the door bars
+    const box = parts.flush(new THREE.Group(), "x")[0], n = L.reduce(function (a, q) { return a + q.up; }, 0), im = new THREE.InstancedMesh(box.geometry, m, n), d = new THREE.Object3D(), col = new THREE.Color(); let i = 0;
+    L.forEach(function (q) {
+      for (let u = 0; u < q.up; u++) { d.position.set(q.x, y + u * BH, q.z); d.rotation.y = (q.c + u) % 2 ? Math.PI : 0; d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i++, col.setHex(TINT[(q.c + u) % 4])); }
+      host.solid(q.x, q.z, BW, BD, 0, BH * q.up, "container");
+    });
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.castShadow = im.receiveShadow = true; im.name = "base-containers"; K.root.add(im); return im;
   }
   // OPEN-FRONT MAINTENANCE SHED: steel portal frames, a gabled roof, bays
   function shed(K, host, b) {
@@ -1169,6 +1349,60 @@
     K.root.add(g);
     host.solid(b.x, b.z, b.w, b.d, 0, 2.9, "booth");
   }
+  // THE ROOF OVER THE WAY IN: four posts, a flat roof with its lamps, a kerbed
+  // island with a man's shelter between the lanes. Clear to `h` for a lorry.
+  function gateCanopy(K, host, b) {
+    const THREE = T(), y = host.y || 0, H = b.h || 5.6, hw = b.w / 2, hd = b.d / 2;
+    const g = new THREE.Group(); g.position.set(b.x, y, b.z);
+    const B = new Batch(), post = cm(C.steelD), roofM = cm(C.oliveD), lite = cm(0xf2f4f0, { emissive: 0xdfe6e0, ei: 0.9 }), kerb = cm(0x9d9a90);
+    B.box(roofM, 0, H + 0.25, 0, b.w, 0.5, b.d); B.box(cm(0x3a3f38), 0, H + 0.56, 0, b.w - 0.5, 0.12, b.d - 0.5);
+    [-1, 1].forEach(function (sx) {
+      [-1, 1].forEach(function (sz) {
+        const px = sx * (hw - 1), pz = sz * (hd - 0.5);
+        B.box(post, px, H / 2, pz, 0.34, H, 0.34); B.box(cm(C.warn), px, 0.6, pz, 0.62, 1.2, 0.62); B.box(cm(0x1d1f1e), px, 0.72, pz, 0.64, 0.2, 0.64);
+        host.solid(b.x + px, b.z + pz, 0.62, 0.62, 0, H, "canopy");
+      });
+      B.box(lite, sx * hw * 0.42, H - 0.03, -hd * 0.35, 0.35, 0.08, 3.4); B.box(lite, sx * hw * 0.42, H - 0.03, hd * 0.3, 0.35, 0.08, 3.4);
+    });
+    // the island beside the way in, with the shelter the man stands in
+    B.box(kerb, 0, 0.09, hd - 0.5, b.w - 1, 0.18, 1.1);
+    B.box(cm(0x7a7560), -1.6, 1.25, hd - 0.5, 1.7, 2.3, 1.1); B.box(cm(0x22303c, { emissive: 0x0f1a24, ei: 0.6 }), -1.6, 1.75, hd - 0.5, 1.76, 0.8, 1.16); B.box(roofM, -1.6, 2.5, hd - 0.5, 2.2, 0.14, 1.6);
+    host.solid(b.x - 1.6, b.z + hd - 0.5, 1.7, 1.1, 0, 2.5, "canopy");
+    B.flush(g, "base-canopy"); K.root.add(g);
+    return g;
+  }
+  /* WHAT THE BOARDS SAY: one picture with every board on it, one plane each.
+     `face`: 1 toward +x (the road in), 2 toward -z (the north road). */
+  const SIGNS = {
+    stop: { r: [0, 0, 256, 256], w: 1.5, h: 1.5, y: 2.1 }, area: { r: [256, 0, 256, 256], w: 1.9, h: 1.9, y: 1.9 },
+    bay: { r: [0, 256, 256, 128], w: 2.2, h: 1.1, y: 2.5 }, ammo: { r: [256, 256, 256, 128], w: 2.2, h: 1.1, y: 1.6 }, field: { r: [0, 384, 256, 128], w: 2.2, h: 1.1, y: 1.6 },
+  };
+  function signTex() {
+    if (MATS._signs) return MATS._signs;
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas"); c.width = c.height = 512; const q = c.getContext("2d"); q.textAlign = "center"; q.textBaseline = "middle";
+    const board = function (r, bg, ink, lines) {
+      q.fillStyle = bg; q.fillRect(r[0], r[1], r[2], r[3]); q.strokeStyle = ink; q.lineWidth = 6; q.strokeRect(r[0] + 9, r[1] + 9, r[2] - 18, r[3] - 18); q.fillStyle = ink;
+      lines.forEach(function (l) { q.font = "bold " + l[1] + "px sans-serif"; q.fillText(l[0], r[0] + r[2] / 2, r[1] + l[2], r[2] - 34); });
+    };
+    board(SIGNS.stop.r, "#a3261e", "#f2efe6", [["STOP", 74, 78], ["HAVE YOUR", 34, 150], ["PASS READY", 34, 192]]);
+    board(SIGNS.area.r, "#e9e6da", "#1f2220", [["RESTRICTED", 38, 48], ["AREA", 52, 98], ["Armed guards.", 27, 158], ["No entry without a pass.", 21, 192], ["No photographs.", 21, 220]]);
+    board(SIGNS.bay.r, "#d4a017", "#1f2220", [["SEARCH BAY", 34, 44], ["Engine off. Step out.", 22, 88]]);
+    board(SIGNS.ammo.r, "#c8641e", "#1f2220", [["EXPLOSIVES", 34, 44], ["No smoking. No engines.", 21, 88]]);
+    board(SIGNS.field.r, "#e9e6da", "#a3261e", [["AIRFIELD", 36, 44], ["Aircrew and ground crew only", 18, 88]]);
+    return (MATS._signs = new (T().CanvasTexture)(c));
+  }
+  function signBoards(K, host, L) {
+    const tex = signTex(); if (!tex || !L.length) return;
+    const THREE = T(), y = host.y || 0, B = new Batch(), post = cm(C.steelD), back = cm(0x6d726c), mat = own("signs", function () { return new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.06 }); });
+    L.forEach(function (s) {
+      const S = SIGNS[s.text]; if (!S) return; const n = s.face === 2 ? [0, -1] : s.face === 3 ? [-1, 0] : s.face === 4 ? [0, 1] : [1, 0], ry = Math.atan2(n[0], n[1]);
+      const p = new THREE.PlaneGeometry(S.w, S.h), uv = p.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (S.r[0] + uv.getX(i) * S.r[2]) / 512, 1 - (S.r[1] + (1 - uv.getY(i)) * S.r[3]) / 512);
+      B.add(p, mat, s.x + n[0] * 0.05, y + S.y, s.z + n[1] * 0.05, ry); B.box(back, s.x, y + S.y, s.z, S.w, S.h, 0.05, ry);
+      [-1, 1].forEach(function (k) { B.box(post, s.x + n[1] * k * S.w * 0.38 - n[0] * 0.05, y + S.y / 2, s.z - n[0] * k * S.w * 0.38 - n[1] * 0.05, 0.08, S.y, 0.08); });
+    });
+    B.flush(K.root, "base-signs");
+  }
   // A PLAIN BLOCK BUILDING, for a host with no shell factory (the portable
   // base on a slice page): storeys of punched windows, a parapet, a door on
   // the door side, plant on the roof. Solid; not enterable.
@@ -1289,16 +1523,18 @@
           case "tower": K.out.tower = tower(K, host, b); break;
           case "fuelfarm": fuelFarm(K, host, b); break;
           case "igloo": igloo(K, host, b); break;
+          case "earthwall": earthWall(K, host, b); break;
           case "shed": shed(K, host, b); break;
           case "radar": radar(K, host, b); break;
           case "range": range(K, host, b); break;
           case "stand": reviewStand(K, host, b); break;
           case "revetment": revetmentRuns(b).forEach(function (r) { runs.push(r); }); break;
           case "booth": booth(K, host, b); break;
+          case "gatecanopy": gateCanopy(K, host, b); break;
           case "firestation": K.out.fire = fireStation(K, host, b); break;
           case "watchtower": {
             const t = watchtower(K, host, b, b.corner ? 0 : b.x - 20, b.corner ? 0 : b.z);
-            if (t) K.out.towers.push(Object.assign({ id: b.id, corner: !!b.corner }, t));
+            if (t) K.out.towers.push(Object.assign({ id: b.id, corner: !!b.corner, sweep: b.sweep || null }, t));
             break;
           }
           case "guardhouse":
@@ -1314,6 +1550,9 @@
       if (b.kind !== "revetment") yield b.kind + ":" + (b.id || i);      // (a revetment only lists its runs: no work to hand over)
     }
     hescoRuns(K, host, runs);
+    signBoards(K, host, P.signs || []);
+    boxYard(K, host, P.boxes || []);
+    lampPoles(K, host, P.poles || []);
     yield "hesco";
     if (host.merge !== false) K.out.drawCalls = mergeStatic(K.root, K.out.ground);
     return K.out;

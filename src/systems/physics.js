@@ -3779,19 +3779,32 @@
       // a dead man does not finish a knee-bend or a parkour roll: the landing
       // pose armed above is the living body's, the ragdoll owns this one
       if (player.dead && playerChar) playerChar.landPose = null;
+      // ..and one who lives does not stand there as if nothing had been: he goes
+      // down on it, and walks on a bad leg for a while
+      if (!player.dead && playerChar && excess > 4) {
+        const lh = playerChar.legHurt, sev = Math.min(0.9, 0.3 + excess * 0.035);
+        if (!(lh && lh.sev >= sev && !lh._nd)) playerChar.legHurt = { side: Math.random() < 0.5 ? -1 : 1, sev: sev, t: 20 + excess * 3 };
+        const A = CBZ.city && CBZ.city.playerActor, yw = playerChar.group.rotation.y;
+        if (excess > 7 && A && CBZ.body && CBZ.body.knockdown) { playerChar.landPose = null; CBZ.body.knockdown(A, { dir: { x: Math.sin(yw), z: Math.cos(yw) }, force: 2, t: Math.min(2.6, 0.8 + excess * 0.1), forceDown: true }); }
+      }
     }
   }
   CBZ.cityFallLand = cityFallLand;
 
-  // Cheap NPC fall damage: a ped that lands hard from height splats too. We only
-  // reach here if the existing ped physics already handed us a clean impact speed
-  // (peds.js calls this), so it's just the damage routing — no extra per-frame work.
+  // THEIRS: trauma.js slam brings it here from both places a thrown body lands
+  // (ragdoll.js, grapple.js). Nobody called it: a man thrown off an eleven-metre
+  // roof sat up and walked. Ten metres kill; from less he keeps a bad leg.
   CBZ.cityPedFallImpact = function (ped, impactSpeed) {
     if (CBZ.game.mode !== "city" || !ped || ped.dead) return;
     if (impactSpeed <= FALL_SAFE + 3) return;    // peds shrug off small drops
     const excess = impactSpeed - FALL_SAFE;
-    if (impactSpeed > 22 && CBZ.cityKillPed) { CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, byPlayer: false }, "fell"); return; }
-    if (ped.hp != null) { ped.hp -= FALL_K * excess * excess; if (ped.hp <= 0 && CBZ.cityKillPed) CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, byPlayer: false }, "fell"); }
+    if (ped.hp != null) ped.hp -= FALL_K * excess * excess;
+    if ((impactSpeed > 20 || ped.hp <= 0) && CBZ.cityKillPed) {
+      CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, byPlayer: ped._pHitT != null && CBZ.now - ped._pHitT < 6000 }, "fell");
+      return;
+    }
+    const ch = ped.char, sev = Math.min(0.95, 0.35 + excess * 0.07);
+    if (ch && !(ch.legHurt && ch.legHurt.sev >= sev)) ch.legHurt = { side: ped.pos.x * 7.3 % 2 < 1 ? 1 : -1, sev: sev, t: 90 };
   };
 
   // ============================================================
@@ -3968,6 +3981,7 @@
     return st.slideT >= 0;
   }
 
+  let _deadMe = null;            // your body while it lies in the shared collapse (bodyfall.js)
   function updatePlayer(dt) {
     // ---- driving: a city vehicle owns the player's transform this frame.
     //      The city vehicle controller (city/vehicles.js) moves player.pos and
@@ -4099,35 +4113,34 @@
 
     /* DEAD, IN ANY MODE BUT THE PRISON (systems/capture.js is its own): a throw
        goes to the one body solver, a fall to the one collapse. player._death =
-       { vx, vy, vz (a speed = thrown), dir {x, z} (the blow), fall (bodyfall's
-       style / variant / rate / round), cause, wash (the water has him) }.
-       What was here spun the whole rig about its heels, flat on its back 30 cm
-       off the ground at the end, whatever had killed you. */
+       { vx, vy, vz (a speed = thrown), dir {x, z} (the blow), force, run {x, z}
+       (the way you were going), fall (bodyfall's style / variant / rate /
+       round), cause, wash (the water has him) }.
+       It is the collapse everybody else has, start and tick (bodyfall.js):
+       your own run carries you, a wall stops you, you lie along a slope. */
     const D = player._death;
+    if (!D && _deadMe) { if (CBZ.bodyFall) CBZ.bodyFall.clear(_deadMe); _deadMe = null; }
     if (D && CBZ.game.mode !== "escape") {
       if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
-      player.speed = 0; player.crouch = false; stanceReset();
+      player.speed = 0; player.vy = 0; player.crouch = false; player.prone = false; stanceReset();
+      playerChar.airPose = null; playerChar.landPose = null; player._airT = 0;
       if (!D.begun) {
         D.begun = true;
         const thrown = !D.landed && Math.hypot(D.vx || 0, D.vy || 0, D.vz || 0) > 2;
         if (thrown) D.vy = Math.min(D.vy || 0, 5.5);
-        if ((thrown || D.wash) && CBZ.playerThrow && CBZ.playerThrow(D)) return;
+        const off = player.pos.y - walkGroundAt(player.pos.x, player.pos.z, player.pos.y) > 0.35;      // dead in the air: he comes down as a body
+        if ((thrown || D.wash || off) && CBZ.playerThrow && CBZ.playerThrow(D)) return;
         const yw = playerChar.group.rotation.y, d = D.dir || (Math.hypot(D.vx || 0, D.vz || 0) > 0.3 ? { x: D.vx, z: D.vz } : { x: -Math.sin(yw), z: -Math.cos(yw) });
-        player.vy = 0;
-        if (CBZ.bodyFall && CBZ.bodyFall.floorOnly) CBZ.bodyFall.floorOnly(playerChar, Object.assign({ dirX: d.x, dirZ: d.z, dead: true, hold: true, cause: D.cause }, D.fall));
+        const A = CBZ.verbs && CBZ.verbs.playerActor ? CBZ.verbs.playerActor() : null;
+        if (A && CBZ.bodyFall) {
+          A._deathSeed = null;                                 // (you die more than once: no two the same)
+          playerChar.group.position.copy(player.pos);
+          if (CBZ.bodyFall.start(A, Object.assign({ dirX: d.x, dirZ: d.z, force: D.force != null ? D.force : 2, vx: D.run ? D.run.x : 0, vz: D.run ? D.run.z : 0,
+            dead: true, hold: true, cause: D.cause }, D.fall))) _deadMe = A;
+        }
       }
-      player.vy -= T.gravity * dt; player.pos.y += player.vy * dt;
-      const fy = walkGroundAt(player.pos.x, player.pos.z, player.pos.y);
-      if (player.pos.y <= fy) { player.pos.y = fy; player.vy = 0; }
-      resolveCollisions();
-      playerChar.group.position.copy(player.pos);
       playerChar.group.scale.y += (1 - playerChar.group.scale.y) * (1 - Math.pow(0.001, dt));
-      animChar(playerChar, 0, dt);
-      if (CBZ.fallFloorFit) CBZ.fallFloorFit(playerChar, playerChar.group);
-      if (CBZ.bodyFall && CBZ.bodyFall.unwall && (CBZ.collide || CBZ.sweepCircle)) {
-        CBZ.bodyFall.unwall(playerChar, playerChar.group, player.pos, dt);
-        playerChar.group.position.copy(player.pos);
-      }
+      if (_deadMe) { CBZ.bodyFall.tick(_deadMe, dt); player.pos.copy(playerChar.group.position); }
       return;
     }
 

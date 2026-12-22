@@ -48,7 +48,7 @@ function tacAdapter() {
     // where a squad marches: its force's objective (Gang City), else the enemy's centre
     enemyCOM: function (t, S) { const m = S && S.men && S.men[0]; return m ? objectiveOf(m) : teamCOM[t === "red" ? "blue" : "red"]; },
     homeDir: tacHomeDir,
-    order: squadOrderOf,
+    order: squadOrderOf, keep: squadKeepOf,
     hunting: function (t) { return !!HUNT[t]; },
     enemyBroken: function (t) { const F = ARMY[t === "red" ? "blue" : "red"]; return !!(F && F.broken); },
     odds: function (t) {

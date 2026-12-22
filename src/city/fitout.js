@@ -767,7 +767,7 @@
         }
         bk.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
-      if (o.solid) solid(x - rx, x + rx, z - rz, z + rz, y - hh, y + hh);
+      if (o.solid) { const c = solid(x - rx, x + rx, z - rz, z + rz, y - hh, y + hh); if (c && o.mat && /glass/i.test(o.mat)) c.noLook = true; }
       return true;
     }
     /* ROUND THINGS. A turned leg, a rolled sofa arm, a candle sleeve, a brass
@@ -1401,6 +1401,7 @@
       // floor's ledger carries them so freeFloor takes them too
       const out = { group: g, meshes: meshes, cols: looseCols.length ? cols.concat(looseCols) : cols, owner: OWNER,
         unitDoors: unitDoors, lights: lights.length, pieces: pieces.length, live: true, people: people.length };
+      if (CBZ.losWalls && cols.length) CBZ.losWalls(out, cols);          // (whoever is in the next room is behind a wall: core/losgrid.js)
       postPeople(site, floor.k, people, out);
       return out;
     };
@@ -1631,6 +1632,7 @@
     if (L.unitDoors && L.unitDoors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
       for (let i = 0; i < L.unitDoors.length; i++) { try { CBZ.cityUnitDoors.remove(L.unitDoors[i]); } catch (e) {} }
     }
+    if (CBZ.losWallsDrop) CBZ.losWallsDrop(L);
     if (L.cols.length && CBZ.colliders) {
       const set = new Set(L.cols);
       if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(set);       // unindexed in place, no full rebuild

@@ -3,6 +3,8 @@
    Set by hand, and not what the pictures are about: the crowd is there and furious, the gate gives at once, the first ten stand before the doors, the doors after a push, the ways through
    the house are known, his men have put their guns down (they have not in `guards`).
      take     he is in the room nearest a door; picture: the lens over his shoulder at the first who stands before him
+     asked    goes on from `take`: they have him, and the three words are on the screen
+     plead / stop / resign   goes on from `asked`: he says it, and it runs on until they have answered him; the last line of `log` is what came of it
      step     goes on from there: on the step in front of everybody, the game's own lens
      after    twelve seconds later: he has been let go. Is he alive, who hit him, who is President
      kill     (a fresh page) the same, but people have died: he is in his office; picture as in take
@@ -37,7 +39,9 @@
       const m = PP.protests()[0]; if (!m) throw new Error("no crowd"); C.mob.setAnger(m.mob, 0.95); C.mob.temper(m.mob, { top: 0.95 });
       for (let i = 0; i < 60 && !ST.ready(true); i++);
       const len = (w) => w.reduce((a, q, i) => a + (i ? d2(q, w[i - 1]) : 0), 0), R = ST._rooms().filter((r) => r.way && r.spot), r = scene === "take" ? R.filter((q) => len(q.way) > 9).sort((a, b) => len(a.way) - len(b.way))[0] : R.find((q) => q.key === "ovaloffice") || R[0];
-      out.room = r.key + ", " + len(r.way).toFixed(0) + " m from the door"; put(r.spot); await step(10);
+      out.room = r.key + ", " + len(r.way).toFixed(0) + " m from the door";
+      // (his own beginning puts him at his desk a moment after the page is ready: put him there until he stays)
+      out.putBack = -1; for (let i = 0; i < 12; i++) { if (d2(P.pos, r.spot) > 1.5 || Math.abs(P.pos.y - r.spot.y) > 1) { put(r.spot); out.putBack++; } await step(5); }
       if (scene !== "guards") { const L = C.protection._presidential().posts.map((p) => p.ped).concat((C.protection.detail("president").units || []).map((u) => u.ped)).filter((q) => q && !q.dead); for (const q of L) { q.armed = false; q.ammo = 0; if (C.syncActorWeapon) C.syncActorWeapon(q); } out.disarmed = L.length; }
       PP._stormGate(); if (!H.on) throw new Error("no storm"); for (const d of H.doors) d.need = 3;
       // the first of them are across the lawn already
@@ -50,9 +54,16 @@
       }
     } else if (scene === "torches") {
       C.dayPhase(15 / 24); await step(4); PP._protestNow(9000); await step(10); const G = S.gate, m = PP.protests()[0]; if (!m) throw new Error("no crowd");
-      put({ x: G.x - 5, y: 0, z: G.z - 9 }); C.cam.yaw = Math.atan2(P.pos.x - (G.x + 2), P.pos.z - (G.z + 14)); C.cam.pitch = 0.14;
-      for (let i = 0; i < 6; i++) { C.mob.setAnger(m.mob, 0.93); C.mob.temper(m.mob, { top: 0.93 }); P.hp = P.maxHp || 100; await step(30); }
+      // (his own beginning puts him at his desk a moment after the page is ready: put him there until he stays)
+      const spot = { x: G.x - 5, y: 0, z: G.z - 9 }; out.putBack = -1; for (let i = 0; i < 12; i++) { if (d2(P.pos, spot) > 1.5 || P.pos.y > 1) { put(spot); out.putBack++; } await step(8); }
+      C.cam.yaw = Math.atan2(P.pos.x - (G.x + 2), P.pos.z - (G.z + 14)); C.cam.pitch = 0.14;
+      for (let i = 0; i < 6; i++) { C.mob.setAnger(m.mob, 0.93); C.mob.temper(m.mob, { top: 0.93 }); P.hp = P.maxHp || 100; if (d2(P.pos, spot) > 1.5) { put(spot); out.putBack++; } await step(30); }
       const A = C.mob._agents(); let n = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && A.arole[i] === 9) n++; out.torches = n; const L = C.city.arena._lightCandidates || []; out.lights = L.filter((l) => l.ref && l.ref.broken === false && Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 60).length;
+    } else if (scene === "asked") {
+      const D = () => ST.words && ST.words();
+      if (!(await until(90, () => D() || H.how))) out.NOT_REACHED = "nobody asked him"; await step(16); out.words = D() && D().name + ": " + D().set.map((c) => c.label).join(", ");
+    } else if (/^(plead|stop|resign)$/.test(scene)) {
+      const w = ST.words && ST.words(), q = w && w.set.find((c) => c.id === "storm-" + scene); const n = ST.house().log.length; if (q) q.fn(); else out.NOT_REACHED = "that word was not offered"; if (q && !(await until(15, () => (ST.house().log || []).length > n))) out.NOT_REACHED = "nobody answered him"; await step(16);
     } else if (scene === "step") { if (!(await until(90, () => H.phase === "out" || H.how))) out.NOT_REACHED = "not on the step"; await step(40); out.lens = ST._shot && ST._shot(); }
     else if (scene === "killed") { if (!(await until(90, () => H.how))) out.NOT_REACHED = "no end"; await step(20); }
     else if (scene === "after") { await until(20, () => H.how); await step(240); const d = Object.values(D).sort((a, b) => d2(a, P.pos) - d2(b, P.pos))[0]; if (!P.dead) { C.cam.yaw = Math.atan2(P.pos.x - d.x, P.pos.z - d.z); C.cam.pitch = 0.12; await step(6); } }

@@ -118,7 +118,20 @@
        bed {z0, z1, floorY} pickup bed (open top, walls, floor)
        openTail {floorY}    van: no tail cap (the tailgate closes it)
        doors [{id, side, row, z0, z1}]
-       floorY               cabin floor (door sill drop)             */
+       floorY               cabin floor (door sill drop)
+       A CAR OF ITS OWN (city/carfuria.js): what everything else asks section(z)
+       for, it gets shaped, so doors, lids, dents and plates fit it by themselves
+         sculpt(z, pts, q)  moves the points of a section; q: { a: 0..1 in an
+                            arch, g: greenhouse, W2 }
+         sweep(x, z)        how far a point of the skin stands behind its section
+                            (a nose whose corners fall back from the badge)
+         hoodXk             where the lid's side lines run, share of the hood
+         crisp              every line along the body is an edge
+         lidCut { y, x }    how far down the tail the boot's lid reaches, and half its width there
+         soft               one skin from the sill to the shoulder, no line at M
+         holes [{ side 0 both, b0, b1, z0, z1 }]   skin that is not there: whoever
+                            asks for one fills it (a duct, a lamp's bowl)
+         openNose openTail2 no flat cap at that end, the same way        */
   function makeShape(S) {
     const L = S.L, halfL = L / 2, W2 = S.W / 2;
     const zN = halfL, zT = -halfL;
@@ -245,6 +258,7 @@
         const by = top(rp[0]);
         pts[P.G1 + i] = [rp[0], by + (rp[1] - by) * g];
       }
+      if (S.sculpt) { S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye }); return { pts: pts, g: g, z: z, hwLow: Math.max(pts[P.F][0], pts[P.M][0]), hwS: pts[P.S][0], yEdge: pts[P.G0][1], yB: yb, xG0: pts[P.G0][0], inArch: inArch }; }
       return { pts: pts, g: g, z: z, hwLow: hwLow, hwS: hwS, yEdge: ye, yB: yb, xG0: xG0, inArch: inArch };
     }
     return {
@@ -286,6 +300,7 @@
     if (S.sideGlassR != null) hard.push(S.sideGlassR);
     if (S.bed) hard.push(S.bed.z0, S.bed.z1);
     (S.extraStations || []).forEach((z) => soft.push(z));
+    (S.holes || []).forEach((h) => { hard.push(h.z0, h.z1); });
     let all = hard.map((z) => ({ z: z, h: true })).concat(soft.map((z) => ({ z: z, h: false })));
     all = all.filter((s) => s.z >= zT - 1e-6 && s.z <= zN + 1e-6).sort((a, b) => a.z - b.z);
     const out = [];
@@ -425,8 +440,9 @@
     function cellGroup(s, b) {
       const zc = (zs[s] + zs[s + 1]) / 2;
       if (b <= 3) return b;
+      if (S.crisp) return b <= 7 ? b : b === 12 && zc > zCowl ? 15 : b === 12 && zc < zDeck ? 14 : b === 12 ? 13 : zc < zDeck ? 10 : zc < zCowl ? 11 : 12;
       if (b <= 5) return 4;
-      if (b === 6) return S.flat ? 4 : 9;              // above the character line
+      if (b === 6) return S.flat || S.soft ? 4 : 9;              // above the character line
       if (b === 7) return 5;
       const reg = zc < zDeck ? 0 : zc < zCowl ? 1 : 2;
       return 6 + reg;
@@ -440,6 +456,11 @@
         if (d.side === side && zc > d.z0 && zc < d.z1) return i;
       }
       return -1;
+    }
+    function cellHole(s, b, side) {
+      const H = S.holes; if (!H) return false; const zc = (zs[s] + zs[s + 1]) / 2;
+      for (let i = 0; i < H.length; i++) { const h = H[i]; if (b >= h.b0 && b <= h.b1 && zc > h.z0 && zc < h.z1 && (!h.side || h.side === side)) return true; }
+      return false;
     }
     function cellBed(s, b) {
       if (!bed || b < 8) return false;
@@ -471,8 +492,9 @@
          adoptLidParts splits each lamp at the line), as on a real hatch. */
       let cutY = k === "gate" ? lerp(lowT, sT.yEdge, 0.30) : Math.max(lerp(lowT, sT.yEdge, 0.58), lampTop);
       cutY = Math.min(cutY, Math.min(sT.yEdge, topT) - 0.05);
+      if (S.lidCut) cutY = S.lidCut.y;
       const sx = sideXOf(sT, cutY), sxL = sideXOf(sT, lampTop - 0.09);
-      const halfX = Math.max(0.2, k === "gate" ? Math.max(0.35, Math.min(sx, sxL > 0 ? sxL : sx) - 0.22) : sx - 0.09);
+      const halfX = S.lidCut ? S.lidCut.x : Math.max(0.2, k === "gate" ? Math.max(0.35, Math.min(sx, sxL > 0 ? sxL : sx) - 0.22) : sx - 0.09);
       const zH = k === "gate" ? S.zRoofR : S.zDeck;
       const hs = SH.section(zH);
       return { kind: k, cutY: cutY, halfX: halfX, zHinge: zH, yHinge: hs.pts[P.RC][1], zDeck: S.zDeck };
@@ -483,7 +505,7 @@
       if (zc < lid.zDeck) return true;                                  // the deck
       return lid.kind === "gate" && b >= 11 && zc < lid.zHinge;         // the backlight
     }
-    const V = (s, p, side) => { const q = secs[s].pts[p]; return [side * q[0], q[1], zs[s]]; };
+    const V = (s, p, side) => { const q = secs[s].pts[p]; return [side * q[0], q[1], zs[s] + (S.sweep ? S.sweep(q[0], zs[s]) : 0)]; };
 
     // pass 1: area-weighted smooth normals per (station, point, group, side)
     const nAcc = new Map();
@@ -560,7 +582,7 @@
     for (let side = -1; side <= 1; side += 2) {
       for (let s = 0; s < NS - 1; s++) {
         for (let b = 0; b < NP - 1; b++) {
-          if (cellDoor(s, b, side) >= 0 || cellBed(s, b)) continue;
+          if (cellDoor(s, b, side) >= 0 || cellBed(s, b) || cellHole(s, b, side)) continue;
           const m = cellMat(s, b), gid = cellGroup(s, b), q = cellQuad(s, b, side);
           // S.flat: faceted on purpose (the stainless wedge truck) — face normals
           const n = S.flat ? [null, null, null, null] : [q[4], q[5], q[6], q[7]].map((ix) => normalAt(ix[0], ix[1], gid, side));
@@ -586,8 +608,28 @@
       if (out.length > 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) < 1e-4) out.pop();
       return out;
     }
+    /* a flat end of a car whose ends bow (S.sweep): the same polygon, cut into upright
+       strips a hand wide and laid on the bow, shaded as one curve */
+    const bowAt = (x, z) => S.sweep ? S.sweep(Math.abs(x), z) : 0;
+    function bowed(poly, z, dirZ, target, dz) {
+      if (typeof target === "function") { const yl = lowY(z < 0 ? 0 : NS - 1); for (const [half, y] of [[clipHalf(poly, 0, 1, -yl), yl + 1], [clipHalf(poly, 0, -1, yl), yl - 1]]) if (half && half.length > 2) bowed(half, z, dirZ, target(y), dz); return; }
+      let x0 = 9, x1 = -9; for (const q of poly) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); }
+      const n = Math.max(1, Math.ceil((x1 - x0) / 0.10)), e = 0.01;
+      const nn = (x) => { const d = (bowAt(x + e, z) - bowAt(x - e, z)) / (2 * e), l = Math.hypot(d, 1); return [-d * dirZ / l, 0, dirZ / l]; };
+      for (let i = 0; i < n; i++) {
+        const strip = clipHalf(clipHalf(poly, 1, 0, -lerp(x0, x1, i / n)), -1, 0, lerp(x0, x1, (i + 1) / n));
+        if (!strip || strip.length < 3) continue;
+        let tris; try { tris = THREE.ShapeUtils.triangulateShape(strip.map((q) => new THREE.Vector2(q[0], q[1])), []); } catch (err) { continue; }
+        for (const t of tris) {
+          const v = t.map((k) => [strip[k][0], strip[k][1], z + bowAt(strip[k][0], z) + (dz || 0)]), to = target;
+          if (triArea2(v[0], v[1], v[2]) < 1e-9) continue;
+          if (faceN(v[0], v[1], v[2])[2] * dirZ >= 0) to.tri(v[0], v[1], v[2], nn(v[0][0]), nn(v[1][0]), nn(v[2][0])); else to.tri(v[0], v[2], v[1], nn(v[0][0]), nn(v[2][0]), nn(v[1][0]));
+        }
+      }
+    }
     function cap(s, dirZ, matFn) {
       const poly = capPoly(s);
+      if (S.sweep) return bowed(poly, zs[s], dirZ, (cy) => acc[matFn(cy)]);
       const tris = THREE.ShapeUtils.triangulateShape(poly.map((q) => new THREE.Vector2(q[0], q[1])), []);
       const z = zs[s], n = [0, 0, dirZ];
       for (const t of tris) {
@@ -599,8 +641,8 @@
       }
     }
     const lowY = (s) => secs[s].pts[P.R][1];
-    cap(NS - 1, 1, (cy) => cy < lowY(NS - 1) ? "trim" : "paint");
-    if (!S.openTail && !lid) cap(0, -1, (cy) => cy < lowY(0) ? "trim" : "paint");
+    if (!S.openNose) cap(NS - 1, 1, (cy) => cy < lowY(NS - 1) ? "trim" : "paint");
+    if (!S.openTail && !S.openTail2 && !lid) cap(0, -1, (cy) => cy < lowY(0) ? "trim" : "paint");
     let lidOut = null;
     if (lid) lidOut = cutLid();
 
@@ -617,6 +659,7 @@
       const ring = capPoly(0);
       const triPoly = function (poly, z, dirZ, tgt, mfn) {
         if (!poly || poly.length < 3) return;
+        if (S.sweep) return bowed(poly, zT, dirZ, mfn ? (cy) => acc[mfn(cy)] : tgt, z - zT);
         let tris;
         try { tris = THREE.ShapeUtils.triangulateShape(poly.map((q) => new THREE.Vector2(q[0], q[1])), []); } catch (e) { return; }
         const n = [0, 0, dirZ];
@@ -638,16 +681,18 @@
       triPoly(face, zT + LID_T, 1, lacc.dark, null);              // its inner panel
       const J = 0.07, jt = acc.trim;
       // the lip under the lid's face, and the two jambs up the corner posts
-      quadDir(jt, [-xg, yl, zT], [xg, yl, zT], [xg, yl, zT + J], [-xg, yl, zT + J], [0, 1, 0]);
+      const zg = zT + bowAt(xg, zT);
+      if (zg === zT) quadDir(jt, [-xg, yl, zT], [xg, yl, zT], [xg, yl, zT + J], [-xg, yl, zT + J], [0, 1, 0]);
+      else for (let i = 0; i < 12; i++) { const a = lerp(-xg, xg, i / 12), b = lerp(-xg, xg, (i + 1) / 12), za = zT + bowAt(a, zT), zb = zT + bowAt(b, zT); quadDir(jt, [a, yl, za], [b, yl, zb], [b, yl, zb + J], [a, yl, za + J], [0, 1, 0]); }
       const topAtX = (x) => upperY(secT, x);
       [1, -1].forEach(function (sd) {
         const x = sd * xg, yt = topAtX(xg);
-        quadDir(jt, [x, yl, zT], [x, yt, zT], [x, yt, zT + J], [x, yl, zT + J], [-sd, 0, 0]);
+        quadDir(jt, [x, yl, zg], [x, yt, zg], [x, yt, zg + J], [x, yl, zg + J], [-sd, 0, 0]);
       });
 
       // ---- the trunk box (black, the body's `under` bucket) ----
       const floorY = S.floorY != null ? S.floorY : S.yB + 0.13;
-      const zA = zT + 0.03;
+      const zA = zT + 0.03 + bowAt(secT.pts[P.G0][0], zT);
       const zB = lid.kind === "boot" ? S.zDeck : S.zDeck + 0.12;
       const zl = [zA];
       for (let s = 0; s < NS; s++) if (zs[s] > zA + 0.02 && zs[s] < zB - 0.02) zl.push(zs[s]);
@@ -964,7 +1009,7 @@
     const z0 = S.zCowl + (S.cowlDepth != null ? S.cowlDepth : 0.09), z1 = zN - lip;
     const zr = S.backGlassR != null ? S.backGlassR : S.zDeck;
     return {
-      front: z1 - z0 > 0.25 ? { z0: z0, z1: z1, xk: 0.9, zw: S.zCowl + 0.02 } : null,
+      front: z1 - z0 > 0.25 ? { z0: z0, z1: z1, xk: S.hoodXk || 0.9, zw: S.zCowl + 0.02 } : null,
       rear: S.rearLid === "engine" && zr - zT > 0.4 ? { z0: zr - 0.03, z1: zT + 0.12, xk: 0.82, zw: zr - 0.055 } : null,
     };
   }
@@ -980,7 +1025,7 @@
       const dx = (upperY(sec(z), x + h) - upperY(sec(z), x - h)) / (2 * h);
       const dz = (upperY(sec(z + h), x) - upperY(sec(z - h), x)) / (2 * h);
       const n = [-dx, 1, -dz], l = Math.hypot(n[0], n[1], n[2]);
-      return { p: [x, y, z], n: [n[0] / l, n[1] / l, n[2] / l] };
+      return { p: [x, y, z + (S.sweep ? S.sweep(Math.abs(x), z) : 0)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
     function sidePt(side, y, z) {
       const x = sideX(sec(z), y);
@@ -1129,7 +1174,7 @@
       strip(range(-xe(zE1), xe(zE1), 0.08).map((x) => topPt(x, zE1)), SEAM);
     }
 
-    if (S.flat) return;              // the faceted wedge truck has no bumper covers
+    if (S.flat || S.sweep) return;   // the faceted wedge truck has no bumper covers, and a car of its own draws its own lines
 
     // -- BUMPER COVERS meeting the fenders: up the flank ahead of the front
     //    arch / behind the rear arch, then along toward the lamps

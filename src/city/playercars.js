@@ -89,6 +89,7 @@
     muscle: "Bison Stampede",
     lowrider: "Bison Eldorado",
     "tesla-s": "Voltra Surge",
+    vista: "Bison Vista", kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
     "tesla-3": "Voltra Ion",
     "tesla-x": "Voltra Nova",
     "tesla-y": "Voltra Halo",
@@ -142,6 +143,10 @@
     muscle:     { class: "muscle", accel: 1.14, top: 1.10, turn: 0.92, grip: 0.88, brake: 0.95, drift: 1.35, roll: 0.7 },
     lowrider:   { class: "lowrider", accel: 0.92, top: 0.96, turn: 0.90, grip: 0.92, brake: 0.92, drift: 1.2, roll: 1.1 },
     "tesla-s":  { class: "sports", accel: 1.20, top: 1.08, turn: 1.04, grip: 1.10, brake: 1.05, drift: 0.9, roll: 0.5 },
+    // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
+    vista:      { class: "compact", accel: 1.18, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
+    // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
+    kanzler:    { class: "sedan",  accel: 1.08, top: 1.14, turn: 0.90, grip: 1.08, brake: 1.08, drift: 0.92, roll: 0.85 },
     "tesla-3":  { class: "sedan",  accel: 1.10, top: 1.00, turn: 1.02, grip: 1.04, brake: 1.0, drift: 0.95, roll: 0.6 },
     "tesla-x":  { class: "suv",    accel: 1.02, top: 0.96, turn: 0.86, grip: 0.92, brake: 0.95, drift: 1.0, roll: 1.0 },
     "tesla-y":  { class: "suv",    accel: 1.04, top: 0.98, turn: 0.90, grip: 0.94, brake: 0.96, drift: 1.0, roll: 0.95 },
@@ -299,7 +304,7 @@
         side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
         vertexColors: !!opts.vcol,
       });
-    if (opts.vcol && !opts.basic) m.onBeforeCompile = shadeEmissive;
+    if (opts.vcol && !opts.basic) { m.onBeforeCompile = shadeEmissive; m.userData.glowByColor = true; }
     m._shared = true;
     mats.set(key, m);
     return m;
@@ -759,6 +764,8 @@
     lowrider:   { metalness: 0.70, roughness: 0.14, envMapIntensity: 1.5 },   // deep wet candy paint
     "tesla-s":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
     "tesla-3":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
+    vista:      { metalness: 0.42, roughness: 0.40, envMapIntensity: 0.9 },    // washed on Sundays, some Sundays
+    kanzler:    { metalness: 0.58, roughness: 0.10, envMapIntensity: 1.55 },   // twelve coats, rubbed down between each
     "tesla-x":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     "tesla-y":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     hatch:      { metalness: 0.48, roughness: 0.38, envMapIntensity: 1.0 },
@@ -841,6 +848,15 @@
     belt: [0.84, 0.85, 0.9], mirror: [0.5, 0.58, 0.68], pedal: [1.6, 1.6, 1.62],
     grille: [0.55, 0.55, 0.56], lamp: [2.4, 2.3, 2.1],
   };
+  /* A CAR WITH A FILE OF ITS OWN BRINGS ITS OWN ROOM (CBZ.carHero[style].cabin):
+       tone   what differs from TONE (a black dash, a cream headliner); also
+              `door` (the cards), `dash` (the slab under the glass)
+       seat insert   its hide
+       seam   a thread's colour: round the wheel, along the doors and the dash
+       wood   a strip of it across the dash and along the doors
+       badge  what sits in the middle of the wheel
+       radio  no screen in the middle of the dash */
+  const TONES = TONE, roomOf = (style) => { const H = CBZ.carHero && CBZ.carHero[style]; return (H && H.cabin) || null; };
   // upholstery per seat model: the body, and the centre insert panels
   const THEMES = {
     coupe2: { seat: [1.02, 1.0, 0.99], insert: [1.75, 0.5, 0.42] },     // black hide, red inserts
@@ -1400,7 +1416,7 @@
     return info;
   }
   function buildCabinMeshes(root, o, Lay, D, sharedGeo) {
-    const theme = THEMES[Lay.kind] || THEMES.sedan5;
+    const own = roomOf(root.userData._cabinSpec && root.userData._cabinSpec.style), theme = Object.assign({}, THEMES[Lay.kind] || THEMES.sedan5, own || {}), TONE = own && own.tone ? Object.assign({}, TONES, own.tone) : TONES;
     const A = cabinAcc();
     const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
     const beltY = D.beltY, roofY = D.roofY, gh = D.gh, zTR = D.zTR, zTF = D.zTF;
@@ -1438,7 +1454,7 @@
       }
       segs.forEach(function (sg) {
         const len = sg[1] - sg[0], zc = (sg[0] + sg[1]) * 0.5, xw = s * (halfW - 0.08);
-        A.box(0.06, wallH, len, xw, floorY + wallH * 0.5, zc, TONE.struct);             // card
+        A.box(0.06, wallH, len, xw, floorY + wallH * 0.5, zc, TONE.door || TONE.struct);             // card
         if (len < 0.35) return;
         A.rbox(0.06, 0.06, len * 0.9, 0.02, xw - s * 0.05, beltY - 0.06, zc, TONE.trim);  // belt ledge
         A.rbox(0.06, 0.07, Math.min(0.42, len * 0.5), 0.025, xw - s * 0.06, beltY - 0.22, zc, TONE.leather);  // armrest
@@ -1553,12 +1569,15 @@
     // ---- DASH: a deep slab to the glass, a sloped padded top, a rolled
     //      leading edge, a knee wall, and a HOOD over the cluster ----------
     const dW = cabW - 0.12;
-    A.box(dW, 0.15, dashD, 0, dashTopY - 0.075, dashZ, TONE.struct);
-    A.rbox(dW, 0.04, dashD * 0.96, 0.015, 0, dashTopY - 0.008, dashZ + 0.01, TONE.struct, 0.1);     // top pad, falling to the glass
-    A.put(new THREE.CylinderGeometry(0.05, 0.05, dW - 0.02, 10), TONE.struct, mtx(0, dashTopY - 0.035, fz + 0.03, 0, 0, Math.PI / 2));   // the roll
+    const DASH = TONE.dash || TONE.struct;
+    A.box(dW, 0.15, dashD, 0, dashTopY - 0.075, dashZ, DASH);
+    A.rbox(dW, 0.04, dashD * 0.96, 0.015, 0, dashTopY - 0.008, dashZ + 0.01, DASH, 0.1);     // top pad, falling to the glass
+    A.put(new THREE.CylinderGeometry(0.05, 0.05, dW - 0.02, 10), DASH, mtx(0, dashTopY - 0.035, fz + 0.03, 0, 0, Math.PI / 2));   // the roll
     const kneeH = Math.max(0.10, dashTopY - 0.15 - (floorY + 0.28));
     A.rbox(dW, kneeH, 0.12, 0.03, 0, (dashTopY - 0.15 + floorY + 0.28) * 0.5, fz + 0.12, TONE.struct);
     A.box(dW, 0.022, 0.02, 0, dashTopY - 0.085, fz - 0.004, TONE.trim);                         // satin accent strip
+    if (theme.wood) { A.rbox(dW, 0.062, 0.022, 0.008, 0, dashTopY - 0.128, fz - 0.010, theme.wood); A.box(dW, 0.004, 0.006, 0, dashTopY - 0.163, fz - 0.018, TONE.chrome); }
+    if (theme.seam) A.box(dW - 0.04, 0.0035, 0.004, 0, dashTopY - 0.062, fz - 0.018, theme.seam);       // the hide is sewn along the roll
     // the cluster: a bezel, the atlas face, and a hood that shades it
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
     const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
@@ -1584,10 +1603,10 @@
     A.box(0.06, 0.018, 0.022, gx - Math.sign(gx) * 0.12, dashTopY - 0.105, fz - 0.012, TONE.trim);
     // ---- CENTRE STACK: screen housing, climate row, down to the console --
     const scW = Math.min(0.28, cabW * 0.16), scH = scW * 0.6;
-    const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - 0.018;
+    const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - (own ? 0.044 : 0.018);
     // housing and glass share ONE frame, so the tilted glass can never dip into its bezel
     const scF = mtx(0, scY, scZ, -0.12, -0.15 * Math.sign(wheelX || 1), 0);
-    A.put(rboxGeo(scW + 0.03, scH + 0.03, 0.035, 0.01), TONE.struct, scF.clone().multiply(mtx(0, 0, 0.012)));
+    if (!theme.radio) A.put(rboxGeo(scW + 0.03, scH + 0.03, 0.035, 0.01), TONE.struct, scF.clone().multiply(mtx(0, 0, 0.012)));
     const stackTop = dashTopY - 0.15, stackBot = benchFront ? floorY + 0.18 : cushionY + 0.02;
     if (stackTop - stackBot > 0.08) {
       A.rbox(0.30, stackTop - stackBot, 0.14, 0.03, 0, (stackTop + stackBot) * 0.5, fz + 0.03, TONE.struct);
@@ -1660,8 +1679,8 @@
     // ---- THE LIT GLASS: cluster face + centre screen, one mesh ---------------
     const glassGeo = quadsGeo([
       atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
-      atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),
-    ]);
+      theme.radio ? null : atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),    // (an old car has a radio there, not a picture)
+    ].filter(Boolean));
     if (sharedGeo) glassGeo._shared = true;
     glassGeo._cbzFar = CABIN_FAR;
     const glassM = new THREE.Mesh(glassGeo, screenMat());
@@ -1674,6 +1693,8 @@
     // ---- THE WHEEL: a live group so it can turn ----------------------------
     const W = cabinAcc();
     W.ring(wheelR, 0.024, null, TONE.leather);                                                // the rim
+    if (theme.seam) W.ring(wheelR - 0.0225, 0.0022, null, theme.seam);                         // and its thread, on the inside, where a hand feels it
+    if (theme.badge) { W.put(new THREE.CylinderGeometry(0.021, 0.021, 0.006, theme.badge.sides || 6), theme.badge.tone, mtx(0, 0.004, -0.037, Math.PI / 2, 0, 0)); W.ring(0.024, 0.0022, mtx(0, 0.004, -0.037, 0, 0, 0), TONE.chrome); }
     W.rbox(0.12, 0.10, 0.06, 0.03, 0, 0, 0.012, TONE.struct);                                 // hub
     W.rbox(0.09, 0.07, 0.02, 0.012, 0, 0, -0.025, TONE.leather);                              // horn pad
     [1, -1].forEach(function (s) {
@@ -1967,6 +1988,20 @@
                    tum: 0.79, rcN: 0.32, rcT: 0.28, bulge: 0.022, tuck: 0.012, doors: 2, bp: -1.60, sgR: -2.62, rows: 2,
                    hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.9, eTN: 0.06, eTT: 0.03, roll: 0.05, fp: 0.025,
                    lid: "boot", ant: true },
+    // the Vista (city/carvista.js), and the Metro Cab, which is one: 4.68 m, the engine
+    // across the front, the roof as long as five people need it, a short high boot
+    vista:       { L: 4.68, W: 1.80, FO: 0.93, WB: 2.70, R: 0.318, WW: 0.205, gap: 0.045, yB: 0.16, nL: 0.06, tL: 0.10,
+                   cowl: -0.42, rf: -1.32, rr: -2.44, deck: -3.04, yN: 0.735, yC: 0.985, yD: 1.035, yT: 1.00, roof: 1.455,
+                   tum: 0.83, rcN: 0.12, rcT: 0.12, bulge: 0.014, tuck: 0.008, doors: 2, bp: -1.44, sgR: -2.52, rows: 2,
+                   hoodC: 0.045, roofC: 0.045, winF: 0.25, winR: 0.45, eTN: 0.055, eTT: 0.04, roll: 0.055, fp: 0.010,
+                   cl: 0.007, cy: 0.62, lid: "boot", ant: false, fuel: false, seats: "sedan5" },
+    // the Kanzler (city/carkanzler.js): 5.36 m, three boxes, the front axle far ahead
+    // of the doors, the rear door longer than the front one, a boot with a level lid
+    kanzler:     { L: 5.36, W: 1.95, FO: 0.86, WB: 3.24, R: 0.37, WW: 0.255, gap: 0.032, yB: 0.15, nL: 0.05, tL: 0.09,
+                   cowl: -0.60, rf: -1.46, rr: -3.02, deck: -3.70, yN: 0.80, yC: 0.985, yD: 1.025, yT: 0.975, roof: 1.49,
+                   tum: 0.81, rcN: 0.16, rcT: 0.15, bulge: 0.012, tuck: 0.006, doors: 2, bp: -1.64, sgR: -2.96, rows: 2,
+                   hoodC: 0.05, roofC: 0.05, deckC: 0.03, winF: 0.22, winR: 0.32, eTN: 0.05, eTT: 0.045, roll: 0.045, hoodBow: 0.03, fp: 0.012,
+                   shIn: 0.062, shD: 0.045, cl: 0.004, cy: 0.72, lid: "boot", ant: false, fuel: false, seats: "salon4" },
     // -- compact hatch (Golf: 4.28 L, 2.64 WB, 1.46 H) --
     hatch:       { L: 4.20, W: 1.79, FO: 0.84, WB: 2.62, R: 0.315, WW: 0.215, gap: 0.04, yB: 0.16, nL: 0.08, tL: 0.10,
                    cowl: -0.50, rf: -1.34, rr: -2.66, deck: -3.26, yN: 0.72, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.47,
@@ -2073,14 +2108,14 @@
   };
   const BODY_COLOR = {
     "tesla-s": 0xd1262f, "tesla-3": 0x67717b, "tesla-x": 0x185bd6, "tesla-y": 0x1470e3,
-    porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
+    vista: 0x3c6fd6, kanzler: 0x18213c, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
   };
   const PAINT_OPTS_EXTRA = { cybertruck: { metalness: 0.86, roughness: 0.32, envMapIntensity: 1.2 }, suv: { metalness: 0.45, roughness: 0.42, envMapIntensity: 0.9 }, pickup: { metalness: 0.46, roughness: 0.40, envMapIntensity: 0.95 } };
 
   // the full loft spec for a body row (absolute z), doors laid out on it
-  function loftSpec(b) {
+  function loftSpec(b, style) {
     const zF = b.L / 2 - b.FO, zR = zF - b.WB;
     const Ra = b.R + b.gap;
     const W2 = b.W / 2;
@@ -2138,6 +2173,7 @@
       });
     });
     if (b.bed) S.bed = { z0: -b.L / 2 + b.bed.z0, z1: zF + b.bed.z1, floorY: b.bed.floor };
+    const H = CBZ.carHero && CBZ.carHero[style]; if (H && H.spec) H.spec(S, b);      // a car with a file of its own (city/carfuria.js)
     return S;
   }
   function lerpN(a, b, t) { return a + (b - a) * t; }
@@ -2145,17 +2181,22 @@
   /* ---- the door leaf as a hinged group (the contract boarding.js,
      vehicles.js bakeShutDoors / CBZ.carDoorPose, view.js lean and
      crashdeform's door sag all pose) ---------------------------------- */
+  let _loftStyle = null;                 // whose doors are being hung (makeRoadCar)
   function loftDoor(root, D, paint, glass, dark) {
     const d = D.spec, side = d.side;
     const hx = D.hx, hz = d.z1;
     const g = new THREE.Group();
     g.name = "door_" + d.id;
     g.position.set(hx, 0, hz);
+    const own = roomOf(_loftStyle), base = own && own.tone ? own.tone.door || own.tone.struct || null : null, tones = new Map();
+    const tint = (g, t) => { if (own && t) tones.set(g, t); return g; };
     const darkGeos = D.geos.dark ? [D.geos.dark] : [];
     const len = d.z1 - d.z0, zc = (d.z0 + d.z1) * 0.5;
     const inner = Math.abs(D.hx) - 0.075;          // the card's inner face
     const box = (w, h, dd, x, y, z) => { const b = new THREE.BoxGeometry(w, h, dd).toNonIndexed(); b.translate(x, y, z); return b; };
-    darkGeos.push(box(0.05, 0.07, len * 0.42, side * (inner - 0.025), D.belt - 0.13, zc - 0.04));   // armrest
+    darkGeos.push(tint(box(0.05, 0.07, len * 0.42, side * (inner - 0.025), D.belt - 0.13, zc - 0.04), own && own.seat));   // armrest
+    if (own && own.wood) darkGeos.push(tint(box(0.012, 0.045, len * 0.74, side * (inner - 0.004), D.belt - 0.062, zc - 0.02), own.wood));
+    if (own && own.seam) { darkGeos.push(tint(box(0.005, 0.0045, len * 0.76, side * (inner - 0.002), D.belt - 0.20, zc - 0.02), own.seam)); darkGeos.push(tint(box(0.005, 0.0045, len * 0.40, side * (inner - 0.051), D.belt - 0.112, zc - 0.04), own.seam)); }
     darkGeos.push(box(0.04, 0.16, len * 0.30, side * (inner - 0.02), D.y0 + 0.17, zc + 0.02));      // door pocket
     darkGeos.push(box(0.03, 0.03, 0.09, side * (inner - 0.035), D.belt - 0.10, zc - 0.10));         // window switch pod
     darkGeos.push(box(0.04, 0.03, 0.14, side * (inner - 0.02), D.belt - 0.24, zc + 0.14));          // pull
@@ -2173,7 +2214,10 @@
       const list = geos.filter(Boolean).map((x) => (x.index ? x.toNonIndexed() : x));
       if (!list.length) return null;
       const geo = concatGeos(list);
-      if (shade) shadeDoorCard(geo, D.y0, D.belt);
+      if (shade) {
+        shadeDoorCard(geo, D.y0, D.belt);
+        if (own) { const c = geo.attributes.color; let o = 0; geos.filter(Boolean).forEach((x, i) => { const n = list[i].attributes.position.count, t = tones.get(x) || base; if (t) for (let k = o; k < o + n; k++) c.setXYZ(k, Math.min(1, c.getX(k) * t[0]), Math.min(1, c.getY(k) * t[1]), Math.min(1, c.getZ(k) * t[2])); o += n; }); }
+      }
       geo.translate(-hx, 0, -hz);
       geo._shared = true;
       const m = new THREE.Mesh(geo, mat);
@@ -2189,7 +2233,7 @@
     if (gm) { gm.userData.carGlass = true; gm.userData.carPaneId = "door_" + d.id; }
     g.userData.carDoor = {
       id: d.id, side: side, row: d.row, z0: d.z0, z1: d.z1, len: len,
-      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1,
+      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1, up: d.up,
       // the pull bar's axis centre in THIS group's frame (it swings with the
       // leaf), its run (the car's length) and the skin's outward lean there:
       // where a hand closes on it (city/boarding.js, CBZ.verbs.touch "handle")
@@ -2387,7 +2431,7 @@
     const glass = glassMat();
     const trim = roleMat("body-trim", "plastic", 0x14171c);
     const under = trim;                        // underbody + wheel-well liner: same black, one bucket
-    const S = loftSpec(b);
+    const S = loftSpec(b, style);
     const B = CBZ.carBody.loft(S);
     const P = CBZ.carBody.P;
     addBody(root, B.geos.paint, paint, "body");
@@ -2398,7 +2442,7 @@
     root.userData.loftBody = true;
     // the doors, cut from the shell (see carbody.js pass 4)
     const cabDark = cabinMat();
-    B.doors.forEach(function (D) { loftDoor(root, D, paint, glass, cabDark); });
+    _loftStyle = style; B.doors.forEach(function (D) { loftDoor(root, D, paint, glass, cabDark); }); _loftStyle = null;
     // the boot lid / tailgate, cut from the shell too (carbody.js cutLid)
     if (B.lid) loftLid(root, B.lid, paint, glass, trim);
     // the cabin, read off the same shell
@@ -2438,11 +2482,11 @@
     // mirrors at the A-pillar base, plates/lamps/grilles come with the brand face
     // on the front door, just behind its leading edge (the A-pillar base)
     const fd = S.doors.filter((d) => d.row === 0)[0];
-    addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
+    if (!(CBZ.carHero && CBZ.carHero[style] && CBZ.carHero[style].dress)) addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
     // per-model accents that ride the shell
     const top = (z) => B.section(z).pts[P.RC][1];
     const wingZ = -b.L / 2 + 0.22;
-    if (style === "aventador" || style === "porsche" || style === "enzo") {
+    if (style === "porsche" || style === "enzo") {
       const yT = top(wingZ);
       const span = b.W * (style === "enzo" ? 0.9 : 0.78);
       [1, -1].forEach(function (sd) { addShaped(root, 0.04, 0.10, 0.08, sd * span * 0.38, yT + 0.05, wingZ + 0.02, trim); });
@@ -2481,7 +2525,8 @@
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
-      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62 })[style] || 0.67;
+      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70 })[style] || 0.67;
+    const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     placeWheels(root, S, rimStyle, calMat, rf);
     root.userData.vehicleDims = { width: b.W, length: b.L, height: S.yRoof, wheelbase: b.WB };
     root.userData.partCtx = loftCtx(style, S, B, b, paint);
@@ -3887,7 +3932,7 @@
     if (/cybertruck/i.test(name)) return "cybertruck";
     if (/f-150|f150|rampart|silverado|ram 1500|pickup|tacoma|tundra/i.test(name)) return "pickup";
     if (/cherokee|escalade|suburban|tahoe|suv|range/i.test(name)) return "suv";
-    if (/mercedes/i.test(name)) return "tesla-s";
+    if (/mercedes/i.test(name)) return "kanzler";
     if (/prius|civic|golf|hatch/i.test(name)) return "hatch";
     if (/caravan/i.test(name)) return "tesla-y";
     // body-class fallback so generic traffic still gets a fitting silhouette

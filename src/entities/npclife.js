@@ -463,7 +463,9 @@
         actor._seatSlumped = true;
         // the shove of the killing round, in the seated body's own frame, and
         // whether that body was at a wheel: the slump goes where it was pushed
-        const opts = { driver: !!(rec.anchor && (rec.anchor.seatKind === "car" || rec.anchor.kind === "car")) };
+        // (only one seat of a car has a wheel in front of it)
+        const inCar = !!(rec.anchor && (rec.anchor.seatKind === "car" || rec.anchor.kind === "car"));
+        const opts = { driver: inCar && !(actor._occSeat && actor._occSeat.slot !== "driver") };
         // the door beside this seat: the seat's own side of the car (+x = the
         // body's left, the car's left too: both face +z); a middle seat has none
         const ax = rec.anchor && +rec.anchor.x;
@@ -478,7 +480,8 @@
           opts.push = { x: v.x / l, z: v.z / l };
           opts.head = !!dp.head;
         }
-        if (CBZ.charSeatSlump) CBZ.charSeatSlump(actor.char, Math.random() * 9 + 1, opts);
+        const lies = CBZ.charSeatSlump ? CBZ.charSeatSlump(actor.char, Math.random() * 9 + 1, opts) : null;
+        if (lies && lies.wheel && actor._occCar && CBZ.carHornLean) CBZ.carHornLean(actor._occCar, actor);
       }
       return;
     }

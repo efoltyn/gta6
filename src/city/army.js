@@ -37,8 +37,9 @@
          route     move along `route` (roads): handed to the registered
                    route driver (systems/convoy.js), else walked point to point
      disband(force)                     off the map
-     status(force) -> { alive, dead, fled, routed, vehicles, x, z, order,
-                        contact, arrived, ready }
+     status(force) -> { alive (men + hulls), men (standing, riders included),
+                        killed (men), dead (men + hulls), fled, routed, vehicles,
+                        x, z, order, contact, arrived, ready }
      forces() / force(id)
      on(fn)                             fn(event): { type: "spawned" | "contact" |
                                         "destroyed" | "routed" | "arrived" |
@@ -234,7 +235,7 @@
      same snap the convoy's routes use); the force faces the building. An
      attack keeps its point: the men go in after what is there. */
   function outside(o) {
-    if (!o || !o.at || o.type === "attack" || !isFinite(o.at.x) || !isFinite(o.at.z)) return o;
+    if (!o || !o.at || o.type === "attack" || o.type === "press" || !isFinite(o.at.x) || !isFinite(o.at.z)) return o;
     const N = CBZ.cityNav;
     if (!N || !N.driveEntry || !N.driveTarget || !N.driveEntry(o.at.x, o.at.z)) return o;
     const t = N.driveTarget(o.at.x, o.at.z, 2);
@@ -262,8 +263,8 @@
   function status(F) {
     if (!F) return null;
     const f = F.rf;
-    if (!f) return { ready: false, gone: F.gone, alive: 0, dead: 0, fled: 0, routed: 0, vehicles: 0 };
-    return { ready: true, gone: F.gone, alive: f.alive, dead: f.dead, fled: f.fled, routed: f.routed, vehicles: f.vehicles,
+    if (!f) return { ready: false, gone: F.gone, alive: 0, men: 0, killed: 0, dead: 0, fled: 0, routed: 0, vehicles: 0 };
+    return { ready: true, gone: F.gone, alive: f.alive, men: f.men, killed: f.killed, dead: f.dead, fled: f.fled, routed: f.routed, vehicles: f.vehicles,
       x: f.cx, z: f.cz, order: f.order ? f.order.type : null, at: f.order ? f.order.at : null,
       contact: f.contact, arrived: f.arrived, route: F.route ? { k: F.route.k, of: F.route.pts.length } : null };
   }

@@ -36,6 +36,7 @@ function cwOpen(cx, cz) {
   HOST = CBZ.battleHost.fromCity({ id: "city", cx: cx, cz: cz, gap: 150, spawnAt: cwSpawnAt, scene: CBZ.scene });
   HOST.spawnHeading = cwHeading;
   HOST.targets = cwTargets;
+  HOST.escort = cwEscort;
   MAP = HOST;
   STORE = CBZ.battleStore.create(1024);
   cwNav(cx, cz);
@@ -59,7 +60,7 @@ function cwNav(cx, cz) {
 function cwNavFollow() {
   if (simT - CITYWAR.navT < 6) return;
   let x = 0, z = 0, n = 0;
-  for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.dead || m.air) continue; x += m.pos.x; z += m.pos.z; n++; }
+  for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.dead || m.air || m._cvMarker) continue; x += m.pos.x; z += m.pos.z; n++; }        // (a column far away on its road needs no map)
   if (!n) return;
   x /= n; z /= n;
   if (Math.hypot(x - CITYWAR.navAt.x, z - CITYWAR.navAt.z) > CW_NAV_R * 0.55) cwNav(x, z);
@@ -117,9 +118,18 @@ function cwLayout(F) {
     else { const row = (s.k / mcols) | 0, col = s.k % mcols; s.r = (col - (mcols - 1) / 2) * 3.4; s.b = vDepth + row * 3.1; }
   }
   F.slots = slots;
+  /* DUG IN (order.dig): a line across the road, not a block of ranks. Every ten men
+     a section, five paces from man to man and the next section beside it; every
+     other man a body length back; the hulls behind them in the gaps. */
+  const secs = Math.max(1, Math.ceil(nm / 10));
+  F.line = slots.map(function (s) {
+    if (s.veh) { const c = Math.min(6, Math.max(1, nv)), k = s.k % c; return { r: (k - (c - 1) / 2) * 27 + 9, b: 24 + ((s.k / c) | 0) * 18 }; }
+    const q = (s.k / 10) | 0, j = s.k % 10;
+    return { r: (q - (secs - 1) / 2) * 44 + (j - 4.5) * 4.1 + (q >= secs / 2 ? 4 : -4), b: (j & 1) * 2.2 + ((q * 7) % 3) * 1.6 };
+  });
 }
 function cwPlace(F, j, at, h) {
-  const s = F.slots[j] || { r: 0, b: 0 };
+  const s = (F.order && F.order.dig && F.line || F.slots)[j] || { r: 0, b: 0 };
   const fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
   return { x: at.x + rx * s.r - fx * s.b, z: at.z + rz * s.r - fz * s.b };
 }
@@ -155,7 +165,7 @@ function cwHeading(side, i) {
 }
 // where body i of force F stands for its current order (hold / move / withdraw)
 function cwHome(F, i) {
-  const o = F.order;
+  const o = F.order && F.order.hull || F.order;
   if (!o || !o.at) return null;
   const h = o.heading != null ? o.heading : F.heading;
   const p = cwPlace(F, i - F.from, o.at, h);
@@ -179,7 +189,9 @@ function cwSpawn(spec) {
     spawnAt: { x: spec.at.x, z: spec.at.z }, heading: spec.heading != null ? spec.heading : 0,
     order: null, rows: [], gone: false, alive: n, vehicles: 0, dead: 0, fled: 0, routed: 0,
     contact: false, arrived: false, cx: spec.at.x, cz: spec.at.z, born: simT,
+    nMen: 0, men: 0, killed: 0, hullsDead: 0, fledFull: 0, rowSet: new Set(),
   };
+  for (let j = 0; j < n; j++) if (R.kindAt(spec.roster, j) === "men") F.nMen++;
   F.homeOf = function (i) { return cwHome(F, i); };
   cwLayout(F);
   F.order = cwOrderRec(F, spec.order || { type: "hold", at: spec.at, heading: F.heading });
@@ -197,6 +209,7 @@ function cwSpawn(spec) {
   const m0 = men.length;
   if (MASS.on) F.rows = MASS.addRows(slot, from, n);
   else for (let j = 0; j < n; j++) spawnOne(slot, from + j);   // no tier sim: every body FULL
+  for (let j = 0; j < F.rows.length; j++) F.rowSet.add(F.rows[j]);
   MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); });
   // the FULL units it brought (hulls, the men on foot beside them): on the
   // army's books now, so morale.js never mistakes the field for a new war
@@ -214,7 +227,7 @@ function cwOrderRec(F, o) {
     const dx = at.x - F.cx, dz = at.z - F.cz;
     h = Math.hypot(dx, dz) > 4 ? Math.atan2(dx, dz) : F.heading;
   }
-  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, t: simT };
+  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, dig: !!(o.dig && (o.type || "hold") === "hold"), keep: o.keep || 0, hull: o.hull ? cwOrderRec(F, o.hull) : null, t: simT };
 }
 function cwOrder(F, o) {
   if (!F || F.gone) return false;
@@ -223,8 +236,9 @@ function cwOrder(F, o) {
   for (let i = 0; i < men.length; i++) {
     const m = men[i];
     if (m.force !== F) continue;
-    m.order = F.order;
-    if (F.order.type !== "attack") { const h = F.homeOf(m.i); if (h) m.home = h; }
+    // (men who press a man leave their vehicles behind them: those have an order of their own)
+    m.order = m.vehicle && F.order.hull ? F.order.hull : F.order;
+    if (F.order.type !== "attack" && (F.order.type !== "press" || m.vehicle)) { const h = F.homeOf(m.i); if (h) m.home = h; }
     m.thinkAt = simT;
   }
   MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); });
@@ -454,31 +468,45 @@ function cwBook(now) {
   const C = STORE.cols;
   for (let k = 0; k < CITYWAR.forces.length; k++) {
     const F = CITYWAR.forces[k];
-    let alive = 0, dead = 0, fled = 0, routed = 0, x = 0, z = 0, nx = 0, veh = 0, contact = false;
+    /* EVERY MAN ON THE ROSTER IS STANDING, DEAD OR GONE. The men in the hulls are
+       in no list while they ride (vehicles.js vehStow), and a crew has no row of
+       its own: a column of sixty stood on the books as nine, and nobody who died
+       in a Bradley was ever counted. The riders are read off the seats, and who
+       is neither standing nor fled is dead. */
+    let men0 = 0, fled = 0, routed = 0, hullsDead = 0, x = 0, z = 0, nx = 0, veh = 0, contact = false;
     for (let j = 0; j < F.rows.length; j++) {
       const r = F.rows[j], l = C.life[r];
-      if (l === 1 || l === 2) { alive++; x += C.x[r]; z += C.z[r]; nx++; if (l === 2) routed++; if (C.tier[r] !== 0 && C.tgt && C.tgt[r] >= 0) contact = true; }
-      else if (l === 4) dead++;
+      if (l === 1 || l === 2) { men0++; x += C.x[r]; z += C.z[r]; nx++; if (l === 2) routed++; if (C.tier[r] !== 0 && C.tgt && C.tgt[r] >= 0) contact = true; }
       else if (l === 3) fled++;
     }
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
       if (m.force !== F) continue;
-      if (m.tgt && !m.tgt.dead) contact = true;
-      if (m.row != null && m.row >= 0 && !m.vehicle) continue;      // counted as a row
-      if (m.dead) { if (m.vehicle) dead++; continue; }
-      if (m.vehicle) veh++;
-      else { alive++; if (m.routed) routed++; }
+      // in contact: he has somebody in sight (a crew that only knows where they are is not)
+      if (m.tgt && !m.tgt.dead && !m.dead && (m.vehicle ? m.sees : (m.losBadT || 0) < 1)) contact = true;
+      if (m.vehicle) {
+        if (m.dead) { hullsDead++; continue; }
+        veh++; x += m.pos.x; z += m.pos.z; nx++;
+        for (let q = 0; q < m.seats.length; q++) { const p = m.seats[q].man; if (p && !p.dead) { men0++; x += m.pos.x; z += m.pos.z; nx++; } }
+        continue;
+      }
+      if (F.rowSet.has(m.row)) continue;                              // counted as a row
+      if (m.fled) { if (!m._fledBook) { m._fledBook = true; F.fledFull++; } continue; }
+      if (m.dead) continue;
+      men0++; if (m.routed) routed++;
       x += m.pos.x; z += m.pos.z; nx++;
     }
     if (nx) { F.cx = x / nx; F.cz = z / nx; }
     const was = F.alive;
-    F.alive = alive + veh; F.vehicles = veh; F.dead = dead; F.fled = fled; F.routed = routed;
+    fled += F.fledFull;
+    if (men0 > F.nMen && !F._tooMany) { F._tooMany = true; console.error("[army] " + F.id + ": " + men0 + " men on the field, " + F.nMen + " were sent"); }
+    F.men = men0; F.killed = Math.max(0, F.nMen - men0 - fled); F.hullsDead = Math.max(F.hullsDead, hullsDead);
+    F.alive = men0 + veh; F.vehicles = veh; F.dead = F.killed + F.hullsDead; F.fled = fled; F.routed = routed;
     if (contact && !F.contact) cwEmit("contact", F);
     F.contact = contact;
     if (was > 0 && F.alive === 0) cwEmit("destroyed", F);
     if (F.alive > 0 && routed > F.alive * 0.5 && !F._routedSaid) { F._routedSaid = true; cwEmit("routed", F); }
-    if (F.order && F.order.type !== "attack" && !F.arrived && nx && Math.hypot(F.cx - F.order.at.x, F.cz - F.order.at.z) < 22) {
+    if (F.order && F.order.type !== "attack" && F.order.type !== "press" && !F.arrived && nx && Math.hypot(F.cx - F.order.at.x, F.cz - F.order.at.z) < 22) {
       F.arrived = true; cwEmit("arrived", F);
     }
   }
@@ -492,8 +520,26 @@ function cwListSync() {
     const m = men[i];
     if (m.dead || m.vehicle || m.inVeh || !m.group || m.group.visible === false) continue;
     m.armyUnit = true;
+    if (m.puppet) cwDoes(m);
     L.push(m);
   }
+}
+/* WHAT HIS SQUAD IS DOING, for whoever only sees the body (city/armyhunt.js: what they call out). A man the
+   full mind thinks for has it on him (m.sqd, core/tactics.js); one of the infantry's book has it here. */
+const DOES = ["march", "fight", "fight", "bound", "bound", "hold", "fallback", "gone", "bound", "flank"];
+function cwDoes(m) {
+  const SQ = MASS.I && MASS.I.squads, C = STORE && STORE.cols, q = C && C.sqd && m.row != null ? C.sqd[m.row] : -1, d = m.does || (m.does = {}); if (!SQ || q < 0) { m.does = null; return; }
+  const s = C.slot ? C.slot[m.row] : 0; d.key = "row" + q; d.task = DOES[SQ.task[q]] || "fight"; d.mover = SQ.bound[q] === 2 ? 2 : 1; d.ft = s <= 4 ? 1 : 2;
+}
+
+// the head of the column this helicopter came with, while it is on the road (vehicles.js stepRotor)
+function cwEscort(u) {
+  const F = u.force; if (!F) return null;
+  if (F.escT == null || simT - F.escT > 0.4) {
+    F.escT = simT; F.esc = null;
+    for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.force === F && m.vehicle && !m.air && !m.dead && m.cv) { const e = CBZ.convoy && CBZ.convoy.member ? CBZ.convoy.member(m) : null; if (!e || e.m.k === 0 || !F.esc) F.esc = m; if (e && e.m.k === 0) break; } }
+  }
+  const L = F.esc; return L && !L.dead && L.cv ? { x: L.pos.x, z: L.pos.z, h: L.h } : null;
 }
 
 /* ---------------------------------------------------------------- the clock */
@@ -547,6 +593,21 @@ const REALM_EXPORT = {
     return best;
   },
   you: function (on) { if (on != null) CITYWAR.youOn = !!on; return CITYWAR.youOn; },
+  // every man of a force as he lies: { x, z, post 0 stand / 1 knee / 2 flat, down, h, r (his row) | m (his body) }
+  bodies: function (F) {
+    const out = [], C = STORE && STORE.cols; if (!F || !C) return out;
+    for (let j = 0; j < F.rows.length; j++) { const r = F.rows[j]; if (C.life[r] === 1 || C.life[r] === 2) out.push({ x: C.x[r], z: C.z[r], post: C.post ? C.post[r] : 0, down: !!(C.down && C.down[r]), r: r, m: STORE.ref[r] || null }); }
+    for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.force === F && !m.vehicle && !m.dead && !m.fled && !F.rowSet.has(m.row)) out.push({ x: m.pos.x, z: m.pos.z, post: m.stance === "prone" ? 2 : m.stance === "crouch" ? 1 : 0, down: !!m.downed, r: -1, m: m }); }
+    return out;
+  },
+  // a wounded man carried off the field (city/frontcamp.js): out of the fight, alive, not one of its dead
+  evacuate: function (F, b) {
+    if (!F || !b || !b.down) return false;
+    if (b.r >= 0) { const k = F.rows.indexOf(b.r); if (k < 0 || STORE.cols.life[b.r] === 4) return false; F.rows.splice(k, 1); F.rowSet.delete(b.r); MASS.removeRows([b.r]); }
+    else { const i = men.indexOf(b.m); if (i < 0 || b.m.dead) return false; men.splice(i, 1); cwDrop(b.m); }
+    F.fledFull++; cwBook(true);
+    return true;
+  },
   units: function (F) { const out = []; for (let i = 0; i < men.length; i++) if (men[i].force === F) out.push(men[i]); return out; },
   sides: CITYWAR.sides,
   get simT() { return simT; },

@@ -19,7 +19,7 @@
    with wheel stops, a few cars. Every room is furnished (the bed, the
    dresser and its set, the table under the window, a real bathroom behind
    a real door, the vanity and the open closet); the hitman's
-   (city/hitman_room.js) is one of them, third along the back wing.
+   (city/hitman_room.js) is one of them, second or third along the back wing.
 
    THIS FILE
      the kit      textures, materials, the merged-mesh batcher and the
@@ -855,9 +855,11 @@
     HX: 2.15, HZ: 3.8, IH: 2.6, WT: 0.15, SL: 0.11, WALL_H: 2.64,
     DOOR: { x0: 1.0, x1: 1.9, h: 2.08 },
     WIN: { x0: -1.75, x1: -0.15, y0: 0.95, y1: 2.05 },
+    GAP: { x0: -0.9, x1: -0.5 },                // where the curtains of a let room do not meet
     PZ: -1.6, PT: 0.1, BX: 0.25,
     BDOOR: { z0: -2.65, z1: -1.8, h: 2.03 },
     BWIN: { x0: -1.5, x1: -0.9, y0: 1.72, y1: 2.12 },
+    BOUT: { x0: -1.75, x1: -0.85, y0: 1.2, y1: 2.08 },         // over the tub of a room somebody may sleep in: a sash a man gets through (city/motelwindow.js). He is 38 cm to a side (TUNE.playerRadius): under 78 cm the dive refuses it
   };
   U.OX = U.HX + U.WT; U.OZ = U.HZ + U.WT; U.AX = U.BX + U.PT;
   U.MOD = 2 * U.HX + U.WT; U.DEP = 2 * U.OZ;
@@ -901,7 +903,7 @@
 
   /* The inside faces of a unit: carpet, tile, ceiling, paper, the two
      partitions that make the bathroom, baseboards, casings. */
-  function unitShell(S) {
+  function unitShell(S, out) {
     const HX = U.HX, HZ = U.HZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, WT = U.WT;
     const D = U.DOOR, W = U.WIN, BD = U.BDOOR;
     // floors (>= 12 mm over concrete slab to prevent z-fighting)
@@ -929,7 +931,16 @@
       fn(S, "bathPaint", a0, a1, Math.max(lo, TH), IH, at, face);
     }
     bathWall(wx, -HZ, PZ - PT, -HX, 1);
-    bathWall(wz, -HX, BX, -HZ, 1);
+    if (!out) bathWall(wz, -HX, BX, -HZ, 1);
+    else {
+      // round a window that opens: the tile below and beside it, the paint above, the thickness of the wall
+      const o = U.BOUT, ow = o.x1 - o.x0, ox = (o.x0 + o.x1) / 2, oz = -HZ - WT / 2;
+      wz(S, "wallTile", -HX, BX, 0, o.y0, -HZ, 1);
+      for (const q of [[-HX, o.x0], [o.x1, BX]]) { wz(S, "wallTile", q[0], q[1], o.y0, TH, -HZ, 1); wz(S, "bathPaint", q[0], q[1], TH, IH, -HZ, 1); }
+      wz(S, "bathPaint", o.x0, o.x1, o.y1, IH, -HZ, 1);
+      S.box("baseboard", ow + 0.12, 0.03, WT + 0.06, ox, o.y0 - 0.012, oz + 0.02); S.box("baseboard", ow, 0.02, WT, ox, o.y1 - 0.008, oz);
+      for (const x of [o.x0 + 0.008, o.x1 - 0.008]) S.box("baseboard", 0.02, o.y1 - o.y0, WT, x, (o.y0 + o.y1) / 2, oz);
+    }
     bathWall(wz, -HX, BX, PZ - PT, -1);
     bathWall(wx, -HZ, BD.z0, BX, -1);
     bathWall(wx, BD.z1, PZ - PT, BX, -1);
@@ -992,7 +1003,7 @@
   }
 
   /* The bathroom's fixtures and the vanity in the dressing alcove. */
-  function unitBath(S) {
+  function unitBath(S, out) {
     const HX = U.HX, HZ = U.HZ, PZ = U.PZ, PT = U.PT, BX = U.BX;
     const T = LAY.TUB, tl = T.x1 - T.x0, tw = T.z1 - T.z0, tcx = (T.x0 + T.x1) / 2, tcz = (T.z0 + T.z1) / 2;
     // the tub: a floor and four walls, so it is hollow
@@ -1030,8 +1041,10 @@
     S.add(new THREE.CylinderGeometry(0.11, 0.09, 0.26, 12), "plastic", -1.92, 0.13, PZ - PT - 0.18);
     // the frosted window over the tub
     const BW = U.BWIN, bwx = (BW.x0 + BW.x1) / 2, bwy = (BW.y0 + BW.y1) / 2;
-    S.box("baseboard", BW.x1 - BW.x0 + 0.08, BW.y1 - BW.y0 + 0.08, 0.02, bwx, bwy, -HZ + 0.008);
-    wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -HZ + 0.02, 1);
+    if (!out) {
+      S.box("baseboard", BW.x1 - BW.x0 + 0.08, BW.y1 - BW.y0 + 0.08, 0.02, bwx, bwy, -HZ + 0.008);
+      wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -HZ + 0.02, 1);
+    }
     // the vanity: a cabinet on a toe kick, the top, a basin sunk in it, the tap, the mirror
     const V = LAY.VANITY, vcx = (V.x0 + V.x1) / 2, vcz = (V.z0 + V.z1) / 2, vw = V.x1 - V.x0;
     S.box("black", vw - 0.08, 0.1, 0.36, vcx, 0.05, vcz - 0.02);
@@ -1266,7 +1279,13 @@
     S.box("steel", 0.05, wh, 0.07, W.x0 - 0.02, wcy, OZ - 0.005);
     S.box("steel", 0.05, wh, 0.07, W.x1 + 0.02, wcy, OZ - 0.005);
     S.box("steel", 0.04, wh, 0.05, wcx, wcy, OZ - 0.03);
-    if (o.closed || o.let) {
+    if (o.let) {
+      // a room somebody may be in: plain glass, and curtains that do not quite meet. Stand right at it and you see in; so does whoever looks for you
+      const g = U.GAP, l = g.x0 - W.x0 + 0.03, r = W.x1 - g.x1 + 0.03;
+      wz(S, "glass", W.x0, W.x1, W.y0, W.y1, OZ - 0.045, 1);
+      S.add(pleatGeo(l, wh + 0.04, 0.045, 7), "curtain", W.x0 - 0.03 + l / 2, W.y0 - 0.02, OZ - 0.105);
+      S.add(pleatGeo(r, wh + 0.04, 0.045, 3), "curtain", W.x1 + 0.03 - r / 2, W.y0 - 0.02, OZ - 0.105);
+    } else if (o.closed) {
       wz(S, "glassDark", W.x0, W.x1, W.y0, W.y1, OZ - 0.045, 1);
       S.add(pleatGeo(ww / 2 + 0.03, wh + 0.04, 0.045, 12), "curtain", wcx - ww / 4, W.y0 - 0.02, OZ - 0.105);
       S.add(pleatGeo(ww / 2 + 0.03, wh + 0.04, 0.045, 12), "curtain", wcx + ww / 4, W.y0 - 0.02, OZ - 0.105);
@@ -1298,12 +1317,14 @@
     S.add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14), "lampOn", dcx, H - 0.011, OZ + 0.8);
     S.add(new THREE.CylinderGeometry(0.11, 0.11, 0.012, 14), "steel", dcx, H - 0.005, OZ + 0.8);
     // the rear wall's frosted window, from outside
-    const BW = U.BWIN, bwx = (BW.x0 + BW.x1) / 2, bwy = (BW.y0 + BW.y1) / 2;
+    const BW = o.let ? U.BOUT : U.BWIN, bwx = (BW.x0 + BW.x1) / 2, bwy = (BW.y0 + BW.y1) / 2;
     const bw = BW.x1 - BW.x0, bh = BW.y1 - BW.y0;
     S.box("steel", bw + 0.1, 0.05, 0.07, bwx, BW.y1 + 0.025, -OZ - 0.03); S.box("steel", bw + 0.16, 0.05, 0.1, bwx, BW.y0 - 0.025, -OZ - 0.04);
     S.box("steel", 0.05, bh, 0.07, BW.x0 - 0.025, bwy, -OZ - 0.03); S.box("steel", 0.05, bh, 0.07, BW.x1 + 0.025, bwy, -OZ - 0.03);
-    S.box("steel", 0.035, bh, 0.05, bwx, bwy, -OZ - 0.03);
-    wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -OZ - 0.012, -1);
+    if (!o.let) {
+      S.box("steel", 0.035, bh, 0.05, bwx, bwy, -OZ - 0.03);
+      wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -OZ - 0.012, -1);
+    }
     // a vent stack over the bathroom
     S.add(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 8), "galv", -0.25, H + 0.16 + 0.21, -U.HZ + 0.3);
     S.add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 8), "galv", -0.25, H + 0.16 + 0.43, -U.HZ + 0.3);
@@ -1380,6 +1401,11 @@
       cols.push(c);
       return c;
     }
+    // a window in that wall (two points of it on the wall's line, `to` puts them on the lot): a look goes through the glass, core/losgrid.js losWalls
+    function pane(c, xa, za, xb, zb, y0, y1, to) {
+      const p = to(xa, za), q = to(xb, zb), a = WL(p[0], p[1]), b = WL(q[0], q[1]), X = c.maxX - c.minX >= c.maxZ - c.minZ;
+      c.eyes = [X ? Math.min(a.x, b.x) : Math.min(a.z, b.z), X ? Math.max(a.x, b.x) : Math.max(a.z, b.z), site.gy + U.SL + y0, site.gy + U.SL + y1];
+    }
     function deck(x0, z0, x1, z1) {
       const a = WL(x0, z0), b = WL(x1, z1);
       plats.push({ minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), top: site.gy + U.SL, _motel: true });
@@ -1398,7 +1424,10 @@
       S.push(w.at[0], SL, w.at[1], w.at[2]); I.push(w.at[0], SL, w.at[1], w.at[2]); R.push(w.at[0], SL, w.at[1], w.at[2]);
       const T = 0.14;
       // the rear wall, and the two end walls where the wing has them
-      S.box("stucco", w.rear[1] - w.rear[0], H, T, (w.rear[0] + w.rear[1]) / 2, H / 2, -OZ + T / 2);
+      { const o = U.BOUT, z = -OZ + T / 2; let from = w.rear[0], cx = w.x0;
+        const strip = function (a, b, y0, y1) { if (b - a > 0.001) S.box("stucco", b - a, y1 - y0, T, (a + b) / 2, (y0 + y1) / 2, z); };
+        for (const c of w.cells) { if (c.let) { const bx = cx + WT + U.HX; strip(from, bx + o.x0, 0, H); strip(bx + o.x0, bx + o.x1, 0, o.y0); strip(bx + o.x0, bx + o.x1, o.y1, H); from = bx + o.x1; } cx += c.w; }
+        strip(from, w.rear[1], 0, H); }
       // the brick course runs right round the building
       S.box("brick", w.rear[1] - w.rear[0], BH, 0.03, (w.rear[0] + w.rear[1]) / 2, BH / 2, -OZ - 0.015);
       S.box("concrete", w.rear[1] - w.rear[0], 0.05, 0.07, (w.rear[0] + w.rear[1]) / 2, BH + 0.02, -OZ - 0.03, -0.25, 0, 0);
@@ -1426,13 +1455,13 @@
         }
         if (c.t === "room") {
           const bx = cx0 + WT + U.HX;
-          const rec = { label: c.label, kind: c.kind || "guest", open: !!c.open, lot: toLot(bx, 0), yaw: w.at[2] };
+          const rec = { label: c.label, kind: c.kind || "guest", open: !!c.open, next: !!c.next, lot: toLot(bx, 0), yaw: w.at[2] };
           S.push(bx, 0, 0, 0);
           unitFront(S, { closed: !c.open && !c.let, let: !!c.let, label: c.label });
           if (c.sit) { lawnChair(S, 0.42, OZ + 0.42, 0.1, "chairTeal"); if (c.sit > 1) lawnChair(S, -1.98, OZ + 0.4, -0.12, "chairTeal"); }
           S.pop();
           if (c.let) {
-            R.push(bx, 0, 0, 0); unitShell(R); unitBath(R); unitFurniture(R, {}); R.pop();
+            R.push(bx, 0, 0, 0); unitShell(R, true); unitBath(R, true); unitFurniture(R, {}); R.pop();
             letRoom(rec, bx, wsolid, toLot, wc, ws);
           } else if (!c.open) {
             I.push(bx, 0, 0, 0); unitShell(I); unitBath(I); unitFurniture(I, {}); I.pop();
@@ -1515,8 +1544,11 @@
     function letRoom(rec, bx, wsolid, toLot, wc, ws) {
       const D = U.DOOR, W = U.WIN, BD = U.BDOOR, HX = U.HX, HZ = U.HZ, OX = U.OX, OZ2 = U.OZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, top = H + 0.3;
       const put = function (x0, z0, x1, z1, y0, y1, noStep) { return wsolid(bx + x0, z0, bx + x1, z1, y0, y1, noStep ? { noStep: true } : null); };
-      put(-OX, -OZ2, OX, -HZ, -0.4, top); put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
-      put(-OX, HZ, D.x0, OZ2, -0.4, top); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
+      // the rear wall round the bathroom window: a sill, a lintel, and the sash itself while it is shut
+      const O = U.BOUT; put(-OX, -OZ2, O.x0, -HZ, -0.4, top); put(O.x1, -OZ2, OX, -HZ, -0.4, top); put(O.x0, -OZ2, O.x1, -HZ, -0.4, O.y0); put(O.x0, -OZ2, O.x1, -HZ, O.y1, top);
+      const shut = wsolid(bx + O.x0, -OZ2, bx + O.x1, -HZ, O.y0, O.y1, { noLook: true });
+      put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
+      pane(put(-OX, HZ, D.x0, OZ2, -0.4, top), bx + U.GAP.x0, HZ, bx + U.GAP.x1, HZ, W.y0, W.y1, toLot); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
       put(-HX, PZ - PT, AX, PZ, 0, IH); put(BX, -HZ, AX, BD.z0, 0, IH); put(BX, BD.z1, AX, PZ - PT, 0, IH); put(BX, BD.z0, AX, BD.z1, BD.h, IH);
       const L = LAY, b = L.BED, d = L.DRESSER, t = L.TABLE;
       put(b.x0, b.z0, b.x1, b.z1, 0, 0.62);
@@ -1528,13 +1560,19 @@
       const at = function (x, z) { const q = toLot(bx + x, z), v = WL(q[0], q[1]); return { x: v.x, z: v.z }; };
       const dcx = (D.x0 + D.x1) / 2;
       rec.let = true;
+      { const c = (O.x0 + O.x1) / 2, h = O.y1 - O.y0, sw = O.x1 - O.x0, B = new Batch(), g = new THREE.Group();
+        for (const s of [-1, 1]) { B.box("steel", 0.04, h, 0.03, s * (sw / 2 - 0.02), h / 2, 0); B.box("steel", sw - 0.08, 0.04, 0.03, 0, h / 2 + s * (h / 2 - 0.02), 0); }
+        wz(B, "glassFrost", -sw / 2 + 0.03, sw / 2 - 0.03, 0.03, h - 0.03, 0.004, 1); wz(B, "glassFrost", -sw / 2 + 0.03, sw / 2 - 0.03, 0.03, h - 0.03, -0.004, -1);
+        B.finish(g, own, {}); const lp = toLot(bx + c, -HZ - U.WT / 2); g.position.set(lp[0], SL + O.y0, lp[1]); g.rotation.y = rec.yaw; G.add(g);
+        rec.sash = { g: g, col: shut, y: SL + O.y0, up: h - 0.1, open: false, tub: at(c, -HZ + 0.42), out: at(c, -OZ2 - 0.95), top: site.gy + SL + L.TUB.h, room: rec }; }
       rec.walk = at(dcx, OZ2 + 0.75); rec.step = at(dcx - 0.25, HZ - 0.75); rec.hide = at(0.75, -0.35); rec.door = null;     // outside the door, just inside it (clear of the luggage rack), out of its line
       // along the row, in the world: the wing's own x axis on the lot, turned with the lot
       const rx = wc * co - ws * si, rz = -wc * si - ws * co;
       M._pendingDoors.push({ lotPt: toLot(bx + dcx, HZ + U.WT / 2), col: wsolid(bx + D.x0, HZ, bx + D.x1, OZ2, 0, D.h, { door: true }), w: D.x1 - D.x0, h: D.h, label: "Room " + rec.label, hex: 0x95170c, dir: [rx, rz], hinge: 1, side: -1, room: rec });
       const by = M.yaw + rec.yaw, bc = at((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), hd = at(b.x0 - 1, (b.z0 + b.z1) / 2);
       beds.push({ room: rec, x: bc.x, z: bc.z, hx: hd.x - bc.x, hz: hd.z - bc.z, len: b.x1 - b.x0, yaw: by });
-      M.lets.push(rec);
+      // (the room beside the cheap one is lived in tonight: city/motelnight.js. The clerk does not let it.)
+      rec.site = M.lot; if (rec.next) M.next = rec; else M.lets.push(rec);
     }
 
     /* The breezeway: an open bay with the ice chest and the soda machine,
@@ -1613,7 +1651,7 @@
       S.box("steel", sww + 0.12, 0.06, 0.09, swx, SW.y1 + 0.03, ez - 0.02); S.box("steel", sww + 0.16, 0.06, 0.13, swx, SW.y0 - 0.03, ez);
       for (const fx of [SW.x0 - 0.03, SW.x0 + sww / 3, SW.x0 + 2 * sww / 3, SW.x1 + 0.03]) S.box("steel", 0.06, swh, 0.09, fx, swy, ez - 0.02);
       wz(S, "glass", SW.x0, SW.x1, SW.y0, SW.y1, ez - 0.05, 1);
-      osolid(-ex, hz, DO.x0, ez, -0.4, H + 0.3); osolid(DO.x1, hz, ex, ez, -0.4, H + 0.3); osolid(DO.x0, hz, DO.x1, ez, DO.h, H + 0.3);
+      pane(osolid(-ex, hz, DO.x0, ez, -0.4, H + 0.3), SW.x0, hz, SW.x1, hz, SW.y0, SW.y1, toLot); osolid(DO.x1, hz, ex, ez, -0.4, H + 0.3); osolid(DO.x0, hz, DO.x1, ez, DO.h, H + 0.3);
       // the door: an aluminium frame, the glazed leaf standing open into the room
       S.box("steel", 0.06, DO.h + 0.06, WT + 0.02, DO.x0 - 0.03, (DO.h + 0.06) / 2, hz + WT / 2);
       S.box("steel", 0.06, DO.h + 0.06, WT + 0.02, DO.x1 + 0.03, (DO.h + 0.06) / 2, hz + WT / 2);
@@ -1649,7 +1687,7 @@
       S.box("steel", 0.08, RW.y1 - RW.y0, 0.05, -ex + 0.01, rwy, RW.z0 - 0.02); S.box("steel", 0.08, RW.y1 - RW.y0, 0.05, -ex + 0.01, rwy, RW.z1 + 0.02);
       S.box("steel", 0.05, RW.y1 - RW.y0, 0.04, -ex + 0.03, rwy, rwz);
       wx(S, "glass", RW.z0, RW.z1, RW.y0, RW.y1, -ex + 0.05, -1);
-      osolid(hx, -ez, ex, ez, -0.4, H + 0.3); osolid(-ex, -ez, -hx, ez, -0.4, H + 0.3);
+      pane(osolid(hx, -ez, ex, ez, -0.4, H + 0.3), hx, RW.z0, hx, RW.z1, RW.y0, RW.y1, toLot); { const c = osolid(-ex, -ez, -hx, ez, -0.4, H + 0.3); if (NW) pane(c, -hx, NW.z0, -hx, NW.z1, NW.y0, NW.y1, toLot); }
       // the back wall: a party wall with the manager's unit in the court, an outside wall in a row
       if (o.row) S.box("stucco", 2 * ex, H, T, 0, H / 2, -ez + T / 2);
       else S.box("plaster", 2 * hx, H, WT - 0.02, 0, H / 2, -hz - WT / 2);
@@ -1940,8 +1978,10 @@
       for (let k = 0; k < nB; k++) cellsB.push(k === 0 ? { t: "room", w: MOD, kind: "manager", label: "MANAGER", sit: 0 } : { t: "room", w: MOD, label: String(++n), sit: k === 1 ? 1 : 0 });
       cellsB.push({ t: "blind", w: bL - fA, wall: true, phone: true, hollow: true });
       const cellsA = [{ t: "blind", w: fB + hw, wall: "ext", front: false, hollow: true }, { t: "alcove", w: aL - fB, wall: true }];
-      const open = site.noHit ? -1 : Math.min(nA - 1, 2);         // the hitman's: third along wing A
-      for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, let: k !== open && (k === 0 || k === nA - 1), wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
+      // the hitman's: third along wing A, but never the last two. The last is the cheap room and the one before it is lived in
+      // (city/motelnight.js). (On a 30 m block there are four, the third WAS the one beside the cheap one, and the city's only motel had no neighbour.)
+      const open = site.noHit ? -1 : Math.max(0, Math.min(nA - 3, 2));
+      for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, let: k !== open && (k === 0 || k >= nA - 2), next: k === nA - 2 && k > 0 && k !== open, wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
       M.keys = n; M.hitKey = open < 0 ? -1 : (nB - 1) + open;
       // the slabs: under each wing and its walk
       deck(-hw, -hd, hw, fA + WALK);
@@ -1995,7 +2035,7 @@
       const len = offW + nR * MOD + WT, x0 = -len / 2;
       const zc = -site.hd + SB + OZ, f = zc + OZ;
       const cells = [];
-      for (let k = 0; k < nR; k++) cells.push({ t: "room", w: MOD, label: String(k + 1), open: k === 1 && !site.noHit, let: k === 0 || k === nR - 1, wall: k === 0 ? false : true, sit: k === 0 ? 1 : 0 });
+      for (let k = 0; k < nR; k++) cells.push({ t: "room", w: MOD, label: String(k + 1), open: k === 1 && !site.noHit, let: k === 0 || k >= nR - 2, next: k === nR - 2, wall: k === 0 ? false : true, sit: k === 0 ? 1 : 0 });
       M.keys = nR; M.hitKey = site.noHit ? -1 : 1;
       deck(x0, zc - OZ, x0 + len, f + WALK);
       const rx0 = x0 + offW - WT;
@@ -2056,6 +2096,8 @@
     const C = (CBZ.colliders = CBZ.colliders || []), P = (CBZ.platforms = CBZ.platforms || []);
     for (const c of cols) C.push(c);
     for (const p of plats) P.push(p);
+    // whoever is in the next room is behind a wall: for a look and a round as well
+    if (CBZ.losWalls) CBZ.losWalls(M, cols);
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
     if (CBZ.markPlatformsDirty) { try { CBZ.markPlatformsDirty(); } catch (e) {} }
 
@@ -2064,6 +2106,13 @@
       const r = CBZ.propRegisterBed(b.x, site.gy + SL, b.z, b.hx, b.hz, b.len, site.gy + SL + LAY.BED.top, "bed", site.lot || null);
       if (r) { r.motelBed = b.room.label; r.isMine = function () { return !!(CBZ.cityLodgingMotelBed && CBZ.cityLodgingMotelBed(r)); }; }
     }
+
+    /* A ROOM IS WORTH ITS PRICE (city/lodging.js). Of the rooms that are let the one
+       by the office is the good one: a chain on the door and the clerk's window two
+       doors down. The far one is the cheap one: a hollow door that one kick opens. */
+    { let good = null, gd = 1e9; for (const r of M.lets) { const d = Math.hypot(r.walk.x - M.desk.x, r.walk.z - M.desk.z); if (d < gd) { gd = d; good = r; } }
+      if (M.next && M.next.door) M.next.door.thin = true;
+      for (const r of M.lets) { r.grade = r === good && M.lets.length > 1 ? "good" : "cheap"; if (r.door) { r.door.chain = r.grade === "good"; r.door.thin = r.grade === "cheap"; } } }
 
     // the hitman's room: where it is, and the stand-in that holds its place until he is in it
     for (const b of M.bays) {
@@ -2118,6 +2167,7 @@
     MOTEL = null;
     const C = CBZ.colliders || [], P = CBZ.platforms || [];
     for (const c of M.cols) { const i = C.indexOf(c); if (i >= 0) C.splice(i, 1); }
+    if (CBZ.losWallsDrop) CBZ.losWallsDrop(M);
     for (const p of M.plats) { const i = P.indexOf(p); if (i >= 0) P.splice(i, 1); }
     if (M.doors && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
       for (const d of M.doors) CBZ.cityUnitDoors.remove(d);
@@ -2370,7 +2420,7 @@
         // a parcel of its own in the city's list, so the stories that ask for "the motel" find it
         const alongX = g.nz !== 0;
         const lot = { cx: g.x, cz: g.z, w: 2 * (alongX ? ROW.hw : ROW.hd), d: 2 * (alongX ? ROW.hd : ROW.hw), kind: "motel", district: null, grid: false, building: record(M, g.nx, g.nz, 0) };
-        M.lot = lot;
+        M.lot = lot; for (const r of M.lets.concat(M.next || [])) r.site = lot;
         signSpots(M, lot);
         if (A.lots) A.lots.push(lot);
       }
@@ -2496,7 +2546,7 @@
     if (MOTEL) tend(MOTEL, live);
     for (const e of STOOD) if (e.M && e.M.group.parent) tend(e.M, live);
     if (!live || !MATS) return;
-    const nt = CBZ.nightAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.nightAmount));
+    const nt = CBZ.litAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.litAmount));
     if (Math.abs(nt - _nt) <= 0.03) return;
     _nt = nt;
     MATS.signMotel.emissiveIntensity = 0.06 + nt * 0.7; MATS.signBoard.emissiveIntensity = 0.04 + nt * 0.6;

@@ -1473,7 +1473,14 @@
     if (CBZ.playerChar) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.rotation.set(0, facing, 0); }
     if (CBZ.cam) { CBZ.cam.yaw = facing + Math.PI; CBZ.cam.pitch = 0.34; }
 
-    if (A && A.root) buildSquat(A.root, mx, floorY, mz, myaw != null ? myaw : facing + Math.PI);
+    const yaw = myaw != null ? myaw : facing + Math.PI;
+    if (A && A.root) buildSquat(A.root, mx, floorY, mz, yaw);
+    // and he can sleep on it: a bed of his own, for as long as the room is his (city/propuse.js; his nights: city/homedoor.js)
+    if (CBZ.propRegisterBed && lot) {
+      const bed = CBZ.propRegisterBed(mx, floorY, mz, -Math.cos(yaw), Math.sin(yaw), 1.88, floorY + 0.21, "bed", lot) ||
+        (CBZ.propBeds || []).filter(function (b) { return b && Math.hypot(b.x - mx, b.z - mz) < 0.15 && Math.abs(b.y - floorY) < 0.5; })[0];       // (the same story begun again: it is there already)
+      if (bed) { bed.homeBed = true; bed.isMine = function () { return !!(CBZ.cityHomeDoor && CBZ.cityHomeDoor.unit(lot)); }; }
+    }
 
     scene = null;   // static dressing only — no ongoing scripted beat
     return { compact: true };

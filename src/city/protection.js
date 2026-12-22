@@ -1525,6 +1525,7 @@
         CBZ.cityPostStand(q, {
           x: u.x, z: u.z, face: u.face, kind: "checkpoint", relaxed: true, driven: true,
           tag: "protection:gate:" + u.id, job: "uniformed division officer", leash: 18, senses: 45,
+          minStars: 3,     // (somebody the city looks for is the city's business; who is a threat HERE is gateThreatFor's. At one star, the bar a post has by itself, they fired at a man who had just been told to go and was going)
           threat: function (actor) { return gateThreatFor(actor); },
         });
       } catch (e) {}
@@ -1859,6 +1860,12 @@
     MS.challenge = { who: p, t: 0, armed: armed, warned: 0, hostile: false };
     raise(PRES, 1, armed ? "armed at the gate" : "gate breach", p.pos.x, p.pos.z, p, false);
   }
+  const ORDER_T = 4;                       // s to do as you are told
+  function letGo(w, G) {
+    MS.gateHostile = null; MS.challenge = null; G.setLamp("idle"); if (PRES.threat === w) standDown("president");
+    for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && q.rage === w) disengage(q); if (q && q.mem === w) q.mem = null; if (q && q._post && q._post.seen === w) q._post.seen = null; }
+    gateSay(G, "Hold your fire! Hold your fire!", true);
+  }
   function tickGate(dtScan, playerIsPres) {
     const G = MS.sec.gate;
     const P = CBZ.player;
@@ -1891,6 +1898,14 @@
       if (p._protGate) crossCheck(G, p, side, p._protGate, playerIsPres);
       p._protGate = side;
     }
+    /* A WORD, THEN AN ORDER, THEN THE SHOT. A stranger with nothing in his hands was an
+       enemy 6.5 m past the line (a man who runs is there 1.3 s after the first word), had a
+       sniper's round in him 0.9 s later, and stayed one for a minute wherever he went: a
+       settler was shot dead twelve metres OUTSIDE the gate. Now he is told to stop and get
+       down, and has ORDER_T for it. Whoever stands still, puts his hands up or walks back
+       out is not shot at by anybody. Whoever draws, aims or goes on in is. */
+    const pace = function (ch, w) { const v = ch.px == null || !(dtScan > 0) ? 0 : hyp(w.pos.x, w.pos.z, ch.px, ch.pz) / dtScan, out = ch.pz != null && w.pos.z > ch.pz; ch.px = w.pos.x; ch.pz = w.pos.z; ch.v = ch.v == null ? v : ch.v + (v - ch.v) * 0.5; ch.out = out; };
+    const obeys = function (ch, w) { return !drawn(w) && ((CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || ch.v < 0.5 || ch.out); };
     // -- the challenge resolves
     const ch = MS.challenge;
     if (ch) {
@@ -1903,9 +1918,19 @@
         gateSay(G, "Thank you, sir. Move along.", true);
       } else if (!ch.hostile) {
         const aims = isPlayerBody(w) && playerAimsAt(gateOfficer(w.pos.x, w.pos.z));
-        if ((ch.armed && ch.t > 1.2 && drawn(w)) || aims || depth > 6.5) {
+        const told = isPlayerBody(w); if (told) pace(ch, w);
+        const wild = (ch.armed && ch.t > 1.2 && drawn(w)) || aims;
+        if (told && !wild && depth > 6.5 && !ch.order) {
+          if (ch.t > 1.2) {
+            ch.order = true; ch.orderT = 0; ch.warned = 2; gateSay(G, "Stop! On the ground! Hands out!", true); G.setLamp("alarm");
+            if (CBZ.cityAddStars && !((CBZ.game && CBZ.game.wanted) | 0)) { try { CBZ.cityAddStars(1); } catch (e) {} }
+          }
+        } else if (told && !wild && ch.order && ((ch.orderT += dtScan) < ORDER_T || obeys(ch, w))) {
+          // he does as he is told: guns on him, nobody fires
+          if (ch.orderT > ORDER_T && ch.orderT - (ch.saidT || 0) > 9) { ch.saidT = ch.orderT; gateSay(G, ch.out && ch.v > 0.5 ? "Keep walking. Straight out." : "Up. Slowly. Back out through the gate.", true); }
+        } else if (wild || depth > 6.5) {
           ch.hostile = true;
-          gateSay(G, ch.armed ? "Gun! Drop it! Drop it!" : "Stop! On the ground!", true);
+          gateSay(G, ch.armed ? "Gun! Drop it! Drop it!" : told ? "He is not stopping! Take him!" : "Stop! On the ground!", true);
           MS.gateHostile = w; MS.gateHostileT = 0;
           G.setLamp("alarm");
           raise(PRES, 1, "gate breach", w.pos.x, w.pos.z, w, true);
@@ -1917,7 +1942,9 @@
     if (MS.gateHostile) {
       MS.gateHostileT += dtScan;
       const h = MS.gateHostile;
-      if (h.dead || MS.gateHostileT > 60 || hyp(h.pos.x, h.pos.z, G.x, G.z) > 140) { MS.gateHostile = null; }
+      // he has given up after all, or he is out again with nothing in his hands: it is over for the guns
+      if (isPlayerBody(h) && !h.dead && MS.gateHostileT > 1 && !drawn(h) && ((CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || h.pos.z > G.lineZ + 2.5)) letGo(h, G);
+      else if (h.dead || MS.gateHostileT > 60 || hyp(h.pos.x, h.pos.z, G.x, G.z) > 140) { MS.gateHostile = null; }
     }
     if (MS.lampT > 0) { MS.lampT -= dtScan; if (MS.lampT <= 0 && !MS.challenge) G.setLamp("idle"); }
     if (MS.lock && !MS.challenge && G.lamp === "idle") G.setLamp("alarm");

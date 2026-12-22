@@ -163,7 +163,12 @@
     ped.finalGoal = goal;
     ped.path = null;
     const dGoal = Math.hypot(goal.x - ped.pos.x, goal.z - ped.pos.z);
-    if (dGoal > A.step * 0.9) {
+    /* (a junction on the way only for somebody who is going about downtown: the
+       junctions are the downtown grid's alone, so a soldier at Fort Brandt or
+       a docker at Cape Harbor whose next spot was over 60 m off was sent to
+       the corner of the city nearest to it first, kilometres away) */
+    const inGrid = function (p) { return p.x > A.minX - 20 && p.x < A.maxX + 20 && p.z > A.minZ - 20 && p.z < A.maxZ + 20; };
+    if (dGoal > A.step * 0.9 && inGrid(goal) && inGrid(ped.pos)) {
       const it = A.nearestIntersection(goal.x, goal.z);
       ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, goal];
     } else {
@@ -287,6 +292,7 @@
     // instructor works the slope, ground crew turns the planes, the shopkeeper
     // minds the stand. Each answers who-does-what out where there are no shops.
     "farmer":              { class: "trade", anchor: "field",     hours: [6, 18], pay: 11 },
+    "docker":              { class: "trade", anchor: "dock",      hours: [5, 19], pay: 13 },     // the quays of Cape Harbor and Lowport
     "farmhand":            { class: "trade", anchor: "field",     hours: [6, 18], pay: 9 },
     "rancher":             { class: "trade", anchor: "ranch",     hours: [6, 18], pay: 12 },
     "ranger":              { class: "law",   anchor: "trailhead", hours: [7, 19], pay: 14, patrol: true },
@@ -1972,6 +1978,9 @@
     if (p.guard) return false;                       // posted guards stay on post
     // (nor does one of the state's own: a Secret Service man at a door ran amok in every film of the Mansion, and police shot it out with him)
     if (CBZ.cityStateMan && CBZ.cityStateMan(p)) return false;
+    // Nor does anybody with a fortune or a post. The draw goes by who has a gun, and that was, time and again, the heiress on her terrace and the man
+    // with the hedge fund: every other film of a President's first minutes had one of them shooting at her own guard, four kilometres off, for nothing.
+    if (p.vip || (p.wealth || 0) >= 0.8 || p.staffPost || p._post || p.organization || p.kind === "security" || p.archetype === "security" || p._mob || p._presGuest) return false;
     return true;
   }
 

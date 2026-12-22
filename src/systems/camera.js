@@ -976,7 +976,7 @@
       // a box the pivot already sits in (a body slumped against a wall) is
       // skipped, exactly as sweepColliders skips one: it would zero every ray
       for (let i = 0; i < h.length; i++) {
-        if (h[i].distance <= 0.02) continue;
+        if (h[i].distance <= 0.02 || (h[i].object && h[i].object.userData.noCam)) continue;       // (a wall the lens is let through, as its collider: core/losgrid.js losWalls)
         if (h[i].distance < d) best = Math.max(0, h[i].distance - rad);
         break;
       }
@@ -1529,7 +1529,8 @@
       // untouched and the shot stays the shot the owner framed; only its reach
       // changes. `ahead` is a look-lead, not a boom, so it is deliberately not
       // scaled (trimming it would swing the aim point, not the camera).
-      const tzk = CBZ.camTouchTrim();
+      // (in a dogfight the view stands further off: city/playeraircraft.js leanTo)
+      const tzk = CBZ.camTouchTrim() * (1 + 0.35 * ((craft && craft.camFar) || 0));
       /* SPEED SELLS ITSELF (road cars only — craft/hulls frame by their own
          records). The faster you go the more the boom drops and stretches, the
          lens widens a few degrees, the look point runs further down the road,
@@ -1573,7 +1574,7 @@
       if (craft) {
         const airFree = (flHold || flT > 0) && !lookBackHeld;
         if (!airFree) {
-          cam.pitch += (0.14 - cam.pitch) * (1 - Math.exp(-3.2 * fdt));
+          cam.pitch += (0.14 + (craft.tilt || 0) - cam.pitch) * (1 - Math.exp(-3.2 * fdt));
         } else {
           cam.pitch = Math.max(-0.72, Math.min(0.68, cam.pitch));
         }
@@ -1746,7 +1747,8 @@
         camera.position.y += (Math.sin(chaseBuzzT * 23.1) * 0.6 + Math.sin(chaseBuzzT * 37.7) * 0.4) * a;
         camera.rotateZ((Math.sin(chaseBuzzT * 17.3) * 0.5 + Math.sin(chaseBuzzT * 29.9) * 0.5) * a * 0.12);
       }
-      fov = smoothDamp(fov, 66 + (roadCar ? CHASE_FOV_GAIN * spK : 0), fovV, 0.35, fdt); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      // (a dogfight on an upright phone: a wider lens, there is only a strip of sky to see him in)
+      fov = smoothDamp(fov, 66 + (roadCar ? CHASE_FOV_GAIN * spK : 0) + (craft && craft.camFar ? craft.camFar * (camera.aspect < 1 ? 12 : 4) : 0), fovV, 0.35, fdt); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       // AIRCRAFT BANK (CAM_AIR_BANK): lean the chase camera into a fraction of
       // the craft's roll — you feel the bank without the horizon whipping.
       // Cars publish no roll → bankK eases back to level. rotateZ runs AFTER

@@ -82,7 +82,7 @@ const CONVOY_HOST = {
   },
   roads: function () { return HOST.roads || null; },
   entryAt: function (x, z) { return HOST.entryAt ? HOST.entryAt(x, z) : null; },
-  town: function () { return !!HOST.roads; },                  // the downtown is all town
+  town: function (x, z) { return HOST.townAt ? HOST.townAt(x, z) : !!HOST.roads; },      // (NPC War's downtown is all town)
   camPos: function () { return CONVOY.camAt || (CBZ.camera && CBZ.camera.position) || null; },
   // WHAT THE COLUMN'S CREWS SEE: each hull's mark (vehicles.js vehPickTarget,
   // asked along real sight lines), and anybody inside 80 m of a hull
@@ -140,6 +140,7 @@ function convoySeat(man, u) {
   const s = CBZ.vehicleDrive.seat(u.seats, man, "passenger");
   if (!s) return false;
   man.cvTask = null; man.cvRide = null;
+  if (STORE && man.row != null && man.row >= 0) { STORE.cols.life[man.row] = 3; STORE.free(man.row); man.row = null; }       // (off the field, off its books: vehicles.js vehPutOnField)
   vehStow(man);
   man.inVeh = u;
   man.pos.set(u.pos.x, u.pos.y, u.pos.z);
@@ -255,7 +256,8 @@ function convoyRouteDriver(F, o, api) {
   const pts = (o.route || []).filter(function (p) { return p && isFinite(p.x) && isFinite(p.z); });
   if (!vs.length || !pts.length) return null;
   const end = pts[pts.length - 1];
-  const cv = CBZ.convoy.create({ side: F.side, units: vs, host: CONVOY_HOST, route: pts, to: end, dismountAtEnd: o.dismount !== false });
+  const cv = CBZ.convoy.create({ side: F.side, units: vs, host: CONVOY_HOST, route: pts, to: end, dismountAtEnd: o.dismount !== false,
+    stage: o.stage || false, from: o.from || null, speed: o.speed || 0, gap: o.gap || 0 });
   if (!cv) return null;
   cv.members.forEach(function (m) { m.u.cv = cv.id; });
   api.move(end, { type: "move" });                         // the men on foot

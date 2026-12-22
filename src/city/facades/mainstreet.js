@@ -67,6 +67,7 @@
     snow:     [["timber", 0.55], ["brick", 0.30], ["painted", 0.15]],
     forest:   [["timber", 0.65], ["brick", 0.20], ["painted", 0.15]],
     port:     [["painted", 0.45], ["brick", 0.35], ["timber", 0.20]],
+    fishing:  [["timber", 0.65], ["painted", 0.25], ["brick", 0.10]],
     factory:  [["brick", 0.80], ["painted", 0.20]],
     finance:  [["brick", 0.45], ["painted", 0.55]],
     neon:     [["painted", 0.70], ["brick", 0.30]],
@@ -78,10 +79,12 @@
     timber:  [0x8d8678, 0x8e3a2c, 0xb98d45, 0xdcd6c6, 0x7f8c6c, 0x6f8190, 0x6b4a32, 0xc0a050],
     adobe:   [0xb98a5e, 0xc79a7a, 0xd2b48c, 0xc99b5c, 0xe3d9c2, 0xa8765a],
   };
-  // a desert's boards are sun-bleached, a mountain town's freshly painted
+  // a desert's boards are sun-bleached, a mountain town's freshly painted, a
+  // fishing town's in what is left of the boats' paint
   const TIMBER_BY = {
     desert: [0x8d8678, 0x9a8f7c, 0x8e3a2c, 0xb98d45, 0xdcd6c6, 0x7a6a58],
     snow:   [0x8e3a2c, 0xc0a050, 0x6f8190, 0x7f8c6c, 0xdcd6c6, 0x6b4a32, 0x3f5a4a],
+    fishing: [0xe4e1d6, 0x4f7f8c, 0x9c3b30, 0xd2a843, 0x8fb0b4, 0x3c5f70, 0xc7cdc6],
   };
 
   function weighted(r, list) {
