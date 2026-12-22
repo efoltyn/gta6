@@ -158,6 +158,34 @@ CBZ.CONFIG.PED_INSTANCED = true;
   console.log(`cost, 100 people, camera in the crowd: ${draws} draw calls, ${(verts / 1000).toFixed(0)}k vertices, ${(cpu / ticks).toFixed(2)} ms of script a tick (this machine, node)`);
   ok(draws < 700, `draw calls stay under 700 (${draws})`);
 }
+{ // A WHOLE PERSON OR NOBODY (looks/eyes-main-live, 2026-12-22): a lens the tick knew nothing of
+  // found skulls with hollow sockets, a ponytail with no hair, a head in the air. The skull and the
+  // hair draw themselves; the eyes, the lids and the body are the crowd's sets, cut for another view.
+  // For whoever is in the picture, every part of him that is not hidden must be drawn by somebody.
+  const W = { people: 0, parts: 0, missing: 0, hollow: 0, who: {} }, eye = new THREE.Vector3();
+  const views = [[0, 1.7, -9, 0, 1.4, 6], [30, 1.7, 0, 0, 1.4, 0], [-3, 1.6, 2, 6, 1.5, 9], [0, 22, -30, 0, 1, 0], [2, 1.6, 2, -9, 1.5, -7]];
+  for (let f = 0; f < 40; f++) {
+    place(cam, 0, 1.7, -60, 0, 1.6, -200, 58, 0.56); tick();                    // the tick has its back to everybody
+    const V = views[(f / 2 | 0) % views.length]; place(cam, ...V, 58, 0.56);    // ..and the picture is of them, from somewhere else every other time
+    CBZ.scene.updateMatrixWorld(); CBZ.scene.onBeforeRender(CBZ.renderer, CBZ.scene, cam, null);
+    pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
+    for (const b of CBZ.bots) {
+      if (b.dead || !fr.containsPoint(b.char.head.getWorldPosition(eye))) continue;
+      W.people++; let gone = 0;
+      b.char.group.traverse((o) => {
+        if (!o.isMesh || !o.material || o.material.visible === false) return;
+        for (let p = o; p && p !== b.group; p = p.parent) if (p.visible === false) return;
+        W.parts++;
+        const r = o._pinst, set = HIDE && o.layers.mask === HIDE;
+        const drawn = set ? !!(r && !r.parked && r.slot >= 0 && r.pool.mesh && r.pool.mesh.visible && r.slot < r.pool.mesh.count) : b.group.visible !== false;
+        if (!drawn) { gone++; const n = o === b.char.head ? "head" : o.userData.hairStyle ? "hair" : o.name || "body"; W.who[n] = (W.who[n] || 0) + 1; }
+      });
+      if (gone) { W.missing += gone; W.hollow++; }
+    }
+    if (CBZ.scene.onAfterRender) CBZ.scene.onAfterRender(CBZ.renderer, CBZ.scene, cam);
+  }
+  ok(W.people > 200 && !W.missing, `a lens the tick knew nothing of: everybody in the picture is whole (${W.people} people looked at, ${W.parts} parts, ${W.missing} drawn by nobody, ${W.hollow} people with a piece missing ${JSON.stringify(W.who).slice(0, 160)})`);
+}
 { // A BLAST: everybody standing, then everybody thrown in one tick, filmed from where they stood
   // (01-meteor-hit-floating-heads.jpg: heads and hips left hanging in the air). Whatever is DRAWN of
   // a man, by a pool or by itself, must be where that part of him is, for as long as he flies.
