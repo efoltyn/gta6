@@ -128,7 +128,7 @@
       m.userData.uLit = { value: lit ? 1 : 0 };
       m.userData.uWarm = { value: warm ? 1 : 0 };
       m.onBeforeCompile = function (sh, rd) { roomShader.call(m, sh, rd); };
-      m.customProgramCacheKey = function () { return "cityRoomWindow2"; };
+      m.customProgramCacheKey = function () { return "cityRoomWindow3"; };
       return m;
     }
     mats = { coolLit: mk(true, false), warmLit: mk(true, true), coolDark: mk(false, false), warmDark: mk(false, true) };
@@ -457,6 +457,36 @@
     return n2;
   };
 
+  /* PUBLIC: whose lamp is on. Every panel in the box: share = 0 no light in any
+     of them, 0..1 that share of them lit (at least one, the same ones every
+     time), null what their layer says, which is how every window starts. The
+     panel is flat, so its matrix's Z column is free to say it: length 1 as
+     the layer, 0.5 off, 2 on (all zero is a panel that is gone, and stays
+     gone). A panel the fit-out has hidden gets it for when it comes back.
+     Nothing is written that did not change. (city/household.js) */
+  CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share) {
+    if (!built) return 0;
+    var found = [], n = 0, pick = -1, low = 2;
+    eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
+      var id = k + ":" + i; if (BROKEN[id]) return;
+      var sv = HIDDEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : i * 16;
+      if (a[o] === 0 && a[o + 5] === 0) return;
+      if (a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1) return;
+      var s = Math.sin(a[o + 12] * 12.9898 + a[o + 13] * 78.233 + a[o + 14] * 37.719) * 43758.5453, h = s - Math.floor(s);
+      if (h < low) { low = h; pick = found.length; }
+      found.push([im, a, o, h, !!sv]);
+    });
+    for (var j = 0; j < found.length; j++) {
+      var f = found[j], b = f[1], q = f[2], zx = b[q + 8], zy = b[q + 9], zz = b[q + 10], len = Math.sqrt(zx * zx + zy * zy + zz * zz);
+      if (!(len > 1e-4)) continue;
+      var want = share == null ? 1 : share > 0 && (f[3] < share || j === pick) ? 2 : 0.5;
+      if (Math.abs(len - want) < 0.01) continue;
+      b[q + 8] = zx / len * want; b[q + 9] = zy / len * want; b[q + 10] = zz / len * want; n++;
+      if (!f[4]) f[0].instanceMatrix.needsUpdate = true;
+    }
+    return n;
+  };
+
   /* ---- A BROKEN WINDOW: THE PAINTING COMES OUT, A ROOM GOES IN ------------
 
      OWNER: "Sometimes when I break a window, there's just this gray slab that
@@ -751,7 +781,7 @@
   var U_GLOW_EYE = { value: THREE ? new THREE.Vector3() : { x: 0, y: 0, z: 0 } };
   var U_GLOW_MAX_DIST = { value: 2000 };
   var ROOM_VERT_HEAD = [
-    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;",
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;", "varying float vRoomLamp;",
   ].join("\n");
   var ROOM_VERT = [
     "{",
@@ -769,13 +799,15 @@
     "  vRoomV = vec3(dot(rD, rUX), dot(rD, rUY), dot(rD, rUZ));",
     "  vRoomP = vec3(position.x * rSX, position.y * rSY, 0.0);",
     "  vRoomS = vec2(rSX, rSY);",
+    "  float rSZ = length(rAZ);",                                          // whose lamp is on (cityInteriorGlowLamp): below 0 the layer's own
+    "  vRoomLamp = rSZ > 1.5 ? 1.0 : (rSZ > 0.75 ? -1.0 : 0.0);",
     "  vec3 rC = (modelMatrix * rIM[3]).xyz;",
     "  vRoomH = fract(sin(vec4(dot(rC, vec3(12.9898, 78.233, 37.719)), dot(rC, vec3(39.346, 11.135, 83.155)),",
     "                          dot(rC, vec3(73.156, 52.235, 9.151)), dot(rC, vec3(27.17, 91.03, 61.79)))) * 43758.5453);",
     "}",
   ].join("\n");
   var ROOM_FRAG_HEAD = [
-    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;",
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;", "varying float vRoomLamp;",
     "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;", "uniform vec3 uGlowEye;", "uniform float uGlowMaxDist;",
     // ray vs axis-aligned box, entering from outside: t of the near face (or -1)
     "float roomBox(vec3 o, vec3 r, vec3 lo, vec3 hi, out vec3 n) {",
@@ -789,6 +821,7 @@
     "}",
     "vec3 roomColor() {",
     "  vec4 h = vRoomH;",
+    "  float lampOn = vRoomLamp < -0.5 ? uLit : vRoomLamp;",
     "  float W = vRoomS.x, H = vRoomS.y;",
     "  vec3 o = vRoomP;",
     "  vec3 r = normalize(vRoomV);",
@@ -857,15 +890,15 @@
     "  if (face == 1) lam = 0.35;",
     "  float lamp = (2.2 * lam + 0.25) / (1.0 + d2 * 0.35);",
     "  vec3 lampCol = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.78, 0.50), uWarm);",
-    "  vec3 col = alb * ao * (day * (1.0 - uGlow) * vec3(1.0, 0.99, 0.97) + lamp * uLit * uGlow * lampCol + 0.012);",
-    "  if (fitting) col = mix(vec3(0.55), lampCol * 3.0, uLit * uGlow);",
+    "  vec3 col = alb * ao * (day * (1.0 - uGlow) * vec3(1.0, 0.99, 0.97) + lamp * lampOn * uGlow * lampCol + 0.012);",
+    "  if (fitting) col = mix(vec3(0.55), lampCol * 3.0, lampOn * uGlow);",
     // BLINDS on some windows, drawn down part way: slats in the window plane
     "  if (h.w > 0.62) {",
     "    float bl = H * 0.5 - H * (0.12 + 0.6 * fract(h.w * 13.0));",
     "    if (vRoomP.y > bl) {",
     "      float sl = 0.82 + 0.18 * smoothstep(0.35, 0.5, fract(vRoomP.y / 0.05));",
     "      vec3 bc = vec3(0.70, 0.69, 0.66) * sl;",
-    "      col = bc * (0.45 * (1.0 - uGlow) + uLit * uGlow * 0.55 * lampCol + 0.015);",
+    "      col = bc * (0.45 * (1.0 - uGlow) + lampOn * uGlow * 0.55 * lampCol + 0.015);",
     "    }",
     "  }",
     "  return col;",

@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+/* tools/household-check.mjs — A LIT WINDOW MEANS SOMEBODY IS UP IN THERE.
+
+   city/household.js, systems/nightsight.js and city/interiorlight.js as shipped,
+   on a street of houses, in plain node: what the windows say at every hour of a
+   night, that it is what the fit-out puts in the rooms, and what changes it.
+     nice -n 10 node tools/household-check.mjs */
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { bootNight } from "./lib/night-vm.mjs";
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+let bad = 0, n = 0; const ok = (c, s) => { n++; if (!c) bad++; console.log((c ? "  ok    " : "  FAIL  ") + s); };
+let hour = 20;
+const lots = []; for (let i = 0; i < 200; i++) lots.push({ cx: (i % 20) * 24, cz: Math.floor(i / 20) * 30, building: { ox: (i % 20) * 24, oz: Math.floor(i / 20) * 30, w: 11, d: 12, h: 6.4, oy: 0, storeys: 2, isHouse: true, home: { owned: false } } });
+const shop = { cx: 600, cz: 0, building: { ox: 600, oz: 0, w: 14, d: 14, h: 5, oy: 0, storeys: 1 } }; lots.push(shop);
+const live = new Set();
+const N = bootNight({ root, cbz: { city: { arena: { groundHeightAt: () => 0, lots } }, citySunHour: () => hour, fitoutLiveOn: (b) => live.has(b), fitoutDark: new Float32Array(16), cityPeds: [] },
+  files: ["src/systems/fixtures.js", "src/systems/nightsight.js", "src/city/household.js", "src/city/interiorlight.js"] });
+const C = N.CBZ, H = C.household, T = N.THREE; C.city.arena.root = new T.Group(); C.scene.add(C.city.arena.root);
+// four windows to a house and to the shop, two of them on the layer that glows by itself
+const panes = new Map();
+for (const l of lots) { const b = l.building, hd = b.d / 2, a = []; for (let i = 0; i < 4; i++) { const s = i < 2 ? 1 : -1; a.push(C.cityInteriorGlow(C.city.arena.root, l.cx + (i % 2 ? 2.5 : -2.5), 1.7, l.cz + s * hd, 1.4, 1.5, { x: 0, z: s }, { lit: i % 2 === 0, warm: 1 })); } panes.set(l, a); }
+const layer = (k) => C.city.arena.root.children.find((o) => o.name === "cityInteriorGlow_" + k), e = new T.Matrix4();
+const lamp = (p) => { layer(p.layer).getMatrixAt(p.index, e); const m = e.elements, z = Math.hypot(m[8], m[9], m[10]); return z < 1e-4 ? "gone" : z > 1.5 ? "on" : z > 0.75 ? "own" : "off"; };
+const says = (l) => { const a = panes.get(l).map(lamp); return a.includes("on") ? "lit" : a.every((q) => q === "off") ? "dark" : a.join(); };
+const far = () => { C.player.pos.x = 5000; C.player.pos.z = 5000; }, to = (l, dx) => { C.player.pos.x = l.cx + (dx || 0); C.player.pos.z = l.cz; C.player.pos.y = 0; };
+const clock = (h) => { hour = h; N.at(h, 6); N.settle(6, 10); }, houses = lots.slice(0, 200), count = (w) => houses.filter((l) => says(l) === w).length;
+
+far(); const line = []; let agree = true;
+for (const h of [19, 21, 22, 23, 0, 1, 3, 5, 7]) { clock(h); const c = count("lit"); line.push([h, c]); agree = agree && c + count("dark") === 200 && houses.every((l) => (says(l) === "lit") === H.up(l.cx, l.cz)); }
+console.log("  houses of 200 with a light on, by the hour: " + line.map((q) => q[0] + ":00 " + q[1]).join("   "));
+const at = Object.fromEntries(line);
+ok(at[19] > 130 && at[19] < 185, "in the evening most houses are lit, and some are dark: nobody is in");
+ok(at[22] < at[19] && at[23] < at[22] && at[0] < at[23] && at[1] < at[0], "they go to bed one after the other");
+ok(at[3] === 0 && at[1] > 2 && at[1] < 40, "the late ones are up at one; at three the street sleeps");
+ok(at[7] > 60, "and in the morning lights come on");
+ok(agree, "every window says what the house says, at every hour, and a dark house has no window lit");
+ok(lamp(panes.get(shop)[0]) === "own" && lamp(panes.get(shop)[1]) === "own", "a shop's windows are left as they were");
+ok(houses.every((l) => [19, 22, 23.5, 1, 4].every((h) => !(H.up(l.cx, l.cz, h) && H.asleep(l.cx, l.cz, h)) && (H.up(l.cx, l.cz, h) || H.asleep(l.cx, l.cz, h)) === H.home(l.cx, l.cz, h))), "whoever is in is on the sofa or in bed, never both, never neither");
+
+// come close: the rooms are fitted out and the people in them are real
+clock(21); const L = houses.find((l) => H.up(l.cx, l.cz, 21) && H.up(l.cx, l.cz, 22)), b = L.building, man = { pos: { x: L.cx + 1, y: 0, z: L.cz } };
+to(L, 14); live.add(b); H.seated(L.cx, L.cz); N.settle(1, 10); const wait = says(L); C.cityPeds = [man]; N.settle(4, 10);
+ok(wait === "lit" && says(L) === "lit", "you walk up: the light stays on while he is put on his sofa, and after");
+man.dead = true; N.settle(1, 10); ok(says(L) === "dark", "he is dead: nobody is up in there"); man.dead = false; man.pos.x += 40; N.settle(1, 10); ok(says(L) === "dark", "he is out in the street: the same");
+man.pos.x -= 40; const S = houses.find((l) => H.asleep(l.cx, l.cz, 1)); clock(1); to(S, 14); live.add(S.building); const sl = { pos: { x: S.cx, y: 3, z: S.cz }, _propBed: {} }; C.cityPeds = [sl]; N.settle(1, 10); const z = says(S); sl._propBed = null; N.settle(1, 10);
+ok(z === "dark" && says(S) === "lit", "a sleeper's window is dark, and lights up when he gets out of bed");
+C.cityPeds = [];
+// inside
+sl._propBed = {}; to(S); N.settle(2, 10); const box = Array.from(C.fitoutDark).slice(0, 4);
+ok(C.lightAt(S.cx, S.cz, 0) < 0.35 && !C.nightSight.indoors(S.cx, S.cz, 0) && box[0] < S.cx - 5 && box[2] > S.cx + 5 && box[1] < S.cz - 5 && box[3] > S.cz + 5, "you stand in it: no light on, and its fitted rooms give none off");
+S.building.home.owned = true; N.settle(1, 10); ok(says(S) === "lit" && C.nightSight.indoors(S.cx, S.cz, 0) && C.fitoutDark[0] !== box[0], "it is your own: you put the light on"); to(S, 30); N.settle(1, 10); ok(says(S) === "dark", "...and off when you leave"); S.building.home.owned = false;
+// power
+C.structure = { state: (l) => l === shop ? { stage: 4, frac: 0.8 } : { stage: 0, frac: 0 } }; to(shop, 20); N.settle(1, 10); const out = says(shop); C.structure = null; N.settle(1, 10);
+ok(out === "dark" && lamp(panes.get(shop)[0]) === "own", "a shop shot to pieces loses its windows, and has them back when it is whole");
+// the rooms behind the windows, hidden and broken ones
+const p0 = panes.get(L)[0], bx = [L.cx - 8, L.cx + 8, -1, 9, L.cz - 9, L.cz + 9]; C.cityInteriorGlowHideBox(...bx, true); const hid = lamp(p0); C.cityInteriorGlowLamp(...bx, 0); const still = lamp(p0); C.cityInteriorGlowHideBox(...bx, false);
+ok(hid === "gone" && still === "gone" && lamp(p0) === "off", "a painted room the fit-out hid stays hidden, and comes back with its lamp as it was set meanwhile");
+C.cityInteriorGlowLamp(...bx, null); layer(p0.layer).getMatrixAt(p0.index, e); const m1 = e.elements.slice(); C.cityInteriorGlowLamp(...bx, 0.6); C.cityInteriorGlowLamp(...bx, null); layer(p0.layer).getMatrixAt(p0.index, e);
+ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowLamp(...bx, null) === 0, "put back, a window is exactly what it was, and nothing is written that did not change");
+console.log(bad ? "\nFAIL " + bad + " of " + n : "\nALL " + n + " checks pass"); process.exit(bad ? 1 : 0);

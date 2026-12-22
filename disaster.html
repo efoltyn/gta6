@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 445
+     Natural Disaster Survival, standing alone: index.html minus the 446
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1404,7 +1404,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves_posture.js?v=pres1028+beach1207+copexit1213"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=cover1209"></script>
-<script src="src/city/economy.js?v=fc1222+civ3"></script>
+<script src="src/city/economy.js?v=fc1222+civ3+fc1221"></script>
 <script src="src/city/clothes.js?v=glute1201+neck1213+armourhats1213"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
@@ -1476,7 +1476,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=fc1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b"></script>
+<script src="src/city/vehicles.js?v=fc1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221"></script>
 <script src="src/city/carinstances.js?v=fc1224+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -1724,13 +1724,13 @@ document.body.appendChild(b);}}catch(e){}})();
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
      bank.js (CBZ.cityVaultOpenBy) and interact.js (the registry). -->
-<script src="src/city/keepers.js?v=fc1222+safe1203"></script>
+<script src="src/city/keepers.js?v=fc1222+safe1203+fc1221"></script>
 <!-- THE SHOP FLOOR (city/storegoods.js): every generic store stands wall bays,
      gondola aisles, a cooler bank and its packaged goods for the few stores
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=fc1222+safe1203+civ3+fix1214"></script>
+<script src="src/city/storegoods.js?v=fc1222+safe1203+civ3+fix1214+fc1221"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -1766,10 +1766,12 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=roomlight1222c+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
-<script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d+l3d3h+ten1209"></script>
+<script src="src/city/fitout.js?v=roomlight1222d+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
+<script src="src/city/fitout_plans.js?v=roomlight1222d+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
-<script src="src/city/fitout_house.js?v=house1122+l3d3h+city1213"></script>
+<!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
+     for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
+<script src="src/city/fitout_house.js?v=roomlight1222d+l3d3h+city1213"></script>
 <script src="src/city/fitout_work.js?v=fc1222+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
@@ -1835,7 +1837,11 @@ document.body.appendChild(b);}}catch(e){}})();
      same game. Loads after interactions/interact (registers its verbs), after
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
-<script src="src/city/racket.js?v=fc1222+safe1203+regbag1208"></script>
+<script src="src/city/racket.js?v=fc1222+safe1203+regbag1208+fc1221"></script>
+<!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
+<script src="src/city/errand.js?v=fc1221"></script>
+<script src="src/city/customers.js?v=fc1223"></script>
+<script src="src/city/chase.js?v=fc1221"></script>
 <script src="src/city/stickup.js?v=c1122+vbag1209"></script>
 <script src="src/city/stuntjumps.js?v=metro0929+bld1122g+gnd1209"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
@@ -1932,7 +1938,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=inworld1"></script>
 <script src="src/city/hitman_hands.js?v=nopanel1122"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=roomlight1222b+l3d3h"></script>
+<script src="src/city/motel.js?v=roomlight1222b+l3d3h+fc1221"></script>
 <script src="src/city/hitman_room.js?v=motel1205"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
 <script src="src/city/hitman_fallout.js?v=roofscene1122"></script>
@@ -1983,7 +1989,7 @@ document.body.appendChild(b);}}catch(e){}})();
      metre 683 pedestrians tried to walk went into geometry, 37 of them grinding
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
-<script src="src/systems/fullmap.js?v=fc1222+civ3+aptflow1209+bagbody1210+nukerocket1213+front1221"></script>
+<script src="src/systems/fullmap.js?v=fc1222+civ3+aptflow1209+bagbody1210+nukerocket1213+front1221+fc1221"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->
@@ -2367,7 +2373,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and lockdown bodies in the street), and the regime dressing that changes
      the Mansion when the republic falls. Security (the detail, the gate
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
-<script src="src/city/president_office.js?v=p1222+pop1209"></script>
+<script src="src/city/president_office.js?v=vp1221"></script>
 <script src="src/city/motorcade.js?v=kit1122+gov3"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
@@ -2375,7 +2381,10 @@ document.body.appendChild(b);}}catch(e){}})();
      Staff fills a chair with two names (loyal or good); refusals feed
      loyalty, loyalty feeds the coup. After presidency.js,
      president_office.js, protection.js, motorcade.js. -->
-<script src="src/city/president_staff.js?v=p1222+pop1209"></script>
+<script src="src/city/president_staff.js?v=vp1221"></script>
+<!-- who comes when the President calls, whether, and what is said: read by
+     phone_apps.js (the question), president_office.js (the walk), president_staff.js -->
+<script src="src/city/president_meet.js?v=vp1221"></script>
 <!-- THE PRESIDENT GAME (games/president.html opens this page with ?president=):
      the briefing book on the Resolute desk, the men who come for him in the
      building, and the real-world model on a clock feeding the office. All
@@ -2385,7 +2394,7 @@ document.body.appendChild(b);}}catch(e){}})();
      any of them changes. -->
 <script src="src/city/president_book.js?v=r187a"></script>
 <script src="src/city/president_storm.js?v=pres1028"></script>
-<script src="src/city/president_dock.js?v=p1222"></script>
+<script src="src/city/president_dock.js?v=p1222+vp1221"></script>
 <script src="src/city/president_game.js?v=scen1028"></script>
 <!-- THE COMMANDER IN CHIEF (city/warroom.js): war / peace / airstrike / nuke
      for a sitting President, ordered from the Situation Room's red phones and
@@ -2559,9 +2568,10 @@ document.body.appendChild(b);}}catch(e){}})();
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222a"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=fc1222&frontier1220+front1221+mtn1221"></script>
-<script src="src/frontier/places.js?v=fc1222&frontier1220+fa1221"></script>
-<script src="src/frontier/life.js?v=fc1222&frontier1220+front1221"></script>
+<script src="src/frontier/world.js?v=fc1222&frontier1220+front1221+mtn1221+fc1221"></script>
+<script src="src/frontier/places.js?v=fc1222&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/yards.js?v=fy1222b"></script>
+<script src="src/frontier/life.js?v=fc1222&frontier1220+front1221+fc1221"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>

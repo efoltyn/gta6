@@ -513,15 +513,31 @@
     "             mix(mix(fitH(i + vec3(0.0,0.0,1.0)), fitH(i + vec3(1.0,0.0,1.0)), f.x), mix(fitH(i + vec3(0.0,1.0,1.0)), fitH(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z); }\n" +
     "float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }\n";
   const FIT_LIT = { value: 0.12 };
+  /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
+     four boxes on the ground, x0 z0 x1 z1, in which the rooms give off nothing
+     and the lamps are out. Asked at the vertices: a room is all in or all out. */
+  const FIT_DARK = { value: new Float32Array(16) };
+  for (let i = 0; i < 16; i++) FIT_DARK.value[i] = (i & 2) ? -1e9 : 1e9;
+  CBZ.fitoutDark = FIT_DARK.value;
+  const FIT_ON_HEAD = "uniform vec4 uFitDark[4];\nvarying float vFitOn;\n";
+  const FIT_ON =
+    "\n\tvec4 fitP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n\tfitP = instanceMatrix * fitP;\n#endif\n\tfitP = modelMatrix * fitP;\n\tvFitOn = 1.0;\n" +
+    "\tfor (int i = 0; i < 4; i++) { vec4 q = uFitDark[i]; if (fitP.x > q.x && fitP.x < q.z && fitP.z > q.y && fitP.z < q.w) vFitOn = 0.08; }";
+  function glowShader(sh) {
+    sh.uniforms.uFitDark = FIT_DARK;
+    sh.vertexShader = sh.vertexShader.replace("void main() {", FIT_ON_HEAD + "void main() {").replace("#include <project_vertex>", "#include <project_vertex>" + FIT_ON);
+    sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFitOn;\nvoid main() {").replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= vFitOn;");
+  }
   function fitShader(sh) {
     sh.uniforms.uFitLit = FIT_LIT;
+    sh.uniforms.uFitDark = FIT_DARK;
     sh.vertexShader = sh.vertexShader
-      .replace("void main() {", "varying vec3 vFitW;\nvoid main() {")
-      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvoid main() {")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;" + FIT_ON);
     sh.fragmentShader = sh.fragmentShader
-      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying vec3 vFitW;\nvoid main() {")
+      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvoid main() {")
       .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit;");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn;");
   }
   // the LOOSE pieces' material (chairs and stools in their instance pools):
   // white vertex colour like every fit-out bucket, the same surface program
@@ -566,7 +582,7 @@
     // share of its own lit albedo (diffuse after the vertex colour), scaled by
     // one shared uniform the tick raises with CBZ.nightAmount. Same program
     // for every fit-out material, so it compiles once.
-    if (key !== "glow") m.onBeforeCompile = fitShader;
+    m.onBeforeCompile = key !== "glow" ? fitShader : glowShader;
     if (key !== "glass") {
       m.polygonOffset = true;
       // Floor coverings sit over eager interior_programs shells (-1, -2); pull
@@ -1570,6 +1586,7 @@
           if (!rec.live) return false;
           if (p && p.ped && !p.ped.dead && (p.ped._ladder || p.ped.rage)) return true;
           const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+          if (typeof when === "function") return !!when();       // a household's own hours (city/household.js)
           if (when === "night") return n > 0.45;
           if (when === "day") return n <= 0.45;
           return true;
@@ -1629,6 +1646,7 @@
     if (LIVE.indexOf(s) < 0) LIVE.push(s);
     return s.live[k] || null;
   };
+  CBZ.fitoutLiveOn = function (b) { const s = b && SITES.get(siteKey(b)); if (!s || LIVE.indexOf(s) < 0) return false; for (const k in s.live) return true; return false; };     // is any floor of it fitted out now
   CBZ.fitoutFloorY = floorTopOf;
   CBZ.fitoutRebuild = function (b, k) {
     const s = b && SITES.get(siteKey(b));
@@ -1657,11 +1675,7 @@
     if (!g || g.mode !== "city" || CFG.FITOUT === false) { if (LIVE.length) disposeAll(); return; }
     if (LIVE.length) {
       const night = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
-      // (no light on in the house you stand in: a stranger's with nobody up, or
-      // one with no power. The value is kept on the material: it is made late.)
-      const off = CBZ.nightSight ? CBZ.nightSight.unlit || 0 : 0, glow = MATS.glow;
-      FIT_LIT.value = (0.12 + 0.42 * Math.max(0, Math.min(1, night))) * (1 - 0.9 * off);
-      if (glow && (glow._off || 0) !== off) { glow._off = off; glow.color.setScalar(1 - 0.92 * off); }
+      FIT_LIT.value = 0.12 + 0.42 * Math.max(0, Math.min(1, night));
     }
     scanT -= dt;
     if (scanT > 0) return;
