@@ -242,6 +242,15 @@
       if (y != null && (y < r.y0 || y > r.y1) || r.has && !r.has(x, z, y)) continue;
       return r;
     }
+    // a suburb's house, a terrace: painted until you walk up to it, then a building like any other (city/house_metro.js,
+    // city/metro_walkin.js), a dozen at most, perhaps on a street that lies crooked
+    const XL = CBZ.structure && CBZ.structure.extraLots;
+    if (XL) for (let i = 0; i < XL.length; i++) {
+      const l = XL[i], b = l && l.building; if (!b || b._down || !(b.w > 0 && b.d > 0) || !Number.isFinite(b.ox) || !within(l, { x: x, z: z })) continue;
+      const oy = Number.isFinite(b.oy) ? b.oy : 0; if (y != null && b.h > 0 && y > oy + b.h - 0.6) continue;
+      const a = +b.frameYaw || 0; return { b: b, l: l, x0: b.ox - b.w / 2, x1: b.ox + b.w / 2, z0: b.oz - b.d / 2, z1: b.oz + b.d / 2, y0: oy - 1.5, y1: oy + (b.h || 6), turned: a,
+        box: function () { return { cx: b.ox, cz: b.oz, c: Math.cos(a), s: Math.sin(a), hx: b.w / 2 + 0.05, hz: b.d / 2 + 0.05, y0: oy - 1.5, y1: oy + (b.h || 6) + 1 }; } };
+    }
     return null;
   }
   function inBuilding(x, z, y) { return !!houseAt(x, z, y); }
@@ -295,7 +304,7 @@
     if (S && S.state) { const q = S.state(l); if (q && (q.stage >= 4 || q.frac >= 0.5)) return false; }
     return true;
   }
-  function within(l, p) { const b = l.building, x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz; return Math.abs(p.x - x) < b.w / 2 - 0.4 && Math.abs(p.z - z) < b.d / 2 - 0.4; }
+  function within(l, p) { const b = l.building, x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz; const a = +b.frameYaw || 0, c = a ? Math.cos(a) : 1, s = a ? Math.sin(a) : 0, dx = p.x - x, dz = p.z - z; return Math.abs(dx * c - dz * s) < b.w / 2 - 0.4 && Math.abs(dx * s + dz * c) < b.d / 2 - 0.4; }
   function yours(l) {
     const h = l.building.home, H = CBZ.cityHome, s = CBZ.game && CBZ.game.citySpawnPoint;
     return !!(h && h.owned || H && H.hasKey && H.hasKey(l) || CBZ.cityOwnsLot && CBZ.cityOwnsLot(l) || s && within(l, s));
@@ -315,7 +324,7 @@
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
     const r = houseAt(x, z, y);
-    if (!r || HERE.on || r !== HERE.r) return !!r;
+    if (!r || HERE.on || r.b !== HERE.r.b) return !!r;
     const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
   }
 
@@ -500,7 +509,7 @@
     indoors: indoors,                    // in a lit room
     inside: function (x, z, y) { return !!houseAt(x, z, y) || indoors(x, z, y); },      // under a roof, lit or not
     // a lot's own: has it power, is it one household's house, is it yours, is somebody awake in it (city/household.js)
-    powered: powered, house: aHouse, yours: yours, someoneUp: someoneUp,
+    powered: powered, house: aHouse, yours: yours, someoneUp: someoneUp, within: within,
     unlitBox: function () { return HERE.r && !HERE.on ? (HERE.f && powered(HERE.r.l) ? HERE.f : HERE.r) : null; },     // the building (or the flat) you stand in, when no light is on in it
     // why a spot counts as a room: "building" (a footprint), "walls" (what stands round it), or "" (tools/night-rooms-check.mjs)
     roomAt: function (x, z, y) { return inBuilding(x, z, y) ? "building" : enclosed(x, y || 0, z, null) ? "walls" : ""; },

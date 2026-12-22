@@ -81,13 +81,15 @@
   }
   function window_(l) {
     const v = lit(l); if (v === null && l._lampOff !== true) return;
-    const b = l.building, c = centre(l), y = Number.isFinite(b.oy) ? b.oy : 0, p = 1.2;
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2;
     l._lampOff = v === false;
-    if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(c.x - b.w / 2 - p, c.x + b.w / 2 + p, y - 1, y + (b.h || 12) + 6, c.z - b.d / 2 - p, c.z + b.d / 2 + p, v === null ? null : v ? SHARE : 0);
+    if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(c.x - h.x - p, c.x + h.x + p, y - 1, y + (b.h || 12) + 6, c.z - h.z - p, c.z + h.z + p, v === null ? null : v ? SHARE : 0);
   }
   const seats = new Map();
   function key(x, z) { return Math.round(x) + "," + Math.round(z); }
-  function youIn(l) { const c = centre(l), b = l.building, P = CBZ.player && CBZ.player.pos; return !!P && Math.abs(P.x - c.x) < b.w / 2 && Math.abs(P.z - c.z) < b.d / 2; }
+  function youIn(l) { const P = CBZ.player && CBZ.player.pos; return !!P && CBZ.nightSight.within(l, P); }
+  // half the width and depth of it as it stands (a house on a crooked street is turned)
+  function span(b) { const a = +b.frameYaw || 0, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return { x: (b.w * c + b.d * s) / 2, z: (b.w * s + b.d * c) / 2 }; }
   // ---------------------------------------------------------------- the flats
   // one per tenant's flat there is, taken off the storeys' own plans; a block whose rooms are drawn later is asked again
   let flats = [], flatsAt = -1e9, fat = 0; const byLot = new Map(), nearF = [];
@@ -100,7 +102,7 @@
       const bx = b.ox || 0, bz = b.oz || 0, tops = b.floorTops;
       for (const u of U) {
         const t = u._tenancy !== undefined ? u._tenancy : (u._tenancy = CBZ.fitoutTenancy(bx, bz, u)); if (!t) continue;
-        const f = { b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.4, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.15 };
+        const f = { b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.1, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
         flats.push(f); const k = key(bx, bz), a = byLot.get(k); if (a) a.push(f); else byLot.set(k, [f]);
       }
     }
@@ -121,8 +123,8 @@
     const D = CBZ.fitoutDark, Y = CBZ.fitoutDarkY; if (!D || !Y) return;
     let n = 0; const h = CBZ.nightSight && CBZ.nightSight.unlitBox ? CBZ.nightSight.unlitBox() : null;
     const put = function (x0, z0, x1, z1, y0, y1) { if (n < D.length / 4) { D[n * 4] = x0; D[n * 4 + 1] = z0; D[n * 4 + 2] = x1; D[n * 4 + 3] = z1; Y[n * 2] = y0; Y[n * 2 + 1] = y1; n++; } };
-    if (h) { if (h.t) put(h.x0 - 0.05, h.z0 - 0.05, h.x1 + 0.05, h.z1 + 0.05, h.y0, h.y1); else put(h.x0 - 0.6, h.z0 - 0.6, h.x1 + 0.6, h.z1 + 0.6, -1e4, 1e4); }
-    if ((CBZ.nightAmount || 0) > 0.3) for (const l of near) { const b = l.building; if (!b || lit(l) !== false) continue; const c = centre(l); put(c.x - b.w / 2 - 0.3, c.z - b.d / 2 - 0.3, c.x + b.w / 2 + 0.3, c.z + b.d / 2 + 0.3, -1e4, 1e4); }
+    if (h && !h.turned) { if (h.t) put(h.x0 - 0.05, h.z0 - 0.05, h.x1 + 0.05, h.z1 + 0.05, h.y0, h.y1); else put(h.x0 - 0.6, h.z0 - 0.6, h.x1 + 0.6, h.z1 + 0.6, -1e4, 1e4); }
+    if ((CBZ.nightAmount || 0) > 0.3) for (const l of near) { const b = l.building; if (!b || lit(l) !== false) continue; const c = centre(l), s = span(b); put(c.x - s.x - 0.3, c.z - s.z - 0.3, c.x + s.x + 0.3, c.z + s.z + 0.3, -1e4, 1e4); }
     if ((CBZ.nightAmount || 0) > 0.3) for (const f of nearF) if (f !== h && !flatLit(f)) put(f.x0 - 0.05, f.z0 - 0.05, f.x1 + 0.05, f.z1 + 0.05, f.y0, f.y1);
     for (; n < D.length / 4; n++) for (let k = 0; k < 4; k++) D[n * 4 + k] = NONE[k];
   }
@@ -139,6 +141,8 @@
     if (nearT > 0) return;
     nearT = 0.35; near.length = 0;
     for (const l of list) if (Math.abs(l.cx - P.x) < NEAR && Math.abs(l.cz - P.z) < NEAR) near.push(l);
+    // (the suburb's houses that are real just now: city/house_metro.js, city/metro_walkin.js)
+    const XL = CBZ.structure && CBZ.structure.extraLots; if (XL) for (const l of XL) if (l && l.building && l.building.group && near.indexOf(l) < 0) near.push(l);
     near.sort(function (a, b) { return Math.hypot(a.cx - P.x, a.cz - P.z) - Math.hypot(b.cx - P.x, b.cz - P.z); });
     for (const l of near) window_(l);
     // the flats at hand: the ones you can see into, nearest first

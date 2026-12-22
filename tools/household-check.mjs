@@ -69,6 +69,23 @@ ok(hid === "gone" && still === "gone" && lamp(p0) === "off", "a painted room the
 C.cityInteriorGlowLamp(...bx, null); layer(p0.layer).getMatrixAt(p0.index, e); const m1 = e.elements.slice(); C.cityInteriorGlowLamp(...bx, 0.6); C.cityInteriorGlowLamp(...bx, null); layer(p0.layer).getMatrixAt(p0.index, e);
 ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowLamp(...bx, null) === 0, "put back, a window is exactly what it was, and nothing is written that did not change");
 
+// a suburb's house, on a street that lies crooked: painted until you come near, then real (city/house_metro.js), its rooms in the pool with it
+{
+  const r = 0.6, c = Math.cos(r), s = Math.sin(r), Q = { x: 3000, z: 200 }, X = { pt: (x, z) => { const dx = x - Q.x, dz = z - Q.z; return [Q.x + dx * c + dz * s, Q.z - dx * s + dz * c]; }, dir: (x, z) => [x * c + z * s, -x * s + z * c] };
+  const total = () => C.city.arena.root.children.filter((o) => /^cityInteriorGlow_/.test(o.name)).reduce((n, o) => n + o.count, 0), T0 = new T.Matrix4();
+  const raise = () => { C.cityInteriorGlowBegin(); for (let i = 0; i < 4; i++) { const f = i < 2 ? 1 : -1; C.cityInteriorGlow(C.city.arena.root, Q.x + (i % 2 ? 3 : -3), 1.7, Q.z + f * 5, 1.4, 1.5, { x: 0, z: f }, { lit: i % 2 === 0, warm: 1 }); } const j = C.cityInteriorGlowEnd(); C.cityInteriorGlowTurn(j, X); return j; };
+  const n0 = total(); let j = raise(); const n1 = total(), pos = j.map(([k, i]) => { layer(k).getMatrixAt(i, T0); const m = T0.elements; return { x: m[12], z: m[14], nx: m[8], nz: m[10] }; });
+  const want = X.pt(Q.x - 3, Q.z + 5 - 0.18), n = X.dir(0, 1); ok(Math.hypot(pos[0].x - want[0], pos[0].z - want[1]) < 0.02 && Math.abs(pos[0].nx - n[0]) < 0.01 && Math.abs(pos[0].nz - n[1]) < 0.01, "its painted rooms are turned with it");
+  const hs = { cx: Q.x, cz: Q.z, kind: "home", building: { ox: Q.x, oz: Q.z, w: 12, d: 10, h: 6, oy: 0, storeys: 2, frameYaw: r, home: { owned: false }, group: {} } }; C.structure = { extraLots: [hs], state: () => ({ stage: 0, frac: 0 }) };
+  const st = () => { const a = j.map(([k, i]) => lamp({ layer: k, index: i })); return a.includes("on") ? "lit" : a.every((q) => q === "off") ? "dark" : a.join(); }; let agree = true, seen = new Set(); C.cityPeds = [];
+  for (const h of [20, 22, 23.5, 1, 3]) { hour = h; C.player.pos.x = Q.x + 20; C.player.pos.z = Q.z + 20; C.player.pos.y = 0; N.at(h, 6); N.settle(1, 10); seen.add(st()); agree = agree && (st() === "lit") === H.up(Q.x, Q.z, h) && st() !== "own"; }
+  ok(agree, "and it has a household like any other house: " + [...seen].join(", ") + " through the night");
+  hour = 3; N.at(3, 6); const corner = X.pt(Q.x + 5, Q.z + 4), beside = [Q.x + 5.6, Q.z + 4.6]; C.player.pos.x = corner[0]; C.player.pos.z = corner[1]; N.settle(1.5, 10); const inn = C.nightSight.inside(corner[0], corner[1], 0), out = C.nightSight.inside(beside[0], beside[1], 0), unl = C.nightSight.unlit;
+  ok(inn && !out && (H.up(Q.x, Q.z, 3) || unl > 0.9), "you are in it to its own walls, and in the dark if nobody is up");
+  for (let i = 0; i < 40; i++) { C.cityInteriorGlowDrop(j); j = raise(); } ok(total() === n1 && n1 === n0 + 4, "forty times past the same house: its four windows are four windows (" + (total() - n0) + ")");
+  C.cityInteriorGlowDrop(j); C.structure = null; far(); N.settle(1, 10);
+}
+
 // the flats
 {
   const F = H.flats(), pn = new Map(), hall = []; for (const f of F) { const x = (f.x0 + f.x1) / 2, y = f.y0 + 1.9, a = []; for (const dx of [-1.4, 1.4]) a.push(C.cityInteriorGlow(C.city.arena.root, x + dx, y, 7, 1.3, 1.5, { x: 0, z: 1 }, { lit: dx < 0, warm: 1 })); pn.set(f, a); hall.push(C.cityInteriorGlow(C.city.arena.root, x, y, -7, 1.3, 1.5, { x: 0, z: -1 }, { lit: true, warm: 1 })); }
@@ -81,6 +98,8 @@ ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowL
   clock(1.5); const z = F.find((f) => f.k === 2 && !(f.t.in && !H.abed(f.t.x, f.t.z, 1.5)) && f.b.ox === 1000), P = C.player.pos; P.x = (z.x0 + z.x1) / 2; P.z = 3; P.y = 6.8; N.settle(2, 10); const D = C.fitoutDark, Y = C.fitoutDarkY;
   const inIt = C.lightAt(P.x, P.z, P.y), hallway = C.lightAt(P.x, -4, P.y), over = C.lightAt(P.x, P.z, P.y + 3.4);
   ok(inIt < 0.35 && hallway > 0.85 && over > 0.85 && D[0] < z.x0 && D[2] > z.x1 && D[2] < z.x1 + 0.5 && Y[0] < 6.8 && Y[0] > 5.5 && Y[1] > 9 && Y[1] < 10.3, "you stand in a dark flat: it is dark to its own walls, floor and ceiling; the corridor outside its door is lit");
+  { const q = z.b.floorTops, dark = (y) => y > Y[0] && y < Y[1];      // (the first box is the flat you are in)
+    ok(!dark(q[2] - 0.2) && dark(q[2] + 0.05) && dark(q[3] - 0.2), "its own ceiling lights are out, and the ones on the ceiling below its floor are not"); }
   P.z = -4; N.settle(2, 10); ok(C.lightAt(P.x, P.z, P.y) > 0.85 && C.nightSight.unlit < 0.05, "in the corridor the light is on"); C.cityPeds = []; far(); N.settle(1, 10);
 }
 

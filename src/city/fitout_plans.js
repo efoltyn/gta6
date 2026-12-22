@@ -971,6 +971,7 @@
     if (TENANTS_LIVE.indexOf(ped) < 0) TENANTS_LIVE.push(ped);
   }
   function inFlat(h, p) {
+    if (h.yaw) { const c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = p.x - h.cx, dz = p.z - h.cz; p = { x: h.cx + dx * c - dz * s, y: p.y, z: h.cz + dx * s + dz * c }; }      // (a house on a crooked street)
     return p.x > h.x0 - 0.1 && p.x < h.x1 + 0.1 && p.z > h.z0 - 0.1 && p.z < h.z1 + 0.1 &&
       p.y > h.y - 0.8 && p.y < h.y + (h.tall || 2.4);
   }
