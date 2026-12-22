@@ -1156,6 +1156,16 @@
       p.organization === "military" || p.organization === "state" || p._venueStaff || p.companion ||
       p._occupySrc === "motorcade" || p._presPublic || p._presRaid || p.swat || p._stateStaff || p._presStaff || p._presOfficer);
   }
+  /* IS HE ONE OF THE PLAYER'S OWN: for a President everybody of the state who is on
+     duty round him (his agents, his staff, the officers and soldiers, his guest at
+     the desk); for anybody else the guards he pays. */
+  function his(p) {
+    if (!p || p.dead || isPlayerBody(p)) return false;
+    const c = presCurrent();
+    if (c && c.kind === "player") return friendly(p);
+    for (let i = 0; i < HIREDS.length; i++) if (HIREDS[i].memberPedRefs.indexOf(p) >= 0) return true;
+    return false;
+  }
   function longGunName(w) { return /rifle|carbine|ak|sniper|lmg|shotgun|rocket|bazooka|launcher/i.test(String(w || "")); }
   function playerLongGunOut() {
     if (!(CBZ.cityHasGun && CBZ.cityHasGun())) return false;
@@ -1224,9 +1234,15 @@
      massacre nobody ordered. They push back with their hands. A gun in the
      crowd, the gate lost, or his order (city/orders.js, the captain's "Open
      fire") is another matter. */
+  /* WHO IS SHOT AT when a crowd is through the gate. Not the thousands on the
+     lawn, and not a man at the door with nothing in his hands: the officers
+     fall back in front of the doors and hold them with their hands. Somebody
+     who has a gun is; somebody who is inside the house is; and a man who is
+     being beaten to death by four of them does not go on using his hands. */
+  function broken(p) { return !!(p && p._stormer && (p.armed || p._stormIn)); }
   function handsOnly(q) {
     const t = q.rage;
-    if (!t || !t._mob || t.armed || t._stormer || MS.overrun || q._order) return;
+    if (!t || !t._mob || t.armed || broken(t) || q._order || (t._stormer && q.hp < (q.maxHp || 100) * 0.4)) return;
     q.rage = null; if (q.mem === t) q.mem = null;
     if (q.state === "fight" || q.state === "confront") q.state = "walk";
     if (t.dead || (q._shoveT || 0) > clock || hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) > 1.9) return;
@@ -1252,11 +1268,13 @@
   }
   function engage(ped, t) {
     if (!t || t.dead || friendly(t)) return;
+    if (t._stormer && !broken(t) && !(ped && ped._order)) return;      // (hands: he meets the one who comes at him)
     if (ped && ped._carries) return;  // the football aide does not fight (city/warroom.js THE FOOTBALL)
     release(ped);                     // the fight brain (peds.js + combat_iq) moves him now
     ped.rage = t; ped.state = "fight"; ped.path = null; ped.pause = 0; ped._boardRun = false;
     ped.fear = 0; ped.alarmed = Math.max(ped.alarmed || 0, 8);
-    if (ped.armed && ped.ammo != null && ped.ammo < 8) ped.ammo = 60;
+    // (a man has another magazine on his belt; a house full of people is not over by then, and when it is gone it is gone)
+    if (ped.armed && ped.ammo != null && ped.ammo < 8 && !MS.overrun) ped.ammo = 60;
   }
   function disengage(ped) { if (ped.rage) { ped.rage = null; if (ped.state === "fight") ped.state = "walk"; } }
 
@@ -1418,6 +1436,25 @@
       const rec = u.ped && u.ped._post; if (rec) { rec.x = u.x; rec.z = u.z; }
     }
   }
+  /* THE LAST LINE IS THE DOOR. The gate is lost: whoever of its men can still run
+     runs for the house, and stands in front of its doors. doors: [{x, z, ox, oz,
+     share}] (ox, oz: out of the house); null: back to the gate. */
+  function fallBack(doors) {
+    const L = []; for (let i = 0; i < MS.units.length; i++) if (MS.units[i].role === "gate") L.push(MS.units[i]);
+    const men = L.filter(function (u) { return u.ped && !u.ped.dead; });
+    if (!doors) { for (let i = 0; i < L.length; i++) { const u = L[i]; if (!u.gate0) continue; u.x = u.gate0.x; u.z = u.gate0.z; u.face = u.gate0.face; u.gate0 = null; if (u.ped && !u.ped.dead) { u.inbound = true; } } return 0; }
+    let k = 0;
+    for (let d = 0; d < doors.length; d++) {
+      const D = doors[d], n = d === doors.length - 1 ? men.length - k : Math.round(men.length * (D.share || 0.5));
+      for (let j = 0; j < n && k < men.length; j++, k++) {
+        const u = men[k], s = (j % 2 ? -1 : 1) * Math.ceil(j / 2) * 1.05, r = 2.1 + (j > 4 ? 1.1 : 0);
+        if (!u.gate0) u.gate0 = { x: u.x0 != null ? u.x0 : u.x, z: u.z0 != null ? u.z0 : u.z, face: u.face };
+        u.x = D.x + D.ox * r - D.oz * s; u.z = D.z + D.oz * r + D.ox * s; u.face = Math.atan2(D.ox, D.oz); u.inbound = true;
+        if (u.ped._post && CBZ.cityPostRelease) { try { CBZ.cityPostRelease(u.ped, "fall back"); } catch (e) {} }
+      }
+    }
+    return k;
+  }
   function penNow() { return !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id)); }
   function onDuty(u) { return !(u.lockdown && !MS.lock) && !(u.pen && !MS.pen); }
   function releasePosts() {
@@ -1545,7 +1582,7 @@
         if (!onDuty(u)) dropUnit(u);
         continue;
       }
-      if (!onDuty(u) || CBZ.citySpawnDraining) continue;
+      if (!onDuty(u) || CBZ.citySpawnDraining || MS.overrun) continue;
       if (u.lost) {
         if (clock < u.due || !(MS.reliefs > 0) || (PRES.posture !== "normal" && PRES.threat)) continue;
       }
@@ -1564,6 +1601,7 @@
     if (hyp(q.pos.x, q.pos.z, w.x, w.z) < (u.role === "patrol" ? 6 : 2.2)) { u.inbound = false; stopTravel(q); if (u.role === "gate") standPost(u, q); return false; }
     const t = gateThreatFor(q);
     if (t && hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) < 35) { stopTravel(q); engage(q, t); return true; }
+    if (q.rage && q.rage._stormer && !q.rage.dead && hyp(q.rage.pos.x, q.rage.pos.z, q.pos.x, q.pos.z) < 2) return true;      // somebody has hold of him
     disengage(q);
     travel(q, w.x, w.z, 0, u.role === "gate", dt, null);
     return true;
@@ -1649,6 +1687,7 @@
     if (!best || fast < 2) {
       for (let i = 0; i < MS.hostiles.length; i++) {
         const h = MS.hostiles[i]; if (!h || h.dead) continue;
+        if (h._stormer && (h._stormIn || !h.armed)) continue;        // (from a roof he shoots at a gun he can see, not at a shape behind the house's windows)
         const d = hyp(h.pos.x, h.pos.z, sx, sz);
         if (d < bd) { bd = d; best = h; fast = 2; }
       }
@@ -1692,7 +1731,7 @@
       if (u.target !== c.t) { u.target = c.t; u.aimT = 0; u.called = false; }
       u.aimT += dtScan;
       if (u.spotter) {
-        if (!u.called) { u.called = true; say(q, c.why >= 2 ? "Shooter. I have him." : "Long gun. Watching him.", "#ffd6a0"); }
+        if (!u.called) { u.called = true; if (clock - (u.saidT || -99) > 9) { u.saidT = clock; say(q, c.why >= 2 ? "Shooter. I have him." : "Long gun. Watching him.", "#ffd6a0"); } }
         continue;
       }
       // the settle: an armed hostile gets under a second, a man merely
@@ -1891,7 +1930,7 @@
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
       if (!p || p.dead || friendly(p)) continue;
-      if (!(p._stormer || p.rampage || p.organization === "cell" || (p.armed && p.rage && (p.rage._protUnit || p.rage._powerOf || p.rage === PRESBODY.b)))) continue;
+      if (!(broken(p) || p.rampage || p.organization === "cell" || (p.armed && p.rage && (p.rage._protUnit || p.rage._powerOf || p.rage === PRESBODY.b)))) continue;
       if (hyp(p.pos.x, p.pos.z, cx, cz) > 420) continue;
       H.push(p);
       if (H.length >= 24) break;
@@ -1961,8 +2000,9 @@
       if (d < 5 && !p._protUnit && !p._powerOf) crowd++;
       if (friendly(p)) continue;
       const atHim = p.rage === body || (p.rage && (p.rage._protUnit === det || p.rage._powerOf));
+      if (p._stormer && !broken(p) && !atHim) { raise(ps, 1, "gate breach", p.pos.x, p.pos.z, p, false); continue; }
       if (p._stormer || p.rampage || p.organization === "cell" || atHim) {
-        if (p.armed) raise(ps, d < 30 ? 2 : 1, "armed attacker", p.pos.x, p.pos.z, p, true);
+        if (p.armed || p._stormIn) raise(ps, d < 30 ? 2 : 1, "armed attacker", p.pos.x, p.pos.z, p, true);
         else if (d < 14 || p._stormer) raise(ps, 1, p._stormer ? "gate breach" : "attacker", p.pos.x, p.pos.z, p, true);
       } else if (p.armed && d < DRAWN_R && (p.state === "fight" || p.state === "confront")) {
         raise(ps, 1, "drawn weapon", p.pos.x, p.pos.z, p, false);
@@ -2027,24 +2067,26 @@
     const p = EV.ped;
     if (!p || !EV.phase) return;
     if (p.dead || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0)) { EV.ped = null; EV.phase = null; return; }
+    if (PRESBODY.b !== p) { stopTravel(p); EV.ped = null; EV.phase = null; EV.pin = null; return; }        // (he is President no more: nobody brings him back to that desk)
     const sec = MS.sec; if (!sec || !sec.doors.mansion) { EV.phase = null; return; }
-    const door = sec.doors.mansion;
+    /* INTO THE HOUSE, BY ITS OWN WAYS. This ran him at the Mansion's front door in a
+       straight line from wherever he was: from his desk upstairs in the West Wing
+       he ended in a corner of the corridor, seventeen metres off, and stood there
+       (tools/president-storm-check.mjs, other). A man who is indoors already stays
+       where he is, with his guards round him. */
     EV.t += dt;
     if (EV.phase === "door") {
-      const ox = door.x - door.nx * 0.6, oz = door.z - door.nz * 0.6;
-      if (goTo(p, ox, oz, true, dt, null, false) < 1.4 || EV.t > 12) { EV.phase = "inside"; EV.t = 0; }
-    } else if (EV.phase === "inside") {
-      if (goTo(p, sec.safe.x, sec.safe.z, true, dt, Math.atan2(-door.nx, -door.nz), false) < 0.9 || EV.t > 10) {
-        EV.phase = "hold"; EV.t = 0;
-      }
+      const bld = houseAt(p.pos.x, p.pos.z);
+      if (bld) { stopTravel(p); EV.phase = "hold"; EV.t = 0; }
+      else if (travel(p, sec.safe.x, sec.safe.z, 0.14, true, dt, null) < 1.2 || EV.t > 60) { stopTravel(p); EV.phase = "hold"; EV.t = 0; }
     } else if (EV.phase === "hold") {
       release(p); p.state = "idle"; p.speed = 0; setTarget(p, p.pos.x, p.pos.z);
       if (ps.posture === "normal") { EV.phase = "return"; EV.t = 0; }
     } else if (EV.phase === "return") {
       const pin = EV.pin;
       if (!pin) { EV.phase = null; EV.ped = null; return; }
-      if (goTo(p, pin.x, pin.z, false, dt, pin.face, false) < 0.8 || EV.t > 90) {
-        release(p);
+      if (travel(p, pin.x, pin.z, pin.y != null ? pin.y : p.pos.y || 0, false, dt, pin.face) < 0.8 || EV.t > 90) {
+        stopTravel(p); release(p);
         p.staffPost = { x: pin.x, z: pin.z, face: pin.face };
         p.state = "idle"; p.speed = 0;
         EV.phase = null; EV.ped = null; EV.pin = null;
@@ -2471,7 +2513,7 @@
       if (ssLoyalty() >= SVC_REFUSE) svc.standby = Math.min(STANDBY, svc.standby + days * 2);
       svc.selfKills = Math.max(0, svc.selfKills - days);
     }
-    if (CBZ.citySpawnDraining) return;
+    if (CBZ.citySpawnDraining || (isPres && MS.overrun)) return;               // (nobody is sent into a house full of people: those who are with him are those he has)
     if (!svc.mustered) {
       if (isPres && officeStillPlacing()) {                                     // he is still being shown to his desk
         if (svc.waitFrom == null) svc.waitFrom = clock;
@@ -3295,6 +3337,94 @@
   });
 
   // ------------------------------------------------------------
+  //  CHALLENGED: OFFICERS COME FOR THE MAN THEY GUARD.
+  /* city/orders.js's people shout at somebody who has guards, and ask, once, at
+     that moment, what the guards do about it (and once more ten seconds on, when
+     the answer was to stand between):
+       null     nobody guards him here
+       "aside"  they step back from him and let it happen
+       "stand"  they step between, hands empty, and say so
+       "fight"  they draw
+     WHO THEY ARE decides it. The state's own men do not draw on the state: an
+     order is an order, and they step back at once (unless it is no arrest but
+     a gang come to kill him). Paid men weigh what they are paid for against how
+     many have come: a loyal crew stands in the way of an arrest and fights a
+     killing, a crew that is owed wages or does not like him looks at its shoes.
+     A gang's people stand by their boss while they are not badly outnumbered.
+     Never a dice roll at the moment: a man's nerve is his own (his name, his
+     temper), so the same crew answers the same way twice. */
+  const CHAL = [];                    // {ped, men, by, mode, t}: whoever stands between, or has stepped back
+  const CHAL_SAY = {
+    aside: { state: ["They have a warrant, sir. Step out.", "It's signed. We can't help you with this."], paid: ["This isn't what we're paid for.", "Not our fight. Sorry."], gang: ["There's too many of them, boss."] },
+    stand: { paid: ["That's close enough. Show us the paper.", "Nobody touches him until I've read that."], gang: ["You're not taking him anywhere.", "Turn round and walk away."] },
+    fight: { state: ["Gun! Get him down!"], paid: ["Get back! Get back!"], gang: ["Light them up!"] },
+  };
+  function guardsAround(ped) {
+    const out = [], P = ped.pos, near = function (q) { return q && !q.dead && !(q.ko > 0) && q !== ped && q.pos && !q.restraint && (q._subornT || 0) <= 0 && hyp(q.pos.x, q.pos.z, P.x, P.z) < 26 && Math.abs((q.pos.y || 0) - (P.y || 0)) < 4; };
+    const D = state().details; let det = null, kind = "paid";
+    for (const id in D) { const d = D[id]; if (d.principal && d.principal.kind === "sid" && ped._sid && d.principal.ref === ped._sid) { det = d; break; } }
+    if (det) { for (let i = 0; i < det.memberPedRefs.length; i++) if (near(det.memberPedRefs[i])) out.push(det.memberPedRefs[i]); if (det.fundingSource === "treasury" || det.legalStatus === "state") kind = "state"; }
+    if (!out.length && CBZ.powerGuardsOf) { try { const G = CBZ.powerGuardsOf(ped) || []; for (let i = 0; i < G.length; i++) if (near(G[i])) out.push(G[i]); if (out.length && out.every(function (q) { return q.kind === "cop" || q._powerCop || q.organization === "state"; })) kind = "state"; } catch (e) {} }
+    if (!out.length && ped.gang != null) {
+      const gs = CBZ.cityGangs || []; let boss = false;
+      for (let i = 0; i < gs.length; i++) if (gs[i] && gs[i].boss === ped) boss = true;
+      if (boss) { kind = "gang"; const L = CBZ.cityPeds || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].gang === ped.gang && near(L[i])) out.push(L[i]); }
+    }
+    return { men: out, kind: kind, det: det };
+  }
+  function nerve(q) { let h = 7; const n = String(q.name || q.id || ""); for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) & 0xffff; return 0.25 + (h / 65535) * 0.45 + (q.aggr || 0) * 0.3; }
+  function challenged(ped, o) {
+    if (!ped || ped.dead || !ped.pos) return null;
+    o = o || {};
+    const G = guardsAround(ped), men = G.men;
+    if (!men.length) return null;
+    const by = (o.by || []).filter(function (q) { return q && !q.dead && q.pos; }), kill = o.verb === "kill", gang = /^gang/.test(String(o.inst || ""));
+    let how;
+    if (G.kind === "state") how = gang ? "fight" : "aside";
+    else {
+      let heart = 0; for (let i = 0; i < men.length; i++) heart += nerve(men[i]); heart /= men.length;
+      const d = G.det;
+      if (d && d.fundingSource === "wallet") heart -= 0.15;                      // hired by the day
+      let loy = 0; for (let i = 0; i < men.length; i++) loy += men[i].organizationLoyalty != null ? men[i].organizationLoyalty : 60;
+      heart += (loy / men.length - 60) / 160;                                    // what they think of him, and of what he pays
+      if ((o.public | 0) >= 8) heart -= 0.08;                                    // a street full of people with telephones
+      const odds = men.length / Math.max(1, by.length) * (o.inst === "army" ? 0.5 : 1), g0 = G.kind === "gang";
+      const fights = heart + Math.min(0.5, (odds - 1) * 0.35) + (kill ? 0.3 : 0) + (g0 ? 0.15 : 0) + (gang && !g0 ? 0.2 : 0);
+      if (fights > (kill ? 0.72 : 1.35)) how = "fight";                    // (to draw on officers with a warrant takes a great deal more than to defend a life)
+      else if (kill || gang) how = "aside";                                      // nobody stands with empty hands before a man who has come to shoot
+      else how = heart + (g0 ? 0.1 : 0) > 0.42 && odds > 0.3 && !o.again ? "stand" : "aside";
+    }
+    for (let i = CHAL.length - 1; i >= 0; i--) if (CHAL[i].ped === ped) CHAL.splice(i, 1);
+    let lead = men[0]; for (let i = 1; i < men.length; i++) if (hyp(men[i].pos.x, men[i].pos.z, ped.pos.x, ped.pos.z) < hyp(lead.pos.x, lead.pos.z, ped.pos.x, ped.pos.z)) lead = men[i];
+    const L = CHAL_SAY[how][G.kind] || CHAL_SAY[how].paid; if (L) say(lead, L[Math.floor(nerve(lead) * 97) % L.length], how === "aside" ? "#d8e6ff" : "#ffd6b0");
+    if (how === "fight") {
+      for (let i = 0; i < men.length; i++) {
+        const q = men[i]; let t = null, td = 1e9; for (let k = 0; k < by.length; k++) { const e = hyp(by[k].pos.x, by[k].pos.z, q.pos.x, q.pos.z); if (e < td) { td = e; t = by[k]; } }
+        if (!t) continue;
+        release(q); q.rage = t; q.state = "fight"; q.path = null; q.pause = 0; q.fear = 0; q.alarmed = Math.max(q.alarmed || 0, 8); if (q.armed && q.ammo != null && q.ammo < 8) q.ammo = 40;
+      }
+    } else CHAL.push({ ped: ped, men: men.slice(0, 6), by: by, mode: how, t: how === "stand" ? 11 : 25 });
+    return how;
+  }
+  // after everybody who walks these men has had his say this frame
+  function tickChallenged(dt) {
+    for (let i = CHAL.length - 1; i >= 0; i--) {
+      const c = CHAL[i]; c.t -= dt;
+      if (c.t <= 0 || !c.ped || c.ped.dead || !c.ped.pos) { CHAL.splice(i, 1); continue; }
+      let ox = 0, oz = 0, n = 0; for (let k = 0; k < c.by.length; k++) { const b = c.by[k]; if (b && !b.dead && b.pos) { ox += b.pos.x; oz += b.pos.z; n++; } }
+      if (!n) { CHAL.splice(i, 1); continue; }
+      ox = ox / n - c.ped.pos.x; oz = oz / n - c.ped.pos.z; const l = Math.hypot(ox, oz) || 1; ox /= l; oz /= l;
+      for (let k = 0; k < c.men.length; k++) {
+        const q = c.men[k]; if (!q || q.dead || q.ko > 0 || q.restraint || q.rage || q.state === "fight") continue;
+        const side = (k - (c.men.length - 1) / 2) * 0.95, d = c.mode === "stand" ? 1.5 : -4.2;
+        order(q, c.ped.pos.x + ox * d + oz * side, c.ped.pos.z + oz * d - ox * side, 2.4, Math.atan2(ox, oz), true, 0, 0, 0.3);
+        q.state = "walk"; q.staffPost = null;
+      }
+    }
+  }
+  CBZ.onUpdate(42.4, function (dt) { if (CHAL.length && CBZ.game && CBZ.game.mode === "city") tickChallenged(dt || 0.016); });
+
+  // ------------------------------------------------------------
   //  THE SEAM — detail(personId), alarm(x, z, reason), posture(personId)
   // ------------------------------------------------------------
   function resolveKey(personId) {
@@ -3515,7 +3645,8 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
-    giveGround: giveGround,
+    giveGround: giveGround, fallBack: fallBack, his: his,
+    challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {
       const S = state();

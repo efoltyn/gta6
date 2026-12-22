@@ -174,7 +174,9 @@ function auditGatesOverrunAndLooting() {
   assert("GATES", /function giveFlag\(ped,\s*flagId\)[\s\S]{0,800}heldPropWatch\(ped\)/.test(pubSrc), "president_public.js giveFlag missing CBZ.heldPropWatch(ped)");
   assert("GATES", /\(ped\._sign\s*\|\|\s*ped\._pubProp\)/.test(pubSrc), "president_public.js startDrift missing ped._pubProp flee drop");
   assert("GATES", /queuePanic[\s\S]{0,700}dropHeldProp/.test(pubSrc), "president_public.js queuePanic missing immediate dropHeldProp");
-  assert("OVERRUN", /setGateOverrun\(true\)/.test(pubSrc) && /gateDefenseCount/.test(pubSrc) && /cityNearestDrop/.test(pubSrc) && /cityPedTakeDrop/.test(pubSrc), "president_public.js missing overrun/gun-looting integration");
+  const stormSrc = read("src/city/president_storm.js");           // (whoever is through the gate is this file's since 2026-12-22)
+  assert("OVERRUN", /setGateOverrun\(true\)/.test(pubSrc) && /gateDefenseCount/.test(pubSrc) && /presStorm\.crowd\(/.test(pubSrc), "president_public.js missing overrun / the hand-over to the storm");
+  assert("OVERRUN", /cityNearestDrop/.test(stormSrc) && /cityPedTakeDrop/.test(stormSrc), "president_storm.js missing gun-looting (a gun on the floor is picked up)");
   assert("OVERRUN", /_stormGate/.test(pubSrc), "president_public.js missing _stormGate helper");
 
   const perimSrc = read("src/city/perimeter.js");

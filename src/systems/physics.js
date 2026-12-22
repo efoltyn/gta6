@@ -3990,6 +3990,16 @@
       return;
     }
 
+    // STANDING AT A GUN ON A CAR (city/cargun.js, player._atGun = that car): the
+    // mount holds him where its grips are. Carrying him along as a man on a roof,
+    // or pushing him out of the car's own box, would each move him a second time.
+    if (player._atGun) {
+      if (player._rideCar || _carRide.car) clearCarRide(false);
+      if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
+      if (st.mode !== "stand" || st.slideT >= 0 || player.prone) stanceReset();
+      return;
+    }
+
     // ON A LADDER (systems/climb.js): the climb owns the transform and the pose.
     if (CBZ.climb && CBZ.climb.playerStep(dt)) {
       if (player._rideCar || _carRide.car) clearCarRide(false);

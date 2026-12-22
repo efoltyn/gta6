@@ -395,8 +395,8 @@
       road: { half: 11, set: 8 },           // it has no street of its own at the front: the lots stand along the highway
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[-150, 0], [150, 0]],
-          left: [[DEAD, 15, 15], 22, [shop("LAST CHANCE GAS", "gas", 0xb79a6c), 28, 22], 9, [DEAD, 15, 15], 3, [DEAD, 15, 15], 12, [shop("THE BEND DINER", "food", 0xa8683a), 17, 16], 26, [DEAD, 16, 15]],
-          right: [44, [DEAD, 15, 15], 10, [shop("SMELTERMEN'S BAR", "bar", 0x8a5a3a), 16, 16], 3, [DEAD, 15, 15], 3, [law("COPPER BEND SHERIFF", 0x9a7a5c), 18, 16], 18, [shop("BEND SALVAGE", "chop", 0x7a6a52, 1, { opts: { showroom: true } }), 22, 20]] },
+          left: [[DEAD, 15, 15], 22, [shop("LAST CHANCE GAS", "gas", 0xb79a6c), 28, 22], 9, [DEAD, 15, 15], 3, [DEAD, 15, 15], 12, [shop("THE BEND DINER", "food", 0xa8683a), 17, 16], 26, [law("COPPER BEND SHERIFF", 0x9a7a5c), 18, 16]],
+          right: [44, [DEAD, 15, 15], 10, [shop("SMELTERMEN'S BAR", "bar", 0x8a5a3a), 16, 16], 3, [DEAD, 15, 15], 3, [DEAD, 20, 18], 16, [shop("BEND SALVAGE", "chop", 0x7a6a52, 1, { opts: { showroom: true } }), 22, 20]] },
         { name: "Smelter Road", half: 3.2, lamps: 0, pts: [[-22, 12], [-26, 40], [-8, 66], [34, 74], [72, 62], [104, 70]],
           left: [30, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 9], 6, [home("Trailer", 0xc9c0a8, { rent: 45 }), 20, 9], 10, [home("SHACK", 0x9c7b4e, { rent: 35 }), 13, 14]],
           right: [34, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 9], 14, [home("SHACK", 0x8d6f48, { rent: 35 }), 13, 14], 6, [home("Trailer", 0xc4b99c, { rent: 45 }), 20, 9]] },

@@ -999,13 +999,15 @@
         if (!o.noCasing && g1 - g0 > 0.5) {
           const ch = g.h || 2.1, cc = o.casing == null ? 0xf2efe8 : o.casing;
           if (axis === "x") {
-            box(g0 - 0.03, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
-            box(g1 + 0.03, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
-            box((g0 + g1) / 2, y0 + ch + 0.03, at, g1 - g0 + 0.12, 0.06, t + 0.04, cc);
+            // (1 cm into the opening on three sides: ending where the wall ends, the
+            // paint and the plaster lay in one plane in every doorway of the city)
+            box(g0 - 0.02, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
+            box(g1 + 0.02, y0 + ch / 2, at, 0.06, ch, t + 0.04, cc);
+            box((g0 + g1) / 2, y0 + ch + 0.02, at, g1 - g0 + 0.1, 0.06, t + 0.04, cc);
           } else {
-            box(at, y0 + ch / 2, g0 - 0.03, t + 0.04, ch, 0.06, cc);
-            box(at, y0 + ch / 2, g1 + 0.03, t + 0.04, ch, 0.06, cc);
-            box(at, y0 + ch + 0.03, (g0 + g1) / 2, t + 0.04, 0.06, g1 - g0 + 0.12, cc);
+            box(at, y0 + ch / 2, g0 - 0.02, t + 0.04, ch, 0.06, cc);
+            box(at, y0 + ch / 2, g1 + 0.02, t + 0.04, ch, 0.06, cc);
+            box(at, y0 + ch + 0.02, (g0 + g1) / 2, t + 0.04, 0.06, g1 - g0 + 0.1, cc);
           }
         }
         // THE DOOR ITSELF, standing open against the room (g.leaf = {hinge:

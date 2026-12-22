@@ -204,6 +204,74 @@
     return null;
   }
 
+  /* ---- WITH HIS HAND ON IT --------------------------------------------------
+     Every door flew open a stride and a half before the man walking at it, on
+     its own, and he strolled through with his hands by his sides. Whoever walks,
+     and is near enough to be made out, puts a palm on the leaf and pushes it
+     ahead of him: it opens as far as he has come, his hand stays on the spot it
+     landed on, and he goes a little slower while he does it. (Runners, the far
+     away and doors that come towards their opener are as they were.)
+       push(rec, who, s, leaf, ang, dt) -> how far the leaf may be open now,
+           0..1, or null: he is not pushing, let it swing. s = metres from him
+           to the door's plane, falling as he comes; ang = the leaf's full swing
+           (rad). The leaf is where his arm is: at arm's length in front of him.
+       palm(actor, ch, leaf, K, y, key, hinge) -> true while the hand is on. K
+           keeps the spot, in the leaf's own frame. (The player's palm on a
+           street door, city/buildings.js, is this one.) */
+  const HAND2 = 16 * 16, _pp = { x: 0, y: 0, z: 0 };
+  let _pq = null, _pn = null, nHands = 0;
+  function palm(actor, ch, leaf, K, y, key, hinge) {
+    const V = CBZ.verbs, T3 = CBZ.THREE || (typeof THREE !== "undefined" ? THREE : null), p = posOf(actor);
+    if (!V || !V.touch || !V.touchSurface || !T3 || !p || !ch || !ch.group || !leaf) { K._palmL = null; return false; }
+    if (!_pq) { _pq = new T3.Vector3(); _pn = new T3.Vector3(); }
+    if (!K._palmL || K._palmOf !== actor || K._palmLeaf !== leaf) {
+      _pp.x = p.x; _pp.y = y; _pp.z = p.z; K._palmArm = null;
+      if (hinge) {
+        // the arm on the hinge's side, the hand in front of its own shoulder
+        const P = ch.parts || {}, d2 = function (o) { o.getWorldPosition(_pn); return (_pn.x - _pq.x) * (_pn.x - _pq.x) + (_pn.z - _pq.z) * (_pn.z - _pq.z); };
+        hinge.getWorldPosition(_pq);
+        const lx = p.x - _pq.x, lz = p.z - _pq.z, fx = Math.sin(ch.group.rotation.y), fz = Math.cos(ch.group.rotation.y), side = lx * fz - lz * fx > 0 ? 1 : -1;
+        _pp.x -= fz * side * 0.14; _pp.z += fx * side * 0.14;
+        if (P.la && P.ra) K._palmArm = d2(P.la) < d2(P.ra) ? "l" : "r";
+      }
+      const s = V.touchSurface(leaf, _pp, y, 0.14);
+      if (!s) return false;
+      leaf.updateWorldMatrix(true, false);
+      K._palmOf = actor; K._palmLeaf = leaf;
+      K._palmL = leaf.worldToLocal(s.point.clone());
+      K._palmN = s.normal.clone().applyMatrix3(new T3.Matrix3().getNormalMatrix(leaf.matrixWorld).invert()).normalize();
+    }
+    leaf.updateWorldMatrix(true, false);
+    _pq.copy(K._palmL); leaf.localToWorld(_pq);
+    _pn.copy(K._palmN).transformDirection(leaf.matrixWorld);
+    // in front of the chest, within an arm: else the hand lets go
+    const yaw = ch.group.rotation.y, dx = _pq.x - p.x, dz = _pq.z - p.z;
+    if (dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0.14 || Math.hypot(dx, dz) > (hinge ? 0.95 : 0.72)) { K._palmL = null; return false; }
+    V.touch(actor, { point: _pq, normal: _pn, kind: "palm", sustain: true, key: key, step: false, arm: K._palmArm || undefined });
+    return true;
+  }
+  function walksAt(a) {
+    const ch = a && a.char, P = CBZ.player && CBZ.player.pos, p = posOf(a), m = a && a._mv;
+    if (!ch || !ch.group || ch.group.visible === false || !p || !P || !m || a.culled || a.ko > 0 || a.inCar || a.state === "flee" || a.state === "fight") return false;
+    if (Math.hypot(m.vx || 0, m.vz || 0) > 2.2) return false;
+    const dx = p.x - P.x, dz = p.z - P.z; return dx * dx + dz * dz < HAND2;
+  }
+  const ARM = 0.50;                       // metres in front of him a pushing palm is
+  function push(rec, who, s, leaf, ang, dt) {
+    if (rec._pw !== who) { rec._pw = who; rec._pt = 0; rec._ps = s; rec._palmL = null; }
+    rec._pt += dt || 0.016;
+    if (!walksAt(who) || s < -0.12 || s > 1.9 || rec._pt > 4) { rec._palmL = null; return null; }
+    if (s < rec._ps - 0.02) { rec._ps = s; rec._pt = 0; }                     // he is coming: the four seconds are for one who has stopped
+    who._mv.doorSlow = 0.12;
+    const k = bodyK(who.char), arm = ARM * k;
+    if (s < arm + 0.3 && palm(who, who.char, leaf, rec, (who.pos.y || 0) + 1.2 * k, "door", leaf.parent)) nHands++;
+    // the palm is r out from the hinge: it is an arm's length ahead of him when the leaf stands at this angle
+    const r = rec._palmL ? Math.max(0.35, Math.hypot(rec._palmL.x + leaf.position.x, rec._palmL.z + leaf.position.z)) : 0.6;
+    // (past seventy degrees it is out of his arm's way: he lets go, and it swings the rest itself)
+    return Math.min(0.72, Math.asin(Math.max(0, Math.min(1, (arm - s) / r))) / Math.max(0.5, Math.abs(ang || 1.6)));
+  }
+  function bodyK(ch) { const k = ch.group && ch.group.scale ? ch.group.scale.y : 1; return k > 0.3 && k < 1.6 ? k : 1; }
+
   // ---- AND IT SHUTS BEHIND THEM --------------------------------------------
   const OPENED = [];
   function posOf(b) { return b && !b.dead ? (b.pos || (b.group && b.group.position) || null) : null; }
@@ -359,11 +427,11 @@
   CBZ.bodyDoors = {
     tag: tag, near: near, untag: untag, ahead: ahead, passable: passable, may: may, isOpen: isOpen,
     sync: prisonSync, tick: tick, isOfficer: isOfficer, openerNear: openerNear, prisonMay: prisonMay,
-    playerStep: playerStep,
+    playerStep: playerStep, palm: palm, push: push, walksAt: walksAt,
     opened: function () { return OPENED.length; },
     stats: function () {
       const top = Array.from(REFUSED_AT.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
-      return { doors: Array.from(GRID.values()).reduce((n, a) => n + a.length, 0), opened: nOpened, refused: nRefused, pushed: nPushed, holding: OPENED.length, refusedAt: top };
+      return { doors: Array.from(GRID.values()).reduce((n, a) => n + a.length, 0), opened: nOpened, refused: nRefused, pushed: nPushed, hands: nHands, holding: OPENED.length, refusedAt: top };
     },
   };
 })();

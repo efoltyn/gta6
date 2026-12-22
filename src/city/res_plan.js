@@ -95,8 +95,9 @@
   // the lift's slot in this frame: { back, sgn, dep, lat, half, front } or null.
   // A building that is flats from the ground up (b.resBlock, set by its
   // furnisher) or the flagship (b.megaDeck) has its lift picked here and now,
-  // so the halls are planned round it. Flats over a shop only look: that
-  // lift is picked when it is built, with the shop's counter known.
+  // so the halls are planned round it. Flats over a shop only look: their
+  // lift's slot is fixed by the lot builder, with the shop's counter known
+  // (city/buildings.js), before any storey is planned.
   function liftOf(b, F) {
     if (!CBZ.cityLiftPick && !CBZ.cityLiftPeek) return null;
     // the shell handed to a furnisher has no `side` yet; the lot's record does
@@ -182,7 +183,10 @@
     if (lift && !lift.back) {
       const c0 = Math.max(0, lift.dep - lift.half - 0.1), c1 = Math.min(D, lift.dep + lift.half + 0.1);
       const a = s0 + lift.sgn * SPINE, e = lift.sgn * (Hw - lift.front);
-      if (Math.abs(e - a) > 0.5 && c1 <= (endOn ? E0 : D) + 0.01) {
+      // (it may stand past the last flats, beside the back corner: the lift of a
+      // building with a shop under it is picked next to the stair's landing. The
+      // stair's own side is taken as far as its door.)
+      if (Math.abs(e - a) > 0.5 && (c1 <= (endOn ? E0 : D) + 0.01 || !(sp && lift.sgn === ss && c1 > sp.D0 - 0.09))) {
         sideLift = { d0: c0, d1: c1, sgn: lift.sgn };
         halls.push({ d0: c0, d1: c1, l0: Math.min(a, e), l1: Math.max(a, e), kind: "cross" });
       }
@@ -306,7 +310,12 @@
         } else {
           // the other corner: one flat off the lift landing (only if roomy enough)
           const outer = sgn * Hw, l0 = Math.min(inner, outer), l1 = Math.max(inner, outer);
-          if (l1 - l0 >= 2.6 && D - E0 >= 2.8 && cabFront - E0 >= 1.3) {
+          // the lift on this side's wall, and the hall to it: the flat is what is left behind them
+          if (sideLift && sideLift.sgn === sgn && sideLift.d1 > E0 + 0.05) {
+            const f0 = sideLift.d1;
+            if (l1 - l0 >= 2.6 && D - f0 >= 2.8 && cabFront - f0 >= 1.5) addUnit("flat", f0, D, l0, l1, { on: "lat", at: inner, c: Math.min(cabFront - 0.72, f0 + 1.0) });
+            else halls.push({ d0: f0, d1: D, l0: l0, l1: l1, kind: "cross" });
+          } else if (l1 - l0 >= 2.6 && D - E0 >= 2.8 && cabFront - E0 >= 1.3) {
             const dc = Math.max(E0 + 0.72, Math.min(cabFront - 0.72, E0 + Math.min(1.5, Math.max(0.9, (cabFront - E0) / 2))));
             addUnit("flat", E0, D, l0, l1, { on: "lat", at: inner, c: dc });
           } else {

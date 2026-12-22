@@ -361,7 +361,8 @@
   //   yaw   + = right rudder             thr  + = throttle up, - = down/brakes
   // env: { onGround, agl, authority, groundMul }
   // C:   { vmax, thrust, dragK, vstall, vminfly, vr, gacc, rollMax, rollRate,
-  //        rollGain, turnK, pitchMax, pitchRate, bleed, autoLevel, span }
+  //        rollGain, turnK, pitchMax, pitchRate, bleed, autoLevel, span,
+  //        corner (m/s, best turn), cornerK (how much better there), turnBleed (m/s^2 lost in the hardest turn) }
   //   rollRate / pitchRate are rad/s at full stick; autoLevel is how fast a
   //   released bank fades (per s); turnK is the turn rate per sin(bank).
   // st (mutated): airspeed, thr, heading, pitch, roll, yawRate, sag, stalled,
@@ -440,6 +441,16 @@
       const pull = pIn > 0 ? pIn * C.pitchRate * 0.6 * Math.abs(sr) : 0;
       // the rudder: a flat yaw, weaker than the class's own bank turn
       yawRate = -(C.turnK * sr + pull * Math.sign(sr)) - yIn * C.turnK * 0.8;
+      // A TURN HAS A PRICE, AND A SPEED IT LIKES BEST (a row that names them: the
+      // fighter). Pulling hard burns speed faster than the engine makes it, a bank
+      // alone does not; at the corner speed the nose comes round quickest, faster
+      // or slower it comes round wider. Whoever turns hard for long is slow, and
+      // slow is where the other one wants him.
+      if (C.corner) {
+        const c = v / C.corner; yawRate *= C.cornerK * (c < 1 ? 0.7 + 0.3 * c : Math.pow(c, -0.35));
+        const load = yawRate / (C.turnK * 1.58);      // (1 = the hardest turn there is)
+        st.airspeed = v = Math.max(C.vminfly, v - C.turnBleed * load * load * dt);
+      }
     } else if (onGround && v > 0.5) {
       yawRate = -clamp1(yIn + rIn) * 0.9 * Math.min(1, v / C.vr);
     }

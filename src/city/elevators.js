@@ -500,6 +500,11 @@
   CBZ.cityLiftHasRoof = liftHasRoof;
   // the answer already given for this shell, or undefined (never picks)
   CBZ.cityLiftPeek = function (b) { const ud = b && b.group && b.group.userData; return ud ? ud.liftPick : undefined; };
+  // the floor that lift takes, in the building's own metres: its car, its door
+  // frame and the metre in front of its doors. Or null: none, or not picked yet.
+  // For whoever furnishes the ground floor: b.shaftRects and b.clearFloorPoint
+  // only know a lift that is already built, and it often goes up after them.
+  CBZ.cityLiftRect = function (b) { const p = CBZ.cityLiftPeek(b); return p && p.f && p.V ? cabFootprintRect(p.f, p.lat, p.V, slabInfo(b).wt) : null; };
   function rectCircleDist(rc, cx, cz) {
     const dx = cx < rc.x0 ? rc.x0 - cx : (cx > rc.x1 ? cx - rc.x1 : 0);
     const dz = cz < rc.z0 ? rc.z0 - cz : (cz > rc.z1 ? cz - rc.z1 : 0);
@@ -767,7 +772,10 @@
         // a real collider + LOS blocker here the third-person camera flew right
         // out the back of the rooftop elevator penthouse into open sky)
         const p = P(0, 0.08), sz = tn(IW + 0.16, 0.16);
-        const m = box(grp, p.x, RBASE + CAB_H / 2, p.z, sz.w, CAB_H, sz.d, CABWALL);
+        // (drawn 1.2 cm off the wall: behind it, in the wall's plane, stands the shaft's
+        // own dark liner, and through a glass wall every storey of the lift flickered)
+        const q = P(0, 0.086), qs = tn(IW + 0.16, 0.148);
+        const m = box(grp, q.x, RBASE + CAB_H / 2, q.z, qs.w, CAB_H, qs.d, CABWALL);
         solidAt(p, sz, RBASE, RBASE + CAB_H, m);
         addLos(b, m);
       }
@@ -785,7 +793,7 @@
         const p = P(0, CD + 0.02), sz = tn(IW + 0.18, CABDEP + 0.2);
         const ls = tn(Math.min(0.95, IW * 0.46), Math.min(0.95, CABDEP * 0.43));
         const cm = roof
-          ? box(grp, p.x, RBASE + CAB_H + 0.13, p.z, sz.w + 0.4, 0.14, sz.d + 0.4, 0x474f59)
+          ? box(grp, p.x, RBASE + CAB_H + 0.13, p.z, sz.w + (f.tx ? 0.36 : 0.4), 0.14, sz.d + (f.tx ? 0.4 : 0.36), 0x474f59)      // (2 cm inside the penthouse's flanks, whose plane it lay in)
           : box(grp, p.x, RBASE + CAB_H + 0.11, p.z, sz.w, 0.12, sz.d, STEEL);
         addLos(b, cm);
         const cw = roof ? sz.w + 0.4 : sz.w, cd = roof ? sz.d + 0.4 : sz.d;
@@ -2510,7 +2518,7 @@
         hutRuns.push([d0, d1, l0, l1, h0, y1]);
         addSolid(d0, d1, l0, l1, h0, y1, null);
         if (y0 >= roofY - 0.01) return null;
-        y1 = roofY;
+        y1 = roofY - 0.012;                 // (under the roof's own top, not level with it)
       }
       const r = P.rect2(d0, d1, l0, l1);
       const m = box(b.group, (r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2,
@@ -2535,8 +2543,10 @@
       // THE HUT'S FAR AND SIDE WALLS stand on the building's own walls
       // (outside the core, so they never crowd a landing)
       const ow = Math.min(0.2, b.wt != null ? b.wt : 0.4);
-      wall(D1, D1 + ow, L0 - side * 0.09, L1 + side * ow, roofY, wallTop);
-      wall(D0 - 0.09, D1 + ow, L1, L1 + side * ow, roofY, wallTop);
+      // (1.2 cm into the room: flush with the parapet's inner face they lay in its
+      // plane, two colours of masonry in one wall on the way out to the roof)
+      wall(D1 - 0.012, D1 + ow, L0 - side * 0.09, L1 + side * ow, roofY, wallTop);
+      wall(D0 - 0.09, D1 + ow, L1 - side * 0.012, L1 + side * ow, roofY, wallTop);
       // the roof door is ONE leaf: the floors' 1.8 m stair mouth is closed
       // down to a 1.0 m opening at the roof (its AI path runs down the middle)
       if (CORE_DOORHALF - ROOF_DOORHALF > 0.05) {
@@ -2642,7 +2652,7 @@
         const l = L0 + side * (0.1 + (i + 0.5) * (laneW - 0.2) / nB);
         dbox(COREC.rail, dA0, l, yT + 0.55, 0.025, 0.025, 0.86);
       }
-      for (const l of [L0 + side * 0.05, latMid - side * 0.05]) dbox(COREC.rail, dA0, l, yT + 0.55, 0.08, 0.08, 1.1);
+      for (const l of [L0 + side * 0.04, latMid - side * 0.05]) dbox(COREC.rail, dA0, l, yT + 0.55, 0.08, 0.08, 1.1);      // (the wall's post stands 1 cm inside its face)
     }
     // merge the deco: one mesh per colour
     {

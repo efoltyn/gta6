@@ -251,9 +251,12 @@
   const afr = new Int32Array(CAP);                                     // friends: who came together
   const atmp = new Float32Array(CAP);                                  // temper 0..1
   const atrait = new Uint8Array(CAP);
+  const acu = new Float32Array(CAP), acb = new Float32Array(CAP).fill(-1);      // in a fight of two crowds: how far along the front he is, how far behind it (-1: not in it)
   const agone = new Uint8Array(CAP);                                  // he has had enough and is on his way home (scare)
   const TR_BRAVE = 1, TR_MOVER = 2, TR_EDGE = 4, TR_FILM = 8;
-  const ROLE = { plain: 0, leader: 1, flag: 2, sign: 3, fist: 4, thrower: 5, climber: 6, fighter: 7, officer: 8 };
+  const ROLE = { plain: 0, leader: 1, flag: 2, sign: 3, fist: 4, thrower: 5, climber: 6, fighter: 7, officer: 8, torch: 9 };
+  // a thing in his hand that he drops, never puts away
+  const holds = function (r) { return r === ROLE.sign || r === ROLE.flag || r === ROLE.torch; };
   // wait: startled, about to run (a shot heard, the run reaching them);
   // cover: down low where they are (the brave at the first shots); ring:
   // round a fight, watching / filming / shouting; leave: walking off the fringe
@@ -266,7 +269,7 @@
     const i = m.G.add(x, floorAt(x, z), z, face || 0, -1, "idle", 0, 0, { aff: a || 0 });
     if (i < 0) return -1;
     agentsN++;
-    aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0;
+    aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1;
     return i;
   }
   // the mob lets go of a person: the living go home (the row is freed), the
@@ -309,9 +312,11 @@
     if (m) {
       m._culled = true;
       if (life !== ST.DEAD) m.hurt = (m.hurt | 0) + 1;
-      else { m.dead = (m.dead | 0) + 1; if (!wasCop && o && (o.byPlayer || o.by === "police" || o.by === "army" || states(o.by))) m.slain = (m.slain | 0) + 1; }
+      else { m.dead = (m.dead | 0) + 1; if (!wasCop && o && (o.byPlayer || o.by === "police" || o.by === "army" || states(o.by))) { m.slain = (m.slain | 0) + 1; m.slainBy = tellBy(o.byPlayer ? "the President" : o.by, cause, null); } }
     }
   }
+  // who it was, in words, for whoever asks afterwards (the summary, a page script)
+  function tellBy(by, cause, ped) { return (typeof by === "string" ? by : (by && (by.name || "?")) + " (" + ((by && (by._protRole || by.job || by.kind)) || "?") + ")") + ", " + (cause || "?") + (ped ? ", " + (ped.name || "somebody") + (ped.armed || ped.weapon ? " had a " + (ped.weapon || "gun") : " had nothing in his hands") : ""); }
   // is this somebody the state sent (a guard, an officer, a soldier), or the President himself?
   function states(p) { return !!(p && typeof p === "object" && !p._mob && (p.isPlayer || p.kind === "cop" || p._protUnit || p._protRole || p.organization === "state" || p.organization === "military")); }
   function cull(m) {
@@ -352,6 +357,8 @@
     // the group's colour is worn, never dyed into the hair: a cap-share roll
     // that missed the shirt puts the colour on the shirt instead
     if (ashirt[i] !== col && h01(k, mob.seed, 17) < (grp.cap != null ? grp.cap : 0.4) * 0.5) ashirt[i] = col;
+    // those of the others who came for a fight wear black, and it is seen from a long way off
+    if (!mob.support && (arole[i] === ROLE.thrower || arole[i] === ROLE.fighter || arole[i] === ROLE.climber)) { ashirt[i] = 0x15161a; apants[i] = 0x1b1c21; }
     abody[i] = h01(k, mob.seed, 33) < 0.38 ? 1 : 0;
     ashoes[i] = h01(k, mob.seed, 18) < 0.3 ? 0xd8d8d8 : 0x2b2b2b;
     asleeve[i] = h01(k, mob.seed, 19) < 0.4 ? askin[i] : ashirt[i];
@@ -456,6 +463,7 @@
       coarse: false, centroid: { x: spec.at.x, z: spec.at.z }, gone: false, events: [], width: spec.width || 16,
       support: spec.side !== "opposition",
       total: size, first: 0, born: 0, arrS: 0, arrT: 0, arrAcc: 0, inletN: 0, rad: 1, knotR: 1, kc: { x: 0, z: 0 },
+      clash: null, foeN: 0, foeL: [], heart: 1, men0: 0,
       top: null, rise: 0.002, jolt: 0, hotT: 0, mood: 0, press: 0, bar: null, give: 0, coolT: 0, push: 0, holdF: 0,
     };
     if (spec.arrive && spec.arrive.secs > 0) { m.arrS = +spec.arrive.secs; m.first = Math.min(size, Math.max(4, spec.arrive.first | 0 || 40)); m.size = m.first; }
@@ -483,7 +491,7 @@
     // the people who came, as many as the budget simulates: a new crowd may
     // take simulated bodies from crowds farther from the player (their souls,
     // the number the news counts, do not change)
-    m.cap = Math.min(size, Math.floor(BUD.agents * 0.9));
+    m.cap = Math.min(size, Math.floor(BUD.agents * 0.9 * shareOf(m)));
     m.nLead = Math.max(2, Math.min(12, Math.round(m.cap * 0.004)));
     if (!m.arrS) {
       if (room() < m.cap && ST.make) ST.make(m.cap, m.G);
@@ -496,6 +504,25 @@
     if (spec.route) march(m.id, spec.route, !!spec.marchNow);
     note(m, "form");
     return m.id;
+  }
+  /* TWO CROWDS IN ONE STREET SHARE WHAT IS DRAWN by how many of them there are: a
+     second crowd used to take every body from the first (3000 against 3000 stood
+     there as 240 against 2160). */
+  function rivalsOf(m, r) { return MOBS.filter(function (o) { return o && o !== m && !o.gone && o.support !== m.support && o.stage !== "disperse" && Math.hypot(o.at.x - m.at.x, o.at.z - m.at.z) < (r || 260); }); }
+  function shareOf(m) { let t = m.total; const L = rivalsOf(m); for (let i = 0; i < L.length; i++) t += L[i].total; return L.length ? clamp(m.total / t, 0.12, 0.88) : 1; }
+  /* WHERE A SECOND CROWD STANDS: down the street from the first, on either hand
+     (`along`: the way the street runs), near enough to see their faces and far
+     enough not to be among them, where there is room for so many. */
+  function beside(id, size, along) {
+    const m = mobById(id); if (!m || !along) return null;
+    const share = size / Math.max(1, size + m.total), sa = Math.sqrt(m.aspect), ra = PER * Math.sqrt(Math.min(m.total, BUD.agents * 0.9 * (1 - share))) * sa, rb = PER * Math.sqrt(Math.min(size, BUD.agents * 0.9 * share));
+    let best = null;
+    for (const s of [1, -1]) {
+      const d = ra + 24, x = m.at.x + m.kc.x + along.x * s * d, z = m.at.z + m.kc.z + along.z * s * d; let free = 0;
+      for (let k = 0; k < 40; k++) { const a = h01(k, 1, 97) * 6.283, r = Math.sqrt(h01(k, 2, 97)) * rb, px = x + along.x * s * rb * 0.6 + Math.cos(a) * r, pz = z + along.z * s * rb * 0.6 + Math.sin(a) * r, q = CBZ.perimeter ? CBZ.perimeter.clampOut(px, pz, _KO) : null; if (!(q && q.moved) && !blockedAt(px, pz)) free++; }
+      if (!best || free > best.free) best = { x: x, z: z, face: Math.atan2(-along.x * s, -along.z * s), free: free, side: s };
+    }
+    return best;
   }
   /* THE k-TH PERSON OF A CROWD, and the place that is his. A packed half-disc
      (~1.8 people to the square metre, `aspect` times wider than deep) whose
@@ -668,16 +695,27 @@
                  place anybody gets in by once it is lost                    */
   function barOf(b) { return { men: b.men || null, guards: b.guards || null, width: +b.width || 24, depth: +b.depth || 6, iron: b.iron != null ? +b.iron : 3, gap: b.gap || null }; }
   const MAN = 2.2;               // what one man in a line holds, against 1 for a person pushing with all he has at the front
-  const GROUND = 0.16;           // m/s of ground at twice the push the line can hold
+  const GROUND = 0.08;           // m/s of ground at twice the push the line can hold (nine men and nobody coming: about a minute)
   function pushOf(m) {
     const abreast = Math.min(m.bar.width / 0.6, m.frontContacts / 5);
     const depth = 1 + 0.25 * Math.log2(1 + m.size / Math.max(1, abreast));      // the rows behind lean on the rows in front
     return abreast * depth * clamp((m.anger - 0.45) / 0.5, 0, 1) * 0.5;
   }
+  // the officers of a line who are standing in it (one still running up the road holds nothing)
+  function thereOf(L) {
+    let n = 0;
+    for (let k = 0; k < L.officers.length; k++) {
+      const i = L.officers[k];
+      if (amob[i] < 0) continue;
+      const dx = ax[i] - (L.cx + L.tx * aox[i] - L.nx * aoz[i]), dz = az[i] - (L.cz + L.tz * aox[i] - L.nz * aoz[i]);
+      if (dx * dx + dz * dz < 9) n++;
+    }
+    return n;
+  }
   function holdOf(m) {
     const B = m.bar, L = m.line && !m.line.broken ? m.line : null;
     let men = B.men ? B.men() : 0;
-    if (L) men += L.officers.length * (L.shields ? 1.6 : 1) * (L.kind === "army" ? 1.5 : L.kind === "guard" ? 1.25 : 1);
+    if (L) men += thereOf(L) * (L.shields ? 1.6 : 1) * (L.kind === "army" ? 1.5 : L.kind === "guard" ? 1.25 : 1);
     return (men + B.iron) * MAN;
   }
   function tickBar(m, dt) {
@@ -756,6 +794,10 @@
       case "march": return { h: many(m) + " march" + (m.place ? " on " + m.place : ""), holler: [{ kind: "citizen", text: "The whole street is moving. " + (m.slogans[0] ? m.slogans[0].charAt(0) + m.slogans[0].slice(1).toLowerCase() + "." : "") }] };
       case "confront": return { h: who + " face a police line" + at_(m), breaking: m.size >= 200 };
       case "gas": return m._gasSaid ? null : (m._gasSaid = true, { h: "Police fire tear gas" + at_(m), holler: [{ kind: "citizen", text: "Gas. Can't breathe. Get back." }] });
+      case "facing": return { h: "Two crowds face each other" + at_(m), breaking: false };
+      case "clash": return { h: "Protesters and the President's supporters go for each other" + at_(m), breaking: true, holler: [{ kind: "citizen", text: "They're just hitting each other. Everybody. Everywhere." }] };
+      case "apart": return { h: "Police get between the two crowds" + at_(m) };
+      case "routed": return { h: (m.support ? "The President's supporters are" : "The protesters are") + " driven off the street" + at_(m) + (extra && extra.down > 12 ? ". Dozens hurt" : ""), breaking: true };
       case "breach": return { h: who + " break through police lines" + at_(m), breaking: true, holler: [{ kind: "press", text: "Police lines have broken" + at_(m) + "." }, { kind: "citizen", text: "They're through. They're actually through." }] };
       case "door": return { h: who + " force their way into " + (m.place || "the building"), breaking: true, holler: [{ kind: "citizen", text: "They're inside. Somebody do something." }] };
       case "disperse": return extra && extra.flee && !m.fleeFrom ? { h: "The crowd is cleared" + at_(m) } : null;
@@ -949,12 +991,20 @@
       m.head.x += ux * stepv; m.head.z += uz * stepv;
     }
   }
+  const BROKEN = [];
+  function mendDoors() { for (let i = 0; i < BROKEN.length; i++) { BROKEN[i].stay = false; BROKEN[i].hold = 1; } BROKEN.length = 0; }
   function forceDoor(m, at) {
     // the shell doors near the breach point give
     if (CBZ.cityDoorsGet) {
       try {
         const D = CBZ.cityDoorsGet() || [];
-        for (let k = 0; k < D.length; k++) { const dr = D[k]; if (dr && isFinite(dr.wx) && Math.hypot(dr.wx - at.x, dr.wz - at.z) < 9) { dr.open = true; dr.hold = 600; } }
+        for (let k = 0; k < D.length; k++) { const dr = D[k]; if (dr && isFinite(dr.wx) && Math.hypot(dr.wx - at.x, dr.wz - at.z) < 9) {
+          // BROKEN DOWN, SO IT STAYS OPEN. A hold of ten minutes was only until the next body
+          // came through (city/buildings.js gives every passage 1.8 s): the door shut itself
+          // again behind the first of them, and two men who had the President by the arms
+          // stood in front of it. It is mended when somebody asks (mendDoors).
+          dr.open = true; dr.hold = 600; if (!dr.stay) { dr.stay = true; BROKEN.push(dr); }
+        } }
       } catch (e) {}
     }
     const U = CBZ.cityUnitDoors;
@@ -966,6 +1016,15 @@
   /* THE BREACH IS A PLACE. The wall is still a wall: whoever is outside it goes
      to the opening the men were standing in, lines up, squeezes through it,
      and only then runs for where the crowd is going. */
+  // and out again the way they came: nobody goes home through the wall
+  function outOfGap(m, i, v) {
+    const G = m.bar.gap, ox = G.out.x, oz = G.out.z, dx = ax[i] - G.x, dz = az[i] - G.z, out = dx * ox + dz * oz;
+    if (out > 1.2) return v;
+    const lat = dx * oz - dz * ox, to = (h01(i, 5, 7) - 0.5) * 2 * Math.max(0.5, G.half - 0.7);
+    const d = Math.abs(lat) > G.half - 0.4 && out > -9 ? -2.6 : 4;
+    atx[i] = G.x + ox * d + oz * to; atz[i] = G.z + oz * d - ox * to;
+    return Math.max(v, m.flee ? SPD.flee : SPD.walk * 1.5);
+  }
   function throughGap(m, i, v) {
     const G = m.bar.gap, ox = G.out.x, oz = G.out.z, dx = ax[i] - G.x, dz = az[i] - G.z, out = dx * ox + dz * oz;
     if (out < -0.8) return v;
@@ -974,11 +1033,191 @@
     atx[i] = G.x + ox * d + oz * to; atz[i] = G.z + oz * d - ox * to;
     return Math.max(v, SPD.walk * 1.7);
   }
+  /* THE GROUND THEY HAVE WON, between the opening in the wall and the house: they
+     run to the doors (near them, not into them: only the ones with a whole body
+     go in, by the door, city/president_storm.js), a few deep, and stand on
+     ground that is free. yard(id, {x0, x1, z0, z1, doors: [{x, z, ox, oz}]}): one
+     look at what stands there, a cell a metre, kept as long as they do. */
+  function yardOf(o) {
+    const nx = Math.ceil(o.x1 - o.x0), nz = Math.ceil(o.z1 - o.z0); if (!(nx > 0 && nz > 0 && nx * nz < 90000)) return null;
+    const occ = new Uint8Array(nx * nz), C = CBZ.colliders || [];
+    for (let i = 0; i < C.length; i++) {
+      const c = C[i];
+      if (!c || c.maxX < o.x0 || c.minX > o.x1 || c.maxZ < o.z0 || c.minZ > o.z1 || (c.y1 != null && c.y1 < 0.45) || (c.y0 != null && c.y0 > 1.6)) continue;
+      const a0 = Math.max(0, Math.floor(c.minX - o.x0)), a1 = Math.min(nx - 1, Math.floor(c.maxX - o.x0)), b0 = Math.max(0, Math.floor(c.minZ - o.z0)), b1 = Math.min(nz - 1, Math.floor(c.maxZ - o.z0));
+      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) occ[b * nx + a] = 1;
+    }
+    return { x0: o.x0, z0: o.z0, nx: nx, nz: nz, occ: occ, doors: o.doors || [] };
+  }
+  function yardHit(Y, x, z) { const a = Math.floor(x - Y.x0), b = Math.floor(z - Y.z0); return a >= 0 && b >= 0 && a < Y.nx && b < Y.nz && Y.occ[b * Y.nx + a] === 1; }
+  function yardSpot(m, i) {
+    const Y = m.yard, n = Math.max(1, m.agents.length), D = Y.doors[Y.doors.length > 1 && h01(i, 3, 7) < (Y.doors[1].w != null ? Y.doors[1].w : 0.4) ? 1 : 0], R = 7 + Math.sqrt(n) * 0.62;
+    for (let t = 0; t < 4; t++) {
+      const a = (h01(i, 4 + t, 7) - 0.5) * 2.5, r = 3.4 + Math.sqrt(h01(i, 9 + t, 7)) * R, c = Math.cos(a), s = Math.sin(a);
+      atx[i] = D.x + (D.ox * c - D.oz * s) * r; atz[i] = D.z + (D.oz * c + D.ox * s) * r;
+      if (!yardHit(Y, atx[i], atz[i])) break;
+    }
+    const wx = atx[i] - ax[i], wz = atz[i] - az[i];
+    return wx * wx + wz * wz > 36 ? 2.6 + h01(i, 5, 7) * 1.5 : SPD.walk;
+  }
+  /* TWO CROWDS THAT WANT THE OPPOSITE (owner, 2026-12-22: "rival crowds can
+     massively fight"). They see each other down the street and turn to it, shout
+     across, things fly; each one's anger feeds on the other's. When one of them has
+     had enough of it they go for each other: the front ranks run in, and where the
+     two meet there is a front, a line that lies where the two are equally strong
+     and moves when they are not. Along it people hit each other, near you with
+     whole bodies (the street's own fists, city/peds.js), further off as the crowd
+     is drawn. Every so often somebody goes down. A crowd that is losing (too many
+     of its own on the ground, too many of the others, pushed back) loses its nerve
+     and runs, and the other one has the street.
+       a, b   the two; n: from a to b; x, z: the middle of the front             */
+  const CLASH = [];
+  const FACE_GAP = 40, WARM = 14, HITS = 0.011;       // m between them; s of shouting first; people down a second for each one hitting
+  function foeOf(m) { const c = m.clash; return c ? (c.a === m ? c.b : c.a) : null; }
+  function freeToFight(m) { return m && !m.gone && !m.breached && m.stage !== "disperse" && m.stage !== "breach" && m.stage !== "inside" && !m.coarse && m.agents.length > 20; }
+  function gapOf(a, b) { return Math.hypot(a.centroid.x - b.centroid.x, a.centroid.z - b.centroid.z) - a.knotR - b.knotR; }
+  let clashScan = 0;
+  function tickClashes(dt) {
+    if ((clashScan -= dt) <= 0) {
+      clashScan = 1;
+      for (let i = 0; i < MOBS.length; i++) for (let j = i + 1; j < MOBS.length; j++) {
+        const a = MOBS[i], b = MOBS[j];
+        if (!freeToFight(a) || !freeToFight(b) || a.support === b.support || a.clash || b.clash || gapOf(a, b) > FACE_GAP) continue;
+        const c = { a: a, b: b, t: 0, on: false, x: 0, z: 0, nx: 0, nz: 1, half: 8, lossA: 0, lossB: 0, thrA: 1, thrB: 2, down: 0 };
+        a.clash = b.clash = c; CLASH.push(c); front(c);
+        for (const m of [a, b]) { m.foeN = 0; m.heart = 0.35 + 0.65 * m.anger; m.men0 = m.agents.length; }
+        note(a, "facing", { foe: b.id });
+      }
+    }
+    for (let k = CLASH.length - 1; k >= 0; k--) {
+      const c = CLASH[k], a = c.a, b = c.b;
+      if (!freeToFight(a) || !freeToFight(b) || (!c.on && gapOf(a, b) > FACE_GAP + 25)) { endClash(c, null); CLASH.splice(k, 1); continue; }
+      c.t += dt;
+      if (keptApart(c)) {
+        // officers stand between them: nobody goes through a shield to hit somebody he can shout at
+        if (c.on) { c.on = false; note(a.support ? b : a, "apart", { foe: (a.support ? a : b).id }); for (const m of [a, b]) for (let i = 0; i < m.agents.length; i++) if (aact[m.agents[i]] === ACT.fight) aact[m.agents[i]] = 0; }
+        c.t = Math.min(c.t, WARM * 0.4); for (const m of [a, b]) { m.heart = Math.max(m.heart, 0.5); if (m.top != null) m.jolt = Math.max(-0.2, m.jolt - 0.004 * dt); else m.anger = Math.max(0.35, m.anger - 0.003 * dt); }
+        continue;
+      }
+      for (const m of [a, b]) { if (m.anger < 0.86) { if (m.top != null) m.jolt = Math.min(0.4, m.jolt + 0.006 * dt); else m.anger = Math.min(0.86, m.anger + 0.004 * dt); } }
+      if (!c.on) {
+        c.thrA -= dt; c.thrB -= dt;
+        if (c.thrA <= 0) { c.thrA = 1.6 + h01(stepN, 1, 3) * 3; throwAcross(a, b); } if (c.thrB <= 0) { c.thrB = 1.6 + h01(stepN, 2, 3) * 3; throwAcross(b, a); }
+        if (c.t > WARM && (a.mood >= 2 || b.mood >= 2) && !(a.scareT > 0) && !(b.scareT > 0)) {
+          c.on = true; c.t = 0; front(c); note(a.support ? b : a, "clash", { foe: (a.support ? a : b).id });
+          if (CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(c.x, c.z, 1.2); } catch (e) {} }
+        }
+        continue;
+      }
+      if ((c.rankT -= dt) <= 0) { c.rankT = 5; ranks(a, c); ranks(b, c); }
+      // who is stronger along the front now: the people in it and how much they mean it, and how many stand behind them
+      c.na = a.foeN; c.nb = b.foeN;
+      const pa = a.foeN * (0.6 + 0.5 * a.anger) * (1 + Math.min(0.8, a.agents.length / Math.max(60, b.agents.length) * 0.25)), pb = b.foeN * (0.6 + 0.5 * b.anger) * (1 + Math.min(0.8, b.agents.length / Math.max(60, a.agents.length) * 0.25)), sum = pa + pb;
+      if (sum > 4) { const v = clamp((pa - pb) / sum, -1, 1); c.x += c.nx * v * 0.7 * dt; c.z += c.nz * v * 0.7 * dt; c.v = v; }
+      c.lossA += b.foeN * HITS * (0.6 + 0.6 * b.anger) * dt; c.lossB += a.foeN * HITS * (0.6 + 0.6 * a.anger) * dt;
+      while (c.lossA >= 1) { c.lossA--; felled(a, c); } while (c.lossB >= 1) { c.lossB--; felled(b, c); }
+      // pushed back, and looking at a street full of the others with nobody behind you
+      const odds = b.total / Math.max(1, a.total);
+      a.heart -= dt * (0.0012 + 0.012 * Math.max(0, -(c.v || 0) - 0.12) + 0.003 * clamp(odds - 1.6, 0, 3)); b.heart -= dt * (0.0012 + 0.012 * Math.max(0, (c.v || 0) - 0.12) + 0.003 * clamp(1 / odds - 1.6, 0, 3));
+      if (c.t > 6) { const lost = a.heart < 0.15 ? a : b.heart < 0.15 ? b : c.t > 150 ? (a.heart < b.heart ? a : b) : null; if (lost) { endClash(c, lost); CLASH.splice(k, 1); continue; } }
+      rigFights(c);
+    }
+    for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) { MOBS[i].foeN = 0; MOBS[i].foeL.length = 0; }        // (counted again by this step's bodies)
+  }
+  function front(c) {
+    const a = c.a, b = c.b, dx = b.centroid.x - a.centroid.x, dz = b.centroid.z - a.centroid.z, d = Math.hypot(dx, dz) || 1;
+    c.nx = dx / d; c.nz = dz / d; const s = clamp((d + a.knotR - b.knotR) / 2, 1, d - 1); c.x = a.centroid.x + c.nx * s; c.z = a.centroid.z + c.nz * s;
+    let wide = 60;
+    for (const m of [a, b]) { const s1 = m === a ? 1 : -1, nx = c.nx * s1, nz = c.nz * s1; let w = 3; for (let k = 0; k < m.agents.length; k += 2) { const i = m.agents[k]; if (aside[i] === 0) w = Math.max(w, Math.abs((arx[i] - m.kc.x) * nz - (arz[i] - m.kc.z) * nx)); } wide = Math.min(wide, w); }
+    c.half = clamp(wide * 1.05, 5, 34);
+    c.rankT = 0;
+  }
+  /* WHO STANDS WHERE IN IT. A crowd is round and a front is straight: whoever is
+     nearest the others goes into the first rank until it is full, then the second
+     one, each on the side he comes from. Told again every few seconds, so the man
+     behind steps into the place of the one who went down. */
+  const RANK = 0.78, _rk = [];
+  function ranks(m, c) {
+    const s = c.a === m ? 1 : -1, nx = c.nx * s, nz = c.nz * s, per = Math.max(4, Math.floor(c.half * 2 / RANK)), L = _rk; L.length = 0;
+    let lead = -1e9;
+    for (let k = 0; k < m.agents.length; k++) { const i = m.agents[k]; if (aside[i] !== 0) continue; acb[i] = -1; if (agone[i] || aact[i] === ACT.flee || aact[i] === ACT.leave) continue; const v = c.on && c.t > 3 ? (ax[i] - c.x) * nx + (az[i] - c.z) * nz : (arx[i] - m.kc.x) * nx + (arz[i] - m.kc.z) * nz; acu[i] = v; if (v > lead) lead = v; L.push(i); }
+    // (of a crowd that has a gate to stand at, only the near side has come for them)
+    const all = L.length, foe = m === c.a ? c.b : c.a; L.sort(function (p, q) { return acu[q] - acu[p]; });
+    const n = m.bar ? Math.min(all, Math.max(per * 4, Math.min(all * 0.5, foe.agents.length * 1.6))) : all;
+    for (let r = 0; r * per < n; r++) {
+      const row = L.slice(r * per, Math.min(n, (r + 1) * per)); row.sort(function (p, q) { return (ax[p] * nz - az[p] * nx) - (ax[q] * nz - az[q] * nx); });
+      for (let k = 0; k < row.length; k++) { acu[row[k]] = (k - (row.length - 1) / 2) * RANK + (h01(row[k], 3, 98) - 0.5) * 0.3; acb[row[k]] = r * 0.82 + h01(row[k], 4, 98) * 0.25; }
+    }
+  }
+  // six men with shields, standing within reach of the middle
+  function keptApart(c) {
+    for (let k = 0; k < LINES.length; k++) { const L = LINES[k]; if (!L.apart || L.broken || (L.mob !== c.a.id && L.mob !== c.b.id)) continue; if (Math.hypot(L.cx - c.x, L.cz - c.z) > c.half + 18) continue; const n = L.officers.filter(function (i) { return amob[i] >= 0 && Math.hypot(ax[i] - (L.cx + L.tx * aox[i] - L.nx * aoz[i]), az[i] - (L.cz + L.tz * aox[i] - L.nz * aoz[i])) < 2.5; }).length; if (n >= 6) return true; }
+    return false;
+  }
+  /* between(id, {n, spawnAt}): officers go in between this crowd and the other
+     one, along the front if they are at it already, half way if not. */
+  function between(id, o) {
+    const m = mobById(id), c = m && m.clash; if (!c) return null;
+    const own = c.a.line && !c.a.line.broken ? (c.b.line && !c.b.line.broken ? null : c.b) : c.a; if (!own) return null;
+    if (!c.on) front(c);
+    const s = own === c.a ? -1 : 1, lid = line(own.id, { at: { x: c.x, z: c.z }, face: Math.atan2(c.nx * s, c.nz * s), width: Math.min(30, c.half * 1.7), n: (o && o.n) || 14, kind: "police", shields: true, gas: 0, spawnAt: o && o.spawnAt, retreat: o && o.spawnAt });
+    const L = lid ? lineById(lid) : null; if (L) L.apart = true; return lid;
+  }
+  function clashSpot(m, i) {
+    const c = m.clash, s = c.a === m ? 1 : -1, nx = c.nx * s, nz = c.nz * s, back = acb[i]; if (back < 0) return null;
+    const surge = back < 2.6 ? Math.sin(m.t * 1.9 + acu[i] * 0.7) * 0.35 : 0, d = 0.45 + back - surge;
+    atx[i] = c.x - nx * d + nz * acu[i]; atz[i] = c.z - nz * d - nx * acu[i];
+    const ex = atx[i] - ax[i], ez = atz[i] - az[i];
+    return ex * ex + ez * ez > 9 ? (back < 8 ? 3.8 : 2.2) : SPD.walk * 1.2;
+  }
+  // at the front: his fists are up, and he faces whoever is there
+  function inClash(m, i) {
+    const c = m.clash, s = c.a === m ? 1 : -1, d = ((c.x - ax[i]) * c.nx + (c.z - az[i]) * c.nz) * s;
+    if (d > 1.9 || d < -2.6 || Math.abs((ax[i] - c.x) * c.nz - (az[i] - c.z) * c.nx) > c.half + 3) return;
+    m.foeN++; if (m.foeL.length < 80) m.foeL.push(i);
+    if (aact[i] === 0 || aact[i] === ACT.push) { if (h01(i, stepN, 91) < 0.12) { aact[i] = ACT.fight; atim[i] = 0.9 + h01(i, stepN, 92) * 0.8; } }
+    ahd[i] = Math.atan2(c.nx * s, c.nz * s);
+  }
+  function felled(m, c) {
+    m.heart -= 0.9 / Math.max(30, Math.min(m.men0, 420)); c.down++; m.felled = (m.felled | 0) + 1;
+    if (!m.foeL.length) return;
+    const i = m.foeL[(h01(stepN, c.down, 93) * m.foeL.length) | 0]; if (amob[i] !== m.slot || aact[i] === ACT.flee) return;
+    if (arig[i] >= 0) return;                                  // (a whole body falls when somebody hits it down)
+    const s = c.a === m ? 1 : -1; ST.hurt(i, "violence", { fromX: ax[i] + c.nx * s, fromZ: az[i] + c.nz * s, by: "crowd" });
+  }
+  // near you they are people: each looks for one of the others within reach and goes for him
+  function rigFights(c) {
+    if (stepN % 5) return;
+    for (let k = 0; k < RIGS.length; k++) {
+      const R = RIGS[k], p = R && R.ped; if (!p || R.cop || p.dead || p.ko > 0) continue;
+      const m = MOBS[amob[R.i]]; if (!m || m.clash !== c) continue;
+      if (p.rage && (p.rage.dead || p.rage.ko > 0 || !p._clash || Math.hypot(p.rage.pos.x - p.pos.x, p.rage.pos.z - p.pos.z) > 7)) { if (p._clash) { p.rage = null; p._clash = false; if (p.state === "fight") p.state = "walk"; } }
+      if (p.rage) continue;
+      let best = null, bd = 4.5;
+      for (let j = 0; j < RIGS.length; j++) { const Q = RIGS[j], q = Q && Q.ped; if (!q || Q.cop || q.dead || q.ko > 0) continue; const o = MOBS[amob[Q.i]]; if (!o || o === m || o.clash !== c) continue; const d = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) + (q.rage && q.rage !== p ? 1.2 : 0); if (d < bd) { bd = d; best = q; } }
+      if (best) { if (p._pubProp || p._mobShield) dropHeldProp(p, null); p.rage = best; p.state = "fight"; p._clash = true; if (p.target && p.target.set) p.target.set(best.pos.x, 0, best.pos.z); }
+    }
+  }
+  function throwAcross(m, o) {
+    const c = m.clash, s = c.a === m ? 1 : -1; let i = -1, bd = 1e9;
+    for (let t = 0; t < 14; t++) { const j = m.agents[(h01(stepN, t, 94) * m.agents.length) | 0]; if (j == null || aside[j] !== 0 || aact[j] !== 0) continue; const d = (c.x - ax[j]) * c.nx * s + (c.z - az[j]) * c.nz * s; if (d < bd) { bd = d; i = j; } }
+    const q = o.agents[(h01(stepN, 5, 95) * o.agents.length) | 0]; if (i < 0 || q == null || Math.hypot(ax[q] - ax[i], az[q] - az[i]) > 34) return;
+    aact[i] = ACT.throw; atim[i] = 0.6; lob(ax[i], ay[i] + 1.9, az[i], ax[q], az[q], h01(stepN, 6, 95) < 0.6 ? "bottle" : "rock", 1.2);
+  }
+  // lost: the crowd that runs (null: something else ended it)
+  function endClash(c, lost) {
+    for (const m of [c.a, c.b]) { m.clash = null; if (m.foeL) m.foeL.length = 0; for (let k = 0; k < RIGS.length; k++) { const R = RIGS[k], p = R && R.ped; if (p && p._clash && amob[R.i] === m.slot) { p._clash = false; p.rage = null; if (p.state === "fight") p.state = "walk"; } } }
+    if (!lost) return;
+    const won = lost === c.a ? c.b : c.a;
+    note(lost, "routed", { by: won.id, down: c.down }); won.jolt = clamp(won.jolt + 0.08, -0.6, 0.5); won.won = (won.won | 0) + 1;
+    for (let k = 0; k < won.agents.length; k++) { const i = won.agents[k]; if (aside[i] === 0 && aact[i] === 0 && h01(i, stepN, 96) < 0.5) { aact[i] = ACT.cheer; atim[i] = 2 + h01(i, k, 3) * 2; } }
+    disperse(lost.id, true, { x: c.x, z: c.z });
+  }
   // the goal, then the perimeter: a goal on secured ground becomes the nearest
   // point outside it, and a crowd going home walks AWAY from the fence
   function desired(m, i) {
     const v = goal(m, i);
-    if (aside[i] === 0 && m.breached && m.bar && m.bar.gap && m.stage !== "disperse") return throughGap(m, i, v);
+    if (aside[i] === 0 && m.breached && m.bar && m.bar.gap) return m.stage === "disperse" ? outOfGap(m, i, v) : throughGap(m, i, v);
     if (aside[i] === 0 && walled(m)) {
       const out = (m.stage === "disperse" || agone[i]) && CBZ.perimeter.outward ? CBZ.perimeter.outward(atx[i], atz[i]) : null;
       if (out) { atx[i] = ax[i] + out.x * 30; atz[i] = az[i] + out.z * 30; }
@@ -1016,6 +1255,7 @@
       atx[i] = m.fight.x + dx / d * r; atz[i] = m.fight.z + dz / d * r;
       return SPD.walk;
     }
+    if (m.clash && m.clash.on && aact[i] !== ACT.leave) { const v = clashSpot(m, i); if (v != null) return v; }
     if (m.stage === "rally" || (m.bar && m.stage === "confront") || (m.hold && m.stage !== "breach")) {
       // a knot behind the muster point, facing what they came for; angry, it
       // packs up against what is in front of it and leans, in waves
@@ -1029,6 +1269,7 @@
       const wx = atx[i] - ax[i], wz = atz[i] - az[i];
       return wx * wx + wz * wz > 225 ? 1.75 : SPD.walk;      // (still coming down the street: a walk with somewhere to be)
     }
+    if (m.yard && (m.stage === "breach" || m.stage === "inside")) return yardSpot(m, i);
     if (m.stage === "inside" && m.insideAt) {
       const a = h01(i, 3, 7) * 6.283, r = 2 + h01(i, 4, 7) * (m.insideAt.r || 10);
       atx[i] = m.insideAt.x + Math.cos(a) * r; atz[i] = m.insideAt.z + Math.sin(a) * r;
@@ -1083,6 +1324,7 @@
       stepAgents(m, dt);
     }
     // lines whose mob is gone go with it
+    tickClashes(dt);
     for (let k = LINES.length - 1; k >= 0; k--) if (!mobById(LINES[k].mob)) LINES.splice(k, 1);
     tickShots(dt);
     tickGas(dt);
@@ -1157,6 +1399,28 @@
     }
     if (CBZ.cityGunshot && ((stepN & 7) === 0)) { try { CBZ.cityGunshot(L.cx, L.cz, null, 90); } catch (e) {} }
   }
+  /* CLEARING A STREET. The line walks into the crowd as fast as what it holds
+     beats what they push with: calm people back away from shields and go home,
+     angry ones make it slow and ugly, and a furious avenue stops it dead (the
+     men are not marched through sixty thousand people by an order). The ground
+     in front of the racks comes back first. Nine metres of road taken, or no
+     fight left in them, and they break; twelve seconds without a step, and the
+     line stands where it is (L.stalled: the man who gave the order is told). */
+  function clearing(L, m, dt) {
+    if (m.stage === "disperse" || L.stalled) return;
+    if (thereOf(L) < L.officers.length * 0.6) return;                   // (they form up first)
+    const f = clamp(1 - pushOf(m) / Math.max(1, holdOf(m)), 0, 1) * (0.35 + 0.65 * (1 - m.anger));
+    const d = L.advance * f * dt;
+    if (m.give > 0) m.give = Math.max(0, m.give - d);
+    L.cx += L.nx * d; L.cz += L.nz * d; L.took = (L.took || 0) + d;
+    // whoever stood there stands further back now
+    const gap = lineSide(L, m.at.x, m.at.z);
+    if (gap < 1.4) { m.at.x += L.nx * (1.4 - gap); m.at.z += L.nz * (1.4 - gap); }
+    m.anger = clamp(m.anger - dt * 0.01 * f, 0, 1);
+    L.slowT = f < 0.12 ? (L.slowT || 0) + dt : 0;
+    if (L.slowT > 12) { L.stalled = true; L.advance = 0; note(m, "stalled"); return; }
+    if (L.took > 9 || (m.anger < 0.16 && L.took > 2)) { L.advance = 0; m.cleared = true; disperse(m.id, m.mood >= 1); }
+  }
   function tickLines(m, dt) {
     for (let k = 0; k < LINES.length; k++) {
       const L = LINES[k];
@@ -1166,7 +1430,8 @@
         // a broken line is off the field once it reaches its fallback
         continue;
       }
-      if (L.advance > 0) {
+      if (L.advance > 0 && m.bar) { clearing(L, m, dt); }
+      else if (L.advance > 0) {
         // a clearing line walks into the crowd, gas going in ahead of it
         L.cx += L.nx * L.advance * dt; L.cz += L.nz * L.advance * dt;
         m.anger = clamp(m.anger - dt * 0.012 * (L.kind === "army" ? 2 : 1), 0, 1);
@@ -1282,7 +1547,7 @@
       }
       // a sign or a flag is carried, never run with (the run drops it): the
       // holder steps briskly instead
-      if ((arole[i] === ROLE.sign || arole[i] === ROLE.flag) && aact[i] !== ACT.flee && vmax > RUN_AT - 0.2) vmax = RUN_AT - 0.2;
+      if (holds(arole[i]) && aact[i] !== ACT.flee && vmax > RUN_AT - 0.2) vmax = RUN_AT - 0.2;
       // the rig walks itself; its body IS this agent
       if (arig[i] >= 0) { rigFollow(i, m, vmax); continue; }
       const ox0 = ax[i], oz0 = az[i];
@@ -1346,6 +1611,7 @@
           }
         }
       }
+      if (m.clash && m.clash.on && aside[i] === 0) inClash(m, i);
       if (m.bar && aside[i] === 0 ? m.press > 0.5 : !L && aside[i] === 0 && m.stage === "confront") {
         const fx = Math.sin(m.face), fz = Math.cos(m.face);
         const sf = (nx - m.at.x) * fx + (nz - m.at.z) * fz - advOf(m);
@@ -1362,6 +1628,14 @@
         // nobody walks through the wall beside it
         const G = m.bar.gap, s0 = (ox0 - G.x) * G.out.x + (oz0 - G.z) * G.out.z, s1 = (nx - G.x) * G.out.x + (nz - G.z) * G.out.z;
         if ((s0 > 0) !== (s1 > 0) && Math.abs((nx - G.x) * G.out.z - (nz - G.z) * G.out.x) > G.half) { nx = ox0; nz = oz0; avx[i] = 0; avz[i] = 0; }
+        // nor through the house, the fountain, a hedge: along it
+        if (m.yard && yardHit(m.yard, nx, nz) && !yardHit(m.yard, ox0, oz0)) {
+          const side = h01(i, 6, 7) < 0.5 ? -1 : 1, st = Math.hypot(nx - ox0, nz - oz0);
+          if (!yardHit(m.yard, nx, oz0) && Math.abs(nx - ox0) > st * 0.3) nz = oz0;
+          else if (!yardHit(m.yard, ox0, nz) && Math.abs(nz - oz0) > st * 0.3) nx = ox0;
+          else if (Math.abs(avz[i]) > Math.abs(avx[i])) { nz = oz0; nx = ox0 + side * st; if (yardHit(m.yard, nx, nz)) nx = ox0; }
+          else { nx = ox0; nz = oz0 + side * st; if (yardHit(m.yard, nx, nz)) nz = oz0; }
+        }
       }
       ax[i] = nx; az[i] = nz;
       if (dodging && holdish) { const mx = nx - ox0, mz = nz - oz0; brx[i] += mx; brz[i] += mz; arx[i] += mx; arz[i] += mz; }
@@ -1374,7 +1648,8 @@
       else if (L && aside[i] === 0) ahd[i] = Math.atan2(-L.nx, -L.nz);
       aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : GAIT.walk) : 0);     // the baked stride: feet do not skate
       S.posT[i] = ST.clock();
-      if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L)) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
+      if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L || (m.bar && m.give > 0.15) || (m.clash && m.clash.on))) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
+      if (aact[i] === ACT.climb && !(aclimb[i] > 0)) aact[i] = 0;
       // (a cover-taker crouches on his own feet: the coverHead clip; only the
       // old seated stand-in sat 0.45 below its chair)
       if (!coarse || (stepN & 7) === 0 || aact[i] === ACT.cover) {
@@ -1391,7 +1666,7 @@
   }
   // which way a person in a standing crowd looks: at what they came for; a
   // leader on the bullhorn at the people he leads
-  function faceOf(i, m) { return arole[i] === ROLE.leader ? m.face + Math.PI : m.face; }
+  function faceOf(i, m) { const c = m.clash; if (c && !c.on) { const s = c.a === m ? 1 : -1; if ((ax[i] - m.centroid.x) * c.nx * s + (az[i] - m.centroid.z) * c.nz * s > -m.knotR * 0.35) return Math.atan2(c.nx * s, c.nz * s); } return arole[i] === ROLE.leader ? m.face + Math.PI : m.face; }
   // at the back or the sides of it (never the front: that is the barrier)
   function atEdge(i, m) {
     const fx = Math.sin(m.face), fz = Math.cos(m.face), sa = Math.sqrt(m.aspect);
@@ -1507,7 +1782,7 @@
       const tz = L ? (L.cz + L.tz * (h01(i, stepN, 2) - 0.5) * L.half * 1.6 - L.nz * 1.5) : (m.at.z + fz * 4 + (h01(i, stepN, 2) - 0.5) * 10);
       lob(ax[i], ay[i] + 1.9, az[i], tx, tz, "bottle", 0.9);
       if (!m.bar) m.anger = clamp(m.anger + 0.004, 0, 1);
-    } else if (r === ROLE.climber && m.anger > 0.45) {
+    } else if (r === ROLE.climber && m.anger > 0.45 && !(m.bar && m.give > 0.15)) {      // (the racks lie on the ground by then: there is nothing left to stand on)
       aact[i] = ACT.climb;
       aclimb[i] = Math.min(1.05, aclimb[i] + dt * 0.7);
     } else if (r === ROLE.fighter && acd[i] <= 0 && m.anger > 0.4) {
@@ -1616,6 +1891,7 @@
         try {
           if (arole[i] === ROLE.sign) props.sign(ped, m.slogans[asign[i] % m.slogans.length], m.support);
           else if (arole[i] === ROLE.flag) props.flag(ped, m.flag);
+          else if (arole[i] === ROLE.torch && props.torch) props.torch(ped);
           else if (arole[i] === ROLE.leader && props.bullhorn) props.bullhorn(ped);
         } catch (e) {}
       }
@@ -1683,7 +1959,7 @@
       m._culled = true;                       // taken out of the lists after the step loop
       ST.noteDead(i, null, {});
       const by = (ped._vt && ped._vt.by) || (ped.mem && ped.mem.pos ? ped.mem : null);
-      if (aside[i] === 0 && states(by)) m.slain = (m.slain | 0) + 1;
+      if (aside[i] === 0 && states(by)) { m.slain = (m.slain | 0) + 1; m.slainBy = tellBy(by, ped._vt && ped._vt.cause, ped); }
       if (amob[i] >= 0) { amob[i] = -1; agentsN--; m.dead = (m.dead | 0) + 1; }
       return;
     }
@@ -1701,6 +1977,7 @@
       if (qg.moved) { atx[i] = qg.x; atz[i] = qg.z; }
     }
     ax[i] = ped.pos.x; az[i] = ped.pos.z; ay[i] = ped.pos.y || 0;
+    if (m.clash && m.clash.on && aside[i] === 0) inClash(m, i);
     // TAKING COVER: down on his heels, hands over his head (poses.js
     // coverHead), what he held let go first; back up when the mob sends him.
     // Never keep coverHead crouch stuck on a rig whose brain is actively
@@ -1716,7 +1993,7 @@
     // peds.js + pedNav + contextSteer steer cleanly around walls and crowds.
     // If the mob itself told a calm rig to flee (ACT.flee), hand off once to
     // cityFleeFrom so it routes properly instead of grinding walls on moveOrder.
-    if (busy) { ped.moveOrder = null; return; }
+    if (busy) { if (!ped._stormer) ped.moveOrder = null; return; }        // (a man who has gone in is walked by city/president_storm.js)
     if (aact[i] === ACT.flee && aside[i] === 0) {
       ped.moveOrder = null;
       const fx = S.panicT[i] > 0 ? S.fleeX[i] : (m.fleeFrom ? m.fleeFrom.x : m.centroid.x);
@@ -2362,7 +2639,7 @@
     }
     // the person is plain now: the instanced copy never grows the sign back
     const i = ped._mobAgent;
-    if (i != null && i >= 0 && i < CAP && rigPed(i) === ped && (arole[i] === ROLE.sign || arole[i] === ROLE.flag)) arole[i] = ROLE.plain;
+    if (i != null && i >= 0 && i < CAP && rigPed(i) === ped && holds(arole[i])) arole[i] = ROLE.plain;
     else if (i != null && i >= 0 && i < CAP && rigPed(i) === ped && arole[i] === ROLE.leader) arole[i] = ROLE.fist;
     // pushed away from whatever put him down, a little
     let vx = 0, vz = 0;
@@ -2377,7 +2654,7 @@
   function dropAgentProp(i, fx, fz) {
     const r = arole[i];
     // a leader lets go of the bullhorn only if it was in his hand
-    if (r === ROLE.leader ? !ahorn[i] : (r !== ROLE.sign && r !== ROLE.flag && r !== ROLE.officer)) return false;
+    if (r === ROLE.leader ? !ahorn[i] : (!holds(r) && r !== ROLE.officer)) return false;
     const m = amob[i] >= 0 ? MOBS[amob[i]] : null;
     const x = ax[i], y = ay[i], z = az[i], h = ahd[i];
     if (r === ROLE.leader) { ahorn[i] = 0; arole[i] = ROLE.fist; }
@@ -2404,13 +2681,14 @@
           const g = gripOf("bullhorn", abody[i]);
           if (g && fake._pubProp) fake._pubProp.position.set(g.x, g.y, g.z);
         }
+        else if (r === ROLE.torch) props.torch(fake);
         else props.flag(fake, m ? m.flag : null);
       } catch (e) {}
       const ok = dropHeldProp(fake, fx != null ? { fromX: fx, fromZ: fz } : null);
       if (holder.parent) holder.parent.remove(holder);
       if (ok) return true;
     }
-    FALLEN.push({ k: r === ROLE.officer ? "shield" : r === ROLE.sign ? "sign" : r === ROLE.leader ? "horn" : "flag", x: x + vx * 0.4, y: y, z: z + vz * 0.4, h: h,
+    FALLEN.push({ k: r === ROLE.officer ? "shield" : r === ROLE.sign ? "sign" : r === ROLE.leader ? "horn" : r === ROLE.torch ? "torch" : "flag", x: x + vx * 0.4, y: y, z: z + vz * 0.4, h: h,
       text: m ? m.slogans[asign[i] % m.slogans.length] : "HEAR US", support: m ? m.support : false, flag: m ? m.flag : null, t: CLOCK });
     if (FALLEN.length > FALLEN_CAP) FALLEN.shift();
     DROPS.flat++;
@@ -2454,12 +2732,12 @@
       // bullhorn calls it, the crowd answers
       let said = 0;
       for (let k = 0; k < RIGS.length && !said; k++) {
-        const R = RIGS[k]; if (!R || R.cop || !R.ped || amob[R.i] !== m.slot || arole[R.i] !== ROLE.leader) continue;
+        const R = RIGS[k]; if (!R || R.cop || !R.ped || amob[R.i] !== m.slot || arole[R.i] !== ROLE.leader || R.ped._stormer) continue;      // (those who are in the house have other things to shout)
         say(R.ped, line_, m.support ? "#f3e2b8" : "#ffb4a8", 2.6); said++;
       }
       for (let k = 0; k < RIGS.length && said < 3; k++) {
         const R = RIGS[k]; if (!R || R.cop || !R.ped || amob[R.i] !== m.slot) continue;
-        if (aact[R.i] !== 0 && aact[R.i] !== ACT.push) continue;
+        if ((aact[R.i] !== 0 && aact[R.i] !== ACT.push) || R.ped._stormer) continue;
         if (said === 0 || rng() < 0.35) { say(R.ped, line_, m.support ? "#f3e2b8" : "#ffb4a8", 2.6); said++; }
         const props = PP(); if (props && props.hype) { try { props.hype(R.ped, 2.4); } catch (e) {} }
       }
@@ -2511,7 +2789,7 @@
     if (flee) {
       const B = CBZ.cityBrain, f = m.fleeFrom || m.centroid;
       for (let k = 0; k < RIGS.length; k++) {
-        const R = RIGS[k]; if (!R || R.cop || amob[R.i] !== m.slot) continue;
+        const R = RIGS[k]; if (!R || R.cop || amob[R.i] !== m.slot || (R.ped && R.ped._stormer)) continue;
         if (aact[R.i] === ACT.cover) continue;                     // down low first; the brain sends him after
         if (B && B.perform) { try { B.perform(R.ped, "flee", { x: f.x, z: f.z, armed: !!m.fleeFrom }); } catch (e) {} }
       }
@@ -2659,6 +2937,64 @@
     for (const k in set.flags) set.flags[k].count = 0;
     if (set.horn) set.horn.count = 0;
     if (set.phone) set.phone.count = 0;
+    if (set.torch) set.torch[0].count = set.torch[1].count = 0;
+  }
+  /* ---- TORCHES ------------------------------------------------------------
+     After dark an angry crowd lights them: from anger 0.55 on, more of them the
+     angrier it is, one in five at the top, always the same people. It is a thing in
+     the hand like a sign: he drops it when he runs or falls, and it burns on where
+     it lies. By day the flame is out. The nearest few are real light on the faces
+     round them, out of the street's own pool of eight (city/props.js), never one
+     more. */
+  const TORCH_SHARE = 0.2, TORCH_FROM = 0.55, TORCH_LIGHTS = DEVICE === "phone" ? 3 : 5;
+  const isDark = function () { return (CBZ.nightAmount || 0) > 0.45; };
+  let torchT = 0;
+  function tickTorches(dt) {
+    if ((torchT -= dt) > 0) return; torchT = 1.5;
+    if (!isDark()) return;
+    for (let mi = 0; mi < MOBS.length; mi++) {
+      const m = MOBS[mi]; if (!m || m.stage === "disperse" || !(m.anger > TORCH_FROM)) continue;
+      const share = TORCH_SHARE * Math.min(1, 0.25 + (m.anger - TORCH_FROM) / (0.95 - TORCH_FROM) * 0.75), A = m.agents;
+      for (let k = 0; k < A.length; k++) { const i = A[k]; if (amob[i] !== mi || aside[i] || aact[i] || (arole[i] !== ROLE.plain && arole[i] !== ROLE.fist) || (S.prot && S.prot[i]) || h01(i, 11, 53) >= share) continue;
+        const p = arig[i] >= 0 ? rigPed(i) : null, c = CBZ.camera && CBZ.camera.position, props = PP();
+        // (a whole body near the lens lights his too, when nobody stands right before him to see it come out of nowhere)
+        if (arig[i] >= 0) { if (!p || p.dead || p.rage || p.ko > 0 || p.state === "fight" || p._pubProp || p._mobShield || p._stormer || !props || !props.torch || (c && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 7)) continue; try { props.torch(p); } catch (e) { continue; } }
+        arole[i] = ROLE.torch;
+      }
+    }
+  }
+  function torchMesh(set) {
+    if (set.torch) return set.torch;
+    const props = PP(), T = props && props.torchParts ? props.torchParts() : null; if (!T || !set.root) return null;
+    const a = instanced(T.geo, T.mat, 512), b = instanced(T.flame, T.flameM, 512); b.renderOrder = 4; set.root.add(a); set.root.add(b);
+    return (set.torch = [a, b]);
+  }
+  function putTorch(set, x, y, z, px, py, pz, i, t) {
+    const M = torchMesh(set); if (!M || M[0].count >= M[0].instanceMatrix.count) return;
+    putBox(M[0], M[0].count++, x, y, z, px, py, pz, 0, 0, 1, 1, 1);
+    if (!(CBZ.nightAmount > 0.2)) return;
+    putBox(M[1], M[1].count++, x, y, z, px, py + 0.5, pz, 0, 0, 1, 0.9 + 0.22 * Math.sin(t * 11 + i) * Math.sin(t * 4.3 + i * 2), 1);
+  }
+  // the nearest torches, not two within five metres of each other
+  const NT = []; let ntN = 0, lightT = 0;
+  function nearTorch(x, y, z, d2) {
+    if (d2 > 45 * 45) return;
+    for (let k = 0; k < ntN; k++) { const q = NT[k]; if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < 25) { if (d2 < q.d) { q.x = x; q.y = y; q.z = z; q.d = d2; } return; } }
+    if (ntN < TORCH_LIGHTS) { const q = NT[ntN] || (NT[ntN] = {}); q.x = x; q.y = y; q.z = z; q.d = d2; ntN++; return; }
+    let w = 0; for (let k = 1; k < ntN; k++) if (NT[k].d > NT[w].d) w = k; if (d2 < NT[w].d) { const q = NT[w]; q.x = x; q.y = y; q.z = z; q.d = d2; }
+  }
+  const TL = [];
+  function torchLights(t) {
+    for (let k = 0; k < RIGS.length; k++) { const p = RIGS[k] && RIGS[k].ped; if (p && p._pubProp && p._pubProp.name === "torch" && p.pos && isDark()) { const c = CBZ.camera && CBZ.camera.position; if (c) nearTorch(p.pos.x, (p.pos.y || 0) + 2.2, p.pos.z, (p.pos.x - c.x) * (p.pos.x - c.x) + (p.pos.z - c.z) * (p.pos.z - c.z)); } }
+    if (Math.abs(t - lightT) > 0.4) {
+      lightT = t;
+      const A = CBZ.city && CBZ.city.arena, C = A && A._lightCandidates, dark = isDark();
+      if (C && (ntN || TL.length)) for (let k = 0; k < TORCH_LIGHTS; k++) {
+        const l = TL[k] || (TL[k] = { x: 0, y: 0, z: 0, kind: "lamp", ref: { broken: true } }), q = k < ntN && dark ? NT[k] : null;
+        if (q) { l.x = q.x; l.y = q.y; l.z = q.z; if (C.indexOf(l) < 0) C.push(l); } l.ref.broken = !q;
+      }
+    }
+    ntN = 0;
   }
   function readGait() {
     if (GAIT.read || !CBZ.crowdGPU) return;
@@ -2712,6 +3048,7 @@
     for (const k in set.flags) set.flags[k].instanceMatrix.needsUpdate = set.flags[k].count > 0;
     if (set.horn) set.horn.instanceMatrix.needsUpdate = set.horn.count > 0;
     if (set.phone) set.phone.instanceMatrix.needsUpdate = set.phone.count > 0;
+    if (set.torch) { set.torch[0].instanceMatrix.needsUpdate = set.torch[0].count > 0; set.torch[1].instanceMatrix.needsUpdate = set.torch[1].count > 0; }
   }
   // one box: T(x,y,z) * B * T(pivot) * Rx(rx) * T(0,oy,0) * S(sx,sy,sz), B = Ry(h) [* Rx(bp)]
   const _B = new Float32Array(9);
@@ -2759,7 +3096,7 @@
     if (act === ACT.cover) { _clip = CL.coverHead != null ? "coverHead" : "sit"; _phase = h01(i, 3, 9); _rate = 0.25; _now = 0; return; }
     if (sp > 0.3 || act === ACT.flee) {
       const run = (sp > RUN_AT && act !== ACT.wait) || act === ACT.flee;
-      _clip = run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag ? "flagWalk" : "walk");
+      _clip = run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk");
       // the agent's own gait phase, as of now, and its stride rate: the GPU
       // keeps the legs going between the store's cuts
       _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (run ? GAIT.run : GAIT.walk) / TAU; _now = 1;
@@ -2768,10 +3105,10 @@
     _now = 0;
     const pulse = m.chantPulse > 0 && m.stage !== "disperse";
     if (r === ROLE.sign) _clip = "sign";
-    else if (r === ROLE.flag) _clip = "flag";
+    else if (r === ROLE.flag || r === ROLE.torch) _clip = "flag";
     else if (r === ROLE.officer) _clip = "idle";
     else if (act === ACT.ring) _clip = (atrait[i] & TR_FILM) ? "film" : atmp[i] > 0.6 ? "fist" : "idle";
-    else if (act === ACT.wait) _clip = (r === ROLE.sign ? "sign" : r === ROLE.flag ? "flag" : "idle");
+    else if (act === ACT.wait) _clip = (r === ROLE.sign ? "sign" : r === ROLE.flag || r === ROLE.torch ? "flag" : "idle");
     else if (act === ACT.cheer || act === ACT.climb) _clip = "cheer";
     else if (act === ACT.fight || act === ACT.throw) _clip = "fist";
     else if (r === ROLE.leader && (m.stage === "rally" || m.hold || m.stage === "confront")) _clip = "bullhorn";
@@ -2814,7 +3151,7 @@
       if (amob[i] !== mi || arig[i] >= 0) continue;
       // a runner lets go of the sign as they break (it drops, it never vanishes
       // in the air); so does somebody getting down low
-      if ((aact[i] === ACT.flee || aact[i] === ACT.cover) && (arole[i] === ROLE.sign || arole[i] === ROLE.flag || (arole[i] === ROLE.leader && ahorn[i]))) {
+      if ((aact[i] === ACT.flee || aact[i] === ACT.cover) && (holds(arole[i]) || (arole[i] === ROLE.leader && ahorn[i]))) {
         _runnerDrop = true;
         dropAgentProp(i, S.panicT[i] > 0 ? S.fleeX[i] : m.centroid.x, S.panicT[i] > 0 ? S.fleeZ[i] : m.centroid.z);
         _runnerDrop = false;
@@ -2846,6 +3183,11 @@
         const gy = (g ? g.y : L.gripY) + (cl === CL.signWalk ? 0 : Math.sin(t * 1.4 + i) * 0.017);
         const gz = g ? g.z : L.gripZ;
         if (sm && sm.count < sm.instanceMatrix.count) { putBox(sm, sm.count, x, y, z, gx, gy, gz, 0, 0, 1, 1, 1); sm.count++; }
+      } else if (r === ROLE.torch) {
+        if (cl !== CL.flag && cl !== CL.flagWalk) continue;
+        const g = gripOf(cl === CL.flagWalk ? "flagWalk" : "flag", abody[i]);
+        putTorch(H, x, y, z, g ? g.x : -0.22, g ? g.y : 1.72, g ? g.z : 0.30, i, t);
+        nearTorch(x, y + 2.2, z, dx * dx + dz * dz);
       } else if (r === ROLE.flag) {
         if (cl !== CL.flag && cl !== CL.flagWalk) continue;
         const g = gripOf(cl === CL.flagWalk ? "flagWalk" : "flag", abody[i]);
@@ -2891,6 +3233,11 @@
         if (sm && sm.count < sm.instanceMatrix.count) { putBox(sm, sm.count, f.x, f.y + 0.016, f.z, 0, 0, 0, 0, 0, 1, 1, 1); sm.count++; }
         continue;
       }
+      if (f.k === "torch") {                                   // it burns on where it lies, a quarter of a minute
+        const M = torchMesh(R_), left = 15 - (CLOCK - f.t);
+        if (M && M[0].count < M[0].instanceMatrix.count) { putBox(M[0], M[0].count++, f.x, f.y + 0.04, f.z, 0, 0, 0, 0, 0, 1, 1, 1); if (left > 0) { base(f.h + t, 0); const s = Math.min(1, left / 4), q = 0.5; putBox(M[1], M[1].count++, f.x + Math.sin(f.h) * -q, f.y + 0.03, f.z + Math.cos(f.h) * -q, 0, 0, 0, 0, 0, s, s * (0.85 + 0.2 * Math.sin(t * 9 + k)), s); } }
+        continue;
+      }
       if (P.stick.count < STICK_CAP) { putBox(P.stick, P.stick.count++, f.x, f.y + 0.02, f.z, 0, 0.2, 0, 0, 0, 0.034, 0.9, 0.034); }
       if (f.k === "flag") {
         const fm = flagMesh(R_, f.flag);
@@ -2898,6 +3245,7 @@
       }
     }
     flushSet(R_);
+    torchLights(t);
     // projectiles in flight
     const SH = R_.shots; let ns = 0;
     base(0, 0);
@@ -2931,7 +3279,7 @@
     trimDrops(dt);
     if (!any && HELD.size) tickRigProps();
     if (!any && !SHOTS.length && !GAS.length && !FALLEN.length) {
-      if (R_.root && STATS.drawn >= 0) { blank(); STATS.drawn = -1; }
+      if (R_.root && STATS.drawn >= 0) { blank(); STATS.drawn = -1; for (let k = 0; k < TL.length; k++) TL[k].ref.broken = true; }
       return;
     }
     const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
@@ -2943,7 +3291,7 @@
     wireEars();
     gunT -= dt;
     if (gunT <= 0) { gunT = 0.25; if (inCity()) gunOut(player()); }
-    manageRigs(dt);
+    manageRigs(dt); tickTorches(dt);
     tickRigProps();
     if (t0) STATS.stepMs = STATS.stepMs * 0.9 + ((performance.now() - t0) * 0.1);
     if (inCity()) draw(CLOCK);
@@ -2960,14 +3308,15 @@
       id: m.id, kind: m.kind, side: m.side, stage: m.stage, size: m.size, agents: crowd, police: police, fleeing: flee, inside: inside,
       centroid: { x: m.centroid.x, z: m.centroid.z }, head: { x: m.head.x, z: m.head.z }, anger: +m.anger.toFixed(2),
       pressure: +m.pressure.toFixed(1), line: L ? { kind: L.kind, broken: L.broken, strength: +L.strength.toFixed(1), breakAt: +L.breakAt.toFixed(1), officers: L.officers.length } : null,
-      total: m.total, mood: MOOD[m.mood], hot: Math.round(m.hotT), give: +m.give.toFixed(2), push: Math.round(m.push), hold: Math.round(m.holdF), top: m.top,
-      place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, slain: m.slain | 0, hurt: m.hurt | 0, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
+      total: m.total, foe: m.clash ? foeOf(m).id : null, fighting: !!(m.clash && m.clash.on), apart: !!(m.clash && keptApart(m.clash)), felled: m.felled | 0, mood: MOOD[m.mood], cleared: !!m.cleared, hot: Math.round(m.hotT), give: +m.give.toFixed(2), push: Math.round(m.push), hold: Math.round(m.holdF), top: m.top,
+      place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, slain: m.slain | 0, slainBy: m.slainBy || null, hurt: m.hurt | 0, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
     };
   }
   // the one "let go of what you hold" (peds.js cityKillPed calls it on every
   // death, so a president_public protester's sign falls the same way)
   CBZ.dropHeldProp = dropHeldProp;
-  function promoteStormers(mobId, count) {
+  // near {x, z, r}: only people who are standing there now, and only new ones
+  function promoteStormers(mobId, count, near) {
     const m = mobById(mobId);
     if (!m || m.gone) return [];
     m.overrun = true;
@@ -2976,17 +3325,18 @@
     if (m.stage !== "breach" && m.stage !== "inside") setStage(m, "breach", { why: "overrun" });
     const want = clamp((count | 0) || 24, 1, Math.max(28, BUD.rigs));
     const out = [];
-    for (let k = 0; k < RIGS.length && out.length < want; k++) {
+    for (let k = 0; k < RIGS.length && out.length < want && !near; k++) {
       const R = RIGS[k];
       if (!R || R.cop || !R.ped || R.ped.dead || amob[R.i] !== m.slot) continue;
       if (R.ped._stormer) { akeep[R.i] = CLOCK + 60; out.push(R.ped); }
     }
     if (out.length >= want) return out;
     const cands = [];
-    const hx = m.head ? m.head.x : m.at.x, hz = m.head ? m.head.z : m.at.z;
+    const hx = near ? near.x : m.head ? m.head.x : m.at.x, hz = near ? near.z : m.head ? m.head.z : m.at.z;
     for (let k = 0; k < m.agents.length; k++) {
       const i = m.agents[k];
       if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE || aact[i] === ACT.down) continue;
+      if (near && (ax[i] - hx) * (ax[i] - hx) + (az[i] - hz) * (az[i] - hz) > near.r * near.r) continue;
       if (arig[i] >= 0) {
         const p = rigPed(i);
         if (p && !p.dead && !p._stormer) cands.push({ i: i, d2: (ax[i] - hx) * (ax[i] - hx) + (az[i] - hz) * (az[i] - hz) - 100 });
@@ -3022,6 +3372,9 @@
       setStage(m, "confront", { line: m.line ? m.line.kind : "gate" });
       return true;
     },
+    // is this one of a crowd that is at it (with another crowd, or at the gate and in the house)?
+    brawl: function (ped) { for (let k = 0; k < RIGS.length; k++) { const R = RIGS[k]; if (R && R.ped === ped) { const m = MOBS[amob[R.i]]; return !!(m && ((m.clash && m.clash.on) || m.breached || m.stage === "confront")); } } return false; },
+    beside: beside, between: between, mendDoors: mendDoors, broken: function () { return BROKEN.length; },
     promoteStormers: promoteStormers,
     forceDoor: function (id, at) {
       if (!at) return false;
@@ -3097,7 +3450,7 @@
     },
     advanceLine: function (lineId, speed) {
       const L = lineById(lineId); if (!L || L.broken) return false;
-      L.advance = Math.max(0, +speed || 0);
+      L.advance = Math.max(0, +speed || 0); L.stalled = false; L.slowT = 0; L.took = 0;
       if (L.advance > 0) L.gas = Math.max(L.gas | 0, 3);
       return true;
     },
@@ -3110,9 +3463,77 @@
       }
       return n > 0;
     },
+    /* more officers for a line that is out: they run up from `from` {x, z} and
+       fall in behind the ones who are there. How many came (0: no line, or it is full) */
+    reinforce: function (id, n, from) {
+      const m = mobById(id), L = m && m.line && !m.line.broken ? m.line : null;
+      if (!L) return 0;
+      const had = L.officers.length, per = Math.max(5, Math.round(L.half * 2 / 1.7));
+      n = Math.min(n | 0, 44 - had);
+      if (n <= 0) return 0;
+      if (room() < n) reclaim(n, null);
+      L.ranks = L.ranks || 2;
+      let came = 0;
+      for (let k = 0; k < n; k++) {
+        const c = k % per, rank = L.ranks + ((k / per) | 0), ox = (c - (Math.min(per, n - k + c) - 1) / 2) * (L.half * 2 / per), oz = rank * 1.1;
+        const i = alloc(m, (from ? from.x : L.cx) + L.tx * ox * 0.3 - L.nx * (k % 3), (from ? from.z : L.cz) + L.tz * ox * 0.3 - L.nz * (k % 3), Math.atan2(L.nx, L.nz));
+        if (i < 0) break;
+        amob[i] = m.slot; aside[i] = 1; arole[i] = ROLE.officer; aact[i] = 0; atim[i] = 0; arig[i] = -1; aclimb[i] = 0;
+        aox[i] = ox; aoz[i] = oz; aph[i] = 0; asp[i] = 0; avx[i] = 0; avz[i] = 0;
+        dressOfficer(i, L.kind); L.officers.push(i); m.agents.push(i); came++;
+      }
+      L.ranks += Math.ceil(came / per);
+      L.strength += came * (L.shields ? 1.4 : 1); note(m, "line", { line: L.kind, officers: L.officers.length });
+      return came;
+    },
+    // somebody steps out of the crowd (a leader with a bullhorn first): the same
+    // man, his own body, nobody's marcher any more. null when they are too far off to be anybody
+    stepOut: function (id, gender) {
+      const m = mobById(id); if (!m || m.breached || m.stage === "disperse") return null;
+      let i = -1;
+      for (const want of [ROLE.leader, ROLE.fist, ROLE.plain]) {
+        for (let k = 0; k < m.agents.length && i < 0; k++) { const j = m.agents[k]; if (amob[j] === m.slot && aside[j] === 0 && arole[j] === want && (!gender || !!abody[j] === (gender === "f")) && S.life[j] === ST.ALIVE && aact[j] !== ACT.flee && (arig[j] < 0 || !lying(rigPed(j)))) i = j; }
+        if (i >= 0) break;
+      }
+      if (i < 0) return null;
+      if (arig[i] < 0 && !makeRig(i)) return null;
+      const ped = rigPed(i); if (!ped) return null;
+      dropHeldProp(ped, null);
+      ped._mobDress = [askin[i], ashirt[i], apants[i], ahair[i], ashoes[i], asleeve[i], abody[i], S.aff[i]];      // (he may come back)
+      RIGS[arig[i]] = null; arig[i] = -1; S.hide[i] = 1; S.drawn[i] = 0;
+      amob[i] = -1; aact[i] = 0; agentsN--;
+      if (S.grp[i] >= 0 && m.G) m.G.remove(i);
+      m.agents = m.agents.filter(function (j) { return amob[j] === m.slot; });
+      ped.moveOrder = null; ped._mob = null; ped._mobAgent = null; ped._wasMob = m.id;
+      return ped;
+    },
+    // and goes back in: the same body, a place in the front of the crowd again
+    stepIn: function (id, ped) {
+      const m = mobById(id); if (!m || m.breached || m.stage === "disperse" || !ped || ped.dead || !ped.pos || ped._mob) return false;
+      const i = alloc(m, ped.pos.x, ped.pos.z, m.face); if (i < 0) return false;
+      const lat = (h01(i, m.seed, 61) - 0.5) * Math.min(8, m.knotR), ox = lat * Math.cos(m.face), oz = -lat * Math.sin(m.face);
+      brx[i] = arx[i] = ox; brz[i] = arz[i] = oz; aox[i] = lat; aoz[i] = 0; amob[i] = m.slot; aside[i] = 0; arole[i] = ROLE.fist; ahorn[i] = 0; asign[i] = 0; atmp[i] = 0.5; atrait[i] = 0; afr[i] = 0;
+      acd[i] = 4; avx[i] = avz[i] = 0; ahd[i] = m.face; ashuf[i] = m.t + 30; abody[i] = ped.gender === "f" ? 1 : 0; S.dodgeT[i] = 0;
+      const w = ped._mobDress;
+      if (w) { askin[i] = w[0]; ashirt[i] = w[1]; apants[i] = w[2]; ahair[i] = w[3]; ashoes[i] = w[4]; asleeve[i] = w[5]; abody[i] = w[6]; S.aff[i] = w[7]; lookOf(i); } else dressAgent(i, m, i);
+      m.agents.push(i);
+      let k = RIGS.indexOf(null); if (k < 0) { k = RIGS.length; RIGS.push(null); }
+      RIGS[k] = { i: i, ped: ped, cop: false, t: 0, hp0: null, ko0: false, dead0: false, bang: false };
+      arig[i] = k; S.hide[i] = 1; S.drawn[i] = 0; akeep[i] = CLOCK + 60; atier[i] = T_FRONT; ahold[i] = T_FRONT;
+      ped._mob = m.id; ped._mobAgent = i; ped.staffPost = null; ped.controlled = false; ped.path = null; ped.finalGoal = null; ped.state = "idle";
+      return true;
+    },
     // where the crowd goes once it is through the door: {x, z, r}
+    yard: function (id, o) { const m = mobById(id); if (!m || !o) return false; m.yard = yardOf(o); return !!m.yard; },
+    // one of those who went in is one of the crowd again, where he stands
+    outAgain: function (ped) {
+      if (!ped) return false;
+      ped._stormer = false; ped._stormIn = false;
+      for (let k = 0; k < RIGS.length; k++) if (RIGS[k] && RIGS[k].ped === ped) { akeep[RIGS[k].i] = CLOCK + 4; aact[RIGS[k].i] = 0; return true; }
+      return false;
+    },
     inside: function (id, at) { const m = mobById(id); if (!m || !at) return false; m.insideAt = { x: +at.x, z: +at.z, r: +at.r || 10 }; return true; },
-    lineOf: function (id) { const m = mobById(id); return m && m.line ? { id: m.line.id, kind: m.line.kind, broken: m.line.broken } : null; },
+    lineOf: function (id) { const m = mobById(id); return m && m.line ? { id: m.line.id, kind: m.line.kind, broken: m.line.broken, officers: m.line.officers.length, there: thereOf(m.line), took: m.line.took || 0, stalled: !!m.line.stalled } : null; },
     breakLine: function (lineId) { const L = lineById(lineId); if (!L) return false; breakLine(L, "ordered"); return true; },
     // the line shoots into the crowd for `secs` (a crackdown that becomes a
     // massacre): every round through the store's one damage path
@@ -3139,7 +3560,9 @@
     tierOf: function (row) { return atier[row]; },
     _step: frame,
     _fallen: function () { return FALLEN.slice(); },
-    _agents: function () { return { ax: ax, az: az, amob: amob, aside: aside, aact: aact, arole: arole, hi: ST.hi() }; },
+    _dress: function (row) { return ashirt[row]; }, _mobOf: function (row) { return amob[row] >= 0 && MOBS[amob[row]] ? MOBS[amob[row]].id : null; },
+    _clash: function () { return CLASH.map(function (c) { return { a: c.a.id, b: c.b.id, on: c.on, t: +c.t.toFixed(1), x: +c.x.toFixed(1), z: +c.z.toFixed(1), v: +(c.v || 0).toFixed(2), na: c.na | 0, nb: c.nb | 0, ha: +c.a.heart.toFixed(2), hb: +c.b.heart.toFixed(2), down: c.down }; }); },
+    _agents: function () { return { ax: ax, az: az, amob: amob, aside: aside, aact: aact, arole: arole, get hi() { return ST.hi(); } }; },
     _reset: function () { for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) endMob(MOBS[i]); GAS.length = 0; SHOTS.length = 0; },
   };
 })();
