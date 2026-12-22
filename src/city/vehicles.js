@@ -3781,6 +3781,8 @@
     c.mass = prof.mass; c.armor = prof.armor; c.repair = prof.repair;
     tagTailMeshes(c);
     addOccupants(c);
+    if (c._left === "all") CBZ.carOccupancyClear(c);
+    else if (c._left && c.occ) for (const st of c.occ.seats) if (c._left.indexOf(st.slot) >= 0) { st.gone = true; if (st.blob) st.blob.visible = false; if (SEATS()) SEATS().release(c, st.slot); }
     // (a body built again after a shed is dressed again: c._dress keeps every dressing)
     const hooks = c._afterBuild || (c._wasShed ? c._dress : null); c._afterBuild = null;
     if (hooks) for (const f of hooks) { try { f(c); } catch (e) { console.error("[car after-build]", e); } }
@@ -5778,6 +5780,7 @@
   // it is a different car in a different place now, so its crew is re-decided
   // from the NEW point rather than riding along as a stale fact.
   CBZ.carOccupancyReseat = function (c) {
+    if (c) c._left = null;
     if (!c || !occOn() || !c.occ || !c._occFrame) return false;
     if (c._occRigged || c.occ.jacked) return false;    // real bodies aboard: never
     CBZ.carOccupancyClear(c);
@@ -10290,6 +10293,9 @@
     if (rig && (!rig._lazy || rig._made)) { for (let i = 0; i < rig.doors.length; i++) disposeOwn(rig.doors[i]); if (rig.lid) disposeOwn(rig.lid); }
     while (grp.children.length) grp.remove(grp.children[0]);
     for (let i = 0; i < SHED_KEYS.length; i++) delete grp.userData[SHED_KEYS[i]];
+    // (who has got out of it stays out: built again it had a whole new crew, and whose van it was found a
+    // stranger at his wheel)
+    if (c.occ) { const S = c.occ.seats; c._left = !S.length ? "all" : S.filter(function (q) { return q.gone; }).map(function (q) { return q.slot; }); if (!c._left.length) c._left = null; }
     c.seatOcc = null; c.occ = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
     c._tailMeshes = null; c._tailVisual = null; c._brakeOn = false;
     c._deferred = true; c._shed = true; c._wasShed = true;
