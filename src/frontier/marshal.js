@@ -37,6 +37,7 @@
   const due=()=>{const r=R();return !D.quill&&!!r&&(r.done||0)>=1&&(r.last==null||r.last<day())&&r.book!=="law"&&!r.gone;};
   function quill(dt){
     const m=M.ped,p=C.player.pos;if(!m||m.dead||m._gone||m.rage||!m.pos||(g.wanted|0)>0)return;const n=hyp(m.pos.x-p.x,m.pos.z-p.z);hail-=dt;
+    if(D.quill&&D.quill.owes&&n<5&&!C.player.driving){const w=D.quill.owes;D.quill.owes=0;if(C.city&&C.city.addCash)C.city.addCash(w);if(C.sfx)C.sfx("coin");save();say(m,"Three thousand, and there is no receipt. ... It was the letters that did it. He had them painted new in spring.",6.5);return;}
     if(due()&&!step&&n<17&&n>4&&hail<=0&&!C.player.driving){hail=14;m._faceT=2;say(m,"You. A word.",3);}
     if(n>5.2||C.player.driving){t0=0;return;}if(!due()&&!step)return;if((t0+=dt)<(step?5.4:.8))return;t0=0;
     say(m,TELL[step],step?6.4:4.6);if(++step>2){step=0;D.quill={told:day(),until:day()+DAYS,s:"asked",ask:true};D.tale={day:day(),s:"asked"};save();}

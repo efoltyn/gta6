@@ -856,7 +856,8 @@
     // nothing on the stands yet: the base's fleet loads when the player comes
     // near it, or now, because the response has asked for a machine
     if (!bestRec) {
-      if (kind === "plane") ensureFortBrandtAir();
+      if (farFlies()) { /* (by the plan: farClaim) */ }
+      else if (kind === "plane") ensureFortBrandtAir();
       // (airOnly: the helicopters park ahead of the ground hulls, which wait
       // for a player near enough to see them: island_military.js fleetWaits)
       else if (CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure({ airOnly: true }); } catch (e) {} }
@@ -1202,8 +1203,37 @@
     _boardStat.walked++;
   }
 
+  /* THE FORT NEED NOT STAND FOR ITS MACHINES TO FLY. A fighter was a parked airframe with a soldier near it, so the first
+     jet after five stars downtown waited until a phone had built a fort three kilometres off, and at a place nobody could
+     see. If it is not built and you are far from it, the machine and its crew come off the plan (city/island_military.js
+     fortPlanBase): the same stand, the same runway, as many as stand there, and what is shot down is gone for three days.
+     When you are near, or it is built, it is the parked one. */
+  const FAR = { ready: {}, asked: {}, out: {}, lost: {}, t0: 0 }, FAR_R = 1500, FAR_UNIT = { plane: "f35", heli: "ah64_apache" };
+  function farBase() { const B = CBZ._militaryBase ? null : CBZ.fortPlanBase, P = CBZ.player; return B && B.stands && P && P.pos && Math.hypot(P.pos.x - B.center.x, P.pos.z - B.center.z) > FAR_R && CBZ.milModels && CBZ.milModels.build && CBZ.cityPostNpc ? B : null; }
+  // is there no need to build it? (not when its models do not come: then it is built, as before)
+  function farFlies() { if (!farBase()) { FAR.t0 = 0; return false; } const n = CBZ.now || 0; if (FAR.ready.f35) return true; if (!FAR.t0) FAR.t0 = n || 1; return n - FAR.t0 < 25000; }
+  function farModel(id) {
+    if (FAR.ready[id]) return true; if (FAR.asked[id]) return false; FAR.asked[id] = true;
+    const no = function () { FAR.asked[id] = false; }; try { CBZ.milModels.load([id]).then(function (got) { if (got && got.indexOf(id) >= 0) FAR.ready[id] = true; else no(); }, no); } catch (e) { no(); } return false;
+  }
+  function farClaim(kind) {
+    const B = farBase(), id = FAR_UNIT[kind], r = root(); if (!B || !id || !r || !farModel(id)) return null; const day = CBZ.worldDay ? CBZ.worldDay() | 0 : 0;
+    const q = B.stands().filter(function (s) { return s.id === id && !FAR.out[s.n] && !(FAR.lost[s.n] != null && day - FAR.lost[s.n] < 3); })[0]; if (!q) return null;
+    let made = null; try { made = CBZ.milModels.build(id, { seed: q.n }); } catch (e) { made = null; } if (!made || !made.group) return null;
+    const G = made.group, y = CBZ.floorAt ? +CBZ.floorAt(q.x, q.z) || 0 : 0, h = q.s.yaw || 0; G.userData.keepFar = true; G.userData.dynamic = true; if (made.aircraftDims) G.userData.aircraftDims = made.aircraftDims; G.position.set(q.x, y, q.z); G.rotation.y = h; r.add(G);
+    const rec = { group: G, pos: G.position, heading: h, kind: kind, model: { name: made.name }, unitId: id, unit: made, footW: made.footW, footL: made.footL, aircraftDims: made.aircraftDims || null, taken: true, _aiActive: true, _far: q, attackHeli: kind === "heli", _aiHome: { x: q.x, y: y, z: q.z, heading: h } };
+    const jobs = kind === "heli" && crewOn() ? (seatsOf(G).map(function (s) { return s.job; })) : ["Pilot"], crew = [];
+    for (let i = 0; i < Math.max(1, jobs.length); i++) {
+      let p = null; try { p = CBZ.cityPostNpc(q.x + 3 + i * 1.6, q.z + 2, { archetype: "military", kind: "security", job: jobs[i] || "Pilot", armed: true, weapon: "Pistol", aggr: 0.5, hp: 120, src: "fort:far" }); } catch (e) { p = null; } if (!p) break;
+      p.organization = "military"; p.controlled = true; p._milPilot = rec; p._farCrew = true; p.state = "pilot"; p.inCar = true; if (p.group) p.group.visible = false; crew.push({ actor: p, job: jobs[i] || "Pilot", seated: false, aboard: true, mark: null });
+    }
+    if (!crew.length) { r.remove(G); return null; } FAR.out[q.n] = true; return { rec: rec, pilot: crew[0].actor, crew: crew, home: Object.assign({}, rec._aiHome) };
+  }
+  // it is home again, or it is not coming home
+  function farBack(rec, crashed) { const n = rec._far.n; delete FAR.out[n]; if (crashed) { FAR.lost[n] = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; return; } if (rec.group && rec.group.parent) rec.group.parent.remove(rec.group); if (CBZ.disposeTree) { try { CBZ.disposeTree(rec.group); } catch (e) {} } }
+
   function claimMilitary(kind) {
-    const rec = parkedMilitary(kind); if (!rec) return null;
+    const rec = parkedMilitary(kind); if (!rec) return farClaim(kind);
     const pilot = militaryPilot(rec); if (!pilot) return null;
     if (!CBZ.cityClaimMilitaryVehicle || !CBZ.cityClaimMilitaryVehicle(rec, pilot)) return null;
     const crew = [];
@@ -1296,7 +1326,8 @@
         p.pause = 0; p.rage = null; p.targetActor = null;
       }
     }
-    if (rec && CBZ.cityReleaseMilitaryVehicle) CBZ.cityReleaseMilitaryVehicle(rec, !!crashed);
+    if (rec && rec._far) { if (!crashed) list.forEach(function (p) { if (p && !p.dead && CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); } catch (e) {} } }); farBack(rec, !!crashed); }
+    else if (rec && CBZ.cityReleaseMilitaryVehicle) CBZ.cityReleaseMilitaryVehicle(rec, !!crashed);
     craft.pilot = null;
     if (craft.crew) craft.crew.length = 0;
   }
@@ -3991,7 +4022,7 @@
     // is airborne, stream Fort Brandt + prioritize fighters so interceptors
     // scramble promptly from anywhere over the city and engage up to 3-strong.
     if (stars >= JET_STAR && playing) {
-      holdFortBrandt();                 // the base stays streamed while the response lasts (see ensureFortBrandtAir)
+      if (!farFlies()) holdFortBrandt();                 // the base stays streamed while the response lasts (see ensureFortBrandtAir); far from it nobody needs it (farClaim)
       const P0 = player();
       const airTarget = !!(P0 && P0._aircraft && !P0._aircraft.destroyed && !P0._aircraft.onGround);
       const jetCap = airTarget ? MAX_JETS_AIR : MAX_JETS;

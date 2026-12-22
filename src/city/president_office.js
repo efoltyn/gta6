@@ -1228,6 +1228,8 @@
   const HUSH = { on: false, cut: new Set() };
   function besieged() {
     try { if (CBZ.presJunta && CBZ.presJunta.inside && CBZ.presJunta.inside()) return true; } catch (e) {}
+    // (and as long as he is on the run there is no day's business: city/presrun.js)
+    try { if (CBZ.presRun && CBZ.presRun.on()) return true; } catch (e) {}
     try { return !!(CBZ.presStorm && CBZ.presStorm.active()); } catch (e) { return false; }
   }
   function tickHush(dt) {
@@ -2488,6 +2490,13 @@
     else if (house || (p.pos && R && p.pos.z < R.maxZ - 4)) toOffice();
     else toArch();
   }
+  /* A GUEST OF THE STATE is in the court already, out of his own car, and has shaken your hand (city/statevisit.js). From
+     here he is a visitor like any other: up to the outer office, in when you are free, in front of the desk. */
+  function receive(v, ped) {
+    const T = MT(), who = T && v ? T.faceOf(v) : null; if (!who || !ped || ped.dead || GUEST.v || !ROOM.rec) return false;
+    whole(ped); badge(ped, true); v.face = who;
+    GUEST.v = v; GUEST.who = who; GUEST.ped = ped; GUEST.t = 0; GUEST.car = null; GUEST.posted = true; GUEST.lent = null; GUEST.said = false; GUEST.seat = null; GUEST.back = null; T.place(v, "coming"); toOffice(); return true;
+  }
   function toArch() {
     const G = gateway();
     GUEST.phase = "gate"; GUEST.t = 0;
@@ -2551,6 +2560,7 @@
       return;
     }
     if (backToCrowd(p, m)) return;
+    if (m.visit && m.visit.state9 && CBZ.stateVisit && CBZ.stateVisit.takeBack(p, m.visit)) return;      // (his own cars wait in the court)
     p._iOnly = true;
     m.visit._left = true;                                            // (he is going: what happens to him now happens on his way out)
     AIDE.out = p; GONE.push({ p: p, v: m.visit });
@@ -3782,7 +3792,7 @@
     return out;
   }
   CBZ.presidentOffice = {
-    offer: offer,
+    offer: offer, receive: receive,
     deskVerbs: deskVerbs,
     news: news,
     dayLine: dayLine,

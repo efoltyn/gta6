@@ -10,7 +10,8 @@
      step     led out, on the step, the game's own lens
      after    twelve seconds later: who is President, what the news says
      turned   (a fresh page) the Secret Service is hardly his (loyalty 25): the gate opens, and some of his own come for him
-     fight    (a fresh page) nobody is told to stop; until it is over, however it ends
+     fight    (a fresh page) nobody is told to stop; until it is over, however it ends, or 45 s of your time
+     more     (after fight) the rest of it, if it was not over
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --origin president --file tools/coup-page.js --var __cp
        --scenes road,gate,court,door,room,step,after --params device=phone                                    */
 (async () => {
@@ -20,7 +21,7 @@
     if (C.speech && C.speech.phone) { const f = C.speech.phone; C.speech.phone = function (l) { K.said.push([Math.round(K.t), l]); return f.apply(this, arguments); }; }
     const O = C.presidentOffice; if (O && O.news) { const f = O.news; O.news = function (l) { K.news.push([Math.round(K.t), l]); return f.apply(this, arguments); }; }
   }
-  const LIMIT = scene === "fight" ? 45 : 17;                         // (a whole fight, all the way to its end)
+  const LIMIT = /^(fight|more)$/.test(scene) ? 45 : 17;                         // (a whole fight, all the way to its end)
   const wall = () => (performance.now() - T0) / 1000, step = async (n) => { for (let i = 0; i < n && wall() < LIMIT; i++) { C.stepSim(DT); K.t += DT; if (i % 30 === 29) await new Promise((r) => setTimeout(r, 0)); } };
   const until = async (s, ok) => { for (let i = 0; i < s / DT && wall() < LIMIT; i++) { if (ok()) return true; await step(1); } return !!ok(); };
   const d2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), out = { scene, NOT_REACHED: null };
@@ -46,6 +47,7 @@
     else if (scene === "room") { H.truce = true; H.mean = "take"; H.will = Math.max(H.will || 0, 0.9); if (!(await until(120, () => finder() || H.hold || K.end))) out.NOT_REACHED = "nobody came to him"; await step(4); const p = finder() || (H.hold && H.hold.a); if (p) { out.finder = p.name + ", " + d2(p.pos, P.pos).toFixed(1) + " m"; await over(p); } }
     else if (scene === "step") { if (!(await until(110, () => H.phase === "out" || K.end))) out.NOT_REACHED = "not on the step"; await step(30); out.lens = ST._shot && ST._shot(); }
     else if (scene === "after") { await until(30, () => K.end); await step(240); }
+    else if (scene === "more") { if (!(await until(300, () => K.end))) out.NOT_REACHED = "not over yet"; }
     else throw new Error("no such scene");
   } catch (e) { if (scene === "road") K.dead = String(e && e.message || e); out.NOT_REACHED = String(e && e.message || e); out.stack = String(e && e.stack || "").split("\n").slice(0, 4); }
   const cur = C.presidency.current(), hs = ST.house(); Object.assign(out, { moment: !out.NOT_REACHED, t: Math.round(K.t), junta: JN.state(), end: K.end || null, alive: !P.dead, hp: Math.round(P.hp), president: cur && cur.name, he: cur && cur.kind, held: !!H.hold, bands: hs && hs.bands, storm: hs && hs.log, his: H.guards, hits: K.hits, said: K.said.slice(-6), news: K.news.slice(-6), wall: +wall().toFixed(1) });

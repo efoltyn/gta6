@@ -301,22 +301,6 @@
   // ------------------------------------------------------------------
   //  WHAT IS ALREADY THERE: obstacles (places) and corridors (roads)
   // ------------------------------------------------------------------
-  /* THE ROADS THAT COME LATER. A government site claims its land at the start,
-     but it is built, its access road too, when you come near it
-     (city/govcomplex.js). The cities are planned at the start: on every
-     streamed boot Gang City West had no idea that City Hall has a road, and
-     laid a block of two office buildings across it. The recording
-     (city/slice_manifest.js) knows every such road: what is on it and not on
-     the lists yet is planned round like the rest. */
-  function lateRoads(city) {
-    const M = CBZ.SLICE_MANIFEST, rec = M && !CBZ.frontier && (M.seed == null || M.seed === CBZ.WORLD_SEED) && M.builders && M.builders["lm:govcomplex.js"], D = rec && rec.data;
-    if (!D) return { regions: [], roads: [] };
-    const near = function (a, b) { return Math.abs((a || 0) - (b || 0)) < 1; }, R = city.regions || [], L = city.roads || [];
-    return {
-      regions: (D.regions || []).filter(function (r) { return r && r._govOwner && r.road && !R.some(function (q) { return q && near(q.minX, r.minX) && near(q.maxX, r.maxX) && near(q.minZ, r.minZ) && near(q.maxZ, r.maxZ); }); }),
-      roads: (D.roads || []).filter(function (r) { return r && r._govOwner && !L.some(function (q) { return q && !!q.vertical === !!r.vertical && near(q.x, r.x) && near(q.z, r.z) && near(q.len, r.len); }); }),
-    };
-  }
   const ROADLIKE = /bridge|causeway|link|approach|spur|connector|corridor|ramp|highway|road/i;
   function worldConstraints(city, site, planned) {
     const box = padR(site.bounds, 60);
@@ -334,8 +318,7 @@
     }
     // regions: road-like ones are corridors (crossed at grade), the rest
     // are places nobody builds on
-    const late = lateRoads(city);
-    for (const r of (city.regions || []).concat(late.regions)) {
+    for (const r of city.regions || []) {
       if (!r || r.underlay || r.biome === "wilds" || r.metro) continue;   // metro cities: `planned` below
       if (guarded.has(r.minX + "," + r.maxX + "," + r.minZ + "," + r.maxZ)) continue;   // protected land: above
       const R = { minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ };
@@ -352,7 +335,7 @@
     }
     // road records laid before us (causeways, connectors, town streets
     // outside a core): crossed at grade, never built on
-    for (const r of (city.roads || []).concat(late.roads)) {
+    for (const r of city.roads || []) {
       if (!r || !isFinite(r.x) || !isFinite(r.len) || r.metro) continue;
       const hw = (r.w || r.width || 12) / 2;
       const R = r.vertical ? { minX: r.x - hw, maxX: r.x + hw, minZ: r.z - r.len / 2, maxZ: r.z + r.len / 2 }
@@ -591,7 +574,7 @@
     for (const s of P.streets) {
       if (s.k !== "art" && s.k !== "rural") continue;
       const lanes = s.k === "art" ? 2 : 1;
-      const ovSpans = (ov[s.id] || []).map(function (o) { return [Math.max(s.a0, o.a0 - 90), Math.min(s.a1, o.a1 + 90)]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
+      const ovSpans = (ov[s.id] || []).map(function (o) { const l = o.ramp || 90; return [Math.max(s.a0, o.a0 - l), Math.min(s.a1, o.a1 + l), l]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
       const brSpans = (br[s.id] || []).map(function (b) { return [Math.max(s.a0, b.a0), Math.min(s.a1, b.a1)]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
       const pts = [s.a0, s.a1];
       for (const sp of ovSpans) pts.push(sp[0], sp[1]);
@@ -602,12 +585,12 @@
       const pieces = [];
       for (let i = 0; i + 1 < uniq.length; i++) {
         const a0 = uniq[i], a1 = uniq[i + 1], mid = (a0 + a1) / 2;
-        const elevated = ovSpans.some(function (sp) { return mid >= sp[0] && mid <= sp[1]; });
+        const over = ovSpans.find(function (sp) { return mid >= sp[0] && mid <= sp[1]; }), elevated = !!over;
         const bridge = brSpans.some(function (sp) { return mid >= sp[0] && mid <= sp[1]; });
         if (!elevated && !bridge && a1 - a0 <= 8) continue;
         const prev = pieces[pieces.length - 1];
         if (prev && prev.elevated === elevated && prev.bridge === bridge && Math.abs(prev.a1 - a0) < 1e-2) prev.a1 = a1;
-        else pieces.push({ a0: a0, a1: a1, elevated: elevated, bridge: bridge });
+        else pieces.push({ a0: a0, a1: a1, elevated: elevated, bridge: bridge, ramp: over ? over[2] : 0 });
       }
       for (const p of pieces) {
         const len = p.a1 - p.a0, mid = (p.a0 + p.a1) / 2;
@@ -620,9 +603,9 @@
           // (a uniform city, Karvel, is the planned capital: wide empty streets)
           trafficWeight: P.uniform ? 0.08 : 0.25, speedLimit: s.k === "art" ? 40 : 45,
         };
-        // the piece over a freeway carries its 90 m approach ramps
+        // the piece over a freeway carries its approach ramps (90 m, or what the plan gave it)
         // (CBZ.roadDeckY reads y/ramp: flat at y, straight ramps at the ends)
-        if (p.elevated) { rec.elevated = true; rec.y = 7.6; rec.ramp = 90; }
+        if (p.elevated) { rec.elevated = true; rec.y = 7.6; rec.ramp = p.ramp || 90; }
         if (p.bridge) rec.bridge = true;
         out.push(rec);
       }

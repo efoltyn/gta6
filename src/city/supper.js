@@ -152,6 +152,13 @@
   }
   (CBZ.dockWords = CBZ.dockWords || []).push(function () { const U = S && S.up; if (!U || U.q.word || U.ph !== "up" && U.ph !== "go" || !R.has(CBZ.player.pos, 3)) return null; const L = [{ id: "supper-sit", label: "Sit down", fn: function () { act("word"); } }]; if ((g.cash | 0) >= HUSH) L.push({ id: "supper-money", label: "Give $" + HUSH, fn: function () { act("money"); } }); return { name: first(U.q.p.name), set: L }; });
 
+  // a chair nobody has and nobody is on his way to: by the thumb as well (on a phone it was a tap on the chair, and the bar offered to tackle whoever sat beside it)
+  function chair() {
+    const P = CBZ.player; if (!S || !R || !P || !P.pos || P.dead || P._propSeat || P._propBed || !R.has(P.pos, 0.4) || CBZ.propArcActive && CBZ.propArcActive(P)) return null; let best = null, bd = 1.5;
+    for (const q of R.seats) { if (q.occupant || S.at.some(function (w) { return w.seat === q && /^(wait|walk|sit)$/.test(w.st); })) continue; const d = hyp(q, P.pos); if (d < bd) { bd = d; best = q; } } return best;
+  }
+  CBZ.dockWords.push(function () { const q = chair(); return q ? { name: S.lot.building.vendor && S.lot.building.vendor.name || "", set: [{ id: "supper-chair", label: "Sit down", fn: function () { if (CBZ.propSit) CBZ.propSit(CBZ.player, q); } }] } : null; });
+
   /* ---- your own plate */
   function yours(dt) {
     const P = CBZ.player, s = P._propSeat, at = s && R.seats.indexOf(s) >= 0; S.sat = !!at; if (!at) { if (S.you && !S.you.full) S.you.t = 0; return; } if (!S.you) S.you = { t: 0, plate: null, asked: false };

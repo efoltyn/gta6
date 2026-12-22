@@ -79,11 +79,30 @@
     }
   };
 
+  // a private man at a shop's door: no crew's, not the state's
+  function shopMan(p) { return !!(p && p.protectLot && !p.gang && p.faction !== "state"); }
+  CBZ.cityShopGuard = shopMan;
+  /* WHAT HE REMEMBERS IS NOT A TARGET. Whoever he had once seen do something, or
+     who had run into him, was his man at the next alarm of any kind, a scream two
+     streets off was enough: he shot him dead at no star at all, and the fight kept
+     his own alarm up, so it never ended (page r45/night: "Phone. $140, and it is
+     yours.", and a minute later fifteen rounds into the customer on a doorstep).
+     A shop's man fires for his shop: somebody robs it, or kills in it or before it,
+     and he has just seen him do it. (Who hurts HIM is his rage: peds.js struck.) */
+  const HIS = 14, FRESH = 25;
+  function atHisDoor(guard, who) {
+    if (guard.rage === who) return true;
+    const w = guard._brain && guard._brain.witness, d = guard.protectLot.building && guard.protectLot.building.door;
+    if (!w || w.perp !== who || !(w.severity >= 0.3) || w.kind === "assault") return false;
+    const t = CBZ.brain && CBZ.brain.now ? CBZ.brain.now() : (CBZ.now || 0) / 1000; if (!(t - w.t < FRESH)) return false;
+    return Math.hypot(w.x - guard.pos.x, w.z - guard.pos.z) < HIS || !!d && Math.hypot(w.x - d.x, w.z - d.z) < HIS;
+  }
+
   CBZ.citySecurityIntruder = function (guard) {
     if (!guard || guard.dead) return null;
     // (one of his own is no intruder, whatever he is wanted for: city/ownhouse.js)
     const own = CBZ.ownHouse || function () { return ""; };
-    if (guard.mem && !guard.mem.dead && guard.mem.pos && guard.alarmed > 0 && !own(guard, guard.mem)) return guard.mem;
+    if (guard.mem && !guard.mem.dead && guard.mem.pos && guard.alarmed > 0 && !own(guard, guard.mem) && (!shopMan(guard) || atHisDoor(guard, guard.mem))) return guard.mem;
     let best = null, bd = 18 * 18;
     for (const p of CBZ.cityPeds) {
       if (p === guard || p.dead || (p.npcWanted | 0) < 1) continue;
@@ -100,7 +119,7 @@
     // you dead from across the street, and he never said a word: that is what four
     // stars are for. Below it he asks for the gun, if you have one in your hand (the
     // ladder below), and whoever hurts him or robs his shop is his business anyway
-    // (guard.mem, above). Every other post (the state's, a crew's) as it was.
+    // (atHisDoor, above). Every other post (the state's, a crew's) as it was.
     const bar = guard.protectLot && !guard.gang && guard.faction !== "state" ? 4 : 1;
     if (actor && !actor.dead && !paid && (CBZ.game.wanted | 0) >= bar && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(guard))) {
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z, d2 = dx * dx + dz * dz;

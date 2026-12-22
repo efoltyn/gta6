@@ -260,6 +260,11 @@
     stats.guards++;
     settle(p, w);
   }
+  /* WHOEVER SHOWS CHILDREN INSIDE THE DRAW ASKS FOR THE WHOLE LIST FIRST. The compact list
+     was made from what was visible when the draw began: a child shown after that (the
+     crowd's batches, cut again for another lens in the scene's before-render hook) was in
+     nobody's list and was not drawn. */
+  CBZ.walkWhole = function (p) { if (p) unswap(p); };
   function unswapAll() {
     for (let i = 0; i < swapped.length; i++) unswap(swapped[i]);
   }
