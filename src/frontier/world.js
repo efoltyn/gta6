@@ -25,7 +25,7 @@
   const fleet={phone:28,tablet:40}[C.deviceClass]||60;
   // trafficIsBubble: this count is the stock round the player, so the phone's
   // streamed boot (core/slice.js sliceTrafficCount) keeps all of it.
-  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?fleet:0,trafficIsBubble:true,playerSpawn:null,airStart:{x:0,z:1200,heading:Math.PI}});
+  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?fleet:0,trafficIsBubble:true,crewBenchM:260,playerSpawn:null,airStart:{x:0,z:1200,heading:Math.PI}});
   C.CONFIG.FACADE_KIT_CITY=false;
   F.places=[
     ["Juniper",0,-700,null],["Salt Flats",2400,-700,"foundry"],
@@ -72,6 +72,26 @@
     for(const [name,x,z,nx,nz] of [["Halfway Motel",1240,-663,0,-1],["Long Haul Motel",-1500,-737,0,1],["Winter Road Motel",37,-1900,-1,0],
       ["Desert Rose Motel",1240,637,0,-1],["Valley Motel",-37,1240,1,0],["West Road Motel",-1240,563,0,1]])
       if(on(x-nx*0+nx*37,z+nz*37)&&free(x,z))out.push({town:null,name,x,z,nx,nz});
+    return out;
+  };
+  /* EVERY TOWN HAS A CREW. Only Juniper had any (city/gangs.js seats a crew on
+     every derelict lot, and Juniper had the only four), so in fifteen towns
+     nobody collected, nobody answered a robbery and there was nobody to take a
+     street from. Each has a crew house now: a lot by the road on the side the
+     motel is not, 13 m square of plain walls with the count room, the cook
+     room and the mattresses inside (city/fitout_gang.js). */
+  F.crewSites=()=>{
+    const out=[], M=F.motels||(F.motels=F.motelSites()), on=(x,z)=>F.routes.find(([a,b,u,v])=>max(min(a,u)-x,x-max(a,u),min(b,v)-z,z-max(b,v))<=0);
+    F.places.forEach(([name,x,z],i)=>{
+      if(!i)return;
+      for(const at of [84,102])for(const [dx,dz] of [[-1,0],[1,0],[0,-1],[0,1]])for(const s of [1,-1]){
+        if(out.some(c=>c.town===i)||!on(x+dx*(at+20),z+dz*(at+20))||!on(x+dx*62,z+dz*62))continue;
+        const cx=x+dx*at+(dz?s*29:0),cz=z+dz*at+(dx?s*29:0);
+        if(F.plots.some(p=>abs(p.x-cx)<37&&abs(p.z-cz)<37)||coast(cx,cz)<35||M.some(m=>abs(m.x-cx)<29&&abs(m.z-cz)<29))continue;
+        if(abs(cx-x+90)<28&&abs(cz-z-86)<31)continue;
+        out.push({town:i,name,x:cx,z:cz,nx:dz?-s:0,nz:dx?-s:0});
+      }
+    });
     return out;
   };
   F.plan=function (cx,cz) {
@@ -121,6 +141,7 @@
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
+    for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);
     dist=min(dist,max(abs(x+224)-55,abs(z+1046)-44));
     return min(dist,max(abs(x+3160)-260,abs(z+2350)-270));
   }
@@ -330,6 +351,7 @@
     if(level>=2){
       add("towns",F.settlements);
       add("motels",F.lodgings);
+      add("crew houses",F.crewHouses);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
     if(level>=3)add("estates",F.estates);
