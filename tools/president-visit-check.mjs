@@ -6,7 +6,7 @@
    to meet in my office and they can reject me." And of old: "I don't like how
    people disappear. They need to walk out of the room."
 
-   Plain node, no browser: the REAL page (tools/lib/city-node.mjs), the real
+   Plain node, no browser: the REAL page (tools/lib/page-node.mjs), the real
    Mansion, its doors, stairs and checkpoint, the real peds on their own feet.
    One President at his desk sends for people:
      vp        the Vice President is in his own office next door; he walks
@@ -23,11 +23,13 @@
    And for every body of the house, every tick: nobody appears, vanishes or
    jumps where the camera can see it.
 
-   It cannot say how any of it LOOKS. It is heavy: a boot of the estate slice
-   (minutes) and about ten minutes of world time. Run it alone.
-     node --max-old-space-size=4096 tools/president-visit-check.mjs [-v] [--only vp,guest,...]
+   It cannot say how any of it LOOKS. The whole world runs, crowd and all, so
+   it is heavy: a boot of the estate slice (minutes) and about ten minutes of
+   world time at several real seconds each. Run it alone, --only one visit at
+   a time. The seconds-long version is president-routes-check.mjs.
+     node --max-old-space-size=4096 tools/president-visit-check.mjs [-v] [--phone] [--only vp,guest,...]
    ============================================================ */
-import { bootCity } from "./lib/city-node.mjs";
+import { bootCity } from "./lib/page-node.mjs";
 const argv = process.argv.slice(2), V = argv.includes("-v");
 const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1].split(",") : null;
 let fails = 0, passes = 0;
@@ -35,26 +37,26 @@ function ok(c, m) { if (c) { passes++; console.log("  ok   " + m); } else { fail
 const note = (s) => { if (V) console.log("       " + s); };
 const HZ = 20;
 
-const W = await bootCity({ search: "?slice=estate&seed=260811", hz: 30 });
+// (--phone: a phone's settings. People are drawn, and kept whole, to a shorter
+// distance there: the gate is past it from your desk)
+const PHONE = argv.includes("--phone");
+const W = await bootCity({ search: "?slice=estate&seed=260811" + (PHONE ? "&device=phone" : ""), hz: 30 });
 const C = W.CBZ, THREE = W.THREE;
 globalThis.__visit = { W };                    // for a debugger that imports this file and wants to look round afterwards
 { const t = W.document.querySelector('[data-origin="president"]'); if (t) t.click(); if (C.setCityOrigin) C.setCityOrigin("president"); if (C.game.state !== "playing") C.startRun(); }
 for (let i = 0; i < 400 && !(C.game.state === "playing" && C.presidency && C.presidency.site && C.presidency.site() && C.presidentOffice); i++) await W.settle(0.5);
-// from here the sim is stepped, never drawn, and the world outside the walls is let go
+// From here the sim is stepped and nothing is drawn. NOTHING ELSE IS OFF. This
+// check once dropped every updater that cost it time and everybody far from the
+// walls, to run faster: with them went the crowd at the gate and the rule that
+// puts far people to sleep, a visitor was lost at the gate in the real page
+// every time, and this said he had arrived.
 W.sb.requestAnimationFrame = W.sb.window.requestAnimationFrame = () => 0; W.frame(1 / 30); W.frame(1 / 30);
-for (let i = C.updaters.length - 1; i >= 0; i--) if ([38.792, 38.9, 39, 38.5, 60, 99.25, 38.2, 14.7, 46.4, 55.2, 42.7, 92].includes(C.updaters[i].order)) C.updaters.splice(i, 1);
-for (let i = C.always.length - 1; i >= 0; i--) if ([94, 96, 50, 94.6, 999.4, 999.9, 999.5, 88, 1.3].includes(C.always[i].order)) C.always.splice(i, 1);
-// what is left and still costs a frame its time, and is not about people, doors or the office, stands down too
-{
-  const KEEP = [33.45, 33.6, 33.8, 34, 34.3, 34.9, 36.2, 36.25, 36.4, 36.6, 38.785], cost = new Map(), N = 5;
-  for (let k = 0; k < N; k++) for (const u of C.updaters.slice()) { const t = process.cpuUsage(); try { u.fn(1 / HZ); } catch (e) {} const q = process.cpuUsage(t); cost.set(u, (cost.get(u) || 0) + (q.user + q.system) / 1000 / N); }
-  for (const [u, c] of cost) if (c > 0.6 && !KEEP.includes(u.order)) C.updaters.splice(C.updaters.indexOf(u), 1);
-}
 const R = C.presidency.site().rect;
-function trim() { for (const p of C.cityPeds.slice()) if (p.pos.x < R.minX - 25 || p.pos.x > R.maxX + 25 || p.pos.z < R.minZ - 25 || p.pos.z > R.maxZ + 90) { if (!p._presGuest && C.cityUnpostNpc) C.cityUnpostNpc(p); } }
 
 // ---- everybody of the house, every tick: no pops
-const pops = [], track = new Map();
+const pops = [], track = new Map(); let dozed = null;
+const crowd = () => C.cityPeds.filter((p) => !p.dead && (p._mob || p._protest || p._crowd) && Math.hypot(p.pos.x - C.presidency.site().security.gate.arch.x, p.pos.z - C.presidency.site().security.gate.arch.z) < 60).length;
+const away = (p) => C.cityPeds.indexOf(p) < 0 && !p._dormant;      // out of the world, not asleep in it
 const mine = (p) => /^(presstaff|presoffice)/.test(String(p._occupySrc || "")) || p._presGuest;
 const see = (q) => !C.leave.unseen({ x: q.x, y: q.y, z: q.z });
 let first = true;
@@ -66,12 +68,13 @@ function watch() {
     else if (!p.dead && Math.hypot(w.x - q.x, w.z - q.z) > (p.inCar || p._cbzArc ? 1.3 : 0.8) && (see(w) || see(q))) pops.push(p.name + " jumped " + Math.hypot(w.x - q.x, w.z - q.z).toFixed(1) + " m in view");
     track.set(p, w);
   }
-  for (const [p, q] of track) if (C.cityPeds.indexOf(p) < 0) { if (see(q)) pops.push(p.name + " vanished in view at " + q.x.toFixed(1) + "," + q.z.toFixed(1)); track.delete(p); }
+  const g = C.presidentOffice.guest(); if (g && g.ped && g.ped._dormant) dozed = g.id + " at " + g.phase;
+  for (const [p, q] of track) if (C.cityPeds.indexOf(p) < 0) { if (!p._dormant && see(q)) pops.push(p.name + " vanished in view at " + q.x.toFixed(1) + "," + q.z.toFixed(1)); track.delete(p); }
   first = false;
 }
 async function run(sec, stop) {
   const n = Math.round(sec * HZ);
-  for (let i = 0; i < n; i++) { C.stepSim(1 / HZ); W.frame(1 / HZ); watch(); if (i % 100 === 0) trim(); if (i % 4 === 0) await new Promise((r) => setImmediate(r)); if (stop && stop()) return i / HZ; }
+  for (let i = 0; i < n; i++) { C.stepSim(1 / HZ); W.frame(1 / HZ); watch(); if (i % 4 === 0) await new Promise((r) => setImmediate(r)); if (stop && stop()) return i / HZ; }
   return null;
 }
 const O = () => C.presidentOffice, M = C.presidentMeet, G = () => O().guest(), phase = () => (G() ? G().phase : null);
@@ -126,13 +129,15 @@ if (doing("guest")) {
   const v = M.expected(P.id); ok(!!v, P.name + ": " + a.line); if (v) { v.t = C.dayTime(); v.sub = null; }
   let car = null, rode = 0, arch = false, body = null, stairs = false;
   const s = C.presidency.site().security;
-  const u = await until("in:talk", 260, (g) => { if (!g || !g.ped) return; body = g.ped; if (g.car) car = g.car; if (g.ped.inCar) rode += 1 / HZ; if (Math.abs(g.ped.pos.x - s.gate.arch.x) < 0.6 && Math.abs(g.ped.pos.z - s.gate.arch.z) < 0.6) arch = true; if (g.ped.pos.y > 1.5 && g.ped.pos.y < 3) stairs = true; });
+  let most = 0;
+  const u = await until("in:talk", 260, (g) => { if (!g || !g.ped) return; body = g.ped; if (g.phase === "check") most = Math.max(most, crowd()); if (g.car) car = g.car; if (g.ped.inCar) rode += 1 / HZ; if (Math.abs(g.ped.pos.x - s.gate.arch.x) < 0.6 && Math.abs(g.ped.pos.z - s.gate.arch.z) < 0.6) arch = true; if (g.ped.pos.y > 1.5 && g.ped.pos.y < 3) stairs = true; });
   ok(!!car && rode > 3, "a car brings him up the road, with him in it for " + rode.toFixed(0) + " s");
+  ok(most > 0, "there is a crowd at the gate while he stands for the officer: " + most + " people");
   ok(arch, "he walks through the arch"); ok(stairs, "and up the stairs");
-  ok(u.t != null, "and stands in front of your desk after " + (u.t || 0).toFixed(0) + " s: " + u.L.join(" > "));
+  ok(u.t != null, "and stands in front of your desk after " + (u.t || 0).toFixed(0) + " s: " + u.L.join(" > ") + (u.t == null ? " (" + O().audit().turnedBack + "; you were told: " + O().audit().told + ")" : ""));
   ok(body && body.name === P.name && C.presidency.lockdown && C.protection.posture("president") === "normal", "it is him, and nobody has drawn on him: posture " + C.protection.posture("president"));
   const did = await talkThrough(P.id, ["favour", "f:back", "c:no", "bye"]); ok(did.length >= 3, "you talk: " + did.join(" > "));
-  const t = await run(200, () => C.cityPeds.indexOf(body) < 0);
+  const t = body && await run(200, () => away(body));
   ok(!M.expected(P.id), "the visit is over");
   ok(t != null, "he walks out and is gone from the world, unseen, after " + (t || 0).toFixed(0) + " s");
   await run(30, () => !car || (C.cityCars || []).indexOf(car) < 0); ok(!car || (C.cityCars || []).indexOf(car) < 0, "and so is his car");
@@ -143,7 +148,8 @@ if (doing("arrest")) {
   await until("walk", 60); const p = G() && G().ped; await run(3);
   if (p) { const j = C.custody.take(p, { by: "police", verb: "arrest", act: false }); ok(!!j, "the police take him at " + at(p)); }
   await run(60, () => !M.expected("interior"));
-  ok(!M.expected("interior") && M.trapped() > 0, "the visit is off, and it is remembered: " + M.trapped().toFixed(2)); ok(p && (p.restraint || C.custody.holds(p) || C.cityPeds.indexOf(p) < 0), "he is custody's now, not the office's");
+  ok(!M.expected("interior") && M.trapped() > 0, "the visit is off, and it is remembered: " + M.trapped().toFixed(2)); ok(p && (p.restraint || C.custody.holds(p) || away(p)), "he is custody's now, not the office's");
+  ok(/taken away/.test(O().audit().told || ""), "and the outer office tells you: " + O().audit().told);
   await run(20);
 }
 if (doing("death")) {
@@ -158,7 +164,7 @@ if (doing("walkout")) {
   const u = await until("in:talk", 110); const p = G() && G().ped; ok(u.t != null && !!p, "the CIA Director is in front of you");
   const P = C.player, D = O().doorway(); const back = P.pos.clone(); P.pos.set(D.out2.x - 6, back.y, D.out2.z); if (C.playerChar) C.playerChar.group.position.copy(P.pos);
   await run(12, () => !M.expected("cia")); ok(!M.expected("cia") && M.memory("cia").wrong === "waited", "you go; five seconds later so does he, and he minds");
-  const t = await run(120, () => C.cityPeds.indexOf(p) < 0); ok(t != null, "he leaves by himself, unseen, after " + (t || 0).toFixed(0) + " s");
+  const t = await run(120, () => away(p)); ok(t != null, "he leaves by himself, unseen, after " + (t || 0).toFixed(0) + " s");
   P.pos.copy(back); if (C.playerChar) C.playerChar.group.position.copy(P.pos);
 }
 if (doing("table")) {
@@ -181,6 +187,7 @@ if (doing("stage")) {
   const t = await run(170, () => S.audit().vpAt === "stage"), q = S.vpHere(), P = C.player;
   ok(t != null && Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z) < 3 && Math.abs(q.pos.y - P.pos.y) < 0.6, "he stands at your shoulder after " + (t || 0).toFixed(0) + " s: " + (q ? at(q) : "nobody") + ", you " + at(P) + " " + JSON.stringify(S.vpPlan()));
 }
+ok(!dozed, "no visitor was put to sleep as a far person" + (dozed ? ": " + dozed : ""));
 ok(!pops.length, "nobody appeared, vanished or jumped in view" + (pops.length ? ": " + [...new Set(pops)].slice(0, 8).join("; ") : ""));
 const errs = W.errors.filter((e) => /president|presidency|phone_apps|interior_programs/.test(String(e.where) + String(e.e && e.e.stack)));
 ok(!errs.length, "none of these files threw" + (errs.length ? ": " + errs.slice(0, 3).map((e) => String(e.e && e.e.stack).split("\n").slice(0, 3).join(" < ")).join(" | ") : ""));

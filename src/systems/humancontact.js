@@ -639,6 +639,24 @@
     // floor into a brawl with itself.
     const byYou = !!(source && isPlayer(source));
     if (!byYou && src && ((a.gang && src.gang === a.gang) || (a.faction && src.faction === a.faction))) return;
+    /* A MAN ON GUARD TAKES A BUMP AS A BUMP. `mem` with `alarmed` is a grudge on
+       anybody else; on a guard it is a TARGET: city/security.js
+       citySecurityIntruder hands whoever he remembers to his post brain, and
+       that opens fire. Seen in the page 2026-12-22: visitors who walked into a
+       gate officer's back were remembered so, and one was shot dead at that
+       gate. Somebody else's shoulder is never that (who really attacks him
+       comes through the damage, city/peds.js struck). Yours goes up the
+       officer's own ladder above: a look, a look, and the third inside 40 s,
+       or force, counts. The President's own men never mind his. */
+    if (a.kind === "security" || a.kind === "guard" || a._post) {
+      if (!byYou || (CBZ.isSittingPresident && CBZ.isSittingPresident())) return;
+      if (severity < 0.45 && a._pushAt != null && clock - a._pushAt < 2.5) return;
+      if (a._pushAt == null || clock - a._pushAt > 40) a._pushN = 0;
+      a._pushAt = clock;
+      a._pushN = (a._pushN || 0) + (severity >= 0.7 ? 3 : 1);
+      if (a._pushN < 3) return;
+      a._pushN = 0;
+    }
     a.mem = src && src.pos ? src : a.mem;
     a.alarmed = Math.max(a.alarmed || 0, 3 + severity * 5);
     a.fear = Math.min(10, (a.fear || 0) + severity * 3);

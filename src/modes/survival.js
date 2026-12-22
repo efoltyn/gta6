@@ -48,6 +48,42 @@
     deathRng = CBZ.seedStream ? CBZ.seedStream("surv-deaths-" + (++matchNo)) : null;
   }
 
+  /* HOW EACH DEATH GOES DOWN. Every death with no direction used to be thrown 5
+     to 9 m/s straight up with a random spin: the drowned, the frozen, the man
+     who choked on ash, each hopped into the air like popcorn. And a death with a
+     direction was thrown whatever it was: gas from a vent 20 m off, a bullet.
+     What a cause does to a BODY, in the order they are asked:
+       throw    something moved all of him: he goes the way it went
+       wash     water has him: his strength goes and the current takes him
+       else     nothing moved him. He falls where he stands (systems/bodyfall.js):
+                `v` on his face or his back, `style` how the legs go, `rate`
+                how fast (1 = a shot man) */
+  const FALLS = [
+    [/drown|swept|undertow|\bflood|tsunami|hypotherm/, { how: "wash", v: "face", style: "fold", rate: 0.75 }],
+    [/frozen|blizzard|\bcold\b/, { how: "drop", v: "face", rate: 0.55 }],                       // to his knees, and over
+    [/chok|\bash\b|asphyx|smoke|starv|thirst|fallout|radiation|bled out/, { how: "drop", v: "face", rate: 0.62 }],
+    [/lightning|current|electrocut/, { how: "drop", style: "drop", rate: 1.0 }],                  // every muscle at once, then none
+    [/lava|burned|wildfire|scald|\bfire\b/, { how: "drop", v: "face", rate: 0.85 }],
+    [/crushed|rubble|buried|collaps|ash-laden/, { how: "drop", style: "drop", rate: 1.0 }],        // a roof does not wait for his knees
+    [/tornado|torn apart|nuclear|vaporiz|meteor|pyroclastic|blast|explosion|bomb|hurricane|winds|debris|car\b|vehicle|gorilla|\bape\b|thrown/, { how: "throw" }],
+    [/shot|gun|stab|beaten|headshot/, { how: "drop" }],
+  ];
+  function fallOf(cause) {
+    const c = ("" + (cause || "")).toLowerCase();
+    for (let i = 0; i < FALLS.length; i++) if (FALLS[i][0].test(c)) return FALLS[i][1];
+    return { how: "drop" };
+  }
+  // the push a hit record carries, as a direction (null = it has none)
+  function pushOf(pos, imp) {
+    if (!imp) return null;
+    let x = 0, z = 0;
+    if (imp.dir) { x = imp.dir.x || 0; z = imp.dir.z || 0; }
+    else if (imp.fromX != null && imp.fromZ != null) { x = pos.x - imp.fromX; z = pos.z - imp.fromZ; }
+    const l = Math.hypot(x, z);
+    return l > 1e-3 ? { x: x / l, z: z / l } : null;
+  }
+  function inWater(p) { return !!(CBZ.waterSubmergence && CBZ.waterSubmergence(p.x, p.y + 0.9, p.z) > 0); }
+
   // where a body hits: the ground it hit
   // kicked up (clods and grit of the dirt itself, not grey cubes)
   function deathBurst(x, z) {
@@ -136,12 +172,17 @@
     surv.stats.placement = liveBots() + 1;     // everyone still alive beat you
     surv.stats.survivedT = g.elapsed || 0;
     surv.stats.round = CBZ.disasters && CBZ.disasters.round ? CBZ.disasters.round() : 0;
-    const a = Math.random() * 6.28;
-    CBZ.player._death = {
-      vx: Math.cos(a) * (3 + Math.random() * 3), vz: Math.sin(a) * (3 + Math.random() * 3),
-      vy: 6 + Math.random() * 3, spin: (Math.random() * 2 - 1) * 7, spin2: (Math.random() * 2 - 1) * 5,
-      t: 0, landed: false, seed: Math.random() * 6.28,
-    };
+    /* YOUR OWN BODY DIES OF WHAT KILLED YOU. (It was thrown 6 to 9 m/s straight
+       up with two random spins for every cause there is.) physics.js reads
+       this once: a speed is a throw (the one body solver), none is a fall. */
+    const P = CBZ.player, F = fallOf(reason), imp = surv._lastImp, d = pushOf(P.pos, imp), ph = P._phys;
+    const D = P._death = { vx: 0, vy: 0, vz: 0, t: 0, landed: false, seed: deathRnd() * 6.28, cause: reason || "",
+      fall: { style: F.style, variant: F.v, rate: F.rate }, dir: d };
+    if (F.how === "wash" && inWater(P.pos)) D.wash = true;
+    else if (F.how === "throw" && (d || (ph && ph.air))) {
+      const out = Math.min(9, 3.5 + 0.45 * ((imp && (imp.fling || imp.force)) || 6)) * (0.85 + 0.3 * deathRnd());
+      D.vx = d ? d.x * out : ph.vx || 0; D.vz = d ? d.z * out : ph.vz || 0; D.vy = 2.4 + 0.25 * Math.min(12, (imp && imp.fling) || 4);
+    }
     if (CBZ.player._phys) { CBZ.player._phys.air = false; CBZ.player._phys.down = 0; CBZ.player._phys.kx = CBZ.player._phys.kz = 0; }
     if (CBZ.shake) CBZ.shake(0.9);
     if (CBZ.sfx) CBZ.sfx("ko");
@@ -190,6 +231,30 @@
       if (btn) { e.preventDefault(); btn.click(); }
     } else if (g.state === "playing" && surv.spectating) { e.preventDefault(); playAgain(); }
   });
+
+  /* THE BODY GOES DOWN, once, the way `F` (FALLS) says. */
+  function bringDown(b, F, imp, why) {
+    const B = CBZ.body, p = b.pos, ph = b._phys;
+    // already in the air or down (the blast that killed him threw him first):
+    // he dies in that flight, he is not thrown a second time
+    if (b._ragSlot != null || (ph && ph.air)) { if (B.phys) B.phys(b).down = 9999; return; }
+    const d = pushOf(p, imp);
+    if (F.how === "wash" && inWater(p) && CBZ.ragdollThrow) {
+      const mv = b._mv || {};
+      if (CBZ.ragdollThrow(b, { vx: mv.vx || 0, vy: 0, vz: mv.vz || 0 })) return;
+    }
+    if (F.how === "throw" && d) {
+      const f = (imp && imp.force) || 6 + 0.8 * ((imp && imp.fling) || 4);
+      B.hit(b, { fromX: p.x - d.x, fromZ: p.z - d.z, force: f, fling: Math.max(3, (imp && imp.fling) || 0) });
+      return;
+    }
+    // he falls: along the push when a round or a blow made it, else the way his
+    // own weight takes him
+    const yw = b.group ? b.group.rotation.y : 0, k = F.v === "face" ? 1 : -1;
+    const shot = d && /shot|gun|stab|beaten|headshot|debris/.test(("" + (why || "")).toLowerCase());
+    B.hit(b, { dir: shot ? d : { x: Math.sin(yw) * k, z: Math.cos(yw) * k }, force: shot ? (imp.force || 6) : 1, knockdown: 9999,
+      fall: { style: F.style, variant: shot ? null : F.v, rate: F.rate, cause: why, zone: imp && imp.zone, cal: imp && imp.cal, wkey: imp && imp.wkey, dist: imp && imp.dist, point: imp && imp.point } });
+  }
 
   const surv = {
     arena: null,
@@ -261,14 +326,17 @@
         const dx = a.pos.x - x, dz = a.pos.z - z;
         const d2 = dx * dx + dz * dz;
         if (B ? (Math.abs(dx) <= bx && Math.abs(dz) <= bz) : d2 <= r2) {
-          // physically BLAST everyone in the radius — real knockback / fling
+          // physically BLAST everyone in the radius, the nearest hardest
+          const near = 1 - 0.55 * Math.min(1, Math.sqrt(d2) / Math.max(0.5, radius));
           if (CBZ.body && (opts.knockback || opts.fling)) {
-            CBZ.body.hit(a, { fromX: x, fromZ: z, force: opts.knockback || 7, fling: opts.fling || 0 });
+            CBZ.body.hit(a, { fromX: x, fromZ: z, force: (opts.knockback || 7) * near, fling: (opts.fling || 0) * near });
           }
-          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y, fling: opts.fling || (opts.instakill ? 5 : 0), cause: opts.cause });
+          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y, fling: (opts.fling || 0) * near, cause: opts.cause });
         }
       });
     },
+
+    fallOf,
 
     killBot(b, imp, cause) {
       if (b.dead) return;
@@ -285,18 +353,7 @@
         return;
       }
       b.dead = true; b.deadT = 0; b.hp = 0;
-      if (CBZ.body) {
-        if (imp && (imp.fling || imp.fromX != null || imp.dir)) {
-          // killed by a directional force (blast/throw/wave) → fling that way
-          CBZ.body.hit(b, { fromX: imp.fromX, fromZ: imp.fromZ, dir: imp.dir, force: imp.force || 7, fling: imp.fling || 5 });
-        } else {
-          /* generic disaster death → a dramatic upward ragdoll launch + spin.
-             SEEDED: this decides where a body ENDS UP, which is a position
-             every client has to agree on, not a particle effect. */
-          const a = deathRnd() * 6.28;
-          CBZ.body.hit(b, { dir: { x: Math.cos(a), z: Math.sin(a) }, force: 2.5 + deathRnd() * 3, fling: 5 + deathRnd() * 4 });
-        }
-      }
+      if (CBZ.body) bringDown(b, fallOf(why), imp, why);
       reportDeath(b, cause != null ? cause : ((imp && imp.cause) || surv._cause), imp);
     },
   };

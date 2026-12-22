@@ -206,6 +206,16 @@
   const CELL_SUPPLY_PER_ATTACK = 3;
   const CELL_MAX_SUPPLY = 9;
   const ATTACK_MIN_GAP_DAYS = 2;
+  /* AN ATTACK ON THE PRESIDENT IS RARE AND HAS A REASON. A day here is 150 s
+     of play. The gap above (two of them) and a 60% roll put gunmen at the gate
+     about two minutes into a fresh term and every five minutes after, with
+     nothing in the world behind them. While you hold the seat it is a PLOT
+     now: none in the first days of a term, a cause you can name, a warning
+     from your own intelligence people days ahead, and a long quiet after. */
+  const PLOT_QUIET_DAYS = 6;                            // the first days of a term (15 min of play)
+  const PLOT_GAP_DAYS = 16;                             // between one and the next (40 min)
+  const PLOT_LEAD_DAYS = 2;                             // warned this long before it comes
+  const PLOT_FOILED = 0.8;                              // and it is stopped this often if you told them to
   const ATTACK_NEAR = 150;                              // stage a real scene inside this range
   const ATTACK_APPROVAL = -5;                           // a bombing the state failed to stop
   // THE THREAT COMES TO THE GATE. A gate attack counts the player as present
@@ -302,6 +312,8 @@
     return function off() { const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); };
   }
   function emitEvent(evt, payload) {
+    // somebody you had killed is remembered by the people he had (attackCause)
+    if (evt === "act" && payload && payload.verb === "kill" && payload.by && payload.by !== "unknown") noteKilling(payload);
     // "*" hears every moment (the news channel reads the bus by name)
     const l = (LISTEN[evt] || []).concat(evt !== "*" ? (LISTEN["*"] || []) : []);
     if (!l.length) return;
@@ -327,6 +339,9 @@
       supply: 2,
       lastAttackDay: -999,
       attacksDone: 0, runsBlocked: 0, runsThrough: 0,
+      beganDay: -999,        // the day you were sworn in
+      grudge: null,          // {day, name}: the last man you had killed
+      plot: null,            // {made, due, gate, cause, who, guarded}
       intelKnown: false,     // the Bureau needs one thread to pull
       raidsOrdered: 0, raidsWon: 0, raidsLost: 0,
       // the falls
@@ -425,6 +440,7 @@
     SEAM.lock.active = false; SEAM.lock.reason = null;
     const S = st();
     S.began = true;
+    S.beganDay = day();
     S.wasPresident = true;
     S.lastSeatId = rec.id;
     S.terms = 1;                                // the term you are standing in
@@ -3459,10 +3475,63 @@
         }
       }
     }
+    if (seat()) { tickPlot(d); return; }
+    // nobody's President: the cell strikes as it always did.
     // schedule an attack: needs a living attacker, supply, and a gap
     if (cellCanAttack() && S.supply >= CELL_SUPPLY_PER_ATTACK && d - S.lastAttackDay >= ATTACK_MIN_GAP_DAYS) {
       if (h01(d, 77, 0x5a18) < 0.6) armAttack(d);
     }
+  }
+
+  // ---- THE PLOT -------------------------------------------------------------
+  function noteKilling(p) {
+    const t = p.target, n = t && typeof t === "object" ? t.name : t;
+    st().grudge = { day: day(), name: n ? String(n) : null };
+  }
+  // what somebody would come to your gate for today, or null. `p` is the
+  // chance a day that it is acted on.
+  function attackCause(d) {
+    const S = st();
+    let foe = null;
+    try { foe = CBZ.warroom && CBZ.warroom.enemy ? CBZ.warroom.enemy() : null; } catch (e) {}
+    if (foe) { const r = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(foe) : null; return { id: "war", who: (r && r.name) || String(foe), p: 0.2 }; }
+    if (S.grudge && d - S.grudge.day <= 5) return { id: "killing", who: S.grudge.name, p: 0.14 };
+    const PM = CBZ.politics;
+    let mv = 0, A = null;
+    try { mv = PM && PM.movement ? +PM.movement() || 0 : 0; A = PM && PM.angriest ? PM.angriest() : null; } catch (e) {}
+    if (A && mv >= 60) return { id: "anger", who: A.name, p: 0.18 };
+    if (S.supply >= CELL_MAX_SUPPLY) return { id: "cell", who: null, p: 0.08 };
+    return null;
+  }
+  function tickPlot(d) {
+    const S = st(), P0 = S.plot;
+    if (P0) {
+      if (!cellCanAttack()) { S.plot = null; emitEvent("plot", { phase: "over", gate: P0.gate, cause: P0.cause, who: P0.who }); return; }
+      // nobody has had his answer yet: they ring once more the day before
+      if (d < P0.due) { if (d === P0.due - 1 && !P0.answer && !P0.again) { P0.again = true; emitEvent("plot", { phase: "warned", again: true, gate: P0.gate, cause: P0.cause, who: P0.who, due: P0.due }); } return; }
+      S.plot = null;
+      if (P0.guarded && h01(d, P0.made, 0x5a1f) < PLOT_FOILED) {
+        S.lastAttackDay = d;
+        S.supply = clamp(S.supply - CELL_SUPPLY_PER_ATTACK, 0, CELL_MAX_SUPPLY);
+        const h = seat();
+        if (h) shock(h.id, 2);
+        news(P0.gate ? "Police stop a car on the road to the Executive Mansion. Three men and their rifles are in custody."
+          : "Police stop a truck outside Dry Gulch. The men in it were on their way to the market.");
+        emitEvent("plot", { phase: "stopped", gate: P0.gate, cause: P0.cause, who: P0.who });
+        return;
+      }
+      armAttack(d, P0.gate ? gateTarget() : marketTarget());
+      return;
+    }
+    if (d - S.beganDay < PLOT_QUIET_DAYS || d - S.lastAttackDay < PLOT_GAP_DAYS) return;
+    if (!cellCanAttack() || S.supply < CELL_SUPPLY_PER_ATTACK) return;
+    const c = attackCause(d);
+    if (!c || h01(d, 77, 0x5a18) >= c.p) return;
+    const t = attackTarget(d);
+    if (!t) return;
+    S.plot = { made: d, due: d + PLOT_LEAD_DAYS, gate: !!t.gate, cause: c.id, who: c.who || null, guarded: false, answer: null, again: false };
+    S.intelKnown = true;                                // that is how they know: the Bureau has its thread, and can raid
+    emitEvent("plot", { phase: "warned", gate: S.plot.gate, cause: c.id, who: S.plot.who, due: S.plot.due });
   }
 
   // ---- ATTACKS — staged on real bodies when you are there; a reported
@@ -3523,9 +3592,9 @@
   function armedPayload(t, eta) {
     return { at: { x: t.x, z: t.z, name: t.name || null }, name: t.name || null, gate: !!t.gate, eta: eta };
   }
-  function armAttack(d) {
+  function armAttack(d, at) {
     const S = st();
-    const t = attackTarget(d);
+    const t = at || attackTarget(d);
     if (!t) return;
     S.supply = clamp(S.supply - CELL_SUPPLY_PER_ATTACK, 0, CELL_MAX_SUPPLY);
     S.lastAttackDay = d;
@@ -4595,6 +4664,8 @@
       v: 1, began: !!S.began, lastAddressDay: S.lastAddressDay,
       roster: S.roster.map(function (m) { return { sid: m.sid, name: m.name, rank: m.rank, dead: !!m.dead, held: !!m.held }; }),
       rosterSeeded: !!S.rosterSeeded, supply: S.supply | 0,
+      beganDay: S.beganDay, grudge: S.grudge ? { day: S.grudge.day, name: S.grudge.name } : null,
+      plot: S.plot ? { made: S.plot.made, due: S.plot.due, gate: !!S.plot.gate, cause: S.plot.cause, who: S.plot.who || null, guarded: !!S.plot.guarded, answer: S.plot.answer || null, again: !!S.plot.again } : null,
       lastAttackDay: S.lastAttackDay, attacksDone: S.attacksDone | 0,
       runsBlocked: S.runsBlocked | 0, runsThrough: S.runsThrough | 0,
       intelKnown: !!S.intelKnown,
@@ -4618,6 +4689,8 @@
     S.roster = Array.isArray(obj.roster) ? obj.roster.map(function (m) { return { sid: m.sid, name: m.name, rank: m.rank, dead: !!m.dead, held: !!m.held }; }) : [];
     S.rosterSeeded = !!obj.rosterSeeded;
     S.supply = obj.supply | 0;
+    S.beganDay = isFinite(obj.beganDay) && obj.beganDay != null ? obj.beganDay : -999;      // (an older save: his term is long under way)
+    S.grudge = obj.grudge || null; S.plot = obj.plot || null;
     S.lastAttackDay = isFinite(obj.lastAttackDay) ? obj.lastAttackDay : -999;
     S.attacksDone = obj.attacksDone | 0; S.runsBlocked = obj.runsBlocked | 0; S.runsThrough = obj.runsThrough | 0;
     S.intelKnown = !!obj.intelKnown;
@@ -4856,6 +4929,10 @@
       return { x: (R.minX + R.maxX) / 2, z: (R.minZ + R.maxZ) / 2, name: "the Saltlands" };
     },
     cellRegion: function () { return saltlandsRegion(); },
+    // the plot his intelligence people have told him of, and his word to stop it
+    plot: function () { const p = st().plot; return p ? Object.assign({}, p) : null; },
+    guardPlot: function () { const p = st().plot; if (!p) return false; p.guarded = true; p.answer = "stop"; return true; },
+    letPlot: function () { const p = st().plot; if (!p) return false; p.answer = "wait"; return true; },
     orderRaid: function () { const h = seat(); return h ? orderRaid(h) : { ok: false, why: "You do not hold the country." }; },
     audit: audit,
     reset: reset,
@@ -4863,7 +4940,7 @@
     apply: apply,
     // harness/test hooks only — not part of the public contract
     _state: st, _buildRoom: buildRoom, _room: ROOM, _raid: RAID,
-    _armAttack: function (d) { armAttack(d == null ? day() : d); }, _tickCellDay: tickCellDay,
+    _armAttack: function (d) { armAttack(d == null ? day() : d); }, _tickCellDay: tickCellDay, _attackCause: attackCause,
     _att: ATT, _attackTarget: attackTarget, _tickAttack: tickAttack, _gateTarget: gateTarget,
     _tickFallsDay: tickFallsDay, _safehouses: safehouses, _paint: paintBoard,
     // THE WARRANT (city/transfer.js): charged for what you did with the

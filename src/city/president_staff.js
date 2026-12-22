@@ -786,9 +786,13 @@
     let p = null;
     try { p = CBZ.cityPostNpc(at.x, at.z, o); } catch (e) { p = null; }
     // a staffer is his job: only his own verbs, no street Talk / Mug / Hire
-    if (p) { p.organization = "state"; p.nameKnown = true; p._iOnly = true; p._stateStaff = true; }
+    if (p) { p.organization = "state"; p.nameKnown = true; p._iOnly = true; p._stateStaff = true; whole(p); }
     return p;
   }
+  // the few who work beside you stay whole people when you go out: asleep as a
+  // far record (city/peds.js) a man is off the roster and out of the scene,
+  // this file took him for lost and posted him a second time
+  function whole(p) { if (p && CBZ.cityPersonWake) { try { CBZ.cityPersonWake(p, true); } catch (e) {} } return p; }
   function unpost(p) {
     if (!p || p.dead) return;
     if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); return; } catch (e) {} }
@@ -1073,6 +1077,7 @@
     // he IS the ledger's deputy: kill him and the country has lost its deputy
     // (officials.js), whoever did it
     if (c.sid) p._sid = c.sid;
+    whole(p);
     if (CBZ.brain && CBZ.brain.employ) CBZ.brain.employ(p, { by: "president", title: "Vice President", side: "state" });
     wireVp(p);
     return p;

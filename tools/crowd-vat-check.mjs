@@ -44,7 +44,16 @@ const ok = (c, msg) => { if (!c) fails.push(msg); };
 
 const G = CBZ.crowdGPU;
 ok(!!G, "CBZ.crowdGPU missing");
+// A GAME'S OWN CLIP (NPC War's falls): registered before the bake, it goes from
+// upright to lying and stays there
+const asked = [];
+const fall = (id, o) => G.addClip(Object.assign({ id, n: 12, period: 1, once: true, imp: 3, impOf: "down", pose(ch, t) { asked.push([id, t]); ch.group.rotation.x = -t * Math.PI / 2; } }, o));
+ok(fall("tipOver") === true, "addClip said no before the bake");
+ok(fall("tipOver") === true, "the same clip asked for again is the clip that is there");
+ok(G.addClip({ id: "nothing" }) === false, "a clip with no pose was taken");
+let many = 0; while (many < 40 && fall("own" + many, { n: 4, imp: 4 })) many++;
 const B = G && G.bake();
+ok(fall("late") === false, "addClip took a clip after the bake");
 ok(!!B, "bake returned nothing");
 if (B) {
   const L = G.layout();
@@ -59,8 +68,8 @@ if (B) {
   const W = B.width;
   for (let b = 0; b < B.bodies.length; b++) {
     const bd = B.bodies[b];
-    console.log("body " + bd.build + ": " + bd.bones + " bones, LOD1 " + bd.lod[0].verts + " verts / " + bd.lod[0].tris + " tris, LOD2 " + bd.lod[1].verts + " verts / " + bd.lod[1].tris + " tris");
-    ok(bd.lod[1].verts < bd.lod[0].verts, "LOD2 not lighter than LOD1 (" + bd.build + ")");
+    console.log("body " + bd.build + ": " + bd.bones + " bones, " + bd.lod.map((l, i) => ["LOD1", "LOD1 light", "LOD2"][i] + " " + l.verts + " verts / " + l.tris + " tris").join(", "));
+    for (let i = 1; i < bd.lod.length; i++) ok(bd.lod[i].verts < bd.lod[i - 1].verts, "LOD " + i + " not lighter than the one before it (" + bd.build + ")");
     for (const lod of bd.lod) {
       let maxBone = 0;
       for (let k = 0; k < lod.part.length; k += 2) maxBone = Math.max(maxBone, lod.part[k]);
@@ -75,6 +84,35 @@ if (B) {
     }
   }
   // motion: every walking/running gait clip moves limbs meaningfully and has a real stride
+  { // the clip: every frame once a body, in order, ending where it was left
+    const c = G.clip("tipOver"), mine = asked.filter((a) => a[0] === "tipOver").map((a) => a[1]);
+    ok(c && c.once && c.n === 12 && c.period === 1, "tipOver is not the clip that was given");
+    ok(mine.length === 24 && mine[0] === 0 && mine[11] === 1 && mine.every((x, i) => i % 12 === 0 || x > mine[i - 1]), "its frames were not asked for 0..1 in order, once a body");
+    let r0 = 0; for (const id of G.clips()) { if (id === "tipOver") break; r0 += G.clip(id).n; }
+    // how high the highest part of him is, in the first frame and in the last
+    const top = (f) => { let y = -9; for (let k = 0; k < B.bodies[0].bones; k++) y = Math.max(y, B.data[((r0 + f) * W + k * 3 + 1) * 4 + 3]); return y; };
+    console.log("tipOver: his highest part stands " + top(0).toFixed(2) + " m up, lies " + top(11).toFixed(2) + " m up; " + many + " more clips fitted, the atlas is " + L.atlas.height + " px");
+    ok(top(0) > 1.2 && top(11) < 0.5, "he does not go from upright to lying, every piece of him (one a hidden head tier left behind stands where he was built)");
+  }
+  { // THE SHADER'S OWN SUM (GLSL cgFrame, run as it is written): a loop comes round to its
+    // first frame, a clip that plays once never does
+    const src = read("src/entities/crowdgpu.js"), i = src.indexOf('"float cgFrame('), text = src.slice(i, src.indexOf('"}",', i) + 4);
+    const glsl = text.split("\n").map((l) => (/^\s*"(.*)",?\s*$/.exec(l) || [])[1] || "").join("\n");
+    const js = glsl.replace("float cgFrame(out float r1, out float a) {", "").replace(/}\s*$/, "").replace(/\bfloat /g, "let ").replace(/return ([^;]+);/g, "return [$1, r1, a];");
+    const frame = new Function("iAnim", "uTime", "const max = Math.max, min = Math.min, abs = Math.abs, floor = Math.floor, fract = (x) => x - Math.floor(x), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mod = (x, y) => x - y * Math.floor(x / y); let r1, a;\n" + js);
+    const at = (n, ph, rate, t) => { const [r0, r1, a] = frame({ x: 100, y: n, z: ph, w: rate }, t); return r0 - 100 + (r1 - r0) * a; };
+    ok(Math.abs(at(-12, 0.999, 0, 50) - 11) < 0.05 && at(-12, 1, 0, 50) === 11 && at(-12, 0, 3, 9) === 11 && at(-12, 0, 0, 9) === 0, "a clip that plays once does not stay on its last frame");
+    let back = false; for (let p = 0, was = -1; p <= 1.5; p += 0.01) { const f = at(-12, p, 0, 0); if (f < was - 1e-9) back = true; was = f; }
+    ok(!back, "a clip that plays once runs backwards somewhere");
+    ok(at(12, 0.25, 0, 0) === 3 && Math.abs(at(12, 0, 1, 7.5) - 6) < 1e-6 && at(12, 0.999, 0, 0) < 2, "a loop does not come round as it did");
+    console.log("the shader: once, at 0.999 of the way: frame " + at(-12, 0.999, 0, 0).toFixed(2) + " of 11; a loop there: " + at(12, 0.999, 0, 0).toFixed(2));
+  }
+  { // A FACE: the near meshes' eyes are white with a dark middle, and there are lids in his own skin
+    const near = B.bodies[0].lod[0], mid = B.bodies[0].lod[1], farL = B.bodies[0].lod[2];
+    const eyes = (l) => { let w = 0, d = 0; for (let k = 0; k < l.verts; k++) { if ((l.part[k * 2 + 1] & 15) !== 6) continue; const r = l.color[k * 3], g = l.color[k * 3 + 1], b = l.color[k * 3 + 2]; if (r > 0.6 && g > 0.55 && b > 0.5) w++; } return w; };
+    console.log("the white of the eyes, in corners: near " + eyes(near) + ", light body " + eyes(mid) + ", far " + eyes(farL));
+    ok(eyes(near) > 40 && eyes(mid) > 40, "a near mesh has no whites to its eyes");
+  }
   for (const id of ["walk", "run", "talkWalk", "phoneWalk", "limp"]) {
     const clip = G.clip(id);
     let r0 = 0; for (const cid of G.clips()) { if (cid === id) break; r0 += G.clip(cid).n; }

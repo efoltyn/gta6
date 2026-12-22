@@ -1064,13 +1064,13 @@
   function speakLine(meta, speaker, text, asking) {
     if (!CBZ.speech || !text) return false;
     const secs = Math.min(4, 1.4 + String(text).length * 0.05);
-    if (meta && meta.phone) return CBZ.speech.phone(text, { secs: secs });
+    if (meta && meta.phone) return CBZ.speech.phone(text, { secs: secs, asking: !!asking });
     const actor = (meta && meta.actor) || (speaker && typeof speaker === "object" && (speaker.group || speaker.pos) ? speaker : null) || findSpeaker(speakerName(speaker));
     // A question with reply buttons under it must be heard, or the buttons
     // answer nothing. With nobody in the world to ask it, it comes down the
     // line (the phone voice by the hand); a bare remark with no body is dropped.
-    if (!actor) return asking ? CBZ.speech.phone(text, { secs: secs }) : false;
-    return CBZ.speech.say(actor, text, { secs: secs, force: true, important: true });
+    if (!actor) return asking ? CBZ.speech.phone(text, { secs: secs, asking: true }) : false;
+    return CBZ.speech.say(actor, text, { secs: secs, force: true, important: true, asking: !!asking });
   }
 
   /* THE ANSWERS RIDE ON WHOEVER ASKED (owner 2026-10-08: "All buttons and
@@ -1302,6 +1302,7 @@
     if (locked()) cursorShow();
     return true;
   }
+  const ARECT = { r: null, t: 0 };
   function closeCine() {
     if (!CP.open) return;
     CP.open = false; CP.ready = false; CP.slots = {}; CP.meta = null; CP.speaker = null;
@@ -1687,6 +1688,19 @@
       return { ready: CP.ready, slots: slots, left: CP.dur ? Math.max(0, CP.dur - Math.max(0, CP.t - CP.delay)) : null };
     },
     pick: cinePick,
+    // the box the answers fill on the screen, null when no question is up
+    // (systems/speech.js keeps the words out of it). Measured a few times a
+    // second: a layout read every frame is not free on a phone.
+    answersRect: function () {
+      if (!CP.open || !CP.ready || !CP.el) { ARECT.r = null; ARECT.t = 0; return null; }
+      const t = Date.now();
+      if (!ARECT.r || t - ARECT.t > 250) {
+        let L = 1e9, T = 1e9, R = -1e9, B = -1e9;
+        DIRS.forEach(function (d) { const b = CP.btn[d]; if (!CP.slots[d] || !b) return; const q = b.getBoundingClientRect(); if (q.width < 2) return; L = Math.min(L, q.left); T = Math.min(T, q.top); R = Math.max(R, q.right); B = Math.max(B, q.bottom); });
+        ARECT.r = R > L ? { left: L, top: T, right: R, bottom: B } : null; ARECT.t = t;
+      }
+      return ARECT.r;
+    },
     takeover: takeover,
     open: open,
     close: close,

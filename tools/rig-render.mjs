@@ -16,7 +16,7 @@
        --frame  body | figure | chest | face | hips | arm | play
        --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>
        --pose   rest | aim | up | run | arms | flex | walk
-       --lod 2  the far tier;  --clay  one grey material (shape only)
+       --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only)
        --size WxH (per page row, default 1280x800);  --ss 2 supersampling
 
    Judge shape and shading here, then ask for the real engine once. */
@@ -281,6 +281,7 @@ export function page(P, o) {
     dress(CBZ, ch, fit);
     if (o.pose) pose(ch, o.pose);
     if (o.lod === 2) { ch.setHandLod(2); CBZ.human.faceLod(ch, false); }
+    if (o.lod === 3) { ch.setHandLod(2); CBZ.human.faceMid(ch, true); }
     if (o.each) o.each(ch, i);
     return ch;
   });

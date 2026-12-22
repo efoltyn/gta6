@@ -286,6 +286,11 @@
                  style: null, colors: { legs: 0x272a31, torso: 0x2a2d35, collar: 0xd6e4f2, arms: 0x2a2d35, shoes: 0x08090c, shirt: 0xd6e4f2, tie: 0x1f3f7a, gloss: true } },
     exec_navy: { id: "suit", uniform: "exec", name: "Navy Worsted Suit", tier: "money", who: "the top floor", price: 0, drip: 11, formal: "suit",
                  style: null, colors: { legs: 0x1b2335, torso: 0x1d2639, collar: 0xd6e4f2, arms: 0x1d2639, shoes: 0x0c0d10, shirt: 0xd6e4f2, tie: 0x6e1f2b, gloss: true } },
+    // the army's service dress: a tailored coat in army green, dark tie, the
+    // peaked cap. For the man who runs it from a desk, not the one in the field.
+    service_dress: { id: "suit", uniform: "general", hat: "peaked:officer", name: "Service Dress", tier: "law", who: "generals", price: 0, drip: 0, formal: "suit",
+                 cap: true, capColor: 0x4d5029,
+                 style: null, colors: { legs: 0x4d5029, torso: 0x55582f, collar: 0xe9e4d2, arms: 0x55582f, shoes: 0x0c0d10, shirt: 0xe9e4d2, tie: 0x2c2c20, belt: 0x16171b } },
     official_suit: { id: "suit", uniform: "official", name: "Cabinet Charcoal", tier: "law", who: "officials", price: 0, drip: 9, formal: "suit",
                  style: null, colors: { legs: 0x292c33, torso: 0x2c2f36, collar: 0xf1f2ec, arms: 0x2c2f36, shoes: 0x0c0d10, shirt: 0xf1f2ec, tie: 0x24405e } },
     staff_grey: { id: "suit", uniform: "staff", name: "Off-the-Rack Grey", tier: "work", who: "staffers", price: 0, drip: 5, formal: "suit",
@@ -352,6 +357,7 @@
     pinSuitByName(CAT.exec_suit, ["Executive Charcoal Chalk", "Charcoal Pinstripe Suit"]);
     pinSuitByName(CAT.exec_navy, ["Executive Navy", "Navy Suit"]);
     pinSuitByName(CAT.official_suit, ["Cabinet Charcoal", "Charcoal Suit"]);
+    pinSuitByName(CAT.service_dress, ["Olive Suit"]);
     pinSuitByName(CAT.staff_grey, ["Staff Grey", "Mid-Grey Suit"]);
     pinSuitByName(CAT.staff_black, ["Staff Black", "Black Suit"]);
     return pinSuitByName(CAT.detail, ["Detail Black", "Black Suit"]);
@@ -2229,6 +2235,7 @@
     if (/doctor|surgeon|physician/i.test(job)) return CAT.doctor;
     if (/firefight/i.test(job)) return CAT.firefighter;
     if (/sheriff|deputy/i.test(job)) return CAT.sheriff;
+    if (/chief of the general staff/i.test(job)) { pinDetail(); return CAT.service_dress; }
     if (/soldier|military/i.test(job)) return CAT.soldier;
     if (/security|guard|bouncer|doorman/i.test(job)) return CAT.security;
     // ELECTED/BENCH OFFICIALS read as suits, not street clothes. vips.js's
@@ -2240,7 +2247,7 @@
     // the cabinet charcoal, the executive floor and the bar the chalk stripe
     // or navy worsted, the staff the off-the-rack grey or black.
     const sd = jobSeed(job);
-    if (/vice president|politician|campaign manager|chief of staff|press secretary|national security adviser|\bminister\b|secretary of|cabinet|\bsenator\b|congress|assembly member|council member|\bmayor\b|governor|ambassador/i.test(job)) return roleSuit("official", sd);
+    if (/vice president|politician|campaign manager|chief of staff|press secretary|national security adviser|\bminister\b|secretary of|cabinet|\bsenator\b|congress|assembly member|council member|\bmayor\b|governor|ambassador|\bofficial\b/i.test(job)) return roleSuit("official", sd);
     if (/\bjudge\b|holds the bench|magistrate|district attorney|prosecutor|\blawyer\b|attorney|counsel|executive|\bceo\b|chairman|director|banker|bank manager|financier|investor/i.test(job)) return roleSuit("exec", sd);
     if (/\baide\b|staffer|staff assistant|\bsecretary\b|speechwriter|clerk of|press officer|intern|scheduler|analyst/i.test(job)) return roleSuit("staff", sd);
     if (/accountant|office|air traffic controller|yacht broker|receptionist/i.test(job)) return CAT.office;

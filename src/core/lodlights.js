@@ -78,7 +78,7 @@
   const FOG_SCALE = 0.10, HAZE_L0 = 7500, ISLE_HAZE_L = 24000;
 
   const U = {
-    uNight: { value: 0 }, uTime: { value: 0 }, uLate: { value: 0 },
+    uNight: { value: 0 }, uTime: { value: 0 }, uLate: { value: 0 }, uHome: { value: 0.52 },
     uProj: { value: 1000 }, uMinPx: { value: 2 },
     uFogNear: { value: 4000 }, uFogFar: { value: 10000 },
     uCamFar: { value: 1400 }, uNear: { value: 0.2 }, uDensity: { value: 0.8 }, uWinKeep: { value: 1 },
@@ -87,7 +87,7 @@
 
   /* ---- the shared vertex tail: size, energy, hand-over, haze, depth ---- */
   const COMMON = [
-    "uniform float uNight, uTime, uLate, uProj, uMinPx, uFogNear, uFogFar, uCamFar, uNear, uDensity, uWinKeep, uHazeL;",
+    "uniform float uNight, uTime, uLate, uHome, uProj, uMinPx, uFogNear, uFogFar, uCamFar, uNear, uDensity, uWinKeep, uHazeL;",
     "varying vec3 vC;",
     "varying float vSharp;",
     "void lodCull() { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); gl_PointSize = 0.0; vC = vec3( 0.0 ); vSharp = 0.0; }",
@@ -160,7 +160,7 @@
     COMMON,
     MFH,
     "attribute vec4 aWinA;",     // building seed, facade mode, column, floor
-    "attribute vec4 aWinB;",     // normal x/z (n8 + 128), bay width dm, flags (1 office)
+    "attribute vec4 aWinB;",     // normal x/z (n8 + 128), bay width dm, flags (1 office, 2 home)
     "void main() {",
     "  vec3 N = normalize( vec3( ( aWinB.x - 128.0 ) / 127.0, 0.0, ( aWinB.y - 128.0 ) / 127.0 ) );",
     "  vec3 toEye = cameraPosition - position;",
@@ -168,7 +168,8 @@
     "  float faceId = floor( mod( atan( N.z, N.x ) * 0.63662 + 4.5, 4.0 ) );",
     "  float seed = aWinA.x, mode = aWinA.y;",
     "  float cellH = mfH( vec3( seed + faceId * 37.0 + mode * 5.0, aWinA.z, aWinA.w ) );",
-    "  float litP = mix( 0.52 - 0.2 * uLate, 0.66 - 0.54 * uLate, mod( aWinB.w, 2.0 ) );",
+    "  float off = mod( aWinB.w, 2.0 ), home = mod( floor( aWinB.w / 2.0 ), 2.0 );",
+    "  float litP = mix( mix( 0.52 - 0.2 * uLate, 0.66 - 0.54 * uLate, off ), uHome, home * ( 1.0 - off ) );",
     "  if ( cellH >= litP ) { lodCull(); return; }",
     "  float warm = step( 0.32, mfH( vec3( cellH * 7.0, seed * 0.37, 11.0 ) ) );",
     "  vec3 lc = mix( vec3( 0.62, 0.74, 1.0 ), vec3( 1.0, 0.74, 0.42 ), warm ) * ( 0.55 + 0.6 * mfH( vec3( cellH * 3.3, 1.0, seed ) ) );",
@@ -472,6 +473,7 @@
     for (const L of LAYERS) L.flush(isles ? CBZ.scene : ROOT);
     const MF = CBZ.metroFabric && CBZ.metroFabric.uniforms;
     U.uLate.value = MF && MF.uMfLate ? MF.uMfLate.value : 0;
+    U.uHome.value = MF && MF.uMfHome ? MF.uMfHome.value : 0.52;
     U.uProj.value = CBZ.sightPixelRange ? CBZ.sightPixelRange(1) : 1000;
     const cv = CBZ.renderer && CBZ.renderer.domElement;
     U.uMinPx.value = cv && cv.height > 0 ? Math.max(1.5, Math.min(3, cv.height / 700)) : 2;

@@ -30,6 +30,7 @@ CBZ.npcwar.onBoot(function () {
     if (!b) return;
     const k = b.dataset.cam;
     if (k === "follow") setCamMode("follow", cam.mode === "follow" && cam.followTeam === "red" ? "blue" : "red");
+    else if (k === "ride") RIDE.start(RIDE.on ? (RIDE.team === "red" ? "blue" : "red") : null);
     else setCamMode(k);
   });
 });
@@ -40,18 +41,20 @@ let ctlIdleAt = 0;
 function wakeCtl() {
   ctlIdleAt = performance.now() + 3000;
   el("ctl").classList.remove("idle");
+  const lb = document.getElementById("lockBar"); if (lb) lb.classList.remove("idle");
 }
 /* THE RIFLE BUTTON: only where there are men (or a crewed hull) to carry one */
 // which camera button is lit, and what the takeover button says
 function paintCam() {
   const seg = el("cCamSeg");
   if (!seg || !seg.querySelectorAll) return;
-  const now = cam.mode === "fp" ? "lock" : cam.mode;
+  const now = RIDE.on ? "ride" : cam.mode === "fp" ? "lock" : cam.mode;
   seg.querySelectorAll("button").forEach(function (b) {
     const on = b.dataset.cam === now;
     b.classList.toggle("on", on);
-    b.style.setProperty("--cc", on && now === "follow" ? "#" + TEAMS[cam.followTeam].color.toString(16).padStart(6, "0") : "#ff7a45");
+    b.style.setProperty("--cc", on && (now === "follow" || now === "ride") ? "#" + TEAMS[now === "ride" ? RIDE.team : cam.followTeam].color.toString(16).padStart(6, "0") : "#ff7a45");
     if (b.dataset.cam === "follow") b.textContent = on ? "FRONT LINE: " + TEAMS[cam.followTeam].name : "FRONT LINE";
+    if (b.dataset.cam === "ride") b.textContent = on ? "SOLDIER: " + TEAMS[RIDE.team].name : "SOLDIER";
   });
   const r = el("cRifle");
   if (r) { const mine = cam.mode === "you" || cam.mode === "youdead"; r.textContent = mine ? "LEAVE (G)" : "TAKE CONTROL"; r.classList.toggle("on", mine); }

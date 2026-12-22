@@ -40,8 +40,9 @@
   // ---- the object: a letter binder, closed at the right hand, open on the blotter
   const PAGE_W = 0.215, PAGE_H = 0.287, GUTTER = 0.012;
   const BOOK_W = 0.235, BOOK_D = 0.31, BOOK_T = 0.032;
-  const CLOSED_AT = { x: 0.47, z: 0.25 };          // desk frame: on the leather right of the blotter, clear of the phone, its cord and the pen cup
+  const CLOSED_AT = { x: 0.80, z: 0.22 };          // desk frame: at the right hand, outside the phone (which has to be within his reach), clear of the lamp
   const OPEN_AT = { x: 0.0, z: 0.24 };             // the blotter's centre (president_office.js L.open)
+  const CLOSED_Y = 0;                              // (there it lies on the bare wood)
   const LEATHER_Y = 0.006, BLOTTER_TOP = LEATHER_Y + 0.008;
   const TURN_SECS = 0.42;
 
@@ -105,7 +106,7 @@
     block.position.set(0.004, BOOK_T / 2, 0); closed.add(block);
     const face = flat(BOOK_W - 0.006, BOOK_D - 0.006, new THREE.MeshLambertMaterial({ map: coverTex() }));
     face.position.y = BOOK_T + 0.0006; closed.add(face);
-    closed.position.set(CLOSED_AT.x, LEATHER_Y, CLOSED_AT.z);
+    closed.position.set(CLOSED_AT.x, CLOSED_Y, CLOSED_AT.z);
     closed.rotation.y = -0.06;
     desk.add(closed);
     B.closed = closed;
@@ -426,7 +427,7 @@
         if (!SRC || !B.closed || !B.closed.visible || B.isOpen) return null;
         const P = CBZ.player;
         if (!P || !P.pos) return null;
-        const w = deskWorld(CLOSED_AT.x, LEATHER_Y + BOOK_T, CLOSED_AT.z);
+        const w = deskWorld(CLOSED_AT.x, CLOSED_Y + BOOK_T, CLOSED_AT.z);
         if (Math.abs(P.pos.y - w.y) > 2.4) return null;
         B.tgt = { x: w.x, y: w.y, z: w.z, ay: w.y, ar: 0.13, kind: "presbook" };
         return [B.tgt];
@@ -475,12 +476,12 @@
     audit: function () {
       return { built: !!B.closed, open: B.isOpen, spread: B.spread, focus: B.focus, single: single(), pages: ids(), left: B.ids.L, right: B.ids.R,
         hitsL: B.hits.L.length, hitsR: B.hits.R.length, turning: B.turnT >= 0,
-        closedAt: B.closed && B.desk ? deskWorld(CLOSED_AT.x, LEATHER_Y + BOOK_T, CLOSED_AT.z) : null };
+        closedAt: B.closed && B.desk ? deskWorld(CLOSED_AT.x, CLOSED_Y + BOOK_T, CLOSED_AT.z) : null };
     },
     // the desk-frame footprints the overlap census measures (tools/president-desk-census.mjs)
     footprint: function () {
       return [
-        { name: "briefing book (closed)", x: CLOSED_AT.x, z: CLOSED_AT.z, w: BOOK_W, d: BOOK_D, y0: LEATHER_Y, y1: LEATHER_Y + BOOK_T, ry: -0.06, when: "closed" },
+        { name: "briefing book (closed)", x: CLOSED_AT.x, z: CLOSED_AT.z, w: BOOK_W, d: BOOK_D, y0: CLOSED_Y, y1: CLOSED_Y + BOOK_T, ry: -0.06, when: "closed" },
         { name: "briefing book (open)", x: OPEN_AT.x, z: OPEN_AT.z, w: BOOK_W * 2 + 0.004, d: BOOK_D, y0: BLOTTER_TOP, y1: BLOTTER_TOP + 0.016, ry: 0, when: "open" },
       ];
     },

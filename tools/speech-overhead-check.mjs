@@ -58,6 +58,30 @@ check("three on screen", S.audit().live, 3);
 check("a farther fourth is refused", S.say(d, "Hey."), false);
 check("a nearer fourth replaces the farthest", S.say(ped(0.5, -2, "E"), "Move."), true);
 check("still three", S.audit().live, 3);
+
+/* THE ANSWERS HAVE THEIR PLACE (page run 2026-12-22, a phone: the caller's words
+   read through the button "Stop them"). A phone's screen, the row of answers a
+   thumb high above the stick. */
+{
+  const W = sandbox.window, was = [W.innerWidth, W.innerHeight]; W.innerWidth = 393; W.innerHeight = 852;
+  const A = { left: 86, top: 550, right: 308, bottom: 596 }; let up = null; CBZ.campaignUI = { answersRect: () => up };
+  const size = (n) => { const c = body.children[0] && body.children[0].children; for (const e of c || []) { e.offsetWidth = 150; e.offsetHeight = 58; } return c; };
+  const box = (e) => { const m = /translate\((-?\d+)px,(-?\d+)px\).*scale\(([\d.]+)\)/.exec(e.style.transform), k = +m[3]; return { l: +m[1] - 75 * k, r: +m[1] + 75 * k, t: +m[2] - 58 * k, b: +m[2] }; };
+  const over = (p, q) => p.l < q.right && p.r > q.left && p.t < q.bottom && p.b > q.top, whole = (p) => p.l >= 0 && p.r <= 393 && p.t >= 0;
+  const step = (n) => { for (let i = 0; i < n; i++) for (const f of always) f(0.05); };
+  step(1);                                     // (the first tick finds out what game this is and starts clean)
+  // the telephone on the desk behind him: its words ride the left edge at the buttons' height
+  for (const [name, at] of [["behind the buttons", [0, -0.2, -3]], ["at the left edge", [-9, -0.6, -4]], ["behind your back", [-3, 0.4, 5]]]) {
+    S.clear(); up = null; const v = { name: "Director Holm", pos: new V3(...at), headY: 0.1 }; S.say(v, "They want to pay you back.", { secs: 4, force: true, important: true, asking: true }); size(); step(1);
+    up = A; step(2); const b = box(size()[0]); check("answers up, he is " + name + ": the words stand clear of them, whole", [over(b, A), whole(b)], [false, true]);
+  }
+  S.clear(); const p1 = { name: "A", pos: new V3(0, -0.2, -3), headY: 0.1 }, p2 = { name: "B", pos: new V3(0.2, -0.2, -3), headY: 0.1 }; S.say(p1, "One line.", { force: true, important: true }); S.say(p2, "Another line.", { force: true, important: true }); size(); step(2);
+  { const [x, y] = size().map(box); check("two of them: one above the other", [over(x, A), over(y, A), x.t < y.b && x.b > y.t], [false, false, false]); }
+  S.clear(); S.say(p1, "Do we stop them?", { secs: 2, force: true, important: true, asking: true }); size(); step(400); check("the question is still there after 20 s, while it waits for its answer", S.audit().live, 1);
+  up = null; step(60); check("answered: it goes", S.audit().live, 0);
+  S.say(p1, "Fine.", { secs: 2, force: true, important: true }); up = A; step(60); check("a line that asks nothing does not stay", S.audit().live, 0);
+  W.innerWidth = was[0]; W.innerHeight = was[1]; CBZ.campaignUI = null; S.clear();
+}
 check("a phone voice shows", S.phone("Where are you?"), true);
 for (let i = 0; i < 300; i++) always.forEach((f) => f(1 / 60));
 check("lines age out", S.audit().live, 0);

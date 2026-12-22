@@ -132,6 +132,39 @@ function sit(w) {
   ok(!vp || (again.cabinet.vp && again.cabinet.vp.name === vp.name), "he is saved with the rest of the cabinet");
 }
 
+// ================================================================ A2. THE ATTACK
+/* Seen in the page 2026-12-22: gunmen at the gate two minutes into a fresh term,
+   out of nothing, every time; everybody who was on his way to you was sent home. */
+{
+  const life = (o) => {
+    const w = seatWorld(), Z0 = w.CBZ.presidency; w.wd = 0; w.CBZ.worldDay = () => w.wd;
+    // a gate and a market to strike at, and nine named men to do it
+    w.CBZ.govComplexes = [{ id: "execmansion", cx: 0, cz: 0, rect: { minX: -120, maxX: 120, minZ: -120, maxZ: 120 }, gate: { x: 0, z: 120 } }];
+    w.CBZ.city = Object.assign({}, w.CBZ.city, { regions: [{ name: "The Saltlands", minX: 3000, maxX: 4000, minZ: 0, maxZ: 900 }] }); let sid = 0;
+    w.CBZ.cityPedStash = (o) => { o._sid = "cell" + (++sid); }; w.CBZ.cityMintName = w.CBZ.cityMintName || ((r) => "Man " + ((r() * 1e6) | 0)); w.CBZ.hash01 = w.CBZ.hash01 || ((a, b, c) => { let x = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; });
+    sit(w); Z0._state().supply = o.supply != null ? o.supply : 2;
+    const Z = w.CBZ.presidency, S = Z._state(), heard = []; w.CBZ.dissent = { stage: () => 0, status: () => ({ coupDay: null }) };
+    w.CBZ.warroom = { enemy: () => (o.war ? "kesh" : null) }; w.CBZ.politics = { movement: () => o.movement || 0, angriest: () => ({ name: "Communists" }), approval: () => 50 };
+    for (const k of ["plot", "attack-armed", "attack"]) Z.on(k, (e) => heard.push(Object.assign({ k, day: w.wd }, e)));
+    w.CBZ.stateWall = { coverage: () => (o.war || o.open ? 0 : 1) };   // a wall that lets nothing through: the cell stays as it is
+    for (let d = 1; d <= (o.days || 200); d++) { w.wd = d; if (o.kill === d) Z.emit("act", { verb: "kill", by: "self", news: true, target: { name: "Abel Stroud" } }); Z._tickCellDay(d);
+      if (o.guard && Z.plot()) Z.guardPlot(); if (o.save && Z.plot() && !w.saved) { w.saved = true; Z.apply(JSON.parse(JSON.stringify(Z.serialize()))); } if (Z._att.armed) { heard.push({ k: "struck", day: d, gate: !!Z._att.armed.at.gate }); Z._att.armed = null; } }
+    return heard;
+  };
+  const n = (h, k, p) => h.filter((e) => e.k === k && (!p || e.phase === p) && !e.again);
+  const quiet = life({}); ok(!n(quiet, "struck").length && !n(quiet, "plot").length, "200 days with no war, nobody killed, no fury, the cell short of guns: nobody attacks");
+  const war = life({ war: 1, days: 300 }), W = n(war, "plot", "warned"), X = n(war, "struck");
+  ok(X.length > 0 && W.length === X.length, "at war they come: " + X.length + " times in 300 days, each one announced (" + W.length + ")");
+  ok(X.every((e, i) => e.day - W[i].day === 2) && W.every((e) => e.cause === "war"), "two days after the warning, and the warning says why");
+  const A2 = war.filter((e) => e.again); ok(A2.length === W.length && A2.every((e, i) => e.day === W[i].day + 1), "nobody answered: they ring once more, the day before, every time (" + A2.length + ")");
+  ok(W.length && W[0].day >= 6 && X[0].day >= 8, "never in the first days of a term: warned on day " + (W[0] || {}).day + ", struck on day " + (X[0] || {}).day);
+  ok(X.every((e, i) => !i || e.day - X[i - 1].day >= 16), "and seldom: " + X.map((e) => e.day).join(", "));
+  const mad = life({ movement: 75, supply: 5, days: 300 }); ok(n(mad, "plot", "warned").some((e) => e.cause === "anger" && e.who === "Communists") && !n(life({ movement: 40, supply: 5, days: 300 }), "plot").length, "an enraged part of the country plots, a grumbling one does not");
+  let named = 0; for (let d = 20; d < 120; d += 7) named += n(life({ kill: d, supply: 5, days: d + 8 }), "plot", "warned").filter((e) => e.cause === "killing" && e.who === "Abel Stroud").length; ok(named > 2 && named < 15, "of 15 killings " + named + " were answered with a plot, and it names the dead man");
+  const g = life({ war: 1, guard: 1, days: 600 }), stopped = n(g, "plot", "stopped").length, struck = n(g, "struck").length; ok(stopped > struck, "told to stop them, they mostly do: " + stopped + " stopped, " + struck + " got through");
+  const sv = life({ war: 1, save: 1, days: 300 }); ok(n(sv, "struck").length === X.length, "a plot is still on after a save and a load");
+}
+
 // ================================================================ B. THE ANSWER
 if (!existsSync(path.join(ROOT, "src/city/president_meet.js"))) { console.log("  FAIL there is no src/city/president_meet.js"); fails++; finish(); }
 const upd = [], newDay = [], bus = {}, said = [], peds = [];
