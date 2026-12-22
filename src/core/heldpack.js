@@ -192,12 +192,15 @@
      of it hangs in the scene or in a parked district, and this walk passes it every few
      seconds: the arrays in JS, the packed ones, what is on the card, and how many things
      there are. CBZ.memory.mb is their sum over a start (base) that this walk cannot see:
-     the scripts, the engine, every record that hangs in no scene (weighed 22 Dec: 340 at
-     the start of play, more after an hour). What is on the card is exact, buffer by buffer. Near the limit (core/citystream.js asks) the farthest
+     the scripts and what the engine makes of them, every record that hangs in no scene. It
+     grows while the game is new (code is compiled as it is first met) and then hardly any
+     more: weighed at five stops of two trips on 22 Dec, Chrome's own count less this walk's
+     was 330 at the start, then 373, 398, 396, 413, which is what base below follows, to
+     within sixteen. What is on the card is exact, buffer by buffer. Near the limit (core/citystream.js asks) the farthest
      districts are let go first. */
-  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 360, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
+  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 290, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
-  let turn = 0, sum = null;
+  let turn = 0, sum = null, played = 0;                      // (played: frames of play so far)
   const FRAME_B = function () { const c = CBZ.renderer && CBZ.renderer.domElement; return c ? c.width * c.height * 36 : 0; };      // (the picture itself: colour and depth, four times over, and once to show)
   function count(h) {                  // an array, once a turn
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
@@ -226,6 +229,7 @@
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
       M.arrays = sum.js / 1048576; M.card = (cardB + FRAME_B()) / 1048576 + px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
+      M.base = 290 + 118 * (1 - Math.exp(-played / 1700));
       M.mb = M.base + M.arrays + M.card + M.things * THING / 1048576; M.at = tick();
       if (CBZ.memoryWatch) try { CBZ.memoryWatch(M); } catch (e) {}
     }
@@ -367,7 +371,7 @@
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = dt > 0.045 && !M.tight && !CBZ.cardUp;
-    if (play) { walk(t0 + (late ? 0.1 : 0.3)); sweep(); }
+    if (play) { played++; walk(t0 + (late ? 0.1 : 0.3)); sweep(); }
     work(t0 + (CBZ.cardUp ? 8 : late ? 0.2 : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }
