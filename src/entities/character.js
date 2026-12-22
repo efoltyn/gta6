@@ -4945,20 +4945,22 @@
   /* …and the ring itself is rounded first (lower n) until its flank, out to
      about an arm's depth, stays within `gap` of the body without touching it,
      so the per-vertex cap is only a last trim. */
+  const _flank = new Float64Array(34);
   function jacketFlankN(S, y, r, gap) {
     const t = S.at(y), p = (y >= S.pBot && y <= S.pTop + 0.03) ? S.pel(Math.min(y, S.pTop)) : null;
     const sx = (a, zz, n, z) => (z >= zz ? 0 : a * Math.pow(1 - Math.pow(z / zz, n), 1 / n));
     // (the seat: the glutes stand out of the pelvis section, pelvisFeatZ)
     const seat = p ? (S.gluteBack ? S.gluteBack(y) : S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk)) : 0;
     const body = (z, fr) => Math.max(sx(t.a, fr ? t.zf : t.zb, t.n, z), p ? sx(p.a, fr ? p.zf : p.zb + seat, p.n, z) : 0);
-    const zArm = 1.3 * S.R;
+    const zArm = 1.3 * S.R, B = _flank;                            // (the body there is the same for every roundness tried: asked once)
+    for (let fr = 0; fr < 2; fr++) for (let k = 1; k <= 16; k++) B[fr * 17 + k] = body((fr ? r.zf : r.zb) * k / 17, fr);
     let best = r.n, bestBad = Infinity;
     for (let n = r.n; n >= 1.5; n -= 0.05) {
       let bad = 0, ok = true;
       for (let fr = 0; fr < 2 && ok; fr++) {
         const zz = fr ? r.zf : r.zb;
         for (let k = 1; k <= 16; k++) {
-          const z = zz * k / 17, xs = sx(r.a, zz, n, z), xb = body(z, fr);
+          const z = zz * k / 17, xs = sx(r.a, zz, n, z), xb = B[fr * 17 + k];
           if (xb > 0 && xs < xb + 0.7 * JACKET_HUG) { ok = false; break; }   // would touch the body: z-fight
           if (z <= zArm) bad = Math.max(bad, xs - xb - gap);
         }
