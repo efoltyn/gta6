@@ -28,9 +28,11 @@ const P = C.player, cars = () => C.cityCars || []; say("the city is up,", cars()
   ok(moving / n > 2, "traffic: it goes on driving"); ok(hard.size <= Math.max(3, SEC / 12), "traffic: it does not crash into everything", hard.size + " hard hits in " + SEC + " s"); ok(maxOn < 9, "traffic: no pile-up", maxOn + " at once");
 }
 // ---- you, a stolen car, somebody in the way
-const free = () => cars().find((c) => c.ai && c.road && !c.dead && c.occ && c.occ.seats.length && !c._crewIn && Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) < 160 && c._bk !== "semi");
+// (somebody with a clear run-up behind him: nothing solid and no other car in the lane for `back` metres)
+const near = [], clear = (c, back) => { const s = Math.sin(c.heading), k = Math.cos(c.heading); for (let d = 4; d <= back; d += 1.5) { const x = c.pos.x - s * d, z = c.pos.z - k * d; if (C.queryCollidersNear(x, z, 1.7, near).some((q) => !(q.y0 > 2.5) && !(q.y1 < 0.3) && !(x < q.minX - 1.7 || x > q.maxX + 1.7 || z < q.minZ - 1.7 || z > q.maxZ + 1.7))) return false; if (cars().some((o) => o !== c && o.pos && !o.dead && Math.hypot(o.pos.x - x, o.pos.z - z) < 3.4)) return false; } return true; };
+const free = (back) => cars().find((c) => c.ai && c.road && !c.dead && !c.turning && !(c._crash && c._crash.on) && c.occ && c.occ.seats.length && !c._crewIn && c._bk !== "semi" && Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) < 260 && clear(c, back));
 {
-  const v = free(); if (!v) ok(false, "ram: no car to hit"); else {
+  let v = null; await sim(30, () => !(v = free(19))); if (!v) ok(false, "ram: no car to hit"); else {
     C.cityWakeCar && C.cityWakeCar(v); const h = v.heading, s = Math.sin(h), k = Math.cos(h), mine = C.cityMakeCar(v.pos.x - s * 14, v.pos.z - k * 14, h, false, C.cityEcon.CARS.find((m) => m.name === "Bison Rampart"), 0.2);
     mine.ai = false; P.pos.x = mine.pos.x + 2; P.pos.z = mine.pos.z; if (P.group) P.group.position.copy(P.pos); await sim(0.3); C.cityEnterVehicle(mine, { instant: true }); await sim(0.5); mine._beltT = 20;
     v.v = 0; v.baseV = 0.01; mine.heading = h; mine.v = 22; mine.vx = s * 22; mine.vz = k * 22; const hp0 = P.hp, z0 = { x: v.pos.x, z: v.pos.z }; let jump = 0, px = v.pos.x, pz = v.pos.z, hit = false;
@@ -44,7 +46,7 @@ const free = () => cars().find((c) => c.ai && c.road && !c.dead && c.occ && c.oc
 }
 // ---- 27 tonnes into a queue
 {
-  const v = free(); if (v) { const h = v.heading, s = Math.sin(h), k = Math.cos(h), M = C.cityEcon.CARS, q = [v]; for (let i = 1; i < 4; i++) { const c = C.cityMakeCar(v.pos.x + s * 6.5 * i, v.pos.z + k * 6.5 * i, h, false, M[i], 0.3); c.ai = false; c._propParked = true; q.push(c); } v.v = 0; v.baseV = 0.01;
+  let v = null; await sim(30, () => !(v = free(31))); if (v) { const h = v.heading, s = Math.sin(h), k = Math.cos(h), M = C.cityEcon.CARS, q = [v]; for (let i = 1; i < 4; i++) { const c = C.cityMakeCar(v.pos.x + s * 6.5 * i, v.pos.z + k * 6.5 * i, h, false, M[i], 0.3); c.ai = false; c._propParked = true; q.push(c); } v.v = 0; v.baseV = 0.01;
     const semi = C.cityMakeCar(v.pos.x - s * 22, v.pos.z - k * 22, h, false, { name: "Tractor", body: "semi", detailStyle: "semi", s: 1, color: 0x8c1f22, value: 90000 }, 0.3); semi.ai = false; semi.abandoned = true; semi._runaway = true; semi.v = 17; semi.vx = s * 17; semi.vz = k * 17; semi.wreckT = 9; const at = q.map((c) => [c.pos.x, c.pos.z]); P.pos.x = v.pos.x + k * 9; P.pos.z = v.pos.z - s * 9;
     await sim(6); const d = q.map((c, i) => Math.hypot(c.pos.x - at[i][0], c.pos.z - at[i][1])); say("     truck weighs", Math.round(C.carKg(semi)), "kg; the queue moved", d.map((x) => x.toFixed(1)).join(", "), "m; crushed", q.map((c) => (c._crash ? (c._crash.front + c._crash.rear).toFixed(2) : "0")).join(", "));
     ok(d[0] > 3 && d[1] > 1 && q.every((c) => isFinite(c.pos.x)), "pile: the whole queue goes, the first the furthest crushed"); } else ok(false, "pile: no car"); }
