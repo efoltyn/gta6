@@ -603,8 +603,8 @@
             if (!free(r, { d0: dd - hx, d1: dd + hx, t0: tt - ht, t1: tt + ht })) continue;
             r._keep.push({ d0: dd - hx + 0.1, d1: dd + hx - 0.1, t0: tt - ht + 0.1, t1: tt + ht - 0.1 });
             const p = F.P(dd, tt);
-            B.furn("table", p.x, p.z, alongD ? F.yaw(0, 1) : F.yaw(1, 0), { len: L, deep: deep, seats: n, tone: { wood: look.wood, cloth: look.sofa } });
-            return { d: dd, t: tt, len: L, x: p.x, z: p.z };
+            const piece = B.furn("table", p.x, p.z, alongD ? F.yaw(0, 1) : F.yaw(1, 0), { len: L, deep: deep, seats: n, tone: { wood: look.wood, cloth: look.sofa } });
+            return { d: dd, t: tt, len: L, x: p.x, z: p.z, piece: piece };
           }
         }
       }

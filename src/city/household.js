@@ -71,6 +71,7 @@
   function lit(l) {
     const NS = CBZ.nightSight, b = l.building; if (!NS || !NS.house || b._down || !(b.w > 0 && b.d > 0)) return null;
     if (!NS.powered(l)) return false;
+    if (typeof l.lit === "function") return !!l.lit();             // (a house that keeps its own hours: frontier/renner.js)
     if (!NS.house(l)) return null;
     const c = centre(l), k = key(c.x, c.z);
     if (NS.someoneUp(l)) { const q = seats.get(k); if (q) q.came = true; return true; }
