@@ -269,6 +269,45 @@
       life: [["plough", "Lodge Road", 0.05, 1, 0.4], ["fire", "Lodge Road", 0.88, 1, 0, "lodgefire"], ["bench", "Lodge Road", 0.80, -1, 0, "bench1"], ["bench", "Lodge Road", 0.5, 1, 0, "bench2"], ["board", "Lodge Road", 0.93, -1, 0, "board"], ["skis", "Lodge Road", 0.84, -1, 0, "skis"], ["skis", "by:powder", 0.3, 0, 0], ["skis", "by:hot toddy", 0.3, 0, 0], ["skis", "by:hotel edel", 0.3, 0, 0], ["logs", "Season Row", 0.4, 1, 0.1], ["logs", "Chalet Way", 0.15, 1, 0.2], ["snowman", "Chalet Way", 0.5, -1, 0], ["snowman", "Lodge Road", 0.62, -1, 0.3], ["fire", "Season Row", 0.7, -1, 0, "stafffire"], ["mast", "by:pinecrest fuel", 0.2, 0, 0], ["mast", "Season Row", 0.5, 1, 0], ["dumpster", "by:hotel edel", 0.7, 0, 0]],
       people: [["lodgefire", 1.1, 0.8, "skier", { as: "resident" }], ["lodgefire", -1.0, 0.9, "skier", { as: "resident" }], ["lodgefire", 0.1, -1.3, "ski instructor", { as: "professional" }], ["bench1", 0, 0, "skier", { sit: 0, as: "resident" }], ["bench2", 0, 0, "tourist", { sit: 1, as: "resident" }], ["board", 0.5, 1.2, "skier", { as: "resident" }], ["skis", 0.4, 1.6, "ski instructor", { as: "professional" }], ["stafffire", 1.0, 0.8, "lift hand"], ["stafffire", -1.0, 0.9, "chambermaid"], ["door:hot toddy", 2.2, 2.2, "skier", { face: 0.3, as: "resident" }], ["door:fondue", -2.2, 2.4, "waiter", { face: 0 }], ["door:hotel edel", 2.6, 2.6, "doorman", { face: 0, as: "professional" }]],
     },
+    // TIMBERLINE: one street through the trees to the mill. The iron cone behind it
+    // burns the waste day and night; past the last lamp there are only cabins
+    15: {
+      palette: { ground: 0xd6dbde, verge: 0xc4cbc8, road: 0x857a6c, wood: 0x6a4e36, accent: 0x7a3a26, sidewalk: 0xb9b4a8, edge: 0x9aa098 }, biome: "pinecrest", walls: "timber", level: 26, boards: true, poles: 1, wealth: 0.35, earth: { hex: 0x8d7a64, reach: 80, k: 0.45 }, surface: { street: "snow", yard: "trodden" },
+      woods: { kind: "firSnow", step: 7.4, reach: 430, from: 15, inside: 200, top: 190, grade: 1.05, bare: 0.2, up: true, h: [9, 20] },
+      road: { half: 11, set: 9, line: [[-60, 0], [80, 0]] },
+      streets: [
+        { name: "Highway", highway: true, half: 11, pts: [[-70, 0], [70, 0]], left: [[shop("TIMBER FUEL", "gas", 0x7a3a26), 28, 21], 3, [shop("HAUL ROAD DINER", "food", 0x8a5a3a), 20, 16], 3, [shop("LOGGERS' CREDIT", "bank", 0x6f665a, 2), 20, 17]] },
+        { name: "Mill Street", half: 4.4, main: true, pts: [[18, 13], [23, 48], [8, 82], [22, 122]],
+          left: [[shop("SAW & CHAIN", "hardware", 0x7a5a3a), 18, 16], [shop("THE CROSSCUT", "bar", 0x5a3a28, 2), 19, 17], [home("Bunkhouse", 0x6b5440, { storeys: 2, rent: 45 }), 20, 18]], right: [[shop("TIMBERLINE GENERAL", "food", 0x4a5f4a, 2), 20, 17], [shop("BUCK & BARREL", "guns", 0x5f4a36), 17, 15], [home("Bunkhouse", 0x5f4a38, { storeys: 2, rent: 45 }), 20, 18]] },
+        { name: "Cabin Road", half: 3.0, lamps: 90, pts: [[-150, 13], [-164, 58], [-212, 92], [-262, 88], [-312, 124], [-366, 118]],
+          left: [16, [home("Cabin", 0x74583f, { rent: 50 }), 15, 15], 22, [home("Cabin", 0x6a5038, { rent: 50 }), 15, 15], 26, [home("Cabin", 0x7d6046, { rent: 50 }), 15, 15], 24, [home("Cabin", 0x64492f, { rent: 50 }), 15, 15]], right: [30, [home("Cabin", 0x7a5c42, { rent: 50 }), 15, 15], 28, [home("Trapper's Cabin", 0x5c442e, { rent: 40 }), 14, 14], 30, [home("Cabin", 0x6f543a, { rent: 50 }), 15, 15]] },
+      ],
+      sawmill: { x: 24, z: 184 }, mayor: { x: -14, z: 62 }, church: { x: -36, z: 104, nx: 1, nz: 0, style: "chapel" },
+      view: { street: [21, 20, 16, 70], end: [16, 104, 40, 190], scene: [2, 132, 40, 200], row: [-168, 66, -230, 92], road: [-120, 5, 0, 60], night: [18, 92, 56, 200] },
+      park: [[34, 66, 0.2, "Bison Hauler"], [-178, 80, 0.9, "Bison Rampart"], [-240, 104, 1.6, "Bison Rampart"], [-20, 120, 0.4, "Bison Hauler"]],
+      life: [["logs", "Mill Street", 0.35, 1, 0.1], ["logs", "Mill Street", 0.75, -1, 0.1], ["logs", "Cabin Road", 0.2, 1, 0.3], ["logs", "Cabin Road", 0.45, -1, 0], ["logs", "Cabin Road", 0.8, 1, 0.2], ["plough", "Mill Street", 0.1, -1, 0.3], ["fire", "Mill Street", 0.9, 1, 0, "millfire"], ["fire", "Cabin Road", 0.62, -1, 0, "cabinfire"], ["bench", "Mill Street", 0.5, 1, 0, "bench"], ["board", "Mill Street", 0.22, -1, 0, "board"], ["mast", "by:timber fuel", 0.2, 0, 0], ["mast", "Mill Street", 0.95, -1, 0], ["washing", "Cabin Road", 0.3, 1, 0.3], ["junk", "Cabin Road", 0.55, 1, 0.4], ["wreck", "Cabin Road", 0.95, -1, 0.7]],
+      people: [["millfire", 1.1, 0.8, "sawyer"], ["millfire", -1.0, 0.9, "sawyer"], ["millfire", 0.1, -1.3, "truck driver"], ["sawmill", -10, 3, "sawyer", { face: 0.2 }], ["sawmill", 4, 3, "sawyer", { face: 0 }], ["sawmill", -26, -14, "logger", { face: 1.2 }], ["sawmill", 24, -20, "yard hand", { face: 2.6 }], ["cabinfire", 1.0, 0.8, "trapper", { as: "resident" }], ["bench", 0, 0, "retired logger", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "logger"], ["door:crosscut", 2.2, 2.2, "logger", { face: 0.3 }], ["door:crosscut", -2.3, 2.4, "logger", { face: -0.2 }], ["door:haul road", 2.4, 2.4, "waitress", { face: 0 }]],
+    },
+    // COLDWATER: a garrison town, eight hundred metres from Fort Brandt's fence. Bars,
+    // pawn shops, a street of army houses all alike, and what the army sold off
+    6: {
+      palette: { ground: 0xd9dee2, verge: 0xc6ccd0, road: 0x77787a, wood: 0x5f5548, accent: 0x4c5a38, sidewalk: 0xb6b8b8, edge: 0x9ea5aa }, biome: "pinecrest", walls: "brick", level: 26, poles: -1, wealth: 0.35, surface: { street: "avenue", yard: "trodden" },
+      woods: { kind: "firSnow", step: 10, reach: 430, from: 26, inside: 90, top: 150, grade: 0.95, bare: 0.42, up: true, h: [7, 15] },
+      streets: [
+        { name: "Barracks Street", half: 4.6, main: true, pts: [[-13, 46], [-60, 43], [-112, 56], [-162, 47], [-208, 60]],
+          left: [28, [shop("ARMY & NAVY", "clothing", 0x4c5a38, 2), 20, 17], [shop("THE LAST POST", "bar", 0x5a3a2a, 2), 19, 17], [shop("HOT PLATE", "food", 0x9a4a32), 17, 15], [shop("HIGH & TIGHT", "barber", 0x3f5a78), 15, 14], [DEAD, 18, 15]],
+          right: [10, [shop("COLDWATER ARMS", "guns", 0x4f4a40), 17, 15], [shop("PAYDAY PAWN", "pawn", 0xb79a3a), 16, 15], [shop("THE FURLOUGH", "bar", 0x6a2f3a), 18, 16], [shop("SERVICEMEN'S SAVINGS", "bank", 0x7f7a70, 2), 22, 18], [home("Boarding House", 0x7a6a58, { storeys: 2, rent: 60 }), 20, 18]] },
+        { name: "Married Quarters", half: 3.8, pts: [[-62, 40], [-62, -8], [-62, -60], [-62, -124]],
+          left: [20, [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19]], right: [20, [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19], [home("Quarters", 0xb9b7a6), 17, 19]] },
+        { name: "Depot Road", half: 3.8, surf: "dirt", lamps: 50, pts: [[-162, 47], [-176, 92], [-170, 142]], left: [18, [DEAD, 20, 17, "warehouse"], [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 9]], right: [22, [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 9], [DEAD, 20, 17, "warehouse"]] },
+      ],
+      surplus: { x: -166, z: 170 }, plinth: { x: -26, z: 24, ry: 2.4 }, mayor: { x: -104, z: 88 }, church: { x: -104, z: -20, nx: 1, nz: 0, style: "chapel" },
+      trail: [[-212, 62], [-268, 96], [-318, 150], [-372, 196], [-430, 236], [-486, 268]],
+      view: { street: [-24, 46, -110, 54], end: [-168, 128, -158, 180], scene: [-10, 40, -30, 20], row: [-62, 6, -62, -90], road: [5, -110, -30, 30], night: [-70, 44, -150, 50], trail: [-214, 63, -300, 130] },
+      park: [[-90, 60, 1.4, "Bison Rampart"], [-140, 44, 1.7, "Bison Hauler"], [-52, -30, 0.1, "Bison Vista"], [-72, -80, 0.1, "Bison Vista"], [-184, 120, 0.2, "Bison Hauler"], [-30, 60, 1.5, "Bison Stampede"]],
+      life: [["fire", "Depot Road", 0.55, 1, 0, "depotfire"], ["bench", "Barracks Street", 0.3, 1, 0, "bench"], ["board", "Barracks Street", 0.16, -1, 0, "board"], ["dumpster", "by:last post", 0.6, 0, 0], ["dumpster", "by:furlough", 0.6, 0, 0], ["drums", "Depot Road", 0.8, -1, 0], ["tyres", "Depot Road", 0.3, 1, 0], ["junk", "Depot Road", 0.7, 1, 0.4], ["mast", "Depot Road", 0.5, -1, 0], ["washing", "Married Quarters", 0.4, 1, 0.2], ["washing", "Married Quarters", 0.7, -1, 0.2], ["snowman", "Married Quarters", 0.55, 1, 0.2], ["hydrant", "Barracks Street", 0.45, -1, 0], ["newsstand", "Barracks Street", 0.62, 1, 0]],
+      people: [["door:last post", 2.2, 2.2, "soldier on leave", { face: 0.3, outfit: "soldier" }], ["door:last post", -2.3, 2.6, "soldier on leave", { face: -0.2, outfit: "soldier" }], ["door:furlough", 2.4, 2.4, "soldier on leave", { face: 0.2, outfit: "soldier" }], ["door:furlough", 3.4, 3.2, "bar girl", { face: 2.8, as: "resident" }], ["door:payday", 2.0, 2.2, "soldier on leave", { face: 0.4, outfit: "soldier" }], ["bench", 0, 0, "soldier on leave", { sit: 0, outfit: "soldier" }], ["board", 0.5, 1.2, "recruit", { as: "resident" }], ["depotfire", 1.1, 0.8, "surplus dealer"], ["depotfire", -1.0, 0.9, "drifter"], ["surplus", -10, -9, "surplus dealer", { face: 3.0 }], ["surplus", 6, 0, "mechanic", { face: 0.4 }], ["plinth", 5, -4, "veteran", { face: 2.4, as: "resident" }]],
+    },
     // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
     // at the end of the pier, lit up where you can see it from the bridge
     5: {
@@ -320,9 +359,9 @@
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
-  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 34, oil: 70 };
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 34, oil: 70, sawmill: 58, surplus: 25, plinth: 7 };
   // level ground a landmark needs past its town's own `level`, if more than the usual 14 m (the flare: 60 m all round it)
-  const FLAT = { oil: 34 };
+  const FLAT = { oil: 34, sawmill: 44 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres
   function smooth(P) {
     if (P.length < 3) { const out = [], n = Math.max(1, Math.round(Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / 3)); for (let i = 0; i <= n; i++) out.push([P[0][0] + (P[1][0] - P[0][0]) * i / n, P[0][1] + (P[1][1] - P[0][1]) * i / n]); return out; }

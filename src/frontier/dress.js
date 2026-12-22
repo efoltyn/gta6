@@ -87,6 +87,10 @@
     if(D.border){F.borderPost?.(A,town,D.border);keep.push({x0:x0+D.border.x-22,x1:x0+D.border.x+12,z0:z0-20,z1:z0+20},{x0:x0+D.border.x-10,x1:x0+D.border.x+3,z0:z0-D.border.half,z1:z0+D.border.half});}
     if(D.wheel)F.bigWheel?.(A,town,D.wheel);
     if(D.strip)F.airstrip?.(A,town,D);
+    if(D.sawmill){F.sawmill?.(A,town,D.sawmill);keep.push({x0:x0+D.sawmill.x-56,x1:x0+D.sawmill.x+56,z0:z0+D.sawmill.z-56,z1:z0+D.sawmill.z+56});}
+    if(D.surplus){F.surplusYard?.(A,town,D.surplus);keep.push({x0:x0+D.surplus.x-23,x1:x0+D.surplus.x+23,z0:z0+D.surplus.z-17,z1:z0+D.surplus.z+17});}
+    if(D.plinth){F.tankPlinth?.(A,x0+D.plinth.x,z0+D.plinth.z,D.plinth.ry);keep.push({x0:x0+D.plinth.x-6,x1:x0+D.plinth.x+6,z0:z0+D.plinth.z-6,z1:z0+D.plinth.z+6});}
+    if(D.trail)F.trail?.(A,D.trail.map(p=>[x0+p[0],z0+p[1]]));
     if(D.ski){F.skiHill?.(A,town,town.id);for(const e of [D.ski.base,D.ski.head])keep.push({x0:x0+e[0]-9,x1:x0+e[0]+9,z0:z0+e[1]-9,z1:z0+e[1]+9});}
     for(const [a,b,c,d] of D.pads||[])keep.push({x0:x0+a,x1:x0+b,z0:z0+c,z1:z0+d});
     F.forecourts?.(A,town,lay,PARKED);
