@@ -3879,7 +3879,8 @@
       I.nRows = Math.max(I.nRows || 0, r + 1);
     };
     // one of our men becomes the host's (the player took him): he keeps his row
-    I.release = function (r) { G.ext[r] = EXT.man; G.tgt[r] = -1; G.mv[r] = MOVE.hold; G.aidOn[r] = -1; };
+    // (standing free: not ducked behind the wall he was working, or half way over it)
+    I.release = function (r) { G.ext[r] = EXT.man; G.tgt[r] = -1; G.mv[r] = MOVE.hold; G.aidOn[r] = -1; freshBody(r); G.y[r] = hAt(G.x[r], G.z[r]); };
     // and is handed back: he picks up where the host left him (the host wrote his body)
     I.adopt = function (r) {
       G.ext[r] = EXT.none; G.thinkAt[r] = I.simT; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; G.mv[r] = MOVE.hold;

@@ -722,7 +722,9 @@ function soldierRig(m) {
   if (!CBZ.soldier || TAC_OLD) { ch.crouch = crouchPose(m); ch.pronePose = m.stance === "prone"; return; }
   const S = ch.soldier || (ch.soldier = { carry: "low", stance: "stand", cover: null });
   // the stance
-  S.stance = m.downed ? "prone" : m.stance === "rush" ? "rush" : m.stance === "prone" ? "prone" :
+  // (a man shot down: the fall has his whole body until he crawls; asked to lie prone as well, the rig
+  // threw him flat in a quarter of a second and the fall was never seen)
+  S.stance = m.downed ? (ch.fall && ch.fall.on ? "stand" : "prone") : m.stance === "rush" ? "rush" : m.stance === "prone" ? "prone" :
     (m.stance === "crouch" || m.slot === "cover" || m.slot === "peek") ? "crouch" : "stand";
   // the carry: slung on a quiet march, low ready in contact, high in close
   const sq = m.sqd;

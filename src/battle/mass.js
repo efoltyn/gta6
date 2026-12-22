@@ -962,7 +962,7 @@ function puppetSync(m, dt) {
     try { CBZ.soldier.reload(m.char, { dur: Math.min(3, C.reloadT[r]) }); } catch (e) {}
   } else if (C.reloadT[r] <= 0) m._rel = false;
   // a wounded man who starts to drag himself off comes out of the fall he is lying in
-  if (m.downed && m.speed > 0.12 && m.char && m.char.fall && m.char.fall.on) { m.char.fall.on = false; m.char._proneB = 1; }
+  if (m.downed && m.speed > 0.12 && m.char && m.char.fall && m.char.fall.on) { poseFrom(m, 0.7); m.char.fall.on = false; m.char._proneB = 1; }
 }
 /* HE GOES DOWN. Dead: the page's death (killMan: the ragdoll, the rifle on the
    ground, the kill cam), told where the round took him, which way it was going

@@ -64,11 +64,16 @@ CBZ.massDraw = (function () {
           ch.fall = null; ch.soldier = { carry: "low", stance: F.stance, cover: null };
           for (let i = 0; i < 40; i++) CBZ.animChar(ch, 0, 1 / 30);      // into the posture he is shot in
           M.startFall(ch, { variant: F.variant, side: 1, ko: true, hold: true, seed: 2.1 });
-          M.react(ch, 1e-4, false, ch.low);
+          CBZ.animChar(ch, 0, 1e-4);
           return;
         }
-        const T = M.fallTimes(F.variant, "", 1).fall;
-        M.react(ch, T * 1.02 / (N - 1), false, ch.low);
+        /* (the whole animator, not the fall's own layer alone: it is what takes
+           last frame's root offset back out before the fall writes this one's.
+           Stepping the layer by itself sank him a little more every frame, and
+           he ended a metre under the ground) */
+        ch.soldier.stance = "stand";             // (his knees are not holding him any more: the crouch's own drop lets go)
+        const h = M.fallTimes(F.variant, "", 1).fall * 1.02 / (N - 1) / 3;
+        for (let i = 0; i < 3; i++) CBZ.animChar(ch, 0, h);
         if (t >= 1) { ch.fall = null; ch.soldier = null; }
       } });
       ok = ok && good !== false;

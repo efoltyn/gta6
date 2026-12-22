@@ -129,6 +129,42 @@ function lieOnGround(m, dt) {
   const plane = hB + (hF - hB) * (0.7 / 1.55);
   g.position.y = hC + (Math.max(plane, hC - 0.05) - hC + 0.02) * k;
 }
+/* FROM ONE POSE INTO ANOTHER THAT DOES NOT KNOW ABOUT IT. The rig's fall and
+   its prone pose are two owners of the whole body, and neither fades into the
+   other: a wounded man lying where he fell jumped 30 cm (measured on the rig)
+   on the frame he began to crawl. poseFrom(m, s) remembers how he is drawn now
+   and, for s seconds, draws him part way between that and whatever the animator
+   says. The animator never sees it: its own pose is put back before it runs. */
+const POSE_Q = { a: null, b: null };
+function poseJoints(ch) {
+  if (ch._pjL) return ch._pjL;
+  const P = ch.parts || {}, L = ch.low || {}, out = [];
+  [ch.body && ch.body.parent && ch.body.parent !== ch.group ? ch.body.parent : null, ch.body, ch.neck, P.la, P.ra, P.ll, P.rl, L.la, L.ra, L.ll, L.rl].forEach(function (o) { if (o && o.isObject3D && out.indexOf(o) < 0) out.push(o); });
+  return (ch._pjL = out);
+}
+function poseRead(J, A) { for (let i = 0, k = 0; i < J.length; i++) { const o = J[i], q = o.quaternion, p = o.position; A[k++] = q.x; A[k++] = q.y; A[k++] = q.z; A[k++] = q.w; A[k++] = p.x; A[k++] = p.y; A[k++] = p.z; A[k++] = o.scale.y; } return A; }
+function poseWrite(J, A) { for (let i = 0, k = 0; i < J.length; i++, k += 8) { const o = J[i]; o.quaternion.set(A[k], A[k + 1], A[k + 2], A[k + 3]); o.position.set(A[k + 4], A[k + 5], A[k + 6]); o.scale.y = A[k + 7]; } }
+function poseFrom(m, secs) {
+  const ch = m.char;
+  if (!ch || !ch.parts) return;
+  const J = poseJoints(ch);
+  m._pf = { J: J, a: poseRead(J, new Float32Array(J.length * 8)), b: new Float32Array(J.length * 8), t: 0, T: secs, has: false };
+}
+function poseFade(m, dt) {
+  const F = m._pf, J = F.J;
+  F.t += dt;
+  poseRead(J, F.b); F.has = true;
+  if (F.t >= F.T) { m._pf = null; return; }
+  if (!POSE_Q.a) { POSE_Q.a = new THREE.Quaternion(); POSE_Q.b = new THREE.Quaternion(); }
+  const u = F.t / F.T, w = u * u * (3 - 2 * u);
+  for (let i = 0, k = 0; i < J.length; i++, k += 8) {
+    const o = J[i], A = F.a, B = F.b;
+    POSE_Q.a.set(A[k], A[k + 1], A[k + 2], A[k + 3]); POSE_Q.b.set(B[k], B[k + 1], B[k + 2], B[k + 3]);
+    o.quaternion.copy(POSE_Q.a.slerp(POSE_Q.b, w));
+    o.position.set(A[k + 4] + (B[k + 4] - A[k + 4]) * w, A[k + 5] + (B[k + 5] - A[k + 5]) * w, A[k + 6] + (B[k + 6] - A[k + 6]) * w);
+    o.scale.y = A[k + 7] + (B[k + 7] - A[k + 7]) * w;
+  }
+}
 function animFrame(dt, realDt) {
   const camP = CBZ.camera.position;
   for (let i = 0; i < men.length; i++) {
@@ -171,7 +207,9 @@ function animFrame(dt, realDt) {
       // included), cover peek / lean / blind fire as entities/soldier.js's
       // ch.soldier record (ai/squad.js)
       soldierRig(m);
+      if (m._pf && m._pf.has) poseWrite(m._pf.J, m._pf.b);
       try { CBZ.animChar(m.char, m.speed * speed, dt * every); } catch (e) {}
+      if (m._pf) poseFade(m, dt * every);
     }
     const engaged = m.tgt && !m.tgt.dead && m.sees;
     if (engaged && d2 < 190 * 190) {
