@@ -25,7 +25,8 @@
   const sign = (l) => { for (let k = 0; k < 60 && !C.cityRacketMine(l); k++) C.cityRacket.extort(l); g.wanted = 0; const v = l.building.vendor; if (v) { v.rage = null; v.state = "idle"; } return C.cityRacketMine(l); };
   // what the last scene did to him (and whom it annoyed) is not this one's
   if (P.maxHp) P.hp = P.maxHp; if (C.cityHealWounds) C.cityHealWounds(); if (C.clearWounds) C.clearWounds(); g.wanted = 0;
-  for (const p of C.cityPeds) if (p.rage && (p.rage === P || p.rage === C.player)) { p.rage = null; p.state = "walk"; }
+  for (const G of C.cityGangs) { G.provoke = 0; G.hostility = 0; for (const m of G.members) { m.rage = null; m.raidT = 0; m.raidGang = null; m.hunting = false; if (m.homeGuard && !m.dead && scene !== "yard" && scene !== "crew") { m.pos.x = m.homeGuard.x; m.pos.z = m.homeGuard.z; m.path = null; } } }
+  for (const p of C.cityPeds) if (p.rage) { p.rage = null; p.state = "walk"; }
   await go(T.x + 6, T.z + 8);
   out.shops = shops.map((l) => l.kind + ":" + ((C.cityRacket.of(l) || {}).gang || "-"));
   out.motels = C.cityMotels().length; out.crews = C.cityGangs.map((x) => [x.name, x.members.filter((m) => !m.dead).length, (x.bench || []).length]);
