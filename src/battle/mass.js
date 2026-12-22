@@ -324,6 +324,8 @@ MASS.addRows = function (team, from, n) {
    whoever the core does not do (a launcher, bare hands). */
 MASS.landMan = function (man, x, z, h) {
   const F = man.force; if (!MASS.on || !F || !F.rows || !F.homeOf || man.beast || man.vehicle || !MASS_GUNS[pickGun(gunChoiceAt(man.team, man.i), man.i)]) return false;
+  if (VEH.out[man.team + ":" + man.i]) return false;                    // (he is on the field already)
+  VEH.out[man.team + ":" + man.i] = true;
   const r = massAddRow(man.team, man.i, { x: x, z: z }, 1), C = STORE.cols;
   C.heading[r] = h; if (C.cap) C.cap[r] = Math.max(0.55, Math.min(1, man.hp / (man.maxHp || 1)));
   F.rows.push(r); if (F.rowSet) F.rowSet.add(r);

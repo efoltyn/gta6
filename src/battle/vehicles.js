@@ -30,6 +30,7 @@
 const VEH = {
   plans: {},              // team -> the crew plan for this roster
   pending: {},            // "team:vi" -> men spawned before their vehicle
+  out: {},                // "team:i" -> this man has got out of his hull for good
   byIndex: {},            // "team:i" -> the vehicle unit
 };
 
@@ -98,6 +99,11 @@ function vehSeatOrder(def) {
 /* called by makeMan once the man exists: is he crew? If so he goes into his
    seat now (or waits for his vehicle) and is not put on the field. */
 function vehicleSeatFor(team, i) {
+  /* A MAN WHO HAS GOT OUT HAS NO SEAT ANY MORE (mass.js landMan). The plan still had
+     him in it: when somebody came near and he needed a body, makeMan sat him in his
+     truck, the truck had unloaded, out he got, one more man on the field, and he
+     still had no body: sixty men were thirteen hundred in forty seconds. */
+  if (VEH.out[team + ":" + i]) return false;
   const plan = crewPlanFor(team);
   const s = plan.seatOf[i];
   if (!s) return false;

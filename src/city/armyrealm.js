@@ -498,6 +498,7 @@ function cwBook(now) {
     if (nx) { F.cx = x / nx; F.cz = z / nx; }
     const was = F.alive;
     fled += F.fledFull;
+    if (men0 > F.nMen && !F._tooMany) { F._tooMany = true; console.error("[army] " + F.id + ": " + men0 + " men on the field, " + F.nMen + " were sent"); }
     F.men = men0; F.killed = Math.max(0, F.nMen - men0 - fled); F.hullsDead = Math.max(F.hullsDead, hullsDead);
     F.alive = men0 + veh; F.vehicles = veh; F.dead = F.killed + F.hullsDead; F.fled = fled; F.routed = routed;
     if (contact && !F.contact) cwEmit("contact", F);

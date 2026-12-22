@@ -34,11 +34,13 @@
   function floor(x, z) { return CBZ.floorAt ? +safe(function () { return CBZ.floorAt(x, z, 80); }, 0) || 0 : 0; }
 
   // ---- the things ------------------------------------------------------------------------------
-  function cross(k, s) { const m = new THREE.MeshLambertMaterial({ color: 0xb3221c, side: THREE.DoubleSide }), w = new THREE.MeshLambertMaterial({ color: 0xece8dc, side: THREE.DoubleSide }), G = new THREE.Group(), q = function (a, b, mat, y) { const o = new THREE.Mesh(new THREE.PlaneGeometry(a, b), mat); o.position.z = y; G.add(o); };
-    q(s, s, w, 0); q(s * 0.62, s * 0.2, m, 0.012); q(s * 0.2, s * 0.62, m, 0.014); void k; return G; }
+  // (the game's own coloured materials: a bare Lambert came out as pale as paper)
+  function ink(hex) { return CBZ.cmat ? CBZ.cmat(hex) : new THREE.MeshLambertMaterial({ color: hex }); }
+  // a white cloth with the red cross, the same from both sides
+  function cross(s) { const G = new THREE.Group(), q = function (a, b, t, hex) { const o = new THREE.Mesh(new THREE.BoxGeometry(a, b, t), ink(hex)); G.add(o); }; q(s, s, 0.012, 0xe4dfd0); q(s * 0.62, s * 0.2, 0.02, 0xa31712); q(s * 0.2, s * 0.62, 0.022, 0xa31712); return G; }
   // a stretcher: two poles, olive canvas, four feet; its middle at the origin, along z
   function stretcher() {
-    const G = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x6d5434 }), cloth = new THREE.MeshLambertMaterial({ color: 0x5d6142, side: THREE.DoubleSide });
+    const G = new THREE.Group(), wood = ink(0x5a4229), cloth = ink(0x4a5030);
     for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.36, 7), wood); p.rotation.x = HP; p.position.set(s * 0.29, 0, 0); G.add(p); for (const z of [-0.72, 0.72]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.13, 0.05), wood); f.position.set(s * 0.29, -0.08, z); G.add(f); } }
     const c = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.018, 1.84), cloth); c.position.y = -0.012; G.add(c);
     G.name = "front-stretcher"; G.traverse(function (o) { if (o.isMesh) o.castShadow = true; }); return G;
@@ -52,15 +54,17 @@
     G.name = "front-camp"; G.position.set(at.x, 0, at.z); G.rotation.y = at.h;                     // +z looks at the enemy
     k.w = function (lx, lz) { const c = Math.cos(at.h), s = Math.sin(at.h); return { x: at.x + lx * c + lz * s, z: at.z - lx * s + lz * c }; };
     if (MC && MC.tent && MC.mats) { const t = MC.tent(0x5b6148), m = MC.mats(); [[t.canvas, m.canvas], [t.gear, m.solid]].forEach(function (q) { const o = new THREE.Mesh(q[0], q[1]); o.scale.setScalar(1.35); o.rotation.y = Math.PI; o.position.set(0, y, 4.6); o.castShadow = o.receiveShadow = true; G.add(o); });
-      for (const s of [-1, 1]) { const c = cross(k, 1.25); c.position.set(0, y + 3.0, 4.6 + s * 1.1); c.rotation.x = s > 0 ? -HP + 0.62 : -HP - 0.62; G.add(c); }
+      for (const s of [-1, 1]) { const c = cross(1.25); c.position.set(0, y + 3.0, 4.6 + s * 1.1); c.rotation.x = s > 0 ? -HP + 0.62 : -HP - 0.62; G.add(c); }
       if (CBZ.colliders && CBZ.orientedCollider) { const p = k.w(0, 4.6), c = CBZ.orientedCollider(p.x, p.z, 2.8, 2.05, at.h, y, y + 2.6); if (c) { c.tag = "front:tent"; CBZ.colliders.push(c); k.cols.push(c); } } }
     // the flag on its pole, boxes of dressings
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 4.2, 7), new THREE.MeshLambertMaterial({ color: 0x8a8578 })), P = k.w(-4.4, 2.2); pole.position.set(-4.4, floor(P.x, P.z) + 2.1, 2.2); G.add(pole); const fl = cross(k, 0.95); fl.position.set(-3.88, floor(P.x, P.z) + 3.6, 2.2); G.add(fl);
-    const box = new THREE.MeshLambertMaterial({ color: 0x4f5638 }); [[3.9, 1.6, 0], [4.5, 1.75, 0.3], [4.15, 1.65, 0.05]].forEach(function (q, i) { const p = k.w(q[0], q[1]), b = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.32, 0.38), box); b.position.set(q[0], floor(p.x, p.z) + 0.16 + (i === 2 ? 0.32 : 0), q[1]); b.rotation.y = q[2]; b.castShadow = true; G.add(b); });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 4.2, 7), ink(0x6f6a5c)), P = k.w(-4.4, 2.2); pole.position.set(-4.4, floor(P.x, P.z) + 2.1, 2.2); G.add(pole); const fl = cross(0.95); fl.position.set(-3.88, floor(P.x, P.z) + 3.6, 2.2); G.add(fl);
+    const box = ink(0x434a2c); [[3.9, 1.6, 0], [4.5, 1.75, 0.3], [4.15, 1.65, 0.05]].forEach(function (q, i) { const p = k.w(q[0], q[1]), b = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.32, 0.38), box); b.position.set(q[0], floor(p.x, p.z) + 0.16 + (i === 2 ? 0.32 : 0), q[1]); b.rotation.y = q[2]; b.castShadow = true; G.add(b); });
     for (let i = 0; i < LITTERS; i++) { const lx = (i - (LITTERS - 1) / 2) * 1.35, lz = -2.2 - (i & 1) * 0.35, p = k.w(lx, lz), s = stretcher(); s.position.set(lx, floor(p.x, p.z) + 0.15, lz); s.rotation.y = 0; s.visible = i < 3; G.add(s); k.litters.push({ G: s, x: p.x, z: p.z, man: null, seen: 0 }); }
     root.add(G); return k;
   }
   function soldier(x, z, o) { const p = CBZ.cityPostNpc && CBZ.cityPostNpc(x, z, Object.assign({ src: "front:camp", parent: K.root, job: "soldier", archetype: "military", kind: "security", armed: false, aggr: 0.1, hp: 120, gender: "m" }, o)); if (p) { p.organization = "military"; p.milRank = p.milRank || "private"; p._front = true; p.controlled = true; } return p; }
+  // he takes the place of somebody who was lying there in plain sight: seen at once (peds.js keeps a new body hidden until you look away)
+  function plain(p) { if (p) { p._spawnHidden = false; if (p.group) p.group.visible = true; } return p; }
   function gone(p) { if (!p) return; if (p.char) p.char.lying = null; if (p._npcAttached && CBZ.npcLife && CBZ.npcLife.detach) safe(function () { CBZ.npcLife.detach(p, { parent: K.root }); }); if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }); }
   function down() { if (!K) return; empty(); K.cols.forEach(function (c) { const i = CBZ.colliders.indexOf(c); if (i >= 0) CBZ.colliders.splice(i, 1); }); if (K.G.parent) K.G.parent.remove(K.G); K.G.traverse(function (o) { if (o.isMesh && o.geometry && !/^kites/.test(o.name) && o.geometry.type !== "BufferGeometry") o.geometry.dispose(); }); K = null; }
 
@@ -89,6 +93,8 @@
   // the stretcher between the two of them, at the height of their hands
   function carryBetween(S) { const a = S.a.pos, b = S.b.pos, h = Math.atan2(a.x - b.x, a.z - b.z), hi = 0.78; S.G.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + hi, (a.z + b.z) / 2); S.G.rotation.set(Math.atan2(b.y - a.y, Math.max(0.5, d2(a, b))) * (S.flip ? -1 : 1), h + (S.flip ? Math.PI : 0), 0); }
   function rest() { const S = K.team, p = K.w(-4.1, 0.4); S.G.position.set(p.x, floor(p.x, p.z) + 0.15, p.z); S.G.rotation.set(0, K.h, 0); }
+  // their hands on the poles: the first one's behind him, the second one's before him (after the walk has swung them)
+  if (CBZ.onAlways) CBZ.onAlways(61.42, function () { const S = K && K.team; if (!S || S.phase === "wait" || S.phase === "load") return; [[S.a, 0.3], [S.b, -0.42]].forEach(function (q) { const P = q[0] && !q[0].dead && q[0].char && q[0].char.parts; if (!P) return; for (const n of ["la", "ra"]) if (P[n] && P[n].rotation) { P[n].rotation.x = q[1]; P[n].rotation.z = n === "ra" ? 0.1 : -0.1; } }); });
   // the nearest of ours who is down and has nobody shooting over him this second
   function next() {
     const F = CBZ.frontline, A = CBZ.army, R = A && A.realm, C = F && F.campaigns ? F.campaigns()[K.war.id] : null; if (!R || !R.bodies || !C) return null; let best = null, bd = REACH;
@@ -115,7 +121,7 @@
     if (S.phase === "load") {
       const J = S.job; walk(S.a, J.x + Math.sin(S.h) * 0.9, J.z + Math.cos(S.h) * 0.9, 1.6, dt, S.h + Math.PI); walk(S.b, J.x - Math.sin(S.h) * 1.1, J.z - Math.cos(S.h) * 1.1, 1.6, dt, S.h); pose(S.a, "tend"); pose(S.b, "tend");
       S.G.position.set(J.x + Math.cos(S.h) * 0.7 * (S.t < 1.6 ? 1 : 0), floor(J.x, J.z) + 0.15, J.z - Math.sin(S.h) * 0.7 * (S.t < 1.6 ? 1 : 0)); S.G.rotation.set(0, S.h, 0);
-      if (S.t > 1.6 && !S.man) { const p = CBZ.army.realm.evacuate(J.f.rf, J.b) ? soldier(J.x, J.z, {}) : null; if (p && lay(p, S.G)) { S.man = p; K.carried++; } else { gone(p); S.phase = "home"; S.t = 0; pose(S.a, "stand"); pose(S.b, "stand"); return; } }
+      if (S.t > 1.6 && !S.man) { const p = CBZ.army.realm.evacuate(J.f.rf, J.b) ? plain(soldier(J.x, J.z, {})) : null; if (p && lay(p, S.G)) { S.man = p; K.carried++; } else { gone(p); S.phase = "home"; S.t = 0; pose(S.a, "stand"); pose(S.b, "stand"); return; } }
       if (S.t > 3) { pose(S.a, "stand"); pose(S.b, "stand"); S.phase = "back"; S.t = 0; }
       return;
     }
