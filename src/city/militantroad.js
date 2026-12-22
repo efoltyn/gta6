@@ -306,6 +306,13 @@
     const c = t.car; if (!c || !CBZ.cityRouteDrive || !c.npcDriver || c.npcDriver.dead) return; c.ai = true; t.parked = false;
     CBZ.cityRouteDrive(c, Object.assign({ mode: "goto", goalX: q.x, goalZ: q.z, topV: v, offRoadTopV: vs, allowOffRoad: true, passThrough: true, stopDist: 0 }, o || {}));
   }
+  // The driver goes straight for a target within 22 m, so a point 19.5 m off his bumper, that goes with him, steers the truck.
+  function lead(t, ux, uz, v) {
+    const c = t.car, l = Math.hypot(ux, uz) || 1, r = c._routeDrive;
+    const a = t.aim && t.aim.car === c ? t.aim : (t.aim = { car: c, ux: 0, uz: 0, pos: { get x() { return c.pos.x + a.ux; }, get z() { return c.pos.z + a.uz; } } });
+    a.ux = ux / l * 19.5; a.uz = uz / l * 19.5;
+    if (!r || r.target !== a) drive(t, a.pos, v, v, { mode: "pursuit", target: a }); else r.topV = r.offRoadTopV = v;
+  }
   function huntStep(g, dt) {
     const f = g.foe; g.t += dt;
     if (!f || f.dead) { event("won", { group: g.id }); calm(g); return; }
@@ -323,8 +330,21 @@
       // on foot or stopped: they do not run over you, they stop at forty metres and get out; the gun stays manned
       if (!car && d < 46 && saw) { if (!t.parked) { park(t); t.crew.slice().forEach(function (p, k) { if (!p.dead && p._npcAttached && (p._role === "shotgun" || p._role === "rearR")) { dismount(t, p); const s = k & 1 ? 1 : -1, h = c.heading; stand(g, p, c.pos.x + Math.cos(h) * 2.6 * s - Math.sin(h) * 2, c.pos.z - Math.sin(h) * 2.6 * s - Math.cos(h) * 2, Math.atan2(f.pos.x - c.pos.x, f.pos.z - c.pos.z)); } }); } return; }
       if (out.length && d > 70 && !boarded(g, t) && t.i % 2 === 0 && t.bT < 9) return;         // (the lead truck waits nine seconds for its men, the other does not)
-      if (t.i % 2 === 0 || !car) { if (!c._routeDrive || c._routeDrive.mode !== "pursuit" || c._routeDrive.target !== f) drive(t, f.pos, 27, 18, { mode: "pursuit", target: f, passThrough: false }); }
-      else if ((t.cutT = (t.cutT || 0) - dt) <= 0) { t.cutT = 0.9; const k = Math.min(5, d / 24); drive(t, { x: f.pos.x + (car.vx || 0) * k, z: f.pos.z + (car.vz || 0) * k }, 28, 19); }       // to where you will be
+      const vv = car ? Math.hypot(car.vx || 0, car.vz || 0) : 0, h = c.heading, dx = f.pos.x - c.pos.x, dz = f.pos.z - c.pos.z;
+      const same = vv > 3 && (car.vx * Math.sin(h) + car.vz * Math.cos(h)) / vv > (t.turn ? 0.95 : 0.2);                                       // (in front of you and going your way is not the wrong way)
+      t.turn = d > 14 && !same && (dx * Math.sin(h) + dz * Math.cos(h)) / d < (t.turn ? 0.95 : 0.2);
+      if (t.turn) { lead(t, dx / d, dz / d, 9); return; }              // turned the wrong way: round on the spot, there is sand enough
+      if (t.i % 2 === 1 && vv > 3) {                                                                                      // the second goes past you, and on the brakes in front of you
+        const ux = car.vx / vv, uz = car.vz / vv, ahead = -(dx * ux + dz * uz), side = -(dx * uz - dz * ux);
+        if (d < 48 && Math.sin(h) * ux + Math.cos(h) * uz > 0.7) {
+          if (ahead < -7 && Math.abs(side) > 1.5) t.side = side > 0 ? 1 : -1; else if (!t.side) t.side = 1;
+          t.past = ahead > (t.past ? 5 : 15); const want = t.past ? 0 : t.side * 4.4, k = Math.max(-2, Math.min(2, want - side)) / 19.5;
+          lead(t, ux + uz * k, uz - ux * k, t.past ? (Math.abs(side) < 1.6 ? Math.max(2, vv * 0.55) : vv + 2) : Math.max(12, vv + 9)); return;
+        }
+        if ((t.cutT = (t.cutT || 0) - dt) <= 0) { t.cutT = 1.4; const k = vv * Math.min(5, d / 24); drive(t, { x: f.pos.x + ux * k, z: f.pos.z + uz * k }, 33, 25); }       // to where you will be
+        return;
+      }
+      if (!c._routeDrive || c._routeDrive.mode !== "pursuit" || c._routeDrive.target !== f) drive(t, f.pos, 29, 22, { mode: "pursuit", target: f, passThrough: false });
     });
   }
   function calm(g) { g.foe = null; g.state = "back"; g.t = 0; g.set = false; g.trucks.forEach(function (t) { t.cutT = 0; if (t.mount) CBZ.gunMount.trigger(t.mount, false); }); }
