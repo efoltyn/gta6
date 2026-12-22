@@ -9447,7 +9447,9 @@
       const midX = kh.xLo + (kh.xHi - kh.xLo) * (t >= 3 ? 0.42 : 0.40);   // private wing on the -x side, living on +x
       const wantBeds = Math.max(1, Math.min(2, t >= 3 ? 2 : 1));
       // VERTICAL partition splitting the private bedroom wing from the great-room
-      const wingDoorZ = kh.zLo + (kh.zHi - kh.zLo) * 0.5;
+      // (with two rooms in the wing their dividing wall comes to the middle: the door is in
+      // front of it, not astride its end, where a wing of 260 square metres had no way in)
+      const wingDoorZ = kh.zLo + (kh.zHi - kh.zLo) * 0.5 - (wantBeds >= 2 ? 1.35 : 0);
       kh.wallZ(midX, kh.zLo, kh.zHi, wingDoorZ, 1.7);
       // INTERIOR_ROOMPLAN: the enclosed rooms are handed to the layout planner,
       // which knows where a bed goes (headboard on a wall, bedside clearance on
@@ -9707,8 +9709,10 @@
       const bathZ0 = bedTop ? midZ : k.zLo, bathZ1 = bedTop ? k.zHi : midZ;
       // VERTICAL partition (along Z) at midX, doorway into the private wing
       k.wallZ(midX, k.zLo, k.zHi, (bedZ0 + bedZ1) / 2, 1.7);
-      // split the private wing into bedroom + bath with a horizontal partition
-      k.wallX((bedZ0 + bedZ1) / 2 + (bedTop ? 1 : -1) * 0, midX, k.xHi, (midX + k.xHi) / 2, 1.6);
+      // split the private wing into bedroom + bath where the two meet (it stood across the
+      // middle of the bedroom, and its end in the middle of that doorway: two slots of
+      // 0.77 m, and half the floor, or the stair of a tower, behind them)
+      k.wallX(midZ, midX, k.xHi, (midX + k.xHi) / 2, 1.6);
       // LIVING fills the left (facade) band; KITCHEN+DINING share the back strip
       const livR = { x0: k.xLo, x1: midX - 0.3, z0: k.zLo + 0.3, z1: midZ - 0.3 };
       const dinR = { x0: k.xLo, x1: midX - 0.3, z0: midZ + 0.3, z1: k.zHi };
