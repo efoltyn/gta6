@@ -348,17 +348,20 @@
   }
   // s until the first truck is there
   function eta() { let t = 1e9; for (let i = 0; i < COLS.length; i++) { const c = COLS[i]; if (c.lift || c.state === "home" || c.state === "dead") continue; if (c.F || c.state === "there" || c.state === "unload") return 0; t = Math.min(t, c.path ? (c.path.len - c.s) / V : (safe(function () { const b = bases()[0], q = goal(), p = b && q && path(b.gate, q); return p ? p.len / V : 0; }, 0) || 0) + Math.max(0, MUSTER - c.t)); } return t; }
-  /* WHERE A HELICOPTER CAN COME DOWN: a crossing near the place, wide enough, with
-     nothing standing over it, and not where you can see it. */
+  /* WHERE A HELICOPTER CAN COME DOWN: a crossing near the place where you do not see
+     it, with room for its rotor (8.2 m) and nothing standing in it. Between tall
+     houses there may be none: then it hovers over the roofs of the nearest one, low
+     enough for a rope (the page, 2026-12-22: it went round for 24 s and flew home). */
+  const ROTOR = 8.6, ROPE = 45;            // m
   function landing() {
-    const to = goal(); if (!to) return null; const L = crossings(to, 78, 250), AS = CBZ.airspace; let best = null, bs = 1e9;
+    const to = goal(); if (!to) return null; const L = crossings(to, 78, 250), AS = CBZ.airspace; let best = null, bs = 1e9, rope = null, rs = 1e9;
     for (let i = 0; i < L.length; i++) {
-      const q = L[i], d = dYou(q.x, q.z); if (q.bridge || d < 70) continue;
-      if (AS && AS.topNear) { const top = safe(function () { return AS.topNear(q.x, q.z, 10); }, 0) || 0, y = AS.terrainAt ? safe(function () { return AS.terrainAt(q.x, q.z); }, 0) || 0 : 0; if (top - y > 4) continue; }
-      if (!unseenAt(q, 60)) continue;
-      if (d < bs) { bs = d; best = q; }
+      const q = L[i], d = dYou(q.x, q.z); if (q.bridge || d < 70 || (d >= bs && best) || !unseenAt(q, 60)) continue;
+      const y = AS && AS.terrainAt ? safe(function () { return AS.terrainAt(q.x, q.z); }, 0) || 0 : 0, top = AS && AS.topNear ? (safe(function () { return AS.topNear(q.x, q.z, ROTOR); }, 0) || 0) - y : 0;
+      if (top <= 4) { bs = d; best = { x: q.x, z: q.z }; continue; }
+      if (top + 6 <= ROPE && d + top * 2 < rs) { rs = d + top * 2; rope = { x: q.x, z: q.z, hover: y + Math.max(16, top + 6) }; }
     }
-    return best;
+    return best || rope;
   }
   function list(units) { return Object.keys(units).filter(function (k) { return units[k] > 0; }).map(function (k) { return k + "*" + units[k]; }); }
   function setPath(c, to, Y) { const b = Y && bases().filter(function (q) { return q.id === c.base; })[0], p = b ? gated(b, to, Y) : path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }

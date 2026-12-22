@@ -4808,6 +4808,24 @@
   const _copWP = { x: 0, y: 0, z: 0 };   // where an officer's round lands on a ped (reused)
   // fireAt(c, tgt, dist, dt) — dt is optional and only used by the competence
   // layer (systems/combat_iq.js). Returns true if a round actually left the gun.
+  /* TWENTY GUNS ROUND ONE MAN. Every one of them hit: 280 health a second at five
+     stars, a man on foot had less than a second once they were all there, and no
+     care in the world helped him. They all shoot, and it is loud round him; but a
+     clean shot past the others is had by two or three at a time, and they take
+     turns at it (a turn is a few seconds, then he lets somebody else). From four
+     stars on; a car is a bigger thing to hit. Below that there are few enough. */
+  const TURN = [], TURN_T = 3000, IDLE_T = 900, REST_T = 9000;      // ms
+  let turnAsked = -1e9;                 // when somebody was last told "not now" (two lone officers do not wait for anybody)
+  function fireTurn(c) {
+    const stars = g.wanted | 0, P = CBZ.player; if (stars < 4) return true;
+    const now = CBZ.now || 0, cap = (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
+    for (let i = TURN.length - 1; i >= 0; i--) { const q = TURN[i]; if (q.c.dead || now - q.t > IDLE_T || now < q.t || now - q.from > TURN_T) { q.c._turnRest = now - turnAsked < 1500 && now >= turnAsked ? now + REST_T : 0; TURN.splice(i, 1); } }
+    for (let i = 0; i < TURN.length; i++) if (TURN[i].c === c) { TURN[i].t = now; return true; }
+    if ((c._turnRest || 0) > now && now - turnAsked < 1500) return false;
+    if (TURN.length >= cap) { turnAsked = now; return false; }
+    TURN.push({ c: c, t: now, from: now }); return true;
+  }
+  CBZ.cityFireTurn = fireTurn;
   function fireAt(c, tgt, dist, dt) {
     // A MAN IN CUFFS IS NOT SHOT (systems/cuffedplayer.js): his hands are
     // behind his back. Officers hold fire and walk him; if he runs, the lone
@@ -4861,7 +4879,7 @@
     // in the target, or goes past and lands behind it)
     const hitP = _shot ? _shot.hit
       : Math.max(0.18, 0.85 - dist * 0.02 - (tgt.isPlayer && CBZ.player.sprint ? 0.18 : 0));
-    const hitRoll = rng() < hitP;
+    const hitRoll = rng() < hitP && (!tgt.isPlayer || !!tgt.netKind || fireTurn(c));
     const cw = c.weapon || (c.swat ? "smg" : "sidearm");
     if (CBZ.tracer) CBZ.tracer(from, { x: tgt.pos.x, y: ty, z: tgt.pos.z }, { muzzleScale: c.swat ? 1.15 : 0.95, hit: hitRoll, shooter: c, weapon: cw, targetActor: tgt.isPlayer ? CBZ.player : tgt });
     // distance to the LISTENER (the player), not to the cop's target

@@ -8,7 +8,8 @@
 
    Two men fly it, eight sit in it. It flies over the roofs in a straight line,
    comes down on a crossing near the place you were last seen, round the corner
-   from you, and stands there for a few seconds. The eight get out and are a squad
+   from you, and stands there for a few seconds. Between tall houses, where no
+   crossing has room for it, it hovers over the roofs and they come down a rope. The eight get out and are a squad
    like any other from then on (armyhunt.js drop). It flies home.
    You hear it before you see it, and you can shoot it down on the way: then the
    fort has one helicopter and eight men less, in the same book as the trucks.
@@ -46,7 +47,13 @@
       hurt: function (n) { if (!D || D.downed) return; D.hp -= n || 0; if (D.hp <= 0) { D.downed = true; D.phase = "down"; const L = books(); if (L) { L.helis.lost++; L.menLost += D.men; } if (CBZ.city && CBZ.city.note) CBZ.city.note(D.men ? "The helicopter is down, and everybody in it." : "The helicopter is down.", 3); } } };
     EXTRA.push(D); return true;
   }
-  function strip() { const G = D && D.group; if (!G) return; if (G.parent) G.parent.remove(G); if (CBZ.disposeTree) safe(function () { CBZ.disposeTree(G); }); D.group = null; }
+  // two lines out of its doors, as long as they need to be
+  function rope(on) {
+    const T = window.THREE, G = D && D.group; if (!T || !G) return;
+    if (on && !D.rope && T.BoxGeometry && T.Mesh) { D.rope = safe(function () { const R = new T.Group(), m = CBZ.cmat ? CBZ.cmat(0x2a2a26) : new T.MeshBasicMaterial({ color: 0x2a2a26 }), l = D.lz.hover - ground(D.lz.x, D.lz.z); for (const x of [-1.35, 1.35]) { const q = new T.Mesh(new T.BoxGeometry(0.06, l, 0.06), m); q.position.set(x, -l / 2 + 0.8, 0.4); R.add(q); } G.add(R); return R; }); }
+    else if (!on && D.rope) { const R = D.rope; D.rope = null; if (R.parent) R.parent.remove(R); R.children.forEach(function (q) { if (q.geometry && q.geometry.dispose) q.geometry.dispose(); }); }
+  }
+  function strip() { if (D && D.rope) rope(false); const G = D && D.group; if (!G) return; if (G.parent) G.parent.remove(G); if (CBZ.disposeTree) safe(function () { CBZ.disposeTree(G); }); D.group = null; }
   function end() { strip(); const i = EXTRA.indexOf(D); if (i >= 0) EXTRA.splice(i, 1); D = null; waitT = AGAIN; }
 
   // ---- it flies ---------------------------------------------------------------------------
@@ -74,13 +81,14 @@
       rise(near < 30 ? ground(D.from.x, D.from.z) + 0.2 : Math.min(over(D.pos.x, D.pos.z, 50), ground(D.pos.x, D.pos.z) + 40 + near * 0.2), dt); if (near < 8 && D.pos.y < ground(D.from.x, D.from.z) + 2.5) end(); return;
     }
     if (D.phase === "ground") {
-      D.v = 0; D.vy = 0; D.tilt = D.roll = 0;
+      D.v = 0; D.vy = 0; D.tilt = D.roll = 0; const hang = D.lz && D.lz.hover != null; if (hang) { D.pos.y = D.lz.hover + Math.sin(D.t * 1.1) * 0.25; D.roll = Math.sin(D.t * 0.8) * 0.02; rope(true); }
       // out on the side away from you, one after the other behind the hull
-      if (D.men && D.t > 1.5) {
-        const P = CBZ.player, dx = P && P.pos ? D.pos.x - P.pos.x : 1, dz = P && P.pos ? D.pos.z - P.pos.z : 0, l = Math.hypot(dx, dz) || 1, n = safe(function () { return H().drop(D.base, { x: D.pos.x + dx / l * 5, z: D.pos.z + dz / l * 5 }, D.men); }, 0);
+      // (or down the rope, and they stand under it)
+      if (D.men && D.t > (hang ? 4.5 : 1.5)) {
+        const P = CBZ.player, off = hang ? 1.5 : 5, dx = P && P.pos ? D.pos.x - P.pos.x : 1, dz = P && P.pos ? D.pos.z - P.pos.z : 0, l = Math.hypot(dx, dz) || 1, n = safe(function () { return H().drop(D.base, { x: D.pos.x + dx / l * off, z: D.pos.z + dz / l * off }, D.men); }, 0);
         if (n) D.men = 0; else if (D.t > STAY - 1) D.stay = true;              // (no room for them round you: they stay in it)
       }
-      if (D.t > STAY) { D.phase = "home"; D.t = 0; } return;
+      if (D.t > (hang ? STAY + 3 : STAY)) { rope(false); D.phase = "home"; D.t = 0; } return;
     }
     // ---- out: over the roofs to the place, then down
     const to = safe(function () { return H().goal(); }); if (!to) return;
@@ -92,7 +100,10 @@
       rise(over(D.pos.x + Math.sin(D.h) * 60, D.pos.z + Math.cos(D.h) * 60, 70), dt); return;
     }
     if (D.phase === "in") {
-      const L = D.lz, near = head(L.x, L.z, dt, Math.max(2.5, Math.min(V * 0.6, hyp(L.x, L.z, D.pos.x, D.pos.z) * 0.32)));
+      const L = D.lz;
+      // over the roofs with it: it stops at the length of a rope
+      if (L.hover != null) { const n2 = head(L.x, L.z, dt, Math.max(2, Math.min(V * 0.6, hyp(L.x, L.z, D.pos.x, D.pos.z) * 0.32))); rise(n2 > 12 ? Math.max(L.hover, over(D.pos.x, D.pos.z, 20) - 14) : L.hover, dt); if (n2 < 2 && Math.abs(D.pos.y - L.hover) < 1.2) { D.phase = "ground"; D.t = 0; } if (D.t > 90) { D.phase = "home"; D.t = 0; } return; }
+      const near = head(L.x, L.z, dt, Math.max(2.5, Math.min(V * 0.6, hyp(L.x, L.z, D.pos.x, D.pos.z) * 0.32)));
       if (near > 4) rise(over(D.pos.x, D.pos.z, 26), dt); else {
         // down, and not on top of somebody who has walked under it
         const y = ground(L.x, L.z) + 0.2; D.vy = -Math.min(DOWN_V, Math.max(1.2, (D.pos.y - y) * 0.55)); D.pos.y = Math.max(y, D.pos.y + D.vy * dt); D.v = 0; D.roll *= 0.9; D.tilt *= 0.9; if (D.pos.y <= y + 0.05) { D.phase = "ground"; D.t = 0; }
