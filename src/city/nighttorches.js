@@ -366,9 +366,11 @@
     } else {
       const D = o.group && o.group.userData && o.group.userData.vehicleDims, half = (D && D.length ? D.length / 2 : 2.2) + 0.15;
       const fx = Math.sin(o.heading), fz = Math.cos(o.heading), y = o.group ? o.group.position.y : 0;
-      l.position.set(o.pos.x + fx * half, y + 0.66, o.pos.z + fz * half);
+      // one lamp smashed (city/carlamps.js _lampSide: +1 only the left burns, -1 only the right): the light is that one's
+      const side = (o._lampSide || 0) * (D && D.width ? D.width : 1.9) * 0.37;
+      l.position.set(o.pos.x + fx * half + fz * side, y + 0.66, o.pos.z + fz * half - fx * side);
       OTHER.target.position.set(l.position.x + fx * 10, y + 0.36, l.position.z + fz * 10);
-      l.intensity = CAR.real * OTHER.k * (o._lampsOn ? 1 : 0);
+      l.intensity = CAR.real * OTHER.k * (o._lampsOn ? (side ? 0.55 : 1) : 0);
     }
     l.visible = l.intensity > 0.01;
     l.updateMatrixWorld(); OTHER.target.updateMatrixWorld();

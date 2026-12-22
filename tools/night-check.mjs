@@ -330,6 +330,14 @@ ok(tq.road[1] > 60 && tq.sand[1] > 120, "...and the ground on the way to him is 
 ok(cr.road[1] > 70 && cr.road[3] > 60 && cr.road[4] > 35 && cr.road[5] > 12, "headlights light the road itself out to sixty metres");
 ok(cr.paint[3] > 1.8 * cr.road[3] && cr.man[3] > 150, "lane paint flares, and a man at the roadside at 25 m stands in full light");
 ok(ph.road[0] > 25 && ph.road[0] < tq.road[0] && ph.man[1] > 60 && ph.man[3] < 12, "the phone: the ground at your feet, a face across a room, nothing at 25 m");
+{ // one headlamp smashed (city/carlamps.js _lampSide; this car faces -z, its left is -x)
+  C.game.cityInv = {}; C.player.driving = true; C.player._vehicle = vehicle; C.playerFlashlight.set(false); const eye = [PLACE.desert.x, 2.4, PLACE.desert.z + 6];
+  const road = (dx) => { const q = N.spots(ALB.asphalt, [PLACE.desert.x + dx, 0, PLACE.desert.z - 7], [0, 1, 0], eye); return q[0] + q[1] + q[2]; }, look = (side) => { vehicle._lampSide = side; N.settle(1.5); return [road(-2.2), road(2.2)]; };
+  const both = look(0), left = look(1), right = look(-1); vehicle._lampSide = 0;
+  ok(left[0] > 1.15 * left[1] && right[1] > 1.15 * right[0] && left[0] + left[1] < 0.75 * (both[0] + both[1]) && right[0] + right[1] < 0.75 * (both[0] + both[1]), "at the wheel with one lamp gone the road is lit from the other: left only " + left.map((q) => (q / both[0]).toFixed(2)).join(" / ") + ", right only " + right.map((q) => (q / both[0]).toFixed(2)).join(" / ") + " of both");
+  C.player.driving = false; C.player._vehicle = null; const them = { pos: { x: PLACE.desert.x, y: 0, z: PLACE.desert.z }, heading: Math.PI, _lampsOn: true, group: vehicle.group, _lampSide: 0 }; C.cityCars.push(them); N.settle(2); const all = () => { let q = 0; for (let x = -9; x <= 9; x += 0.5) q += road(x); return q; }, b2 = all(), light = () => { let q = null; C.scene.traverseVisible((o) => { if (o.isSpotLight && o.intensity > 0.2) q = o; }); return q; }; const x0 = light() ? light().position.x : NaN; them._lampSide = 1; N.settle(1); const x1 = light() ? light().position.x : NaN, l2 = [road(-2.2), road(2.2)], a2 = all();
+  ok(x0 - x1 > 0.5 && x0 - x1 < 0.9 && l2[0] > l2[1] && a2 < 0.7 * b2, "a car on the road with only its left lamp: the light has moved " + (x0 - x1).toFixed(2) + " m to that side, and lights the road " + (a2 / b2).toFixed(2) + " as much"); C.cityCars.length = 0; N.settle(1);
+}
 { // the car behind you on a lamp-lit street: it lights its own stretch of road, not the block to its roofs
   C.game.cityInv = {}; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(false);
   const cz = C.camera.position.z + 9, them = { pos: { x: PLACE.desert.x + 2, y: 0, z: cz }, heading: Math.PI, _lampsOn: true, group: new N.THREE.Group() };
