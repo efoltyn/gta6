@@ -193,7 +193,7 @@
   function paint(col,x,z,y,n,slope,conc,hold,face,raw){       // raw: no rock and no snow line, the land skin (land.js) puts those on per pixel
     const P=PAL||(PAL={forest:new THREE.Color(0x3a4930),meadow:new THREE.Color(0x60703e),dry:new THREE.Color(0x8b7b53),
       dune:new THREE.Color(0xc8a874),beach:new THREE.Color(0xc4b08a),conifer:new THREE.Color(0x26332a),
-      winter:new THREE.Color(0xe6ebee),winterShade:new THREE.Color(0xc6d1d8),
+      winter:new THREE.Color(0xd7dde1),winterShade:new THREE.Color(0xb9c5cd),
       granite:new THREE.Color(0x4a4946),graniteDark:new THREE.Color(0x1e2326),alpine:new THREE.Color(0x5a5349),
       scree:new THREE.Color(0x6d6659),snow:new THREE.Color(0xf4f6f8),coldSnow:new THREE.Color(0xd2dde2),
       shadeSnow:new THREE.Color(0xbac9d0),rc:new THREE.Color(),sc:new THREE.Color()});

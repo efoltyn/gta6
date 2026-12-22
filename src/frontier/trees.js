@@ -44,8 +44,8 @@
   }
   function sage(){
     const T=[],r=seeded(12);
-    for(let k=0;k<26;k++){const a=r()*6.2832,e=.25+r()*1.1,L=.55+r()*.5,w=.10+r()*.08,x=Math.cos(a)*Math.cos(e)*L,z=Math.sin(a)*Math.cos(e)*L,y=Math.sin(e)*L*.95,px=-Math.sin(a)*w,pz=Math.cos(a)*w,c=.8+r()*.5,A=[x*.12,.02,z*.12,.055*c,.058*c,.040*c];
-      T.push(A,[x+px,y*.86,z+pz,.150*c,.160*c,.110*c],[x-px,y,z-pz,.175*c,.182*c,.130*c],A,[x-px,y,z-pz,.150*c,.158*c,.112*c],[x+px,y*.86,z+pz,.135*c,.142*c,.100*c]);}
+    for(let k=0;k<26;k++){const a=r()*6.2832,e=.25+r()*1.1,L=.55+r()*.5,w=.10+r()*.08,x=Math.cos(a)*Math.cos(e)*L,z=Math.sin(a)*Math.cos(e)*L,y=Math.sin(e)*L*.95,px=-Math.sin(a)*w,pz=Math.cos(a)*w,c=.8+r()*.5,A=[x*.12,.02,z*.12,.085*c,.084*c,.058*c];
+      T.push(A,[x+px,y*.86,z+pz,.215*c,.218*c,.150*c],[x-px,y,z-pz,.255*c,.252*c,.180*c],A,[x-px,y,z-pz,.225*c,.225*c,.160*c],[x+px,y*.86,z+pz,.195*c,.196*c,.135*c]);}
     return build(T);
   }
   function dead(){
@@ -82,7 +82,7 @@
       if(y>W.top+70*(noise(x,z,90)-.5)||grade>W.grade)continue;
       const thick=noise(x,z,150)*.75+noise(x,z,47)*.25+(W.up?Math.min(.22,y/160):0);if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
-      (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:.78+.44*H(x,z,0x57)});
+      (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:W.kind==="sage"?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});
     }
     if(rare.length){for(const p of rare)p.h=W.rare.h[0]+(W.rare.h[1]-W.rare.h[0])*H(p.x,p.z,0x58);F.grow(root,W.rare.kind,rare);}
     // (a trunk you walk into, where people walk)

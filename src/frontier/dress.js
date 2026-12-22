@@ -104,7 +104,7 @@
       if(D.ghost)ghost(D.ghost);
       const own=F.streetPaints?.(L)||{},snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
       K.finish({...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
-        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x2b2927),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
+        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
     };
     // the snow the plough threw up: long low banks along both sides of a street,
     // open where a path or a side street comes in, rounded, tailing off at the ends

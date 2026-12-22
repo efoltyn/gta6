@@ -37,7 +37,7 @@
     logs(T,o){for(let j=0;j<4;j++)for(let i=0;i<6-j;i++)T.cyl(i%3?"bark":"barkB",(i-(5-j)/2)*.46,.24+j*.4,0,.225,4.6,7,Math.PI/2);for(const s of [-1,1])for(const q of [-1.6,1.6])T.box("timber",s*1.5,.75,q,.1,1.5,.1);if(o.snow)T.box("snow",0,1.78,0,1.2,.1,4.4);T.solid(1.45,2.35,1.6);return 3;},
     // a drum with a fire in it, two crates to sit on
     fire(T,o){T.cyl("rust",0,.44,0,.3,.88,14);for(const y of [.03,.44,.86])T.cyl("rustB",0,y,0,.312,.035,14);T.cyl("ember",0,.84,0,.25,.04,10);for(let i=0;i<7;i++){const a=i/7*TAU;T.box("ember",Math.cos(a)*.296,.2+(i%2)*.26,Math.sin(a)*.296,.05,.07,.05);}
-      for(const [a,b] of [[-1.5,.4],[1.3,-.9]]){for(let j=0;j<3;j++)T.box(j%2?"plank":"plankB",a,.08+j*.15,b,.5,.12,.44);}T.solid(.3,.3,.95);const p=T.w(0,0);F.fireAt?.(o.A,o.x0+p.x,.84,o.z0+p.z);return 2;},
+      for(const [a,b] of [[-1.5,.4],[1.3,-.9]]){for(let j=0;j<3;j++)T.box(j%2?"plank":"plankB",a,.08+j*.15,b,.5,.12,.44);}T.solid(.3,.3,.95);const p=T.w(0,0);F.fireAt(o.A,o.x0+p.x,.84,o.z0+p.z);F.lightAt(o.A,o.x0+p.x,2.3,o.z0+p.z,0);return 2;},
     // the county's plough: cab, box of grit, the blade down
     plough(T){for(const z of [-2.3,-1.1,1.9])for(const s of [-1,1]){T.ring("tyre",s*.98,.5,z,.36,.15,0,0);T.cyl("steel",s*.98,.5,z,.2,.24,10,0,Math.PI/2);}
       T.box("steel",0,.78,-.2,.9,.28,6.4);T.box("orange",0,1.55,1.75,2.1,1.35,1.5);T.box("orange",0,1.2,2.95,1.8,.85,1.1);T.box("glass",0,1.9,2.5,1.8,.56,.04,0,-.18);for(const s of [-1,1])T.box("glass",s*1.06,1.92,1.85,.03,.5,.95);T.box("dark",0,1.15,3.52,1.4,.5,.05);
@@ -52,6 +52,8 @@
     junk(T,o){T.box("white",0,.45,0,.62,.9,.6,.3,0,.12);T.box("dark",.02,.62,.31,.4,.3,.02,.3);T.cyl("rust",1.0,.3,.3,.3,.85,12,Math.PI/2,.3);T.box("steel",-1.0,.3,.35,1.7,.05,.7,.5,.25);T.cyl("steel",.5,.24,-.9,.42,.48,12,0,0,.5);for(let i=0;i<6;i++)T.cyl(i%2?"rust":"steel",-.4+i*.21,.07,1.0+(i%3)*.12,.045,.13,8,i%2?Math.PI/2:0);T.solid(.9,.6,.8);return 1.9;},
     // a coal heap and the shovel in it
     coal(T){T.heap("coal",0,0,2.1,1.15,.85);T.heap("coal",1.5,.8,1.1,.6);T.box("timber",.5,1.1,.9,.05,1.3,.05,0,.4,.2);T.box("steel",.36,.55,.66,.28,.34,.03,0,.4,.2);T.solid(1.6,1.3,.8);return 2.5;},
+    // a mast with one lamp on it, over a yard, a pump, a corner nobody else lights
+    mast(T,o){T.cyl("timber",0,3.3,0,.09,6.6,8,0,0,.13);T.box("steel",0,6.35,.65,.07,.07,1.5);T.box("steel",0,6.3,1.35,.34,.12,.5);T.box("lampOn",0,6.22,1.35,.26,.04,.4);T.solid(.14,.14,6.5);const p=T.w(0,1.35);F.lightAt(o.A,o.x0+p.x,6.2,o.z0+p.z,o.ry);return .9;},
     // two ore tubs on a bit of their own track
     tubs(T){for(const s of [-.32,.32])T.box("steel",s,.08,0,.06,.09,5.2);for(let i=0;i<8;i++)T.box("timber",0,.03,-2.4+i*.68,1.15,.07,.16);for(const [z,k] of [[-1.15,"rust"],[1.15,"rustB"]]){T.box(k,0,.62,z,.95,.62,1.5);T.box("ore",0,.93,z,.82,.1,1.36);for(const s of [-1,1])for(const q of [-.45,.45])T.cyl("dark",s*.36,.22,z+q,.16,.06,10,0,Math.PI/2);}T.solid(.55,2.1,1);return 2.8;},
     // washing on a line, or frozen stiff on it
@@ -86,7 +88,7 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4};
+    const SIZE={logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7};
     let n=0;
     for(const q of D.life||[]){
       const [what,street,at,side,turn,tag]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,what==="bench"||what==="board"?.3:.6);
@@ -107,6 +109,14 @@
         const cx=l.cx+tx*s*(run+1.1),cz=l.cz+tz*s*(run+1.1);if((h+s*.25)%1>.3&&free(cx,cz,.7)){mine.push({x:cx,z:cz,r:1});const o=.9;for(const [a,y,w] of [[0,.3,.6],[.72,.26,.52],[.1,.82,.44]])for(let j=0;j<3;j++)T.box(j%2?"plank":"plankB",a,y-w*.33+j*w*.33,o,w,w*.29,w);T.cyl("rust",-.85,.44,o,.28,.86,12);T.solid(1.2,1.1,1);}
       }
     });
+    // ---- a bar's blade sign, BAR down its edge in tube, both ways along the street
+    lay.lots.filter(l=>l.pick&&l.pick.shopKind==="bar").forEach((l,i)=>{
+      const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,deep=(nx?l.w:l.d)/2-.75,side=i%2?1:-1,run=(nx?l.d:l.w)/2-1.6,x=l.cx-x0+nx*(deep+.62)+tx*side*run,z=l.cz-z0+nz*(deep+.62)+tz*side*run,T=thing(K,x,z,Math.atan2(tx,tz)),y=l.pick.storeys===2?4.5:3.2,k=i%2?"neonB":"neonA";
+      T.box("dark",0,y,0,.82,2.2,.13);T.box("steel",0,y+1.13,0,.9,.05,.2);T.box("steel",0,y-1.13,0,.9,.05,.2);
+      for(const f of [1,-1]){const c=(a,b,w,h)=>T.box(k,a*f,y+b,f*.075,w,h,.02),L=(b,g)=>g.forEach(q=>c(q[0],b+q[1],q[2],q[3]));                 // strokes: x, y, w, h
+        L(.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,0,.3,.045],[0,-.24,.3,.045],[.16,.12,.045,.2],[.16,-.12,.045,.2]]);L(0,[[-.16,-.03,.045,.46],[.16,-.03,.045,.46],[0,.22,.3,.045],[0,-.02,.3,.045]]);L(-.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,.01,.3,.045],[.16,.12,.045,.2],[.13,-.13,.045,.24]]);}
+      F.lightAt(A,l.cx+nx*(deep+1.4)+tx*side*run,y-.6,l.cz+nz*(deep+1.4)+tz*side*run,0);
+    });
     // ---- who is about
     const post=(id,x,z,face,o)=>C.cityStaffPost&&C.cityStaffPost(Object.assign({venue:"frontier"+town.id,id:"frontier"+town.id+":"+id,x,z,face,near:150,far:260},o));
     if(C.cityStaffVenue)C.cityStaffVenue("frontier"+town.id,{stations:(D.people||[]).length,note:"the people about in "+town.name});
@@ -120,8 +130,16 @@
   };
   // the colours all of it is made of
   F.streetPaints=L=>({bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),snow:L.paint(0xdfe4e8),timber:L.paint(0x463a2e),plank:L.paint(0x6b5f4d),plankB:L.paint(0x564b3c),rust:L.paint(0x6e4028),rustB:L.paint(0x4c2e21),ember:L.glow(0xff6a1c,1),tyre:L.paint(0x17171a),steel:L.paint(0x4f5357),
-    orange:L.paint(0xb8571c),glass:L.paint(0x22303a),dark:L.paint(0x18191b),grit:L.paint(0x7b7468),amber:L.glow(0xffa020,.5),lamp:L.paint(0xd8d8cc),faded:L.paint(0x5f7276),conc:L.conc(0x8a857b),cloth:L.paint(0x57493a),white:L.paint(0xb9b8b0),coal:L.paint(0x1b1b1d),ore:L.paint(0x6e6052),
+    orange:L.paint(0xb8571c),glass:L.paint(0x22303a),dark:L.paint(0x18191b),grit:L.paint(0x7b7468),amber:L.glow(0xffa020,.5),lamp:L.paint(0xd8d8cc),faded:L.paint(0x5f7276),conc:L.conc(0x8a857b),cloth:L.paint(0x57493a),white:L.paint(0xb9b8b0),coal:L.paint(0x1b1b1d),ore:L.paint(0x6e6052),lampOn:L.glow(0xffe2b0,1.1),neonA:L.glow(0xff3b30,1.5),neonB:L.glow(0x35b8ff,1.5),
     clA:L.paint(0xb9bcc0),clB:L.paint(0x3f5470),clC:L.paint(0x8c3b32),clD:L.paint(0xc7c0ac),paper:L.paint(0xd9d3c0),paperB:L.paint(0xc4bfa4),tin:L.corr(0x77716a),blue:L.paint(0x2f4a63),pipe:L.paint(0x4a4d50),meter:L.paint(0x868a8c)});
+  /* SOMETHING THAT LIGHTS THE GROUND: a drum fire, a sign, a yard lamp. The town
+     lamps' own list (city/props.js, city/shopglow.js) gives it a pool on the
+     ground, a real light when you are near and a point of light from far off. */
+  F.lightAt=(A,x,y,z,ang)=>{
+    const L=A._townLampHeads||(A._townLampHeads=[]),k=A._frontierLights||(A._frontierLights=new Set()),id=Math.round(x)+","+Math.round(z);
+    if(k.has(id))return;k.add(id);                         // (the parcel can be raised again: one light all the same)
+    L.push({im:null,i:0,x,z,y,h:Math.max(4.2,y),ang:ang||0});
+  };
   // a fire's flames, moved while you are near
   const FIRES=[];let clock=0;
   F.fireAt=(A,x,y,z)=>{

@@ -59,10 +59,16 @@
   vec3 lp=vLandW; float ly=lp.y;
   // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
   vec4 g1=texture2D(uLandN,lp.xz/7.3), g2=texture2D(uLandN,lp.xz/1.9+0.37);
-  float white=smoothstep(0.35,0.70,diffuseColor.g), eye=distance(cameraPosition,lp);
+  // (snow, clean or trodden to slush, is what has no colour of its own)
+  float cmax=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)), white=smoothstep(0.74,0.88,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(cmax,0.001))*smoothstep(0.07,0.18,cmax), eye=distance(cameraPosition,lp);
   // (a 7 m tile seen from a hill is wallpaper: it goes before its repeats can be counted)
   float n1=1.0-smoothstep(25.0,130.0,eye), n2=1.0-smoothstep(12.0,60.0,eye);
   diffuseColor.rgb*=1.0+mix((g1.r-0.5)*0.42*n1+((g2.b-0.5)*0.55+(g2.r-0.5)*0.25)*n2,(g1.r-0.5)*0.10*n1+(g2.b-0.5)*0.10*n2,white);
+  // bare patches, dry washes, one hue into another: what is left to see from a hill or a plane
+  vec4 m1=texture2D(uLandN,lp.xz/57.0+0.13), m2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0);
+  float bare=smoothstep(0.52,0.74,m1.r*0.62+m2.r*0.38), wash=smoothstep(0.70,0.98,m2.g)*smoothstep(0.42,0.66,m1.r);
+  vec3 wide=mix(vec3(0.86,0.94,0.90),vec3(1.14,1.05,0.92),m2.r)*(1.0+(m1.b-0.5)*0.12+bare*0.24-wash*0.13);
+  diffuseColor.rgb*=mix(wide,vec3(1.0)+(vec3(m1.r)-0.5)*0.07,white);
   if(ly>2.0){
     vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
     vec2 an=abs(ln.xz); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4));   // (blend what is SEEN from each side, never the two coordinates: they are kilometres apart)
@@ -73,30 +79,33 @@
     float rk=smoothstep(0.13,0.31,sl+(top-0.5)*0.15+(a2.r-0.5)*0.12)*smoothstep(4.0,20.0,ly+(top-0.5)*16.0);
     float bed=ly+lp.x*0.21-lp.z*0.12+(a1.r-0.5)*11.0+(a2.r-0.5)*1.4;
     float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/71.0)).r, seam=texture2D(uLandN,vec2(0.71+(lp.x-lp.z)*0.0009,bed/19.0)).r;
-    vec3 rock=mix(vec3(0.078,0.076,0.075),vec3(0.262,0.247,0.224),smoothstep(0.22,0.78,band*0.55+a1.r*0.45));
-    rock=mix(rock,vec3(0.205,0.160,0.118),smoothstep(0.62,0.86,a1.b*0.4+band*0.6)*0.45);
-    rock*=(0.70+0.55*a2.b)*(1.0-0.52*smoothstep(0.90,0.99,jt)*smoothstep(0.35,0.62,a1.r))*(1.0-0.22*smoothstep(0.90,0.99,a2.g)*smoothstep(0.62,0.40,a1.b+a1.r*0.4-0.2))*(0.80+0.36*smoothstep(0.30,0.55,seam));
+    float mass=mix(texture2D(uLandN,vec2(lp.x,ly*0.55)/330.0).r,texture2D(uLandN,vec2(lp.z,ly*0.55)/330.0).r,wx);
+    vec3 rock=mix(vec3(0.070,0.069,0.069),vec3(0.176,0.167,0.153),smoothstep(0.20,0.80,band*0.34+a1.r*0.24+mass*0.42));
+    rock=mix(rock,vec3(0.150,0.121,0.093),smoothstep(0.62,0.86,a1.b*0.4+band*0.6)*0.40);
+    rock*=(0.70+0.55*a2.b)*(1.0-0.13*smoothstep(0.80,0.99,jt)*smoothstep(0.35,0.62,a1.r))*(1.0-0.12*smoothstep(0.90,0.99,a2.g)*smoothstep(0.62,0.40,a1.b+a1.r*0.4-0.2))*(0.88+0.20*smoothstep(0.30,0.55,seam));
     vec3 base=mix(diffuseColor.rgb,rock,rk);
     float north=smoothstep(0.0,1.0,(-lp.z-1730.0+230.0*top)/590.0);
     float line=mix(360.0,150.0,north)+(a1.r-0.5)*130.0-ln.z*-40.0;
     float hold=1.0-smoothstep(0.20,0.40,sl+(a2.r-0.5)*0.20+(a1.g-0.6)*0.10);
-    float ledge=smoothstep(0.60,0.74,mix(texture2D(uLandN,vec2(lp.x/61.0,bed/16.0)).r,texture2D(uLandN,vec2(lp.z/61.0,bed/16.0)).r,wx)+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.44,0.66,sl));
+    float ledge=smoothstep(0.42,0.60,mass+(a1.g-0.6)*0.2)*smoothstep(0.62,0.78,mix(texture2D(uLandN,vec2(lp.x/61.0,bed/16.0)).r,texture2D(uLandN,vec2(lp.z/61.0,bed/16.0)).r,wx)+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.34,0.50,sl));
     float high=smoothstep(-50.0,70.0,ly-line), sn=max(high*hold,ledge*rk*max(north*0.92,high));
-    base=mix(base,vec3(0.76,0.80,0.84)*(0.88+0.18*a2.b),sn);
+    base=mix(base,vec3(0.62,0.66,0.71)*(0.88+0.18*a2.b),sn);
     diffuseColor.rgb=base;
   }
 }`;
   function soft(c,x,y,z,nx,ny,nz,dist){
-    const near=dist==null?1:1-sm(12,60,dist),g1=(S(0,x/7.3,z/7.3)-.5)*(dist==null?1:1-sm(25,130,dist)),wt=sm(.35,.70,c[1]),mic=mix(1+g1*.42+((S(2,x/1.9+.37,z/1.9+.37)-.5)*.55+(S(0,x/1.9+.37,z/1.9+.37)-.5)*.25)*near,1+g1*.10+(S(2,x/1.9+.37,z/1.9+.37)-.5)*.10*near,wt);
+    const near=dist==null?1:1-sm(12,60,dist),g1=(S(0,x/7.3,z/7.3)-.5)*(dist==null?1:1-sm(25,130,dist)),cx=Math.max(c[0],c[1],c[2]),wt=sm(.74,.88,Math.min(c[0],c[1],c[2])/Math.max(cx,.001))*sm(.07,.18,cx),mic=mix(1+g1*.42+((S(2,x/1.9+.37,z/1.9+.37)-.5)*.55+(S(0,x/1.9+.37,z/1.9+.37)-.5)*.25)*near,1+g1*.10+(S(2,x/1.9+.37,z/1.9+.37)-.5)*.10*near,wt);
     c[0]*=mic;c[1]*=mic;c[2]*=mic;
+    const m1r=S(0,x/57+.13,z/57+.13),m1b=S(2,x/57+.13,z/57+.13),mu=(x+z*.4)/211,mv=(z-x*.4)/211,m2r=S(0,mu,mv),bare=sm(.52,.74,m1r*.62+m2r*.38),wash=sm(.70,.98,S(1,mu,mv))*sm(.42,.66,m1r),wk=1+(m1b-.5)*.12+bare*.24-wash*.13,sn0=1+(m1r-.5)*.07;
+    c[0]*=mix(mix(.86,1.14,m2r)*wk,sn0,wt);c[1]*=mix(mix(.94,1.05,m2r)*wk,sn0,wt);c[2]*=mix(mix(.90,.92,m2r)*wk,sn0,wt);
     if(y<=2)return;
     const sl=1-Math.max(0,Math.min(1,ny)),ax=Math.abs(nx),az=Math.abs(nz),wx=sm(.35,.65,ax/(ax+az+1e-4)),t2=(q,f)=>wx<=0?S(q,x/f,y/f):wx>=1?S(q,z/f,y/f):mix(S(q,x/f,y/f),S(q,z/f,y/f),wx),t1=q=>mix(S(q,x/104,y*1.5/104),S(q,z/104,y*1.5/104),wx);
     const fz=dist>30?sm(30,150,dist):0,a2r=t2(0,23),a2g=mix(t2(1,23),.7,fz),a2b=mix(t2(2,23),.5,fz),jt=mix(mix(S(1,x/47,y*.31/47),S(1,z/47,y*.31/47),wx),.75,fz*.6),a1r=t1(0),a1g=t1(1),a1b=t1(2),top=S(0,x/87,z/87);
     const rk=sm(.13,.31,sl+(top-.5)*.15+(a2r-.5)*.12)*sm(4,20,y+(top-.5)*16),bed=y+x*.21-z*.12+(a1r-.5)*11+(a2r-.5)*1.4;
-    const band=S(0,.37+(x+z)*.0004,bed/71),seam=S(0,.71+(x-z)*.0009,bed/19),t=sm(.22,.78,band*.55+a1r*.45),br=sm(.62,.86,a1b*.4+band*.6)*.45,k=(.70+.55*a2b)*(1-.52*sm(.90,.99,jt)*sm(.35,.62,a1r))*(1-.22*sm(.90,.99,a2g)*(1-sm(.40,.62,a1b+a1r*.4-.2)))*(.80+.36*sm(.30,.55,seam));
+    const band=S(0,.37+(x+z)*.0004,bed/71),seam=S(0,.71+(x-z)*.0009,bed/19),mass=mix(S(0,x/330,y*.55/330),S(0,z/330,y*.55/330),wx),t=sm(.20,.80,band*.34+a1r*.24+mass*.42),br=sm(.62,.86,a1b*.4+band*.6)*.40,k=(.70+.55*a2b)*(1-.13*sm(.80,.99,jt)*sm(.35,.62,a1r))*(1-.12*sm(.90,.99,a2g)*(1-sm(.40,.62,a1b+a1r*.4-.2)))*(.88+.20*sm(.30,.55,seam));
     const north=sm(0,1,(-z-1730+230*top)/590),line=mix(360,150,north)+(a1r-.5)*130+nz*40,hold=1-sm(.20,.40,sl+(a2r-.5)*.20+(a1g-.6)*.10);
-    const ledge=sm(.60,.74,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.44,.66,sl)),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high)),w=.88+.18*a2b;
-    const lo=[.078,.076,.075],hi=[.262,.247,.224],bn=[.205,.160,.118],sw=[.76,.80,.84];
+    const ledge=sm(.42,.60,mass+(a1g-.6)*.2)*sm(.62,.78,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.34,.50,sl)),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high)),w=.88+.18*a2b;
+    const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],sw=[.62,.66,.71];
     for(let i=0;i<3;i++)c[i]=mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k,rk),sw[i]*w,sn);
   }
   /* Frontier's land material: the survey's point colours (linear), rock and snow
@@ -112,7 +121,7 @@
       sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform sampler2D uLandN;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
     };
-    m.customProgramCacheKey=()=>"frontier-land-1";
+    m.customProgramCacheKey=()=>"frontier-land-2";
     return m;
   };
 
@@ -128,12 +137,12 @@
   const PAINT={
     snow(m,l,half){
       const a=S(0,m/24+.1,l/LEN),b=S(0,m/8+.6,l*3/LEN),g=S(2,m/6,l*4/LEN),r=ruts(m,l,half),e=Math.abs(m)-half;
-      o[0]=mix(214,186,a);o[1]=mix(217,184,a);o[2]=mix(221,181,a);mul(o,.92+.15*g);lerp3(o,[150,142,132],sm(.34,.82,b)*.55);
+      o[0]=mix(194,166,a);o[1]=mix(198,165,a);o[2]=mix(203,163,a);mul(o,.90+.20*g);lerp3(o,[150,142,132],sm(.34,.82,b)*.55);
       const w=S(0,m/3,l*8/LEN);lerp3(o,[mix(128,86,w),mix(115,79,w),mix(100,72,w)],r*(.42+.58*sm(.25,.7,S(0,m/30+.7,l*2/LEN)))*(.8+.2*b));mul(o,1+(g-.5)*.22*r);
-      if(half>4)lerp3(o,[204,204,203],sm(.55,.12,Math.abs(m+(b-.5)*.4))*.55);
+      if(half>4)lerp3(o,[188,189,190],sm(.55,.12,Math.abs(m+(b-.5)*.4))*.55);
       lerp3(o,[176,182,188],sm(.68,.82,S(0,m/5+.4,l*5/LEN))*(1-r)*.5);
       mul(o,1-.20*sm(.66,.86,S(2,m/1.5+S(0,m/4,l*6/LEN)*.3,l*16/LEN)));
-      lerp3(o,[228,231,234],sm(-.9,.1,e+(b-.5)*.6)*.85);
+      lerp3(o,[206,211,216],sm(-.9,.1,e+(b-.5)*.6)*.85);
       return 1-sm(-.1,1.5,e+(b-.5)*1.2+(g-.5)*.4);
     },
     dirt(m,l,half){
@@ -147,7 +156,7 @@
       return 1-sm(-.2,1.5,e+(b-.5)*1.6+(g-.5)*.5);
     },
     trodden(m,l){
-      const a=S(0,m/6,l/6),b=S(0,m/2,l/2),g=S(2,m/3,l/3);o[0]=mix(216,170,a);o[1]=mix(218,165,a);o[2]=mix(221,158,a);mul(o,.9+.2*g);lerp3(o,[132,120,106],sm(.45,.85,b)*.5);return 1;
+      const a=S(0,m/6,l/6),b=S(0,m/2,l/2),g=S(2,m/3,l/3);o[0]=mix(200,158,a);o[1]=mix(203,154,a);o[2]=mix(207,148,a);mul(o,.9+.2*g);lerp3(o,[132,120,106],sm(.45,.85,b)*.5);return 1;
     },
     gravel(m,l){
       const a=S(0,m/6,l/6),b=S(0,m/2+.3,l/2),g=S(2,m/1.5,l/1.5),f=S(2,m/.75,l/.75);o[0]=mix(140,112,a);o[1]=mix(124,97,a);o[2]=mix(101,78,a);mul(o,.62+.42*g+.36*f);lerp3(o,[72,60,48],sm(.6,.9,b)*.5);return 1;
