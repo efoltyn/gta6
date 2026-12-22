@@ -171,7 +171,14 @@ for (const [side, bx, bz] of SIDES) {
 
 /* ---- THE CITY VERLET BODY (city/ragdoll.js): what a blast or a car throws.
    A body launched off its feet (m >= 14); a real blast (m >= 20) lifts it, so
-   only the landing questions apply there. The spin is the hip line heading. ---- */
+   only the landing questions apply there.
+   SPIN is how far his trunk really turns about the VERTICAL, added up frame by
+   frame. (It was the compass heading of his hip line, which is not a turn at
+   all once he is off his feet: a man shoved sideways lands along the shove, and
+   on his back there his hip line MUST point 90 degrees from where it did. The
+   solver this check was written for passed it by never landing anybody on his
+   side. By this measure that same solver, on today's body, turns a man 350 to
+   1,750 degrees.) ---- */
 
 
 {
@@ -179,12 +186,7 @@ for (const [side, bx, bz] of SIDES) {
   vm.runInContext(readFileSync(new URL("../src/city/ragdoll.js", import.meta.url), "utf8"), v.ctx, { filename: "src/city/ragdoll.js" });
   v.updaters.sort((x, y) => x.order - y.order);
   const world3 = new THREE.Scene();
-  const hipHeading = (ch) => {
-    const a = new THREE.Vector3(), b = new THREE.Vector3();
-    ch.group.updateMatrixWorld(true);
-    ch.parts.ll.getWorldPosition(a); ch.parts.rl.getWorldPosition(b);
-    return Math.atan2(b.x - a.x, b.z - a.z);
-  };
+  const trunkTurn = (ch) => { const q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(); ch.group.updateMatrixWorld(true); ch.body.matrixWorld.decompose(p, q, s); return q; };
   for (const [side, bx, bz] of SIDES) {
     for (const [mag, walled, head] of [[14, false, false], [18, false, false], [24, false, false], [16, true, false]]) {
       const wall = { minX: -9, maxX: 9, minZ: -9, maxZ: 9, y0: 0, y1: 3 };
@@ -194,8 +196,8 @@ for (const [side, bx, bz] of SIDES) {
       const a = scene({ name: "rag-" + side, colliders: walled ? [wall] : [] });
       world3.add(a.group);                     // ragdoll.js releases a body whose group left the scene
       const ch = a.char, g = a.group;
-      const h0 = hips(ch), hd0 = hipHeading(ch);
-      let comPrev = com(ch), rise = 0, spin = 0;
+      const h0 = hips(ch);
+      let comPrev = com(ch), rise = 0, spin = 0, net = 0, q0 = trunkTurn(ch);
       a.dead = true;
       const point = { x: -bx * 0.12, y: head ? 1.62 : 1.05, z: -bz * 0.12 };
       const ok = CBZ.cityRagdoll(a, point, { x: bx, y: 0, z: bz }, mag);
@@ -206,7 +208,7 @@ for (const [side, bx, bz] of SIDES) {
         const h = com(ch);
         if (h - comPrev > rise) rise = h - comPrev;
         if (h < comPrev) comPrev = h;
-        spin = Math.max(spin, Math.abs(wrap(hipHeading(ch) - hd0)));
+        { const q1 = trunkTurn(ch), d = q1.clone().multiply(q0.invert()); net += (d.w < 0 ? -2 : 2) * d.y; q0 = q1; spin = Math.max(spin, Math.abs(net)); }
         if (slept < 0 && CBZ.ragdollAudit().frozen > 0) slept = i * DT;
       }
       const h1 = hips(ch);
@@ -222,7 +224,7 @@ for (const [side, bx, bz] of SIDES) {
       for (let i = 0; i < s0.length; i++) drift = Math.max(drift, Math.abs(s1[i] - s0[i]));
       const tag = `ragdoll ${side} m${mag}${head ? " head" : ""}${walled ? " wall" : ""}`;
       if (!walled) check(`${tag}: hips follow the round`, along > 0.05, `hips travel ${along.toFixed(2)} m along the round`);
-      if (mag < 20) check(`${tag}: no spin`, spin <= 0.5236, `hip line turned ${(spin * 57.3).toFixed(1)} deg`);
+      if (mag < 20) check(`${tag}: no spin`, spin <= 1.2, `trunk turned ${(spin * 57.3).toFixed(1)} deg about the vertical`);
       // (no centre-of-mass question: a launch lifts the body, that is what it is)
       void rise;
       check(`${tag}: rests on the floor`, low >= -0.06 && low <= 0.12 && h1.y < 0.45, `lowest vertex ${(low * 100).toFixed(1)} cm, hips ${h1.y.toFixed(2)} m`);
