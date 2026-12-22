@@ -407,6 +407,7 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/metro_walkin.js',
   'src/city/paper.js',
   'src/city/orders.js',
+  'src/city/manhunt.js',
   'src/city/cartrunk.js',
   'src/city/carstrike.js',
   'src/city/keepers.js',

@@ -69,7 +69,7 @@ function world(o) {
     interactions: { register() {}, registerZone() {}, registerSource() {}, describe() {}, refresh() {} },
     cityPeds: peds, cityCops: [], cityCars: [],
     citySay: (p, line) => { W.said.push({ t: W.clock, by: p && p.name, line }); return true; },
-    worldDay: () => 3, nightTrack: () => W.light,
+    worldDay: () => 3, nightTrack: () => 0.5 + 0.5 * W.light,
     presidency: { seat: () => ({ id: "republic", kind: "country" }), emit: (k, d) => W.emits.push({ k, d, t: W.clock }) },
     protection: { get: (id) => (id === "off_republic" ? { id, memberPedRefs: W.detail } : null), release(p) { p._mo = null; }, moveToward: (p, x, z, spd, dt) => { p.state = "walk"; legs(p, x, z, spd, dt, 0.3); } },
     politics: { act: (verb, a) => { W.acts.push({ t: W.clock, verb, target: a.target, by: a.by }); return { ok: true }; } },
@@ -79,6 +79,10 @@ function world(o) {
     cityUnpostNpc: () => false,
     clearLineOfFire: (ax, ay, az, bx, by, bz) => !hit(ax, az, bx, bz),
   };
+  // systems/navgrid.js in effect: round the ends of the walls
+  const nodes = []; for (const w of walls) for (const [x, z] of [[w[0], w[1]], [w[2], w[3]]]) for (const [a, b] of [[1.5, 1.5], [1.5, -1.5], [-1.5, 1.5], [-1.5, -1.5]]) nodes.push({ x: x + a, z: z + b });
+  CBZ.navGrid = { ready: () => true, inWindow: () => true, standable: () => true, lineBlocked: (ax, az, bx, bz) => hit(ax, az, bx, bz),
+    plan: (s, g) => { const N = nodes.concat([g]), best = new Map([[s, { d: 0, p: null }]]), done = new Set(); for (;;) { let u = null, bd = 1e9; for (const [k, v] of best) if (!done.has(k) && v.d < bd) { bd = v.d; u = k; } if (!u) return null; if (u === g) break; done.add(u); for (const n of N) if (!done.has(n) && !hit(u.x, u.z, n.x, n.z)) { const d = bd + Math.hypot(n.x - u.x, n.z - u.z), o = best.get(n); if (!o || d < o.d) best.set(n, { d, p: u }); } } const out = []; for (let k = g; k; k = best.get(k).p) out.unshift({ x: k.x, z: k.z }); return out; } };
   W.detail = [
     mkPed("Agent Cole", 2, 1, { job: "secret service", _protUnit: "off_republic", armed: true, weapon: "Pistol", ammo: 30 }),
     mkPed("Agent Ruiz", 3, -1, { job: "secret service", _protUnit: "off_republic", armed: true, weapon: "Pistol", ammo: 30 }),
@@ -88,6 +92,7 @@ function world(o) {
   vm.createContext(sb);
   for (const f of FILES) if (SRC[f]) vm.runInContext(SRC[f], sb, { filename: f });
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz), "city"), CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz));
+  if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setLight(() => W.light);
   const DT = 1 / 30;
   W.guns = o.guns !== false;                     // (false: they never fire, so a chase can be watched)
   W.step = (n) => { for (let i = 0; i < (n || 1); i++) {
@@ -141,11 +146,12 @@ const CORNER = [[20, -90, 20, 12]];
   ok(W.until(() => team(W).some((a) => a.rage === t), 2), "they went for him while he was in view");
   W.until(() => W.hit(team(W)[0].pos.x, team(W)[0].pos.z, t.pos.x, t.pos.z) && W.hit(team(W)[1].pos.x, team(W)[1].pos.z, t.pos.x, t.pos.z), 8);
   const at = { x: t.pos.x, z: t.pos.z }, t0 = W.clock;
-  let know = 0, n = 0, far = 0;
+  let know = 0, n = 0, near = 99; const eyes = [];
   // 25 s in which nobody can see him (the open side of the wall: they may come round it and see him 60 m down)
-  W.until(() => { n++; if (W.clock - t0 > 3 && team(W).some((a) => a.rage === t && W.hit(a.pos.x, a.pos.z, t.pos.x, t.pos.z))) know++; far = Math.max(far, ...team(W).map((a) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z))); return W.clock - t0 > 25; }, 40);
+  W.until(() => { n++; if (W.clock - t0 > 3 && team(W).some((a) => a.rage === t && W.hit(a.pos.x, a.pos.z, t.pos.x, t.pos.z))) know++; near = Math.min(near, ...team(W).map((a) => hyp(a, { x: 21, z: 14 }))); if (!eyes.length && team(W).some((a) => a.rage === t) && W.clock - t0 > 3) eyes.push(Math.min(...team(W).map((a) => hyp(a, t)))); return W.clock - t0 > 25; }, 40);
   ok(know === 0, "three seconds after he is out of sight nobody aims at him through the wall (" + (know / 30).toFixed(1) + " s of it)");
-  ok(team(W).some((a) => hyp(a, { x: 22, z: 14 }) < 12) || far < 40, "they went to the corner he was last seen at");
+  ok(near < 3, "they went to the corner he was last seen at (" + near.toFixed(1) + " m from it)");
+  ok(eyes.length === 1 && eyes[0] > 25, "from there they look down the wall and see him, " + (eyes[0] || 0).toFixed(0) + " m off");
 }
 {
   // the same corner, but behind it a yard with another wall: once round, he is gone for good
@@ -173,14 +179,34 @@ console.log("C. one of them sees him again");
   // the third man stands on the far side of the wall: he sees him coming down
   ok(W.until(() => c.rage === t, 12), "the man on the far side sees him");
   W.secs(1.5);
-  const M = W.CBZ.manhunt, k = M && M.of(t);
-  ok(!!k && hyp(k, t) < 4, "all of them know where he was seen now");
+  const M = W.CBZ.manhunt, k = M && M.where(t, W.detail[0]);
+  ok(!!k && k.how === "seen" && hyp(k, t) < 6, "all of them know where he was seen now: they have radios");
+}
+{
+  // your own crew has none: two of them, far apart, the wall between them
+  const W = world({ walls: [[20, -60, 20, 12]], guns: false });
+  W.CBZ.presidency.seat = () => null; W.detail.length = 0; W.peds.splice(0, 2);
+  const x = W.mkPed("Dre", 2, 1, { kind: "crew", recruited: true, armed: true, weapon: "Pistol", ammo: 30 }), y = W.mkPed("Tio", 34, -28, { kind: "crew", recruited: true, armed: true, weapon: "Pistol", ammo: 30 });
+  const t = W.mkPed("Marco Bell", 16, 10);
+  W.walks(t, [[18, 14], [23, 14], [28, -20]], 7.5);
+  const r = W.CBZ.cityOrders2.order({ by: "player", verb: "kill", target: t });
+  ok(r.ok && r.n === 2, "two of your crew take it");
+  ok(W.until(() => y.rage === t && W.clock > 1.5 && !(x.rage === t), 12), "the one on the far side sees him, the other does not");
+  const d = hyp(x, y), M = W.CBZ.manhunt, kx = M && M.where(t, x);
+  ok(!!kx && (d < 28 || kx.since > 0.6), "the other, " + d.toFixed(0) + " m off, does not know it (" + (kx ? kx.since.toFixed(1) + " s old" : "no belief") + ")");
+}
+{
+  // a running man close by, round a corner: heard
+  const run = (spd) => { const W = world({ walls: [[14, -40, 14, 9]], guns: false }); W.detail.length = 1; W.peds.splice(1, 1);
+    const t = W.mkPed("Marco Bell", 12, 8); W.walks(t, [[13, 11], [16, 11], [17, 4], [17, -6], [17, 4], [17, -6], [17, 4], [17, -6], [17, 4]], spd); W.order("kill", t); W.secs(1);
+    let heard = false; W.until(() => { const k = W.CBZ.manhunt && W.CBZ.manhunt.where(t, W.detail[0]); if (k && k.how === "heard") heard = true; return heard; }, 6); return heard; };
+  ok(run(5), "a man running just round the corner is heard");
 }
 
 console.log("D. in the dark");
 {
   const run = (light) => { const W = world({ guns: false }); W.light = light; const t = W.mkPed("Marco Bell", 12, 0); W.walks(t, [[400, 0]], 6.2); W.order("kill", t); W.secs(14); const r = team(W).some((a) => a.rage === t); return { r, d: Math.min(...team(W).map((a) => hyp(a, t))) }; };
-  const day = run(1), night = run(0.5);
+  const day = run(1), night = run(0.05);
   ok(day.r, "by day they still have him at " + day.d.toFixed(0) + " m");
   ok(!night.r, "in the dark they have lost him at " + night.d.toFixed(0) + " m");
 }

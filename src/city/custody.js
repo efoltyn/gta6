@@ -104,7 +104,8 @@
   const RUN = 4.8, WALK = 1.4;          // m/s: closing in, the perp walk
   const ORDER_R = 14;                   // the order is shouted from here
   const TACKLE_R = 2.2, CUFF_R = 2.4;
-  const CHASE_MAX = 25;                 // s: a runner who outlasts this got away
+  const CHASE_MAX = 25;                 // s: a runner who outlasts this got away (only without city/manhunt.js)
+  const TIRE_T = 50;                    // s: they cannot run like this for longer
   const CUFF_T = 2.6, FRISK_T = 2.4;    // s: the beats when no verb has the hands
   const LOAD_MAX = 14;                  // s: getting him through the door
   const RIDERS_MAX = 6;                 // s: the unit waits this long for its crew
@@ -430,6 +431,31 @@
     if (A && typeof A.cuffable === "function") { const r = safe(function () { return A.cuffable(t); }); if (r) return true; }
     return !!(t.surrender || t.poseHandsUp || (t.char && t.char.handsUp) || (t.ko || 0) > 0);
   }
+  /* THEY KNOW WHAT THEY SEE (city/manhunt.js). Until he has given up, nobody
+     walks at a man he cannot see: he runs to where the man was last seen, and
+     looks there. The officer who sees him takes the lead. Returns "sees",
+     "search" (their legs are being moved) or "lost". */
+  function eyes(j, L, dt, spd) {
+    const M = CBZ.manhunt;
+    if (!M) return "sees";
+    const h = M.open(j.t);
+    const r = M.drive(h, L, dt, spd);
+    let who = r === "sees" ? L : null;
+    L._cuBlind = r !== "sees";
+    for (let i = 0; i < j.officers.length; i++) {
+      const o = j.officers[i];
+      if (!o || o === L || o.dead || o._custodyJob !== j.id) continue;
+      o._cuBlind = M.drive(h, o, dt, spd) !== "sees";
+      if (!o._cuBlind && !who) who = o;
+    }
+    j.seen = !!who;
+    if (who && who !== L) { const i = j.officers.indexOf(who); j.officers.splice(i, 1); j.officers.unshift(who); return "search"; }
+    return r === "lost" && M.others(j.t, L) ? "search" : r;
+  }
+  function lostHim(j, L) {
+    if (L) say(L, "Lost " + (j.t.gender === "f" ? "her" : "him") + ".", 1.6);
+    finish(j, "escaped");
+  }
   // the hands on him: a live officer of THIS job still in the world
   function lead(j) {
     for (let i = 0; i < j.officers.length; i++) {
@@ -693,7 +719,7 @@
     let Rr = j.reach;
     if (!Rr || Rr.who !== L) Rr = j.reach = { who: L, best: d, stall: 0, tries: 0 };
     if (d < Rr.best - 0.5) { Rr.best = d; Rr.stall = 0; }
-    else if (d > CUFF_R + 1.3 && !(j.cuffS && !j.cuffS.done)) Rr.stall += dt;
+    else if (d > CUFF_R + 1.3 && !(j.cuffS && !j.cuffS.done) && j.seen !== false) Rr.stall += dt;     // (a man who searches is not stuck)
     if (Rr.stall > STALL_T) { Rr.stall = 0; Rr.best = d; unstick(j, L, Rr); L = lead(j); }
     return L;
   }
@@ -754,6 +780,7 @@
   function closing(j) {
     const L = lead(j);
     if (j.cuffS && !j.cuffS.done) return true;
+    if (j.seen === false && L) return true;                                   // they are looking for him
     if (L && dist(L, j.t) < CUFF_R + 1.5) return true;
     if (L && dist(L, j.t) < 25 && j.reach && j.reach.who === L && j.reach.stall < 1.5) return true;
     if (j.unit && j.unit.state === "coming" && j.age < GIVEUP_T + 20) return true;
@@ -970,7 +997,7 @@
   function flank(j, L, dt, spd) {
     for (let i = 0; i < j.officers.length; i++) {
       const o = j.officers[i];
-      if (!o || o === L || o.dead) continue;
+      if (!o || o === L || o.dead || o._cuBlind) continue;
       const ax = j.t.pos.x - L.pos.x, az = j.t.pos.z - L.pos.z, n = Math.hypot(ax, az) || 1;
       const s = i % 2 ? 1 : -1;
       goTo(o, j.t.pos.x - az / n * 1.9 * s, j.t.pos.z + ax / n * 1.9 * s, spd || RUN, dt, 0.5);
@@ -988,6 +1015,10 @@
       if (j.ordered && !j.resist) holdStill(t);
       return;
     }
+    // (a man with his hands up is not looked for: he stands where he is)
+    const w = j.ordered && !j.resist ? "sees" : eyes(j, L, dt, RUN);
+    if (w !== "sees") { if (w === "lost") lostHim(j, L); return; }
+    if (j.ordered && !j.resist) { j.seen = true; for (let i = 0; i < j.officers.length; i++) if (j.officers[i]) j.officers[i]._cuBlind = false; }
     const d = dist(L, t);
     if (!j.ordered && d < ORDER_R) {
       j.ordered = true;
@@ -1008,6 +1039,10 @@
     let L = lead(j);
     if (!L && recruit(j, 2)) L = lead(j);
     if (!L) { say(t, "Later.", 1.2); finish(j, "escaped"); return; }     // nobody left to chase him
+    // out of breath after a while: a man as fast as they are gets away in the end
+    const spd = (RUN + 0.6) * (j.pt > TIRE_T ? 0.72 : 1);
+    const w = (t.ko || 0) > 0 ? "sees" : eyes(j, L, dt, spd);
+    if (w === "lost") { lostHim(j, L); return; }
     const d = dist(L, t);
     if (j.resist === "run" && t.target && t.target.set && !(t.ko > 0)) {
       // he keeps running away from them
@@ -1019,6 +1054,7 @@
       t.rage = null; t.controlled = true; j.resist = null;
       j.phase = "cuff"; j.pt = 0; return;
     }
+    if (w !== "sees") return;
     if (d < TACKLE_R && !j.tackled) {
       j.tackled = true;
       const V = VB();
@@ -1031,9 +1067,9 @@
       return;
     }
     if (j.tackled && j.pt > 3 && !(t.ko > 0)) j.tackled = false;        // the tackle missed: go again
-    goTo(L, t.pos.x, t.pos.z, RUN + 0.6, dt, 0.9);
+    goTo(L, t.pos.x, t.pos.z, spd, dt, 0.9);
     flank(j, L, dt, RUN);
-    if (j.pt > CHASE_MAX) { say(L, "Lost him.", 1.6); finish(j, "escaped"); }
+    if (!CBZ.manhunt && j.pt > CHASE_MAX) lostHim(j, L);                      // (no eyes in this build: by the clock)
   }
   function stepCuff(j, dt) {
     const t = j.t;
@@ -1631,6 +1667,7 @@
   let wired = wire();          // else the tick wires it once the registry is up
 
   CBZ.custody = {
+    walk: goTo,                         // every hunter's walk: round the wall, not into it
     take: take, cancel: cancel, jobOf: jobOf, holds: holds, blocked: blocked, intake: intake,
     cuffed: function (t) { const j = jobOf(t); return !!(j && j.cuffed); },
     jobs: function () { return JOBS.map(function (j) { return { id: j.id, name: j.t && j.t.name, phase: j.phase, cuffed: j.cuffed, departed: !!j.departed, car: !!j.car, unit: j.unit ? j.unit.state : null, by: j.by, verb: j.verb, held: !!j.held, holder: (lead(j) || {}).name || (j.held ? "player" : null), dispatched: !!j.dispatched, playerHands: !!j.playerHands }; }); },

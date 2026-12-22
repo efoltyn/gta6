@@ -28,14 +28,15 @@
    turns and the dark costs him half; a man who SEARCHES has the cone of his
    eyes and the dark costs him nearly all of it. A running man is heard close by.
 
-   THE LEGS are custody.js walk(): round the wall, not into it.
+   THE LEGS are custody.js walk(): round the wall, not into it; and in the
+   Mansion, its halls and stairs, president_office.js walkHouse().
    Nothing here runs for anybody who is not hunting.
 
    PUBLIC: CBZ.manhunt = { open, of, drive, tell, saw, where, since, others, end, list }
      open(target, { how })          the hunt for him (one per person)
      drive(hunt, man, dt, speed)    "sees" (act on him) | "search" (his legs
                                     are being moved) | "lost" (he gave up)
-     tell(target, x, z, how, man)   a tip, to one man or to all: go and look there
+     tell(target, x, z, how, man, y) a tip, to one man or to all: go and look there
      others(target, man)            is anybody else still looking for him
    Check: node tools/manhunt-check.mjs
 ============================================================ */
@@ -70,7 +71,7 @@
     h.used = CLOCK;
     return h;
   }
-  function end(t) { const i = HUNTS.indexOf(of(t)); if (i >= 0) HUNTS.splice(i, 1); }
+  function end(t) { const h = of(t); if (h) { h.men.forEach(offHouse); HUNTS.splice(HUNTS.indexOf(h), 1); } }
   function radio(a) {
     return !!(a && (a.kind === "cop" || a._protUnit || a._custodyJob && a.kind !== "crew" && !a.gang || a.organization === "military" || a.organization === "state" || /secret service|police|soldier|agent|security/.test(String(a.job || "").toLowerCase())));
   }
@@ -100,10 +101,10 @@
     if (b.spots || b.lost || b.how !== how) { b.spots = null; b.lost = false; b.ver++; }
     b.x = p.x; b.y = p.y || 0; b.z = p.z; b.at = CLOCK; b.how = how;
   }
-  function tell(t, x, z, how, a) {
+  function tell(t, x, z, how, a, y) {
     const h = of(t);
     if (!h || !isFinite(x) || !isFinite(z)) return false;
-    const b = mkBelief(x, 0, z, how || "tip");
+    const b = mkBelief(x, y || 0, z, how || "tip");
     if (!a) { h.net = b; for (let i = 0; i < h.men.length; i++) h.men[i].b = b; return true; }
     const m = manOf(h, a);
     for (let i = 0; i < h.men.length; i++) if (hears(m, h.men[i])) h.men[i].b = b;
@@ -138,9 +139,9 @@
   // what he has: nobody is given a home by being looked for
   function doorsOf(t) {
     const out = [], H = t._home;
-    if (H && isFinite(H.dx) && isFinite(H.dz)) out.push({ x: H.dx, z: H.dz, kind: "home" });
+    if (H && isFinite(H.dx) && isFinite(H.dz)) out.push({ x: H.dx, y: H.y || 0, z: H.dz, kind: "home" });
     const lot = (t._unit && t._unit.lot) || t._digs, D = lot && lot.building && lot.building.door;
-    if (D && isFinite(D.x) && !out.length) out.push({ x: D.x, z: D.z, kind: "home" });
+    if (D && isFinite(D.x) && !out.length) out.push({ x: D.x, y: 0, z: D.z, kind: "home" });
     return out;
   }
   const TURN = [[0, 17], [0.95, 14], [-0.95, 14], [0.35, 27], [-0.35, 27], [Math.PI, 11]];
@@ -148,15 +149,15 @@
   function places(b, a, t) {
     let hx = b.hx, hz = b.hz;
     if (!hx && !hz) { const d = hyp(b.x, b.z, a.pos.x, a.pos.z) || 1; hx = (b.x - a.pos.x) / d; hz = (b.z - a.pos.z) / d; if (!hx && !hz) hz = 1; }
-    const base = Math.atan2(hx, hz), G = CBZ.navGrid, out = [];
+    const base = Math.atan2(hx, hz), G = CBZ.navGrid, out = [], k = houseOf(b) ? 0.45 : 1;       // (rooms, not streets)
     for (let i = 0; i < TURN.length; i++) {
-      const y = base + TURN[i][0], x = b.x + Math.sin(y) * TURN[i][1], z = b.z + Math.cos(y) * TURN[i][1];
+      const y = base + TURN[i][0], x = b.x + Math.sin(y) * TURN[i][1] * k, z = b.z + Math.cos(y) * TURN[i][1] * k;
       // a place inside a wall is nobody's place to look
-      if (G && G.ready && safe(G.ready) && G.inWindow && G.inWindow(x, z) && G.standable && safe(function () { return G.standable(x, z); }) === false) continue;
-      out.push({ x: x, z: z, kind: "near", by: null, done: false });
+      if (!(b.y > 1.2) && G && G.ready && safe(G.ready) && G.inWindow && G.inWindow(x, z) && G.standable && safe(function () { return G.standable(x, z); }) === false) continue;
+      out.push({ x: x, y: b.y, z: z, kind: "near", by: null, done: false });
     }
     const D = doorsOf(t);
-    for (let i = 0; i < D.length; i++) if (hyp(D[i].x, D[i].z, b.x, b.z) < HOME_R) out.push({ x: D[i].x, z: D[i].z, kind: D[i].kind, by: null, done: false });
+    for (let i = 0; i < D.length; i++) if (hyp(D[i].x, D[i].z, b.x, b.z) < HOME_R) out.push({ x: D[i].x, y: D[i].y, z: D[i].z, kind: D[i].kind, by: null, done: false });
     return out;
   }
   function nextPlace(b, a) {
@@ -170,12 +171,34 @@
     if (best) best.by = a;
     return best;
   }
-  function walk(a, x, z, spd, dt, stop) {
-    const CU = CBZ.custody;
-    if (CU && CU.walk) return CU.walk(a, x, z, spd, dt, stop);
-    const PR = CBZ.protection, d = hyp(a.pos.x, a.pos.z, x, z);
-    if (d > stop && PR && PR.moveToward) PR.moveToward(a, x, z, spd, dt);
+  // a floor away is not there yet
+  function gap(a, to) { return hyp(a.pos.x, a.pos.z, to.x, to.z) + Math.max(0, Math.abs((a.pos.y || 0) - (to.y || 0)) - 1) * 3; }
+  function houseOf(q) { const O = CBZ.presidentOffice; return O && O.houseOf && O.walkHouse ? safe(function () { return O.houseOf(q); }) : null; }
+  function walk(a, m, to, spd, dt, stop) {
+    const CU = CBZ.custody, d = gap(a, to);
+    // in the Mansion, or on the way into it: by its doors and stairs
+    if (m.house ? m.house === to : (houseOf(a.pos) || houseOf(to))) {
+      if (!m.house) {
+        const O = CBZ.presidentOffice;
+        m.ctl = !!a.controlled; m.house = to; m.way = "walk";
+        const ok = safe(function () { return O.walkHouse(a, { x: to.x, y: to.y || 0, z: to.z }, { tag: "hunt", speed: spd, done: function (got) { if (m.house === to) m.way = got ? "there" : "none"; } }); });
+        if (!ok) m.way = "none";
+      }
+      return m.way === "there" ? 0 : m.way === "none" ? -1 : d;
+    }
+    if (m.house) offHouse(m);
+    if (CU && CU.walk) { CU.walk(a, to.x, to.z, spd, dt, stop); return d; }
+    const PR = CBZ.protection;
+    if (d > stop && PR && PR.moveToward) PR.moveToward(a, to.x, to.z, spd, dt);
     return d;
+  }
+  function offHouse(m) {
+    if (!m.house) return;
+    m.house = null; m.way = null;
+    const O = CBZ.presidentOffice;
+    if (O && O.walkCancel) safe(function () { O.walkCancel(m.a); });
+    if (!m.ctl) m.a.controlled = false;
+    m.a.moveOrder = null;
   }
   // he stands there and turns his head: left, right, behind him
   function lookRound(a, m, dt) {
@@ -187,7 +210,7 @@
   }
 
   // ONE MAN, ONE FRAME
-  function fresh(m) { m.place = null; m.there = false; m.look = 0; m.leg = 0; }
+  function fresh(m) { m.place = null; m.there = false; m.look = 0; m.leg = 0; offHouse(m); }
   function drive(h, a, dt, spd) {
     const m = manOf(h, a), t = h.t;
     if (CLOCK >= m.next) {
@@ -212,8 +235,9 @@
     }
     m.leg += dt;
     if (!m.there) {
-      const d = walk(a, to.x, to.z, spd || RUN, dt, REACH - 0.6), late = m.leg > LEG_T;
-      if (d < REACH || late) { m.there = true; m.look = late && to !== b ? LOOK_T : 0; m.yaw = a.group && a.group.rotation ? a.group.rotation.y : 0; }
+      // (through the house it can be a long way: as long as he is walking it)
+      const d = walk(a, m, to, spd || RUN, dt, REACH - 0.6), late = d < 0 || m.leg > (m.way === "walk" ? LEG_T * 3 : LEG_T);
+      if (d < REACH || late) { offHouse(m); m.there = true; m.look = late && to !== b ? LOOK_T : 0; m.yaw = a.group && a.group.rotation ? a.group.rotation.y : 0; }
       return "search";
     }
     m.hot = false;                                    // from here he is searching, not chasing
@@ -229,7 +253,8 @@
     for (let i = HUNTS.length - 1; i >= 0; i--) {
       const h = HUNTS[i];
       // a hunt nobody drives any more is over, and a man who was called off is off it
-      if (!h.t || h.t.dead || CLOCK - h.used > 3) { HUNTS.splice(i, 1); continue; }
+      if (!h.t || h.t.dead || CLOCK - h.used > 3) { h.men.forEach(offHouse); HUNTS.splice(i, 1); continue; }
+      for (let k = h.men.length - 1; k >= 0; k--) if (h.men[k].house && CLOCK - h.men[k].used > 0.25) offHouse(h.men[k]);      // (called off on the stairs)
       for (let k = h.men.length - 1; k >= 0; k--) if (h.men[k].a.dead || CLOCK - h.men[k].used > 3) { if (h.men[k].a._mh === h.men[k]) h.men[k].a._mh = null; h.men.splice(k, 1); }
     }
   });

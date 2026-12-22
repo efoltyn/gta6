@@ -171,6 +171,17 @@
       if (o.kind === "attack" || o.kind === "take") {
         // TAKE HIM: hands until he is down, then it is over
         if (o.kind === "take" && downed(t)) { if (a.rage === t) { a.rage = null; if (a.state === "fight") a.state = "idle"; } clear(a); return; }
+        // HE KNOWS WHAT HE SEES (city/manhunt.js): out of sight he looks for
+        // him, by what he saw himself or what the others could tell him
+        const M = CBZ.manhunt;
+        if (M && o.force && a.kind !== "dog") {
+          const w = M.drive(M.open(t), a, dt);
+          if (w !== "sees") {
+            if (a.rage === t) { a.rage = null; if (a.state === "fight") a.state = "walk"; }
+            if (w === "lost") lostMan(a, t);
+            return;
+          }
+        }
         if (a.rage !== t) { a.rage = t; a.state = "fight"; }
         return;
       }
@@ -494,8 +505,15 @@
         if (t && (t.dead || t.restraint)) t._ordWantedWas = null;
         copRelease(q); return;
       }
-      // keep him on it: the beat's retarget may not drop the man he was sent at
-      if (q.curTarget !== t && !q._custodyJob && !q._arresting) { q.curTarget = t; q.npcTarget = t; }
+      // keep him on it: the beat's retarget may not drop the man he was sent at,
+      // while somebody sees him or was just told where he is. After that the
+      // officer's own search runs (police.js), and when it is over he is lost.
+      const M = CBZ.manhunt;
+      if (M) { M.open(t); if (q.sees && q.curTarget === t) M.saw(t, q); }
+      if (q.curTarget !== t && !q._custodyJob && !q._arresting) {
+        if (!M || M.since(t) < 3) { q.curTarget = t; q.npcTarget = t; }
+        else if (!(q.searchT > 0) && M.since(t) > 12) { say(q, "Lost " + (t.gender === "f" ? "her" : "him") + "."); copRelease(q); }
+      }
     });
   });
 
@@ -790,12 +808,31 @@
           if (CBZ.presidency && CBZ.presidency.emit) { try { CBZ.presidency.emit("guards-detain", { name: t.name || null }); } catch (e) {} }
         },
         onRelease: function (q) { if (q && q._order && q._order.force) clear(q); },
+        onEnd: function (jb, why) { if (why === "escaped") gone(t, "detain", null); },
       }) : null;
       if (!j) { standDown(true); return { ok: false, why: "" }; }
     }
     const Pz = CBZ.presidency;
     if (pres && Pz && Pz.emit) { try { Pz.emit("guards-order", { mode: mode === "kill" ? "attack" : mode, name: t.name || null, n: crew.length, refused: no.length }); } catch (e) {} }
     return { ok: true, n: crew.length, refused: no.length, hesitate: hes };
+  }
+  // THEY LOST HIM. The one who finds that out says so: over his own head when
+  // you are there, over the telephone when you are not. The order is over.
+  function gone(t, mode, a) {
+    const P = CBZ.player, line = "We lost " + (t.gender === "f" ? "her" : "him") + ".", pres = PF.by === "president";
+    const near = a && a.pos && P && P.pos && hyp(a.pos.x, a.pos.z, P.pos.x, P.pos.z) < 20;
+    if (!near && CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 3 }); } catch (e) {} }
+    else if (a) say(a, line);
+    const Pz = CBZ.presidency;
+    if (pres && Pz && Pz.emit) { try { Pz.emit("guards-lost", { name: t.name || null, mode: mode }); } catch (e) {} }
+  }
+  function lostMan(a, t) {
+    const M = CBZ.manhunt;
+    // one of them has nothing to go on any more: he comes back, the rest go on
+    if (PF.target !== t || (M && M.others(t, a))) { const i = PF.crew.indexOf(a); if (i >= 0) PF.crew.splice(i, 1); clear(a); drawFor(a, null); return; }
+    gone(t, PF.mode, a);
+    if (M) M.end(t);
+    standDown(true);
   }
   // STAND DOWN ENDS THE INCIDENT, not just the order: the crew drops the
   // order and holsters (drawFor null -> CBZ.gunDiscipline), forgets the man,
