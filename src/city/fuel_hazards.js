@@ -933,6 +933,27 @@
   /* ============================================================
      8. PER-FRAME SIMULATION TICK
      ============================================================ */
+  /* WHO STANDS IN IT. A third of a second at a time: burnt by it (a hundred points of
+     health are gone in six seconds) and out of it, away from its middle; whoever is
+     about to stand in it steps back. A child is never burnt, it runs. The charge
+     against whoever lit it is made once a body, not at every breath of the fire. */
+  let burnT = 0;
+  function burnPeople() {
+    let on = false; for (let i = 0; i < puddles.length && !on; i++) on = puddles[i].lit; if (!on) return;
+    const now = CBZ.now || 0, P = CBZ.player, PA = CBZ.city && CBZ.city.playerActor;
+    // the fire this body is in or beside: { p, d }, the deepest one
+    const at = function (o) { let best = null, bd = 1.6; const y = o.y || 0; for (let i = 0; i < puddles.length; i++) { const p = puddles[i]; if (!p.lit || y > p.y + 0.9 || y < p.y - 1.2) continue; const dx = o.x - p.x, dz = o.z - p.z; if (Math.abs(dx) > p.r + 1.6 || Math.abs(dz) > p.r + 1.6) continue; const d = Math.sqrt(dx * dx + dz * dz) - p.r; if (d < bd) { bd = d; best = p; } } _in.p = best; _in.d = bd; return best; };
+    const one = function (a) {
+      if (!a || a.dead || !a.pos || a.inCar || a.isPlayer || a._parked || !at(a.pos)) return; const p = _in.p, inside = _in.d < 0.2, kid = !!(a.child || a.isChild);
+      if (inside && !kid && CBZ.cityHurtPed) { const last = (a.hp || 0) <= 5, mine = p.byPlayer && (last || a._burnBy !== p.byPlayer || now - (a._burnAt || -1e9) > 20000); a._burnBy = p.byPlayer; a._burnAt = now; CBZ.cityHurtPed(a, 5, { byPlayer: mine, attacker: mine ? PA : null, cause: "burned", force: 1 }); if (a.dead) return; }
+      a.fear = Math.min(10, (a.fear || 0) + 2); a.alarmed = Math.max(a.alarmed || 0, 5);
+      if (a.kind === "cop" || a.controlled || (a.ko || 0) > 0) return;                       // (a policeman has a mind of his own, a man who is down cannot)
+      if (now - (a._burnRun || -1e9) > 900) { a._burnRun = now; if (CBZ.cityFleeFrom) try { CBZ.cityFleeFrom(a, p.x, p.z); } catch (e) {} }
+    };
+    const A = CBZ.cityPeds || [], B = CBZ.cityCops || []; for (let i = 0; i < A.length; i++) one(A[i]); for (let i = 0; i < B.length; i++) one(B[i]);
+    if (P && P.pos && !P.dead && !P.driving && CBZ.cityHurtPlayer && at(P.pos) && _in.d < 0.15) CBZ.cityHurtPlayer(5, _in.p.x, _in.p.z, "burned in a petrol fire", false, null, false, { kind: "fire" });
+  }
+  const _in = { p: null, d: 0 };
   function tick(dt) {
     if (!dt || dt <= 0) return;
     if (dt > 0.1) dt = 0.1;
@@ -987,6 +1008,8 @@
         });
       }
     }
+
+    if ((burnT -= dt) <= 0) { burnT = 0.3; burnPeople(); }
 
     // Oil puddles: expand, burn, propagate fire trails, and detonate tankers / stations when flames arrive!
     for (let i = puddles.length - 1; i >= 0; i--) {
