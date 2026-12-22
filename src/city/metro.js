@@ -343,7 +343,7 @@
       if (!hit(R, box)) continue;
       if (site.cores && site.cores.some(function (c) { return inside(R, padR(c, 2)); })) continue;
       corridors.push({ axis: r.vertical ? "z" : "x", at: r.vertical ? r.x : r.z, a0: r.vertical ? R.minZ : R.minX, a1: r.vertical ? R.maxZ : R.maxX,
-        half: hw + 2, name: r.name || r.district || "road", grade: true });
+        half: hw + 2, road: hw, name: r.name || r.district || "road", grade: true });   // (road: its carriageway's own half width)
     }
     // the freeway network (highwaynet.js builds it at 91; its table is data
     // now): grade-separated
