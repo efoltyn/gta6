@@ -1624,7 +1624,7 @@
         here = l.z > -0.5 && l.z < A.depth + 0.5 && Math.abs(l.x) < A.span / 2 + 0.5;
       }
       const route = here ? exitRoute(ped.pos) : null;
-      if (CBZ.leave.go(ped, { route: route, tag: tag || "presoffice", remove: unpost })) return true;
+      if (CBZ.leave.go(ped, { route: route, tag: tag || "presoffice", remove: unpost, walk: route ? leaveWalk : undefined, hold: route ? leaveHold : undefined })) return true;
     }
     // no leave layer in this build: only out of sight, never in it
     if (!CBZ.leave) unpost(ped);
@@ -1650,25 +1650,40 @@
     return true;
   }
   // the way across one storey, or null; the points where it goes through a door say so
-  function planFloor(a, b, y, margin) {
-    const m = margin || 7;
+  // (`body` metres of clearance: a man is half a metre to the mover, so the
+  // first ask leaves him that; a tight doorway is asked for again closer)
+  function planFloor(a, b, y, margin, body) {
+    const m = margin || 7, PR = body || PLAN_R;
     const x0 = Math.min(a.x, b.x) - m, x1 = Math.max(a.x, b.x) + m, z0 = Math.min(a.z, b.z) - m, z1 = Math.max(a.z, b.z) + m;
     const cell = (x1 - x0) * (z1 - z0) / (CELL * CELL) > PLAN_MAX ? 0.5 : CELL;
     const nx = Math.ceil((x1 - x0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1, N = nx * nz;
     if (N > PLAN_MAX * 2) return null;
-    const wall = new Uint8Array(N), C = CBZ.colliders || [];
+    const wall = new Uint8Array(N), C = CBZ.colliders || [], front = frontDoors(x0, x1, z0, z1);
     for (let i = 0; i < C.length; i++) {
       const c = C[i];
       if (!c || c.maxX < x0 || c.minX > x1 || c.maxZ < z0 || c.minZ > z1) continue;
       const lo = c.y0 != null ? c.y0 : -1e9, hi = c.y1 != null ? c.y1 : 1e9;
       if (hi < y + 0.3 || lo > y + 1.6) continue;
-      const door = c._bd ? 2 : 1, R = door === 2 ? 0.05 : PLAN_R;
+      // (a leaf is a few centimetres thick: it still has to land on a cell)
+      const door = c._bd || front.has(c) ? 2 : 1, R = door === 2 ? cell * 0.56 : PR;
       const ax = Math.max(0, Math.floor((c.minX - R - x0) / cell)), bx = Math.min(nx - 1, Math.ceil((c.maxX + R - x0) / cell));
       const az = Math.max(0, Math.floor((c.minZ - R - z0) / cell)), bz = Math.min(nz - 1, Math.ceil((c.maxZ + R - z0) / cell));
       for (let j = az; j <= bz; j++) for (let k = ax; k <= bx; k++) {
         const q = j * nx + k;
         if (wall[q] === 1) continue;
         if (inBox(c, x0 + k * cell, z0 + j * cell, R)) wall[q] = door;
+      }
+    }
+    // the cars standing on the court and the drive (they are not colliders)
+    if (y < 1) {
+      const CC = CBZ.cityCars || [];
+      for (let i = 0; i < CC.length; i++) {
+        const c = CC[i];
+        if (!c || !c.pos || c.pos.x < x0 - 4 || c.pos.x > x1 + 4 || c.pos.z < z0 - 4 || c.pos.z > z1 + 4) continue;
+        const h = c.heading || 0, sn = Math.sin(h), cs = Math.cos(h), HW = 1.05 + PR, HL = 2.7 + PR;
+        const ax = Math.max(0, Math.floor((c.pos.x - 3.8 - x0) / cell)), bx = Math.min(nx - 1, Math.ceil((c.pos.x + 3.8 - x0) / cell));
+        const az = Math.max(0, Math.floor((c.pos.z - 3.8 - z0) / cell)), bz = Math.min(nz - 1, Math.ceil((c.pos.z + 3.8 - z0) / cell));
+        for (let j = az; j <= bz; j++) for (let k = ax; k <= bx; k++) { const dx = x0 + k * cell - c.pos.x, dz = z0 + j * cell - c.pos.z; if (Math.abs(dx * cs - dz * sn) < HW && Math.abs(dx * sn + dz * cs) < HL) wall[j * nx + k] = 1; }
       }
     }
     // (a floor above the ground ends where its slab ends: a storey is not walked off)
@@ -1748,12 +1763,24 @@
     out.push({ x: b.x, z: b.z });
     return out;
   }
+  // the buildings' own front doors (buildings.js): they swing for a body in
+  // the doorway, near the player only; for one of ours, wherever he is
+  function frontDoors(x0, x1, z0, z1) {
+    const s = new Set(), L = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : [];
+    for (let i = 0; i < L.length; i++) { const d = L[i]; if (d && d.col && d.wx > x0 && d.wx < x1 && d.wz > z0 && d.wz < z1) s.add(d.col); }
+    return s;
+  }
+  function pushFront(x, z, y, r) {
+    const L = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : [];
+    if (y > 1.6) return;
+    for (let i = 0; i < L.length; i++) { const d = L[i]; if (d && !d.demolished && !d.home && Math.abs(d.wx - x) < r && Math.abs(d.wz - z) < r) { d.open = true; d.hold = Math.max(d.hold || 0, 1.6); } }
+  }
   function clampI(v, n) { return v < 0 ? 0 : v > n - 1 ? n - 1 : v; }
   // the whole way: floor, stairs, floor. Every point carries its height.
   function houseRoute(a, b) {
     const ay = a.y || 0, by = b.y || 0;
     const leg = function (p, q, y) {
-      const L = planFloor(p, q, y, 7) || planFloor(p, q, y, 22) || [{ x: q.x, z: q.z }];
+      const L = planFloor(p, q, y, 7, 0.46) || planFloor(p, q, y, 7, 0.34) || planFloor(p, q, y, 22, 0.4) || [{ x: q.x, z: q.z }];
       return L.map(function (w) { return { x: w.x, z: w.z, y: y, door: !!w.door }; });
     };
     if (Math.abs(ay - by) < 0.9) return leg(a, b, by);
@@ -1771,6 +1798,23 @@
     }
     return out;
   }
+  /* A PLANNED LEG IS WALKED STRAIGHT. The plan above already went round the
+     walls, so the legs are move orders (city/peds.js THE MOVE-ORDER SEAM, the
+     Secret Service's own walk): the motor carries its pace through a corner.
+     A `path` handed to the street mover instead was steered a second time by
+     its wall kernel (measured: the Vice President swayed on one spot between
+     his desk and a chair for twenty seconds) and paused at every point. */
+  const PACE_IN = 1.65, PACE_OUT = 2.3;
+  function stride(p, x, z, leg, speed, hold) {
+    let o = p.moveOrder;
+    if (!o) o = p.moveOrder = { x: 0, z: 0, speed: 0, stop: 0.25, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: 0 };
+    o.x = x; o.z = z; o.speed = speed || PACE_IN; o.stop = 0.25; o.face = null; o.strafe = false; o.vffX = 0; o.vffZ = 0; o.leg = !!leg;
+    o.t = (CBZ.now || 0) + (hold || 0);
+    if (p.target && p.target.set) p.target.set(x, 0, z);
+    p.controlled = true; p.staffPost = null; p.path = null; p.finalGoal = null; p.pause = 0; p.state = "walk";
+  }
+  const leaveWalk = function (b, x, z) { stride(b, x, z, true, (b.pos.y || 0) > 2 ? PACE_IN : PACE_OUT, 300); };
+  const leaveHold = function (b, face) { holdAt(b, face); };
   const WALKERS = [];                 // { p, pts, i, to, stuck, best, plans, t, o }
   function walkerOf(p) { for (let i = 0; i < WALKERS.length; i++) if (WALKERS[i].p === p) return WALKERS[i]; return null; }
   function walkHouse(p, to, o) {
@@ -1793,13 +1837,13 @@
       const q = w.pts[w.i];
       if (!q) { end(true); continue; }
       const last = w.i >= w.pts.length - 1, d = Math.hypot(p.pos.x - q.x, p.pos.z - q.z);
-      if (q.door || (w.pts[w.i + 1] && w.pts[w.i + 1].door)) { const e = q.door ? q : w.pts[w.i + 1]; if (Math.hypot(p.pos.x - e.x, p.pos.z - e.z) < 3) openDoorAt(e.x, e.z, q.y || 0, 1.3); }
+      if (q.door || (w.pts[w.i + 1] && w.pts[w.i + 1].door)) { const e = q.door ? q : w.pts[w.i + 1]; if (Math.hypot(p.pos.x - e.x, p.pos.z - e.z) < 3) { openDoorAt(e.x, e.z, q.y || 0, 1.3); pushFront(e.x, e.z, q.y || 0, 1.6); } }
       if (w.best - d > 0.3) { w.best = d; w.stuck = 0; }
       if (d < (q.stair ? 0.45 : last ? 0.55 : 0.6) && (!q.stair || Math.abs(p.pos.y - q.y) < 1.1)) {
         w.i++; w.best = Infinity; w.stuck = 0;
         const n = w.pts[w.i];
         if (!n) { end(true); continue; }
-        walkTo(p, n.x, n.z);
+        go(w, p, n);
       } else if (w.stuck > 3.2) {
         // something is in the way that the plan did not know (a man, a moved
         // chair): look again from here; four looks and he gives it up
@@ -1807,9 +1851,16 @@
         const n = w.plans % 2 === 0 && w.i < w.pts.length - 1 ? null : houseRoute(p.pos, w.to);
         w.best = Infinity; w.stuck = 0;
         if (n && !w.o.fixed) { w.pts = n; w.i = 0; } else w.i++;
-        const nx = w.pts[w.i]; if (nx) walkTo(p, nx.x, nx.z);
-      } else if (p.state !== "walk" || !p.target || Math.hypot(p.target.x - q.x, p.target.z - q.z) > 0.3) walkTo(p, q.x, q.z);
+        const nx = w.pts[w.i]; if (nx) go(w, p, nx);
+      } else go(w, p, q);
     }
+  }
+  // (it is 150 m from the gate to the wing: where nobody can see him he covers
+  // the grounds at a run, and walks again before anybody could)
+  function go(w, p, q) {
+    const out = !q.stair && (q.y || 0) < 0.12;
+    if (out && (w.lookT = (w.lookT || 0) - 1) <= 0) { w.lookT = 8; const P2 = player(); w.unseen = !!P2 && !!P2.pos && Math.hypot(P2.pos.x - p.pos.x, P2.pos.z - p.pos.z) > 16 && unseenAt(p.pos.x, p.pos.y, p.pos.z); }
+    stride(p, q.x, q.z, w.i < w.pts.length - 1, w.o.speed || (out ? (w.unseen ? 4.4 : PACE_OUT) : PACE_IN));
   }
   function inCustody(p) { try { return !!(p.restraint || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(p))); } catch (e) { return false; } }
   function estate() { const p = P(); try { return p && p.site ? p.site() : null; } catch (e) { return null; } }
@@ -1825,9 +1876,11 @@
     if (!W || !G) return null;
     const a = houseRoute(p, W.out);
     if (!a) return null;
-    return a.concat(outsideRoute(W.out, G.inn), [{ x: G.arch.x, z: G.arch.z, y: 0 }, { x: G.stand.x, z: G.stand.z, y: 0 }]);
+    // the arch, and back round the barriers (or straight) to the road
+    const L = guestLane(), k = L ? L.at(L.len) : { x: G.stand.x, z: G.stand.z + 10 };
+    return a.concat(outsideRoute(W.out, G.inn), [{ x: G.arch.x, z: G.arch.z, y: 0 }], approach(k).reverse(), [{ x: k.x + 2.2, z: k.z, y: 0 }]);
   }
-  function outsideRoute(a, b) { const L = planFloor(a, b, 0.1, 14); return (L || [{ x: b.x, z: b.z }]).map(function (w) { return { x: w.x, z: w.z, y: 0 }; }); }
+  function outsideRoute(a, b) { const L = planFloor(a, b, 0.1, 14, 0.7) || planFloor(a, b, 0.1, 30, 0.45); return (L || [{ x: b.x, z: b.z }]).map(function (w) { return { x: w.x, z: w.z, y: 0 }; }); }
   // he leaves the estate: on foot, by the doors, and off the world unseen
   function leaveHouse(p, tag, o) {
     if (!p || p.dead) return false;
@@ -1835,10 +1888,10 @@
     p._iOnly = true;
     if (!CBZ.leave || !CBZ.leave.go) { unpost(p); return false; }
     const pts = streetRoute(p.pos);
-    return !!CBZ.leave.go(p, Object.assign({ route: pts || undefined, tag: tag || "presoffice", remove: unpost }, o || {}));
+    return !!CBZ.leave.go(p, Object.assign({ route: pts || undefined, tag: tag || "presoffice", remove: unpost, walk: leaveWalk, hold: leaveHold }, o || {}));
   }
   // a shut leaf in front of somebody on his way out
-  function doorsFor(p) { if (p && !p.dead && p.pos && CBZ.leave && CBZ.leave.busy(p)) openDoorAt(p.pos.x, p.pos.z, p.pos.y || 0, 1.9); }
+  function doorsFor(p) { if (p && !p.dead && p.pos && CBZ.leave && CBZ.leave.busy(p)) { openDoorAt(p.pos.x, p.pos.z, p.pos.y || 0, 1.9); pushFront(p.pos.x, p.pos.z, p.pos.y || 0, 2.4); } }
 
   const AIDE = { ped: null, m: null, phase: null, t: 0, stuck: 0, lastD: Infinity, talking: false, route: null, wp: 0, standW: null, lent: null, out: null };
   const AIDE_JOB = {
@@ -1887,6 +1940,7 @@
   }
   function holdAt(p, face) {
     if (!p || p.dead) return;
+    p.moveOrder = null;
     p.path = null; p.finalGoal = null; p.state = "idle"; p.pause = 2; p.speed = 0;
     if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z);
     if (face != null && p.group) p.group.rotation.y = face;
@@ -2004,8 +2058,8 @@
         AIDE.wp++; AIDE.stuck = 0; AIDE.lastD = Infinity;
         const n = AIDE.route[AIDE.wp];
         if (!n) { AIDE.phase = "wait"; AIDE.t = 0; holdAt(p, faceTo(p, Pp)); return; }
-        walkTo(p, n.x, n.z);
-      } else if (p.state !== "walk") walkTo(p, w.x, w.z);
+        stride(p, n.x, n.z, AIDE.wp < AIDE.route.length - 1);
+      } else stride(p, w.x, w.z, !last);
     } else if (AIDE.phase === "wait") {
       if (Pp && Pp.pos && p.group) p.group.rotation.y = faceTo(p, Pp);
       const near = Pp && Pp.pos && Math.abs(Pp.pos.y - rec.floorY) < 2.2 &&
@@ -2063,7 +2117,47 @@
     const s = estate(), G = s && s.security && s.security.gate;
     if (!G || !G.arch) return null;
     const ax = G.arch.x, az = G.arch.z;
-    return { arch: { x: ax, z: az }, stand: { x: ax, z: az + 4.4 }, inn: { x: ax, z: az - 3.2 }, kerb: { x: (G.x != null ? G.x : ax) + 1.5, z: az + 15 }, far: { x: (G.x != null ? G.x : ax) + 1.5, z: az + 78 } };
+    return { arch: { x: ax, z: az }, stand: { x: ax, z: az + 4.4 }, inn: { x: ax, z: az - 3.2 }, side: ax > (G.x != null ? G.x : ax) ? 1 : -1 };
+  }
+  // a crowd's barriers are up across the gate (city/perimeter.js): the car
+  // stops short of the crowd and he is let in round the end of the racks
+  function penUp() {
+    const P2 = CBZ.perimeter;
+    try { return P2 && P2.penOpen && P2.penOpen("execmansion") && !(P2.penBreached && P2.penBreached("execmansion")) ? P2.pen("execmansion") : null; } catch (e) { return null; }
+  }
+  // from a spot on the road to where he waits for the officer
+  function approach(from) {
+    const G = gateway(), PN = penUp(), s = estate(), out = [];
+    if (PN && s) {
+      const e = G.side, X = e > 0 ? PN.apron.maxX : PN.apron.minX, zf = s.rect.maxZ;
+      out.push({ x: X + e * 2.4, z: Math.max(from.z, zf + 9) }, { x: X + e * 2.4, z: zf + 2.6 }, { x: X + e * 1.6, z: zf + 1.0 }, { x: X - e * 1.2, z: zf + 1.0 }, { x: X - e * 2.6, z: zf + 2.6 });
+    }
+    out.push({ x: G.stand.x, z: G.stand.z });
+    return out.map(function (q) { return { x: q.x, z: q.z, y: 0 }; });
+  }
+  /* the way his car comes: along the access road govcomplex.js laid to the
+     gate, on the right-hand side of it, round its corner, up to the kerb short
+     of the barrier. at(d) = where it is d metres along, and which way it points. */
+  function guestLane() {
+    const s = estate(), G = gateway();
+    if (!s || !G) return null;
+    const R = s.roads || [], a = R[0], b = R[1], stopZ = G.arch.z + (penUp() ? 38 : 13);
+    const x0 = (a ? a.x : s.cx) + 2.3;                             // heading in (-z): the right is +x
+    let P = [];
+    const topZ = a ? a.z + a.len / 2 : G.arch.z + 80;
+    if (a && b && !b.vertical && Math.abs(b.z - topZ) < 12) {
+      const e = b.x > a.x ? 1 : -1, zb = b.z - e * 2.3, r = 8, far = Math.min(62, Math.max(24, Math.abs(b.x - a.x) + b.len / 2 - 12));
+      P.push({ x: x0 + e * far, z: zb }, { x: x0 + e * r, z: zb });
+      for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t; P.push({ x: x0 + e * r * u * u, z: zb - r * t * t }); }
+    } else P.push({ x: x0, z: topZ - 3 });
+    P = P.filter(function (q) { return q.z > stopZ; }).concat([{ x: x0, z: stopZ }]);
+    const L = [0];
+    for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
+    return { len: L[L.length - 1], at: function (d) {
+      let i = 1; while (i < P.length - 1 && L[i] < d) i++;
+      const A = P[i - 1], B = P[i], t = Math.max(0, Math.min(1, (d - L[i - 1]) / (L[i] - L[i - 1] || 1)));
+      return { x: A.x + (B.x - A.x) * t, z: A.z + (B.z - A.z) * t, h: Math.atan2(B.x - A.x, B.z - A.z) };
+    } };
   }
   function troubled() {
     try { if (CBZ.presStorm && CBZ.presStorm.active()) return true; } catch (e) {}
@@ -2129,26 +2223,28 @@
         p = guestBody(who, at, 0); posted = true;
       }
     } else {
-      const G = gateway();
+      const G = guestLane();
       if (!G) { endVisit(v, "gone"); return; }
+      const F0 = G.at(0);
       if (p && p.pos && !here && !unseenAt(p.pos.x, p.pos.y, p.pos.z)) { GUEST.tryT = 3; return; }   // you are looking at him somewhere else
       const K = CBZ.motorcade && CBZ.motorcade.kit;
       if (!(p && here)) {
-        if (!unseenAt(G.far.x, 0, G.far.z)) { GUEST.tryT = 2; if ((GUEST.bad += 2) < 40) return; }
+        // the far end of the road, when nobody is looking down it
+        if (!unseenAt(F0.x, 0, F0.z)) { GUEST.tryT = 2; if ((GUEST.bad += 2) < 40) return; }
         GUEST.bad = 0;
         const back = p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z, controlled: !!p.controlled, staffPost: p.staffPost || null, state: p.state } : null;
-        if (!p) { p = guestBody(who, { x: G.far.x + 2, z: G.far.z, y: 0 }, Math.PI); posted = true; }
-        else { p.pos.set(G.far.x + 2, 0, G.far.z); if (CBZ.cityFloorPed) CBZ.cityFloorPed(p, 0); }
+        if (!p) { p = guestBody(who, { x: F0.x + 2, z: F0.z, y: 0 }, F0.h); posted = true; }
+        else { p.pos.set(F0.x + 2, 0, F0.z); if (CBZ.cityFloorPed) CBZ.cityFloorPed(p, 0); }
         if (!p) { GUEST.tryT = 4; return; }
-        GUEST.back = back;
+        GUEST.back = back; GUEST.lane = G; GUEST.s = 0;
         if (K && K.spawnCar) {
-          try { car = K.spawnCar("guest", G.far.x, G.far.z, Math.PI); } catch (e) { car = null; }
+          try { car = K.spawnCar("guest", F0.x, F0.z, F0.h); } catch (e) { car = null; }
           if (car) {
             car.parked = false;
-            GUEST.driver = CBZ.cityPostNpc(G.far.x + 2, G.far.z + 2, { job: "chauffeur", archetype: "professional", armed: false, aggr: 0.05, src: "presoffice:driver" });
+            GUEST.driver = CBZ.cityPostNpc(F0.x + 2, F0.z + 2, { job: "chauffeur", archetype: "professional", armed: false, aggr: 0.05, src: "presoffice:driver" });
             const okD = GUEST.driver && K.seatIn(GUEST.driver, car, "driver"), okG = K.seatIn(p, car, "rearR");
             if (!okD && GUEST.driver) { unpost(GUEST.driver); GUEST.driver = null; }
-            if (!okG) { car.pos.x = G.kerb.x; car.pos.z = G.kerb.z; }
+            if (!okG) { K.removeCar(car); car = null; }              // no seat in it for him: he walks up the road
           }
         }
       }
@@ -2164,7 +2260,7 @@
   function toArch() {
     const G = gateway();
     GUEST.phase = "gate"; GUEST.t = 0;
-    walkHouse(GUEST.ped, { x: G.stand.x, y: 0, z: G.stand.z, pts: [{ x: G.stand.x, z: G.stand.z, y: 0 }] }, { fixed: true, tag: "guest:gate", done: function () { if (GUEST.phase === "gate") { GUEST.phase = "check"; GUEST.t = 0; gateLine(GUEST.ped); } } });
+    walkHouse(GUEST.ped, { x: G.stand.x, y: 0, z: G.stand.z, pts: approach(GUEST.ped.pos) }, { fixed: true, tag: "guest:gate", done: function () { if (GUEST.phase === "gate") { GUEST.phase = "check"; GUEST.t = 0; gateLine(GUEST.ped); } } });
   }
   // the officer nearest the arch says it; the arch's own lamp is protection.js's
   function gateLine(p) {
@@ -2231,6 +2327,7 @@
     leaveHouse(p, "presoffice:guest", { remove: function (q) {
       badge(q, false);
       if (!back) { unpost(q); return; }
+      q.moveOrder = null;
       q.pos.set(back.x, back.y || 0, back.z);
       if (CBZ.cityFloorPed) CBZ.cityFloorPed(q, back.y > 0.3 ? back.y : 0);
       q.controlled = back.controlled; q.staffPost = back.staffPost; q.path = null; q.finalGoal = null; q.state = back.state === "walk" ? "walk" : "idle";
@@ -2245,7 +2342,7 @@
   }
   function settleOfficer(p, o) {
     if (!p || p.dead) return;
-    p.controlled = false; p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0;
+    p.controlled = false; p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0; p.moveOrder = null;
     p.staffPost = { x: p.pos.x, z: p.pos.z, face: o.face };
     if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z);
   }
@@ -2279,6 +2376,7 @@
   function visitTalk(ped, m) {
     const T = MT(), v = m.visit;
     AIDE.visitM = m;
+    ++SAY_TOKEN;                                                   // the last caller's "clear the line" is not for this one
     T.talk(v, ped, function (how) {
       AIDE.talking = false;
       if (how === "detained") return;                              // the agents have him: visitBroken sees the cuffs
@@ -2315,12 +2413,13 @@
     if (!p.group || !p.group.parent) { const m = guestMatter(); GUEST.v.state = "due"; clearGuest(); if (m.car) CARS.push({ c: m.car, d: m.driver, p: null, t: 0 }); return; }
     if (GUEST.phase !== "car" && !GUEST.lent && (troubled() || p.state === "flee" || p.state === "fight")) { turnBack("turnedback", p.state === "flee" ? null : "I'm not walking into this."); return; }
     if (GUEST.phase === "car") {
-      const c = GUEST.car, G = gateway(), K = CBZ.motorcade.kit;
-      if (!K.carLive(c)) { turnBack("gone"); return; }
-      const d = c.pos.z - G.kerb.z;
-      if (d > 0.15 && p.inCar === c) {
+      const c = GUEST.car, G = GUEST.lane, K = CBZ.motorcade.kit;
+      if (!K.carLive(c) || !G) { turnBack("gone"); return; }
+      const d = G.len - GUEST.s;
+      if (d > 0.05 && p.inCar === c) {
         const sp = Math.min(9, Math.max(1.2, Math.sqrt(2 * 1.8 * d)));     // a driver braking for a gate
-        K.poseCar(c, { x: c.pos.x, z: c.pos.z - Math.min(d, sp * dt), h: Math.PI }, sp);
+        GUEST.s += Math.min(d, sp * dt);
+        K.poseCar(c, G.at(GUEST.s), sp);
         return;
       }
       if (GUEST.out == null) {
@@ -3331,6 +3430,7 @@
     standable: function (x, z, R) { const r = ROOM.rec || office(); return r ? clearLine({ x: x, z: z }, { x: x, z: z }, r.floorY, R || 0.45) : true; },
     standableAt: function (x, z, y, R) { return clearLine({ x: x, z: z }, { x: x, z: z }, y, R || 0.45); },
     // anybody of the house walking anywhere in it (§ THE WALK THROUGH THE HOUSE)
+    _outside: outsideRoute,
     walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },

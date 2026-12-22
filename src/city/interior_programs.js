@@ -7472,7 +7472,7 @@
     presidentialRoom("chiefofstaff", "Chief of Staff's Office", h, { x0: CS.rectL.x0, x1: CS.rectL.x1, z0: CS.rectL.z0, z1: CS.rectL.z1, y: r.y }, 0, 0, null, {});
     presidentialRoom("vpoffice", "The Vice President's Office", h, { x0: VO.rectL.x0, x1: VO.rectL.x1, z0: VO.rectL.z0, z1: VO.rectL.z1, y: r.y }, 0, 0, null, {
       desk: F.P(vpD, vpC), chair: F.P(vpD + 0.8, vpC), door: F.P(dChief, doorVP), doorIn: F.P(dChief + 1.3, doorVP), doorOut: F.P(dChief - 1.3, doorVP),
-      stand: F.P(vpD - 1.35, vpC),
+      stand: F.P(vpD - 3.75, vpC),                              // on the rug before the two chairs, facing the door
     });
     return stateOut(F);
   }

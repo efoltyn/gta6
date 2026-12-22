@@ -877,10 +877,7 @@
   // a word from you moves him (city/politics.js personLoyalty is the one writer)
   function nudge(role, d) {
     const r = rec(role), Po = Pol();
-    if (!r || !d) return null;
-    if (Po && Po.personLoyalty) return Po.personLoyalty(r, d);
-    r.loyalty = clamp((isFinite(r.loyalty) ? +r.loyalty : 60) + d, 0, 100);
-    return r.loyalty;
+    return r && d && Po && Po.personLoyalty ? Po.personLoyalty(r, d) : null;
   }
   // "Tell me the truth": who is really with you, from a man who would know
   function truth(role) {
@@ -1080,13 +1077,17 @@
     VP.talking = true;
     VP.v = { id: "vp", state: "in", here: true };
     p._faceT = 4;
-    M.talk(VP.v, p, function () { VP.talking = false; const v = VP.v; VP.v = null; if (v && v.leaves) VP.tryAt = CLOCK + 2.5; });
+    M.talk(VP.v, p, function (how) {
+      VP.talking = false; VP.v = null; VP.tryAt = CLOCK + 2.5;
+      // he gave you the letter: a private man, he walks out of the building
+      if (how === "resigned" && W.vp !== p && !p.dead) { const O = Ofc(); if (O && O.leaveHouse) O.leaveHouse(p, "presstaff:resigned"); else sendOut(p, "presstaff:resigned"); }
+    });
   }
   function vpLend() {
     const p = W.vp;
     if (!p || p.dead || !p.group || !p.group.parent) return null;
     vpHalt();
-    VP.lent = true;
+    VP.lent = true; VP.at = null;
     return p;
   }
   // his visit is over: he walks back to where his day has him
@@ -1097,7 +1098,7 @@
   }
   function vpHalt() { const O = Ofc(); if (VP.job && O && O.walkCancel && W.vp) O.walkCancel(W.vp); VP.job = null; }
   function vpSettle(p, plan) {
-    p.controlled = false; p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0;
+    p.controlled = false; p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0; p.moveOrder = null;
     p.staffPost = { x: p.pos.x, z: p.pos.z, face: plan.face };
     if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z);
     if (p.group) p.group.rotation.y = plan.face;
@@ -1109,7 +1110,8 @@
     // the task is done: he is back in the building, and he tells you
     const s = S();
     if (s.vpTask && skyT() >= s.vpTask.until) vpReport();
-    if (p && (p.dead || !p.group || !p.group.parent)) { W.vp = null; if (p.dead) vpReset(); VP.at = null; VP.job = null; VP.lent = false; p = null; }
+    // (dead, gone, or in handcuffs: he is not ours to walk about any more)
+    if (p && (p.dead || p.restraint || !p.group || !p.group.parent)) { W.vp = null; if (p.dead || p.restraint) vpReset(); VP.at = null; VP.job = null; VP.lent = false; p = null; }
     if (VP.lent || VP.talking || CLOCK < VP.tryAt) {
       // walked off in the middle of it
       if (VP.talking && p && CBZ.player && CBZ.player.pos && Math.hypot(CBZ.player.pos.x - p.pos.x, CBZ.player.pos.z - p.pos.z) > 7) { if (VP.v && VP.v.stop) VP.v.stop(); VP.talking = false; VP.v = null; nudge("vp", -1); }
