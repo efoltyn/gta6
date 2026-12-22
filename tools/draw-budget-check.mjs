@@ -25,7 +25,7 @@ const VIEWS = [
   ["E", 252, -700, -1, 0, 400, 1000, "from the water, at the skyline"],
 ];
 const G = loadGame({ device: "phone", root: arg("--root", ROOT), search: "seed=90210&mode=city&cfg_PAUSE_ON_HIDDEN=0" }), C = G.CBZ, T = G.THREE, say = G.print;
-await startRun(G); if (C.renderer) C.renderer.render = function () {};
+await startRun(G);      // (three draws for real, into tools/lib/fake-gl.mjs: what lets go of its arrays once uploaded does so here too)
 const P = C.player; let bad = 0;
 async function stand(x, z, dx, dz) {
   const yaw = Math.atan2(-dx, -dz), hold = () => { if (C.cam) { C.cam.yaw = yaw; C.cam.pitch = -0.25; } };

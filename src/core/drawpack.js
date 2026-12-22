@@ -51,7 +51,7 @@
   if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = true;
 
   const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
-  const SMALL_PX = 2.5;        // a whole mesh on its own less than this long, or a pixel thick: not drawn (it is a draw of its own)
+  const TUNE = { small: 3, thin: 1.2 };      // px: a whole mesh on its own shorter than `small`, or thinner than `thin`: not drawn (it is a draw of its own). CBZ.drawPack.tune, to try others in a running page
   const SLACK = 0.07;          // rad: a cluster is packed this far outside the lens, so a slow turn re-uses the buffer
   const SLACK_M = 1.5;         // ... and this many metres
   const HOLD = 0.026, HOLD_M = 0.5;      // ... and asked again only when the lens has turned or moved this much since
@@ -61,6 +61,7 @@
   const FEW = 96;              // a pool no bigger is asked instance by instance: no clusters to make
   const HOT_AFTER = 3;         // so is one rewritten this many times in a row (people, traffic, a street being built)
   const DIVIDE = 3;            // pools divided a frame; the others wait their turn, asked one by one
+  const MESH_MS = 4;           // ms a frame for dividing big meshes; the others are drawn whole until theirs comes
 
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
@@ -181,7 +182,7 @@
   /* ---- a mesh's clusters --------------------------------------------------- */
   // its triangles by cell; where the index runs in boxes of 24 corners (merged trim), by box, with the box's thickness
   function buildMesh(o, rec) {
-    const g = o.geometry, P = g.attributes.position, X = g.index, x = held(X), pa = held(P);
+    const g = o.geometry, P = g.attributes.position, X = g.index, R0 = g._cbzPkRaw, x = R0 ? R0.x : held(X), pa = R0 ? R0.p : held(P);
     if (!x || !pa || P.isInterleavedBufferAttribute || P.itemSize < 3) return false;
     const W = o.matrixWorld.elements, q = P.normalized ? (pa instanceof Int16Array ? 1 / 32767 : pa instanceof Uint16Array ? 1 / 65535 : pa instanceof Int8Array ? 1 / 127 : pa instanceof Uint8Array ? 1 / 255 : 1) : 1, st = P.itemSize;
     const nI = X.count - X.count % 3;
@@ -214,7 +215,10 @@
       C.b.set([_v.x, _v.y, _v.z, Math.hypot(c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0) / 2 * k + (o.userData.packGrow || 0), c.t], ci * 5); C.at[ci + 1] = w; ci++;
     });
     // a merged mesh is its own (core/batch.js): one order is enough, and it stays in memory in place of the GPU's copy
-    if (g._evictable && !X._cbzGO) X.array = out;
+    // (one whose arrays went when it was first uploaded gets its index back, and the GPU gives up the whole one)
+    if ((g._evictable && !X._cbzGO) || !held(X)) X.array = out;
+    if (X._cbzUploaded) { freeGL(X); X._cbzUploaded = false; }
+    g._cbzPkRaw = null;
     rec.C = C; rec.src = out; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.k = -1; rec.epoch = -1;
     rec.W = W.slice();
     return true;
@@ -349,9 +353,44 @@
 
   /* ---- the renderer asks: false = draw it (as handed back), true = leave it out */
   const swapped = [];
-  let builds = 0, divided = 0;
+  let spent = 0, divided = 0;
+  /* A MERGED MESH LETS GO OF ITS ARRAYS WHEN THE GPU HAS THEM (core/batch.js,
+     a phone's memory), and that is the first time it is drawn by anybody: the
+     load's own warm-up frame, a CCTV feed, or a frame that had no time left to
+     divide it. Without them it can never be divided. (In the page that was
+     450,000 triangles of downtown; a stand-in renderer that uploads nothing
+     never showed it.) So they are held from here, before that upload, until
+     its turn comes: a few milliseconds of them a frame, drawn or not. */
+  const waiting = [];
+  function hold(o, g) {
+    if (g._cbzPkRaw || g._cbzPackNo || g._cbzPk) return;
+    const x = held(g.index), p = held(g.attributes.position); if (!x || !p) return;
+    if (!g.boundingBox) g.computeBoundingBox();
+    g._cbzPkRaw = { x: x, p: p }; waiting.push(o);
+  }
+  function build(o, g) {
+    const t0 = performance.now(), rec = { o: o, C: null, k: -1, fat: 0, want: 0, epoch: -1, lim: 0, flim: 0, need: 0 };
+    const ok = buildMesh(o, rec); g._cbzPkRaw = null;
+    if (ok) { g._cbzPk = rec; g.addEventListener("dispose", gone); S.built++; } else g._cbzPackNo = true;
+    const ms = performance.now() - t0; S.buildMs += ms; spent += ms;
+    return ok ? rec : null;
+  }
+  function takeTurns() {
+    for (let i = 0; waiting.length && spent < MESH_MS; i++) {
+      const o = waiting.shift(), g = o.geometry;
+      if (!g || !g._cbzPkRaw) continue;
+      if (!o.parent || g._cbzPk) { g._cbzPkRaw = null; continue; }      // (gone meanwhile)
+      build(o, g);
+    }
+  }
+  const phone = () => { const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK; return !!v && v !== "0" && (CBZ.deviceClass === "phone" || v === "all"); };
   function pack(o, cam) {
-    if (!V.on || !(o.isMesh) || cam !== V.cam) return false;
+    if (!o.isMesh) return false;
+    if (!V.on || cam !== V.cam) {
+      const g = o.geometry, X = g && g.index;
+      if (X && X.count >= MESH_MIN * 3 && !o.isInstancedMesh && !g._cbzPk && !g._cbzPackNo && !g._cbzPkRaw && phone() && fit(o)) hold(o, g);
+      return false;
+    }
     S.asked++;
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
@@ -361,11 +400,9 @@
     if (rec && (rec.attr !== X || rec.ver !== X.version || rec.pos !== g.attributes.position || rec.o !== o)) { if (rec.o !== o) { g._cbzPackNo = true; drop(rec); g._cbzPk = null; return tiny(o, g); } drop(rec); rec = g._cbzPk = null; }      // (shared by two meshes: each needs its own order)
     if (!rec) {
       if (!fit(o) || (g.drawRange && g.drawRange.count !== Infinity)) { g._cbzPackNo = true; return tiny(o, g); }
-      if (builds >= 2 || !held(X) || !held(g.attributes.position)) return tiny(o, g);      // (two a frame: a new street comes in whole for a moment)
-      builds++; const t0 = performance.now();
-      rec = { o: o, C: null, k: -1, fat: 0, want: 0, epoch: -1, lim: 0, flim: 0, need: 0 };
-      if (!buildMesh(o, rec)) { g._cbzPackNo = true; return tiny(o, g); }
-      g._cbzPk = rec; g.addEventListener("dispose", gone); S.built++; S.buildMs += performance.now() - t0;
+      if (!g._cbzPkRaw && (!held(X) || !held(g.attributes.position))) return tiny(o, g);
+      if (spent >= MESH_MS) { hold(o, g); return tiny(o, g); }
+      rec = build(o, g); if (!rec) return tiny(o, g);
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
     S.meshes++; S.whole += n / 3; V.limit = 1e9; V.flim = foggy(o.material) ? V.fog : 1e9;
     if (!choose(rec, o.castShadow)) { S.skipped++; return true; }
@@ -390,8 +427,8 @@
     const c = s.center, dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x, dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y, dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r; if (d < 8) return false;
     if (dx * V.fx + dy * V.fy + dz * V.fz - r > V.fog && foggy(o.material)) { S.skipped++; return true; }
-    let small = r * 2 * V.ph < SMALL_PX * d;
-    if (!small && d > 20) { const p = protoOf(g, o.material); if (p) { const A = p.w * kx, B = p.h * ky, D = p.d * kz; small = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D)) * V.ph < d; } }
+    let small = r * 2 * V.ph < TUNE.small * d;
+    if (!small && d > 20) { const p = protoOf(g, o.material); if (p) { const A = p.w * kx, B = p.h * ky, D = p.d * kz; small = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D)) * V.ph < TUNE.thin * d; } }
     if (small) S.skipped++;
     return small;
   }
@@ -459,17 +496,17 @@
   }
 
   /* ---- one frame ------------------------------------------------------------ */
-  const wanted = () => { const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK; return !!v && v !== "0" && (CBZ.deviceClass === "phone" || v === "all") && !!CBZ.game && CBZ.game.mode === "city"; };
+  const wanted = () => phone() && !!CBZ.game && CBZ.game.mode === "city";
   function begin(cam) {
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
-    V.on = true; V.cam = cam; V.frame++; builds = divided = 0; lens(cam);
+    V.on = true; V.cam = cam; V.frame++; spent = divided = 0; lens(cam); takeTurns();
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
   function end() { V.on = false; V.cam = null; putBack(); }
   self.__cbzPack = pack;
-  CBZ.drawPack = { begin: begin, end: end, pack: pack, why: why, stats: function () { return Object.assign({}, S); }, view: V };
+  CBZ.drawPack = { tune: TUNE, begin: begin, end: end, pack: pack, why: why, stats: function () { return Object.assign({}, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
   function wrap(R) {
