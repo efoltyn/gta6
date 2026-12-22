@@ -31,6 +31,20 @@
               driver every column in the game has
      there    out of the vehicles, at the place you were last seen
      home     your stars are gone, or they have lost you: back to the stand
+   THE HUNT. Each column has a job. HUNT: to where you were last seen; while they
+   see you they stand on their own side of you, a line and not a ring, and shoot;
+   when they lose you they look at the place, then at the places round it, one
+   after the other (places). RING: at a crossing or a bridge on your way out,
+   the nearest one nobody stands at yet. HOLD: armour in the middle of a street.
+   The ring moves when you are seen outside it.
+
+   FIRE AT ONE PERSON (hit). The sim is tuned for platoons: in the open its line
+   put twenty rounds a second into you at 180 of your 200 health each. Now the
+   first seconds go past you, then they come closer the longer you stand there,
+   less while you run, duck, or are in the dark or far away, and never more than
+   FIRE_MAX health a second altogether (a SWAT officer alone is 25,
+   systems/combat_iq.js). A wall stops all of it, as before.
+
    They come in waves, light vehicles first, then armour. On a phone there are
    never more than CAP policemen and soldiers together round you, so the police
    step back when the army is there.
@@ -39,7 +53,7 @@
    soldiers and one gunship asked each time; a column on the road is four sums
    a second.
 
-   PUBLIC: CBZ.armyEyes = { sees(kind?), last(), beam(from, dt), light() }
+   PUBLIC: CBZ.armyEyes = { sees(kind?), last(), beam(from, dt), light(), hit(dmg, imp, by) }
            CBZ.armyHunt = { columns(), ledger(base?), near(), seen(), home() }
    Check: node tools/fivestar-check.mjs
 ============================================================ */
@@ -88,8 +102,26 @@
     const L = CBZ.lightAt ? safe(function () { return CBZ.lightAt(P.pos.x, P.pos.z); }, 1) : 1;
     return slant < AIR_R * (L > 0.6 ? 1 : 0.25 + L * 0.6);
   }
+  // ---- what a round at you does ----------------------------------------------------------
+  const FIRE_MAX = 62, WARN_T = 2.4, CLOSE_T = 7;            // health a second; s over your head; s until they have the range
+  const FIRE = { from: -99, any: -99, bank: 0, at: 0, roll: 90017 };
+  function roll() { FIRE.roll = (Math.imul(FIRE.roll, 1103515245) + 12345) & 0x7fffffff; return FIRE.roll / 0x7fffffff; }
+  function contact() { if (CLOCK - FIRE.any > 6) FIRE.from = CLOCK; FIRE.any = CLOCK; }
+  function hit(dmg, imp, by) {
+    const P = CBZ.player; if (!(dmg > 0) || !P || !P.pos) return dmg;
+    if (imp && (imp.cause === "bomb" || imp.kind === "blast")) return Math.min(dmg, 95);
+    contact();
+    const t = CLOCK - FIRE.from, d = by && by.pos ? hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) : 40, k = Math.max(0, Math.min(1, (t - WARN_T) / CLOSE_T)), sp = Math.abs(P.speed || 0);
+    FIRE.bank = Math.min(FIRE_MAX * 0.7, FIRE.bank + (CLOCK - FIRE.at) * FIRE_MAX); FIRE.at = CLOCK;
+    if (t < WARN_T) return 0;
+    const L = CBZ.lightAt ? safe(function () { return CBZ.lightAt(P.pos.x, P.pos.z); }, 1) : 1;
+    const p = (0.05 + 0.2 * k) * (d > 180 ? 0.12 : d > 90 ? 0.5 : 1) * (sp > 5 ? 0.42 : sp > 2 ? 0.7 : 1) * (P.crouch ? 0.75 : 1) * (0.5 + 0.5 * L);
+    if (roll() > p) return 0;
+    const v = Math.min(FIRE.bank, Math.min(dmg, by && by.vehicle ? 30 : 19) * (imp && imp.headshot ? 1.4 : 1));
+    FIRE.bank -= v; return v > 1 ? v : 0;
+  }
   function saw(P, kind, by) {
-    SAW[kind] = CLOCK; last = { x: P.pos.x, z: P.pos.z, t: CLOCK, by: kind, who: by || null };
+    contact(); SAW[kind] = CLOCK; last = { x: P.pos.x, z: P.pos.z, t: CLOCK, by: kind, who: by || null };
     g.cityLastKnown = { x: P.pos.x, z: P.pos.z, t: CBZ.now };
   }
   function sees(kind) { return on() && (kind ? CLOCK - SAW[kind] < HOLD : CLOCK - Math.max(SAW.ground, SAW.air) < HOLD); }
@@ -161,7 +193,7 @@
   //  THE COLUMNS
   // ================================================================
   const COLS = [];
-  const WAVES = [[["hmmwv", "jltv"], ["jltv", "hmmwv"], ["fmtv", "m35_truck"]], [["stryker_apc", "maxxpro_mrap"], ["hmmwv", "jltv", "maxxpro_mrap"]], [["bradley_ifv", "stryker_apc"], ["fmtv", "m35_truck"]], [["m1_abrams", "bradley_ifv"], ["jltv", "maxxpro_mrap", "hmmwv"]]];
+  const WAVES = [[["hmmwv", "jltv"], ["jltv", "hmmwv"], ["fmtv", "m35_truck"]], [["stryker_apc", "maxxpro_mrap"], ["hmmwv", "jltv", "maxxpro_mrap"]], [["m1_abrams", "bradley_ifv"], ["jltv", "maxxpro_mrap", "hmmwv"]], [["bradley_ifv", "stryker_apc"], ["fmtv", "m35_truck"]]];
   const WAVE_EVERY = 70, MUSTER = 14;      // s
   const V = 20;                            // m/s: 70 km/h, the column's own speed on the road
   let seq = 0, waveT = 0, wave = 0, quietT = 0, standT = 0;
@@ -175,6 +207,38 @@
     return P && P.len > 1 ? { len: P.len, at: function (s) { return RG.pathAt(P, Math.max(0, Math.min(P.len, s))); } } : null;
   }
   function goal() { const lk = g.cityLastKnown, P = CBZ.player; return lk && isFinite(lk.x) ? { x: lk.x, z: lk.z } : P && P.pos ? { x: P.pos.x, z: P.pos.z } : null; }
+  const JOB = ["hunt", "ring", "hold", "hunt"];
+  // the crossings and bridges round a place: where a man on the run has to come by
+  function crossings(c) {
+    const A = (CBZ.city && CBZ.city.arena) || {}, R = A.roads || [], V = [], H = [], out = [];
+    for (let i = 0; i < R.length; i++) {
+      const r = R[i]; if (!r || !isFinite(r.x)) continue; const half = (r.len || 0) / 2;
+      if (/bridge/i.test(String(r.name || "") + (r.kind || "")) && hyp(r.x, r.z, c.x, c.z) < 520) out.push({ x: r.x, z: r.z, bridge: true });
+      if (r.vertical ? Math.abs(r.x - c.x) < 310 && Math.abs(r.z - c.z) < half + 310 : Math.abs(r.z - c.z) < 310 && Math.abs(r.x - c.x) < half + 310) (r.vertical ? V : H).push(r);
+    }
+    for (let i = 0; i < V.length; i++) for (let k = 0; k < H.length; k++) {
+      const v = V[i], h = H[k]; if (Math.abs(h.z - v.z) > (v.len || 0) / 2 + 8 || Math.abs(v.x - h.x) > (h.len || 0) / 2 + 8) continue;
+      const d = hyp(v.x, h.z, c.x, c.z); if (d > 110 && d < 300) out.push({ x: v.x, z: h.z });
+    }
+    return out;
+  }
+  // the one that closes most: far from where the others stand, near to where you were going
+  function post(c, at) {
+    const L = crossings(at), P = CBZ.player, vx = P ? (P.vx || 0) : 0, vz = P ? (P.vz || 0) : 0, sp = Math.hypot(vx, vz); let best = null, bs = -1e9;
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i], d = hyp(q.x, q.z, at.x, at.z); let s = -Math.abs(d - 190) * 0.2 + (q.bridge ? 60 : 0) - hyp(q.x, q.z, c.x, c.z) * 0.02;
+      if (sp > 2) s += ((q.x - at.x) * vx + (q.z - at.z) * vz) / (d * sp) * 45;
+      for (let k = 0; k < COLS.length; k++) if (COLS[k] !== c && COLS[k].post) { const o = COLS[k].post; s -= Math.max(0, 260 - hyp(o.x, o.z, q.x, q.z)) * 0.6; }
+      if (s > bs) { bs = s; best = q; }
+    }
+    return best;
+  }
+  function goalOf(c) {
+    const to = goal(); if (!to || c.job === "hunt") return to;
+    // they hold what they hold until you are somewhere else altogether
+    if (!c.post || hyp(c.post.x, c.post.z, to.x, to.z) > 360) c.post = post(c, to) || c.post;
+    return c.post || to;
+  }
   function dYou(x, z) { const P = CBZ.player; return P && P.pos ? hyp(P.pos.x, P.pos.z, x, z) : 1e9; }
   function send() {
     const b = bases()[0], L = b && ledger(b); if (!L || !L.counted) return false;
@@ -185,7 +249,7 @@
     men = Math.min(men, L.men - L.menLost - COLS.reduce(function (a, c) { return a + c.men; }, 0));
     if (!n || men < 3) return false;
     const q = goal(); if (!q) return false;
-    COLS.push({ id: ++seq, base: b.id, home: { x: b.gate.x, z: b.gate.z }, units: units, n: n, men: men, state: "muster", t: 0, x: b.gate.x, z: b.gate.z, goal: q, path: null, s: 0, F: null, force: 0, seenAt: -99, wave: wave });
+    COLS.push({ id: ++seq, base: b.id, home: { x: b.gate.x, z: b.gate.z }, units: units, n: n, men: men, state: "muster", t: 0, x: b.gate.x, z: b.gate.z, goal: q, path: null, s: 0, F: null, force: 0, seenAt: -99, wave: wave, job: JOB[Math.min(wave, JOB.length - 1)], post: null, spots: null });
     wave++; stands();
     return true;
   }
@@ -200,18 +264,36 @@
     for (let s = c.s + st; s < end; s += st) { const q = c.path.at(s); out.push({ x: q.x, z: q.z }); }
     const e = c.path.at(end); out.push({ x: e.x, z: e.z }); return out;
   }
+  function places(to, c) {
+    const P = CBZ.player, a0 = Math.atan2(to.x - c.x, to.z - c.z), L = [{ x: to.x, z: to.z }], T = [[0, 34], [1.1, 32], [-1.1, 32], [0.45, 62], [-0.45, 62], [Math.PI, 30]], G = CBZ.navGrid;
+    for (let i = 0; i < T.length; i++) { const x = to.x + Math.sin(a0 + T[i][0]) * T[i][1], z = to.z + Math.cos(a0 + T[i][0]) * T[i][1]; if (P && G && G.ready && safe(function () { return G.ready() && G.inWindow(x, z) && !G.standable(x, z); }, false)) continue; L.push({ x: x, z: z }); }
+    return { x: to.x, z: to.z, L: L, i: 0, t: 0 };
+  }
   /* WHILE THEY SEE YOU they stand on their own side of you and shoot: a line, not
      a ring. The line keeps its place until you are out of its reach. WHEN THEY
      LOSE YOU they go to where you were. ("attack" alone runs right up to you.) */
   function engage(c, to, dt) {
     c.tellT = (c.tellT || 0) - dt; if (c.tellT > 0) return;
+    // the ring and the armour stay where they are, whoever else sees you: they are
+    // there for when you come by
+    if (c.job !== "hunt" && dYou(c.x, c.z) > 95) { const p = goalOf(c) || to; c.line = null; tellReal(c, { type: "hold", at: p, face: to }); c.tellT = 3; return; }
     // (seen a moment ago counts: they form up first, and do not run at you out of the truck)
     if (sees() || CLOCK - Math.max(SAW.ground, SAW.air) < 5 || (c.t < 7 && g.cityLastKnown && CBZ.now - (g.cityLastKnown.t || 0) < 12000)) {
       if (c.line && hyp(c.line.x, c.line.z, to.x, to.z) < 70 && hyp(c.line.x, c.line.z, to.x, to.z) > 14) { tellReal(c, { type: "hold", at: c.line, face: to }); return; }
       const dx = c.x - to.x, dz = c.z - to.z, d = Math.hypot(dx, dz), a = d > 8 ? Math.atan2(dx, dz) : c.path ? c.path.at(c.path.len - SHORT).h + Math.PI : 0;
       c.line = { x: to.x + Math.sin(a) * Math.min(Math.max(d, APART), 48), z: to.z + Math.cos(a) * Math.min(Math.max(d, APART), 48) };
       tellReal(c, { type: "hold", at: c.line, face: to });
-    } else { c.line = null; tellReal(c, { type: "attack", at: to }); }
+    } else {
+      c.line = null;
+      if (c.job !== "hunt") { const p = goalOf(c) || to; tellReal(c, { type: "hold", at: p, face: to }); }
+      else {
+        // the place first, then the places round it
+        if (!c.spots || hyp(c.spots.x, c.spots.z, to.x, to.z) > 20) c.spots = places(to, c);
+        const S = c.spots, q = S.L[S.i % S.L.length];
+        if (hyp(c.x, c.z, q.x, q.z) < 13 || (S.t += 3) > 21) { S.t = 0; S.i++; }
+        const n = S.L[S.i % S.L.length]; tellReal(c, { type: "attack", at: n });
+      }
+    }
     c.tellT = 3;
   }
 
@@ -224,7 +306,7 @@
     const q = c.path.at(c.s);
     const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt column " + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h, order: { type: "route", route: rest(c), dismount: true } }); });
     if (!F) return false;
-    c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.out = false; c.outAt = null; c.done = false; c.order = "route";
+    c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.out = false; c.outAt = null; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
     return true;
   }
   /* what the army says of it: who is left, where they are. ITS COUNT IS OF WHAT
@@ -262,7 +344,7 @@
     c.t += dt;
     if (c.F) readReal(c);
     if (c.state === "dead") { unreal(c); return false; }
-    if (c.state === "muster") { if (c.t < MUSTER) return true; const to = goal() || c.goal; if (!setPath(c, to)) return c.t < MUSTER + 60; c.state = "road"; c.t = 0; return true; }
+    if (c.state === "muster") { if (c.t < MUSTER) return true; const to = goalOf(c) || c.goal; if (!setPath(c, to)) return c.t < MUSTER + 60; c.state = "road"; c.t = 0; return true; }
     const d = dYou(c.x, c.z);
     if (c.state === "home") {
       if (c.F && d > NEAR() + 60) { unreal(c); if (!setPath(c, c.home)) return false; }
@@ -274,20 +356,31 @@
       if (!c.F) {
         c.s = Math.min(c.path.len, c.s + V * dt); const q = c.path.at(c.s); c.x = q.x; c.z = q.z;
         // you were seen somewhere else meanwhile: they turn off for it
-        if ((c.turnT = (c.turnT || 0) + dt) > 6) { c.turnT = 0; const to = goal(); if (to && hyp(to.x, to.z, c.goal.x, c.goal.z) > 110) setPath(c, to); }
+        if ((c.turnT = (c.turnT || 0) + dt) > 6) { c.turnT = 0; const to = goalOf(c); if (to && hyp(to.x, to.z, c.goal.x, c.goal.z) > 110) setPath(c, to); }
         if (d < NEAR() && (d > 60 || unseenAt(q))) makeReal(c);
         if (c.s >= c.path.len - 1) { if (!c.F && d >= NEAR()) { c.state = "there"; c.t = 0; } else if (!c.F) makeReal(c); }
-      } else if (c.done || d < SHORT - 12) { c.state = "there"; c.t = 0; }
+      } else {
+        /* THE LAST OF THE ROAD. A column that is fired on drives THROUGH
+           (systems/convoy.js "push": it waits to be past the ambush). You are what
+           it came for: at the end of its road it stood there with everybody
+           aboard, for ever (seen in the real sim). When it stops near you, or is
+           near enough, they get out. */
+        const mv = c.lastX == null ? 9 : hyp(c.x, c.z, c.lastX, c.lastZ); c.lastX = c.x; c.lastZ = c.z;
+        c.stillT = mv < 0.25 * dt * 4 && c.t > 4 ? (c.stillT || 0) + dt : 0;
+        if (c.done || d < SHORT - 12 || (c.stillT > 1.2 && d < 130)) { unload(c); c.state = "unload"; c.t = 0; }
+      }
       return true;
     }
+    if (c.state === "unload") { if (c.t > 3) { c.state = "there"; c.t = 0; } return true; }
     if (c.state === "there") {
       if (c.F) { if (d > NEAR() + 170) unreal(c); else { const to = goal(); if (to) engage(c, to, dt); } }
-      else if (d < NEAR() && unseenAt(c)) { c.path = path(c, goal() || c) || c.path; c.s = 0; if (c.path) makeReal(c); }
-      else { const to = goal(); if (to && hyp(to.x, to.z, c.x, c.z) > 110 && setPath(c, to)) c.state = "road"; }
+      else if (d < NEAR() && unseenAt(c)) { c.path = path(c, goalOf(c) || c) || c.path; c.s = 0; if (c.path) makeReal(c); }
+      else { const to = goalOf(c); if (to && hyp(to.x, to.z, c.x, c.z) > 110 && setPath(c, to)) c.state = "road"; }
       return true;
     }
     return true;
   }
+  function unload(c) { const cv = c.F && c.F.driver && c.F.driver.convoy; if (cv && CBZ.convoy && CBZ.convoy.order) safe(function () { CBZ.convoy.order(cv, { kind: "dismount" }); }); }
   function unseenAt(q) { return !CBZ.leave || !CBZ.leave.unseen || !!safe(function () { return CBZ.leave.unseen({ x: q.x, y: 0, z: q.z }, { minDistance: 45 }); }, false); }
   // your stars are gone: back to the fort
   function goHome(c) {
@@ -326,7 +419,7 @@
     if ((standT -= dt) <= 0) { standT = 2; stands(); }
   });
   CBZ.armyHunt = {
-    columns: function () { return COLS.map(function (c) { return { id: c.id, state: c.state, x: c.x, z: c.z, men: c.men, units: Object.assign({}, c.units), real: !!c.F, toGo: c.path ? Math.round(c.path.len - c.s) : null, seen: CLOCK - c.seenAt < 20, wave: c.wave }; }); },
+    columns: function () { return COLS.map(function (c) { return { id: c.id, state: c.state, x: c.x, z: c.z, men: c.men, units: Object.assign({}, c.units), real: !!c.F, job: c.job, post: c.post, spot: c.spots ? c.spots.L[c.spots.i % c.spots.L.length] : null, toGo: c.path ? Math.round(c.path.len - c.s) : null, seen: CLOCK - c.seenAt < 20, wave: c.wave }; }); },
     // for the map: only what somebody has seen
     seen: function () { return COLS.filter(function (c) { return CLOCK - c.seenAt < 20; }).map(function (c) { return { x: c.x, z: c.z, men: c.men, n: c.n }; }); },
     ledger: function (id) { const b = bases().filter(function (q) { return !id || q.id === id; })[0]; return b ? ledger(b) : null; },
@@ -336,5 +429,5 @@
     _cols: COLS,
   };
 
-  CBZ.armyEyes = { sees: sees, last: function () { return last; }, beam: beam, light: function () { return BEAM.on ? { x: BEAM.x, z: BEAM.z, r: BEAM_R } : null; } };
+  CBZ.armyEyes = { sees: sees, last: function () { return last; }, beam: beam, light: function () { return BEAM.on ? { x: BEAM.x, z: BEAM.z, r: BEAM_R } : null; }, hit: hit };
 })();

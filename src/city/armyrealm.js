@@ -275,6 +275,9 @@ const CW_YOU = {
   hurt: function (dmg, imp) {
     if (!CBZ.cityHurtPlayer || CW_YOU.dead) return;
     const by = imp && imp.by;
+    // ONE PERSON IS NOT A PLATOON (city/armyhunt.js hit): on foot, what lands on
+    // you is measured on the city's own scale; in a hull the hull answers
+    if (!CW_YOU.vehicle && CBZ.armyEyes && CBZ.armyEyes.hit) { dmg = CBZ.armyEyes.hit(dmg, imp, by); if (!(dmg > 0)) return; }
     const isBlast = !!(imp && (imp.cause === "bomb" || imp.kind === "blast"));
     const hitInfo = { kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen };
     try {

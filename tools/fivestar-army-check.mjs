@@ -38,4 +38,12 @@ console.log("the column, with the real army");
   const men = (W.CBZ.cityArmy || []).filter((m) => !m.dead && !m.vehicle && !m.inVeh), k = Math.floor(men.length / 2), before = W.H.columns()[0].men; for (let i = 0; i < k; i++) W.CBZ.army.shot(men[i], 999, { head: true }, { key: "rifle" }); await W.go(3); const now = W.H.columns()[0].men, L = W.H.ledger(); ok(before - now >= k - 1 && before - now <= k + 2 && L.menLost === real.men - now, k + " of them fall: the column has " + now + " men, the fort has lost " + L.menLost);
   W.five(false); W.P.pos.set(300, 0, 188); await W.go(14); const c = W.H.columns()[0]; ok(!c || c.state === "home", "your stars are gone: they go home"); W.P.pos.set(300, 0, 900); await W.go(150); ok(!W.H.columns().length && Object.values(W.H.ledger().out).every((v) => !v) && W.CBZ.army.forces().length === 0, "and are off the road, and off the map (" + W.CBZ.army.forces().length + " forces left)");
 }
+console.log("how long you live in front of them");
+{
+  const W = town(); W.P.pos.set(300, 0, 188); W.alive = true; await W.go(1); W.five(true); await W.go(200, () => { const c = W.H.columns()[0]; return !(c && c.real); }); await W.H._cols[0].F.promise; await settle();
+  // health is counted here: it is given back each step, so they always have a man to shoot at
+  let lost = 0, dead = null, first = null, t = 0; const was = W.CBZ.cityHurtPlayer, E = W.CBZ.armyEyes, hit = E.hit; W.CBZ.cityHurtPlayer = (d) => { if (d < 1e4) lost += d; }; E.hit = (d, i, b) => { if (first == null) first = t; return hit(d, i, b); }; await W.go(60, () => { t++; if (lost >= 200 && dead == null) { dead = t; return false; } });
+  ok(first != null && dead != null && dead - first >= 4 && dead - first < 25, "from the first round at you, standing in the open in front of the whole column, you live " + (dead - first) + " s");
+  for (const b of [[290, 178, 310, 181], [288, 178, 291, 198], [309, 178, 312, 198], [290, 195, 310, 198]]) W.CBZ.colliders.push({ minX: b[0], minZ: b[1], maxX: b[2], maxZ: b[3], y0: -5, y1: 20 }); lost = 0; await W.go(10); const b4 = lost; await W.go(6); ok(lost - b4 < 60, "in a house: " + (lost - b4).toFixed(0) + " in six seconds"); W.CBZ.cityHurtPlayer = was;
+}
 console.log((fails ? "FIVESTAR-ARMY: " + fails + " FAILED, " : "FIVESTAR-ARMY: OK ") + passes + " passed"); process.exit(fails ? 1 : 0);
