@@ -103,8 +103,10 @@
   function v2On() { return !CBZ.CONFIG || CBZ.CONFIG.SETTLEMENTS_V2 !== false; }
   function hutInterior(ctx, fhx, fhz, y1) {
     const g = ctx.group, wx = ctx.x, wz = ctx.z;
+    const ring = [];
     const push = function (minX, maxX, minZ, maxZ) {
-      if (CBZ.colliders) CBZ.colliders.push({ minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, y0: 0, y1: y1, ref: g });
+      const c = { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, y0: 0, y1: y1, ref: g }; ring.push(c);
+      if (CBZ.colliders) CBZ.colliders.push(c);
     };
     if (!v2On()) { push(wx - fhx, wx + fhx, wz - fhz, wz + fhz); return; }  // legacy solid
     const tw = 0.35, gap = HUT_DOOR_W / 2;
@@ -122,6 +124,7 @@
     }
     wallZ(1, gapSide === "N"); wallZ(-1, gapSide === "S");
     wallX(1, gapSide === "E"); wallX(-1, gapSide === "W");
+    if (CBZ.losWalls) CBZ.losWalls(g, ring);                 // (mud and boards: nobody is seen through them)
     // A MADE BEDROLL at the hut centre — the reason a hut is a HOME, not a box.
     // Same three colours the hut already uses (no new material), same 1.9 lie
     // axis, same 0.20 top, plus the two lines that make bedding read as

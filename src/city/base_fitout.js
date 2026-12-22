@@ -125,6 +125,7 @@
     const signs = F.Signs();
     const inst = [];                       // [geoBuckets, list]
     const own = {};                        // a caller's own material for a bucket key
+    const made = [];                       // its colliders: the walls among them stop a look as well
     const ctx = {
       // pen-root (the group's own frame) -> a world collider
       solid: function (cx, cz, w, d, y0, y1) {
@@ -132,6 +133,7 @@
         const c = { minX: w0.x - w / 2, maxX: w0.x + w / 2, minZ: w0.z - d / 2, maxZ: w0.z + d / 2, y0: w0.y + y0, y1: w0.y + y1, noStep: true };
         if (CBZ.colliders) CBZ.colliders.push(c);
         if (cols) cols.push(c);
+        made.push(c);
         return c;
       },
     };
@@ -171,6 +173,7 @@
         }
         group.add(G);
         if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        if (CBZ.losWalls && made.length) CBZ.losWalls(group, made);
         return G;
       },
     };
