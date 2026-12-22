@@ -85,6 +85,14 @@
       }
     });
   }
+  /* PACKED MEANS NOT DRAWN (g._cbzNoDraw: three skips it without a word), so
+     whoever shows a thing this file put away unpacks it first. A tier that
+     turns the cull off used to show every far shell again without: the walls
+     were visible, and not there. */
+  function unpack(o) {
+    if (evicted.has(o) || compacted.has(o)) expandUnder(o);
+    evicted.delete(o); compacted.delete(o);
+  }
   function evict(o) {
     evicted.add(o); _evStats.groups++;
     o.traverse(function (c) {
@@ -381,6 +389,7 @@
     const sync = [];
     hidByUs.forEach(function (o) {
       if (isCullDown(o)) { o._cbzFarcullHid = false; return; }
+      unpack(o);
       o.visible = true;
       o._cbzFarcullHid = false;
       if (CBZ.metroBuiltSync) sync.push(o);
@@ -406,20 +415,15 @@
         if (oDown || isCullDown(w)) {
           hidByUs.delete(w);
           w._cbzFarcullHid = false;
-          evicted.delete(w);
           continue;
         }
-        if (evicted.has(w) || compacted.has(w)) {
-          expandUnder(w);
-          compacted.delete(w);
-        }
+        unpack(w);
         if (hidByUs.has(w)) {
           w.visible = true;
           w._cbzFarcullHid = false;
           hidByUs.delete(w);
           shownAt.set(w, now);
         }
-        evicted.delete(w);
       }
     }
   }
@@ -610,9 +614,9 @@
   }
   function judge(o, b, P, covers, RV, RB, parentKeepFar) {
     if (isCullDown(o)) {
+      // (it stays noted as packed: rebuilt, it is unpacked before it draws)
       hidByUs.delete(o);
       o._cbzFarcullHid = false;
-      evicted.delete(o);
       return;
     }
     const dx = b.x - P.x, dz = b.z - P.z;
@@ -668,10 +672,7 @@
       // quality tier" (city/buildings.js's masonry veneer is dropped whole at
       // tier 0). Re-showing on approach would override that owner. Culling it
       // is still fine — hidden is hidden.
-      if (evicted.has(o) || compacted.has(o)) {
-        // a packed eviction comes back to full size before it can draw
-        expandUnder(o);
-      }
+      unpack(o);        // a packed eviction comes back to full size before it can draw
       if (hidByUs.has(o) && !isCullDown(o)) {
         o.visible = true;
         o._cbzFarcullHid = false;
@@ -680,8 +681,6 @@
       }
       if (o.visible && o.userData && o.userData.bld && !isCullDown(o)) syncBatchWalls(o, true);
       if (o.visible && isCovered && CBZ.metroBuiltSync && !isCullDown(o)) CBZ.metroBuiltSync(o, true);
-      evicted.delete(o);
-      compacted.delete(o);
     } else {
       if (o.visible && isCovered && CBZ.metroBuiltSync && !isCullDown(o)) CBZ.metroBuiltSync(o, true);
     }

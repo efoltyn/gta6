@@ -17,21 +17,22 @@
    Usage: node --max-old-space-size=4096 tools/frontier-crime-live.mjs [town index, default 8]
    The small, fast checks are chase-check, till-ledger-check, racket-check,
    frontier-motels-check and frontier-crews-check. */
-import { bootCity } from "./lib/city-node.mjs";
-const TOWN = +(process.argv[2] || 8), HZ = 15, t0 = Date.now();
+import { loadGame, startRun } from "./lib/city-node.mjs";
+const TOWN = +(process.argv[2] || 8), t0 = Date.now();
 let fails = 0;
 const say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(5) + "s ", ...a);
 const ok = (c, n, i) => { if (!c) fails++; say((c ? "ok   " : "FAIL ") + n + (i != null ? "  (" + i + ")" : "")); };
 
-const W = await bootCity({ search: "?mode=city&frontier=1&seed=90210", device: process.env.DEVICE || "desktop" });
-const C = W.CBZ, g = C.game;
-const err = () => { const m = {}; for (const x of W.errors) { const k = x.where + ": " + String((x.e && x.e.stack) || x.e).split("\n").slice(-3).join(" ").slice(-220); m[k] = (m[k] || 0) + 1; } return m; };
-const sim = async (sec, each) => { const n = Math.round(sec * HZ); for (let i = 0; i < n; i++) { W.frame(1 / HZ); if (i % 4 === 0) await new Promise((r) => setImmediate(r)); if (each && each(i / HZ) === false) return i / HZ; } return sec; };
+const W = loadGame({ frontier: true, search: "seed=90210", device: process.env.DEVICE || "desktop" });
+const C = W.CBZ, g = C.game; console.log = W.print;
+const err = () => { const m = {}; for (const x of W.errors.concat(W.loadErrors.map(String))) if (!/no network/.test(x)) { const k = String(x).split("\n").slice(0, 3).join(" ").slice(0, 260); m[k] = (m[k] || 0) + 1; } return m; };
+// seconds of the page's own clock (core/loop.js), a frame at a time
+const sim = async (sec, each) => { const from = C.now; while ((C.now - from) / 1000 < sec) { await W.play(1); if (each && each((C.now - from) / 1000) === false) break; } return (C.now - from) / 1000; };
 say("scripts ran");
-try { C.startRun(); } catch (e) { W.errors.push({ where: "startRun", e }); }
+await startRun(W);
 await sim(2);
 const A = C.city.arena, F = C.frontier, P = C.player, T = F.towns[TOWN];
-ok(!W.errors.length && g.state === "playing", "boot: no script or frame threw", JSON.stringify(err()).slice(0, 600));
+ok(!Object.keys(err()).length && g.state === "playing", "boot: no script or frame threw", JSON.stringify(err()).slice(0, 600));
 const bad = {}; for (const w of W.warns) if (/Error|\[always\]|\[update\]|threw/.test(w) && !/no network/.test(w)) { const k = w.slice(0, 200); bad[k] = (bad[k] || 0) + 1; }
 ok(!Object.keys(bad).length, "boot: nothing logged an error", JSON.stringify(bad).slice(0, 900));
 const go = (x, z, y) => { P.pos.x = x; P.pos.z = z; P.pos.y = y || 0; };
@@ -101,6 +102,6 @@ if (run) {
     }
   }
 }
-ok(!W.errors.length, "end: nothing threw", JSON.stringify(err()).slice(0, 800));
+ok(!Object.keys(err()).length, "end: nothing threw", JSON.stringify(err()).slice(0, 800));
 console.log("\n  " + (fails ? fails + " FAILED" : "all of it holds") + "   (" + ((Date.now() - t0) / 60000).toFixed(1) + " min, " + (process.memoryUsage().rss / 1e6 | 0) + " MB)");
 process.exit(fails ? 1 : 0);
