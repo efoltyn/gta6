@@ -10,7 +10,7 @@
   if(title){
     title.querySelector(".hub-kicker").textContent="SIXTEEN TOWNS    /    ONE LIFE";
     title.querySelector(".logo").innerHTML='FRONT<span class="z">IER</span>';
-    title.querySelector(".sub").textContent="Settle in Juniper or start in the air as a pilot. Buy land in your phone's Zillow, build at the lot's survey sign, and ask a mayor to rename the town.";
+    title.querySelector(".sub").textContent="A coach puts you down by the road with forty dollars. It will be dark at eight.";
     for(const b of title.querySelectorAll("#originSelect .origin-btn")){
       if(b.dataset.origin==="exec")b.querySelector("b").textContent="The Settler";
       else if(b.dataset.origin!=="pilot")b.style.setProperty("display","none","important");

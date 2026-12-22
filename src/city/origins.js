@@ -2512,11 +2512,12 @@
       // the Pilot, whose opening needs only sky and an airframe and so plays
       // exactly as it does in Gang City (src/frontier/life.js offers the two).
       if (CBZ.frontier && selected !== "pilot") {
-        const s = CBZ.city.arena.spawn;
-        CBZ.player.pos.set(s.x,0.19,s.z);
+        // (he comes by coach, with forty dollars: src/frontier/first_hour.js)
+        const s = CBZ.frontier.arrive ? CBZ.frontier.arrive(game) : CBZ.city.arena.spawn;
+        if (!CBZ.frontier.arrive) CBZ.player.pos.set(s.x,0.19,s.z);
         CBZ.player.vy=0; CBZ.player.grounded=true;
         w.origin=selected; w.originPlayed=true;
-        game.cash=Math.max(game.cash||0,1500);
+        if (!CBZ.frontier.arrive) game.cash=Math.max(game.cash||0,1500);
         game.citySpawnPoint={x:s.x,z:s.z};
         CBZ.cityWorldCommit();
         return {introActive:false};

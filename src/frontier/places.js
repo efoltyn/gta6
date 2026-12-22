@@ -177,6 +177,7 @@
         block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
       }
     });
+    F.firstStop?.(A,sign);                                                              // (first_hour.js)
     F.capital?.(A,sign);                                                                // (capital.js)
     F.westEstate?.(A);                                                                 // (estate_west.js)
     F.southEstate?.(A);                                                                // (estate_south.js)
