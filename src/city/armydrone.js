@@ -44,7 +44,7 @@
   function safe(fn, d) { try { const v = fn(); return v == null ? (d == null ? null : d) : v; } catch (e) { return d == null ? null : d; } }
   function hyp(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
   function books() { const H = CBZ.armyHunt, L = H && H.ledger ? safe(function () { return H.ledger(); }) : null; return L && L.drones ? L.drones : null; }
-  function fort() { const B = CBZ._militaryBase; return B && B.center ? { x: B.center.x, z: B.center.z } : B && B.gate ? { x: B.gate.x, z: B.gate.z } : null; }
+  function fort() { const B = CBZ._militaryBase || CBZ.fortPlanBase; return B && B.center ? { x: B.center.x, z: B.center.z } : B && B.gate ? { x: B.gate.x, z: B.gate.z } : null; }
   function ground(x, z) { return CBZ.airspace && CBZ.airspace.terrainAt ? safe(function () { return CBZ.airspace.terrainAt(x, z); }, 0) : 0; }
   function height(x, z) { const top = CBZ.airspace && CBZ.airspace.topNear ? safe(function () { return CBZ.airspace.topNear(x, z, R + 60); }, 0) : 0; return Math.max(ground(x, z) + ALT, top + 70); }
   function goal() { const k = g.cityLastKnown, P = CBZ.player; return k && isFinite(k.x) ? k : P && P.pos ? P.pos : null; }

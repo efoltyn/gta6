@@ -284,9 +284,13 @@
      General nobody to send (page, r46/hunt, "cols": []). The plan knows where its gate is. */
   let PLAN_B = null;
   function base() {
-    const B = CBZ._militaryBase; if (B && B.gate) return B; const w = !(CBZ.frontier && CBZ.frontier.on) && CBZ.worldPlan && CBZ.worldPlan.brandt; if (!w || !isFinite(w.gateX) || !isFinite(w.z)) return null;
+    const B = CBZ._militaryBase; if (B && B.gate) return B; if (CBZ.fortPlanBase) return CBZ.fortPlanBase;      // (gate, roads and stands, as they will be built)
+    const w = !(CBZ.frontier && CBZ.frontier.on) && CBZ.worldPlan && CBZ.worldPlan.brandt; if (!w || !isFinite(w.gateX) || !isFinite(w.z)) return null;
     return PLAN_B || (PLAN_B = { gate: { x: w.gateX, z: w.z }, center: { x: isFinite(w.x) ? w.x : w.gateX - 240, z: w.z } });
   }
+  /* THE FILES THEY COME IN are sent for at three stars, the heavy ones at four: at five nobody waits for them. */
+  const WARM = [null, null, null, ["hmmwv", "jltv", "fmtv", "uh60_black_hawk", "mq9_reaper"], ["stryker_apc", "maxxpro_mrap", "m35_truck", "f35", "ah64_apache"], ["m1_abrams", "bradley_ifv"]]; let warmed = 2;
+  function warm(stars) { const A = CBZ.army; if (!A || !A.loadUnits || !(stars > warmed) || stars < 3) return; const ids = WARM[warmed + 1]; warmed++; safe(function () { if (A.load) A.load(); const q = A.loadUnits(ids); if (q && q.then) q.then(function () {}, function () { warmed = Math.min(warmed, 2); }); }); }
   function bases() { const B = base(); return B ? [{ id: (CBZ.frontier && CBZ.frontier.on ? "frontier:" : "") + "fort-brandt", B: B, gate: B.gate,
     yard: yards(B)[0][0], yards: yards(B) }] : []; }
   /* WHERE A COLUMN FORMS UP: on the base's own roads (world/basekit.js), each with
@@ -653,7 +657,7 @@
   }
   function hush() { for (let i = 0; i < COLS.length; i++) if (COLS[i].F && COLS[i].state !== "home") return true; return false; }
   if (CBZ.onUpdate) CBZ.onUpdate(38.74, function (dt) {
-    dt = dt || 0; const Q = quarry(), five = g.mode === "city" && g.state === "playing" && ((g.wanted | 0) >= 5 || !!Q);
+    dt = dt || 0; if ((g.wanted | 0) > warmed && g.mode === "city") warm(g.wanted | 0); const Q = quarry(), five = g.mode === "city" && g.state === "playing" && ((g.wanted | 0) >= 5 || !!Q);
     if (!five && !COLS.length) { waveT = 0; wave = 0; quietT = 0; return; }
     hook();
     if (five) {

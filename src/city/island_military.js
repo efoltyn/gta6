@@ -160,6 +160,25 @@
     const list = s.kind === "luv" && s.rank ? UNITS.luvPool : UNITS[s.kind];
     return list ? list[n % list.length] : null;
   }
+  /* WHAT STANDS HERE, BY THE PLAN. The plan is worked out when the page loads; the fort is built when somebody comes near
+     it, and on a phone that may be never. Whoever sends an army, a drone or a fighter asks this, and nobody has to wait for
+     a building site (city/armyhunt.js, city/aircraft.js, city/armydrone.js, city/statecraft.js). */
+  let _planned = null;
+  function planned() {
+    if (_planned) return _planned; const per = {}, L = [];
+    (PLAN ? PLAN.stands : []).forEach(function (s) {
+      if (s.rank === "supply" && CBZ.fortLorry) return;  // the lorry that comes and goes (city/baselorry.js)
+      if (s.kind === "b2") return;                       // city/strategic.js parks the B-2 on this stand (zoning fixture)
+      const key = s.kind === "luv" && s.rank ? "luvPool" : s.kind, id = unitForStand(s, (per[key] = (per[key] || 0) + 1) - 1);
+      if (id) L.push({ s: s, id: id, n: L.length, x: CEN_X + s.x, z: CEN_Z + s.z });
+    });
+    return (_planned = L);
+  }
+  if (PLAN) {
+    const at = function (k) { const a = PLAN.anchors && PLAN.anchors[k]; return a ? { x: CEN_X + a.x, z: CEN_Z + a.z } : null; };
+    CBZ.fortPlanBase = { planned: true, center: { x: CEN_X, z: CEN_Z }, minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, gate: { x: MAXX - 2, z: CW_CZ }, motorPool: at("motorPool"), barracks: at("barracks"), hq: at("hq"),
+      plan: PLAN, stands: planned };
+  }
   // militaryvehicles.js's taxonomy: how it boards (air = the flight path),
   // what the verb says, which fire control the seat gets
   const TAKE = { m1_abrams: "tank", patriot_launcher: "patriot", m270_mlrs: "mlrs" };
@@ -755,7 +774,7 @@
     // what stands there and nobody can take: the two drones (city/armydrone.js flies one of them)
     scenery: function () { return (FLEET.scenery || []).slice(); },
     // what stands here by the plan, built or not (city/armyhunt.js counts by it)
-    list: function () { return (FLEET.stands || []).map(function (q) { return { id: q.id, kind: q.s && q.s.kind }; }); },
+    list: function () { return (FLEET.stands && FLEET.stands.length ? FLEET.stands : planned()).map(function (q) { return { id: q.id, kind: q.s && q.s.kind }; }); },
     // hulls built so far, hulls still queued, and how often the queue was held for distance
     work: function () { return { state: FLEET.state, parked: fleetWork.parked, queued: (FLEET.queue || []).length, waits: fleetWork.waits }; },
   };
@@ -1214,16 +1233,7 @@
     // here: the fleet loads and parks when the player comes near (FLEET).
     FLEET.gen++; FLEET.root = root; FLEET.queue = []; FLEET.promise = null;
     FLEET.state = "idle"; FLEET.checkT = 0; FLEET.stands = []; FLEET.scenery = []; FLEET.idleAsked = false; FLEET.buildT = 0;
-    const perKind = {};
-    (PLAN ? PLAN.stands : []).forEach(function (s) {
-      if (s.rank === "supply" && CBZ.fortLorry) return;  // the lorry that comes and goes (city/baselorry.js)
-      if (s.kind === "b2") return;                       // city/strategic.js parks the B-2 on this stand (zoning fixture)
-      const key = s.kind === "luv" && s.rank ? "luvPool" : s.kind;
-      const id = unitForStand(s, (perKind[key] = (perKind[key] || 0) + 1) - 1);
-      if (!id) return;
-      const w = W(s);
-      FLEET.stands.push({ s: s, id: id, n: FLEET.stands.length, x: w.x, z: w.z, done: false });
-    });
+    planned().forEach(function (q) { FLEET.stands.push({ s: q.s, id: q.id, n: q.n, x: q.x, z: q.z, done: false }); });
 
     // ---- THE FLAG, in front of HQ ------------------------------------------
     const hqW = PLAN ? W(PLAN.anchors.hq) : { x: CEN_X - 110, z: CEN_Z - 108 };

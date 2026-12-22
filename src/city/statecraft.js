@@ -665,7 +665,7 @@
      made its enemy (three stars) and stands its ground otherwise. */
   const MARTIAL_UNITS = ["jltv*2"];
   function martialForce(h, pt) {
-    const A = CBZ.army, B = CBZ._militaryBase;
+    const A = CBZ.army, B = CBZ._militaryBase || CBZ.fortPlanBase;      // (it need not be built: the plan knows its gate)
     if (!A || !A.spawnForce || !B) return null;
     const c = seatCountry(h);
     const from = B.gate || B.center;
@@ -772,7 +772,7 @@
     const reason = martialReason(h);
     // NOT OFFERED without a reason the simulation can name.
     if (!reason) return { ok: false, why: "No war, no fracture, no unrest. The garrison has no reason to leave the wire." };
-    if (!CBZ._militaryBase) return { ok: false, why: "Fort Brandt is not on the map." };
+    if (!CBZ._militaryBase && !CBZ.fortPlanBase) return { ok: false, why: "Fort Brandt is not on the map." };
     if (!CBZ.army) return { ok: false, why: "The army is not answering." };
     const milNow = militaryOf(h);
     if (milNow && isFinite(milNow.soldiers) && milNow.soldiers < MARTIAL_BODIES) return { ok: false, why: "Fort Brandt cannot field " + MARTIAL_BODIES + " right now." };
@@ -859,7 +859,7 @@
   // ============================================================
   // the column drives back to the gate and stands down there (city/army.js)
   function sendHome(d) {
-    const A = CBZ.army, F = d.force, B = CBZ._militaryBase;
+    const A = CBZ.army, F = d.force, B = CBZ._militaryBase || CBZ.fortPlanBase;
     d.force = null;
     if (!A || !F) return;
     const gate = B && (B.gate || B.center);
