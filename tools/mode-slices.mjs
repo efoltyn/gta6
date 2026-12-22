@@ -195,6 +195,7 @@ const CITY_VEHICLE_KIT = [
   'src/city/fueltanker.js',
   'src/city/fuel_hazards.js',
   'src/city/cardyn.js',
+  'src/city/crashphys.js',
   'src/city/carlod.js',
   'src/city/vehicles.js',
   'src/city/carinstances.js',

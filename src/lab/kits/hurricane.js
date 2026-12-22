@@ -51,7 +51,7 @@ CBZ.lab.kit("hurricane", {
   uses: ["building"],
   files: ["src/systems/hurricane.js", "src/world/treeaudit.js", "src/world/vegetation.js",
     "src/world/carfx.js", "src/city/economy.js", "src/city/carbody.js", "src/city/carwheels.js", "src/city/carparts.js",
-    "src/city/playercars.js", "src/city/vehicles.js", "src/world/hull_loft.js", "src/world/water_hulls.js"],
+    "src/city/playercars.js", "src/city/crashphys.js", "src/city/vehicles.js", "src/world/hull_loft.js", "src/world/water_hulls.js"],
   depth: 0,
   params: { cat: 3, offset: 0, bearing: 180, style: "brick" },
   duration: 52,

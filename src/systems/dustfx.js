@@ -21,7 +21,7 @@
    as it ages — genuine per-mote fade-out, still ONE draw call total.
 
    SIGNAL: reuses the exact same slip magnitude vehicles.js already computes
-   for rubber (skidAmt for the player / aiSlipStep's returned slip for AI) —
+   for rubber (skidAmt for the player / crashphys.js slide for a car nobody drives) —
    see the vehicles.js hook comment for exact call sites. This file doesn't
    duplicate any tire-physics math; it only reacts to a slip value handed in.
 
