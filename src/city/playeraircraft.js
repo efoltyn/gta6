@@ -1893,6 +1893,7 @@
     const f = foe(craft); if (!f) return craft.ammo > 0 ? "missile" : "gun";
     const L = CBZ.lockonState ? CBZ.lockonState() : null; return L && L.locked && f.d > GUN_NEAR && craft.ammo > 0 ? "missile" : "gun";
   }
+  CBZ.cityIsFighter = fighter;
   CBZ.cityAircraftTrigger = function (down) {
     const c = _aircraftFlying(); if (!c) return false; if (!down) { c.trig = false; return true; }
     if (fighter(c) && triggerIs(c) === "gun") c.trig = true; else fireMissile(c); return true;

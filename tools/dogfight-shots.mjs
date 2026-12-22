@@ -16,7 +16,9 @@ const rig = await launch({ rafBudget: 0, gpu: arg("--gpu", "real"), window: W + 
 const J = async (e) => { try { return await rig.evl(e, true); } catch (er) { return "ERR " + er.message; } }, run = (js) => J("(function(){ " + js + " })()");
 const read = async (js) => { const r = await run("return JSON.stringify((function(){ " + js + " })());"); try { return JSON.parse(r); } catch (e) { console.log("  FAIL the page answered:", r); return null; } };
 const frames = async (n) => { const f = await J("CBZ.renderer.info.render.frame"); await rig.wait(`CBZ.renderer.info.render.frame >= ${(+f || 0) + n}`, 60000, 200); };
-async function shot(name) { await frames(5); const r = await rig.send("Page.captureScreenshot", { format: "png" }), f = path.join(OUT, (PHONE ? "phone-" : "") + name + ".png"); writeFileSync(f, Buffer.from((r.result || r).data, "base64")); console.log("  wrote", f, t()); }
+// (the card a player reads on his first flight is in the way of every picture: look at it once, then press it away)
+const card = () => run("var b = document.querySelectorAll('button.close, .close'); for (var i = 0; i < b.length; i++) if (/got it/i.test(b[i].textContent) && b[i].getBoundingClientRect().width > 4) { b[i].click(); return true; } if (CBZ.controls && CBZ.controls.hide) CBZ.controls.hide(); return false;");
+async function shot(name) { if (name !== "0-the-card") await card(); await frames(5); const r = await rig.send("Page.captureScreenshot", { format: "png" }), f = path.join(OUT, (PHONE ? "phone-" : "") + name + ".png"); writeFileSync(f, Buffer.from((r.result || r).data, "base64")); console.log("  wrote", f, t()); }
 try {
   await rig.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: PHONE });
   if (PHONE) await rig.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -40,6 +42,7 @@ try {
   // the trigger, as a thumb has it: held while the cross is near the ring, a tap when the square is red; flares when it screams
   await run(`var S = window.__df; S.shots = 0; S.fire = function (c, b, i) { var st = CBZ.lockonState && CBZ.lockonState(), near = b && b.dist < 900 && Math.abs(Math.atan2(b.x - c.pos.x, b.z - c.pos.z) - c.heading) % 6.283 < 0.14; if (st && st.locked && b && b.dist > 380 && i % 40 === 0) { CBZ.cityAircraftTrigger(true); CBZ.cityAircraftTrigger(false); S.shots++; } else CBZ.cityAircraftTrigger(!!near && b.dist < 700);
     var m = CBZ.cityAirThreats().missiles; for (var k = 0; k < m.length; k++) if (m[k].inbound && m[k].dist < 620 && m[k].dist > 270) { if (CBZ.cityAircraftFlare()) S.flared = (S.flared || 0) + 1; break; } }; return 1;`);
+  await sleep(400); await shot("0-the-card"); console.log("the card pressed away:", await card());
   const got = {}; let last = 0, n0 = 0, lost = null;
   for (let k = 0; k < +arg("--secs", "150"); k++) {
     await run("window.__df.step(1); return 1;"); await sleep(20);

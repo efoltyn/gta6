@@ -118,7 +118,7 @@
     if (g.mode === "sharksim") return "sharksim";
     if (CBZ.cityChuteState && CBZ.cityChuteState()) return "chute";
     const craft = P._aircraft;
-    if (craft) return craft.kind === "heli" ? "heli" : "plane";
+    if (craft) return craft.kind === "heli" ? "heli" : CBZ.cityIsFighter && CBZ.cityIsFighter(craft) ? "fighter" : "plane";
     if (CBZ.cityPaxRiding && CBZ.cityPaxRiding()) return "pax";
     if (P.driving && P._vehicle) {
       const feel = P._vehicle._playerCarFeel;
@@ -342,6 +342,29 @@
     ],
     note: "Throttle is Space, not W. W and S fly the nose. You need speed before the wings will lift you, hold Space down the runway first.",
     touchNote: "Build speed with THR + before pulling the joystick back to lift off.",
+  });
+
+  // THE FIGHTER: the same stick, and a trigger that knows how far off he is
+  // (playeraircraft.js cityAircraftTrigger). Two lines more than the aeroplane.
+  C.declare("fighter", {
+    title: "Fighter",
+    rows: [
+      ["Space / Ctrl", "Throttle up / down"],
+      ["W A S D", "Nose and bank, pull in the bank to turn hard"],
+      ["Click", "Hold: the gun. On a red square far off: a missile"],
+      ["X", "Flares, when a missile is behind you"],
+      ["G", "The gun, always"],
+      ["V", "Cockpit view"],
+      ["F", "Get out, in the air, that means jump"],
+    ],
+    touchRows: [
+      ["STICK", "Nose and bank, pull in the bank to turn hard"],
+      ["THR + / THR −", "Throttle up / down"],
+      ["FIRE", "Hold: the gun. Red square far off: a missile"],
+      ["FLARES", "The small button over it, when a missile is behind you"],
+    ],
+    note: "Put the cross in the ring and hold. A hard turn costs speed.",
+    touchNote: "Put the cross in the ring and hold. A hard turn costs speed.",
   });
 
   C.declare("heli", {
