@@ -6984,8 +6984,10 @@
       const S = FO.STYLES[op.style] || FO.STYLES.curtain;
       if (op.role === "storefront" && op.y0 > 0.3) {
         // the stall riser under a shop window: a framed panel and a sill cap
+        // (the panel stops where the cap starts: they share a face, and the
+        // 2 cm they overlapped by flickered between two colours from 6 m)
         const fc = framePick("storefront");
-        FO.box(E, f, op.t0, op.t1, 0.03, op.y0 - 0.05, 0.005, 0.05, fc);
+        FO.box(E, f, op.t0, op.t1, 0.03, op.y0 - 0.07, 0.005, 0.05, fc);
         if (op.t1 - op.t0 > 0.6) FO.box(E, f, op.t0 + 0.1, op.t1 - 0.1, 0.13, op.y0 - 0.15, 0.05, 0.075, shadeHex(fc, 1.3));
         FO.box(E, f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.07, op.y0 + 0.005, 0.005, 0.1, WPAL.stone);
       }
