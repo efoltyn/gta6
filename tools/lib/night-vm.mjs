@@ -44,7 +44,7 @@ export function bootNight(o) {
   };
   CBZ.scene.fog = new THREE.Fog(0, 1, 1000);
   CBZ.camera.position.set(0, 2.6, 5.2);
-  const win = { CBZ, THREE, location: { search: "" }, addEventListener() {}, console, performance, URLSearchParams, Math, Date };
+  const win = { CBZ, THREE, location: { search: "" }, addEventListener: (k, f) => { (win.listen = win.listen || {})[k] = (win.listen[k] || []).concat(f); }, console, performance, URLSearchParams, Math, Date };
   win.window = win; win.self = win; win.globalThis = win;
   if (o.document) win.document = o.document;
   Object.assign(win, o.globals || {});

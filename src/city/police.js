@@ -926,6 +926,10 @@
     // (on the islands the beat starts there too: every officer of an island
     // town walks out of its station's door)
     let station = (!ambient || onIsles()) && CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
+    // IN FRONTIER THE TOWN'S OWN SHERIFF ANSWERS (src/frontier/law.js): out of the office nearest to
+    // you, as many as it has. Everybody used to walk there from the one precinct, two kilometres off.
+    const local = !ambient && CBZ.frontier && CBZ.frontier.lawStation ? CBZ.frontier.lawStation(P.pos, g.wanted | 0) : null;
+    if (local) { if (local.full) return null; station = local; swat = false; }
     if (station && station.inside) {
       // a station with a hall: he comes from inside and walks out of the door
       x = station.inside.x + (rng() - 0.5) * 1.0;
@@ -939,6 +943,7 @@
       do { const p = A.randomRoadPoint(); x = p.x; z = p.z; tries++; } while (tries < 8 && !ambient && Math.hypot(x - P.pos.x, z - P.pos.z) < 90);
     }
     const c = makeCop(x, z, swat, ambient);
+    if (local) CBZ.frontier.deputize(c, local);
     if (station && station.inside && station.inside.y != null) c.pos.y = station.inside.y;   // on the station's floor
     // OUT OF THE DOOR FIRST. He starts in the hall; walked straight at a beat
     // point down the street he met the front wall and stood there, and every
@@ -2300,6 +2305,8 @@
   // ---- NPC offender registry (the city polices its own) -------------------
   CBZ.cityNpcOffense = function (ped, heat, type) {
     if (!ped || ped.dead || ped.isPlayer) return;
+    // (one of the state's own is not a wanted man to an officer: peds.js stateMan)
+    if (CBZ.cityStateMan && CBZ.cityStateMan(ped)) return;
     ped.npcHeat = (ped.npcHeat || 0) + (heat || 10);
     ped.npcWanted = ped.npcHeat > 130 ? 3 : ped.npcHeat > 60 ? 2 : ped.npcHeat > 22 ? 1 : 0;
   };
@@ -2563,6 +2570,8 @@
   // FLOOR: every district can still be picked even if its cops weight is low, so
   // the outskirts aren't left wholly unpatrolled. Falls back to randomRoadPoint.
   function patrolSeedPoint(A) {
+    const beat = CBZ.frontier && CBZ.frontier.lawBeat ? CBZ.frontier.lawBeat(patrolNear) : null;    // (the town you are in has none on its rounds)
+    if (beat) return beat;
     let best = null, bestCover = 1e9;
     for (let t = 0; t < 6; t++) {
       const p = (A.copBeatPoint ? A.copBeatPoint() : (A.randomRoadPoint ? A.randomRoadPoint() : null));
@@ -2618,7 +2627,8 @@
                                                                : (rng() < 0.5 ? 1 : -1);
     const laneIdx = (rng() * lanesPerDirP(r)) | 0;
     const lane = laneCenterP(r, dir, laneIdx);
-    const along = (rng() - 0.5) * Math.min(r.len * 0.8, 120);
+    // (a highway out there is three kilometres long, and its middle is not where he was asked for)
+    const along = p.beat ? (r.vertical ? p.z - r.z : p.x - r.x) : (rng() - 0.5) * Math.min(r.len * 0.8, 120);
     const x = r.vertical ? r.x + lane : r.x + along;
     const z = r.vertical ? r.z + along : r.z + lane;
     const heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -2653,7 +2663,8 @@
       // debris until vehicles.js reaps it).
       if (!patrolUsable(c)) { c._patrolCar = false; _patrolCars.splice(i, 1); }
     }
-    const cap = patrolCap();
+    // (Frontier's towns are two kilometres apart: the car that goes round this one is not one of the city's)
+    const cap = patrolCap() + (CBZ.frontier && CBZ.frontier.lawBeat && patrolCap() && CBZ.frontier.lawBeat(patrolNear) ? 1 : 0);
     // a unit's crew are officers (they get out as the force's own when it is
     // called): a department with nobody left in reserve puts no new car out
     if (_patrolCars.length < cap && forcePool > 0) spawnPatrolCar(A);   // one per maintain beat (1.1s) — eases them in
@@ -3915,7 +3926,7 @@
       // hunting a zip-tied suspect would shoot the body you're delivering.
       if (p.dead || p.restraint || (p.npcWanted | 0) < 1) continue;
       const d = Math.hypot(cp.x - p.pos.x, cp.z - p.pos.z);
-      if (d > 60) continue;
+      if (d > 60 || (CBZ.cityStateMan && CBZ.cityStateMan(p))) continue;
       // he has to KNOW about this one: already on him, a witness called it in,
       // or he sees him himself.
       // (or HEARD him: a man firing within earshot in the last few seconds —
@@ -4684,6 +4695,21 @@
     rawFace(c, c.pos.x + dx, c.pos.z + dz); rawHold(c);
   }
   const _copSteer = { x: 0, z: 0 };
+  /* THE LAST METRES STRAIGHT, AND ROUND WHEN HIS GOAL IS BEHIND HIM. The kernel
+     keeps a body two metres off every wall, and a place to stand is often nearer
+     to one than that: he went by it at two metres. And it keeps a way once
+     chosen (rightly: two equal ways round a house), so with the goal behind his
+     back he went on, at a run, for ever. Measured before a sheriff's window, the
+     post 1.5 m from the glass: of eight walks none arrived
+     (tools/officer-walk-check.mjs). Both only where nothing stands between. */
+  const _legHit = {}, _legOpts = { any: true };
+  function lastLeg(c, hx, hz, gd) {
+    const back = (c._steerX || 0) * hx + (c._steerZ || 0) * hz < -0.3;
+    if ((gd >= 7 && !back) || !CBZ.rayColliders) return false;
+    const free = !CBZ.rayColliders(c.pos.x, (c.pos.y || 0) + 0.9, c.pos.z, hx, 0, hz, gd < 7 ? gd - 0.1 : 3, _legHit, _legOpts);
+    if (free && back) { c._steerX = 0; c._steerZ = 0; }
+    return free && gd < 7;
+  }
   function rawStep(c, dx, dz, spd, dt, near) {
     const gd = Math.hypot(dx, dz) || 1;
     const Mv = CBZ.moves, m = Mv.motor(c);
@@ -4696,7 +4722,7 @@
     // degrees off the wall, straight again, into it again (police.js:3776
     // was the third-largest yaw writer flipping sign in the trace).
     const CN = CBZ.cityNav;
-    if (CN && CN.contextSteer && gd > 1.2) {
+    if (CN && CN.contextSteer && gd > 1.2 && !lastLeg(c, hx, hz, gd)) {
       const psx = c._steerX || 0, psz = c._steerZ || 0;
       const out = CN.contextSteer(c.pos.x, c.pos.z, hx, hz, null, 0, psx, psz, _copSteer, 1, c.pos.y || 0);   // the walls of HIS storey
       if (out && (out.x || out.z)) { c._steerX = out.x; c._steerZ = out.z; hx = out.x; hz = out.z; }

@@ -86,6 +86,15 @@ ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowL
   C.cityInteriorGlowDrop(j); C.structure = null; far(); N.settle(1, 10);
 }
 
+// ...and its furniture: the sofa's seat is filed where the turned sofa stands (city/furniture.js as shipped)
+{
+  const got = [], F0 = { CBZ: { CONFIG: {}, propRegisterSeat: (x, y, z, face, kind) => { const q = { x, y, z, face, kind }; got.push(q); return q; }, propRegisterBed: (x, y, z, hx, hz) => { const q = { x, y, z, hx, hz }; got.push(q); return q; }, onUpdate() {}, onAlways() {} }, THREE: T, console, Math }; F0.window = F0;
+  vm.runInContext(fs.readFileSync(path.join(root, "src/city/furniture.js"), "utf8"), vm.createContext(F0), { filename: "furniture.js" });
+  const at = (name, yaw, o) => { got.length = 0; const r = F0.CBZ.furnish[name](2, 0, 1.5, yaw, Object.assign({ box: () => null, ox: 100, oz: 50 }, o)); return { rec: got.map((q) => Object.assign({}, q)), r }; }, r = 0.6, c = Math.cos(r), s = Math.sin(r), turn = (q) => [100 + (q.x - 100) * c + (q.z - 50) * s, 50 - (q.x - 100) * s + (q.z - 50) * c];
+  const a = at("sofa", 0.3, {}), b = at("sofa", 0.3, { frameYaw: r }), good = a.rec.length > 0 && a.rec.every((q, i) => { const w = turn(q); return Math.hypot(w[0] - b.rec[i].x, w[1] - b.rec[i].z) < 1e-6 && Math.abs(b.rec[i].face - q.face - r) < 1e-6; }) && b.r.seats.every((q, i) => Math.abs(q.x - a.r.seats[i].x) < 1e-9);
+  ok(good, "a sofa in it is sat on where it stands (" + a.rec.length + " seats turned with the house, by " + Math.hypot(a.rec[0].x - b.rec[0].x, a.rec[0].z - b.rec[0].z).toFixed(2) + " m), and drawn as before");
+}
+
 // a bay's panes (city/buildings.js: a painted room on each, nothing real behind it)
 {
   const l = houses.find((q) => q.cz === 0 && q.cx > 100 && H.up(q.cx, q.cz, 21) && !H.up(q.cx, q.cz, 3)), pane = C.cityInteriorGlow(C.city.arena.root, l.cx - 2, 1.5, l.cz + 6 + 2.5, 1, 1.4, { x: 0, z: 1 }, { lit: false, warm: 0.8, inset: -0.01, keep: true }), plain = C.cityInteriorGlow(C.city.arena.root, l.cx + 2, 1.5, l.cz + 6 + 2.5, 1, 1.4, { x: 0, z: 1 }, { lit: false, warm: 0.8 });
@@ -108,6 +117,15 @@ ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowL
   { const q = z.b.floorTops, dark = (y) => y > Y[0] && y < Y[1];      // (the first box is the flat you are in)
     ok(!dark(q[2] - 0.2) && dark(q[2] + 0.05) && dark(q[3] - 0.2), "its own ceiling lights are out, and the ones on the ceiling below its floor are not"); }
   P.z = -4; N.settle(2, 10); ok(C.lightAt(P.x, P.z, P.y) > 0.85 && C.nightSight.unlit < 0.05, "in the corridor the light is on"); C.cityPeds = []; far(); N.settle(1, 10);
+}
+
+// a block of flats on a crooked street (city/metro_walkin.js)
+{
+  const r = 0.5, c = Math.cos(r), s = Math.sin(r), b = { ox: 6000, oz: 500, w: 24, d: 14, h: 6.8, oy: 0, storeys: 2, FH: 3.4, floorTops: [0.14, 3.4, 6.8], frameYaw: r, group: {} }, l = { cx: 6000, cz: 500, kind: "metro", building: b }, W = (x, z) => [b.ox + x * c + z * s, b.oz - x * s + z * c];
+  sites.length = 0; for (let k = 0; k < 2; k++) sites.push({ site: { b, lot: l }, k, floor: { info: { units: [0, 1, 2, 3].map((n) => ({ floor: k, n: n + 1, y: b.floorTops[k], x0: -12 + 6 * n, x1: -6 + 6 * n, z0: 0, z1: 7, door: { x: -9 + 6 * n, z: 0 }, inX: 0, inZ: 1, alongX: true })) } } });
+  far(); hour = 21; N.at(21, 6); C.cityPeds = []; N.settle(13, 10); const F = H.flats(), pn = F.map((f, i) => { const n = i % 4, k = Math.floor(i / 4), q = [-1.4, 1.4].map((dx) => { const p = W(-9 + 6 * n + dx, 7); return C.cityInteriorGlow(C.city.arena.root, p[0], b.floorTops[k] + 1.7, p[1], 1.3, 1.5, { x: s, z: c }, { lit: true, warm: 1 }); }); return q; });
+  N.settle(3, 10); const sayF = (i) => { const a = pn[i].map(lamp); return a.includes("on") ? "lit" : a.every((q) => q === "off") ? "dark" : a.join(); }, got = F.map((f, i) => sayF(i)), want = F.map((f) => f.t.in && !H.abed(f.t.x, f.t.z, 21) ? "lit" : "dark");
+  ok(F.length === 8 && got.join() === want.join() && new Set(got).size === 2, "each flat's windows are its own on a crooked street too: " + got.join(" "));
 }
 
 // break in: one of the household has something to say, and it is not said to whoever lives there (city/fitout_plans.js as shipped)

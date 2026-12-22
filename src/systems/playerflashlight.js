@@ -762,7 +762,7 @@
      the body's own nose-to-tail axis (so they climb with it), dipped to land
      some thirty metres up the road. */
   const _cf = new THREE.Vector3(), _cr = new THREE.Vector3();
-  let halfCar = 0;                // half the distance between its lamps
+  let halfCar = 0, oneLamp = 0;                // half the distance between its lamps
   function lampsOfCar(P) {
     const c = P.driving && !P._aircraft ? P._vehicle : null;
     return c && c._lampsOn && c.group && !c.dead ? c : null;
@@ -774,6 +774,8 @@
     _org.copy(c.group.position).addScaledVector(_cf, (D && D.length ? D.length * 0.5 : 2.2) + 0.15);
     _org.y += D && D.height ? Math.min(1.2, D.height * 0.44) : 0.66;
     halfCar = (D && D.width ? D.width : 1.9) * 0.36;
+    oneLamp = c._lampSide > 0 ? 1 : c._lampSide < 0 ? -1 : 0;           // (city/carlamps.js: only the left one burns, only the right, 0 both)
+    if (oneLamp && R.one) { _org.x += _cf.z * oneLamp * halfCar; _org.z -= _cf.x * oneLamp * halfCar; }      // one light for the pair: it moves over to the lamp that is left
     _fwd.copy(_cf); _fwd.y -= 0.055; _fwd.normalize();
   }
 
@@ -940,8 +942,10 @@
       R.hot.position.addScaledVector(_cr, halfCar); R.target.position.addScaledVector(_cr, halfCar + 0.55);
       R.spill.position.addScaledVector(_cr, -halfCar); R.target2.position.addScaledVector(_cr, -halfCar - 0.30);
     }
-    R.hot.intensity = (K.hot[2] + (K.hot[3] - K.hot[2]) * dark) * near;
-    R.spill.intensity = R.one ? 0 : (K.spill[2] + (K.spill[3] - K.spill[2]) * dark) * near;
+    // (of a car's pair the first is the right lamp, the second the left: a smashed one is out)
+    const only = K.twin ? oneLamp : 0;
+    R.hot.intensity = (K.hot[2] + (K.hot[3] - K.hot[2]) * dark) * near * (only ? (R.one ? 0.55 : only > 0 ? 0 : 1) : 1);
+    R.spill.intensity = R.one || only < 0 ? 0 : (K.spill[2] + (K.spill[3] - K.spill[2]) * dark) * near;
     lampsIn(true);
     R.hot.updateMatrixWorld(); R.spill.updateMatrixWorld(); R.target.updateMatrixWorld(); R.target2.updateMatrixWorld();
     if (src && src.userData.lensMat) src.userData.lensMat.emissiveIntensity = 1.2 + dark * 0.8;
