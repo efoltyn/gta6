@@ -170,6 +170,19 @@
   }
 
   const stack = [];                    // [object, unseen] pairs still to walk
+  /* A SHAPE ON A SHELF HANGS IN NO SCENE: a kit's cut, a coat, a hat, a car's merged
+     trim, kept by its maker for the next one who wears it. Each maker hands its shelf in
+     (CBZ.heldShelves.push(cache), a Map or a plain object of shapes, or of records of
+     them). One that somebody wears is met there too, and read or not all the same. */
+  const shelves = [];
+  function shelf(L) {
+    const one = function (v) {
+      if (!v || typeof v !== "object") return;
+      if (v.attributes) { for (const k in v.attributes) { const a = v.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); } if (v.index) count(v.index); lookGeo(v, true, REST); }
+      else for (const k in v) if (v[k] && v[k].isBufferGeometry) one(v[k]);
+    };
+    if (L instanceof Map) L.forEach(one); else for (const k in L) one(L[k]);
+  }
   function again() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
@@ -180,11 +193,13 @@
     turn++; sum = { js: 0, card: 0, n: 0, away: 0 };
     if (CBZ.scene) stack.push(CBZ.scene, false);
     const J = CBZ.streamJobs;
+    for (const L of (CBZ.heldShelves || []).concat(CBZ.wornShelves || [])) shelves.push(L);
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
   }
   function walk(until) {
     let n = 0;
     while (n < 400) {
+      if (!stack.length && shelves.length) { shelf(shelves.pop()); if (performance.now() > until) return; continue; }
       if (!stack.length) { again(); if (!stack.length) return; if (n) return; }
       const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false; n++; sum.n++; if (unseen0 === 2) sum.away++;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)

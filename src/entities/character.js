@@ -4272,6 +4272,7 @@
   // down. A small child's shoulders do sit up by his neck: he keeps 0.119.)
   const SHOULDER_DROP = 0.128, SHOULDER_DROP_ADULT = 0.196;    // the arm pivot sits this far below the column top
   const TORSO_SPECS = Object.create(null), TORSO_GEO = Object.create(null);
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(LIMB_GEO, SHAPE, TORSO_GEO);        // (core/heldpack.js: what waits here unread is packed)
   const SQH = Math.SQRT1_2;
   const TORSO_FACE = ["front", "side", "back", "side", "cap"];
   const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : _exp(-x * x); };

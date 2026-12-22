@@ -511,6 +511,7 @@
     // per car model, preserving envMap, existing vertex colors, exact shading,
     // roughness, metalness, and live dynamic fallback.
     const protoGeoCache = new Map();
+    (CBZ.heldShelves = CBZ.heldShelves || []).push(protoGeoCache);        // (core/heldpack.js: what waits here unread is packed)
     const trimMatCache = new Map();
     /* WHAT A PART'S OWN MATERIAL ADDS TO THE SHADER GOES WITH IT: the light its trim gives
        off by itself (vehicles.js cbzEmis: indicators, an ambulance's lamps) and the
