@@ -31,7 +31,7 @@
 
    Another camera (the CCTV feed, the phone's own lens, the water's mirror)
    is given the whole thing, as before. Phones only, Gang City and Frontier
-   (game mode "city"), the WebGL renderer.
+   (game mode "city"; the others by name, see wanted), the WebGL renderer.
 
    CBZ.CONFIG.DRAW_PACK = false   everything as it was (A/B in a running page, or ?cfg_DRAW_PACK=0)
    userData.packAll  = true       this mesh is never divided
@@ -61,7 +61,7 @@
   const FEW = 96;              // a pool no bigger is asked instance by instance: no clusters to make
   const HOT_AFTER = 3;         // so is one rewritten this many times in a row (people, traffic, a street being built)
   const DIVIDE = 3;            // pools divided a frame; the others wait their turn, asked one by one
-  const MESH_MS = 4;           // ms a frame for dividing big meshes; the others are drawn whole until theirs comes
+  const MESH_MS = 4;           // ms a frame for dividing, pools and big meshes together; a mesh that waits is drawn whole
 
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
@@ -78,7 +78,7 @@
     V.th2 = Math.tan(Math.min(1.5, Math.atan(V.th) + SLACK)); V.tv2 = Math.tan(Math.min(1.5, Math.atan(V.tv) + SLACK));
     V.sh2 = Math.sqrt(1 + V.th2 * V.th2); V.sv2 = Math.sqrt(1 + V.tv2 * V.tv2);
     V.ph = (window.innerHeight || 800) * p[5] / 2;
-    V.far = CBZ.sight && +CBZ.cityCullRadius > 0 ? CBZ.sight().detail + 50 : 1e9; V.limit = 1e9;
+    V.far = CBZ.game && CBZ.game.mode === "city" && CBZ.sight && +CBZ.cityCullRadius > 0 ? CBZ.sight().detail + 50 : 1e9; V.limit = 1e9;      // (only the city has far copies)
     // past the fog's end a thing is one flat patch of the fog's own colour (a little
     // farther for a raised eye, whose air is thinner: core/sight.js reach)
     const F = CBZ.scene && CBZ.scene.fog; V.fog = F && F.isFog && F.far > 0 ? F.far * 1.06 + Math.max(0, V.y) * 2 : 1e9;
@@ -457,7 +457,7 @@
     if (fresh) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; }
     else if (rec.runs && V.frame - rec.last > 90) rec.runs = 0;
     const few = im.count <= FEW;
-    if (few || rec.runs >= HOT_AFTER || ((fresh || !rec.C) && divided >= DIVIDE)) {
+    if (few || rec.runs >= HOT_AFTER || ((fresh || !rec.C) && (divided >= DIVIDE || spent >= MESH_MS))) {
       S.hot++;
       let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
@@ -471,7 +471,7 @@
       if (fresh || !rec.C) {
         const t0 = performance.now(); divided++;
         if (!buildPool(im, rec)) { im._cbzPk = null; return false; }
-        rec.ver = ver; S.built++; S.buildMs += performance.now() - t0;
+        const ms = performance.now() - t0; rec.ver = ver; S.built++; S.buildMs += ms; spent += ms;
         const tr = CBZ.drawPack.trace; if (tr) { const k = (im.name || (im.material && im.material.name) || "pool") + " of " + im.count; tr[k] = (tr[k] || 0) + 1; }      // (tools: who makes it divide again)
       }
       S.pools++;
@@ -501,7 +501,10 @@
   }
 
   /* ---- one frame ------------------------------------------------------------ */
-  const wanted = () => phone() && !!CBZ.game && CBZ.game.mode === "city";
+  // Gang City and Frontier. The disaster island (survival) and the prison (escape) merge their world the same
+  // way and draw it with the same camera; until they have been seen in the page they are asked for by name:
+  // ?cfg_DRAW_PACK_MODES=survival,escape. (The war has pools and rules of its own, src/battle/massdraw.js.)
+  const wanted = () => { const m = CBZ.game && CBZ.game.mode; return !!m && phone() && (m === "city" || String(CBZ.CONFIG.DRAW_PACK_MODES || "").split(",").indexOf(m) >= 0); };
   function begin(cam) {
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
