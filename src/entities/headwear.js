@@ -2327,14 +2327,14 @@
     return (_albedoTex[name] = tex);
   }
   const _hwMatCache = new Map();
-  function hwMat(hex, opts) {
+  function hwMat(hex, opts, fused) {
     opts = opts || {};
     const r = opts.rough != null ? opts.rough : 0.90;
     const mt = opts.metal != null ? opts.metal : 0.02;
     const sf = opts.surf || "";
     const bs = opts.bump != null ? opts.bump : 0.008;
     const envI = opts.envI != null ? opts.envI : (r < 0.35 ? 0.95 : 0.45);
-    const k = hex + "|" + r + "|" + mt + "|" + sf + "|" + bs + "|" + envI;
+    const k = hex + "|" + r + "|" + mt + "|" + sf + "|" + bs + "|" + envI + (fused ? "|f" : "");
     let m = _hwMatCache.get(k);
     if (m) return m;
     const bm = sf ? surfTex(sf) : null;
@@ -2349,6 +2349,7 @@
       envMap: CBZ.ENV || null,
       envMapIntensity: envI,
     });
+    if (fused) m.vertexColors = true;
     if (CBZ.lookMat) CBZ.lookMat(m);
     m._shared = true;
     m._cbzPbr = true;
@@ -2544,6 +2545,8 @@
       if (cover) {
         const cv = (geometry(act.kind, form, act.variant, far ? 1 : 0, act.beard) || {}).cover || cover;
         const g = compressHair(far ? base.far : base.near, cv, form, k, !longShown);
+        // (heads of one form differ in size alone: near, only the very same shape is shared; far, whatever fits)
+        if (CBZ.bodyKin) CBZ.bodyKin(g, "hair " + ud.hairStyle + (far ? " far" : ""), far ? undefined : 0.002);
         pair = far ? { near: base.near, far: g } : { near: g, far: base.far };
       }
       ud.hairLods = pair;
@@ -2593,18 +2596,70 @@
     }
     fitHair(rig);
   }
-  function makeMeshes(group, entry, kind, opts) {
+  /* ONE HAT, ONE PART. The cloth, the underside of its brim, the dark inside of
+     a hood, the band, its binding and its buckle were up to five meshes on every
+     head: a hundred draws on a street where everybody has a hat. A WORN hat is
+     one mesh with its colours in its corners. A hat of one colour carries only
+     the depths (white, and the shades roleMat gives an underside and an inside),
+     so its colour stays the material's and every colour shares the shape; one
+     with a band in another colour carries both, and is shared by everybody in
+     those two. Whatever shines or is seen through (a patent peak, a badge, a
+     shell, a visor) stays a part of its own, and a hat on a shelf (build) keeps
+     them all. */
+  const DEPTH = { main: 1, under: Math.pow(0.68, 2.2), inside: Math.pow(0.30, 2.2) };
+  const BANDED = { accent: 1, trim: 1, metal: 1 }, SHINY = { peak: 1, hard: 1, smoke: 1, clear: 1, accent2: 1, strap: 1 };
+  const _fc = new THREE.Color();
+  function banded(entry) {
+    if (entry.isBanded == null) { const G = entry.geos; entry.isBanded = !!G.main && !!G.accent && !Object.keys(G).some((r) => SHINY[r]) && !/^(peaked|milcap|firehat|hardhat)$/.test(entry.kind); }
+    return entry.isBanded;
+  }
+  function fused(entry, opts) {
+    const two = banded(entry), L = ROLE_ORDER.filter((r) => entry.geos[r] && (DEPTH[r] || (two && BANDED[r])));
+    if (L.length < 2 || L[0] !== "main") return null;
+    const key = two ? [opts.color, opts.accent, opts.metal].join() : "", C = entry.fused || (entry.fused = Object.create(null));
+    if (C[key]) return C[key];
+    const p = [], u = [], n = [], c = [], ix = [], parts = {}; let at = 0;                    // parts: role -> [first index, how many]
+    for (const r of L) {
+      const g = entry.geos[r], A = g.attributes, N = A.position.count;
+      if (two) _fc.copy((r === "metal" && opts.metal === "silver" ? SILVER() : roleMat(entry.kind, r, opts.color, opts.accent)).color); else _fc.setRGB(DEPTH[r], DEPTH[r], DEPTH[r]);
+      for (let i = 0; i < N; i++) c.push(_fc.r, _fc.g, _fc.b);
+      for (let i = 0; i < N * 3; i++) { p.push(A.position.array[i]); n.push(A.normal.array[i]); }
+      for (let i = 0; i < N * 2; i++) u.push(A.uv.array[i]);
+      parts[r] = [ix.length, g.index.count];
+      for (let i = 0; i < g.index.count; i++) ix.push(g.index.array[i] + at);
+      at += N;
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [k, a, w] of [["position", p, 3], ["normal", n, 3], ["uv", u, 2], ["color", c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, w));
+    g.setIndex(at > 65535 ? new THREE.Uint32BufferAttribute(ix, 1) : new THREE.Uint16BufferAttribute(ix, 1));
+    g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true; g.name = "hat~" + entry.kind; g.userData.banded = two; g.userData.parts = parts;
+    return (C[key] = g);
+  }
+  // (a buckle, an edge binding, a chin strap: under a pixel on a light body; an agal is not)
+  const FINE = { metal: 1, trim: 1, strap: 1 }, fine = (kind, role) => !!FINE[role] && kind !== "shemagh";
+  function partOf(entry, role, opts) {
+    const f = fused(entry, opts);
+    if (role === "main") return f || entry.geos.main;
+    return f && (DEPTH[role] || (banded(entry) && BANDED[role])) ? null : entry.geos[role];
+  }
+  function wornMat(kind, g, role, opts) {
+    if (role === "metal" && opts.metal === "silver") return SILVER();
+    if (role === "main" && g.attributes.color) return hwMat(g.userData.banded ? 0xffffff : opts.color != null ? opts.color : (DEFAULTS[kind] || [0x333333])[0], SURF_OF[kind] || { surf: "twill", rough: 0.90, metal: 0.01, bump: 0.008 }, true);
+    return roleMat(kind, role, opts.color, opts.accent);
+  }
+  function makeMeshes(group, entry, kind, opts, worn, lod) {
     const meshes = [];
     for (const role of ROLE_ORDER) {
-      const g = entry.geos[role];
+      const g = worn ? partOf(entry, role, opts) : entry.geos[role];
       if (!g) continue;
-      let mat = roleMat(entry.kind, role, opts.color, opts.accent);
+      let mat = worn ? wornMat(entry.kind, g, role, opts) : roleMat(entry.kind, role, opts.color, opts.accent);
       if (role === "metal" && opts.metal === "silver") mat = SILVER();
       const m = new THREE.Mesh(g, mat);
       m.name = "hat-" + role;
       m.castShadow = role === "main";
       m.receiveShadow = false;
       m.userData.hatRole = role;
+      if (lod && fine(entry.kind, role)) m.visible = false;
       m.userData.clothingPart = "headwear";
       if (SEE_THROUGH[role]) { m.renderOrder = 2; m.castShadow = false; }   // glass after the head it shows
       group.add(m);
@@ -2635,11 +2690,8 @@
     if (prev && prev.key === key) {
       prev.seq = ++SEQ;
       if (prev.color !== opts.color || prev.accent !== opts.accent || prev.metal !== opts.metal) {
-        for (const m of prev.meshes) {
-          let mat = roleMat(k, m.userData.hatRole, opts.color, opts.accent);
-          if (m.userData.hatRole === "metal" && opts.metal === "silver") mat = SILVER();
-          m.material = mat;
-        }
+        const was = geometry(k, rig.headForm || "m", variant, st.lod, prev.beard);
+        for (const m of prev.meshes) { const role = m.userData.hatRole, g = was && partOf(was, role, opts); if (g) m.geometry = g; m.material = wornMat(k, m.geometry, role, opts); }
         prev.color = opts.color; prev.accent = opts.accent; prev.metal = opts.metal;
       }
       resolve(rig);
@@ -2655,7 +2707,7 @@
     group.name = "headwear-" + k;
     group.scale.setScalar(hs / 0.6);
     group.userData.headwear = k;
-    const meshes = makeMeshes(group, entry, k, opts);
+    const meshes = makeMeshes(group, entry, k, opts, true, st.lod);
     host.add(group);
     st.layers[owner] = { owner, kind: k, variant, key, group, meshes, cover: entry.cover, beard: beardGeo, prio: PRIO[owner] != null ? PRIO[owner] : 2,
       color: opts.color, accent: opts.accent, metal: opts.metal, seq: ++SEQ };
@@ -2679,7 +2731,7 @@
     for (const o in st.layers) {
       const L = st.layers[o], entry = geometry(L.kind, form, L.variant, lod, L.beard);
       if (!entry) continue;
-      for (const m of L.meshes) { const g = entry.geos[m.userData.hatRole]; if (g) { m.geometry = g; m.visible = true; } else m.visible = false; }
+      for (const m of L.meshes) { const role = m.userData.hatRole, g = partOf(entry, role, L); if (g && !(lod && fine(L.kind, role))) { m.geometry = g; m.material = wornMat(L.kind, g, role, L); m.visible = true; } else m.visible = false; }
     }
     fitHair(rig);
   }
