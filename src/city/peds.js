@@ -1109,10 +1109,14 @@
     // the flag false to bring the painted basics seams back for nobodies.
     const _plain = !CBZ.CONFIG || CBZ.CONFIG.CITY_PLAIN_CIVVIES == null || !!CBZ.CONFIG.CITY_PLAIN_CIVVIES;
     let _castFit = null, _deferredFit = null;
+    // ONE PERSON, ONE WARDROBE: dealt off his colours and his name (off the colours
+    // alone fifteen men of a crew were one man), kept in the record for every
+    // later re-dress (outfits.js pedSeed). No draw on the random stream.
+    let fitSeed = (skin ^ outfit) | 0; for (let i = 0; i < nm.length; i++) fitSeed = (Math.imul(fitSeed, 31) + nm.charCodeAt(i)) | 0;
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const fit = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: (skin ^ outfit) | 0, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
+      const fit = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
       if (fit && fit.colors) {
         if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
         else _deferredFit = fit;
@@ -1226,6 +1230,11 @@
       job = JOB_RECAST[(r() * JOB_RECAST.length) | 0];
       jobRecast = true;
     }
+    // A CHILD HAS NO TRADE: births.js leaves `job` empty and level.js titles him
+    // by his age, and yet both rolls above dealt him one (a baby in a sleepsuit
+    // was a street vendor), with an addict's share on top. The rolls stay, so
+    // nothing after them on the stream moves; what they said does not.
+    if (isChild) { job = opts.job || null; jobRecast = false; traits.drugUser = !!opts.drugUser; }
     // MILITARY RANK: a soldier-costumed ped (island base troops, biome guards —
     // anyone cast with the soldier/military job that paints the camo + olive cap)
     // gets a real rank so level.js reads "Lv.36 Lieutenant", not "Civilian".
@@ -1307,7 +1316,7 @@
       // the cast outfit id this body was dressed in at spawn (a uniform/gang/
       // business fit), so outfits.js redressPed knows to strip cast paint when
       // the body later reverts to an ordinary civilian. null = plain civilian.
-      _castFit: _castFit,
+      _castFit: _castFit, _fitSeed: fitSeed,
       _spawnHidden: !!spawnHidden,
       _rigSeed: _rigSeed,
     };
@@ -4596,6 +4605,61 @@
     return _shotPt;
   }
 
+  /* IS ONE OF MINE STANDING IN THIS LANE? (page, 2026-12-22: gunmen at the
+     Mansion gate, and three officers put down by each other.) The question the
+     soldiers of the battle sim ask on every trigger pull (src/battle/fire.js
+     mateInLane: the whole line out to the mark, in a cone as wide as a man's
+     shoulders and the round's spread), asked here by the people who have mates:
+     the state's own (police, guards, soldiers, and the President and his guests
+     are theirs too) and the members of one gang. Somebody firing in a panic asks
+     nobody. A man of the state who is after somebody who is not shooting (an
+     order, city/orders.js) waits for a passer-by as well: six people along a
+     street, and every round of an ordered killing found one of them. When there
+     is a gun going off at the other end he does not have that time. 0 = clear, else the side he is on (+1 right, -1 left): the gun stays
+     up, silent, and the man steps off the line to the other side (move()). */
+  function stateMan(p) {
+    return !!(p && !p._presStorm && !p._coup && !p._turned && !p.rampage &&
+      (p.kind === "cop" || p._protUnit || p._protRole || p._protOff || p._motorcade || p.organization === "state" || p.organization === "military"));
+  }
+  function sameSide(a, b) {
+    if (a.gang || b.gang) return !!a.gang && a.gang === b.gang;
+    if (a.faction && a.faction === b.faction) return true;
+    return stateMan(a) && (stateMan(b) || !!b._presGuest);
+  }
+  /* NO GUN FOR A FIST. An officer hit by somebody in a crowd answers in the same
+     frame, with what is in his hand (struck(), then this tick), before his own
+     post has had a word in it: one shove at the gate, one man shot dead. The
+     state's people keep their fingers off the trigger for a member of a crowd
+     who carries nothing, unless they were ordered to (city/orders.js) or he is
+     one of those who broke in: they have their hands for him. */
+  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormer && !att._order && stateMan(att)); }
+  function mateInLane(att, tgt, d) {
+    const st = stateMan(att);
+    if (!(d > 1.4) || !(st || att.gang || att.faction)) return 0;
+    const ax = att.pos.x, az = att.pos.z, nx = (tgt.pos.x - ax) / d, nz = (tgt.pos.z - az) / d;
+    const reach = Math.min(d + 3.2, 90), ey = (att.pos.y || 0) + 1.4, sl = ((tgt.pos.y || 0) + 1.3 - ey) / d;
+    let worst = 0, off = 9;
+    const look = function (o, op, stranger) {
+      const ox = op.x - ax, oz = op.z - az, al = ox * nx + oz * nz;
+      if (al < 0.8 || al > reach) return;
+      const s = ox * nz - oz * nx, w = s < 0 ? -s : s;
+      if (w >= (stranger ? 0.4 + al * 0.03 : 0.62 + al * 0.012) || w >= off) return;      // (a stranger: exactly where a stray round of his could go, crossfire below)
+      const h = ey + sl * al - (op.y || 0);                 // does the line pass through him, or over him / under him
+      if (h < -0.1 || h > 2.0) return;
+      off = w; worst = s >= 0 ? 1 : -1;
+    };
+    const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
+    const waits = st && !(tgt.isPlayer ? CBZ.cityHasGun && CBZ.cityHasGun() : tgt.armed && (tgt.rage || tgt.rampage || tgt.state === "fight"));
+    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o && o !== att && o !== tgt && !o.dead && !o.inCar && o.pos && !(o.ko > 0) && (sameSide(att, o) || (waits && !o.rampage && o.rage !== att))) look(o, o.pos, !sameSide(att, o)); }
+    const K = CBZ.cityCops;
+    if (st && K) for (let i = 0; i < K.length; i++) { const o = K[i]; if (o && o !== att && o !== tgt && !o.dead && !o.inCar && o.pos && !(o.ko > 0)) look(o, o.pos); }
+    const P = CBZ.player;
+    if (st && !tgt.isPlayer && P && P.pos && !P.dead && !P.driving && CBZ.isSittingPresident && CBZ.isSittingPresident()) look(P, P.pos);
+    return worst;
+  }
+
+  CBZ.cityInLane = mateInLane;                  // (the one question, for whoever else holds a trigger: city/orders.js)
+
   // ---- CROSSFIRE: a fired round that doesn't cleanly hit its mark can catch an
   //      innocent BYSTANDER near the line of fire. Real GTA chaos: get caught in a
   //      shootout and you bleed. Cheap + bounded: only runs when a shot is actually
@@ -4612,7 +4676,7 @@
     let dx = tgt.pos.x - ax, dz = tgt.pos.z - az;
     const len = Math.hypot(dx, dz) || 1;
     dx /= len; dz /= len;                                   // unit shot direction
-    const peds = CBZ.cityPeds;
+    const peds = CBZ.cityPeds, wide = stateMan(att) ? 0.03 : 0.06;
     let scanned = 0;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
@@ -4623,7 +4687,10 @@
       // cheap pre-cull by gross distance before the perp math (keeps the scan tight)
       if (Math.abs(rx) > 30 || Math.abs(rz) > 30) continue;
       const perp = Math.abs(rx * dz - rz * dx);              // signed perp distance to the line
-      if (perp > 1.6) continue;                              // not in the path of the round
+      // how wide of the line a round goes is an ANGLE: a flat 1.6 m let a man
+      // at arm's length beside the muzzle be hit by it. (Three degrees from a
+      // hand that never learned; half that from one that did)
+      if (perp > Math.min(1.6, 0.35 + along * wide)) continue;   // not in the path of the round
       // n-cap: only consider a handful of candidates near the line, then stop.
       if (++scanned > 6) break;
       // struck a bystander — they take a real round.
@@ -4734,7 +4801,7 @@
     const prf = IQ && IQ.profile ? IQ.profile(att) : null;
     const gunReach = prf && prf.cls !== "none" ? prf.hi + 4 : 26;
     const isMeleeW = !!(att.weapon && CBZ.weaponById && (CBZ.weaponById(att.weapon) || {}).melee);
-    if (att.armed && !isMeleeW && att.ammo > 0 && dh < gunReach) {
+    if (att.armed && !isMeleeW && att.ammo > 0 && dh < gunReach && !handsForHim(att, tgt)) {
       // HOSTAGE DETERRENCE: non-sniper shooters hold fire when the player has
       // a live person grabbed, keeping their gun trained in a standoff. Snipers
       // are NOT deterred and still take the shot.
@@ -4768,6 +4835,9 @@
         att.attackCD = 0.25 + rng() * 0.3;               // brief beat, then re-check for a clean angle
         return;
       }
+      // a clear line through walls, and one of his own standing in it: not now
+      const mate = mateInLane(att, tgt, dh);
+      if (mate) { att._laneT = 0.55; att._laneS = -mate; att.attackCD = 0.16 + rng() * 0.12; return; }
       // clear line — take the real shot (cadence + damage from the gun's profile).
       const prof = NPC_GUN[att.weapon] || NPC_GUN_DEF;
       const baseDmg = prof.dmg + rng() * prof.dspr;
@@ -7881,6 +7951,14 @@
           // the target can die inside this same frame (the gate firefight showed it): face it only while it exists
           if (ped.rage && ped.rage.pos) faceTo(ped, ped.rage.pos.x, ped.rage.pos.z, 0.25);
         }
+      }
+      // one of his own is in his line (mateInLane): he steps off it to the
+      // other side, gun up, eyes on the mark, until he has a clear one
+      if (ped._laneT > 0 && ped.rage && ped.rage.pos && d > 0.5) {
+        ped._laneT -= dt;
+        const nx = (ped.rage.pos.x - ped.pos.x) / d, nz = (ped.rage.pos.z - ped.pos.z) / d;
+        ped.target.set(ped.pos.x + nz * ped._laneS * 2.4, 0, ped.pos.z - nx * ped._laneS * 2.4);
+        spd = ped.baseSpeed * 0.95;
       }
       // COMBAT FOOTWORK FACES THE MARK. A short tactical hop — a peek step,
       // a separation shuffle, sliding one position over — is a SIDE-STEP, not

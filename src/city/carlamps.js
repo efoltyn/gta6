@@ -15,6 +15,11 @@
        bumper 24 m down the road, widening and fading.
      • TAIL pool: a short red glow behind the rear bumper, brighter while
        the brake lamps are on (vehicles.js's setBrake flag).
+   A SMASHED LAMP THROWS NOTHING (car._parts.lamps, city/crashphys.js): one
+   left and the beam is that side's half, narrower and off the centre line
+   (`_lampSide`: +1 only its left burns, -1 only its right, 0 both); none and
+   `_lampsOn` is false, the road is dark and so is the car for whoever watches
+   it. A broken tail lamp takes its half of the red.
    Both fade in with CBZ.nightAmount (lamps come on at dusk, not at a
    clock tick) and are hidden outright by day, so the daytime cost is one
    early return. On top of the decals the SHARED lamp materials
@@ -256,20 +261,23 @@
       if (!lit(c)) { if (c) c._lampsOn = false; continue; }
       const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
       if (dx * dx + dz * dz > LAMP_GATE2) { c._lampsOn = false; continue; }
-      c._lampsOn = k > 0.3;                          // census flag: "lit" means visibly lit, not a 2% dusk fade
+      const gone = c._parts ? c._parts.lamps : 0, front = (gone & 1 ? 0 : 1) + (gone & 2 ? 0 : 1), rear = (gone & 4 ? 0 : 1) + (gone & 8 ? 0 : 1);
+      c._lampSide = front === 1 ? (gone & 1 ? -1 : 1) : 0; const tailSide = rear === 1 ? (gone & 4 ? -1 : 1) : 0;
+      c._lampsOn = k > 0.3 && front > 0;             // census flag: "lit" means visibly lit, not a 2% dusk fade
       const dims = (c.group.userData && c.group.userData.vehicleDims) || null;
       const half = dims && dims.length ? dims.length * 0.5 : 2.2;
       const w = dims && dims.width ? dims.width : 2.0;
       const h = c.heading, fx = Math.sin(h), fz = Math.cos(h);
       const carY = c.group.position.y;
       const brake = c._brakeOn ? 1.6 : 1;            // tail glow grows on the brakes
-      const hx = c.pos.x + fx * (half - 0.2), hz = c.pos.z + fz * (half - 0.2);
-      const tx = c.pos.x - fx * (half - 0.1), tz = c.pos.z - fz * (half - 0.1);
-      const HW = Math.max(HEAD_W, w * 3), TW = Math.max(TAIL_W, w * 1.15) * brake, TL = TAIL_LEN * brake;
+      const hs = c._lampSide * w * 0.37, ts = tailSide * w * 0.3;       // (+x of the car is (cos h, -sin h))
+      const hx = c.pos.x + fx * (half - 0.2) + fz * hs, hz = c.pos.z + fz * (half - 0.2) - fx * hs;
+      const tx = c.pos.x - fx * (half - 0.1) + fz * ts, tz = c.pos.z - fz * (half - 0.1) - fx * ts;
+      const HW = Math.max(HEAD_W, w * 3) * (front === 2 ? 1 : front ? 0.6 : 0.001), TW = Math.max(TAIL_W, w * 1.15) * brake * (rear === 2 ? 1 : rear ? 0.55 : 0.001), TL = TAIL_LEN * brake;
       // re-drape when the car has moved / turned / changed tail size since the
       // last sample; over the per-frame budget a car keeps its last drape
       let ys = c._lampY || null;
-      const stale = !ys || c._lampBrake !== brake ||
+      const stale = !ys || c._lampBrake !== brake || c._lampGone !== gone ||
         (c.pos.x - c._lampX) * (c.pos.x - c._lampX) + (c.pos.z - c._lampZ) * (c.pos.z - c._lampZ) > RESAMPLE_D2 ||
         Math.abs(h - c._lampH) > RESAMPLE_DH;
       if (f && stale && (budget > 0 || !ys)) {
@@ -281,7 +289,7 @@
           drapeHeights(f, gc, tx, tz, h + Math.PI, TW, TL, TNW, TNL, gT, ys, HV);
           c._lampFlat = false;
         } else c._lampFlat = true;                   // on a deck / ferry / off the drawn ground
-        c._lampX = c.pos.x; c._lampZ = c.pos.z; c._lampH = h; c._lampBrake = brake;
+        c._lampX = c.pos.x; c._lampZ = c.pos.z; c._lampH = h; c._lampBrake = brake; c._lampGone = gone;
       }
       const drape = f && ys && !c._lampFlat ? ys : null;
       writeSlot(head, n, hx, hz, h, HW, HEAD_LEN, drape, 0, carY + EPS + 0.03);

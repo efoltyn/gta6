@@ -537,10 +537,11 @@
       k.lampT = k.men.some((p) => alive(p) && lampedBy(P, p)) ? (k.lampT || 0) + sense : 0; S.lamped = k.lampT;
       S.shots = gunfire(k);
       k.boltT = k.state === "beat" && !k.men.some((p) => alive(p) && p.state !== "flee") ? (k.boltT || 0) + sense : 0; S.bolted = k.boltT; S.shout = k.voice ? k.t - k.voiceT : 0;
-      /* BEATEN: out cold, on the floor, or three quarters of the way there by
-         their hands. (Two men's fists would take a minute to knock you out by
-         vitals' own count; nobody stands and hits a man that long.) */
-      const V = CBZ.vitals; S.beaten = !!((V && V.state && (V.state(P) === "ko" || V.state(P) === "down")) || (k.state === "beat" && (P._phys && P._phys.down > 0.5 || P.hp <= 0.28 * (P.maxHp || 200) && (k.hp0 || 0) - P.hp >= 10)));
+      /* BEATEN: out cold, on the floor, or as good as there by their hands: a
+         third of all he has for a pair after a quick wallet, half for men who
+         mean it. (In the city two of them landed 5 hp a second between them: to
+         three quarters it took half a minute, and a window opens after five.) */
+      const V = CBZ.vitals; S.beaten = !!((V && V.state && (V.state(P) === "ko" || V.state(P) === "down")) || (k.state === "beat" && (P._phys && P._phys.down > 0.5 || P.hp <= 0.28 * (P.maxHp || 200) && (k.hp0 || 0) - P.hp >= 10 || (k.hp0 || 0) - P.hp >= (k.hard ? 0.5 : 0.3) * (P.maxHp || 200))));
       const to = P.dead ? ["scatter", "dead"] : rules.next(k.state, S);
       if (to) {
         if (to[0] === "done") { done(k); return; }

@@ -36,7 +36,7 @@ function world(merge, pbr) {
   ctx.CBZ = { CONFIG: { CAR_VC_MERGE: merge, GFX_PBR_MATERIALS: !!pbr }, gfxPbrArmed: !!pbr, gfxTier: { pbr: !!pbr }, game: { mode: "test" }, onAlways() {}, onUpdate() {}, on() {}, flags: {} };
   ctx.addEventListener = () => {}; ctx.removeEventListener = () => {}; ctx.requestAnimationFrame = () => 0;
   for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/world/carfx.js", "src/city/carlamps.js", "src/city/carparts.js",
-    "src/city/carbody.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/vehicles.js"]) {
+    "src/city/carbody.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/crashphys.js", "src/city/vehicles.js"]) {
     vm.runInContext(read(f), ctx, { filename: f });
   }
   return ctx;

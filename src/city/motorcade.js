@@ -124,7 +124,11 @@
   const ADV_OFF = 38;                              // the advance car's staging slot
   const ADV_GAP = 10;                              // arc metres a column car keeps behind the advance car
   const RAM_HP = 12;                               // engine HP one crash must take off the state car to count as a ram
-  const V_ROAD = 14, V_EVAC = 22, V_YARD = 6;      // m/s
+  /* HOW FAST A PRESIDENT IS DRIVEN. Eight kilometres at the 50 km/h of a town took
+     ten minutes (page, 2026-12-22). On an open road an escorted column goes at a
+     hundred; at a crossing, while the car in front holds the traffic, and where
+     people stand at the kerb, it is a car in a town. */
+  const V_ROAD = 27, V_TOWN = 14, V_CROSS = 12, V_EVAC = 34, V_YARD = 6;      // m/s
   const LAT_N = 3.0, LAT_E = 5.5;                  // lateral grip budget (m/s^2) for bend speed
   const BRAKE_N = 3.2, BRAKE_E = 5.0, ACC_N = 2.2, ACC_E = 4.0;
   const MAX_POSTS = 3;                             // side-street police posts per trip
@@ -169,13 +173,15 @@
   }
   function mansion() { return govSite("execmansion"); }
   function camPos() { return (CBZ.camera && CBZ.camera.position) || (CBZ.player && CBZ.player.pos) || null; }
-  // somewhere a body or a car can appear/vanish without the player watching:
-  // the engine's one rule (systems/leave.js over config.js npcTransitionSafe
-  // with occlusion), never closer than 30 m, nothing drawn past 95 m. The
-  // yaw cone below is the fallback on a page without it.
+  // somewhere a body or a car can appear/vanish without the player ever knowing:
+  // protection.js's one rule for the President's people (offstage: never near
+  // you, in the open only a hundred metres off and off your screen, or behind
+  // the walls you are inside). It was "off the screen this instant, 24 m away":
+  // you turned round and the policeman at the corner was gone. The yaw cone
+  // below is the fallback on a page without it.
   function unseen(x, z) {
-    if (CBZ.protection && CBZ.protection.isUnseenSpot) {
-      try { return !!CBZ.protection.isUnseenSpot(x, z, 0, { minD: 24, occMinD: 8 }); } catch (e) {}
+    if (CBZ.protection && CBZ.protection.offstage) {
+      try { return !!CBZ.protection.offstage(x, z, 0, false) || indoorsOver(x, z); } catch (e) {}
     }
     if (CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: x, z: z }, { minDistance: 30, far: 1e6 }); } catch (e) {} }
     const c = camPos(); if (!c) return true;
@@ -184,6 +190,14 @@
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
     // the camera looks along (-sin yaw, -cos yaw) in this engine
     return (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / d < -0.2;
+  }
+
+  // you are inside one of the houses and its walls are between you and the court
+  function indoorsOver(x, z) {
+    const s = mansion(), F = s && s.security && s.security.footprints, p = CBZ.player && CBZ.player.pos;
+    if (!F || !p) return false;
+    for (let i = 0; i < F.length; i++) if (p.x > F[i].minX + 0.3 && p.x < F[i].maxX - 0.3 && p.z > F[i].minZ + 0.3 && p.z < F[i].maxZ - 0.3) return !!CBZ.protection.offstage(x, z, 0, true);
+    return false;
   }
 
   /* ============================================================
@@ -427,6 +441,7 @@
     const o = {
       src: "motorcade", archetype: "security", job: kind === "cop" ? "police officer" : "secret service",
       armed: true, weapon: "Pistol", aggr: 0.55, wealth: 0.4, hp: 140,
+      allowVisibleSpawn: true,      // drawn from his first frame: the place has been asked about (unseen)
     };
     if (opts) for (const k in opts) o[k] = opts[k];
     let p = null;
@@ -641,25 +656,42 @@
     f.driver = null; f.crew = [];
   }
 
+  /* THE DRIVERS ARE IN THEIR CARS BEFORE YOU COME OUT. Five men used to come
+     into being in the seats of five parked cars at the moment you got into
+     yours, four of them in plain view through the glass. A parked column is
+     crewed where nobody can see it done (you are upstairs, or away), one car a
+     second, and the men stay at the wheel between rides. */
+  function manCars() {
+    if (MC.where !== "home" || !MC.onCourt || RUN) return;
+    const L = liveCars().concat(MC.adv && carLive(MC.adv.car) ? [MC.adv] : []);
+    for (let i = 0; i < L.length; i++) {
+      const f = L[i], c = f.car;
+      if ((f.driver && !f.driver.dead) || c.player || !unseen(c.pos.x, c.pos.z)) continue;
+      if (seatDriver(f, f.role === "police" ? "cop" : "agent")) return;
+    }
+    const f = fc("follow");
+    if (f && f.car && carLive(f.car) && !f.crew.length && unseen(f.car.pos.x, f.car.pos.z)) seatFollow(f);
+  }
+  function seatDriver(f, kind) {
+    const c = f.car, p = carPoint(c, -2.2, 0), d = postPed(p.x, p.z, kind, { controlled: true });
+    if (!d) return false;
+    if (!seatIn(d, c, SEAT_DRIVER)) { unpost(d); return false; }
+    f.driver = d; c.npcDriver = d;
+    d._cbzDriving = { car: c, motorcade: true };   // boardingHolds + cityPaxChauffeured
+    return true;
+  }
+  function seatFollow(f) {
+    const c = f.car, p = carPoint(c, 2.2, 0), a = postPed(p.x, p.z, "agent", { controlled: true, weapon: "SMG" });
+    if (a && seatIn(a, c, SEAT_PRINCIPAL)) f.crew.push(a); else if (a) unpost(a);
+  }
+
   // ---- crew up: real bodies in the seats for a trip -------------------------
   function crewUp(R) {
     const L = liveCars();
     for (let i = 0; i < L.length; i++) {
       const f = L[i], c = f.car;
-      if (!f.driver || f.driver.dead) {
-        const p = carPoint(c, -2.2, 0);
-        const d = postPed(p.x, p.z, f.role === "police" ? "cop" : "agent", { controlled: true });
-        if (d && seatIn(d, c, SEAT_DRIVER)) {
-          f.driver = d;
-          c.npcDriver = d;
-          d._cbzDriving = { car: c, motorcade: true };   // boardingHolds + cityPaxChauffeured
-        } else if (d) unpost(d);
-      }
-      if (f.role === "follow" && !f.crew.length) {
-        const p = carPoint(c, 2.2, 0);
-        const a = postPed(p.x, p.z, "agent", { controlled: true, weapon: "SMG" });
-        if (a && seatIn(a, c, SEAT_PRINCIPAL)) f.crew.push(a); else if (a) unpost(a);
-      }
+      if (!f.driver || f.driver.dead) seatDriver(f, f.role === "police" ? "cop" : "agent");
+      if (f.role === "follow" && !f.crew.length) seatFollow(f);
       if (f.role === "state") {
         // the door agent rides up front; the President has the back
         const slot = SEAT_FRONT;
@@ -671,12 +703,7 @@
         }
       }
     }
-    if (MC.adv && carLive(MC.adv.car) && (!MC.adv.driver || MC.adv.driver.dead)) {
-      const c = MC.adv.car, p = carPoint(c, -2.2, 0);
-      const d = postPed(p.x, p.z, "agent", { controlled: true });
-      if (d && seatIn(d, c, SEAT_DRIVER)) { MC.adv.driver = d; c.npcDriver = d; d._cbzDriving = { car: c, motorcade: true }; }
-      else if (d) unpost(d);
-    }
+    if (MC.adv && carLive(MC.adv.car) && (!MC.adv.driver || MC.adv.driver.dead)) seatDriver(MC.adv, "agent");
   }
 
   // ---- building a trip's path from wherever the column is -------------------
@@ -836,6 +863,7 @@
   function depart(R) {
     R.phase = "drive"; MC.phase = "drive"; MC.stopT = 0;
     MC.onCourt = false; MC.where = "away";                        // the column has left its stand
+    MC.shutSaid = 0; MC.shutT = 0;
     detailSay("depart");
     if (CBZ.sfxAt) { const c = stateCar(); if (c) { try { CBZ.sfxAt("door_close", c.pos.x, c.pos.z, { volume: 0.5 }); } catch (e) {} } }
     emit("motorcade", { phase: "depart", to: R.to, route: R.route });
@@ -850,9 +878,49 @@
     if (RUN === R) RUN = null;
     if (why === "abort" && typeof R.onAbort === "function") { try { R.onAbort(R.handle, R.reason); } catch (e) {} }
     if (typeof R.onDone === "function") { try { R.onDone(R.handle, why); } catch (e) {} }
-    // crew go home when nobody is looking
-    for (let i = 0; i < MC.cars.length; i++) if (MC.where === "home") dropCrew(MC.cars[i], false);
-    if (MC.where === "home" && MC.adv && MC.adv.driver) { MC.dismiss.push({ p: MC.adv.driver, car: MC.adv.car }); if (MC.adv.car) MC.adv.car.npcDriver = null; MC.adv.driver = null; }
+    // (home again the drivers stay at the wheel: manCars)
+  }
+
+  /* PEOPLE IN THE ROAD. A crowd at the Mansion's gate stands on the road he
+     leaves by. The column used to drive through it at the speed of the bend:
+     a massacre, and every one of them on his account (page, 2026-12-22: a ride
+     into town past the protest, and the President was taken from office and
+     put in a cell). People who are only shouting make way for a car that comes
+     at a walk; people who are angry stand where they are, and then this road
+     is closed: the man in front says so, once, and the car waits. Under fire it
+     goes at a pace that pushes people aside and puts nobody under a wheel. */
+  const ROAD_SHUT = ["They've closed the road, sir. We're not getting out this way.", "They won't move, sir. The helicopter's on the pad."];
+  function carSay(line) {
+    const c = fc("state") || MC.cars[0], a = c && c.crew ? c.crew.filter(function (p) { return p && !p.dead; })[0] : null;
+    if (a && CBZ.citySay) { try { CBZ.citySay(a, line, "#d8e6ff", 3.4); } catch (e) {} }
+  }
+  function throughCrowd(dt, panic) {
+    MC.crowdT = (MC.crowdT || 0) - dt;
+    if (MC.crowdT <= 0) {
+      MC.crowdT = 0.2;
+      const M = CBZ.mob, L = M && M.ahead ? liveCars() : [];
+      const look = function (c, len, half) { return M.ahead(c.pos.x, c.pos.z, Math.sin(c.heading), Math.cos(c.heading), len, half); };
+      const A = MC.adv;
+      MC.advCap = Infinity;
+      if (A && !A.parked && carLive(A.car) && !A.car.player && M && M.ahead) {
+        const q = look(A.car, 16, 1.5), hot = q && (q.mood === "angry" || q.mood === "furious");
+        MC.advCap = q ? (hot ? (q.d < 5 ? 0 : Math.sqrt(2 * BRAKE_N * (q.d - 4.5))) : 1.5) : look(A.car, 12, 4) ? 3.2 : Infinity;
+      }
+      MC.crowd = null; MC.beside = null;
+      let f = L[0]; for (let i = 1; i < L.length; i++) if (L[i].off > f.off) f = L[i];
+      if (f && f.car) MC.crowd = look(f.car, 9 + MC.v * 1.6, 1.5);
+      // (until the last car of the column is out from among them)
+      for (let i = 0; i < L.length && !MC.crowd && !MC.beside; i++) MC.beside = look(L[i].car, L[i] === f ? 12 + MC.v * 1.6 : 7, 4);
+    }
+    const q = MC.crowd, hot = !!q && (q.mood === "angry" || q.mood === "furious"), shut = !panic && MC.v < 0.4 && (MC.advCap === 0 || (hot && q.d <= 4.5));
+    MC.shutT = shut ? (MC.shutT || 0) + dt : 0;
+    if (MC.shutT > 3 && !MC.shutSaid) { MC.shutSaid = 1; carSay(ROAD_SHUT[0]); }
+    if (MC.shutT > 12 && MC.shutSaid === 1 && heliAlive()) { MC.shutSaid = 2; carSay(ROAD_SHUT[1]); }
+    if (!q) return MC.beside ? (panic ? 6 : 3.2) : Infinity;          // people either side of the lane: past them, not at them
+    if (panic) return 2.1;
+    if (!hot) return 1.5;
+    if (q.d > 4.5) return Math.max(0.6, Math.sqrt(2 * BRAKE_N * (q.d - 4)));
+    return 0;
   }
 
   // ---- the per-frame drive -------------------------------------------------
@@ -877,7 +945,14 @@
         for (let i = 0; i < L.length; i++) { const cs = MC.s + L[i].off; if (cs < A0.s && cs > behind) behind = cs; }
         if (behind > -Infinity) vt = Math.min(vt, Math.sqrt(2 * brake * Math.max(0, A0.s - behind - ADV_GAP)));
       }
-      if (MC.blocked && !panic) vt = 0;
+      let held = vt < 0.5 ? (MC.stopS - MC.s < 1 ? "at its stop" : "the advance car or the road's own limit") : null;
+      if (!panic) {
+        vt = Math.min(vt, townCap(), MC.clear < 1e9 ? Math.sqrt(2 * BRAKE_N * Math.max(0, MC.clear - 9)) : Infinity);
+        if (MC.blocked) { vt = 0; held = "something on the road"; }
+      }
+      const vc = throughCrowd(dt, panic);
+      if (vc < vt) { vt = vc; if (vc < 0.5) held = "people on the road (" + (MC.crowd ? MC.crowd.mood : "?") + ")"; }
+      MC.held = held;                               // for whoever asks (activeRead)
       const acc = panic ? ACC_E : ACC_N;
       MC.v += clamp(vt - MC.v, -brake * 1.5 * dt, acc * dt);
       if (MC.v < 0) MC.v = 0;
@@ -892,7 +967,7 @@
     const A = MC.adv;
     if (A && !A.parked && carLive(A.car) && !A.car.player && P) {
       const end = P.len;
-      let vt = Math.min(16, capAt(P, A.s, false) * 1.15, Math.sqrt(2 * BRAKE_N * Math.max(0, end - A.s)));
+      let vt = Math.min(MC.phase === "drive" ? Math.max(16, MC.v * 1.15 + 1) : 16, capAt(P, A.s, false) * 1.15, Math.sqrt(2 * BRAKE_N * Math.max(0, end - A.s)), MC.advCap != null ? MC.advCap : Infinity);
       // never run into the back of the column (a new trip's path starts behind it)
       // Only a car wholly BEHIND the column (a new trip's path can start behind
       // it) holds back. One level with or ahead of any column car drives its
@@ -1084,6 +1159,22 @@
   }
   function inConvoy(c) { return !!(c && c._motorcade); }
 
+  // the road ahead of the front car, a point every six metres as far as it needs to stop in
+  const LOOK = [];
+  function lookAhead(s, len) {
+    let n = 0;
+    for (let d = 0; d <= len; d += 6, n++) { const q = pathAt(MC.path, s + d), o = LOOK[n] || (LOOK[n] = { x: 0, z: 0, h: 0, d: 0 }); o.x = q.x; o.z = q.z; o.h = q.h; o.d = d; }
+    LOOK.n = n; return n;
+  }
+  function stopIn(v) { return 9 + v * v / (2 * BRAKE_N); }
+  // what the road says: a crossing within reach, people at the kerb
+  function townCap() {
+    const P = MC.path, s = MC.s + maxOff(), J = P.junctions || [], v = MC.v;
+    let cap = Infinity;
+    for (let i = 0; i < J.length; i++) { const d = J[i].s - s; if (d > -(maxOff() - minOff()) - 10 && d < stopIn(v)) cap = Math.min(cap, Math.sqrt(V_CROSS * V_CROSS + 2 * BRAKE_N * Math.max(0, d - 12))); }
+    if (MC.kerbN >= 3) cap = Math.min(cap, V_TOWN);
+    return cap;
+  }
   // 10 Hz while driving: what is in the road ahead, and waving traffic aside
   function scanRoad(dt) {
     const L = liveCars(); if (!L.length) { MC.blocked = null; return; }
@@ -1091,8 +1182,14 @@
     for (let i = 1; i < L.length; i++) if (L[i].off > front.off) front = L[i];
     const c0 = front.car, h = c0.heading, fx = Math.sin(h), fz = Math.cos(h);
     const panic = !!(RUN && RUN.panic);
-    const reach = 6 + MC.v * 0.9;
-    let blocker = null;
+    const reach = 6 + MC.v * 0.9, len = Math.max(48, stopIn(MC.v) + 12), n = MC.path ? lookAhead(MC.s + front.off, len) : 0;
+    let blocker = null, clear = Infinity;
+    // people at the kerb of it (half the heads, twice a second)
+    if ((MC.kerbT = (MC.kerbT || 0) - dt) <= 0) {
+      MC.kerbT = 0.5; let k = 0; const Q = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [], far = Math.min(n, 13);
+      for (let i = 0; i < Q.length && k < 3; i++) { const q = Q[i]; if (!q || q.dead || q.inCar || !q.pos || q._motorcade || q._protRole) continue; if (Math.abs(q.pos.x - c0.pos.x) > 80 || Math.abs(q.pos.z - c0.pos.z) > 80) continue; for (let j = 0; j < far; j += 2) if (d2(q.pos.x, q.pos.z, LOOK[j].x, LOOK[j].z) < 11) { k++; break; } }
+      MC.kerbN = k;
+    }
     const cars = CBZ.cityCars || [];
     for (let i = 0; i < cars.length; i++) {
       const o = cars[i];
@@ -1100,20 +1197,27 @@
       // every car of the column checks its own nose when panicking (shove),
       // only the front car decides "blocked"
       const dx = o.pos.x - c0.pos.x, dz = o.pos.z - c0.pos.z;
-      if (dx * dx + dz * dz > 60 * 60) continue;
-      const ahead = dx * fx + dz * fz, lat = dx * fz - dz * fx;
-      if (ahead < -2 || ahead > 45) continue;
+      if (dx * dx + dz * dz > (len + 8) * (len + 8)) continue;
+      // where on the road ahead he is (it bends), and how far off the middle of our lane
+      let ahead = dx * fx + dz * fz, lat = dx * fz - dz * fx, hx = fx, hz = fz;
+      if (n && (ahead > 8 || Math.abs(lat) > 7)) {
+        let b = -1, bd = 12 * 12; for (let j = 1; j < n; j++) { const q = LOOK[j], e = (o.pos.x - q.x) * (o.pos.x - q.x) + (o.pos.z - q.z) * (o.pos.z - q.z); if (e < bd) { bd = e; b = j; } }
+        if (b < 0) continue;
+        const q = LOOK[b]; hx = Math.sin(q.h); hz = Math.cos(q.h); const rx = o.pos.x - q.x, rz = o.pos.z - q.z; ahead = q.d + rx * hx + rz * hz; lat = rx * hz - rz * hx;
+      }
+      if (ahead < -2 || ahead > len) continue;
       const al = Math.abs(lat);
       if (o.ai && !o.player && al < 7) {
         // the escort waves it to the kerb: stop, and out of our lane
         if (o.pullover !== 4) { o.pullover = 2; o.stopT = 0; }
         if (al < 3.4) {
           const side = lat >= 0 ? 1 : -1, step = Math.min(3.4 - al, 2.6 * dt);
-          o.pos.x += fz * side * step; o.pos.z += -fx * side * step;
+          o.pos.x += hz * side * step; o.pos.z += -hx * side * step;
           o.v = Math.min(o.v || 0, 1);
         }
       }
       if (ahead > 1.5 && ahead < reach && al < 2.3) blocker = blocker || o;
+      if (ahead > 1.5 && al < 2.3) clear = Math.min(clear, ahead);
     }
     const P = CBZ.player;
     if (!blocker && P && P.pos && !P.dead && !P.driving) {
@@ -1139,10 +1243,10 @@
           o._mcShoved = true;
         }
       }
-      MC.blocked = null; MC.stopT = 0;
+      MC.blocked = null; MC.stopT = 0; MC.clear = Infinity;
       return;
     }
-    MC.blocked = blocker;
+    MC.blocked = blocker; MC.clear = clear;
     if (blocker && MC.v < 0.8) MC.stopT += dt; else if (!blocker) MC.stopT = 0;
     if (MC.stopT > BLOCK_T) { MC.stopT = 0; evacuate("the road is blocked"); }
   }
@@ -1397,7 +1501,7 @@
       const q = p.peds[k];
       if (!q || q.dead) continue;
       q._motorcade = false;
-      CBZ.leave.go(q, { tag: "motorcade:post", remove: unpost });
+      CBZ.leave.go(q, { tag: "motorcade:post", remove: unpost, away: 25, hidden: 6 });
     }
     p.peds = [];
     if (p.car && !p.car.player && carLive(p.car)) MC.strays.push(p.car);
@@ -1803,7 +1907,7 @@
     if (want && !a) {
       const p = carPoint(sc, 1.9, -1.0);
       if (!unseen(p.x, p.z)) return;   // never materialise in view at ANY renderable distance
-      const ped = postPed(p.x, p.z, "agent", { pin: true, allowVisibleSpawn: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) });
+      const ped = postPed(p.x, p.z, "agent", { pin: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) });
       if (ped) {
         MC.doorAgent = ped;
         if (CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, "foldarms"); } catch (e) {} }
@@ -1823,7 +1927,7 @@
             onSelect: function () { askWhere(ped); } });
         }
       }
-    } else if (!want && a && !a._npcAttached && P && P.pos && d2(P.pos.x, P.pos.z, a.pos.x, a.pos.z) > AGENT_R + 40) {
+    } else if (!want && a && !a._npcAttached && P && P.pos && d2(P.pos.x, P.pos.z, a.pos.x, a.pos.z) > AGENT_R + 40 && unseen(a.pos.x, a.pos.z)) {
       unpost(a); MC.doorAgent = null;
     }
   }
@@ -1846,7 +1950,7 @@
         // OFF DUTY ON FOOT: he walks off, he does not stand there until you look away
         MC.dismiss.splice(i, 1);
         p._motorcade = false;
-        CBZ.leave.go(p, { tag: "motorcade:offduty", remove: unpost });
+        CBZ.leave.go(p, { tag: "motorcade:offduty", remove: unpost, away: 25, hidden: 6 });
       }
     }
     for (let i = MC.strays.length - 1; i >= 0; i--) {
@@ -1916,6 +2020,7 @@
       }
     }
     tickDoorAgent();
+    manCars();
   }
 
   function fast(dt) {
@@ -1927,7 +2032,9 @@
         R.advT -= dt;
         const sc = stateCar(), P = CBZ.player;
         const aboard = R.npc ? (R.p && R.p.stage === "seated") : !!(sc && P && P._vehicle === sc);
-        if (aboard && R.advT <= 0 && R.t > 1.2) depart(R);
+        // his detail is still getting into the follow and lead cars: it goes with all of them, or half a minute later
+        const wait = !R.npc && R.t < 32 && CBZ.protection && CBZ.protection.boardingNow && CBZ.protection.boardingNow();
+        if (aboard && R.advT <= 0 && R.t > 1.2 && !wait) depart(R);
       }
       if (R.npc) tickPrincipal(R, dt);
       tickPosts(R, dt);
@@ -1990,6 +2097,7 @@
     return {
       cars: convoyList(), stateCar: stateCar(), route: R.route, s: MC.s, principal: R.principal,
       phase: R.phase, panic: !!R.panic, reason: R.reason, to: R.to,
+      v: MC.v, left: Math.max(0, MC.stopS - MC.s), column: MC.phase, held: MC.phase === "drive" ? MC.held || null : null,
       posts: R.posts.filter(function (p) { return p.state === "live"; }).map(function (p) { return { x: p.jx, z: p.jz, car: p.car, officers: p.peds.slice() }; }),
     };
   }
