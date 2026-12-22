@@ -134,6 +134,11 @@ for (const [name, every] of [["every 20 minutes", 1 / 3], ["every hour", 1], ["e
   ok(jumps <= 16, "calm: a robbed drawer is dropped more often and never flickers", jumps + " falls in five and a half hours");
 }
 
+{ // emptied is emptied: robbing the safe does not send the drawer's money after it
+  let bad = 0; for (const k of ["food", "gas", "bar", "hardware"]) for (let m = 0; m < 12; m++) { const w = world(500 + m), l = w.mk(k, 13 * m, 40); w.C.setHour(37 + m * 0.37); const d = w.T.holds(l, { point: "register" }).amount; w.T.take(l, { point: "safe", rob: true, by: "npc" }); if (w.T.holds(l, { point: "safe" }).amount !== 0 || w.T.holds(l, { point: "register" }).amount !== d) bad++; }
+  ok(!bad, "calm: a safe you emptied is empty, and the drawer is as it was", bad + " of 48 refilled");
+}
+
 // ---- seed ------------------------------------------------------------------------------
 {
   const run = (seed, x) => { const w = world(seed), l = w.mk("food", x, 4); w.C.setHour(60); return JSON.stringify([w.T.holds(l, { point: "register" }).amount, w.T.holds(l, { point: "safe" }).amount, w.T.sales ? w.T.sales(l, 48, 60) : 0]); };

@@ -60,9 +60,7 @@
   const LOAN_TERM = 240;     // seconds the ticket runs before forfeiture (a real countdown you feel)
   const LOAN_FEE = 0.20;     // redemption fee = 20% of the principal (the broker's monthly cut)
   const SELL_LO = 0.40, SELL_HI = 0.55;   // outright-sale haircut band (LESS than jeweller retail)
-  const HOT_CUT = 0.45;      // what a broker pays for hot goods he knows about, of his clean number
   const RESALE = 0.85;       // his shelf price, of the item's value
-  const HOT_KNOWN_S = 600;   // a theft this recent is talked about on every island
 
   const STORES = [];
   let cityStore = null;
@@ -525,8 +523,8 @@
     if (!e.take(name, 1)) { if (rec) CBZ.cityHotPut(name, rec); return; }
     let unarmed = false;
     if (it && it.gun && e.count(name) <= 0) { const id = gunIdOf(name); if (id && CBZ.lockWeapon) { CBZ.lockWeapon(id); unarmed = id; } }
-    const knows = !!(rec && (rec.where === S.where || now() - (rec.t || 0) < HOT_KNOWN_S || (g.wanted | 0) > 0));
-    const price = Math.max(1, Math.round(fencePrice(name) * (knows ? HOT_CUT : 1)));
+    const knows = !!(rec && CBZ.cityHotKnown(rec, S.where));
+    const price = Math.max(1, Math.round(fencePrice(name) * (knows ? CBZ.cityHotCut : 1)));
     // the piece on his counter, in front of the sell end
     const m = counterModel(name);
     if (m) {
@@ -703,9 +701,9 @@
       if (isWorn(s.name) && (e.count(s.name) <= 1)) break;
       const hotN = CBZ.cityHotCount ? CBZ.cityHotCount(s.name) : 0;
       const rec = hotN >= e.count(s.name) && CBZ.cityHotTake ? CBZ.cityHotTake(s.name) : null;
-      const knows = !!(rec && (rec.where === S.where || now() - (rec.t || 0) < HOT_KNOWN_S || (g.wanted | 0) > 0));
+      const knows = !!(rec && CBZ.cityHotKnown(rec, S.where));
       if (!e.take(s.name, 1)) break;
-      total += Math.max(1, Math.round(fencePrice(s.name) * (knows ? HOT_CUT : 1)));
+      total += Math.max(1, Math.round(fencePrice(s.name) * (knows ? CBZ.cityHotCut : 1)));
     }
     if (total > 0 && CBZ.city) { CBZ.city.addCash(total); if (e.bumpFenceRep) e.bumpFenceRep(1); if (CBZ.sfx) CBZ.sfx("coin"); }
   }
@@ -879,7 +877,7 @@
     CITY.arena = arena;
     const d = cityDesc(lot);
     cityStore = makeStore(Object.assign(d, { kind: "city", lot: lot, root: arena.root || CBZ.scene,
-      clerk: SF() ? SF().cityClerk(lot) : null, where: "city" }));
+      clerk: SF() ? SF().cityClerk(lot) : null, where: CBZ.cityPlaceKey ? CBZ.cityPlaceKey(lot) : "city" }));
     return cityStore;
   }
   function dress(S) {
@@ -921,7 +919,7 @@
       if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
       try {
         TOWN.set(L, makeStore(Object.assign(cityDesc(L), { kind: "city", lot: L, root: arena.root || CBZ.scene,
-          clerk: SF() ? SF().cityClerk(L) : null, where: "city" })));
+          clerk: SF() ? SF().cityClerk(L) : null, where: CBZ.cityPlaceKey ? CBZ.cityPlaceKey(L) : "city" })));
       } catch (e) { console.error("[town pawn shop]", e); }
     }
   }

@@ -1436,7 +1436,7 @@
       ? SF.postedClerk({ post: b.clerkPost, b: b.clerkB, via: b.clerkVia, door: b.clerkDoor, armed: null })
       : SF.cityClerk(p.lot);
     p.till = SF.till({
-      clerk: clerk, where: b.where || (p._island ? "isle" : "city"),
+      clerk: clerk, where: b.where || (p._island ? "isle" : CBZ.cityPlaceKey ? CBZ.cityPlaceKey(p.lot) : "city"),
       inStore: function (x, z) { return x > box.x0 - 0.5 && x < box.x1 + 0.5 && z > box.z0 - 0.5 && z < box.z1 + 0.5; },
       nearDoor: function (x, z) { return Math.hypot(x - door.x, z - door.z) < 2.4; },
     });

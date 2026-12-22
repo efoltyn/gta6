@@ -80,8 +80,17 @@
     }
     return out;
   }
-  function sellTotal(kind) { let t = 0; for (const s of sellable(kind)) t += CBZ.cityEcon.sellPrice(s.name, kind) * (isWorn(s.name) ? Math.max(0, s.n - 1) : s.n); return t; }
-  function sellAll(kind) {
+  // what this counter gives for n of a thing: goods he knows are stolen go at the
+  // hot price. (The one-tap row paid clean money for anything, so there was no
+  // reason to carry it a town over, or to haggle at a pawnbroker's glass.)
+  function pays(name, n, kind, lot) {
+    const each = CBZ.cityEcon.sellPrice(name, kind);
+    const rec = CBZ.cityHotNewest && CBZ.cityHotKnown ? CBZ.cityHotNewest(name) : null;
+    const hot = rec && CBZ.cityHotKnown(rec, CBZ.cityPlaceKey(lot)) ? Math.min(n, CBZ.cityHotCount(name)) : 0;
+    return each * (n - hot) + Math.max(1, Math.round(each * (CBZ.cityHotCut || 1))) * hot;
+  }
+  function sellTotal(kind, lot) { let t = 0; for (const s of sellable(kind)) { const n = isWorn(s.name) ? Math.max(0, s.n - 1) : s.n; if (n > 0) t += pays(s.name, n, kind, lot); } return t; }
+  function sellAll(kind, lot) {
     const econ = CBZ.cityEcon; let got = 0, n = 0;
     // the single fattest piece in the batch gets the headline when it is a score
     let jackpotItem = null, jackpotEach = 0;
@@ -89,7 +98,7 @@
       // never sell the last copy of something you're flexing
       let sellN = s.n; if (isWorn(s.name)) sellN = Math.max(0, s.n - 1);
       if (sellN <= 0) continue;
-      const p = econ.sellPrice(s.name, kind); got += p * sellN; econ.take(s.name, sellN); n += sellN;
+      const p = econ.sellPrice(s.name, kind); got += pays(s.name, sellN, kind, lot); econ.take(s.name, sellN); n += sellN;
       if (p > jackpotEach) { jackpotEach = p; jackpotItem = s.name; }
       if (econ.bumpFenceRep && (s.name && (econ.ITEMS[s.name].tag === "valuable" || econ.ITEMS[s.name].tag === "wearable"))) econ.bumpFenceRep(sellN);
     }
@@ -752,7 +761,7 @@
   // shop put in the safe). The vault keeps its own mark: it is not trade.
   function cashState(lot) {
     return lot._cash || (lot._cash = { sold: [], seen: [], outs: [], float: null, floatAt: -1, books: null,
-                                       vault: null, vaultTook: 0, vaultMark: -1, hits: 0, hitAt: -1e9 });
+                                       vault: null, vaultTook: 0, vaultMark: -1, hits: 0, hitAt: -1e9, hits0: 0, hitAt0: -1e9 });
   }
   // THE ANTI-FARM RULE, AND IT IS A REAL RETAIL BEHAVIOUR, NOT A COOLDOWN:
   // a shop that has just been robbed starts dropping the drawer more often
@@ -771,11 +780,20 @@
     const f = Math.min(1, 1 - age / fadeH);
     return f > 0 ? s.hits * f : 0;
   }
-  // how many times the drawer is dropped in one ordinary shift. A WHOLE number:
-  // the grudge fades every second, and a drop cycle that faded with it moved
-  // the start of the shift with every read, so a robbed drawer flickered.
-  function dropsPer(lot) { return 1 + Math.ceil(hitsNow(lot) - 0.001); }
-  function dropHours(lot) { return DROP_H / dropsPer(lot); }
+  /* HOW OFTEN THE DRAWER IS DROPPED in one ordinary shift: 1, or more for a shop
+     that has been robbed lately. It is settled when the shift begins, off what
+     the shop remembered THEN. (It read the grudge as it stood this second: the
+     grudge fades, so the shift's start moved with every read and a robbed drawer
+     flickered; and the robbery itself moved it, so the drawer's money dropped
+     into a safe you had that moment emptied.) */
+  function hitsAt(s, at) {
+    const h = s.hitAt <= at ? s.hits : s.hits0, t = s.hitAt <= at ? s.hitAt : s.hitAt0;
+    if (!CBZ.CONFIG.TILL_HIT_MEMORY || !(h > 0)) return 0;
+    return h * Math.max(0, Math.min(1, 1 - (at - t) / (HIT_FADE_DAYS * CBZ.PACE_DAY_SECONDS / CBZ.hourSeconds())));
+  }
+  function shiftOf(lot, now) { return boundary(now, DROP_H, h01(lot, SALT.drop)); }
+  function dropsPer(lot, now) { return 1 + Math.ceil(hitsAt(cashState(lot), shiftOf(lot, now == null ? absH() : now)) - 0.001); }
+  function dropHours(lot, now) { return DROP_H / dropsPer(lot, now); }
   // the deposit run: 1-3 game days, DETERMINISTIC per lot (world data -> hash,
   // never Math.random), with its own phase so the whole city does not bank at
   // the same minute. The safe is fattest right before the pickup: that is a
@@ -788,7 +806,7 @@
   }
   // when the drawer was last dropped, and when the bank last called
   function shiftStart(lot, now) {
-    const b = boundary(now, DROP_H, h01(lot, SALT.drop)), sub = dropHours(lot);
+    const b = shiftOf(lot, now), sub = dropHours(lot, now);
     return b + Math.floor((now - b) / sub + 1e-9) * sub;
   }
   function bankStart(lot, now) { return boundary(boundary(now, bankHours(lot), h01(lot, SALT.bankAt)), DROP_H, h01(lot, SALT.drop)); }
@@ -826,7 +844,7 @@
   function floatOf(lot, now, s) {
     const at = shiftStart(lot, now);
     if (s.floatAt !== at) {
-      const full = Math.max(65, 5 * Math.round(Math.max(flowOf(lot) * 1.15, (TILL[lot.kind] || 120) * 0.55) / (1 + (dropsPer(lot) - 1) * 0.45) / 5));
+      const full = Math.max(65, 5 * Math.round(Math.max(flowOf(lot) * 1.15, (TILL[lot.kind] || 120) * 0.55) / (1 + (dropsPer(lot, now) - 1) * 0.45) / 5));
       s.floatAt = at;
       s.float = Math.max(0, Math.min(full, full + safeRaw(lot, now, s)));
     }
@@ -838,10 +856,9 @@
     for (const e of s.outs) if (e.pt === "register" && e.t > a) v -= e.amt + (e.kept || 0);
     return v;
   }
-  // The safe, as somebody opening it finds it. A stick-up shortens the shift it
-  // happened in (the shop drops more often from then on), so what the robber
-  // had out of the drawer can belong to a drop: the drawer's shortfall is the
-  // safe's. The two always add up to what the shop has.
+  // The safe, as somebody opening it finds it. The drawer can never be below
+  // nothing: if the book says it is, the difference is the safe's, so the two
+  // always add up to what the shop has.
   function safeNow(lot, now, s) { return safeRaw(lot, now, s) + Math.min(0, drawerNow(lot, now, s)); }
   // window start for the vault: the later of its scheduled clear and the last
   // time somebody emptied it. Its cycle is a QUERY, not a constant: a reserve
@@ -1172,7 +1189,11 @@
       // THE SHOP ONLY REMEMBERS BEING ROBBED. `opts.rob` is what arms the
       // drop-more-often response, so collecting a wage out of the same drawer
       // does not make the keeper start banking hourly.
-      if (opts.rob && (h.point === "register" || h.point === "safe")) { s.hits = Math.min(6, hitsNow(src) + 1); s.hitAt = now; }
+      if (opts.rob && (h.point === "register" || h.point === "safe")) {
+        const h = hitsNow(src);
+        if (s.hitAt <= shiftOf(src, now)) { s.hits0 = s.hits; s.hitAt0 = s.hitAt; }      // (what it remembered when this shift began)
+        s.hits = Math.min(6, h + 1); s.hitAt = now;
+      }
       books(src, want, h.point);
     }
     // A HOSTILE TAKE BY YOUR HAND IS A ROBBERY, whatever was robbed: a
@@ -1591,8 +1612,8 @@
       }
     }
     // ---- what he buys
-    const sell = sellTotal(kind);
-    if (sell > 0) add("sell", (kind === "pawn" ? "Fence " : "Sell ") + fmt$(sell), function (vv) { if (sellAll(kind) > 0) vsay(vv, "Pleasure."); });
+    const sell = sellTotal(kind, lot);
+    if (sell > 0) add("sell", (kind === "pawn" ? "Fence " : "Sell ") + fmt$(sell), function (vv) { if (sellAll(kind, lot) > 0) vsay(vv, "Pleasure."); });
     // ---- the price, the job, the crew
     // (a jeweller's pieces are priced on their cards: nothing there is rung up to be talked down)
     if (canRobTill(kind) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind) || []).length) add("haggle", "Haggle", haggle);
