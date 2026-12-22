@@ -54,29 +54,43 @@
   function begin(i,p){
     const j=F.vanJob(i,p);if(!j)return;const c0=corner(i,j.via,p,55,320);if(!c0||!C.cityAddParkedCar||!C.cityPostNpc||!C.boarding)return;V.n++;
     const c=C.cityAddParkedCar(c0.x,c0.z,c0.face,{modelName:"Bison Hauler",color:[0xe6e3da,0x3f6b57,0x8d3b2e,0x35506e,0xc9a23a][(H(j.x,j.z,0xa3)*5)|0],force:true});if(!c||!c.pos)return;c._persist=true;
-    const lx=Math.cos(c0.face),lz=-Math.sin(c0.face),m=C.cityPostNpc(c0.x+lx*2.3,c0.z+lz*2.3,{src:"the van",job:"delivery driver",archetype:"laborer",kind:"civilian",outfit:"coveralls",aggr:.25,wealth:.3});
-    if(!m){if(C.cityScrapCar)C.cityScrapCar(c);return;}m.controlled=true;Object.assign(V,{car:c,man:m,job:j,town:i,phase:"in",t:0,trip:0,last:j.name,still:0,warned:false,trips:2+((H(j.x,V.n,0xa4)*3)|0)});for(const b of V.stack)if(b.parent)b.parent.remove(b);V.stack.length=0;C.boarding.board(m,c,{slot:"driver",role:"driver"});
+    // (it never stands where it is made, a street corner with traffic: it drives from its first moment. Far off nobody
+    // needs a man at the wheel, a phone has no cabin for him there; crew() puts him in when there is one)
+    for(const b of V.stack)if(b.parent)b.parent.remove(b);V.stack.length=0;c._crewIn=true;
+    Object.assign(V,{car:c,man:null,job:j,town:i,phase:"go",why:"",t:0,trip:0,last:j.name,still:0,warned:false,ask:1.2,px:c.pos.x,pz:c.pos.z,trips:2+((H(j.x,V.n,0xa4)*3)|0)});F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);
+  }
+  const hire=(x,z)=>{const m=C.cityPostNpc(x,z,{src:"the van",job:"delivery driver",archetype:"laborer",kind:"civilian",outfit:"coveralls",aggr:.25,wealth:.3});if(m)m.controlled=true;return m;};
+  // the man in the painted driver's place, once there is a cabin; or, if the van stopped where nobody sees it, beside it
+  function crew(late){
+    const c=V.car;if(V.man)return true;if(C.carOccupancySeat&&c.occ&&c._occFrame){const S=c.occ.seats.find(q=>q.slot==="driver");if(S&&S.ped){V.man=S.ped;return true;}const m=hire(c.pos.x,c.pos.z);if(m){if(C.carOccupancySeat(c,"driver",m)){V.man=m;for(const o of c.occ.seats)if(o.ped!==m){o.gone=true;if(o.blob)o.blob.visible=false;}return true;}      /* (he is alone in it) */if(C.cityUnpostNpc)C.cityUnpostNpc(m);}}
+    if(late&&unseen(c.pos)){const h=c.heading||0,m=hire(c.pos.x+Math.cos(h)*1.9,c.pos.z-Math.sin(h)*1.9);if(m){V.man=m;return true;}}return false;
   }
   const park=c=>{c._routeDrive=null;c.ai=false;c.v=0;c.vx=0;c.vz=0;c.road=null;c._propParked=true;c._persist=true;c.npcDriver=null;};
   const seated=()=>V.man._cbzSeat&&V.man._cbzSeat.veh===V.car&&!V.man._cbzArc,wheel=()=>{V.car.npcDriver=V.man;V.man.inCar=V.car;V.car.abandoned=false;};
+  // it did not work out: it drives on, it does not stay standing in the street
+  function leave(why){const c=V.car,p=C.player.pos,q=corner(V.town,c.pos,p,90,400)||{x:V.job.x+V.job.fx*160,z:V.job.z+V.job.fz*160};V.why=why;V.away=q;c._propParked=false;c._crewIn=true;F.streetDrive(c,V.town,q,11,6);V.phase="away";V.t=0;V.still=0;V.ask=1.2;V.px=c.pos.x;V.pz=c.pos.z;}
   function step(dt,p){
     const c=V.car,m=V.man,j=V.job;V.t+=dt;
-    if(!c||!m||c.dead||c._exploded||c._scrapped||(C.cityCars&&C.cityCars.indexOf(c)<0)){end("the van is gone");return;}
-    if(m.dead){end("he is dead");return;}
-    if(c.player){say(m,"Hey! HEY! That is my van!");c.stolen=true;end("one has taken it");return;}
-    if(upset(m)&&V.phase!=="away"){end("something else came up");return;}
-    if(V.phase==="in"||V.phase==="in2"){
-      if(seated()){wheel();if(V.phase==="in"){F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);V.phase="go";}else{const q=corner(V.town,j,p,90,400)||{x:j.x+j.fx*160,z:j.z+j.fz*160};V.away=q;F.streetDrive(c,V.town,q,11,6);V.phase="away";}V.t=0;V.still=0;V.px=c.pos.x;V.pz=c.pos.z;V.ask=1.2;}
+    if(!c||c.dead||c._exploded||c._scrapped||(C.cityCars&&C.cityCars.indexOf(c)<0)){end("the van is gone");return;}
+    if(V.phase==="go"&&!m)crew();else if(!m&&!/stop|away/.test(V.phase)){end("nobody at the wheel");return;}
+    if(m&&m.dead){end("he is dead");return;}
+    if(c.player){if(m)say(m,"Hey! HEY! That is my van!");c.stolen=true;end("one has taken it");return;}
+    if(m&&upset(m)&&V.phase!=="away"){end("something else came up");return;}
+    if(V.phase==="in2"){
+      if(seated()){wheel();{const q=corner(V.town,j,p,90,400)||{x:j.x+j.fx*160,z:j.z+j.fz*160};V.away=q;F.streetDrive(c,V.town,q,11,6);V.phase="away";}V.t=0;V.still=0;V.px=c.pos.x;V.pz=c.pos.z;V.ask=1.2;}
       else if(!m._cbzArc&&V.t>3&&(V.again=(V.again||0)-dt)<=0){V.again=2;C.boarding.board(m,c,{slot:"driver",role:"driver"});}if(V.t>24)end("he cannot get in");return;
     }
     if(V.phase==="go"||V.phase==="away"){
       const to=V.phase==="go"?j:V.away,d=hyp(c.pos.x-to.x,c.pos.z-to.z);
       if((V.ask-=dt)<=0){V.ask=1.2;if(hyp(c.pos.x-V.px,c.pos.z-V.pz)<1.2)V.still+=1.2;else{V.still=0;V.px=c.pos.x;V.pz=c.pos.z;}if(!c._routeDrive&&d>4&&V.still<4)F.streetDrive(c,V.town,V.phase==="go"?{x:j.x,z:j.z,via:d>24?j.via:null}:to,10,V.phase==="go"?1.6:6);}
-      if(V.phase==="go"){if(d<2.4||(d<12&&V.still>2)||V.t>110||V.still>9){park(c);V.t=0;if(d<14){V.phase="out";C.boarding.alight(m);}else end("it never got there");}return;}
-      if(hyp(c.pos.x-p.x,c.pos.z-p.z)>85&&unseen(c.pos)||V.t>140){end("off again");clear();}return;
+      if(V.phase==="go"){if(d<2.4||(d<12&&V.still>2)||V.t>110||V.still>9){park(c);V.t=0;if(d<14)V.phase="stop";else leave("it never got there");}return;}
+      if(hyp(c.pos.x-p.x,c.pos.z-p.z)>85&&unseen(c.pos)||V.t>140){end(V.why&&/never|nobody/.test(V.why)?V.why:"off again");clear();}return;
+    }
+    if(V.phase==="stop"){
+      if(!crew(true)){if(V.t>9)leave("nobody got out");return;}const q=V.man;V.phase="out";V.t=0;if(q._occCar===c&&C.carOccupantStepOut)C.carOccupantStepOut(c,q,{stumble:false,leaveOpen:false});return;
     }
     const back={x:c.pos.x-Math.sin(c.heading||0)*3.5,z:c.pos.z-Math.cos(c.heading||0)*3.5};
-    if(V.phase==="out"){if(!m._cbzArc&&!m._cbzSeat){m.inCar=null;V.phase="carry";V.leg=0;V.t=0;go(m,back.x,back.z);}else if(V.t>12)end("he will not get out");return;}
+    if(V.phase==="out"){if(!m._cbzArc&&!m._cbzSeat&&!m._npcAttached&&!m._boardOwn&&V.t>.6){m.inCar=null;V.phase="carry";V.leg=0;V.t=0;go(m,back.x,back.z);}else if(V.t>12)end("he will not get out");return;}
     if(V.phase==="carry"){
       const to=V.leg?j.door:back;go(m,to.x,to.z);const d=hyp(m.pos.x-to.x,m.pos.z-to.z);
       if(!V.warned&&V.leg&&hyp(m.pos.x-p.x,m.pos.z-p.z)<2){V.warned=true;say(m,"Mind your back.");}
