@@ -4323,6 +4323,7 @@
     if (att && att !== CBZ.city.playerActor) {
       if (att.kind !== "cop" && !lawfulSecurityAct(att, ped) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, 90, "murder");   // lawful responders are not criminals
     } else if (byPlayer) {
+      ped._byYou = true;                         // (what he carried is taken in passing, interact.js; nobody else's dead are)
       CBZ.cityCrime && CBZ.cityCrime(250, { x: ped.pos.x, z: ped.pos.z, type: "murder" });
       g._cityKillDetail = {
         ped: ped,
@@ -4468,13 +4469,13 @@
   // body is skipped exactly as before. The _gi tie-break reproduces the linear
   // scan's first-in-roster-wins on an exact distance tie (two bodies dropped on
   // the same spot).
-  CBZ.cityNearestCorpse = function (x, z, maxd) {
+  CBZ.cityNearestCorpse = function (x, z, maxd, yours) {
     let best = null, bd = (maxd || 3) * (maxd || 3);
     const check = function (list) {
       if (!list) return;
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
-        if (!p || !p.dead || !p.deadLoot || p.deadLoot.looted || p.culled) continue;
+        if (!p || !p.dead || !p.deadLoot || p.deadLoot.looted || p.culled || (yours && !p._byYou)) continue;
         const dd = (p.pos.x - x) * (p.pos.x - x) + (p.pos.z - z) * (p.pos.z - z);
         if (dd < bd || (dd === bd && best && (p._gi | 0) < (best._gi | 0))) { bd = dd; best = p; }
       }
@@ -4747,9 +4748,14 @@
      was somebody who had hit him.) Whoever has gone over is not one of them any
      more (stateMan), an order is an order, and one who is after the President
      himself is nobody's colleague. */
+  // (nor does one shop's guard at another's. Page, r38: one of them hit a passer-by, so there was heat on him, so he
+  // was an intruder to the one next door: they fought in the street till morning and shot the player between them)
+  const guards = function (a, b) { return a.kind === "security" && b.kind === "security" && a.faction === "security" && b.faction === "security" && !a.gang && !b.gang && !a.rampage && !b.rampage && !a._order && !b._order; };
   function colleagues(a, b) {
+    if (guards(a, b)) return true;
     return stateMan(a) && stateMan(b) && !a._order && !b._order && !(b.rage && (b.rage.isPlayer || b.rage === CBZ.player || (CBZ.city && b.rage === CBZ.city.playerActor)));
   }
+  CBZ.cityColleagues = colleagues;
   function sameSide(a, b) {
     if (a.gang || b.gang) return !!a.gang && a.gang === b.gang;
     if (a.faction && a.faction === b.faction) return true;
@@ -6017,56 +6023,70 @@
   // (CBZ.cityEcon — the same ITEMS/valuables/loot vocabulary cityRobPed/rollDeadLoot
   // already use), so it's real inventory movement, not a flavour-text no-op. Fully
   // guarded: a no-op (graceful bail) if cityEcon isn't loaded.
+  /* HE ASKS. It used to be done before a word was said: a passer-by walked up, and the
+     player had bought his telephone for every dollar he had on him (the price was "what
+     you carry, if that is less"), or had sold his own watch to somebody who paid with
+     money he did not have. Forty dollars to nothing at a bus stop; forty to four hundred
+     at a red light. Now he names the thing and the price, and it is a button on him (the
+     bar by the thumb, `offer`): it is taken or it is left, and he walks on. What he pays
+     with is his own. */
   function pedTrade(ped) {
     const econ = CBZ.cityEcon;
     if (!econ) { sayTopic(ped, "tapped", 1.4); ped.reactCD = Math.max(ped.reactCD, 6); return; }
-    const haveInv = g.cityInv || {};
-    const invKeys = []; for (const k in haveInv) if (haveInv[k] > 0) invKeys.push(k);
-    // what THEY carry that's tradeable (their rolled loot/valuables — same pool a
-    // robbery would take, just offered willingly here instead of lifted by force).
-    const theirGoods = [];
-    if (ped.loot) theirGoods.push(ped.loot);
-    if (ped.valuables && ped.valuables.length) for (const v of ped.valuables) if (v) theirGoods.push(v);
-    // SELL TO YOU: they have something, you have room/cash — a street price, a
-    // little above pawn value (their cut for carrying the risk).
-    const canSell = theirGoods.length > 0 && (g.cash | 0) >= 15;
-    // BUY FROM YOU: you're holding something sellable and they want it (a fence-ish
-    // opportunist will take valuables/wearables off your hands at a haircut).
-    let buyTarget = null;
-    if (invKeys.length) {
-      for (const k of invKeys) {
-        const it = econ.ITEMS && econ.ITEMS[k];
-        if (it && (it.tag === "valuable" || it.tag === "wearable" || it.tag === "tool")) { buyTarget = k; break; }
-      }
-    }
-    if (canSell && (!buyTarget || rng() < 0.5)) {
-      const item = theirGoods[(rng() * theirGoods.length) | 0];
-      const ask = Math.max(10, Math.round((econ.buyPrice ? econ.buyPrice(item) : 40) * (0.55 + rng() * 0.35)));
-      const price = Math.min(ask, g.cash | 0);
-      if (price >= 10) {
-        if (CBZ.city) CBZ.city.addCash(-price);
-        econ.add(item, 1);
-        // it left their hands — don't let rollDeadLoot/cityRobPed double-grant it later
-        if (ped.loot === item) ped.loot = null;
-        else if (ped.valuables) { const idx = ped.valuables.indexOf(item); if (idx >= 0) ped.valuables.splice(idx, 1); }
-        ped.cash = (ped.cash || 0) + price;
-        CBZ.city && CBZ.city.note("Bought " + item + " off " + (ped.name || "a local") + " for $" + price, 2);
-        if (CBZ.sfx) CBZ.sfx("coin");
-        if (CBZ.cityRelShift) CBZ.cityRelShift(ped, "greeted", 1);
-      } else { citySayBark(ped, "Can't do it for that.", 1.6); }
-    } else if (buyTarget) {
-      const it = econ.ITEMS && econ.ITEMS[buyTarget];
-      const offer = Math.max(5, Math.round((econ.sellPrice ? econ.sellPrice(buyTarget) : ((it && it.value) || 20) * 0.45) * (0.7 + rng() * 0.3)));
-      if (econ.take(buyTarget, 1)) {
-        if (CBZ.city) CBZ.city.addCash(offer);
-        CBZ.city && CBZ.city.note("Sold " + buyTarget + " to " + (ped.name || "a local") + " for $" + offer, 2);
-        if (CBZ.sfx) CBZ.sfx("coin");
-        if (CBZ.cityRelShift) CBZ.cityRelShift(ped, "greeted", 1);
-      }
-    } else {
-      sayTopic(ped, "tapped", 1.8);
-    }
     ped.reactCD = 16 + rng() * 10;
+    ped._swap = null;
+    const P = CBZ.player, I = CBZ.interactions, cash = g.cash | 0;
+    if (!I || !I.registerFor || (P && P.driving)) return;
+    // what THEY carry that's tradeable (the same pool a robbery would take)
+    const theirs = [];
+    if (ped.loot) theirs.push(ped.loot);
+    for (const v of ped.valuables || []) if (v) theirs.push(v);
+    // and what you carry that they might want
+    const haveInv = g.cityInv || {};
+    let want = null;
+    for (const k in haveInv) {
+      const it = haveInv[k] > 0 && econ.ITEMS && econ.ITEMS[k];
+      if (it && (it.tag === "valuable" || it.tag === "wearable" || it.tag === "tool")) { want = k; break; }
+    }
+    let S = null;
+    if (theirs.length && (!want || rng() < 0.5)) {
+      const item = theirs[(rng() * theirs.length) | 0];
+      const ask = Math.max(10, Math.round((econ.buyPrice ? econ.buyPrice(item) : 40) * (0.55 + rng() * 0.35)));
+      if (ask <= cash) S = { item: item, n: ask, his: true };            // (he can see what somebody has not got)
+    } else if (want) {
+      const it = econ.ITEMS[want];
+      const offer = Math.max(5, Math.round((econ.sellPrice ? econ.sellPrice(want) : (it.value || 20) * 0.45) * (0.7 + rng() * 0.3)));
+      const n = Math.min(offer, ped.cash | 0);
+      if (n >= 5 && n >= offer * 0.5) S = { item: want, n: n, his: false };
+    }
+    if (!S) return;
+    ped._swap = S; ped.offersSwap = 10; ped.pause = Math.max(ped.pause || 0, 9);
+    citySayBark(ped, S.his ? S.item + ". $" + S.n + ", and it is yours." : "That " + S.item + " of yours. I give you $" + S.n + ".", 4);
+    if (ped._swapWired) return;
+    ped._swapWired = true;
+    I.registerFor(ped, { id: "ped-swap", slot: "e", prio: 60, offer: true, say: true,
+      label: function (q) { const o = q._swap; return !o ? "" : (o.his ? "I'll take it, $" : "It's yours for $") + o.n; },
+      canShow: function (q) { const o = q._swap; return !!o && (q.offersSwap || 0) > 0 && !q.dead && !(q.ko > 0) && !q.rage && (!o.his || (g.cash | 0) >= o.n); },
+      onSelect: function (q) { const o = q._swap; q._swap = null; if (o) swap(q, o); } });
+  }
+  function swap(ped, o) {
+    const econ = CBZ.cityEcon; if (!econ || !CBZ.city) return false;
+    if (o.his) {
+      const k = (ped.valuables || []).indexOf(o.item);
+      if (ped.loot !== o.item && k < 0) return false;                     // (somebody else has had it off him since)
+      if (!CBZ.city.spend(o.n)) return false;
+      if (ped.loot === o.item) ped.loot = null; else ped.valuables.splice(k, 1);
+      econ.add(o.item, 1); ped.cash = (ped.cash || 0) + o.n;
+      CBZ.city.note("Bought " + o.item + " off " + (ped.name || "a local") + " for $" + o.n, 2);
+    } else {
+      if ((ped.cash | 0) < o.n || !econ.take(o.item, 1)) return false;
+      ped.cash -= o.n; (ped.valuables || (ped.valuables = [])).push(o.item);
+      CBZ.city.addCash(o.n);
+      CBZ.city.note("Sold " + o.item + " to " + (ped.name || "a local") + " for $" + o.n, 2);
+    }
+    if (CBZ.sfx) CBZ.sfx("coin");
+    if (CBZ.cityRelShift) CBZ.cityRelShift(ped, "greeted", 1);
+    return true;
   }
 
   // ---- VIOLENT TELEGRAPH (the "tell"): KILL/BEAT-DOWN no longer convert
@@ -6142,7 +6162,7 @@
     // The street's own ideas (a beating, a lifted wallet, "You hiring?") are for the street. One of a crowd is there for something else, and nobody asks a
     // man for work whom others have by the arms. (Page, storm7: put out of office alive, and beaten to death a quarter of a minute later by a woman of the
     // crowd who had taken him for a passer-by; and "I can drive. I can keep quiet." on his own doorstep.) Whoever he hits still hits back: struck().
-    if (ped._mob || ped._stormer || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._windup = null; return false; }
+    if (ped._mob || ped._stormer || ped._part || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._windup = null; return false; }
     // a reaction "intent" already in flight: an approacher walking up to you.
     // (runs even on cooldown — the cooldown only gates picking a NEW intent.)
     if (ped.approach) {
@@ -6952,6 +6972,7 @@
     //      gawk below when it fires.
     if (active && !P.dead && (ped.wantsWork || 0) > 0) ped.wantsWork -= dt;
     if (active && !P.dead && (ped.offersDeal || 0) > 0) ped.offersDeal -= dt;
+    if (active && !P.dead && (ped.offersSwap || 0) > 0) ped.offersSwap -= dt;
     if (active && !P.dead && reactToPlayer(ped, dpl, playerArmed, bnd)) return;
 
     // ---- NOTICE THE PLAYER: a calm bystander reacts to you even when not yet in
