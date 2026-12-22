@@ -52,6 +52,8 @@
   }
   CBZ.cityPhase = phase;
   // is travel along this axis facing a red? (vertical road = N–S travel)
+  // how long this axis still has green (0: it has not)
+  CBZ.cityGreenLeft = function (vertical) { const t = clock(); return vertical ? Math.max(0, 5 - t) : t >= 7 ? Math.max(0, 12 - t) : 0; };
   CBZ.cityIsRed = function (vertical) { const p = phase(); return (vertical ? p.ns : p.ew) !== "green"; };
 
   function lampSet(lamp, on, color) {
@@ -818,14 +820,17 @@
         // SOMEBODY OR SOMETHING THAT WILL NOT MOVE. The first to stop at a man on the ground gets out;
         // the others go round, slowly, by the other lane or the other side; after five seconds the
         // other side lets them; and whoever finds no way in twenty seconds turns round.
-        const W = RS.way(c), man = W && c.v < 0.8 && W.d < 7.5 ? W : null; RS.stopped(c, W, dt * slice);
+        const bar = c._barred === "body", W = RS.way(c), man = W && c.v < 0.8 && W.d < (bar ? 32 : 7.5) ? W : null; RS.stopped(c, W, dt * slice);
         const waits = deadAhead || !!man, O = waits && !c._drvOut ? RS.obstacle(c, deadAhead ? blk : null, man) : null;
         if (waits) c._waitT = (c._waitT || 0) + dt * slice; else c._waitT = Math.max(0, (c._waitT || 0) - dt * slice * 2);
         if (stuck || man || (blk && blk.gap < 9 && Math.abs(c.v) < 0.5)) c._stuckT = (c._stuckT || 0) + dt * slice; else c._stuckT = 0;
-        if (waits && c.honkCD <= 0 && (!man || (!man.down && c._waitT > 2.5)) && Math.random() < arch.horny) honkAt(c);      // (at a thing, and at him who only stands there; never at one who lies)
+        if (waits && !c._barred && c.honkCD <= 0 && (!man || (!man.down && c._waitT > 2.5)) && Math.random() < arch.horny) honkAt(c);      // (at a thing, and at him who only stands there; never at one who lies)
         // (nobody goes round a man on the ground before somebody has stopped for him)
         if (O && !(O.p && man && man.down && !O.p._aid && c._waitT < 4) && (c._waitT > ((O.p ? O.p._passed : O.car && O.car._passed) ? 0.7 : arch.ragePatience * (O.p ? 0.8 : 1)))) {
           const dir = c.dirSign || 1, idx = c.laneIdx || 0, per = lanesPerDir(c.road); let to = null;
+          if (!RS.over(c, O)) continue;          // (over a crossing only when it is his turn, and he can be over it in time)
+          // (over a crossing he goes by a man's width; on the open street he takes the whole other lane: astride the line he would only be in both)
+          if (bar || RS.crosses(c, O)) for (const l of RS.beside(c, O)) if (to == null && RS.free(c, O, l)) to = { l: l, k: idx };
           for (const k of [idx + 1, idx - 1]) if (to == null && k >= 0 && k < per) { const l = laneOffset(c.road, dir, k); if (RS.free(c, O, l)) to = { l: l, k: k }; }
           if (!to && !c.road.oneWay) { const l = laneOffset(c.road, -dir, 0); if (idx === 0 || per === 1) { if (RS.free(c, O, l)) to = { l: l, k: 0 }; else if (c._waitT > 5) RS.ask(c, O); } }
           if (to) { RS.begin(c, O, to.l, to.k); continue; }
