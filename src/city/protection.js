@@ -1975,6 +1975,8 @@
       }
     }
     if (!wantOpen && playerIsPres && P && (P.driving || P._vehicle) && hyp(P.pos.x, P.pos.z, G.barrier.x, G.barrier.z) < 26) wantOpen = true;
+    // a guest of the state drives in with his own cars (city/statevisit.js), and out again
+    const gc = CBZ.stateVisit && CBZ.stateVisit.cars ? CBZ.stateVisit.cars() : null; if (gc) for (let i = 0; i < gc.length && !wantOpen; i++) { const c = gc[i]; if (c && c.pos && hyp(c.pos.x, c.pos.z, G.barrier.x, G.barrier.z) < 46) wantOpen = true; }
     if (MS.lock && !mc) wantOpen = false;
     if (MS.overrun) wantOpen = true;
     /* AND FOR THE MAN THEY LEAD AWAY. The car waits on the road and the way to it is the vehicle lane: in cuffs, an
