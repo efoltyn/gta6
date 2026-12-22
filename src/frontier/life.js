@@ -222,6 +222,8 @@
      Frontier's destinations; no DOM. Lots route to their survey sign. */
   F.destinations=()=>{
     const out=F.towns.map(t=>({x:t.x,z:t.z,label:t.name,kind:"town"}));
+    // every motel, by its office door (Juniper's is Gang City's own, on its grid)
+    for(const m of C.cityMotels?.()||[]){const d=m.lot.building.door;out.push({x:d.x,z:d.z,label:m.name,kind:"motel"});}
     if(F.level>=3){
       // the ledger is asked only once it exists: asking first would build it
       // in the middle of the world build, before every lot is there

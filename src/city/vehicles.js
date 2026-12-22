@@ -5191,6 +5191,9 @@
     legacyEject(car);
   }
 
+  // a man who took a car (cityNpcTakeCar) gets out of it: city/chase.js, a thief dumping his
+  CBZ.cityNpcLeaveCar = ejectNpcDriver;
+
   /* ---- HOSTAGES, AND LETTING PEOPLE GO ------------------------------------
      A passenger who froze is not scenery. Drive off with him aboard and it is
      a kidnapping — filed through social.js's OWN hostage entry point, which

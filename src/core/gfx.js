@@ -393,7 +393,9 @@
      was zero (the prison's blackout), a grey world with nothing lighting it.
      Only a sky that is effectively OFF (luminance under 1e-5: the isles'
      darkest new-moon night is ~0.002) loses the floor; at or above that the
-     curve is the same float as before, in every mode. */
+     curve is the same float as before, in every mode. The city's own dark
+     takes the floor away as well (cbzEye.w, core/renderer.js installNightEye:
+     zero everywhere else): a parked car in a black field is black. */
   (function envFollowsSky() {
     const SC = THREE.ShaderChunk;
     if (!SC || typeof SC.lights_fragment_maps !== "string" || SC.lights_fragment_maps.indexOf("cbzEnvSky") >= 0) return;
@@ -417,13 +419,15 @@
       matched = true;
     }
     if (!matched) return;   // unknown three build: leave it alone
+    // (declared by core/renderer.js installNightEye, which steps back on a build it does not know)
+    const NIGHT_EYE = String(SC.lights_pars_begin).indexOf("uniform vec4 cbzEye;") >= 0;
     SC.lights_fragment_maps = [
       "vec3 cbzEnvSky = vec3( 1.0 );",
       "#if NUM_HEMI_LIGHTS > 0",
       "  {",
       "    vec3 cbzSky = hemisphereLights[ 0 ].skyColor;",
       "    float cbzSkyL = dot( cbzSky, vec3( 0.2126, 0.7152, 0.0722 ) );",
-      "    float cbzK = clamp( cbzSkyL / 0.45, min( 0.10, cbzSkyL * 10000.0 ), 1.0 );",
+      "    float cbzK = clamp( cbzSkyL / 0.45, min( 0.10" + (NIGHT_EYE ? " * ( 1.0 - cbzEye.w )" : "") + ", cbzSkyL * 10000.0 ), 1.0 );",
       "    cbzEnvSky = mix( vec3( 1.0 ), cbzSky / max( cbzSkyL, 1e-4 ), 0.35 ) * cbzK;",
       "  }",
       "#endif",
@@ -507,6 +511,68 @@
   let expo = 1;
   const _focus = { x: 0, y: 4, z: 0 };
 
+  /* THE EYE IN THE CITY'S DARK. core/lights.js lets the night be as dark as
+     the place is (rig.place); this is the person standing in it.
+
+     `dark` is how far the eye has gone over: 0 among lamps, 1 after some
+     seconds in a black field. It closes in under half a second when you walk
+     into light and opens over EYE_OPEN seconds when you leave it, so the
+     street outside a lit shop is BLACK as you step out and then its shapes
+     come up. Four things hang on it, and nothing else in the frame:
+       lens    the exposure: 0.70 of the noon calibration under the lamps (a
+               lamp is a lamp, not a white-out), 1.10 fully open. Never more:
+               opened further, a night field turns into a grey day.
+       near    the light that lets you see your own body and the ground a few
+               steps ahead (CBZ.setNightEye), gone past NEAR metres. Out of a
+               lit door it is all but nothing for a second (that is the black
+               you step into), half way there by three, all there by six;
+               moonlight and lamps replace it.
+       rods    colour drains out of what is dark.
+       black   the film grade's lifted blue black goes, or "black" is a blue.
+     Inside a lit building at night the near light IS the room's own light:
+     warm, reaching across a room and no further. */
+  const EYE = { dark: 0, r: 0, g: 0, b: 0, r0: 0, r1: 0, cut: 0, rod: 0, black: 0, lens: 1, rough: 0, back: 0 };
+  const EYE_OPEN = 7;                    // seconds from lamplight to all you will ever see
+  const NEAR_IN = 1.5, NEAR_OUT = 10;    // m past the body: full light to, gone by
+  // a phone is looked at in daylight, with a hand over half of it: it keeps
+  // more of the near light through the first black beat, and a little more of it
+  const NEAR_START = CBZ.isMobileDevice ? 0.22 : 0.10, NEAR_GAIN = CBZ.isMobileDevice ? 1.25 : 1.1;
+  const NEAR_COOL = [0.27, 0.31, 0.37], ROOM_WARM = [0.62, 0.54, 0.43];
+  let boom = 0, heldNeed = 0, heldRoom = 0;
+  function cityEye(dt, pl) {
+    const N = pl.night, room = pl.room;
+    const lit = Math.max(pl.lit, room);
+    let k = clamp01((lit - 0.05) / 0.45); k = k * k * (3 - 2 * k);
+    const want = N * (1 - k);
+    dt = dt > 0 ? Math.min(dt, 0.25) : 0;
+    if (want < EYE.dark) EYE.dark += (want - EYE.dark) * Math.min(1, dt * 6);
+    else EYE.dark = Math.min(want, EYE.dark + dt / EYE_OPEN);
+    const D = EYE.dark;
+    EYE.lens = 0.94 * (1 - N) + N * (0.70 + 0.40 * D * (1 - 0.4 * pl.moon));
+    // moonlight and the town's own glow do the near light's work where there is any
+    const up = clamp01((D - 0.10) / 0.75), open = up * up * (3 - 2 * up);          // nothing for the first beat, then it comes
+    const need = N * (1 - k) * (1 - 0.4 * pl.moon) * (1 - 0.55 * pl.town) * (NEAR_START + (1 - NEAR_START) * open) * NEAR_GAIN;
+    const inR = N * room;
+    if (Math.abs(need - heldNeed) > 0.03 || (need === 0) !== (heldNeed === 0)) heldNeed = need;
+    if (Math.abs(inR - heldRoom) > 0.03 || (inR === 0) !== (heldRoom === 0)) heldRoom = inR;
+    EYE.r = NEAR_COOL[0] * heldNeed + ROOM_WARM[0] * heldRoom;
+    EYE.g = NEAR_COOL[1] * heldNeed + ROOM_WARM[1] * heldRoom;
+    EYE.b = NEAR_COOL[2] * heldNeed + ROOM_WARM[2] * heldRoom;
+    // measured from the lens: the boom behind the body is not part of the reach
+    const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
+    // (held until it has really moved: every new number is written into every
+    // program there is, and a boom that breathes would write one a frame)
+    const far = P && C ? Math.min(12, Math.hypot(P.x - C.x, P.y + 1.4 - C.y, P.z - C.z)) : 0;
+    if (Math.abs(far - boom) > 0.6) boom = far;
+    const lift = heldNeed + heldRoom > 0.002;
+    EYE.r0 = lift ? boom + NEAR_IN + 4 * room : 0;
+    EYE.r1 = lift ? boom + NEAR_OUT + 4 * room : 0;
+    EYE.cut = N;
+    EYE.rod = 0.75 * D * (1 - 0.5 * pl.town);
+    EYE.black = N * (0.35 + 0.45 * D);
+    EYE.rough = 0.72 * N; EYE.back = 3 * N;          // a lamp on a road, on paint, on a sign (core/renderer.js cbzLampOn)
+  }
+
   CBZ.onAlways(94.5, function (dt) {
     const rig = CBZ.lightRig;
     const g = CBZ.game;
@@ -549,14 +615,18 @@
     //      the sun this frame (core/lights.js stabilizeShadow).
     if (rig && rig.stabilizeShadow) rig.stabilizeShadow();
 
+    // ---- the city's night and the eye in it (cityEye, above) ------------
+    const cityOn = !!(g && g.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false && rig && rig.place);
+    if (cityOn) cityEye(dt, rig.place);
+    else { EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
+    if (CBZ.setNightEye) CBZ.setNightEye(EYE.r, EYE.g, EYE.b, EYE.r0, EYE.r1, EYE.cut, EYE.rod, EYE.rough, EYE.back);
+    if (CBZ.setBlackLevel) CBZ.setBlackLevel(Math.max(+CBZ.skyCut || 0, EYE.black));
+
     // ---- eye adaptation. Slow, bounded, and purely presentational.
     if (CBZ.setExposure && CBZ.CONFIG.GFX_AUTO_EXPOSURE) {
       const day = clamp01(CBZ.dayness != null ? CBZ.dayness : 1);
-      // Gang City used to open the lens by 18% at the same moment its global
-      // ambient stayed high, flattening midnight into a blue daytime plate.
-      // Hold exposure near the noon calibration there; authored lamps/neon,
-      // not a global camera lift, now reveal the street after dark.
-      const cityDark = g && g.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false;
+      // The city's lens is cityEye's: closed down among the lamps, open only
+      // where the eye has been in the dark for a while.
       const signedSun = Number(CBZ.sunHeight);
       const deepNight = Number.isFinite(signedSun) ? Math.max(0, Math.min(1, -signedSun)) : (1 - day);
       // THE PRISON DOES NOT GET A NIGHT-VISION LENS either. It opened to 1.18
@@ -571,7 +641,7 @@
       // Survival writes its own light table (@93) and keeps its own curve.
       const survival = g && g.mode === "survival";
       const twi = Number.isFinite(signedSun) ? 1 - clamp01((signedSun + 0.02) / 0.2) : (1 - day);
-      const eye = cityDark ? (0.94 - 0.26 * deepNight)
+      const eye = cityOn ? EYE.lens
         : survival ? (1.18 - 0.24 * day)
         : (0.94 + 0.24 * twi * (1 - Math.min(1, deepNight * 3.3)));
       const want = (t.exposure != null ? t.exposure : 1) * eye;
@@ -604,6 +674,7 @@
       envReady: !!CBZ.ENV,
       shadowHalf: CBZ.lightRig ? CBZ.lightRig.shadowHalf() : 0,
       shadowTexel: CBZ.shadowFrustumInfo ? CBZ.shadowFrustumInfo().texel : 0,
+      eye: EYE,                 // the city's dark (cityEye): adaptation, near light, rods
     };
   };
 

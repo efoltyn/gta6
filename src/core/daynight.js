@@ -284,6 +284,9 @@
       fogC.lerp(hemi.color, 0.14 * dayness * (1 - duskness));
     }
 
+    // the city's night air is the place's own (core/lights.js cityHaze)
+    if (rig && rig.cityHaze && CBZ.game && CBZ.game.mode === "city") rig.cityHaze(fogC);
+
     // the sky's sun DISC reads this (CBZ.sun.color gets overwritten by the
     // city's constant-light override at @94, so it can't be the source)
     (CBZ.sunTint || (CBZ.sunTint = new THREE.Color())).copy(sunC);
@@ -294,7 +297,16 @@
     // write it EVERY frame so survival's disaster tint (@93, runs after us)
     // can't go stale when you leave that mode — sky.js divides its horizon
     // stop by whatever tint survives the frame, so the fog seam stays closed.
-    if (dome) dome.material.color.setRGB(1, 1, 1);
+    /* ...but for THE CITY'S NIGHT, which takes the whole dome down (core/
+       lights.js citySky: a moonless night furthest). The authored night
+       palette is a mid blue once it has been through the tone map. It is the
+       tint, not the painted colours, because the canvas is 8 bits of linear
+       light and a zenith of (1, 1, 3) has three steps in it; and it is written
+       here, first thing in the frame, because the sea reflects this dome long
+       before sky.js runs. sky.js divides its horizon stop by it, so the seam
+       with the haze stays exact. */
+    const domeK = rig && rig.citySky && CBZ.game && CBZ.game.mode === "city" ? rig.citySky() : 1;
+    if (dome) dome.material.color.setRGB(domeK, domeK, domeK);
 
     /* HOW DARK IT LOOKS, not where the sun is. `nightAmount` is what ~80
        consumers use to decide "lamps on" (street lights, windows, neon, car

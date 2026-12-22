@@ -1106,6 +1106,9 @@
     const r = root || CBZ.scene;
     if (!r) return null;
     const out = { merged: null, frozen: null };
+    // a shell's glass, frames and brickwork wait to be pooled (city/buildings.js):
+    // the world is finished, so they are drawn from the first frame
+    if (CBZ.cityFlushPools) { try { CBZ.cityFlushPools(); } catch (e) { try { console.warn("[studio.settle] pools", e); } catch (e2) {} } }
     if (CBZ.batchStaticUnder) { try { out.merged = CBZ.batchStaticUnder(r); } catch (e) { try { console.warn("[studio.settle] batch", e); } catch (e2) {} } }
     if (CBZ.freezeStaticUnder) { try { out.frozen = CBZ.freezeStaticUnder(r); } catch (e) { try { console.warn("[studio.settle] freeze", e); } catch (e2) {} } }
     return out;

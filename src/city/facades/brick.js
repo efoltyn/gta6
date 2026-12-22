@@ -184,44 +184,47 @@
       }
 
       // ============================================================
-      //  3. THE FIRE ESCAPE — one flank, deterministic side
+      //  3. THE FIRE ESCAPE: one flank, deterministic side
+      //  One iron balcony a storey, one above the other, each carried by two
+      //  struts into the wall; between them a flight that climbs along the
+      //  balcony, its treads between two stringers, a handrail over it,
+      //  turning back on itself every storey; under the lowest, the drop
+      //  ladder, hung clear of anybody's head. (It was seven loose planks a
+      //  storey, 2.2 m long and 45 cm apart with nothing between them, in a
+      //  zigzag 12 m wide across the wall.)
       // ============================================================
       if (ST > 2) {
-        const flanks = F.flanks(ctx);
-        const f = flanks[(ctx.hash(0x5f13) * flanks.length) | 0] || flanks[0];
-        const landW = Math.min(f.span * 0.34, 3.0);
-        const dep = 0.95;
-        const off = f.span * 0.24;
-        const railH = 0.95;
-        const barr = 0.06;
-        for (let k = 1; k < ST; k++) {
-          const y = k * FH - 0.1;
-          const sgn = (k % 2) ? 1 : -1;
-          const t = sgn * off;
-          F.box(ctx, f, t, y, landW, barr * 1.3, dep, iron);
-          for (const rl of [0.55, 1.0]) F.box(ctx, f, t, y + railH * rl, landW, barr, barr, iron, dep - barr);
-          for (const p of [-0.5, 0, 0.5]) F.rib(ctx, f, t + p * (landW - barr), y, y + railH, barr, barr, iron, dep - barr);
-          for (const p of [-0.42, 0.42]) F.rib(ctx, f, t + p * landW, y - 0.9, y, barr, barr * 1.2, iron);
-          const yb = (k - 1) * FH - 0.1;
-          const tb = -sgn * off;
-          const runs = 7;
-          const y1 = (k === 1) ? yb + FH * 0.42 : yb;    // the drop ladder hangs high
-          for (let i = 0; i < runs; i++) {
-            const u = (i + 0.5) / runs;
-            const tt = t + (tb - t) * u;
-            const yy = y - (y - y1) * u;
-            const len = (Math.abs(tb - t) / runs) * 1.2;
-            F.box(ctx, f, tt, yy, len, barr * 1.1, dep * 0.62, iron, dep * 0.18);
-            F.box(ctx, f, tt, yy + railH * 0.9, len, barr, barr, iron, dep * 0.18 + dep * 0.62 - barr);
-            // THE DROP LADDER IS SOLID WHERE IT HANGS INTO YOU: one banded
-            // body per low tread, on its own drawn footprint (head-height
-            // treads you duck round; the high end stays open to walk under).
-            const under = yy - barr * 0.55;
-            if (k === 1 && under < 2.1) {
-              const top = yy + railH * 0.9 + barr / 2;
-              F.solidBox(ctx, f, tt, (under + top) / 2, len, top - under, dep * 0.62, dep * 0.18, { noCam: true });
+        const dep = 0.95, bar = 0.06, railH = 0.95;
+        // (never on a wall it shares, or one with the footway against it)
+        const flanks = F.flanks(ctx).filter(function (q) { return !ctx.room || ctx.room(q.s) >= dep; });
+        const f = flanks[(ctx.hash(0x5f13) * flanks.length) | 0];
+        const W = f ? Math.min(f.span * 0.4, 4.4) : 0;
+        if (W > 2.6) {
+          const c = (ctx.hash(0x5f14) < 0.5 ? -1 : 1) * Math.min(f.span * 0.24, f.span / 2 - W / 2 - 0.4);
+          const flight = 0.5, inn = dep - flight - bar;             // the flight keeps to the outer half
+          const run = W - 1.3;                                      // it lands 0.65 m in from each end
+          for (let k = 1; k < ST; k++) {
+            const y = k * FH - 0.1;
+            // the balcony, its front and end rails, its struts
+            F.box(ctx, f, c, y, W, bar * 1.3, dep, iron);
+            for (const rl of [0.55, 1.0]) F.box(ctx, f, c, y + railH * rl, W, bar, bar, iron, dep - bar);
+            for (const e of [-1, 1]) {
+              F.rib(ctx, f, c + e * (W - bar) / 2, y, y + railH, bar, bar, iron, dep - bar);
+              F.box(ctx, f, c + e * (W - bar) / 2, y + railH, bar, bar, dep, iron);
+              F.rib(ctx, f, c + e * W * 0.42, y - 0.8, y, bar, dep * 0.7, iron);
             }
+            if (k === ST - 1) continue;
+            // the flight up to the next balcony
+            const d = k % 2 ? 1 : -1, y0 = y + bar * 0.65, y1 = y + FH, t0 = c - d * run / 2, t1 = c + d * run / 2;
+            for (const at of [inn, inn + flight - bar]) F.beam(ctx, f, t0, y0, t1, y1, 0.13, bar, iron, at);
+            F.beam(ctx, f, t0, y0 + railH, t1, y1 + railH * 0.6, bar, bar, iron, inn + flight - bar);
+            const n = 10;
+            for (let i = 1; i < n; i++) F.box(ctx, f, t0 + (t1 - t0) * i / n, y0 + (y1 - y0) * i / n, 0.24, 0.035, flight, iron, inn);
           }
+          // the drop ladder, from the first balcony to 2.3 m over the pavement
+          const yL = FH - 0.1, lo = Math.min(2.3, yL - 0.4), tl = c + (W / 2 - 0.5);
+          for (const e of [-1, 1]) F.rib(ctx, f, tl + e * 0.2, lo, yL, 0.05, 0.05, iron, dep - 0.25);
+          for (let q = lo + 0.12; q < yL - 0.05; q += 0.3) F.box(ctx, f, tl, q, 0.4, 0.035, 0.035, iron, dep - 0.243);
         }
       }
     },

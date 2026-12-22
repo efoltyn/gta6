@@ -245,7 +245,7 @@
     const lots = (city.lots || []).concat(city.shopLots || []);
     if (!lots.length) return null;
 
-    const apron = [], dropped = [], edges = [];
+    const apron = [], edges = [], drives = [];
     const BGU = THREE.BufferGeometryUtils;
     function quad(x, z, w, d, y) {
       const g = new THREE.PlaneGeometry(w, d);
@@ -275,6 +275,41 @@
         mesh.receiveShadow = true; mesh.castShadow = false; root.add(mesh);
       }
       return null;
+    }
+
+    /* A DRIVE OFF THE GRID IS WORN GROUND, NOT A SHEET. It was a rectangle of
+       one flat colour with two painted lines and a slab across its mouth; the
+       colour was a display hex handed to the lights undecoded (world/
+       textures_surface.js groundLinear), so at a motel in the snow it was a
+       sheet of white paper. It is patched asphalt now: darker where the
+       wheels run, its edge wandering and thinning out into whatever ground is
+       beside it (the colour's own alpha: grass, sand or snow), its mouth flared into the
+       road. One merged mesh of vertex colours for all of them. */
+    function wornDrives(list) {
+      if (!list.length) return;
+      const pos = [], col = [], idx = [], H = CBZ.hash01 || function () { return 0.5; }, c = new THREE.Color();
+      const COLS = [[-1, 1], [-1, 0], [-0.72, 0], [-0.5, 0], [-0.28, 0], [0, 0], [0.28, 0], [0.5, 0], [0.72, 0], [1, 0], [1, 1]];
+      for (const d of list) {
+        const n = Math.max(3, Math.ceil(d.len / 1.1)), tx = -d.nz, tz = d.nx, at0 = pos.length / 3;
+        for (let i = 0; i <= n; i++) {
+          const t = d.len * i / n, mouth = Math.max(0, 1 - (d.len - t) / 2.6), px = d.x + d.nx * t, pz = d.z + d.nz * t;
+          for (let k = 0; k < COLS.length; k++) {
+            const u = COLS[k][0], out = COLS[k][1], sg = u < 0 ? -1 : 1, wob = Math.abs(u) === 1 ? (H(px + sg * 3, pz + sg * 7, 0x3d1) - 0.5) * 0.44 : 0;
+            const off = u * (d.half + mouth * mouth * 1.7) + sg * wob + sg * out * (0.8 + 0.5 * H(px - sg, pz + sg, 0x3d2)), x = px + tx * off, z = pz + tz * off;
+            const wheel = Math.abs(Math.abs(u) - 0.5) < 0.05 ? 0.82 : u === 0 ? 1.1 : 1, g = wheel * (0.88 + 0.24 * H(Math.round(x * 1.3), Math.round(z * 1.3), 0x3d3));
+            c.setHex(0x57544f).multiplyScalar(g);
+            const fade = out ? 0 : Math.abs(u) === 1 ? 0.55 : 1;
+            if (CBZ.groundLinear) CBZ.groundLinear(c, c);
+            pos.push(x, out ? 0.012 : 0.105 - 0.05 * mouth, z); col.push(c.r, c.g, c.b, fade);
+            if (i < n && k + 1 < COLS.length) { const q = at0 + i * COLS.length + k, r = q + COLS.length; idx.push(q, q + 1, r, q + 1, r + 1, r); }
+          }
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
+      const nr = g.attributes.normal; if (nr.count && nr.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) { const q = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = q; } g.setIndex(idx); g.computeVertexNormals(); }
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), mesh = new THREE.Mesh(g, mat);
+      mesh.name = "worn drives"; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); root.add(mesh);
     }
 
     const seen = new Set();
@@ -416,19 +451,16 @@
         const mx = lot.cx + nx * (frontage + along / 2 + off) + otx;
         const mz = lot.cz + nz * (frontage + along / 2 + off) + otz;
         const aw = a.nx ? along : 2 * dHalf, ad = a.nx ? 2 * dHalf : along;
+        // (a place with its own forecourt, a motel's court, is met by the road already)
+        if (!kitted) { if (!(b && b.ownDrive)) drives.push({ x: lot.cx + nx * (frontage - 0.3) + otx, z: lot.cz + nz * (frontage - 0.3) + otz, nx: nx, nz: nz, len: (kAlong + 1.1) - (frontage - 0.3), half: dHalf }); }
+        else {
         apron.push(quad(mx, mz, aw, ad, ay));
-        // ---- THE DROPPED KERB (off-grid only): the flared mouth from the
-        // kerb line out to the carriageway edge, so the transition is
-        // surfaced, not a step into air.
-        if (!kitted) {
-          const dw = a.nx ? 1.6 : 2 * dHalf + FLARE * 2, dd = a.nx ? 2 * dHalf + FLARE * 2 : 1.6;
-          dropped.push(quad(a.kerbX + a.nx * 0.55, a.kerbZ + a.nz * 0.55, dw, dd, 0.13));
-        }
         // ---- the two painted edge lines that make the crossing read from a car
         for (const s of [-1, 1]) {
           const ox = a.nz ? s * dHalf : 0, oz = a.nx ? s * dHalf : 0;
           const ew = a.nx ? along : 0.16, ed = a.nx ? 0.16 : along;
           edges.push(quad(mx + ox, mz + oz, ew, ed, ay + 0.015));
+        }
         }
       }
 
@@ -466,8 +498,8 @@
 
     if (C.LOT_APPROACH_PAVING !== false) {
       mergeAdd(apron, 0x8f9298, 1);     // asphalt-grey driveway surfacing
-      mergeAdd(dropped, 0xa9aeb3, 2);   // the dropped kerb: 1 cm over the off-grid apron's end
-      mergeAdd(edges, 0xd6dade, 3);     // the painted edge lines (5 mm over the dropped kerb)
+      mergeAdd(edges, 0xd6dade, 3);     // the painted edge lines
+      wornDrives(drives);
     }
     return null;
   }, 67);
