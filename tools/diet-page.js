@@ -10,7 +10,7 @@
 
      window.__diet = "enter"     ten seconds from the moment he is put down at 28,-700 and walks up the street.
                                  "enter_X_Z_DX_DZ": another street, looking along DX,DZ. Run it FIRST: a street is new once
-                     "rockets"   two rockets into the front of a building near there, the same two places every time
+                     "rockets"   a building near there: two of a man's rockets into its wall, then two of a helicopter's, the same places every time
                      "tower"     a tall one brought down
                      "car"       a saloon through a shop window at 60 km/h
                      "rebuilt"   all of it put back
@@ -18,7 +18,8 @@
    Time is stepped, not waited for: each scene is over in seconds.
 
    What comes back:
-     gone      the pieces the building has lost, by name: the same list with and without packing
+     holes     what the two rockets opened: the wall, where on it, how wide (`pictureHoles`: as `picture`, at that moment)
+     gone      the pieces the building has lost to the helicopter's, by name: the same list with and without packing
      wrong     pieces that are gone and still drawn, or stand and are not: must be empty
      foreign   triangles taken out for this building that are not in it: must be 0
      stillDrawn  triangles taken out for it that the renderer still gets: must be 0 (for "car": broken panes still in their pool)
@@ -116,8 +117,16 @@
     await near(HOME[0], HOME[1]); const B = pick(5, 16, 150, 20); if (!B) return go(), JSON.stringify(Object.assign(out, { error: "no building" }));
     const back = 22, sx = B.x + B.nx * (B.h + back), sz = B.z + B.nz * (B.h + back), fh = B.top / B.b.storeys; stand(sx, sz); view(sx, B.base + 3, sz, B.x + B.nx * B.h, B.base + fh * 2.6, B.z + B.nz * B.h); await step(0.7);
     out.tiles = keep(B.x, B.z, 40); out.at = [B.x, B.z, B.b.storeys, B.nx, B.nz].map(r1);
-    for (const [u, s] of [[-2.5, 1.5], [3, 3.5]]) { C.detonate(B.x + B.nx * (B.h + 0.12) + B.nz * u, B.base + fh * s, B.z + B.nz * (B.h + 0.12) + B.nx * u, "rpg", { byPlayer: true, kind: "rpg", dirx: -B.nx, dirz: -B.nz, dir: new T.Vector3(-B.nx, 0, -B.nz), surfNormal: new T.Vector3(B.nx, 0, B.nz) }); await step(1.2); }
-    await quiet(structs); stand(sx, sz); await step(1); const S = structs().find((q) => Math.hypot(q.ox - B.x, q.oz - B.z) < 4); if (!S) out.error = "the rockets left no mark on it"; return finish(S);
+    // the game's own call for a warhead that has arrived, at the wall. A man's rocket opens a hole in the
+    // wall it strikes (city/fracture.js keeps the list); a helicopter's takes pieces out of the building (city/collapse.js)
+    const fire = (kind, u, s) => C.detonate(B.x + B.nx * (B.h + 0.12) + B.nz * u, B.base + fh * s, B.z + B.nz * (B.h + 0.12) + B.nx * u, kind, { byPlayer: true, kind, dirx: -B.nx, dirz: -B.nz, dir: new T.Vector3(-B.nx, 0, -B.nz), surfNormal: new T.Vector3(B.nx, 0, B.nz) });
+    const holes = () => (C.cityFracture && C.cityFracture.serialize ? C.cityFracture.serialize().h : []).map((h) => ["-z", "+z", "-x", "+x"][h.face] + " " + r1(h.u) + "," + r1(h.v) + " r " + r1(h.r)), had = new Set(holes());
+    for (const [u, s] of [[-2.5, 1.5], [3, 3.5]]) { fire("rpg", u, s); await step(1); }
+    await step(1.5); out.holes = holes().filter((h) => !had.has(h)); if (packed) out.pictureHoles = both();
+    for (const [u, s] of [[-6, 2.5], [6.5, 1.5]]) { fire("hydra", u, s); await step(1); }
+    await quiet(structs); stand(sx, sz); await step(0.7); const S = structs().find((q) => Math.hypot(q.ox - B.x, q.oz - B.z) < 4);
+    if (!S || !(S.chunks || []).some((c) => !c.standing)) { const X = B.x + B.nx * (B.h + 0.12), Z = B.z + B.nz * (B.h + 0.12), l = C.structure && C.structure.lotAt ? C.structure.lotAt(X, Z, 0.85) : null; out.error = "no piece came away"; out.why = { row: C.impact && C.impact.row && C.impact.row("hydra"), lot: l ? [r1(l.cx), r1(l.cz), l.kind, l.building.storeys, (l.building.colliders || []).length] : null, box: [B.b.ox, B.b.oz, B.b.w, B.b.d].map(r1), struct: S ? { ready: S.ready, failed: S.failed, pending: S.pending.length, swapped: S.swapped } : null, structs: structs().map((q) => q.key), asked: !!(C.structure && C.structure.impactSurface && C.structure.impactSurface(X, B.base + fh * 2.5, Z, 8, {})) }; }
+    return finish(S);
   }
   if (scene === "tower") {
     await near(HOME[0], HOME[1]); const B = pick(14, 48, 320, 24); if (!B) return go(), JSON.stringify(Object.assign(out, { error: "no tower" }));
