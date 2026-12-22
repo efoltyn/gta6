@@ -10,7 +10,8 @@
      5-arch        she stands for the officer at the gate arch
      6-guest-desk  she stands in front of your desk, the answers up
      7-side        you speak from the balcony, he is at your shoulder
-     8             (no picture) a visitor nobody holds awake falls asleep at the gate
+     8             (no picture, a boot of its own) a visitor nobody holds awake
+                   falls asleep at the gate: that is how they were lost
    (Whether they walk, arrive and leave is tools/president-visit-check.mjs; this
    is only for a human eye.) The world is stepped, not waited for, so a visit
    of two minutes is taken as fast as the machine can step it.
@@ -34,17 +35,51 @@ async function shot(name) {
   writeFileSync(f, Buffer.from((r.result || r).data, "base64"));
   console.log("  wrote", f, t());
 }
-/* EVERY PHASE OF A VISIT, LOOKED AT EVERY TICK: when, how far he is from the
-   President (and from the camera: city/peds.js measures from both), whether his
-   body is in the scene, on the roster, asleep as a far record. He is still
-   followed after the visit has let go of him: that is when it matters. */
-const TRACE = `window.__vt || (window.__vt = { t: 0, last: '', id: null, ped: null, out: [], look: function () {
-  var O = CBZ.presidentOffice, g = O.guest(), a = O.audit(), P = CBZ.player.pos, c = CBZ.camera.position;
-  if (g && g.ped && g.ped !== this.ped) { this.ped = g.ped; this.id = g.id; }
-  var p = this.ped, k = (g ? g.phase : 'NO VISIT') + (p ? ' ' + [p.group && p.group.parent ? 'in scene' : 'NOT IN SCENE', CBZ.cityPeds.indexOf(p) >= 0 ? 'on roster' : 'OFF ROSTER', p._dormant ? 'ASLEEP' : 'awake', p.dead ? 'DEAD' : p.restraint ? 'IN CUFFS' : p.state === 'flee' || p.state === 'fight' ? p.state : 'well'].join(', ') : '') + (a.aide ? ' / aide ' + a.aideRole + ' ' + a.aide : '');
-  if (k === this.last) return; this.last = k;
-  this.out.push(this.t.toFixed(1) + 's ' + (this.id || '-') + ' ' + k + (p ? ' / ' + Math.hypot(p.pos.x - P.x, p.pos.z - P.z).toFixed(0) + ' m from the President, ' + Math.hypot(p.pos.x - c.x, p.pos.z - c.z).toFixed(0) + ' m from the camera' : '') + (g ? '' : a.turnedBack ? ' / ended: ' + a.turnedBack : '') + (a.told ? ' / you were told: ' + a.told : ''));
-} })`;
+/* EVERY PHASE OF A VISIT, LOOKED AT EVERY TICK: how it ended first, then when,
+   how far he is from the President (and from the camera: city/peds.js measures
+   from both), whether his body is in the scene, on the roster, asleep as a far
+   record. He is still followed after the visit has let go of him, once: that is
+   when it matters. And THE WORLD ROUND THE HOUSE, because it ends visits: the
+   detail's posture and why, the crowd's stage, anger, pressure and size, what
+   raised them and from where, how many hold the gate, which of its two
+   triggers let the crowd through, and who was next to every man who fell. */
+const TRACE = `window.__vt || (window.__vt = (function () {
+  var T = { t: 0, last: '', id: null, ped: null, told: null, ended: null, out: [], w: '', tick: 0, mob: null, over: false, down: [] };
+  var say = function (l) { T.out.push(T.t.toFixed(1) + 's ' + l); };
+  var from = function () { var L = String(new Error().stack).split('\\n').filter(function (l) { return /src\\/city/.test(l); }); return L.slice(0, 2).map(function (l) { var m = l.match(/([a-z_0-9]+\\.js)[^:]*:(\\d+)/i); return m ? m[1] + ':' + m[2] : '?'; }).join(' < '); };
+  var mob = function () { try { var p = CBZ.presidentPublic.protests()[0]; return p && p.mob ? CBZ.mob.get(p.mob) : null; } catch (e) { return null; } };
+  var mobLine = function (m) { return m ? 'crowd ' + m.size + ' (' + m.agents + ' bodies), stage ' + m.stage + ', anger ' + m.anger + ', pressure ' + m.pressure + (m.line ? ', police line ' + m.line.officers + ' men' + (m.line.broken ? ' BROKEN' : '') + ' strength ' + m.line.strength + '/' + m.line.breakAt : ', no police line') + ', dead ' + m.dead : 'no crowd'; };
+  var gate = function () { try { var g = CBZ.protection.gateDefenseCount(), P = CBZ.protection._presidential().posts.filter(function (u) { return u.role === 'gate' || u.role === 'pen' || u.role === 'patrol'; });
+    return 'gateDefenseCount alive ' + g.alive + ' (gate ' + g.gateAlive + ') of ' + g.total + ', posts live ' + g.live + ': ' + P.map(function (u) { return u.id + (u.ped ? u.ped.dead ? ' DEAD' : u.ped._dormant ? ' asleep' : '' : ' EMPTY'); }).join(', '); } catch (e) { return 'gate ? ' + e.message; } };
+  var alarm = function () { try { var d = CBZ.protection.detail('president'); return d.posture + (d.reason ? ' (' + d.reason + ')' : ''); } catch (e) { return '?'; } };
+  ['provoke', 'setAnger', 'confront', 'react', 'openFire', 'alarm', 'shots', 'gas'].forEach(function (k) { var f = CBZ.mob && CBZ.mob[k]; if (typeof f !== 'function') return;
+    CBZ.mob[k] = function () { var a = mob(), r = f.apply(this, arguments), b = mob(); if (a && b && (a.anger !== b.anger || a.pressure !== b.pressure || a.stage !== b.stage)) say('CROWD ' + k + '(' + [].slice.call(arguments, 1).join(', ') + ') from ' + from() + ': anger ' + a.anger + ' -> ' + b.anger + ', pressure ' + a.pressure + ' -> ' + b.pressure + ', ' + a.stage + ' -> ' + b.stage); T.mob = b; return r; }; });
+  if (CBZ.protection && CBZ.protection.setGateOverrun) { var so = CBZ.protection.setGateOverrun; CBZ.protection.setGateOverrun = function (on) { if (on) { var m = mob(); say('*** THE GATE IS OVERRUN, called from ' + from() + '. Trigger: ' + (m && m.stage === 'breach' ? 'the crowd reached stage breach' : 'overrunByDef (too few alive at the gate), the crowd is only at stage ' + (m && m.stage)) + '. ' + mobLine(m) + '. ' + gate()); } return so.apply(this, arguments); }; }
+  var who = function (q) { return (q.name || '?') + ' [' + (q._protRole || q.job || q.kind || '?') + (q._stormer ? ', stormer' : q._mob ? ', crowd' : '') + (q.armed ? ', armed ' + (q.weapon || '') : '') + ', ' + q.state + ']'; };
+  T.world = function () {
+    var m = mob(), k = alarm() + ' / shut ' + !!CBZ.presidentOffice.audit().shut + ' / ' + (m ? m.stage : 'no crowd') + (CBZ.presStorm && CBZ.presStorm.active() ? ' / STORM ' + JSON.stringify(CBZ.presStorm.audit()).slice(0, 160) : '');
+    if (k !== T.w || (m && T.mob && Math.abs(m.anger - T.mob.anger) >= 0.08)) { T.w = k; T.mob = m; say('WORLD posture ' + k + ' / ' + mobLine(m)); }
+    var P = CBZ.cityPeds;
+    for (var i = 0; i < P.length; i++) { var q = P[i]; if (!(q.dead || q.ko > 0) || !(q._protRole || q._protUnit || q.kind === 'cop' || q.kind === 'security') || T.down.indexOf(q) >= 0) continue; T.down.push(q);
+      var N = P.filter(function (o) { return o !== q && !o.dead && (o.rage === q || Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z) < 4); }).slice(0, 5);
+      say('DOWN ' + who(q) + (q.dead ? ' DEAD' : ' knocked out') + ' at ' + q.pos.x.toFixed(0) + ',' + q.pos.z.toFixed(0) + '; by him or after him: ' + (N.map(function (o) { return who(o) + (o.rage === q ? ' AFTER HIM' : ''); }).join('; ') || 'nobody')); }
+  };
+  T.look = function () {
+    var O = CBZ.presidentOffice, g = O.guest(), a = O.audit(), P = CBZ.player.pos, c = CBZ.camera.position;
+    if ((T.tick++ % 5) === 0) T.world();
+    if (g && g.ped && g.ped !== T.ped) { T.ped = g.ped; T.id = g.id; }
+    var p = T.ped;
+    if (a.told !== T.told) { T.told = a.told; say('YOU ARE TOLD: ' + a.told); }
+    if (a.turnedBack !== T.ended) { T.ended = a.turnedBack; say('ENDED: ' + a.turnedBack); }
+    var k = (g ? g.phase : 'NO VISIT') + (p ? ' ' + [p.group && p.group.parent ? 'in scene' : 'NOT IN SCENE', CBZ.cityPeds.indexOf(p) >= 0 ? 'on roster' : 'OFF ROSTER', p._dormant ? 'ASLEEP' : 'awake', p.dead ? 'DEAD' : p.restraint ? 'IN CUFFS' : p.state === 'flee' || p.state === 'fight' ? p.state : 'well'].join(', ') : '') + (a.aide ? ' / aide ' + a.aideRole + ' ' + a.aide : '') + (a.hold ? ' / ' + a.hold : '');
+    if (k === T.last) return; T.last = k;
+    say((T.id || '-') + ' ' + k + (p ? ' / ' + (p.name || '') + ', ' + (p.gender || '?') + ', ' + (p.job || '?') + ' / ' + Math.hypot(p.pos.x - P.x, p.pos.z - P.z).toFixed(0) + ' m from the President, ' + Math.hypot(p.pos.x - c.x, p.pos.z - c.z).toFixed(0) + ' m from the camera' : ''));
+    if (!g) T.ped = null;
+  };
+  T.first = function () { var r = CBZ.presidency.status ? CBZ.presidency.status() : {}; say('START approval ' + r.approval + ' / ' + mobLine(mob()) + ' / posture ' + alarm() + ' / ' + gate() + ' / crisis ' + JSON.stringify(CBZ.presidentPublic.crisis()).slice(0, 200)); };
+  T.first();
+  return T;
+})())`;
 const flush = async () => { const L = await run("var T = " + TRACE + "; var o = T.out; T.out = []; return JSON.stringify(o);"); try { JSON.parse(L).forEach((l) => console.log("    " + l)); } catch (e) { console.log("    trace:", L); } };
 // step the world until `js` is true, `sec` seconds of it at most
 // (an aide who comes in with a question is answered "no" on the way: with
@@ -86,6 +121,14 @@ try {
   if (want(2)) { console.log(await send("p.id === 'vp'")); if (await until(phase("in:talk"), 70)) { await until("true", 4); await shot("2-vp-desk"); } await run("if (CBZ.campaignUI) CBZ.campaignUI.choose('favour'); return 1;"); await until("true", 2); await shot("2b-vp-work"); await run("CBZ.campaignUI.choose('f:truth'); return 1;"); await until("true", 7); await run("CBZ.campaignUI.choose('bye'); return 1;"); await until("CBZ.presidentStaff.audit().vpAt === 'office'", 60); }
   if (want(3)) { await run("CBZ.phoneOpen('calls'); return 1;"); await sleep(1500); await shot("3-calls"); }
   if (want(4)) { await run("var P = CBZ.presidentMeet.people().find(function (p) { return p.kind === 'gov'; }); CBZ.phoneOpen('calls'); CBZ.phoneApps.call(P.id); return 1;"); await sleep(1500); await shot("4-ask"); await run("CBZ.phoneApps.hangup(); if (CBZ.phoneClose) CBZ.phoneClose(); return 1;"); }
+  // no picture: the same walk to the gate with nobody held awake, as it was
+  // when visitors were lost there. "ASLEEP" at the check is the cause, seen.
+  if (only.length === 1 && want(8)) {
+    console.log("WITHOUT THE HOLD (this one is meant to fall asleep at the check)"); console.log("  " + await range());
+    await run("window.__wake = CBZ.cityPersonWake; CBZ.cityPersonWake = function (p, on) { return on === true ? p : window.__wake(p, on); }; return 1;");
+    console.log(await send("p.kind === 'gov'")); await until(phase("arch"), 90);
+    await run("CBZ.cityPersonWake = window.__wake; return 1;");
+  }
   // THE WHOLE VISIT, and you never leave your chair: from the desk the gate is
   // far enough away for her to be lost there (she was). So this one goes first,
   // and the picture at the arch is taken of somebody else, afterwards.
@@ -93,7 +136,7 @@ try {
     console.log(await send("p.kind === 'gov'")); console.log("  " + await range());
     if (await until(phase("in:talk"), 260)) { await until("true", 4); await lookAt(); await shot("6-guest-desk"); await run("CBZ.campaignUI.choose('lean'); return 1;"); await until("true", 2); await shot("6b-guest-lean"); }
     console.log("  " + await range());
-    await run("CBZ.campaignUI.choose('bye'); return 1;"); await until("true", 6); await atDesk(); await until("!CBZ.presidentOffice.guest() && !CBZ.presidentOffice.audit().aide", 40);
+    await run("CBZ.campaignUI.choose('l:threat'); return 1;"); await until("true", 7); await run("CBZ.campaignUI.choose('bye'); return 1;"); await until("true", 6); await atDesk(); await until("!CBZ.presidentOffice.guest() && !CBZ.presidentOffice.audit().aide", 40);
   }
   if (want(5)) {
     console.log(await send("p.kind === 'sen'"));
@@ -104,15 +147,7 @@ try {
       await atDesk();
     }
   }
-  // no picture: the same walk to the gate with nobody held awake, as it was
-  // when visitors were lost there. "ASLEEP" at the check is the cause, seen.
-  if (want(8)) {
-    console.log("WITHOUT THE HOLD (this one is meant to fall asleep at the check)"); console.log("  " + await range());
-    await run("window.__wake = CBZ.cityPersonWake; CBZ.cityPersonWake = function (p, on) { return on === true ? p : window.__wake(p, on); }; return 1;");
-    console.log(await send("p.kind === 'biz'")); await until(phase("arch"), 90);
-    await run("CBZ.cityPersonWake = window.__wake; return 1;");
-  }
   if (want(7)) { await run("CBZ.presidentPublic._startNow('speech'); return 1;"); await until("CBZ.presidentStaff.audit().vpAt === 'stage'", 170); await run("if (CBZ.setFPS) CBZ.setFPS(false); if (CBZ.cam) { CBZ.cam.yaw += 2.6; CBZ.cam.pitch = 0.1; } return 1;"); await until("true", 1); await shot("7-side"); }
   console.log("office", JSON.stringify(await J("CBZ.presidentOffice.audit()")).slice(0, 400)); console.log("errors", rig.errors.slice(0, 8));
 } catch (e) { await flush(); console.log("FAILED:", e.message); }
-finally { await rig.close(); process.exit(0); }
+finally { await rig.close(); if (only.length > 1 && want(8)) { const { spawnSync } = await import("node:child_process"); spawnSync(process.execPath, [process.argv[1], ...args.map((v, i) => (args[i - 1] === "--only" ? "8" : v))], { stdio: "inherit" }); } process.exit(0); }
