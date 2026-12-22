@@ -1595,7 +1595,7 @@
           }
           return d.open || unitMayOpen(d);
         },
-        label: function (d) { return d.open ? "Close" : (d.free ? "Open" : "Unlock"); },
+        label: function (d) { return d.open ? "Close" : (d.free || (CBZ.cityMotelCaller && CBZ.cityMotelCaller.at(d)) ? "Open" : "Unlock"); },
         onSelect: function (d) {
           const note = (CBZ.city && CBZ.city.note) ? CBZ.city.note : function () {};
           if (d.free) { if (d.open || unitMayOpen(d)) unitSetOpen(d, !d.open); return; }
@@ -1609,6 +1609,17 @@
           unitSetOpen(d, true);
           note("Unlocked " + d.label + ".", 1.8);
         },
+      }, {
+        // the men outside want to know something (city/motelcaller.js)
+        id: "unit-door-tell", slot: "i", bad: true,
+        canShow: function (d) { return !!(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)); },
+        label: "Next door",
+        onSelect: function () { CBZ.cityMotelCaller.answer(true); },
+      }, {
+        id: "unit-door-deny", slot: "k",
+        canShow: function (d) { return !!(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)); },
+        label: "Nobody here",
+        onSelect: function () { CBZ.cityMotelCaller.answer(false); },
       }, {
         // somebody is in there (city/motelnight.js: the room beside the cheap one)
         id: "unit-door-knock", slot: "e",

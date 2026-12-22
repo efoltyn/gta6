@@ -811,6 +811,7 @@
     }
     return out;
   }
+  let woke = -1;                                            // the night somebody last woke you in
   function doorOf(lot) { const d = lot && lot.building && lot.building.door; return d && isFinite(d.x) ? d : null; }
   /* THE ONE QUESTION: what happens tonight where you lie down. Asked before the
      clock moves; the caller skips to `phase` (null: to morning) and then calls
@@ -825,7 +826,18 @@
     const room = where.kind === "motel" && CBZ.cityLodgingRoom ? CBZ.cityLodgingRoom() : null;
     const next = room && room.lot === where.lot && CBZ.cityMotelNight ? CBZ.cityMotelNight.noise(where.lot) : null;       // who is behind the wall tonight
     const r = rules.night({ next: next, kind: where.kind, grade: room && room.lot === where.lot ? room.grade : null, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
+    // ONCE A NIGHT. (Woken at half past two and back in bed, the same night was asked again: half past two had gone, so he slept a
+    // whole day to the next one and was woken to the same thing.) And not at an hour that has gone when he lies down.
+    if (woke === d) { if (r.event === "door" || r.event === "window" || r.event === "hands") r.event = null; }
+    else { const h = CBZ.dayPhase ? (CBZ.dayPhase() * 24 + 6) % 24 : 22, n = function (q) { return (q + 6) % 24; }; if (h >= 18 || h < 6) { if (n(r.hour) < n(h) + 0.3) r.hour = (h + 0.7) % 24; if (n(r.hour) > 11.6) { if (r.event === "door" || r.event === "window" || r.event === "hands") r.event = null; woke = d; } } }
+    // a motel room: somebody may come to that very door (city/motelcaller.js)
+    const caller = woke !== d && room && room.lot === where.lot && CBZ.cityMotelCaller ? CBZ.cityMotelCaller.plan(room, r) : null;
     const out = { event: r.event, phase: null, tired: r.tired, note: null, broken: false, after: null };
+    if (caller) {
+      woke = d; out.event = caller.kind; out.phase = (((r.hour - 6) / 24) % 1 + 1) % 1; out.broken = true; out.tired = Math.max(r.tired, Math.min(60, Math.round((g.tired || 0) * 0.6))); out.note = caller.note;
+      out.after = function () { if (!CBZ.cityMotelCaller.start(caller, who) && r.event === "door") atDoor(who, where.lot, P, A, room, r.warned); };
+      return out;
+    }
     if (r.event === "rifled") {
       out.note = "Somebody has been through your pockets." + (bankTold ? "" : (g.cityBank || 0) > 0 ? " What is in the bank is still there." : " A bank would have kept it."); bankTold = true;
       out.after = function () { const lose = Math.round((g.cash | 0) * r.lose); if (lose > 0 && CBZ.city) CBZ.city.addCash(-lose); lastCash = g.cash | 0; count.rifled = (count.rifled || 0) + 1; };
@@ -840,6 +852,7 @@
       };
     } else if (r.event) {
       // woken in the small hours: the night is not over and you have not slept it off
+      woke = d;
       out.phase = (((r.hour - 6) / 24) % 1 + 1) % 1; out.broken = true; out.tired = Math.max(r.tired, Math.min(60, Math.round((g.tired || 0) * 0.6)));
       out.note = r.warned ? "The phone rings. It's the clerk: they are asking for your room." : r.event === "door" ? "Somebody is at the door." : r.event === "window" ? "Somebody is at the window." : "A hand is in your pocket.";
       out.after = function () { if (r.event === "door") atDoor(who, where.lot, P, A, room, r.warned); else ambush(P, A, r.event); };
@@ -998,7 +1011,7 @@
     if (beg) { const b = beg; beg = null; letGo(b.man); }
     while (posted.length) unpost(posted.pop());
     if (dial && CBZ.CITY) { CBZ.CITY.ambientCops = dial.cops; CBZ.CITY.patrolCars = dial.cars; } dial = null;
-    coolT = 25; begT = 20; lastCash = null; showT = 0; sleeping = false;
+    coolT = 25; begT = 20; lastCash = null; showT = 0; sleeping = false; woke = -1;
   }
   CBZ.onUpdate(34.4, tick);
 
