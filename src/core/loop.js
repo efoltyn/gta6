@@ -11,19 +11,11 @@
   // sequence (config.js) — the same result as the stable sort by order this
   // always was, because every list is appended in sequence order.
   const bySeq = (a, b) => (a.order - b.order) || ((a.seq || 0) - (b.seq || 0));
-  const PHONE_STAG_ALWAYS_RE = /^src\/(?:systems\/(?:humancontact|reactions|water_wake|water_impact)|city\/(?:animal_body|wildlife|dogs|occupy|traffic|vips|millionaires|sea_craft|brain_city|streetlife|props|gangs|kinship|garrison|bling|bank|outfits|citystaff|morgue|medics|firedept|newsroom)|world\/wildnature|entities\/crowdstore)\.js:/;
-  const PHONE_STAG_VEH_RE = /^src\/(?:systems\/(?:verbs_strike|bodymove|grapple|bodydoors|swim)|city\/(?:interactions|boarding|vehicle_hold|blobshadows|clothingstore|turftags|fitout|govcomplex|officials|power|economy|housing|relationships|crime_witness))\.js:/;
-  function classifyStag(u) {
-    const s = (u && (u.source || u.__src)) || "";
-    const k = (u && u.fn && u.fn._third) || PHONE_STAG_ALWAYS_RE.test(s) ? 1 : (PHONE_STAG_VEH_RE.test(s) ? 2 : 0);
-    if (u) { u._phoneStag = k; u._dtBank = u._dtBank || 0; }
-    return k;
-  }
   let phoneStagFrame = 0;
 
   CBZ.updaters.sort(bySeq);
   CBZ.always.sort(bySeq);
-  for (const u of CBZ.updaters) { u._loadSorted = true; classifyStag(u); }
+  for (const u of CBZ.updaters) u._loadSorted = true;
   for (const a of CBZ.always) a._loadSorted = true;
 
   /* LATE PARSE-TIME WORK (core/prisonlazy.js). The prison is built when it is
@@ -67,7 +59,6 @@
       }
       if (at < 0) at = lastSorted + 1;
       e._loadSorted = true;
-      if (list === CBZ.updaters) classifyStag(e);
       list.splice(at, 0, e);
     }
     add.length = 0;
@@ -137,8 +128,7 @@
       const u = ups[ui];
       let udt = dt;
       if (pStagOn) {
-        let st = u._phoneStag;
-        if (st === undefined) st = classifyStag(u);
+        const st = u.fn._third;                       // (config.js CBZ.onThird)
         if (st === 1 || (st === 2 && pVeh)) {
           if (((ui + phoneStagFrame) % 3) !== 0) {
             u._dtBank = Math.min(0.15, (u._dtBank || 0) + dt);

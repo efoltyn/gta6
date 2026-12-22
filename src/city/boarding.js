@@ -1675,7 +1675,7 @@
      verb on the wrong car). Every stopped car within reach offers its own
      door; the nearest DOOR wins. */
   const _dwT = { x: 0, y: 0, z: 0 };
-  CBZ.onUpdate(33.3, function () {
+  CBZ.onThirdDriving(33.3, function () {
     doorCar = null;
     // (the city's pin: the islands pin their own "Drive" on the car, world/island_vehicles.js)
     if (!carArcOn() || !CBZ.game || CBZ.game.mode !== "city" || !CBZ.prisonPrompt || pArc) return;
@@ -2116,7 +2116,7 @@
   //  self-healing that keeps a seat honest when its owner dies or the
   //  car does.
   // ============================================================
-  CBZ.onUpdate(33.6, function (dt) {
+  CBZ.onThirdDriving(33.6, function (dt) {
     if (!inCity() || !ordersOn()) return;
     const P = CBZ.player; if (!P) return;
     const peds = CBZ.cityPeds || [];

@@ -2363,7 +2363,7 @@
     }
   }
   CBZ.cityVendettaReset = function () { snitches.length = 0; avengers.list.length = 0; avengers.victim = null; };
-  CBZ.onUpdate(34.6, function (dt) {
+  CBZ.onThird(34.6, function (dt) {
     if (g.mode !== "city") return;
     if (corner.lot) judgeCorner((CBZ.now || 0) / 1000);
     for (let i = snitches.length - 1; i >= 0; i--) {
@@ -3486,14 +3486,14 @@
 
   // ---- per-gang upkeep: provoke/hostility decay, war timers, raider return ----
   let reviewT = 0;   // merit-review / loyalty-economy cadence (cheap, time-sliced)
-  CBZ.onUpdate(34.5, function (dt) {
+  CBZ.onUpdate(34.5, function (dt) { if (g.mode === "city") updateDrivebys(dt); });       // (a car that moves: in every step)
+  CBZ.onThird(34.5, function (dt) {
     if (g.mode !== "city") return;
     // GANG_PERSIST plumbing: install the ledger stamp wraps once, adopt a
     // changed ledger, then fast-forward a fresh spawn to the saved board.
     ensureGangSaveWraps();
     hydrateGangLedger();
     maybeApplyPersist();
-    updateDrivebys(dt);
     // DOOR-AWARE ATTACK ROUTING: walk walled-out attackers to the building DOOR
     // instead of grinding/straight-lining the facade toward a target inside.
     routeAttackersThruDoors(dt);

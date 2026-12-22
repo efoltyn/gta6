@@ -1796,7 +1796,7 @@
     }
     _knockGridN = n;
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(14.7, function (dt) {
+  if (CBZ.onUpdate) CBZ.onThird(14.7, function (dt) {
     const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
     const cars = (CBZ.cityCars && CBZ.cityCars.length) ? CBZ.cityCars : null;
     const P = CBZ.player;
@@ -2109,7 +2109,7 @@
   function hookLazyProps() {
     if (_lazyPropsHooked || !CBZ.onUpdate) return;
     _lazyPropsHooked = true;
-    CBZ.onUpdate(38.2, function (dt) {
+    CBZ.onThird(38.2, function (dt) {
       if (!_lazyProps.length) return;
       const gm = CBZ.game;
       if (!gm || gm.mode !== "city") return;

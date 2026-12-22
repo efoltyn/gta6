@@ -355,7 +355,7 @@
   // polity records by then — polity.js's own hydrate runs at 46.03, strictly
   // before either of this file's ticks), and after billionaires.js's mint
   // check (46.0) so this file's install order never depends on it.
-  CBZ.onUpdate(46.08, function () {
+  CBZ.onThirdDriving(46.08, function () {
     const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
     ensureState();
     if (g.officials.inited) return;
@@ -967,7 +967,7 @@
     // order 46.06 — after polity.js's own 46.03 install-tick (its office.holder/
     // deputy/termDay must already be live before this file re-stamps `.vacuum`
     // onto the same records) and before this file's OWN 46.08 mint check above.
-    CBZ.onUpdate(46.06, function () {
+    CBZ.onThirdDriving(46.06, function () {
       if (!g) return;
       ensureOfficialsSaveWraps();
       // death.js parses at a different index than this file in index.html and

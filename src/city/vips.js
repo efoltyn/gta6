@@ -1040,7 +1040,7 @@
 
   // registration defers one tick — the registry parses after this file.
   let _vipVerbsDone = false;
-  CBZ.onUpdate(38.7, function () {
+  CBZ.onThird(38.7, function () {
     if (_vipVerbsDone || !CBZ.interactions) return;
     _vipVerbsDone = true;
     const I = CBZ.interactions;
@@ -1098,7 +1098,7 @@
   // ---------- per-frame ------------------------------------------------------
   // order 35.7: after peds (34) / police (35) / level.js (35.5) so the tag
   // stamp lands the same frame level.js sweeps, and cop fields are read next.
-  CBZ.onUpdate(35.7, function (dt) {
+  CBZ.onThird(35.7, function (dt) {
     if (g.mode !== "city") return;
     if (!S.inited) {
       // belt-and-braces if the spawn hook is absent: self-start once the city is up

@@ -357,7 +357,7 @@
   // after peds.js's brain (34) / npclife's seat re-assert (33.8), so a body we
   // hand to a seat this frame is already being held by the time we look again.
   let staffAcc = 0, tradesWired = false;
-  CBZ.onUpdate(41.86, function (dt) {
+  CBZ.onThird(41.86, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     if (!tradesWired) tradesWired = wireTrades();
     if (!staffOn() || !posts.length) return;
@@ -557,7 +557,7 @@
     return out;
   };
 
-  CBZ.onUpdate(41.8, function (dt) {
+  CBZ.onThird(41.8, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     const arena = CBZ.city && CBZ.city.arena;
     if (!arena || !arena.lots || arena === arenaRef) return;
