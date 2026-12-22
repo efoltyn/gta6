@@ -17,7 +17,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.vane)return;
   const P=F.vane,g=C.game||{},WEST=[3,13],D=P.D={kind:0,took:{},fresh:[],wrong:null,heard:false,seen:false,read:false,visit:-1,nice:-1,night:-1,dawn:null,gone:null,safe:9000};
-  const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||3.6);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3.6);},save=()=>{try{F.save&&F.save();}catch(e){}},add=(n,k)=>{const E=C.cityEcon;if(E&&E.add)E.add(n,k||1);if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
+  const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||3.6);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3.6);},save=()=>{try{F.save&&F.save();}catch(e){}},add=(n,k)=>{const E=C.cityEcon;if(E&&E.add)E.add(n,k||1);if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
   const GOODS={silver:["Table Silver",2600],jewels:["Pearl Necklace",4200],portrait:["Portrait of a Captain",600]};
   P.goods=()=>{const T=C.cityEcon&&C.cityEcon.ITEMS;if(T)for(const k in GOODS)if(!T[GOODS[k][0]])T[GOODS[k][0]]={value:GOODS[k][1],tag:"valuable"};};
   F.vaneMorning=(D,d)=>{

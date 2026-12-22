@@ -504,7 +504,7 @@ MASS.step = function (sdt) {
     MASS.acc -= MASS.DT;
     massOrders(false);
     // the army morale the page steps over every man (morale.js: CBZ.brain.morale), into the core
-    for (let s = 0; s < 2; s++) { const A = ARMY[s ? "blue" : "red"]; if (A) { MASS.I.army[s].morale = A.morale; MASS.I.army[s].broken = !!A.broken; } }
+    for (let s = 0; s < 2; s++) { const A = ARMY[s ? "blue" : "red"]; if (A) { MASS.I.army[s].morale = A.morale; MASS.I.army[s].broken = !!A.broken; MASS.I.army[s].shock = A.shock || 0; } }      // (the shock too: infantry.js leaves the last deaths out of it before it lets a squad go)
     const I = MASS.I;
     const cp = CBZ.camera ? CBZ.camera.position : { x: HOST.cx, z: HOST.cz };
     I.camX = cp.x; I.camZ = cp.z; I.shotR = typeof document !== "undefined" ? 260 : 0;

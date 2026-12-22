@@ -26,7 +26,7 @@
     "hall:butler":[{who:"butler",job:"butler",when:d=>d.staff}],"kitchen:cook":[{who:"cook",job:"cook",when:d=>d.staff&&d.n>=7}]};
   // outside: her place in the glasshouse, her bench; Tam between the beds
   P.outside=[["her",14.5,31,-Math.PI/2,d=>d.she==="glass"],["her",-2.55,-6,-Math.PI/2,d=>d.she==="bench"],["gardener",6.2,22.3,1.2,d=>d.staff&&d.n>=8&&d.n<13],["gardener",24,17.5,0,d=>d.staff&&d.n>=13]];
-  const looks=w=>{const q=P.who[w];return{name:q.name,gender:q.gender,age:q.age,outfit:q.outfit,wealth:w==="her"?.9:.3,aggr:.02,hp:w==="her"?45:80};};
+  const looks=w=>{const q=P.who[w];return F.same("vane:"+w,{name:q.name,gender:q.gender,age:q.age,outfit:q.outfit,wealth:w==="her"?.9:.3,aggr:.02,hp:w==="her"?45:80});};
   F.vaneLife=S=>{
     const L=P.life={S,tide:-1,her:null,staff:{}},live=(f,w,row)=>()=>!!f(P.now())&&(!w||!F.body||F.body.may("vane:"+w,row));
     const mark=(w,p,row)=>{p._vane=w;if(F.body)F.body.mark("vane:"+w,row,p);if(w==="her")L.her=p;else L.staff[w]=p;if(P.arrived)P.arrived(w,p);};

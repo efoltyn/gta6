@@ -19,7 +19,7 @@
   const F=C&&C.frontier;if(!F||!F.renner)return;
   const P=F.renner,g=C.game||{},COAST=[12,4,11,5],HOLD=3,RIVER=14;
   const day=()=>C.dayCount?C.dayCount()|0:0,note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3.4);},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},
-    say=(p,t)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,3);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US");
+    say=(p,t)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,3);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US");
   F.rennerNext=(D,d)=>{
     const out=[];if(D.gone&&!D.heir&&!D.end&&d-D.gone.day>=HOLD){D.heir=true;D.gone=null;D.cash=Math.round(D.cash*.4);out.push("heir");}
     if(D.hunt&&d>D.hunt.until){D.hunt=null;out.push("quiet");}if(D.guard!=null&&d>D.guard)D.guard=null;return out;

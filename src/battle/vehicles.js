@@ -513,7 +513,7 @@ function thinkVehicle(u) {
   const t = vehPickTarget(u);
   if (t) { u.tgt = t; u.losBadT = 0; }
   else if (u.tgt && (u.tgt.dead || u.tgt.fled || u.tgt.downed)) u.tgt = null;   // a man down is out of the fight (ai/squad.js)
-  u.sees = !!(u.tgt && eyeLos(u, u.tgt));
+  u.sees = !!(u.tgt && eyeLos(u, u.tgt) && gunLine(u, u.tgt));
   // a hull in a column: the crew picks its marks, the convoy drives it and
   // decides when its men get out (systems/convoy.js, src/battle/convoyhost.js)
   if (u.cv) return;
@@ -599,10 +599,21 @@ function thinkVehicle(u) {
    Bare-handed men and animals are not a threat to a hull; it still runs
    those down (thinkVehicle). Returns true when it has set the move. */
 const _kn = [];
+/* WHAT THE GUN SEES. The commander's eye is half a metre over the barrel, and a sight line is let off 35 cm of
+   ground: between the two a crew "saw" a man kneeling behind a crest, stood where it was and put two thousand
+   rounds into the sand in front of him. If the barrel has no way to him it has no line: it moves (below). */
+function gunLine(u, t) {
+  if (u.air || t.air || t.vehicle || t.beast || !HOST.terrainLos || vehIndirect(u)) return true;
+  const ax = u.pos.x, ay = u.pos.y + (u.eyeH || 2) * 0.85, az = u.pos.z, by = t.pos.y + (t.headY || 1.6), dx = t.pos.x - ax, dz = t.pos.z - az, d = Math.hypot(dx, dz), n = Math.ceil(d / 2.5);
+  for (let i = 1; i < n; i++) { const k = i / n; if (k * d < u.vlen + 1 || d - k * d < 1.5) continue; if (HOST.groundAt(ax + dx * k, az + dz * k) > ay + (by - ay) * k) return false; }
+  return true;
+}
 function vehKeepOut(u, S) {
   if (u.air || !u.wpn.length || u.def.drive == null) return false;
   if (u.tgt && (u.tgt.beast || u.tgt.fists)) return false;
-  const keep = S.keepOut != null ? S.keepOut : (u.def.turret ? 95 : 60);
+  // (away from infantry because of what infantry may carry: against men who have no rocket among them it goes in)
+  const foe = typeof ARMY !== "undefined" && ARMY ? ARMY[u.team === "red" ? "blue" : "red"] : null, thick = S.armour && S.armour.side >= 8;
+  const keep = Math.min(S.keepOut != null ? S.keepOut : (u.def.turret ? 95 : 60), thick && foe && !foe.tubes ? 30 : 1e9);
   if (keep <= 0) return false;
   // the nearest armed enemy on foot: the core's rows, and the page's own men
   let fx = 0, fz = 0, fd = keep, hit = false;

@@ -77,7 +77,7 @@
       const p=q.p;if(p.dead){if(!q.r.dead){q.r.dead=true;if(F.save)try{F.save();}catch(e){}}LIVE.delete(id);continue;}if(p._gone||!p._dormant&&C.cityPeds&&C.cityPeds.indexOf(p)<0){LIVE.delete(id);continue;}
       if(now()-q.r.d<AGAIN||P.driving||(g.wanted|0)>0||!p.pos||Math.abs(p.pos.x-you.x)>5||Math.abs(p.pos.z-you.z)>5||Math.abs((p.pos.y||0)-(you.y||0))>1.6||!free(p)||C.cityHasGun&&C.cityHasGun())continue;
       if(C.npcOccluded&&C.camera&&C.npcOccluded(p.pos.x,p.pos.y||0,p.pos.z,C.camera))continue;
-      q.r.d=now();p._faceT=1.5;const s=F.localSays(q.r,q.o.town,hour(),F.badName(q.o.town));if(q.r.first)p.nameKnown=q.r.n>=3;if(s&&C.citySay)C.citySay(p,s,null,Math.min(7,2+s.length*.05));if(F.save)try{F.save();}catch(e){}break;
+      q.r.d=now();p._faceT=1.5;const s=F.localSays(q.r,q.o.town,hour(),F.badName(q.o.town));if(q.r.first)p.nameKnown=q.r.n>=3;if(s&&C.citySay)F.speak(p,s,Math.min(7,2+s.length*.05));if(F.save)try{F.save();}catch(e){}break;
     }
     // whoever keeps a shop here knows you as well
     const i=F.townHere?F.townHere(you.x,you.z):-1,T=i>=0&&F.towns&&F.towns[i];if(T&&T.shops)for(let k=0;k<T.shops.length;k++){const l=T.shops[k],v=l.building&&l.building.vendor;if(v&&!v._local&&v.pos&&Math.abs(v.pos.x-you.x)<7&&Math.abs(v.pos.z-you.z)<7)F.local(v,{id:"keeper:"+i+":"+nice(l.building.name),town:i,job:"keeper"});}

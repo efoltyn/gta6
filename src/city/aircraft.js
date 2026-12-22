@@ -3713,7 +3713,9 @@
       const j = jets[i];
       j.life += dt;
       if (j.downed) {
-        if (fallJet(j, dt) || j.life > 45) { despawnJet(j, true); jets.splice(i, 1); }
+        // (45 s of FALLING. It was 45 s since he took off: whoever had flown longer than that was gone in the
+        // frame he was hit, no fall, nobody under a parachute, the pilot booked dead)
+        if (fallJet(j, dt) || (j.fallen ? j.fallen.t > 45 : j.life > 45)) { despawnJet(j, true); jets.splice(i, 1); }
         continue;
       }
       if ((stars < JET_STAR || g.state !== "playing") && j.phase !== "return" && j.phase !== "landing" && j.phase !== "taxiHome") {

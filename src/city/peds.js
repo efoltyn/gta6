@@ -1013,7 +1013,9 @@
     // (the old bolt-on forearm box detached the moment the elbow bent).
     // (on a phone the rig is built on a seed it keeps, so a sleeper's rig can
     // be let go and built again identical: see THE SLEEPER'S RIG below)
-    const _rigSeed = DORM_ON ? ((++_rigSeedN * 2654435761) >>> 0) : null;
+    // (somebody with a name has a face of his own, the same every time he is made: opts.rigSeed)
+    const _rigSeed = DORM_ON ? (opts.rigSeed != null ? opts.rigSeed >>> 0 : (++_rigSeedN * 2654435761) >>> 0) : null;
+    const _faceSeed = _rigSeed != null ? _rigSeed : opts.rigSeed != null ? opts.rigSeed >>> 0 : null;
     const _look = {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, skin, hair: hairFor(r()),
       shoes: r() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, cap: capCol, capKind: capKind, shortSleeve: shortSleeve,
@@ -1041,7 +1043,7 @@
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
     // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
     const _rigless = !!(opts._spawnRigless && DORM_ON && !isChild && !opts.gang && !opts.vendor && !opts.cop && !opts.guard && !opts.faction && !opts.isBoss);
-    const ch = _rigless ? null : (DORM_ON ? seededRig.bind(null, _rigSeed) : makeCharacter)(_look);
+    const ch = _rigless ? null : (_faceSeed != null ? seededRig.bind(null, _faceSeed) : makeCharacter)(_look);
     const _grp = _rigless ? new THREE.Group() : ch.group;
     _grp.position.set(x, 0, z);
     _grp.rotation.y = r() * 6.28;
@@ -2617,6 +2619,7 @@
     if (lot._keeper && lot._keeper.dead) lot._keeperNo = (lot._keeperNo | 0) + 1;
     const his = CBZ.seedStream ? CBZ.seedStream("vendor:" + Math.round(vs.x) + ":" + Math.round(vs.z) + ":" + (lot._keeperNo | 0)) : vrng;
     const ped = makePed(vs.x, vs.z, his, {
+      rigSeed: ((Math.imul(Math.round(vs.x * 8), 73856093) ^ Math.imul(Math.round(vs.z * 8), 19349663)) + (lot._keeperNo | 0) * 7919) >>> 0,
       vendor: lot, kind: "vendor", wealth: 0.7, cash: 80 + ((vrng() * 200) | 0),
       name: vendorName(lot), aggr: packsHeat ? 0.55 : 0.3,
       archetype: "merchant", job: vendorName(lot).toLowerCase(),

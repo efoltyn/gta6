@@ -183,13 +183,13 @@
       if(!p&&D[tag])p={x:x0+D[tag].x,z:z0+D[tag].z,ry:0};if(!p)return;
       const co=Math.cos(p.ry),si=Math.sin(p.ry),x=p.x+a*co+b*si,z=p.z-a*si+b*co,seat=o&&o.sit!=null&&p.seats?p.seats[o.sit]:null,face=o&&o.face!=null?p.ry+o.face:Math.atan2(p.x-x,p.z-z);
       const id=town.id+":"+i,l=tag.startsWith("door:")&&lay.lots.find(l=>l.pick&&l.pick.name.toLowerCase().includes(tag.slice(5))),who=F.localPlan?F.localPlan(id,{id,town:town.id,job,tag,kind:l?l.pick.shopKind:null}):null;
-      post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,alive:who?()=>F.localOn(id):null,after:who?p=>F.local(p,who):null,opts:Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts)});
+      post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,alive:who?()=>F.localOn(id):null,after:who?p=>F.local(p,who):null,opts:F.same("local:"+id,Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts))});
     });
     // ---- and somebody at his own door of an evening, arms folded, looking who comes by: one a town, two in a big one (locals.js: after a while he says good evening)
     const own=lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home"&&!l.grand).sort((a,b)=>H(a.cx,a.cz,0x91)-H(b.cx,b.cz,0x91));
     own.slice(0,own.length>9?2:1).forEach((l,k)=>{
       const n=l.door,s=H(l.cx,l.cz,0x92)<.5?1:-1,id=town.id+":door"+k,who=F.localPlan?F.localPlan(id,{id,town:town.id,job:"resident",tag:"home",hours:[16.8,21.6]}):null;
-      if(who)post("door"+k,n.x+n.nx*.75-n.nz*s*1.25,n.z+n.nz*.75+n.nx*s*1.25,Math.atan2(n.nx,n.nz),{job:"resident",archetype:"resident",pose:"foldarms",alive:()=>F.localOn(id),after:p=>F.local(p,who),opts:{wealth:.3,aggr:.15,age:46+Math.round(H(l.cx,l.cz,0x93)*28)}});
+      if(who)post("door"+k,n.x+n.nx*.75-n.nz*s*1.25,n.z+n.nz*.75+n.nx*s*1.25,Math.atan2(n.nx,n.nz),{job:"resident",archetype:"resident",pose:"foldarms",alive:()=>F.localOn(id),after:p=>F.local(p,who),opts:F.same("local:"+id,{wealth:.3,aggr:.15,age:46+Math.round(H(l.cx,l.cz,0x93)*28)})});
     });
   };
   /* A SHAFT OF LIGHT in haze, for a tower's lamp or a searchlight: one soft ribbon along +z that is turned about its
@@ -211,8 +211,22 @@
   F.body={
     of:n=>here(BODIES[n])?BODIES[n].p:null,
     may:(n,row)=>{const q=BODIES[n];if(!here(q)||q.row===row)return true;if(q.p.pos&&(!C.leave||!C.leave.unseen||C.leave.unseen(q.p.pos))&&!q.p.rage){if(C.cityUnpostNpc)C.cityUnpostNpc(q.p);delete BODIES[n];return true;}return false;},
-    mark:(n,row,p)=>{const q=BODIES[n];if(here(q)&&q.p!==p&&C.cityUnpostNpc)C.cityUnpostNpc(q.p);BODIES[n]={p,row};}
+    mark:(n,row,p)=>{F.part(p);const q=BODIES[n];if(here(q)&&q.p!==p&&C.cityUnpostNpc)C.cityUnpostNpc(q.p);BODIES[n]={p,row};}
   };
+  /* ONE PERSON, ONE FACE. A body is drawn from the dice of the place it is made at (city/occupy.js), so
+     somebody with two places had two faces: Nell at the roadside and Nell behind her counter, an old lady
+     another one in each of her rooms. Whoever has a name brings his own dice.
+       F.same(name, opts)   the last wrapper round what his body is made with, the same opts at every place
+       F.part(p)            he has a part: he says his own lines (F.speak) and none of the street's, unless he
+                            is hurt or afraid. ("Nah, I got nothing", said Nell, who had just paid; "Is he
+                            dead?", of a passer-by the game had made her friend)
+       F.speak(p, t, secs)  what he says                                                                       */
+  const code=n=>{let h=2166136261;for(let i=0;i<n.length;i++)h=Math.imul(h^n.charCodeAt(i),16777619);return h>>>0;};
+  F.same=(n,o)=>{o=o||{};const s=code("frontier:"+n);o.rigSeed=s;Object.defineProperty(o,"rng",{enumerable:true,configurable:true,get:()=>C.seedStream?C.seedStream("frontier:who:"+n):(()=>{let a=s;return()=>(a=Math.imul(a,1103515245)+12345>>>0)/4294967296;})()});return o;};
+  F.part=p=>{if(p)p._part=true;return p;};
+  F.speak=(p,t,s)=>{if(!p||p.dead||!C.citySay)return false;p._says=(p._says||0)+1;try{return C.citySay(p,t,null,s||4);}finally{p._says--;}};
+  {const was=C.speechGate,scared=p=>p.alarmed>0||p.fear>25||p.ko>0||!!p.rage||!!p.restraint||p.maxHp>0&&p.hp<p.maxHp*.75||/flee|fight|surrender/.test(p.state||"");
+    C.speechGate=(p,o)=>p&&p._part&&!p._says&&!scared(p)?false:typeof was==="function"?was(p,o):true;}
   /* WHAT A PERSON OFFERS HANGS ON THE PERSON. registerFixtures is for things: a finger on somebody's body
      asks the body, and what stood beside it as a thing of its own (Nell's "I can drive") was never found on
      a phone. So a row of `list` with a `ped` puts its verbs on him, once, before the street's own; the rest

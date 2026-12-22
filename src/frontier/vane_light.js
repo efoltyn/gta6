@@ -18,7 +18,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.vane)return;
   const P=F.vane,D=P.D,g=C.game||{},TURN=.45;Object.assign(D,{ask:D.ask||0,parts:D.parts||{},light:D.light||false});
-  const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||4);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US");
+  const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US");
   const SELL={lens:{shop:"SALT & PLEDGE",town:5,cost:1800,name:"The lighthouse lens"},burner:{shop:"RIGGING & TOOL",town:12,cost:240,name:"A lamp burner"}};
   P.lit=()=>!!D.light&&(!D.gone||D.gone.why==="died"||!!D.mine&&D.gone.why!=="killed");
   P.ready=()=>!!(D.parts.lens&&D.parts.burner&&D.parts.key);

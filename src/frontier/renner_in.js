@@ -36,7 +36,7 @@
   F.rennerMay=(zone,pass,d)=>!!(OPEN[zone]||pass==="guest"&&d.party&&MAY.guest[zone]||pass==="kitchen"&&d.staff&&MAY.kitchen[zone]||(pass==="hand"||pass==="friend")&&MAY.hand[zone]||pass==="friend"&&(zone==="cards"||zone==="lounge"||zone==="wc"));
   const FORMAL={suit:1,tuxedo:1,dress:1,designer:1},WORK={chef:1,waiter:1,coveralls:1,hivis:1,vendor:1,valet:1,driver:1,janitor:1};
   P.dressed=w=>!!w&&!w.cop&&!!(w.formal||FORMAL[w.id]);P.working=w=>!!w&&!w.cop&&!!WORK[w.id];
-  const worn=()=>g.cityWornOutfit||null,me=()=>C.city&&C.city.playerActor,armed=()=>!!(C.cityHasGun&&C.cityHasGun()),say=(p,t)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,2.6);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3);};
+  const worn=()=>g.cityWornOutfit||null,me=()=>C.city&&C.city.playerActor,armed=()=>!!(C.cityHasGun&&C.cityHasGun()),say=(p,t)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,2.6);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3);};
 
   // ---- the gate and the steel door move
   P.openGate=s=>{const L=P.life;if(L&&!L.broken)L.gateT=Math.max(L.gateT||0,s||9);};

@@ -533,7 +533,11 @@ function fireShot(m, tgt, r) {
   let hold = 0;
   // a trained man holds over past his zero (and a sniper dials every shot);
   // inside it he holds centre and lives with the few centimetres
-  if (A.T.holdOver && (g.dial || hd > g.zero * 0.85)) {
+  /* ...if it IS a few centimetres. A rifle zeroed at 300 m is 15 off at the most; a mount is zeroed at 800, and
+     at 170 m a coax went 1.45 m over the mark, a .50 1.1 m: every machine gun on every hull fired over
+     everybody's head from sixty metres out to seven hundred and fifty (170 rounds of a Bradley's: 147 of
+     them within 35 cm of a man's middle to the side, not one below his hat). */
+  if (m.vehicle || A.T.holdOver && (g.dial || hd > g.zero * 0.85 || Math.abs(poiTrue) > 0.2)) {
     const est = Math.max(1, hd * (1 + B.gauss(lcg) * A.T.rangeErr * (g.dial ? 0.35 : 1)));
     hold = -B.poi(A.v0, A.k, est, g.zero, g.sightH);
   }
