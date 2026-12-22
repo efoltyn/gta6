@@ -53,9 +53,11 @@
     tyres(T,o){[[0,0,4],[.75,.2,2],[.2,.8,3]].forEach(([a,b,n])=>{for(let j=0;j<n;j++)T.ring("tyre",a+(H(a+j,b,3)-.5)*.1,.12+j*.21,b,.27,.11,Math.PI/2);});T.solid(.7,.7,.7);return 1.6;},
     // what was carried out and left: a stove, a cot, a tub, tins
     // four cars gone through the press, one on another
-    crushed(T,o){const c=["faded","rust","blue","clC","dumpA","clD"];for(let r=0;r<2;r++)for(let j=0;j<4-(r+o.n)%2;j++){const h=H(o.n+r*7,j,31),x=(r-.5)*2.15,y=.31+j*.6,w=1.78-h*.12,k=c[Math.floor(h*c.length)];
-      T.box(k,x,y,(h-.5)*.3,w,.36,3.9-h*.4,(h-.5)*.09,0,(h-.5)*.05);T.box("dark",x,y+.2,(h-.5)*.3,w*.8,.12,2.2,(h-.5)*.09);T.box(k,x,y+.28,(h-.5)*.3+.1,w*.9,.05,2.3,(h-.5)*.12,0,(h-.4)*.08);for(const s of [-1,1])T.ring("tyre",x+s*w*.47,y-.02,1.25+s*.1,.2,.07,0,.3*s);T.box("steel",x,y-.06,1.98-h*.2,w*.96,.1,.08);}
-      T.solid(2.15,2.05,2.2);},
+    crushed(T,o){const c=["faded","rust","blue","clC","dumpA","clD"];for(let r=0;r<2;r++)for(let j=0;j<4-(r+o.n)%2;j++){const h=H(o.n+r*7,j,31),g=H(j,o.n+r*3,32),x=(r-.5)*2.1,y=.27+j*.52,w=1.82-g*.14,k=c[Math.floor(h*c.length)],a=(h-.5)*.12,q=(g-.5)*.26;
+      // the pan with the sills folded up, the roof pressed down on the seats, and what was squeezed out between
+      T.box(k,x,y,q,w,.50,3.7-h*.35,a,0,(g-.5)*.05);T.box("dark",x,y+.02,q,w*1.02,.16,2.5,a,0,(g-.5)*.05);T.box(k,x+(g-.5)*.2,y+.235,q-.15,w*.84,.12,2.0,a+.05,(h-.5)*.10,(h-.5)*.14);T.box(k,x,y-.02,q+1.62,w*.93,.30,.7,a-.08,.22*(h-.3),(g-.5)*.12);T.box("rust",x-(g-.5)*.4,y+.05,q-1.72,w*.8,.26,.5,a+.1,-.2,.08);
+      for(const s of [-1,1]){T.ring("tyre",x+s*w*.46,y-.05,q+1.15+s*.1,.19,.09,0,.35*s);T.box("steel",x+s*w*.49,y-.12,q-.5,.06,.10,1.7,a,.03*s,0);}T.box("glass",x+(h-.5)*.5,y+.27,q+.75,.55,.03,.32,.4,.3,0);}
+      T.solid(2.15,2.05,2.1);},
     junk(T,o){T.box("white",0,.45,0,.62,.9,.6,.3,0,.12);T.box("dark",.02,.62,.31,.4,.3,.02,.3);T.cyl("rust",1.0,.3,.3,.3,.85,12,Math.PI/2,.3);T.box("steel",-1.0,.3,.35,1.7,.05,.7,.5,.25);T.cyl("steel",.5,.24,-.9,.42,.48,12,0,0,.5);for(let i=0;i<6;i++)T.cyl(i%2?"rust":"steel",-.4+i*.21,.07,1.0+(i%3)*.12,.045,.13,8,i%2?Math.PI/2:0);T.solid(.9,.6,.8);return 1.9;},
     // a coal heap and the shovel in it
     coal(T){T.heap("coal",0,0,2.1,1.15,.85);T.heap("coal",1.5,.8,1.1,.6);T.box("timber",.5,1.1,.9,.05,1.3,.05,0,.4,.2);T.box("steel",.36,.55,.66,.28,.34,.03,0,.4,.2);T.solid(1.6,1.3,.8);return 2.5;},

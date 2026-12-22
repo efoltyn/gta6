@@ -55,7 +55,7 @@
         for(let q=0;q<Math.round(l/.5);q++){const t=(q+.5)/Math.round(l/.5);K.put(q%2?"tin":"tinB",new THREE.BoxGeometry(d,.09,l/Math.round(l/.5)+.01).rotateX(r).translate(x,a[1]+(b[1]-a[1])*t,z-(a[0]+(b[0]-a[0])*t)));}}
       for(let k=0;k<5;k++)for(let q=0;q<n;q++){const a=arc[q],b=arc[q+1];K.bar("rust",x-d/2+.6+k*(d-1.2)/4,a[1]*.98,z-a[0]*.98,x-d/2+.6+k*(d-1.2)/4,b[1]*.98,z-b[0]*.98,.12,.12);}
       // the back wall, and the front: leaves run out to the sides, or shut
-      const wall=(X,gap)=>{for(let q=0;q<w/.6;q++){const zz=-R+.3+q*.6,h=H*Math.sqrt(Math.max(0,1-(zz/R)*(zz/R)));if(Math.abs(zz)<gap){if(h>6)K.box("tinB",x+X,(h+5.9)/2,z+zz,.07,h-5.9,.6);continue;}K.box(q%2?"tin":"tinB",x+X,h/2,z+zz,.07,h,.6);}};
+      const wall=(X,gap)=>{for(let q=0;q<w/.6;q++){const zz=-R+.3+q*.6,e=Math.min(R,Math.abs(zz)+.3),h=H*Math.sqrt(Math.max(.002,1-(e/R)*(e/R)))+.04;if(Math.abs(zz)<gap){if(h>6)K.box("tinB",x+X,(h+5.9)/2,z+zz,.07,h-5.9,.6);continue;}K.box(q%2?"tin":"tinB",x+X,h/2,z+zz,.07,h,.6);}};
       wall(-d/2+.1,0);wall(d/2-.1,i===1?0:8.2);if(i===1){for(const s of [-1,1])K.box("rust",x+d/2+.05,3,z+s*.35,.06,1.4,.1);K.solid(x+d/2-.2,x+d/2+.1,z-R,z+R,0,7);}else{for(const s of [-1,1])K.solid(x+d/2-.2,x+d/2+.1,z+(s<0?-R:8.2),z+(s<0?-8.2:R),0,7);}
       K.solid(x-d/2,x-d/2+.3,z-R,z+R,0,7);for(const s of [-1,1])K.solid(x-d/2,x+d/2,z+s*R-.5,z+s*R+.5,0,4);
       K.box("conc",x,.03,z,d,.05,w-1);K.box("white",x+d/2+.12,7.1,z,.06,.9,7.5);K.box(["red","green","yellow"][i],x+d/2+.16,7.1,z,.03,.5,6.2);
