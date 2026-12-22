@@ -424,6 +424,16 @@
     return promoted;
   }
   CBZ.rigHeadPx = function (rig) { return rig && rig._pxAt != null ? rig._px : 99; };   // never measured: assume he is seen
+  /* ..AND HOW BIG THAT IS TO THE EYE. A phone packs its pixels two or three to
+     the point and is a hand's breadth tall: the same share of the picture is
+     about half the size to look at that it is on a desk. What decides whether a
+     HEAD may be the light one is pixels, on any screen; what decides how much
+     WORK a body is worth (how often it is posed, whether its fingers are
+     separate, whether the solver throws it) is this. The unit is a pixel of a
+     1080-line desktop picture. */
+  let eyeK = 1;
+  const PHONE_EYE = 0.48;
+  CBZ.rigEyePx = function (rig) { return rig && rig._pxAt != null ? rig._px * eyeK : 99; };
   let hooked = null;
   function hook() {
     const S = CBZ.scene;
@@ -435,6 +445,7 @@
       if (!camera || !HU() || !rigs.length) return;
       const H = target ? target.height : (renderer.domElement ? renderer.domElement.height : 720);
       const up = measure(camera, H, frame);
+      if (!target) eyeK = CBZ.deviceClass === "phone" ? PHONE_EYE * 1080 / Math.max(1, H) : 1;
       if (!target && CBZ.pedInstanceView) CBZ.pedInstanceView(camera, up);
     };
   }

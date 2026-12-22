@@ -337,6 +337,23 @@
     if (out.length && !queryOuts.has(out) && queryOuts.size < 64) queryOuts.add(out);
     return out;
   };
+  /* IS ANYTHING SOLID WITHIN r OF HERE (and `up` of this height)? One look on
+     the same grid, by the same rules, as the twenty or thirty collide() calls a
+     lying or falling body's points would make. Most people go down in the open,
+     and there the walls need not be asked anything (city/ragdoll.js,
+     systems/bodyfall.js). */
+  const _snA = [], _snC = [];
+  CBZ.solidNear = function (x, y, z, r, up, skipCar) {
+    const n = queryInto(x, z, r, _snA);
+    for (let i = 0; i < n; i++) {
+      const c = _snA[i];
+      if (c.minX == null) return true;
+      if (c.maxX < x - r || c.minX > x + r || c.maxZ < z - r || c.minZ > z + r) continue;
+      if ((c.y1 != null && c.y1 < y - up) || (c.y0 != null && c.y0 > y + up)) continue;
+      return true;
+    }
+    return !!(CBZ.carCollidersNear && CBZ.cityCars && CBZ.cityCars.length && CBZ.carCollidersNear(x, z, r, skipCar || null, _snC).length);
+  };
   /* THE BOXES A WALK OF THE WHOLE ARRAY WOULD MEET NEAR A POINT, IN THE ORDER
      IT WOULD MEET THEM. Half a dozen impact paths (city/buildings.js
      cityDamageBuilding, city/aircraftimpact.js facadeAt + wallNear,

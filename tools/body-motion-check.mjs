@@ -145,6 +145,7 @@ const CASES = [
   ["living: thrown by a blast", "live", (a, d) => CBZ.body.hit(a, { dir: d, force: 12, fling: 5 })],
   ["living: knocked down", "down", (a, d) => CBZ.body.hit(a, { dir: d, force: 6, knockdown: 1.3 })],
   ["living: washed off his feet", "live", (a, d) => CBZ.body.hit(a, { dir: d, force: 13, fling: 4 })],
+  ["player: thrown, alive", "player-live", (a, d) => { const P = CBZ.player; P._phys = P._phys || {}; Object.assign(P._phys, { air: true, vx: d.x * 7, vy: 4.5, vz: d.z * 7 }); }],
   ["player: drowned", "player-drop", (a) => hurt(a, { cause: "drowned in the flood" })],
   ["player: froze", "player-drop", (a) => hurt(a, { cause: "frozen solid in the blizzard" })],
   ["player: meteor", "player-throw", (a, d) => hurt(a, Object.assign({ cause: "flattened by a meteor", fling: 12 }, from(d, 3)))],
@@ -231,7 +232,7 @@ function runOne(kind, act, d, build, k) {
     }
     frames.push(step * 1000);
     J2 = J1; J1 = J; Q1 = Q; T1 = T;
-    if ((kind === "live" || kind === "down")) up = !CBZ.body.busy(a) && com(J) > c0 - 0.06;
+    if (/live|down/.test(kind)) up = !CBZ.body.busy(a) && com(J) > c0 - 0.06;
   }
   R.jitter = Math.max(...frames.slice(-60));
   let last = 0; for (let f = 0; f < N; f++) if (frames[f] > 0.6) last = f;
@@ -255,14 +256,14 @@ for (const [name, kind, act] of CASES) {
   for (const [x, z] of DIRS) for (const b of ["m", "f"]) {
     const R = runOne(kind, act, { x, y: 0, z }, b, k++);
     for (const q of KEYS) if (W[q] == null || R[q] > W[q]) { W[q] = R[q]; if (R.note[q]) note[q] = R.note[q]; }
-    if ((kind === "live" || kind === "down") ? !R.up : !R.lying) bad++;
+    if (/live|down/.test(kind) ? !R.up : !R.lying) bad++;
   }
   const L = LIMIT[kind.replace("player-", "")], fail = KEYS.filter((q) => W[q] > L[q]);
   const ok = !fail.length && !bad;
   if (!ok) fails++;
   rows.push({ name, kind, ...W, note, bad, fail });
   console.log(name.padEnd(34) + KEYS.map((q) => (W[q].toFixed(ONE[q] || 2) + (W[q] > L[q] ? "*" : " ")).padStart(8)).join("") +
-    (ok ? "  ok" : "  FAIL " + (bad ? ((kind === "live" || kind === "down") ? `${bad} of ${k} not back on their feet; ` : `${bad} of ${k} not lying; `) : "") + fail.map((q) => q + (note[q] ? " (" + note[q] + ")" : "")).join(", ")));
+    (ok ? "  ok" : "  FAIL " + (bad ? (/live|down/.test(kind) ? `${bad} of ${k} not back on their feet; ` : `${bad} of ${k} not lying; `) : "") + fail.map((q) => q + (note[q] ? " (" + note[q] + ")" : "")).join(", ")));
 }
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(rows, null, 1));
 if (v.errors.length) { console.log("runtime errors: " + [...new Set(v.errors.map((e) => String(e).split("\n")[0]))].slice(0, 5).join(" | ")); fails++; }

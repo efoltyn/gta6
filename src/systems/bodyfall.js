@@ -156,14 +156,20 @@
     const E = easeTmp(), e = ch._ease || (ch._ease = { q: Array.from({ length: 10 }, () => new T.Quaternion()), off: new T.Vector3(), d: new T.Vector3(), t: 0 });
     if (ch.model) ch.model.position.sub(e.d);
     e.d.set(0, 0, 0);
-    g.updateMatrixWorld(true);
+    up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
     const N = easeNodes(ch);
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, e.q[k], E.s);
     asJoints(e.q, E.i);
     hipsOf(ch, e.off);                                       // in the world: the root is about to be put somewhere else
     e.tied = false; e.t = EASE_T; e.w = 1;
+    // the solver throws an arm a little past what a man does on purpose, and is
+    // drawn doing it: the everyday clamp comes back with the end of the blend,
+    // not on its first frame
+    e.free = !!ch.parts.la._solved;
+    ch._ffQ = null;                                          // (what the floor fit had put on his joints is in the pose just remembered)
     return true;
   };
+  function unbound(ch, on) { ch.parts.la._solved = ch.parts.ra._solved = ch.neck._solved = on; }
   CBZ.rigEaseStep = function (ch, g, dt) {
     const e = ch && ch._ease;
     if (!e || !g || !ch.model) return;
@@ -171,9 +177,10 @@
     M.position.sub(e.d); e.d.set(0, 0, 0);
     if (!e.tied) { e.tied = true; e.off.sub(g.position); }   // ..and rides the new root from here (he may still be sliding)
     e.t -= dt;
-    if (e.t <= 0) { ch._ease = null; return; }
+    if (e.t <= 0) { if (e.free) unbound(ch, false); ch._ease = null; return; }
+    if (e.free) unbound(ch, true);
     let w = e.t / EASE_T; w = w * w * (3 - 2 * w);
-    g.updateMatrixWorld(true);
+    up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
     while (E.q.length < 10) E.q.push(new window.THREE.Quaternion());
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, E.q[k], E.s);
     asJoints(E.q, E.i);
@@ -209,9 +216,21 @@
          cannot lift its own foot), so nothing snaps from one frame to the next;
          what they leave is taken by the whole body, a few centimetres up.
      Six floor queries a frame, for the second or two he is falling. */
+  const FIT_EYE = 12;
   let _fT = null;
   const _fd = { toe: 0.18, heel: 0.08, sole: 0.07, fore: 0.035, arm: 0.045, shin: 0.05, thigh: 0.07, front: 0.12, rear: 0.12, wide: 0.19 };
-  function lift(node, joint, end, d) {                        // turn `node` about its joint so that `end` rises by (up to) d
+  /* only the bones that are read: a whole body is a hundred nodes, most of them
+     hair, buttons and fingers, and three works every one out again before it
+     draws. up = down to this node from the root; down = from here to that leaf. */
+  function up(o) { if (o) o.updateWorldMatrix(true, false); }
+  const _path = [];
+  function down(node, leaf) {
+    let n = 0;
+    for (let q = leaf; q && q !== node && n < 12; q = q.parent) _path[n++] = q;
+    node.updateWorldMatrix(false, false);
+    while (n > 0) _path[--n].updateWorldMatrix(false, false);
+  }
+  function lift(node, joint, end, d, leaf) {                        // turn `node` about its joint so that `end` rises by (up to) d
     const F = _fT;
     F.r.subVectors(end, joint);
     const h = Math.hypot(F.r.x, F.r.z);
@@ -221,16 +240,16 @@
     F.q.premultiply(F.q2.setFromAxisAngle(F.ax, Math.min(0.7, d * h / (h * h + 0.02))));
     node.parent.matrixWorld.decompose(F.p, F.q2, F.s);
     node.quaternion.copy(F.q2.invert().multiply(F.q));
-    node.updateMatrixWorld(true);
+    down(node, leaf);
   }
   function at(o, out) { return out.setFromMatrixPosition(o.matrixWorld); }
-  function hinge(node, end, d, lo, hi) {                      // the same for a joint that only bends about x
+  function hinge(node, end, d, lo, hi, leaf) {                      // the same for a joint that only bends about x
     const F = _fT;
     at(node, F.b); F.x.set(1, 0, 0).transformDirection(node.matrixWorld);
     F.r.subVectors(end, F.b);
-    const up = F.x.z * F.r.x - F.x.x * F.r.z;                 // (x cross r).y: how the end rises as it turns
-    node.rotation.x = Math.max(lo, Math.min(hi, node.rotation.x + d * up / (up * up + 0.03)));
-    node.updateMatrixWorld(true);
+    const rise = F.x.z * F.r.x - F.x.x * F.r.z;                 // (x cross r).y: how the end rises as it turns
+    node.rotation.x = Math.max(lo, Math.min(hi, node.rotation.x + d * rise / (rise * rise + 0.03)));
+    down(node, leaf);
   }
   function dropFit(ch) { if (ch && ch._ffY && ch.model) ch.model.position.y -= ch._ffY; if (ch) { ch._ffY = 0; if (ch._ffQ && !(ch.fall && ch.fall.on)) ch._ffQ = null; } }
   CBZ.fallFloorDrop = dropFit;                               // (animChar: a rig that is not falling wears no offset of ours)
@@ -239,17 +258,22 @@
     if (!T || !ch || !ch.parts || !ch.low || !g || !ch.model) return;
     const F = _fT || (_fT = { r: new T.Vector3(), ax: new T.Vector3(), p: new T.Vector3(), s: new T.Vector3(), q: new T.Quaternion(), q2: new T.Quaternion(), a: new T.Vector3(), b: new T.Vector3(), c: new T.Vector3(), x: new T.Vector3() });
     const D = CBZ.bodyDims ? CBZ.bodyDims(ch) : _fd, P = ch.parts, L = ch.low, S = ch.sockets || {};
+    const had = ch._ffY || 0, same = ch.fall && ch._ffOf === ch.fall && ch.fall.on && ch.fall.phase === "getup", most = 1.3 * (dt > 0 ? Math.min(0.05, dt) : 1 / 60);
+    ch._ffOf = ch.fall;
     dropFit(ch);
     // (the walk writes a thigh yaw-first, and yaw-first a folded thigh past level
     // reads as one turned right round: whoever blends from these angles next
     // would swing it the long way)
     for (const q of [P.ll, P.rl]) if (q && q.rotation.order !== "XYZ") q.rotation.reorder("XYZ");
-    g.updateMatrixWorld(true);
+    up(P.la); up(P.ra); up(P.ll); up(P.rl);
     const y0 = g.position.y + 0.6, gs = g.matrixWorld.elements[5] ? Math.hypot(g.matrixWorld.elements[4], g.matrixWorld.elements[5], g.matrixWorld.elements[6]) || 1 : 1;
-    const move = (dy) => { ch._ffY += dy / gs; ch.model.position.y += dy / gs; ch.model.updateMatrixWorld(true); };
+    const move = (dy) => { ch._ffY += dy / gs; ch.model.position.y += dy / gs; };
+    // his whole body is not moved faster than a body moves either (up again
+    // half way down, the floor's hold on him came all at once)
+    const ease = () => { const to = ch._ffY; if (same && Math.abs(to - had) > most) { const d = had + Math.sign(to - had) * most - to; ch._ffY += d; ch.model.position.y += d; } };
     if (land == null) {
-      const f = ch.fall;
-      land = !f || !f.on ? 0 : f.phase === "down" ? 1 : f.phase === "getup" ? Math.max(0, 1 - (f.gt || 0) / 0.35) : -1;
+      const M = MP();
+      land = M && M.landed ? M.landed(ch) : 0;
     }
     if (land > 0) {
       at(P.la, F.a); at(P.ra, F.b); const sh = F.a.add(F.b).multiplyScalar(0.5);
@@ -266,7 +290,12 @@
       }
       if (gap < 0.3) move(-Math.max(-0.12, Math.min(0.16, gap)) * land);
     }
+    /* THE LIMBS ONE BY ONE only for somebody near enough to see it: a hand ten
+       centimetres into the grass is two pixels of a body fifteen pixels long. */
+    if (CBZ.rigEyePx && CBZ.rigEyePx(ch) < FIT_EYE) { ease(); return; }
     // what each joint was before we touched it (see the end)
+    const feet = [P.ll.userData.foot || L.ll, P.rl.userData.foot || L.rl], hands = [S.leftHand || L.la, S.rightHand || L.ra];
+    up(feet[0]); up(feet[1]);
     const J = fitJoints(ch), raw = F.raw || (F.raw = J.map(() => new T.Quaternion()));
     for (let k = 0; k < J.length; k++) if (J[k]) raw[k].copy(J[k].quaternion);
     let left = 0;
@@ -275,37 +304,39 @@
       if (!shin) continue;
       at(thigh, F.a); at(shin, F.b);
       let d = floorAt(F.b.x, F.b.z, y0) + D.shin * 0.9 - F.b.y;
-      if (d > 0.002) lift(thigh, F.a, F.b, d);
+      if (d > 0.002) lift(thigh, F.a, F.b, d, feet[k]);
       if (!foot) continue;
       const w = wsc(foot), put = (z) => F.c.set(0, (-D.sole + 0.02) / w, z / w).applyMatrix4(foot.matrixWorld);
       put(D.toe - 0.03);
       const fy = floorAt(F.c.x, F.c.z, y0) + 0.02;
       d = fy - F.c.y;
       // the shoe folds, as far as a shoe does; then the shin comes up at the knee; then the thigh
-      if (d > 0.002) { hinge(foot, F.c, d, -0.35, 0.9); put(D.toe - 0.03); d = fy - F.c.y; }
-      if (d > 0.002) { hinge(shin, F.c, d, 0, 2.5); put(D.toe - 0.03); d = fy - F.c.y; }
-      if (d > 0.002) { at(thigh, F.a); lift(thigh, F.a, F.c, d); put(D.toe - 0.03); d = fy - F.c.y; }
+      if (d > 0.002) { hinge(foot, F.c, d, -0.35, 0.9, foot); put(D.toe - 0.03); d = fy - F.c.y; }
+      if (d > 0.002) { hinge(shin, F.c, d, 0, 2.5, foot); put(D.toe - 0.03); d = fy - F.c.y; }
+      if (d > 0.002) { at(thigh, F.a); lift(thigh, F.a, F.c, d, foot); put(D.toe - 0.03); d = fy - F.c.y; }
       if (d > left) left = d;
       // a heel: lying down his leg comes up off it, standing the rest of him does
       put(-D.heel + 0.03); const hy = floorAt(F.c.x, F.c.z, y0) + 0.02;
       d = hy - F.c.y;
-      if (d > 0.002 && land > 0) { at(thigh, F.a); lift(thigh, F.a, F.c, d); put(-D.heel + 0.03); d = hy - F.c.y; }
+      if (d > 0.002 && land > 0) { at(thigh, F.a); lift(thigh, F.a, F.c, d, foot); put(-D.heel + 0.03); d = hy - F.c.y; }
       if (d > left) left = d;
     }
     if (left > 0.002) move(Math.min(0.14, left) * (1 - 0.8 * Math.max(0, land)));
+    ease();
+    up(hands[0]); up(hands[1]);
     for (let k = 0; k < 2; k++) {
       const arm = k ? P.ra : P.la, fore = k ? L.ra : L.la, hand = k ? S.rightHand : S.leftHand;
       if (!arm || !fore) continue;
       at(arm, F.a); at(fore, F.b);
       let d = floorAt(F.b.x, F.b.z, y0) + D.arm * 0.9 - F.b.y;
-      if (d > 0.002) lift(arm, F.a, F.b, d);
+      if (d > 0.002) lift(arm, F.a, F.b, d, hands[k]);
       if (!hand) continue;
       at(hand, F.c); const hy = floorAt(F.c.x, F.c.z, y0) + 0.045;
       d = hy - F.c.y;
-      if (d > 0.002) { at(fore, F.b); lift(fore, F.b, F.c, d); at(hand, F.c); d = hy - F.c.y; }
-      if (d > 0.002) { at(arm, F.a); lift(arm, F.a, F.c, d); }
+      if (d > 0.002) { at(fore, F.b); lift(fore, F.b, F.c, d, hand); at(hand, F.c); d = hy - F.c.y; }
+      if (d > 0.002) { at(arm, F.a); lift(arm, F.a, F.c, d, hand); }
     }
-    if (CBZ.human && CBZ.human.clampArm) CBZ.human.clampArm(ch);
+    if (CBZ.human && CBZ.human.clampArm && !(ch._ease && ch._ease.free)) CBZ.human.clampArm(ch);
     /* NO JOINT IS CORRECTED FASTER THAN A JOINT MOVES. A hand that comes through
        the floor right under its own elbow has to be brought a long way round to
        come up a little, and it was, in one frame. Each joint's correction is
@@ -315,8 +346,8 @@
     for (let k = 0; k < J.length; k++) {
       if (!J[k]) continue;
       F.q.copy(raw[k]).invert().multiply(J[k].quaternion);
-      const a = was[k].angleTo(F.q);
-      if (a > step) { was[k].slerp(F.q, step / a); J[k].quaternion.copy(raw[k]).multiply(was[k]); }
+      const a = was[k].angleTo(F.q), st = k < 6 ? step : step * 0.55;      // (6 on: the arms, two joints long and nothing resting on them)
+      if (a > st) { was[k].slerp(F.q, st / a); J[k].quaternion.copy(raw[k]).multiply(was[k]); }
       else was[k].copy(F.q);
     }
   };
@@ -805,6 +836,8 @@
     const V = _V || (_V = new THREE.Vector3());
     const baseY = pos.y || 0;
     const ox0 = pos.x, oz0 = pos.z;
+    // nothing solid within a body's length of him: nothing to be got out of
+    if (CBZ.solidNear && !(R && (R._tuckL > 0.01 || R._tuckR > 0.01)) && !CBZ.solidNear(pos.x, baseY + 0.4, pos.z, 1.7, 1.4)) return false;
 
     // 0) Keep the root/hips clear of solid walls & parked cars first so anchor -> extremity sweeps
     //    always originate on the valid side of every thin wall.
@@ -1210,7 +1243,7 @@
     }
     if (ch._ease && !upright) CBZ.rigEaseStep(ch, g, dt);
     // (sat against a wall, his back is on the wall: only the limbs)
-    { const kk = Math.min(1, R.t / Math.max(0.2, R.fallT)), up = fall && fall.phase === "getup" ? Math.max(0, 1 - (fall.gt || 0) / 0.35) : 1;
+    { const kk = Math.min(1, R.t / Math.max(0.2, R.fallT)), up = fall && fall.phase === "getup" ? M.landed(ch) : 1;
       CBZ.fallFloorFit(ch, g, R.style === "wall" ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
     const settlingWall = uwMoved && R.t < R.fallT + 2.8;

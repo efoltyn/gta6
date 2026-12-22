@@ -38,14 +38,20 @@
   // bodies solving at once (what one costs: tools/ragdoll-settle-check.mjs prints
   // it; a settled one costs nothing). The ceiling is for a mass-casualty second.
   const PHONE = CBZ.deviceClass === "phone";
+  const PHONE_SOLVE = 5;
   function MAX_ACTIVE() {
     // A SPECTATOR PAGE IS NOT THE CITY. games/battle.html watches two armies
     // from a flying camera: whole ranks go down in the same second and every
     // body this refuses falls back to a canned plank topple. Callers raise the
     // CEILING; the number stays derived from the live quality tier otherwise.
     const c = CBZ.CONFIG.RAGDOLL_ACTIVE;
+    /* A PHONE SOLVES THE FEW YOU ARE LOOKING AT. It used to take twelve and
+       stop stepping when four milliseconds were gone, so a crowd blown up
+       together fell in slow motion. The nearest few are thrown for real; the
+       rest take the cheap fall (grapple.js, bodyfall.js), which ends lying on
+       the same floor in the same kind of heap (start, below: who gets one). */
+    if (PHONE) return c > 0 ? Math.min(c | 0, PHONE_SOLVE) : PHONE_SOLVE;
     if (c > 0) return c | 0;
-    if (PHONE) return 12;
     return CBZ.qScale ? CBZ.qScale(18, 44) : 32;
   }
   // total slots incl. frozen corpses still holding pose. Grown lazily (see
@@ -173,21 +179,21 @@
   const HMAX = 1 / 350, HAIR = 1 / 118, HLIE = 1 / 236;
   const FOOT_SLACK = 0.5;                                    // a loose ankle points the toes this far (rad)
 
-  let ox = 0, oy = 0, oz = 0;                                // the scratch vector every helper below answers in
+  const O = new Float64Array(3);                             // the scratch vector every helper below answers in (an array: a shared number is a new object every time it is written)
   function turn(q, b, x, y, z) {                             // q * v
     const i = b * 4, qx = q[i], qy = q[i + 1], qz = q[i + 2], qw = q[i + 3];
     const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
-    ox = x + qw * tx + qy * tz - qz * ty; oy = y + qw * ty + qz * tx - qx * tz; oz = z + qw * tz + qx * ty - qy * tx;
+    O[0] = x + qw * tx + qy * tz - qz * ty; O[1] = y + qw * ty + qz * tx - qx * tz; O[2] = z + qw * tz + qx * ty - qy * tx;
   }
   function back(q, b, x, y, z) {                             // q^-1 * v
     const i = b * 4, qx = -q[i], qy = -q[i + 1], qz = -q[i + 2], qw = q[i + 3];
     const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
-    ox = x + qw * tx + qy * tz - qz * ty; oy = y + qw * ty + qz * tx - qx * tz; oz = z + qw * tz + qx * ty - qy * tx;
+    O[0] = x + qw * tx + qy * tz - qz * ty; O[1] = y + qw * ty + qz * tx - qx * tz; O[2] = z + qw * tz + qx * ty - qy * tx;
   }
   // I^-1 * v, world, off the bone's matrix (inertias, below: refreshed every substep)
   function invI(s, b, x, y, z) {
     const W = s.iw, i = b * 6;
-    ox = W[i] * x + W[i + 1] * y + W[i + 2] * z; oy = W[i + 1] * x + W[i + 3] * y + W[i + 4] * z; oz = W[i + 2] * x + W[i + 4] * y + W[i + 5] * z;
+    O[0] = W[i] * x + W[i + 1] * y + W[i + 2] * z; O[1] = W[i + 1] * x + W[i + 3] * y + W[i + 4] * z; O[2] = W[i + 2] * x + W[i + 4] * y + W[i + 5] * z;
   }
   function inertias(s) {
     const q = s.r, I = s.ii, W = s.iw;
@@ -213,21 +219,21 @@
   function give(s, b, rx, ry, rz, nx, ny, nz) {
     const cx = ry * nz - rz * ny, cy = rz * nx - rx * nz, cz = rx * ny - ry * nx;
     invI(s, b, cx, cy, cz);
-    return s.im[b] + ox * cx + oy * cy + oz * cz;
+    return s.im[b] + O[0] * cx + O[1] * cy + O[2] * cz;
   }
   // push a point r of bone b by `l` along n (positions)
   function shift(s, b, rx, ry, rz, nx, ny, nz, l) {
     const i = b * 3, m = s.im[b] * l, x = s.x;
     x[i] += nx * m; x[i + 1] += ny * m; x[i + 2] += nz * m;
     invI(s, b, (ry * nz - rz * ny) * l, (rz * nx - rx * nz) * l, (rx * ny - ry * nx) * l);
-    spinBy(s.r, b, ox, oy, oz);
+    spinBy(s.r, b, O[0], O[1], O[2]);
   }
   // ..and the same as an impulse (velocities)
   function shove(s, b, rx, ry, rz, nx, ny, nz, j) {
     const i = b * 3, m = s.im[b] * j, v = s.v, w = s.w;
     v[i] += nx * m; v[i + 1] += ny * m; v[i + 2] += nz * m;
     invI(s, b, (ry * nz - rz * ny) * j, (rz * nx - rx * nz) * j, (rx * ny - ry * nx) * j);
-    w[i] += ox; w[i + 1] += oy; w[i + 2] += oz;
+    w[i] += O[0]; w[i + 1] += O[1]; w[i + 2] += O[2];
   }
 
   /* ---- MEASURE HIM: joints, bones, and the surface he lies on ---- */
@@ -336,19 +342,19 @@
     // the trunk's mass centre, on the line of the spine
     s.com0 = spine * 0.46;
     turn(s.r, TRK, 0, s.com0, 0);
-    x[0] = hx + ox; x[1] = hy + oy; x[2] = hz + oz;
+    x[0] = hx + O[0]; x[1] = hy + O[1]; x[2] = hz + O[2];
     x[3] = _w[0]; x[4] = _w[1]; x[5] = _w[2];
     const limb = (b, i, j) => { for (let c = 0; c < 3; c++) x[b * 3 + c] = (_w[i * 3 + c] + _w[j * 3 + c]) * 0.5; len[b] = Math.max(0.05, Math.hypot(_w[i * 3] - _w[j * 3], _w[i * 3 + 1] - _w[j * 3 + 1], _w[i * 3 + 2] - _w[j * 3 + 2])); };
     limb(2, 1, 5); limb(3, 2, 6); limb(4, 5, 7); limb(5, 6, 8); limb(6, 3, 9); limb(7, 4, 10); limb(8, 9, 11); limb(9, 10, 12);
     len[0] = spine; len[1] = 0.2 * s.k;
     // each point as a place on its bone, and each joint as a place on two
     const local = (b, wx, wy, wz) => back(s.r, b, wx - x[b * 3], wy - x[b * 3 + 1], wz - x[b * 3 + 2]);
-    for (let i = 0; i < 13; i++) { local(PB[i], _w[i * 3], _w[i * 3 + 1], _w[i * 3 + 2]); s.pl[i * 3] = ox; s.pl[i * 3 + 1] = oy; s.pl[i * 3 + 2] = oz; }
+    for (let i = 0; i < 13; i++) { local(PB[i], _w[i * 3], _w[i * 3 + 1], _w[i * 3 + 2]); s.pl[i * 3] = O[0]; s.pl[i * 3 + 1] = O[1]; s.pl[i * 3 + 2] = O[2]; }
     const e = ch.neck.matrixWorld.elements, at = [null, 1, 2, 5, 6, 3, 4, 9, 10];
     for (let j = 0; j < NJ; j++) {
       const wx = j ? _w[at[j] * 3] : e[12], wy = j ? _w[at[j] * 3 + 1] : e[13], wz = j ? _w[at[j] * 3 + 2] : e[14];
-      local(JP[j], wx, wy, wz); s.ja[j * 6] = ox; s.ja[j * 6 + 1] = oy; s.ja[j * 6 + 2] = oz;
-      local(JC[j], wx, wy, wz); s.ja[j * 6 + 3] = ox; s.ja[j * 6 + 4] = oy; s.ja[j * 6 + 5] = oz;
+      local(JP[j], wx, wy, wz); s.ja[j * 6] = O[0]; s.ja[j * 6 + 1] = O[1]; s.ja[j * 6 + 2] = O[2];
+      local(JC[j], wx, wy, wz); s.ja[j * 6 + 3] = O[0]; s.ja[j * 6 + 4] = O[1]; s.ja[j * 6 + 5] = O[2];
     }
     // mass and inertia, by his size
     const m3 = s.k * s.k * s.k;
@@ -377,7 +383,7 @@
     for (let i = 0; i < 13; i++) {
       const b = PB[i], c = b * 3, k = i * 3;
       turn(s.r, b, L[k], L[k + 1], L[k + 2]);
-      const rx = ox, ry = oy, rz = oz;
+      const rx = O[0], ry = O[1], rz = O[2];
       p[k] = x[c] + rx; p[k + 1] = x[c + 1] + ry; p[k + 2] = x[c + 2] + rz;
       if (hh > 0) {
         q[k] = p[k] - (v[c] + w[c + 1] * rz - w[c + 2] * ry) * hh;
@@ -395,7 +401,7 @@
       if (Math.abs(p[k] - P0[k]) + Math.abs(p[k + 1] - P0[k + 1]) + Math.abs(p[k + 2] - P0[k + 2]) < 1e-6) continue;
       const b = PB[i], c = b * 3;
       turn(s.r, b, L[k], L[k + 1], L[k + 2]);
-      const rx = ox, ry = oy, rz = oz;
+      const rx = O[0], ry = O[1], rz = O[2];
       let nx = p[k] - x[c] - rx, ny = p[k + 1] - x[c + 1] - ry, nz = p[k + 2] - x[c + 2] - rz;
       const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
       if (l < 1e-6) continue;
@@ -410,7 +416,7 @@
       if (l < 1e-6) continue;
       const b = PB[i], c = b * 3;
       turn(s.r, b, L[k], L[k + 1], L[k + 2]);
-      const rx = ox, ry = oy, rz = oz;
+      const rx = O[0], ry = O[1], rz = O[2];
       // the velocity that point was told to have, less what it has now
       const tx = (p[k] - q[k]) / hh - (v[c] + w[c + 1] * rz - w[c + 2] * ry), ty = (p[k + 1] - q[k + 1]) / hh - (v[c + 1] + w[c + 2] * rx - w[c] * rz), tz = (p[k + 2] - q[k + 2]) / hh - (v[c + 2] + w[c] * ry - w[c + 1] * rx);
       dx /= l; dy /= l; dz /= l;
@@ -428,12 +434,12 @@
     const a = Math.sqrt(x * x + y * y + z * z);
     if (a < 1e-6) return;
     x /= a; y /= a; z /= a;
-    invI(s, P, x, y, z); const wp = ox * x + oy * y + oz * z;
-    invI(s, C, x, y, z); const wc = ox * x + oy * y + oz * z;
+    invI(s, P, x, y, z); const wp = O[0] * x + O[1] * y + O[2] * z;
+    invI(s, C, x, y, z); const wc = O[0] * x + O[1] * y + O[2] * z;
     let l = a / (wp + wc + soft);
     if (most > 0 && l > most) l = most;
-    invI(s, C, x * l, y * l, z * l); spinBy(s.r, C, ox, oy, oz);
-    invI(s, P, -x * l, -y * l, -z * l); spinBy(s.r, P, ox, oy, oz);
+    invI(s, C, x * l, y * l, z * l); spinBy(s.r, C, O[0], O[1], O[2]);
+    invI(s, P, -x * l, -y * l, -z * l); spinBy(s.r, P, O[0], O[1], O[2]);
   }
   const _rq = [0, 0, 0, 0];
   function relQuat(q, P, C) {                                // qP^-1 * qC
@@ -483,7 +489,7 @@
       if (s.tolN < NJ) { s.tol[j] = l; s.tolN++; return false; }
       if (l <= tol + 1e-4) return false;
       const k = Math.min(0.25, l - tol) / l;
-      turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, ox, oy, oz, 0, 0);
+      turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, O[0], O[1], O[2], 0, 0);
       return l > 0.02;
     }
     if (K === NECK) {
@@ -503,7 +509,7 @@
       if (s.tolN < NJ) { s.tol[j] = l; s.tolN++; return false; }
       if (l <= tol + 1e-3) return false;
       const k = Math.min(0.10, l - tol) / l;
-      turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, ox, oy, oz, 0, 0);
+      turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, O[0], O[1], O[2], 0, 0);
       return true;
     }
     /* A BALL JOINT IS A CONE: the ways that bone can point, about the middle of
@@ -522,7 +528,7 @@
       if (off > tol && sn > 1e-5) {
         const a = Math.min(0.07, off - tol) / sn;
         turn(s.r, P, cx * a, cy * a, cz * a);
-        bend(s, P, C, ox, oy, oz, 0, 0);
+        bend(s, P, C, O[0], O[1], O[2], 0, 0);
         hit = true;
       }
     }
@@ -532,7 +538,7 @@
     const hw = 1 - my, ty = hw * qy - mz * qz - mx * qx, tw = hw * qw - mz * qx + mx * qz;                         // y and w of (middle^-1 * joint)
     if (Math.abs(ty) <= C3.twT * Math.abs(tw)) return hit;
     const a = clampA(2 * Math.atan2(ty, tw)), e = cl(cl(a, -C3.tw, C3.tw) - a, -0.07, 0.07);
-    turn(s.r, C, 0, e, 0); bend(s, P, C, ox, oy, oz, 0, 0);
+    turn(s.r, C, 0, e, 0); bend(s, P, C, O[0], O[1], O[2], 0, 0);
     return true;
   }
   /* A MUSCLE IS A TORQUE TOWARD A POSE, with a limit: `nm` is all it has.
@@ -548,13 +554,13 @@
     if (sn < 1e-4) return;
     const a = Math.atan2(sn, dx * tx + dy * ty + dz * tz) / sn;
     turn(s.r, P, cx * a, cy * a, cz * a);
-    bend(s, P, C, ox, oy, oz, 1 / (nm * 4 * h2), nm * h2);
+    bend(s, P, C, O[0], O[1], O[2], 1 / (nm * 4 * h2), nm * h2);
   }
   // the pin: the two bones' ends are one place
   function pinJoint(s, j) {
     const P = JP[j], C = JC[j], A = s.ja, k = j * 6, x = s.x, a = P * 3, c = C * 3;
-    turn(s.r, P, A[k], A[k + 1], A[k + 2]); const px = ox, py = oy, pz = oz;
-    turn(s.r, C, A[k + 3], A[k + 4], A[k + 5]); const qx = ox, qy = oy, qz = oz;
+    turn(s.r, P, A[k], A[k + 1], A[k + 2]); const px = O[0], py = O[1], pz = O[2];
+    turn(s.r, C, A[k + 3], A[k + 4], A[k + 5]); const qx = O[0], qy = O[1], qz = O[2];
     let nx = x[a] + px - x[c] - qx, ny = x[a + 1] + py - x[c + 1] - qy, nz = x[a + 2] + pz - x[c + 2] - qz;
     const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
     if (l < 1e-7) return 0;
@@ -570,10 +576,16 @@
     const x = s.x, C = s.cl;
     let vm = 0; for (let b = 0; b < NB; b++) vm = Math.max(vm, Math.abs(s.v[b * 3 + 1]));
     const reach = 0.35 + vm * dt * 1.5;
-    const g0 = groundUnder(x[0], x[2], x[1] + 0.3);
+    /* LYING STILL he is over the same ground as a moment ago: what he has not
+       moved a centimetre from is not asked for again, except five times a
+       second (the ground can go out from under anybody). */
+    const keep = !s.fresh && s.calm > 0.1 && s.still > dt * 1.5, near = (i, wx, wz) => Math.abs(wx - s.gx[i]) + Math.abs(wz - s.gz[i]) < 0.01;
+    const same = keep && Math.abs(x[0] - s.gcx) + Math.abs(x[2] - s.gcz) < 0.01;
+    const g0 = same ? s.g0 : groundUnder(x[0], x[2], x[1] + 0.3);
+    if (!same) { s.gcx = x[0]; s.gcz = x[2]; }
     // the lie of the land under him: only a real slope tilts the push (a kerb or a stair is a step)
     let nx = 0, nz = 0;
-    if (x[1] - g0 < 0.9 + vm * dt * 2) {
+    if (!same && x[1] - g0 < 0.9 + vm * dt * 2) {
       const e = 0.32 * s.k + 0.05, y = x[1] + 0.3;
       const ax = groundUnder(x[0] - e, x[2], y), bx = groundUnder(x[0] + e, x[2], y), az = groundUnder(x[0], x[2] - e, y), bz = groundUnder(x[0], x[2] + e, y);
       const even = (a, b) => Math.abs(a + b - 2 * g0) < 0.05 + 0.15 * Math.abs(b - a) && Math.abs(b - a) < 2.4 * e;
@@ -581,16 +593,17 @@
       if (even(az, bz)) nz = (az - bz) / (2 * e);
     }
     const nl = 1 / Math.sqrt(1 + nx * nx + nz * nz);
-    s.gn[0] = nx * nl; s.gn[1] = nl; s.gn[2] = nz * nl;
+    if (!same) { s.gn[0] = nx * nl; s.gn[1] = nl; s.gn[2] = nz * nl; }
     let hi = g0, low = 9;
     for (let i = 0; i < s.nc; i++) {
       const b = s.cb[i], k = i * 3;
       turn(s.r, b, C[k], C[k + 1], C[k + 2]);
-      const wx = x[b * 3] + ox, wy = x[b * 3 + 1] + oy, wz = x[b * 3 + 2] + oz;
-      s.gx[i] = wx; s.gz[i] = wz;
+      const wx = x[b * 3] + O[0], wy = x[b * 3 + 1] + O[1], wz = x[b * 3 + 2] + O[2];
+      const kept = keep && s.gy[i] > -1e8 && near(i, wx, wz);
+      if (!kept) { s.gx[i] = wx; s.gz[i] = wz; }
       // far over anything near: it cannot land this frame
       if (wy - s.cr[i] > hi + 1.4 + reach) { s.gy[i] = -1e9; continue; }
-      const g = groundUnder(wx, wz, wy + 0.3);
+      const g = kept ? s.gy[i] : groundUnder(wx, wz, wy + 0.3);
       if (g > hi) hi = g;
       s.gy[i] = g;
       // something that starts under the floor (a hand pressed to it, a heel in
@@ -612,7 +625,7 @@
       if (s.gy[i] < -1e8) continue;
       const b = s.cb[i], k = i * 3, c = b * 3, R = s.cr[i];
       turn(r, b, C[k], C[k + 1], C[k + 2]);
-      let rx = ox - nx * R, ry = oy - ny * R, rz = oz - nz * R;
+      let rx = O[0] - nx * R, ry = O[1] - ny * R, rz = O[2] - nz * R;
       const wx = x[c] + rx, wy = x[c + 1] + ry, wz = x[c + 2] + rz;
       const g = s.gy[i] - (nx * (wx - s.gx[i]) + nz * (wz - s.gz[i])) / ny;
       let d = (g - wy) * ny - s.sl[i] - press;
@@ -622,10 +635,10 @@
         // a toe on the floor: the ankle gives before the leg does
         const n = b - SHN, a = s.ft[n], T = s.dim.toe;
         turn(r, b, 0, -Math.cos(a), -Math.sin(a));           // the way the toe goes as the foot points
-        const lever = ox * nx + oy * ny + oz * nz;
+        const lever = O[0] * nx + O[1] * ny + O[2] * nz;
         if (lever > 0.15 || lever < -0.15) {
           const e = cl(a + d / (T * lever), ANKLE_UP, ANKLE_DOWN) - a;
-          if (e) { s.ft[n] = a + e; footAt(s, s.dim, n); d -= e * T * lever; if (d <= 1e-5) { s.on[i] = 1; continue; } turn(r, b, C[k], C[k + 1], C[k + 2]); rx = ox - nx * R; ry = oy - ny * R; rz = oz - nz * R; }
+          if (e) { s.ft[n] = a + e; footAt(s, s.dim, n); d -= e * T * lever; if (d <= 1e-5) { s.on[i] = 1; continue; } turn(r, b, C[k], C[k + 1], C[k + 2]); rx = O[0] - nx * R; ry = O[1] - ny * R; rz = O[2] - nz * R; }
         }
       }
       // it gives back what came at it, and lets him up at a walk: it does not fire him out
@@ -635,9 +648,9 @@
       shift(s, b, rx, ry, rz, nx, ny, nz, l);
       s.on[i] = 1; n++; if (b === TRK || b === HED) trunk++;
       // cloth on asphalt: it does not slide until it is pushed harder than it grips
-      turn(r, b, C[k], C[k + 1], C[k + 2]); rx = ox - nx * R; ry = oy - ny * R; rz = oz - nz * R;
+      turn(r, b, C[k], C[k + 1], C[k + 2]); rx = O[0] - nx * R; ry = O[1] - ny * R; rz = O[2] - nz * R;
       turn(ro, b, C[k], C[k + 1], C[k + 2]);
-      let tx = x[c] + rx - (xo[c] + ox - nx * R), ty = x[c + 1] + ry - (xo[c + 1] + oy - ny * R), tz = x[c + 2] + rz - (xo[c + 2] + oz - nz * R);
+      let tx = x[c] + rx - (xo[c] + O[0] - nx * R), ty = x[c + 1] + ry - (xo[c + 1] + O[1] - ny * R), tz = x[c + 2] + rz - (xo[c + 2] + O[2] - nz * R);
       const tn = tx * nx + ty * ny + tz * nz; tx -= nx * tn; ty -= ny * tn; tz -= nz * tn;
       const t = Math.sqrt(tx * tx + ty * ty + tz * tz);
       if (t < 1e-7) continue;
@@ -655,7 +668,7 @@
       if (!s.on[i]) continue;
       const b = s.cb[i], k = i * 3, c = b * 3, R = s.cr[i];
       turn(s.r, b, C[k], C[k + 1], C[k + 2]);
-      const rx = ox - nx * R, ry = oy - ny * R, rz = oz - nz * R;
+      const rx = O[0] - nx * R, ry = O[1] - ny * R, rz = O[2] - nz * R;
       const vn = (v[c] + w[c + 1] * rz - w[c + 2] * ry) * nx + (v[c + 1] + w[c + 2] * rx - w[c] * rz) * ny + (v[c + 2] + w[c] * ry - w[c + 1] * rx) * nz;
       if (s.vn[i] < hard) hard = s.vn[i];
       const e = Math.max(0, -s.vn[i] - 3) * 0.06;            // a hard landing gives back a very little
@@ -669,7 +682,7 @@
       if (s.gy[i] < -1e8) { s.vn[i] = 0; continue; }
       const b = s.cb[i], k = i * 3, c = b * 3;
       turn(s.r, b, C[k], C[k + 1], C[k + 2]);
-      s.vn[i] = (v[c] + w[c + 1] * oz - w[c + 2] * oy) * nx + (v[c + 1] + w[c + 2] * ox - w[c] * oz) * ny + (v[c + 2] + w[c] * oy - w[c + 1] * ox) * nz;
+      s.vn[i] = (v[c] + w[c + 1] * O[2] - w[c + 2] * O[1]) * nx + (v[c + 1] + w[c + 2] * O[0] - w[c] * O[2]) * ny + (v[c + 2] + w[c] * O[1] - w[c + 1] * O[0]) * nz;
     }
   }
 
@@ -680,6 +693,7 @@
     dt = Math.min(dt, 0.05);
     const x = s.x, r = s.r, v = s.v, w = s.w, xo = s.xo, ro = s.ro, sk = s.k;
     floorScan(s, dt);
+    s.solid = solidNear(s, dt);
     // small steps are for landing: a man in clear air, one who has as good as
     // stopped, and one whose head is a dozen pixels tall have no use for them
     const small = CBZ.rigHeadPx && s.ch ? CBZ.rigHeadPx(s.ch) < 12 : false;
@@ -777,9 +791,9 @@
         const dx = w[C] - w[P], dy = w[C + 1] - w[P + 1], dz = w[C + 2] - w[P + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (l < 1e-6) continue;
         const ux = dx / l, uy = dy / l, uz = dz / l;
-        invI(s, JP[j], ux, uy, uz); const px = ox, py = oy, pz = oz, gp = ox * ux + oy * uy + oz * uz;
-        invI(s, JC[j], ux, uy, uz); const gc = ox * ux + oy * uy + oz * uz, J = l * kj / (gp + gc);
-        w[C] -= ox * J; w[C + 1] -= oy * J; w[C + 2] -= oz * J;
+        invI(s, JP[j], ux, uy, uz); const px = O[0], py = O[1], pz = O[2], gp = O[0] * ux + O[1] * uy + O[2] * uz;
+        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * kj / (gp + gc);
+        w[C] -= O[0] * J; w[C + 1] -= O[1] * J; w[C + 2] -= O[2] * J;
         w[P] += px * J; w[P + 1] += py * J; w[P + 2] += pz * J;
       }
       // a body on the floor stops rolling, and lies still in the end
@@ -818,6 +832,12 @@
     if (cm && CBZ.sfx && (s.cx - cm.x) ** 2 + (s.cz - cm.z) ** 2 < 400) CBZ.sfx("hit");
     if (s.isPlayer && CBZ.shake) CBZ.shake(Math.min(0.8, 0.15 + speed * 0.04));
   }
+  // is there anything solid within his reach this frame? (most men go down in the open)
+  function solidNear(s, dt) {
+    if (!CBZ.solidNear) return true;
+    const v = s.v, r = 1.3 * s.k + 0.35 + Math.hypot(v[0], v[2]) * dt * 1.5;
+    return CBZ.solidNear(s.x[0], s.x[1], s.x[2], r, r + Math.abs(v[1]) * dt * 1.5, s.strike ? s.strike.car : null);
+  }
   /* The rest of the world, through the points. */
   function meet(s, half, hh, dt) {
     const p = s.p, q = s.q, sk = s.k, p0 = s.p0;
@@ -828,9 +848,12 @@
     const skipCar = s.strike ? s.strike.car : null;
     if (s.strike && CBZ.carStrike) { CBZ.carStrike.substep(s, p, q, p0, hh, half, dt, RAD); any = true; }
     if (corpsePass(s, p, q, sk)) any = true;
-    let wall = wallSweep(p, q, p0, sk, skipCar);
-    if (_swCols.length && wallBones(p, q, sk, _swCols)) wall = true;
-    if (CBZ.collide && wallPass(p, q, sk, skipCar)) wall = true;
+    let wall = false;
+    if (s.solid) {
+      wall = wallSweep(p, q, p0, sk, skipCar);
+      if (_swCols.length && wallBones(p, q, sk, _swCols)) wall = true;
+      if (CBZ.collide && wallPass(p, q, sk, skipCar)) wall = true;
+    }
     if (wall) {
       any = true;
       const w0 = s.pw, fresh = s.nearWall <= 0;
@@ -848,7 +871,7 @@
     }
     if (s.pin) { applyPin(s); any = true; }
     if (any && pushPoints(s, hh)) pullPoints(s, hh);
-    if (s.nearWall > 0) { s.nearWall -= hh; if (skinWall(s)) pullPoints(s, hh); }
+    if (s.nearWall > 0) { s.nearWall -= hh; if (s.solid && skinWall(s)) pullPoints(s, hh); }
     if (s.strike && CBZ.carStrike) offTheCar(s, hh);
   }
   /* HIS SURFACE AGAINST THE WALL. The joints keep his bones on this side of it;
@@ -860,7 +883,7 @@
     for (let i = 0; i < s.nc; i++) {
       const b = s.cb[i], k = i * 3, c = b * 3;
       turn(s.r, b, C[k], C[k + 1], C[k + 2]);
-      const rx = ox, ry = oy, rz = oz, y = x[c + 1] + ry;
+      const rx = O[0], ry = O[1], rz = O[2], y = x[c + 1] + ry;
       _c.x = x[c] + rx; _c.y = y; _c.z = x[c + 2] + rz;
       const wx = _c.x, wz = _c.z;
       CBZ.collide(_c, s.cr[i] + 0.012, y - 0.08, y + 0.2, _wpColO);
@@ -913,7 +936,7 @@
     if (s.press > 0) s.press = Math.max(0, s.press - dt * 3);
     if (s.corpseT > 0) s.corpseT -= dt;
     turn(s.r, TRK, 0, 1, 0);
-    const chest = s.x[1] + oy * (s.len[0] * 0.8 - s.com0) - s.g0, pel = s.cy - s.g0;
+    const chest = s.x[1] + O[1] * (s.len[0] * 0.8 - s.com0) - s.g0, pel = s.cy - s.g0;
     s.down = s.wet || s.corpseT > 0 || (chest < 0.34 * s.k && pel < 0.36 * s.k);        // (0.17 flat; an arm or a knee can be under him)
     s.airT = s.onN ? 0 : s.airT + dt;
     if (s.onT) s.floorT += dt;
@@ -923,9 +946,13 @@
     for (let b = 0; b < NB; b++) {
       const c = b * 3, l = s.len[b] * 0.5;
       // (a bone turning about its own length takes nothing of him anywhere)
-      turn(s.r, b, 0, 1, 0); const own = s.w[c] * ox + s.w[c + 1] * oy + s.w[c + 2] * oz;
+      turn(s.r, b, 0, 1, 0); const own = s.w[c] * O[0] + s.w[c + 1] * O[1] + s.w[c + 2] * O[2];
       e = Math.max(e, s.v[c] * s.v[c] + s.v[c + 1] * s.v[c + 1] + s.v[c + 2] * s.v[c + 2], (s.w[c] * s.w[c] + s.w[c + 1] * s.w[c + 1] + s.w[c + 2] * s.w[c + 2] - own * own) * l * l);
     }
+    /* HE MAY BE STOPPED WHERE HE IS (somebody else needs the place): low and
+       slow. `down` is not that: it is also anybody who touches another body,
+       and in a crowd men were stopped on their feet. */
+    s.lies = e < 1.2 && (s.corpseT > 0 ? chest < 0.75 * s.k && pel < 0.7 * s.k : chest < 0.42 * s.k && pel < 0.42 * s.k);
     s.calm = s.wet ? 0 : cl(s.calm + (held && s.onN && e < 2.2 ? dt / 0.8 : -dt * 3), 0, 2);
     /* STILL is a question about places, not speeds: has any part of him gone
        anywhere in the last SLEEP_T? (An arm pressed between the floor and its
@@ -950,15 +977,15 @@
        onto his back), arms and all, harder each time he has to be told. */
     if (!held && s.dyt <= 0 && ((s.quiet && s.life > 0.8) || (s.onN && e < 0.25 && s.life > 1.3 + 0.45 * s.props))) {
       turn(s.r, TRK, 0, 1, 0);
-      const l = Math.hypot(ox, oz), up = l < 0.3; let dx = up ? 0 : ox / l, dz = up ? 0 : oz / l;
-      if (up) { turn(s.r, TRK, s.props & 1 ? (rnd(s) < 0.5 ? -0.8 : 0.8) : 0, 0, -1); const m = Math.hypot(ox, oz) || 1; dx = ox / m; dz = oz / m; }
+      const l = Math.hypot(O[0], O[2]), up = l < 0.3; let dx = up ? 0 : O[0] / l, dz = up ? 0 : O[2] / l;
+      if (up) { turn(s.r, TRK, s.props & 1 ? (rnd(s) < 0.5 ? -0.8 : 0.8) : 0, 0, -1); const m = Math.hypot(O[0], O[2]) || 1; dx = O[0] / m; dz = O[2] / m; }
       const go = 1.6 + 1.3 * Math.min(4, s.props++), px = s.x[0], pz = s.x[2], py = s.cy;
-      turn(s.r, TRK, 0, -s.com0, 0); const hx = px + ox, hz = pz + oz;
+      turn(s.r, TRK, 0, -s.com0, 0); const hx = px + O[0], hz = pz + O[2];
       for (let b = 0; b < 6; b++) {
         const c = b * 3, rx = s.x[c] - hx, ry = s.x[c + 1] - py, rz = s.x[c + 2] - hz, wx = dz * go, wz = -dx * go;
         s.w[c] += wx; s.w[c + 2] += wz; s.v[c] -= wz * ry; s.v[c + 1] += wz * rx - wx * rz; s.v[c + 2] += wx * ry;
       }
-      for (let b = 2; b < NB; b++) { turn(s.r, b, (b < 6 ? -1 : 1) * 2.2, 0, 0); s.w[b * 3] += ox; s.w[b * 3 + 1] += oy; s.w[b * 3 + 2] += oz; }
+      for (let b = 2; b < NB; b++) { turn(s.r, b, (b < 6 ? -1 : 1) * 2.2, 0, 0); s.w[b * 3] += O[0]; s.w[b * 3 + 1] += O[1]; s.w[b * 3 + 2] += O[2]; }
       s.quiet = false; s.ps.fill(1e9);
     }
     if ((s.quiet && s.dyt <= 0 && s.press <= 0 && held) || (s.life > MAX_LIFE && !s.wet)) { s.asleep = true; s.v.fill(0); s.w.fill(0); restFit(s); }
@@ -979,14 +1006,14 @@
       // where he meets the floor (contacts)
       nc: 0, cb: new Uint8Array(NC), cl: new Float64Array(NC * 3), cr: new Float64Array(NC), cm: new Float64Array(NC),
       gx: new Float64Array(NC), gy: new Float64Array(NC), gz: new Float64Array(NC), vn: new Float64Array(NC), on: new Uint8Array(NC), sl: new Float64Array(NC),
-      tc: [0, 0], ft: [0, 0], dim: null, fresh: true, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
+      tc: [0, 0], ft: [0, 0], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
       gn: [0, 1, 0], g0: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
       // THE DYING BEAT: dyt runs down while the legs give; dyLat is which way
       // across him the blow went, dyFold how far they fold
       dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
       pin: null, wet: false, seaY: 0, seaDy: 0,
-      down: false, lain: false, press: 0, wallT: 0, corpseT: 0, props: 0,     // chest on the floor / wall / resting on another corpse
+      down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, props: 0,     // chest on the floor / wall / resting on another corpse
       live: false,                           // a LIVING body: gets up after (liveHandoff)
       strike: null,                          // the car this body is in contact with (city/carstrike.js)
       lift: 0, liftN: 0,                     // the last of the fit to the ground, eased in (restFit)
@@ -1032,6 +1059,7 @@
 
   function releaseSlot(s) {
     if (s.ped) {
+      angles(s.ch);
       if (s.ped._ragSlot === s.idx) s.ped._ragSlot = null;
       s.ped._ragActive = false;
       if (s.ch && s.ch.parts && s.ch.parts.la) s.ch.parts.la._solved = s.ch.parts.ra._solved = s.ch.neck._solved = false;
@@ -1044,12 +1072,12 @@
     s.kicked = false; s.v.fill(0); s.w.fill(0);
     s.dyt = 0; s.dyMax = 0; s.dyLat = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.onN = s.onT = 0;
     s.pin = null; s.wet = false; s.seaY = 0; s.seaDy = 0;
-    s.down = s.lain = false; s.press = 0; s.wallT = 0; s.corpseT = 0; s.liftN = 0;
+    s.owed = 0; s.down = s.lies = s.lain = false; s.press = 0; s.wallT = 0; s.corpseT = 0; s.liftN = 0;
     s.live = false; s.strike = null; s.anyMode = false;
   }
 
   // something moved him: he is nobody's still life any more
-  function wake(s) { s.props = 0; s.asleep = false; s.quiet = false; s.still = 0; s.calm = 0; s.liftN = 0; s.airT = 0; s.floorT = 0; s.life = 0; s.ps.fill(1e9); }
+  function wake(s) { s.lies = false; s.props = 0; s.asleep = false; s.quiet = false; s.still = 0; s.calm = 0; s.liftN = 0; s.airT = 0; s.floorT = 0; s.life = 0; s.ps.fill(1e9); }
   /* THE DICE ARE THE BODY'S OWN. Where a body ends up is a place other systems
      (and, one day, other machines) agree on, so nothing here draws from
      Math.random: every slot runs a small stream seeded from who and where. */
@@ -1079,14 +1107,14 @@
     const v = s.v, w = s.w;
     for (let b = 2; b < NB; b++) {
       turn(s.r, b, 0, -s.len[b], 0);                         // the bone, from its joint to its end
-      const rx = ox, ry = oy, rz = oz, l2 = rx * rx + ry * ry + rz * rz || 1, c = b * 3, near = b === 4 || b === 5 || b > 7 ? c - 6 : -1;
+      const rx = O[0], ry = O[1], rz = O[2], l2 = rx * rx + ry * ry + rz * rz || 1, c = b * 3, near = b === 4 || b === 5 || b > 7 ? c - 6 : -1;
       const k = sp * (0.85 + (wild == null ? 1 : wild) * (0.9 * rnd(s) - 0.45)) * (b < 6 ? 1 : 0.7) * (near >= 0 ? 0.6 : 1), a = (rnd(s) - 0.5) * 2 * (wild == null ? 1 : wild);
       const ux = (dx * Math.cos(a) - dz * Math.sin(a)) * k, uz = (dx * Math.sin(a) + dz * Math.cos(a)) * k, uy = (rnd(s) * 1.1 - 0.15) * k;
       let wx = (ry * uz - rz * uy) / l2, wy = (rz * ux - rx * uz) / l2, wz = (rx * uy - ry * ux) / l2;
       if (near >= 0) {
         // an elbow or a knee can only be flung the way it bends
-        turn(s.r, b, 1, 0, 0); const f = wx * ox + wy * oy + wz * oz, m = Math.min(14, Math.abs(f)) * (b < 6 ? -1 : 1);
-        wx = ox * m; wy = oy * m; wz = oz * m;
+        turn(s.r, b, 1, 0, 0); const f = wx * O[0] + wy * O[1] + wz * O[2], m = Math.min(14, Math.abs(f)) * (b < 6 ? -1 : 1);
+        wx = O[0] * m; wy = O[1] * m; wz = O[2] * m;
       }
       const ex = wy * rz - wz * ry, ey = wz * rx - wx * rz, ez = wx * ry - wy * rx;       // how fast its far end goes for that
       const px = near >= 0 ? _end[near] : 0, py = near >= 0 ? _end[near + 1] : 0, pz = near >= 0 ? _end[near + 2] : 0;
@@ -1110,7 +1138,7 @@
     else { dx /= dl; dy /= dl; dz /= dl; }
     const m = Math.max(1, Math.min(34, imp || 6)), heavy = m >= 14, boom = m >= 20;
     turn(s.r, TRK, 0, 1, 0);
-    const standing = oy > 0.55 && s.x[1] - groundUnder(s.x[0], s.x[2], s.x[1] + 0.3) > 0.62 * s.k;
+    const standing = O[1] > 0.55 && s.x[1] - groundUnder(s.x[0], s.x[2], s.x[1] + 0.3) > 0.62 * s.k;
     // where on him: above his middle it pushes the head over, below it sweeps the legs
     const arm = point && point.y === point.y ? cl((point.y - s.x[1] + 0.08) / (0.5 * s.k), -1, 1) : 0.25;
     if (heavy) {
@@ -1146,7 +1174,7 @@
       // over the way he is carried: a hair of lean, or two straight legs stand like posts
       const lean = head ? 0.25 : 0.7;
       s.w[0] += dz * lean; s.w[2] -= dx * lean;
-      for (let b = 6; b < 10; b++) { turn(s.r, b, b < 8 ? -1.8 : 1.6, 0, 0); s.w[b * 3] += ox; s.w[b * 3 + 1] += oy; s.w[b * 3 + 2] += oz; }
+      for (let b = 6; b < 10; b++) { turn(s.r, b, b < 8 ? -1.8 : 1.6, 0, 0); s.w[b * 3] += O[0]; s.w[b * 3 + 1] += O[1]; s.w[b * 3 + 2] += O[2]; }
     }
     wake(s);
   }
@@ -1163,6 +1191,25 @@
     flail(s, dx, dz, 0.4 * sp);
   }
 
+  function eye(ch) { return CBZ.rigEyePx ? CBZ.rigEyePx(ch) : 99; }
+  /* SOMEBODY NEARER NEEDS HIS PLACE. He goes on exactly as he is, on the cheap
+     flight if he is off the ground and into the keyed fall if he is not, eased
+     out of the pose he is in (CBZ.rigEase): nobody is stopped in the air. */
+  function toCheap(s) {
+    const t = s.ped, g = t.group, ch = s.ch, ph = CBZ.body && CBZ.body.phys ? CBZ.body.phys(t) : t._phys;
+    if (s.lies || !ph) { s.asleep = true; restFit(s); return; }
+    const vx = s.v[0], vy = s.v[1], vz = s.v[2], off = s.clear;
+    if (!off) { liveHandoff(s, vx, vz); return; }
+    writePose(s);
+    if (CBZ.rigEase) CBZ.rigEase(ch, g);
+    turn(s.r, TRK, 0, 0, 1);
+    const yaw = Math.hypot(O[0], O[2]) > 0.2 ? Math.atan2(O[0], O[2]) : Math.atan2(s.fwx, s.fwz), x = s.cx, y = s.cy - s.hk, z = s.cz;
+    releaseSlot(s);
+    g.rotation.set(0, yaw, 0); g.position.set(x, y, z);
+    ph.air = ph.cheap = true; ph.vx = vx; ph.vy = vy; ph.vz = vz; ph.turn = ph.rollA = 0; ph.tip = vy > 0 ? 2.2 : 1.4;
+    ph.settle = 0; ph.down = t.dead ? 9999 : Math.max(ph.down < 9000 ? ph.down : 0, 0.9);
+    if (CBZ.rigEaseStep) CBZ.rigEaseStep(ch, g, 1e-4);       // this very frame is drawn, and it is still his old pose
+  }
   function start(target, point, dir, imp, fromNet, live, anyMode, vel) {
     if (!anyMode && !allowed()) return false;
     if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0 };      // (often his own _phys, which bumpPhys is about to clear)
@@ -1197,10 +1244,17 @@
     const N = slots.length;
     for (let i = 0; i < N; i++) {
       const t = slots[i];
-      if (t.used && !t.asleep) { active++; if (t.down && !t.pin && t.life > 0.5 && (!oldest || t.age < oldest.age)) oldest = t; }
+      if (t.used && !t.asleep) { active++; if (t.lies && !t.pin && t.life > 0.5 && (!oldest || t.age < oldest.age)) oldest = t; }
     }
     if (active >= MAX_ACTIVE()) {
       if (oldest) { oldest.asleep = true; restFit(oldest); }
+      else if (PHONE) {
+        // nobody is down yet: the biggest on the screen keep the places
+        let least = null, px = target.isPlayer ? 1e4 : eye(ch);
+        for (let i = 0; i < N; i++) { const t = slots[i]; if (t.used && !t.asleep && !t.isPlayer && !t.pin && (!least || eye(t.ch) < eye(least.ch))) least = t; }
+        if (!least || px <= eye(least.ch) * 1.2) return false;
+        toCheap(least);
+      }
       else if (active >= 2 * MAX_ACTIVE()) return false;   // everyone's still flying: this kill keeps the legacy fling
     }
     // a free slot, else retire the stalest frozen corpse back to the stock sprawl
@@ -1226,7 +1280,7 @@
     s.k = cl(s.hk / HIP_Y, 0.35, 1.5);
     if (!seedFromRig(s, ch, grp)) return false;
     turn(s.r, TRK, 0, 0, 1);
-    { const fl = Math.hypot(ox, oz); if (fl > 0.2) { s.fwx = ox / fl; s.fwz = oz / fl; } else { const ry = grp.rotation.y || 0; s.fwx = Math.sin(ry); s.fwz = Math.cos(ry); } }
+    { const fl = Math.hypot(O[0], O[2]); if (fl > 0.2) { s.fwx = O[0] / fl; s.fwz = O[2] / fl; } else { const ry = grp.rotation.y || 0; s.fwx = Math.sin(ry); s.fwz = Math.cos(ry); } }
     // a body already down in its collapse (systems/bodyfall.js) hands over
     // here: the rig's keyed lie is replaced by the points, so its model drop
     // goes, and it does not get a second dying beat on the floor
@@ -1294,12 +1348,12 @@
     // translate the held point(s) as a unit: a pair keeps its own separation,
     // so pinning a torso never squeezes the shoulders together.
     const st = pin.stiff;
-    const ox = (_pinAt.x - mx * inv) * st, oy = (_pinAt.y - my * inv) * st, oz = (_pinAt.z - mz * inv) * st;
+    const pox = (_pinAt.x - mx * inv) * st, poy = (_pinAt.y - my * inv) * st, poz = (_pinAt.z - mz * inv) * st;
     const keep = 1 - st;                       // stiff 1 = the hold is absolute
     for (let k = 0; k < n; k++) {
       const i = pts[k] * 3;
       const vx = p[i] - q[i], vy = p[i + 1] - q[i + 1], vz = p[i + 2] - q[i + 2];
-      p[i] += ox; p[i + 1] += oy; p[i + 2] += oz;
+      p[i] += pox; p[i + 1] += poy; p[i + 2] += poz;
       q[i] = p[i] - vx * keep; q[i + 1] = p[i + 1] - vy * keep; q[i + 2] = p[i + 2] - vz * keep;
     }
   }
@@ -1342,7 +1396,7 @@
      sleeps we ask them once: whatever is still under the ground lifts him by
      that much (a centimetre or two), over a fifth of a second and not in one
      frame. (The walls have had their say all along, point by point.) */
-  const _fv = new THREE.Vector3(), _fp = { x: 0, y: 0, z: 0 };
+  const _fp = { x: 0, y: 0, z: 0 };
   /* HOW FAR UNDER ITS OWN GROUND. lowestUnder answers "what is the lowest
      vertex", and restFit compared that with the ground under the body's
      CENTRE. On a street that is the same question. On a slope it is not: a
@@ -1353,21 +1407,28 @@
      own shadows; tools/npcwar-ground-contact.mjs). This asks every vertex
      about the ground under THAT vertex and returns the deepest it is in
      (<= 0: nothing is under). Once per body, at the moment it sleeps. */
-  function deepestUnder(root, stop, skip, yRef) {
+  function deepestUnder(root, yRef, flat) {                  // flat: the height of the ground if it is one height under all of him
     let deep = -Infinity;
     root.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
-      for (let q = o; q && q !== stop; q = q.parent) { if (q.visible === false) return; if (skip && (q === skip[0] || q === skip[1])) return; }
-      const pos = o.geometry.attributes.position;
-      // a dense mesh is asked every few vertices: the ground is a height query each
+      for (let q = o; q && q !== root; q = q.parent) if (q.visible === false) return;
+      const pos = o.geometry.attributes.position, e = o.matrixWorld.elements;
+      // a dense mesh is asked every few vertices, and the ground only about one
+      // that could be the deepest: it is a height query each
       const stride = pos.count > 240 ? Math.ceil(pos.count / 240) : 1;
       for (let i = 0; i < pos.count; i += stride) {
-        _fv.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        const d = groundUnder(_fv.x, _fv.z, yRef) - _fv.y;
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), wy = e[1] * x + e[5] * y + e[9] * z + e[13];
+        const d = (flat === flat ? flat : groundUnder(e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14], yRef)) - wy;
         if (d > deep) deep = d;
       }
     });
     return deep;
+  }
+  // the ground as his last look at it found it: one height, or NaN
+  function flatUnder(s) {
+    let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < s.nc; i++) { const g = s.gy[i]; if (g < -1e8) continue; if (g < lo) lo = g; if (g > hi) hi = g; }
+    return hi - lo < 0.004 ? hi : NaN;
   }
   function moveAll(s, dx, dy, dz) {
     for (let c = 0; c < 30; c += 3) { s.x[c] += dx; s.x[c + 1] += dy; s.x[c + 2] += dz; }
@@ -1379,7 +1440,8 @@
     if (!ch || !g) return;
     writePose(s);
     g.updateMatrixWorld(true);
-    const low = deepestUnder(g, g, null, s.cy + 0.5);
+    angles(ch);
+    const low = deepestUnder(g, s.cy + 0.5, flatUnder(s));
     s.lift = Number.isFinite(low) && low > 0.004 ? Math.min(0.12, low - 0.002) : 0;
     s.liftN = s.lift ? 12 : 0; s.lift /= 12;
   }
@@ -1608,7 +1670,7 @@
     writePose(s);
     if (CBZ.rigEase) CBZ.rigEase(s.ch, g);
     turn(s.r, TRK, 0, 0, 1);
-    const yaw = Math.hypot(ox, oz) > 0.2 ? Math.atan2(ox, oz) : Math.atan2(s.fwx, s.fwz), x = s.cx, y = s.cy - s.hk, z = s.cz;
+    const yaw = Math.hypot(O[0], O[2]) > 0.2 ? Math.atan2(O[0], O[2]) : Math.atan2(s.fwx, s.fwz), x = s.cx, y = s.cy - s.hk, z = s.cz;
     releaseSlot(s);
     g.rotation.set(0, yaw, 0); g.position.set(x, y, z);
     const P = me ? CBZ.player : null;
@@ -1617,17 +1679,17 @@
     if (ph) { ph.down = 0; ph.air = false; ph.vx = ph.vy = ph.vz = 0; ph.kx = ph.kz = 0; ph.settle = 0; }
     if (CBZ.sfx) { const cm = CBZ.camera && CBZ.camera.position; if (cm && (x - cm.x) ** 2 + (z - cm.z) ** 2 < 256) CBZ.sfx("splash"); }
   }
-  function liveHandoff(s) {
-    const t = s.ped, g = t && t.group, ch = s.ch, me = s.isPlayer;
-    if (!t || !g || t.dead) { s.live = false; return; }
+  function liveHandoff(s, vx, vz) {                          // (vx, vz: a dead man, still moving, giving up his place)
+    const t = s.ped, g = t && t.group, ch = s.ch, me = s.isPlayer, passed = vx != null;
+    if (!t || !g || (t.dead && !passed)) { s.live = false; return; }
     writePose(s);
     if (CBZ.rigEase) CBZ.rigEase(ch, g);
     turn(s.r, TRK, 0, 1, 0);
-    let hx = ox, hz = oz;
+    let hx = O[0], hz = O[2];
     const hl = Math.hypot(hx, hz);
     if (hl > 0.15) { hx /= hl; hz /= hl; } else { hx = s.fwx; hz = s.fwz; }
     turn(s.r, TRK, 0, 0, 1);
-    const onBack = oy > 0, mhx = s.cx, mhy = s.cy, mhz = s.cz;    // chest up = he is on his back
+    const onBack = O[1] > 0, mhx = s.cx, mhy = s.cy, mhz = s.cz;    // chest up = he is on his back
     releaseSlot(s);
     if (g.rotation.order !== "YXZ") g.rotation.order = "YXZ";
     g.rotation.set(0, onBack ? Math.atan2(-hx, -hz) : Math.atan2(hx, hz), 0);
@@ -1640,9 +1702,9 @@
     const P = me ? CBZ.player : null;
     if (P) { P.pos.copy(g.position); P.vy = 0; }
     const ph = me ? P._phys : (CBZ.body && CBZ.body.phys ? CBZ.body.phys(t) : t._phys);
-    if (ph) { ph.down = Math.max(me ? 0.5 : 0.6, t.ko || 0); ph.air = false; ph.vx = ph.vy = ph.vz = 0; ph.kx = ph.kz = 0; ph.settle = 1; ph._downEl = 0; }
+    if (ph) { ph.down = t.dead ? 9999 : Math.max(me ? 0.5 : 0.6, t.ko || 0); ph.air = false; ph.vx = ph.vy = ph.vz = 0; ph.kx = ph.kz = 0; ph.settle = 1; ph._downEl = 0; }
     if (!CBZ.bodyFall) return;
-    _ho.dirX = hx; _ho.dirZ = hz; _ho.vx = hx * 0.01; _ho.vz = hz * 0.01;
+    _ho.dirX = hx; _ho.dirZ = hz; _ho.dead = !!t.dead; _ho.vx = passed ? vx : hx * 0.01; _ho.vz = passed ? vz : hz * 0.01;
     // and his new owner poses him NOW: this frame is drawn, and his joints are
     // still the ones that went with the root he no longer has
     try {
@@ -1657,10 +1719,10 @@
     if (!ch || !grp) return;
     const r = s.r, x = s.x;
     turn(r, TRK, 0, -s.com0, 0);
-    const mhx = x[0] + ox, mhy = x[1] + oy, mhz = x[2] + oz;       // the hips
+    const mhx = x[0] + O[0], mhy = x[1] + O[1], mhz = x[2] + O[2];       // the hips
     turn(r, TRK, 0, s.hk, 0);
     grp.quaternion.set(r[0], r[1], r[2], r[3]);     // syncs .rotation — grapple/busy read it fine
-    grp.position.set(mhx - ox, mhy - oy, mhz - oz);
+    grp.position.set(mhx - O[0], mhy - O[1], mhz - O[2]);
     s.cx = mhx; s.cy = mhy; s.cz = mhz;
     if (ch.model) { ch.model.position.set(0, 0, 0); ch.model.rotation.set(0, 0, 0); }
     if (ch.body) { ch.body.rotation.set(0, 0, 0); ch.body.position.y = 0; }
@@ -1674,11 +1736,20 @@
     poseNode(r, L.la, 4, 2); poseNode(r, L.ra, 5, 3); poseNode(r, L.ll, 8, 6); poseNode(r, L.rl, 9, 7);
     for (let n = 0; n < 2; n++) { const f = (n ? P.rl : P.ll).userData.foot; if (f) f.rotation.set(s.ft[n], 0, f.rotation.z * 0.85); }
   }
+  // the same turns as angles, for whoever has him next
+  function angles(ch) {
+    const P = ch && ch.parts, L = ch && ch.low;
+    if (!P || !L || !ch.neck) return;
+    for (const n of [ch.neck, P.la, P.ra, P.ll, P.rl, L.la, L.ra, L.ll, L.rl]) if (n) n.rotation.setFromQuaternion(n.quaternion, n.rotation.order, false);
+  }
   function poseNode(r, node, b, pb) {
     if (!node) return;
     const i = b * 4, j = pb * 4;
-    _qi.set(-r[j], -r[j + 1], -r[j + 2], r[j + 3]);
-    node.quaternion.copy(_qi).multiply(_qa.set(r[i], r[i + 1], r[i + 2], r[i + 3]));
+    // straight into the fields: setting them the usual way also works out three
+    // angles nobody reads while he is falling (angles(), below, does it once)
+    const ax = -r[j], ay = -r[j + 1], az = -r[j + 2], aw = r[j + 3], bx = r[i], by = r[i + 1], bz = r[i + 2], bw = r[i + 3], q = node.quaternion;
+    q._x = ax * bw + aw * bx + ay * bz - az * by; q._y = ay * bw + aw * by + az * bx - ax * bz;
+    q._z = az * bw + aw * bz + ax * by - ay * bx; q._w = aw * bw - ax * bx - ay * by - az * bz;
   }
 
   /* ---- THE STEP, public because the frame this advances by is not always
@@ -1694,12 +1765,13 @@
     const nSlots = slots.length;
     if (!nSlots) return;
     const t0 = PHONE ? performance.now() : 0;
-    const budget = PHONE ? 4 : Infinity;
+    const budget = PHONE ? 4 : Infinity; let late = -1;
     for (let k = 0; k < nSlots; k++) {
-      if (PHONE && k > 0 && (performance.now() - t0) >= budget) { _ragCursor = (_ragCursor + k) % nSlots; break; }
       const i = PHONE ? (_ragCursor + k) % nSlots : k;
       const s = slots[i];
       if (!s.used) continue;
+      // out of time this frame: he is owed it, and has it next frame, first
+      if (PHONE && !s.asleep && (performance.now() - t0) >= budget) { s.owed = Math.min(0.05, s.owed + dt); if (late < 0) late = i; continue; }
       if (!live && !s.anyMode) { releaseSlot(s); continue; }
       const t = s.ped;
       if (!t) { releaseSlot(s); continue; }
@@ -1717,7 +1789,7 @@
         else { s.asleep = false; s.still = 0; }
       }
       waterProbe(s);
-      if (!s.asleep) solve(s, dt);
+      if (!s.asleep) { solve(s, dt + s.owed); s.owed = 0; }
       else {
         if (s.wet) bobAsleep(s);
         if (s.liftN > 0) { s.liftN--; moveAll(s, 0, s.lift, 0); }
@@ -1727,11 +1799,27 @@
       writePose(s);
       // the death cam orbits player.pos — follow the pelvis down the stairs
       if (s.isPlayer && CBZ.player && CBZ.player.pos) CBZ.player.pos.set(s.cx, s.live ? Math.max(s.g0, s.cy - s.hk) : s.cy, s.cz);
-      if (PHONE && k === nSlots - 1) _ragCursor = (_ragCursor + nSlots) % nSlots;
     }
+    if (late >= 0) _ragCursor = late;
   };
 
+  /* EVERYBODY IS MEASURED BEFORE HE NEEDS IT, one a frame, while he is walking
+     about: his size does not change, and a blast asked for thirty people's in
+     the one frame that had no time for it. */
+  let _mi = 0, _ml = 0;
+  function measureAhead() {
+    for (let tries = 0; tries < 6; tries++) {
+      const L = _ml === 0 ? CBZ.bots : _ml === 1 ? CBZ.cityPeds : CBZ.cityCops;
+      if (!L || _mi >= L.length) { _mi = 0; _ml = (_ml + 1) % 3; continue; }
+      const a = L[_mi++], ch = a && a.char;
+      if (!ch || ch._ragDim || a.dead || !ch.parts || !ch.low || !ch.neck || !ch.parts.ll || !a.group || !a.group.parent || a.group.visible === false) continue;
+      a.group.updateMatrixWorld(true);
+      measure(ch);
+      return;
+    }
+  }
   CBZ.onUpdate(25, function (dt) {
+    measureAhead();
     if (CBZ.ragdollDriven) return;      // the page owns the clock (see above)
     CBZ.ragdollStep(dt);
   });

@@ -1631,6 +1631,7 @@
     f.style = STYLES[o.style] ? o.style : "";
     f.seed = Number.isFinite(o.seed) ? o.seed : Math.random() * 6.28;
     f.snap = false;                 // the first frame records where the fall starts from
+    f.shown = null; f.from = null;
     const L = ch._limp;
     if (L) { L.init = false; L.sleep = false; }
     // the fall owns the whole body: every strike and reaction on it ends
@@ -1644,9 +1645,24 @@
     const f = ch.fall;
     if (!f || !f.on) return false;
     if (f.phase === "getup") return true;
+    // up again before he was down: out of the pose he is drawn in, not the one he was falling to
+    if (f.phase === "fall" && ch.group && window.CBZ.rigEase) window.CBZ.rigEase(ch, ch.group);
     f.hold = false;
-    f.phase = "getup"; f.gt = 0;
+    f.land0 = MP.landed(ch);
+    f.phase = "getup"; f.gt = 0; f.from = null;
     return true;
+  };
+  /* HOW MUCH OF HIM THE FLOOR HAS, 0..1: it comes on over the last third of the
+     fall, is all of him while he lies, and lets go in the first third of a
+     second of the get-up, from as much as it had (up again half way down, it
+     never had him). One answer for the crowd (bodyfall.js tick) and for you. */
+  MP.landed = function (ch) {
+    const f = ch.fall;
+    if (!f || !f.on) return 0;
+    if (f.phase === "down") return 1;
+    if (f.phase === "getup") return (f.land0 == null ? 1 : f.land0) * Math.max(0, 1 - (f.gt || 0) / 0.35);
+    const sq = SEQ[seqName(f, fallRow(f.variant))], k = f.t / sq[sq.length - 1][1];
+    return clamp01((k - 0.62) / 0.38);
   };
   // the last beat of a get-up: he is on his feet, and that beat is a blend into
   // his own standing pose (so something has to be posing him standing)
@@ -2078,13 +2094,15 @@
         const key = keysOf(ch)[lieName(f, FR)];
         mirrorInto(key, side, OUT);
         if (!f.dead) OUT[2] += (variant === "face" ? -1 : 1) * 0.025 * Math.sin(ch.breath * 2.4);   // he is still breathing
-        if (!f.hold && f.t >= f.dur) { f.phase = "getup"; f.gt = 0; }
+        if (!f.hold && f.t >= f.dur) { f.phase = "getup"; f.gt = 0; f.from = null; f.land0 = 1; }
       } else {
         f.gt += mdt;
         const seq = SEQ[FR.up];
         // the first get-up segment starts from the lying key, not the live base
-        const lie = keysOf(ch)[lieName(f, FR)];
-        mirrorInto(lie, side, MIR);
+        // (..or from wherever he has got to, if he is up again before he was
+        // down: a man who caught himself used to be flat for one frame first)
+        if (!f.from) { f.from = f.at0 || (f.at0 = new Float32Array(CH)); if (f.shown) f.from.set(f.shown); else mirrorInto(keysOf(ch)[lieName(f, FR)], side, f.from); }
+        for (let c = 0; c < CH; c++) MIR[c] = f.from[c];
         w = seqSample(ch, seq, f.gt, side, MIR, OUT);
         // the final segment returns to the live standing base: blend by w
         if (f.gt >= seq[seq.length - 1][1]) { f.on = false; f.phase = ""; w = 0; }   // "" = standing (CORE's down() reads phase)
@@ -2101,6 +2119,7 @@
         }
       }
       if (f.on || w > 0) writePose(ch, OUT, f.on ? w : 0);
+      if (f.on && f.phase !== "getup") (f.shown || (f.shown = new Float32Array(CH))).set(OUT);     // the pose he has got to (the limp on top fades by itself)
       if (!f.on) { setModel(ch, 0, 0, 0, 0); }
       // the pose above is written outright every frame, so whatever goes on
       // top of it is too, and nothing winds up

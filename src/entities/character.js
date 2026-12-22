@@ -8567,6 +8567,9 @@
     // handed over from another pose system this third of a second (bodyfall.js rigEase)
     if (ch._ease && CBZ.rigEaseStep) CBZ.rigEaseStep(ch, ch.group, dt);
     if (ch._ffY && !(ch.fall && ch.fall.on)) CBZ.fallFloorDrop(ch);
+    // you, getting up: the floor is under you until you are on your feet (the
+    // crowd's get-up asks it in bodyfall.js tick; nobody asked it for you)
+    if (ch === CBZ.playerChar && ch.fall && ch.fall.on && ch.fall.phase === "getup" && CBZ.fallFloorFit && CBZ.meleePoses && !CBZ.meleePoses.standing(ch)) CBZ.fallFloorFit(ch, ch.group, null, dt);
     if (ch.fall?.on && !ch.fall.dead) CBZ.gait?.settlePose?.(ch);
     if (ch._mounts) slingPose(ch);     // after every pose branch: see "A SLING GIVES"
     if (ch.handCarry) handCarryFrame(ch, dt);   // after every pose writer: CBZ.handCarry

@@ -264,6 +264,7 @@
   function flyPose(a, p, dt) {
     const ch = a.char; if (!ch || !ch.parts || !ch.model) return;
     const s = a._deathSeed || 0, j = (k) => Math.sin(s * k), P = ch.parts, L = ch.low || {};
+    if (ch._ease) ch._ease.d.set(0, 0, 0);                   // (the model is placed outright below)
     p.turn = (p.turn || 0) + (p.tip || 0) * dt; p.rollA = (p.rollA || 0) + 0.9 * j(5.3) * dt;
     const m = ch.model, c = 0.95, cx = Math.cos(p.turn), sx = Math.sin(p.turn), cz = Math.cos(p.rollA), sz = Math.sin(p.rollA);
     m.rotation.set(p.turn, 0, p.rollA);
@@ -278,6 +279,7 @@
     if (L.ll) L.ll.rotation.set(0.8 + 0.5 * j(3.7), 0, 0); if (L.rl) L.rl.rotation.set(0.6 - 0.4 * j(3.7), 0, 0);
     hipLock(ch);
     if (CBZ.charAnkleSolve) CBZ.charAnkleSolve(ch, dt, true);
+    if (ch._ease && a.group) CBZ.rigEaseStep(ch, a.group, dt);
   }
   // down again: his own frame back, eased by whoever lays him down (CBZ.rigEase)
   function flyEnd(a) {
@@ -553,6 +555,7 @@
     if (p.air && !p.cheap) {
       if (CBZ.ragdollThrow && a.char && CBZ.ragdollThrow(a, p)) { p.air = false; p.vx = p.vy = p.vz = 0; return true; }
       p.cheap = true;
+      if (CBZ.rigEase && a.char && a.group) CBZ.rigEase(a.char, a.group);       // out of the pose he was hit in
       if (p.tip == null) { p.tip = 2; p.turn = p.rollA = 0; }
     }
 
