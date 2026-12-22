@@ -5,7 +5,7 @@
    table ("Fly there") or on the phone, and an army Black Hawk comes to the pad
    nearest him: the one that comes for anybody who owns one (city/assistant.js
    sendHeli, playeraircraft.js airFerry), out of Fort Brandt. He gets in as he
-   gets into any helicopter; its own crew flies it (CBZ.airPilot).
+   gets into any helicopter; its own crew flies it (CBZ.airFlyTo).
 
    WHERE IT COMES DOWN  behind our own line, 230 m and more up our own road from
                         where our men stand (city/frontline.js placeOf), off the
@@ -66,7 +66,7 @@
   function can() {
     const w = war(); if (!w || w.ended) return { ok: false, why: "We are not at war, sir." };
     if (V && V.phase !== "over") return { ok: false, why: V.phase === "stand" ? "It's on the pad, sir. They're waiting for you." : "It's on its way, sir." };
-    if (!CBZ.cityAssistant || !CBZ.cityAssistant.sendHeli || !CBZ.airPilot) return { ok: false, why: "There is nothing that can fly you, sir." };
+    if (!CBZ.cityAssistant || !CBZ.cityAssistant.sendHeli || !CBZ.airFlyTo) return { ok: false, why: "There is nothing that can fly you, sir." };
     const P = you(), L = P && CBZ.cityHelipads ? CBZ.cityHelipads() : []; if (!L.some(function (p) { return d2(p, P) < NEAR_PAD; })) return { ok: false, why: "There is no pad near you, sir." };
     return { ok: true, war: w };
   }
@@ -93,7 +93,7 @@
   function takeOff(home) {
     const to = home ? V.pad : site(V.war); if (!to) { radio("There's nowhere to put her down up there, sir."); return; }
     V.home = !!home; V.lz = to; V.phase = "air"; V.t = T;
-    V.pilot = CBZ.airPilot({ to: { x: to.x, z: to.z }, onLanded: function () { down(); }, onFail: function () { if (V) { V.phase = V.home ? "over" : "ground"; V.pilot = null; } } });
+    V.pilot = CBZ.airFlyTo({ to: { x: to.x, z: to.z }, onLanded: function () { down(); }, onFail: function () { if (V) { V.phase = V.home ? "over" : "ground"; V.pilot = null; } } });
     if (!V.pilot) { V.phase = home ? "ground" : "stand"; return; }
     const c = flying(), secs = c ? d2(c.pos, to) / 38 + 12 : 60;
     radio(home ? "Taking you home, sir." : secs < 95 ? "A minute, sir. We come in low behind our own people." : Math.round(secs / 60) + " minutes, sir. We come in low behind our own people.");
