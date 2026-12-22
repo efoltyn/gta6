@@ -31,8 +31,10 @@
   };
   const LATE = { bar: 1, club: 1, motel: 1, food: 1, casino: 1, stripclub: 1, hospital: 1, police: 1, gas: 1 };
   const WARM = 0xffd6a0, GAIN = 0.34;
+  const NEAR = CBZ.isMobileDevice ? 90 : 170;      // m: past that a nine-metre wash is a smear under a lit window
+  const one = [];
 
-  let world = null, set = null, wait = 0, last = -1, count = 0, fronts = [];     // fronts: the lit glass itself (city/wetmirror.js)
+  let cullT = 0, world = null, set = null, wait = 0, last = -1, count = 0, fronts = [];     // fronts: the lit glass itself (city/wetmirror.js)
   function build(A) {
     const HW = CBZ.streetHW, NV = CBZ.cityNav, items = [], lit = [];
     fronts = [];
@@ -56,7 +58,7 @@
       fronts.push({ x: d.x, y: y + 1.55, z: d.z, c: TINT[kind] || WARM });
     }
     count = items.length;
-    if (count) { set = HW.lightPools(items); if (set) { set.name = "shop-glow"; set.addTo(A.root); } }
+    if (count) { set = HW.lightPools(items); if (set) { set.name = "shop-glow"; set.maxDist = NEAR; one[0] = set; set.addTo(A.root); } }
     if (CBZ.nightSight) CBZ.nightSight.shopfronts(lit);
   }
   const late = [];                    // the pool sets of the towns that came later
@@ -92,15 +94,16 @@
       return;
     }
     if ((lateT -= dt || 0) <= 0) { lateT = 2; try { lateLamps(A); } catch (e) { console.error("[shopglow] town lamps", e); } }
+    let again = (cullT -= dt || 0) <= 0;
     if (late.length && Math.abs(n - lateOn) >= 0.02) {
-      lateOn = n;
+      lateOn = n; again = true;
       for (let i = 0; i < late.length; i++) CBZ.streetHW.setPoolIntensity(late[i], n * 0.9);
-      CBZ.streetHW.cullSets(late, CBZ.camera && CBZ.camera.position);
     }
-    if (!set || Math.abs(n - last) < 0.02) return;
-    last = n;
-    CBZ.streetHW.setPoolIntensity(set, Math.max(0, n - 0.1) / 0.9);
-    CBZ.streetHW.cullSets([set], CBZ.camera && CBZ.camera.position);
+    if (set && Math.abs(n - last) >= 0.02) { last = n; again = true; CBZ.streetHW.setPoolIntensity(set, Math.max(0, n - 0.1) / 0.9); }
+    // which cells are near enough to draw, as you move. (It was asked only when
+    // the hour changed: every lit front of the town within sight stayed a draw
+    // all night, and one you walked up to since dusk could be missing.)
+    if (again && n > 0) { cullT = 0.5; const cam = CBZ.camera && CBZ.camera.position; if (late.length) CBZ.streetHW.cullSets(late, cam); if (set) CBZ.streetHW.cullSets(one, cam); }
   });
   CBZ.shopGlow = { count: function () { return count; }, fronts: function () { return fronts; }, late: function () { return { towns: late.length, lamps: late.reduce(function (n, p) { return n + p.count; }, 0) }; } };
 })();
