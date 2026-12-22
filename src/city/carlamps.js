@@ -260,7 +260,8 @@
       if (c && !!c.lightsOff !== !!c._lensOff) lenses(c, !!c.lightsOff);
       if (!lit(c)) { if (c) c._lampsOn = false; continue; }
       const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-      if (dx * dx + dz * dz > LAMP_GATE2) { c._lampsOn = false; continue; }
+      if (dx * dx + dz * dz > (c.army ? 48400 : LAMP_GATE2)) { c._lampsOn = false; continue; }      // (a column is seen coming: from 220 m)
+      const HL = c.army ? 42 : HEAD_LEN;
       const gone = c._parts ? c._parts.lamps : 0, front = (gone & 1 ? 0 : 1) + (gone & 2 ? 0 : 1), rear = (gone & 4 ? 0 : 1) + (gone & 8 ? 0 : 1);
       c._lampSide = front === 1 ? (gone & 1 ? -1 : 1) : 0; const tailSide = rear === 1 ? (gone & 4 ? -1 : 1) : 0;
       c._lampsOn = k > 0.3 && front > 0;             // census flag: "lit" means visibly lit, not a 2% dusk fade
@@ -285,16 +286,18 @@
         const gc = +f(c.pos.x, c.pos.z);
         if (Number.isFinite(gc) && Math.abs(gc - carY) <= DECK) {
           if (!ys) ys = c._lampY = new Float32Array(HV + TV);
-          drapeHeights(f, gc, hx, hz, h, HW, HEAD_LEN, HNW, HNL, gH, ys, 0);
+          drapeHeights(f, gc, hx, hz, h, HW, HL, HNW, HNL, gH, ys, 0);
           drapeHeights(f, gc, tx, tz, h + Math.PI, TW, TL, TNW, TNL, gT, ys, HV);
           c._lampFlat = false;
         } else c._lampFlat = true;                   // on a deck / ferry / off the drawn ground
         c._lampX = c.pos.x; c._lampZ = c.pos.z; c._lampH = h; c._lampBrake = brake; c._lampGone = gone;
       }
       const drape = f && ys && !c._lampFlat ? ys : null;
-      writeSlot(head, n, hx, hz, h, HW, HEAD_LEN, drape, 0, carY + EPS + 0.03);
-      writeSlot(tail, n, tx, tz, h + Math.PI, TW, TL, drape, HV, carY + EPS + 0.03);
-      n++;
+      for (let twice = c.army ? 2 : 1; twice > 0 && n < CAP; twice--) {           // (an army truck lights the road like two cars)
+        writeSlot(head, n, hx, hz, h, HW, HL, drape, 0, carY + EPS + 0.03);
+        writeSlot(tail, n, tx, tz, h + Math.PI, TW, TL, drape, HV, carY + EPS + 0.03);
+        n++;
+      }
     }
     head.geometry.setDrawRange(0, n * head.userData.ips);
     tail.geometry.setDrawRange(0, n * tail.userData.ips);

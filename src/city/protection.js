@@ -1758,10 +1758,13 @@
     }
     return best;
   }
-  function gateSay(G, text, force) {
-    if (!force && clock - MS.gateLineT < 2.4) return;
-    MS.gateLineT = clock;
-    say(gateOfficer(G.arch.x, G.arch.z), text, "#ffe0a8");
+  // `to`: whom he means. The officer nearest to HIM shouts it, and a shout carries (a voice in this city is heard
+  // at 14 m: what was called after a man twenty metres in, nobody ever heard). Returns whether he can have heard it.
+  function gateSay(G, text, force, to) {
+    if (!force && clock - MS.gateLineT < 2.4) return false;
+    MS.gateLineT = clock; const at = to && to.pos ? to.pos : G.arch, q = gateOfficer(at.x, at.z), S = CBZ.speech;
+    if (to && q && S && S.say) { let r = false; try { r = S.say(q, text, { secs: 2.6, ear: 70, force: true, important: true }); } catch (e) {} return r !== false; }
+    say(q, text, "#ffe0a8"); return !!q;
   }
   function exemptAtGate(p, playerIsPres) {
     if (isPlayerBody(p)) return playerIsPres;
@@ -1862,9 +1865,11 @@
   }
   const ORDER_T = 4;                       // s to do as you are told
   function letGo(w, G) {
-    MS.gateHostile = null; MS.challenge = null; G.setLamp("idle"); if (PRES.threat === w) standDown("president");
+    // (still inside: nobody fires any more, and he is under the order again, not free to stroll on)
+    const inside = w && w.pos && !w.dead && w.pos.z < G.lineZ + 2.5;
+    MS.gateHostile = null; MS.gateStillT = 0; MS.challenge = inside ? { who: w, t: 3, armed: false, warned: 2, hostile: false, order: true, heard: true, orderT: 0, v: 0 } : null; G.setLamp(inside ? "alarm" : "idle"); if (PRES.threat === w) standDown("president");
     for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && q.rage === w) disengage(q); if (q && q.mem === w) q.mem = null; if (q && q._post && q._post.seen === w) q._post.seen = null; }
-    gateSay(G, "Hold your fire! Hold your fire!", true);
+    gateSay(G, inside ? "Hold your fire! You, do not move!" : "Hold your fire! Hold your fire!", true, w);
   }
   function tickGate(dtScan, playerIsPres) {
     const G = MS.sec.gate;
@@ -1922,28 +1927,34 @@
         const wild = (ch.armed && ch.t > 1.2 && drawn(w)) || aims;
         if (told && !wild && depth > 6.5 && !ch.order) {
           if (ch.t > 1.2) {
-            ch.order = true; ch.orderT = 0; ch.warned = 2; gateSay(G, "Stop! On the ground! Hands out!", true); G.setLamp("alarm");
+            // (the four seconds begin when he can have heard it: when it was said to him, and said to the end)
+            ch.order = true; ch.orderT = -1.2; ch.warned = 2; ch.sayT = 0; ch.heard = gateSay(G, "Stop! On the ground! Hands out!", true, w); G.setLamp("alarm");
             if (CBZ.cityAddStars && !((CBZ.game && CBZ.game.wanted) | 0)) { try { CBZ.cityAddStars(1); } catch (e) {} }
           }
+        } else if (told && !wild && ch.order && !ch.heard) {
+          if ((ch.sayT += dtScan) > 0.8) { ch.sayT = 0; ch.tries = (ch.tries || 0) + 1; ch.heard = gateSay(G, "Stop! On the ground! Hands out!", true, w) || ch.tries > 4; }
         } else if (told && !wild && ch.order && ((ch.orderT += dtScan) < ORDER_T || obeys(ch, w))) {
           // he does as he is told: guns on him, nobody fires
-          if (ch.orderT > ORDER_T && ch.orderT - (ch.saidT || 0) > 9) { ch.saidT = ch.orderT; gateSay(G, ch.out && ch.v > 0.5 ? "Keep walking. Straight out." : "Up. Slowly. Back out through the gate.", true); }
+          if (ch.orderT > ORDER_T && ch.orderT - (ch.saidT || 0) > 9) { ch.saidT = ch.orderT; gateSay(G, ch.out && ch.v > 0.5 ? "Keep walking. Straight out." : "Up. Slowly. Back out through the gate.", true, w); }
         } else if (wild || depth > 6.5) {
           ch.hostile = true;
-          gateSay(G, ch.armed ? "Gun! Drop it! Drop it!" : told ? "He is not stopping! Take him!" : "Stop! On the ground!", true);
-          MS.gateHostile = w; MS.gateHostileT = 0;
+          gateSay(G, ch.armed ? "Gun! Drop it! Drop it!" : told ? "He is not stopping! Take him!" : "Stop! On the ground!", true, told ? w : null);
+          MS.gateHostile = w; MS.gateHostileT = 0; MS.gateStillT = 0;
           G.setLamp("alarm");
           raise(PRES, 1, "gate breach", w.pos.x, w.pos.z, w, true);
-          if (isPlayerBody(w) && CBZ.cityAddStars) { try { CBZ.cityAddStars(2); } catch (e) {} }
-        } else if (depth > 2.5 && ch.warned < 1) { ch.warned = 1; gateSay(G, "Stop right there. Do not take another step.", true); }
-        else if (ch.t > 7 && ch.warned < 2) { ch.warned = 2; gateSay(G, "Turn around and walk back out. Now.", true); }
+          // (nothing in his hands: two stars in all. At three the posts fire at him by themselves, also on his way out)
+          if (isPlayerBody(w) && CBZ.cityAddStars) { try { CBZ.cityAddStars(told && !wild ? 1 : 2); } catch (e) {} }
+        } else if (depth > 2.5 && ch.warned < 1) { ch.warned = 1; gateSay(G, "Stop right there. Do not take another step.", true, w); }
+        else if (ch.t > 7 && ch.warned < 2) { ch.warned = 2; gateSay(G, "Turn around and walk back out. Now.", true, w); }
       } else if (ch.hostile && ch.t > 45) { MS.challenge = null; G.setLamp("idle"); }
     }
     if (MS.gateHostile) {
       MS.gateHostileT += dtScan;
       const h = MS.gateHostile;
-      // he has given up after all, or he is out again with nothing in his hands: it is over for the guns
-      if (isPlayerBody(h) && !h.dead && MS.gateHostileT > 1 && !drawn(h) && ((CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || h.pos.z > G.lineZ + 2.5)) letGo(h, G);
+      // he has given up after all, or stands there with nothing in his hands, or is out again: it is over for the guns.
+      // (r34: he stopped a moment too late, stood still for eight seconds, and was shot dead standing)
+      const hw = MS.gatePace && MS.gatePace.who === h ? MS.gatePace : (MS.gatePace = { who: h }); if (h.pos) pace(hw, h); MS.gateStillT = !drawn(h) && hw.v < 0.6 ? (MS.gateStillT || 0) + dtScan : 0;
+      if (isPlayerBody(h) && !h.dead && MS.gateHostileT > 1 && !drawn(h) && (MS.gateStillT > 0.8 || (CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || h.pos.z > G.lineZ + 2.5)) letGo(h, G);
       else if (h.dead || MS.gateHostileT > 60 || hyp(h.pos.x, h.pos.z, G.x, G.z) > 140) { MS.gateHostile = null; }
     }
     if (MS.lampT > 0) { MS.lampT -= dtScan; if (MS.lampT <= 0 && !MS.challenge) G.setLamp("idle"); }

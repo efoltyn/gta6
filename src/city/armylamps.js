@@ -32,23 +32,24 @@
   const CBZ = window.CBZ, THREE = window.THREE; if (!CBZ || CBZ.armyLamps) return;
   const g = CBZ.game, phone = CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice, MOST = phone ? 3 : 6, FAR = 420, REACH = 34, SPOT = 95;      // m
   const HULLS = CBZ.nightHulls = [], byU = new Map(), SL = { on: false, u: null, x: 0, z: 0, t: 0, B: { x: 0, z: 0, a: 0, r: 6, on: false, set: false } };
-  let lens = null, cone = null, pool = null, glare = null, pickT = 0, on = false;
+  let lens = null, shafts = null, cone = null, pool = null, glare = null, pickT = 0, on = false;
   function realm() { const A = CBZ.army; return A && A.ready && A.realm ? A.realm : null; }
 
   function glareTex() {
     const S = 64, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d"), q = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-    q.addColorStop(0, "rgba(255,255,255,1)"); q.addColorStop(0.12, "rgba(255,247,226,0.85)"); q.addColorStop(0.34, "rgba(255,236,196,0.18)"); q.addColorStop(1, "rgba(255,230,180,0)");
+    q.addColorStop(0, "rgba(255,255,255,1)"); q.addColorStop(0.10, "rgba(255,252,240,0.96)"); q.addColorStop(0.20, "rgba(255,243,212,0.46)"); q.addColorStop(0.46, "rgba(255,234,190,0.13)"); q.addColorStop(1, "rgba(255,230,180,0)");
     x.fillStyle = q; x.fillRect(0, 0, S, S); const t = new THREE.CanvasTexture(c); if (CBZ.texKeep) CBZ.texKeep(t); return t;
   }
   function build() {
     if (lens) return true; if (!THREE || !THREE.Sprite || !CBZ.scene || typeof document === "undefined" || !CBZ.softBeamMaterial || !CBZ.unitBeamGeometry || !CBZ.softPoolMaterial) return false;
-    glare = glareTex(); lens = [];
+    glare = glareTex(); lens = []; shafts = [];
     const add = function (m, o) { m.visible = false; m.frustumCulled = false; m.renderOrder = o; m.userData.mover = true; m.raycast = function () {}; CBZ.scene.add(m); return m; };
     for (let i = 0; i < MOST * 2 + 1; i++) lens.push(add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glare, color: 0xfff3dc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })), 4));
+    for (let i = 0; i < MOST; i++) shafts.push(add(new THREE.Mesh(CBZ.unitBeamGeometry(0.22), CBZ.softBeamMaterial(0xfff0cf, 0)), 3));      // the light in the air before a truck
     cone = add(new THREE.Mesh(CBZ.unitBeamGeometry(0.012), CBZ.softBeamMaterial(0xeef4ff, 0)), 3); pool = add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), CBZ.softPoolMaterial(0xeef4ff, 0)), 2);
     return true;
   }
-  function dark() { if (lens) for (let i = 0; i < lens.length; i++) lens[i].visible = false; if (cone) cone.visible = pool.visible = false; HULLS.length = 0; byU.forEach(function (c) { c.beam.on = false; }); if (SL.beam) SL.beam.on = false; SL.on = false; SL.u = null; on = false; }
+  function dark() { if (lens) for (let i = 0; i < lens.length; i++) lens[i].visible = false; if (shafts) for (let i = 0; i < shafts.length; i++) shafts[i].visible = false; if (cone) cone.visible = pool.visible = false; HULLS.length = 0; byU.forEach(function (c) { c.beam.on = false; }); if (SL.beam) SL.beam.on = false; SL.on = false; SL.u = null; on = false; }
 
   // the hulls with their lamps on, nearest the lens first (twice a second)
   function pick(R, cam) {
@@ -62,9 +63,10 @@
     byU.forEach(function (c, u) { if (!keep.has(u)) { c.beam.on = false; if (u.dead || !u.force || u.force.gone) byU.delete(u); } });
   }
   function star(S, x, y, z, fx, fy, fz, cam, big) {
-    // a point from any side; looked into, a glare that is still a light four hundred metres off
-    const cx = cam.x - x, cy = cam.y - y, cz = cam.z - z, d = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1, into = Math.max(0, (fx * cx + fy * cy + fz * cz) / d), g6 = Math.pow(into, 6), s = big * (0.34 + g6 * (0.7 + d * 0.022));
-    S.position.set(x, y, z); S.scale.set(s, s, 1); S.material.opacity = into > 0 ? 0.22 + 0.78 * g6 : 0.05; S.visible = true;
+    // a point from any side; looked into, a glow that is a pair of headlights a hundred and fifty metres off and not
+    // two pin pricks (r34: at 63 m three pixels each)
+    const cx = cam.x - x, cy = cam.y - y, cz = cam.z - z, d = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1, into = Math.max(0, (fx * cx + fy * cy + fz * cz) / d), g6 = Math.pow(into, 4), s = big * (0.5 + g6 * (2.4 + d * 0.055));
+    S.position.set(x, y, z); S.scale.set(s, s, 1); S.material.opacity = into > 0 ? 0.25 + 0.75 * into * into : 0.05; S.visible = true;
   }
 
   // THE SEARCHLIGHT: the nearest truck of a column that hunts you, once it stands
@@ -74,18 +76,19 @@
     return b;
   }
   const HIT = { hit: false, wall: false, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0 }; let _o = null, _d = null, _q = null, _up = null;
+  function vec() { if (!_o) { _o = new THREE.Vector3(); _d = new THREE.Vector3(); _q = new THREE.Quaternion(); _up = new THREE.Vector3(0, 1, 0); } }
   function search(u, cam, dt) {
     const B = SL.B, E = CBZ.armyEyes; if (SL.u !== u) { SL.u = u; B.set = false; SL.t = 0; } SL.t += dt;
     if (!SL.beam) { SL.beam = { on: false, ox: 0, oy: 0, oz: 0, x: 0, y: 0, z: 0, wall: false, reach: SPOT, cos: Math.cos(0.085) }; if (CBZ.nightSight && CBZ.nightSight.beam) CBZ.nightSight.beam(SL.beam); }
     E.beam({ x: u.pos.x, z: u.pos.z }, dt, B); SL.x = B.x; SL.z = B.z;
-    if (!_o) { _o = new THREE.Vector3(); _d = new THREE.Vector3(); _q = new THREE.Quaternion(); _up = new THREE.Vector3(0, 1, 0); }
+    vec();
     const TB = CBZ.torchBeam, gy = CBZ.floorAt ? CBZ.floorAt(B.x, B.z) : 0; _o.set(u.pos.x, u.pos.y + (u.def && u.def.stats && u.def.stats.height || 2.5) + 0.25, u.pos.z);
     _d.set(B.x - _o.x, gy + 0.9 - _o.y, B.z - _o.z); const far = _d.length() || 1; _d.multiplyScalar(1 / far); _o.addScaledVector(_d, 0.5);
     let len = Math.min(far + 6, SPOT); if (TB) { TB.cast(_o.x, _o.y, _o.z, _d.x, _d.y, _d.z, SPOT, gy, HIT); if (HIT.hit) len = HIT.t; }
     const b = SL.beam; b.on = true; b.wall = !!(TB && HIT.hit && HIT.wall); b.ox = _o.x; b.oy = _o.y; b.oz = _o.z; b.x = _o.x + _d.x * len; b.y = _o.y + _d.y * len; b.z = _o.z + _d.z * len; SL.on = true;
     if (!cone) return; const warm = Math.min(1, SL.t / 0.5);
-    if (TB && HIT.hit) { TB.lay(pool, HIT, _d.x, _d.y, _d.z, Math.max(1.6, len * 0.085)); pool.material.opacity = 0.62 * warm / (1 + len * len / 3600); pool.visible = true; } else pool.visible = false;
-    const r = len * 0.075; cone.position.copy(_o); cone.quaternion.copy(_q.setFromUnitVectors(_up, _d)); cone.scale.set(r, len, r); cone.material.opacity = Math.min(0.5, 0.2 * warm * (1 + 1.6 * (TB && TB.airThick ? TB.airThick() : 0))); cone.visible = true;
+    if (TB && HIT.hit) { TB.lay(pool, HIT, _d.x, _d.y, _d.z, Math.max(1.6, len * 0.085)); pool.material.opacity = 0.95 * warm / (1 + len * len / 6400); pool.visible = true; } else pool.visible = false;
+    const r = len * 0.075; cone.position.copy(_o); cone.quaternion.copy(_q.setFromUnitVectors(_up, _d)); cone.scale.set(r, len, r); cone.material.opacity = Math.min(0.85, 0.52 * warm * (1 + 1.6 * (TB && TB.airThick ? TB.airThick() : 0))); cone.visible = true;
     star(lens[lens.length - 1], _o.x, _o.y, _o.z, _d.x, _d.y, _d.z, cam, 1.5);
   }
 
@@ -98,9 +101,10 @@
       const c = HULLS[i], u = c.u; if (u.dead || !u.group || !u.group.visible) { c.beam.on = false; c.lightsOff = true; continue; } c.lightsOff = false;
       const h = c.heading = u.h || 0, fx = Math.sin(h), fz = Math.cos(h), l = (u.vlen || 2.6) * 0.97, w = (u.vwid || 1.2) * 0.72, y = u.pos.y + 1.02, b = c.beam;
       b.on = true; b.ox = u.pos.x + fx * l; b.oy = y; b.oz = u.pos.z + fz * l; b.x = b.ox + fx * REACH; b.y = y - 0.8; b.z = b.oz + fz * REACH;
+      if (draw && i < shafts.length) { const Q = shafts[i], len = 30; vec(); _d.set(fx, -0.045, fz).normalize(); Q.position.set(b.ox, y, b.oz); Q.quaternion.copy(_q.setFromUnitVectors(_up, _d)); Q.scale.set(5.2, len, 5.2); Q.material.opacity = Math.min(0.5, 0.2 * (1 + 1.6 * (CBZ.torchBeam && CBZ.torchBeam.airThick ? CBZ.torchBeam.airThick() : 0))); Q.visible = true; }
       if (draw) for (let k = -1; k <= 1; k += 2) star(lens[n++], b.ox + fz * w * k, y, b.oz - fx * w * k, fx, -0.03, fz, cam, 1);
     }
-    if (draw) for (let i = n; i < lens.length; i++) lens[i].visible = false;
+    if (draw) { for (let i = n; i < lens.length; i++) lens[i].visible = false; for (let i = 0; i < shafts.length; i++) if (i >= HULLS.length || !HULLS[i].beam.on) shafts[i].visible = false; }
     const u = operator(cam); if (u) search(u, cam, dt || 0); else { SL.on = false; SL.u = null; SL.B.set = false; if (SL.beam) SL.beam.on = false; if (cone) cone.visible = pool.visible = false; }
   });
   CBZ.armyLamps = { state: function () { return { hulls: HULLS.filter(function (c) { return c.beam.on; }).length, search: SL.on ? { x: SL.x, z: SL.z, from: SL.u && SL.u.def && SL.u.def.id } : null, onYou: !!(SL.on && CBZ.player && CBZ.player.pos && Math.hypot(SL.x - CBZ.player.pos.x, SL.z - CBZ.player.pos.z) < 4) }; }, _dark: dark };
