@@ -216,6 +216,7 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
 
+  CBZ.cityLodgingRate = rate;                              // (what she asks at this hour: city/innhour.js, by the thumb)
   CBZ.cityLodgingRent = function (v, lot) { rent(v, lot); const L = live(); return !!(L && L.lot === lot); };       // (the landlady's own row: tools/inn-page.js)
   CBZ.cityMotelRent = function (lot, grade) { const v = lot && lot.building && lot.building.vendor; if (v) rentMotel(v, lot, grade); const L = live(); return !!(L && L.motel && L.lot === lot); };
 

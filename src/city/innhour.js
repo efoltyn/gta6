@@ -82,6 +82,20 @@
     I.registerZone({ id: "zone-inn-door", kind: "inndoor", prio: 9, driving: false, find: door, options: [{ id: "inn-knock", slot: "e", campaignSafe: true, label: "Knock", canShow: function () { return !K || K.over; }, onSelect: function () { knock(); } }] });
     if (I.describe) I.describe("inndoor", function (t) { return { label: (t.lot.building && t.lot.building.name) || "The door", note: K && !K.over ? "" : "Shut since eleven" }; });
   }
+  /* BY THE THUMB, the two things one comes here for. On a phone neither stood there: the
+     room was a tap on her and a wheel, the knock a tap on a door in the dark, and the bar
+     offered whoever happened to lie on the step (page r45/night: "Loot, Strip"). */
+  function hatch() {
+    const P = CBZ.player, v = here && !P.driving && !P.dead && here.lot.building.vendor; if (!v || v.dead || v.ko > 0 || v.rage || v.surrender || guest(here.lot) || !v.pos || !inside(here.lot)) return null;
+    const dx = v.pos.x - P.pos.x, dz = v.pos.z - P.pos.z, d = Math.hypot(dx, dz), y = CBZ.cam ? CBZ.cam.yaw : 0; if (d > 2.7 || Math.abs((v.pos.y || 0) - (P.pos.y || 0)) > 1.5) return null;
+    return (-Math.sin(y) * dx - Math.cos(y) * dz) / (d || 1) > 0.45 ? v : null;
+  }
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () {
+    if (g.mode !== "city" || !here || !CBZ.player) return null;
+    if (door()) return { name: here.lot.building.name || "", set: !K || K.over ? [{ id: "inn-knock", label: "Knock", fn: function () { knock(); } }] : [] };
+    const v = CBZ.cityLodgingRent && CBZ.cityLodgingRate ? hatch() : null; if (!v) return null; const lot = here.lot;
+    return { name: v.name || "", set: [{ id: "inn-room", label: "A room for the night $" + CBZ.cityLodgingRate(), fn: function () { CBZ.cityLodgingRent(v, lot); } }] };
+  });
   CBZ.onUpdate(38.7, step);
   CBZ.cityInn = { shut: shut, late: late, knock: knock, at: function () { return here; }, step: step, rate: function (base) { return late() ? base + LATE : base; }, _K: function () { return K; } };
 })();
