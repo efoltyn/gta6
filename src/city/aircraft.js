@@ -878,17 +878,20 @@
   const PILOT_REACH = 170;
   function militaryPilot(rec) {
     const troops = CBZ.militaryPersonnel ? CBZ.militaryPersonnel() : (CBZ.cityMilitaryPersonnel || []);
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, off = null, od = Infinity;
     for (let i = 0; i < troops.length; i++) {
       const p = troops[i];
       if (!p || p.dead || p._milPilot || p._airPilot || (CBZ.body && CBZ.body.busy && CBZ.body.busy(p))) continue;
       if (p.inCar || p._npcAttached || p.surrender || (p.ko || 0) > 0) continue;
       if (CBZ.boardingHolds && CBZ.boardingHolds(p)) continue;
       const d = Math.hypot(p.pos.x - rec.pos.x, p.pos.z - rec.pos.z);
-      if (boardOn() && d > PILOT_REACH) continue;
+      if (boardOn() && d > PILOT_REACH) { if (d < od) { od = d; off = p; } continue; }
       if (d < bd) { bd = d; best = p; }
     }
-    return best;
+    // (nobody stands near it: he comes from further off, and where nobody watches the
+    // apron nobody sees how long he took. One jet went up and the base had no second
+    // pilot, with forty men on it.)
+    return best || (off && !playerNear(rec, BOARD_VIEW) ? off : null);
   }
   // ============================================================
   //  CREW — a gunship is flown by PEOPLE, and the people are real game NPCs.
