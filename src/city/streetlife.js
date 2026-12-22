@@ -744,9 +744,14 @@
       const rx = -s.etz[q.e], rz = s.etx[q.e], p = project(s, q.e, d.x, d.z), kd = Math.abs(p.v);
       if (Math.abs(rx * d.nx + rz * d.nz) < 0.6 || kd > 24) continue;
       addSpot(s, { type: "door", e: q.e, u: clamp(p.u, 0.5, s.elen[q.e] - 0.5), x: d.x + d.nx * 0.35, z: d.z + d.nz * 0.35,
-        ex: d.nx, ez: d.nz, tx: -d.nz, tz: d.nx, kd: kd, shop: d.home ? null : d.kind, office: false, home: d.home, cap: 1, name: d.name, hours: d.hours || null });
+        ex: d.nx, ez: d.nz, tx: -d.nz, tz: d.nx, kd: kd, shop: d.home ? null : d.kind, office: false, home: d.home, cap: 1, name: d.name, hours: d.hours || null, busy: d.busy || null });
     }
-    benchSpots(s);
+    // places of its own: people stand about there while it has something on (`busy`), by a gate if there is one
+    // (its benches are not the crowd's: the same people sit on them every day, src/frontier/street.js)
+    for (const p of W.places || []) {
+      const q = nearestSide(s, p.gate ? p.gate[0] : p.x, p.gate ? p.gate[1] : p.z, 26);
+      if (q) addSpot(s, { type: p.type || "place", e: q.e, u: clamp(q.u, 0.5, s.elen[q.e] - 0.5), x: p.x, z: p.z, y: groundY(p.x, p.z), gate: p.gate || null, inn: p.inn || null, cap: p.cap || 1, name: p.name, busy: p.busy || null });
+    }
     townProps(s);
     return s;
   }
@@ -771,6 +776,9 @@
       const g = site.rings[site.ering[e]];
       site.edens[e] = clamp(g.base * (0.3 + 0.7 * g.I) * hourFactor(g.mix, h) * mul, 0, 0.8);
     }
+    // what is on now, and where (a town's doors and places: a queue, a break, school out)
+    site.pull = site.on = null;
+    for (const s of site.spots) if (s.busy) { const w = s.busy(h) || null; if (s.now && !w) s.last = s.now; s.now = w; if (w) (site.on || (site.on = [])).push(s); if (s.now && s.now.pull) (site.pull || (site.pull = [])).push(s); }
     // the people waiting add to the pavement they wait on
     for (const s of site.spots) if (s.type === "bus") site.edens[s.e] += 0.04 * curve(CURVE.s, h);
     site.densH = h;
@@ -1007,7 +1015,10 @@
     // a massacre thins the street for good: the finite headcount (peds.js)
     let alive = 1;
     if (CBZ.cityPopulation) { try { const P = CBZ.cityPopulation(); if (P && P.total > 0) alive = clamp(P.alive / P.total, 0.15, 1); } catch (e) {} }
-    target = Math.round(Math.min(BUD.rows, tot) * alive);
+    // (and whoever stands where something is on, over and above the street's own)
+    let on = 0;
+    for (const site of SITES) if (site && site.on) for (const s of site.on) if (Math.hypot(s.x - px, s.z - pz) < R) on += s.now.n;
+    target = Math.round(Math.min(BUD.rows, tot + on) * alive);
   }
   const _seen = new Set();
   function sampleEdge() {
@@ -1150,15 +1161,28 @@
       for (let k = 0; k < l.length; k++) {
         const s = site.spots[l[k]];
         if (s.occ >= s.cap) continue;
+        if (s.now || (s.busy && s.type !== "door")) continue;                                      // (what is on is filled for certain: fillOn)
         const d = Math.hypot(s.x - x0, s.z - z0) + rnd() * 25;
         if (d < bd) { bd = d; best = s; }
       }
     }
-    if (!best) return 0;
+    return best ? standAt(si, best, initial) : 0;
+  }
+  // what is on now within reach (a break in a school yard, a queue at a bank) has its people, chance or no chance
+  function fillOn(initial, px, pz) {
+    let n = 0;
+    for (let si = 0; si < SITES.length; si++) {
+      const L = SITES[si] && SITES[si].on; if (!L) continue;
+      for (const s of L) if (s.occ < 1 && Math.hypot(s.x - px, s.z - pz) < R) n += standAt(si, s, initial);
+    }
+    return n;
+  }
+  function standAt(si, best, initial) {
+    const site = SITES[si];
     if (!initial && !hidden(best.x, best.z)) return 0;
-    const ring = site.rings[site.ering[best.e]], h = HOUR;
-    const kind = spotKind(best, h, ring.mix);
-    if (kind < 0) return 0;
+    const ring = site.rings[site.ering[best.e]], h = HOUR, on = best.now;
+    const kind = on ? KIND[on.kind] : best.hours && !inH(h, best.hours[0], best.hours[1]) ? -1 : spotKind(best, h, ring.mix);
+    if (!(kind >= 0)) return 0;
     let n = 1;
     if (kind === KIND.CHAT) n = 3 + ((rnd() * 3) | 0);
     else if (kind === KIND.QUEUE) n = 3 + ((rnd() * 4) | 0);
@@ -1167,16 +1191,18 @@
     else if (kind === KIND.BENCH) n = rnd() < 0.45 && pairSeat(site, best) ? 2 : 1;
     else if (kind === KIND.BROWSE) n = rnd() < 0.35 ? 2 : 1;
     if (kind === KIND.CHAT && best.type === "front" && best.room < 1.25) n = Math.min(n, 3);
+    if (on) n = Math.max(1, Math.min(GM, on.n - ((rnd() * 2) | 0)));
     const g = allocGroup(); if (g < 0) return 0;
     gKind[g] = kind; gSite[g] = si; gSpot[g] = best.id; best.occ++;
     gE[g] = best.e; gDir[g] = 1; gS[g] = best.u; gSpd[g] = 1.1 + rnd() * 0.25; gCur[g] = gSpd[g];
     const y = edgeY(site, best.e, best.u);
     const fem0 = rnd() < 0.5;
     for (let i = 0; i < n; i++) {
-      const fem = kind === KIND.BENCH && n === 2 ? (i ? !fem0 : fem0) : rnd() < 0.5;
-      makeRow(g, best.x, y, best.z, 0, dress(kind === KIND.SMOKE && best.office ? KIND.WORK : kind, fem, false, ring.mix, h), false);
+      const fem = kind === KIND.BENCH && n === 2 ? (i ? !fem0 : fem0) : rnd() < 0.5, kid = !!(on && on.kids && i >= n - (on.kids === on.n ? n : Math.min(on.kids, n - 1)));
+      makeRow(g, best.x, y, best.z, 0, dress(kind === KIND.SMOKE && best.office ? KIND.WORK : kind, fem, kid, ring.mix, h), kid);
     }
     if (!gN[g]) { freeGroup(g); return 0; }
+    if (on && on.kids) gKind0[g] = KIND.FAMILY;
     enterEdge(g, best.e);
     startStand(g, true);
     if (!initial) deferGroupReveal(g);
@@ -1197,7 +1223,7 @@
       const l = site.sgrid.get(gkey(i, j)); if (!l) continue;
       for (let k = 0; k < l.length; k++) {
         const s = site.spots[l[k]];
-        if (s.type !== "door" || s.occ >= s.cap || (s.lot && s.lot.demolished)) continue;
+        if (s.type !== "door" || s.occ >= s.cap || (s.lot && s.lot.demolished) || (s.hours && !inH(HOUR, s.hours[0], s.hours[1]))) continue;
         const d = Math.hypot(s.x - P.x, s.z - P.z);
         if (d < 14 || d > 70) continue;
         const sc = rnd() * 60 + (site.edens[s.e] > 0 ? 0 : 40);
@@ -1256,6 +1282,14 @@
       const old = site.spots[gSpot[g]]; if (old) old.occ = Math.max(0, old.occ - 1);
       gSpot[g] = -1;
     }
+    // an errand: what is on in this town at this hour, if it is not across town
+    if (site.pull && gMode[g] !== MODE.DOOR_OUT && rnd() < 0.34) {
+      const s = site.pull[(rnd() * site.pull.length) | 0];
+      if (s.occ < s.cap + 2 && Math.hypot(s.x - gX[g], s.z - gZ[g]) < 240) {
+        gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0;
+        return;
+      }
+    }
     // somewhere busy: an active pavement drawn by its people (so the crowd
     // concentrates where the field says it should)
     for (let t = 0; t < 6; t++) {
@@ -1298,7 +1332,8 @@
         const s = site.spots[l[(k0 + t) % l.length]];
         if (!s || s.occ >= s.cap) continue;
         if (s.lot && s.lot.demolished) continue;          // an island shop that is shut (or came down)
-        if (type) { if (s.type === type) return s; continue; }
+        if (type) { if (s.type === type && (!s.hours || inH(HOUR, s.hours[0], s.hours[1]))) return s; continue; }
+        if (s.type === "place" || (s.busy && !s.now)) continue;
         if (s.type === "door") continue;
         if (s.type === "bench" && (n > 2 || (n === 2 && !pairSeat(site, s)) || hasKid(g))) continue;
         if (s.type === "front" && !inH(HOUR, 8, 23)) continue;
@@ -1591,6 +1626,9 @@
         let seat = sp.seat;
         if (i === 1) { const t = pairSeat(site, sp); if (t) seat = t.seat; }
         x = seat.x; z = seat.z; yy = (seat.y || y) + 0.45; face = seat.face || 0; clip = 4;
+      } else if (sp.type === "place") {
+        const kids = mKid[r], rr = kids ? 1.0 + 0.16 * n : 0.55 + 0.07 * n, th = (gSer[g] % 7) + i * TAU / n;
+        x = sp.x + Math.cos(th) * rr; z = sp.z + Math.sin(th) * rr; yy = sp.y; face = Math.atan2(sp.x - x, sp.z - z); clip = kids && i & 1 ? 0 : 1;
       } else if (kind === KIND.BUS) {
         const u = clamp(sp.u + (i - (n - 1) / 2) * 1.1 + (rnd() - 0.5) * 0.4, 0.3, site.elen[e] - 0.3), v = -hw * 0.45;
         x = eX(site, e, u, v); z = eZ(site, e, u, v);
@@ -1633,7 +1671,7 @@
       }
       mTX[r] = x; mTZ[r] = z; mTY[r] = yy; mFace[r] = face; mStand[r] = clip;
     }
-    gX[g] = sp.x; gZ[g] = sp.z; gY[g] = y;
+    gX[g] = sp.x; gZ[g] = sp.z; gY[g] = sp.type === "place" ? sp.y : y;
   }
   // done standing: walk on together from the spot's pavement
   function rejoin(g) {
@@ -1751,7 +1789,12 @@
         if (gTalkT[g] <= 0) { gTalkT[g] = 2.5 + rnd() * 4; gTalk[g] = (gTalk[g] + 1 + ((rnd() * 2) | 0)) % Math.max(1, ms.length); }
         for (let i = 0; i < ms.length; i++) mStand[ms[i]] = i === gTalk[g] ? 1 : 0;
       }
-      if (mode === MODE.STAND && gT[g] > gT2[g]) {
+      // (at a place they stay while it lasts, and go together: home through the gate, or back in at the door)
+      const pl = mode === MODE.STAND && gSpot[g] >= 0 && site.spots[gSpot[g]].type === "place" ? site.spots[gSpot[g]] : null;
+      if (pl) {
+        if (pl.now) gT2[g] = gT[g] + 2 + (gSer[g] % 11);
+        else if (gT[g] > gT2[g]) { gMode[g] = pl.inn && !(pl.last && pl.last.then === "home") ? MODE.DOOR_IN : MODE.DOOR_OUT; gT[g] = 0; gKind[g] = gKind0[g] >= 0 ? gKind0[g] : KIND.FRIENDS; for (const r of ms) mStand[r] = 0; }
+      } else if (mode === MODE.STAND && gT[g] > gT2[g]) {
         const sp = gSpot[g] >= 0 ? site.spots[gSpot[g]] : null;
         const kind = gKind[g];
         if (kind === KIND.SMOKE && sp && sp.type === "door") { gMode[g] = MODE.DOOR_IN; gT[g] = 1e3; }   // break over: back inside
@@ -1763,6 +1806,7 @@
       const sp = site.spots[gSpot[g]];
       if (!sp) { removeGroup(g); return; }
       gT[g] += dt * gCur[g];
+      if (sp.type === "place") { placeWalk(g, site, sp, ms); if (gUsed[g]) moveMembers(g, ms, dt); return; }
       const fx = eX(site, sp.e, sp.u, site.ehw[sp.e] * 0.5), fz = eZ(site, sp.e, sp.u, site.ehw[sp.e] * 0.5);
       const L = Math.hypot(sp.x - fx, sp.z - fz) || 0.01;
       const t = clamp(gT[g] / L, 0, 1);
@@ -1789,6 +1833,25 @@
       for (let i = 0; i < ms.length; i++) { mSLat[ms[i]] = 0; mSFwd[ms[i]] = -i * 0.9; }
     }
     moveMembers(g, ms, dt);
+  }
+  // from a place: through its gate and onto the pavement, or in at its door
+  function placeWalk(g, site, sp, ms) {
+    const home = gMode[g] === MODE.DOOR_IN, P = [[sp.x, sp.z]];
+    if (home) P.push(sp.inn);
+    else { if (sp.gate) P.push(sp.gate); P.push([eX(site, sp.e, sp.u, 0), eZ(site, sp.e, sp.u, 0)]); }
+    let left = gT[g], i = 0, L = 1;
+    for (; i + 1 < P.length; i++) { L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) || 0.01; if (left < L) break; left -= L; }
+    const end = i + 1 >= P.length, a = P[Math.min(i, P.length - 2)], b = P[Math.min(i + 1, P.length - 1)];
+    L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.01;
+    const t = end ? 1 : left / L;
+    gX[g] = a[0] + (b[0] - a[0]) * t; gZ[g] = a[1] + (b[1] - a[1]) * t; gTX[g] = (b[0] - a[0]) / L; gTZ[g] = (b[1] - a[1]) / L;
+    gY[g] = groundY(gX[g], gZ[g]); gLat[g] = 0;
+    for (let k = 0; k < ms.length; k++) { mSLat[ms[k]] = home || !end ? (k & 1 ? 0.35 : -0.35) : 0; mSFwd[ms[k]] = -(k >> 1) * 0.9; }
+    if (!end) return;
+    if (home) { for (const r of ms) if (outOfSight(r)) removeRow(r); return; }
+    sp.occ = Math.max(0, sp.occ - 1); gSpot[g] = -1; gGoalN[g] = -1; gKind0[g] = -1;
+    gDir[g] = rnd() < 0.5 ? 1 : -1; gE[g] = sp.e; gS[g] = gDir[g] > 0 ? sp.u : site.elen[sp.e] - sp.u; gMode[g] = MODE.WALK;
+    enterEdge(g, sp.e); anchorOnEdge(g); pickGoal(g);
   }
   // how far behind its slot the slowest member is (a real body held up by
   // the world past 4 m is left to catch up on its own: never a stuck group)
@@ -2384,6 +2447,7 @@
       if (liveRows > target * 1.12 + 4 && far >= 0 && hidden(gX[far], gZ[far])) { liveRows -= gN[far]; removeGroup(far); }
       // the first fill (behind the loading card) may place anyone anywhere;
       // a thin street after that refills fast, but still only out of sight
+      liveRows += fillOn(!spawnedOnce, P.x, P.z);
       if (target > 0) { spawnTick(!spawnedOnce, liveRows < target * 0.45); spawnedOnce = true; }
     }
     // the groups: keep visible & fleeing groups smooth (never use 1-frame-stale
