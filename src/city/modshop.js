@@ -1,46 +1,22 @@
 /* ============================================================
-   city/modshop.js — THE MOD GARAGE / WAR-MACHINE WORKSHOP.
+   city/modshop.js — WHAT CAN BE BOLTED ON TO A CAR, and the garage it is done in.
 
-   WHY (why-first law): the city already has a CHOP SHOP, but the chop shop
-   only ever DELETES a car — you drive a ride in and it vanishes for cash.
-   That's the whole reason the player never keeps a good car: there's no
-   in-world reason to. This garage is that reason. You drive your car into a
-   second bay alongside the chop shop and instead of cutting it up you turn it
-   into a WAR MACHINE you want to keep:
+   Three things live here:
+     the parts     drawn as hardware and fitted to the body they go on (fitOf):
+                   the ram wedge, the rocket booster, the
+                   rocket pods, motor stages, underglow
+     what they do  from the driver's seat (the aim is the camera's, not the
+                   car's: you drive one way and shoot another)
+     the garage    the room: bays, racks, tools, and THE LIFT
 
-     • SELL          — same payout math as the chop shop (a fair-market exit).
-     • RESPRAY       — repaint + restyle (cheap heat-shedding cosmetic).
-     • ARMOR "black shields" — matte-black bolt-on plates along the doors,
-                       hood and grille that SHRUG bullets/rams (but NOT
-                       explosives — an RPG/C4 stays the counter, per armored.js).
-     • ROCKET BOOSTER — a rear nozzle + a [Shift] velocity burst with a
-                       recharge meter, for escapes and ramming.
-     • ROOF TURRET   — an aimable MG on the roof. It YAWS toward where the
-                       camera looks; hold left-click to hitscan-fire (tracer,
-                       damages the first ped/car hit). Firing = a crime.
-     • ROCKET LAUNCHER — twin hood pods; left-click (or [R] to toggle which
-                       weapon fires) launches a REAL missile via the exact
-                       aircraft.js cityFireMissile chain. Finite ammo,
-                       resupplied at the shop.
-     • PERFORMANCE   — bumps the car's handling-feel (accel/top/grip) so a
-                       war machine also DRIVES like one.
+   Who works there, what it costs, how long it takes and what comes off a car is
+   city/chopshop.js; what anything is worth is city/carworth.js. Each part below
+   registers itself there (CBZ.chopShop.fits).
 
-   The aim is the CAMERA forward (decoupled from the car heading) so you can
-   drive one way and shoot another — the GTA weaponized-vehicle feel.
-
-   DESIGN / SAFETY:
-     • All mod state lives on the car object (car.mods) so it survives the
-       instance; applyMods(car) rebuilds the child meshes from that state,
-       which is MP-safe (a puppet car re-dresses from its own mods record).
-     • Attachments are CHILD MESHES on car.group — we NEVER touch the
-       playercars.js geometry. They rotate with the car for free.
-     • cityDamageCar is wrapped ONCE (idempotent guard) to apply the armor
-       multiplier — mirrors armored.js exactly. Explosives bypass it (they
-       route through cityExplosion), so RPG/C4 stays a hard counter.
-     • Everything gates g.mode==='city'; jail / disaster-survival never run a
-       line. Every cross-module call is feature-detected.
-     • The shop is a driving:true interaction zone at the chop shop's second
-       bay (buildings.js stamps building.modZone); opening shows an HTML menu.
+   All of it is state on the car (car.mods), and applyMods(car) rebuilds what is
+   seen from it: a car out of a garage, a net puppet and a restyled car dress
+   themselves. The parts are children of car.group; the car's own geometry is
+   never touched here.
 ============================================================ */
 (function () {
   "use strict";
@@ -50,21 +26,11 @@
   const g = CBZ.game;
   if (!g) return;
 
-  // deterministic LCG (project convention: never Math.random()) — used only
-  // for the respray colour pick below.
-  let _s = 90121;
-  function rng() { _s = (_s * 1103515245 + 12345) & 0x7fffffff; return _s / 0x7fffffff; }
-
   // ---- tuning ---------------------------------------------------------------
   const TUNE = {
-    armorMul: { light: 0.5, heavy: 0.2 },   // fraction of bullet/ram damage taken
     boostBurst: 22,           // velocity added (m/s) over the burst
     boostDur: 0.6,            // seconds of burst
     boostRecharge: 2.5,       // seconds to refill
-    turretCD: 0.1,            // seconds between turret shots
-    turretDmgPed: 34,         // hitscan damage to a ped
-    turretDmgCar: 26,         // hitscan damage to a car
-    turretRange: 90,
     launcherCD: 0.9,          // seconds between rockets
     launcherAmmoMax: 12,
     crimeShots: 120,          // CBZ.cityCrime weight for opening fire
@@ -81,9 +47,7 @@
   // tiered prices (gated on cash). Sell has no price (it pays YOU).
   const PRICE = {
     respray:   1200,
-    armor:    { light: 6500, heavy: 14000 },
     booster:   9000,
-    turret:    18000,
     launcher:  26000,
     launcherAmmo: 4000,       // a full resupply
     perf:     { 1: 5000, 2: 11000, 3: 20000 },
@@ -105,9 +69,7 @@
      every lofted body publishes: nose and tail planes, the bonnet and deck
      heights, cowl and deck stations, belt line, roof) and falls back to the
      bounding dims on a body without one (the trucks).
-       armour    plated door skins with bolt rows, window grilles (bars in a
-                 frame), a ribbed hood plate, a tubular bull bar with uprights
-                 and a skid plate; heavy adds a roof cage
+       (armour is city/carplates.js: plate by plate)
        wedge     a ribbed plow blade raked over the nose, chevroned hazard
                  edge, a steel cutting lip, side wings, two hydraulic rams
                  with chrome pistons
@@ -118,10 +80,9 @@
                     the hood, and a GT wing on swan-neck uprights with
                     endplates and a gurney
        booster   twin bell nozzles with throats and cooling rings on a frame
-       turret    a ring mount, a gun cradle with cooling jacket and flash
-                 hider, an ammo can and a gunner's shield
+       (the gun on a roof or a bed is city/gunmount.js's: city/cargun.js)
        launcher  two seven-tube rocket pods on rails with their fins
-     Handles unchanged: turret.userData.muzzle, launcher.userData.muzzles,
+     Handles unchanged: launcher.userData.muzzles,
      booster.userData.flames (the per-frame loops read these). Static parts
      are merged per material inside the mod root (one draw per material). */
   let MAT = null;
@@ -172,6 +133,8 @@
       cowl: c && c.zCowl != null ? c.zCowl : hl * 0.35,
       deck: c && c.zDeck != null ? c.zDeck : -hl * 0.55,
     };
+    f.roofF = c && c.zRoofF != null ? c.zRoofF : f.roofZ + f.roofLen / 2; f.roofR = c && c.zRoofR != null ? c.zRoofR : f.roofZ - f.roofLen / 2;
+    f.yCowl = c && c.yCowl != null ? c.yCowl : f.belt; f.yDeck = c && c.yDeck != null ? c.yDeck : f.belt;
     // the hood runs from the cowl to just short of the nose; the doors span the cabin
     f.hoodLen = Math.max(0.5, f.front - 0.18 - f.cowl);
     f.hoodZ = f.cowl + f.hoodLen / 2;
@@ -179,6 +142,8 @@
     f.doorZ0 = f.deck + 0.1; f.doorZ1 = f.cowl - 0.05;
     return f;
   }
+
+  CBZ.carMods = { fitOf: function (car) { return fitOf(car, carDims(car)); } };      // (city/carplates.js, whoever bolts something on)
 
   // ---- one draw per material: bake the root's static meshes ------------------
   function mergeStatic(root) {
@@ -261,59 +226,6 @@
   // ============================================================
   // BUILD each attachment (local space: +z = nose, +y = up).
   // ============================================================
-  function buildArmor(root, f, tier) {
-    const M = assets(), S = shape();
-    const heavy = tier === "heavy";
-    const th = heavy ? 0.035 : 0.025;
-    const z0 = f.doorZ0, z1 = f.doorZ1, zm = (z0 + z1) / 2;
-    const yLo = f.base + 0.12, yHi = f.belt - 0.03;
-    [-1, 1].forEach(function (s) {
-      const x = s * (f.hw + 0.005);
-      // door skin plate + its bolt rows
-      S.RBX(root, M.plate, x, x + s * th, yLo, yHi, z0, z1, 0.012);
-      [yLo + 0.05, yHi - 0.05].forEach(function (y) {
-        for (let z = z0 + 0.08; z < z1 - 0.04; z += 0.16) S.CYLX(root, M.plateE, 0.014, 0.012, x + s * (th + 0.004), y, z, "x", 6);
-      });
-      S.RBX(root, M.plateE, x + s * th, x + s * (th + 0.012), yLo, yHi, zm - 0.015, zm + 0.015, 0.004);
-      // window grille: a frame and vertical bars over the side glass
-      // (the side glass leans in: bars run from the belt out at the door to
-      // the roof rail in at the greenhouse, a hand's width off the glass)
-      const gx0 = s * (f.hw - 0.02), gx1 = s * (f.roofW / 2 + 0.05);
-      const gy0 = f.belt + 0.02, gy1 = f.roof - 0.08;
-      if (gy1 - gy0 > 0.12) {
-        S.rod(root, M.metal, [gx0, gy0, z0 + 0.1], [gx0, gy0, z1 - 0.1], 0.016);
-        S.rod(root, M.metal, [gx1, gy1, z0 + 0.15], [gx1, gy1, z1 - 0.2], 0.016);
-        for (let z = z0 + 0.16; z < z1 - 0.18; z += 0.11) S.rod(root, M.metal, [gx0, gy0, z], [gx1, gy1, z], 0.009, 0.009, 6);
-      }
-    });
-    // ribbed hood plate following the bonnet
-    S.RBX(root, M.plate, -f.hw * 0.78, f.hw * 0.78, f.hoodY + 0.005, f.hoodY + 0.005 + th, f.hoodZ - f.hoodLen * 0.44, f.hoodZ + f.hoodLen * 0.44, 0.01);
-    [-0.4, 0, 0.4].forEach(function (k) {
-      S.RBX(root, M.plateE, k * f.hw - 0.025, k * f.hw + 0.025, f.hoodY + th, f.hoodY + th + 0.025, f.hoodZ - f.hoodLen * 0.4, f.hoodZ + f.hoodLen * 0.4, 0.008);
-    });
-    // tubular bull bar on two uprights, skid plate under the nose
-    const zb = f.front + 0.16, yb0 = f.base + 0.05, yb1 = Math.max(f.noseTop, f.base + 0.6) + 0.05;
-    [-1, 1].forEach(function (s) {
-      S.rod(root, M.metal, [s * f.hw * 0.55, yb0, zb], [s * f.hw * 0.55, yb1, zb], 0.035);
-      S.rod(root, M.metal, [s * f.hw * 0.55, yb1, zb], [s * f.hw * 0.25, yb1 + 0.06, zb + 0.02], 0.035);
-      S.rod(root, M.metal, [s * f.hw * 0.55, yb0 + 0.08, zb], [s * f.hw * 0.55, yb0 + 0.08, zb - 0.22], 0.03);
-    });
-    S.rod(root, M.metal, [-f.hw * 0.25, yb1 + 0.06, zb + 0.02], [f.hw * 0.25, yb1 + 0.06, zb + 0.02], 0.035);
-    S.rod(root, M.metal, [-f.hw * 0.75, yb0 + 0.12, zb + 0.02], [f.hw * 0.75, yb0 + 0.12, zb + 0.02], 0.04);
-    S.rod(root, M.metal, [-f.hw * 0.55, (yb0 + yb1) / 2, zb], [f.hw * 0.55, (yb0 + yb1) / 2, zb], 0.03);
-    S.RBX(root, M.plate, -f.hw * 0.7, f.hw * 0.7, yb0 - 0.04, yb0 + 0.0, f.front - 0.3, zb + 0.04, 0.01);
-    if (heavy) {
-      // roof cage: a rail frame round the roof on four posts
-      const rw = f.roofW / 2 + 0.03, ry = f.roof + 0.1, rz0 = f.roofZ - f.roofLen * 0.42, rz1 = f.roofZ + f.roofLen * 0.42;
-      [[-rw, rz0], [rw, rz0], [-rw, rz1], [rw, rz1]].forEach(function (p) { S.rod(root, M.metal, [p[0], f.roof - 0.01, p[1]], [p[0], ry, p[1]], 0.022); });
-      S.rod(root, M.metal, [-rw, ry, rz0], [rw, ry, rz0], 0.025); S.rod(root, M.metal, [-rw, ry, rz1], [rw, ry, rz1], 0.025);
-      S.rod(root, M.metal, [-rw, ry, rz0], [-rw, ry, rz1], 0.025); S.rod(root, M.metal, [rw, ry, rz0], [rw, ry, rz1], 0.025);
-      for (let i = 1; i < 4; i++) { const z = rz0 + (rz1 - rz0) * i / 4; S.rod(root, M.metal, [-rw, ry, z], [rw, ry, z], 0.016); }
-      S.RBX(root, M.plate, -rw + 0.04, rw - 0.04, ry - 0.03, ry - 0.01, rz1 - 0.3, rz1, 0.01);
-    }
-    mergeStatic(root);
-  }
-
   function buildBooster(root, f) {
     const M = assets(), S = shape();
     const grp = new THREE.Group();
@@ -338,37 +250,6 @@
       flames.push(flame);
     });
     grp.userData.flames = flames;
-    root.add(grp);
-    return grp;
-  }
-
-  function buildTurret(root, f) {
-    const M = assets(), S = shape();
-    const grp = new THREE.Group();          // yaws each frame
-    grp.userData._turret = true;
-    grp.position.set(0, f.roof + 0.02, f.roofZ);
-    // ring mount + pedestal
-    S.CYLX(grp, M.metal, 0.36, 0.06, 0, 0.03, 0, "y", 24);
-    S.CYLX(grp, M.plateE, 0.30, 0.04, 0, 0.08, 0, "y", 24);
-    S.CYLX(grp, M.metal, 0.07, 0.2, 0, 0.2, 0, "y", 12);
-    // cradle + receiver + barrel with cooling jacket and flash hider (local +z)
-    S.RBX(grp, M.metal, -0.12, 0.12, 0.26, 0.38, -0.30, 0.22, 0.02);
-    S.RBX(grp, M.barrel, -0.09, 0.09, 0.30, 0.44, -0.26, 0.20, 0.02);
-    S.CYLX(grp, M.barrel, 0.055, 0.42, 0, 0.36, 0.42, "z", 14);
-    S.CYLX(grp, M.metal, 0.07, 0.3, 0, 0.36, 0.36, "z", 14);
-    for (let i = 0; i < 4; i++) S.CYLX(grp, M.soot, 0.072, 0.015, 0, 0.36, 0.25 + i * 0.07, "z", 14);
-    S.CYLX(grp, M.barrel, 0.04, 0.5, 0, 0.36, 0.86, "z", 12);
-    S.CYLX(grp, M.metal, 0.05, 0.08, 0, 0.36, 1.12, "z", 12);
-    // spade grips, ammo can, the shield
-    [-1, 1].forEach(function (s) { S.rod(grp, M.barrel, [s * 0.06, 0.32, -0.30], [s * 0.06, 0.40, -0.40], 0.018); });
-    S.RBX(grp, M.pod, 0.12, 0.30, 0.24, 0.42, -0.14, 0.12, 0.015);
-    S.RBX(grp, M.plate, -0.36, 0.36, 0.20, 0.70, 0.12, 0.16, 0.02);
-    S.RBX(grp, M.soot, -0.08, 0.08, 0.40, 0.48, 0.115, 0.165, 0.01);
-    // muzzle anchor (worldpos read for tracers/hitscan origin)
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, 0.36, 1.18); grp.add(muzzle);
-    grp.userData.muzzle = muzzle;
-    mergeStatic(grp);
     root.add(grp);
     return grp;
   }
@@ -552,14 +433,14 @@
     // and never the car (nor the perf reshape below)
     const dress = function (fn) { try { return fn(); } catch (e) { return null; } };
     if (shape()) {                         // no car kit on this page: nothing to bolt on with
-      if (m.armor) dress(function () { buildArmor(root, fit, m.armor); });
       if (m.wedge) dress(function () { buildWedge(root, fit); });
       if (m.perf) dress(function () { buildPerf(root, fit, m.perf | 0); });
       if (m.booster) car._modFx.booster = dress(function () { return buildBooster(root, fit); });
-      if (m.turret) car._modFx.turret = dress(function () { return buildTurret(root, fit); });
       if (m.launcher) car._modFx.launcher = dress(function () { return buildLauncher(root, fit); });
     }
     if (m.glow) car._modFx.glow = dress(function () { return buildGlow(root, dims, m.glow); });
+    if (CBZ.carPlates && (m.armor || m.plates)) CBZ.carPlates.dress(car);
+    if (CBZ.carGun && m.turret) CBZ.carGun.dress(car);
     // a respray / [C] style-cycle rebuilds car._playerCarFeel from the new
     // style's stock FEEL table (playercars.js) — re-assert the perf reshape
     // on top so a built motor doesn't quietly revert to stock after a paint job.
@@ -573,7 +454,7 @@
     car.mods = car.mods || {};
     const m = car.mods;
     switch (modId) {
-      case "armor":    m.armor = (tier === "heavy") ? "heavy" : "light"; break;
+      case "armor":    m.armor = (tier === "heavy") ? "heavy" : "light"; delete m.plates; break;       // (a whole set: city/carplates.js)
       case "booster":  m.booster = true; break;
       case "turret":   m.turret = true; break;
       case "launcher": m.launcher = m.launcher || { ammo: 0 }; m.launcher.ammo = TUNE.launcherAmmoMax; break;
@@ -660,45 +541,11 @@
     return car;
   };
 
-  // ============================================================
-  // ARMOR: wrap cityDamageCar ONCE (idempotent), mirroring armored.js.
-  // Explosives bypass this (they route through cityExplosion) so RPG/C4 stays
-  // the counter. Everything that isn't a modded car passes straight through.
-  // ============================================================
-  function installDamageWrap() {
-    const orig = CBZ.cityDamageCar;
-    if (typeof orig !== "function" || orig._modWrapped) return;
-    const wrapped = function (car, amount, opts) {
-      let amt = amount;
-      try {
-        if (car && car.mods && car.mods.armor && g.mode === "city" && !car.dead) {
-          const ram = !opts || (!opts.point && !opts.crumple);   // crash path passes no point
-          // explosives DON'T arrive here as car-damage — but if a caller routes
-          // a blast through here we still let it through unscaled (opts.blast).
-          // ram and bullet both shrug equally here (the armor is omnidirectional);
-          // `ram` is kept readable for future per-direction tuning.
-          if (!(opts && opts.blast)) {
-            void ram;
-            amt = amount * (TUNE.armorMul[car.mods.armor] || 1);
-          }
-        }
-      } catch (e) { /* never break the shared damage chain */ }
-      return orig.call(this, car, amt, opts);
-    };
-    wrapped._modWrapped = true;
-    // preserve any flags prior wrappers (armored.js) stamped so feature-detects
-    // elsewhere keep working through our wrapper.
-    wrapped._armoredWrapped = orig._armoredWrapped;
-    wrapped._origArmored = orig._origArmored;
-    wrapped._origMod = orig;
-    CBZ.cityDamageCar = wrapped;
-  }
-
   // PERF must survive re-entry SYNCHRONOUSLY: cityPromotePlayerCar (inside
   // cityEnterVehicle) resets car._playerCarFeel to the stock style feel, so we
   // re-compose the tier right after every enter — not a frame later (the
   // per-frame re-assert in the 12.2 loop stays as the restyle safety net).
-  // Same idempotent wrap style as installDamageWrap.
+  // Wrapped once.
   function installEnterWrap() {
     const orig = CBZ.cityEnterVehicle;
     if (typeof orig !== "function" || orig._modPerfWrapped) return;
@@ -736,96 +583,7 @@
     return (P && P.driving && P._vehicle) ? P._vehicle : null;
   }
 
-  // ============================================================
-  // TRACER pool (turret fire) — a few reused thin boxes.
-  // ============================================================
-  const tracers = [];
-  let TRACER_GEO = null, TRACER_MAT = null;
-  function fireTracer(x, y, z, dx, dy, dz, len) {
-    if (!TRACER_GEO) {
-      TRACER_GEO = new THREE.BoxGeometry(0.04, 0.04, 1);
-      TRACER_MAT = new THREE.MeshBasicMaterial({ color: 0xffe27a });
-      TRACER_GEO._shared = TRACER_MAT._shared = true;
-    }
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-    if (!root) return;
-    const t = new THREE.Mesh(TRACER_GEO, TRACER_MAT);
-    t.position.set(x + dx * len * 0.5, y + dy * len * 0.5, z + dz * len * 0.5);
-    t.scale.z = len;
-    t.lookAt(x + dx * len, y + dy * len, z + dz * len);
-    root.add(t);
-    tracers.push({ mesh: t, life: 0.06 });
-  }
-  function stepTracers(dt) {
-    for (let i = tracers.length - 1; i >= 0; i--) {
-      const t = tracers[i];
-      t.life -= dt;
-      if (t.life <= 0) { if (t.mesh.parent) t.mesh.parent.remove(t.mesh); tracers.splice(i, 1); }
-    }
-  }
-
-  // ============================================================
-  // TURRET hitscan: ray from muzzle worldpos along camera dir; damage the
-  // first ped/car hit (closest along the ray within a small lateral radius).
-  // ============================================================
   const _muzW = new THREE.Vector3();
-  function fireTurret(car) {
-    const turret = car._modFx && car._modFx.turret;
-    if (!turret || !turret.userData.muzzle) return;
-    turret.userData.muzzle.getWorldPosition(_muzW);
-    const dir = cameraForward();
-    const ox = _muzW.x, oy = _muzW.y, oz = _muzW.z;
-    const dx = dir.x, dy = dir.y, dz = dir.z;
-    const R = TUNE.turretRange;
-    let bestT = R, hitKind = null, hitObj = null, hx = 0, hy = 0, hz = 0;
-
-    // helper: closest-approach test of a point to the ray
-    function consider(px, py, pz, radius, kind, obj) {
-      const rx = px - ox, ry = py - oy, rz = pz - oz;
-      const along = rx * dx + ry * dy + rz * dz;
-      if (along < 0.5 || along > bestT) return;
-      const cx = ox + dx * along, cy = oy + dy * along, cz = oz + dz * along;
-      const off = Math.hypot(px - cx, py - cy, pz - cz);
-      if (off > radius) return;
-      bestT = along; hitKind = kind; hitObj = obj; hx = px; hy = py; hz = pz;
-    }
-
-    const peds = CBZ.cityPeds || [];
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i]; if (!p || p.dead || !p.pos) continue;
-      consider(p.pos.x, 1.0, p.pos.z, 1.0, "ped", p);
-    }
-    const cops = CBZ.cityCops || [];
-    for (let i = 0; i < cops.length; i++) {
-      const c = cops[i]; if (!c || c.dead || !c.pos) continue;
-      consider(c.pos.x, 1.0, c.pos.z, 1.0, "ped", c);
-    }
-    const cars = CBZ.cityCars || [];
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i]; if (!c || c === car || c.dead || !c.pos) continue;
-      consider(c.pos.x, 0.9, c.pos.z, 1.6, "car", c);
-    }
-
-    const tlen = (hitKind ? bestT : R);
-    fireTracer(ox, oy, oz, dx, dy, dz, tlen);
-    if (CBZ.sfx) CBZ.sfx("hit");
-
-    if (hitKind === "ped") {
-      const p = hitObj;
-      p.hp = (p.hp == null ? 100 : p.hp) - TUNE.turretDmgPed;
-      if (p.hp <= 0) {
-        if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: ox, fromZ: oz, attacker: (CBZ.city && CBZ.city.playerActor) || null, byPlayer: true, force: 6, fling: 5 }, "turret");
-        else { p.dead = true; }
-      } else if (CBZ.body && CBZ.body.hit) {
-        const ndx = hx - ox, ndz = hz - oz, nl = Math.hypot(ndx, ndz) || 1;
-        CBZ.body.hit(p, { dir: { x: ndx / nl, z: ndz / nl }, force: 4 });
-      }
-    } else if (hitKind === "car") {
-      if (CBZ.cityDamageCar) CBZ.cityDamageCar(hitObj, TUNE.turretDmgCar, { byPlayer: true, point: { x: hx, y: hy, z: hz } });
-    }
-    if (CBZ.cityCrime) CBZ.cityCrime(TUNE.crimeShots, { type: "shots-fired", x: car.pos.x, z: car.pos.z });
-  }
-
   // ============================================================
   // ROCKET LAUNCHER: real missile via aircraft.js cityFireMissile.
   // ============================================================
@@ -860,20 +618,8 @@
   // ============================================================
   // INPUT: own keydown / mousedown handlers gated on driving.
   //   • [Shift]  → booster burst
-  //   • [R]      → toggle active weapon (turret ⇄ launcher)
-  //   • L-click  → fire the active weapon (hold for turret)
+  //   • L-click  → a rocket
   // ============================================================
-  let mouseDown = false;
-  function activeWeapon(car) {
-    // prefer the explicitly-toggled weapon if it exists; else whichever is fitted
-    const m = car.mods || {};
-    if (car._modWeapon === "launcher" && m.launcher) return "launcher";
-    if (car._modWeapon === "turret" && m.turret) return "turret";
-    if (m.turret) return "turret";
-    if (m.launcher) return "launcher";
-    return null;
-  }
-
   addEventListener("keydown", function (e) {
     if (g.mode !== "city" || g.state !== "playing") return;
     const car = liveCar();
@@ -883,11 +629,6 @@
       if (!e.repeat) startBoost(car);
       return;
     }
-    if (k === "r" && !e.repeat && car.mods && car.mods.turret && car.mods.launcher) {
-      car._modWeapon = (activeWeapon(car) === "turret") ? "launcher" : "turret";
-      if (CBZ.city && CBZ.city.note) CBZ.city.note("Weapon: " + (car._modWeapon === "turret" ? "roof turret" : "rocket launcher"), 1.0);
-      e.preventDefault();
-    }
   });
 
   addEventListener("mousedown", function (e) {
@@ -895,12 +636,8 @@
     if (g.mode !== "city" || g.state !== "playing") return;
     const car = liveCar();
     if (!car || CBZ.cityMenuOpen || (CBZ.player && CBZ.player.dead)) return;
-    const w = activeWeapon(car);
-    if (!w) return;
-    mouseDown = true;
-    if (w === "launcher") fireLauncherGated(car);   // single shot per click
+    if (car.mods && car.mods.launcher) fireLauncherGated(car);   // single shot per click
   });
-  addEventListener("mouseup", function (e) { if (e.button === 0) mouseDown = false; });
 
   function fireLauncherGated(car) {
     if ((car._modLaunchCD || 0) > 0) return;
@@ -943,27 +680,6 @@
 
   // ---- turret aim + auto-fire while held -------------------------------------
   const _carPosW = new THREE.Vector3();
-  function stepTurret(car, dt) {
-    const t = car._modFx && car._modFx.turret;
-    if (!t) return;
-    // yaw the turret toward camera-forward, in the car-group's LOCAL frame
-    const dir = cameraForward();
-    const worldYaw = Math.atan2(dir.x, dir.z);
-    const localYaw = worldYaw - (car.heading || 0);
-    // ease toward target
-    let cur = t.rotation.y;
-    let diff = localYaw - cur;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    t.rotation.y = cur + diff * Math.min(1, dt * 12);
-    // fire while held (turret weapon active)
-    car._modTurretCD = Math.max(0, (car._modTurretCD || 0) - dt);
-    if (mouseDown && activeWeapon(car) === "turret" && car._modTurretCD <= 0 && !CBZ.cityMenuOpen) {
-      car._modTurretCD = TUNE.turretCD;
-      fireTurret(car);
-    }
-  }
-
   // ============================================================
   // THE WEDGE — flip physics. Runs at order 37.7: AFTER the AI traffic loop
   // (37) and the solid collision resolve (37.6) have written this frame's car
@@ -1126,16 +842,13 @@
   // booster physics, cooldowns, weapon, HUD.
   // ============================================================
   CBZ.onUpdate(12.2, function (dt) {
-    installDamageWrap();   // idempotent; survives load-order + hot reloads
     installEnterWrap();
-    stepTracers(dt);
     if (g.mode !== "city") { hideHud(); return; }
     if (g.state !== "playing") { hideHud(); return; }
     const car = liveCar();
     if (!car) { hideHud(); return; }
     // ensure attachments exist (MP puppet / after a visual swap)
-    if (car.mods && (!car._modFx || (car.mods.turret && !car._modFx.turret) ||
-        (car.mods.launcher && !car._modFx.launcher) || (car.mods.booster && !car._modFx.booster) ||
+    if (car.mods && (!car._modFx || (car.mods.launcher && !car._modFx.launcher) || (car.mods.booster && !car._modFx.booster) ||
         (car.mods.glow && !car._modFx.glow) ||
         !(car.group && car.group.userData && car.group.userData._modRoot))) {
       applyMods(car);
@@ -1150,7 +863,6 @@
     }
     car._modLaunchCD = Math.max(0, (car._modLaunchCD || 0) - dt);
     if (car.mods && car.mods.booster) stepBooster(car, dt);
-    if (car.mods && car.mods.turret) stepTurret(car, dt);
     // underglow breathes a little (shared material per colour — all glow cars
     // of that colour pulse together; one uniform write, no per-car cost)
     _glowT += dt;
@@ -1192,191 +904,36 @@
       const bars = Math.round(r * 10);
       parts.push("BOOST [" + "█".repeat(bars) + "-".repeat(10 - bars) + "] " + (r >= 1 ? "READY" : pct + "%"));
     }
-    const w = activeWeapon(car);
-    if (m.turret || m.launcher) {
-      let ws = "";
-      if (w === "turret") ws = "TURRET";
-      else if (w === "launcher") ws = "ROCKETS x" + ((m.launcher && m.launcher.ammo) | 0);
-      if (m.turret && m.launcher) ws += "   [R] swap";
-      parts.push(ws);
-    }
+    if (m.turret && CBZ.carGun) { const s = CBZ.carGun.hud(car); if (s) parts.push(s); }
+    if (m.launcher) parts.push("ROCKETS x" + (m.launcher.ammo | 0));
     const txt = parts.join("   |   ");
     if (txt !== _hudTxt) { el.innerHTML = txt; _hudTxt = txt; }
     if (el.style.display !== "block") el.style.display = "block";
   }
 
   // ============================================================
-  // THE SHOP: a driving:true interaction zone at the mod-garage bay; what it
-  // does to your car is its verbs (bayRows below). No menu.
+  // WHAT THE SHOP CAN FIT (city/chopshop.js asks, its man does it)
   // ============================================================
-  function modLot() {
-    const A = CBZ.city && CBZ.city.arena;
-    if (!A) return null;
-    // the mod garage rides on the chop shop building (buildings.js stamps
-    // building.modZone there alongside the chopZone).
-    const lot = A.chopShop;
-    if (lot && lot.building && lot.building.modZone) return lot;
-    return null;
+  const SHOP = CBZ.chopShop, RESALE = 0.55;
+  function alone(fn) { return function (car, tier) { if (!shape()) return null; const g = new THREE.Group(), f = fitOf(car, carDims(car)); fn(g, f, tier); return g.children.length ? g : null; }; }
+  // what comes in a box: a kit of small parts nobody would know by its shape
+  let crateG = null, crateM = null;
+  function crate() { if (!crateG) { crateG = new THREE.BoxGeometry(0.52, 0.34, 0.38); crateM = new THREE.MeshLambertMaterial({ color: 0x8a6a44 }); crateG._shared = crateM._shared = true; } const g = new THREE.Group(); g.add(new THREE.Mesh(crateG, crateM)); return g; }
+  function without(car, id) { const m = car.mods; if (!m || !m[id]) return null; const v = m[id]; delete m[id]; if (car._modFx) car._modFx[id] = null; if (id === "wedge") car.armor = 0; applyMods(car); return { v: v }; }
+  function again(id) { return function (car, stuff) { car.mods = car.mods || {}; car.mods[id] = stuff.v; if (id === "wedge") car.armor = Math.max(car.armor || 0, TUNE.wedgeArmor); applyMods(car); }; }
+  const has = (id) => (car) => !!(car.mods && car.mods[id]);
+  if (SHOP) {
+    SHOP.fits({ id: "wedge", name: "ram wedge", place: "front", over: ["bump"], sec: 24, kg: 210, how: "cut", rows: (c) => (has("wedge")(c) ? [] : [{ label: "Ram wedge", price: PRICE.wedge }]), instead: () => ["bump:front"],
+      put: (c) => cityApplyCarMod(c, "wedge"), piece: alone(buildWedge), has: has("wedge"), off: (c) => without(c, "wedge"), back: again("wedge"), worth: () => PRICE.wedge * RESALE });
+    SHOP.fits({ id: "launcher", name: "rocket pods", place: "front", over: ["hood"], sec: 20, kg: 90, rows: function (c) { const L = c.mods && c.mods.launcher; if (!L) return [{ label: "Rocket pods", price: PRICE.launcher }]; return (L.ammo | 0) < TUNE.launcherAmmoMax ? [{ label: "Load the rockets", price: PRICE.launcherAmmo, tier: "load" }] : []; },
+      put: (c) => cityApplyCarMod(c, "launcher"), piece: alone(buildLauncher), has: has("launcher"), off: (c) => without(c, "launcher"), back: again("launcher"), worth: () => PRICE.launcher * RESALE });
+    SHOP.fits({ id: "perf", name: "motor", place: "front", at: "motor", sec: 26, kg: 40, rows: function (c) { if (c._parts && c._parts.motor) return []; const n = ((c.mods && c.mods.perf) | 0) + 1; return n <= 3 ? [{ label: "Motor, stage " + n, price: PRICE.perf[n], tier: n }] : []; },
+      put: (c, t) => cityApplyCarMod(c, "perf", t), piece: crate });
+    SHOP.fits({ id: "booster", name: "booster", place: "rear", over: ["bump"], sec: 24, kg: 140, how: "cut", rows: (c) => (has("booster")(c) ? [] : [{ label: "Rocket booster", price: PRICE.booster }]), instead: () => ["bump:rear"],
+      put: (c) => cityApplyCarMod(c, "booster"), piece: alone(buildBooster), has: has("booster"), off: (c) => without(c, "booster"), back: again("booster"), worth: () => PRICE.booster * RESALE });
+    SHOP.fits({ id: "glow", name: "underglow", place: "side", at: "side", sec: 10, kg: 3, rows: function (c) { const L = Object.keys(GLOW_COLORS), a = c.mods && c.mods.glow, n = L[(L.indexOf(a) + 1) % L.length]; return [{ label: "Underglow, " + n, price: PRICE.glow, tier: n }]; },
+      put: (c, t) => cityApplyCarMod(c, "glow", t), piece: crate, has: has("glow"), off: (c) => without(c, "glow"), back: again("glow"), worth: () => PRICE.glow * RESALE });
   }
-
-  function fmt$(n) { return "$" + ((n | 0).toLocaleString ? (n | 0).toLocaleString("en-US") : ("" + (n | 0))); }
-
-  function sellPayout(car) {
-    // mirror sellToChop math: base value × owned/stolen fraction × condition.
-    const E = (CBZ.CITY && CBZ.CITY.econ) || {};
-    const base = car.model ? (car.model.value || 3000) : 3000;
-    const frac = car.owned ? (E.chopOwned || 0.85) : (E.chopStolen || 0.42);
-    let cond = { valueMul: 1, label: "fair" };
-    if (CBZ.cityVehicleCondition) { try { cond = CBZ.cityVehicleCondition(car) || cond; } catch (e) { /* keep default */ } }
-    // a built-out war machine is worth more on the exit
-    let modBonus = 1;
-    const m = car.mods || {};
-    if (m.armor) modBonus += m.armor === "heavy" ? 0.18 : 0.09;
-    if (m.wedge) modBonus += 0.12;
-    if (m.booster) modBonus += 0.08;
-    if (m.turret) modBonus += 0.12;
-    if (m.launcher) modBonus += 0.14;
-    if (m.perf) modBonus += m.perf * 0.05;
-    if (m.glow) modBonus += 0.02;
-    return { pay: Math.round(base * frac * (cond.valueMul || 1) * modBonus), cond: cond };
-  }
-
-  /* WHAT THE BAY WILL DO TO THE CAR YOU DROVE IN, each with its price, as
-     verbs on the bay (city/interactions.js: from the driver's seat they are
-     round the wheel, Q or a tap). What is already bolted on is not offered
-     again; performance offers its next stage; underglow offers the next
-     colour. (This was a nine-tab HTML panel: "[1-9] tab, [a-d] buy".) */
-  function bayRows(car) {
-    const m = car.mods || {}, R = [];
-    const add = function (label, price, fn) { R.push({ label: label + " " + fmt$(price), fn: fn }); };
-    add("Respray it", PRICE.respray, function () { doRespray(car); });
-    if (!m.armor) add("Light plating", PRICE.armor.light, function () { doMod(car, "armor", "light", PRICE.armor.light); });
-    if (m.armor !== "heavy") add("Heavy plating", PRICE.armor.heavy, function () { doMod(car, "armor", "heavy", PRICE.armor.heavy); });
-    if (!m.wedge) add("Ram wedge", PRICE.wedge, function () { doMod(car, "wedge", null, PRICE.wedge); });
-    if (!m.booster) add("Rocket booster", PRICE.booster, function () { doMod(car, "booster", null, PRICE.booster); });
-    if (!m.turret) add("Roof gun", PRICE.turret, function () { doMod(car, "turret", null, PRICE.turret); });
-    if (!m.launcher) add("Rocket pods", PRICE.launcher, function () { doMod(car, "launcher", null, PRICE.launcher); });
-    else if ((m.launcher.ammo | 0) < TUNE.launcherAmmoMax) add("Load the rockets", PRICE.launcherAmmo, function () { doResupply(car); });
-    const stage = (m.perf | 0) + 1;
-    if (stage <= 3) add("Performance stage " + stage, PRICE.perf[stage], function () { doMod(car, "perf", stage, PRICE.perf[stage]); });
-    const cols = Object.keys(GLOW_COLORS);
-    if (cols.length) {
-      const next = cols[(cols.indexOf(m.glow) + 1) % cols.length];
-      add("Underglow, " + next.toLowerCase(), PRICE.glow, function () { doMod(car, "glow", next, PRICE.glow); });
-    }
-    const sp = sellPayout(car);
-    R.push({ label: "Sell it to the shop " + fmt$(sp.pay), fn: function () { doSell(car); } });
-    return R;
-  }
-  const BAY_ROWS = 12;
-  let _bayCar = null, _bayAt = -1, _bay = [];
-  function bay() {
-    const car = liveCar(), now = CBZ.now || 0;
-    if (!car) { _bayCar = null; _bay = []; return _bay; }
-    if (car === _bayCar && now - _bayAt < 200) return _bay;
-    _bayCar = car; _bayAt = now; _bay = bayRows(car);
-    return _bay;
-  }
-  CBZ.cityModShopOpen = function () { return false; };     // (there is no menu to open)
-
-  // ---- shop actions ----------------------------------------------------------
-  function doMod(car, modId, tier, price) {
-    if (price > 0 && !(CBZ.city && CBZ.city.spend && CBZ.city.spend(price))) {
-      if (CBZ.city && CBZ.city.note) CBZ.city.note("That runs " + fmt$(price) + ".", 1.8);
-      return;
-    }
-    cityApplyCarMod(car, modId, tier);
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("Installed, your ride's meaner now.", 1.6);
-  }
-  function doResupply(car) {
-    const m = car.mods && car.mods.launcher; if (!m) return;
-    if (m.ammo >= TUNE.launcherAmmoMax) { if (CBZ.city && CBZ.city.note) CBZ.city.note("Pods already full.", 1.2); return; }
-    if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(PRICE.launcherAmmo))) {
-      if (CBZ.city && CBZ.city.note) CBZ.city.note("Rockets run " + fmt$(PRICE.launcherAmmo) + " a load.", 1.6);
-      return;
-    }
-    m.ammo = TUNE.launcherAmmoMax;
-    if (CBZ.sfx) CBZ.sfx("reload");
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("Rockets loaded, " + m.ammo + " ready.", 1.6);
-  }
-  function doRespray(car) {
-    if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(PRICE.respray))) {
-      if (CBZ.city && CBZ.city.note) CBZ.city.note("A respray runs " + fmt$(PRICE.respray) + ".", 1.6);
-      return;
-    }
-    // pick a fresh colour + cycle style; recolour the visual.
-    const palette = [0x2b2f36, 0xb02a2a, 0x1f5fb0, 0x2f8f4f, 0xe0a52a, 0xe8e8ec, 0x6a2f9a, 0xff6a00];
-    const col = palette[(rng() * palette.length) | 0];
-    car.color = col;
-    let restyled = false;
-    if (CBZ.cityCyclePlayerCarStyle) { try { CBZ.cityCyclePlayerCarStyle(); restyled = true; } catch (e) { /* keep */ } }
-    // recolour the live visual body to the new colour (paint without a rebuild).
-    try { recolor(car, col); } catch (e) { /* cosmetic */ }
-    // a visual swap orphaned our attachments — re-dress.
-    if (car.mods) applyMods(car);
-    if (CBZ.sfx) CBZ.sfx("switch");
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("Fresh paint" + (restyled ? " + new lines" : "") + ", looks clean.", 1.8);
-  }
-  function recolor(car, col) {
-    const visual = car._playerCarVisual || (car.group && car.group.userData && car.group.userData.carVisual);
-    if (!visual) return;
-    visual.traverse(function (o) {
-      if (!o.material) return;
-      const list = Array.isArray(o.material) ? o.material : [o.material];
-      list.forEach(function (mm) {
-        if (mm && mm._playerCarOwned && mm.color && mm.color.setHex && o.userData && o.userData.bodyPaint) mm.color.setHex(col);
-        // fallback: paint the largest body materials even without a bodyPaint tag
-        else if (mm && mm._playerCarOwned && mm.color && mm.color.setHex && o.userData && o.userData.isBody) mm.color.setHex(col);
-      });
-    });
-  }
-  function doSell(car) {
-    const sp = sellPayout(car);
-    if (CBZ.cityExitVehicle) CBZ.cityExitVehicle();
-    if (car.group && car.group.parent) car.group.parent.remove(car.group);
-    if (CBZ.cityCars) { const idx = CBZ.cityCars.indexOf(car); if (idx >= 0) CBZ.cityCars.splice(idx, 1); }
-    if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(sp.pay); else g.cash = (g.cash || 0) + sp.pay;
-    if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(2);
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("SOLD " + (car.model ? car.model.name : "car") + " + " + fmt$(sp.pay));
-    if (CBZ.sfx) CBZ.sfx("coin");
-  }
-
-  // ============================================================
-  // ZONE registration: a driving:true zone at the mod garage bay.
-  // ============================================================
-  function registerZone() {
-    if (!CBZ.interactions || !CBZ.interactions.registerZone) return;
-    if (registerZone._done) return;
-    registerZone._done = true;
-    const I = CBZ.interactions;
-    I.registerZone({
-      id: "zone-modshop", kind: "modshop", prio: 12, driving: true,
-      find: function (px, pz) {
-        const lot = modLot(); if (!lot) return null;
-        const mz = lot.building.modZone;
-        if (Math.hypot(px - mz.x, pz - mz.z) > mz.r) return null;
-        if (!lot._modZTarget) lot._modZTarget = { x: mz.x, z: mz.z, lot: lot };
-        return lot._modZTarget;
-      },
-      options: (function () {
-        const out = [];
-        for (let i = 0; i < BAY_ROWS; i++) {
-          out.push({ id: "modshop-row-" + i, wheel: true, prio: 30 - i, forceYes: true,
-            canShow: function () { return !!bay()[i]; },
-            label: function () { const r = bay()[i]; const s = r ? r.label : ""; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s); return s; },
-            onSelect: function () { const r = bay()[i]; _bayAt = -1; if (r) r.fn(); } });
-        }
-        return out;
-      })(),
-    });
-    if (I.describe) I.describe("modshop", function () { return { label: "Mod bay", note: "" }; });
-  }
-
-  // install the zone once interactions exist (retry on the update loop until then)
-  CBZ.onUpdate(99.7, function () {
-    if (g.mode !== "city") return;
-    registerZone();
-  });
 
   /* ==========================================================================
      THE GARAGE ITSELF (2026-09-27 de-slop). The chop shop / mod garage used to
@@ -1385,11 +942,12 @@
      the one garage you are at, merged through CBZ.storeFixtureKit:
        • sealed grey concrete over the slab, painted bay lines, a trench drain,
          oil stains where cars have stood;
-       • the MOD BAY (at the modZone the menu opens from): a two-post
-         clear-floor lift (base plates, 3 m columns, overhead beam and
-         hydraulic line, four swing arms with pads, the power unit);
-       • the CHOP BAY (at the chopZone): bare floor, a trolley jack and axle
-         stands;
+       • THE LIFT, straight behind the roller door so a car drives on to it: a
+         two-post clear-floor lift (base plates, 3 m columns, overhead beam and
+         hydraulic line, the power unit) whose arms swing in under the sills
+         and whose carriages go up with the car (city/chopshop.js works it),
+         and either side of it bare floor, where what comes off is laid;
+       • a floor bay beside it: a trolley jack and axle stands;
        • rolling tool chests, a steel workbench with a vise under a pegboard of
          tools, a two-tier tyre rack of real tyres, an air compressor with its
          tank, belt guard and a hose reel, oil drums;
@@ -1500,15 +1058,14 @@
     }
     take(-1.5, 1.5, 0, 3.0);                                                        // the doorway lane
 
-    // ---- THE MOD BAY: a two-post lift at the modZone ----
-    const mz = b.modZone ? LD(b.modZone.x, b.modZone.z) : { lat: Tf - 3, dep: 6.6 };
-    const bayLat = Math.max(-(Tf - 2.4), Math.min(Tf - 2.4, mz.lat));
-    const bayDep = Math.max(3.4, Math.min(back - 3.2, mz.dep));
+    // ---- THE LIFT, straight in behind the roller door ----
+    const side0 = b.liftSide || ((CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "chopside") : 0.3) < 0.5 ? -1 : 1);       // the strip side; the other has the skip and the floor bay
+    const bayDep = Math.max(5.9, Math.min(back - 6.0, 6.6));
     let lift = false;
     // a two-post lift at (lat, dep). `up`: its carriages and arms raised that far
     // (a car on them), else parked on the floor with the arms swung open.
-    const twoPost = function (lat, dep, up) {
-      take(lat - 2.1, lat + 2.1, dep - 2.8, dep + 2.8);
+    const twoPost = function (lat, dep, up, works) {
+      if (!works) take(lat - 2.1, lat + 2.1, dep - 2.8, dep + 2.8);
       at(lat, dep, 0, -1);                                                          // local X across the bay, Z toward the door
       const H = Math.min(3.9, CEIL - FF - 0.1), steel = 0x2a4a8a, dark = 0x1c1e22, cy = up || 0;
       for (const e of [-1, 1]) {
@@ -1516,8 +1073,8 @@
         k.box(x, 0.012, 0, 0.62, 0.024, 0.62, 0x5a5c60, "metal");                   // base plate
         k.box(x, H / 2, 0, 0.3, H, 0.34, steel, "gloss");                           // column
         k.box(x - e * 0.155, H / 2, 0, 0.012, H - 0.1, 0.2, dark);                  // carriage slot
-        k.box(x - e * 0.2, cy + 0.18, 0, 0.14, 0.2, 0.3, 0x6a6c70, "metal");        // carriage
-        for (const zz of [-1, 1]) {                                                 // swing arms + pads (open when parked, under the sills when up)
+        if (!works) k.box(x - e * 0.2, cy + 0.18, 0, 0.14, 0.2, 0.3, 0x6a6c70, "metal");        // carriage
+        if (!works) for (const zz of [-1, 1]) {                                                 // swing arms + pads (open when parked, under the sills when up)
           const a = zz * (up ? 0.95 : 0.5) * e;
           k.box(x - e * (up ? 0.45 : 0.6), cy + 0.14, zz * (up ? 0.55 : 0.32), 1.0, 0.07, 0.1, 0x6a6c70, "metal", 0, a, 0);
           k.cyl(x - e * (up ? 0.72 : 1.05), cy + 0.2, zz * (up ? 1.0 : 0.62), 0.07, 0.07, 0.06, 0x121212, "solid", 0, 0, 0, 12);
@@ -1533,14 +1090,49 @@
       collide(lat - 1.8, lat - 1.45, dep - 0.2, dep + 0.2, H);
       collide(lat + 1.45, lat + 1.8, dep - 0.2, dep + 0.2, H);
     };
-    if (Tf >= 3.0 && back > 7 && free(bayLat - 2.1, bayLat + 2.1, bayDep - 2.8, bayDep + 2.8)) {
+    // the half of it that moves: two carriages, four arms that swing in under the sills
+    const movers = function (lat, dep) {
+      const root = new THREE.Group(), p = W(lat, dep), arms = []; root.position.set(p.x, FF, p.z); root.rotation.y = yawF(0, -1); root.name = "lift";
+      const kc = KIT.create().frame(0, 0, 0, 0); for (const e of [-1, 1]) kc.box(e * 1.42, 0.18, 0, 0.14, 0.2, 0.3, 0x6a6c70, "metal"); const cg = new THREE.Group(); kc.build(cg); root.add(cg);
+      for (const e of [-1, 1]) for (const zz of [-1, 1]) {
+        const a = new THREE.Group(), ka = KIT.create().frame(0, 0, 0, 0); ka.box(0, 0.12, 0.52, 0.1, 0.07, 1.04, 0x6a6c70, "metal"); ka.cyl(0, 0.18, 0.98, 0.07, 0.07, 0.06, 0x121212, "solid", 0, 0, 0, 12); ka.build(a);
+        a.position.set(e * 1.4, 0, zz * 0.13); a.userData.out = zz > 0 ? 0 : Math.PI; a.userData.swing = -e * zz * 0.70; a.rotation.y = a.userData.out; root.add(a); arms.push(a);
+      }
+      root.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
+      return { root: root, set: function (h, grip) { root.position.y = FF + h; for (const a of arms) a.rotation.y = a.userData.out + a.userData.swing * (grip == null ? (h > 0.02 ? 1 : 0) : grip); } };
+    };
+    /* THE ROLLER DOOR of the bay, for whoever works behind it at night: wound up in
+       its head (buildings.js draws it there: the top 22 cm) until he pulls it down to his hip. One
+       mesh, slat by slat out of the head; shut that far it is a wall you can crawl
+       under. k: 0 up, 1 a metre and a quarter off the floor. */
+    const shutter = function () {
+      const RB = b.rollBay || { t0: -2.2, t1: 2.2, y1: Math.max(2.72, (b.FH || 3.2) - 0.45) }, w = RB.t1 - RB.t0 - 0.12, top = RB.y1 - 0.22, drop = top - 1.25, N = Math.ceil(drop / 0.12), g2 = new THREE.Group(), p = W((RB.t0 + RB.t1) / 2, wt * 0.45);
+      const geo = new THREE.BufferGeometry(), P = [], Nn = []; for (let i = 0; i < N; i++) for (const s of [1, -1]) { const y0 = i * 0.12, y1 = y0 + 0.12, zA = 0.022 * s, zB = 0.006 * s, q = [[-w / 2, y0, zB], [w / 2, y0, zB], [w / 2, y0 + 0.06, zA], [-w / 2, y0 + 0.06, zA], [-w / 2, y1, zB], [w / 2, y1, zB]], F = s > 0 ? [0, 1, 2, 0, 2, 3, 3, 2, 5, 3, 5, 4] : [0, 2, 1, 0, 3, 2, 3, 5, 2, 3, 4, 5]; for (let j = 0; j < 12; j++) { P.push.apply(P, q[F[j]]); Nn.push(0, j < 6 ? -0.25 : 0.25, s); } }
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(Nn), 3)); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x7d868f })); m.frustumCulled = false; g2.add(m); g2.position.set(p.x, FF, p.z); g2.rotation.y = yawF(0, -1); g2.visible = false; g2.name = "shutter"; let col = null;
+      const a = W(RB.t0, 0), q = W(RB.t1, wt), box = { minX: Math.min(a.x, q.x), maxX: Math.max(a.x, q.x), minZ: Math.min(a.z, q.z), maxZ: Math.max(a.z, q.z), y0: FF + 1.25, y1: FF + top };
+      return { root: g2, set: function (k) {
+        const down = drop * Math.max(0, Math.min(1, k)); g2.visible = down > 0.02; m.position.y = top - down; geo.setDrawRange(0, Math.min(N, Math.ceil(down / 0.12)) * 24);           // the slats above the head are still in it
+        if (k > 0.9 && !col && CBZ.colliders) { col = Object.assign({}, box); CBZ.colliders.push(col); cols.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+        else if (k <= 0.9 && col) { const i = CBZ.colliders.indexOf(col), j = cols.indexOf(col); if (i >= 0) CBZ.colliders.splice(i, 1); if (j >= 0) cols.splice(j, 1); col = null; if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      } };
+    };
+    let mover = null, roll = null;
+    if (Tf >= 4.2 && back > 9.5 && free(-1.45, 1.45, bayDep - 2.8, bayDep + 2.9)) {
       lift = true;
-      twoPost(bayLat, bayDep, 0);
+      twoPost(0, bayDep, 0, true); mover = movers(0, bayDep); roll = shutter();
+      take(-4.15, 4.15, bayDep - 2.9, bayDep + 2.9);                                  // the lift, and the floor either side of it
+      for (const e of [-1, 1]) { at(e * 3.1, bayDep, 0, -1); k.box(0, 0.0045, 0, 1.9, 0.003, 5.7, 0x77756f, "gloss"); }     // worn darker, where the parts lie
     }
+    // what city/chopshop.js works with: the floor, the way in, where the six piles go, where the new parts stand
+    out.bay = lift ? (function () {
+      const p = W(0, bayDep), r = W(side0 * Math.min(Tf - 1.2, 5.4), back - 1.5), spots = [];
+      for (const q of [[-1, 1.95], [1, 1.95], [-1, 0], [1, 0], [-1, -1.95], [1, -1.95]]) { const w = W(q[0] * side0 * 3.1, bayDep + q[1]); spots.push({ x: w.x, z: w.z }); }
+      const dw = W(0, 0); return { x: p.x, z: p.z, y: FF, yaw: yawF(0, 1), H: CEIL - FF, lift: mover.set, door: roll.set, doorAt: { x: dw.x, z: dw.z }, spots: spots, rack: { x: r.x, z: r.z } };
+    })() : null;
 
-    // ---- THE CHOP BAY: bare floor, a trolley jack, axle stands ----
-    const cz0 = b.chopZone ? LD(b.chopZone.x, b.chopZone.z) : { lat: 0, dep: 5 };
-    const cbLat = Math.max(-(Tf - 2.0), Math.min(Tf - 2.0, cz0.lat)), cbDep = Math.max(3.2, Math.min(back - 3.0, cz0.dep));
+    // ---- THE FLOOR BAY: bare floor, a trolley jack, axle stands ----
+    const cbLat = -side0 * Math.min(Tf - 2.4, 6.2), cbDep = Math.max(3.2, Math.min(back - 3.0, 5.2));
     if (free(cbLat - 1.6, cbLat + 1.6, cbDep - 2.5, cbDep + 2.5)) {
       take(cbLat - 1.6, cbLat + 1.6, cbDep - 2.5, cbDep + 2.5);
       at(cbLat, cbDep, 0, -1);
@@ -1673,7 +1265,6 @@
       k.cyl(x, y, z, 0.17, 0.17, 0.17, 0xb9bec4, "metal", 0, ry - Math.PI / 2, Math.PI / 2, 10);
       k.cyl(x, y, z, 0.05, 0.05, 0.19, 0x3a3c40, "metal", 0, ry - Math.PI / 2, Math.PI / 2, 8);
     };
-    const side0 = b.modZone ? (LD(b.modZone.x, b.modZone.z).lat >= 0 ? -1 : 1) : -1;      // the side without the lift
     // the engine crane, an engine on its chain
     const hLat = side0 * Math.min(Tf - 4.2, 6.6), hDep = Math.max(4.4, Math.min(back - 6, 6.2));
     if (free(hLat - 0.8, hLat + 0.8, hDep - 1.3, hDep + 1.2)) {
@@ -1712,7 +1303,7 @@
       collide(hLat - 0.5, hLat + 0.5, hDep - 1.1, hDep + 0.6, 2.2);
     }
     // the gas-axe trolley: oxygen and acetylene, a regulator on each, the hose coiled on the handle
-    const gLat = side0 * 2.5, gDep = Math.max(4.0, Math.min(back - 6, 7.4));
+    const gLat = side0 * 4.75, gDep = Math.max(4.0, Math.min(back - 4.4, 9.6));
     if (free(gLat - 0.4, gLat + 0.4, gDep - 0.4, gDep + 0.4)) {
       take(gLat - 0.5, gLat + 0.5, gDep - 0.5, gDep + 0.5);
       at(gLat, gDep, 0, -1);
@@ -1833,6 +1424,7 @@
 
     const group = new THREE.Group();
     k.build(group);
+    if (mover) group.add(mover.root, roll.root);
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return false;
     root.add(group);
@@ -1854,6 +1446,7 @@
     }
     out.bounds = { minX: ox - b.w / 2 - 3, maxX: ox + b.w / 2 + 3, minZ: oz - b.d / 2 - 3, maxZ: oz + b.d / 2 + 3 };
     out.lot = lot;
+    if (out.bay && CBZ.chopShop) CBZ.chopShop.open(lot, out.bay);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.interiorTrackFixture) { try { CBZ.interiorTrackFixture("mod-garage", b, group); } catch (e) {} }
     let meshes = 0, verts = 0;
@@ -1893,6 +1486,7 @@
   const TGAR = new Map();
   let tgarT = 0, tgarArena = null;
   function freeGarage(R) {
+    if (R.bay && R.lot && CBZ.chopShop) { const down = isModHostDown(R.lot, R.lot.building); CBZ.chopShop[down ? "forget" : "close"](R.lot); } R.bay = null;
     if (R.group && R.cars) for (const v of R.cars) if (v.parent) v.parent.remove(v);
     if (R.group) { if (R.group.parent) R.group.parent.remove(R.group); R.group.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
     R.group = null;

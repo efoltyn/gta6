@@ -23,7 +23,7 @@ function world(old) {
   let cf = fn(src, "crossfire"); if (old) cf = cf.replace(/if \(perp > Math\.min\([^;]*;/, OLD_PERP); if (old && !cf.includes(OLD_PERP)) throw new Error("crossfire has changed: this check needs a look");
   const hits = [], CBZ = { cityPeds: [], cityCops: [], player: { pos: { x: 999, y: 0, z: 999 } } };
   const ctx = vm.createContext({ CBZ, rng, Math, hurtActor: (a, t) => hits.push([a, t]), console });
-  vm.runInContext([fn(src, "stateMan"), fn(src, "sameSide"), fn(src, "mateInLane"), cf, "this.api = { mateInLane, crossfire, sameSide };"].join("\n"), ctx);
+  vm.runInContext([fn(src, "stateMan"), fn(src, "colleagues"), fn(src, "sameSide"), fn(src, "mateInLane"), cf, "this.api = { mateInLane, crossfire, sameSide, colleagues };"].join("\n"), ctx);
   return { CBZ, hits, api: ctx.api };
 }
 const man = (x, z, o) => Object.assign({ pos: { x, y: 0, z }, dead: false, ko: 0, kind: "security", _protUnit: "mansion", _protRole: "gate", ammo: 99 }, o);
@@ -69,4 +69,10 @@ ok(n.stuck <= n.held * 0.06, "stepping off the line clears it: " + n.stuck + " o
  // AN ORDER IN A STREET WITH PEOPLE IN IT: one man, one mark twelve metres off who only walks, six people along the pavement between them
 { const W = world(false), C = W.CBZ; seed = 11; let hit = 0, shots = 0, held = 0, longest = 0; for (let k = 0; k < 300; k++) { C.cityPeds.length = 0; W.hits.length = 0; const a = man(0, 0), t = man(rng() * 3 - 1.5, 12, { _protUnit: null, _protRole: null, kind: "civilian" }), S = Array.from({ length: 6 }, (_, i) => man(rng() * 9 - 4.5, 1.6 + i * 1.7, { _protUnit: null, _protRole: null, kind: "civilian" })); C.cityPeds.push(a, t, ...S); let wait = 0, s = 0; for (let n = 0; n < 70; n++) { const dx = t.pos.x - a.pos.x, dz = t.pos.z - a.pos.z, d = Math.hypot(dx, dz), side = W.api.mateInLane(a, t, d); if (side) { if (!s) s = -side; held++; wait++; a.pos.x += dz / d * s * 0.2; a.pos.z -= dx / d * s * 0.2; for (const p of S) p.pos.z += 0.12; continue; } longest = Math.max(longest, wait); shots++; W.api.crossfire(a, t, rng() < 0.45); break; } hit += W.hits.length; }
   console.log("an order in a street: " + shots + " of 300 got their shot, the longest wait " + (longest * 0.14).toFixed(1) + " s, " + hit + " passers-by hit"); ok(hit === 0, "no passer-by is hit by a man carrying out an order"); ok(shots > 270, "and he gets his shot within ten seconds"); }
+// NOBODY OF THE STATE FIRES AT ANOTHER (page, storm5: an officer in the street and a Secret Service man at a door, half a minute of it)
+{ const A = world(false).api, P = world(false).CBZ.player, cop = { kind: "cop", pos: {} }, door = { kind: "security", archetype: "security", job: "secret service", armed: true, pos: {} }, thief = { kind: "civilian", pos: {} };
+  ok(A.colleagues(cop, door) && A.colleagues(door, cop), "an officer and a Secret Service man at a door are colleagues"); ok(!A.colleagues(cop, thief), "a thief is not");
+  ok(!A.colleagues(cop, Object.assign({}, door, { _coup: true })) && !A.colleagues(cop, Object.assign({}, door, { rampage: true })), "one who has gone over is not");
+  ok(!A.colleagues(cop, Object.assign({}, door, { rage: { isPlayer: true } })), "one who is after the President himself is not"); ok(!A.colleagues(Object.assign({}, cop, { _order: {} }), door), "an order is an order");
+  const L = readFileSync(new URL("src/city/police.js", ROOT), "utf8"); ok(/cityStateMan\(ped\)\) return/.test(L) && /cityStateMan\(p\)\)\) continue/.test(L), "police.js puts no heat on one of them and picks none of them out"); }
 console.log("LANE: " + (bad ? "FAIL " + bad : "OK")); process.exit(bad ? 1 : 0);

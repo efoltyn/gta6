@@ -79,16 +79,9 @@
   }
 
   // ---- the car itself ---------------------------------------------------------
-  // 1.0 = pristine, down to 0.45 = a wreck that still rolls: read off the car
-  function conditionOf(car) {
-    let cond = 1;
-    try {
-      const stage = CBZ.cityCarStage ? CBZ.cityCarStage(car) : 0;
-      cond -= [0, 0.18, 0.34, 0.5][stage] || 0;
-      if (car.crumple) cond -= Math.min(0.28, car.crumple * 0.4);
-    } catch (e) {}
-    return clamp(cond, 0.45, 1);
-  }
+  // 1.0 = pristine, down to 0.45 = a wreck that still rolls: the one sheet every
+  // shop reads (city/carworth.js: missing doors and wheels, folds, the engine)
+  function conditionOf(car) { const c = car && CBZ.cityVehicleCondition ? CBZ.cityVehicleCondition(car) : null; return clamp(c ? c.pct * (car._onFire ? 0.6 : 1) : 1, 0.45, 1); }
   function condWord(c) { return c >= 0.95 ? "mint" : c >= 0.8 ? "clean" : c >= 0.62 ? "worn" : c >= 0.5 ? "rough" : "wrecked"; }
   function modelOf(car) { return (car && car.model) || { name: "Sedan", value: 3000 }; }
   function resaleOf(car, lot) {
