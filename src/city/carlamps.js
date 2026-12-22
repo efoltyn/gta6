@@ -42,7 +42,7 @@
   const CAP = 48;                 // per pool
   const LAMP_GATE2 = 75 * 75;     // acquire inside 75 m — past that a beam is a few pixels
   const HEAD_LEN = 24, HEAD_W = 8.5, TAIL_LEN = 2.6, TAIL_W = 2.4;
-  const HEAD_GAIN = 0.5;          // additive, before the tone map: a road lit, not a white sheet at the bumper
+  const HEAD_GAIN = 0.34;         // additive, before the tone map: a road lit, not a white sheet at the bumper
   const NIGHT_ON = 0.18;          // nightAmount at which lamps begin to show
 
   /* ON THE REAL GROUND. The pools used to be flat quads at car y + 0.08, and
