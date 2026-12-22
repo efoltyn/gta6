@@ -555,7 +555,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
 <script src="src/core/lights.js?v=roomlight1222q"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
-<script src="src/core/daynight.js?v=dark1222a"></script>
+<script src="src/core/daynight.js?v=war1222k+dark1222a"></script>
 
 <!-- 2. world geometry -->
 <!-- Procedural surface library: tiling colour + normal + roughness CanvasTextures
@@ -1337,7 +1337,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=war1222j"></script>
+<script src="src/city/army.js?v=war1222k"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
@@ -1468,7 +1468,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carbench.js?v=kanzler1222"></script>
 <script src="src/city/carfuria.js?v=kanzler1222"></script>
 <script src="src/city/carkanzler.js?v=kanzler1222"></script>
-<script src="src/city/carwheels.js?v=r26a"></script>
+<script src="src/city/carvista.js?v=vista1222"></script>
+<script src="src/city/carwheels.js?v=r26b"></script>
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
@@ -1748,7 +1749,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its one live organ, the mode-aware item store, moved to
      CBZ.econ.itemStore in systems/economy.js.) -->
 <script src="src/systems/helditems.js?v=lights1222"></script>
-<script src="src/city/ragdoll.js?v=crowd1222+corpse1213+mem1220e"></script>
+<script src="src/city/ragdoll.js?v=r26b+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=big1222+chop1222"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
@@ -2023,7 +2024,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->
 <script src="src/systems/roadgraph.js?v=curb1013"></script>
-<script src="src/systems/convoy.js?v=war1222e"></script>
+<script src="src/systems/convoy.js?v=column1222a"></script>
 <!-- THE PRISON WALKS TO DOORS. Owner: "Instead of flickering when walking into
      a wall falling real physics and then finding door etc". The mover is a
      straight line and actorcollide.js always said so ("an NPC may bump a wall
@@ -2055,7 +2056,7 @@ document.body.appendChild(b);}}catch(e){}})();
      nothing itself. After gore.js + wounds.js (routes through CBZ.goreImpact,
      CBZ.gore and CBZ.bodyWound), before core/loop.js so its clock makes the
      boot sort. Consumers: grapple.js, physics.js, modes/survival.js. -->
-<script src="src/systems/trauma.js?v=crowd1222"></script>
+<script src="src/systems/trauma.js?v=r26b"></script>
 <!-- PREDATOR GRAMMAR — the shared answer to "a thing hunts you and takes you":
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
@@ -2372,7 +2373,7 @@ document.body.appendChild(b);}}catch(e){}})();
      1.3 km beeline island_military.js used to order at 5 stars. Loads after
      island_military (the base publishes its own bounds), garrison (posts own
      their bodies and this file yields to them), squadai and peds. -->
-<script src="src/city/armyhunt.js?v=press1222b"></script>
+<script src="src/city/armyhunt.js?v=column1222a"></script>
 <script src="src/city/wayout.js?v=thumb1222"></script>
 <script src="src/city/armydrone.js?v=five1222"></script>
 <script src="src/city/armylift.js?v=five1222"></script>
@@ -2476,7 +2477,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/frontline.js?v=war1222g"></script>
 <script src="src/city/frontvisit.js?v=war1222j"></script>
 <script src="src/city/frontcamp.js?v=war1222h"></script>
-<script src="src/city/warhome.js?v=war1222i"></script>
+<script src="src/city/warhome.js?v=war1222k"></script>
+<script src="src/city/warcalled.js?v=war1222k"></script>
 <script src="src/city/perimeter.js?v=guards1222"></script>
 <script src="src/city/president_public.js?v=r23c"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
