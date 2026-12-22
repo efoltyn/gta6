@@ -3208,6 +3208,8 @@
   }
   function chiefVisit(first) {
     if (!first && M.chiefDay === day()) return null;
+    // (nobody comes in with the day while a crowd is in the house: she comes when it is over)
+    if (CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) { M.later.push({ at: CLOCK + 20, fn: function () { chiefVisit(first); } }); return null; }
     // no Chief of Staff, nobody walks in with the day
     if (CBZ.presidentStaff && CBZ.presidentStaff.vacant && CBZ.presidentStaff.vacant("chief")) return null;
     M.chiefDay = day();

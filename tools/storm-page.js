@@ -1,6 +1,6 @@
 /* tools/storm-page.js — THE CROWD IN THE HOUSE, STARTED AT THE BREACH. Evaluated in the page (Gang City, he is President), one scene a call,
    window.__up = the scene; every call steps the sim itself and gives numbers back. Nothing waits on the clock.
-   Set by hand, and not what the pictures are about: the crowd is there and furious, the gate gives at once, the doors after a push, the ways through
+   Set by hand, and not what the pictures are about: the crowd is there and furious, the gate gives at once, the first ten stand before the doors, the doors after a push, the ways through
    the house are known, his men have put their guns down (they have not in `guards`).
      take     he is in the room nearest a door; picture: the lens over his shoulder at the first who stands before him
      step     goes on from there: on the step in front of everybody, the game's own lens
@@ -8,7 +8,7 @@
      kill     (a fresh page) the same, but people have died: he is in his office; picture as in take
      killed   goes on until it is over
      guards   (a fresh page) his men keep their guns; until it is over, however it ends
-   Put "night-" before take, kill or guards and it is ten in the evening. */
+   Put "night-" before take, kill or guards and it is evening and dark. */
 (async () => {
   const C = window.CBZ, P = C.player, name = window.__up || "take", night = /^night-/.test(name), scene = name.replace("night-", ""), DT = 1 / 20, T0 = performance.now();
   const PP = C.presidentPublic, ST = C.presStorm, H = ST._H, site = C.presidency.site(), S = site.security, D = S.doors, K = window.__stK || (window.__stK = { t: 0, hits: [], said: [], news: [] });
@@ -29,16 +29,18 @@
   const finder = () => C.cityPeds.filter((q) => q._stormIn && !q.dead && !(q.ko > 0) && Math.abs(q.pos.y - P.pos.y) < 1 && d2(q.pos, P.pos) < 7 && !(C.wallBetween && C.wallBetween(q.pos.x, q.pos.z, P.pos.x, P.pos.z, P.pos.y + 1.5))).sort((a, b) => d2(a.pos, P.pos) - d2(b.pos, P.pos))[0];
   try {
     if (/^(take|kill|guards)$/.test(scene)) {
-      C.dayPhase(night ? 16 / 24 : 7 / 24);
+      C.dayPhase(night ? 14.5 / 24 : 7 / 24); await step(4);              // (half past eight in the evening, or one o'clock)
       if (C.politics && C.politics.setApproval) C.politics.setApproval(25);
       PP.because(scene === "kill" ? "dead" : "curfew", scene === "kill" ? "the people shot at the gate" : "the curfew", scene === "kill" ? 1 : 0.5);
-      if (!PP.protests()[0]) PP._protestNow(9000); await step(20);
+      PP._protestNow(9000); await step(20);                             // (a jump of the clock sends home whoever stood there)
       const m = PP.protests()[0]; if (!m) throw new Error("no crowd"); C.mob.setAnger(m.mob, 0.95); C.mob.temper(m.mob, { top: 0.95 });
       for (let i = 0; i < 60 && !ST.ready(true); i++);
       const len = (w) => w.reduce((a, q, i) => a + (i ? d2(q, w[i - 1]) : 0), 0), R = ST._rooms().filter((r) => r.way && r.spot), r = scene === "take" ? R.filter((q) => len(q.way) > 9).sort((a, b) => len(a.way) - len(b.way))[0] : R.find((q) => q.key === "ovaloffice") || R[0];
       out.room = r.key + ", " + len(r.way).toFixed(0) + " m from the door"; put(r.spot); await step(10);
       if (scene !== "guards") { const L = C.protection._presidential().posts.map((p) => p.ped).concat((C.protection.detail("president").units || []).map((u) => u.ped)).filter((q) => q && !q.dead); for (const q of L) { q.armed = false; q.ammo = 0; if (C.syncActorWeapon) C.syncActorWeapon(q); } out.disarmed = L.length; }
       PP._stormGate(); if (!H.on) throw new Error("no storm"); for (const d of H.doors) d.need = 3;
+      // the first of them are across the lawn already
+      await step(30); for (const b of H.bands) if (b.st === "lawn") b.men.forEach((q, i) => { const d = b.door, x = d.x - d.nx * (7 + i) + d.nz * (i % 3 - 1), z = d.z - d.nz * (7 + i) - d.nx * (i % 3 - 1); q.pos.set(x, C.floorAt ? C.floorAt(x, z) : 0, z); });
       if (scene === "guards") { if (!(await until(150, () => H.how))) out.NOT_REACHED = "no end"; }
       else {
         if (!(await until(90, () => finder() || H.hold || H.how))) out.NOT_REACHED = "nobody came to him"; await step(5);
