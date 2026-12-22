@@ -39,6 +39,7 @@
   const rim = (deg, d) => { const a = (c.road ? Math.atan2(c.road.x - c.x, c.road.z - c.z) : 0) + deg / 57.3; return [c.x + Math.sin(a) * d, c.z + Math.cos(a) * d]; };
   const car = (x, z, h) => { const v = C.cityMakeCar(x, z, h, false, C.cityEcon.carByName("Bison Frontier"), 0.2); v.road = null; v.ai = false; v.owned = true; v.pos.y = H(x, z); if (C.carOccupancyClear) C.carOccupancyClear(v); C.cityEnterVehicle(v, { instant: true }); return v; };
   const seen = () => c.place && c.men.filter((m) => m.ped && m.ped.group && m.ped.group.visible !== false).length >= Math.min(6, c.men.length);
+  const far = Math.round(R._t.near() * 0.86);          // where a group becomes real (nearer on a phone)
   const atBlock = async (d) => { C.cityHour(12.2); if (k.real) R.fold(k); k.state = "block"; k.set = false; k.toll = null; go(...at(d, 2)); return until(() => k.real && k.set && k.trucks.every((t) => !t.alive || t.car && (!t.mount || t.mount.turret || t.mount.dead)), 5); };
   if (scene === "rim" || scene === "glow") {
     C.cityHour(scene === "rim" ? 10.6 : 1.1); const [x, z] = rim(52, 92); go(x, z); out.moment = await until(scene === "rim" ? seen : () => c.place && c.place.glow && c.place.glow.on, 6); quiet(); face(c.x, c.z, 0.06); await until(null, 1.5);
@@ -46,13 +47,13 @@
   } else if (scene === "gate") {
     C.cityHour(15); const w = c.place && c.place.w(1.2, 44) || { x: rim(0, 44)[0], z: rim(0, 44)[1] }; go(w.x, w.z); face(c.x, c.z, 0.05); out.moment = await until(() => c.warn > 0 || c.up, 8); await until(null, 0.6); face(c.x, c.z, 0.05); out.warn = c.warn; out.up = c.up;
   } else if (b && scene === "stop") {
-    out.moment = await atBlock(-260); g.cash = Math.max(g.cash || 0, 900); const v = car(...at(-46, 1.8), b.h); v.v = 9; window.__kd = () => { const d = near(v.pos, b), w = Math.max(0, Math.min(9, (d - 17) * 0.7)); v.heading = b.h; v.v = w < 0.3 ? 0 : w; if (C.cam) { C.cam.yaw = b.h + Math.PI; C.cam.pitch = 0.08; } };
+    out.moment = await atBlock(-far); g.cash = Math.max(g.cash || 0, 900); const v = car(...at(-46, 1.8), b.h); v.v = 9; window.__kd = () => { const d = near(v.pos, b), w = Math.max(0, Math.min(9, (d - 17) * 0.7)); v.heading = b.h; v.v = w < 0.3 ? 0 : w; if (C.cam) { C.cam.yaw = b.h + Math.PI; C.cam.pitch = 0.08; } };
     out.moment = await until(() => k.toll && k.toll.stage, 9); tap(); await until(null, 1); tap(); out.toll = k.toll && { stage: k.toll.stage, ask: k.toll.ask };
   } else if (b && scene === "truck") {
-    out.moment = await atBlock(-260); const t = k.trucks.find((q) => q.car && q.mount) || k.trucks.find((q) => q.car);
+    out.moment = await atBlock(-far); const t = k.trucks.find((q) => q.car && q.mount) || k.trucks.find((q) => q.car);
     if (t) { const p = t.car.pos, h = t.car.heading; go(p.x + Math.sin(h) * 5.5 + Math.cos(h) * 4.2, p.z + Math.cos(h) * 5.5 - Math.sin(h) * 4.2); face(p.x, p.z, 0.02); await until(null, 1); face(p.x, p.z, 0.02); out.gun = t.mount && { rounds: t.mount.rounds, manned: !!t.mount.gunner, drawn: !!t.mount.turret }; }
   } else if (b && (scene === "chase" || scene === "sand")) {
-    const sand = scene === "sand", L = !sand && M.roadPath({ x: at(30, 0)[0], z: at(30, 0)[1] }, C.desertGas || M.camps[1].road), top = sand ? 13 : 22; out.block = await atBlock(-260);
+    const sand = scene === "sand", L = !sand && M.roadPath({ x: at(30, 0)[0], z: at(30, 0)[1] }, C.desertGas || M.camps[1].road), top = sand ? 13 : 22; out.block = await atBlock(-far);
     const p0 = sand ? { x: at(40, 70)[0], z: at(40, 70)[1] } : M._t.along(L, 60, 1.8), p1 = sand ? { x: p0.x + u.x * 30 + r.x * 44, z: p0.z + u.z * 30 + r.z * 44 } : M._t.along(L, 90, 1.8), h0 = Math.atan2(p1.x - p0.x, p1.z - p0.z); let s = 60;
     const v = car(p0.x, p0.z, h0); v.v = top;
     window.__kd = () => { heal(); v.engineHp = 100; v.dead = false; let q = { x: v.pos.x + Math.sin(h0) * 16, z: v.pos.z + Math.cos(h0) * 16 }; if (L) for (let n = 0; n < 40; n++) { q = M._t.along(L, s, 1.8); if (near(q, v.pos) > 16) break; s += 3; } let e = Math.atan2(q.x - v.pos.x, q.z - v.pos.z) - v.heading; e = Math.atan2(Math.sin(e), Math.cos(e)); v.heading += Math.max(-0.05, Math.min(0.05, e)); v.v += (top - v.v) * 0.06; if (C.cam) { C.cam.yaw = v.heading; C.cam.pitch = 0.1; } };
