@@ -3310,6 +3310,8 @@
       news(v + " assassinated", { kind: "breaking", cat: "NATION", sub: e.successor && e.successor.name ? e.successor.name + " takes the oath" : "" });
     });
     on("lockdown", function (e) { if (e && e.active) news("The capital is in lockdown", { kind: "breaking", cat: "SECURITY", sub: e.reason ? clean(e.reason) : "" }); });
+    // whoever is on his way to you, or sits there: he gets up and goes
+    on("ousted", function () { if (GUEST.v) turnBack("ousted", null, "the President was thrown out of office"); });
     on("succession", function (e) {
       const n = e && e.successor && e.successor.name ? e.successor.name : null;
       news(n ? n + " takes the oath of office" : "A new head of state takes the oath", { kind: "breaking", cat: "NATION" });

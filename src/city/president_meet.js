@@ -863,6 +863,10 @@
     emit("meeting", { phase: "ended", id: v.id, name: name, how: how, text: name + ": " + how });
   }
 
+  // thrown out of office: nobody comes to see you there any more (nobody holds it
+  // against you either: it is not you who sends them home)
+  if (CBZ.presidency && CBZ.presidency.on) CBZ.presidency.on("ousted", function () { visits().forEach(function (v) { ended(v, "ousted"); }); });
+
   CBZ.presidentMeet = {
     people: people, who: who, answerFor: answerFor, ask: ask, pay: pay, declined: declined,
     visits: visits, expected: expected, due: due, place: place, faceOf: faceOf, bodyOf: bodyOf,

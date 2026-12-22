@@ -26,7 +26,7 @@ function cross(ax, az, bx, bz, w) {
 export function world(o) {
   o = o || {};
   const walls = o.walls || [];
-  const W = { upd: [], said: [], acts: [], kills: [], left: [], clock: 0, light: 1, emits: [], loyal: o.loyal, day: o.day };
+  const W = { bus: {}, upd: [], said: [], acts: [], kills: [], left: [], clock: 0, light: 1, emits: [], loyal: o.loyal, day: o.day };
   const hit = (ax, az, bx, bz) => walls.some((w) => cross(ax, az, bx, bz, w));
   W.hit = hit;
   const P = W.P = { pos: new V3(0, 0, 0), dead: false, driving: false, _vehicle: null, isPlayer: true };
@@ -55,7 +55,7 @@ export function world(o) {
     citySay: (p, line) => { W.said.push({ t: W.clock, by: p && p.name, line }); return true; },
     worldDay: () => W.day || 3, nightTrack: () => 0.5 + 0.5 * W.light,
     presidentMeet: { memory: () => (W.memory = W.memory || o.memory || {}) },
-    presidency: { seat: () => ({ id: "republic", kind: "country" }), emit: (k, d) => W.emits.push({ k, d, t: W.clock }) },
+    presidency: { seat: () => ({ id: "republic", kind: "country" }), emit: (k, d) => { W.emits.push({ k, d, t: W.clock }); (W.bus[k] || []).forEach((f) => f(d)); }, on: (k, f) => { (W.bus[k] = W.bus[k] || []).push(f); } },
     protection: { get: (id) => (id === "off_republic" ? { id, memberPedRefs: W.detail } : null), release(p) { p._mo = null; }, moveToward: (p, x, z, spd, dt) => { p.state = "walk"; legs(p, x, z, spd, dt, 0.3); } },
     politics: { act: (verb, a) => { W.acts.push({ t: W.clock, verb, target: a.target, by: a.by, witnesses: a.witnesses, quiet: a.quiet }); return { ok: true }; }, event: (k, x) => { (W.events = W.events || []).push(x); }, instLoyalty: W.loyal == null ? undefined : () => W.loyal },
     npcTransitionSafe: () => false,
@@ -75,8 +75,11 @@ export function world(o) {
   const sb = { window: null, CBZ, THREE: { Raycaster: class { set() {} intersectObjects() { return []; } }, Vector3: V3 }, console, Math, Object, Array, Set, Map, WeakMap, WeakSet, Float32Array, Int32Array, Uint8Array, JSON, isFinite, Number, String, Date, Infinity, NaN, parseInt, parseFloat, performance: { now: () => W.clock * 1000 }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {} };
   sb.window = sb;
   vm.createContext(sb);
+  // (as in index.html: presidency.js is parsed long after all of these)
+  const late = CBZ.presidency; CBZ.presidency = undefined;
   for (const f of FILES) if (SRC[f] && !(f.endsWith("hunted.js") && !o.hunted) && !(f.endsWith("known.js") && !o.known)) vm.runInContext(SRC[f], sb, { filename: f });
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz), "city"), CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz));
+  CBZ.presidency = late;
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setLight(() => W.light);
   const DT = 1 / 30;
   W.guns = o.guns !== false;                     // (false: they never fire, so a chase can be watched)
