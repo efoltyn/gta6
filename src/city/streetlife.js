@@ -1990,7 +1990,7 @@
   function footY(r) {
     const x = S.x[r], z = S.z[r], b = mTY[r];
     if (qB[r] === b && Math.abs(x - qX[r]) + Math.abs(z - qZ[r]) < 0.3) return qY[r];
-    let y = b; if (CBZ.groundAt && !onIsles()) { try { const v = CBZ.groundAt(x, z, Math.max(b, S.y[r]) + 0.1); if (v > b - 1.5 && v < b + 0.75) y = v; } catch (e) {} }
+    let y = b; if (CBZ.groundAt && !onIsles()) { try { const v = CBZ.groundAt(x, z, Math.max(b, S.y[r]) + 0.1); if (v > b - 1.5) y = v; } catch (e) {} }
     qX[r] = x; qZ[r] = z; qB[r] = b; qY[r] = y; return y;
   }
   // every member toward its slot (walking) or its spot (standing)
