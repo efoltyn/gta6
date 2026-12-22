@@ -1082,8 +1082,20 @@
     job.state = "built";
     if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
+  /* Out of the scene while it settles, and its sight blockers out of the live
+     list with it: they stayed in for the four frames a settle takes, so a
+     bullet, the camera boom or a guard's eye met the walls of a building that
+     was not standing (stepHold's trap, one step later). */
   function holdSettle(job) {
+    takeLos(job);
     for (const it of job.objs || []) if (it.parent && it.o && it.o.parent === it.parent) it.parent.remove(it.o);
+  }
+  // the merge passes decide what keeps its identity from the live blocker list:
+  // a held job's own are in it for as long as fn runs
+  function withBlockers(job, fn) {
+    const L = CBZ.losBlockers, own = job.los, n = L ? L.length : 0;
+    if (L && own) for (let i = 0; i < own.length; i++) L.push(own[i]);
+    try { fn(); } finally { if (L && own) L.length = n; }
   }
   function settleGroup(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
@@ -1103,14 +1115,14 @@
         job._settleG = G;
         job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
         job.objs.push({ o: G, parent: root });
-        try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
+        withBlockers(job, function () { try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); } });
       }
     }
   }
   function settleInstAndSpill(job) {
     const G = job._settleG;
     job._settleG = null;
-    if (G) { try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {} }
+    if (G) withBlockers(job, function () { try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {} });
     if (job.spill == null) { try { measureSpill(job); } catch (e) {} }
   }
   function settleFreeze(job) {
@@ -1124,6 +1136,12 @@
     }
   }
   function settleAttach(job) {
+    if (job.los && CBZ.losBlockers) {
+      for (const it of job.objs || []) if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
+      for (const it of job.objs || []) if (it.o) it.o.updateWorldMatrix(true, true);      // (a ray may meet it before a frame is drawn)
+      for (const m of job.los) { if (CBZ.losAdd) CBZ.losAdd(m); else CBZ.losBlockers.push(m); }
+      job.los = null;
+    }
     for (const it of job.objs || []) {
       if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}

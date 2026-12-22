@@ -148,25 +148,49 @@
   };
   /* ... and the dispose itself. A self-painting canvas also hands its canvas
      back (the next draw paints it again). ANY OTHER CANVAS IS THE ONLY COPY OF
-     ITS PICTURE once the GPU's is gone, so it goes only when the caller says
-     the texture is its own (opts.own: born in what is being torn down, and on
-     no shared material). It used to go every time: a town freed before the
-     first tree was ever drawn (a Pilot's first minute is in the air) gave back
-     the one bark canvas, the one leaf canvas, the one house-number plate, and
-     from then on every street tree in the world was a black post with no
-     crown (a blank picture is transparent black: a trunk draws it, the leaves'
-     cut-out drops every pixel of it). Not its own: the GPU copy goes, the
-     canvas stays, and the next draw uploads it again. */
+     ITS PICTURE once the GPU's is gone, and whether somebody still wants it is
+     not the tear-down's to guess: twenty-odd files paint a sign, a bark, a
+     flight board once, keep it in a variable, and put it on whatever is built
+     next. It used to go every time: a town freed before the first tree was
+     ever drawn (a Pilot's first minute is in the air) gave back the one bark
+     canvas and the one leaf canvas, and from then on every tree in the world
+     was a black post with no crown (a blank picture is transparent black: a
+     trunk draws it, the leaves' cut-out drops every pixel of it); the first
+     airport freed took the flight boards of every other.
+     So a picture goes by who can still reach it:
+       its canvas is whole   the GPU copy goes, the canvas stays with the
+                             texture: the next draw uploads it again, and if
+                             nobody keeps the texture both are collected
+       only the GPU has it   it stays there until the texture itself is
+                             collected (letGo), which a cache prevents
+     A BIG ONE (over BIG_PX) does not wait for the collector: a painted ground
+     is what a phone runs out of memory on, and nobody caches one. It goes at
+     once when the caller says it is its own (opts.own). */
+  const BIG_PX = 1024 * 1024;
+  const gone = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(function (r) {
+    try { if (r.gl.isTexture(r.h)) { r.gl.deleteTexture(r.h); r.mem.textures--; A.collected = (A.collected || 0) + 1; } } catch (e) {}
+  }) : null;
+  function letGo(t) {
+    if (!gone) return false;
+    if (t._cbzLetGo) return true;
+    const R = CBZ.renderer, p = R && R.properties ? R.properties.get(t) : null, gl = R && R.getContext && R.getContext();
+    if (!p || !p.__webglTexture || !gl) return false;
+    gone.register(t, { gl: gl, h: p.__webglTexture, mem: R.info.memory });
+    t._cbzLetGo = true;
+    return true;
+  }
   CBZ.texDispose = function (t, opts) {
+    const d = Object.getOwnPropertyDescriptor(t, "image"), own = !!(opts && opts.own);
+    const im = t.isCanvasTexture && !(d && d.get) ? t.image : null;
+    if (im && typeof im.getContext === "function" && !t._shared) {
+      const big = (t._cbzFreed ? (t._cbzW | 0) * (t._cbzH | 0) : im.width * im.height) > BIG_PX;
+      if (t._cbzFreed && !big && letGo(t)) return;
+      t.dispose();
+      if (own && big && !t._cbzFreed) { giveBack(im); t._cbzFreed = true; }
+      return;
+    }
     t.dispose();
     if ((t._cbzLazy || t._cbzLive) && t._cbzRelease) t._cbzRelease();
-    else if (opts && opts.own && t.isCanvasTexture && !t._shared && !t._cbzFreed) {
-      const d = Object.getOwnPropertyDescriptor(t, "image");
-      if (!(d && d.get)) {
-        const im = t.image;
-        if (im && typeof im.getContext === "function") { giveBack(im); t._cbzFreed = true; }
-      }
-    }
   };
 
   // a repaint after the canvas went: say so (the texture now uploads 1x1)

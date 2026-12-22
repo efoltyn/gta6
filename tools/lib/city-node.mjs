@@ -103,6 +103,7 @@ export function loadGame(opts) {
   const linkFrames = opts.linkFrames | 0;
   const gl = fakeGL({ parallel: linkFrames > 0 });
   gl.getBufferSubData = function () {};
+  gl.isTexture = (t) => !!t;
   /* EVERY BLANK CANVAS THE RENDERER SENDS TO THE GPU: a texture nobody painted,
      or one whose canvas was given back before it was uploaded. Drawn, it is
      black; alpha-tested, it is not there at all. */
