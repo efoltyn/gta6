@@ -8011,6 +8011,13 @@
   }
   function move(ped, dt, animate, lod) {
     if (lod == null) lod = animate ? 0 : 2;
+    // WHO LIES IN A BED AND CANNOT GET UP (city/hospital.js) is the bed's: nobody turns
+    // him, walks him or talks him out of it. entities/moves_posture.js holds the pose.
+    if (ped._bedfast && ped._propLie && !ped.dead && !(ped.ko > 0)) {
+      ped.state = "sit"; ped.speed = 0; ped._faceT = 0; ped.chatT = 0; ped.moveOrder = null; ped.path = null;
+      if (animate && !(CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(ped))) animChar(ped.char, 0, dt);
+      return;
+    }
     // physics.js owns the short vault/mantle trajectory once this pedestrian
     // commits. Keep it ahead of face/chat/wander steering so those ordinary
     // behaviours cannot pull the body back to the near side halfway through.
