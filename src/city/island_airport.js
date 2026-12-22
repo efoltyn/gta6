@@ -1837,7 +1837,7 @@
   const C_METAL  = 0xb9c0c8;   // fuselage aluminium
   const C_FENCE  = 0x8a9099;   // chain-link tone
 
-  CBZ.addLandmass(function (city) {
+  CBZ.addLandmass(CBZ.steps(function* (city) {
     const root = city.root;
     armRng();
     // a city rebuild re-runs this builder → fresh plane groups. Clear the capture
@@ -1957,6 +1957,7 @@
     const REMOTE_XS = [125 + ADX, 193 + ADX];
 
 
+    yield;
     // =====================================================================
     //  6) CONTROL TOWER — a tall shaft with a glass cab on top, set beside
     //     the apron with a clear sightline down the runway. Solid collider.
@@ -2350,6 +2351,7 @@
       "airport-tower"
     );
 
+    yield;
     // =====================================================================
     //  7) AIRCRAFT — the parked fleet. The airframe (hull, cabin furniture,
     //     doors, gear, lights) is CBZ.airframes'; this turns it into a ROOM
@@ -2595,6 +2597,7 @@
       };
     }
 
+    yield;
     // =====================================================================
     //  10) PERIMETER FENCE — the WHY you can't drive into the sea except via
     //      the causeway. A thin collider wall around the footprint with a
@@ -2815,6 +2818,7 @@
       "airport-fence"
     );
 
+    yield;
     // =====================================================================
     //  10b) THE FORECOURT (AIRPORT_ENTRY_V2) — "the road should lead up to
     //       the entrance for drop off". Opening the fence is half of it; the
@@ -3324,5 +3328,5 @@
         _reg = true;
       });
     }
-  }, 21);
+  }), 21);
 })();

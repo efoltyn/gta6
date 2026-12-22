@@ -131,7 +131,7 @@
         canShow: function () { const s = FL().status(); return !p.dead && !!war() && s.order !== q[0] && !(q[0] === "attack" && s.holds === false); },
         onSelect: function () { const w = war(); if (!w) return; const r = FL().order(w.id, me(), q[0]); speak(p, r.ok ? r.line : r.why); } });
     });
-    I.registerFor(p, { id: "front-report", slot: "l", prio: 36, campaignSafe: true, label: "Report", canShow: function () { return !p.dead; }, onSelect: function () { V && (V.lines = report(), V.lineT = 0); } });
+    I.registerFor(p, { id: "front-report", offer: true, slot: "l", prio: 36, campaignSafe: true, label: "Report", canShow: function () { return !p.dead; }, onSelect: function () { V && (V.lines = report(), V.lineT = 0); } });
   }
   function speak(p, line) { if (p && !p.dead && CBZ.speech && CBZ.speech.say) safe(function () { CBZ.speech.say(p, line, { force: true, secs: Math.max(2.4, line.length * 0.062) }); }); }
   function metres(m) { const k = Math.round(m / 100) / 10; return m < 950 ? Math.max(50, Math.round(m / 50) * 50) + " metres" : k === 1 ? "a kilometre" : k + " kilometres"; }

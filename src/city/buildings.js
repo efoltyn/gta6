@@ -809,8 +809,9 @@
       }
     });
 
-    if (!b._hiddenWorldInsts) b._hiddenWorldInsts = [];
-    const saved = b._hiddenWorldInsts;
+    // what was put away: one list of numbers and one of places per pool (an object
+    // and an array of its own for every pane of a fallen district was 15 MB)
+    const saved = b._hiddenWorldInsts || (b._hiddenWorldInsts = []);
     let hidden = 0;
     pools.forEach(function (im) {
       if (!im || !im.instanceMatrix) return;
@@ -826,7 +827,7 @@
       }
       const arr = im.instanceMatrix.array;
       const cap = Math.min(im.instanceMatrix.count || 0, Math.max(im.count || 0, u.litCapacity || 0));
-      let dirty = false;
+      const ids = [];
       for (let i = 0; i < cap; i++) {
         const o = i * 16;
         // Skip already-zeroed instances (e.g. already hidden by collapse.js or shattered pane)
@@ -850,12 +851,14 @@
           }
           if (onNeighbor) continue;
         }
-        saved.push({ im: im, i: i, m: arr.slice(o, o + 16) });
-        arr.set(_wZero, o);
-        dirty = true;
-        hidden++;
+        ids.push(i);
       }
-      if (dirty) im.instanceMatrix.needsUpdate = true;
+      if (!ids.length) return;
+      const at = Uint32Array.from(ids), m = new Float32Array(at.length * 16);
+      for (let q = 0; q < at.length; q++) { const o = at[q] * 16; m.set(arr.subarray(o, o + 16), q * 16); arr.set(_wZero, o); }
+      saved.push({ im: im, at: at, m: m });
+      hidden += at.length;
+      im.instanceMatrix.needsUpdate = true;
     });
     if (b._roofExtras) {
       for (let i = 0; i < b._roofExtras.length; i++) {
@@ -878,15 +881,14 @@
     let restored = 0;
     const saved = b._hiddenWorldInsts;
     if (saved && saved.length) {
-      const touched = new Set();
       for (let i = 0; i < saved.length; i++) {
-        const r = saved[i];
-        if (!r || !r.im || !r.im.instanceMatrix) continue;
-        r.im.instanceMatrix.array.set(r.m, r.i * 16);
-        touched.add(r.im);
-        restored++;
+        const r = saved[i], im = r.im;
+        if (!im || !im.instanceMatrix || !im.instanceMatrix.array.length) continue;      // (its district was freed meanwhile)
+        const arr = im.instanceMatrix.array;
+        for (let q = 0; q < r.at.length; q++) arr.set(r.m.subarray(q * 16, q * 16 + 16), r.at[q] * 16);
+        im.instanceMatrix.needsUpdate = true;
+        restored += r.at.length;
       }
-      touched.forEach(function (im) { im.instanceMatrix.needsUpdate = true; });
       saved.length = 0;
     }
     if (b._roofExtras) {
@@ -10530,7 +10532,11 @@
     if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
   };
   // the module lists a streamed job writes to (freed with it)
-  if (CBZ.streamBus) { CBZ.streamBus(cityGlass, "cityGlass"); CBZ.streamBus(cityDoors, "cityDoors"); }
+  if (CBZ.streamBus) {
+    CBZ.streamBus(cityGlass, "cityGlass"); CBZ.streamBus(cityDoors, "cityDoors");
+    // (every pool of panes, window bars and bricks ever made stood in these: core/citystream.js letGo)
+    CBZ.streamBus(glassPools, "glassPools"); CBZ.streamBus(litPools, "litPools"); CBZ.streamBus(masonryPools, "masonryPools");
+  }
   // a freed job's broken panes take their teeth and their windows' rooms out
   // of the shared pools (those outlive every job)
   if (CBZ.streamBusHook) CBZ.streamBusHook({
@@ -10620,7 +10626,7 @@
 
   // Separate parcels keep the original shops, landmark reservations and lot ids.
   // Place only after the annex and the ground/water regions have been built.
-  CBZ.cityOutskirts = function (city) {
+  CBZ.cityOutskirts = CBZ.steps(function* (city) {              // (a house at a time: config.js)
     if (!CBZ.cityClearParcel || !city.homeLots || !city.shopLots) return;
     const occupied = city.lots.concat(city.annex && city.annex.lots || []);
     const metros=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
@@ -10735,7 +10741,7 @@
         }
       }
     }
-    specs.forEach(function ([name,style,color,w,d,st,price,address],i) {
+    const place = function ([name,style,color,w,d,st,price,address],i) {
       let lot=estateSite(w,d,price ? null : {commercial:true,minDist:210});
       if (!price && !lot) for (let radius=210; radius<=1050 && !lot; radius+=32) {
         for (let k=0;k<36;k++) {
@@ -10830,8 +10836,9 @@
         }
       }
       occupied.push(lot); city.lots.push(lot);
-    });
-  };
+    };
+    for (let i = 0; i < specs.length; i++) { yield; place(specs[i], i); }
+  });
 
   // (a build that can stop, config.js CBZ.steps: at every parcel)
   CBZ.cityBuildings = CBZ.steps(function* (city) {

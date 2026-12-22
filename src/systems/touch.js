@@ -795,7 +795,12 @@
       lift = Math.max(0, Math.round(innerHeight - hb.top + 10 - baseGap));
     }
     const right = haveCluster ? Math.round(Math.max(112, innerWidth - cl + 12)) : 0;
-    const bottom = hb ? Math.round(innerHeight - hb.top + 12) : 0;
+    let bottom = hb ? Math.round(innerHeight - hb.top + 12) : 0;
+    /* A LONG WORD IN THE DOCK LAY ON THE STICK. The column grows to the left with its longest word
+       (190 px at most), and on a phone held upright it then ends at 24 px: over the middle of the
+       ring he walks with. When it reaches that far it stands above the ring. */
+    const sv = visibleRect(document.getElementById("survVerbs")), st = visibleRect(document.getElementById("tstick"));
+    if (sv && st && sv.left < st.left + st.width * 0.7 && sv.right > st.left) bottom = Math.max(bottom, Math.round(innerHeight - st.top + 8));
     const sig = lift + "|" + right + "|" + bottom + "|" + innerWidth + "x" + innerHeight;
     if (sig === floorSig) return;
     floorSig = sig;

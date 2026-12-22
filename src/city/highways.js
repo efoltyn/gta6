@@ -2073,11 +2073,13 @@
       if (_atlas) { _atlas.specs.length = 0; _atlas.paint(); }
     }, -1000);
     // the late build: after the continent (97) has published the coast
-    CBZ.addLandmass(function (city) {
+    CBZ.addLandmass(CBZ.steps(function* (city) {            // (a road at a time: config.js)
       const list = _pending.slice(); _pending = []; _lateDone = true;
-      for (const rec of list) { try { buildNow(rec, city); } catch (e) { console.error("[highways]", e); } }
+      for (const rec of list) { try { buildNow(rec, city); } catch (e) { console.error("[highways]", e); } yield; }
       try { mergeHighwayDecks(city); } catch (e) { console.error("[highways] merge", e); }
-      if (CBZ.buildInterchanges) { try { CBZ.buildInterchanges(city); } catch (e) { console.error("[interchange]", e); } }
+      yield;
+      if (CBZ.buildInterchanges) { try { yield* CBZ.stepped(CBZ.buildInterchanges, CBZ, [city]); } catch (e) { console.error("[interchange]", e); } }
+      yield;
       try { causewayMouthGantries(city); } catch (e) { console.error("[highways] gantries", e); }
       try { CBZ.highwayBendSigns = bendChevrons(); } catch (e) { console.error("[highways] bend signs", e); }
       try { dressLandmarkBridge(city); } catch (e) { console.error("[highways] bridge", e); }
@@ -2101,7 +2103,7 @@
         m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.hwy = true;
         root.add(m);
       }
-    }, 97.5);
+    }), 97.5);
   }
 
   function dressLandmarkBridge(city) {

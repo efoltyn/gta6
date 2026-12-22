@@ -1290,7 +1290,7 @@
         onSelect: function () { heard(ped); } });
       return;
     }
-    I.registerFor(ped, { id: "pv-shake-hands", slot: "e", prio: 30, campaignSafe: true, forceYes: true, label: "Shake hands",
+    I.registerFor(ped, { id: "pv-shake-hands", offer: true, slot: "e", prio: 30, campaignSafe: true, forceYes: true, label: "Shake hands",
       canShow: function () { return playerPres() && !ped.dead && !ped._shook; },
       onSelect: function () { ped._shook = true; if (!polAct("handshake", ped)) shock(0.1); hype(ped, 3); say(ped, rpick(["An honour, sir!", "God bless you, Mr. President!", "Keep going, sir!"]), "#d9f2c8", 2.4); } });
     I.registerFor(ped, { id: "pv-selfie", prio: 28, campaignSafe: true, forceYes: true, label: "Selfie",

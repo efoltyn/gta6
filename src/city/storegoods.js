@@ -223,6 +223,7 @@
      and centred on its footprint, at its REAL size: a water bottle is 21 cm
      tall on the shelf because it is 21 cm tall in your hand. */
   const PROTO = Object.create(null);           // name -> { geo, w, h, d, tris } | null
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(PROTO);        // (core/heldpack.js: what waits here unread is packed)
   function protoOf(name) {
     if (PROTO[name] !== undefined) return PROTO[name];
     PROTO[name] = null;

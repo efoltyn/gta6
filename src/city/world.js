@@ -319,6 +319,7 @@
     };
     // a new world: the previous build's streets (downtown + every town the
     // same kit laid) leave the floor registry before this one's are laid
+    yield;
     if (CBZ.streetKit && CBZ.streetKit.reset) CBZ.streetKit.reset();
     const street = CBZ.streetKit ? CBZ.streetKit.build({
       root, xLines, zLines, ROAD, BLK, apron: CBZ.frontier ? 2 : undefined, lotHalf: LOT_HALF, footway: FOOTWAY, cornerR, cornerRAt,
@@ -343,6 +344,7 @@
     // gravel, park paths) is a splat baked from the real lot, not a tile.
     // Was: a two-tone checker lawn under a photo, a flat-colour yard and a
     // 6 m slab canvas, one per district, three draw calls.
+    yield;
     if (street) {
       const gmat = CBZ.cityGround
         ? CBZ.cityGround.material({ lots, districts: DISTRICTS, xLines, zLines, ground: PLAN.ground })
@@ -825,7 +827,7 @@
     if (CBZ.cityWorldGeo) try { yield* CBZ.stepped(CBZ.cityWorldGeo, CBZ, [city]); } catch (e) { console.error("[city worldgeo]", e); }
     // No procedural horizon/backdrop terrain is built. Elevation must be owned
     // by a reachable registered landmass and its shared ground-height oracle.
-    if (!CBZ.frontier && CBZ.cityOutskirts) CBZ.cityOutskirts(city);
+    if (!CBZ.frontier && CBZ.cityOutskirts) yield* CBZ.stepped(CBZ.cityOutskirts, CBZ, [city]);
     yield;
     if (CBZ.bootStep) CBZ.bootStep("city:props");
     if (CBZ.cityProps && (!CBZ.frontier || CBZ.frontier.level>=2)) try { CBZ.cityProps(city); } catch (e) { console.error("[city props]", e); }

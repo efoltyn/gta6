@@ -194,7 +194,7 @@
     const k = o.userData && o.userData.worldSpacePool;
     return k === "cityInteriorGlow" || k === "cityBrokenWindowRooms";
   };
-  CBZ.slicePrune = function (root, colStart, platStart) {
+  CBZ.slicePrune = CBZ.steps(function* (root, colStart, platStart) {          // (config.js: a build that can stop)
     const s = CBZ.slice; if (!s || !root || !window.THREE) return null;
     const THREE = window.THREE;
     const R = s.keepR();
@@ -291,13 +291,15 @@
     }
     const prunedTops = new Set();
     const kids = root.children.slice();
-    for (const k of kids) judge(k, 0);
+    { let n = 0; for (const k of kids) { judge(k, 0); if (!(++n & 15)) yield; } }
+    yield;
     // LOS blockers that went with a pruned subtree leave the list too: a
     // detached wall still in CBZ.losBlockers kept its whole building alive
     // through its parent chain (measured: 8.5k of the estate slice's 9.7k
     // blockers, ~100 MB of heap) and still blocked sight where nothing stands.
     // Streamed, each goes with its parked job and returns when it does.
     stats.los = CBZ.sliceDropDetachedLos(root, prunedTops);
+    yield;
     const keepRect = function (c) {
       if (!c || c.minX == null) return true;
       return CBZ.sliceKeepsRect(c.minX, c.maxX, c.minZ, c.maxZ);
@@ -343,11 +345,11 @@
     if (s.stream && CBZ.streamCompactParked) {
       const some = function (n) { try { return CBZ.streamCompactParked(root, n); } catch (e) { console.error("[compact parked]", e); return 0; } };
       const idle = function () { const n = some(1); stats.compacted = (stats.compacted || 0) + n; if (n) CBZ.afterBoot(idle); };
-      if (CBZ.isMobileDevice || !CBZ.afterBoot) stats.compacted = some(Infinity); else CBZ.afterBoot(idle);
+      if (CBZ.isMobileDevice || !CBZ.afterBoot) { stats.compacted = 0; for (let n; (n = some(1)) > 0;) { stats.compacted += n; yield; } } else CBZ.afterBoot(idle);
     }
     CBZ.slicePruneResult = stats;
     return stats;
-  };
+  });
 
   // the top of o's detached subtree, or null when o is in the scene
   function detachedTop(o, root) {
