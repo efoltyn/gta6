@@ -276,7 +276,7 @@
       for (const s of ["e0", "e1"]) { S.col(s + "o", I32, -1); S.col(s + "t", F); S.col(s + "v", F); S.col(s + "k", U8); S.col(s + "x", F); S.col(s + "z", F); S.col(s + "X", F); S.col(s + "Z", F); }
       S.col("acqT", F); S.col("aimT", F); S.col("cool", F); S.col("burst", U8);
       S.col("mag", I16); S.col("ammo", I16); S.col("reloadT", F); S.col("heat", F); S.col("rngE", F); S.col("rngTgt", I32, -1);
-      S.col("supp", F); S.col("dgx", F); S.col("dgz", F); S.col("dgs", U8); S.col("stress", F); S.col("cap", F); S.col("bleed", F); S.col("down", U8); S.col("aidBy", I32, -1); S.col("aidOn", I32, -1); S.col("aidEnd", F);
+      S.col("supp", F); S.col("dgx", F); S.col("dgz", F); S.col("dgs", U8); S.col("dgt", F); S.col("stress", F); S.col("cap", F); S.col("bleed", F); S.col("down", U8); S.col("aidBy", I32, -1); S.col("aidOn", I32, -1); S.col("aidEnd", F);
       S.col("pin", U8); S.col("flashT", F, -99); S.col("thinkAt", F); S.col("contactT", F, -99); S.col("crackT", F, -99);
       S.col("hitX", F); S.col("hitZ", F); S.col("shots", I32); S.col("hits", I32);
       S.col("plF", U8); S.col("plB", U8); S.col("plS", U8); S.col("helm", U8);
@@ -320,7 +320,7 @@
         e0o: c.e0o, e0t: c.e0t, e0v: c.e0v, e0k: c.e0k, e0x: c.e0x, e0z: c.e0z, e0X: c.e0X, e0Z: c.e0Z,
         e1o: c.e1o, e1t: c.e1t, e1v: c.e1v, e1k: c.e1k, e1x: c.e1x, e1z: c.e1z, e1X: c.e1X, e1Z: c.e1Z,
         acqT: c.acqT, aimT: c.aimT, cool: c.cool, burst: c.burst, mag: c.mag, ammo: c.ammo, reloadT: c.reloadT, heat: c.heat, rngE: c.rngE, rngTgt: c.rngTgt,
-        supp: c.supp, dgx: c.dgx, dgz: c.dgz, dgs: c.dgs, stress: c.stress, cap: c.cap, bleed: c.bleed, down: c.down, aidBy: c.aidBy, aidOn: c.aidOn, aidEnd: c.aidEnd, pin: c.pin,
+        supp: c.supp, dgx: c.dgx, dgz: c.dgz, dgs: c.dgs, dgt: c.dgt, stress: c.stress, cap: c.cap, bleed: c.bleed, down: c.down, aidBy: c.aidBy, aidOn: c.aidOn, aidEnd: c.aidEnd, pin: c.pin,
         flashT: c.flashT, thinkAt: c.thinkAt, contactT: c.contactT, crackT: c.crackT, hitX: c.hitX, hitZ: c.hitZ, shots: c.shots, hits: c.hits,
         plF: c.plF, plB: c.plB, plS: c.plS, helm: c.helm, inF: c.inF, inB: c.inB, inS: c.inS, inH: c.inH, plSo: c.plSo, inSo: c.inSo, vx: c.vx, vz: c.vz,
         spd: c.spd, postAt: c.postAt, cvk: c.cvk, cvp: c.cvp, cvl: c.cvl, cvx: c.cvx, cvz: c.cvz, cpx: c.cpx, cpz: c.cpz,
@@ -1412,6 +1412,16 @@
         }
         return;
       }
+      /* OUT OF A HULL (mass.js massFan, dgs 2): away from the door and into a line, both sides of it, before
+         anything else. They stayed where they had jumped down, a metre from each other, and one burst had
+         them all: thirty men on nineteen metres against thirty-four on a hundred and seventy. Pinned he
+         lies down where he is; after half a minute he is wherever the fight has him. */
+      if (G.dgs[r] === 2) {
+        const d = Math.hypot(G.dgx[r] - G.x[r], G.dgz[r] - G.z[r]);
+        if (d < 1.2 || simT - G.dgt[r] > 30 || G.cvk[r] || G.aidOn[r] >= 0 || (known && Math.hypot(tx - G.x[r], tz - G.z[r]) < 40)) {
+          G.dgs[r] = 0; if (G.mv[r] === MOVE.run || G.mv[r] === MOVE.walk) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; if (G.postT[r] <= 0) setPost(r, inContact ? POST.prone : POST.kneel, true); }
+        } else if (!(G.supp[r] > D.pinAt)) { G.gx[r] = G.dgx[r]; G.gz[r] = G.dgz[r]; G.mv[r] = d > 4 ? MOVE.run : MOVE.walk; if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand, true); return; }
+      }
       /* TOLD TO DIG IN (order.dig, mass.js orderRows): first to his own place in the line,
          then down in the grass, three in four of them flat: with the enemy in sight five
          hundred metres off as much as without him. (In contact they stood in the bunch
@@ -1419,7 +1429,7 @@
          inside forty metres it is a fight like any other. */
       if (sq >= 0 && SQ.oD[sq] && !G.cvk[r] && G.aidOn[r] < 0 && !(known && Math.hypot(tx - G.x[r], tz - G.z[r]) < 40)) {
         let inPlace = false;
-        if (G.dgs[r] && !(G.supp[r] > D.pinAt)) {
+        if (G.dgs[r] === 1 && !(G.supp[r] > D.pinAt)) {
           const d = Math.hypot(G.dgx[r] - G.x[r], G.dgz[r] - G.z[r]);
           if (d > 1) { G.gx[r] = G.dgx[r]; G.gz[r] = G.dgz[r]; G.mv[r] = d > 6 ? MOVE.run : MOVE.walk; if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand); return; }
           G.dgs[r] = 0; inPlace = true; G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r];

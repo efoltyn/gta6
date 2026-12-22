@@ -165,6 +165,19 @@ function updateMorale() {
     A.pNow += m._mw * (0.45 + 0.55 * hf);
   }
   if (MASS.on) MASS.armies();             // a tiered battle: the army is every row
+  /* AND WHOEVER IS STILL ABOARD. A man in the back of a truck stands in no list until he gets out, so an army
+     that came by truck was its trucks: four against thirty-four, morale 0.14 in the first second, and the
+     thirty who then climbed out took that with them. Half of them ran at once, before anybody had been hit,
+     and the side that rode lost fourteen battles of sixteen. (His place in the sum goes with him when he
+     gets out: mass.js landMan.) */
+  for (let i = 0; i < men.length; i++) {
+    const v = men[i], A = v.vehicle && v.seats ? ARMY[v.team] : null; if (!A) continue;
+    for (let k = 0; k < v.seats.length; k++) {
+      const q = v.seats[k].crew ? null : v.seats[k].man; if (!q) continue;
+      if (!q._mc) { q._mc = 1; q._mw = manWeight(q); A.p0 += q._mw; A.men0++; }
+      if (!v.dead && !q.dead) { A.alive++; A.pNow += q._mw; }
+    }
+  }
   ["red", "blue"].forEach(function (t) {
     const A = ARMY[t], F = ARMY[t === "red" ? "blue" : "red"];
     /* brain.morale.armyStep: shock decays over ~7 s, then

@@ -83,7 +83,7 @@ MASS.reset = function () {
   for (let i = 0; i < NV.length; i++) if (NV[i].mesh) CBZ.scene.remove(NV[i].mesh);
   NV.length = 0; MASS.mute = MASS.quiet = false;
   MASS.park.forEach(function (m) { massDropObj(m); }); MASS.park.clear(); MASS.deadUp.length = 0; MASS.lens = null;
-  MASS.on = MASS.fresh = false; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
+  MASS.on = MASS.fresh = false; MASS.outNow = []; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
   MASS.sqIds = null; MASS.unitTypes = null; MASS.vis.length = 0; MASS.ext.length = 0;
 };
@@ -335,16 +335,25 @@ MASS.landMan = function (man, x, z, h, hull) {
   const F = man.force; if (!MASS.on || (F ? !F.rows || !F.homeOf : hull && hull.cv) || man.you || man.beast || man.vehicle || !MASS_GUNS[pickGun(gunChoiceAt(man.team, man.i), man.i)]) return false;
   if (VEH.out[man.team + ":" + man.i]) return false;                    // (he is on the field already)
   VEH.out[man.team + ":" + man.i] = true;
+  if (man._mc) { ARMY[man.team].p0 -= man._mw; ARMY[man.team].men0--; }      // (counted aboard: morale.js; the row counts him from here)
   const r = massAddRow(man.team, man.i, { x: x, z: z }, 1), C = STORE.cols;
   C.heading[r] = h; if (C.cap) C.cap[r] = Math.max(0.55, Math.min(1, man.hp / (man.maxHp || 1)));
   if (F) { F.rows.push(r); if (F.rowSet) F.rowSet.add(r); }
   massDropObj(man); man.group = null; man.row = null;
   if (CBZ.massDraw && CBZ.massDraw.added) CBZ.massDraw.added([r]);
-  if (F) F.landed = true; else MASS.fresh = true;
+  (MASS.outNow || (MASS.outNow = [])).push(r); if (F) F.landed = true; else MASS.fresh = true;
   return true;
 };
+/* INTO A LINE: the men who have just got out, in two ranks across the way to the enemy, staggered, six metres
+   from man to man (what those who walk keep), the one who is furthest left going furthest left. */
+function massFan(rows, tx, tz) {
+  const C = STORE.cols; if (!C.dgs || rows.length < 3) return; let x = 0, z = 0; for (let i = 0; i < rows.length; i++) { x += C.x[rows[i]]; z += C.z[rows[i]]; } x /= rows.length; z /= rows.length;
+  let fx = tx - x, fz = tz - z; const l = Math.hypot(fx, fz); if (!(l > 1)) return; fx /= l; fz /= l; const sx = fz, sz = -fx, by = rows.slice().sort(function (a, b) { return (C.x[a] - C.x[b]) * sx + (C.z[a] - C.z[b]) * sz; }), n = by.length;
+  for (let i = 0; i < n; i++) { const r = by[i], u = (i - (n - 1) / 2) * 3, v = i & 1 ? -5 : 1; C.dgx[r] = x + sx * u + fx * v; C.dgz[r] = z + sz * u + fz * v; C.dgt[r] = MASS.I ? MASS.I.simT : 0; C.dgs[r] = 2; }
+}
+function massOut(F) { const L = MASS.outNow; if (!L || !L.length) return null; const a = L.filter(function (r) { return !F || F.rows.indexOf(r) >= 0; }); MASS.outNow = F ? L.filter(function (r) { return a.indexOf(r) < 0; }) : []; return a; }
 // once the last of them is out: their squads, and the order they came with
-MASS.landed = function (F) { if (!F || !F.landed) return; F.landed = false; MASS.buildSquads(); MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); }); };
+MASS.landed = function (F) { if (!F || !F.landed) return; F.landed = false; MASS.buildSquads(); MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); }); const L = massOut(F), o = F.order; if (L && o && !o.dig && o.at) massFan(L, o.at.x, o.at.z); };      // (told to dig in each has his place already)
 MASS.removeRows = function (rows) {
   if (!MASS.on) return;
   const C = STORE.cols;
@@ -485,7 +494,7 @@ function massOrders(now) {
 /* ---------------------------------------------------------------- the step */
 MASS.step = function (sdt) {
   const t0 = performance.now();
-  if (MASS.fresh) { MASS.fresh = false; MASS.buildSquads(); massOrders(true); }      // (men out of their hulls: into squads, under their side's order)
+  if (MASS.fresh) { MASS.fresh = false; MASS.buildSquads(); massOrders(true); ['red', 'blue'].forEach(function (t, s) { const L = (MASS.outNow || []).filter(function (r) { return STORE.cols.side[r] === s; }), f = teamCOM[t === 'red' ? 'blue' : 'red']; massFan(L, f.x, f.z); }); MASS.outNow = []; }      // (men out of their hulls: into squads, under their side's order)
   massSyncExt();
   const t1 = performance.now();
   MASS.acc += sdt;
