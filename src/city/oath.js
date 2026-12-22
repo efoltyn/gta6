@@ -113,12 +113,18 @@
   function end(how) {
     const L = W; W = null; if (!L) return;
     if (L.book && L.book.parent) L.book.parent.remove(L.book);
-    if (L.said < 3 && how !== "seen") { W = L; tell(); W = null; }
+    // (from the gate you saw them, and heard nothing: News One says what he said)
+    if (how !== "seen" || (L.heard || 0) < 3) { W = L; tell(); W = null; }
     for (const k in L.P) away(L.P[k]);
     last = { how: how, name: L.who.name };
   }
   let last = null;
-  function say(p, line, s) { if (CBZ.citySay) safe(function () { CBZ.citySay(p, line, "#e8e2cf", s || 3.4); }); }
+  // out loud, in front of a house (a voice carries 14 m: systems/speech.js); counted when it reached you
+  const LOUD = 45;
+  function say(p, line, s) {
+    const S = CBZ.speech, ok = !!safe(function () { return S && S.say ? S.say(p, line, { secs: s || 3.4, ear: LOUD, force: true, important: true }) : CBZ.citySay && CBZ.citySay(p, line, "#e8e2cf", s || 3.4); }, false);
+    if (W && ok) W.heard = (W.heard || 0) + 1;
+  }
 
   function step(dt) {
     const at = place(); W.t += dt; if (!at) { tell(); W = null; return; }
