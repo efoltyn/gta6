@@ -117,9 +117,9 @@
   const SEAT = ["driver", "gun", "shotgun", "rearR"];
   function person(g, t, role, x, z) {
     const A = arena(); if (!CBZ.cityPostNpc || !A) return null;
-    const p = CBZ.cityPostNpc(x, z, { src: "kites:road", parent: A.root, rng: rng, kind: "civilian", archetype: "militant", job: role === "driver" ? "militant driver" : role === "gun" ? "militant gunner" : "militant", gender: "m", aggr: 0.9, armed: true, weapon: role === "driver" ? "Pistol" : "AK-47", controlled: true, hp: 130, wealth: 0.2, allowVisibleSpawn: true });
+    const p = CBZ.cityPostNpc(x, z, { src: "kites:road", parent: A.root, rng: rng, kind: "civilian", archetype: "militant", job: role === "driver" ? "militant driver" : role === "gun" ? "militant gunner" : "militant", gender: "m", aggr: 0.68, armed: true, weapon: role === "driver" ? "Pistol" : "AK-47", controlled: true, hp: 130, wealth: 0.2, allowVisibleSpawn: true });
     if (!p) return null;
-    p.organization = K.ORG; p._cellRank = "runner"; p._kite = g.id; p.ammo = 240; p._role = role; p._hp = p.hp;
+    p.organization = K.ORG; p._cellRank = "runner"; p._kite = g.id; p.ammo = 240; p._role = role; p._hp = p.hp; p._goalCD = 1e9;
     return p;
   }
   function whenBuilt(car, fn) { (car._dress = car._dress || []).push(fn); if (car._deferred) (car._afterBuild = car._afterBuild || []).push(fn); else fn(car); }
@@ -163,7 +163,7 @@
   }
   function stand(g, p, x, z, face, o) {
     if (!CBZ.cityPostStand) return;
-    CBZ.cityPostStand(p, Object.assign({ x: x, z: z, face: face, kind: "guard", radius: 0.9, leash: 26, senses: 60, returnT: 5, relaxed: false, tag: "kites:road:" + g.id, job: p.job,
+    CBZ.cityPostStand(p, Object.assign({ x: x, z: z, face: face, kind: "guard", radius: 0.9, leash: 26, senses: 1, returnT: 5, relaxed: false, tag: "kites:road:" + g.id, job: p.job,
       threat: function () { const f = g.foe; return f && !f.dead && f.pos && T0.t - g.seenT < 5 && dist(f.pos, p.pos) < 110 ? f : null; } }, o || {}));
   }
   function park(t, q) { const c = t.car; if (q && g0(t) === "home" && Math.cos(q.h - c.heading) < 0) q = { x: q.x, z: q.z, h: q.h + PI };       // (nose in or nose out, as he came; never spun round)
@@ -327,6 +327,7 @@
       if (c.player || c._yours) { if (!t.taken) { t.taken = true; c._yours = true; g.c.grudge = Math.min(4, (g.c.grudge || 0) + 2); event("truck", { group: g.id }); } t.alive = false; t.mount = null; t.car = null; return; }
       for (let i = t.crew.length - 1; i >= 0; i--) {
         const p = t.crew[i];
+        if (p.rage && p.rage._kite === g.id) { p.rage = null; if (p.state === "fight") p.state = "walk"; } if (p.mem && p.mem._kite === g.id) p.mem = null;
         if (p.dead || p.culled) {
           t.crew.splice(i, 1); t.men = Math.max(0, t.men - 1); if (p._npcAttached) dismount(t, p); if (c.npcDriver === p) c.npcDriver = null;
           const P = you(), by = p.mem && p.mem.pos ? p.mem : null, mine = by === PA() || !by && P && dist(P, p.pos) < 220 && CBZ.cityHasGun && CBZ.cityHasGun();

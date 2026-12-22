@@ -178,13 +178,14 @@
     const st = station(c, want(m));
     return CBZ.cityStaffPost({
       venue: venue, id: venue + ":" + m.i, x: st.x, z: st.z, face: st.face, job: m.row[1], archetype: "militant", near: 210, far: 320,
-      opts: { pin: false, kind: "civilian", gender: "m", armed: true, weapon: m.row[0] === "head" ? "Pistol" : "AK-47", aggr: 0.82, hp: m.row[0] === "head" ? 170 : 130, wealth: 0.2, behavior: "defensive" },
+      opts: { pin: false, kind: "civilian", gender: "m", armed: true, weapon: m.row[0] === "head" ? "Pistol" : "AK-47", aggr: 0.66, hp: m.row[0] === "head" ? 170 : 130, wealth: 0.2, behavior: "defensive" },
       at: function () { if (!m.ped) m.at = want(m); return station(c, m.at); },
       seat: function () { return c.up ? null : /^sit/.test(m.at || "") ? station(c, m.at).seat : null; },
       bed: function () { return c.up ? null : /^bed/.test(m.at || "") ? station(c, m.at).bed : null; },
       alive: function () { return m.alive && !c.dead && !m.away; },      // (away: he went after you with a truck, militantroad.js has him)
       after: function (ped) {
         m.ped = ped; m.hp = ped.hp; m.busy = 0;
+        ped._goalCD = 1e9;                                  // (he has no errands: the city's goals, aigoals.js, sent one off to rob a drifter)
         ped.organization = ORG; ped._cellRank = m.row[0] === "head" ? "emir" : "runner"; ped._kite = c.id; ped.ammo = 240;
         if (c.up) { alarm(c, m); return; }
         settle(c, m, true);
@@ -214,7 +215,8 @@
     const ped = m.ped, sentry = AWAKE.test(m.at || "");
     if (!CBZ.cityPostStand) return;
     CBZ.cityPostStand(ped, Object.assign({
-      x: st.x, z: st.z, face: st.face, kind: sentry ? "sentry" : "guard", radius: 0.8, leash: 22, senses: 60, returnT: 6, relaxed: false,
+      x: st.x, z: st.z, face: st.face, kind: sentry ? "sentry" : "guard", radius: 0.8, leash: 22, returnT: 6, relaxed: false,
+      senses: 1,          // (whom he shoots at is this file's to say, below. Past `threat` a post falls back on a guard's rule, whoever is WANTED: not these men's business)
       job: m.row[1], tag: "kites:" + c.id + ":" + m.i,
       threat: function () { return foeOf(c, ped); },
       // work is done facing it: only a sentry looks about
@@ -239,7 +241,10 @@
     if (m.at !== w && !m.going) { getUp(ped); m.at = w; m.going = true; m.goT = 0; hands(ped, false); post(c, m, station(c, w), { radius: 0.7 }); return; }
     if (!m.going) return;
     const st = station(c, m.at); m.goT += 0.2;
-    if (Math.hypot(ped.pos.x - st.x, ped.pos.z - st.z) < 1.3 || m.goT > 45) settle(c, m, false);
+    const d = Math.hypot(ped.pos.x - st.x, ped.pos.z - st.z);
+    if (d < 1.3) { settle(c, m, false); return; }
+    // held up on the way: he tries again; put there only when nobody is looking
+    if (m.goT > 40) { m.goT = 0; if (!CBZ.leave || CBZ.leave.unseen(ped.pos)) { ped.pos.x = st.x; ped.pos.z = st.z; settle(c, m, false); } else post(c, m, st, { radius: 0.7 }); }
   }
 
   // ---- ALARM -----------------------------------------------------------------------------
@@ -299,6 +304,9 @@
       live++;
       if (m.away) continue;
       if (!ped) continue;
+      // a mate's stray round starts no war in here
+      if (ped.rage && ped.rage._kite === c.id) { ped.rage = null; ped.mem = null; if (ped.state === "fight") ped.state = "walk"; }
+      if (ped.mem && ped.mem._kite === c.id) ped.mem = null;
       // hit, or already at somebody's throat (peds.js: a body that is hurt turns on who did it)
       if (ped.hp < m.hp - 0.5) { m.hp = ped.hp; raise(c, killerOf(ped), "shot"); }
       else if (ped.hp > m.hp) m.hp = ped.hp;
@@ -320,7 +328,7 @@
     if (c.up) {
       if (c.foe && c.foe !== you && c.foe.pos && !c.foe.dead && c.men.some(function (m) { return m.ped && !m.ped.dead && Math.hypot(m.ped.pos.x - c.foe.pos.x, m.ped.pos.z - c.foe.pos.z) < 90; })) c.seenT = S.t;
       if (c.foe && (c.foe.dead || c.foe.removed)) { c.foe = null; }
-      if (!c.foe) { const o = others(c); if (o) { c.foe = o; c.seenT = S.t; } else if (saw) c.foe = you; }
+      if (!c.foe) { const o = others(c); if (o) { c.foe = o; c.seenT = S.t; } else if (saw && P && (Math.hypot(P.x - c.x, P.z - c.z) < FAR + 12 || CBZ.cityHasGun && CBZ.cityHasGun())) c.foe = you; }          // (somebody shot at them, and there you stand)
       if (S.t - Math.max(c.seenT, c.upT) > 45) standDown(c);
       return;
     }

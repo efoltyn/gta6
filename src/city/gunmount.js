@@ -88,7 +88,8 @@
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, m.high, 10), steel); post.position.y = m.high / 2; post.castShadow = true; m.root.add(post);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.46), steel); foot.position.y = 0.015; m.root.add(foot);
     for (let i = 0; i < 4; i++) { const g = new THREE.Mesh(new THREE.BoxGeometry(0.014, Math.min(0.24, m.high * 0.5), 0.16), steel), a = i * PI / 2 + PI / 4; g.position.set(Math.sin(a) * 0.12, Math.min(0.12, m.high * 0.25) + 0.03, Math.cos(a) * 0.12); g.rotation.y = a; m.root.add(g); }
-    m.root.traverse(function (o) { if (o.isMesh) { o.userData.gunMount = true; o.frustumCulled = true; } });
+    m.root.traverse(function (o) { if (o.isMesh) o.userData.gunMount = true; });
+    if (m.gunner && !m.you && !m.gunner.dead) grips(m, m.gunner);              // (he stood on the bed waiting for it to be drawn)
     return true;
   }
 
@@ -156,14 +157,14 @@
 
   // ---- WHO STANDS AT IT ---------------------------------------------------------------
   const GRIP = { y: -1.18, z: -0.78 };                 // the soles of a man at the grips, from the pivot
+  // on a roof he stands in the car, chest out of the hatch; on a bed, on the bed
+  function grips(m, a) { const r = m.on === "roof", y = r ? -1.05 : GRIP.y; return CBZ.npcLife.attach(a, m.turret || m.root, { x: 0, y: m.turret ? y : y + m.high, z: r ? -0.62 : GRIP.z, yaw: 0, pose: "stand", state: "idle" }); }
   function man(m, a) {
     if (!m || m.dead || !a || a.dead || (m.gunner && !m.gunner.dead && m.gunner !== a)) return false;
     if (m.gunner && m.gunner.dead) m.gunner = null;
     if (a.isPlayer || a === CBZ.player || a === PA()) { m.gunner = PA(); m.you = true; return true; }
     if (!CBZ.npcLife || !CBZ.npcLife.attach) return false;
-    // on a roof he stands in the car, chest out of the hatch; on a bed, on the bed
-    const ok = CBZ.npcLife.attach(a, m.turret || m.root, { x: 0, y: m.on === "roof" ? -1.05 : GRIP.y, z: m.on === "roof" ? -0.62 : GRIP.z, yaw: 0, pose: "stand", state: "idle" });
-    if (!ok) return false;
+    if (!grips(m, a)) return false;
     a.inCar = m.car; a.controlled = true; a._mount = m; m.gunner = a; m.you = false;
     a._holstered = true; a._gunHidden = true;
     if (CBZ.setCharPose && a.char && CBZ.charPoses && CBZ.charPoses.grips) CBZ.setCharPose(a.char, "grips");
