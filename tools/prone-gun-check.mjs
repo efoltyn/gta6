@@ -46,7 +46,7 @@ const { THREE: T, CBZ } = ctx; CBZ.game = { mode: "battle", state: "playing" }; 
 const p = new T.Vector3(), d = new T.Vector3(), q = new T.Quaternion();
 let bad = 0;
 const low = (root, skip) => { let y = 9; root.traverse((o) => { for (let u = o; u; u = u.parent) if (u === skip || u.visible === false) return; const P = o.isMesh && o.geometry && o.geometry.attributes.position; if (P) for (let i = 0; i < P.count; i += 2) y = Math.min(y, p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).y); }); return y; };
-for (const id of ["Carbine", "AK-47", "Sniper", "Shotgun", "SMG", "Sidearm"]) for (const mode of ["aims", "aims up", "rests", "stands"]) {
+for (const id of ["Carbine", "AK-47", "Sniper", "Shotgun", "SMG", "LMG", "Sidearm"]) for (const mode of ["aims", "aims up", "rests", "stands"]) {
   const ch = CBZ.makeCharacter({ skin: 0xc89070, legs: 0x444444, torso: 0x445544, arms: 0x445544, shoes: 0x222222, hair: 0x221100 }), g = ch.group;
   const a = { char: ch, armed: true, weapon: id, group: g, pos: g.position }, prop = CBZ.syncActorWeapon(a);
   if (!prop) { console.log("FAIL no " + id); bad++; continue; }

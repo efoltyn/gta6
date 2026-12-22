@@ -1116,7 +1116,7 @@
     const LIE_UP = 0.06;
     function lieK(ch) {
       if (!(ch.pronePose || ch._proneB > 0.02) || ch === CBZ.playerChar) return 0;
-      return Math.max(0, Math.min(1, ((ch.body.rotation.x || 0) - 0.5) / 0.6));
+      return Math.max(0, Math.min(1, ((ch.body.rotation.x || 0) - 0.1) / 1));
     }
     const _lvB = new THREE.Vector3(), _lvW = new THREE.Vector3(), _lvQ = new THREE.Quaternion(), _lvX = new THREE.Vector3(1, 0, 0);
     // how high over the ground an arm's elbow is
