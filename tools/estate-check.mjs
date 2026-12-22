@@ -70,6 +70,7 @@ const CBZ = ctx.CBZ = {
 CBZ.mat = CBZ.cmat;
 load("src/systems/stairs.js");
 load("src/city/buildings_civic.js");
+load("src/city/facade_openings.js");
 load("src/city/buildings.js");
 load("src/city/interior_programs.js");
 load("src/city/govcomplex.js");

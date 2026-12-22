@@ -174,7 +174,9 @@
   function RL(x, z) { return [L.cx + x * L.c + z * L.s, L.cz - x * L.s + z * L.c]; }
   function worldOf(x, z) { const p = RL(x, z), o = (V && V._venue && V._venue.origin) || { x: 0, z: 0 }; return { x: o.x + p[0], z: o.z + p[1] }; }
   function worldPt(x, y, z) { const w = worldOf(x, z); return { x: w.x, y: L.fy + y, z: w.z }; }
-  function solid(x1, z1, x2, z2) { const a = RL(x1, z1), b = RL(x2, z2); return C.solid(a[0], a[1], b[0], b[1], L.fy - 0.2, L.fy + 2.6); }
+  // h: how tall it stands. (Everything here was a wall to 2.6 m: a shot over the
+  // bench, the lectern or the press table stopped in the air above it.)
+  function solid(x1, z1, x2, z2, h) { const a = RL(x1, z1), b = RL(x2, z2); return C.solid(a[0], a[1], b[0], b[1], L.fy - 0.2, L.fy + (h || 2.6)); }
   // a walk surface y above the hall's floor over a room rect (ctx has no
   // platform call); a room turned off the axes gets an oriented footprint
   function plat(x1, z1, x2, z2, y) {
@@ -1668,7 +1670,7 @@
     //      puts the real chair solve in charge of the body: cushion
     //      COUNCIL_SEAT_H above the dais, kind "throne" for a high-backed
     //      armchair) ----
-    solid(-L.BL / 2 - 0.05, L.zBench - 0.42, L.BL / 2 + 0.05, L.zBench + 0.42);
+    solid(-L.BL / 2 - 0.05, L.zBench - 0.42, L.BL / 2 + 0.05, L.zBench + 0.42, 1.0);
     for (let i = 0; i < COUNCIL_N; i++) {
       const s = V.seats[i], w = worldOf(s.x, s.z);
       let rec = null;
@@ -1730,7 +1732,7 @@
     }
 
     // ---- THE LECTERN, where the Speaker stands and the session is run ----
-    solid(-0.5, L.zLect - 0.36, 0.5, L.zLect + 0.36);
+    solid(-0.5, L.zLect - 0.36, 0.5, L.zLect + 0.36, 1.15);
     zone({ id: "session", name: "Speaker's lectern", pos: [0, L.zLect + 1.15], at: [0, L.zLect], y: 1.25, r: 1.7,
       verbs: spotVerbs(SPEAKER_ASKS, function () { return V.speaker; }) });
 
@@ -1747,7 +1749,7 @@
 
     // ---- the records side: partition, the gift register's desk, the shelves ----
     solid(L.partX - 0.15, L.partZ0, L.partX + 0.15, L.partZ1);
-    solid(L.reg.x - 0.26, L.reg.z - 0.44, L.reg.x + 0.26, L.reg.z + 0.44);
+    solid(L.reg.x - 0.26, L.reg.z - 0.44, L.reg.x + 0.26, L.reg.z + 0.44, 1.1);
     {
       // the page with your envelopes on it: lies on the register until you tear it out
       const dg = new THREE.Group(); dg.position.set(L.reg.x, 0, L.reg.z); dg.rotation.y = S * Math.PI / 2; R.add(dg);
@@ -1766,7 +1768,7 @@
         onSelect: function () { const w = worldPt(L.reg.x + S * 0.1, 1.1, L.reg.z); reachFor({ x: w.x, y: w.y, z: w.z, kind: "card" }, tearPage); } }] });
     for (let i = 0; i < L.shelfZ.length; i++) {
       const z = L.shelfZ[i];
-      solid(L.shelfX - 0.26, z - 0.5, L.shelfX + 0.26, z + 0.5);
+      solid(L.shelfX - 0.26, z - 0.5, L.shelfX + 0.26, z + 0.5, 2.1);
       const hasDirt = ctx.rand(i, 9, "sd") < 0.62;
       V.shelves.push({ searched: false, member: hasDirt ? against[Math.floor(ctx.rand(i, 10, "sm") * against.length)] : -1, line: DIRT_LINES[Math.floor(ctx.rand(i, 11, "sl") * DIRT_LINES.length)] });
       (function (i, z) {
@@ -1788,7 +1790,7 @@
     for (const id in L.sup) {
       (function (id, p) {
         const it = WANT_ITEMS.filter(function (w) { return w.id === id; })[0];
-        solid(p.x - 0.38, p.z - 0.33, p.x + 0.38, p.z + 0.33);
+        solid(p.x - 0.38, p.z - 0.33, p.x + 0.38, p.z + 0.33, 1.4);
         zone({ id: "supply_" + id, name: it.title, pos: [p.x, p.z + 0.9], at: [p.x, p.z], y: 1.55, r: 1.1,
           verbs: [{ id: "take", label: function () { return asIs("Take"); },
             canShow: function () { return G.active && !G.satchel[id] && !G.given[id]; },
@@ -1797,7 +1799,7 @@
     }
 
     // ---- THE CLERK'S WINDOW, in the lobby beside the building's own desk ----
-    solid(L.clerk.x - 1.0, L.clerk.z - 0.33, L.clerk.x + 1.0, L.clerk.z + 0.33);
+    solid(L.clerk.x - 1.0, L.clerk.z - 0.33, L.clerk.x + 1.0, L.clerk.z + 0.33, 2.1);      // (its glass)
     {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.16), new THREE.MeshBasicMaterial({ map: srgb(ctx.canvasTex(376, 64, function (cc, w, h) {
         cc.fillStyle = "#1f3a6a"; cc.fillRect(0, 0, w, h);
@@ -1815,15 +1817,15 @@
       verbs: spotVerbs(clerkAsks(), function () { return V.clerk; }) });
 
     // ---- the press table and the reporter ----
-    solid(L.press.x - 0.28, L.press.z - 0.85, L.press.x + 0.28, L.press.z + 0.85);
+    solid(L.press.x - 0.28, L.press.z - 0.85, L.press.x + 0.28, L.press.z + 0.85, 0.78);
     zone({ id: "reporter", name: "Press table", pos: [L.reporter.x - S * 1.0, L.reporter.z], at: [L.press.x, L.press.z], y: 1.1, r: 1.3,
       verbs: spotVerbs(PRESS_ASKS, function () { return V.reporter; }) });
 
     // ---- the security desk (the guard answers a jam) ----
-    solid(L.guardDesk.x - 0.28, L.guardDesk.z - 1.05, L.guardDesk.x + 0.28, L.guardDesk.z + 1.05);
+    solid(L.guardDesk.x - 0.28, L.guardDesk.z - 1.05, L.guardDesk.x + 0.28, L.guardDesk.z + 1.05, 1.1);
 
     // ---- THE SHREDDER: what you tore out of the register goes in here ----
-    solid(L.shred.x - 0.33, L.shred.z - 0.3, L.shred.x + 0.33, L.shred.z + 0.3);
+    solid(L.shred.x - 0.33, L.shred.z - 0.3, L.shred.x + 0.33, L.shred.z + 0.3, 0.94);
     {
       const st = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.3, 0.004), ctx.mat(0xfff8e0));
       st.position.set(L.shred.x, 1.1, L.shred.z + 0.05); st.visible = false; st.userData.mover = true; R.add(st);

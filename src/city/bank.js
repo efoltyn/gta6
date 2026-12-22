@@ -770,7 +770,7 @@
     else { const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch; paint(cv.getContext("2d"), cv); tex = new THREE.CanvasTexture(cv); }
     tex.colorSpace = THREE.SRGBColorSpace;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
-    face.position.z = 0.042;
+    face.position.z = 0.046;                  // (6 mm before its box: at 2 the two flickered from across the hall)
     grp.add(face);
     return grp;
   }
@@ -2237,10 +2237,12 @@
       return along ? { w: thick, d: across } : { w: across, d: thick };
     };
     // ---- THE PARTITION: two piers and a header, leaving ONE opening ---------
-    const pier = half - dw2;
+    // (2 cm back from the opening: the door's steel jamb is its reveal, and ending in
+    // one plane with it the concrete and the steel fought for that face)
+    const JAMB = 0.02, pier = half - dw2 - JAMB;
     if (pier > 0.25) {
       for (const s of [-1, 1]) {
-        const p = P(0, s * (dw2 + pier / 2));
+        const p = P(0, s * (dw2 + JAMB + pier / 2));
         const sz = sizeAcross(pier, WT2);
         b.lbox(p.x, floorY + WH / 2, p.z, sz.w, WH, sz.d, 0x4a5058, { solid: true, los: true });
       }
@@ -2263,8 +2265,10 @@
        stands inside that wall now, full height, so the room has four walls of
        its own and no window. */
     {
-      const p = P(v.rd - 0.1, 0);
-      const sz = sizeAcross(v.rw + WT2, 0.2);
+      // (its back 2 cm off the outside wall: level with the floor slab's edge there,
+      // the two showed through each other in the window over it)
+      const p = P(v.rd - 0.11, 0);
+      const sz = sizeAcross(v.rw + WT2, 0.18);
       b.lbox(p.x, floorY + WH / 2, p.z, sz.w, WH, sz.d, 0x4a5058, { solid: true, los: true });
     }
     /* ---- FIT-OUT: shelving up the back and both flanks, loaded with bricks --
@@ -4194,7 +4198,7 @@
     //      manager's office is its own room and has no view of the door --------
     deep(P.u4, T, P.lobby0, P.pD, 0, WH, BACKW, SOLID);
     // ---- the cash room's back wall: a liner over the outside wall's windows -
-    across(back - 0.1, 0.2, P.vU1 + 0.15, P.u3 - T / 2, 0, WH, STRONG, SOLID);
+    across(back - 0.11, 0.18, P.vU1 + 0.15, P.u3 - T / 2, 0, WH, STRONG, SOLID);
     lot._bankDoors = doors;
   }
 

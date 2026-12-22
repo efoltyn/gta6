@@ -449,7 +449,7 @@
     g.userData.hwKind = D0.drive === "rotor" ? "heli" : D0.domain === "air" ? (D0.stats && D0.stats.remote ? "drone" : "plane")
       : (A0.front || 0) > 300 ? "tank" : (A0.side || 0) >= 9 ? "ground" : "truck";
     const kind = s.scenery ? null : takeKind(made.unitId, made.def);
-    if (!kind) return null;
+    if (!kind) { (FLEET.scenery || (FLEET.scenery = [])).push({ id: made.unitId, group: g }); return null; }
     g.userData.milKind = kind;
     g.userData.milName = made.name;
     // fleetSleep owns distance culling for parked Fort Brandt aircraft/armor so
@@ -647,6 +647,10 @@
       return n;
     },
     records: function () { return placed.slice(); },
+    // what stands there and nobody can take: the two drones (city/armydrone.js flies one of them)
+    scenery: function () { return (FLEET.scenery || []).slice(); },
+    // what stands here by the plan, built or not (city/armyhunt.js counts by it)
+    list: function () { return (FLEET.stands || []).map(function (q) { return { id: q.id, kind: q.s && q.s.kind }; }); },
     // hulls built so far, hulls still queued, and how often the queue was held for distance
     work: function () { return { state: FLEET.state, parked: fleetWork.parked, queued: (FLEET.queue || []).length, waits: fleetWork.waits }; },
   };
@@ -1093,7 +1097,7 @@
     // ---- THE MACHINES: which unit stands on which stand. Nothing is built
     // here: the fleet loads and parks when the player comes near (FLEET).
     FLEET.gen++; FLEET.root = root; FLEET.queue = []; FLEET.promise = null;
-    FLEET.state = "idle"; FLEET.checkT = 0; FLEET.stands = []; FLEET.idleAsked = false; FLEET.buildT = 0;
+    FLEET.state = "idle"; FLEET.checkT = 0; FLEET.stands = []; FLEET.scenery = []; FLEET.idleAsked = false; FLEET.buildT = 0;
     const perKind = {};
     (PLAN ? PLAN.stands : []).forEach(function (s) {
       if (s.kind === "b2") return;                       // city/strategic.js parks the B-2 on this stand (zoning fixture)

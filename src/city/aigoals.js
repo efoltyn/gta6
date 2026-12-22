@@ -1970,6 +1970,8 @@
     if (p.vendor || p.companion || p.controlled || p.recruited || p._parked) return false;
     if (p.inCar || p.ko > 0 || p.kind === "cop") return false;
     if (p.guard) return false;                       // posted guards stay on post
+    // (nor does one of the state's own: a Secret Service man at a door ran amok in every film of the Mansion, and police shot it out with him)
+    if (CBZ.cityStateMan && CBZ.cityStateMan(p)) return false;
     return true;
   }
 

@@ -91,7 +91,13 @@
     const paid = (guard._lookAwayUntil || 0) > tNow;
     // (a man in this guard's own uniform, the cover holding, is one of his:
     // outfits.js cityDisguiseFriend)
-    if (actor && !actor.dead && !paid && (CBZ.game.wanted | 0) >= 1 && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(guard))) {
+    // A MAN AT A SHOP'S DOOR IS NOT THE POLICE. One star was enough for him to shoot
+    // you dead from across the street, and he never said a word: that is what four
+    // stars are for. Below it he asks for the gun, if you have one in your hand (the
+    // ladder below), and whoever hurts him or robs his shop is his business anyway
+    // (guard.mem, above). Every other post (the state's, a crew's) as it was.
+    const bar = guard.protectLot && !guard.gang && guard.faction !== "state" ? 4 : 1;
+    if (actor && !actor.dead && !paid && (CBZ.game.wanted | 0) >= bar && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(guard))) {
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < bd) best = actor;
     }
@@ -103,18 +109,19 @@
     if (!best && actor && !actor.dead && !paid && guard.protectLot && !guard._ladder && CBZ.cityLadder &&
         (guard._askedAt || -1e9) < tNow - 20 && CBZ.cityHasGun && CBZ.cityHasGun() && !(CBZ.player && CBZ.player.driving)) {
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z;
-      if (dx * dx + dz * dz < 8 * 8) {
+      const hot = (CBZ.game.wanted | 0) >= 1, near = hot ? 14 : 8;      // (somebody they are looking for already: from further off, and not "sir")
+      if (dx * dx + dz * dz < near * near) {
         guard._askedAt = tNow;
         CBZ.cityLadder.begin(guard, "security", {
           startArmed: false, armed: !!guard.armed,
           lines: {
-            demandAtGun: ["Sir. Put the gun away.", "Whoa. Put that away, sir."],
-            warnAtGun: ["Put it away. Now.", "I'm not going to ask again."],
+            demandAtGun: hot ? ["Drop the gun! The police are coming.", "Put it down! Hands where I can see them!"] : ["Sir. Put the gun away.", "Whoa. Put that away, sir."],
+            warnAtGun: hot ? ["Put it down. Now.", "I will shoot you."] : ["Put it away. Now.", "I'm not going to ask again."],
             showAtGun: ["Drop the gun!", "Drop it! Now!"],
           },
           inside: function () {
             const P = CBZ.player;
-            return !!(P && CBZ.cityHasGun && CBZ.cityHasGun() && Math.hypot(P.pos.x - guard.pos.x, P.pos.z - guard.pos.z) < 12);
+            return !!(P && CBZ.cityHasGun && CBZ.cityHasGun() && Math.hypot(P.pos.x - guard.pos.x, P.pos.z - guard.pos.z) < (hot ? 18 : 12));
           },
         });
       }

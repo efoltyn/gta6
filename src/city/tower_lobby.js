@@ -97,10 +97,12 @@
 
     // ---- floor and ceiling -----------------------------------------------
     const lmid = (latLo + latHi) / 2, lspan = latHi - latLo;
-    kb(lmid, DD / 2, 0.0, lspan, 0.02, DD, STONE);
+    // (its top 4 mm under the lift car's own floor, which stands on it: level, the
+    // two fought in the open doors)
+    kb(lmid, DD / 2, 0.0, lspan, 0.016, DD, STONE);
     // a darker honed stone border at the glass line and a runner from the door to the lift
-    kb(lmid, DD - 0.16, 0.02, lspan, 0.004, 0.32, STONE2);
-    kb(0, (DD + 2.0) / 2, 0.02, 1.8, 0.004, Math.max(0.5, DD - 2.3), STONE2);
+    kb(lmid, DD - 0.16, 0.016, lspan, 0.006, 0.32, STONE2);
+    kb(0, (DD + 2.0) / 2, 0.016, 1.8, 0.006, Math.max(0.5, DD - 2.3), STONE2);
     // dark architectural soffit bulkhead meeting the glass head track cleanly (zero overlap)
     kb(lmid, DD, GLASS_H, lspan + 0.08, BULK_H, 0.14, FRAME);
     if (!frontIsShell) kb(LF, DD / 2, GLASS_H, 0.14, BULK_H, DD + 0.08, FRAME);

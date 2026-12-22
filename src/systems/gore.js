@@ -5648,15 +5648,18 @@
     const L = glass ? vdFree.glass : vdFree.paint;
     let p = L.pop();
     if (!p) {
-      const geo = new THREE.BufferGeometry();
-      const mesh = new THREE.Mesh(geo, vdMaterial(glass));
+      const geo = new THREE.BufferGeometry(), mat = vdMaterial(glass);
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.matrixAutoUpdate = false;  // the geometry is in the host's own space: identity
       mesh.raycast = function () {};  // a stain is never a surface
       mesh.castShadow = mesh.receiveShadow = false;
       mesh.userData.goreDecal = true; // crashdeform / carinstances / the blood's own ray skip it
       mesh.name = glass ? "gore-car-glass" : "gore-car-paint";
-      p = { mesh, geo, glass, host: null, d: null, srcGeo: null, ver: -1, pos: null, nrm: null, off: VD_OFF };
+      p = { mesh, geo, mat, glass, host: null, d: null, srcGeo: null, ver: -1, pos: null, nrm: null, off: VD_OFF };
     }
+    // (a car that burns out paints everything on it black, stains too: a piece
+    // that comes back from the pool gets its own material again)
+    p.mesh.material = p.mat;
     return p;
   }
   function vdRelease(p) {
