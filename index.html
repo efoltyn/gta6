@@ -463,7 +463,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=iphone1201b+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
-<script src="src/core/lodlights.js?v=r187a"></script>
+<script src="src/core/lodlights.js?v=dark1222e"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
 <script src="src/core/citystream.js?v=b1222a+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
@@ -524,7 +524,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=day1122-ph7+hd1220+mem1220e+real7885b2"></script>
+<script src="src/core/renderer.js?v=dark1222e"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -554,9 +554,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/tunnels.js?v=tunnel1"></script>
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
 <script src="src/systems/digsite.js?v=dig1"></script>
-<script src="src/core/lights.js?v=flicker1009b"></script>
-<script src="src/core/sky.js?v=day1122+mem1220b+real7878d8"></script>
-<script src="src/core/daynight.js?v=day1122"></script>
+<script src="src/core/lights.js?v=dark1222e"></script>
+<script src="src/core/sky.js?v=dark1222e"></script>
+<script src="src/core/daynight.js?v=dark1222e"></script>
 
 <!-- 2. world geometry -->
 <!-- Procedural surface library: tiling colour + normal + roughness CanvasTextures
@@ -784,7 +784,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/weapons/appearances/shank.js?v=anchor1"></script>
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
-<script src="src/weapons/flashlight.js?v=anchor1"></script>
+<script src="src/weapons/flashlight.js?v=dark1222e"></script>
 <script src="src/systems/actorweapons.js?v=look1123+floors1209+fix1214"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=anatomy1122+arms1208"></script>
@@ -818,7 +818,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 3b. actors that depend on economy -->
 <script src="src/entities/vision.js"></script>
 <script src="src/entities/guards.js?v=left1123+pr3"></script>
-<script src="src/entities/searchlight.js?v=day1122+pr4"></script>
+<script src="src/entities/searchlight.js?v=dark1222e"></script>
 <script src="src/entities/keycard.js?v=day1122"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
@@ -896,12 +896,17 @@ document.body.appendChild(b);}}catch(e){}})();
      After cellblock/guards/searchlight/npc (all read at parse), before the
      detection sweep that consumes the result. -->
 <script src="src/systems/prisonschedule.js?v=left1123"></script>
-<script src="src/systems/prisonnight.js?v=day1122"></script>
+<script src="src/systems/prisonnight.js?v=dark1222e"></script>
 <!-- THE PLAYER'S FLASHLIGHT: owning a Guard Torch (prison) or a Flashlight
      (city) buys one shadowless SpotLight + floor pool, toggled through
      CBZ.playerFlashlight. After weapons/flashlight.js (the model) and
      prisonnight.js (CBZ.prisonLights.level prices the dark). -->
-<script src="src/systems/playerflashlight.js?v=day1122"></script>
+<script src="src/systems/playerflashlight.js?v=dark1222e"></script>
+<!-- HOW LIT IS THIS SPOT (CBZ.lightAt), for the city's night: the lamps that
+     burn (core/lodlights.js), the moon, rooms, torches and headlights. After
+     fixtures.js (it is a rig of it), brain.js (every eye reads it) and
+     playerflashlight.js (whose beam it reads). -->
+<script src="src/systems/nightsight.js?v=dark1222e"></script>
 <script src="src/world/prisonlook.js?v=day1122"></script>
 <!-- BODIES USE THE FURNITURE. The bunks in this wing had never once become
      propuse anchors (city/propuse.js loads 337 tags after world/cellblock.js,
@@ -969,7 +974,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/crowd.js?v=skin1203"></script>
 <script src="src/systems/simulation.js?v=scale8"></script>
 <script src="src/systems/detection.js?v=left1123"></script>
-<script src="src/systems/aitactics.js?v=tac1"></script>
+<script src="src/systems/aitactics.js?v=dark1222e"></script>
 <!-- HOW WELL A PERSON FIGHTS (NPC_COMBAT_IQ). The ONE competence model —
      role x weapon -> reaction, settle, burst, accuracy, cover quality — plus
      real collider-derived cover, the shooter token that stops a crew firing
@@ -1006,7 +1011,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reactions.js?v=anim1125-pop1+floors1209+fix1214"></script>
 <script src="src/systems/facial.js?v=anatomy1122+fix1214"></script>
 <script src="src/systems/ambient.js"></script>
-<script src="src/systems/weather.js?v=c1122+real787c7d"></script>
+<script src="src/systems/weather.js?v=dark1222e"></script>
 <script src="src/systems/compass.js"></script>
 <script src="src/systems/combat.js?v=wound1125e"></script>
 <script src="src/systems/killstreaks.js?v=jailv1001"></script>
@@ -1090,7 +1095,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=pres1028"></script>
-<script src="src/systems/fpsmode.js?v=look1123+flash1206+beach1207+regbag1208+marks1208+muzout1209+carglass1209+animalray1209+glass1213+corpse1213b"></script>
+<script src="src/systems/fpsmode.js?v=dark1222e"></script>
 <script src="src/systems/surfacehit.js?v=marks1209+mem1220b+mem1220j"></script>
 <script src="src/systems/gunfx.js?v=canvas1029+plume1206b+marks1208+muzout1209+glass1213+mem1220b"></script>
 <script src="src/systems/intimidate.js?v=hold1122"></script>
@@ -1572,8 +1577,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/arena_fights.js?v=iphone1201c+sites3+gnd1209+mem1220c+mem1220e"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=r187a"></script>
-<script src="src/city/props.js?v=fc1222+bld1122e+bld1122f+dts3+gnd1209+fences1213+glass1213+aircol1214+rubblephys1214+impact1220b+fc1221"></script>
+<script src="src/city/street_hardware.js?v=dark1222e"></script>
+<script src="src/city/props.js?v=dark1222e"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
@@ -1654,7 +1659,16 @@ document.body.appendChild(b);}}catch(e){}})();
      no dynamic lights); pushes the shared lamp emissives up after dark.
      After blobshadows.js (same pool shape) and before vehicles.js: it only
      READS the fleet at order 37.7, after vehicles.js has moved it at 37. -->
-<script src="src/city/carlamps.js?v=night1022"></script>
+<script src="src/city/carlamps.js?v=dark1222e"></script>
+<!-- everybody else's light: officers' torches, a passer-by's phone, and the one
+     real lamp that goes to whichever of them or of the headlights is on you -->
+<script src="src/city/nighttorches.js?v=dark1222e"></script>
+<!-- whoever stands in one of those beams: his shadow on the ground and the wall, his eyes -->
+<script src="src/city/beamshadows.js?v=dark1222e"></script>
+<!-- a lit shop's light on its own pavement -->
+<script src="src/city/shopglow.js?v=dark1222e"></script>
+<!-- city/wetmirror.js: the lamps, windows, headlights and beams that lie in a wet street at night (after shopglow, nighttorches; the shader half is systems/weather.js) -->
+<script src="src/city/wetmirror.js?v=dark1222e"></script>
 <script src="src/city/medics.js?v=isleopen1022+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=disg1122"></script>
 <script src="src/city/vips.js?v=mladdervoice1-ph7+pr4+pop1209"></script>
@@ -2979,7 +2993,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
-<script src="src/core/gfx.js?v=day1122+lazyint1220"></script>
+<script src="src/core/gfx.js?v=dark1222e"></script>
 <script src="src/city/localinst.js?v=li2-ph7+nat3+lazyint1220+rule1220b"></script>
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=warm1220+mem1220d+mem1220e+mem1220j"></script>
