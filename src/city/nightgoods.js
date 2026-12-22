@@ -117,9 +117,10 @@
     return { w: o.w, n: o.n, pay: o.pay, line: "I was out of it. I won't ask." };
   }
 
-  let acc = 0, wired = false;
+  let acc = 0, wired = false, fresh = false;
   function step(dt) {
     if ((acc += dt || 0) < 0.2) return; const d = acc; acc = 0; if (g.mode !== "city") return; const h = hour(); book(); wire();
+    if (!night(h)) fresh = false; else if (!fresh) { fresh = true; V.last = ""; if (F.visit) F.visit.last = ""; }          // (a new night: a village with two shops had none left that nobody had been to)
     if (night(h) && !V.phase && V.wait > 5) V.wait = 5;                                         // (the night is short)
     // somebody has the van: the rest of it is his, and the shop goes without
     if (J && (J.car.stolen || J.car.dead || J.car.player)) { const c = J.car; if (V.box && V.box.userData.goods) c._cargo.push(V.box.userData.goods); for (const q of c._cargo) gone(J.shop, q.w); if (!c.dead) { TAKEN.push(c); if (TAKEN.length > 3) TAKEN.shift(); } shut(); }
