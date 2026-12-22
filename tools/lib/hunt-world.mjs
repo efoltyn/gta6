@@ -52,7 +52,10 @@ export function world(o) {
     onUpdate: (ord, fn) => { W.upd.push({ o: ord, fn }); W.upd.sort((a, b) => a.o - b.o); },
     interactions: { register() {}, registerZone() {}, registerSource() {}, describe() {}, refresh() {} },
     cityPeds: peds, cityCops: [], cityCars: [],
-    citySay: (p, line) => { W.said.push({ t: W.clock, by: p && p.name, line }); return true; },
+    // (systems/speech.js: a voice carries 14 m unless it is raised; past that nobody hears it and it says so)
+    citySay: (p, line) => { if (W.ears && p && p.pos && hyp(p, P) > 14) return false; W.said.push({ t: W.clock, by: p && p.name, line }); return true; },
+    campaignUI: { state: () => ({ dialogue: W.dlg || null }), say: (who, text, list, meta) => { if (W.dlg) W.cut = (W.cut || 0) + 1; const d = W.dlg = { who, text, meta, choices: list, t: W.clock, fns: [] }; (W.asked = W.asked || []).push(d); return { then: (f) => { d.fns.push(f); } }; }, clearDialogue: () => { W.dlg = null; } },
+    speech: { say: (p, line, q) => { if (W.ears && p && p.pos && hyp(p, P) > ((q && q.ear) || 14)) return false; W.said.push({ t: W.clock, by: p && p.name, line }); return true; }, phone: (line) => { W.said.push({ t: W.clock, by: "phone", line }); return true; } },
     worldDay: () => W.day || 3, nightTrack: () => 0.5 + 0.5 * W.light,
     presidentMeet: { memory: () => (W.memory = W.memory || o.memory || {}) },
     presidency: { seat: () => ({ id: "republic", kind: "country" }), emit: (k, d) => { W.emits.push({ k, d, t: W.clock }); (W.bus[k] || []).forEach((f) => f(d)); }, on: (k, f) => { (W.bus[k] = W.bus[k] || []).push(f); } },
@@ -112,6 +115,7 @@ export function world(o) {
   W.until = (fn, maxS) => { for (let i = 0; i < Math.round((maxS || 60) * 30); i++) { if (fn()) return true; W.step(1); } return !!fn(); };
   // he walks a path, whatever is said to him
   W.walks = (p, pts, spd) => { let i = 0; const was = W.each; W.each = (dt) => { if (was) was(dt); if (p.dead || i >= pts.length) return; if (legs(p, pts[i][0], pts[i][1], spd, dt, 0.4) <= 0.5) i++; }; };
+  W.answer = (id) => { const d = W.dlg; W.dlg = null; if (d) d.fns.forEach((f) => f(id)); return !!d; };
   W.order = (verb, t) => CBZ.cityOrders2.order({ by: "president", verb, target: t });
   return W;
 }

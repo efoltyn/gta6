@@ -84,6 +84,25 @@
       rug: pick(FP.RUG, 5), wood: pick(FP.WOOD, 6), curtain: pick([0xd8cfc0, 0x6a7a8a, 0x8a5a4a, 0xe8e4dc, 0x4a5a4a, 0x7a6a8a], 7) };
     const WHITE = 0xf2f0ea, TRIM = T.trim, CHROME = 0xc9cdd1, PORC = 0xf4f4f2;
     const owned = !!(plan.lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot));
+    const HH = plan.use === "house" && !info.unit ? CBZ.household : null, isUp = function () { return HH.up(B.ox, B.oz); }, isAbed = function () { return HH.asleep(B.ox, B.oz); };
+    /* THEY LIVE HERE: break in and one of them has something to say about it
+       (city/fitout_plans.js, the tenant's ladder, shared by the whole house).
+       One householder in four keeps a pistol, as in the flats; it is the same
+       person on the sofa and in the big bed. */
+    const D0 = F.U && F.U.door, folk = !HH || !D0 ? null : plan._folk || (plan._folk = {
+      house: true, id: "house:" + B.ox + "," + B.oz, door: null, warned: false,
+      x0: B.ox + F.ix0, x1: B.ox + F.ix1, z0: B.oz + F.iz0, z1: B.oz + F.iz1, y: B.y0 - (fl.y - plan.floors[0].y), tall: plan.floors[plan.floors.length - 1].ceil - plan.floors[0].y,
+      dx: B.ox + D0.x, dz: B.oz + D0.z, inX: F.U.inX, inZ: F.U.inZ,
+      mine: function () { return !!(plan.lot && (CBZ.cityHomeKey && CBZ.cityHomeKey(plan.lot) || CBZ.nightSight && CBZ.nightSight.yours && CBZ.nightSight.yours(plan.lot))); },
+    });
+    const fy0 = +(B.b && B.b.frameYaw) || 0;
+    if (folk && fy0 && !folk.yaw) {                      // its street lies crooked: so does its door
+      const c = Math.cos(fy0), s = Math.sin(fy0), dx = folk.dx - B.ox, dz = folk.dz - B.oz, nx = folk.inX, nz = folk.inZ;
+      folk.yaw = fy0; folk.cx = B.ox; folk.cz = B.oz; folk.dx = B.ox + dx * c + dz * s; folk.dz = B.oz - dx * s + dz * c; folk.inX = nx * c + nz * s; folk.inZ = -nx * s + nz * c;
+    }
+    const after = folk && FP.tenantIn ? function (ped) { FP.tenantIn(ped, folk); } : null;
+    const gun = !!folk && H(Math.round(B.ox * 3.1 + B.oz * 7.7), 37, 0x60A) < 0.25;
+    const holder = function () { return gun ? { resident: true, armed: true, weapon: "Pistol" } : { resident: true }; };
     const nn = F.alongX ? F.nz : F.nx;                    // the d axis's sign on its building-local axis
 
     // ---- boxes in the frame ---------------------------------------------------
@@ -541,8 +560,9 @@
       if (free(r, { d0: pc.d - 0.3, d1: pc.d + 0.3, t0: pc.t - 0.3, t1: pc.t + 0.3 })) { const pp = F.P(pc.d, pc.t); FP.plant(B, pp.x, pp.z, fy, true, salt); }
       lightAt(r, sd, (r.t0 + r.t1) / 2, { kind: T.light, drop: 0.55, r: 5 });
       if (r.d1 - r.d0 > 4.6) lightAt(r, r.d0 + 1.0, (r.t0 + r.t1) / 2, { kind: "dome", r: 3.6, i: 0.4 });
-      // somebody home: on the sofa by day
-      if (seat && H(salt, 21, 0x9E0) < 0.5) B.person({ x: seat.x - B.ox, z: seat.z - B.oz, face: seat.face, seat: seat.rec, when: "day", opts: { resident: true } });
+      // somebody home: on the sofa while they are up (city/household.js: the hours the windows keep), by day where there is no such answer
+      if (seat && !owned && (HH || H(salt, 21, 0x9E0) < 0.5) &&
+          B.person({ x: seat.x - B.ox, z: seat.z - B.oz, face: seat.face, seat: seat.rec, when: HH ? isUp : "day", opts: holder(), after: after }) && HH) HH.seated(B.ox, B.oz);
     };
 
     // the fitted run a flat has, along `len` of wall w from `from` (a coordinate along it)
@@ -666,8 +686,8 @@
         // A rebuilt floor owns a fresh anchor. Never reattach to a retired bed.
         r._bedRec = bd && bd.beds && bd.beds[0] || null;
         bedRec = r._bedRec || null;
-        if (bedRec && r.master && H(salt, 22, 0x9E1) < 0.5 && !owned)
-          B.person({ x: cp.x, z: cp.z, face: F.yaw(-W.dd, -W.dt), bed: bedRec, when: "night", opts: { resident: true } });
+        if (bedRec && r.master && (HH || H(salt, 22, 0x9E1) < 0.5) && !owned)
+          B.person({ x: cp.x, z: cp.z, face: F.yaw(-W.dd, -W.dt), bed: bedRec, when: HH ? isAbed : "night", opts: holder(), after: after });
         B.loot(cp.x, cp.z, "mattress");
         if (ns) {
           for (const e of [-1, 1]) {
@@ -1050,7 +1070,7 @@
       if (P) {
         const bd = bedAt(r, head, P, L, wide, ns, idx, pick(FP.LINEN, 30 + idx));
         art(r, head, P.a, fy + 1.55, Math.min(1.1, wide), 0.6, FP.ART[(H(salt + idx, 9, 0xA27) * FP.ART.length) | 0]);
-        if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: "night", opts: { resident: true } });
+        if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: { resident: true }, after: after });
         // the TV on a dresser across from the foot of the bed
         const tv = put(r, OPP[head], P.a, 1.1, 0.42, 0.4) || put(r, O.outer, null, 1.1, 0.42, 0.5);
         if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.1);

@@ -207,6 +207,8 @@ CBZ.battleGround = (function () {
           "  diffuseColor.a *= vA; }");
     };
     crMat.customProgramCacheKey = function () { return "npcwar-crater1"; };
+    crMat.userData.land = true;
+    if (CBZ.npcwar && CBZ.npcwar.landOnly) CBZ.npcwar.landOnly(crMat);
     return crMat;
   }
   function craterMesh(c) {

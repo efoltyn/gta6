@@ -248,7 +248,7 @@
     if (held === "grenade" && throwGone > 0) return false;      // the fists play the throw
     // the phone: city/phone.js holds the handset up at reading distance and
     // poses this wrist under it (one handset for the eye, whatever the view)
-    if (held === "phone") return !!(CBZ.phoneFpHold && CBZ.phoneFpHold(vm, fistT[0]));
+    if (held === "phone") return !!(CBZ.phoneFpHold && CBZ.phoneFpHold(vm, fistT[0], handR));
     const prop = fpProp(held);
     if (!prop) return false;
     const FPH = CBZ.fpHands;

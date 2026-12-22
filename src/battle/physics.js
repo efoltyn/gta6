@@ -669,6 +669,7 @@ function contactImpulse(m, o, ux, uz, km, ko) {
 
 /* A VELOCITY CHANGE ON A LIVING BODY. o = { hurt, vy, noDown } */
 function addKnock(b, dvx, dvz, by, o) {
+  if (b && b.puppet) return;            // (a rig that shows a man of the core: the core says whether he goes down, mass.js)
   if (!b || b.dead || b.fled || b.vehicle || b.air || b._apeHeld || b._apeFlying) return;
   o = o || {};
   const dv = Math.hypot(dvx, dvz, o.vy || 0);

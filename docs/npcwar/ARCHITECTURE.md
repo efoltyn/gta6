@@ -130,6 +130,7 @@ change it only in coordination.
 | `src/battle/player.js` | YOU: taking over a man (and a crew seat) | player control |
 | `src/battle/camera/camera.js` | the director (hero, charge, establish, general, tripod, round), follow, lock / first person, the point man | camera |
 | `src/battle/camera/feel.js` | the operator: handheld sway by shot, recoil kick from the unit on the lens, blast concussion that lands at the speed of sound, first-person ride (tracks, rotor, head bob); `?feel=0/1` | camera |
+| `src/battle/camera/ride.js` | `RIDE`: one soldier's eyes for a whole battle (`?cam=ride`, `ride:a`, `ride:b`, the SOLDIER button, R): first person where his head is drawn, his breath, his flinch, his wounds, down with him when he dies and on in the nearest mate. A page opened as a ride (or `?gap=N`, 100 or less) forms the sides up 60 m apart with one ridge between them (arenas/erg.js `RIDGE`, its own turned twin through the centre) and squads 22 m apart (mass.js `massFormation`); every other battle keeps its map's distance. It opens on contact, leaves a man who has nothing in front of him, and cuts forward over quiet stretches by running the battle on behind a dark picture (loop.js `warRoll`; `?skip=0` leaves them in). It never changes what a man decides; cutting forward does change how the page slices its own timers, so only a `skip=0` ride is the same battle to the round | camera |
 | `src/battle/camera/study.js` | the study desk (one body, locked) | camera |
 | `src/battle/camera/killcam.js` | the kill cam | camera |
 | `src/battle/hud.js` | the lens card, camera modes, pointer input, render resolution | HUD |
@@ -153,7 +154,7 @@ change it only in coordination.
 | `src/battle/arenas/sea.js` | open water: swell, reef, fleet, depth | water |
 | `src/battle/arenas/yard.js` | the kill box (containers and jersey runs in turned pairs about the centre, like the erg), plus `apron` (bare earth out to the fog around a raised venue or the downtown) and `seaPlate` / `seabed` | terrain |
 
-| `src/battle/melee.js` | men with bare hands: `stepFists` (combat_iq's IQ.melee, damage x `IQ.lastBlow(m).dmgMul`), `knockedDown` (a man on the floor is not steered) | melee |
+| `src/battle/melee.js` | men with bare hands: men round an animal (`mobThink`, `mobHold`: the ring, a few going in, hanging on, thrown off), `stepFists` (combat_iq's IQ.melee, damage x `IQ.lastBlow(m).dmgMul`), `knockedDown` (a man on the floor is not steered) | melee |
 
 Melee is shared with every game. The fighter brain is `systems/melee.js` (`CBZ.melee`, in the
 `verbs` pack, which is in `NEED`). combat_iq's `IQ.melee` hands NPC fist fights to it, and the
@@ -765,8 +766,41 @@ battle over 320 men was fought by MID and FAR. That system and its worker are de
 - **Sees.** Detection is a hazard: the enemy's exposed area (sight lines from the eye to points on
   his body, over the real ground and cover, in his real posture), over the range squared, times
   movement, his muzzle flash, the observer's skill and optic, and his own suppression.
-- **Reacts.** At contact he takes the lowest posture that still has the line. Close in he kneels
-  and shoots first. Later he crawls, or rushes, to a better spot when the line goes.
+- **Reacts.** At contact he goes to something solid if there is any within a short run
+  (`coverSpot`, over the cover grid), else he takes the lowest posture that still has the line.
+  Close in he kneels and shoots first.
+- **Works his cover** (`workSpot`). A spot is a `lip` (up to 1.4 m: he shoots over it and ducks
+  behind it) or a `corner` (he takes one step out to shoot). Up while he has something to shoot
+  at, down to change magazines, to let the fire pass, or after a shot. The columns `cvk cvp cvl
+  cvx cvz cpx cpz up duck` say what he is doing; the eye, the rounds, the wounds, the rigs and
+  the crowd all read them.
+- **Has a body** (`moveAll`). He turns at a man's rate, sets off and pulls up over a few strides,
+  goes round walls and mates, vaults what he can (0.55-1.3 m), and never walks through either.
+  `heading` is where his body faces, always; `face` is where he wants it.
+- **Comes up to where he can see** (`lipGoal`): with nobody in sight for a few seconds and the enemy
+  over a crest, he goes up his own lane to the first place he would see their ground from, two or
+  three of a squad at a time. Before, both sides stopped 28 m short of a ridge and one man in ten
+  had anybody to shoot at.
+- **Runs in with the mass** (`massOf`): militia, sixty or more, three to one or better.
+- **Keeps to the street** (`I.lane`, from `HOST.street`): a close fight in the city is two sides at the
+  ends of one street with wrecks between them (arenas/field.js `STREET`, dress.js `street`).
+- **Whole bodies**: a close battle has at most 120 of them (tablet 72, phone 40; `MASS.closeCap`,
+  `MASS.govern`), but any squad with a man inside 22 m is whole whatever the cap says.
+  `tools/npcwar-heads-check.mjs` measures the biggest stand-in head in view.
+  Where the crowd's near body is the light one with a face (`crowdGPU.tier().d0`), settingspanel.js
+  keeps it out to 46 m at every quality, so the blank head starts past where a face can be seen.
+- **Falls in the crowd**: three clips given to `CBZ.crowdGPU.addClip` (massdraw.js `addFalls`), where
+  the crowd takes clips; `tools/npcwar-falls-check.mjs` bakes and measures them.
+- **Lies behind his rifle**: the shared hold (`CBZ.gunHold`) levels a prone man's gun; tick.js
+  `proneHold` asks for it when he is not aiming, gives it the slope ahead, and lifts the reload and
+  crawl arms off the ground. `tools/npcwar-prone-check.mjs`.
+- **Is looked out of by his gun**: camera/ride.js `rideHold` turns the ridden man, for that one
+  picture, until his rifle is square to the lens; `rideLens` puts the eye by the gun's own sight;
+  `rideBody` leaves his chest, legs and upper arms undrawn. `tools/npcwar-view-check.mjs` draws it.
+- **Throws a grenade** (`throwNade`, `stepNades`) at a man his rifle cannot reach; the men where it
+  lands get away from it or get flat. The page draws it from `I.nadeFx` (mass.js `massNadeFx`).
+- **Never shoots through a mate** (`clearShot`, `mateInLane`): a lane as wide as he sprays, looked
+  down before every round. With a man in the way he holds, then moves to where he can shoot.
 - **Aims and fires.** Acquisition, then an aim that settles. The shot is pressed when the aim is
   as settled as his discipline asks. Every round is flown on `weapons/ballistics.js`: the gun's
   group, his hold in his posture, recoil not yet recovered, his range estimate (corrected after a
@@ -782,7 +816,9 @@ battle over 320 men was fought by MID and FAR. That system and its worker are de
   through the bodies near its line: ballistics zones in each man's posture, and real plate boxes
   where plates are worn (`CBZ.armour.versus`). A near miss rattles everyone it passes.
 - **Is hurt.** He has capacity, not an hp bar. A wound takes what it takes now and then bleeds.
-  Under half capacity he is down. A mate gives buddy aid. Only a brain hit kills outright.
+  Under half capacity he is down. Most of the downed drag themselves toward cover. A mate goes to
+  one who is bleeding, drags him out of the enemy's sight and treats him. Only a brain hit kills
+  outright.
 - **Breaks.** Squad morale is its losses plus its men's stress. Army morale (`CBZ.brain.morale`,
   the one every army shares) weighs on every squad in the army. A broken army (half of it
   running, or its morale under 0.2 leaving out the shock of the last deaths) goes: a shaken
@@ -791,7 +827,9 @@ battle over 320 men was fought by MID and FAR. That system and its worker are de
   not a mark, and it frightens them.
 - **The squad.** It has a leader and two fire teams. It advances in a wedge, uses bounding
   overwatch inside 300 m of the enemy, and shares contact (with a bearing) on a hit and across
-  the platoon. It sets a base of fire before the first bound and makes no bound without one. It
+  the platoon. It sets a base of fire before the first bound and makes no bound without one, and
+  goes back to it between bounds until it is winning (the men it shoots at have their heads down)
+  or out of patience. In a bound one team goes, a man at a time, each up his own lane. It
   uses fire and movement, assaults inside 45 m, flanks when it cannot fight from where it is,
   breaks contact by bounds, and routs.
 
@@ -818,6 +856,13 @@ fall (`killMan` with `imp.core`). A battle fought with no rigs at all comes out 
 round. `stepMan`, the separation and the page's rounds all skip puppets. YOU taking a man turns
 his rig into the page's own man (`MASS.release`), and handing him back gives him to the core
 where you left him (`MASS.adopt`).
+
+**Faces.** A crowd body has no eyes or mouth, so nobody near the lens may be one. A rig that drops
+out of range is parked, not destroyed (`massPark`); a battle that fits under the cap has every man
+built in its first seconds (`MASS.ahead`); after a cut the bodies are settled for the new lens
+before the frame is drawn (`MASS.lensMoved`, loop.js); a corpse the lens walks up to gets a rig
+(`massRaiseDead`). A man the crowd draws falls with a baked clip (`massDraw.fell`, needs
+`CBZ.crowdGPU.addClip`; without it he is laid flat, but never blinks out).
 
 **The clock.** The core steps on its own fixed clock (`MASS.DT`: 1/30 s up to 20,000 men, 0.05 s
 up to 200,000, 0.1 s past that; its rules run on their own timers, so the step only spreads the
@@ -851,6 +896,13 @@ How it gets there, all exact:
 - `tools/npcwar-duel-check.mjs`: 1 v 1 by range. `--ladder` isolates training. `--check` is the
   gate.
 - `tools/npcwar-squad-check.mjs`: 10 / 30 / 100 a side, and ratios.
+- `tools/npcwar-watch-check.mjs`: what a watcher would call stupid or broken, per man-minute:
+  shooting through mates, standing bare, walking through walls, posture flips, snap turns, firing
+  sideways. `--why` says what they were doing; `NPCWAR_ROOT=<tree>` runs another tree.
+- `tools/npcwar-draw-check.mjs`: the same men as drawn: blinking out, faceless near the lens, a
+  jump when a rig and a crowd body swap, feet off the ground, snapping flat when killed.
+- `tools/npcwar-ride-check.mjs`: a whole battle ridden in one soldier's eyes.
+- `tools/npcwar-mob-check.mjs`: men with bare hands round an animal: a ring or a pile.
 - `tools/npcwar-infantry-bench.mjs`: 1k-1M.
 - `tools/npcwar-scale-bench.mjs`: the page around the core.
 - `tools/npcwar-headless.mjs` and `tools/army-headless.mjs`: the page and Gang City.
