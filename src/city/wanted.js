@@ -2724,7 +2724,8 @@
       // a cop who SEES an NPC offender is not a sighting of you
       if (!c.dead && c.sees && (c.curTarget === pa || c._post)) return true;
     }
-    return !!(CBZ.cityChopperPaints && CBZ.cityChopperPaints());
+    // (its light on somebody they do not know is a light on somebody)
+    return !!(CBZ.cityChopperPaints && CBZ.cityChopperPaints()) && !(CBZ.wayOut && CBZ.wayOut.k("air") < 0.5);
   }
   CBZ.onUpdate(33, function (dt) {
     if (!econ()) return;
@@ -2742,7 +2743,8 @@
     } else {
       const lk = g.cityLastKnown, P = CBZ.player;
       const clear = !lk || !P || Math.hypot(P.pos.x - lk.x, P.pos.z - lk.z) > SEARCH_R[Math.min(5, stars)];
-      unseenT += dt * (clear ? 2 : 1);
+      // (somebody who does not look like the description is given up sooner: city/wayout.js)
+      unseenT += dt * (clear ? 2 : 1) * (CBZ.wayOut && CBZ.wayOut.changed() ? 1.7 : 1);
       if (evadeState === 0) evadeState = 1;
       if (unseenT >= EVADE_HOLD[Math.min(5, stars)] && (g.heat || 0) > 0) {
         if (evadeState !== 2) { evadeState = 2; if (CBZ.city && CBZ.city.note) CBZ.city.note("You've lost them. Stay out of sight.", 2.2); }

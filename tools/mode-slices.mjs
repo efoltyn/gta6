@@ -284,6 +284,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/power.js',
   'src/city/fortresponse.js',
   'src/city/armyhunt.js',
+  'src/city/wayout.js',
   'src/city/hitman.js',
   'src/city/hitman_paper.js',
   'src/city/hitman_hands.js',

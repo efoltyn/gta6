@@ -51,6 +51,7 @@ export function world(o) {
     CBZ.onUpdate(39, (dt) => { for (const F of W.forces) { if (F.gone || !F.alive) continue; const od = F.order, to = od && (od.type === "route" ? od.route[F.k] : od.at); if (!to) continue; const d = Math.hypot(to.x - F.x, to.z - F.z); if (d < 3) { if (od.type === "route" && ++F.k >= od.route.length) { F.order = null; F.out = true; for (const fn of fns) fn({ type: "route-done", force: F.id }); } else if (od.type !== "route" && !F.arrived) { F.arrived = true; for (const fn of fns) fn({ type: "arrived", force: F.id }); } } else { const s = Math.min(d, (od.type === "route" ? 14 : 3) * dt); F.x += (to.x - F.x) / d * s; F.z += (to.z - F.z) / d * s; for (const m of F.men) { m.pos.x = F.x; m.pos.z = F.z; m.group.rotation.y = Math.atan2(to.x - F.x, to.z - F.z); } } } });
     W.kill = (F, men, cars) => { for (let i = 0; i < men && F.alive > 0; i++) { F.alive--; const m = F.men.find((q) => !q.dead); if (m) { m.dead = true; } } F.v = Math.max(0, F.v - (cars || 0)); };
   }
+  W.upd_ = W.upd;
   W.soldier = (x, z, yaw) => { const pos = new V3(x, 0, z), s = { name: "Private", pos, group: { position: pos, rotation: { y: yaw } }, armyUnit: true, tier: "elite", hp: 100, dead: false }; CBZ.cityArmy.push(s); return s; };
   W.five = () => { CBZ.game.heat = 13000; CBZ.game.wanted = 5; CBZ.game.cityLastKnown = { x: P.pos.x, z: P.pos.z, t: 0 }; };
   W.secs = (s) => { for (let i = 0; i < Math.round(s * 20); i++) { W.clock += 0.05; CBZ.now = W.clock * 1000; for (const u of W.upd) { try { u.fn(0.05); } catch (e) { W.err = W.err || e; } } } };

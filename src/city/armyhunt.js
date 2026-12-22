@@ -90,13 +90,14 @@
       }
     }
     near.sort(function (a, b) { return a.d - b.d; });
-    EYE.targetY = P.crouch ? 0.8 : 1.3;
+    EYE.targetY = P.crouch ? 0.8 : 1.3; EYE.range = CBZ.wayOut ? CBZ.wayOut.range(SOLDIER_R, "army") : SOLDIER_R;      // (who they take you for: city/wayout.js)
     for (let i = 0; i < near.length && i < 6; i++) if (B && B.sees ? safe(function () { return B.sees(near[i].s, P, EYE); }, false) : near[i].d < 30) return near[i].s;
     return null;
   }
   function airSees(P, h) {
     const slant = Math.hypot(h.x - P.pos.x, h.y - (P.pos.y || 0), h.z - P.pos.z); if (slant > AIR_R) return false;
     if (CBZ.clearLineOfFire && !safe(function () { return CBZ.clearLineOfFire(h.x, h.y - 1, h.z, P.pos.x, (P.pos.y || 0) + 1.2, P.pos.z); }, true)) return false;
+    if (CBZ.wayOut && CBZ.wayOut.k("air") < 0.5) return false;          // nobody reads a face from up there
     // in its light, or in any other
     if (BEAM.on && hyp(BEAM.x, BEAM.z, P.pos.x, P.pos.z) < BEAM_R * (P.crouch ? 0.7 : 1)) return true;
     const L = CBZ.lightAt ? safe(function () { return CBZ.lightAt(P.pos.x, P.pos.z); }, 1) : 1;
@@ -111,6 +112,7 @@
     const P = CBZ.player; if (!(dmg > 0) || !P || !P.pos) return dmg;
     if (imp && (imp.cause === "bomb" || imp.kind === "blast")) return Math.min(dmg, 95);
     contact();
+    if (CBZ.wayOut && CBZ.wayOut.holding()) return 0;                      // your hands are up
     const t = CLOCK - FIRE.from, d = by && by.pos ? hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) : 40, k = Math.max(0, Math.min(1, (t - WARN_T) / CLOSE_T)), sp = Math.abs(P.speed || 0);
     FIRE.bank = Math.min(FIRE_MAX * 0.7, FIRE.bank + (CLOCK - FIRE.at) * FIRE_MAX); FIRE.at = CLOCK;
     if (t < WARN_T) return 0;

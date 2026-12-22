@@ -298,6 +298,7 @@
   }
   L.sight = function (c, target, range, engaged) {
     if (!c || !c.pos || !target || !target.pos) return false;
+    if (!engaged && CBZ.wayOut && isPlayerActor(target)) range = CBZ.wayOut.range(range, "police");      // (a noticing look: does he know you? city/wayout.js)
     const dx = target.pos.x - c.pos.x, dz = target.pos.z - c.pos.z;
     if (dx * dx + dz * dz > range * range) return false;
     const b = B();
@@ -331,6 +332,9 @@
     if (!c || !target || !target.pos) return false;
     const K = lawOf(c);
     const dt = K.acqT < -1e8 ? 0.2 : Math.max(0, Math.min(1.0, T - K.acqT)); K.acqT = T;   // a first look is a glance, not a free second
+    // THEY LOOK FOR A DESCRIPTION (city/wayout.js): somebody who does not look like
+    // it is somebody else until he is close
+    if (CBZ.wayOut && isPlayerActor(target)) range = CBZ.wayOut.range(range || 48, "police");
     // right on top of him: footsteps and breathing, no cone needed
     if (L.sight(c, target, 5, true)) return true;
     const b = B();
