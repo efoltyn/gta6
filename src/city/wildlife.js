@@ -1380,7 +1380,9 @@
       // (it already decided), and anything without the mass or the weapon to
       // answer at all.
       const fights = FIGHT() ? canDefend(a) : (a.species.danger > 0.15);
-      if (fights && P) {
+      // (a person or a car that is not you: it does not go for you instead, it runs from them)
+      const other = !!by && !by.animal && by !== CBZ.player && !by.isPlayer && by !== (CBZ.city && CBZ.city.playerActor);
+      if (fights && P && !other) {
         // IT FIGHTS BACK AT WHAT ACTUALLY BIT IT. `by` is null for a player
         // shot, which is the old behaviour byte for byte; when another ANIMAL
         // drew the blood, the wound re-targets the hunt onto it instead of
