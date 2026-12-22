@@ -517,8 +517,20 @@
       return m;
     }
     const _mn = new THREE.Matrix3(), _mv = new THREE.Vector3(), _mnv = new THREE.Vector3();
+    /* The parts may have been packed away with a parked job (core/citystream.js:
+       the array is null, the values wait in _cbzQ): they come back first, as
+       getPool above brings its own back. A part whose arrays live only on the
+       graphics card (core/batch.js) cannot be read at all: no merge for this
+       car, and the caller draws its parts as they are. */
+    function readable(g, withColors) {
+      const A = g.attributes, need = [A.position, A.normal, withColors ? A.color : null, g.index];
+      const gone = function (a) { return !!a && !a.array && !(a.data && a.data.array); };
+      if (need.some(gone) && CBZ.geoExpandAll) CBZ.geoExpandAll(g);
+      return !need.some(gone);
+    }
     function buildMergedCarGeo(items, withColors) {
       let totalV = 0;
+      for (let i = 0; i < items.length; i++) if (!readable(items[i].geo, withColors)) return null;
       for (let i = 0; i < items.length; i++) {
         const g = items[i].geo;
         totalV += g.index ? g.index.count : g.attributes.position.count;
