@@ -751,11 +751,13 @@
   function marks(root) {
     return { r0: root.children.length, c0: CBZ.colliders.length, p0: (CBZ.platforms || []).length,
       d0: CBZ.cityDoorsGet ? CBZ.cityDoorsGet().length : 0, u0: CBZ.cityUnitDoors ? CBZ.cityUnitDoors.count() : 0,
-      g0: CBZ.cityGlassRecs ? CBZ.cityGlassRecs.length : 0 };
+      g0: CBZ.cityGlassRecs ? CBZ.cityGlassRecs.length : 0, w0: CBZ.cityInteriorGlowSeq ? CBZ.cityInteriorGlowSeq() : null };
   }
   function turnAll(X, root, m, extra) {
     if (CBZ.cityFlushPools) { try { CBZ.cityFlushPools(); } catch (e) {} }
     if (CBZ.cityTransformGlass && m.g0 != null) { try { CBZ.cityTransformGlass(m.g0, X); } catch (e) {} }
+    // (the painted rooms behind its windows: a pool in world metres, city/interiorlight.js)
+    if (CBZ.cityInteriorGlowTurn && m.w0 != null) { try { CBZ.cityInteriorGlowTurn(CBZ.cityInteriorGlowSince(m.w0), X); } catch (e) {} }
     const objs = root.children.slice(m.r0);
     const W = objs.length ? X.wrap(root, objs) : null;
     const C = CBZ.colliders; for (let i = m.c0; i < C.length; i++) X.col(C[i]);

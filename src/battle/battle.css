@@ -220,6 +220,9 @@
   #lockBar{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
     z-index:42;display:none;gap:8px;align-items:center}
   #lockBar.on{display:flex}
+  #lockBar{transition:opacity .45s}
+  #lockBar.idle{opacity:0}
+  body.coarse #lockBar.idle{opacity:.35}
   #lockBar button{appearance:none;border:1px solid rgba(255,255,255,.18);background:rgba(12,14,17,.5);color:inherit;
     backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:22px;min-width:44px;height:44px;padding:0 14px;
     cursor:pointer;font:700 15px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.04em}
@@ -383,3 +386,13 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 #setp #setDone{background:#ff7a45;border-color:#ff7a45;color:#140b06}
 #menu .setlink{display:block;margin:8px auto 0;background:none;border:0;opacity:.6;cursor:pointer;
   font:700 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.12em}
+
+/* the curtain over a battle's first frames (loop.js CURTAIN) */
+#warCurtain{position:fixed;inset:0;z-index:60;overflow:hidden;background:#b9ab8e;transition:opacity .3s ease;pointer-events:none}
+#warCurtain i{position:absolute;inset:0;animation:warDrift 9s linear both}
+#warCurtain b{position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff;opacity:.8;
+  font:600 12px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.28em;text-shadow:0 1px 6px rgba(0,0,0,.55)}
+#warCurtain.up{opacity:0}
+@keyframes warDrift{from{transform:scale(1.02)}to{transform:scale(1.12)}}
+/* __battle.still(true): the picture and nothing over it */
+body.still>*:not(canvas):not(:has(canvas)){visibility:hidden !important}

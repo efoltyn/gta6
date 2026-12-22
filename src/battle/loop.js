@@ -5,6 +5,68 @@
    to the other battle files. Anything that needs the loaded engine runs in
    CBZ.npcwar.onBoot(), in file order, once the armoury is in. */
 
+const LONGF = [], WORK = { sim: 0, body: 0, cut: 0, roll: 0 };
+/* THE CURTAIN. The first frames of a battle are the longest it will ever draw:
+   every shader on the field compiles, the first men get their bodies, and a ride
+   runs the battle on to first contact. Watched, that was one frame of 5.5 s and
+   one of 1.5 (a capture, 2026-12-22). So the battle is held and the picture
+   covered until all of it is done and three frames in a row have come out at a
+   steady pace (never longer than twelve seconds). ?curtain=0 leaves it off; a tool
+   that cranks the clock by hand (__battle.advance) lifts it at once. */
+const CURTAIN = { on: false, el: null, t0: 0, n: 0, ok: 0, last: 0, ms: 0 };
+function curtainDown() {
+  if (Q.get("curtain") === "0" || !document.body) return;
+  CURTAIN.on = true; CURTAIN.t0 = performance.now(); CURTAIN.n = CURTAIN.ok = 0; CURTAIN.last = CURTAIN.t0;
+  curtainStill();
+  CURTAIN.el.className = "";
+}
+/* ON A PICTURE, NOT ON BLACK. Four or five seconds of black with two words on it
+   is where a viewer leaves (filmed 2026-12-22). The place he is about to be in,
+   from the game itself, drifting slowly in; a map with no still of its own yet
+   gets its sky over its ground. A page opened straight into a battle (?auto=1)
+   shows it from the first moment, over the loading too. */
+const STILLS = { dunes: 1, city: 1 }, STILL_SKY = { snow: ["#7d95b2", "#dfe6ec", "#e6eaee"], grass: ["#2f63a3", "#bcd0dc", "#6f7d4a"], forest: ["#5d7f9c", "#b9c7bf", "#3b3a28"], water: ["#1b4c80", "#9dc0d4", "#1f5a72"], arena: ["#46586c", "#b4ac96", "#8d8872"] };
+function curtainStill() {
+  if (CURTAIN.el || !document.body) return;
+  const e = CURTAIN.el = document.createElement("div"), sky = STILL_SKY[SET.map] || ["#4a78ad", "#dccdb0", "#c2b190"];
+  e.id = "warCurtain";
+  const p = document.createElement("i"), t = document.createElement("b");
+  p.style.background = (STILLS[SET.map] ? "url(../src/battle/stills/" + SET.map + ".jpg?v=2) center/cover no-repeat, " : "") +
+    "linear-gradient(" + sky[0] + " 0%, " + sky[1] + " 52%, " + sky[2] + " 53%, " + sky[2] + " 100%)";
+  t.textContent = "MOVING UP";
+  e.appendChild(p); e.appendChild(t);
+  document.body.appendChild(e);
+}
+if (Q.get("auto") === "1" && /^ride/.test(SET.cam || "") && Q.get("curtain") !== "0" && document.body) curtainStill();
+function curtainUp() {
+  if (!CURTAIN.on) return;
+  CURTAIN.on = false; CURTAIN.ms = Math.round(performance.now() - CURTAIN.t0);
+  if (CURTAIN.el) CURTAIN.el.className = "up";
+}
+function curtainStep(wall) {
+  CURTAIN.n++;
+  const f = wall - CURTAIN.last; CURTAIN.last = wall;
+  const busy = spawnQueue.length || RIDE.skip || (SET.cam && !urlLensDone) || (MASS.on && MASS.pending.length && CURTAIN.n < 60);
+  CURTAIN.ok = !busy && f < 70 ? CURTAIN.ok + 1 : 0;
+  if (CURTAIN.ok >= 3 || wall - CURTAIN.t0 > 12000) curtainUp();
+}
+/* THE BATTLE RUN ON BEHIND A DARK PICTURE: the same steps, nothing drawn and
+   nothing heard, until stop() says so, for at most maxSim seconds of battle and
+   maxMs of this frame. Returns true when it was stopped. (camera/ride.js) */
+function warRoll(maxSim, maxMs, stop) {
+  const t0 = performance.now();
+  MASS.mute = true;
+  let done = 0, hit = false;
+  while (done < maxSim && !over && performance.now() - t0 < maxMs) {
+    simT += 1 / 30; CBZ.now += 1000 / 30; done += 1 / 30;
+    simSubStep(1 / 30);
+    if (stop()) { hit = true; break; }
+  }
+  MASS.mute = false;
+  WORK.roll += performance.now() - t0;
+  warRoll.done = done;
+  return hit;
+}
 /* ============================================================ FRAME */
 let winCheckT = 0, lastWall = 0, whoT = 0;
 /* THE PROBE'S CLOCK. The sim below reads performance.now() on purpose — the
@@ -27,8 +89,16 @@ function frame(dt) {
   // integration solid however long the frame took.
   const wall = performance.now();
   let realDt = lastWall ? Math.min(0.25, (wall - lastWall) / 1000) : dt;
+  /* EVERY LONG FRAME, AND WHAT IT WAS DOING. `ms` is the whole frame; sim, body
+     (rigs built), cut (settling the bodies after the lens jumped) and roll (a
+     ride's cut forward) are this page's own share of it; what is left over is
+     the draw, a shader compiling, or the browser. __battle.bodies().long */
+  if (lastWall && wall - lastWall > 90 && LONGF.length < 80) LONGF.push({ t: Math.round(simT * 10) / 10, ms: Math.round(wall - lastWall), sim: Math.round(WORK.sim), body: Math.round(WORK.body), cut: Math.round(WORK.cut), roll: Math.round(WORK.roll) });
+  WORK.sim = WORK.body = WORK.cut = WORK.roll = 0;
+  if (lastWall && MASS.on && !CURTAIN.on && !RIDE.skip && !(injectDt > 0)) MASS.govern(wall - lastWall);
   lastWall = wall;
-  if (injectDt > 0) { realDt = injectDt; injectDt = 0; }   // the probe's clock
+  if (injectDt > 0) { realDt = injectDt; injectDt = 0; curtainUp(); }   // the probe's clock
+  if (CURTAIN.on) { curtainStep(wall); realDt = 0; }
 
   dt = realDt;                      // gait, camera and timers follow the same clock
   if (!firstFrameAt) firstFrameAt = Math.round(performance.now());
@@ -60,6 +130,8 @@ function frame(dt) {
       else setCamMode("lock");
     }
     if (IN.pressed("KeyY")) setCamMode(cam.mode === "fp" ? "lock" : "fp");
+    // R: one soldier's eyes for the whole war (camera/ride.js); again, a man of the other side
+    if (IN.pressed("KeyR")) RIDE.start(RIDE.on ? (RIDE.team === "red" ? "blue" : "red") : null);
     if (IN.pressed("KeyC")) setCamMode(cam.mode === "auto" ? "free" : "auto");
     /* THE TEST BED'S OWN KEYS. V locks the lens on one animal, [ and ] walk
        the roster, U drops it under the swell and B sits it on the waterline.
@@ -88,11 +160,13 @@ function frame(dt) {
   if (simDt > 0) {
     const sub = Math.min(8, Math.max(1, Math.ceil(simDt / 0.055)));
     const sdt = Math.min(0.055, simDt / sub);
+    const w0 = performance.now();
     for (let s = 0; s < sub; s++) {
       simT += sdt;
       CBZ.now += sdt * 1000;             // combat_iq's clocks follow the dial
       simSubStep(sdt);                    // the sim itself (src/battle/tick.js)
     }
+    WORK.sim += performance.now() - w0;
   }
 
   /* THE SOLVER'S OWN VERDICT, ONCE A FRAME. It has to sweep where the
@@ -117,6 +191,9 @@ function frame(dt) {
   animFrame(dt, realDt);               // the rigs follow the sim (src/battle/tick.js)
   stepKill(realDt);                     // ...on WALL time: see THE KILL CAM
   stepCamera(dt);
+  const wc = performance.now();
+  if (MASS.on) MASS.lensMoved();        // a cut: the men in the new frame have their bodies before it is drawn
+  WORK.cut += performance.now() - wc; WORK.body += MASS.lastBuild || 0; MASS.lastBuild = 0;
   if (SEA.on) seaUnderwater();          // after the camera moved, before the draw
   stepRes(dt);
 
@@ -128,7 +205,7 @@ function frame(dt) {
   // the two things on it that MOVE
   whoT -= dt;
   if (whoT <= 0) { whoT = 0.1; if (started) stepWho(); }
-  if (ctlIdleAt && performance.now() > ctlIdleAt) { ctlIdleAt = 0; el("ctl").classList.add("idle"); }
+  if (ctlIdleAt && performance.now() > ctlIdleAt) { ctlIdleAt = 0; el("ctl").classList.add("idle"); const lb = document.getElementById("lockBar"); if (lb) lb.classList.add("idle"); }
   winCheckT -= dt;
   if (winCheckT <= 0 && !over && !bench && spawnQueue.length === 0) {
     winCheckT = 0.5;

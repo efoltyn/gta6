@@ -90,6 +90,13 @@ SET.nationB = Q.get("bf") || realSaved(saved.nationB) || "usa";
   });
 })();
 SET.cam = Q.get("cam") || null;
+/* HOW FAR APART THE SIDES FORM UP. Each map has its own distance
+   (arenas/field.js), sized for watching two armies close. From inside one man's
+   head that is a row of dots on a far ridge for as long as he lives (shot and
+   judged 2026-12-22), so a page opened as a ride forms them up close, with a
+   crest or a block of houses between, and they meet at the distance where you
+   can see what the other man is doing. ?gap=N sets it outright. */
+SET.gap = Math.max(0, Math.min(400, +Q.get("gap") || 0)) || (/^ride/.test(SET.cam || "") ? (Math.max(SET.redN, SET.blueN) >= 1.5 * Math.min(SET.redN, SET.blueN) ? 40 : 60) : 0);      // (a side that holds its line has them come over the crest under thirty metres off)
 SET.freeze = Q.get("freeze") === "1";
 /* THE CONVOY ORDER (src/battle/convoyhost.js, systems/convoy.js): ?ac=1 moves
    side A's vehicles as a column, riders aboard, along a route past the enemy
