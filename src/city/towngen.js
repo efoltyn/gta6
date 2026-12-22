@@ -1799,6 +1799,7 @@
         }
       }
       square = { x: sx, z: sz, w: sw, d: sd };
+      if (A) (A._townSquares = A._townSquares || {})[cfg.name || "town"] = square;      // (which plot is the town's green)
     }
 
     // =====================================================================

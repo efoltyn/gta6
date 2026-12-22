@@ -481,6 +481,8 @@
     }
 
     H.flush("lowport-harbour");
+    // where one sees it best from, for whoever takes its picture
+    { const e = at(-18, -10), q = at(-42, 9); (CBZ.harbourViews = CBZ.harbourViews || {}).lowport = [e.x, Y + 2.0, e.z, q.x, 1.6, q.z]; }
 
     // THE QUAY'S GROUND (see THE GROUND at the top), in discs set square to
     // each 10 m stretch of face (it bends up to 20 degrees off the coast's
