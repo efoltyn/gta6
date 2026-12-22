@@ -1118,7 +1118,20 @@
     VP.at = plan.key; VP.spot = { x: plan.x, z: plan.z, y: plan.y };
   }
   function vpNear(R) { const P = CBZ.player, o = vpOffice(); return !!(P && P.pos && o && Math.hypot(P.pos.x - o.x, P.pos.z - o.z) < R); }
-  function tickVp() {
+  /* THE BALCONY HAS NO WAY THROUGH ITS WALL (president_public.js takes the
+     President out and back in under a short fade). So the Vice President
+     waits inside by its door, goes out in the same cut you do, and comes in
+     in the same cut; or, any other time, only when nobody can see it. */
+  function balcony() { const PP = CBZ.presidentPublic; try { return PP && PP.balcony ? PP.balcony() : null; } catch (e) { return null; } }
+  function onBalcony(p) { const Z0 = Pz(), e = p && p.pos && (p.pos.y || 0) > 2 && Z0 && Z0.site ? Z0.site() : null, b = e && Math.abs(p.pos.x - e.cx) < 8 ? balcony() : null; return b && Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < 4 && Math.abs(p.pos.y - b.y) < 0.8 ? b : null; }
+  function vpPut(p, q, face) {
+    vpHalt();
+    p.moveOrder = null; p.path = null;
+    p.pos.set(q.x, q.y || 0, q.z);
+    if (CBZ.cityFloorPed) CBZ.cityFloorPed(p, q.y > 0.3 ? q.y : 0);
+    if (face != null && p.group) p.group.rotation.y = face;
+  }
+  function tickVp(cut) {
     let p = W.vp;
     // the task is done: he is back in the building, and he tells you
     const s = S();
@@ -1130,7 +1143,22 @@
       if (VP.talking && p && CBZ.player && CBZ.player.pos && Math.hypot(CBZ.player.pos.x - p.pos.x, CBZ.player.pos.z - p.pos.z) > 7) { if (VP.v && VP.v.stop) VP.v.stop(); VP.talking = false; VP.v = null; nudge("vp", -1); }
       return;
     }
-    const plan = vpPlan(), O = Ofc();
+    let plan = vpPlan();
+    const O = Ofc();
+    if (p && VP.at !== "stage" && onBalcony(p)) VP.at = "stage";
+    const out = p ? onBalcony(p) : null;
+    if (out && !(plan && plan.key === "stage")) {                     // it is over: in again
+      if (!cut && (seenAt2(p.pos) || seenAt2(out.inside))) return;
+      vpPut(p, out.inside, null); VP.at = null;
+    } else if (plan && plan.key === "stage" && plan.y > 2 && !out) {
+      const b = balcony();
+      if (b && (cut || (!seenAt2(plan) && (!p || !seenAt2(p.pos))))) {
+        if (!p) p = W.vp = vpBody(plan, plan); else vpPut(p, plan, plan.face);
+        if (p) vpSettle(p, plan);
+        return;
+      }
+      if (b) plan = { key: "balcony door", x: b.inside.x + 1.2, y: b.inside.y, z: b.inside.z - 0.6, face: plan.face };
+    }
     if (!p) {
       if (!plan) return;
       // he is posted where his day has him if nobody is looking there, else
@@ -1178,8 +1206,8 @@
       VP.job = null;
       if (W.vp !== p || p.dead) return;
       const now = vpPlan();
-      if (now && now.key === key) vpSettle(p, now);
-      else if (!ok) VP.tryAt = CLOCK + 6;
+      if (ok && (key === "balcony door" || (now && now.key === key))) vpSettle(p, key === "balcony door" ? plan : now);
+      else if (!ok) VP.tryAt = CLOCK + 12;
     } });
   }
   function seenAt2(q) { return !!(CBZ.leave && q && !CBZ.leave.unseen({ x: q.x, y: q.y || 0, z: q.z })); }
@@ -1347,6 +1375,8 @@
     if (!playing()) return;
     hook();
     if (!seat()) { if (W.chief || W.press || W.vp) releaseOffice(); return; }
+    // you were taken somewhere under a fade (the balcony, a door): he goes with you
+    { const P0 = CBZ.player, q = P0 && P0.pos; if (q) { const jumped = VP.px != null && Math.hypot(q.x - VP.px, q.z - VP.pz) > 5 && !P0.driving && !P0._vehicle && !P0._aircraft; VP.px = q.x; VP.pz = q.z; if (jumped) tickVp(true); } }
     ensureStaffed();
     tickAck(dt);
     // the dismissed finish their line, then walk out (systems/leave.js)

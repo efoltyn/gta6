@@ -1707,6 +1707,8 @@
     };
     const s = near(cellOf(a)), t = near(cellOf(b));
     if (s < 0 || t < 0) return null;
+    // the end has to be a place he can stand, not the other side of a wall from one
+    if (Math.hypot(x0 + (t % nx) * cell - b.x, z0 + ((t / nx) | 0) * cell - b.z) > 1.1) return null;
     // A* on eight neighbours, no cutting a corner
     const g0 = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), heap = [], tx = t % nx, tz = (t / nx) | 0;
     const h = function (q) { const dx = Math.abs(q % nx - tx), dz = Math.abs(((q / nx) | 0) - tz); return dx + dz - 0.586 * Math.min(dx, dz); };
