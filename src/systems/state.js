@@ -725,7 +725,7 @@
       const s = sig();
       still = (s === lastSig) ? still + 1 : 0; lastSig = s;
       if (left && spent < 3000) { do left = CBZ.beforePlayStep(); while (left && performance.now() - t < 60); prev = performance.now(); spent += prev - t; if (left && t < deadline) { requestAnimationFrame(tick); return; } }
-      if ((cheap >= 3 && n >= 4) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) { done(); return; }
+      if ((cheap >= 3 && n >= 4) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) { if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
       requestAnimationFrame(tick);
     })();
   }
