@@ -128,7 +128,7 @@
       m.userData.uLit = { value: lit ? 1 : 0 };
       m.userData.uWarm = { value: warm ? 1 : 0 };
       m.onBeforeCompile = function (sh, rd) { roomShader.call(m, sh, rd); };
-      m.customProgramCacheKey = function () { return "cityRoomWindow2"; };
+      m.customProgramCacheKey = function () { return "cityRoomWindow3"; };
       return m;
     }
     mats = { coolLit: mk(true, false), warmLit: mk(true, true), coolDark: mk(false, false), warmDark: mk(false, true) };
@@ -242,6 +242,59 @@
     }
   }
 
+  /* A BUILDING THAT COMES AND GOES (a streamed town's parcel, a suburb's house, a
+     terrace you walk up to) takes its painted rooms with it. They are world
+     matrices in a pool no job owned: nobody took them out, so every time you
+     came down the same road the same windows were added again until the layer
+     was full and the next house had none; and nobody turned them with a house
+     on a skewed street.
+       cityInteriorGlowSeq() -> n          how many have ever been made
+       cityInteriorGlowSince(n) -> list    those made since
+       cityInteriorGlowTurn(list, X)       turn them: X.pt(x, z), X.dir(x, z)
+       cityInteriorGlowDrop(list)          out, and their places are free again
+     The stream's own bus carries them (core/citystream.js streamBusHook): what a
+     job made leaves with the job. */
+  var made = [], SEQ = 0, FREE = {}, GEN = 0;       // (GEN: a list from before a reset names places that are somebody else's now)
+  function panelUnfile(key, idx, x, z) {
+    var ck = Math.floor(x / PCELL) * 100003 + Math.floor(z / PCELL), list = pgrid.get(ck), pk = LAYER_KEYS.indexOf(key) * PPACK + idx, j = list ? list.indexOf(pk) : -1;
+    if (j >= 0) { list.splice(j, 1); return; }
+    pgrid.forEach(function (l) { var q = l.indexOf(pk); if (q >= 0) l.splice(q, 1); });         // (a blast zeroed it: its place is not in the matrix any more)
+  }
+  CBZ.cityInteriorGlowSeq = function () { return SEQ; };
+  CBZ.cityInteriorGlowSince = function (n) {
+    var out = []; for (var i = made.length - 1; i >= 0 && made[i][2] > n; i--) if (!made[i][4]) out.push(made[i]);
+    return out.reverse();
+  };
+  if (CBZ.streamBusHook) CBZ.streamBusHook({ mark: function () { return SEQ; }, since: function (m) { return CBZ.cityInteriorGlowSince(m); }, drop: function (items) { CBZ.cityInteriorGlowDrop(items); } });
+  CBZ.cityInteriorGlowTurn = function (list, X) {
+    if (!list || !built || !X) return;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i][3] !== GEN || list[i][4]) continue;
+      var key = list[i][0], idx = list[i][1], im = layers[key], id = key + ":" + idx, sv = HIDDEN[id] || BROKEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : idx * 16;
+      if (!a[o] && !a[o + 2] && !a[o + 5]) continue;
+      panelUnfile(key, idx, a[o + 12], a[o + 14]);
+      var p = X.pt(a[o + 12], a[o + 14]), u = X.dir(a[o], a[o + 2]), w = X.dir(a[o + 8], a[o + 10]);
+      a[o] = u[0]; a[o + 2] = u[1]; a[o + 8] = w[0]; a[o + 10] = w[1]; a[o + 12] = p[0]; a[o + 14] = p[1];
+      if (sv) { var ck = Math.floor(p[0] / PCELL) * 100003 + Math.floor(p[1] / PCELL), l = pgrid.get(ck); if (!l) pgrid.set(ck, l = []); l.push(LAYER_KEYS.indexOf(key) * PPACK + idx); }
+      else { panelFile(key, idx, im); im.instanceMatrix.needsUpdate = true; im.boundingSphere = null; }
+    }
+  };
+  CBZ.cityInteriorGlowDrop = function (list) {
+    if (!list || !built) return;
+    if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
+    for (var i = 0; i < list.length; i++) {
+      if (list[i][3] !== GEN || list[i][4]) continue;             // (from before a reset, or gone already: the place is somebody else's)
+      list[i][4] = true;
+      var key = list[i][0], idx = list[i][1], im = layers[key], id = key + ":" + idx, a = HIDDEN[id] || BROKEN[id], o = 0;
+      if (!a) { a = im.instanceMatrix.array; o = idx * 16; }
+      panelUnfile(key, idx, a[o + 12], a[o + 14]);
+      delete HIDDEN[id]; delete BROKEN[id];
+      __clearM.makeScale(0, 0, 0); im.setMatrixAt(idx, __clearM); im.instanceMatrix.needsUpdate = true;
+      (FREE[key] || (FREE[key] = [])).push(idx); total--;
+    }
+    if (made.length > 2 * total + 512) made = made.filter(function (q) { return !q[4]; });
+  };
+
   /* PUBLIC: add a readability panel for one opening. Pooled by default. */
   CBZ.cityInteriorGlow = function (parent, x, y, z, w, h, faceNormal, opts) {
     if (!build()) return null;
@@ -249,7 +302,8 @@
     opts = opts || {};
     var key = keyFor(opts);
     var im = layers[key];
-    var idx = counts[key];
+    var again = FREE[key] && FREE[key].length ? FREE[key].pop() : -1;       // a place somebody left (cityInteriorGlowDrop)
+    var idx = again >= 0 ? again : counts[key];
     if (idx >= LAYER_MAX) return null;
 
     // outward normal (Vector3 or {x,z}); default +Z
@@ -278,8 +332,9 @@
        warm-up and not inside the first explosion's frame */
     if (!roomIM) { try { ensureRooms(parent); } catch (e) {} }
 
-    counts[key] = idx + 1;
+    if (again < 0) counts[key] = idx + 1;
     if (idx + 1 > im.count) im.count = idx + 1;
+    made.push([key, idx, ++SEQ, GEN, false]);           // layer, place, number, world, gone
     im.instanceMatrix.needsUpdate = true;
     im.boundingSphere = null;          // grown: three re-measures it for culling
     total++;
@@ -455,6 +510,46 @@
       im.instanceMatrix.needsUpdate = true; n2++;
     });
     return n2;
+  };
+
+  /* PUBLIC: whose lamp is on. Every panel in the box: share = 0 no light in any
+     of them, 0..1 that share of them lit (at least one, the same ones every
+     time), null what their layer says, which is how every window starts. The
+     panel is flat, so its matrix's Z column is free to say it: length 1 as
+     the layer, 0.5 off, 2 on (all zero is a panel that is gone, and stays
+     gone). A panel the fit-out has hidden gets it for when it comes back.
+     Nothing is written that did not change, and what did goes to the GPU once a
+     second (a layer is 384 KB, and on a night somewhere somebody is always just
+     going to bed). (city/household.js) */
+  var lampDirty = [], lampAt = 0;
+  function lampFlush() {
+    if (!lampDirty.length) return;
+    var now = CBZ.now || 0; if (now - lampAt < 1000 && now >= lampAt) return;
+    lampAt = now;
+    for (var i = 0; i < lampDirty.length; i++) lampDirty[i].instanceMatrix.needsUpdate = true;
+    lampDirty.length = 0;
+  }
+  CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share) {
+    if (!built) return 0;
+    var found = [], n = 0, pick = -1, low = 2;
+    eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
+      var id = k + ":" + i; if (BROKEN[id]) return;
+      var sv = HIDDEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : i * 16;
+      if (a[o] === 0 && a[o + 5] === 0) return;
+      if (a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1) return;
+      var s = Math.sin(a[o + 12] * 12.9898 + a[o + 13] * 78.233 + a[o + 14] * 37.719) * 43758.5453, h = s - Math.floor(s);
+      if (h < low) { low = h; pick = found.length; }
+      found.push([im, a, o, h, !!sv]);
+    });
+    for (var j = 0; j < found.length; j++) {
+      var f = found[j], b = f[1], q = f[2], zx = b[q + 8], zy = b[q + 9], zz = b[q + 10], len = Math.sqrt(zx * zx + zy * zy + zz * zz);
+      if (!(len > 1e-4)) continue;
+      var want = share == null ? 1 : share > 0 && (f[3] < share || j === pick) ? 2 : 0.5;
+      if (Math.abs(len - want) < 0.01) continue;
+      b[q + 8] = zx / len * want; b[q + 9] = zy / len * want; b[q + 10] = zz / len * want; n++;
+      if (!f[4] && lampDirty.indexOf(f[0]) < 0) lampDirty.push(f[0]);
+    }
+    return n;
   };
 
   /* ---- A BROKEN WINDOW: THE PAINTING COMES OUT, A ROOM GOES IN ------------
@@ -723,7 +818,7 @@
       counts[k] = 0;
       if (im.parent) im.parent.remove(im);   // re-added on next register
     });
-    total = 0;
+    total = 0; FREE = {}; made = []; GEN++;
     pgrid.clear();
     HIDDEN = {};
     CBZ.cityInteriorMend();
@@ -751,7 +846,7 @@
   var U_GLOW_EYE = { value: THREE ? new THREE.Vector3() : { x: 0, y: 0, z: 0 } };
   var U_GLOW_MAX_DIST = { value: 2000 };
   var ROOM_VERT_HEAD = [
-    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;",
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;", "varying float vRoomLamp;",
   ].join("\n");
   var ROOM_VERT = [
     "{",
@@ -769,13 +864,15 @@
     "  vRoomV = vec3(dot(rD, rUX), dot(rD, rUY), dot(rD, rUZ));",
     "  vRoomP = vec3(position.x * rSX, position.y * rSY, 0.0);",
     "  vRoomS = vec2(rSX, rSY);",
+    "  float rSZ = length(rAZ);",                                          // whose lamp is on (cityInteriorGlowLamp): below 0 the layer's own
+    "  vRoomLamp = rSZ > 1.5 ? 1.0 : (rSZ > 0.75 ? -1.0 : 0.0);",
     "  vec3 rC = (modelMatrix * rIM[3]).xyz;",
     "  vRoomH = fract(sin(vec4(dot(rC, vec3(12.9898, 78.233, 37.719)), dot(rC, vec3(39.346, 11.135, 83.155)),",
     "                          dot(rC, vec3(73.156, 52.235, 9.151)), dot(rC, vec3(27.17, 91.03, 61.79)))) * 43758.5453);",
     "}",
   ].join("\n");
   var ROOM_FRAG_HEAD = [
-    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;",
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;", "varying float vRoomLamp;",
     "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;", "uniform vec3 uGlowEye;", "uniform float uGlowMaxDist;",
     // ray vs axis-aligned box, entering from outside: t of the near face (or -1)
     "float roomBox(vec3 o, vec3 r, vec3 lo, vec3 hi, out vec3 n) {",
@@ -789,6 +886,7 @@
     "}",
     "vec3 roomColor() {",
     "  vec4 h = vRoomH;",
+    "  float lampOn = vRoomLamp < -0.5 ? uLit : vRoomLamp;",
     "  float W = vRoomS.x, H = vRoomS.y;",
     "  vec3 o = vRoomP;",
     "  vec3 r = normalize(vRoomV);",
@@ -857,15 +955,15 @@
     "  if (face == 1) lam = 0.35;",
     "  float lamp = (2.2 * lam + 0.25) / (1.0 + d2 * 0.35);",
     "  vec3 lampCol = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.78, 0.50), uWarm);",
-    "  vec3 col = alb * ao * (day * (1.0 - uGlow) * vec3(1.0, 0.99, 0.97) + lamp * uLit * uGlow * lampCol + 0.012);",
-    "  if (fitting) col = mix(vec3(0.55), lampCol * 3.0, uLit * uGlow);",
+    "  vec3 col = alb * ao * (day * (1.0 - uGlow) * vec3(1.0, 0.99, 0.97) + lamp * lampOn * uGlow * lampCol + 0.012);",
+    "  if (fitting) col = mix(vec3(0.55), lampCol * 3.0, lampOn * uGlow);",
     // BLINDS on some windows, drawn down part way: slats in the window plane
     "  if (h.w > 0.62) {",
     "    float bl = H * 0.5 - H * (0.12 + 0.6 * fract(h.w * 13.0));",
     "    if (vRoomP.y > bl) {",
     "      float sl = 0.82 + 0.18 * smoothstep(0.35, 0.5, fract(vRoomP.y / 0.05));",
     "      vec3 bc = vec3(0.70, 0.69, 0.66) * sl;",
-    "      col = bc * (0.45 * (1.0 - uGlow) + uLit * uGlow * 0.55 * lampCol + 0.015);",
+    "      col = bc * (0.45 * (1.0 - uGlow) + lampOn * uGlow * 0.55 * lampCol + 0.015);",
     "    }",
     "  }",
     "  return col;",
@@ -921,6 +1019,7 @@
     }
     roomsForCamera();
     if (!built) return;
+    lampFlush();
     var n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     // quantize so we only write the shared materials when the value moves —
     // turns this into a no-op on the vast majority of frames.
