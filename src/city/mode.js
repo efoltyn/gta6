@@ -413,13 +413,46 @@
     return false;
   }
 
+  /* HOW MUCH ROOM THE LENS HAS, and so how far out its near plane may stand.
+     A phone's depth buffer has 2^24 steps and spends them by 1/near: at 0.2 m
+     two layers of a facade 10 mm apart begin to trade pixels at 150 m, 20 mm
+     apart at 212, both inside what a phone shows; at 0.45 they hold to 225 and
+     318. The chase camera hangs metres behind you, and in the open nothing is
+     near it. So: the nearest solid, floor, person or car round the lens, over
+     1.6 (a wide picture's corner reaches that much farther than its middle),
+     in three steps, down at once, up when it has stayed clear for half a
+     second. A room keeps 0.2: nothing in it is far enough off to flicker. */
+  const LENS = [0.2, 0.3, 0.45], _near = [];
+  let lensAt = 0, lensT = 0;
+  function lensNear(dt) {
+    const c = CBZ.camera.position, P = CBZ.player, top = LENS[2] * 1.6;
+    let r = top;
+    if (!P || !P.pos || (CBZ.camEnclosed && CBZ.camEnclosed() > 0.05)) r = 0;
+    if (r) { const f = CBZ.floorAt ? +CBZ.floorAt(c.x, c.z, c.y) || 0 : P.pos.y; if (c.y - f < r) r = Math.max(0, c.y - f); }
+    if (r && CBZ.queryCollidersNear) {
+      const L = CBZ.queryCollidersNear(c.x, c.z, top, _near) || _near;
+      for (let i = 0; i < L.length; i++) {
+        const q = L[i]; if (!q) continue;
+        const dx = Math.max(q.minX - c.x, 0, c.x - q.maxX), dz = Math.max(q.minZ - c.z, 0, c.z - q.maxZ), dy = Math.max(q.y0 != null ? q.y0 - c.y : 0, 0, q.y1 != null ? c.y - q.y1 : 0), d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < r * r) r = Math.sqrt(d2);
+      }
+    }
+    if (r > LENS[0] * 1.6) {
+      const near = function (L, R) { if (L) for (let i = 0; i < L.length; i++) { const p = L[i] && L[i].pos; if (p && Math.abs(p.x - c.x) < R && Math.abs(p.z - c.z) < R && Math.abs(p.y + 1 - c.y) < 2.5) return true; } return false; };
+      if (near([P], 1.1) || near(CBZ.cityPeds, 1.1) || near(CBZ.cityCars, 3.6)) r = 0;
+    }
+    let k = 0; while (k < 2 && r >= LENS[k + 1] * 1.6 - 1e-6) k++;
+    if (k < lensAt) { lensAt = k; lensT = 0; } else if (k > lensAt) { lensT += dt || 0.016; if (lensT > 0.5) { lensAt = k; lensT = 0; } } else lensT = 0;
+    return LENS[lensAt];
+  }
+
   // ---- lighting override: re-aim the sun + shadow box onto the far-off city
   //      (daynight.js @2 and survival's override @93 both run first; we sit
   //      after them at @94 and take over whenever city mode is active). ----
   // The shared rig owns colour, intensity, bounce, aiming and shadow bounds.
   // Keeping a second private set of city keyframes here made the final result
   // depend on whether mode.js or gfx.js happened to write last.
-  CBZ.onAlways(94, function () {
+  CBZ.onAlways(94, function (dt) {
     if (g.mode !== "city") return;
     const A = city.arena; if (!A) return;
     // The life-game map now extends across a bridge onto a second island.
@@ -458,11 +491,11 @@
       // facade layers a few millimetres apart trade pixels at street
       // distances, and only while the view moves (owner, iPad). The chase
       // camera is held 0.25 m off anything it backs into (systems/camera.js)
-      // and carries nothing closer, so it takes 0.2 m: twice the precision
-      // everywhere. Anything that puts a held thing or a cabin at the eye
+      // and carries nothing closer, so it takes 0.2 m, and more where there is
+      // room (lensNear, above). Anything that puts a held thing or a cabin at the eye
       // (first person, the car's driver view, a viewmodel/phone/inspected
       // item hung on the camera) keeps 0.1 m.
-      const wantNear = airborne ? 0.75 : (closeLens() ? 0.1 : 0.2);
+      const wantNear = airborne ? 0.75 : (closeLens() ? 0.1 : lensNear(dt));
       if (CBZ.camera.far !== wantFar || CBZ.camera.near !== wantNear) {
         CBZ.camera.near = wantNear;
         CBZ.camera.far = wantFar;
