@@ -55,7 +55,7 @@
       beam(k,a,b,c,a1,b1,c1,t){const L=Math.hypot(a1-a,b1-b,c1-c),g=new THREE.BoxGeometry(t,t,L),q=new THREE.Object3D();q.position.set((a+a1)/2,(b+b1)/2,(c+c1)/2);q.lookAt(a1,b1,c1);q.updateMatrix();g.applyMatrix4(q.matrix);set(k,g);},
     };};
     // ---- the quay: a coping of dressed stone where the ground stops, its wall going down, bollards, ladders, tyres
-    const rim=D.beach?[]:F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
+    const rim=D.beach||D.port?[]:F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
     let run=0;
     for(let i=0;i+1<rim.length;i++){
       const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);

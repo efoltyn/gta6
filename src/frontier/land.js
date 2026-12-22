@@ -278,7 +278,7 @@
       list.push({path:Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]),half:home?1.5:2.4});
     }
     // a quay is paved from the street to the water
-    if(D.bay&&F.rim&&!D.beach){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
+    if(D.bay&&F.rim&&!D.beach&&!D.port){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
     for(const k in yards)F.patch(root,yards[k],k);
     F.patch(root,list,surf.yard);
   };

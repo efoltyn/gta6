@@ -91,6 +91,7 @@
     if(D.surplus){F.surplusYard?.(A,town,D.surplus);keep.push({x0:x0+D.surplus.x-23,x1:x0+D.surplus.x+23,z0:z0+D.surplus.z-17,z1:z0+D.surplus.z+17});}
     if(D.plinth){F.tankPlinth?.(A,x0+D.plinth.x,z0+D.plinth.z,D.plinth.ry);keep.push({x0:x0+D.plinth.x-6,x1:x0+D.plinth.x+6,z0:z0+D.plinth.z-6,z1:z0+D.plinth.z+6});}
     if(D.trail)F.trail?.(A,D.trail.map(p=>[x0+p[0],z0+p[1]]));
+    if(D.port)F.port?.(A,town,D.port);
     if(D.prison)F.prison?.(A,town,D.prison);                                          // (its ground is one of the town's pads)
     if(D.ski){F.skiHill?.(A,town,town.id);for(const e of [D.ski.base,D.ski.head])keep.push({x0:x0+e[0]-9,x1:x0+e[0]+9,z0:z0+e[1]-9,z1:z0+e[1]+9});}
     for(const [a,b,c,d] of D.pads||[])keep.push({x0:x0+a,x1:x0+b,z0:z0+c,z1:z0+d});

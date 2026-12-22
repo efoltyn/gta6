@@ -333,6 +333,29 @@
       life: [["bench", "Visitors Road", 0.62, 1, 0, "bench"], ["board", "Visitors Road", 0.5, -1, 0, "board"], ["fire", "Widows' Row", 0.5, 1, 0, "rowfire"], ["washing", "Widows' Row", 0.3, 1, 0.2], ["washing", "Widows' Row", 0.72, -1, 0.3], ["junk", "Widows' Row", 0.6, 1, 0.4], ["wreck", "Widows' Row", 0.93, -1, 0.7], ["dumpster", "by:halo", 0.6, 0, 0], ["dumpster", "by:last mile", 0.6, 0, 0], ["drums", "by:saints' customs", 0.3, 0, 0], ["tyres", "by:saints' customs", 0.7, 0, 0], ["hydrant", "Court Street", 0.4, -1, 0], ["newsstand", "Court Street", 0.3, 1, 0], ["mast", "Court Street", 0.9, 1, 0], ["mast", "by:red bluff fuel", 0.2, 0, 0], ["bench", "Court Street", 0.55, -1, 0, "bench2"]],
       people: [["bench", 0, 0, "visitor", { sit: 0, as: "resident" }], ["bench", 1.6, 1.0, "visitor", { face: 2.6, as: "resident" }], ["board", 0.5, 1.2, "visitor", { as: "resident" }], ["door:visiting hours", 2.2, 2.2, "off-duty guard", { face: 0.3, outfit: "corrections" }], ["door:visiting hours", 3.2, 2.7, "off-duty guard", { face: -2.4, outfit: "corrections" }], ["door:free by friday", 2.0, 2.2, "bail bondsman", { face: 0.2, as: "professional" }], ["door:halo", 2.2, 2.3, "biker", { face: 0.3 }], ["door:halo", -2.2, 2.5, "biker", { face: -0.2 }], ["door:last mile", 2.4, 2.4, "biker", { face: 0.2 }], ["rowfire", 1.1, 0.8, "drifter"], ["rowfire", -1.0, 0.9, "resident", { as: "resident" }], ["bench2", 0, 0, "bailiff", { sit: 0, as: "professional" }]],
     },
+    // SOUTHPORT: the container port. A dug basin with a ship at the quay, a field of
+    // steel boxes behind a fence, and the streets where the dockers drink and sleep
+    12: {
+      palette: { ground: 0x85877c, verge: 0x6c7258, road: 0x5f6062, wood: 0x6b5a48, accent: 0x2f5f86, sidewalk: 0x8f8e88, edge: 0x74746c }, biome: "port", walls: "brick", level: 34, poles: 1, wealth: 0.35, earth: { hex: 0x7a776c, reach: 80, k: 0.5 }, surface: { street: "avenue", yard: "slabs" },
+      woods: { kind: "fir", step: 16, reach: 420, from: 34, inside: 60, top: 60, grade: 0.7, bare: 0.75, h: [6, 11] },
+      bay: [[0, 330, 186, 120, 1], [70, 820, 84, 400, 1], [90, 1230, 210, 200]], port: { x: 0, z: 162 }, pads: [[-176, 176, 106, 206]],
+      streets: [
+        { name: "Port Road", half: 5.2, main: true, pts: [[0, 13], [-3, 48], [2, 82], [0, 114]], left: [], right: [6, [shop("THE HIRING HALL", "bar", 0x2f4a52, 2), 20, 17]] },
+        { name: "Dock Street", half: 4.2, pts: [[-14, 80], [-62, 74], [-112, 80], [-164, 70], [-222, 78], [-276, 62], [-322, 70]],
+          left: [], right: [30, [shop("THE ANCHOR & CHAIN", "bar", 0x6a2f2a, 2), 19, 17], [shop("SEAMEN'S PAWN", "pawn", 0xb79a3a), 16, 15], [shop("GALLEY SLICE", "food", 0xb5533a), 16, 14], [shop("SLOP CHEST", "clothing", 0xb99a3a), 16, 15], [shop("PORT & HARBOUR BANK", "bank", 0x8b8478, 2), 21, 17], [DEAD, 22, 18, "warehouse"], [DEAD, 22, 18, "warehouse"], 10, [home("Trailer", 0xb9b4a4, { rent: 30 }), 20, 9], [home("Trailer", 0xa8b0ac, { rent: 30 }), 20, 9], [home("SHACK", 0x7a6a54, { rent: 25 }), 13, 13]] },
+        { name: "Customs Road", half: 4.2, pts: [[14, 82], [70, 84], [128, 80], [186, 86], [238, 80]],
+          left: [78, 60, [shop("CUSTOMS HOUSE CAFE", "food", 0x4d7480), 18, 15], [shop("RIGGING & TOOL", "hardware", 0x35505c), 18, 16], [DEAD, 24, 20, "warehouse"]], right: [] },
+        { name: "Rope Street", half: 3.8, pts: [[-13, -52], [-60, -56], [-110, -48], [-160, -58], [-212, -50]],
+          left: [16, [home("Docker's House", 0x8f5a48), 14, 17], [home("Docker's House", 0x9a6a50), 14, 17], [home("Docker's House", 0x7f5444), 14, 17], [shop("ROPE STREET STORES", "food", 0x4a5f4a), 15, 15], [home("Docker's House", 0x94604a), 14, 17], [home("Docker's House", 0x86584a), 14, 17], [home("Docker's House", 0x9d6e56), 14, 17]],
+          right: [16, [home("Docker's House", 0x86584a), 14, 17], [home("Docker's House", 0x9a6a50), 14, 17], [home("Boarding House", 0x7a6a58, { storeys: 3, rent: 40, opts: { stairs: true } }), 22, 18], [home("Docker's House", 0x8f5a48), 14, 17], [home("Docker's House", 0x7f5444), 14, 17], [home("Docker's House", 0x94604a), 14, 17]] },
+        { name: "Highway", highway: true, half: 11, pts: [[150, 0], [260, 0]], left: [[shop("SOUTHPORT FUEL", "gas", 0x2f5f86), 28, 21]], right: [[shop("LONG HAUL DINER", "food", 0xa9573c), 20, 16]] },
+      ],
+      mayor: { x: -30, z: 36 }, church: { x: -92, z: 30, nx: 0, nz: 1, style: "mission" },
+      view: { street: [-20, 76, -120, 76], end: [3, 96, -30, 200], scene: [-22, 180, 10, 232], row: [-30, -53, -130, -52], road: [240, 5, 60, 30], night: [-60, 214, 40, 190], boxes: [-97, 136, -60, 122], quay: [-120, 217, 40, 226] },
+      park: [[-20, 60, 0.2, "Bison Hauler"], [-140, 76, 1.5, "Bison Vista"], [100, 82, 1.6, "Bison Hauler"], [160, 84, 1.5, "Bison Rampart"], [-90, -52, 1.5, "Kotori Sprout"], [-180, -54, 1.5, "Bison Vista"]],
+      life: [["fire", "Port Road", 0.62, 1, 0, "gatefire"], ["bench", "Dock Street", 0.3, 1, 0, "bench"], ["board", "Port Road", 0.5, -1, 0, "board"], ["drums", "Dock Street", 0.7, 1, 0], ["tyres", "Customs Road", 0.7, -1, 0], ["dumpster", "by:anchor", 0.6, 0, 0], ["dumpster", "by:hiring hall", 0.6, 0, 0], ["anchor", "Port Road", 0.75, -1, 0], ["washing", "Rope Street", 0.3, 1, 0.2], ["washing", "Rope Street", 0.7, -1, 0.3], ["hydrant", "Rope Street", 0.5, 1, 0], ["newsstand", "Dock Street", 0.2, 1, 0], ["mast", "by:southport fuel", 0.2, 0, 0], ["mast", "Customs Road", 0.5, 1, 0], ["gulls", "Port Road", 0.9, -1, 0], ["junk", "Dock Street", 0.92, -1, 0.4], ["pots", "Dock Street", 0.5, 1, 0.2]],
+      people: [["gatefire", 1.1, 0.8, "docker"], ["gatefire", -1.0, 0.9, "docker"], ["gatefire", 0.1, -1.3, "docker"], ["bench", 0, 0, "old sailor", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "docker"], ["door:anchor", 2.2, 2.2, "sailor", { face: 0.3 }], ["door:anchor", -2.3, 2.6, "sailor", { face: -0.2 }], ["door:hiring hall", 2.4, 2.4, "docker", { face: 0.2 }], ["door:hiring hall", 3.3, 3.0, "docker", { face: 2.8 }], ["door:seamen", 2.0, 2.2, "sailor", { face: 0.4 }], ["door:customs house", 2.0, 2.4, "customs officer", { face: 0.2, as: "professional" }]],
+    },
     // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
     // at the end of the pier, lit up where you can see it from the bridge
     5: {
@@ -490,6 +513,12 @@
     for (const [a, b, c, e] of T.pads || []) d = Math.min(d, Math.hypot(Math.max(cx + a - x, 0, x - cx - b), Math.max(cz + c - z, 0, z - cz - e)));
     return d - T.level;
   };
+  // the pumps nearest the desert highway: where a man goes whose car was taken on it (city/militants.js)
+  let gas; Object.defineProperty(F, "desertGas", { configurable: true, get() {
+    if (gas !== undefined) return gas; gas = null; let bd = Infinity;
+    for (const i in TOWNS) { const L = F.layoutOf(i); for (const l of L.lots) if (l.pick.shopKind === "gas") { const x = l.door.x + l.door.nx * 6, z = l.door.z + l.door.nz * 6, d = Math.hypot(x - 2400, Math.max(-700 - z, 0, z - 1900)); if (d < bd) { bd = d; gas = { x, z, town: +i, name: l.pick.name }; } } }
+    return gas;
+  } });
   /* The ground a town has made of the ground: slag, dust, trodden snow. A colour
      and how much of it, thinning out to the country (world.js paint). */
   // (a town whose cliffs are not grey: the land's skin multiplies its rock by this)
@@ -505,15 +534,16 @@
   /* THE SEA AT A TOWN'S DOOR. `bay`: ellipses [x, z, half width, half length] from
      the town's place, one running into the next out to the open coast. Signed
      metres like world.js coast(), which takes the lesser: water, boats, beaches,
-     the map and every lot ask that one function. */
+     the map and every lot ask that one function. With a 1 behind the four it is a
+     dug basin: straight sides, no wobble, the corners rounded off. */
   const BAYS = Object.keys(TOWNS).filter((i) => TOWNS[i].bay);
   F.bayAt = (x, z) => {
-    let d = Infinity;
+    let d = Infinity, dug = Infinity;
     for (const i of BAYS) {
       const [, cx, cz] = F.places[i]; if (Math.abs(x - cx) > 1500 || Math.abs(z - cz) > 1700) continue;
-      for (const [a, b, w, h] of TOWNS[i].bay) d = Math.min(d, (Math.hypot((x - cx - a) / w, (z - cz - b) / h) - 1) * Math.min(w, h));
+      for (const [a, b, w, h, box] of TOWNS[i].bay) if (box) { const u = Math.abs(x - cx - a) - w + 12, v = Math.abs(z - cz - b) - h + 12; dug = Math.min(dug, Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - 12); } else d = Math.min(d, (Math.hypot((x - cx - a) / w, (z - cz - b) / h) - 1) * Math.min(w, h));
     }
-    return d === Infinity ? d : d + 3 * Math.sin(z / 31 + x / 47);
+    return Math.min(dug, d === Infinity ? d : d + 3 * Math.sin(z / 31 + x / 47));
   };
   /* Rising ground a town has that the survey did not: `knoll` [x, z, half width, half
      length, height] from the town's place (Crown Hill behind the villas). */
