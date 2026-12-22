@@ -457,15 +457,31 @@
     }
     return list;
   }
+  /* A WHEEL ROLLS ON THE ROAD: as far round as its own circle says for the way it went. (It was 1.6 radians
+     a metre for all of them, half of what a 32 cm wheel does: every car slid on slow wheels.) At speed a
+     spoke comes round further in one frame than the next one stands off it and the wheel seems to run
+     backwards; it never turns further than the eye can follow forwards. */
+  const _wheelBox = new THREE.Box3(), _wheelInv = new THREE.Matrix4();
+  function wheelTurn(vis, list, way) {
+    let r = vis.userData._wheelR;
+    if (!r) {
+      let lo = 0, hi = 0; const w = list[0]; w.updateMatrixWorld(true); _wheelInv.copy(w.matrixWorld).invert();
+      w.traverse(function (o) { const q = o.isMesh && o.geometry; if (!q || !q.attributes.position) return; if (!q.boundingBox) q.computeBoundingBox(); _wheelBox.copy(q.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(_wheelInv); for (let k = 0; k < 3; k++) { const e = _wheelBox.max.getComponent(k) - _wheelBox.min.getComponent(k); if (e > hi - lo) { lo = 0; hi = e; } } });          // (the greatest of its three measures: its axle may lie along any)
+      r = vis.userData._wheelR = hi - lo > 0.2 && hi - lo < 3 ? (hi - lo) / 2 : 0.33;
+    }
+    const a = way / r; return Math.max(-0.42, Math.min(0.42, a));
+  }
+  CBZ.carWheelTurn = wheelTurn;
   function rollWheels(c, dt) {
     if (!carDrawn(c) || !dt) { c._wheelRolled = false; return; }
     const cam = CBZ.camera.position;
     const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; return; }
+    // (from here on nobody poses it: level on its springs, not as it happened to lean: that was how it drove on to the fog)
+    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; if (c._susp) { bodyAttitude(c, 0, 0, 0, 0); c._susp = null; } return; }
     const vis = (c.group.userData && c.group.userData.carVisual) || null;
     const list = wheelsOf(c, vis);
     if (!list.length) { c._wheelRolled = false; return; }
-    const a = c.v * dt * 1.6;
+    const a = wheelTurn(vis, list, c.v * dt);
     for (let i = 0; i < list.length; i++) list[i].rotation.x -= a;
     if (CBZ.carWheelSteer) CBZ.carWheelSteer(c, list, dt, vis);   // front axle yaws with the arc (carwheels.js)
     c._wheelRolled = Math.abs(c.v) > 0.05;

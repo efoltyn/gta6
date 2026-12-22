@@ -4027,7 +4027,8 @@
     if (!visual) return;
     const ud = visual.userData;
     const list = ud.playerWheels || [];
-    for (let i = 0; i < list.length; i++) list[i].rotation.x -= car.v * dt * 1.6;
+    const turn = CBZ.carWheelTurn && list.length ? CBZ.carWheelTurn(visual, list, car.v * dt) : car.v * dt * 3;
+    for (let i = 0; i < list.length; i++) list[i].rotation.x -= turn;
     if (CBZ.carWheelSteer) CBZ.carWheelSteer(car, list, dt, visual);
     // motorcycle leans into the turn — read steering from heading change.
     if (ud.leanRider) {
