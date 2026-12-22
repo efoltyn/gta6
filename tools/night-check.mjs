@@ -192,6 +192,11 @@ console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a tow
   B.motelOf = { gy: 0, bays: [{ x: D.x + 5, z: D.z, gy: 0.2, nx: 1, nz: 0 }], office: { room: { a: { x: D.x - 4, z: D.z - 6 }, b: { x: D.x - 12, z: D.z - 12 } } } }; N.settle(1);
   ok(before < 0.1 && C.lightAt(D.x + 8.5, D.z + 1.5, 0.2) > 0.85 && C.lightAt(D.x + 5, D.z + 3, 0.2) < 0.1, "a motel room is lit along its own length as soon as it stands, not the car park beside it");
   ok(C.lightAt(D.x - 8, D.z - 9, 0) > 0.85, "...and so is its office"); A.annex = was; N.settle(3);
+  { // from the path, into a lit house: whoever stands in it is lit, the porch is not
+    const HX = D.x + 20, hb = { w: 12, d: 10, h: 6, oy: 0, ox: HX, oz: D.z, storeys: 2, isHouse: true, home: { owned: false } }, hl = { cx: HX, cz: D.z, building: hb }, inn = { x: HX, y: 1.2, z: D.z }, porch = { x: HX, y: 1.2, z: D.z + 5.6 }, wall = { x: HX, y: 1.2, z: D.z + 5 }; let up = true; C.household = { lit: () => up, flatAt: () => null };
+    C.fitoutLive = () => [{ b: hb, lot: hl, dist: 5 }]; N.stand({ x: HX, z: D.z + 12 }); N.settle(3); const a = lumOf(N.surface(ALB.shirt, "z", 12, inn)), p = lumOf(N.surface(ALB.shirt, "z", 6, porch)), w = lumOf(N.surface(ALB.wall, "z", 7, wall)); up = false; N.settle(1); const off = lumOf(N.surface(ALB.shirt, "z", 12, inn));
+    ok(a > 60 && p < 40 && off < 25, "a man in a lit living room, from the path: " + a.toFixed(0) + "; on the porch " + p.toFixed(0) + ", the front of the house " + w.toFixed(0) + "; with the light off " + off.toFixed(0)); C.fitoutLive = null; C.household = null; N.stand(D); N.settle(3);
+  }
   // whose light is on
   const house = { w: 12, d: 12, h: 6, oy: 0, storeys: 2, isHouse: true, home: { owned: false } }, lot = { cx: D.x, cz: D.z, building: house }, NS = C.nightSight, here = () => { N.settle(1.5); return C.lightAt(D.x, D.z, 0); };
   A.annex = { lots: [lot] }; N.settle(3); const empty = here(), un = NS.unlit, pl = C.lightRig.place.room;
