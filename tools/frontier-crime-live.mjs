@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+/* tools/frontier-crime-live.mjs — FRONTIER'S CRIME LOOP, IN THE REAL WORLD.
+
+   Boots the whole page in Node (tools/lib/city-node.mjs: the real map, people,
+   navigator, tills and brains, nothing drawn), starts a life in Juniper, goes
+   to a town and does what a player does there:
+
+     boot      no script or frame threw
+     town      the crew is standing at its house, the motel's clerk is at his desk
+     trade     customers walk in and pay, and the drawer moves by what they paid
+     sign      a shop is signed, and an envelope is put by when the day turns
+     rob       a thief walks in at the door, and leaves with the drawer and the envelope
+     hide      he reaches a motel room and the door shuts behind him; the clerk knows
+     recover   the door goes in, he gives it up (or fights), and it goes back over the counter
+
+   It is slow (minutes to boot, more on a busy Mac) and heavy: ONE at a time.
+   Usage: node --max-old-space-size=4096 tools/frontier-crime-live.mjs [town index, default 8]
+   The small, fast checks are chase-check, till-ledger-check, racket-check,
+   frontier-motels-check and frontier-crews-check. */
+import { bootCity } from "./lib/city-node.mjs";
+const TOWN = +(process.argv[2] || 8), HZ = 15, t0 = Date.now();
+let fails = 0;
+const say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(5) + "s ", ...a);
+const ok = (c, n, i) => { if (!c) fails++; say((c ? "ok   " : "FAIL ") + n + (i != null ? "  (" + i + ")" : "")); };
+
+const W = await bootCity({ search: "?mode=city&frontier=1&seed=90210", device: process.env.DEVICE || "desktop" });
+const C = W.CBZ, g = C.game;
+const err = () => { const m = {}; for (const x of W.errors) { const k = x.where + ": " + String((x.e && x.e.stack) || x.e).split("\n").slice(-3).join(" ").slice(-220); m[k] = (m[k] || 0) + 1; } return m; };
+const sim = async (sec, each) => { const n = Math.round(sec * HZ); for (let i = 0; i < n; i++) { W.frame(1 / HZ); if (i % 4 === 0) await new Promise((r) => setImmediate(r)); if (each && each(i / HZ) === false) return i / HZ; } return sec; };
+say("scripts ran");
+try { C.startRun(); } catch (e) { W.errors.push({ where: "startRun", e }); }
+await sim(2);
+const A = C.city.arena, F = C.frontier, P = C.player, T = F.towns[TOWN];
+ok(!W.errors.length && g.state === "playing", "boot: no script or frame threw", JSON.stringify(err()).slice(0, 600));
+const bad = {}; for (const w of W.warns) if (/Error|\[always\]|\[update\]|threw/.test(w)) { const k = w.slice(0, 200); bad[k] = (bad[k] || 0) + 1; }
+ok(!Object.keys(bad).length, "boot: nothing logged an error", JSON.stringify(bad).slice(0, 900));
+const go = (x, z, y) => { P.pos.x = x; P.pos.z = z; P.pos.y = y || 0; };
+const near = (l, r) => Math.hypot(l.cx - T.x, l.cz - T.z) < r;
+
+// ---- town
+go(T.x + 6, T.z + 8); await sim(8);
+const crew = C.cityGangs.find((x) => x.turf.includes(T.crewLot)), men = crew ? crew.members.filter((m) => !m.dead && Math.hypot(m.pos.x - T.crewLot.cx, m.pos.z - T.crewLot.cz) < 40) : [];
+ok(crew && men.length >= 3 && !!T.crewLot.building.group, "town: " + T.name + "'s crew is at its house", crew && crew.name + ", " + men.length);
+const shops = A.shopLots.filter((l) => near(l, 130)); say("     shops: " + shops.map((l) => l.kind + ((C.cityRacket.of(l) || {}).gang ? ":" + C.cityRacket.of(l).gang : "")).join(", "));
+const motel = T.motel; go(motel.building.door.x, motel.building.door.z, 0.1); await sim(5);
+ok(!!motel.building.vendor && !!motel.building.motelOf, "town: the motel's clerk is at his desk", motel.building.name);
+const guests = C.cityPeds.filter((p) => !p.dead && !p.vendor && Math.hypot(p.pos.x - motel.cx, p.pos.z - motel.cz) < 16).length; say("     people about the motel: " + guests);
+
+// ---- trade
+const shop = shops.find((l) => l.kind === "food") || shops.find((l) => l.kind === "hardware") || shops[0], v = () => shop.building.vendor;
+{
+  const way = C.cityErrand.wayIn(shop); go(way.out.x, way.out.z); await sim(3);
+  let was = null; const rise = []; const paid = new Set();
+  await sim(75, () => { const n = C.cityTill.holds(shop, { point: "register" }).amount; if (was != null && n > was) rise.push(n - was); was = n; for (const c of C.cityCustomers.at(shop)) if (c.paid) paid.add(c); return rise.length < 3; });
+  ok(rise.length >= 1 && paid.size >= rise.length, "trade: people walk into " + shop.building.name + " and pay", "$" + rise.join(", $") + " from " + [...paid].map((c) => c.ped.name).join(", "));
+}
+// ---- sign
+for (let k = 0; k < 60 && !C.cityRacketMine(shop); k++) { C.cityRacket.extort(shop); if (v()) { v().rage = null; v().state = "idle"; } }
+const rec = C.cityRacket.of(shop); g.wanted = 0;
+ok(C.cityRacketMine(shop), "sign: " + C.cityRacketOwnerName(shop) + " pays", "$" + C.cityRacket.tribute(shop) + " a day");
+rec.owed = rec.owed || 40;
+const B = C.cityRacketBook(); ok(B.rows.some((r) => r.lot === shop), "sign: he is on your book", JSON.stringify(B.rows.map((r) => [r.name, r.town, r.line])));
+
+// ---- rob, with an eye on how he gets there
+go(T.x + 2, T.z + 14); await sim(3);
+const run = C.cityThief.start(shop); ok(!!run, "rob: somebody means to", run && run.ped.name);
+if (run) {
+  let trace = "", last = "";
+  const tick = (t) => { const s = run.phase + "/" + run.leg + (run.plan ? "/" + run.plan.kind : ""); if (s !== last) { trace += " " + s + "@" + t.toFixed(0); last = s; } };
+  await sim(60, (t) => { tick(t); return !run.loot && !run.how; });
+  ok(run.loot > 0, "rob: in at the door, and the drawer and the envelope are his", "$" + run.loot + ";" + trace);
+  // ---- hide
+  const room = C.cityMotelRoomFree(motel);
+  if (run.loot && room) {
+    run.plan = { kind: "motel", lot: motel, room, x: room.walk.x, z: room.walk.z }; trace = "";
+    await sim(110, (t) => { tick(t); if (run.phase === "run" && run.leg === 2 && run.plan.kind !== "motel") run.plan = { kind: "motel", lot: motel, room, x: room.walk.x, z: room.walk.z }; return !run.how && !(run.phase === "hide" && run.leg === 3); });
+    const off = Math.hypot(run.ped.pos.x - room.hide.x, run.ped.pos.z - room.hide.z);
+    ok(run.phase === "hide" && run.leg === 3 && off < 2.2 && !room.door.open, "hide: he is in room " + room.label + " with the door shut", run.phase + "/" + run.leg + ", " + off.toFixed(1) + " m from his corner;" + trace);
+    const rows = motel.building.vendor ? C.cityCounterRows(motel.building.vendor).map((r) => r.label) : [];
+    ok(rows.includes("Anybody just come in?") && rows.some((r) => /room/i.test(r)), "hide: the clerk can be asked", rows.join(" | "));
+    // ---- recover
+    if (run.phase === "hide") {
+      go(room.walk.x, room.walk.z, 0.12); await sim(1.2); room.door.forced = true; C.cityUnitDoors.setOpen(room.door, true); await sim(1.5);
+      ok(run.phase === "corner" && (run.fights || run.ped.surrender), "recover: the door goes in, and he is cornered", run.fights ? "he fights" : "hands up");
+      if (run.fights) { run.ped.hp = 20; await sim(0.6); } ok(!!run.ped.surrender, "recover: he gives it up");
+      const cash = g.cash, n = run.loot; run.ped.cash -= n; C.city.addCash(n); await sim(0.4);
+      ok(run.how === "caught" && C.cityThief.owes(shop) === n, "recover: it is in your hand, and known for whose it is", "$" + n + ", " + run.how);
+      const way = C.cityErrand.wayIn(shop); go(way.counter.x, way.counter.z, 0.1); await sim(4);
+      const trust = rec.trust, opt = v() && C.cityThief.owes(shop) > 0; ok(opt, "recover: the keeper is there to be paid back"); say("     cash " + cash + " -> " + g.cash + ", trust " + trust.toFixed(2));
+    }
+  }
+}
+ok(!W.errors.length, "end: nothing threw", JSON.stringify(err()).slice(0, 800));
+console.log("\n  " + (fails ? fails + " FAILED" : "all of it holds") + "   (" + ((Date.now() - t0) / 60000).toFixed(1) + " min, " + (process.memoryUsage().rss / 1e6 | 0) + " MB)");
+process.exit(fails ? 1 : 0);
