@@ -11,6 +11,7 @@
      the cloth      finite, off the ground, outside the body it hangs on.
 
      node tools/outfits-check.mjs */
+import { readFileSync } from "node:fs";
 import { loadPeople, lookFor } from "./rig-render.mjs";
 
 const { CBZ, THREE } = loadPeople(["src/core/matrixskip.js", "src/entities/moves.js", "src/entities/gait.js", "src/entities/eyewear.js", "src/entities/combatkit.js", "src/entities/poses.js"]);
@@ -80,6 +81,13 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
   // yours: one record whose colour you pick, a hoodie in it
   { const ch = body("m:average"); dress(ch, { id: "gang:player", gang: "player", tier: "gang", colors: { torso: 0x7ed957, arms: 0x7ed957, legs: 0x23262c, collar: 0x141820, shoes: 0x191b20 } }); say(ch._clothesKey && ch._clothesKey.startsWith("crew|hoodie|"), "your own crew has a cut", ch._clothesKey); }
   say(shapes.size >= 22, "crews are told apart by shape", String(shapes.size));
+  // which of the two cuts: dealt as peds.js makePed deals it (its own line, read out of the file), off skins and names of the street
+  { const src = readFileSync(new URL("../src/city/peds.js", import.meta.url), "utf8"), line = (src.match(/let fitSeed = [^\n]*/) || [""])[0], list = (n) => { const m = src.match(new RegExp("const " + n + " = (\\[[^\\]]*\\])")); return m ? (0, eval)(m[1]) : []; };
+    const skins = list("SKIN"), first = list("FIRST_M").concat(list("FIRST_F")), last = list("SURNAMES"); say(line && skins.length > 5 && first.length > 20 && last.length > 10, "makePed's seed is found in peds.js");
+    const seed = new Function("skin", "outfit", "nm", line + "; return fitSeed;");
+    for (const d of CBZ.CITY.gangs) { let one = 0, n = 0, alike = 0, five = []; for (let i = 0; i < 900; i++) { const nm = first[(i * 7) % first.length] + " " + last[(i * 5 + (i / 17 | 0)) % last.length], r = CBZ.cityOutfitFor({ seed: seed(skins[(i * 3 + (i / 11 | 0)) % skins.length], d.color, nm), sex: i % 2 ? "m" : "f", band: "adult", age: 25, gang: d.id, job: "gang member" }); const k = JSON.stringify([r.colors, r.worn || 0, r.wornHex || 0, r.hat || 0, r.rag || 0, !!r.kit]); if (i === 0) five.first = k; const c = k === five.first ? 1 : 0; one += c; n++; five.push(c); if (five.length === 5) { const t = five.reduce((a, b) => a + b, 0); if (t === 0 || t === 5) alike++; five.length = 0; } }
+      const two = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((q) => { const r = CBZ.cityOutfitFor({ seed: q, sex: "m", band: "adult", age: 25, gang: d.id, job: "gang member" }); return JSON.stringify([r.colors, r.worn || 0, r.wornHex || 0, r.hat || 0, r.rag || 0, !!r.kit]); })).size;
+      if (process.env.SPLIT) console.log("  " + d.id + ": " + one + " of " + n + " in the first cut, " + alike + " of 180 fives all alike, " + two + " cuts"); say(one > n * 0.42 && one < n * 0.58, d.id + ": both cuts are worn", one + " of " + n); } }
   console.log("  crews: " + shapes.size + " silhouettes, " + atlases.size + " painted atlases");
 }
 

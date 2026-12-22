@@ -464,6 +464,8 @@
     // pool's Humvee as issue (island_civic.js tags it `issuedTo`); anybody
     // else is stealing it, like any machine
     if (rec.issuedTo && rec.issuedTo()) return true;
+    // one you bought and paid for is yours to take (it was four stars and "owner not aboard" every time)
+    if (rec.owned && !rec.hot) return true;
     // THEFT + HEAT (mirror storage.js stealBaseJet): grand theft of military
     // hardware is instant, loud, and pins a hard manhunt. Ground = 3★, air = 4★.
     if (CBZ.cityCrime) { try { CBZ.cityCrime(120, { type: rec.civilian ? "aircraft-hijacking" : "grand-theft-military", x: rec.pos.x, z: rec.pos.z, instant: true }); } catch (e) {} }
@@ -1857,7 +1859,8 @@
       root.add(grp);
       const dims = grp.userData.aircraftDims || null;
       const rec = {
-        group: grp, pos: grp.position, heading: heading || 0,
+        // (as everywhere in this file, the MODEL's yaw: without its offset a plane swung a quarter turn as you got in)
+        group: grp, pos: grp.position, heading: (heading || 0) + yawOff,
         kind: isHeli ? "heli" : "plane", model: { name: name },
         civilian: true, airframeType: type,
         flightKind: isHeli ? "heli" : (type === "narrowbody" || type === "widebody" ? "airliner" : "privatejet"),

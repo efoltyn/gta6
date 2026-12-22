@@ -40,7 +40,7 @@ const SPECS = {
 CBZ.lab.kit("collapse", {
   about: "a low brick block, a concrete mid-rise and a glass tower hit at a corner / undermined / blasted at the base / condemned; probe reports chunks, fall, topple vs pancake, rubble footprint, cars crushed, bodies awake, frame cost",
   uses: ["building", "car"],
-  files: ["src/systems/debris.js", "src/city/collapse.js", "src/city/crashdeform.js"],
+  files: ["src/systems/debris.js", "src/city/collapse.js", "src/city/crashphys.js", "src/city/crashdeform.js", "src/city/crashparts.js"],
   params: { hit: "all", e: 1, pre: 1 },
   duration: 22,
   setup: function (W, P) {

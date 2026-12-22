@@ -588,7 +588,7 @@
     for (const r of batch) { if (r._grp) { root = CBZ.poolIdentityHost ? CBZ.poolIdentityHost(r._grp) : r._grp.parent; if (root) break; } }
     if (!root) root = CBZ.scene;
     if (!root) return;
-    const SECT = 320, cells = new Map();
+    const phone = CBZ.deviceClass === "phone", SECT = phone ? 96 : 320, cells = new Map();      // (a phone's cells are small enough to be left out one by one: packReach)
     for (const r of batch) { const k = Math.floor(r.x / SECT) + "," + Math.floor(r.z / SECT); let a = cells.get(k); if (!a) { a = []; cells.set(k, a); } a.push(r); }
     cells.forEach(function (recs) {
       const n = recs.length;
@@ -627,6 +627,7 @@
       mesh.castShadow = false; mesh.receiveShadow = false;
       mesh.frustumCulled = true;
       mesh.name = "house-numbers";
+      if (phone) mesh.userData.packReach = 70;      // (core/drawpack.js: a digit is 18 cm)
       mesh.userData.worldSpacePool = "houseNumbers";
       mesh.userData.digitCount = n;
       root.add(mesh);

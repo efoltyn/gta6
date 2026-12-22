@@ -1148,6 +1148,16 @@
     }
     const clampX = (vx) => Math.round(Math.max(CARD_EDGE, Math.min(w - CARD_EDGE - cardW, vx)));
     const clampY = (vy) => Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, vy)));
+    /* THE THING THE WORDS ARE ABOUT, when it is not the one who says them: a car on
+       the chop shop's lift and the man beside it (target._keepClear: { group, dims }).
+       Its picture stays free wherever there is room beside it. */
+    const KC = current.t && current.t._keepClear; let keepR = null;
+    if (KC && KC.group && KC.pos && cam && !off) {
+      const D = KC._visualDims || KC.dims || {}, hw = (D.width || 1.9) / 2, hl = (D.length || 4.5) / 2, kh = KC.heading || 0, ks = Math.sin(kh), kc = Math.cos(kh), y0 = KC.group.position.y; let l = 1e9, r = -1e9, t = 1e9, b = -1e9, n = 0;
+      for (let i = 0; i < 8; i++) { const lx = i & 1 ? hw : -hw, lz = i & 2 ? hl : -hl, q = projPt(cam, KC.pos.x + kc * lx + ks * lz, y0 + (i & 4 ? D.height || 1.5 : 0.1), KC.pos.z - ks * lx + kc * lz, w, h, _cv2); if (!q) continue; n++; l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }
+      if (n > 5) keepR = { l: Math.max(0, l), t: Math.max(0, t), r: Math.min(w, r), b: Math.min(h, b) };
+      if (keepR && (keepR.r - keepR.l) * (keepR.b - keepR.t) > w * h * 0.7) keepR = null;          // (it fills the picture: there is no beside)
+    }
     const pickBest = (cands, prefX, prefY, avoidTarget) => {
       let best = null, bestSc = Infinity;
       const sameT = current && current.t === cardLastT;
@@ -1159,10 +1169,12 @@
         const tOv = avoidTarget ? rectOverlapArea(r, tRect, 2) : 0;
         let hOv = 0;
         for (let k = 0; k < hud.length; k++) hOv += rectOverlapArea(r, hud[k], 4);
+        const kOv = keepR ? rectOverlapArea(r, keepR, 6) : 0;
         let sc = 0;
         if (pOv > 0) sc += 1e7 + pOv * 1000;                  // NEVER cover the player if any clear spot exists
         if (tOv > 0) sc += 2e4 + tOv * 40;                    // never block the gun or the person's face/torso
         if (hOv > 0) sc += 4e3 + hOv * 12;                    // stay off HUD chrome
+        if (kOv > 0) sc += 300 + kOv * 0.05;                  // and off the thing the words are about
         sc += Math.hypot(cx0 + cardW / 2 - prefX, cy0 + cardH / 2 - prefY) + (c.bias || 0);
         if (sameT && cardSide && c.side === cardSide) sc -= 18; // mild stickiness prevents left/right jitter
         if (sc < bestSc) { bestSc = sc; best = { x: cx0, y: cy0, side: c.side || "" }; }
@@ -1219,6 +1231,7 @@
           cands.push({ x: sx - cardW / 2, y: outT, side: "above", bias: 30 });
         }
         // screen-edge clear fallbacks if both sides near the target are tight
+        if (keepR) { cands.push({ x: keepR.r + CARD_GAP, y: midY, side: "right", bias: 12 }); cands.push({ x: keepR.l - CARD_GAP - cardW, y: midY, side: "left", bias: 14 }); cands.push({ x: sx - cardW / 2, y: keepR.t - CARD_GAP - cardH, side: "above", bias: 40 }); }
         cands.push({ x: w - CARD_EDGE - cardW - 12, y: midY, side: "right", bias: 60 });
         cands.push({ x: CARD_EDGE + 12, y: midY, side: "left", bias: 64 });
         cands.push({ x: w - CARD_EDGE - cardW - 12, y: CARD_EDGE + 64, side: "right", bias: 80 });
@@ -1269,6 +1282,7 @@
           cands.push({ x: outL, y: ay - cardH / 2, side: "left", bias: 10 });
           cands.push({ x: sx - cardW / 2, y: Math.min(ay, pRect.t) - CARD_GAP - cardH, side: "above", bias: 140 });
         }
+        if (keepR) { cands.push({ x: keepR.r + CARD_GAP, y: ay - cardH / 2, side: "right", bias: 12 }); cands.push({ x: keepR.l - CARD_GAP - cardW, y: ay - cardH / 2, side: "left", bias: 14 }); cands.push({ x: sx - cardW / 2, y: keepR.t - CARD_GAP - cardH, side: "above", bias: 40 }); }
         cands.push({ x: w - CARD_EDGE - cardW - 12, y: ay - cardH / 2, side: "right", bias: 70 });
         cands.push({ x: CARD_EDGE + 12, y: ay - cardH / 2, side: "left", bias: 74 });
       }

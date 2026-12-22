@@ -485,7 +485,7 @@
       return false;
     }
     const E = eventFor(cause, o.x != null ? o.x : S.wx[r], o.z != null ? o.z : S.wz[r], G, o);
-    E.t1 = CLOCK;
+    E.t1 = CLOCK; if (o.car && !E.car) E.car = o.car;
     E.causes[cause] = (E.causes[cause] | 0) + 1;
     E.groups[G.ix] = (E.groups[G.ix] | 0) + 1;
     if (!E.place && G.place && E.family !== "nuke") { E.place = G.place; E.crowd = G.kind; E.who = G.who; E.side = G.side; }
@@ -962,19 +962,52 @@
   }
   let lastShotPanic = -1e9, lspX = 0, lspZ = 0, shotPed = null;
 
+  /* WHO BRAKES FOR THEM: every driver who means nobody any harm, whatever flags
+     his car carries. (It was asked the other way round: only a car with the
+     traffic's own `ai` flag and not dealt "reckless" braked. One commuter in
+     eight is dealt that; a police car on a call, an escort and a car somebody
+     is being driven in carry no `ai` at all; each of them went through a calm
+     crowd at the President's gate from one end to the other. Page, storm5: 97
+     dead.) Three do not: you at the wheel, somebody who is using the car as a
+     weapon or is after somebody with it, and a car nobody steers any more. */
+  function willBrake(c) {
+    if (c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c))) return false;
+    if (c._attackCar || c._driveby || c.roadRageTarget) return false;
+    return !(c._runaway || c.wreckT > 0 || c._husk || (c._crash && c._crash.on) || (c.npcDriver && c.npcDriver.dead));
+  }
+  /* WHAT A BODY COSTS. A car that does go in is not a scythe: every one it
+     takes down goes under it or over the bonnet, and the next ones stand
+     behind him. A fifth of its speed each (a loaded truck less), and with five
+     under it in a few seconds it hangs on them: it only crawls until those
+     round it have run and the wheels have found the road again. */
+  function slow(c, k) { c.v = (c.v || 0) * k; if (c.vx) c.vx *= k; if (c.vz) c.vz *= k; }
+  function pay(c, n) {
+    if (!c || !(n > 0)) return;
+    const CS = CBZ.carStrike, big = Math.sqrt(1500 / Math.max(1500, CS && CS.carMass ? CS.carMass(c) || 1500 : 1500));
+    slow(c, Math.pow(0.8, n * big));
+    c._under = Math.max(0, (c._under || 0) - (CLOCK - (c._underT || 0)) * 0.6) + n * big; c._underT = CLOCK;
+    if (c._under >= 5) c._hung = CLOCK + 3;
+    hang(c);
+  }
+  function hang(c) { const v = Math.abs(c.v || 0); if (c._hung > CLOCK && v > 1.2) slow(c, 1.2 / v); }
+  // whose car it was, for whoever asks afterwards
+  function carWords(c) {
+    return (c.model && c.model.name || "a car") + ", " + (c.player ? "yours" : c._attackCar ? "an attacker's" : c._driveby ? "a gang's" : c.roadRageTarget ? "after somebody" : willBrake(c) ? "somebody's" : "nobody at the wheel") +
+      (c.npcDriver && c.npcDriver.name ? ", " + c.npcDriver.name : "") + ", " + Math.round(Math.abs(c.v || 0)) + " m/s";
+  }
+
   // a car through them: o: speed (m/s), byPlayer, car (its footprint: the
   // hull it really has, heading and dims, not a circle round its centre)
   function runOver(x, z, r, speed, o) {
     o = o || {};
+    if (o.car && o.car._hung) hang(o.car);
     if (live <= 0 || !(speed > 4)) return 0;
-    // routine law-abiding AI commuter traffic brakes for a crowd instead of
-    // mass-murdering protesters on the avenue; the player and reckless/hostile
-    // drivers stay fully lethal. It brakes for the people IN ITS LANE, from
+    // It brakes for the people IN ITS LANE, from
     // as far off as it needs to stop (7 m/s^2): this used to stop every such
     // car dead the moment it passed 6 m/s while a march stood anywhere on the
     // map, so with one rally up the whole city's traffic, police and errands
     // crawled at walking pace, restarting from nothing every half second.
-    if (o.car && o.car.ai && !o.byPlayer && !o.car.player && !o.car.reckless && !o.car._attackCar) {
+    if (o.car && !o.byPlayer && willBrake(o.car)) {
       const F = footprint(o.car, _fpR);
       if (!(F.sp < 60)) return 0;                     // nothing driving goes this fast (a car flung by a blast)
       // ahead() counts from half a metre past its origin: start it a metre
@@ -992,7 +1025,7 @@
     const fp = o.car && o.car.pos ? footprint(o.car, _fpR) : null;
     const q = ++qid, R = fp ? Math.hypot(fp.hl + 0.6, fp.hw + 0.3) + 0.2 : (r || 1.7), salt = SEQ++;
     let n = 0;
-    const ev = { byPlayer: !!o.byPlayer, by: o.by || null, fromX: x, fromZ: z, x: x, z: z };
+    const ev = { byPlayer: !!o.byPlayer, by: o.by || (o.car && !o.byPlayer && o.car.npcDriver) || null, car: o.car ? carWords(o.car) : null, fromX: x, fromZ: z, x: x, z: z };
     const c0x = Math.floor((x - R) / CELL), c1x = Math.floor((x + R) / CELL), c0z = Math.floor((z - R) / CELL), c1z = Math.floor((z + R) / CELL);
     for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
       let rr = head[cellKey(cx, cz)];
@@ -1016,7 +1049,7 @@
         rr = nx_;
       }
     }
-    if (n) panic(x, z, 25, { secs: 8 });
+    if (n) { panic(x, z, 25, { secs: 8 }); pay(o.car, n); }
     return n;
   }
 
@@ -1078,7 +1111,7 @@
     const md = G_().mode; if (md && md !== "city" && md !== "archipelago") { _cars.length = 0; return; }
     const M = carList(); if (!M.length) return;
     ensureHash();
-    for (let k = 0; k < M.length; k++) carAmong(M[k], footprint(M[k], _fp));
+    for (let k = 0; k < M.length; k++) { if (M[k]._hung) hang(M[k]); carAmong(M[k], footprint(M[k], _fp)); }
   }
   let carSalt = 1;
   function carAmong(c, F) {
@@ -1089,8 +1122,8 @@
     const lx = F.fz, lz = -F.fx;                  // the car's left-right axis
     let knocked = 0, real = 0;
     // (a man driven somewhere in the back of a car has not run anybody over)
-    const ev = { byPlayer: !!c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c)), by: c.player ? null : (c.npcDriver || null), fromX: F.x, fromZ: F.z, x: F.x, z: F.z };
-    const routineAi = !!(c.ai && !c.player && !c.reckless && !c._attackCar);
+    const ev = { byPlayer: !!c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c)), by: c.player ? null : (c.npcDriver || null), car: null, fromX: F.x, fromZ: F.z, x: F.x, z: F.z };
+    const routineAi = willBrake(c);
     let aiAhead = false;
     const c0x = Math.floor((mx - R) / CELL), c1x = Math.floor((mx + R) / CELL), c0z = Math.floor((mz - R) / CELL), c1z = Math.floor((mz + R) / CELL);
     for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
@@ -1114,7 +1147,7 @@
                 moveWorld(G, rr, lx * side * out, lz * side * out);
                 S.wx[rr] += lx * side * out; S.wz[rr] += lz * side * out;
               } else if (sp > 6 && lf === ALIVE) { /* vehicles.js runOver has him this frame */ }
-              else if (lf === ALIVE && (sp < 2.4 || S.prot[rr] || !(c.player || c.reckless || c.pullover || sp > 4.5))) {
+              else if (lf === ALIVE && (sp < 2.4 || S.prot[rr])) {
                 // pushed aside: out to the hull's side, and he keeps stepping
                 const out = F.hw + 0.4 - Math.abs(s);
                 moveWorld(G, rr, lx * side * out, lz * side * out);
@@ -1128,6 +1161,7 @@
                   const th = 0.5 + sp * 0.12;
                   moveWorld(G, rr, (F.fx * 0.7 + lx * side * 0.7) * th, (F.fz * 0.7 + lz * side * 0.7) * th);
                   const to = sp >= 5 && h01(rr, salt, 9) < 0.12 ? DEAD : HURT;
+                  if (!ev.car) ev.car = carWords(c);
                   if (casualty(rr, to, "car crash", ev)) { knocked++; if (to === DEAD) goreAt(rr, false); }
                 }
               } else if (sp > 1.2) {
@@ -1140,7 +1174,8 @@
               // (a pavement crowd crossing on the walk signal is braked for by
               // the driver, never sent running: only a car that will not stop)
               if (routineAi && a < F.hl + Math.max(9, sp * 1.9)) aiAhead = true;
-              else if (G.dodge || ((c.player || c.reckless || c.pullover) && sp > 3)) dodge(G, rr, lx * side, lz * side, F, a, 0.5 + Math.min(1, sp * 0.08), false);
+              // (packed shoulder to shoulder there is nowhere to step to: he stands where he stands)
+              else if ((G.dodge || (!routineAi && sp > 3)) && !(sp > 4 && packed(rr, lx * side, lz * side))) dodge(G, rr, lx * side, lz * side, F, a, 0.5 + Math.min(1, sp * 0.08), false);
             }
           }
         }
@@ -1152,12 +1187,20 @@
       if (c.stopT != null) c.stopT = Math.max(c.stopT, 2.0);
     }
     if (knocked) {
-      const CS = CBZ.carStrike;
-      for (let k = 0; k < knocked; k++) { if (CS && CS.cheapLoss) CS.cheapLoss(c, 60); else c.v *= 0.96; }
+      pay(c, knocked);
       panic(F.x + F.fx * F.hl, F.z + F.fz * F.hl, 9 + sp, { secs: 6 });
       if (c.player && CBZ.cityCrime && !(c._crowdCrimeT > CLOCK)) { c._crowdCrimeT = CLOCK + 3; try { CBZ.cityCrime(28, { x: F.x, z: F.z, type: "vehicular-assault" }); } catch (e) {} }
       if (c.player && CBZ.shake) { try { CBZ.shake(0.12 + Math.min(0.3, sp * 0.03)); } catch (e) {} }
     }
+  }
+  // is there no room beside him, on the side he would step to?
+  function packed(r, dx, dz) {
+    const x = S.wx[r] + dx * 0.75, z = S.wz[r] + dz * 0.75, cx = Math.floor(x / CELL), cz = Math.floor(z / CELL); let n = 0;
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) for (let q = head[cellKey(cx + ox, cz + oz)]; q >= 0; q = nxt[q]) {
+      if (q === r || S.life[q] !== ALIVE) continue;
+      const ex = S.wx[q] - x, ez = S.wz[q] - z; if (ex * ex + ez * ez < 0.36 && ++n >= 2) return true;
+    }
+    return false;
   }
   // step out of a car's way: the owner's own walk (dodge groups), else a few running steps
   function dodge(G, r, dx, dz, F, a, secs, under) {
@@ -1368,7 +1411,7 @@
     for (const c in E.causes) if (E.causes[c] > tn && c !== "stampede") { tn = E.causes[c]; top = c; }
     return {
       id: E.id, family: E.family, cause: top || E.cause, dead: dead, hurt: hurt, place: placeOf(E), crowd: E.crowd, who: E.who, side: E.side,
-      byPlayer: E.byPlayer, by: E.by, city: E.city, rings: E.rings ? E.rings.slice() : null, trampled: E.causes.stampede | 0,
+      byPlayer: E.byPlayer, by: E.by, car: E.car || null, city: E.city, rings: E.rings ? E.rings.slice() : null, trampled: E.causes.stampede | 0,
       drawnDead: E.dead,
     };
   }
@@ -1589,7 +1632,7 @@
     S: S, FREE: FREE, ALIVE: ALIVE, HURT: HURT, DEAD: DEAD, CLIP: CLIP,
     cap: function () { return CAP; }, device: DEVICE, make: make, clock: function () { return CLOCK; }, hi: function () { return hi; }, live: function () { return live; }, room: function () { return nFree; },
     group: group, aff: aff, affOf: function (i) { return AFFS[i] || null; }, clip: clipIx,
-    blast: blast, ring: ring, nuke: nuke, ray: ray, shoot: shoot, runOver: runOver, panic: panic, noteDead: noteDead,
+    blast: blast, ring: ring, nuke: nuke, ray: ray, shoot: shoot, runOver: runOver, pays: true, willBrake: willBrake, panic: panic, noteDead: noteDead,
     // run row r from (x, z) for `secs` without telling its owner (the owner's
     // own scatter: city/mob.js), counted for the stampede like any runner
     flee: function (r, x, z, secs) {

@@ -1230,6 +1230,11 @@
       job = JOB_RECAST[(r() * JOB_RECAST.length) | 0];
       jobRecast = true;
     }
+    // A CHILD HAS NO TRADE: births.js leaves `job` empty and level.js titles him
+    // by his age, and yet both rolls above dealt him one (a baby in a sleepsuit
+    // was a street vendor), with an addict's share on top. The rolls stay, so
+    // nothing after them on the stream moves; what they said does not.
+    if (isChild) { job = opts.job || null; jobRecast = false; traits.drugUser = !!opts.drugUser; }
     // MILITARY RANK: a soldier-costumed ped (island base troops, biome guards —
     // anyone cast with the soldier/military job that paints the camo + olive cap)
     // gets a real rank so level.js reads "Lv.36 Lieutenant", not "Civilian".
@@ -2099,6 +2104,7 @@
         // Clearing it here — not just on the paths that reach the FSM — is what
         // makes the hand-back total.
         if (p.dead || p._parked || p.inCar || p.ko > 0 || p.enterT > 0 || p._npcAttached) { p._bumHunt = false; continue; }
+        if (p.controlled) { p._bumHunt = false; continue; }        // another system is walking him (city/nightstreet.js): not two at once
         const killer = !!p._killer;
         if (!killer && (!p.vagrant || !isHunterBum(p))) continue;
         if (p.cuffed || p.surrender || p.rage) { p._bumHunt = false; continue; }
@@ -4462,7 +4468,7 @@
     tgt.alarmed = Math.max(tgt.alarmed || 0, 6); tgt.fear = Math.min(10, (tgt.fear || 0) + 2);
     tgt.mem = att;                                     // who did it: the threat the brain reads
     const dare = CBZ.citySizeUpHit ? CBZ.citySizeUpHit(tgt, att) : true;
-    if (!tgt.rage && dare && !tgt.restraint && (tgt.aggr || 0) >= (A0().bold || 0.5)) { tgt.rage = att; tgt.state = "fight"; }   // fight back — never with wrists tied (restrain.js owns him)
+    if (!tgt.rage && dare && !tgt.restraint && !colleagues(tgt, att) && (tgt.aggr || 0) >= (A0().bold || 0.5)) { tgt.rage = att; tgt.state = "fight"; }   // fight back — never with wrists tied (restrain.js owns him)
     // what he says (the body above is already decided), and the street that saw it
     const V = CBZ.voice;
     if (V) {
@@ -4613,7 +4619,17 @@
      up, silent, and the man steps off the line to the other side (move()). */
   function stateMan(p) {
     return !!(p && !p._presStorm && !p._coup && !p._turned && !p.rampage &&
-      (p.kind === "cop" || p._protUnit || p._protRole || p._protOff || p._motorcade || p.organization === "state" || p.organization === "military"));
+      (p.kind === "cop" || p._protUnit || p._protRole || p._protOff || p._motorcade || p.organization === "state" || p.organization === "military" || /^(secret service|federal agent)/i.test(p.job || "")));
+  }
+  CBZ.cityStateMan = stateMan;
+  /* NOBODY OF THE STATE FIRES AT ANOTHER. (Page, storm5: an officer in the street
+     and a Secret Service man at a door shot at each other for half a minute. To
+     the police he was a man with heat on him, like any other; to him the officer
+     was somebody who had hit him.) Whoever has gone over is not one of them any
+     more (stateMan), an order is an order, and one who is after the President
+     himself is nobody's colleague. */
+  function colleagues(a, b) {
+    return stateMan(a) && stateMan(b) && !a._order && !b._order && !(b.rage && (b.rage.isPlayer || b.rage === CBZ.player || (CBZ.city && b.rage === CBZ.city.playerActor)));
   }
   function sameSide(a, b) {
     if (a.gang || b.gang) return !!a.gang && a.gang === b.gang;
@@ -4786,6 +4802,7 @@
     // brain (crew, rage, reprisal) routed here. The grappled state already
     // suppressed itself via attackCD; this covers cuffed/escorted/in_vehicle.
     if (att.attackCD > 0 || !tgt || tgt.dead || att.restraint) return;
+    if (colleagues(att, tgt)) { if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
     const dh = Math.hypot(dx, dz);                        // horizontal gap
     // A RIFLE'S RANGE IS THE RIFLE'S. The old flat 26 was the same for a
@@ -5937,7 +5954,7 @@
   function tickViolentWindup(ped, dt) {
     if (!ped._windup) return false;
     const P = CBZ.player;
-    if (P.dead || !ped.target) { ped._windup = null; ped.poseAimBack = false; return false; }
+    if (P.dead || !ped.target || youAreTheVictim()) { ped._windup = null; ped.poseAimBack = false; return false; }
     // you drew while he was squaring up to beat you: fists do not walk at a gun
     if (ped._windup === "beat" && !(ped.armed || ped._holster) && CBZ.cityHasGun && CBZ.cityHasGun()) {
       ped._windup = null; ped.poseAimBack = false; ped.reactCD = 8;
@@ -5962,9 +5979,26 @@
   }
 
   // returns true if a reaction was chosen (think() should return immediately).
+  /* WHO IS DOING IT TO WHOM. A man being robbed, beaten or lying knocked out in
+     the street is not somebody to pick a quarrel with, sell to, or shoot: what a
+     bystander does about it is a witness's answer to the men doing it
+     (city/nightstreet.js names them to cityTagWitnesses). A passer-by with a
+     rifle opened fire on the VICTIM of a mugging: the verbs below read the
+     player's distance and nothing about his situation. Asked by everybody near
+     you, so the answer is kept for a quarter of a second. */
+  let _vicT = -1e9, _vic = false;
+  function youAreTheVictim() {
+    const t = CBZ.now || 0;
+    if (t - _vicT < 250 && t >= _vicT) return _vic;
+    _vicT = t;
+    const k = CBZ.nightStreet && CBZ.nightStreet.pack ? CBZ.nightStreet.pack() : null, V = CBZ.vitals, st = V && V.state ? V.state(CBZ.player) : "ok";
+    _vic = !!(k && (k.state === "scene" || k.state === "beat" || k.state === "take")) || st === "ko" || st === "down";
+    return _vic;
+  }
+  CBZ.cityYouAreTheVictim = youAreTheVictim;
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
-    if (P.dead) { ped.approach = null; return false; }
+    if (P.dead || youAreTheVictim()) { ped.approach = null; return false; }
     // a reaction "intent" already in flight: an approacher walking up to you.
     // (runs even on cooldown — the cooldown only gates picking a NEW intent.)
     if (ped.approach) {
@@ -6110,7 +6144,10 @@
 
     // KILL: armed/violent ped with a reason — provoked gang, a hot armed threat
     // in their space, pure aggression, or a personal grudge — opens fire/charges.
-    if (ped.aggr >= (B.violent || 0.85) && dpl < 12 && (prov > 0.2 || (hot && playerArmed) || ped.armed || grudge2 > 50)) {
+    // ("with a reason" is the rule; `ped.armed` used to be one by itself, so any
+    // violent stranger who happened to carry a gun opened fire on you for being
+    // within twelve metres. Carrying it is how he does it, not why.)
+    if (ped.aggr >= (B.violent || 0.85) && dpl < 12 && (prov > 0.2 || (hot && playerArmed) || grudge2 > 50 || (ped.armed && (playerArmed || grudge2 > 20 || host >= 1)))) {
       let s = 0.22 + ped.aggr * 0.5 + prov * 0.5 + grudge2 / 140 + (hot && playerArmed ? 0.2 : 0) + (ped.armed ? 0.12 : 0);
       s -= fear2 / 200;                              // even a killer hesitates if truly scared of you
       cand.push(["kill", Math.max(0, s) * (0.85 + rng() * 0.3)]);
@@ -6377,7 +6414,7 @@
     const ddx = ped.pos.x - px, ddz = ped.pos.z - pz, dpl = Math.hypot(ddx, ddz);
     const playerArmed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     const playerThreat = !P.dead && (((g.wanted | 0) >= 1 && playerArmed &&
-      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) || P._fighting > 0);   // armed in his own uniform: one of his
+      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) || (P._fighting > 0 && !youAreTheVictim()));   // (hitting back at men who are robbing you frightens nobody)   // armed in his own uniform: one of his
     const bnd = band(ped.aggr);
     if (ped.reactCD > 0) ped.reactCD -= dt;
 
