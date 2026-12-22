@@ -549,7 +549,7 @@
      BARRACKS (44 x 16, two storeys): a hall at the door, a dormitory bay
      either side, the washroom behind the hall
   ================================================================ */
-  function fitBarracks(sh) {
+  function fitBarracks(sh, id) {
     const job = shellJob(sh, "barracks-fitout"), f = job.fr, hw = f.hw, D = f.D;
     const bunks = [], lockers = [], foot = [];
     for (let s = 0; s < Math.max(1, sh.storeys); s++) {
@@ -622,6 +622,9 @@
     job.instance(locker, lockers.map(toL));
     job.instance(footlocker, foot.map(toL));
     for (const q of lockers) solidF(job, f, q[0], q[1], 0.9, 0.5, q[2], q[2] + 1.9);
+    // the lower bunks of the ground floor are beds: the men sleep in them (city/baseday.js), and so can you
+    const R = CBZ.fortRooms || (CBZ.fortRooms = { beds: {}, seats: [] }), own = R.beds[id || "barracks0"] = [];
+    if (CBZ.propRegisterBed) for (const q of bunks) { if (q[2] > f.y(0) + 0.5) continue; const p = fx(f, q[0], q[1]), w = job.toWorld(p.x, p.z), a = f.yaw + q[3]; const r = CBZ.propRegisterBed(w.x, (w.y || 0) + q[2], w.z, -Math.sin(a), -Math.cos(a), 1.9, (w.y || 0) + q[2] + 0.52, "bunk", null); if (r) own.push(r); }
     return job.flush("barracks-fitout");
   }
   // a collider wX (across) x dZ (deep) at frame (X, Z), turned into the shell's axes
@@ -669,6 +672,8 @@
         for (const sx of [-1, 1]) { p.box("wood", 0.32, 0.04, 2.4, sx * 0.68, 0.45, 0); for (const sz of [-1, 1]) p.box("steel", 0.04, 0.43, 0.25, sx * 0.68, 0.22, sz * 1.0); }
         p.box("chrome", 0.1, 0.12, 0.1, 0, 0.83, 0.2); p.box("paper", 0.1, 0.15, 0.06, 0, 0.84, -0.1);
       }, 2.0, 2.4, 0.8);
+      const R = CBZ.fortRooms || (CBZ.fortRooms = { beds: {}, seats: [] });
+      if (CBZ.propRegisterSeat) for (const sx of [-1, 1]) for (const dz of [-0.8, 0, 0.8]) { const p = fx(f, x + sx * 0.68, z + dz), w = job.toWorld(p.x, p.z), c = Math.cos(f.yaw), n = Math.sin(f.yaw), r = CBZ.propRegisterSeat(w.x, (w.y || 0) + f.y(0), w.z, Math.atan2(-sx * c, sx * n), "bench", null, { cushion: 0.47 }); if (r) R.seats.push(r); }
     }
     prop(job, hw - 0.06, 3.0, -Math.PI / 2, extinguisher);
     prop(job, hw - 0.06, D - 3.0, -Math.PI / 2, function (p) { noticeBoard(p, 1.6); });
@@ -943,7 +948,7 @@
     shell: function (sh, id) {
       if (!sh || !sh.group || !KIT() || !KIT().fit) return null;
       if (id === "hq") return run(id, fitHQ, [sh]);
-      if (/^barracks/.test(id)) return run(id, fitBarracks, [sh]);
+      if (/^barracks/.test(id)) return run(id, fitBarracks, [sh, id]);
       if (id === "mess") return run(id, fitMess, [sh]);
       if (id === "airops") return run(id, fitOps, [sh]);
       if (id === "guardhouse") return run(id, fitGuard, [sh]);
