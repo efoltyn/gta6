@@ -135,6 +135,7 @@
     "robbery":           { stars: 2, label: "Robbery" },
     "burglary":          { stars: 2, label: "Burglary" },
     "red-light":         { stars: 1, label: "Traffic Violation", ticket: true },
+    "hit-and-run":       { stars: 1, label: "Leaving an Accident" },   // city/roadsense.js: he had your plate
     "trespass":          { stars: 1, label: "Trespassing" },
     "animal-cruelty":    { stars: 1, label: "Animal Cruelty" },   // city/dogs.js: hurting a dog that was not on you
     "dealing":           { stars: 1, label: "Drug Dealing" },

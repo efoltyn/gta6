@@ -11164,7 +11164,7 @@
         const hd = RS.hold(c); if (hd != null) { if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, hd + IDM.s0), c.v, c)); if (hd < 0.8) target = 0; }
         const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : 6); }
       }
-      if (c._knock || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
+      if ((c._knock && !c._goes) || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
 
       // HE IS GOING TO TURN THERE: off the gas in time, and into it at what the road holds
       if (!panicking && c.v > 5) {
