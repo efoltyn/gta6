@@ -608,7 +608,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
 <script src="src/systems/pushables.js?v=fc1222+arms1208+corpse1213"></script>
-<script src="src/world/carfx.js?v=r187a+mem1220b"></script>
+<script src="src/world/carfx.js?v=r26c+mem1220b"></script>
 <script src="src/world/ground.js?v=outside1122"></script>
 <script src="src/world/cellblock.js?v=crowd1222"></script>
 <script src="src/world/yard.js?v=tow929"></script>
@@ -638,7 +638,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=r24b"></script>
+  <script src="src/entities/character.js?v=r26c"></script>
   <script src="src/entities/headwear.js?v=ft1331"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
@@ -719,7 +719,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
 <script src="src/entities/verbposes.js?v=people1221f"></script>
 <script src="src/entities/meleeposes.js?v=r26a"></script>
-<script src="src/systems/verbs_strike.js?v=kneel1125d+beach1207+fall1208+mem1220e"></script>
+<script src="src/systems/verbs_strike.js?v=r26c+beach1207+fall1208+mem1220e"></script>
 <script src="src/systems/melee.js?v=anim1125+fall1208"></script>
 <script src="src/systems/bodyfall.js?v=r26a+beach1207+fall1208+reach1212+corpse1213"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
@@ -824,7 +824,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/keycard.js?v=day1122"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
-<script src="src/entities/npclife.js?v=ft1250+slump1209"></script>
+<script src="src/entities/npclife.js?v=r26c+slump1209"></script>
 <!-- Who is in this prison: ten heritages (skin range, hair, facial hair, ink,
      jumpsuit tied at the waist). Rolled by npc.js; the ink is painted by
      city/clothes.js and the head atlas below. -->
@@ -947,7 +947,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=dog1222e+ceil1210+duck1210+fa1221"></script>
-<script src="src/systems/physics.js?v=big1222+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
+<script src="src/systems/physics.js?v=r26c+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1621,7 +1621,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/factions.js?v=verbs2b"></script>
 <script src="src/city/gangs.js?v=fc1222+gangvans1208+fc1221"></script>
 <script src="src/city/social.js?v=hostage1207"></script>
-<script src="src/city/realestate.js?v=world1122b+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212"></script>
+<script src="src/city/realestate.js?v=r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212"></script>
 <script src="src/city/view.js?v=dark1222a"></script>
 <script src="src/city/los.js?v=city4"></script>
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
@@ -2091,14 +2091,14 @@ document.body.appendChild(b);}}catch(e){}})();
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
 <script src="src/city/fitout.js?v=r24b+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
-<script src="src/city/fitout_plans.js?v=roomlight1222l+house1122r2+l3d+l3d3h+ten1209"></script>
+<script src="src/city/fitout_plans.js?v=r26c+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
 <script src="src/city/penthouse.js?v=l3d1+l3d3tw"></script>
 <script src="src/city/poolfloor.js?v=l3d1+city1213"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
 <script src="src/city/household.js?v=roomlight1222s"></script>
-<script src="src/city/fitout_house.js?v=ft1331+l3d3h+city1213"></script>
+<script src="src/city/fitout_house.js?v=r26c+l3d3h+city1213"></script>
 <script src="src/city/fitout_work.js?v=fc1222+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
@@ -3095,16 +3095,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
 <script src="src/frontier/estate_south.js?v=ft1333"></script>
 <script src="src/frontier/renner.js?v=ft1333"></script>
-<script src="src/frontier/renner_in.js?v=ft1331"></script>
+<script src="src/frontier/renner_in.js?v=r26c"></script>
 <script src="src/frontier/renner_take.js?v=fh2"></script>
-<script src="src/frontier/renner_after.js?v=ft1331"></script>
+<script src="src/frontier/renner_after.js?v=r26c"></script>
 <script src="src/frontier/renner_party.js?v=ft1331"></script>
-<script src="src/frontier/renner_work.js?v=ft1331"></script>
+<script src="src/frontier/renner_work.js?v=r26c"></script>
 <script src="src/frontier/estate_west.js?v=ft1334"></script>
 <script src="src/frontier/vane_rooms.js?v=ft1334"></script>
 <script src="src/frontier/vane.js?v=ft1334"></script>
 <script src="src/frontier/vane_night.js?v=fh2"></script>
-<script src="src/frontier/vane_light.js?v=ft1334"></script>
+<script src="src/frontier/vane_light.js?v=r26c"></script>
 <script src="src/frontier/vane_will.js?v=r26a"></script>
 <script src="src/frontier/places.js?v=r26a&frontier1220+fa1221+fc1221"></script>
 <script src="src/frontier/street.js?v=dark1222a"></script>
@@ -3118,7 +3118,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/ski.js?v=ft1270"></script>
 <script src="src/frontier/sawmill.js?v=ft1270"></script>
 <script src="src/frontier/prison.js?v=fh2"></script>
-<script src="src/frontier/port.js?v=ft1292"></script>
+<script src="src/frontier/port.js?v=r26c"></script>
 <script src="src/frontier/dress.js?v=ft1331"></script>
 <script src="src/frontier/yards.js?v=fy1222b"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
