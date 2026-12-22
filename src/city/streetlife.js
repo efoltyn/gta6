@@ -1980,6 +1980,19 @@
     const k = a + clamp(d, -2.0 * dt, 2.0 * dt);
     gFX[g] = Math.sin(k); gFZ[g] = Math.cos(k);
   }
+  /* WHAT HE STANDS ON. A row's height was its pavement's, read every twelve metres on the
+     bare ground and drawn straight between: it knew no boardwalk, no snow bank, no quay and
+     no step, and on a hill the straight line ran under the ground or over it. The near body
+     asks CBZ.groundAt and stood on them, so the same man sank as you walked away from him.
+     One question for both now, asked again once he has gone a foot's length. (Whoever sits
+     keeps his seat's height; an island town has its own ground.) */
+  const qX = new Float32Array(CAP), qZ = new Float32Array(CAP), qB = new Float32Array(CAP).fill(NaN), qY = new Float32Array(CAP);
+  function footY(r) {
+    const x = S.x[r], z = S.z[r], b = mTY[r];
+    if (qB[r] === b && Math.abs(x - qX[r]) + Math.abs(z - qZ[r]) < 0.3) return qY[r];
+    let y = b; if (CBZ.groundAt && !onIsles()) { try { const v = CBZ.groundAt(x, z, Math.max(b, S.y[r]) + 0.1); if (v > b - 1.5 && v < b + 0.75) y = v; } catch (e) {} }
+    qX[r] = x; qZ[r] = z; qB[r] = b; qY[r] = y; return y;
+  }
   // every member toward its slot (walking) or its spot (standing)
   function moveMembers(g, ms, dt) {
     const C = clips(), mode = gMode[g];
@@ -2010,7 +2023,7 @@
         vx = dx / d * step / Math.max(dt, 1e-3); vz = dz / d * step / Math.max(dt, 1e-3);
         S.x[r] += dx / d * step; S.z[r] += dz / d * step;
       }
-      S.y[r] += (mTY[r] - S.y[r]) * Math.min(1, dt * 6);
+      S.y[r] += ((standing && mStand[r] === 4 ? mTY[r] : footY(r)) - S.y[r]) * Math.min(1, dt * 6);
       const sp = Math.hypot(vx, vz);
       // a body ahead of its slot still walks: carry the group's pace
       let moving = sp > 0.25 || (!standing && gCur[g] > 0.2 && d < 0.5);
