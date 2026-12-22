@@ -8491,7 +8491,7 @@
     crashBurst(car.pos.x, car.pos.z, 4 + v * 3, v > 2.6, false, { x: 0, z: 0 });
     if (CBZ.sfx) CBZ.sfx(v > 2.2 ? "ko" : "punch");
     if (CBZ.shake) CBZ.shake(car.player ? Math.min(1, v * 0.3) : Math.min(0.4, v * 0.1));
-    if (over && CBZ.cityCarFrost) CBZ.cityCarFrost(car);                                     // the glass goes with it
+    if (over && CBZ.cityCarFrost) CBZ.cityCarFrost(car, { slow: true });                                     // the glass goes with it
   }
   /* A car nobody is driving, for as long as it moves: traffic, a parked car, a
      police unit, a burnt-out shell; hit, or its driver shot or gone. */

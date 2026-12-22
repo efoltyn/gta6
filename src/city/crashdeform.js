@@ -525,7 +525,7 @@
     if (e.frosted) return;
     e.frosted = true;
     if (e.car && CBZ.carGlass && CBZ.carGlass.crash) {
-      try { CBZ.carGlass.crash(e.car, { severity: "crash" }); return; } catch (err) {}
+      (e.panes || (e.panes = [])).push(null); e.due = Math.max(e.due, 1); return;            // all of it, a pane a frame (the tick)
     }
     if (!e.glass) return;
     const ct = crazeTex();
@@ -618,11 +618,13 @@
   CBZ.cityCarFrost = function (car, opts) {
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);   // a proxied car (carinstances.js) takes its dents as its real self
     if (dead || !car || !car.group) return;
-    if (CBZ.carGlass && CBZ.carGlass.blast) {
+    const slow = !!(opts && opts.slow);                     // a car rolling over loses them one after the other, a blast takes them all at once
+    if (!slow && CBZ.carGlass && CBZ.carGlass.blast) {
       try { CBZ.carGlass.blast(car, opts || {}); return; } catch (err) {}
     }
     const e = entryFor(car, true);
     if (!e) return;
+    if (slow) { if (!e.allGlass) { e.allGlass = true; (e.panes || (e.panes = [])).push({ all: true }); e.due = Math.max(e.due, 1); } return; }
     const root = (car.group.userData && car.group.userData.carVisual) || car.group;
     if (!e.meshes) { if (!ensureScratch()) return; snapshot(e, root); findMats(e, root); }
     frostGlass(e);
@@ -1157,7 +1159,7 @@
     e.total += frac;
     // (what a crash broke it has said itself: only the other knocks count toward the ladder below)
     const K = e.knock || (e.knock = { front: 0, rear: 0, sideL: 0, sideR: 0 });
-    if (fold) e.frosted = true; else K[_gp.z > d.length * 0.18 ? "front" : _gp.z < -d.length * 0.18 ? "rear" : _gp.x >= 0 ? "sideR" : "sideL"] += frac;
+    if (!fold) K[_gp.z > d.length * 0.18 ? "front" : _gp.z < -d.length * 0.18 ? "rear" : _gp.x >= 0 ? "sideR" : "sideL"] += frac;
 
     const ballistic = !!(opts && opts.r && opts.r < 0.5);     // a round or a knee dents a hood, it does not spring it
     if (fwdKick && !ballistic && e.front > 0.3) setLid(e, car, "front", e.front >= 1.5 || energy >= 30 ? 3 : e.front >= 0.62 ? 2 : 1, dir.x || 0, dir.z || 0, energy);
@@ -2238,12 +2240,14 @@
     crash: function (car, o) {
       if (dead || !car || !car.group) return 0;
       o = o || {};
-      const st = ensureCarGlass(car);
+      const had = _cgState.get(car), st = ensureCarGlass(car);
       if (!st || !st.panes.size) return 0;
+      if (o.one && st !== had) return 1;                           // `one`: a step at a time, 0 when it is all done
       let n = 0;
       const severe = !!(o.catastrophic || (o.severity === "catastrophic") || (car.crumple || 0) > 0.65);
       st.panes.forEach(function (pane) {
-        if (pane.broken) return;
+        if (pane.broken || (o.one && (n || pane.asked))) return;
+        if (o.one) pane.asked = true;
         if (pane.id === "windshield") {
           if (severe) {
             shatterCarPane(car, st, pane, { power: 1.4, silent: true });
@@ -2267,8 +2271,8 @@
       if (!st || !st.panes.size) return 0;
       let n = 0;
       st.panes.forEach(function (pane) {
-        if (pane.broken) return;
-        shatterCarPane(car, st, pane, { power: 1.6, dir: o.dir || null, silent: true });
+        if (pane.broken || (o.one && n)) return;
+        shatterCarPane(car, st, pane, { power: o.one ? 0.9 : 1.6, dir: o.dir || null, silent: !o.one });
         n++;
       });
       return n;
@@ -2405,7 +2409,7 @@
       // then the glass and the parts, one thing a frame (out of the camera's reach they wait until somebody can see it)
       if (e.due && free && camDist2(e) < LID_NEAR2) {
         if (e.due > 1) e.due--;
-        else if (e.panes && e.panes.length) { did = true; if (!CBZ.carGlass.fold(car, e.panes[0], true)) e.panes.shift(); }
+        else if (e.panes && e.panes.length) { did = true; if (!(e.panes[0] && e.panes[0].all ? CBZ.carGlass.blast(car, { one: true }) : e.panes[0] ? CBZ.carGlass.fold(car, e.panes[0], true) : CBZ.carGlass.crash(car, { severity: "crash", one: true }))) e.panes.shift(); }
         else if (PARTS() && PARTS().show(e, true)) did = true; else e.due = 0;
       }
       // a split radiator steams with the hood shut too (an open one is tick's)

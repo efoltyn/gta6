@@ -116,6 +116,8 @@ head("Over");
     const a = c._crash ? c._crash.a : 0, u = new THREE.Vector3(0, 1, 0).applyQuaternion(c.group.quaternion).y, low = new THREE.Box3().setFromObject(c.group).min.y; const o = { a, top, up: u, low, v: c.v }; clear(); return o; };
   let r = side("Bison Frontier", "farmland", 16); ok("a tall car sideways into soft ground at 36 mph goes over", r.top > 1.2, f(r.top * deg, 0) + " deg");
   ok("it lies still, on the ground and not in it", r.v < 0.05 && Math.abs(r.low) < 0.25, "lowest point " + f(r.low) + " m, up " + f(r.up));
+  { biome = "farmland"; const c = put("Bison Frontier", 0, 0); go(c, 11, 0); c._propParked = false; c.abandoned = true; c._runaway = true; let most = 0, was = 0; run(7, () => { const g = CBZ.carGlass.paneList(c), n = g ? Object.values(g).filter((q) => q.broken).length : 0; most = Math.max(most, n - was); was = n; });
+    ok("its windows go as it rolls, one at a time and not all in one frame", was >= 3 && most === 1, was + " broken, at most " + most + " in a frame"); clear(); }
   r = side("Falcone Furia", "asphalt", 16); ok("a low one on tarmac only slides", r.top < 0.3, f(r.top * deg, 0) + " deg");
   r = side("Bison Hauler", "asphalt", 11, 0.35); ok("a van tripped by a low kerb wall at 25 mph goes over", r.top > 1.2, f(r.top * deg, 0) + " deg");
   r = side("Bison Vista", "asphalt", 5, 0.35); ok("a saloon at 11 mph does not", r.top < 0.6, f(r.top * deg, 0) + " deg");
