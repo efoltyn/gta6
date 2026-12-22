@@ -920,7 +920,7 @@
   // Clip a closed convex triangle soup by the half-space n.p <= off and close
   // the cut. Cap faces get the core slot, the plane normal, planar UVs and the
   // core colour.
-  const _poly = [], _cap = [], _clipD = [0, 0, 0], _clipA = [], _clipB = [];
+  const _poly = [], _cap = [], _clipD = [0, 0, 0];
   function lerpInto(t, a, b, s, dst) {
     for (let k = 0; k < S; k++) dst.push(t[a + k] + (t[b + k] - t[a + k]) * s);
     dst[dst.length - 1] = t[a + S - 1];      // slot is not interpolated
@@ -958,6 +958,39 @@
     }
     if (cap && _cap.length >= 9) addCap(out, nx, ny, nz, cap);
     return out;
+  }
+  /* THE SAME CUT FOR THE FRACTURE, which makes hundreds of them on one small solid: into
+     kept number buffers, by index, n numbers long. -> how long the rest is, or -1: this
+     plane passes it by and nothing was written (seven cuts in ten, once the nearest
+     neighbours have had their turn; each copied the whole cell before). The faces, their
+     order and the seeded jitter of the cut edge are clipSolid's to the last digit. */
+  let _cutA = new Float64Array(3 * S * 160), _cutB = new Float64Array(3 * S * 160), _dv = new Float64Array(480);
+  const _capOut = [];
+  function cutInto(t, n, nx, ny, nz, off, cap, out) {
+    const eps = 1e-6, nv = n / S;
+    let any = false;
+    for (let v = 0, i = 0; v < nv; v++, i += S) if ((_dv[v] = nx * t[i] + ny * t[i + 1] + nz * t[i + 2] - off) > eps) any = true;
+    if (!any) return -1;
+    let w = 0; _cap.length = 0;
+    for (let v = 0, i = 0; v < nv; v += 3, i += 3 * S) {
+      const d0 = _dv[v], d1 = _dv[v + 1], d2 = _dv[v + 2];
+      if (d0 <= eps && d1 <= eps && d2 <= eps) { for (let k = 0; k < 3 * S; k++) out[w + k] = t[i + k]; w += 3 * S; continue; }
+      if (d0 > -eps && d1 > -eps && d2 > -eps) continue;
+      _poly.length = 0;
+      for (let j = 0; j < 3; j++) {
+        const a = i + j * S, b = i + ((j + 1) % 3) * S, da = _dv[v + j], db = _dv[v + (j + 1) % 3];
+        if (da <= eps) for (let k = 0; k < S; k++) _poly.push(t[a + k]);
+        if ((da < -eps && db > eps) || (da > eps && db < -eps)) {
+          const at = _poly.length;
+          lerpInto(t, a, b, da / (da - db), _poly);
+          _cap.push(_poly[at], _poly[at + 1], _poly[at + 2]);
+        } else if (Math.abs(da) <= eps) _cap.push(t[a], t[a + 1], t[a + 2]);
+      }
+      const m = _poly.length / S;
+      for (let j = 1; j + 1 < m; j++) for (const q of [0, j, j + 1]) { for (let k = 0; k < S; k++) out[w + k] = _poly[q * S + k]; w += S; }
+    }
+    if (cap && _cap.length >= 9) { _capOut.length = 0; addCap(_capOut, nx, ny, nz, cap); for (let k = 0; k < _capOut.length; k++) out[w + k] = _capOut[k]; w += _capOut.length; }
+    return w;
   }
   // Convex cap polygon over the section points, wound to face +n.
   function addCap(out, nx, ny, nz, cap) {
@@ -1276,23 +1309,34 @@
         order.push([j, (q[0] - a[0]) ** 2 * kx2 + (q[1] - a[1]) ** 2 * ky2 + (q[2] - a[2]) ** 2 * kz2]);
       }
       order.sort((p, q) => p[1] - q[1]);
-      // the intermediate cells ping-pong between two kept scratch arrays (a
-      // fresh array per clip, up to 18 per cell, was the fracture's garbage:
-      // ~650 MB in a drive through a few walls); only the finished cell is copied
-      let cell = t, pp = 0;
+      // the intermediate cells ping-pong between two kept buffers (a fresh array
+      // per clip, up to 18 per cell, was the fracture's garbage: ~650 MB in a
+      // drive through a few walls); only the finished cell is copied
+      let cell = t, len = t.length, r2 = -1;
       const lim = Math.min(order.length, 18);
-      for (let oi = 0; oi < lim && cell.length; oi++) {
+      for (let oi = 0; oi < lim && len; oi++) {
         const q = sites[order[oi][0]];
+        // NOBODY FARTHER CAN CUT IT ANY MORE: the cut between two sites lies half way, so
+        // once the next one is twice as far as the cell's own farthest corner, it and all
+        // behind it leave the cell as it is
+        if (oi > 3) {
+          if (r2 < 0) for (let v = 0; v < len; v += S) { const x = cell[v] - a[0], y = cell[v + 1] - a[1], z = cell[v + 2] - a[2], d2 = x * x * kx2 + y * y * ky2 + z * z * kz2; if (d2 > r2) r2 = d2; }
+          if (order[oi][1] > r2 * 4.0004 + 1e-9) break;
+        }
         // bisector of a,q in the scaled metric: n.p = off, keep side nearer a
         let nx = (q[0] - a[0]) * kx2, ny = (q[1] - a[1]) * ky2, nz = (q[2] - a[2]) * kz2;
         let off = ((q[0] * q[0] - a[0] * a[0]) * kx2 + (q[1] * q[1] - a[1] * a[1]) * ky2 + (q[2] * q[2] - a[2] * a[2]) * kz2) / 2;
         const l = Math.hypot(nx, ny, nz); if (l < 1e-9) continue;
         nx /= l; ny /= l; nz /= l; off /= l;
-        const dst = pp ? _clipB : _clipA; pp ^= 1;
-        cell = clipSolid(cell, nx, ny, nz, off, cap, dst);
+        // (a cut makes at most two triangles of one, and a cap)
+        const room = len * 2 + 3 * S * 64;
+        if (_cutA.length < room) { const A = new Float64Array(room * 2), B = new Float64Array(room * 2); A.set(_cutA); B.set(_cutB); if (cell === _cutA) cell = A; else if (cell === _cutB) cell = B; _cutA = A; _cutB = B; }
+        if (_dv.length < len / S) _dv = new Float64Array(len / S * 2);
+        const dst = cell === _cutA ? _cutB : _cutA, w = cutInto(cell, len, nx, ny, nz, off, cap, dst);
+        if (w >= 0) { cell = dst; len = w; r2 = -1; }
       }
-      if (cell.length < 4 * 3 * S) continue;
-      if (cell === _clipA || cell === _clipB) cell = cell.slice();
+      if (len < 4 * 3 * S) continue;
+      cell = cell.slice(0, len);
       const vol = volumeOf(cell);
       if (vol.V < minVol) continue;
       cells.push({ t: cell, V: vol.V, cx: vol.cx, cy: vol.cy, cz: vol.cz });
@@ -1343,6 +1387,7 @@
   }
 
   /* ================= piece build ========================================= */
+  const _cm = new Int32Array(240 * 3);
   function buildPiece(cell, mats, coreSlot) {
     if (!isFinite(cell.cx) || !isFinite(cell.cy) || !isFinite(cell.cz)) { cell.cx = cell.cy = cell.cz = 0; }
     const t = cell.t, cx = cell.cx, cy = cell.cy, cz = cell.cz;
@@ -1381,11 +1426,19 @@
     if (matList.length === 1) { geo.clearGroups(); material = matList[0]; }
     geo.computeBoundingSphere();
     // hull support points (deduped, farthest 28)
-    const seen = new Set(), sup = [];
+    // (a shard has a dozen corners: they are compared, to the centimetre, not spelled out
+    // as words; only a big piece goes through a set)
+    const seen = nv > 240 ? new Set() : null, sup = [];
     for (let v = 0; v < nv; v++) {
       const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
-      const key = Math.round(x * 100) + "," + Math.round(y * 100) + "," + Math.round(z * 100);
-      if (seen.has(key)) continue; seen.add(key); sup.push([x, y, z, x * x + y * y + z * z]);
+      const X = Math.round(x * 100), Y = Math.round(y * 100), Z = Math.round(z * 100);
+      if (seen) { const key = X + "," + Y + "," + Z; if (seen.has(key)) continue; seen.add(key); }
+      else {
+        const m = sup.length * 3; let q = 0;
+        while (q < m && !(_cm[q] === X && _cm[q + 1] === Y && _cm[q + 2] === Z)) q += 3;
+        if (q < m) continue; _cm[m] = X; _cm[m + 1] = Y; _cm[m + 2] = Z;
+      }
+      sup.push([x, y, z, x * x + y * y + z * z]);
     }
     sup.sort((a, b) => b[3] - a[3]);
     const n = Math.min(64, sup.length), pts = new Float32Array(n * 3);
@@ -3348,6 +3401,29 @@
       life: 0.4, size: 0.1, grow: 0.3, color: 0xe6f5fa, op: 0.14, turb: 0.1 });
   }
 
+  /* ONE STEP LATER (o.later). A pane somebody shoots was all of it in the step of the
+     shot: the cuts, twenty bodies, a hundred splinters, the glints, the mist and what
+     stays in the frame, 11 to 14 ms (phone profile, 2026-12-22). The pieces stand where
+     the pane stood at once; the small stuff between them follows in the next step. */
+  const laterQ = []; let stepN = 0;          // (stepN: this module's steps so far; what was asked for in this one waits for the next)
+  function later(fn) { laterQ.push({ n: stepN, fn: fn }); }
+  function runLater() {
+    while (laterQ.length && laterQ[0].n < stepN - 1) { const q = laterQ.shift(); try { q.fn(); } catch (e) { if (CBZ.debris && CBZ.debris._debug) console.warn("[debris] later", e); } }
+  }
+  /* THE FIRST PANE, BROKEN BEHIND THE LOADING CARD (config.js CBZ.beforePlay): three
+     panes nobody sees, cut and built and thrown away, so the first shot does not pay for
+     the code being read. The seeded stream is put back where it was. */
+  if (CBZ.beforePlay) CBZ.beforePlay(function () {
+    const keep = _rs, mat = new THREE.MeshStandardMaterial({ color: 0xbfd8e2, transparent: true, opacity: 0.4 }), mats = [mat, mat], cap = { r: 1, g: 1, b: 1, slot: 1, jitter: 0.2 };
+    try {
+      for (const st of ["plate", "tempered", "plate"]) {
+        const t = []; boxTris({ minX: 0, maxX: 1.5, minY: 0.8, maxY: 2.2, minZ: 0, maxZ: 0.0065 }, 0, t);
+        const P = paneBasis(t); flattenGlassPane(t, P, 0.0065);
+        for (const c of fractureComponent(t, "glass", 18, { x: 0.6, y: 1.4, z: 0 }, { glassStyle: st }, cap) || []) { trimGlassCell(c, P, 0.18); const q = buildPiece(c, mats, -1); if (q) q.mesh.geometry.dispose(); }
+      }
+    } finally { _rs = keep; mat.dispose(); }
+  });
+
   /* ================= SHATTER ============================================== */
   function sourceColor(mat, t, from, to) {
     // average paint of the source faces (material colour x vertex colour)
@@ -3705,6 +3781,7 @@
       // hide the source now that its pieces stand in its place
       takeSource(source, o);
       // grit + glints + dust in the source's colours
+      const loose = () => {
       if (o.grit !== false && comps.length) {
         const g0 = comps[0];
         const gscale = typeof o.grit === "number" ? o.grit : 1;
@@ -3773,6 +3850,8 @@
           dustDone++;
         }
       }
+      };
+      if (o.later) later(loose); else loose();
     } catch (e) {
       if (CBZ.debris && CBZ.debris._debug) console.warn("[debris] shatter failed", e);
     }
@@ -4071,6 +4150,7 @@
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
     nowT += dt;
+    stepN++; if (laterQ.length) runLater();
     if (live.length) {
       const sub = dt > 0.025 ? 2 : 1, h = dt / sub;
       for (let i = live.length - 1; i >= 0; i--) {
@@ -4380,7 +4460,7 @@
   // a fresh scene (mode switch) drops the old pools: they belong to its scene
   function hardReset() {
     clear();
-    recs.clear(); stampIdx.clear(); recIt = null; disturbed.length = 0;
+    recs.clear(); stampIdx.clear(); recIt = null; disturbed.length = 0; laterQ.length = 0;
     warmGen++;                       // (the pools are gone: the warm set builds them again)
     if (grit) { for (const v of grit.variants) { if (v.im.parent) v.im.parent.remove(v.im); v.im.geometry.dispose(); } grit = null; }
     if (glintSys) { if (glintSys.pts.parent) glintSys.pts.parent.remove(glintSys.pts); glintSys.g.dispose(); glintSys = null; }
@@ -4636,6 +4716,7 @@
     tag(obj, kind) { if (obj) { if (obj.userData) obj.userData.debrisKind = kind; else if (obj.material) obj.material.userData.debrisKind = kind; } return obj; },
     clear, clearNear, trim, reset: hardReset,
     impulse,
+    later,
     update,
     KINDS,
     keep, unkeep, disturb,

@@ -123,7 +123,7 @@
 
   // a rebuild in progress: marking runs across frames into a shadow buffer
   let job = null;
-  const BOX_BUDGET = 3000;     // colliders marked per frame while rebuilding
+  const BOX_BUDGET = 1000;     // colliders marked per frame while rebuilding
   const _boxes = [];
 
   const ix = (x) => ((x - oX) / STEP) | 0;
@@ -179,14 +179,14 @@
     dbuf.fill(0);
     shadowBuf = buf;
     shadowDbuf = dbuf;
-    const boxes = gather(centreX, centreZ, reach, _boxes).slice();
-    // (the scratch list lets go at once: between builds it held every
-    // collider of the last window, and through collider.ref the pieces a far
-    // shell had already parked as numbers, 7 MB at the downtown spawn)
-    _boxes.length = 0;
+    /* A WINDOW IS WALKED FIELD BY FIELD. All its colliders were asked for in one go
+       (9,590 downtown, 4 ms in the step a rebuild began, and a list of them kept until
+       it was done); each field's are asked for in the step that marks them. (A wall that
+       stands in two fields is marked twice: the same wall.) */
+    const G = CBZ.queryCollidersInto ? Math.max(1, Math.round((reach + 4) / 20)) : 1;
     job = {
       buf: buf, dbuf: dbuf, doors: [], n: w, oX: centreX - reach, oZ: centreZ - reach,
-      cx: centreX, cz: centreZ, half: reach, boxes: boxes, i: 0, ms: 0,
+      cx: centreX, cz: centreZ, half: reach, G: G, i: 0, row: -1, ms: 0,
     };
   }
 
@@ -249,100 +249,131 @@
     }
   }
 
-  // mark one budget's worth of boxes; returns true when the window is finished
-  function pumpBuild() {
-    if (!job) return false;
-    const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    const N = job.n, buf = job.buf, jx = job.oX, jz = job.oZ;
-    const cityOn = !CBZ.game || CBZ.game.mode === "city";
-    const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
-    const end = Math.min(job.boxes.length, job.i + BOX_BUDGET);
-    for (let i = job.i; i < end; i++) {
-      const c = job.boxes[i];
-      // the same two skips CBZ.collide applies, so the grid agrees with the
-      // wall resolver about what is actually solid for THIS body
-      if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
-      if (c.y0 != null && (c.y0 >= HEAD || c.y1 <= FOOT)) continue;
-      let x0 = ((c.minX - BODY_R - jx) / STEP) | 0, x1 = ((c.maxX + BODY_R - jx) / STEP) | 0;
-      let z0 = ((c.minZ - BODY_R - jz) / STEP) | 0, z1 = ((c.maxZ + BODY_R - jz) / STEP) | 0;
-      if (x1 < 0 || z1 < 0 || x0 >= N || z0 >= N) continue;
-      if (x0 < 0) x0 = 0; if (z0 < 0) z0 = 0;
-      if (x1 >= N) x1 = N - 1; if (z1 >= N) z1 = N - 1;
-      if (c._bd && job.doors.length < 65535) {
-        const di = job.doors.push(c);
-        for (let k = z0; k <= z1; k++) {
-          const row = k * N;
-          for (let j = x0; j <= x1; j++) job.dbuf[row + j] = di;
-        }
-        continue;
-      }
+  // one collider into the window being made
+  function mark(c, J, cityOn, prisonOn) {
+    const N = J.n, buf = J.buf, jx = J.oX, jz = J.oZ;
+    // the same two skips CBZ.collide applies, so the grid agrees with the
+    // wall resolver about what is actually solid for THIS body
+    if ((c._city && !cityOn) || (c._prison && !prisonOn)) return;
+    if (c.y0 != null && (c.y0 >= HEAD || c.y1 <= FOOT)) return;
+    let x0 = ((c.minX - BODY_R - jx) / STEP) | 0, x1 = ((c.maxX + BODY_R - jx) / STEP) | 0;
+    let z0 = ((c.minZ - BODY_R - jz) / STEP) | 0, z1 = ((c.maxZ + BODY_R - jz) / STEP) | 0;
+    if (x1 < 0 || z1 < 0 || x0 >= N || z0 >= N) return;
+    if (x0 < 0) x0 = 0; if (z0 < 0) z0 = 0;
+    if (x1 >= N) x1 = N - 1; if (z1 >= N) z1 = N - 1;
+    if (c._bd && J.doors.length < 65535) {
+      const di = J.doors.indexOf(c) + 1 || J.doors.push(c);      // (it may stand in two fields)
       for (let k = z0; k <= z1; k++) {
         const row = k * N;
-        for (let j = x0; j <= x1; j++) buf[row + j] = 1;
+        for (let j = x0; j <= x1; j++) J.dbuf[row + j] = di;
       }
+      return;
     }
-    job.i = end;
-    job.ms += ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
-    if (job.i < job.boxes.length) return false;
-    carveDoorways(job);
-    markVoids(job);
-    // downsample for the coarse tier, then swap the finished window in
-    const CN = Math.ceil(job.n / COARSE);
-    if (!coarse || coarse.length !== CN * CN) coarse = new Uint8Array(CN * CN);
-    coarse.fill(1);
-    for (let k = 0; k < job.n; k++) {
-      const row = k * job.n, crow = ((k / COARSE) | 0) * CN;
-      for (let j = 0; j < job.n; j++) if (!job.buf[row + j]) coarse[crow + ((j / COARSE) | 0)] = 0;
+    for (let k = z0; k <= z1; k++) {
+      const row = k * N;
+      for (let j = x0; j <= x1; j++) buf[row + j] = 1;
     }
+  }
+  /* One step's worth of the new window; true when it is finished. First the
+     colliders, field by field (BOX_BUDGET); then the doorways and the holes;
+     then the coarse map, ROWS of it a step. The last was one lump of 10 ms
+     every eight seconds and whenever you had walked 67 m (phone profile,
+     downtown, 2026-12-22). Nobody waits for it: the old window serves, and
+     where there is none yet, or it is a small world whose walls just changed
+     (`whole`), it is all done at once as before. */
+  const ROWS = 20;
+  function pumpBuild(whole) {
+    const J = job; if (!J) return false;
+    const now = () => (window.performance && performance.now) ? performance.now() : Date.now(), t0 = now();
+    if (J.row < 0) {
+      const cityOn = !CBZ.game || CBZ.game.mode === "city";
+      const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
+      const G = J.G, T = (J.half + 4) / G, all = G * G;
+      let n = 0;
+      while (J.i < all && (whole || n < BOX_BUDGET)) {
+        const m = G > 1 ? CBZ.queryCollidersInto(J.cx + ((J.i % G) * 2 + 1 - G) * T, J.cz + (((J.i / G) | 0) * 2 + 1 - G) * T, T, _boxes) : gather(J.cx, J.cz, J.half, _boxes).length;
+        for (let i = 0; i < m; i++) mark(_boxes[i], J, cityOn, prisonOn);
+        n += m; J.i++;
+      }
+      // (the scratch list lets go at once: between builds it held every
+      // collider of the last window, and through collider.ref the pieces a far
+      // shell had already parked as numbers, 7 MB at the downtown spawn)
+      _boxes.length = 0;
+      J.ms += now() - t0;
+      if (J.i < all) return false;
+      J.row = 0;
+      const CN = Math.ceil(J.n / COARSE);
+      if (!sCoarse || sCoarse.length !== CN * CN || sCoarse === coarse) sCoarse = new Uint8Array(CN * CN);
+      if (!sComp || sComp.length !== J.n * J.n || sComp === ccomp) sComp = new Uint8Array(J.n * J.n);
+      if (!sRep || sRep.length !== CN * CN * 4 || sRep === crep) sRep = new Int32Array(CN * CN * 4);
+      sRep.fill(-1); sComp.fill(255);
+      carveDoorways(J); markVoids(J);
+      if (!whole) { J.ms += now() - t0; return false; }
+    }
+    const CN = Math.ceil(J.n / COARSE), to = whole ? CN : Math.min(CN, J.row + ROWS);
+    labelCoarse(J.buf, J.n, CN, J.row, to);
+    J.row = to; J.ms += now() - t0;
+    if (to < CN) return false;
+    // swap the finished window in
     cnx = cnz = CN;
-    labelCoarse(job.buf, job.n, CN);
+    const a = coarse, b = ccomp, d = crep; coarse = sCoarse; ccomp = sComp; crep = sRep; sCoarse = a; sComp = b; sRep = d;
     const prevBlocked = blocked, prevDgrid = dgrid;
-    blocked = job.buf; dgrid = job.dbuf; dcols = job.doors; nx = nz = job.n; oX = job.oX; oZ = job.oZ;
+    blocked = J.buf; dgrid = J.dbuf; dcols = J.doors; nx = nz = J.n; oX = J.oX; oZ = J.oZ;
     if (prevBlocked && prevBlocked !== blocked) shadowBuf = prevBlocked;
     if (prevDgrid && prevDgrid !== dgrid) shadowDbuf = prevDgrid;
-    cx0 = job.cx; cz0 = job.cz; half = job.half;
-    buildMs = job.ms; builds++; version++;
+    cx0 = J.cx; cz0 = J.cz; half = J.half;
+    buildMs = J.ms; builds++; version++;
     builtCols = countStaticCols();
     builtT = CBZ.game ? (+CBZ.game.elapsed || 0) : 0;
     job = null;
     return true;
   }
 
-  // split every coarse cell into its fine-connected pieces (see `ccomp`)
+  // split every coarse cell into its fine-connected pieces (see `ccomp`), rows
+  // ck0..ck1 of them, and say which are open: one with a piece in it
+  let sCoarse = null, sComp = null, sRep = null;            // the coarse map being made
   const _lq = new Int32Array(COARSE * COARSE);
-  function labelCoarse(buf, N, CN) {
-    if (!ccomp || ccomp.length !== N * N) ccomp = new Uint8Array(N * N);
-    if (!crep || crep.length !== CN * CN * 4) crep = new Int32Array(CN * CN * 4);
-    crep.fill(-1);
-    ccomp.fill(255);
-    for (let ck = 0; ck < CN; ck++) for (let cj = 0; cj < CN; cj++) {
+  function labelCoarse(buf, N, CN, ck0, ck1) {
+    const comp = sComp, rep = sRep;
+    for (let ck = ck0; ck < ck1; ck++) for (let cj = 0; cj < CN; cj++) {
       const c = ck * CN + cj;
       const fx0 = cj * COARSE, fz0 = ck * COARSE;
       const fx1 = Math.min(N, fx0 + COARSE), fz1 = Math.min(N, fz0 + COARSE);
+      // open ground (most of it): one piece, and nothing to look for
+      if (fx1 - fx0 === COARSE && fz1 - fz0 === COARSE) {
+        let shut = 0;
+        for (let fz = fz0; fz < fz1; fz++) { const q = fz * N + fx0; shut += (buf[q] ? 1 : 0) + (buf[q + 1] ? 1 : 0) + (buf[q + 2] ? 1 : 0) + (buf[q + 3] ? 1 : 0); }
+        if (!shut) {
+          for (let fz = fz0; fz < fz1; fz++) { const q = fz * N + fx0; comp[q] = comp[q + 1] = comp[q + 2] = comp[q + 3] = 0; }
+          rep[c * 4] = (fz0 + 1) * N + fx0 + 1; sCoarse[c] = 0; continue;
+        }
+        if (shut === COARSE * COARSE) { sCoarse[c] = 1; continue; }
+      }
       const mx = fx0 + COARSE / 2 - 0.5, mz = fz0 + COARSE / 2 - 0.5;
       let label = 0;
       for (let fz = fz0; fz < fz1; fz++) for (let fx = fx0; fx < fx1; fx++) {
         const id0 = fz * N + fx;
-        if (buf[id0] || ccomp[id0] !== 255) continue;
+        if (buf[id0] || comp[id0] !== 255) continue;
         const L = label < 4 ? label : 3;
         if (label < 4) label++;
-        let qh = 0, qt = 0, best = crep[c * 4 + L], bestD = Infinity;
+        let qh = 0, qt = 0, best = rep[c * 4 + L], bestD = Infinity;
         if (best >= 0) {
           const bx = best % N, bz = (best / N) | 0;
           bestD = (bx - mx) * (bx - mx) + (bz - mz) * (bz - mz);
         }
-        ccomp[id0] = L; _lq[qt++] = id0;
+        comp[id0] = L; _lq[qt++] = id0;
         while (qh < qt) {
           const id = _lq[qh++], x = id % N, z = (id / N) | 0;
           const d = (x - mx) * (x - mx) + (z - mz) * (z - mz);
           if (d < bestD) { bestD = d; best = id; }
-          if (x > fx0 && !buf[id - 1] && ccomp[id - 1] === 255) { ccomp[id - 1] = L; _lq[qt++] = id - 1; }
-          if (x + 1 < fx1 && !buf[id + 1] && ccomp[id + 1] === 255) { ccomp[id + 1] = L; _lq[qt++] = id + 1; }
-          if (z > fz0 && !buf[id - N] && ccomp[id - N] === 255) { ccomp[id - N] = L; _lq[qt++] = id - N; }
-          if (z + 1 < fz1 && !buf[id + N] && ccomp[id + N] === 255) { ccomp[id + N] = L; _lq[qt++] = id + N; }
+          if (x > fx0 && !buf[id - 1] && comp[id - 1] === 255) { comp[id - 1] = L; _lq[qt++] = id - 1; }
+          if (x + 1 < fx1 && !buf[id + 1] && comp[id + 1] === 255) { comp[id + 1] = L; _lq[qt++] = id + 1; }
+          if (z > fz0 && !buf[id - N] && comp[id - N] === 255) { comp[id - N] = L; _lq[qt++] = id - N; }
+          if (z + 1 < fz1 && !buf[id + N] && comp[id + N] === 255) { comp[id + N] = L; _lq[qt++] = id + N; }
         }
-        crep[c * 4 + L] = best;
+        rep[c * 4 + L] = best;
       }
+      sCoarse[c] = label ? 0 : 1;
     }
   }
 
@@ -364,7 +395,7 @@
       || (CBZ.navVoidsVersion || 0) !== builtVoids
       || now - builtT > REBUILD_BACKSTOP || now < builtT;
     if (stale && !job) startBuild(x, z, reach);
-    if (job) pumpBuild();                 // a slice per frame; the old window still serves
+    if (job) pumpBuild(!blocked || watch);   // a slice per frame; the old window still serves
     return !!blocked;
   }
 
