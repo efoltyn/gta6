@@ -40,11 +40,12 @@ function world(o = {}) {
   const ups = [], notes = [], says = [], asks = [], verbs = [], pins = [];
   const g = { mode: "city", state: "playing", cash: 1000, respect: 60, cityWorld: {}, elapsed: 0 };
   let day = 0.27, pace = 10;
+  const W0 = { aimed: 0, aimedAt: null };
   const C = sb.CBZ = { CONFIG: {}, CITY: {}, game: g, now: 1, player: { pos: { x: 0, y: 0, z: 60 }, dead: false }, cityPeds: [], cityCars: [], cityGangs: [],
     onUpdate: (k, fn) => ups.push([k, fn]), onAlways() {}, dayTime: () => day, hourSeconds: () => 120, PACE_DAY_SECONDS: 150, citySunHour: () => (day * 24 + 6) % 24, worldDay: () => pace,
     city: { arena: { shopLots: [], lots: [], root: {} }, note: (t, s, q) => notes.push({ t, from: q && q.from }), big() {}, addCash: (n) => { g.cash += n; }, addRespect: (n) => { g.respect += n; } },
     citySay: (p, t) => says.push(t), interactions: new Proxy({ register: (k, v) => verbs.push(v), REACH: 5 }, { get: (t, k) => (k in t ? t[k] : () => {}) }),
-    fullMap: { at: null, setWaypoint(x, z, label) { this.at = { x, z, label }; pins.push({ x, z, l: label }); return this.at; }, waypoint() { return this.at; }, clearWaypoint() { this.at = null; } }, cityFleeFrom() {}, sfx() {},
+    fullMap: { at: null, setWaypoint(x, z, label) { this.at = { x, z, label }; pins.push({ x, z, l: label }); return this.at; }, waypoint() { return this.at; }, clearWaypoint() { this.at = null; } }, cityFleeFrom() {}, sfx() {}, actorAimAt: (a, t) => { W0.aimed++; W0.aimedAt = t; },
     citySurrender: (p, q) => { p.surrender = true; p.surrenderT = q.hold; if (q.disarm) p.armed = false; return true; }, clearLineOfFire: () => !o.blind,
     cityUnitDoors: { setOpen: (d, v) => { d.open = v; } }, cityMotels: () => C._motels || [] };
   C.city.playerActor = { isPlayer: true, pos: C.player.pos };
@@ -72,7 +73,7 @@ function world(o = {}) {
     if (d > 0.1) { c.pos.x += (q.goalX - c.pos.x) / d * s; c.pos.z += (q.goalZ - c.pos.z) / d * s; }
     if (c.npcDriver) { c.npcDriver.pos.x = c.pos.x; c.npcDriver.pos.z = c.pos.z; }
   };
-  const W = { C, g, notes, says, asks, verbs, pins, ped, shop,
+  const W = Object.assign(W0, { C, g, notes, says, asks, verbs, pins, ped, shop,
     rows: (lot) => { const out = []; for (const f of asks) f(lot.building.vendor, lot, lot.kind, (id, label, fn) => out.push({ id, label, fn })); return out; },
     verb: (id) => verbs.filter((v) => v.id === id)[0],
     run(sec, each) {
@@ -86,7 +87,7 @@ function world(o = {}) {
         if (each && each() === false) return;
       }
     },
-    nextDay() { pace++; }, at(x, z) { C.player.pos.x = x; C.player.pos.z = z; } };
+    nextDay() { pace++; }, at(x, z) { C.player.pos.x = x; C.player.pos.z = z; } });
   C.CONFIG.CUSTOMERS = !!o.customers;
   W.run(0.5);
   return W;
@@ -112,6 +113,7 @@ function motel(W, label) {
   ok(!!run, "take: somebody goes in");
   W.run(60, () => !run.loot);
   const got = run.loot;
+  ok(W.aimed > 20 && W.aimedAt === lot.building.vendor, "take: his gun was on the keeper the whole time", W.aimed + " frames");
   ok(got > 60 && got <= before + 60 + 60, "take: the drawer and the envelope, and no more", "$" + got + " of $" + before + " and a $60 envelope");
   ok(thief.cash === purse + got && r.owed === 0, "take: it is on his body");
   ok(W.notes.some((n) => /took \$/.test(n.t) && /heading/i.test(n.t) && /yours/.test(n.t) && /food/.test(n.from)), "call: who, how much and which way", (last(W.notes) || {}).t);

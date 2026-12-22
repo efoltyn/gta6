@@ -333,7 +333,9 @@
       stand(p);
       if (v && !v.dead) {
         if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, v.pos.x, v.pos.z, 0.4);
-        p.poseAim = 0.4;
+        // the gun comes out and stays on the keeper (as city/stickup.js's crew hold a room)
+        if (CBZ.gunDiscipline) CBZ.gunDiscipline.trigger(p, "order", 3);
+        if (CBZ.actorAimAt) { try { CBZ.actorAimAt(p, v, dt); } catch (e) {} }
         if (!v.surrender && CBZ.citySurrender) CBZ.citySurrender(v, { hold: 3, fear: 9, toward: p, panic: false });
       }
       if (p.ko > 0) return end(run, "stopped");
