@@ -94,7 +94,7 @@
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"renner-gate",kind:"rennergate",prio:8,
+    F.fixtures({id:"renner-gate",kind:"rennergate",prio:8,
       list:(ctx,px,pz)=>{const L=P.life;if(!L||L.alarm>0||Math.abs(px-P.x)>90||Math.abs(pz-P.z)>80)return null;const o=[];const q=L.gateman;if(q&&!q.dead&&!(q.ko>0)&&!q.rage&&!q._ladder&&Math.hypot(q.pos.x-px,q.pos.z-pz)<6)o.push({who:"gate",ped:q,x:q.pos.x,y:1.2,z:q.pos.z});const s=P.service;if(Math.abs(P.x+s.x-px)<3&&Math.abs(P.z+W.z0-pz)<3)o.push({who:"door",x:P.x+s.x,y:1.2,z:P.z+W.z0});return o.length?o:null;},
       reach:r=>r.who==="gate"?5.4:2.6,dot:()=>-.2,name:r=>r.who==="gate"?"The man at the gate":"Kitchen door",
       verbs:[

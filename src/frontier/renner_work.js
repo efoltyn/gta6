@@ -42,7 +42,7 @@
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"renner-work",kind:"rennerwork",prio:9,
+    F.fixtures({id:"renner-work",kind:"rennerwork",prio:9,
       list:(ctx,px,pz)=>{const D=P.D,o=[];if(!D||D.gone)return null;const m=marek();if(m&&Math.hypot(m.pos.x-px,m.pos.z-pz)<4.6)o.push({who:"marek",ped:m,x:m.pos.x,y:1.2,z:m.pos.z});
         const w=D.work;if(w&&w.kind==="envelope"&&!w.asked)for(const l of P.shops?P.shops():[])if(l.building.name===w.shop){const v=l.building.vendor;if(v&&!v.dead&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.6)o.push({who:"keeper",lot:l,ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}return o.length?o:null;},
       reach:()=>4.6,dot:()=>-.3,name:r=>r.who==="marek"?"Marek Holub":"The keeper",

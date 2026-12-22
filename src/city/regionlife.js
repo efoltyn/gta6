@@ -547,6 +547,7 @@
         reg = CBZ.cityNearestRegion ? CBZ.cityNearestRegion(A, px, pz, activeRad()) : null;
       }
       if (!reg || !reg.biome) return;
+      if (reg.walked) return;               // (a town with streets of its own: city/streetlife.js has its people on them)
       var biome = reg.biome;
       var budget = BIOME_BUDGET[biome];
       if (!budget) return;                  // 'city' or unknown → leave it alone

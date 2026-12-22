@@ -38,7 +38,7 @@
   let him=null,posted=false,wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"vane-julian",kind:"vanejulian",prio:9,
+    F.fixtures({id:"vane-julian",kind:"vanejulian",prio:9,
       list:(ctx,px,pz)=>{const o=[];if(him&&!him.dead&&!him._gone&&!him.rage&&Math.hypot(him.pos.x-px,him.pos.z-pz)<4)o.push({who:"julian",ped:him,x:him.pos.x,y:1.2,z:him.pos.z});
         const L=P.life,m=L&&L.her,y=C.player.pos.y||0;if(m&&!m.dead&&!m._gone&&P.now().she!=="bed"&&Math.hypot(m.pos.x-px,m.pos.z-pz)<3.4&&Math.abs((m.pos.y||0)-y)<1.8)o.push({who:"her",ped:m,x:m.pos.x,y:(m.pos.y||0)+1.1,z:m.pos.z});return o.length?o:null;},
       reach:()=>4,dot:()=>-.2,name:r=>r.who==="her"?"Honora Vane":"Julian Vane",

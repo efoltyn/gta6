@@ -1,0 +1,98 @@
+/* WHERE PEOPLE WALK IN A FRONTIER TOWN. The street crowd (city/streetlife.js) walks round
+   blocks; a town out here has none, it has crooked streets. So its pavements are made from
+   the streets themselves: both sides of each, joined at the corners, a crossing where a
+   street comes in and every so often between, and a path along both sides of the highway,
+   which is what the quarters of a town have between them.
+
+     F.walks(i)          {nodes:[[x,z]], edges:[[a,b,kind,ring]], rings:[...], doors:[...]}
+                         kind 0 a pavement, 1 a crossing; ring says how many and what for
+     CBZ.walkTowns       what city/streetlife.js asks when he is near one
+
+   Nothing here is drawn and nobody is made: it is the plan the walkers are given.          */
+(function(C){
+  "use strict";
+  const F=C&&C.frontier;if(!F||!F.layoutOf)return;
+  const STEP=3,HIGH=11,made={};
+  // does (x,z) lie within `lim` of this line (its pieces are cut to what matters once: [ax, az, dx, dz, 1/len2, mx, mz, reach])
+  const segs=P=>{const o=[];for(let i=0;i+1<P.length;i++){const ax=P[i][0],az=P[i][1],dx=P[i+1][0]-ax,dz=P[i+1][1]-az;o.push([ax,az,dx,dz,1/(dx*dx+dz*dz||1),ax+dx/2,az+dz/2,Math.hypot(dx,dz)/2]);}return o;};
+  const within=(G,x,z,lim)=>{const l2=lim*lim;for(let i=0;i<G.length;i++){const s=G[i],h=s[7]+lim;if(x-s[5]>h||s[5]-x>h||z-s[6]>h||s[6]-z>h)continue;const u=x-s[0],v=z-s[1],t=Math.max(0,Math.min(1,(u*s[2]+v*s[3])*s[4])),a=u-s[2]*t,b=v-s[3]*t;if(a*a+b*b<l2)return true;}return false;};
+  // a line, a place every STEP metres, with the way it runs there
+  const along=P=>{const o=[];let left=0;for(let i=0;i+1<P.length;i++){const dx=P[i+1][0]-P[i][0],dz=P[i+1][1]-P[i][1],n=Math.hypot(dx,dz)||1;let t=left;for(;t<=n;t+=STEP)o.push([P[i][0]+dx*t/n,P[i][1]+dz*t/n,dx/n,dz/n]);left=t-n;}return o;};
+  // what people have on, by the kind of town and, in the city, by the street (coat: the sleeves are the coat's)
+  const WEAR={
+    port:{s:[0x2a3a52,0xd0a02c,0x56635a,0xd9d4c6,0x8a3a30,0x3b4148],p:[0x23282f,0x2c3a4c,0x4a4438],coat:.8},
+    snow:{s:[0xb63a34,0x2f5f9e,0xd9a23a,0x2b7a5c,0xe8e6e0,0x3d3f45,0x6a3f6e],p:[0x23262b,0x2f3b4d,0x4b4f55],coat:1},
+    works:{s:[0x4d4a45,0x6a5a44,0x39434d,0x8a5a2c,0x5b6a72],p:[0x2c2e31,0x3a4350,0x4a4035],coat:.75},
+    desert:{s:[0xd9c9a3,0x9a7350,0x6b7b86,0xe6e0d0,0xa5482f,0x7a6a4c],p:[0x36507a,0x5a4a36,0x8a7550],coat:.35},
+    farm:{s:[0x8a3b32,0x4f6a45,0x5a6f8a,0xd8cfb4,0x7a5a3a],p:[0x36507a,0x4a4035,0x3d4a3a],coat:.5},
+    beach:{s:[0xf0d04b,0x2fb5c4,0xf07a5e,0xffffff,0x7ad08a,0xe8a0b8],p:[0xe6dcc4,0x4f86b8,0x2f6f74,0xf2ede0],coat:.05},
+    rags:{s:[0x5a554c,0x4a4640,0x6b5f50,0x3c3f42,0x59493c],p:[0x34312c,0x454038,0x2c2f33],coat:.85},
+    hill:{s:[0xf0ece2,0xc9b79a,0x22262e,0x8fa3b5,0x5c2f36],p:[0x22262e,0xd8cdb8,0x3a3f4a],coat:.7},
+  },DRESS={port:"port",pinecrest:"snow",foundry:"works",desert:"desert",farmland:"farm",beach:"beach"};
+  // what a street is for: its shops, its homes, what is shut
+  function use(lay,r){
+    const m={o:.04,s:.06,h:.16,n:.03,l:.10,wear:WEAR[r.slum?"rags":r.grand?"hill":/dock|foundry/i.test(r.name)?"works":DRESS[lay.def.biome]]||null};if(r.high)return{mix:m,base:.016,kind:"residential"};
+    let shops=0,homes=0;for(const l of lay.lots){if(l.street!==r.name)continue;const k=l.pick.shopKind;if(l.pick.lotKind==="home"){homes++;m.h+=.10;continue;}shops++;if(k==="bar"||k==="casino")m.n+=.16;else if(k==="bank"||k==="hospital"||k==="cityhall"||k==="security")m.o+=.12;else m.s+=k==="food"?.18:.12;}
+    const L=along(r.pts).length*STEP/50||1,ps=Math.min(1.3,shops/L),ph=Math.min(1.6,homes/L);
+    return{mix:m,base:(.016+.05*ps+.014*ph)*(r.main?1.2:1)*(r.grand?.45:1),kind:ps>.7?"commercial":r.slum?"projects":"residential"};
+  }
+  F.walks=i=>{
+    if(i in made)return made[i];const lay=F.layoutOf(i);if(!lay)return made[i]=null;
+    const R=lay.rect,roads=lay.lanes.map(l=>{const d=lay.def.streets.find(s=>s.name===l.name)||{};return{pts:l.pts,half:l.half,name:l.name,main:l.main,grand:!!d.grand,slum:d.wealth!=null&&d.wealth<.15};});
+    for(const [a,b,u,v] of F.routes){const x0=Math.max(Math.min(a,u),R.minX-24),x1=Math.min(Math.max(a,u),R.maxX+24),z0=Math.max(Math.min(b,v),R.minZ-24),z1=Math.min(Math.max(b,v),R.maxZ+24);if(x1>=x0&&z1>=z0&&Math.hypot(x1-x0,z1-z0)>40)roads.push({pts:[[x0,z0],[x1,z1]],half:HIGH,high:true,name:"Highway"});}
+    const box=lay.lots.concat(lay.dead).map(l=>[l.cx-l.w/2-.35,l.cx+l.w/2+.35,l.cz-l.d/2-.35,l.cz+l.d/2+.35]);
+    for(const m of F.motels||[])if(m.town===i)box.push([m.x-15,m.x+15,m.z-15,m.z+15]);
+    for(const m of F.crewLots||[])if(m.town===i)box.push([m.x-12,m.x+12,m.z-12,m.z+12]);
+    for(const r of roads){r.G=segs(r.pts);const X=r.pts.map(p=>p[0]),Z=r.pts.map(p=>p[1]),h=r.half+.6;r.B=[Math.min(...X)-h,Math.max(...X)+h,Math.min(...Z)-h,Math.max(...Z)+h];}const wet=!!lay.def.bay;
+    const free=(x,z)=>{for(const b of box)if(x>b[0]&&x<b[1]&&z>b[2]&&z<b[3])return false;return true;};
+    const ok=(x,z)=>{if(!free(x,z))return false;for(const r of roads){const B=r.B;if(x>B[0]&&x<B[1]&&z>B[2]&&z<B[3]&&within(r.G,x,z,r.half+.55))return false;}return !wet||F.coast(x,z)>2;};
+    // ---- both sides of every street, in runs that nothing stands in
+    const runs=[],links=[],rings=[];                                                        // link: [run, index, run, index, kind]
+    for(const r of roads){
+      const S=along(r.pts),off=r.half+(r.high?2.6:1.3),u=use(lay,r),side=[];
+      for(const sg of [1,-1]){
+        const at=new Array(S.length).fill(null);let cur=null,last=null;
+        S.forEach(([x,z,ux,uz],k)=>{
+          const px=x+uz*sg*off,pz=z-ux*sg*off;
+          if(!ok(px,pz)||within(r.G,px,pz,off-.3)){cur=null;return;}
+          if(!cur){cur={pts:[],k0:k,keep:new Set(),road:r,ring:rings.length};runs.push(cur);rings.push(Object.assign({hw:r.half<3.5?.7:.85,I:1,name:r.name,office:false,lot:null},u));
+            // the same side goes on beyond what came in there: over it
+            if(last&&Math.hypot(px-last.end[0],pz-last.end[1])<36){const a=last.end,n=Math.ceil(Math.hypot(px-a[0],pz-a[1])/1.5);let clear=true;for(let t=1;t<n;t++)if(!free(a[0]+(px-a[0])*t/n,a[1]+(pz-a[1])*t/n))clear=false;if(clear)links.push([last,last.pts.length-1,cur,0,1]);}
+          }
+          at[k]=[cur,cur.pts.length];cur.pts.push([px,pz]);cur.end=[px,pz];last=cur;
+        });
+        side.push(at);
+      }
+      // from one side to the other: near both ends, and every sixty metres (the highway: ninety)
+      const both=S.map((_,k)=>side[0][k]&&side[1][k]?k:-1).filter(k=>k>=0);let next=-1;
+      both.forEach((k,j)=>{if(k<next&&j!==both.length-1)return;if(j===both.length-1&&next-k>Math.round((r.high?90:60)/STEP)-8)return;links.push([side[0][k][0],side[0][k][1],side[1][k][0],side[1][k][1],1]);next=k+Math.round((r.high?90:60)/STEP);});
+    }
+    // ---- round the corner: the end of a run to the nearest other one, on the same side of everything
+    const long=runs.filter(r=>r.pts.length>1);
+    for(const r of long)for(const e of [0,r.pts.length-1]){
+      const [x,z]=r.pts[e];let bd=13,b=null;
+      for(const q of long)if(q!==r)q.pts.forEach(([a,c],k)=>{const d=Math.hypot(a-x,c-z);if(d>=bd)return;const n=Math.ceil(d/.8);for(let t=1;t<n;t++)if(!ok(x+(a-x)*t/n,z+(c-z)*t/n))return;bd=d;b=[q,k];});
+      if(b)links.push([r,e,b[0],b[1],0]);
+    }
+    for(const [a,j,b,k] of links){a.keep.add(j);b.keep.add(k);}
+    // ---- the graph: a node where something happens, where it bends, and every thirty metres
+    const nodes=[],edges=[],id=new Map(),node=(r,k)=>{let m=id.get(r);if(!m)id.set(r,m=new Map());if(!m.has(k)){m.set(k,nodes.length);nodes.push(r.pts[k]);}return m.get(k);};
+    for(const r of long){
+      const P=r.pts,cut=new Set([0,P.length-1,...r.keep]);
+      const bend=(a,b)=>{let w=0,wi=-1;for(let k=a+1;k<b;k++){const dx=P[b][0]-P[a][0],dz=P[b][1]-P[a][1],l=Math.hypot(dx,dz)||1,d=Math.abs((P[k][0]-P[a][0])*dz-(P[k][1]-P[a][1])*dx)/l;if(d>w){w=d;wi=k;}}if(w>.3&&wi>0){cut.add(wi);bend(a,wi);bend(wi,b);}else if(b-a>12){const m=(a+b)>>1;cut.add(m);bend(a,m);bend(m,b);}};
+      const K=[...cut].sort((a,b)=>a-b);for(let k=0;k+1<K.length;k++)bend(K[k],K[k+1]);
+      const Q=[...cut].sort((a,b)=>a-b);for(let k=0;k+1<Q.length;k++)edges.push([node(r,Q[k]),node(r,Q[k+1]),0,r.ring]);
+    }
+    const seen=new Set(),ways=[];for(const [a,b] of edges){ways[a]=(ways[a]||0)+1;ways[b]=(ways[b]||0)+1;}
+    // (corners before crossings: four ways a node, no more)
+    links.sort((a,b)=>a[4]-b[4]);for(const [a,j,b,k,kind] of links){if(!id.has(a)||!id.has(b))continue;const x=node(a,j),y=node(b,k),q=Math.min(x,y)+":"+Math.max(x,y);if(x===y||seen.has(q)||(ways[x]||0)>3||(ways[y]||0)>3)continue;seen.add(q);ways[x]=(ways[x]||0)+1;ways[y]=(ways[y]||0)+1;edges.push([x,y,kind,kind?-1:a.ring]);}
+    // ---- a piece nobody can get to or from is no street
+    const up=nodes.map((_,k)=>k),root=k=>{while(up[k]!==k)k=up[k]=up[up[k]];return k;},len=new Map();for(const [a,b] of edges)up[root(a)]=root(b);
+    for(const [a,b,k] of edges)if(!k){const r=root(a);len.set(r,(len.get(r)||0)+Math.hypot(nodes[a][0]-nodes[b][0],nodes[a][1]-nodes[b][1]));}
+    const keep=edges.filter(([a])=>(len.get(root(a))||0)>=70),now=new Map(),N=[],to=k=>{if(!now.has(k)){now.set(k,N.length);N.push(nodes[k]);}return now.get(k);};
+    const E=keep.map(([a,b,k,r])=>[to(a),to(b),k,r]);
+    const doors=lay.lots.map(l=>({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,kind:l.pick.shopKind||null,home:l.pick.lotKind==="home",name:l.pick.name||"",street:l.street}));
+    return made[i]={nodes:N,edges:E,rings,doors};
+  };
+  C.walkTowns=F.places.map((p,i)=>i).filter(i=>F.hasLayout(i)).map(i=>({key:"town:"+i,id:i,name:F.places[i][0],get rect(){return F.layoutOf(i).rect;},walks:()=>F.walks(i)}));
+})(window.CBZ);

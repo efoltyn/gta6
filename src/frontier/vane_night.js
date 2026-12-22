@@ -41,7 +41,7 @@
   const near=(q,px,pz,y,r)=>q&&Math.abs(q.x-px)<r&&Math.abs(q.z-pz)<r&&Math.abs(q.y-y)<1.7;
   function wire(){
     const I=C.interactions;if(!I||!I.registerFixtures)return;const X=P.x,Z=P.z;
-    I.registerFixtures({id:"vane",kind:"vane",prio:9,
+    F.fixtures({id:"vane",kind:"vane",prio:9,
       list:(ctx,px,pz)=>{if(!at||Math.abs(px-X)>110||Math.abs(pz-Z)>95)return null;const y=C.player.pos.y||0,o=[],m=L.her,st=L.staff.butler;
         if(m&&!m.dead&&!(m.ko>0)&&Math.hypot(m.pos.x-px,m.pos.z-pz)<3.6&&Math.abs((m.pos.y||0)-y)<1.8&&P.now().she!=="bed")o.push({who:"her",ped:m,x:m.pos.x,y:(m.pos.y||0)+1.2,z:m.pos.z});
         if(st&&!st.dead&&P.now().staff&&D.visit!==day()&&Math.hypot(st.pos.x-px,st.pos.z-pz)<3.6)o.push({who:"butler",ped:st,x:st.pos.x,y:1.3,z:st.pos.z});
