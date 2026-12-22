@@ -180,6 +180,7 @@ function buildMap(id) {
      (an orca's works out at 6.7 m/s, so 110 m of no-man's land is ~8 s of
      swimming before contact) and there is nothing to look at on the way. */
   let gap = { city: 170, island: 175, field: 180, dunes: 150, arena: 120, water: 110 }[id] || 150;
+  if (SET.gap && id !== "water") gap = SET.gap;
   let gapOverride = 0;      // measured venues size their own no-man's land
   let groundAt = function () { return 0; };
   let cx = 0, cz = 0, spawners = null;
@@ -304,7 +305,9 @@ function buildMap(id) {
        tank's eye never clears the ground (no crossing at all) left a lone
        Abrams and thirty riflemen staring at a dune for five minutes. */
     const worldGround = groundAt;
-    const ergRaw = function (x, z) { return worldGround(x, z) + duneDetail(x, z); };
+    RIDGE.h = SET.gap && SET.gap <= 100 ? 5.6 : 0;
+    { const F = massFormation(Math.max(SET.redN, SET.blueN)); RIDGE.back = Math.min(DUNE.R0, gap / 2 + 42 + F.deep * F.rowGap * 1.15); }
+    const ergRaw = function (x, z) { return worldGround(x, z) + duneDetail(x, z) * ridgeLay(x, z) + ridgeAt(x, z); };
     FOLD.cx = cx; FOLD.cz = cz; FOLD.ground = true; FOLD.on = false;
     const ergGround = function (x, z) {
       const a = foldA((x - cx) * FOLD.src);
@@ -444,7 +447,7 @@ function buildMap(id) {
     }
   }
 
-  if (gapOverride) gap = gapOverride;
+  if (gapOverride) gap = SET.gap ? Math.min(gapOverride, SET.gap) : gapOverride;
   /* EVERY OTHER GROUND (the yard, the downtown, a raised venue) is hard:
      a blast scorches it and breaks what stands on it, it does not dig. The
      dressing goes where the venue left open ground. */

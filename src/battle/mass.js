@@ -91,9 +91,13 @@ function massExtent() {
 /* THE FORMATION. A squad is ten men in a wedge (the leader at the point,
    alpha back on the left, bravo on the right, 4 m between men). Squads stand
    side by side 50 m apart along the front (a platoon's frontage), and past
-   a front of ~1.5 km the rest form up behind, 150 m a rank of squads. */
+   a front of ~1.5 km the rest form up behind, 150 m a rank of squads.
+   CLOSE LINES (SET.gap, a ride) form up close too: squads 22 m apart, ten
+   across, the rest in ranks 26 m behind, so a thousand come over the ridge in
+   waves in front of one man instead of along a mile of it. */
 function massFormation(n) {
   const nsq = Math.max(1, Math.ceil(n / 10));
+  if (SET.gap && SET.gap <= 100) { const w = Math.min(nsq, 10); return { nsq: nsq, wide: w, deep: Math.ceil(nsq / w), colGap: 22, rowGap: 26 }; }
   const wide = Math.max(1, Math.min(nsq, Math.max(Math.ceil(Math.sqrt(nsq * 2.5)), Math.min(nsq, 30))));
   return { nsq: nsq, wide: wide, deep: Math.ceil(nsq / wide), colGap: 50, rowGap: 150 };
 }

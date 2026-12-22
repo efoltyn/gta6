@@ -129,6 +129,54 @@ function lieOnGround(m, dt) {
   const plane = hB + (hF - hB) * (0.7 / 1.55);
   g.position.y = hC + (Math.max(plane, hC - 0.05) - hC + 0.02) * k;
 }
+/* THE RIFLE OF A MAN LYING DOWN. The two-hand hold (CBZ.gunHold, systems/
+   actorweapons.js) is solved for a chest that is upright: "forward" is out of
+   the breastbone. On his belly that is straight down. Measured with the real
+   rifle on the real rig: the barrel 81 degrees into the ground, the gun 60 cm
+   under the sand and his hands 40 (every prone man in every battle, and why a
+   soldier's-eye view of one had no rifle in it). Both shoulders sit on one
+   sideways axis, so turning both arms about it by the same angle brings the
+   barrel up onto the line and leaves the grip exactly as it was solved. Read
+   off the gun as it is drawn, so it is right whoever posed the arms. The hold
+   also blades the chest, which on the ground leaves the barrel 19 degrees off
+   to one side: his body lies at that angle to the line of fire, as a prone
+   man's does, and the barrel is on it (m.yaw stays his facing). */
+const PG = { b: null, w: null, q: null, p: null, r: null, x: null };
+function proneGun(m, dt) {
+  const ch = m.char, prop = m._weaponProp, P = ch && ch.parts;
+  if (!prop || !prop.visible || !P || !P.la || !P.ra || !P.ra.parent || m.ragdoll) return;
+  if (!PG.b) { PG.b = new THREE.Vector3(); PG.w = new THREE.Vector3(); PG.p = new THREE.Vector3(); PG.q = new THREE.Quaternion(); PG.r = new THREE.Quaternion(); PG.x = new THREE.Vector3(1, 0, 0); }
+  // (not on anybody and not busy with the gun or his elbows: he lies behind it all the same)
+  const busy = m.reloadT > 0 || (m.speed || 0) > 0.3;
+  if (!(m.tgt && m.sees) && !busy && CBZ.gunHold && CBZ.gunHold.ready) { try { CBZ.gunHold.ready(ch, prop, true); } catch (e) {} }
+  m.group.updateMatrixWorld(true);
+  PG.b.set(0, 0, -1).applyQuaternion(prop.getWorldQuaternion(PG.q));          // the bore
+  // where it should point: at his mark, else along the ground the way he faces
+  const t = m.tgt && !m.tgt.dead && m.sees ? m.tgt : null;
+  P.ra.getWorldPosition(PG.p);
+  const yaw = m.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  let up;
+  if (t) up = (t.pos.y + (t.aimY || 1) - PG.p.y) / Math.max(2, Math.hypot(t.pos.x - PG.p.x, t.pos.z - PG.p.z));
+  else up = (HOST.groundAt(PG.p.x + fx * 3, PG.p.z + fz * 3) + 0.3 - PG.p.y) / 3;
+  // (never down through the ground his muzzle is over)
+  const lip = (HOST.groundAt(PG.p.x + fx * 1.1, PG.p.z + fz * 1.1) + 0.14 - PG.p.y) / 1.1;
+  PG.w.set(fx, busy ? -0.2 : Math.max(lip, Math.max(-0.7, Math.min(0.9, up))), fz);
+  P.ra.parent.getWorldQuaternion(PG.q).invert();
+  PG.b.applyQuaternion(PG.q); PG.w.applyQuaternion(PG.q);
+  let a = Math.atan2(PG.w.z, PG.w.y) - Math.atan2(PG.b.z, PG.b.y);
+  while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2;
+  const k = Math.min(1, (m._lieK || 0) * 1.15);                                // (it comes up as he goes down)
+  a *= k;
+  PG.r.setFromAxisAngle(PG.x, a);
+  if (Math.abs(a) > 0.004) { P.ra.quaternion.premultiply(PG.r); P.la.quaternion.premultiply(PG.r); }
+  // the way the barrel now points, against the way he faces
+  PG.b.applyQuaternion(PG.r).applyQuaternion(PG.q.invert());
+  let e = busy ? 0 : Math.atan2(PG.b.x, PG.b.z) - yaw + (m._pgOff || 0);
+  while (e > Math.PI) e -= Math.PI * 2; while (e < -Math.PI) e += Math.PI * 2;
+  e = Math.max(-0.5, Math.min(0.5, e)) * k;
+  m._pgE = (m._pgE || 0) + (e - (m._pgE || 0)) * Math.min(1, (dt || 0.016) * 7);
+  m._pgOff = m._pgE; m.group.rotation.y = yaw - m._pgE;
+}
 /* FROM ONE POSE INTO ANOTHER THAT DOES NOT KNOW ABOUT IT. The rig's fall and
    its prone pose are two owners of the whole body, and neither fades into the
    other: a wounded man lying where he fell jumped 30 cm (measured on the rig)
@@ -175,6 +223,7 @@ function animFrame(dt, realDt) {
        be stomped here every frame and the body would ride round the swing in
        a walk cycle. Held and airborne bodies get their own rig write instead
        — arms and legs fighting the grip, not strolling. */
+    if (m._pgOff) { m._pgOff = 0; m.group.rotation.y = m.yaw; }          // (proneGun, below, turned him off his facing for the last picture)
     if (m._apeHeld || m._apeFlying) {
       if (CBZ.apePoseVictim) { try { CBZ.apePoseVictim(m, dt); } catch (e) {} }
       continue;
@@ -239,6 +288,8 @@ function animFrame(dt, realDt) {
     if (m.dead || m.vehicle || m.beast || !m.group || m._apeHeld || m._apeFlying) continue;
     if (!m._lay && m.stance !== "prone" && !m.downed) continue;
     const dx = m.pos.x - camP.x, dz = m.pos.z - camP.z;
-    if (dx * dx + dz * dz < 260 * 260) lieOnGround(m, dt);
+    const d2 = dx * dx + dz * dz;
+    if (d2 < 260 * 260) lieOnGround(m, dt);
+    if (d2 < 90 * 90 && m.stance === "prone" && !m.downed && m.armed && !m.fists) proneGun(m, dt);
   }
 }

@@ -318,7 +318,7 @@ function rideAlive(dt) {
   const gone = !m || m.fled || m.inVeh || (m.group && !m.group.parent);
   if (!gone && (m.dead || m.downed)) {
     RIDE.deadT += dt;
-    const hold = m.dead ? 2.6 : 9;
+    const hold = m.dead ? 2.4 : 3.4;            // (nine seconds of a tipped horizon and nothing to do was most of a clip)
     RIDE.wantDark = RIDE.deadT > hold - 0.7 ? 1 : 0;
     if (RIDE.deadT < hold) return m;
   } else if (!gone) {

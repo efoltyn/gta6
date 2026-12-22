@@ -84,6 +84,31 @@ function foldA(d) {
 }
 // is (x) on the far half?
 function foldFar(x) { return (x - FOLD.cx) * FOLD.src < 0; }
+/* THE RIDGE BETWEEN THEM. Two lines formed up close (SET.gap, a ride) on open
+   ground shoot each other from where they stand, a hundred metres apart in the
+   first two seconds (measured on every map). So close lines get one ridge
+   across the middle, higher than a man can see over: they climb it from both
+   sides and meet over the top at twenty to fifty metres, on the skyline. It
+   winds, it is higher here than there, and it is its own turned twin through
+   the centre (u flips with the point, the rest is even), so it is as fair as
+   the fold. Added to the field's own ground, which is laid flatter under it. */
+const RIDGE = { h: 0, w: 24, len: 230, back: 78 };         // back: how far behind the middle the ranks reach
+function ridgeAt(x, z) {
+  if (!RIDGE.h) return 0;
+  const dx = x - FOLD.cx, dz = z - FOLD.cz;
+  const u = Math.abs(dx - 7 * Math.sin(dz * 0.047) - 2.2 * Math.sin(dz * 0.131));
+  if (u >= RIDGE.w) return 0;
+  const e = Math.min(1, Math.max(0, (RIDGE.len - Math.abs(dz)) / 60)), t = 1 - (u / RIDGE.w) * (u / RIDGE.w);
+  return RIDGE.h * (0.86 + 0.14 * Math.cos(dz * 0.09)) * t * t * e * e * (3 - 2 * e);
+}
+// how much of the field's own dunes is left near it (1: all)
+function ridgeLay(x, z) {
+  if (!RIDGE.h) return 1;
+  const d = Math.max(Math.abs(x - FOLD.cx) / RIDGE.back, Math.abs(z - FOLD.cz) / (RIDGE.len + 30));
+  if (d >= 1) return 1;
+  const t = Math.max(0, (d - 0.8) / 0.2);               // (low as far back as the ranks stand, then the dunes again)
+  return 0.24 + 0.76 * t * t * (3 - 2 * t);
+}
 /* Folds nest: whatever an emitted thing places in turn (a boulder's drift,
    a cluster's stones) is already on its own side, so an inner fold passes
    straight through. */
