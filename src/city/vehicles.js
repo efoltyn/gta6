@@ -3000,21 +3000,8 @@
     }
   }
 
-  function seatDriver(car, dt) {
-    const ch = CBZ.playerChar;
-    const ci = cabinFrame(car);
-    if (!ci) return false;
-    const seat = playerSeatOf(car);
-    const grp = car.group;
-    const vis = (grp.userData && grp.userData.carVisual) || grp;
-    const seatId = seat ? seat.id : "driver";
-    if (drv.car !== car || drv.seatId !== seatId) {
-      drv.car = car; drv.seatId = seatId; drv.steer = 0;
-      drv.fit = fitSeatedRig(ch, seat
-        ? { cushionY: seat.cushionY, floorY: ci.floorY, eye: seat.eye, roofY: seat.roofY }
-        : ci);
-    }
-    const s = drv.fit;
+  /* THE ROOT IN THE SEAT, for a man driving and for a man dead at the wheel. */
+  function inTheSeat(ch, car, vis, ci, seat, seatId, s) {
     const cush = seat ? seat.cushionY : ci.cushionY;
     vis.updateWorldMatrix(true, false);
     _drvV.set(seat ? seat.x : ci.seatX, ci.floorY, seat ? seat.z : ci.seatZ).applyMatrix4(vis.matrixWorld);
@@ -3035,6 +3022,22 @@
     if (!ch.seatRef || ch.seatRef.kind !== "car" || ch.seatRef._fit !== s || ch.seatRef._seat !== seatId) {
       ch.seatRef = { cushion: (cush - ci.floorY) / s, floorBelow: 0, kind: "car", _fit: s, _seat: seatId };
     }
+  }
+  function seatDriver(car, dt) {
+    const ch = CBZ.playerChar;
+    const ci = cabinFrame(car);
+    if (!ci) return false;
+    const seat = playerSeatOf(car);
+    const grp = car.group;
+    const vis = (grp.userData && grp.userData.carVisual) || grp;
+    const seatId = seat ? seat.id : "driver";
+    if (drv.car !== car || drv.seatId !== seatId) {
+      drv.car = car; drv.seatId = seatId; drv.steer = 0;
+      drv.fit = fitSeatedRig(ch, seat
+        ? { cushionY: seat.cushionY, floorY: ci.floorY, eye: seat.eye, roofY: seat.roofY }
+        : ci);
+    }
+    inTheSeat(ch, car, vis, ci, seat, seatId, drv.fit);
     // the heading RATE is the steering signal a wheel nobody reports can
     // still show (a chauffeur, the traffic AI). +heading turns the nose toward
     // local +X, the car's left.
@@ -3113,6 +3116,72 @@
     return true;
   }
   CBZ.carDriverRelease = releaseDriver;
+  /* DEAD AT THE WHEEL. Whoever dies in his seat stays in it. The street's
+     drivers did (npclife.js slumps them); you were put out on the road first
+     and fell over beside the car. Your head goes down on the wheel, the car
+     rolls on with nobody driving it, and you stay with it until the hospital.
+     push {x, z}: the way the round was going. False = no seat to stay in (a
+     bike, a boat, a passenger), and the old way out. */
+  let deadAt = null;
+  CBZ.cityDieAtWheel = function (push, head) {
+    const P = CBZ.player, car = P && P._vehicle, ch = CBZ.playerChar;
+    if (!P || !P.driving || !car || car.dead || !car.group || !ch || drv.car !== car || paxIn(car)) return false;
+    const seat = playerSeatOf(car), fit = drv.fit, v = car.v || 0, vx = car.vx, vz = car.vz;
+    P.driving = false; P._vehicle = null;
+    if (CBZ.carSeats) CBZ.carSeats.releaseRef(car, P);
+    if (CBZ.carAudio) CBZ.carAudio.stop();
+    if (car._skid) car._skid.on = false;
+    if (CBZ.cityDemotePlayerCar) CBZ.cityDemotePlayerCar(car);
+    releaseDriver();                                       // (the first person's hidden head and hands come back)
+    if (CBZ.cityPaxRelease) CBZ.cityPaxRelease(car);
+    car.player = false; car.ai = false; setBrake(car, false);
+    // nobody has it: the coasting a bailed-out car does (passengerseat.js), until it stops or meets something
+    car.v = v; car.vx = vx != null ? vx : Math.sin(car.heading || 0) * v; car.vz = vz != null ? vz : Math.cos(car.heading || 0) * v;
+    car._runaway = v > 0.5; car.abandoned = true; if (v > 0.5) car.wreckT = Math.max(car.wreckT || 0, 9);
+    deadAt = { car, seat, fit, push: push || null, head: !!head, slumped: false };
+    holdDead();
+    return true;
+  };
+  function holdDead() {
+    const D = deadAt, P = CBZ.player, ch = CBZ.playerChar;
+    if (!D) return;
+    const car = D.car, ci = car.group && car.group.parent && !car.dead ? cabinFrame(car) : null;
+    if (!P.dead || !ci) {                                  // out of the hospital; or the car is gone, or blew up with you in it
+      deadAt = null; releaseDriver();
+      if (P.dead && CBZ.cityRagdoll && CBZ.city && CBZ.city.playerActor) CBZ.cityRagdoll(CBZ.city.playerActor, null, { x: Math.cos(car.heading || 0), y: 0.3, z: -Math.sin(car.heading || 0) }, 22);
+      return;
+    }
+    const vis = (car.group.userData && car.group.userData.carVisual) || car.group;
+    inTheSeat(ch, car, vis, ci, D.seat, D.seat ? D.seat.id : "driver", D.fit);
+    P.pos.set(car.pos.x, car.group.position.y, car.pos.z); P.vy = 0;
+    if (D.slumped || !CBZ.charSeatSlump) return;
+    D.slumped = true;
+    const h = car.heading || 0, p = D.push, o = { driver: true, door: D.seat && D.seat.x < 0 ? -1 : 1, head: D.head };
+    if (p) o.push = { x: p.x * Math.cos(h) - p.z * Math.sin(h), z: p.x * Math.sin(h) + p.z * Math.cos(h) };       // in his own frame
+    const lies = CBZ.charSeatSlump(ch, rng() * 9 + 1, o);
+    if (lies && lies.wheel) CBZ.carHornLean(car, null);
+  }
+  /* SOMEBODY LIES ON THE HORN: it sounds until he is pulled off it, the car
+     burns, or its battery has had enough. While the car still rolls it wanders
+     off its line, the way his weight hangs on the wheel. */
+  const LEAN = [];
+  CBZ.carHornLean = function (car, who) {
+    if (!car || LEAN.some((q) => q.car === car)) return;
+    LEAN.push({ car, who, t: 10 + rng() * 8, turn: (rng() < 0.5 ? -1 : 1) * (0.05 + 0.08 * rng()) });
+  };
+  CBZ.onUpdate(38.4, function (dt) {
+    if (deadAt) holdDead();
+    if (!LEAN.length) return;
+    const c = CBZ.camera.position; let near = 80;
+    for (let i = LEAN.length - 1; i >= 0; i--) {
+      const q = LEAN[i], car = q.car, on = q.who ? occCorpseStays(car, q.who) : !!deadAt && deadAt.car === car;
+      if (!on || car.dead || (q.t -= dt) <= 0) { LEAN.splice(i, 1); continue; }
+      const v = Math.hypot(car.vx || 0, car.vz || 0);
+      if (v > 1.5 && !car._airborne) { const a = q.turn * Math.min(1, v / 6) * dt, s = Math.sin(a), k = Math.cos(a), x = car.vx; car.heading += a; car.vx = x * k + car.vz * s; car.vz = car.vz * k - x * s; }
+      near = Math.min(near, Math.hypot(car.pos.x - c.x, car.pos.z - c.z));
+    }
+    if (CBZ.hornHold) CBZ.hornHold(near < 80 ? near : null);
+  });
   /* THE SEATED NUMBERS FOR ANY BODY IN ANY SEAT — the fit, the floor the
      root sits on and the cushion — exactly as seatDriver solves them, so the
      door beats (boarding.js) land a body in the pose the seat then holds. */

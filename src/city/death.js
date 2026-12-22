@@ -761,6 +761,13 @@
       });
     }
     if (CBZ.playerChar) CBZ.playerChar.group.visible = true;
+    // WHO DIES AT THE WHEEL STAYS AT IT (vehicles.js), unless the car blows up
+    // under him or goes under water with him
+    let inSeat = false;
+    if (P.driving && CBZ.cityDieAtWheel && !isExplosionCause(reason) && !/drown/i.test(String(reason || ""))) {
+      const l = imp && imp.fromX != null ? Math.hypot(P.pos.x - imp.fromX, P.pos.z - imp.fromZ) : 0;
+      inSeat = CBZ.cityDieAtWheel(l > 0.8 ? { x: (P.pos.x - imp.fromX) / l, z: (P.pos.z - imp.fromZ) / l } : null, imp && imp.headshot);
+    }
     if (P.driving && CBZ.cityExitVehicle) { CBZ.cityExitVehicle(); }
     // THE GUN LEAVES YOUR HANDS (fpsmode.js): the first-person viewmodel
     // tumbles out of frame and a cosmetic world mesh of the weapon clatters
@@ -810,8 +817,8 @@
     // When it engages, P._death collapses to a landed sentinel so physics.js's
     // spin-fling never fights the points. Falls back to the legacy fling cleanly.
     let ragged = false;
-    const folds = !!CBZ.bodyFall && goesDown(reason, imp);
-    if (!folds && CBZ.cityRagdoll && CBZ.playerChar && CBZ.city && CBZ.city.playerActor) {
+    const folds = !inSeat && !!CBZ.bodyFall && goesDown(reason, imp);
+    if (!folds && !inSeat && CBZ.cityRagdoll && CBZ.playerChar && CBZ.city && CBZ.city.playerActor) {
       let mag = splatDeath ? 3.5 : Math.min(18, 5 + (imp && imp.dmg != null ? imp.dmg : 25) * 0.14);
       if (isExplosionCause(reason)) mag = 24;             // a blast LIFTS you
       _ragD.x = fx; _ragD.y = 0; _ragD.z = fz;
@@ -835,7 +842,7 @@
     P._death = folds ? {
       vx: 0, vy: 0, vz: 0, landed: false, dir: { x: fx, z: fz }, force: imp && imp.fromX != null ? 6 : 1, cause: ("" + (reason || "")).toLowerCase(),
       run: moving ? { x: P._velX || 0, z: P._velZ || 0 } : null, fall: CBZ.bodyFall.roundOf(CBZ.city && CBZ.city.playerActor, imp, reason),
-    } : ragged ? {
+    } : inSeat ? { vx: 0, vy: 0, vz: 0, landed: true, begun: true } : ragged ? {
       // verlet owns the body — physics.js just idles in its landed branch
       vx: 0, vz: 0, vy: 0, spin: 0, spin2: 0, t: 0, landed: true, seed: Math.random() * 6.28,
     } : splatDeath ? {
@@ -852,7 +859,7 @@
       t: 0, landed: false, seed: Math.random() * 6.28,
     };
     if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; P._phys._downEl = 0; }
-    if (!folds) clearPlayerFall();              // (down on the floor already, he dies lying there)
+    if (!folds && !inSeat) clearPlayerFall();              // (down on the floor already, he dies lying there)
     if (CBZ.shake) CBZ.shake(splatDeath ? 1.9 : Math.min(1.8, 0.85 + 0.35 * fK));
     if (CBZ.sfx) CBZ.sfx("ko");
     // a blast death plays at full speed: the body is thrown by the blow, fast.
