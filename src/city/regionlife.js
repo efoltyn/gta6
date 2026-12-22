@@ -93,6 +93,9 @@
     // on their pavements; these are the few full rigs with a job.
     kingsport: 5, cityborough: 4,
     karvel: 2,              // the planned capital: wide streets, few people on them
+    // THE FARM TOWNS (worldplan.js TOWNS) had nobody: five main streets with
+    // open shops and an empty pavement
+    brandtcrossing: 3, mercyford: 3, harlan: 3, keshjunction: 4, coylesiding: 4,
   };
 
   // ---- TIME-OF-DAY DENSITY (GTA popcycle pattern, PROCGEN.md roadmap #4/5) --
@@ -217,6 +220,12 @@
       if (r() < 0.5) return { job: "dock worker", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_BOATS) };
       return { job: "vendor", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_VERIDIA) };
     },
+    brandtcrossing: farmTownCast, mercyford: farmTownCast, harlan: farmTownCast, coylesiding: farmTownCast,
+    // two countries on one pavement
+    keshjunction: function (r) {
+      if (r() < 0.4) return { job: "lorry driver", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_WORK) };
+      return { job: r() < 0.5 ? "vendor" : "villager", archetype: "resident", kind: "civilian", outfit: pickCol(r, r() < 0.5 ? OUT_KESH : OUT_FARM) };
+    },
     keshtown: function (r) {
       if (r() < 0.15) return { job: "guard", archetype: "resident", kind: "civilian",
                                armed: r() < 0.4, weapon: "Pistol", aggr: 0.35, outfit: 0x6b5238 };
@@ -277,6 +286,11 @@
   // takes a THUNK (not the array itself) since it's built as a CAST entry
   // before OUT_KESH/OUT_MBEYA are declared below (function hoisting covers
   // the def; the thunk defers the array lookup to call time).
+  // a farm town's street: who is in for the day, not who works the nearest field
+  function farmTownCast(r) {
+    var k = r();
+    return { job: k < 0.4 ? "villager" : k < 0.7 ? "vendor" : "mechanic", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_FARM) };
+  }
   function villageCast(paletteFn) {
     return function (r) {
       var pal = paletteFn();
