@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+/* tools/night-danger-city.mjs — A WALK THROUGH THE REAL CITY AT ONE IN THE MORNING, in plain node.
+   (tools/lib/city-node.mjs: every script of the page, the real world, no pixels.
+   About three minutes to boot; ONE at a time on this Mac.)
+
+     nice -n 10 node --max-old-space-size=4096 tools/night-danger-city.mjs            Gang City
+     nice -n 10 node --max-old-space-size=4096 tools/night-danger-city.mjs frontier
+
+   The player walks the pavement round the darkest blocks with $1200 on him.
+   Prints every step of whatever happens to him, where, and what the bodies did. */
+import { bootCity } from "./lib/city-node.mjs";
+const frontier = process.argv.includes("frontier");
+let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "  ok    " : "  FAIL  ") + m); };
+const W = await bootCity({ search: "?mode=city&seed=90210" + (frontier ? "&frontier=1" : ""), hz: 20, device: "desktop" });
+const C = W.CBZ, g = C.game, P = C.player;
+C.CONFIG.CITY_HITMAN_CAMPAIGN = false;
+if (g.state !== "playing") C.startRun();
+for (let i = 0; i < 400 && g.state !== "playing"; i++) await W.settle(0.5);
+await W.settle(4);
+const NS = C.nightStreet, A = C.city.arena;
+console.log((frontier ? "FRONTIER" : "GANG CITY") + ", ready in " + Math.round(W.wall() / 1000) + " s");
+const errs = () => [...new Set(W.errors.map((e) => e.where + ": " + String((e.e && e.e.stack) || e.e)).filter((s) => /nightstreet|hunger\.js|propuse|ladder\.js|wetmirror/.test(s)).map((s) => s.split("\n").slice(0, 2).join(" ")))];
+const said = []; const say0 = C.citySay; C.citySay = function (p, l) { said.push((p && p.name) + ": " + l); return say0.apply(this, arguments); };
+C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1);
+// the darkest lived-in corner: near doors, far from lamps
+let at = null, best = -1;
+for (const l of (A.shopLots || []).slice(0, 200)) for (let k = 0; k < 8; k++) {
+  const x = l.cx + Math.sin(k * 0.785) * ((l.w || 24) / 2 + 6), z = l.cz + Math.cos(k * 0.785) * ((l.d || 24) / 2 + 6), q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false };
+  if (q.inside) continue; const v = 1 - C.lightAt(x, z, A.groundHeightAt(x, z)) - Math.hypot(x - P.pos.x, z - P.pos.z) / 3000; if (v > best) { best = v; at = { x, z }; }
+}
+console.log("  walking about " + Math.round(at.x) + ", " + Math.round(at.z) + ", lit " + C.lightAt(at.x, at.z).toFixed(2));
+const walk = async (secs, speed, each) => {
+  let a = 0, last = "";
+  for (let i = 0; i < secs * 20; i++) {
+    if (P._walkHold !== true && !(P._phys && P._phys.down > 0)) { a += 0.02 / 20 * 12; const x = P.pos.x + Math.sin(a) * speed / 20, z = P.pos.z + Math.cos(a) * speed / 20, q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false }; if (!q.inside) P.pos.set(x, A.groundHeightAt(x, z) + 0.05, z); else a += 0.4; }
+    P.speed = speed; P.dead = false; g.wanted = 0; g.invuln = 0;
+    W.frame(1 / 20); if (i % 5 === 0) await new Promise((r) => setImmediate(r));
+    const s = NS.state(), n = JSON.stringify([s.pack && s.pack.state, s.beggar && s.beggar.said]);
+    if (n !== last) { last = n; console.log("  " + (i / 20).toFixed(1).padStart(6) + " s  " + JSON.stringify(s.pack) + " beggar " + JSON.stringify(s.beggar) + " mark " + s.mark + " lit " + s.lit + " cop " + s.cop + " crowd " + s.crowd); }
+    if (each && each(s)) return true;
+  }
+  return false;
+};
+P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(3);
+NS.force();
+const met = await walk(240, 1.5, (s) => s.pack && s.pack.state === "scene");
+ok(met, "somebody asks him for it");
+if (met) {
+  const k = NS.pack(), y = P.pos.y; console.log("    " + k.men.map((p) => p.name + " (" + (p.job || p.archetype) + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
+  ok(k.men.every((p) => Math.abs(p.pos.y - y) < 1.2), "standing on the same ground as he is");
+  P._walkHold = true; await walk(26, 0, (s) => !s.pack);
+  console.log("    said: " + JSON.stringify(said.slice(-5)) + "  cash " + g.cash + "  hp " + Math.round(P.hp) + "/" + P.maxHp + "  " + JSON.stringify(NS.state().count));
+  ok(NS.state().count.beaten + NS.state().count.paid >= 0 && !P.dead, "he is alive after it"); P._walkHold = false;
+}
+NS.reset(); NS.force(); g.cash = 0; P.hp = P.maxHp;
+const b = await walk(120, 0.6, (s) => s.beggar && s.beggar.said);
+console.log("  " + (b ? "a homeless man came over: " + said[said.length - 1] : "no homeless man near enough to come over"));
+const corner = (C.cityPeds || []).filter((m) => m._nightCorner).length;
+console.log("  on corners " + corner + ", officers wanted on foot " + C.CITY.ambientCops + ", tired " + Math.round(g.tired));
+// a night on a bench there, five times
+let robbed = 0; for (let i = 0; i < 5; i++) { NS.reset(); g.cash = 800; g.tired = 80; C.dayPhase(((23 - 6) / 24)); NS.rough("bench"); await W.settle(2); if (g.cash < 800 || NS.pack()) robbed++; }
+ok(robbed >= 3, robbed + " of 5 nights on a bench there cost him something");
+const E = errs(); ok(!E.length, "nothing threw" + (E.length ? ":\n        " + E.slice(0, 6).join("\n        ") : ""));
+console.log(fails ? "FAIL " + fails : "ALL PASS"); process.exit(fails ? 1 : 0);
