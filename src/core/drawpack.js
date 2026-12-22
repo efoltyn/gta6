@@ -11,7 +11,7 @@
    street, a fish 440 m off under the sea).
 
    THE FIX. Every pool (InstancedMesh) and every big indexed mesh is divided
-   once, at its first draw, into CLUSTERS: its instances or triangles by
+   once, soon after its first draw, into CLUSTERS: its instances or triangles by
    ground cell and by thickness. Each frame the clusters are asked the only
    two questions that matter (is it in the lens; is it thick enough to be
    seen), and what the renderer is given for that one draw is a compact
@@ -28,6 +28,10 @@
    reads what it always read. An owner that rewrites its pool is followed by
    the version it bumps; one that rewrites it every frame (people, traffic)
    is gathered every frame, instance by instance.
+
+   A NEW STREET IS NOT DIVIDED IN ONE FRAME. Two milliseconds of each frame go
+   to it (tune.poolMs, tune.meshMs), a big mesh over several frames; what waits
+   is drawn whole, as it would be without this file.
 
    Another camera (the CCTV feed, the phone's own lens, the water's mirror)
    is given the whole thing, as before. Phones only, Gang City and Frontier
@@ -51,7 +55,10 @@
   if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = false;   // off until a struck building gives up the right pieces (feat/downtown-diet 09b993072)
 
   const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
-  const TUNE = { small: 3, thin: 1.2 };      // px: a whole mesh on its own shorter than `small`, or thinner than `thin`: not drawn (it is a draw of its own). CBZ.drawPack.tune, to try others in a running page
+  // CBZ.drawPack.tune, to try others in a running page. small, thin (px): a whole mesh on its own shorter, or thinner,
+  // than this is not drawn (it is a draw of its own). poolMs, meshMs: time a frame for dividing pools, and big meshes.
+  // A new street brings a hundred of them at once: what waits its turn is drawn whole, as it would be without all this
+  const TUNE = { small: 3, thin: 1.2, poolMs: 1, meshMs: 1 };
   const SLACK = 0.07;          // rad: a cluster is packed this far outside the lens, so a slow turn re-uses the buffer
   const SLACK_M = 1.5;         // ... and this many metres
   const HOLD = 0.026, HOLD_M = 0.5;      // ... and asked again only when the lens has turned or moved this much since
@@ -60,13 +67,12 @@
   const MESH_MIN = 1200;       // triangles: a smaller mesh is judged whole
   const FEW = 96;              // a pool no bigger is asked instance by instance: no clusters to make
   const HOT_AFTER = 3;         // so is one rewritten this many times in a row (people, traffic, a street being built)
-  const DIVIDE = 3;            // pools divided a frame; the others wait their turn, asked one by one
-  const MESH_MS = 4;           // ms a frame for dividing, pools and big meshes together; a mesh that waits is drawn whole
+  const ASK_EVERY = 128;       // boxes or triangles of a big mesh between two looks at the clock: one mesh may take several frames
 
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
     th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
-  const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0 };
+  const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0, waiting: 0, waited: 0 };
 
   function lens(cam) {
     const e = cam.matrixWorld.elements, p = cam.projectionMatrix.elements;
@@ -151,81 +157,116 @@
   const sameM = (a, e) => { for (let i = 0; i < 16; i++) if (a[i] !== e[i]) return false; return true; };
   const klass = (t) => { let k = 0; while (k < 6 && t >= THICK[k]) k++; return k; };
 
-  // clusters from cells: a Map key -> [members]; ball of each from its members' balls
   function Clusters(n) { this.n = n; this.b = new Float32Array(n * 5); this.at = new Uint32Array(n + 1); this.on = new Uint8Array(n); }
+  /* CELL NUMBERS TO CLUSTER NUMBERS, in flat arrays that are kept and used again:
+     a new street divides a hundred pools and meshes, and a Map of lists for each
+     was more garbage than work. A cell's number is 32 bits: 12 of x, 12 of z, 5 of
+     height, 3 of thickness (two cells that share one are one cluster, no harm). */
+  function Table() { this.n = 0; this.cap = 1024; this.t = new Int32Array(1024); this.k = new Int32Array(1024); }
+  Table.prototype.clear = function () { this.n = 0; this.t.fill(0); };
+  Table.prototype.of = function (key) {
+    const t = this.t, k = this.k, m = this.cap - 1; let h = Math.imul(key, 0x9E3779B1); h = (h ^ (h >>> 15)) & m;
+    for (let v; (v = t[h]) !== 0; h = (h + 1) & m) if (k[h] === key) return v - 1;
+    if (this.n * 2 >= this.cap) { this.grow(); return this.of(key); }
+    t[h] = ++this.n; k[h] = key; return this.n - 1;
+  };
+  Table.prototype.grow = function () {
+    const t = this.t, k = this.k; this.cap *= 2; this.t = new Int32Array(this.cap); this.k = new Int32Array(this.cap); const m = this.cap - 1;
+    for (let i = 0; i < t.length; i++) if (t[i]) { let h = Math.imul(k[i], 0x9E3779B1); h = (h ^ (h >>> 15)) & m; while (this.t[h]) h = (h + 1) & m; this.t[h] = t[i]; this.k[h] = k[i]; }
+  };
+  const cellKey = (ix, iy, iz, k) => ((ix & 4095) << 20) | ((iz & 4095) << 8) | ((iy < 0 ? 0 : iy > 31 ? 31 : iy) << 3) | k;
+  const more = (a, n) => { if (a.length >= n) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 
+  const PT = new Table(); let pI = new Float32Array(4096), pC = new Int32Array(1024), pS = new Float64Array(1280);
   function buildPool(im, rec) {
     GROW = im.userData.packGrow || 0;
     const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W);
     if (!a || !p) return false;
-    const cells = new Map(), key = new Array(n);
+    pI = more(pI, n * 4); pC = more(pC, n); PT.clear();
     let live = 0;
     for (let i = 0; i < n; i++) {
-      if (!inst(a, i, p, W, plain)) continue;
-      const k = (Math.floor(I.x / CELL) * 73856093 ^ Math.floor(I.z / CELL) * 19349663 ^ Math.floor(I.y / (CELL * 1.5)) * 83492791) * 8 + klass(I.t);
-      let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(i); key[i] = 1; live++;
+      if (!inst(a, i, p, W, plain)) { pC[i] = -1; continue; }
+      const had = PT.n, c = PT.of(cellKey(Math.floor(I.x / CELL), Math.floor(I.y / (CELL * 1.5)) + 2, Math.floor(I.z / CELL), klass(I.t))), o = i * 4, u = c * 5;
+      if (PT.n > had) { if (u + 5 > pS.length) pS = more(pS, u + 5); pS[u] = pS[u + 1] = pS[u + 2] = pS[u + 3] = pS[u + 4] = 0; }
+      pI[o] = I.x; pI[o + 1] = I.y; pI[o + 2] = I.z; pI[o + 3] = I.r; pC[i] = c; live++;
+      pS[u] += I.x; pS[u + 1] += I.y; pS[u + 2] += I.z; pS[u + 3]++; if (I.t > pS[u + 4]) pS[u + 4] = I.t;
     }
-    const C = new Clusters(cells.size), ord = n > 65535 ? new Uint32Array(live) : new Uint16Array(live);
-    let ci = 0, w = 0;
-    cells.forEach(function (list) {
-      let x = 0, y = 0, z = 0, t = 0; const m = list.length;
-      for (let j = 0; j < m; j++) { inst(a, list[j], p, W, plain); x += I.x; y += I.y; z += I.z; if (I.t > t) t = I.t; }
-      x /= m; y /= m; z /= m; let r = 0;
-      for (let j = 0; j < m; j++) { inst(a, list[j], p, W, plain); const q = Math.sqrt((I.x - x) * (I.x - x) + (I.y - y) * (I.y - y) + (I.z - z) * (I.z - z)) + I.r; if (q > r) r = q; ord[w++] = list[j]; }
-      C.b.set([x, y, z, r, t], ci * 5); C.at[ci + 1] = w; ci++;
-    });
+    const m = PT.n, C = new Clusters(m), b = C.b, at = C.at, ord = n > 65535 ? new Uint32Array(live) : new Uint16Array(live);
+    for (let c = 0; c < m; c++) { const u = c * 5, k = pS[u + 3]; b[u] = pS[u] / k; b[u + 1] = pS[u + 1] / k; b[u + 2] = pS[u + 2] / k; b[u + 3] = 0; b[u + 4] = pS[u + 4]; at[c + 1] = at[c] + k; pS[u + 3] = at[c]; }
+    for (let i = 0; i < n; i++) {
+      const c = pC[i]; if (c < 0) continue;
+      const u = c * 5, o = i * 4, dx = pI[o] - b[u], dy = pI[o + 1] - b[u + 1], dz = pI[o + 2] - b[u + 2], r = Math.sqrt(dx * dx + dy * dy + dz * dz) + pI[o + 3];
+      if (r > b[u + 3]) b[u + 3] = r; ord[pS[u + 3]++] = i;
+    }
     rec.C = C; rec.ord = ord; rec.n = n; rec.k = -1; rec.epoch = -1;
     rec.W = plain ? null : W.elements.slice();
     return true;
   }
 
   /* ---- a mesh's clusters --------------------------------------------------- */
-  // its triangles by cell; where the index runs in boxes of 24 corners (merged trim), by box, with the box's thickness
-  function buildMesh(o, rec) {
-    const g = o.geometry, P = g.attributes.position, X = g.index, R0 = g._cbzPkRaw, x = R0 ? R0.x : held(X), pa = R0 ? R0.p : held(P);
-    if (!x || !pa || P.isInterleavedBufferAttribute || P.itemSize < 3) return false;
-    const W = o.matrixWorld.elements, q = P.normalized ? (pa instanceof Int16Array ? 1 / 32767 : pa instanceof Uint16Array ? 1 / 65535 : pa instanceof Int8Array ? 1 / 127 : pa instanceof Uint8Array ? 1 / 255 : 1) : 1, st = P.itemSize;
-    const nI = X.count - X.count % 3;
+  /* Its triangles by cell; where the index runs in boxes of 24 corners (merged
+     trim), by box, with the box's thickness. In pieces: startMesh, then scanMesh
+     until it says it is done (it stops when its time is up), then endMesh.
+     One at a time: they share MT and the run lists. */
+  const MT = new Table(); let mS = new Float64Array(2048), rA = new Uint32Array(4096), rN = new Uint32Array(4096), rC = new Uint32Array(4096);
+  function startMesh(o, x, pa) {
+    const g = o.geometry, P = g.attributes.position, X = g.index;
+    if (!x || !pa || P.isInterleavedBufferAttribute || P.itemSize < 3) return null;
+    const W = o.matrixWorld.elements, q = P.normalized ? (pa instanceof Int16Array ? 1 / 32767 : pa instanceof Uint16Array ? 1 / 65535 : pa instanceof Int8Array ? 1 / 127 : pa instanceof Uint8Array ? 1 / 255 : 1) : 1;
     if (!g.boundingBox) g.computeBoundingBox();
     const bb = g.boundingBox, k = Math.max(Math.hypot(W[0], W[1], W[2]), Math.hypot(W[4], W[5], W[6]), Math.hypot(W[8], W[9], W[10]));
+    if (!bb || !(k > 0)) return null;
     const ext = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * k, cell = Math.max(CELL, ext / 28) / k;      // (never more than 28 cells a side: the sea is one mesh)
-    const cells = new Map();
-    const C0 = [0, 0, 0], C1 = [0, 0, 0];
-    const take = function (from, count) {
-      C0[0] = C0[1] = C0[2] = 1e30; C1[0] = C1[1] = C1[2] = -1e30;
-      for (let j = 0; j < count; j++) { const v = x[from + j] * st; for (let c = 0; c < 3; c++) { const u = pa[v + c] * q; if (u < C0[c]) C0[c] = u; if (u > C1[c]) C1[c] = u; } }
-      const w = C1[0] - C0[0], h = C1[1] - C0[1], d = C1[2] - C0[2];
-      const t = count > 3 ? Math.max(Math.min(w, h), Math.min(Math.max(w, h), d)) * k : 1e6;
-      const key = (Math.floor((C0[0] + C1[0]) / 2 / cell) * 73856093 ^ Math.floor((C0[2] + C1[2]) / 2 / cell) * 19349663 ^ Math.floor((C0[1] + C1[1]) / 2 / cell) * 83492791) * 8 + klass(t);
-      let c = cells.get(key); if (!c) cells.set(key, c = { l: [], n: 0, t: 0, x0: 1e30, y0: 1e30, z0: 1e30, x1: -1e30, y1: -1e30, z1: -1e30 });
-      c.l.push(from, count); c.n += count; if (t > c.t) c.t = t;
-      if (C0[0] < c.x0) c.x0 = C0[0]; if (C0[1] < c.y0) c.y0 = C0[1]; if (C0[2] < c.z0) c.z0 = C0[2]; if (C1[0] > c.x1) c.x1 = C1[0]; if (C1[1] > c.y1) c.y1 = C1[1]; if (C1[2] > c.z1) c.z1 = C1[2];
-    };
-    for (let i = 0; i < nI;) {
-      let box = i + 36 <= nI;
-      if (box) { let lo = 1e9, hi = -1; for (let j = i; j < i + 36; j++) { const v = x[j]; if (v < lo) lo = v; if (v > hi) hi = v; } box = hi - lo === 23; }
-      if (box) { take(i, 36); i += 36; } else { take(i, 3); i += 3; }
+    MT.clear(); mS = more(mS, 8);
+    // cluster 0: what has no size now. A piece of a building that is out just then (its corners all put on one
+    // point, or its indices, core/batch.js) comes back in its own place without a word: drawn wherever the mesh is
+    MT.of(-1); mS[0] = bb.min.x; mS[1] = bb.min.y; mS[2] = bb.min.z; mS[3] = bb.max.x; mS[4] = bb.max.y; mS[5] = bb.max.z; mS[6] = 1e6; mS[7] = 0;
+    return { o: o, g: g, x: x, pa: pa, X: X, P: P, pv: P.version, st: P.itemSize, q: q, k: k, inv: 1 / cell, x0: bb.min.x, y0: bb.min.y, z0: bb.min.z, i: 0, nI: X.count - X.count % 3, runs: 0, last: -1 };
+  }
+  function scanMesh(J, until) {
+    const x = J.x, pa = J.pa, st = J.st, q = J.q, k = J.k, inv = J.inv, x0 = J.x0, y0 = J.y0, z0 = J.z0, nI = J.nI;
+    let i = J.i, runs = J.runs, last = J.last, left = ASK_EVERY;
+    while (i < nI) {
+      if (--left < 0) { if (performance.now() >= until) break; left = ASK_EVERY; }
+      let n = 3, lo = x[i], a0 = 1e30, a1 = 1e30, a2 = 1e30, b0 = -1e30, b1 = -1e30, b2 = -1e30, t = 1e6;
+      if (i + 36 <= nI) { let hi = lo, j = i + 1; const e = i + 36; for (; j < e; j++) { const v = x[j]; if (v < lo) lo = v; else if (v > hi) hi = v; if (hi - lo > 23) break; } if (j === e && hi - lo === 23) n = 36; }
+      if (n === 36) for (let v = lo * st, e = v + 24 * st; v < e; v += st) { const X = pa[v], Y = pa[v + 1], Z = pa[v + 2]; if (X < a0) a0 = X; if (X > b0) b0 = X; if (Y < a1) a1 = Y; if (Y > b1) b1 = Y; if (Z < a2) a2 = Z; if (Z > b2) b2 = Z; }
+      else for (let j = i; j < i + 3; j++) { const v = x[j] * st, X = pa[v], Y = pa[v + 1], Z = pa[v + 2]; if (X < a0) a0 = X; if (X > b0) b0 = X; if (Y < a1) a1 = Y; if (Y > b1) b1 = Y; if (Z < a2) a2 = Z; if (Z > b2) b2 = Z; }
+      const w = (b0 - a0) * q, h = (b1 - a1) * q, d = (b2 - a2) * q; let c = 0;
+      if (w !== 0 || h !== 0 || d !== 0) {
+        a0 *= q; a1 *= q; a2 *= q; b0 *= q; b1 *= q; b2 *= q;
+        if (n === 36) t = Math.max(Math.min(w, h), Math.min(Math.max(w, h), d)) * k;
+        const had = MT.n; c = MT.of(cellKey(Math.floor(((a0 + b0) / 2 - x0) * inv), Math.floor(((a1 + b1) / 2 - y0) * inv), Math.floor(((a2 + b2) / 2 - z0) * inv), klass(t)));
+        const u = c * 8;
+        if (MT.n > had) { if (u + 8 > mS.length) mS = more(mS, u + 8); mS[u] = a0; mS[u + 1] = a1; mS[u + 2] = a2; mS[u + 3] = b0; mS[u + 4] = b1; mS[u + 5] = b2; mS[u + 6] = t; mS[u + 7] = 0; }
+        else { if (a0 < mS[u]) mS[u] = a0; if (a1 < mS[u + 1]) mS[u + 1] = a1; if (a2 < mS[u + 2]) mS[u + 2] = a2; if (b0 > mS[u + 3]) mS[u + 3] = b0; if (b1 > mS[u + 4]) mS[u + 4] = b1; if (b2 > mS[u + 5]) mS[u + 5] = b2; if (t > mS[u + 6]) mS[u + 6] = t; }
+      }
+      mS[c * 8 + 7] += n;
+      if (c === last) rN[runs - 1] += n;
+      else { if (runs >= rA.length) { rA = more(rA, runs + 1); rN = more(rN, runs + 1); rC = more(rC, runs + 1); } rA[runs] = i; rN[runs] = n; rC[runs] = c; runs++; last = c; }
+      i += n;
     }
-    if (cells.size < 2) return false;
+    J.i = i; J.runs = runs; J.last = last;
+    return i >= nI;
+  }
+  function endMesh(J, rec) {
+    const o = J.o, g = J.g, X = J.X, m = MT.n, R = J.runs; if (m - (mS[7] ? 0 : 1) < 2) return false;
     // THE INDEX KEEPS ITS OWN ORDER. city/collapse.js takes a struck tower's pieces out of a merged mesh by their
     // place in it (core/batch.js idxWrite). So a cluster is a list of runs in it: a box is one, and neighbours join
-    const C = new Clusters(cells.size), runs = [], from = new Uint32Array(cells.size + 1);
-    let ci = 0, w = 0;
-    cells.forEach(function (c) {
-      let last = -1;
-      for (let j = 0; j < c.l.length; j += 2) {
-        if (c.l[j] === last) runs[runs.length - 1] += c.l[j + 1]; else runs.push(c.l[j], c.l[j + 1]);
-        last = c.l[j] + c.l[j + 1]; w += c.l[j + 1];
-      }
-      _v.set((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2).applyMatrix4(o.matrixWorld);
-      C.b.set([_v.x, _v.y, _v.z, Math.hypot(c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0) / 2 * k + (o.userData.packGrow || 0), c.t], ci * 5); C.at[ci + 1] = w; from[ci + 1] = runs.length; ci++;
-    });
-    // (one that lets its arrays go: the index lives here now, not on the GPU, and shows itself only as before)
-    if (g._evictable && !X._cbzGO) keepIndex(X, P, x);
-    g._cbzPkRaw = null;
-    rec.C = C; rec.runs = Uint32Array.from(runs); rec.from = from; rec.T = x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.pv = P.version; rec.k = -1; rec.epoch = -1;
-    if (!X._cbzPkIndex) rec.src = x; else rec.src = null;
-    rec.W = W.slice();
+    const C = new Clusters(m), from = new Uint32Array(m + 1), at = new Uint32Array(m), runs = new Uint32Array(R * 2);
+    for (let i = 0; i < R; i++) from[rC[i] + 1] += 2;
+    for (let c = 0; c < m; c++) { from[c + 1] += from[c]; at[c] = from[c]; }
+    for (let i = 0; i < R; i++) { const c = rC[i], w = at[c]; runs[w] = rA[i]; runs[w + 1] = rN[i]; at[c] = w + 2; }
+    for (let c = 0; c < m; c++) {
+      const u = c * 8; _v.set((mS[u] + mS[u + 3]) / 2, (mS[u + 1] + mS[u + 4]) / 2, (mS[u + 2] + mS[u + 5]) / 2).applyMatrix4(o.matrixWorld);
+      C.b[c * 5] = _v.x; C.b[c * 5 + 1] = _v.y; C.b[c * 5 + 2] = _v.z; C.b[c * 5 + 3] = Math.hypot(mS[u + 3] - mS[u], mS[u + 4] - mS[u + 1], mS[u + 5] - mS[u + 2]) / 2 * J.k + (o.userData.packGrow || 0); C.b[c * 5 + 4] = mS[u + 6];
+      C.at[c + 1] = C.at[c] + mS[u + 7];
+    }
+    // (the index lives here now, not on the GPU, and shows itself only as before)
+    if (!X._cbzGO) keepIndex(X, J.P, J.x);
+    rec.C = C; rec.runs = runs; rec.from = from; rec.T = J.x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = J.P; rec.pv = J.pv; rec.k = -1; rec.epoch = -1;
+    rec.src = X._cbzPkIndex ? null : J.x;
+    rec.W = o.matrixWorld.elements.slice();
     return true;
   }
 
@@ -238,7 +279,7 @@
   let drawing = 0;
   const INDEX = {
     configurable: true, enumerable: true,
-    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO ? p._cbzArr : p.array) ? null : this._cbzPkArr; },
+    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO ? p._cbzArr : p._cbzLazyAttr || p.array) ? null : this._cbzPkArr; },
     set: function (v) { if (v) this._cbzPkArr = v; },
   };
   function keepIndex(X, P, arr) {
@@ -375,35 +416,46 @@
 
   /* ---- the renderer asks: false = draw it (as handed back), true = leave it out */
   const swapped = [];
-  let spent = 0, divided = 0;
+  let poolMs = 0;      // (this frame's, on pools)
   /* A MERGED MESH LETS GO OF ITS ARRAYS WHEN THE GPU HAS THEM (core/batch.js,
      a phone's memory), and that is the first time it is drawn by anybody: the
      load's own warm-up frame, a CCTV feed, or a frame that had no time left to
      divide it. Without them it can never be divided. (In the page that was
      450,000 triangles of downtown; a stand-in renderer that uploads nothing
      never showed it.) So they are held from here, before that upload, until
-     its turn comes: a few milliseconds of them a frame, drawn or not. */
-  const waiting = [];
-  function hold(o, g) {
-    if (g._cbzPkRaw || g._cbzPackNo || g._cbzPk) return;
-    const x = held(g.index), p = held(g.attributes.position); if (!x || !p) return;
-    if (!g.boundingBox) g.computeBoundingBox();
-    g._cbzPkRaw = { x: x, p: p }; waiting.push(o);
-  }
-  function build(o, g) {
-    const t0 = performance.now(), rec = { o: o, C: null, k: -1, fat: 0, want: 0, epoch: -1, lim: 0, flim: 0, need: 0 };
-    const ok = buildMesh(o, rec); g._cbzPkRaw = null;
-    if (ok) { g._cbzPk = rec; g.addEventListener("dispose", gone); S.built++; } else g._cbzPackNo = true;
-    const ms = performance.now() - t0; S.buildMs += ms; spent += ms;
-    return ok ? rec : null;
+     its turn comes: a little of them a frame, what the picture has asked for
+     first, drawn or not. */
+  const soon = [], waiting = [];
+  let job = null;
+  function hold(o, g, now) {
+    if (g._cbzPackNo || g._cbzPk) return;
+    let R = g._cbzPkRaw;
+    if (!R) {
+      const x = held(g.index), p = held(g.attributes.position); if (!x || !p) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      R = g._cbzPkRaw = { x: x, p: p, o: o, now: false }; if (!now) waiting.push(g);
+    }
+    if (now && !R.now) { R.now = true; soon.push(g); }
   }
   function takeTurns() {
-    for (let i = 0; waiting.length && spent < MESH_MS; i++) {
-      const o = waiting.shift(), g = o.geometry;
-      if (!g || !g._cbzPkRaw) continue;
-      if (!o.parent || g._cbzPk) { g._cbzPkRaw = null; continue; }      // (gone meanwhile)
-      build(o, g);
+    const t0 = performance.now(), until = t0 + TUNE.meshMs; let t = t0;
+    while ((job || soon.length || waiting.length) && t < until) {
+      if (!job) {
+        const g = soon.length ? soon.shift() : waiting.shift(), R = g._cbzPkRaw; if (!R) continue;      // (had its turn already)
+        if (!R.o.parent || R.o.geometry !== g || !g.index) { g._cbzPkRaw = null; continue; }            // (gone meanwhile)
+        job = startMesh(R.o, R.x, R.p); if (!job) { g._cbzPkRaw = null; g._cbzPackNo = true; continue; }
+      }
+      const J = job, g = J.g;
+      if (scanMesh(J, until)) {
+        job = null; g._cbzPkRaw = null;
+        if (g.index === J.X && g.attributes.position === J.P && J.o.geometry === g) {      // (else it was made again under us: it asks again)
+          const rec = { o: J.o, C: null, k: -1, fat: 0, want: 0, epoch: -1, lim: 0, flim: 0, need: 0 };
+          if (endMesh(J, rec)) { g._cbzPk = rec; g.addEventListener("dispose", gone); S.built++; } else g._cbzPackNo = true;
+        }
+      }
+      t = performance.now();
     }
+    S.buildMs += t - t0; S.waiting = soon.length + waiting.length + (job ? 1 : 0);
   }
   const phone = () => { const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK; return !!v && v !== "0" && (CBZ.deviceClass === "phone" || v === "all"); };
   function pack(o, cam) {
@@ -429,9 +481,8 @@
     if (rec && (rec.attr !== X || rec.ver !== X.version || rec.pos !== g.attributes.position || rec.o !== o)) { if (rec.o !== o) { g._cbzPackNo = true; drop(rec); g._cbzPk = null; return tiny(o, g); } drop(rec); rec = g._cbzPk = null; }      // (shared by two meshes: each needs its own order)
     if (!rec) {
       if (!fit(o)) { g._cbzPackNo = true; return tiny(o, g); }
-      if (!g._cbzPkRaw && (!held(X) || !held(g.attributes.position))) return tiny(o, g);
-      if (spent >= MESH_MS) { hold(o, g); return tiny(o, g); }
-      rec = build(o, g); if (!rec) return tiny(o, g);
+      if (tiny(o, g)) return true;
+      hold(o, g, true); S.waited++; return false;      // (whole, until its turn)
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
     S.meshes++; S.whole += n / 3; V.limit = 1e9; V.flim = foggy(o.material) ? V.fog : 1e9;
     if (!choose(rec, o.castShadow)) { S.skipped++; return true; }
@@ -469,7 +520,7 @@
     if (rec === null) return false;
     if (rec === undefined) {
       if (!fit(im)) { im._cbzPk = null; return false; }
-      im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, n: -1, W: undefined, xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(im.geometry) };
+      im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, sv: -1, sn: -1, sW: [], n: -1, W: undefined, xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(im.geometry) };
       im.addEventListener("dispose", gone);
       for (const k in im.geometry.attributes) if (im.geometry.attributes[k].isInstancedBufferAttribute) { (rec.x || (rec.x = [])).push(k); im.geometry._cbzPoolOf = im; }
     }
@@ -481,10 +532,10 @@
     V.limit = Math.min(im.userData.packFar ? V.far : 1e9, im.userData.drawDist || 1e9); V.flim = foggy(im.material) ? V.fog : 1e9;
     const moved = rec.W ? !sameM(rec.W, im.matrixWorld.elements) : rec.W === undefined || !isPlain(im.matrixWorld);
     const fresh = moved || ver !== rec.ver || rec.n !== im.count;
-    if (fresh) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; }
+    // (written again since the last look, not only still waiting to be divided)
+    if (fresh && (ver !== rec.sv || im.count !== rec.sn || !sameM(rec.sW, im.matrixWorld.elements))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = im.count; rec.sW = im.matrixWorld.elements.slice(); }
     else if (rec.runs && V.frame - rec.last > 90) rec.runs = 0;
-    const few = im.count <= FEW;
-    if (few || rec.runs >= HOT_AFTER || ((fresh || !rec.C) && (divided >= DIVIDE || spent >= MESH_MS))) {
+    if (im.count <= FEW || rec.runs >= HOT_AFTER) {
       S.hot++;
       let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
@@ -496,9 +547,10 @@
       if (!rec.k) { S.skipped++; return true; }
     } else {
       if (fresh || !rec.C) {
-        const t0 = performance.now(); divided++;
+        if (poolMs >= TUNE.poolMs) { S.waited++; S.sent += im.count * rec.tri; return false; }      // (whole, until its turn)
+        const t0 = performance.now();
         if (!buildPool(im, rec)) { im._cbzPk = null; return false; }
-        const ms = performance.now() - t0; rec.ver = ver; S.built++; S.buildMs += ms; spent += ms;
+        const ms = performance.now() - t0; rec.ver = ver; S.built++; S.buildMs += ms; poolMs += ms;
         const tr = CBZ.drawPack.trace; if (tr) { const k = (im.name || (im.material && im.material.name) || "pool") + " of " + im.count; tr[k] = (tr[k] || 0) + 1; }      // (tools: who makes it divide again)
       }
       S.pools++;
@@ -535,7 +587,7 @@
   function begin(cam) {
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
-    V.on = true; V.cam = cam; V.frame++; spent = divided = 0; lens(cam); takeTurns();
+    V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns();
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }

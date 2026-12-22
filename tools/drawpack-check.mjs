@@ -72,8 +72,10 @@ function drawnOf(d, im, n) {      // which of the owner's instances were drawn: 
 }
 const look = (x, y, z, yaw, pitch) => { cam.position.set(x, y, z); cam.rotation.set(pitch, yaw, 0, "YXZ"); cam.updateMatrixWorld(true); };
 const shoot = () => { draws.length = 0; R.render(scene, cam); };
+// (dividing has a little time a frame, and this machine may be busy: until nothing waits)
+const settle = () => { for (let i = 0; i < 2000; i++) { shoot(); const st = CBZ.drawPack.stats(); if (i && !st.waiting && !st.waited) break; } };
 
-look(0, 2, 0, 0, 0); shoot(); shoot();
+look(0, 2, 0, 0, 0); settle();
 let miss = 0, odd = 0, hue = 0, sent = 0, inside = 0, mMiss = 0, mOdd = 0, mSent = 0, mIn = 0, wrong = 0; const im0 = pool.instanceMatrix, ic0 = pool.instanceColor;
 let yaw = 0, px = 0, pz = 0;
 for (let f = 0; f < 120; f++) {
@@ -122,14 +124,39 @@ const has = (i) => { const d = poolDraw(); return !!d && drawnOf(d, pool, pool.c
 /* ---- late: a mesh that lets go of its arrays when the GPU has them, first drawn by somebody else ---- */
 { const g3 = mg.clone(); g3.setIndex(new T.BufferAttribute(mi0.slice(), 1)); g3._evictable = true; const drop3 = function () { this.array = null; }; g3.index.onUpload(drop3); g3.attributes.position.onUpload(drop3); g3.computeBoundingSphere(); const m3 = new T.Mesh(g3, merged.material); m3.position.copy(merged.position); merged.visible = false; scene.add(m3); scene.updateMatrixWorld(true);
   const feed = new T.PerspectiveCamera(60, 1, 0.2, 3000); feed.position.set(30, 5, 60); feed.updateMatrixWorld(true); R.render(scene, feed); const lost = g3.index.array === null && g3.attributes.position.array === null;
-  look(30, 2, 60, 0, 0); shoot(); shoot(); const f3 = frustum(), got = new Map(), m = meshDraw(); if (m) for (let i = m.off / 2; i < m.off / 2 + m.n; i += 3) { const b = (m.el[i] / 24) | 0; got.set(b, (got.get(b) || 0) + 1); } let miss3 = 0; for (let i = 0; i < B; i++) if (must(boxes[i], f3) && got.get(i) !== 12) miss3++;
+  look(30, 2, 60, 0, 0); settle(); const f3 = frustum(), got = new Map(), m = meshDraw(); if (m) for (let i = m.off / 2; i < m.off / 2 + m.n; i += 3) { const b = (m.el[i] / 24) | 0; got.set(b, (got.get(b) || 0) + 1); } let miss3 = 0; for (let i = 0; i < B; i++) if (must(boxes[i], f3) && got.get(i) !== 12) miss3++;
   ok(lost && m && m.n < B * 36 && !miss3, "late: one whose arrays are gone after its first draw is divided all the same", (m && m.n / 36) + " of " + B + " boxes, " + miss3 + " missing");
   // a piece taken out of it by its place in the index (core/batch.js idxWrite, a building coming down), and put back
   const seen3 = () => { const m = meshDraw(), n = new Map(); if (m) for (let i = m.off / 2; i < m.off / 2 + m.n; i += 3) if (m.el[i] !== m.el[i + 1]) { const b = (m.el[i] / 24) | 0; n.set(b, (n.get(b) || 0) + 1); } return n; };
   const ix3 = g3.index, i9 = [...got.keys()][5], was9 = ix3._cbzPkArr.slice(i9 * 36, i9 * 36 + 36); ok(ix3.array === null, "late: from outside it looks as it did: no corners, no index"); ix3._cbzPkArr.fill(i9 * 24, i9 * 36, i9 * 36 + 36); ix3.needsUpdate = true; shoot(); const n9 = seen3(); let lost9 = 0; for (const b of got.keys()) if (b !== i9 && n9.get(b) !== 12) lost9++;
   ok(!n9.has(i9) && !lost9, "late: a piece taken out by its place in the index is gone, that one and no other", lost9 + " others touched"); ix3._cbzPkArr.set(was9, i9 * 36); ix3.needsUpdate = true; shoot(); ok(seen3().get(i9) === 12, "late: and put back");
   draws.length = 0; R.render(scene, feed); ok(meshDraw().n === B * 36, "late: and another camera still gets it whole", meshDraw().n / 36 + ""); scene.remove(m3); merged.visible = true; }
+/* ---- a new street: many at once, a little time a frame ---- */
+{ const T0 = CBZ.drawPack.tune, was = [T0.poolMs, T0.meshMs], G = [], P = []; T0.poolMs = T0.meshMs = 0; const g5 = new T.BoxGeometry(1, 1, 1);
+  for (let i = 0; i < 6; i++) { const g = mg.clone(); g.setIndex(new T.BufferAttribute(mi0.slice(), 1)); const m = new T.Mesh(g, merged.material); m.position.set(i * 9, 0, -30 - i * 25); scene.add(m); G.push(m); const gi = g5.clone(); gi.setAttribute("aTile", new T.InstancedBufferAttribute(new Float32Array(1000), 2)); const im = new T.InstancedMesh(gi, merged.material, 500); im.at = []; for (let j = 0; j < 500; j++) im.at.push(lay(im, j)); scene.add(im); P.push(im); }
+  merged.visible = pool.visible = false; scene.updateMatrixWorld(true); look(20, 2, 40, 0.1, -0.05);
+  const whole = () => draws.reduce((a, d) => a + (d.k ? d.k * 36 : d.n), 0), all = 6 * B * 36 + 6 * 500 * 36;
+  for (let f = 0; f < 5; f++) shoot(); ok(whole() === all && CBZ.drawPack.stats().waited === 12, "new street: with no time to divide them, all of them are drawn whole", whole() / 36 + " of " + all / 36);
+  T0.poolMs = T0.meshMs = 0.05; let frames = 0, lost5 = 0; const fr = frustum(), bx = boxes.map((b) => ({ x: b.x - 45, y: b.y, z: b.z, r: b.r, t: b.t }));      // (boxes stand where merged stands: at x 45 now)
+  for (; frames < 4000; frames++) { shoot();
+    for (const im of P) { const need = im.at.filter((b) => must(b, fr)).length, got = draws.filter((d) => d.k > 0).reduce((a, d) => a + d.k, 0); if (got < need) lost5++; }
+    const st = CBZ.drawPack.stats(); if (!st.waited && !st.waiting) break; }
+  const got = draws.filter((d) => !d.k); let n5 = 0, m5 = 0; got.forEach((d) => { n5 += d.n / 36; });
+  for (const m of G) for (const b of bx) if (must({ x: b.x + m.position.x, y: b.y, z: b.z + m.position.z - merged.position.z, r: b.r, t: b.t }, fr)) m5++;
+  ok(frames > 2 && frames < 4000 && !lost5 && n5 >= m5 && n5 < m5 * 1.6 && whole() < all, "new street: a twentieth of a millisecond a frame gets through them, and nothing in the lens is missing meanwhile", frames + " frames, " + Math.round(whole() / 36) + " of " + all / 36 + " left, " + n5 + " boxes sent for " + m5 + " in the lens");
+  ok(P.every((im) => im._cbzPk.C), "new street: a pool that waited is not taken for one that is rewritten"); [T0.poolMs, T0.meshMs] = was; for (const o of G.concat(P)) { scene.remove(o); o.geometry.dispose(); } merged.visible = pool.visible = true; }
+/* ---- a piece that is out while the mesh is divided (a building entered, a wall carved: core/batch.js), and comes back ---- */
+{ const g6 = mg.clone(), ix = new T.BufferAttribute(mi0.slice(), 1), P = g6.attributes.position; g6.setIndex(ix); g6._evictable = true; const at = (b) => ({ x: b.x - merged.position.x + 30, y: b.y, z: b.z, r: b.r, t: b.t });
+  look(30, 2, 60, 0, 0); const fr = frustum(), vis = boxes.map((b, i) => i).filter((i) => must(at(boxes[i]), fr) && boxes[i].r < 3), A = vis[3], C = vis[9], keep = P.array.slice(A * 72, A * 72 + 72);
+  P.array.fill(0, A * 72, A * 72 + 72); ix.array.fill(C * 24, C * 36, C * 36 + 36);
+  const m6 = new T.Mesh(g6, merged.material); m6.position.set(30, 0, merged.position.z); scene.add(m6); merged.visible = false; scene.updateMatrixWorld(true); settle();
+  const got = () => { const n = new Map(), m = meshDraw(); if (m) for (let i = m.off / 2; i < m.off / 2 + m.n; i += 3) if (m.el[i] !== m.el[i + 1]) { const b = (m.el[i] / 24) | 0; n.set(b, (n.get(b) || 0) + 1); } return n; };
+  const divided = !!g6._cbzPk && got().size < B; P.array.set(keep, A * 72); P.needsUpdate = true; ix.array.set(mi0.subarray(C * 36, C * 36 + 36), C * 36); ix.needsUpdate = true; shoot(); shoot(); const n = got();
+  ok(divided && n.get(A) === 12 && n.get(C) === 12, "back: a piece that was out when its mesh was divided is drawn when it comes back", [divided, n.get(A), n.get(C)].join()); scene.remove(m6); merged.visible = true; }
+/* ---- one that lets go of its corners without being marked as a merged tile: index and corners are gone together ---- */
+{ const g7 = mg.clone(), drop = function () { this.array = null; }; g7.setIndex(new T.BufferAttribute(mi0.slice(), 1)); g7.index.onUpload(drop); g7.attributes.position.onUpload(drop); g7.computeBoundingBox(); g7.computeBoundingSphere(); const m7 = new T.Mesh(g7, merged.material); scene.add(m7); merged.visible = false; scene.updateMatrixWorld(true);
+  look(0, 2, 60, 0, 0); settle(); ok(g7._cbzPk && g7.attributes.position.array === null && g7.index.array === null, "late: whoever asks for its triangles is told the same by the index as by the corners", [!!g7._cbzPk, g7.attributes.position.array === null, g7.index.array === null].join()); scene.remove(m7); merged.visible = true; }
 /* ---- gone ---- */
-{ shoot(); const n = poolDraw().k, m = meshDraw().n; mg.dispose(); pool.dispose(); shoot(); ok(poolDraw() && poolDraw().k === n && meshDraw().n === m, "gone: given back to the GPU and drawn again", poolDraw() && poolDraw().k + " of " + n); }
+{ settle(); const n = poolDraw().k, m = meshDraw().n; mg.dispose(); pool.dispose(); settle(); ok(poolDraw() && poolDraw().k === n && meshDraw().n === m, "gone: given back to the GPU and drawn again", poolDraw() && poolDraw().k + " of " + n); }
 { CBZ.CONFIG.DRAW_PACK = false; shoot(); ok(poolDraw().k === N && meshDraw().n === B * 36, "gone: switched off, everything is as it was"); CBZ.CONFIG.DRAW_PACK = true; CBZ.deviceClass = "desktop"; shoot(); ok(poolDraw().k === N, "gone: a desktop is not asked"); CBZ.deviceClass = "phone"; }
 console.log("  " + passes + " passed, " + fails + " failed"); process.exit(fails ? 1 : 0);
