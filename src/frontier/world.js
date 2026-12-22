@@ -173,7 +173,10 @@
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     // (a valley town's walls stand up behind its last houses: towns.js)
-    return hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
+    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
+    // (over the tree line it is no hill any more: aretes, and gullies between them that run together at the summits. Under 230 m
+    //  nothing moves: no road, piste, lot or wood)
+    return h>230&&C.mtnRidgeMF?h+smooth((h-230)/190)*(-50+150*C.mtnRidgeMF(x,z,{cell:290,oct:3,warp:120,sharp:1.05,gain:.46,salt:131})):h;
   }
   /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
      (systems/fullmap.js reads A.mapTerrain.colorAt).

@@ -94,7 +94,7 @@
   // (nobody talks to her through the window)
   F.inNells=(x,z)=>{const l=shop(),d=l&&F.doorIn(l.building);return !d||(x-d.x)*d.nx+(z-d.z)*d.nz>-.4;};
   const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
-  const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
+  const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.LatheGeometry([[.050,.146],[.066,.140],[.069,.10],[.066,0],[.058,-.10],[.055,-.138],[.040,-.146]].reverse().map(q=>new THREE.Vector2(q[0],q[1])),18),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;p.char.badArm=1;}};
   function meet(){
     if(N.ped&&F.body.of("nell")===N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+15.2,S.z-1.0,F.same("nell",Object.assign({src:"first:nell",face:-Math.PI/2,archetype:"resident",kind:"civilian"},looks)));if(!p)return false;N.ped=p;dress(p,"stop");p.controlled=true;p.state="idle";p.speed=0;
     if(!N.car||N.car._scrapped)N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;if(N.car)N.car._persist=true;if(box){box.position.set(S.x+13.4,.02,S.z-2.2);box.visible=true;}N.phase="wait";N.t=0;N.said=0;return true;

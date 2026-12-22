@@ -236,11 +236,30 @@
      a phone. So a row of `list` with a `ped` puts its verbs on him, once, before the street's own; the rest
      stay things. The verbs still get the row: it is asked for again where he stands. On a phone they are the
      first in the bar by the thumb (`offer`: city/interactions.js).                                          */
+  /* WHAT A THING OFFERS STANDS BY THE THUMB TOO. A person's offers were buttons there, a thing's were not: the crate of post
+     lay at his feet on the phone and nothing said that he could take it, unless he thought of touching the crate itself. The
+     nearest thing before him, its two weightiest verbs, while no gun is out and nobody is fighting (city/interactions.js asks). */
+  const OFFERED=[],thumb={n:0,v:null};
+  const things=()=>{
+    const P=C.player,p=P&&P.pos;if(!p||P.driving||(P._fighting||0)>0||P._blocking)return null;
+    let best=null,bd=2.7,pd=9;const yaw=C.cam?C.cam.yaw:0,fx=-Math.sin(yaw),fz=-Math.cos(yaw);
+    for(const s of OFFERED){
+      const l=s.list({pos:p,driving:false},p.x,p.z);if(!l)continue;
+      for(const r of l){
+        if(!r||r.x==null)continue;const dx=r.x-p.x,dz=r.z-p.z,d=Math.hypot(dx,dz);if(r.ped){if((s.verbs||[]).some(o=>!o.canShow||o.canShow(r)))pd=Math.min(pd,d);continue;}if(d>=bd||d>(s.reach?s.reach(r):3)||d>.6&&(dx*fx+dz*fz)/d<0)continue;
+        const v=(s.verbs||[]).filter(o=>!o.canShow||o.canShow(r)).sort((a,b)=>(b.prio||0)-(a.prio||0)).slice(0,2);if(!v.length)continue;
+        if(C.wallBetween&&C.wallBetween(p.x,p.z,r.x,r.z,(p.y||0)+1.25,{slotOver:(p.y||0)+.7}))continue;bd=d;best={s,r,v};
+      }
+    }
+    return best&&bd<pd&&{name:best.s.name?best.s.name(best.r)||"":"",set:best.v.map(o=>({id:o.id,label:typeof o.label==="function"?o.label(best.r):o.label,fn:()=>{thumb.n=0;if(!o.canShow||o.canShow(best.r))o.onSelect(best.r);}}))};
+  };
+  F.thingsNear=things;
   F.fixtures=spec=>{
+    if(!OFFERED.length)(C.dockWords=C.dockWords||[]).push(()=>{if(thumb.n--<=0){thumb.n=6;thumb.v=things();}return thumb.v;});
     const I=C.interactions,row=p=>{const l=p&&p.pos&&spec.list({ped:p},p.pos.x,p.pos.z);return l&&l.find(r=>r.ped===p)||null;};
     const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,say:true,forceYes:true,campaignSafe:true,
       label:q=>{const r=row(q);return r?typeof v.label==="function"?v.label(r):v.label:"";},canShow:q=>{const r=row(q);return !!r&&(!v.canShow||!!v.canShow(r));},onSelect:q=>{const r=row(q);if(r)v.onSelect(r);}}));};
-    return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
+    OFFERED.push(spec);return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
   };
   // the colours all of it is made of
   F.streetPaints=L=>({bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),snow:L.paint(0xdfe4e8),timber:L.paint(0x463a2e),plank:L.paint(0x6b5f4d),plankB:L.paint(0x564b3c),rust:L.paint(0x6e4028),rustB:L.paint(0x4c2e21),ember:L.glow(0xff6a1c,1),tyre:L.paint(0x17171a),steel:L.paint(0x4f5357),

@@ -551,33 +551,38 @@
   function shortEuler(r) {
     if (Math.abs(r.x) > Math.PI / 2 && Math.abs(r.z) > Math.PI / 2) r.set(r.x - Math.sign(r.x) * Math.PI, Math.sign(r.y || 1) * Math.PI - r.y, r.z - Math.sign(r.z) * Math.PI);
   }
-  function handsSolve(ch, name) {
-    const m = M(ch), H = HANDS[name], CA = CBZ.charArmTo, B = ch.body, P = ch.parts, J = ch.low;
+  // his measures, and how far out he is there in what he wears: from the side, the front, the back
+  function measured(ch) {
+    const m = M(ch), CA = CBZ.charArmTo, P = ch.parts, J = ch.low;
     if (!m || !CA || !P || !P.la || !P.ra || !J || !J.la || !J.ra) return null;
-    // (how far out he is there, in what he wears: from the side, the front, the back)
     const edge = (fn) => { let d = 0.5; while (d > 0.05 && !(CA.bodyPen(ch, fn(d), 0.005) > 0)) d -= 0.01; return d; };
     m.side = (s, y, z) => edge((d) => _sn.set(s * d, y, z));
     m.front = (y) => edge((d) => _sn.set(0.06, y, d));
     m.rear = (y) => edge((d) => _sn.set(0.06, y, -d));
-    const A = { name, body: B, la: null, ra: null, hands: [] }, used = ch._ikUsed;
-    B.updateWorldMatrix(true, false); B.getWorldQuaternion(_sq);
-    for (const k of ["la", "ra"]) {
-      const s = k === "la" ? 1 : -1, l = s > 0 ? "l" : "r", R = H[l] || ((ch.standSide || 1) === s ? H.one : null); if (!R) continue;
-      const arm = P[k], low = J[k], cap = arm.userData.cap, r = arm.rotation, e = low.rotation, was = [r.x, r.y, r.z, e.x, e.y, e.z, arm.position.z];
-      B.localToWorld(_st.fromArray(R.at(m, s)));
-      if (CA.wrist(ch, _st, l, _sf.fromArray(R.fore(s)).normalize().applyQuaternion(_sq), 1) != null) {
-        const q = arm.quaternion.clone(); shortEuler(r); A[k] = [r.x, r.y, r.z, e.x, q];
-        if (R.hand && cap) {
-          // (the hand's own frame: +Y its back, -Z its fingers)
-          const [n, f] = R.hand(s); _sf.fromArray(f).normalize(); _sn.fromArray(n).addScaledVector(_sf, -_sf.dot(_sn)).normalize(); _sf.negate(); _sx.crossVectors(_sn, _sf);
-          arm.updateMatrix(); low.updateMatrix();
-          const q = new THREE.Quaternion().setFromRotationMatrix(_sm.makeBasis(_sx, _sn, _sf)), up = arm.quaternion.clone().multiply(low.quaternion).invert();
-          A.hands.push({ cap, q: up.multiply(q), q0: cap.quaternion.clone(), pose: cap.userData.handPose });
-        }
+    return m;
+  }
+  // one arm (s: +1 left, -1 right) put where R says -> [x, y, z, elbow, quaternion, the hand on it or null]; the rig is left as it was
+  function armSolve(ch, m, s, R) {
+    const k = s > 0 ? "la" : "ra", B = ch.body, arm = ch.parts[k], low = ch.low[k], cap = arm.userData.cap, r = arm.rotation, e = low.rotation, was = [r.x, r.y, r.z, e.x, e.y, e.z, arm.position.z], used = ch._ikUsed; let out = null;
+    B.updateWorldMatrix(true, false); B.getWorldQuaternion(_sq); B.localToWorld(_st.fromArray(R.at(m, s)));
+    if (CBZ.charArmTo.wrist(ch, _st, s > 0 ? "l" : "r", _sf.fromArray(R.fore(s)).normalize().applyQuaternion(_sq), 1) != null) {
+      const q = arm.quaternion.clone(); shortEuler(r); out = [r.x, r.y, r.z, e.x, q, null];
+      if (R.hand && cap) {
+        // (the hand's own frame: +Y its back, -Z its fingers)
+        const [n, f] = R.hand(s); _sf.fromArray(f).normalize(); _sn.fromArray(n).addScaledVector(_sf, -_sf.dot(_sn)).normalize(); _sf.negate(); _sx.crossVectors(_sn, _sf);
+        out[5] = q.clone().multiply(low.quaternion).invert().multiply(new THREE.Quaternion().setFromRotationMatrix(_sm.makeBasis(_sx, _sn, _sf)));
       }
-      r.set(was[0], was[1], was[2]); e.set(was[3], was[4], was[5]); arm.position.z = was[6];
     }
-    ch._ikUsed = used;
+    r.set(was[0], was[1], was[2]); e.set(was[3], was[4], was[5]); arm.position.z = was[6]; ch._ikUsed = used;
+    return out;
+  }
+  function handsSolve(ch, name) {
+    const m = measured(ch), H = HANDS[name]; if (!m) return null;
+    const A = { name, body: ch.body, la: null, ra: null, hands: [] };
+    for (const k of ["la", "ra"]) {
+      const s = k === "la" ? 1 : -1, R = H[s > 0 ? "l" : "r"] || ((ch.standSide || 1) === s ? H.one : null), cap = ch.parts[k].userData.cap, q = R && armSolve(ch, m, s, R); if (!q) continue;
+      A[k] = q; if (q[5]) A.hands.push({ cap, q: q[5], q0: cap.quaternion.clone(), pose: cap.userData.handPose });
+    }
     return (ch._stA = A);
   }
   // (whatever takes his body off this pose all at once — a blow, a fall, a seat — finds hands, not hooks)
@@ -652,6 +657,88 @@
     const W = side ? STANDS[ch.standWay] : null;
     ch._stT = W ? 1 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
   }
+  /* ---- ONE HAND GOES WITH THE WORDS ---------------------------------------------
+     Whoever speaks near you uses a hand (systems/speech.js says what kind of thing it
+     is, sentence by sentence): the open palm of an offer, the flat hand that goes from
+     side to side with a no, the finger of a threat, a hand to the face when somebody is
+     dead. It is laid over whatever the arm was doing after everything else has written
+     it, and taken off again before the next step reads it (as character.js holdLeg is),
+     so nobody's pose is lost by it: the other hand stays in the pocket.
+       a, b   where the wrist is at rest in the gesture, and on the beat (as HANDS)
+       beat   0 .. 1 of the way from a to b, u seconds into the sentence
+       hand   the fingers (systems/fphands.js), lo: how small a quiet man makes it
+       len    seconds it is held before the arm goes down again, whatever he still says
+              (nobody holds a palm out for the length of a sentence) */
+  const pulse = (u, at, len) => { const q = (u - at) / len; return q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0; };
+  const K = (x, y, z, fore, hand) => ({ at: (m, s) => [s * x, m.hip + y, m.front(m.hip + Math.min(y, 0.5)) + z], fore: (s) => [s * fore[0], fore[1], fore[2]], hand: (s) => [[s * hand[0], hand[1], hand[2]], [s * hand[3], hand[4], hand[5]]] });
+  const PALM = [0.15, -1, 0.10, -0.10, 0.12, 1], ASKS = [0.10, -1, 0.05, 0.35, 0.12, 1], FLAT = [0.05, 0.10, -1, 0.05, 1, 0.12], EDGE = [0.90, 0.10, 0.05, -0.12, 0.05, 1];
+  const FACE = (y) => ({ at: (m, s) => [s * 0.085, m.sh + y, m.front(m.hip + 0.5) + 0.075], fore: (s) => [s * 0.50, -0.86, 0.02], hand: (s) => [[s * 0.35, 0.05, 1], [-s * 0.20, 1, 0.02]] });
+  const SAYING = {
+    offer:    { hand: "open", len: 2.2, a: K(0.25, 0.34, 0.17, [0.42, -0.12, -0.9], PALM), b: K(0.21, 0.40, 0.31, [0.35, -0.25, -0.9], PALM), beat: (u) => Math.min(1, u * 2.2) * (0.72 + 0.28 * Math.sin(u * 5.2)) },
+    ask:      { hand: "open", len: 1.9, a: K(0.31, 0.27, 0.12, [0.25, 0.10, -0.95], ASKS), b: K(0.37, 0.37, 0.20, [0.15, -0.10, -0.95], ASKS), beat: (u) => pulse(u, 0, 0.9) * 0.6 + Math.min(1, u * 1.8) * 0.5 },
+    you:      { hand: "open", len: 1.6, a: K(0.20, 0.40, 0.22, [0.42, -0.30, -0.85], EDGE), b: K(0.15, 0.50, 0.36, [0.38, -0.45, -0.8], EDGE), beat: (u) => Math.min(1, u * 3.2) },
+    refuse:   { hand: "open", len: 1.7, a: K(0.12, 0.45, 0.20, [0.50, -0.70, -0.4], FLAT), b: K(0.36, 0.45, 0.17, [0.40, -0.80, -0.35], FLAT), beat: (u) => 0.5 - 0.5 * Math.cos(u * 11) },
+    stop:     { hand: "open", len: 2.6, a: K(0.17, 0.52, 0.24, [0.35, -0.75, -0.55], FLAT), b: K(0.15, 0.60, 0.40, [0.30, -0.62, -0.72], FLAT), beat: (u) => Math.min(1, u * 5) },
+    go:       { hand: "open", len: 2.3, a: K(0.26, 0.38, 0.20, [0.35, -0.30, -0.85], [0.1, -1, 0.05, 0.3, 0.05, 1]), b: K(0.52, 0.48, 0.12, [-0.55, -0.25, -0.6], [0.05, -0.9, 0.3, 1, 0.12, 0.25]), beat: (u) => 0.5 - 0.5 * Math.cos(Math.min(u, 2.1) * 6) },
+    threaten: { hand: "point", a: K(0.17, 0.56, 0.24, [0.45, -0.62, -0.6], EDGE), b: K(0.12, 0.60, 0.38, [0.40, -0.55, -0.7], EDGE), beat: (u) => Math.min(1, u * 3) * (0.45 + 0.55 * Math.max(pulse(u % 0.62, 0, 0.30), 0)), lo: 0.7 },
+    grieve:   { hand: "relaxed", a: FACE(0.115), b: FACE(0.135), beat: (u) => 0.5 + 0.5 * Math.sin(u * 2.2), lo: 1 },
+    thanks:   { hand: "open", len: 1.3, a: K(0.10, 0.47, 0.135, [0.95, -0.30, 0.05], [0.05, 0, 1, -1, 0.28, 0]), b: K(0.10, 0.48, 0.12, [0.95, -0.30, 0.05], [0.05, 0, 1, -1, 0.28, 0]), beat: (u) => pulse(u, 0.1, 0.6), lo: 1 },
+    greet:    { hand: "open", len: 1.25, a: K(0.30, 0.52, 0.14, [0.20, -0.92, -0.3], FLAT), b: K(0.38, 0.56, 0.13, [0.02, -0.95, -0.3], FLAT), beat: (u) => 0.5 - 0.5 * Math.cos(Math.min(u, 1.05) * 12), lo: 0.6 },
+    tell:     { hand: "open", a: K(0.27, 0.29, 0.13, [0.35, 0.05, -0.93], [0.75, -0.62, 0.05, -0.1, 0.12, 1]), b: K(0.23, 0.39, 0.22, [0.38, -0.20, -0.9], [0.75, -0.62, 0.05, -0.1, 0.18, 1]), beat: (u) => 0.15 + 0.85 * Math.max(pulse(u % 0.95, 0.05, 0.38), 0.6 * pulse(u % 0.95, 0.50, 0.30)) },
+  };
+  // which arm: not the one that is full, in a pocket or in plaster; else the right
+  const ARM_HAS = { phone: -1, smoke: -1, film: -1, showPicture: -1, pubBullhorn: -1, tend: 2, deal: 2, table: 0, ears: 2, coverHead: 2, carryBox: 2, carryPart: 2, pubPlacard: 2, pubFlag: -1, pubFlagCarry: -1 };
+  function speakArm(ch) {
+    const p = ch.pose && ARM_HAS[ch.pose], one = ch._stHk > 0 && ch._stA && !(ch._stA.la && ch._stA.ra) ? (ch._stA.la ? 1 : -1) : 0;
+    if (p === 2) return 0;
+    let no = p || one; const H = ch.handCarry; if (H) no = H.side === "r" ? -1 : 1;
+    if (ch.badArm) no = ch.badArm;
+    return no === -1 ? 1 : -1;
+  }
+  /* on(ch, dt): after the arms are written; off(ch): before they are read again. ch._say is
+     what he is saying (systems/speech.js); ch._sy the hand at it: { s, k, key .. }. */
+  const _yq = new THREE.Quaternion(), _yh = new THREE.Quaternion(), YOU_FAR2 = 12 * 12;
+  function sayOn(ch, dt) {
+    const S = CBZ.saying ? CBZ.saying(ch) : null, cam = CBZ.camera; let Y = ch._sy;
+    let G = S && SAYING[S.kind]; if (G && S.t > G.len) G = null;
+    if (G && (ch.aimingPose || ch.carryPose || ch.cuffed || ch.handsUp || ch.surrender || ch.verbHold || ch._mK > 0.05 || ch.swimming || (ch.sitting && ch.driveSteer != null) || (ch.fall && ch.fall.on) || (ch.hitReact && ch.hitReact.on) || (ch._abSpd || 0) > 2.6)) G = null;
+    if (G && !(Y && Y.k > 0) && cam) { const e = ch.group.matrixWorld.elements, c = cam.matrixWorld.elements, x = e[12] - c[12], z = e[14] - c[14]; if (x * x + z * z > YOU_FAR2) G = null; }
+    if (!Y) { if (!G) return; const s = speakArm(ch); if (!s) return; Y = ch._sy = { s, k: 0, key: "", A: null, B: null, from: null, mix: 1, on: false, arm: null, was: [0, 0, 0, 0, 0, 0], hq: new THREE.Quaternion(), pose: "" }; }
+    const arm = ch.parts[Y.s > 0 ? "la" : "ra"], low = ch.low[Y.s > 0 ? "la" : "ra"], cap = arm.userData.cap;
+    // a quiet man says some of it without his hands; a hot one never does
+    const hot = ch._temper != null ? ch._temper : 0.3, n = S ? ch._say.n * 7.13 + S.at * 0.37 + (ch.standSide || 1) : 0;
+    if (G && (S.kind === "tell" || S.kind === "greet" || S.kind === "ask") && frac(Math.sin(n) * 43758.5) > 0.62 + hot * 0.6) G = null;
+    if (G && Y.key !== S.kind + S.at + "|" + ch._say.n) {
+      const m = measured(ch); if (!m) return;
+      Y.key = S.kind + S.at + "|" + ch._say.n;
+      if (Y.k > 0.05 && Y.A) { Y.from = { q: (Y.lq || Y.A[4]).clone(), e: Y.le, h: Y.lh ? Y.lh.clone() : null }; Y.mix = 0; }     // (out of the last gesture, not by way of his pocket)
+      Y.A = armSolve(ch, m, Y.s, G.a); Y.B = armSolve(ch, m, Y.s, G.b); if (!Y.A || !Y.B) { Y.key = ""; return; }
+      Y.G = G; const big = G.lo != null ? G.lo : 0.45; Y.amp = Math.min(1.05, big + (1 - big) * Math.min(1, hot * 1.7));
+      if (cap && G.hand !== cap.userData.handPose && !cap.userData._planted && CBZ.charSetHandPose) { CBZ.charSetHandPose(ch, Y.s > 0 ? "l" : "r", G.hand); Y.pose = G.hand; }
+    }
+    Y.k = Math.max(0, Math.min(1, Y.k + (G ? 2.8 : -2.0) * dt)); Y.mix = Math.min(1, Y.mix + dt * 3.6);
+    if (!G && Y.k <= 0) { sayDone(ch, Y, cap); return; }
+    const u = Y.k * Y.k * (3 - 2 * Y.k), b = Math.max(0, Math.min(1, Y.G.beat(S && G ? S.t : (Y.t = (Y.t || 0) + dt)) * Y.amp)); if (S && G) Y.t = S.t;
+    Y.b = Y.b == null || dt >= 1 ? b : damp(Y.b, b, 16, dt);
+    _yq.copy(Y.A[4]).slerp(Y.B[4], Y.b); let e = Y.A[3] + (Y.B[3] - Y.A[3]) * Y.b; if (Y.A[5] && Y.B[5]) _yh.copy(Y.A[5]).slerp(Y.B[5], Y.b);
+    if (Y.mix < 1 && Y.from) { const q = Y.mix * Y.mix * (3 - 2 * Y.mix); _yq.copy(_yq2.copy(Y.from.q).slerp(_yq, q)); e = Y.from.e + (e - Y.from.e) * q; if (Y.from.h) _yh.copy(_yq2.copy(Y.from.h).slerp(_yh, q)); }
+    (Y.lq || (Y.lq = new THREE.Quaternion())).copy(_yq); Y.le = e; (Y.lh || (Y.lh = new THREE.Quaternion())).copy(_yh);
+    const r = arm.rotation, w = Y.was; w[0] = r.x; w[1] = r.y; w[2] = r.z; w[3] = low.rotation.x; w[4] = low.rotation.y; w[5] = low.rotation.z; if (cap) Y.hq.copy(cap.quaternion);
+    arm.quaternion.slerp(_yq, u); low.rotation.set(w[3] + (e - w[3]) * u, w[4] * (1 - u), w[5] * (1 - u)); if (cap && !cap.userData._planted) cap.quaternion.slerp(_yh, u);
+    Y.arm = arm; Y.low = low; Y.on = true;
+  }
+  const _yq2 = new THREE.Quaternion();
+  function sayOff(ch) {
+    const Y = ch._sy; if (!Y || !Y.on) return; const w = Y.was, cap = Y.arm.userData.cap;
+    Y.arm.rotation.set(w[0], w[1], w[2]); Y.low.rotation.set(w[3], w[4], w[5]); if (cap && !cap.userData._planted) cap.quaternion.copy(Y.hq); Y.on = false;
+  }
+  function sayDone(ch, Y, cap) {
+    if (Y.pose && cap && cap.userData.handPose === Y.pose && CBZ.charSetHandPose) CBZ.charSetHandPose(ch, Y.s > 0 ? "l" : "r", "relaxed");
+    if (ch._stHk > 0.6) ch._stHk = 0.6;                       // (it was in his pocket: back in it, turned as a hand in a pocket is)
+    ch._sy = null;
+  }
+  CBZ.sayHand = { on: sayOn, off: sayOff, KINDS: SAYING };
+
   CBZ.stands = { WAYS: STANDS, step: standStep, handsOff: handsBackAgain, clear: standClear };
 
   // contract-vocabulary aliases so packages/ped brains can name poses naturally

@@ -480,7 +480,7 @@ document.body.appendChild(b);}}catch(e){}})();
      A spoken line is a few words pinned above the speaker in world space; there
      is no subtitle band. Loads before every caller (social.js, interact.js,
      campaign_ui.js, the Hitman/President rooms). -->
-<script src="src/systems/speech.js?v=wd1222"></script>
+<script src="src/systems/speech.js?v=r29i"></script>
 <!-- systems/voice.js: CBZ.voice, what a person does and says is the situation
      in front of him (threat by sight, the one line picker, panic by sight).
      Before read.js / peds.js / prisonvoice.js, which all call it. -->
@@ -524,7 +524,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=night1222d"></script>
+<script src="src/core/renderer.js?v=r29i"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=null1222a"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
@@ -972,7 +972,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=slice0929b"></script>
-<script src="src/systems/state.js?v=perf1222m"></script>
+<script src="src/systems/state.js?v=perf1222q"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -2682,8 +2682,8 @@ document.body.appendChild(b);}}catch(e){}})();
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222q"></script>
 <script src="src/core/loop.js?v=perf1222m+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=r29e&frontier1220+front1221+mtn1221+fc1221-feet"></script>
-<script src="src/frontier/land.js?v=r29e"></script>
+<script src="src/frontier/world.js?v=perf1222q&frontier1220+front1221+mtn1221+fc1221-feet"></script>
+<script src="src/frontier/land.js?v=perf1222q"></script>
 <script src="src/frontier/trees.js?v=r29e"></script>
 <script src="src/frontier/towns.js?v=r29e"></script>
 <script src="src/frontier/town_walks.js?v=fw1"></script>
@@ -2704,8 +2704,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5"></script>
 <script src="src/frontier/vane_light.js?v=fw13"></script>
 <script src="src/frontier/vane_will.js?v=fh2"></script>
-<script src="src/frontier/places.js?v=perf1222j&frontier1220+fa1221+fc1221"></script>
-<script src="src/frontier/street.js?v=fw15"></script>
+<script src="src/frontier/places.js?v=perf1222q&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/street.js?v=fw16"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
 <script src="src/frontier/hulks.js?v=dark1222a"></script>
 <script src="src/frontier/border.js?v=ft1320"></script>
@@ -2729,7 +2729,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/packs.js?v=fw14"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->
 <script src="src/city/nightgoods.js?v=nw1223"></script>
-<script src="src/frontier/life.js?v=r29e&frontier1220+front1221+fc1221"></script>
+<script src="src/frontier/life.js?v=fw16&frontier1220+front1221+fc1221"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>
