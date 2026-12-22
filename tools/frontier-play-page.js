@@ -18,6 +18,8 @@
   if (!C.__fwSay && C.citySay) { const o = C.citySay; C.__fwSay = 1; C.citySay = function (p, t) { const w = window.__walk; if (w && p) { w.said.push([p === N.ped || p === N.keep ? "Nell" : p.name || "?", String(t), +w.t.toFixed(1), p.pos ? Math.round(H(p.pos.x - P.pos.x, p.pos.z - P.pos.z)) : null]); if (w.said.length > 60) w.said.shift(); } return o.apply(this, arguments); }; }
   if (!C.__fwSteer) { const o = C.touchCarSteerValue; C.__fwSteer = 1; C.touchCarSteerValue = function (c) { const w = window.__walk; return w && w.steer != null ? w.steer : o ? o(c) : null; }; }
   if (!C.__fwHurt && C.cityHurtPlayer) { const o = C.cityHurtPlayer; C.__fwHurt = 1; C.cityHurtPlayer = function (d, x, z, why, hs, by) { const w = window.__walk; if (w) (w.hurt || (w.hurt = [])).push([Math.round(d), why || "", by ? (by.name || by.kind || "?") + " " + (by.job || by.archetype || "") : "nobody"]); return o.apply(this, arguments); }; }
+  // who fires, and at whom (gunfx.js tracer): the last twenty, each man once a second
+  const shots = C.__whoShoots || (C.__whoShoots = []); if (!C.__whoWrap && C.tracer) { const o = C.tracer; C.__whoWrap = 1; const say = (q) => !q ? "?" : q === C.player || q.isPlayer ? "HIM" : [q.name || q.kind || "?", q.job || q.archetype || "", q.gang ? "gang" : "", q.kind === "cop" || q.isCop ? "officer" : "", q._crowd ? "street" : "", q._occupySrc || q._venueStaff || "", q._scene || q._sceneRole ? "staged" : "", q.rampage ? "RAMPAGE" : "", q._killer ? "killer" : "", q.animal ? "animal" : "", q.state || ""].filter(Boolean).join(", "); C.tracer = function (a, b, p) { try { const s = p && p.shooter, P = C.player.pos, k = say(s), L = shots[shots.length - 1]; if (!L || L.who !== k || (C.now || 0) - L.t > 1000) { shots.push({ t: C.now || 0, who: p && p.byPlayer ? "HIM" : k, at: say((p && p.targetActor) || (s && (s.rage || s.target && s.target.pos && s.target))), m: a ? Math.round(Math.hypot(a.x - P.x, a.z - P.z)) : null }); if (shots.length > 20) shots.shift(); } } catch (e) {} return o.apply(this, arguments); }; }
   const face = (x, z, p) => { C.cam.yaw = Math.atan2(x - P.pos.x, z - P.pos.z) + Math.PI; C.cam.pitch = p == null ? 0.05 : p; };
   const from = (o) => { const q = o.pos || o; return H(q.x - P.pos.x, q.z - P.pos.z); };
   // walk to a place: round what stands in the way, not through it
@@ -120,8 +122,9 @@
   ];
   if (W.i >= STATIONS.length) return JSON.stringify({ done: true, minutes: +(W.t / 60).toFixed(1), chain: W.log });
   if (C.carFpSetView) C.carFpSetView(false); if (C.camFreeLook) C.camFreeLook(false);
+  const fired = shots.length ? shots[shots.length - 1].t : -1;
   const n = W.i++, [name, play] = STATIONS[n], T = W.t, R0 = Date.now(); let r = null; W.cut = null;
   try { r = await play(); } catch (e) { r = { ok: false, why: "the script fell over: " + String(e && e.stack || e).slice(0, 260) }; }
   loose(); W.log.push([n + 1, name, r.ok ? "ok" : "BREAKS: " + (r.why || "?"), r.helped || ""].filter(Boolean).join(" | "));
-  return JSON.stringify(Object.assign({ station: n + 1 + " of " + STATIONS.length, name, ok: !!r.ok, why: r.why || null }, r, { hour: C.cityHour ? +C.cityHour().toFixed(2) : null, cash: g.cash, wanted: g.wanted | 0, dead: !!P.dead, played: +(W.t - T).toFixed(1) + " s of play", took: ((Date.now() - R0) / 1000).toFixed(1) + " s" }));
+  return JSON.stringify(Object.assign({ station: n + 1 + " of " + STATIONS.length, name, ok: !!r.ok, why: r.why || null }, r, { shots: shots.filter((q) => q.t > fired).slice(-5).map((q) => q.who + " -> " + q.at + " (" + q.m + " m)"), health: Math.round(P.hp || 0), hour: C.cityHour ? +C.cityHour().toFixed(2) : null, cash: g.cash, wanted: g.wanted | 0, dead: !!P.dead, played: +(W.t - T).toFixed(1) + " s of play", took: ((Date.now() - R0) / 1000).toFixed(1) + " s" }));
 })()
