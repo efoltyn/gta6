@@ -42,9 +42,10 @@ const WHY = process.argv.includes("--why"), TAL = {}, tally = (k) => { TAL[k] = 
 const M = { near: 0, gone: 0, sink: [], mv: [], up: [], turn: [], blank: 0, kills: 0, snaps: 0, seen: 0, spin: 0, rigS: 0, shots: 0, behind: 0, swaps: 0 };
 const was = new Map(), fallen = new Map(), yaw = new Map(), fired = new Map();
 G(W, "MASS.DT");                                             // (throws here if the battle has no rows)
+const tier0 = new Map(), lastT = new Map();
 for (let t = 0; t < SECS; t += DT) {
   B.advance(DT, DT);
-  const S = G(W, "({ C: STORE.cols, n: STORE.rows, ref: STORE.ref, cam: CBZ.camera.position, nearR: CBZ.massDraw.nearR, on: CBZ.massDraw.on, simT: simT, F: MASS.opt.fullr || CBZ.battleLod.RULES.FULL_R })");
+  const S = G(W, "({ C: STORE.cols, n: STORE.rows, ref: STORE.ref, cam: CBZ.camera.position, nearR: CBZ.massDraw.nearR, on: CBZ.massDraw.on, simT: simT, lb: MASS.lastBlast, F: MASS.opt.fullr || CBZ.battleLod.RULES.FULL_R })");
   if (!S.on) { console.log("the crowd layer never opened"); process.exit(1); }
   const C = S.C, ground = G(W, "HOST.groundAt");
   const grid = new Map(), key = (x, z) => Math.round(x) + "," + Math.round(z);
@@ -61,7 +62,7 @@ for (let t = 0; t < SECS; t += DT) {
         const y0 = yaw.get(r);
         if (y0 != null && Math.abs(wrap(now.h - y0)) / DT > 10) { M.spin++; if (WHY) tally("spin mv" + C.mv[r] + " life" + C.life[r] + " down" + C.down[r] + " " + Math.round(Math.abs(wrap(now.h - y0)) / DT)); }
         yaw.set(r, now.h);
-        if (C.flashT[r] !== fired.get(r)) { if (fired.has(r)) { M.shots++; const tx = C.tgt[r] >= 0 ? C.x[C.tgt[r]] : C.lkx[r], tz = C.tgt[r] >= 0 ? C.z[C.tgt[r]] : C.lkz[r]; if (Math.abs(wrap(Math.atan2(tx - x, tz - z) - now.h)) > 1.31) M.behind++; } fired.set(r, C.flashT[r]); }
+        if (C.flashT[r] !== fired.get(r)) { if (fired.has(r)) { M.shots++; const tx = C.tgt[r] >= 0 ? C.x[C.tgt[r]] : C.lkx[r], tz = C.tgt[r] >= 0 ? C.z[C.tgt[r]] : C.lkz[r]; if (Math.abs(wrap(Math.atan2(tx - x, tz - z) - now.h)) > 1.31) { M.behind++; if (WHY) tally("behind t" + S.simT.toFixed(1) + " row" + r + " tgt" + C.tgt[r] + " mv" + C.mv[r] + " post" + C.post[r] + " core off " + Math.round(Math.abs(wrap(Math.atan2(tx - x, tz - z) - C.heading[r])) * 57.3) + " dist " + Math.round(Math.hypot(tx - x, tz - z)) + " sameTgt " + (lastT.get(r) === C.tgt[r])); } } fired.set(r, C.flashT[r]); }
       }
     } else {
       yaw.delete(r);
@@ -76,11 +77,13 @@ for (let t = 0; t < SECS; t += DT) {
         if (C.life[r] === 4 && !fallen.has(r)) {
           fallen.set(r, 1); M.kills++;
           const p = was.get(r), c = CBZ.crowdGPU.clip(a[4]), flat = p && p.k === "crowd" && [5, 6, 7].includes(p.clip);
-          if (!flat && c && c.id === "down") M.snaps++; else M.seen++;
+          if (!flat && c && c.id === "down") { M.snaps++; if (WHY) tally("snap t" + S.simT.toFixed(1) + " row" + r + " d" + d.toFixed(0) + " was " + (p ? p.k + (p.clip != null ? ":" + (CBZ.crowdGPU.clip(p.clip) || {}).id : "") : "-") + " tier0ago" + (S.simT - (tier0.get(r) ?? -99)).toFixed(2) + " fellAs" + G(W, "CBZ.massDraw.fellAs[" + r + "]") + " post" + C.post[r] + " blast" + (S.simT - (S.lb ? S.lb.t : -99)).toFixed(2)); } else M.seen++;
         }
       }
     }
     if (C.life[r] === 4) fallen.set(r, 1);
+    if (C.tier[r] === 0) tier0.set(r, S.simT);
+    lastT.set(r, C.tgt[r]);
     const p = was.get(r);
     if (p && now && p.k !== now.k && C.life[r] !== 4) { M.swaps++; M.mv.push(Math.hypot(now.x - p.x, now.z - p.z) * 100); M.up.push(Math.abs(now.y - p.y) * 100); M.turn.push(Math.abs(wrap(now.h - p.h)) * 57.3); }
     if (now) was.set(r, now); else was.delete(r);
