@@ -947,7 +947,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=r34c+ceil1210+duck1210+fa1221"></script>
+<script src="src/systems/camera.js?v=fl2303+ceil1210+duck1210+fa1221"></script>
 <script src="src/systems/physics.js?v=perf1222j+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
@@ -1482,7 +1482,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=perf1222zb+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
+<script src="src/city/airport_kit.js?v=fl2303+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r24b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1495,7 +1495,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
-<script src="src/world/basekit.js?v=milbase1222p+sites3+step1220+mem1220b"></script>
+<script src="src/world/basekit.js?v=fl2303+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
 <script src="src/city/army.js?v=r28a"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
@@ -1602,7 +1602,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/adboard.js?v=dark1222a"></script>
 <script src="src/city/wallads.js?v=dts3"></script>
-<script src="src/city/mode.js?v=perf1222zb+l3d3tw+fall1208+airhz1220+mem1220m+front1221"></script>
+<script src="src/city/mode.js?v=fl2303+l3d3tw+fall1208+airhz1220+mem1220m+front1221"></script>
 <script src="src/city/economy.js?v=perf1222s"></script>
 <script src="src/city/clothes.js?v=r29a+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=perf1222s"></script>
@@ -2312,7 +2312,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/pelts.js?v=nodash1"></script>
 <!-- 4d-4. GIG + CRIMINAL ECONOMY: player gig loops + own-a-company + NPC drivers -->
 <script src="src/city/gigs.js?v=w09290250y"></script>
-<script src="src/city/giglife.js?v=w09290250y+civ3"></script>
+<script src="src/city/giglife.js?v=fl2303+civ3"></script>
 <script src="src/city/hud.js?v=war1222zd+word1222+aptflow1209+bagbody1210"></script>
 <!-- drinking/tipsy system (a sibling agent's file — provides CBZ.cityDrink;
      loads after shops.js/hud so it can hook the same HUD/economy surface) -->
@@ -2363,7 +2363,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The hitman's world is physical (2026-09-27): paper he reads, hands that
      hold it, the motel room that is his menu, the consequences of a kill. -->
 <script src="src/city/hitman_paper.js?v=perf1222t"></script>
-<script src="src/city/hitman_hands.js?v=perf1222t"></script>
+<script src="src/city/hitman_hands.js?v=fl2303"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
 <script src="src/city/motel.js?v=nr1222+l3d3h+fc1221"></script>
 <script src="src/city/hitman_room.js?v=r24b"></script>
@@ -3129,7 +3129,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/land.js?v=perf1222v"></script>
 <script src="src/frontier/trees.js?v=fw18"></script>
 <script src="src/frontier/towns.js?v=r29e"></script>
-<script src="src/frontier/town_walks.js?v=fw1-kerb"></script>
+<script src="src/frontier/town_walks.js?v=fl2303"></script>
 <script src="src/frontier/locals.js?v=fw11"></script>
 <script src="src/frontier/first_hour.js?v=fw15"></script>
 <script src="src/frontier/capital.js?v=r26a"></script>
@@ -3160,7 +3160,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/sawmill.js?v=ft1270"></script>
 <script src="src/frontier/prison.js?v=fh2"></script>
 <script src="src/frontier/port.js?v=tl1"></script>
-<script src="src/frontier/dress.js?v=tl1-feet-kerb"></script>
+<script src="src/frontier/dress.js?v=fl2303"></script>
 <script src="src/frontier/yards.js?v=fy1222b"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
 <script src="src/frontier/law.js?v=fw13"></script>
