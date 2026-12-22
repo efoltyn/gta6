@@ -9,8 +9,8 @@
      hole      a storey's face open for more than 2.6 m at breast height: no
                wall, glass, door or drive-in bay (a missing ground-floor front)
      pane      a window whose glass stands off its building or over its roof
-     floats    parts of a building that touch neither the ground nor anything
-               that does (a sign, a cornice, a stair in the air)
+     floats    parts of a building more than 10 cm from anything that stands
+               (a sign, a cornice, a stair in the air)
      base      a building standing over its ground, or sunk into it
      overlap   two buildings in one place
      road      a building on a carriageway
@@ -19,6 +19,12 @@
                not a number
 
      nice -n 10 node tools/building-audit.mjs --world gang|frontier [--device phone] [--json out.json] [--seed n]
+
+   ONE TOWN AT A TIME (only that town is built: seconds, not minutes). Run it
+   on a town after redrawing it:
+     nice -n 10 node tools/building-audit.mjs --world frontier --town "Red Bluff"
+     nice -n 10 node tools/building-audit.mjs --world gang --at 150,1370,300      x, z, radius in metres
+     nice -n 10 node tools/building-audit.mjs --world frontier --town list
    Exit 1 when it finds any. */
 import fs from "node:fs";
 import { loadGame, bootCity, ROOT } from "./lib/city-node.mjs";
@@ -28,7 +34,21 @@ const WORLD = arg("--world", "gang"), DEVICE = arg("--device", "desktop"), JSONF
 const G = loadGame({ device: DEVICE, frontier: WORLD === "frontier", root: arg("--root", ROOT), search: "stream=0&seed=" + arg("--seed", "90210") });
 const C = G.CBZ, T = G.THREE, say = G.print;
 const t0 = Date.now();
+/* one town: a fixed slice round it (core/slice.js), so nothing else is raised */
+let AT = arg("--at", null), WHERE = "the whole world"; const TOWN = arg("--town", null);
+if (TOWN) {
+  const P = (C.frontier && C.frontier.places) || Object.entries(C.SLICES || {}).map(([k, q]) => [k, q.x, q.z]);
+  const t = P.find((q) => q[0].toLowerCase() === TOWN.toLowerCase());
+  if (!t) { say("towns: " + P.map((q) => q[0]).join(", ")); process.exit(TOWN === "list" ? 0 : 2); }
+  AT = t[1] + "," + t[2] + ",230"; WHERE = t[0];
+}
+let NEAR = null;
+if (AT) {
+  const q = C.sliceParse(AT); NEAR = q; if (!TOWN) WHERE = AT;
+  q.view = () => 60; q.keepR = () => q.r + q.view(); C.slice = q;
+}
 const A = bootCity(G, { origin: "exec", passes: false }), root = A.root;
+const near = (x, z) => !NEAR || Math.hypot(x - NEAR.x, z - NEAR.z) < NEAR.r;
 C.scene.updateMatrixWorld(true); root.updateWorldMatrix(true, true);
 const found = { bare: [], hole: [], pane: [], floats: [], base: [], overlap: [], road: [], black: [] };
 
@@ -37,7 +57,7 @@ const lots = (A.lots || []).concat((A.annex && A.annex.lots) || []), useOf = new
 for (const l of lots) if (l && l.building && l.building.group) useOf.set(l.building.group, (l.plan && l.plan.use) || l.kind || l.building.name);
 const shells = [], seen = new Set();
 for (const b of (root.userData.shells || []).concat(lots.map((l) => l && l.building).filter(Boolean))) {
-  if (!b || !b.group || b.park || seen.has(b.group) || !(b.w > 1) || !(b.d > 1) || !(b.storeys > 0) || !inScene(b.group)) continue;
+  if (!b || !b.group || b.park || seen.has(b.group) || !(b.w > 1) || !(b.d > 1) || !(b.storeys > 0) || !inScene(b.group) || !near(b.ox, b.oz)) continue;
   seen.add(b.group); shells.push(b);
 }
 const label = (b) => [useOf.get(b.group) || b.dressStyle || b.facade || "shell", Math.round(b.ox), Math.round(b.oz), "st " + b.storeys].join(" ");
@@ -73,7 +93,8 @@ C.scene.traverse((o) => {
     if (best) dressOf.get(best).push(new Float32Array(im.elements));
   }
 });
-say(WORLD + ", " + DEVICE + ": built in " + ((Date.now() - t0) / 1000).toFixed(0) + " s, " + shells.length + " shells, " + G.errors.length + " script errors");
+if (!shells.length) { say("FAIL  no building was built at " + WHERE); process.exit(2); }
+say(WORLD + ", " + WHERE + ", " + DEVICE + ": built in " + ((Date.now() - t0) / 1000).toFixed(0) + " s, " + shells.length + " shells, " + G.errors.length + " script errors");
 for (const e of [...new Set(G.errors.map((x) => x.split("\n")[0].slice(0, 180)))].slice(0, 6)) say("  error: " + e);
 
 const corner = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -88,6 +109,8 @@ for (const b of shells) {
     if (hx + hy + hz > 0.001) L.push({ x0: q[12] - hx, x1: q[12] + hx, y0: q[13] - hy, y1: q[13] + hy, z0: q[14] - hz, z1: q[14] + hz, tag: "dress" });
   }
   nBoxes += L.length;
+  // (its glass by its own record: a pool may be empty by day or sized for later)
+  for (const g of b.windows || []) if (g && isFinite(g.x) && g.hh > 0) { v.set(g.x, g.y, g.z).applyMatrix4(inv); const q = b.group.matrixWorld.elements, turn = Math.abs(q[0]) < 0.5, hx = turn ? g.hd : g.hw, hz = turn ? g.hw : g.hd; L.push({ x0: v.x - hx, x1: v.x + hx, y0: v.y - g.hh, y1: v.y + g.hh, z0: v.z - hz, z1: v.z + hz, tag: "glass", soft: true }); }
   for (const dr of b.doors || []) if (dr && isFinite(dr.wx)) { v.set(dr.wx, 0, dr.wz).applyMatrix4(inv); const w = 1.4; L.push({ x0: v.x - w, x1: v.x + w, z0: v.z - w, z1: v.z + w, y0: (dr.y0 || 0), y1: (dr.y0 || 0) + 2.4, tag: "door", soft: true }); }
   for (const s of b.bays || []) { const hz = s.s < 2, at = (s.s === 0 || s.s === 2 ? -1 : 1) * (hz ? hd : hw); L.push(hz ? { x0: s.t0, x1: s.t1, z0: at - 0.3, z1: at + 0.3, y0: s.y0 || 0, y1: s.y1 || 3, tag: "bay", soft: true } : { z0: s.t0, z1: s.t1, x0: at - 0.3, x1: at + 0.3, y0: s.y0 || 0, y1: s.y1 || 3, tag: "bay", soft: true }); }
   // walls, face by face and storey by storey
@@ -118,8 +141,10 @@ for (const b of shells) {
     for (const i of order) { const p = S[i]; let w = 0; for (const j of act) { const q = S[j]; if (q.x1 + E < p.x0) continue; act[w++] = j; if (q.y0 - E <= p.y1 && q.y1 + E >= p.y0 && q.z0 - E <= p.z1 && q.z1 + E >= p.z0) { const a = find(i), c = find(j); if (a !== c) par[a] = c; } } act.length = w; act.push(i); }
     const good = new Set(); S.forEach((q, i) => { if (q.y0 < 0.35) good.add(find(i)); });
     const parts = new Map(); S.forEach((q, i) => { const r = find(i); if (good.has(r)) return; let e = parts.get(r); if (!e) parts.set(r, e = { n: 0, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, tags: new Set() }); e.n++; for (const a of ["x", "y", "z"]) { e[a + "0"] = Math.min(e[a + "0"], q[a + "0"]); e[a + "1"] = Math.max(e[a + "1"], q[a + "1"]); } e.tags.add(q.tag); });
-    const big = [...parts.values()].filter((e) => Math.max(e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0) > 0.35);
-    if (big.length) { big.sort((p, q) => q.n - p.n); found.floats.push([label(b), big.length, big.slice(0, 3).map((e) => [...e.tags].slice(0, 2).join("+") + " x" + e.n + " at " + [(e.x0 + e.x1) / 2, e.y0, (e.z0 + e.z1) / 2].map((q) => q.toFixed(1)).join(",") + " size " + [e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0].map((q) => q.toFixed(1)).join("x")).join("; ")]); }
+    // how far from the nearest thing that stands
+    for (const e of parts.values()) { let d = 1e9; S.forEach((q, i) => { if (!good.has(find(i))) return; const dx = Math.max(0, q.x0 - e.x1, e.x0 - q.x1), dy = Math.max(0, q.y0 - e.y1, e.y0 - q.y1), dz = Math.max(0, q.z0 - e.z1, e.z0 - q.z1); d = Math.min(d, Math.hypot(dx, dy, dz)); }); e.gap = d; }
+    const big = [...parts.values()].filter((e) => Math.max(e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0) > 0.35 && e.gap > 0.1);
+    if (big.length) { big.sort((p, q) => q.gap - p.gap); found.floats.push([label(b), big.length, big.slice(0, 3).map((e) => [...e.tags].slice(0, 2).join("+") + " x" + e.n + " at " + [(e.x0 + e.x1) / 2, e.y0, (e.z0 + e.z1) / 2].map((q) => q.toFixed(1)).join(",") + " size " + [e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0].map((q) => q.toFixed(1)).join("x") + ", " + e.gap.toFixed(2) + " m off").join("; ")]); }
   }
   // its ground
   { let hi = -1e9, lo = 1e9; for (const [a, c] of corner) { v.set(a * hw, 0, c * hd).applyMatrix4(b.group.matrixWorld); const h = A.groundHeightAt(v.x, v.z); hi = Math.max(hi, h); lo = Math.min(lo, h); }
@@ -147,7 +172,7 @@ for (let i = 0; i < shells.length; i++) {
     if (!o.isMesh || (o.isInstancedMesh && !o.count)) return;
     const ms = Array.isArray(o.material) ? o.material : [o.material]; let why = "";
     for (const m of ms) { if (!m) { why = "no material"; continue; } if (m.visible === false) continue; if (m.vertexColors && !(o.geometry.attributes && o.geometry.attributes.color)) why = "vertex colours asked for, none given"; if (m.color && !(m.color.r >= 0)) why = "its colour is not a number"; }
-    if (!why) return; o.getWorldPosition(p); let n = ""; for (let q = o; q && !n; q = q.parent) n = q.name || (q.userData && q.userData._builder) || "";
+    if (!why) return; o.getWorldPosition(p); if (NEAR && !near(p.x, p.z) && (p.x || p.z)) return; let n = ""; for (let q = o; q && !n; q = q.parent) n = q.name || (q.userData && q.userData._builder) || "";
     const k = (n || "?") + ": " + why, e = bad.get(k) || [k, 0, Math.round(p.x) + "," + Math.round(p.y) + "," + Math.round(p.z)]; e[1]++; bad.set(k, e);
   });
   found.black = [...bad.values()];
