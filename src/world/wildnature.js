@@ -1644,7 +1644,7 @@
       }
       const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(0, 0, 0, "YZX"), _cm = new THREE.Matrix4(), _cs = new THREE.Vector3(), _cp = new THREE.Vector3();
 
-      CBZ.onUpdate(99.25, function (dt) {
+      CBZ.onUpdate(99.25, CBZ.everyFrame(function (dt) {          // (birds in the air)
         if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!dt || dt > 0.5) dt = 0.05;        // clamp pauses / first frame
         if (!birdAlarmOk) installBirdAlarm();  // retry until the combat hook exists
@@ -1673,7 +1673,7 @@
         kit.begin();
         for (let f = 0; f < flocks.length; f++) flyFlock(flocks[f], dt, cam);
         kit.end();
-      });
+      }));
       // for tools and tests: the flocks and their minds
       CBZ.wildCrows = { flocks: flocks, pickPatch: pickPatch, startLanding: startLanding, flush: flush, leave: leave };
     })();

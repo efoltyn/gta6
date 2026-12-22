@@ -1005,11 +1005,12 @@
     _dgFrame++;
     for (let i = 0; i < dogs.length; i++) {
       const d = dogs[i], grp = d.group;
-      dt = dtFrame;
+      dt = dtFrame; if (d._on && d._on.on) CBZ.between.back(d);
       if (P && !d._grip && !(d.shakeT > 0) && !d.dead) {
         const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
         if (fx * fx + fz * fz > dgFarD2) {
           d._dgBank = (d._dgBank || 0) + dtFrame;
+          if (grp.visible !== false && CBZ.between) CBZ.between.note(d, 4);     // (drawn between his steps, city/peds.js)
           if (((i + _dgFrame) & 3) !== 0) continue;
           dt = Math.min(0.5, d._dgBank);
         }

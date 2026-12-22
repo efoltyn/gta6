@@ -11,10 +11,16 @@
   // sequence (config.js) — the same result as the stable sort by order this
   // always was, because every list is appended in sequence order.
   const bySeq = (a, b) => (a.order - b.order) || ((a.seq || 0) - (b.seq || 0));
-  const PHONE_STAG_ALWAYS_RE = /^src\/(?:systems\/(?:humancontact|reactions|water_wake|water_impact)|city\/(?:animal_body|wildlife|dogs|occupy|traffic|vips|millionaires|sea_craft|brain_city|streetlife|props|gangs|kinship|garrison|bling|bank|outfits|citystaff|morgue|medics|firedept|newsroom)|world\/wildnature|entities\/crowdstore)\.js:/;
-  const PHONE_STAG_VEH_RE = /^src\/(?:systems\/(?:verbs_strike|bodymove|grapple|bodydoors|swim)|city\/(?:interactions|boarding|vehicle_hold|blobshadows|clothingstore|turftags|fitout|govcomplex|officials|power|economy|housing|relationships|crime_witness))\.js:/;
+  /* NOTHING THAT MOVES OR POSES A BODY BELONGS IN THESE LISTS. One frame in three is ten steps a second, and
+     whoever is moved so is seen to jump: ambulances, medics, dogs, deer, the street's walkers; a flinch laid on
+     in one frame and gone for two flickers. Such a file steps every frame, or strides by distance and draws
+     what lies between (CBZ.between, city/peds.js; the crowd's beat, entities/crowdgpu.js). Where one updater of
+     a listed file moves something, it says so: CBZ.everyFrame(fn). */
+  const PHONE_STAG_ALWAYS_RE = /^src\/(?:systems\/(?:water_wake|water_impact)|city\/(?:occupy|traffic|vips|millionaires|sea_craft|brain_city|props|gangs|kinship|garrison|bling|bank|outfits|citystaff|morgue|firedept|newsroom)|world\/wildnature)\.js:/;
+  const PHONE_STAG_VEH_RE = /^src\/(?:systems\/(?:bodymove|bodydoors|swim)|city\/(?:interactions|clothingstore|turftags|fitout|govcomplex|officials|power|economy|housing|relationships|crime_witness))\.js:/;
   function classifyStag(u) {
     const s = (u && (u.source || u.__src)) || "";
+    if (u && u.fn && u.fn._every) return (u._phoneStag = 0);
     const k = (u && u.fn && u.fn._third) || PHONE_STAG_ALWAYS_RE.test(s) ? 1 : (PHONE_STAG_VEH_RE.test(s) ? 2 : 0);
     if (u) { u._phoneStag = k; u._dtBank = u._dtBank || 0; }
     return k;

@@ -1575,7 +1575,7 @@
   }
 
   let emgLastElapsed = 0, emgArena = null;
-  CBZ.onUpdate(36.7, function (dt) {
+  CBZ.onUpdate(36.7, CBZ.everyFrame(function (dt) {                 // (it drives the ambulances and the engines)
     if (!emgOn()) { if (emg.length || liveHonks.length) CBZ.cityEmergencyReset(); return; }
     const A = streetArena();
     // (no streets in force: the open sea between the isles. The last island's
@@ -1726,5 +1726,5 @@
       // drawn out to the eye's fog (core/sight.js), not hidden at 170 m
       e.grp.visible = !CBZ.sightSees || CBZ.sightSees(e.pos.x, e.pos.z, 6);
     }
-  });
+  }));
 })();

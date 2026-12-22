@@ -805,13 +805,13 @@
   function storeGroup() {
     if (GS && !GS.gone) return GS;
     GS = ST.group({ name: "street", kind: "street", who: "pedestrians", mode: "street", cap: BUD.rows + 260,
-      maxDraw: R + 140, own: true, moving: true, cutDt: 0.1, aff: "public", onLife: onLife,
+      maxDraw: R + 140, own: true, moving: true, beat: true, cutDt: 0.1, aff: "public", onLife: onLife,
       // the store's hand-over (a round, a blast, a car near the lens): the
       // struck person becomes a real body on that call
       promote: function (r) { return promoteNow(r); } });
     return GS;
   }
-  function stamp() { return ST.clock() + 1 / 60; }
+  function stamp() { return ST.clock(); }
 
   // ================================================================ groups
   const KIND = { SOLO: 0, COUPLE: 1, FRIENDS: 2, FAMILY: 3, WORK: 4, TEENS: 5, CHAT: 6, QUEUE: 7, SMOKE: 8, BUS: 9, BENCH: 10, BROWSE: 11 };
@@ -2002,20 +2002,27 @@
       }
       if (mRig[r] >= 0) { rigFollow(r, g, dt); continue; }
       let tx = mTX[r], tz = mTZ[r];
+      /* HE IS WHERE HE WAS DRAWN: his last pace took him here. Only the pace from now on is chosen (the
+         group's, and what brings him to his slot), so nobody is ever set somewhere else by a step: he was
+         put at his slot, the card had carried him past it, and whoever stopped or turned slid back. */
+      const was = Math.min(0.6, Math.max(0, tnow - S.posT[r])), going = S.vx[r] !== 0 || S.vz[r] !== 0;
+      S.x[r] += S.vx[r] * was; S.z[r] += S.vz[r] * was; S.phase[r] += S.rate[r] * was;
+      if (S.turn[r]) { S.yaw[r] += S.turn[r] * Math.min(0.15, was); S.turn[r] = 0; }
       const dx = tx - S.x[r], dz = tz - S.z[r], d = Math.hypot(dx, dz);
       const vmax = flee ? 4.4 : (standing ? 1.3 : Math.max(gCur[g], gSpd[g]) * 1.7 + 0.5);
       let vx = 0, vz = 0;
-      if (d > 0.02) {
-        const step = Math.min(d, vmax * dt);
-        vx = dx / d * step / Math.max(dt, 1e-3); vz = dz / d * step / Math.max(dt, 1e-3);
-        S.x[r] += dx / d * step; S.z[r] += dz / d * step;
+      const pace = standing ? 0 : gCur[g];
+      if (pace > 0.05 || d > (going ? 0.1 : 0.25)) {
+        vx = gFX[g] * pace + dx * 3; vz = gFZ[g] * pace + dz * 3;
+        // (ahead of his slot he lets it come up, he does not walk backwards to it)
+        if (!standing && d < 1) { const f = vx * gFX[g] + vz * gFZ[g]; if (f < 0) { vx -= gFX[g] * f; vz -= gFZ[g] * f; } }
+        const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
       }
       S.y[r] += (mTY[r] - S.y[r]) * Math.min(1, dt * 6);
       const sp = Math.hypot(vx, vz);
       // a body ahead of its slot still walks: carry the group's pace
-      let moving = sp > 0.25 || (!standing && gCur[g] > 0.2 && d < 0.5);
-      let speed = moving ? Math.max(sp, standing ? 0 : gCur[g]) : 0;
-      if (moving && sp < 0.25) { vx = gFX[g] * gCur[g]; vz = gFZ[g] * gCur[g]; }
+      const moving = sp > 0.25 || (sp > 0.05 && !standing && gCur[g] > 0.2);
+      const speed = moving ? sp : 0;
       S.vx[r] = moving ? vx : 0; S.vz[r] = moving ? vz : 0;
       // heading: the way the body moves, else the way it was told to face
       let yawT;
@@ -2023,7 +2030,8 @@
       else yawT = standing ? mFace[r] : Math.atan2(gFX[g], gFZ[g]);
       let dy = yawT - S.yaw[r];
       dy = ((dy + Math.PI) % TAU + TAU) % TAU - Math.PI;
-      S.yaw[r] += clamp(dy, -6 * dt, 6 * dt);
+      // (close by the card turns him; far off, where a beat is long, he is set)
+      if (dt < 0.13) S.turn[r] = Math.abs(dy) < 0.02 ? 0 : clamp(dy / 0.15, -5, 5); else S.yaw[r] += clamp(dy, -6 * dt, 6 * dt);
       // the clip
       const scale = S.scale[r] || 1;
       if (moving && speed > 0.25) {
@@ -2034,14 +2042,12 @@
         }
         const rate = speed * (C.rpm[clip] || 4.4) / (TAU * scale);
         if (S.clip[r] !== clip) S.clip[r] = clip;
-        S.rate[r] = rate;
-        S.phase[r] = ((S.phase[r] + rate * dt) % 1 + 1) % 1;
+        S.rate[r] = rate; S.phase[r] = (S.phase[r] % 1 + 1) % 1;
       } else {
         let clip = standClip(C, r);
         if (mode === MODE.WAIT && mPhone[r]) clip = C.phone;
         const per = C.period[clip] || 4;
-        S.clip[r] = clip; S.rate[r] = 1 / per;
-        S.phase[r] = ((S.phase[r] + dt / per) % 1 + 1) % 1;
+        S.clip[r] = clip; S.rate[r] = 1 / per; S.phase[r] = (S.phase[r] % 1 + 1) % 1;
       }
       S.pnow[r] = 1; S.posT[r] = tnow;
     }
@@ -2118,6 +2124,7 @@
     if (ped.maxHp) ped.hp = ped.maxHp;
     if (CBZ.vitals && CBZ.vitals.reset) { try { CBZ.vitals.reset(ped); } catch (e) {} }
     if (CBZ.woundsForget) { try { CBZ.woundsForget(ped); } catch (e) {} }
+    { const was = Math.min(0.6, Math.max(0, stamp() - S.posT[r])); S.x[r] += S.vx[r] * was; S.z[r] += S.vz[r] * was; if (S.turn[r]) { S.yaw[r] += S.turn[r] * Math.min(0.15, was); S.turn[r] = 0; } S.posT[r] = stamp(); }   // (where he is drawn)
     ped.pos.set(S.x[r], S.y[r], S.z[r]); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped);
     ped.group.rotation.y = S.yaw[r];
     // a new ordinary person (no role from the rig's last life; level.js deals one)
@@ -2204,7 +2211,7 @@
     const ent = POOL[mRig[r]], ped = ent && ent.ped;
     if (!ped) { mRig[r] = -1; S.hide[r] = 0; return; }
     S.x[r] = ped.pos.x; S.z[r] = ped.pos.z; S.y[r] = ped.pos.y || S.y[r];
-    S.yaw[r] = ped.group.rotation.y; S.vx[r] = 0; S.vz[r] = 0; S.posT[r] = stamp();
+    S.yaw[r] = ped.group.rotation.y; S.turn[r] = 0; S.vx[r] = 0; S.vz[r] = 0; S.posT[r] = stamp();
     if (busy(ped)) { detach(r); return; }
     const standing = gMode[g] === MODE.STAND || gMode[g] === MODE.HELP || gMode[g] === MODE.WAIT;
     const dx = mTX[r] - ped.pos.x, dz = mTZ[r] - ped.pos.z, d = Math.hypot(dx, dz);
@@ -2475,7 +2482,7 @@
   }
 
   // ================================================================ the frame
-  let CLOCK = 0, HOUR = 12, popT = 99, densT = 99, cleanT = 0, observedWas = true, standShare = 0.2;
+  let CLOCK = 0, lastT = 0, HOUR = 12, popT = 99, densT = 99, cleanT = 0, observedWas = true, standShare = 0.2;
   const STATS = { ms: 0 };
   function observed() {
     if (!CBZ.cityCampaignObservationGate) return true;
@@ -2486,7 +2493,11 @@
     liveRows = 0;
   }
   function frame(dt) {
-    dt = Math.min(0.1, Math.max(0, dt || 0));
+    /* ON THE CROWD'S BEAT (crowdgpu.js): about ten times a second, the frame the store cuts them, on the time
+       that has passed. The card walks and turns them in between, every frame. */
+    const CG = CBZ.crowdGPU;
+    if (CG && CG.time) { if (!CG.beat()) return; dt = Math.min(0.5, Math.max(0, CG.time() - lastT)); lastT = CG.time(); }
+    else dt = Math.min(0.1, Math.max(0, dt || 0));
     const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
     CLOCK += dt;
     const P = playerPos();
@@ -2550,7 +2561,7 @@
       if (_highAir) stepWait = 0.45;
       else if (d < 48 || gMode[g] === MODE.FLEE) stepWait = 0;
       else if ((dx * _cfx + dz * _cfz) < -0.5 * d) stepWait = 0.25;
-      else stepWait = d < 95 ? 0.05 : 0.14;
+      else stepWait = d < 95 ? 0 : 0.14;
       gNext[g] = CLOCK + stepWait;
       if (gdt > 0) tickGroup(g, gdt);
     }
