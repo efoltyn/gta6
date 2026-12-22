@@ -598,7 +598,7 @@
     const b = lot.building, K = CBZ.storeFixtureKit;
     const FY = ((b && Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;   // the fit-out's finished floor
     cityStore = makeStore({ kind: "city", lot: lot, jw: b.jewelry, C: K ? K.counterOf(lot) : null, FY: FY,
-      root: arena.root || CBZ.scene, clerk: SF() ? SF().cityClerk(lot) : null, where: "city",
+      root: arena.root || CBZ.scene, clerk: SF() ? SF().cityClerk(lot) : null, where: CBZ.cityPlaceKey ? CBZ.cityPlaceKey(lot) : "city",
       inStore: function (x, z) { return inBounds(cityStore, x, z); } });
     // On mobile, defer the 1.7 MB jewelry-case showroom until the player walks
     // within DRESS_R (tickStore calls dress(S) cleanly, and cityJewelryBuy
@@ -650,7 +650,7 @@
         const K = CBZ.storeFixtureKit;
         const FY = ((Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;
         const S = makeStore({ kind: "city", lot: L, jw: b.jewelry, C: K ? K.counterOf(L) : null, FY: FY,
-          root: arena.root || CBZ.scene, clerk: SF() ? SF().cityClerk(L) : null, where: "city",
+          root: arena.root || CBZ.scene, clerk: SF() ? SF().cityClerk(L) : null, where: CBZ.cityPlaceKey ? CBZ.cityPlaceKey(L) : "city",
           inStore: function (x, z) { return inBounds(S, x, z); } });
         TOWN.set(L, S);
       } catch (e) { console.error("[town jeweller]", e); }

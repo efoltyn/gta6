@@ -140,13 +140,31 @@
 
   /* ---- THE PRUNE (city/mode.js, after buildCity, before the batch pass) ----
      Whatever a builder that DID run (a world-wide one: highways, road rules,
-     the downtown grid for a far slice) drew outside the keep circle goes.
+     the downtown grid for a far slice) drew outside the keep circle leaves.
      Walks top-down: a subtree entirely outside is detached whole; one that
      straddles the edge is opened and its children judged one by one. Never
      removed: terrain and far-fogged surfaces (the horizon), the metro's far
      HLOD, anything world-scale (the sea), anything dynamic. Colliders and
      platforms the city build added outside the circle go with it, so the
-     physics broadphase is jail-sized too. */
+     physics broadphase is jail-sized too.
+
+     STREAMED, NOTHING IT TAKES IS LOST: every piece is parked with the
+     streamer and stands again when the player comes (core/citystream.js
+     streamParkPruned). There is no builder to run a second time for any of
+     it, so a prune that destroyed (a phone's did, 2026-12-01 to 12-21) left
+     a phone whose run began at the airport without a downtown.
+
+     A BUILDING IS ONE THING (userData.bld, city/buildings.js makeBuilding).
+     Walls, slabs, stairs, glass frames and furniture come and go together: it
+     is never opened, whatever stands inside it, and its colliders, platforms
+     and sight blockers go where it goes. The four civic buildings each hold
+     one pool of loose office chairs, and a loose pool says userData.dynamic:
+     that read as "horizon inside", the building was opened, and all of its
+     walls, slabs and stairs were judged and taken one by one from under a
+     group that stayed in the scene. The next thing built into that group (the
+     lift, and the three floor slabs it cuts its shaft through) stood there
+     with no building round it. OWNER (his iPhone): "this type of broken
+     building". */
   function isHorizon(o) {
     const u = o.userData || {};
     if (u.worldSurface || u.terrain || u.metroFar || u.farLod != null || u.dynamic) return true;
@@ -159,25 +177,31 @@
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     return !!(m && (m.isShaderMaterial || (m.userData && m.userData._cbzFogScaled)));
   }
+  // a pool every building in the city writes into, for as long as the city stands
+  CBZ.sliceCityPool = function (o) {
+    const k = o.userData && o.userData.worldSpacePool;
+    return k === "cityInteriorGlow" || k === "cityBrokenWindowRooms";
+  };
   CBZ.slicePrune = function (root, colStart, platStart) {
     const s = CBZ.slice; if (!s || !root || !window.THREE) return null;
     const THREE = window.THREE;
     const R = s.keepR();
     const box = new THREE.Box3(), gb = new THREE.Box3(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
-    const stats = { removed: 0, kept: 0, opened: 0, instTrimmed: 0, colliders: 0, platforms: 0 };
+    const stats = { removed: 0, kept: 0, opened: 0, shellsOut: 0, colliders: 0, platforms: 0 };
     // NOT updateMatrixWorld: core/matrixskip.js makes it return early for a
     // hidden node, and the city root is hidden while it builds, so every
     // matrixWorld stayed identity and the prune judged each building by its
     // LOCAL bounds (all near the origin): the downtown streets were parked
     // as "725 m away" (the same trap core/batch.js documents).
     root.updateWorldMatrix(true, true);
-    // world bounds of a subtree; null if it holds horizon (never removed whole)
-    function boundsOf(o) {
+    // world bounds of a subtree; null if it holds horizon (never removed
+    // whole), unless `all`: a building's bounds are everything in it
+    function boundsOf(o, all) {
       let horizon = false;
       box.makeEmpty();
       o.traverse(function (c) {
         if (horizon) return;
-        if (isHorizon(c)) { horizon = true; return; }
+        if (!all && isHorizon(c)) { horizon = true; return; }
         const g = c.geometry;
         if (!g || !(c.isMesh || c.isLine || c.isPoints)) return;
         if (!g.boundingBox) { try { g.computeBoundingBox(); } catch (e) { return; } }
@@ -204,19 +228,29 @@
       const dz = Math.max(Math.abs(b.min.z - s.z), Math.abs(b.max.z - s.z));
       return dx * dx + dz * dz <= R * R;
     }
+    // out of the scene, into the streamer's hands (a fixed tool slice drops it)
+    function take(o, b, bld) {
+      const parent = o.parent;
+      parent.remove(o); stats.removed++; prunedTops.add(o);
+      return (s.stream && CBZ.streamParkPruned && CBZ.streamParkPruned(o, parent, b.clone(), bld)) || { cols: [], plats: [] };
+    }
     function judge(o, depth) {
       // a live body (an animal: userData.dynamic) is never opened: it moves,
       // so its parts were being parked one by one from under a group that
       // stayed and walked on without them (13.5k wildlife parts, measured)
       if (o.userData && o.userData.dynamic) { stats.kept++; return; }
-      const b = boundsOf(o);
+      // the rooms behind the windows are ONE pool for the whole city, and it
+      // grows as buildings are built (city/interiorlight.js): it always stands
+      if (CBZ.sliceCityPool(o)) { stats.kept++; return; }
+      const bld = o.userData && o.userData.bld;
+      const b = boundsOf(o, !!bld);
       if (b && b.isEmpty()) { stats.kept++; return; }
       if (b && outside(b)) {
-        const parent = o.parent;
-        parent.remove(o); stats.removed++; prunedTops.add(o);
-        if (s.stream && CBZ.streamParkPruned) CBZ.streamParkPruned(o, parent, b.clone(), null, null);
+        const job = take(o, b, bld);
+        if (bld) { stats.shellsOut++; gone.set(o, job); own(bld, job); }
         return;
       }
+      if (bld) { stats.kept++; stays.add(o); if (!inside(b)) own(bld, null); return; }
       if (b && inside(b)) { stats.kept++; return; }
       // straddles the edge, or holds horizon somewhere inside: open it
       if (o.children && o.children.length && depth < 6) {
@@ -227,6 +261,22 @@
       }
       stats.kept++;
     }
+    /* WHOSE COLLIDER IS IT. A building's boxes, floors and doors go with the
+       building: into its parked job, or not at all while it stands across the
+       edge. By its own lists, else by the group the record points into. */
+    const gone = new Map(), stays = new Set(), ownerOf = new Map();
+    function own(bld, job) {
+      const L = [bld.colliders, bld.platforms];
+      for (const a of L) for (const c of a || []) if (c) ownerOf.set(c, job);
+      for (const g of bld.windows || []) if (g && g.col) ownerOf.set(g.col, job);
+      for (const d of bld.doors || []) if (d && d.col) ownerOf.set(d.col, job);
+    }
+    // the job it is parked with; null: its building stands; undefined: nobody's
+    function holderOf(c) {
+      if (ownerOf.has(c)) return ownerOf.get(c);
+      for (let p = c.ref; p; p = p.parent) { if (gone.has(p)) return gone.get(p); if (stays.has(p)) return null; }
+      return undefined;
+    }
     const prunedTops = new Set();
     const kids = root.children.slice();
     for (const k of kids) judge(k, 0);
@@ -236,14 +286,6 @@
     // blockers, ~100 MB of heap) and still blocked sight where nothing stands.
     // Streamed, each goes with its parked job and returns when it does.
     stats.los = CBZ.sliceDropDetachedLos(root, prunedTops);
-    // merging + packing the parked far cells is memory, not the first frame:
-    // it runs once the run is playing (config.js CBZ.afterBoot); a cell the
-    // player reaches first simply comes back unpacked
-    if (s.stream && CBZ.streamCompactParked) {
-      const compact = function () { try { stats.compacted = CBZ.streamCompactParked(root); } catch (e) { console.error("[compact parked]", e); } };
-      if (CBZ.afterBoot) CBZ.afterBoot(compact); else compact();
-    }
-
     const keepRect = function (c) {
       if (!c || c.minX == null) return true;
       return CBZ.sliceKeepsRect(c.minX, c.maxX, c.minZ, c.maxZ);
@@ -253,6 +295,9 @@
     const cells = s.stream ? new Map() : null;
     const bucket = function (c, kind) {
       if (!cells) return;
+      c._city = true;                 // (city/mode.js stamps only what stands when the build ends)
+      const job = holderOf(c);
+      if (job) { job[kind].push(c); return; }
       const kx = Math.floor((c.minX + c.maxX) / 800), kz = Math.floor((c.minZ + c.maxZ) / 800);
       const k = kx + "," + kz;
       let e = cells.get(k);
@@ -264,17 +309,30 @@
     const cols = CBZ.colliders;
     if (cols && colStart != null && colStart < cols.length) {
       let w = colStart;
-      for (let i = colStart; i < cols.length; i++) { const c = cols[i]; if (keepRect(c)) cols[w++] = c; else { stats.colliders++; bucket(c, "cols"); } }
+      for (let i = colStart; i < cols.length; i++) { const c = cols[i]; if (ownerOf.has(c) ? !ownerOf.get(c) : keepRect(c) || holderOf(c) === null) cols[w++] = c; else { stats.colliders++; bucket(c, "cols"); } }
       cols.length = w;
     }
     const pl = CBZ.platforms;
     if (pl && platStart != null && platStart < pl.length) {
       let w = platStart;
-      for (let i = platStart; i < pl.length; i++) { const p = pl[i]; if (keepRect(p)) pl[w++] = p; else { stats.platforms++; bucket(p, "plats"); } }
+      for (let i = platStart; i < pl.length; i++) { const p = pl[i]; if (ownerOf.has(p) ? !ownerOf.get(p) : keepRect(p) || holderOf(p) === null) pl[w++] = p; else { stats.platforms++; bucket(p, "plats"); } }
       pl.length = w;
     }
     if (cells && CBZ.streamParkColliders) for (const e of cells.values()) CBZ.streamParkColliders(e.rect, e.cols, e.plats);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    /* MERGED AND PACKED WHILE IT WAITS (core/citystream.js streamCompactParked).
+       What was taken is the raw build, thousands of single meshes. On a phone
+       it is done here, under the loading card: it is the work the batch pass
+       does for a start that keeps these buildings, and a phone cannot hold
+       the raw ones while it plays. Elsewhere it is memory, not the first
+       frame: one job an idle slice once the run is playing (config.js
+       CBZ.afterBoot). Either way a job the player reaches first is merged as
+       it stands up. */
+    if (s.stream && CBZ.streamCompactParked) {
+      const some = function (n) { try { return CBZ.streamCompactParked(root, n); } catch (e) { console.error("[compact parked]", e); return 0; } };
+      const idle = function () { const n = some(1); stats.compacted = (stats.compacted || 0) + n; if (n) CBZ.afterBoot(idle); };
+      if (CBZ.isMobileDevice || !CBZ.afterBoot) stats.compacted = some(Infinity); else CBZ.afterBoot(idle);
+    }
     CBZ.slicePruneResult = stats;
     return stats;
   };
@@ -389,9 +447,9 @@
   const wantManifest = S || CBZ.STREAM_WANTED;
   if (wantManifest && typeof document !== "undefined" && document.readyState === "loading") {
     try {
-      const me = document.currentScript && document.currentScript.src;
-      const v = me && /\?v=([^&#]+)/.exec(me);
-      document.write('<script src="src/city/slice_manifest.js' + (v ? "?v=" + v[1] : "") + '"><\/script>');
+      // (a key of its own, that tools/bump-keys.mjs can see: borrowed from this
+      // file's, a new recording never reached a phone that had the old one)
+      document.write('<script src="src/city/slice_manifest.js?v=rec1130"><\/script>');
     } catch (e) { console.warn("[slice] manifest not loaded", e); }
   }
 })();

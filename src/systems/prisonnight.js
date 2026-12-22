@@ -582,8 +582,7 @@
      ========================================================== */
   CBZ.onAlways(93.55, function () {
     const cut = on() ? skyCut() : 0;
-    CBZ.skyCut = cut;
-    if (CBZ.setBlackLevel) CBZ.setBlackLevel(cut);
+    CBZ.skyCut = cut;                                 // (core/gfx.js takes the film's lifted black down by it)
     if (!on() && glintsDark) driveGlints(false);      // never leave the city's badges dark
   });
 

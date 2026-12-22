@@ -12,7 +12,9 @@
 
    So on touch, the things he can do right now are a short row of buttons:
      at the desk     Answer phone (it rings: the button pulses), Folders n,
-                     Briefing, Call back (someone is waiting)
+                     Briefing, Call back (someone is waiting), Send for
+                     (the phone's list of everybody he can call to the office:
+                     tap a name, "Come to my office"; city/president_meet.js)
      a folder open   its own words: Sign / Veto / Put down
      the book open   Back / Close / Next (and a swipe or the curled corner
                      still turn it; the stick and the fire button are hidden

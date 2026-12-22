@@ -397,7 +397,12 @@
        no kerb, no paint — a hut village has neither.
        ===================================================================== */
     const FOOTWAY = 2.4;                               // kerb face to lot line
-    const RURAL = cfg.streetStyle === "rural" || !(CBZ.streetKit && CBZ.streetKit.build);
+    /* A PLAN SOMEBODY DREW (cfg.layout: src/frontier/towns.js): lanes that bend,
+       lots cut along them, each with the building that stands on it (lt.pick).
+       It is laid like a village's plan, on the land, with no kerbed grid; its
+       houses and shops are a town's. */
+    const LAY = cfg.layout || null;
+    const RURAL = !!LAY || cfg.streetStyle === "rural" || !(CBZ.streetKit && CBZ.streetKit.build);
     /* A SMALL TOWN IS PLANNED AS ONE (city/townplan.js, the layout sweep):
        a Main Street the road into town becomes, narrow streets behind it,
        shops in a row, houses in rows, and an edge of houses, lanes, a church
@@ -445,12 +450,12 @@
     }
     // a village's plan: tracks from where the road arrives, its meeting
     // ground, its compounds (city/townplan.js villagePlan)
-    const VP = VILLAGE ? TP.villagePlan({ R: authoredRect(), gates: TP.gates(cfg, authoredRect()), salt: 0x7a1 }) : null;
+    const VP = LAY ? LAY : VILLAGE ? TP.villagePlan({ R: authoredRect(), gates: TP.gates(cfg, authoredRect()), salt: 0x7a1 }) : null;
     const isMainLine = function (vertical, k) { return SP ? SP.isMain(vertical, k) : (!vertical && k === spineJ); };
     // (a planned town lays its own lines: not cols + 1 of them)
     const NXL = xLines.length - 1, NZL = zLines.length - 1;
-    const minX = xLines[0] - xW[0] / 2, maxX = xLines[NXL] + xW[NXL] / 2;
-    const minZ = zLines[0] - zW[0] / 2, maxZ = zLines[NZL] + zW[NZL] / 2;
+    const minX = LAY ? LAY.rect.minX : xLines[0] - xW[0] / 2, maxX = LAY ? LAY.rect.maxX : xLines[NXL] + xW[NXL] / 2;
+    const minZ = LAY ? LAY.rect.minZ : zLines[0] - zW[0] / 2, maxZ = LAY ? LAY.rect.maxZ : zLines[NZL] + zW[NZL] / 2;
     const rect = { minX, maxX, minZ, maxZ };
     const townRoads = [];   // {x,z,vertical,len,w,...}
     // the block (i,j): the rectangle between its four road edges
@@ -507,7 +512,7 @@
        straight stretches where each mostly runs; nobody drives a car down
        them. HARNESS TRAP: the records are the tracks' straight stand-ins,
        up to a couple of metres off a bend. */
-    if (VILLAGE) {
+    if (VP) {
       for (const r0 of VP.records) {
         const seg = Object.assign({}, r0, { district: cfg.district || "town", lanesPerDir: 1, laneW: Math.min(3.4, r0.w / 2), litByTown: true,
           kit: true, footway: 0, rural: true, track: true, village: true, noTraffic: true, main: r0.main || undefined });
@@ -568,7 +573,8 @@
     }
     if (STREET) squareCell = null;      // a planned town's green is a lot on Main Street (section 4)
     // (a village's meeting ground is its plan's: the well stands in it)
-    if (VP) squareCell = { bx: VP.square.x, bz: VP.square.z, w: VP.square.r * 2 + 3, d: VP.square.r * 2 + 3 };
+    if (LAY) squareCell = null;
+    else if (VP) squareCell = { bx: VP.square.x, bz: VP.square.z, w: VP.square.r * 2 + 3, d: VP.square.r * 2 + 3 };
 
     function ringOf(i, j) {
       return Math.max(Math.abs(i - centerCol), Math.abs(j - centerRow));
@@ -697,14 +703,19 @@
     function ownRoad(r) { return (r.litByTown && r.kit && r.district === ownDistrict) || (r.lane && r.owner === ownLane); }
     const A_RO = A || cfg.arena || CBZ._settlementArena
       || (CBZ.city && CBZ.city.arena) || (CBZ.cityState && CBZ.cityState.arena) || null;
+    // the suburb round this town, laid yet or not (city/metro.js RINGS): the
+    // edge stays on the town's side of the line between them, and asks nothing
+    // of the ring's own streets and land, which may or may not be there yet
+    const ringLand = CBZ.metroRingLand ? CBZ.metroRingLand(cfg.id, cfg.region) : null;
     function fringeFree(x0, x1, z0, z1) {
+      if (ringLand && (x0 < ringLand.minX || x1 > ringLand.maxX || z0 < ringLand.minZ || z1 > ringLand.maxZ)) { fringeNo.place++; return false; }
       // ground the caller says is spoken for (cfg.keepClear: a motel's car park, a quay)
       for (const c of cfg.keepClear || []) if (x1 > c.minX && x0 < c.maxX && z1 > c.minZ && z0 < c.maxZ) { fringeNo.place++; return false; }
       // other roads (the town's own streets are inside its rect)
       const rds = (A_RO && A_RO.roads) || [];
       for (let q = 0; q < rds.length; q++) {
         const r = rds[q];
-        if (!r || townRoads.indexOf(r) >= 0 || ownRoad(r) || !isFinite(r.x) || !isFinite(r.len)) continue;
+        if (!r || townRoads.indexOf(r) >= 0 || ownRoad(r) || !isFinite(r.x) || !isFinite(r.len) || (ringLand && r.owner === ringLand.ring)) continue;
         const hw = (r.w || 10) / 2 + 3.5, hl = r.len / 2 + 2;
         const rx0 = r.vertical ? r.x - hw : r.x - hl, rx1 = r.vertical ? r.x + hw : r.x + hl;
         const rz0 = r.vertical ? r.z - hl : r.z - hw, rz1 = r.vertical ? r.z + hl : r.z + hw;
@@ -727,7 +738,7 @@
       const regs = (A_RO && A_RO.regions) || [];
       for (let q = 0; q < regs.length; q++) {
         const g = regs[q];
-        if (!g || g.underlay) continue;
+        if (!g || g.underlay || (ringLand && g.metro === ringLand.ring)) continue;
         if (g.kind === "circle") { if (isFinite(g.cx) && Math.hypot(Math.max(x0 - g.cx, 0, g.cx - x1), Math.max(z0 - g.cz, 0, g.cz - z1)) < g.r + 4 && Math.hypot(cx - g.cx, cz - g.cz) > g.r) { fringeNo.place++; return false; } continue; }
         if (!isFinite(g.minX)) continue;
         if (cx > g.minX && cx < g.maxX && cz > g.minZ && cz < g.maxZ) continue;
@@ -1059,7 +1070,8 @@
     const shopFlavor0 = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
     for (const lt of lots) {
       let pick = null;
-      if (deal) pick = deal.assign.get(lt) || null;
+      if (LAY) pick = lt.pick || null;
+      else if (deal) pick = deal.assign.get(lt) || null;
       else {
         // DETERMINISM-SACRED: exactly the same two cfg.rng() draws per lot as the
         // baseline — draw #1 (density roll) then, if not skipped, draw #2 (wpick).
@@ -1095,17 +1107,17 @@
            level, nudged by what the home rents for). A street with money
            builds two storeys where a poor one builds a bungalow, and each
            wears a house grammar of its own kind. Pure geometry: no rng draw. */
-        const HK = !isShop && CBZ.cityHouse ? CBZ.cityHouse : null;
-        const hWealth = HK && !RURAL ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
+        const HK = !isShop && CBZ.cityHouse ? CBZ.cityHouse : null, HUTS = RURAL && !LAY;
+        const hWealth = HK && !HUTS ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
           building: { home: { rent: pick.rent != null ? pick.rent : 90 } } }) : 0.5;
-        const hTier = HK && !RURAL ? HK.tierOf(hWealth) : "mid";
+        const hTier = HK && !HUTS ? HK.tierOf(hWealth) : "mid";
         /* WHAT KIND OF HOME (city/house_plan.js plans it inside): a SHACK is a
            one-room shack on its lot (it was a ten-metre two-bedroom house
            with a hall), a Trailer a double-wide manufactured home
            (city/facades/trailer.js); every other home a house. */
         const homeNm = !isShop ? String(pick.name || "") : "";
         const SHACK = /^shack$/i.test(homeNm), TRAILER = /trailer/i.test(homeNm);
-        const storeys = (SHACK || TRAILER) ? 1 : (!RURAL && HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
+        const storeys = (SHACK || TRAILER) ? 1 : (!HUTS && HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
         const color = pick.color != null ? pick.color : WOOD;
         // V2: numeric door side (see SIDE_IDX finding). Homes use the shared
         // clean glass shell; buildings.js deliberately normalizes the removed
@@ -1147,7 +1159,7 @@
            front yard with side yards, beside a garage on the lot's centreline
            (where city/approach.js lays the driveway), and the land round it is
            dressed after the shell is built. Pure geometry: no rng draw. */
-        const HLOT = !isShop && CBZ.houseLot && !RURAL ? CBZ.houseLot.plan({
+        const HLOT = !isShop && CBZ.houseLot && !HUTS ? CBZ.houseLot.plan({
           cx: lt.cx, cz: lt.cz, w: lt.w, d: lt.d, nx: lt.door.nx, nz: lt.door.nz,
           want: TRAILER ? { w: Math.min(16.0, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE), d: 8.6 }
             : SHACK ? { w: 6.6, d: 5.6 }
@@ -1165,9 +1177,9 @@
         // stair instead of a service core, a house grammar by who lives there.
         // Rural village homes (<= 2 storeys) ALSO get a real house floor plan
         // instead of falling into an apartment dresser on floor 0.
-        const isHouse = !!((HLOT || (RURAL && storeys <= 2)) && HK && storeys <= 4);
-        const hStyle = !RURAL && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
-          : !RURAL && isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
+        const isHouse = !!((HLOT || (HUTS && storeys <= 2)) && HK && storeys <= 4);
+        const hStyle = !HUTS && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
+          : !HUTS && isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
           ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district }, storeys, hWealth) : null;
         /* SHOP FRONTS STAND SIDE BY SIDE. A shop in the row on Main Street
            runs from lot line to lot line less 15 cm a side, so the next
@@ -1187,7 +1199,7 @@
         // (a boarding house's stair is its plan's, beside its corridor, as a
         //  house's is: no service core, whose slab hole the plan would not use)
         const lodgingPick = isShop && (pick.shopKind || inferShopKind(pick.name)) === "lodging";
-        const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null)
+        const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: LAY && LAY.def && LAY.def.dying && hStyle === "trailer" ? { style: hStyle, worn: true } : { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null)
           : (lotReach > 0.05 ? Object.assign({}, baseOpts, { reach: lotReach }) : baseOpts);
         // the door point: 1.6 m out from the door, wherever the house stands
         const doorPt = HLOT
@@ -1611,7 +1623,8 @@
       const LITE = CBZ.facadeLite ? CBZ.facadeLite() : false, STEP = LITE ? 5 : 2.5;
       const DIRT = mixHex(pal.road != null ? pal.road : 0x5a4f3e, 0, 0.45);
       const trackG = [], fringeG = [];
-      if (VP) for (const L of VP.lanes) {
+      if (LAY && LAY.ground) { /* its own (cfg.layout.ground: src/frontier/land.js townGround) */ }
+      else if (VP) for (const L of VP.lanes) {
         trackG.push(polyTrackGeo(L.pts, L.half, 0.05, 0x71a));
         fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, 0.04, 0x71b));
       }
@@ -1620,7 +1633,7 @@
         trackG.push(trackGeo(s, half, 0.05, 0x71a, STEP));
         fringeG.push(trackGeo(s, half + 1.3, 0.04, 0x71b, STEP));
       }
-      mergeAdd(root, fringeG, layerMat(mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
+      mergeAdd(root, fringeG, layerMat(pal.edge != null ? pal.edge : mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
       mergeAdd(root, trackG, layerMat(DIRT, 2), { receive: true });
       for (const s of townRoads) { s.footway = 0; s.rural = true; }
     }
@@ -1756,7 +1769,7 @@
     //      from the plot's front to the lane. An empty plot stays grass. One
     //      merged mesh for the village. (A kerbed town's lots are 5b's.)
     // =====================================================================
-    if (!kit) {
+    if (!kit && !(LAY && LAY.ground)) {
       const yardG = [];
       const n = (CBZ.facadeLite && CBZ.facadeLite()) ? 10 : 16;
       for (const lt of lots) {
@@ -1894,6 +1907,26 @@
     // walk does not light them either.)
     const LAMP_MAX = VILLAGE ? 0 : 64;
     let si = 0;
+    // a street that bends (cfg.layout) is lit along its own line: a mast every
+    // 30 m, one side then the other, clear of its lots and the side streets
+    // (its straight records are too short for the walk below)
+    if (LAY) {
+      si = townRoads.length;
+      for (const L of LAY.lanes) {
+        const gap = L.lamps == null ? 30 : L.lamps; if (!gap) continue;
+        let left = gap * 0.6, sgn = 1;
+        for (let i = 0; i + 1 < L.pts.length && lampSpots.length < LAMP_MAX; i++) {
+          const ax = L.pts[i][0], az = L.pts[i][1], dx = L.pts[i + 1][0] - ax, dz = L.pts[i + 1][1] - az, len = Math.hypot(dx, dz) || 1;
+          left -= len; if (left > 0) continue; left += gap; sgn = -sgn;
+          for (const side of [sgn, -sgn]) {
+            const fx = side * dz / len, fz = -side * dx / len, off = L.half + 0.9, lx = ax + dx / 2 - fx * off, lz = az + dz / 2 - fz * off;
+            if (keptFront(lx, lz, 0.5, null) || LAY.lots.concat(LAY.dead).some(function (q) { return Math.abs(lx - q.cx) < q.w / 2 + 0.4 && Math.abs(lz - q.cz) < q.d / 2 + 0.4; })
+              || LAY.lanes.some(function (o) { return o !== L && o.pts.some(function (p) { return Math.hypot(p[0] - lx, p[1] - lz) < o.half + 1.8; }); })) continue;
+            lampSpots.push({ x: lx, z: lz, ang: Math.atan2(fx, fz), fx: fx, fz: fz, half: L.half, off: off }); sgn = side; break;
+          }
+        }
+      }
+    }
     for (; si < townRoads.length && lampSpots.length < LAMP_MAX; si++) {
       const seg = townRoads[si];
       const half = seg.w / 2;
@@ -1942,7 +1975,7 @@
       dummy2.updateMatrix(); headIM.setMatrixAt(i, dummy2.matrix);
       // the head's light on the road: city/props.js builds one ground pool per
       // entry with the city's lamp pools (these streets are skipped by its walk)
-      if (A) (A._townLampHeads = A._townLampHeads || []).push({ x: sp.x + sp.fx * LM.headZ, z: sp.z + sp.fz * LM.headZ, y: gy0 + LM.headY - 0.08, h: gy0 + LM.headY, ang: sp.ang });
+      if (A) (A._townLampHeads = A._townLampHeads || []).push({ im: headIM, i: i, x: sp.x + sp.fx * LM.headZ, z: sp.z + sp.fz * LM.headZ, y: gy0 + LM.headY - 0.08, h: gy0 + LM.headY, ang: sp.ang });
       // A POLE YOU CAN WALK THROUGH IS SCENERY. Slim, matched to the 0.16 butt.
       if (CBZ.colliders) {
         CBZ.colliders.push({ minX: sp.x - 0.18, maxX: sp.x + 0.18, minZ: sp.z - 0.18, maxZ: sp.z + 0.18, y0: 0, y1: 4.5, ref: null, noCam: true, noAircraft: true });

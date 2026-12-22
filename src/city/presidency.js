@@ -2104,9 +2104,14 @@
   //  §3a  THE CABINET — the people the orders come out of. Real ledger
   //  identities (cityPedStash, the same shape the cell roster uses), minted
   //  once per world off a named seed stream and persisted with the rest of
-  //  this file's state. The Vice President is NOT minted: he is whoever the
-  //  polity ledger says is the country's deputy, so the man who is sworn in
-  //  when you die is the man the office called the Vice President.
+  //  this file's state. The Vice President is one more post here (his name,
+  //  his loyalty, his politics live on the same record as the General's), and
+  //  he is ALSO the polity ledger's deputy: syncDeputy() keeps the two the
+  //  same man, so whoever the office called the Vice President is the one who
+  //  is sworn in when you die. (Nobody ever minted a deputy for a country:
+  //  officials.js mintHolder does it for cities only. So the vp read below
+  //  was null in every real game, there was no Vice President, and a dead
+  //  President was always followed by the General.)
   //  president_office.js reads cabinet() so the General on the desk phone is
   //  the same General standing in the Situation Room.
   // ============================================================
@@ -2121,35 +2126,58 @@
     { key: "cia", title: "CIA Director", prefix: "Director", job: "intelligence director", archetype: "professional" },
     { key: "ss", title: "Secret Service Director", prefix: "Director", job: "secret service director", archetype: "professional" },
     { key: "interior", title: "Interior Minister", prefix: "Minister", job: "interior minister", archetype: "professional" },
+    // elected with you, so he is the one you cannot simply fire
+    // (city/president_staff.js); the country's deputy
+    { key: "vp", title: "Vice President", prefix: "Vice President", job: "vice president", archetype: "professional" },
   ];
+  function mintPost(R, i, stream) {
+    // somebody already stands as the country's deputy (a save, an election):
+    // he is the Vice President, not a second person
+    if (R.key === "vp") {
+      const rec = seatRec() || countryRecAny(), sid = rec && rec.office ? rec.office.deputy : null;
+      const nm = sid && sid !== PLAYER_SID_ ? nameOfSid(sid) : null;
+      if (nm && nm !== "Someone") {
+        let gd = "m"; try { gd = CBZ.officials.identityOf(sid).gender || "m"; } catch (e) {}
+        return { name: nm, sid: sid, role: R.title, gender: gd, dead: false, refused: 0, loyalty: 60, trait: null };
+      }
+    }
+    const gender = stream() < 0.68 ? "m" : "f";
+    const name = CBZ.cityMintName ? CBZ.cityMintName(stream, gender) : (R.title + " " + (i + 1));
+    const obj = { _parked: true, nameKnown: true, kind: "civilian", archetype: R.archetype, name: name, gender: gender, job: R.job, wealth: 0.7, aggr: 0.2, cash: 300 };
+    if (CBZ.cityPedStash) { try { CBZ.cityPedStash(obj); } catch (e) {} }
+    return { name: name, sid: obj._sid || ("cab_" + R.key), role: R.title, gender: gender, dead: false, refused: 0, loyalty: 60, trait: null };
+  }
+  /* ONE MAN, TWO LEDGERS. The living Vice President is the seat's deputy; a
+     Vice President who has taken the seat, or whose chair is empty, is not. */
+  function syncDeputy() {
+    const S = st(), c = S.cabinet && S.cabinet.vp;
+    const rec = seatRec() || presRec();
+    if (!c || !rec || !rec.office || rec.kind === "city") return;
+    if (!c.dead && rec.office.holder === c.sid) { c.dead = true; c.vacant = true; }      // he is President now
+    if (c.dead) { if (rec.office.deputy === c.sid) rec.office.deputy = null; return; }
+    // a junta or a crown that took the country did not keep the old one's deputy
+    if (rec.office.holder !== PLAYER_SID_ && /dictator|fascis|junta|monarch/.test(String(rec.govType || ""))) return;
+    if (rec.office.holder && rec.office.deputy !== c.sid) rec.office.deputy = c.sid;
+  }
   function surname(n) { const p = String(n || "").trim().split(/\s+/); return p[p.length - 1] || n; }
   function cabinet() {
     const S = st();
-    // a save from before a post existed gets that post filled (its own stream)
-    if (S.cabinet) {
-      for (let i = 0; i < CABINET_ROLES.length; i++) {
-        const R = CABINET_ROLES[i];
-        if (S.cabinet[R.key]) continue;
-        const stream = CBZ.seedStream ? CBZ.seedStream("presidency:cabinet:" + R.key) : rng;
-        const gender = stream() < 0.68 ? "m" : "f";
-        const name = CBZ.cityMintName ? CBZ.cityMintName(stream, gender) : (R.title + " " + (i + 1));
-        const obj = { _parked: true, nameKnown: true, kind: "civilian", archetype: R.archetype, name: name, gender: gender, job: R.job, wealth: 0.7, aggr: 0.2, cash: 300 };
-        if (CBZ.cityPedStash) { try { CBZ.cityPedStash(obj); } catch (e) {} }
-        S.cabinet[R.key] = { name: name, sid: obj._sid || ("cab_" + R.key), role: R.title, gender: gender, dead: false, refused: 0, loyalty: 60, trait: null };
-      }
+    // a save from before a post existed gets that post filled (its own stream):
+    // an old save's first look at the cabinet is what gives it a Vice President
+    const fresh_ = !S.cabinet;
+    if (fresh_) S.cabinet = {};
+    let shared = null, minted = false;
+    for (let i = 0; i < CABINET_ROLES.length; i++) {
+      const R = CABINET_ROLES[i];
+      if (S.cabinet[R.key]) continue;
+      // (the eight first posts of a new cabinet share one stream, as they
+      // always have: the same world keeps the same General)
+      const own = !fresh_ || R.key === "vp";
+      if (!own && !shared) shared = CBZ.seedStream ? CBZ.seedStream("presidency:cabinet") : rng;
+      S.cabinet[R.key] = mintPost(R, i, own ? (CBZ.seedStream ? CBZ.seedStream("presidency:cabinet:" + R.key) : rng) : shared);
+      minted = true;
     }
-    if (!S.cabinet) {
-      S.cabinet = {};
-      const stream = CBZ.seedStream ? CBZ.seedStream("presidency:cabinet") : rng;
-      for (let i = 0; i < CABINET_ROLES.length; i++) {
-        const R = CABINET_ROLES[i];
-        const gender = stream() < 0.68 ? "m" : "f";
-        const name = CBZ.cityMintName ? CBZ.cityMintName(stream, gender) : (R.title + " " + (i + 1));
-        const obj = { _parked: true, nameKnown: true, kind: "civilian", archetype: R.archetype, name: name, gender: gender, job: R.job, wealth: 0.7, aggr: 0.2, cash: 300 };
-        if (CBZ.cityPedStash) { try { CBZ.cityPedStash(obj); } catch (e) {} }
-        S.cabinet[R.key] = { name: name, sid: obj._sid || ("cab_" + R.key), role: R.title, gender: gender, dead: false, refused: 0, loyalty: 60, trait: null };
-      }
-    }
+    if (minted) syncDeputy();
     const out = {};
     for (let i = 0; i < CABINET_ROLES.length; i++) {
       const R = CABINET_ROLES[i], c = S.cabinet[R.key];
@@ -2158,12 +2186,7 @@
         loyalty: isFinite(c.loyalty) ? +c.loyalty : 60, trait: c.trait || null, refused: c.refused | 0, ideology: c.ideology || null,
         display: R.prefix ? (R.prefix + " " + surname(c.name)) : c.name };
     }
-    const rec = seatRec() || countryRecAny();
-    const vpSid = rec && rec.office ? rec.office.deputy : null;
-    let vpName = null;
-    if (vpSid && CBZ.officials && CBZ.officials.identityOf) { try { const id = CBZ.officials.identityOf(vpSid); vpName = id && id.name; } catch (e) {} }
-    out.vp = vpSid ? { name: vpName || "the Vice President", sid: vpSid, role: "Vice President", dead: false,
-      display: vpName ? "Vice President " + surname(vpName) : "The Vice President" } : null;
+    if (out.vp && out.vp.dead) out.vp = null;          // an empty chair: nobody to name
     return out;
   }
 
@@ -2295,6 +2318,7 @@
     const S = st(), c = S.cabinet && S.cabinet[role];
     if (!c) return false;
     c.dead = true; c.vacant = true;
+    if (role === "vp") syncDeputy();
     if (opts && opts.keep) {
       const p = OFF.peds[role];
       OFF.peds[role] = null;
@@ -2309,6 +2333,7 @@
     if (!R || !who || !who.name) return false;
     S.cabinet[role] = { name: who.name, sid: who.sid || ("cab_" + role + "_" + day()), role: R.title, gender: who.gender || "m", dead: false, refused: 0,
       loyalty: isFinite(who.loyalty) ? +who.loyalty : 60, trait: who.trait || null, ideology: who.ideology || null };
+    if (role === "vp") syncDeputy();
     releaseOfficer(role);
     return true;
   }
@@ -4174,7 +4199,7 @@
       const rec = h.rec;
       rec.office.holder = rec.office.deputy || null;
       rec.office.deputy = null;
-      rec.vacuum = d;
+      rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
       big(auth ? "INSTITUTIONAL REVOLT — DEPOSED" : "REMOVED FROM OFFICE — WARRANT ISSUED");
       news(auth ? "Security forces refuse orders and depose the ruler. A warrant is issued."
         : "Emergency removal invoked. Secret Service stands down; federal marshals move to arrest the former President.");
@@ -4237,7 +4262,7 @@
         const rec = h.rec;
         rec.office.holder = rec.office.deputy || null;
         rec.office.deputy = null;
-        rec.vacuum = d;
+        rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
         big("CONVICTED, REMOVED FROM OFFICE");
         news("The Senate convicts. The presidency is stripped; the marshals have a warrant.");
         S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = "Corruption in office";
@@ -4442,16 +4467,22 @@
   // death subscriber runs: the deputy holds the seat, or nobody does. A seat
   // with nobody in it during a national emergency does not stay empty. The
   // General takes it, the regime becomes a dictatorship, and the dressing on
-  // the Mansion (president_regime.js) turns into a junta's. The same happens
-  // if the country was already under emergency rule past 70: the army does
-  // not hand power to a civilian in the middle of a crisis it was given.
+  // the Mansion (president_regime.js) turns into a junta's. While there is a
+  // living Vice President the seat is his: the army takes it from him only in
+  // a coup, never because of a dice roll on how strong the emergency was.
+  function coupLive() {
+    const D = CBZ.dissent, Sm = CBZ.presStorm;
+    try { if (D && D.status) { const q = D.status(); if (q && q.coupDay != null) return true; } } catch (e) {}
+    try { if (D && D.stage && (D.stage() | 0) >= 4) return true; } catch (e) {}
+    try { if (Sm && Sm.active && Sm.active() && Sm.audit && Sm.audit().kind === "coup") return true; } catch (e) {}
+    return false;
+  }
   function resolveSuccession(rec) {
     const sid = rec && rec.office ? rec.office.holder : null;
-    const p = politics();
-    const emergency = (p && p.emergencyPowers) || 0;
     const cab = cabinet();
     const gen = cab.general && !cab.general.dead ? cab.general : null;
-    if (gen && rec && rec.office && (!sid || (emergency >= 70 && h01(day(), emergency | 0, 7717) < 0.6))) {
+    syncDeputy();                 // the Vice President just sworn in has left his own chair
+    if (gen && rec && rec.office && (!sid || coupLive())) {
       rec.office.holder = gen.sid;
       rec.office.deputy = null;
       if (CBZ.regimes && CBZ.regimes.transition) { try { CBZ.regimes.transition(rec, "dictatorship", day(), -4); } catch (e) {} }
@@ -4509,6 +4540,13 @@
   }
   if (CBZ.onOfficialDeath) CBZ.onOfficialDeath(function (rec, sid) {
     if (!rec || rec.kind !== "country" || !sid) return;
+    // THE VICE PRESIDENT DIES: his chair is empty until you fill it
+    const vp = st().cabinet && st().cabinet.vp;
+    if (vp && !vp.dead && vp.sid === sid && sid !== SEAM.lastSid) {
+      vp.dead = true; vp.vacant = true;
+      emitEvent("cabinet-death", { role: "vp", name: vp.name });
+      return;
+    }
     // Only the man who SAT. officials.js also calls its subscribers when a
     // deputy dies; the last polled holder is the difference.
     if (sid !== SEAM.lastSid) return;
@@ -4521,6 +4559,9 @@
     SEAM.pollT -= dt;
     if (SEAM.pollT > 0) return;
     SEAM.pollT = 0.5;
+    // the country has a Vice President from the day it has a President, an
+    // old save's included (cabinet() fills a post the save never had)
+    { const S = st(), r0 = presRec(); if (r0 && r0.office && r0.office.holder) { if (!S.cabinet || !S.cabinet.vp) cabinet(); syncDeputy(); } }
     const cur = current();
     // FALLBACK for a body that died without passing cityKillPed (a sweep that
     // stamps .dead directly): the head of state we polled is dead and nobody

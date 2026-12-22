@@ -339,17 +339,94 @@
 
   /* THE DINING ROOM: booths along both side walls, tables in the middle. */
   const RED = 0xb8352f, RED_D = 0x8e2723, LAM = 0xe8e2d4;
+  /* WHAT HANGS AND STANDS ROUND THE WALLS of a place people sit in: a jukebox
+     (or a bar's dartboard), a clock, framed pictures, a coat rail, a gumball
+     machine by the door. Each asks for wall with no window in it, and the ones
+     on the floor ask the ledger. A town's diner and its bar were four bare
+     painted walls round a counter. */
+  const NEON = [0xff4a6a, 0x4ad0ff, 0xffb84a, 0x7cff8a];
+  function onWall(B, F, s, u, v) { return Piece(B, F, s * u, v, -s, 0); }       // z = into the room
+  function jukebox(P) {
+    P.box(0, 0, 0.3, 0.9, 0.12, 0.56, 0x3a2418);                                          // plinth
+    P.box(0, 0.12, 0.3, 0.86, 0.92, 0.5, 0x7a2f22);                                       // cabinet
+    for (const a of [-1, 1]) { P.box(a * 0.39, 0.2, 0.565, 0.07, 1.06, 0.02, 0xffb84a, { glow: true }); P.box(a * 0.45, 0.1, 0.3, 0.03, 1.2, 0.54, CHROME); }
+    P.box(0, 0.24, 0.56, 0.6, 0.4, 0.02, WIRE);                                           // speaker cloth
+    for (let i = 0; i < 6; i++) P.box(0, 0.27 + i * 0.065, 0.575, 0.58, 0.012, 0.012, CHROME);
+    P.box(0, 0.7, 0.57, 0.64, 0.05, 0.05, CHROME);
+    P.box(0, 0.78, 0.555, 0.62, 0.26, 0.03, 0xf4e2b8, { glow: true });                    // the title cards
+    for (let i = 0; i < 4; i++) for (const a of [-1, 1]) P.box(a * 0.15, 0.81 + i * 0.055, 0.575, 0.26, 0.036, 0.006, i % 2 ? 0xb8352f : 0x35506a);
+    P.box(0, 1.04, 0.3, 0.8, 0.26, 0.46, 0x5a2018); P.box(0, 1.08, 0.545, 0.62, 0.17, 0.02, 0xff6a4a, { glow: true });
+    P.box(0, 1.3, 0.3, 0.62, 0.1, 0.42, 0x7a2f22); P.box(0, 1.4, 0.3, 0.4, 0.05, 0.36, CHROME);
+    P.solid(-0.46, 0.46, 0, 0.6, 1.4);
+  }
+  function gumball(P) {
+    P.cyl(0, 0, 0.2, 0.15, 0.05, IRON); P.cyl(0, 0.05, 0.2, 0.03, 0.7, IRON);
+    P.box(0, 0.75, 0.2, 0.2, 0.22, 0.2, RED); P.box(0, 0.8, 0.305, 0.07, 0.09, 0.02, CHROME);
+    P.cyl(0, 0.97, 0.2, 0.12, 0.2, 0xd8b6a2); P.cyl(0, 1.17, 0.2, 0.1, 0.05, RED);
+    P.solid(-0.16, 0.16, 0.04, 0.36, 1.2);
+  }
+  function framed(P, yb, w, h, col, h0) {
+    P.box(0, yb, 0.02, w, h, 0.03, 0x2a2018); P.box(0, yb + 0.035, 0.037, w - 0.07, h - 0.07, 0.006, 0xe9e2d0);
+    P.box(0, yb + 0.07, 0.042, w - 0.16, h - 0.14, 0.004, col);                             // the picture: sky, ridge, foreground
+    P.box(0, yb + 0.07, 0.046, w - 0.16, (h - 0.14) * (0.3 + 0.2 * h0), 0.004, 0x4c4a40); P.box((h0 - 0.5) * (w - 0.4), yb + 0.07, 0.049, (w - 0.16) * 0.4, (h - 0.14) * 0.62, 0.004, 0x6d6a5c);
+  }
+  function clock(P, yb) { P.box(0, yb, 0.03, 0.34, 0.34, 0.04, 0x2a2c30); P.box(0, yb + 0.03, 0.052, 0.28, 0.28, 0.006, 0xf4f1e6); P.box(0, yb + 0.165, 0.058, 0.012, 0.1, 0.004, BLK); P.box(0.035, yb + 0.165, 0.058, 0.075, 0.012, 0.004, BLK); }
+  function neonCup(P, yb, col) {                                                          // a cup and its steam, in tube
+    const g = { glow: true }; P.box(0, yb - 0.05, 0.025, 0.7, 0.62, 0.02, 0x17181b);
+    P.box(-0.17, yb + 0.06, 0.05, 0.022, 0.22, 0.02, col, g); P.box(0.13, yb + 0.06, 0.05, 0.022, 0.22, 0.02, col, g); P.box(-0.02, yb + 0.04, 0.05, 0.32, 0.022, 0.02, col, g); P.box(-0.02, yb + 0.27, 0.05, 0.32, 0.018, 0.02, col, g);
+    P.box(0.19, yb + 0.21, 0.05, 0.11, 0.02, 0.02, col, g); P.box(0.19, yb + 0.1, 0.05, 0.11, 0.02, 0.02, col, g); P.box(0.24, yb + 0.1, 0.05, 0.02, 0.13, 0.02, col, g);
+    for (const x of [-0.1, 0, 0.1]) P.box(x, yb + 0.33 + Math.abs(x) * 0.3, 0.05, 0.016, 0.13, 0.02, 0xfff2d8, g);
+  }
+  function dartboard(P, yb) {
+    P.box(0, yb - 0.12, 0.015, 0.86, 0.86, 0.03, 0x3a2a1c); P.cyl(0, yb + 0.29, 0.05, 0.02, 0.02, RED);
+    for (let r = 4; r > 0; r--) for (const q of [0, 1]) P.box(0, yb + 0.31 - (q ? r * 0.057 : r * 0.04), 0.036 + (4 - r) * 0.004 + q * 0.001, 2 * (q ? r * 0.04 : r * 0.057), 2 * (q ? r * 0.057 : r * 0.04), 0.004, [0xb8352f, 0x1f2a22, 0xe9e2d0, 0x1f2a22][r - 1]);
+  }
+  function dressWalls(B, F, ctx, bar) {
+    const y = B.fy, Ti = ctx.Ti, K = ctx.K, wall = (s, v, half, yb, yt) => !(ctx.winSide && ctx.winSide(s, v - half, v + half, y + yb, y + yt));
+    // the big piece: the first clear run of side wall by the front, on the side the hash picks
+    const s0 = B.h(3, 8, 0x6a7) < 0.5 ? 1 : -1; let big = false;
+    for (const s of [s0, -s0]) for (let v = ctx.wt + 0.75; v < ctx.Bi - 0.6 && !big; v += 0.35) {
+      const P = onWall(B, F, s, Ti, v), R = P.rect(-0.5, 0.5, 0, 1.0); if (!ctx.free(R) || !wall(s, v, 0.45, 0.2, 1.4)) continue;
+      ctx.take(P.rect(-0.5, 0.5, 0, 0.7)); jukebox(P); big = true; if (B.lamp) B.lamp(F.x(P.u(0, 0.9), P.v(0, 0.9)), F.z(P.u(0, 0.9), P.v(0, 0.9)), y + 1.0, { r: 2.4, i: 0.35, color: 0xffa060 });
+    }
+    // the picture rail: something every couple of metres where there is wall for it
+    let k = 0;
+    for (const s of [-1, 1]) for (let v = ctx.wt + 0.7, last = -9; v < ctx.Bi - 0.5; v += 0.25) {
+      if (v - last < 1.5) continue; const h0 = B.h(k + 5, s + 3, 0x6a8), P = onWall(B, F, s, Ti, v);
+      if (!wall(s, v, 0.48, 1.35, 2.3) || (ctx.inRoom && ctx.inRoom(P.rect(-0.4, 0.4, 0, 0.2)))) continue;
+      k++; last = v;
+      if (bar && k === 3) dartboard(P, 1.45); else if (k % 4 === 1) neonCup(P, 1.55, NEON[(h0 * 4) | 0]); else if (k % 4 === 3) clock(P, 1.85); else framed(P, 1.42, 0.62 + h0 * 0.3, 0.5, [0x7fa3bd, 0xc99a5a, 0x8d9c74, 0xb87a5c][(h0 * 4) | 0], h0);
+    }
+    // a machine for the change in your pocket, beside the way in
+    for (const s of [-s0, s0]) { const u = s * 1.45, P = Piece(B, F, u, ctx.wt, 0, 1), R = P.rect(-0.2, 0.2, 0, 0.5); if (Math.abs(u) + 0.3 > Ti || !ctx.free(R) || (ctx.winFront && ctx.winFront(u - 0.2, u + 0.2, y + 0.1, y + 1.2))) continue; ctx.take(R); gumball(P); break; }
+  }
+  // the window bar: a shelf along the front glass at elbow height, stools to it, looking out at the street
+  function windowBar(B, F, ctx, seats) {
+    const y = B.fy, C = { cloth: RED }; let n = 0;
+    for (const s of [-1, 1]) {
+      const u0 = 2.0, u1 = ctx.Ti - 1.0; if (u1 - u0 < 1.3) continue;          // (the corner is the plant's, or the bin's) const R = F.rect(s * u0, ctx.wt, s * u1, ctx.wt + 1.1); if (!ctx.free(R)) continue; ctx.take(R);
+      F.span(B, s * u0, s * u1, ctx.wt + 0.04, ctx.wt + 0.42, y + 1.0, 0.045, LAM, { solid: true }); F.span(B, s * u0, s * u1, ctx.wt + 0.42, ctx.wt + 0.432, y + 1.0, 0.045, CHROME);
+      for (const q of [u0 + 0.12, u1 - 0.12]) F.box(B, s * q, ctx.wt + 0.24, y, 0.05, 1.0, 0.05, CHROME);
+      for (let u = u0 + 0.45; u <= u1 - 0.3; u += 0.72) { const st = B.furn("stool", F.x(s * u, ctx.wt + 0.78), F.z(s * u, ctx.wt + 0.78), F.yaw(0, -1), { tone: C }), q = furnSeats(B, st); if (q.length) seats.push(q); n++; }
+      const m = (u0 + u1) / 2; F.box(B, s * m, ctx.wt + 0.2, y + 1.045, 0.1, 0.12, 0.08, CHROME); F.box(B, s * (m + 0.12), ctx.wt + 0.2, y + 1.045, 0.04, 0.15, 0.04, 0xb8352f, { shape: "cyl", seg: 8 });
+    }
+    return n;
+  }
   function dinerRoom(B, F, ctx) {
     const K = ctx.K, Ti = ctx.Ti, y = B.fy;
     const v0 = ctx.wt + 2.0;
     const v1 = K ? K.cIn - K.hIn - 1.8 : ctx.Bi - 4;
     if (v1 - v0 < 2.2) return false;
+    // (the booths run on past the counter's end to the back wall where a waiter
+    //  can still walk between: a town's cafe stopped at two, with a third of
+    //  its floor bare beside the counter)
+    const vB = K && Ti - 1.9 - (Math.abs(K.cLat) + K.hLat) >= 1.3 ? ctx.Bi - 0.25 : v1;
     let nb = 0;
     const leftBooths = [], rightBooths = [], tableGroups = [];
     let totalSeats = 0;
     // ---- booths: pitch 1.96 along the wall, the backs shared ----
     for (const s of [-1, 1]) {
-      for (let vt = v0 + 0.98; vt + 0.98 <= v1; vt += 1.96) {
+      for (let vt = v0 + 0.98; vt + 0.98 <= vB; vt += 1.96) {
         const R = F.rect(Math.min(s * Ti, s * (Ti - 1.2)), vt - 0.98, Math.max(s * Ti, s * (Ti - 1.2)), vt + 0.98);
         const Rc = F.rect(Math.min(s * Ti, s * (Ti - 1.9)), vt - 0.98, Math.max(s * Ti, s * (Ti - 1.9)), vt + 0.98);
         if (!ctx.free(Rc)) continue;
@@ -412,7 +489,16 @@
         }
       }
     }
-    // ---- seated patrons spread across booths and tables (majority of seats stay open) ----
+    // ---- stools at the counter (the till's end kept clear for whoever is paying) and along the front glass ----
+    const stools = [];
+    if (K && K.hLat > 1.2) for (let u = K.cLat - K.hLat + 0.35; u <= K.cLat + K.hLat - 0.3; u += 0.68) {
+      if (Math.abs(u - K.cLat) < 0.8) continue;
+      const q = furnSeats(B, B.furn("stool", F.x(u, K.cIn - K.hIn - 0.42), F.z(u, K.cIn - K.hIn - 0.42), F.yaw(0, 1), { tone: { cloth: RED } })); nb++;
+      if (q.length) { stools.push(q); totalSeats += q.length; }
+    }
+    const bar0 = stools.length; nb += windowBar(B, F, ctx, stools); totalSeats += stools.length - bar0;
+    dressWalls(B, F, ctx, false);
+    // ---- seated patrons spread across booths, tables and stools (majority of seats stay open) ----
     if (B.person && totalSeats >= 2) {
       const isPhone = CBZ.deviceClass === "phone";
       const maxPatrons = Math.min(isPhone ? 2 : 4, Math.floor((totalSeats - 1) / 2));
@@ -420,8 +506,9 @@
         { groups: leftBooths, used: new Set(), salt: 11 },
         { groups: tableGroups, used: new Set(), salt: 23 },
         { groups: rightBooths, used: new Set(), salt: 37 },
+        { groups: stools, used: new Set(), salt: 43 },
       ];
-      const order = [0, 1, 2, 1, 0, 2, 0, 2];
+      const order = [0, 3, 1, 2, 3, 0, 2, 1];
       const picks = [], pickedRecs = new Set();
       for (let i = 0; i < order.length && picks.length < maxPatrons; i++) {
         const bk = buckets[order[i]];
@@ -651,6 +738,7 @@
         n++;
       }
     }
+    dressWalls(B, F, ctx, true);
     // ---- seated bar patrons across spaced stools and tables (majority open) ----
     if (B.person && totalSeats >= 2) {
       const isPhone = CBZ.deviceClass === "phone";

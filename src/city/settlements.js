@@ -434,6 +434,8 @@
       if (casinoProb >= 1 || siteRng() < casinoProb) { hasCasino = take("casino"); }
       // 3) rolled optional services
       for (const o of optionals) if (siteRng() < o.prob) take(o.key);
+      // a trade its caller says this town must have (cfg.wants), if no draw gave it one
+      for (const k of cfg.wants || []) if (!Array.from(plan.values()).some(function (p) { return p && p._arch === k; })) take(k);
       // 4) HOMES — a settlement is where people LIVE. Guarantee a couple of
       //    furnished homes (each registers a sleepable bed) taken from the
       //    OUTER lots (residential edges), so every settlement has beds even

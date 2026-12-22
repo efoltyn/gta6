@@ -175,8 +175,33 @@
   // guess at it. Degrade-safe: no CBZ.glass (materials.js stripped) and the
   // exact original inline recipe still runs, so the city cannot regress.
   function glassMat() {
-    if (CBZ.glass) return seatGlass(CBZ.glass());
-    return _gmat || (_gmat = seatGlass(new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x3f8aa6, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 })));
+    // (the city's own pane of that glass: the hair's difference in `ei` is its
+    // key in CBZ.glass's cache, so dimming the city's at night dims no cockpit)
+    if (CBZ.glass) return selfLit(seatGlass(CBZ.glass({ ei: 0.501 })));
+    return _gmat || (_gmat = selfLit(seatGlass(new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x3f8aa6, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 }))));
+  }
+
+  /* A PANE SHINES WITH THE SKY'S LIGHT, SO IT STOPS AT NIGHT. Every pane
+     carries a cool self-light that stands for the sky in it (a Lambert has no
+     reflection), and it was the same at noon and at midnight: with the street
+     dark, a shop window was a flat turquoise panel over the lit room behind it.
+     It goes down with the daylight to a trace (NIGHT_LIFT) and comes back with
+     it: seven shared materials, written only when the night has moved. */
+  const NIGHT_LIFT = 0.12, _selfLitMats = [];
+  let _lift = 1;
+  function selfLit(m) {
+    for (const q of [m, m && m._cbzTwin]) {
+      if (!q || q._cbzDayEi != null) continue;
+      q._cbzDayEi = q.emissiveIntensity; q.emissiveIntensity = q._cbzDayEi * _lift;
+      _selfLitMats.push(q);
+    }
+    return m;
+  }
+  function glassSkylight(night) {
+    const n = Math.max(0, Math.min(1, night)), k = 1 - (1 - NIGHT_LIFT) * n * n * (3 - 2 * n);
+    if (k === _lift || (n > 0 && n < 1 && Math.abs(k - _lift) < 0.01)) return;
+    _lift = k;
+    for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -217,6 +242,7 @@
       new THREE.MeshLambertMaterial({ color: 0xf0ddb2, emissive: 0xa6803f, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 }),  // amber
     ];
     _tintMats.forEach(seatGlass);
+    _tintMats.forEach(selfLit);
     return _tintMats;
   }
   // VIEW glass: the pane you stand behind to look at the city. The default
@@ -246,6 +272,7 @@
       new THREE.MeshLambertMaterial({ color: 0xf0ddb2, emissive: 0xb89a6f, emissiveIntensity: 0.75, transparent: true, opacity: 0.80 }),
     ];
     _reflectMats.forEach(seatGlass);
+    _reflectMats.forEach(selfLit);
     return _reflectMats;
   }
   const glassPools = [];     // every live pool (all generations)
@@ -3999,27 +4026,21 @@
   }
   function hasKeys(o) { for (const k in o) return true; return false; }
   function newBand(cols) { return { cols: cols, outN: 0, inB: [], chunks: [], pend: null, pi: 0, dried: false }; }
-  // which shell owns each parkable collider, by band: one walk over the broadphase, once
-  function indexShells() {
-    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
-    const shells = (root && root.userData && root.userData.shells) || [];
-    const tops = jobTops();
-    const byShell = new Map();
-    const owner = new Map();
+  // the outer shell is an axis-aligned box: only such a shell can be parked
+  function parkable(b) {
+    if (!b || !b.group || !(b.storeys >= 2) || !(b.FH > 0)) return false;
+    const e = b.group.rotation, s = b.group.scale;
+    if (Math.abs(e.y) > 1e-4 || Math.abs(e.x) > 1e-4 || Math.abs(e.z) > 1e-4) return false;
+    return !(Math.abs(s.x - 1) > 1e-6 || Math.abs(s.y - 1) > 1e-6 || Math.abs(s.z - 1) > 1e-6);
+  }
+  // which of `shells` owns each parkable collider of `cols`, by band
+  function indexInto(shells, cols) {
+    const byShell = new Map(), owner = new Map(), doors = new Set();
     for (const b of shells) {
-      if (!b || !b.group || !(b.storeys >= 2) || !(b.FH > 0)) continue;
-      let streamed = false;
-      for (let p = b.group; p; p = p.parent) if (tops.has(p)) { streamed = true; break; }
-      if (streamed || !inScene(b.group)) continue;
-      const e = b.group.rotation, s = b.group.scale;
-      if (Math.abs(e.y) > 1e-4 || Math.abs(e.x) > 1e-4 || Math.abs(e.z) > 1e-4) continue;   // the outer shell is an axis-aligned box
-      if (Math.abs(s.x - 1) > 1e-6 || Math.abs(s.y - 1) > 1e-6 || Math.abs(s.z - 1) > 1e-6) continue;
       byShell.set(b, [[], []]);
       for (const c of b.colliders || []) if (c && !c.ref) owner.set(c, b);
+      for (const dr of b.doors || []) if (dr && dr.col) doors.add(dr.col);
     }
-    const doors = new Set();
-    for (const b of byShell.keys()) for (const dr of b.doors || []) if (dr && dr.col) doors.add(dr.col);
-    const cols = CBZ.colliders;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (!c || c.y0 == null || c.y1 == null || c._cbzSub || c._cbzS || c.mover || doors.has(c)) continue;
@@ -4030,17 +4051,60 @@
       const L = byShell.get(b);
       if (L) L[c.y0 < b.FH - 0.05 ? 1 : 0].push(c);
     }
-    shellPark.list = []; shellPark.busy.clear();
     byShell.forEach(function (L, b) {
       if (L[0].length < 24) return;
       let g0 = 0;
       for (const c of L[1]) if (c.y0 < g0) g0 = c.y0;
       shellPark.list.push(b);
       shellPark.st.set(b, { b: b, bands: [newBand(L[0]), newBand(L[1])], ground: g0, shell: null, shellY: null,
-        tg: null, never: false, down: false, level: 0 });
+        tg: null, never: false, down: false, away: false, level: 0 });
     });
+  }
+  // the boot's shells: one walk over the broadphase, once
+  function indexShells() {
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    const shells = (root && root.userData && root.userData.shells) || [];
+    const tops = jobTops(), mine = [];
+    for (const b of shells) {
+      if (!parkable(b)) continue;
+      let streamed = false;
+      if (!lodged.has(b)) for (let p = b.group; p; p = p.parent) if (tops.has(p)) { streamed = true; break; }
+      if (!streamed && inScene(b.group)) mine.push(b);
+    }
+    shellPark.list = []; shellPark.busy.clear();
+    indexInto(mine, CBZ.colliders);
     shellPark.root = root;
   }
+  /* A SHELL WITH A JOB OF ITS OWN (core/citystream.js streamParkPruned: a
+     building the boot stood past the keep circle) is parked here too while it
+     stands. It was skipped as the streamer's, so on a phone that started away
+     from downtown every hidden piece of every downtown shell stayed a mesh:
+     13,000 more in the scene than the same street has from a downtown start.
+     The streamer says when it stands (cityShellStands, with its colliders) and
+     when it leaves (cityShellLeaves). A shell leaves as it is, pieces out or
+     not, and stands again the same way: both hand back its stand-in boxes,
+     which live in the broadphase for as long as it stands. */
+  const lodged = new Set();
+  CBZ.cityShellStands = function (b, cols) {
+    if (!b) return null;
+    lodged.add(b);
+    let S = shellPark.st.get(b);
+    if (!S && shellPark.root && shellOn() && parkable(b)) { indexInto([b], cols || []); S = shellPark.st.get(b); }
+    if (!S) return null;
+    S.away = false;
+    if (S.wakeOnReturn) { S.wakeOnReturn = false; Promise.resolve().then(function () { wake(S); }); }
+    return S.shell;
+  };
+  CBZ.cityShellLeaves = function (b) {
+    const S = b && shellPark.st.get(b);
+    if (!S) return null;
+    S.away = true;
+    for (const B of S.bands) { B.pend = null; B.pi = 0; }
+    shellPark.busy.delete(S);
+    return S.shell;
+  };
+  // out of the broadphase with a parked band (its shell's stand-in boxes are in)
+  CBZ.cityShellColOut = function (c) { return parkedCols.has(c); };
   function outerShell(b, y0) {
     const T = Math.max(0.2, b.wt || 0.3), x0 = b.ox - b.w / 2, x1 = b.ox + b.w / 2, z0 = b.oz - b.d / 2, z1 = b.oz + b.d / 2;
     const y1 = (b.h || b.storeys * b.FH) + (b.parapetH || 1);
@@ -4333,6 +4397,7 @@
   }
   // whole again, for good (a carve, a collapse, a tool); a torn-down shell is left as it is
   function wake(S) {
+    if (S.away) { S.wakeOnReturn = true; return; }        // (with the streamer: made whole when it stands again)
     S.never = true;
     shellPark.busy.delete(S);
     if (S.down || (!S.level && settled(S, TG_IN))) return;
@@ -4396,14 +4461,14 @@
       // (switched off, or not the city: everything parked comes back)
       if (shellPark.st.size) {
         const E = newEdit();
-        shellPark.st.forEach(function (S) { if (!S.down && S.b.group && inScene(S.b.group) && !settled(S, TG_IN)) advance(S, TG_IN, E, Infinity, true); });
+        shellPark.st.forEach(function (S) { if (!S.down && !S.away && S.b.group && inScene(S.b.group) && !settled(S, TG_IN)) advance(S, TG_IN, E, Infinity, true); });
         shellPark.busy.clear();
         flushEdit(E);
       }
       return;
     }
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
-    if (shellPark.root !== root) { shellPark.st.clear(); shellPark.list = []; shellPark.busy.clear(); shellPark.root = null; }
+    if (shellPark.root !== root) { shellPark.st.clear(); shellPark.list = []; shellPark.busy.clear(); if (shellPark.root) lodged.clear(); shellPark.root = null; }
     const tick = (_shellT -= dt) <= 0;
     if (tick) _shellT = 0.25;
     else if (!shellPark.busy.size) return;
@@ -4424,7 +4489,7 @@
     //    tick (a teleport, a respawn, a fast car): never on the scan's schedule
     if (tick) for (let i = 0; i < L.length; i++) {
       const S = shellPark.st.get(L[i]);
-      if (!S || !S.level || S.never || S.down || !S.b.group || !inScene(S.b.group)) continue;
+      if (!S || !S.level || S.never || S.down || S.away || !S.b.group || !inScene(S.b.group)) continue;
       const tg = S.tg = targetFor(S, dist(S.b), farM);
       if ((!tg[0] && S.bands[0].outN) || (!tg[2] && S.bands[1].outN)) {
         if (!advance(S, tg, E, until, true)) shellPark.busy.add(S); else shellPark.busy.delete(S);
@@ -4436,7 +4501,7 @@
     for (let k = 0; k < n; k++) {
       if (shellPark.cursor >= L.length) shellPark.cursor = 0;
       const b = L[shellPark.cursor++], S = shellPark.st.get(b);
-      if (!S || S.never || S.down || shellPark.busy.has(S)) continue;
+      if (!S || S.never || S.down || S.away || shellPark.busy.has(S)) continue;
       // a shell that left the world (demolished, swapped out) is forgotten
       if (!b.group || !inScene(b.group)) { forget(S, E); continue; }
       S.tg = targetFor(S, dist(b), farM);
@@ -4653,23 +4718,25 @@
   };
 
   CBZ.onUpdate(0.01, function () {
-    if (CBZ.game.mode !== "city") {
-      if (glassNightOn) CBZ.cityGlassNight(false);
-      if (burstQ.length) dropBursts();
-      return;
-    }
-    // fold freshly-registered pools (during live play, slice at most 1 pool
-    // type per frame so streaming a new town never spikes 29 ms on one frame).
-    if (CBZ.game.state === "playing") {
+    /* A SHELL'S GLASS, TRIM AND VENEER ARE DRAWN ON WHATEVER PAGE IT STANDS.
+       makeBuilding only writes them down; this turns them into pools. It used
+       to wait for game.mode "city", so every page that stands a real building
+       in another mode (NPC War's Talloran: 60 towers) drew bare frames and
+       floor slabs, with no pane, mullion or brick on them. During live play
+       in the city, at most 1 pool type a frame, so streaming a new town never
+       spikes 29 ms on one frame. */
+    const live = CBZ.game.mode === "city" && CBZ.game.state === "playing";
+    if (live) {
       if (pendingGlass.length) buildGlassPools();
       else if (pendingTrim.length) buildTrimPools();
       else if (pendingMasonry.length) buildMasonryPools();
       else if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
-    } else {
-      if (pendingGlass.length) buildGlassPools();
-      if (pendingTrim.length) buildTrimPools();
-      if (pendingMasonry.length) buildMasonryPools();
-      if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    } else CBZ.cityFlushPools();
+    if (CBZ.game.mode !== "city") {
+      if (glassNightOn) CBZ.cityGlassNight(false);
+      glassSkylight(0);
+      if (burstQ.length) dropBursts();
+      return;
     }
     /* THE TEETH POOLS EXIST BEFORE THE FIRST PANE BREAKS. They were made by
        the first break: three instanced pools and a glass material whose
@@ -4686,6 +4753,7 @@
     // view.js's emissive night pass so the whole night look lands together.
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     CBZ.cityGlassNight(glassNightOn ? n > 0.45 : n > 0.6);
+    glassSkylight(n);
     // PLAYER CLIMBING THROUGH a shot-out window: crossing the wall plane inside
     // a live opening, street→room, fires the burglary hook. buildings.js only
     // REPORTS the route — shops/wanted own the crime (after-hours register/case
@@ -6319,6 +6387,16 @@
           else { m.position.set(f.out * (halfN + 0.38), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
         },
+        // a painted panel on a wall: centre (t along the face, y), n off it, a
+        // shared textured material and the part of its sheet [u0, v0, u1, v1]
+        wallAd: function (f, t, y, w, h, n, mat, uv) {
+          const g = new THREE.PlaneGeometry(w, h), q = g.attributes.uv, o = f.out * (f.halfN + n);
+          for (let i = 0; i < q.count; i++) q.setXY(i, uv[0] + q.getX(i) * (uv[2] - uv[0]), uv[1] + q.getY(i) * (uv[3] - uv[1]));
+          const m = new THREE.Mesh(g, mat);
+          if (f.horiz) { m.position.set(t, y, o); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
+          else { m.position.set(o, y, t); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+          m.receiveShadow = true; m.name = "wall-ad"; bgroup.add(m);
+        },
         seal: function (f, cy, r, kind) {
           if (!CBZ.civicSealTex || r < 0.4) return;
           const halfN = (f.horiz ? d : w) / 2;
@@ -6327,6 +6405,12 @@
           if (f.horiz) { m.position.set(0, cy, f.out * (halfN + 0.62)); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
           else { m.position.set(f.out * (halfN + 0.62), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 3; bgroup.add(m);
+          // the stone boss it is set in, from the wall out to its face: the
+          // seal was a sheet of paper hung 34 to 62 cm off the wall
+          const boss = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.14, 0.63, 28), CBZ.cmat ? CBZ.cmat(TRIM) : new THREE.MeshLambertMaterial({ color: TRIM }));
+          if (f.horiz) { boss.position.set(0, cy, f.out * (halfN + 0.295)); boss.rotation.x = f.out * Math.PI / 2; }
+          else { boss.position.set(f.out * (halfN + 0.295), cy, 0); boss.rotation.z = -f.out * Math.PI / 2; }
+          boss.castShadow = false; boss.receiveShadow = true; bgroup.add(boss);
         },
       };
       /* THE PARCEL LINE. opts.reach = how far past the wall the parcel runs
@@ -6353,6 +6437,15 @@
           };
         };
         const inside = function (x, z, r) { return x - r >= -LXn - 1e-3 && x + r <= LXp + 1e-3 && z - r >= -LZn - 1e-3 && z + r <= LZp + 1e-3; };
+        // a member at an angle cannot be cut back to the line: across it, it is
+        // dropped (it was the one thing the fence let through: the stringers of
+        // a stair whose balcony had been cut away, a brace inside the neighbour)
+        const beam0 = ctxC.beam;
+        ctxC.beam = function (x0, y0, z0, x1, y1, z1) { if (inside(x0, z0, 0) && inside(x1, z1, 0)) return beam0.apply(this, arguments); };
+        // how far a dressing may stand out from face s before the fence cuts it
+        ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
+        const ad0 = ctxC.wallAd;
+        ctxC.wallAd = function (f, t, y, w, h, n) { if (ctxC.room(f.s) >= n) return ad0.apply(this, arguments); };
         ctxC.dbox = clipBox(ctxC.dbox);
         ctxC.lbox = clipBox(ctxC.lbox);
         ctxC.solid = clipBox(ctxC.solid);
@@ -6945,8 +7038,10 @@
       const S = FO.STYLES[op.style] || FO.STYLES.curtain;
       if (op.role === "storefront" && op.y0 > 0.3) {
         // the stall riser under a shop window: a framed panel and a sill cap
+        // (the panel stops where the cap starts: they share a face, and the
+        // 2 cm they overlapped by flickered between two colours from 6 m)
         const fc = framePick("storefront");
-        FO.box(E, f, op.t0, op.t1, 0.03, op.y0 - 0.05, 0.005, 0.05, fc);
+        FO.box(E, f, op.t0, op.t1, 0.03, op.y0 - 0.07, 0.005, 0.05, fc);
         if (op.t1 - op.t0 > 0.6) FO.box(E, f, op.t0 + 0.1, op.t1 - 0.1, 0.13, op.y0 - 0.15, 0.05, 0.075, shadeHex(fc, 1.3));
         FO.box(E, f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.07, op.y0 + 0.005, 0.005, 0.1, WPAL.stone);
       }

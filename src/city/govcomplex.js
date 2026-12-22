@@ -5585,6 +5585,7 @@
     {
       id: "defence", name: "Defence Headquarters", subtitle: "Joint Command",
       hx: 196, hz: 194, bearing: 204, keepOut: "hard", gateSide: 0,
+      spur: 16,                          // gate z -194, the pavilion's steps z -175.3
       principal: { key: null, tier: 5, org: "army", lawful: true, role: "Chief of the General Staff", job: "official", wealth: 0.75 },
       interiors: { main: ["securitylobby", "opscenter", "briefingroom", "directorsuite"] },
       build: function (c) {
@@ -6824,7 +6825,10 @@
     // so it is reserved to the service class and carries no ambient traffic.
     if (city.roads && site.def.keepOut === "hard") {
       const inX = site.cx - g.x, inZ = site.cz - g.z;
-      const len = Math.min(60, Math.max(20, Math.hypot(inX, inZ) * 0.45));
+      // (site.def.spur: how far the forecourt runs before the first wall or
+      // step. By distance alone the Joint Command's service road went 36 m
+      // into its entrance pavilion.)
+      const len = Math.min(site.def.spur || 60, Math.max(20, Math.hypot(inX, inZ) * 0.45));
       const vertical = Math.abs(inZ) > Math.abs(inX);
       const spur = vertical
         ? { x: g.x, z: g.z + Math.sign(inZ) * len / 2, vertical: true, len: len }

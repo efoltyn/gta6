@@ -1143,7 +1143,7 @@
      SHOPS — one planner, the trade picks the set.
      ======================================================================== */
   const FLOOR = {
-    food: ["tile", 0xf3efe6], bar: ["wood", 0x7a5a48], casino: ["carpet", 0xb04848],
+    food: ["checker", 0xf6f0e4], bar: ["wood", 0x7a5a48], casino: ["carpet", 0xb04848],
     clothing: ["wood", 0xffffff], eyewear: ["wood", 0xf0e8de], jewelry: ["wood", 0xa88a78],
     hospital: ["tile", 0xffffff], gym: ["vinyl", 0x4a4d52], guns: ["concrete", 0xd4cfc4],
     drugs: ["concrete", 0xa89f90], barber: ["checker", 0xffffff], bank: ["terrazzo", 0xffffff],
@@ -1466,6 +1466,10 @@
         K: KK, Bi: Bi, Ti: Ti, wt: wt, top: cTop + 0.04, drop: pendantDrop(B, 2.0),
         free: function (R) { return rectFree(B, occ, R, 0.04); },
         take: function (R) { occ.add(R); },
+        // (side wall s at depths v0..v1, and the front wall: is there glass there?)
+        winSide: function (s, v0, v1, yb, yt) { return winHit(B, Frame(F.x(s * Ti, 0), F.z(s * Ti, 0), F.nx, F.nz, -s * F.ax, -s * F.az), v0, v1, yb, yt); },
+        winFront: function (u0, u1, yb, yt) { return winHit(B, Frame(F.x(0, wt), F.z(0, wt), F.ax, F.az, F.nx, F.nz), u0, u1, yb, yt); },
+        inRoom: function (R) { return inAnyRect(extraRooms, R); },
         win: function (u0, u1, yb, yt) { return winHit(B, Frame(F.x(0, Bi), F.z(0, Bi), F.ax, F.az, -F.nx, -F.nz), Math.min(u0, u1), Math.max(u0, u1), yb, yt); },
       };
       // the kitchen stands in the staff band behind the counter, which the

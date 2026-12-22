@@ -163,6 +163,44 @@
     return model;
   };
 
+  /* THE SAME TORCH IN TWO DRAWS, for a street of people carrying one
+     (city/nighttorches.js): every part above but the glass baked into one
+     vertex-coloured mesh, the glass its own (it is lit). Same metres, same
+     userData contract, so a hand holds it exactly as it holds the full one. */
+  let streetGeo = null, streetMat = null, streetLens = null;
+  CBZ.buildStreetFlashlight = function () {
+    const full = CBZ.buildFlashlight({ lit: true });
+    if (!streetGeo) {
+      const pos = [], nor = [], col = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+      full.children.forEach(function (part) {
+        if (part === full.userData.lens) return;
+        part.updateMatrix(); m.copy(part.matrix); nm.getNormalMatrix(m);
+        const G = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry, P = G.attributes.position, N = G.attributes.normal, c = part.material.color;
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(m); pos.push(v.x, v.y, v.z);
+          v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+          col.push(c.r, c.g, c.b);
+        }
+        if (G !== part.geometry) G.dispose();
+      });
+      streetGeo = new THREE.BufferGeometry();
+      streetGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      streetGeo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+      streetGeo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      streetGeo._shared = true;
+      streetMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+      streetLens = new THREE.MeshLambertMaterial({ color: 0xd9f1f8, emissive: 0xcff6ff, emissiveIntensity: 1.8 });
+      streetMat._shared = streetLens._shared = true;
+    }
+    const g = new THREE.Group(), body = new THREE.Mesh(streetGeo, streetMat);
+    const lens = new THREE.Mesh(full.userData.lens.geometry, streetLens);
+    lens.position.copy(full.userData.lens.position); lens.rotation.copy(full.userData.lens.rotation);
+    body.castShadow = false; lens.castShadow = false;
+    g.add(body, lens);
+    Object.assign(g.userData, full.userData, { lens: lens, lensMat: streetLens });
+    return g;
+  };
+
   CBZ.flashlightModelAudit = function () {
     const model = CBZ.buildFlashlight();
     let meshes = 0;

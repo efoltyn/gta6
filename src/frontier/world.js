@@ -25,7 +25,7 @@
   const fleet={phone:28,tablet:40}[C.deviceClass]||60;
   // trafficIsBubble: this count is the stock round the player, so the phone's
   // streamed boot (core/slice.js sliceTrafficCount) keeps all of it.
-  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?fleet:0,trafficIsBubble:true,playerSpawn:null,airStart:{x:0,z:1200,heading:Math.PI}});
+  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?fleet:0,trafficIsBubble:true,crewBenchM:260,playerSpawn:null,airStart:{x:0,z:1200,heading:Math.PI}});
   C.CONFIG.FACADE_KIT_CITY=false;
   F.places=[
     ["Juniper",0,-700,null],["Salt Flats",2400,-700,"foundry"],
@@ -48,6 +48,52 @@
     [-2920,-2350,-2400,-2350],[-240,-700,-240,-1025],[-2400,-2900,-2400,-3620]];
   if(F.expanded)F.routes.push([0,-2900,2400,-2900],[2400,-2900,2400,-700],
     [-2400,-700,-2400,1900],[-2400,1900,0,1900],[-2400,600,2400,600]);
+  /* A MOTEL IN EVERY TOWN, AND MORE ON THE ROAD (city/motel.js cityMotelStand).
+     Owner, 2026-12-21: "I want you to add in the motels from Gang City". There
+     was exactly one, on Juniper's grid: the other towns come off recipes that
+     have no motel in them. Each stands by the road into its town, just past the
+     last street, its court open to the highway: 30 m square, 22 m off the
+     centreline to its front. Juniper keeps the one on its own plan. */
+  const MOTEL_NAMES=["","Salt Pan Motel","Snowline Motel","Orchard Motor Court","Cape Motel","Reef Motel","Cold Creek Motel","Mesa Motor Lodge",
+    "Red Bluff Motel","Pass Motel","Marigold Motor Court","Copper Motel","Southport Motel","Orchard Row Motel","Riverbend Motel","Timberline Motor Lodge"];
+  F.motelSites=()=>{
+    const out=[], on=(x,z)=>F.routes.find(([a,b,u,v])=>max(min(a,u)-x,x-max(a,u),min(b,v)-z,z-max(b,v))<=0);
+    // clear of the survey lots (48 m), the landmarks by the town's corner and the open sea
+    const free=(x,z)=>F.plots.every(p=>abs(p.x-x)>41||abs(p.z-z)>41)&&coast(x,z)>45&&out.every(m=>abs(m.x-x)>60||abs(m.z-z)>60);
+    F.places.forEach(([name,x,z],i)=>{
+      if(!i)return;
+      for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])for(const s of [-1,1]){
+        if(out.some(m=>m.town===i)||!on(x+dx*120,z+dz*120)||!on(x+dx*62,z+dz*62))continue;
+        // the water tower, church or school stands at (x-90, z+86)
+        const mx=x+dx*90+(dz?s*37:0),mz=z+dz*90+(dx?s*37:0);
+        if(free(mx,mz)&&!(abs(mx-x+90)<34&&abs(mz-z-86)<37))out.push({town:i,name:MOTEL_NAMES[i],x:mx,z:mz,nx:dz?-s:0,nz:dx?-s:0});
+      }
+    });
+    for(const [name,x,z,nx,nz] of [["Halfway Motel",1240,-663,0,-1],["Long Haul Motel",-1500,-737,0,1],["Winter Road Motel",37,-1900,-1,0],
+      ["Desert Rose Motel",1240,637,0,-1],["Valley Motel",-37,1240,1,0],["West Road Motel",-1240,563,0,1]])
+      if(on(x-nx*0+nx*37,z+nz*37)&&free(x,z))out.push({town:null,name,x,z,nx,nz});
+    return out;
+  };
+  /* EVERY TOWN HAS A CREW. Only Juniper had any (city/gangs.js seats a crew on
+     every derelict lot, and Juniper had the only four), so in fifteen towns
+     nobody collected, nobody answered a robbery and there was nobody to take a
+     street from. Each has a crew house now: a lot by the road on the side the
+     motel is not, 13 m square of plain walls with the count room, the cook
+     room and the mattresses inside (city/fitout_gang.js). */
+  F.crewSites=()=>{
+    const out=[], M=F.motels||(F.motels=F.motelSites()), on=(x,z)=>F.routes.find(([a,b,u,v])=>max(min(a,u)-x,x-max(a,u),min(b,v)-z,z-max(b,v))<=0);
+    F.places.forEach(([name,x,z],i)=>{
+      if(!i)return;
+      for(const at of [84,102])for(const [dx,dz] of [[-1,0],[1,0],[0,-1],[0,1]])for(const s of [1,-1]){
+        if(out.some(c=>c.town===i)||!on(x+dx*(at+20),z+dz*(at+20))||!on(x+dx*62,z+dz*62))continue;
+        const cx=x+dx*at+(dz?s*29:0),cz=z+dz*at+(dx?s*29:0);
+        if(F.plots.some(p=>abs(p.x-cx)<37&&abs(p.z-cz)<37)||coast(cx,cz)<35||M.some(m=>abs(m.x-cx)<29&&abs(m.z-cz)<29))continue;
+        if(abs(cx-x+90)<28&&abs(cz-z-86)<31)continue;
+        out.push({town:i,name,x:cx,z:cz,nx:dz?-s:0,nz:dx?-s:0});
+      }
+    });
+    return out;
+  };
   F.plan=function (cx,cz) {
     const uses=[
       ["hideout","carlot","chop","home:flat","hideout","bar"],
@@ -85,15 +131,19 @@
       const dx=(x-a)/w,dz=(z-b)/h;
       m=max(m,(1-sqrt(dx*dx+dz*dz))*min(w,h)+13*sin(z/45+x/54));
     }
-    return m;
+    // (a harbour town brings the sea to its door: towns.js `bay`)
+    return F.bayAt?min(m,F.bayAt(x,z)):m;
   }
   F.coast=coast;
   function clearance(x,z) {
     let dist=Infinity;
     for(const [u,v,a,b] of F.routes)dist=min(dist,max(min(u,a)-x,x-max(u,a),min(v,b)-z,z-max(v,b)));
-    for(const [,u,v] of F.places)dist=min(dist,max(abs(x-u),abs(z-v))-180);
+    // (a town with streets of its own keeps the hills at its back doors: towns.js)
+    F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z):max(abs(x-u),abs(z-v))-180);});
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
+    for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
+    for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);
     dist=min(dist,max(abs(x+224)-55,abs(z+1046)-44));
     return min(dist,max(abs(x+3160)-260,abs(z+2350)-270));
   }
@@ -111,7 +161,8 @@
     const rock=range*(85+422*ridges+136*noise(x,z,240)+62*noise(x,z,80)+39*noise(x,z,40));
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
-    return k*(smooth((reach-25)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
+    // (a valley town's walls stand up behind its last houses: towns.js)
+    return k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
   }
   /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
      (systems/fullmap.js reads A.mapTerrain.colorAt).
@@ -140,10 +191,10 @@
   let PAL=null;
   const SUN=(()=>{const l=Math.hypot(-.36,.83,.43);return [-.36/l,.83/l,.43/l];})();
   const _bare={v:0};
-  function paint(col,x,z,y,n,slope,conc,hold,face){
+  function paint(col,x,z,y,n,slope,conc,hold,face,raw){       // raw: no rock and no snow line, the land skin (land.js) puts those on per pixel
     const P=PAL||(PAL={forest:new THREE.Color(0x3a4930),meadow:new THREE.Color(0x60703e),dry:new THREE.Color(0x8b7b53),
       dune:new THREE.Color(0xc8a874),beach:new THREE.Color(0xc4b08a),conifer:new THREE.Color(0x26332a),
-      winter:new THREE.Color(0xe6ebee),winterShade:new THREE.Color(0xc6d1d8),
+      winter:new THREE.Color(0xd7dde1),winterShade:new THREE.Color(0xb9c5cd),
       granite:new THREE.Color(0x4a4946),graniteDark:new THREE.Color(0x1e2326),alpine:new THREE.Color(0x5a5349),
       scree:new THREE.Color(0x6d6659),snow:new THREE.Color(0xf4f6f8),coldSnow:new THREE.Color(0xd2dde2),
       shadeSnow:new THREE.Color(0xbac9d0),rc:new THREE.Color(),sc:new THREE.Color()});
@@ -158,6 +209,9 @@
       P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);
       col.lerp(P.sc,north);
     }
+    // the ground a town has worn round itself (towns.js `earth`: slag, trodden snow)
+    const own=F.earthAt?F.earthAt(x,z):null;
+    if(own)col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),own.k*(.82+.3*n));
     // the mountain: flank, treeline, rock, snow
     const m=smooth((y-18)/50);
     if(m>0){
@@ -165,9 +219,10 @@
       // forested flanks (the north's carry snow in their clearings) up to a
       // ragged treeline, bare alpine ground above it
       P.sc.copy(P.conifer).lerp(P.forest,smooth((n-.35)/.4)*(1-north*.6));
-      P.sc.lerp(P.winter,north*smooth((n-.62)/.2)*.55);
+      P.sc.lerp(P.winter,north*(raw?.35+.5*smooth((n-.38)/.3):smooth((n-.62)/.2)*.55));
       P.sc.lerp(P.alpine,smooth((y-150-110*n)/110));
       col.lerp(P.sc,m);
+      if(!raw){
       let bare=0;
       if(C.mtnStrataTint){
         bare=C.mtnStrataTint(rc,x,z,y,slope,face,{rock:P.granite,rockDark:P.graniteDark,step:22,dip:36,dipCell:920,dipCell2:240,
@@ -182,6 +237,7 @@
           concave:conc,gully:140,spine:.42,patch:.3,patchCell:170,slopeHold:hold});
         rc.copy(P.coldSnow).lerp(P.snow,.68+face*.29).lerp(P.shadeSnow,(1-face)*.22);
         col.lerp(rc,cover*m);
+      }
       }
     }
     // the beach
@@ -231,7 +287,7 @@
     }
     ctx.putImageData(pix,0,0);
     const tex=new THREE.CanvasTexture(surf);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-    const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:tex,flatShading:false});
+    const mat=F.landSkin?F.landSkin({map:tex}):new THREE.MeshLambertMaterial({vertexColors:true,map:tex});
     // Shade gullies and dune faces at the survey resolution. No grass meshes.
     const col=new THREE.Color();
     const ix=[];
@@ -254,7 +310,7 @@
           const g2=Math.hypot(e2-w2,s2-n2)/80;
           hold=1-1/Math.sqrt(1+g2*g2);
         }
-        paint(col,x,z,y,n,slope,conc,hold,face);
+        paint(col,x,z,y,n,slope,conc,hold,face,!!F.landSkin);
         // a little relief in the paint for the far view (the real sun lights
         // the rest): the mottle's own value swing, the hollows a shade darker
         col.multiplyScalar(.9+.16*n-.1*max(0,conc));
@@ -302,6 +358,8 @@
     if(level>=1)add("roads",F.roads);
     if(level>=2){
       add("towns",F.settlements);
+      add("motels",F.lodgings);
+      add("crew houses",F.crewHouses);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
     if(level>=3)add("estates",F.estates);
