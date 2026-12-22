@@ -226,6 +226,7 @@
 
   // ---- shaped part geometry: rounded rectangles / discs, extruded -------
   const shapeGeos = new Map();
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(shapeGeos);        // (core/heldpack.js: what waits here unread is packed)
   // a rounded slab w x h, `d` deep, its FRONT face at z=0: walls + a
   // chamfered front, NO back cap (it is always buried in the body) — ~50
   // triangles, a quarter of an ExtrudeGeometry's, because a face carries

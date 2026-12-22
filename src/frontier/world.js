@@ -316,6 +316,7 @@
     for(let i=0;i<20;i++)for(let j=0;j<20;j++){const a=21*j+i;ix.push(a,a+21,a+1,a+1,a+21,a+22);}
     for(let bx=-280;bx<340;bx+=20){yield;for(let bz=-220;bz<180;bz+=20){
       if(coast(bx*step+200,bz*step+200)<-480)continue;
+      yield;
       const pos=[], colors=[],uv=[];
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);

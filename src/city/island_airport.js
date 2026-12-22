@@ -1837,7 +1837,7 @@
   const C_METAL  = 0xb9c0c8;   // fuselage aluminium
   const C_FENCE  = 0x8a9099;   // chain-link tone
 
-  CBZ.addLandmass(function (city) {
+  CBZ.addLandmass(CBZ.steps(function* (city) {
     const root = city.root;
     armRng();
     // a city rebuild re-runs this builder → fresh plane groups. Clear the capture
@@ -1957,6 +1957,7 @@
     const REMOTE_XS = [125 + ADX, 193 + ADX];
 
 
+    yield;
     // =====================================================================
     //  6) CONTROL TOWER — a tall shaft with a glass cab on top, set beside
     //     the apron with a clear sightline down the runway. Solid collider.
@@ -2350,6 +2351,7 @@
       "airport-tower"
     );
 
+    yield;
     // =====================================================================
     //  7) AIRCRAFT — the parked fleet. The airframe (hull, cabin furniture,
     //     doors, gear, lights) is CBZ.airframes'; this turns it into a ROOM
@@ -2475,7 +2477,7 @@
       records: function () { return placed; },
     };
 
-    const AP = CBZ.buildAirfield ? CBZ.buildAirfield(city, {
+    const AP = CBZ.buildAirfield ? yield* CBZ.stepped(CBZ.buildAirfield, CBZ, [city, {
       id: "halloran", name: "Halloran Field", code: "HLR", city: "Los Vantos", hub: true,
       builtBy: "island_airport", subtitle: "International Airport", biome: "airport",
       x: RWY_CX, z: RWY_Z, yaw: 0,
@@ -2554,7 +2556,7 @@
         windsocks: [[-295, 55, 0.9], [295, 55, 0.9]],
         ulds: [[-245, 149, 0, 1], [-242, 145, 0, 1], [-239, 141, 0, 1], [-205, 149, Math.PI / 2, 1], [-201, 149, Math.PI / 2, 0], [-197, 149, Math.PI / 2, 1], [-193, 149, Math.PI / 2, 1]],
       },
-    }) : null;
+    }]) : null;
     const gateZ = AP ? AP.gates[0].z : -46 + ADZ;
 
     /* THE TERMINAL, as the rest of the game knows it: forex.js hangs its
@@ -2595,6 +2597,7 @@
       };
     }
 
+    yield;
     // =====================================================================
     //  10) PERIMETER FENCE — the WHY you can't drive into the sea except via
     //      the causeway. A thin collider wall around the footprint with a
@@ -2815,6 +2818,7 @@
       "airport-fence"
     );
 
+    yield;
     // =====================================================================
     //  10b) THE FORECOURT (AIRPORT_ENTRY_V2) — "the road should lead up to
     //       the entrance for drop off". Opening the fence is half of it; the
@@ -3324,5 +3328,5 @@
         _reg = true;
       });
     }
-  }, 21);
+  }), 21);
 })();

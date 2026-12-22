@@ -2225,6 +2225,7 @@
 
   // every geometry, cached: kind|form|variant|lod -> { geos: {role: geo}, cover }
   const CACHE = Object.create(null);
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(CACHE);        // (core/heldpack.js: what waits here unread is packed)
   // the kinds whose chinstrap runs under the jaw: built per beard, so the cup sits on it
   const STRAPPED = { ballistic: 1, pasgt: 1, b6b47: 1 };
   function geometry(kind, form, variant, lod, beardGeo) {

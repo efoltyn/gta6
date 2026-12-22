@@ -4272,6 +4272,7 @@
   // down. A small child's shoulders do sit up by his neck: he keeps 0.119.)
   const SHOULDER_DROP = 0.128, SHOULDER_DROP_ADULT = 0.196;    // the arm pivot sits this far below the column top
   const TORSO_SPECS = Object.create(null), TORSO_GEO = Object.create(null);
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(LIMB_GEO, SHAPE, TORSO_GEO);        // (core/heldpack.js: what waits here unread is packed)
   const SQH = Math.SQRT1_2;
   const TORSO_FACE = ["front", "side", "back", "side", "cap"];
   const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : _exp(-x * x); };
@@ -12551,12 +12552,12 @@
         const g = C[k];
         if (!g) continue;
         if (seen.has(g) || g._cbzWornAt == null) { g._cbzWornAt = now; continue; }
-        if (now - g._cbzWornAt > GEO_IDLE) { delete C[k]; n++; out.add(g); }
+        if (now - g._cbzWornAt > (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE)) { delete C[k]; n++; out.add(g); }
       }
     });
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });
     out.forEach(function (g) {
-      let gone = false; const A = g.attributes; for (const k in A) if (A[k]._cbzGO && !A[k]._cbzArr) gone = true; if (g.index && g.index._cbzGO && !g.index._cbzArr) gone = true;
+      let gone = false; const A = g.attributes; const off = (a) => a._cbzGO && !a._cbzArr && !a._cbzZ; for (const k in A) if (off(A[k])) gone = true; if (g.index && off(g.index)) gone = true;
       for (const q of [g._cbzTintGeo, g]) if (q) { if (gone) q._cbzNoDraw = true; q.dispose(); }
       g._cbzTintGeo = null;
     });

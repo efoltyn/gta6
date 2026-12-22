@@ -76,7 +76,8 @@
   const THREE = window.THREE;
 
   // ground fog the quality tier pays for (core/quality.js publishes it)
-  function groundFar() { const f = +CBZ.cityFogFar; return f > 0 ? f : 1000; }
+  // (a phone near its limit closes it in a little: core/citystream.js memoryWatch)
+  function groundFar() { const f = +CBZ.cityFogFar; return (f > 0 ? f : 1000) * (CBZ.memoryView || 1); }
 
   // the fog for an eye at height eyeY (see the derivation that used to live
   // in city/mode.js: Koschmieder haze carries the kilometres, THREE.Fog only
@@ -195,7 +196,7 @@
     // Start scene fog at 54% of fogFar so mid-distance architecture and avenues
     // stay crisp with deep clarity while still saturating cleanly onto fog.color at fogFar.
     S.near = Math.max(140, Math.round(S.horizon * 0.54));
-    const cull = +CBZ.cityCullRadius;
+    const cull = (+CBZ.cityCullRadius || 0) * (CBZ.memoryView || 1);
     S.detail = (cull > 0 ? Math.min(g, cull) : g) + 36;
     // `reach` is the range of the fog's end through the lens's corner (k,
     // above): the farthest a pixel still short of full fog can stand.

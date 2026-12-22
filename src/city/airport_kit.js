@@ -4590,7 +4590,7 @@
   const pending = [];              // fields waiting for their dressing pass this world
   let dressedFor = null;           // the world whose dressing pass has run
 
-  CBZ.buildAirfield = function (city, spec) {
+  CBZ.buildAirfield = CBZ.steps(function* (city, spec) {                          // (a build that can stop: config.js)
     if (!city || !spec || !city.root || !CBZ.registerAirport) return null;
     const root = city.root;
     const E = DIM("widebody"), NB = DIM("narrowbody");
@@ -4906,6 +4906,7 @@
       }
     }
 
+    yield;
     // ================= (4) SIGNS =================
     {
       const list = [];
@@ -4921,6 +4922,7 @@
       P.signs(F, list, root);
     }
 
+    yield;
     // ================= (5) THE TERMINAL =================
     const staffPosts = [];
     const gateSeatRecs = [];
@@ -5003,6 +5005,7 @@
     ap.terminal = { plan: term.plan, eave: term.eave, group: term.group, y: term.plan.mezzY };
     for (const p of term.posts) staffPosts.push(p);
 
+    yield;
     // ================= (6) STANDS, BRIDGES, THE PARKED FLEET =================
     const K = CBZ.airportKit;
     const liveries = [0x2d5fb0, 0xb33636, 0x1f7a4d, 0xc78a1f, 0x7a4ea8, 0x2b6f7a];
@@ -5185,6 +5188,7 @@
       });
     }
 
+    yield;
     // ================= (7) THE TOWER =================
     /* The tower is a place you go into and up (P.climbTower): the pavilion's
        door opens into a vestibule to the shaft's doorway, a stair climbs the
@@ -5213,6 +5217,7 @@
       solid(t.lx, t.lz, 10.8, 10.8, H + 3.4, tw.roofY + 0.6);
     }
 
+    yield;
     // ================= (8) THE FENCE =================
     if (spec.fence && spec.fence.runs) {
       const buildFieldFence = function () {
@@ -5266,6 +5271,7 @@
       });
     }
 
+    yield;
     // ================= (10) THE WORLD CONTRACTS =================
     if (spec.region !== false) {
       CBZ.registerCityRegion(city, {
@@ -5333,7 +5339,7 @@
       if (dressedFor === city) dress(job); else pending.push(job);
     }
     return ap;
-  };
+  });
 
   /* THE TANKER AT EACH FUEL FARM'S STAND (city/fueltanker.js: a real,
      drivable tanker). Recorded by the dressing pass, parked on the live loop

@@ -133,8 +133,9 @@
     P.i = end;
     return end >= P.n;
   }
-  // (its corners are on the card alone, core/batch.js: asking for them waits for the card)
-  const away = function (g) { const p = g.attributes && g.attributes.position; return !p || !!(p._cbzGO && !p._cbzArr); };
+  // (its corners are on the card alone, core/batch.js: asking for them waits for the card; packed ones, core/heldpack.js, are here)
+  const onCard = function (a) { return !!(a && a._cbzGO && !a._cbzArr && !a._cbzZ); };
+  const away = function (g) { const p = g.attributes && g.attributes.position; return !p || onCard(p); };
   function entryFor(o, inst) {
     const g = o.geometry;
     if (!g.boundingBox) { if (away(g)) return null; g.computeBoundingBox(); }
@@ -210,6 +211,8 @@
     if (drivingFast) return;
     if (building) { stepBuild(hot ? SLICE_MS : 0.6); return; }
     if (gridQueue) { stepGrids(hot ? SLICE_MS : 0.6); return; }
+    // (two minutes without a shot: the list lets go of what it names)
+    if (cur && t - lastShotT > 120 && !building) { cur = null; gridQueue = null; return; }
     if (!cur) { if (hot && CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
     if (hot && (t - cur.t > REFRESH || (P && P.pos && Math.max(Math.abs(P.pos.x - cur.x), Math.abs(P.pos.z - cur.z)) > REACH * 0.5))) startBuild();
   };
@@ -303,7 +306,7 @@
       // (a geometry emptied or disposed since it was indexed has no position:
       // it threw here and every grid of the rebuild went unqueued)
       const pos = g.attributes && g.attributes.position;
-      if (!pos || (pos._cbzGO && !pos._cbzArr) || (g.index && g.index._cbzGO && !g.index._cbzArr)) return;
+      if (!pos || onCard(pos) || onCard(g.index)) return;
       const nt = g.index ? (g.index.count / 3) | 0 : (pos.count / 3) | 0;
       if (nt > 4000) q.push(g);
     };
@@ -333,8 +336,7 @@
   let RX = null, RS = 3, RI = null, RIL = 0, TA = 0, TB = 0, TC = 0;
   function bindGeo(g) {
     const pos = g.attributes.position;
-    if (!pos || (pos._cbzGO && !pos._cbzArr)) return false;
-    if (g.index && g.index._cbzGO && !g.index._cbzArr) return false;
+    if (!pos || onCard(pos) || onCard(g.index)) return false;
     if (pos.isInterleavedBufferAttribute) { RX = pos.data.array; RS = pos.data.stride; RIL = pos.offset | 0; }
     else { RX = pos.array; RS = pos.itemSize || 3; RIL = 0; }
     RI = g.index ? g.index.array : null;
@@ -553,7 +555,7 @@
     // (its colours are on the card alone, core/batch.js: reading three of them brings the whole
     // street's back and waits for the card, in the frame of the shot. Then nobody knows: the kind
     // of ground and the material say what flies)
-    if (m.vertexColors && ca && ca._cbzGO && !ca._cbzArr) return undefined;
+    if (m.vertexColors && onCard(ca)) return undefined;
     if (m.vertexColors && ca && f && ca.array && ca.array.length && Math.max(f.a, f.b, f.c) < ca.count) {
       _hc.r *= (ca.getX(f.a) + ca.getX(f.b) + ca.getX(f.c)) / 3;
       _hc.g *= (ca.getY(f.a) + ca.getY(f.b) + ca.getY(f.c)) / 3;

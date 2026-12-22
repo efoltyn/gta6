@@ -740,7 +740,7 @@
   //  THE BUILDER
   // ------------------------------------------------------------------
   let solidRef = null;
-  function build(city) {
+  function* build(city) {                          // (a city at a time: config.js CBZ.steps)
     // a rebuilt world: let go of the last one's cities
     for (const m of CBZ.metroCities.concat(STREAMED)) { try { if (m.group && m.group.parent) m.group.parent.remove(m.group); } catch (e) {} }
     CBZ.metroCities.length = 0;
@@ -750,7 +750,9 @@
     const planned = [];
     for (const site of siteTable(city)) {
       try {
+        yield;
         const P = planSite(city, site, planned);
+        yield;
         const regions = planRegions(P);
         const rec = { id: site.id, name: site.name, tier: site.tier, biome: site.biome, plan: P, regions: regions, group: null, tiles: [], site: site, lakes: site.lakes || [] };
         planned.push(rec);
@@ -763,6 +765,7 @@
     // THE COUNTRYSIDE, planned from the same zoning field once every city has
     // claimed its land (their regions are registered above)
     CBZ.metroCountryside = null;
+    yield;
     if (CBZ.countrysidePlan && CBZ.zoningFor) {
       try {
         const CP = CBZ.countrysidePlan(city, CBZ.zoningFor(city));
@@ -2077,7 +2080,7 @@
   CBZ.metroStream = { buildPart: buildPart, dropTile: dropTile, pump: function (ms) { pump(ms); return !!(_cur || _pending.length); },
     queue: function () { const q = {}; for (const j of _pending) q[j.part] = (q[j.part] || 0) + 1; if (_cur) q.cur = _cur.part; return q; } };
   CBZ.metroLib = { siteTable: siteTable, planSite: planSite, worldConstraints: worldConstraints, planRegions: planRegions, roadRecords: roadRecords, riverBody: riverBody, TILE: TILE };
-  if (THREE && CBZ.addLandmass) CBZ.addLandmass(function (city) {
-    try { build(city); } catch (e) { console.error("[metro]", e); }
-  }, 43);
+  if (THREE && CBZ.addLandmass) CBZ.addLandmass(CBZ.steps(function* (city) {
+    try { yield* build(city); } catch (e) { console.error("[metro]", e); }
+  }), 43);
 })();

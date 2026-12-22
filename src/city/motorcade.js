@@ -642,7 +642,7 @@
     }
     for (let i = 0; i < MC.strays.length; i++) drop(MC.strays[i]);
     if (MC.doorAgent) { if (hard) unpost(MC.doorAgent); else MC.dismiss.push({ p: MC.doorAgent, car: null }); }
-    MC.cars = []; MC.adv = null; MC.strays = keep; MC.doorAgent = null;
+    MC.cars = []; MC.adv = null; MC.strays = keep; MC.doorAgent = null; MC.sentOff = false;
     MC.path = null; MC.where = "none"; MC.phase = "none"; MC.onCourt = false; MC.v = 0;
     if (RUN) { dropPosts(RUN, !!hard); RUN.done = true; RUN = null; }
     darken();
@@ -819,8 +819,12 @@
     const site = mansion(); if (!site || !arena()) return null;
     let principal = opts.principal;
     if (principal === "player" || principal === CBZ.player || principal == null) principal = "player";
+    /* NOBODY ABOARD: the column makes room (yieldCourt below). It only ever went away where nobody looked, and a President who
+       waited for his guest at the foot of the steps looked at his own five cars the whole time: they stood there, the guest
+       never came, and after two minutes and a half the visit was called off. */
+    if (opts.empty) principal = { name: "", empty: true };
     const npc = principal !== "player";
-    if (npc) {
+    if (npc && !opts.empty) {
       if (!principal || principal.dead || !principal.pos) return null;
       if (principal._agencyRiding || principal._agencyOp === "finale") return null;   // the Hitman finale owns him
     }
@@ -839,7 +843,7 @@
     const T = buildTrip(to); if (!T) return null;
     adoptTrip(T);
     const R = {
-      id: ++runSeq, principal: principal, npc: npc, to: to, name: opts.name || null, home: T.home,
+      empty: !!opts.empty, id: ++runSeq, principal: principal, npc: npc, to: to, name: opts.name || null, home: T.home,
       route: T.P.poly.map(function (p) { return { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 }; }),
       phase: "board", t: 0, panic: false, reason: null, posts: [], advT: opts.advance != null ? +opts.advance : (npc ? ADVANCE_LEAD : 0),
       dwell: opts.dwell != null ? +opts.dwell : 40, dwellT: 0, onArrive: opts.onArrive, onAbort: opts.onAbort, onDone: opts.onDone,
@@ -852,11 +856,11 @@
     const sc = stateCar();
     R.lastHp = sc ? sc.engineHp : null;
     R.lastShot = sc ? (sc._shotDmg || 0) : null;
-    planPosts(R);
+    if (!R.empty) planPosts(R);
     // the advance car leaves now; the column after the lead time
     if (MC.adv && carLive(MC.adv.car)) { MC.adv.parked = false; MC.adv.staged = false; }
-    if (npc) startPrincipalBoard(R);
-    emit("motorcade", { phase: "start", to: to, route: R.route, principal: npc ? "npc" : "player" });
+    if (npc && !R.empty) startPrincipalBoard(R);
+    if (!R.empty) emit("motorcade", { phase: "start", to: to, route: R.route, principal: npc ? "npc" : "player" });
     return R.handle;
   }
 
@@ -864,6 +868,7 @@
     R.phase = "drive"; MC.phase = "drive"; MC.stopT = 0;
     MC.onCourt = false; MC.where = "away";                        // the column has left its stand
     MC.shutSaid = 0; MC.shutT = 0;
+    if (R.empty) return;                                          // (five cars drive off the court: nobody announces it)
     detailSay("depart");
     if (CBZ.sfxAt) { const c = stateCar(); if (c) { try { CBZ.sfxAt("door_close", c.pos.x, c.pos.z, { volume: 0.5 }); } catch (e) {} } }
     emit("motorcade", { phase: "depart", to: R.to, route: R.route });
@@ -1004,7 +1009,7 @@
       return;
     }
     MC.where = "away";
-    R.phase = "venue";
+    R.phase = "venue"; if (R.empty) return;
     emit("motorcade", { phase: "arrive", to: R.to });
     if (typeof R.onArrive === "function") { try { R.onArrive(R.handle); } catch (e) {} }
     if (R.npc && R.p && R.p.ped && !R.p.ped.dead) principalOut(R, false);
@@ -1921,7 +1926,7 @@
         if (rec && rec.name) { ped.name = rec.name; ped.nameKnown = true; }
         ped._presStaff = "driver";
         if (CBZ.interactions && CBZ.interactions.registerFor) {
-          CBZ.interactions.registerFor(ped, { id: "mc-door-drive", slot: "e", ride: true, prio: 30, campaignSafe: true, forceYes: true, anyone: true,
+          CBZ.interactions.registerFor(ped, { id: "mc-door-drive", offer: true, slot: "e", ride: true, prio: 30, campaignSafe: true, forceYes: true, anyone: true,
             label: "Drive",
             canShow: function () { return !ped.dead && playerPresident() && !!stateCar() && !BOARD && !(RUN && (RUN.phase === "drive" || RUN.phase === "evac")); },
             onSelect: function () { askWhere(ped); } });
@@ -1988,7 +1993,12 @@
     const stageR = Math.max(STAGE_R, SG ? SG.reach + 60 : 0), dropR = Math.max(STAGE_DROP_R, stageR + 150);
     if (!RUN && MC.yield) {                          // (the court is somebody else's this evening)
       MC.strays = MC.strays.filter(function (c) { if (!carLive(c)) return false; if (c.player || !unseen(c.pos.x, c.pos.z)) return true; removeCar(c); return false; });
-      if (MC.where === "home") teardown(false);
+      if (MC.where === "home") {
+        const L = liveCars(); let seen9 = false; for (let i = 0; i < L.length && !seen9; i++) seen9 = !unseen(L[i].car.pos.x, L[i].car.pos.z);
+        const G = gateOut(site, 1), ox = G.x - site.cx, oz = G.z - site.cz, l = Math.hypot(ox, oz) || 1;
+        if (!seen9 || !run({ empty: true, advance: 1.5, to: { x: G.x + ox / l * 230, z: G.z + oz / l * 230 }, name: "the garage" })) teardown(false);
+      } else if (MC.where === "away") { const L = liveCars(); let out = true; for (let i = 0; i < L.length; i++) if (!unseen(L[i].car.pos.x, L[i].car.pos.z)) out = false; if (out) teardown(false); }
+    } else if (RUN && RUN.empty && RUN.phase !== "board" && RUN.phase !== "drive") { finishRun(RUN, "left"); MC.sentOff = true;      // (it stands where it was sent: from here it goes when nobody looks)
     } else if (!RUN) {
       if (MC.where === "home" || MC.where === "none") {
         if (dHome < stageR) ensureStaged(MC.where === "none" && dHome > 140);
@@ -2004,6 +2014,7 @@
           const L = liveCars();
           for (let i = 0; i < L.length; i++) if (!unseen(L[i].car.pos.x, L[i].car.pos.z)) yard = false;
         }
+        if (MC.sentOff && liveCars().every(function (f) { return unseen(f.car.pos.x, f.car.pos.z); })) yard = true;
         if (far || yard) teardown(false);
       }
     } else if (RUN.done) {
@@ -2034,12 +2045,12 @@
         // leave when the principal is aboard and the advance team has had its lead
         R.advT -= dt;
         const sc = stateCar(), P = CBZ.player;
-        const aboard = R.npc ? (R.p && R.p.stage === "seated") : !!(sc && P && P._vehicle === sc);
+        const aboard = R.empty ? true : R.npc ? (R.p && R.p.stage === "seated") : !!(sc && P && P._vehicle === sc);
         // his detail is still getting into the follow and lead cars: it goes with all of them, or half a minute later
         const wait = !R.npc && R.t < 32 && CBZ.protection && CBZ.protection.boardingNow && CBZ.protection.boardingNow();
         if (aboard && R.advT <= 0 && R.t > 1.2 && !wait) depart(R);
       }
-      if (R.npc) tickPrincipal(R, dt);
+      if (R.npc && !R.empty) tickPrincipal(R, dt);
       tickPosts(R, dt);
       if (R.phase === "drive" || R.phase === "evac" || R.phase === "board" || R.phase === "venue") threatCheck(R, dt);
     }
@@ -2153,7 +2164,11 @@
       door: function () { const s = mansion(); return s ? doorWorld(s) : null; }, gateOut: function (m) { const s = mansion(); return s ? gateOut(s, m) : null; } },
     /* THE COURT IS WANTED FOR SOMEBODY ELSE'S CARS. Your own column stands in front of the steps. While this is on it is not
        put there, and what stands there goes while nobody looks (city/statevisit.js). Answers true when the court is free. */
-    yieldCourt: function (on) { MC.yield = !!on; if (on && MC.where === "home" && !RUN) teardown(false); return MC.where !== "home" && !MC.strays.some(carLive); },
+    yieldCourt: function (on) {
+      MC.yield = !!on; if (!on) return true; const s = mansion(), mine = function (c) { return carLive(c) && s && inRect(s, c.pos.x, c.pos.z, 12); };
+      if (RUN && !RUN.empty) return false;                           // (you are out with it yourself, or on your way to it)
+      return MC.where !== "home" && !(RUN && RUN.empty && RUN.phase === "board") && !convoyList().some(function (q) { return mine(q.car); }) && !MC.strays.some(mine);
+    },
   };
   CBZ.motorcadeAudit = function () {
     const G = graph();

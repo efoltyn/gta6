@@ -498,7 +498,7 @@
     if (!j.see || !CBZ.slice) return 0;
     const SG = CBZ.sight(), v = SG.airborne ? 0 : CBZ.slice.view();
     // (what is laid in many steps, a town's ground, its woods, begins a little sooner: five seconds of road on a slow phone)
-    return v > 0 ? Math.max(0, SG.far + (j.gen || j.steps ? 142 : 12) - v) : 0;
+    return v > 0 ? Math.max(0, SG.far + ((j.gen || j.steps) && !(CBZ.memory && CBZ.memory.tight) ? 142 : 12) - v) : 0;
   }
   CBZ.streamMore = more;
 
@@ -601,7 +601,7 @@
   // boxes, can always make its array again: never read it here, that would
   // build what the park is trying not to hold)
   function hasArray(a) {
-    if (a._cbzGO) return !!a._cbzArr;
+    if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ);         // (here, or packed: core/heldpack.js)
     const d = Object.getOwnPropertyDescriptor(a, "array");
     if (d && d.get) return true;
     return !!(a.array || (a.data && a.data.array));
@@ -615,13 +615,17 @@
   function releaseGPU(o, away) {
     o.traverse(function (c) {
       const g = c.geometry;
+      // (a pool's places are its own, whatever shape it wears: three keeps them, in JS and on
+      // the card, until the pool itself is disposed; its next draw sends them again)
+      if (c.isInstancedMesh && c.dispose && c.instanceMatrix && c.instanceMatrix.array) c.dispose();
       /* A MERGED MESH WHOSE ONLY COPY IS THE GPU'S (freeStaticArrays), in a job
          that is parked for good and never freed: read back a piece at a time
          and packed (core/batch.js's queue, as core/farcull.js evicts a far
          one), or its buffers would stay on the GPU for as long as it waits. */
-      if (away && g && g._cbzFreed && g._evictable && CBZ.batchQueueEvict && CBZ.isMobileDevice && g.attributes && g.attributes.position && g.attributes.position._cbzUploaded && !reuploadable(g)) {
+      const merged = g && g._cbzFreed && g._evictable;
+      if (away && g && (merged || !(g._shared || (g.userData && g.userData._shared))) && CBZ.batchQueueEvict && CBZ.isMobileDevice && g.attributes && g.attributes.position && g.attributes.position._cbzUploaded && !reuploadable(g)) {
         CBZ.batchQueueEvict(g, away, function () {
-          compactGeo(g, true);
+          if (merged) compactGeo(g, true);        // (anything else is packed with all that nobody reads: core/heldpack.js)
           g.dispose();
           for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false;
           if (g.index) g.index._cbzUploaded = false;
@@ -721,7 +725,7 @@
      rejoin the scene. Normals and colour are already 8-bit there. */
   function rawFloatArray(a) {
     if (!a) return null;
-    if (a._cbzGO) return a._cbzArr instanceof Float32Array ? a._cbzArr : null;
+    if (a._cbzGO || a._cbzHeld) return a._cbzArr instanceof Float32Array ? a._cbzArr : null;
     const d = Object.getOwnPropertyDescriptor(a, "array");
     return (d && !d.get && d.value instanceof Float32Array) ? d.value : null;
   }
@@ -949,6 +953,36 @@
     if (job.pure) { job.objs = null; job.cols = job.plats = null; job.los = null; job.state = "queued"; }
     else job.state = "parked";
   }
+  /* A DISTRICT THAT IS FREED LETS GO OF ITS THINGS. One list somewhere that still
+     knows one window of it held all of it: a window knows its parent, the parent all
+     its children, a child its corners, a building its hundred records. Two trips
+     from downtown to Fort Brandt and Kingsport and back left 87 MB of arrays behind
+     (a phone, weighed 20 Dec), most of them merged walls of districts that were gone;
+     among the lists were every pool of window bars ever made (city/buildings.js),
+     the lifts, and people still sitting on chairs that had left the world.
+     So the tree is taken apart: nobody in it knows anybody, and what weighs is taken
+     out of every hand. Whoever finds a stale piece finds an empty one.
+     A PERSON IS NOT A PIECE OF A HOUSE. A body that hangs in the tree (a clerk on his
+     chair, entities/npclife.js) keeps his own; his chair has no house any more, and
+     that is how his keeper knows. */
+  let NIL = null, NILM = null;
+  function nothing() {
+    const T = window.THREE;
+    if (!NIL) { NIL = new T.BufferGeometry(); NIL.setAttribute("position", new T.BufferAttribute(new Float32Array(0), 3)); NIL._shared = true; NIL.name = "freed"; NIL.boundingBox = new T.Box3(new T.Vector3(), new T.Vector3()); NIL.boundingSphere = new T.Sphere(new T.Vector3(), 0); NILM = new T.InstancedBufferAttribute(new Float32Array(0), 16); }
+    return NIL;
+  }
+  function isBody(o) { const u = o.userData; return !!(u && (u.charRig || u.humanScale || u.characterMetric)); }
+  function letGo(top) {
+    const st = [top], all = [];
+    while (st.length) { const o = st.pop(), ch = o.children; all.push(o); for (let i = 0; i < ch.length; i++) if (!isBody(ch[i])) st.push(ch[i]); }
+    for (let i = 0; i < all.length; i++) {
+      const o = all[i];
+      if (o.isInstancedMesh) { o.count = 0; o.instanceMatrix = (nothing(), NILM); o.instanceColor = null; if (o.dispose) o.dispose(); }
+      if (o.geometry) { o.geometry = nothing(); o._cbzPk = undefined; }
+      o.parent = null; o.children = []; o.visible = false; o.userData = { _cbzFreed: true };
+    }
+    return all.length;
+  }
   /* FREE a far job: everything it made goes, and it is queued to run again.
      Materials are left alone (they are cached and shared across builds). */
   function childrenOf(job) { const out = []; for (const j of jobs) if (j.parent === job) out.push(j); return out; }
@@ -1018,6 +1052,8 @@
     for (const b of job.bus || []) dropItems(b.arr, b.items);
     for (const k of job.hooks || []) { try { k.h.drop(k.items); } catch (e) {} }
     job.hooks = null;
+    let n = 0; for (const it of job.objs || []) if (it.o) n += letGo(it.o);
+    CBZ.streamStats.letGo = (CBZ.streamStats.letGo || 0) + n;
     // (frame work a job registered is left running: a builder's first run can
     // wire a whole system's tick once, and its lists are what just emptied)
     job.objs = null; job.cols = job.plats = null; job.los = null; job.bus = null;
@@ -1333,7 +1369,9 @@
           !ca.isInstancedBufferAttribute && !ca.normalized && ca.itemSize === 3 && ca.usage === 35044) {
         const cd = Object.getOwnPropertyDescriptor(ca, "array");
         const arr = cd && !cd.get ? cd.value : null;
-        if (arr instanceof Float32Array && arr.length > 0) {
+        // (a colour brighter than 1, some car parts have 1.3, does not go into a byte: it was cut, and they stood darker on a phone)
+        let over = false; if (arr) for (let k = 0; k < arr.length && !over; k++) over = arr[k] > 1.002;
+        if (!over && arr instanceof Float32Array && arr.length > 0) {
           const qC = new Uint8Array(arr.length);
           for (let k = 0; k < arr.length; k++) {
             const q = Math.round(arr[k] * 255);
@@ -1411,13 +1449,13 @@
                 g.computeBoundingSphere = g.computeBoundingBox = function () {};
                 o.raycast = function () {};
                 const ix = g.index;
-                if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+                if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
               }
               else if (o.raycast === window.THREE.Mesh.prototype.raycast) o.raycast = raycastBare;
               for (const k in g.attributes) {
                 if (KEEP[k] && !gpuOnly) continue;
                 const a = g.attributes[k];
-                if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !a.array) continue;
+                if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !hasArray(a)) continue;
                 if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
                 n++;
               }
@@ -1635,6 +1673,28 @@
      frame starts a second job only while it is under its share. */
   const HYST = CBZ.deviceClass === "phone" ? 40 : 250;                 // park only this far past the keep circle
   const FREE_DIST = CBZ.deviceClass === "phone" ? 75 : 700;             // ... and free it outright this far past it
+  /* A PHONE NEAR ITS LIMIT LETS GO, FARTHEST FIRST. Safari closes the page between
+     1,000 and 1,500 MB, without a word; core/heldpack.js adds up what the world holds
+     every few seconds (CBZ.memory.mb) and asks here.
+       tight 1 (from 660 MB)   nothing is kept past the keep circle for the way back,
+                               and what nobody reads is packed at once;
+       tight 2 (from 760 MB)   the haze closes in by up to a quarter (core/sight.js),
+                               a little a second: what stands farthest goes first.
+     Each lets go again a good way under where it began, so that it does not swing. */
+  const LIMIT = 700;
+  const past = (d) => (CBZ.memory && CBZ.memory.tight ? Math.min(d, d === HYST ? 8 : 14) : d);
+  CBZ.memoryView = 1;
+  CBZ.memoryWatch = function (M) {
+    if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; CBZ.memoryView = 1; return; }
+    M.limit = LIMIT;
+    const was = M.tight, up = M.mb > LIMIT + 60 ? 2 : M.mb > LIMIT - 40 ? 1 : 0, down = M.mb < LIMIT - 80 ? 0 : M.mb < LIMIT + 10 ? 1 : 2;
+    M.tight = up > was ? up : Math.min(was, down);
+    if (M.tight !== was) { const L = CBZ.streamStats.tight || (CBZ.streamStats.tight = []); L.push([Math.round(M.mb), was, M.tight]); if (L.length > 24) L.shift(); }
+  };
+  function closeIn(dt) {
+    const to = CBZ.memory && CBZ.memory.tight > 1 ? 0.75 : 1, v = CBZ.memoryView;
+    if (v !== to) CBZ.memoryView = v < to ? Math.min(to, v + dt * 0.01) : Math.max(to, v - dt * 0.025);
+  }
   // (the old tick's own throughput, 6 / 16 ms ten times a second: content
   // arrives when it always did, only no longer in one frame of six. 200 ms/s
   // built ~25% more per second and drew ~29% more calls from the phone's
@@ -1710,9 +1770,9 @@
   function takeOut(j) {
     if (held(j)) return;                              // (asked for after the plan listed it)
     const t0 = performance.now();
-    if (j.state === "built" && j.objs && !rectKeeps(j.rect, HYST + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
+    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
     const t1 = performance.now();
-    if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, FREE_DIST + more(j))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
+    if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
   }
   // THE PLAN (10 Hz): re-centre, what is wanted (nearest first, what lies
   // ahead counts as nearer), what is in view now (done now), what goes
@@ -1841,11 +1901,11 @@
     plan.wi = 0; plan.soon = soon;
     const out = [];
     for (const j of jobs) {
-      const keepAirLM = (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, HYST + (j.spill || 0))) || held(j);
-      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, HYST + (j.spill || 0) + more(j))) out.push(j);
+      const keepAirLM = (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, past(HYST) + (j.spill || 0))) || held(j);
+      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) out.push(j);
       // a parked job this far out is freed outright (it re-runs if the player
       // comes back); pruned boot content has no fn and stays parked
-      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, FREE_DIST + more(j))) out.push(j);
+      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) out.push(j);
     }
     plan.out = out; plan.oi = 0;
     if (force) {
@@ -1869,6 +1929,7 @@
   // THE WORK (every frame): a share of the plan, by the frame's dt
   function workFrame(dt) {
     const s = CBZ.slice; if (!s || !s.stream) return;
+    closeIn(dt);
     const t0 = performance.now();
     if (holds.length) holdsTick(dt || 1 / 60);
     const P0 = CBZ.player;

@@ -1391,15 +1391,17 @@
     }
   }
 
-  function buildAll(A) {
-    built = true;
+  // (one at a time for whoever has time, city/mode.js `early`; all of it at the first step otherwise)
+  const buildAll = CBZ.steps(function* (A) {
+    if (built) return; built = true;
     try {
-      for (const lot of A.elevatorLots || []) { try { buildElevator(lot); } catch (e) { console.error("[elevator]", e); } }
-      for (const lot of A.fireEscapeLots || []) { try { buildFireEscape(lot); } catch (e) { console.error("[fire escape]", e); } }
+      for (const lot of A.elevatorLots || []) { try { buildElevator(lot); } catch (e) { console.error("[elevator]", e); } yield; }
+      for (const lot of A.fireEscapeLots || []) { try { buildFireEscape(lot); } catch (e) { console.error("[fire escape]", e); } yield; }
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       if (CBZ.losGridDirty) CBZ.losGridDirty();
     } catch (e) { console.error("[elevators]", e); }
-  }
+  });
+  CBZ.cityLiftsBuild = buildAll;
 
   // ============================ THE RIDE ==================================
   // The machine is systems/liftcore.js (shared with the island tower lifts);
@@ -2947,6 +2949,7 @@
 
   // PUBLIC: the built lifts (minimap markers / missions can target a roof)
   CBZ.cityElevators = function () { return elevators; };
+  if (CBZ.streamBus) CBZ.streamBus(elevators, "elevators");       // (a freed district's lifts go with it)
   // does this building's walk-in lift stop at (walk surface) y? realestate.js
   // asks before offering its menu shortcut to a penthouse the lift reaches.
   CBZ.cityLiftServes = function (b, y) {
