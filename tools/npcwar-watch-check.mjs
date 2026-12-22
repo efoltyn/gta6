@@ -9,7 +9,10 @@
    and among walls, logs every man's state every step, and counts:
 
    SOLDIERS (per man-minute in contact unless said)
-     bareS     s standing still in the enemy's plain sight, upright, not firing
+     bareS     s standing still in the enemy's plain sight (most of him showing),
+               upright, not firing
+     wallS     the same with only his head and chest showing over something: a
+               man up at a wall, looking for his shot
      openPct   % of the time he is stationary and an enemy can see most of him
      reloadPct % of reload time upright (not flat, not ducked) in plain sight
      lanePct   % of rounds fired with a mate standing in the line of fire
@@ -52,7 +55,7 @@ const SCENES = [
   { id: "hold", label: "30 US hold, 60 regulars attack (AK, pro), 300 m, folds", a: ["usa"], b: ["-", { trn: "pro", gun: "ak47" }], na: 30, nb: 60, gap: 300, ground: "folds", hold: 0 },
   { id: "horde", label: "100 US v 500 IRGC, open, 350 m", a: ["usa"], b: ["irgc"], na: 100, nb: 500, gap: 350, ground: "rolling", seeds: 1 },
 ];
-const KEYS = ["bareS", "openPct", "reloadPct", "lanePct", "ffHits", "bunchPct", "overlap", "inWall", "dither", "wounded",
+const KEYS = ["bareS", "wallS", "openPct", "reloadPct", "lanePct", "ffHits", "bunchPct", "overlap", "inWall", "dither", "wounded",
   "flips", "changes", "snapTurn", "jerk", "sideFire", "backFire", "slide", "markFlip", "ghostMove"];
 
 function place(N, gap) {
@@ -93,7 +96,7 @@ function run(S, seed) {
   const F = BI.SHOT_F, EV = BI.EV;
   const P = Array.from({ length: n }, (_, r) => ({ x: C.x[r], z: C.z[r], h: C.heading[r], v: 0, post: C.post[r], hist: [], marks: [], leg: { x: C.x[r], z: C.z[r], mx: 0, mz: 0, t: 0 },
     downT: -1, downX: 0, downZ: 0, helped: false, deadAt: -1, dx: 0, dz: 0, dp: 0, fire: -9 }));
-  const M = { contact: 0, alive: 0, bare: 0, still: 0, open: 0, rel: 0, relOpen: 0, rounds: 0, lane: 0, ff: 0, smp: 0, bunch: 0, overlap: 0, wall: 0, rev: 0, down: 0, helped: 0,
+  const M = { contact: 0, alive: 0, bare: 0, wallS: 0, still: 0, open: 0, rel: 0, relOpen: 0, rounds: 0, lane: 0, ff: 0, smp: 0, bunch: 0, overlap: 0, wall: 0, rev: 0, down: 0, helped: 0,
     flips: 0, changes: 0, snap: 0, jerk: 0, side: 0, back: 0, slide: 0, mark: 0, ghost: 0, post: [0, 0, 0], move: 0 };
   const wallAt = (x, z) => { if (!cv) return 0; const ix = Math.floor(x - cv.x0), iz = Math.floor(z - cv.z0); return ix < 0 || iz < 0 || ix >= cv.w || iz >= cv.h ? 0 : cv.top[iz * cv.w + ix]; };
   // how much of him an enemy who could shoot at him sees: his nearest four fighting enemies, the share of his points in view
@@ -199,7 +202,7 @@ function run(S, seed) {
         for (let o = 0; o < n; o++) { if (o === r || C.side[o] !== C.side[r] || (C.life[o] !== 1 && C.life[o] !== 2)) continue; const d = Math.hypot(C.x[o] - C.x[r], C.z[o] - C.z[r]); if (d < 2.5) near++; if (d < 0.55 && !C.down[o]) { M.overlap += D; if (DBG) tally("overlap mv" + C.mv[r] + "/" + C.mv[o] + " cvk" + (C.cvk ? C.cvk[r] + "/" + C.cvk[o] : "")); } }
         if (near >= 2) M.bunch++;
         if (v < 0.2) { M.still++; if (s > 0.6) M.open++; }
-        if (v < 0.2 && po === 0 && C.postT[r] <= 0 && s > 0.4 && t - p.fire > 1.5) { M.bare += D; if (DBG) tally("bare mv" + C.mv[r] + " cvk" + (C.cvk ? C.cvk[r] : "") + " up" + (C.up ? C.up[r] : "") + " tgt" + (C.tgt[r] >= 0 ? (C.expo[r] > 0 ? "seen" : "hid") : "-") + (C.reloadT[r] > 0 ? " reload" : "") + (C.acqT[r] > 0 ? " acq" : "") + (C.laneT && C.laneT[r] > 0 ? " lane" : "")); }
+        if (v < 0.2 && po === 0 && C.postT[r] <= 0 && s > 0.4 && t - p.fire > 1.5) { if (s > 0.6) M.bare += D; else M.wallS += D; if (DBG) tally("bare mv" + C.mv[r] + " cvk" + (C.cvk ? C.cvk[r] : "") + " up" + (C.up ? C.up[r] : "") + " tgt" + (C.tgt[r] >= 0 ? (C.expo[r] > 0 ? "seen" : "hid") : "-") + (C.reloadT[r] > 0 ? " reload" : "") + (C.acqT[r] > 0 ? " acq" : "") + (C.laneT && C.laneT[r] > 0 ? " lane" : "")); }
         if (C.reloadT[r] > 0) { M.rel++; if (s > 0.35 && po !== 2) M.relOpen++; }
       }
       p.x = C.x[r]; p.z = C.z[r]; p.h = C.heading[r]; p.v = v; p.post = po;
@@ -214,7 +217,7 @@ function run(S, seed) {
   const loss = [0, 1].map((s) => { let d = 0, w = 0, f = 0, N = 0; for (let r = 0; r < n; r++) if (C.side[r] === s) { N++; if (C.life[r] === 4) d++; else if (C.life[r] === 3 || C.life[r] === 2) f++; else if (C.down[r]) w++; } return [d, w, f].map((x) => Math.round(100 * x / N)); });
   const pt = M.post[0] + M.post[1] + M.post[2] || 1;
   return { end, secs: t, loss, stance: M.post.map((x) => 100 * x / pt), moving: 100 * M.move / pt, rpm: M.rounds / c,
-    bareS: M.bare / c, openPct: pc(M.open, M.still), reloadPct: pc(M.relOpen, M.rel), lanePct: pc(M.lane, M.rounds), ffHits: 1000 * M.ff / Math.max(1, M.rounds), bunchPct: pc(M.bunch, M.smp),
+    bareS: M.bare / c, wallS: M.wallS / c, openPct: pc(M.open, M.still), reloadPct: pc(M.relOpen, M.rel), lanePct: pc(M.lane, M.rounds), ffHits: 1000 * M.ff / Math.max(1, M.rounds), bunchPct: pc(M.bunch, M.smp),
     overlap: M.overlap / c, inWall: M.wall / a, dither: M.rev / c, wounded: pc(M.helped, M.down),
     flips: M.flips / a, changes: M.changes / a, snapTurn: M.snap / a, jerk: M.jerk / a, sideFire: pc(M.side, M.rounds), backFire: pc(M.back, M.rounds), slide: M.slide / a, markFlip: M.mark / a, ghostMove: M.ghost };
 }
@@ -234,8 +237,8 @@ for (const S of SCENES) {
   if (!flag("json")) {
     console.log(S.id.padEnd(6) + S.label + "   (" + row.n + " seeds, " + row.wall + " s)");
     console.log("   fight    " + row.ends + "; lost dead/down/ran A " + row.lossA.join("/") + "%  B " + row.lossB.join("/") + "%; stand/kneel/flat " + row.stance.join("/") + "%, moving " + row.moving + "%, " + row.rpm + " rounds a man a minute");
-    console.log("   soldiers " + KEYS.slice(0, 10).map((k) => k + " " + row[k]).join("  "));
-    console.log("   picture  " + KEYS.slice(10).map((k) => k + " " + row[k]).join("  "));
+    console.log("   soldiers " + KEYS.slice(0, 11).map((k) => k + " " + row[k]).join("  "));
+    console.log("   picture  " + KEYS.slice(11).map((k) => k + " " + row[k]).join("  "));
   }
 }
 if (DBG) console.log(Object.entries(TAL).sort((a, b) => b[1] - a[1]).slice(0, 24).map((e) => e[1] + "  " + e[0]).join("\n"));

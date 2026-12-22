@@ -1172,8 +1172,9 @@
         if (rr > R * R || (way && (px - cx) * wx + (pz - cz) * wz < -2.5)) continue;
         const vx = tx - px, vz = tz - pz, vd = Math.sqrt(vx * vx + vz * vz) || 1, ux = vx / vd, uz = vz / vd;
         const h1 = coverAt(px + ux * 0.8, pz + uz * 0.8), h2 = coverAt(px + ux * 1.3, pz + uz * 1.3);
-        const h = h1 > h2 ? h1 : h2;
-        if (h < 0.5) continue;
+        // (its top over HIS feet: on a slope a metre of wall is not a metre of cover)
+        const g0 = hAt(px, pz), hw = h1 > h2 ? h1 + hAt(px + ux * 0.8, pz + uz * 0.8) : h2 + hAt(px + ux * 1.3, pz + uz * 1.3), h = hw - g0;
+        if (h < 0.5 || (h1 < 0.5 && h2 < 0.5)) continue;
         const walk = Math.sqrt((px - x) * (px - x) + (pz - z) * (pz - z));
         let sc = 0.05 + walk * 0.02 + Math.sqrt(rr) * 0.012, k, p, sx = px, sz = pz;
         if (h <= 1.39) {
@@ -1287,7 +1288,8 @@
       const s = G.supp[r], simT = I.simT;
       if (G.up[r]) {
         const dry = G.mag[r] <= 0 || G.reloadT[r] > 0;
-        if (dry || s > D.pinAt * 0.62 || (simT > G.upT[r] && (simT - G.flashT[r] < 5 || G.tgt[r] < 0))) {
+        if (dry || s > D.pinAt * 0.62 || (simT > G.upT[r] && (simT - G.flashT[r] < 0.8 || G.tgt[r] < 0 || simT > G.upT[r] + 3))) {
+          // (he goes down on a shot, not half way through aiming one)
           G.up[r] = 0;
           G.upT[r] = simT + (0.9 + 1.3 * trait(r, (simT * 1.7) | 0)) * (1 + (1 - D.press) * 0.7);
           G.aimT[r] = 0;
@@ -1326,7 +1328,7 @@
     function setPost(r, p, now_) {
       if (G.post[r] === p && G.postT[r] <= 0) return;
       if (G.postTo[r] === p && G.postT[r] > 0) return;
-      if (!now_ && I.simT - G.postAt[r] < 1.6) return;
+      if (!now_ && p < (G.postT[r] > 0 ? G.postTo[r] : G.post[r]) && I.simT - G.postAt[r] < 1.6) return;      // (getting UP waits; getting down never does)
       G.postAt[r] = I.simT;
       if (p !== POST.kneel) G.duck[r] = 0;
       const D = D_(r);
@@ -1385,9 +1387,10 @@
       // a rush in progress runs out wherever he is (in a fight or out of one): he drops
       if (G.mv[r] === MOVE.rush) {
         const pinned0 = G.supp[r] > D.pinAt;
-        const left = Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]), arrived = left < 0.5;
+        // (stopped by something, within a stride and a half of his place: that is his place)
+        const left = Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]), stuck = G.rushT[r] > 1 && G.spd[r] < 0.3 && G.postT[r] <= 0, arrived = left < 0.5 || (stuck && left < 1.5);
         const spent = G.rushT[r] > D.rushMax * (0.8 + 0.4 * trait(r, 0x7A)) * (G.cvk[r] === SPOT.open || !cover ? 1 : 1.6);
-        if (arrived || spent || (pinned0 && G.rushT[r] > 1.2 && left > 5)) {
+        if (arrived || spent || stuck || (pinned0 && G.rushT[r] > 1.2 && left > 5)) {
           G.mv[r] = MOVE.hold; G.rushT[r] = 0;
           if (!arrived) { G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; leaveSpot(r); }
           if (G.cvk[r]) { setPost(r, G.cvp[r], true); if (G.cvp[r] === POST.prone) ev(EV.dive, r, -1, 0); return; }
@@ -1475,7 +1478,7 @@
       }
       if (G.mv[r] === MOVE.glide) {
         // the assault: rifle up, walking onto him and shooting; under fire it is a rush after all
-        if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) < 0.6) G.mv[r] = MOVE.hold;
+        if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) < 0.6 || (G.rushT[r] > 1.5 && G.spd[r] < 0.2) || G.rushT[r] > 12) { G.mv[r] = MOVE.hold; if (!G.cvk[r]) { G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; } }
         else if (G.supp[r] > D.pinAt * 0.5) { G.mv[r] = MOVE.rush; G.rushT[r] = 0; return; }
         else return;
       }
@@ -2533,10 +2536,12 @@
       return true;
     }
     // can he go this way for the next stride? 0 yes, 1 a wall, 2 somebody
+    // (no farther than he is going: the wall he means to stop behind is not in his way)
+    let wayL = 0.95;
     function wayFree(r, ux, uz, sp) {
       const x = G.x[r], z = G.z[r];
       if (cover) {
-        const ax = x + ux * 0.95, az = z + uz * 0.95;
+        const ax = x + ux * wayL, az = z + uz * wayL;
         if (coverAt(x + ux * 0.5, z + uz * 0.5) > 0.55 || coverAt(ax, az) > 0.55 || coverAt(ax + uz * 0.3, az - ux * 0.3) > 0.55 || coverAt(ax - uz * 0.3, az + ux * 0.3) > 0.55) return 1;
       }
       const Q = _bd;
@@ -2569,7 +2574,8 @@
       }
       if (top < 0.55 || far > 2.6) return false;
       const L = far + 0.75, lx = x + ux * L, lz = z + uz * L;
-      if (coverAt(lx, lz) > 0.35) return false;
+      // (over a wall that is between him and where he is going, never over the one he is going to)
+      if (coverAt(lx, lz) > 0.35 || Math.hypot(G.gx[r] - x, G.gz[r] - z) < L - 0.2) return false;
       const T = 0.55 + 0.14 * L;
       G.vlt[r] = T; G.dev[r] = T; G.cpx[r] = lx; G.cpz[r] = lz; G.cvl[r] = top; G.cvk[r] = 0; G.up[r] = 1; G.duck[r] = 0;
       I.led.vaults = (I.led.vaults || 0) + 1;
@@ -2640,7 +2646,9 @@
         if (d < 0.05) { G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; if (!dn) bodyTurn(r, G.face[r], TURN[po], dt); continue; }
         dx /= d; dz /= d;
         // what is in the way, every third step (and the way round it in between)
+        if (m === MOVE.rush || m === MOVE.glide) G.rushT[r] += dt;       // (the clock of a rush runs whether he is getting anywhere or not)
         if (d > 0.7 && m !== MOVE.step && ((r + moveN) % 3) === 0) {
+          wayL = Math.min(0.95, d);
           const w = steer(r, dx, dz, sp);
           if (w === 1 && !dn && m !== MOVE.crawl && m !== MOVE.drag && tryOver(r, dx, dz)) continue;
           if (w === 3) { G.spd[r] = 0; G.vx[r] = 0; G.vz[r] = 0; if (d < 2.5) { G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; } continue; }
@@ -2665,8 +2673,7 @@
         G.vx[r] = dx * v; G.vz[r] = dz * v;
         G.x[r] = nx; G.z[r] = nz;
         G.y[r] = hAt(nx, nz);
-        if (m === MOVE.rush) G.rushT[r] += dt;
-        else if (m === MOVE.drag) {
+        if (m === MOVE.drag) {
           // the man he has by the vest comes after him, head first
           const w = G.aidOn[r];
           if (w >= 0 && G.down[w] && alive(w)) {
