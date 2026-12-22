@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 449
+     Natural Disaster Survival, standing alone: index.html minus the 448
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1867,12 +1867,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/stickup.js?v=c1122+vbag1209"></script>
 <!-- the chop shop: what a car and its parts are worth, the man and his lift, what he can bolt on -->
 <script src="src/city/carworth.js?v=chop1222"></script>
-<<<<<<< HEAD
-<script src="src/city/chopshop.js?v=big1222"></script>
-=======
 <script src="src/city/chopshop.js?v=chop1222"></script>
 <script src="src/city/carfittings.js?v=chop1222"></script>
->>>>>>> feat/car-mods
 <script src="src/city/carplates.js?v=chop1222"></script>
 <script src="src/city/cargun.js?v=big1222"></script>
 <script src="src/city/carflame.js?v=chop1222"></script>
@@ -2337,6 +2333,22 @@ document.body.appendChild(b);}}catch(e){}})();
      still bolt or put hands up through cityScare. After police, militia,
      checkpoints, citystaff and power: it posts bodies those files already
      cast. -->
+<!-- THE KITES (Eli: "driving in sand biome is boring because there aren't random
+     pickup trucks with terrorists or camps of terrorists"). militantcamp.js is
+     the place, in the hollows biome_desert.js keeps (Frontier: the plots of
+     src/frontier/places.js); militants.js is the people, their day, what they see
+     and what they do about it. AFTER citystaff, garrison and propuse, whose posts,
+     seats and cots they use. -->
+<script src="src/city/militantcamp.js?v=kites1222"></script>
+<script src="src/city/militants.js?v=kites1222"></script>
+<!-- ...and on the road: the one gun mount (technical.js's DShK on any bed or roof:
+     COMBINE's GUN MOUNT, the chop shop and the army use the same), then their
+     pickups, the checkpoint, the chase, the radio and the grudge. -->
+<script src="src/city/gunmount.js?v=kites1222"></script>
+<script src="src/city/militantroad.js?v=kites1222"></script>
+<!-- ...and what a camp has: the money, the arms, the fuel, the mast, somebody in the
+     cage; what bombs, bullets and you can do to it, and what the days bring back. -->
+<script src="src/city/militantdeeds.js?v=kites1222"></script>
 <!-- FORT RESPONSE. A base that answers for itself: one alert bus rung from the
      two names every loud thing in the game already goes through (cityAlarm,
      cityCrime — installed as wraps, so no call site is edited), a section that
@@ -2612,7 +2624,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/world.js?v=ft1320&frontier1220+front1221+mtn1221+fc1221"></script>
 <script src="src/frontier/land.js?v=ft1320"></script>
 <script src="src/frontier/trees.js?v=ft1320"></script>
-<script src="src/frontier/towns.js?v=ft1311"></script>
+<script src="src/frontier/towns.js?v=big1222b"></script>
 <script src="src/frontier/places.js?v=ft1300&frontier1220+fa1221+fc1221"></script>
 <script src="src/frontier/street.js?v=ft1320"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
