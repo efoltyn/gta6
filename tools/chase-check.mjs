@@ -195,6 +195,13 @@ function motel(W, label) {
   W.at(t.pos.x, t.pos.z); W.g.cash += t.cash; t.cash = 0; W.run(0.3);
   ok(run.how === "caught" && C.cityThief.owes(lot) === run.loot, "killed: going through his pockets gets it back", run.how);
 }
+// ---- the law
+{
+  const W = world(), { C } = W, lot = W.shop("food", 0, 0), r = mineOf(W, lot), t = W.ped(12, 30), purse = t.cash, run = C.cityThief.start(lot, { ped: t });
+  W.run(60, () => !run.loot); W.run(4); const had = reg(W, lot) + saf(W, lot), t0 = r.trust; t.restraint = {}; W.run(0.2);
+  ok(run.how === "law" && t.cash === purse && reg(W, lot) + saf(W, lot) === had + run.loot, "law: the police have him, and the shop has its money", run.how);
+  ok(r.lost === 0 && r.trust >= t0 - 0.01 && r.gang === "player", "law: it is not held against you");
+}
 // ---- hopeless
 {
   const W = world(), { C } = W, lot = W.shop("food", 0, 0); mineOf(W, lot);

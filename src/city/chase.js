@@ -27,7 +27,8 @@
              fights; anybody else puts his hands up, and the money is yours to
              take off him
      and the end of it is one of: down or caught (the cash is on his body, in
-     his pocket, or in your hand), or GONE, and the money with him.
+     his pocket, or in your hand), taken by the LAW (and
+     the shop has its money back), or GONE, and the money with him.
 
    WHAT YOU DO WITH IT IS YOURS TO DECIDE. The money you took off him is known
    for what it is (CBZ.cityThief.recovered()): hand it back over the counter
@@ -220,6 +221,7 @@
     run.plan = plan(run); run.phase = "run"; run.t = 0; run.leg = 0;
     run.last = { x: p.pos.x, z: p.pos.z };
     // the ledger: who, when, how much; the crew that is paid to stop it answers
+    if (!(run.loot > 0)) return;                                   // an empty drawer: he runs all the same, and there is nothing to call about
     if (CBZ.cityRacketRobbed) run.entry = CBZ.cityRacketRobbed(lot, run.by, run.loot, p, run.gang) || null;
     call(run);
   }
@@ -234,9 +236,10 @@
     if (run.car) leaveCar(run);
     run.how = how;
     if (how === "gone" && p) { p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; }      // spent, stashed, over the county line
+    if (how === "law") { p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(run.lot, run.loot); }
     if (run.gang && how === "home") { run.gang.treasury = Math.min(8000, (run.gang.treasury || 0) + run.loot); p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; }
     if (run.loot > 0 && CBZ.cityRacketChaseOver) { try { CBZ.cityRacketChaseOver(run.lot, how, run.loot, p, run.entry); } catch (e) {} }
-    if (run.mine && (how === "gone" || how === "home") && CBZ.fullMap && CBZ.fullMap.clearWaypoint && run.pin && (!CBZ.fullMap.waypoint || CBZ.fullMap.waypoint("city") === run.pin)) { try { CBZ.fullMap.clearWaypoint("city"); } catch (e) {} }
+    if (run.mine && (how === "gone" || how === "home" || how === "law") && CBZ.fullMap && CBZ.fullMap.clearWaypoint && run.pin && (!CBZ.fullMap.waypoint || CBZ.fullMap.waypoint("city") === run.pin)) { try { CBZ.fullMap.clearWaypoint("city"); } catch (e) {} }
   }
   // the money has come off him, and you are the one standing there
   function yours(run) {
@@ -303,7 +306,8 @@
     }
     if (run.loot > 0 && (p.cash | 0) < run.loot) return dist(run) < 14 ? yours(run) : end(run, "gone");           // robbed, frisked, or he handed it over
     if (run.all > T.MAX_T && run.phase !== "corner") return end(run, "gone");
-    if (p.restraint || p._custody) return end(run, "stopped");
+    // the law has him: what he had on him goes back where it came from
+    if (p.restraint || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(p))) return end(run, run.loot > 0 ? "law" : "stopped");
 
     const d = dist(run), sees = seesYou(run);
     if (run.loot > 0) {

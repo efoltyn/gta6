@@ -770,7 +770,8 @@
     respondToRob(lot, rec, e, by, ped, true);
     return e;
   };
-  // how: "caught" (you have the money), "down" (he is dead with it), "gone" / "home" (he got away)
+  // how: "caught" (you have the money), "down" (he is dead with it), "law" (the
+  // police have him, the shop has its money), "gone" / "home" (he got away)
   CBZ.cityRacketChaseOver = function (lot, how, loot, ped, e) {
     const rec = state.get(lot);
     if (!rec || !on()) return;
@@ -780,6 +781,11 @@
       rec.trust = clamp(rec.trust + 0.12, 0, 1);
       if (rec.gang && !isPlayerSide(rec.gang)) return;
       if (how === "down" && isPlayerSide(rec.gang)) note("They tell me he won't be back. Good.", 3, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
+      return;
+    }
+    if (how === "law") {                                    // nobody's fault, and nobody's credit
+      if (e) e.a = 1;
+      if (isPlayerSide(rec.gang) && rec.by === "player") note("The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
       return;
     }
     if (!isPlayerSide(rec.gang) || rec.by !== "player") return;
