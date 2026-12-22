@@ -24,6 +24,8 @@
   const RET = { retail: true };
   const shop = (name, shopKind, color, storeys, more) => Object.assign({ name, shopKind, color, storeys: storeys || 1, opts: RET, lotKind: "shop" }, more);
   const home = (name, color, more) => Object.assign({ name, storeys: 1, color, lotKind: "home" }, more);
+  // a car dealer with his stock outside: k is what he asks against the catalogue (carlots.js)
+  const lot = (name, color, storeys, k, cars) => shop(name, "carlot", color, storeys, { opts: { showroom: true }, sale: { k, cars } });
   const DEAD = "dead";                       // a shop nobody opened today, or this year
 
   // what a city street is made of between the places with names: tenements, corner shops, the shut ones
@@ -165,6 +167,36 @@
         ["queue1", 0.8, 1.4, "traveller", { as: "resident" }], ["queue1", -0.9, 1.5, "traveller", { as: "resident" }], ["queue2", 0.7, 1.5, "traveller", { as: "resident" }], ["bench", 0, 0, "traveller", { sit: 0, as: "resident" }], ["bench", 0, 0, "traveller", { sit: 1, as: "resident" }],
         ["stall1", 0, -0.9, "stallholder", { face: 0 }], ["stall1", 0.6, 1.8, "shopper", { as: "resident" }], ["stall2", 0, -0.9, "stallholder", { face: 0 }], ["stall3", 0, -0.9, "stallholder", { face: 0 }], ["stall3", -0.7, 1.9, "shopper", { as: "resident" }], ["linefire", 1.1, 0.8, "drifter"], ["linefire", -1.0, 0.9, "drifter"], ["campfire", 1.0, 0.8, "drifter"], ["camp", 0.4, 2.3, "drifter", { face: 0.3 }], ["door:la linea", 2.1, 2.1, "money changer", { face: 0.2 }], ["door:cambio", -2.4, 2.4, "money changer", { face: 0 }]],
     },
+    // WESTHAVEN: a mile of cars. Two highways cross here and every lot on the
+    // front sells, mends or strips; the auction and the breakers are behind it
+    3: {
+      palette: { ground: 0x76785a, verge: 0x66703f, road: 0x55565a, wood: 0x6b5a48, accent: 0xb0412f, sidewalk: 0x8b8a84, edge: 0x6f6e5a }, biome: "farmland", level: 34, poles: 1, wealth: 0.45, earth: { hex: 0x7c776a, reach: 70, k: 0.55 }, surface: { street: "avenue", yard: "gravel" },
+      woods: { kind: "fir", step: 15, reach: 400, from: 26, inside: 130, top: 60, grade: 0.7, bare: 0.72, h: [6, 11] },
+      road: { half: 11, set: 23, line: [[-330, 0], [330, 0]] },
+      streets: [
+        { name: "Motor Mile West", highway: true, half: 11, yard: "avenue", pts: [[-322, 0], [-22, 0]],
+          left: [[lot("PRAIRIE TRUCKS", 0x3f5a78, 1, 0.9, ["Bison Rampart", "Bison Hauler", "Bison Frontier", "Bison Rampart", "Bison Rampart", "Bison Frontier", "Bison Hauler", "Voltra Colossus", "Bison Rampart", "Bison Hauler"]), 30, 21], 14, [shop("THE BLUE PLATE", "food", 0x7fa0a8), 18, 15], 14, [lot("HONEST AL'S USED CARS", 0xc9a23a, 1, 0.5, ["Kotori Sprout", "Bison Vista", "Kotori Pip", "Bison Vista", "Bison Hauler", "Kotori Sprout", "Metro Cab", "Kotori Pip", "Bison Vista", "Kotori Kaze", "Bison Stampede", "Kotori Sprout"]), 24, 18], 16, [shop("AUTO CREDIT BANK", "bank", 0xa8a294, 2), 24, 18]],
+          right: [[shop("MILE FUEL", "gas", 0xb0412f), 30, 22], 12, [lot("SECOND CHANCE AUTO", 0x8a5a3a, 1, 0.6, ["Bison Vista", "Kotori Kaze", "Bison Stampede", "Kotori Pip", "Bison Eldorado", "Bison Vista", "Kotori Sprout", "Bison Rampart"]), 24, 18]] },
+        { name: "Motor Mile East", highway: true, half: 11, yard: "avenue", pts: [[22, 0], [322, 0]],
+          left: [100, 14, [shop("THE DIPSTICK", "bar", 0x5a4a3a), 19, 16], 92, [lot("GRAND MARQUE", 0xd8d4c8, 2, 1, ["Falcone Rondine", "Adler 901 Turbo", "Falcone Furia", "Vitesse Millenne", "Adler Kanzler", "Falcone Tempesta"]), 30, 22]],
+          right: [4, [shop("PARTS BARN", "hardware", 0x7a3a2c, 1), 26, 20], 12, [lot("WESTHAVEN MOTORS", 0x9aa7ad, 2, 1, ["Bison Vista", "Bison Stampede", "Voltra Ion", "Voltra Halo", "Bison Apex", "Voltra Surge", "Bison Frontier", "Voltra Nova", "Bison Eldorado", "Kotori Kaze"]), 34, 22], 16, [shop("CHROME & CUSTOM", "chop", 0x7a2f6a, 1, { opts: { showroom: true } }), 26, 22], 12, [shop("PAWN & TITLE LOANS", "pawn", 0xb79a3a), 17, 16]] },
+        { name: "Auction Road", half: 4.4, main: true, pts: [[-150, 13], [-154, 70], [-140, 126], [-104, 166], [-62, 184]],
+          left: [66, [shop("TWO BROTHERS BODY SHOP", "chop", 0x5f6b70, 1, { opts: { showroom: true } }), 22, 20], 6, [home("House", 0xa9a28c), 17, 20]], right: [66, [DEAD, 24, 20, "warehouse"], [home("House", 0x8fa08c), 17, 20], [DEAD, 22, 19, "warehouse"], [shop("THE GAVEL", "bar", 0x6a4a32), 16, 16]] },
+        { name: "Breakers Lane", half: 3.6, surf: "gravel", pts: [[13, 128], [62, 136], [118, 122], [172, 132], [214, 126]],
+          left: [22, [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 15], [shop("COUNTY SALVAGE", "chop", 0x6e4a34, 1, { opts: { showroom: true } }), 22, 20], [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 15]], right: [20, [DEAD, 24, 20, "warehouse"], 34, [home("Trailer", 0xa8b0ac, { rent: 35 }), 20, 15], 12, [home("SHACK", 0x7a6a54, { rent: 25 }), 13, 13]] },
+        { name: "Orchard Street", half: 4.0, pts: [[-13, -92], [-60, -100], [-112, -92], [-160, -108], [-204, -104]],
+          left: [14, [home("House", 0xd8cdb4), 18, 20], [home("House", 0x9fb0b8), 18, 20], [home("House", 0xc7a58a), 18, 20], [home("House", 0xb9c0a8), 18, 20], [shop("ORCHARD STREET GROCERY", "food", 0x8a5a3a), 15, 15]],
+          right: [16, [home("House", 0xc9c2b0, { storeys: 2, rent: 120 }), 18, 20], [home("House", 0xa88f7a), 18, 20], [home("House", 0xd2c8a0), 18, 20], [home("House", 0x93a59a), 18, 20]] },
+      ],
+      auction: { x: -58, z: 214 }, mayor: { x: -140, z: 60 }, church: { x: 60, z: -128, nx: 0, nz: 1, style: "chapel" },
+      view: { street: [-262, -6, -150, -30], end: [-58, 194, -50, 222], row: [96, 131, 180, 128], road: [250, 5, 150, 22], night: [-206, -8, -120, -34], scene: [-58, 196, -56, 220] },
+      park: [[-110, 128, 0.9, "Bison Hauler"], [-88, 142, 1.1, "Bison Rampart"], [-120, 178, 2.4, "Bison Hauler"], [30, 122, 1.6, "Bison Hauler"], [-60, -90, 1.5, "Bison Vista"]],
+      life: [["wreck", "Breakers Lane", 0.18, 1, 0.4], ["crushed", "Breakers Lane", 0.30, -1, 0, "stacks"], ["crushed", "Breakers Lane", 0.42, -1, 0.1], ["wreck", "Breakers Lane", 0.36, 1, 1.3], ["tyres", "Breakers Lane", 0.5, 1, 0], ["crushed", "Breakers Lane", 0.62, -1, 0], ["crushed", "Breakers Lane", 0.7, -1, 0.05], ["wreck", "Breakers Lane", 0.78, 1, 2.2], ["crane", "Breakers Lane", 0.55, -1, 0.8, "magnet"], ["junk", "Breakers Lane", 0.86, 1, 0.4], ["fire", "Breakers Lane", 0.66, 1, 0, "breakfire"], ["crushed", "Breakers Lane", 0.94, -1, 0], ["kennel", "Breakers Lane", 0.24, -1, 0], ["drums", "Breakers Lane", 0.9, 1, 0],
+        ["tyres", "by:two brothers", 0.2, 0, 0], ["wreck", "by:two brothers", 0.55, 0, 0.8], ["tyres", "by:county salvage", 0.7, 0, 0], ["wreck", "by:county salvage", 0.45, 0, 2.0], ["tyres", "by:chrome", 0.3, 0, 0], ["bench", "Auction Road", 0.3, 1, 0, "bench"], ["board", "Auction Road", 0.12, -1, 0, "board"], ["mast", "by:mile fuel", 0.2, 0, 0], ["mast", "Auction Road", 0.5, 1, 0], ["mast", "Breakers Lane", 0.35, 1, 0], ["hydrant", "Orchard Street", 0.3, 1, 0], ["washing", "Breakers Lane", 0.98, 1, 0.3]],
+      people: [["door:prairie", 3.2, 4.4, "car salesman", { face: 0, as: "professional", opts: { wealth: 0.5 } }], ["door:honest al", -3.0, 5.2, "car salesman", { face: 0.3, as: "professional", opts: { wealth: 0.4 } }], ["door:second chance", 2.8, 4.8, "car salesman", { face: 0, as: "professional" }], ["door:grand marque", 3.4, 4.2, "car salesman", { face: 0, as: "professional", opts: { wealth: 0.8 } }], ["door:westhaven motors", -3.4, 4.2, "car salesman", { face: 0, as: "professional", opts: { wealth: 0.6 } }],
+        ["door:honest al", 2.6, 11.4, "shopper", { face: 2.6, as: "resident" }], ["door:honest al", 1.8, 12.0, "shopper", { face: 3.4, as: "resident" }], ["door:prairie", -2.2, 11.8, "farmer", { face: 3.6, as: "resident" }], ["door:westhaven motors", 2.4, 11.6, "shopper", { face: 2.8, as: "resident" }],
+        ["breakfire", 1.1, 0.8, "scrap dealer"], ["breakfire", -1.0, 0.9, "mechanic"], ["stacks", 0.4, 3.6, "scrap dealer", { face: 3.14 }], ["door:two brothers", 3.4, 2.6, "mechanic", { face: 0.4 }], ["door:county salvage", -3.2, 2.6, "mechanic", { face: -0.3 }], ["bench", 0, 0, "farmer", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "farmer", { as: "resident" }]],
+    },
     // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
     // at the end of the pier, lit up where you can see it from the bridge
     5: {
@@ -214,7 +246,7 @@
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
-  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27 };
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 34 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres
   function smooth(P) {
     if (P.length < 3) { const out = [], n = Math.max(1, Math.round(Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / 3)); for (let i = 0; i <= n; i++) out.push([P[0][0] + (P[1][0] - P[0][0]) * i / n, P[0][1] + (P[1][1] - P[0][1]) * i / n]); return out; }

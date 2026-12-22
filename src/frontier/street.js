@@ -52,6 +52,10 @@
       for(const s of [-1,1])for(const z of [-1.35,1.35])T.box("conc",s*.62,.2,z,.4,.4,.2);T.box("cloth",-.36,.98,-.15,.5,.16,.5);T.ring("tyre",1.35,.12,1.1,.27,.11,Math.PI/2);T.solid(.95,2.2,1.35);return 2.7;},
     tyres(T,o){[[0,0,4],[.75,.2,2],[.2,.8,3]].forEach(([a,b,n])=>{for(let j=0;j<n;j++)T.ring("tyre",a+(H(a+j,b,3)-.5)*.1,.12+j*.21,b,.27,.11,Math.PI/2);});T.solid(.7,.7,.7);return 1.6;},
     // what was carried out and left: a stove, a cot, a tub, tins
+    // four cars gone through the press, one on another
+    crushed(T,o){const c=["faded","rust","blue","clC","dumpA","clD"];for(let r=0;r<2;r++)for(let j=0;j<4-(r+o.n)%2;j++){const h=H(o.n+r*7,j,31),x=(r-.5)*2.15,y=.31+j*.6,w=1.78-h*.12,k=c[Math.floor(h*c.length)];
+      T.box(k,x,y,(h-.5)*.3,w,.36,3.9-h*.4,(h-.5)*.09,0,(h-.5)*.05);T.box("dark",x,y+.2,(h-.5)*.3,w*.8,.12,2.2,(h-.5)*.09);T.box(k,x,y+.28,(h-.5)*.3+.1,w*.9,.05,2.3,(h-.5)*.12,0,(h-.4)*.08);for(const s of [-1,1])T.ring("tyre",x+s*w*.47,y-.02,1.25+s*.1,.2,.07,0,.3*s);T.box("steel",x,y-.06,1.98-h*.2,w*.96,.1,.08);}
+      T.solid(2.15,2.05,2.2);},
     junk(T,o){T.box("white",0,.45,0,.62,.9,.6,.3,0,.12);T.box("dark",.02,.62,.31,.4,.3,.02,.3);T.cyl("rust",1.0,.3,.3,.3,.85,12,Math.PI/2,.3);T.box("steel",-1.0,.3,.35,1.7,.05,.7,.5,.25);T.cyl("steel",.5,.24,-.9,.42,.48,12,0,0,.5);for(let i=0;i<6;i++)T.cyl(i%2?"rust":"steel",-.4+i*.21,.07,1.0+(i%3)*.12,.045,.13,8,i%2?Math.PI/2:0);T.solid(.9,.6,.8);return 1.9;},
     // a coal heap and the shovel in it
     coal(T){T.heap("coal",0,0,2.1,1.15,.85);T.heap("coal",1.5,.8,1.1,.6);T.box("timber",.5,1.1,.9,.05,1.3,.05,0,.4,.2);T.box("steel",.36,.55,.66,.28,.34,.03,0,.4,.2);T.solid(1.6,1.3,.8);return 2.5;},
@@ -130,7 +134,7 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
+    const SIZE={crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;
     for(const q of D.life||[]){
       const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
