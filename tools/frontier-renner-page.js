@@ -5,7 +5,7 @@
                    "gate"     before the gate
                    "court"    inside, the front door
                    "terrace"  by the pool, the water in front
-                   "in:<room>"  a room: greathall is "in:hall", dining16, lounge, den, cards, guns, kitchen, master, wardrobe, party, guards, count
+                   "in:<room>"  a room: greathall is "in:hall", dining16, lounge, den, cards, guns, kitchen, master, wardrobe, party (Friday at eleven), guards, count
                    "night"    the rise again at ten at night, "terracenight" (from the water, the house lit)                                */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, R = F.renner, what = String(window.__rn || "rise"), night = /night$/.test(what), key = what === "night" ? "rise" : what.replace(/night$/, "");
@@ -14,7 +14,7 @@
     const type = what.slice(3); let hit = null; for (const n in R.built.shells) { const b = R.built.shells[n].building, p = b._house; if (p) for (const f of p.floors) for (const r of f.rooms) if (r.type === type && !hit) hit = { b, p, f, r }; }
     if (!hit) return JSON.stringify({ error: "no room called " + type });
     const { b, p, f, r } = hit, e = p.F.P(r.d0 + (r.d1 - r.d0) * (type === "hall" ? 0.07 : 0.2), r.t0 + (r.t1 - r.t0) * (type === "hall" ? 0.12 : 0.16)), a = p.F.P(r.d0 + (r.d1 - r.d0) * 0.6, r.t0 + (r.t1 - r.t0) * 0.7);
-    if (C.setFPS) C.setFPS(true); C.cityHour(20); P.pos.set(b.ox + e.x, f.y + 0.02, b.oz + e.z); P.vy = 0; if (C.bodyTeleported) C.bodyTeleported(P); const y = Math.atan2(a.x - e.x, a.z - e.z); C.cam.yaw = y + Math.PI; C.cam.pitch = 0.04; await step(6);
+    if (C.setFPS) C.setFPS(true); if (type === "party" && C.dayCount) { let q = C.dayCount(); while ((q + 1) % 7 !== 4) q++; C.dayCount(q); } C.cityHour(type === "party" ? 23 : 20); P.pos.set(b.ox + e.x, f.y + 0.02, b.oz + e.z); P.vy = 0; if (C.bodyTeleported) C.bodyTeleported(P); const y = Math.atan2(a.x - e.x, a.z - e.z); C.cam.yaw = y + Math.PI; C.cam.pitch = 0.04; await step(6);
     return JSON.stringify({ scene: what, floor: f.k, size: [r.d1 - r.d0, r.t1 - r.t0].map((v) => +v.toFixed(1)), at: [P.pos.x, P.pos.y, P.pos.z].map((v) => +v.toFixed(1)), built: !!(C.fitoutLiveOn && C.fitoutLiveOn(b, f.k)) });
   }
   const V = { rise: [r.x - R.x, r.z - R.z, -10, 6], sea: [-73 - 13, 40, -34, 4], gate: [72, -31, 44, -26], court: [18, -8, -26, -4], terrace: /night$/.test(what) ? [-67, 30, -44, -8] : [-50, 14, -66, -30] }[key]; if (!V) return JSON.stringify({ error: "in:<room>, rise, sea, gate, court, terrace, night, terracenight" });

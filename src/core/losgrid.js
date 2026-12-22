@@ -452,7 +452,75 @@
   // The drop-in: same result shape as raycaster.intersectObjects(blockers,false).
   // Falls back to the real raycast when the flag is off or blockers isn't the
   // canonical losBlockers array this grid indexes.
+  /* ---- A LOOK STOPS WHERE A BODY STOPS -----------------------------------
+     The motel, the towns' houses, a village's huts, a base and the partitions
+     between two flats held a body and nothing else: their walls were colliders and
+     were never in CBZ.losBlockers. Somebody in the next room was seen, and shot,
+     through the wall (page, 2026-12-22, looks/storm6: the same in the Mansion).
+     They are given to the grid as DATA: one entry of losBlockers for a whole house,
+     six numbers a wall (`_losBoxes`), no mesh, no draw.
+
+     CBZ.losWalls(owner, cols)   the walls among these colliders: as tall as a man,
+         a stride long, not a door that opens. `c.eyes` = [a0, a1, y0, y1]: a window,
+         along the wall's length and in height, that is looked through. Runs of one
+         wall become one box.
+     CBZ.losWallsDrop(owner)     that house is gone.
+     CBZ.losInner(owner, m, x0, y0, z0, x1, y1, z1)   one partition, drawn as mesh
+         `m`; filed with all the others of its house (`owner`: its group) at the
+         next look. Whoever takes a house down takes owner._losWalls with it.
+     CBZ.losOpen(m)              that partition has been blown open. true: it was one. */
+  const TALL = 1.9, LONG = 0.75;
+  let _wallGeo = null, _wallMat = null;
+  function wallEntry(boxes) {
+    if (!_wallGeo) _wallGeo = new THREE.BoxGeometry(0.15, 1, 0.15);       // (los.js reads a wall's thickness off it)
+    const m = new THREE.Mesh(_wallGeo, _wallMat || (_wallMat = new THREE.MeshBasicMaterial({ color: 0xd8d2c4 })));     // (never drawn: the dust a round knocks out of it)
+    m.name = "walls-of-a-house"; m.visible = false; m.raycast = function () {}; m.matrixAutoUpdate = false; m._losBoxes = boxes;
+    return m;
+  }
+  CBZ.losWalls = function (owner, cols) {
+    const L = []; let lens = true;                                          // the camera goes through all of them, or it does not
+    const put = function (x0, y0, z0, x1, y1, z1) { if (x1 - x0 > 0.01 && y1 - y0 > 0.05 && z1 - z0 > 0.01) L.push([x0, y0, z0, x1, y1, z1]); };
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i], w = c.maxX - c.minX, d = c.maxZ - c.minZ, y0 = c.y0 == null ? 0 : c.y0, y1 = c.y1 == null ? y0 + 3 : c.y1;
+      if (c.door || c.isGlass || c.yaw || c.noLook || y1 - y0 < TALL || Math.max(w, d) < LONG) continue;
+      if (!c.noCam) lens = false;
+      const e = c.eyes; if (!e) { put(c.minX, y0, c.minZ, c.maxX, y1, c.maxZ); continue; }
+      const X = w >= d, a = X ? c.minX : c.minZ, b = X ? c.maxX : c.maxZ, side = function (p, q, lo, hi) { if (X) put(p, lo, c.minZ, q, hi, c.maxZ); else put(c.minX, lo, p, c.maxX, hi, q); };
+      side(a, Math.max(a, e[0]), y0, y1); side(Math.min(b, e[1]), b, y0, y1); side(Math.max(a, e[0]), Math.min(b, e[1]), y0, e[2]); side(Math.max(a, e[0]), Math.min(b, e[1]), e[3], y1);
+    }
+    // runs of the same wall: the same thickness and height, end to end
+    const near = function (p, q) { return Math.abs(p - q) < 0.02; };
+    for (let i = 0; i < L.length; i++) for (let j = L.length - 1; j > i; j--) {
+      const p = L[i], q = L[j]; if (!near(p[1], q[1]) || !near(p[4], q[4])) continue;
+      if (near(p[2], q[2]) && near(p[5], q[5]) && q[0] < p[3] + 0.02 && q[3] > p[0] - 0.02) { p[0] = Math.min(p[0], q[0]); p[3] = Math.max(p[3], q[3]); L.splice(j, 1); j = L.length; }
+      else if (near(p[0], q[0]) && near(p[3], q[3]) && q[2] < p[5] + 0.02 && q[5] > p[2] - 0.02) { p[2] = Math.min(p[2], q[2]); p[5] = Math.max(p[5], q[5]); L.splice(j, 1); j = L.length; }
+    }
+    if (!L.length || !CBZ.losBlockers) return null;
+    const B = new Float64Array(L.length * 6); for (let i = 0; i < L.length; i++) B.set(L[i], i * 6);
+    const m = wallEntry(B); if (lens) m.userData.noCam = true; (owner._losWalls || (owner._losWalls = [])).push(m); CBZ.losAdd(m);
+    return m;
+  };
+  CBZ.losWallsDrop = function (owner) { const L = owner && owner._losWalls; if (!L) return; owner._losWalls = null; CBZ.losRemoveMany(L); };
+  const PEND = new Map();
+  CBZ.losInner = function (owner, m, x0, y0, z0, x1, y1, z1) {
+    let e = PEND.get(owner), fresh = null; if (!e) { fresh = wallEntry(null); PEND.set(owner, e = { p: fresh, B: [], M: [] }); }
+    m._losInner = { p: e.p, i: e.M.length }; e.M.push(m); e.B.push(x0, y0, z0, x1, y1, z1);
+    if (fresh) (owner._losWalls || (owner._losWalls = [])).push(fresh);
+  };
+  function flushInner() {
+    for (const e of PEND.values()) { e.p._losBoxes = Float64Array.from(e.B); for (let i = 0; i < e.M.length; i++) if (!e.M[i]._losInner) e.p._losBoxes.fill(1e9, i * 6, i * 6 + 6); CBZ.losAdd(e.p); }
+    PEND.clear();
+  }
+  CBZ.losOpen = function (m) {
+    const r = m && m._losInner; if (!r) return false;
+    m._losInner = null; const B = r.p._losBoxes; if (!B) return true;                       // (not filed yet: flushInner leaves it out)
+    B.fill(1e9, r.i * 6, r.i * 6 + 6);
+    const S = slotsOf(r.p), j = S ? S[r.i] : null; if (j != null) { minX[j] = minY[j] = minZ[j] = maxX[j] = maxY[j] = maxZ[j] = 1e9; }
+    return true;
+  };
+
   CBZ.losRaycast = function (raycaster, blockers) {
+    if (PEND.size && (!blockers || blockers === CBZ.losBlockers)) flushInner();
     const blk = blockers || CBZ.losBlockers;
     if (!blk || !blk.length) { outHits.length = 0; return outHits; }
     if (!(CBZ.CONFIG && CBZ.CONFIG.LOS_GRID) || blk !== CBZ.losBlockers) {

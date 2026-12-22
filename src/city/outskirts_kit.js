@@ -98,6 +98,12 @@
     this.cols.push(c);
     return c;
   };
+  // a piece of wall that is glass (or bars) from ya to yb: a body stops at all of it, a look at what is over and under the glass
+  Frame.prototype.window = function (x0, x1, z0, z1, y0, y1, ya, yb) {
+    const c = this.solid(x0, x1, z0, z1, y0, y1), X = c.maxX - c.minX >= c.maxZ - c.minZ;
+    c.eyes = [X ? c.minX : c.minZ, X ? c.maxX : c.maxZ, this.oy + ya, this.oy + yb];
+    return c;
+  };
   Frame.prototype.plat = function (x0, x1, z0, z1, top) {
     const a = this.w(x0, z0), b = this.w(x1, z1);
     const p = { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), top: this.oy + top };
@@ -148,6 +154,7 @@
       }
     }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (CBZ.losWalls && this.cols.length) CBZ.losWalls(this, this.cols);        // (what a body stops at in this house, a look and a round stop at)
     return grp;
   };
 
@@ -205,7 +212,7 @@
       if (o.x0 > x) { F.box(key, (x + o.x0) / 2, y0 + h / 2, z, o.x0 - x, h, t); if (!noCol) F.solid(x, o.x0, z - t / 2, z + t / 2, y0, y0 + h); }
       if (o.y0 > y0 + 0.01) F.box(key, (o.x0 + o.x1) / 2, y0 + o.y0 / 2, z, o.x1 - o.x0, o.y0, t);
       if (o.y1 < h - 0.01) F.box(key, (o.x0 + o.x1) / 2, y0 + (o.y1 + h) / 2, z, o.x1 - o.x0, h - o.y1, t);
-      if (!noCol && o.y0 > 0.5) F.solid(o.x0, o.x1, z - t / 2, z + t / 2, y0, y0 + h);     // a window still blocks
+      if (!noCol && o.y0 > 0.5) F.window(o.x0, o.x1, z - t / 2, z + t / 2, y0, y0 + h, y0 + o.y0, y0 + o.y1);     // a window still blocks a body, not a look
       x = o.x1;
     }
     if (x1 > x) { F.box(key, (x + x1) / 2, y0 + h / 2, z, x1 - x, h, t); if (!noCol) F.solid(x, x1, z - t / 2, z + t / 2, y0, y0 + h); }
@@ -218,7 +225,7 @@
       if (o.z0 > z) { F.box(key, x, y0 + h / 2, (z + o.z0) / 2, t, h, o.z0 - z); if (!noCol) F.solid(x - t / 2, x + t / 2, z, o.z0, y0, y0 + h); }
       if (o.y0 > 0.01) F.box(key, x, y0 + o.y0 / 2, (o.z0 + o.z1) / 2, t, o.y0, o.z1 - o.z0);
       if (o.y1 < h - 0.01) F.box(key, x, y0 + (o.y1 + h) / 2, (o.z0 + o.z1) / 2, t, h - o.y1, o.z1 - o.z0);
-      if (!noCol && o.y0 > 0.5) F.solid(x - t / 2, x + t / 2, o.z0, o.z1, y0, y0 + h);
+      if (!noCol && o.y0 > 0.5) F.window(x - t / 2, x + t / 2, o.z0, o.z1, y0, y0 + h, y0 + o.y0, y0 + o.y1);
       z = o.z1;
     }
     if (z1 > z) { F.box(key, x, y0 + h / 2, (z + z1) / 2, t, h, z1 - z); if (!noCol) F.solid(x - t / 2, x + t / 2, z, z1, y0, y0 + h); }
@@ -1149,7 +1156,7 @@
         F.box("wood", (xa + xb) / 2, 0.75, z, Math.abs(xb - xa), 1.4, 0.08);
         for (let x = Math.min(xa, xb) + 0.15; x < Math.max(xa, xb); x += 0.25) F.cyl("iron", x, 1.8, z, 0.018, 0.018, 0.8, 5);
         F.box("iron", (xa + xb) / 2, 2.22, z, Math.abs(xb - xa), 0.06, 0.06);
-        F.solid(Math.min(xa, xb), Math.max(xa, xb), z - 0.05, z + 0.05, 0, 2.2);
+        F.window(Math.min(xa, xb), Math.max(xa, xb), z - 0.05, z + 0.05, 0, 2.2, 1.4, 2.2);
         if (i === 5 || z + BAY > HD - 0.5) continue;
         // the stall front on the aisle: a sliding stall door, half open in
         // the first stall on each side
@@ -1157,8 +1164,8 @@
         F.box("wood", xa, 0.75, open ? zc - 0.9 : zc, 0.08, 1.4, open ? 1.8 : BAY - 0.1);
         for (let zz = (open ? z + 0.1 : z + 0.15); zz < z + BAY - 0.1; zz += 0.25) if (!open || zz < zc) F.cyl("iron", xa, 1.8, zz, 0.018, 0.018, 0.8, 5);
         F.box("iron", xa, 2.22, zc, 0.06, 0.06, BAY);
-        if (!open) F.solid(xa - 0.05, xa + 0.05, z, z + BAY, 0, 2.2);
-        else F.solid(xa - 0.05, xa + 0.05, z, zc, 0, 2.2);
+        if (!open) F.window(xa - 0.05, xa + 0.05, z, z + BAY, 0, 2.2, 1.4, 2.2);
+        else F.window(xa - 0.05, xa + 0.05, z, zc, 0, 2.2, 1.4, 2.2);
         // straw bedding, a water bucket, a hay net
         F.box("straw", (xa + xb) / 2, 0.14, zc, Math.abs(xb - xa) - 0.1, 0.03, BAY - 0.1);
         F.cyl("iron", xb - sx * 0.3, 0.6, zc + 1.2, 0.14, 0.12, 0.28, 10);

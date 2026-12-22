@@ -3324,9 +3324,15 @@
        while the person has a hole in them. Ask the file that hid it; it is the
        only one that knows. Degrade-safe: absent, or a mesh it does not own,
        returns null and this line is a no-op. */
-    if (CBZ.pedInstanceDraws && CBZ.pedInstanceDraws(mesh) === false) return false;
+    if (CBZ.pedInstanceDraws && CBZ.pedInstanceDraws(mesh) === false) return limbOff(mesh);
     return true;
   }
+  /* ...BUT A SLEEVE ON AN ARM THAT IS OFF IS NOT A HOLE. The instancer parks every
+     part of a limb that is hidden at its pivot, as it should, and answers "no, I do
+     not draw it": the man who had lost an arm counted as bare, was "repaired", and
+     came out of it in another man's clothes. */
+  function limbOff(mesh) { for (let q = mesh.parent; q; q = q.parent) if (q.visible === false) return true; return false; }
+  CBZ.cityLimbOff = limbOff;
   CBZ.cityClothMatOk = clothMatOk;
   CBZ.cityClothMeshRenders = clothMeshRenders;
 

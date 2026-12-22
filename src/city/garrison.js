@@ -862,44 +862,24 @@
     const minX = B.minX, maxX = B.maxX, minZ = B.minZ, maxZ = B.maxZ;
     const gate = B.gate || { x: minX, z: cz };
     const posts = [];
-    // THE WIRE. Four corners of the reservation, each facing OUT — a sentry
-    // looks away from the thing he is guarding, which is the single detail
-    // that makes a perimeter read as one and not as four men loitering.
-    const corners = [
-      { x: minX + 16, z: minZ + 16 }, { x: maxX - 16, z: minZ + 16 },
-      { x: minX + 16, z: maxZ - 16 }, { x: maxX - 16, z: maxZ - 16 },
-    ];
-    // Where the base built a WATCHTOWER at a corner, the corner sentry stands
-    // his post on its deck — he climbs its ladder to get there, comes down it
-    // to go home, and a short leash keeps the fight on the deck.
+    // THE WIRE. A man on the deck of every tower the base built (world/basekit.js),
+    // looking OUT: he climbs its ladder to get there, comes down it to go home,
+    // and a short leash keeps the fight on the deck. A base without towers gets
+    // a man at each corner of the reservation.
     const towers = B.towers || [];
-    for (let i = 0; i < corners.length; i++) {
-      const c = corners[i];
-      let tw = null;
-      for (let k = 0; k < towers.length; k++) {
-        const t = towers[k];
-        if (Math.abs(t.x - c.x) < 6 && Math.abs(t.z - c.z) < 6) { tw = t; break; }
-      }
-      const face = Math.atan2(c.x - cx, c.z - cz);
-      if (tw) {
-        posts.push({
-          id: "wire" + i, x: tw.x + Math.sin(face) * 0.7, z: tw.z + Math.cos(face) * 0.7, y: tw.y,
-          kind: "watch", face: face, leash: 2, radius: 0.8,
-          verb: "post", alertVerb: "standto",
-        });
-        continue;
-      }
-      posts.push({
-        id: "wire" + i, x: c.x, z: c.z, kind: "sentry",
-        face: face,
-        verb: "post", alertVerb: "standto",
-      });
-    }
-    // THE GATE. Two on the causeway head, facing the road IN — the pair you
-    // actually drive up to. island_military.js's own two `_stationed` guards
-    // stand on the causeway kerbs either side of them.
-    posts.push({ id: "gate", x: gate.x + 6, z: gate.z, kind: "checkpoint",
-      face: Math.atan2(gate.x - cx, gate.z - cz), verb: "post", alertVerb: "standto" });
+    const out = function (x, z) { return Math.abs(x - cx) / (maxX - minX) > Math.abs(z - cz) / (maxZ - minZ) ? Math.atan2(x - cx, 0) : Math.atan2(0, z - cz); };
+    towers.forEach(function (t, i) {
+      const corner = Math.min(maxX - t.x, t.x - minX) < 60 && Math.min(maxZ - t.z, t.z - minZ) < 60, face = corner ? Math.atan2(t.x - cx, t.z - cz) : out(t.x, t.z);
+      posts.push({ id: "wire:" + (t.id || i), x: t.x + Math.sin(face) * 0.7, z: t.z + Math.cos(face) * 0.7, y: t.y, kind: "watch", face: face, leash: 2, radius: 0.8, verb: "post", alertVerb: "standto" });
+    });
+    if (!towers.length) [[minX + 16, minZ + 16], [maxX - 16, minZ + 16], [minX + 16, maxZ - 16], [maxX - 16, maxZ - 16]].forEach(function (c, i) {
+      posts.push({ id: "wire" + i, x: c[0], z: c[1], kind: "sentry", face: Math.atan2(c[0] - cx, c[1] - cz), verb: "post", alertVerb: "standto" });
+    });
+    // THE GATES AND EVERY PLACE THAT IS SHUT TO SOMEBODY: where a man stands is the
+    // plan's (P.guards: base-local), off the road, never in a column's way.
+    const G = B.plan && B.plan.guards;
+    if (G) G.forEach(function (q) { posts.push({ id: q.id, x: cx + q.x, z: cz + q.z, face: q.face, kind: q.kind || "sentry", verb: "post", alertVerb: "standto" }); });
+    else posts.push({ id: "gate", x: gate.x + 6, z: gate.z, kind: "checkpoint", face: Math.atan2(gate.x - cx, gate.z - cz), verb: "post", alertVerb: "standto" });
     // THE MOTOR POOL and THE ARMOURY — the two things on a base worth taking,
     // and therefore the two things a base actually guards.
     if (B.motorPool) posts.push({ id: "motorpool", x: B.motorPool.x, z: B.motorPool.z, kind: "sentry", verb: "post", alertVerb: "standto" });
