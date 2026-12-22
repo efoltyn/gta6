@@ -2687,6 +2687,12 @@
     if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
     return true;
   }
+  // how the painted body in that seat looks (the profile occGeo draws it from), or null
+  function occLook(c, seat) {
+    if (CBZ.stickLook || !seat || seat.variant == null || !seat.blob) return null;
+    const hint = occVisualHint(c), L = (hint && OCC_SVC_PROFILES[hint]) || OCC_CIV_PROFILES, p = L[((seat.variant | 0) & 0x7fffffff) % L.length]; if (!p) return null;
+    return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
+  }
   function occPromoteSeat(c, seat) {
     if (seat.ped || !CBZ.npcLife) return false;
     // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
@@ -2695,9 +2701,13 @@
     if (occServiceRole(c)) return false;
     if (seat.slot === "driver" && c.npcDriver && !c._occOwnsDriver) return false;
     const place = occPlacementFor(c, seat); if (!place) return false;
+    /* THE ONE YOU SAW THROUGH THE GLASS IS THE ONE WHO SITS THERE. At twenty-six metres the painted driver
+       became the first person to be had: a woman in a blue jacket turned into a bald man in red, and back
+       again at thirty-eight. Whoever is taken is of the painted one's sex, and gets his skin, hair and clothes. */
+    const look = occLook(c, seat);
     let ped = null, spawned = false;
     if (CBZ.npcLife.claimCity) {
-      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { return occDraftOk(p, c); }); } catch (e) { ped = null; }
+      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { return (!look || !p.gender || (p.gender === "f") === look.f) && occDraftOk(p, c); }); } catch (e) { ped = null; }
     }
     if (ped) {
       // claimCity already attached it; finish the seat bookkeeping by hand.
@@ -2708,7 +2718,7 @@
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.claimed++;
     } else if (CBZ.npcLife.spawnCity) {
-      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor }); } catch (e) { ped = null; }
+      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor }, look ? { gender: look.f ? "f" : "m" } : undefined); } catch (e) { ped = null; }
       if (!ped) return false;
       spawned = true;
       seat.ped = ped; ped.inCar = c; ped.controlled = true;
@@ -2718,6 +2728,7 @@
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.spawned++;
     } else return false;
+    if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) { try { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); } catch (e) {} }
     if (occArmed(c, seat) && !ped.armed) {
       ped.armed = true;
       ped.weapon = ped.weapon || (carHash(c.occ.hx, c.occ.hz, 690 + seat.row) < 0.7 ? "Pistol" : "SMG");
