@@ -222,6 +222,28 @@
       people: [["oil", -36, -38, "roughneck", { face: 0.4 }], ["oil", -30, -46, "tanker driver", { face: 2.0 }], ["oil", 40, 16, "roughneck", { face: 0.6 }], ["oil", 46, 15, "roughneck", { face: -0.5 }], ["oil", 26, -4, "engineer", { face: 1.8, as: "professional" }], ["oil", 14, -20, "roughneck", { face: 0.9 }], ["oil", -8, -66, "gate guard", { face: 3.14, as: "professional", opts: { armed: true, weapon: "Pistol" } }],
         ["campfire", 1.1, 0.8, "roughneck"], ["campfire", -1.0, 0.9, "roughneck"], ["campfire", 0.2, -1.2, "roughneck"], ["bench", 0, 0, "retired driller", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "roughneck"], ["door:roughneck", 2.2, 2.2, "roughneck", { face: 0.3 }], ["door:roughneck", -2.4, 2.4, "roughneck", { face: -0.2 }], ["door:derrick diner", 2.4, 2.4, "waitress", { face: 0 }]],
     },
+    // MARIGOLD: a desert strip that blooms orange after rain. Planes for sale on
+    // the apron, a field of dead airliners past the runway, and a town that lives off both
+    10: {
+      palette: { ground: 0xc19a5e, verge: 0xb58a45, road: 0x7a7266, wood: 0x8a6a44, accent: 0xd0761f, sidewalk: 0xc2ab84, edge: 0x7a6346 }, biome: "desert", walls: "painted", level: 40, poles: 1, wealth: 0.55, earth: { hex: 0xc58a34, reach: 170, k: 0.5 }, surface: { street: "avenue", yard: "gravel" },
+      woods: { kind: "bloom", step: 5.2, reach: 330, from: 9, inside: 330, top: 60, grade: 0.6, bare: 0.34, h: [0.5, 1.0], rare: { kind: "sage", share: 0.16, h: [0.6, 1.3] } },
+      road: { half: 11, set: 9, line: [[0, -190], [0, 150]] },
+      streets: [
+        { name: "Highway", highway: true, half: 11, pts: [[0, -196], [0, 120]],
+          left: [[shop("STARLITE DRIVE-IN", "food", 0xd0761f), 22, 18], 40, [shop("SKYWAY FUEL", "gas", 0x3f7f8a), 30, 22]], right: [[shop("BLOOM & BOOTS", "clothing", 0xb5713e), 17, 16], 3, [shop("HIGH DESERT PAWN", "pawn", 0x6a5a7a), 16, 15]] },
+        { name: "Flightline Road", half: 4.4, main: true, pts: [[13, -76], [60, -80], [110, -70], [146, -44], [150, -4], [152, 40]],
+          left: [16, [shop("AERO PARTS", "hardware", 0x7a8a8f), 20, 18], [shop("THE PROPWASH", "bar", 0x5a3f2f), 18, 16]], right: [18, [shop("WINDSOCK CAFE", "food", 0xd8c49a), 18, 16], [shop("FIRST DESERT BANK", "bank", 0xcfb98a, 2), 22, 18], [home("House", 0xd9b48c), 17, 20]] },
+        { name: "Tailwind Lane", half: 3.8, pts: [[13, -168], [54, -176], [98, -164], [138, -178]],
+          left: [14, [home("House", 0xe4d2b0), 17, 20], [home("House", 0xb7c4b2), 17, 20], [home("House", 0xd39a78), 17, 20], [home("House", 0xc9b48a), 17, 20]], right: [14, [home("House", 0xc98f6a), 17, 20], [home("House", 0x9fb9a6), 17, 20], [home("House", 0xe8dcc2), 17, 20]] },
+        { name: "Bone Road", half: 3.4, surf: "dirt", lamps: 70, pts: [[152, 40], [176, 88], [236, 118], [300, 104]], left: [40, [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 15]], right: [26, [shop("BONEYARD SALVAGE", "chop", 0x6e4a34, 1, { opts: { showroom: true } }), 22, 20], [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 15], [home("SHACK", 0x86694a, { rent: 25 }), 13, 13]] },
+      ],
+      strip: { x: 262, z0: -262, z1: 86, half: 9 }, pads: [[250, 274, -276, 96], [162, 240, -128, 40], [292, 438, -204, -4]], mayor: { x: 92, z: -46 }, church: { x: -50, z: -110, nx: 1, nz: 0, style: "mission" }, tower: { x: 168, z: 58 },
+      view: { scene: [196, -130, 214, -40], street: [150, -30, 214, -60], end: [290, -30, 372, -120], row: [262, 70, 262, -80], road: [-3, -196, 20, -90], night: [262, 78, 262, -60] },
+      park: [[158, -112, 1.6, "Bison Rampart"], [190, 24, 0.3, "Bison Hauler"], [96, -86, 1.4, "Bison Vista"], [130, -176, 0.4, "Bison Frontier"], [214, 96, 1.2, "Bison Hauler"]],
+      life: [["board", "Flightline Road", 0.12, 1, 0, "board"], ["bench", "Flightline Road", 0.62, -1, 0, "bench"], ["drums", "Flightline Road", 0.9, 1, 0], ["fire", "Bone Road", 0.6, 1, 0, "bonefire"], ["junk", "Bone Road", 0.4, -1, 0.3], ["wreck", "Bone Road", 0.75, -1, 1.1], ["tyres", "by:boneyard", 0.4, 0, 0], ["mast", "Flightline Road", 0.5, 1, 0], ["mast", "Bone Road", 0.3, 1, 0], ["mast", "by:skyway", 0.2, 0, 0], ["washing", "Bone Road", 0.9, 1, 0.3], ["umbrella", "by:windsock", 0.25, 0, 0, "shade"], ["umbrella", "by:starlite", 0.2, 0, 0]],
+      people: [["tower", 33, -29, "aircraft broker", { face: 1.57, as: "professional", opts: { wealth: 0.7 } }], ["tower", 26, -112, "aircraft mechanic", { face: 1.2 }], ["tower", 22, -92, "aircraft mechanic", { face: 0.4 }], ["tower", 44, -164, "pilot", { face: 2.4, as: "professional" }], ["tower", 60, -110, "fuel hand", { face: 0.8 }], ["tower", 45, -76, "pilot", { face: 1.9, as: "professional" }],
+        ["bonefire", 1.1, 0.8, "salvager"], ["bonefire", -1.0, 0.9, "salvager"], ["bench", 0, 0, "retired pilot", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "pilot", { as: "professional" }], ["door:windsock", 2.2, 2.2, "waitress", { face: 0 }], ["door:propwash", 2.4, 2.2, "pilot", { face: 0.3, as: "professional" }], ["door:boneyard", 2.6, 2.4, "salvager", { face: 0.2 }]],
+    },
     // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
     // at the end of the pier, lit up where you can see it from the bridge
     5: {
@@ -306,6 +328,7 @@
     const [, cx, cz] = F.places[i], streets = T.streets.map((s) => Object.assign({}, s, { line: smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])) }));
     const taken = [], lots = [], dead = [], keep = (r) => taken.every((q) => r.x1 + 1.2 < q.x0 || r.x0 - 1.2 > q.x1 || r.z1 + 1.2 < q.z0 || r.z0 - 1.2 > q.z1);
     for (const k in MARKS) if (T[k]) { const h = MARKS[k]; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
+    for (const [a, b, c, d] of T.pads || []) taken.push({ x0: cx + a, x1: cx + b, z0: cz + c, z1: cz + d });      // (a runway, an apron: big level ground of the town's own)
     // the motel and the crew house by the road are this town's too
     for (const m of F.motels || (F.motels = F.motelSites())) if (m.town === i) taken.push({ x0: m.x - 16, x1: m.x + 16, z0: m.z - 16, z1: m.z + 16 });
     // (a crew's yard: 12 either way along the road, from the back of the house to its fence)
@@ -365,7 +388,7 @@
   F.hasLayout = (i) => !!TOWNS[i];
   // how far from its place a town's streets reach, and the level ground past them (the land asks no further)
   const span = {};
-  F.townSpan = (i) => (i in span ? span[i] : (span[i] = TOWNS[i] ? Math.max(420, ...TOWNS[i].streets.flatMap((s) => s.pts.map((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) + TOWNS[i].level + 60)), ...Object.keys(MARKS).filter((k) => TOWNS[i][k]).map((k) => Math.max(Math.abs(TOWNS[i][k].x), Math.abs(TOWNS[i][k].z)) + TOWNS[i].level + 60)) : 420));
+  F.townSpan = (i) => (i in span ? span[i] : (span[i] = TOWNS[i] ? Math.max(420, ...(TOWNS[i].pads || []).flatMap((p) => p.map((v) => Math.abs(v) + TOWNS[i].level + 60)), ...TOWNS[i].streets.flatMap((s) => s.pts.map((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) + TOWNS[i].level + 60)), ...Object.keys(MARKS).filter((k) => TOWNS[i][k]).map((k) => Math.max(Math.abs(TOWNS[i][k].x), Math.abs(TOWNS[i][k].z)) + TOWNS[i].level + 60)) : 420));
   /* The level ground a town has: `level` metres either side of its streets. (The
      old towns flattened a box 360 m on a side, so no hill came near one.) */
   const raw = {};
@@ -373,6 +396,7 @@
     const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz]))));
     let d = Infinity; for (const l of L) d = Math.min(d, near(l, x, z).d);
     for (const k in MARKS) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - (FLAT[k] || 14));
+    for (const [a, b, c, e] of T.pads || []) d = Math.min(d, Math.hypot(Math.max(cx + a - x, 0, x - cx - b), Math.max(cz + c - z, 0, z - cz - e)));
     return d - T.level;
   };
   /* The ground a town has made of the ground: slag, dust, trodden snow. A colour
