@@ -1145,7 +1145,7 @@
          in the ground. The chest comes up off it by what the lower one lacks, and
          the gun is levelled for that. */
       const lack = ELBOW_R - Math.min(elbowUp(ra, floor), two ? elbowUp(la, floor) : 1);
-      if (lack > 0) {
+      if (lack > 0 && !ch._lieFlat) {                          // (_lieFlat: the man you look out of. Higher up he saw less of his own gun)
         const b = body.matrixWorld.elements;
         _lvB.copy(ra.position).applyMatrix4(body.matrixWorld);
         const reach = Math.hypot(_lvB.x - b[12], _lvB.z - b[14]);

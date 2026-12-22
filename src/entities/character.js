@@ -435,6 +435,82 @@
     g._shared = true;
     return (LIMB_GEO[key] = g);
   }
+  /* ONE SHAPE FOR EVERYBODY IT FITS. A light body's parts are 80 triangles of
+     flat colour, and each physique had its own: a crowd of a hundred was 24
+     sets of chests, 23 of hips, 14 of thighs, one draw call each, for people
+     whose chests differ by less than a pixel at the size a body goes light. So
+     a light part is drawn as an earlier one of the same make, stretched to its
+     own height, width and depth, wherever that puts its surface within a
+     centimetre of his own. Measured at every corner when it is baked (how far
+     the skin moves in or out; a corner sliding along a flat colour is nothing);
+     one that is further off than that starts a set of its own. The mesh keeps its own
+     geometry: this is only what the crowd's sets draw (pedinstance.js _cbzUnit). */
+  const KIN = new Map(), KIN_TOL = 0.0143;       // (rig units: a centimetre on the drawn body, two thirds of a phone's pixel at the size he goes light)
+  // (corner i of g against the same corner of C stretched by s and o; what
+  // counts is how far the skin moves in or out, a corner sliding along it is nothing)
+  function offBy(g, C, s, o, stop) {
+    const p = g.attributes.position, m = g.attributes.normal, q = C.attributes.position;
+    let worst = 0;
+    for (let i = 0, n = p.count; i < n && worst <= stop; i++) {
+      const x = q.getX(i) * s[0] + o[0] - p.getX(i), y = q.getY(i) * s[1] + o[1] - p.getY(i), z = q.getZ(i) * s[2] + o[2] - p.getZ(i);
+      worst = Math.max(worst, Math.abs(x * m.getX(i) + y * m.getY(i) + z * m.getZ(i)), Math.sqrt(x * x + y * y + z * z) / 3.5);
+    }
+    return worst;
+  }
+  /* A TRUNK PIECE is a stack of rings, each physique's own number of them, with
+     the same columns round every one: each corner is held against the other
+     one's column at that height. (Not the rim of the armhole: the arm is on it.) */
+  function ringsOffBy(g, C, s, o, stop) {
+    const p = g.attributes.position, m = g.attributes.normal, q = C.attributes.position, a = g.userData.torso, b = C.userData.torso, V = a.nq * 4 + 4;
+    const y0 = g.boundingBox.min.y, h = g.boundingBox.max.y - y0, rim = a.part === "chest";
+    let worst = 0;
+    for (let c = 0; c < V && worst <= stop; c++) {
+      const side = rim && ((c / (a.nq + 1)) | 0) % 2 === 1;
+      for (let r = 0; r < a.rings; r++) {
+        const i = r * V + c, y = p.getY(i);
+        if (side && y - y0 > 0.76 * h && y - y0 < 0.95 * h) continue;
+        let best = -1;
+        for (let k = 0; k < b.rings - 1; k++) {
+          const u = k * V + c, w = u + V, ya = q.getY(u) * s[1] + o[1], yb = q.getY(w) * s[1] + o[1];
+          if ((y - ya) * (y - yb) > 1e-9) continue;
+          const t = Math.abs(yb - ya) < 1e-6 ? 0 : (y - ya) / (yb - ya);
+          const x = (q.getX(u) + (q.getX(w) - q.getX(u)) * t) * s[0] + o[0] - p.getX(i), z = (q.getZ(u) + (q.getZ(w) - q.getZ(u)) * t) * s[2] + o[2] - p.getZ(i);
+          const e = Math.abs(x * m.getX(i) + z * m.getZ(i));
+          if (best < 0 || e < best) best = e;
+        }
+        if (best > worst) worst = best;
+      }
+    }
+    return worst;
+  }
+  const _ks = [0, 0, 0], _ko = [0, 0, 0], _kb = [0, 0, 0], _kc = [0, 0, 0], AX3 = ["x", "y", "z"];
+  function kin(g, make, tol) {
+    if (g._kinAsked) return g;
+    g._kinAsked = true;
+    const T = g.userData.torso, own = g._cbzUnit ? g._cbzUnit.geo : g;
+    const sig = make + (T ? "|" + T.nq : "|" + g.attributes.position.count + "|" + (g.index ? g.index.count : 0)), list = KIN.get(sig) || (KIN.set(sig, []), KIN.get(sig));
+    if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox;
+    let best = null, bw = tol || KIN_TOL;
+    for (const C of list) {
+      if (C === own) return g;
+      if (!C.boundingBox) C.computeBoundingBox();
+      const c = C.boundingBox;
+      if (AX3.some((k) => !(c.max[k] - c.min[k] > 1e-6 && b.max[k] - b.min[k] > 1e-6))) continue;
+      for (let i = 0; i < 3; i++) {
+        const k = AX3[i];
+        _ks[i] = (b.max[k] - b.min[k]) / (c.max[k] - c.min[k]); _ko[i] = b.min[k] - c.min[k] * _ks[i];
+        _kb[i] = 1 / _ks[i]; _kc[i] = c.min[k] - b.min[k] * _kb[i];
+      }
+      // (a ring the other has and he has not is looked at from its side as well, in his size)
+      let e = T ? ringsOffBy(g, C, _ks, _ko, bw) : offBy(g, C, _ks, _ko, bw);
+      if (T && e <= bw) e = Math.max(e, ringsOffBy(C, g, _kb, _kc, bw) * Math.max(_ks[0], _ks[2]));
+      if (e <= bw) { bw = e; best = { geo: C, L: new THREE.Matrix4().makeScale(_ks[0], _ks[1], _ks[2]).setPosition(_ko[0], _ko[1], _ko[2]) }; }
+    }
+    if (best) { g._cbzUnit = best; g._cbzPinL = undefined; } else list.push(own);
+    return g;
+  }
+  CBZ.bodyKin = kin;
   /* spec = {kind, variant, w, d, len, y0, boxH}: w/d the old box's width and
      depth, len the pivot-to-end length, y0 the top pivot's mesh-local height,
      boxH the old box's height (the painted v span). paint = {key, fn(face,u,v)
@@ -497,6 +573,7 @@
     g.userData.limb = { rows: C.userData.limbShape.rows, shape: C.userData.limbShape, sx, sy, sz, y0 };
     g.name = "limb~" + spec.kind + "~" + spec.variant + "~" + lod;
     g._shared = true;
+    if (lod >= 2 && !paint) kin(g, spec.kind + (cut ? " cut" : ""));
     return (LIMB_GEO[key] = g);
   }
   // Real half-extents of a limb geometry at mesh-local height y: {hx, hz, cz}
@@ -2696,9 +2773,12 @@
     R.mid = mid;
     rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
     if (R.near && rig.head && rig.head.geometry && rig.head.geometry._shared) rig.head.geometry = headGeometry(R.form, R.nose, mid ? 2 : 0, R.shade);
-    f.lidUp.geometry = lidGeometry("U", R.eyeShape, R.form, mid); f.lidLow.geometry = lidGeometry("L", R.eyeShape, R.form, mid);
-    f.eyeL.geometry = f.eyeR.geometry = eyeballGeometry(R.form, mid);
-    f.mouth.geometry = lipGeometry("U", R.lipExpr, R.form, mid || !R.near); f.lipLow.geometry = lipGeometry("L", R.lipExpr, R.form, mid || !R.near);
+    // (a middle head's lids, eyes and lips are one shape each to within three
+    // millimetres, a quarter of a pixel: see kin)
+    const as = (g, make) => (mid ? kin(g, make, 0.0043) : g);
+    f.lidUp.geometry = as(lidGeometry("U", R.eyeShape, R.form, mid), "lid up"); f.lidLow.geometry = as(lidGeometry("L", R.eyeShape, R.form, mid), "lid low");
+    f.eyeL.geometry = f.eyeR.geometry = as(eyeballGeometry(R.form, mid), "eye");
+    f.mouth.geometry = as(lipGeometry("U", R.lipExpr, R.form, mid || !R.near), "lip up"); f.lipLow.geometry = as(lipGeometry("L", R.lipExpr, R.form, mid || !R.near), "lip low");
     return true;
   }
   /* BEARDS. Full / stubble / goatee were rounded boxes squeezed by jawMul — a
@@ -5330,6 +5410,7 @@
     g.userData.torso = { part, box, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
     g._shared = true;
+    if (lod >= 2 && !paint) kin(g, part, KIN_TOL * 1.2);
     return (TORSO_GEO[key] = g);
   }
   /* ---- PELVIS HIP-FOLLOW ARTICULATION (glute/hip skinning via 4 morphs) ----
@@ -6323,7 +6404,9 @@
       setBodyHandLod(rig, 2); setLimbLod(rig, 2); setHairLod(rig, 2); setTorsoLod(rig, 2); faceMid(rig, true);
       setBodyHandLod(rig, 1); setLimbLod(rig, 1); setHairLod(rig, 1); setTorsoLod(rig, 1); faceMid(rig, false);
     };
-    const LIGHT = CBZ.deviceClass === "phone" ? 18 : 13;      // (a phone's crowd on one set of parts: two sets are twice the draws)
+    // (a phone's crowd on one set of parts, two sets are twice the draws: there a
+    // light body's own error, a centimetre, is still under one point of the screen)
+    const LIGHT = CBZ.deviceClass === "phone" ? 22 : 13;
     let lodTick = (Math.random() * 24) | 0, lodNow = 1, handNow = 1;
     rig._autoLod = function (asked) {
       if (!asked && (CBZ.rigTiers || ++lodTick < 24)) return;      // (facial.js asks, where it measures: rigTiers)

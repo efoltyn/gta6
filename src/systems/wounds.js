@@ -971,6 +971,8 @@
   function meshFor(actor) {
     const m = meshFor0(actor);
     releaseWrapGeo(m);
+    if (CBZ.pedInstanceRelease) CBZ.pedInstanceRelease(m);          // (out of the set it was drawn in on its last body)
+    if (actor && actor.char) actor.char._tierN = (actor.char._tierN | 0) + 1;      // there is something new on him (entities/pedinstance.js)
     // a recycled mesh may carry a frozen matrix from its last body (see the
     // SKIN MARKS root-cause note): re-arm it, or it draws at its OLD offset
     m.matrixAutoUpdate = true;

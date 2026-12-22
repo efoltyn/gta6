@@ -996,6 +996,17 @@
 
   // ---- pooling policy ---------------------------------------------------
 
+  /* A WOUND IS A SHARED PIECE TOO (systems/wounds.js). A hole, its torn cloth and
+     the wet ring round it are three see-through scraps out of a dozen shapes and
+     a handful of materials, laid on in an order of their own (renderOrder); each
+     drew itself, so thirty people killed at once were a hundred draw calls. A set
+     of them is drawn in that same order, with that same material. The ones bent
+     round a limb are one of a kind, and draw themselves as before. */
+  function isWound(o) {
+    const m = o.material;
+    return !!o._baseGeo && o.geometry === o._baseGeo && m.depthWrite === false && m.vertexColors === true && !m.map;
+  }
+
   /* A part is poolable only if it is an ordinary opaque single-material
      mesh. Everything rejected here keeps drawing exactly as it does today
      (that is the point of a fallback: the worst case is the status quo). */
@@ -1007,7 +1018,7 @@
     if (o.userData && o.userData.pedInstSkip) return false;
     const g = o.geometry, m = o.material;
     if (!g || !m || Array.isArray(m)) return false;
-    if (m.visible === false || m.transparent === true) return false;
+    if (m.visible === false || (m.transparent === true && !isWound(o))) return false;
     if (g.morphAttributes && g.morphAttributes.position) return false;
     // A geometry carrying its OWN vertex colours poolS only when its material
     // already draws them (vertexColors:true): r128's color_vertex multiplies
@@ -1095,6 +1106,7 @@
      Everything else keeps the exact-geometry bucket ("G" + uuid). */
   function keyOf(o, L, ps) {
     const g = o.geometry, m = o.material;
+    if (m.transparent === true) return "W" + g.uuid + "|" + m.uuid + "|" + o.renderOrder;      // (its blending and its offset are the material's own)
     return (L ? (g._cbzUnit ? "U" + g._cbzUnit.geo.uuid : "B") : "G" + g.uuid) + "|" + m.type +
       "|" + (ps ? "P" + ps.page.id : m.map ? m.map.uuid : "-") +
       "|" + (m.emissive ? m.emissive.getHex() : 0) +
@@ -1105,7 +1117,7 @@
       "|" + (m.flatShading ? 1 : 0) + (m._cbzLook ? "L" : "") + "|" + (m.fog === false ? 0 : 1) +
       "|" + (m.depthWrite === false ? 0 : 1) +
       "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) +
-      "|" + (o.renderOrder | 0);
+      "|" + (o.renderOrder || 0);
   }
 
   // ---- pools ------------------------------------------------------------
@@ -1159,7 +1171,7 @@
       key: key, geo: geo, mat: mat, paged: !!ps, page: ps ? ps.page : null, uv: null, uDirty: false,
       box: !!L && !o.geometry._cbzUnit, unit: !!(L && o.geometry._cbzUnit),
       ownGeo: !L && geo !== o.geometry,      // a wrapper of this look's own (killPool frees it)
-      cast: wantCast, recv: !!o.receiveShadow, order: o.renderOrder | 0,
+      cast: wantCast, recv: !!o.receiveShadow, order: o.renderOrder || 0,
       mesh: null, cap: 0, next: 0, free: [],
       recs: [], mDirty: false, cDirty: false, live: 0, unparked: 0, idleAt: -1,
     };
@@ -1400,6 +1412,12 @@
       // all if something skips updateMatrixWorld for non-rendering trees).
       o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
       o.matrixWorldNeedsUpdate = false;
+      // (on a light body the hole in a bent wound, and the tear round it, are a
+      // pixel inside its red ring, two draw calls apiece)
+      if (o._wrapGeo && o.renderOrder > 0.1) {
+        if (rig.light) { if (o.layers.mask === 1) o.layers.mask = HIDE_MASK; continue; }
+        if (o.layers.mask === HIDE_MASK) o.layers.mask = 1;
+      }
       if (o.isMesh) _parts.push(o);
       if (rig.q) rig.q.push(o);
       const ch = o.children;
@@ -1427,21 +1445,77 @@
     for (const k of ["la", "ra", "ll", "rl"]) { S.add(P[k]); S.add(L[k]); if (P[k] && P[k].userData.foot) S.add(P[k].userData.foot); }
     return S;
   }
-  function quickWalk(rig, ch) {
+  /* WHAT MOVES AND WHAT RIDES. Of a person's fifty nodes seventeen are joints;
+     the rest sit on one of them as they were put. So the last full walk notes,
+     for every part drawn in a set, the joint it rides and where on it its
+     instance sits (the set's own stretch included), and a quick walk works the
+     joints out and writes each part from its joint, once. Whatever draws itself
+     (hair that bends, a head) still gets its own matrix.
+     THE PARTS' OWN matrixWorld ARE AS OLD AS THE LAST FULL WALK then: whoever is
+     about to read them asks CBZ.pedInstanceFresh(group) first (systems/
+     trauma.js, before anybody is wounded). */
+  const _rel = new THREE.Matrix4(), _down = [], _spare = [];
+  function riders(rig, ch) {
     const N = rig.q, Q = rig.qr, J = rig.joints || (rig.joints = jointsOf(ch)), face = ch.faceRest && ch.faceRest.near && !ch.faceRest.mid;
+    const n = N.length, at = new Map(), moves = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { at.set(N[i], i); moves[i] = J.has(N[i]) || face || (N[i].isMesh && !Q[i]) ? 1 : 0; }
+    // (a plain group with a joint hanging in it is on the way to that joint)
+    for (let i = n - 1; i >= 0; i--) if (moves[i]) { const p = at.get(N[i].parent); if (p !== undefined) moves[p] = 1; }
+    const M = rig.mv || (rig.mv = []), P = rig.rd || (rig.rd = []), B = rig.rb || (rig.rb = []);
+    M.length = P.length = B.length = 0;
+    if (!rig.rel || rig.rel.length < n * 12) rig.rel = new Float32Array(n * 12 + 48);
+    const A = rig.rel;
+    // from a part down to its joint: the local matrices between them (the walk's
+    // order has every parent before its children)
+    _down.length = n;
+    for (let i = 0, k = 0, sp = 0; i < n; i++) {
+      const o = N[i], rec = Q[i];
+      if (moves[i]) { M.push(o); _down[i] = null; if (!rec) continue; }
+      else {
+        const p = at.get(o.parent), up = p === undefined ? null : _down[p];
+        _down[i] = up ? (_spare[sp] || (_spare[sp] = new THREE.Matrix4())).multiplyMatrices(up, o.matrix) : o.matrix;
+        if (up) sp++;
+        if (!rec) continue;
+      }
+      let b = o; if (!moves[i]) { b = o.parent; for (let q; b !== rig.group && ((q = at.get(b)) === undefined || !moves[q]);) b = b.parent; }
+      if (moves[i]) { if (rec.L) _rel.copy(rec.L); else _rel.identity(); }
+      else if (rec.L) _rel.multiplyMatrices(_down[i], rec.L); else _rel.copy(_down[i]);
+      const e = _rel.elements, q = k * 12;
+      A[q] = e[0]; A[q + 1] = e[1]; A[q + 2] = e[2]; A[q + 3] = e[4]; A[q + 4] = e[5]; A[q + 5] = e[6];
+      A[q + 6] = e[8]; A[q + 7] = e[9]; A[q + 8] = e[10]; A[q + 9] = e[12]; A[q + 10] = e[13]; A[q + 11] = e[14];
+      P.push(rec); B.push(b); k++;
+    }
+    return true;
+  }
+  function quickWalk(rig, ch) {
+    const N = rig.q, Q = rig.qr;
     for (let i = 0; i < N.length; i++) { const r = Q[i]; if (r && (r.dead || r.slot < 0 || r.parked || !r.pool.mesh)) return false; if (N[i].visible === false) return false; }
-    for (let i = 0; i < N.length; i++) {
-      const o = N[i];
-      if (o.matrixAutoUpdate && (J.has(o) || face)) o.updateMatrix();         // (a face big enough to see lives between walks)
+    if (rig.rideAt !== rig.qAt) { rig.rideAt = rig.qAt; rig.rides = riders(rig, ch); }
+    if (!rig.rides) return false;
+    const M = rig.mv, P = rig.rd, B = rig.rb, A = rig.rel;
+    for (let i = 0; i < M.length; i++) {
+      const o = M[i];
+      if (o.matrixAutoUpdate) o.updateMatrix();
       o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); o.matrixWorldNeedsUpdate = false;
-      const r = Q[i];
-      if (!r) continue;
-      putInstance(r.pool.mesh.instanceMatrix.array, r.slot << 4, o.matrixWorld.elements, r);
-      r.pool.mDirty = true; r.pool.live++; r.stamp = stamp;
+    }
+    for (let i = 0, q = 0; i < P.length; i++, q += 12) {
+      const r = P[i], w = B[i].matrixWorld.elements, p = r.pool, a = p.mesh.instanceMatrix.array;
+      let k = r.slot << 4;
+      const w0 = w[0], w1 = w[1], w2 = w[2], w4 = w[4], w5 = w[5], w6 = w[6], w8 = w[8], w9 = w[9], w10 = w[10];
+      for (let c = 0; c < 4; c++, k += 4) {
+        const x = A[q + c * 3], y = A[q + c * 3 + 1], z = A[q + c * 3 + 2];
+        a[k] = w0 * x + w4 * y + w8 * z; a[k + 1] = w1 * x + w5 * y + w9 * z; a[k + 2] = w2 * x + w6 * y + w10 * z;
+      }
+      k -= 4; a[k] += w[12]; a[k + 1] += w[13]; a[k + 2] += w[14];
+      p.mDirty = true; p.live++; r.stamp = stamp;
     }
     rig.clean = stamp;
     return true;
   }
+  CBZ.pedInstanceFresh = function (g) {
+    const r = g && rigs.get(g), N = r && r.q;
+    if (N) for (let i = 0; i < N.length; i++) N[i].matrixWorld.multiplyMatrices(N[i].parent.matrixWorld, N[i].matrix);
+  };
 
   /* ---- A BODY IS DRAWN WHOLE, BY ONE MECHANISM, OR NOT BY THIS FILE ------
      Owner (2026-09-27): "some female characters (female security) have an
@@ -1783,6 +1857,7 @@
       g.matrixWorldNeedsUpdate = false;
       r.parked = false;
       const bt0 = isFresh ? performance.now() : 0;
+      r.light = !!a.char && a.char._tierAt === 2;
       const calm = a._poseHeld != null && a.char;
       if (!(calm && r.q && r.qAt > 0 && stamp - r.qAt < (a.dead ? QUICK_DEAD : QUICK) && r._tierN === tierN && !isFresh && quickWalk(r, a.char))) {
         if (calm) { r.q = r.q || []; r.qr = r.qr || []; r.q.length = 0; } else r.q = null;
@@ -2135,6 +2210,9 @@
       // rigs were ~2,900 draws, which is why half of them used to be mannequins
       scan(CBZ.bots);
     }
+    // torn limbs (systems/gore.js), until it takes them away
+    const GL = CBZ.goreLimbs;
+    if (GL && GL.length) { for (let i = GL.length - 1; i >= 0; i--) if (!GL[i].group.parent) GL.splice(i, 1); scan(GL); }
     // Park anything the walk did not reach this frame (a severed limb, a
     // subtree someone hid, a rig that stopped drawing) and retire the rigs
     // that left the lists — a despawn/cull must vanish on the SAME frame,
