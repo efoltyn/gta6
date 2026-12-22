@@ -25,7 +25,7 @@ globalThis.window = globalThis; globalThis.self = globalThis; globalThis.innerHe
 globalThis.WebGL2RenderingContext = globalThis.WebGL2RenderingContext || function () {};
 Object.defineProperty(globalThis.WebGL2RenderingContext, Symbol.hasInstance, { value: (o) => o === gl, configurable: true });
 const load = (f) => vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), "utf8"), { filename: f });
-const CBZ = (globalThis.CBZ = { CONFIG: {}, deviceClass: "phone", isMobileDevice: true, game: { mode: "city" } });
+const CBZ = (globalThis.CBZ = { CONFIG: { DRAW_PACK: true }, deviceClass: "phone", isMobileDevice: true, game: { mode: "city" } });
 load("src/vendor/three.r187.js"); const T = globalThis.THREE; load("src/core/instcull.js");
 
 /* ---- a GPU that remembers -------------------------------------------------- */
