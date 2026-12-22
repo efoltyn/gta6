@@ -444,7 +444,11 @@
     sun.shadow.radius = (CBZ.gfxTier && CBZ.gfxTier.shadowRadius) || 1.0;
     // (in play, through the warm: the switch is in every program's key, core/fxwarm.js shadowFlipWarm)
     // (always handed over in play, even unchanged: a newer tier cancels a pending switch)
-    if (CBZ.game && CBZ.game.state === "playing" && CBZ.shadowFlipWarm) CBZ.shadowFlipWarm(sun, wantShadow);
+    // (?cfg_SHADOW_SWITCH_PLAY=0: a phone keeps the shadow it began a life with; the tier
+    // still climbs in all else)
+    if (CBZ.CONFIG.SHADOW_SWITCH_PLAY == null) CBZ.CONFIG.SHADOW_SWITCH_PLAY = true;
+    const keepSun = CBZ.deviceClass === "phone" && CBZ.CONFIG.SHADOW_SWITCH_PLAY === false;
+    if (CBZ.game && CBZ.game.state === "playing" && CBZ.shadowFlipWarm) CBZ.shadowFlipWarm(sun, keepSun && !CBZ.cardUp ? sun.castShadow : wantShadow);
     else sun.castShadow = wantShadow;
     if (!wantShadow && !sun.castShadow && sun.shadow.map) {
       sun.shadow.map.dispose();

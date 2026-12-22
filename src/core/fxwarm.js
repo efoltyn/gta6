@@ -120,9 +120,12 @@
     // Frame 1 never triggers a synchronous full-scene Metal pipeline spike.
     if (CBZ.isMobileDevice) {
       if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
-      const rep = queue(sc, { depth: true, limit: 6 });
+      // (never a line the next thing one meets has to stand behind: four with the
+      // driver, and the cars' sets before what is hidden)
+      if (OPEN.length >= 4 || carsFirst()) return;
+      const rep = queue(sc, { depth: true, limit: Math.min(6, 4 - OPEN.length) });
       lastReport = rep;
-      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 120) {
+      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 400) {
         warmed = key; warmMobileFrames = 0;
       }
       return;
@@ -131,20 +134,26 @@
     lastReport = queue(sc, { depth: true, async: typeof r.compileAsync === "function" });
   });
 
-  /* BEHIND THE CARD: the whole active world, never more than CARD_FLIGHT programs
-     with the driver at once (a storm of them is what a phone tab does not survive).
-     The town is still filling up meanwhile, so the scene is walked again: every
-     frame while there is something to ask for, every tenth once there was not. */
+  /* BEHIND THE CARD, IN THIS ORDER: what is in view (the draws themselves ask for it),
+     then whatever else is shown anywhere in the active world, for the first look
+     round; what is hidden (effect pools, the originals behind merged walls) only when
+     the driver has nothing else to do. Never more than CARD_FLIGHT programs with it at
+     once: a storm of them is what a phone tab does not survive. The town is still
+     filling up meanwhile, so the scene is walked again: every frame while there is
+     something to ask for, every tenth once there was not. */
   const CARD_FLIGHT = 24;
-  let cardClean = false, cardWalk = 0;
+  let cardClean = false, cardAll = false, cardWalk = 0;
   function cardPrewarm(sc) {
-    if (cardClean && frameNo < cardWalk) return;
     const room = CARD_FLIGHT - OPEN.length;
-    if (room <= 0) return;
-    const rep = queue(sc, { depth: true, limit: room });
-    lastReport = rep;
-    cardClean = !!rep && !rep.objects && !rep.depth;
-    cardWalk = frameNo + 10;
+    if (room > 0 && (!cardClean || frameNo >= cardWalk)) {
+      const rep = queue(sc, { limit: room, shown: true });
+      lastReport = rep;
+      cardClean = !!rep && !rep.objects;
+      if (!cardClean) cardAll = false;
+      cardWalk = frameNo + 10;
+    }
+    if (cardClean && !OPEN.length) cardAll = true;
+    if (cardAll && OPEN.length < 6 && frameNo % 3 === 0) lastReport = queue(sc, { depth: true, limit: 6 - OPEN.length });
   }
   /* WHAT THE DRIVER STILL HOLDS: every program is put on this list as it is built (THE
      LEDGER) and leaves it when the driver says it is linked. The question never
@@ -166,15 +175,35 @@
     }
     return OPEN.length;
   }
-  // the card asks: is all of what stands here linked, the people first? (state.js)
-  CBZ.programsReady = function () {
+  /* THE CARD ASKS: CAN IT GO? (systems/state.js; ms: since the first whole frame.) Not
+     while anything in view is left out of the picture: with the people first and a
+     limit of ten seconds a slow driver had the card go up over Nell, whole, in a white
+     void (2026-12-22, looks/r50/nell). So: two frames in a row in which nothing was
+     left out, and the people's programs; a minute and a half of that at most. Then
+     what else is shown in this world, for the first look round: twenty-five seconds at
+     most. (A driver that takes several at once is through long before.) */
+  let heldAt = 0, whole = 0;
+  CBZ.programsReady = function (ms) {
     if (!LAZY || (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false)) return true;
-    return cardClean && OPEN.length === 0 && !(CBZ.peopleLinked && !CBZ.peopleLinked());
+    if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
+    return cardAll || ms > 25000;
   };
+  function countHeld() {
+    const d = CBZ.renderer ? CBZ.renderer.cbzDeferred | 0 : 0, n = d - heldAt;
+    heldAt = d;
+    whole = CBZ.cardUp !== 2 || n ? 0 : whole + 1;
+  }
   CBZ.onAlways(1.21, function () {
+    countHeld();
     if (CBZ.cardUp) pollOpen(48, 12);
-    else { cardClean = false; if (OPEN.length) pollOpen(2, 1); }
+    else { cardClean = cardAll = false; if (OPEN.length) pollOpen(2, 1); }
   });
+  // the picture stands still and only the driver works (core/loop.js, CBZ.cardStill)
+  CBZ.programsTick = function () {
+    frameNo++;
+    countHeld(); pollOpen(48, 12);
+    if (CBZ.scene) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } }
+  };
 
   // ---- the walker ---------------------------------------------------------
   // material -> { v: material.version, l: light signature, f: the variant
@@ -395,7 +424,7 @@
     const rep = { objects: 0, programsBefore: 0, programs: 0, badMaterials: 0, threw: false };
     if (!r || typeof r.compile !== "function" || !sc || !cam) return rep;
     const skip = opts && opts.skip;
-    const limit = (opts && opts.limit) | 0, visOnly = !!(opts && opts.visibleOnly);
+    const limit = (opts && opts.limit) | 0, visOnly = !!(opts && opts.visibleOnly), shown = !!(opts && opts.shown);
     const hidden = hiddenRoots();
     // THE LIGHT SET. A program key carries light COUNTS only, and lightpin
     // makes the point/spot counts a constant; so the per-builder calls reuse
@@ -428,6 +457,7 @@
       // (what is drawn now, and the effect pools parked hidden at the top of
       // the scene for the next shot; the rest compile at their first draw, as ever)
       if (visOnly && o.visible === false && !(o.parent === sc && (!o.children.length || /prewarm/.test(o.name || "")))) return;
+      if (shown && o.visible === false) return;      // (what is drawn if one looks at it, and nothing else)
       if (hidden.has(o)) return;
       if (skip && skip(o)) return;
       const m = o.material;
@@ -822,7 +852,8 @@
     if (!LAZY) return null;
     if (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false) return null;
     if (!CBZ.scene) return null;
-    if (CBZ.isMobileDevice) return queue(CBZ.scene, { depth: true, limit: CBZ.bootMeter && CBZ.bootMeter.active && CBZ.bootMeter.active() ? CARD_FLIGHT : 6 });
+    // (behind the loading card: what is shown, the sky first of all; the effect pools have time)
+    if (CBZ.isMobileDevice) return queue(CBZ.scene, CBZ.bootMeter && CBZ.bootMeter.active && CBZ.bootMeter.active() ? { shown: true, limit: CARD_FLIGHT } : { depth: true, limit: 6 });
     const r = CBZ.renderer;
     return queue(CBZ.scene, { depth: true, async: !!(r && typeof r.compileAsync === "function") });
   };
@@ -959,6 +990,16 @@
     }
     PUMP.sets.sort(function (a, b) { return a.order - b.order || a.seq - b.seq; });
   }
+  // a set of the first order (the cars) that is still to be linked, for ten seconds of play at most
+  function carsFirst() {
+    if (CBZ.cardUp || !CBZ.isMobileDevice || playFrames > 600 || (CBZ.CONFIG && CBZ.CONFIG.SHADER_WARM === false)) return false;
+    adoptSets();
+    for (const s of PUMP.sets) {
+      if (s.order > 9) break;                                  // (they are kept in order)
+      if (s.state === "compile" || s.state === "upload" || (s.state === "wait" && s.runs === 0 && setReady(s))) return true;
+    }
+    return false;
+  }
   function setReady(s) {
     if (s.checkAt > frameNo) return false;
     const d = s.def;
@@ -1085,7 +1126,7 @@
     // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
     if (r) r.cbzDeferUnlinked = cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
     if (cfg.SHADER_WARM === false || cfg.RENDER_FRAMES === false || !r || typeof r.compile !== "function" || !r.isWebGLRenderer) return;
-    if (warmed !== (g.mode || "?")) { PUMP.startAt = -1; return; }       // the world's own programs first
+    if (warmed !== (g.mode || "?") && !carsFirst()) { PUMP.startAt = -1; return; }       // the world's own programs first
     if (CBZ.cardUp) return;                                              // (the card waits for the world and its people, not for what may happen)
     if (PUMP.startAt < 0) PUMP.startAt = frameNo + START_FRAMES;
     if (frameNo < PUMP.startAt) return;
