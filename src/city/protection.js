@@ -1189,6 +1189,22 @@
     else ped.pos.y = y || 0;
     if (CBZ.moves) CBZ.moves.reset(CBZ.moves.motor(ped), ped.pos);   // a teleport is not a stride
   }
+  /* A SHOVE IS ANSWERED WITH A SHOVE. While a crowd without guns pushes at the
+     racks, the officers on that strip have it in their faces: hands on them,
+     fists, bottles. The street brain answers any blow with what it carries, and
+     a man on this gate carries an SMG: the first shove would have been a
+     massacre nobody ordered. They push back with their hands. A gun in the
+     crowd, the gate lost, or his order (city/orders.js, the captain's "Open
+     fire") is another matter. */
+  function handsOnly(q) {
+    const t = q.rage;
+    if (!t || !t._mob || t.armed || t._stormer || MS.overrun || q._order) return;
+    q.rage = null; if (q.mem === t) q.mem = null;
+    if (q.state === "fight" || q.state === "confront") q.state = "walk";
+    if (t.dead || (q._shoveT || 0) > clock || hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) > 1.9) return;
+    q._shoveT = clock + 1.6 + rng() * 2;
+    if (CBZ.verbs && CBZ.verbs.strike) { try { CBZ.verbs.strike(q, t, { kind: "shove" }); } catch (e) {} }
+  }
   /* ONE OF THEIR OWN IS NEVER THE TARGET. In the page (2026-12-22): gunmen at
      the gate, and then four officers shot down by each other. A stray round
      (city/peds.js crossfire) that catches a colleague does two things there:
@@ -1200,6 +1216,7 @@
      each other is forgotten, and a man of the state shooting on duty is not a
      wanted man. (A plotter, or one who turned on you, is no friend: friendly().) */
   function keepFaith(q, state) {
+    if (state) handsOnly(q);
     if (q.rage && !q._order && friendly(q.rage)) { q.rage = null; if (q.state === "fight" || q.state === "confront") q.state = "walk"; }
     if (q.mem && friendly(q.mem)) q.mem = null;
     if (q._post && q._post.seen && friendly(q._post.seen)) q._post.seen = null;
@@ -1356,6 +1373,23 @@
   }
   // a lockdown post is manned in a lockdown, a pen post while the pen is open
   const PEN_HOLD = 120;
+  /* PUSHED BACK. A crowd that shoves at the racks wins the strip behind them a
+     metre at a time (city/mob.js, the barrier); the men on that strip give it
+     up a step at a time with it, an arm's length in front of the first row,
+     until their backs are at the gate. d = metres lost. */
+  function giveGround(d) {
+    const G = MS.sec && MS.sec.gate; if (!G) return;
+    d = Math.max(0, +d || 0);
+    if (Math.abs((MS.lostD || 0) - d) < 0.05 && !(d === 0 && MS.lostD)) return;
+    MS.lostD = d;
+    for (let i = 0; i < MS.units.length; i++) {
+      const u = MS.units[i]; if (!u.pen) continue;
+      if (u.x0 == null) { u.x0 = u.x; u.z0 = u.z; }
+      const D0 = (u.x0 - G.x) * G.outX + (u.z0 - G.z) * G.outZ, D = Math.min(D0, Math.max(0.7, 6.2 - d));
+      u.x = u.x0 + G.outX * (D - D0); u.z = u.z0 + G.outZ * (D - D0);
+      const rec = u.ped && u.ped._post; if (rec) { rec.x = u.x; rec.z = u.z; }
+    }
+  }
   function penNow() { return !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id)); }
   function onDuty(u) { return !(u.lockdown && !MS.lock) && !(u.pen && !MS.pen); }
   function releasePosts() {
@@ -3414,6 +3448,7 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
+    giveGround: giveGround,
     _presidential: presidentialProbe,
     serialize: function () {
       const S = state();

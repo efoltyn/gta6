@@ -31,24 +31,33 @@ function world(approval, more) {
   W.seat.on = true; W.CBZ.game.state = "title"; W.run(0.6); W.CBZ.game.state = "playing"; W.logging = true;
   return W;
 }
-// one line a change: what stands at the gate, how it feels, what the page says about it
-function watch(W, secs, each) {
-  const C = W.CBZ, M = C.mob, S = C.crowds.S, A = M._agents(), born = new Map(), log = { t0: null, first: null, max: 0, breach: null, inView: 0, inViewGone: 0, stages: [], anger: [], souls: [], bodies: 0, hot: null, marks: [] };
-  const t00 = W.T; let last = "", prev = new Set();
+// what stands at the gate, how it feels, what it won, who came through where
+function watch(W, secs, each, after) {
+  const C = W.CBZ, M = C.mob, S = C.crowds.S, A = M._agents(), log = { first: null, max: 0, breach: null, inView: 0, stages: [], anger: [], souls: [], bodies: 0, hot: null, give: 0, wall: 0, early: 0, inside: 0 };
+  const t00 = W.T, { gz, cx } = W.at; let last = "", prev = new Set(), side = new Map();
   W.run(secs, () => {
-    const t = +(W.T - t00).toFixed(1), pr = C.presidentPublic.protests()[0], m = pr && pr.mob ? M.get(pr.mob) : null;
-    // somebody who was not there a frame ago, or is not there now, on the lens
+    const t = +(W.T - t00).toFixed(1), pr = C.presidentPublic.protests()[0], id = (W.mobId) || (pr && pr.mob), m = id ? M.get(id) : null;
+    // somebody who was not there a frame ago, on the lens; somebody across the line of the wall
     const now = new Set(); for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0) now.add(i);
     const L = W.lens(); let k = 0;
-    if (W.logging) for (const i of now) if (!prev.has(i) && k++ < 400 && W.sees(S.x[i], S.y[i], S.z[i], L)) log.inView++;
+    for (const i of now) {
+      if (t > 1 && !prev.has(i) && k++ < 400 && W.sees(S.x[i], S.y[i], S.z[i], L)) { log.inView++; if (V && log.inView < 6) console.log('      on the lens at ' + (S.x[i] - W.P.pos.x).toFixed(0) + ',' + (S.z[i] - W.P.pos.z).toFixed(0) + ' m at ' + t + ' s; officer: ' + !!A.aside[i]); }
+      if (A.aside[i]) continue;
+      const inn = S.z[i] < gz - 0.4 && Math.abs(S.x[i] - cx) < 220, was = side.get(i);
+      if (inn && was === false) { log.inside++; if (log.breach == null) log.early++; if (Math.abs(S.x[i] - cx) > 12.8) {           // (the opening in the wall is 24 m: a planter, the vehicle lane, the arch)
+         log.wall++; if (V && log.wall < 6) console.log('      through the wall at ' + (S.x[i] - cx).toFixed(1) + ', a body: ' + !!M.rigOf(i)); } }
+      side.set(i, inn);
+    }
     prev = now;
-    if (m) {
+    if (m && m.stage !== "disperse") {
       if (log.first == null) { log.first = t; log.bornAt = m.anger; log.bornSouls = m.size; log.bornBodies = m.agents; }
       log.max = Math.max(log.max, m.anger); log.bodies = Math.max(log.bodies, m.agents); log.souls.push([t, m.size]); log.anger.push([t, m.anger]);
       if (log.hot == null && m.anger >= 0.72) log.hot = t;
+      if (m.give != null && log.breach == null) log.give = Math.max(log.give, m.give);
       if (m.stage !== last) { log.stages.push(t + " s " + m.stage); last = m.stage; }
-      if (log.breach == null && (m.stage === "breach" || m.stage === "inside")) { log.breach = t; }
+      if (log.breach == null && (m.stage === "breach" || m.stage === "inside")) log.breach = t;
     } else if (last && last !== "none") { log.stages.push(t + " s gone"); last = "none"; }
+    if (log.breach != null && t > log.breach + (after || 3)) return true;
     if (each) return each(t, m, log);
   });
   return log;
@@ -56,19 +65,51 @@ function watch(W, secs, each) {
 const at = (L, t) => { let v = null; for (const q of L) { if (q[0] > t) break; v = q[1]; } return v; };
 const line = (o) => Object.entries(o).map(([k, v]) => k + ": " + v).join("  /  ");
 
+// the crowd he inherited goes home; the country is `ap` percent for him from here on
+function later(ap) {
+  const W = world(55), C = W.CBZ; W.logging = false; W.run(8);
+  const pr = C.presidentPublic.protests()[0]; if (pr && pr.mob) C.mob.disperse(pr.mob, false);
+  W.P.pos.set(W.at.cx, 0, W.at.gz - 160); W.run(5); C.presidentPublic._state().prot.until = 0; W.run(70); W.until(200, () => !C.mob.list().length);
+  W.P.pos.set(W.at.lawn.x, 0, W.at.lawn.z); W.lookAt(W.at.cx, W.at.gz); W.logging = true; C.politics.setApproval(ap); C.presidentPublic._state().prot.cooldownUntil = 0; W.crowd.news.length = 0;
+  return W;
+}
+const pen = (W) => W.CBZ.protection._presidential().posts.filter((p) => /gate:pen[0-3]/.test(p.id) && p.ped && !p.ped.dead).map((p) => p.ped.pos.z - W.at.gz);
 const SCENES = {
   /* a new term at 55%: the controversy he inherited, nothing else. Five minutes at his gate */
   calm() {
     const W = world(55), L = watch(W, 300); fault(L.breach != null, "a calm crowd broke the gate at " + L.breach + " s"); fault(L.max > 0.62, "nobody did anything and the crowd reached anger " + L.max);
     return [W, L];
   },
-  /* the country turns on him in one day (approval 25). How a furious crowd comes to be */
+  /* the same crowd, and every man at the gate gone: calm people do not storm an open gate */
+  open() {
+    const W = world(55), C = W.CBZ; W.run(10); for (const p of C.protection._presidential().posts) if (/gate/.test(p.id) && p.ped) { p.ped.dead = true; p.ped.hp = 0; }
+    const L = watch(W, 150); fault(L.breach != null, "a calm crowd (" + L.max + ") stormed an empty gate at " + L.breach + " s");
+    return [W, L];
+  },
+  /* the country turns on him, and he orders a curfew. How a furious crowd comes to be, and how long he has */
   fury() {
-    const W = world(55); W.run(1); const C = W.CBZ; C.presidentPublic._reset(); C.politics.setApproval(25);
-    const L = watch(W, 600);
+    const W = later(25), C = W.CBZ; if (C.presidency.emit) C.presidency.emit("order", { key: "curfew", ok: true });
+    const d0 = pen(W), n0 = d0.length; let dMin = 99; const L = watch(W, 600, () => { for (const z of pen(W)) dMin = Math.min(dMin, z); return false; }, 25);
     fault(L.first == null, "nobody came"); fault(L.bornAt > 0.5, "the crowd was furious the moment it existed: anger " + L.bornAt); fault(L.bornSouls > 3000, L.bornSouls + " people in one frame");
     fault(L.inView > 0, L.inView + " people came into being on the lens"); fault(L.breach != null && L.breach - L.first < 150, "from nobody to through the gate in " + (L.breach - L.first).toFixed(1) + " s");
     fault(L.breach == null, "a country this angry, left alone for ten minutes, never went for the gate");
+    fault(L.early > 0, L.early + " people inside the wall before the line was lost"); fault(L.wall > 0, L.wall + " people walked through the wall beside the gate");
+    fault(L.breach != null && !L.inside, "through the gate, and nobody went through it");
+    const st = C.presidentPublic._state().prot; fault(L.breach != null && st.racks < 4 && !from, "only " + st.racks + " racks went over");
+    return [W, L, { "people through the gate in 25 s": L.inside, "racks over": st.racks, "officers on the strip": n0 + ", from " + Math.max(0, ...d0).toFixed(1) + " m out, pushed back to " + (dMin > 90 ? "?" : dMin.toFixed(1)) + " m", "told him": W.said.filter((q) => q.who === "phone").map((q) => q.line).join(" | ") }];
+  },
+  /* the same country, and he sends shields the moment bottles fly */
+  shields() {
+    const W = later(25), C = W.CBZ; let sent = null; C.presidency.emit("order", { key: "curfew", ok: true });
+    const L = watch(W, 420, (t, m) => { if (sent == null && m && m.anger >= 0.58) { const r = C.presidentPublic.gateOrder("shield"); if (r && r.line) sent = t; } return false; });
+    fault(sent == null, "no shield line could be sent"); fault(L.breach != null && L.breach - L.hot < 240, "twenty men and a shield wall lasted " + (L.breach - L.hot).toFixed(0) + " s");
+    return [W, L, { "shields sent at": sent + " s", "ground lost": L.give + " m of 5.6" }];
+  },
+  /* three hundred people with murder in their hearts are not an army */
+  few() {
+    const W = later(60), C = W.CBZ; C.presidentPublic._state().prot.cooldownUntil = 1e9; const pl = C.perimeter.openPen("execmansion", "test"); W.run(30);
+    W.mobId = C.mob.form({ at: pl.at, face: pl.face, size: 300, side: "opposition", hold: true, quiet: true, violent: 0.2, anger: 0.9, aspect: 1.35, temper: { top: 1, rise: 0.01 }, bar: { men: () => C.protection.gateDefenseCount().onPost, width: 24, depth: 5.6, iron: 3 } });
+    const L = watch(W, 150); fault(L.breach != null, "300 people pushed nine men off the gate at " + L.breach + " s");
     return [W, L];
   },
 };
@@ -80,6 +121,7 @@ for (const k of Object.keys(SCENES)) {
   console.log("\n" + k);
   try { r = SCENES[k](); } catch (e) { console.log("    FAULT  " + e.stack.split("\n").slice(0, 5).join(" < ")); bad++; continue; }
   const [W, L, more] = r;
+  if (L.first == null) { console.log("    nobody came"); for (const n of W.crowd.news) console.log("      " + n.t + " s  " + n.h); if (W.errors.length) console.log("    errors " + [...new Set(W.errors)].slice(0, 6).join("\n      ")); continue; }
   console.log("    " + line({ "first people at": L.first + " s", "then": L.bornSouls + " people (" + L.bornBodies + " bodies), anger " + L.bornAt, "after 60 s": at(L.souls, L.first + 60) + ", anger " + at(L.anger, L.first + 60), "120 s": at(L.souls, L.first + 120) + ", anger " + at(L.anger, L.first + 120), "240 s": at(L.souls, L.first + 240) + ", anger " + at(L.anger, L.first + 240) }));
   console.log("    " + line({ "angriest": L.max, "furious from": L.hot == null ? "never" : L.hot + " s", "through the gate": L.breach == null ? "never" : L.breach + " s", "stages": L.stages.join(", "), "came into being on the lens": L.inView }));
   if (more) console.log("    " + line(more));
