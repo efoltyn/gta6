@@ -493,7 +493,7 @@
     both(cover(3.0, 2.4, 2.35, false), 4.3, -12.2, 0.2); put(solid, radioDesk(), 4.3, -12.5, PI + 0.2, { box: [0.78, 0.38, 0.8], tag: "radio" });
     camp.posts.radio = Object.assign(camp.w(4.2, -11.7), { face: face + PI + 0.2 });
     camp.posts.head = Object.assign(camp.w(-1.5, -11.4), { face: face });
-    { const m = put(solid, mast(), 6.9, -16.2, 0.4, { box: [0.32, 0.32, 13], tag: "mast" }); camp.mast = { x: m.x, y: y0, z: m.z, h: 13, up: true }; }
+    { const m = camp.w(6.9, -16.2); block(6.9, -16.2, 0.32, 0.32, 0.4, 13, "mast"); camp.mast = { x: m.x, y: y0, z: m.z, h: 13, up: true, face: face + 0.4 }; }         // (its own mesh: it can come down)
     both(flag(), -3.6, -11.8, 0.9, { box: [0.3, 0.3, 5.4], tag: "flag" });
     // THE FIRE, and what they sit on
     { const f = put(solid, firePit(), 0, 0.6, 0, { box: [0.6, 0.6, 0.35], tag: "fire" }); camp.fire = { x: f.x, y: y0 + 0.35, z: f.z, lit: true }; spots.push([f.x, f.z, 3.4, 0x4a3a2a, 0.7]);
@@ -537,6 +537,7 @@
       return m;
     }
     camp.mesh = mesh(solid, matS, "gear"); camp.canvas = mesh(cloth, matC, "canvas");
+    { const m = new THREE.Mesh(mast(), matS); m.name = "kites-mast"; m.position.set(camp.mast.x, y0, camp.mast.z); m.rotation.y = camp.mast.face; m.castShadow = true; grp.add(m); camp.mast.mesh = m; }
     camp.path = track(site);
     if (camp.road) camp.sign = roadSign(camp, grp, spots);
     grp.add(camp.soil = soil(camp, camp.path, spots));
@@ -618,7 +619,7 @@
     const c = CBZ.camera && CBZ.camera.position; if (!c) return;
     for (let i = 0; i < camps.length; i++) {
       const k = camps[i], d = Math.hypot(c.x - k.x, c.z - k.z);
-      if (k.mesh) { const near = d < 700; if (k.mesh.visible !== near) { k.mesh.visible = near; if (k.canvas) k.canvas.visible = near; if (k.soil) k.soil.visible = near; } }
+      if (k.mesh) { const near = d < 700; if (k.mesh.visible !== near) { k.mesh.visible = near; if (k.canvas) k.canvas.visible = near; if (k.soil) k.soil.visible = near; if (k.mast.mesh) k.mast.mesh.visible = near; } }
       const night = CBZ.nightAmount || 0, show = k.fire.lit && d < 1500 && night < 0.75, P = show || k.smoke ? smokeOf(k) : null;
       if (!P) continue;
       if (P.visible !== show) P.visible = show;

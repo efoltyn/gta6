@@ -61,6 +61,9 @@
   function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
   function unseen(x, z) { return !CBZ.leave || CBZ.leave.unseen({ x: x, y: MC.ground(x, z), z: z }); }
 
+  // is he one of ours (this group's camp, or a camp it has no quarrel with today)
+  function ours(g, a) { return !!a && a.organization === K.ORG && !(a._kite && a._kite !== g.id && CBZ.militantDeeds && CBZ.militantDeeds.feud(g.id, a._kite)); }
+
   // ---- THE GROUPS ----------------------------------------------------------------
   function lengthOf(L) { let n = 0; for (let i = 0; i + 1 < L.length; i++) n += dist(L[i], L[i + 1]); return n; }
   // where a camp's checkpoint stands: a straight bit of road a little way from its tracks, toward the traffic
@@ -255,7 +258,9 @@
       const d = dist(c.pos, b); if (d > 30) continue;
       if (c._patrolCar || c._emergency || c._cruiser) { if (d < 30 && !g.foe) { const cop = (CBZ.cityCops || []).find(function (p) { return p && !p.dead && p.pos && dist(p.pos, c.pos) < 12; }); if (cop) hostile(g, cop, "police"); } continue; }
       if (!c._kiteT) { c._kiteT = T0.t + 8 + rng() * 5; g.held = c; }
-      if (T0.t > c._kiteT) { c._kitePaid = T0.t + 90; c._kiteT = 0; g.c.purse = (g.c.purse || 0) + 40 + ((rng() * 90) | 0); if (g.held === c) g.held = null; event("traffic", { group: g.id }); }
+      if (T0.t > c._kiteT) { c._kitePaid = T0.t + 90; c._kiteT = 0; g.c.purse = (g.c.purse || 0) + 40 + ((rng() * 90) | 0); if (g.held === c) g.held = null; event("traffic", { group: g.id });
+        // one in six has nothing, or too good a coat: he goes to the cage, his car stays where it is
+        if (rng() < 0.16 && CBZ.militantDeeds && !CBZ.militantDeeds.captive(g.c) && c.npcDriver && !c.npcDriver.dead && you() && dist(you(), c.pos) > 60 && unseen(c.pos.x, c.pos.z)) { const p = c.npcDriver; if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(c); c.npcDriver = null; c.ai = false; c.abandoned = true; c.v = 0; if (CBZ.cityUnpostNpc && p._occupySrc) CBZ.cityUnpostNpc(p); CBZ.militantDeeds.hold(g.c); } }
     }
   }
   function holdTraffic() { for (const g of GR) if (g.real && g.held) { const c = g.held; if (c.dead || c.player || !c._kiteT) { g.held = null; continue; } c.v = 0; c.vx = c.vz = 0; } }
@@ -326,7 +331,7 @@
           t.crew.splice(i, 1); t.men = Math.max(0, t.men - 1); if (p._npcAttached) dismount(t, p); if (c.npcDriver === p) c.npcDriver = null;
           const P = you(), by = p.mem && p.mem.pos ? p.mem : null, mine = by === PA() || !by && P && dist(P, p.pos) < 220 && CBZ.cityHasGun && CBZ.cityHasGun();
           if (mine) g.c.grudge = Math.min(4, (g.c.grudge || 0) + 0.5); if (!g.foe && (by || mine)) hostile(g, by || PA(), "shot"); event("man", { group: g.id, role: p._role });
-        } else if (p.hp < p._hp - 0.5) { p._hp = p.hp; const k = p.rage || p.mem; if (!g.foe && k && k.pos && k.organization !== K.ORG) hostile(g, k, "shot"); }
+        } else if (p.hp < p._hp - 0.5) { p._hp = p.hp; const k = p.rage || p.mem; if (!g.foe && k && k.pos && !ours(g, k)) hostile(g, k, "shot"); }
       }
       if (c.engineHp != null && c.engineHp < (t.eng == null ? 100 : t.eng) - 4 && !g.foe && you() && dist(you(), c.pos) < 150) hostile(g, PA(), "shot"); t.eng = c.engineHp == null ? 100 : c.engineHp;
       const riders = t.crew.filter(function (p) { return p._npcAttached; }), driver = t.crew.find(function (p) { return p._role === "driver"; });
@@ -449,6 +454,7 @@
   function watch(g, P) {
     if ((g.wT = (g.wT || 0) - 0.2) > 0) return; g.wT = 1;
     const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && !a.dead && a.pos && Math.hypot(a.pos.x - g.x, a.pos.z - g.z) < 70) { hostile(g, a, "police"); return; } }
+    for (let i = 0; i < GR.length; i++) { const o = GR[i]; if (o !== g && o.real && CBZ.militantDeeds && CBZ.militantDeeds.feud(g.id, o.id) && Math.hypot(o.x - g.x, o.z - g.z) < 95) { const t = o.trucks.find(function (q) { return q.car && q.crew.some(function (p) { return !p.dead; }); }), p = t && t.crew.find(function (q) { return !q.dead; }); if (p) { event("feud", { a: g.id, b: o.id }); hostile(g, p, "feud"); return; } } }
     if (g.state === "patrol" && T0.t > (T0.pass || 0) && dist(P, g) < 34 && !CBZ.player.driving && CBZ.cityHasGun && CBZ.cityHasGun()) { const p = g.trucks[0].crew[0]; if (p && K.sees(p, PA(), { range: 60, wide: true })) hostile(g, PA(), "armed"); }
   }
   /* THE GRUDGE. After dark, a night or more after what you did, while you are

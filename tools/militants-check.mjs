@@ -179,6 +179,23 @@ print("\nTHE ROAD (their groups; stand-in cars and people, no city)");
   Object.assign(CBZ, { cityMakeCar: mk, cityPostNpc: pn, cityUnpostNpc: un, cityRouteDrive: rd, carOccupancySeat: seat, carOccupancyClear: clr, cityUnseat: uns, leave }); CBZ.npcLife.attach = mint; CBZ.gunMount.load = ld; CBZ.brain.sees = sees; CBZ.speech.say = sw; CBZ.game.mode = g0; P.driving = false; P._vehicle = null;
 }
 
+print("\nWHAT CAN BE DONE TO A CAMP");
+{
+  const D = CBZ.militantDeeds, c = M.camps[2], p = c.place, P = CBZ.player, you = CBZ.city.playerActor || P, m0 = CBZ.game.mode; CBZ.game.mode = "city"; let day = 20; const dc = CBZ.dayCount; CBZ.dayCount = () => day;
+  const put = (q) => { P.pos.set(q.x, p.y, q.z); if (you.pos && you.pos !== P.pos) you.pos.copy(P.pos); }; P.driving = false; c.dead = false; c.up = false; c.men.forEach((m) => { m.alive = true; m.ped = null; }); const run = (s) => { for (let t = 0; t < s; t += 0.1) { M._t.S.t += 0.1; D._t.tick(0.1); } };
+  const fm = CBZ.fuelHazards && CBZ.fuelHazards.detonateFuelMassive; let booms = 0; if (CBZ.fuelHazards) CBZ.fuelHazards.detonateFuelMassive = (x, y, z, o) => { booms++; D.blast(x, z, { power: 2.8, radius: 12, byPlayer: o.byPlayer }); };
+  put({ x: c.x + 900, z: c.z }); run(0.5); const s0 = D.state(c); ok(s0.money > 0 && s0.rifles === 12 && s0.mast, "it has " + s0.men + " men, $" + s0.money + ", " + s0.rifles + " rifles, " + s0.fuel + " l" + (s0.captive ? ", somebody in the cage" : ""));
+  const spots = { money: p.w(0.9, -12.4), stash: p.posts.stash, fuel: p.w(12.2, 8.6), mast: p.w(6.9, -14.6), }; const hit = Object.keys(spots).filter((k) => { put(spots[k]); const t = D._t.near(); return !t || t.k !== k; }); ok(!hit.length, "each thing is under your hand where you can stand" + (hit.length ? ", not " + hit.join(" ") : ""));
+  const c1 = (CBZ.game.cash = 100); D.take(c, "money"); ok(CBZ.game.cash === c1 + s0.money && c.grudge >= 1, "the money is yours, and they will remember it");
+  put(spots.mast); D.fell(c); run(5); const up = new THREE.Vector3(0, 13, 0).applyQuaternion(p.mast.mesh.quaternion); ok(up.y < 1.2 && !D.state(c).mast, "the mast lies down (its tip " + up.y.toFixed(1) + " m up) and the radio is dead");
+  put({ x: c.x + 300, z: c.z }); const men = D.state(c).men; D.blast(p.fuel.x, p.fuel.z, { power: 1, radius: 5 }); run(2); ok(booms === 1 && D.state(c).fuel === 0, "a shell on the drums and the fuel goes up"); ok(D.state(c).men < men, (men - D.state(c).men) + " of " + men + " men die in it");
+  const A = p.canvas.geometry.attributes, near = [], farC = []; for (let i = 0; i < A.position.count; i += 9) { const d = Math.hypot(A.position.getX(i) - p.fuel.x, A.position.getZ(i) - p.fuel.z), l = A.color.getX(i); (d < 8 ? near : d > 18 ? farC : []).push(l); } const av = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length); ok(av(near) < av(farC) * 0.5, "the nets by it are black (" + av(near).toFixed(2) + " against " + av(farC).toFixed(2) + ")");
+  D.blast(c.x, c.z, { power: 6, radius: 14, byPlayer: false }); run(1); const left = D.state(c).men; ok(left > 0 && left <= 2, "a bomb in the middle leaves " + left + ": the lookout, out on the lip"); p.posts.look.forEach((q) => D.blast(q.x, q.z, { power: 1, radius: 6 })); run(1); ok(c.dead && D.state(c).men === 0, "one more on him and there is nobody left"); const told = c.told; ok(told, "and it is reported");
+  put({ x: c.x + 3000, z: c.z }); day = 23; run(1); ok(c.dead, "three days later it is empty"); day = 24; run(1); ok(!c.dead && D.state(c).men > 6, "on the fourth men have come from another hill (" + D.state(c).men + ")");
+  let f = 0, n = 0; const ids = M.camps.map((q) => q.id); for (day = 30; day < 330; day++) { n++; let k = 0; for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) if (D.feud(ids[i], ids[j])) k++; if (k === 1) f++; else if (k > 1) f = -999; } ok(f > 60 && f < 140, "two camps quarrel on " + f + " of " + n + " days, never three");
+  CBZ.dayCount = dc; CBZ.game.mode = m0; if (CBZ.fuelHazards) CBZ.fuelHazards.detonateFuelMassive = fm;
+}
+
 if (shots) {
   const c = M.camps[+arg("camp", 0)], p = c.place;
   // the sand round it, on the game's own lattice spacing
