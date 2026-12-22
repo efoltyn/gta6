@@ -455,7 +455,7 @@
     const pl = rig.place;
     if (!city() || !(rig.nightWeight(+CBZ.sunHeight || 0) > 0 || (CBZ.nightAmount || 0) > 0.05)) {
       if (pl.town || pl.room || pl.lit) pl.town = pl.room = pl.lit = 0;
-      askT = 0; YOU.in = false; HERE.r = HERE.f = null; HERE.on = true; NS.unlit = 0;
+      askT = 0; pl.roof = 0; YOU.in = false; HERE.r = HERE.f = null; HERE.on = true; NS.unlit = 0;
       return;
     }
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
@@ -469,6 +469,7 @@
       const r = houseAt(P.x, P.z, P.y), onFoot = !(CBZ.player.driving || CBZ.player._aircraft);
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
       HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P) : null; HERE.on = !r || !onFoot || lightsOn(r);
+      pl.roof = r || YOU.in ? 1 : 0;
       const bx = setBox(P.y); if (bx) pl.box = bx;                // (kept while the light fades: the eye leaves a room, the room stays where it is)
     }
     if (askT <= 0) {

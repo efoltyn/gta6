@@ -348,6 +348,12 @@ ok(ph.road[0] > 25 && ph.road[0] < tq.road[0] && ph.man[1] > 60 && ph.man[3] < 1
   N.settle(4);
   const eye = [C.camera.position.x, C.camera.position.y, C.camera.position.z], p = [PLACE.desert.x, 1.1, wz], mid = (k) => lumOf(N.screen(N.spots(ALB.wall.map((q) => q * k), p, [0, 0, 1], eye)));
   ok(mid(1) > 200 && mid(1) - mid(0.8) >= 7, "a pale wall at 9 m: " + mid(1).toFixed(0) + ", and a board a fifth darker " + mid(0.8).toFixed(0) + ": the wall is still there in the hot middle");
+  // a white door five metres off, in the hall of a dark house and as a road sign out of doors
+  const A = C.city.arena, was = A.annex, dz = PLACE.desert.z - 5; const cast5 = C.rayColliders; C.rayColliders = (ox, oy, oz, dx, dy, dz2, maxT, out) => { const t = dz2 < 0 ? (dz - oz) / dz2 : 1e9; if (!(t > 0.03 && t < maxT)) return null; Object.assign(out, { hit: true, t, x: ox + dx * t, y: oy + dy * t, z: dz, nx: 0, ny: 0, nz: 1 }); return {}; };
+  const WHITE = [0.88, 0.87, 0.82], door = (k) => lumOf(N.screen(N.spots(WHITE.map((q) => q * k), [PLACE.desert.x, 1.4, dz], [0, 0, 1], eye))); N.settle(1); const sign = door(1);
+  A.annex = { lots: [{ cx: PLACE.desert.x, cz: PLACE.desert.z, building: { w: 14, d: 14, h: 6, oy: 0, storeys: 2, isHouse: true, home: { owned: false } } }] }; N.settle(4); const d1 = door(1), d2 = door(0.8);
+  ok(C.nightSight.unlit > 0.9 && d1 < 246 && d1 - d2 >= 6 && sign > d1, "a white door 5 m off in a dark hall: " + d1.toFixed(0) + ", a panel in it a fifth darker " + d2.toFixed(0) + "; a road sign there " + sign.toFixed(0));
+  A.annex = was; C.rayColliders = cast5; N.settle(3);
   C.rayColliders = null; C.playerFlashlight.set(false); C.game.cityInv = {}; N.settle(0.3);
 }
 let drawn = true; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); C.fpsArmed = () => drawn; C.cityHolster = () => { drawn = false; }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);
