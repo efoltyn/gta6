@@ -191,6 +191,7 @@ const CITY_VEHICLE_KIT = [
   'src/city/carseats.js',
   'src/city/playercars.js',
   'src/city/crashdeform.js',
+  'src/city/crashparts.js',
   'src/city/emergencykit.js',
   'src/city/fueltanker.js',
   'src/city/fuel_hazards.js',

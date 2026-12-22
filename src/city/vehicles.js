@@ -138,6 +138,7 @@
   // severity pushed slow bumps over it, so a parking-lot tap gutted the engine and
   // could reach a fireball. Bars raised so low-speed contact stays cosmetic and a
   // car survives many bumps before it's a wreck.
+  const CP = CBZ.crashPhys;               // city/crashphys.js: what a crash does and what damage does to driving
   const CRASH = CBZ.cityCrashTune = {
     carHard: 14, carCatastrophic: 30,     // police and people read these: closing speed between two like cars
     pedLethal: 14,
@@ -419,7 +420,7 @@
     // being true the moment this function started writing a terrain attitude,
     // and the sag would have been erased on the very next frame. It composes
     // now, exactly the way the player car composes _pitch/_roll on top.
-    if (c._flats) { const L = flatLean(c); if (L) { px += L.pitch; rz += L.roll; } }
+    if (c._flats || c._parts) { const L = flatLean(c); if (L) { px += L.pitch; rz += L.roll; } }
     c.group.rotation.set(px, c.heading, rz);
     if (c.npcDriver && c.npcDriver.pos) c.npcDriver.pos.set(c.pos.x, y, c.pos.z);
     return base;
@@ -524,7 +525,7 @@
       // reorder is the identical rotation, so the first write is seamless)
       if (rz > 0.05 && w.userData.playerWheel) {
         if (w.rotation.order !== "YXZ") w.rotation.order = "YXZ";
-        w.rotation.y = steer;
+        w.rotation.y = steer + (w.userData.toe || 0);          // (a bent one never points where the wheel says)
       }
     }
   }
@@ -1208,7 +1209,7 @@
     if (any && !rig.split) {
       rig.split = true;
       for (let i = 0; i < rig.shut.length; i++) rig.shut[i].visible = false;
-      for (let i = 0; i < rig.doors.length; i++) { rig.doors[i].visible = true; vis.add(rig.doors[i]); }
+      for (let i = 0; i < rig.doors.length; i++) { rig.doors[i].visible = !rig.doors[i]._off; vis.add(rig.doors[i]); }
       if (rig.lid) { rig.lid.visible = true; vis.add(rig.lid); }
       if (CBZ.carDents) CBZ.carDents.late(vis, null, rig.lid ? rig.doors.concat([rig.lid]) : rig.doors);   // a dented car's doors are dented
     } else if (!any && rig.split) {
@@ -5617,7 +5618,6 @@
   function crumpleCar(car, sev, impact) {
     car.crumple = Math.min(1, (car.crumple || 0) + sev);
     if (car._cside == null) car._cside = rng() < 0.5 ? -1 : 1;
-    addCornerDamage(car, sev, impact);   // localized handling: mirrors crashdeform's per-corner split
     const c = car.crumple, grp = car.group, ud = grp.userData;
     if (CBZ.cityCarImpact && ud && ud.carVisual) return;
     grp.scale.set(1 - c * 0.14, 1 - c * 0.32, 1 - c * 0.12);
@@ -6327,8 +6327,9 @@
   // body settles toward the dead corner(s) — tiny angles, but at a glance the
   // car reads "sitting wrong" exactly where you shot it.
   function flatLean(car) {
-    const f = car._flats | 0; if (!f) return null;
+    const f = car._flats | 0, off = car._parts ? car._parts.gone : 0; if (!f && !off) return null;
     let roll = 0, pitch = 0;
+    for (let i = 0; i < 4; i++) if (off & 1 << i) { roll += (i & 1 ? -1 : 1) * 0.062; pitch += (i & 2 ? -1 : 1) * 0.034; }   // down on its hub
     if (f & 1) { roll += 0.032; pitch += 0.02; }
     if (f & 2) { roll -= 0.032; pitch += 0.02; }
     if (f & 4) { roll += 0.032; pitch -= 0.02; }
@@ -6360,6 +6361,11 @@
       w.scale.x *= 0.68; w.scale.z *= 0.68;        // radial: tire's gone, rim's left
       w.position.y -= r * 0.3;                     // settle the rim toward the road
     }
+  }
+  // new rubber all round
+  function inflate(car) {
+    car._flats = 0; const ud = car.group && car.group.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = (vis && vis.userData && vis.userData.playerWheels) || [];
+    for (let i = 0; i < list.length; i++) { const w = list[i]; if (!w._flatSq) continue; w._flatSq = false; const r = (w.geometry && w.geometry.parameters && w.geometry.parameters.radiusTop) || 0.4; w.scale.x /= 0.68; w.scale.z /= 0.68; w.position.y += r * 0.3; }
   }
   // PUBLIC: a bullet landed at `point` — if that's a wheel, blow the tire.
   // Returns true when the round hit rubber (callers soften engine damage).
@@ -6397,6 +6403,16 @@
     return true;
   };
 
+  // a round (or a bat) on a lamp puts that lamp out: whoever drives it drives dark on that side
+  function lampHit(car, p) {
+    const d = vehicleDims(car), h = car.heading || 0, dx = p.x - car.pos.x, dz = p.z - car.pos.z, y = (p.y || 0) - (car.group ? car.group.position.y : 0);
+    const f = dx * Math.sin(h) + dz * Math.cos(h), u = dx * Math.cos(h) - dz * Math.sin(h), H = d.height || 1.5;
+    if (Math.abs(f) < (d.length || 4.6) / 2 - 0.4 || Math.abs(Math.abs(u) - (d.width || 1.9) * 0.37) > 0.2 || y < H * 0.3 || y > H * 0.62) return;
+    const bit = (u > 0 ? 1 : 2) << (f > 0 ? 0 : 2), P = CP.partsOf(car);
+    if (P.lamps & bit) return;
+    P.lamps |= bit; if (CBZ.carDents) CBZ.carDents.show(car);
+  }
+
   // ---- PUBLIC: take damage from bullets / explosions elsewhere (combat, cops).
   //      amount is in engine-HP points; opts.byPlayer attributes the kill. A
   //      direct hit on an already-smoking car can light it; big hits pop it. ----
@@ -6418,6 +6434,7 @@
     // and let only a sliver of the energy reach the engine block.
     const tire = opts.point ? CBZ.cityCarTireHit(car, opts.point) : false;
     if (tire) amount *= 0.25;
+    else if (opts.point && !opts.blast) lampHit(car, opts.point);
     // tracer hits also visibly spark/dent the hull a touch
     if (!tire && opts.crumple) crumpleCar(car, Math.min(0.2, amount * 0.004));
     // exact-point dent: a small crater under the bullet-hole decal. The shot
@@ -6851,32 +6868,11 @@
   }
   CBZ.cityCarSurfaceGrip = surfaceGripMul;
 
-  // ---- LOCALIZED (per-corner) CRASH DAMAGE -----------------------------------
-  // crashdeform.js owns the VISUAL per-corner crater state (front/rear/sideL/
-  // sideR) but keeps it in a private LRU registry with no public getter — we
-  // can't reach into it without editing a file outside this task's scope. Every
-  // call site that feeds crashdeform.js (cityCarImpact) already computes the
-  // SAME impact-direction split crumpleCar uses below, so we mirror it into a
-  // small persistent accumulator on the car itself (car._cornerDmg), driven by
-  // the identical front/rear/side math at the identical call sites. This stays
-  // in lock-step with the visual craters (same inputs, same frame) without
-  // touching crashdeform.js. Values are 0..1ish and only grow (a corner that's
-  // been hit stays weaker — matches the permanent crumple read).
-  function addCornerDamage(car, sev, impact) {
-    if (!sev || sev <= 0) return;
-    const cd = car._cornerDmg || (car._cornerDmg = { front: 0, rear: 0, sideL: 0, sideR: 0 });
-    if (!impact) { cd.front = Math.min(1, cd.front + sev * 0.5); cd.rear = Math.min(1, cd.rear + sev * 0.5); return; }
-    const fx = Math.sin(car.heading || 0), fz = Math.cos(car.heading || 0);
-    const sx = Math.cos(car.heading || 0), sz = -Math.sin(car.heading || 0);
-    const f = impact.x * fx + impact.z * fz, s = impact.x * sx + impact.z * sz;
-    if (Math.abs(f) >= Math.abs(s)) {
-      if (f > 0) cd.front = Math.min(1, cd.front + sev); else cd.rear = Math.min(1, cd.rear + sev);
-    } else if (s >= 0) cd.sideR = Math.min(1, cd.sideR + sev); else cd.sideL = Math.min(1, cd.sideL + sev);
-  }
-  // PUBLIC: read a car's corner-damage record (or a pristine one if undamaged).
-  CBZ.cityCarCornerDamage = function (car) {
-    return (car && car._cornerDmg) || { front: 0, rear: 0, sideL: 0, sideR: 0 };
-  };
+  // WHAT IS WRONG WITH IT, FOR WHOEVER DRIVES IT: crashphys.js's one table, read
+  // from the motor, the parts a crash broke and the tyres that are flat
+  function hurtOf(car, out) { return CP.drive(car.engineHp == null ? 100 : car.engineHp, car._parts || null, car._flats | 0, out); }
+  CBZ.carDrive = function (car, out) { return hurtOf(car, out || {}); };                   // { power, top, gripF, gripR, brake, pull, drag, lock, shake }
+  CBZ.carBroken = function (car) { return CP.partsOf(car); };                              // the parts themselves (the chop shop, the police report)
 
   function carDynamics(car) {
     const bk = bodyKind(car);
@@ -6943,39 +6939,8 @@
       else if (bk === "semi") { roll = 1.5; drift = 1.25; }
       else if (bk === "truck") { roll = 1.35; drift = 1.15; }
     }
-    // DAMAGE degrades it: a smoking/burning car is gutless and squirrelly
+    // (what damage does to it is not here: hurtOf, applied to the finished chassis)
     const d = carDmg(car);
-    accel *= 1 - d * 0.55; top *= 1 - d * 0.42; grip *= 1 - d * 0.5; turn *= 1 - d * 0.28;
-    // BLOWN TIRES (car._flats bitmask): a flat FRONT cuts grip + steering and
-    // (in the drive loop) drags the nose toward the dead side; a flat REAR cuts
-    // grip + top speed. All four = riding on rims — barely a car anymore.
-    const f = car._flats | 0;
-    let flatPull = 0;
-    if (f) {
-      const fc = (f & 1 ? 1 : 0) + (f & 2 ? 1 : 0), rc = (f & 4 ? 1 : 0) + (f & 8 ? 1 : 0);
-      grip *= 1 - fc * 0.18 - rc * 0.14;
-      turn *= 1 - fc * 0.2;
-      top *= 1 - fc * 0.05 - rc * 0.14;
-      accel *= 1 - (fc + rc) * 0.07;
-      if (fc + rc === 4) { top *= 0.45; grip *= 0.65; }
-      // front flats steer the car: pull toward the flat side (left = +heading)
-      flatPull = (f & 1 ? 0.14 : 0) - (f & 2 ? 0.14 : 0);
-    }
-    // LOCALIZED (per-corner) CRASH DAMAGE folded into the grip computation: a
-    // car hit hard on one corner handles worse FROM that corner specifically,
-    // not just a flat global cut. Front/rear damage eats overall grip+turn
-    // (a crumpled axle can't transmit cornering force cleanly); a side hit
-    // (sideL/sideR) biases the car toward its undamaged side, same as a blown
-    // front tire's flatPull. cd mirrors crashdeform.js's per-corner craters —
-    // see addCornerDamage above, fed by the identical impact-direction math at
-    // every crumpleCar() call site.
-    const cd = car._cornerDmg;
-    let cornerGripMul = 1, cornerPull = 0;
-    if (cd) {
-      cornerGripMul = Math.max(0.45, 1 - Math.max(cd.front, cd.rear) * 0.32 - Math.max(cd.sideL, cd.sideR) * 0.16);
-      grip *= cornerGripMul; turn *= 1 - Math.max(cd.front, cd.rear) * 0.18;
-      cornerPull = (cd.sideR - cd.sideL) * 0.16;     // a dead side drags the nose toward the healthy one
-    }
     // SURFACE: asphalt is the baseline; dirt/sand/snow/wet tarmac loosen the
     // tires' hold on the road. Sampled here (once per carDynamics call, i.e.
     // once a frame for the driven car) so callers don't each re-derive it.
@@ -6991,7 +6956,7 @@
       accel *= 1 + car._draft * 0.18;
       drag *= 1 - car._draft * 0.35;      // it is a DRAG reduction; say so
     }
-    return { accel, top, turn, grip, brake, dmg: d, roll, drift, wheelbase, steerLock, drag, rolling, flatPull, cornerGripMul, cornerPull, surfMul: surf.mul, surfKind: surf.kind };
+    return { accel, top, turn, grip, brake, dmg: d, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind };
   }
   function vehicleDims(car) {
     return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
@@ -7608,6 +7573,7 @@
      absent this is the live keyboard exactly as before.) */
   const NO_KEYS = Object.freeze(Object.create(null));
   // the chassis step's input record, reused every frame (no per-frame alloc)
+  const _hurt = {};
   const _dynIn = { throttle: 0, brake: 0, handbrake: false, steer: 0, air: false, flatPull: 0 };
   // ---- CHASE-CAMERA YAW (the driving camera's heading is steered from here)
   const CAM_YAW_RATE = 3.2;        // 1/s: the boom swings behind the car in ~0.3 s — lags a turn-in, then catches up
@@ -7726,6 +7692,8 @@
     const S = car._dyn || (car._dyn = CD.newState());
     const DP = car._dynP = CD.params(D, (car._playerCarFeel && car._playerCarFeel.class) || bodyKind(car), car._dynP);
     if (car._perfGearTorque) DP.torque = car._perfGearTorque;   // modshop Stage N reshapes the band
+    const Hu = hurtOf(car, _hurt);                              // the car as it stands: crashphys.js drive
+    DP.engine *= Hu.power; DP.fBias *= Hu.gripF; DP.rBias *= Hu.gripR; DP.brake *= Hu.brake;
     const h0 = car.heading || 0, sh0 = Math.sin(h0), ch0 = Math.cos(h0);
     S.heading = h0;
     S.vx = car.v || 0;
@@ -7738,21 +7706,15 @@
     const nowMs = performance.now();
     if (car._dynLast == null || nowMs - car._dynLast > 300) { S.vy = 0; S.r = 0; S.shiftT = 0; }
     car._dynLast = nowMs;
-    // damage pulls were heading nudges (rad/s at speed); on a real chassis they
-    // are a bent-toe STEERING bias, which the tyres then turn into a pull.
+    // a bent wheel comes round once a turn: the wheel trembles in your hands with it
     const spd0 = Math.hypot(S.vx, S.vy);
-    let pullRate = 0;
-    if (D.dmg > 0.45) {
-      if (car._pull == null) car._pull = (car._cside || 1) * 0.24;
-      pullRate += car._pull * (D.dmg - 0.45);
-    }
-    pullRate += (D.flatPull || 0) + (D.cornerPull || 0);
+    if (Hu.shake) { car._bentT = (car._bentT || 0) + S.vx * dt / 0.33; if (car._susp) car._susp.rv += Math.sin(car._bentT) * Hu.shake * Math.min(1, spd0 / 12) * 3.5 * dt; }
     _dynIn.throttle = throttle > 0 ? throttle : 0;
     _dynIn.brake = throttle < 0 ? -throttle : 0;
     _dynIn.handbrake = handbrake;
     _dynIn.steer = steer;
     _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05);
-    _dynIn.flatPull = pullRate ? pullRate * DP.L / Math.max(8, spd0) : 0;
+    _dynIn.flatPull = Hu.pull + (Hu.shake ? Math.sin(car._bentT) * Hu.shake * 0.006 : 0);
     /* THE HILL PULLS. Gravity along the slope the wheels are on (terrainSeat's
        gradient, last frame's): climbing costs the engine g*sin(theta), so a
        saloon labours up the volcano and stalls where its torque runs out;
@@ -7779,6 +7741,9 @@
     if (Cr && Cr.aids > 0) Cr.aids -= dt;
     if (Cr && (Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5) || CP.digs(S.vy, D.surfKind))) thrown(car, Cr, S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
     else CD.step(S, _dynIn, DP, dt);
+    // what rubs, rubs: a tyre in its arch, a bare hub, a bumper on the road
+    if (Hu.drag && !_dynIn.air) { const f = Hu.drag * dt; S.vx -= Math.abs(S.vx) < f ? S.vx : Math.sign(S.vx) * f; if (spd0 > 3 && (car._parts && (car._parts.gone || car._parts.bump.front === 1 || car._parts.bump.rear === 1))) car._scrapeAmt = Math.max(car._scrapeAmt || 0, Math.min(0.6, 0.2 + spd0 * 0.015)); }
+    if (Hu.power <= 0 && !car._deadNoted) { car._deadNoted = true; if (CBZ.carAudio) CBZ.carAudio.stop(); CBZ.city && CBZ.city.note && CBZ.city.note("The engine is dead.", 1.8); }
     if (Cr && Cr.on && Cr.T <= 0 && Math.abs(S.vy) < 1.4 && Math.abs(S.r) < 0.8) Cr.on = false;
     car.heading = S.heading;
     car.v = S.vx;
@@ -7830,7 +7795,7 @@
     //      upshift) and the tyres' squeal, which starts before the slide. ----
     car._gear = S.gear;
     car._rev = S.rpm;                 // the cabin tach reads the same rev the engine voice gets
-    if (CBZ.carAudio) {
+    if (CBZ.carAudio && Hu.power > 0) {
       CBZ.carAudio.update(0.06 + S.rpm * 0.9, S.throttleOut, Math.max(S.squeal, car._scrapeAmt || 0), engineFlavor(car), S.shifted);   // a wall grind screams too
     }
     // ---- THE BODY ON ITS SPRINGS: pitch / roll / heave from the specific
@@ -7840,7 +7805,7 @@
     CD.suspStep(sp, _dynIn.air ? 0 : S.ax, _dynIn.air ? 0 : S.ay, DP, dt);
     // the GROUP only carries what moves the wheels too: the sag of a blown tyre
     let pitchT2 = 0, rollTarget = 0;
-    if (car._flats) {
+    if (car._flats || car._parts) {
       const FL = flatLean(car);
       if (FL) { pitchT2 += FL.pitch; rollTarget += FL.roll; }
       // [C] style-cycler swapped the visual under us — re-deflate the new wheels
@@ -8099,7 +8064,6 @@
        daze                    s its driver sits there after it has stopped
        a p y                   how far over it has rolled, how fast, its lift
        aids                    s your stability control stays out of it */
-  const CP = CBZ.crashPhys;
   function crashOf(car) {
     return car._crash || (car._crash = { front: 0, rear: 0, left: 0, right: 0, post: null, postF: "front", postD: 0,
       T: 0, dvx: 0, dvz: 0, dw: 0, on: false, daze: 0, a: 0, p: 0, y: 0, aids: 0, t: 0 });
@@ -8176,6 +8140,8 @@
   const kindFace = (f) => (f === "left" || f === "right" ? "side" : f);
   function nearCam2(x, z, r) { const c = CBZ.camera.position; return (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r; }
 
+  const _spec = { W: 1.9, L: 4.6, wb: 2.8, t: 1.6, rear: false, doors: null }, _hurtB = {};
+  const rearEngine = (car) => !!(CBZ.engineBay && CBZ.engineBay.isRear(CBZ.engineBay.kindOf(car)));
   /* ONE CAR TAKES ITS SHARE: folded metal, the motor, the roll, the people,
      and whether its driver still has it. (nx,nz) points out of this car toward
      what it met at (px,pz); y the height of the blow; b the crash. */
@@ -8183,17 +8149,25 @@
     const C = crashOf(car), d = vehicleDims(car), W = kindFace(face) === "side" ? d.length || 4.6 : d.width || 1.9;
     C[face] += b.depth * Math.min(1, b.w / W);
     if (b.col && b.w < 0.75 && b.depth > 0.12 && kindFace(face) !== "side") { C.post = b.col; C.postF = face; C.postD = Math.max(b.depth, C.post === b.col ? C.postD + b.depth : 0); }
-    const sev = 2 * b.ebs;
+    const sev = 2 * b.ebs; let fold = null;
+    if (b.depth > 0.015) {
+      const s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), rx = px - car.pos.x, rz = pz - car.pos.z, D = CBZ.carDoors ? CBZ.carDoors(car) : null;
+      fold = CP.foldOf(face, rx * c - rz * s, rx * s + rz * c, -(nx * c - nz * s), -(nx * s + nz * c), b.depth, b.w, d.width || 1.9, d.length || 4.6);
+      _spec.W = d.width || 1.9; _spec.L = d.length || 4.6; _spec.wb = d.wheelbase || _spec.L * 0.6; _spec.t = _spec.W * 0.84; _spec.rear = rearEngine(car); _spec.doors = D;
+      CP.partsOf(car).flats = car._flats | 0;
+      CP.breakParts(car._parts, fold, _spec, b.ebs, function (k, i) { if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
+      C.jam = CP.drive(100, car._parts, 0, _hurtB).lock | car._parts.gone;
+    }
     if (b.ebs > 1.2) {
       crumpleCar(car, Math.min(0.9, (b.ebs - 1) * 0.028), { x: nx, z: nz });
       if (CBZ.cityCarImpact) {
-        const o = { depth: b.depth, width: b.w, face: face, vel: b.rel };
+        const o = { depth: b.depth, fold: fold, vel: b.rel };
         const at = { x: px, y: (car.group ? car.group.position.y : 0) + (car.dims && car.dims.height || d.height || 1.5) * 0.4, z: pz }, into = { x: -nx, y: 0, z: -nz }, e = Math.max(b.ebs, Math.min(6, b.slip * 0.3));
         if (b.second && CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) CBZ.impact.later(function () { if (!car.dead && car.group && car.group.parent) { try { CBZ.cityCarImpact(car, at, into, e, o); } catch (err) {} } }, "car.deform");
         else CBZ.cityCarImpact(car, at, into, e, o);
       }
-      const rearEngine = !!(CBZ.engineBay && CBZ.engineBay.isRear && CBZ.engineBay.isRear(CBZ.engineBay.kindOf(car)));
-      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine ? "rear" : "front")), false);
+      if (car._flats) applyFlatVisual(car);
+      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")), false);
     }
     // the blow lands above or below its middle: it rocks on its springs, or goes over
     const P = rollOf(car), s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0);
@@ -8320,6 +8294,8 @@
     car._scrapeT = (car._scrapeT || 0) - dt;
     if (car._scrapeT > 0 || !(car.player || nearCam2(hit.px, hit.pz, 60))) return;
     car._scrapeT = 0.09;
+    const f = faceAt(car, -hit.nx, -hit.nz), bit = f === "left" ? 1 : f === "right" ? 2 : 0;
+    if (bit && !(CP.partsOf(car).mirrors & bit)) { car._parts.mirrors |= bit; if (CBZ.carDents) CBZ.carDents.show(car); }   // the first thing a flank gives up
     crashBurst(hit.px, hit.pz, along * 0.35, false, false, { x: hit.nx, z: hit.nz });
     if (car.player && CBZ.shake) CBZ.shake(0.06);
   }
@@ -8361,7 +8337,9 @@
       else if (q) {
         const k = (q === 1 ? -1 : 1) * (d.width || 1.9) / 2, up = new THREE.Vector3(k, (d.height || 1.5) * 0.45, 0), into = new THREE.Vector3(-Math.sign(k), 0, 0);
         if (car.group) { car.group.updateMatrixWorld(true); up.applyMatrix4(car.group.matrixWorld); into.transformDirection(car.group.matrixWorld); }
-        CBZ.cityCarImpact(car, up, into, 6, { depth: Math.min(0.14, v * 0.03), width: (d.length || 4.6) * 0.7, face: k > 0 ? "left" : "right", vel: { x: 0, z: 0 } });
+        const dep = Math.min(0.14, v * 0.03), W = d.width || 1.9, L = d.length || 4.6, face = k > 0 ? "left" : "right";
+        const P = CP.partsOf(car); P.mirrors |= k > 0 ? 1 : 2;                                 // it lands on it
+        CBZ.cityCarImpact(car, up, into, 6, { depth: dep, fold: CP.foldOf(face, k, 0, -Math.sign(k), 0, dep, L * 0.7, W, L), vel: { x: 0, z: 0 } });
       }
     }
     if (!nearCam2(car.pos.x, car.pos.z, 90)) return;
@@ -8417,12 +8395,16 @@
   // it has stopped and the driver has his wits back: drive on, or get out
   function settle(c, C) {
     if (c._husk) return;
-    const done = CP.lying(C.a) !== 0 || (c.engineHp != null && c.engineHp <= 8) || C.front > 0.8;
+    const Hu = hurtOf(c, _hurtB), P = c._parts, lost = P ? P.gone : 0;
+    // (a front wheel gone, two rears gone, a motor with nothing left: he is not driving that anywhere)
+    const done = CP.lying(C.a) !== 0 || Hu.power < 0.2 || (lost & 3) || lost === 12 || Hu.drag > 3.2 || C.front > 0.8;
     if (done && !c.abandoned && c.ai) {
       if (c.npcDriver && !c.npcDriver.dead) ejectNpcDriver(c);
       c.abandoned = true; c.npcWanted = 0; c.stolen = false; c.roadRageTarget = null; c.roadRageT = 0; c._routeDrive = null; c._rrDrive = null;
     }
     if (c.abandoned) { c.ai = false; return; }
+    // the rest limp: as fast as the motor, the tyres and what is dragging let them
+    if (c.ai) { if (c._v0 == null) c._v0 = c.baseV || 9; const k = Hu.top * Math.min(Hu.gripF, Hu.gripR) / (1 + Hu.drag * 0.5); if (k < 0.97) { c.baseV = Math.max(1.6, Math.min(c.baseV || 9, c._v0 * k)); c.reckless = false; } }
     const r = c.road; if (!c.ai || !r || c._routeDrive || c.npcDriver && c.roadRageTarget) return;
     // facing the other way: he goes the way he faces, and steers back into the lane as he rolls
     const lane = () => (r.vertical ? (c.dirSign > 0 ? 0 : Math.PI) : c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -8445,9 +8427,11 @@
   // PUBLIC: straight again, every way a crash bent it (a shop, a sale, a pooled car handed out new)
   CBZ.cityCarUncrumple = function (car) {
     if (!car) return;
-    car.crumple = 0; car._cornerDmg = null; car._pull = null; car._crash = null; car.wreckT = 0; car.spin = 0;
+    car.crumple = 0; car._crash = null; car.wreckT = 0; car.spin = 0; car._deadNoted = false;
+    if (car._v0 != null) { car.baseV = car._v0; car._v0 = null; }
     if (car.group) car.group.scale.set(1, 1, 1);
     if (CBZ.cityCarImpactReset) CBZ.cityCarImpactReset(car);
+    car._parts = null; inflate(car);
     car._parkX = null;
   };
   function collisionSupport(car, nx, nz) {

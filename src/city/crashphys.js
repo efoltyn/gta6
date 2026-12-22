@@ -242,7 +242,112 @@
   // 0 on its wheels, 1 on its right side, 2 on its roof, 3 on its left
   const lying = (a) => ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4;
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, rolling, lying };
+  /* ---- 6. WHAT BREAKS ------------------------------------------------------
+     A fold: how the metal goes in when a car is hit. { p: {x,z} where, n: {x,z}
+     into the car, half: half the width of what it met, depth, reach: how far
+     back it is felt, side }, all in the car's own frame (+x its left, +z its
+     nose). crashdeform.js bends every panel by it and this breaks every part by
+     it, so a lamp is dark where the metal is folded. */
+  function foldOf(face, x, z, nx, nz, depth, width, W, L) {
+    const side = face === "left" || face === "right";
+    return { p: { x: x, y: 0, z: z }, n: { x: nx, y: 0, z: nz }, half: Math.max(0.08, (width || 1) / 2), depth: depth, side: side,
+      reach: Math.max(depth * 1.32, side ? W * 0.46 : L * (face === "rear" ? 0.25 : 0.31)) };
+  }
+  // how far a thing at (x,z) is pushed in
+  function intrusion(h, x, z) {
+    const dx = x - h.p.x, dz = z - h.p.z, a = Math.max(0, dx * h.n.x + dz * h.n.z); if (a >= h.reach) return 0;
+    const b = Math.abs(dx * h.n.z - dz * h.n.x) - h.half, fall = 0.30 + h.depth * 0.55; if (b >= fall) return 0;
+    const w = b <= 0 ? 1 : 1 - b / fall;
+    return h.depth * (1 - a / h.reach) * w * w * (3 - 2 * w);
+  }
+  /* The parts of a car, whole. Wheels and lamps go front left, front right, rear
+     left, rear right (bits 1 2 4 8, like car._flats).
+       lamps mirrors  bits, broken        gone    bits, a wheel that is not there
+       toe cam        rad, a bent wheel   rub     0..1, a wheel jammed in its arch
+       doors          { id: 1 jammed, 2 hanging, 3 off }
+       bump           front/rear: 0 on, 1 one end down, 2 off; bumpX which end
+       cool fuel oil  0..1, how badly that holds what is in it */
+  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, flats: 0 }; }
+  const partsOf = (car) => car._parts || (car._parts = newParts());
+  /* c: { W, L, wb, t, rear (its engine is behind the seats), doors: [{ id, side,
+     z0, z1 }] }. Marks P; says what broke this time in `say` (kind, which). */
+  function breakParts(P, h, c, ebs, say) {
+    const f = !h.side && h.n.z < 0, r = !h.side && h.n.z > 0;
+    for (let i = 0; i < 4; i++) {
+      const s = i & 1 ? -1 : 1, e = i & 2 ? -1 : 1, bit = 1 << i;
+      if (!(P.lamps & bit) && intrusion(h, s * c.W * 0.37, e * (c.L / 2 - 0.12)) > 0.07) { P.lamps |= bit; say("lamp", i); }
+      if (P.gone & bit) continue;
+      const D = intrusion(h, s * c.t / 2, e * c.wb / 2); if (D < 0.09) continue;
+      P.toe[i] = clamp(P.toe[i] + s * e * Math.min(0.2, (D - 0.05) * 0.8), -0.32, 0.32);
+      P.cam[i] = Math.min(0.6, P.cam[i] + D * 1.1);
+      if (D > 0.17 && !(P.flats & bit)) { P.flats |= bit; say("flat", i); }
+      P.rub[i] = clamp(P.rub[i] + (D - 0.19) * 3.5, 0, 1);
+      // a strut takes a shove along the car; hit square on the rim it does not
+      const square = h.side ? D > 0.2 && ebs > 9 : Math.abs(h.p.x) > c.W * 0.2 && h.half < c.W * 0.36 && D > 0.27 && ebs > 10;
+      if (D > 0.40 || square) { P.gone |= bit; P.rub[i] = 0; say("wheel", i); }
+      else if (P.cam[i] > 0.12) say("bent", i);
+    }
+    if (h.side) {
+      const s = h.p.x > 0 ? 1 : -1, bit = s > 0 ? 1 : 2;
+      if (!(P.mirrors & bit) && intrusion(h, s * c.W / 2, c.L * 0.14) > 0.04) { P.mirrors |= bit; say("mirror", s > 0 ? 0 : 1); }
+      for (const d of c.doors || []) {
+        if (d.side !== s) continue;
+        const D = intrusion(h, s * c.W / 2, (d.z0 + d.z1) / 2), st = D > 0.52 ? 3 : D > 0.24 ? 2 : D > 0.09 ? 1 : 0;
+        if (st > (P.doors[d.id] || 0)) { P.doors[d.id] = st; say("door", d.id); }
+      }
+    } else {
+      const end = f ? "front" : "rear", st = h.depth > 0.33 ? 2 : h.depth > 0.10 ? 1 : 0;
+      if (st > P.bump[end]) { P.bump[end] = st; P.bumpX[end] = h.p.x >= 0 ? 1 : -1; say("bumper", end); }
+    }
+    // what it holds: water in the nose, fuel at the other end from the motor, oil under it
+    const front = f || h.side ? 1 : 0, leak = function (k, x, z, from, gain) { const D = intrusion(h, x, z); if (D > from) { const v = Math.min(1, (D - from) * gain); if (v > P[k]) { if (!P[k]) say(k, 0); P[k] = v; } } };
+    if (front) leak("cool", 0, c.L / 2 - 0.32, 0.12, 3);
+    leak("fuel", h.side ? (h.p.x > 0 ? 0.35 : -0.35) * c.W : 0, c.rear ? c.L / 2 - 0.55 : -c.L / 2 + 0.55, h.side ? 0.16 : 0.2, 3.5);
+    leak("oil", 0, c.rear ? -c.L / 2 + 0.9 : c.L / 2 - 0.9, 0.20, 3);
+    return P;
+  }
+
+  /* ---- 7. WHAT EACH DAMAGE DOES TO DRIVING -----------------------------------
+     THE ONE TABLE. vehicles.js hands it to the chassis (city/cardyn.js) for the
+     car you drive and to the traffic for theirs. Nothing else decides this.
+       power  share of the motor's pull. Full to 60; from there it misfires and
+              overheats, at 15 it gives two fifths, at nothing nothing.
+       top    share of the top speed (power against the wind: a cube root)
+       grip   front, rear: share of each axle's tyres
+       brake  share of the brakes
+       pull   rad the wheel is held over to go straight, + to its left
+       drag   m/s^2 of rubbing, whatever it does
+       lock   bits: wheels that do not turn at all
+       shake  0..1, a bent wheel going round                                   */
+  const PER = {
+    flat: { grip: 0.30, brake: 0.10, drag: 0.35, pull: 0.012 },
+    gone: { grip: 0.55, brake: 0.25, drag: 1.7, pull: 0.05 },
+    rub:  { drag: 1.6, pull: 0.02 },
+    bent: { grip: 0.35, pull: 0.05 },                                                     // per rad of toe or camber
+    bumper: { drag: 0.35 },
+  };
+  function power(hp) { return hp >= 60 ? 1 : hp <= 0 ? 0 : hp >= 15 ? 0.4 + 0.6 * (hp - 15) / 45 : 0.4 * hp / 15; }
+  function drive(hp, P, flats, out) {
+    out = out || {};
+    out.power = power(hp == null ? 100 : hp); out.gripF = out.gripR = out.brake = 1; out.pull = out.drag = out.shake = 0; out.lock = 0;
+    const g = [1, 1];
+    for (let i = 0; i < 4; i++) {
+      const bit = 1 << i, s = i & 1 ? -1 : 1, front = i < 2 ? 1 : 0.35, k = i >> 1;
+      if (P && P.gone & bit) { g[k] -= PER.gone.grip / 2; out.brake -= PER.gone.brake; out.drag += PER.gone.drag; out.pull += s * front * PER.gone.pull; continue; }
+      if (flats & bit) { g[k] -= PER.flat.grip / 2; out.brake -= PER.flat.brake; out.drag += PER.flat.drag; out.pull += s * front * PER.flat.pull; }
+      if (!P) continue;
+      const bend = Math.abs(P.toe[i]) + P.cam[i] * 0.4;
+      if (bend) { g[k] -= Math.min(0.3, bend * PER.bent.grip); out.pull += (P.toe[i] * front) * PER.bent.pull; out.shake = Math.max(out.shake, Math.min(1, P.cam[i] * 2)); }
+      if (P.rub[i]) { out.drag += P.rub[i] * PER.rub.drag; out.pull += s * front * P.rub[i] * PER.rub.pull; if (P.rub[i] >= 0.95) out.lock |= bit; }
+    }
+    if (P) for (const e in P.bump) if (P.bump[e] === 1) out.drag += PER.bumper.drag;
+    out.gripF = Math.max(0.25, g[0]); out.gripR = Math.max(0.25, g[1]); out.brake = Math.max(0.2, out.brake);
+    out.top = Math.cbrt(out.power) * (flats === 15 ? 0.5 : flats ? 0.8 : 1);
+    return out;
+  }
+  const lampsLeft = (P) => (P ? 2 - (P.lamps & 1) - (P.lamps >> 1 & 1) : 2);
+
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

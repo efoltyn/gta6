@@ -142,4 +142,47 @@ head("At the wheel");
   ok("standing at a light and hit in the side, you are pushed sideways", !err && side > 4 && c.pos.x > 1.5, err || f(side) + " m/s, " + f(c.pos.x, 1) + " m"); 
   const yours = c._crash ? c._crash.on : null; ok("and it is yours again when the tyres bite", yours === false, String(yours)); out(); clear();
 }
+head("What breaks where it is hit");
+{
+  const parts = (c) => c._parts || { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], doors: {}, bump: {}, cool: 0, fuel: 0 }, drive = (c) => (CBZ.carDrive ? CBZ.carDrive(c) : { power: -1, pull: 0, gripF: 1 });
+  const hit = (v, box, name = "Bison Vista") => { const c = put(name, 0, 0), L = c.dims.length / 2; cols = [box(L)]; go(c, 0, v); run(1); cols = []; return c; };
+  CBZ.nightAmount = 1; const lampTick = () => { try { W.update(37.7, dt); } catch (e) { ok("carlamps runs here", false, String(e).slice(0, 120)); } };
+  // the left third of the nose (its left is +x)
+  let c = hit(11, (L) => ({ minX: 0.35, maxX: 9, minZ: L + 0.3, maxZ: L + 3 })); c._propParked = false; c.ai = true; c.abandoned = false; lampTick();
+  ok("hit on the left of the nose: that lamp is out, the other burns", parts(c).lamps === 1 && c._lampsOn === true && c._lampSide === -1, "broken " + parts(c).lamps + ", side " + c._lampSide);
+  ok("and its left front wheel is bent, not the right one", parts(c).cam[0] > 0.05 && parts(c).cam[1] === 0, parts(c).cam.map((x) => f(x)).join(" "));
+  ok("so it pulls to the left", drive(c).pull > 0.002, f(drive(c).pull, 4) + " rad"); clear();
+  c = hit(11, (L) => ({ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 3 })); c._propParked = false; c.ai = true; lampTick();
+  ok("square on: both out, and the road ahead is dark", (parts(c).lamps & 3) === 3 && c._lampsOn === false, "broken " + parts(c).lamps + ", lit " + c._lampsOn);
+  ok("the radiator with them", parts(c).cool > 0, f(parts(c).cool));
+  // put right again
+  const fresh = W.make(W.models.find((m) => m.name === "Bison Vista"), 40, 0), shape = (q) => { let n = 0, sum = 0; const M = new THREE.Matrix4(), v = new THREE.Vector3(); q.group.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(q.group.matrixWorld).invert(); q.group.traverse((o) => { if (!o.geometry || !o.visible || !o.geometry.attributes.position) return; M.multiplyMatrices(inv, o.matrixWorld); const P = o.geometry.attributes.position; n += P.count; for (let i = 0; i < P.count; i += 7) { v.fromBufferAttribute(P, i).applyMatrix4(M); sum += v.z * 1.7 + v.x * 0.3 + v.y; } }); return [n, sum]; };
+  if (CBZ.cityCarUncrumple) CBZ.cityCarUncrumple(c); c.group.rotation.set(0, 0, 0); const A1 = shape(c), A2 = shape(fresh);
+  ok("a shop puts it right: every panel, lamp and wheel as new", A1[0] === A2[0] && Math.abs(A1[1] - A2[1]) < A2[1] * 0.002 && !c._parts, A1[0] + " corners against " + A2[0] + ", " + f(A1[1] - A2[1]) + " m apart in all (its springs)"); W.scrap(fresh); clear();
+  // the side
+  c = put("Bison Vista", 0, 0); const r = put("Bison Rampart", 5.6, -0.1, -Math.PI / 2); go(r, -17, 0); run(2);
+  const D = parts(c).doors, left = Object.keys(D).filter((k) => /L$/.test(k) && D[k] >= 2), right = Object.keys(D).filter((k) => /R$/.test(k)), glass = CBZ.carGlass.paneList(c) || {};
+  ok("struck in the left side: its left doors hang, its right ones are untouched", left.length > 0 && right.length === 0, JSON.stringify(D));
+  ok("the windows of that side are gone, the far ones whole", glass.door_FL && glass.door_FL.broken && glass.door_FR && !glass.door_FR.broken, Object.keys(glass).filter((k) => glass[k].broken).join(" "));
+  ok("so is the mirror", parts(c).mirrors === 1, String(parts(c).mirrors));
+  ok("the hanging door is open", CBZ.carDoorOpenT(c, "FL") > 0.02, f(CBZ.carDoorOpenT(c, "FL") || 0)); clear();
+  // a corner on a pole, hard
+  c = hit(17, (L) => ({ minX: 0.55, maxX: 0.85, minZ: L + 0.3, maxZ: L + 0.6 }));
+  ok("the front corner on a pole at 38 mph takes the wheel off", parts(c).gone === 1, "gone " + parts(c).gone + ", cam " + f(parts(c).cam[0])); clear();
+  // tail
+  c = put("Bison Vista", 0, 0); const q = put("Bison Rampart", 0, -5.7); go(q, 0, 21); run(1);
+  ok("rammed from behind at 47 mph: the tank leaks, the lamps in the nose still burn", parts(c).fuel > 0 && !(parts(c).lamps & 3) && (parts(c).lamps & 12) === 12, "fuel " + f(parts(c).fuel) + ", lamps " + parts(c).lamps); clear();
+  // a round
+  c = put("Bison Vista", 0, 0); c.ai = true; c._propParked = false; CBZ.cityDamageCar(c, 4, { point: { x: c.dims.width * 0.37, y: 0.66, z: c.dims.length / 2 - 0.05 }, normal: { x: 0, y: 0, z: 1 }, cal: 1 }); lampTick();
+  ok("a round through a headlamp puts that one out", parts(c).lamps === 1 && c._lampSide === -1, "broken " + parts(c).lamps); clear(); CBZ.nightAmount = 0;
+}
+
+head("How it drives then");
+{
+  const P = CBZ.player; const go4 = (set, t = 4, v = 14) => { const c = put("Bison Vista", 0, 0); c._propParked = false; c.player = true; P.driving = true; P._vehicle = c; P.pos = new THREE.Vector3(); c.v = v; c.vz = v; c.vx = 0; CBZ.keys = { w: true }; set(c); run(t); const o = { x: c.pos.x, v: c.v }; P.driving = false; P._vehicle = null; c.player = false; CBZ.keys = {}; clear(); return o; };
+  const whole = go4(() => {}), half = go4((c) => { c.engineHp = 30; }), dead = go4((c) => { c.engineHp = 0; }), bent = go4((c) => { if (!CBZ.crashPhys) return; const p = CBZ.crashPhys.partsOf(c); p.cam[0] = 0.35; p.toe[0] = 0.2; });
+  ok("whole, it runs straight", Math.abs(whole.x) < 0.3, f(whole.x) + " m in 4 s"); ok("a bent left front wheel takes it left", bent.x > 1.5, f(bent.x, 1) + " m");
+  ok("a motor at 30 pulls worse", half.v < whole.v - 2, f(half.v, 1) + " against " + f(whole.v, 1) + " m/s"); ok("a dead one does not pull at all", dead.v < 14, f(dead.v, 1) + " m/s");
+}
+
 console.log("\n" + (fails ? fails + " of " + n + " FAILED" : "OK " + n + " checks: cars crash like cars")); process.exit(fails ? 1 : 0);

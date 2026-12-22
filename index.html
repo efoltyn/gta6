@@ -1659,7 +1659,7 @@ document.body.appendChild(b);}}catch(e){}})();
      no dynamic lights); pushes the shared lamp emissives up after dark.
      After blobshadows.js (same pool shape) and before vehicles.js: it only
      READS the fleet at order 37.7, after vehicles.js has moved it at 37. -->
-<script src="src/city/carlamps.js?v=dark1222e"></script>
+<script src="src/city/carlamps.js?v=dark1222e+crash1222"></script>
 <!-- everybody else's light: officers' torches, a passer-by's phone, and the one
      real lamp that goes to whichever of them or of the headlights is on you -->
 <script src="src/city/nighttorches.js?v=p1222"></script>
@@ -1694,6 +1694,8 @@ document.body.appendChild(b);}}catch(e){}})();
      Before crashdeform.js, whose crashes open it. -->
 <script src="src/city/enginebay.js?v=engine1222"></script>
 <script src="src/city/crashdeform.js?v=warm1220+mem1220b+mem1220j+front1220+engine1222+crash1222"></script>
+<!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
+<script src="src/city/crashparts.js?v=crash1222"></script>
 <script src="src/city/emergencykit.js?v=r187a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
 <script src="src/city/fuel_hazards.js?v=blasts1214"></script>

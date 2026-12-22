@@ -1,0 +1,251 @@
+/* ============================================================
+   city/crashparts.js — THE PARTS A CRASH BREAKS, AS YOU SEE THEM.
+
+   OWNER: "make car crash and driving physics much realer while making the
+   models realer ... all physical assets logic and see how each of these ideas
+   combines".
+
+   car._parts says what is broken (city/crashphys.js breakParts decides it from
+   where the metal folded; a round into a lamp is written by vehicles.js). This
+   file makes the car look it, and nothing here changes how it drives:
+     lamps    the glass of THAT lamp goes: a dark socket, crumbs on the road.
+              (city/carlamps.js stops throwing its light: the road is dark)
+     mirrors  sheared off with their stalk, lying where it happened
+     bumpers  the car's own bumper cover, cut out of its body: one end down on
+              the road throwing sparks, or off, with the beam behind it bare
+     doors    the car's own door, dented like the car: hanging open and swinging
+              with it, or off its hinges on the road
+     wheels   toed and leaned the way they were pushed, or off and rolling away
+   Every piece is the car's own metal, taken from the per-car copy
+   crashdeform.js keeps; a straightened car gets all of it back (reset).
+
+   crashdeform.js calls it: show after a hit, step near the camera, reset when
+   the car is put right. No work at all for a car that is whole.
+   ============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ, THREE = window.THREE;
+  if (!CBZ || !THREE || !CBZ.carDents) return;
+  const A = CBZ.carDents.api, V3 = THREE.Vector3;
+  const M = new THREE.Matrix4(), _p = new V3(), _q = new THREE.Quaternion(), _s = new V3();
+
+  const st = (e) => e.shown || (e.shown = { lamps: 0, mirrors: 0, gone: 0, bump: { front: 0, rear: 0 }, doors: {}, wheels: [], add: [], whole: [], hang: null, swing: null, spark: 0 });
+  const rootOf = (e) => { const g = e.car.group; return (g.userData && g.userData.carVisual) || g; };
+
+  /* TAKE A PIECE OFF THE CAR. `planes` are functions of a point in the car's own
+     frame, as it was built; every triangle where all of them are positive comes
+     out of its mesh, cut along them. -> [{ mesh, geo, base }], in each mesh's
+     own frame. (Dents are kept: only the asking is done on the undented shape.) */
+  function takeOut(e, planes, which) {
+    const grp = e.car.group, out = []; grp.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(grp.matrixWorld).invert();
+    for (const r of e.meshes) {
+      const mesh = r.mesh, g0 = mesh.geometry; if (r.own || r.off || !g0.attributes.position || (mesh.parent && mesh.parent.userData.carDoor) || (which && !which(mesh))) continue;
+      M.multiplyMatrices(inv, mesh.matrixWorld); const m = M.elements, B = r.base, idx = g0.index ? g0.index.array : null, nT = (idx ? idx.length : g0.attributes.position.count) / 3 | 0;
+      const names = Object.keys(g0.attributes), at = names.map((k) => g0.attributes[k]), W = 6 + at.reduce((n, a) => n + a.itemSize, 0);
+      const F = new Float32Array(3 * planes.length), gone = new Uint8Array(nT), took = [], left = []; let any = 0;
+      const pt = [0, 0, 0];
+      for (let t = 0; t < nT; t++) {
+        let outside = false, cross = false;
+        for (let k = 0; k < 3; k++) {
+          const i = (idx ? idx[t * 3 + k] : t * 3 + k) * 3, x = B[i], y = B[i + 1], z = B[i + 2];
+          pt[0] = m[0] * x + m[4] * y + m[8] * z + m[12]; pt[1] = m[1] * x + m[5] * y + m[9] * z + m[13]; pt[2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+          for (let q = 0; q < planes.length; q++) F[q * 3 + k] = planes[q](pt);
+        }
+        for (let q = 0; q < planes.length && !outside; q++) { const a = F[q * 3], b = F[q * 3 + 1], c = F[q * 3 + 2]; if (a <= 0 && b <= 0 && c <= 0) outside = true; else if (a < 0 || b < 0 || c < 0) cross = true; }
+        if (outside) continue;
+        gone[t] = 1; any++;
+        let poly = [0, 1, 2].map((k) => {
+          const i = idx ? idx[t * 3 + k] : t * 3 + k, v = new Float32Array(W), x = B[i * 3], y = B[i * 3 + 1], z = B[i * 3 + 2]; let o = 6;
+          v[0] = m[0] * x + m[4] * y + m[8] * z + m[12]; v[1] = m[1] * x + m[5] * y + m[9] * z + m[13]; v[2] = m[2] * x + m[6] * y + m[10] * z + m[14]; v[3] = x; v[4] = y; v[5] = z;
+          for (const a of at) for (let n = 0; n < a.itemSize; n++) v[o++] = a.getComponent(i, n);
+          return v;
+        });
+        if (cross) for (const f of planes) { poly = split(poly, f, left); if (!poly) break; }
+        if (poly) took.push(poly);
+      }
+      if (!any || !took.length) continue;
+      if (!r.orig && !st(e).whole.some((q) => q.r === r)) st(e).whole.push({ r: r, geo: g0, base: r.base });      // a body of its own: kept, to put back
+      const keep = build(g0, names, at, r.base, idx, nT, gone, left, W), off = build(g0, names, at, null, null, 0, null, took, W);
+      keep.geo.boundingSphere = g0.boundingSphere; off.geo.computeBoundingSphere();
+      if (r.orig) g0.dispose();
+      mesh.geometry = keep.geo; r.base = keep.base;
+      out.push({ mesh: mesh, geo: off.geo, base: off.base });
+    }
+    return out;
+  }
+  function split(poly, f, rest) {
+    const a = [], b = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length], fp = f(p), fq = f(q);
+      (fp >= 0 ? a : b).push(p);
+      if ((fp >= 0) !== (fq >= 0)) { const o = new Float32Array(p.length), t = fp / (fp - fq); for (let k = 0; k < o.length; k++) o[k] = p[k] + (q[k] - p[k]) * t; a.push(o); b.push(o); }
+    }
+    if (b.length > 2) rest.push(b);
+    return a.length > 2 ? a : null;
+  }
+  // one mesh out of the triangles that stay (keep) and the polygons that were cut
+  function build(g0, names, at, base0, idx, nT, gone, polys) {
+    let n = 0; for (let t = 0; t < nT; t++) if (!gone[t]) n += 3; for (const p of polys) n += (p.length - 2) * 3;
+    const base = new Float32Array(n * 3), D = at.map((a) => new a.array.constructor(n * a.itemSize)); let o = 0;
+    for (let t = 0; t < nT; t++) if (!gone[t]) for (let k = 0; k < 3; k++, o++) {
+      const i = idx ? idx[t * 3 + k] : t * 3 + k;
+      for (let a = 0; a < at.length; a++) { const S = at[a].itemSize, B = at[a].array, d = D[a]; for (let c = 0; c < S; c++) d[o * S + c] = B[i * S + c]; }
+      base[o * 3] = base0[i * 3]; base[o * 3 + 1] = base0[i * 3 + 1]; base[o * 3 + 2] = base0[i * 3 + 2];
+    }
+    const g = new THREE.BufferGeometry(), nA = at.map((a, k) => new THREE.BufferAttribute(D[k], a.itemSize, a.normalized));
+    for (const p of polys) for (let i = 1; i + 1 < p.length; i++) for (const v of [p[0], p[i], p[i + 1]]) {
+      let w = 6; base[o * 3] = v[3]; base[o * 3 + 1] = v[4]; base[o * 3 + 2] = v[5];
+      for (const a of nA) for (let c = 0; c < a.itemSize; c++) a.setComponent(o, c, v[w++]);
+      o++;
+    }
+    names.forEach((k, a) => g.setAttribute(k, nA[a]));
+    return { geo: g, base: base };
+  }
+  // the pieces as one object standing exactly where they were, its middle at (x,y,z) of the car
+  function pieces(e, parts, x, y, z, name) {
+    const g = new THREE.Group(), root = rootOf(e); g.name = name; g.userData.engineBay = true; g.position.set(x, y, z); root.add(g);
+    const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert(), back = new THREE.Matrix4().makeTranslation(-x, -y, -z);
+    for (const q of parts) { q.geo.applyMatrix4(M.multiplyMatrices(toRoot, q.mesh.matrixWorld)); q.geo.applyMatrix4(back); const k = new THREE.Mesh(q.geo, q.mesh.material); k.castShadow = false; k.userData.engineBay = true; k.renderOrder = q.mesh.renderOrder; g.add(k); }
+    return g;
+  }
+  // off the car and onto the road (systems/debris.js: a body like any other)
+  function drop(e, obj, kind, up, out, spin) {
+    const c = e.car, h = c.heading || 0; obj.updateWorldMatrix(true, true);
+    if (CBZ.debris && CBZ.debris.adopt) {
+      try {
+        const v = new V3((c.vx || 0) * 0.55 + Math.cos(h) * out, up, (c.vz || 0) * 0.55 - Math.sin(h) * out);
+        CBZ.debris.adopt(obj, { whole: "all", kind: kind, owner: "wreck", velocity: v, angular: spin || new V3((A.rng() - 0.5) * 5, (A.rng() - 0.5) * 4, (A.rng() - 0.5) * 5) });
+      } catch (err) {}
+    }
+    if (obj.parent) obj.parent.remove(obj);
+  }
+  const crumbs = (e, x, y, z) => { if (!CBZ.debris || !CBZ.debris.glassSpray || A.far(e, 60)) return; _p.set(x, y, z).applyMatrix4(e.car.group.matrixWorld); try { CBZ.debris.glassSpray(_p.x, _p.y, _p.z, { style: "tempered", color: 0xe8f4ff, dir: { x: 0, y: 0.6, z: 0 }, power: 0.55, spread: 0.12 }); } catch (err) {} };
+
+  // ---- LAMPS
+  const isTail = (o) => { const m = o._tailMat || o.material; return !!(m && m.emissive && m.emissive.r > 0.6 && m.emissive.g < 0.35 && m.emissive.b < 0.4); };
+  function lamp(e, i, d) {
+    const s = i & 1 ? -1 : 1, z = i & 2 ? -1 : 1, head = z > 0;
+    const got = takeOut(e, [(p) => p[0] * s, (p) => p[2] * z - d.length * 0.2], (o) => (head ? A.isHeadMat(o.material) : isTail(o)));
+    for (const q of got) {
+      const k = new THREE.Mesh(q.geo, A.deadLamp(q.mesh._tailMat || q.mesh.material, head)); k.position.copy(q.mesh.position); k.quaternion.copy(q.mesh.quaternion); k.scale.copy(q.mesh.scale);
+      k.renderOrder = q.mesh.renderOrder; k.userData.brokenLamp = true; q.mesh.parent.add(k); k.updateMatrixWorld(true); st(e).add.push(k);
+      e.meshes.push({ mesh: k, orig: null, bsr: null, base: q.base, extra: true });
+    }
+    if (got.length) crumbs(e, s * d.width * 0.37, d.height * 0.42, z * (d.length / 2 - 0.1));
+  }
+  // ---- MIRRORS: everything that stands out past the doors by the windscreen
+  function mirror(e, i, d) {
+    const s = i ? -1 : 1, z = d.length * 0.12, got = takeOut(e, [(p) => p[0] * s - d.width / 2 - 0.02, (p) => p[1] - d.height * 0.53, (p) => 0.7 - Math.abs(p[2] - z)]);
+    if (got.length) drop(e, pieces(e, got, s * (d.width / 2 + 0.1), d.height * 0.62, z, "mirror"), "metal", 1.2, s * 1.4);
+    if (got.length) crumbs(e, s * (d.width / 2 + 0.1), d.height * 0.6, z);
+  }
+  // ---- BUMPERS
+  let beamMat = null, darkMat = null;
+  function bumper(e, end, d, state) {
+    const S = st(e), root = rootOf(e); if (!(root.userData && root.userData.loftBody) || d.height > 2.3) return;
+    const z = end === "front" ? 1 : -1, y1 = d.height * 0.335, depth = Math.min(0.46, d.length * 0.1), x = e.car._parts.bumpX[end];
+    if (S.bump[end] === 0) {
+      const got = takeOut(e, [(p) => p[2] * z - (d.length / 2 - depth), (p) => y1 - p[1]]); if (!got.length) return;
+      const px = -x * d.width * 0.44, g = pieces(e, got, px, y1 - 0.05, z * (d.length / 2 - depth * 0.6), "bumper_" + end);
+      // the bar it was clipped to, and the dark behind it
+      if (!beamMat) { beamMat = new THREE.MeshStandardMaterial({ color: 0x5d6166, metalness: 0.5, roughness: 0.55 }); darkMat = new THREE.MeshLambertMaterial({ color: 0x15161a }); beamMat._shared = darkMat._shared = true; }
+      // (as straight as the day it was built, then given every hit the car has had: it is bent where the car is)
+      const zz = d.length / 2 - 0.17, bar = (m, w, h, t, y, q) => { const g = new THREE.BoxGeometry(w, h, t, 8, 1, 1).toNonIndexed(), b = new THREE.Mesh(g, m); g.translate(0, y, z * q); b.userData.engineBay = true; root.add(b); b.updateMatrixWorld(true); S.add.push(b); A.adopt(e, b); };
+      bar(beamMat, d.width * 0.80, 0.11, 0.07, y1 - 0.09, zz); bar(darkMat, d.width * 0.84, y1 - 0.2, 0.03, (y1 + 0.2) / 2, zz - 0.09);
+      S.hang = S.hang || {}; S.hang[end] = { g: g, x: x, z: z, px: px, tilt: 0, want: Math.atan2(y1 - 0.12, d.width * 0.88) * 0.62 };
+    }
+    const H = S.hang && S.hang[end];
+    if (H && state >= 2) { drop(e, H.g, "metal", 1.6, x * 0.8); S.hang[end] = null; }
+  }
+  // ---- DOORS
+  function leafOf(root, id) { return CBZ.carDoorGroup ? CBZ.carDoorGroup(root, id) : null; }
+  function door(e, id, state) {
+    const S = st(e), root = rootOf(e);
+    if (state === 1 || !CBZ.carDoorPose || !CBZ.carDoorPose(root, id, 0.2)) return;
+    const sp = (CBZ.carDoors(root) || []).find((q) => q.id === id) || {};
+    S.swing = S.swing || {};
+    if (state === 2) { S.swing[id] = { a: 0.25, v: 1.6, side: sp.side || 1, h: e.car.heading || 0 }; return; }
+    const leaf = leafOf(root, id); delete S.swing[id]; if (!leaf) return;
+    leaf.updateWorldMatrix(true, true);
+    const c = leaf.clone(true); leaf.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.traverse((o) => { o.userData = {}; if (o.geometry) { o.geometry = o.geometry.clone(); o.geometry._shared = false; } });
+    (CBZ.scene || root).add(c); drop(e, c, "metal", 2.2, (sp.side || 1) * 2.4);
+    leaf._off = true; leaf.visible = false; CBZ.carDoorRigSplit && CBZ.carDoorRigSplit(root, true);
+  }
+  // ---- WHEELS: 0 front left (+x +z), 1 front right, 2 rear left, 3 rear right
+  function wheels(root) {
+    let L = root.userData && root.userData.playerWheels; if (!L) { L = []; root.traverse((o) => { if (o.userData && o.userData.playerWheel) L.push(o); }); }
+    return L;
+  }
+  function wheel(e, i, P) {
+    const S = st(e), root = rootOf(e), s = i & 1 ? -1 : 1, z = i & 2 ? -1 : 1;
+    for (const w of wheels(root)) {
+      const so = w.userData._so || { x: 0, z: 0 }; if ((w.position.x - so.x) * s <= 0 || (w.position.z - so.z) * z <= 0) continue;
+      let q = S.wheels.find((k) => k.w === w); if (!q) S.wheels.push(q = { w: w, lean: 0, drop: 0, toe: 0, i: i });
+      const lean = s * Math.min(0.55, P.cam[i]), dr = Math.min(0.09, P.cam[i] * 0.12), toe = P.toe[i];
+      w.rotation.z += lean - q.lean; w.position.y -= dr - q.drop; w.userData.toe = toe; q.lean = lean; q.drop = dr;
+      if (z < 0) { w.rotation.order = "YXZ"; w.rotation.y += toe - q.toe; } q.toe = toe;
+      if (P.gone & 1 << i && !w._off) {
+        w._off = true; w.updateWorldMatrix(true, true);
+        const c = w.clone(true); w.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.traverse((o) => { o.userData = {}; });
+        (CBZ.scene || root).add(c); const v = Math.hypot(e.car.vx || 0, e.car.vz || 0);
+        drop(e, c, "rubber", 1.5 + v * 0.08, s * (1.5 + v * 0.12), new V3(Math.cos(e.car.heading || 0) * v * 2, 0, -Math.sin(e.car.heading || 0) * v * 2)); w.visible = false;
+      }
+    }
+  }
+
+  const X = CBZ.carDents.parts = {
+    // what is broken now and was not when last looked
+    show: function (e) {
+      const P = e.car._parts; if (!P || !e.meshes) return; const S = st(e), d = A.dimsOf(e.car.group);
+      for (let i = 0; i < 4; i++) {
+        if (P.lamps & 1 << i && !(S.lamps & 1 << i)) { S.lamps |= 1 << i; lamp(e, i, d); }
+        if (P.cam[i] || P.toe[i] || P.gone & 1 << i) wheel(e, i, P);
+      }
+      for (let i = 0; i < 2; i++) if (P.mirrors & 1 << i && !(S.mirrors & 1 << i)) { S.mirrors |= 1 << i; mirror(e, i, d); }
+      for (const end of ["front", "rear"]) if (P.bump[end] > S.bump[end]) { bumper(e, end, d, P.bump[end]); S.bump[end] = P.bump[end]; }
+      for (const id in P.doors) if (P.doors[id] > (S.doors[id] || 0)) { door(e, id, P.doors[id]); S.doors[id] = P.doors[id]; }
+    },
+    /* near the camera only: the doors swing with the car (its own turning and
+       braking throw them, their hinges and the wind slow them), a hanging
+       bumper finds the road and grinds along it. */
+    step: function (e, dt, sp) {
+      const S = e.shown; if (!S || (!S.swing && !S.hang)) return;
+      const c = e.car, root = rootOf(e), over = c._crash && c._crash.a, h = c.heading || 0, f = (c.vx || 0) * Math.sin(h) + (c.vz || 0) * Math.cos(h);
+      const ax = dt > 0 ? Math.max(-30, Math.min(30, (f - (S.f || 0)) / dt)) : 0; S.f = f;
+      if (S.swing) for (const id in S.swing) {
+        const w = S.swing[id]; let r = h - w.h; w.h = h; r -= Math.PI * 2 * Math.round(r / (Math.PI * 2)); const yaw = dt > 0 ? r / dt : 0;
+        if (over) { w.a = w.v = 0; } else {
+          const t = Math.min(dt, 0.033);
+          w.v += (-ax * 0.9 * Math.cos(w.a) + yaw * w.side * f * 0.5 - f * Math.abs(f) * 0.012 * Math.sin(w.a) - w.v * 1.1 + (0.55 - w.a) * 1.2) * t; w.a += w.v * t;
+          if (w.a < 0.04) { w.a = 0.04; w.v *= -0.35; } else if (w.a > 1.1) { w.a = 1.1; w.v *= -0.3; }                        // its latch does not hold; its strap does
+        }
+        CBZ.carDoorPose(root, id, w.a / 1.15);
+      }
+      if (S.hang) for (const end in S.hang) {
+        const H = S.hang[end]; if (!H) continue;
+        H.tilt += (H.want + Math.sin((S.n = (S.n || 0) + dt * (6 + sp)) * 3) * Math.min(0.02, sp * 0.0015) - H.tilt) * Math.min(1, dt * 9);
+        H.g.rotation.z = -H.x * H.tilt; H.g.rotation.y = H.x * H.z * -H.tilt * 0.35;
+        if (sp > 4 && !over && (S.spark -= dt) <= 0 && CBZ.bulletImpact) {
+          S.spark = 0.09 + A.rng() * 0.08; const d = A.dimsOf(c.group);
+          _p.set(H.x * d.width * 0.44, 0.08, H.z * d.length * 0.47).applyMatrix4(c.group.matrixWorld);
+          CBZ.bulletImpact(_p, { x: 0, y: 1, z: 0 }, { kind: "spark", power: 0.7 + Math.min(0.8, sp * 0.03) });
+        }
+      }
+    },
+    // straight again (or dropOnly: it is leaving the world, touch nothing that goes with it)
+    reset: function (e, dropOnly) {
+      const S = e.shown; if (!S) return; e.shown = null;
+      if (S.hang) for (const k in S.hang) if (S.hang[k] && S.hang[k].g.parent) S.hang[k].g.parent.remove(S.hang[k].g);
+      if (dropOnly) return;
+      const root = rootOf(e);
+      for (const o of S.add) { if (o.parent) o.parent.remove(o); if (o.geometry && !o.geometry._shared) o.geometry.dispose(); }
+      if (e.meshes) e.meshes = e.meshes.filter((r) => !r.extra);
+      for (const q of S.whole) { if (q.r.mesh.geometry !== q.geo) q.r.mesh.geometry.dispose(); q.r.mesh.geometry = q.geo; q.r.base = q.base; }
+      for (const q of S.wheels) { const w = q.w; w.rotation.z -= q.lean; w.position.y += q.drop; w.userData.toe = 0; if (q.i > 1) w.rotation.y -= q.toe; if (w._off) { w._off = false; w.visible = true; } }
+      for (const id in S.doors) { const l = leafOf(root, id); if (l && l._off) { l._off = false; l.visible = true; } if (CBZ.carDoorPose) CBZ.carDoorPose(root, id, 0); }
+      if (CBZ.carDoorRigSplit) CBZ.carDoorRigSplit(root, false);
+    },
+    takeOut: takeOut,
+  };
+})();
