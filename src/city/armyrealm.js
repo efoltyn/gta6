@@ -590,6 +590,14 @@ const REALM_EXPORT = {
     for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.force === F && !m.vehicle && !m.dead && !m.fled && !F.rowSet.has(m.row)) out.push({ x: m.pos.x, z: m.pos.z, post: m.stance === "prone" ? 2 : m.stance === "crouch" ? 1 : 0, down: !!m.downed, r: -1, m: m }); }
     return out;
   },
+  // a wounded man carried off the field (city/frontcamp.js): out of the fight, alive, not one of its dead
+  evacuate: function (F, b) {
+    if (!F || !b || !b.down) return false;
+    if (b.r >= 0) { const k = F.rows.indexOf(b.r); if (k < 0 || STORE.cols.life[b.r] === 4) return false; F.rows.splice(k, 1); F.rowSet.delete(b.r); MASS.removeRows([b.r]); }
+    else { const i = men.indexOf(b.m); if (i < 0 || b.m.dead) return false; men.splice(i, 1); cwDrop(b.m); }
+    F.fledFull++; cwBook(true);
+    return true;
+  },
   units: function (F) { const out = []; for (let i = 0; i < men.length; i++) if (men[i].force === F) out.push(men[i]); return out; },
   sides: CITYWAR.sides,
   get simT() { return simT; },
