@@ -443,7 +443,9 @@
      own height, width and depth, wherever that puts its surface within a
      centimetre of his own. Measured at every corner when it is baked (how far
      the skin moves in or out; a corner sliding along a flat colour is nothing);
-     one that is further off than that starts a set of its own. The mesh keeps its own
+     one that is further off than that starts a set of its own. (Painted cloth too, held
+     to its own painter: a painter lays its cloth out by the part, not in metres, so the
+     pattern goes with the stretch.) The mesh keeps its own
      geometry: this is only what the crowd's sets draw (pedinstance.js _cbzUnit). */
   const KIN = new Map(), KIN_TOL = 0.0143;       // (rig units: a centimetre on the drawn body, two thirds of a phone's pixel at the size he goes light)
   // (corner i of g against the same corner of C stretched by s and o; what
@@ -573,7 +575,7 @@
     g.userData.limb = { rows: C.userData.limbShape.rows, shape: C.userData.limbShape, sx, sy, sz, y0 };
     g.name = "limb~" + spec.kind + "~" + spec.variant + "~" + lod;
     g._shared = true;
-    if (lod >= 2 && !paint) kin(g, spec.kind + (cut ? " cut" : ""));
+    if (lod >= 2) kin(g, spec.kind + (cut ? " cut" : "") + (paint ? "|" + paint.key : ""));
     return (LIMB_GEO[key] = g);
   }
   // Real half-extents of a limb geometry at mesh-local height y: {hx, hz, cz}
@@ -3649,6 +3651,8 @@
       g.scale(k, k, k);
       if (!far) hairFollowMorph(g, k, yk ? yoke : null);
       g.computeBoundingBox(); g.computeBoundingSphere();
+      // (a head's size is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit)
+      if (S >= 0.53 && !g.morphAttributes.position) g._cbzUnit = { geo: unit, L: new THREE.Matrix4().makeScale(k, k, k) };
       return g;
     });
   }
@@ -5472,7 +5476,7 @@
     g.userData.torso = { part, box, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
     g._shared = true;
-    if (lod >= 2 && !paint) kin(g, part, KIN_TOL * 1.2);
+    if (lod >= 2) kin(g, part + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
     return (TORSO_GEO[key] = g);
   }
   /* ---- PELVIS HIP-FOLLOW ARTICULATION (glute/hip skinning via 4 morphs) ----
@@ -5685,7 +5689,13 @@
      easing in onto the loft (0.97 R at its hem, inside the sleeve). */
   const SLEEVE_CAP_GEO = Object.create(null);
   const CAP_FACE = ["front", "side", "back", "side"];
-  function sleeveCapGeometry(S, side, armOutZ, paint) {
+  function sleeveCapGeometry(S, side, armOutZ, paint, lod) {
+    if (lod >= 2) {
+      // (the light body's: the same cap, drawn as the first one it fits)
+      const n = sleeveCapGeometry(S, side, armOutZ, paint);
+      if (!n._light) { const l = n._light = new THREE.BufferGeometry(); for (const k in n.attributes) l.setAttribute(k, n.attributes[k]); l.setIndex(n.index); l.boundingBox = n.boundingBox; l.boundingSphere = n.boundingSphere; l.name = n.name; l._shared = true; kin(l, "sleeve cap " + side + "|" + (Array.isArray(paint) ? paint.join() : (paint && paint.key) || "-"), KIN_TOL * 1.2); }
+      return n._light;
+    }
     const fixed = Array.isArray(paint) ? paint : null;
     const pkey = fixed ? fixed[0].toFixed(5) + "," + fixed[1].toFixed(5) : (paint && paint.key) || "-";
     const key = S.key + "|" + side + "|" + (+armOutZ).toFixed(4) + "|" + pkey;
@@ -5748,7 +5758,8 @@
   CBZ.humanSleeveCap = function (rig, side, uv) {
     const S = rig && rig.torsoShape;
     if (!S || !uv) return null;
-    return sleeveCapGeometry(S, side, S.P.armOutZ || 0, uv);
+    const t = rig.skinSlots && rig.skinSlots.torso && rig.skinSlots.torso[0], spec = t && t.userData.torsoPart;
+    return sleeveCapGeometry(S, side, S.P.armOutZ || 0, uv, spec ? spec.lod : 1);
   };
   function setTorsoLod(rig, lod) {
     lod = lod >= 2 ? 2 : 1;
@@ -5763,6 +5774,7 @@
       if (flat && flat.g && flat.g.userData && flat.g.userData.torso) flat.g = torsoBake(spec, lod, null);
       if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
     }
+    if (rig._sleeveHeads && CBZ.citySleeveHeads) { const c = rig._sleeveHeads[0]; if (c && c.visible) CBZ.citySleeveHeads(rig, c.material); }
   }
   // The body's FRONT (side > 0) or BACK (side < 0) surface z at body-local
   // (x, y) — where a badge, a tie or a strap should sit.
