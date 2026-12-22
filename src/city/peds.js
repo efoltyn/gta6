@@ -5201,6 +5201,19 @@
   // nearest lot of a kind (park/plaza/landmark proxy) — cheap bounded scan. Parks
   // double as plazas (buskers draw crowds, tourists photograph, people sit). A
   // "landmark" is just a notable lot: a park, or a tall tower the tourist gawks at.
+  // a shop door within a few minutes' shuffle: one of those inside 110 m by `roll` (0..1), else the nearest within 300 m
+  const _shopNear = [];
+  function shopNear(lots, x, z, roll) {
+    _shopNear.length = 0; if (!lots) return null;
+    let best = null, bd = 300 * 300;
+    for (let i = 0; i < lots.length; i++) {
+      const l = lots[i], b = l && l.building, d = b && b.door; if (!l || (l.cx == null && !d)) continue;
+      const dx = (l.cx != null ? l.cx : d.x) - x, dz = (l.cx != null ? l.cz : d.z) - z, d2 = dx * dx + dz * dz;
+      if (d2 < 110 * 110) _shopNear.push(l);
+      if (d2 < bd) { bd = d2; best = l; }
+    }
+    return _shopNear.length ? _shopNear[Math.min(_shopNear.length - 1, (roll * _shopNear.length) | 0)] : best;
+  }
   function nearestLotKind(A, x, z, kinds, maxd) {
     const lots = A.lots || A.shopLots; if (!lots) return null;
     let best = null, bd = (maxd || 60) * (maxd || 60);
@@ -5460,8 +5473,10 @@
           }
         }
         // lingers near a busy spot (a shop door / plaza) and begs — barely moves.
-        const spot = nearestLotKind(A, ped.pos.x, ped.pos.z, ["park"], 50)
-          || (A.shopLots && A.shopLots.length ? A.shopLots[(rng() * A.shopLots.length) | 0] : null);
+        // Near where he lives (his camp's people, city/trolley.js) or stands: any shop of the whole world was
+        // his to pick, so a man from one end of a town set off on foot for a shop kilometres away, and his camp stood empty
+        const home = ped._campFolk || ped.pos;
+        const spot = nearestLotKind(A, home.x, home.z, ["park"], 50) || shopNear(A.shopLots, home.x, home.z, rng());
         if (spot && spot.demolished) return null;    // don't beg at a rubble pile
         if (spot) {
           const sx = spot.cx != null ? spot.cx : spot.building.door.x, sz = spot.cz != null ? spot.cz : spot.building.door.z;
@@ -6886,7 +6901,7 @@
   function fleeing(ped) {
     if (ped.state !== "flee") return false;
     const t = ped.target, far = !!(ped.path && ped.path.length) || (t && Math.hypot(t.x - ped.pos.x, t.z - ped.pos.z) > 1.2);
-    const scared = (ped.panic || 0) > 0.4;
+    const scared = (ped.panic || 0) > 0.25;               // (it takes 0.6 and more to set him off: he must not stop where he would start again)
     if (far) return scared || (ped._fleeTill || 0) > (CBZ.now || 0);
     // he got where he was running to. Still terrified: another leg of it.
     if (!scared || ped._panicSrcX === undefined) return false;
@@ -7213,6 +7228,9 @@
     if (!ped || !ped.pos || ped.dead || ped.ko > 0 || ped.controlled || ped.vendor || ped.inCar) return false;
     const sx = ctx.sx, sz = ctx.sz;
     const by = vActor(ctx.by);
+    // WHOEVER IS AT WORK STAYS AT HIS PLACE (keepers.js has his fear, staffThink
+    // stands him back up): sent off, he took one step and was put back, over and over
+    if (ped.staffPost && !ped._keepFree) how = how === "walkOff" || how === "hurry" || how === "backOff" || how === "watch" ? "glance" : how === "sprint" ? "cower" : how;
     switch (how) {
       case "ignore": return true;
       case "glance": {
@@ -7222,6 +7240,10 @@
         f.x = sx; f.z = sz; ped._faceAt = f;
         ped._faceT = Math.max(ped._faceT || 0, 0.55 + roleHash(ped, 0x61A7) * 0.6);
         return true;
+      }
+      case "watch": {
+        if (ped.state === "flee" || ped.state === "fight" || ped.surrender) return false;
+        return !!(CBZ.cityBrain && CBZ.cityBrain.watch && CBZ.cityBrain.watch(ped, sx, sz, by, ctx.victim)) || cityPerform(ped, "glance", ctx);
       }
       case "walkOff": vAway(ped, sx, sz, 6, 7); vHurry(ped, 1.3, 4); return true;
       case "hurry": vAway(ped, sx, sz, 12, 5); vHurry(ped, 1.7, 5); ped.fear = Math.min(10, (ped.fear || 0) + 1.5); return true;

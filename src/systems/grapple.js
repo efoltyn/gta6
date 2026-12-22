@@ -234,9 +234,14 @@
     let i = 0;
     for (const d of LIMB_DEFS) {
       const part = ch.parts[d[0]]; if (!part) continue;
+      // (a man on his feet shakes above the hips: his legs are solved onto the ground
+      // he stands on, entities/gait.js, and shaking them afterwards took it from under
+      // him. By as much as the gait has them: a man getting up is handed over, not switched)
+      const own = d[0] === "ll" || d[0] === "rl" ? 1 - Math.min(1, ch._gFootW || 0) : 1;
+      if (!abs && own < 0.01) { i++; continue; }
       const node = r[d[0]];
       if (abs) { part.rotation.x = node.rx + tr * Math.sin(s * 3 + i); part.rotation.y = 0; part.rotation.z = node.rz; }
-      else { part.rotation.x += node.rx + tr * Math.sin(s * 3 + i); part.rotation.z += node.rz; }
+      else { part.rotation.x += (node.rx + tr * Math.sin(s * 3 + i)) * own; part.rotation.z += node.rz * own; }
       i++;
     }
     hipLock(ch);
