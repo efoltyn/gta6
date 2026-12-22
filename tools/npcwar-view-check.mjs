@@ -49,8 +49,8 @@ for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/syst
 }
 
 const { THREE: T, CBZ } = ctx; CBZ.game = { mode: "battle", state: "playing" }; CBZ.now = 0;
-const tk = read("src/battle/tick.js"), i0 = tk.indexOf("const PG = {"), src = tk.slice(i0, tk.indexOf("/* FROM ONE POSE INTO ANOTHER"));
-const proneGun = new Function("THREE", "HOST", "CBZ", src + "; return proneGun;")(T, { groundAt: () => 0 }, CBZ);
+const tk = read("src/battle/tick.js"), i0 = tk.indexOf("const PH = {"), src = tk.slice(i0, tk.indexOf("/* FROM ONE POSE INTO ANOTHER"));
+const proneHold = new Function("THREE", "HOST", "CBZ", src + "; return proneHold;")(T, { groundAt: () => 0 }, CBZ);
 
 import { writeFileSync, mkdirSync } from "node:fs"; import zlib from "node:zlib";
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -92,7 +92,8 @@ function shoot(a, prop, L, file) {
   const N = [0, 0, 0, 0, 0]; for (let i = 0; i < K.length; i++) N[K[i]]++;
   // the sight's up against the lens's, round the barrel
   let roll = null;
-  if (prop && prop.visible && prop.parent) { const q = new T.Quaternion(); prop.getWorldQuaternion(q); roll = Math.acos(Math.max(-1, Math.min(1, V(0, 1, 0).applyQuaternion(q).dot(U)))) * 57.3; }
+  // (a gun that is not in the picture is not upside down)
+  if (prop && prop.visible && prop.parent && N[1]) { const q = new T.Quaternion(); prop.getWorldQuaternion(q); roll = Math.acos(Math.max(-1, Math.min(1, V(0, 1, 0).applyQuaternion(q).dot(U)))) * 57.3; }
   if (file) { const C = [[176, 190, 205], [70, 74, 82], [120, 140, 84], [150, 160, 92], [190, 90, 70]], raw = Buffer.alloc((W * 3 + 1) * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const m = y * W + x, c = C[K[m]], s = K[m] ? S[m] / 170 : y > H / 2 ? 0.92 : 1.05; for (let b = 0; b < 3; b++) raw[y * (W * 3 + 1) + 1 + x * 3 + b] = Math.max(0, Math.min(255, c[b] * s)); }
     const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; } const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }, ck = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]), c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); }; const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(H, 4); ih[8] = 8; ih[9] = 2;
     writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ck("IHDR", ih), ck("IDAT", zlib.deflateSync(raw)), ck("IEND", Buffer.alloc(0))])); }
@@ -100,7 +101,7 @@ function shoot(a, prop, L, file) {
   return { cover: pc(N[1] + N[2] + N[3] + N[4]), gun: pc(N[1]), fore: pc(N[2]), body: pc(N[3] + N[4]), near: near < 9 ? near * 100 : null, roll };
 }
 const POSES = [];
-for (const st of ["stand", "crouch", "prone", "rush"]) for (const act of ["ready", "aim", "aimup", "aimdown", "run", "hit", "throw", "reload", "peek", "tall", "blind"]) {
+for (const st of ["stand", "crouch", "prone", "rush"]) for (const act of ["ready", "aim", "aimup", "aimdown", "run", "hit", "throw", "reload", "peek", "tall", "blind", "down"]) {
   if (st === "prone" && (act === "run" || act === "peek" || act === "tall" || act === "blind")) continue;
   if (st === "rush" && act !== "run" && act !== "hit") continue;
   POSES.push([st, act]);
@@ -109,12 +110,13 @@ for (const id of ["Carbine", "AK-47", "LMG", "Sniper"]) for (const [st, act] of 
   if (ONLY && !(id + " " + st + " " + act).includes(ONLY)) continue;
   const ch = CBZ.makeCharacter({ skin: 0xc89070, legs: 0x444444, torso: 0x445544, soldier: true }), g = ch.group, a = { char: ch, armed: true, weapon: id, group: g, pos: g.position, yaw: 0, _carry: "high", _lieK: st === "prone" ? 1 : 0, stance: st };
   const prop = CBZ.syncActorWeapon(a); if (!prop) { fails.push("no " + id); continue; }
-  if (ch.neck) ch.neck.visible = false; ch._lieFlat = true;
+  if (ch.neck) ch.neck.visible = false;
   const cov = act === "peek" ? { low: true, side: 1, peek: 1, blind: false } : act === "tall" ? { low: false, side: 1, peek: 1, blind: false } : act === "blind" ? { low: true, side: 1, peek: 0, blind: true } : null;
   const aim = act === "aim" || act === "aimup" || act === "aimdown", tgt = { pos: V(0, act === "aimup" ? 8 : act === "aimdown" ? -8 : 0, 30), aimY: 1.1 }, spd = act === "run" ? (st === "rush" ? 5 : 3.4) : 0;
   ch.soldier = { carry: "high", stance: st, cover: cov }; a.tgt = aim ? tgt : null; a.sees = aim;
-  const step = () => { CBZ.now += 1000 / 60; if (a._rideQ) { g.quaternion.copy(a._rideQ); a._rideQ = null; g.rotation.y = 0; } if (a._pgOff) { a._pgOff = 0; g.rotation.y = 0; } CBZ.animChar(ch, spd, 1 / 60); if (aim) CBZ.actorAimAt(a, tgt, 1 / 60); if (st === "prone") proneGun(a, 1 / 60); };
+  const step = () => { CBZ.now += 1000 / 60; if (a._rideQ) { g.quaternion.copy(a._rideQ); a._rideQ = null; g.rotation.y = 0; } CBZ.animChar(ch, spd, 1 / 60); if (aim) CBZ.actorAimAt(a, tgt, 1 / 60); if (st === "prone") proneHold(a); };
   for (let i = 0; i < 150; i++) step();
+  if (act === "down") a.downed = true;                          // (shot down: nothing of him in front of his own lens)
   if (act === "hit") CBZ.soldier.hit(ch, { sev: 0.6, dirX: 0, dirZ: -1, zone: "torso" }); if (act === "throw") CBZ.soldier.throwGrenade(ch, { dur: 1.25 }); if (act === "reload") CBZ.soldier.reload(ch, { dur: 2.3 });
   const N = act === "ready" || aim ? 1 : act === "run" ? 40 : act === "reload" ? 130 : 75, A = []; let worst = null;
   for (let i = 0; i < N; i++) { step(); if (i % 6 && N > 1) continue; g.updateMatrixWorld(true); const L = lens(a, { yaw: 0, pitch: aim ? Math.atan2(tgt.pos.y + tgt.aimY - 1.5, 30) : 0 }, aim ? 1 : 0), r = shoot(a, prop, L); r.L = L; A.push(r); if (!worst || r.cover > worst.cover) { worst = r; if (PNG) shoot(a, prop, L, `${PNG}/${id}-${st}-${act}.png`.replace("AK-47", "AK47")); } }

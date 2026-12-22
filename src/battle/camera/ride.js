@@ -391,13 +391,13 @@ RIDE.next = function () {
    are not drawn; everything below his collar is. */
 function rideHead(m) {
   const h = RIDE.hidden;
-  if (h && h !== m) { rideBody(h, false); if (h._rideQ && h.group) { h.group.quaternion.copy(h._rideQ); h._rideQ = null; h.group.rotation.y = h.yaw || 0; } if (h.char && h.char.neck) h.char.neck.visible = true; if (h && h.char) h.char._lieFlat = false; h._carry = null; RIDE.hidden = null; }
+  if (h && h !== m) { rideBody(h, false); if (h._rideQ && h.group) { h.group.quaternion.copy(h._rideQ); h._rideQ = null; h.group.rotation.y = h.yaw || 0; } if (h.char && h.char.neck) h.char.neck.visible = true; h._carry = null; RIDE.hidden = null; }
   /* HIS RIFLE IS UP WHERE HE CAN SEE IT. Carried low or slung it is two or
      three frame heights under the picture (projected off the real rig), so a
      man on the march was a floating camera. At the high ready his hands are
      just under the bottom edge (10 to 30 percent of half a frame) and the rifle
      goes up from them. */
-  if (m && m.char && m.char.neck && m.char.neck.isObject3D) { m.char.neck.visible = false; m.char._lieFlat = true; m._carry = "high";      // (_lieFlat: systems/actorweapons.js props a prone man on his elbows; from his own eye that hides the rifle)
+  if (m && m.char && m.char.neck && m.char.neck.isObject3D) { m.char.neck.visible = false; m._carry = "high";
     RIDE.hidden = m; }
 }
 function ridePaint() {
@@ -634,7 +634,8 @@ function rideEyes(m, dt) {
   // a head has weight: a critically damped turn, never a snap (two steps keep it honest on a slow frame)
   for (let s = 0; s < 2; s++) {
     const h = dt * 0.5, w = quick;
-    R.vyaw += (w * w * angTo(R.yaw, wy) - 2 * w * R.vyaw) * h; R.yaw += R.vyaw * h;
+    R.vyaw += (w * w * angTo(R.yaw, wy) - 2 * w * R.vyaw) * h;
+    R.vyaw = Math.max(-6.2, Math.min(6.2, R.vyaw)); R.yaw += R.vyaw * h;               // (a man whips his head round at about a turn a second, not faster)
     R.vpitch += (w * w * (wp - R.pitch) - 2 * w * R.vpitch) * h; R.pitch += R.vpitch * h;
   }
   R.yaw = Math.atan2(Math.sin(R.yaw), Math.cos(R.yaw));

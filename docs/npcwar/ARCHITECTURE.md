@@ -791,8 +791,12 @@ battle over 320 men was fought by MID and FAR. That system and its worker are de
   keeps it out to 46 m at every quality, so the blank head starts past where a face can be seen.
 - **Falls in the crowd**: three clips given to `CBZ.crowdGPU.addClip` (massdraw.js `addFalls`), where
   the crowd takes clips; `tools/npcwar-falls-check.mjs` bakes and measures them.
-- **Lies behind his rifle** (tick.js `proneGun`): the shared two-hand hold is solved for an upright
-  chest and pointed a prone man's barrel 81 degrees into the ground. `tools/npcwar-prone-check.mjs`.
+- **Lies behind his rifle**: the shared hold (`CBZ.gunHold`) levels a prone man's gun; tick.js
+  `proneHold` asks for it when he is not aiming, gives it the slope ahead, and lifts the reload and
+  crawl arms off the ground. `tools/npcwar-prone-check.mjs`.
+- **Is looked out of by his gun**: camera/ride.js `rideHold` turns the ridden man, for that one
+  picture, until his rifle is square to the lens; `rideLens` puts the eye by the gun's own sight;
+  `rideBody` leaves his chest, legs and upper arms undrawn. `tools/npcwar-view-check.mjs` draws it.
 - **Throws a grenade** (`throwNade`, `stepNades`) at a man his rifle cannot reach; the men where it
   lands get away from it or get flat. The page draws it from `I.nadeFx` (mass.js `massNadeFx`).
 - **Never shoots through a mate** (`clearShot`, `mateInLane`): a lane as wide as he sprays, looked

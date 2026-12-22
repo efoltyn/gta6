@@ -74,7 +74,8 @@ CBZ.massDraw = (function () {
         ch.soldier.stance = "stand";             // (his knees are not holding him any more: the crouch's own drop lets go)
         const h = M.fallTimes(F.variant, "", 1).fall * 1.02 / (N - 1) / 3;
         for (let i = 0; i < 3; i++) CBZ.animChar(ch, 0, h);
-        if (t >= 1) { ch.fall = null; ch.soldier = null; }
+        ch.group.position.y = F.variant === "back" ? 0.035 * Math.sin(Math.PI * t) : 0;       // (half way over backward his heels and seat went through the ground)
+        if (t >= 1) { ch.fall = null; ch.soldier = null; ch.group.position.y = 0; }
       } });
       ok = ok && good !== false;
     });
