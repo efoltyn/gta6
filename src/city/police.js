@@ -4695,21 +4695,6 @@
     rawFace(c, c.pos.x + dx, c.pos.z + dz); rawHold(c);
   }
   const _copSteer = { x: 0, z: 0 };
-  /* THE LAST METRES STRAIGHT, AND ROUND WHEN HIS GOAL IS BEHIND HIM. The kernel
-     keeps a body two metres off every wall, and a place to stand is often nearer
-     to one than that: he went by it at two metres. And it keeps a way once
-     chosen (rightly: two equal ways round a house), so with the goal behind his
-     back he went on, at a run, for ever. Measured before a sheriff's window, the
-     post 1.5 m from the glass: of eight walks none arrived
-     (tools/officer-walk-check.mjs). Both only where nothing stands between. */
-  const _legHit = {}, _legOpts = { any: true };
-  function lastLeg(c, hx, hz, gd) {
-    const back = (c._steerX || 0) * hx + (c._steerZ || 0) * hz < -0.3;
-    if ((gd >= 7 && !back) || !CBZ.rayColliders) return false;
-    const free = !CBZ.rayColliders(c.pos.x, (c.pos.y || 0) + 0.9, c.pos.z, hx, 0, hz, gd < 7 ? gd - 0.1 : 3, _legHit, _legOpts);
-    if (free && back) { c._steerX = 0; c._steerZ = 0; }
-    return free && gd < 7;
-  }
   function rawStep(c, dx, dz, spd, dt, near) {
     const gd = Math.hypot(dx, dz) || 1;
     const Mv = CBZ.moves, m = Mv.motor(c);
@@ -4722,7 +4707,10 @@
     // degrees off the wall, straight again, into it again (police.js:3776
     // was the third-largest yaw writer flipping sign in the trace).
     const CN = CBZ.cityNav;
-    if (CN && CN.contextSteer && gd > 1.2 && !lastLeg(c, hx, hz, gd)) {
+    // (the last metres straight, and round when the goal is behind him: cityNav.lastLeg, shared with the street's own people)
+    const leg = CN && CN.lastLeg ? CN.lastLeg(c.pos.x, c.pos.y || 0, c.pos.z, hx, hz, gd, c._steerX || 0, c._steerZ || 0) : 0;
+    if (leg === 2) { c._steerX = 0; c._steerZ = 0; }
+    if (CN && CN.contextSteer && gd > 1.2 && leg !== 1) {
       const psx = c._steerX || 0, psz = c._steerZ || 0;
       const out = CN.contextSteer(c.pos.x, c.pos.z, hx, hz, null, 0, psx, psz, _copSteer, 1, c.pos.y || 0);   // the walls of HIS storey
       if (out && (out.x || out.z)) { c._steerX = out.x; c._steerZ = out.z; hx = out.x; hz = out.z; }
@@ -4840,15 +4828,17 @@
   let turnAsked = -1e9;                 // when somebody was last told "not now" (two lone officers do not wait for anybody)
   function fireTurn(c) {
     const stars = g.wanted | 0, P = CBZ.player; if (stars < 4) return true;
-    const now = CBZ.now || 0, wait = ringed();
+    // (the police's own clock, in ms: CBZ.now is the wall's, and wherever it jumps back
+    // every turn was over at once and two of them had him in the same second)
+    const now = copClock * 1000, wait = ringed();
     // (the army has it: from the ring one at a time; and where its soldiers are, nobody, unless you come at them)
     if (wait && CBZ.armyHunt.near() > 0 && P && P.pos && c.pos && Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) > 10) return false;
     // (he has had you for four seconds and you do not move: they have the range, and nobody waits for anybody)
     const still = wait && (c._eyeT || 0) > 4 && (P.speed || 0) < 0.6;
-    const cap = wait ? (still ? 3 : 1) : (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
+    const cap = wait ? (still ? 2 : 1) : (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
     for (let i = TURN.length - 1; i >= 0; i--) { const q = TURN[i]; if (q.c.dead || now - q.t > IDLE_T || now < q.t || now - q.from > TURN_T) { q.c._turnRest = now - turnAsked < 1500 && now >= turnAsked ? now + REST_T : 0; turnEnd = now; TURN.splice(i, 1); } }
     for (let i = 0; i < TURN.length; i++) if (TURN[i].c === c) { TURN[i].t = now; return true; }
-    if (wait && !still && now - turnEnd < GAP_T && now >= turnEnd) return false;
+    if (wait && now - turnEnd < (still ? GAP_T / 2 : GAP_T) && now >= turnEnd) return false;
     if ((c._turnRest || 0) > now && now - turnAsked < 1500) return false;
     if (TURN.length >= cap) { turnAsked = now; return false; }
     TURN.push({ c: c, t: now, from: now }); return true;

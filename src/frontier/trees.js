@@ -87,7 +87,13 @@
     for(let i=0;i<4;i++){const a=i*1.57,x=p[0]+Math.cos(a)*.03,z=p[2]+Math.sin(a)*.03,y=p[1]-.03,s=.022,k=[.16,.105,.05];T.push([x,y+s,z,...k],[x+s,y-s,z,...k],[x-s*.5,y-s,z+s,...k],[x,y+s,z,...k],[x-s*.5,y-s,z+s,...k],[x-s*.5,y-s,z-s,...k]);}
     return build(T);
   }
-  const KIND={apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
+  // a cypress: a dark flame of a tree, no wider than a man can reach round, ragged at the edge
+  function cypress(){
+    const T=[],r=seeded(23),N=C.deviceClass==="phone"?7:9,R=[.030,.056,.070,.075,.073,.066,.056,.044,.028,.006],Y=[.04,.10,.20,.32,.44,.56,.67,.78,.90,1],ring=R.map((q,k)=>Array.from({length:N},(_,i)=>{const a=i/N*6.2832+k*.35,w=q*(.74+.52*r());return[Math.cos(a)*w,Y[k]+(r()-.5)*.045,Math.sin(a)*w];}));
+    trunk(T,.020,.016,.09,[.110,.084,.060]);for(let k=0;k+1<ring.length;k++)for(let i=0;i<N;i++){const j=(i+1)%N,g=(.80+.36*r())*(.78+.26*k/8),c=[.034*g,.078*g,.036*g],d=[.046*g,.100*g,.046*g];T.push([...ring[k][i],...c],[...ring[k+1][i],...d],[...ring[k][j],...c],[...ring[k][j],...c],[...ring[k+1][i],...d],[...ring[k+1][j],...d]);}
+    return build(T);
+  }
+  const KIND={cypress,apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
   F.grow=(root,kind,points)=>{
     if(!points.length)return 0;
     const geo=GEO[kind]||(GEO[kind]=KIND[kind]());MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));

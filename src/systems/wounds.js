@@ -569,6 +569,7 @@
       warmL = [CBZ.pedInstanceStandIn(one(G_WOUND, MAT_FRESH)), CBZ.pedInstanceStandIn(one(G_CLOTH_HOLE, MAT_CLOTH)), one(G_WOUND, MAT_FRESH), one(G_CLOTH_HOLE, MAT_CLOTH)];
       for (const g of [G_ENTRY, G_EXIT, G_SLIT].concat(G_RING)) warmL.push(one(g, MAT_FRESH));
       warmL.push(one(G_CLOTH_TEAR, MAT_CLOTH), one(G_CLOTH_SLIT, MAT_CLOTH));
+      for (const K of KIND) { if (!K.V) setGrow(K, 32); const sm = new THREE.SkinnedMesh(K.geo, K.mat); sm.bind(skeleton(), new THREE.Matrix4()); sm.renderOrder = K.ro; sm.frustumCulled = false; warmL.push(sm); }
       return warmL;
     },
   });
@@ -615,6 +616,7 @@
     wrapLimbDecal(m, geo, part, kind === "cloth" ? Math.min(pr, 0.0020) : Math.min(pr, 0.0025));
     part.add(m);
     if (kind !== "ring") { m.updateMatrix(); m.matrixAutoUpdate = false; }
+    setIn(m, part);
     wounds.push({ m, actor, age: 0, kind, dried: kind === "cloth" });
     actor._woundN = (actor._woundN || 0) + 1;
     return m;
@@ -647,6 +649,105 @@
 
   const wounds = [];   // FIFO: { m, actor, age, kind, dried, gone }
   const free = [];     // recycled meshes awaiting reuse
+
+  /* ONE DRAW FOR EVERY MARK OF A KIND. A shot man is three scraps a hole (the wet
+     cloth, the tear in it, the hole), and every scrap drew itself: 126 draw calls
+     for one man, on a phone. The mark is still a mesh hanging on its part (that is
+     where it is seated, aged, soaked and thrown away), but it is not drawn: its
+     corners are copied, where they sit on the part, into one of three sets for the
+     whole scene, drawn in the order they were always laid on. The "bones" of a set
+     are the body parts themselves, so a mark goes wherever its part goes, and one
+     on a part that is not shown (or not in the scene any more) shrinks to nothing.
+     A mark for which there is no room draws itself, as before. */
+  const KIND = [
+    { ro: RO_RING, geos: G_RING.slice(), mat: unlit(0xffffff, -1), name: "wound-rings" },
+    { ro: RO_CLOTH, geos: [G_CLOTH_HOLE, G_CLOTH_TEAR, G_CLOTH_SLIT], mat: MAT_CLOTH, name: "wound-cloth" },
+    { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
+  ];
+  const BONES = 512, SET_MAX = 4096, HID = 1 << (CBZ.PED_INST_LAYER != null ? CBZ.PED_INST_LAYER : 30);
+  const boneAt = new Map(), boneFree = [], boneN = new Uint16Array(BONES);
+  let boneHi = 0, skel = null, nSet = 0;
+  function partShown(p) {
+    for (let q = p; q; q = q.parent) { if (q.visible === false) return false; if (!q.parent) return q === CBZ.scene || !!q.isScene; }
+    return false;
+  }
+  function skeleton() {
+    if (skel) return skel;
+    const id = new THREE.Matrix4(), inv = []; for (let i = 0; i < BONES; i++) inv.push(id);
+    skel = new THREE.Skeleton(new Array(BONES).fill(null), inv);
+    // (the parts' own world matrices: nothing to multiply, only the ones in use)
+    skel.update = function () {
+      const M = this.boneMatrices, B = this.bones;
+      for (let i = 0; i < boneHi; i++) { const p = B[i]; if (p && partShown(p)) p.matrixWorld.toArray(M, i * 16); else M.fill(0, i * 16, i * 16 + 16); }
+      if (this.boneTexture) this.boneTexture.needsUpdate = true;
+    };
+    return skel;
+  }
+  function boneOf(part) {
+    let b = boneAt.get(part);
+    if (b == null) {
+      b = boneFree.length ? boneFree.pop() : boneHi < BONES ? boneHi++ : -1; if (b < 0) return -1;
+      skeleton().bones[b] = part; boneAt.set(part, b); boneN[b] = 0;
+    }
+    boneN[b]++; return b;
+  }
+  function boneDrop(b) { if (--boneN[b] > 0) return; boneAt.delete(skel.bones[b]); skel.bones[b] = null; boneFree.push(b); }
+  function setGrow(K, cap) {
+    if (!K.V) { K.V = 0; K.I = 0; for (const g of K.geos) { K.V = Math.max(K.V, g.attributes.position.count); K.I = Math.max(K.I, g.index.count); } K.free = []; K.hi = 0; K.n = 0; K.cap = 0; }
+    const g = new THREE.BufferGeometry(), n = cap * K.V, old = K.cap ? K.geo : null;
+    const at = function (name, A, size, norm) { if (old) A.set(old.attributes[name].array); const a = new THREE.BufferAttribute(A, size, !!norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); };
+    at("position", new Float32Array(n * 3), 3); at("color", new Float32Array(n * 4), 4); at("skinIndex", new Uint16Array(n * 4), 4);
+    const w = new Uint8Array(n * 4); for (let i = 0; i < n; i++) w[i * 4] = 255; g.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true));
+    const ix = new Uint32Array(cap * K.I); if (old) ix.set(old.index.array); const ia = new THREE.BufferAttribute(ix, 1); ia.setUsage(THREE.DynamicDrawUsage); g.setIndex(ia);
+    if (!K.mesh) {
+      const m = K.mesh = new THREE.SkinnedMesh(g, K.mat); m.name = K.name; m.renderOrder = K.ro; m.frustumCulled = false; m.castShadow = m.receiveShadow = false;
+      m.matrixAutoUpdate = false; m.raycast = function () {}; m.bind(skeleton(), new THREE.Matrix4());
+    } else { K.mesh.geometry = g; old.dispose(); }
+    K.geo = g; K.cap = cap;
+  }
+  function touched(a, from, n) { a.addUpdateRange(from * a.itemSize, n * a.itemSize); a.needsUpdate = true; }
+  function setWrite(K, s, m, b) {
+    const src = m.geometry, p = src.attributes.position, c = src.attributes.color, ix = src.index.array, G = K.geo, P = G.attributes.position.array, C = G.attributes.color.array, B = G.attributes.skinIndex.array, X = G.index.array;
+    const mc = m.material.color, n = p.count, v0 = s * K.V, i0 = s * K.I; m.updateMatrix(); const e = m.matrix.elements;
+    for (let i = 0; i < n; i++) {
+      const x = p.array[i * 3], y = p.array[i * 3 + 1], z = p.array[i * 3 + 2], o = (v0 + i) * 3, q = (v0 + i) * 4;
+      P[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      C[q] = c.array[i * 4] * mc.r; C[q + 1] = c.array[i * 4 + 1] * mc.g; C[q + 2] = c.array[i * 4 + 2] * mc.b; C[q + 3] = c.array[i * 4 + 3];
+      B[q] = b;
+    }
+    for (let i = 0; i < K.I; i++) X[i0 + i] = v0 + (i < ix.length ? ix[i] : 0);
+    touched(G.attributes.position, v0, n); touched(G.attributes.color, v0, n); touched(G.attributes.skinIndex, v0, n); touched(G.index, i0, K.I);
+  }
+  // a mark is laid on, has moved, grown or dried: (again) into its set
+  function setIn(m, part) {
+    let r = m._wset;
+    if (!r) {
+      if (CBZ.CONFIG.WOUND_SETS === false || !part || !CBZ.scene) return;
+      const K = m.renderOrder === RO_RING ? KIND[0] : m.renderOrder === RO_CLOTH ? KIND[1] : KIND[2];
+      if (m.renderOrder !== K.ro || !m._baseGeo || K.geos.indexOf(m._baseGeo) < 0) return;
+      if (!K.V) setGrow(K, 32);
+      if (!K.free.length && K.hi >= K.cap) { if (K.cap * 2 > SET_MAX) return; setGrow(K, K.cap * 2); }
+      const b = boneOf(part); if (b < 0) return;
+      r = m._wset = { K: K, s: K.free.length ? K.free.pop() : K.hi++, b: b }; K.n++; nSet++;
+      m.layers.mask = HID;                                     // (not `visible`: the arm down the lens, a severed limb and the tests read that)
+      K.geo.setDrawRange(0, K.hi * K.I);
+    }
+    setWrite(r.K, r.s, m, r.b);
+    if (r.K.mesh.parent !== CBZ.scene) CBZ.scene.add(r.K.mesh);
+    r.K.mesh.visible = true;
+  }
+  function setOut(m) {
+    const r = m._wset; if (!r) return;
+    const K = r.K, X = K.geo.index.array; m._wset = null; if (m.layers.mask === HID) m.layers.mask = 1;
+    X.fill(0, r.s * K.I, (r.s + 1) * K.I); touched(K.geo.index, r.s * K.I, K.I);
+    K.free.push(r.s); boneDrop(r.b); nSet--;
+    if (--K.n === 0) { K.free.length = 0; K.hi = 0; K.geo.setDrawRange(0, 0); K.mesh.visible = false; }
+  }
+  // -> how many marks are drawn by the sets, how many draw themselves, and the sets' own draw calls
+  CBZ.woundSetAudit = function () {
+    let own = 0; for (const r of wounds) if (!r.m._wset) own++;
+    return { inSets: nSet, own: own, sets: KIND.filter(function (K) { return K.n > 0; }).length, parts: boneAt.size, slots: KIND.map(function (K) { return K.cap || 0; }) };
+  };
   const tmpV = new THREE.Vector3();
 
   /* ---- THE REFUSAL LEDGER, and why a wound system needs one ---------------
@@ -980,6 +1081,7 @@
   function dropWound(i, reuse) {
     const r = wounds.splice(i, 1)[0];
     r.gone = true;
+    setOut(r.m);
     if (r.m.parent) r.m.parent.remove(r.m);
     releaseWrapGeo(r.m);
     if (r.actor) r.actor._woundN = Math.max(0, (r.actor._woundN || 1) - 1);
@@ -1093,6 +1195,7 @@
     const soakCapV = ax === "y" && !lb ? soakCap : Math.max(soakCap, (hy * (lb ? 0.88 : 0.96)) / ((geo && geo._maxR) || 1));
     const rec = { m, actor, age: 0, kind: "ring", dried: true, part, ax, baseGeo: geo, kx: gx, ky: gy, soakCap, soakCapV,
       p0: m.position.clone(), q0: m.quaternion.clone(), soakR: 0, pair: null };
+    setIn(m, part);
     wounds.push(rec);
     actor._woundN = (actor._woundN || 0) + 1;
     return rec;
@@ -1186,6 +1289,7 @@
     // lofted limbs conformally wrap every vertex onto the curved arm/leg mesh.
     hugDecal(m, part, PROUD_SOAK_V2);
     if (lb) wrapLimbDecal(m, best.baseGeo || m._baseGeo || m.geometry, part, 0.0014);
+    if (m._wset) setIn(m, part);
     return true;
   }
   CBZ.woundSoak = function (actor, x, y, z, ml, up) {
@@ -5549,6 +5653,7 @@
       wm.rotation.z = spin;
       wm.updateMatrix();
       wrapLimbDecal(wm, G_SLIT, part, Math.min(proudFor(halfL), 0.0025));
+      if (wm._wset) setIn(wm, part);                      // (turned along the blade since it was laid on)
       if (clothed) stamp(actor, part, lp, G_CLOTH_SLIT, MAT_CLOTH, RO_CLOTH, cW, cL, ax, spin, pad, "cloth");
       // a thin wet margin along the cut, at its final size now: no soak
       const rW = Math.max(halfW * 1.6, clothed ? cW : 0);
@@ -5642,6 +5747,7 @@
     wrapLimbDecal(m, geo, part, Math.min(prE, 0.0025));
     part.add(m);   // rides the part: animates, ragdolls and despawns with the rig
     m.updateMatrix(); m.matrixAutoUpdate = false;
+    setIn(m, part);
     wounds.push({ m, actor, age: 0, kind, dried: false });
     actor._woundN = (actor._woundN || 0) + 1;
     if (cr > 0) {
@@ -5702,6 +5808,7 @@
         wrapLimbDecal(em, G_EXIT, part, Math.min(prX, 0.0025));
         part.add(em);
         em.updateMatrix(); em.matrixAutoUpdate = false;
+        setIn(em, part);
         wounds.push({ m: em, actor, age: 0, kind: "shot", dried: false });
         actor._woundN = (actor._woundN || 0) + 1;
         if (ctr > 0) stamp(actor, part, ex, G_CLOTH_TEAR, MAT_CLOTH, RO_CLOTH, ctr, ctr * (0.85 + Math.random() * 0.3), ex.ax, Math.random() * 6.28, padX, "cloth");
@@ -6423,6 +6530,7 @@
     for (let i = 0; i < wounds.length; i++) {
       const r = wounds[i];
       r.gone = true;
+      setOut(r.m);
       if (r.m.parent) r.m.parent.remove(r.m);
       releaseWrapGeo(r.m);
       if (free.length < 36) free.push(r.m);
@@ -6505,7 +6613,7 @@
       } else r.off = 0;
       r.age += step;
       // torn flesh scabs over on the same clock a bullet hole does
-      if ((r.kind === "shot" || r.kind === "bite" || r.kind === "blade") && !r.dried && r.age > DRY_T) { r.dried = true; r.m.material = MAT_DRY; }
+      if ((r.kind === "shot" || r.kind === "bite" || r.kind === "blade") && !r.dried && r.age > DRY_T) { r.dried = true; r.m.material = MAT_DRY; if (r.m._wset) setIn(r.m, r.m.parent); }
     }
   });
 })();

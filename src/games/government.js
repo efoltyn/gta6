@@ -1247,18 +1247,21 @@
       o.th = Math.atan2(-nx, -nz);                       // the room's +z looks back at the door
       const ft = b.floorTops;
       if (ft && ft.length) { o.fy = ft[0] || 0; if (ft.length > 1) o.clear = clampNum(2.5, 3.2, ft[1] - o.fy - 0.22); }
-      rects = (b.shaftRects || []).concat(b.keepRects || []).map(function (r) { return { x0: r.x0 + bx, x1: r.x1 + bx, z0: r.z0 + bz, z1: r.z1 + bz }; });
+      // (and the lift that is picked but not built yet: a shelf of records stood in its car)
+      const lift = CBZ.cityLiftRect ? CBZ.cityLiftRect(b) : null;
+      rects = (b.shaftRects || []).concat(b.keepRects || [], lift ? [lift] : []).map(function (r) { return { x0: r.x0 + bx, x1: r.x1 + bx, z0: r.z0 + bz, z1: r.z1 + bz }; });
     } else if (lot) {
       o.hx = clampNum(6, 11, lot.w / 2 - 1.6);
     }
     o.c = Math.cos(o.th); o.s = Math.sin(o.th);
     // which side has the building's stairs and lift on it
-    const load = [0, 0];
+    const load = [0, 0], kept = [];
     const toRoom = function (lx, lz) { const dx = lx - o.cx, dz = lz - o.cz; return [dx * o.c - dz * o.s, dx * o.s + dz * o.c]; };
     for (let i = 0; i < rects.length; i++) {
       const a = toRoom(rects[i].x0, rects[i].z0), e = toRoom(rects[i].x1, rects[i].z1);
       const x0 = Math.min(a[0], e[0]), x1 = Math.max(a[0], e[0]);
       const z0 = Math.max(-o.hz, Math.min(a[1], e[1])), z1 = Math.min(o.hz, Math.max(a[1], e[1]));
+      kept.push([x0, x1, Math.min(a[1], e[1]), Math.max(a[1], e[1])]);
       if (z1 <= z0) continue;
       if (x1 > 4) load[1] += (x1 - Math.max(4, x0)) * (z1 - z0);
       if (x0 < -4) load[0] += (Math.min(-4, x1) - x0) * (z1 - z0);
@@ -1277,7 +1280,9 @@
     o.partX = S * (end + 0.55); o.partZ0 = o.zFrame - 0.2; o.partZ1 = o.zBench + 0.2;
     o.reg = { x: o.partX + S * 0.5, z: o.zSeat + 0.3 };                    // the gift register's desk
     o.shelfX = S * (o.hx - 0.75);
-    o.shelfZ = []; for (let i = 0; i < 5; i++) o.shelfZ.push(zb + 1.0 + i * ((2 * o.hz - 2.0) / 4));
+    // (a piece hw by hd round x, z stands on nothing the building keeps clear)
+    const open = function (x, z, hw, hd) { for (const k of kept) if (x + hw > k[0] - 0.1 && x - hw < k[1] + 0.1 && z + hd > k[2] - 0.1 && z - hd < k[3] + 0.1) return false; return true; };
+    o.shelfZ = []; for (let i = 0; i < 5; i++) { const z = zb + 1.0 + i * ((2 * o.hz - 2.0) / 4); if (open(o.shelfX, z, 0.3, 0.52)) o.shelfZ.push(z); }
     o.sup = {
       survey:  { x: S * Math.min(o.hx - 3.4, end + 1.9), z: zb + 0.42 },
       gavel:   { x: 1.9, z: o.zLect - 0.2 },
@@ -1285,7 +1290,21 @@
       bourbon: { x: -S * 4.6, z: o.hz - 0.5 },
     };
     o.shred = { x: -S * (end + 0.7), z: zb + 0.45 };
+    // one that would stand in the stair's mouth or before the lift goes to the
+    // nearest place clear of them and of the dais: along its wall, then in from it
+    for (const p of [o.sup.survey, o.sup.polling, o.sup.bourbon, o.shred]) {
+      const x0 = p.x, z0 = p.z, fits = function (x, z) {
+        return open(x, z + 0.4, 0.42, 0.75) && Math.abs(x) < o.hx - 0.4 && z > zb + 0.3 && z < o.hz - 0.4 &&
+          !(Math.abs(x) < end + 0.6 && z < o.zBench + 0.9) && !(Math.abs(x) < 1.0 && z < o.zLect + 0.8 && z > o.zBench) &&
+          ![o.sup.survey, o.sup.polling, o.sup.bourbon, o.sup.gavel, o.shred].some(function (q) { return q !== p && Math.abs(q.x - x) < 1.0 && Math.abs(q.z - z) < 1.1; });
+      };
+      if (open(x0, z0 + 0.4, 0.42, 0.75)) continue;
+      let best = null, bd = 1e9;
+      for (let dx = -10; dx <= 10; dx++) for (let dz = -12; dz <= 12; dz++) { const x = x0 + dx * 0.4, z = z0 + dz * 0.4, d = Math.abs(dx) * 1.5 + Math.abs(dz); if (d < bd && fits(x, z)) { bd = d; best = [x, z]; } }
+      if (best) { p.x = best[0]; p.z = best[1]; }
+    }
     o.guardDesk = { x: -S * Math.min(o.hx - 3.1, end + 2.3), z: o.hz - 0.8 };
+    for (let k = 0; k < 14 && !open(o.guardDesk.x, o.guardDesk.z, 0.9, 1.05); k++) o.guardDesk.x += S * 0.3;
     o.guard = { x: o.guardDesk.x + S * 0.5, z: o.guardDesk.z };
     o.reporter = { x: S * Math.min(o.hx - 1.9, end - 0.4), z: o.zLect + 1.7 };
     o.press = { x: o.reporter.x + S * 0.9, z: o.reporter.z };

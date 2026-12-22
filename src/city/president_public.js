@@ -1095,6 +1095,39 @@
     setPose(ped, "pubFlag");
     if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
   }
+  /* A TORCH: what an angry crowd carries after dark. Origin = the fist round the
+     stick, held up like a flag (the same pose). The stick with its burning wrap is
+     one geometry in two colours, the flame three crossed leaves in a faint glow,
+     added to what is behind it: no light object (city/mob.js gives the nearest few
+     a real one out of the street's own pool). mob.js draws the same two instanced. */
+  let _torch = null;
+  function torchParts() {
+    if (_torch) return _torch;
+    const geo = new THREE.LatheGeometry([[0, -0.16], [0.014, -0.16], [0.017, 0.35], [0.036, 0.37], [0.041, 0.5], [0.022, 0.54], [0, 0.54]].map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 7);
+    const P = geo.attributes.position, col = new Float32Array(P.count * 3), wood = new THREE.Color(0x7a5a38), wrap = new THREE.Color(0x231a14);
+    for (let i = 0; i < P.count; i++) (P.getY(i) > 0.355 ? wrap : wood).toArray(col, i * 3);
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const pos = [], c = [], tri = function (a, b, d, ca, cb, cd) { pos.push.apply(pos, a.concat(b, d)); c.push.apply(c, ca.concat(cb, cd)); };
+    const H = [[0, 0.03, [1, 0.72, 0.3]], [0.1, 0.078, [1, 0.5, 0.12]], [0.22, 0.05, [0.85, 0.27, 0.04]], [0.38, 0, [0.3, 0.05, 0]]];
+    for (let k = 0; k < 3; k++) { const s = Math.sin(k * Math.PI / 3), o = Math.cos(k * Math.PI / 3), at = function (h, e) { return [o * h[1] * e, h[0], s * h[1] * e]; };
+      for (let i = 0; i < 3; i++) { const a = H[i], b = H[i + 1]; tri(at(a, -1), at(a, 1), at(b, 1), a[2], a[2], b[2]); tri(at(a, -1), at(b, 1), at(b, -1), a[2], b[2], b[2]); } }
+    for (let k = 0; k < 2; k++) for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, b = (i + 1) * Math.PI / 5, at = function (q) { return k ? [0, 0.15 + Math.sin(q) * 0.36, Math.cos(q) * 0.36] : [Math.cos(q) * 0.36, 0.15 + Math.sin(q) * 0.36, 0]; }; tri([0, 0.15, 0], at(a), at(b), [0.26, 0.1, 0.02], [0, 0, 0], [0, 0, 0]); }
+    const fl = new THREE.BufferGeometry(); fl.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); fl.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), flameM = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    mat._shared = flameM._shared = true;
+    return (_torch = { geo: geo, mat: mat, flame: fl, flameM: flameM, top: 0.5 });
+  }
+  function giveTorch(ped) {
+    if (!ped || !ped.group) return;
+    const T = torchParts(), pr = new THREE.Group(); pr.name = "torch"; pr.position.set(-0.22, 1.72, 0.3);
+    pr.add(new THREE.Mesh(T.geo, T.mat));
+    const f = new THREE.Mesh(T.flame, T.flameM), ph = (ped.pos ? ped.pos.x * 7 + ped.pos.z * 3 : 0); f.position.y = T.top; f.renderOrder = 4;
+    f.onBeforeRender = function () { const t = (CBZ.now || 0) / 1000 + ph; f.scale.set(1, 0.9 + 0.22 * Math.sin(t * 11) * Math.sin(t * 4.3), 1); f.rotation.y = t * 1.7; f.visible = (CBZ.nightAmount || 0) > 0.2 || !ped._pubProp; };
+    pr.add(f); ped.group.add(pr); ped._pubProp = pr;
+    if (ped.char) { ped.char._pubProp = pr; ped.char._pubPropKind = "flag"; ped.char._pubPh = ph; }
+    setPose(ped, "pubFlag");
+    if (CBZ.heldPropWatch) { try { CBZ.heldPropWatch(ped); } catch (e) {} }
+  }
   // THE BULLHORN: a protest leader's megaphone. Origin = the fist on the
   // handle, +z = the way the horn speaks; poses.js pubBullhorn holds it at
   // the mouth every frame (mob.js draws the same thing instanced)
@@ -3564,7 +3597,7 @@
     if (doors.length) CBZ.mob.yard(PROT.mob, { x0: x0, x1: x1, z0: z0, z1: z1, doors: doors });
     if (Pr && Pr.fallBack && doors.length) { try { Pr.fallBack(doors); } catch (e) { console.error("[pub] fall back", e); } }
     const blood = bloodNow(), on = CBZ.presStorm && CBZ.presStorm.crowd && CBZ.presStorm.crowd({
-      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, anger: ms ? ms.anger : 0.9, line: overHim(), ended: stormEnds });
+      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
     // (his own people did not come to stand between a mob and a house)
     if (PROT.rival && CBZ.mob.get(PROT.rival)) { CBZ.mob.disperse(PROT.rival, true, { x: gp.x + o.x * 20, z: gp.z + o.z * 20 }); PROT.told.rivalEnd = true; }
     PROT.storm = !!on;
@@ -4174,7 +4207,7 @@
     // THE PROPS AND THE ROAR ARE SHARED (city/mob.js, city/address.js): a
     // marcher's sign, a supporter's flag, the placard and cheer poses, the
     // card the sign is lettered on, and the speech crowd's answer.
-    props: { sign: giveSign, flag: giveFlag, bullhorn: giveBullhorn, lower: lowerProp, hype: hype, pose: setPose, signMats: signMats, signTex: signTex, placard: PLACARD, placardGeo: placardGeo },
+    props: { sign: giveSign, flag: giveFlag, torch: giveTorch, torchParts: torchParts, bullhorn: giveBullhorn, lower: lowerProp, hype: hype, pose: setPose, signMats: signMats, signTex: signTex, placard: PLACARD, placardGeo: placardGeo },
     react: function (kind) { if (CROWD.members.length) react(kind === "boo" ? "boo" : "cheer", false); return CROWD.members.length; },
     _setCrisis: function (id) { _crisisOverride = id || null; return crisis(); },
     _startGateSpeech: beginGateSpeech,

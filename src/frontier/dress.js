@@ -240,6 +240,6 @@
   C.onUpdate&&C.onUpdate(41.8,dt=>{
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena;if(!p||!A||A.kerbParked==null||!C.cityAddParkedCar)return;
-    for(const q of PARKED)if(!q.car&&q.A===A&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
+    for(const q of PARKED)if(!q.car&&q.A===A&&(!q.when||q.when())&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
   });
 })(window.CBZ);

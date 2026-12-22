@@ -1669,7 +1669,7 @@
   // the way across one storey, or null; the points where it goes through a door say so
   // (`body` metres of clearance: a man is half a metre to the mover, so the
   // first ask leaves him that; a tight doorway is asked for again closer)
-  function planFloor(a, b, y, margin, body) {
+  function planFloor(a, b, y, margin, body, slack) {
     const m = margin || 7, PR = body || PLAN_R;
     const x0 = Math.min(a.x, b.x) - m, x1 = Math.max(a.x, b.x) + m, z0 = Math.min(a.z, b.z) - m, z1 = Math.max(a.z, b.z) + m;
     const cell = (x1 - x0) * (z1 - z0) / (CELL * CELL) > PLAN_MAX ? 0.5 : CELL;
@@ -1725,7 +1725,7 @@
     const s = near(cellOf(a)), t = near(cellOf(b));
     if (s < 0 || t < 0) return null;
     // the end has to be a place he can stand, not the other side of a wall from one
-    if (Math.hypot(x0 + (t % nx) * cell - b.x, z0 + ((t / nx) | 0) * cell - b.z) > 1.1) return null;
+    if (Math.hypot(x0 + (t % nx) * cell - b.x, z0 + ((t / nx) | 0) * cell - b.z) > (slack || 1.1)) return null;
     // A* on eight neighbours, no cutting a corner
     const g0 = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), heap = [], tx = t % nx, tz = (t / nx) | 0;
     const h = function (q) { const dx = Math.abs(q % nx - tx), dz = Math.abs(((q / nx) | 0) - tz); return dx + dz - 0.586 * Math.min(dx, dz); };
@@ -1860,6 +1860,14 @@
     p.controlled = true; p.staffPost = null;
     return true;
   }
+  // the next place on his way that is out of the doorway he is stuck in, if nobody sees him go from here to there
+  function pastIt(w, p) {
+    const L = CBZ.leave; if (!L || !L.unseen || (w.past || 0) >= 3 || !L.unseen(p.pos)) return null;
+    for (let i = Math.min(w.i, w.i0 == null ? w.i : w.i0); i < w.pts.length; i++) { const q = w.pts[i], d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d > 9) return null; if (q.door || q.stair || d < 1.2) continue; if (!L.unseen({ x: q.x, y: q.y || 0, z: q.z })) return null; w.i = i; return q; }
+    return null;
+  }
+  // (for whoever wants to know why somebody stands still: the film tools)
+  function walkInfo(p) { const w = walkerOf(p); return w ? { i: w.i, n: w.pts.length, at: w.pts[w.i] || null, next: w.pts[w.i + 1] || null, stuck: +w.stuck.toFixed(1), looks: w.plans, past: w.past || 0 } : null; }
   function walkCancel(p) { for (let i = WALKERS.length - 1; i >= 0; i--) if (WALKERS[i].p === p) WALKERS.splice(i, 1); }
   function tickWalkers(dt) {
     for (let k = WALKERS.length - 1; k >= 0; k--) {
@@ -1882,7 +1890,15 @@
       } else if (w.stuck > 3.2) {
         // something is in the way that the plan did not know (a man, a moved
         // chair): look again from here; four looks and he gives it up
-        if (++w.plans > 4) { end(false); continue; }
+        if (!w.plans) w.i0 = w.i;                                       // (where it was he could not get on: every look below tries a point further)
+        if (++w.plans > 4) {
+          // four looks, and he is stuck: where nobody can see it, neither here nor there, he
+          // is past it (a door's leaf, a chair, a man who stands in the way: the Vice
+          // President stood behind his own front door until his oath was over). In view he
+          // gives up, as before.
+          const n2 = pastIt(w, p); if (!n2) { end(false); continue; }
+          p.pos.x = n2.x; p.pos.z = n2.z; if (n2.y != null && p.group) p.pos.y = n2.y; w.plans = 0; w.best = Infinity; w.stuck = 0; w.past = (w.past || 0) + 1; go(w, p, w.pts[w.i]); continue;
+        }
         const n = w.plans % 2 === 0 && w.i < w.pts.length - 1 ? null : houseRoute(p.pos, w.to);
         w.best = Infinity; w.stuck = 0;
         if (n && !w.o.fixed) { w.pts = n; w.i = 0; } else w.i++;
@@ -1925,7 +1941,10 @@
     const L = guestLane(), k = L ? L.at(L.len) : { x: G.stand.x, z: G.stand.z + 10 };
     return a.concat([{ x: G.arch.x, z: G.arch.z, y: 0 }], approach(k).reverse(), [{ x: k.x + 2.2, z: k.z, y: 0 }]);
   }
-  function outsideRoute(a, b) { const L = planFloor(a, b, 0.1, 14, 0.7) || planFloor(a, b, 0.1, 30, 0.45); return (L || [{ x: b.x, z: b.z }]).map(function (w) { return { x: w.x, z: w.z, y: 0 }; }); }
+  // (SOMETHING STANDS ON THE SPOT: as near to it as there is room. It was a straight
+  // line then, and the Vice President stood at the wall of his own wing, fifty metres
+  // from his oath, because the limousine was parked where he should have stood.)
+  function outsideRoute(a, b) { const L = planFloor(a, b, 0.1, 14, 0.7) || planFloor(a, b, 0.1, 30, 0.45) || planFloor(a, b, 0.1, 30, 0.45, 4.5); return (L || [{ x: b.x, z: b.z }]).map(function (w) { return { x: w.x, z: w.z, y: 0 }; }); }
   // he leaves the estate: on foot, by the doors, and off the world unseen
   function leaveHouse(p, tag, o) {
     if (!p || p.dead) return false;
@@ -3208,6 +3227,8 @@
   }
   function chiefVisit(first) {
     if (!first && M.chiefDay === day()) return null;
+    // (nobody comes in with the day while a crowd is in the house: she comes when it is over)
+    if (CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) { M.later.push({ at: CLOCK + 20, fn: function () { chiefVisit(first); } }); return null; }
     // no Chief of Staff, nobody walks in with the day
     if (CBZ.presidentStaff && CBZ.presidentStaff.vacant && CBZ.presidentStaff.vacant("chief")) return null;
     M.chiefDay = day();
@@ -3743,7 +3764,7 @@
     _outside: outsideRoute,
     // harness: send whoever is on his way home again (the gate's own test)
     _dismiss: function () { if (GUEST.v) turnBack("turnedback", null, "shut"); return !GUEST.v; },
-    walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, houseOf: houseOf, bodyFor: guestBody,
+    walkHouse: walkHouse, walkCancel: walkCancel, walkInfo: walkInfo, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, houseOf: houseOf, bodyFor: guestBody,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },
     // still carrying him to the chair (the run's first seconds, before he has
