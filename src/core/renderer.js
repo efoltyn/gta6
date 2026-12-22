@@ -113,8 +113,13 @@
     // default every program reads). LIFT is a floor under black — black
     // reads as (5, 11, 20) — which is a look until there is nothing on screen
     // but black: the prison's blackout pushes it to 1 (CBZ.setBlackLevel).
+    // cbzRod: 0..1, how far the eye has gone over to its rods (core/gfx.js, the
+    // city's dark). Rods see no colour, so what is DARK on screen loses its
+    // hue and leans to blue-grey, and whatever a lamp or a torch lights keeps
+    // it: the colour comes back where the light is. 0 = the same floats as ever.
     const custom = [
       "uniform float cbzLiftCut;",
+      "uniform float cbzRod;",
       "uniform vec4 cbzGrade;",
       "vec3 CustomToneMapping( vec3 color ) {",
       // --- ACES, verbatim from three's own implementation (r128) ---
@@ -135,6 +140,7 @@
       "  color = pow( max( color / " + glslF(PIVOT) + ", vec3( 1e-5 ) ), vec3( " + glslF(CONTRAST) + " ) ) * " + glslF(PIVOT) + ";",
       "  float cbzLum = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );",
       "  color = mix( vec3( cbzLum ), color, " + glslF(SAT) + " + cbzGrade.w );",
+      "  color = mix( color, cbzLum * vec3( 0.86, 1.0, 1.22 ), cbzRod * ( 1.0 - smoothstep( 0.004, 0.055, cbzLum ) ) );",
       "  color *= vec3( 1.0 ) + cbzGrade.xyz;",
       "  color = color * vec3( " + GAIN.map(function (v) { return glslF(v); }).join(", ") + " )",
       "        + vec3( " + LIFT.map(function (v) { return glslF(v); }).join(", ") + " ) * ( 1.0 - cbzLiftCut );",
@@ -148,6 +154,110 @@
 
     THREE.ShaderChunk.tonemapping_pars_fragment = chunk.replace(STUB, custom);
     toneMode = THREE.CustomToneMapping;
+  })();
+
+  /* ---------------- 1b. what the eye can still make out up close --------
+     The city's night (core/lights.js) is allowed to be black: starlight on
+     grass is under one step of an 8-bit screen. An eye in that dark still
+     makes out its own hands, the body it belongs to and the ground a few
+     steps ahead, and nothing past that. A hemisphere light cannot say
+     "near": raised far enough to walk by, it lifts the whole field to one
+     flat grey, which is the wash this replaces. So every lit surface takes a
+     little light that dies with its distance from the eye:
+       cbzEye.rgb  irradiance at the eye     cbzEye.w  how much of the noon
+                                             environment's 10% night floor is
+                                             taken away (core/gfx.js)
+       cbzEyeR.xy  the distance it starts to fall at, and is gone by (m)
+     Shaped by how squarely the surface faces the eye, so a body has form, and
+     evened over albedo, so pale sand does not glow where asphalt is only just
+     readable. In a lit room the same term is the room's own light, warm and
+     ending at the room, so the street through its window stays black.
+     No light object, no slot of core/lightpin.js's budget, no program
+     variant: a chunk edited once at load, fed by programUniforms (CBZ.
+     setNightEye). All zeros = nothing is added, in every other mode. */
+  CBZ.LAMP_DECAY = { hood: 2.1, dip: 3.2 };       // (read by the city's night only: installNightEye below)
+  (function installNightEye() {
+    const SC = THREE.ShaderChunk;
+    if (!SC || typeof SC.lights_pars_begin !== "string" || typeof SC.lights_fragment_begin !== "string") return;
+    if (SC.lights_fragment_begin.indexOf("vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );") < 0) return;
+    /* WHAT A LAMP DOES TO A ROAD. Headlights sit 0.7 m off the ground: at 25 m
+       they strike the asphalt at under two degrees, and a matte (Lambert)
+       surface gives back the cosine of that, 3% of the light. So a car's lamps
+       lit a crash cushion forty metres off bright yellow and the road to it
+       not at all. A real road is rough: every grain and pit has a face turned
+       to the lamp, and an eye that sits near the lamp (at the wheel, behind a
+       torch) sees exactly those faces. For the spot lights of the city's night:
+         cbzEyeR.z  0..1, how much of the cosine is forgiven (light x
+                    cos^(1-z) instead of x cos)
+         cbzEyeR.w  how much harder a PALE surface throws it straight back
+                    (lane paint, signs, crash cushions, a number plate: 0.85 and
+                    up; sand and skin are not): the glass beads and prisms of
+                    anything made to be seen at night
+       Both 0 = the cosine law as ever, to the last bit.
+       THE GRAIN. Forgiving the cosine of the BUMPED normal turned a road into
+       crumpled foil: at two degrees half the aggregate faces away from the lamp
+       (cosine 0, black) and the other half was raised to nearly full light. So
+       the light is the smooth ground's, and the grain is a ripple on it
+       (cbzGrain): a third either way at the most, less as the lamp climbs
+       (cosine 0.28 and up it is exactly the bump map's own shading), gone past
+       forty-five metres.
+       TWO LAMPS THAT DO NOT SHINE UP. A spot or point light has no hood, so a
+       car behind you lit the whole street to its roofs and a street lamp lit
+       the storeys above itself. The light says which it is by its decay (a
+       number no other light in the game uses, CBZ.LAMP_DECAY):
+         dip   a car's lamps: full a metre over the lamp at ten metres, gone by
+               two (the cut-off you see climb a wall as a car comes at it)
+         hood  a street lamp: full on the ground and the shop front, gone by the
+               second floor */
+    SC.lights_pars_begin = [
+      "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
+      "float cbzLampOn( const in float nl, const in float lv, const in vec3 alb ) {",
+      "  float k = clamp( nl, 0.0, 1.0 );",
+      "  float back = max( lv, 0.0 ); back *= back; back *= back; back *= back; back *= back; back *= back;",      // ^32: within ~15 degrees of the lamp
+      "  return pow( max( k, 0.004 ), - cbzEyeR.z ) * smoothstep( 0.0, 0.010, nl ) * ( 1.0 + cbzEyeR.w * back * smoothstep( 0.80, 0.90, max( alb.r, max( alb.g, alb.b ) ) ) );",
+      "}",
+      "float cbzGrain( const in float bump, const in float nl, const in float dist ) {",
+      "  return 1.0 + clamp( ( bump - nl ) / max( nl, 0.28 ), - 0.34, 0.34 ) * ( 1.0 - smoothstep( 14.0, 45.0, dist ) );",
+      "}",
+      // a reflector has no rim: its light thins to nothing. Three's cone ends in
+      // one smoothstep, and forgiving the cosine lifted the tail of it to a
+      // knife edge on the ground; cubed, it is a hot middle in a long skirt
+      "float cbzSkirt( const in float t ) { return t * t; }", "",
+    ].join("\n") + SC.lights_pars_begin;
+    // (viewMatrix's second column is the world's up, seen from the lens; a light's
+    // direction runs from the surface to the lamp, so this is the sine of how high
+    // the lamp stands over the spot it lights)
+    const RISE = "dot( directLight.direction, viewMatrix[ 1 ].xyz )";
+    const SPOT = "getSpotLightInfo( spotLight, geometryPosition, directLight );", POINT = "getPointLightInfo( pointLight, geometryPosition, directLight );";
+    const REST = "RE_Direct( directLight, geometryPosition, geometryNormal,";
+    const at = SC.lights_fragment_begin.indexOf(SPOT), end = at < 0 ? -1 : SC.lights_fragment_begin.indexOf(REST, at);
+    if (end >= 0) {
+      const src = SC.lights_fragment_begin;
+      SC.lights_fragment_begin = src.slice(0, at).replace("SpotLight spotLight;", "SpotLight spotLight;\n\tvec3 cbzSpotN;\n\tfloat cbzSpotL;")
+        .replace(POINT, POINT + "\n\t\tif ( cbzEyeR.z > 0.0 && pointLight.decay > 2.05 && pointLight.decay < 2.15 ) directLight.color *= smoothstep( 0.18, 0.56, " + RISE + " );") + SPOT + [
+        "",
+        "\t\tcbzSpotN = geometryNormal;",
+        "\t\tif ( cbzEyeR.z > 0.0 ) {",
+        "\t\t\tcbzSpotN = nonPerturbedNormal;",
+        "\t\t\tcbzSpotL = dot( cbzSpotN, directLight.direction );",
+        "\t\t\tdirectLight.color *= cbzLampOn( cbzSpotL, dot( geometryViewDir, directLight.direction ), material.diffuseColor ) * cbzGrain( dot( geometryNormal, directLight.direction ), cbzSpotL, length( vViewPosition ) );",
+        "\t\t\tdirectLight.color *= cbzSkirt( smoothstep( spotLight.coneCos, spotLight.penumbraCos, dot( directLight.direction, spotLight.direction ) ) );",
+        "\t\t\tif ( spotLight.decay > 3.05 && spotLight.decay < 3.25 ) directLight.color *= smoothstep( - 0.20, - 0.10, " + RISE + " );",
+        "\t\t}",
+      ].join("\n") + src.slice(at + SPOT.length, end) + "RE_Direct( directLight, geometryPosition, cbzSpotN," + src.slice(end + REST.length);
+    }
+    SC.lights_fragment_begin += [
+      "",
+      "#if defined( RE_IndirectDiffuse )",
+      "  if ( cbzEyeR.y > 0.0 ) {",
+      "    float cbzEyeK = 1.0 - smoothstep( cbzEyeR.x, cbzEyeR.y, length( vViewPosition ) );",
+      "    cbzEyeK *= 0.55 + 0.45 * saturate( dot( geometryNormal, geometryViewDir ) );",
+      "    cbzEyeK *= 0.40 / ( 0.12 + dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );",
+      "    irradiance += cbzEye.rgb * cbzEyeK;",
+      "  }",
+      "#endif",
+      "",
+    ].join("\n");
   })();
 
   /* ---------------- 2 + 3. fog: aerial perspective + graded colour ------
@@ -660,7 +770,7 @@
   }
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
-    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = function () {};
+    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setNightEye = function () {};
   } else {
     // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
     // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
@@ -674,9 +784,22 @@
     const farAir = programUniforms({ cbzFarAir: 4 });
     CBZ.setFarAir = function (a, L, d0, d1) { if (+L > 0) farAir(a, L, d0, d1); else farAir(0, 0, 0, 0); };
 
+    /* CBZ.setNightEye(r, g, b, r0, r1, envCut, rod, rough, back) — the eye in
+       the dark (installNightEye above, the rods in installToneMap) and what a
+       lamp does to a rough or a pale surface (cbzLampOn). core/gfx.js calls it
+       every frame: the city's night, or all zeros. Steps are coarse on
+       purpose: each new value is written into every program there is. */
+    const eye = programUniforms({ cbzEye: 4, cbzEyeR: 4, cbzRod: 1 });
+    const stepE = CBZ.isMobileDevice ? 0.02 : 0.01;
+    CBZ.setNightEye = function (r, g, b, r0, r1, envCut, rod, rough, back) {
+      eye(q(r, 0, 4, stepE), q(g, 0, 4, stepE), q(b, 0, 4, stepE), q(envCut, 0, 1, 0.1),
+        q(r0, 0, 60, 0.5), q(r1, 0, 60, 0.5), q(rough, 0, 0.9, 0.05), q(back, 0, 8, 0.25), q(rod, 0, 1, 0.05));
+    };
+
     /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's
-       LIFT), taken away by k, 0..1. systems/prisonnight.js calls it every
-       frame with the blackout's sky cut (0 outside the prison). */
+       LIFT), taken away by k, 0..1. core/gfx.js is its one caller, every
+       frame: the prison blackout's sky cut (CBZ.skyCut, systems/
+       prisonnight.js) or what the city's dark takes, 0 anywhere else. */
     const black = programUniforms({ cbzLiftCut: 1 });
     CBZ.setBlackLevel = function (k) { black(q(k, 0, 1, 0.05)); };
 

@@ -2240,7 +2240,7 @@
     // the cabinet charcoal, the executive floor and the bar the chalk stripe
     // or navy worsted, the staff the off-the-rack grey or black.
     const sd = jobSeed(job);
-    if (/chief of staff|press secretary|national security adviser|\bminister\b|secretary of|cabinet|\bsenator\b|congress|assembly member|council member|\bmayor\b|governor|ambassador/i.test(job)) return roleSuit("official", sd);
+    if (/vice president|politician|campaign manager|chief of staff|press secretary|national security adviser|\bminister\b|secretary of|cabinet|\bsenator\b|congress|assembly member|council member|\bmayor\b|governor|ambassador/i.test(job)) return roleSuit("official", sd);
     if (/\bjudge\b|holds the bench|magistrate|district attorney|prosecutor|\blawyer\b|attorney|counsel|executive|\bceo\b|chairman|director|banker|bank manager|financier|investor/i.test(job)) return roleSuit("exec", sd);
     if (/\baide\b|staffer|staff assistant|\bsecretary\b|speechwriter|clerk of|press officer|intern|scheduler|analyst/i.test(job)) return roleSuit("staff", sd);
     if (/accountant|office|air traffic controller|yacht broker|receptionist/i.test(job)) return CAT.office;

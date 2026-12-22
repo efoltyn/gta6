@@ -1,0 +1,800 @@
+/* ============================================================
+   city/president_meet.js — CALL ANYONE TO YOUR OFFICE. THEY CAN SAY NO.
+
+   OWNER (2026-12-21): "I want to see vice president, be able to call anyone
+   to meet in my office and they can reject me."
+
+   This file is WHO, WHETHER and WHAT IS SAID. It has no bodies and draws
+   nothing: city/president_office.js walks the visitor in (the same path the
+   office's own aides use), city/phone_apps.js puts the question on the
+   phone, city/president_staff.js keeps the Vice President and the cabinet.
+
+   WHO       people(): the Vice President, the cabinet and the press
+             secretary, the leaders and a few members of Congress, the
+             governors, your rival, the gang bosses, the owners of the big
+             companies, a reporter, an envoy from each country, and the
+             people you have met. Every one is a person who already exists in
+             the world's own records; the reporter and the envoys are minted
+             once, as real ledger people, and stay the same people.
+   WHETHER   answerFor(id): read off the world at that moment, never a dice
+             roll. What he thinks of you (his own record: a cabinet loyalty,
+             his party's, his gang's standing, his country's relations), what
+             you did to him before (kept him waiting, threatened him, broke a
+             promise), whether he is afraid of not walking out again (who was
+             taken away in this office lately), your numbers, a vote on
+             removing you, a war, shooting at the gate, and how busy he is.
+             Five answers: now, later (at an hour he names), only if you give
+             him something, somebody else in his place, or no, with the real
+             reason. A no from somebody the country knows can be a headline.
+   THE TALK  menu(v) / act(v, choice): ask a favour, make an offer, lean on
+             him. Every outcome is one of the systems that already exist
+             (city/politics.js acts, the treasury, relations, gang standing,
+             the cabinet's nominations, city/custody.js for a man taken away).
+   MEMORY    what happened in the room is remembered on the person, and what
+             happened to ONE visitor is known to the rest.
+
+   Saved with the presidency (CBZ.presidency.staff().meet).
+   PUBLIC: CBZ.presidentMeet = { people, who, answerFor, ask, pay, visits,
+     due, place, menu, act, talk, ended, memory, audit }.
+   Check: node tools/president-meet-check.mjs
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ;
+  if (!CBZ || CBZ.presidentMeet) return;
+  const g = CBZ.game || (CBZ.game = {});
+
+  // ---- reads ----------------------------------------------------------------
+  function safe(fn, d) { try { const v = fn(); return v === undefined ? d : v; } catch (e) { return d; } }
+  function Pz() { return CBZ.presidency || null; }
+  function PS() { return CBZ.presidentStaff || null; }
+  function Pol() { return CBZ.politics || null; }
+  function seat() { const p = Pz(); return p && p.seat ? safe(function () { return p.seat(); }, null) : null; }
+  function day() { return safe(function () { return CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }, 0); }
+  function hour() { return safe(function () { return CBZ.citySunHour ? +CBZ.citySunHour() : 12; }, 12); }
+  function nowT() { return safe(function () { return CBZ.dayTime ? +CBZ.dayTime() : 0; }, 0); }
+  function daySecs() { return safe(function () { return CBZ.dayCycleSeconds ? +CBZ.dayCycleSeconds() : 2880; }, 2880) || 2880; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function surname(n) { const a = String(n || "").trim().split(/\s+/); return a[a.length - 1] || String(n || ""); }
+  function hash(s) { s = String(s); let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
+  function h01(s) { return (hash(s) % 10007) / 10007; }
+  function sir() { const P = CBZ.player; return ((P && P.gender) || g.playerGender) === "f" ? "ma'am" : "sir"; }
+  function pol() { const w = CBZ.cityWorldEnsure ? safe(function () { return CBZ.cityWorldEnsure(); }, null) : null; return (w && w.politics) || g.cityPolitics || null; }
+  function identity(sid) {
+    if (!sid || !CBZ.officials || !CBZ.officials.identityOf) return null;
+    const i = safe(function () { return CBZ.officials.identityOf(sid); }, null);
+    return i && i.name && i.name !== "Someone" ? i : null;
+  }
+  function polGet(id) { return safe(function () { return CBZ.polity.get(id); }, null); }
+  function enemy() { return safe(function () { return CBZ.warroom && CBZ.warroom.enemy ? CBZ.warroom.enemy() : null; }, null); }
+  function relation(cid) { const h = seat(); return h && CBZ.relations && CBZ.relations.get ? safe(function () { return +CBZ.relations.get(h.id, cid) || 0; }, 0) : 0; }
+  function shortName(id) {
+    const n = (polGet(id) || {}).name || id || "";
+    return String(n).replace(/^(the\s+)?(republic|kingdom|federation|empire|state|commonwealth|union)\s+of\s+/i, "").replace(/\s+(federation|republic|kingdom|empire|union)$/i, "").trim() || String(n);
+  }
+  function gangOf(id) { const L = CBZ.cityGangs || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === id) return L[i]; return null; }
+  function emit(evt, d) { const p = Pz(); if (p && p.emit) safe(function () { p.emit(evt, d); }); }
+  function news(verb, headline, sub) { emit("act", { verb: verb, headline: headline, sub: sub || "", news: true, breaking: false, reactions: [], day: day() }); }
+  function feel(o) { const P = Pol(); if (P && P.event) safe(function () { P.event("meeting", o); }); }
+  function money(n) { return "$" + Math.round(+n || 0).toLocaleString("en-US"); }
+
+  // the state of things, as anybody in the country can read it
+  function world() {
+    const h = seat(), rec = (h && h.rec) || {}, p = pol() || {};
+    const st = safe(function () { return Pz().status(); }, null) || {};
+    const con = safe(function () { return Pol().congress(); }, null);
+    const lock = safe(function () { return Pz().lockdown(); }, null);
+    const storm = safe(function () { return !!(CBZ.presStorm && CBZ.presStorm.active()); }, false);
+    const auth = /dictator|fascis|junta|monarch|communis/.test(String(rec.govType || ""));
+    return {
+      approval: Math.round(rec.approval != null ? +rec.approval : 50), scandal: +p.scandal || 0,
+      treasury: +rec.treasury || 0, tax: rec.taxRate != null ? +rec.taxRate : 0.1,
+      hour: hour(), day: day(), auth: auth, enemy: enemy(),
+      impeachIn: st.impeachDay != null ? Math.max(0, st.impeachDay - day()) : null,
+      party: con ? con.presParty : null, congress: con,
+      danger: !!(storm || (lock && lock.active) || (st.threat && st.threat.armed)),
+      fear: safe(function () { return +Pol().fear() || 0; }, 0),
+      stage: safe(function () { return CBZ.dissent.stage() | 0; }, 0),
+      campaign: !!(st.election && st.election.campaigning),
+    };
+  }
+
+  // ---- memory ---------------------------------------------------------------
+  // { who: {id: {like, fear, owes, wrong, wrongDay, word, asked, no, job}},
+  //   trap: [{day, w, how, name}], reporter, envoys: {cid: person}, due: [...] }
+  function M() {
+    const p = Pz(), s = p && p.staff ? safe(function () { return p.staff(); }, null) : null;
+    const root = s || (g._presMeetStub || (g._presMeetStub = {}));
+    const m = root.meet || (root.meet = {});
+    m.who = m.who || {}; m.trap = m.trap || []; m.envoys = m.envoys || {}; m.due = m.due || [];
+    return m;
+  }
+  function mem(id) { const m = M().who; return m[id] || (m[id] = { like: 0, fear: 0, owes: 0, wrong: null, wrongDay: -99, word: null, asked: -99, no: 0 }); }
+  function wrong(id, what, like, fear) {
+    const m = mem(id);
+    m.like = clamp(m.like - (like || 0), -80, 60); m.fear = clamp(m.fear + (fear || 0), 0, 80);
+    m.wrong = what; m.wrongDay = day();
+  }
+  // what happened to a visitor in this building is known to the next one
+  function trapped() { const d = day(); let w = 0; M().trap.forEach(function (t) { if (d - t.day <= 12) w += t.w * (1 - (d - t.day) / 16); }); return w; }
+  function lastTrap() { const L = M().trap; return L.length ? L[L.length - 1] : null; }
+
+  function mintPerson(key, gender, job) {
+    const S = PS();
+    if (S && S.mint) { const r = safe(function () { return S.mint("meet:" + key, gender, job); }, null); if (r) return r; }
+    return null;
+  }
+
+  // ================================================================
+  //  WHO
+  // ================================================================
+  const STAFF_TITLE = { vp: "Vice President", general: "General", chief: "Chief of Staff", bureau: "Bureau Director", police: "Police Commissioner", treasury: "Treasury Secretary",
+    cia: "CIA Director", ss: "Secret Service Director", interior: "Interior Minister", press: "Press Secretary" };
+  const STAFF = Object.keys(STAFF_TITLE);
+  function person(id, kind, name, title, o) {
+    return Object.assign({ id: id, kind: kind, name: name, title: title || "", gender: "m", sid: null, org: null, notable: 0.6, from: "town" }, o || {});
+  }
+  function staffPerson(role) {
+    const S = PS(), p = S && S.person ? safe(function () { return S.person(role); }, null) : null;
+    return p ? person(role, role === "vp" ? "vp" : "staff", p.name, STAFF_TITLE[role], { gender: p.gender || "m", sid: p.sid || null, role: role, from: "house", notable: 0.8 }) : null;
+  }
+  function senators() {
+    const con = safe(function () { return Pol().congress(); }, null);
+    if (!con || !con.members) return [];
+    const L = con.members.filter(function (m) { return m && m.status === "sitting" && m.name; });
+    L.sort(function (a, b) { return (b.leader ? 1 : 0) - (a.leader ? 1 : 0); });
+    return L.slice(0, 5).map(function (m) {
+      const opp = m.leader && con.presParty && m.party !== con.presParty;
+      const PN = { R: "Republican", D: "Democratic" };
+      return person("sen:" + m.sid, "sen", m.name, m.leader ? (PN[m.party] || "") + " Leader" : "Senator", { sid: m.sid, gender: m.gender || (identity(m.sid) || {}).gender || "m",
+        party: m.party, ideology: m.ideology || null, leader: !!m.leader, opposition: !!(con.presParty && m.party !== con.presParty), rival: opp, notable: m.leader ? 0.85 : 0.6 });
+    });
+  }
+  function governors() {
+    const h = seat();
+    let L = safe(function () { return CBZ.polity.list("state") || []; }, []);
+    if (h) L = L.filter(function (r) { return r && (r.parent === h.id || !r.parent); });
+    const out = [];
+    L.forEach(function (r) {
+      const sid = r.office && r.office.holder, i = sid && sid !== "player" ? identity(sid) : null;
+      if (i && out.length < 3) out.push(person("gov:" + r.id, "gov", i.name, "Governor", { sid: sid, gender: i.gender, org: r.id, place: r.name, approval: +r.approval || 50, notable: 0.7 }));
+    });
+    return out;
+  }
+  // the one who wants your chair: the name on the ballot against you, or the
+  // leader of the other party while there is no race
+  function rival() {
+    const h = seat();
+    const S = h ? safe(function () { return CBZ.elections.status(h.id); }, null) : null;
+    const C = S && S.candidates ? S.candidates.filter(function (c) { return c && c.name && c.sid !== "player" && !c.player && !c.isPlayer; })[0] : null;
+    if (C) return person("rival", "rival", C.name, "Challenger", { sid: C.sid || null, gender: C.gender || (identity(C.sid) || {}).gender || "m", notable: 0.85 });
+    return null;
+  }
+  function bosses() {
+    return (CBZ.cityGangs || []).filter(function (q) { return q && !q.isPlayer && q.id !== "player" && !q.absorbed && q.bossName && !(q.boss && q.boss.dead) && q.bossJailed == null; })
+      .map(function (q) { return person("gang:" + q.id, "gang", q.bossName, q.name, { org: q.id, sid: (q.boss && q.boss._sid) || null, gender: (q.boss && q.boss.gender) || "m", notable: 0.6 }); });
+  }
+  function owners() {
+    const B = CBZ.billionaires;
+    const L = B && B.founders ? safe(function () { return B.founders() || []; }, []) : [];
+    const out = [];
+    for (let i = 0; i < L.length && out.length < 3; i++) {
+      const r = L[i], id = identity(r.sid), co = safe(function () { return CBZ.corps.get(r.companyId); }, null);
+      if (id) out.push(person("biz:" + r.companyId, "biz", id.name, (co && co.name) || "Business owner", { sid: r.sid, gender: id.gender, org: r.companyId, notable: 0.65 }));
+    }
+    return out;
+  }
+  function reporter() {
+    const m = M();
+    if (!m.reporter) m.reporter = mintPerson("reporter", null, "reporter");
+    const r = m.reporter;
+    return r ? person("reporter", "press", r.name, "News One reporter", { sid: r.sid, gender: r.gender, notable: 0.5 }) : null;
+  }
+  function envoy(cid) {
+    // (the President game's countries are the real world's, not these)
+    const m = M(), rec = CBZ.presGame && CBZ.presGame.on ? null : polGet(cid);
+    if (!rec || rec.dissolved) return null;
+    if (!m.envoys[cid]) m.envoys[cid] = mintPerson("envoy:" + cid, null, "ambassador");
+    const r = m.envoys[cid];
+    return r ? person("envoy:" + cid, "envoy", r.name, "Ambassador of " + shortName(cid), { sid: r.sid, gender: r.gender, org: cid, notable: 0.65 }) : null;
+  }
+  function envoys() {
+    const h = seat();
+    return safe(function () { return CBZ.polity.list("country") || []; }, []).filter(function (r) { return r && r.id && (!h || r.id !== h.id) && !r.dissolved; })
+      .slice(0, 6).map(function (r) { return envoy(r.id); }).filter(Boolean);
+  }
+  function met() {
+    const D = CBZ.cityDialogue;
+    const L = D && D.contacts ? safe(function () { return D.contacts() || []; }, []) : [];
+    return L.slice(-6).filter(function (c) { return c && c.name; }).map(function (c) { return person("met:" + c.id, "met", c.name, c.friend ? "Friend" : (c.org ? String(c.org) : ""), { friend: !!c.friend, notable: 0.1, gender: c.gender || null }); });
+  }
+  function people() {
+    if (!seat()) return [];
+    const out = [];
+    STAFF.forEach(function (r) { const p = staffPerson(r); if (p) out.push(p); });
+    const rv = rival();
+    return out.concat(rv ? [rv] : [], senators(), governors(), owners(), bosses(), [reporter()].filter(Boolean), envoys(), met());
+  }
+  function who(id) {
+    if (!id || !seat()) return null;
+    if (STAFF_TITLE[id]) return staffPerson(id);
+    if (id.indexOf("leader:") === 0) return envoy(id.slice(7));       // you ring the leader; his ambassador is who can come
+    if (id.indexOf("envoy:") === 0) return envoy(id.slice(6));
+    const L = people();
+    for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i];
+    return null;
+  }
+  // the live body this person already has in the world, if any
+  function bodyOf(P) {
+    if (!P) return null;
+    if (P.role) { const S = PS(); const b = S && S.bodyOf ? safe(function () { return S.bodyOf(P.role); }, null) : null; if (b) return b; }
+    if (P.kind === "gang") { const q = gangOf(P.org); return q && q.boss && !q.boss.dead && q.boss.pos ? q.boss : null; }
+    const L = CBZ.cityPeds || [];
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i];
+      if (!q || q.dead || !q.pos) continue;
+      if (P.sid && (q._sid === P.sid || q._congress === P.sid)) return q;
+      if (P.kind === "met" && q.name === P.name && q.nameKnown) return q;
+    }
+    return null;
+  }
+
+  // ================================================================
+  //  WHAT HE THINKS OF YOU — every number is somebody else's record
+  // ================================================================
+  function like(P, W) {
+    const m = mem(P.id);
+    let v = 50;
+    if (P.role) v = safe(function () { return +PS().loyalty(P.role); }, 60);
+    else if (P.kind === "sen") v = safe(function () { return +Pol().partyLoyalty(P.party); }, 50) - (P.rival ? 12 : 0);
+    else if (P.kind === "gov") v = 50 + (W.approval - 50) * 0.5 + (h01("gov:" + P.id) - 0.5) * 30;
+    else if (P.kind === "rival") v = 26;
+    else if (P.kind === "gang") v = 46 + 0.4 * safe(function () { return +CBZ.cityGangStanding(P.org) || 0; }, 0) + 12 * (safe(function () { return Pol().debts()[P.org]; }, 0) | 0);
+    else if (P.kind === "biz") v = 54 + (0.12 - W.tax) * 160 + (h01("biz:" + P.id) - 0.5) * 20 - (W.stage >= 2 ? 8 : 0);
+    else if (P.kind === "press") v = 58 - W.scandal * 0.35 - (W.auth ? 25 : 0);
+    else if (P.kind === "envoy") v = W.enemy === P.org ? 5 : 50 + relation(P.org) * 0.5;
+    else if (P.kind === "met") {
+      const b = bodyOf(P), r = b && b.relPlayer;
+      v = P.friend ? 72 : 52;
+      if (r) v += ((r.respect || 0) + (r.affection || 0) + (r.loyalty || 0) - (r.grudge || 0) * 1.5) * 0.15;
+    }
+    return clamp(v + m.like, 0, 100);
+  }
+  // how sure he is that he walks out again
+  function fear(P, W) {
+    const m = mem(P.id);
+    let v = m.fear + W.fear * 0.25 + (W.auth ? 14 : 0) + trapped() * 26;
+    if (P.role) v *= 0.5;
+    if (P.kind === "gang") v += 40 - 12 * (safe(function () { return Pol().debts()[P.org]; }, 0) | 0);
+    if (P.kind === "press" && W.auth) v += 15;
+    if (P.kind === "envoy") v *= 0.4;                                    // nobody arrests an ambassador lightly
+    if (m.word != null && day() - m.word <= 2) v -= 40;                  // he has your word
+    return clamp(v, 0, 100);
+  }
+  const BUSY = { vp: 0.1, staff: 0.16, sen: 0.34, gov: 0.5, rival: 0.3, gang: 0.3, biz: 0.38, press: 0.12, envoy: 0.26, met: 0.2 };
+  const HOUR = ["midnight", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "noon"];
+  function hourWord(h) { h = Math.round(h) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : HOUR[h % 12]; }
+
+  // ================================================================
+  //  THE ANSWER
+  // ================================================================
+  /* why -> what he says. {s} is sir / ma'am, {n} your approval, {h} an hour,
+     {who} the last visitor who did not walk out, {d} days. One voice a kind,
+     falling back to the plain one. Short: it is a phone call. */
+  const NOW = {
+    vp: ["I'm down the hall. Coming over, {s}.", "Give me a minute. I'll walk over."], staff: ["On my way, {s}.", "I'm coming up now, {s}."],
+    sen: ["I'll be at your gate within the hour.", "All right. I'm getting my coat."], gov: ["I'm in the capital today. I'll come now."],
+    rival: ["Fine. I want to see your face when we talk."], gang: ["One car, no guns. I'm coming."], biz: ["For the President? I'll come now."],
+    press: ["I'm already in the car."], envoy: ["The embassy car is leaving now."], met: ["Me? At the Mansion? I'm coming."],
+  };
+  const LATER = {
+    vp: "I have people in my office. Give me until {h}.", staff: "I'm in the middle of something. I'll be there at {h}, {s}.", sen: "I'm on the floor until {h}. I'll come then.",
+    gov: "I'm in my own capital. I can be there at {h}.", rival: "I have a crowd waiting. {H}.", gang: "I sleep days. {H}, and I pick the car.", biz: "My board is sitting. {H}.",
+    press: "I'm on air. I'll be there at {h}.", envoy: "My day is full. {H} suits us.", met: "I'm at work. I could come at {h}.",
+  };
+  const NO = {
+    danger: { all: "There's shooting at your gate. I'm not driving into that.", staff: "They won't let me through the gate, {s}." },
+    vote: { all: "They vote on you in {d}. I can't be seen in that room.", vp: "They vote on you in {d}. If I walk in there, I'm part of it." },
+    war: { all: "We are at war. Send your surrender and I'll read it." },
+    trap: { all: "{who} went in there and didn't walk out. No.", gang: "{who} walked in there and never walked out. You think I'm stupid?" },
+    afraid: { all: "I don't think I'd be coming home after that meeting.", gang: "I walk in there, your people put me in a car. No.", press: "The last thing I'll do is walk into that building alone." },
+    numbers: { all: "You're at {n} percent. I'm not standing next to that.", biz: "You're at {n} percent. My shareholders would eat me." },
+    threat: { all: "You threatened me. We're done talking." },
+    waited: { all: "I sat in your hallway once. I won't do it again." },
+    broke: { all: "You gave me your word and you broke it." },
+    refused: { all: "I asked you for one thing and you said no. So: no." },
+    scene: { all: "Last time I left that room I felt sick. No." },
+    hate: { all: "I have nothing to say to you.", vp: "No. Ask somebody who still believes in you.", staff: "I do my job. I don't have to sit with you.", sen: "My people want you gone. What would I tell them?",
+      gov: "My state didn't vote for you and neither did I.", rival: "I'll see you at the vote. Not before.", gang: "You're no friend of mine. Lose this number.", biz: "You've cost me enough already.",
+      press: "I have my story. I don't need you for it.", envoy: "My government has nothing to say to you.", met: "I don't want anything to do with you." },
+    asked: { all: "I gave you my answer already." },
+  };
+  const WHY = { danger: "Shots were reported near the gate", vote: "Congress is about to vote on removing the President", war: "The two countries are at war", trap: "Others were detained in that office",
+    afraid: "Fears of being detained were cited", numbers: "The President's approval was cited", threat: "Threats by the President were cited", waited: "", broke: "A broken promise was cited", refused: "", scene: "", hate: "" };
+  const SENDS = { gang: { title: "Lieutenant", line: "I don't go to your house. My cousin will hear you out." }, biz: { title: "Company lawyer", line: "I'll send my lawyer. She speaks for me." },
+    envoy: { title: "Embassy counsellor", line: "I'm not available. My deputy will come." }, sen: { title: "Senate aide", line: "I can't come myself. My chief aide will." }, gov: { title: "Lieutenant Governor", line: "I'll send my lieutenant governor." },
+    rival: { title: "Campaign manager", line: "You can talk to my campaign manager." } };
+  function fill(t, W, o) {
+    o = o || {};
+    const T = lastTrap(), hw = hourWord(o.at || 0);
+    return String(t).replace(/\{s\}/g, sir()).replace(/\{n\}/g, String(W.approval)).replace(/\{h\}/g, hw).replace(/\{H\}/g, hw.charAt(0).toUpperCase() + hw.slice(1))
+      .replace(/\{who\}/g, T ? surname(T.name) : "The last one").replace(/\{d\}/g, W.impeachIn != null && W.impeachIn > 1 ? W.impeachIn + " days" : W.impeachIn === 0 ? "a few hours" : "a day");
+  }
+  function lineOf(T, kind) { const v = T[kind] || T.all; return Array.isArray(v) ? v : [v]; }
+  function held(gid) { return safe(function () { return Pol().held().filter(function (x) { return x.gang === gid; })[0] || null; }, null); }
+
+  function inCell(P) {
+    const b = bodyOf(P);
+    if (b && CBZ.custody && CBZ.custody.holds && safe(function () { return CBZ.custody.holds(b); }, false)) return true;
+    return !!(P.sid && safe(function () { return Pol().held().some(function (x) { return x.sid === P.sid; }); }, false));
+  }
+  // what would get him through the door (null: nothing you have)
+  function price(P, W) {
+    const T = function (id, label, line, o) { return Object.assign({ id: id, label: label, line: line }, o || {}); };
+    if (P.kind === "envoy") {
+      if (W.enemy === P.org) return T("peace", "Offer peace", "Say you'll stop shooting, and I'll come.");
+      return W.treasury >= 20000 ? T("aid", "$20,000 in aid", "Bring something to the table and I'll sit at it.", { cost: 20000 }) : null;
+    }
+    if (P.kind === "gang") {
+      const h = held(P.org);
+      if (h) return T("release", "Let " + surname(h.name) + " go", "You're holding " + surname(h.name) + ". He walks, I come.", { sid: h.sid });
+      return T("word", "You have my word", "Give me your word I walk out again.");
+    }
+    if (P.kind === "sen") return W.treasury >= 20000 ? T("state", "$20,000 for the state", "My state needs a bridge. Then we can talk.", { cost: 20000 }) : null;
+    if (P.kind === "gov") return W.treasury >= 25000 ? T("state", "$25,000 for the state", "Send my state its money first.", { cost: 25000 }) : null;
+    if (P.kind === "rival") return T("cameras", "Bring the cameras", "Only with cameras in the room when I walk in.");
+    if (P.kind === "biz") return T("tax", "A lower tax", "If this is about taxes going down, I'm free.");
+    if (P.kind === "press") return T("cameras", "On the record", "On the record, or I stay here.");
+    if (P.kind === "met") return (g.cash || 0) >= 500 ? T("cash", "$500 for the trip", "I'd lose a day's pay.", { cost: 500, own: true }) : null;
+    return T("about", "I need you", "Is this about my job? Tell me you still need me.");
+  }
+
+  /* answerFor(id) -> { verdict, why, line, etaSecs, at, price, sub, headline }
+     PURE: it changes nothing, so the check can ask it anything. */
+  function answerFor(id) {
+    const P = who(id);
+    if (!P) return { verdict: "gone", why: "gone", line: "", person: null };
+    const W = world(), m = mem(P.id), L = like(P, W), F = fear(P, W);
+    const house = P.from === "house";
+    const out = function (verdict, why, line, o) { return Object.assign({ verdict: verdict, why: why, line: line, person: P, like: Math.round(L), fear: Math.round(F) }, o || {}); };
+    const no = function (why) {
+      const T = NO[why] || NO.hate, ls = lineOf(T, P.kind);
+      const a = out("no", why, fill(ls[hash(P.id + W.day) % ls.length], W));
+      // a refusal by somebody the country knows gets out, when he has a reason to let it
+      if (P.notable >= 0.6 && P.kind !== "gang" && (L < 42 || why === "vote" || why === "numbers") && m.news !== W.day)
+        a.headline = { h: (P.title ? P.title.replace(/^News One /, "") + " " : "") + P.name + " refuses to meet the President", sub: WHY[why] || "" };
+      return a;
+    };
+    if (inCell(P)) return out("no", "held", P.kind === "sen" || P.kind === "gov" ? "This is the office. They took " + him(P) + " away. You know that." : (P.gender === "f" ? "She" : "He") + "'s in custody. " + (P.gender === "f" ? "She" : "He") + " can't take calls.");
+    const v = expected(P.id);
+    if (v) return out("coming", "coming", v.state === "due" ? "I said I'd come, and I'm coming." : "I'm already here.");
+    // said no today, and nothing has changed since
+    if (m.no === W.day && m.noKey === stateKey(L, F, W)) return out("no", "asked", fill(lineOf(NO.asked, P.kind)[0], W));
+
+    if (W.danger && !house) return no("danger");
+    if (P.kind === "envoy" && W.enemy === P.org) { const p = price(P, W); return m.wrong === "broke" && W.day - m.wrongDay < 6 ? no("broke") : out("price", "war", p.line, { price: p }); }
+    // he is afraid of you, and with reason
+    if (F >= 60 && F > L * 0.9) {
+      if (trapped() >= 0.75) return no("trap");
+      if (P.kind === "gang" && !(m.wrong === "broke" && W.day - m.wrongDay < 20)) { const p = price(P, W); return out("price", "afraid", p.line, { price: p }); }
+      return no("afraid");
+    }
+    // you did something to him, and he has not forgotten it
+    if (m.wrong && W.day - m.wrongDay < 5 && L < 45) return no(m.wrong);
+    // a vote on removing you: nobody in Congress wants to be in the picture
+    if (W.impeachIn != null && (P.kind === "sen" || (P.kind === "vp" && L < 50)) && L < 62) return no("vote");
+    if (L < (house ? 22 : 24)) return no("hate");
+    if (W.approval < 30 && L < 52 && /^(sen|gov|biz)$/.test(P.kind)) return no("numbers");
+    // on the fence: there is something he wants
+    if (L < (house ? 34 : 42)) { const p = price(P, W); return p ? out("price", "wants", p.line, { price: p }) : no("hate"); }
+    // busy: he names an hour (at night only your own house comes, and the boss, who sleeps days)
+    const night = W.hour >= 22 || W.hour < 6.5;
+    const slot = Math.floor(W.hour / 4);
+    const urgent = P.role === "general" && W.enemy;
+    const busy = h01("busy:" + P.id + ":" + W.day + ":" + slot) < (urgent ? 0.6 : BUSY[P.kind] || 0.2);
+    if (night && !house && P.kind !== "gang") return later(8, true);
+    if (busy && L < 54 && SENDS[P.kind] && !(m.word != null && W.day - m.word <= 2)) { const s = SENDS[P.kind]; return out("sends", "sends", s.line, { sub: { title: s.title }, etaSecs: eta(P) }); }
+    if (busy) return later(Math.ceil(W.hour) + 1 + (hash(P.id + W.day) % 2), false);
+    { const ls = lineOf(NOW, P.kind); return out("now", "now", fill(ls[hash(P.id + W.day + slot) % ls.length], W), { etaSecs: eta(P) }); }
+
+    function later(h, morning) {
+      const wait = morning ? ((h - W.hour + 24) % 24) : h - W.hour;
+      return out("later", "busy", morning ? "It's the middle of the night. Eight tomorrow." : fill(lineOf(LATER, P.kind)[0], W, { at: h % 24 }), { at: h % 24, etaSecs: Math.max(30, wait / 24 * daySecs()) });
+    }
+  }
+  function stateKey(L, F, W) { return Math.round(L / 6) + ":" + Math.round(F / 10) + ":" + (W.danger ? 1 : 0) + ":" + (W.impeachIn != null ? 1 : 0) + ":" + Math.round(W.approval / 8); }
+  // how long until he is at the gate (real seconds); your own people walk over
+  function eta(P) { return P.from === "house" ? 1 : P.kind === "gov" ? 60 : P.kind === "press" ? 18 : 25 + (hash(P.id + day()) % 25); }
+
+  // ---- asking for real ------------------------------------------------------
+  function ask(id) {
+    const a = answerFor(id);
+    if (a.verdict === "gone" || a.verdict === "coming") return a;
+    const P = a.person, m = mem(P.id);
+    m.asked = day();
+    if (a.verdict === "now" || a.verdict === "later" || a.verdict === "sends") book(P, a);
+    else if (a.verdict === "no" && a.why !== "asked" && a.why !== "held") {
+      m.no = day(); m.noKey = stateKey(like(P, world()), fear(P, world()), world());
+      if (a.headline) { m.news = day(); feel({ scandal: 1, all: -0.3 }); news("snub", a.headline.h, a.headline.sub); }
+      emit("meeting", { phase: "refused", id: P.id, name: P.name, why: a.why, text: P.name + " will not come: " + a.why });
+    }
+    return a;
+  }
+  // you gave him what he asked for
+  function pay(id) {
+    const a = answerFor(id);
+    if (a.verdict !== "price" || !a.price) return a.verdict === "coming" ? a : { verdict: "no", why: "gone", line: "Forget it.", person: a.person };
+    const P = a.person, r = settle(P, a.price);
+    if (!r.ok) return { verdict: "no", why: "cant", line: r.line || "You can't, can you?", person: P };
+    const L = lineOf(NOW, P.kind);
+    const b = { verdict: "now", why: "paid", line: fill(L[0], world()), person: P, etaSecs: eta(P) };
+    book(P, b, { cameras: a.price.id === "cameras" });
+    return b;
+  }
+  function declined(id) { const P = who(id); if (P) wrong(P.id, "refused", 4, 0); }
+  function settle(P, p) {
+    const h = seat(), rec = h && h.rec, m = mem(P.id);
+    if (p.cost) {
+      if (p.own) { if ((g.cash || 0) < p.cost) return { ok: false }; g.cash -= p.cost; if (CBZ.cityHudDirty) safe(function () { CBZ.cityHudDirty(); }); }
+      else { if (!rec || (rec.treasury || 0) < p.cost) return { ok: false, line: "Your treasury's empty. Everybody knows it." }; rec.treasury -= p.cost; }
+      m.like = clamp(m.like + 14, -80, 60);
+    }
+    if (p.id === "aid" && CBZ.relations && CBZ.relations.event && h) safe(function () { CBZ.relations.event(h.id, P.org, "trade", 10); });
+    if (p.id === "peace") { const r = safe(function () { return CBZ.warroom.peace(); }, null); if (!r || !r.ok) return { ok: false, line: (r && r.why) || "Your guns are still firing." }; }
+    if (p.id === "release") { const r = safe(function () { return Pol().pardon(p.sid); }, null); if (!r || !r.ok) return { ok: false }; m.like += 12; m.word = day(); }
+    if (p.id === "word") m.word = day();
+    if (p.id === "tax" && rec) { rec.taxRate = Math.max(0, (rec.taxRate != null ? rec.taxRate : 0.1) - 0.01); m.like += 14; }
+    if (p.id === "about") { const S = PS(); if (P.role && S && S.nudge) S.nudge(P.role, 8); }
+    if (p.id === "cameras") m.like += 6;
+    m.wrong = null;
+    return { ok: true };
+  }
+
+  // ---- the diary: who is coming -----------------------------------------------
+  // a visit: { id, sub, cameras, t (dayTime he is at the gate), state }
+  //   due      on his way to the gate; nobody has a body yet
+  //   coming   president_office.js has him, somewhere between the gate and the door
+  //   waiting  in the outer office
+  //   in       in the room with you
+  // The visits live HERE, with whatever the talk hangs on them (a body, a
+  // step); the save gets a plain copy of who is coming and when. A diary that
+  // is not the one this page wrote (a load, another character) is read back:
+  // whoever was between the gate and the door starts again at the gate.
+  let V = [], saved = null;
+  function diary() {
+    const m = M();
+    if (m.due !== saved) {
+      V = (Array.isArray(m.due) ? m.due : []).map(function (d) { return { id: d.id, t: +d.t || 0, state: "due", sub: d.sub || null, cameras: !!d.cameras }; });
+      saved = m.due;
+    }
+    return V;
+  }
+  function keep() { saved = M().due = V.map(function (v) { return { id: v.id, t: v.t, sub: v.sub || null, cameras: !!v.cameras }; }); }
+  function visits() { return diary().slice(); }
+  function expected(id) { const L = diary(); for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
+  function book(P, a, o) {
+    const v = { id: P.id, t: nowT() + (a.etaSecs || 1) / daySecs(), state: "due", sub: null, cameras: !!(o && o.cameras) };
+    if (a.sub) {
+      const r = mintPerson("sub:" + P.id, null, a.sub.title.toLowerCase());
+      if (r) v.sub = { name: r.name, gender: r.gender, sid: r.sid, title: a.sub.title };
+    }
+    diary().push(v); keep();
+    emit("meeting", { phase: "agreed", id: P.id, name: P.name, text: P.name + " will come" });
+    return v;
+  }
+  function due() {
+    const t = nowT(), L = diary();
+    for (let i = 0; i < L.length; i++) if (L[i].state === "due" && L[i].t <= t) return L[i];
+    return null;
+  }
+  // who is standing in front of you: himself, or the one he sent
+  function faceOf(v) {
+    const P = who(v.id);
+    if (!P) return null;
+    return v.sub ? Object.assign({}, P, { name: v.sub.name, gender: v.sub.gender, sid: v.sub.sid, title: v.sub.title, role: null, from: "town", stand: true, boss: P.name }) : P;
+  }
+  function place(v, state) { if (v) v.state = state; }
+
+  // ================================================================
+  //  THE TALK
+  // ================================================================
+  const ROOT = [["favour", "Ask a favour"], ["offer", "Make an offer"]];
+  function him(P) { return P.gender === "f" ? "her" : "him"; }
+  function vacancy() {
+    const S = PS(); if (!S || !S.vacant) return null;
+    for (let i = 0; i < STAFF.length; i++) if (safe(function () { return S.vacant(STAFF[i]); }, false)) return STAFF[i];
+    return null;
+  }
+  const FAV = {
+    speak: { label: "Speak for me", cost: 34 }, hill: { label: "Work Congress", cost: 34 }, street: { label: "Calm the street", cost: 40 },
+    truth: { label: "Tell me the truth", cost: 30 }, withme: { label: "I need you with me", cost: 26 },
+    vote: { label: "I need your vote", cost: 50 }, stop: { label: "Stop the vote on me", cost: 62 },
+    back: { label: "Stand with me", cost: 54 }, quiet: { label: "Keep the streets quiet", cost: 48 }, name: { label: "Give me a name", cost: 58 },
+    fund: { label: "Money for the treasury", cost: 56 }, bury: { label: "Bury the story", cost: 66 }, fair: { label: "Hear my side", cost: 40 },
+    trade: { label: "A trade deal", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Call off your people", cost: 44 }, word: { label: "What do people say?", cost: 10 },
+  };
+  function favours(P, W) {
+    if (P.kind === "vp") return ["speak", "hill", W.stage >= 1 ? "street" : "truth"];
+    if (P.kind === "staff") return ["truth", "withme"];
+    if (P.kind === "sen") return W.impeachIn != null ? ["stop", "vote"] : ["vote", "back"];
+    if (P.kind === "gov") return ["back", "street"];
+    if (P.kind === "rival") return ["truce"];
+    if (P.kind === "gang") return ["quiet", "name"];
+    if (P.kind === "biz") return ["fund", "back"];
+    if (P.kind === "press") return ["fair", "bury"];
+    if (P.kind === "envoy") return W.enemy === P.org ? ["peace"] : ["trade"];
+    return ["word", "back"];
+  }
+  function offers(P, W, v) {
+    const out = [];
+    if (P.kind === "gang" && held(P.org)) out.push(["pardon", "Let " + surname(held(P.org).name) + " go"]);
+    if (!v.sub && !P.role && P.kind !== "envoy" && P.kind !== "gang") { const r = vacancy(); if (r) out.push(["job", STAFF_TITLE[r]]); }
+    if (P.kind === "met") { if ((g.cash || 0) >= 500) out.push(["cash", "$500"]); }
+    else if (P.kind !== "envoy" && P.kind !== "vp" && W.treasury >= 20000) out.push(["money", "$20,000, quietly"]);
+    out.push(["thanks", P.role ? "You've earned more say" : "Thank " + him(P) + " in public"]);
+    return out.slice(0, 3);
+  }
+  // the choices on him right now, three at most
+  function menu(v) {
+    const P = faceOf(v);
+    if (!P) return [];
+    const W = world(), s = v.step || "root";
+    let L;
+    if (s === "favour") L = favours(P, W).map(function (k) { return ["f:" + k, FAV[k].label]; });
+    else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
+    else if (s === "lean") {
+      L = [["l:threat", "Threaten " + him(P)]];
+      if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Resign"]);
+      L.push(["l:detain", "Take " + him(P) + " away"]);
+    } else if (s === "counter") L = [["c:yes", v.counter.label], ["c:no", "No"]];
+    else if (s === "again") L = [["again", "Something else"], ["bye", "That's all"]];
+    else L = ROOT.concat([["lean", "Lean on " + him(P)]]);
+    return L.map(function (o) { return { id: o[0], label: o[1] }; });
+  }
+  const REPLY = {
+    yes: { vp: "Leave it with me.", staff: "Yes, {s}.", sen: "You'll have it.", gov: "I can do that.", rival: "For a week. Not longer.", gang: "Done. Now we're even.", biz: "Consider it done.", press: "All right. I'll listen.", envoy: "My government will agree.", met: "I'll do it." },
+    no: { vp: "No. Not with my name on it.", staff: "I can't do that, {s}.", sen: "I'd lose my seat.", gov: "My state won't have it.", rival: "Why would I save you?", gang: "That's not how this works.", biz: "It's bad business.", press: "That's not what I do.", envoy: "That is not possible.", met: "I'd rather not." },
+    counter: { sen: "Then my state gets something too.", gov: "Then my state gets something too.", gang: "It costs.", biz: "What do I get?", press: "Then I get the next story first.", envoy: "And what do we get?", rival: "What do I get?", met: "Is there something in it for me?", vp: "Then I want a real job here, not a chair.", staff: "I'd need to know you have my back, {s}." },
+  };
+  function sayAs(T, P, W) { return fill(T[P.kind] || T.staff, W); }
+
+  /* act(v, choiceId, ped) -> { line, end, how }. What it does goes through the
+     system that owns it; what he thinks of it is remembered. */
+  function act(v, c, ped) {
+    const P = faceOf(v), W = world();
+    if (!P) return { line: "", end: true };
+    const m = mem(v.id);
+    v.asks = v.asks || 0;
+    if (c === "favour" || c === "offer" || c === "lean") { v.step = c; return { line: "" }; }
+    if (c === "again") { v.step = "root"; return { line: "" }; }
+    if (c === "bye") return { line: bye(P, W, v), end: true, how: "done" };
+    const after = function (line, o) { v.asks++; v.step = v.asks >= 3 ? "end" : "again"; return Object.assign({ line: line }, o || {}); };
+    if (c.indexOf("f:") === 0) {
+      const k = c.slice(2), F = FAV[k];
+      const score = like(whoIs(v), W) + fear(whoIs(v), W) * 0.35 + m.owes * 12 + (h01("fav:" + v.id + k + W.day) - 0.5) * 16 - F.cost - (v.sub ? 8 : 0);
+      if (score >= 0) return after(run(k, P, W, v, m));
+      if (score >= -18) { const p = counter(P, W); if (p) { v.counter = p; v.wants = k; v.step = "counter"; return { line: sayAs(REPLY.counter, P, W) }; } }
+      if (k === "bury") { feel({ scandal: 5, all: -1 }); news("exposed", "President asked a reporter to bury a story", P.name + " says no"); m.wrong = "scene"; m.wrongDay = W.day; }
+      return after(sayAs(REPLY.no, P, W));
+    }
+    if (c === "c:yes") {
+      const r = settle(whoIs(v), v.counter), k = v.wants;
+      if (!r.ok) return after(r.line || "You can't, can you?");
+      return after(run(k, P, W, v, m));
+    }
+    if (c === "c:no") { m.like = clamp(m.like - 3, -80, 60); return after("Then we both wasted a trip."); }
+    if (c.indexOf("o:") === 0) return after(offer(c.slice(2), P, W, v, m, ped));
+    if (c === "l:threat") {
+      const T = ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable };
+      safe(function () { Pol().act("threaten", { target: T, by: "self", quiet: P.notable < 0.6 }); });
+      wrong(v.id, "threat", 18, 22);
+      if (P.role && PS() && PS().nudge) PS().nudge(P.role, -14);
+      const F = fear(whoIs(v), W);
+      if (F >= 45) { m.owes = clamp(m.owes + 1, 0, 3); return after("I hear you. What do you want?"); }
+      return after(P.kind === "gang" ? "You just threatened me in your own house." : "You'll be reading about this.", {});
+    }
+    if (c === "l:resign") return resign(P, W, v, m);
+    if (c === "l:detain") return detain(P, W, v, m, ped);
+    return { line: "", end: true };
+  }
+  function whoIs(v) { return who(v.id) || faceOf(v); }
+  function counter(P, W) {
+    const p = price(P, W);
+    if (!p || p.id === "cameras" || p.id === "peace" || p.id === "word") {
+      if (P.kind === "press") return { id: "cameras", label: "You get it first" };
+      if (P.kind === "gang") return W.treasury >= 20000 ? { id: "cash20", label: "$20,000", cost: 20000 } : null;
+      if (P.kind === "rival") return { id: "thanks", label: "A seat at the table" };
+      return null;
+    }
+    return p;
+  }
+  function run(k, P, W, v, m) {
+    const S = PS(), h = seat();
+    m.like = clamp(m.like - 3, -80, 60);
+    if (m.owes > 0) m.owes--;
+    const party = P.party || W.party;
+    if (P.kind === "vp" && /^(speak|hill|street)$/.test(k) && S && S.vpTask) { const r = S.vpTask(k); v.leaves = true; return (r && r.line) || sayAs(REPLY.yes, P, W); }
+    if (k === "truth") return (S && S.truth ? S.truth(P.role) : "") || "Nothing you don't already know, " + sir() + ".";
+    if (k === "withme") { if (P.role && S && S.nudge) S.nudge(P.role, m.with === W.day ? 0 : 6); m.with = W.day; return "I am, " + sir() + "."; }
+    if (k === "vote" && party) safe(function () { Pol().act("praise", { target: party, by: "self", quiet: true, scale: 1.6 }); });
+    if (k === "stop") { const C = safe(function () { return Pz().politicsStore().congress; }, null); if (C) C.impeach = Math.max(0, (C.impeach || 0) - 30); if (party) safe(function () { Pol().act("praise", { target: party, by: "self", quiet: true, scale: 1.6 }); }); }
+    if (k === "back") { feel({ all: 1.2 }); news("back", (P.title && P.kind !== "met" && P.kind !== "biz" ? P.title + " " : "") + P.name + " stands with the President", ""); }
+    if (k === "street" || k === "truce") feel({ all: 1.4 });
+    if (k === "quiet") { feel({ all: 0.6 }); if (CBZ.cityGangAddStanding) safe(function () { CBZ.cityGangAddStanding(P.org, 10); }); }
+    if (k === "name") return safe(function () { return Pz().bureauIntel(true); }, false) ? "Dry Gulch. That's where your bombers sleep." : "Nobody worth your time this week.";
+    if (k === "fund" && h && h.rec) { const n = 15000 + Math.round(like(whoIs(v), W) / 10) * 2500; h.rec.treasury = (h.rec.treasury || 0) + n; m.owes = 0; return money(n) + ". You'll remember who sent it."; }
+    if (k === "bury") feel({ scandal: -6 });
+    if (k === "fair") feel({ scandal: -2, all: 0.4 });
+    if (k === "trade" && h) { safe(function () { CBZ.relations.event(h.id, P.org, "trade", 12); }); news("trade", shortName(P.org) + " and the President agree a trade deal", ""); }
+    if (k === "peace") { const r = safe(function () { return CBZ.warroom.peace(); }, null); if (!r || !r.ok) return (r && r.why) || "My government says no."; }
+    if (k === "word") {
+      const A = safe(function () { return Pol().angriest(); }, null);
+      return W.approval < 35 ? "That you should go. Sorry. You asked." : A && A.anger > 60 ? "The " + String(A.name).toLowerCase() + " hate you. The rest are tired." : "That you're all right. That it could be worse.";
+    }
+    return sayAs(REPLY.yes, P, W);
+  }
+  function offer(k, P, W, v, m, ped) {
+    const h = seat(), rec = h && h.rec, S = PS();
+    if (k === "pardon") { const x = held(P.org), r = x ? safe(function () { return Pol().pardon(x.sid); }, null) : null; if (!r || !r.ok) return "You can't even do that."; m.like += 22; m.owes++; return "He walks today? Then I owe you one."; }
+    if (k === "cash") { if ((g.cash || 0) < 500) return "Keep it."; g.cash -= 500; m.like += 16; m.owes++; return "That's a lot of money. Thank you."; }
+    if (k === "money") {
+      if (!rec || (rec.treasury || 0) < 20000) return "With what money?";
+      const L = like(whoIs(v), W);
+      // an honest man tells somebody
+      if (P.kind !== "gang" && L < 30 && h01("clean:" + v.id) < 0.6) { wrong(v.id, "scene", 10, 0); feel({ scandal: 8, all: -1.5 }); news("exposed", P.name + " says the President offered money", ""); return "Did you just try to buy me?"; }
+      rec.treasury -= 20000;
+      safe(function () { Pol().act("bribe", { target: ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable }, by: "self" }); });
+      m.like = clamp(m.like + 18, -80, 60); m.owes = clamp(m.owes + 1, 0, 3);
+      if (P.role && S && S.nudge) S.nudge(P.role, 10);
+      return "We never talked about this.";
+    }
+    if (k === "job") {
+      const role = vacancy();
+      if (!role || !S || !S.appoint) return "There's no such chair.";
+      if (like(whoIs(v), W) < 38) return "Work for you? No.";
+      const r = S.appoint(role, { name: P.name, gender: P.gender, sid: P.sid, ideology: P.ideology || null, trait: like(whoIs(v), W) >= 70 ? "loyal" : "able" });
+      if (!r || !r.ok) return (r && r.why) || "That chair is taken.";
+      v.leaves = true;
+      return r.rejected ? "The Senate won't have me. You tried." : "I'll take it. When do I start?";
+    }
+    // thanks, or more say for your own people
+    if (P.role && S && S.nudge) { S.nudge(P.role, m.say === W.day ? 0 : 8); m.say = W.day; return "Thank you, " + sir() + ". I mean it."; }
+    safe(function () { Pol().act("praise", { target: ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable }, by: "self", quiet: P.notable < 0.6 }); });
+    m.like = clamp(m.like + 7, -80, 60);
+    return P.kind === "gang" ? "Keep my name out of your mouth." : "That's good of you.";
+  }
+  function resign(P, W, v, m) {
+    const S = PS();
+    if (P.role && S && S.dismiss) {
+      const r = S.dismiss(P.role, { via: "face", ped: v.ped || null, walkOut: false });
+      if (!r || !r.ok) { v.asks++; v.step = v.asks >= 3 ? "end" : "again"; return { line: (r && r.why) || "No." }; }
+      return { line: r.line, end: true, how: "resigned" };
+    }
+    // he was elected: only a frightened man, or one who owes you, gives it up
+    const F = fear(whoIs(v), W);
+    if (F + m.owes * 15 > 70 && F > like(whoIs(v), W)) {
+      const T = P.sid || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable };
+      news("resign", (P.title ? P.title + " " : "") + P.name + " resigns after meeting the President", "No reason was given");
+      safe(function () { const C = Pz().politicsStore().congress, x = C && C.members.filter(function (q) { return q.sid === T; })[0]; if (x && x.status === "sitting") { x.status = "resigned"; C.seats[x.party] = Math.max(0, C.seats[x.party] - 1); C.vacant++; } });
+      wrong(v.id, "scene", 40, 20);
+      return { line: "You'll have the letter in the morning.", end: true, how: "resigned" };
+    }
+    wrong(v.id, "scene", 14, 0);
+    news("defy", P.name + " refuses to resign", "The President asked in private");
+    v.step = "again"; v.asks++;
+    return { line: "People voted for me. You don't get to ask that." };
+  }
+  // TAKE HIM AWAY: the Secret Service is asked, and they may say no
+  // (city/politics.js order; the cuffs, the car and the cell are city/custody.js)
+  function detain(P, W, v, m, ped) {
+    const r = ped ? safe(function () { return Pol().order("ss", "detain", ped); }, null) : null;
+    if (!r || !r.ok) {
+      wrong(v.id, "threat", 30, 25);
+      if (P.notable >= 0.6 && P.kind !== "gang") news("defy", "Agents refuse to detain " + P.name + " at the Mansion", "");
+      return { line: "I'm leaving. Don't call me again.", agent: (r && r.line) || "No, " + sir() + ".", end: true, how: "stormed" };
+    }
+    return { line: P.kind === "gang" ? "I knew it." : "You can't do this. You can't!", agent: r.line, end: true, how: "detained" };
+  }
+  function bye(P, W, v) {
+    if (v.leaves) return "I'll get to it.";
+    const L = like(whoIs(v), W);
+    return P.role ? "Yes, " + sir() + "." : L >= 55 ? "Good to see you. Really." : L >= 35 ? "We'll see." : "I know the way out.";
+  }
+  // what he says as he stops in front of you
+  function hello(v) {
+    const P = faceOf(v), W = world(), L = like(whoIs(v), W);
+    if (!P) return "";
+    if (v.sub) return "I speak for " + surname(P.boss) + ". Go ahead.";
+    if (P.kind === "vp") return (PS() && PS().vpOpinion ? PS().vpOpinion() : "") || "You wanted me.";
+    if (v.kept) return "I've been sitting out there a while.";
+    if (P.role) return L < 35 ? "Yes?" : "You wanted to see me, " + sir() + ".";
+    if (P.kind === "gang") return L < 45 ? "You've got five minutes." : "Nice house. What do you need?";
+    if (P.kind === "press") return "Is this on the record?";
+    if (P.kind === "envoy") return L < 40 ? "My government is not happy with you." : "My government sends its regards.";
+    if (P.kind === "rival") return "So this is the room. What do you want?";
+    if (P.kind === "met") return "I've never been in here. What is it?";
+    return L < 40 ? "You have my attention. Not my support." : "Good to see you. What can I do?";
+  }
+
+  // THE CONVERSATION: one question at a time on the man himself
+  // (campaign_ui.js: buttons on a phone, E / hold E / the wheel with keys)
+  function talk(v, ped, done) {
+    const UI = CBZ.campaignUI, P = faceOf(v);
+    if (!UI || !UI.say || !P || !ped) { done("silent"); return; }
+    v.ped = ped; v.step = "root"; v.asks = 0;
+    let over = false;
+    const fin = function (how) { if (over) return; over = true; v.ped = null; done(how); };
+    v.stop = function () { over = true; v.ped = null; if (UI.clearDialogue) safe(function () { UI.clearDialogue(); }); };
+    const alive = function () { return !over && !ped.dead && !(CBZ.custody && CBZ.custody.holds && safe(function () { return CBZ.custody.holds(ped); }, false)); };
+    const speak = function (line, next) {
+      if (!line) { next(); return; }
+      if (CBZ.sayThen) CBZ.sayThen(ped, line, function (last) { next(last); }); else next(line);
+    };
+    const put = function (line) {
+      if (!alive()) return;
+      const L = menu(v);
+      if (!L.length || v.step === "end") { close(line); return; }
+      let pr = null;
+      const D = ["left", "right", "up"];
+      try { pr = UI.say(P.name, line || "", L.map(function (c, i) { return { id: c.id, label: c.label, dir: D[i] }; }), { actor: ped, timeout: false }); } catch (e) { pr = null; }
+      if (!pr || !pr.then) { fin("silent"); return; }
+      pr.then(function (c) {
+        if (!alive()) return;
+        if (c == null || c === "silence") { fin("silent"); return; }
+        const r = act(v, String(c), ped) || {};
+        if (r.agent) agentSays(r.agent);
+        if (r.end) { if (r.line) sayOnce(ped, r.line); fin(r.how || "done"); return; }
+        if (!r.line) { put(""); return; }
+        speak(r.line, put);
+      });
+    };
+    const close = function (line) { if (line) sayOnce(ped, line); fin("done"); };
+    speak(hello(v), put);
+  }
+  function sayOnce(ped, line) { if (CBZ.citySay) safe(function () { CBZ.citySay(ped, line, "#e8e2cf", Math.min(5, 1.8 + line.length * 0.05)); }); }
+  function agentSays(line) {
+    const h = seat(), D = h && CBZ.protection && CBZ.protection.get ? safe(function () { return CBZ.protection.get("off_" + h.id); }, null) : null;
+    const P = CBZ.player, L = (D && D.memberPedRefs) || [];
+    let b = null, bd = 1e9;
+    L.forEach(function (q) { if (!q || q.dead || !q.pos || !P) return; const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z); if (d < bd) { bd = d; b = q; } });
+    if (b) sayOnce(b, line);
+  }
+
+  // ---- how it ended -----------------------------------------------------------
+  /* done / silent   he said his goodbye and goes
+     kept            he waited outside and you never came
+     walkedout       you left the room while he was talking
+     detained / died / stormed / resigned / turnedback (the gate closed) */
+  function ended(v, how, o) {
+    const hurt = how === "died" || how === "detained";
+    if (!v || v.over === how || (v.over && !hurt)) return;        // (a visit already over can still end worse)
+    v.over = how;
+    const L = diary(), i = L.indexOf(v); if (i >= 0) { L.splice(i, 1); keep(); }
+    const P = who(v.id) || { id: v.id, name: (v.sub && v.sub.name) || (o && o.name) || "", notable: 0.3, kind: "met" };
+    const name = v.sub ? v.sub.name : P.name, m = mem(v.id), d = day();
+    if (how === "kept") { wrong(v.id, "waited", 12, 0); if (P.notable >= 0.6 && P.kind !== "gang" && !P.role) news("snub", "President keeps " + P.name + " waiting, then doesn't show", ""); if (P.role && PS() && PS().nudge) PS().nudge(P.role, -4); }
+    else if (how === "walkedout") { wrong(v.id, "waited", 8, 0); if (P.role && PS() && PS().nudge) PS().nudge(P.role, -3); }
+    else if (how === "detained" || how === "died") {
+      const broke = m.word != null && d - m.word <= 3;
+      M().trap.push({ day: d, w: (how === "died" ? 1.6 : 1) * (broke ? 1.3 : 1) * (v.sub ? 0.7 : 1), how: how, name: name });
+      if (M().trap.length > 8) M().trap.shift();
+      wrong(v.id, broke ? "broke" : "scene", 40, 40);
+      if (P.kind === "gang" && CBZ.cityGangAddStanding) safe(function () { CBZ.cityGangAddStanding(P.org, broke ? -45 : -30); });
+      if (P.kind === "envoy" && seat() && CBZ.relations && CBZ.relations.event) safe(function () { CBZ.relations.event(seat().id, P.org, "insult", 35); });
+    } else if (how === "done" || how === "silent") {
+      if (v.cameras) { news("meet", "President meets " + P.name + " at the Mansion", "They spoke on camera"); feel({ all: 0.5 }); }
+      m.like = clamp(m.like + 1, -80, 60);
+    }
+    emit("meeting", { phase: "ended", id: v.id, name: name, how: how, text: name + ": " + how });
+  }
+
+  CBZ.presidentMeet = {
+    people: people, who: who, answerFor: answerFor, ask: ask, pay: pay, declined: declined,
+    visits: visits, expected: expected, due: due, place: place, faceOf: faceOf, bodyOf: bodyOf,
+    hello: hello, menu: menu, act: act, talk: talk, ended: ended,
+    memory: function (id) { return id ? Object.assign({}, mem(id)) : M(); },
+    trapped: trapped,
+    audit: function () { return { people: people().length, coming: diary().map(function (v) { return v.id + ":" + v.state; }), trapped: +trapped().toFixed(2) }; },
+    _like: function (id) { const P = who(id); return P ? like(P, world()) : null; }, _fear: function (id) { const P = who(id); return P ? fear(P, world()) : null; }, _world: world,
+  };
+})();

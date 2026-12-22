@@ -5899,6 +5899,7 @@
        a FIREARM drawn (not holstered, not melee) .... FIRST
        a melee weapon (bat, knife, shank) ............ third
        a lit flashlight, or binoculars up ............ FIRST
+       the phone's light, held out ................... third
        empty hands .................................... third
 
      Being hit or knocked down does not change it: armed is first person,
@@ -5918,7 +5919,9 @@
       return (w && w.melee) ? "tp" : "fp";
     }
     if (g && (CBZ.economyMode ? CBZ.economyMode() : g.mode === "city") && g.cityMeleeWeapon) return "tp";
-    if (CBZ.playerFlashlight && CBZ.playerFlashlight.on && CBZ.playerFlashlight.on()) return "fp";
+    // (the phone's light keeps the third person: the body is what holds it out)
+    if (CBZ.playerFlashlight && CBZ.playerFlashlight.on && CBZ.playerFlashlight.on() &&
+        !(CBZ.playerFlashlight.kind && CBZ.playerFlashlight.kind() === "phone")) return "fp";
     if (CBZ.hmBinoculars && CBZ.hmBinoculars.active && CBZ.hmBinoculars.active()) return "fp";
     return "tp";
   }

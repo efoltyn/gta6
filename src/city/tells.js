@@ -311,6 +311,7 @@
   function drop(i) {
     const p = telling[i];
     telling.splice(i, 1);
+    if (p) { p._tellOff = _clock + 3 + pedHash(p, 0x7E17) * 4; p._tellSlow = 0; }
     release(p);
   }
   function standDown() {
@@ -504,6 +505,11 @@
       if (react >= REACT_CAP && ambient >= AMBIENT_CAP) break;
       const p = peds[i];
       if (!p || p._tellKind) continue;                       // already telling
+      // he has to have been STANDING a moment, and not to have just dropped one:
+      // a man slowing for half a step used to strike the pose and lose it again
+      if ((p.speed || 0) > 0.2) { p._tellSlow = 0; continue; }
+      p._tellSlow = (p._tellSlow || 0) + 1;
+      if (p._tellSlow < 3 || (p._tellOff || 0) > _clock) continue;
       if (!free(p) || !poseFree(p)) continue;
       const dcam = d2(p.pos.x, p.pos.z, cam.x, cam.z);
       if (dcam > AMBIENT_R * AMBIENT_R) continue;            // nobody could see it
