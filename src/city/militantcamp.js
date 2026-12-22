@@ -330,6 +330,28 @@
     });
   }
 
+  let truckArt = null;
+  function truckKit() {
+    if (truckArt) return truckArt;
+    const B = CBZ.kerbBake(), C = CBZ.kerbBake(), add = function (D, g, x, y, z, k, ry) { const q = g.clone(); q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)), new THREE.Vector3(k, k, k))); const p = q.attributes; for (let i = 0; i < p.position.array.length; i++) { D.P.push(p.position.array[i]); D.N.push(p.normal.array[i]); D.C.push(p.color.array[i]); } };
+    // (x to the car's left, z ahead, y from the bed's floor; the bed runs 1.7 m back from z = 0)
+    const f = flag(); add(B, f.gear, 0.82, 0.0, -1.55, 0.38, 0); add(C, f.canvas, 0.82, 0.0, -1.55, 0.38, 2.6);
+    for (let i = 0; i < 5; i++) B.sph(0.2, 6, 4, i & 1 ? SAND : 0xa98f60, -0.52 + (i % 3) * 0.52 + (i > 2 ? 0.26 : 0), 0.09 + (i > 2 ? 0.15 : 0), -0.14, 1.3, 0.45, 0.8);
+    add(B, jerry(), -0.7, 0, -1.5, 1, 1.57); add(B, jerry(), -0.7, 0, -1.22, 1, 1.57);
+    truckArt = { gear: B.geo(), cloth: C.geo(), door: null };
+    const D = CBZ.kerbBake(); sheet(D, 30, 20, function (u, v) { return [0, v * 0.42, (0.5 - u) * 0.62]; }, function (u, v, i, j) { return mark(u, v) && h01(i, j) > 0.06 ? 0x5e1c16 : null; });
+    truckArt.door = D.geo();
+    [truckArt.gear, truckArt.cloth, truckArt.door].forEach(function (g) { g._shared = true; });
+    return truckArt;
+  }
+  /* dress a car as one of theirs. bed: { z1, floorY } (playercars.js partCtx.bed), w: its width */
+  function dressTruck(host, bed, w) {
+    mats(); const K = truckKit(), g = new THREE.Group(); g.name = "kites-truck";
+    const a = new THREE.Mesh(K.gear, matS), b = new THREE.Mesh(K.cloth, matC); a.position.set(0, bed.floorY, bed.z1); b.position.copy(a.position); a.castShadow = b.castShadow = true; g.add(a, b);
+    for (const s of [-1, 1]) { const d = new THREE.Mesh(K.door, matC); d.position.set(s * (w / 2 + 0.004), 0.72, 0.42); g.add(d); }
+    host.add(g); return g;
+  }
+
   // ---- MATERIALS -------------------------------------------------------------
   let matS = null, matC = null, matR = null;
   function mats() {
@@ -344,8 +366,14 @@
      found (a slope costs by its square, a side slope too, a crest is gone round),
      and rounded off. The path is kept (`camp.path`, gate first): it is also how a
      pickup of theirs gets home without asking a road. */
+  const tracks = {};
+  function frameOf(site) {
+    const face = site.road ? Math.atan2(site.road.x - site.x, site.road.z - site.z) : (site.face || 0), cs = Math.cos(face), sn = Math.sin(face);
+    return { x: site.x, z: site.z, road: site.road || null, face: face, w: function (lx, lz) { return { x: site.x + lx * cs + lz * sn, z: site.z - lx * sn + lz * cs }; } };
+  }
+  function track(site) { const k = site.id + ":" + Math.round(site.x); return tracks[k] || (tracks[k] = trackPath(frameOf(site))); }
   function trackPath(camp) {
-    const g = camp.w(0, 26), g1 = camp.w(0, 40), r = camp.road; if (!r) return [g, g1];
+    const g = camp.w(0, 15), g1 = camp.w(0, 40), r = camp.road; if (!r) return [g, g1];
     const C = 7, x0 = Math.min(g1.x, r.x) - 84, z0 = Math.min(g1.z, r.z) - 84, nx = Math.ceil((Math.max(g1.x, r.x) + 84 - x0) / C), nz = Math.ceil((Math.max(g1.z, r.z) + 84 - z0) / C), N = nx * nz;
     const H = new Float32Array(N).fill(NaN), h = function (i, k) { const q = k * nx + i; if (H[q] !== H[q]) H[q] = ground(x0 + i * C, z0 + k * C); return H[q]; };
     const D = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), heap = [], done = new Uint8Array(N);
@@ -479,7 +507,7 @@
     camp.posts.talk.push(Object.assign(camp.w(2.6, 9.2), { face: face + HP }), Object.assign(camp.w(3.6, 9.35), { face: face - HP }));
     // THE GUN BENCH, THE WATER, THE WASHING
     put(solid, bench(), -7.3, 6.6, 0.5, { box: [1.05, 0.42, 0.82], tag: "bench" }); camp.posts.bench = Object.assign(camp.w(-7.65, 5.85), { face: face + 0.5 });
-    put(solid, water(), -12.4, 8.6, 1.0, { box: [0.62, 0.42, 1.75], tag: "water" }); { const w = camp.w(-11.9, 8.9); spots.push([w.x, w.z, 1.5, 0x5a452b, 0.55]); }
+    put(solid, water(), -15.0, 8.9, 1.2, { box: [0.62, 0.42, 1.75], tag: "water" }); { const w = camp.w(-14.5, 9.2); spots.push([w.x, w.z, 1.5, 0x5a452b, 0.55]); }
     both(washing(4.2), 14.6, -0.6, HP + 0.05);
     // THE FUEL: off by itself, in the open
     { for (let i = 0; i < 9; i++) put(solid, drum([0x7a3a2b, 0x4c5a52, 0x8a7a3a][(i * 2 + (i >> 1)) % 3]), 11.6 + (i % 3) * 0.64, 9.9 + Math.floor(i / 3) * 0.64, i); put(solid, drum(0x7a3a2b), 10.4, 9.1, 0, { y: 0.29, roll: HP });
@@ -493,14 +521,14 @@
     // THE CAGE, where the headman can see it
     { const a = 0.45, lx = -7.4, lz = -14.8, c = put(solid, cage(), lx, lz, a); camp.cage = { x: c.x, y: y0, z: c.z, face: face + a, who: null };
       for (const q of [[0, -1.1, 1.3, 0.05], [-1.3, 0, 0.05, 1.1], [1.3, 0, 0.05, 1.1], [-0.55, 1.1, 0.75, 0.05]]) { const w = turn(lx, lz, a, q[0], q[1]); block(w[0], w[1], q[2], q[3], a, 2.1, "cage"); } }
-    // THE BAYS, noses to the gate, under nets; the lookouts on the lip of the hollow
-    [[-5.3, 13.2, 0.05], [-8.6, 12.5, 0.12], [5.9, 13.3, -0.05]].forEach(function (b) { const p = camp.w(b[0], b[1]); camp.bays.push({ x: p.x, z: p.z, face: face + b[2], car: null }); spots.push([p.x, p.z, 1.9, 0x2f2922, 0.45]); });
-    both(cover(7.6, 6.8, 3.1, true), -7.0, 12.9, 0.08); both(cover(4.4, 6.8, 3.1, true), 5.9, 13.3, -0.05);
+    // THE BAYS, each pointing at the gate's middle so a truck is out in one go, under nets; the lookouts on the lip of the hollow
+    [[-5.4, 12.6, 0.53], [-9.2, 10.9, 0.70], [6.0, 12.7, -0.58]].forEach(function (b) { const p = camp.w(b[0], b[1]); camp.bays.push({ x: p.x, z: p.z, face: face + b[2], car: null }); spots.push([p.x, p.z, 1.9, 0x2f2922, 0.45]); });
+    both(cover(8.6, 7.0, 3.1, true), -7.4, 11.6, 0.3); both(cover(5.0, 6.6, 3.1, true), 6.2, 12.5, -0.3);
     [[2.35, 44], [-2.1, 46]].forEach(function (q) { const p = camp.w(Math.sin(q[0]) * q[1], Math.cos(q[0]) * q[1]); camp.posts.look.push({ x: p.x, z: p.z, face: face + q[0] }); });
 
     // ONE MESH, ONE OF CANVAS, ONE ON THE GROUND
     const BU = THREE.BufferGeometryUtils, merge = BU && (BU.mergeGeometries || BU.mergeBufferGeometries), root = parent || (CBZ.city && CBZ.city.root) || CBZ.scene;
-    const grp = new THREE.Group(); grp.name = "kites-camp:" + camp.id;
+    const grp = new THREE.Group(); grp.name = "kites-camp:" + camp.id; grp.userData.dynamic = true;       // (merged already, and hidden by distance here: core/batch.js keeps out)
     function mesh(list, mat, name) {
       if (!merge || !list.length) return null;
       const g = merge(list, false); if (!g) return null;
@@ -509,7 +537,7 @@
       return m;
     }
     camp.mesh = mesh(solid, matS, "gear"); camp.canvas = mesh(cloth, matC, "canvas");
-    camp.path = trackPath(camp);
+    camp.path = track(site);
     if (camp.road) camp.sign = roadSign(camp, grp, spots);
     grp.add(camp.soil = soil(camp, camp.path, spots));
     sightBlock(camp, grp);
@@ -605,6 +633,6 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(61.3, tick);
 
-  CBZ.militantCamp = { sites: sites, build: build, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
+  CBZ.militantCamp = { sites: sites, build: build, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, track: track, frameOf: frameOf, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
     reset: function () { camps.length = 0; } };
 })();

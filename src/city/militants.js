@@ -148,9 +148,9 @@
   // ---- THE ROADS -----------------------------------------------------------------
   function roads() {
     if (S.road) return S.road;
-    const F = CBZ.frontier && CBZ.frontier.routes;
-    if (F) return (S.road = F.map(function (r) { return [{ x: r[0], z: r[1] }, { x: r[2], z: r[3] }]; }));
-    return (S.road = CBZ.desertRoads ? CBZ.desertRoads() : []);
+    const F = CBZ.frontier && CBZ.frontier.routes, L = F ? F.map(function (r) { return [{ x: r[0], z: r[1] }, { x: r[2], z: r[3] }]; }) : CBZ.desertRoads ? CBZ.desertRoads() : [];
+    // a point every 40 m: two roads meet anywhere along each other, not only at a corner
+    return (S.road = L.map(function (l) { const o = [l[0]]; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 40)); for (let k = 1; k <= n; k++) o.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }); } return o; }));
   }
 
   // ---- STAND A CAMP UP ------------------------------------------------------------
@@ -182,14 +182,14 @@
       at: function () { if (!m.ped) m.at = want(m); return station(c, m.at); },
       seat: function () { return c.up ? null : /^sit/.test(m.at || "") ? station(c, m.at).seat : null; },
       bed: function () { return c.up ? null : /^bed/.test(m.at || "") ? station(c, m.at).bed : null; },
-      alive: function () { return m.alive && !c.dead; },
+      alive: function () { return m.alive && !c.dead && !m.away; },      // (away: he went after you with a truck, militantroad.js has him)
       after: function (ped) {
         m.ped = ped; m.hp = ped.hp; m.busy = 0;
         ped.organization = ORG; ped._cellRank = m.row[0] === "head" ? "emir" : "runner"; ped._kite = c.id; ped.ammo = 240;
         if (c.up) { alarm(c, m); return; }
         settle(c, m, true);
       },
-      release: function (ped) { if (ped && ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "released"); if (m.ped === ped) m.ped = null; return false; },
+      release: function (ped) { if (ped && ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "released"); if (m.ped === ped) m.ped = null; return !!m.away; },
     });
   }
 
@@ -252,7 +252,10 @@
   function alarm(c, m) {
     const ped = m.ped; if (!ped || ped.dead) return;
     getUp(ped); hands(ped, false); m.going = false; m.rest = 0;
-    // each to the nearest bags nobody has yet; the gate and the lip stay where they are
+    // a driver goes to the gun on his truck (militantroad.js); the others each to the
+    // nearest bags nobody has yet; the gate and the lip stay where they are
+    const gun = CBZ.militantRoad && CBZ.militantRoad.gunFor(c, m);
+    if (gun) { m.gun = gun; post(c, m, gun, { kind: "guard", radius: 1.0, leash: 30 }); return; }
     if (AWAKE.test(m.at || "")) { post(c, m, station(c, m.at)); return; }
     let best = null, bd = 1e9;
     c.place.posts.cover.forEach(function (q) {
@@ -277,7 +280,7 @@
   function standDown(c) {
     if (!c.up) return;
     c.up = false; c.foe = null; c.warn = 0;
-    c.men.forEach(function (m) { m.cover = null; if (m.ped && !m.ped.dead) { m.ped.rage = null; m.at = null; m.going = false; } });       // (shift() sends each to his place)
+    c.men.forEach(function (m) { m.cover = null; if (m.gun) { if (m.gun.on && m.gun.t.mount && m.gun.t.mount.gunner === m.ped) CBZ.gunMount.leave(m.gun.t.mount); m.gun = null; } if (m.ped && !m.ped.dead) { m.ped.rage = null; m.at = null; m.going = false; } });       // (shift() sends each to his place)
     event("down", { camp: c.id });
   }
   function near(ped) { const P = CBZ.player && CBZ.player.pos; return P && ped.pos ? Math.hypot(ped.pos.x - P.x, ped.pos.z - P.z) : 1e9; }
@@ -294,12 +297,14 @@
       if (m.alive && (m.post && m.post.lost || ped && ped.dead)) { m.alive = false; m.ped = null; event("lost", { camp: c.id, man: m.row[0] }); if (!c.up) raise(c, killerOf(ped) || null, "shot"); else c.wary = S.t + 900; continue; }
       if (!m.alive) continue;
       live++;
+      if (m.away) continue;
       if (!ped) continue;
       // hit, or already at somebody's throat (peds.js: a body that is hurt turns on who did it)
       if (ped.hp < m.hp - 0.5) { m.hp = ped.hp; raise(c, killerOf(ped), "shot"); }
       else if (ped.hp > m.hp) m.hp = ped.hp;
       if (!c.up && ped.rage && !ped.rage.dead && ped.rage.organization !== ORG) raise(c, ped.rage, "fight");
       if (!c.up) shift(c, m);
+      else if (m.gun && CBZ.gunMount && !m.gun.on && m.gun.t.mount && Math.hypot(ped.pos.x - m.gun.x, ped.pos.z - m.gun.z) < 1.8) { if (ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "gun"); ped.rage = null; m.gun.on = CBZ.gunMount.man(m.gun.t.mount, ped); if (!m.gun.on) { m.gun = null; } }
     }
     if (!live) { if (!c.dead) over(c); return; }
 
@@ -382,11 +387,16 @@
     ["Walked since morning. Kites got my truck.", "See smoke out there? Don't go and look.", "I ran. Don't run. Pay them.", "After dark drive slow, lights off. That's how the locals do it."],
   ];
   const W = { on: false, L: null, s: 0, len: 0, side: 1, ped: null, said: 0, sayT: 0, day: -9, n: 0 };
-  function roadPath(a, b) {                       // along the roads from near a to near b (Dijkstra over their corners, once)
-    const N = [], E = [], R = roads();
+  function graph() {
+    const R = roads(); if (S.graph && S.graph.R === R) return S.graph;
+    const N = [], E = [];
     R.forEach(function (L) { L.forEach(function (p, i) { N.push(p); E.push([]); if (i) { const k = N.length - 1, d = Math.hypot(p.x - L[i - 1].x, p.z - L[i - 1].z); E[k].push([k - 1, d]); E[k - 1].push([k, d]); } }); });
-    // where two lines meet: a corner of one close to the other's run
-    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z); if (d < 45) { E[i].push([j, d + 1]); E[j].push([i, d + 1]); } }
+    // (where two lines meet, and one line's neighbours among themselves)
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z); if (d < 32) { E[i].push([j, d + 1]); E[j].push([i, d + 1]); } }
+    return (S.graph = { R: R, N: N, E: E });
+  }
+  function roadPath(a, b) {                       // along the roads from near a to near b
+    const N = graph().N, E = S.graph.E;
     function at(q) { let k = -1, bd = 1e9; N.forEach(function (p, i) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < bd) { bd = d; k = i; } }); return k; }
     const s = at(a), t = at(b), D = N.map(function () { return 1e9; }), prev = {}, open = new Set([s]); if (s < 0 || t < 0) return null; D[s] = 0;
     while (open.size) { let u = -1; open.forEach(function (k) { if (u < 0 || D[k] < D[u]) u = k; }); open.delete(u); if (u === t) break; E[u].forEach(function (e) { if (D[u] + e[1] < D[e[0]]) { D[e[0]] = D[u] + e[1]; prev[e[0]] = u; open.add(e[0]); } }); }
@@ -461,7 +471,7 @@
     walkerTick(step);
   }
 
-  function reset() { S.camps.length = 0; S.road = null; MC.reset(); W.on = false; W.ped = null; W.day = -9; W.post = null; }
+  function reset() { S.camps.length = 0; S.road = S.graph = null; MC.reset(); W.on = false; W.ped = null; W.day = -9; W.post = null; }
   function buildAll(city) {
     if (!CFG.MILITANTS) return;
     reset();

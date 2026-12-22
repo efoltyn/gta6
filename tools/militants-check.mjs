@@ -64,6 +64,8 @@ for (const c of M.camps) {
   ok(p.posts.cover.length >= c.men.length && !inCover, c.id + ": " + p.posts.cover.length + " places behind the bags for " + c.men.length + " men, " + inCover + " of them blocked");
   const rect = (q, yaw, hw, hl) => { for (let a = -1; a <= 1; a += 0.25) for (let b = -1; b <= 1; b += 0.2) { const lx = a * hw, lz = b * hl, x = q.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z = q.z - lx * Math.sin(yaw) + lz * Math.cos(yaw); if (solidAt(x, z, 0.02)) return false; } return true; };
   ok(p.bays.every((b) => rect(b, b.face, 1.05, 2.7)), c.id + ": a pickup fits in each of the " + p.bays.length + " bays");
+  { let hit = []; p.bays.forEach((b, i) => { const g = p.w(0, 21.5), L = Math.hypot(g.x - b.x, g.z - b.z), yaw = Math.atan2(g.x - b.x, g.z - b.z); for (let d = 0; d < L; d += 0.5) if (!rect({ x: b.x + Math.sin(yaw) * d, z: b.z + Math.cos(yaw) * d }, yaw, 1.05, 2.6)) { hit.push(i + " at " + d.toFixed(1) + " m"); break; } if (Math.abs(Math.atan2(Math.sin(yaw - b.face), Math.cos(yaw - b.face))) > 0.12) hit.push(i + " points past the gate"); });
+    ok(!hit.length, c.id + ": each truck is out of the gate in one go" + (hit.length ? ", not " + hit.join("; ") : "")); }
   { let clear = true; for (let lz = 13; lz < 40; lz += 1) if (!rect(p.w(0, lz), p.face, 1.7, 0.6)) clear = false; ok(clear, c.id + ": 3.4 m clear out of the gate"); }
   // the wall is a wall: from how much of the ring outside can you walk straight in between the wrecks?
   { let holes = 0; for (let a = 0; a < 360; a += 1) { const t = (a / 180) * Math.PI; if (Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) < 0.40) continue; let open = true; for (let r = 17; r < 25; r += 0.2) { const q = p.w(Math.sin(t) * r, Math.cos(t) * r); if (solidAt(q.x, q.z, 0.3)) { open = false; break; } } if (open) holes++; } ok(holes < 40, c.id + ": the wall is open at " + holes + " of 314 degrees (besides the gate)"); }
@@ -126,6 +128,55 @@ print("\nTHE MAN ON THE ROAD");
   M._t.S.t = 100; const game = CBZ.game.mode; CBZ.game.mode = "city"; M._t.tick(0.3); CBZ.game.mode = game; CBZ.cityStaffPost = pw;
   ok(W.on && W.L && W.len > 200, W.on ? "he walks " + Math.round(W.len) + " m of road from the west camp's tracks to the pumps, from " + Math.round(W.len - W.s) + " m out" : "nobody walks");
   if (W.on) { const q = posts[0] && posts[0].at(); ok(q && !M._t.onRoadHard, "he starts at " + Math.round(q.x) + ", " + Math.round(q.z) + ", on the shoulder"); let off = 0; for (let s = 0; s < W.len; s += 20) { const a = M._t.along(W.L, s, 0); if (!M.onRoad(a.x, a.z)) off++; } ok(off < 3, "his line leaves the road at " + off + " of " + Math.ceil(W.len / 20) + " points"); }
+}
+
+print("\nTHE ROAD (their groups; stand-in cars and people, no city)");
+{
+  const R = CBZ.militantRoad, g0 = CBZ.game.mode; CBZ.game.mode = "city"; const P = CBZ.player, you = CBZ.city.playerActor || P;
+  const put = (x, z) => { P.pos.set(x, H(x, z), z); if (you.pos && you.pos !== P.pos) you.pos.copy(P.pos); };
+  CBZ.dayCount && CBZ.dayCount(9); M.walker.day = 9; M.camps.forEach((c) => { c.up = false; c.foe = null; c.dead = false; c.men.forEach((m) => { m.ped = null; m.alive = true; }); });
+  // what it needs of the city: a car with a bed, a person, a seat
+  const mk = CBZ.cityMakeCar, pn = CBZ.cityPostNpc, un = CBZ.cityUnpostNpc, rd = CBZ.cityRouteDrive, seat = CBZ.carOccupancySeat, clr = CBZ.carOccupancyClear, uns = CBZ.cityUnseat, leave = CBZ.leave, mint = CBZ.npcLife.attach, ld = CBZ.gunMount.load; let cars = 0, people = 0;
+  CBZ.city.arena = CBZ.city.arena || { root, roads: [] }; CBZ.leave = null; CBZ.gunMount.load = () => Promise.resolve(false); CBZ.cityCars.length = 0;
+  CBZ.cityMakeCar = (x, z, h) => { const group = new THREE.Group(); group.position.set(x, 0, z); group.rotation.y = h; group.userData.carVisual = group; group.userData.vehicleDims = { width: 2.03, length: 5.85, height: 1.95 }; group.userData.partCtx = { bed: { z0: -2.86, z1: -1.12, floorY: 0.92 }, roofY: 1.95, roofZ: -0.3 }; root.add(group); const c = { group, pos: group.position, heading: h, v: 0, engineHp: 100 }; CBZ.cityCars.push(c); cars++; return c; };
+  CBZ.cityPostNpc = (x, z, o) => { people++; const group = new THREE.Group(); group.position.set(x, H(x, z), z); root.add(group); return { pos: group.position, group, hp: 130, char: { head: null }, kind: o.kind, job: o.job, weapon: o.weapon }; };
+  CBZ.cityUnpostNpc = () => { people--; }; CBZ.carOccupancyClear = () => {}; CBZ.carOccupancySeat = (c, s, p) => { p._npcAttached = { parent: c.group }; p._occSeat = { slot: s }; return true; }; CBZ.npcLife.attach = (p, par) => { p._npcAttached = { parent: par }; return true; }; CBZ.cityUnseat = (p, o) => { p._npcAttached = null; if (o.x != null) p.pos.set(o.x, H(o.x, o.z), o.z); };
+  CBZ.cityRouteDrive = (c, o) => { c._routeDrive = Object.assign({}, o); };
+  const drive = (dt) => { for (const c of CBZ.cityCars) { const r = c._routeDrive; if (!r) continue; const gx = r.target ? r.target.pos.x : r.goalX, gz = r.target ? r.target.pos.z : r.goalZ, d = Math.hypot(gx - c.pos.x, gz - c.pos.z), v = Math.min(r.topV, d * 1.5); c.heading = Math.atan2(gx - c.pos.x, gz - c.pos.z); c.v = v; c.vx = Math.sin(c.heading) * v; c.vz = Math.cos(c.heading) * v; c.pos.x += c.vx * dt; c.pos.z += c.vz * dt; for (const q of [c]) q.group.rotation.y = q.heading; } };
+  const run = (s, f) => { for (let t = 0; t < s; t += 0.1) { if (f) f(t); drive(0.1); M._t.S.t += 0.1; R._t.tick(0.1); } };
+  const said = [], sw = CBZ.speech.say; CBZ.speech.say = (a, t) => { said.push(t); return true; };
+  CBZ.nightAmount = 0; CBZ.cityHour(12); put(0, 0); CBZ.player.driving = false; R._t.tick(0.3);
+  const L = R.groups; ok(L.length === 3, L.length + " groups: " + L.map((g) => g.id + " " + g.trucks.length + " trucks").join(", "));
+  print("    " + [3, 8, 12, 18, 21, 23.8].map((h) => { CBZ.cityHour(h); return h + "h " + L.map((g) => R._t.plan(g)).join("/"); }).join("   ")); CBZ.cityHour(12);
+  for (const g of L) {
+    const b = g.block; ok(b && M.onRoad(b.x, b.z), g.id + ": its checkpoint is on the road" + (b ? ", " + Math.round(Math.hypot(b.x - g.c.road.x, b.z - g.c.road.z)) + " m from its tracks" : ""));
+    if (!b) continue; const st = g.state; g.state = "block"; const Q = g.trucks.map((t) => R._t.slot(g, t.i)); g.state = st;
+    // what is left of the road between the trucks for a car 2 m wide that has to weave
+    const free = (o, w) => { for (let s = -14; s < 26; s += 0.5) { const k = s < 2 ? 0 : s > 8 ? 1 : (s - 2) / 6, l = o[0] * (1 - k) + o[1] * k, x = b.x + Math.sin(b.h) * s + Math.cos(b.h) * l, z = b.z + Math.cos(b.h) * s - Math.sin(b.h) * l; for (const q of Q) { const dx = x - q.x, dz = z - q.z, lx = dx * Math.cos(q.h) - dz * Math.sin(q.h), lz = dx * Math.sin(q.h) + dz * Math.cos(q.h); if (Math.abs(lx) < 1.02 + w && Math.abs(lz) < 2.93 + w) return false; } } return true; };
+    let way = null; for (let a = -4; a <= 4 && !way; a += 0.4) for (let c = -4; c <= 4; c += 0.4) if (free([a, c], 1.1)) { way = [a, c]; break; }
+    ok(!!way && !free([1.8, 1.8], 1.0) && !free([-1.8, -1.8], 1.0), g.id + ": neither lane is open straight through, but a car can weave between the trucks" + (way ? " (" + way.map((v) => v.toFixed(1)).join(" to ") + " m)" : ""));
+  }
+  // you come to the first one by car
+  const g = L[0], b = g.block, car = { pos: new THREE.Vector3(), v: 0, vx: 0, vz: 0, heading: 0, group: new THREE.Group() }; P.driving = true; P._vehicle = car; CBZ.game.cash = 2000;
+  // (d metres short of it, on the road's own side)
+  const come = (d, v) => { const x = b.x - Math.sin(b.h) * d + Math.cos(b.h) * 1.8, z = b.z - Math.cos(b.h) * d - Math.sin(b.h) * 1.8; put(x, z); car.pos.copy(P.pos); car.v = v; car.heading = b.h; car.vx = Math.sin(b.h) * v; car.vz = Math.cos(b.h) * v; };
+  const sees = CBZ.brain.sees; CBZ.brain.sees = (o, t, q) => Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z) < (q.range || 60);
+  come(600, 20); run(1); ok(!g.real && g.state === "block", "600 m off it is a number at its checkpoint");
+  come(280, 20); run(1); ok(g.real && g.trucks.every((t) => t.car), "at 280 m it is real: " + g.trucks.length + " trucks, " + people + " people"); const n0 = people;
+  ok(g.trucks.every((t) => t.mount && t.mount.gunner), "a gunner at each gun"); ok(g.trucks.every((t) => t.crew.filter((p) => !p._npcAttached).length === 2), "two of each crew stand in the road");
+  run(8, (t) => come(280 - t * 26, 18)); run(2, () => come(20, 0)); const ask = g.toll && g.toll.ask; ok(g.toll && g.toll.stage === 1, "he stops: " + JSON.stringify(said.slice(-2)));
+  const c0 = CBZ.game.cash; ok(R.pay() && CBZ.game.cash === c0 - ask && M.camps.every((c) => c.pass > M._t.S.t), "he pays " + ask + ", and every camp knows it: \"" + said[said.length - 1] + "\"");
+  run(5, (t) => come(20 - t * 20, 15)); ok(!g.foe, "and drives on"); come(-900, 20); run(3); ok(!g.real && people === n0 - n0, "gone: the group is a number again, nobody left standing (" + people + ")");
+  // back again when the pass is over, and through without stopping
+  M._t.S.t += 1300; M._t.S.pass = 0; M.camps.forEach((c) => (c.pass = 0)); g.done = -999; come(280, 20); run(1); run(9, (t) => come(280 - t * 34, 25)); ok(g.state === "hunt" && g.foe === you, "he does not stop: they are after him (" + (M.log.filter((e) => e.what === "hunt").pop() || {}).why + ")");
+  const calls = M.log.filter((e) => e.what === "radio"); ok(calls.length >= 1, "and call the others: " + (calls.map((e) => e.to + " from " + e.d + " m").join(", ") || "nobody"));
+  const o = L.find((q) => q.state === "cut"); if (o) { const d = Math.hypot(o.cut.x - P.pos.x, o.cut.z - P.pos.z), a = Math.abs(Math.atan2(Math.sin(Math.atan2(o.cut.x - P.pos.x, o.cut.z - P.pos.z) - b.h), Math.cos(Math.atan2(o.cut.x - P.pos.x, o.cut.z - P.pos.z) - b.h))) * 57.3; ok(d > 450 && M.onRoad(o.cut.x, o.cut.z), o.id + " goes to the road " + Math.round(d) + " m on, " + Math.round(a) + " deg off his way"); }
+  { const p = P.pos.clone(); run(12, (t) => { put(p.x + Math.sin(b.h) * t * 22, p.z + Math.cos(b.h) * t * 22); car.pos.copy(P.pos); car.v = 22; }); const D = g.trucks.filter((t) => t.car).map((t) => Math.round(Math.hypot(t.car.pos.x - P.pos.x, t.car.pos.z - P.pos.z))); ok(g.state === "hunt" && Math.min(...D) < 120, "twelve seconds at 80 km/h: they are " + D.join(" and ") + " m from him"); ok(g.trucks.some((t) => t.mount && t.mount.held) || g.trucks.every((t) => !t.mount || !t.mount.turret), "the guns are on him (no drawing of the gun here: laid only)"); }
+  CBZ.brain.sees = () => false; run(26); ok(g.state === "seek", "nobody has seen him for 24 s: they look where he was"); run(60); ok(g.state !== "hunt" && !g.foe, "and give it up (" + g.state + ")");
+  // a crew shot to pieces leaves you a truck
+  CBZ.brain.sees = sees; put(b.x + 5000, b.z); run(2); const h = L[1]; h.state = "block"; const hb = h.block; put(hb.x + 60, hb.z); P.driving = false; run(1.5); const t = h.trucks[0], tc = t.car;
+  if (tc) { t.crew.forEach((p) => { p.dead = true; p.mem = you; }); run(1); ok(tc._yours && tc.owned && !t.alive && h.c.grudge >= 1, "its crew is dead: the truck is yours, gun and all (" + (tc._gunMount ? tc._gunMount.rounds + " rounds" : "no gun") + "), and the camp remembers (grudge " + h.c.grudge + ")"); ok(h.foe === you, "the other truck fights you"); } else ok(false, "no truck there");
+  Object.assign(CBZ, { cityMakeCar: mk, cityPostNpc: pn, cityUnpostNpc: un, cityRouteDrive: rd, carOccupancySeat: seat, carOccupancyClear: clr, cityUnseat: uns, leave }); CBZ.npcLife.attach = mint; CBZ.gunMount.load = ld; CBZ.brain.sees = sees; CBZ.speech.say = sw; CBZ.game.mode = g0; P.driving = false; P._vehicle = null;
 }
 
 if (shots) {
