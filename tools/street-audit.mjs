@@ -27,7 +27,9 @@
 
      nice -n 10 node tools/street-audit.mjs --world gang --at 252,-700,90
      nice -n 10 node tools/street-audit.mjs --world frontier --at 0,-700,90 --device phone
-       --only floats,bare   --show n   --json f.json   --frames n
+       --only floats,bare   --show n   --json f.json   --frames n   --each (every pair of faces)
+       --small 0.1          floating things down to this size (0.3 m)
+       --y 4.6              stand at this height: a room is only fitted out on the storey you are on
        --full               the whole world's builders for real, nothing from
                             the recording (src/city/slice_manifest.js)
    Exit 1 when it finds any. */
@@ -69,7 +71,7 @@ for (const k of ["gpuOnlyAttrs", "freeStaticArrays"]) if (C[k]) C[k] = () => 0;
 if (C.CITY && !flag("--people")) { C.CITY.peds = 0; C.CITY.cops = 0; C.CITY.traffic = 0; }
 const A = await startRun(G, { origin: "exec" });
 const P = C.player;
-const put = () => { P._aircraft = null; P.pos.x = X; P.pos.z = Z; P.pos.y = (C.floorAt ? C.floorAt(X, Z, 3) : 0) || 0; P.vy = 0; P.hp = 100; const ch = C.playerChar && C.playerChar.group; if (ch) ch.position.copy(P.pos); if (C.camera) C.camera.position.set(X + 4, P.pos.y + 2.2, Z - 4); };
+const put = () => { P._aircraft = null; P.pos.x = X; P.pos.z = Z; P.pos.y = arg("--y", null) != null ? +arg("--y") : (C.floorAt ? C.floorAt(X, Z, 3) : 0) || 0; P.vy = 0; P.hp = 100; const ch = C.playerChar && C.playerChar.group; if (ch) ch.position.copy(P.pos); if (C.camera) C.camera.position.set(X + 4, P.pos.y + 2.2, Z - 4); };
 for (let i = 0; i < FRAMES; i += 10) { put(); await G.play(10); }
 // (a planned city's near buildings are built a slice a frame, city/metro.js: all of them now)
 if (C.metroStream && C.metroStream.pump) for (let i = 0; i < 600 && C.metroStream.pump(60); i++) if (i % 20 === 19) { put(); await G.play(1); }
@@ -191,7 +193,7 @@ if (want("floats")) {
   parts.forEach((e, i) => { const cx = (e.x0 + e.x1) / 2, cz = (e.z0 + e.z1) / 2; let lo = Math.max(ground(cx, cz), ground(e.x0, e.z0), ground(e.x1, e.z1)); if (wet(cx, cz)) lo = Math.max(lo, 0.6); if (e.y0 <= lo + 0.14) stands.add(find(i)); });
   const groups = new Map(); parts.forEach((e, i) => { const r = find(i); if (stands.has(r)) return; let g = groups.get(r); if (!g) groups.set(r, g = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, n: 0, top: null }); g.n++; for (const k of ["x0", "y0", "z0"]) g[k] = Math.min(g[k], e[k]); for (const k of ["x1", "y1", "z1"]) g[k] = Math.max(g[k], e[k]); const s = (e.x1 - e.x0) * (e.y1 - e.y0 + 0.05) * (e.z1 - e.z0 + 0.05); if (!g.top || s > g.s) { g.top = e; g.s = s; } });
   for (const g of groups.values()) {
-    const cx = (g.x0 + g.x1) / 2, cz = (g.z0 + g.z1) / 2; if (!near(cx, cz) || Math.max(g.x1 - g.x0, g.y1 - g.y0, g.z1 - g.z0) < 0.3) continue;
+    const cx = (g.x0 + g.x1) / 2, cz = (g.z0 + g.z1) / 2; if (!near(cx, cz) || Math.max(g.x1 - g.x0, g.y1 - g.y0, g.z1 - g.z0) < +arg("--small", 0.3)) continue;
     // the nearest thing that stands
     let gap = g.y0 - ground(cx, cz), S = 4; const a0 = Math.floor((g.x0 - S) / CELL), a1 = Math.floor((g.x1 + S) / CELL), b0 = Math.floor((g.z0 - S) / CELL), b1 = Math.floor((g.z1 + S) / CELL);
     if ((a1 - a0) * (b1 - b0) < 900) for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) for (const bi of grid.get(a * 8192 + b) || []) { const q = bi * 6; if (!stands.has(find(own[bi]))) continue; const d = Math.hypot(Math.max(0, B[q] - g.x1, g.x0 - B[q + 1]), Math.max(0, B[q + 2] - g.y1, g.y0 - B[q + 3]), Math.max(0, B[q + 4] - g.z1, g.z0 - B[q + 5])); if (d < gap) gap = d; }
@@ -237,6 +239,30 @@ if (want("board")) {
   }
 }
 
+/* ---- what is where, by the metre ------------------------------------------- */
+const CELL2 = 4, pg = new Map(); parts.forEach((e, i) => { const wideOne = e.x1 - e.x0 > 60 || e.z1 - e.z0 > 60; if (wideOne) return; for (let a = Math.floor(e.x0 / CELL2); a <= Math.floor(e.x1 / CELL2); a++) for (let b = Math.floor(e.z0 / CELL2); b <= Math.floor(e.z1 / CELL2); b++) { const k = a * 8192 + b; let L = pg.get(k); if (!L) pg.set(k, L = []); L.push(e); } });
+const inBox = (x0, x1, y0, y1, z0, z1) => { const out = new Set(); for (let a = Math.floor(x0 / CELL2); a <= Math.floor(x1 / CELL2); a++) for (let b = Math.floor(z0 / CELL2); b <= Math.floor(z1 / CELL2); b++) for (const e of pg.get(a * 8192 + b) || []) { if (e.x1 < x0 || e.x0 > x1 || e.y1 < y0 || e.y0 > y1 || e.z1 < z0 || e.z0 > z1) continue; if (e.tri) { const q = e.tri; let hit = false; for (let k = 0; k < q.length && !hit; k += 6) hit = q[k + 1] >= x0 && q[k] <= x1 && q[k + 3] >= y0 && q[k + 2] <= y1 && q[k + 5] >= z0 && q[k + 4] <= z1; if (!hit) continue; } out.add(e); } return out; };
+
+/* is a point on a face hidden? Look out from it along the face's own way: the first
+   surface met is seen from behind (we are inside a solid), or is too close to look past */
+const flatOf = new Map();
+const worldOf = (o) => { let q = flatOf.get(o); if (q) return q; const g = o.geometry, P = g.attributes.position, n = P.count, I = g.index, W = new Float32Array(n * 3); for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+  const T3 = I ? I.array : Uint32Array.from({ length: n }, (_, i) => i), m = Array.isArray(o.material) ? o.material[0] : o.material; bb.setFromBufferAttribute({ count: n, getX: (i) => W[i * 3], getY: (i) => W[i * 3 + 1], getZ: (i) => W[i * 3 + 2], isBufferAttribute: true }); flatOf.set(o, q = { W, T3, clear: !!(m && m.transparent), b: bb.clone() }); return q; };
+function covered(p, ax, sg) {
+  const a1 = (ax + 1) % 3, a2 = (ax + 2) % 3, from = p[ax] + sg * 0.004, k = ["x", "y", "z"]; let best = 0.8, back = false;
+  for (const o of meshes) {
+    if (o.isInstancedMesh || !o.geometry.attributes.position.array) continue; const q = worldOf(o); if (q.clear) continue;
+    if (p[a1] < q.b.min[k[a1]] || p[a1] > q.b.max[k[a1]] || p[a2] < q.b.min[k[a2]] || p[a2] > q.b.max[k[a2]] || (sg > 0 ? q.b.max[k[ax]] < from : q.b.min[k[ax]] > from)) continue;
+    const W = q.W, T3 = q.T3;
+    for (let t = 0; t + 2 < T3.length; t += 3) {
+      const A = T3[t] * 3, B = T3[t + 1] * 3, D = T3[t + 2] * 3, u0 = W[A + a1] - p[a1], v0 = W[A + a2] - p[a2], u1 = W[B + a1] - p[a1], v1 = W[B + a2] - p[a2], u2 = W[D + a1] - p[a1], v2 = W[D + a2] - p[a2];
+      const c0 = u1 * v2 - u2 * v1, c1 = u2 * v0 - u0 * v2, c2 = u0 * v1 - u1 * v0; if (!((c0 >= 0 && c1 >= 0 && c2 >= 0) || (c0 <= 0 && c1 <= 0 && c2 <= 0))) continue; const s = c0 + c1 + c2; if (!s) continue;
+      const d = ((c0 * W[A + ax] + c1 * W[B + ax] + c2 * W[D + ax]) / s - from) * sg; if (d <= 0 || d >= best) continue; best = d; back = s * sg > 0;
+    }
+  }
+  return best < 0.8 && (back || best < 0.06);
+}
+
 /* ---- fight: two faces in one plane --------------------------------------- */
 if (want("fight")) {
   const cells = new Map(), S = 24; const own = [];
@@ -252,20 +278,25 @@ if (want("fight")) {
       const a = L[i], b = L[j]; if (a.key === b.key && (!a.vc && !b.vc || a.rgb && b.rgb && Math.abs(a.rgb[0] - b.rgb[0]) + Math.abs(a.rgb[1] - b.rgb[1]) + Math.abs(a.rgb[2] - b.rgb[2]) < 0.04)) continue; const u = Math.min(a.u1, b.u1) - Math.max(a.u0, b.u0), w = Math.min(a.v1, b.v1) - Math.max(a.v0, b.v0); if (u < 0.05 || w < 0.05 || u * w < 0.05) continue;
       const cu = (Math.max(a.u0, b.u0) + Math.min(a.u1, b.u1)) / 2, cv = (Math.max(a.v0, b.v0) + Math.min(a.v1, b.v1)) / 2, at = a.ax === 0 ? [a.off, cu, cv] : a.ax === 1 ? [cu, a.off, cv] : [cu, cv, a.off];
       if (a.ax === 1 && a.sg < 0) continue;             // (an underside)
+      // (behind something, or inside it: a worktop lies on both, a wall stands round the back of its own trim. Asked at nine places of the shared piece, and four must be open)
+      { const u0 = Math.max(a.u0, b.u0), u1 = Math.min(a.u1, b.u1), v0 = Math.max(a.v0, b.v0), v1 = Math.min(a.v1, b.v1); let hid = 0;
+        for (const p of [0.1, 0.5, 0.9]) for (const q of [0.1, 0.5, 0.9]) { const U = u0 + (u1 - u0) * p, V = v0 + (v1 - v0) * q; if (covered(a.ax === 0 ? [a.off, U, V] : a.ax === 1 ? [U, a.off, V] : [U, V, a.off], a.ax, a.sg)) hid++; }
+        if (hid > 5) continue; }
+      if (flag("--each")) say("    " + ["x", "y", "z"][a.ax] + (a.sg > 0 ? "+" : "-") + " at " + a.off.toFixed(3) + " and " + b.off.toFixed(3) + ", " + [Math.max(a.u0, b.u0), Math.min(a.u1, b.u1), Math.max(a.v0, b.v0), Math.min(a.v1, b.v1)].map((q) => q.toFixed(2)).join(" ") + "; " + hex(a.mesh.material) + " [" + [a.u0, a.u1, a.v0, a.v1].map((q) => q.toFixed(2)).join(" ") + "], " + hex(b.mesh.material) + " [" + [b.u0, b.u1, b.v0, b.v1].map((q) => q.toFixed(2)).join(" ") + "]");
       put1("fight", srcFor(a.mesh).split(" < ")[0] + "|" + srcFor(b.mesh).split(" < ")[0], (u * w).toFixed(1) + " m2, " + ["side", "top", "side"][a.ax] + ", " + (a.mesh.name || hex(a.mesh.material)) + " with " + (b.mesh.name || hex(b.mesh.material)) + "; " + srcFor(a.mesh) + (a.mesh === b.mesh ? "" : " and " + srcFor(b.mesh)), at.map(f1).join(","), u * w);
     }
   }
 }
 
+// (the floor a door stands on: its collider's foot; doorY is where a body's chest answers it, city/buildings.js)
+const sill = (b, d) => d.col && isFinite(d.col.y0) ? d.col.y0 : (d.doorY != null ? d.doorY - 1.5 : b.group.matrixWorld.elements[13]);
 // (which way is out of a door)
 const doorOut = (b, d) => { if (isFinite(d.inx) && isFinite(d.inz)) return [-d.inx, -d.inz]; const ax = d.wx - b.ox, az = d.wz - b.oz; return Math.abs(ax) / b.w > Math.abs(az) / b.d ? [Math.sign(ax), 0] : [0, Math.sign(az)]; };
 /* ---- doorway, road, parked ------------------------------------------------ */
 const shells = (A.root.userData.shells || []).filter((b) => b && b.group && near(b.ox, b.oz, 20) && (() => { for (let p = b.group; p; p = p.parent) if (p === C.scene) return true; })());
-const CELL2 = 4, pg = new Map(); parts.forEach((e, i) => { const wideOne = e.x1 - e.x0 > 60 || e.z1 - e.z0 > 60; if (wideOne) return; for (let a = Math.floor(e.x0 / CELL2); a <= Math.floor(e.x1 / CELL2); a++) for (let b = Math.floor(e.z0 / CELL2); b <= Math.floor(e.z1 / CELL2); b++) { const k = a * 8192 + b; let L = pg.get(k); if (!L) pg.set(k, L = []); L.push(e); } });
-const inBox = (x0, x1, y0, y1, z0, z1) => { const out = new Set(); for (let a = Math.floor(x0 / CELL2); a <= Math.floor(x1 / CELL2); a++) for (let b = Math.floor(z0 / CELL2); b <= Math.floor(z1 / CELL2); b++) for (const e of pg.get(a * 8192 + b) || []) { if (e.x1 < x0 || e.x0 > x1 || e.y1 < y0 || e.y0 > y1 || e.z1 < z0 || e.z0 > z1) continue; if (e.tri) { const q = e.tri; let hit = false; for (let k = 0; k < q.length && !hit; k += 6) hit = q[k + 1] >= x0 && q[k] <= x1 && q[k + 3] >= y0 && q[k + 2] <= y1 && q[k + 5] >= z0 && q[k + 4] <= z1; if (!hit) continue; } out.add(e); } return out; };
 if (want("doorway")) for (const b of shells) for (const d of b.doors || []) {
   if (!d || !isFinite(d.wx) || !near(d.wx, d.wz)) continue; const [nx, nz] = doorOut(b, d);
-  const y = (d.doorY || 0) + b.group.matrixWorld.elements[13];
+  const y = sill(b, d);
   for (const s of [1, -1]) {
     const ax = d.wx + nx * 0.75 * s, az = d.wz + nz * 0.75 * s, hw = 0.32, hd = 0.25, ex = nx ? hd : hw, ez = nx ? hw : hd;
     for (const e of inBox(ax - ex, ax + ex, y + 0.4, y + 1.7, az - ez, az + ez)) { const m = Array.isArray(e.o.material) ? e.o.material[0] : e.o.material; if (m && m.transparent) continue; put1("doorway", srcFor(e.o).split(" < ")[0] + "|" + s, (s > 0 ? "outside" : "inside") + " a door: " + e.tag + " " + dim(e) + "; " + srcFor(e.o), f1(d.wx) + "," + f1(y) + "," + f1(d.wz), 1); }
@@ -295,7 +326,7 @@ const foot = (x, z, y) => { const h = C.groundAt ? +C.groundAt(x, z, y + 0.1) : 
 let asked = 0, sat = 0; const colNear = (C.colliders || []).filter((q) => q && q.maxX > X - R - 2 && q.minX < X + R + 2 && q.maxZ > Z - R - 2 && q.minZ < Z + R + 2 && !(q.ref && moving.has(q.ref)));
 if (want("step")) for (const b of shells) for (const d of b.doors || []) {
   if (!d || !isFinite(d.wx) || !near(d.wx, d.wz) || d.bay || d.vehicle) continue; const n = doorOut(b, d); asked++;
-  const y = (d.doorY || 0) + b.group.matrixWorld.elements[13];
+  const y = sill(b, d);
   for (const s of [1, -1]) {
     const x = d.wx + n[0] * 0.8 * s, z = d.wz + n[1] * 0.8 * s, h = foot(x, z, y), side = s > 0 ? "outside" : "inside";
     if (y - h > 0.45) put1("step", "drop|" + side + (b.name || "") + (b.style || ""), "a door " + f1(y - h) + " m over what is " + side + "; " + srcFor(b.group), f1(x) + "," + f1(y) + "," + f1(z), y - h);

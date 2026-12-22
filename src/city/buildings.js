@@ -7020,7 +7020,23 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { emissive: col, ei: 0.95, cast: false }); },
-      number: function (x, y, z, nrm, text, hh) { if (CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + x, y, oz + z, nrm, text, hh); },
+      /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL THERE. It was hung 12 cm out
+         everywhere, clear of the thickest cladding: on a bare wall a sheet of paper
+         in the air. (3 cm proud: the resolver may step a face out by two.) */
+      number: function (x, y, z, nrm, text, hh) {
+        if (!CBZ.facadeNumber) return;
+        const alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, wall = (alongX ? z : x) - s * 0.12, t = alongX ? x : z, hw = String(text).length * (hh || 0.18) * 0.34, h2 = (hh || 0.18) / 2;
+        let out = 0;
+        const over = function (x0, x1, y0, y1, z0, z1) {
+          if (y1 < y - h2 + 0.01 || y0 > y + h2 - 0.01 || (alongX ? x1 : z1) < t - hw + 0.01 || (alongX ? x0 : z0) > t + hw - 0.01) return;
+          const o = s > 0 ? (alongX ? z1 : x1) - wall : wall - (alongX ? z0 : x0), i = s > 0 ? (alongX ? z0 : x0) - wall : wall - (alongX ? z1 : x1);
+          if (i < 0.1 && o > out && o < 0.4) out = o;
+        };
+        for (const L of [decoList, kitRecs]) for (const r of L) over(r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2);
+        for (const L of [decoFixed, trimLocal]) for (const r of L) over(r[0], r[1], r[2], r[3], r[4], r[5]);
+        const at = wall + s * (out + 0.03);
+        CBZ.facadeNumber(bgroup, ox + (alongX ? x : at), y, oz + (alongX ? at : z), nrm, text, hh);
+      },
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
         CBZ.platforms.push(p); plats.push(p);
