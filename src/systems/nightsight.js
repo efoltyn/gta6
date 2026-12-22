@@ -276,7 +276,7 @@
          strength gone).
      Asked for the building YOU are in only: anybody else who is asked about is
      himself the somebody who has the light on. */
-  const HERE = { r: null, y: 0, on: true };
+  const HERE = { r: null, f: null, y: 0, on: true };      // f: the flat of it, in a block (city/household.js)
   // the box the room's light fills (core/renderer.js cbzRoom): the building's own, or the room measured round you, whose
   // walls are only the nearest ones (so its edge is soft, and the next room is not cut off with a knife)
   const BOX = { cx: 0, cz: 0, c: 1, s: 0, hx: 0, hz: 0, y0: 0, y1: 0, soft: 0 };
@@ -309,12 +309,13 @@
   // (a boarding house is a house by its plan and an inn by its use: it has its lights on)
   function aHouse(l) { const H = CBZ.cityHome, b = l.building; return !!b.home && !(b._house && b._house.use === "inn") && !!(b.isHouse || (H && H.isHouse ? H.isHouse(l) : (b.storeys || 9) <= 2)); }
   // (city/household.js is what its windows say to the street: the same answer in here)
-  function lightsOn(r) { const l = r.l; if (!l) return true; if (!powered(l)) return false; if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
+  function lightsOn(r) { const l = r.l; if (!l) return true; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
 
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
     const r = houseAt(x, z, y);
-    return !!r && (HERE.on || r !== HERE.r || y != null && Math.abs(y - HERE.y) >= 3);
+    if (!r || HERE.on || r !== HERE.r) return !!r;
+    const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
   }
 
   /* ================================================================ THE BEAMS
@@ -444,7 +445,7 @@
     const pl = rig.place;
     if (!city() || !(rig.nightWeight(+CBZ.sunHeight || 0) > 0 || (CBZ.nightAmount || 0) > 0.05)) {
       if (pl.town || pl.room || pl.lit) pl.town = pl.room = pl.lit = 0;
-      askT = 0; YOU.in = false; HERE.r = null; HERE.on = true; NS.unlit = 0;
+      askT = 0; YOU.in = false; HERE.r = HERE.f = null; HERE.on = true; NS.unlit = 0;
       return;
     }
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
@@ -457,7 +458,7 @@
       YOU.x = P.x; YOU.y = P.y; YOU.z = P.z;
       const r = houseAt(P.x, P.z, P.y), onFoot = !(CBZ.player.driving || CBZ.player._aircraft);
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
-      HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.on = !r || !onFoot || lightsOn(r);
+      HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P) : null; HERE.on = !r || !onFoot || lightsOn(r);
       const bx = setBox(P.y); if (bx) pl.box = bx;                // (kept while the light fades: the eye leaves a room, the room stays where it is)
     }
     if (askT <= 0) {
@@ -499,7 +500,7 @@
     inside: function (x, z, y) { return !!houseAt(x, z, y) || indoors(x, z, y); },      // under a roof, lit or not
     // a lot's own: has it power, is it one household's house, is it yours, is somebody awake in it (city/household.js)
     powered: powered, house: aHouse, yours: yours, someoneUp: someoneUp,
-    unlitBox: function () { return HERE.r && !HERE.on ? HERE.r : null; },     // the building you stand in, when no light is on in it
+    unlitBox: function () { return HERE.r && !HERE.on ? (HERE.f && powered(HERE.r.l) ? HERE.f : HERE.r) : null; },     // the building (or the flat) you stand in, when no light is on in it
     // why a spot counts as a room: "building" (a footprint), "walls" (what stands round it), or "" (tools/night-rooms-check.mjs)
     roomAt: function (x, z, y) { return inBuilding(x, z, y) ? "building" : enclosed(x, y || 0, z, null) ? "walls" : ""; },
     minSight: MIN_SIGHT,
