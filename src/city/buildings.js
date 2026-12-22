@@ -175,8 +175,34 @@
   // guess at it. Degrade-safe: no CBZ.glass (materials.js stripped) and the
   // exact original inline recipe still runs, so the city cannot regress.
   function glassMat() {
-    if (CBZ.glass) return seatGlass(CBZ.glass());
-    return _gmat || (_gmat = seatGlass(new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x3f8aa6, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 })));
+    // (the city's own pane of that glass: the hair's difference in `ei` is its
+    // key in CBZ.glass's cache, so dimming the city's at night dims no cockpit)
+    if (CBZ.glass) return selfLit(seatGlass(CBZ.glass({ ei: 0.501 })));
+    return _gmat || (_gmat = selfLit(seatGlass(new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x3f8aa6, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 }))));
+  }
+
+  /* A PANE SHINES WITH THE SKY'S LIGHT, SO IT STOPS AT NIGHT. Every pane
+     carries a cool self-light that stands for the sky in it (a Lambert has no
+     reflection), and it was the same at noon and at midnight: with the street
+     dark, a shop window was a flat turquoise panel over the lit room behind it.
+     It goes down with the daylight to a trace (NIGHT_LIFT) and comes back with
+     it: seven shared materials, written only when the night has moved. */
+  const NIGHT_LIFT = 0.12, _selfLitMats = [];
+  let _lift = 1;
+  function selfLit(m) {
+    for (const q of [m, m && m._cbzTwin]) {
+      if (!q || q._cbzDayEi != null) continue;
+      q._cbzDayEi = q.emissiveIntensity; q.emissiveIntensity = q._cbzDayEi * _lift;
+      q._shared = true;      // (one for the whole city, and not a lamp: city/view.js turns up what glows at dusk, and would turn this back on)
+      _selfLitMats.push(q);
+    }
+    return m;
+  }
+  function glassSkylight(night) {
+    const n = Math.max(0, Math.min(1, night)), k = 1 - (1 - NIGHT_LIFT) * n * n * (3 - 2 * n);
+    if (k === _lift || (n > 0 && n < 1 && Math.abs(k - _lift) < 0.01)) return;
+    _lift = k;
+    for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -217,6 +243,7 @@
       new THREE.MeshLambertMaterial({ color: 0xf0ddb2, emissive: 0xa6803f, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 }),  // amber
     ];
     _tintMats.forEach(seatGlass);
+    _tintMats.forEach(selfLit);
     return _tintMats;
   }
   // VIEW glass: the pane you stand behind to look at the city. The default
@@ -246,6 +273,7 @@
       new THREE.MeshLambertMaterial({ color: 0xf0ddb2, emissive: 0xb89a6f, emissiveIntensity: 0.75, transparent: true, opacity: 0.80 }),
     ];
     _reflectMats.forEach(seatGlass);
+    _reflectMats.forEach(selfLit);
     return _reflectMats;
   }
   const glassPools = [];     // every live pool (all generations)
@@ -4708,6 +4736,7 @@
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
       if (glassNightOn) CBZ.cityGlassNight(false);
+      glassSkylight(0);
       if (burstQ.length) dropBursts();
       return;
     }
@@ -4726,6 +4755,7 @@
     // view.js's emissive night pass so the whole night look lands together.
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     CBZ.cityGlassNight(glassNightOn ? n > 0.45 : n > 0.6);
+    glassSkylight(n);
     // PLAYER CLIMBING THROUGH a shot-out window: crossing the wall plane inside
     // a live opening, street→room, fires the burglary hook. buildings.js only
     // REPORTS the route — shops/wanted own the crime (after-hours register/case
@@ -6359,6 +6389,16 @@
           else { m.position.set(f.out * (halfN + 0.38), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
         },
+        // a painted panel on a wall: centre (t along the face, y), n off it, a
+        // shared textured material and the part of its sheet [u0, v0, u1, v1]
+        wallAd: function (f, t, y, w, h, n, mat, uv) {
+          const g = new THREE.PlaneGeometry(w, h), q = g.attributes.uv, o = f.out * (f.halfN + n);
+          for (let i = 0; i < q.count; i++) q.setXY(i, uv[0] + q.getX(i) * (uv[2] - uv[0]), uv[1] + q.getY(i) * (uv[3] - uv[1]));
+          const m = new THREE.Mesh(g, mat);
+          if (f.horiz) { m.position.set(t, y, o); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
+          else { m.position.set(o, y, t); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+          m.receiveShadow = true; m.name = "wall-ad"; bgroup.add(m);
+        },
         seal: function (f, cy, r, kind) {
           if (!CBZ.civicSealTex || r < 0.4) return;
           const halfN = (f.horiz ? d : w) / 2;
@@ -6406,6 +6446,8 @@
         ctxC.beam = function (x0, y0, z0, x1, y1, z1) { if (inside(x0, z0, 0) && inside(x1, z1, 0)) return beam0.apply(this, arguments); };
         // how far a dressing may stand out from face s before the fence cuts it
         ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
+        const ad0 = ctxC.wallAd;
+        ctxC.wallAd = function (f, t, y, w, h, n) { if (ctxC.room(f.s) >= n) return ad0.apply(this, arguments); };
         ctxC.dbox = clipBox(ctxC.dbox);
         ctxC.lbox = clipBox(ctxC.lbox);
         ctxC.solid = clipBox(ctxC.solid);

@@ -44,7 +44,7 @@ export function meshQuads(THREE, root, opts) {
     // pair consecutive triangles into rectangles (every box face is two)
     let pend = null;
     let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
-    let boxCount = 0, slant = false;
+    let boxCount = 0, slant = false, vol = 0, r0 = null;
     const isBoxChunks = !!(g._cbzBoxSource) || (g.type === "BoxGeometry") || (g.parameters && g.parameters.width != null && g.parameters.depth != null && g.parameters.height != null) ||
       mergedBoxes(P, I, nTri);
     for (let t = 0; t < nTri; t++) {
@@ -52,6 +52,8 @@ export function meshQuads(THREE, root, opts) {
         const vi = I ? I[t * 3 + k] : t * 3 + k;
         v[k].set(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2]).applyMatrix4(W);
       }
+      // (what the mesh fills of its bounds, below)
+      if (!isBoxChunks) { r0 = r0 || v[0].clone(); const a = v[0].clone().sub(r0), b = v[1].clone().sub(r0), c = v[2].clone().sub(r0); vol += a.dot(b.cross(c)) / 6; }
       // the triangle's normal
       const ax = v[1].x - v[0].x, ay = v[1].y - v[0].y, az = v[1].z - v[0].z;
       const bxv = v[2].x - v[0].x, byv = v[2].y - v[0].y, bzv = v[2].z - v[0].z;
@@ -100,7 +102,10 @@ export function meshQuads(THREE, root, opts) {
       // solid: its bounds would swallow the building; it is left out.
       const bb = new THREE.Box3().setFromObject(o);
       const ex = bb.max.x - bb.min.x, ey = bb.max.y - bb.min.y, ez = bb.max.z - bb.min.z;
-      if (Math.max(ex, ey, ez) < 6) boxes.push({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z, look: look, round: true });
+      // Nor is an open frame: a fire escape's stringers and rails, merged, are a
+      // few iron bars across a stair's whole run (they fill a fiftieth of it).
+      const open = Math.min(ex, ey, ez) > 0.3 && Math.abs(vol) < 0.12 * ex * ey * ez;
+      if (Math.max(ex, ey, ez) < 6 && !open) boxes.push({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z, look: look, round: true });
     }
   });
   return { quads: quads, boxes: boxes };

@@ -96,7 +96,14 @@
     o = o || {};
     const P = geo && geo.attributes && geo.attributes.position;
     if (!P || P.itemSize !== 3) return null;
-    const N = geo.attributes.normal || null;
+    /* A phone lets go of arrays once they are uploaded (core/batch.js) and packs
+       a parked model's away (core/citystream.js): what is packed comes back, what
+       only the graphics card has cannot be cut from, and gets no decal. (A cracked
+       windscreen threw "Cannot read properties of null" here.) */
+    const gone = function (a) { return !!a && !a.array && !(a.data && a.data.array); };
+    if ((gone(P) || gone(geo.attributes.normal)) && CBZ.geoExpandAll) CBZ.geoExpandAll(geo);
+    if (gone(P) || gone(geo.index)) return null;
+    const N = gone(geo.attributes.normal) ? null : geo.attributes.normal || null;
     const idx = geo.index ? geo.index.array : null;
     const triN = idx ? (idx.length / 3) | 0 : (P.count / 3) | 0;
     const flat = !P.isInterleavedBufferAttribute && P.array;
