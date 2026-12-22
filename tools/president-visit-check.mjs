@@ -37,6 +37,7 @@ const HZ = 20;
 
 const W = await bootCity({ search: "?slice=estate&seed=260811", hz: 30 });
 const C = W.CBZ, THREE = W.THREE;
+globalThis.__visit = { W };                    // for a debugger that imports this file and wants to look round afterwards
 { const t = W.document.querySelector('[data-origin="president"]'); if (t) t.click(); if (C.setCityOrigin) C.setCityOrigin("president"); if (C.game.state !== "playing") C.startRun(); }
 for (let i = 0; i < 400 && !(C.game.state === "playing" && C.presidency && C.presidency.site && C.presidency.site() && C.presidentOffice); i++) await W.settle(0.5);
 // from here the sim is stepped, never drawn, and the world outside the walls is let go
