@@ -22,7 +22,7 @@
       if (!m) throw new Error("nobody at a window (" + out.found + " blocks, " + out.flats + " flats known)"); out.man = m.p.name + ", " + (m.y - P.pos.y).toFixed(1) + " m up, " + Math.hypot(m.x - P.pos.x, m.z - P.pos.z).toFixed(0) + " m away"; await step(10);
       if (scene === "man") { const dx = m.x - P.pos.x, dz = m.z - P.pos.z, l = Math.hypot(dx, dz) || 1; await lens({ x: P.pos.x - dx / l * 2.6 + dz / l * 0.9, y: P.pos.y + 1.5, z: P.pos.z - dz / l * 2.6 - dx / l * 0.9 }, { x: m.x, y: m.y - 1, z: m.z }); }
       else await lens({ x: m.x + m.nx * 7 + m.nz * 1.5, y: m.y - 0.6, z: m.z + m.nz * 7 - m.nx * 1.5 }, { x: m.x, y: m.y, z: m.z });
-      out.saw = Wn.saw("burglary", P.pos.x, P.pos.z, null); if (Wn.list()[0]) { K.r = Wn.list()[0]; K.r.mask = 0; K.r.st = "saw"; }
+      Wn.saw("burglary", P.pos.x, P.pos.z, null); out.saw = !!(Wn.man() && Wn.man().saw); if (Wn.list()[0]) { K.r = Wn.list()[0]; K.r.mask = 0; K.r.st = "saw"; }
     } else if (scene === "day") {
       const r = Wn.list().find((q) => q.st === "saw") || K.r; if (!r) throw new Error("run man first"); r.st = "saw"; r.mask = 0; if (!Wn.list().includes(r)) Wn.list().push(r); C.dayCount(r.d + 1); await at(12); const a = Math.atan2(r.w.nx, r.w.nz); await stay(r.x + Math.sin(a) * 9 + Math.cos(a) * 6, r.z + Math.cos(a) * 9 - Math.sin(a) * 6);
       if (!(await until(20, () => Wn.caller()))) throw new Error("he did not come out"); if (!(await until(40, () => Wn.caller() && Wn.caller().price))) throw new Error("he did not reach you"); await step(10); const s = Wn.caller(), p = s.p.pos, ex = p.x - P.pos.x, ez = p.z - P.pos.z, l = Math.hypot(ex, ez) || 1; out.log = s.log;

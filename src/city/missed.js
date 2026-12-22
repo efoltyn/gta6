@@ -96,6 +96,8 @@
     return { skin: ch && ch.skinTone != null ? ch.skinTone : undefined, hair: hex, hairStyle: (hm && hm.userData && hm.userData.hairStyle) || undefined, build: p.gender === "f" ? "f" : "m", outfit: o && o.colors ? safe(function () { return JSON.parse(JSON.stringify({ id: o.id, name: o.name, colors: o.colors })); }, null) : null };
   }
   const photo = function (c, w, h) { return CBZ.cityMugshotCanvas && c.pic ? safe(function () { const s = Object.assign({}, c.pic); if (!s.outfit) delete s.outfit; return CBZ.cityMugshotCanvas(s, { w: w || 168, h: h || 224 }); }, null) : null; };
+  // head and shoulders out of the booth's head-to-knee picture
+  function face(c, x, X, Y, w, h) { const p = photo(c, 336, 448); if (p) x.drawImage(p, 80, 14, 176, 176 * h / w, X, Y, w, h); return !!p; }
   function died(p, imp, mate, cause) {
     if (CFG.MISSED === false || g.mode !== "city" || !counts(p)) return null;
     const P = CBZ.player, att = imp && imp.attacker && imp.attacker !== PA() && !imp.attacker.isPlayer ? imp.attacker : null, me = !att && (imp ? imp.byPlayer !== false : true); if (!P || !P.pos || !me && hyp(p.pos, P.pos) > 45) return null;
@@ -132,10 +134,19 @@
 
   /* ---- one of them, out there */
   function stand(p, q) { if (CBZ.cityErrand) CBZ.cityErrand.stand(p); if (q && CBZ.cityPedFaceTo) safe(function () { CBZ.cityPedFaceTo(p, q.x, q.z, 1); }, 0); }
+  // she holds it out to whoever she asks: the print stands before her at the height of the chest, her right hand under it
+  function hold(p, on) {
+    const ch = p && p.char, F = p && p._photo; if (!ch || !F || !ch.group || !!p._photoUp === !!on) return; p._photoUp = !!on;
+    if (F.parent) F.parent.remove(F);
+    if (on) { CBZ.handCarry(ch, null); const s = 1 / (ch.group.matrixWorld && ch.group.matrixWorld.getMaxScaleOnAxis ? ch.group.matrixWorld.getMaxScaleOnAxis() || 1 : 1); ch.group.add(F); F.scale.setScalar(s); F.position.set(-0.1 * s, 1.3 * s, 0.46 * s); F.rotation.set(-0.12, 0, 0.05); F._up.rotation.y = -Math.PI / 2; F._up.position.set(0, 0.1, 0); ch._shown = F; ch._shownK = 0; ch.pose = "showPicture"; if (CBZ.charPoses && !CBZ.charPoses.showPicture) CBZ.charPoses.showPicture = showing; }
+    else { ch._shown = null; if (ch.pose === "showPicture") ch.pose = null; F.scale.setScalar(1); F.position.set(0, 0, 0); F.rotation.set(0, 0, 0); F._up.rotation.y = 0; F._up.position.set(0, 0, 0); CBZ.handCarry(ch, F, "r"); }
+  }
+  const AT = THREE && THREE.Vector3 ? new THREE.Vector3() : null;
+  function showing(ch, dt) { const F = ch._shown; if (!F || !AT || !CBZ.charArmTo) return; ch._shownK = Math.min(1, (ch._shownK || 0) + (dt || 0) * 3); F.updateWorldMatrix(true, false); F.localToWorld(AT.set(-0.015, -0.085, -0.012)); CBZ.charArmTo(ch, AT, "r", ch._shownK); }
   function picture(p, c) {
     if (!THREE || !CBZ.handCarry || !p.char) return; const ink = function (h) { return CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }); };
-    safe(function () { const F = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.17, 0.125), ink(0xf2efe6)), b = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.125, 0.1), ink(0x6b7f8c)); a.position.y = -0.1; b.position.y = -0.09; F.add(a, b);
-      const cv = photo(c); if (cv && THREE.CanvasTexture) for (const s of [-1, 1]) { const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; const f = new THREE.Mesh(new THREE.PlaneGeometry(0.104, 0.138), new THREE.MeshLambertMaterial({ map: t })); f.position.set(s * 0.0046, -0.095, 0); f.rotation.y = s * Math.PI / 2; F.add(f); }
+    safe(function () { const F = new THREE.Group(), U = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.2, 0.15), ink(0xf6f3ea)); a.position.y = -0.1; U.add(a); F.add(U); F._up = U; p._photo = F; p._photoUp = false;
+      const cv = typeof document !== "undefined" ? document.createElement("canvas") : null, cx = cv && cv.getContext ? (cv.width = 135, cv.height = 180, cv.getContext("2d")) : null; if (cx && face(c, cx, 0, 0, 135, 180) && THREE.CanvasTexture) for (const s of [-1, 1]) { const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; const f = new THREE.Mesh(new THREE.PlaneGeometry(0.135, 0.18), new THREE.MeshLambertMaterial({ map: t })); f.position.set(s * 0.003, -0.1, 0); f.rotation.y = s * Math.PI / 2; U.add(f); }
        CBZ.handCarry(p.char, F, "r"); }, 0);
   }
   // where she comes from: a door not far off that you are not looking at
@@ -153,9 +164,9 @@
     }
     if (!p) return false; p._missedSeeker = c; E.hold(p); picture(p, c); S = { c: c, p: p, mine: mine, ph: "come", t: 0, go: 0, n: 0, wait: 0, had: [], who: null, you: false, log: [] }; rows(p); return true;
   }
-  function phase(ph) { S.ph = ph; S.t = 0; S.go = 0; }
+  function phase(ph) { hold(S.p, ph === "hear" || ph === "you"); S.ph = ph; S.t = 0; S.go = 0; }
   function leave() {
-    const s = S; S = null; if (!s) return; const p = s.p; p._missedSeeker = null; if (p.dead) return; if (CBZ.cityErrand) CBZ.cityErrand.free(p);
+    const s = S; S = null; if (!s) return; const p = s.p; hold(p, false); p._missedSeeker = null; if (p.dead) return; if (CBZ.cityErrand) CBZ.cityErrand.free(p);
     if (s.mine && !p.rage && CBZ.leave && CBZ.leave.go) safe(function () { return CBZ.leave.go(p, { tag: "missed" }); }, 0);
   }
   function drop() { const s = S; S = null; if (s && s.p && !s.p.dead) { s.p._missedSeeker = null; if (CBZ.cityErrand) safe(function () { CBZ.cityErrand.free(s.p); }, 0); if (s.mine && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(s.p); }, 0); } }
@@ -231,7 +242,7 @@
       S.confessed = true; c.knows = 1; save();
       reply(hard ? "You." : k === "mother" || k === "father" ? "Why? What did " + (c.g === "f" ? "she" : "he") + " do to you?" : "No. No, no.", 2.8, function () {
         if (hard) { const s = S; S = null; police(c); s.p._missedSeeker = null; s.p.controlled = false; s.p.armed = true; s.p.weapon = "Pistol"; s.p.ammo = 12; if (CBZ.syncActorWeapon) safe(function () { CBZ.syncActorWeapon(s.p); }, 0); s.p.rage = PA(); s.p.state = "fight"; return; }
-        police(c); c.went = night(); c.nights++; save(); if (CBZ.cityCrime) safe(function () { CBZ.cityCrime(120, { x: p.pos.x, z: p.pos.z, type: "murder", instant: true }); }, 0); leave();
+        police(c); c.went = night(); c.nights++; save(); accuse("murder", p.pos); leave();
       }); return true;
     }
     return false;
@@ -245,7 +256,7 @@
   }
 
   /* ---- the sheet on the lamp post */
-  let paper = null; const UP = new Map();                     // case -> what hangs there
+  const ROUND = 0.158; let paper = null; const UP = new Map();                     // case -> what hangs there
   function postFor(c) {
     const A = CBZ.city && CBZ.city.arena, C = (A && A._lightCandidates) || []; let best = null, bd = 45 * 45;
     for (let i = 0; i < C.length; i++) { const t = C[i] && C[i].ref; if (!t || t.px == null) continue; const q = (t.px - c.x) * (t.px - c.x) + (t.pz - c.z) * (t.pz - c.z); if (q < bd) { bd = q; best = t; } }
@@ -254,15 +265,16 @@
   function draw(c) {
     const cv = document.createElement("canvas"); cv.width = 300; cv.height = 420; const x = cv.getContext && cv.getContext("2d"); if (!x) return null; const dead = c.found || c.masked || c.knows;
     x.fillStyle = "#efebdf"; x.fillRect(0, 0, 300, 420); x.fillStyle = "#17150f"; x.textAlign = "center"; x.font = "bold 40px Georgia, serif"; x.fillText(dead ? "WHO SAW IT?" : "MISSING", 150, 48);
-    const p = photo(c); x.fillStyle = "#c9c3b2"; x.fillRect(66, 64, 168, 224); if (p) x.drawImage(p, 66, 64, 168, 224); x.strokeStyle = "#17150f"; x.lineWidth = 2; x.strokeRect(66, 64, 168, 224);
+    x.fillStyle = "#c9c3b2"; x.fillRect(66, 64, 168, 224); face(c, x, 66, 64, 168, 224); x.strokeStyle = "#17150f"; x.lineWidth = 2; x.strokeRect(66, 64, 168, 224);
     x.fillStyle = "#17150f"; x.font = "bold 28px Georgia, serif"; x.fillText(c.n, 150, 322, 280); x.font = "19px Georgia, serif"; x.fillText(dead ? HE(c) + " died here." : "Last seen here.", 150, 349);
     x.fillText("Please ring " + first(c.rel.n) + ".", 150, 374); x.fillText("555 0" + (100 + Math.floor(hash(c.x, c.z, 0x5f3) * 900)), 150, 400); return cv;
   }
   function hang(c) {
     const A = CBZ.city && CBZ.city.arena, q = c.post; if (!THREE || !A || !A.root || typeof document === "undefined" || !q) return; const cv = safe(function () { return draw(c); }, null); if (!cv) { UP.set(c, { G: null }); return; }
-    if (!paper) paper = new THREE.BoxGeometry(0.3, 0.42, 0.004); const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; const white = CBZ.cmat ? CBZ.cmat(0xe9e5d8) : new THREE.MeshLambertMaterial({ color: 0xe9e5d8 }), front = new THREE.MeshLambertMaterial({ map: t });
-    const m = new THREE.Mesh(paper, [white, white, white, white, front, white]), y = CBZ.floorAt ? +safe(function () { return CBZ.floorAt(q.x, q.z, 40); }, 0) || 0 : 0; m.name = "missed-sheet"; m.position.set(q.x + Math.sin(q.a) * 0.13, y + 1.6, q.z + Math.cos(q.a) * 0.13); m.rotation.y = q.a; m.rotation.z = (hash(c.z, c.x, 0x5f4) - 0.5) * 0.08; m.castShadow = true;
-    A.root.add(m); UP.set(c, { G: m, t: t, f: front, x: m.position.x, y: m.position.y, z: m.position.z, c: c });
+    // pasted round the post: at a man's height a street lamp is 14 to 15 cm to a side (city/street_hardware.js, city/towngen.js), the sheet lies just off it
+    if (!paper) paper = new THREE.CylinderGeometry(ROUND, ROUND, 0.42, 14, 1, true, -0.15 / ROUND, 0.3 / ROUND); const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; const front = new THREE.MeshLambertMaterial({ map: t });
+    const m = new THREE.Mesh(paper, front), y = CBZ.floorAt ? +safe(function () { return CBZ.floorAt(q.x, q.z, 40); }, 0) || 0 : 0; m.name = "missed-sheet"; m.position.set(q.x, y + 1.6, q.z); m.rotation.y = q.a;
+    A.root.add(m); UP.set(c, { G: m, t: t, f: front, x: q.x + Math.sin(q.a) * ROUND, y: y + 1.6, z: q.z + Math.cos(q.a) * ROUND, c: c });
   }
   function unhang(c) { const u = UP.get(c); UP.delete(c); if (!u || !u.G) return; if (u.G.parent) u.G.parent.remove(u.G); u.t.dispose(); u.f.dispose(); }
   function sheets(P, n, h) {
@@ -282,11 +294,16 @@
     if (I.describe) I.describe("missedsheet", function (t) { return { label: t.c.n, note: t.c.found || t.c.masked || t.c.knows ? "Who saw it?" : "Missing" }; });
   }
 
+  /* SOMEBODY POINTS AT YOU. An amount alone is not a star: sixty makes 96 of heat and the first star stands at 300, so an officer
+     who knew you, a man on the telephone and a confession brought nobody. `firsthand` is wanted.js's own word for what was seen with
+     one's own eyes: the crime's own stars. The dead were counted when they died, not again */
+  function accuse(type, q, n) { if (!CBZ.cityCrime) return; const m = g.cityMurders; safe(function () { CBZ.cityCrime(n || 60, { x: q.x, z: q.z, type: type, instant: true, firsthand: true }); }, 0); if (m != null || g.cityMurders) g.cityMurders = m || 0; }
+
   /* ---- an officer looks at you, and at what you have on */
   let look = 0; function known(dt, P) {
     if ((look += dt) < 1) return; look = 0; if ((g.wanted | 0) > 0 || P.driving) return; const c = CBZ.cityMissed.wants(); if (!c || !wears(c)) return;
     for (const k of CBZ.cityCops || []) { if (!k || k.dead || k.ko > 0 || !k.pos || hyp(k.pos, P.pos) > 13 || Math.abs((k.pos.y || 0) - (P.pos.y || 0)) > 3 || CBZ.wallBetween && CBZ.wallBetween(k.pos.x, k.pos.z, P.pos.x, P.pos.z, (k.pos.y || 0) + 1.5)) continue;
-      safe(function () { return CBZ.speech.say(k, "You there. In " + c.wore + ". Stay where you are.", { secs: 3, force: true }); }, 0); if (CBZ.cityCrime) safe(function () { CBZ.cityCrime(60, { x: P.pos.x, z: P.pos.z, type: "murder", instant: true }); }, 0); cleared(c); return; }
+      safe(function () { return CBZ.speech.say(k, "You there. In " + c.wore + ". Stay where you are.", { secs: 3, force: true }); }, 0); accuse(c.lives ? "assault" : "murder", P.pos); cleared(c); return; }
   }
   function cleared(c) { if (c) { c.cleared = 1; save(); } }
 
@@ -307,5 +324,5 @@
     }
   }
   CBZ.onUpdate(41.96, tick);
-  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, answer: answer, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, told: function (c) { if (c && c.st === "open") { c.knows = 1; police(c); } }, _died: died, _wrap: wrap, _all: function () { return L; }, _comes: comes };
+  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, answer: answer, accuse: accuse, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, told: function (c) { if (c && c.st === "open") { c.knows = 1; police(c); } }, _died: died, _wrap: wrap, _all: function () { return L; }, _comes: comes };
 })();
