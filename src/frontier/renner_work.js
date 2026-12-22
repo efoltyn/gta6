@@ -37,7 +37,8 @@
   // what the keeper of that bar has in the drawer: half of it, he keeps the rest and says so
   P.ask=l=>{const D=P.D;let n=0;try{n=C.cityTill&&C.cityTill.take?C.cityTill.take(l,{frac:.5,by:"renner"}).taken||0:0;}catch(e){}D.work.got=n||0;D.work.asked=true;save();return n;};
   // the pass a man of his has: the yard always; the cards on a Thursday once he trusts you
-  P.standing=(D,d)=>!D||D.gone||D.hunt||!(D.trust>0)?null:D.trust>=4&&d.cards?"friend":"hand";
+  // (and whoever brings the van is let through with it, the first time too: they asked him who had let him in)
+  P.standing=(D,d)=>D&&D.work&&D.work.kind==="van"&&D.work.in&&!D.gone&&!D.hunt?"hand":!D||D.gone||D.hunt||!(D.trust>0)?null:D.trust>=4&&d.cards?"friend":"hand";
 
   let wired=false;
   function wire(){
