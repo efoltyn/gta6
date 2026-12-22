@@ -107,6 +107,9 @@ const INPAGE = String(function () {
     if (r && r.a !== a) { untrap(r); recs.delete(ch); r = null; }
     if (!r) { r = { a, ch, tag, id: ++nid, w: [], traps: [], j: new Float64Array(33), b: new Float64Array(33), by: [], h: {}, live: false, slide: 0, tread: 0, back: 0, froz: 0, hgt: 0, last: {} }; recs.set(ch, r);
       for (const k of KEYS.a) trap(r, a, k, k); for (const k of KEYS.c) trap(r, ch, k, "ch." + k); }
+    // only what the lens could see: the game skips the pose of a body behind it on purpose
+    const ce = CBZ.camera.matrixWorld.elements, vx = g.position.x - ce[12], vz = g.position.z - ce[14], vd = Math.hypot(vx, vz) || 1;
+    if (vd > 3 && (vx * -ce[8] + vz * -ce[10]) / vd / (Math.hypot(ce[8], ce[10]) || 1) < 0.35) { r.live = false; return; }
     const phys = a._phys, fall = !!(a.dead || a.ko > 0 || a.ragdoll || (phys && (phys.down > 0 || phys.air || phys.heldBy)) || (a._bf && a._bf.on) || (CBZ.ragdollPoints && CBZ.ragdollPoints(a)));
     const ab = ch._ab || "?", aa = ch._aa || "?", pose = String(ch.pose || ""), y = g.rotation.y, x = g.position.x, z = g.position.z, gy = g.position.y;
     const incar = !!(a.inCar || a.driving || a._seat || a._cbzSeat || (tag === "YOU" && CBZ.player.driving));
@@ -156,7 +159,7 @@ const INPAGE = String(function () {
   const near = (f) => { let b = null, bd = 1e9; const P = CBZ.player.pos; for (const a of CBZ.cityPeds || []) { if (!a || a.dead || a.culled || a.inCar || !a.pos || (f && !f(a))) continue; const d = Math.hypot(a.pos.x - P.x, a.pos.z - P.z); if (d < bd) { bd = d; b = a; } } return b; };
   const mouse = (down) => { const el = (CBZ.renderer && CBZ.renderer.domElement) || document.body; el.dispatchEvent(new MouseEvent(down ? "mousedown" : "mouseup", { bubbles: true, button: 0 })); };
   T.face = (a) => { const P = CBZ.player.pos; if (a) CBZ.cam.yaw = Math.atan2(-(a.pos.x - P.x), -(a.pos.z - P.z)); };
-  T.crowd = () => { let b = null, bn = -1; const L = (CBZ.cityPeds || []).filter((a) => a && !a.dead && !a.inCar && a.pos); for (const a of L) { let n = 0; for (const c of L) if (Math.hypot(a.pos.x - c.pos.x, a.pos.z - c.pos.z) < 30) n++; if (n > bn) { bn = n; b = a; } } if (b) { const P = CBZ.player.pos; P.x = b.pos.x + 3; P.z = b.pos.z + 3; try { P.y = CBZ.floorAt(P.x, P.z, b.pos.y + 1); } catch (e) {} } return bn; };
+  T.crowd = () => { let b = null, bn = -1; const L = (CBZ.cityPeds || []).filter((a) => a && !a.dead && !a.inCar && a.pos && !a._parked); for (const a of L) { let n = 0; for (const c of L) if (Math.hypot(a.pos.x - c.pos.x, a.pos.z - c.pos.z) < 30) n++; if (n > bn) { bn = n; b = a; } } if (b) { const P = CBZ.player.pos; P.x = b.pos.x + 3; P.z = b.pos.z + 3; try { P.y = CBZ.floorAt(P.x, P.z, b.pos.y + 1); } catch (e) {} } return bn; };
   const gun = () => { try { CBZ.unlockWeapon && CBZ.unlockWeapon("pistol", { select: true }); } catch (e) {} CBZ.game.cityHolstered = false; };
   const calm = () => { CBZ.game.cityHolstered = true; for (const k of ["w", "a", "s", "d", "shift"]) key(k, false); mouse(false); CBZ.game.wanted = 0; CBZ.player.hp = CBZ.player.maxHp || 100; };
   const shopNear = () => { const P = CBZ.player.pos; let b = null, bd = 1e9; for (const s of (CBZ.city && CBZ.city.arena && CBZ.city.arena.lots) || []) { if (!s || !s.building || !s.building.shop && !s.kind) continue; const d = Math.hypot(s.cx - P.x, s.cz - P.z); if (d < bd && CBZ.cityTillTrade && CBZ.cityTillTrade(s.kind)) { bd = d; b = s; } } return b; };
@@ -172,7 +175,7 @@ const INPAGE = String(function () {
     rob: { go: () => { calm(); gun(); const s = shopNear(); if (s) { T.shop = s; const v = (s.building && s.building.shop && s.building.shop.vendor) || null; const P = CBZ.player.pos; P.x = v && v.pos ? v.pos.x + 2 : s.cx; P.z = v && v.pos ? v.pos.z : s.cz; try { P.y = CBZ.floorAt(P.x, P.z, 2); } catch (e) {} } }, tick: (t) => { if (every(t, 600, 60) && T.shop && CBZ.cityRacket) T.robbed = CBZ.cityRacket.rob(T.shop); CBZ.player.hp = CBZ.player.maxHp || 100; } },
     extort: { go: () => { T.scenes.rob.go(); }, tick: (t) => { if (every(t, 600, 60) && T.shop && CBZ.cityRacket) T.robbed = CBZ.cityRacket.extort(T.shop); CBZ.player.hp = CBZ.player.maxHp || 100; } },
   };
-  T.run = function (name, secs, first) { const s = T.scenes[name]; if (first) { T.scene = name; for (const r of recs.values()) untrap(r); recs.clear(); T.crowd(); s.go && s.go(); T.t = 0; T.step(30, null); T.ev = []; T.t = 0; T.err = null; } T.step(Math.round(secs * 30), s.tick || null); let n = 0, ps = 0; for (const r of recs.values()) { n++; ps += r.seen || 0; } return { n, personSecs: Math.round(ps), events: T.ev.length, err: T.err || null }; };
+  T.run = function (name, secs, first) { const s = T.scenes[name]; if (first) { T.scene = name; for (const r of recs.values()) untrap(r); recs.clear(); T.crowd(); T.step(60, null); s.go && s.go(); T.t = 0; T.step(30, null); T.ev = []; T.t = 0; T.err = null; } T.step(Math.round(secs * 30), s.tick || null); let n = 0, ps = 0; for (const r of recs.values()) { n++; ps += r.seen || 0; } return { n, personSecs: Math.round(ps), events: T.ev.length, err: T.err || null }; };
 });
 
 await mkdir(OUT, { recursive: true });

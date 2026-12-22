@@ -6571,6 +6571,8 @@
       if (CBZ.cityBrain.threat(ped, src, thx, thz, foeArmed, aiming, src ? null : "panic")) return;
     }
 
+    if (fleeing(ped)) return;                              // he runs until he is there or it is over
+
     // ---- posted guards: gangs hold turf; private security protects businesses ----
     if (active && ped.guard) {
       const intruder = ped.gang ? turfIntruder(ped, px, pz, playerArmed)
@@ -6689,7 +6691,6 @@
     if (ped.state === "sit") { ped.speed = 0; return; }
 
     // ---- default: routine ----
-    if (fleeing(ped)) return;                              // he runs until he is there or it is over
     if (ped.state === "confront" || ped.state === "fight" || ped.state === "flee" || ped.state === "loot") ped.state = "walk";
 
     // ---- UNIVERSAL REACTIVITY: any nearby calm ped may pick a believable reaction
