@@ -998,7 +998,7 @@
     const bx = function (x, y, z, w, h, d) { recBox(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2); };
     const dry = Object.assign({}, ctx, {
       keepClear: null, doorTint: null, crown: null,
-      dbox: bx, lbox: bx, plat: nop, lamp: nop, disc: nop, plaque: nop, seal: nop,
+      dbox: bx, lbox: bx, plat: nop, lamp: nop, disc: nop, plaque: nop, seal: nop, wallAd: nop,
       ball: function (x, y, z, rr) { recRound(x - rr, x + rr, y - rr, y + rr, z - rr, z + rr); },
       column: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
       cone: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
