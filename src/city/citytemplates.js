@@ -300,6 +300,31 @@
     },
   };
 
+  /* WHAT A FISHING HARBOUR'S TRADES ARE CALLED: a small harbour that lives on
+     its boats, not a port that moves cargo. It joins city/settlements.js's
+     kinds from here because that file's version is part of what the shipped
+     ground bakes are known by (core/bakecache.js): touching it would make every
+     phone build its terrain again for the sake of a few shop names. */
+  if (CBZ.SETTLEMENT_FLAVORS && CBZ.SETTLEMENT_FLAVOR_ALIAS) {
+    CBZ.SETTLEMENT_FLAVORS.fishing = {
+      palette: { wood: 0x7f8a8c, accent: 0x2f5a72, sign: "#eef4f2" }, tint: 0x6fb7c9,
+      towns: ["Lowport", "Herring Haven", "Skerry", "Cobble Quay", "Whelk Bay", "Sandwater", "Lobster Point"],
+      biz: {
+        food: ["The Galley", "Mackerel Sky Cafe", "The Smokehouse", "Kipper & Crab"],
+        store: ["Lowport Ship's Stores", "Tar & Twine", "Ice, Bait & Salt", "Marine Engines"],
+        bar: ["The Ebb Tide", "The Three Trawlers", "The Lamp Room"],
+        gas: ["Quayside Diesel", "Slipway Fuel", "Harbour Road Garage"],
+        clinic: ["Harbour Surgery", "Quayside Clinic"],
+        gunsmith: ["Flares, Rods & Guns", "Marsh & Mudflat Guns", "The Wildfowler"],
+        pawn: ["The Slop Chest", "Compass Rose Pawn", "Wrecker's Loans"],
+        clothing: ["Ganseys & Wool", "Sou'wester & Son", "The Sailmaker's Daughter"],
+        bank: ["Seamen's Savings Bank", "Lowport Mutual", "The Catch Exchange"],
+        casino: ["The Lucky Net", "The Silver Darling", "High Tide Cards"],
+      },
+    };
+    CBZ.SETTLEMENT_FLAVOR_ALIAS.fishing = CBZ.SETTLEMENT_FLAVOR_ALIAS.lowport = "fishing";
+  }
+
   // tiny convenience: a CLONE of a template (so a placer can override cx/cz/
   // rng/region without mutating the shared recipe). Shallow-clones the prefab
   // arrays one level deep (the per-prefab objects are read-only to towngen).
