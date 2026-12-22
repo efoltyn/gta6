@@ -160,7 +160,7 @@
     COMMON,
     MFH,
     "attribute vec4 aWinA;",     // building seed, facade mode, column, floor
-    "attribute vec4 aWinB;",     // normal x/z (n8 + 128), bay width dm, flags (1 office, 2 home)
+    "attribute vec4 aWinB;",     // normal x/z (n8 + 128), bay width dm, flags (1 office, 2 home, 4 one household)
     "void main() {",
     "  vec3 N = normalize( vec3( ( aWinB.x - 128.0 ) / 127.0, 0.0, ( aWinB.y - 128.0 ) / 127.0 ) );",
     "  vec3 toEye = cameraPosition - position;",
@@ -168,8 +168,9 @@
     "  float faceId = floor( mod( atan( N.z, N.x ) * 0.63662 + 4.5, 4.0 ) );",
     "  float seed = aWinA.x, mode = aWinA.y;",
     "  float cellH = mfH( vec3( seed + faceId * 37.0 + mode * 5.0, aWinA.z, aWinA.w ) );",
-    "  float off = mod( aWinB.w, 2.0 ), home = mod( floor( aWinB.w / 2.0 ), 2.0 );",
+    "  float off = mod( aWinB.w, 2.0 ), home = mod( floor( aWinB.w / 2.0 ), 2.0 ), one = mod( floor( aWinB.w / 4.0 ), 2.0 );",
     "  float litP = mix( mix( 0.52 - 0.2 * uLate, 0.66 - 0.54 * uLate, off ), uHome, home * ( 1.0 - off ) );",
+    "  litP = mix( litP, 0.6 * step( mfH( vec3( seed, 19.0, 3.0 ) ), uHome / 0.6 ), one );",
     "  if ( cellH >= litP ) { lodCull(); return; }",
     "  float warm = step( 0.32, mfH( vec3( cellH * 7.0, seed * 0.37, 11.0 ) ) );",
     "  vec3 lc = mix( vec3( 0.62, 0.74, 1.0 ), vec3( 1.0, 0.74, 0.42 ), warm ) * ( 0.55 + 0.6 * mfH( vec3( cellH * 3.3, 1.0, seed ) ) );",

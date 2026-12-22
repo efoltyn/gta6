@@ -2104,6 +2104,7 @@
         // Clearing it here — not just on the paths that reach the FSM — is what
         // makes the hand-back total.
         if (p.dead || p._parked || p.inCar || p.ko > 0 || p.enterT > 0 || p._npcAttached) { p._bumHunt = false; continue; }
+        if (p.controlled) { p._bumHunt = false; continue; }        // another system is walking him (city/nightstreet.js): not two at once
         const killer = !!p._killer;
         if (!killer && (!p.vagrant || !isHunterBum(p))) continue;
         if (p.cuffed || p.surrender || p.rage) { p._bumHunt = false; continue; }
@@ -5953,7 +5954,7 @@
   function tickViolentWindup(ped, dt) {
     if (!ped._windup) return false;
     const P = CBZ.player;
-    if (P.dead || !ped.target) { ped._windup = null; ped.poseAimBack = false; return false; }
+    if (P.dead || !ped.target || youAreTheVictim()) { ped._windup = null; ped.poseAimBack = false; return false; }
     // you drew while he was squaring up to beat you: fists do not walk at a gun
     if (ped._windup === "beat" && !(ped.armed || ped._holster) && CBZ.cityHasGun && CBZ.cityHasGun()) {
       ped._windup = null; ped.poseAimBack = false; ped.reactCD = 8;
@@ -5978,9 +5979,26 @@
   }
 
   // returns true if a reaction was chosen (think() should return immediately).
+  /* WHO IS DOING IT TO WHOM. A man being robbed, beaten or lying knocked out in
+     the street is not somebody to pick a quarrel with, sell to, or shoot: what a
+     bystander does about it is a witness's answer to the men doing it
+     (city/nightstreet.js names them to cityTagWitnesses). A passer-by with a
+     rifle opened fire on the VICTIM of a mugging: the verbs below read the
+     player's distance and nothing about his situation. Asked by everybody near
+     you, so the answer is kept for a quarter of a second. */
+  let _vicT = -1e9, _vic = false;
+  function youAreTheVictim() {
+    const t = CBZ.now || 0;
+    if (t - _vicT < 250 && t >= _vicT) return _vic;
+    _vicT = t;
+    const k = CBZ.nightStreet && CBZ.nightStreet.pack ? CBZ.nightStreet.pack() : null, V = CBZ.vitals, st = V && V.state ? V.state(CBZ.player) : "ok";
+    _vic = !!(k && (k.state === "scene" || k.state === "beat" || k.state === "take")) || st === "ko" || st === "down";
+    return _vic;
+  }
+  CBZ.cityYouAreTheVictim = youAreTheVictim;
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
-    if (P.dead) { ped.approach = null; return false; }
+    if (P.dead || youAreTheVictim()) { ped.approach = null; return false; }
     // a reaction "intent" already in flight: an approacher walking up to you.
     // (runs even on cooldown — the cooldown only gates picking a NEW intent.)
     if (ped.approach) {
@@ -6126,7 +6144,10 @@
 
     // KILL: armed/violent ped with a reason — provoked gang, a hot armed threat
     // in their space, pure aggression, or a personal grudge — opens fire/charges.
-    if (ped.aggr >= (B.violent || 0.85) && dpl < 12 && (prov > 0.2 || (hot && playerArmed) || ped.armed || grudge2 > 50)) {
+    // ("with a reason" is the rule; `ped.armed` used to be one by itself, so any
+    // violent stranger who happened to carry a gun opened fire on you for being
+    // within twelve metres. Carrying it is how he does it, not why.)
+    if (ped.aggr >= (B.violent || 0.85) && dpl < 12 && (prov > 0.2 || (hot && playerArmed) || grudge2 > 50 || (ped.armed && (playerArmed || grudge2 > 20 || host >= 1)))) {
       let s = 0.22 + ped.aggr * 0.5 + prov * 0.5 + grudge2 / 140 + (hot && playerArmed ? 0.2 : 0) + (ped.armed ? 0.12 : 0);
       s -= fear2 / 200;                              // even a killer hesitates if truly scared of you
       cand.push(["kill", Math.max(0, s) * (0.85 + rng() * 0.3)]);
@@ -6393,7 +6414,7 @@
     const ddx = ped.pos.x - px, ddz = ped.pos.z - pz, dpl = Math.hypot(ddx, ddz);
     const playerArmed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     const playerThreat = !P.dead && (((g.wanted | 0) >= 1 && playerArmed &&
-      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) || P._fighting > 0);   // armed in his own uniform: one of his
+      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) || (P._fighting > 0 && !youAreTheVictim()));   // (hitting back at men who are robbing you frightens nobody)   // armed in his own uniform: one of his
     const bnd = band(ped.aggr);
     if (ped.reactCD > 0) ped.reactCD -= dt;
 
