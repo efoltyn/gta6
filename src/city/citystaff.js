@@ -329,6 +329,7 @@
     const o = { pin: !willSeat, face: p.face, src: "staff:" + p.venue, job: p.job, aggr: 0.12, armed: false };
     if (p.archetype) o.archetype = p.archetype;
     if (p.opts) for (const k in p.opts) o[k] = p.opts[k];
+    if (o.seed) { if (CBZ.seedStream) o.rng = CBZ.seedStream(o.seed); delete o.seed; }          // somebody in particular: the same face each time (city/neighbours.js)
     let ped = null;
     try { ped = CBZ.cityPostNpc(p.x, p.z, o); } catch (e) { ped = null; }
     if (!ped) { p.fails++; return false; }

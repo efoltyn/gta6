@@ -981,6 +981,8 @@
     if (any) out.stash = st;
     // what is on the door of each flat of yours (city/homedoor.js)
     const K = g.cityHomeLock || {}; for (const k in K) if (K[k] | 0) { (out.locks || (out.locks = {}))[k] = K[k] | 0; any = true; }
+    // and who in the flats has met you (city/neighbours.js)
+    const Q = g.cityNeighbours || {}; for (const k in Q) if (Q[k] && (Q[k].t || Q[k].gone || Q[k].left || Q[k].owes || Q[k].met)) { (out.met || (out.met = {}))[k] = Object.assign({}, Q[k]); any = true; }
     return (out.home || any) ? out : null;
   };
   CBZ.cityHomeRestore = function (desc) {
@@ -990,6 +992,7 @@
       for (const k in desc.stash) { const s = desc.stash[k] || {}; g.cityHomeStash[k] = { cash: Math.max(0, +s.cash || 0), guns: Array.isArray(s.guns) ? s.guns.slice(0, 6) : [] }; }
     }
     g.cityHomeLock = desc.locks && typeof desc.locks === "object" ? Object.assign({}, desc.locks) : g.cityHomeLock || {};
+    g.cityNeighbours = desc.met && typeof desc.met === "object" ? JSON.parse(JSON.stringify(desc.met)) : g.cityNeighbours || {};
     if (desc.home === false || (desc.home == null && desc.id == null && desc.tier == null)) return true;
     const A = arena(), pool = A ? houseLots(A) : null;
     if (!pool || !pool.length) { pendingHome = desc; return false; }
@@ -1020,7 +1023,7 @@
   CBZ.cityRealEstateReset = function () {
     g.cityHome = null; g.cityRentTier = null; g.cityGarage = []; g.citySpawnPoint = null;
     g.cityOwnsPenthouse = false; g.cityOwnsHeli = false; g.cityOwnsHangar = false;
-    g.cityHomeStash = {}; g.cityHomeLock = {}; g.cityViewing = null;
+    g.cityHomeStash = {}; g.cityHomeLock = {}; g.cityNeighbours = {}; if (CBZ.cityNeighbours) CBZ.cityNeighbours.reset(); g.cityViewing = null;
     live.clear(); dropVis();
     const A = arena();
     if (A && A.homeLots) for (const l of A.homeLots) if (l.building && l.building.home) l.building.home.owned = false;

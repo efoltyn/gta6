@@ -75,14 +75,17 @@
     const lot = room.lot, home = room.grade === "home", rec = room.rec || recIn(lot, room.label), cheap = room.grade !== "good", W = g.wanted | 0;
     if (!rec || rec.x == null || !rec.door) return null;
     if (r.event === "door") return r.warned ? null : { kind: "hunters", rec: rec, lot: lot, note: "Somebody is at the door." };
+    const T = CBZ.cityMotelNight.tonight(lot), near = T && !T.gone ? T.kind : "", NB = CBZ.cityNeighbours;
     if (home) {
-      if (W > 0 && roll(lot, 0x7c1) < 0.15 + 0.15 * W) return { kind: "police", rec: rec, lot: lot, note: "Somebody is at the door." };
+      // (they ask in the corridor first: what do the neighbours say about you, city/neighbours.js)
+      if (W > 0 && roll(lot, 0x7c1) < 0.15 + 0.15 * W + (NB ? NB.police(lot) : 0)) return { kind: "police", rec: rec, lot: lot, note: "Somebody is at the door." };
+      if (near === "couple" && !T.quiet && roll(lot, 0x7c2) < 0.45) return { kind: "help", rec: rec, lot: lot, note: "Somebody is at the door, quietly." };
+      if (near === "bag" && roll(lot, 0x7c3) < 0.7) return { kind: "askers", rec: rec, lot: lot, note: "Somebody is at the door." };
       // a burglar tries a block where people have something, and a lock that looks like nothing
       return !r.event && roll(lot, 0x7c4) < [0.1, 0.04, 0.02][room.level | 0] ? { kind: "thief", rec: rec, lot: lot, note: "Something scratches at the lock." } : null;
     }
     if (W > 0 && roll(lot, 0x7c1) < 0.2 + 0.15 * W + (cheap ? 0.2 : 0)) return { kind: "police", rec: rec, lot: lot, wait: cheap ? 0.6 : 14, note: cheap ? "Somebody is at the door." : "The phone rings. It's the clerk: police, and they have your name." };
     if (!cheap) return null;
-    const T = CBZ.cityMotelNight.tonight(lot), near = T && !T.gone ? T.kind : "";
     if (near === "couple" && !T.quiet && roll(lot, 0x7c2) < 0.45) return { kind: "help", rec: rec, lot: lot, note: "Somebody is at the door, quietly." };
     if ((near === "bag" || near === "hiding") && roll(lot, 0x7c3) < 0.5) return { kind: "askers", rec: rec, lot: lot, note: "Somebody is at the door." };
     if (r.event === "tried" && roll(lot, 0x7c4) < 0.6) return { kind: "thief", rec: rec, lot: lot, note: "Something scratches at the lock." };
@@ -160,7 +163,7 @@
     }
     if (K.him && K.men.indexOf(K.him) < 0) N().letGo(K.him);
   }
-  function done(why, run, keep) { K.log.push("[over: " + why + "]"); letAll(run, keep); const k = K; LAST_CALL = { kind: k.kind, why: why, log: k.log }; K = null; if (k.onEnd) k.onEnd(why, k.men.slice(), k.prey || null); }
+  function done(why, run, keep) { K.log.push("[over: " + why + "]"); letAll(run, keep); const k = K; LAST_CALL = { kind: k.kind, why: why, log: k.log }; K = null; if (k.r.flat && CBZ.cityNeighbours) CBZ.cityNeighbours.after(k.lot, k.kind, why, k.told); if (k.onEnd) k.onEnd(why, k.men.slice(), k.prey || null); }
   let LAST_CALL = null;
   function fight(why) { const men = K.men.slice(), pa = you(); if (K.him && men.indexOf(K.him) < 0) men.push(K.him); done(why, false, men); for (const p of men) if (p && !p.dead) { if (CBZ.actorHolster && p._holstered) { try { CBZ.actorHolster(p, false); } catch (e) {} } p.controlled = false; p.moveOrder = null; p.rage = pa; p.state = "fight"; } }
   function threat(p, kind, lines, take) {
@@ -193,14 +196,14 @@
   }
 
   /* ---- the men who look for him next door */
-  function neighbour() { const M = K.lot.building && K.lot.building.motelOf; return M && M.next ? M.next : null; }
+  function neighbour() { const M = CBZ.cityMotelNight.placeOf(K.lot); return M && M.next ? M.next : null; }
   function toNext() {
     const r2 = neighbour(), T = CBZ.cityMotelNight.tonight(K.lot); if (!r2 || !T || T.gone) { done("he is gone"); return; }
     K.kicks = 0; K.next = 0; phase("next");
   }
   function next(dt) {
     const r2 = neighbour(), M = K.men; if (!r2) { done("no room"); return; }
-    let there = 0; for (let i = 0; i < M.length; i++) if (go(M[i], r2, OUT[i], 1.7, Math.atan2(-r2.nx, -r2.nz)) < 0.9) there++;
+    let there = 0; for (let i = 0; i < M.length; i++) if (go(M[i], r2, (r2.out || OUT)[i], 1.7, Math.atan2(-r2.nx, -r2.nz)) < 0.9) there++;
     if (there < 1 && K.t < 14) return;
     if ((K.next -= dt) > 0) return; K.next = 1.4; K.kicks++; if (CBZ.sfxAt) CBZ.sfxAt("punch", r2.door.x, r2.door.z, { volume: 0.9 });
     if (K.kicks < 2) return;
@@ -221,12 +224,15 @@
   /* ---- the woman next door */
   function shelter(dt) {
     const w = lead(), him = K.him, r = K.r;
-    route(w, "her", [[r, SILL], [r, BATH], [r, TUB]], 2.4, Math.atan2(r.nz, -r.nx));      // in, and through to the bathroom
+    // in, and through to the bathroom (in a flat: the way there is, city/pednav.js)
+    if (!r.flat) route(w, "her", [[r, SILL], [r, BATH], [r, TUB]], 2.4, Math.atan2(r.nz, -r.nx));
+    else if (!K.herIn) K.herIn = go(w, r, r.sill, 2.4, null) < 0.5;
+    else { const q = N().at(r, r.look[r.look.length - 1]); if (hyp(w.pos, q) > 1 && CBZ.cityErrand) { w.moveOrder = null; CBZ.cityErrand.go(w, q.x, q.z); } else N().move(w, w.pos, 0, Math.atan2(r.nx, r.nz)); }
     if (!him || him.dead || him.ko > 0) { thanks(w); return; }
     if (K.t < 7) return;
     // out of his own door and along the walk
     const r2 = neighbour(); if (r2) N().swing(r2, true);
-    if (route(him, "him", (r2 ? [[r2, SILL], [r2, OUT[0]]] : []).concat([[r, OUT[0]]]), 1.8, Math.atan2(-r.nx, -r.nz)) > 0.6 && K.t < 18) return;
+    if (route(him, "him", (r2 ? [[r2, r2.sill || SILL], [r2, (r2.out || OUT)[0]]] : []).concat([[r, K.out[0]]]), 1.8, Math.atan2(-r.nx, -r.nz)) > 0.6 && K.t < 18) return;
     if (K.d.open) { speak(him, "Where is she?"); const h = him, wo = w; threat(h, "turf", { demand: ["Send her out."], warn: ["This is not your business."], show: ["Move."] }); N().letGo(wo); return; }
     if ((K.next -= dt) > 0) return; K.next = KNOCK;
     if (K.turn < SAY.him.length) { K.raps = 3; speak(him, SAY.him[K.turn++]); return; }
@@ -236,9 +242,10 @@
   function fetched() {
     const r2 = neighbour(), w = lead(); if (!r2) { done("they went back"); return; }
     // he comes out for her, and they go back in
-    N().swing(r2, true); const a = route(K.him, "him", [[r2, SILL], [r2, OUT[0]], [r2, OUT[1]]], 1.6, Math.atan2(r2.nz, -r2.nx)); if (a > 1 && K.t < 9 && !K.told) return;
+    const O = r2.out || OUT, IN = r2.sill || SILL, RM = r2.room || ROOM;
+    N().swing(r2, true); const a = route(K.him, "him", [[r2, IN], [r2, O[0]], [r2, O[1]]], 1.6, Math.atan2(r2.nz, -r2.nx)); if (a > 1 && K.t < 9 && !K.told) return;
     if (!K.told) { K.told = true; K.t = 0; speak(K.him, "Get inside. Now."); }
-    const b = route(w, "her", [[r2, OUT[0]], [r2, SILL], [r2, ROOM]], 1.2, null); const c = b < 9 ? route(K.him, "back", [[r2, OUT[0]], [r2, SILL]], 1.2, null) : 99;
+    const b = route(w, "her", [[r2, O[0]], [r2, IN], [r2, r2.via || RM]], 1.2, null); const c = b < 9 ? route(K.him, "back", [[r2, O[0]], [r2, IN]], 1.2, null) : 99;
     if ((b < 0.6 && c < 0.6) || K.t > 16) { N().swing(r2, false); const T = [K.him, w]; K.him = null; K.men = []; const lot = K.lot; done("they went back"); CBZ.cityMotelNight.back(lot, T); }
   }
 
@@ -283,6 +290,8 @@
       if ((K.next -= dt) > 0) return; K.next = 1.4; K.kicks++; if (CBZ.sfxAt) CBZ.sfxAt("punch", d.x, d.z, { volume: 1 });
       const lv = level(), need = r.flat ? [3, 6, 16][lv] : d.thin ? 2 : d.chain ? 6 : 3; if (K.cops && r.flat) K.kicks++;        // (they brought a ram)
       if (lv > 1 && !K.cops && K.kicks >= 8) { speak(a, "It's steel. Leave it."); done("the door held"); return; }
+      // somebody lives beside you, and he hears it
+      if (r.flat && !K.cops && !K.heard && K.kicks >= 2) { K.heard = true; const n = CBZ.cityNeighbours && CBZ.cityNeighbours.hears(K.lot); if (n) { if (n.ped) speak(n.ped, "I've called the police! They're coming!"); else if (CBZ.city && CBZ.city.note) CBZ.city.note((n.name || "Somebody") + ", through the wall: \u201cI've called the police!\u201d", 3); speak(a, "Go. Go!"); done("a neighbour called the police", true); return; } }
       if (K.kicks >= need) { force(); phase("in"); }
       return;
     }
