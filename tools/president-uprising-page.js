@@ -23,10 +23,11 @@
 (async () => {
   const C = window.CBZ, P = C.player, scene = window.__up || "opening", DT = 1 / 30, V = new window.THREE.Vector3();
   const PP = C.presidentPublic, M = C.mob, PR = C.protection, site = C.presidency.site(), G = site.security.gate, S = C.crowds.S, A = M._agents(), PO = C.presidentOffice;
-  const K = window.__upK || (window.__upK = { t: 0, t0: null, said: [], news: [], prev: new Set(), popIn: 0, pops: [], ko: new Set(), down: [] });
+  const K = window.__upK || (window.__upK = { t: 0, t0: null, said: [], news: [], prev: new Set(), popIn: 0, pops: [], ko: new Set(), down: [], shots: [] });
   if (!K.hook) {
     K.hook = true;
     if (C.speech && C.speech.phone) { const f = C.speech.phone; C.speech.phone = function (l) { K.said.push([Math.round(K.t), l]); return f.apply(this, arguments); }; }
+    if (C.tracer) { const f = C.tracer; C.tracer = function (a, b, o) { const s = o && o.shooter; if (K.shots.length < 16) K.shots.push([Math.round(K.t), s ? (s.name || "?") + " (" + (s._protRole || s.job || s.kind || "") + ")" : "?", o && o.weapon, a && G ? Math.round(Math.hypot(a.x - G.x, a.z - G.z)) + " m from the gate" : "", o && o.targetActor ? "at " + (o.targetActor.name || "?") + (o.targetActor._mob ? " (crowd)" : "") : ""]); return f.apply(this, arguments); }; for (const k in f) C.tracer[k] = f[k]; }
     if (PO && PO.news) { const f = PO.news; PO.news = function (l) { K.news.push([Math.round(K.t), l]); return f.apply(this, arguments); }; }
   }
   K.said.length = 0; K.news.length = 0; K.popIn = 0; K.pops = [];
@@ -65,6 +66,6 @@
   const m = mob(), gd = PR.gateDefenseCount(), st = PP._state().prot, au = M.audit();
   let wall = 0, inside = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && !A.aside[i] && S.z[i] < G.z - 0.6 && S.z[i] > site.rect.minZ) { inside++; if (S.z[i] > G.z - 6 && Math.abs(S.x[i] - G.x) > 13.5) wall++; }
   Object.assign(out, { "since the first of them": K.t0 == null ? null : Math.round(K.t - K.t0) + " s", souls: m && m.size, bodies: m && m.agents, anger: m && m.anger, mood: m && m.mood, stage: m && m.stage, "ground lost": m && m.give, push: m && m.push, hold: m && m.hold,
-    "men at the gate": gd.onPost + " of " + gd.total, racksOver: st.racks, why: PP.why(), slain: m && m.slain, deadOfAll: m && m.dead, inside, throughTheWall: wall, popIn: K.popIn, pops: K.pops, radio: K.said.slice(-8), news: K.news.slice(-8), down: K.down.slice(-12), rigs: au.rigs, stepMs: au.stepMs, hitByThings: au.struck, posture: PR.posture("president"), t: Math.round(K.t) });
+    "men at the gate": gd.onPost + " of " + gd.total, "not at their posts": PR._presidential().posts.filter((p) => p.role === "gate" && p.ped && Math.hypot(p.ped.pos.x - p.x, p.ped.pos.z - p.z) > 2.4).map((p) => [p.id, p.ped.name, p.ped.state, Math.round(Math.hypot(p.ped.pos.x - p.x, p.ped.pos.z - p.z)) + " m off", [p.ped.pos.x - G.x, p.ped.pos.z - G.z].map((v) => +v.toFixed(1))]), shots: K.shots, racksOver: st.racks, why: PP.why(), slain: m && m.slain, deadOfAll: m && m.dead, inside, throughTheWall: wall, popIn: K.popIn, pops: K.pops, radio: K.said.slice(-8), news: K.news.slice(-8), down: K.down.slice(-12), rigs: au.rigs, stepMs: au.stepMs, hitByThings: au.struck, posture: PR.posture("president"), t: Math.round(K.t) });
   return JSON.stringify(out);
 })()

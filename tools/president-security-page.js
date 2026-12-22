@@ -45,12 +45,17 @@
   };
   const drawn = (p) => { let o = p.group; if (!o || !o.parent) return false; while (o) { if (o.visible === false) return false; o = o.parent; } return true; };
   const guard = (p) => !!(p._protUnit || p._protRole || p._protOff || p._motorcade || p._occupySrc === "motorcade");
+  // who moved him: every write of a guard's place more than a step long, with the caller's name
+  const HOPS = []; const trap = (p) => { const v = p.pos; if (!v || v._trap) return; let x = v.x, z = v.z, x0 = x, z0 = z, f0 = -1; const note = () => { if (f0 !== steps) { f0 = steps; x0 = x; z0 = z; return; } }; const set = (k) => (n) => { note(); if (k === "x") x = n; else z = n; const d = Math.hypot(x - x0, z - z0); if (d > 1.5 && d < 60 && !quiet && HOPS.length < 24 && f0 !== v._f) { v._f = f0; HOPS.push([+t.toFixed(2), p.name, d.toFixed(1) + " m", p.state + (p._cbzArc ? ", to a car: " + p._cbzArc.phase : ""), String(new Error().stack || "").split("\n").slice(2, 7).map((l) => l.trim().replace(/^at /, "").replace(/\(?https?:.*\/src\//, "(")).join(" < ")]); } };
+    try { Object.defineProperty(v, "x", { get: () => x, set: set("x"), configurable: true, enumerable: true }); Object.defineProperty(v, "z", { get: () => z, set: set("z"), configurable: true, enumerable: true }); Object.defineProperty(v, "_trap", { value: true, enumerable: false }); Object.defineProperty(v, "_f", { value: -1, writable: true, enumerable: false }); } catch (e) { /* a frozen place: not watched */ } };
+  const ROAD = []; let roadT = 0; const road = () => { const a = C.motorcade && C.motorcade.active && C.motorcade.active(); if (!a || t < roadT) return; roadT = t + 12; ROAD.push([Math.round(t), a.phase + "/" + a.column, (a.v || 0).toFixed(1) + " m/s", Math.round(a.left || 0) + " m to go", a.held || "", det().map((q) => q._cbzSeat ? q._cbzSeat.id : q._cbzArc ? "at the door: " + q._cbzArc.phase : q.inCar ? "in a car" : Math.round(dist(q.pos)) + " m").join(" ")]); };
   const G = new Map(), dist = (q) => Math.hypot(q.x - P.pos.x, q.z - P.pos.z) + Math.abs((q.y || 0) - (P.pos.y || 0)) * 0.5;
   let quiet = true, cut = true;
   const ev = (k, p, why) => { if (quiet) return; out[k]++; out.faults++; if (out.events.length < 40) out.events.push([+t.toFixed(1), k, p.name, p._protRole || p.job || "", why, Math.round(dist(p.pos)) + " m", [p.pos.x, p.pos.y, p.pos.z].map((v) => +v.toFixed(1))]); };
   function watch(dt) {
     C.camera.updateMatrixWorld(); const R = new Set(C.cityPeds);
-    for (const p of C.cityPeds) if (!G.has(p) && guard(p) && !p.dead) G.set(p, { first: true });
+    for (const p of C.cityPeds) if (!G.has(p) && guard(p) && !p.dead) { G.set(p, { first: true }); trap(p); }
+    road();
     for (const [p, m] of G) {
       if (p.dead) { G.delete(p); continue; }
       const here = (R.has(p) || p._dormant) && !!(p.group && (p.group.parent || p._dormant)), on = here && !p._dormant && drawn(p), see = on && sees(p), car = !!p.inCar;
@@ -106,7 +111,7 @@
   const L = det().sort((a, b) => dist(a.pos) - dist(b.pos)); if (L[0] && scene !== "lockdown") { await turn(yawTo(L[0].pos.x, L[0].pos.z), 0.3); await run(0.4); }
   out.people = det().map((q) => [q.name, q._protRole, Math.round(dist(q.pos)) + " m", drawn(q) ? "drawn" : "HIDDEN", q.inCar ? "in a car" : q.state]); out.posture = PR.posture("president"); out.said = window.__secSay.slice(0, 24); out.seconds = Math.round(t); out.leave = C.leave && C.leave.audit ? C.leave.audit().removedInView : null;
   } catch (e) { if (!(e instanceof Stop)) throw e; out.NOT_REACHED = e.message; }
-  out.ended = K.ended.slice();
+  out.hops = HOPS; out.road = ROAD.slice(0, 40); out.ended = K.ended.slice();
   // the next scene begins where this one does: on foot, on his own drive (the picture is taken first: it is the last frame drawn)
   window.__secAfter = () => { try { if (C.cityExitVehicle && (P.driving || P._vehicle)) C.cityExitVehicle(); if (C.motorcade && C.motorcade.active && C.motorcade.active()) C.motorcade.abort("scene over"); } catch (e) { /* nothing to end */ } };
   return JSON.stringify(out);
