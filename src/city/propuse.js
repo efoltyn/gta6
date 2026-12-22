@@ -762,11 +762,12 @@
   };
 
   // ---- SLEEP / WAKE -----------------------------------------------------------
-  function skipToMorning() {
+  // to = a dayPhase to wake at instead of the morning (a night that was broken off)
+  function skipToMorning(to) {
     // guests never write the shared world clock (host owns it — netpersist).
     if (CBZ.net && CBZ.net.active && CBZ.net.guest && CBZ.net.guest()) return false;
     if (!CBZ.dayPhase || !CBZ.advanceClock) return false;
-    const MORNING = CBZ.CONFIG.PROPS_MORNING_PHASE;
+    const MORNING = to != null ? to : CBZ.CONFIG.PROPS_MORNING_PHASE;
     const cur = CBZ.dayPhase();
     // THE one skip (core/daynight.js): sun, sky calendar and pace clock move together
     CBZ.advanceClock(((MORNING - cur) % 1 + 1) % 1 || 1);
@@ -842,17 +843,34 @@
     if (lot) { try { CBZ.cityHomeSlept(lot); } catch (e) {} }
   }
 
+  /* DOES ANYBODY COME FOR YOU TONIGHT (city/nightstreet.js). Asked once, before
+     the clock moves: null, or what the night is worth here ({ phase to wake at,
+     tired left, broken, note, after() }). Your own bed and a room you paid for
+     are safe unless somebody is after you. */
+  function nightHere(bed) {
+    const NS = CBZ.nightStreet;
+    if (!NS || !NS.sleep) return null;
+    let kind = "bed";
+    if (bed.kind === "bedroll") kind = "ground";
+    else if (bedOwned(bed)) {
+      kind = "own";
+      if (typeof bed.isMine === "function") { try { if (bed.isMine()) kind = "motel"; } catch (e) {} }
+      if (CBZ.cityLodgingBedMine) { try { if (CBZ.cityLodgingBedMine(bed)) kind = "motel"; } catch (e) {} }
+    }
+    try { return NS.sleep({ kind: kind, x: bed.x, z: bed.z, lot: bed.lot || lotOf(bed) }); } catch (e) { return null; }
+  }
+
   // the time-skip fires ONCE, and only when the body has actually finished
   // lying down — you sleep after you're in the bed, not on the way to it.
   function bedDown(actor, bed) {
     if (actor !== CBZ.player) return;
-    const skipped = skipToMorning();
-    const g = CBZ.game;
-    if (g && g.tired != null) g.tired = 0;                 // rested
-    let msg = skipped ? "Slept until morning." : "Resting…";
-    try { msg += restPayoff(bed); } catch (e) {}
-    homeNight(bed);
+    const night = nightHere(bed), skipped = skipToMorning(night && night.phase);
+    const g = CBZ.game, broken = !!(skipped && night && night.broken);
+    if (g && g.tired != null) g.tired = skipped && night ? Math.min(g.tired, night.tired) : 0;     // rested, or as much of it as you got
+    let msg = skipped ? (night && night.note) || "Slept until morning." : "Resting…";
+    if (!broken) { try { msg += restPayoff(bed); } catch (e) {} homeNight(bed); }
     if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, 2.6);
+    if (skipped && night && night.after) { try { night.after(); } catch (e) {} }
   }
   /* THE NIGHT, AS ITS OWN DECISION: the player already lying in `bed`
      (propSleep with lieOnly) chooses to sleep. The same skip and the same
@@ -861,13 +879,13 @@
   CBZ.propRestNight = function (bed) {
     const P = CBZ.player;
     if (!on() || !P || !bed || P._propBed !== bed) return null;
-    const skipped = skipToMorning();
-    const g = CBZ.game;
-    if (g && g.tired != null) g.tired = 0;
-    let line = "";
-    try { line = restPayoff(bed); } catch (e) {}
-    homeNight(bed);
-    return { skipped: skipped, owned: bedOwned(bed), line: line };
+    const night = nightHere(bed), skipped = skipToMorning(night && night.phase);
+    const g = CBZ.game, broken = !!(skipped && night && night.broken);
+    if (g && g.tired != null) g.tired = skipped && night ? Math.min(g.tired, night.tired) : 0;
+    let line = skipped && night && night.note ? " " + night.note : "";
+    if (!broken) { try { line += restPayoff(bed); } catch (e) {} homeNight(bed); }
+    if (skipped && night && night.after) { try { night.after(); } catch (e) {} }
+    return { skipped: skipped, owned: bedOwned(bed), line: line, broken: broken };
   };
   CBZ.propSleep = function (actor, bed, opts) {
     if (!on() || !actor || !bed || !isFree(bed)) return false;

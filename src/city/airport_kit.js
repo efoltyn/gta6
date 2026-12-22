@@ -3848,8 +3848,9 @@
 
     // Extract parent's exact world transform (supports identity city root AND
     // translated/rotated airfield groups like Cape Harbor Regional).
-    if (parent && parent.parent) parent.parent.updateMatrixWorld(true);
-    if (parent) parent.updateMatrixWorld(true);
+    // (his own line of ancestors only: updateMatrixWorld(true) from the parent's
+    // parent walked every mesh of the whole city, twice, for each fence)
+    if (parent) parent.updateWorldMatrix(true, false);
     const mw = parent ? parent.matrixWorld : null;
     if (mw) {
       _fPos.setFromMatrixPosition(mw);

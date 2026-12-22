@@ -469,9 +469,15 @@
            and a room silently loses every chair in it. A queued anchor
            registers at `load` and returns null, so `a.rec` is null for those
            callers exactly as it was before. */
+        // the RECORD stands where the drawn piece ends up: a house on a crooked street is
+        // turned about its middle after it is furnished (city/house_metro.js), and its beds
+        // were filed turned (below) and its sofas not. What is handed back stays in the
+        // building's own metres, as the planners draw with it.
+        const ang = opts.frameYaw || 0, rc = Math.cos(ang), rs = Math.sin(ang), lx = sx - ox, lz = sz - oz;
+        const wx = ang ? ox + lx * rc + lz * rs : sx, wz = ang ? oz - lx * rs + lz * rc : sz;
         const rec = CBZ.propRegisterSeat
-          ? CBZ.propRegisterSeat(sx, sy, sz, face, kind, p.lot, geom)
-          : (CBZ.roomSeatAnchor ? CBZ.roomSeatAnchor(sx, sy, sz, face, kind, p.lot, geom) : null);
+          ? CBZ.propRegisterSeat(wx, sy, wz, face + ang, kind, p.lot, geom)
+          : (CBZ.roomSeatAnchor ? CBZ.roomSeatAnchor(wx, sy, wz, face + ang, kind, p.lot, geom) : null);
         led.seats++;
         const a = { x: sx, y: sy, z: sz, face: face, yaw: face, kind: kind, cushion: cushion, rec: rec };
         p.seats.push(a);

@@ -210,7 +210,7 @@
       // landmark and is protected the same way: a wreck that quietly
       // straightens itself out because a fender-bender happened elsewhere is
       // the world forgetting what you did to it.
-      const permanent = e.air || (e.car && e.car._husk);
+      const permanent = e.air || (e.car && (e.car._husk || e.car._kept));       // (or a car a shop has had apart: what was sold off it stays sold)
       const score = (permanent ? 0 : 1e18) + (off ? 1e12 : 0) + d2;
       if (score > bestD2) { bestD2 = score; bestIdx = i; }
     }
@@ -699,6 +699,7 @@
     if (want === 2 && F.tilt) want = 1;                    // a tractor's hood tips over its bumper: into the wall it hit
     const L = (e.lids || (e.lids = {}))[end] || (e.lids[end] = { st: 0, H: null, ang: 0, vel: 0, tgt: 0, ph: rng() * 6.28, lean: rng(), wind: 2.4 + rng() * 2.6, end: end });
     if (want <= L.st || L.dead) return;
+    if (end === "front") { const P = CBZ.carBroken && CBZ.carBroken(car); if (P) { if (P.hood) return; if (want === 3) P.hood = 1; } }
     L.st = want;
     /* THE CUT WAITS A FRAME. The frame of a crash already dents every panel,
        breaks the glass and throws the sparks; the lid is cut on the next one
@@ -790,6 +791,13 @@
       deadLamp: function (m, head) { return swappedMat(m, head ? deadHeadMats : deadTailMats, head ? { color: 0x23282d, emissive: 0x05070a, ei: 0.15 } : { color: 0x2a1315, emissive: 0x060101, ei: 0.1 }); } },
     // a part went that no panel shows (a lamp shot out, a mirror taken off on a wall)
     show: function (car) { const e = entryFor(car, true), grp = car.group; if (!e || !grp) return; if (!e.meshes) { const root = (grp.userData && grp.userData.carVisual) || grp; snapshot(e, root); findMats(e, root); } e.due = 1; },
+    // one part off by hand: the piece itself, in the world's frame (crashparts.js take). `kept`: its missing parts are remembered for good
+    take: function (car, what) {
+      if (CBZ.cityWakeCar) CBZ.cityWakeCar(car);
+      const e = entryFor(car, true), grp = car.group; if (!e || !grp || !PARTS()) return null; grp.updateWorldMatrix(true, true);
+      if (!e.meshes) { const root = (grp.userData && grp.userData.carVisual) || grp; snapshot(e, root); findMats(e, root); }
+      settle(e); car._kept = true; return PARTS().take(e, what);
+    },
     recs: function (car) { const e = ledgerOf(car); if (e) { settle(e); for (const r of e.meshes) ready(e, r); } return e ? e.meshes : null; },
     opened: function (car, H) { const e = ledgerOf(car); H.hitN = e ? e.hitN || 0 : 0; if (e) { H.onFresh = function () { adoptLid(e, H); }; adoptLid(e, H); } },
     closed: function (car, H) {
@@ -846,7 +854,7 @@
     if (L.st === 2 && F.dir > 0) {
       // air under it: pushed back against its hinges, shaking; long enough and it goes
       tgt += Math.min(0.30, sp * 0.012) + Math.sin(wob * 21 + L.ph) * Math.min(0.10, sp * 0.006);
-      if (sp > 17) { L.wind -= dt * (sp - 14) / 8; if (L.wind <= 0) { L.st = 3; H.crash = "gone"; const h = e.car.heading || 0; EB.lose(H, Math.sin(h) * sp * 0.35, 5.5, Math.cos(h) * sp * 0.35, new THREE.Vector3(-7, 1.2, 1.6)); prune(e); return; } }
+      if (sp > 17) { L.wind -= dt * (sp - 14) / 8; if (L.wind <= 0) { L.st = 3; H.crash = "gone"; if (e.car._parts) e.car._parts.hood = 1; const h = e.car.heading || 0; EB.lose(H, Math.sin(h) * sp * 0.35, 5.5, Math.cos(h) * sp * 0.35, new THREE.Vector3(-7, 1.2, 1.6)); prune(e); return; } }
     } else if (sp > 3) tgt += (0.5 + 0.5 * Math.sin(wob * 17 + L.ph)) * Math.min(0.022, sp * 0.0012);     // it rattles on the catch
     if (Math.abs(tgt - L.ang) < 0.0004 && Math.abs(L.vel) < 0.001) return;                                  // at rest
     const h = Math.min(0.033, dt);

@@ -11,10 +11,12 @@
   const F=C&&C.frontier;
   if(!F||!window.THREE)return;
   const THREE=window.THREE,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,GATES=[];
-  function board(text,w,h,bg,fg){
-    const c=document.createElement("canvas");c.width=1024;c.height=Math.max(64,Math.round(1024*h/w));const x=c.getContext("2d");x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);x.fillStyle=fg;x.textAlign="center";x.textBaseline="middle";x.font="800 "+Math.round(c.height*.58)+"px 'Arial Narrow', Arial, sans-serif";x.fillText(text,512,c.height*.53,980);
+  function board(text,w,h,bg,fg,px){
+    const W=px||1024,c=document.createElement("canvas");c.width=W;c.height=Math.max(48,Math.round(W*h/w));const x=c.getContext("2d");x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);x.fillStyle=fg;x.textAlign="center";x.textBaseline="middle";x.font="800 "+Math.round(c.height*.58)+"px 'Arial Narrow', Arial, sans-serif";x.fillText(text,W/2,c.height*.53,W*.957);
     const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}));
   }
+  // a word on a board, hung at a place: F.board(A, text, wide, high, x, y, z, yaw, background, letters)
+  F.board=(A,text,w,h,x,y,z,ry,bg,fg)=>{const m=board(text,w,h,bg||"#e4dfd0",fg||"#22262a",512);m.position.set(x,y,z);m.rotation.y=ry||0;m.name="board";A.root.add(m);return m;};
   F.borderPost=(A,town,at)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+at.x,Z=town.z+(at.z||0),L=O.mats(),K=new O.Frame(A.root,X,0,Z,0);
