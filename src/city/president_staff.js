@@ -871,6 +871,14 @@
     BACK[k] = CLOCK + 600;          // the office's until he walks out
     return p;
   }
+  // HE IS NOT YOUR DEPUTY ANY MORE (city/oath.js): the body goes with the office,
+  // and this file, which would send him home, forgets him
+  function give(role, sid) {
+    const p = role === "vp" ? W.vp : null;
+    if (!p || p.dead || !p.group || !p.group.parent || (sid && p._sid !== sid)) return null;
+    vpHalt(); vpReset(); W.vp = null; p._presStaff = null; p._iopts = null;
+    return p;
+  }
   function wentOut(role) { if (BACK[role] != null) BACK[role] = CLOCK + 45; }
   // the live body of any post: the office's own, or the officer at the table
   function bodyOf(role) {
@@ -1448,7 +1456,7 @@
     person: person,
     has: function (role) { return !vacant(role); },
     // president_office.js: the Chief in the room walks over for his own visit, and out
-    lend: lend, wentOut: wentOut, takeBack: takeBack, bodyOf: bodyOf,
+    lend: lend, give: give, wentOut: wentOut, takeBack: takeBack, bodyOf: bodyOf,
     // the Vice President, and one word to anybody on the staff
     vpPlan: vpPlan, vpTask: vpTask, vpOpinion: vpOpinion, nudge: nudge, truth: truth, appoint: appoint, mint: mint,
     vpHere: function () { return W.vp; },
