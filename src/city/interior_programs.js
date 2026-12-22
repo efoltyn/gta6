@@ -568,6 +568,8 @@
   //  default is a net REDUCTION in geometry and the survivors are free.
   // ========================================================================
   const WALLOPT = { cast: false, solid: true };
+  // the wall itself, floor to slab: a look and a round stop at it too (over a doorway there is nothing worth a box)
+  const WALLSEE = { cast: false, solid: true, los: true, inner: true };
   const WALL_TALLY = { solid: 0, doors: 0 };
 
   // a SOLID partition along X at fixed z with ONE doorway + lintel over it.
@@ -578,7 +580,7 @@
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
       if (s1 - s0 < 0.2) continue;
-      h.b.lbox((s0 + s1) / 2, y + wallH / 2, z, s1 - s0, wallH, PWT, P.wall, WALLOPT);
+      h.b.lbox((s0 + s1) / 2, y + wallH / 2, z, s1 - s0, wallH, PWT, P.wall, WALLSEE);
       WALL_TALLY.solid++;
     }
     if (gapX > lo && gapX < hi) {
@@ -594,7 +596,7 @@
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
       if (s1 - s0 < 0.2) continue;
-      h.b.lbox(x, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLOPT);
+      h.b.lbox(x, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLSEE);
       WALL_TALLY.solid++;
     }
     if (gapZ > lo && gapZ < hi) {
@@ -3061,8 +3063,8 @@
       gaps.sort(function (p, q) { return p - q; });
       const seg = function (s0, s1) {
         if (s1 - s0 < 0.05) return;
-        if (ax) h.b.lbox((s0 + s1) / 2, y + wallH / 2, W.at, s1 - s0, wallH, PWT, P.wall, WALLOPT);
-        else h.b.lbox(W.at, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLOPT);
+        if (ax) h.b.lbox((s0 + s1) / 2, y + wallH / 2, W.at, s1 - s0, wallH, PWT, P.wall, WALLSEE);
+        else h.b.lbox(W.at, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLSEE);
         WALL_TALLY.solid++;
       };
       // (each run reaches half a wall past its end, so two walls meeting at a corner close it)
@@ -7612,7 +7614,7 @@
       o = o || {};
       if (!p || !inRect(r, p.x, p.z, o.edge == null ? 0.05 : o.edge)) return null;
       if (o.clear && !h.clear(p.x, p.z, o.clear)) return null;
-      const lo = o.emit ? { emissive: o.emit, ei: o.ei || 0.6, cast: false } : { cast: false, solid: !!o.solid };
+      const lo = o.emit ? { emissive: o.emit, ei: o.ei || 0.6, cast: false } : { cast: false, solid: !!o.solid, los: !!o.los, inner: !!o.inner };
       return h.b.lbox(p.x, r.y + yb + hh / 2, p.z, A.along ? deep : across, hh, A.along ? across : deep, c, lo);
     }
     function lit(p, yb, across, hh, deep, c, ei) {
@@ -7674,7 +7676,7 @@
       for (const g of cuts.concat([hi + gw])) {
         const b = Math.min(hi, g - gw / 2);
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(D, t); })) {
-          B(A.at(D, (q[0] + q[1]) / 2), 0, q[1] - q[0], ceil, PWT, P.wall, { solid: true, edge: -0.3 });
+          B(A.at(D, (q[0] + q[1]) / 2), 0, q[1] - q[0], ceil, PWT, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           B(A.at(D - (into || 1) * 0.1, (q[0] + q[1]) / 2), 0, q[1] - q[0], 0.10, 0.03, P.bezel, { edge: -0.3 });   // skirting
         }
         if (g <= hi) {
@@ -7693,7 +7695,7 @@
       for (const g of cuts.concat([hi + gw])) {
         const b = Math.min(hi, g - gw / 2);
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(t, l); })) {
-          B(A.at((q[0] + q[1]) / 2, l), 0, PWT, ceil, q[1] - q[0], P.wall, { solid: true, edge: -0.3 });
+          B(A.at((q[0] + q[1]) / 2, l), 0, PWT, ceil, q[1] - q[0], P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           B(A.at((q[0] + q[1]) / 2, l - (into || 1) * 0.1), 0, 0.03, 0.10, q[1] - q[0], P.bezel, { edge: -0.3 });
         }
         if (g <= hi) {

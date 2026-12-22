@@ -2483,7 +2483,7 @@
       if (gp.col) S.deadCols.push(gp.col);
     }
     if (S.b && S.b.doors) for (const dr of S.b.doors) if (dr && dr.col && dr.col._cbzGone && !dr.demolished) { dr.demolished = true; dr.colIn = false; }
-    if (!S.losGone && S.b && S.b.losMeshes) { S.losGone = true; S.deadLos = S.b.losMeshes.slice(); }
+    if (!S.losGone && S.b && S.b.losMeshes) { S.losGone = true; S.deadLos = S.b.losMeshes.concat((S.b.group && S.b.group._losWalls) || []); }
   }
   function hideChunk(S, c) {
     if (c.hidden || S.disposed) return;

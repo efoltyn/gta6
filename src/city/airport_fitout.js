@@ -74,7 +74,7 @@
       // stand at quarter turns, so the rect stays axis-aligned.
       solid: function (ctx, x, z, w, d, y0, y1) {
         const a = pen.pt(x - w / 2, 0, z - d / 2), b = pen.pt(x + w / 2, 0, z + d / 2);
-        ctx.solid((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, Math.abs(b[0] - a[0]), Math.abs(b[2] - a[2]), a[1] + y0, a[1] + y1);
+        return ctx.solid((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, Math.abs(b[0] - a[0]), Math.abs(b[2] - a[2]), a[1] + y0, a[1] + y1);
       },
     };
     return pen;
@@ -298,7 +298,7 @@
       const y0 = o.y0 || 0, y1 = o.y1 == null ? 2.2 : o.y1;
       piece(o.a, o.b, 0, y0, !o.solid);
       piece(o.a, o.b, y1, h, !o.solid && y1 < 2.6);
-      if (o.solid && ctx) pen.solid(ctx, (o.a + o.b) / 2, 0, o.b - o.a, Math.max(t, 0.3), 0, h);
+      if (o.solid && ctx) { const c = pen.solid(ctx, (o.a + o.b) / 2, 0, o.b - o.a, Math.max(t, 0.3), 0, h); if (c && y0 > 0.5) c.eyes = [-1e9, 1e9, c.y0 + y0, c.y0 + y1]; }      // (a window: looked through, core/losgrid.js losWalls)
       x = o.b;
     }
     piece(x, xb, 0, h, true);
