@@ -3144,6 +3144,7 @@
     if (!driven) { car.v = v; car.vx = vx != null ? vx : Math.sin(car.heading || 0) * v; car.vz = vz != null ? vz : Math.cos(car.heading || 0) * v;
     car._runaway = v > 0.5; car.abandoned = true; if (v > 0.5) car.wreckT = Math.max(car.wreckT || 0, 9); }
     deadAt = { car, seat, fit, push: push || null, head: !!head, slumped: false };
+    if (driven) CBZ.carDriverShock(car, null, push ? { x: P.pos.x - push.x * 8, z: P.pos.z - push.z * 8 } : null);
     holdDead();
     return true;
   };
@@ -3175,8 +3176,42 @@
     if (!car || LEAN.some((q) => q.car === car)) return;
     LEAN.push({ car, who, t: 10 + rng() * 8, turn: (rng() < 0.5 ? -1 : 1) * (0.05 + 0.08 * rng()) });
   };
+  /* SOMEBODY IS SHOT DEAD IN THE SEAT BESIDE HIM. The man at the wheel drove on
+     as if nothing had been. He screams, and the rest is his nerve: a hard man
+     puts his foot down and is gone, through whatever light there is, for a
+     quarter of a minute; most stand on the brake, and once the car is still
+     they are out of the door and running, and it stands there with the dead man
+     in it. Whoever is too stiff with fright to get out drives after all. */
+  const SHOCK = [];
+  CBZ.carDriverShock = function (car, who, from) {
+    if (!car || car.dead || car.player || !car.pos || SHOCK.some((q) => q.car === car)) return false;
+    const d = car.npcDriver && !car.npcDriver.dead ? car.npcDriver : null;
+    if (d === who || !(d || car.ai)) return false;
+    if (d && CBZ.voice && CBZ.voice.say) CBZ.voice.say(d, "besideMe");
+    if (d) { d.fear = 10; d.alarmed = Math.max(d.alarmed || 0, 8); }
+    if (!car.ai || (d && d._cbzDriving)) return true;                         // (a friend at the wheel: he goes where he was told)
+    const hard = d ? (d.armed || d.gang ? 0.2 : 0) + (d.aggr || 0) > 0.55 : carHash(car.pos.x, car.pos.z, 0x5ec) < 0.3;
+    SHOCK.push({ car, how: hard ? "go" : "brake", t: 0, x: from && from.x != null ? from.x : car.pos.x - Math.sin(car.heading || 0) * 6, z: from && from.z != null ? from.z : car.pos.z - Math.cos(car.heading || 0) * 6, v0: car.baseV, r0: car.reckless });
+    return true;
+  };
+  function shockTick(dt) {
+    for (let i = SHOCK.length - 1; i >= 0; i--) {
+      const q = SHOCK[i], c = q.car; q.t += dt;
+      if (!c.group || !c.group.parent || c.dead || c.player || c.abandoned || !c.ai) { SHOCK.splice(i, 1); continue; }
+      if (q.how === "brake") {
+        c._pullHoldT = 0.4; setBrake(c, true);
+        if (!(Math.hypot(c.vx || 0, c.vz || 0) < 1.2 && q.t > 0.7) && q.t < 5) continue;
+        c._pullHoldT = 0;
+        if (occBail(c, q.x, q.z)) { SHOCK.splice(i, 1); continue; }
+        q.how = "go"; q.t = 0;
+      }
+      c._pullFleeT = 0.4; c.reckless = true; c.baseV = Math.max(q.v0 || 0, ((CBZ.CITY && CBZ.CITY.traf && CBZ.CITY.traf.cruise) || [7, 12])[1] * 1.5);
+      if (q.t > 15) { c.reckless = q.r0; c.baseV = q.v0; SHOCK.splice(i, 1); }
+    }
+  }
   CBZ.onUpdate(38.4, function (dt) {
     if (deadAt) holdDead();
+    if (SHOCK.length) shockTick(dt);
     if (!LEAN.length) return;
     const c = CBZ.camera.position; let near = 80;
     for (let i = LEAN.length - 1; i >= 0; i--) {
