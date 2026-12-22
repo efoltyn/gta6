@@ -298,13 +298,14 @@
   const DECK_SIZE = {
     pwrUp: { w: 100, h: 66 }, pwrDn: { w: 100, h: 66 },
     fire: { w: 84, h: 84 }, bomb: { w: 70, h: 70 }, flare: { w: 62, h: 62 },
-    view: { w: 60, h: 48 }, dial: { w: 118, h: 118 },
+    view: { w: 60, h: 57 }, dial: { w: 118, h: 118 },
     steerL: { w: 92, h: 70 }, steerR: { w: 92, h: 70 },
     gas: { w: 88, h: 120 }, brake: { w: 80, h: 84 },
-    tilt: { w: 88, h: 48 }, seat: { w: 68, h: 48 }, lamps: { w: 72, h: 48 }, horn: { w: 68, h: 48 },
+    // (57: at a phone's scale, 0.7 to 0.8, that is a finger; 48 was 34 to 37 px)
+    tilt: { w: 88, h: 57 }, seat: { w: 68, h: 57 }, lamps: { w: 72, h: 57 }, horn: { w: 68, h: 57 },
     take: { w: 176, h: 62 },
   };
-  const STORE_CELL = { w: 66, h: 46, gap: 3, pad: 3 };
+  const STORE_CELL = { w: 66, h: 52, gap: 3, pad: 3 };
   const EXIT_SLOT = { w: 136, h: 56 };      // #tExit is not scaled; its slot is not either
   // x rules: "R" against the right margin, "L" against the left margin,
   // {left:[ids]} left of the leftmost present id, {over:[ids]} centred over
@@ -338,7 +339,7 @@
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1, two: { id: "view", x: "L", row: "util2", stack: 1 } },
       { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "-" }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
       // THE HORN over the steering, by the left thumb; by night on an upright phone the lights sit beside it
-      { id: "horn", x: "L", row: "horn", stack: 1, two: { id: "horn", x: { right: ["view", "lamps"] }, row: "util2", stack: 1 } },
+      { id: "horn", x: "L", row: "horn", stack: 1, two: { id: "horn", x: { right: ["view", "lamps"] }, row: "util2", stack: 1 }, side: { id: "horn", x: { right: ["lamps", "view", "seat", "tilt"] }, row: "util", stack: 1 } },
       { id: "-", x: "L", tall: { id: "lamps", x: { right: ["horn"] }, row: "horn", stack: 1 }, two: { id: "-" } },
     ],
     driveHigh: [
@@ -355,7 +356,7 @@
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1, two: { id: "view", x: "L", row: "util2", stack: 1 } },
       { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "-" }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
       // THE HORN over the steering, by the left thumb; by night on an upright phone the lights sit beside it
-      { id: "horn", x: "L", row: "horn", stack: 1, two: { id: "horn", x: { right: ["view", "lamps"] }, row: "util2", stack: 1 } },
+      { id: "horn", x: "L", row: "horn", stack: 1, two: { id: "horn", x: { right: ["view", "lamps"] }, row: "util2", stack: 1 }, side: { id: "horn", x: { right: ["lamps", "view", "seat", "tilt"] }, row: "util", stack: 1 } },
       { id: "-", x: "L", tall: { id: "lamps", x: { right: ["horn"] }, row: "horn", stack: 1 }, two: { id: "-" } },
     ],
     // THE SHOTGUN SEAT: TAKE THE WHEEL under the right thumb, VIEW inboard,
@@ -397,6 +398,9 @@
       { id: "exit", x: "R", stack: 1 },
     ],
   };
+  // THE WAY OUT OF A PARKED BOMBER, a phone on its side: over stores, bomb and power it stood 49 px above the glass. There
+  // it stands inboard of the dial.
+  DECK_TABLES.wideOut = DECK_TABLES.wide.map(function (e) { return e.id === "exit" ? { id: "exit", x: { left: ["dial", "view", "fire", "pwrUp"] } } : e; });
   function deckSize(id, s, nStores, sizes) {
     if (id === "exit") return { w: EXIT_SLOT.w, h: EXIT_SLOT.h };
     if (sizes && sizes[id]) return { w: Math.round(sizes[id].w), h: Math.round(sizes[id].h) };
@@ -458,7 +462,9 @@
     }
     // a phone held upright has the height and not the width: what would be the fourth pill in a row has its own
     // over it (`tall`). In the row, it reached under the dial and carried all four up into the middle of the road
-    const table = o.H > o.W && o.W < 600 ? DECK_TABLES[name].map((e) => o.two && e.two || e.tall || e) : DECK_TABLES[name];
+    const table = o.H > o.W && o.W < 600 ? DECK_TABLES[name].map((e) => o.two && e.two || e.tall || e)
+      // on its side it has the width and not the height: the horn in the row (over it, it met the radar and went up past the edge of the glass)
+      : o.W > o.H && o.H < 480 ? DECK_TABLES[name].map((e) => e.side || e) : DECK_TABLES[name];
     for (let i = 0; i < table.length; ) {
       const row = table[i].row, stack = !!table[i].stack;
       const group = [];
@@ -492,7 +498,7 @@
     return { table: name, s: s, rects: rects, score: score, lift: lift };
   }
   const DECK_KINDS = {
-    flight: ["wide", "tall"],
+    flight: ["wide", "tall", "wideOut"],
     drive: ["driveLow", "driveHigh"],
     pax: ["paxLow", "paxHigh"],
   };
@@ -522,7 +528,7 @@
       return best;
     }
     // a narrow screen (a phone held upright) tries the two-column table first
-    for (const name of (o.W < 600 ? pair.slice().reverse() : pair)) {
+    for (const name of (o.W < 600 ? ["tall", "wide", "wideOut"] : pair)) {
       for (let s = s0; s >= 0.7 - 1e-6; s -= 0.04) {
         if (keep(solveDeck(o, name, +s.toFixed(3)))) return best;
       }

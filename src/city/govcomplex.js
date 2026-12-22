@@ -2529,8 +2529,10 @@
         if (s1 - s0 < 1.0) continue;
         const mid = (s0 + s1) / 2, len = s1 - s0;
         const x = horiz ? mid : fixed, z = horiz ? fixed : mid;
-        box(root, x, plH / 2, z, horiz ? len : T, plH, horiz ? T : len, M.stoneD);
-        box(root, x, plH + 0.06, z, horiz ? len + 0.1 : T + 0.16, 0.12, horiz ? T + 0.16 : len + 0.1, M.stone, { cast: false });
+        // (at the gate it ends inside the pier, not in the pier's own face)
+        const g0 = sp[2] === 0 ? s0 + 0.3 : s0 - 0.05, g1 = sp[2] === 1 ? s1 - 0.3 : s1 + 0.05, gl = g1 - g0, gx = horiz ? (g0 + g1) / 2 : x, gz = horiz ? z : (g0 + g1) / 2;
+        box(root, gx, plH / 2, gz, horiz ? gl : T, plH, horiz ? T : gl, M.stoneD);
+        box(root, gx, plH + 0.06, gz, horiz ? gl : T + 0.16, 0.12, horiz ? T + 0.16 : gl, M.stone, { cast: false });
         col(x, z, horiz ? len : T, horiz ? T : len, 0, h);
         // the gate end of a span carries the big gate pier instead of a plain one
         const gEnd = sp[2];
@@ -3402,11 +3404,11 @@
     const nD = halfN - T / 2, doors = [];
     const openSet = G.open || [0, 1];
     for (let i = 0; i <= nb; i++) {
-      const t = -faceLen / 2 + pier / 2 + i * (pier + bayW);
-      B(t, CLR / 2, nD, pier, CLR, T + 0.06, SK);
+      const t = -faceLen / 2 + pier / 2 + i * (pier + bayW), in2 = i === 0 ? 0.02 : i === nb ? -0.02 : 0;      // (the end piers and the header stop 2 cm short of the flank, whose stone goes round the corner)
+      B(t + in2 / 2, CLR / 2, nD, pier - Math.abs(in2), CLR, T + 0.06, SK);
       C(t, nD, pier, T + 0.06, 0, CLR);
     }
-    B(0, (CLR + H) / 2, nD, faceLen, H - CLR, T, SK);
+    B(0, (CLR + H) / 2, nD + 0.01, faceLen - 0.04, H - CLR, T + 0.02, SK);
     C(0, nD, faceLen, T, CLR, H);
     B(0, CLR + 0.1, nD + T / 2 + 0.04, faceLen - 0.2, 0.2, 0.1, SKD, { cast: false });   // the lintel course
     const kitUp = new Kit();
@@ -3493,7 +3495,7 @@
     // pitch where the estate's house wears one (the Executive Mansion), else
     // a parapet and its coping
     box(root, x, H - 0.12, z, wW + 0.3, 0.2, dW + 0.3, SKD, { cast: false });
-    box(root, x, H + 0.05, z, wW, 0.3, dW, 0x6f6c66);
+    box(root, x, H + 0.05, z, wW - 0.04, 0.3, dW - 0.04, 0x6f6c66);           // (inside the walls' faces, not in them)
     if (G.roof === "hip") {
       const kr = new Kit();
       kr.box(SK, x, H + 0.29, z, wW + 0.9, 0.18, dW + 0.9);                          // the eaves cornice
@@ -5012,8 +5014,9 @@
     perron(root, fx, fz, W - 2, R - 1.2, M.stone, dir, axis, o.base != null ? { base: o.base } : undefined);
     // the canopy: a flat plate cantilevered out, its soffit dark, a fascia lip
     const y0 = o.soffit || 3.3, th = 0.34;
-    const cx0 = fx + ox * R / 2, cz0 = fz + oz * R / 2;
-    const cw = axis ? R : W, cd = axis ? W : R;
+    const Rp = R - 0.04;                                  // (the plate ends behind the fascia's face)
+    const cx0 = fx + ox * Rp / 2, cz0 = fz + oz * Rp / 2;
+    const cw = axis ? Rp : W, cd = axis ? W : Rp;
     box(root, cx0, y0 + th / 2, cz0, cw, th, cd, FEDM.canopy);
     box(root, cx0, y0 - 0.015, cz0, cw - 0.5, 0.03, cd - 0.5, FEDM.soffit, { cast: false });
     box(root, fx + ox * (R - 0.08), y0 + th / 2, fz + oz * (R - 0.08), axis ? 0.16 : W + 0.1, th + 0.14, axis ? W + 0.1 : 0.16, FEDM.precastD, { cast: false });
@@ -5677,7 +5680,7 @@
           fedRoof(root, main, { mast: 12, penthouse: 16 });
           // granite base course along the two flanks the portico does not own
           for (const s of [-1, 1]) {
-            box(root, cx + s * 30.12, 0.475, cz - 158.05, 0.28, 0.95, 24.1, FEDM.granite, { cast: false });
+            box(root, cx + s * 30.12, 0.475, cz - 158.05, 0.32, 0.95, 24.1, FEDM.granite, { cast: false });
             col(cx + s * 30.12, cz - 158.05, 0.28, 24.1, 0, 0.95);
           }
         }

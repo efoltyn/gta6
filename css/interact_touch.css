@@ -83,6 +83,8 @@
 @media (orientation: portrait){
   :root{ --sv-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
 }
+/* on its side it is 325 to 340 px high in Safari: five verbs of 48 and the name over them went out over the top edge */
+@media (max-height: 480px){ :root{ --sv-h: 42px; --sv-gap: 6px; } }
 /* A TABLET'S THUMB (owner, iPad 2026-10-19: "buttons are a little bit too
    small on iPad"). 48 is a phone number; an iPad held in two hands gets 58,
    the same capsule the jail's person dock wears (css/hud.css .wdock). */
@@ -205,3 +207,4 @@ body.cine-prompt-open .wprompt, body.cine-prompt-open .wprompt *{ visibility:hid
    at 260. The answers stand from 244 up. Fire and jump stay: you can always do something else than answer.) */
 body.touch.cine-prompt-open #treload, body.touch.cine-prompt-open #tswap,
 body.touch.cine-prompt-open #tscope, body.touch.cine-prompt-open #tExit{ visibility:hidden!important; pointer-events:none!important; }
+@media (max-height: 600px){ body.touch.cine-prompt-open #taim{ visibility:hidden!important; pointer-events:none!important; } }      /* (on a short screen AIM stands in that column too) */
