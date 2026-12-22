@@ -863,7 +863,7 @@
     _cx = P.pos.x; _cy = P.pos.y || 0; _cz = P.pos.z;
     return cutNow;
   }
-  function farOut() { const S = CBZ.sight ? CBZ.sight() : null, far = S && S.far ? S.far : 400; return Math.max(200, Math.min(290, far * 0.62)); }
+  function farOut() { const S = CBZ.sight ? CBZ.sight() : null, far = S && S.far ? S.far : 400; return Math.max(235, Math.min(290, far * 0.62)); }
   function eyeDist(x, z, y) {
     const P = CBZ.player && CBZ.player.pos, c = CBZ.camera && CBZ.camera.position;
     const a = P ? Math.hypot(x - P.x, z - P.z, (y || 0) - (P.y || 0)) : 1e9, b = c ? Math.hypot(x - c.x, z - c.z, (y || 0) + 1 - c.y) : 1e9;

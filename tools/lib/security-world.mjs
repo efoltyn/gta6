@@ -102,12 +102,14 @@ export function makeWorld(o) {
   const PA = CBZ.city.playerActor = { isPlayer: true, pos: P.pos, group: pg, get dead() { return P.dead; }, name: "You", hp: 100 };
   CBZ.cam = { yaw: 0, pitch: 0.12 };
   const camOpt = { any: false, minT: 0.02, filter: (c) => !(c.ref && c.ref.material && (c.ref.material.transparent || c.ref.material.opacity < 1)) };
+  const _camHit = {};
   function placeCamera() {
     pg.position.copy(P.pos);
     const y = CBZ.cam.yaw, p = CBZ.cam.pitch, ex = P.pos.x, ey = P.pos.y + 1.6, ez = P.pos.z;
     const bx = Math.sin(y) * Math.cos(p), by = Math.sin(p), bz = Math.cos(y) * Math.cos(p);     // backwards from where he looks
-    const hit = CBZ.rayColliders(ex, ey, ez, bx, by, bz, 4.6, {}, camOpt), d = hit ? Math.max(0.25, hit.t - 0.25) : 4.4;
+    CBZ.rayColliders(ex, ey, ez, bx, by, bz, 4.6, _camHit, camOpt); const d = _camHit.hit ? Math.max(0.25, _camHit.t - 0.25) : 4.4;
     cam.position.set(ex + bx * d, ey + by * d + 0.25, ez + bz * d); cam.lookAt(ex - Math.sin(y) * 20, ey + 0.2 - by * 20, ez - Math.cos(y) * 20); cam.updateMatrixWorld(true);
+    if (!isFinite(cam.position.x + cam.matrixWorldInverse.elements[0])) throw new Error("the lens is nowhere: this check would be blind");
   }
 
   // ---- what the pages' other files would answer ----------------------------------
@@ -226,7 +228,7 @@ export function makeWorld(o) {
   quiet(() => {
     for (const rel of ["src/systems/roadgraph.js", "src/city/roadrules.js", "src/entities/moves.js", "src/systems/brain.js", "src/systems/navgrid.js", "src/city/pednav.js", "src/systems/leave.js", "src/city/occupy.js", "src/city/garrison.js", "src/city/security.js", "src/city/brain_protection.js"]) load(rel);
     for (let i = upd.length - 1; i >= 0; i--) if (upd[i].o === 37.2) upd.splice(i, 1);      // roadrules' traffic upkeep
-    load("src/city/protection.js"); load("src/city/presidency.js"); load("src/city/president_office.js"); load("src/city/motorcade.js");
+    load("src/city/protection.js"); load("src/city/presidency.js"); load("src/city/president_office.js"); load("src/city/motorcade.js"); if (o.yard) load("src/city/compoundcrew.js");
   });
   CBZ.cityVehicleBlockedAt = (x, z, r) => blocks.some((b) => x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r);
   // THE SEAT: who is President. The real presidency.js reads the ledger; here it is one switch.
@@ -234,14 +236,14 @@ export function makeWorld(o) {
   const PZ = CBZ.presidency;
   Object.assign(PZ, { seat: () => (seat.on ? { id: "republic", kind: "country", rec: {} } : null), current: () => (seat.on ? { kind: "player", seatId: "republic", sid: "player", ped: null, name: "You" } : seat.npc ? { kind: "npc", ped: seat.npc, seatId: "republic", sid: "x1", name: seat.npc.name } : { kind: "vacant" }), site: () => site, lockdown: () => ({ active: seat.lock }), emit(k, p) { (seat.bus[k] || []).forEach((f) => f(p)); }, on(k, f) { (seat.bus[k] = seat.bus[k] || []).push(f); }, onAssassinated() {}, serves: () => null });
   // the office and the staff keep no people of their own in this check
-  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 99.97];
+  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 99.97];
   for (let i = upd.length - 1; i >= 0; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1);
   // of the office file only the walk through the house (its walkers) runs
   CBZ.perimeter = { pen: () => (o.pen ? { officers: o.pen } : null), penOpen: () => W.pen };
 
   // ================================================================ THE LOG
   const guards = new Map(), events = [], camHist = [];
-  const isGuard = (p) => !!(p._protUnit || p._protRole || p._motorcade || p._occupySrc === "motorcade" || p._wasGuard);
+  const isGuard = (p) => !!(p._protUnit || p._protRole || p._motorcade || p._occupySrc === "motorcade" || p._compoundCrew != null || p._ccRaid != null || p._wasGuard);
   const rayO = { any: true, minT: 0.05, filter: (c) => !(c.glass || c.window || (c.ref && c.ref.material && (c.ref.material.transparent || c.ref.material.opacity < 1))) }, _hit = {}, _v = new THREE.Vector3(), _m = new THREE.Matrix4();
   // could the player see a man standing at (x, y, z), from this lens?
   function sees(x, y, z, L) {
