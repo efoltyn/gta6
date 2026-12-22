@@ -2108,6 +2108,8 @@
         Math.hypot(Pp.pos.x - p.pos.x, Pp.pos.z - p.pos.z) < AIDE_TALK_R;
       if (near && !M.onCall && !READ.f) {
         aideTalk();
+      } else if (!near && !M.onCall && !READ.f && inOffice(rec) && comeUp(p, Pp, rec, dt)) {
+        return;
       } else if (AIDE.t > Math.max(AIDE.m.visit ? 150 : 40, AIDE.m.expires) || !inOffice(rec)) {
         // he waited; you were not there. What he came to say still happens.
         if (!inOffice(rec) && AIDE.t < 12) return;
@@ -2118,6 +2120,26 @@
         aideOut();
       }
     }
+  }
+  /* HE COMES TO YOU. His place is in front of the desk, and you are not always
+     at it: the detail closes round you, you stand at the window. Seen in the
+     page: the Chief stood 105 s at the desk without a word, the President four
+     steps away. Once you stand still he walks up to you, wherever you are. */
+  function comeUp(p, Pp, rec, dt) {
+    const S = AIDE.come || (AIDE.come = { x: 0, z: 0, t: 0 });
+    if (Math.hypot(Pp.pos.x - S.x, Pp.pos.z - S.z) > 0.6) { S.x = Pp.pos.x; S.z = Pp.pos.z; S.t = 0; return false; }
+    if ((S.t += dt) < 1.4) return false;
+    S.t = -2;                                                      // (no way to him: look again in a while)
+    const near = colsNear(Pp.pos.x - 4, Pp.pos.x + 4, Pp.pos.z - 4, Pp.pos.z + 4), a0 = Math.atan2(p.pos.x - Pp.pos.x, p.pos.z - Pp.pos.z);
+    for (let r = 2.2; r < 3.7; r += 0.7) for (let k = 0; k < 9; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.42, q = { x: Pp.pos.x + Math.sin(a) * r, y: rec.floorY, z: Pp.pos.z + Math.cos(a) * r };
+      if (!inRoom({ pos: q }) || !clearLine(q, q, rec.floorY, 0.42, near)) continue;
+      const pts = houseRoute(p.pos, q);
+      if (!pts || !pts.length) continue;
+      AIDE.route = pts; AIDE.wp = 0; AIDE.stuck = 0; AIDE.lastD = Infinity; AIDE.phase = "enter";
+      return true;
+    }
+    return false;
   }
   // he says what he came to say; your answer rides on him (campaign_ui.js);
   // then he finishes his line, turns and walks out the door
@@ -2245,13 +2267,15 @@
      guard at the door, and what happens on the lawn is not a reason to send
      him home. A man with a gun, or one of the mob, on his floor and near him is. */
   function indoors(p) { return GUEST.phase === "wait" || (GUEST.phase === "walk" && !!houseOf(p.pos)); }
+  // past the arch and still on the lawn: the house is the safe way to go, not the gate
+  function onLawn(p) { return GUEST.phase === "walk" && !houseOf(p.pos); }
   function danger(p) {
     const L = CBZ.cityPeds || [], Pp = player();
     for (let i = 0; i < L.length; i++) {
       const q = L[i];
       if (!q || q === p || q.dead || q.ko > 0 || !q.pos || Math.abs(q.pos.x - p.pos.x) > 13 || Math.abs(q.pos.z - p.pos.z) > 13 || Math.abs((q.pos.y || 0) - (p.pos.y || 0)) > 2) continue;
       const after = q._stormer || q.rampage || q.huntPlayer || q.rage === p || (Pp && q.rage && (q.rage === Pp || q.rage === (CBZ.city && CBZ.city.playerActor)));
-      if (after && (q.armed || q._stormer) && houseOf(q.pos) && houseOf(q.pos) === houseOf(p.pos)) return q;
+      if (after && (q.armed || q._stormer) && houseOf(q.pos) === houseOf(p.pos)) return q;
     }
     return null;
   }
@@ -2297,11 +2321,14 @@
     return p;
   }
   /* HE STAYS A WHOLE PERSON FROM THE ROAD TO THE ROAD. Past the drawn band
-     city/peds.js turns anybody who stands quiet into a row of numbers: off
-     the roster, his body out of the scene. A visitor walking is spared (he
-     has a move order); a visitor standing for the officer at the gate was
-     not, and with you upstairs the gate is that far away. He was put to
-     sleep in the middle of his check and the visit took him for gone. */
+     city/peds.js turns a person who stands quiet into a row of numbers: off
+     the roster, his body out of the scene. A visitor on his way is spared
+     already (`controlled`, tested in the page 2026-12-22: without this hold he
+     stood through the gate check at 164 m and stayed awake). THIS IS NOT WHAT
+     LOST VISITORS. An evacuation sent one home without a word (tickGuests);
+     one more was killed or taken away at the check and nobody knows by whom
+     (tellWhy says it now when it happens). The hold is a belt for the moments
+     a walk hands him over: a seat, a talk, the way out. */
   function whole(p, on) { if (p && CBZ.cityPersonWake) { try { CBZ.cityPersonWake(p, on); } catch (e) {} } return p; }
   function inWorld(p) { return !!(p && p.group && (p.group.parent || p._dormant)); }
   // the badge the gate reads, and no gun through it (his own comes back when he leaves)
@@ -2403,7 +2430,7 @@
       MT().place(GUEST.v, "waiting");
     } });
   }
-  function clearGuest() { GUEST.v = null; GUEST.who = null; GUEST.ped = null; GUEST.phase = null; GUEST.car = null; GUEST.driver = null; GUEST.seat = null; GUEST.back = null; GUEST.lent = null; GUEST.posted = false; GUEST.t = 0; GUEST.near = null; GUEST.fleeT = 0; }
+  function clearGuest() { GUEST.v = null; GUEST.who = null; GUEST.ped = null; GUEST.phase = null; GUEST.car = null; GUEST.driver = null; GUEST.seat = null; GUEST.back = null; GUEST.lent = null; GUEST.posted = false; GUEST.t = 0; GUEST.near = null; GUEST.fleeT = 0; GUEST.ran = false; }
   function guestMatter() {
     return { id: "visit:" + GUEST.v.id, topic: "visit", visit: GUEST.v, who: { name: GUEST.ped.name, role: GUEST.who.role || "guest" }, expires: 60, born: CLOCK, yes: { label: "" }, no: { label: "" }, line: "",
       body: GUEST.ped, lent: GUEST.lent, posted: GUEST.posted, back: GUEST.back, car: GUEST.car, driver: GUEST.driver };
@@ -2479,7 +2506,19 @@
     };
     if (p.dead) { drop("died"); return true; }
     if (inCustody(p)) { drop("detained"); return true; }
-    if (p.state === "flee" || p.state === "fight" || !inWorld(p)) { drop("stormed"); return true; }
+    if (!inWorld(p)) { drop("stormed"); return true; }
+    /* SHOTS OUTSIDE DO NOT END IT. He ducks, asks what that was, and is still
+       in front of you; the talk goes on. A man with a gun in the building and
+       near him is another matter: he runs, and says so. */
+    if ((AIDE.lookT = (AIDE.lookT || 0) - dt) <= 0) {
+      AIDE.lookT = 0.4;
+      if (danger(p)) { say2(p, "I'm getting out of here!"); drop("stormed"); return true; }
+    }
+    if (p.state === "flee" || p.state === "fight") {
+      p.rage = null; p.fear = 0; p.path = null; p.alarmed = 0;
+      if (AIDE.phase === "enter") p.state = "walk"; else { holdAt(p, faceTo(p, player())); p.poseCower = Math.max(p.poseCower || 0, 1.6); }
+      if (!(CLOCK < (AIDE.shotT || -1))) { AIDE.shotT = CLOCK + 25; say2(p, shotWords(v)); }
+    }
     if (AIDE.phase === "talk") {
       const Pp = player();
       const gone = !Pp || Pp.dead || !inOffice(ROOM.rec) || Math.hypot(Pp.pos.x - p.pos.x, Pp.pos.z - p.pos.z) > 11;
@@ -2494,6 +2533,8 @@
     }
     return false;
   }
+  function say2(p, line) { if (CBZ.citySay) { try { CBZ.citySay(p, line, "#e8e2cf", 2.6); } catch (e) {} } }
+  function shotWords(v) { return ["Was that a gun?", "What was that?", "Is that outside?"][strHash(String(v.id)) % 3]; }
   function visitTalk(ped, m) {
     const T = MT(), v = m.visit;
     AIDE.visitM = m;
@@ -2560,7 +2601,8 @@
        the detail itself on alert, or a fright that does not pass, he goes. */
     GUEST.fleeT = p.state === "flee" ? (GUEST.fleeT || 0) + dt : 0;
     const calm = !CBZ.protection || !CBZ.protection.posture || safePosture() === "normal";
-    if (indoors(p)) {
+    if (onLawn(p)) { const w = walkerOf(p), hot = !!shut() || !calm; if (w) w.o.speed = hot ? 3.9 : undefined; if (hot && !GUEST.ran) { GUEST.ran = true; say2(p, "Get me inside!"); } }
+    if (GUEST.phase === "walk" || indoors(p)) {
       if ((GUEST.lookT = (GUEST.lookT || 0) - dt) <= 0) { GUEST.lookT = 0.4; GUEST.near = danger(p); }
       if (GUEST.near && !GUEST.lent) { GUEST.near = null; turnBack("turnedback", "I'm not staying in here!", "danger"); return; }
       if (p.state === "fight") { p.state = "idle"; p.rage = null; }
