@@ -231,6 +231,7 @@
   function draftableCiv(p) {
     if (!p || p.dead || p.isPlayer || p.vendor || p.gang || p.kind !== "civilian") return false;
     if (isChildPed(p)) return false;
+    if (CBZ.npcLife && CBZ.npcLife.placed && CBZ.npcLife.placed(p)) return false;        // (a soldier, somebody on a post, anybody with a part of his own)
     if (p.controlled || p.companion || p.recruited || p.vagrant || p._crowd || p._parked || p.inCar || p.enterT > 0) return false;
     if (p.vip || p._vipGuard || p._vipStash || p._milli || p._milliGuard) return false;
     if ((p.npcWanted | 0) || p.bounty || p.rage || p.surrender || p.reportState || p.approach || p.ko > 0) return false;

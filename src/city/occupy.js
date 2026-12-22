@@ -932,6 +932,8 @@
         if (!m || !m.isMesh || !m.parent) { MERGED.skipped++; continue; }
         if (m.userData && Object.keys(m.userData).length > 0) { MERGED.skipped++; continue; }
         if (spared.has(m)) { MERGED.skipped++; continue; }
+        // (a head or a neck that moves: one of them in the bucket and the merger refuses the lot)
+        if (m.geometry && m.geometry.morphTargetsRelative) { MERGED.skipped++; continue; }
         const key = mergeKey(m);
         if (!key) { MERGED.skipped++; continue; }
         let bk = buckets.get(key);

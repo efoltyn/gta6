@@ -19,7 +19,11 @@
 (async () => {
   const C = window.CBZ, T = window.THREE, P = C.player, [id, view, ...at] = String(window.__town || "lowport_street").split("_"), out = { town: id, view }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (!window.__townE) { const E = (window.__townE = []); const err = console.error; console.error = function () { E.push([].slice.call(arguments).map((x) => String((x && x.stack) || x)).join(" ").replace(/\?v=[^:)\s]*|https?:\/\/[^/]*\//g, "").slice(0, 400)); return err.apply(console, arguments); };
-    window.__townCam = null; C.onAlways(9999, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; const q = window.__townCam; if (q) { C.camera.position.set(q[0], q[1], q[2]); C.camera.lookAt(q[3], q[4], q[5]); C.camera.updateMatrixWorld(true); } }); }
+    /* THE LENS IS SET BEFORE THE GAME CUTS FOR IT, not only before the draw: what stands behind what
+     (core/viewscope.js, 94.6), who is in view (entities/pedinstance.js, 96) and which whole groups are
+     (viewscope, 999.9) are asked of the camera as it is then. Set last of all, whatever the game's own
+     camera had its back to was missing from the picture: a whole ironworks, and nothing wrong with it. */
+    window.__townCam = null; for (const at of [94.5, 999.89]) C.onAlways(at, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; const q = window.__townCam; if (q) { C.camera.position.set(q[0], q[1], q[2]); C.camera.lookAt(q[3], q[4], q[5]); C.camera.updateMatrixWorld(true); } }); }
   for (let i = 0; i < 600 && !(C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena); i++) await sleep(200);
   const A = C.city.arena, plan = C.worldPlan && C.worldPlan.places && C.worldPlan.places[id]; let c = null;
   for (const n of C.COUNTRIES || []) for (const s of n.settlements) if (s.id === id) c = [s.cx, s.cz];
@@ -55,7 +59,8 @@
       else { const g = Object.values(A._townSquares || {}).sort((a, b) => Math.hypot(a.x - c[0], a.z - c[1]) - Math.hypot(b.x - c[0], b.z - c[1]))[0]; if (!g) return JSON.stringify(Object.assign(out, { error: "no green" })); const p = [g.x, g.z], t = [g.x, 1.7, g.z]; q = eye(t, 9, 2.0, M, null).concat(t); out.green = p.map(Math.round); }
       if (q) { stand(q[0], q[2]); look(...q); } }
     else { stand(M[0], M[1]); look(M[0] + side[0], 1.7, M[1] + side[1], M[0] + d[0] * s * 40, 2.6, M[1] + d[1] * s * 40); }
-    await step(60);
+    await step(view === "street" || view === "back" ? 600 : 60);       // (a street fills by one every few seconds)
+    out.people = (C.cityPeds || []).filter((p) => p && p.pos && !p.dead && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 90).map((p) => (p.job || p.kind || "?") + " " + Math.round(p.pos.x) + "," + Math.round(p.pos.z) + (p.vendor ? " behind a counter" : "")).slice(0, 30);
     const L = lots(), nm = (l) => (l.building.shop && l.building.shop.name) || l.building.name || l.name || "?"; out.shops = L.filter((l) => l.kind !== "home").map((l) => nm(l) + " (" + l.kind + ")"); out.homes = L.filter((l) => l.kind === "home").length; out.cam = window.__townCam && window.__townCam.map((v) => Math.round(v * 10) / 10);
   } finally { window.requestAnimationFrame = raf; if (cb) raf.call(window, cb); }
   out.errors = window.__townE.splice(0).slice(0, 6); return JSON.stringify(out);

@@ -291,8 +291,8 @@
       seat: function (a, v, da, dv, kind, cushion) {
         if (CBZ.propRegisterSeat) CBZ.propRegisterSeat(B.ox + F.X(a, v), fy, B.oz + F.Z(a, v), Math.atan2(wx(da, dv), wz(da, dv)), kind || "chair", null, { cushion: cushion == null ? 0.45 : cushion, floorBelow: 0 });
       },
-      bed: function (a, v, ha, hv, len, top) {
-        if (CBZ.propRegisterBed) CBZ.propRegisterBed(B.ox + F.X(a, v), fy, B.oz + F.Z(a, v), wx(ha, hv), wz(ha, hv), len, fy + top, "bed", null);
+      bed: function (a, v, ha, hv, len, top, kind) {
+        return CBZ.propRegisterBed ? CBZ.propRegisterBed(B.ox + F.X(a, v), fy, B.oz + F.Z(a, v), wx(ha, hv), wz(ha, hv), len, fy + top, kind || "bed", null) : null;
       },
       /* A PIECE'S OWN FRAME: origin (a0, v0), its FRONT toward (fa, fv) (one
          of the four plan directions); r runs to its right, f out of its front. */
@@ -362,8 +362,9 @@
     for (const sf of [-0.45, 0.45]) L.box(0, sf, 0.2, 0.16, top - 0.34, 0.18, C.grey);   // lift columns
     L.box(0, 0, top - 0.14, W - 0.04, 0.05, 2 * HL - 0.06, 0xd9dde0);             // deck frame
     L.box(0, 0.37, top - 0.09, W - 0.08, 0.11, 2 * HL - 0.84, C.linen);           // mattress, flat part
-    L.beam(0, -0.31, top - 0.035, 0, -HL + 0.06, top + 0.25, 0.11, W - 0.08, C.linen);   // the raised back
-    L.beam(0, -0.5, top + 0.105, 0, -HL + 0.16, top + 0.305, 0.08, W * 0.58, C.pillow);  // pillow
+    // the back is down: whoever lies here lies flat, and in the raised one his head was inside the mattress
+    L.box(0, (-0.26 - HL + 0.06) / 2, top - 0.09, W - 0.08, 0.11, HL - 0.32, C.linen);
+    L.box(0, -HL + 0.31, top + 0.02, W * 0.66, 0.11, 0.36, C.pillow);             // pillow
     L.box(0, 0.5, top + 0.02, W - 0.02, 0.035, 2 * HL - 1.14, o.blanket || C.blanket);   // blanket
     L.box(0, -0.02, top + 0.022, W - 0.02, 0.04, 0.12, C.linen);                  // its turned-down sheet
     if (!gur) {
@@ -392,7 +393,14 @@
       L.box(pr + 0.09, pf, top + 0.56 - (top - 0.6), 0.02, 0.07, 0.02, 0xcfd8de);         // drip chamber
     }
     L.solid(-W / 2, -HL, W / 2, HL, 0, top + 0.05);
-    if (o.sleep !== false) L.P.bed(L.a(0, 0), L.v(0, 0), -L.fa, -L.fv, 2 * HL, top + 0.03);
+    if (o.sleep !== false) {
+      const rec = L.P.bed(L.a(0, 0), L.v(0, 0), -L.fa, -L.fv, 2 * HL, top + 0.02, "hospital");
+      // what it is made of, for systems/bedcover.js (u across, y up from the mattress, v towards the pillow): the blanket is a cloth over the patient, tucked in at the foot, up to his chest
+      if (rec) rec.cover = { color: o.blanket || C.blanket, clothW: W, foot: -HL + 0.06, topMax: HL - 0.52, boxes: [
+        [-W / 2 + 0.02, W / 2 - 0.02, -0.18, -0.11, -HL + 0.03, HL - 0.03], [-W / 2 + 0.04, W / 2 - 0.04, -0.11, 0, -HL + 0.06, HL - 0.06],
+        [-W / 2 + 0.01, W / 2 - 0.01, 0, 0.035, -HL + 0.07, -0.02], [-W / 2 + 0.01, W / 2 - 0.01, 0, 0.042, -0.04, 0.08],
+        [-W * 0.33, W * 0.33, 0, 0.11, HL - 0.49, HL - 0.13]] };
+    }
   }
   // the wall behind a bed: the services rail with its outlets, a strip light,
   // and the patient monitor on its arm

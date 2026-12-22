@@ -94,7 +94,8 @@
     const A = CBZ.city && CBZ.city.arena, P = CBZ.player.pos, S = A ? (A.shopLots || []).concat(A.lots || []) : []; let best = null, bd = OUT; for (const l of S) { if (!l || l.kind !== "hospital" || l.demolished || !l.building) continue; const d = Math.max(0, Math.hypot(l.cx - P.x, l.cz - P.z) - Math.max(l.w || 20, l.d || 20) / 2); if (d < bd) { bd = d; best = l; } }
     return best ? { lot: best, d: bd } : null;
   }
-  const within = function (l, q) { return Math.abs(q.x - l.cx) < (l.w || 24) / 2 + 1 && Math.abs(q.z - l.cz) < (l.d || l.w || 24) / 2 + 1; }, hidden = function (q) { return !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: q.y, z: q.z }); };
+  // (inside the house and not only on its plot: next door is a bedroom)
+  const within = function (l, q) { const b = l.building || {}, a = +b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), dx = q.x - (Number.isFinite(b.ox) ? b.ox : l.cx), dz = q.z - (Number.isFinite(b.oz) ? b.oz : l.cz); return Math.abs(dx * c - dz * s) < (b.w || l.w || 24) / 2 && Math.abs(dx * s + dz * c) < (b.d || l.d || l.w || 24) / 2; }, hidden = function (q) { return !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: q.y, z: q.z }); };
   function person(o, q) { const s = o.pic || {}; return safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "hospital", job: "resident", archetype: "resident", kind: "civilian", gender: o.g, name: o.n, floorY: q.y, rng: seeded(o.s), skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, aggr: 0.1, wealth: 0.35 }); }, null); }
   const lies = function (c) { return !!WARD && WARD.at.some(function (q) { return q.c === c; }); };
   const chair = function (b) { return (CBZ.propSeats || []).filter(function (x) { return x && !x.occupant && Math.abs(x.y - b.y) < 1 && Math.hypot(x.x - b.x, x.z - b.z) < 1.7; }).sort(function (a, c) { return hyp(a, b) - hyp(c, b); })[0] || null; };
@@ -104,18 +105,20 @@
     return null;
   }
   function fill(l) {
-    const B = (CBZ.propBeds || []).filter(function (b) { return b && !b.occupant && within(l, b); }).map(function (b) { return { b: b, s: chair(b) ? 0 : 1 }; }).sort(function (a, b) { return a.s - b.s || a.b.y - b.b.y || a.b.x - b.b.x || a.b.z - b.b.z; }).map(function (q) { return q.b; });      // (where a visitor can sit; the staff's bunks last)
+    // the hospital's own beds (city/civic_rooms.js registers them as "hospital"); a small clinic that has none after a while: what there is
+    const all = (CBZ.propBeds || []).filter(function (b) { return b && within(l, b); }), own = all.filter(function (b) { return b.kind === "hospital"; }); if (!own.length && (l._wardWait = (l._wardWait || 0) + 1) < 12) return;
+    const B = (own.length ? own : all).filter(function (b) { return !b.occupant; }).map(function (b) { return { b: b, s: chair(b) ? 0 : 1 }; }).sort(function (a, b) { return a.s - b.s || a.b.y - b.b.y || a.b.x - b.b.x || a.b.z - b.b.z; }).map(function (q) { return q.b; });      // (where a visitor can sit; the staff's bunks last)
     if (!WARD) { if (!B.length) return; WARD = { lot: l, at: [], cop: null }; }
     for (const c of L.slice().sort(function (a, b) { return b.me - a.me; })) {
       if (WARD.at.length >= BEDS) break; if (lies(c)) continue; const b = B.filter(function (q) { return !q.occupant && hidden(q); })[0]; if (!b) break;
-      const p = person(c, b); if (!p) continue; p._ward = c; if (!(CBZ.propSleep && safe(function () { return CBZ.propSleep(p, b, { instant: true }); }, false))) { gone(p); continue; } WARD.at.push({ c: c, p: p, b: b, kin: null });
+      const p = person(c, b); if (!p) continue; p._ward = c; if (!(CBZ.propSleep && safe(function () { return CBZ.propSleep(p, b, { instant: true }); }, false))) { gone(p); continue; } keep(p); p._bedfast = true; WARD.at.push({ c: c, p: p, b: b, kin: null });
     }
     // somebody sits with him from nine to eight
     const h = hour(); for (const q of WARD.at) if (!q.kin && !q.alone && h >= 9 && h < 20) {
       const s = chair(q.b), up = s ? null : side(q.b), o = s || up; if (!o) { q.alone = 1; continue; } if (!hidden(o)) continue;
       const k = person({ n: q.c.rel.n, g: q.c.rel.g, s: q.c.rel.s }, s ? { x: s.x, y: q.b.y, z: s.z } : up); if (!k) continue; k._ward = q.c;
-      if (s && CBZ.propSit && safe(function () { return CBZ.propSit(k, s, { instant: true }); }, false)) { q.kin = k; continue; }
-      const t = up || side(q.b); if (!t) { gone(k); q.alone = 1; continue; } k.pos.x = t.x; k.pos.z = t.z; if (CBZ.cityPostStand) k._post = safe(function () { return CBZ.cityPostStand(k, { x: t.x, z: t.z, y: t.y, fx: t.fx, fz: t.fz, relaxed: true, kind: "watch", tag: "hospital", job: "visitor" }); }, k._post); q.kin = k;
+      if (s && CBZ.propSit && safe(function () { return CBZ.propSit(k, s, { instant: true }); }, false)) { keep(k); q.kin = k; q.spot = null; continue; }
+      const t = up || side(q.b); if (!t) { gone(k); q.alone = 1; continue; } k.pos.x = t.x; k.pos.z = t.z; keep(k); q.spot = t; q.kin = k;
     }
     // and an officer with a notebook, by day, at the foot of the bed of whoever has not told him yet
     const q = WARD.at.filter(function (x) { return x.c.me && x.c.st !== "talked"; })[0]; if (!q || WARD.cop || h < 9 || h >= 18 || !CBZ.citySpawnCop) return;
@@ -123,7 +126,10 @@
     k.pos.x = s.x; k.pos.y = s.y; k.pos.z = s.z; if (k.group && k.group.position !== k.pos) k.group.position.set(s.x, s.y, s.z); if (CBZ.cityPostStand) k._post = safe(function () { return CBZ.cityPostStand(k, { x: s.x, z: s.z, fx: b.hx, fz: b.hz, relaxed: true, kind: "watch", tag: "hospital", job: "police officer" }); }, k._post); notebook(k); k._ward = q.c; WARD.cop = k;
   }
   function notebook(k) { if (!THREE || !CBZ.handCarry || !k.char) return; safe(function () { const F = new THREE.Group(), ink = function (h) { return CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }); }, a = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.14, 0.1), ink(0x1d1f24)), b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.135, 0.094), ink(0xf0ede2)); a.position.y = b.position.y = -0.08; b.position.x = 0.011; F.add(a, b); CBZ.handCarry(k.char, F, "l"); }, 0); }
-  function gone(p) { if (!p || p.dead) return; if (p._post && p._post.tag === "hospital" && CBZ.cityPostRelease) safe(function () { CBZ.cityPostRelease(p, "hospital"); }, 0); if ((p._propBed || p._propSeat) && CBZ.propStand) safe(function () { CBZ.propStand(p); }, 0); if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); }
+  // nobody else plans for them: who lies there is the bed's (_bedfast), who sits or stands beside him stays
+  function keep(p) { p.controlled = true; p.path = null; p.finalGoal = null; p.moveOrder = null; p.pause = 0; }
+  function free(p) { if (!p) return; p._bedfast = false; p.controlled = false; }
+  function gone(p) { if (!p) return; free(p); if (p.dead) return; if ((p._propBed || p._propSeat) && CBZ.propStand) safe(function () { CBZ.propStand(p); }, 0); if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); }
   function officerOut() { const k = WARD && WARD.cop; if (!k) return; WARD.cop = null; k._ward = null; if (k.dead) return; if (CBZ.cityPostRelease) safe(function () { CBZ.cityPostRelease(k, "hospital"); }, 0); k._post = null; k.giveUp = true; }
   function unbed(c) { const i = WARD ? WARD.at.findIndex(function (q) { return q.c === c; }) : -1; if (i < 0) return; const q = WARD.at[i]; WARD.at.splice(i, 1); gone(q.p); gone(q.kin); }
   function empty() { if (!WARD) return; for (const q of WARD.at) { gone(q.p); gone(q.kin); } officerOut(); WARD = null; }
@@ -163,25 +169,28 @@
     }
     return false;
   }
-  let zoned = false; function zone() {
+  let zoned = false, OFFERS = []; function zone() {
     const I = CBZ.interactions; if (zoned || !I || !I.registerZone) return; zoned = true; const T = { x: 0, y: 0, z: 0, q: null }, awake = function (t) { return !!(t && t.q && !t.q.busy && t.q.c.st !== "in"); }, silent = function (t) { return awake(t) && !!t.q.c.me && t.q.c.st !== "talked" && !t.q.c.bought && !t.q.c.scared; };
     I.registerZone({ id: "zone-hospital-bed", kind: "hospitalbed", prio: 11, driving: false, find: function () { const q = at(); if (!q) return null; T.x = q.b.x; T.y = q.b.top || (q.b.y || 0) + 0.6; T.z = q.b.z; T.q = q; return T; },
-      options: [
+      options: OFFERS = [
         { id: "hospital-flowers", slot: "e", label: "Give the flowers", canShow: function (t) { return awake(t) && !!(CBZ.cityEcon && CBZ.cityEcon.count && CBZ.cityEcon.count("Flowers") > 0); }, onSelect: function () { act("flowers"); } },
         { id: "hospital-ask", slot: "i", label: function (t) { return t && t.q && t.q.c.g === "f" ? "How is she?" : "How is he?"; }, canShow: function (t) { return !!(t && t.q && !t.q.busy); }, onSelect: function () { act("ask"); } },
         { id: "hospital-money", slot: "j", label: "Give $" + MONEY, canShow: function (t) { return silent(t) && (g.cash | 0) >= MONEY; }, onSelect: function () { act("money"); } },
         { id: "hospital-word", slot: "k", bad: true, label: "You remember nothing", canShow: silent, onSelect: function () { act("word"); } },
         { id: "hospital-off", slot: "k", bad: true, label: "Switch it off", canShow: function (t) { return !!(t && t.q && !t.q.busy && t.q.c.st === "in" && night()); }, onSelect: function () { act("off"); } },
       ] });
+    (CBZ.dockWords = CBZ.dockWords || []).push(function () { if (!WARD) return null; const q = at(); if (!q) return null; T.q = q; const L2 = OFFERS.filter(function (o) { return !o.canShow || o.canShow(T); }); return { name: q.c.n, set: L2.map(function (o) { return { id: o.id, label: typeof o.label === "function" ? o.label(T) : o.label, fn: function () { o.onSelect(T); } }; }) }; });        // (by the thumb: city/interactions.js)
     if (I.describe) I.describe("hospitalbed", function (t) { return { label: t.q.c.n, note: t.q.c.st === "in" ? "Asleep" : "Awake" }; });
   }
 
   function room(dt) {
     const P = CBZ.player.pos, h = hour();
     for (const q of WARD.at.slice()) {
-      const c = q.c, out = function () { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); WARD.at.splice(WARD.at.indexOf(q), 1); if (q.kin) q.kin._ward = null; save(); };
+      const c = q.c, out = function () { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); WARD.at.splice(WARD.at.indexOf(q), 1); if (q.kin) { q.kin._ward = null; free(q.kin); } save(); };
       if (q.p.dead) { out(); continue; }
       if (q.busy) { q.t += dt; if (q.t > 7) { out(); if (CBZ.sfxAt) CBZ.sfxAt("lockdown", q.b.x, q.b.z, { volume: 0.35 }); if (CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(q.p, { byPlayer: true, force: 0 }, "killed"); }, 0); } continue; }
+      const k = q.kin; if (k && (k.dead || k.ko > 0 || k.rage || (g.wanted | 0) > 0 && CBZ.cityHasGun && CBZ.cityHasGun())) { free(k); k._ward = null; q.kin = null; q.alone = 1; }        // (he runs, or he does something about it)
+      else if (k && q.spot) { const t = q.spot, E = CBZ.cityErrand; if (hyp(k.pos, t) > 0.4) { if (E) E.go(k, t.x, t.z); } else { if (E) E.stand(k); if (k.group && k.group.rotation) k.group.rotation.y = Math.atan2(t.fx, t.fz); } }
       if (q.kin && (h >= 20 || h < 9) && hidden(q.kin.pos)) { gone(q.kin); q.kin = null; }                                       // (visiting hours)
       // he opens his eyes, and there stands the coat he sees when he shuts them
       if (c.st === "in" || c.told || c.bought || c.scared || Math.hypot(q.b.x - P.x, q.b.z - P.z) > 5 || !knowsYou(c) || CBZ.wallBetween && CBZ.wallBetween(q.b.x, q.b.z, P.x, P.z, (q.b.y || 0) + 1.4)) { q.stare = 0; continue; }
