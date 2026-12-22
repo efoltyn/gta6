@@ -49,6 +49,10 @@
 
   // ---- shared building blocks (mesh-count bound: ONE geometry, cached mats) --
   const UNIT = new THREE.BoxGeometry(1, 1, 1);
+  // every lift's, for as long as the game runs: a lift put away must not take
+  // it along (core/citystream.js packs what is not marked: on a phone the next
+  // lift built read an array that was gone, and drew nothing)
+  UNIT._shared = true;
   const cmat = CBZ.cmat || CBZ.mat;
   let _col = null;                 // buildElevator's boxes, merged when it ends
   function box(parent, x, y, z, w, h, d, hex, o) {

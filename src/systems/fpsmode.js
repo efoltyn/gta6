@@ -2574,6 +2574,9 @@
     if (m && m.color) {
       _surfC.copy(m.color);
       const ca = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
+      // (a phone drops the colours of the ground once they are on the GPU,
+      // core/citystream.js: then the material's kind says what flies off it)
+      if (m.vertexColors && ca && !ca._cbzGO && !ca.array) return out;
       if (m.vertexColors && ca && wh.face) {
         const f = wh.face;
         _surfC.r *= (ca.getX(f.a) + ca.getX(f.b) + ca.getX(f.c)) / 3;
