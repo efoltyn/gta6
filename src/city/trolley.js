@@ -139,7 +139,7 @@
         const p = L.spawnCity("cityResident", { x: x, z: z, parent: A.root, rng: function () { return h01(k.x + 0.37 * ++seq, k.z - 0.61 * seq, 79 + n); } },
           { archetype: "vagrant", job: "panhandling", armed: false, bounty: 0, wealth: 0.03, cash: (h01(k.x, k.z, 83 + n) * 9) | 0, aggr: mad ? 0.92 : 0.08 + 0.18 * h01(k.x, k.z, 89 + n), snitch: 0.02, outfit: COAT[(h01(k.x, k.z, 97 + n) * 4) | 0] });
         if (!p) return; if (p.child) { try { L.destroyCity(p); } catch (e) {} return; }
-        p.vagrant = true; p._role = "panhandler"; p._beg = { x: x, z: z }; p.baseSpeed = 0.65 + 0.35 * h01(k.x, k.z, 101 + n); p._campFolk = true; folk.push({ p: p, camp: k, n: n }); return;
+        p.vagrant = true; p._role = "panhandler"; p._beg = { x: x, z: z }; p.baseSpeed = 0.65 + 0.35 * h01(k.x, k.z, 101 + n); p._campFolk = k; folk.push({ p: p, camp: k, n: n }); return;
       }
     }
   }
@@ -149,9 +149,10 @@
   function calm(p) { return p && !p.dead && !(p.ko > 0) && !p.rage && !p.surrender && !p.restraint && !p._ragdoll && !p.culled && p.state !== "flee" && p.state !== "fight" && !p._ladder && !p._grabbed && !(p.reactT > 0.4); }
   function fits(p) { return calm(p) && p.vagrant && !p.child && !p._parked && !p.inCar && !p._nightJob && !p.controlled && !p._killer && !p._bumHunt && !p._propBed && !p._propSeat && !p._npcAttached && !(p.enterT > 0) && p.pos && p.group; }
   function hire(c, list) {
-    let best = null, bd = 22; for (let i = 0; i < list.length; i++) { const p = list[i]; if (!fits(p)) continue; const d = hyp(p.pos.x - c.x, p.pos.z - c.z); if (d < bd) { bd = d; best = p; } }
+    // whoever is at hand; the camp's own people come back for it from further off (they have wandered since you came)
+    let best = null, bd = 1e9; for (let i = 0; i < list.length; i++) { const p = list[i]; if (!fits(p)) continue; const d = hyp(p.pos.x - c.x, p.pos.z - c.z); if (d < bd && d < (p._campFolk === c.camp ? 90 : 40)) { bd = d; best = p; } }
     if (!best) return false;
-    c.man = best; c.job = { state: "fetch", t: 0, last: [], to: null, n: 0 }; best._nightJob = c.job; best._scene = best._scene || c.job; best.controlled = true; best._navOk = true; best.approach = null; best.path = null; best.pause = 0; c.base = best.baseSpeed; return true;
+    c.man = best; c.job = { state: "fetch", t: 0, give: 22 + bd * 1.8, last: [], to: null, n: 0 }; best._nightJob = c.job; best._scene = best._scene || c.job; best.controlled = true; best._navOk = true; best.approach = null; best.path = null; best.pause = 0; c.base = best.baseSpeed; return true;
   }
   function letGo(c, quiet) {
     const p = c.man, j = c.job; c.man = null; c.job = null; if (!p) return;
@@ -171,8 +172,8 @@
     if (j.state === "fetch") {                                                   // to the bar of it
       const b = { x: c.x - Math.sin(c.yaw) * (BAR + REACH), z: c.z - Math.cos(c.yaw) * (BAR + REACH) }, d = hyp(b.x - p.pos.x, b.z - p.pos.z);
       j.by = d < 1.5 ? (j.by || 0) + dt : 0;                                     // (the trolley itself is in his way: an arm's length off is there)
-      if (d > 0.7 && j.by < 1.2 && j.t < 25) { go(p, b.x, b.z); return; }
-      if (j.t >= 25 && d > 1.6) { letGo(c, true); c.restT = 60; return; }
+      if (d > 0.7 && j.by < 1.2 && j.t < j.give) { go(p, b.x, b.z); return; }
+      if (j.t >= j.give && d > 1.6) { letGo(c, true); c.restT = 60; return; }
       solid(c, false); j.state = "push"; j.grip = 0; j.from = { x: c.x, z: c.z }; j.t = 0; j.to = null; p.baseSpeed = Math.min(c.base || 1.2, 0.85); return;
     }
     const back = !rules.out(h) || j.n >= 9;
