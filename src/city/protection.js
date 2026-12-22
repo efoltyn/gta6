@@ -478,6 +478,7 @@
     if (CBZ.cityDismiss && CBZ.cityPeds && CBZ.cityPeds.indexOf(p) >= 0) {
       try { walked = !!CBZ.cityDismiss(p, { familiar: ["state", "detail"], line: null, nod: 0.4, job: null }); } catch (e) { walked = false; }
     }
+    p._protOff = true;                                    // off shift, not a stranger with a gun: his own people know him until he is out of the world
     CBZ.leave.go(p, { tag: tag || "protection", remove: removePed, drive: !walked, away: LEAVE_AWAY, hidden: LEAVE_HIDDEN });
   }
   // now: the world is going (teardown); else every member walks out
@@ -648,10 +649,11 @@
          eased or turned here last frame is taken off again first. Without that
          the sidestep added up, frame on frame (page, 2026-12-22: two agents on
          the Mansion's drive at 180 m/s), and an eased pace stayed eased. */
-      const o = q.moveOrder, m = q._la || (q._la = { o: null, s: 0, s0: 0, x: 0, z: 0, x0: 0, z0: 0 });
+      const o = q.moveOrder, m = q._la || (q._la = { o: null, s: 0, s0: 0, x: 0, z: 0, x0: 0, z0: 0, b: 0, b0: 0 });
+      if (m.b && q.baseSpeed === m.b) q.baseSpeed = m.b0; m.b = 0;
       if (o && m.o === o) { if (o.speed === m.s) o.speed = m.s0; if (o.vffX === m.x) o.vffX = m.x0; if (o.vffZ === m.z) o.vffZ = m.z0; }
       m.o = null;
-      const run = o ? o.speed : (q._boardRun ? (q.baseSpeed || 2) * 1.9 : 0);
+      const run = o ? o.speed : q.state === "walk" ? (q.baseSpeed || 2) * (q._boardRun ? 1.9 : 1) : 0;
       if (!(run >= 2.2)) continue;
       const tx = o ? o.x : (q.target ? q.target.x : q.pos.x), tz = o ? o.z : (q.target ? q.target.z : q.pos.z);
       let dx = tx - q.pos.x, dz = tz - q.pos.z; const d = Math.sqrt(dx * dx + dz * dz);
@@ -659,7 +661,8 @@
       dx /= d; dz /= d;
       // (on a routed run the goal is round the corner: ahead is where he is going now)
       if (!o && (q.speed || 0) > 0.8 && q.group) { dx = Math.sin(q.group.rotation.y); dz = Math.cos(q.group.rotation.y); }
-      const reach = 1.1 + run * run / (2 * BRAKE);
+      // (somebody who comes the other way at the same pace has to stop as well, and the gap closes twice as fast)
+      const stop = 1.1 + run * run / (2 * BRAKE), reach = 1.1 + run * run / BRAKE;
       let cap = run, side = 0, near = reach;
       for (let k = 0; k < NEARBY.length; k++) {
         const b = NEARBY[k];
@@ -671,13 +674,14 @@
         const lat = rx * dz - rz * dx;                              // + = he is on my right
         if (lat > 0.85 || lat < -0.85 || Math.abs((b.pos.y || 0) - (q.pos.y || 0)) > 1.3) continue;
         const h = b.group ? b.group.rotation.y : 0, his = (b.speed || 0) * (Math.sin(h) * dx + Math.cos(h) * dz);
+        if (al > stop && his > -0.8) continue;
         // what he may still be doing here, to be down to a walk's shoulder at arm's length
         const v = Math.max(1.2, his + 0.9 + Math.sqrt(2 * BRAKE * Math.max(0, al - 1)));
         if (v < cap) cap = v;
         if (al < near) { near = al; side = lat >= 0 ? -1 : 1; }
       }
       if (cap >= run) continue;
-      if (!o) { q._boardRun = false; continue; }
+      if (!o) { q._boardRun = false; if (cap < q.baseSpeed) { m.b0 = q.baseSpeed; q.baseSpeed = m.b = cap; } continue; }
       const w = 0.9 * (1 - near / reach);
       m.o = o; m.s0 = o.speed; m.x0 = o.vffX || 0; m.z0 = o.vffZ || 0;
       o.speed = m.s = cap; o.vffX = m.x = m.x0 + dz * side * w; o.vffZ = m.z = m.z0 - dx * side * w;
@@ -1027,8 +1031,15 @@
   }
   // off duty on the Mansion's grounds: in to the guard room, and off shift there
   const OFF = [];
+  /* THE MEN ON THE STRIP ARE ON THE GROUNDS TOO. They stand five metres in front of
+     the wall, and four was the reach of this question: four of the six for a crowd
+     were sent home like somebody off the street, which takes the state's badge off
+     a man and leaves him his SMG, and when the first of them walked in through the
+     arch with it her own colleagues opened fire on her, the roof too (page,
+     2026-12-22: sixteen shots at one of the gate's officers, nobody else there). */
+  const STRIP = 16;
   function offToGuardRoom(q, tag) {
-    if (!q || !onEstate(q.pos.x, q.pos.z, 4) || (q.pos.y || 0) > 11 || !guardRoom()) return false;
+    if (!q || !onEstate(q.pos.x, q.pos.z, STRIP) || (q.pos.y || 0) > 11 || !guardRoom()) return false;
     q.controlled = true; q._navOk = true; q._protOff = true; q.staffPost = null; q.rage = null;
     OFF.push({ q: q, tag: tag, t: 0, k: OFF.length });
     return true;
@@ -2948,12 +2959,13 @@
     const G = MS.sec && MS.sec.gate, R = MS.site && MS.site.rect;
     if (!G || !G.arch || !R) return null;
     const inn = function (a, b) { return a > R.minX && a < R.maxX && b > R.minZ && b < R.maxZ; };
-    const from = inn(q.pos.x, q.pos.z);
-    if (from === inn(x, z)) return null;
+    const from = inn(q.pos.x, q.pos.z), to = inn(x, z);
     const ox = G.outX || 0, oz = G.outZ || 0, px = q.pos.x - G.arch.x, pz = q.pos.z - G.arch.z, depth = (G.x - G.arch.x) * ox + (G.z - G.arch.z) * oz;   // (the wall's line, from the arch)
-    const D = px * ox + pz * oz - depth, lat = px * oz - pz * ox, w = Math.abs(lat);
-    const near = from ? -5.2 : 2, far = from ? 2 : -5.2, there = w < 0.8 && D > -6.4 && D < 3;      // (one straight stride-through, short enough to be walked as an order)
-    const k = depth + (there ? far : near);
+    const D = px * ox + pz * oz - depth, lat = px * oz - pz * ox, IN = -5.2, OUT = 2;      // (one straight stride-through, short enough to be walked as an order)
+    const there = Math.abs(lat) < 0.8 && D > IN - 1.2 && D < OUT + 1;
+    // (in the passage he goes all the way through it: the wall's line is the middle of it, not the end)
+    if (from === to && !(there && (to ? D > IN + 0.5 : D < OUT - 0.5))) return null;
+    const k = depth + (there === to ? IN : OUT);
     _via.x = G.arch.x + ox * k; _via.z = G.arch.z + oz * k;
     return _via;
   }
@@ -3013,7 +3025,12 @@
   // the column does not leave while his men are still getting in (motorcade.js asks)
   function boardingNow() {
     if (!PDET) return false;
-    for (let i = 0; i < PDET.memberPedRefs.length; i++) { const q = PDET.memberPedRefs[i]; if (q && !q.dead && q._cbzArc) return true; }
+    const P = CBZ.player;
+    for (let i = 0; i < PDET.memberPedRefs.length; i++) {
+      const q = PDET.memberPedRefs[i]; if (!q || q.dead || q.ko > 0 || q._order) continue;
+      // (a man who could not get to one door tries the next car: he is not left on the court, running after it)
+      if (q._cbzArc || (!q._cbzSeat && P && P.pos && hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) < 70 && Math.abs((q.pos.y || 0) - (P.pos.y || 0)) < 3)) return true;
+    }
     return !!(PDET._ride && PDET._ride.on && clock - PDET._ride.t < 1.6 && PDET.memberPedRefs.length);
   }
   const _form = [];

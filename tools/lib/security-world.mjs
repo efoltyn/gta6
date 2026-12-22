@@ -124,7 +124,7 @@ export function makeWorld(o) {
     gov: { holds: () => null, deploy() {} }, cityWakeCar() {},
   });
   // DISMISSED: the street's walk takes him (city/brain_city.js); leave.js decides when he goes
-  CBZ.cityDismiss = (p) => { p.moveOrder = null; p.controlled = false; p.staffPost = null; p.rage = null; p._post = null; const a = Math.atan2(p.pos.x - P.pos.x, p.pos.z - P.pos.z); p.state = "walk"; p.target.set(p.pos.x + Math.sin(a) * 60, 0, p.pos.z + Math.cos(a) * 60); return true; };
+  CBZ.cityDismiss = (p) => { p.moveOrder = null; p.controlled = false; p.staffPost = null; p.rage = null; p._post = null; p.npcWanted = 0; p._iOnly = false; if (p.organization === "state") p.organization = null; const a = Math.atan2(p.pos.x - P.pos.x, p.pos.z - P.pos.z); p.state = "walk"; p.target.set(p.pos.x + Math.sin(a) * 60, 0, p.pos.z + Math.cos(a) * 60); return true; };
 
   // ---- city/peds.js, the parts a guard touches -----------------------------------
   const VIS = phone ? 45 : 115, REVEAL_NEAR = 40, pendS = [], pendV = [];
