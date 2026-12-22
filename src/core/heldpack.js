@@ -166,7 +166,7 @@
      hung and nothing else; from then on it is known when it was last read. */
   function look(h, key, st, unseen, rest) {
     if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
-    if (h._cbzNoPack || h._cbzPkIndex || h._cbzFresh) return;
+    if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
       const d = Object.getOwnPropertyDescriptor(h, key), a = d && !d.get ? d.value : null;
       if (a && a.byteLength >= MIN) hang(h, key);
@@ -174,7 +174,7 @@
     }
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
     if (h._cbzHv !== h.version) { h._cbzHv = h.version; h._cbzSeen = tick(); return; }           // (written since: it is somebody's work)
-    if (!unseen && !h._cbzOn && !h._cbzUploaded) return;                                                      // (in view and not drawn yet: its turn is next)
+    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex) return;                                                      // (in view and not drawn yet: its turn is next)
     if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2)) return;
     if (h._cbzAsk) return;
     h._cbzAsk = true; queue.push(h, st);
@@ -201,7 +201,7 @@
   function count(h) {                  // an array, once a turn
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
     const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : Object.getOwnPropertyDescriptor(h, "array");
-    const a = h._cbzPkIndex ? h._cbzPkArr : d ? d.value : h._cbzArr;
+    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : d ? d.value : h._cbzArr;
     if (a) h._cbzBytes = a.byteLength;
     if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
     sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? (sum.raw += h.count * 6, sum.z += Q._cbzZ.z, Q._cbzZ.z) : h.count * 6) : 0;
@@ -234,20 +234,27 @@
     for (const L of (CBZ.heldShelves || []).concat(CBZ.wornShelves || [])) shelves.push(L);
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
   }
+  // stands, and has not been in the picture yet, and is a good way off: opened when it is
+  function farOff(o, g) {
+    const s = g.boundingSphere, c = CBZ.camera; if (!s || !c || o.isInstancedMesh) return false;
+    const e = o.matrixWorld.elements, p = s.center, x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12] - c.position.x, z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14] - c.position.z;
+    const r = 120 + s.radius; return x * x + z * z > r * r;
+  }
   function walk(until) {
     let n = 0;
     while (n < 400) {
       if (!stack.length && shelves.length) { shelf(shelves.pop()); if (performance.now() > until) return; continue; }
       if (!stack.length) { again(); if (!stack.length) return; if (n) return; }
-      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false; n++; sum.n++; if (unseen0 === 2) sum.away++;
+      // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
+      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
       const g = o.geometry;
-      if (g) { g._cbzMet = turn; if (!unseen) g._cbzMetV = turn; if (o.isInstancedMesh) { o._cbzMet = turn; if (!unseen) o._cbzMetV = turn; } }
+      if (g) { g._cbzMet = turn; if (!dark) g._cbzMetV = turn; if (o.isInstancedMesh) { o._cbzMet = turn; if (!dark) o._cbzMetV = turn; } }
       if (g && g.attributes && !o.isSkinnedMesh) {
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
-        if (!(o.userData && o.userData.dynamic)) lookGeo(g, unseen, rest);
-        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, unseen, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, unseen, rest); } }
+        if (!(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
+        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
       const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
       if (!(n & 63) && performance.now() > until) return;
