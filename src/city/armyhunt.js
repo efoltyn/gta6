@@ -224,7 +224,6 @@
   }
   function store() { const w = g.cityWorld, host = w && w.version === 2 ? w : g; return host.armyLedger || (host.armyLedger = {}); }
   const SEATS = { hmmwv: 4, jltv: 4, maxxpro_mrap: 6, fmtv: 10, m35_truck: 10, stryker_apc: 9, bradley_ifv: 7, m1_abrams: 4 };
-  const CREW = { hmmwv: 3, jltv: 3, maxxpro_mrap: 2, fmtv: 2, m35_truck: 2, stryker_apc: 2, bradley_ifv: 3, m1_abrams: 4 };
   const MEN = 140;                         // the fort's riflemen, all told
   const RESUPPLY = 3;                      // days until one lost vehicle is replaced
   function ledger(b) {
@@ -348,7 +347,7 @@
     const b = bases().filter(function (q) { return q.id === base; })[0], A = CBZ.army, to = goal(); men = Math.min(men, room()); if (!b || !A || !A.spawnForce || !to || men < 3) return 0;
     const h = face ? Math.atan2(face.x - at.x, face.z - at.z) : Math.atan2(to.x - at.x, to.z - at.z);
     const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt squad " + (seq + 1), units: ["men*" + men], training: "elite", gun: "carbine", at: { x: at.x, z: at.z }, heading: h, order: { type: "hold", at: { x: at.x, z: at.z } } }); }); if (!F) return 0;
-    COLS.push({ id: ++seq, base: b.id, home: { x: b.gate.x, z: b.gate.z }, units: {}, n: 0, n0: 0, men: men, men0: men, alive: men, spawned: men, out: true, outAt: CLOCK, state: "there", t: 0, x: at.x, z: at.z, goal: to, path: null, s: 0, F: F, force: 0, seenAt: -99, wave: wave, job: "hunt", post: null, spots: null, order: "hold", lift: true, stillT: 0, done: false });
+    COLS.push({ id: ++seq, base: b.id, home: { x: b.gate.x, z: b.gate.z }, units: {}, n: 0, n0: 0, men: men, men0: men, alive: men, spawned: men, state: "there", t: 0, x: at.x, z: at.z, goal: to, path: null, s: 0, F: F, force: 0, seenAt: -99, wave: wave, job: "hunt", post: null, spots: null, order: "hold", lift: true, stillT: 0, done: false });
     return men;
   }
   // s until the first truck is there
@@ -421,36 +420,27 @@
     const q = c.path.at(c.s);
     const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt column " + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h, order: { type: "route", route: rest(c), dismount: true } }); });
     if (!F) return false;
-    c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.out = false; c.outAt = null; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
+    c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
     return true;
   }
-  /* what the army says of it: who is left, where they are. ITS COUNT IS OF WHAT
-     STANDS ON THE GROUND: a hull is one, a man on foot is one, and whoever sits
-     in a hull is not counted (seen in the real sim: 18 men were "3 alive" all the
-     way down the road). So the men are: those on foot, the crews of the hulls
-     that are left, and until they get out everybody whose hull still drives. */
-  function crews(units) { let n = 0; for (const k in units) n += units[k] * (CREW[k] || 2); return n; }
+  /* what the army says of it: who is left, where they are. `men` is every man
+     still standing, the ones in the hulls too (armyrealm.js cwBook). */
   function readReal(c) {
     const st = safe(function () { return CBZ.army.status(c.F); }); if (!st) return;
     if (st.gone) { c.F = null; return; }
     if (!st.ready) return;
     if (isFinite(st.x)) { c.x = st.x; c.z = st.z; }
-    const L = ledger(), hulls = Math.min(c.n, st.vehicles), foot = Math.max(0, st.alive - st.vehicles);
+    const L = ledger(), hulls = Math.min(c.n, st.vehicles);
     if (hulls < c.n) {
       // which ones: the light ones die first, and whoever still sat in them with them
       let k = c.n - hulls; const order = Object.keys(c.units).sort(function (a, b) { return SEATS[a] - SEATS[b]; });
       for (let i = 0; i < order.length && k > 0; i++) while (k > 0 && c.units[order[i]] > 0) { c.units[order[i]]--; k--; if (L) L.lost[order[i]] = (L.lost[order[i]] || 0) + 1; }
       c.n = hulls;
     }
-    // (they get out hull by hull: the count stands when the last one is on the ground)
-    const crew = crews(c.units);
-    if (foot > 0 && c.outAt == null) c.outAt = CLOCK;
-    if (foot > 0 && !c.out && (foot + crew >= c.alive || CLOCK - c.outAt > 12)) c.out = true;
-    const left = c.out ? foot + crew : Math.round(c.spawned * (c.n0 ? hulls / c.n0 : 1));
-    c.alive = Math.min(c.alive, left);
+    c.alive = Math.min(c.alive, st.men);
     const men = Math.min(c.men, Math.round(c.men0 * (c.spawned ? c.alive / c.spawned : 1)));
     if (men < c.men) { if (L) L.menLost += c.men - men; c.men = men; }
-    if (hulls <= 0 && foot <= 0) { if (L) L.menLost += c.men; c.men = 0; c.alive = 0; c.state = "dead"; }
+    if (hulls <= 0 && st.men <= 0) { if (L) L.menLost += c.men; c.men = 0; c.alive = 0; c.state = "dead"; }
   }
   function unreal(c) { if (c.F) safe(function () { CBZ.army.disband(c.F); }); c.F = null; c.order = null; }
   function tellReal(c, o) { if (!c.F) return; const k = o.type + ":" + (o.at ? Math.round(o.at.x / 12) + "," + Math.round(o.at.z / 12) : (o.route || []).length); if (c.order === k) return; c.order = k; safe(function () { CBZ.army.orderForce(c.F, o); }); }
