@@ -783,6 +783,17 @@
     if (CBZ.city && CBZ.city.big) CBZ.city.big("RECONQUEST: " + (parentRec ? parentRec.name : rec.parentId).toUpperCase() + " REUNITES THE COUNTRY");
     if (CBZ.cityFeed) CBZ.cityFeed("The uprising is crushed · " + (parentRec ? parentRec.name : rec.parentId) + " reconquers the rebel territory.", "#8fe08a");
   }
+  /* THE GENERAL HAS THE WHOLE COUNTRY (city/presrun.js: the President he was looking for is dead, taken, or over a border):
+     there is nothing left to fight about. His soldiers and the country's are one army again, under him. */
+  function settle(parentId) {
+    const S = state(), rec = S.fractures[parentId]; if (!rec) return false;
+    const w = findWar(rec), a = CBZ.polwar.militaryOf(rec.parentId), b = CBZ.polwar.militaryOf(rec.rebelId), pr = CBZ.polity.get(rec.parentId), rb = CBZ.polity.get(rec.rebelId);
+    if (w) forceEndWar(w, "the General holds the country");
+    a.soldiers += b.soldiers; a.planes += b.planes; a.missiles += b.missiles; b.soldiers = b.planes = b.missiles = 0;
+    if (pr && rb) { pr.treasury = (pr.treasury || 0) + (rb.treasury || 0); rb.treasury = 0; }
+    dissolveFragment(rb); S.cooldownUntil[parentId] = (CBZ.worldDay ? CBZ.worldDay() : 0) + REPRESSION_COOLDOWN_DAYS; delete S.fractures[parentId];
+    return true;
+  }
   function endPartition(rec, day, reason) {
     const rebelRec = CBZ.polity.get(rec.rebelId);
     if (rebelRec) {
@@ -937,7 +948,7 @@
   // ============================================================
   CBZ.civilwar = {
     unrest: unrest,
-    fractureOf: activeFractureFor,
+    fractureOf: activeFractureFor, settle: settle,
     activeFractures: function () { const out = []; const S = state(); for (const k in S.fractures) out.push(S.fractures[k]); return out; },
     partitionsOf: function () { return Object.assign({}, state().partitions); },
     // a coup with a known outcome ("success" | "failure" | "partial"), for a

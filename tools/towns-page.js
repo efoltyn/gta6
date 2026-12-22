@@ -28,6 +28,7 @@
   const A = C.city.arena, plan = C.worldPlan && C.worldPlan.places && C.worldPlan.places[id]; let c = null;
   for (const n of C.COUNTRIES || []) for (const s of n.settlements) if (s.id === id) c = [s.cx, s.cz];
   if (!c && plan && plan.at) c = plan.at; if (!c) for (const t of (C.worldPlan && C.worldPlan.towns) || []) if (t.id === id) c = [t.cx, t.cz];
+  if (view === "at" && at.length > 2) c = [+at[0], +at[2]];       // (an eye of one's own: anywhere, town or not)
   if (!c && id === "cityborough") c = [-449.5, -569.5];       // (Gang City West's market, by where it stands, built or not: x -500 to -399, z -599 to -540)
   if (!c) return JSON.stringify(Object.assign(out, { error: "no such town" }));
   if (C.dayPhase) C.dayPhase(0.22);
@@ -35,7 +36,7 @@
   const stand = (x, z) => { P._aircraft = null; P.driving = false; P.pos.x = x; P.pos.z = z; P.pos.y = (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0) + 0.02; P.vy = 0; }, step = async (n) => { for (let i = 0; i < n; i++) { C.hitstop = C.slowmo = 0; C.stepSim(1 / 30); if (i % 10 === 9) { C.renderer.render(C.scene, C.camera); await sleep(0); } } };
   const lots = () => (A.lots || []).filter((l) => l && l.building && Math.hypot(l.cx - c[0], l.cz - c[1]) < 260), look = (...q) => { window.__townCam = q; };
   try {
-    let n = -1, same = 0; for (let i = 0; i < 60 && (same < 4 || !n); i++) { stand(c[0], c[1]); await step(10); const m = lots().length; same = m === n ? same + 1 : 0; n = m; }
+    let n = -1, same = 0; for (let i = 0; i < (view === "at" ? 15 : 60) && (same < 4 || !n); i++) { stand(c[0], c[1]); await step(10); const m = lots().length; same = m === n ? same + 1 : 0; n = m; }
     const roads = (C.city.roads || A.roads || []).slice().filter((r) => r && !r.owner && isFinite(r.x) && Math.hypot(r.x - c[0], r.z - c[1]) < 160), main = roads.find((r) => r.main) || roads.sort((p, q) => q.len - p.len)[0] || { x: c[0], z: c[1], len: 120, vertical: false }, d = main.vertical ? [0, 1] : [1, 0], M = [main.x, main.z];
     // out of town is the way the main street's road goes on: another road's end lies on that end of it
     const end = (s) => [M[0] + d[0] * s * main.len / 2, M[1] + d[1] * s * main.len / 2], all = C.city.roads || A.roads || [], on = (s) => { const e = end(s); let b = null; for (const r of all) { if (!r || r === main || !isFinite(r.x) || !!r.vertical !== !!main.vertical || Math.abs(main.vertical ? r.x - e[0] : r.z - e[1]) > 6) continue; const lo = (main.vertical ? r.z : r.x) - r.len / 2, hi = lo + r.len, v = main.vertical ? e[1] : e[0], far = s > 0 ? hi : lo; if (lo - 8 <= v && hi + 8 >= v && (far - v) * s > 20 && (!b || r.owner)) b = { r, far }; } return b; };
@@ -60,7 +61,7 @@
       else { const g = Object.values(A._townSquares || {}).sort((a, b) => Math.hypot(a.x - c[0], a.z - c[1]) - Math.hypot(b.x - c[0], b.z - c[1]))[0]; if (!g) return JSON.stringify(Object.assign(out, { error: "no green" })); const p = [g.x, g.z], t = [g.x, 1.7, g.z]; q = eye(t, 9, 2.0, M, null).concat(t); out.green = p.map(Math.round); }
       if (q) { stand(q[0], q[2]); look(...q); } }
     else { stand(M[0], M[1]); look(M[0] + side[0], 1.7, M[1] + side[1], M[0] + d[0] * s * 40, 2.6, M[1] + d[1] * s * 40); }
-    await step(view === "street" || view === "back" ? 600 : 60);       // (a street fills by one every few seconds)
+    await step(view === "street" || view === "back" ? 600 : view === "at" ? 240 : 60);       // (a street fills by one every few seconds)
     out.people = (C.cityPeds || []).filter((p) => p && p.pos && !p.dead && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 90).map((p) => (p.job || p.kind || "?") + " " + Math.round(p.pos.x) + "," + Math.round(p.pos.z) + (p.vendor ? " behind a counter" : "")).slice(0, 30);
     // the street's own crowd (rows of city/streetlife.js, not bodies of the roster), and what the market has
     const W = C.crowds, rows = (f) => { let n = 0; if (W && W.S) for (let r = 0; r < W.hi(); r++) if (W.S.life[r] === W.ALIVE && !W.S.hide[r] && f(W.S.x[r], W.S.z[r])) n++; return n; }; out.walkers = rows((x, z) => Math.hypot(x - P.pos.x, z - P.pos.z) < 90);

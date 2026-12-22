@@ -3823,7 +3823,7 @@
       }
     }
     // the army's column, where somebody last saw it (city/armyhunt.js seen)
-    if (wanted >= 5 && CBZ.armyHunt) {
+    if ((wanted >= 5 || CBZ.armyHunt && CBZ.armyHunt.quarry && CBZ.armyHunt.quarry()) && CBZ.armyHunt) {
       const L = CBZ.armyHunt.seen();
       for (let k = 0; k < L.length; k++) {
         const q = L[k], mx = p.x(q.x), mz = p.z(q.z);

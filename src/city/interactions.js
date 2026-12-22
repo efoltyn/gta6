@@ -1673,7 +1673,7 @@
       if (!own || !own.length || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter((o) => o.offer && own.indexOf(o) >= 0).slice(0, 2);
+      const L = (pool || []).filter((o) => o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
       if (!L.length) continue;
       bd = c.d;
       askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };

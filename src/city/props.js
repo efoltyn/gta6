@@ -4965,14 +4965,14 @@
             slot.light.color.setHex(colorForHead(pick.c.head));
             slot.light.intensity = 0.55; slot.light.decay = 2;
           } else {
-            slot.light.color.setHex(0xffe0a0);
+            slot.light.color.setHex(pick.c.hex || 0xffe0a0);          // (a lamp of its own colour and strength: city/market_square.js)
             // The old 0.85/16 m light was technically on but disappeared into
             // the city's bright ambient night. Keep the bounded eight-light
             // pool; give each selected cobra head enough reach to paint its
             // own patch of road after the global fill is removed.
             // The painted pool is the lamp at a distance; close by, this is
             // the lamp: walls, cars, people and the road's own texture.
-            slot.light.intensity = (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? 3.0 : 0.85) * nightK;
+            slot.light.intensity = (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? 3.0 : 0.85) * nightK * (pick.c.k || 1);
             // a cobra head shines down: the shop front to the first floor, not the storeys over it
             slot.light.decay = CBZ.LAMP_DECAY ? CBZ.LAMP_DECAY.hood : 2;
           }

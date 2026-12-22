@@ -248,7 +248,12 @@
   }
 
   /* ================================ build ================================ */
-  function build(ctx, venue) {
+  /* IN STEPS (core/packages.js asks for `steps` when the ground is made while you play):
+     175 ms in one step when you came near the Fort (phone profile, r44 #193), half a
+     second of standing picture on a phone. Each yield is a place where the next frame may
+     go on; `build` is the same in one go, for the load. */
+  function build(ctx, venue) { const it = steps(ctx, venue); while (!it.next().done) {} }
+  function* steps(ctx, venue) {
     C = ctx;
     const anchor = venue.anchor || {};
     const origin = venue.origin;
@@ -282,18 +287,18 @@
     // drawn into ONE merged store-fixture kit (city/gunstore.js) and built at
     // the end, so the whole base is a handful of draw calls.
     V.kit = CBZ.storeFixtureKit ? CBZ.storeFixtureKit.create() : null;
-    buildGate(ctx, gy);
-    buildFixer(ctx);
-    buildPrototype(ctx, gy);
+    buildGate(ctx, gy); yield;
+    buildFixer(ctx); yield;
+    buildPrototype(ctx, gy); yield;
     buildComms(ctx, gy);
-    buildGenerator(ctx, gy);
-    buildMess(ctx, gy);
-    buildBrig(ctx, gy);
+    buildGenerator(ctx, gy); yield;
+    buildMess(ctx, gy); yield;
+    buildBrig(ctx, gy); yield;
     buildPerimeterLights(ctx, gy);
-    buildElectricFence(ctx, gy);
-    buildSearchlights(ctx, gy);
-    spawnBaseGuards(ctx);
-    if (V.kit) { const fix = new THREE.Group(); fix.name = "base-fixtures"; V.kit.build(fix); g.add(fix); V.kit = null; }
+    buildElectricFence(ctx, gy); yield;
+    buildSearchlights(ctx, gy); yield;
+    yield* spawnBaseGuards(ctx);
+    if (V.kit) { const fix = new THREE.Group(); fix.name = "base-fixtures"; yield* V.kit.buildSteps(fix); g.add(fix); V.kit = null; yield; }
 
     // ---- ZONES: the interface surface (interactions #14) ----
     // the fixer's asks are on the man (giveFixerVerbs, I J K L) and on the
@@ -886,19 +891,19 @@
     V.guards.push(gd);
     return gd;
   }
-  function spawnBaseGuards(ctx) {
+  function* spawnBaseGuards(ctx) {               // (a man a step: each is dressed as he is made)
     // motor pool ring — makes the vehicle theft hot
     const R = site("guards", {});
-    makeGuard(ctx, R.motor || [[-150, -90], [-70, -90], [-70, -40], [-150, -40]], { name: "Motor Pool Sentry", speed: 2.7 });
+    makeGuard(ctx, R.motor || [[-150, -90], [-70, -90], [-70, -40], [-150, -40]], { name: "Motor Pool Sentry", speed: 2.7 }); yield;
     // prototype approach — makes the photo hard
-    makeGuard(ctx, R.proto || [[-120, -160], [-120, -100], [-200, -100], [-200, -160]], { name: "Hangar Sentry", speed: 2.6 });
+    makeGuard(ctx, R.proto || [[-120, -160], [-120, -100], [-200, -100], [-200, -160]], { name: "Hangar Sentry", speed: 2.6 }); yield;
     // comms/central
-    makeGuard(ctx, R.signals || [[40, -150], [120, -150], [120, -60], [40, -60]], { name: "Signals Sentry", speed: 2.8 });
+    makeGuard(ctx, R.signals || [[40, -150], [120, -150], [120, -60], [40, -60]], { name: "Signals Sentry", speed: 2.8 }); yield;
     // central yard rover
-    makeGuard(ctx, R.yard || [[0, 60], [80, 60], [80, -10], [0, -10]], { name: "Yard Sentry", speed: 2.9 });
+    makeGuard(ctx, R.yard || [[0, 60], [80, 60], [80, -10], [0, -10]], { name: "Yard Sentry", speed: 2.9 }); yield;
     // GATE post — stationed, scanning into the base
     const gp = (R.gate && R.gate[0]) || [210, -8];
-    makeGuard(ctx, [gp], { name: "Gate Sentry", mode: "post", station: gp, face: -Math.PI / 2, viewDist: GATE_VIEW_DIST });
+    makeGuard(ctx, [gp], { name: "Gate Sentry", mode: "post", station: gp, face: -Math.PI / 2, viewDist: GATE_VIEW_DIST }); yield;
     // THE TURNKEY: walks out from the cell door and back. Coming in he is
     // looking straight through the bars; going out his back is to them, and
     // that is when a lock gets picked. The beat is longer than he can see
@@ -1405,7 +1410,7 @@
     id: "military",
     title: "FORT HALSTEAD",
     venue: { site: "military", resolve },
-    build,
+    build, steps,
     update,
     api,
   });

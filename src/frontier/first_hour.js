@@ -24,11 +24,11 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F)return;
-  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,NEW={came:false,nell:"",ride:-9,post:null,ray:null,truck:null,back:null,fare:null},D=F.first=Object.assign({},NEW);
+  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,NEW={came:false,nell:"",ride:-9,post:null,ray:null,truck:null,back:null,lent:null,fare:null,fifth:null,quill:null,tale:null},D=F.first=Object.assign({},NEW);
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
   const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
-  F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.dogsAnew)F.dogsAnew();                       // (whom one robbed or shot in another life is alive in this one)
+  F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.dogsAnew)F.dogsAnew();if(F.fifthAnew)F.fifthAnew();if(F.quillAnew)F.quillAnew();                       // (whom one robbed or shot in another life is alive in this one)
     fresh={t:0};save();return{x:p.x,z:p.z};};
 
   /* ---- WHAT SHE SAYS, AND WHERE. [where, line]: said once, in this order, when the car is there */
@@ -91,6 +91,8 @@
   N.clear=()=>{const p=N.ped;if(p){if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A&&A.root,state:"idle"});p.inCar=null;if(p.dead)p.collected=true;if(C.cityUnpostNpc)C.cityUnpostNpc(p);}
     for(const c of [N.car,R.car])if(c&&!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,said:0,k:0,off:0,in:false,has:false,hop:0,wait:false,home:null,lift:0,tell:0,fast:false,pause:0,call:0,hurt:false});if(box)box.visible=false;};
   const shop=()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");};
+  // (nobody talks to her through the window)
+  F.inNells=(x,z)=>{const l=shop(),d=l&&l.building&&l.building.door;return !d||(x-d.x)*d.nx+(z-d.z)*d.nz>-.4;};
   const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
   const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
   function meet(){
@@ -154,12 +156,12 @@
   F.rayPrice=cash=>Math.max(60,Math.min(450,Math.floor(cash*.92/5)*5));
   function ray(){
     const d=motel();if(!d||!C.cityStaffPost)return;R.post=true;const tx=-d.nz,tz=d.nx,at=(o,l)=>({x:d.x-d.nx*o+tx*l,z:d.z-d.nz*o+tz*l}),a=at(8.5,7),c=at(9,10.2);R.at=a;R.lot=c;
-    C.cityStaffPost({venue:"first",id:"first:ray",x:a.x,z:a.z,face:Math.atan2(-d.nx,-d.nz),near:90,far:170,job:null,archetype:"hustler",alive:()=>{const h=hour();return h>=9&&h<19.5&&!(D.ray&&D.ray.sold!=null);},opts:HE(),after:p=>{R.ped=F.part(p);}});
+    C.cityStaffPost({venue:"first",id:"first:ray",x:a.x,z:a.z,face:Math.atan2(-d.nx,-d.nz),near:90,far:170,job:null,archetype:"hustler",alive:()=>{const h=hour();return h>=9&&h<19.5&&!(D.ray&&D.ray.sold!=null)&&!(D.tale&&(D.tale.s!=="paid"||D.tale.day===day()));},opts:HE(),after:p=>{R.ped=F.part(p);}});
   }
   // (his place in the bar: once the bar stands. A town is built when one comes near it; asked for at the start there was
   // no room yet, and he was never in it)
   function rayBar(){
-    if(!C.cityStaffPost)return;const b=(()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE PORTCULLIS");})();if(b&&C.interiorDoorPost){const q=C.interiorDoorPost(b.building,4,1.8)||C.interiorDoorPost(b.building,3.2,-1.8);if(q){R.bar=true;C.cityStaffPost({venue:"first",id:"first:ray2",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"hustler",alive:()=>{const h=hour();return(h>=19||h<1)&&!!(D.ray&&D.ray.hot&&!D.ray.even);},opts:F.same("ray",Object.assign({occlusion:true},HE())),after:p=>{R.ped=F.part(p);}});}}
+    if(!C.cityStaffPost)return;const b=(()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE PORTCULLIS");})();if(b&&C.interiorDoorPost){const q=C.interiorDoorPost(b.building,4,1.8)||C.interiorDoorPost(b.building,3.2,-1.8);if(q){R.bar=true;C.cityStaffPost({venue:"first",id:"first:ray2",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"hustler",alive:()=>{const h=hour();return(h>=19||h<1)&&!!(D.ray&&D.ray.hot&&!D.ray.even)&&!(D.tale&&(D.tale.s!=="paid"||D.tale.day===day()));},opts:F.same("ray",Object.assign({occlusion:true},HE())),after:p=>{R.ped=F.part(p);}});}}
   }
   function rayTick(dt){
     if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos;
@@ -177,16 +179,16 @@
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(m,px,pz,r)=>m&&!m.dead&&!m._gone&&m.pos&&!(m.ko>0)&&!m.rage&&Math.hypot(m.pos.x-px,m.pos.z-pz)<r;
     F.fixtures({id:"first-hour",kind:"firsthour",prio:10,
-      list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
+      list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2)&&F.inNells(px,pz))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
         if(D.post===1&&box&&box.visible&&Math.hypot(box.position.x-px,box.position.z-pz)<2.6)o.push({who:"box",x:box.position.x,y:.6,z:box.position.z});return o.length?o:null;},
       reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with her hand in plaster",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
       verbs:[
         {id:"first-yes",slot:"e",prio:13,label:()=>"I can drive",canShow:r=>r.who==="ask",onSelect:()=>F.nellYes()},
-        {id:"first-post",slot:"e",prio:12,label:()=>"Anything to fetch?",canShow:r=>r.who==="nell"&&!D.post,onSelect:r=>{if(D.nell==="robbed"){say(r.ped,"You. ... Buy something or get out.");return;}if(D.nell==="wreck"){say(r.ped,"On what? You drove it into a wall.");return;}if(D.nell==="left"){if(D.ride===day()||hour()>14){say(r.ped,"You have some nerve. Not today.");return;}D.post=1;D.fare=30;save();say(r.ped,"You left me sitting at a crossing with forty letters. ... The post is at the stop by half past ten. Thirty, this time. And I count them.",6.5);return;}if(D.ride===day()||hour()>14){say(r.ped,"Tomorrow. The coach comes at a quarter past ten.");return;}D.post=1;save();say(r.ped,"The post is at the stop in Juniper by half past ten. Forty-five. In whatever you drive.",5);}},
+        {id:"first-post",slot:"e",prio:12,label:()=>"Anything to fetch?",canShow:r=>r.who==="nell"&&!D.post,onSelect:r=>{if(D.nell==="robbed"){say(r.ped,"You. ... Buy something or get out.");return;}if(D.nell==="wreck"){say(r.ped,"On what? You drove it into a wall.");return;}if(D.nell==="sold"){say(r.ped,"Not by you.");return;}if(D.nell==="cold"){say(r.ped,"Somebody else fetches it now.");return;}if(D.nell==="left"){if(D.ride===day()||hour()>14){say(r.ped,"You have some nerve. Not today.");return;}D.post=1;D.fare=30;save();say(r.ped,"You left me sitting at a crossing with forty letters. ... The post is at the stop by half past ten. Thirty, this time. And I count them.",6.5);return;}if(D.ride===day()||hour()>14){say(r.ped,"Tomorrow. The coach comes at a quarter past ten.");return;}D.post=1;save();say(r.ped,"The post is at the stop in Juniper by half past ten. Forty-five. In whatever you drive.",5);}},
         {id:"first-give",slot:"e",prio:12,label:()=>"Here is the post",canShow:r=>r.who==="nell"&&D.post===2,onSelect:r=>{const n=D.fare||45,made=D.nell==="left";D.post=null;D.fare=null;D.ride=day();if(made||D.nell==="met")D.nell="friend";save();pay(n);say(r.ped,made?"Forty. I counted. ... Thirty. So you do arrive, now and then.":"Not even wet. Forty-five.");}},
         // whoever has no car: hers, for the day
-        {id:"first-truck",slot:"q",prio:11,label:()=>"I have no car",canShow:r=>r.who==="nell"&&D.post===1&&D.truck==null&&/friend|met/.test(D.nell)&&!mine(),onSelect:r=>{D.truck=day();D.back=null;R2.t=0;save();say(r.ped,"Then take mine, it is outside. It pulls to the right. I want it back tonight.",5.5);}},
-        {id:"first-back",slot:"q",prio:11,label:()=>"Your truck is outside",canShow:r=>r.who==="nell"&&D.truck!=null&&D.post==null&&home(N.car),onSelect:r=>{got();say(r.ped,"So it is. With all its wheels.");}},
+        {id:"first-truck",slot:"q",prio:11,label:()=>"I have no car",canShow:r=>r.who==="nell"&&D.post===1&&D.truck==null&&/friend|met/.test(D.nell)&&!mine(),onSelect:r=>{F.nellLends();save();say(r.ped,"Then take mine, it is outside. It pulls to the right. I want it back tonight.",5.5);}},
+        {id:"first-back",slot:"q",prio:11,label:()=>"Your truck is outside",canShow:r=>r.who==="nell"&&D.truck!=null&&D.post==null&&(D.truck!==day()||hour()>(D.lent||0)+.7)&&home(N.car),onSelect:r=>{got();say(r.ped,"So it is. With all its wheels.");}},
         {id:"first-who",slot:"q",prio:9,label:()=>"Who pays around here?",canShow:r=>r.who==="nell"&&D.nell==="friend",onSelect:r=>{N.tell=(N.tell||0)+1;say(r.ped,["Holub. THE HIRING HALL, Southport. One till five.","The old lady on Vane Rock pays in kindness. It is a currency. The road goes when the tide comes, six o'clock.","Somebody in this town pays for everything. That is what is wrong with it.","There are two parties a week at a house south of Southport. In a good suit one eats for nothing."][(N.tell-1)%4],5.5);}},
         {id:"first-box",slot:"e",prio:12,label:()=>"Take the post",canShow:r=>r.who==="box",onSelect:()=>{D.post=2;box.visible=false;save();}},
         {id:"first-buy",slot:"e",prio:12,label:()=>"That one, "+$(F.rayPrice(g.cash||0)),canShow:r=>r.who==="ray"&&!!R.car&&!(D.ray&&D.ray.sold!=null),onSelect:r=>{const n=F.rayPrice(g.cash||0);if((g.cash||0)<n||!take(n)){say(r.ped,"Come back with sixty.");return;}D.ray={sold:day(),paid:n};if(R.car){R.car.owned=true;R.car.stolen=false;R.car._persist=true;}save();say(r.ped,"Goes like a dream. The papers come by post.",4.5);}},
@@ -194,17 +196,18 @@
       ]});
   }
   // she stands in her shop, every day from eight to seven
-  let kept=false;function keep(){const l=shop();if(kept||!l||!C.interiorDoorPost||!C.cityStaffPost)return;const q=C.interiorDoorPost(l.building,3,1.7)||C.interiorDoorPost(l.building,3.4,-1.7)||C.interiorDoorPost(l.building,4.4,0);if(!q)return;kept=true;C.cityStaffPost({venue:"first",id:"first:nell",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"resident",alive:()=>{const h=hour();return h>=8&&h<19&&/friend|robbed|left|met|wreck/.test(D.nell)&&(N.phase==="over"||!N.phase||N.phase==="robbed"&&D.ride!==-9)&&F.body.may("nell","shop");},opts:F.same("nell",Object.assign({occlusion:true,kind:"civilian"},looks)),after:p=>{N.keep=p;dress(p,"shop");}});}
+  let kept=false;function keep(){const l=shop();if(kept||!l||!C.interiorDoorPost||!C.cityStaffPost)return;const q=C.interiorDoorPost(l.building,3,1.7)||C.interiorDoorPost(l.building,3.4,-1.7)||C.interiorDoorPost(l.building,4.4,0);if(!q)return;kept=true;C.cityStaffPost({venue:"first",id:"first:nell",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"resident",alive:()=>{const h=hour();return(h>=8&&h<19||!!(F.fifthLamp&&F.fifthLamp()))&&/friend|robbed|left|met|wreck|sold|cold/.test(D.nell)&&(N.phase==="over"||!N.phase||N.phase==="robbed"&&D.ride!==-9)&&F.body.may("nell","shop");},opts:F.same("nell",Object.assign({occlusion:true,kind:"civilian"},looks)),after:p=>{N.keep=p;dress(p,"shop");}});}
 
   /* HER TRUCK FOR A DAY. It stands before the shop, or is put there where nobody looks; it is his till the night,
      and at half past seven in the morning she looks out of the window. There: well. Not there: he has stolen it. */
   const R2={t:0},door=()=>{const l=shop();return l&&l.building.door;},home=c=>{const d=door();return !!(d&&c&&!c._scrapped&&!c.dead&&!c.exploded&&!c.player&&c.pos&&Math.hypot(c.pos.x-d.x,c.pos.z-d.z)<70);};
   // (has he one of his own about? her truck is for somebody who came on foot)
+  F.nellLends=()=>{if(mine())return false;D.truck=day();D.lent=hour();D.back=null;R2.t=0;return true;};
   const mine=()=>{const p=C.player.pos;return (C.cityCars||[]).some(c=>c&&c!==N.car&&(c.owned||c===R.car&&D.ray&&!D.ray.hot)&&!c.dead&&c.pos&&Math.hypot(c.pos.x-p.x,c.pos.z-p.z)<60);};
   function got(b){D.truck=null;D.back=b||null;if(N.car){N.car.owned=false;N.car.stolen=false;}save();}
   function truckTick(t){
     const p=C.player.pos,k=N.keep;
-    if(D.back&&k&&!k.dead&&!k._gone&&Math.hypot(k.pos.x-p.x,k.pos.z-p.z)<4.5){D.back=null;save();say(k,"It was outside this morning. I looked before I put the kettle on.",5);}
+    if(D.back&&D.nell!=="friend")D.back=null;if(D.back&&k&&!k.dead&&!k._gone&&Math.hypot(k.pos.x-p.x,k.pos.z-p.z)<4.5){D.back=null;save();say(k,"It was outside this morning. I looked before I put the kettle on.",5);}
     // (left somewhere, she has it fetched)
     if(D.truck==null){const c=N.car;if(c&&!c.player&&!c._scrapped&&N.phase==="over"&&/left|met/.test(D.nell)&&!home(c)&&Math.hypot(c.pos.x-p.x,c.pos.z-p.z)>60&&(!C.leave||C.leave.unseen(c.pos))){N.car=null;c._persist=false;if(C.cityScrapCar)C.cityScrapCar(c);}return;}
     let c=N.car;if(c&&c._scrapped)c=N.car=null;

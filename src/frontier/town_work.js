@@ -24,7 +24,9 @@
     const s=lay.lanes.find(q=>q.name===l.street);if(!s||s.half<3.9)return null;let bd=1e9,q=null;
     for(let i=0;i+1<s.pts.length;i++){const [ax,az]=s.pts[i],dx=s.pts[i+1][0]-ax,dz=s.pts[i+1][1]-az,t=Math.max(0,Math.min(1,((l.door.x-ax)*dx+(l.door.z-az)*dz)/(dx*dx+dz*dz||1))),x=ax+dx*t,z=az+dz*t,d=hyp(l.door.x-x,l.door.z-z);if(d<bd){bd=d;q={x,z};}}
     if(!q||bd<.5)return null;const ux=(l.door.x-q.x)/bd,uz=(l.door.z-q.z)/bd,fx=uz,fz=-ux,o=s.half-1.25,x=q.x+ux*o+fx*3.4,z=q.z+uz*o+fz*3.4;
-    return{x,z,fx,fz,via:{x:x-fx*15,z:z-fz*15},door:{x:l.door.x+l.door.nx*1.15,z:l.door.z+l.door.nz*1.15,nx:l.door.nx,nz:l.door.nz},lot:l,name:l.pick.name};
+    return{x,z,fx,fz,via:{x:x-fx*15,z:z-fz*15},door:{x:l.door.x+l.door.nx*1.15,z:l.door.z+l.door.nz*1.15,nx:l.door.nx,nz:l.door.nz},
+      // (what is carried is put down beside the door: he stood in the doorway with his boxes, and nobody got into the shop)
+      drop:{x:l.door.x+l.door.nx*1.15-l.door.nz*1.75,z:l.door.z+l.door.nz*1.15+l.door.nx*1.75,nx:l.door.nx,nz:l.door.nz},lot:l,name:l.pick.name};
   }
   F.kerbAt=(i,name)=>{const lay=F.layoutOf(i),l=lay&&lay.lots.find(l=>l.pick.name===name);return l?stand(lay,l):null;};
   F.vanJob=(i,p,V)=>{V=V||F.van;const want=V===F.visit?CALLS:WANTS;
@@ -51,7 +53,7 @@
   const take=m=>{const ch=m.char,b=ch&&ch.body;if(!b)return;V.box=box(++V.n);V.box.position.set(0,.02,.46);b.add(V.box);if(C.setCharPose)C.setCharPose(ch,"carryBox");};
   function put(m){
     const b=V.box;if(m&&m.char&&C.setCharPose&&m.char.pose==="carryBox")C.setCharPose(m.char,"stand");if(!b)return;V.box=null;if(b.parent)b.parent.remove(b);
-    const D=V.job&&V.job.door,A=C.city&&C.city.arena;if(VISIT||!D||!A||V.phase!=="carry")return;const k=V.stack.length,x=D.x-D.nx*.55-D.nz*(1.35+.52*(k%2)),z=D.z-D.nz*.55+D.nx*(1.35+.52*(k%2)),y=F.height(x,z)+(k>1?V.stack[k-2].position.y-F.height(x,z)+V.stack[k-2].userData.h/2:0)+b.userData.h/2;
+    const D=V.job&&(V.job.drop||V.job.door),A=C.city&&C.city.arena;if(VISIT||!D||!A||V.phase!=="carry")return;const k=V.stack.length,x=D.x-D.nx*.55-D.nz*(.62+.52*(k%2)),z=D.z-D.nz*.55+D.nx*(.62+.52*(k%2)),y=F.height(x,z)+(k>1?V.stack[k-2].position.y-F.height(x,z)+V.stack[k-2].userData.h/2:0)+b.userData.h/2;
     b.position.set(x,y,z);b.rotation.set(0,Math.atan2(D.nx,D.nz)+(H(k,V.n,7)-.5)*.3,0);b.name="a box at the door";A.root.add(b);V.stack.push(b);
   }
   // ---------------------------------------------------------------- the errand
@@ -103,7 +105,7 @@
     if(V.phase==="visit"){visit(dt,c,m,j);return;}
     if(V.phase==="out"){if(!m._cbzArc&&!m._cbzSeat&&!m._npcAttached&&!m._boardOwn&&V.t>.6){m.inCar=null;V.phase="carry";V.leg=0;V.t=0;go(m,back.x,back.z);}else if(V.t>12)end("he will not get out");return;}
     if(V.phase==="carry"){
-      const to=V.leg?j.door:back;go(m,to.x,to.z);const d=hyp(m.pos.x-to.x,m.pos.z-to.z);
+      const to=V.leg?j.drop||j.door:back;go(m,to.x,to.z);const d=hyp(m.pos.x-to.x,m.pos.z-to.z);
       if(!V.warned&&V.leg&&hyp(m.pos.x-p.x,m.pos.z-p.z)<2){V.warned=true;say(m,"Mind your back.");}
       if(d>1.1){V.at=0;if(V.t>45){put(m);V.phase="last";}return;}
       if((V.at=(V.at||0)+dt)<(V.leg?1.1:1.6))return;V.at=0;V.t=0;

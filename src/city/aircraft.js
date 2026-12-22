@@ -3057,7 +3057,7 @@
     j.fired = true;                           // a dying jet never gets its missile off
     if (j.burn) j.burn.visible = false;       // flame out; the smoke trail takes over
     closeJetContrails(j);
-    CBZ.airWatch = { pos: j.pos, from: CBZ.now || 0, until: (CBZ.now || 0) + 5200 };                  // (the camera watches him fall: city/playeraircraft.js leanTo)
+    CBZ.airWatch = { pos: j.pos, born: CBZ.now || 0, from: CBZ.now || 0, until: (CBZ.now || 0) + 9000 };       // (the camera watches him fall: city/playeraircraft.js fightView)
     if (CBZ.airWound) { CBZ.airWound.clear(j); CBZ.airWound.down(j, how || "gun", j.dir); }        // a wing, or fire; and he gets out, or not
     if (j.pos) shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.4, 170);
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(60);
@@ -3788,7 +3788,7 @@
         if (j.mind.t - j.mind.knows < 1 && (j.sayT = (j.sayT || 0) - dt) <= 0 && CBZ.armyEyes && CBZ.armyEyes.report) { j.sayT = 0.5; CBZ.armyEyes.report("air", j); }
         plume(j, 0.35 + 0.85 * (j.fly.thr || 0)); if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
         j.missileCD = (j.missileCD || 0) - dt; j.gunCD = Math.max(-dt, (j.gunCD || 0) - dt);      // (what he has not fired is not saved up: after ten quiet seconds a rookie let two hundred rounds go in four frames, 193 health in half a second, r40)
-        if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); }
+        if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); if (CBZ.armyEyes && CBZ.armyEyes.radio) CBZ.armyEyes.radio("fox"); }
         if (o.flare && j.flares > 0 && CBZ.airFight) { j.flares--; CBZ.airFight.flares(j, j.pos.x, j.pos.y, j.pos.z, j.dir.x * j.speed, j.dir.y * j.speed, j.dir.z * j.speed); }
         // a burst is half a second, then he looks where it went
         if ((j.gunBurst || 0) <= 0 && o.gun && j.gunCD <= 0) j.gunBurst = 8 + ((rng() * 5) | 0);
@@ -3995,9 +3995,12 @@
       const P0 = player();
       const airTarget = !!(P0 && P0._aircraft && !P0._aircraft.destroyed && !P0._aircraft.onGround);
       const jetCap = airTarget ? MAX_JETS_AIR : MAX_JETS;
-      if (airTarget && jets.length === 0 && jetCD > 0.6) jetCD = 0.6;
+      // (who is falling does not fly any more: three wrecks on their way down held the next three on the ground, and
+      // whoever shot well turned over an empty country for twelve seconds, r45)
+      let flying = 0; for (let i = 0; i < jets.length; i++) if (!jets[i].downed) flying++;
+      if (airTarget && flying === 0 && jetCD > 0.6) jetCD = 0.6;
       jetCD -= dt;
-      if (jetCD <= 0 && jets.length < jetCap && aimPoint()) {
+      if (jetCD <= 0 && flying < jetCap && aimPoint()) {
         const j = makeJet();
         if (j) {
           jets.push(j);
