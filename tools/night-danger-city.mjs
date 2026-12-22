@@ -27,6 +27,7 @@ const NS = C.nightStreet, A = C.city.arena;
 log((frontier ? "FRONTIER" : "GANG CITY") + ", ready in " + Math.round(W.wall() / 1000) + " s");
 const errs = () => [...new Set(W.errors.filter((s) => /nightstreet|hunger\.js|propuse|ladder\.js|wetmirror/.test(s)).map((s) => s.split("\n").slice(0, 2).join(" ")))];
 const said = []; const say0 = C.citySay; C.citySay = function (p, l) { said.push((p && p.name) + ": " + l); return say0.apply(this, arguments); };
+if (C.speech && C.speech.say) { const s1 = C.speech.say; C.speech.say = function (p, l) { const line = (p && (p.name || (p.group ? "somebody" : "from a window"))) + ": " + l; if (said[said.length - 1] !== line) said.push(line); return s1.apply(this, arguments); }; }
 C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1); await W.settle(0.5);          // (the lamps come on)
 // the darkest lived-in corner: near doors, far from lamps
 let at = null, best = -1;
@@ -70,8 +71,11 @@ if (met) {
 }
 }
 if (play.includes("homeless")) {
-NS.reset(); NS.force(); { const v = (C.cityPeds || []).filter((p) => p.vagrant && !p.dead && !p._bumHunt).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) { let b = null; for (let i = 0; i < 16; i++) { const x = v.pos.x + Math.sin(i * 0.39) * 11, z = v.pos.z + Math.cos(i * 0.39) * 11, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || C.wallBetween(x, z, v.pos.x, v.pos.z, y + 1.4)) continue; b = { x, y, z }; break; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); } } g.cash = 0; P.hp = P.maxHp;
-const b = await walk(120, 0.6, (s) => s.beggar && s.beggar.said);
+NS.reset(); NS.force(); g.cash = 0; P.hp = P.maxHp;
+const near = () => C.cityPeds.filter((p) => p && p.vagrant && !p.dead && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 75).map((p) => p.name + (p._nightMade ? " (made)" : "") + " " + Math.round(Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z)) + " m, lit " + C.lightAt(p.pos.x, p.pos.z, p.pos.y).toFixed(2));
+const n0 = near().length; await walk(8, 0.6); log("  homeless within 75 m: " + n0 + " at first, then " + (near().join("; ") || "none"));
+{ const v = C.cityPeds.filter((p) => p && p.vagrant && !p.dead && !p._bumHunt && !p._nightJob).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v && !(NS.state().beggar)) for (let i = 0; i < 16; i++) { const x = v.pos.x + Math.sin(i * 0.39) * 11, z = v.pos.z + Math.cos(i * 0.39) * 11, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || C.wallBetween(x, z, v.pos.x, v.pos.z, y + 1.4)) continue; P.pos.set(x, y + 0.05, z); break; } NS.force(); }
+const b = await walk(45, 0.6, (s) => s.beggar && s.beggar.said);
 log("  " + (b ? "a homeless man came over: " + said[said.length - 1] : "no homeless man near enough to come over"));
 const corner = (C.cityPeds || []).filter((m) => m._nightCorner).length;
 log("  on corners " + corner + ", officers wanted on foot " + C.CITY.ambientCops + ", tired " + Math.round(g.tired));

@@ -923,6 +923,6 @@
     rules: rules, pack: function () { return pack; }, sleep: sleep, rough: rough, hunters: hunters, reset: reset, _tick: tick,
     state: function () { return { night: nightOn(), pack: pack ? { state: pack.state, why: pack.why, men: pack.men.length, hard: pack.hard, d: Math.round(S.d) } : null, beggar: beg ? { said: beg.said } : null, mark: Math.round(S.score * 100) / 100, lit: Math.round(S.lit * 100) / 100, cop: Math.round(S.cop), crowd: S.crowd, corners: posted.length, next: Math.round(coolT), count: count }; },
     // tools: this one now (a photograph, a check)
-    force: function () { coolT = 0; tryT = 0; begT = 0; },
+    force: function () { coolT = 0; tryT = 0; begT = 0; homeT = 0; },
   };
 })();
