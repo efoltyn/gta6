@@ -278,6 +278,10 @@ function beastFight(m, tgt, sdt) {
   if (CBZ.wildlifeHunger) { try { hgM = 0.78 + (1 - CBZ.wildlifeHunger(m)) * 0.44; } catch (e) {} }
   o.dmg = m.tn.dmg * (k === 1 ? 1 : Math.pow(k, 1.35));
   o.rate = m.tn.rate * (k === 1 ? 1 : Math.sqrt(k)) * hgM;
+  // men hanging off it: it drags them, and swings slower (melee.js mobOf, by their mass against its own)
+  if (m._mob && simT - m._mob.at > 1) m._mobLoad = 0;
+  const ld = m._mobLoad || 0;
+  if (ld > 0) { o.speed /= 1 + ld; o.rate *= 1 + ld * 0.7; }
   m.speed = 2;                       // close-quarters footwork, for the sprint-target test
   // the species file's own close fight, else the one shared strike driver
   const res = m.kit && m.kit.fight ? m.kit.fight(m, tgt, sdt, o) : CBZ.creatureFight(m, tgt, sdt, o);
