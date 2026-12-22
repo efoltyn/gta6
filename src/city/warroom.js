@@ -1811,6 +1811,8 @@
   CBZ.warroom = {
     nation: nation, enemy: enemy, warheads: warheads, target: target, nationAt: nationAt, fleet: fleet,
     canWar: canWar, war: war, canPeace: canPeace, peace: peace,
+    // seconds until the enemy's jets are ordered at the place you are in, or null (city/warhome.js: the siren)
+    raidIn: function () { return RAID.t; },
     // the payload table's orders
     can: gate, order: order, hasMeans: hasMeans, missingLine: missingLine,
     canStrike: function (o) { return gate("strike", o); }, strike: function (o) { return order("strike", o); },
