@@ -813,7 +813,7 @@
     if (CBZ.lodLights) CBZ.lodLights.reset(city);
     yield;
     if (CBZ.bootStep) CBZ.bootStep("city:buildings");
-    if (CBZ.cityBuildings && (!CBZ.frontier || CBZ.frontier.level>=2)) try { CBZ.cityBuildings(city); } catch (e) { console.error("[city buildings]", e); }
+    if (CBZ.cityBuildings && (!CBZ.frontier || CBZ.frontier.level>=2)) try { yield* CBZ.stepped(CBZ.cityBuildings, CBZ, [city]); } catch (e) { console.error("[city buildings]", e); }
     yield;
     if (CBZ.bootStep) CBZ.bootStep("city:expansion");
     if (!CBZ.frontier && CBZ.cityExpansion) try { CBZ.cityExpansion(city); } catch (e) { console.error("[city expansion]", e); }

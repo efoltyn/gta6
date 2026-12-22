@@ -10833,7 +10833,8 @@
     });
   };
 
-  CBZ.cityBuildings = function (city) {
+  // (a build that can stop, config.js CBZ.steps: at every parcel)
+  CBZ.cityBuildings = CBZ.steps(function* (city) {
     const root = city.root, rng = city.rng;
     if (CBZ.cityLazyInteriorReset) CBZ.cityLazyInteriorReset(root);
     _postOptRoot = null;
@@ -11033,6 +11034,7 @@
       return P.map(function (p) { return p.side; });
     }
     for (const lot of city.lots) {
+      yield;
       const P = lot.plan || {}, use = String(P.use || "");
       if (!lot.plan) console.error("[city buildings] a parcel with no plan at", lot.cx, lot.cz);
       const isLux = use === "lux";                                      // the Apex tower
@@ -11893,7 +11895,7 @@
     city.clubLot = clubLot;          // THE Velvet Club lot (city/club.js reads its .building.club)
     city.gunShopLot = gunLot;        // the walk-in armory lot (city/gunstore.js hangs the real stock here)
     city.jewelryLot = jewelryLot;    // the smash-and-grab lot (city/jewelry.js stands the glass cases here)
-  };
+  });
 
   // pick black or white text for the best contrast against a sign colour
   function readableText(hex) {
