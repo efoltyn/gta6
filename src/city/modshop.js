@@ -1310,7 +1310,7 @@
     out.stats = { meshes: meshes, verts: verts, lift: lift, colliders: cols.length };
     return true;
   }
-  CBZ.onUpdate(99.8, function () {
+  (CBZ.onThird || CBZ.onUpdate)(99.8, function () {
     if (g.mode !== "city") { if (GAR.group) GAR.group.visible = false; return; }
     const A = CBZ.city && CBZ.city.arena;
     if (!A) return;
