@@ -72,10 +72,10 @@
       if (here) take(); else { out = true; O.walkHouse(p, { x: q.x, y: y, z: q.z }, { tag: "statevisit", done: take }); }
     }
   }
-  // the salute: from the car's coming round the court until he is in at the door, and again when he goes (city/frontvisit.js's arm)
+  // the salute: from the car's coming round the court until he is in at the door, and again when he goes
   function saluteStep(dt) {
-    const c = stateCar(), d = K() && K().door(), who = V.phase === "coming" || V.phase === "going" ? c : V.phase === "greet" || V.phase === "toCar" ? V.ped : null, on = !!(who && who.pos && d && hyp(who.pos, d) < 26); V.sal = Math.max(0, Math.min(1, (V.sal || 0) + (on ? dt : -dt) / 0.4)); if (!(V.sal > 0)) return; const k = V.sal * V.sal * (3 - 2 * V.sal);
-    for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i], r = p && p._gh && !p.dead && !(p.ko > 0) && p.char && p.char.parts && p.char.parts.ra; if (r) { r.rotation.x += (-2.55 - r.rotation.x) * k; r.rotation.z += (0.9 - r.rotation.z) * k; } }
+    const c = stateCar(), d = K() && K().door(), who = V.phase === "coming" || V.phase === "going" ? c : V.phase === "greet" || V.phase === "toCar" ? V.ped : null, on = !!(who && who.pos && d && hyp(who.pos, d) < 26); V.sal = Math.max(0, Math.min(1, (V.sal || 0) + (on ? dt : -dt) / 0.4)); const k = V.sal * V.sal * (3 - 2 * V.sal); if (!CBZ.saluteArm) return;
+    for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i], ch = p && p.char; if (ch && (k > 0 || ch._saluting)) CBZ.saluteArm(ch, p._gh && !p.dead && !(p.ko > 0) ? k : 0); }      // (entities/salute.js)
   }
   // it is over: gone where nobody looks; and before your eyes they march in at the door they came out of, one after the other
   function dropGuard(hard) {
