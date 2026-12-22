@@ -764,12 +764,26 @@
      get-up for everybody else (prison, studio pages). */
   // lying: he is ALREADY on his back (a landing, a tackle, a body set down),
   // so the fall starts at "down" instead of standing him up to fall again
+  /* A BODY TIPPED OVER ABOUT ITS FEET lies with its root at the heels; the fall that takes
+     it over lies with the root under the hips. Handed over as it was, he shot two thirds
+     of a metre along the floor and up out of it in the frame he was let go. The root goes
+     to where his hips are, and the pose is eased out of the one he had. */
+  const _kh = new THREE.Vector3(), _kh2 = new THREE.Vector3();
+  function rootToHips(B) {
+    const g = B.ch.group, P = B.ch.parts;
+    if (!P || !P.ll || !P.rl || Math.cos(g.rotation.x) * Math.cos(g.rotation.z) > 0.7) { uprightGroup(B); return; }
+    g.updateMatrixWorld(true); P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
+    const x = _kh.x, y = _kh.y, z = _kh.z;
+    if (CBZ.rigEase) CBZ.rigEase(B.ch, g);
+    uprightGroup(B);
+    moveBody(B, x, groundY(x, z, y + 0.3), z, "lie");
+  }
   function knock(a, dir, dur, lying) {
     if (!a) return;
     const B = body(a);
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
-        if (lying) uprightGroup(B);
+        if (lying) rootToHips(B);
         V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined });
         const f = B.ch.fall, MP = CBZ.meleePoses;
         if (lying && f && f.on && MP && MP.fallTimes) { f.t = MP.fallTimes(f.variant || "back").fall; f.phase = "down"; }
@@ -1154,10 +1168,10 @@
       } else { S.handsA[0] = "thighBackR"; S.handsA[1] = "thighBackL"; }   // a double-leg: arms round his thighs
       S.gA[0] = S.gA[1] = "open";
       const k = S.phase === "contact" ? smooth(S.k) : S.phase === "drive" ? 1
-        : S.phase === "outcome" ? (S.result && S.result.outcome === "open" ? 1 : 0)
+        : S.phase === "outcome" ? (S.result && S.result.outcome === "open" ? smooth((S.pt - 0.18) / 0.20) : 0)      // (they let go of his legs, he lands, they take his collar)
           : S.phase === "release" ? 1 - smooth(S.k / 0.4) : 0;
       S.kA[0] = S.kA[1] = k;
-      S.onA[0] = S.onA[1] = (S.phase === "drive" && S.k > 0.01) || (S.phase === "outcome" && S.result && S.result.outcome === "open" && S.pt > 0.25);
+      S.onA[0] = S.onA[1] = (S.phase === "drive" && S.k > 0.01) || (S.phase === "outcome" && S.result && S.result.outcome === "open" && S.pt > 0.40);
     },
     place(S, o) {
       o.relYaw = PI; o.lx = 0; o.lz = S.work;
@@ -1498,10 +1512,15 @@
   // tackle: both on the deck, him on his back, you on top of him
   function placeTackleGround(S, o) {
     o.lz = S.work; o.lx = 0;
-    o.pitch = -PI / 2 * 0.98;
+    // HE FALLS, he is not laid flat: from where the drive has tipped him, faster and faster.
+    // (It was one frame: his head was at a metre thirty-six and in the next at thirty centimetres.)
+    if (S.phase === "drive" || S._tip0 == null) S._tip0 = -0.55;
+    const u = S.phase === "outcome" ? clamp01(S.pt / TACKLE_FALL) : 1;
+    o.pitch = lerp(S._tip0, -PI / 2 * 0.98, u * u * (1.35 - 0.35 * u));
     o.ground = true;
     o.pitchA = 1.2;
   }
+  const TACKLE_FALL = 0.34;      // s, over backwards off his own feet with a man on his thighs
   // drag: his collar in your right hand behind you, heels on the ground
   function placeDrag(S, o) {
     o.drag = true;
@@ -2567,6 +2586,7 @@
     if (S.butt && B === S.T) { _pp.buttF = buttCock(S.butt); _pp.buttS = buttSnap(S.butt); }
     if (S.ground && B === S.A && S.gs) { _pp.knee = groundKnee(S); _pp.kneeSide = S.gs.side; _pp.twist = S.gs.twist; }
     _pp.ground = S.verb === "tackle" && (S.phase === "outcome" || S.phase === "release") && S.result && S.result.outcome === "open" && (B === S.T || S.phase === "outcome" || S.k < 0.5);
+    _pp.fall = _pp.ground && S.phase === "outcome" ? clamp01(S.pt / TACKLE_FALL) : 1; _pp.fallen = _pp.ground && S.phase === "outcome" ? clamp01((S.pt - TACKLE_FALL * 0.8) / 0.22) : 1;
     if (S.verb === "carry" && B === S.A && (S.phase === "drive" || S.phase === "contact" || S.phase === "release")) {
       _pp.k = S.phase === "contact" ? 0.3 * smooth(S.k) : S.phase === "drive" ? S.k : 1 - S.k;
     }
@@ -2715,8 +2735,8 @@
       // height is YOUR thigh plus YOUR shin, the spot is HIS hip line.
       if (S._gx != null) { x = S._gx; z = S._gz; }
       const gy = groundY(x, z, A.pos.y + 0.45);
-      y = gy;
       pitch = o.pitch;
+      y = gy + T.back * 0.92 * Math.max(0, Math.sin(-pitch) - 0.5) * 2;      // (ON the floor: laid out about the middle of his feet he was half in it)
       S.leaveDown = true;
       const P = A.ch.profile || {};
       const MT = (VP() && VP().MOUNT) || { pitch: 0.45, along: 0.35, spread: 0.3 };
@@ -2731,7 +2751,7 @@
       const my = gy + kneel - A.hipY * Math.cos(th);
       if (S.phase === "outcome") {
         if (S._m0x == null) { S._m0x = A.pos.x; S._m0y = A.pos.y; S._m0z = A.pos.z; }
-        const kk = smooth(S.pt / 0.3);
+        const kk = smooth(S.pt / (TACKLE_FALL + 0.08));          // (over him as he goes down, not before)
         moveBody(A, lerp(S._m0x, mx, kk), lerp(S._m0y, my, kk), lerp(S._m0z, mz, kk), "stand");
         orient(A, yawA, th * kk, 0);
       } else {
