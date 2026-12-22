@@ -221,6 +221,10 @@
                             is hurt or afraid. ("Nah, I got nothing", said Nell, who had just paid; "Is he
                             dead?", of a passer-by the game had made her friend)
        F.speak(p, t, secs)  what he says                                                                       */
+  /* A SHOP'S DOOR, as one goes in by it: the point in the wall, and the way in. (building.door is a point a step and a
+     half before it, and its normal looks out into the street; the raised house's own localDoor looks in. Nell was not to
+     be spoken to in her shop, only from the pavement: whoever took the one for the other had it the wrong way round.) */
+  F.doorIn=b=>{const q=b&&b.localDoor;if(q&&q.nx!=null)return{x:(b.ox||0)+q.x,z:(b.oz||0)+q.z,nx:q.nx,nz:q.nz};const d=b&&b.door;return d?{x:d.x-d.nx*1.6,z:d.z-d.nz*1.6,nx:-d.nx,nz:-d.nz}:null;};
   const code=n=>{let h=2166136261;for(let i=0;i<n.length;i++)h=Math.imul(h^n.charCodeAt(i),16777619);return h>>>0;};
   F.same=(n,o)=>{o=o||{};const s=code("frontier:"+n);o.rigSeed=s;Object.defineProperty(o,"rng",{enumerable:true,configurable:true,get:()=>C.seedStream?C.seedStream("frontier:who:"+n):(()=>{let a=s;return()=>(a=Math.imul(a,1103515245)+12345>>>0)/4294967296;})()});return o;};
   F.part=p=>{if(p)p._part=true;return p;};

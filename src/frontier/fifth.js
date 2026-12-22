@@ -66,14 +66,14 @@
 
   // ---------------------------------------------------------------- her window
   // two bays of it, on one side of the door: the panes themselves, and the opening they fill (t: along the front, from the door)
-  const front=l=>{const b=l&&l.building,d=b&&b.door;if(!d)return[];if(b._fifthFront&&b._fifthFront.length)return b._fifthFront;
+  const front=l=>{const b=l&&l.building,d=b&&F.doorIn(b);if(!d)return[];if(b._fifthFront&&b._fifthFront.length)return b._fifthFront;
     const L=(b.windows&&b.windows.length?b.windows:C.cityGlassRecs||[]).filter(q=>{const x=q.x-d.x,z=q.z-d.z,t=-x*d.nz+z*d.nx;return q.y<3&&q.hh>.1&&Math.abs(x*d.nx+z*d.nz)<.8&&t>1.2&&t<9;}).map(q=>({q,t:-(q.x-d.x)*d.nz+(q.z-d.z)*d.nx})).sort((a,c)=>a.t-c.t),bays=[...new Set(L.map(o=>o.t.toFixed(1)))].slice(0,2);return b._fifthFront=L.filter(o=>bays.includes(o.t.toFixed(1))).map(o=>o.q);};
-  const hole=l=>{const L=front(l),d=l&&l.building&&l.building.door;if(!L.length)return null;let t0=99,t1=-99,y0=99,y1=-99;for(const q of L){const t=-(q.x-d.x)*d.nz+(q.z-d.z)*d.nx,w=Math.max(q.hw,q.hd);t0=Math.min(t0,t-w);t1=Math.max(t1,t+w);y0=Math.min(y0,q.y-q.hh);y1=Math.max(y1,q.y+q.hh);}const n=(L[0].x-d.x)*d.nx+(L[0].z-d.z)*d.nz,at=(t,o)=>({x:d.x-d.nz*t+d.nx*(n+(o||0)),z:d.z+d.nx*t+d.nz*(n+(o||0))});return{t0,t1,y0,y1,at,mid:at((t0+t1)/2)};};
+  const hole=l=>{const L=front(l),d=l&&l.building&&F.doorIn(l.building);if(!L.length)return null;let t0=99,t1=-99,y0=99,y1=-99;for(const q of L){const t=-(q.x-d.x)*d.nz+(q.z-d.z)*d.nx,w=Math.max(q.hw,q.hd);t0=Math.min(t0,t-w);t1=Math.max(t1,t+w);y0=Math.min(y0,q.y-q.hh);y1=Math.max(y1,q.y+q.hh);}const n=(L[0].x-d.x)*d.nx+(L[0].z-d.z)*d.nz,at=(t,o)=>({x:d.x-d.nz*t+d.nx*(n+(o||0)),z:d.z+d.nx*t+d.nz*(n+(o||0))});return{t0,t1,y0,y1,at,mid:at((t0+t1)/2)};};
   F.fifthPanes=()=>front(shop());
   let boards=null;
   // a new life: nobody has been to see her (first_hour.js)
-  F.fifthAnew=()=>{for(const m of S.men)if(m&&!m.dead&&C.cityUnpostNpc)C.cityUnpostNpc(m);Object.assign(S,{phase:"",t:0,men:[],fight:false,beat:false,done:-1,wait:0});step=0;t0=0;const l=shop();if(l&&l.building&&l.building.door)window_(l,false);};
-  function smash(l,loud){const L=front(l),d=l.building.door;let n=0;for(const q of L)if(C.cityBreakPane&&C.cityBreakPane(q,{x:q.x,y:Math.min(q.y,1.5),z:q.z,dx:d.nx,dz:d.nz,power:loud?1.3:.6}))n++;if(loud&&L[0]&&C.sfxAt)C.sfxAt("glass",L[0].x,L[0].z,{});if(L.length)l.building._fifthBroken=true;return n;}
+  F.fifthAnew=()=>{for(const m of S.men)if(m&&!m.dead&&C.cityUnpostNpc)C.cityUnpostNpc(m);Object.assign(S,{phase:"",t:0,men:[],fight:false,beat:false,done:-1,wait:0});step=0;t0=0;const l=shop();if(l&&l.building&&F.doorIn(l.building))window_(l,false);};
+  function smash(l,loud){const L=front(l),d=F.doorIn(l.building);let n=0;for(const q of L)if(C.cityBreakPane&&C.cityBreakPane(q,{x:q.x,y:Math.min(q.y,1.5),z:q.z,dx:d.nx,dz:d.nz,power:loud?1.3:.6}))n++;if(loud&&L[0]&&C.sfxAt)C.sfxAt("glass",L[0].x,L[0].z,{});if(L.length)l.building._fifthBroken=true;return n;}
   function mend(l){for(const q of front(l))if(q.shattered){q.shattered=false;q.cracked=false;if(C.cityPaneHoleDrop)C.cityPaneHoleDrop(q);if(q.mesh)q.mesh.visible=true;else if(C._paneShow)C._paneShow(q,true);if(q.col){if(C.colliderAdd)C.colliderAdd(q.col);else C.colliders.push(q.col);}}l.building._fifthBroken=false;}
   /* the hole on the morning after, with the glass on the pavement; boards from noon; on the fourth day a pane again */
   function window_(l,on){
@@ -82,7 +82,7 @@
     const age=on?(day()-D.fifth.broke)*24+late()-30:0,want=!on?0:age<6?1:2;
     if(boards&&(boards.b!==b||boards.k!==want)){if(boards.g.parent)boards.g.parent.remove(boards.g);boards.g.traverse(o=>{if(o.geometry)o.geometry.dispose();});boards=null;}
     if(!on){if(b._fifthBroken)mend(l);return;}if(boards||!b._fifthBroken)return;
-    const G=new T.Group(),d=b.door,wood=new T.MeshLambertMaterial({color:0x8a6b45}),ice=new T.MeshLambertMaterial({color:0xbfd4d8,transparent:true,opacity:.75}),H=(i,k)=>C.hash01?C.hash01(d.x+i*3.1,d.z-i*1.7,k):.5;
+    const G=new T.Group(),d=F.doorIn(b),wood=new T.MeshLambertMaterial({color:0x8a6b45}),ice=new T.MeshLambertMaterial({color:0xbfd4d8,transparent:true,opacity:.75}),H=(i,k)=>C.hash01?C.hash01(d.x+i*3.1,d.z-i*1.7,k):.5;
     const q=hole(l),w=q.t1-q.t0,ry=Math.atan2(d.nx,d.nz)+0;
     if(want===2)for(let i=0,n=Math.max(3,Math.round((q.y1-q.y0)/.33));i<n;i++){const m=new T.Mesh(new T.BoxGeometry(w+.3,.27,.035),wood),c=q.at((q.t0+q.t1)/2+(H(i,6)-.5)*.12,-.09);m.position.set(c.x,q.y0+(i+.5)*(q.y1-q.y0)/n,c.z);m.rotation.set(0,ry,(H(i,7)-.5)*.035);m.castShadow=true;G.add(m);}
     else for(let i=0;i<34;i++){const m=new T.Mesh(new T.CircleGeometry(.04+.12*H(i,11),3),ice),c=q.at(q.t0+w*H(i,12),-(.2+1.5*H(i,13)*H(i,15)));m.rotation.set(-Math.PI/2,0,H(i,14)*6);m.position.set(c.x,(F.height?F.height(c.x,c.z):0)+.06,c.z);G.add(m);}
@@ -108,7 +108,7 @@
   }
   const end=s=>{const Q=D.fifth;Q.s=s;Q.night=null;Q.broke=s==="broken"?day():null;over(true);save();};
   function night(dt){
-    const Q=D.fifth,l=shop(),d=l&&l.building&&l.building.door,p=C.player.pos;if(!d)return;const here=hyp(p.x-d.x,p.z-d.z);
+    const Q=D.fifth,l=shop(),d=l&&l.building&&F.doorIn(l.building),p=C.player.pos;if(!d)return;const here=hyp(p.x-d.x,p.z-d.z);
     if(!S.phase){if(!open(Q)||Q.night!==day()||S.done===day()||late()<FROM||late()>TILL-.4||here>85||C.player.dead||(S.wait=(S.wait||0)-dt)>0)return;S.wait=2;come(d,p);return;}
     S.t+=dt;const L=up(),a=L[0];
     if(S.phase==="go"){const far=S.men.every(m=>!m||m._gone||!C.leave||C.leave.unseen(m.pos)||hyp(m.pos.x-p.x,m.pos.z-p.z)>90);if(S.t>6&&(far||S.t>90)){for(const m of S.men)if(m&&!m.dead&&C.cityUnpostNpc)C.cityUnpostNpc(m);S.men=[];S.phase="";S.done=day();}return;}
@@ -182,7 +182,7 @@
     if((acc+=Math.min(dt||0,.1))<.25)return;const t=acc;acc=0;if(!C.player||!C.player.pos||g.mode&&g.mode!=="city"||g.state&&g.state!=="playing")return;wire();
     const Q=D.fifth,p=C.player.pos;if(!D.came)return;const R0=Y().D;if(Q&&R0&&R0.gone&&!R0.heir&&!Q.free&&Q.told!=null){Q.free=true;Q.night=null;Q.said=null;if(open(Q)||Q.s==="mine")Q.s="free";save();}
     const e=S.phase||Q&&Q.free?null:F.fifthStep(Q,day(),late());if(e){if(e==="broken")over(true);save();}
-    const l=shop(),d=l&&l.building&&l.building.door;if(!d||hyp(d.x-p.x,d.z-p.z)>260)return;
+    const l=shop(),d=l&&l.building&&F.doorIn(l.building);if(!d||hyp(d.x-p.x,d.z-p.z)>260)return;
     nell(t);price();night(t);light(F.fifthLamp());if(Q)window_(l,Q.broke!=null&&day()-Q.broke<4);
   });
 })(window.CBZ);
