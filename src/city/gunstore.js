@@ -156,8 +156,30 @@
       _m.compose(_p, _q, _s); _m.premultiply(this.F);
       return this.put(geo, _m, color, kind, true);
     };
+    /* A BOX IS WRITTEN, NOT MADE AND TAKEN APART. Nine parts in ten are boxes: each was a
+       BoxGeometry, unindexed into a second one, moved, its normals moved, painted. The
+       thirty-six corners of the unit box are kept; a part's are written straight to where
+       it stands, to the last digit what came out of all that. */
+    let UB = null;
+    const _n3 = new THREE.Matrix3(), _cv = new THREE.Vector3();
     Kit.prototype.box = function (x, y, z, w, h, d, color, kind, rx, ry, rz) {
-      return this.push(new THREE.BoxGeometry(w, h, d), color, kind, x, y, z, rx, ry, rz);
+      if (!UB) { const g = new THREE.BoxGeometry(1, 1, 1), t = g.toNonIndexed(); UB = { p: t.attributes.position.array, n: t.attributes.normal.array, u: t.attributes.uv.array }; g.dispose(); }
+      _e.set(rx || 0, ry || 0, rz || 0); _q.setFromEuler(_e);
+      _p.set(x || 0, y || 0, z || 0); _s.set(1, 1, 1);
+      _m.compose(_p, _q, _s); _m.premultiply(this.F); _n3.getNormalMatrix(_m);
+      const N = 36, P = new Float32Array(108), M = new Float32Array(108), C = new Float32Array(108), hw = Math.fround(w / 2), hh = Math.fround(h / 2), hd = Math.fround(d / 2);
+      _c.setHex(color == null ? 0xffffff : color);
+      for (let i = 0; i < N; i++) {
+        const q = i * 3;
+        _cv.set(UB.p[q] > 0 ? hw : -hw, UB.p[q + 1] > 0 ? hh : -hh, UB.p[q + 2] > 0 ? hd : -hd).applyMatrix4(_m); P[q] = _cv.x; P[q + 1] = _cv.y; P[q + 2] = _cv.z;
+        _cv.set(UB.n[q], UB.n[q + 1], UB.n[q + 2]).applyNormalMatrix(_n3); M[q] = _cv.x; M[q + 1] = _cv.y; M[q + 2] = _cv.z;
+        C[q] = _c.r; C[q + 1] = _c.g; C[q + 2] = _c.b;
+      }
+      const gg = new THREE.BufferGeometry(), k = kind || "solid";
+      gg.setAttribute("position", new THREE.BufferAttribute(P, 3)); gg.setAttribute("normal", new THREE.BufferAttribute(M, 3));
+      gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(UB.u), 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      (this.parts[k] || (this.parts[k] = [])).push(gg);
+      return this;
     };
     Kit.prototype.cyl = function (x, y, z, rt, rb, h, color, kind, rx, ry, rz, seg) {
       return this.push(new THREE.CylinderGeometry(rt, rb, h, seg || 12), color, kind, x, y, z, rx, ry, rz);
@@ -203,11 +225,15 @@
       // Deduplicate non-indexed primitives into indexed Uint16/Uint32 + Int8 normal + Uint8 color;
       // none of kitMat(kind) use textures, so unused uv is dropped.
       if (!gg.index && n <= 262140) {
+        /* ALIKE CORNERS, BY NUMBER. Each corner was spelled out as a word of thirty letters
+           and looked up in a Map: 73 ms for the training ground of Fort Brandt in the step it
+           was built, and as many words for the collector (phone profile, 2026-12-22). Place
+           (to the millimetre), normal and colour are three numbers and two; a table of
+           numbers finds the one that is there already. */
         const idxArr = new Uint32Array(n);
-        const map = new Map();
-        const uPos = [];
-        const uNrm = [];
-        const uCol = needCol ? [] : null;
+        let cap = 1024; while (cap < n * 2) cap *= 2;
+        const tab = new Int32Array(cap), mask = cap - 1, K = new Int32Array(n * 5);
+        const uPos = new Float32Array(n * 3), uNrm = new Int8Array(n * 3), uCol = needCol ? new Uint8Array(n * 3) : null;
         let unique = 0;
         for (let i = 0; i < n; i++) {
           const i3 = i * 3;
@@ -224,21 +250,22 @@
             g2 = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 1] * colScale)));
             b = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 2] * colScale)));
           }
-          const key = Math.round(x * 1000) + "," + Math.round(y * 1000) + "," + Math.round(z * 1000) + "|" +
-            nx + "," + ny + "," + nz + (needCol ? ("|" + r + "," + g2 + "," + b) : "");
-          let id = map.get(key);
-          if (id === undefined) {
-            id = unique++;
-            map.set(key, id);
-            uPos.push(x, y, z);
-            uNrm.push(nx, ny, nz);
-            if (needCol) uCol.push(r, g2, b);
+          const X = Math.round(x * 1000) | 0, Y = Math.round(y * 1000) | 0, Z = Math.round(z * 1000) | 0, D = ((nx + 128) << 16) | ((ny + 128) << 8) | (nz + 128), E = needCol ? (r << 16) | (g2 << 8) | b : 0;
+          let h = Math.imul(X, 0x9E3779B1) ^ Math.imul(Y, 0x85EBCA6B) ^ Math.imul(Z, 0xC2B2AE35) ^ Math.imul(D, 0x27D4EB2F) ^ Math.imul(E, 0x165667B1);
+          h = (h ^ (h >>> 15)) & mask;
+          let id = -1;
+          for (let v; (v = tab[h]) !== 0; h = (h + 1) & mask) { const q = (v - 1) * 5; if (K[q] === X && K[q + 1] === Y && K[q + 2] === Z && K[q + 3] === D && K[q + 4] === E) { id = v - 1; break; } }
+          if (id < 0) {
+            id = unique++; tab[h] = unique; const q = id * 5, u = id * 3;
+            K[q] = X; K[q + 1] = Y; K[q + 2] = Z; K[q + 3] = D; K[q + 4] = E;
+            uPos[u] = x; uPos[u + 1] = y; uPos[u + 2] = z; uNrm[u] = nx; uNrm[u + 1] = ny; uNrm[u + 2] = nz;
+            if (needCol) { uCol[u] = r; uCol[u + 1] = g2; uCol[u + 2] = b; }
           }
           idxArr[i] = id;
         }
-        gg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uPos), 3));
-        gg.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(uNrm), 3, true));
-        if (needCol) gg.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uCol), 3, true));
+        gg.setAttribute("position", new THREE.BufferAttribute(uPos.slice(0, unique * 3), 3));
+        gg.setAttribute("normal", new THREE.BufferAttribute(uNrm.slice(0, unique * 3), 3, true));
+        if (needCol) gg.setAttribute("color", new THREE.BufferAttribute(uCol.slice(0, unique * 3), 3, true));
         else if (ca) gg.deleteAttribute("color");
         if (gg.attributes.uv) gg.deleteAttribute("uv");
         gg.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
@@ -258,7 +285,9 @@
       gg._cbzKitPacked = true;
       return gg;
     }
-    Kit.prototype.build = function (parent) {
+    Kit.prototype.build = function (parent) { const it = this.buildSteps(parent); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+    // the same a finish at a time (a generator: whoever builds while you play goes on in the next frame)
+    Kit.prototype.buildSteps = function* (parent) {
       const BGU = THREE.BufferGeometryUtils, out = [];
       const mob = !!CBZ.isMobileDevice;
       for (const k in this.parts) {
@@ -282,6 +311,7 @@
           parent.add(mesh);
           out.push(mesh);
         }
+        yield;
       }
       this.parts = {};
       return out;
