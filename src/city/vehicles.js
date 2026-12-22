@@ -317,6 +317,14 @@
      (car._terrGX/_terrGZ) for the drive step's gravity along the hill. */
   const BELLY_CLEAR = 0.17;        // m, tyre contact to floor pan (a saloon's ~15-20 cm)
   const BUMPER_CLEAR = 0.24;       // m, tyre contact to the bumpers' lower edge
+  // the fall is over: the body goes down onto its springs, and yours hurts it if it was high
+  function touchDown(car, v) {
+    if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(v, 16) * LAND_HEAVE);
+    if (!car.player || v < 3) return;
+    if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05));
+    if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump");
+    if (v > 10) damageEngine(car, (v - 9) * 1.8, false);
+  }
   function terrainSeat(car, near, dt) {
     if (!TERRAIN_ON()) { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; return 0; }
     const h = +car.heading || 0;
@@ -356,7 +364,9 @@
     }
     // the springs: the attitude eases (a car that has never been seated
     // takes the ground's at once: no drop-in from y=0 when it spawns on a hill)
-    const ka = dt > 0 ? 1 - Math.exp(-TERRAIN_ATT_EASE * dt) : 1;
+    // (in the air it points where it flies: its nose came down onto the ground under it and up the next hill with it)
+    if (near && car._offGround && dt > 0) { pitch = Math.max(-0.4, Math.min(0.4, -Math.atan2(car._terrVy || 0, Math.max(6, Math.abs(car.v || 0))) * 0.8)); roll = car._terrRoll || 0; }
+    const ka = dt > 0 ? 1 - Math.exp(-(car._offGround ? 2.4 : TERRAIN_ATT_EASE) * dt) : 1;
     car._terrPitch = car._terrPitch == null ? pitch : car._terrPitch + (pitch - car._terrPitch) * ka;
     car._terrRoll = car._terrRoll == null ? roll : car._terrRoll + (roll - car._terrRoll) * ka;
     // THE SUPPORT: the lowest ride height with every wheel, the floor pan and
@@ -372,7 +382,7 @@
         gN + tp * halfL - BUMPER_CLEAR, gT - tp * halfL - BUMPER_CLEAR);
     }
     const prev = car._terrY;
-    if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; return sup; }
+    if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; car._offGround = false; return sup; }
     // off the ground it falls (the drive step's own gravity, CBZ.PHYS.G_VEHICLE);
     // on it, it rides the support at the support's own rate
     let vy = (car._terrVy || 0) - 19.2 * dt;
@@ -382,8 +392,12 @@
     // wheel on the pavement at a walking pace flew two metres high. A step is the springs' business.
     if (y <= sup) {
       const cv = Number.isFinite(car.vx) && Number.isFinite(car.vz) ? car.vx * (car._terrGX || 0) + car.vz * (car._terrGZ || 0) : (car.v || 0) * (fx * (car._terrGX || 0) + fz * (car._terrGZ || 0));
-      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup;
-    }
+      // down again out of the air: onto its springs. And a kerb lifts the wheels at once, the body after them:
+      // it stays where it was and the springs bring it up (the whole car went up thirteen centimetres in one frame)
+      if (car._offGround && vy < -1.5 && near) touchDown(car, -vy);
+      const step = sup - prev - Math.abs(cv) * dt * 1.15 - 0.012; if (step > 0.015 && near && !car._offGround && car._susp) car._susp.h = Math.max(-0.16, car._susp.h - step);
+      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup; car._offGround = false;
+    } else if (y > sup + 0.05) car._offGround = true;
     car._terrY = y; car._terrVy = vy;
     return y;
   }
@@ -457,15 +471,31 @@
     }
     return list;
   }
+  /* A WHEEL ROLLS ON THE ROAD: as far round as its own circle says for the way it went. (It was 1.6 radians
+     a metre for all of them, half of what a 32 cm wheel does: every car slid on slow wheels.) At speed a
+     spoke comes round further in one frame than the next one stands off it and the wheel seems to run
+     backwards; it never turns further than the eye can follow forwards. */
+  const _wheelBox = new THREE.Box3(), _wheelInv = new THREE.Matrix4();
+  function wheelTurn(vis, list, way) {
+    let r = vis.userData._wheelR;
+    if (!r) {
+      let lo = 0, hi = 0; const w = list[0]; w.updateMatrixWorld(true); _wheelInv.copy(w.matrixWorld).invert();
+      w.traverse(function (o) { const q = o.isMesh && o.geometry; if (!q || !q.attributes.position) return; if (!q.boundingBox) q.computeBoundingBox(); _wheelBox.copy(q.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(_wheelInv); for (let k = 0; k < 3; k++) { const e = _wheelBox.max.getComponent(k) - _wheelBox.min.getComponent(k); if (e > hi - lo) { lo = 0; hi = e; } } });          // (the greatest of its three measures: its axle may lie along any)
+      r = vis.userData._wheelR = hi - lo > 0.2 && hi - lo < 3 ? (hi - lo) / 2 : 0.33;
+    }
+    const a = way / r; return Math.max(-0.42, Math.min(0.42, a));
+  }
+  CBZ.carWheelTurn = wheelTurn;
   function rollWheels(c, dt) {
     if (!carDrawn(c) || !dt) { c._wheelRolled = false; return; }
     const cam = CBZ.camera.position;
     const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; return; }
+    // (from here on nobody poses it: level on its springs, not as it happened to lean: that was how it drove on to the fog)
+    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; if (c._susp) { bodyAttitude(c, 0, 0, 0, 0); c._susp = null; } return; }
     const vis = (c.group.userData && c.group.userData.carVisual) || null;
     const list = wheelsOf(c, vis);
     if (!list.length) { c._wheelRolled = false; return; }
-    const a = c.v * dt * 1.6;
+    const a = wheelTurn(vis, list, c.v * dt);
     for (let i = 0; i < list.length; i++) list[i].rotation.x -= a;
     if (CBZ.carWheelSteer) CBZ.carWheelSteer(c, list, dt, vis);   // front axle yaws with the arc (carwheels.js)
     c._wheelRolled = Math.abs(c.v) > 0.05;
@@ -2657,6 +2687,12 @@
     if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
     return true;
   }
+  // how the painted body in that seat looks (the profile occGeo draws it from), or null
+  function occLook(c, seat) {
+    if (CBZ.stickLook || !seat || seat.variant == null || !seat.blob) return null;
+    const hint = occVisualHint(c), L = (hint && OCC_SVC_PROFILES[hint]) || OCC_CIV_PROFILES, p = L[((seat.variant | 0) & 0x7fffffff) % L.length]; if (!p) return null;
+    return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
+  }
   function occPromoteSeat(c, seat) {
     if (seat.ped || !CBZ.npcLife) return false;
     // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
@@ -2665,9 +2701,13 @@
     if (occServiceRole(c)) return false;
     if (seat.slot === "driver" && c.npcDriver && !c._occOwnsDriver) return false;
     const place = occPlacementFor(c, seat); if (!place) return false;
+    /* THE ONE YOU SAW THROUGH THE GLASS IS THE ONE WHO SITS THERE. At twenty-six metres the painted driver
+       became the first person to be had: a woman in a blue jacket turned into a bald man in red, and back
+       again at thirty-eight. Whoever is taken is of the painted one's sex, and gets his skin, hair and clothes. */
+    const look = occLook(c, seat);
     let ped = null, spawned = false;
     if (CBZ.npcLife.claimCity) {
-      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { return occDraftOk(p, c); }); } catch (e) { ped = null; }
+      try { ped = CBZ.npcLife.claimCity("carOccupant", place, function (p) { return (!look || !p.gender || (p.gender === "f") === look.f) && occDraftOk(p, c); }); } catch (e) { ped = null; }
     }
     if (ped) {
       // claimCity already attached it; finish the seat bookkeeping by hand.
@@ -2678,7 +2718,7 @@
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.claimed++;
     } else if (CBZ.npcLife.spawnCity) {
-      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor }); } catch (e) { ped = null; }
+      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor }, look ? { gender: look.f ? "f" : "m" } : undefined); } catch (e) { ped = null; }
       if (!ped) return false;
       spawned = true;
       seat.ped = ped; ped.inCar = c; ped.controlled = true;
@@ -2688,6 +2728,7 @@
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.spawned++;
     } else return false;
+    if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) { try { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); } catch (e) {} }
     if (occArmed(c, seat) && !ped.armed) {
       ped.armed = true;
       ped.weapon = ped.weapon || (carHash(c.occ.hx, c.occ.hz, 690 + seat.row) < 0.7 ? "Pistol" : "SMG");
@@ -7863,7 +7904,7 @@
     _dynIn.brake = throttle < 0 ? -throttle : 0;
     _dynIn.handbrake = handbrake;
     _dynIn.steer = steer;
-    _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05);
+    _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05) || !!car._offGround;
     _dynIn.flatPull = Hu.pull + (Hu.shake ? Math.sin(car._bentT) * Hu.shake * 0.006 : 0);
     /* THE HILL PULLS. Gravity along the slope the wheels are on (terrainSeat's
        gradient, last frame's): climbing costs the engine g*sin(theta), so a
@@ -7992,12 +8033,7 @@
         const impactV = -car._airVy;
         car._airY = 0; car._airVy = 0; car._airborne = false;
         // the body slams down onto its springs and bounces back up
-        if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -impactV * LAND_HEAVE);
-        if (impactV > 10) {
-          damageEngine(car, Math.max(0, (impactV - 9) * 1.8), false);
-          if (CBZ.shake) CBZ.shake(Math.min(1.4, impactV * 0.07));
-          if (impactV > 15 && CBZ.sfx) CBZ.sfx("ko");
-        }
+        touchDown(car, impactV);
       }
     }
     // ---- WALLS: only the speed going INTO one is the hit (crashWall)
@@ -10516,7 +10552,7 @@
   function shedTraffic(c) {
     return movingCar(c) && c.road && !c._routeDrive && !c.npcDriver && !c._patrolCar && !c._emergency &&
       !c._raceCar && !c._persist && !c.turning && !(c.wreckT > 0) && !c.pullover && !c.roadRageTarget &&
-      !(c.npcWanted > 0) && !c._heldBy && !c._disaster && shedable(c);
+      !(c.npcWanted > 0) && !c._heldBy && !c._disaster && !c._drvOut && !c._knock && !c._uturn && !c._round && !(c._crash && c._crash.on) && shedable(c);        // (nor one in the middle of something: its driver stands in the road beside it)
   }
   // one far traffic body back to its record (phone): true when one went
   function shedFarTraffic(camx, camz, px, pz, out2) {
@@ -10597,7 +10633,9 @@
     /* THE BODIES BELONG TO THE NEAREST. Fourteen had theirs until they were two hundred metres past the
        fog; whoever came meanwhile had none, stood before you unseen for a minute, and appeared at thirty
        metres. The farthest one nobody sees gives his up. */
-    if (best && moving >= PHONE_TRAFFIC_BODIES && bestD2 > PHONE_DEF_NEAR2) {
+    // (and only in the frame the other one gets it: a slow phone builds one every TRAFFIC_SLOW_GAP)
+    const room = builds < maxBuilds || (slow && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP);
+    if (best && room && moving >= PHONE_TRAFFIC_BODIES && bestD2 > PHONE_DEF_NEAR2) {
       let far = null, fd = bestD2 * 1.21 + 400;
       for (let i = 0; i < all.length; i++) {
         const c = all[i]; if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;

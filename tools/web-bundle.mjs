@@ -37,8 +37,17 @@ export function joinable(code) {
 }
 const HEAD = (n) => `/* ${n} */(function(){var D=document,R=D.currentScript,I=[];window.__cbzFile=function(s){var t=D.createElement("script");t.type="text/x-bundled";t.setAttribute("src",s);(D.head||D.documentElement).appendChild(t);I[0]=t;};window.__cbzThrow=function(e){setTimeout(function(){throw e;},0);};Object.defineProperty(D,"currentScript",{configurable:true,get:function(){return I[0]||R;}});})();\n`;
 const FOOT = `\ndelete document.currentScript;delete window.__cbzFile;delete window.__cbzThrow;\n`;
+/* A FILE THAT DOES NOT ARRIVE. One lost bundle is seventy scripts: the page went on without them, into a
+   menu whose PLAY led to no world, and said nothing (seen in a weighing of release 35: law.js was missing).
+   So behind every script that is fetched stands one line that asks whether it came. If not, it is asked for
+   again in the same place, before the next one runs (the parser waits for what is written here), and after
+   three times the page stops and says so, instead of starting half a game. A bundle says itself that it ran
+   to its end (cut short, it does not parse and says nothing); the rest is known by its error event. */
+const GOT = `<script>(function(w){var have=w.__cbzHave={},n={};w.__cbzLost=0;w.__cbzGot=function(u,k){if(k?have[k]:!w.__cbzLost)return;w.__cbzLost=0;n[u]=(n[u]||0)+1;if(n[u]<4){document.write('<script src="'+u+(u.indexOf("?")<0?"?":"&")+"again="+n[u]+'" onerror="__cbzLost=1"><\\/script><script>__cbzGot("'+u+'","'+k+'")<\\/script>');return;}w.stop();var d=document.createElement("div");d.id="cbzHalf";d.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;background:#0b0d10;color:#fff;font:600 19px/1.45 Fredoka,Arial,sans-serif;text-align:center";d.innerHTML='<div>Part of the game did not arrive.<br>Check your connection and try again.</div><button style="font:700 19px/1 Fredoka,Arial,sans-serif;padding:17px 34px;border:0;border-radius:999px;background:#39d16a;color:#06210f">Try again</button>';d.lastChild.onclick=function(){location.reload();};w.addEventListener("online",function(){location.reload();});(document.body||document.documentElement).appendChild(d);};})(window)</script>`;
+const guarded = (html) => { let first = true; return html.replace(TAG, (all, attrs) => { const s = SRC.exec(attrs); if (!s) return all;
+  const u = s[1], k = /^bundles\//.test(u) ? u.replace(/[?#].*$/, "") : "", t = `<script src="${u}" onerror="__cbzLost=1"></script><script>__cbzGot("${u}","${k}")</script>`; if (!first) return t; first = false; return GOT + t; }); };
 export function bundleText(name, parts) {
-  return HEAD(name) + parts.map(([src, code]) => `__cbzFile(${JSON.stringify(src)});try{\n${code.replace(/\n?\/\/# sourceMappingURL=.*$/, "")}\n}catch(e){__cbzThrow(e)}`).join("\n") + FOOT;
+  return HEAD(name) + parts.map(([src, code]) => `__cbzFile(${JSON.stringify(src)});try{\n${code.replace(/\n?\/\/# sourceMappingURL=.*$/, "")}\n}catch(e){__cbzThrow(e)}`).join("\n") + `\n__cbzHave[${JSON.stringify(name)}]=1;` + FOOT;
 }
 
 /* The cuts: which bundle each script of the full list belongs to, by the size of what is
@@ -67,11 +76,11 @@ export function bundlePage(html, slug, { cuts, code, put, shared, dir = "bundles
   let out = "", at = 0, n = 0; const files = [];
   for (const r of runs) {
     if (r.parts.length < 2) continue;                           // (one script alone keeps its tag)
-    const body = r.parts.map((q) => q.join("\u0000")).join("\u0001"), h = createHash("sha256").update(body).digest("hex").slice(0, 12);
+    const h = createHash("sha256").update(bundleText("", r.parts)).digest("hex").slice(0, 12);
     let rel = shared.get(h);
     if (!rel) { rel = `${dir}/${slug}-${String(++n).padStart(2, "0")}.js`; put(rel, bundleText(rel, r.parts)); shared.set(h, rel); }
     files.push(rel); count += r.parts.length;
     out += html.slice(at, r.a) + `<script src="${rel}?v=${h}"></script>`; at = r.tags[r.tags.length - 1][1];
   }
-  return { html: out + html.slice(at), files, joined: count, tags: T.length };
+  return { html: guarded(out + html.slice(at)), files, joined: count, tags: T.length };
 }

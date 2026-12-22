@@ -766,7 +766,7 @@
                    left edge (every visible roundel, the slide pair included)
        --sv-bottom the verb docks start 12px above the hotbar's top
      css/mobile.css, css/interact_touch.css and hud.css's band read them. */
-  let floorTick = 0, floorSig = "", tbLift = 0;
+  let floorTick = 0, floorSig = "", tbLift = 0, tvLift = 0;
   function visibleRect(el) {
     if (!el || !el.getClientRects().length) return null;
     const cs = getComputedStyle(el);
@@ -801,6 +801,13 @@
        ring he walks with. When it reaches that far it stands above the ring. */
     const sv = visibleRect(document.getElementById("survVerbs")), st = visibleRect(document.getElementById("tstick"));
     if (sv && st && sv.left < st.left + st.width * 0.7 && sv.right > st.left) bottom = Math.max(bottom, Math.round(innerHeight - st.top + 8));
+    // the column of a boat, a tank, a swimmer: ASTERN and the dial lay on the slots
+    let tv = 0; const tr = document.getElementById("tveh");
+    if (tr && hb && document.body.classList.contains("tveh-on") && !tr.classList.contains("tv-deck")) {
+      let b = -1, l = 1e9; for (const el of tr.querySelectorAll("#tvBtns .tvbtn, #tvDial")) { const r = visibleRect(el); if (r) { b = Math.max(b, r.bottom); l = Math.min(l, r.left); } }
+      if (b > 0 && hb.right > l - 6) tv = Math.max(0, Math.round(b + tvLift - hb.top + 8));
+    }
+    if (tv !== tvLift) { tvLift = tv; root.style.setProperty("--tv-lift", tv + "px"); }
     const sig = lift + "|" + right + "|" + bottom + "|" + innerWidth + "x" + innerHeight;
     if (sig === floorSig) return;
     floorSig = sig;
