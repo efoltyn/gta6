@@ -465,6 +465,50 @@
   };
   CBZ.shaderQueueStats = function () { return lastReport; };
 
+  /* IS WHAT THIS WILL DRAW WITH LINKED YET? Job 4 leaves an object out for as long
+     as its program is with the driver. For a wall or a spark that is a few frames
+     late; for a PERSON it is a face with no head behind it: his eyes, lips and hands
+     come in sets the whole street shares, his own head and hair do not, and a phone
+     needs a third of a second and more for a program. So whoever puts a person
+     together asks first (entities/pedinstance.js, systems/facial.js):
+       t = CBZ.programTicket(mesh)   the program that mesh draws with, asked for here
+                                     and now if nobody had (null: nothing to wait for)
+       CBZ.programLinked(t)          true: the frame that draws it will draw it.
+       CBZ.programLinked(t, true)    true: the driver has it, whoever draws or waits (a
+                                     loading card asks this).
+     One ticket a program, not a mesh; an answer is asked of the driver once a frame. */
+  const TICKETS = new Map();
+  CBZ.programTicket = function (o) {
+    const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, m = o && o.material;
+    if (!LAZY || !KHR || !r || !r.isWebGLRenderer || !r.properties || !sc || !cam || !m || !m.isMaterial || !o.geometry) return null;
+    if (CBZ.CONFIG && (CBZ.CONFIG.RENDER_FRAMES === false || CBZ.CONFIG.SHADER_DEFER === false)) return null;
+    if (!cachedLights) queue([], { full: true });
+    const k = lightSig + "#" + progSig(m, variantOf(o));
+    let t = TICKETS.get(k);
+    if (t && (!t.p || t.p.program)) return t;                // (a program nobody wore any more was taken down: asked for again)
+    t = { p: null, ok: false, at: -1 }; TICKETS.set(k, t);
+    asking++;
+    try {
+      STAND_IN.fog = sc.fog; STAND_IN.environment = sc.environment; STAND_IN.background = sc.background;
+      STAND_IN._lights = cachedLights; STAND_IN._objs = [o];
+      compileFrom(r, cam, STAND_IN._objs, {});
+      const q = r.properties.get(m); t.p = q && q.currentProgram || null;
+    } catch (e) { t.p = null; }
+    finally { STAND_IN._lights = null; STAND_IN._objs = null; asking--; }
+    if (!t.p) t.ok = true;                                   // (it could not be asked for: its first draw will)
+    return t;
+  };
+  CBZ.programLinked = function (t, really) {
+    if (!t || t.ok || !t.p) return true;
+    if (!really) {
+      if (CBZ.renderer.cbzDeferUnlinked !== true) return true;      // (when nothing is left out, whoever draws it waits for it)
+      if (t.at === frameNo) return false;
+    }
+    t.at = frameNo;
+    try { if (t.p.cbzLinked === true || t.p.isReady() === true) t.ok = true; } catch (e) { t.ok = true; }
+    return t.ok;
+  };
+
   /* THE SUN'S SHADOW, SWITCHED WITHOUT A BURST (core/quality.js). Whether the
      sun casts is in EVERY program's key (numDirLightShadows, shadowMapEnabled),
      so flipping it in play recompiled every lit material in view, the explosion
