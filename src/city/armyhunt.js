@@ -107,12 +107,13 @@
     return slant < AIR_R * (L > 0.6 ? 1 : 0.25 + L * 0.6);
   }
   // ---- what a round at you does ----------------------------------------------------------
-  /* HOW LONG A MAN LIVES in front of ten of them and two machine guns (measured, 200 health,
-     from the first round that hits): it was 6.5 s in the open and 9 s behind a car, a wall,
-     anything: they lie in half a circle, so there is always one who sees an elbow. Now about
-     ten standing in the open, half as long again running, and behind something several times
-     that, until they come round it. */
-  const FIRE_MAX = 22, WARN_T = 2.4, CLOSE_T = 7, GUN_SHARE = 0.55;            // health a second; s over your head; s until they have the range
+  /* HOW LONG A MAN LIVES in front of ten of them and two machine guns, 200 health, from the
+     first round that hits: about twenty seconds standing in the open, forty if he keeps
+     moving, and long behind something that is really between him and them, until they come
+     round it. (It was 6.5 s in the open and 9 s behind anything; then, with a wall BESIDE
+     him counted as cover, close to a minute: r40.) A hit is a hit, eight health or more: what he
+     may lose is saved up between them, not dribbled out. */
+  const FIRE_MAX = 10, WARN_T = 2.4, CLOSE_T = 6, GUN_SHARE = 0.6, HIT_MIN = 8;      // health a second; s over your head; s until they have the range
   const FIRE = { shot: -99, who: null, from: -99, any: -99, bank: 0, at: 0, roll: 90017 };
   function roll() { FIRE.roll = (Math.imul(FIRE.roll, 1103515245) + 12345) & 0x7fffffff; return FIRE.roll / 0x7fffffff; }
   // (four seconds out of their sight and they must find the range again: whoever
@@ -125,8 +126,8 @@
   function behind(P, by) {
     if (!by || !by.pos || !CBZ.queryCollidersNear) return false; const d = hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) || 1;
     if (CLOCK - COV.t > 0.25) { COV.t = CLOCK; const fy = (P.pos.y || 0), L = safe(function () { return CBZ.queryCollidersNear(P.pos.x, P.pos.z, 2.6, []); }, []) || []; COV.L = L.filter(function (c) { return c && (c.y1 == null || c.y1 > fy + (P.crouch ? 0.8 : 1.15)) && (c.y0 == null || c.y0 < fy + 0.8); }); }
-    // (forty-five degrees either way of the line to him)
-    for (let k = -1; k <= 1; k++) { const a = Math.atan2(by.pos.x - P.pos.x, by.pos.z - P.pos.z) + k * 0.78; for (let r = 0.7; r <= Math.min(2.2, d); r += 0.5) { const x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r; for (let i = 0; i < COV.L.length; i++) { const c = COV.L[i]; if (c.minX != null && x > c.minX - 0.1 && x < c.maxX + 0.1 && z > c.minZ - 0.1 && z < c.maxZ + 0.1) return true; } } }
+    // (on the line to him, and a hand's breadth either side of it. A wall beside you is not between you)
+    for (let k = -1; k <= 1; k++) { const a = Math.atan2(by.pos.x - P.pos.x, by.pos.z - P.pos.z) + k * 0.16; for (let r = 0.7; r <= Math.min(2.2, d); r += 0.5) { const x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r; for (let i = 0; i < COV.L.length; i++) { const c = COV.L[i]; if (c.minX != null && x > c.minX - 0.1 && x < c.maxX + 0.1 && z > c.minZ - 0.1 && z < c.maxZ + 0.1) return true; } } }
     return false;
   }
   function hit(dmg, imp, by) {
@@ -136,14 +137,15 @@
     if (!blind) contact(); if (by && by.pos && !by.air && !blind) { FIRE.shot = CLOCK; FIRE.who = by; }
     if (CBZ.wayOut && CBZ.wayOut.holding()) return 0;                      // your hands are up
     const t = CLOCK - FIRE.from, d = by && by.pos ? hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) : 40, k = Math.max(0, Math.min(1, (t - WARN_T) / CLOSE_T)), sp = Math.abs(P.speed || 0);
-    const cov = behind(P, by), max = FIRE_MAX * (sp > 4.5 ? 0.6 : sp > 2 ? 0.8 : P.crouch ? 0.85 : 1) * (CLOCK - (FIRE.covT == null ? -9 : FIRE.covT) < 1 ? 0.3 : 1); if (cov) FIRE.covT = CLOCK;
-    FIRE.bank = Math.min(max * 0.7, FIRE.bank + (CLOCK - FIRE.at) * max); FIRE.at = CLOCK;
+    const cov = behind(P, by); FIRE.cov = (FIRE.cov || 0) + ((cov ? 1 : 0) - (FIRE.cov || 0)) * 0.12;      // how many of them have something in the way, of the last dozen rounds
+    const max = FIRE_MAX * (sp > 4.5 ? 0.5 : sp > 2 ? 0.75 : P.crouch ? 0.85 : 1) * (1 - 0.8 * FIRE.cov);
+    FIRE.bank = Math.min(18, FIRE.bank + Math.min(2, CLOCK - FIRE.at) * max); FIRE.at = CLOCK;
     if (t < WARN_T) return 0;
     const L = CBZ.lightAt ? safe(function () { return CBZ.lightAt(P.pos.x, P.pos.z); }, 1) : 1;
     const p = (0.05 + 0.2 * k) * (d > 180 ? 0.12 : d > 90 ? 0.5 : 1) * (sp > 4.5 ? 0.42 : sp > 2 ? 0.7 : 1) * (P.crouch ? 0.75 : 1) * (0.5 + 0.5 * L) * (cov ? 0.4 : 1) * (blind ? 0.25 : 1);
-    if (roll() > p) return 0;
+    if (roll() > p || FIRE.bank < HIT_MIN) return 0;
     // (the machine guns have their share of it and no more: they never miss for want of rounds)
-    if (by && by.vehicle) { FIRE.gun = Math.min(max * GUN_SHARE, (FIRE.gun || 0) + (CLOCK - (FIRE.gunAt || 0)) * max * GUN_SHARE); FIRE.gunAt = CLOCK; if (FIRE.gun < 4) return 0; }
+    if (by && by.vehicle) { FIRE.gun = Math.min(18, (FIRE.gun || 0) + Math.min(2, CLOCK - (FIRE.gunAt || 0)) * max * GUN_SHARE); FIRE.gunAt = CLOCK; if (FIRE.gun < HIT_MIN) return 0; }
     const v = Math.min(FIRE.bank, by && by.vehicle ? FIRE.gun : 1e9, Math.min(dmg, by && by.vehicle ? 30 : 19) * (imp && imp.headshot ? 1.4 : 1)); if (by && by.vehicle) FIRE.gun -= v;
     FIRE.bank -= v; return v > 1 ? v : 0;
   }
