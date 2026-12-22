@@ -184,22 +184,21 @@
     const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W);
     if (!a || !p) return false;
     pI = more(pI, n * 4); pC = more(pC, n); PT.clear();
-    let live = 0;
     for (let i = 0; i < n; i++) {
       if (!inst(a, i, p, W, plain)) { pC[i] = -1; continue; }
       const had = PT.n, c = PT.of(cellKey(Math.floor(I.x / CELL), Math.floor(I.y / (CELL * 1.5)) + 2, Math.floor(I.z / CELL), klass(I.t))), o = i * 4, u = c * 5;
       if (PT.n > had) { if (u + 5 > pS.length) pS = more(pS, u + 5); pS[u] = pS[u + 1] = pS[u + 2] = pS[u + 3] = pS[u + 4] = 0; }
-      pI[o] = I.x; pI[o + 1] = I.y; pI[o + 2] = I.z; pI[o + 3] = I.r; pC[i] = c; live++;
+      pI[o] = I.x; pI[o + 1] = I.y; pI[o + 2] = I.z; pI[o + 3] = I.r; pC[i] = c;
       pS[u] += I.x; pS[u + 1] += I.y; pS[u + 2] += I.z; pS[u + 3]++; if (I.t > pS[u + 4]) pS[u + 4] = I.t;
     }
-    const m = PT.n, C = new Clusters(m), b = C.b, at = C.at, ord = n > 65535 ? new Uint32Array(live) : new Uint16Array(live);
-    for (let c = 0; c < m; c++) { const u = c * 5, k = pS[u + 3]; b[u] = pS[u] / k; b[u + 1] = pS[u + 1] / k; b[u + 2] = pS[u + 2] / k; b[u + 3] = 0; b[u + 4] = pS[u + 4]; at[c + 1] = at[c] + k; pS[u + 3] = at[c]; }
+    const m = PT.n, C = new Clusters(m), b = C.b, at = C.at;
+    for (let c = 0; c < m; c++) { const u = c * 5, k = pS[u + 3]; b[u] = pS[u] / k; b[u + 1] = pS[u + 1] / k; b[u + 2] = pS[u + 2] / k; b[u + 3] = 0; b[u + 4] = pS[u + 4]; at[c + 1] = at[c] + k; }
     for (let i = 0; i < n; i++) {
       const c = pC[i]; if (c < 0) continue;
       const u = c * 5, o = i * 4, dx = pI[o] - b[u], dy = pI[o + 1] - b[u + 1], dz = pI[o + 2] - b[u + 2], r = Math.sqrt(dx * dx + dy * dy + dz * dz) + pI[o + 3];
-      if (r > b[u + 3]) b[u + 3] = r; ord[pS[u + 3]++] = i;
+      if (r > b[u + 3]) b[u + 3] = r;
     }
-    rec.C = C; rec.ord = ord; rec.n = n; rec.k = -1; rec.epoch = -1;
+    rec.C = C; rec.of = Int32Array.from(pC.subarray(0, n)); rec.n = n; rec.k = -1; rec.epoch = -1;
     rec.W = plain ? null : W.elements.slice();
     return true;
   }
@@ -254,10 +253,8 @@
     const o = J.o, g = J.g, X = J.X, m = MT.n, R = J.runs; if (m - (mS[7] ? 0 : 1) < 2) return false;
     // THE INDEX KEEPS ITS OWN ORDER. city/collapse.js takes a struck tower's pieces out of a merged mesh by their
     // place in it (core/batch.js idxWrite). So a cluster is a list of runs in it: a box is one, and neighbours join
-    const C = new Clusters(m), from = new Uint32Array(m + 1), at = new Uint32Array(m), runs = new Uint32Array(R * 2);
-    for (let i = 0; i < R; i++) from[rC[i] + 1] += 2;
-    for (let c = 0; c < m; c++) { from[c + 1] += from[c]; at[c] = from[c]; }
-    for (let i = 0; i < R; i++) { const c = rC[i], w = at[c]; runs[w] = rA[i]; runs[w + 1] = rN[i]; at[c] = w + 2; }
+    const C = new Clusters(m), runs = new Uint32Array(R * 2), of = new Uint32Array(R);
+    for (let i = 0; i < R; i++) { runs[i * 2] = rA[i]; runs[i * 2 + 1] = rN[i]; of[i] = rC[i]; }
     for (let c = 0; c < m; c++) {
       const u = c * 8; _v.set((mS[u] + mS[u + 3]) / 2, (mS[u + 1] + mS[u + 4]) / 2, (mS[u + 2] + mS[u + 5]) / 2).applyMatrix4(o.matrixWorld);
       C.b[c * 5] = _v.x; C.b[c * 5 + 1] = _v.y; C.b[c * 5 + 2] = _v.z; C.b[c * 5 + 3] = Math.hypot(mS[u + 3] - mS[u], mS[u + 4] - mS[u + 1], mS[u + 5] - mS[u + 2]) / 2 * J.k + (o.userData.packGrow || 0); C.b[c * 5 + 4] = mS[u + 6];
@@ -265,7 +262,7 @@
     }
     // (the index lives here now, not on the GPU, and shows itself only as before)
     if (!X._cbzGO) keepIndex(X, J.P, J.x);
-    rec.C = C; rec.runs = runs; rec.from = from; rec.T = J.x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = J.P; rec.pv = J.pv; rec.k = -1; rec.epoch = -1;
+    rec.C = C; rec.runs = runs; rec.of = of; rec.T = J.x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = J.P; rec.pv = J.pv; rec.k = -1; rec.epoch = -1;
     rec.src = X._cbzPkIndex ? null : J.x;
     rec.W = o.matrixWorld.elements.slice();
     return true;
@@ -347,27 +344,30 @@
   }
   let picks = new Uint32Array(1024);
   const pickRoom = (n) => { if (picks.length < n) picks = new Uint32Array(n * 2); return picks; };
+  /* IN THE OWNER'S OWN ORDER, never cluster by cluster. Two panes of glass one
+     behind the other blend by who comes first, and of two surfaces in one plane
+     the later wins: gathered by cluster, a broken building's inside was another
+     picture (593 places of 8 px, the same frozen moment drawn both ways). */
   function gather(rec, im) {
-    const C = rec.C, ord = rec.ord, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array;
-    const ca = col && col.array, cs = col ? col.itemSize : 0, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
+    const on = rec.C.on, of = rec.of, N = rec.n, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array;
+    const ca = col && col.array, cs = col ? col.itemSize : 0, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null, P = rec.x ? pickRoom(n) : null;
     if (co) co.normalized = col.normalized;
     let w = 0;
-    for (let i = 0; i < C.n; i++) {
-      if (!C.on[i]) continue;
-      for (let j = C.at[i]; j < C.at[i + 1]; j++, w++) {
-        const s = ord[j] * 16, t = w * 16; for (let e = 0; e < 16; e++) d[t + e] = src[s + e];
-        if (co) { const u = ord[j] * cs, v = w * cs; for (let e = 0; e < cs; e++) co.array[v + e] = ca[u + e]; }
-      }
+    for (let i = 0; i < N; i++) {
+      const c = of[i]; if (c < 0 || !on[c]) continue;
+      const s = i * 16, t = w * 16; for (let e = 0; e < 16; e++) d[t + e] = src[s + e];
+      if (co) { const u = i * cs, v = w * cs; for (let e = 0; e < cs; e++) co.array[v + e] = ca[u + e]; }
+      if (P) P[w] = i; w++;
     }
     sent(out, w * 16); if (co) sent(co, w * cs);
-    if (rec.x) { const P = pickRoom(w); let z = 0; for (let i = 0; i < C.n; i++) if (C.on[i]) for (let j = C.at[i]; j < C.at[i + 1]; j++) P[z++] = ord[j]; extras(rec, im, P, w); }
+    if (P) extras(rec, im, P, w);
     rec.k = w; rec.cv = col ? col.version : -1;
   }
   function gatherIndex(rec) {
-    const C = rec.C, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, R = rec.runs, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute), d = out.array;
+    const on = rec.C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute), d = out.array;
     let w = 0;
-    for (let i = 0; i < C.n; i++) if (C.on[i]) for (let j = rec.from[i]; j < rec.from[i + 1]; j += 2) {
-      const a = R[j], m = R[j + 1];
+    for (let i = 0, N = of.length; i < N; i++) if (on[of[i]]) {
+      const a = R[i * 2], m = R[i * 2 + 1];
       if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e];
     }
     sent(out, w); rec.k = w;
@@ -459,14 +459,24 @@
     S.buildMs += t - t0; S.waiting = soon.length + waiting.length + (job ? 1 : 0);
   }
   const phone = () => { const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK; return !!v && v !== "0" && (CBZ.deviceClass === "phone" || v === "all"); };
+  /* DRAWN WHOLE AFTER A WHILE PACKED (another camera, a pool waiting its turn,
+     the switch): the card has not seen the owner's buffer since, and an owner
+     that names only what he wrote last (debris, soot) would have only that sent. */
+  function allOfIt(o) {
+    const g = o.geometry, r = o._cbzPk; if (!r) return;
+    const f = (a) => { if (a && a.updateRanges && a.updateRanges.length) a.clearUpdateRanges(); };
+    f(o.instanceMatrix); f(o.instanceColor); if (r.x) for (const k of r.x) f(g.attributes[k]);
+  }
   function pack(o, cam) {
     if (!o.isMesh) return false;
     if (!V.on || cam !== V.cam) {
+      if (o.isInstancedMesh) { allOfIt(o); return false; }
       const g = o.geometry, X = g && g.index;
-      if (X && X.count >= MESH_MIN * 3 && !o.isInstancedMesh && !g._cbzPk && !g._cbzPackNo && !g._cbzPkRaw && phone() && fit(o)) hold(o, g);
+      if (X && X.count >= MESH_MIN * 3 && !g._cbzPk && !g._cbzPackNo && !g._cbzPkRaw && phone() && fit(o)) hold(o, g);
       return false;
     }
     S.asked++;
+    if (API.leave && API.leave(o)) { if (o.isInstancedMesh) allOfIt(o); return false; }      // (tools: this one whole, please)
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
     // small and whole: is there a pixel of it?
@@ -501,6 +511,7 @@
     rec.W = o.matrixWorld.elements.slice(); rec.k = -1; rec.epoch = -1;
   }
   function tiny(o, g) {
+    if (o.frustumCulled === false) return false;      // (its owner says its bounds are not to be gone by)
     const s = g.boundingSphere, reach = o.userData && o.userData.packReach;
     if (reach && s && _v.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(_v2.set(V.x, V.y, V.z)) - s.radius > reach) { S.skipped++; return true; }
     if (!s || !(s.radius > 0) || s.radius > 40 || o.isSkinnedMesh || (o.userData && o.userData.packAll)) return false;
@@ -548,7 +559,7 @@
       if (!rec.k) { S.skipped++; return true; }
     } else {
       if (fresh || !rec.C) {
-        if (poolMs >= TUNE.poolMs) { S.waited++; S.sent += im.count * rec.tri; return false; }      // (whole, until its turn)
+        if (poolMs >= TUNE.poolMs) { S.waited++; S.sent += im.count * rec.tri; allOfIt(im); return false; }      // (whole, until its turn)
         const t0 = performance.now();
         if (!buildPool(im, rec)) { im._cbzPk = null; return false; }
         const ms = performance.now() - t0; rec.ver = ver; S.built++; S.buildMs += ms; poolMs += ms;
@@ -594,7 +605,7 @@
   }
   function end() { V.on = false; V.cam = null; putBack(); }
   self.__cbzPack = pack;
-  CBZ.drawPack = { tune: TUNE, begin: begin, end: end, pack: pack, why: why, stats: function () { return Object.assign({}, S); }, view: V };
+  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, why: why, stats: function () { return Object.assign({}, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
   function wrap(R) {

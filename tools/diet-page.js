@@ -26,7 +26,10 @@
      strangers triangles missing from a merged tile that nobody took out: must be 0
      picture   (packed only) this very moment drawn both ways: `patches`, places of 8 px where the two pictures
                differ, must be empty (a bar thinner than half a pixel is left out on purpose: that is `pixels`).
-               `noise` is the packed picture taken twice
+               `noise` is the packed picture taken twice; `culprits`: which kind of thing the difference
+               goes away with when it alone is drawn whole
+     pictures  (packed only) the two frames that were compared and the packed one with the places marked, as
+               jpeg data URLs: `holes` after the first two rockets, `end` after all of it
      errors    everything the console was told, with where it came from; `nulls` those that read something off nothing
    and for "enter", by the first second, seconds 1 to 3, and 3 to 10: ms of step, draw (with the GPU waited for) and
    both, middle, one in ten, worst; and what the packing did in that time.                                        */
@@ -90,17 +93,28 @@
   }
 
   /* ---- the same moment, both ways -------------------------------------------- */
-  function both() {
+  function both(name) {
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, shot = () => { C.renderFrame(); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
     {
       for (let i = 0; i < 600; i++) { C.renderFrame(); const s = C.drawPack.stats(); if (i > 2 && !s.waiting && !s.waited) break; }
       const A = shot(), s = C.drawPack.stats(); C.CONFIG.DRAW_PACK = false; let B; try { C.renderFrame(); B = shot(); } finally { C.CONFIG.DRAW_PACK = was; } const A2 = shot();
       const d = Math.round(w / innerWidth) || 1, cell = 8 * d, nx = Math.ceil(w / cell), diff = (p, q) => { const n = new Uint16Array(nx * Math.ceil(h / cell)); let k = 0; for (let i = 0, y = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (Math.abs(p[i] - q[i]) > 24 || Math.abs(p[i + 1] - q[i + 1]) > 24 || Math.abs(p[i + 2] - q[i + 2]) > 24) { k++; n[Math.floor(y / cell) * nx + Math.floor(x / cell)]++; } const L = []; n.forEach((v, i) => { if (v > cell * cell * 0.4) L.push([(i % nx) * 8, Math.round((h - (Math.floor(i / nx) + 1) * cell) / d), Math.round(v / cell / cell * 100)]); }); return { k, L }; };
-      const D = diff(A, B), N = diff(A, A2); return { pixels: D.k, of: w * h, patches: D.L.length, where: D.L.slice(0, 24), noise: N.k, sent: Math.round(s.sent), whole: Math.round(s.whole), lookedAt: [w, h] };
+      const D = diff(A, B), N = diff(A, A2), r = { pixels: D.k, of: w * h, patches: D.L.length, where: D.L.slice(0, 24), noise: N.k, sent: Math.round(s.sent), whole: Math.round(s.whole), lookedAt: [w, h], scale: d };
+      // the two frames themselves, and the packed one with the places marked
+      const draw = (p, mark) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"), I = x.createImageData(w, h); for (let y = 0; y < h; y++) I.data.set(p.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); for (let i = 3; i < I.data.length; i += 4) I.data[i] = 255; x.putImageData(I, 0, 0); if (mark) { x.strokeStyle = "#ff00ff"; x.lineWidth = Math.max(1, d); for (const q of D.L) x.strokeRect(q[0] * d, q[1] * d, 8 * d, 8 * d); } return c.toDataURL("image/jpeg", 0.8); };
+      (out.pictures || (out.pictures = {}))[name] = { packed: draw(A), whole: draw(B), marked: draw(A, true) };
+      // whose is it? each kind of thing drawn whole in its turn, the rest packed: what it takes away of the difference
+      if (D.L.length) {
+        const key = (o) => (o.name || (o.parent && o.parent.name) || o.type) + (o.isInstancedMesh ? " (pool)" : "") + " " + ((o.material && (o.material.name || o.material.type)) || "") + (o.material && o.material.transparent ? " see-through" : "") + (o.material && o.material.color ? " #" + o.material.color.getHexString() : ""), kinds = new Map();
+        C.drawPack.leave = (o) => { const k = key(o); kinds.set(k, (kinds.get(k) || 0) + 1); return false; }; C.renderFrame(); C.renderFrame(); const T1 = performance.now(), gain = [];
+        for (const [k, n] of kinds) { if (performance.now() - T1 > 9000) { r.culpritsCut = kinds.size - gain.length; break; } C.drawPack.leave = (o) => key(o) === k; const q = diff(shot(), B); gain.push([k, n, D.L.length - q.L.length, D.k - q.k]); }
+        C.drawPack.leave = null; r.culprits = gain.filter((q) => q[2] > 0 || q[3] > 40).sort((p, q) => q[3] - p[3]).slice(0, 12).map((q) => q[0] + " x" + q[1] + ": " + q[2] + " places, " + q[3] + " pixels"); r.kinds = kinds.size;
+      }
+      return r;
     }
   }
   const T0 = performance.now(), go = halt();
-  const finish = async (S) => { if (S) Object.assign(out, pieces(S)); out.strangers = strangers(); if (packed) out.picture = both(); told(); out.seconds = r1((performance.now() - T0) / 1000); go(); return JSON.stringify(out); };
+  const finish = async (S) => { if (S) Object.assign(out, pieces(S)); out.strangers = strangers(); if (packed) out.picture = both("end"); told(); out.seconds = r1((performance.now() - T0) / 1000); go(); return JSON.stringify(out); };
 
   /* ---- the building ----------------------------------------------------------- */
   const col = [], solid = (x, z, r) => (C.queryCollidersNear ? C.queryCollidersNear(x, z, r, col) || col : []).some((c) => c.minX != null && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ && !(c.y0 > 2.4) && !(c.y1 < 0.5));
@@ -122,7 +136,7 @@
     const fire = (kind, u, s) => C.detonate(B.x + B.nx * (B.h + 0.12) + B.nz * u, B.base + fh * s, B.z + B.nz * (B.h + 0.12) + B.nx * u, kind, { byPlayer: true, kind, dirx: -B.nx, dirz: -B.nz, dir: new T.Vector3(-B.nx, 0, -B.nz), surfNormal: new T.Vector3(B.nx, 0, B.nz) });
     const holes = () => (C.cityFracture && C.cityFracture.serialize ? C.cityFracture.serialize().h : []).map((h) => ["-z", "+z", "-x", "+x"][h.face] + " " + r1(h.u) + "," + r1(h.v) + " r " + r1(h.r)), had = new Set(holes());
     for (const [u, s] of [[-2.5, 1.5], [3, 3.5]]) { fire("rpg", u, s); await step(1); }
-    await step(1.5); out.holes = holes().filter((h) => !had.has(h)); if (packed) out.pictureHoles = both();
+    await step(1.5); out.holes = holes().filter((h) => !had.has(h)); if (packed) out.pictureHoles = both("holes");
     for (const [u, s] of [[-6, 2.5], [6.5, 1.5]]) { fire("hydra", u, s); await step(1); }
     await quiet(structs); stand(sx, sz); await step(0.7); const S = structs().find((q) => Math.hypot(q.ox - B.x, q.oz - B.z) < 4);
     if (!S || !(S.chunks || []).some((c) => !c.standing)) { const X = B.x + B.nx * (B.h + 0.12), Z = B.z + B.nz * (B.h + 0.12), l = C.structure && C.structure.lotAt ? C.structure.lotAt(X, Z, 0.85) : null; out.error = "no piece came away"; out.why = { row: C.impact && C.impact.row && C.impact.row("hydra"), lot: l ? [r1(l.cx), r1(l.cz), l.kind, l.building.storeys, (l.building.colliders || []).length] : null, box: [B.b.ox, B.b.oz, B.b.w, B.b.d].map(r1), struct: S ? { ready: S.ready, failed: S.failed, pending: S.pending.length, swapped: S.swapped } : null, structs: structs().map((q) => q.key), asked: !!(C.structure && C.structure.impactSurface && C.structure.impactSurface(X, B.base + fh * 2.5, Z, 8, {})) }; }
