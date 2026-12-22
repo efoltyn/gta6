@@ -2095,6 +2095,7 @@
         // Clearing it here — not just on the paths that reach the FSM — is what
         // makes the hand-back total.
         if (p.dead || p._parked || p.inCar || p.ko > 0 || p.enterT > 0 || p._npcAttached) { p._bumHunt = false; continue; }
+        if (p.controlled) { p._bumHunt = false; continue; }        // another system is walking him (city/nightstreet.js): not two at once
         const killer = !!p._killer;
         if (!killer && (!p.vagrant || !isHunterBum(p))) continue;
         if (p.cuffed || p.surrender || p.rage) { p._bumHunt = false; continue; }
