@@ -337,6 +337,23 @@
     if (out.length && !queryOuts.has(out) && queryOuts.size < 64) queryOuts.add(out);
     return out;
   };
+  /* IS ANYTHING SOLID WITHIN r OF HERE (and `up` of this height)? One look on
+     the same grid, by the same rules, as the twenty or thirty collide() calls a
+     lying or falling body's points would make. Most people go down in the open,
+     and there the walls need not be asked anything (city/ragdoll.js,
+     systems/bodyfall.js). */
+  const _snA = [], _snC = [];
+  CBZ.solidNear = function (x, y, z, r, up, skipCar) {
+    const n = queryInto(x, z, r, _snA);
+    for (let i = 0; i < n; i++) {
+      const c = _snA[i];
+      if (c.minX == null) return true;
+      if (c.maxX < x - r || c.minX > x + r || c.maxZ < z - r || c.minZ > z + r) continue;
+      if ((c.y1 != null && c.y1 < y - up) || (c.y0 != null && c.y0 > y + up)) continue;
+      return true;
+    }
+    return !!(CBZ.carCollidersNear && CBZ.cityCars && CBZ.cityCars.length && CBZ.carCollidersNear(x, z, r, skipCar || null, _snC).length);
+  };
   /* THE BOXES A WALK OF THE WHOLE ARRAY WOULD MEET NEAR A POINT, IN THE ORDER
      IT WOULD MEET THEM. Half a dozen impact paths (city/buildings.js
      cityDamageBuilding, city/aircraftimpact.js facadeAt + wallNear,
@@ -2978,7 +2995,13 @@
     if (s.speedField) actor.speed = s.speed;
     if (actor.grounded != null) actor.grounded = false;
     if (rig.group.position !== ap) rig.group.position.copy(ap);
-    rig.group.rotation.y = s.yaw;
+    /* HE TURNS INTO IT. He was put square to the wall in one frame, whatever way
+       he came at it: a quarter turn in a sixtieth of a second. The turn takes the
+       gather, at a man's pivot (9 rad/s, never past a third of the move), while
+       his hands are still on their way to the wall. */
+    if (s.yaw0 == null) { s.yaw0 = rig.group.rotation.y; let d = (s.yaw - s.yaw0) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; s.yawD = d; }
+    const tk = Math.min(1, s.elapsed / Math.max(0.05, Math.min(Math.abs(s.yawD) / 9 * 1.5, s.duration / 3)));
+    rig.group.rotation.y = s.yaw0 + s.yawD * tk * tk * (3 - 2 * tk);
     rig.traversePose = s;
     if (!s.sounded && s.t >= 0.30) {
       s.sounded = true;
@@ -3992,6 +4015,18 @@
       return;
     }
 
+    /* YOUR BODY, WITH NOBODY HOLDING IT UP. Thrown (alive or dead) you are in
+       the one body solver like anybody else (city/ragdoll.js, order 25): it
+       poses the rig and carries player.pos along; the controller waits. Alive,
+       it lays you down where you stop and the knockdown clock gets you up. */
+    if (player._ragOn) {
+      if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
+      if (player._rideCar || _carRide.car) clearCarRide(false);
+      playerChar.airPose = null; playerChar.landPose = null; player._airT = 0;
+      player.speed = 0; player.vy = 0; player.crouch = false; player.grounded = true; stanceReset();
+      return;
+    }
+
     // ---- physical reactions: thrown / knocked down by a disaster, throw,
     //      push or blast. Reads the shared body state (grapple.js / body). ----
     const ph = player._phys;
@@ -3999,19 +4034,25 @@
       if (ph.fl > 0) ph.fl = Math.max(0, ph.fl - dt);
       if (ph.air) {
         if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
+        if (!ph.cheap && CBZ.playerThrow && CBZ.playerThrow(ph)) return;
+        ph.cheap = true;                                     // (a page without the solver: the plain arc below)
         ph.vy -= T.gravity * dt;
         player.pos.x += ph.vx * dt; player.pos.z += ph.vz * dt; player.pos.y += ph.vy * dt;
         const fl = walkGroundAt(player.pos.x, player.pos.z, player.pos.y);
-        if (player.pos.y <= fl && ph.vy <= 0) { player.pos.y = fl; ph.air = false; ph.vx = ph.vz = 0; ph.vy = 0; ph.down = Math.max(ph.down, 1.3); if (CBZ.shake) CBZ.shake(0.5); }
+        if (player.pos.y <= fl && ph.vy <= 0) { player.pos.y = fl; ph.air = false; ph.cheap = false; ph.vx = ph.vz = 0; ph.vy = 0; ph.down = Math.max(ph.down, 1.3); if (CBZ.shake) CBZ.shake(0.5); }
         resolveCollisions();
         playerChar.group.position.copy(player.pos);
-        playerChar.group.rotation.x += ph.spin * dt;
         player.speed = 0; player.crouch = false; stanceReset();
         animChar(playerChar, 0, dt);
         return;
       }
       if (ph.down > 0) {
         if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
+        // KNOCKED OFF YOUR FEET, you go down like anybody: the legs first, along
+        // the blow (bodyfall.js). (Your rig tipped over on its heels like a plank.)
+        if (!(ph._downEl > 0) && ph.down > 0.25 && !(playerChar.fall && playerChar.fall.on) && CBZ.bodyFall && CBZ.bodyFall.floorOnly) {
+          CBZ.bodyFall.floorOnly(playerChar, { dirX: Math.sin(ph.ddir || 0), dirZ: Math.cos(ph.ddir || 0), ko: false });
+        }
         ph._downEl = (ph._downEl || 0) + dt;
         const pushUp = !!(keys[" "] || keys["w"] || keys["a"] || keys["s"] || keys["d"]);
         const downRate = (pushUp && ph._downEl > 0.35) ? 2.4 : 1.0;
@@ -4040,39 +4081,43 @@
           if (rigFall && !playerChar.fall.dead && CBZ.meleePoses && CBZ.meleePoses.getUp) CBZ.meleePoses.getUp(playerChar);
         }
         animChar(playerChar, 0, dt);
+        if (CBZ.fallFloorFit && playerChar.fall && playerChar.fall.on) CBZ.fallFloorFit(playerChar, playerChar.group);
         return;
       }
       ph._downEl = 0;
     }
 
-    // ---- SURVIVAL death: a dramatic spinning ragdoll launch, then sprawl ----
+    /* DEAD, IN ANY MODE BUT THE PRISON (systems/capture.js is its own): a throw
+       goes to the one body solver, a fall to the one collapse. player._death =
+       { vx, vy, vz (a speed = thrown), dir {x, z} (the blow), fall (bodyfall's
+       style / variant / rate / round), cause, wash (the water has him) }.
+       What was here spun the whole rig about its heels, flat on its back 30 cm
+       off the ground at the end, whatever had killed you. */
     const D = player._death;
     if (D && CBZ.game.mode !== "escape") {
       if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
       player.speed = 0; player.crouch = false; stanceReset();
-      const floorY = walkGroundAt(player.pos.x, player.pos.z, player.pos.y);
-      if (!D.landed) {
-        D.vy -= T.gravity * dt;
-        player.pos.x += D.vx * dt; player.pos.z += D.vz * dt; player.pos.y += D.vy * dt;
-        const dec = Math.pow(0.05, dt); D.vx *= dec; D.vz *= dec;
-        resolveCollisions();
-        const fy = walkGroundAt(player.pos.x, player.pos.z, player.pos.y);
-        if (player.pos.y <= fy && D.vy <= 0) { player.pos.y = fy; D.landed = true; if (CBZ.shake) CBZ.shake(0.45); }
-        playerChar.group.position.copy(player.pos);
-        playerChar.group.rotation.x += D.spin * dt;
-        playerChar.group.rotation.z += D.spin2 * dt;
-      } else {
-        player.pos.y = floorY + 0.3;   // a body lying FLAT must rest ON the ground, not be centered IN it (was sinking through)
-        playerChar.group.position.copy(player.pos);
-        playerChar.group.rotation.x = CBZ.damp(playerChar.group.rotation.x, -Math.PI / 2, 7, dt);
-        playerChar.group.rotation.z = CBZ.damp(playerChar.group.rotation.z, 0.22 * Math.sin(D.seed * 1.7), 9, dt);
-        if (CBZ.bodyFall && CBZ.bodyFall.unwall && (CBZ.collide || CBZ.sweepCircle) && player._ragSlot == null) {
-          CBZ.bodyFall.unwall(playerChar, playerChar.group, player.pos, dt);
-          playerChar.group.position.copy(player.pos);
-        }
+      if (!D.begun) {
+        D.begun = true;
+        const thrown = !D.landed && Math.hypot(D.vx || 0, D.vy || 0, D.vz || 0) > 2;
+        if (thrown) D.vy = Math.min(D.vy || 0, 5.5);
+        if ((thrown || D.wash) && CBZ.playerThrow && CBZ.playerThrow(D)) return;
+        const yw = playerChar.group.rotation.y, d = D.dir || (Math.hypot(D.vx || 0, D.vz || 0) > 0.3 ? { x: D.vx, z: D.vz } : { x: -Math.sin(yw), z: -Math.cos(yw) });
+        player.vy = 0;
+        if (CBZ.bodyFall && CBZ.bodyFall.floorOnly) CBZ.bodyFall.floorOnly(playerChar, Object.assign({ dirX: d.x, dirZ: d.z, dead: true, hold: true, cause: D.cause }, D.fall));
       }
+      player.vy -= T.gravity * dt; player.pos.y += player.vy * dt;
+      const fy = walkGroundAt(player.pos.x, player.pos.z, player.pos.y);
+      if (player.pos.y <= fy) { player.pos.y = fy; player.vy = 0; }
+      resolveCollisions();
+      playerChar.group.position.copy(player.pos);
       playerChar.group.scale.y += (1 - playerChar.group.scale.y) * (1 - Math.pow(0.001, dt));
-      if (CBZ.deathPose) CBZ.deathPose(playerChar, D.seed);
+      animChar(playerChar, 0, dt);
+      if (CBZ.fallFloorFit) CBZ.fallFloorFit(playerChar, playerChar.group);
+      if (CBZ.bodyFall && CBZ.bodyFall.unwall && (CBZ.collide || CBZ.sweepCircle)) {
+        CBZ.bodyFall.unwall(playerChar, playerChar.group, player.pos, dt);
+        playerChar.group.position.copy(player.pos);
+      }
       return;
     }
 
