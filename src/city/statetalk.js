@@ -26,7 +26,7 @@
   function seat() { const h = CBZ.presidency && CBZ.presidency.seat ? safe(function () { return CBZ.presidency.seat(); }, null) : null; return h && h.id ? h : null; }
   function rec(id) { return CBZ.polity && CBZ.polity.get ? safe(function () { return CBZ.polity.get(id); }, null) : null; }
   function mil(id) { return CBZ.polwar && CBZ.polwar.militaryOf ? safe(function () { return CBZ.polwar.militaryOf(id); }, null) : null; }
-  function day() { return CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }
+  function day() { return CBZ.dayCount ? CBZ.dayCount() | 0 : CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }      // (the sun, not the pace clock: "the next morning" is a morning)
   function book() { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g, b = w.stateVisit || (w.stateVisit = {}); b.done = b.done || []; b.next = b.next || []; b.deals = b.deals || []; b.massed = b.massed || {}; return b; }
   function rel(a, b) { return CBZ.relations && CBZ.relations.get ? safe(function () { return +CBZ.relations.get(a, b); }, 0) : 0; }
   function move(cid, kind, n) { const h = seat(); if (h && CBZ.relations && CBZ.relations.event) safe(function () { CBZ.relations.event(h.id, cid, kind, n); }); }

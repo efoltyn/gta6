@@ -32,7 +32,7 @@
   function playing() { return !!(g && g.mode === "city" && g.state === "playing"); }
   function book() { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g, b = w.stateVisit || (w.stateVisit = {}); b.done = b.done || []; b.next = b.next || []; return b; }
   function now() { return CBZ.dayTime ? +CBZ.dayTime() : 0; }
-  function day() { return CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }
+  function day() { return CBZ.dayCount ? CBZ.dayCount() | 0 : CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }      // (the sun, not the pace clock: "the next morning" is a morning)
   function hour() { return CBZ.citySunHour ? +CBZ.citySunHour() : 12; }
   function secs(d) { return d * (CBZ.dayCycleSeconds ? +CBZ.dayCycleSeconds() || 2880 : 2880); }
   function hyp(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
@@ -82,7 +82,7 @@
   // a stretch of road some three hundred metres from the gate that nobody looks at
   function farRoad(k) {
     const A = CBZ.city && CBZ.city.arena, G = k.gateOut(4), R = (A && A.roads) || []; let best = null, bs = 1e9; if (!G) return null;
-    for (let i = 0; i < R.length; i++) { const r = R[i]; if (!(r.len > 40)) continue; for (let a = -r.len / 2 + 14; a < r.len / 2 - 14; a += 45) { const q = { x: r.vertical ? r.x : r.x + a, z: r.vertical ? r.z + a : r.z }, d = hyp(q, G), s = Math.abs(d - 330); if (d < 230 || d > 520 || s >= bs || !unseen(q.x, q.z)) continue; bs = s; best = q; } }
+    for (let i = 0; i < R.length; i++) { const r = R[i]; if (!r || !(r.len > 40)) continue; for (let a = -r.len / 2 + 14; a < r.len / 2 - 14; a += 45) { const q = { x: r.vertical ? r.x : r.x + a, z: r.vertical ? r.z + a : r.z }, d = hyp(q, G), s = Math.abs(d - 330); if (d < 110 || d > 560 || s >= bs || !unseen(q.x, q.z)) continue; bs = s; best = q; } }
     return best;
   }
   /* ONE PATH FOR THE WHOLE EVENING: up the road, in at the gate, round the ring past the steps, and out again. Two places

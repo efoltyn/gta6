@@ -30,7 +30,7 @@
   function surname(n) { const a = String(n || "").trim().split(/\s+/); return a[a.length - 1] || ""; }
   function book() { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g; return w.heads || (w.heads = {}); }
   function rec(cid) { return CBZ.polity && CBZ.polity.get ? safe(function () { return CBZ.polity.get(cid); }, null) : null; }
-  function day() { return CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }
+  function day() { return CBZ.dayCount ? CBZ.dayCount() | 0 : CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }      // (the sun, not the pace clock: "the next morning" is a morning)
 
   const MANNERS = ["warm", "stiff", "loud", "sly"];
   /* WHAT HE SAYS, in his manner. $me: how he addresses you, $us: his country, $you: yours, $p: who is with him. */
