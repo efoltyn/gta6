@@ -535,8 +535,8 @@
       l: { at: (m, s) => [s * 0.085, m.hip + 0.005, m.front(m.hip) + 0.075], fore: (s) => [s * 0.62, 0.78, -0.12] },
       r: { at: (m, s) => [s * 0.075, m.hip - 0.02, m.front(m.hip) + 0.04], fore: (s) => [s * 0.62, 0.78, -0.12] } },
     handsBack: {
-      l: { at: (m, s) => [s * 0.075, m.hip + 0.10, -m.rear(m.hip + 0.08) - 0.075], fore: (s) => [s * 0.80, 0.55, 0.12] },
-      r: { at: (m, s) => [s * 0.075, m.hip + 0.075, -m.rear(m.hip + 0.08) - 0.04], fore: (s) => [s * 0.80, 0.55, 0.12] } },
+      l: { at: (m, s) => [s * 0.075, m.hip + 0.10, -m.rear(m.hip + 0.08) - 0.075], fore: (s) => [s * 0.80, 0.55, 0.12], hand: (s) => [[s * 0.10, 0.15, 1], [-s * 0.75, -0.66, 0.02]] },
+      r: { at: (m, s) => [s * 0.075, m.hip + 0.075, -m.rear(m.hip + 0.08) - 0.04], fore: (s) => [s * 0.80, 0.55, 0.12], hand: (s) => [[s * 0.10, 0.15, 1], [-s * 0.75, -0.66, 0.02]] } },
   };
   HANDS.handsBelt = { l: BELT, r: BELT };
   const _st = new THREE.Vector3(), _sf = new THREE.Vector3(), _sn = new THREE.Vector3(), _sx = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sm = new THREE.Matrix4();

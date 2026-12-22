@@ -2051,7 +2051,7 @@
     if (!root || !CBZ.cityMakePed || !CBZ.cityPeds) return null;
     let ped = null;
     try {
-      const opts = { kind: "civilian", allowVisibleSpawn: true, gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
+      const opts = { kind: "civilian", allowVisibleSpawn: true, _street: true, gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
       if (build === "kid") opts.age = 6 + ((rnd() * 6) | 0);
       ped = CBZ.cityMakePed(PARK, PARK, rnd, opts);
     } catch (e) { ped = null; }
