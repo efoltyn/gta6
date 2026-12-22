@@ -198,16 +198,18 @@ const fill = new Map(); CBZ.cityRacketOwnerFill(fill);
 check("map fill", fill.get(spoon) === 0xffd451, "gold wash on yours");
 check("stores feed", CBZ.cityRacketStores().length === 1 && CBZ.cityRacketStores()[0].mine === true);
 
-// ---- 3) daily books accrue OWED; collect pays through the till ----
-CBZ.step(6);                                               // day watcher anchors at day 10 first
+// ---- 3) the day turns: his ENVELOPE is filled out of the shop's own till ----
+CBZ.step(6);
+const drained0 = CBZ._drained.total;                                               // day watcher anchors at day 10 first
 CBZ.setDay(11); CBZ.step(6); CBZ.step(6);                  // …then observes the flip to 11
 rec = CBZ.cityRacket.of(spoon);
 check("owed accrues", rec.owed > 0, "$" + rec.owed);
-const cash0 = g.cash, drained0 = CBZ._drained.total, owed0 = rec.owed;
+const cash0 = g.cash, owed0 = rec.owed;
+check("conserve: the envelope is the till's money", rec.owed === CBZ._drained.total - drained0, "$" + rec.owed + " == till -" + (CBZ._drained.total - drained0));
 CBZ.cityRacket.collect(spoon);
-check("conserve on collect", g.cash - cash0 === CBZ._drained.total - drained0 && g.cash - cash0 > 0,
-  "+" + (g.cash - cash0) + " == till -" + (CBZ._drained.total - drained0));
-check("owed settles", rec.owed === owed0 - (g.cash - cash0));
+check("conserve on collect", g.cash - cash0 === owed0 && g.cash - cash0 > 0 && CBZ._drained.total - drained0 === owed0,
+  "+" + (g.cash - cash0) + " == the envelope");
+check("owed settles", rec.owed === 0);
 
 // ---- 4) rival-protected store: robbing it draws HUNTERS + memory ----
 // Hand CircuitTown to the Vipers through the ledger (the director's own

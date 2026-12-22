@@ -144,9 +144,9 @@
     ped.companion = false; ped.guard = null; ped.rage = null; ped.fear = 0; ped.alarmed = 0;
     ped._clubLine = true;
     const d2 = dist2(ped.pos.x, ped.pos.z, slot.x, slot.z);
-    // (a man standing in line does not shuffle for a slot half a step away)
-    const slack = ped.state === "idle" ? 1.0 : 0.5;
-    if (d2 > slack * slack) {
+    // (once he is standing he stays put until he is really out of his place: at
+    // one half-metre line both ways, a jostled queue walked and stopped by turns)
+    if (d2 > (ped.state === "idle" ? 1.1 * 1.1 : 0.5 * 0.5)) {
       // still walking up to the rope
       ped.state = "walk";
       if (ped.target) ped.target.set(slot.x, 0, slot.z);
@@ -155,8 +155,11 @@
       // arrived — stand and face the door
       ped.state = "idle"; ped.speed = 0;
       if (ped.target) ped.target.set(ped.pos.x, 0, ped.pos.z);
+      // (a turn, not a snap: this runs every time the line shuffles up, and it
+      // threw a man through ninety degrees in a frame: wave 3 trace, "spin")
       const fx = S.club.door.x - ped.pos.x, fz = S.club.door.z - ped.pos.z;
-      if (fx * fx + fz * fz > 0.04) ped.group.rotation.y = Math.atan2(fx, fz);
+      if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(ped, S.club.door.x, S.club.door.z, 0.6);
+      else if (fx * fx + fz * fz > 0.04) ped.group.rotation.y = Math.atan2(fx, fz);
     }
   }
 

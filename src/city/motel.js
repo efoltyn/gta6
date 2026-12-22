@@ -27,9 +27,18 @@
                   room and the motel are built from one set), the unit plan
                   (U, LAY) and the three builders every room is made by
      the motel    build(site): the wings, the office, the court
-     the site     CBZ.cityMotelClaim (the city generator's call) and
+     the site     CBZ.cityMotelClaim (the city generator's call),
                   CBZ.cityMotelEnsure (open ground, when the city rolled no
-                  block for it)
+                  block for it) and CBZ.cityMotelStand (a motel on a site its
+                  caller picked: Frontier has one in every town and more on
+                  the highway, streamed like any town parcel)
+
+   A MOTEL IS A BUSINESS (2026-12-21). Its lot carries a real trade
+   ("motel": city/shops.js keeps its till, city/peds.js posts its clerk
+   behind the counter, city/racket.js can lean on it), and two of its rooms
+   are LET: built whole behind a door that opens (city/lodging.js rents you
+   one; a thief on the run holes up in the other, city/chase.js). The rest
+   stay what they were: shut doors, drawn curtains, a lit window.
 
    Everything static is merged per material (about 40 draw calls for the
    whole motel, rooms next door included). No lights are added: lamps,
@@ -566,6 +575,7 @@
       newsprint: std({ color: 0xe0dccf, roughness: 1 }),
       // ---- the motel's own ----
       brick: std({ map: PAINT.brick(), roughness: 0.95 }),
+      tarmac: std({ map: PAINT.concrete(), color: 0x4a4b4d, roughness: 1 }),
       curtain: std({ map: PAINT.curtain(), roughness: 1, side: THREE.DoubleSide }),
       bathFloor: std({ map: PAINT.bathFloor(), roughness: 0.55 }),
       wallTile: std({ map: PAINT.wallTile(), roughness: 0.3 }),
@@ -1256,7 +1266,7 @@
     S.box("steel", 0.05, wh, 0.07, W.x0 - 0.02, wcy, OZ - 0.005);
     S.box("steel", 0.05, wh, 0.07, W.x1 + 0.02, wcy, OZ - 0.005);
     S.box("steel", 0.04, wh, 0.05, wcx, wcy, OZ - 0.03);
-    if (o.closed) {
+    if (o.closed || o.let) {
       wz(S, "glassDark", W.x0, W.x1, W.y0, W.y1, OZ - 0.045, 1);
       S.add(pleatGeo(ww / 2 + 0.03, wh + 0.04, 0.045, 12), "curtain", wcx - ww / 4, W.y0 - 0.02, OZ - 0.105);
       S.add(pleatGeo(ww / 2 + 0.03, wh + 0.04, 0.045, 12), "curtain", wcx + ww / 4, W.y0 - 0.02, OZ - 0.105);
@@ -1275,6 +1285,7 @@
     S.box("trim", D.x1 - D.x0, 0.02, U.WT, dcx, D.h - 0.01, U.HZ + U.WT / 2);
     S.box("steel", D.x1 - D.x0, 0.014, U.WT + 0.04, dcx, 0.007, U.HZ + U.WT / 2);
     if (o.closed) { S.push(D.x1, 0, U.HZ + U.WT / 2, 0); doorLeaf(S, { label: o.label }); S.pop(); }
+    if (o.let && o.label) plaque(S, o.label, 0.15, D.x1 + 0.16, 1.62, OZ + 0.02, 0);          // his number is by the door: the door swings
     // the light by the door: a back plate, a glass jar, its cap
     const lx = D.x0 - 0.3;
     S.box("black", 0.11, 0.16, 0.03, lx, 1.98, OZ + 0.015);
@@ -1341,7 +1352,8 @@
      office round to the far end of wing A.
      ================================================================ */
   const SB = 0.6, WALK = 1.6, OVER = 1.75;
-  let MOTEL = null;
+  let MOTEL = null;                 // the city's own (the hitman's): one, on its block
+  const STOOD = [];                 // the rest: { lot, site, M } (CBZ.cityMotelStand)
 
   function build(site) {
     mats();
@@ -1352,11 +1364,12 @@
     G.rotation.y = yaw;
     G.userData.transient = false;
     const own = { geos: [], mat: {} };
-    const S = new Batch(), I = new Batch({ lite: true });
-    const cols = [], plats = [];
+    // I: the rooms next door, seen through a cut roof; R: the rooms somebody can walk into
+    const S = new Batch(), I = new Batch({ lite: true }), R = new Batch({ lite: !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone") });
+    const cols = [], plats = [], beds = [];
     const M = {
       root: site.root, lot: site.lot || null, group: G, x: site.x, z: site.z, gy: site.gy, yaw: yaw, plan: site.plan,
-      rooms: [], bays: [], office: null, name: "Harbor Lights Motel", own: own, cols: cols, plats: plats, stalls: [], doors: [], _pendingDoors: [],
+      rooms: [], bays: [], office: null, name: site.name || "Harbor Lights Motel", own: own, cols: cols, plats: plats, stalls: [], doors: [], lets: [], _pendingDoors: [],
     };
     // lot metres -> world
     function WL(lx, lz) { return { x: site.x + lx * co + lz * si, z: site.z - lx * si + lz * co }; }
@@ -1382,7 +1395,7 @@
       const wc = Math.round(Math.cos(w.at[2])), ws = Math.round(Math.sin(w.at[2]));
       const toLot = function (x, z) { return [w.at[0] + x * wc + z * ws, w.at[1] - x * ws + z * wc]; };
       const wsolid = function (x0, z0, x1, z1, y0, y1, extra) { const a = toLot(x0, z0), b = toLot(x1, z1); return solid(a[0], a[1], b[0], b[1], SL + y0, SL + y1, extra); };
-      S.push(w.at[0], SL, w.at[1], w.at[2]); I.push(w.at[0], SL, w.at[1], w.at[2]);
+      S.push(w.at[0], SL, w.at[1], w.at[2]); I.push(w.at[0], SL, w.at[1], w.at[2]); R.push(w.at[0], SL, w.at[1], w.at[2]);
       const T = 0.14;
       // the rear wall, and the two end walls where the wing has them
       S.box("stucco", w.rear[1] - w.rear[0], H, T, (w.rear[0] + w.rear[1]) / 2, H / 2, -OZ + T / 2);
@@ -1415,10 +1428,13 @@
           const bx = cx0 + WT + U.HX;
           const rec = { label: c.label, kind: c.kind || "guest", open: !!c.open, lot: toLot(bx, 0), yaw: w.at[2] };
           S.push(bx, 0, 0, 0);
-          unitFront(S, { closed: !c.open, label: c.label });
+          unitFront(S, { closed: !c.open && !c.let, let: !!c.let, label: c.label });
           if (c.sit) { lawnChair(S, 0.42, OZ + 0.42, 0.1, "chairTeal"); if (c.sit > 1) lawnChair(S, -1.98, OZ + 0.4, -0.12, "chairTeal"); }
           S.pop();
-          if (!c.open) {
+          if (c.let) {
+            R.push(bx, 0, 0, 0); unitShell(R); unitBath(R); unitFurniture(R, {}); R.pop();
+            letRoom(rec, bx, wsolid, toLot, wc, ws);
+          } else if (!c.open) {
             I.push(bx, 0, 0, 0); unitShell(I); unitBath(I); unitFurniture(I, {}); I.pop();
             wsolid(cx0, -OZ, cx1, OZ, -0.4, H + 0.3);
           } else {
@@ -1489,7 +1505,36 @@
         S.box("galv", 0.07, H, 0.06, dx, H / 2, -OZ - 0.035);
         S.box("galv", 0.09, 0.03, 0.08, dx, 0.5, -OZ - 0.04); S.box("galv", 0.09, 0.03, 0.08, dx, 1.9, -OZ - 0.04);
       }
-      S.pop(); I.pop();
+      S.pop(); I.pop(); R.pop();
+    }
+
+    /* A ROOM THAT IS LET: its walls and furniture as solids (the unit's own
+       numbers, as city/hitman_room.js stands them), its door on a hinge with a
+       lock (city/interior_programs.js CBZ.cityUnitDoors: whoever has the room
+       opens it, anybody else picks, pries or kicks), and its bed. */
+    function letRoom(rec, bx, wsolid, toLot, wc, ws) {
+      const D = U.DOOR, W = U.WIN, BD = U.BDOOR, HX = U.HX, HZ = U.HZ, OX = U.OX, OZ2 = U.OZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, top = H + 0.3;
+      const put = function (x0, z0, x1, z1, y0, y1, noStep) { return wsolid(bx + x0, z0, bx + x1, z1, y0, y1, noStep ? { noStep: true } : null); };
+      put(-OX, -OZ2, OX, -HZ, -0.4, top); put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
+      put(-OX, HZ, D.x0, OZ2, -0.4, top); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
+      put(-HX, PZ - PT, AX, PZ, 0, IH); put(BX, -HZ, AX, BD.z0, 0, IH); put(BX, BD.z1, AX, PZ - PT, 0, IH); put(BX, BD.z0, AX, BD.z1, BD.h, IH);
+      const L = LAY, b = L.BED, d = L.DRESSER, t = L.TABLE;
+      put(b.x0, b.z0, b.x1, b.z1, 0, 0.62);
+      for (const q of [L.STAND_A, L.STAND_B]) put(q.x - 0.23, q.z - 0.22, q.x + 0.23, q.z + 0.22, 0, 0.6);
+      put(L.DESK.x - L.DESK.w / 2, PZ, L.DESK.x + L.DESK.w / 2, PZ + L.DESK.d, 0, 0.76);
+      put(d.x0, d.z0, d.x1, d.z1, 0, d.top); put(t.x - t.w / 2, t.z - t.d / 2, t.x + t.w / 2, t.z + t.d / 2, 0, t.top);
+      put(L.RACK.x0, L.RACK.z0, L.RACK.x1, L.RACK.z1, 0, L.RACK.top, true); put(L.TUB.x0, L.TUB.z0, L.TUB.x1, L.TUB.z1, 0, L.TUB.h, true);
+      put(L.TOILET.x - 0.23, -HZ, L.TOILET.x + 0.23, L.TOILET.z + 0.34, 0, 0.8, true); put(L.VANITY.x0, L.VANITY.z0, L.VANITY.x1, L.VANITY.z1, 0, L.VANITY.top);
+      const at = function (x, z) { const q = toLot(bx + x, z), v = WL(q[0], q[1]); return { x: v.x, z: v.z }; };
+      const dcx = (D.x0 + D.x1) / 2;
+      rec.let = true;
+      rec.walk = at(dcx, OZ2 + 0.75); rec.step = at(dcx - 0.25, HZ - 0.75); rec.hide = at(0.75, -0.35); rec.door = null;     // outside the door, just inside it (clear of the luggage rack), out of its line
+      // along the row, in the world: the wing's own x axis on the lot, turned with the lot
+      const rx = wc * co - ws * si, rz = -wc * si - ws * co;
+      M._pendingDoors.push({ lotPt: toLot(bx + dcx, HZ + U.WT / 2), col: wsolid(bx + D.x0, HZ, bx + D.x1, OZ2, 0, D.h, { door: true }), w: D.x1 - D.x0, h: D.h, label: "Room " + rec.label, hex: 0x95170c, dir: [rx, rz], hinge: 1, side: -1, room: rec });
+      const by = M.yaw + rec.yaw, bc = at((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), hd = at(b.x0 - 1, (b.z0 + b.z1) / 2);
+      beds.push({ room: rec, x: bc.x, z: bc.z, hx: hd.x - bc.x, hz: hd.z - bc.z, len: b.x1 - b.x0, yaw: by });
+      M.lets.push(rec);
     }
 
     /* The breezeway: an open bay with the ice chest and the soda machine,
@@ -1665,6 +1710,8 @@
       const seat = toLot(0.9, -1.02);
       // (the anchor is the floor under the chair; the cushion is the chair's seat: entities/moves_posture.js)
       M.seat = { x: seat[0], y: SL, z: seat[1], yaw: 0, cushionH: 0.48, floorBelow: 0 };
+      const dk = toLot(1.9, -0.98), dc = toLot(1.9, 0.85), dw = WL(dk[0], dk[1]), dq = WL(dc[0], dc[1]);
+      M.desk = { x: dw.x, z: dw.z, face: M.yaw, front: { x: dq.x, z: dq.z } };
       S.rbox("caseTrim", 0.46, 1.32, 0.6, 0.01, -1.3, 0.66, -hz + 0.31);
       for (let k = 0; k < 4; k++) { S.box("black", 0.4, 0.004, 0.004, -1.3, 0.2 + k * 0.32, -hz + 0.612); S.box("steel", 0.12, 0.02, 0.02, -1.3, 0.3 + k * 0.32, -hz + 0.62); }
       osolid(-1.53, -hz, -1.07, -hz + 0.62, 0, 1.32, { noStep: true });
@@ -1871,6 +1918,11 @@
     }
 
     if (site.plan === "court") buildCourt(); else buildRow();
+    if (site.paved) {
+      // the court's tarmac, and the mouth of the drive out to the road
+      S.add(flatGeo(-site.hw, site.hw, -site.hd, site.hd), "tarmac", 0, 0.006, 0);
+      if (site.reach > 0) S.add(flatGeo(-site.hw + 9.4, 4.0, site.hd, site.hd + site.reach), "tarmac", 0, 0.006, 0);
+    }
 
     function buildCourt() {
       const hw = site.hw - SB, hd = site.hd - SB;                 // the walls' outer faces (14.4 on a 30 m block)
@@ -1888,9 +1940,9 @@
       for (let k = 0; k < nB; k++) cellsB.push(k === 0 ? { t: "room", w: MOD, kind: "manager", label: "MANAGER", sit: 0 } : { t: "room", w: MOD, label: String(++n), sit: k === 1 ? 1 : 0 });
       cellsB.push({ t: "blind", w: bL - fA, wall: true, phone: true, hollow: true });
       const cellsA = [{ t: "blind", w: fB + hw, wall: "ext", front: false, hollow: true }, { t: "alcove", w: aL - fB, wall: true }];
-      const open = Math.min(nA - 1, 2);                           // the hitman's: third along wing A
-      for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
-      M.keys = n; M.hitKey = (nB - 1) + open;
+      const open = site.noHit ? -1 : Math.min(nA - 1, 2);         // the hitman's: third along wing A
+      for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, let: k !== open && (k === 0 || k === nA - 1), wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
+      M.keys = n; M.hitKey = open < 0 ? -1 : (nB - 1) + open;
       // the slabs: under each wing and its walk
       deck(-hw, -hd, hw, fA + WALK);
       deck(-hw, fA + WALK, fB + WALK, site.hd);
@@ -1943,8 +1995,8 @@
       const len = offW + nR * MOD + WT, x0 = -len / 2;
       const zc = -site.hd + SB + OZ, f = zc + OZ;
       const cells = [];
-      for (let k = 0; k < nR; k++) cells.push({ t: "room", w: MOD, label: String(k + 1), open: k === 1, wall: k === 0 ? false : true, sit: k === 0 ? 1 : 0 });
-      M.keys = nR; M.hitKey = 1;
+      for (let k = 0; k < nR; k++) cells.push({ t: "room", w: MOD, label: String(k + 1), open: k === 1 && !site.noHit, let: k === 0 || k === nR - 1, wall: k === 0 ? false : true, sit: k === 0 ? 1 : 0 });
+      M.keys = nR; M.hitKey = site.noHit ? -1 : 1;
       deck(x0, zc - OZ, x0 + len, f + WALK);
       const rx0 = x0 + offW - WT;
       const posts = [x0 + 0.1]; for (let k = 0; k <= nR; k++) posts.push(rx0 + WT + k * MOD + (k === nR ? -0.05 : 0.05));
@@ -1968,6 +2020,7 @@
     const inside = new THREE.Group();
     inside.name = "cityMotelRooms";
     I.finish(inside, own, { frozen: true });
+    R.finish(inside, own, { frozen: true });
     G.add(inside);
     M.inside = inside;
     site.root.add(G);
@@ -1979,7 +2032,7 @@
         const dRec = D.add({
           id: "motel:" + pd.label.toLowerCase() + ":" + Math.round(wp.x * 10) + ":" + Math.round(wp.z * 10),
           label: pd.label, x: wp.x, z: wp.z, floorY: site.gy + SL, col: pd.col,
-          dirX: si, dirZ: co, runX: Math.abs(si) > 0.5, w: pd.w, h: pd.h, hex: pd.hex, hinge: -1, side: 1,
+          dirX: pd.dir ? pd.dir[0] : si, dirZ: pd.dir ? pd.dir[1] : co, runX: Math.abs(pd.dir ? pd.dir[0] : si) > 0.5, w: pd.w, h: pd.h, hex: pd.hex, hinge: pd.hinge || -1, side: pd.side || 1,
           root: G, free: false,
           leaf: function (Lw, Hh, hf) {
             const grp = new THREE.Group();
@@ -1996,7 +2049,7 @@
             return grp;
           },
         });
-        if (dRec) M.doors.push(dRec);
+        if (dRec) { M.doors.push(dRec); if (pd.room) { pd.room.door = dRec; dRec.motelRoom = pd.room; } }
       }
       M._pendingDoors = [];
     }
@@ -2006,6 +2059,12 @@
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
     if (CBZ.markPlatformsDirty) { try { CBZ.markPlatformsDirty(); } catch (e) {} }
 
+    // the beds of the rooms that are let: whose is it tonight is city/lodging.js's to say
+    if (CBZ.propRegisterBed) for (const b of beds) {
+      const r = CBZ.propRegisterBed(b.x, site.gy + SL, b.z, b.hx, b.hz, b.len, site.gy + SL + LAY.BED.top, "bed", site.lot || null);
+      if (r) { r.motelBed = b.room.label; r.isMine = function () { return !!(CBZ.cityLodgingMotelBed && CBZ.cityLodgingMotelBed(r)); }; }
+    }
+
     // the hitman's room: where it is, and the stand-in that holds its place until he is in it
     for (const b of M.bays) {
       const w = WL(b.lot[0], b.lot[1]);
@@ -2014,7 +2073,7 @@
       const by = yaw + b.yaw;
       b.nx = Math.round(Math.sin(by)); b.nz = Math.round(Math.cos(by));
     }
-    M.hit = M.bays.filter(function (b) { return b.open; })[0] || null;
+    M.hit = M.bays.filter(function (b) { return b.open && !b.let; })[0] || null;
     if (M.hit) standIn(M, true);
     return M;
   }
@@ -2104,7 +2163,10 @@
       door: { x: o.inside.x, z: o.inside.z, nx: -nx, nz: -nz },
       roofCrowned: true,                       // nothing of the city's goes on this roof
       owner: { type: "business", id: null, name: M.name, buyable: false, _acct: { cash: 2600 } },
+      shop: { kind: "motel", name: M.name, sign: 0x2f7377 },
+      vendorSpot: { x: M.desk.x, z: M.desk.z, face: M.desk.face }, counterFront: M.desk.front,
     };
+    Object.defineProperty(rec, "motelOf", { value: M, enumerable: false, configurable: true, writable: true });
     if (heightWas > 0) rec.height = heightWas;
     return rec;
   }
@@ -2239,6 +2301,51 @@
     return null;
   }
 
+  /* A MOTEL ON A SITE SOMEBODY CHOSE (Frontier: one by the road into every
+     town, more between them). spec: { name, x, z, nx, nz (toward the road),
+     hw, hd, reach (metres of drive out to the carriageway), district, plan }.
+     The lot is there from the first minute, a shop like any other (its till
+     trades, it is on the map, it can be owed protection); the building is one
+     streamed parcel, like a town's. The ground must be flat and clear: that
+     is the caller's to know. */
+  CBZ.cityMotelStand = function (city, spec) {
+    if (!city || !city.root || !spec) return null;
+    const alongX = !!spec.nz, hw = spec.hw || 15, hd = spec.hd || 15;
+    const lot = { cx: spec.x, cz: spec.z, w: 2 * (alongX ? hw : hd), d: 2 * (alongX ? hd : hw), kind: "motel", district: spec.district || null, town: spec.town || null, grid: false, roadside: true, building: null };
+    const site = { root: city.root, lot: lot, x: spec.x, z: spec.z, gy: spec.gy || 0, nx: spec.nx, nz: spec.nz, hw: hw, hd: hd, plan: spec.plan || "court", name: spec.name, noHit: true, paved: true, reach: spec.reach || 0 };
+    // where the desk and the office door will be, before anything stands: the
+    // office's own numbers (office(): hx 3.8, the register at 1.9, door 1.6..2.6)
+    const yaw = Math.atan2(spec.nx, spec.nz), co = Math.round(Math.cos(yaw)), si = Math.round(Math.sin(yaw));
+    const W = function (x, z) { return { x: spec.x + x * co + z * si, z: spec.z - x * si + z * co }; };
+    const ox = -(hw - SB) + U.OZ, oz = hd - SB - 5.9 / 2, desk = W(ox + 1.9, oz - 0.98), front = W(ox + 1.9, oz + 0.85), door = W(ox + 2.1, oz + (5.9 - 2 * U.WT) / 2 - 1.6);
+    const plan0 = { name: spec.name, office: { inside: door }, desk: { x: desk.x, z: desk.z, face: yaw, front: front } };
+    lot.building = record(plan0, spec.nx, spec.nz, 0);
+    lot.building.motelOf = null; lot.building.ownDrive = true;      // (the court meets the road itself: city/approach.js lays no drive over it)
+    lot.address = spec.address || null;
+    const e = { lot: lot, site: site, M: null };
+    STOOD.push(e);
+    (city.lots = city.lots || []).push(lot); (city.shopLots = city.shopLots || []).push(lot);
+    const raise = function () {
+      const M = build(site);
+      e.M = M; lot.building.motelOf = M;
+      M.lot = lot; signSpots(M, lot);
+      Object.assign(lot.building.vendorSpot, { x: M.desk.x, z: M.desk.z, face: M.desk.face });
+      lot.building.counterFront = M.desk.front;
+      Object.assign(lot.building.door, { x: M.office.inside.x, z: M.office.inside.z });
+    };
+    if (CBZ.sliceAt) CBZ.sliceAt({ minX: lot.cx - lot.w / 2 - 6, maxX: lot.cx + lot.w / 2 + 6, minZ: lot.cz - lot.d / 2 - 6, maxZ: lot.cz + lot.d / 2 + 6 }, raise, { name: "motel " + (spec.name || "") });
+    else raise();
+    return lot;
+  };
+  // every motel this world has: [{ lot, M (null until it stands), name }]
+  CBZ.cityMotels = function () {
+    const A = arena(), out = [];
+    if (!A) return out;
+    if (MOTEL && MOTEL.root === A.root && MOTEL.lot) out.push({ lot: MOTEL.lot, M: MOTEL, name: MOTEL.name });
+    for (const e of STOOD) if (e.site.root === A.root && !e.lot.demolished) out.push({ lot: e.lot, M: e.M && e.M.group.parent ? e.M : null, name: e.site.name });
+    return out;
+  };
+
   // the motel of the world that is up (null if it has none)
   CBZ.cityMotel = function () {
     const A = arena();
@@ -2318,58 +2425,84 @@
     if (hit) unbuild();
   });
 
-  /* Somebody is staying here: a few cars in the bays, once the city's own
-     kerbs are parked (city/vehicles.js). They are the game's cars, parked. */
+  /* THE MOTELS NEAR YOU: the insides are drawn only when somebody could see
+     into one, the signs come up as the light goes, and somebody is staying: a
+     few cars in the bays once the city's own kerbs are parked. The clerk is the
+     shop's own (city/peds.js posts him at lot.building.vendorSpot). */
   let parkT = 0;
-  if (CBZ.onUpdate) CBZ.onUpdate(39.3, function (dt) {
-    const M = MOTEL;
-    if (!M) return;
-    if (isMotelHostDown(M)) {
-      if (M.group) M.group.visible = false;
-      if (M.inside) M.inside.visible = false;
-      unbuild();
-      return;
+  /* THE GUESTS: two people who are staying, out on the walk by their own doors
+     with nowhere to be (city/citystaff.js posts: a body only when you are near,
+     and nobody re-minted once he has been shot). The rest come in at the desk
+     (city/customers.js) and go along to a door. */
+  function guests(M) {
+    if (M.guests || !CBZ.cityStaffPost) return;
+    M.guests = true;
+    const doors = M.rooms.filter(function (r) { return !r.let && r !== M.hit; });
+    for (let k = 0; k < Math.min(2, doors.length); k++) {
+      const r = doors[Math.floor((k + 0.5) * doors.length / 2)], h = CBZ.hash01 ? CBZ.hash01(r.x, r.z, 0x4d11 + k) : 0.5;
+      const id = "motel:" + Math.round(M.x) + ":" + Math.round(M.z) + ":" + r.label, tx = r.nz, tz = -r.nx, out = U.OZ + 1.0, side = -0.5 - h * 0.8;
+      if (CBZ.cityStaffPosts && CBZ.cityStaffPosts().some(function (p) { return p.id === id; })) continue;     // (the building came back; he never left)
+      const lot = M.lot;
+      CBZ.cityStaffPost({ venue: "motel", id: id, job: "motel guest", archetype: "worker", x: r.x + r.nx * out + tx * side, z: r.z + r.nz * out + tz * side,
+        face: Math.atan2(r.nx, r.nz) + (h - 0.5) * 0.9, opts: { wealth: 0.2 + h * 0.3, aggr: 0.15 }, near: 130, far: 210,
+        alive: function () { const m = lot && lot.building && lot.building.motelOf; return !!(m && m.group.parent && !lot.demolished); } });
     }
-    // the rooms next door are furnished, and drawn only when somebody could see into one
-    const pl = CBZ.player;
-    if (M.inside && pl && pl.pos) M.inside.visible = (pl.pos.y || 0) < 30 && Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) < 85;
-    // the rest is looked at every two seconds
-    if ((parkT -= dt || 0.016) > 0) return;
-    parkT = 2;
-    const g = CBZ.game, A = arena();
-    if (!g || g.mode !== "city" || g.state !== "playing" || !A || A.root !== M.root) return;
-    // the signs and the lamps come up as the light goes
-    const nt = CBZ.nightAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.nightAmount));
-    if (MATS && Math.abs(nt - (M._nt == null ? -1 : M._nt)) > 0.03) {
-      M._nt = nt;
-      MATS.signMotel.emissiveIntensity = 0.06 + nt * 0.7; MATS.signBoard.emissiveIntensity = 0.04 + nt * 0.6;
-      MATS.signOffice.emissiveIntensity = 0.06 + nt * 0.7; MATS.signIce.emissiveIntensity = 0.04 + nt * 0.6;
-      MATS.signVacancy.emissiveIntensity = 0.3 + nt * 0.7; MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
-      MATS.signRed.emissiveIntensity = 0.3 + nt * 0.9; MATS.lampOn.emissiveIntensity = 0.5 + nt * 0.6; MATS.porch.emissiveIntensity = 0.5 + nt * 0.6;
-    }
-    // the clerk: one of the city's own people, at the desk behind the counter (city/interior_programs.js)
-    if (!M.staffed && M.seat && CBZ.interiorStaff) {
-      M.staffed = true;
-      try { CBZ.interiorStaff("motel:office", M.group, [M.seat]); } catch (e) { if (window.console) console.error("[motel] clerk", e); }
-    }
-    if (!CBZ.cityAddParkedCar || !CBZ.cityCars || A.kerbParked == null) return;
-    for (const c of CBZ.cityCars) if (c && c._motelParked && c._arenaRoot === A.root) return;
+  }
+  // a door along the row that is somebody's (not a let one): where a guest who has just paid is going
+  CBZ.cityMotelDoorFor = function (lot, h) {
+    const M = lot && lot.building && lot.building.motelOf;
+    if (!M || !M.group.parent) return null;
+    const L = M.rooms.filter(function (r) { return !r.let && r !== M.hit; });
+    if (!L.length) return null;
+    const r = L[Math.floor(h * L.length) % L.length], tx = r.nz, tz = -r.nx, a = (U.DOOR.x0 + U.DOOR.x1) / 2, o = U.OZ + 0.7;
+    return { x: r.x + r.nx * o + tx * a, z: r.z + r.nz * o + tz * a, fx: r.x + tx * a, fz: r.z + tz * a, label: r.label };
+  };
+  function tend(M, slow) {
+    const pl = CBZ.player, d = pl && pl.pos ? Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) : Infinity;
+    if (M.inside) M.inside.visible = d < 85 && (pl.pos.y || 0) < 30;
+    if (!slow || d > 200) return;
+    guests(M);
+    const A = arena();
+    if (!CBZ.cityAddParkedCar || !CBZ.cityCars || !A || A.root !== M.root || A.kerbParked == null) return;
+    for (const c of CBZ.cityCars) if (c && c._motelParked === M.name && c._arenaRoot === A.root) return;
     const n = M.stalls.length;
     let made = 0;
     for (let i = 0; i < n && made < 4; i++) {
       const s = M.stalls[i];
-      // (the bay at his own door stays empty: he came on foot)
+      // (the bay at the hitman's own door stays empty: he came on foot)
       if (M.hit && Math.hypot(s.x - M.hit.x, s.z - M.hit.z) < 9.2 && Math.abs((s.x - M.hit.x) * M.hit.nz - (s.z - M.hit.z) * M.hit.nx) < 2.6) continue;
       const h = CBZ.hash01 ? CBZ.hash01(s.x, s.z, 0x4d07) : (i % 3) / 3;
       if (h > 0.42) continue;
       let c = null;
       try { c = CBZ.cityAddParkedCar(s.x, s.z, s.heading, {}); } catch (e) { c = null; }
-      if (c) { c._motelParked = true; made++; }
+      if (c) { c._motelParked = M.name; made++; }
     }
     if (!made && n) {
       // every roll came up empty: one car, in the first bay, so the place is not deserted
-      try { const c = CBZ.cityAddParkedCar(M.stalls[0].x, M.stalls[0].z, M.stalls[0].heading, {}); if (c) c._motelParked = true; } catch (e) {}
+      try { const c = CBZ.cityAddParkedCar(M.stalls[0].x, M.stalls[0].z, M.stalls[0].heading, {}); if (c) c._motelParked = M.name; } catch (e) {}
     }
+  }
+  let _nt = -1;
+  if (CBZ.onUpdate) CBZ.onUpdate(39.3, function (dt) {
+    if (!MOTEL && !STOOD.length) return;
+    if (MOTEL && isMotelHostDown(MOTEL)) {
+      if (MOTEL.group) MOTEL.group.visible = false;
+      if (MOTEL.inside) MOTEL.inside.visible = false;
+      unbuild();
+    }
+    const g = CBZ.game, slow = (parkT -= dt || 0.016) <= 0;
+    if (slow) parkT = 2;
+    const live = slow && g && g.mode === "city" && g.state === "playing";
+    if (MOTEL) tend(MOTEL, live);
+    for (const e of STOOD) if (e.M && e.M.group.parent) tend(e.M, live);
+    if (!live || !MATS) return;
+    const nt = CBZ.nightAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.nightAmount));
+    if (Math.abs(nt - _nt) <= 0.03) return;
+    _nt = nt;
+    MATS.signMotel.emissiveIntensity = 0.06 + nt * 0.7; MATS.signBoard.emissiveIntensity = 0.04 + nt * 0.6;
+    MATS.signOffice.emissiveIntensity = 0.06 + nt * 0.7; MATS.signIce.emissiveIntensity = 0.04 + nt * 0.6;
+    MATS.signVacancy.emissiveIntensity = 0.3 + nt * 0.7; MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
+    MATS.signRed.emissiveIntensity = 0.3 + nt * 0.9; MATS.lampOn.emissiveIntensity = 0.5 + nt * 0.6; MATS.porch.emissiveIntensity = 0.5 + nt * 0.6;
   });
 
   CBZ.motelKit = {

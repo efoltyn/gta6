@@ -1309,6 +1309,11 @@
       }
     }
     if (s.lampIdx != null && CBZ.lodLights) CBZ.lodLights.kill("city-lamps", s.lampIdx);
+    if (s.townIdx != null) {
+      if (lampPools.glow && s.poolIdx != null) { lampPools.glow.setMatrixAt(s.poolIdx, _zeroM4); lampPools.glow.instanceMatrix.needsUpdate = true; }
+      if (s.head) { s.head.setMatrixAt(s.headIdx, _zeroM4); s.head.instanceMatrix.needsUpdate = true; }        // the lit head itself (city/towngen.js)
+      if (CBZ.lodLights) CBZ.lodLights.kill("town-lamps", s.townIdx);
+    }
     if (s.bulb) s.bulb.material = deadLampM;
     if (s.glow) s.glow.visible = false;
   }
@@ -3152,13 +3157,16 @@
       // TOWN LAMPS (towngen.js) light their own streets, and this walk skips
       // those roads (r.litByTown), so the town heads' road light comes from
       // here: the same pool at the village head's height (6.2 m vs 8.4 m,
-      // footprint scaled by that 0.74). Appended after the signals: they are
-      // not shootable, so no lampIdx bookkeeping.
+      // footprint scaled by that 0.74). Appended after the signals, so each
+      // remembers its own place in the pool (lampIdx is the downtown lamps').
+      let ti = 0;
       for (const t of city._townLampHeads || []) {
         const k = Math.max(0.5, Math.min(1, t.h / 8.4));
         const al = LAMP_POOL_ALONG * k, ac = LAMP_POOL_ACROSS * k, sh = LAMP_POOL_SHIFT * k;
         const cx = t.x + Math.sin(t.ang) * sh, cz = t.z + Math.cos(t.ang) * sh;
         const py = HW.seatY(city, cx, cz, t.ang, al, ac);
+        // a town's lamp can be shot out too: its pool, and its light (killLamp)
+        shootables.push({ type: "lamp", x: t.x, z: t.z, y: t.y, r: 0.7, bulb: null, glow: null, lampIdx: null, townIdx: ti++, poolIdx: items.length, head: t.im || null, headIdx: t.i, broken: false });
         items.push({ x: cx, y: py, z: cz, ry: t.ang, sx: al, sz: ac, color: LAMP_POOL_HEX, k: LAMP_POOL_K,
           nz: -sh, h: Math.max(3, t.y - py) });
       }

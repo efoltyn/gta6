@@ -1713,7 +1713,7 @@
     // same handset must own programmatic opens as well. This keeps the news
     // history reachable without reviving a street banner or split phone UI.
     if ((!campaignEnabled() || !playableMode()) && typeof CBZ.legacyCityOpenPhone === "function") {
-      return CBZ.legacyCityOpenPhone();
+      return CBZ.legacyCityOpenPhone(app);           // (on the app asked for: it always came up on the home screen)
     }
     return open(app);
   };
