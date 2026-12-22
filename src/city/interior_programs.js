@@ -1224,6 +1224,7 @@
     // one the PLAYER opened, by walking into it or with E, is his and stays
     // as he left it: nothing shuts it but a person
     d._byBody = d.open && by === "body";
+    d._who = d._byBody ? who || null : null; d._pw = null;
     const pv = swingPivot(d);
     /* IT SWINGS AWAY FROM WHOEVER OPENS IT. The leaf is solid
        (systems/doorleaf.js): a door hung to swing toward you came round
@@ -1321,6 +1322,13 @@
       }
     });
   }
+  // the slab itself among what hangs on a hinge (its biggest mesh), kept
+  function leafOf(pv) {
+    if (pv._slab && pv._slab.parent === pv) return pv._slab;
+    let big = pv.children[0] || pv, bv = -1;
+    for (const o of pv.children) { const g = o.isMesh && o.geometry; if (!g) continue; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, q = (b.max.x - b.min.x) * (b.max.y - b.min.y); const z = (b.max.z - b.min.z) * (b.max.y - b.min.y); if (Math.max(q, z) > bv) { bv = Math.max(q, z); big = o; } }
+    return (pv._slab = big);
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(34.31, function (dt) {
     if (!doorVerbWired) wireDoorVerb();
     dressTick(dt || 0.016);
@@ -1331,7 +1339,16 @@
       if (isDoorHostDown(d)) { dropDownDoor(d); continue; }
       const pv = d.pivot;
       if (!pv) { SWINGING.splice(i, 1); continue; }
-      const target = d.open ? 1 : 0;
+      let target = d.open ? 1 : 0;
+      // pushed open by a hand: as far as he has come (systems/bodydoors.js push)
+      if (d.open && d._who && CBZ.bodyDoors && CBZ.bodyDoors.push) {
+        const w = d._who, hasDir = d.dirX != null && d.dirZ != null, wp = w.pos || (w.group && w.group.position);
+        const nx = hasDir ? -d.dirZ : (d.runX ? 0 : 1), nz = hasDir ? d.dirX : (d.runX ? 1 : 0);
+        let s = wp ? (wp.x - d.x) * nx + (wp.z - d.z) * nz : -9;
+        if (d._pw !== w) d._pside = s < 0 ? -1 : 1;
+        const lim = CBZ.bodyDoors.push(d, w, s * d._pside, leafOf(pv), d.swingTo, dt || 0.016);
+        if (lim == null) d._who = null; else target = Math.max(d.t, lim);
+      }
       // If a living or dead body is lying across the threshold, hold the door
       // leaf open and keep its collider out so the leaf never clips a corpse.
       if (!d.open && d.pendingShut && bodyInDoorway(d)) {
@@ -1339,11 +1356,11 @@
         pv.rotation.y = d.t * d.swingTo;
         continue;
       }
-      d.t += (target - d.t) * (d.open && d._kick ? Math.min(1, k * (1 + d._kick * 0.3)) : k);
+      d.t += (target - d.t) * (d.open && d._who ? Math.min(1, k * 2.4) : d.open && d._kick ? Math.min(1, k * (1 + d._kick * 0.3)) : k);
       if (Math.abs(d.t - target) < 0.01) { d.t = target; d._kick = 0; }
       pv.rotation.y = d.t * d.swingTo;
       if (!d.open && d.pendingShut && d.t < 0.15 && !bodyInDoorway(d)) shutNow(d);
-      if (d.t === target && !d.pendingShut) SWINGING.splice(i, 1);
+      if (d.t === target && !d.pendingShut && !(d.open && d.t < 1)) SWINGING.splice(i, 1);
     }
   });
 

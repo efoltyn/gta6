@@ -529,7 +529,9 @@
      back he walked on for ever. Both only where nothing stands between.
        (hx, hz) unit way to the goal, gd how far, (px0, pz0) the way he holds
        -> 0 ask the kernel | 1 walk straight at it | 2 ask it, but forget the way held */
-  const _llHit = {}, _llOpts = { any: true };
+  // (a street door that is shut still opens for whoever walks at it: no wall, unless it is locked to him)
+  const opens = function (c) { return !!(c._street && !c._street._ownerLock); };
+  const _llHit = {}, _llOpts = { any: true, filter: function (c) { return !opens(c); } };
   CBZ.cityNav.lastLeg = function (x, y, z, hx, hz, gd, px0, pz0) {
     const back = (px0 || 0) * hx + (pz0 || 0) * hz < -0.3;
     if ((gd >= 7 && !back) || !CBZ.rayColliders) return 0;
@@ -570,6 +572,7 @@
       const sense2 = (WALL_SENSE + 2) * (WALL_SENSE + 2);
       for (let c = 0; c < cols.length; c++) {
         const box = cols[c];
+        if (box._street && opens(box)) continue;
         // When caller passes body floor height `py`, ignore boxes on other
         // storeys, floor slabs underfoot, and overhead door lintels/ceilings —
         // otherwise every doorway lintel and lower-storey wall repels bodies
