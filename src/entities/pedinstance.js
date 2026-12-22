@@ -986,6 +986,7 @@
       "#include <uv_vertex>",
       "#include <uv_vertex>\n#ifdef USE_MAP\n\tvMapUv = vMapUv * pinUv.zw + pinUv.xy;\n#endif\n#ifdef USE_UV\n\tvUv = vUv * pinUv.zw + pinUv.xy;\n#endif");
   }
+  const pageKey = function () { return "pedinst-page"; };
   // the wrapper a paged pool draws: the (shared) base geometry's own buffers,
   // plus this pool's own per-instance slot attribute
   function pagedGeo(base) {
@@ -1158,8 +1159,10 @@
      one frame waited a fifth of a second for theirs. Made of what makePool
      makes a set of, so the two are the same program. */
   CBZ.pedInstanceStandIn = function (o) {
-    const L = boxLocal(o.geometry);
-    const im = new THREE.InstancedMesh(tintGeo(L ? (o.geometry._cbzUnit ? o.geometry._cbzUnit.geo : unitBox()) : o.geometry), setMaterial(o.material), 1);
+    const L = boxLocal(o.geometry), mat = setMaterial(o.material);
+    let geo = tintGeo(L ? (o.geometry._cbzUnit ? o.geometry._cbzUnit.geo : unitBox()) : o.geometry);
+    if (pageable(o.material)) { mat.onBeforeCompile = pagePatch; mat.customProgramCacheKey = pageKey; geo = pagedGeo(geo); }      // (a garment's or an eye's: out of a page)
+    const im = new THREE.InstancedMesh(geo, mat, 1);
     im.setColorAt(0, WHITE);
     im.castShadow = false; im.receiveShadow = !!o.receiveShadow; im.renderOrder = o.renderOrder || 0; im.frustumCulled = false;
     im.name = "pedinst-stand-in";
@@ -1191,7 +1194,7 @@
       // wrapper so the per-instance attribute is not shared with other pools
       mat.map = ps.page.tex;
       mat.onBeforeCompile = pagePatch;
-      mat.customProgramCacheKey = function () { return "pedinst-page"; };
+      mat.customProgramCacheKey = pageKey;
       geo = pagedGeo(geo);
     }
     const MICRO_PART_RE = /eye|pupil|iris|brow|lash|tooth|teeth|lip|tongue|button|lace|buckle|ring|earring|badge|tag|lens|watch|nail|stud|pin|zip/i;
@@ -1389,7 +1392,7 @@
     o._pinst = rec;
     p.recs.push(rec);
     rig.recs.push(rec);
-    acquire(rec);
+    if (acquire(rec) && p.ask === undefined) p.ask = CBZ.programTicket ? CBZ.programTicket(p.mesh) : null;       // (NOBODY IN PIECES, at placeRig)
     return rec;
   }
 
@@ -1683,15 +1686,107 @@
     if (e[1] !== 0 || e[2] !== 0 || e[3] !== 0 || e[4] !== 0 || e[6] !== 0 || e[7] !== 0 || e[8] !== 0 || e[9] !== 0 || e[11] !== 0 || e[15] !== 1) return null;
     return L._cbzDiag || (L._cbzDiag = [e[0], e[5], e[10], e[12], e[13], e[14]]);
   }
+  /* NOBODY IN PIECES (owner: "faces go invisible, only eyes are visible"). The rule
+     above says who draws a body. This one says WHEN. The game's own frames leave out
+     whatever has a program still with the driver (core/fxwarm.js, job 4), a third of a
+     second and more on a phone, and a part at a time: the first people of a session came
+     as hands and eyes, and the bodies followed. So a body that nobody has seen yet is
+     not shown before everything he draws with is linked, in the sets or, if those are
+     late, by himself: he comes a moment later, whole. Whoever is already before you is
+     never taken away; he does not change to anything unlinked instead (systems/
+     facial.js: the near head waits for its program). Never longer than LATE_MS. */
+  const _all = [];                    // the meshes of the body in hand
+  const LATE_MS = 20000;               // (a driver that never answers)
+  let nLate = 0, nLateSeen = 0, _held = 0;            // (_held: kept out of the frame in hand)
+  function unlinked(rig) {
+    let late = false;
+    for (let i = 0; i < _parts.length; i++) {
+      const rec = _parts[i], p = rec && rec.pool;
+      if (!p || !p.ask) continue;
+      if (!CBZ.programLinked(p.ask)) late = true; else if (p.ask.ok) p.ask = null;
+    }
+    return selfLate(rig.loose) || late;
+  }
+  // (these draw themselves: is any of them still with the driver?)
+  function selfLate(list) {
+    let late = false;
+    if (CBZ.programTicket) for (let i = 0; i < list.length; i++) {
+      const o = list[i]; let A = o._cbzAsk;
+      if (!A || A.g !== o.geometry || A.m !== o.material) A = o._cbzAsk = { g: o.geometry, m: o.material, t: CBZ.programTicket(o) };
+      if (!A.t) continue;
+      if (!CBZ.programLinked(A.t)) late = true; else if (A.t.ok) A.t = null;
+    }
+    return late;
+  }
+  /* WHAT PEOPLE DRAW WITH, ASKED FOR WHILE THE CITY LOADS. The city queues its programs
+     when it is built, and that is before anybody lives in it; a set exists from its first
+     draw on. So the twenty programs of people were each asked for at the first sight of
+     the first person who needed it: Nell Ferris, the first face of the game, stood there
+     as a head on a neck. Four bodies between them wear every kind of thing there is
+     (counted over the wardrobe, 22 Dec); each part is asked about as a
+     set draws it and as it draws itself. A kind nobody thought of is still never seen in
+     pieces: notYet below.
+       CBZ.peopleWarmSteps()   the same a body at a time, for whoever loads in slices
+       CBZ.peopleLinked()      true: the driver has them all (asks, never waits)
+       CBZ.peopleWarmObjects() one bare mesh a program, to ask about them under other lights */
+  // (what most people wear first: the driver may take them one after the other)
+  const WARM = [["f", "vagrant", (r) => r.worn === "sack"], ["f", "resident", (r) => r.id === "sundress"], ["m", "vagrant", (r) => r.worn === "parka"], ["m", "vagrant", (r) => r.worn === "liner"]];
+  let ALONE = [], ALL = [], KINDS = [];
+  function* warmSteps() {
+    if (!CBZ.programTicket || !CBZ.makeCharacter || CBZ.CONFIG.PED_INSTANCED === false) return 0;
+    const had = new Set(), all = [], alone = [], kinds = [];
+    const ask = function (o, self) {
+      const t = CBZ.programTicket(o); if (!t || had.has(t)) return;
+      had.add(t); all.push(t); if (self) alone.push(t);
+      let k = o; if (self) { k = new THREE.Mesh(o.geometry, o.material); k.castShadow = o.castShadow; k.receiveShadow = o.receiveShadow; }      // (never his own part: it would keep all of him)
+      k.matrixAutoUpdate = false; kinds.push(k);
+    };
+    for (const w of WARM) {
+      if (all.length) yield all.length;
+      try {
+        let rec = null;
+        for (let seed = 1; seed < 90 && CBZ.cityOutfitFor; seed++) { const r = CBZ.cityOutfitFor({ sex: w[0], build: w[0], band: "adult", age: 34, seed: seed, archetype: w[1] }); if (r && (!rec || w[2](r))) rec = r; if (r && w[2](r)) break; }
+        const ch = CBZ.makeCharacter({ build: w[0], skin: 0xc68642, hair: 0x2a1d16, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, shoes: 0x2b2b2b });
+        if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, rec.colors, rec);
+        ch.group.traverse(function (o) { if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return; ask(o, true); if (poolable(o)) ask(CBZ.pedInstanceStandIn(o), false); });
+      } catch (e) { console.warn("[pedinstance] warm " + w[0] + " " + w[1], e); }
+      ALL = all; ALONE = alone; KINDS = kinds;
+    }
+    return all.length;
+  }
+  CBZ.peopleWarmSteps = warmSteps;
+  CBZ.peopleWarmObjects = function () { return KINDS; };
+  CBZ.peopleWarm = function () { const it = warmSteps(); let q; while (!(q = it.next()).done) {} return q.value; };
+  CBZ.peopleLinked = function () { for (let i = ALL.length - 1; i >= 0; i--) { if (!CBZ.programLinked(ALL[i], true)) return false; ALL.splice(i, 1); } return true; };
+  // may a body draw itself this frame, all of it? (nobody asked: nobody knows)
+  let aloneAsked = false;
+  function aloneOk() {
+    if (ALONE.length) aloneAsked = true;
+    for (let i = ALONE.length - 1; i >= 0; i--) { if (!CBZ.programLinked(ALONE[i])) return false; if (ALONE[i].ok) ALONE.splice(i, 1); }
+    return aloneAsked;
+  }
+  // -> true: he is not to be seen yet
+  function notYet(r, late) {
+    if (!late) { r.lateAt = 0; return false; }
+    if (!CBZ.renderer || CBZ.renderer.cbzDeferUnlinked !== true) return false;     // (a photograph, the first frames: everything waits and is there)
+    if (stamp - (r.shown || -99) < 8) { nLateSeen++; return false; }
+    const t = performance.now();
+    if (!r.lateAt) r.lateAt = t;
+    if (t - r.lateAt > LATE_MS) return false;
+    nLate++; _held++;
+    return true;
+  }
   const _fallbackTexs = new Set();
   let _pageHadDefers = false;
   function placeRig(rig) {
     let whole = true, stamped = 0;
     rig.loose.length = 0;
+    _all.length = 0;
     const rawMaps = [];
     for (let i = 0; i < _parts.length; i++) {
       const m0 = _parts[i] && _parts[i].material;
       rawMaps[i] = m0 && m0.map ? m0.map : null;
+      _all.push(_parts[i]);
       const rec = claim(rig, _parts[i]);
       if (rec === null) rig.loose.push(_parts[i]);        // draws itself, always (a head with a bending neck)
       _parts[i] = rec;                                    // the mesh is rec.mesh from here on
@@ -1701,6 +1796,9 @@
     // every record this rig holds was reached this frame: sweepRig has
     // nothing to park or reap, so it can skip the second pass over them
     if (stamped === rig.recs.length) rig.clean = stamp;
+    // (NOBODY IN PIECES, above: a set of his is not linked yet. Then he draws himself, all of him, if that is)
+    rig.late = whole && unlinked(rig);
+    if (rig.late || !whole) { rig.late = selfLate(_all); if (!rig.late) whole = false; }
     if (!whole) {
       // The whole body draws itself this frame: nothing on the hide layer,
       // no instance left holding a pose. It re-checks every frame, so the
@@ -1836,10 +1934,11 @@
       // entering a dense downtown block never stalls for 285 ms binding 150 rigs
       // at once; deferred rigs draw whole via Three.js for 1-2 frames then pool.
       const isFresh = !r.recs.length;
-      if (isFresh && _newBinds > 0 && _newBindMs >= NEW_RIG_BUDGET_MS) continue;
+      if (isFresh && _newBinds > 0 && _newBindMs >= NEW_RIG_BUDGET_MS) { if (a.char && !aloneOk() && notYet(r, true)) parkRig(r); else { r.parked = false; r.shown = stamp; } continue; }
       // A rig waiting for texture paging draws itself via Three.js; retry
       // claiming its parts 1-in-4 frames instead of re-probing 35 parts every frame.
-      if (r.selfDrawn && !isFresh && ((stamp + g.id) & 3) !== 0) { r.skipStamp = stamp; continue; }
+      // (not when he has just changed his face or his hands: a part that comes with that lies where the sets left it)
+      if (r.selfDrawn && !isFresh && !r.parked && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 3) !== 0) { r.skipStamp = stamp; r.shown = stamp; continue; }
       // BEHIND-CAMERA & OCCLUDED PED FAST-PARK: a pooled rig strictly outside
       // this frame's padded view frustum or strictly behind a solid skyscraper
       // (viewscope.js 94.6) skips its 50-node walk + GPU instance draw completely.
@@ -1870,7 +1969,7 @@
           !r.parked && !isFresh && !r.selfDrawn && !a._npcAttached) {
         const gx = g.position.x, gy = g.position.y, gz = g.position.z, gry = g.rotation.y;
         if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 31) !== 0) {
-          r.skipStamp = stamp;
+          r.skipStamp = r.shown = stamp;
           if (_own) g._cbzMatrixOwnedFrame = _own;
           continue;
         }
@@ -1893,7 +1992,7 @@
           shiftRig(r, mx, my, mz);
           r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
         }
-        r.skipStamp = stamp;
+        r.skipStamp = r.shown = stamp;
         if (_own) g._cbzMatrixOwnedFrame = _own;
         continue;
       }
@@ -1910,7 +2009,7 @@
               shiftRig(r, mx, my, mz);
               r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
             }
-            r.skipStamp = stamp;
+            r.skipStamp = r.shown = stamp;
             if (_own) g._cbzMatrixOwnedFrame = _own;
             continue;
           }
@@ -1930,9 +2029,11 @@
       if (!(calm && r.q && r.qAt > 0 && stamp - r.qAt < (a.dead ? QUICK_DEAD : QUICK) && r._tierN === tierN && !isFresh && quickWalk(r, a.char))) {
         if (calm) { r.q = r.q || []; r.qr = r.qr || []; r.q.length = 0; } else r.q = null;
         walk(r, g);
-      }
+      } else r.late = false;
       r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y; r._lwL = lean; r._tierN = tierN;
       if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
+      if (a.char && notYet(r, r.late)) { parkRig(r); continue; }
+      r.shown = stamp;
       /* MATRIX AUTHORITY: walk() just composed a fresh, correct world matrix
          for every visible node of this rig — the render pass recomputing the
          same ~50 nodes again is pure duplicate work. Stamp the rig root so
@@ -2179,6 +2280,8 @@
   CBZ.pedInstanceView = function (camera, force) {
     if (!camera || !_cutOn || CBZ.CONFIG.PED_INSTANCED === false) return false;
     const same = camera === _cutFor && _cutM.equals(camera.matrixWorld) && _cutP.equals(camera.projectionMatrix);
+    // (a photograph waits for every program, so whoever this frame's cut kept back is in it: notYet)
+    if (_held && CBZ.renderer && CBZ.renderer.cbzDeferUnlinked !== true) force = true;
     if (same && !force) return false;
     // (we are inside the draw, and its walk goes by the list of batches that had anybody in
     // view of the FIRST lens. A woman only the second one sees was drawn as far as her parts
@@ -2231,7 +2334,7 @@
     if (poolRoot && !poolRoot.visible) poolRoot.visible = true;
     stamp++;
     _lastParent = null;
-    fallbackMeshes = 0;
+    fallbackMeshes = 0; _held = 0;
     _fallbackTexs.clear();
     const defBefore = pageDeferred;
     _pageNew = 0; _pageMs = 0; _newBindMs = 0; _newBinds = 0;
@@ -2726,6 +2829,9 @@
       // bodies drawing themselves whole because a pool could not take them
       // (table or capacity full). Evidence, not an invariant — expect 0.
       selfDrawnRigs: countSelfDrawn(),
+      // bodies kept out of a frame because not everything of theirs was linked, and
+      // those already in view whom that caught in pieces (NOBODY IN PIECES). Pin the second at 0.
+      notYet: nLate, inPieces: nLateSeen,
     };
   };
   function countSplit() {

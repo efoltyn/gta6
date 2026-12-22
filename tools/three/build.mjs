@@ -229,11 +229,12 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // ---- packed / far-cut geometry is never drawn ---------------------------
   // core/batch.js + core/citystream.js mark a geometry whose arrays are
   // packed away (_cbzNoDraw); city/playercars.js gives car cabins a far cut
-  // (_cbzFar, decided by self.__cbzFar). Both must stop the draw here, in
+  // (_cbzFar, decided by self.__cbzFar; a set packed for the lens with nobody of
+  // it in sight, self.__cbzPack: core/drawpack.js). Both must stop the draw here, in
   // projectObject, so no path can reach a frame with them.
   ["build/three.module.js",
     "\t\t\t\t} else if ( object.isMesh || object.isLine || object.isPoints ) {\n\n\t\t\t\t\tconst frustum = camera.isArrayCamera ? _frustumArray : _frustum;\n\n\t\t\t\t\tif ( ! object.frustumCulled || object.intersectsFrustum( frustum ) ) {",
-    "\t\t\t\t} else if ( object.isMesh || object.isLine || object.isPoints ) {\n\n\t\t\t\t\tconst frustum = camera.isArrayCamera ? _frustumArray : _frustum;\n\t\t\t\t\tconst _cbzG = object.geometry;\n\n\t\t\t\t\tif ( ( ! object.frustumCulled || object.intersectsFrustum( frustum ) ) && ! ( _cbzG && ( _cbzG._cbzNoDraw || ( _cbzG._cbzFar && globalThis.__cbzFar && globalThis.__cbzFar( object, camera ) ) ) ) ) {",
+    "\t\t\t\t} else if ( object.isMesh || object.isLine || object.isPoints ) {\n\n\t\t\t\t\tconst frustum = camera.isArrayCamera ? _frustumArray : _frustum;\n\t\t\t\t\tconst _cbzG = object.geometry;\n\n\t\t\t\t\tif ( ( ! object.frustumCulled || object.intersectsFrustum( frustum ) ) && ! ( _cbzG && ( _cbzG._cbzNoDraw || ( _cbzG._cbzFar && globalThis.__cbzFar && globalThis.__cbzFar( object, camera ) ) || ( globalThis.__cbzPack && globalThis.__cbzPack( object, camera ) ) ) ) ) {",
     1, "projectObject: _cbzNoDraw / _cbzFar"],
   // ...and in the SHADOW pass, which walks the scene itself and never goes
   // through projectObject. A packed geometry (its arrays put away by the
@@ -258,12 +259,17 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // appears a few frames late instead of freezing the game. One readiness
   // question per program per frame (the answer is a round trip to the GPU
   // process; hundreds of objects can share one program). Render targets are
-  // never deferred: a bake that is drawn once must be complete. Without the
+  // never deferred: a bake that is drawn once must be complete. All but one: the
+  // SHADOW MAP (what is drawn with a MeshDepthMaterial). It is drawn again a few
+  // times a second, so a shadow that waits for its program is there a moment later;
+  // waited for, the first one after the sun's switch stood behind every program
+  // the driver had in hand: 10.4 s in one frame, twelve seconds into play
+  // (2026-12-22, looks/r49/progF). Without the
   // extension isReady() is true at once and nothing changes. core/fxwarm.js
   // owns the switch (CBZ.CONFIG.SHADER_DEFER) and counts cbzDeferred.
   ["build/three.module.js",
     "\t\t\tlet refreshProgram = false;\n\t\t\tlet refreshMaterial = false;\n\t\t\tlet refreshLights = false;\n\n\t\t\tconst p_uniforms = program.getUniforms(),",
-    "\t\t\tif ( _this.cbzDeferUnlinked === true && program.cbzLinked !== true && _currentRenderTarget === null ) { // CBZ: never wait for a link (tools/three/build.mjs)\n\n\t\t\t\tconst _cbzF = info.render.frame;\n\n\t\t\t\tif ( program.cbzPollFrame === _cbzF || program.isReady() !== true ) {\n\n\t\t\t\t\tprogram.cbzPollFrame = _cbzF;\n\t\t\t\t\t_this.cbzDeferred = ( _this.cbzDeferred | 0 ) + 1;\n\t\t\t\t\treturn null;\n\n\t\t\t\t}\n\n\t\t\t\tprogram.cbzLinked = true;\n\n\t\t\t}\n\n\t\t\tlet refreshProgram = false;\n\t\t\tlet refreshMaterial = false;\n\t\t\tlet refreshLights = false;\n\n\t\t\tconst p_uniforms = program.getUniforms(),", 1, "setProgram: defer an unlinked program"],
+    "\t\t\tif ( _this.cbzDeferUnlinked === true && program.cbzLinked !== true && ( _currentRenderTarget === null || material.isMeshDepthMaterial === true ) ) { // CBZ: never wait for a link (tools/three/build.mjs)\n\n\t\t\t\tconst _cbzF = info.render.frame;\n\n\t\t\t\tif ( program.cbzPollFrame === _cbzF || program.isReady() !== true ) {\n\n\t\t\t\t\tprogram.cbzPollFrame = _cbzF;\n\t\t\t\t\t_this.cbzDeferred = ( _this.cbzDeferred | 0 ) + 1;\n\t\t\t\t\treturn null;\n\n\t\t\t\t}\n\n\t\t\t\tprogram.cbzLinked = true;\n\n\t\t\t}\n\n\t\t\tlet refreshProgram = false;\n\t\t\tlet refreshMaterial = false;\n\t\t\tlet refreshLights = false;\n\n\t\t\tconst p_uniforms = program.getUniforms(),", 1, "setProgram: defer an unlinked program"],
   ["build/three.module.js",
     "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tstate.setMaterial( material, frontFaceCW );",
     "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tif ( program === null ) return; // CBZ: still linking; drawn when the driver is done (cbzDeferUnlinked)\n\n\t\t\tstate.setMaterial( material, frontFaceCW );", 1, "renderBufferDirect: skip a deferred program"],

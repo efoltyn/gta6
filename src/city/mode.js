@@ -358,6 +358,10 @@
     // every program the live scene already needs starts linking on the GPU
     // now, behind the build (core/fxwarm.js)
     if (CBZ.shaderQueueWorld) { try { CBZ.shaderQueueWorld(); } catch (e) { console.error("[shader queue]", e); } }
+    // ... and the people's: the driver takes them one after the other, and a person is
+    // not shown before all of his are linked (entities/pedinstance.js). Asked for here,
+    // behind the sky and before there is a world to ask for, they have the build to do it in
+    if (CBZ.peopleWarmSteps && CBZ.cityOutfitFor) { try { yield* CBZ.peopleWarmSteps(); } catch (e) { console.error("[people warm]", e); } }
     const colStart = CBZ.colliders ? CBZ.colliders.length : 0;
     const platStart = CBZ.platforms ? CBZ.platforms.length : 0;
     const bootOrigin = resolveBootStreamOrigin(g);
