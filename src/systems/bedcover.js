@@ -104,7 +104,9 @@
     const caps = cv.caps; caps.length = 0;
     const tmp = cv._tmp;
     for (let i = 0; i < cv.meshes.length; i++) {
-      const o = cv.meshes[i], bb = o.geometry.boundingBox;
+      // (the list is half a second old: a part that has been dressed anew since then has a shape nobody has measured yet)
+      const o = cv.meshes[i]; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox; if (!bb || bb.isEmpty()) continue;
       _c.addVectors(bb.min, bb.max).multiplyScalar(0.5);
       const h = [(bb.max.x - bb.min.x) / 2, (bb.max.y - bb.min.y) / 2, (bb.max.z - bb.min.z) / 2];
       const ax = [0, 1, 2].sort((p, q) => h[q] - h[p]);      // longest first
