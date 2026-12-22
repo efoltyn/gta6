@@ -1120,7 +1120,7 @@
   function makeRow(g, x, y, z, yaw, look, kid) {
     const G = storeGroup(); if (!G) return -1;
     const C = clips();
-    const r = G.add(x, y, z, yaw, look, C.idle, rnd(), 0.25, kid ? { scale: 0.64 + rnd() * 0.08, prot: true } : (gKind[g] === KIND.TEENS ? { scale: 0.93 + rnd() * 0.04 } : null));
+    const r = G.add(x, y, z, yaw, look, C.idle, rnd(), 0.25, kid ? { scale: 0.64 + rnd() * 0.1, prot: true } : { scale: gKind[g] === KIND.TEENS ? 0.93 + rnd() * 0.04 : 0.95 + rnd() * 0.1 });
     if (r < 0) return -1;
     S.pnow[r] = 1; S.posT[r] = stamp();
     mKid[r] = kid ? 1 : 0; mRig[r] = -1; mStand[r] = 0; mPhone[r] = 0; mLat[r] = 0; mFwd[r] = 0;
@@ -2098,16 +2098,25 @@
     let ped = null;
     try {
       const opts = { kind: "civilian", allowVisibleSpawn: true, _street: true, gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
-      if (build === "kid") opts.age = 6 + ((rnd() * 6) | 0);
+      if (build === "kid") opts.age = 6 + ((rnd() * 4) | 0);
+      /* THE ONE WHO WALKS UP IS THE ONE YOU SAW. A row is drawn as the baked man or woman
+         (short hair, long hair, an ordinary build); the body for it had a haircut, a height
+         and a girth of its own by the dice, so sixteen metres off people changed before your
+         eyes: bald, a head taller, twice as wide. He has the row's hair, builds that look the
+         same from there, and the row its own height, for which the nearest body is taken. */
+      opts.hairStyle = opts.gender === "f" ? "long" : "short";
+      if (build !== "kid") { opts.physique = pick(["average", "average", "slim", "athletic", "stocky"]); opts.stature = 0.95 + rnd() * 0.1; }
       ped = CBZ.cityMakePed(PARK, PARK, rnd, opts);
     } catch (e) { ped = null; }
     if (!ped) return null;
     ped._crowd = true; ped._parked = true; ped._street = true; ped.group.visible = false;
+    { const m = ped.group.userData && ped.group.userData.characterMetric; ped._streetK = m && m.height > 0 ? m.height / (1.82 * (isWoman(ped) ? 0.946 : 1)) : 1; }      // (his height as the scale of the baked body)
     ped.pos.set(PARK, 0, PARK); if (ped.target) ped.target.set(PARK, 0, PARK);
     root.add(ped.group);
     CBZ.cityPeds.push(ped);
     return ped;
   }
+  function isWoman(ped) { const P = ped.char && ped.char.profile; return !!(P ? P.fem : ped.gender === "f"); }
   function prewarmTick() {
     if (poolReady) return;
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
@@ -2327,7 +2336,7 @@
       const ms = members(mG[r0], _ms2).slice();
       for (const r of ms) {
         if (mRig[r] >= 0 || S.life[r] !== ST.ALIVE || mStand[r] === 4) continue;
-        const ent = freeEntry(mKid[r] ? "kid" : bodyOf(r));
+        const ent = freeEntry(mKid[r] ? "kid" : bodyOf(r), r);
         if (!ent) continue;
         assign(ent, r); made++;
       }
@@ -2340,7 +2349,7 @@
   function promoteNow(r) {
     if (mRig[r] >= 0) { const e = POOL[mRig[r]]; return e && e.ped && !e.ped.dead ? e.ped : null; }
     if (S.life[r] !== ST.ALIVE || mStand[r] === 4 || (CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) return null;
-    const ent = freeEntry(mKid[r] ? "kid" : bodyOf(r));
+    const ent = freeEntry(mKid[r] ? "kid" : bodyOf(r), r);
     if (!ent) return null;
     assign(ent, r);
     return ent.ped;
@@ -2366,9 +2375,11 @@
     const C = CBZ.crowdGPU, L = C && C.lookOf ? C.lookOf(S.look[r]) : null;
     return L && L.build === "f" ? "f" : "m";
   }
-  function freeEntry(build) {
-    for (const e of POOL) if (e.ped && e.row < 0 && e.build === build) return e;
-    return null;
+  // the free body nearest to him in height
+  function freeEntry(build, r) {
+    const k = S.scale[r] || 1; let best = null, bd = 9;
+    for (const e of POOL) if (e.ped && e.row < 0 && e.build === build) { const d = Math.abs((e.ped._streetK || 1) - k); if (d < bd) { bd = d; best = e; } }
+    return best;
   }
   // a detached rig hands back to the street: a solo walker on the nearest pavement
   function reattach(r, ent) {

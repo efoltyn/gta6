@@ -1057,6 +1057,7 @@
        the rig has an older body (torsoSpec `elder`) and the near face a skin for
        it. The roll that greyed him is the one that says so; no draw of its own.
        One build for them all: two shapes more in the whole city, not sixteen. */
+    if (opts.physique) _look.physique = opts.physique; if (opts.stature) _look.stature = opts.stature;      // (who must be the one you saw from afar: streetlife.js makePooled)
     const elder = ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
       (_look.hair === HAIR[3] ? 61 : _look.hair === HAIR[5] ? 68 : 0) || 0;
     if (elder) { _look.age = elder; _look.physique = "average"; }
