@@ -4468,7 +4468,7 @@
     tgt.alarmed = Math.max(tgt.alarmed || 0, 6); tgt.fear = Math.min(10, (tgt.fear || 0) + 2);
     tgt.mem = att;                                     // who did it: the threat the brain reads
     const dare = CBZ.citySizeUpHit ? CBZ.citySizeUpHit(tgt, att) : true;
-    if (!tgt.rage && dare && !tgt.restraint && (tgt.aggr || 0) >= (A0().bold || 0.5)) { tgt.rage = att; tgt.state = "fight"; }   // fight back — never with wrists tied (restrain.js owns him)
+    if (!tgt.rage && dare && !tgt.restraint && !colleagues(tgt, att) && (tgt.aggr || 0) >= (A0().bold || 0.5)) { tgt.rage = att; tgt.state = "fight"; }   // fight back — never with wrists tied (restrain.js owns him)
     // what he says (the body above is already decided), and the street that saw it
     const V = CBZ.voice;
     if (V) {
@@ -4619,7 +4619,17 @@
      up, silent, and the man steps off the line to the other side (move()). */
   function stateMan(p) {
     return !!(p && !p._presStorm && !p._coup && !p._turned && !p.rampage &&
-      (p.kind === "cop" || p._protUnit || p._protRole || p._protOff || p._motorcade || p.organization === "state" || p.organization === "military"));
+      (p.kind === "cop" || p._protUnit || p._protRole || p._protOff || p._motorcade || p.organization === "state" || p.organization === "military" || /^(secret service|federal agent)/i.test(p.job || "")));
+  }
+  CBZ.cityStateMan = stateMan;
+  /* NOBODY OF THE STATE FIRES AT ANOTHER. (Page, storm5: an officer in the street
+     and a Secret Service man at a door shot at each other for half a minute. To
+     the police he was a man with heat on him, like any other; to him the officer
+     was somebody who had hit him.) Whoever has gone over is not one of them any
+     more (stateMan), an order is an order, and one who is after the President
+     himself is nobody's colleague. */
+  function colleagues(a, b) {
+    return stateMan(a) && stateMan(b) && !a._order && !b._order && !(b.rage && (b.rage.isPlayer || b.rage === CBZ.player || (CBZ.city && b.rage === CBZ.city.playerActor)));
   }
   function sameSide(a, b) {
     if (a.gang || b.gang) return !!a.gang && a.gang === b.gang;
@@ -4792,6 +4802,7 @@
     // brain (crew, rage, reprisal) routed here. The grappled state already
     // suppressed itself via attackCD; this covers cuffed/escorted/in_vehicle.
     if (att.attackCD > 0 || !tgt || tgt.dead || att.restraint) return;
+    if (colleagues(att, tgt)) { if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
     const dh = Math.hypot(dx, dz);                        // horizontal gap
     // A RIFLE'S RANGE IS THE RIFLE'S. The old flat 26 was the same for a

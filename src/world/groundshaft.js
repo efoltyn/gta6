@@ -148,6 +148,15 @@
   // cause and calls killfeed via reportDeath); the city routes the player
   // through cityHurtPlayer and a ped through the wrapped cityKillPed, so every
   // death below appears in the ONE feed with its own cause string.
+  // WHAT KILLED HIM IN THERE. Every hole in the ground is one of these shafts (a
+  // bomb's crater, a tunnel's mouth, a bunker's broken roof), and all of them said
+  // "sinkhole" (city/death.js knows these words)
+  function deathIn(h, fell) {
+    if (h.bowl) return fell ? "killed by the fall into the crater" : "buried alive under the rubble of the crater";
+    if (h.through) return fell ? "killed by the fall through the broken roof" : "crushed under the rubble";
+    if (h.tunnelMouth) return fell ? "killed by the fall down the shaft" : "buried alive in the shaft";
+    return fell ? "killed by the fall into the sinkhole" : "buried alive in the sinkhole";
+  }
   function hurt(a, dmg, cause, imp) {
     if (!a || a.dead || dmg <= 0) return;
     if (survMode()) { CBZ.surv.hurt(a, dmg, Object.assign({ cause: cause }, imp || {})); return; }
@@ -1939,7 +1948,7 @@
         if (v > FALL_SAFE && !already) {
           const ex = v - FALL_SAFE;
           stats.falls++;
-          hurt(a, FALL_K * ex * ex + ex * 2.0, "killed by the fall into the sinkhole", { fromX: h.x, fromZ: h.z });
+          hurt(a, FALL_K * ex * ex + ex * 2.0, deathIn(h, true), { fromX: h.x, fromZ: h.z });
           if (a.isPlayer && CBZ.shake) CBZ.shake(Math.min(1.4, 0.3 + ex * 0.05));
           if (CBZ.sfx && a.isPlayer) CBZ.sfx("ko");
         }
@@ -1960,7 +1969,7 @@
       const crouched = a.isPlayer ? !!(CBZ.player && CBZ.player.crouch) : false;
       const dps = BURY_DPS * (crouched ? 0.3 : 1) * (1 - Math.min(0.75, age / 60));
       const before = a.isPlayer ? (CBZ.player && CBZ.player.hp) : a.hp;
-      hurt(a, dps * dt, "buried alive in the sinkhole", { fromX: h.x, fromZ: h.z });
+      hurt(a, dps * dt, deathIn(h, false), { fromX: h.x, fromZ: h.z });
       const after = a.isPlayer ? (CBZ.player && CBZ.player.hp) : a.hp;
       if (before > 0 && after != null && after <= 0) stats.buried++;
     });

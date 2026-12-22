@@ -389,7 +389,7 @@
     transit: { cat: "goods", cls: "flow" },   lodging: { cat: "goods", cls: "flow" }, motel: { cat: "goods", cls: "flow" },
     paintball: { cat: "goods", cls: "retail" }, arena: { cat: "goods", cls: "night" },
     raceway: { cat: "goods", cls: "retail" }, racepark: { cat: "goods", cls: "retail" },
-    chop: { cat: "goods", cls: "retail" },    carlot: { cat: "luxury", cls: "retail" },
+    chop: { cat: "goods", cls: "night" },     carlot: { cat: "luxury", cls: "retail" },
     hospital: { cat: "goods", cls: "flow" },  bank: { cat: "goods", cls: "retail" },
     realtor: { cat: "goods", cls: "retail" },
   };
@@ -1587,7 +1587,6 @@
       add("dogs", "Bet the dogs", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("dogs", vv); });
     }
     if (kind === "gym" || kind === "arena") add("card", "Fight card", fightCard);
-    if (kind === "chop") add("chop", "Sell a car", function (vv) { tell(vv, "Drive it into the bay out front. I pay on the hook."); });
     // a security firm's desk takes on guards first; its kit is sold after
     if (kind === "security") add("guard", "Guard work", function () { career("security"); });
     if (kind === "realtor" && CBZ.cityHomeMenu && !(CBZ.cityRealtyLive && CBZ.cityRealtyLive(lot))) add("homes", "Homes", function () { CBZ.cityHomeMenu(); });
