@@ -220,7 +220,7 @@
     // who stands at it: the man with the list, the man who looks into the lorry
     P.guards = [{ id: "gate", x: E - 14.5, z: -5.1, face: Math.PI / 2, kind: "checkpoint" }, { id: "search", x: E - 13.6, z: -18.6, face: -Math.PI / 2 }];
     P.signs = [{ text: "stop", x: E + 3, z: -14.2, face: 1 }, { text: "area", x: E + 14, z: -15.5, face: 1 }, { text: "area", x: E + 14, z: 15.5, face: 1 }, { text: "bay", x: E - 3.2, z: -18, face: 1 }];
-    build("watchtower", E - 14, -42, 3.4, 3.4, { id: "gatetower" });
+    build("watchtower", E - 14, -42, 3.4, 3.4, { id: "gatetower", sweep: [[250, -20], [275, 0], [250, 24], [243, -110]] });
     P.hesco.push({ x0: E - 4, z0: 15, x1: E - 4, z1: 24, layers: 2 });
     P.hesco.push({ x0: E - 4, z0: -15, x1: E - 4, z1: -32, layers: 2 });
     // the barriers: x, z of the foot, the way the arm points (dx, dz), the way in (nx, nz), which lane it shuts
@@ -237,10 +237,17 @@
       P.signs.push({ text: "stop", x: NGX - 9.5, z: N - 3, face: 2 }, { text: "area", x: NGX + 9.5, z: N - 12, face: 2 });
       P.anchors.northGate = { x: NGX, z: N + 6 };
     }
-    // corner towers: the wire is watched
-    // (the north-west one stands beside the range, not behind its targets: it was in the line of fire)
-    [[W + 42, N + 18], [E - 18, N + 18], [W + 18, S - 18], [E - 18, S - 18]].forEach(function (c, i) {
-      build("watchtower", c[0], c[1], 3.4, 3.4, { id: "corner" + i, corner: true });
+    /* THE TOWERS: seven, none further than three hundred metres from the next, so
+       that each man has another in sight. (Four corners, 450 m apart, saw nothing
+       of each other.) The north-west one stands beside the range, not behind its
+       targets. What they do not see is meant: the north-east corner behind the
+       containers, the west wire behind the fuel tanks and the shelters.
+       `sweep`: what the lamp on its roof goes over after dark, from the first
+       point to the last and back. */
+    [["northwest", W + 42, N + 18, [[-236, -170], [-236, -246], [-130, -246], [-40, -246]]], ["north", 92, N + 14, [[-20, -246], [60, -262], [150, -246]]],
+     ["west", W + 18, -52, [[-238, -100], [-238, -20], [-238, 24]]], ["southwest", W + 18, S - 18, [[-238, 160], [-238, 246], [-160, 246]]], ["south", 46, S - 15, [[-20, 246], [60, 246], [140, 246]]],
+     ["southeast", E - 18, S - 18, [[150, 246], [238, 246], [238, 170], [238, 120]]]].forEach(function (c) {
+      build("watchtower", c[1], c[2], 3.4, 3.4, { id: c[0], corner: true, sweep: c[3] });
     });
 
     /* ---------------- THE WIRE ----------------
@@ -362,6 +369,20 @@
       });
     });
     P.anchors.supply = { x: 128, z: -205 };
+
+    /* ---------------- LIGHT ----------------
+       Lamps where people work and walk after dark: the gate road, the gates, the
+       motor pool, the streets between the barracks, the headquarters, the edge of
+       the apron. (The base had none: after dark it was one black field with the
+       runway's lamps in it.) Where there is none: the wire, the range, behind the
+       tanks, the containers, the far side of the runway. [x, z, height, the way it looks] */
+    const NO = Math.PI, SO = 0, EA = Math.PI / 2, WE = -Math.PI / 2;
+    P.poles = [[-176, -9, 7, SO], [-131, -9, 7, SO], [-60, -9, 7, SO], [-14, -9, 7, SO], [44, -9, 7, SO], [196, 14.6, 8, NO], [228.5, 14.6, 8, NO], [205.5, -23.5, 8, EA], [221, -24.8, 8, SO],
+      [70.5, -30, 11, EA], [70.5, -104, 11, EA], [210, -60, 11, WE], [210, -106, 11, WE], [140, -107.5, 9, SO],
+      [-150, -148, 7, SO], [-46, -148, 7, SO], [20, -148, 7, SO], [-95, -186, 7, NO], [-35, -186, 7, NO], [24, -186, 7, NO], [-98, -95, 6, SO], [-122, -95, 6, SO], [-38, -94, 7, NO], [-152, -48, 7, EA], [-68, -48, 7, WE],
+      [51, N + 11.5, 7, SO], [69, -200, 7, WE], [104, -205, 8, EA], [152, -199, 8, NO], [-85.4, S - 11, 6, SO],
+      [-147, 58.6, 12, SO], [-36, 58.6, 12, SO], [4, 58.6, 12, SO], [88, 58.6, 12, SO], [147.5, 28, 10, EA], [147.5, 58, 10, EA], [-166.8, 44, 6, WE]].map(function (q) { return { x: q[0], z: q[1], h: q[2], ang: q[3] }; });
+    P.poles.push({ x: E - 20, z: -10, h: 5.4, ang: SO, bare: true });          // (the lamps under the roof at the gate: no mast)
 
     /* ---------------- KEEP-OUTS + SITES FOR OTHER PACKAGES ---------------- */
     P.keepOut = rect(RW.x0 - 8, RW.z - RW.w / 2 - 2, RW.x1 + 8, RW.z + RW.w / 2 + 2);
@@ -1053,6 +1074,17 @@
     // (the foot of its slope can be walked up, the wall not walked through)
     const c = host.solid(b.x, b.z, along ? W * 0.62 : L - 1, along ? L - 1 : W * 0.62, 0, H * 0.72, "earth"); if (c) c.mat = "sand";
   }
+  // THE LAMP POLES: a mast, an arm, a flat head; one instanced mesh each. What they
+  // light is the city's to do (the host hands them to its street lamps)
+  function lampPoles(K, host, L) {
+    L = L.filter(function (p) { return !p.bare; }); if (!L.length) return; const THREE = T(), y = host.y || 0, d = new THREE.Object3D(), ARM = 1.5;
+    const put = function (geo, mat, f, name) { const im = new THREE.InstancedMesh(geo, mat, L.length); L.forEach(function (p, i) { f(p); d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.instanceMatrix.needsUpdate = true; im.name = name; im.castShadow = name === "base-poles"; K.root.add(im); };
+    const mast = new THREE.CylinderGeometry(0.07, 0.12, 1, 8); mast.translate(0, 0.5, 0);
+    put(mast, cm(0x5c6066), function (p) { d.position.set(p.x, y, p.z); d.rotation.set(0, 0, 0); d.scale.set(p.h > 9 ? 1.6 : 1, p.h, p.h > 9 ? 1.6 : 1); }, "base-poles");
+    const arm = new THREE.BoxGeometry(0.09, 0.09, ARM); arm.translate(0, 0, ARM / 2); put(arm, cm(0x5c6066), function (p) { d.position.set(p.x, y + p.h - 0.06, p.z); d.rotation.set(0, p.ang, 0); d.scale.set(1, 1, 1); }, "base-pole-arms");
+    const head = new THREE.BoxGeometry(0.34, 0.12, 0.7); head.translate(0, -0.06, ARM); put(head, cm(0xf6efe0, { emissive: 0xffe2b0, ei: 0.8 }), function (p) { d.position.set(p.x, y + p.h, p.z); d.rotation.set(0, p.ang, 0); d.scale.setScalar(p.h > 9 ? 1.5 : 1); }, "base-pole-heads");
+    L.forEach(function (p) { host.solid(p.x, p.z, 0.28, 0.28, 0, p.h, "pole"); });
+  }
   // SHIPPING CONTAINERS: twenty feet, doors at one end; one instanced mesh for the yard
   function boxYard(K, host, L) {
     if (!L.length) return null; const THREE = T(), BW = 6.06, BH = 2.59, BD = 2.44, y = host.y || 0, TINT = [0x4d573d, 0x7a4a34, 0x9a8a63, 0x3f5560];
@@ -1464,7 +1496,7 @@
           case "firestation": K.out.fire = fireStation(K, host, b); break;
           case "watchtower": {
             const t = watchtower(K, host, b, b.corner ? 0 : b.x - 20, b.corner ? 0 : b.z);
-            if (t) K.out.towers.push(Object.assign({ id: b.id, corner: !!b.corner }, t));
+            if (t) K.out.towers.push(Object.assign({ id: b.id, corner: !!b.corner, sweep: b.sweep || null }, t));
             break;
           }
           case "guardhouse":
@@ -1482,6 +1514,7 @@
     hescoRuns(K, host, runs);
     signBoards(K, host, P.signs || []);
     boxYard(K, host, P.boxes || []);
+    lampPoles(K, host, P.poles || []);
     yield "hesco";
     if (host.merge !== false) K.out.drawCalls = mergeStatic(K.root, K.out.ground);
     return K.out;

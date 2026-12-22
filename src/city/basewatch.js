@@ -76,6 +76,7 @@
   const WARN_AT = 0, ORDER_AT = 4, DETAIN_AT = 8, HOSTILE_AT = 13;
   const CALM_T = 20;                // s unseen outside the wire before the ladder resets
   const LOOK_R = 36;                // m a soldier looks twice at a uniform
+  const TOWER_R = 100;              // m a man on a tower's deck looks, with nothing else to do
 
   const W = {
     level: 0, susp: 0, seer: null, seenT: -1e9, scanT: 0, unseen: 0,
@@ -85,6 +86,7 @@
   // what a job knows (CBZ.cityBaseLens) and whether the base is at stand-to
   const LENS = [];
   const STAND = { on: false, at: null };
+  const LAST = { x: null, z: null };            // where a soldier last saw him
 
   function base() { return CBZ._militaryBase || null; }
   function PA() { return CBZ.city && CBZ.city.playerActor; }
@@ -142,7 +144,8 @@
       const q = L[i];
       if (!q || q.dead || (q.ko || 0) > 0 || q.inCar || q._parked || !q.pos) continue;
       const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z);
-      if (d > SEE_R || d >= bd) continue;
+      const R = q.pos.y > 3 && q._post && q._post.y > 3 ? TOWER_R : SEE_R;
+      if (d > R || d >= bd) continue; _see.range = R;
       let ok = false;
       if (per && per.sees) { try { ok = per.sees(q, pa || P, _see); } catch (e) { ok = false; } }
       else ok = d < 20;
@@ -216,6 +219,8 @@
     STAND.at = on && at && isFinite(at.x) ? { x: at.x, z: at.z } : null;
     return STAND.on;
   };
+  // where he was when somebody last saw him, and how far the ladder is up (the lamps on the towers go there)
+  CBZ.cityBaseLast = function () { return { level: W.level, x: LAST.x, z: LAST.z }; };
   CBZ.cityBaseStandTo.on = function () { return STAND.on; };       // (the gate asks: city/island_military.js)
   // "that one, there": the cover is gone and the ladder jumps to `level`
   // (3 reported as an intruder, 4 hostile). `by` says it; null for nobody.
@@ -227,7 +232,7 @@
     W.doubt = 0; W.doubtBy = null; W.caller = null;
     const n = Math.max(1, Math.min(4, level || 3));
     W.where = whereAt(base(), P.pos.x, P.pos.z);
-    W.seenT = now(); W.unseen = 0; if (by) W.seer = by;
+    W.seenT = now(); W.unseen = 0; if (by) W.seer = by; LAST.x = P.pos.x; LAST.z = P.pos.z;
     W.susp = Math.max(W.susp, [0, WARN_AT, ORDER_AT, DETAIN_AT, HOSTILE_AT][n]);
     // (the man who blew it has just said so: the jump itself is silent, the
     // report and the stand-to still happen)
@@ -431,7 +436,7 @@
     if (W.scanT > 0) { if (W.seer) faceYou(W.seer, P, dt); return; }
     const sdt = SCAN - W.scanT; W.scanT = SCAN;
     const seer = seerOf(P, PA());
-    if (seer) { W.seer = seer; W.seenT = now(); W.unseen = 0; } else { W.unseen += sdt; if (W.seer && now() - W.seenT > 3000) W.seer = null; }
+    if (seer) { W.seer = seer; W.seenT = now(); W.unseen = 0; LAST.x = P.pos.x; LAST.z = P.pos.z; } else { W.unseen += sdt; if (W.seer && now() - W.seenT > 3000) W.seer = null; }
     // IN UNIFORM: not trespassing on sight, but looked at
     if (uniformTrusted() && W.level === 0) {
       gateNod(P, B, seer);

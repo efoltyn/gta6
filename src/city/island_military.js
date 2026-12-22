@@ -411,6 +411,47 @@
       a.up = a.open ? Math.min(to, a.up + dt * 1.1) : Math.max(to, a.up - dt * 0.8); a.node.rotation.x = -a.up; gateSolid(a, a.up < 0.12);
     }
   }
+  /* ========================================================================
+     THE LAMPS ON THE TOWERS. After dark each goes over its own stretch of the wire,
+     to the end and back, at a walk, always the same way: you can learn it. Whoever
+     stands in it is lit for every eye on the base (systems/nightsight.js). When the
+     base stands to they leave the wire and go to where you were last seen.
+     ======================================================================== */
+  const LAMPS = { towers: [], root: null, built: false };
+  const LAMP_V = 9, LAMP_R = 5.5, LAMP_COS = Math.cos(Math.atan2(5.5, 8));            // m/s along the ground; the spot's radius
+  function lampStep(L, dt, want) {
+    if (want) { const d = Math.hypot(want.x - L.at.x, want.z - L.at.z), v = Math.min(d, 26 * dt); if (d > 0.1) { L.at.x += (want.x - L.at.x) / d * v; L.at.z += (want.z - L.at.z) / d * v; } return; }
+    let n = 0; for (let i = 0; i + 1 < L.path.length; i++) n += Math.hypot(L.path[i + 1].x - L.path[i].x, L.path[i + 1].z - L.path[i].z);
+    if ((L.wait = (L.wait || 0) - dt) <= 0) { L.s += L.dir * LAMP_V * dt; if (L.s >= n) { L.s = n; L.dir = -1; L.wait = 1.8; } else if (L.s <= 0) { L.s = 0; L.dir = 1; L.wait = 1.8; } }
+    let s = L.s, x = L.path[0].x, z = L.path[0].z; for (let i = 0; i + 1 < L.path.length; i++) { const a = L.path[i], b = L.path[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z), k = Math.min(1, Math.max(0, s / l)); x = a.x + (b.x - a.x) * k; z = a.z + (b.z - a.z) * k; s -= l; if (s <= 0) break; }
+    const d = Math.hypot(x - L.at.x, z - L.at.z), v = Math.min(d, 26 * dt); if (d > 0.01) { L.at.x += (x - L.at.x) / d * v; L.at.z += (z - L.at.z) / d * v; }
+  }
+  function lampBuild(L) {
+    if (L.g || !CBZ.softBeamMaterial || !CBZ.softPoolMaterial || !CBZ.unitBeamGeometry || !LAMPS.root) return;
+    const g = L.g = new THREE.Group(); g.name = "fort-searchlight"; g.userData.dynamic = true;
+    const K = LAMPS.kit || (LAMPS.kit = { cone: CBZ.unitBeamGeometry(0.06), flat: new THREE.PlaneGeometry(2, 2), beam: CBZ.softBeamMaterial(0xdfe9ff, 0.26), pool: CBZ.softPoolMaterial(0xdfe9ff, 0.5) }); K.beam._shared = K.pool._shared = true;
+    L.beam = new THREE.Mesh(K.cone, K.beam); L.pool = new THREE.Mesh(K.flat, K.pool);
+    L.pool.rotation.order = "YXZ"; [L.beam, L.pool].forEach(function (m) { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; g.add(m); }); LAMPS.root.add(g);
+  }
+  const _up = new THREE.Vector3(0, 1, 0), _to = new THREE.Vector3();
+  function lampTick(dt) {
+    const T = LAMPS.towers, P = CBZ.player; if (!T.length || !P || !P.pos) return;
+    const near = Math.abs(P.pos.x - CEN_X) < HX + 260 && Math.abs(P.pos.z - CEN_Z) < HZ + 260, on = near && (CBZ.nightAmount || 0) > 0.35 && !!(LAMPS.root && (LAMPS.root.parent || LAMPS.root.isScene || LAMPS.root === CBZ.scene));
+    const ST = CBZ.cityBaseStandTo, S = on && CBZ.cityBaseLast ? CBZ.cityBaseLast() : null, alarm = on && (S && S.level >= 3 || ST && ST.on && ST.on());
+    for (let i = 0; i < T.length; i++) {
+      const L = T[i]; if (!L.rec) { L.rec = { on: false, ox: L.x, oz: L.z, oy: L.y, x: 0, z: 0, reach: 0, cos: 1, wall: false }; L.at = { x: L.path[0].x, z: L.path[0].z }; if (CBZ.nightSight && CBZ.nightSight.beam) CBZ.nightSight.beam(L.rec); }
+      L.rec.on = on; if (!on) { if (L.g) L.g.visible = false; continue; }
+      const far = S && S.x != null && Math.hypot(S.x - L.x, S.z - L.z) < 210; lampStep(L, dt, alarm && far ? S : null); lampBuild(L);
+      const d = Math.hypot(L.at.x - L.x, L.at.z - L.z), len = Math.hypot(d, L.y); ux = (L.at.x - L.x) / (d || 1), uz = (L.at.z - L.z) / (d || 1);
+      // (what it lights is the spot, not the way to it: the beam is over your head until it comes down)
+      L.rec.ox = L.at.x - ux * 8; L.rec.oz = L.at.z - uz * 8; L.rec.oy = 1; L.rec.x = L.at.x; L.rec.z = L.at.z; L.rec.reach = 8 + LAMP_R; L.rec.cos = LAMP_COS;
+      if (L.g) {
+        L.g.visible = true; L.beam.position.set(L.x, L.y, L.z); _to.set(L.at.x - L.x, -L.y, L.at.z - L.z).normalize(); L.beam.quaternion.setFromUnitVectors(_up, _to); L.beam.scale.set(LAMP_R, len, LAMP_R);
+        L.pool.position.set(L.at.x, 0.09, L.at.z); L.pool.rotation.set(-Math.PI / 2, Math.atan2(L.at.x - L.x, L.at.z - L.z), 0); L.pool.scale.set(LAMP_R, LAMP_R * Math.min(3.2, len / L.y * 0.55 + 0.45), 1);
+      }
+    }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(38.73, lampTick);
   if (CBZ.onUpdate) CBZ.onUpdate(38.72, gateTick);
   // whoever sends a column: up now, for `s` seconds. state(): what each arm does
   CBZ.fortGate = { open: function (s) { GATE.hold = Math.max(GATE.hold, s == null ? 20 : s); }, state: function () { return GATE.arms.map(function (a) { return { gate: a.gate, lane: a.lane, up: +(a.up / ARM_UP).toFixed(2), broken: !!a.broken, x: a.x, z: a.z }; }); }, rule: gateRule };
@@ -1187,6 +1228,19 @@
     // CBZ._militaryBase.towers (garrison.js stands a man on each, and they
     // climb the ladders to get there; the one at the gate stood empty)
     const towers = (KIT.towers || []).slice();
+
+    // THE LAMPS ARE STREET LAMPS LIKE ANY OTHER: city/shopglow.js gives every head on
+    // this list its pool on the ground, a real light when you are near, a point of
+    // light from far off, and systems/nightsight.js counts them (built again: once)
+    if (PLAN && PLAN.poles) {
+      const L = city._townLampHeads || (city._townLampHeads = []), had = city._fortLamps || (city._fortLamps = {});
+      PLAN.poles.forEach(function (p) {
+        const x = CEN_X + p.x + Math.sin(p.ang) * 1.5, z = CEN_Z + p.z + Math.cos(p.ang) * 1.5, k = Math.round(x) + "," + Math.round(z); if (had[k]) return; had[k] = 1;
+        L.push({ im: null, i: 0, x: x, z: z, y: p.h - 0.12, h: p.h, ang: p.ang });
+      });
+    }
+    LAMPS.towers = towers.filter(function (t) { return t.sweep; }).map(function (t, i) { return { x: t.x, z: t.z, y: t.y + 2.6, path: t.sweep.map(function (q) { return { x: CEN_X + q[0], z: CEN_Z + q[1] }; }), s: i * 17, dir: 1, at: null, rec: null, g: null }; });
+    LAMPS.root = root;
 
     // ---- SANDBAG POSITIONS at both gates --------------------------------------
     if (CBZ.baseKit && CBZ.baseKit.sandbags && PLAN) {
