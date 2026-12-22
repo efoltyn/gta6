@@ -942,8 +942,13 @@
   }
 
   // ---- the tenant, minted (citystaff.js after-hook) and watched --------------
+  // A HOUSE (city/fitout_house.js) is one front door and several people: they
+  // share one record (home.house, tall: all its floors; mine(): asked when it
+  // matters, a house can become yours while its floors stand), and one of them
+  // speaks at a time.
   const TENANTS_LIVE = [];
   function tenantIn(ped, home) {
+    if (CBZ.cityIsChild && CBZ.cityIsChild(ped)) return;        // (a child challenges nobody)
     ped._home = home;
     // the gun is in his belt until he needs it
     if (ped.armed && CBZ.actorHolster) { try { CBZ.actorHolster(ped, true); } catch (e) {} }
@@ -951,7 +956,7 @@
   }
   function inFlat(h, p) {
     return p.x > h.x0 - 0.1 && p.x < h.x1 + 0.1 && p.z > h.z0 - 0.1 && p.z < h.z1 + 0.1 &&
-      p.y > h.y - 0.8 && p.y < h.y + 2.4;
+      p.y > h.y - 0.8 && p.y < h.y + (h.tall || 2.4);
   }
   function atDoor(h, p, r) {
     return Math.hypot(p.x - h.dx, p.z - h.dz) < r && p.y > h.y - 0.8 && p.y < h.y + 2.4;
@@ -980,6 +985,8 @@
     backoff: ["Okay! Okay! Just go."],
     standoff: ["Drop it! This is my home!", "You drop it!"],
   };
+  const HOUSE_LINES = Object.assign({}, HOME_LINES, { demand: ["Who the hell are you?", "Hey! This is my house!", "What are you doing in here?"], warn: ["Get out of my house.", "Out. Now. I'm calling the cops."] });
+  const HOUSE_ARMED = Object.assign({}, ARMED_LINES, { showGun: ["Get out or I'll shoot!", "I've got a gun! Get out!", "Back out the door. Now.", "Wrong house. Get out."] });
   function stir(ped, h) {
     const P = CBZ.player, L = CBZ.cityLadder;
     if (!L || !L.begin) return false;
@@ -997,7 +1004,7 @@
         start: armed || again ? "show" : undefined,
         act: armed ? "shoot" : undefined,
         patience: armed ? [2.5, 2.5, again ? 2.0 : 4.5] : [2.2, 2.6, 2.4],
-        lines: armed ? ARMED_LINES : HOME_LINES,
+        lines: h.house ? (armed ? HOUSE_ARMED : HOUSE_LINES) : armed ? ARMED_LINES : HOME_LINES,
         onEnd: function (p, r) {
           h.quietT = (CBZ.now || 0) / 1000 + 5;      // said his piece: not again from the hallway at once
           if (!p || p.dead) return;
@@ -1013,6 +1020,7 @@
         },
       });
     } catch (err) { e = null; }
+    if (e) h.who = ped;
     return !!e;
   }
   CBZ.fitoutTenants = function () { return TENANTS_LIVE.slice(); };   // who is home right now (probes read it)
@@ -1038,10 +1046,12 @@
       // a door he can see you have the right to is not a break-in
       if (!kicked && !(d && d.forced) && !inside) continue;
       if (d && CBZ.cityUnitDoors.keyed && CBZ.cityUnitDoors.keyed(d)) continue;
+      if (h.mine && h.mine()) continue;
+      if (h.house && h.who && h.who !== ped && !h.who.dead && h.who._ladder) continue;       // somebody is already saying it
       const asleep = !!ped._propBed;
       const close = Math.hypot(P.pos.x - ped.pos.x, P.pos.z - ped.pos.z) < 3.2;
       const wake = asleep ? ((kicked && (inside || atDoor(h, P.pos, 2.6))) || (inside && close))
-                          : (inside || (kicked && atDoor(h, P.pos, 2.6)));
+                          : ((inside && (!h.house || Math.abs((P.pos.y || 0) - (ped.pos.y || 0)) < 2.2)) || (kicked && atDoor(h, P.pos, 2.6)));      // (upstairs he does not hear you)
       if (wake) stir(ped, h);
     }
   });
@@ -1269,7 +1279,7 @@
      (d, t) frame every one of them is authored in. */
   CBZ.fitoutProps = { plant: plant, drawTV: drawTV, drawLaptop: drawLaptop,
     frame: frame, fbox: fbox, skinAt: skinAt, kitchen: drawKitchen, toilet: toilet, vanity: vanity,
-    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit,
+    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn,
     nightstand: nightstand, tableLamp: tableLamp, frameArt: frameArt, highChair: highChair,
     coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: function (B, x, y, z, nx, nz, len, col) { peg(B, axes(nx, nz), x, y, z, len, col); },
     PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS };

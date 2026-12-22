@@ -272,25 +272,28 @@
      Asked for the building YOU are in only: anybody else who is asked about is
      himself the somebody who has the light on. */
   const HERE = { r: null, y: 0, on: true };
-  function powered(r) {
-    const b = r.b, S = CBZ.structure;
+  function powered(l) {
+    const b = l.building, S = CBZ.structure;
     if (b.abandoned && !b.gang) return false;
-    if (S && S.state && r.l) { const q = S.state(r.l); if (q && (q.stage >= 4 || q.frac >= 0.5)) return false; }
+    if (S && S.state) { const q = S.state(l); if (q && (q.stage >= 4 || q.frac >= 0.5)) return false; }
     return true;
   }
-  function yours(r) {
-    const h = r.b.home, g = CBZ.game, s = g && g.citySpawnPoint;
-    return !!(h && h.owned || r.l && CBZ.cityHome && CBZ.cityHome.hasKey && CBZ.cityHome.hasKey(r.l) || r.l && CBZ.cityOwnsLot && CBZ.cityOwnsLot(r.l) || s && s.x > r.x0 && s.x < r.x1 && s.z > r.z0 && s.z < r.z1);
+  function within(l, p) { const b = l.building, x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz; return Math.abs(p.x - x) < b.w / 2 - 0.4 && Math.abs(p.z - z) < b.d / 2 - 0.4; }
+  function yours(l) {
+    const h = l.building.home, H = CBZ.cityHome, s = CBZ.game && CBZ.game.citySpawnPoint;
+    return !!(h && h.owned || H && H.hasKey && H.hasKey(l) || CBZ.cityOwnsLot && CBZ.cityOwnsLot(l) || s && within(l, s));
   }
-  function someoneUp(r, y) {
+  function someoneUp(l) {
     for (const list of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (list) for (let i = 0; i < list.length; i++) {
       const a = list[i], p = a && a.pos; if (!p || a.dead || a.ko > 0 || a._propBed || a._propLie || a.inCar) continue;
-      if (p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1 && Math.abs((p.y || 0) - y) < 3) return true;
+      if (within(l, p)) return true;
     }
     return false;
   }
-  function aHouse(r) { const H = CBZ.cityHome; return !!r.b.home && !!(r.b.isHouse || (H && H.isHouse && r.l ? H.isHouse(r.l) : (r.b.storeys || 9) <= 2)); }
-  function lightsOn(r, y) { return powered(r) && (!aHouse(r) || yours(r) || someoneUp(r, y)); }
+  // (a boarding house is a house by its plan and an inn by its use: it has its lights on)
+  function aHouse(l) { const H = CBZ.cityHome, b = l.building; return !!b.home && !(b._house && b._house.use === "inn") && !!(b.isHouse || (H && H.isHouse ? H.isHouse(l) : (b.storeys || 9) <= 2)); }
+  // (city/household.js is what its windows say to the street: the same answer in here)
+  function lightsOn(r) { const l = r.l; if (!l) return true; if (!powered(l)) return false; if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
 
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
@@ -438,7 +441,7 @@
       YOU.x = P.x; YOU.y = P.y; YOU.z = P.z;
       const r = houseAt(P.x, P.z, P.y), onFoot = !(CBZ.player.driving || CBZ.player._aircraft);
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
-      HERE.r = r; HERE.y = P.y; HERE.on = !r || !onFoot || lightsOn(r, P.y);
+      HERE.r = r; HERE.y = P.y; HERE.on = !r || !onFoot || lightsOn(r);
     }
     if (askT <= 0) {
       askT = 0.1;
@@ -466,7 +469,7 @@
 
   const NS = CBZ.nightSight = {
     rig: RIG,
-    unlit: 0,              // 0..1 you stand in a house at night with no light on (city/fitout.js: what its rooms give off by themselves)
+    unlit: 0,              // 0..1 you stand in a house at night with no light on
     beams: beams,
     beam: function (rec) { if (rec && beams.indexOf(rec) < 0) beams.push(rec); return rec; },
     drop: function (rec) { const i = beams.indexOf(rec); if (i >= 0) { beams[i] = beams[beams.length - 1]; beams.pop(); } },
@@ -477,6 +480,9 @@
     townGlow: townGlow,
     indoors: indoors,                    // in a lit room
     inside: function (x, z, y) { return !!houseAt(x, z, y) || indoors(x, z, y); },      // under a roof, lit or not
+    // a lot's own: has it power, is it one household's house, is it yours, is somebody awake in it (city/household.js)
+    powered: powered, house: aHouse, yours: yours, someoneUp: someoneUp,
+    unlitBox: function () { return HERE.r && !HERE.on ? HERE.r : null; },     // the building you stand in, when no light is on in it
     // why a spot counts as a room: "building" (a footprint), "walls" (what stands round it), or "" (tools/night-rooms-check.mjs)
     roomAt: function (x, z, y) { return inBuilding(x, z, y) ? "building" : enclosed(x, y || 0, z, null) ? "walls" : ""; },
     minSight: MIN_SIGHT,
