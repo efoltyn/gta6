@@ -14,8 +14,8 @@
    front moves by how decisive it was), and how much the country can stand
    (weariness grows with every battle and its dead).
 
-     a war of yours      battle after battle: three or four for a weak
-                         country, five to seven for an equal one
+     a war of yours      battle after battle, about four: a small country in
+                         twenty minutes, an equal one within the hour
      two other nations   one battle a day, and they wait while you are at war
                          (the battle core has room for two armies)
 
@@ -59,14 +59,14 @@
   const COMMIT_FRAC = 0.12;      // of a nation's soldiers on the line on any one day
   const COMMIT_MIN = 8, COMMIT_MAX = 150;
   const SHIFT_BASE = 0.04, SHIFT_DECISIVE = 0.12;    // the front moves 4..16 % of the road per battle
-  const FATIGUE_FIGHT = 6, FATIGUE_DEAD = 18, FATIGUE_LOSS = 7;   // weariness per battle: fought it, all its men dead in it, lost it
+  const FATIGUE_FIGHT = 5, FATIGUE_DEAD = 15, FATIGUE_LOSS = 6;   // weariness per battle: fought it, all its men dead in it, lost it
   const HOLD_BACK = 120;         // m of road: the holder digs in this far back from the front point, on its own side
   const ATTACK_BACK = 520;       // m: the attacker forms up this far back and comes across
   const MARCH = 17;              // m/s: a column's road speed when its country is at war (60 km/h; less if its slowest cannot)
   const MUSTER = [22, 34];       // s from the declaration to the first hull through the gate: ours (yours), theirs
-  const RESERVE_AT = 0.25;       // a side that has lost this much of what it brought sends for more...
-  const RESERVE = 0.6;           // ...this much of it
-  const REST = 45;               // s after a battle before anybody moves again
+  const RESERVE = 0.6;           // at first contact each side sends for this much more of what it brought
+  const FATIGUE_MORE = 0.18;     // every battle after the first weighs this much more on a country than the one before it
+  const REST = 25;               // s after a battle before anybody moves again
   const REST_SEEN = 120;         // and with you standing there (nobody is cleared away under your eyes)
   const FIGHT_CAP = 360;         // s of contact before the field is called on what is left
   const QUIET_CAP = 300;         // s of attack without contact: nobody found anybody, no ground changes
@@ -331,7 +331,7 @@
         if (W.casualties) W.casualties(id, n);
         else { const mil = W.militaryOf(id); mil.soldiers = Math.max(0, mil.soldiers - n); mil.warDead = (mil.warDead || 0) + n; }
       }
-      war.fatigue[id] = (war.fatigue[id] || 0) + FATIGUE_FIGHT + FATIGUE_DEAD * clamp(0, 1, n / Math.max(1, spec[t].n)) + (t === loseT ? FATIGUE_LOSS : 0);
+      war.fatigue[id] = (war.fatigue[id] || 0) + (1 + FATIGUE_MORE * Math.max(0, (res.nth || 1) - 1)) * (FATIGUE_FIGHT + FATIGUE_DEAD * clamp(0, 1, n / Math.max(1, spec[t].n)) + (t === loseT ? FATIGUE_LOSS : 0));
     });
     const d = spec.day != null ? spec.day : day();
     const where = spec.where || null;
@@ -357,6 +357,7 @@
     if (winT && out.shift > 0) {
       if (W.pushFront) W.pushFront(war.id, out.winner, out.shift);
     }
+    if (W.exhausted) W.exhausted(war);
     return out;
   }
   function startedText(spec) {
@@ -485,8 +486,8 @@
     if (near(C.spec.x, C.spec.z)) C.watched = true;
     if ((r.contact || b.contact) && C.contactT == null) C.contactT = T;
     T2.forEach(function (t) {
-      const S = C.side[t], lost = 1 - (q[t].men - q[t].routed) / S.base.n;
-      if (!S.sent && lost >= RESERVE_AT && C.mine) S.sent = send(C, t, S.base.n * RESERVE) || true;
+      const S = C.side[t];
+      if (!S.sent && C.contactT != null && C.mine) { const full = committed(PW().militaryOf(S.id)); S.sent = S.base.n < full * 1.15 && send(C, t, Math.min(S.base.n * RESERVE, full * 1.6 - S.base.n)) || true; }
       // they are here: into it
       if (S.sent && S.sent !== true && S.sent.ready && !moving(S.sent) && !S.sent._in) { S.sent._in = true; const o = sum(C.side[other(t)], true); A.orderForce(S.sent, t === h ? { type: "hold", at: { x: whereIs(S.sent).x, z: whereIs(S.sent).z }, face: { x: o.x, z: o.z } } : { type: "attack", at: { x: o.x, z: o.z } }); }
     });
@@ -505,7 +506,7 @@
       winner = Math.abs(fr - fb) > 0.15 ? (fr > fb ? "red" : "blue") : h;              // nobody broke: the line held
     }
     const R0 = sum(C.side.red), B0 = sum(C.side.blue);
-    const res = { winner: winner, watched: C.watched, dead: { red: R0.dead - C.side.red.base.dead, blue: B0.dead - C.side.blue.base.dead }, fled: { red: R0.fled - C.side.red.base.fled, blue: B0.fled - C.side.blue.base.fled } };
+    const res = { nth: C.battles, winner: winner, watched: C.watched, dead: { red: R0.dead - C.side.red.base.dead, blue: B0.dead - C.side.blue.base.dead }, fled: { red: R0.fled - C.side.red.base.fled, blue: B0.fled - C.side.blue.base.fled } };
     if (!C.war.ended) apply(C.war, C.spec, res);
     C.phase = "rest"; C.t = C.called = T; C.dayGo = false;
     // the winner keeps the ground, the loser falls back up his own road
