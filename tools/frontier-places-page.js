@@ -1,0 +1,50 @@
+/* tools/frontier-places-page.js — THE WHITE HOUSE, THE CAPITOL AND THE FORT, AS YOU GET THERE.
+
+   One expression that returns JSON (await it), in the real page or in the Node world:
+   index.html?mode=city&frontier=1&seed=90210, after PLAY.
+
+     window.__fp = "house:plan"      no picture: what stands there. Every building with its door and floors, the marked
+                                     spots of every room, who is about, how much is drawn
+                   "house:approach"  from the highway, as you drive up      (also capitol:, fort:)
+                   "house:gate"      before the gate, on foot
+                   "house:grounds"   inside it, on the way to the door
+                   "house:door"      at the front door
+                   "house:hall"      three steps inside it
+                   "house:room1" ... "house:room9"   the rooms, one after another: from the room's own marked spots,
+                                     the ground floor first; the JSON says which floor and what for
+                   "house:back"      round behind
+                   "house:night"     the front at ten at night, "house:nightroom" the first room at night
+     fort: approach, gate, grounds, door and hall are the headquarters; "fort:barracks", "fort:hangar", "fort:armory", "fort:night"
+   The JSON of every scene also carries: people near you, their jobs, your stars, the floor you stand on.           */
+(async () => {
+  const C = window.CBZ, F = C.frontier, P = C.player, g = C.game, A = C.city.arena, [who, what] = String(window.__fp || "house:plan").split(":");
+  const step = window.__step || (async (s) => { if (window.__speed && __speed.step) __speed.step(Math.round(s * 60)); else await new Promise((r) => setTimeout(r, s * 1000)); }), D = (a, x, z) => Math.hypot(a.x - x, a.z - z), n1 = (v) => Math.round(v * 10) / 10;
+  const SITE = { house: { x: 770, z: -910, r: 130, up: [770, -704], gate: [770, -776], in: [770, -845], id: /execmansion/ }, capitol: { x: -640, z: -895, r: 130, up: [-640, -704], gate: [-640, -778], in: [-640, -840], id: /capitol|congress/ }, fort: { x: -3160, z: -2350, r: 280, up: [-2560, -2350], gate: [-2878, -2350], in: [-2985, -2350] } }[who]; if (!SITE) return JSON.stringify({ error: "house, capitol or fort" });
+  const look = (x, z, pitch) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); if (C.cam) { C.cam.yaw = y + Math.PI; C.cam.pitch = pitch == null ? 0.05 : pitch; } if (C.playerChar && C.playerChar.group) C.playerChar.group.rotation.y = y; };
+  const stand = async (x, y, z, s) => { P.pos.set(x, y || 0, z); P.vy = 0; if (C.bodyTeleported) C.bodyTeleported(P); await step(s); P.pos.x = x; P.pos.z = z; if (Math.abs(P.pos.y - (y || 0)) > 1.5) P.pos.y = y || 0; };
+  if (C.setFPS) C.setFPS(false); if (C.cityHour) C.cityHour(/^night/.test(what) ? 22 : 11.5); g.wanted = 0; g.heat = 0; P.hp = P.maxHp || 100;
+  // stand by it first, camera the other way: it is built and people come while nobody looks
+  await stand(SITE.in[0], 0, SITE.in[1], 0.2); look(SITE.up[0] * 2 - SITE.x, SITE.up[1] * 2 - SITE.z + 1); await step(9);
+  const inSite = (x, z) => Math.abs(x - SITE.x) < SITE.r && Math.abs(z - SITE.z) < SITE.r, V = new THREE.Vector3(), shells = [], seen = new Set();
+  const add = (b, name, lot) => { if (!b || !b.group || seen.has(b.group)) return; b.group.updateMatrixWorld(true); b.group.getWorldPosition(V); const x = lot && lot.cx != null ? lot.cx : V.x, z = lot && lot.cz != null ? lot.cz : V.z; if (!inSite(x, z)) return; seen.add(b.group); let d = (lot && lot.building && lot.building.door) || b.door || null; if (d && d.x != null && !inSite(d.x, d.z)) d = { x: x + d.x, z: z + d.z, nx: d.nx, nz: d.nz };
+    const host = [b, lot && lot.building].find((q) => q && q._occupyAnchors), rooms = []; if (host) for (const k in host._occupyAnchors) for (const a of host._occupyAnchors[k]) rooms.push({ floor: +k, x: a.x, y: a.y, z: a.z, face: a.face, kind: a.kind || "?" });
+    shells.push({ name: name || b.name || (lot && lot.building && lot.building.name) || "?", x: n1(x), z: n1(z), w: n1((lot && lot.w) || b.w || 0), d: n1((lot && lot.d) || b.d || 0), floors: b.storeys || (b.floors && b.floors.length) || 0, door: d ? { x: n1(d.x), z: n1(d.z), nx: d.nx, nz: d.nz } : null, program: host ? host._occupyProgrammed : null, rooms }); };
+  for (const q of C.govShells ? C.govShells() : []) add(q.b, q.name, q.b && q.b.lot); for (const L of [A.lots, A.shopLots, A.homeLots, A.govLots]) for (const l of L || []) if (l && l.building) add(l.building, l.building.name, l);
+  A.root.traverse((o) => { const b = o.userData && o.userData.bld; if (b && b.group) add(b, b.name, null); });
+  shells.sort((a, b) => b.w * b.d - a.w * a.d); const main = shells.find((s) => s.door && s.rooms.length) || shells.find((s) => s.door) || shells[0];
+  const crowd = () => { const by = {}; let n = 0; for (const p of C.cityPeds.concat(C.cityCops || [])) if (!p.dead && p.pos && D(p.pos, P.pos.x, P.pos.z) < 60) { n++; const j = p.job || p.kind || "?"; by[j] = (by[j] || 0) + 1; } return { within60m: n, jobs: by }; };
+  const ways = main && main.door ? main.door : { x: SITE.x, z: SITE.z + 20, nx: 0, nz: 1 }; let nx = ways.nx || 0, nz = ways.nz || 0; if (main && (ways.x + nx - main.x) ** 2 + (ways.z + nz - main.z) ** 2 < (ways.x - main.x) ** 2 + (ways.z - main.z) ** 2) { nx = -nx; nz = -nz; }        // (out of the house, whichever way it was written)
+  if (what === "plan") { let meshes = 0, tris = 0; A.root.traverse((o) => { if (!o.isMesh || !o.geometry) return; o.getWorldPosition(V); if (!inSite(V.x, V.z)) return; meshes++; const G = o.geometry; tris += ((G.index ? G.index.count : G.attributes.position ? G.attributes.position.count : 0) / 3) * (o.isInstancedMesh ? o.count : 1); });
+    return JSON.stringify({ place: who, main: main && main.name, meshes, tris: Math.round(tris / 1000) + "k", people: crowd(), shells: shells.map((s) => Object.assign({}, s, { rooms: Object.entries(s.rooms.reduce((m, r) => { const k = "floor " + r.floor + " " + r.kind; m[k] = (m[k] || 0) + 1; return m; }, {})).map(([k, v]) => v + "x " + k) })) }); }
+  const fort = who === "fort" && F && C.fortSites ? null : null, note = {}; let at = null, to = null, y = 0;
+  // the rooms: one marked spot from each kind on each floor, seen from as far inside the same floor as there is
+  const rooms = []; for (const s of shells) { const by = new Map(); for (const r of s.rooms) { const k = r.floor + r.kind; if (!by.has(k)) by.set(k, r); } for (const r of [...by.values()].sort((a, b) => a.floor - b.floor)) rooms.push(Object.assign({ in: s.name, sx: s.x, sz: s.z }, r)); }
+  const m = /^(?:night)?room(\d*)$/.exec(what);
+  if (m) { const r = rooms[(+m[1] || 1) - 1]; if (!r) return JSON.stringify({ place: who, error: "only " + rooms.length + " rooms", rooms: rooms.map((q) => q.in + ", floor " + q.floor + ", " + q.kind) }); const dx = r.sx - r.x, dz = r.sz - r.z, l = Math.hypot(dx, dz) || 1, back = Math.min(3.6, l); at = [r.x + dx / l * back, r.z + dz / l * back]; to = [r.x, r.z]; y = r.y || 0; Object.assign(note, { room: r.in, floor: r.floor, kind: r.kind }); }
+  else if (what === "approach") { at = SITE.up; to = [SITE.x, SITE.z]; } else if (what === "gate") { at = SITE.gate; to = [SITE.x, SITE.z]; } else if (what === "grounds" || what === "night") { at = SITE.in; to = [ways.x, ways.z]; }
+  else if (what === "door") { at = [ways.x + nx * 6, ways.z + nz * 6]; to = [ways.x, ways.z]; } else if (what === "hall") { at = [ways.x - nx * 2.2, ways.z - nz * 2.2]; to = [ways.x - nx * 14, ways.z - nz * 14]; }
+  else if (what === "back") { at = [main.x - nx * (Math.max(main.w, main.d) / 2 + 24), main.z - nz * (Math.max(main.w, main.d) / 2 + 24)]; to = [main.x, main.z]; }
+  else { const s = shells.find((q) => new RegExp(what, "i").test(q.name)); if (!s) return JSON.stringify({ place: who, error: "no such view", buildings: shells.map((q) => q.name) }); const d = s.door || { x: s.x, z: s.z + s.d / 2 + 8 }; at = [d.x + (d.x - s.x) * 0.5, d.z + (d.z - s.z) * 0.5]; to = [s.x, s.z]; note.building = s.name; }
+  await stand(at[0], y, at[1], 0.2); look(at[0] * 2 - to[0], at[1] * 2 - to[1]); await step(5); P.pos.x = at[0]; P.pos.z = at[1]; look(to[0], to[1], y > 1 || /hall|room/.test(what) ? 0.12 : 0.03); await step(0.8);
+  return JSON.stringify(Object.assign({ scene: window.__fp, main: main && main.name, at: [n1(P.pos.x), n1(P.pos.y), n1(P.pos.z)], people: crowd(), stars: g.wanted | 0, rooms: rooms.length }, note));
+})()
