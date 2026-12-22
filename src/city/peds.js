@@ -7060,7 +7060,7 @@
     // social: idle peds near each other pause to chat
     if (ped.chatT <= 0 && !(ped.moveOrder && ped.moveOrder._street) && rng() < 0.04) {
       const mate = nearestActor(ped, 3.2, _naIdleCivilian);
-      if (mate) { ped.state = "chat"; ped.chatT = 2 + rng() * 3; ped.speed = 0; faceTo(ped, mate.pos.x, mate.pos.z, 1.5); return; }
+      if (mate && !(CBZ.cityInRoad && CBZ.cityInRoad(ped))) { ped.state = "chat"; ped.chatT = 2 + rng() * 3; ped.speed = 0; faceTo(ped, mate.pos.x, mate.pos.z, 1.5); return; }
     }
     // cheap archetype micro-flavour (linger at a food stall, rest near a bench) so
     // the crowd reads as distinct lives — soft, never forces a goal (active only).
@@ -7340,6 +7340,7 @@
   // counts the player as a body to pass (he has no motor: a standing man).
   // The shared array is safe: move() consumes it inside the same call.
   const NBR_CAP = 8, NBR_R2 = 3.5 * 3.5;
+  const _nbrRows = [];
   function gatherNbrs(ped, withPlayer) {
     let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
     if (_pedGrid) {
@@ -7364,6 +7365,11 @@
           _nbrD2[at] = od2; _nbrO[at] = o;
         }
       }
+    }
+    // (and whoever of the crowd is drawn by the card: people he walks past, not through)
+    if (withPlayer && !mates && n < NBR_CAP && CBZ.crowds && CBZ.crowds.near) {
+      const L = CBZ.crowds.near(ped.pos.x, ped.pos.z, 2.4, _nbrRows);
+      for (let i = 0; i < L.length && n < NBR_CAP; i++) { _nbrO[n] = L[i]; _nbrD2[n] = 1; n++; }
     }
     const P = withPlayer && CBZ.player;   // (callers pass it only for calm strollers)
     if (P && !P.dead && !P.driving && P.pos && n < NBR_CAP) {

@@ -1557,12 +1557,13 @@
      a resident who stopped to look round, a guard before his bank and an officer at the corner were walked
      through (a small stage of downtown, 40 s: 38 times), and so were you. Read again on every beat, the near ones only. */
   const AFOOT = []; let nAfoot = 0;
+  function afoot() { return AFOOT[nAfoot++] || (AFOOT[nAfoot - 1] = { site: null, x: 0, z: 0, e: 0, u: 0, v: 0, vu: 0, r: 0, g: -1 }); }
   function onFoot(x, z, vx, vz, r) {
     for (let i = 0; i < SITES.length; i++) {
       const site = SITES[i]; if (!site) continue;
       const q = nearestSide(site, x, z, 2.6); if (!q || Math.abs(q.v) > site.ehw[q.e] + 0.5) continue;
-      const b = AFOOT[nAfoot] || (AFOOT[nAfoot] = { site: null, x: 0, z: 0, e: 0, u: 0, v: 0, vu: 0, r: 0 }), a = site.ea[q.e], c = site.eb[q.e], L = site.elen[q.e] || 1;
-      nAfoot++; b.site = site; b.x = x; b.z = z; b.e = q.e; b.u = q.u; b.v = q.v; b.r = r; b.vu = (vx * (site.nx[c] - site.nx[a]) + vz * (site.nz[c] - site.nz[a])) / L;
+      const b = afoot(), a = site.ea[q.e], c = site.eb[q.e], L = site.elen[q.e] || 1;
+      b.g = -1; b.site = site; b.x = x; b.z = z; b.e = q.e; b.u = q.u; b.v = q.v; b.r = r; b.vu = (vx * (site.nx[c] - site.nx[a]) + vz * (site.nz[c] - site.nz[a])) / L;
       return;
     }
   }
@@ -1576,6 +1577,10 @@
         if (Math.abs((p.pos.y || 0) - (P.y || 0)) > 12) continue;
         const m = p._mv; onFoot(p.pos.x, p.pos.z, m && !p.dead ? m.vx || 0 : 0, m && !p.dead ? m.vz || 0 : 0, p.dead ? 0.85 : 0.6);
       }
+    }
+    for (let g = 0; g < gHi; g++) {
+      if (!gUsed[g] || gMode[g] !== MODE.WAIT || Math.abs(gX[g] - P.x) > 60 || Math.abs(gZ[g] - P.z) > 60) continue;
+      for (let k = 0; k < GM; k++) { const r = gMem[g * GM + k]; if (r < 0) continue; const b = afoot(); b.site = SITES[gSite[g]]; b.g = g; b.e = -1; b.x = S.x[r]; b.z = S.z[r]; b.vu = 0; b.r = 0.55; }
     }
     const Y = CBZ.player;
     if (Y && Y.pos && !Y.driving && !Y.dead) {
@@ -1625,8 +1630,13 @@
       h = gNxE[h];
     }
     // whoever is on it and not of the street: a resident who has stopped, a guard at his door, an officer, you
+    const kerb = gPre[g] >= 0 && gPreE[g] === e && site.ek[gPre[g]] === 1;      // (who will wait there himself stops behind them)
     for (let k = 0; k < nAfoot; k++) {
-      const b = AFOOT[k]; if (b.e !== e || b.site !== site) continue;
+      const b = AFOOT[k]; if (b.site !== site || b.e !== e && b.g < 0) continue;
+      if (b.g >= 0) {      // (one who waits at the kerb: at a corner, so on both its pavements)
+        if (b.g === g || kerb || Math.abs(b.x - gX[g]) > 4 || Math.abs(b.z - gZ[g]) > 4) continue;
+        const q = project(site, e, b.x, b.z); if (Math.abs(q.v) > hw + 0.3) continue; b.u = q.u; b.v = q.v;
+      }
       const ah = (d > 0 ? b.u : L - b.u) - s, to = b.vu * d;
       if (ah < -0.8 || ah > (to < -0.3 ? 5.5 : 3.2) || to > gCur[g] - 0.1) continue;      // (who goes my way as fast as I do is nobody to pass)
       const v = d * b.v; _blk.push(v - b.r, v + b.r);
@@ -1904,7 +1914,7 @@
       } else if (mode === MODE.CROSS) gCur[g] = Math.max(gCur[g], Math.max(gSpd[g] * 1.25, 1.6));
       // wait for whoever is behind (members far from their slots)
       let lag = 0;
-      lag = lagOf(ms);
+      lag = lagOf(ms, g);
       const w = formation(g);
       const want = keepRight(g, w);
       const lane = gE[g] >= 0 ? laneFor(g, w, want) : want;
@@ -2031,10 +2041,13 @@
   }
   // how far behind its slot the slowest member is (a real body held up by
   // the world past 4 m is left to catch up on its own: never a stuck group)
-  function lagOf(ms) {
+  // (whoever is AHEAD of it stands until it comes up to him: nobody waits for him. They did, he for them and they for
+  // him, at four centimetres a second for ten seconds, he in the back of his friend)
+  function lagOf(ms, g) {
     let lag = 0;
     for (const r of ms) {
-      const d = Math.hypot(S.x[r] - mTX[r], S.z[r] - mTZ[r]);
+      const dx = mTX[r] - S.x[r], dz = mTZ[r] - S.z[r]; let d = Math.hypot(dx, dz);
+      if (g >= 0 && d < 1.6) { const f = dx * gFX[g] + dz * gFZ[g]; if (f < 0) d = Math.abs(dz * gFX[g] - dx * gFZ[g]); }
       if (mRig[r] >= 0 && d > 4) continue;
       if (d > lag) lag = d;
     }
@@ -2087,13 +2100,31 @@
     let y = b; if (CBZ.groundAt && !onIsles()) { try { const v = CBZ.groundAt(x, z, Math.max(b, S.y[r]) + 0.1); if (v > b - 1.5) y = v; } catch (e) {} }
     qX[r] = x; qZ[r] = z; qB[r] = b; qY[r] = y; return y;
   }
+  /* A SHOULDER TURNED. Lanes keep whole groups apart; where a lamp post, a queue or two families leave no lane
+     for both, each of them gives way by himself: half a step to the side he is already on, while they pass. In
+     metres a second to his right. Asked by those who walk, of whoever is on the same pavement. */
+  function shoulder(g, r, x, z) {
+    const site = SITES[gSite[g]], e = gE[g]; if (!site || e < 0) return 0;
+    const rx = -gFZ[g], rz = gFX[g]; let push = 0, now = 0;
+    for (let h = site.eHead[e]; h >= 0; h = gNxE[h]) {
+      if (h !== g && (Math.abs(gX[h] - x) > 5 || Math.abs(gZ[h] - z) > 5)) continue;
+      for (let k = 0; k < GM; k++) {
+        const q = gMem[h * GM + k]; if (q < 0 || q === r) continue;
+        const dx = S.x[q] - x, dz = S.z[q] - z; if (dx > 0.8 || dx < -0.8 || dz > 0.8 || dz < -0.8) continue;
+        if (!now) now = stamp();
+        const age = Math.min(0.3, Math.max(0, now - S.posT[q])), ex = dx + S.vx[q] * age, ez = dz + S.vz[q] * age, d = Math.hypot(ex, ez); if (d > 0.58) continue;
+        const lat = ex * rx + ez * rz; push += (lat > 0.03 || lat > -0.03 && (h === g ? q > r : false) ? -1 : 1) * (0.58 - d) * 2.4;
+      }
+    }
+    return clamp(push, -0.9, 0.9);
+  }
   // every member toward its slot (walking) or its spot (standing)
   function moveMembers(g, ms, dt) {
     const C = clips(), mode = gMode[g];
     turnFormation(g, dt);
     const standing = mode === MODE.STAND || mode === MODE.HELP || mode === MODE.WAIT;
     const flee = mode === MODE.FLEE;
-    const tnow = stamp();
+    const tnow = stamp(), Y = playerPos(), near = !!Y && Math.abs(gX[g] - Y.x) < 60 && Math.abs(gZ[g] - Y.z) < 60;
     // the talker in a walking group changes every few seconds
     if (!standing && ms.length > 1) { gTalkT[g] -= dt; if (gTalkT[g] <= 0) { gTalkT[g] = 4 + rnd() * 6; gTalk[g] = rnd() < 0.3 ? 255 : (rnd() * ms.length) | 0; } }
     for (let i = 0; i < ms.length; i++) {
@@ -2103,7 +2134,8 @@
       else if (!(mode === MODE.STAND || mode === MODE.HELP)) {
         // formation slots ease (a file opening out after a lamp post)
         const k = (flee ? 3.6 : Math.abs(mLat[r]) > curHw(g) ? 1.4 : mode === MODE.CROSS ? 0.5 : 0.8) * dt;      // (over the road they close up as they go)
-        mLat[r] += clamp(mSLat[r] - mLat[r], -k, k);
+        const kl = !flee && gFileT[g] > 0 && Math.abs(mSFwd[r] - mFwd[r]) > 0.4 ? k * 0.3 : k;      // (into single file: first back, then in behind him; two of four slid into each other)
+        mLat[r] += clamp(mSLat[r] - mLat[r], -kl, kl);
         mFwd[r] += clamp(mSFwd[r] - mFwd[r], -k, k);
         slotTarget(g, r);
       }
@@ -2124,7 +2156,8 @@
         const k3 = Math.min(3, 2.1 / Math.sqrt(Math.max(0.01, d)));
         vx = gFX[g] * pace + dx * k3; vz = gFZ[g] * pace + dz * k3;
         // (ahead of his slot he lets it come up, he does not walk backwards to it)
-        if (!standing && d < 1) { const f = vx * gFX[g] + vz * gFZ[g]; if (f < 0) { vx -= gFX[g] * f; vz -= gFZ[g] * f; } }
+        if (!standing && d < 1.6) { const f = vx * gFX[g] + vz * gFZ[g]; if (f < 0) { vx -= gFX[g] * f; vz -= gFZ[g] * f; } }
+        if (pace > 0.3 && !flee && near) { const p = shoulder(g, r, S.x[r], S.z[r]); if (p) { const q = -(vx * gFZ[g] - vz * gFX[g]), t = p * q < 0 ? p - q * 0.7 : p; vx -= gFZ[g] * t; vz += gFX[g] * t; } }      // (what draws him back to his place waits meanwhile)
         const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
       }
       const wants = Math.hypot(vx, vz);

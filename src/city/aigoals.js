@@ -932,10 +932,12 @@
 
   // PAIR CHAT: two acquainted peds passing close stop and talk (capped). If the
   // mate's a few steps off, walk to them first ("meet"), then square up.
+  // (nobody stops for a talk on the roadway: they met half way over a crossing and stood there for eight seconds)
+  const inRoad = CBZ.cityInRoad = function (p) { return !!(CBZ.roadSegmentAt && CBZ.roadSegmentAt(p.pos.x, p.pos.z, -0.4)); };
   function goChat(ped, A, mate) {
-    if (!mate || !freeMate(mate)) return false;
+    if (!mate || !freeMate(mate) || inRoad(mate)) return false;
     const d = Math.hypot(mate.pos.x - ped.pos.x, mate.pos.z - ped.pos.z);
-    if (d <= 3) { startChat(ped, mate); return true; }
+    if (d <= 3 && !inRoad(ped)) { startChat(ped, mate); return true; }
     ped._meetWith = mate; ped._meetT = now() + 9000;
     mate.pause = Math.max(mate.pause || 0, 1.5);   // a soft "hold up" — never a hard stop
     routeTo(ped, A, { x: mate.pos.x, z: mate.pos.z });
@@ -1528,7 +1530,7 @@
     if (kind === "meet") {
       const m = ped._meetWith;
       if (!m || !freeMate(m) || now() > (ped._meetT || 0)) { ped._meetWith = null; ped._goalKind = null; return; }
-      if (Math.hypot(ped.pos.x - m.pos.x, ped.pos.z - m.pos.z) < 2.6) { startChat(ped, m); return; }
+      if (Math.hypot(ped.pos.x - m.pos.x, ped.pos.z - m.pos.z) < (inRoad(ped) ? 0.9 : 2.6)) { startChat(ped, m); return; }
       m.pause = Math.max(m.pause || 0, 1.5);            // keep the mate from drifting off
       ped.target.set(m.pos.x, 0, m.pos.z); ped.path = null;
       ped._goalCD = Math.max(ped._goalCD || 0, 2);
