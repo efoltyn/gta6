@@ -164,5 +164,10 @@ console.log("G. nobody shoots through his own people, or at a man with his hands
   const after = (W.rounds || []).filter((q) => q.t > at + 0.001); ok(W.CBZ.hunted.quit(t) || asked != null, "he gives up"); ok(asked != null && asked - at < 1, "they ask you " + (asked == null ? "never" : (asked - at).toFixed(2) + " s later")); ok(after.length === 0, "from the moment his hands are up nobody fires: " + after.length + " rounds (" + [...new Set(after.map((q) => q.by))].join(", ") + ")");
 }
 
+console.log("H. you are thrown out of office");
+{
+  const W = world({ count: true }), t = W.mkPed("Marco Bell", 16, 0, { hp: 9999 }); W.order("kill", t); W.secs(3); const n0 = (W.rounds || []).length, on = !!W.CBZ.cityOrders2.forceOrder(); W.CBZ.presidency.emit("ousted", { victim: "You", how: "driven out" }); W.secs(4); ok(on && !W.CBZ.cityOrders2.forceOrder() && W.detail.every((a) => a.rage !== t), "the order you gave is over, and they let him be"); ok((W.rounds || []).length - n0 <= 1, "nobody fires for the last President (" + ((W.rounds || []).length - n0) + ")");
+}
+
 console.log((fails ? "MANHUNT: " + fails + " FAILED, " : "MANHUNT: OK ") + passes + " passed");
 process.exit(fails ? 1 : 0);

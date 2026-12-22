@@ -31,7 +31,7 @@ const hyp = (a, b) => Math.hypot((a.pos || a).x - (b.pos || b).x, (a.pos || a).z
 
 function world(o) {
   o = o || {};
-  const W = { upd: [], said: [], sms: [], acts: [], clock: 0, emits: [], removed: [], memory: o.memory || {}, day: 3, hour: 11 };
+  const W = { bus: {}, upd: [], said: [], sms: [], acts: [], clock: 0, emits: [], removed: [], memory: o.memory || {}, day: 3, hour: 11 };
   const P = W.P = { pos: new V3(0, 0, 0), dead: false, driving: false, isPlayer: true, gender: "m" };
   const peds = W.peds = [], cars = W.cars = [], root = { add() {}, remove() {} };
   const mk = W.mk = (name, x, z, e) => { const pos = new V3(x, 0, z); const p = Object.assign({ name, pos, target: new V3(x, 0, z), group: { position: pos, rotation: { y: 0 }, parent: root, visible: true }, char: {}, gender: "m", hp: 100, maxHp: 100, armed: false, job: "", state: "idle", rage: null, speed: 0, ko: 0, fear: 0, controlled: false, nameKnown: true }, e || {}); peds.push(p); return p; };
@@ -52,7 +52,7 @@ function world(o) {
     interactions: { register() {}, registerZone() {}, registerSource() {}, describe() {}, refresh() {} },
     cityPeds: peds, cityCops: [], cityCars: cars, citySay: (p, line) => { W.said.push(line); return true; }, cityPhoneNotify: (m) => W.sms.push(m.text),
     worldDay: () => W.day, nightTrack: () => 1,
-    presidency: { seat: () => ({ id: "rep" }), emit: (k, d) => W.emits.push({ k, d }) },
+    presidency: { seat: () => (W.out ? null : { id: "rep" }), emit: (k, d) => { W.emits.push({ k, d }); (W.bus[k] || []).forEach((f) => f(d)); }, on: (k, f) => { (W.bus[k] = W.bus[k] || []).push(f); } },
     presidentStaff: { person: (r) => { const p = PEOPLE.find((q) => q.role === r); return p && { name: p.name, gender: p.gender }; }, nudge: (r, d) => { W.like[r] += d; W.nudged = (W.nudged || 0) + d; } },
     presidentMeet: { people: () => PEOPLE, who: (id) => PEOPLE.find((p) => p.id === id) || null, bodyOf: (Q) => peds.find((p) => !p.dead && p._sid && p._sid === Q.sid) || null, _like: (id) => W.like[id], _fear: () => 10, _world: () => ({ hour: W.hour }), memory: () => W.memory, answerFor: (id) => ({ why: (W.cells || []).includes(id) ? "held" : "now" }) },
     presidentOffice: { bodyFor: (Q, at) => { const p = mk(Q.name, at.x, at.z, { gender: Q.gender, _sid: Q.sid }); return p; } },
@@ -71,7 +71,7 @@ function world(o) {
     poseCar: (c, q, v) => { c.pos.x = q.x; c.pos.z = q.z; c.heading = q.h; c.v = v; for (const p of peds) if (p.inCar === c) { p.pos.x = q.x; p.pos.z = q.z; } }, seatIn: (p, c) => { p.inCar = c; p.controlled = true; return true; }, unseat: (p, x, z) => { p.inCar = null; p.pos.x = x; p.pos.z = z; },
     roadRoute: (a, b) => { const R = CBZ.roadGraph, G = R.of(roads), r = R.route(G, a, b); if (!r) return null; const L = R.lanes(G, r); return { pts: L.pts, radii: L.radii, junctions: r.junctions }; } } };
   const sb = { window: null, CBZ, THREE: { Vector3: V3 }, console, Math, Object, Array, Set, Map, WeakMap, WeakSet, Float32Array, Float64Array, Int32Array, Uint8Array, Uint32Array, Int8Array, Uint16Array, Int16Array, JSON, isFinite, isNaN, Number, String, Date, Infinity, NaN, parseInt, parseFloat, performance: { now: () => W.clock * 1000 }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {} };
-  sb.window = sb; vm.createContext(sb); for (const [f, s] of SRC) vm.runInContext(s, sb, { filename: f });
+  sb.window = sb; vm.createContext(sb); const late = CBZ.presidency; CBZ.presidency = undefined; for (const [f, s] of SRC) vm.runInContext(s, sb, { filename: f }); CBZ.presidency = late;      // (parsed long after these in index.html)
   CBZ.brain.perception.setLight(() => 1); CBZ.brain.perception.setOcclusion(() => false); CBZ.brain.perception.setOcclusion(() => false, "city");
   const DT = 1 / 20;
   W.step = () => { W.clock += DT; CBZ.now = W.clock * 1000; for (const u of W.upd) u.fn(DT); if (W.each) W.each(DT);
@@ -166,6 +166,10 @@ console.log("E. you can stop it");
 }
 {
   const W = world(), S = W.S; W.P.pos.set(-440, 0, -440); const b = W.mk("Dale Morrow", 150, 160, { _sid: "m1" }); S.ask("police", "met:1", "detain"); W.secs(25); W.CBZ.cityKillPed(b); W.secs(2); ok(W.sms.join() === "Somebody got to Morrow first.", "he is dead before they are there: " + W.sms.join()); W.until(() => !S.out().length, 300); ok(!W.acts.length, "and it is not theirs");
+}
+{
+  // YOU ARE THROWN OUT (city/presidency.js oust): nobody drives on to do what the last President said, and nobody reports to him
+  const W = world(), S = W.S; W.P.pos.set(-440, 0, -440); S.ask("police", "sen:s1", "detain"); W.like.bureau = 90; S.ask("bureau", "met:1", "detain"); W.secs(30); const n = W.sms.length, on = S.out().length; W.out = true; W.CBZ.presidency.emit("ousted", { victim: "You", how: "driven out", why: "the crowd", successor: "Hal Brandt", day: 3 }); ok(on === 2 && S.out().every((o) => o.state === "back" || o.result), "thrown out of office: both teams turn round"); W.until(() => !S.out().length, 400); ok(!W.acts.length && S.book().every((b) => b.how === "calledoff"), "and nothing happens to anybody (" + S.book().map((b) => b.how).join(", ") + ")"); ok(W.sms.length === n, "they do not report to you any more (" + (W.sms.length - n) + " messages)");
 }
 console.log("F. an arrest order on a man across town");
 {

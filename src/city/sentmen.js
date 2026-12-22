@@ -204,7 +204,7 @@
     return on || send(P, "detain", TEAM[inst] ? inst : "police", { act: !!(o && o.act), wait: 4, custody: o });
   }
   function tell(o, k, line) {
-    if (o.said[k]) return;
+    if (o.said[k] || o.mute) return;
     o.said[k] = true;
     const S = PS(), who = o.role && S && S.person ? safe(function () { return S.person(o.role); }) : null;
     if (o.role && CBZ.cityPhoneNotify) safe(function () { CBZ.cityPhoneNotify({ app: "messages", from: (who && who.name) || "Dispatch", text: line }); });
@@ -551,6 +551,7 @@
   }
   let slow = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(36.47, function (dt) {
+    hear();
     dt = dt || 0; CLOCK += dt; slow += dt;
     if (slow > 1) { slow = 0; restore(); if (OUT.length) keep(); if (DEAD.length) bodies(); }
     for (let i = OUT.length - 1; i >= 0; i--) {
@@ -559,6 +560,15 @@
       if (!o.car && !o.engaged) { o.acc = (o.acc || 0) + dt; if (o.acc < 0.25) continue; const d = o.acc; o.acc = 0; step(o, d); } else step(o, dt);
     }
   });
+
+  // YOU ARE THROWN OUT (city/presidency.js oust): whoever is on the road for you
+  // turns round, and nobody reports to a man who is not President any more
+  // (presidency.js is parsed long after this file: asked on the first tick that has it)
+  let heard = false;
+  function hear() {
+    if (heard || !CBZ.presidency || !CBZ.presidency.on) return; heard = true;
+    CBZ.presidency.on("ousted", function () { OUT.forEach(function (o) { o.mute = true; }); callOff(); });
+  }
 
   CBZ.sentMen = {
     ask: ask, answer: function (role, id, verb) { const m = Meet(); return answer(role, m && m.who ? m.who(id) : null, verb); }, names: names, send: send, fetch: fetch, callOff: callOff, warn: warn, whereIs: whereIs,

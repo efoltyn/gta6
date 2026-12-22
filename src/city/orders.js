@@ -154,6 +154,7 @@
     if (CBZ.protection && CBZ.protection.moveToward) CBZ.protection.moveToward(a, t.pos.x, t.pos.z, d > RUN_R ? 5.0 : 2.4, dt);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(36.4, function (dt) {
+    hear();
     if (!LIVE.size || !econ()) return;
     LIVE.forEach(function (a) {
       const o = a._order;
@@ -1337,6 +1338,14 @@
     });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(36.42, function (dt) { if (econ() && g.state === "playing") bossOrders(dt); });
+
+  // thrown out of office: your last order dies with it (presidency.js is parsed
+  // long after this file: asked on the first tick that has it)
+  let heard = false;
+  function hear() {
+    if (heard || !CBZ.presidency || !CBZ.presidency.on) return; heard = true;
+    CBZ.presidency.on("ousted", function () { if (PF.by === "president") standDown(true); });
+  }
 
   CBZ.cityOrders2 = {
     give: give, clear: clear, worksForYou: worksForYou, attackerOf: attackerOf,
