@@ -93,11 +93,12 @@
   const DOGS=new Map(),COATS=["mutt","mutt","lab","shepherd","pit"];
   F.dogHome=(i,h)=>{const lay=F.layoutOf(i);if(!lay)return null;const f=lay.lots.filter(l=>l.pick.shopKind==="food").sort((a,b)=>H(a.cx,a.cz,0xb1)-H(b.cx,b.cz,0xb1))[0]||lay.lots[0],K=F.campsOf?F.campsOf(i):[];if((h>=20||h<6)&&K.length)return{x:K[0].x+3,z:K[0].z+2,r:7};return f?{x:f.door.x+f.door.nx*2.4,z:f.door.z+f.door.nz*2.4,r:18}:null;};
   function dog(i,p){
-    if(!C.citySpawnDog)return;for(const [k,d] of DOGS){if(d.dead||d.tamed){DOGS.set(k,{gone:true,dead:d.dead,pos:d.pos});continue;}if(d.gone)continue;if(k!==i&&hyp(d.pos.x-p.x,d.pos.z-p.z)>260&&C.cityRemoveDog&&C.cityRemoveDog(d))DOGS.delete(k);}
-    if(i<0)return;const q=F.dogHome(i,hour()),d=DOGS.get(i);if(!q)return;if(d){if(!d.gone){d.home={x:q.x,z:q.z};d.homeRadius=q.r;}return;}
-    if(hyp(q.x-p.x,q.z-p.z)<170&&safe(q.x,q.z,20)){const o=C.citySpawnDog({x:q.x,z:q.z,role:"stray",breed:COATS[(H(i,3,0xb2)*COATS.length)|0],seed:7001+i*37,home:{x:q.x,z:q.z},homeRadius:q.r});if(o)DOGS.set(i,o);}
+    if(!C.citySpawnDog)return;for(const [k,d] of DOGS){if(d.dead||d.tamed){DOGS.set(k,{gone:true,dead:d.dead,pos:d.pos});if(F.data){(F.data.dogs||(F.data.dogs={}))[k]=-1;}continue;}if(d.gone)continue;if(d.trust>0&&F.data)(F.data.dogs||(F.data.dogs={}))[k]=+d.trust.toFixed(2);if(k!==i&&hyp(d.pos.x-p.x,d.pos.z-p.z)>260&&C.cityRemoveDog&&C.cityRemoveDog(d))DOGS.delete(k);}
+    if(i<0)return;const kept=F.data&&F.data.dogs&&F.data.dogs[i];if(kept<0)return;                 // (dead, or his: it is not made again. Fed, it remembers you)
+    const q=F.dogHome(i,hour()),d=DOGS.get(i);if(!q)return;if(d){if(!d.gone){d.home={x:q.x,z:q.z};d.homeRadius=q.r;}return;}
+    if(hyp(q.x-p.x,q.z-p.z)<170&&safe(q.x,q.z,20)){const o=C.citySpawnDog({x:q.x,z:q.z,role:"stray",breed:COATS[(H(i,3,0xb2)*COATS.length)|0],seed:7001+i*37,home:{x:q.x,z:q.z},homeRadius:q.r});if(o){if(kept>0)o.trust=kept;DOGS.set(i,o);}}
   }
-  F.townDogs=DOGS;
+  F.townDogs=DOGS;F.dogsAnew=()=>{if(F.data)delete F.data.dogs;for(const [k,d] of DOGS)if(d.gone)DOGS.delete(k);};
 
   let acc=0,dt2=0,world=null;
   if(C.onUpdate)C.onUpdate(41.83,dt=>{
