@@ -189,10 +189,11 @@
   const ROADS = Object.create(null);
   function wet(x, z) { try { return !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)); } catch (e) { return false; } }
   function gateOf(id, foe) {
-    const B = CBZ._militaryBase, W = PW(), at = function (q) { return W && W.anchorOf ? W.anchorOf(q) : null; };
-    if (id === "republic" && B && B.gate) {
+    // (the plan's own gate: the fort itself is only built when somebody comes near it)
+    const B = CBZ.worldPlan && CBZ.worldPlan.brandt, W = PW(), at = function (q) { return W && W.anchorOf ? W.anchorOf(q) : null; };
+    if (id === "republic" && B && isFinite(B.gateX)) {
       const e = foe ? at(foe) : null;                                    // (a coup that holds the fort: the country's army comes from the city)
-      if (!e || Math.hypot(e.x - B.gate.x, e.z - B.gate.z) > 700) return { x: B.gate.x - 90, z: B.gate.z, base: true };
+      if (!e || Math.hypot(e.x - B.gateX, e.z - B.z) > 700) return { x: B.gateX - 90, z: B.z, base: true };
     }
     const a = at(id);
     return a && isFinite(a.x) ? { x: a.x, z: a.z, base: false } : null;
@@ -205,6 +206,37 @@
     for (let d = 40; d < Math.min(2000, P.len * 0.4); d += 40) if (at(s + dir * d) !== home) return s + dir * (d + 40);
     return s + dir * Math.min(300, P.len * 0.2);
   }
+  /* A ROAD THAT BREAKS OFF AND GOES ON A FEW METRES FURTHER (two builders' decks
+     that do not quite meet; a capital's streets beside its highway) stops a
+     search on the graph; an army drives across. The pieces of the network, and
+     every place where the end of one comes within GAP metres of another over dry
+     land; then the shortest chain of pieces from gate to gate. */
+  const GAP = 160;
+  function overGaps(G, g0, g1, route) {
+    const R = CBZ.roadGraph, N = G.nx.length, of = new Int32Array(N).fill(-1); let n = 0;
+    for (let i = 0; i < N; i++) { if (of[i] >= 0) continue; const Q = [i]; of[i] = n; while (Q.length) { const a = G.adj[Q.pop()]; for (let q = 0; q < a.length; q += 3) if (of[a[q]] < 0) { of[a[q]] = n; Q.push(a[q]); } } n++; }
+    const piece = function (si) { return of[G.segs[si].na]; }, links = new Map();
+    for (let i = 0; i < G.segs.length; i++) {
+      const sg = G.segs[i]; if (sg.r.access === "service") continue;
+      for (const e of [[sg.ax, sg.az], [sg.bx, sg.bz]]) for (let j = 0; j < G.segs.length; j++) {
+        const o = G.segs[j]; if (piece(j) === piece(i) || o.r.access === "service") continue;
+        const t = clamp(0, o.len, (e[0] - o.ax) * o.ux + (e[1] - o.az) * o.uz), x = o.ax + o.ux * t, z = o.az + o.uz * t, d = Math.hypot(e[0] - x, e[1] - z); if (d > GAP) continue;
+        let water = false; for (let k = 1; k < 5; k++) if (wet(e[0] + (x - e[0]) * k / 5, e[1] + (z - e[1]) * k / 5)) water = true; if (water) continue;
+        for (const k of [[piece(i), piece(j), e[0], e[1], x, z], [piece(j), piece(i), x, z, e[0], e[1]]]) { const id = k[0] + ":" + k[1], h = links.get(id); if (!h || d < h.d) links.set(id, { a: k[0], b: k[1], x0: k[2], z0: k[3], x1: k[4], z1: k[5], d: d }); }
+      }
+    }
+    // from the piece one gate stands on to the piece the other does (each gate: the nearest piece, or one a little further that leads there)
+    const near = function (g) { const D = new Map(); for (let j = 0; j < G.segs.length; j++) { const o = G.segs[j], t = clamp(0, o.len, (g.x - o.ax) * o.ux + (g.z - o.az) * o.uz), d = Math.hypot(g.x - o.ax - o.ux * t, g.z - o.az - o.uz * t); if (d < 1800 && o.len > 30) { const h = D.get(piece(j)); if (!h || d < h.d) D.set(piece(j), { d: d, x: o.ax + o.ux * t, z: o.az + o.uz * t }); } } return D; };
+    const S0 = near(g0), S1 = near(g1), best = new Map(), Q = [];
+    S0.forEach(function (v, k) { best.set(k, { c: v.d * 3, from: null, link: null }); Q.push(k); });
+    while (Q.length) { Q.sort(function (a, b) { return best.get(b).c - best.get(a).c; }); const k = Q.pop(), c = best.get(k).c; links.forEach(function (l) { if (l.a !== k) return; const h = best.get(l.b), v = c + 100 + l.d * 5; if (!h || v < h.c) { best.set(l.b, { c: v, from: k, link: l }); if (Q.indexOf(l.b) < 0) Q.push(l.b); } }); }
+    let end = null, ec = Infinity; S1.forEach(function (v, k) { const h = best.get(k); if (h && h.c + v.d * 3 < ec) { ec = h.c + v.d * 3; end = k; } });
+    if (end == null) return null;
+    const chain = []; for (let k = end; best.get(k).link; k = best.get(k).from) chain.unshift(best.get(k).link);
+    let at = S0.get(chain.length ? chain[0].a : end); const pts = [];
+    for (let i = 0; i <= chain.length; i++) { const l = chain[i], to = l ? { x: l.x0, z: l.z0 } : S1.get(end), L = Math.hypot(to.x - at.x, to.z - at.z) < 2 ? { pts: [at, to] } : route(at, to); if (!L) return null; for (const p of L.pts) pts.push(p); if (l) at = { x: l.x1, z: l.z1 }; }
+    return { pts: pts, gaps: chain.map(function (l) { return { x0: l.x0, z0: l.z0, x1: l.x1, z1: l.z1, d: l.d }; }) };
+  }
   function warRoad(a, b) {
     const R = CBZ.roadGraph, A = CBZ.city && CBZ.city.arena, roads = A && A.roads;
     if (!R || !R.route || !roads || !roads.length) return null;
@@ -214,23 +246,12 @@
     const g0 = gateOf(a, b), g1 = gateOf(b, a);
     if (!g0 || !g1) return null;
     const G = R.of(roads), try1 = function (p, q) { let L = null; try { L = R.route(G, p, q); } catch (e) { L = null; } return L && L.ok !== false && L.pts && L.pts.length > 1 ? L : null; };
-    // (a capital whose own streets do not meet the highway: the highway's nearest point is its gate)
-    const doors = function (g) {
-      const D = [];
-      for (let i = 0; i < roads.length; i++) {
-        const r = roads[i]; if (r.district !== "highway") continue;
-        const h = (r.len || 0) / 2, e = r.ax != null ? [[r.ax, r.az], [r.bx, r.bz]] : r.vertical ? [[r.x, r.z - h], [r.x, r.z + h]] : [[r.x - h, r.z], [r.x + h, r.z]];
-        for (let k = 0; k < 2; k++) { const d = Math.hypot(e[k][0] - g.x, e[k][1] - g.z); if (d < 1800) D.push({ x: e[k][0], z: e[k][1], d: d }); }
-      }
-      return D.sort(function (p, q) { return p.d - q.d; }).slice(0, 8);
-    };
-    let L = try1(g0, g1);
-    if (!L) { const D = doors(g1); for (let i = 0; i < D.length && !L; i++) L = try1(g0, D[i]); }
-    if (!L) { const D = doors(g0), E = doors(g1); for (let i = 0; i < D.length && !L; i++) for (let k = 0; k < Math.min(3, E.length) && !L; k++) L = try1(D[i], E[k]); }
+    let L = try1(g0, g1), gaps = [];
+    if (!L) { const Q = overGaps(G, g0, g1, try1); if (Q) { L = Q; gaps = Q.gaps; } }
     if (!L) return null;
     const P = R.path(L.pts, L.pts.map(function (p, i) { return i && i < L.pts.length - 1 ? 30 : 0; }), null);
     if (!P || P.len < 400) return null;
-    O.P = P;
+    O.P = P; O.gaps = gaps;
     O.s0 = g0.base ? 0 : outOfTown(P, 0, 1);
     O.s1 = g1.base ? P.len : outOfTown(P, P.len, -1);
     if (O.s1 - O.s0 < 300) { O.s0 = 0; O.s1 = P.len; }
@@ -447,9 +468,16 @@
     if (men > 0) out.push("men*" + men);
     return out;
   }
+  // a column finds its own way on the roads; where the war's road has a gap it is told both sides of it
+  function wayTo(C, at, to) {
+    const O = warRoad(C.war.sides[0], C.war.sides[1]), R = CBZ.roadGraph, out = [];
+    if (O && O.gaps.length) { const s0 = R.projectS(O.P, at.x, at.z), s1 = R.projectS(O.P, to.x, to.z); O.gaps.map(function (g) { const p = { s: R.projectS(O.P, g.x0, g.z0), x: g.x0, z: g.z0 }, q = { s: R.projectS(O.P, g.x1, g.z1), x: g.x1, z: g.z1 }; return p.s <= q.s ? [p, q] : [q, p]; }).filter(function (g) { return g[0].s > Math.min(s0, s1) && g[1].s < Math.max(s0, s1); }).sort(function (a, b) { return s0 <= s1 ? a[0].s - b[0].s : b[0].s - a[0].s; }).forEach(function (g) { const k = s0 <= s1 ? g : [g[1], g[0]]; out.push({ x: k[0].x, z: k[0].z }, { x: k[1].x, z: k[1].z }); }); }
+    out.push({ x: to.x, z: to.z });
+    return out;
+  }
   function field(C, t, units, at, to, holds, stage) {
     const S = C.side[t], W = PW(), wl = wealthOf(S.id), far = Math.hypot(to.x - at.x, to.z - at.z) > 60;
-    const go = far ? { type: "route", route: [{ x: to.x, z: to.z }], stage: stage ? "road" : null, from: stage ? { x: at.x, z: at.z } : null, speed: MARCH, dismount: !!holds } : { type: "hold", at: { x: to.x, z: to.z }, face: to.face };
+    const go = far ? { type: "route", route: wayTo(C, at, to), stage: stage ? "road" : null, from: stage ? { x: at.x, z: at.z } : null, speed: MARCH, dismount: !!holds } : { type: "hold", at: { x: to.x, z: to.z }, face: to.face };
     const F = CBZ.army.spawnForce({
       id: C.war.id + ":" + (++C.n) + ":" + t, side: S.id, nation: S.id, hostile: hostileTo(S.id), name: nameOf(S.id),
       units: units, training: tierOf(W.militaryOf(S.id), wl), gun: gunsOf(wl), at: { x: at.x, z: at.z }, face: at.face || to, order: go,
@@ -546,7 +574,7 @@
       S.forces.forEach(function (F) {
         if (!F.ready) return;                                              // (just gathered: it has its orders)
         const w = whereIs(F), far = Math.hypot(w.x - to.x, w.z - to.z) > 60, hulls = CBZ.army.status(F).vehicles > 0;
-        if (moving(F) || far && hulls) A.orderForce(F, { type: "route", route: [{ x: to.x, z: to.z }], speed: MARCH, dismount: holds });
+        if (moving(F) || far && hulls) A.orderForce(F, { type: "route", route: wayTo(C, w, to), speed: MARCH, dismount: holds });
         else if (far) A.orderForce(F, { type: "move", at: { x: to.x, z: to.z }, face: to.face });
       });
       const want = m[t] - S.forces.reduce(function (n, F) { const q = CBZ.army.status(F); return n + (q.ready ? q.men : menOf(F)); }, 0);

@@ -36,6 +36,7 @@ function cwOpen(cx, cz) {
   HOST = CBZ.battleHost.fromCity({ id: "city", cx: cx, cz: cz, gap: 150, spawnAt: cwSpawnAt, scene: CBZ.scene });
   HOST.spawnHeading = cwHeading;
   HOST.targets = cwTargets;
+  HOST.escort = cwEscort;
   MAP = HOST;
   STORE = CBZ.battleStore.create(1024);
   cwNav(cx, cz);
@@ -471,7 +472,8 @@ function cwBook(now) {
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
       if (m.force !== F) continue;
-      if (m.tgt && !m.tgt.dead && !m.dead) contact = true;
+      // in contact: he has somebody in sight (a crew that only knows where they are is not)
+      if (m.tgt && !m.tgt.dead && !m.dead && (m.vehicle ? m.sees : (m.losBadT || 0) < 1)) contact = true;
       if (m.vehicle) {
         if (m.dead) { hullsDead++; continue; }
         veh++; x += m.pos.x; z += m.pos.z; nx++;
@@ -509,6 +511,16 @@ function cwListSync() {
     m.armyUnit = true;
     L.push(m);
   }
+}
+
+// the head of the column this helicopter came with, while it is on the road (vehicles.js stepRotor)
+function cwEscort(u) {
+  const F = u.force; if (!F) return null;
+  if (F.escT == null || simT - F.escT > 0.4) {
+    F.escT = simT; F.esc = null;
+    for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.force === F && m.vehicle && !m.air && !m.dead && m.cv) { const e = CBZ.convoy && CBZ.convoy.member ? CBZ.convoy.member(m) : null; if (!e || e.m.k === 0 || !F.esc) F.esc = m; if (e && e.m.k === 0) break; } }
+  }
+  const L = F.esc; return L && !L.dead && L.cv ? { x: L.pos.x, z: L.pos.z, h: L.h } : null;
 }
 
 /* ---------------------------------------------------------------- the clock */
