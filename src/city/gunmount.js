@@ -292,8 +292,44 @@
     m.held = clear && m.reload <= 0; m.by = m.gunner;
     return clear;
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(38.4, tick);          // (after vehicles.js moved the car)
+  /* YOU AT THE GRIPS. Climb on the bed (it is a floor: physics.js) and take hold;
+     the gun looks where you look, your trigger is its trigger, and walking away
+     lets go. The trigger comes through the hook a mounted animal has first claim
+     on (fpsmode.js fireControl: mouse, keys, gamepad, touch), so your own gun
+     stays quiet while you are at this one. */
+  let mine = null, stray = 0;
+  function near(P) {
+    if (!P || !P.pos || P.driving || P.dead || mine) return null; let best = null, bd = 2.6;
+    for (let i = 0; i < list.length; i++) { const m = list[i]; if (!m.turret || (m.gunner && !m.gunner.dead) || Math.abs(m.car.v || 0) > 4) continue; m.root.getWorldPosition(_c); const d = Math.hypot(_c.x - P.pos.x, _c.z - P.pos.z); if (d < bd && Math.abs(_c.y - P.pos.y) < 2.2) { bd = d; best = m; } }
+    return best;
+  }
+  function take(m) { if (!m || !man(m, PA())) return false; mine = m; m.at = null; stray = 0; wireTrigger(); return true; }
+  function letGo() { const m = mine; if (!m) return; mine = null; if (m.gunner && m.you) leave(m); m.held = false; }
+  function wireTrigger() {
+    const f = CBZ.cityMountedAnimalAttack; if (f && f._gunMount) return;
+    const w = function (down) { if (mine && !mine.dead) { trigger(mine, !!down, PA()); return true; } return f ? f.apply(this, arguments) : false; };
+    w._gunMount = true; CBZ.cityMountedAnimalAttack = w;
+    if (typeof document !== "undefined" && !wireTrigger.done) { wireTrigger.done = true; document.addEventListener("mousedown", function (e) { if (mine && e.button === 0 && document.pointerLockElement) trigger(mine, true, PA()); }); document.addEventListener("mouseup", function (e) { if (mine && e.button === 0) trigger(mine, false); }); }
+  }
+  function yours(dt) {
+    const m = mine; if (!m) return; const P = CBZ.player;
+    if (m.dead || !P || P.dead || P.driving || !m.you || !m.turret) { letGo(); return; }
+    m.turret.updateWorldMatrix(true, false); _c.set(0, m.on === "roof" ? -1.05 : GRIP.y, m.on === "roof" ? -0.62 : GRIP.z).applyMatrix4(m.turret.matrixWorld);
+    // (the ground you were put on last frame, and how far your own feet have moved you since)
+    if (m.at) { const s = Math.hypot(P.pos.x - m.at.x, P.pos.z - m.at.z); stray = s > 0.03 ? stray + dt : Math.max(0, stray - dt * 2); if (stray > 0.35) { letGo(); return; } }
+    P.pos.x = _c.x; P.pos.z = _c.z; P.pos.y = _c.y; m.at = { x: _c.x, z: _c.z }; if (P.vy != null) P.vy = 0;
+    const cam = CBZ.camera; if (!cam || !cam.getWorldDirection) return;
+    cam.getWorldDirection(_d); m.host.getWorldQuaternion(_q).invert(); _d.applyQuaternion(_q); lay(m, Math.atan2(_d.x, _d.z), Math.atan2(_d.y, Math.hypot(_d.x, _d.z)), dt);
+  }
+  function wireVerb() {
+    if (wireVerb.done || !CBZ.interactions || !CBZ.interactions.registerZone) return; wireVerb.done = true;
+    const at = function (m) { m.root.getWorldPosition(_c); return { m: m, x: _c.x, z: _c.z, pos: { x: _c.x, y: _c.y + 1, z: _c.z } }; };
+    CBZ.interactions.registerZone({ id: "zone-gunmount", kind: "gun", prio: 60, radius: 3, find: function () { const m = mine || near(CBZ.player); return m ? at(m) : null; },
+      options: [{ id: "gunmount-man", slot: "e", prio: 30, label: function () { return mine ? "Let go" : "Man the gun"; }, canShow: function (t) { return !!t; }, onSelect: function (t) { if (mine) letGo(); else take(t.m); } }] });
+  }
 
-  CBZ.gunMount = { GUNS: GUNS, list: list, load: load, fit: fit, of: of, off: off, place: place, man: man, leave: leave, aim: aim, lay: lay, want: want, trigger: trigger, serve: serve, pivot: pivot,
+  if (CBZ.onUpdate) CBZ.onUpdate(38.4, function (dt) { if (list.length) wireVerb(); yours(dt); tick(dt); });      // (after vehicles.js moved the car)
+
+  CBZ.gunMount = { GUNS: GUNS, list: list, load: load, fit: fit, of: of, off: off, place: place, man: man, leave: leave, aim: aim, lay: lay, want: want, take: take, letGo: letGo, trigger: trigger, serve: serve, pivot: pivot,
     state: function (m) { return m && !m.dead ? { rounds: m.rounds, belt: m.belt, reload: m.reload, heat: m.heat, gunner: m.gunner, shield: m.shield } : null; }, _tick: tick };
 })();

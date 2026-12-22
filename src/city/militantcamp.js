@@ -339,7 +339,7 @@
     for (let i = 0; i < 5; i++) B.sph(0.2, 6, 4, i & 1 ? SAND : 0xa98f60, -0.52 + (i % 3) * 0.52 + (i > 2 ? 0.26 : 0), 0.09 + (i > 2 ? 0.15 : 0), -0.14, 1.3, 0.45, 0.8);
     add(B, jerry(), -0.7, 0, -1.5, 1, 1.57); add(B, jerry(), -0.7, 0, -1.22, 1, 1.57);
     truckArt = { gear: B.geo(), cloth: C.geo(), door: null };
-    const D = CBZ.kerbBake(); sheet(D, 30, 20, function (u, v) { return [0, v * 0.42, (0.5 - u) * 0.62]; }, function (u, v, i, j) { return mark(u, v) && h01(i, j) > 0.06 ? 0x5e1c16 : null; });
+    const D = CBZ.kerbBake(); sheet(D, 30, 20, function (u, v) { return [0, v * 0.60, (0.5 - u) * 0.92]; }, function (u, v, i, j) { return mark(u, v) && h01(i, j) > 0.06 ? 0x5e1c16 : null; });
     truckArt.door = D.geo();
     [truckArt.gear, truckArt.cloth, truckArt.door].forEach(function (g) { g._shared = true; });
     return truckArt;
@@ -348,7 +348,7 @@
   function dressTruck(host, bed, w) {
     mats(); const K = truckKit(), g = new THREE.Group(); g.name = "kites-truck";
     const a = new THREE.Mesh(K.gear, matS), b = new THREE.Mesh(K.cloth, matC); a.position.set(0, bed.floorY, bed.z1); b.position.copy(a.position); a.castShadow = b.castShadow = true; g.add(a, b);
-    for (const s of [-1, 1]) { const d = new THREE.Mesh(K.door, matC); d.position.set(s * (w / 2 + 0.004), 0.72, 0.42); g.add(d); }
+    for (const s of [-1, 1]) { const d = new THREE.Mesh(K.door, matC); d.position.set(s * (w / 2 + 0.004), 0.58, 0.36); g.add(d); }
     host.add(g); return g;
   }
 
