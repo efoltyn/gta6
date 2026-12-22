@@ -67,7 +67,7 @@
     if(C.colliderRemove)C.colliderRemove(s.col);else{const k=C.colliders.indexOf(s.col);if(k>=0)C.colliders.splice(k,1);if(C.markCollidersDirty)C.markCollidersDirty();}
     if(!J.hole){
       const nx=s.ax?0:Math.sign(s.x),nz=s.ax?Math.sign(s.z):0;J.hole={x:J.x+s.x,z:J.z+s.z,nx,nz,t:0};J.run=J.men.filter(p=>p&&p.ped&&!p.ped.dead&&!(p.ped.ko>0)).map((p,k)=>({b:p.ped,leg:0,wait:.4+k*.45}));
-      if(by&&C.cityCrime){try{C.cityCrime(260,{x:J.x+s.x,z:J.z+s.z,type:"bombing",instant:true});}catch(e){}}if(C.cityAlarm){try{C.cityAlarm(J.x,J.z,140,1);}catch(e){}}
+      if(by&&C.cityCrime){try{C.cityCrime(900,{x:J.x+s.x,z:J.z+s.z,type:"bombing",instant:true});}catch(e){}}if(C.cityAlarm){try{C.cityAlarm(J.x,J.z,140,1);}catch(e){}}
       if(J.run.length&&C.city&&C.city.note)C.city.note("The wall is down at Red Bluff. The yard is running.",4);
     }
     return true;

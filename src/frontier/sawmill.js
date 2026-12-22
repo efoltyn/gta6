@@ -74,7 +74,9 @@
   function cut(q,p,dt){
     if(q.A!==C.city?.arena||(q.t-=dt)>0)return;q.t=2;if(Math.abs(p.x-q.x)+Math.abs(p.z-q.z)>700||!C.cityFenceAudit||!C.cityKnockFencePanel)return;
     if(!q.panel||q.panel.fg.dead){q.panel=null;let bd=14;for(const o of C.cityFenceAudit().panels){if(o.fg.dead||!o.knockable)continue;const d=Math.hypot(o.wx-q.x,o.wz-q.z);if(d<bd){bd=d;q.panel=o;}}}
-    if(q.panel&&!q.panel.down)C.cityKnockFencePanel(q.panel,{instant:true,fromX:q.x,fromZ:q.z});       // (a new game stands every fence up again)
+    // (its solid is taken away only while it is in the world: far off, the streamer holds it and would bring it back. A new game stands every fence up again)
+    const w=q.panel,held=w&&w.col?C.colliders.indexOf(w.col):-1;if(held<0)return;
+    if(!w.down)C.cityKnockFencePanel(w,{instant:true,fromX:q.x,fromZ:q.z});else if(C.colliderRemove)C.colliderRemove(w.col,held);
   }
   let t=0;
   C.onUpdate&&C.onUpdate(41.94,dt=>{{const p=C.player&&C.player.pos;if(p&&CUTS.length&&C.game.mode==="city")for(const q of CUTS)cut(q,p,dt);}const p=C.player&&C.player.pos;if(!p||!FIRES.length||C.game.mode!=="city")return;t+=dt;for(const q of FIRES){if(q.A!==C.city?.arena||Math.abs(p.x-q.x)+Math.abs(p.z-q.z)>900)continue;const k=.85+.1*Math.sin(t*3.1)+.08*Math.sin(t*7.7);if(q.light)q.light.k=k*.7;q.f.children.forEach((m,i)=>{m.scale.set(1+.1*Math.sin(t*(6+i*3)),k*(1+.15*Math.sin(t*(8+i*4)+i)),1+.1*Math.cos(t*(5+i*3)));m.rotation.y=t*(.6+i*.4);});}});
