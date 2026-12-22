@@ -782,6 +782,7 @@
      would otherwise find the floor under the camera boom). What it meets —
      floor, wall, or AIM_FAR metres of nothing — is where every view's torch
      is pointed. */
+  let rayTurn = 0;
   function castAim(P) {
     let t0 = 0;
     if (!firstPerson()) {
@@ -789,7 +790,9 @@
       t0 = Math.max(0, hx * _fwd.x + hy * _fwd.y + hz * _fwd.z);
     }
     const ox = _camP.x + _fwd.x * t0, oy = _camP.y + _fwd.y * t0, oz = _camP.z + _fwd.z * t0;
-    cast(ox, oy, oz, _fwd.x, _fwd.y, _fwd.z, AIM_MAX, P.pos.y, AIM_HIT);
+    // (in the city what you look at and where the beam lands are asked in turn, a
+    // frame each: the point moves with your look every frame, at the distance last found)
+    if (mode() === "escape" || (rayTurn & 1) === 0) cast(ox, oy, oz, _fwd.x, _fwd.y, _fwd.z, AIM_MAX, P.pos.y, AIM_HIT);
     const t = AIM_HIT.hit ? Math.max(0.6, AIM_HIT.t) : AIM_FAR;
     _aimP.set(ox + _fwd.x * t, oy + _fwd.y * t, oz + _fwd.z * t);
     R.aimDist = t0 + t;
@@ -908,7 +911,10 @@
   function shine(K, what, P, fp, src) {
     const dark = darkness(P.pos.x, P.pos.z);
     // ---- where it lands -------------------------------------------------
-    const h = cast(_org.x, _org.y, _org.z, _fwd.x, _fwd.y, _fwd.z, K.reach, P.pos.y, BEAM_HIT);
+    const h = BEAM_HIT;
+    if (K === KIND.prison || (rayTurn & 1) === 1 || what !== BEAM.kind || !BEAM.on) cast(_org.x, _org.y, _org.z, _fwd.x, _fwd.y, _fwd.z, K.reach, P.pos.y, h);
+    else { h.x = _org.x + _fwd.x * h.t; h.y = _org.y + _fwd.y * h.t; h.z = _org.z + _fwd.z * h.t; }
+    rayTurn++;
     R.lands = h.hit ? (h.wall ? "wall" : "floor") : "air";
     BEAM.on = true; BEAM.kind = what;
     BEAM.ox = _org.x; BEAM.oy = _org.y; BEAM.oz = _org.z;

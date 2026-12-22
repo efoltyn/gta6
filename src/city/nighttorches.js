@@ -150,9 +150,9 @@
     _pick[i] = p; _pd[i] = d2;
   }
   function wants(p, cam) {
-    if (!able(p)) return Infinity;
+    if (!p.pos) return Infinity;
     const dx = p.pos.x - cam.x, dz = p.pos.z - cam.z, d2 = dx * dx + dz * dz;
-    if (d2 > FAR * FAR) return Infinity;
+    if (d2 > FAR * FAR || !able(p)) return Infinity;        // (nearly everybody is too far: ask that first)
     const kind = lightOf(p);
     if (!kind) return Infinity;
     // how dark it is where he stands, his own light left out of it
@@ -272,10 +272,10 @@
   function show(S, p, cam, dt, i) {
     const L = LIGHT[S.kind], B = S.beam, TB = CBZ.torchBeam, H = S.hit;
     const cx = cam.x - _o.x, cy = cam.y - _o.y, cz = cam.z - _o.z, cd = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1;
-    // where it lands: every frame close by, one frame in four further off
-    S.cast--;
-    if (TB && (S.cast <= 0 || cd < 14)) {
-      S.cast = 4;
+    // where it lands: one frame in two close by, one in five further off (the
+    // spot itself follows his hand every frame, at the distance last found)
+    if (TB && --S.cast <= 0) {
+      S.cast = cd < 14 ? 2 : 5;
       TB.cast(_o.x, _o.y, _o.z, S.dx, S.dy, S.dz, L.reach, p.pos.y, H);
       S.len = H.t;
       if (H.hit && H.t > 0.3) {
