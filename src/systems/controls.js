@@ -118,6 +118,7 @@
     if (g.mode === "sharksim") return "sharksim";
     if (CBZ.cityChuteState && CBZ.cityChuteState()) return "chute";
     const craft = P._aircraft;
+    if (craft && CBZ.airFlown && CBZ.airFlown(craft)) return "";      // its crew flies you: nothing to learn
     if (craft) return craft.kind === "heli" ? "heli" : CBZ.cityIsFighter && CBZ.cityIsFighter(craft) ? "fighter" : "plane";
     if (CBZ.cityPaxRiding && CBZ.cityPaxRiding()) return "pax";
     if (P.driving && P._vehicle) {

@@ -3486,6 +3486,9 @@
     boxedIn(f, c, dt, c._roof == null ? gy : Math.max(gy, c._roof));
     if (f.phase === "down" && (f.downT += dt) > 1.2) { c._auto = null; c.vx = c.vy = c.vz = 0; f.phase = "landed"; if (f.onLanded) f.onLanded(c); }
   }
+  // is somebody else flying the one you sit in (its record says so while its crew has you: city/frontvisit.js)?
+  // Then there are no controls to show you and no door to open in the air (controls.js, touch_vehicle.js, seat_exit.js)
+  CBZ.airFlown = function (c) { return !!(c && (c._auto || c.sourceRec && c.sourceRec._crewFlies)); };
   CBZ.airFlyTo = function (o) {
     const c = _aircraftFlying();
     if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;
