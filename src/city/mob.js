@@ -310,9 +310,11 @@
     if (m) {
       m._culled = true;
       if (life !== ST.DEAD) m.hurt = (m.hurt | 0) + 1;
-      else { m.dead = (m.dead | 0) + 1; if (!wasCop && o && (o.byPlayer || o.by === "police" || o.by === "army" || states(o.by))) m.slain = (m.slain | 0) + 1; }
+      else { m.dead = (m.dead | 0) + 1; if (!wasCop && o && (o.byPlayer || o.by === "police" || o.by === "army" || states(o.by))) { m.slain = (m.slain | 0) + 1; m.slainBy = tellBy(o.byPlayer ? "the President" : o.by, cause, null); } }
     }
   }
+  // who it was, in words, for whoever asks afterwards (the summary, a page script)
+  function tellBy(by, cause, ped) { return (typeof by === "string" ? by : (by && (by.name || "?")) + " (" + ((by && (by._protRole || by.job || by.kind)) || "?") + ")") + ", " + (cause || "?") + (ped ? ", " + (ped.name || "somebody") + (ped.armed || ped.weapon ? " had a " + (ped.weapon || "gun") : " had nothing in his hands") : ""); }
   // is this somebody the state sent (a guard, an officer, a soldier), or the President himself?
   function states(p) { return !!(p && typeof p === "object" && !p._mob && (p.isPlayer || p.kind === "cop" || p._protUnit || p._protRole || p.organization === "state" || p.organization === "military")); }
   function cull(m) {
@@ -1954,7 +1956,7 @@
       m._culled = true;                       // taken out of the lists after the step loop
       ST.noteDead(i, null, {});
       const by = (ped._vt && ped._vt.by) || (ped.mem && ped.mem.pos ? ped.mem : null);
-      if (aside[i] === 0 && states(by)) m.slain = (m.slain | 0) + 1;
+      if (aside[i] === 0 && states(by)) { m.slain = (m.slain | 0) + 1; m.slainBy = tellBy(by, ped._vt && ped._vt.cause, ped); }
       if (amob[i] >= 0) { amob[i] = -1; agentsN--; m.dead = (m.dead | 0) + 1; }
       return;
     }
@@ -3233,7 +3235,7 @@
       centroid: { x: m.centroid.x, z: m.centroid.z }, head: { x: m.head.x, z: m.head.z }, anger: +m.anger.toFixed(2),
       pressure: +m.pressure.toFixed(1), line: L ? { kind: L.kind, broken: L.broken, strength: +L.strength.toFixed(1), breakAt: +L.breakAt.toFixed(1), officers: L.officers.length } : null,
       total: m.total, foe: m.clash ? foeOf(m).id : null, fighting: !!(m.clash && m.clash.on), apart: !!(m.clash && keptApart(m.clash)), felled: m.felled | 0, mood: MOOD[m.mood], cleared: !!m.cleared, hot: Math.round(m.hotT), give: +m.give.toFixed(2), push: Math.round(m.push), hold: Math.round(m.holdF), top: m.top,
-      place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, slain: m.slain | 0, hurt: m.hurt | 0, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
+      place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, slain: m.slain | 0, slainBy: m.slainBy || null, hurt: m.hurt | 0, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
     };
   }
   // the one "let go of what you hold" (peds.js cityKillPed calls it on every
