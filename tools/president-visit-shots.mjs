@@ -25,6 +25,9 @@
                    talks first, a clerk gives up under a Kill order and they ask
      15            who saw it: a killing on your word with two people looking
                    on; when it comes out, and the news on your phone
+     16            the oath: the President is put out, his Vice President comes
+                   down to the court; 16a they come out, 16b the hand on the
+                   book, 16c the other sentence, 16d they go in again
      10            (no picture) a dozen people, one after the other, through
                    the gate: who sets a guard on them, and by which line
      8             (no picture, a boot of its own) a visitor nobody holds awake
@@ -32,7 +35,7 @@
    (Whether they walk, arrive and leave is tools/president-visit-check.mjs; this
    is only for a human eye.) The world is stepped, not waited for, so a visit
    of two minutes is taken as fast as the machine can step it.
-     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12,13,14,15] [--seed 260811] [--day 0.4] [--attack check]
+     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5,12,13,14,15,16] [--seed 260811] [--day 0.4] [--attack check]
    --full: the whole city as a player loads it, not the piece round the Mansion.
    --attack PHASE: the moment the visitor is at PHASE (gate, check, arch, walk,
    wait, in:talk) a car with gunmen starts up the drive; they get out 20 s
@@ -368,6 +371,22 @@ try {
       const out = await until("window.__kn.length > 0", 90); console.log("  it comes out:", await run("return JSON.stringify(window.__kn);") + (out ? "" : "  NOT REACHED")); console.log("  a senator's fear of you:", await run("return window.__sen ? window.__f0 + ' before, ' + CBZ.presidentMeet._fear(window.__sen.id) + ' now' : 'no senator';"));
       await run("CBZ.phoneOpen('news'); return 1;"); await sleep(1500); await shot("15c-news"); await run("if (CBZ.phoneClose) CBZ.phoneClose(); window.__w.forEach(function (p) { if (!p.dead) CBZ.cityUnpostNpc(p); }); return 1;"); await atDesk();
     }
+  }
+  if (only.includes("16")) {
+    // THE OATH (city/oath.js): the President is put out of office while he stands on his own court; you stay and watch
+    const S = JSON.parse(await run("var s = CBZ.presidency.site(); return JSON.stringify({ x: s.cx, z: s.cz });")), eye = () => stand(S.x + 3.6, 0.3, S.z + 3.4, S.x, S.z - 3, 0.02), st = async () => { try { return JSON.parse(await run("return JSON.stringify(CBZ.presidentOath.state());")); } catch (e) { return { phase: "?" }; } };
+    await eye(); await secs(3); await eye();
+    console.log("16: out of office:", await run("var Z = CBZ.presidency, rec = Z.seat().rec, sid = rec.office.deputy, id = CBZ.officials.identityOf(sid); if (Z.oust) { Z.oust({ how: 'driven out', why: 'the crowd' }); return 'put out by the real way (presidency.js oust), after him ' + (id && id.name); } rec.office.holder = sid; rec.office.deputy = null; Z.emit('ousted', { victim: { name: 'The President' }, how: 'driven out', why: 'the crowd', successor: { name: id.name, sid: sid }, day: 1 }); Z.emit('succession', { successor: { kind: 'npc', name: id.name, sid: sid, how: 'deputy' }, day: 1 }); return 'only told so (this build has no oust), after him ' + id.name;"));
+    const got = {}; let last = "";
+    for (let k = 0; k < 300; k++) {
+      await secs(0.5); await run("var e = document.getElementById('campaignTakeover'); if (e && e.classList.contains('show')) e.click(); return 1;"); await eye(); const q = await st(), w = q.phase + (q.said ? " " + q.said : ""); if (w !== last) { last = w; console.log("    " + (k / 2).toFixed(1) + " s: " + JSON.stringify(q)); }
+      const near = await run("var w = CBZ.presidentOath._w(), n = 0, P = CBZ.player.pos; if (w) for (var k in w.P) { var p = w.P[k]; if (p && p.pos && Math.hypot(p.pos.x - P.x, p.pos.z - P.z) < 14) n++; } return n;");
+      if (q.phase === "come" && +near >= 3 && !got.a) { got.a = 1; await shot("16a-they-come-out"); }
+      if (q.phase === "oath" && q.said === 1 && !got.b) { got.b = 1; await secs(0.8); await eye(); await shot("16b-the-hand-on-the-book"); }
+      if (q.phase === "speak" && q.said === 3 && !got.c) { got.c = 1; await secs(0.8); await eye(); await shot("16c-the-other-sentence"); }
+      if (q.phase === "none" && k > 6) { await secs(5); await shot("16d-in-again"); break; }
+    }
+    const e = await st(); console.log("  OATH:", ["a", "b", "c"].map((n) => "16" + n + (got[n] ? " yes" : " NOT REACHED")).join(", ") + ", ended: " + JSON.stringify(e.last) + (e.last && e.last.how === "seen" ? "" : " FAIL"), "| you are the President still:", await run("return !!(CBZ.isSittingPresident && CBZ.isSittingPresident());"));
   }
   if (want(7)) { await run("CBZ.presidentPublic._startNow('speech'); return 1;"); await until("CBZ.presidentStaff.audit().vpAt === 'stage'", 170); await run("if (CBZ.setFPS) CBZ.setFPS(false); if (CBZ.cam) { CBZ.cam.yaw += 2.6; CBZ.cam.pitch = 0.1; } return 1;"); await until("true", 1); await shot("7-side"); }
   if (FULL) console.log("world", await run("var s = CBZ.slice, J = CBZ.streamJobs || []; return (s ? s.name + (s.stream ? ', streamed, kept to ' + s.keepR().toFixed(0) + ' m' : ', fixed') : 'all of it at once') + ', pieces built ' + J.filter(function (j) { return j.state === 'built'; }).length + ', parked ' + J.filter(function (j) { return j.state === 'parked'; }).length + ', people ' + CBZ.cityPeds.length + ', cars ' + (CBZ.cityCars || []).length;"));

@@ -49,12 +49,17 @@
     left: { dx: -2.6, dz: -2, face: 0.3 }, right: { dx: 2.6, dz: -2.1, face: -0.3 }, agent: { dx: 4.4, dz: -1.2, face: 0.1 },
   };
   const CAST = { judge: { job: "judge", archetype: "official" }, left: { job: "chief of staff", archetype: "professional" }, right: { job: "official", archetype: "professional" }, agent: { job: "secret service", archetype: "military", armed: true, weapon: "Pistol" } };
+  /* THESE FIVE STAY THEMSELVES. A person nobody looks at may become a line in a
+     list, and his body somebody else's (city/peds.js recordable). What kept the
+     Vice President out of that was his post on the staff, and handing him over takes
+     the post away: ten seconds later "he" was walking about two kilometres off. */
+  function keep(p, on) { if (p) p._recKeep = !!on; }
   function make(key, at, who) {
     if (!CBZ.cityPostNpc) return null;
     const p = safe(function () { return CBZ.cityPostNpc(at.x, at.z, Object.assign({ aggr: 0.05, wealth: 0.85, armed: false, gender: (who && who.gender) || undefined, src: "oath" }, CAST[key] || { job: "politician", archetype: "official" })); });
     if (!p) return null;
     if (who) { p.name = who.name; p.nameKnown = true; p._sid = who.sid; }
-    p.organization = "state"; p._iOnly = true;
+    p.organization = "state"; p._iOnly = true; keep(p, true);
     return p;
   }
   function book(p) {
@@ -70,7 +75,7 @@
     // (now, before the office sends its people home: president_staff.js)
     const b = S && S.give ? safe(function () { return S.give("vp", who.sid); }) : null;
     W = { who: { name: who.name, sid: who.sid, gender: (b && b.gender) || (id && id.gender) || "m" }, why: because || null, t: 0, calm: 0, phase: "wait", retry: [], P: { man: live(b) ? b : null }, book: null, k: 0, said: 0 };
-    if (W.P.man) { const p = W.P.man; p.staffPost = { x: p.pos.x, z: p.pos.z, face: p.group.rotation.y }; p.controlled = false; }
+    if (W.P.man) { const p = W.P.man; keep(p, true); p.staffPost = { x: p.pos.x, z: p.pos.z, face: p.group.rotation.y }; p.controlled = false; }
     return true;
   }
   // what he says second is about how he got here
