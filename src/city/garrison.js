@@ -446,6 +446,15 @@
     turnTo(actor, want, dt, faceYaw != null ? 4.5 : 1.1);
   }
 
+  const LOST = 15;
+  function lostHim(actor, rec, dt) {
+    const q = actor.rage; if (!q.pos || !CBZ.clearLineOfFire) return false;
+    if (rec._lostOf !== q) { rec._lostOf = q; rec._lostT = 0; rec._eyeT = 0; }
+    rec._eyeT -= dt || 0.016; if (rec._eyeT > 0) return false; rec._eyeT = 0.5;
+    if (CBZ.clearLineOfFire(actor.pos.x, (actor.pos.y || 0) + 1.5, actor.pos.z, q.pos.x, (q.pos.y || 0) + 1.3, q.pos.z)) { rec._lostT = 0; return false; }
+    rec._lostT += 0.5; if (rec._lostT < LOST) return false; rec._lostOf = null; return true;
+  }
+
   // WHO IS THE PROBLEM. Never a new threat model: security.js already answers
   // "an intruder near this guard" (wanted NPCs + the wanted player) and it is
   // the exact question a sentry asks. A post may override with `spec.threat`.
@@ -459,6 +468,10 @@
       // beyond it the problem has left the perimeter, which is the only thing a
       // man on a post was ever asked to care about.
       if (actor.rage.pos && distXZ(actor.rage, rec.x, rec.z) > rec.senses * 2) { actor.rage = null; }
+      // NOR A MAN HE HAS LOST. Somebody who had got indoors, forty metres off, stayed his
+      // target all evening, and was shot at through a window at supper. A quarter of a
+      // minute without a sight of him, asked twice a second, and he goes back to his place
+      else if (lostHim(actor, rec, dt)) { if (actor.mem === actor.rage) actor.mem = null; actor.rage = null; }
       else return actor.rage;
     }
     if (rec.seen && !rec.seen.dead) {

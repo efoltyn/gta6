@@ -657,6 +657,14 @@
       a._pushN = (a._pushN || 0) + (severity >= 0.7 ? 3 : 1);
       if (a._pushN < 3) return;
       a._pushN = 0;
+      // A SHOP'S MAN PUTS YOU BACK A STEP, with his hands and a word. He was made to remember you, and then shot you for having run into him
+      if (CBZ.cityShopGuard && CBZ.cityShopGuard(a)) {
+        const B = CBZ.cityBrain, P = CBZ.player;
+        if (P && P.pos && a.group) a.group.rotation.y = Math.atan2(P.pos.x - a.pos.x, P.pos.z - a.pos.z);
+        if (B && B.exec && B.exec.verb) { try { B.exec.verb("shove", a, src, {}); } catch (e) {} }
+        if (CBZ.voice && CBZ.voice.react) { try { CBZ.voice.react(a, "shoved", { by: src, force: true }); } catch (e) {} }
+        return;
+      }
     }
     a.mem = src && src.pos ? src : a.mem;
     a.alarmed = Math.max(a.alarmed || 0, 3 + severity * 5);
