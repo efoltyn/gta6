@@ -265,7 +265,7 @@
     const m = mem(P.id);
     let v = m.fear + W.fear * 0.25 + (W.auth ? 14 : 0) + trapped() * 26;
     if (P.role) v *= 0.5;
-    if (P.kind === "gang") v += 40 - 12 * (safe(function () { return Pol().debts()[P.org]; }, 0) | 0) + ((g.wanted | 0) ? 0 : 0);
+    if (P.kind === "gang") v += 40 - 12 * (safe(function () { return Pol().debts()[P.org]; }, 0) | 0);
     if (P.kind === "press" && W.auth) v += 15;
     if (P.kind === "envoy") v *= 0.4;                                    // nobody arrests an ambassador lightly
     if (m.word != null && day() - m.word <= 2) v -= 40;                  // he has your word
@@ -381,12 +381,12 @@
     if (W.approval < 30 && L < 52 && /^(sen|gov|biz)$/.test(P.kind)) return no("numbers");
     // on the fence: there is something he wants
     if (L < (house ? 34 : 42)) { const p = price(P, W); return p ? out("price", "wants", p.line, { price: p }) : no("hate"); }
-    // busy: he names an hour (nobody but your own house comes at night)
+    // busy: he names an hour (at night only your own house comes, and the boss, who sleeps days)
     const night = W.hour >= 22 || W.hour < 6.5;
     const slot = Math.floor(W.hour / 4);
     const urgent = P.role === "general" && W.enemy;
     const busy = h01("busy:" + P.id + ":" + W.day + ":" + slot) < (urgent ? 0.6 : BUSY[P.kind] || 0.2);
-    if (night && !house) { const at = P.kind === "gang" ? 23 : 8; if (P.kind !== "gang") return later(8, true); void at; }
+    if (night && !house && P.kind !== "gang") return later(8, true);
     if (busy && L < 54 && SENDS[P.kind] && !(m.word != null && W.day - m.word <= 2)) { const s = SENDS[P.kind]; return out("sends", "sends", s.line, { sub: { title: s.title }, etaSecs: eta(P) }); }
     if (busy) return later(Math.ceil(W.hour) + 1 + (hash(P.id + W.day) % 2), false);
     { const ls = lineOf(NOW, P.kind); return out("now", "now", fill(ls[hash(P.id + W.day + slot) % ls.length], W), { etaSecs: eta(P) }); }
@@ -574,7 +574,6 @@
     if (c === "c:yes") {
       const r = settle(whoIs(v), v.counter), k = v.wants;
       if (!r.ok) return after(r.line || "You can't, can you?");
-      m.owes = Math.max(0, m.owes);
       return after(run(k, P, W, v, m));
     }
     if (c === "c:no") { m.like = clamp(m.like - 3, -80, 60); return after("Then we both wasted a trip."); }
@@ -617,7 +616,7 @@
     if (k === "street" || k === "truce") feel({ all: 1.4 });
     if (k === "quiet") { feel({ all: 0.6 }); if (CBZ.cityGangAddStanding) safe(function () { CBZ.cityGangAddStanding(P.org, 10); }); }
     if (k === "name") return safe(function () { return Pz().bureauIntel(true); }, false) ? "Dry Gulch. That's where your bombers sleep." : "Nobody worth your time this week.";
-    if (k === "fund" && h && h.rec) { const n = 15000 + Math.round(like(whoIs(v), W) / 10) * 2500; h.rec.treasury = (h.rec.treasury || 0) + n; m.owes = 0; mem(v.id).like += 0; return money(n) + ". You'll remember who sent it."; }
+    if (k === "fund" && h && h.rec) { const n = 15000 + Math.round(like(whoIs(v), W) / 10) * 2500; h.rec.treasury = (h.rec.treasury || 0) + n; m.owes = 0; return money(n) + ". You'll remember who sent it."; }
     if (k === "bury") feel({ scandal: -6 });
     if (k === "fair") feel({ scandal: -2, all: 0.4 });
     if (k === "trade" && h) { safe(function () { CBZ.relations.event(h.id, P.org, "trade", 12); }); news("trade", shortName(P.org) + " and the President agree a trade deal", ""); }
@@ -649,7 +648,7 @@
       if (like(whoIs(v), W) < 38) return "Work for you? No.";
       const r = S.appoint(role, { name: P.name, gender: P.gender, sid: P.sid, ideology: P.ideology || null, trait: like(whoIs(v), W) >= 70 ? "loyal" : "able" });
       if (!r || !r.ok) return (r && r.why) || "That chair is taken.";
-      v.hired = role; v.leaves = true;
+      v.leaves = true;
       return r.rejected ? "The Senate won't have me. You tried." : "I'll take it. When do I start?";
     }
     // thanks, or more say for your own people

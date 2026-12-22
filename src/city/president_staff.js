@@ -1243,7 +1243,6 @@
     }
     const line = mine ? VPJOB[t.k].ok : VPJOB[t.k].bad;
     if (CBZ.cityPhoneNotify) { try { CBZ.cityPhoneNotify({ app: "messages", from: who.name, text: line }); } catch (e) {} }
-    s.vpSaid = line;
   }
   // HIS LOYALTY TURNS. A President who is winning keeps him; one who is
   // sinking, or who leaves him in his chair, does not. Turned, he works for
