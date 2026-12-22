@@ -33,8 +33,8 @@
     ["landing",-70.8,37.4,W,d=>d.night,{kind:"watch",arm:"Shotgun"}],
     ["salon",-24.6,17.4,Math.PI,d=>d.party,{kind:"guard",arm:"Pistol"}],
     ["bays",3,43.6,Math.PI,d=>!d.away&&d.n>=17||d.night,{kind:"watch",arm:"Pistol"}],
-    ["roundN",26,-36,0,()=>true,{kind:"guard",arm:"SMG",round:[[34,-37],[4,-48],[-26,-50],[-62,-47],[-66.6,-30],[-62,-47],[-26,-50],[4,-48]]}],
-    ["roundS",28,30,0,d=>!d.away,{kind:"guard",arm:"SMG",round:[[31,29],[31,-6],[27.5,-22],[31,-6],[31,29],[2,29],[-4,41],[-46,44],[-66,49],[-46,44],[-4,41],[2,29]]}],
+    ["roundN",26,-36,0,()=>true,{kind:"guard",arm:"SMG",leash:70,round:[[34,-37],[4,-48],[-26,-50],[-62,-47],[-66.6,-30],[-62,-47],[-26,-50],[4,-48]]}],
+    ["roundS",28,30,0,d=>!d.away,{kind:"guard",arm:"SMG",leash:70,round:[[31,29],[31,-6],[27.5,-22],[31,-6],[31,29],[2,29],[-4,41],[-46,44],[-66,49],[-46,44],[-4,41],[2,29]]}],
   ];
   P.hands=[
     ["gardener",-24,-50.2,.4,d=>d.staff&&d.n<17,"gardener","farmer"],
@@ -58,14 +58,14 @@
     "count:stool":[{who:"clerk",job:"bookkeeper",outfit:"office",when:d=>d.count}],
     "count:stand":[man("watchman",d=>d.count)],
   };
-  const guard=(ped,q,o)=>{ped._renner=1;ped._rennerPost=q;ped.ammo=60;if(C.cityPostStand)C.cityPostStand(ped,{x:q.x,z:q.z,face:q.face,kind:o.kind||"guard",relaxed:true,job:"Renner's man",tag:"renner:"+o.id,minStars:9,threat:(a,r)=>P.threat?P.threat(a,r):null});};
+  const guard=(ped,q,o)=>{ped._renner=1;ped._rennerPost=q;ped.ammo=60;if(C.cityPostStand)C.cityPostStand(ped,{x:q.x,z:q.z,face:q.face,kind:o.kind||"guard",relaxed:true,job:"Renner's man",tag:"renner:"+o.id,minStars:9,leash:o.leash,threat:(a,r)=>P.threat?P.threat(a,r):null});};
   const looks=(w,x)=>Object.assign({kind:"security",faction:"renner",archetype:"security",behavior:"defensive",reactivity:.8,outfit:"security",aggr:.62,armed:true,weapon:w,wealth:.45,hp:130},x);
   F.rennerLife=S=>{
     const X=P.x,Z=P.z,life=P.life={S,man:null,dead:false,dogs:[],loose:null,rounds:[]};
     if(C.cityStaffPost&&C.cityStaffVenue){
       C.cityStaffVenue("renner",{stations:P.posts.length+P.hands.length,note:"the men at Renner's gate and walls"});
       const live=f=>()=>!!f(P.now());
-      P.posts.forEach(([id,x,z,face,when,o])=>{const q={x:X+x,z:Z+z,face};C.cityStaffPost({venue:"renner",id:"renner:"+id,x:q.x,z:q.z,face,near:150,far:240,job:"Renner's man",alive:live(when),opts:looks(o.arm,{pin:false}),after:p=>{guard(p,q,Object.assign({id},o));if(o.round){life.rounds=life.rounds.filter(r=>r.id!==id);life.rounds.push({id,p,o,k:0,wait:0});}}});});
+      P.posts.forEach(([id,x,z,face,when,o])=>{const q={x:X+x,z:Z+z,face};C.cityStaffPost({venue:"renner",id:"renner:"+id,x:q.x,z:q.z,face,near:150,far:240,job:"Renner's man",alive:live(when),opts:looks(o.arm,{pin:false}),after:p=>{guard(p,q,Object.assign({id},o));if(id==="gate")life.gateman=p;if(o.round){life.rounds=life.rounds.filter(r=>r.id!==id);life.rounds.push({id,p,o,k:0,wait:0});}}});});
       P.hands.forEach(([who,x,z,face,when,job,outfit])=>C.cityStaffPost({venue:"renner",id:"renner:"+who,x:X+x,z:Z+z,face,near:140,far:230,job,archetype:"laborer",alive:live(when),opts:{name:PEOPLE[who][0],gender:PEOPLE[who][1],outfit,wealth:.35,aggr:.12},after:p=>{p._rennerStaff=who;}}));
     }
     // the rooms ask who sits here
@@ -88,7 +88,7 @@
     if(far>260)return;
     const d=P.now();if(L.man&&L.man.dead&&!L.dead){L.dead=true;if(P.killed)P.killed(L.man);}
     // the rounds: on to the next point when he has stood at this one
-    for(const r of L.rounds){const b=r.p,q=b&&b._post;if(!q||b.dead||b.rage||q.left||b._ladder)continue;const R=r.o.round,g=R[r.k%R.length];q.x=P.x+g[0];q.z=P.z+g[1];if(Math.hypot(b.pos.x-q.x,b.pos.z-q.z)<2.5){const n=R[(r.k+1)%R.length],l=Math.hypot(n[0]-g[0],n[1]-g[1])||1;q.fx=(n[0]-g[0])/l;q.fz=(n[1]-g[1])/l;r.wait+=t;if(r.wait>2.5+3*(C.hash01?C.hash01(r.k,g[0],0x71):.5)){r.k++;r.wait=0;}}}
+    for(const r of L.rounds){const b=r.p,q=b&&b._post;if(!q||b.dead||b.rage||q.left||b._ladder)continue;const R=r.o.round,to=P.sendTo&&P.sendTo(L,r),g=to?[to.x-P.x,to.z-P.z]:R[r.k%R.length];q.x=P.x+g[0];q.z=P.z+g[1];if(Math.hypot(b.pos.x-q.x,b.pos.z-q.z)<2.5){const n=R[(r.k+1)%R.length],l=Math.hypot(n[0]-g[0],n[1]-g[1])||1;q.fx=(n[0]-g[0])/l;q.fz=(n[1]-g[1])/l;r.wait+=t;if(r.wait>2.5+3*(C.hash01?C.hash01(r.k,g[0],0x71):.5)){r.k++;r.wait=0;}}}
     if(far<150)dogs(L,d);
     if(P.watch)P.watch(L,d,t);
   }
@@ -96,7 +96,7 @@
   function dogs(L,d){
     const S=L.S;if(!C.citySpawnDog||!S.pens)return;
     if(L.dogs.length<S.pens.length){const i=L.dogs.length,n=S.pens[i],a=i*1.7,x=d.dogs?P.x-4+Math.cos(a)*26:n.x,z=d.dogs?P.z+Math.sin(a)*26:n.z;if(C.npcMintSafe&&!C.npcMintSafe(x,z,6))return;L.dogs.push(C.citySpawnDog({x,z,role:"guard",breed:i%2?"mastiff":"shepherd",seed:4100+i,home:{x:n.x,z:n.z},homeRadius:1.8,gang:"renner"})||{dead:true});L.loose=null;return;}
-    if(L.loose===d.dogs)return;L.loose=d.dogs;
-    S.pens.forEach((n,i)=>{const q=L.dogs[i];n.gate.rotation.y=d.dogs?-1.9:0;n.gate.updateMatrixWorld(true);if(n.live===d.dogs){n.live=!d.dogs;if(d.dogs){if(C.colliderRemove)C.colliderRemove(n.col);}else if(C.colliderAdd)C.colliderAdd(n.col);}if(q&&!q.dead){q.home=d.dogs?{x:P.x-8,z:P.z}:{x:n.x,z:n.z};q.homeRadius=d.dogs?50:1.8;}});
+    const loose=d.dogs||L.alarm>0;if(L.loose===loose)return;L.loose=loose;
+    S.pens.forEach((n,i)=>{const q=L.dogs[i];n.gate.rotation.y=loose?-1.9:0;n.gate.updateMatrixWorld(true);if(n.live===loose){n.live=!loose;if(loose){if(C.colliderRemove)C.colliderRemove(n.col);}else if(C.colliderAdd)C.colliderAdd(n.col);}if(q&&!q.dead){q.home=loose?{x:P.x-8,z:P.z}:{x:n.x,z:n.z};q.homeRadius=loose?50:1.8;if(L.pass&&L.pass.kind==="hand")q.trust=1;}});
   }
 })(window.CBZ);
