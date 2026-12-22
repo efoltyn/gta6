@@ -16,6 +16,8 @@
        canvas: [ number, MB ], bigCanvas: [...]
        lights: [before, after] kinds and numbers, sun casts; errors }
      errors, lost (the picture was lost), stalled (no frame for 3 s)
+     shapes, shapesAfter: [geometries in the scene, MB of them in JS], shapesMore: what came since the start, by name
+     index: systems/surfacehit.js's own numbers (entries: how much of the world the shot has written down)
    wait counts what blocks: getProgramParameter / getUniformLocation / readPixels / getBufferSubData / getError / finish. */
 (async () => {
   const C = window.CBZ, T = window.THREE, P = C.player, R = C.renderer, O = Object.assign({ at: "rivergate", acts: "leg,chest,head,shotgun,panic", secs: 5, hour: 12, dist: 6 }, window.__shot || {});
@@ -41,6 +43,9 @@
     const mk = document.createElement; document.createElement = function (n) { const e = mk.apply(document, arguments); if (String(n).toLowerCase() === "canvas") { const by = who(), g0 = G(); g0.cN++; setTimeout(() => { const b = e.width * e.height * 4; g0.cB += b; if (b >= 262144 && g0.bigC.length < 20) g0.bigC.push([e.width + "x" + e.height, Math.round(b / 1024) + " KB", by]); }, 0); } return e; };
   }
   const mem = () => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0), lights = () => { const n = {}; C.scene.traverseVisible((o) => { if (o.isLight && o.layers.mask & 1) { const k = o.type.replace("Light", "") + (o.castShadow ? "+shadow" : ""); n[k] = (n[k] || 0) + 1; } }); return n; }, inf = () => [R.info.memory.textures, R.info.memory.geometries, (R.info.programs || []).length];
+  // every shape there is, by the front of its name: [how many, MB of corners held in JS]
+  const census = () => { const by = {}, seen = new Set(); let n = 0, B = 0; C.scene.traverse((o) => { const q = o.geometry; if (!q || seen.has(q) || !q.attributes) return; seen.add(q); let b = 0; const add = (a) => { if (!a) return; const v = a._cbzGO ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.isInterleavedBufferAttribute ? null : a.array; if (v && v.byteLength && !seen.has(v)) { seen.add(v); b += v.byteLength; } }; for (const k in q.attributes) add(q.attributes[k]); add(q.index); for (const k in q.morphAttributes || {}) q.morphAttributes[k].forEach(add); if (o.isInstancedMesh) { add(o.instanceMatrix); add(o.instanceColor); } const k = String(q.name || o.name || q.type).replace(/[|~:0-9].*$/, "").slice(0, 26) || "?", e = by[k] || (by[k] = [0, 0]); e[0]++; e[1] += b; n++; B += b; }); return { n, MB: Math.round(B / 1048576), by }; };
+  const more = (a, b) => Object.keys(b.by).map((k) => [k, b.by[k][0] - (a.by[k] ? a.by[k][0] : 0), +((b.by[k][1] - (a.by[k] ? a.by[k][1] : 0)) / 1048576).toFixed(1)]).filter((x) => Math.abs(x[2]) > 0.3 || Math.abs(x[1]) > 15).sort((x, y) => y[2] - x[2]).slice(0, 14);
   const gy = (x, z) => { try { const q = C.floorAt ? +C.floorAt(x, z) : 0; return q === q ? q : 0; } catch (e) { return 0; } }, F0 = C.frontier;
   const put = (x, z, y) => { P.pos.set(x, (y == null ? gy(x, z) : y) + 0.05, z); P.vy = 0; if (C.bodyTeleported) try { C.bodyTeleported(P); } catch (e) {} };
   // aim: the lens itself is turned until the middle of the picture lies on the point
@@ -65,6 +70,7 @@
     C.loopHold = false; if (C.CONFIG) C.CONFIG.CITY_PERMADEATH = false; if (O.hour != null && C.cityHour) C.cityHour(O.hour);
     const S = { rivergate: [148, 572], downtown: [28, -700] }; let at = Array.isArray(O.at) ? O.at : S[O.at]; if (O.at === "coach") at = F0 && F0.stop ? [F0.stop.x, F0.stop.z] : [648, -683]; if (!at && F0) { const t = (F0.towns || []).find((q) => String(q.name).toLowerCase() === O.at || String(q.id).toLowerCase() === O.at); if (t) at = [t.x, t.z]; }
     if (at) { let y = null; try { if (F0 && F0.height) y = Math.max(0, F0.height(at[0], at[1])); } catch (e) {} put(at[0], at[1], y); } await frames(150); out.at = [P.pos.x, P.pos.z].map(Math.round); out.people = (C.cityPeds || []).filter((p) => grown(p) && dist(p) < 60).length;
+    const S0 = census(); out.shapes = [S0.n, S0.MB]; out.index0 = C.surfaceIndexStats ? C.surfaceIndexStats() : null;
     await watch("nothing (to compare)", async () => {}, 4, null); await watch("the pistol comes out", async () => { await gun("sidearm"); }, 4, null);
     for (const act of String(O.acts).split(",").map((x) => x.trim())) {
       if (out.lost || (C.game && C.game.state !== "playing")) break; if (act === "fp") { if (C.setFPS) C.setFPS(true); await frames(30); continue; }
@@ -76,6 +82,7 @@
       const r = await watch(act, async () => { await trigger(2); if (act === "panic") { v.controlled = false; await frames(20); C.cam.pitch -= 0.5; await trigger(2); await frames(12); await trigger(2); } }, O.secs, v); r.who = v.name || v.kind; v.controlled = false; await frames(30);
     }
     await watch("ten seconds later", async () => {}, 6, null);
+    const S1 = census(); out.shapesAfter = [S1.n, S1.MB]; out.shapesMore = more(S0, S1); out.index = C.surfaceIndexStats ? C.surfaceIndexStats() : null;
   } catch (e) { out.err = String((e && e.stack) || e).slice(0, 500); }
   out.state = C.game && C.game.state; out.gl = C.glContextAudit ? C.glContextAudit().lostCount : null; if (C.drawPack && C.drawPack.odd) out.odd = C.drawPack.odd.slice(0, 5); return JSON.stringify(out);
 })()
