@@ -41,7 +41,23 @@
   function surname(n) { const a = String(n || "").trim().split(/\s+/); return a[a.length - 1] || ""; }
   function dYou(x, z) { const P = CBZ.player; return P && P.pos && !P.dead ? hyp(P.pos.x, P.pos.z, x, z) : 1e9; }
   // the court in front of the door (city/president_public.js: facade 17 m north of the middle, the perron's steps before it)
-  function place() { const s = site(); return s && isFinite(s.cx) ? { x: s.cx, z: s.cz - 3, hall: { x: s.cx, z: s.cz - 17 - 3.4 } } : null; }
+  // and not where a car stands: the President's own is parked there as often as not
+  const SPOT = [[0, -3], [0, -6.5], [7, -3], [-7, -3], [9, -6], [-9, -6], [0, 2.5], [12, -2], [-12, -2]];
+  function clearOf(x, z) {
+    const L = CBZ.cityCars || [];
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i]; if (!c || !c.pos || hyp(c.pos.x, c.pos.z, x, z) > 9) continue;
+      const h = c.heading || 0;
+      for (const k in MARKS) { const dx = x + MARKS[k].dx - c.pos.x, dz = z + MARKS[k].dz - c.pos.z; if (Math.abs(dx * Math.cos(h) - dz * Math.sin(h)) < 1.9 && Math.abs(dx * Math.sin(h) + dz * Math.cos(h)) < 3.8) return false; }
+    }
+    return true;
+  }
+  function place() {
+    const s = site(); if (!s || !isFinite(s.cx)) return null;
+    if (W && W.at) return W.at;
+    let k = SPOT[0]; for (let i = 0; i < SPOT.length; i++) if (clearOf(s.cx + SPOT[i][0], s.cz + SPOT[i][1])) { k = SPOT[i]; break; }
+    return { x: s.cx + k[0], z: s.cz + k[1], hall: { x: s.cx, z: s.cz - 17 - 3.4 } };
+  }
 
   // ---- who stands where. He and the judge face each other, side on to whoever watches from the gate
   const MARKS = {
@@ -173,7 +189,7 @@
       if (W.t > DROP) { end("late"); return; }
       if (W.calm < WAIT) return;
       if (dYou(at.x, at.z) > SHOW_R) { end("far"); return; }
-      W.phase = "come"; W.pt = 0; return;
+      W.at = at; W.phase = "come"; W.pt = 0; return;                       // (from now on it is there)
     }
     W.pt += dt;
     // somebody shoots: that is the end of it, and everybody for himself
