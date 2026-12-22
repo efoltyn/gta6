@@ -213,7 +213,8 @@
                archetype: r() < 0.25 ? "tycoon" : "resident", kind: "civilian", outfit: pickCol(r, OUT_VERIDIA) };
     },
     lowport: function (r) {
-      if (r() < 0.2) return { job: "dock worker", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_VERIDIA) };
+      // (a fishing town: half of who is about works the boats, in oilskin and navy wool)
+      if (r() < 0.5) return { job: "dock worker", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_BOATS) };
       return { job: "vendor", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_VERIDIA) };
     },
     keshtown: function (r) {
@@ -303,6 +304,7 @@
   var OUT_WORK   = [0x4a4842, 0x5a5248, 0x6b5a44, 0x3a4a3a, 0x6a4a32];  // grey/brown coveralls
   var OUT_CITY   = [0x2c3e5c, 0x6e2b33, 0x444a52, 0x23262b, 0x8a939c, 0x3a5a7c, 0xe8e6e0, 0x356b9a];  // everyday city clothes (crowd.js SHIRTS 0-9)
   // X5 country palettes (plain colours; clothes/outfits paint roles).
+  var OUT_BOATS = [0xc9a13c, 0x24384c, 0x2f4a3c, 0x7d8486];
   var OUT_VERIDIA = [0x8a939c, 0x2c3e5c, 0xe8e6e0, 0x33573b, 0x6e2b33];  // cool European business/harbour tones
   var OUT_KESH    = [0x6b5238, 0xa9895c, 0xc9a23a, 0x8a6a3a, 0x7a5a30];  // warm gold/earthen monarchy tones
   var OUT_SOLARA  = [0x4f86b8, 0xe6ebf0, 0x2a3a4a, 0x7ea6c2, 0xd8c98a];  // bright coastal city-state tones

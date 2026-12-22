@@ -119,7 +119,9 @@
     // the nations build their own way (city/countries.js): Kesh's capital in
     // mud brick and flat-roofed render, Mbeya's in bungalows and mud brick
     // (both were Greek Revival porticoes and Queen Anne turrets by wealth)
-    keshtown: ["adobe", "desertmod"], mbeyacity: ["ranch", "adobe"] };
+    keshtown: ["adobe", "desertmod"], mbeyacity: ["ranch", "adobe"],
+    // (a fishing harbour's boarded and brick cottages; it was dressed by wealth)
+    lowport: ["queenanne", "brickhouse"] };
   function styleFor(lot, storeys, wealth) {
     if (!CBZ.facadeDef) return null;
     const st = Math.max(1, storeys | 0);

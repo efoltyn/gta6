@@ -239,6 +239,22 @@
     CBZ.registerCityRegion(city, { name: "Harbour Road", subtitle: "Lowport", kind: "rect", road: true,
       minX: eastX, maxX: bx + 1, minZ: RZ - ROAD_W / 2 - 1, maxZ: RZ + ROAD_W / 2 + 1, pad: 1 });
 
+    /* LETTERED BOARDS. The chandlery's fascia was a blank white plank and
+       nothing in town said where its Main Street went. The face looks along
+       (fx, fz); the label carries its own solid back. */
+    const board = function (text, x, y, z, fx, fz, w, h) {
+      const s = CBZ.makeLabelSprite && CBZ.makeLabelSprite(text, { color: "#f2f0e4", board: "#1d3a4a" });
+      if (!s) return;
+      s.position.set(x, y, z); s.rotation.y = Math.atan2(fx, fz); s.scale.set(w, h, 1); root.add(s);
+    };
+    {   // where Main Street becomes Harbour Road: read by who is leaving town
+      const px = eastX + 5, pz = RZ + ROAD_W / 2 + 1.7;
+      for (const sg of [-1, 1]) H.box(C.timber, px, 1.55, pz + sg * 1.02, 0.14, 3.1, 0.14, 0);
+      H.solid(px - 0.12, pz - 1.1, px + 0.12, pz + 1.1, 3.1, 0);
+      board("HARBOUR ROAD", px - 0.14, 2.76, pz, -1, 0, 2.2, 0.5);
+      board("QUAY & FISH MARKET", px - 0.14, 2.18, pz, -1, 0, 2.2, 0.5);
+    }
+
     // ---- the fish market: an open shed on the quay south of the road, its
     //      slab counters and boxes under the roof, a closed back wall
     {
@@ -255,6 +271,7 @@
         const p = at(mu, mv); g.translate(p.x, 0, p.z); H.put(C.roof, g);
       }
       fbox(C.green, mu, Y + MH + 0.22, mv, 0.3, 0.35, MW + 0.2);                         // the ridge beam
+      { const p = at(mu - MW / 2 - 0.35, mv); board("FISH MARKET", p.x, Y + MH + 0.28, p.z, -tx, -tz, 5.2, 0.9); }      // over the end the road comes to
       for (const sv of [-1.6, 1.6]) {
         fbox(C.white, mu, Y + 0.45, mv + sv, 1.2, 0.9, MW - 4);                          // the slab counters
         if (!LITE) for (let k = 0; k < 6; k++) fbox(C.box, mu - MW / 2 + 3.5 + k * 3, Y + 1.02, mv + sv, 0.7, 0.24, 1.0);
@@ -286,6 +303,11 @@
       }
       fbox(C.white, cu + CW / 2 + 0.12, Y + 3.05, cv, CD - 0.8, 0.52, 0.14);            // fascia sign board
       fbox(C.iron, cu + CW / 2 + 0.14, Y + 3.34, cv, CD - 0.6, 0.08, 0.22);
+      // the side the town sees was a bare wall: the store's plank doors, two windows
+      { const bv = cv - CD / 2;
+        fbox(C.white, cu + 1.6, Y + 1.5, bv - 0.04, 0.12, 3.0, 3.2); for (const sg of [-1, 1]) { fbox(C.timber, cu + 1.6 + sg * 0.72, Y + 1.4, bv - 0.09, 0.08, 2.7, 1.38); fbox(C.iron, cu + 1.6 + sg * 0.72, Y + 0.8, bv - 0.14, 0.04, 0.1, 1.2); fbox(C.iron, cu + 1.6 + sg * 0.72, Y + 2.1, bv - 0.14, 0.04, 0.1, 1.2); }
+        for (const su of [-3.6, -1.6]) { fbox(C.white, cu + su, Y + 1.95, bv - 0.04, 0.12, 1.3, 1.2); fbox(0x203542, cu + su, Y + 1.95, bv - 0.09, 0.08, 1.08, 0.98); fbox(C.white, cu + su, Y + 1.95, bv - 0.12, 0.08, 1.08, 0.07); fbox(C.white, cu + su, Y + 1.26, bv - 0.14, 0.2, 0.12, 1.4); } }
+      { const p = at(cu + CW / 2 + 0.26, cv); board("SKERRY & SONS, CHANDLERS", p.x, Y + 3.03, p.z, tx, tz, 5.6, 0.48); }
       fsolid(cu, cv, CD, CW, Y + CH);
     }
     // ---- what lies about on the quay: crate stacks, nets, pots, lamps

@@ -206,8 +206,8 @@
           id: "lowport", name: "Veridia Lowport", subtitle: "Harbor Town", capital: false, tier: "town",
           cx: 2000 + _OV.dx, cz: -680 + _OV.dz, hx: 95, hz: 75,
           cols: 3, rows: 2, blockW: 42, blockD: 38, roadW: 12,
-          baseTemplate: "pinecrest", densityBase: 0.6,
-          skylineBase: { minStoreys: 2, maxStoreys: 4, towerFrac: 0.15, megaChance: false, townMax: 4 },
+          baseTemplate: "lowport", densityBase: 0.6,       // the fishing harbour's own recipe (it was the ski resort's)
+          skylineBase: { minStoreys: 1, maxStoreys: 3, towerFrac: 0, megaChance: false, townMax: 3 },
           // Harbour Road (city/lowport_harbour.js) leaves the east end of the
           // main street for the quay: the town plans nothing across it
           gates: [{ x: 2000 + _OV.dx + 95, z: -680 + _OV.dz, horiz: true, half: 6 }],
