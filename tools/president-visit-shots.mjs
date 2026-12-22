@@ -15,7 +15,7 @@
    (Whether they walk, arrive and leave is tools/president-visit-check.mjs; this
    is only for a human eye.) The world is stepped, not waited for, so a visit
    of two minutes is taken as fast as the machine can step it.
-     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5] */
+     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5] [--seed 260811] [--day 0.4] */
 import { launch, sleep, ROOT } from "./lib/cdp.mjs";
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -55,14 +55,18 @@ const TRACE = `window.__vt || (window.__vt = (function () {
   ['provoke', 'setAnger', 'confront', 'react', 'openFire', 'alarm', 'shots', 'gas'].forEach(function (k) { var f = CBZ.mob && CBZ.mob[k]; if (typeof f !== 'function') return;
     CBZ.mob[k] = function () { var a = mob(), r = f.apply(this, arguments), b = mob(); if (a && b && (a.anger !== b.anger || a.pressure !== b.pressure || a.stage !== b.stage)) say('CROWD ' + k + '(' + [].slice.call(arguments, 1).join(', ') + ') from ' + from() + ': anger ' + a.anger + ' -> ' + b.anger + ', pressure ' + a.pressure + ' -> ' + b.pressure + ', ' + a.stage + ' -> ' + b.stage); T.mob = b; return r; }; });
   if (CBZ.protection && CBZ.protection.setGateOverrun) { var so = CBZ.protection.setGateOverrun; CBZ.protection.setGateOverrun = function (on) { if (on) { var m = mob(); say('*** THE GATE IS OVERRUN, called from ' + from() + '. Trigger: ' + (m && m.stage === 'breach' ? 'the crowd reached stage breach' : 'overrunByDef (too few alive at the gate), the crowd is only at stage ' + (m && m.stage)) + '. ' + mobLine(m) + '. ' + gate()); } return so.apply(this, arguments); }; }
-  var who = function (q) { return (q.name || '?') + ' [' + (q._protRole || q.job || q.kind || '?') + (q._stormer ? ', stormer' : q._mob ? ', crowd' : '') + (q.armed ? ', armed ' + (q.weapon || '') : '') + ', ' + q.state + ']'; };
+  // the same name can be another body (a post always makes the same person): each has a number and an age
+  var ids = new Map(), born = function (q) { var r = ids.get(q); if (!r) { r = { n: ids.size + 1, t: T.t }; ids.set(q, r); } return r; };
+  var did = function (q) { var v = q._vt || {}, b = v.by; return '; put down by: ' + (b ? (b === CBZ.player || b.isPlayer ? 'the President' : who(b)) : 'nobody named') + ', cause ' + (v.cause || '?'); };
+  var who = function (q) { var r = born(q); return (q.name || '?') + ' #' + r.n + ' (' + (T.t - r.t).toFixed(0) + ' s old) [' + (q._protRole || q.job || q.kind || '?') + (q._stormer ? ', stormer' : q._mob ? ', crowd' : '') + (q.armed ? ', armed ' + (q.weapon || '') : '') + ', ' + q.state + ']'; };
   T.world = function () {
     var m = mob(), k = alarm() + ' / shut ' + !!CBZ.presidentOffice.audit().shut + ' / ' + (m ? m.stage : 'no crowd') + (CBZ.presStorm && CBZ.presStorm.active() ? ' / STORM ' + JSON.stringify(CBZ.presStorm.audit()).slice(0, 160) : '');
     if (k !== T.w || (m && T.mob && Math.abs(m.anger - T.mob.anger) >= 0.08)) { T.w = k; T.mob = m; say('WORLD posture ' + k + ' / ' + mobLine(m)); }
     var P = CBZ.cityPeds;
-    for (var i = 0; i < P.length; i++) { var q = P[i]; if (!(q.dead || q.ko > 0) || !(q._protRole || q._protUnit || q.kind === 'cop' || q.kind === 'security') || T.down.indexOf(q) >= 0) continue; T.down.push(q);
+    for (var j = 0; j < P.length; j++) if (P[j]._protRole || P[j]._protUnit || P[j]._stormer || P[j]._cellRank) born(P[j]);
+    for (var i = 0; i < P.length; i++) { var q = P[i]; if (!(q.dead || q.ko > 0) || !(q === T.ped || q._presGuest || q._protRole || q._protUnit || q.kind === 'cop' || q.kind === 'security') || T.down.indexOf(q) >= 0) continue; T.down.push(q);
       var N = P.filter(function (o) { return o !== q && !o.dead && (o.rage === q || Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z) < 4); }).slice(0, 5);
-      say('DOWN ' + who(q) + (q.dead ? ' DEAD' : ' knocked out') + ' at ' + q.pos.x.toFixed(0) + ',' + q.pos.z.toFixed(0) + '; by him or after him: ' + (N.map(function (o) { return who(o) + (o.rage === q ? ' AFTER HIM' : ''); }).join('; ') || 'nobody')); }
+      say('DOWN ' + who(q) + (q._presGuest || q === T.ped ? ' *** THE VISITOR ***' : '') + (q.dead ? ' DEAD' : ' knocked out') + did(q) + ' at ' + q.pos.x.toFixed(0) + ',' + q.pos.z.toFixed(0) + '; by him or after him: ' + (N.map(function (o) { return who(o) + (o.rage === q ? ' AFTER HIM' : ''); }).join('; ') || 'nobody')); }
   };
   T.look = function () {
     var O = CBZ.presidentOffice, g = O.guest(), a = O.audit(), P = CBZ.player.pos, c = CBZ.camera.position;
@@ -73,6 +77,7 @@ const TRACE = `window.__vt || (window.__vt = (function () {
     if (a.turnedBack !== T.ended) { T.ended = a.turnedBack; say('ENDED: ' + a.turnedBack); }
     var k = (g ? g.phase : 'NO VISIT') + (p ? ' ' + [p.group && p.group.parent ? 'in scene' : 'NOT IN SCENE', CBZ.cityPeds.indexOf(p) >= 0 ? 'on roster' : 'OFF ROSTER', p._dormant ? 'ASLEEP' : 'awake', p.dead ? 'DEAD' : p.restraint ? 'IN CUFFS' : p.state === 'flee' || p.state === 'fight' ? p.state : 'well'].join(', ') : '') + (a.aide ? ' / aide ' + a.aideRole + ' ' + a.aide : '') + (a.hold ? ' / ' + a.hold : '');
     if (k === T.last) return; T.last = k;
+    var D = O.deskPoint && O.deskPoint(); if (a.aide && D) k += ' / you are ' + Math.hypot(P.x - D.x, P.z - D.z).toFixed(1) + ' m from your desk';
     say((T.id || '-') + ' ' + k + (p ? ' / ' + (p.name || '') + ', ' + (p.gender || '?') + ', ' + (p.job || '?') + ' / ' + Math.hypot(p.pos.x - P.x, p.pos.z - P.z).toFixed(0) + ' m from the President, ' + Math.hypot(p.pos.x - c.x, p.pos.z - c.z).toFixed(0) + ' m from the camera' : ''));
     if (!g) T.ped = null;
   };
@@ -99,17 +104,24 @@ const stand = (x, y, z, lx, lz, pitch) => run(`var P = CBZ.player; P.pos.set(${x
 // from where you are, straight at whoever is visiting
 const lookAt = () => run("var g = CBZ.presidentOffice.guest(), P = CBZ.player.pos; if (!g || !g.ped || !CBZ.cam) return 0; var dx = g.ped.pos.x - P.x, dz = g.ped.pos.z - P.z; CBZ.cam.yaw = Math.atan2(-dx, -dz); CBZ.cam.pitch = 0.05; if (CBZ.setFPS) CBZ.setFPS(true); return 1;");
 const atDesk = () => run("if (CBZ.setFPS) CBZ.setFPS(false); CBZ.presidentOffice._relocate(); return 1;");
-// ring somebody and have him at the gate now, himself, whatever his day looks like
-const send = (find) => run(`var M = CBZ.presidentMeet, P = M.people().find(function (p) { return ${find}; }); if (!P) return null; M.memory().who[P.id] = { like: 30, fear: 0, owes: 0, wrong: null, wrongDay: -99, word: null, asked: -99, no: 0 };
-  var a = M.ask(P.id), v = M.expected(P.id); if (v) { v.t = CBZ.dayTime(); v.sub = null; } return P.name + ": " + a.line;`);
+// ring somebody and have him at the gate now, himself, whatever his day looks
+// like; on another seed the one asked for may refuse, then the next who will
+const send = (find) => run(`var M = CBZ.presidentMeet, L = M.people(), T = [], said = [];
+  L.forEach(function (p) { if (${find}) T.unshift(p); else if (/^(gov|sen|biz)$/.test(p.kind)) T.push(p); });
+  for (var i = 0; i < T.length && i < 6; i++) { var P = T[i]; M.memory().who[P.id] = { like: 55, fear: 0, owes: 0, wrong: null, wrongDay: -99, word: null, asked: -99, no: 0 };
+    var a = M.ask(P.id), v = M.expected(P.id); said.push(P.name + ": " + a.line); if (v) { v.t = CBZ.dayTime(); v.sub = null; break; } }
+  return said.join(" | ");`);
 const phase = (p) => `CBZ.presidentOffice.guest() && CBZ.presidentOffice.guest().phase === '${p}'`;
 try {
   await rig.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: PHONE });
   if (PHONE) await rig.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await rig.open("index.html", "slice=estate&seed=260811&cfg_PAUSE_ON_HIDDEN=0" + (PHONE ? "&device=phone" : ""));
+  await rig.open("index.html", "slice=estate&seed=" + arg("--seed", "260811") + "&cfg_PAUSE_ON_HIDDEN=0" + (PHONE ? "&device=phone" : ""));
   await rig.wait("window.CBZ && CBZ.bootComplete && document.getElementById('playBtn')", 300000, 500); console.log("title", t());
   await run("if (CBZ.setCityOrigin) CBZ.setCityOrigin('president'); var b = document.querySelector('[data-origin=\"president\"]'); if (b) b.click(); document.getElementById('playBtn').click(); return 1;");
   await rig.wait("CBZ.game.state === 'playing' && CBZ.presidentOffice && CBZ.presidentOffice.audit().built && CBZ.presidentStaff", 300000, 800); console.log("in office", t());
+  // (--day: another time of the sky's day, 0..1, before anybody is rung)
+  if (args.includes("--day")) await run("CBZ.dayPhase(" + (+arg("--day", "0.3")) + "); return 1;");
+  console.log("seed", arg("--seed", "260811"), "hour", await run("return CBZ.citySunHour ? CBZ.citySunHour().toFixed(1) : '?';"));
   // (the first seconds of a term put him back at his desk whatever we do)
   await until("CBZ.presidentStaff.audit().vpAt === 'office' && !CBZ.presidentOffice.audit().aide && !CBZ.presidentOffice.audit().spawnPending", 60);
   console.log("vp", JSON.stringify(await J("CBZ.presidentStaff.audit()")));
@@ -134,7 +146,7 @@ try {
   // and the picture at the arch is taken of somebody else, afterwards.
   if (want(6)) {
     console.log(await send("p.kind === 'gov'")); console.log("  " + await range());
-    if (await until(phase("in:talk"), 260)) { await until("true", 4); await lookAt(); await shot("6-guest-desk"); await run("CBZ.campaignUI.choose('lean'); return 1;"); await until("true", 2); await shot("6b-guest-lean"); }
+    if (await until(phase("in:talk"), 420)) { await until("true", 4); await lookAt(); await shot("6-guest-desk"); await run("CBZ.campaignUI.choose('lean'); return 1;"); await until("true", 2); await shot("6b-guest-lean"); }
     console.log("  " + await range());
     await run("CBZ.campaignUI.choose('l:threat'); return 1;"); await until("true", 7); await run("CBZ.campaignUI.choose('bye'); return 1;"); await until("true", 6); await atDesk(); await until("!CBZ.presidentOffice.guest() && !CBZ.presidentOffice.audit().aide", 40);
   }
