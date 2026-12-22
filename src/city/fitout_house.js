@@ -247,6 +247,7 @@
     // ---- 1. FLOORS, CEILING ------------------------------------------------------
     const WET = { bath: 1, wc: 1, ensuite: 1 };
     const floorOf = function (r) {
+      if (r.floor) return r.floor;                         // (a room of a house drawn by hand says its own)
       if (WET[r.type]) return [T.wet, T.wetTint, 0.6];
       if (r.type === "kitchen" || r.type === "mess") return [T.kitchen, T.kitTint, 0.6];
       if (r.type === "bed" || r.type === "dress" || r.type === "store" || r.type === "guest" || r.type === "cubicle" || r.type === "bunks") return [T.bed, T.bedTint, 1.0];
@@ -283,6 +284,7 @@
       if (!r) return look.paint;
       if (r._paint != null) return r._paint;
       let p = look.paint;
+      if (r.paint != null) return (r._paint = r.paint);
       if (r.type === "bed") p = shade(BEDPAINT[(H(plan.ox + r.t0 * 3, plan.oz + r.d0 * 5 + k, 0x9A1) * BEDPAINT.length) | 0], T.paintK);
       else if (r.type === "study") p = shade(look.accent, 1.18);
       else if (r.type === "kitchen") p = shade(0xf0ede4, T.paintK);
@@ -601,8 +603,8 @@
             if (!free(r, { d0: dd - hx, d1: dd + hx, t0: tt - ht, t1: tt + ht })) continue;
             r._keep.push({ d0: dd - hx + 0.1, d1: dd + hx - 0.1, t0: tt - ht + 0.1, t1: tt + ht - 0.1 });
             const p = F.P(dd, tt);
-            B.furn("table", p.x, p.z, alongD ? F.yaw(0, 1) : F.yaw(1, 0), { len: L, deep: deep, seats: n, tone: { wood: look.wood, cloth: look.sofa } });
-            return { d: dd, t: tt, len: L, x: p.x, z: p.z };
+            const piece = B.furn("table", p.x, p.z, alongD ? F.yaw(0, 1) : F.yaw(1, 0), { len: L, deep: deep, seats: n, tone: { wood: look.wood, cloth: look.sofa } });
+            return { d: dd, t: tt, len: L, x: p.x, z: p.z, piece: piece };
           }
         }
       }
@@ -1239,11 +1241,15 @@
       void ran;
     };
 
+    // rooms a house of its own brings along (CBZ.houseRooms[type], frontier/estate_rooms.js), with everything this file draws by
+    const OWN = CBZ.houseRooms || {}, KITBAG = { B: B, F: F, FP: FP, plan: plan, k: k, fl: fl, fy: fy, ceil: ceil, T: T, look: look, tone: tone, shade: shade, hb: hb, rw: rw, at: at, put: put, free: free,
+      kit: kit, light: lightAt, rug: rug, art: art, bookcase: bookcase, fireplace: fireplace, tableSet: tableSet, winsOn: winsOn, wallOf: wallOf, loc: loc, H: H, salt: salt };
     let bedIdx = 0;
     for (const r of fl.rooms) {
       prep(r);
       try {
-        if (r.type === "corridor") R_corridor(r);
+        if (OWN[r.type]) OWN[r.type](r, KITBAG);
+        else if (r.type === "corridor") R_corridor(r);
         else if (r.type === "office") R_office(r);
         else if (r.type === "guest") R_guest(r, bedIdx++);
         else if (r.type === "ensuite") R_ensuite(r);
@@ -1264,6 +1270,7 @@
         else if (r.type === "dress" || r.type === "store") R_store(r);
         else if (r.type === "great") R_great(r);
         else if (r.type === "studio") { R_great(r); R_bed(r, bedIdx++); }
+        if (r.also && OWN[r.also]) OWN[r.also](r, KITBAG);       // (and what this one house adds to an ordinary room)
       } catch (e) { if (window.console) console.warn("[house] room " + r.type + " failed", e); }
     }
 

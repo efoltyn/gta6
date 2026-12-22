@@ -40,7 +40,7 @@
       if (!HP) return;
       const H = HP.begin(ctx, F);
       const FH = H.FH, ST = H.ST, rTop = H.rTop, df = H.df, S = df.span;
-      const stucco = H.tint(H.pick(0x5a01, STUCCO), 0.05), stuccoD = HP.shade(stucco, 0.9);
+      const stucco = H.tint(ctx.dress && ctx.dress.stucco != null ? ctx.dress.stucco : H.pick(0x5a01, STUCCO), 0.05), stuccoD = HP.shade(stucco, 0.9);
       const tile = H.pick(0x5a02, TILE), tile2 = HP.mix(tile, 0x6a3a2a, 0.3);
       const wood = H.pick(0x5a03, WOOD);
       const SK = 0.2;                                              // the thick wall

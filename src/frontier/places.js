@@ -115,7 +115,7 @@
      the country over 160 m from there (world.js clearance).
        relief: how much it rolls where nobody levels it. */
   F.reserved=[
-    {id:"estate-south",kind:"estate",name:"South estate",x:-1700,z:2400,r:170,relief:5},
+    {id:"estate-south",kind:"estate",name:"Renner's",x:-2150,z:2420,r:170,relief:0}         /* the cove: estate_south.js levels it itself */,
     {id:"estate-west",kind:"estate",name:"West coast estate",x:-3400,z:-100,r:170,relief:5},
     {id:"base-east",kind:"base",name:"The other army's base",x:3500,z:0,r:330,flat:250},         // beyond the Salt Flats crossing
     {id:"camp-north",kind:"camp",name:"Militant camp, north",x:1500,z:0,r:140,flat:32},
@@ -177,6 +177,7 @@
         block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
       }
     });
+    F.southEstate?.(A);                                                                // (estate_south.js)
   };
   // Sample separate stretches of each habitat so a lucky valley cannot
   // claim the whole population. One shared herd per band, solitary bears.

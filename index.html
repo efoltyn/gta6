@@ -638,8 +638,8 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=lean1222"></script>
-  <script src="src/entities/headwear.js?v=outfits1222"></script>
+  <script src="src/entities/character.js?v=outfits1222"></script>
+  <script src="src/entities/headwear.js?v=ft1331"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -1254,7 +1254,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=tsu1130+nat1206+city1213+airhz1220+real786ff5"></script>
+<script src="src/world/water_spec.js?v=ft1331+nat1206+city1213+airhz1220+real786ff5"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1328,8 +1328,8 @@ document.body.appendChild(b);}}catch(e){}})();
      for. They declare maxStoreys so FACADE_KIT_CITY never hands a mansion
      grammar to a tower. -->
 <script src="src/city/facades/greekrev.js?v=house1020b"></script>
-<script src="src/city/facades/romanvilla.js?v=house1020b"></script>
-<script src="src/city/facades/spanish.js?v=house1020b"></script>
+<script src="src/city/facades/romanvilla.js?v=ft1331"></script>
+<script src="src/city/facades/spanish.js?v=ft1331"></script>
 <script src="src/city/facades/manor.js?v=house1020b"></script>
 <script src="src/city/facades/queenanne.js?v=house1020b"></script>
 <script src="src/city/facades/plantation.js?v=house1020b"></script>
@@ -1349,7 +1349,7 @@ document.body.appendChild(b);}}catch(e){}})();
      buildings.js call it at build time. -->
 <script src="src/city/pools.js?v=city1213"></script>
 <script src="src/city/house_yard.js?v=house1020b+house1122r6+sub1122b+city1213"></script>
-<script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g+ts3+aptflow1209+bagbody1210"></script>
+<script src="src/city/house_plan.js?v=ft1331+sub1122b+bld1122g+ts3+aptflow1209+bagbody1210"></script>
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
 <script src="src/city/res_plan.js?v=sweep1222e"></script>
@@ -2078,8 +2078,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/poolfloor.js?v=l3d1+city1213"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
-<script src="src/city/household.js?v=night1222t"></script>
-<script src="src/city/fitout_house.js?v=roomlight1222l+l3d3h+city1213"></script>
+<script src="src/city/household.js?v=roomlight1222s"></script>
+<script src="src/city/fitout_house.js?v=ft1331+l3d3h+city1213"></script>
 <script src="src/city/fitout_work.js?v=fc1222+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
@@ -3062,11 +3062,17 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=warm1220+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=r187d+mem1220l"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=ft1320&frontier1220+front1221+mtn1221+fc1221"></script>
-<script src="src/frontier/land.js?v=ft1320"></script>
-<script src="src/frontier/trees.js?v=ft1320"></script>
-<script src="src/frontier/towns.js?v=big1222b"></script>
-<script src="src/frontier/places.js?v=ft1300&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/world.js?v=ft1331&frontier1220+front1221+mtn1221+fc1221"></script>
+<script src="src/frontier/land.js?v=ft1331"></script>
+<script src="src/frontier/trees.js?v=ft1331"></script>
+<script src="src/frontier/towns.js?v=ft1330"></script>
+<script src="src/frontier/estate_rooms.js?v=ft1331"></script>
+<script src="src/frontier/estate_south.js?v=ft1331"></script>
+<script src="src/frontier/renner.js?v=ft1331"></script>
+<script src="src/frontier/renner_in.js?v=ft1331"></script>
+<script src="src/frontier/renner_take.js?v=ft1331"></script>
+<script src="src/frontier/renner_after.js?v=ft1331"></script>
+<script src="src/frontier/places.js?v=ft1331&frontier1220+fa1221+fc1221"></script>
 <script src="src/frontier/street.js?v=ft1320"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
 <script src="src/frontier/hulks.js?v=ft1228"></script>
