@@ -79,6 +79,7 @@
       if(!last&&o.next)r.doors.push({wall:"hi",a:(R.d0+R.d1)/2,w:o.next});if(i&&R.cells[i-1][2]&&R.cells[i-1][2].next)r.doors.push({wall:"lo",a:(R.d0+R.d1)/2,w:R.cells[i-1][2].next});
       t=e+h;});}
   };
+  F.roomBands=bands;                                                                         // (Vane House is laid out by the same rule: vane_rooms.js)
   const HALL=3.86;
   function houseRooms(plan,X){
     const F=plan.F,h=X.PW/2,D=F.D;if(D<14||F.W<32||plan.st!==2)return false;
