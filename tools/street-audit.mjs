@@ -66,9 +66,12 @@ const A = await startRun(G, { origin: "exec" });
 const P = C.player;
 const put = () => { P._aircraft = null; P.pos.x = X; P.pos.z = Z; P.pos.y = (C.floorAt ? C.floorAt(X, Z, 3) : 0) || 0; P.vy = 0; P.hp = 100; const ch = C.playerChar && C.playerChar.group; if (ch) ch.position.copy(P.pos); if (C.camera) C.camera.position.set(X + 4, P.pos.y + 2.2, Z - 4); };
 for (let i = 0; i < FRAMES; i += 10) { put(); await G.play(10); }
+// (a planned city's near buildings are built a slice a frame, city/metro.js: all of them now)
+if (C.metroStream && C.metroStream.pump) for (let i = 0; i < 600 && C.metroStream.pump(60); i++) if (i % 20 === 19) { put(); await G.play(1); }
 if (C.cityFlushPools) C.cityFlushPools();
 C.scene.updateMatrixWorld(true); A.root.updateWorldMatrix(true, true);
 const near = (x, z, m) => Math.hypot(x - X, z - Z) < R + (m || 0);
+const off = (o) => o.visible === false && !(C.farcullHides && C.farcullHides(o));      // (what the game hides because its camera is far is still there)
 const ground = (x, z) => { const h = +A.groundHeightAt(x, z); return Number.isFinite(h) ? h : 0; };
 const wet = (x, z) => { try { return !!(C.cityWaterAt && C.cityWaterAt(x, z)); } catch (e) { return false; } };
 
@@ -77,18 +80,20 @@ const wet = (x, z) => { try { return !!(C.cityWaterAt && C.cityWaterAt(x, z)); }
 const moving = new Set();
 for (const L of [C.cityPeds, C.cityCars, C.cityCops, C.npcs, C.cityAnimals, C.cityBoats, C.cityAircraft]) for (const a of L || []) { const g = a && (a.group || (a.char && a.char.group) || a.mesh); if (g) moving.add(g); }
 if (C.playerChar && C.playerChar.group) moving.add(C.playerChar.group);
-const SKIP = /crowd|corona|glow|halo|cloud|sky|star|rain|spark|smoke|dust|bird|beam|flare|shadow|decal|trail|water|sea|river|foam|terrain|ground|grass|pointer|marker|ring|fx/i;
-const skip = (o) => {
+// (whole words where a word hides in another: a mooring is no ring, a seat no sea, a drain no rain)
+const SKIP = /crowd|corona|glow|halo|cloud|smoke|shadow|decal|terrain|grass|pointer|marker|lens-?flare|light-?beam|(^|[^a-z])(ring|fx|sea|star|stars|rain|river|sky|bird|birds|dust|trail|foam|water|spark|sparks|ground)([^a-z]|$)/i;
+const why = (o) => {      // (what it is, when it is not a thing standing there)
   for (let p = o; p; p = p.parent) {
-    if (moving.has(p) || p.visible === false) return true;
-    const u = p.userData || {}; if (u.ped || u.char || u.car || u.crowd || u.terrain && p === o || u.worldSurface || u.fx || u.isShadow || u.farLod != null || u.metroFar) return true;
-    if (p === C.camera) return true;
+    if (moving.has(p)) return "people and cars";
+    const u = p.userData || {}; if (u.ped || u.char || u.car || u.crowd) return "people and cars"; if (u.terrain && p === o || u.worldSurface) return "ground"; if (u.fx || u.isShadow) return "effects"; if (u.farLod != null || u.metroFar) return "far copies";
+    if (p === C.camera) return "the camera's";
   }
   const m = Array.isArray(o.material) ? o.material[0] : o.material;
-  if (o.isSkinnedMesh || o.isSprite || o.isPoints || o.isLine) return true;
-  if (m && (m.blending === T.AdditiveBlending || m.colorWrite === false || m.isShadowMaterial)) return true;
-  return SKIP.test(o.name || "") || (m && SKIP.test(m.name || ""));
+  if (o.isSkinnedMesh) return "people and cars"; if (o.isSprite || o.isPoints || o.isLine) return "effects";
+  if (m && (m.blending === T.AdditiveBlending || m.colorWrite === false || m.isShadowMaterial)) return "effects";
+  return SKIP.test(o.name || "") ? "by name" : m && SKIP.test(m.name || "") ? "by material" : "";
 };
+const skipped = new Map();
 
 /* ---- the parts ---------------------------------------------------------- */
 const parts = [], meshes = [], v = new T.Vector3(), im = new T.Matrix4(), bb = new T.Box3(), wide = [];
@@ -102,17 +107,31 @@ function split(o, M, tag) {
   for (let i = 0; i < n; i++) { const k = Math.round(W[i * 3] * 500) + "," + Math.round(W[i * 3 + 1] * 500) + "," + Math.round(W[i * 3 + 2] * 500); let w = weld.get(k); if (w === undefined) { w = par.length; par.push(w); weld.set(k, w); } id[i] = w; }
   const at = (t, k) => (I ? I.getX(t * 3 + k) : t * 3 + k);
   for (let t = 0; t < nT; t++) { const a = find(id[at(t, 0)]), b = find(id[at(t, 1)]), c = find(id[at(t, 2)]); par[b] = a; par[find(c)] = find(a); }
-  const by = new Map();
+  // two passes: every part's box, then the triangles' own boxes of the big ones
+  // (a big part is asked by its triangles: a fence round a yard holds nothing in it)
+  const by = new Map(), root = new Int32Array(nT);
   for (let t = 0; t < nT; t++) {
-    const r = find(id[at(t, 0)]); let e = by.get(r); if (!e) by.set(r, e = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, n: 0, tri: [], o, tag });
-    e.n++; const q = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
-    for (let k = 0; k < 3; k++) { const i = at(t, k) * 3; for (let a = 0; a < 3; a++) { const w = W[i + a]; if (w < q[a * 2]) q[a * 2] = w; if (w > q[a * 2 + 1]) q[a * 2 + 1] = w; } }
-    e.x0 = Math.min(e.x0, q[0]); e.x1 = Math.max(e.x1, q[1]); e.y0 = Math.min(e.y0, q[2]); e.y1 = Math.max(e.y1, q[3]); e.z0 = Math.min(e.z0, q[4]); e.z1 = Math.max(e.z1, q[5]); if (e.tri.length < 4000) e.tri.push(q);
+    const r = root[t] = find(id[at(t, 0)]); let e = by.get(r); if (!e) by.set(r, e = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, n: 0, tri: null, big: false, o, tag }); e.n++;
+    for (let k = 0; k < 3; k++) { const q = at(t, k) * 3, x = W[q], y = W[q + 1], z = W[q + 2]; if (x < e.x0) e.x0 = x; if (x > e.x1) e.x1 = x; if (y < e.y0) e.y0 = y; if (y > e.y1) e.y1 = y; if (z < e.z0) e.z0 = z; if (z > e.z1) e.z1 = z; }
   }
-  for (const e of by.values()) { if (!Number.isFinite(e.x0 + e.y0 + e.z0) || !near((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, 6) && !(e.x1 > X && e.x0 < X && e.z1 > Z && e.z0 < Z)) continue; if (e.x1 - e.x0 > 2.5 && e.z1 - e.z0 > 2.5 || Math.max(e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0) > 6) e.big = true; else e.tri = null; parts.push(e); }
+  const mine = new Map();
+  for (const [r, e] of by) {
+    if (!Number.isFinite(e.x0 + e.y0 + e.z0) || e.x1 < X - R - 6 || e.x0 > X + R + 6 || e.z1 < Z - R - 6 || e.z0 > Z + R + 6) continue; /* (a long one is here if any of it is) */
+    e.big = (e.x1 - e.x0 > 2.5 && e.z1 - e.z0 > 2.5 || Math.max(e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0) > 6) && e.n > 1;
+    if (e.big) { e.tri = new Float32Array(e.n * 6); mine.set(r, 0); } parts.push(e);
+  }
+  if (mine.size) for (let t = 0; t < nT; t++) {
+    const w = mine.get(root[t]); if (w === undefined) continue; const q = by.get(root[t]).tri;
+    for (let a = 0; a < 3; a++) { const p0 = W[at(t, 0) * 3 + a], p1 = W[at(t, 1) * 3 + a], p2 = W[at(t, 2) * 3 + a]; q[w + a * 2] = Math.min(p0, p1, p2); q[w + a * 2 + 1] = Math.max(p0, p1, p2); }
+    mine.set(root[t], w + 6);
+  }
+  // (only what is near is kept of a mesh that goes on for a kilometre)
+  for (const [r] of mine) { const e = by.get(r), q = e.tri; let w = 0; for (let k = 0; k < q.length; k += 6) { if (q[k + 1] < X - R - 6 || q[k] > X + R + 6 || q[k + 5] < Z - R - 6 || q[k + 4] > Z + R + 6) continue; for (let a = 0; a < 6; a++) q[w++] = q[k + a]; } e.tri = w === q.length ? q : q.slice(0, w); }
 }
-C.scene.traverseVisible((o) => {
-  if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position || skip(o)) return;
+const each = (o, f) => { if (off(o)) return; f(o); for (const c of o.children) each(c, f); };
+each(C.scene, (o) => {
+  if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position ) return;
+  { const w = why(o); if (w) { bb.copy(o.geometry.boundingBox || (o.geometry.computeBoundingBox(), o.geometry.boundingBox)).applyMatrix4(o.matrixWorld); if (bb.max.x > X - R && bb.min.x < X + R && bb.max.z > Z - R && bb.min.z < Z + R) { const k = w + ": " + (o.name || (o.material && o.material.name) || "unnamed"); skipped.set(k, (skipped.get(k) || 0) + 1); } return; } }
   const g = o.geometry; if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) { return; } if (!g.boundingBox) return;
   const tag = o.name || hex(Array.isArray(o.material) ? o.material[0] : o.material);
   if (o.isInstancedMesh) {
@@ -126,20 +145,31 @@ C.scene.traverseVisible((o) => {
   if (Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) > 1500) { wide.push(tag); return; }
   meshes.push(o); split(o, o.matrixWorld, tag);
 });
+{ let w = 0; for (const e of parts) if (!e.tri || e.tri.length) parts[w++] = e; parts.length = w; }      // (a long one whose triangles are all elsewhere)
+// (is the place there? its recorded buildings, standing or put away)
+const inScene = (o) => { for (let p = o; p; p = p.parent) if (p === C.scene) return true; return false; };
+const recorded = (A.root.userData.shells || []).filter((b) => b && b.group && near(b.ox, b.oz)), up = recorded.filter((b) => { for (let p = b.group; p; p = p.parent) { if (off(p)) return false; if (p === C.scene) return true; } return false; });
+if (up.length < recorded.length) for (const b of recorded.filter((q) => !up.includes(q)).slice(0, 5)) { let t = b.group, vis = []; while (t.parent) { if (t.visible === false) vis.push(t.name || t.type); t = t.parent; } say("    not standing: " + Math.round(b.ox) + "," + Math.round(b.oz) + " st " + b.storeys + ", top of its tree " + (t === C.scene ? "the scene" : t.name || t.type) + (vis.length ? ", hidden at " + vis.join(" < ") : "")); }
+say("  buildings recorded here " + recorded.length + ", standing " + up.length + "; slice " + (C.slice ? Math.round(C.slice.x) + "," + Math.round(C.slice.z) + " keeps " + Math.round(C.slice.keepR()) + " m" : "none"));
 say(WORLD + " " + [X, Z, R].join(",") + " " + DEVICE + ": " + ((Date.now() - t0) / 1000).toFixed(0) + " s, " + meshes.length + " meshes in " + parts.length + " parts, " + G.errors.length + " script errors" + (wide.length ? "; world-wide, not asked: " + [...new Set(wide)].slice(0, 6).join(", ") : ""));
 for (const e of [...new Set(G.errors.map((x) => x.split("\n")[0].slice(0, 180)))].slice(0, 6)) say("  error: " + e);
+
+{ const L = [...skipped].filter(([k]) => !/^(people|the camera|effects: unnamed)/.test(k)).sort((p, q) => q[1] - p[1]); if (L.length) say("  not looked at: " + L.slice(0, 24).map(([k, n]) => k + (n > 1 ? " x" + n : "")).join("; ") + (L.length > 24 ? "; and " + (L.length - 24) + " more" : "")); }
+// --dump x,z,r[;x,z,r]: every part at a spot, to look a finding in the eye
+for (const spot of arg("--dump", "").split(";").filter(Boolean)) { const [dx, dz, dr] = spot.split(",").map(Number); const L = parts.filter((e) => e.x1 > dx - dr && e.x0 < dx + dr && e.z1 > dz - dr && e.z0 < dz + dr).sort((a, b) => a.y0 - b.y0); say("  " + L.length + " parts at " + dx + "," + dz + ", ground " + ground(dx, dz).toFixed(2) + (wet(dx, dz) ? ", water" : "")); for (const e of L.slice(0, 60)) say("    y " + e.y0.toFixed(2) + ".." + e.y1.toFixed(2) + " x " + e.x0.toFixed(2) + ".." + e.x1.toFixed(2) + " z " + e.z0.toFixed(2) + ".." + e.z1.toFixed(2) + (e.big ? " big" : "") + " " + e.tag + " " + hex(Array.isArray(e.o.material) ? e.o.material[0] : e.o.material) + "; " + srcFor(e.o).split(" < ").slice(0, 2).join(" < ")); }
 
 const found = {}, put1 = (k, sig, line, at, size) => { const F = found[k] || (found[k] = new Map()); const e = F.get(sig); if (e) { e.n++; if ((size || 0) > e.size) { e.size = size; e.at = at; e.line = line; } } else F.set(sig, { n: 1, line, at, size: size || 0 }); };
 const f1 = (a) => (Math.round(a * 10) / 10).toString(), mid = (e) => f1((e.x0 + e.x1) / 2) + "," + f1(e.y0) + "," + f1((e.z0 + e.z1) / 2), dim = (e) => f1(e.x1 - e.x0) + "x" + f1(e.y1 - e.y0) + "x" + f1(e.z1 - e.z0);
 
 /* ---- floats ------------------------------------------------------------- */
 if (want("floats")) {
-  const E = 0.06, CELL = 3, grid = new Map(), par = parts.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
-  const boxes = []; parts.forEach((e, i) => { if (e.big && e.tri && e.tri.length < 4000) for (const q of e.tri) boxes.push([q[0], q[1], q[2], q[3], q[4], q[5], i]); else boxes.push([e.x0, e.x1, e.y0, e.y1, e.z0, e.z1, i]); });
-  boxes.forEach((q, bi) => { for (let a = Math.floor((q[0] - E) / CELL); a <= Math.floor((q[1] + E) / CELL); a++) for (let b = Math.floor((q[4] - E) / CELL); b <= Math.floor((q[5] + E) / CELL); b++) { const k = a * 8192 + b; let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(bi); } });
+  const E = 0.06, CELL = 3, grid = new Map(), par = Int32Array.from(parts, (_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  let nB = 0; for (const e of parts) nB += e.tri ? e.tri.length / 6 : 1;
+  const B = new Float32Array(nB * 6), own = new Int32Array(nB); { let w = 0; parts.forEach((e, i) => { if (e.tri) for (let k = 0; k < e.tri.length; k += 6) { for (let a = 0; a < 6; a++) B[w * 6 + a] = e.tri[k + a]; own[w++] = i; } else { B.set([e.x0, e.x1, e.y0, e.y1, e.z0, e.z1], w * 6); own[w++] = i; } }); }
+  for (let bi = 0; bi < nB; bi++) { const q = bi * 6; for (let a = Math.floor((B[q] - E) / CELL); a <= Math.floor((B[q + 1] + E) / CELL); a++) for (let b = Math.floor((B[q + 4] - E) / CELL); b <= Math.floor((B[q + 5] + E) / CELL); b++) { const k = a * 8192 + b; let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(bi); } }
   for (const L of grid.values()) {
-    L.sort((p, q) => boxes[p][2] - boxes[q][2]); let act = [];
-    for (const i of L) { const p = boxes[i]; let w = 0; for (const j of act) { const q = boxes[j]; if (q[3] + E < p[2]) continue; act[w++] = j; if (q[6] !== p[6] && q[0] - E <= p[1] && q[1] + E >= p[0] && q[4] - E <= p[5] && q[5] + E >= p[4]) { const r = find(q[6]), s = find(p[6]); if (r !== s) par[r] = s; } } act.length = w; act.push(i); }
+    L.sort((p, q) => B[p * 6 + 2] - B[q * 6 + 2]); const act = []; let n = 0;
+    for (const i of L) { const p = i * 6; let w = 0; for (let k = 0; k < n; k++) { const j = act[k], q = j * 6; if (B[q + 3] + E < B[p + 2]) continue; act[w++] = j; if (own[j] !== own[i] && B[q] - E <= B[p + 1] && B[q + 1] + E >= B[p] && B[q + 4] - E <= B[p + 5] && B[q + 5] + E >= B[p + 4]) { const r = find(own[j]), s = find(own[i]); if (r !== s) par[r] = s; } } act[w++] = i; n = w; }
   }
   const stands = new Set();
   parts.forEach((e, i) => { const cx = (e.x0 + e.x1) / 2, cz = (e.z0 + e.z1) / 2; let lo = Math.max(ground(cx, cz), ground(e.x0, e.z0), ground(e.x1, e.z1)); if (wet(cx, cz)) lo = Math.max(lo, 0.6); if (e.y0 <= lo + 0.14) stands.add(find(i)); });
@@ -148,7 +178,7 @@ if (want("floats")) {
     const cx = (g.x0 + g.x1) / 2, cz = (g.z0 + g.z1) / 2; if (!near(cx, cz) || Math.max(g.x1 - g.x0, g.y1 - g.y0, g.z1 - g.z0) < 0.3) continue;
     // the nearest thing that stands
     let gap = g.y0 - ground(cx, cz), S = 4; const a0 = Math.floor((g.x0 - S) / CELL), a1 = Math.floor((g.x1 + S) / CELL), b0 = Math.floor((g.z0 - S) / CELL), b1 = Math.floor((g.z1 + S) / CELL);
-    if ((a1 - a0) * (b1 - b0) < 900) for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) for (const bi of grid.get(a * 8192 + b) || []) { const q = boxes[bi]; if (!stands.has(find(q[6]))) continue; const d = Math.hypot(Math.max(0, q[0] - g.x1, g.x0 - q[1]), Math.max(0, q[2] - g.y1, g.y0 - q[3]), Math.max(0, q[4] - g.z1, g.z0 - q[5])); if (d < gap) gap = d; }
+    if ((a1 - a0) * (b1 - b0) < 900) for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) for (const bi of grid.get(a * 8192 + b) || []) { const q = bi * 6; if (!stands.has(find(own[bi]))) continue; const d = Math.hypot(Math.max(0, B[q] - g.x1, g.x0 - B[q + 1]), Math.max(0, B[q + 2] - g.y1, g.y0 - B[q + 3]), Math.max(0, B[q + 4] - g.z1, g.z0 - B[q + 5])); if (d < gap) gap = d; }
     if (gap < 0.1) continue;
     const s = srcFor(g.top.o); put1("floats", g.top.tag + "|" + s.split(" < ")[0] + "|" + dim(g.top), g.n + " part" + (g.n > 1 ? "s" : "") + ", " + g.top.tag + " " + dim(g) + ", " + gap.toFixed(2) + " m from anything; " + s, mid(g), gap);
   }
@@ -163,7 +193,7 @@ if (want("bare")) for (const o of meshes) {
     else if (m.isMeshNormalMaterial) why = "the rainbow test material";
     else if (m.color && !Number.isFinite(m.color.r + m.color.g + m.color.b)) why = "its colour is not a number";
     else if (m.map && m.map.image && m.map.image._blank && m.map.image.width * m.map.image.height > 1) why = "its picture is an empty canvas";   // (1x1: given back after the upload, core/texfree.js)
-    else if ((m.type === "MeshBasicMaterial" || m.type === "MeshStandardMaterial" || m.type === "MeshLambertMaterial") && !m.map && !m.vertexColors && !o.instanceColor && m.color.getHex() === 0xffffff && !m.transparent && !m.name && !(m.emissive && m.emissive.getHex())) why = "plain white " + m.type;
+    else if ((m.type === "MeshBasicMaterial" || m.type === "MeshStandardMaterial" || m.type === "MeshLambertMaterial") && !m.map && !m.vertexColors && !o.instanceColor && m.color.getHex() === 0xffffff && !m.transparent && !m.name && !Object.prototype.hasOwnProperty.call(m, "onBeforeCompile") && !(m.emissive && m.emissive.getHex())) why = "plain white " + m.type;
   }
   if (!why) continue;
   bb.setFromObject(o); const e = { x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z }, s = srcFor(o);
@@ -203,7 +233,7 @@ if (want("fight")) {
   for (const L of cells.values()) {
     L.sort((p, q) => p.ax - q.ax || p.sg - q.sg || p.off - q.off);
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j].ax === L[i].ax && L[j].sg === L[i].sg && L[j].off - L[i].off < 0.003; j++) {
-      const a = L[i], b = L[j]; if (a.key === b.key && !a.vc && !b.vc) continue; const u = Math.min(a.u1, b.u1) - Math.max(a.u0, b.u0), w = Math.min(a.v1, b.v1) - Math.max(a.v0, b.v0); if (u < 0.05 || w < 0.05 || u * w < 0.05) continue;
+      const a = L[i], b = L[j]; if (a.key === b.key && (!a.vc && !b.vc || a.rgb && b.rgb && Math.abs(a.rgb[0] - b.rgb[0]) + Math.abs(a.rgb[1] - b.rgb[1]) + Math.abs(a.rgb[2] - b.rgb[2]) < 0.04)) continue; const u = Math.min(a.u1, b.u1) - Math.max(a.u0, b.u0), w = Math.min(a.v1, b.v1) - Math.max(a.v0, b.v0); if (u < 0.05 || w < 0.05 || u * w < 0.05) continue;
       const cu = (Math.max(a.u0, b.u0) + Math.min(a.u1, b.u1)) / 2, cv = (Math.max(a.v0, b.v0) + Math.min(a.v1, b.v1)) / 2, at = a.ax === 0 ? [a.off, cu, cv] : a.ax === 1 ? [cu, a.off, cv] : [cu, cv, a.off];
       if (a.ax === 1 && a.sg < 0) continue;             // (an underside)
       put1("fight", srcFor(a.mesh).split(" < ")[0] + "|" + srcFor(b.mesh).split(" < ")[0], (u * w).toFixed(1) + " m2, " + ["side", "top", "side"][a.ax] + ", " + (a.mesh.name || hex(a.mesh.material)) + " with " + (b.mesh.name || hex(b.mesh.material)) + "; " + srcFor(a.mesh) + (a.mesh === b.mesh ? "" : " and " + srcFor(b.mesh)), at.map(f1).join(","), u * w);
@@ -214,7 +244,7 @@ if (want("fight")) {
 /* ---- doorway, road, parked ------------------------------------------------ */
 const shells = (A.root.userData.shells || []).filter((b) => b && b.group && near(b.ox, b.oz, 20) && (() => { for (let p = b.group; p; p = p.parent) if (p === C.scene) return true; })());
 const CELL2 = 4, pg = new Map(); parts.forEach((e, i) => { const wideOne = e.x1 - e.x0 > 60 || e.z1 - e.z0 > 60; if (wideOne) return; for (let a = Math.floor(e.x0 / CELL2); a <= Math.floor(e.x1 / CELL2); a++) for (let b = Math.floor(e.z0 / CELL2); b <= Math.floor(e.z1 / CELL2); b++) { const k = a * 8192 + b; let L = pg.get(k); if (!L) pg.set(k, L = []); L.push(e); } });
-const inBox = (x0, x1, y0, y1, z0, z1) => { const out = new Set(); for (let a = Math.floor(x0 / CELL2); a <= Math.floor(x1 / CELL2); a++) for (let b = Math.floor(z0 / CELL2); b <= Math.floor(z1 / CELL2); b++) for (const e of pg.get(a * 8192 + b) || []) { if (e.x1 < x0 || e.x0 > x1 || e.y1 < y0 || e.y0 > y1 || e.z1 < z0 || e.z0 > z1) continue; if (e.tri && !e.tri.some((q) => q[1] >= x0 && q[0] <= x1 && q[3] >= y0 && q[2] <= y1 && q[5] >= z0 && q[4] <= z1)) continue; out.add(e); } return out; };
+const inBox = (x0, x1, y0, y1, z0, z1) => { const out = new Set(); for (let a = Math.floor(x0 / CELL2); a <= Math.floor(x1 / CELL2); a++) for (let b = Math.floor(z0 / CELL2); b <= Math.floor(z1 / CELL2); b++) for (const e of pg.get(a * 8192 + b) || []) { if (e.x1 < x0 || e.x0 > x1 || e.y1 < y0 || e.y0 > y1 || e.z1 < z0 || e.z0 > z1) continue; if (e.tri) { const q = e.tri; let hit = false; for (let k = 0; k < q.length && !hit; k += 6) hit = q[k + 1] >= x0 && q[k] <= x1 && q[k + 3] >= y0 && q[k + 2] <= y1 && q[k + 5] >= z0 && q[k + 4] <= z1; if (!hit) continue; } out.add(e); } return out; };
 if (want("doorway")) for (const b of shells) for (const d of b.doors || []) {
   if (!d || !isFinite(d.wx) || !near(d.wx, d.wz)) continue; let nx = d.nx, nz = d.nz; if (!isFinite(nx) || !isFinite(nz)) { const ax = d.wx - b.ox, az = d.wz - b.oz; if (Math.abs(ax) / b.w > Math.abs(az) / b.d) { nx = Math.sign(ax); nz = 0; } else { nx = 0; nz = Math.sign(az); } }
   const y = (d.y0 || 0) + b.group.matrixWorld.elements[13];
@@ -228,7 +258,8 @@ if (want("road")) {
   for (const r of A.roads || []) {
     if (!r || r.elevated || r.tunnel || !(r.len > 0) || !isFinite(r.x)) continue; const w = (r.w || r.width || 10) / 2 - 0.5, h = r.len / 2, y = r.y || 0;
     const x0 = r.vertical ? r.x - w : r.x - h, x1 = r.vertical ? r.x + w : r.x + h, z0 = r.vertical ? r.z - h : r.z - w, z1 = r.vertical ? r.z + h : r.z + w; if (x0 > X + R || x1 < X - R || z0 > Z + R || z1 < Z - R) continue;
-    for (const e of inBox(Math.max(x0, X - R), Math.min(x1, X + R), y + 0.5, y + 1.8, Math.max(z0, Z - R), Math.min(z1, Z + R))) { if (seen.has(e) || !near((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2)) continue; seen.add(e); put1("road", srcFor(e.o).split(" < ")[0] + "|" + e.tag, e.tag + " " + dim(e) + " on " + (r.name || r.owner || r.district || "a road") + "; " + srcFor(e.o), mid(e), Math.max(e.x1 - e.x0, e.z1 - e.z0)); }
+    for (const e of inBox(Math.max(x0, X - R), Math.min(x1, X + R), y + 0.5, y + 1.8, Math.max(z0, Z - R), Math.min(z1, Z + R))) { const mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2; if (seen.has(e) || !near(mx, mz)) continue; seen.add(e); const deck = C.floorAt ? C.floorAt(mx, mz, y + 5) : y;      /* (a bridge's beams are under its deck) */
+      if (e.y1 < deck + 0.35 || e.y0 > deck + 1.9) continue; if (/^stunt-ramp|cone|barrier|bollard/i.test(e.tag)) continue; /* (put there to be there: city/stuntjumps.js, road works) */ put1("road", srcFor(e.o).split(" < ")[0] + "|" + e.tag, e.tag + " " + dim(e) + " on " + (r.name || r.owner || r.district || "a road") + "; " + srcFor(e.o), mid(e), Math.max(e.x1 - e.x0, e.z1 - e.z0)); }
   }
 }
 if (want("parked")) for (const c of C.cityCars || []) {
