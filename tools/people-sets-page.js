@@ -24,7 +24,7 @@
   const n = s.split("_").map(Number), [x, z, dx, dz] = n.length === 4 && n.every(isFinite) ? n : s === "b" ? [28, -700, -1, 0] : [28, -700, 1, 0], raf = window.requestAnimationFrame; let cb = null; window.requestAnimationFrame = (f) => { cb = f; return 0; };
   if (C.dayPhase) C.dayPhase(0.22);
   const R = C.renderer, cam = C.camera, aim = () => { const y = P.pos.y; cam.position.set(x, y + 1.65, z); cam.lookAt(x + dx * 20, y + 1.2, z + dz * 20); cam.updateMatrixWorld(true); };
-  if (!window.__setsAim) { window.__setsAim = { f: null }; C.onAlways(95.5, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; if (window.__setsAim.f) window.__setsAim.f(); }); } window.__setsAim.f = aim;
+  if (!window.__setsAim) { window.__setsAim = { f: null }; for (const at of [94.5, 999.89]) C.onAlways(at, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; if (window.__setsAim.f) window.__setsAim.f(); }); } window.__setsAim.f = aim;
   try {
     for (let i = 0; i < 240; i++) { P._aircraft = null; P.driving = false; P.pos.x = x; P.pos.z = z; P.pos.y = (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0) + 0.02; P.vy = 0; C.hitstop = C.slowmo = 0; C.stepSim(1 / 30); if (i % 10 === 9) { R.render(C.scene, cam); await sleep(0); } }
     const log = [], rbd = R.renderBufferDirect; let rec = false; R.renderBufferDirect = function (c, sc, g, m, o) { if (rec) log.push([g, m, o]); return rbd.apply(this, arguments); };

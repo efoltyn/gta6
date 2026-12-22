@@ -2,7 +2,7 @@
    picture. One expression, returns JSON; the world is stepped, not waited for.
 
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --file tools/where-page.js --var __where \
-          --scenes foundry [--params "cfg_FOUNDRY_WORKS=1"]
+          --scenes foundry
 
      foundry      everything named foundry-, works- ;  capeharbor   cape-, diegetic-sign near its main street
    At three moments (`start`: where the page began; `town`: stood in the town until it is built;
@@ -14,7 +14,7 @@
   const C = window.CBZ, T = window.THREE, P = C.player, id = String(window.__where || "foundry"), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), out = { asked: id };
   for (let i = 0; i < 600 && !(C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena); i++) await sleep(200);
   const RE = id === "foundry" ? /^(foundry-|works-)/ : /^(cape-|diegetic-sign$)/, at = C.worldPlan.places[id].at, view = (C.harbourViews || {})[id] || [at[0], 2, at[1], at[0] + 1, 2, at[1]], R = C.renderer, cam = C.camera;
-  const raf = window.requestAnimationFrame; let cb = null; window.requestAnimationFrame = (f) => { cb = f; return 0; }; let look = null; C.onAlways(9999, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; if (look) { cam.position.set(look[0], look[1], look[2]); cam.lookAt(look[3], look[4], look[5]); cam.updateMatrixWorld(true); } });
+  const raf = window.requestAnimationFrame; let cb = null; window.requestAnimationFrame = (f) => { cb = f; return 0; }; let look = null; for (const at of [94.5, 999.89]) C.onAlways(at, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; if (look) { cam.position.set(look[0], look[1], look[2]); cam.lookAt(look[3], look[4], look[5]); cam.updateMatrixWorld(true); } });
   const drawn = new Set(); let rec = false; const rb = R.renderBufferDirect; R.renderBufferDirect = function (c, s, g, m, o) { if (rec) drawn.add(o); return rb.apply(this, arguments); };
   const step = async (n, x, z) => { for (let i = 0; i < n; i++) { if (x != null) { P._aircraft = null; P.driving = false; P.pos.x = x; P.pos.z = z; P.pos.y = (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0) + 0.02; P.vy = 0; } C.hitstop = C.slowmo = 0; C.stepSim(1 / 30); if (i % 10 === 9) { R.render(C.scene, cam); await sleep(0); } } };
   const ball = new T.Sphere(), r = Math.round, jobs = () => C.streamJobs || [];
