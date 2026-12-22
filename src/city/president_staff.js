@@ -660,7 +660,7 @@
     if (rp._pvWired || !CBZ.interactions || !CBZ.interactions.registerFor) return;
     rp._pvWired = true;
     rp._iOnly = true;             // at work: the President takes a question, he does not mug the press
-    CBZ.interactions.registerFor(rp, { id: "pv-reporter-ask", slot: "e", prio: 30, campaignSafe: true, forceYes: true,
+    CBZ.interactions.registerFor(rp, { id: "pv-reporter-ask", offer: true, slot: "e", prio: 30, campaignSafe: true, forceYes: true,
       label: "Take question",
       canShow: function () { return !!seat() && !rp.dead && !noPress() && PRESS.asked[rp._sid || rp.name || "r"] !== day(); },
       onSelect: function () { askQuestion(rp); } });
