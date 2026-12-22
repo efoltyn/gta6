@@ -285,7 +285,9 @@
       gg._cbzKitPacked = true;
       return gg;
     }
-    Kit.prototype.build = function (parent) {
+    Kit.prototype.build = function (parent) { const it = this.buildSteps(parent); for (;;) { const r = it.next(); if (r.done) return r.value; } };
+    // the same a finish at a time (a generator: whoever builds while you play goes on in the next frame)
+    Kit.prototype.buildSteps = function* (parent) {
       const BGU = THREE.BufferGeometryUtils, out = [];
       const mob = !!CBZ.isMobileDevice;
       for (const k in this.parts) {
@@ -309,6 +311,7 @@
           parent.add(mesh);
           out.push(mesh);
         }
+        yield;
       }
       this.parts = {};
       return out;
