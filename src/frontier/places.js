@@ -115,7 +115,7 @@
       const bd={name:"Gang Hideout",sign:0x555555,side,door,abandoned:true,gang:null,storeys:1,owner:{type:"gang",id:null,name:null,buyable:false},
         stash:{x:c.x-c.nx*3,z:c.z-c.nz*3,looted:false,cash:450,drugs:2,weapon:null,mesh:null}};
       const lot=c.lot={cx:c.x,cz:c.z,w:20,d:20,kind:"abandoned",district:"frontier"+c.town,town:name(c.town),grid:false,building:bd};
-      A.lots.push(lot);A.abandonedLots.push(lot);F.towns[c.town].crewLot=lot;
+      A.lots.push(lot);A.abandonedLots.push(lot);F.towns[c.town].crewLot=lot;F.crewYard?.(A,c,lot);
       const raise=()=>{
         const keys=Object.keys(bd).filter(k=>!bd._own||bd._own.includes(k)),b=C.cityMakeBuilding(A.root,c.x,c.z,w,d,1,walls[c.town%4],side,{facade:"office",stairs:false,keepPlanes:true,dress:{style:"garage",accent:0x3a3d40}});
         if(!b)return;
@@ -123,8 +123,9 @@
         const keep={};for(const k of bd._own)keep[k]=bd[k];
         Object.assign(bd,b,keep);
         C.fitoutDeclareBuilding?.(b,"hideout",{door:b.localDoor});
+        bd.raiseYard?.();
       };
-      if(C.sliceAt)C.sliceAt({minX:c.x-14,maxX:c.x+14,minZ:c.z-14,maxZ:c.z+14},raise,{name:"crew house "+c.name});else raise();
+      if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
     }
   };
   F.estates=A=>{

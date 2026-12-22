@@ -368,7 +368,9 @@
     const tt = gangType(gang);
     const ag = CBZ.CITY.aggro || {};
     const ang = rng() * 6.28, rad = 2.5 + rng() * 5;
-    const post = lotFront(lot, ang, rad);
+    // (a house with a yard says where its men hang about: src/frontier/yards.js)
+    const hang = lot.building && lot.building.hang ? lot.building.hang.find(function (q) { return !q.who || q.who.dead || gang.members.indexOf(q.who) < 0; }) : null;
+    const post = hang || lotFront(lot, ang, rad);
     const x = post.x, z = post.z;
     const rd = rankDef(rk);
     const leader = rd.tier >= 4;   // Lt / Enforcer — the made men of the block
@@ -407,6 +409,7 @@
     const ms = memStats(ped); ms.bodies = (rd.tier) + ((rng() * 2) | 0); ms.contrib = rd.tier * 120 * rng(); ms.served = 30 + rng() * 120;
     tagWithRank(ped, gang.color);   // "<Name> · Lt." etc.
     ped._benchLot = lot;
+    if (hang) { hang.who = ped; ped.homeFace = hang.face; if (ped.group) ped.group.rotation.y = hang.face; }
     gang.members.push(ped);
     return ped;
   }

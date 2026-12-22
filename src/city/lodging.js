@@ -179,7 +179,7 @@
     if (!r) { say(v, "Nothing tonight. Both rooms are taken."); return; }
     if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(MOTEL_RATE)) { say(v, fmt$(MOTEL_RATE) + " a night, up front."); return; }
     // over the counter and into the drawer, like any other guest's
-    if (!(CBZ.cityTill && CBZ.cityTill.sale(lot, { amt: MOTEL_RATE, name: "Room " + r.label }))) v.cash = (v.cash | 0) + MOTEL_RATE;
+    if (!(CBZ.cityTill && CBZ.cityTill.sale(lot, { amt: MOTEL_RATE, name: "Room " + r.label, you: true }))) v.cash = (v.cash | 0) + MOTEL_RATE;
     if (CBZ.sfx) CBZ.sfx("coin");
     if (R.motel) { const was = letRoom(R.lot, R.motel); if (was && was.door) was.door.playerTenant = false; }
     R.lot = lot; R.motel = r.label; R.room = { n: r.label, k: 0 }; R.plan = null; R.until = checkout();

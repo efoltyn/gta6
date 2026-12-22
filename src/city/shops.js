@@ -733,7 +733,7 @@
   }
   function attended(lot) { return !!(lot && lot._cash && openSeen(lot._cash)); }
   function sale(lot, o) {
-    if (!lot || !o || !(o.amt > 0) || !canRobTill(lot.kind) || !attended(lot)) return false;
+    if (!lot || !o || !(o.amt > 0) || !canRobTill(lot.kind) || (!attended(lot) && !o.you)) return false;     // (o.you: what you hand over yourself is never one of the book's own sales)
     cashState(lot).sold.push({ t: absH(), amt: Math.round(o.amt), name: o.name || "" });
     return true;
   }

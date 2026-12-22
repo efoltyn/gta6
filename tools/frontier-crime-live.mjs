@@ -26,8 +26,9 @@ const ok = (c, n, i) => { if (!c) fails++; say((c ? "ok   " : "FAIL ") + n + (i 
 const W = loadGame({ frontier: true, search: "seed=90210", device: process.env.DEVICE || "desktop" });
 const C = W.CBZ, g = C.game; console.log = W.print;
 const err = () => { const m = {}; for (const x of W.errors.concat(W.loadErrors.map(String))) if (!/no network/.test(x)) { const k = String(x).split("\n").slice(0, 3).join(" ").slice(0, 260); m[k] = (m[k] || 0) + 1; } return m; };
-// seconds of the page's own clock (core/loop.js), a frame at a time
-const sim = async (sec, each) => { const from = C.now; while ((C.now - from) / 1000 < sec) { await W.play(1); if (each && each((C.now - from) / 1000) === false) break; } return (C.now - from) / 1000; };
+// seconds of GAME time: the steps the loop hands out (it caps a slow frame's), not the wall's
+let played = 0; C.onUpdate(0.001, (dt) => { played += dt; });
+const sim = async (sec, each) => { const from = played; while (played - from < sec) { await W.play(1); if (each && each(played - from) === false) break; } return played - from; };
 say("scripts ran");
 await startRun(W);
 await sim(2);
@@ -56,6 +57,17 @@ const guests = C.cityPeds.filter((p) => !p.dead && !p.vendor && Math.hypot(p.pos
 }
 { const far = F.towns.map((t) => [t.name, Math.min(...A.shopLots.filter((l) => l.kind === "pawn").map((l) => Math.hypot(l.cx - t.x, l.cz - t.z)))]).filter((q) => q[1] > 2600);
   ok(!far.length, "town: a pawnbroker is never more than a town away", far.length ? JSON.stringify(far) : A.shopLots.filter((l) => l.kind === "pawn").length + " of them"); }
+
+// ---- rooms: a shop is as full as its trade (the chairs of every room more than
+// 58 m from the origin were switched off: systems/pushables.js)
+{
+  const seen = {}; for (const kind of ["food", "bar", "guns", "hardware"]) {
+    const l = shops.find((q) => q.kind === kind); if (!l) continue; const w = C.cityErrand.wayIn(l); go(w.inside.x, w.inside.z, 0.14); await sim(3.5);
+    let chairs = 0, off = 0; const site = C.fitoutSiteAt(l.cx, l.cz), live = site && site.live[0]; if (live && live.group) live.group.traverse((o) => { if (o.isInstancedMesh && o.userData.loosePool) { if (o.visible) chairs += o.count; else off += o.count; } });
+    seen[kind] = kind === "guns" ? (C.gunStores().find((q) => Math.hypot(q.x - l.cx, q.z - l.cz) < 12) || {}).guns : kind === "hardware" ? (C.cityGoodsLive(l) || []).length : chairs; if (off) seen[kind] = -off;
+  }
+  ok((seen.food == null || seen.food >= 8) && (seen.bar == null || seen.bar >= 8) && (seen.guns == null || seen.guns > 30) && (seen.hardware == null || seen.hardware > 8), "rooms: chairs, guns and goods are there to be seen", JSON.stringify(seen));
+}
 
 // ---- trade
 const shop = shops.find((l) => l.kind === "food") || shops.find((l) => l.kind === "hardware") || shops[0], v = () => shop.building.vendor;

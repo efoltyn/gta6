@@ -851,10 +851,14 @@
       }
       if (doVis && Pl.mesh && Pl.geo && Pl.geo.boundingSphere) {
         if (poolCut <= 0) { Pl.mesh.visible = false; return; }
+        // (where the pool stands in the WORLD: an interior's pool hangs under a
+        // floor group at 0,0,0 under its building, so its parent's own position
+        // said "at the origin" and every chair in every shop and flat more than
+        // the cut from there was switched off)
         const S = Pl.geo.boundingSphere, pr = Pl.parent;
-        const wx = S.center.x + (pr ? pr.position.x : 0);
-        const wy = S.center.y + (pr ? pr.position.y : 0);
-        const wz = S.center.z + (pr ? pr.position.z : 0);
+        POOL_AT.copy(S.center);
+        if (pr) { if (!Pl.placed) { pr.updateWorldMatrix(true, false); Pl.placed = true; } POOL_AT.applyMatrix4(pr.matrixWorld); }
+        const wx = POOL_AT.x, wy = POOL_AT.y, wz = POOL_AT.z;
         const lim = poolCut + (S.radius || 0);
         const dx = wx - camP.x, dy = wy - camP.y, dz = wz - camP.z;
         Pl.mesh.visible = (dx * dx + dy * dy + dz * dz) <= lim * lim;
@@ -863,6 +867,7 @@
     if (pushing) pushHands(P, pushing, pushNx, pushNz);
   });
   let poolVisT = 0;
+  const POOL_AT = new THREE.Vector3();
   const CAND = [], CARS = [], CARS0 = [];
   let attachAcc = 0;
 
