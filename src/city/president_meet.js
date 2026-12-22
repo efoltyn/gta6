@@ -832,7 +832,8 @@
   /* done / silent   he said his goodbye and goes
      kept            he waited outside and you never came
      walkedout       you left the room while he was talking
-     detained / died / stormed / resigned / turnedback (the gate closed) */
+     detained / died / stormed / resigned / turnedback (the gate closed)
+     hunted          you had your men go for him, and he ran */
   function ended(v, how, o) {
     const hurt = how === "died" || how === "detained";
     if (!v || v.over === how || (v.over && !hurt)) return;        // (a visit already over can still end worse)
@@ -845,7 +846,10 @@
     const name = v.sub ? v.sub.name : P.name, m = mem(v.id), d = day();
     if (how === "kept") { wrong(v.id, "waited", 12, 0); if (P.notable >= 0.6 && P.kind !== "gang" && !P.role) news("snub", "President keeps " + P.name + " waiting, then doesn't show", ""); if (P.role && PS() && PS().nudge) PS().nudge(P.role, -4); }
     else if (how === "walkedout") { wrong(v.id, "waited", 8, 0); if (P.role && PS() && PS().nudge) PS().nudge(P.role, -3); }
-    else if (how === "detained" || how === "died") {
+    else if (how === "hunted") {                                        // he ran for his life out of your office, and he knows whose men they were
+      M().trap.push({ day: d, w: v.sub ? 0.6 : 0.9, how: how, name: name }); if (M().trap.length > 8) M().trap.shift();
+      wrong(v.id, "threat", 45, 45);
+    } else if (how === "detained" || how === "died") {
       const broke = m.word != null && d - m.word <= 3;
       M().trap.push({ day: d, w: (how === "died" ? 1.6 : 1) * (broke ? 1.3 : 1) * (v.sub ? 0.7 : 1), how: how, name: name });
       if (M().trap.length > 8) M().trap.shift();

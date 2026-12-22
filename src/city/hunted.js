@@ -246,7 +246,12 @@
   function done(h) {
     const p = h.prey; if (!p) return; const t = h.t; letGo(p);
     if (p.quit && !t.dead && !t.restraint && !t._custody) { t.surrender = false; t.surrenderT = 0; t.poseHandsUp = false; if (t.char) t.char.handsUp = false; t.controlled = p.ctl; }
-    if (p.knows && !t.dead && !t.restraint && !t._custody) t.fear = Math.max(t.fear || 0, 4);
+    if (p.knows && !t.dead && !t.restraint && !t._custody) {
+      t.fear = Math.max(t.fear || 0, 4);
+      // he was the President's guest, and has no other place in this world: he goes home
+      const O = CBZ.presidentOffice;
+      if (t._guestLoose && O && O.leaveHouse) { t._guestLoose = false; safe(function () { O.leaveHouse(t, "hunted"); }); }
+    }
     h.prey = null;
   }
 

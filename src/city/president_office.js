@@ -2545,9 +2545,24 @@
     p.staffPost = { x: p.pos.x, z: p.pos.z, face: o.face };
     if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z);
   }
+  // YOU HAD HIM HUNTED while he was your guest (city/hunted.js runs him now):
+  // the visit is over, and his legs are not ours. If he lives he goes home.
+  function huntedGuest(p) { return !!(p && !p.dead && CBZ.hunted && CBZ.hunted.drives && CBZ.hunted.drives(p)); }
+  function letHimRun(p, v, m) {
+    if (v.stop) v.stop();
+    if (p._propSeat && CBZ.propStand) { try { CBZ.propStand(p); } catch (e) {} }
+    endVisit(v, "hunted", p);
+    p._presGuest = false; p._guestLoose = !(m && m.back);
+    if (m && m.car) CARS.push({ c: m.car, d: m.driver || null, p: p, t: 0 });
+  }
   // in the room, something ended it that was not the talk
   function visitBroken(p, dt) {
     const m = AIDE.m, v = m.visit;
+    if (huntedGuest(p)) {
+      letHimRun(p, v, m);
+      AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.talking = false; AIDE.route = null; AIDE.lent = null; AIDE.visitM = null;
+      return true;
+    }
     const drop = function (how) {
       if (v.stop) v.stop();
       endVisit(v, how, p);
@@ -2644,6 +2659,7 @@
     // man you asked here is nobody's wanted man between the road and your desk.
     if (p.npcWanted || p.npcHeat) { p.npcWanted = 0; p.npcHeat = 0; }
     if (p.dead) { walkCancel(p); const m = guestMatter(); noteEnd("died", p); endVisit(GUEST.v, "died", p); clearGuest(); guestOut(p, m); return; }
+    if (huntedGuest(p)) { const m = guestMatter(); noteEnd("hunted", p); letHimRun(p, GUEST.v, m); clearGuest(); return; }
     if (inCustody(p)) { walkCancel(p); const m = guestMatter(); noteEnd("detained", p); endVisit(GUEST.v, "detained", p); clearGuest(); guestOut(p, m); return; }
     if (!inWorld(p)) {
       // somebody took his body out of the world: he starts again at the gate, once
