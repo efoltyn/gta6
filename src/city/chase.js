@@ -121,10 +121,26 @@
     }
     return best;
   }
+  // which of Frontier's drawn towns a place is in, -1 for none (its streets bend: frontier/law.js knows the way over them)
+  function townAt(x, z) {
+    const F = CBZ.frontier; if (!F || !F.streetNodes || !F.streetDrive || !F.places) return -1;
+    let best = -1, bd = 420; for (let i = 0; i < F.places.length; i++) { const q = F.places[i], d = hyp(q[1], q[2], x, z); if (d < bd && F.layoutOf(i)) { bd = d; best = i; } }
+    return best;
+  }
+  function drive(c, x, z, more) {
+    const t = townAt(c.pos.x, c.pos.z);
+    if (t >= 0) { try { const rd = CBZ.frontier.streetDrive(c, t, { x: x, z: z }, 17, 7); if (rd && rd.route) return Object.assign(rd, more || {}); } catch (e) {} }
+    return CBZ.cityRouteDrive ? CBZ.cityRouteDrive(c, Object.assign({ mode: "goto", goalX: x, goalZ: z, topV: 17, offRoadTopV: 9, stopDist: 7, allowOffRoad: true }, more || {})) : null;
+  }
   // the road out: the way from the shop that has you least in it
   function roadOut(run, other) {
     const p = run.ped.pos, you = P() && P().pos, a0 = (other ? Math.atan2(p.x - run.plan.x, p.z - run.plan.z) : you ? Math.atan2(p.x - you.x, p.z - you.z) : rng() * 6.28);
-    const A = arena();
+    const A = arena(), t = townAt(p.x, p.z), far = run.phase === "car" || run.car ? [150, 700] : [70, 260];
+    if (t >= 0) {      // out of a town: down one of its own streets, whichever has you least in it
+      let best = null, bs = -1e9;
+      for (const n of CBZ.frontier.streetNodes(t)) { const d = hyp(n[0], n[1], p.x, p.z); if (d < far[0] || d > far[1]) continue; const s = Math.cos(Math.atan2(n[0] - p.x, n[1] - p.z) - a0) * 120 + d * 0.15 + rng() * 25; if (s > bs) { bs = s; best = n; } }
+      if (best) return { x: best[0], z: best[1] };
+    }
     for (let k = 0; k < 7; k++) {
       const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.55, q = { x: p.x + Math.sin(a) * 150, z: p.z + Math.cos(a) * 150 };
       if (CBZ.cityWaterAt && CBZ.cityWaterAt(q.x, q.z)) continue;
@@ -279,6 +295,25 @@
     end(run, "caught");
   }
 
+  // on along his way, from a place nobody sees to another: where he would have been by now
+  function hop(run) {
+    const p = run.ped, L = CBZ.leave; if (L && L.unseen && !L.unseen(p.pos)) return false;
+    const W = (p.path || []).slice(0, 4).concat([{ x: run.plan.x, z: run.plan.z }]); let x = p.pos.x, z = p.pos.z;
+    for (const q of W) {
+      const dx = q.x - x, dz = q.z - z, l = Math.hypot(dx, dz); if (l < 0.5) continue;
+      for (const m of [9, 14, 20]) {
+        const k = Math.min(1, m / l), nx = x + dx * k, nz = z + dz * k;
+        if (hyp(nx, nz, p.pos.x, p.pos.z) < 5 || CBZ.npcMintSafe && !CBZ.npcMintSafe(nx, nz, 24)) continue;
+        const t = { x: nx, y: p.pos.y || 0, z: nz }; if (CBZ.collide) { try { CBZ.collide(t, 0.5, t.y + 0.25, t.y + 1.7); } catch (e) {} } if (Math.abs(t.x - nx) + Math.abs(t.z - nz) > 0.05) continue;
+        let y = p.pos.y || 0; if (CBZ.groundAt) { try { const g0 = CBZ.groundAt(nx, nz, y + 1.5); if (isFinite(g0)) y = g0; } catch (e) {} }
+        p.pos.set(nx, y, nz); if (p.group && p.group.position !== p.pos) p.group.position.set(nx, y, nz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(p); if (p._mv && CBZ.moves && CBZ.moves.reset) CBZ.moves.reset(p._mv, p.pos);
+        p.path = null; p._errandTo = null; run.was = null; run.pace = 0; return true;
+      }
+      x = q.x; z = q.z;
+    }
+    return false;
+  }
+
   /* ---- the car ------------------------------------------------------------------ */
   function takeCar(run, c) {
     if (!c || c.dead || c.player || c.npcDriver || !CBZ.cityNpcTakeCar) return false;
@@ -289,7 +324,7 @@
     run.car = c; run.phase = "car"; run.t = 0; run.stuck = 0; run.carAt = null; run.turned = false; run.rammed = 0; run.flatT = 0;
     const m = motelFor(c.pos.x, c.pos.z, 120), q = m && !run.hid ? { x: m.lot.cx, z: m.lot.cz, m: m } : roadOut(run);
     run.plan = q.m ? { kind: "motel", lot: q.m.lot, room: q.m.room, x: q.m.room.walk.x, z: q.m.room.walk.z } : { kind: "road", x: q.x, z: q.z };
-    if (CBZ.cityRouteDrive) CBZ.cityRouteDrive(c, { mode: "goto", goalX: run.plan.x, goalZ: run.plan.z, topV: 17, offRoadTopV: 9, stopDist: 7, allowOffRoad: true });
+    drive(c, run.plan.x, run.plan.z);
     return true;
   }
   function leaveCar(run) {
@@ -464,7 +499,7 @@
       // While he drives, people on the way ring in where they saw him go by)
       const late = run.mine ? (!run.near ? T.LATE_T : run.phase === "car" || run.dumped ? T.CAR_T : T.LOSE_T + 6) : T.LOSE_T;
       if (run.phase === "car" && run.mine && d < 340 && (run.ringT = (run.ringT || 0) - dt) <= 0) { run.ringT = 5; run.last.x = p.pos.x; run.last.z = p.pos.z; mark(run, false); }
-      if (d > T.LOSE_R && run.lostT > late && !tailed(run) && run.phase !== "hide" && run.phase !== "corner") return end(run, run.plan && run.plan.kind === "home" ? "home" : "gone");
+      if (d > T.LOSE_R && run.lostT > late + (p.ko > 0 ? 60 : 0) && !tailed(run) && run.phase !== "hide" && run.phase !== "corner") return end(run, run.plan && run.plan.kind === "home" ? "home" : "gone");
     }
 
     if (run.phase === "case") {
@@ -492,7 +527,18 @@
       if (run.t >= run.holdFor) empty(run);
       return;
     }
-    if (p.ko > 0) { run.breath = Math.max(run.breath, 2); return; }                 // knocked down: he is up again when he is up
+    /* DOWN, by a car, a bullet, a fist, whoever's: he gets up when he gets up, and with a hole in him that is a minute
+       (systems/vitals.js: until he has bound it). The money lies there with him, and nobody told you. The street rings
+       in where he is; once up he has not the wind he had. */
+    if (p.ko > 0) {
+      run.downT = (run.downT || 0) + dt; run.breath = Math.max(Math.min(run.breath, run.downT > 4 ? 4 : T.SPRINT), 2); run.stuck = 0; run.was = null;
+      if (run.mine && run.phase === "run" && run.downT > 2.5 && d < 340) {
+        run.last.x = p.pos.x; run.last.z = p.pos.z;
+        if (!run.toldDown) { run.toldDown = true; mark(run, false); if (d > 12 && CBZ.city && CBZ.city.note) CBZ.city.note("He's down in the street, " + (d < 28 ? "right there" : Math.round(d / 10) * 10 + " m " + compass(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z)) + ". The money's still on him.", 4, { from: shopName(run.lot), app: "biz" }); }
+      }
+      return;
+    }
+    if (run.downT > 0) { run.downT = 0; run.toldDown = false; run.lostT = 0; }
 
     if (run.phase === "run") {
       // out the way he came in, then for wherever he has in mind
@@ -527,7 +573,18 @@
       // stopped dead: by a wall he cannot get round, or by you
       // (by the ground he covers, not by the speed he means to have: he ran on the spot against a wall for six seconds)
       if ((run.pace = (run.pace || 0) + dt) >= 0.5) { const w = run.was || p.pos, gone = hyp(p.pos.x, p.pos.z, w.x, w.z); run.stuck = gone > 0.3 * run.pace ? 0 : (run.stuck || 0) + run.pace; run.was = { x: p.pos.x, z: p.pos.z }; run.pace = 0; }
-      if (run.stuck > 2.5) { run.stuck = 0; run.tries = (run.tries | 0) + 1; run.plan = away(run); if (d < 14 || run.tries > 4) return corner(run); }
+      /* STOPPED DEAD. With you or anybody at his heels he is cornered. With nobody near and nobody looking he is as good
+         as further on: whatever holds his body (a wall, a corner of a shelf, a body the phone does not step at that
+         distance) holds nobody who can see it, and he comes on where his way goes. He stood on one spot for as long as
+         you were eighty metres off, and gave himself up to an empty street. */
+      if (run.stuck > 2.5) {
+        run.stuck = 0; run.tries = (run.tries | 0) + 1;
+        const by = d < 30 || tailed(run);
+        if (d < 14 || run.tries > 4 && by) return corner(run, d < 30 ? null : (MEN.filter(function (m) { return m.run === run && !m.ped.dead; })[0] || {}).ped);
+        if (d > 30 && hop(run)) return;
+        run.plan = away(run);
+        if (run.tries > 9 && !by) return end(run, "gone");
+      }
       if (d < T.CORNER_R && run.breath < 1.5 && you && !you.driving) return corner(run);
       // an officer at his elbow: he gives up to him as he would to you (they ran beside him shouting, and he ran on)
       if ((run.copT = (run.copT || 0) - dt) <= 0) {
@@ -556,7 +613,7 @@
       const hurt = (c.engineHp != null && c.engineHp < 35) || c._fuse > 0 || (run.rammed > 0 && !spun && v < 2.5 && close) || run.flatT > 9 || (flats && d < 14 && v < 7);
       if (run.stuck > 3 && !close && !run.turned && !hurt && left >= 16) {
         run.turned = true; run.stuck = 0; run.carAt = null; const q = roadOut(run, true); run.plan = { kind: "road", x: q.x, z: q.z };
-        if (CBZ.cityRouteDrive) { const rd = CBZ.cityRouteDrive(c, { mode: "goto", goalX: q.x, goalZ: q.z, topV: 17, offRoadTopV: 9, stopDist: 7, allowOffRoad: true, dirty: true }); if (rd) { rd.revT = 1.35; rd.revSign = rng() < 0.5 ? -1 : 1; } }
+        const rd = drive(c, q.x, q.z, { revT: 1.35, revSign: rng() < 0.5 ? -1 : 1 }); if (rd && !rd.route) rd.dirty = true;
         return;
       }
       if (spun) return;

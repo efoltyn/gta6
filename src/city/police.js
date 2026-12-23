@@ -2394,27 +2394,56 @@
     if (!((g.wanted | 0) >= 2)) for (const c of CBZ.cityCops) { if (!c || c.dead || !c.ambient || c.swat || c.giveUp || c.npcTarget || c.curTarget || c.gunstop || c._call || c._duty || c._post || c._custodyJob || c.searchT > 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < 150) L.push([d, c]); }
     L.sort(function (a, b) { return a[0] - b[0]; });
     for (const q of L.slice(0, unit ? 1 : 2)) { q[1]._call = call; q[1]._callWay = null; call.men.push(q[1]); }
+    /* OUT IN THE TOWNS (src/frontier/law.js) it is the sheriff's office of that town: its car when that is a drive, one
+       of the two on its step when it is not. He goes back to his post after. */
+    const FR = CBZ.frontier;
+    if (!unit && FR && FR.lawSend && FR.lawSend(call)) call.car = true;
+    if (!unit && !call.car && !L.length) {
+      let best = null, bd = 400;
+      for (const c of CBZ.cityCops) { if (!c || c.dead || c._office == null || !c._post || c.npcTarget || c.curTarget || c._call || c._custodyJob) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < bd) { bd = d; best = c; } }
+      if (best) { best._postWas = best._post; best._post = null; best._call = call; best._callWay = null; call.men.push(best); L.push([bd, best]); }
+    }
     if (unit) { call.unit = unit; unitCall(unit, call); }
-    else if (!L.length) { const c = spawnCop(false, false); if (c && c.pos) { c._call = call; c._callWay = null; call.men.push(c); } }
-    if (!call.unit && !call.men.length) return null;
+    else if (!L.length && !call.car) { const c = spawnCop(false, false); if (c && c.pos) { c._call = call; c._callWay = null; call.men.push(c); } }
+    if (!call.unit && !call.men.length && !call.car) return null;
     CALLS.push(call);
     return call;
   };
   function tickCalls(dt) {
     for (let i = CALLS.length - 1; i >= 0; i--) {
       const q = CALLS[i]; q.t += dt;
-      const on = q.men.some(function (c) { return !c.dead && c._call === q; }) || !!(q.unit && q.unit._unitResp && q.unit._unitResp.call === q);
-      if (!on || q.t > 240) { for (const c of q.men) if (c._call === q) c._call = null; CALLS.splice(i, 1); }
+      const on = q.men.some(function (c) { return !c.dead && c._call === q; }) || !!(q.unit && q.unit._unitResp && q.unit._unitResp.call === q) || q.car && q.t < 110;
+      if (!on || q.t > 240) { for (const c of q.men) if (c._call === q) callDone(c); CALLS.splice(i, 1); }
     }
   }
+  // a car somebody else drove there (frontier/law.js) has arrived: its crew gets out, and the call is theirs
+  CBZ.cityPoliceArrive = function (car, call) {
+    if (!car || car._unitResp || crewIn(car) <= 0) return false;
+    car._unitResp = { phase: "stop", call: call, t: 0, flashT: 0, seen: false, at: { x: call.x, z: call.z }, crew: [], lane: false, shotHit: false, reactT: 0.2, unbuckleT: 0, exitQ: null, exiting: 0 };
+    car.ai = false; _responding.push(car); call.unit = car; call.car = false;
+    return true;
+  };
+  function callDone(c) { c._call = null; c._callAt = 0; c._callWay = null; c._callBest = null; c._callStuck = 0; c._callTry = 0; if (c._postWas) { c._post = c._postWas; c._postWas = null; } }
   // an officer on his way to it, and at it. -> true: that is what he does this frame
   function onCall(c, dt, near) {
     const q = c._call, dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz);
     if (d > 3.2 && !c._callAt) {
       // (by the streets, as anybody walks: a straight line went through the houses in between)
       let W = c._callWay;
+      if (!W && c._office != null && CBZ.frontier && CBZ.frontier.streetWay && d > 30) { try { W = CBZ.frontier.streetWay(c._office, c.pos.x, c.pos.z, q.x, q.z); } catch (e) { W = null; } if (W) { W.push({ x: q.x, z: q.z }); c._callWay = W; } }
       if (!W) { const A = arenaW(); W = c._callWay = A && CBZ.cityByCorners && d > 14 ? CBZ.cityByCorners(c.pos.x, c.pos.z, { x: q.x, z: q.z }, A) : [{ x: q.x, z: q.z }]; }
-      while (W.length > 1 && Math.hypot(W[0].x - c.pos.x, W[0].z - c.pos.z) < 2.4) W.shift();
+      while (W.length > 1 && Math.hypot(W[0].x - c.pos.x, W[0].z - c.pos.z) < (W[0].tight ? 0.7 : 2.4)) W.shift();
+      // four seconds and he is where he was: a wall. Round it by the grid from where he stands; the third time he leaves it
+      if ((c._callStuck = (c._callStuck || 0) + dt) > 4) {
+        const w0 = c._callBest, stood = w0 && Math.hypot(c.pos.x - w0.x, c.pos.z - w0.z) < 4.5; c._callStuck = 0; c._callBest = { x: c.pos.x, z: c.pos.z };
+        if (stood) c._callTry = (c._callTry | 0) + 1;
+        if (c._callTry > 2) { callDone(c); return true; }
+        if (stood) {
+          const A = arenaW(), G = CBZ.navGrid, near0 = W[0]; W = null;
+          if (G && G.plan && G.ready() && G.inWindow(c.pos.x, c.pos.z) && G.inWindow(near0.x, near0.z)) { try { const r = G.plan({ x: c.pos.x, y: c.pos.y || 0, z: c.pos.z }, { x: near0.x, y: 0, z: near0.z }, { actor: c }); if (r && r.length) W = r.map((w) => ({ x: w.x, z: w.z, tight: true })).concat(c._callWay.slice(1)); } catch (e) { W = null; } }
+          c._callWay = W = W || (A && CBZ.cityByCorners && d > 5 ? CBZ.cityByCorners(c.pos.x, c.pos.z, { x: q.x, z: q.z }, A) : [{ x: q.x, z: q.z }]);
+        }
+      }
       stepTo(c, W[0].x - c.pos.x, W[0].z - c.pos.z, Math.min(5, c.baseSpeed * 1.05), dt, near);
       return true;
     }
@@ -2426,7 +2455,7 @@
       if (v && !v.dead && !v.surrender && CBZ.citySay) { const l = q.last && q.last(); setTimeoutCall(v, l); }
     }
     if (c._callAt > 5) {
-      const l = q.last && q.last(), p = q.ped; c._call = null; c._callAt = 0; c._callWay = null;
+      const l = q.last && q.last(), p = q.ped; callDone(c);
       if (l && p && !p.dead && !p.restraint && (p.npcWanted | 0) >= 1 && Math.hypot(l.x - c.pos.x, l.z - c.pos.z) < 220) goSearch(c, { x: l.x, z: l.z });
     }
     return true;
@@ -4636,7 +4665,7 @@
       // calm streets: after a few quiet seconds the sidearm goes back on the belt
       if (stars === 0 && !c.swat && c.armed) { c._calmT = (c._calmT || 0) + dt; if (c._calmT > 2.5) holsterGun(c); }
 
-      if (c._call) { if (stars >= 2) { c._call = null; c._callAt = 0; } else { onCall(c, dt, near); continue; } }
+      if (c._call) { if (stars >= 2) callDone(c); else { onCall(c, dt, near); continue; } }
 
       // MOVE-ALONG duty: walk the scene (corpse / brawl / rough sleeper), say the
       // line, wave the block off, hold it a beat. Assigned by scanDuty — one

@@ -144,6 +144,9 @@
     c.reckless=true;c.v=1.5;route(c,p,at.x,at.z);
     S.car=null;S.cw=240;RUNS.push({c,car:c,town:p.town,stars:g.wanted|0,what:g.cityCrimeLabel||null,at:{x:at.x,z:at.z},seen:C.now||0,p,A,phase:"go",t:0,ask:0,still:0,x:c.pos.x,z:c.pos.z,gx:at.x,gz:at.z,flash:0});if(C.sfxAt)C.sfxAt("siren",c.pos.x,c.pos.z);
   }
+  // a shop has rung (city/police.js cityPoliceCall): their car goes, if the office is further off than a man runs. The
+  // men get out there and the call is theirs. -> true: it is on its way
+  F.lawSend=call=>{const A=C.city&&C.city.arena,p=F.lawAt(call.x,call.z),S=p&&POSTS.get(p.town);if(!S||!S.car||S.A!==A||RUNS.some(r=>r.p===p)||Math.hypot(p.x-call.x,p.z-call.z)<FAR)return false;const n=RUNS.length;send(p,S,A,call);if(RUNS.length===n)return false;RUNS[n].call=call;return true;};
   F.lawRuns=()=>RUNS;
   // why the last ones ended (for whoever looks at it: tools/frontier-law-page.js)
   const LOG=F.lawLog=[];
@@ -176,6 +179,7 @@
         r.why=d<34?"there, and so are you":to<34||end?"there":r.t>100?"a hundred seconds on the road":"stuck";r.phase="out";c.reckless=false;c._routeDrive=null;c.road=null;c.ai=false;
         const L=C.cityLaw,knows=stars<1&&!you.dead&&!g.cityMasked&&d<48&&(!L||!L.unitSees||L.unitSees(c,P.x,P.z,60,true));if(knows&&C.cityRaiseStars){C.cityRaiseStars(r.stars,r.what||"Wanted");r.why+=" (they know you)";}
         if((g.wanted|0)>0&&C.cityPoliceUnitSaw)C.cityPoliceUnitSaw(c);
+        else if(r.call&&C.cityPoliceArrive)C.cityPoliceArrive(c,r.call);
         else{c.v=0;if(C.cityClearRouteDrive){c.ai=true;c.baseV=9;C.cityClearRouteDrive(c,true);}c._patrolCar=true;if(c._rbBar&&C.emergencyKit&&C.emergencyKit.dark)C.emergencyKit.dark(c._rbBar);}
       }
     }
