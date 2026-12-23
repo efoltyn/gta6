@@ -1488,7 +1488,7 @@
     const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null;
     return CBZ.npcTransitionSafe(x, z, {
       minDistance: minDistance == null ? 16 : minDistance,
-      maxDistance: B ? B.preVis + 6 : 1e9, occlusion: true,
+      maxDistance: B ? Math.max(B.preVis + 6, B.far ? B.far + 4 : 0) : 1e9, occlusion: true,      // (B.far: where people are drawn past the band as well)
     });
   };
 
