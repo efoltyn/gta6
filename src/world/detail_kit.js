@@ -446,6 +446,7 @@
         const r = Math.hypot(xx - nx, xy - ny, xz - nz) * 0.5 + protoR * maxS + 1;
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
         root.add(im);
+        if (self.opts.plain && CBZ.plainForms) CBZ.plainForms.add(im, self.opts.plain);
         meshes.push(im);
         const rec = { im: im, full: cn, cx: cx, cy: cy, cz: cz, r: r, dist: drawDist, enabled: true };
         recs.push(rec);
@@ -507,6 +508,7 @@
     }
     im.instanceMatrix.needsUpdate = true;
     root.add(im);
+    if (this.opts.plain && CBZ.plainForms) CBZ.plainForms.add(im, this.opts.plain);
     this.mesh = im;
     built.push(this);
     const full = n;

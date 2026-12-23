@@ -356,6 +356,10 @@
   }
   /* THE LIDS, two of black plastic, lying shut. side: one alone (-1 / 1), with its hinge at the origin: that is how one
      is swung up (city/thedead.js, for the thing itself and for a Frontier town's). */
+  // the same from down the alley (a phone: core/drawpack.js plainForms)
+  const dumpsterPlain = { err: 0.07, reach: 1.1, r: 1.3, y: 0.7, parts: [
+    { box: [1.87, 0.37, 1.22], at: [0, 1.105, 0], hex: 0x2d5b43 }, { box: [1.84, 0.37, 0.96], at: [0, 0.735, -0.13], hex: 0x2d5b43 }, { box: [1.84, 0.36, 0.71], at: [0, 0.37, -0.255], hex: 0x2b5740 }, { box: [1.8, 0.05, 0.86], at: [0, 0.57, 0.345], turn: [-0.98, 0, 0], hex: 0x2f5e46 },
+    { box: [2.16, 0.15, 1.2], at: [0, 0.95, -0.02], hex: 0x2c2f31, min: 0.15 }, { box: [1.9, 0.06, 1.27], at: [0, 1.27, 0], hex: 0x244936, min: 0.06 }, { box: [1.65, 0.15, 0.6], at: [0, 0.09, -0.26], hex: 0x17181a, min: 0.15 }] };
   function dumpsterLids(side) {
     const p = DK.proto(), LID = 0x1b1c1e, y0 = side ? -1.3 : 0, z0 = side ? 0.6 : 0;
     for (const s of side ? [side] : [-1, 1]) {
@@ -495,7 +499,7 @@
     const drains = fullFurniture ? DK.batch("storm-drain", drainProto(), { cls: "fine", cast: false }) : null;
     // (not clutter: somebody can be put into one, city/thedead.js. They waited behind the clutter's switch, and Gang City
     // had not one, whatever the hands offered)
-    const dumps = DK.batch("dumpster", dumpsterProto(), { cls: "solid", cast: true });
+    const dumps = DK.batch("dumpster", dumpsterProto(), { cls: "solid", cast: true, plain: dumpsterPlain });
     const lids = DK.batch("dumplid", dumpsterLids(), { cls: "solid" });
     const bags = fullFurniture ? DK.batch("trash-bags", bagProto(), { cls: "fine", cast: false }) : null;
     const bikes = fullFurniture ? DK.batch("bike", bikeProto(), { cls: "decor", cast: false }) : null;

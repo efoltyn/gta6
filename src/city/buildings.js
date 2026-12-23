@@ -442,9 +442,10 @@
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
       r._grp = null;
     }
-    const m = CBZ.cmat ? CBZ.cmat(0xffffff) : new THREE.MeshLambertMaterial({ color: 0xffffff });
+    // (a bar shows three of its six sides, and a phone is sent those: core/drawpack.js CBZ.shape)
+    const m0 = CBZ.cmat ? CBZ.cmat(0xffffff) : new THREE.MeshLambertMaterial({ color: 0xffffff }), three = !!CBZ.shape && CBZ.deviceClass === "phone", m = three ? CBZ.shape.mat(m0) : m0;
     bySect.forEach(function (recs) {
-      const geo = unitBox().clone();
+      const geo = three ? CBZ.shape.box().clone() : unitBox().clone(); if (three) geo._cbzHalf = 18;
       let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9, span = 0;
       for (const r of recs) {
         if (r.x < nx) nx = r.x; if (r.x > xx) xx = r.x; if (r.y < ny) ny = r.y; if (r.y > xy) xy = r.y;

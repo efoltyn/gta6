@@ -10572,10 +10572,28 @@
   }
   function takeBack(c) { const q = c._roll; q.on = false; if (Math.abs(c.pos.x - q.px) > 1.5 || Math.abs(c.pos.z - q.pz) > 1.5) return;          // (somebody has put it elsewhere)
     c.pos.x -= q.dx; c.pos.y -= q.dy; c.pos.z -= q.dz; c.heading -= q.dh; }
+  /* A PHONE DRAWS A CAR'S BODY WHILE THE CAR IS TWENTY POINTS LONG. Its simplified body is still thirteen thousand triangles,
+     and it was drawn so out to the fog: 100,000 triangles and eighty draws of far traffic in one street (looks/r94). Its far
+     form (src/frontier/far_forms.js: two hundred, all of them one draw) was already what stood at a kerb before a body was
+     built. Now it takes over by its size on the screen: 74 m with the phone held sideways, up to 160 m upright or through a
+     scope. Whoever has no far form, or a light bar on his roof, keeps his body as before. */
+  let _bodyD2 = 1e9, _bodyF = -1;
+  function bodyD2(c) {
+    const FF = CBZ.farForms; if (CBZ.deviceClass !== "phone" || !FF || !FF.can || !FF.can(c)) return 1e12;
+    if (_bodyF !== _vframe) {
+      _bodyF = _vframe; const cam = CBZ.camera, ph = (window.innerHeight || 800) * ((cam && cam.zoom) || 1) / (2 * Math.tan(((cam && cam.fov) || 60) * Math.PI / 360));
+      const d = Math.max(70, Math.min(160, 4.6 * ph / 21)); _bodyD2 = d * d;
+    }
+    return _bodyD2;
+  }
+  CBZ.carBodyD2 = bodyD2;
   function moverVis(c, d2) {
     const CI = CBZ.carInstances;
     const cam = CBZ.camera && CBZ.camera.position;
     if (cam) { const dy = c.group.position.y - cam.y; d2 += dy * dy; }
+    const body = bodyD2(c);
+    if (d2 > (c._farBody ? body * 0.85 : body)) { c._farBody = true; if (c._proxy && CI) CI.release(c); c.group.visible = false; return false; }
+    c._farBody = false;
     if (c._proxy) {
       if (CI && c._proxyRec && c._proxyRec.mover && d2 < CI.MOVE_OUT2) { CI.release(c); c.group.visible = true; return true; }
       c.group.visible = false; return false;                      // the pools draw it
@@ -11070,7 +11088,7 @@
       const cy = CBZ.camera && CBZ.camera.position ? CBZ.camera.position.y : (P && P.pos ? P.pos.y : 0);
       const dy = (c.group && c.group.position ? c.group.position.y : (c.pos.y || 0)) - cy;
       // (a shed body is built again on waking: share frame build cap on phone)
-      if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < WAKE_D2 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
+      if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < Math.min(WAKE_D2, bodyD2(c) * 0.8) && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
           if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
           builds++;
@@ -11357,7 +11375,7 @@
             const pdx = c.pos.x - camx, pdz = c.pos.z - camz, pd2 = pdx * pdx + pdz * pdz;
             const pdy = c.group.position.y - CBZ.camera.position.y;
             const pd3 = pd2 + pdy * pdy;
-            if (pd3 > SLEEP_D2 && sleepable(c)) { sleepCar(c); continue; }
+            if (pd3 > Math.min(SLEEP_D2, bodyD2(c)) && sleepable(c)) { sleepCar(c); continue; }
             // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
             const highIndoorPhone = CBZ.deviceClass === "phone" && Math.abs(pdy) > 35 && !(CBZ.player && CBZ.player._aircraft);
             if (!c._deferred && !highIndoorPhone && pd3 > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;

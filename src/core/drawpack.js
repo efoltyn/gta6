@@ -46,6 +46,9 @@
    userData.packGrow = 4          its shader moves its corners, never more than this many metres: it can be
    userData.packReach = 70        a small-printed thing, not drawn from farther than this
    userData.packFar  = 1          a building's fittings: gone where the building stands as its far copy
+   userData.packNear = 0.04       it has a plain form that is this many metres off its own shape (CBZ.plainForms, below): drawn
+                                  itself only as near as that can be seen, one CSS pixel; past it the plain form stands
+   userData.packAbove = 1         it lies flat on a roof: not drawn for an eye below that roof
    CBZ.drawPack.stats()           what the last frame did
    three's side: vendor/three.r187.js projectObject asks globalThis.__cbzPack
    after its own frustum test (next to __cbzFar). tools/draw-budget-check.mjs
@@ -58,6 +61,46 @@
   const THREE = window.THREE;
   if (!THREE || !THREE.InstancedMesh) return;
   if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = true;   // on since a struck building gives up the same pieces and draws the same picture both ways (tools/diet-page.js, 22 Dec)
+
+  /* A BOX SHOWS THREE OF ITS SIX SIDES, A TUBE HALF OF ITS ROUND. These two shapes are drawn by what can be seen of them:
+     each turns the sides it has towards the eye in its vertex shader. The box holds all six (rays, another camera, a tablet
+     get the whole box, mirrored on itself, which is the same box); the pack sends the first three. What is in the picture
+     is the same picture.
+       CBZ.shape.box(), .tube()    the geometry: 1 x 1 x 1 about its middle, the tube's axis y
+       CBZ.shape.mat(m, tube)      a material of it, for pools of nothing else */
+  const TURN_BOX = "\nvec3 cbzP = position;\n#ifdef USE_INSTANCING\n{ mat4 cbzM = modelMatrix * instanceMatrix; vec3 cbzD = cameraPosition - cbzM[3].xyz, cbzS = vec3( dot( cbzD, cbzM[0].xyz ) < 0.0 ? -1.0 : 1.0, dot( cbzD, cbzM[1].xyz ) < 0.0 ? -1.0 : 1.0, dot( cbzD, cbzM[2].xyz ) < 0.0 ? -1.0 : 1.0 );\n" +
+    "  if ( cbzS.x * cbzS.y * cbzS.z < 0.0 ) { vec3 cbzN = abs( normal ); cbzP = cbzN.x > 0.5 ? position.xzy : cbzN.y > 0.5 ? position.zyx : position.yxz; }\n  cbzP *= cbzS; objectNormal *= cbzS; }\n#endif\n";
+  // (its corner 0..: position.xz is the way round from the side that faces the eye, position.y the end; normal.y 1: the lid)
+  const TURN_TUBE = "\nvec3 cbzP = position;\n#ifdef USE_INSTANCING\n{ mat4 cbzM = modelMatrix * instanceMatrix; vec3 cbzD = cameraPosition - cbzM[3].xyz; float cbzE = dot( cbzD, cbzM[1].xyz ) < 0.0 ? -1.0 : 1.0;\n" +
+    "  vec2 cbzF = vec2( dot( cbzD, cbzM[0].xyz ) / max( dot( cbzM[0].xyz, cbzM[0].xyz ), 1e-9 ), dot( cbzD, cbzM[2].xyz ) / max( dot( cbzM[2].xyz, cbzM[2].xyz ), 1e-9 ) ); cbzF /= max( length( cbzF ), 1e-6 ); vec2 cbzQ = position.xz; if ( normal.y > 0.5 ) { cbzP.y *= cbzE; cbzQ.x *= cbzE; objectNormal.y *= cbzE; }\n" +
+    "  cbzP.xz = vec2( cbzQ.x * cbzF.y + cbzQ.y * cbzF.x, cbzQ.y * cbzF.y - cbzQ.x * cbzF.x ); if ( normal.y < 0.5 ) objectNormal = vec3( cbzP.x * 2.0, 0.0, cbzP.z * 2.0 ); }\n#endif\n";
+  const shapes = {}, turned = new Map();
+  CBZ.shape = {
+    box: function () {
+      if (shapes.box) return shapes.box;
+      const b = new THREE.BoxGeometry(1, 1, 1), x = Array.from(b.index.array), f = (i) => x.slice(i * 6, i * 6 + 6), g = new THREE.BufferGeometry();      // (three writes +x -x +y -y +z -z)
+      g.setAttribute("position", b.attributes.position); g.setAttribute("normal", b.attributes.normal); g.setIndex(new THREE.BufferAttribute(new Uint16Array([].concat(f(0), f(2), f(4), f(1), f(3), f(5))), 1));
+      g.computeBoundingSphere(); g.computeBoundingBox(); g._cbzHalf = 18; g._shared = true; return (shapes.box = g);
+    },
+    tube: function () {
+      if (shapes.tube) return shapes.tube;
+      const P = [], N = [], X = [], S = 4, at = (a) => [Math.sin(a) / 2, Math.cos(a) / 2];      // (+z is the side that faces the eye)
+      for (let i = 0; i <= S; i++) { const q = at((i / S - 0.5) * Math.PI); for (const y of [-0.5, 0.5]) { P.push(q[0], y, q[1]); N.push(q[0] * 2, 0, q[1] * 2); } }
+      for (let i = 0; i < S; i++) { const a = i * 2; X.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const o = P.length / 3; for (let i = 0; i < 8; i++) { const q = at(i / 8 * Math.PI * 2 + Math.PI / 2); P.push(q[0], 0.5, q[1]); N.push(0, 1, 0); }
+      for (let i = 1; i < 7; i++) X.push(o, o + i, o + i + 1);
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(X), 1));
+      g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.87); g._shared = true; return (shapes.tube = g);
+    },
+    mat: function (m, tube) {
+      const key = m.uuid + (tube ? "|t" : "|b"); let q = turned.get(key); if (q) return q;
+      q = m.clone(); q.name = tube ? "tube-half" : "box-three"; q._shared = true;
+      q.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>" + (tube ? TURN_TUBE : TURN_BOX)).replace("#include <begin_vertex>", "vec3 transformed = cbzP;"); };
+      q.customProgramCacheKey = function () { return tube ? "cbz-tube-1" : "cbz-box-1"; };
+      q.userData = Object.assign({}, m.userData, { cbzInstanceBounded: "in its box" });      // (it turns inside its own bounds: core/instcull.js)
+      turned.set(key, q); return q;
+    },
+  };
 
   const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
   // CBZ.drawPack.tune, to try others in a running page. small, thin (px): a whole mesh on its own shorter, or thinner,
@@ -131,7 +174,7 @@
     let p = g._cbzProto;
     if (p) return p;
     // (a tree's picture card turns in its shader: what it can cover is its declared ball, world/treelod.js)
-    if (m && m.userData && m.userData.cbzInstanceBounded && g.boundingSphere) { const s = g.boundingSphere, k = s.radius * 1.1547; return (g._cbzProto = { x: s.center.x, y: s.center.y, z: s.center.z, w: k, h: k, d: k }); }
+    if (m && m.userData && m.userData.cbzInstanceBounded === true && g.boundingSphere) { const s = g.boundingSphere, k = s.radius * 1.1547; return (g._cbzProto = { x: s.center.x, y: s.center.y, z: s.center.z, w: k, h: k, d: k }); }
     if (!g.boundingBox) g.computeBoundingBox();
     let b = g.boundingBox;
     // (an empty box may have been taken while its corners were away: once more, now they are here)
@@ -467,10 +510,17 @@
   }
   // each instance on its own, no clusters. fresh: its owner has written since
   function gatherEach(rec, im, fresh) {
-    GROW = im.userData.packGrow || 0;
+    const u = im.userData; GROW = u.packGrow || 0;
     const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W), cast = im.castShadow, P = pickRoom(n);
     if (!a || !p) return -1;                           // (nobody can say where they are or how big: whole, as buildPool says)
     let w = 0;
+    if (u.packNear || u.packAbove) {                   // (only the few that stand near, and only above their roof: asked before anything else is)
+      const e = W.elements, lim = u.packNear ? nearOf(u.packNear) : 1e9, L2 = lim * lim, up = u.packAbove ? V.ey : 1e9;
+      for (let i = 0, o = 12; i < n; i++, o += 16) {
+        const x = a[o], y = a[o + 1], z = a[o + 2], X = plain ? x : e[0] * x + e[4] * y + e[8] * z + e[12], Y = plain ? y : e[1] * x + e[5] * y + e[9] * z + e[13], Z = plain ? z : e[2] * x + e[6] * y + e[10] * z + e[14], dx = X - V.ex, dy = Y - V.ey, dz = Z - V.ez;
+        if (Y <= up && dx * dx + dy * dy + dz * dz <= L2 && inst(a, i, p, W, plain) && seen(I.x, I.y, I.z, I.r, I.t, true, cast)) P[w++] = i;
+      }
+    } else
     for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain) && seen(I.x, I.y, I.z, I.r, I.t, true, cast)) P[w++] = i;
     let same = !fresh && rec.k === w && rec.pk && rec.pk.length >= w;
     for (let i = 0; same && i < w; i++) if (rec.pk[i] !== P[i]) same = false;
@@ -501,6 +551,95 @@
     rec.cv = col ? col.version : -1; rec.k = w;
     return w;
   }
+
+  /* ---- THE PLAIN FORMS ------------------------------------------------------
+     A tree grate in the footway is 252 triangles, a hydrant 1,154, a lamp post 313, a roof unit 820, and a street has
+     hundreds of each: 330,000 triangles a frame in one street of Gang City (looks/r94), for things that are ten pixels high.
+     Each has a plain form of a few boxes and tubes in its own colours, no farther off its true shape than `err` metres. The
+     thing itself is drawn while that much is a pixel (packNear, above), its plain form from there on, and nothing where it
+     would be a hair. All plain forms of all kinds are two draws, one of boxes and one of tubes. Nothing is kept for them:
+     where each stands is read off the pool of the things themselves, so one that is knocked over or taken away is gone here too.
+       CBZ.plainForms.add(pool, kind)      pool: an InstancedMesh; kind: { err, reach, r, parts: [part] }
+           err     metres its shape is off. The change comes where that is one CSS pixel (0.04: 14 m on a phone held sideways, 29 m upright)
+           reach   its size in metres that has to be half a pixel yet (0.9: 600 m); past that there is nothing of it
+           r, y    a ball round all of it, and how high its middle is
+           above   it lies flat on a roof: nothing of it for an eye below that roof
+           part    { box: [w, h, d] | tube: [radius, length] or [rx, length, rz], at: [x, y, z], turn: [rx, ry, rz], hex, min, flat }
+                   min   metres: this part goes when it is thinner than half a pixel. flat: it lies on the ground, this deep
+                   or { geo, mat, key }: a shape of its own, one draw for each key. rgb: linear, for hex; srgb: hex is a paint, not a corner's colour
+       CBZ.plainForms.clear()              a new world is being built: whoever is not in the scene any more is let go
+     Only where the pack is: another camera, a tablet and a desk see the things themselves, as ever. */
+  const NEAR_PX = 1, nearOf = (err) => err * V.eph / NEAR_PX;
+  const PL = { src: [], pools: new Map(), epoch: -1, vers: -1, n: 0 };
+  const _e = new THREE.Euler(), _qq = new THREE.Quaternion(), _sc = new THREE.Vector3(), _c = new THREE.Color();
+  function plainPool(key, geo, mat) {
+    let q = PL.pools.get(key); if (q) return q;
+    const im = new THREE.InstancedMesh(geo, mat, 1); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+    im.name = "plain-" + key; im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = im.receiveShadow = false; im.raycast = function () {}; im.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    q = { im: im, m: null, c: null, n: 0, M: new Float32Array(64 * 16), K: new Float32Array(64 * 3) }; im.userData.packPlain = q; im.userData.dynamic = true;
+    PL.pools.set(key, q); return q;
+  }
+  function plainKind(kind) {
+    if (kind._made) return kind._made;
+    const L = kind.parts.map((p) => {
+      const box = p.box, t = p.tube; let q;
+      if (p.geo) q = plainPool(p.key, p.geo, p.mat); else { const base = CBZ.cmat ? CBZ.cmat(0xffffff) : new THREE.MeshLambertMaterial({ color: 0xffffff }); q = plainPool(box ? "box" : "tube", box ? CBZ.shape.box() : CBZ.shape.tube(), CBZ.shape.mat(base, !box)); }
+      if (box) _sc.set(box[0], box[1], box[2]); else if (t) _sc.set(t[0] * 2, t[1], (t[2] || t[0]) * 2); else _sc.set(1, 1, 1);
+      const at = p.at || [0, 0, 0], r = p.turn || [0, 0, 0]; _qq.setFromEuler(_e.set(r[0], r[1], r[2]));
+      const h = p.hex == null ? 0xffffff : p.hex, k = p.rgb ? p.rgb : p.srgb ? _c.setHex(h).toArray() : [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];      // (the kits write their vertex colours as they stand)
+      return { q: q, e: new THREE.Matrix4().compose(_v.set(at[0], at[1], at[2]), _qq, _sc).elements.slice(), k: k, min: p.min || 0, flat: p.flat || 0 };
+    });
+    return (kind._made = { L: L, err: kind.err, reach: kind.reach || 1e6, r: kind.r || 1, y: kind.y || 0, above: !!kind.above });
+  }
+  const isPhone = CBZ.deviceClass === "phone";
+  CBZ.plainForms = {
+    add: function (im, kind) {
+      if (!isPhone || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
+      const K = plainKind(kind); im.userData.packNear = kind.err; if (kind.above) im.userData.packAbove = 1;
+      PL.src.push({ im: im, attr: im.instanceMatrix, col: im.instanceColor, n: im.count, K: K }); PL.epoch = -1; im.addEventListener("dispose", plainGone); return true;
+    },
+    clear: function () { for (const S of PL.src.slice()) if (!inScene(S.im)) plainGone({ target: S.im }); PL.epoch = -1; },
+    stats: function () { const o = { from: PL.src.length }; PL.pools.forEach((q, k) => { o[k] = q.n; }); return o; },
+  };
+  // (who is let go here is drawn as himself at any distance, should he come back)
+  function plainGone(e) { const im = e.target, i = PL.src.findIndex((S) => S.im === im); if (i >= 0) PL.src.splice(i, 1); delete im.userData.packNear; im.removeEventListener("dispose", plainGone); PL.epoch = -1; }
+  const inScene = (o) => { while (o.parent) o = o.parent; return o === CBZ.scene; };
+  // (on the page and in it: the streamer, the culling and the fog hide the things, and their plain forms with them)
+  const stands = (o) => { for (; o; o = o.parent) { if (!o.visible) return false; if (o === CBZ.scene) return true; } return false; };
+  function plainGather() {
+    PL.pools.forEach((q) => { q.n = 0; }); PL.n = 0; V.limit = 1e9; V.flim = V.fog;
+    for (let s = 0; s < PL.src.length; s++) {
+      const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!stands(im)) continue;
+      const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;
+      const c = im._cellC; if (c && !seen(c.x, c.y, c.z, c.r, 1e6, true, false)) continue;
+      const near = nearOf(K.err), far = K.reach * V.eph / MIN_PX, N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
+      for (let i = 0, o = 0; i < n; i++, o += 16) {
+        let x = a[o + 12], y = a[o + 13], z = a[o + 14]; if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
+        const dx = x - V.ex, dy = y - V.ey, dz = z - V.ez, d2 = dx * dx + dy * dy + dz * dz; if (d2 <= N2 || d2 > F2 || K.above && dy > 0) continue;
+        const sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]); if (!(sy > 1e-4) || !seen(x, y + K.y * sy, z, K.r * sy, 1e6, true, false)) continue;
+        const d = Math.sqrt(d2), px = V.eph / d / MIN_PX;
+        for (let p = 0; p < L.length; p++) {
+          const Q = L[p]; if (Q.min && Q.min * px < 1 || Q.flat && Q.flat * Math.abs(dy) / d * px < 1) continue;
+          const q = Q.q, t = q.n * 16, k = q.n * 3; if (t + 16 > q.M.length) { q.M = more(q.M, t + 16); q.K = more(q.K, k + 3); }
+          const M = q.M, P = Q.e; for (let j = 0; j < 16; j += 4) { const u = P[j], v = P[j + 1], w = P[j + 2], g = P[j + 3]; M[t + j] = a[o] * u + a[o + 4] * v + a[o + 8] * w + a[o + 12] * g; M[t + j + 1] = a[o + 1] * u + a[o + 5] * v + a[o + 9] * w + a[o + 13] * g; M[t + j + 2] = a[o + 2] * u + a[o + 6] * v + a[o + 10] * w + a[o + 14] * g; M[t + j + 3] = g; }
+          if (!flat0) { _m4.fromArray(M, t).premultiply(W).toArray(M, t); }
+          const c0 = tint ? tint[i * 3] : 1, c1 = tint ? tint[i * 3 + 1] : 1, c2 = tint ? tint[i * 3 + 2] : 1;
+          q.K[k] = Q.k[0] * c0; q.K[k + 1] = Q.k[1] * c1; q.K[k + 2] = Q.k[2] * c2; q.n++; PL.n++;
+        }
+      }
+    }
+    PL.pools.forEach((q) => { const n = q.n; if (!n) return; const m = room(q, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), c = room(q, "c", n, 3, Float32Array, THREE.InstancedBufferAttribute); m.array.set(q.M.subarray(0, n * 16)); c.array.set(q.K.subarray(0, n * 3)); sent(m, n * 16); sent(c, n * 3); });
+  }
+  function packPlain(im, q) {
+    let v = PL.src.length; for (let i = 0; i < PL.src.length; i++) v += PL.src[i].attr.version;
+    if (PL.epoch !== V.epoch || PL.vers !== v) { PL.epoch = V.epoch; PL.vers = v; plainGather(); }
+    if (!q.n) { S.skipped++; return true; }
+    S.pools++; S.sent += q.n * tris(im.geometry);
+    swapped.push(0, im, im.instanceMatrix, im.instanceColor, 0); im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; halve(im.geometry);
+    return false;
+  }
+  // (a box is sent by its first three sides, CBZ.shape)
+  function halve(g) { if (g._cbzHalf) { swapped.push(3, g, 0, 0, 0); g.drawRange.count = g._cbzHalf; } }
 
   /* ---- what may be divided ------------------------------------------------- */
   const NOOP = THREE.Object3D.prototype.onBeforeRender;
@@ -655,6 +794,7 @@
     try { return pack(o, cam); } catch (e) { o._cbzPkOdd = true; try { odd(o, "threw " + (e && e.message)); } catch (e2) {} return false; }
   }
   function packPool(im) {
+    if (im.userData.packPlain) return packPlain(im, im.userData.packPlain);
     let rec = im._cbzPk;
     if (rec === null) return false;
     if (rec === undefined) {
@@ -674,7 +814,7 @@
     // (written again since the last look, not only still waiting to be divided)
     if (fresh && (ver !== rec.sv || im.count !== rec.sn || !sameM(rec.sW, im.matrixWorld.elements))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = im.count; rec.sW = im.matrixWorld.elements.slice(); }
     else if (rec.runs && V.frame - rec.last > 90) rec.runs = 0;
-    if (im.count <= FEW || rec.runs >= HOT_AFTER) {
+    if (im.count <= FEW || rec.runs >= HOT_AFTER || im.userData.packNear || im.userData.packAbove) {
       S.hot++;
       let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
@@ -701,10 +841,11 @@
     S.sent += rec.k * rec.tri;
     swapped.push(0, im, M, im.instanceColor, im.count);
     im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k;
+    halve(im.geometry);
     if (rec.x) for (const k of rec.x) { im.geometry._cbzPoolOf = im; const A = im.geometry.attributes; swapped.push(2, A, k, A[k], rec); A[k] = rec["x_" + k]; }
     return false;
   }
-  const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  const tris = (g) => (g._cbzHalf || (g.index ? g.index.count : g.attributes.position.count)) / 3;
   function drop(rec) { if (rec.room > 0) leaveSheet(rec); dropOwn(rec); }
   function dropOwn(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
 
@@ -716,6 +857,7 @@
     for (let i = 0; i < swapped.length;) {
       if (swapped[i] === 0) { const im = swapped[i + 1]; im.instanceMatrix = swapped[i + 2]; im.instanceColor = swapped[i + 3]; im.count = swapped[i + 4]; i += 5; }
       else if (swapped[i] === 2) { swapped[i + 1][swapped[i + 2]] = swapped[i + 3]; i += 5; }
+      else if (swapped[i] === 3) { swapped[i + 1].drawRange.count = Infinity; i += 5; }
       else { const g = swapped[i + 1]; g.index = swapped[i + 2]; g.drawRange.count = Infinity; i += 4; }
     }
     swapped.length = 0;
@@ -730,6 +872,7 @@
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
     if (SH.need) growSheet();
+    if (PL.src.length) PL.pools.forEach((q) => { if (q.im.parent !== CBZ.scene) CBZ.scene.add(q.im); });
     V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns();
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
@@ -766,7 +909,9 @@
   }
   function again(L) {
     for (let i = 0; i < L.length;) {
-      if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
+      if (L[i] === 3) { L[i + 1].drawRange.count = L[i + 1]._cbzHalf; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
+      else if (L[i] === 0 && L[i + 1].userData.packPlain) { const im = L[i + 1], q = im.userData.packPlain; im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
+      else if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 2) { L[i + 1][L[i + 2]] = L[i + 4]["x_" + L[i + 2]]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else { const g = L[i + 1], rec = L[i + 3]; g.index = rec.i; g.drawRange.count = rec.k; for (let j = 0; j < 4; j++) swapped.push(L[i + j]); i += 4; }
     }

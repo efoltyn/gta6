@@ -1116,6 +1116,29 @@
     mats[key] = m;
     return m;
   }
+  /* A LEAF CARD IS SENT ONCE. Its back is the same four corners as its front, with the same light on them, wound the other way:
+     two thirds of nothing, since only one of the two is ever drawn. thin(g) keeps the fronts, thinMaterial draws them from both
+     sides and does not turn their light round (three does that for a face seen from behind). The same picture, half the corners. */
+  const thinned = Object.create(null);
+  function thin(g) {
+    if (!g || g.index || !g.userData.leafCards || !g.attributes.position || g.attributes.position.count % 12) return null;
+    if (thinned[g.uuid] !== undefined) return thinned[g.uuid];
+    const o = new THREE.BufferGeometry(), n = g.attributes.position.count;
+    for (const k in g.attributes) {
+      const a = g.attributes[k], z = a.itemSize; if (!a.array) return (thinned[g.uuid] = null);
+      const d = new a.array.constructor(n / 2 * z); for (let i = 0, w = 0; i < n; i += 12) for (let j = 0; j < 6 * z; j++) d[w++] = a.array[i * z + j];
+      o.setAttribute(k, new THREE.BufferAttribute(d, z, a.normalized));
+    }
+    o.computeBoundingBox(); o.computeBoundingSphere(); o.name = (g.name || "cbz-crown") + "-thin"; Object.assign(o.userData, g.userData); o.userData.thin = true; o._shared = true;
+    return (thinned[g.uuid] = o);
+  }
+  function thinMaterial(color) {
+    const key = "thin" + (color == null ? "" : "#" + color); if (mats[key]) return mats[key];
+    const m = material("foliage", color).clone(); m.side = THREE.DoubleSide; m.name = "CBZ vegetation " + key; m._shared = true;
+    m.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0", "1.0")); };
+    m.customProgramCacheKey = function () { return "cbz-leaf-thin-1"; };
+    return (mats[key] = m);
+  }
   // Shadow caster for leaf cards: without this the shadow pass draws every
   // card as a solid rectangle.
   function depthMaterial(kind) {
@@ -1341,6 +1364,7 @@
     geometry: geometry,
     midGeometry: midGeometry,
     midOf: midOf,
+    thin: thin, thinMaterial: thinMaterial,
     customCrown: customCrown,
     material: material,
     depthMaterial: depthMaterial,
