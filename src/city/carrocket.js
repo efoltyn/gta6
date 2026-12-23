@@ -117,7 +117,7 @@
   }
 
   // ---- WHO LIGHTS IT -----------------------------------------------------------------------------
-  let key = false, latch = false, was = false;
+  let key = false, latch = false, was = false, glass = false;          // (glass: BOOST on a phone, systems/touch_vehicle.js)
   const mine = () => { const P = CBZ.player, c = P && P.driving && P._vehicle; return c && state(c) && !P.dead && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c)) ? c : null; };
   if (typeof addEventListener === "function") {
     addEventListener("keydown", function (e) { if (e.key === "Shift" && !e.repeat && !CBZ.cityMenuOpen) key = true; });
@@ -126,7 +126,7 @@
   // (before the car's own controller, order 11: the push is part of that step)
   if (CBZ.onUpdate) CBZ.onUpdate(10.9, function (dt) {
     if (g.mode !== "city" || g.state !== "playing") return; if (!wrapped) wrap(); const c = mine();
-    if (c) { if (latch && kg(c) <= 0) latch = false; const want = key || latch; if (want || was) on(c, want); was = want; } else latch = was = false;          // (only what you do yourself: a driver of yours has his own hand on it)
+    if (c) { if (latch && kg(c) <= 0) latch = false; const want = key || latch || glass; if (want || was) on(c, want); was = want; } else latch = was = false;          // (only what you do yourself: a driver of yours has his own hand on it)
     for (let i = list.length - 1; i >= 0; i--) { const car = list[i]; if (!car.group || !car.group.parent || car._scrapped || !step(car, dt)) { car._lift = 0; const r = car._rocket; if (r) { r.thr = 0; r.held = false; if (r.sm) { CBZ.smokeTrail.shared().close(r.sm); r.sm = null; } } list.splice(i, 1); } }
   });
   function wire() {
@@ -136,5 +136,5 @@
   if (CBZ.onUpdate) CBZ.onUpdate(99.74, function () { if (g.mode === "city") wire(); });
   function hud(car) { const s = state(car); if (!s) return ""; return s.hp <= 0 ? "" : s.fuel <= 0 ? "ROCKET, empty" : "ROCKET " + Math.ceil(s.fuel * R.full) + " kg" + (s.hp < 0.5 ? ", one side" : ""); }
 
-  CBZ.carRocket = { on: on, kg: kg, fill: fill, good: good, burning: burning, bent: bent, hit: hit, hud: hud, weigh: weigh, state: state, step: step, scorch: scorch, FULL: R.full };
+  CBZ.carRocket = { TOP: 85, hold: (down) => { glass = !!down; if (down) latch = false; }, on: on, kg: kg, fill: fill, good: good, burning: burning, bent: bent, hit: hit, hud: hud, weigh: weigh, state: state, step: step, scorch: scorch, FULL: R.full };
 })();

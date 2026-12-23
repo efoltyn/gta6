@@ -397,6 +397,10 @@
         gC - BELLY_CLEAR,
         gN + tp * halfL - BUMPER_CLEAR, gT - tp * halfL - BUMPER_CLEAR);
     }
+    // PUT SOMEWHERE ELSE (traffic taken from a hill to a valley, out of your sight) it stands on the ground there: it fell
+    // the difference out of the sky, and a fall costs something now. (Nobody drives fourteen metres in a step)
+    const px0 = car._seatX, pz0 = car._seatZ; car._seatX = car.pos.x; car._seatZ = car.pos.z;
+    if (px0 != null && Math.abs(car.pos.x - px0) + Math.abs(car.pos.z - pz0) > 14) car._terrY = null;
     const prev = car._terrY;
     if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; car._offGround = false; return sup; }
     // off the ground it falls (the drive step's own gravity, CBZ.PHYS.G_VEHICLE);
@@ -7929,6 +7933,7 @@
     if (D.limit > 0 && S.vx > D.limit - 1) _dynIn.throttle *= Math.max(0, D.limit - S.vx);          // the governor takes the gas, never the brakes
     _dynIn.brake = throttle < 0 ? -throttle : 0;
     _dynIn.handbrake = handbrake;
+    _dynIn.push = CBZ.carRocket && car.mods && car.mods.booster && CBZ.carRocket.burning(car) ? CBZ.carRocket.TOP : 0;      // m/s a rocket takes it to
     _dynIn.steer = steer;
     _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05) || !!car._offGround;
     _dynIn.flatPull = Hu.pull + (Hu.shake ? Math.sin(car._bentT) * Hu.shake * 0.006 : 0);
@@ -8357,7 +8362,8 @@
   }
   const kindFace = (f) => (f === "left" || f === "right" ? "side" : f);
   // bolted-on steel is in the way: plate on that side, a bar or a blade in front of the nose
-  const steel = (car, face, F) => { if (!car.mods) return F; const k = (car.mods.plates && CBZ.carPlates ? CBZ.carPlates.cover(car, face) : 0) + (face === "front" && CBZ.carFittings ? CBZ.carFittings.front(car) : 0); return k > 0 ? CP.plated(F, k) : F; };
+  const steelOn = (car, face) => (!car.mods ? 0 : (car.mods.plates && CBZ.carPlates ? CBZ.carPlates.cover(car, face) : 0) + (face === "front" && CBZ.carFittings ? CBZ.carFittings.front(car) : 0));
+  const steel = (car, face, F) => { const k = steelOn(car, face); return k > 0 ? CP.plated(F, k) : F; };
   function nearCam2(x, z, r) { const c = CBZ.camera.position; return (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r; }
 
   const _spec = { W: 1.9, L: 4.6, wb: 2.8, t: 1.6, rear: false, doors: null }, _hurtB = {};
@@ -8369,7 +8375,7 @@
     const C = crashOf(car), d = vehicleDims(car), W = kindFace(face) === "side" ? d.length || 4.6 : d.width || 1.9;
     C[face] += b.depth * Math.min(1, b.w / W);
     if (b.col && b.w < 0.75 && b.depth > 0.12 && kindFace(face) !== "side") { C.post = b.col; C.postF = face; C.postD = Math.max(b.depth, C.post === b.col ? C.postD + b.depth : 0); }
-    const sev = 2 * b.ebs; let fold = null;
+    const sev = 2 * b.ebs, shield = steelOn(car, face); let fold = null;                     // (as it was when it was hit: it may be off a moment later)
     if (b.depth > 0.015) {
       const s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), rx = px - car.pos.x, rz = pz - car.pos.z, D = CBZ.carDoors ? CBZ.carDoors(car) : null;
       fold = CP.foldOf(face, rx * c - rz * s, rx * s + rz * c, -(nx * c - nz * s), -(nx * s + nz * c), b.depth, b.w, d.width || 1.9, d.length || 4.6);
@@ -8391,7 +8397,8 @@
         CBZ.cityCarImpact(car, at, into, e, o);                                             // (crashdeform.js spreads what it costs over the next frames)
       }
       if (car._flats) applyFlatVisual(car);
-      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")), false);
+      // (the bar, the blade and the plate take it before the motor does)
+      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")) / (1 + 0.55 * shield), false);
     }
     // the blow lands above or below its middle: it rocks on its springs, or goes over
     const P = rollOf(car), s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0);

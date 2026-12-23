@@ -28,9 +28,9 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
-  const KG = { bar: 42, wedge: 210, runflat: 26, lift: [0, 46, 84], quiet: 14 }, RISE = [0, 0.07, 0.14], TYRE = [1, 1.09, 1.18];
+  const KG = { bar: 42, wedge: 210, runflat: 26, lift: [0, 46, 84], quiet: 14, pods: 54, rocket: 3 }, RISE = [0, 0.07, 0.14], TYRE = [1, 1.09, 1.18];
   const bodyOf = (c) => (c.group && c.group.userData && c.group.userData.carVisual) || c.group, M = (c) => (c && c.mods) || {};
-  function weigh(car) { const m = M(car), w = (m.bar ? KG.bar : 0) + (m.wedge ? KG.wedge : 0) + (m.runflat ? KG.runflat : 0) + KG.lift[m.lift | 0] + (m.quiet ? KG.quiet : 0); car.loadKg = Math.max(0, (car.loadKg || 0) - (car._fitKg || 0) + w); car._fitKg = w; }
+  function weigh(car) { const m = M(car), w = (m.bar ? KG.bar : 0) + (m.wedge ? KG.wedge : 0) + (m.runflat ? KG.runflat : 0) + KG.lift[m.lift | 0] + (m.quiet ? KG.quiet : 0) + (m.launcher ? KG.pods + KG.rocket * (m.launcher.ammo | 0) : 0); car.loadKg = Math.max(0, (car.loadKg || 0) - (car._fitKg || 0) + w); car._fitKg = w; }
 
   // ---- WHAT THEY DO -------------------------------------------------------------
   const front = (car) => { const m = M(car); return m.wedge ? 1.4 * (m.wedge.hp == null ? 1 : Math.max(0.3, m.wedge.hp)) : m.bar ? 0.8 * Math.max(0.3, m.bar.hp) : 0; };
@@ -74,5 +74,5 @@
     SHOP.fits({ id: "quiet", name: "silencer", place: "rear", sec: 12, kg: KG.quiet, when: (c) => !(CBZ.carEngine && CBZ.carEngine(c).ev), rows: (c) => (M(c).quiet ? [] : [{ label: "Silencer", price: 1800 }]), put: (c) => set(c, "quiet", true), piece: alone(buildCan), has: has("quiet"), off: off("quiet"), back: back("quiet"), worth: () => 900 });
   }
 
-  CBZ.carFittings = { bent: bent, front: front, grip: grip, high: high, loud: loud, dress: dress, buildBar: buildBar, buildCan: buildCan, KG: KG };
+  CBZ.carFittings = { bent: bent, front: front, grip: grip, high: high, loud: loud, dress: dress, weigh: weigh, buildBar: buildBar, buildCan: buildCan, KG: KG };
 })();

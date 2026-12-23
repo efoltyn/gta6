@@ -602,7 +602,7 @@
     fx += dir.x * 1.2; fy += dir.y * 1.2; fz += dir.z * 1.2;
     const ok = CBZ.cityFireMissile(fx, fy, fz, dir.x, dir.y, dir.z, { byPlayer: true });
     if (ok) {
-      m.ammo -= 1;
+      m.ammo -= 1; if (CBZ.carFittings && CBZ.carFittings.weigh) CBZ.carFittings.weigh(car);
       if (CBZ.sfx) CBZ.sfx("whoosh");
       if (CBZ.shake) CBZ.shake(0.5);
       if (CBZ.cityCrime) CBZ.cityCrime(TUNE.crimeShots + 40, { type: "shots-fired", x: car.pos.x, z: car.pos.z });
@@ -623,6 +623,11 @@
     if (car.mods && car.mods.launcher) fireLauncherGated(car);   // single shot per click
   });
 
+  // FIRE on a phone (systems/touch_vehicle.js): the mouse was the only way to them, and a phone has none
+  CBZ.carPods = {
+    left: (car) => (car && car.mods && car.mods.launcher ? car.mods.launcher.ammo | 0 : 0),
+    fire: function () { const car = liveCar(); if (car && car.mods && car.mods.launcher && g.mode === "city" && g.state === "playing" && !CBZ.cityMenuOpen && !(CBZ.player && CBZ.player.dead)) fireLauncherGated(car); },
+  };
   function fireLauncherGated(car) {
     if ((car._modLaunchCD || 0) > 0) return;
     car._modLaunchCD = TUNE.launcherCD;
