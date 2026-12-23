@@ -132,7 +132,7 @@
     {id:"checkpoint-north",kind:"checkpoint",name:"Desert highway checkpoint, north",x:2400,z:-50,r:60,relief:0,on:"road"},
     {id:"checkpoint-south",kind:"checkpoint",name:"Desert highway checkpoint, south",x:2400,z:1250,r:60,relief:0,on:"road"},
   ];
-  F.reservedAt=(x,z,pad)=>F.reserved.find(q=>Math.hypot(x-q.x,z-q.z)<q.r+(pad||0))||null;
+  F.reservedAt=(x,z,pad)=>F.reserved.find(q=>q.hx?Math.abs(x-q.x)<q.hx+(pad||0)&&Math.abs(z-q.z)<q.hz+(pad||0):Math.hypot(x-q.x,z-q.z)<q.r+(pad||0))||null;      // (hx, hz: a plot that is a long one, town_bases.js)
   // the motels (world.js F.motelSites), each a streamed parcel and a shop like
   // any other from the first minute: a till, a clerk, two rooms that are let
   F.lodgings=A=>{

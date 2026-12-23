@@ -167,6 +167,8 @@
   }
   // whose ground: city/borders.js, the same partition the map draws
   function nationAt(x, z) {
+    // Frontier's towns are countries of their own (src/frontier/realm.js), and so is the ground their armies stand on
+    const FR = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier : null, RM = FR && FR.realm; if (RM && RM.at && RM.id) { try { let i = RM.at(x, z); if (!(i >= 0) && FR.baseAt) i = FR.baseAt(x, z); if (i >= 0) { const q = RM.of ? RM.of(i) : null; return RM.id(q && q.over != null ? q.over : i); } } catch (e) {} }
     if (CBZ.countryAt) { try { return CBZ.countryAt(x, z); } catch (e) {} }
     const rec = placeAt(x, z);
     if (!rec) return null;
