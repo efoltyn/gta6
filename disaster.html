@@ -468,7 +468,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=fw38"></script>
+<script src="src/core/citystream.js?v=fw41"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1221,12 +1221,12 @@ document.body.appendChild(b);}}catch(e){}})();
      and courses that FRAME the host glass, which is the thing the owner asked
      for. They declare maxStoreys so FACADE_KIT_CITY never hands a mansion
      grammar to a tower. -->
-<script src="src/city/facades/greekrev.js?v=fw38"></script>
+<script src="src/city/facades/greekrev.js?v=fw41"></script>
 <script src="src/city/facades/romanvilla.js?v=ft1331"></script>
 <script src="src/city/facades/spanish.js?v=ft1331"></script>
 <script src="src/city/facades/manor.js?v=house1020b"></script>
 <script src="src/city/facades/queenanne.js?v=house1020b"></script>
-<script src="src/city/facades/plantation.js?v=fw38"></script>
+<script src="src/city/facades/plantation.js?v=fw41"></script>
 <script src="src/city/facades/machiya.js?v=house1020b"></script>
 <script src="src/city/facades/desertmod.js?v=house1020b"></script>
 <script src="src/city/facades/techhouse.js?v=edge1222"></script>
@@ -1342,7 +1342,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
+<script src="src/city/army.js?v=own1223+man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=r35c"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
@@ -2545,8 +2545,8 @@ document.body.appendChild(b);}}catch(e){}})();
      strategic.js (the release, the B-2 sortie, the nuke) and the impact bus.
      Emits war/airstrike/nuke events on CBZ.presidency's bus. After
      presidency.js and president_staff.js; everything is read lazily. -->
-<script src="src/city/warroom.js?v=base1223+raid1222+man1222+vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213"></script>
-<script src="src/city/frontline.js?v=adar1222+man1222+war1222l"></script>
+<script src="src/city/warroom.js?v=war1223+base1223+raid1222+man1222+vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213"></script>
+<script src="src/city/frontline.js?v=war1223+adar1222+man1222+war1222l"></script>
 <script src="src/city/frontvisit.js?v=man1222+phone1222b"></script>
 <script src="src/city/frontcamp.js?v=man1222+war1222h"></script>
 <script src="src/city/warhome.js?v=raid1222+man1222+war1222k"></script>
@@ -2756,11 +2756,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_will.js?v=fh2"></script>
 <script src="src/frontier/places.js?v=r48b"></script>
 <!-- sixteen countries: flag, treasury, friends (the table is city/polity.js, polwar.js, relations.js); and a white house in each -->
-<script src="src/frontier/realm.js?v=fw38"></script>
-<script src="src/frontier/seats.js?v=fw38"></script>
+<script src="src/frontier/realm.js?v=r50a"></script>
+<script src="src/frontier/seats.js?v=r50a"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
 <script src="src/frontier/base_shapes.js?v=base1223"></script>
-<script src="src/frontier/town_bases.js?v=base1223"></script>
+<script src="src/frontier/town_bases.js?v=r50a"></script>
 <script src="src/frontier/mesas.js?v=fl2311"></script>
 <script src="src/frontier/nation.js?v=fw38"></script>
 <script src="src/frontier/street.js?v=r42a"></script>
@@ -2768,7 +2768,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/hulks.js?v=fw29"></script>
 <script src="src/frontier/border.js?v=fw28"></script>
 <script src="src/frontier/resort.js?v=r41d"></script>
-<script src="src/frontier/carlots.js?v=fw38"></script>
+<script src="src/frontier/carlots.js?v=fw41"></script>
 <script src="src/frontier/oil.js?v=fl2302"></script>
 <script src="src/frontier/airstrip.js?v=fw38"></script>
 <script src="src/frontier/ski.js?v=r49c"></script>
@@ -2793,7 +2793,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/roadmen.js?v=r49c"></script>
 <script src="src/frontier/north_road.js?v=fw26"></script>
 <script src="src/frontier/desert_road.js?v=fw29"></script>
-<script src="src/frontier/shift.js?v=fw38"></script>
+<script src="src/frontier/shift.js?v=fw41"></script>
 <!-- the coach between the towns: its body, its three lines and its stops, and a night one that is held up -->
 <script src="src/frontier/squares.js?v=fw34"></script>
 <script src="src/frontier/lives.js?v=fw34"></script>
@@ -2805,8 +2805,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/fort_adar.js?v=r48c"></script>
 <script src="src/frontier/life.js?v=fw38"></script>
 <script src="src/frontier/far_bases.js?v=fl2311"></script>
+<!-- a country has fallen: its ruler led out, shot or running, soldiers of the other flag at the gate -->
+<script src="src/frontier/taken.js?v=fw41"></script>
+<!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
+<script src="src/frontier/moves.js?v=fw41"></script>
+<script src="src/frontier/town_wars.js?v=own1223+war1223"></script>
+<script src="src/frontier/town_arms.js?v=arms1223"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
-<script src="src/frontier/chair.js?v=fw38"></script>
+<script src="src/frontier/chair.js?v=fw41"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->
 <script src="src/frontier/faces.js?v=chr1222"></script>
 <script src="src/main.js?v=sharkmode1"></script>
