@@ -118,7 +118,11 @@
   const stuff=(which,name)=>new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-"+which});
   function farStuff(ready){
     if(!ending){ending=true;C.onAlways?.(94.06,()=>{const V=C.sight&&C.sight();if(V)END.value=V.horizon;});}
-    const m=stuff("far");F.highAir?.(m,null,"frontier-trees-far",END);m.userData.cbzInstanceBounded=true;C.sightFade(m,"far",{anchor:"instance",swap:SWAP,ready});return m;
+    const m=stuff("far");F.highAir?.(m,null,"frontier-trees-far",true);m.userData.cbzInstanceBounded=true;
+    // (they dissolve before the end of the air, not of the ground's haze: highAir's own number, read from here)
+    const was=m.onBeforeCompile,air=m.userData.air;m.onBeforeCompile=function(sh,r){was.call(this,sh,r);if(sh.uniforms.uSeen)sh.uniforms.uSeen=END;};
+    if(air)m.userData.air=(y,d,x,z)=>{const q=air(y,d,x,z),t=Math.max(0,Math.min(1,(d/END.value-.82)/.16));q.out=t*t*(3-2*t);return q;};
+    C.sightFade(m,"far",{anchor:"instance",swap:SWAP,ready});return m;
   }
   let FARMAT=null;
   function growFar(root,kind,points,mat){const L=lay(root,kind,farShape(kind),mat||(FARMAT||(FARMAT=farStuff({value:1}))),points,1700,"Frontier "+kind+", far");for(const m of L){m.castShadow=false;m.userData.dynamic=true;}return L;}

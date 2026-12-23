@@ -143,14 +143,13 @@
   function range(){const V=C.sight&&C.sight();if(V){LIM.value=Math.max(1400,V.horizon+180);SEEN.value=V.far;}}
   F.highAir=(m,own,key,seen,land)=>{
     if(!clock){clock=true;C.aerialHaze?.(new THREE.MeshBasicMaterial());C.onAlways?.(94.05,range);}          // (the first starts the tick that keeps the air's colour by the hour)
-    const SEE=seen&&seen!==true?seen:SEEN;      // (seen: how far, a uniform of its own, or where the haze of the ground ends)
-    m.userData.air=(y,d,x,z)=>{const h=sm(8,90,y);return{clear:h*CLEAR,air:h*(1-Math.exp(-d/AIR)),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y))*sm(BELT-300,BELT,axis(x,z)):0,out:seen?sm(.82,.98,d/SEE.value):0};};m.userData._cbzHaze=true;
+    m.userData.air=(y,d,x,z)=>{const h=sm(8,90,y);return{clear:h*CLEAR,air:h*(1-Math.exp(-d/AIR)),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y))*sm(BELT-300,BELT,axis(x,z)):0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
     m.onBeforeCompile=sh=>{
       const U=C.aerialHazeUniforms||{};sh.uniforms.uCbzHazeCol=U.uCbzHazeCol||{value:new THREE.Color(.22,.26,.33)};sh.uniforms.uCbzHazeSun=U.uCbzHazeSun||{value:new THREE.Vector3(0,.96,-.28)};
       if(sh.vertexShader.indexOf("#include <fog_vertex>")>=0&&sh.fragmentShader.indexOf("#include <tonemapping_fragment>")>=0&&sh.fragmentShader.indexOf("#include <fog_fragment>")>=0){
         sh.vertexShader="varying vec2 vHighAir;\n"+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
 { float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vHighAir=vec2(eyeY<-0.4?0.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY,length(mvPosition.xyz)); }`);
-        if(land)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEE;const dith=seen&&C.SIGHT_DITHER_GLSL;
+        if(land)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEEN;const dith=seen&&C.SIGHT_DITHER_GLSL;
         sh.fragmentShader="varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\n"+(land?"uniform float uLim;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
 gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,highAir*(1.0-exp(-vHighAir.y/${AIR}.0)));
 #include <tonemapping_fragment>`).replace("#include <fog_fragment>",`vec3 highOwn=gl_FragColor.rgb;
