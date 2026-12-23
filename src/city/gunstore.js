@@ -145,7 +145,7 @@
       const col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
       gg.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      gg.morphAttributes = {};
+      gg.morphAttributes = {}; gg.morphTargetsRelative = false;      // (a face has them, and a merge refuses a mixture)
       const k = kind || "solid";
       (this.parts[k] || (this.parts[k] = [])).push(gg);
       return this;
@@ -285,6 +285,8 @@
       gg._cbzKitPacked = true;
       return gg;
     }
+    // another kit's parts, to be built with one's own (each frame is baked into its parts already)
+    Kit.prototype.take = function (k) { for (const kind in k.parts) { const L = this.parts[kind] || (this.parts[kind] = []); for (const g of k.parts[kind]) L.push(g); } k.parts = {}; return this; };
     Kit.prototype.build = function (parent) { const it = this.buildSteps(parent); for (;;) { const r = it.next(); if (r.done) return r.value; } };
     // the same a finish at a time (a generator: whoever builds while you play goes on in the next frame)
     Kit.prototype.buildSteps = function* (parent) {
@@ -767,11 +769,12 @@
      second and written as one index a finish. */
   const COARSE = [0.01, 0.026, 0.05], STEPS = [3.2, 8.5, 16];
   function Bank() { this.k = KIT.create().frame(0, 0, 0, 0); this.n = {}; this.mesh = {}; this.idx = {}; this.slots = []; this.far = null; this.job = null; this.stale = true; this.t = 0; }
-  Bank.prototype.add = function (slot, root) {
+  Bank.prototype.add = function (slot, root, only) {
     root.updateMatrixWorld(true);
     const self = this;
     if (!slot.rng) { slot.rng = []; this.slots.push(slot); }
     root.traverse(function (o) {
+      if (only && !only(o)) return;
       if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       const mt = Array.isArray(o.material) ? o.material[0] : o.material;
       const col = mt && mt.color ? mt.color.getHex() : 0x888888;
@@ -971,6 +974,7 @@
     const R0 = CBZ.storeFixtureKit.rng(Math.round(S.cx * 13) ^ Math.round(S.cz * 7));
     S.bank = new Bank();
     S.sheet = new Sheet(CBZ.isMobileDevice ? 1024 : 2048);
+    S.fit = KIT.create();      // (all that is built in and does not move: one mesh a finish for the whole store)
     // the shop's REAL stock, by where it is shown: anything with a stock stands
     // in a rack, a handgun lies under glass
     S.longNames = []; S.pistolNames = [];
@@ -983,6 +987,7 @@
     }
     if (S.plan) cityRoom(S, group, FY, R0);
     else oneRoom(S, group, FY, R0);
+    S.fit.build(group); S.fit = null;
     S.bank.build(group);
     S.sheet.build(group);
     if (S.kind === "city" && CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("gun-store", S.lot.building, group);
@@ -1044,8 +1049,7 @@
       if (c4Zone) buildC4(S, ck, L / 2 - 0.25, top, 0.02);
       else buildC4(S, ends.kit, ends.ammoX, FY + 1.535, 0);   // tiny counter: the case sits on the gondola
     }
-    ck.build(group);
-    ends.kit.build(group);
+    S.fit.take(ck).take(ends.kit);
     // the counter is solid where the shell has no counter box of its own
     if (S.kind === "island") solidBox(S, C.x, C.z, (Math.abs(C.tx) > 0.5 ? L : D) + 0.08, (Math.abs(C.tx) > 0.5 ? D : L) + 0.1, FY, C.top + 0.05);
     buildArmorRack(S, group, C, L, FY);
@@ -1167,7 +1171,7 @@
       const posts = Math.max(2, Math.round(len / 0.9));
       for (let i = 0; i <= posts; i++) k.box(-len / 2 + 0.05 + (len - 0.1) * i / posts, TRAY + 0.022, zr, 0.012, 0.045, 0.012, 0xb9bdc2, "metal");
     }
-    k.build(group);
+    S.fit.take(k);
     return { len: len, top: S1 };
   }
   function R0h(name) { let h = 7; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return (h % 1000) / 1000; }
@@ -1625,7 +1629,7 @@
     sh.quad(k, sh.cell("rules", 384, 320, artSign(["ALL SALES FINAL", "NO LOADED FIREARMS", "ID FOR EVERY TRANSFER"], "#f3efe2", "#a3261f", { fg2: "#22262b", border: "#22262b" })), 0.3, FY + 1.72, 0.02, 0.42, 0.35);
     sh.quad(k, sh.cell("target1", 256, 384, artTarget()), -0.22, FY + 2.32, 0.02, 0.3, 0.45);
     sh.quad(k, sh.cell("target2", 256, 384, artTarget("#7a1f1a")), 0.22, FY + 2.32, 0.02, 0.3, 0.45);
-    k.build(group);
+    S.fit.take(k);
   }
 
   /* THE ROOM'S WALLS. The partitions round the sales floor and the back room
@@ -1940,7 +1944,7 @@
      drift from the vest you walk out wearing. Missing armor.js or rig builder
      → the row is skipped rather than faked. */
   const FORM_SKIN = 0xd8d2c6, FORM_DARK = 0x2c2f36;
-  function armorMannequin(group, x, z, faceY, kitId, y) {
+  function armorMannequin(S, group, x, z, faceY, kitId, y) {
     if (!CBZ.makeCharacter || !CBZ.cityArmorDressPed) return null;
     let rig = null;
     try {
@@ -1957,6 +1961,18 @@
     rig.group.userData.dynamic = true;
     group.add(rig.group);
     try { CBZ.cityArmorDressPed({ char: rig }, [kitId]); } catch (e) { /* undressed form still stands */ }
+    /* A FORM IS NOT A MAN. He is thirty plain parts in one colour, because a man has to move them; three forms were fifty-six draws
+       behind a shop window (looks/r98). What is plain on him goes into the bank with the guns, as fine as one sees it (the same finish,
+       no draw of its own); his eyes and what he wears, which have pictures on them, stay on him. */
+    if (S.bank && CBZ.isMobileDevice) {
+      rig.group.updateMatrixWorld(true); const seen = new Set();
+      const plain = function (o) {
+        if (!o.isMesh || o.isSkinnedMesh || !o.material || Array.isArray(o.material) || !o.material.isMeshLambertMaterial || o.material.map || o.material.vertexColors || o.material.transparent || o.material.side !== 0) return false;
+        for (let p = o; p && p !== group; p = p.parent) if (!p.visible) return false;
+        seen.add(o); return true;
+      };
+      try { S.bank.add({ name: "form" }, rig.group, plain); seen.forEach(function (o) { o.layers.mask = 0; }); } catch (e) { console.warn("[gun store] a form stays whole", e); }
+    }
     return rig;
   }
 
@@ -1977,13 +1993,13 @@
         k0.cyl(at.x, FY + 0.012, at.z, 0.3, 0.31, 0.024, 0x111214);
         k0.cyl(at.x, FY + 0.04, at.z, 0.28, 0.28, 0.032, 0x23262b, "gloss", 0, 0, 0, 32);
         k0.torus(at.x, FY + 0.056, at.z, 0.28, 0.006, 0xa7abb0, "metal", Math.PI / 2, 0, 0, null, 32);
-        const rig = armorMannequin(group, at.x, at.z, at.face, sp.kit, FY + 0.056);
+        const rig = armorMannequin(S, group, at.x, at.z, at.face, sp.kit, FY + 0.056);
         const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
         solidBox(S, at.x, at.z, 0.6, 0.6, FY, FY + 1.8);
         S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
                        sold: false, x: at.x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: at.z, reach: CASE_REACH, dot: CASE_DOT });
       });
-      k0.build(group);
+      S.fit.take(k0);
       return;
     }
     // toward the customers: the counter frame's +Z
@@ -2004,13 +2020,13 @@
       k.cyl(x, FY + 0.012, z, 0.3, 0.31, 0.024, 0x111214);
       k.cyl(x, FY + 0.04, z, 0.28, 0.28, 0.032, 0x23262b, "gloss", 0, 0, 0, 32);
       k.torus(x, FY + 0.056, z, 0.28, 0.006, 0xa7abb0, "metal", Math.PI / 2, 0, 0, null, 32);
-      const rig = armorMannequin(group, x, z, faceY, sp.kit, FY + 0.056);
+      const rig = armorMannequin(S, group, x, z, faceY, sp.kit, FY + 0.056);
       const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
       if (S.kind === "island") solidBox(S, x, z, 0.6, 0.6, FY, FY + 1.8);
       S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
                      sold: false, x: x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: z, reach: CASE_REACH, dot: CASE_DOT });
     });
-    k.build(group);
+    S.fit.take(k);
   }
   // headless / harness handle: what the armoury row is actually WEARING.
   CBZ.cityGunstoreArmoury = function () {
@@ -2124,7 +2140,7 @@
     k.cyl(lx + 0.2, T + 0.4, lz + 0.05, 0.008, 0.008, 0.3, 0x22252a, "metal", 0.3, 0, -1.1);
     k.cyl(lx + 0.32, T + 0.42, lz + 0.1, 0.03, 0.065, 0.08, 0x22252a, "metal", 0.35, 0, -0.5);
     k.cyl(lx + 0.34, T + 0.385, lz + 0.115, 0.055, 0.055, 0.004, 0xfff1d8, "glow", 0.35, 0, -0.5);
-    k.build(group);
+    S.fit.take(k);
     // THE BENCH IS A PLACE TO WORK: stand at it with a gun in your hands and
     // its parts come off and go on (city/gunmods.js CBZ.gunModsBench)
     const bp = k.world(0, 0.05);

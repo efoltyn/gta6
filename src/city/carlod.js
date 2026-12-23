@@ -871,6 +871,64 @@
   }
   CBZ.carLodForget = forget;
 
+  /* ================================================================
+     ANY OTHER LARGE THING FROM AFAR (airframes.js, militaryvehicles.js)
+     An airliner over the city is 18,000 triangles at a kilometre as at thirty metres. The same twins, made as fine as the
+     distance asks: FARS metres off its true surface, taken where that is three quarters of a pixel of the screen's own.
+       CBZ.carLod.watch(root)     its meshes wear their twins from then on, until it leaves the scene
+     Only the pointer to the geometry changes; a mesh that wears another one meanwhile (a dent) is let be, and whoever comes
+     near, or sits in it, has the thing itself.
+     ================================================================ */
+  const FARS = [0.06, 0.12, 0.25, 0.5, 1], FAR_MIN = 90;      // (metres; triangles of a mesh worth a twin)
+  const watched = [];
+  // like lodOf, and for a geometry that is this one thing's alone too: its twins go when it goes, and it when a twin it wears goes
+  function twinOf(geo, err, mat) {
+    if (!geo.attributes || !geo.attributes.position || geo._carLodSrc || shaderMat(mat) || (geo.index ? geo.index.count : geo.attributes.position.count) < FAR_MIN * 3) return geo;
+    if (!geo._shared && !geo._farOwn) { geo._farOwn = true; geo.addEventListener("dispose", function () { forget(geo); }); }
+    const s = EPS / err, tex = textured(mat), m = cache.get(geo), l = m ? m.get(keyOf(s, tex)) : undefined;
+    if (l === undefined) { enqueue(geo, s, tex); return null; }
+    if (l === PENDING) return null;
+    if (l !== geo && !geo._shared && l._shared) { l._shared = false; l.addEventListener("dispose", function () { if (!geo._carLodGone) geo.dispose(); }); }
+    return l;
+  }
+  function watch(root) {
+    if (!root || !root.traverse || watched.some(function (w) { return w.root === root; })) return;
+    watched.push({ root: root, lv: 0, M: null, n: 0, r: 0, gone: 0, due: 0 });
+  }
+  function meshesOf(w) {
+    const had = new Map(); if (w.M) for (const q of w.M) had.set(q.o, q);
+    w.M = []; w.n = 0;
+    w.root.traverse(function (o) {
+      w.n++; if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || (o.userData && o.userData.noLod)) return;
+      w.M.push(had.get(o) || { o: o, full: o.geometry, on: null });
+    });
+    if (!w.r) { const b = new THREE.Box3(), c = new THREE.Vector3(); w.root.updateMatrixWorld(true); w.M.forEach(function (q) { const s = q.full.boundingSphere || (q.full.computeBoundingSphere(), q.full.boundingSphere); if (s && s.radius > 0) { c.copy(s.center).applyMatrix4(q.o.matrixWorld); b.expandByPoint(c); } }); w.r = b.isEmpty() ? 5 : b.getSize(c).length() / 2 + 2; }
+  }
+  // the right twin on each: true when all of them are there
+  function wear(w, lv) {
+    let all = true;
+    for (const q of w.M) {
+      const now = q.o.geometry; if (now !== q.full && now !== q.on) continue;      // (dented, or somebody else's by now)
+      let t = q.full; if (lv > 0) { if (!q.o.visible) continue; t = twinOf(q.full, FARS[lv - 1], q.o.material); if (t === null) { all = false; continue; } }
+      if (now !== t) { q.o.geometry = t; q.on = t; }
+    }
+    return all;
+  }
+  function watchTick() {
+    if (frame % 9 || !watched.length) return;
+    const cam = CBZ.camera.position;
+    for (let i = watched.length - 1; i >= 0; i--) {
+      const w = watched[i], R = w.root;
+      if (!R.parent) { if (w.lv) { wear(w, 0); w.lv = 0; } if (++w.gone > 60) watched.splice(i, 1); continue; }
+      w.gone = 0; const e = R.matrixWorld.elements, d0 = Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z); if (!w.M && d0 < 60) continue;
+      if (!w.M) meshesOf(w);
+      const d = d0 - w.r; let lv = 0; for (let k = 0; k < FARS.length; k++) if (d > 0 && FARS[k] * kPx / d < (k < w.lv ? LOD_OUT_PX : LOD_IN_PX)) lv = k + 1;
+      if (lv === w.lv && frame < w.due) continue;
+      if (lv && lv !== w.lv || frame - (w.at || 0) > 400) { w.at = frame; meshesOf(w); }      // (what was put on it since)
+      w.lv = lv; w.due = wear(w, lv) ? frame + 400 : frame + 27;
+    }
+  }
+
   let frame = 0, swapsLast = 0;
   function tick() {
     frame++;
@@ -881,6 +939,7 @@
     // every vehicle world (config.js CBZ.VEHICLE_MODES), each over its own records
     if (!g || !cars || !CBZ.camera || !(CBZ.vehicleModeOn ? CBZ.vehicleModeOn(g.mode) : g.mode === "city")) return;
     updateK();
+    watchTick();
     const cam = CBZ.camera.position;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
@@ -912,6 +971,7 @@
     decimate: decimate,
     steps: decimateSteps,               // the same work as a generator (one yield per slice; plain-array output, see toGeo)
     lodOf: lodOf,                       // (geo, scale, material) -> LOD geo | the geo itself | null (queued)
+    watch: watch,                       // (root) any large thing: its far twins
     work: work,                         // (budgetMs) run the build queue (node checks, a loading screen)
     relScale: relScale,
     wantLod: function (d2, wasLod) { return wantLod(d2, wasLod); },
