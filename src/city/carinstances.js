@@ -463,13 +463,10 @@
     if (need > p.ix.length) { const g = p.mesh.geometry; g.dispose(); p.ix = new Uint32Array(Math.ceil(need * 1.4)); const X = new THREE.BufferAttribute(p.ix, 1); X.setUsage(THREE.DynamicDrawUsage); X._cbzKeep = true; g.setIndex(X); }
     const d = p.ix; let w = 0; if (p.warmUntil && !p.members.length) { d[0] = d[1] = d[2] = 0; w = 3; }
     let L = p.members; if (p.mat.transparent && L.length > 1) { const D = new Map(); for (const e of L) if (!D.has(e.rec)) D.set(e.rec, carDist2(e.rec.car)); L = L.slice().sort(function (a, b) { return D.get(b.rec) - D.get(a.rec); }); }      // (glass: the farther car first)
-    for (let pass = 0; pass < 2; pass++) {
-      for (const e of L) {
-        if ((all || e.rec.inView) !== (pass === 0)) continue; w = putIdx(d, w, e); if (pass) e.listed = false;
-      }
-      if (pass === 0) p.nIn = w;
-    }
-    p.nAll = w; p.stale = 0; p.short = false; const X = p.mesh.geometry.index; X.clearUpdateRanges(); X.addUpdateRange(0, w); X.needsUpdate = true;
+    // (who is out of the lens is not written behind them: that was the whole city's cars for each that left it, 0.6 ms a step in
+    // a shop on a street. Another lens has everybody put in when it draws: short, wrapRender)
+    let out = 0; for (const e of L) if (all || e.rec.inView) w = putIdx(d, w, e); else out++;
+    p.nIn = p.nAll = w; p.stale = 0; p.short = out > 0; const X = p.mesh.geometry.index; X.clearUpdateRanges(); X.addUpdateRange(0, w); X.needsUpdate = true;
     sheetShow(p, p.nIn); p.dirty = false; if (!p.members.length && !p.emptyAt) p.emptyAt = frame || 1;
   }
   let CASTS = false; const casts = function () { const s = CBZ.sun, R = CBZ.renderer; return !!(s && s.castShadow && R && R.shadowMap && R.shadowMap.enabled); };
