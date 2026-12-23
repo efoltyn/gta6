@@ -48,9 +48,10 @@
   function tick(v, boat, d) {
     const B = book(), q = v.from && (v.from.quay || v.from); if (!B || !q || !boat || !boat.pos) return; const D = Math.hypot(boat.pos.x - q.x, boat.pos.z - q.z);
     if (!v.ped) {
-      if (D > 135) return; let at = { x: q.x, y: K.floor(q.x, q.z), z: q.z };
-      // (she lies there already and somebody is looking: then he comes round a corner, and captain.js walks him to the edge)
-      if (D < 40 && !K.unseen(at)) { at = K.spot(at, 14, 36, (v.look = (v.look || 0) + 0.7)); if (!at) return; }
+      if (D > 260) return; let at = { x: q.x, y: K.floor(q.x, q.z), z: q.z };
+      // (he stands there before one can see a man at that distance; whoever looks at the place all the way in finds him coming
+      //  round a corner, and captain.js walks him to the edge)
+      if (!K.unseen(at)) { if (D > 135) return; at = K.spot(at, 14, 36, (v.look = (v.look || 0) + 0.7)); if (!at) return; }
       const p = K.person(at, { k: "fare", seed: "fare:" + B.k + ":" + B.name, name: B.name, gender: B.g, age: B.age, outfit: B.wears, aggr: 0.1, hp: 230, wealth: 0.6 }); if (!p) return; p.nameKnown = true; v.ped = p; K.stand(p, boat.pos); if (p.char && K.parcel) K.parcel(p.char); return;
     }
     if (v.ped.dead) return; const st = v.m && v.m.stageId ? v.m.stageId() : null;

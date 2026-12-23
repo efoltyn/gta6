@@ -619,7 +619,7 @@
       const p = CBZ.cityStaffPost({
         venue: "captain", id: "captain:" + flag() + ":" + (postSeq++),
         job: r.job, archetype: "laborer",
-        x: car.pos.x, z: car.pos.z, face: st.face || 0,
+        x: car.pos.x, z: car.pos.z, face: st.face || 0, came: true,
         at: function () { return car.pos; },
         alive: function () { return !!(car.group && car.group.parent) && !car.dead; },
         opts: { wealth: r.wealth, outfit: r.outfit, aggr: 0.12, seaRank: r.rank, seaCrew: true },
