@@ -127,7 +127,7 @@
   // CBZ.drawPack.tune, to try others in a running page. small, thin (px): a whole mesh on its own shorter, or thinner,
   // than this is not drawn (it is a draw of its own). poolMs, meshMs: time a frame for dividing pools, and big meshes.
   // A new street brings a hundred of them at once: what waits its turn is drawn whole, as it would be without all this
-  const TUNE = { small: 3, thin: 1.2, poolMs: 1, meshMs: 1 };
+  const TUNE = { small: 1.5, thin: 1.2, poolMs: 1, meshMs: 1 };
   const SLACK = 0.07;          // rad: a cluster is packed this far outside the lens, so a slow turn re-uses the buffer
   const SLACK_M = 1.5;         // ... and this many metres
   const HOLD = 0.026, HOLD_M = 0.5;      // ... and asked again only when the lens has turned or moved this much since
@@ -716,11 +716,15 @@
     });
     return (kind._made = { L: L, err: kind.err, reach: kind.reach || 1e6, r: kind.r || 1, y: kind.y || 0, above: !!kind.above });
   }
+  const PLAIN_FAR = () => (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360)) / 1.5;
   CBZ.plainForms = {
     add: function (im, kind) {
       if (CBZ.deviceClass !== "phone" || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
       const K = plainKind(kind); im.userData.packNear = kind.err; if (kind.above) im.userData.packAbove = 1;
-      PL.src.push({ im: im, attr: im.instanceMatrix, col: im.instanceColor, n: im.count, K: K }); PL.epoch = -1; im.addEventListener("dispose", plainGone); return true;
+      // (its owner stops it at a distance: its plain form goes by its own size, a pixel and a half, and not all of a block with
+      // the block's nearest corner: roof plant of a whole street came and went at 220 m)
+      const u = im.userData, dd = +u.drawDist || 0; if (dd > 0 && K.reach < 1e5) u.drawDist = Math.max(dd, Math.ceil(K.reach * PLAIN_FAR()));
+      PL.src.push({ end: dd > 0 && K.reach < 1e5, im: im, attr: im.instanceMatrix, col: im.instanceColor, n: im.count, K: K }); PL.epoch = -1; im.addEventListener("dispose", plainGone); return true;
     },
     clear: function () { for (const S of PL.src.slice()) if (!inScene(S.im)) plainGone({ target: S.im }); PL.epoch = -1; },
     stats: function () { const o = { from: PL.src.length }; PL.pools.forEach((q, k) => { o[k] = q.n; }); return o; },
@@ -736,7 +740,7 @@
       const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!stands(im)) continue;
       const c = im._cellC; if (c && !seen(c.x, c.y, c.z, c.r, 1e6, true, false)) continue;
       const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
-      const near = nearOf(K.err), far = K.reach * V.eph / MIN_PX, N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
+      const near = nearOf(K.err), far = K.reach * V.eph / (S.end ? 1.5 : MIN_PX), N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
       for (let i = 0, o = 0; i < n; i++, o += 16) {
         let x = a[o + 12], y = a[o + 13], z = a[o + 14]; if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
         const dx = x - V.ex, dy = y - V.ey, dz = z - V.ez, d2 = dx * dx + dy * dy + dz * dz; if (d2 <= N2 || d2 > F2 || K.above && dy > 0) continue;
@@ -824,7 +828,7 @@
     let L = MADE.get(m.type); if (!L) { const d = m.isMeshBasicMaterial ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); MADE.set(m.type, L = Object.keys(d).filter((k) => !CARRIED.has(k) && !IDLE.test(k) && (d[k] === null || typeof d[k] !== "object")).map((k) => [k, d[k]])); }
     for (let i = 0; i < L.length; i++) if (m[L[i][0]] !== L[i][1]) return L[i][0]; return null;
   }
-  const words = (m) => { let n = 0; if (m.defines) for (const k in m.defines) n += k === "CBZ_LOOK" ? 1 : k === "CBZ_HAIR" ? 2 : 64; return n; };      // (1 the look, 3 hair)
+  const words = (m) => { let n = 0; if (m.defines) for (const k in m.defines) n += k === "CBZ_LOOK" ? 1 : k === "CBZ_HAIR" ? 2 : k === "CBZ_SOFT" ? 0 : 64; return n; };      // (1 the look, 3 hair)
   const glows = (m) => m.emissiveIntensity > 0 && !!m.emissive && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
   const kindOfMat = (m) => { if (!m || Array.isArray(m)) return null; const k = m.userData && m.userData.stand; return k ? typeof k.mat === "function" ? k : null : plainMat(m) ? (glows(m) ? GLOW : PLAIN) : null; };
   function plainMat(m) {
@@ -1005,6 +1009,7 @@
   const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 12000, SHAPE_MAX = 3000;
   const LT = { tex: { value: null }, d: null, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0 };
   const LOOK_L = { position: 1, normal: 1, color: 1, uv: 1, bodyFx: 1 };
+  const soft = (m) => !!(m && m.defines && m.defines.CBZ_SOFT !== undefined);        // (it dissolves before its distance ends, core/sight.js: on a list the row says where that is)
   // the name of the list it belongs to, or null
   function listOf(im, rec) {
     const m = im.material, g = im.geometry; if (Array.isArray(m)) return null;
@@ -1019,7 +1024,7 @@
     for (let i = 1; i < PICS.length; i++) if (m[PICS[i]]) return null;
     for (const k in g.attributes) if (!LOOK_L[k] && !(k === "pinUv" && page)) return null;
     const w = words(m); if (w > 3 || w === 2 || w && !m.isMeshLambertMaterial || oddField(m)) return null;
-    return (rec.lkey = (m.side === 2 ? "2" : "1") + (w ? w === 3 ? "H" : "L" : "") + (page ? "p" + m.map.uuid + "|" + m.alphaTest : ""));
+    return (rec.lkey = (soft(m) ? "S" : "") + (m.side === 2 ? "2" : "1") + (w ? w === 3 ? "H" : "L" : "") + (page ? "p" + m.map.uuid + "|" + m.alphaTest : ""));
   }
   /* A PICTURE THAT IS NEW TO THE CARD GOES THERE WHOLE. Three makes room for it and then sends the ranges that were named, if any
      were: when the table had grown and another shape joined it in the same picture, that one was all the card got, and every
@@ -1071,7 +1076,7 @@
   const WARM_MAP = new THREE.Texture(); WARM_MAP.colorSpace = THREE.SRGBColorSpace;
   function letMesh(m0, rows, cast, recv) {
     const page = m0.map || null, m = new THREE.MeshLambertMaterial({ side: m0.side, map: page, alphaTest: page ? m0.alphaTest : 0 });
-    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box"; const w = words(m0); if (w) { m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true; if (w > 1) m._cbzHair = true; }
+    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box"; const w = words(m0); const sf = soft(m0); if (sf) m.defines = Object.assign({}, m.defines, { CBZ_SOFT: "", CBZ_SOFT_OWN: "" }); if (w) { m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true; if (w > 1) m._cbzHair = true; }
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows;
       sh.vertexShader = LET_PARS + "varying vec3 vTint, vGlow;\n" + sh.vertexShader
@@ -1079,9 +1084,10 @@
         .replace("#include <color_vertex>", "#include <color_vertex>\n" + LET_LOOK())      // (asked when it is built: world/materials.js comes after this file)
        
         .replace("#include <beginnormal_vertex>", LET_NORMAL).replace("#include <begin_vertex>", LET_POS);
+      if (sf) sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + CBZ.softGlsl("vec3( r0.w, r1.w, r2.w )", "r3.w"));
       sh.fragmentShader = "varying vec3 vTint, vGlow;\n" + sh.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= vTint;\n#include <color_fragment>").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;");
     };
-    m.customProgramCacheKey = function () { return "cbz-lets-3"; };
+    m.customProgramCacheKey = function () { return "cbz-lets-4" + (sf ? "s" : ""); };
     const g = new THREE.InstancedBufferGeometry(), v = new Float32Array(LV); for (let i = 0; i < LV; i++) v[i] = i;
     g.setAttribute("aV", new THREE.BufferAttribute(v, 1)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(LV * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(LV * 4), 4, true)); g.instanceCount = 0;      // (nobody reads it; but three draws a thing without normals in facets, and so everything round out of a list was)
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6));
@@ -1103,19 +1109,19 @@
     LT.lets = 0;
     LT.sets.forEach((Z) => {
       const L = Z.at === V.frame ? Z.list : null, g = Z.g; if (!L || !L.length) { g.instanceCount = 0; Z.sig = -1; return; }
-      let sig = L.length, ni = 0, nl = 0; for (let i = 0; i < L.length; i += 2) { const r = L[i + 1], m = L[i].material, k = m.isMeshBasicMaterial ? 0 : m.emissiveIntensity; sig = (Math.imul(sig, 31) + r.lv * 7 + r.k + r.ls.at * 3 + (m.color.r * 5 + m.color.g * 7 + m.color.b * 11 + (k ? (m.emissive.r * 13 + m.emissive.g * 17 + m.emissive.b * 19) * k : 0)) * 65536) | 0; ni += r.k; nl += r.k * r.ls.k; }
+      let sig = L.length, ni = 0, nl = 0; for (let i = 0; i < L.length; i += 2) { const r = L[i + 1], m = L[i].material, k = m.isMeshBasicMaterial ? 0 : m.emissiveIntensity; sig = (Math.imul(sig, 31) + ((CBZ.endOf ? CBZ.endOf(L[i]) : 0) * 13 | 0) + r.lv * 7 + r.k + r.ls.at * 3 + (m.color.r * 5 + m.color.g * 7 + m.color.b * 11 + (k ? (m.emissive.r * 13 + m.emissive.g * 17 + m.emissive.b * 19) * k : 0)) * 65536) | 0; ni += r.k; nl += r.k * r.ls.k; }
       LT.lets += nl; g.instanceCount = nl; if (Z.a) { const a = onCard(g, "aLet"); if (a !== Z.a) { Z.a = a; Z.sig = -1; } } if (sig === Z.sig) return; Z.sig = sig;
       if (!Z.d || Z.h * LROWS < ni) { let h = Math.max(2, Z.h); while (h * LROWS < ni) h *= 2; Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; }
       if (!Z.a || Z.a.count < nl) { const a = new THREE.InstancedBufferAttribute(new Uint16Array(Math.max(256, Math.ceil(nl * 1.4)) * 2), 2); stays(a); if (Z.a) freeGL(Z.a); Z.a = a; g.setAttribute("aLet", a); g._maxInstanceCount = undefined; }      // (three remembers how many there were room for)
       const d = Z.d, e = Z.a.array; let r = 0, w = 0;
       for (let i = 0; i < L.length; i += 2) {
-        const im = L[i], rec = L[i + 1], s = rec.ls, a = im.instanceMatrix.array, m = im.material, c = im.instanceColor, ca = c && c.array, cs = c ? c.itemSize : 0, cu = c ? unit(c, ca) : 1, basic = m.isMeshBasicMaterial, W = isPlain(im.matrixWorld) ? null : im.matrixWorld, pin = im.geometry.attributes.pinUv, pa = pin ? pin.array : null;
+        const im = L[i], rec = L[i + 1], s = rec.ls, a = im.instanceMatrix.array, m = im.material, c = im.instanceColor, ca = c && c.array, cs = c ? c.itemSize : 0, cu = c ? unit(c, ca) : 1, end = CBZ.endOf ? CBZ.endOf(im) : 0, basic = m.isMeshBasicMaterial, W = isPlain(im.matrixWorld) ? null : im.matrixWorld, pin = im.geometry.attributes.pinUv, pa = pin ? pin.array : null;
         const ei = basic ? 1 : m.emissive ? m.emissiveIntensity : 0, ec = basic ? m.color : m.emissive;
         for (let j = 0; j < rec.k; j++, r++) {
           const q = rec.pk[j] * 16, o = r * 24; let M = a, z = q; if (W) { _m4.fromArray(a, q).premultiply(W); M = _m4.elements; z = 0; }
           d[o] = M[z]; d[o + 1] = M[z + 4]; d[o + 2] = M[z + 8]; d[o + 3] = M[z + 12]; d[o + 4] = M[z + 1]; d[o + 5] = M[z + 5]; d[o + 6] = M[z + 9]; d[o + 7] = M[z + 13]; d[o + 8] = M[z + 2]; d[o + 9] = M[z + 6]; d[o + 10] = M[z + 10]; d[o + 11] = M[z + 14];
           const u = rec.pk[j] * cs, cr = ca ? ca[u] * cu : 1, cg = ca ? ca[u + 1] * cu : 1, cb = ca ? ca[u + 2] * cu : 1, on = basic ? 0 : 1;
-          d[o + 12] = m.color.r * cr * on; d[o + 13] = m.color.g * cg * on; d[o + 14] = m.color.b * cb * on; d[o + 15] = 1;
+          d[o + 12] = m.color.r * cr * on; d[o + 13] = m.color.g * cg * on; d[o + 14] = m.color.b * cb * on; d[o + 15] = end;
           d[o + 16] = ec ? ec.r * ei * (basic ? cr : 1) : 0; d[o + 17] = ec ? ec.g * ei * (basic ? cg : 1) : 0; d[o + 18] = ec ? ec.b * ei * (basic ? cb : 1) : 0; d[o + 19] = basic ? 1 : 0;
           if (pa) { const t = rec.pk[j] * 4; d[o + 20] = pa[t]; d[o + 21] = pa[t + 1]; d[o + 22] = pa[t + 2]; d[o + 23] = pa[t + 3]; }
           for (let k = 0; k < s.k; k++) { e[w++] = s.at + k; e[w++] = r; }
@@ -1137,7 +1143,7 @@
     for (const k of [PLAIN, GLOW].concat(CBZ.roofDeckMaterial && CBZ.roofDeckMaterial().userData.stand || [])) { const g = new THREE.BufferGeometry(); g.setAttribute("position", a(3)); g.setAttribute("normal", a(4)); g.setAttribute("color", a(4)); for (const q of k.attrs) g.setAttribute(q[0], a(q[1])); L.push(new THREE.Mesh(g, k.mat())); }
     if (!letsOn()) return L;
     const K = { CBZ_LOOK: "" }, H = { CBZ_LOOK: "", CBZ_HAIR: "" };
-    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
+    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, defines: { CBZ_SOFT: "" } }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
     return L;
   } });
   function letsTidy() { LT.sets.forEach((Z, k) => { if (V.frame - Z.used < 3600) return; if (Z.mesh.parent) Z.mesh.parent.remove(Z.mesh); if (Z.a) freeGL(Z.a); if (Z.rows.value) Z.rows.value.dispose(); Z.g.dispose(); Z.mesh.material.dispose(); if (Z.mesh.customDepthMaterial) Z.mesh.customDepthMaterial.dispose(); LT.sets.delete(k); }); }
@@ -1371,7 +1377,7 @@
     const M = im.instanceMatrix, ver = M.version;
     S.whole += im.count * rec.tri;
     // (drawDist: how far its owner wants it seen. The pool is judged by its nearest corner, core/instcull.js; here each cluster is)
-    V.limit = Math.min(im.userData.packFar ? V.far : 1e9, im.userData.drawDist || 1e9); V.flim = foggy(im.material) ? V.fog : 1e9;
+    V.limit = Math.min(im.userData.packFar ? V.far : 1e9, (im.userData.drawAir || im.userData.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : im.userData.drawDist || 1e9); V.flim = foggy(im.material) ? V.fog : 1e9;
     const moved = rec.W ? !sameM(rec.W, im.matrixWorld.elements) : rec.W === undefined || !isPlain(im.matrixWorld);
     const fresh = moved || ver !== rec.ver || rec.n !== im.count;
     // (written again since the last look, not only still waiting to be divided)

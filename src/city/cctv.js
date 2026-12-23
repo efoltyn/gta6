@@ -551,7 +551,7 @@
         const m = new THREE.InstancedMesh(g, mat, sub.length);
         m.name = name;
         m.frustumCulled = true; m.castShadow = false; m.receiveShadow = false;
-        m.userData.drawDist = CBZ.isMobileDevice ? 55 : 85;
+        m.userData.drawDist = CBZ.isMobileDevice ? 55 : 85; if (CBZ.softEdge) CBZ.softEdge(mat);
         for (let i = 0; i < sub.length; i++) {
           o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
           place(sub[i]);

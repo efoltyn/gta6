@@ -811,7 +811,7 @@
         im.castShadow = false;
         im.receiveShadow = true;
         im.frustumCulled = true;
-        im.userData.drawDist = drawDist;
+        im.userData.drawDist = drawDist; if (CBZ.softEdge) CBZ.softEdge(material);
         root.add(im);
         _cropChunks.push({ im: im, cx: cx, cy: cy, cz: cz, r: r, d: drawDist, cast: !!castShadow });
       });

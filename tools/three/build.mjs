@@ -45,6 +45,13 @@ function threePackage() {
 
 /* [file (relative to the package), find, replace, expected count, why] */
 const PATCHES = [
+  // ---- A POOL'S OWN END, A NUMBER A DRAW (core/sight.js CBZ.softEdge) ----
+  // The thing dissolves before the distance its owner stops drawing it at. Materials are shared by
+  // pools of different distances, so it cannot be a uniform of the material. Only programs that ask
+  // (they have cbzSoft) are given it.
+  ["build/three.module.js",
+    "\t\t\tp_uniforms.setValue( _gl, 'modelMatrix', object.matrixWorld );\n",
+    "\t\t\tp_uniforms.setValue( _gl, 'modelMatrix', object.matrixWorld );\n\t\t\tif ( p_uniforms.map.cbzSoft !== undefined ) p_uniforms.map.cbzSoft.setValue( _gl, globalThis.__cbzSoft( object ) ); // CBZ: where this pool ends\n", 1, "a pool's own end"],
   // ---- ONE SHAPE FOR EVERY THING OF A KIND ---------------------------------
   // What the game hangs on a node, a geometry or an attribute later on stands here from
   // the start, empty. An engine keeps one map per set of fields and the order they came in;

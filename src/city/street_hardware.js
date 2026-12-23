@@ -627,6 +627,7 @@
       c.push(i);
     }
     const pr = protoRadius(geo);
+    if (CBZ.softEdge) CBZ.softEdge(mat);              // (it dissolves before its distance ends: core/sight.js)
     cells.forEach(function (idx) {
       const im = new THREE.InstancedMesh(shareGeo(geo), mat, idx.length);
       im.name = "street-hw-" + name;
@@ -671,6 +672,7 @@
   // distance + occlusion + shadow-range gate for chunked street hardware:
   // a cell draws only when within maxDist and not strictly behind skyscrapers;
   // castShadow only turns on for cells close to the active sun shadow box.
+  const HIGH = [300, 420];          // (core/sight.js drawAir)
   function cullSets(sets, cam, occOn) {
     const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
     const sunT = CBZ.sun && CBZ.sun.target && CBZ.sun.target.position;
@@ -686,11 +688,15 @@
       const md = isLens ? Math.min(md0 || 9999, 180) : (nm === "kerb-meter" ? Math.min(md0 || 9999, 130) : md0);
       const isLampOrMast = nm === "lamp-post" || nm === "signal-mast" || nm === "signal-arm" || nm === "signal-pedestal";
       const shLim = isLampOrMast ? 72 : 105;
-      const hideHighAir = camY > 420 && (isLens || isMicro || isLampOrMast || nm.indexOf("signal") === 0 || nm.indexOf("kerb-tree") === 0);
+      /* FROM HIGH UP THERE ARE NONE OF THESE. All of them went out in one frame as the eye passed 420 m, trees of six
+         pixels among them. Now their distance draws in while it climbs from 300 m to there, and each dissolves before it. */
+      const high = (isLens || isMicro || isLampOrMast || nm.indexOf("signal") === 0 || nm.indexOf("kerb-tree") === 0);
+      const gone = high && camY > 421;
       for (let i = 0; i < set.meshes.length; i++) {
         const m = set.meshes[i], c = m._cellC;
-        if (PHONE) m.userData.drawDist = md || 0;      // (each lamp and hydrant by its own distance: core/drawpack.js)
-        let vis = set.enabled && !hideHighAir;
+        m.userData.drawDist = md || 0;      // (each lamp and hydrant by its own distance: core/drawpack.js, and its dissolve: core/sight.js)
+        if (high && !m.userData.drawAir) m.userData.drawAir = HIGH;
+        let vis = set.enabled && !gone;
         if (vis && md && c && cam) vis = Math.hypot(c.x - cam.x, (c.y || 0) - camY, c.z - cam.z) - c.r < md;
         if (vis && occOn && !shFrame && m._cellBox) {
           const b = m._cellBox;

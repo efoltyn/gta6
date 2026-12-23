@@ -408,7 +408,7 @@
     m.frustumCulled = true;
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
     // Loose indoor chairs/stools are sub-pixel behind glazing past 62 m
-    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 45 : 65;
+    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 45 : 65; if (window.CBZ && window.CBZ.softEdge) window.CBZ.softEdge(m.material);
     m.name = "loose:" + P.gkey;
     P.parent.add(m);
     P.mesh = m; P.cap = cap;
