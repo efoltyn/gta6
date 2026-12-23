@@ -6,7 +6,7 @@
                    "house"   before the front door    "tower"  from the garden wall    "glass"  the glasshouse
                    "boat"    the boathouse            "top"    on the gallery of the light tower
                    "night"   from the head of the causeway at eleven
-                   "light"   the same with the light mended    "lightroad" from the cliff road    "lightfar" from the end of
+                   "light"   the same, when it burns    "lightroad" from the cliff road    "lightfar" from the end of
                    the highway, a kilometre off, "lightwest" from Westhaven, 1.6 km (both wait for the flare)         "lightup" at the foot of the tower
                    "in:<room>"  drawing, library, parlour, longtable, hall; upstairs hers, edmund, sheeted            */
 (async () => {
@@ -21,7 +21,7 @@
     if (C.setFPS) C.setFPS(true); P.pos.set(b.ox + e.x, f.y + 0.02, b.oz + e.z); P.vy = 0; if (C.bodyTeleported) C.bodyTeleported(P); C.cam.yaw = Math.atan2(a.x - e.x, a.z - e.z) + Math.PI; C.cam.pitch = 0.05; await step(2);
     return JSON.stringify({ scene: what, floor: f.k, people: C.cityPeds.filter((h) => h._vane && !h.dead).map((h) => h._vane + " " + [h.pos.x - b.ox, h.pos.y, h.pos.z - b.oz].map((v) => v.toFixed(1)).join(",")) });
   }
-  const lit = /^light/.test(what); if (lit && R.D) { R.D.light = true; R.D.gone = null; }
+  const lit = /^light/.test(what); if (lit && R.D) R.D.gone = null;
   const V = { light: [234, -1, 0, -2], lightroad: [r.x - R.x, r.z - R.z, 0, 0], lightfar: [206, -1004, 0, 0], lightwest: [1204, -1014, 0, 0], lightup: [-26, 24, -50, 4], road: [r.x - R.x, r.z - R.z, 10, 0], way: [234, -1, 20, -3], tide: [234, -1, 20, -3], under: [234, -1, 20, -3], night: [234, -1, 0, -2], house: [47, 6, 13, -5], tower: [-10, 24, -50, 4], glass: [2, 21, 20, 32], boat: [50, -58, 27, -40], top: [-50, 4 + 2.4, 13, -6] }[what];
   if (!V) return JSON.stringify({ error: "road way tide under night house tower glass boat top" });
   if (C.setFPS) C.setFPS(what === "top"); C.cityHour({ tide: 18.25, under: 21, night: 23 }[what] || (lit ? 23 : 11.5)); C.game.wanted = 0; C.game.heat = 0;

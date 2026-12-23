@@ -22,12 +22,12 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F)return;
-  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:300,now:100},RIVER=14,NEW={came:false,load:"",ride:-9,ray:null,quill:null,tale:null,boat:null,voss:null,lens:null,north:null,desert:null,coach:null},D=F.first=Object.assign({},NEW);
+  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:300,now:100},RIVER=14,NEW={came:false,load:"",ride:-9,ray:null,quill:null,tale:null,boat:null,voss:null,north:null,desert:null,coach:null},D=F.first=Object.assign({},NEW);
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
   const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
   // (whom one robbed or shot in another life is alive in this one)
-  F.anewAll=()=>{for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.tradeAnew)F.tradeAnew();if(F.captivesAnew)F.captivesAnew();if(F.shiftAnew)F.shiftAnew();if(F.coach&&F.coach.anew)F.coach.anew();if(F.comers&&F.comers.anew)F.comers.anew();if(F.dogsAnew)F.dogsAnew();if(F.quillAnew)F.quillAnew();if(F.bargainsAnew)F.bargainsAnew();};
+  F.anewAll=()=>{for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.tradeAnew)F.tradeAnew();if(F.captivesAnew)F.captivesAnew();if(F.shiftAnew)F.shiftAnew();if(F.coach&&F.coach.anew)F.coach.anew();if(F.comers&&F.comers.anew)F.comers.anew();if(F.dogsAnew)F.dogsAnew();if(F.quillAnew)F.quillAnew();};
   // the first hour as it is for somebody else: his own, or none (lives.js)
   F.firstAs=q=>{if(F.load&&F.load.clear)F.load.clear();for(const k in D)delete D[k];Object.assign(D,NEW,q||{});if(F.data)F.data.first=D;};
   F.arrive=game=>{if(F.asLife)F.asLife("exec");if(F.load)F.load.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;F.anewAll();

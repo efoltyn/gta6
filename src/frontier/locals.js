@@ -46,14 +46,12 @@
   const Q=n=>F.first&&F.first[n]||null,D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
     ["load",14,()=>!!(F.first&&F.first.load==="done"),"Somebody came through the gate with a loaded pickup and two men behind him. That was you, wasn't it."],
     ["loadrob",14,()=>!!(F.first&&F.first.load==="robbed"),"There is a woman asking everybody for a grey green pickup."],
-    ["light",3,()=>!!(D("vane")&&D("vane").light),"There is a light on Vane Rock again. I was a child when it went out."],
-    ["vane",3,()=>!!(D("vane")&&D("vane").gone),"The old lady on the rock is gone. Thirty years of dinners for a dead man, and now nobody lays the table."],
+    ["vane",3,()=>!!(D("vane")&&D("vane").gone),"The old lady on the rock is dead. There is no light out there any more."],
     ["holub",12,()=>!!(D("renner")&&(D("renner").done||0)>=2),"You do things for Holub. Then I have not seen you."],
     ["hunt",12,()=>!!(D("renner")&&D("renner").hunt),"There were two men here asking what you look like. I said I had never seen you. I had."],
-    // what one hears of a place before one has been there (what came of it, its own file says: captives.js, bargains.js)
+    // what one hears of a place before one has been there (what came of it, its own file says: captives.js, voss.js, night_boat.js)
     ["caged",10,()=>!Q("desert"),"They hold somebody in a cage out in the sand. His sister sits in Mesa Verde with three thousand dollars."],
     ["yard",15,()=>!Q("north"),"There is a woman in Red Bluff, before the prison. Her brother is inside, and she has four thousand dollars."],
-    ["oldlight",13,()=>!(D("vane")&&D("vane").light),"From the orchard you used to see a light out at sea, west of Westhaven. My mother set the clock by it."],
     ["nightboat",12,()=>!!(D("renner")&&!D("renner").gone),"Mondays and Thursdays the dogs along the coast bark at midnight. There is no light out there. There is a boat."]];
   const nice=s=>String(s||"").toLowerCase().replace(/(^|[\s&-])([a-z])/g,(m,a,b)=>a+b.toUpperCase()),hail=h=>h<11.5?"Morning.":h<17.5?"Afternoon.":"Evening.";
   F.localSays=(rec,town,h,bad)=>{
