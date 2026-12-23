@@ -3494,8 +3494,37 @@
     const style = CBZ.cityInferCarStyle(model) || "tesla-3";
     const key = lookKey(style, model);
     let tpl = _bodyTpl.get(key);
-    if (tpl === undefined) { tpl = finishBody(style, model); _bodyTpl.set(key, tpl); }
+    if (tpl === undefined) {
+      const J = lookJobs.get(key); if (J) { lookJobs.delete(key); J.finish(); tpl = _bodyTpl.get(key); }        // (under way: the rest of it, now)
+      if (tpl === undefined) { tpl = finishBody(style, model); _bodyTpl.set(key, tpl); }
+    }
     return { style: style, tpl: tpl, key: key };
+  }
+  /* THE FIRST OF A LOOK ON A PHONE. The catalogue is never warmed there (MBs a look), so
+     the first Hauler to come down your street was modelled from nothing in the step it was
+     given its body: 45 to 1,100 ms on the Mac, by the model (own bench of the 26 street
+     cars, 2026-12-22; 107 to 277 ms in the look runs), three times that on a phone, and
+     again whenever a look had been let go of. Now it is begun when a car of it is on its
+     way, a piece at a time after the steps (core/loop.js inPieces), and the car is given
+     its body when the look is there. lookReady asks and answers; who cannot wait calls
+     lookOf as ever. */
+  const lookJobs = new Map();                  // key -> the job at it
+  const lookWait = [];                         // cars whose cell has come and whose look has not (wakeSlice)
+  function* lookSteps(model, style, key) {
+    if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps(style); yield; }
+    if (_bodyTpl.has(key)) return true;
+    const tpl = yield* finishSteps(style, model);
+    if (!_bodyTpl.has(key)) _bodyTpl.set(key, tpl);
+    return true;
+  }
+  function lookReady(model) {
+    if (CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
+    const style = CBZ.cityInferCarStyle(model) || "tesla-3", key = lookKey(style, model);
+    if (_bodyTpl.has(key)) { lookJobs.delete(key); return true; }
+    let J = lookJobs.get(key);
+    if (J && J.done) { lookJobs.delete(key); if (J.value !== true) return true; J = null; }        // (it threw: the old way finds out. Made and let go of since: again)
+    if (!J) { if (lookJobs.size >= 4) return false; lookJobs.set(key, J = CBZ.inPieces(lookSteps(model, style, key), { name: "car " + style })); }
+    return false;
   }
   /* THE FIRST OF A LOOK IS BUILT BEFORE IT IS NEEDED. Finishing a look the
      first time is the expensive part (the style's loft, cabin and doors in
@@ -3558,12 +3587,14 @@
       else if (m) m._shared = true;
     });
   }
-  function finishBody(style, model) {
+  function finishBody(style, model) { const it = finishSteps(style, model); let q; do q = it.next(); while (!q.done); return q.value; }
+  function* finishSteps(style, model) {
     let visual = null;
     // model rides along so carparts.js can apply the BRAND face + per-model
     // identity (incl. the taxi roof sign the unified path used to drop).
     try { visual = CBZ.cityBuildPlayerCarVisual(style, null, null, model); } catch (e) { visual = null; }
     if (!visual) return null;
+    yield;
     // Wheels stay as individual meshes (tagged playerWheel) so the driven car can
     // spin them; everything else merges into a few meshes — the city is draw-call
     // bound (core/profile.js), and an unmerged hero mesh per car would blow that.
@@ -3581,7 +3612,9 @@
       // only poke through its curved hood and deck, so it gets none.
       if (!visual.userData.loftBody) addInteriorShell(visual, dims, null);
     }
+    yield;
     if (mergeStaticCarParts) mergeStaticCarParts(visual, keep);
+    yield;
     bakeShutDoors(visual);
     markShared(visual);
     const rig = visual._cbzDoorRig;
@@ -4066,7 +4099,7 @@
       if (model && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
       if (outOfSlice) {
-        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { materializeCar(c); }, { name: "car" });
+        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || lookReady(c.model)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
       } else {
         _phoneDeferred.push(c);
       }
@@ -10831,6 +10864,7 @@
   };
   const PROXY_IN2 = 26 * 26;            // == carinstances.js PROXY_IN (it re-checks the band itself)
   const PHONE_DEF_WAKE2 = 60 * 60;
+  const LOOK_AHEAD2 = 100 * 100;             // (a parked one is due at sixty metres, a moving one is begun forty before it is due)
   const PHONE_DEF_NEAR2 = 24 * 24;
   const PHONE_MAX_ACTIVE = CBZ.deviceClass === "phone" ? 10 : 20;
   /* A MOVING CAR HAS ITS BODY BEFORE IT CAN BE SEEN (phone; owner 2026-12-21:
@@ -10903,7 +10937,7 @@
     if (P && !P._aircraft && py > 25 && py - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(px, pz) : 0) > 25) return 0;
     const phone = CBZ.deviceClass === "phone";
     const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
-    const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR;
+    const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR, ahead2 = (leadR + 40) * (leadR + 40);
     if (lead && phone) {
       const out = leadR + TRAFFIC_SHED_PAD;
       shedFarTraffic(camx, camz, px, pz, out * out);
@@ -10932,14 +10966,16 @@
       const dpx = c.pos.x - px, dpz = c.pos.z - pz;
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
-      if (lead && movingCar(c)) {
+      // (its look is begun well before the car is due: lookReady)
+      const goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : LOOK_AHEAD2) && dy < DY ? lookReady(c.model) : false;
+      if (goes) {
         // the nearest moving car in this slice that is due a body
-        if (d2 < lead2 && dy < DY && d2 < bestD2) { best = c; bestD2 = d2; }
+        if (d2 < lead2 && dy < DY && d2 < bestD2 && (ready || d2 < 28 * 28)) { best = c; bestD2 = d2; }
         _phoneDefCursor++;
         continue;
       }
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
-      if (d2 < PHONE_DEF_WAKE2 && dy < DY && ((CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
+      if (d2 < PHONE_DEF_WAKE2 && dy < DY && (ready || d2 < 12 * 12) && ((CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
         if (slow && !builds && (CBZ.FRONTIER || d2 < PHONE_DEF_NEAR2) && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
         else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
@@ -10980,6 +11016,11 @@
   }
   function wakeSlice(camx, camz, dt) {
     let builds = pumpPhoneDeferred(camx, camz, dt) || 0;
+    for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
+      const c = lookWait.shift(); if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) continue;
+      const dx = c.pos.x - camx, dz = c.pos.z - camz;
+      if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28) { materializeCar(c); builds++; } else lookWait.push(c);
+    }
     sleepRing();                        // the fog can change with the quality tier / weather
     const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
     const n = Math.min(WAKE_SLICE, sleepers.length);
@@ -10997,7 +11038,7 @@
       // (a shed body is built again on waking: share frame build cap on phone)
       if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < WAKE_D2 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
-          if (builds >= maxBuilds) { _wakeCursor++; continue; }
+          if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
           builds++;
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
