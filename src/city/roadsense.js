@@ -76,6 +76,7 @@
       for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.pos || o._heldBy || Math.abs(o.v || 0) > 1 || !stands(o)) continue; const ho = half(o); if (Math.abs(latOf(r, o.pos) - own) > h.w + ho.w + 0.15) continue; const a = at(o.pos); if (a + ho.l > a1 && a - ho.l < a1 + h.l * 2 + 4) { a1 = a + ho.l; more = true; } if (a - ho.l < a1 + 1 && o._drvOut) for (const m of men) if (m.c === o && m.b) { const e = at(m.b.pos) + 1.2; if (e > a1) { a1 = e; more = true; } } }
       for (let i = 0; i < P.length; i++) { const p = P[i]; if (!lies(p) && !p._aiding) continue; if (Math.abs(latOf(r, p.pos) - own) > h.w + 0.9) continue; const a = at(p.pos); if (a + 1 > a1 && a - 1 < a1 + h.l * 2 + 4) { a1 = a + 1.1; more = true; } } if (!more) break; } return { a0: a0, a1: a1 };
   }
+  R.stands = stands; R.farSide = function (c, O) { return span(c, O).a1; };          // (whoever drives a laid route goes by the same rule: city/vehicles.js)
   // round a man one goes by a man's width: past his head or past his feet, whichever takes him less far over
   R.beside = function (c, O) { if (!O.p) return []; const h = half(c), l = latOf(c.road, O), s = Math.sign(c.lane) || 1, k = h.w + (lies(O.p) ? 0.80 : 0.68), hw = (c.road.w || 9) / 2, L = [l - s * k]; if (Math.abs(l + s * k) + h.w < hw - 0.15) L.push(l + s * k); return L.sort((a, b) => Math.abs(a - c.lane) - Math.abs(b - c.lane)); };
   // is that lane free from behind him to the far side of O, and nobody coming who would get there first
@@ -184,18 +185,19 @@
   }
   function crossing(a, b) { for (let i = 0; i < a.length; i += 2) for (let k = 0; k < b.length; k += 2) { const dx = a[i] - b[k], dz = a[i + 1] - b[k + 1]; if (dx * dx + dz * dz < 7.8) return true; } return false; }
   // -> may he go through? `d`: how far his bumper still has to the bar
-  R.first = function (c, J, plan, d) {
+  // (`way`: he who drives a laid line brings his own way through, city/vehicles.js routeBar)
+  R.first = function (c, J, plan, d, way) {
     const L = boxAt(J), t = clock(); let me = null;
     for (let i = L.length - 1; i >= 0; i--) {
       const q = L[i], o = q.c, dx = Math.abs(o.pos.x - J.x), dz = Math.abs(o.pos.z - J.z), h = half(o).l, inside = dx < J.ha + h && dz < J.hb + h; if (inside) q.in = true;
-      if (o.dead || !o.ai || !o.road || o._routeDrive || o._drvOut || o._uturn || (q.in && !inside) || dx > 70 || dz > 70 || (!inside && t - q.seen > 1.5)) { L.splice(i, 1); continue; }
+      if (o.dead || !o.ai || (q.own ? !o._routeDrive : !o.road || o._routeDrive) || o._drvOut || o._uturn || (q.in && !inside) || dx > 70 || dz > 70 || (!inside && t - q.seen > 1.5)) { L.splice(i, 1); continue; }
       if (o === c) me = q;
     }
-    if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: null }); me.seen = t; if (me.go) return true;
+    if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: way || null, own: !!way }); me.seen = t; if (way) c._asks = t; if (me.go) return true;
     me.way = me.way || wayThrough(c, J, plan); if (Math.abs(c.v || 0) < 0.6 && d < 4) { if (!me.stood) me.stood = t; } else me.stood = 0;
-    for (const q of L) { if (q === me || !q.way || (q.c.road === c.road && q.c.dirSign === c.dirSign && Math.abs(q.c.lane - c.lane) < 1)) continue; if (!q.go && !(q.stood && t - q.stood > 2 && (!me.stood || q.stood < me.stood))) continue; if (crossing(me.way, q.way)) return false; }
+    for (const q of L) { if (q === me || !q.way || (c.road && q.c.road === c.road && q.c.dirSign === c.dirSign && Math.abs(q.c.lane - c.lane) < 1)) continue; if (!q.go && !(q.stood && t - q.stood > 2 && (!me.stood || q.stood < me.stood))) continue; if (crossing(me.way, q.way)) return false; }
     // whoever does not ask (you, a patrol, a siren): in it, or about to be
-    const C = CBZ.cityCars, bx = J.ha + 2, bz = J.hb + 2; for (let i = 0; i < C.length; i++) { const o = C[i]; if (o === c || !o.pos || (o.dead && !o._husk) || (o.ai && o.road && !o._routeDrive)) continue; const dx = o.pos.x - J.x, dz = o.pos.z - J.z, v = Math.hypot(o.vx || 0, o.vz || 0); if (v < 1) continue; const s = Math.min(2.6, 45 / v), nx = dx + (o.vx || 0) * s, nz = dz + (o.vz || 0) * s; if (Math.max(Math.abs(dx), Math.abs(dz)) > 60 || Math.abs((c.road.vertical ? o.vx : o.vz) || 0) < 1) continue;
+    const C = CBZ.cityCars, bx = J.ha + 2, bz = J.hb + 2, up = way ? Math.abs(way[3] - way[1]) > Math.abs(way[2] - way[0]) : c.road.vertical; for (let i = 0; i < C.length; i++) { const o = C[i]; if (o === c || !o.pos || (o.dead && !o._husk) || (o.ai && o.road && !o._routeDrive) || (o._routeDrive && t - o._asks < 1.5)) continue; const dx = o.pos.x - J.x, dz = o.pos.z - J.z, v = Math.hypot(o.vx || 0, o.vz || 0); if (v < 1) continue; const s = Math.min(2.6, 45 / v), nx = dx + (o.vx || 0) * s, nz = dz + (o.vz || 0) * s; if (Math.max(Math.abs(dx), Math.abs(dz)) > 60 || Math.abs((up ? o.vx : o.vz) || 0) < 1) continue;
       if ((Math.min(dx, nx) < bx && Math.max(dx, nx) > -bx) && (Math.min(dz, nz) < bz && Math.max(dz, nz) > -bz)) return false; }
     // and there has to be room for him behind it
     const W = me.way, n = W.length, ex = W[n - 2], ez = W[n - 1], fx = ex - W[n - 4], fz = ez - W[n - 3], fl = Math.hypot(fx, fz) || 1, h = half(c); for (let i = 0; i < C.length; i++) { const o = C[i]; if (o === c || !o.pos || (o.dead && !o._husk) || Math.abs(o.v || 0) > 1.4) continue; const dx = o.pos.x - ex, dz = o.pos.z - ez, a = (dx * fx + dz * fz) / fl; if (a > -3 && a < h.l * 2 + 2.5 + half(o).l && Math.abs(dx * fz - dz * fx) / fl < h.w + half(o).w) return false; }
