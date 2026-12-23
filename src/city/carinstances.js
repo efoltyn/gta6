@@ -335,7 +335,7 @@
     const A = geo.attributes, n = A.position ? A.position.count : 0; let ok = n > 0 && n < 1 << SHEET_V && !!CBZ.attrNumbers; for (const a in A) if (!FITS[a]) ok = false;
     if (ok && AT.took && AT.took + n > WEIGH) return undefined;
     if (!r) { AT.of.set(geo, r = { v: 0, body: geo._cbzMerged || null }); geo.addEventListener("dispose", shapeGone); }
-    if (ok && CBZ.geoExpandAll && [A.position, A.normal, A.uv, A.color, A.cbzEmis, geo.index].some(function (a) { return a && !a.array && !(a.data && a.data.array); })) CBZ.geoExpandAll(geo);
+    if (ok && CBZ.geoExpandAll && [A.position, A.normal, A.uv, A.color, A.cbzEmis, A.cbzSurf, geo.index].some(function (a) { return a && !a.array && !(a.data && a.data.array); })) CBZ.geoExpandAll(geo);
     r.v = stampOf(geo); const NO = CBZ.attrNumbers, read = function (a) { return a ? NO(a) : null; }, P = ok && read(A.position), X = geo.index ? geo.index.array : null; if (!P || !P.a || geo.index && !X) return (r[k] = null);
     const N = read(A.normal), C = read(A.color), T = pic ? read(A.uv) : null, E = pic ? null : read(A.cbzEmis), G = pic ? null : read(A.cbzSurf), get = function (q, i, c) { return Math.max(q.a[i * q.s + q.o + c] / q.k, q.lo); };
     AT.took += n; let R = 1e-6, hue = 1;      // (a cabin's tones go over one)
