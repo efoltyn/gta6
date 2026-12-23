@@ -48,7 +48,7 @@
   let wired=false,acc=0;
   const WORDS={id:"shift",kind:"shift",prio:11,list:(ctx,px,pz)=>{if(C.player.driving||W.on)return null;for(const i in F.tradeAt||{}){const S=F.tradeAt[i],m=hand(S);if(m&&hyp(m.pos.x-px,m.pos.z-pz)<4.5)return[{ped:m,S,x:m.pos.x,y:1.3,z:m.pos.z}];}return null;},reach:()=>4.8,dot:()=>-.35,name:()=>"",
     // (who cannot buy four of the cheapest is asked first whether he can carry; whoever has a little more finds it after the rest)
-    verbs:[[11,0,40],[9,40,400]].map(([prio,lo,hi],k)=>({id:"shift-work"+(k||""),slot:"r",prio,label:()=>"Is there work?",canShow:()=>!W.on&&!L.carried()&&hour()>=6&&hour()<19.5&&(g.cash||0)>=lo&&(g.cash||0)<hi,onSelect:r=>{if(times(r.S.i)>=2){say(r.ped,"Twice a day is enough for one back. Tomorrow.",4);return;}start(r.S.i);}}))};
+    verbs:[[11,0,40],[9,40,400]].map(([prio,lo,hi],k)=>({id:"shift-work"+(k||""),slot:"r",prio,label:()=>"Ask for work",canShow:()=>!W.on&&!L.carried()&&hour()>=6&&hour()<19.5&&(g.cash||0)>=lo&&(g.cash||0)<hi,onSelect:r=>{if(times(r.S.i)>=2){say(r.ped,"Twice a day is enough for one back. Tomorrow.",4);return;}start(r.S.i);}}))};
   C.onUpdate(41.866,dt=>{if((acc+=Math.min(dt||0,.1))<.2)return;const t=acc;acc=0;if(g.mode&&g.mode!=="city"||g.state&&g.state!=="playing"||!C.city||!C.city.arena)return;if(!wired&&C.interactions&&C.interactions.registerFixtures){wired=true;F.fixtures(WORDS);}step(t);});
   W.words=WORDS;
 })(window.CBZ);

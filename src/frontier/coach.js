@@ -293,7 +293,7 @@
     if(q.phase!=="back")for(const m of q.line){if(m.dead||m._cbzArc)continue;const o=spot(c,m._line);m.controlled=true;if(hyp(m.pos.x-o.x,m.pos.z-o.z)>.7)errand(m,o.x,o.z);else{const e=local(c,-9,2.2-m._line*1.35);face(m,e.x,e.z);hands(m,true);m.state="idle";m.speed=0;}}
     if(q.phase==="off"){
       if(q.at>1.1&&q.inside.length){q.at=0;const m=q.inside.shift();if(!m.dead){m._line=q.line.length;m._bare=false;q.line.push(m);if(C.carOccupantStepOut)C.carOccupantStepOut(c,m,{state:"idle",stumble:false});if(!q.ring&&m.gender==="f")q.ring=m;
-          if(C.interactions&&C.interactions.registerFor&&!m._coachWord){m._coachWord=true;const on=()=>!!(Q&&Q.yours&&Q.line.includes(m)&&!m._bare&&Q.phase!=="back");C.interactions.registerFor(m,{id:"coach-take",slot:"e",prio:131,forceYes:true,campaignSafe:true,label:()=>m===(Q&&Q.ring)?"Take the ring":"Take it",canShow:on,onSelect:()=>take(m)});C.interactions.registerFor(m,{id:"coach-keep",slot:"q",prio:130,forceYes:true,campaignSafe:true,label:()=>"Keep it",canShow:()=>on()&&m===Q.ring,onSelect:()=>take(m,true)});}}return;}
+          if(C.interactions&&C.interactions.registerFor&&!m._coachWord){m._coachWord=true;const on=()=>!!(Q&&Q.yours&&Q.line.includes(m)&&!m._bare&&Q.phase!=="back");C.interactions.registerFor(m,{id:"coach-take",slot:"e",prio:131,forceYes:true,campaignSafe:true,label:()=>m===(Q&&Q.ring)?"Take ring":"Take purse",canShow:on,onSelect:()=>take(m)});C.interactions.registerFor(m,{id:"coach-keep",slot:"q",prio:130,forceYes:true,campaignSafe:true,label:()=>"Leave ring",canShow:()=>on()&&m===Q.ring,onSelect:()=>take(m,true)});}}return;}
       if(!q.inside.length){q.phase="line";q.at=0;}
     }
     if(q.ring&&!q.said&&!q.ring._bare&&!q.ring._cbzArc&&hyp(q.ring.pos.x-p.x,q.ring.pos.z-p.z)<3.2){q.said=true;say(q.ring,RING+" Take the money. Not that.",4);}
@@ -313,16 +313,16 @@
   K.spare=()=>{const q=Q;if(!q||q.phase!=="line"||q.kept||!q.r1||(g.cash||0)<80)return;money(-80);q.loot+=80;q.kept=true;q.k++;q.at=0;X().kind=day();save();say(q.S.menNow()[0],"Eighty dollars for a ring that is worth twenty. A gentleman! Keep it, grandmother.",4.5);};
   const words=()=>{
     const q=Q,L=W0.live;if(q&&q.yours){if(q.phase==="back")return null;const p=you().pos,m=q.line.filter(m=>!m._bare&&!m.dead).sort((a,b)=>hyp(a.pos.x-p.x,a.pos.z-p.z)-hyp(b.pos.x-p.x,b.pos.z-p.z))[0],d=doorAt(L.car);
-      if(m&&hyp(m.pos.x-p.x,m.pos.z-p.z)<2.6)return m===q.ring?{name:"An old woman and her ring",set:[{id:"coach-take",label:"Take the ring",fn:()=>take(m)},{id:"coach-keep",label:"Keep it",fn:()=>take(m,true)}]}:{name:m.name||"One of them",set:[{id:"coach-take",label:"Take it",fn:()=>take(m)}]};
-      return q.box&&hyp(d.x-p.x,d.z-p.z)<3?{name:"Beside the driver",set:[{id:"coach-box",label:"The ticket box",fn:cash}]}:null;}
+      if(m&&hyp(m.pos.x-p.x,m.pos.z-p.z)<2.6)return m===q.ring?{name:"An old woman and her ring",set:[{id:"coach-take",label:"Take ring",fn:()=>take(m)},{id:"coach-keep",label:"Leave ring",fn:()=>take(m,true)}]}:{name:m.name||"One of them",set:[{id:"coach-take",label:"Take purse",fn:()=>take(m)}]};
+      return q.box&&hyp(d.x-p.x,d.z-p.z)<3?{name:"Beside the driver",set:[{id:"coach-box",label:"Take cash",fn:cash}]}:null;}
     if(q&&L&&L.phase==="held"){const n=q.S.menNow().length,who=n>1?["","","Two","Three"][Math.min(3,n)]+" men with guns":"A man with a gun";
       if(q.phase==="off"&&aboard()&&!q.inside.length)return{name:who,set:[{id:"coach-out",label:"Get out",fn:()=>C.cityVehicleGetOut&&C.cityVehicleGetOut()}]};
-      if(q.phase==="line"&&q.r1&&!q.kept&&(g.cash||0)>=80)return{name:"The old woman and her ring",set:[{id:"coach-ring",label:"She keeps it. $80",fn:K.spare}]};
-      if(q.phase==="you")return{name:who,set:[{id:"coach-give",label:"Here, take it",fn:()=>K.give(2)},{id:"coach-hide",label:"That is all I have",fn:()=>K.give(0)}]};return null;}
-    if(K.may())return{name:"The coach",set:[{id:"coach-rob",label:"Everybody off!",fn:K.rob}]};
+      if(q.phase==="line"&&q.r1&&!q.kept&&(g.cash||0)>=80)return{name:"The old woman and her ring",set:[{id:"coach-ring",label:"Pay $80",fn:K.spare}]};
+      if(q.phase==="you")return{name:who,set:[{id:"coach-give",label:"Hand over",fn:()=>K.give(2)},{id:"coach-hide",label:"Lie",fn:()=>K.give(0)}]};return null;}
+    if(K.may())return{name:"The coach",set:[{id:"coach-rob",label:"Rob coach",fn:K.rob}]};
     if(armed())return null;
     // its door stands open, and he stands before it: that comes before whoever waits beside him
-    if(L&&!q&&!you().driving&&!you().dead&&/stand|hail/.test(L.phase)){const p=you().pos,d=doorAt(L.car);if(hyp(d.x-p.x,d.z-p.z)<4)return{name:"The coach to "+toward({run:L.run,j:L.j},2).join(", "),set:[{id:"coach-in",label:X().free||L.paid?"Get in":"Get in, $"+FARE,fn:K.getIn}]};}
+    if(L&&!q&&!you().driving&&!you().dead&&/stand|hail/.test(L.phase)){const p=you().pos,d=doorAt(L.car);if(hyp(d.x-p.x,d.z-p.z)<4)return{name:"The coach to "+toward({run:L.run,j:L.j},2).join(", "),set:[{id:"coach-in",label:X().free||L.paid?"Get in":"Get in $"+FARE,fn:K.getIn}]};}
     return K.maySleep()?{name:"To "+toward({run:L.run,j:L.j},2).join(", then "),set:[{id:"coach-sleep",label:"Sleep",fn:K.sleep}]}:null;
   };
   K.words=words;
@@ -349,7 +349,7 @@
         const L=W0.live,P=you(),p=P&&P.pos,o=[];if(!p||P.driving||P.dead)return null;const rob=K.may();if(rob)o.push({w:"rob",x:rob.x,y:1.3,z:rob.z});else if(L&&(/stand|hail/.test(L.phase)&&!Q||Q&&Q.yours&&Q.box)){const d=doorAt(L.car);if(hyp(d.x-p.x,d.z-p.z)<4)o.push({w:Q?"box":"in",x:d.x,y:1.3,z:d.z});}
         const s=stopBy();if(s&&!standsAt(s)&&!o.length)o.push({w:"stop",s,x:s.wait.x,y:1.4,z:s.wait.z});return o.length?o:null;},
       reach:()=>5.5,dot:()=>-1,name:r=>{if(r.w==="rob")return"The coach";if(r.w==="box")return"Beside the driver";if(r.w==="in")return"The coach to "+toward({run:W0.live.run,j:W0.live.j},2).join(", ");const q=next(r,0);return q?LINES[q.run.l].name+", "+hm(q.at)+": "+toward(q,3).join(", "):"Coach stop";},
-      verbs:[{id:"coach-in",slot:"e",prio:12,label:()=>X().free||W0.live&&W0.live.paid?"Get in":"Get in, $"+FARE,canShow:r=>r.w==="in",onSelect:()=>K.getIn()},{id:"coach-rob",slot:"e",prio:13,label:()=>"Everybody off!",canShow:r=>r.w==="rob",onSelect:()=>K.rob()},{id:"coach-box",slot:"e",prio:13,label:()=>"The ticket box",canShow:r=>r.w==="box",onSelect:cash},
+      verbs:[{id:"coach-in",slot:"e",prio:12,label:()=>X().free||W0.live&&W0.live.paid?"Get in":"Get in $"+FARE,canShow:r=>r.w==="in",onSelect:()=>K.getIn()},{id:"coach-rob",slot:"e",prio:13,label:()=>"Rob coach",canShow:r=>r.w==="rob",onSelect:()=>K.rob()},{id:"coach-box",slot:"e",prio:13,label:()=>"Take cash",canShow:r=>r.w==="box",onSelect:cash},
         {id:"coach-wait",slot:"e",prio:11,label:r=>long(next(r,0)),canShow:r=>r.w==="stop"&&!!next(r,0)&&(g.wanted|0)<1,onSelect:r=>K.wait(r.s,next(r,0))},
         {id:"coach-wait2",slot:"q",prio:10,label:r=>long(next(r,1)),canShow:r=>r.w==="stop"&&!!next(r,1)&&(g.wanted|0)<1,onSelect:r=>K.wait(r.s,next(r,1))}]});
     if(typeof addEventListener==="function")addEventListener("keydown",e=>{if(e.repeat||(e.key||"").toLowerCase()!=="e"||C.cityMenuOpen||!you()||!you().driving)return;const w=words();if(w){e.preventDefault();w.set[0].fn();}});

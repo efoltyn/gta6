@@ -1149,7 +1149,8 @@
           showTile(t, _cx, _cz);
           return;                                  // atomic: it had this frame
         }
-        if (!t.fab || (job.part === "fab" ? t.fabBuilt : t.fab.farBuilt)) continue;
+        if (!t.fab || (job.part === "fab" ? t.fabBuilt : t.fab.farBuilt && !t.fab.stale)) continue;
+        if (job.part === "far") t.fab.stale = false;
         _cur = { M: job.M, t: t, part: job.part, J: CBZ.metroFabric.job(job.M.plan, t.fab, job.part === "far"), t0: performance.now() };
       }
       const s0 = performance.now();
@@ -1359,7 +1360,7 @@
         // the built world's far copies: every tile within the eye's reach
         for (const t of M.tiles) {
           const d = rectDist(t, x, z);
-          if (t.fab && !t.fab.farBuilt && d < BUILT.reach) farFirst.push({ M: M, t: t, d: d - 1e6 });
+          if (t.fab && (!t.fab.farBuilt || t.fab.stale) && d < BUILT.reach) farFirst.push({ M: M, t: t, d: d - 1e6 });
         }
         continue;
       }
@@ -1930,6 +1931,14 @@
         texel(rec);
       }
     });
+  };
+  /* A HOUSE IS ANOTHER HOUSE NOW (it has grown, or shrunk: src/frontier/seats.js): its far copy is drawn anew from `r` (as for
+     builtPut), and the old one stands until the new one is there (`stale`: the tile is written again without going out). */
+  CBZ.metroBuiltRedo = function (lot, r) {
+    const rec = BUILT.P && lot && (BUILT.recs.find(function (q) { return q.lot === lot && !q.gone; }) || builtFind(+r.x, +r.z)); if (!rec) return false;
+    const k = bgk(Math.round(rec.x / 4), Math.round(rec.z / 4)); if (BUILT.grid.get(k) === rec) BUILT.grid.delete(k);
+    rec.x = r.x; rec.z = r.z; rec.w = r.w; rec.d = r.d; rec.lot = lot; BUILT.P.bldgs[rec.slot] = rec.fab = fabricOf(r); BUILT.grid.set(bgk(Math.round(r.x / 4), Math.round(r.z / 4)), rec);
+    const t = CBZ.metroFabric.tileOfBuilding(BUILT.P, rec.slot); if (t) t.stale = true; return true;
   };
   CBZ.metroBuiltEvict = function (x, z, w, d) {
     if (!isFinite(x) || !isFinite(z) || !(w > 0) || !(d > 0)) return;

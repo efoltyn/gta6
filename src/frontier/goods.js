@@ -181,22 +181,22 @@
     name:r=>r.k==="stand"?cap(G[r.S.id].n)+", "+$(G[r.S.id].cost)+" a crate":r.k==="board"?"Notice board":cap(label(r.b.goods))+(r.k==="car"&&r.n>1?", and "+(r.n-1)+" more":r.b.goods.sold?", sold":""),
     verbs:[
       {id:"goods-fill",slot:"e",prio:14,label:r=>{const n=r.S.many||full(r);return"Load "+n+", "+$(n*G[r.S.id].cost);},canShow:r=>r.k==="stand"&&stood()&&full(r)>0,onSelect:r=>{const n=full(r);if(r.S.c)buy(r.S,n,r.S.c);}},
-      {id:"goods-one",slot:"q",prio:12,label:r=>"Take one, "+$(G[r.S.id].cost),canShow:r=>r.k==="stand"&&stood()&&left(r.S)>0&&!r.atCar&&(g.cash||0)>=G[r.S.id].cost,onSelect:r=>{buy(r.S,1,null);}},
+      {id:"goods-one",slot:"q",prio:12,label:r=>"Buy "+$(G[r.S.id].cost),canShow:r=>r.k==="stand"&&stood()&&left(r.S)>0&&!r.atCar&&(g.cash||0)>=G[r.S.id].cost,onSelect:r=>{buy(r.S,1,null);}},
       // by night there is nobody to pay, and three of them are still out
-      {id:"goods-steal",slot:"q",prio:12,bad:true,label:()=>"Take one",canShow:r=>r.k==="stand"&&!r.ped&&!r.atCar&&!stood()&&left(r.S)>0,onSelect:r=>{const q=pile(r.S,left(r.S)-1,{}),b=L.put(q.x,q.y,q.z,{id:r.S.id,mine:true,t0:sky()},{rot:q.rot});if(!b)return;T.bought(r.S.i,1);L.pickup(b);if(C.cityCrime)C.cityCrime(18,{x:q.x,z:q.z,type:"theft"});}},
-      {id:"goods-where",slot:"r",prio:10,label:()=>"Who wants it?",canShow:r=>r.k==="stand"&&!!r.ped,onSelect:r=>{say(r.ped,tells(r.S),4.5);}},
-      {id:"goods-read",slot:"e",prio:9,label:()=>"Read it",canShow:r=>r.k==="board",onSelect:r=>note(reads(r.B),7)},
+      {id:"goods-steal",slot:"q",prio:12,bad:true,label:()=>"Take crate",canShow:r=>r.k==="stand"&&!r.ped&&!r.atCar&&!stood()&&left(r.S)>0,onSelect:r=>{const q=pile(r.S,left(r.S)-1,{}),b=L.put(q.x,q.y,q.z,{id:r.S.id,mine:true,t0:sky()},{rot:q.rot});if(!b)return;T.bought(r.S.i,1);L.pickup(b);if(C.cityCrime)C.cityCrime(18,{x:q.x,z:q.z,type:"theft"});}},
+      {id:"goods-where",slot:"r",prio:10,label:()=>"Ask buyers",canShow:r=>r.k==="stand"&&!!r.ped,onSelect:r=>{say(r.ped,tells(r.S),4.5);}},
+      {id:"goods-read",slot:"e",prio:9,label:()=>"Read board",canShow:r=>r.k==="board",onSelect:r=>note(reads(r.B),7)},
       {id:"goods-sell",slot:"e",prio:15,label:r=>{const o=offer(r.l);return"Sell "+(o.n>1?o.n+", ":"it, ")+$(o.pay);},canShow:r=>!!r.l&&(r.k==="crate"||r.k==="held")&&offer(r.l).n>0,onSelect:r=>sell(r.l)},
-      {id:"goods-up",slot:"q",prio:12,label:()=>"Pick it up",canShow:r=>r.k==="crate",onSelect:r=>{theft(r.b);L.pickup(r.b);}},
-      {id:"goods-open",slot:"r",prio:11,label:()=>"Open it",canShow:r=>(r.k==="crate"||r.k==="held")&&!!r.b.goods.w,onSelect:r=>{theft(r.b);open(r.b);}},
-      {id:"goods-unload",slot:"e",prio:14,label:()=>"Unload here",canShow:r=>r.k==="car"&&!!r.l&&!r.b.goods.lot,onSelect:r=>{for(const b of L.inCar(r.c))theft(b);unload(r.c,r.l);}},
-      {id:"goods-out",slot:"q",prio:12,label:()=>"Take one out",canShow:r=>r.k==="car",onSelect:r=>{theft(r.b);L.pickup(r.b);}},
-      {id:"goods-all",slot:"r",prio:8,label:()=>"Unload all of it",canShow:r=>r.k==="car"&&!r.l&&r.n>1,onSelect:r=>{for(const b of L.inCar(r.c))theft(b);unload(r.c,null);}},
-      {id:"goods-in",slot:"k",prio:14,label:r=>r.s.where==="trunk"&&L.lidShut(r.s.car)?"Open "+word(r.s.car):r.s.where==="trunk"?"Into "+word(r.s.car):L.place(r.s.car)==="cab"?"Into the van":"On the seat",canShow:r=>r.k==="held"&&!!r.s,onSelect:r=>{const s=r.s;if(s.where==="trunk"&&L.lidShut(s.car)){if(C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(s.car,1);return;}if(L.load(s.car,s.where)===true)sfx("thud");}},
-      {id:"goods-down",slot:"e",prio:13,label:()=>"Put it down",canShow:r=>r.k==="held",onSelect:()=>L.drop()},
+      {id:"goods-up",slot:"q",prio:12,label:()=>"Pick up",canShow:r=>r.k==="crate",onSelect:r=>{theft(r.b);L.pickup(r.b);}},
+      {id:"goods-open",slot:"r",prio:11,label:()=>"Open crate",canShow:r=>(r.k==="crate"||r.k==="held")&&!!r.b.goods.w,onSelect:r=>{theft(r.b);open(r.b);}},
+      {id:"goods-unload",slot:"e",prio:14,label:()=>"Unload",canShow:r=>r.k==="car"&&!!r.l&&!r.b.goods.lot,onSelect:r=>{for(const b of L.inCar(r.c))theft(b);unload(r.c,r.l);}},
+      {id:"goods-out",slot:"q",prio:12,label:()=>"Take crate",canShow:r=>r.k==="car",onSelect:r=>{theft(r.b);L.pickup(r.b);}},
+      {id:"goods-all",slot:"r",prio:8,label:()=>"Unload all",canShow:r=>r.k==="car"&&!r.l&&r.n>1,onSelect:r=>{for(const b of L.inCar(r.c))theft(b);unload(r.c,null);}},
+      {id:"goods-in",slot:"k",prio:14,label:r=>r.s.where==="trunk"&&L.lidShut(r.s.car)?"Open "+word(r.s.car).slice(4):r.s.where==="trunk"?"Load "+word(r.s.car).slice(4):L.place(r.s.car)==="cab"?"Load van":"Load seat",canShow:r=>r.k==="held"&&!!r.s,onSelect:r=>{const s=r.s;if(s.where==="trunk"&&L.lidShut(s.car)){if(C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(s.car,1);return;}if(L.load(s.car,s.where)===true)sfx("thud");}},
+      {id:"goods-down",slot:"e",prio:13,label:()=>"Put down",canShow:r=>r.k==="held",onSelect:()=>L.drop()},
       // powder has a fuse: it is lit where it stands, and then one is somewhere else
-      {id:"goods-light",slot:"r",prio:10,bad:true,label:()=>"Light it",canShow:r=>r.k==="crate"&&!r.b.goods.lit&&(r.b.goods.id==="powder"||!!r.b.goods.charge),onSelect:r=>{theft(r.b);r.b.goods.lit=r.b.goods.charge?18:10;r.b.goods.tick=0;sfx("switch");note(r.b.goods.charge?"Eighteen seconds.":"Ten seconds.",2.6);}},
-      {id:"goods-throw",slot:"i",prio:7,label:()=>"Throw it",canShow:r=>r.k==="held",onSelect:()=>L.throw()}]});
+      {id:"goods-light",slot:"r",prio:10,bad:true,label:()=>"Light fuse",canShow:r=>r.k==="crate"&&!r.b.goods.lit&&(r.b.goods.id==="powder"||!!r.b.goods.charge),onSelect:r=>{theft(r.b);r.b.goods.lit=r.b.goods.charge?18:10;r.b.goods.tick=0;sfx("switch");note(r.b.goods.charge?"Eighteen seconds.":"Ten seconds.",2.6);}},
+      {id:"goods-throw",slot:"i",prio:7,label:()=>"Throw",canShow:r=>r.k==="held",onSelect:()=>L.throw()}]});
   // a box of the shops' wares: into the pockets, one after another
   function open(b){const gd=b.goods;if(!gd.w||!C.cityEcon)return;L.gone(b);C.cityEcon.add(gd.w,gd.q||1);sfx("pickup");note((gd.q>1?gd.q+" x ":"")+gd.w+".",2.6);chips(b,0xa98358,2);if(C.cityHudDirty)C.cityHudDirty();}
   // at his counter too, with one in your arms or a stack before his door
