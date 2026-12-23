@@ -27,6 +27,22 @@
   function say(l, secs) { if (SH.ped && !SH.ped.dead && CBZ.speech && CBZ.speech.say) safe(function () { return CBZ.speech.say(SH.ped, l, { secs: secs || 3.6, force: true, important: true }); }); }
   function thousand(n) { return n >= 1500 ? Math.round(n / 1000) + " thousand" : Math.round(n / 100) * 100 + " people"; }
 
+  /* WHERE HE STANDS TO SEE IT. The portico's columns stand seven metres before the balcony, two and a half metres left and right
+     of its middle: set down two metres off it he looked at one of them, and through the glasses at nothing else (page, r76).
+     Of all the places he can stand on it he gets the one from which it is open widest to BOTH sides of the crowd's middle: a
+     fan of looks, eighteen degrees each way (an upright phone sees sixteen), and the middle five of it (the glasses see two)
+     must all be open. That is his own place, behind the lectern, as long as the columns stand as they do. */
+  const _hit = {};
+  function crowdAt() { const x = X(), P = x && x.prot, m = P && P.mob && CBZ.mob && CBZ.mob.get ? safe(function () { return CBZ.mob.get(P.mob); }, null) : null; return m && m.centroid ? m.centroid : P ? P.at : null; }
+  function open(x, y, z, q) {
+    const a0 = Math.atan2(q.x - x, q.z - z); const shut = function (k) { const a = a0 + k * 0.035; return !!CBZ.rayColliders(x, y, z, Math.sin(a), 0, Math.cos(a), 24, _hit, { any: true }); };
+    let l = 0, r = 0; if (shut(0)) return -1; while (l < 9 && !shut(-l - 1)) l++; while (r < 9 && !shut(r + 1)) r++; return Math.min(l, r) < 2 ? -1 : Math.min(l, r) * 3 + l + r;
+  }
+  function lookout(b) {
+    const q = crowdAt(), o = O(); let best = null, bs = 0; if (q && CBZ.rayColliders) for (const dz of [1.05, 0.6, 0]) for (let i = 0; i <= 30; i++) { const dx = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.2, x = b.x + dx, z = b.z + dz; if (o && o.standableAt && !o.standableAt(x, z, b.y, 0.36)) continue; const n = open(x, b.y + 1.62, z, q) - Math.abs(dx) * 0.05; if (n > bs) { bs = n; best = { x: x, z: z }; } }
+    return best || { x: b.x, z: b.z };
+  }
+
   function start(force) {
     const x = X(), o = O(), P = x && x.prot; if (!x || !o || !o.offer || !o.handOver || SH.ph || !P.active || !P.mob || P.breached) return false;
     const S = CBZ.presidentStaff; if (S && S.vacant && safe(function () { return S.vacant("chief"); })) return false;
@@ -47,7 +63,7 @@
       const h = O().handOver(ped); if (!h) return;
       SH.ped = ped; SH.lent = h.lent; SH.ph = "out"; SH.t = 0; SH.i = 0; SH.glass = 0; SH.busy = false;
       const b = CBZ.presidentPublic.balcony(); if (!b) { end(); return; }
-      x.move(b.x + 2.0, b.y + 0.02, b.z, 0);
+      const at = SH.at0 = lookout(b); x.move(at.x, b.y + 0.02, at.z, 0);
     });
   }
   function put(p, q, y, face) {
@@ -84,7 +100,7 @@
     SH.t += dt; const Pp = CBZ.player, out = Pp && Pp.pos && x.onBalcony(Pp.pos);
     if (!SH.ped || SH.ped.dead || Pp.dead) { if (SH.glass > 0) glasses(false); SH.ph = null; SH.ped = null; return; }
     if (SH.ph === "out") {
-      if (out) { const b = CBZ.presidentPublic.balcony(); put(SH.ped, { x: b.x + 3.3, z: b.z + 0.15 }, b.y, 0); eyesOn(P.at, 1.4); SH.ph = "there"; SH.t = 0; SH.i = 0; }
+      if (out) { const b = CBZ.presidentPublic.balcony(); const s = SH.at0 && SH.at0.x > b.x ? 1 : -1, h = Pp.pos; put(SH.ped, { x: h.x + s * 1.35, z: b.z + 0.45 }, b.y, 0); eyesOn(crowdAt() || P.at, 1.4); SH.ph = "there"; SH.t = 0; SH.i = 0; }
       else if (SH.t > 6) end();
       return;
     }
@@ -96,12 +112,12 @@
       if (SH.i === 2 && SH.t > 5) { SH.i = 3; say("They've seen you.", 2.2); }
       if (SH.i === 3 && SH.t > 7.4) { SH.i = 4; SH.ph = "take"; const UI = CBZ.campaignUI; let pr = null; try { pr = UI.say(SH.ped.name, "Take the glasses, sir.", [{ id: "yes", label: "Look through them", dir: "left" }, { id: "no", label: "I've seen enough", dir: "right" }], { actor: SH.ped, cinematic: true, timeout: 14 }); } catch (e) { pr = null; }
         if (!pr || !pr.then) { decide(x); return; }
-        pr.then(function (c) { if (SH.ph !== "take") return; if (c === "yes") { SH.ph = "glass"; SH.t = 0; SH.i = 0; eyesOn(P.at, 1.5); glasses(true); } else decide(x); }); }
+        pr.then(function (c) { if (SH.ph !== "take") return; if (c === "yes") { SH.ph = "glass"; SH.t = 0; SH.i = 0; eyesOn(crowdAt() || P.at, 1.5); glasses(true); } else decide(x); }); }
     } else if (SH.ph === "glass") {
       if (SH.i === 0 && SH.t > 1.4) { SH.i = 1; say("The front ones have been there since the first hour. It's " + (P.why ? P.why.what : "you") + ".", 3.8); }
       if (SH.i === 1 && SH.t > 5.4) { SH.i = 2; say(ms.mood === "angry" || ms.mood === "furious" ? "See the ones in black? They didn't come to shout." : "They're only shouting. So far.", 3.4); }
       if (SH.i === 2 && SH.t > 9.4) { SH.i = 3; glasses(false); decide(x); }
     } else if (SH.ph === "after" && SH.t > 40) end();                  // (he stays out there by himself: she goes back to her desk)
   }
-  CBZ.presidentShow = { tick: tick, start: start, end: end, state: function () { return { ph: SH.ph, i: SH.i, t: +SH.t.toFixed(1), tries: SH.tries, glass: SH.glass > 0, with: !!SH.ped }; }, reset: function () { SH.asked = null; SH.tries = 0; SH.at = -1e9; } };
+  CBZ.presidentShow = { lookout: function () { const b = CBZ.presidentPublic.balcony(); return b ? lookout(b) : null; }, tick: tick, start: start, end: end, state: function () { return { ph: SH.ph, i: SH.i, t: +SH.t.toFixed(1), tries: SH.tries, glass: SH.glass > 0, with: !!SH.ped }; }, reset: function () { SH.asked = null; SH.tries = 0; SH.at = -1e9; } };
 })();
