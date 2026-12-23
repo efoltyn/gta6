@@ -714,6 +714,13 @@
       label: function () { return "Hand over"; },
       onSelect: function () { const m = mateAboard(); if (m) tell([m], "go", takeHelm); },
     });
+    // the same at a wheel on a phone, which has no J: over the way out (interactions.js, a word for whoever sits)
+    const over = function () {
+      const P = CBZ.player; if (!on() || C.CAPTAIN_ORDERS === false || !boat || !P || !P.driving || P._vehicle !== boat || !mateAboard()) return null;
+      const UI = CBZ.campaignUI, A = UI && UI.replies ? UI.replies() : null; if (A && A.labels && A.labels.length) return null;       // (she is asking it herself just now)
+      const m = mateAboard(); return { name: String(m.name || "The mate").split(" ")[0], set: [{ id: "capt-over", label: "Hand over the wheel", fn: function () { tell([m], "go", takeHelm); } }] };
+    };
+    over.seated = true; (CBZ.dockWords = CBZ.dockWords || []).push(over);
   }
   function mateAboard() {
     for (const c of liveCrew()) if (crewCan(c, "moor") && !c._captFishing) return c;
@@ -1247,7 +1254,7 @@
     const I = CBZ.interactions;
 
     I.registerZone({
-      id: "captain-chart", kind: "chartTable", radius: 2.6,
+      id: "captain-chart", kind: "chartTable", radius: 2.6, thumb: true,
       find: function (px, pz) {
         if (!on() || C.CAPTAIN_VOYAGES === false || !boat || !chartGrp) return null;
         if (CBZ.player && CBZ.player.driving) return null;
@@ -1299,7 +1306,7 @@
     // premium manifests are VISIBLE to anyone and open only to a ticketed
     // captain on shipco's own ladder.
     I.registerZone({
-      id: "captain-hmboard", kind: "hmBoard", radius: 4.2,
+      id: "captain-hmboard", kind: "hmBoard", radius: 4.2, thumb: true,
       find: function (px, pz) {
         if (!on() || C.CAPTAIN_VOYAGES === false || !boardPos) return null;
         const dx = boardPos.x - px, dz = boardPos.z - pz;
@@ -1331,7 +1338,7 @@
 
     // load / unload verbs on the crate stack (a zone at the live dock)
     I.registerZone({
-      id: "captain-crates", kind: "crateStack", radius: 3.4,
+      id: "captain-crates", kind: "crateStack", radius: 3.4, thumb: true,
       find: function (px, pz) {
         if (!voyage || voyage.kind !== "cargo" || !voyage.crates) return null;
         for (const cr of voyage.crates) {
@@ -1578,7 +1585,7 @@
       return null;
     }
     I.registerZone({
-      id: "captain-yardgate", kind: "yardGate", radius: 3.2,
+      id: "captain-yardgate", kind: "yardGate", radius: 3.2, thumb: true,
       find: function (px, pz) {
         if (!yardGate) return null;
         const dx = yardGate.x - px, dz = yardGate.z - pz;
