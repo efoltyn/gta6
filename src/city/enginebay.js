@@ -1261,7 +1261,8 @@
   function closeHood(car, end, dropOnly) {
     const H = open[end].get(car); if (!H) return;
     open[end].delete(car); { const i = live.indexOf(H); if (i >= 0) live.splice(i, 1); }
-    for (const r of H.riders || []) if (!dropOnly && r.parent === H.lid) { angle(H, 0); H.lid.updateMatrixWorld(true); H.root.attach(r); }
+    for (const r of H.riders || []) if (!dropOnly && H.lid && r.parent === H.lid) {      // (a lid torn off is no lid, and a rider that lies nowhere was taken for his)
+      angle(H, 0); H.lid.updateMatrixWorld(true); H.root.attach(r); }
     dropBay(H);
     if (H.holder && H.holder.parent) H.holder.parent.remove(H.holder);
     if (H.lid) { if (H.lid.parent) H.lid.parent.remove(H.lid); for (const r of H.recs) r.mesh.geometry.dispose(); }
