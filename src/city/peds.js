@@ -9280,6 +9280,7 @@
     // (every frame, so it's instant + covers everyone, not just one per think pass).
     gunpointSweep(dt);
     panicDecay(dt);            // the contagion field forgets (cityScare)
+    const hard = CBZ.stepLoad ? CBZ.stepLoad() : 0;
     const camx = CBZ.camera.position.x, camy = CBZ.camera.position.y, camz = CBZ.camera.position.z;
     const _ce = CBZ.camera.matrixWorld && CBZ.camera.matrixWorld.elements;
     let _cfx = 0, _cfz = -1;
@@ -9708,7 +9709,10 @@
         if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }
       const far = d2 > FAR_D2;
-      const stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
+      let stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
+      // (a hard moment, core/loop.js stepLoad: half as often, a third as often, at most every thirty steps; never within
+      // 20 m, nor whoever has him in mind)
+      if (hard && d2 > 20 * 20 && !p.companion && !isPlayerish(p.rage) && !isPlayerish(p.npcTarget) && !isPlayerish(p.mem)) stride = Math.min(30, stride * (1 + hard));
       // ---- THE BUDGETED WORK, AND THE ONLY BUDGETED WORK ----------------------
       // think() IS the decision: the flee-target recompute (fleeFrom -> up to
       // fifteen LOS raycasts through cityNav.nearestExit, the measured 8 s/s),
