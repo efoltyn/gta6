@@ -227,7 +227,7 @@
   // ---- ZONE-FLIP MOMENTS: a district changing hands is news (the TV, the
   //      phone). flipMuteT silences it while a saved board is being
   //      re-applied on reload (the ownership snap isn't news).
-  let flipMuteT = 0, flipDay = -1;
+  let flipMuteT = 150, flipDay = -1;
   CBZ.cityTurfMuteFlips = function (sec) { flipMuteT = Math.max(flipMuteT, sec || 3); };
 
   function onZoneFlip(z, prevId, newId) {
@@ -989,7 +989,7 @@
     zones = []; zonesBuilt = false; won = false; startPop = 0;
     for (const k in rel) delete rel[k];
     _rallyCool = 0;
-    flipMuteT = 0;
+    flipMuteT = 150;                 // (a new life: whose streets these have always been is no news)
   };
 
   // ============================================================

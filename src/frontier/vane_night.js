@@ -1,22 +1,19 @@
-/* A house without a lock, and what it does to whoever robs it. (Vane Rock, steps 4 and 5)
+/* A house without a lock, and what it does to whoever robs it. (Vane Rock)
 
-   WHAT THERE IS: the table silver, her pearls, old bonds in the library safe, and over
-   the fire the portrait, worth the least. Nobody shoots. The safe opens on a date, and the
-   date is on the one grave that is empty.
+   WHAT THERE IS: the table silver, her pearls, a painting, and money in the library safe. She opens it for a gun.
+   By day somebody of the house sees a stranger and sends him out, and rings the police if he stays. In the evening
+   and at three in the night she is alone, and she hears him.
 
-   SHE, AT THREE IN THE NIGHT, takes you for Edmund. Say yes and send her to bed, and she
-   tells nobody; say no, and in the morning she tells Ames.
-
-   THE WEST. They have eaten her bread there for sixty years. If anybody saw you, the shops
-   of Westhaven and Orchard Row do not serve you for a week and their sheriffs do not wait
-   for a second look. If she is dead by your hand, it is a month, and nobody asks who saw.
+   THE WEST. They have eaten her bread there for sixty years. If anybody saw you, the shops of Westhaven and Orchard
+   Row do not serve you for a week and their sheriffs do not wait for a second look. If she is dead by your hand, it
+   is a month, and nobody asks who saw.
 
      F.vaneMorning(D, day)  what the staff find at half past six: a pure step over what is kept
-     P.D                    {kind, took, fresh, wrong, heard, gone, ...}                       */
+     P.D                    { took, fresh, wrong, heard, seen, gone, safe, job, paid, told, mine }                 */
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.vane)return;
-  const P=F.vane,g=C.game||{},WEST=[3,13],D=P.D={kind:0,took:{},fresh:[],wrong:null,heard:false,seen:false,read:false,visit:-1,nice:-1,night:-1,dawn:null,gone:null,safe:9000};
+  const P=F.vane,g=C.game||{},WEST=[3,13],D=P.D={took:{},fresh:[],wrong:null,heard:false,seen:false,dawn:null,gone:null,safe:9000};
   const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||3.6);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3.6);},save=()=>{try{F.save&&F.save();}catch(e){}},add=(n,k)=>{const E=C.cityEcon;if(E&&E.add)E.add(n,k||1);if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
   const GOODS={silver:["Table Silver",2600],jewels:["Pearl Necklace",4200],portrait:["Portrait of a Captain",600]};
   P.goods=()=>{const T=C.cityEcon&&C.cityEcon.ITEMS;if(T)for(const k in GOODS)if(!T[GOODS[k][0]])T[GOODS[k][0]]={value:GOODS[k][1],tag:"valuable"};};
@@ -42,58 +39,37 @@
   function wire(){
     const I=C.interactions;if(!I||!I.registerFixtures)return;const X=P.x,Z=P.z;
     F.fixtures({id:"vane",kind:"vane",prio:9,
-      list:(ctx,px,pz)=>{if(!at||Math.abs(px-X)>110||Math.abs(pz-Z)>95)return null;const y=C.player.pos.y||0,o=[],m=L.her,st=L.staff.butler;
+      list:(ctx,px,pz)=>{if(!at||Math.abs(px-X)>110||Math.abs(pz-Z)>95)return null;const y=C.player.pos.y||0,o=[],m=L.her;
         if(m&&!m.dead&&!(m.ko>0)&&Math.hypot(m.pos.x-px,m.pos.z-pz)<3.6&&Math.abs((m.pos.y||0)-y)<1.8&&P.now().she!=="bed")o.push({who:"her",ped:m,x:m.pos.x,y:(m.pos.y||0)+1.2,z:m.pos.z});
-        if(st&&!st.dead&&P.now().staff&&D.visit!==day()&&Math.hypot(st.pos.x-px,st.pos.z-pz)<3.6)o.push({who:"butler",ped:st,x:st.pos.x,y:1.3,z:st.pos.z});
         for(const k in at)if(!D.took[k]&&near(at[k](),px,pz,y,k==="portrait"?2.2:1.9)){const q=at[k]();o.push({who:"take",what:k,x:q.x,y:q.y+(k==="portrait"?1.9:1),z:q.z});}
-        if(sf&&!sf.open&&D.read&&near(sf,px,pz,y,2.2))o.push({who:"date",x:sf.x,y:sf.y+.5,z:sf.z});const G=P.graves;if(Math.hypot(X+G[0]+2.4-px,Z+G[1]+1-pz)<3.4)o.push({who:"grave",x:X+G[0],y:y+.8,z:Z+G[1]});return o.length?o:null;},
-      reach:()=>3.6,dot:()=>-.1,name:r=>({her:"Honora Vane",butler:"Ames",date:"The library safe",grave:"The graves",take:r.what==="silver"?"The table silver":r.what==="jewels"?"Her pearls":"The portrait"})[r.who],
+        return o.length?o:null;},
+      reach:()=>3.6,dot:()=>-.1,name:r=>r.who==="her"?"Honora Vane":"",
       verbs:[
-        {id:"vane-yes",slot:"e",prio:13,label:()=>"It's me. Go back to bed",canShow:r=>r.who==="her"&&asking(),onSelect:r=>P.answer(true)},
-        {id:"vane-no",slot:"q",prio:13,label:()=>"I'm not Edmund",canShow:r=>r.who==="her"&&asking(),onSelect:r=>P.answer(false)},
-        {id:"vane-greet",slot:"e",prio:11,label:()=>"Good day, Mrs Vane",canShow:r=>r.who==="her"&&!asking()&&!P.now().alone,onSelect:r=>P.greet(r.ped)},
-        {id:"vane-visit",slot:"e",prio:12,label:()=>"I've come to see Mrs Vane",canShow:r=>r.who==="butler",onSelect:r=>{D.visit=day();const s=P.now().she;say(r.ped,P.shunned(D,day())?"You have a face like an oak door. Out.":({place:"She is at table. Do go in.",glass:"In the glasshouse, behind the garden wall.",letters:"In the morning room, on the left.",bench:"She is having her tea on the terrace.",chair:"In the morning room, on the left."})[s]||"She is not down yet.");if(P.shunned(D,day()))D.visit=-1;save();}},
-        {id:"vane-take",slot:"e",prio:10,bad:true,label:r=>r.what==="silver"?"Take the silver":r.what==="jewels"?"Take her pearls":"Take him off the wall",canShow:r=>r.who==="take",onSelect:r=>{P.taken(r.what);add(GOODS[r.what][0],1);note({silver:"The table silver. V and an anchor on every handle.",jewels:"Pearls, warm from the lamp.",portrait:"It leaves a dark square on the wall."}[r.what],3.4);if(C.cityCrime){try{C.cityCrime(140,{x:C.player.pos.x,z:C.player.pos.z,type:"burglary"});}catch(e){}}redraw(r.what);}},
-        {id:"vane-date",slot:"e",prio:11,bad:true,label:()=>"Try the date on the stone",canShow:r=>r.who==="date",onSelect:()=>{if(C.citySafeOpen)C.citySafeOpen(sf,"key");note("9, 11, and the year. It opens.",3);}},
-        {id:"vane-read",slot:"e",prio:9,label:()=>"Read the stones",canShow:r=>r.who==="grave",onSelect:()=>{D.read=true;save();note(D.gone&&D.gone.why==="died"?"EDMUND VANE. TAKEN BY THE SEA. And beside him, new: HONORA. SHE SAW IT BURN.":"EDMUND VANE. TAKEN BY THE SEA ON THE NINTH OF NOVEMBER. The earth before the stone has never been opened.",6);}},
+        {id:"vane-safe",slot:"q",prio:12,bad:true,label:()=>"Demand money",canShow:r=>r.who==="her"&&!!sf&&!sf.open&&D.safe>0,onSelect:r=>{D.heard=true;save();if(!(C.cityHasGun&&C.cityHasGun())){say(r.ped,"From you? Get out, boy.",3);return;}say(r.ped,"The library. Take it and go.",3.6);if(C.citySafeOpen)C.citySafeOpen(sf,"key");}},
+        {id:"vane-take",slot:"e",prio:10,bad:true,label:r=>r.what==="silver"?"Take silver":r.what==="jewels"?"Take pearls":"Take painting",canShow:r=>r.who==="take",onSelect:r=>{P.taken(r.what);add(GOODS[r.what][0],1);if(C.cityCrime){try{C.cityCrime(140,{x:C.player.pos.x,z:C.player.pos.z,type:"burglary"});}catch(e){}}redraw(r.what);}},
       ]});
   }
   // what is gone is gone from the room as well
   function redraw(what){const lot=S&&S.shells.house;if(!lot||!C.fitoutRebuild)return;const k=what==="jewels"?1:0;setTimeoutSafe(()=>{try{C.fitoutRebuild(lot.building,k);}catch(e){}});}
   const later=[];function setTimeoutSafe(f){later.push({t:.1,f});}
 
-  // ---- three in the night
-  const asking=()=>!!(L&&L.ask&&L.ask.t<40&&!L.ask.done);
-  P.answer=yes=>{
-    const m=L.her,a=L.ask;if(!a||a.done)return;a.done=true;D.night=day();
-    if(yes){D.kind+=1;say(m,["You're late. The lamp is out again, Edmund.","Your supper is in the oven. Mind the stairs.","Did you see the light? No. No, of course not."][D.kind%3],4.5);}
-    else{D.heard=true;say(m,"No. ... No, of course you're not. Forgive me.",4.5);}
-    a.leave=5;save();
-  };
-  P.greet=m=>{
-    const d=day();if(P.shunned(D,d)){say(m,"I know who you are now. Please go.");return;}if(D.nice!==d){D.nice=d;D.kind+=.5;}D.visit=d;save();
-    if(P.topic){const t=P.topic(D,d);if(t){say(m,t,6);return;}}
-    say(m,["You must be from the harbour office. No? Sit down anyway.","Tam will give you a geranium. Everybody goes home with a geranium.","At my age one is glad of any face that is not Ames."][d%3],4.5);
-  };
+  // ---- a stranger in the house
+  let out=0;
   P.watch=(l,d,t)=>{
     if(!at){build();if(!at)return;}for(let i=later.length-1;i>=0;i--)if((later[i].t-=t)<=0){const f=later[i].f;later.splice(i,1);f();}
     const p=C.player,a=C.city&&C.city.playerActor,m=L.her,H=L.house;if(!a||p.dead)return;
-    if(m&&m.dead&&!D.gone){D.gone={why:m._pHitT!=null?"killed":"died",day:day()};L.ask=null;save();if(P.lost)P.lost(D.gone);}
+    if(m&&m.dead&&!D.gone){D.gone={why:m._pHitT!=null?"killed":"died",day:day()};save();if(P.lost)P.lost(D.gone);}
     const inside=p.pos.x>H.x0&&p.pos.x<H.x1&&p.pos.z>H.z0&&p.pos.z<H.z1,gun=!!(C.cityHasGun&&C.cityHasGun()),dist=m&&!m.dead?Math.hypot(m.pos.x-p.pos.x,m.pos.z-p.pos.z):99,level=m&&Math.abs((m.pos.y||0)-(p.pos.y||0))<1.8;
     // by day somebody of the house sees a man who has asked nobody, with her things in his hands
     if(d.staff&&inside&&D.fresh.length&&!D.seen)for(const k in L.staff){const s=L.staff[k];if(s&&!s.dead&&Math.hypot(s.pos.x-p.pos.x,s.pos.z-p.pos.z)<9){D.seen=true;say(s,"What have you got there? Madam! MADAM!");if(C.cityRaiseStars)try{C.cityRaiseStars(2,"burglary");}catch(e){}break;}}
-    if(!m||m.dead||!level||!inside||dist>(d.walk?7.5:6)||m._gone){if(L.ask&&L.ask.done)done(t);else if(L.ask&&dist>14)L.ask=null,free(m);return;}
-    if(d.she==="bed")return;
+    // (nobody has asked him in: a word, and after half a minute the police)
+    if(!d.staff||!inside)out=0;else{let s=null;for(const k in L.staff){const q=L.staff[k];if(q&&!q.dead&&!q.rage&&Math.hypot(q.pos.x-p.pos.x,q.pos.z-p.pos.z)<9)s=q;}
+      if(s||out>0){if(!out&&s)say(s,"This is a private house. Out.",3);out+=t;if(out>30&&out<1e6){out=1e6;D.seen=true;if(s)say(s,"The police are on their way.",3);if(C.cityCrime){try{C.cityCrime(40,{x:p.pos.x,z:p.pos.z,type:"trespass",instant:true});}catch(e){}}}}}
+    if(!m||m.dead||m._gone||!level||!inside||d.she==="bed"||dist>(d.walk?7.5:6))return;
     if(gun&&dist<5&&!L.old){L.old=1;say(m,"Put that away, boy. I am eighty-one.");}
-    if(d.walk&&!L.ask&&D.night!==day()){L.ask={t:0,done:false};if(L.walk)L.walk.held=true;say(m,"Edmund? ... Edmund, is that you?",5);}
-    if(L.ask){L.ask.t+=t;if(m.group&&!L.ask.done)m.group.rotation.y=Math.atan2(p.pos.x-m.pos.x,p.pos.z-m.pos.z);if(L.ask.done)done(t);else if(L.ask.t>40){D.heard=true;L.ask.done=true;L.ask.leave=1;say(m,"You are not he. ... Take what you came for. Leave me the picture.",5);save();}return;}
-    // the evening, alone: she hears somebody in the house
-    if(d.alone&&!d.walk&&L.heardOn!==day()&&D.visit!==day()){L.heardOn=day();D.heard=true;say(m,"Ames? ... Who is there? There is money in the hall drawer, if that is what it is.",5);save();}
+    // she is alone, and there is somebody in the house
+    if(d.alone&&L.heardOn!==day()){L.heardOn=day();D.heard=true;say(m,"Who's there? Take what you want and go.",4);save();}
   };
-  function free(m){if(L.walk)L.walk.held=false;void m;}
-  // answered: she goes up, and stays there till morning
-  function done(t){const a=L.ask;if((a.leave-=t)>0)return;const h=S.shells.house.building,p=h._house,m=L.her;if(m&&!m.dead&&m._post&&!a.up){a.up=true;const q=p.F.P(p.g.dS+.2,(p.g.lane[0]+p.g.lane[1])/2-1.4);m._post.x=h.ox+q.x;m._post.z=h.oz+q.z;L.walk=null;return;}if(a.up&&(a.out=(a.out||0)+t)>14){L.ask=null;L.abed=day();}}
-  const plain=P.now;P.now=()=>{const d=plain();if(L&&L.abed===day()&&d.she==="walk"){d.she="bed";d.walk=d.up=false;}return d;};
 
   // ---- half past six: they come over the causeway and find it
   function morning(ev){

@@ -22,12 +22,12 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F)return;
-  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:300,now:100},RIVER=14,NEW={came:false,load:"",ride:-9,ray:null,quill:null,tale:null,boat:null,voss:null,lens:null,north:null,desert:null,coach:null},D=F.first=Object.assign({},NEW);
+  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:300,now:100},RIVER=14,NEW={came:false,load:"",ride:-9,ray:null,quill:null,tale:null,boat:null,voss:null,north:null,desert:null,coach:null},D=F.first=Object.assign({},NEW);
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
   const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
   // (whom one robbed or shot in another life is alive in this one)
-  F.anewAll=()=>{for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.tradeAnew)F.tradeAnew();if(F.captivesAnew)F.captivesAnew();if(F.shiftAnew)F.shiftAnew();if(F.coach&&F.coach.anew)F.coach.anew();if(F.comers&&F.comers.anew)F.comers.anew();if(F.dogsAnew)F.dogsAnew();if(F.quillAnew)F.quillAnew();if(F.bargainsAnew)F.bargainsAnew();};
+  F.anewAll=()=>{for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.tradeAnew)F.tradeAnew();if(F.captivesAnew)F.captivesAnew();if(F.shiftAnew)F.shiftAnew();if(F.coach&&F.coach.anew)F.coach.anew();if(F.comers&&F.comers.anew)F.comers.anew();if(F.dogsAnew)F.dogsAnew();if(F.quillAnew)F.quillAnew();};
   // the first hour as it is for somebody else: his own, or none (lives.js)
   F.firstAs=q=>{if(F.load&&F.load.clear)F.load.clear();for(const k in D)delete D[k];Object.assign(D,NEW,q||{});if(F.data)F.data.first=D;};
   F.arrive=game=>{if(F.asLife)F.asLife("exec");if(F.load)F.load.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;F.anewAll();
@@ -71,7 +71,8 @@
   const gate=()=>{const T=F.towns&&F.towns[RIVER],l=T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");return l&&l.building.door;};
   function meet(){
     if(N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+17.5,S.z-1.0,{src:"first:load",face:-Math.PI/2,archetype:"resident",kind:"civilian",name:"Dana Marsh",gender:"f",age:36,outfit:"denim_jacket",wealth:.35,aggr:.25});if(!p)return false;N.ped=p;p.controlled=true;p.state="idle";p.speed=0;p.cash=Math.max(p.cash|0,S.fare);
-    const c=N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;
+    // (her nose to the road and to the west, where Rivergate is, and nothing before it: she stood along the kerb, and whoever gave it gas took the shelter with him)
+    const c=N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI*.75,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;
     if(c){c._persist=true;if(L())for(let i=0;i<CASES;i++){const b=L().put(c.pos.x,.6,c.pos.z,{id:"medicine",of:"hers"});if(b&&!L().hand(b,c,L().place(c),0))L().gone(b);}}
     N.phase="come";N.t=0;ear(p,64);return true;
   }
