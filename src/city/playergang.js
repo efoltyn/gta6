@@ -654,7 +654,7 @@
       const s = Math.abs(d - 90) - (STREET[p.archetype] || p.drugUser ? 60 : 0) - ((p.aggr || 0) > 0.5 ? 20 : 0) + (p.gender === "f" || p.female ? 40 : 0);
       if (s < bs) { bs = s; best = p; }
     }
-    if (best) { const n = Math.min(DEBT, Math.max(0, Math.round(rec.treasury || 0))); rec.treasury = (rec.treasury || 0) - n; best.cash = (best.cash | 0) + n; best._owesCrew = rec.id; }
+    if (best) { const n = Math.min(DEBT, Math.max(0, Math.round(rec.treasury || 0))); rec.treasury = (rec.treasury || 0) - n; best.cash = Math.max((best.cash | 0) + n, DEBT); best._owesCrew = rec.id; }
     return best;
   }
 
@@ -686,8 +686,8 @@
     } else if (t.id === "rival" && !t.mark) {
       t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null;
       const rv = t.mark ? gangRecById(t.markGang) : null;
-      tells(rec, rv ? "Last thing. " + gangShort(rv) + " been walking our side. Put one of them down." : "Last thing. Bring us blood from another set.", 4);
-      if (t.mark) trail(t.mark, gangShort(rv), true);
+      tells(rec, rv ? "Last thing. The " + bareName(rv) + " have been walking our side. Put one of them down." : "Last thing. Bring us blood from another set.", 4);
+      if (t.mark) trail(t.mark, bareName(rv), true);
     }
   }
   // what he has done for them that finishes the money: the two hundred, or a shop
@@ -712,7 +712,7 @@
       // (the old centre flash "They'll get you made — find the boss." said the
       // same thing twice, as an instruction popup.)
       tells(rec, "Alright. We seen enough. Come round and get it over with.", 3.4);
-      if (rec.hq && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(rec.hq.x, rec.hq.z, gangShort(rec)); } catch (e) {} }
+      if (rec.hq && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(rec.hq.x, rec.hq.z, "The " + bareName(rec)); } catch (e) {} }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     }
   }
@@ -742,6 +742,7 @@
   // prospect can put in work the racket way: extort a store and BRING IT TO
   // THE CREW (the store signs to them, your standing jumps). One read, no
   // state exposed beyond the id.
+  CBZ.cityProspectState = function () { return prospecting; };            // (a read, for tools)
   CBZ.cityProspectGangId = function () { return prospecting ? prospecting.gangId : null; };
 
   // current prospect standing 0..1 (legacy read used by interact.js for the
@@ -1778,8 +1779,8 @@
     opt("pg-gun", 70, function () { return keep("Give him a gun"); }, function (p) { return mine(p) && !p.armed && !!(CBZ.cityHandGun && CBZ.cityHandGun.spare()); }, function (p) { CBZ.cityHandGun(p); }, false, true);
     opt("pg-collect", 73, function (p) { return keep("Collect " + money(owedYou(p))); }, function (p) { return mine(p) && !p.rage && owedYou(p) >= 4; }, collect, false, true);
     opt("pg-hold", 69, function () { return keep("Stay here"); }, function (p) { return mine(p) && following(p) && !p._cbzSeat; }, function (p) { order([p], "corner"); }, false, true);
-    opt("pg-guard", 68, function () { return keep("Guard the door"); }, function (p) { return mine(p) && postKind(p) !== "door" && !p._cbzSeat && !!doorSpot(p.pos, p); }, function (p) { order([p], "door"); }, false, true);
-    opt("pg-sell", 67, function () { return keep("Sell here"); }, function (p) { return mine(p) && postKind(p) !== "sell" && !p._cbzSeat; }, function (p) { order([p], "sell"); }, false, true);
+    opt("pg-guard", 67, function () { return keep("Guard the door"); }, function (p) { return mine(p) && postKind(p) !== "door" && !p._cbzSeat && !!doorSpot(p.pos, p); }, function (p) { order([p], "door"); }, false, true);
+    opt("pg-sell", 68, function () { return keep("Sell here"); }, function (p) { return mine(p) && postKind(p) !== "sell" && !p._cbzSeat; }, function (p) { order([p], "sell"); }, false, true);
     opt("pg-home", 66, "Go home", function (p) { return mine(p) && postKind(p) !== "home" && hasHome(); }, function (p) { order([p], "home"); });
     // the same, to everybody in earshot (his wheel)
     opt("pg-all-come", 34, "Everyone come", function (p) { return mine(p) && others(p, function (o) { return !following(o); }); },
@@ -1820,6 +1821,16 @@
   }
   /* WHAT HE CAN SAY TO THEM, BY THE THUMB (city/interactions.js dockWords): to the one who has spoken to him; to one of the set he
      means to join, when he has what they asked for or is to take his beating; to a man who has named his price. */
+  /* HE HAS THEIR MONEY. You say so, and what he does is who he is: he pays, he hasn't got it (and then he has), he runs with it, or he
+     hits you. (It took a tap on the man and Mug on his wheel, and nobody said so.) However it leaves his pocket, it counts. */
+  function debtWords(t, P) {
+    const m = t.mark, n = Math.max(20, m.cash | 0), rec = gangRecById(prospecting.gangId), nerve = (m.aggr != null ? m.aggr : 0.3) + hash01(m, "debt") * 0.5 - Math.min(0.2, (g.respect || 0) / 200);
+    const E = CBZ.cityErrand, holds = function () { t.held = T + 9; if (E) E.stand(m); }, lets = function () { t.held = 0; if (E && !m.dead) E.free(m); };        // (whoever is asked for his debt does not stroll on)
+    const gives = function (line) { lets(); const c = m.cash | 0; m.cash = 0; m.robbed = true; if (CBZ.city.addCash) CBZ.city.addCash(c); if (CBZ.sfx) CBZ.sfx("coin"); facePlayer(m, 3); say(m, line, 3.2); };
+    const goes = function () { lets(); const was = t.said; t.said = 3; if (nerve > 0.74) { say(m, pick(["You want it? Come and take it.", "Tell them to come themselves."]), 2.6); m.rage = playerActor(); m.state = "fight"; m.aggr = Math.max(m.aggr || 0, 0.8); } else { say(m, was ? "Leave me alone!" : "I haven't got it! Leave me alone!", 2.4); m.fear = 9; m.alarmed = 8; m.state = "flee"; m.path = null; const x = m.pos.x - P.pos.x, z = m.pos.z - P.pos.z, l = Math.hypot(x, z) || 1; if (m.target && m.target.set) m.target.set(m.pos.x + x / l * 45, 0, m.pos.z + z / l * 45); } };
+    if (!t.said) return { name: m.name, set: [{ id: "debt-ask", label: "You owe " + (rec ? "the " + bareName(rec) : "us"), fn: function () { facePlayer(m, 6); if (nerve < 0.42) { gives(money(n) + ". It's all there. Tell them we're square."); return; } if (nerve > 0.62) { goes(); return; } t.said = 1; holds(); say(m, "I haven't got it. Next week. I swear.", 3); } }] };
+    return t.said === 1 ? { name: m.name, set: [{ id: "debt-now", label: "Turn out your pockets", fn: function () { if (nerve < 0.56) gives("All right! All right. Here."); else goes(); } }, { id: "debt-week", label: "Next week, then", fn: function () { t.said = 0; lets(); say(m, "Thank you. Thank you.", 2.2); } }] } : null;
+  }
   function answers() {
     const P = CBZ.player; if (!P || !P.pos || P.dead || P.driving) return null; if (lawMan) { const w = lawWords(P); if (w) return w; } const near = function (p, r) { return p && !p.dead && !p.rage && dist(p.pos, P.pos) < r; };
     if (hail && near(hail.p, 5)) {
@@ -1833,7 +1844,9 @@
     let who = null, bd = 4.6; for (const p of CBZ.cityPeds || []) { if (!p || !p._pgAsk || !askLive(p) || isMember(p) || p.rage) continue; const d = dist(p.pos, P.pos); if (d < bd) { bd = d; who = p; } }
     if (who) return { name: who.nameKnown ? who.name : "", set: [{ id: "pg-pay", label: "Pay " + money(who._pgAsk.price), fn: function () { if (who._pgAsk && who._pgAsk.deal) dealPay(who); else pay(who); } }, { id: "pg-pay-no", label: "Too much", fn: function () { who._pgAsk = null; say(who, pick(["Then ask somebody else.", "Your loss."]), 2.2); } }] };
     if (prospecting && !memb() && !jumpedIn && !workContract) {
-      const rec = gangRecById(prospecting.gangId), t = curTask(), p = rec ? nearOf(rec, 4.6) : null; if (!p) return null;
+      const rec = gangRecById(prospecting.gangId), t = curTask(), p = rec ? nearOf(rec, 4.6) : null;
+      if (t && t.id === "biz" && t.mark && !t.mark.robbed && near(t.mark, 4) && !(t.mark.ko > 0) && !t.mark.surrender && t.mark.state !== "flee") { const w = debtWords(t, P); if (w) return w; }
+      if (!p) return null;
       if (initiationReady()) return { name: "", set: [{ id: "pg-jump", label: "Take the beating", fn: function () { CBZ.cityGangInitiate("jump"); } }, { id: "pg-hit", label: "Do a hit instead", fn: function () { CBZ.cityGangInitiate("work"); } }] };
       if (t && t.id === "money" && !t.done && !prospecting.wait && (g.cash | 0) >= DOOR_MONEY) return { name: "", set: [{ id: "pg-money", label: "Here's " + money(DOOR_MONEY), fn: function () { broughtMoney(p); } }] };
     }
@@ -1914,15 +1927,17 @@
           if (trustProgress(rec) >= 1) advanceTask(rec, "You're alright. We been watching.");
           else if (!prospecting.half && trustProgress(rec) > 0.45 && nearMember) { prospecting.half = true; crewSays(rec, "Still here, huh?", 2.4); }
         }
+        // (nobody pressed him: he goes on)
+        if (t && t.held && (T > t.held || t.mark && dist(t.mark.pos, P.pos) > 9)) { t.held = 0; t.said = 0; if (t.mark && !t.mark.dead && !t.mark.rage && CBZ.cityErrand) CBZ.cityErrand.free(t.mark); }
         // the money is off him, and it was you who took it
-        else if (t && t.id === "biz" && t.mark && !t.mark.dead && t.mark.robbed && dist(t.mark.pos, P.pos) < 40) advanceTask(rec, "I heard. He gave it up. Good.");
+        else if (t && t.id === "biz" && t.mark && !t.mark.dead && (t.mark.robbed || (t.mark.cash | 0) < DEBT / 4) && dist(t.mark.pos, P.pos) < 40) advanceTask(rec, "I heard. He gave it up. Good.");
         // T3 / T4 — if the beaconed mark despawned or got dropped by someone
         // ELSE, re-pick a fresh one so the objective is always reachable.
         else if (t && t.id === "biz" && (!t.mark || t.mark.dead || t.mark.collected)) {
           if (t.mark) { t.mark = null; activateTask(rec); }              // (somebody else had him: another one, and he hears who)
           else if ((t.lookT = (t.lookT || 0) - dt) <= 0) { t.lookT = 6; const m = pickBizMark(rec); if (m) { m.cash = Math.max(0, m.cash | 0); t.mark = null; rec.treasury = (rec.treasury || 0) + DEBT; m.cash = Math.max(0, m.cash - DEBT); activateTask(rec); } }
         } else if (t && t.id === "rival" && (!t.mark || t.mark.dead || t.mark.collected)) {
-          t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null; if (t.mark) trail(t.mark, gangShort(gangRecById(t.markGang)), true);
+          t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null; if (t.mark) trail(t.mark, bareName(gangRecById(t.markGang)), true);
         } else if (t && t.mark && (prospecting.pinT = (prospecting.pinT || 0) - dt) <= 0) { prospecting.pinT = 3; trail(t.mark); }
       }
     }
