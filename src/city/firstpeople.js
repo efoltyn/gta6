@@ -1,5 +1,5 @@
 /* ============================================================
-   city/firstpeople.js: WHO SPEAKS TO A NEW MAN. (Gang City; Frontier has Nell)
+   city/firstpeople.js: WHO SPEAKS TO A NEW MAN. (Gang City)
 
    Read as somebody who has never played: the Debtor owed 48,000 dollars to
    nobody, and nothing in the game could lower the number. The Marked had a

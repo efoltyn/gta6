@@ -1666,7 +1666,10 @@
     if (!t || ((!set || !set.length) && !ask)) { const W = gunUp && !inHands ? aimNear() || thing : thing; if (W && (W.last || W !== thing)) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
     if (ask) {
-      H.dock.show(ask.set, { name: roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "" }); handDock = true; return;
+      // (his hand goes with it, "Grab", where the column has room: who hires you can be robbed. She has her name if you know it, else nothing: what stands there one can see)
+      const his = ask.t === t && r && set ? set.filter((v) => v.id === "grab") : [];
+      const who = ask.own && !ask.desk ? (ask.t.nameKnown && ask.t.name) || "" : roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
+      H.dock.show(ask.set.length < 3 ? ask.set.concat(his) : ask.set, { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
     }
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined, low: !inHands && !!r && r.kind === "free" });
     handDock = true;

@@ -20,7 +20,7 @@
   const save=()=>{try{F.save&&F.save();}catch(e){}},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3);};
   P.shops=()=>{const L=[];for(const i of COAST){const T=F.towns&&F.towns[i];if(T&&T.shops)for(const l of T.shops)if(KIND[l.kind]&&!l.demolished)L.push(l);}return L;};
   // one evening's round
-  P.collect=()=>{let n=FREIGHT;const lost=[],hers=F.fifthPays&&F.fifthPays();for(const l of P.shops().concat(hers?[hers]:[])){                                      // (and Nell, since they put her window in: fifth.js)
+  P.collect=()=>{let n=FREIGHT;const lost=[];for(const l of P.shops()){
     if(D.free&&D.free[l.building&&l.building.name]>0||C.cityRacketMine&&C.cityRacketMine(l)){lost.push(l);continue;}let t=0;try{t=C.cityTill&&C.cityTill.take?C.cityTill.take(l,{frac:SHARE,by:"renner"}).taken||0:0;}catch(e){}n+=t;}P.lost=lost;return Math.round(n);};
   F.rennerBook=(D,now,collect)=>{
     const ev=now.hour>=18.5||now.hour<6?now.day:now.day-1,mon=wd=>((wd+1)%7)===0;if(D.ev==null){D.ev=ev;D.bank=now.day;return[];}const done=[];

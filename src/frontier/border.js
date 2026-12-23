@@ -70,7 +70,6 @@
         if(!hot&&Math.abs(p.x-g.X-2.6)<17&&Math.abs(p.z-g.Z)<15)need=1;
         // (traffic is let through as well: it is on its way somewhere. Not while they are looking for you.)
         else if(!hot)for(const c of C.cityCars||[])if(c&&c.pos&&!c.dead&&Math.abs(c.pos.x-g.X-2.6)<24&&Math.abs(c.pos.z-g.Z)<13&&Math.abs(c.v||0)>.5){need=1;break;}
-        if(need&&F.borderHold&&F.borderHold(g))need=0;                      // (somebody is being asked what he has in the back: desert_road.js)
         for(const a of g.arms)a.want=need;
       }
       for(const a of g.arms){
