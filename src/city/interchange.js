@@ -670,10 +670,13 @@
     function latSide(p, w) { return w * (innerW(p) === w ? p.eIn : p.eOut); }
 
     // ---- chunks along the ramp (deck/paint/furniture merged per 400 m) ------
+    // (on a phone in one piece: the packer, core/drawpack.js, cuts a mesh into what is in the lens and what looks at him, and
+    // leaves meshes of a few hundred triangles whole: one interchange behind the houses was 22 draws and 22,666 triangles)
+    const ONE = CBZ.deviceClass === "phone", part = ONE ? 1e9 : 400, paint1 = new K.Acc(false), furn1 = new K.Acc(false), slips1 = new K.Acc(true);
     const chunks = [];
     function C(s) {
-      const k = Math.floor(s / 400);
-      return chunks[k] || (chunks[k] = { deck: new K.Acc(true), paint: new K.Acc(false), furn: new K.Acc(false), s0: k * 400 });
+      const k = Math.floor(s / part);
+      return chunks[k] || (chunks[k] = { deck: new K.Acc(true), paint: ONE ? paint1 : new K.Acc(false), furn: ONE ? furn1 : new K.Acc(false), s0: k * 400 });
     }
     const R0 = P.R;
     const sG = R0.taper + R0.decel;                                     // gore point (diverge)
@@ -840,13 +843,16 @@
         if (!ch) continue;
         const d = ch.deck.mesh(deckMat);
         if (d) { d.receiveShadow = true; d.castShadow = true; group.add(d); }
-        const detail = [];
-        const pm = ch.paint.mesh(M.paint);
-        if (pm) { pm.renderOrder = 1; pm.userData.roadPaint = true; group.add(pm); detail.push(pm); }
-        const fm = ch.furn.mesh(M.furn);
-        if (fm) { fm.castShadow = true; fm.receiveShadow = true; group.add(fm); }
-        if (d && detail.length && K.registerChunk) K.registerChunk(d, detail);
+        if (!ONE) dress(ch, d);
       }
+    }
+    // its paint and its furniture
+    function dress(ch, d) {
+      const pm = ch.paint.mesh(M.paint);
+      if (pm) { pm.renderOrder = 1; pm.userData.roadPaint = true; group.add(pm); }
+      const fm = ch.furn.mesh(M.furn);
+      if (fm) { fm.castShadow = true; fm.receiveShadow = true; group.add(fm); }
+      if (d && pm && K.registerChunk) K.registerChunk(d, [pm]);
     }
     // depth-ordered over the mainline it hugs through the diverge/merge
     // tapers (highways.js deckLayer: the flyover is layer 5, slips 4)
@@ -855,8 +861,8 @@
     for (const SL of (G.slips || [])) {
       const sc = [];
       const C2 = function (s) {
-        const k = Math.floor(s / 400);
-        return sc[k] || (sc[k] = { deck: new K.Acc(true), paint: new K.Acc(false), furn: new K.Acc(false), s0: k * 400 });
+        const k = Math.floor(s / part);
+        return sc[k] || (sc[k] = { deck: ONE ? slips1 : new K.Acc(true), paint: ONE ? paint1 : new K.Acc(false), furn: ONE ? furn1 : new K.Acc(false), s0: k * 400 });
       };
       const T = SL.S, m = T.length;
       let jG = 0, jND = 0, jNM = m - 1, jAcc = m - 1;
@@ -867,7 +873,12 @@
         if (T[i].s <= SL.sT2) jAcc = i;
       }
       surface(T, m, jG, jND, jNM, jAcc, Math.round(R0.taper / R0.step), Math.round(R0.taper / R0.step), C2, M.asphalt);
-      emit(sc, K.deckLayer ? K.deckLayer("asphalt", 4) : M.asphalt);   // 1.5 mm over the mainline shoulder
+      if (!ONE) emit(sc, K.deckLayer ? K.deckLayer("asphalt", 4) : M.asphalt);   // 1.5 mm over the mainline shoulder
+    }
+    if (ONE) {
+      emit([{ deck: slips1 }], K.deckLayer ? K.deckLayer("asphalt", 4) : M.asphalt);
+      const ball = new THREE.Box3().setFromArray(paint1.p);
+      dress({ paint: paint1, furn: furn1 }, { geometry: { boundingSphere: ball.getBoundingSphere(new THREE.Sphere()) } });
     }
     if (CBZ.colliders) for (const c of colliders) CBZ.colliders.push(c);
 
