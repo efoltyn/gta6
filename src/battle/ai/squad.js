@@ -827,7 +827,7 @@ function tacticsVehicle(u) {
      can hurt and nothing in it can shoot): it pulls back toward its own
      edge — off the field once it is clear, like a routed man. Immobilised
      too, it is simply out of the fight where it sits. */
-  if (u.vs && u.vs.firepower) {
+  if (u.vs && (u.vs.firepower || (ARMY[u.team] && ARMY[u.team].recalled))) {      // (or its side has been called back: morale.js callBack)
     if (!u.routed) { u.routed = true; u.tgt = null; TAC.withdrawn = (TAC.withdrawn || 0) + 1; }
     const h = tacHomeDir(u.team), foe = foeCentre(u);
     if (!u.vs.mobility) u.target.set(u.pos.x + h.x * 60, 0, u.pos.z + h.z * 60);

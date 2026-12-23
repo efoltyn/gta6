@@ -725,7 +725,9 @@ function vehicleCanTarget(m, o) {
 /* ------------------------------------------------------------- driving */
 function vehDriveTo(u, sdt, halt) {
   const D = CBZ.vehicleDrive, def = u.def, S = def.stats || {};
-  const dx = u.target.x - u.pos.x, dz = u.target.z - u.pos.z, d = Math.hypot(dx, dz);
+  // (round what stands between: mass.js hullWay)
+  const go = !halt && !u.backUp && !u.cv && MASS.on && MASS.hullWay ? MASS.hullWay(u) || u.target : u.target;
+  const dx = go.x - u.pos.x, dz = go.z - u.pos.z, d = Math.hypot(dx, dz);
   let thr = 0, st = 0;
   if (!halt && d > 2.5 && u.backUp && Math.abs(D.wrap(Math.atan2(dx, dz) - u.h)) > 1.2) {
     // IN REVERSE, the front plate staying on what it is backing away from
@@ -766,6 +768,23 @@ function mateAhead(u, thr) {
   if (!u._ahead) u._ahead = rowAhead(u, fx, fz, u.vlen * 0.5, reach, u.vwid + 0.55);
   return u._ahead;
 }
+/* WHAT TWENTY TONNES GO OVER: the kilograms it takes, by the kind of thing (arenas/dress.js). A
+   Bradley stood for a whole battle in front of a field wall of loose stones. Not a hedge on
+   its bank, not a tree, not a wreck: those it drives round (mass.js hullWay). */
+const VEH_OVER = { drywall: 11000, sandbags: 9000, bale: 3000, log: 15000, jersey: 24000 };
+function vehBreak(u) {
+  if (u.air || (u._breakT || 0) > simT || typeof CBZ.battleCover === "undefined" || !CBZ.battleCover.destroy) return false;
+  u._breakT = simT + 0.15;
+  const kg = bodyKg(u), s = u.ds.v < 0 ? -1 : 1, r = u.vlen + 0.8, x = u.pos.x + Math.sin(u.h) * r * 0.6 * s, z = u.pos.z + Math.cos(u.h) * r * 0.6 * s;
+  const L = HOST.queryColliders(x, z, u.rad + 1.6, _brk); let n = 0;
+  for (let i = 0; i < L.length; i++) {
+    const c = L[i], rec = c && c.cover; if (!rec || !rec.alive || !(kg >= VEH_OVER[rec.kind])) continue;
+    if (!HOST.colliderContains(c, x, z, u.rad + 0.9)) continue;
+    rec.rubbleH = 0; CBZ.battleCover.destroy(rec); n++;
+  }
+  return n > 0;
+}
+const _brk = [];
 function vehMove(u, sdt, ctrl) {
   const D = CBZ.vehicleDrive, def = u.def, S = def.stats || {};
   const spec = { speed: S.speed, reverse: S.reverse, accel: S.accel, turn: S.turn, width: S.width,
@@ -799,8 +818,10 @@ function vehMove(u, sdt, ctrl) {
     if (hitEnd) HOST.resolveCircle(u.pos, u.rad, u.pos.y, 2.4);
   }
   const got = Math.hypot(u.pos.x - ox, u.pos.z - oz);
+  // a dry-stone wall, a row of sandbags: it goes over it, and loses half its way doing it
+  if ((hitEnd || (Math.abs(ctrl.throttle || 0) > 0.1 && got < Math.abs(u.ds.v) * sdt * 0.5)) && vehBreak(u)) { u.ds.v *= 0.55; hitEnd = false; }
   // a wall that eats the move stops it: a hull does not grind on into a building
-  if (hitEnd || (Math.abs(u.ds.v) > 1 && got < Math.abs(u.ds.v) * sdt * 0.3)) u.ds.v = 0;
+  else if (hitEnd || (Math.abs(u.ds.v) > 1 && got < Math.abs(u.ds.v) * sdt * 0.3)) u.ds.v = 0;
   u.speed = Math.abs(u.ds.v);
   D.pose(u.ds, HOST.groundAt, u.pos.x, u.pos.z, u.h, u.vlen * 2, u.vwid * 2, sdt);
   u.pos.y = u.ds.y;
@@ -1055,7 +1076,7 @@ function vehHasMG(u, dist) {
 function vehFire(u, W, t, dist) {
   const w = W.w;
   if (w.kind !== "mg") {                       // fireShot keeps the machine gun's ledger itself
-    stats[u.team].shots++; u.shotsF++; u.lastShotT = simT;
+    stats[u.team].shots++; u.shotsF++; u.lastShotT = QUAL.lastShotT = simT;
     shotsRing.push({ x: u.pos.x, z: u.pos.z, t: simT, m: u });
     if (shotsRing.length > 90) shotsRing.shift();
   }
@@ -1701,7 +1722,7 @@ function vehBombRun(u, W, t) {
 }
 function vehRelease(u, W, he, guideTo, tf) {
   const w = W.w;
-  stats[u.team].shots++; u.shotsF++; u.lastShotT = simT;
+  stats[u.team].shots++; u.shotsF++; u.lastShotT = QUAL.lastShotT = simT;
   W.ammo--;
   W.salvo++;
   if (w.salvo && W.salvo >= w.salvo) { W.salvo = 0; W.reloadT = w.reload || 20; }
@@ -2351,7 +2372,7 @@ function stepYouVehicle(u, sdt) {
   if (best) { vehFire(u, W, best, Math.hypot(best.pos.x - u.pos.x, best.pos.z - u.pos.z)); return; }
   // nothing on the line: the round goes where the gun points (and counts)
   W.cool = 1 / Math.max(0.01, W.w.rof || 1); W.ammo--;
-  stats[u.team].shots++; u.shotsF++; u.lastShotT = simT;
+  stats[u.team].shots++; u.shotsF++; u.lastShotT = QUAL.lastShotT = simT;
   if (shotsRing.length > 90) shotsRing.shift();
   shotsRing.push({ x: u.pos.x, z: u.pos.z, t: simT, m: u });
   const shot = vehShotOf(u, W, null);
