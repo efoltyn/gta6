@@ -272,7 +272,7 @@
       S.col("post", U8); S.col("postTo", U8); S.col("postT", F);
       S.col("mv", U8); S.col("gx", F); S.col("gz", F); S.col("rushT", F); S.col("face", F);
       S.col("tgt", I32, -1); S.col("tgtT", F); S.col("seenT", F, -99); S.col("lkx", F); S.col("lkz", F); S.col("lkT", F, -99);
-      S.col("cand", I32, -1); S.col("det", F); S.col("detN", F); S.col("expo", F); S.col("scan", U8); S.col("spotT", F); S.col("clT", F, -99); S.col("cl0", I32, -1); S.col("cl1", I32, -1); S.col("cl2", I32, -1); S.col("cl3", I32, -1);
+      S.col("cand", I32, -1); S.col("det", F); S.col("detN", F); S.col("expo", F); S.col("scan", U8); S.col("spotT", F); S.col("spotA", F); S.col("clT", F, -99); S.col("cl0", I32, -1); S.col("cl1", I32, -1); S.col("cl2", I32, -1); S.col("cl3", I32, -1);
       for (const s of ["e0", "e1"]) { S.col(s + "o", I32, -1); S.col(s + "t", F); S.col(s + "v", F); S.col(s + "k", U8); S.col(s + "x", F); S.col(s + "z", F); S.col(s + "X", F); S.col(s + "Z", F); }
       S.col("acqT", F); S.col("aimT", F); S.col("cool", F); S.col("burst", U8);
       S.col("mag", I16); S.col("ammo", I16); S.col("reloadT", F); S.col("heat", F); S.col("rngE", F); S.col("rngTgt", I32, -1);
@@ -316,7 +316,7 @@
       return {
         x: c.x, y: c.y, z: c.z, heading: c.heading, hp: c.hp, maxHp: c.maxHp, side: c.side, kind: c.kind, tier: c.tier, life: c.life, squad: c.squad,
         typ: c.typ, sqd: c.sqd, slot: c.slot, post: c.post, postTo: c.postTo, postT: c.postT, mv: c.mv, gx: c.gx, gz: c.gz, rushT: c.rushT, face: c.face,
-        tgt: c.tgt, tgtT: c.tgtT, seenT: c.seenT, lkx: c.lkx, lkz: c.lkz, lkT: c.lkT, cand: c.cand, det: c.det, detN: c.detN, expo: c.expo, scan: c.scan, spotT: c.spotT, clT: c.clT, cl0: c.cl0, cl1: c.cl1, cl2: c.cl2, cl3: c.cl3,
+        tgt: c.tgt, tgtT: c.tgtT, seenT: c.seenT, lkx: c.lkx, lkz: c.lkz, lkT: c.lkT, cand: c.cand, det: c.det, detN: c.detN, expo: c.expo, scan: c.scan, spotT: c.spotT, spotA: c.spotA, clT: c.clT, cl0: c.cl0, cl1: c.cl1, cl2: c.cl2, cl3: c.cl3,
         e0o: c.e0o, e0t: c.e0t, e0v: c.e0v, e0k: c.e0k, e0x: c.e0x, e0z: c.e0z, e0X: c.e0X, e0Z: c.e0Z,
         e1o: c.e1o, e1t: c.e1t, e1v: c.e1v, e1k: c.e1k, e1x: c.e1x, e1z: c.e1z, e1X: c.e1X, e1Z: c.e1Z,
         acqT: c.acqT, aimT: c.aimT, cool: c.cool, burst: c.burst, mag: c.mag, ammo: c.ammo, reloadT: c.reloadT, heat: c.heat, rngE: c.rngE, rngTgt: c.rngTgt,
@@ -909,7 +909,8 @@
     let _nc = 0, _cx = 0, _cz = 0, _cs = 0, _fx = 0, _fz = 0, _cr2 = 0, _self = -1, _wide = false;
     let CL8 = new I32(0);                 // each man's short list of the nearest eight in his sector (stride 8)
     function visitCand(o) {
-      if (o === _self) return;
+      // (a man who runs is let go: he was taken for a mark and dropped again at every look, and kept the winners "in contact", down on their knees, for as long as his back could be seen)
+      if (o === _self || G.life[o] === LIFE.routed) return;
       const dx = G.x[o] - _cx, dz = G.z[o] - _cz, d2 = dx * dx + dz * dz;
       if (d2 > _cr2) return;
       // his sector: 200 degrees off his facing, all round inside 25 m or once in contact
@@ -1465,6 +1466,8 @@
         // ---- no contact: the order (march, hold, bounding overwatch). A man
         // who was in a fight stays down for a while after it goes quiet.
         const quiet = simT - G.contactT[r] > 12;
+        // (the wounded first: it was looked to only while there was an enemy, and when the shooting stopped they bled where they lay with mates standing beside them)
+        if (!(sq >= 0 && SQ.oK[sq] === 4) && aidStep(r, D, sq, false, tx, tz)) return;
         if (task === TASK.hold || task === TASK.base) {
           /* A HELD LINE DIGS IN: each man finds the best thing to be behind
              within a few strides of where he formed up, once, and waits there
@@ -3085,6 +3088,12 @@
       if (p >= 0) {
         if (!alive(p) || !G.down[p] || G.aidBy[p] !== r) { G.aidOn[r] = -1; G.drg[r] = 0; return false; }
         const dx = G.x[p] - G.x[r], dz = G.z[p] - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
+        // his squad is going back: he takes him along, and again when he has got his breath
+        if (G.drg[r] === 2 && sq >= 0 && SQ.task[sq] === TASK.breakc && tx === tx && !pinned && d < 1.8) {
+          const bx = G.x[r] - tx, bz = G.z[r] - tz, bl = Math.hypot(bx, bz) || 1;
+          G.gx[r] = G.x[r] + bx / bl * 13; G.gz[r] = G.z[r] + bz / bl * 13; G.drg[r] = 1; G.aidEnd[r] = I.simT; setPost(r, POST.stand, true); G.mv[r] = MOVE.drag;
+          return true;
+        }
         if (G.drg[r] === 1) {
           // (twenty seconds of it is all he has; a man pinned lets go sooner)
           if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) > 0.4 && I.simT - G.aidEnd[r] < (pinned ? 3 : 20)) { G.mv[r] = MOVE.drag; return true; }
@@ -3095,7 +3104,7 @@
           G.gx[r] = G.x[p] - dx / d * 0.7; G.gz[r] = G.z[p] - dz / d * 0.7;
           // the last strides low (a crawl under fire), the rest a rush
           if (d < 6 && (pinned || I.simT - G.crackT[r] < 3)) { if (G.post[r] === POST.stand) setPost(r, POST.prone, true); G.mv[r] = MOVE.crawl; }
-          else { setPost(r, POST.stand, true); G.mv[r] = MOVE.rush; G.rushT[r] = 0; }
+          else { setPost(r, POST.stand, true); G.mv[r] = I.simT - G.contactT[r] > 6 ? MOVE.run : MOVE.rush; G.rushT[r] = 0; }
           G.aidEnd[r] = 0;
           return true;
         }
@@ -3115,7 +3124,8 @@
         G.mv[r] = MOVE.hold;
         G.face[r] = Math.atan2(dx, dz);
         if (G.post[r] === POST.stand) setPost(r, POST.kneel, true);
-        if (G.aidEnd[r] <= 0) G.aidEnd[r] = I.simT + 14 + 16 * (1 - D.press) + rnd() * 8;
+        // (his weight on the wound from the first moment: he bleeds half as fast while it is being packed)
+        if (G.aidEnd[r] <= 0) { G.aidEnd[r] = I.simT + 14 + 16 * (1 - D.press) + rnd() * 8; if (G.bleed[p] > 0.004) G.bleed[p] = Math.max(0.004, G.bleed[p] * 0.45); }
         if (I.simT >= G.aidEnd[r]) {
           // packed, tied off: the bleeding mostly stopped
           G.bleed[p] *= 0.12;
@@ -3128,7 +3138,9 @@
       }
       if (D.aid <= 0 || pinned || sq < 0) return false;
       const task = SQ.task[sq];
-      if (task === TASK.assault || task === TASK.breakc || task === TASK.gone) return false;
+      if (task === TASK.assault || task === TASK.gone) return false;
+      const back = task === TASK.breakc;                          // (falling back: only the man at his elbow, and two of a squad at the most)
+      if (back) { let n = 0; for (let j = 0; j < 10; j++) { const o = SQ.mem[sq * 10 + j]; if (o >= 0 && G.aidOn[o] >= 0 && fighting(o)) n++; } if (n > 1) return false; }
       if (G.slot[r] === 0 && SQ.cnt[sq] > 2) return false;          // the leader runs the fight
       const base = sq * 10;
       for (let j = 0; j < 10; j++) {
@@ -3136,7 +3148,7 @@
         if (w < 0 || w === r || !alive(w) || !G.down[w] || G.aidBy[w] >= 0 && alive(G.aidBy[w]) && G.aidOn[G.aidBy[w]] === w) continue;
         if (G.bleed[w] < 0.002) continue;                          // he is not bleeding out
         const d = Math.hypot(G.x[w] - G.x[r], G.z[w] - G.z[r]);
-        if (d > D.aid) continue;
+        if (d > (back ? 7 : D.aid)) continue;
         // the nearest free mate goes
         let nearer = false;
         for (let k = 0; k < 10 && !nearer; k++) {
@@ -3145,10 +3157,41 @@
           if (Math.hypot(G.x[w] - G.x[o], G.z[w] - G.z[o]) < d - 0.5) nearer = true;
         }
         if (nearer) continue;
-        G.aidOn[r] = w; G.aidBy[w] = r; G.aidEnd[r] = 0; G.drg[r] = 0;
+        G.aidOn[r] = w; G.aidBy[w] = r; G.aidEnd[r] = 0; G.drg[r] = back ? 2 : 0;
+        if (back) { I.led.drags = (I.led.drags || 0) + 1; ev(EV.drag, w, r, 0); if (d > 1.2) G.drg[r] = 0; }
         return aidStep(r, D, sq, pinned, tx, tz);
       }
-      return false;
+      if (back) return false;
+      /* SOMEBODY ELSE'S. His own squad is all right, or has nobody left to see to: the
+         nearest man of the side who lies bleeding with no mate of his own to come. Farther
+         when nobody is shooting; and when it is over, theirs as well as ours. */
+      const L = lying(), won = !FN[G.side[r] ? 0 : 1], R = won ? 170 : I.simT - G.contactT[r] > 6 ? 45 : D.aid;
+      if (!won && I.simT - G.contactT[r] <= 6 && G.tgt[r] >= 0) return false;
+      if (I.simT < G.spotA[r]) return false;
+      G.spotA[r] = I.simT + 1 + rnd();
+      let bw = -1, bd = R * R;
+      for (let k = 0; k < L.length; k++) {
+        const w = L[k];
+        if ((G.side[w] !== G.side[r] && !won) || !alive(w) || !G.down[w] || G.bleed[w] < 0.002) continue;
+        const h = G.aidBy[w];
+        if (h >= 0 && G.aidOn[h] === w && fighting(h)) continue;
+        const dx = G.x[w] - G.x[r], dz = G.z[w] - G.z[r], d2 = (dx * dx + dz * dz) * (G.side[w] === G.side[r] ? 1 : 2.2);
+        if (d2 < bd) { bd = d2; bw = w; }
+      }
+      if (bw < 0) return false;
+      G.aidOn[r] = bw; G.aidBy[bw] = r; G.aidEnd[r] = 0; G.drg[r] = 0;
+      return aidStep(r, D, sq, pinned, tx, tz);
+    }
+    // whoever lies wounded and bleeding, both sides, looked up at most twice a second
+    let lieAt = -9; const LIE = [], FN = [1, 1];        // (FN: how many of each side are still in it, whoever runs left out)
+    function lying() {
+      if (I.simT - lieAt < 0.5 && I.simT >= lieAt) return LIE;
+      lieAt = I.simT; LIE.length = 0; FN[0] = FN[1] = 0;
+      for (let r = 0, n = I.nRows || 0; r < n; r++) {
+        if (G.life[r] !== LIFE.alive) continue;
+        if (!G.down[r]) FN[G.side[r] ? 1 : 0]++; else if (LIE.length < 400 && !G.ext[r] && G.bleed[r] >= 0.002) LIE.push(r);
+      }
+      return LIE;
     }
     // the side's contact, by 250 m cell: when, and the threat's bearing point
     const PCN = [new Map(), new Map()];
@@ -3297,7 +3340,7 @@
          went, and ten steady men sat on a lost field for good. */
       // (men after ONE man do not run because their army stands badly in the books: their own losses count, below)
       if (A && !o.press && (A.broken || A.morale + (A.shock || 0) < 0.2) && task0 !== TASK.gone) {
-        if (steady ? !inContact && task0 !== TASK.breakc : P > D.nerve * 0.8 || !inContact) { routSquad(sq); return; }
+        if (steady ? !inContact && (task0 !== TASK.breakc || I.simT - SQ.lastC[sq] > 6) : P > D.nerve * 0.8 || !inContact) { routSquad(sq); return; }
         if (task0 !== TASK.breakc) { SQ.task[sq] = TASK.breakc; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; SQ.brkX[sq] = cx; SQ.brkZ[sq] = cz; SQ.brkT[sq] = I.simT; }
         if (Math.hypot(cx - SQ.brkX[sq], cz - SQ.brkZ[sq]) > 150) { routSquad(sq); return; }
         if (I.simT - SQ.boundT[sq] > 5) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
