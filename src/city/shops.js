@@ -1734,9 +1734,19 @@
   /* IS THIS SHOP SHUT. The one answer: who has been called up, the state's own offices (city/civic.js), then its
      hours. Its keeper opens a few minutes early and locks up a few minutes late, every one at his own, so a street
      goes dark one window after the other and not all in one second. */
+  /* A STORY NEEDS HIM TONIGHT: CBZ.shopStays(lot, who, true) keeps this one shop open past its hours, its keeper behind the
+     counter, its light on, until the same `who` says false. (`who`: your file's own word, so that two stories do not shut
+     each other's shop.) Nobody opens the shop of a man at the front. */
+  const STAYS = new Map();
+  CBZ.shopStays = function (lot, who, on) {
+    if (!lot || !who) return false; const S = STAYS.get(lot);
+    if (on) { if (S) S.add(who); else STAYS.set(lot, new Set([who])); } else if (S && S.delete(who) && !S.size) STAYS.delete(lot);
+    return STAYS.has(lot);
+  };
   function shopShut(lot) {
     if (!lot) return false;
     if (calledUp(lot)) return true;
+    if (STAYS.size && STAYS.has(lot)) return false;
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
     const ch = (CBZ.civic && CBZ.civic.hours) ? CBZ.civic.hours(lot.kind) : null;
     if (ch) return h < ch.open || h >= ch.close;
