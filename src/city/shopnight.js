@@ -112,7 +112,7 @@
   }
   function gone(v) { if (CBZ.cityDespawnPed) CBZ.cityDespawnPed(v); }
   // off his post, and on his own feet (city/errand.js walks him)
-  function take(r, v) { const b = r.lot.building; if (b.vendor === v) b.vendor = null; v.vendor = null; v._shopMan = r.lot; v._keepFree = false; r.man = v; r.pt = r.bt = 0; r.hid = 0; CBZ.cityErrand.hold(v); }
+  function take(r, v) { const b = r.lot.building; if (b.vendor === v) b.vendor = null; v.vendor = null; v._shopMan = r.lot; v._keepFree = false; r.man = v; r.pt = r.pt0 = r.bt = 0; r.hid = 0; CBZ.cityErrand.hold(v); }
   // something has happened to him: he is the shop's keeper again, and city/keepers.js knows what he does
   function giveBack(r, loose) { const v = r.man; r.man = null; r.ph = ""; r.dark = r.shut; if (!v || v.dead) { if (v) r.lot.building.vendor = v; return; } v.controlled = false; v._navOk = false; v.moveOrder = null; v._errandTo = null; v._keepThrough = false; v.vendor = r.lot; v._shopMan = null; if (loose) v._keepFree = true; r.lot.building.vendor = v; }
 
@@ -151,20 +151,23 @@
   // the foot of the stairs in it, on the shop's floor
   function stairs(l) { const b = l.building, c = b._stairCore, h = c && c.head; if (!h) return null; const a = +b.frameYaw || 0, C = Math.cos(a), S = Math.sin(a), o = centre(l), x = h.x + (h.nx || 0) * 0.6, z = h.z + (h.nz || 0) * 0.6; return { x: o.x + x * C + z * S, z: o.z - x * S + z * C }; }
 
+  // how long that way may take him, round what stands in it (a shop downtown is twenty-five metres deep: fourteen seconds, once for all, ended half way)
+  function goes(v, q) { return 10 + hyp(v.pos, q.x, q.z) / 0.7; }
+
   // one step of whoever is on his way home, or in
   function walk(r, d) {
     const v = r.man, E = CBZ.cityErrand, w = r.way, l = r.lot;
     if (!v || v.dead || !v.pos || v.group && !v.group.parent) { r.man = null; r.ph = ""; if (v && v.dead) l.building.vendor = v; return; }
     if (troubled(v)) { giveBack(r, true); return; }
     r.pt += d;
-    const to = function (q, m) { return hyp(v.pos, q.x, q.z) < m; }, next = function (p) { r.ph = p; r.pt = 0; };
+    const to = function (q, m) { return hyp(v.pos, q.x, q.z) < m; }, next = function (p) { r.ph = p; r.pt = r.pt0 = 0; };
     const out = r.ph === "floor" || r.ph === "door" || r.ph === "key";
     // you have gone, and nobody sees him do the rest
     if (out && !near(l, 24) && unseen(v.pos)) { if ((r.hid += d) > 2) { r.man = null; r.ph = ""; gone(v); shutNow(r); return; } } else if (out) r.hid = 0;
     switch (r.ph) {
       case "floor": {
-        const at = w.inside; if (!to(at, 0.85) && r.pt < 14) { E.go(v, at.x, at.z); break; }
-        if (r.pt >= 14 && !to(at, 2.2)) { if (unseen(v.pos)) { r.man = null; r.ph = ""; gone(v); shutNow(r); } else E.stand(v); break; }        // (he cannot get round his counter: he stands there till you look away)
+        const at = w.inside; if (!r.pt0) r.pt0 = goes(v, at); if (!to(at, 0.85) && r.pt < r.pt0) { E.go(v, at.x, at.z); break; }
+        if (r.pt >= r.pt0 && !to(at, 2.2)) { if (unseen(v.pos)) { r.man = null; r.ph = ""; gone(v); shutNow(r); } else E.stand(v); break; }        // (he cannot get round his counter: he stands there till you look away)
         next(r.lives ? "key" : "door"); break;
       }
       case "door": if (!to(w.out, 0.55) && r.pt < 7) E.through(v, w.out, 1.5, w); else next("key"); break;
@@ -180,7 +183,7 @@
       case "post": { const s = l.building.vendorSpot; 
         // (he is put exactly on his spot only while nobody looks; else he stands where he has walked to)
         if (unseen(v.pos) && unseen({ x: s.x, y: v.pos.y, z: s.z })) { v.pos.x = s.x; v.pos.z = s.z; if (CBZ.bodyTeleported) CBZ.bodyTeleported(v); }
-        if (!to(s, 0.9) && r.pt < 9) { E.go(v, s.x, s.z); break; }
+        if (!r.pt0) r.pt0 = goes(v, s); if (!to(s, 0.9) && r.pt < r.pt0) { E.go(v, s.x, s.z); break; }
         const there = to(s, 1.1); giveBack(r, !there); if (there && s.face != null && CBZ.cityPedFaceYaw) CBZ.cityPedFaceYaw(v, s.face, 1.5); break; }
       default: giveBack(r, true);
     }

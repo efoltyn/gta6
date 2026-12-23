@@ -1007,6 +1007,24 @@
       K.bistroChair = kindOf([{ b: c, role: "main", kind: "metal" }]);
     })();
 
+    // ---- WHAT EACH IS FROM ACROSS THE STREET (a phone: core/drawpack.js plainForms). A few boxes and tubes in its own
+    // colours, never farther off its shape than `err` metres; the thing itself stands where that much can be seen.
+    K.hydrant.plain = { err: 0.05, reach: 0.4, r: 0.6, y: 0.4, parts: [
+      { tube: [0.121, 0.67], at: [0, 0.34, 0], hex: 0x942921 }, { tube: [0.15, 0.05], at: [0, 0.675, 0], hex: 0x7a2019, min: 0.05 }, { tube: [0.105, 0.13], at: [0, 0.75, 0], hex: 0x962a21 },
+      { tube: [0.05, 0.5], at: [0, 0.53, 0], turn: [0, 0, HP], hex: 0xb0776a, min: 0.09 }, { box: [0.155, 0.155, 0.13], at: [0, 0.47, -0.185], hex: 0xb58f82, min: 0.12 }, { tube: [0.165, 0.06], at: [0, 0.03, 0], hex: 0x6d1f19, min: 0.05 }] };
+    K.bin.plain = { err: 0.05, reach: 0.5, r: 0.6, y: 0.4, parts: [{ tube: [0.274, 0.72], at: [0, 0.36, 0], hex: 0x23362b }, { tube: [0.288, 0.075], at: [0, 0.745, 0], hex: 0x1c2c23, min: 0.07 }] };
+    K.meter.plain = { err: 0.05, reach: 0.25, r: 0.75, y: 0.7, parts: [
+      { tube: [0.038, 1.03], at: [0, 0.515, 0], hex: 0x666c72 }, { box: [0.19, 0.235, 0.152], at: [0, 1.145, 0], hex: 0x3c4448 }, { tube: [0.096, 0.15], at: [0, 1.28, 0], turn: [HP, 0, 0], hex: 0x6d747a }, { box: [0.105, 0.105, 0.156], at: [0, 1.285, 0], hex: 0x2b3632, min: 0.1 }] };
+    K.grate.plain = { err: 0.05, reach: 1.2, r: 0.9, parts: [{ box: [1.24, 0.018, 1.24], at: [0, 0.011, 0], hex: 0x2d2b29, flat: 1.24 }, { box: [1.12, 0.012, 1.12], at: [0, 0.018, 0], hex: 0x32281e, flat: 1.12 }] };
+    K.bench.plain = { err: 0.05, reach: 0.6, r: 1.1, y: 0.45, parts: [
+      { box: [1.8, 0.034, 0.43], at: [0, 0.444, 0.005], hex: 0x6f4d2b }, { box: [1.8, 0.33, 0.03], at: [0, 0.69, -0.232], turn: [-0.14, 0, 0], hex: 0x6b4a2a },
+      { box: [0.05, 0.43, 0.05], at: [-0.8, 0.215, 0.19], hex: 0x2a2d30, min: 0.06 }, { box: [0.05, 0.43, 0.05], at: [0.8, 0.215, 0.19], hex: 0x2a2d30, min: 0.06 },
+      { box: [0.05, 0.86, 0.05], at: [-0.8, 0.43, -0.2], turn: [-0.14, 0, 0], hex: 0x2a2d30, min: 0.06 }, { box: [0.05, 0.86, 0.05], at: [0.8, 0.43, -0.2], turn: [-0.14, 0, 0], hex: 0x2a2d30, min: 0.06 }] };
+    K.mailbox.plain = { err: 0.05, reach: 0.5, r: 0.8, y: 0.6, parts: [
+      { box: [0.46, 0.62, 0.52], at: [0, 0.66, 0], hex: 0x20407a }, { tube: [0.23, 0.52], at: [0, 0.965, 0], turn: [HP, 0, 0], hex: 0x21427d }, { box: [0.465, 0.15, 0.21], at: [0, 0.78, 0.02], hex: 0xb0b0ae, min: 0.1 }].concat([[-0.2, -0.22], [0.2, -0.22], [-0.2, 0.22], [0.2, 0.22]].map(function (q) { return { box: [0.045, 0.34, 0.045], at: [q[0], 0.17, q[1]], hex: 0x1b2230, min: 0.06 }; })) };
+    for (let vi = 0; vi < NEWS_LIVERY.length; vi++) K["newsbox" + vi].plain = { err: 0.05, reach: 0.5, r: 0.8, y: 0.6, parts: [
+      { box: [0.5, 0.66, 0.44], at: [0, 0.67, 0], hex: NEWS_LIVERY[vi] }, { box: [0.54, 0.05, 0.49], at: [0, 1.03, 0.01], hex: NEWS_LIVERY[vi] }, { box: [0.34, 0.28, 0.02], at: [-0.02, 0.76, 0.232], hex: 0xb4b1a7, min: 0.25 },
+      { box: [0.044, 0.32, 0.044], at: [-0.17, 0.18, -0.02], hex: 0x2a2d31, min: 0.06 }, { box: [0.044, 0.32, 0.044], at: [0.17, 0.18, -0.02], hex: 0x2a2d31, min: 0.06 }, { box: [0.5, 0.03, 0.4], at: [0, 0.015, 0], hex: 0x2a2d31, flat: 0.4 }] };
     _kerbKit = K;
     return K;
   }
@@ -3030,7 +3048,7 @@
       // heads are DoubleSide: the visors are open tubes you see the inside of
       part("headTop", "signal-head-arm", HW.vehicleHead("top"), MDS, { cast: true });
       part("headSide", "signal-head-pole", HW.vehicleHead("side"), MDS, {});
-      part("pedHead", "ped-head", HW.pedHead(), MDS, {});
+      part("pedHead", "ped-head", HW.pedHead(), MDS, { plain: HW.pedHeadPlain() });
     }
 
     yield;
@@ -3195,9 +3213,9 @@
       const M = HW.hardwareMaterial(false);
       const postGeo = HW.luminaire(LM, true, "city"), lumGeo = HW.luminaire(LM, false, "city");
       if (CBZ.gpuOnlyAttrs) { CBZ.gpuOnlyAttrs(postGeo, ["normal", "color"]); CBZ.gpuOnlyAttrs(lumGeo, ["normal", "color"]); }
-      HWSET.lampPost = { set: HW.chunked("lamp-post", postGeo, M, lampPosts, { cast: true }).addTo(root), geo: postGeo, mat: M, items: lampPosts };
+      HWSET.lampPost = { set: HW.chunked("lamp-post", postGeo, M, lampPosts, { cast: true, plain: HW.luminairePlain(LM, true) }).addTo(root), geo: postGeo, mat: M, items: lampPosts };
       const lumItems = mastLums.map(function (m) { return { x: m.x, y: m.y, z: m.z, ry: m.ang }; });
-      HWSET.lum = { set: HW.chunked("mast-luminaire", lumGeo, M, lumItems, { cast: true }).addTo(root), geo: lumGeo, mat: M, items: lumItems };
+      HWSET.lum = { set: HW.chunked("mast-luminaire", lumGeo, M, lumItems, { cast: true, plain: HW.luminairePlain(LM, false) }).addTo(root), geo: lumGeo, mat: M, items: lumItems };
       const lenses = HW.chunked("lamp-lens", HW.lampLens(), headLampM, lampBulbSpots.map(function (sp) {
         return { x: sp.x + Math.sin(sp.ang) * LO.bulbZ, y: sp.y0 + LO.bellyY - 0.004, z: sp.z + Math.cos(sp.ang) * LO.bulbZ, ry: sp.ang };
       // THE LENS IS A NEAR THING. A flat glass facing straight down is edge-on
@@ -3791,14 +3809,16 @@
       const VKIT = CBZ.vegetationKit;
       const GRAM = !!(CBZ.treeCrownGeo && CBZ.treeTrunkGeo);
       const trunkM = VKIT ? VKIT.material("wood", 0x8c6a48) : smat(0x6e4a2c);
-      const crownMs = VKIT ? [VKIT.material("foliage", 0x5f9a4c), VKIT.material("foliage", 0x76a856)] : [smat(0x3f7d3a), smat(0x4f9942)];
+      const CROWN = [0x5f9a4c, 0x76a856]; let crownMs = VKIT ? [VKIT.material("foliage", CROWN[0]), VKIT.material("foliage", CROWN[1])] : [smat(0x3f7d3a), smat(0x4f9942)];
       const trunkGeo = GRAM ? geo("streetTreeTrunk", () => {
         const tg = CBZ.treeTrunkGeo({ rTop: 0.09, rBase: 0.15, h: 2.9, seg: 7,
           roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "street" });
         return CBZ.streetPropKit ? CBZ.streetPropKit.barkShade(tg) : tg;   // else the bark draws black
       }) : null;
-      const crownGeo = GRAM ? geo("streetTreeCrown", () => CBZ.treeCrownGeo({ tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66,
+      let crownGeo = GRAM ? geo("streetTreeCrown", () => CBZ.treeCrownGeo({ tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66,
         site: "street", leaf: !!VKIT, cards: 12 })) : null;
+      // (each leaf card once, not once a side; and from down the street every other card, grown: world/vegetation.js)
+      let crownFar = null; { const one = crownGeo && VKIT && VKIT.thin(crownGeo), half = one && VKIT.midOf(crownGeo); if (one) { crownFar = half && VKIT.thin(half); crownGeo = one; crownMs = [VKIT.thinMaterial(CROWN[0]), VKIT.thinMaterial(CROWN[1])]; } }
       const CROWN_Y = 2.3;
       const trunkItems = [], crownItems = [[], []], treeFeet = [];
       function tree(x, z, yAt) {
@@ -4089,7 +4109,7 @@
         const tinyClutter = kind === "grate" || kind === "meter" || kind === "hydrant" || kind === "bin";
         KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], {
           cast: !tinyClutter,
-          maxDist: CBZ.isMobileDevice ? { px: 0.9 } : (tinyClutter ? 95 : "sight")
+          maxDist: CBZ.isMobileDevice ? { px: 0.9 } : (tinyClutter ? 95 : "sight"), plain: Kd.plain
         }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS[kind].meshes.length;
       }
@@ -4097,12 +4117,14 @@
       // planted every kerb tree in view inside a 560-1400 m fog
       if (GRAM && trunkItems.length) {
         if (CBZ.gpuOnlyAttrs) { CBZ.gpuOnlyAttrs(trunkGeo, ["normal", "color"]); CBZ.gpuOnlyAttrs(crownGeo, ["normal", "color"]); }
-        KERB_SETS._trunk = HW.chunked("kerb-tree-trunk", trunkGeo, trunkM, trunkItems, { cast: true, maxDist: "sight" }).addTo(root);
+        KERB_SETS._trunk = HW.chunked("kerb-tree-trunk", trunkGeo, trunkM, trunkItems, { cast: true, maxDist: "sight",
+          plain: VKIT ? { err: 0.05, reach: 0.6, r: 1.6, y: 1.4, parts: [{ tube: [0.135, 1.4], at: [0, 0.7, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.105, 1.6], at: [0, 2.1, 0], rgb: [0.0998, 0.0488, 0.0183] }] } : null }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS._trunk.meshes.length;
         for (let c = 0; c < 2; c++) {
           if (!crownItems[c].length) continue;
           const dm = VKIT && VKIT.depthMaterial && crownGeo.userData && crownGeo.userData.leafCards ? VKIT.depthMaterial("foliage") : null;
           KERB_SETS["_crown" + c] = HW.chunked("kerb-tree-crown" + c, crownGeo, crownMs[c], crownItems[c], { cast: true, maxDist: "sight",
+            plain: crownFar ? { err: 0.12, reach: 1e6, r: 2.2, y: 1.2, parts: [{ geo: crownFar, mat: VKIT.thinMaterial(), key: "crown", hex: CROWN[c], srgb: true }] } : null,
             perMesh: function (im) { if (dm) im.customDepthMaterial = dm; } }).addTo(root);
           KERB_STATS.drawSets += KERB_SETS["_crown" + c].meshes.length;
         }

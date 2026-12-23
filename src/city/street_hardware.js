@@ -399,6 +399,25 @@
       return p.geometry();
     });
   }
+  // WHAT THEY ARE FROM ACROSS THE STREET (a phone: core/drawpack.js plainForms)
+  function pedHeadPlain() {
+    const by = 1.05 - D.PED_Y;
+    return { err: 0.05, reach: 0.5, r: 1.3, y: -0.5, parts: [{ box: [0.44, 0.8, 0.3], at: [0, 0, D.PED_OUT - 0.05], hex: HOUSING }, { box: [0.05, 0.6, 0.18], at: [0, 0, 0.09], hex: GALV_DK, min: 0.18 }, { box: [0.12, 0.18, 0.075], at: [0, by, 0.038], hex: 0x272a2e, min: 0.12 }] };
+  }
+  function luminairePlain(LM, withPole) {
+    const top = LM.poleH - 0.3, y0 = top - 0.25, yT = LM.tipY, bend = Math.min(1.1, LM.tipZ * 0.45), o = lumOffsets(LM), P = [];
+    const bar = function (y1, z1, y2, z2, r) { const l = Math.hypot(y2 - y1, z2 - z1); P.push({ tube: [r, l + r * 0.6], at: [0, (y1 + y2) / 2, (z1 + z2) / 2], turn: [Math.atan2(z2 - z1, y2 - y1), 0, 0], hex: GALV }); };
+    if (withPole) {
+      P.push({ tube: [0.295, 0.3], at: [0, 0.05, 0], hex: CONCRETE, min: 0.12 }, { tube: [0.18, 0.44], at: [0, 0.4, 0], hex: 0x3b3f44, min: 0.1 });
+      const R = function (y) { return 0.155 + (LM.poleR - 0.155) * (y - 0.2) / (top - 0.2); }, m = 0.2 + (top - 0.2) * 0.5;
+      P.push({ tube: [R((0.2 + m) / 2), m - 0.2], at: [0, (0.2 + m) / 2, 0], hex: GALV }, { tube: [R((top + m) / 2), top - m], at: [0, (top + m) / 2, 0], hex: GALV });
+    }
+    // (the head's underside stays over the lit glass in it, a mesh of its own. The bend of the davit in two pieces, its arm in one)
+    const h = yT - y0, bz = function (t) { return [(1 - t) * (1 - t) * y0 + (2 * (1 - t) * t + t * t) * yT, t * t * bend]; }, a = bz(0.5), b = bz(0.8);
+    bar(y0, 0, a[0], a[1], 0.08); bar(a[0], a[1], b[0], b[1], 0.075); bar(b[0], b[1], yT, LM.tipZ, 0.066);
+    P.push({ tube: [0.253, 0.1, 0.49], at: [0, o.bellyY + 0.075, o.headZ], hex: LUM_BODY }, { tube: [0.18, 0.07, 0.35], at: [0, o.bellyY + 0.15, o.headZ], hex: LUM_BODY, min: 0.1 });
+    return { err: 0.05, reach: 1e6, r: LM.poleH * 0.62 + 1, y: LM.poleH / 2, parts: P };
+  }
   // lens-only geometries (no vertex colour: tint lives in instanceColor)
   function discZ(r, seg) {
     const p = new Proto(); p.noColor = true;
@@ -517,7 +536,7 @@
     return reach;
   }
   let live = [], tickOn = false, looks = 0;
-  function resetSets() { live = []; }
+  function resetSets() { live = []; if (CBZ.plainForms) CBZ.plainForms.clear(); }
   function register(set) {
     live.push(set);
     if (!tickOn && CBZ.onAlways) {
@@ -644,6 +663,7 @@
       im.userData.streetHardware = name;
       if (o.userData) for (const k in o.userData) im.userData[k] = o.userData[k];
       if (o.perMesh) o.perMesh(im, idx.length);
+      if (o.plain && CBZ.plainForms) CBZ.plainForms.add(im, o.plain);
       set.meshes.push(im);
     });
     return set;
@@ -839,7 +859,7 @@
     Proto: Proto,
     mastPole: mastPole, mastArm: mastArm, pedPole: pedPole,
     vehicleHead: vehicleHead, pedHead: pedHead,
-    luminaire: luminaire, lumOffsets: lumOffsets,
+    luminaire: luminaire, lumOffsets: lumOffsets, luminairePlain: luminairePlain, pedHeadPlain: pedHeadPlain,
     signalLens: signalLens, pedLens: pedLens, lampLens: lampLens,
     pedTexture: pedTexture,
     hardwareMaterial: hardwareMaterial, chunked: chunked, cullSets: cullSets, resetSets: resetSets, registerMeshes: registerMeshes, setInst: setInst, CELL: CELL,

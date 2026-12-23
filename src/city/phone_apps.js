@@ -767,7 +767,6 @@
         return ok ? { ok: true, line: "It's yours. Pickup's marked." } : { ok: false, why: "Somebody took it." };
       }; };
       return { line: "Dispatch.", choices: [
-        { id: "delivery", label: "Take delivery", run: job("delivery") },
         { id: "taxi", label: "Drive taxi", run: job("taxi") },
         { id: "smuggle", label: "Smuggle", run: job("smuggle") },
       ] };

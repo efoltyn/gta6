@@ -305,6 +305,11 @@
     return p.done();
   }
 
+  // the inside of a dish (seen from its own front there was none: a bare feed arm on a post)
+  function hollow(g) {
+    const q = g.clone(), X = q.index.array, N = q.attributes.normal.array; for (let i = 0; i < X.length; i += 3) { const a = X[i]; X[i] = X[i + 1]; X[i + 1] = a; } for (let i = 0; i < N.length; i++) N[i] = -N[i];
+    return q;
+  }
   // a telecom mast on a tall roof: a guyed lattice-look pole on a ballast
   // frame, two panel antennas and a microwave dish, an aircraft warning light
   function mastProto() {
@@ -316,7 +321,7 @@
     for (const a of [0, 2.094, 4.189]) p.box(0.26, 1.3, 0.08, 0xdcdcd8, Math.cos(a) * 0.24, 6.4, Math.sin(a) * 0.24, 0, -a, 0);   // panel antennas
     const dish = new THREE.SphereGeometry(0.42, 12, 4, 0, Math.PI * 2, 0, Math.PI / 3);
     dish.rotateZ(Math.PI / 2);
-    p.add(dish, 0xe2e2de, 0.32, 4.6, 0);                           // microwave dish
+    p.add(hollow(dish), 0xc4c4c0, 0.32, 4.6, 0); p.add(dish, 0xe2e2de, 0.32, 4.6, 0);      // microwave dish
     p.cyl(0.04, 0.04, 0.3, 6, STEEL, 0.15, 4.6, 0, 0, 0, Math.PI / 2);
     p.cyl(0.06, 0.06, 0.1, 6, 0xb3261e, 0, 7.35, 0);               // warning light
     return p.done();
@@ -329,7 +334,7 @@
     p.cyl(0.04, 0.04, 0.9, 6, GALV, 0, 0.55, 0);
     const dish = new THREE.SphereGeometry(0.5, 12, 4, 0, Math.PI * 2, 0, Math.PI / 3);
     dish.rotateX(-Math.PI / 2 - 0.6);
-    p.add(dish, 0xe6e6e2, 0, 1.05, -0.12);
+    p.add(hollow(dish), 0xc8c8c4, 0, 1.05, -0.12); p.add(dish, 0xe6e6e2, 0, 1.05, -0.12);
     p.cyl(0.015, 0.015, 0.55, 5, STEEL, 0, 1.15, 0.12, 0.6, 0, 0);    // feed arm
     return p.done();
   }
@@ -389,8 +394,34 @@
       im.instanceMatrix.needsUpdate = true;
       root.add(im);
       out.push(im);
+      const plain = PLAIN(self.name); if (plain && CBZ.plainForms) CBZ.plainForms.add(im, plain);
     });
   };
+  /* WHAT THEY ARE FROM THE STREET, OR FROM THE NEXT ROOF (a phone: core/drawpack.js plainForms). A roof unit is 820 triangles,
+     a water tank 1,350, and a street has fifty roofs in view that nobody stands on. A drain is flat on its roof: from below
+     there is none. */
+  let plainL = null;
+  function PLAIN(name) {
+    if (!plainL) {
+      const tank = DK.proto();
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) tank.box(0.17, 2.24, 0.17, STEEL, sx * 0.9, 1.12, sz * 0.9);
+      tank.box(2.5, 0.14, 2.5, STEEL_D, 0, 2.3, 0); tank.cyl(1.25, 1.25, 2.62, 12, 0x73604c, 0, 3.67, 0); tank.cone(1.34, 0.82, 12, 0x4b4038, 0, 5.39, 0); for (const s of [-1, 1]) tank.box(3.0, 0.24, 0.22, STEEL, 0, 0.12, s * 0.9);
+      plainL = {
+        rtu: { err: 0.06, reach: 1.2, r: 1.9, y: 0.8, parts: [{ box: [2.31, 1.09, 1.21], at: [0, 0.885, 0], hex: 0xc4c1b6 }, { box: [2.18, 0.34, 1.1], at: [0, 0.17, 0], hex: 0x85898b }, { box: [0.98, 0.78, 1.25], at: [0.7, 0.86, 0], hex: 0x65686a, min: 0.3 },
+          { tube: [0.4, 0.11], at: [0.67, 1.465, 0], hex: 0x55585a, min: 0.3 }, { box: [0.34, 0.33, 0.96], at: [-1.28, 1.05, 0], hex: 0xa6a399, min: 0.25 }, { box: [0.26, 0.34, 0.12], at: [-0.95, 0.72, 0.66], hex: 0x8a8e91, min: 0.2 }] },
+        fan: { err: 0.06, reach: 0.7, r: 0.8, y: 0.45, parts: [{ box: [0.7, 0.33, 0.7], at: [0, 0.165, 0], hex: 0x86898c }, { tube: [0.29, 0.15], at: [0, 0.4, 0], hex: 0xb3b7b9 }, { tube: [0.2, 0.2], at: [0, 0.57, 0], hex: 0xb3b7b9 }, { tube: [0.45, 0.06], at: [0, 0.675, 0], hex: 0xa6aaac }, { tube: [0.34, 0.08], at: [0, 0.74, 0], hex: 0xb3b7b9, min: 0.08 }, { tube: [0.18, 0.13], at: [0, 0.835, 0], hex: 0xb3b7b9, min: 0.1 }] },
+        vent: { err: 0.04, reach: 0.12, r: 0.4, y: 0.3, parts: [{ tube: [0.057, 0.56], at: [0, 0.28, 0], hex: 0x26272a }, { tube: [0.11, 0.11], at: [0, 0.055, 0], hex: 0x4a4843, min: 0.12 }] },
+        drain: { err: 0.04, reach: 0.7, r: 0.5, above: 1, parts: [{ box: [0.72, 0.018, 0.72], at: [0, 0.009, 0], hex: 0x3b3a37, flat: 0.72 }, { tube: [0.2, 0.08], at: [0, 0.05, 0], hex: 0x232424, flat: 0.4 }] },
+        skylight: { err: 0.08, reach: 1.1, r: 1, y: 0.3, parts: [{ box: [1.16, 0.3, 1.16], at: [0, 0.15, 0], hex: 0x84898c }, { box: [1.18, 0.05, 1.18], at: [0, 0.325, 0], hex: 0xd3d6d6 }, { tube: [0.46, 0.17], at: [0, 0.43, 0], hex: 0x9aaeb6 }] },
+        hatch: { err: 0.05, reach: 0.9, r: 0.9, y: 0.2, parts: [{ box: [0.93, 0.36, 1.03], at: [0, 0.18, 0], hex: 0x878b8e }, { box: [1.0, 0.07, 1.1], at: [0, 0.395, 0], hex: 0x7e8387 }] },
+        tank: { err: 0.08, reach: 2.4, r: 3.4, y: 3, parts: [{ geo: tank.done(), mat: DK.litMaterial(), key: "tank" }] },
+        mast: { err: 0.08, reach: 1e6, r: 4.2, y: 3.7, parts: [{ tube: [0.085, 7.2], at: [0, 3.7, 0], hex: GALV }, { box: [2.2, 0.3, 2.2], at: [0, 0.15, 0], hex: 0x55534f }, { tube: [0.364, 0.2], at: [0.01, 4.6, 0], turn: [0, 0, Math.PI / 2], hex: 0xd8d8d4, min: 0.4 }]
+          .concat([0, 2.094, 4.189].map(function (a) { return { box: [0.26, 1.3, 0.08], at: [Math.cos(a) * 0.24, 6.4, Math.sin(a) * 0.24], turn: [0, -a, 0], hex: 0xdcdcd8, min: 0.2 }; })) },
+        dish: { err: 0.1, reach: 0.8, r: 1, y: 0.6, parts: [{ box: [1, 0.3, 0.95], at: [0, 0.15, 0], hex: 0x5a5956 }, { tube: [0.04, 0.9], at: [0, 0.55, 0], hex: GALV, min: 0.08 }, { tube: [0.433, 0.13], at: [0, 0.84, -0.42], turn: [-Math.PI / 2 - 0.6, 0, 0], hex: 0xd2d2ce }] },
+      };
+    }
+    return plainL[name];
+  }
 
   // =====================================================================
   //  3. THE ROOF PASS

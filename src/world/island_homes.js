@@ -479,7 +479,7 @@
         return near(flats.filter(mine).map(function (F) { return F.stashAt; }), px, pz, CBZ.player.pos.y, 3);
       },
       reach: function () { return 2.0; }, dot: function () { return 0.3; },
-      name: function () { return "Wardrobe"; },
+      name: function () { return ""; },
       verbs: [
         { id: "flat-cash-in", slot: "e", prio: 5, label: function () { return "Stash " + fmt(g.cash || 0); },
           canShow: function () { return (g.cash || 0) >= 1; }, onSelect: putCash },

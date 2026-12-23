@@ -1,33 +1,26 @@
 /* ============================================================
    city/gigs.js — the PLAYER GIG ENGINE.
 
-   One unified state machine — CBZ.cityGig — drives four money loops
+   One unified state machine — CBZ.cityGig — drives the money loops
    that all share the same diegetic skeleton:
 
        OFFERED → PICKUP → CARRY → DROPOFF → PAID  (or FAIL).
 
    WHY-FIRST.  The city already runs a smuggling economy (buy product
-   low at a trap, run it hot, sell high on the right turf). DELIVERY
-   and TAXI are the LEGAL MIRROR of that exact loop — go somewhere,
-   carry something fragile/impatient, get paid for getting it there
-   intact and fast — and SMUGGLING is the risky reflection that reuses
+   low at a trap, run it hot, sell high on the right turf). TAXI
+   is the LEGAL MIRROR of that exact loop: go somewhere,
+   carry somebody impatient, get paid for getting him there
+   fast — and SMUGGLING is the risky reflection that reuses
    the live drug market + wanted system. Every reward is something you
-   can FEEL: a cargo-intact bar you watch drain on a crash, a tip bar
-   that decays while the passenger waits, rising HEAT you can see in
+   can FEEL: a tip bar that decays while the passenger waits, rising HEAT you can see in
    your stars. No hidden stats, no parallel UI clutter:
 
      • the OBJECTIVE + distance ride the existing g.cityJob HUD line
        (city/hud.js already renders desc + $reward + dist-to-dest);
      • ONE extra small HUD bar shows the active loop's skill meter
-       (cargo-intact for delivery, tip-bar for taxi, heat for smuggling).
+       (tip-bar for taxi, heat for smuggling).
 
    Loops (researched against the genre's core skill expressions):
-     DELIVERY  — legal, smooth-driving skill. A CARGO-INTACT meter
-                 (Death-Stranding style) drains on collisions / hard
-                 impacts + a soft time factor. Pay = base × distance ×
-                 (0.5 + 0.5×intact) + speed bonus, with an S/A/B rating
-                 + a tip number. Clean runs build a STREAK multiplier;
-                 a milestone unlocks an insulated bag (drains slower).
      TAXI/UBER — the decaying TIP BAR. An NPC boards at a color zone,
                  a destination waypoint points the way, the tip bar
                  bleeds ~3%/30s AND on every crash/damage; near-misses
@@ -102,20 +95,9 @@
   }
   function lotName(l) { return (l && l.building && (l.building.name || "")) || ""; }
   function nameMatches(l, re) { return re.test(lotName(l)); }
-  function foodLots() {
-    const s = shopLots().filter((l) => nameMatches(l, /food|spoon|diner|grill|burger|pizza|taco|cafe|eatery|kitchen|deli/i));
-    const now = CBZ.cityShopOpenNow ? s.filter((l) => CBZ.cityShopOpenNow(l)) : s; if (now.length) return now;      // (one that is open at this hour)
-    return s.length ? s : shopLots();  // any shop counts as a pickup if no food lot exists
-  }
   function trapLots() {
     const s = shopLots().filter((l) => nameMatches(l, /trap|drug|dealer/i));
     return s;  // may be empty — smuggle falls back to a dealer ped / any shop
-  }
-  function dropLots() {
-    const h = homeLots();
-    const o = shopLots().filter((l) => nameMatches(l, /office|tower|corp|plaza|firm/i));
-    const pool = h.concat(o);
-    return pool.length ? pool : allLots();
   }
   function doorOf(l) { const d = l.building.door; return { x: d.x + (d.nx || 0) * 1.4, z: d.z + (d.nz || 0) * 1.4 }; }
 
@@ -187,10 +169,6 @@
       failOnDeath: false, failOnBust: false, // gigs.js's own fail() owns those rules
     });
   }
-  function moveMarker(x, z) {
-    if (gigMission && gigMission.alive()) { gigMission.retarget([x, z]); return; }
-    moveMarkerRaw(x, z);
-  }
 
   function clearMarkerRaw() {
     if (beacon) { if (beacon.parent) beacon.parent.remove(beacon); if (beacon.geometry) beacon.geometry.dispose(); if (beacon.material) beacon.material.dispose(); beacon = null; }
@@ -213,15 +191,11 @@
     a.root.add(ring);
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint && label) { try { CBZ.fullMap.setWaypoint(x, z, label); } catch (e) {} }
   }
-  function moveMarkerRaw(x, z) {
-    if (beacon) beacon.position.set(x, beacon.position.y, z);
-    if (ring) ring.position.set(x, 0.12, z);
-  }
   if (CBZ.mission && CBZ.mission.adopt) CBZ.mission.adopt("city/gigs.js");
 
   /* =========================================================
      THE SHARED SKILL-METER HUD BAR. One small bar, bottom-center,
-     re-labelled per loop: CARGO (intact) / TIP / HEAT. Built lazily,
+     re-labelled per loop: TIP / HEAT. Built lazily,
      hidden whenever no gig is active. No css/city.css dependency
      (inline cssText, the careers.js / activities.js convention).
   ========================================================= */
@@ -257,7 +231,7 @@
   function hideBar() { if (barWrap) barWrap.style.display = "none"; }
 
   /* =========================================================
-     PLAYER-CAR IMPACT DETECTION (shared by delivery + taxi).
+     PLAYER-CAR IMPACT DETECTION (taxi).
      We don't reach into the crash branch of vehicles.js — we just
      watch the driven car's speed each tick: a sudden large drop in
      |v| while moving is a collision (wall / car / ped). Returns the
@@ -292,62 +266,19 @@
      the offer list, not on g.cityGig); accept() puts a gig into PICKUP.
   ========================================================= */
   // g.cityGig = {
-  //   kind: "delivery"|"taxi"|"uber"|"smuggle",
+  //   kind: "taxi"|"uber"|"smuggle",
   //   phase: "pickup"|"carry"|"dropoff"|"done",
   //   pickup:{x,z}, dest:{x,z}, base, distM,
-  //   intact, tip, combo, heat, drug, qty, unit, passenger, ...
+  //   tip, combo, heat, drug, qty, unit, passenger, ...
   // }
   let offers = [];           // current OFFERED list (for the accept-UI agent)
   let lastOfferKind = null;
 
-  function nearestLotPair(fromPool, toPool, minSep) {
-    // pick a pickup near the player and a dropoff a satisfying distance away.
-    const P = playerPos();
-    let pk = null, pd = Infinity;
-    for (const l of fromPool) { const d = doorOf(l); const dd = dist(P.x, P.z, d.x, d.z); if (dd < pd) { pd = dd; pk = l; } }
-    if (!pk) return null;
-    const pkPt = doorOf(pk);
-    let best = null, bestScore = -Infinity;
-    for (const l of toPool) {
-      if (l === pk) continue;
-      const d = doorOf(l);
-      const sep = dist(pkPt.x, pkPt.z, d.x, d.z);
-      if (sep < (minSep || 40)) continue;
-      // prefer a medium-long run, lightly randomized so offers vary
-      const score = sep * (0.7 + rng() * 0.6) - sep * sep * 0.0008;
-      if (score > bestScore) { bestScore = score; best = l; }
-    }
-    if (!best) { // fallback: just the farthest viable
-      let fd = -1; for (const l of toPool) { if (l === pk) continue; const d = doorOf(l); const sep = dist(pkPt.x, pkPt.z, d.x, d.z); if (sep > fd) { fd = sep; best = l; } }
-    }
-    if (!best) return null;
-    return { pickup: pkPt, dest: doorOf(best), distM: dist(pkPt.x, pkPt.z, doorOf(best).x, doorOf(best).z), pickupLot: pk, destLot: best };
-  }
 
   // ---------------------------------------------------------
   //  OFFER — build 1..3 offers of a kind from real lots near the player.
   //  Returns the offer array (the accept-UI agent renders + calls accept()).
   // ---------------------------------------------------------
-  function buildDeliveryOffers() {
-    const food = foodLots(), drops = dropLots();
-    if (!food.length || !drops.length) return [];
-    const out = [];
-    const n = 1 + rndi(3);
-    for (let i = 0; i < n; i++) {
-      const pair = nearestLotPair(food, drops, 45);
-      if (!pair) break;
-      const distKm = pair.distM / 100;          // ~100u ≈ a "block-km" for payout scaling
-      const base = 28 + Math.round(distKm * 38);
-      out.push({
-        kind: "delivery", base, distM: pair.distM,
-        pickup: pair.pickup, dest: pair.dest,
-        from: lotName(pair.pickupLot) || "the kitchen", to: lotName(pair.destLot) || "the drop",
-        reward: Math.round(base * (1 + distKm * 0.5)),
-        desc: "Deliver from " + (lotName(pair.pickupLot) || "the kitchen"),
-      });
-    }
-    return out;
-  }
   function buildTaxiOffers(uber) {
     // pickup = a street hail (taxi) or a chosen fare (uber). Either way an NPC
     // boards at the pickup and rides to a dropoff lot/street point.
@@ -412,8 +343,7 @@
   function offer(kind) {
     if (!alive()) return [];
     lastOfferKind = kind;
-    if (kind === "delivery") offers = buildDeliveryOffers();
-    else if (kind === "taxi") offers = buildTaxiOffers(false);
+    if (kind === "taxi") offers = buildTaxiOffers(false);
     else if (kind === "uber") offers = buildTaxiOffers(true);
     else if (kind === "smuggle") offers = buildSmuggleOffers();
     else offers = [];
@@ -441,8 +371,6 @@
       pickup: def.pickup, dest: def.dest,
       base: def.base || 0, distM: def.distM || dist(def.pickup.x, def.pickup.z, def.dest.x, def.dest.z),
       startT: now(),
-      // delivery
-      intact: 1.0, topSpeed: 0,
       // taxi
       tip: 1.0, combo: 0, passenger: null, uber: def.kind === "uber",
       // smuggle
@@ -459,7 +387,6 @@
   }
 
   function gigLabel(gig) {
-    if (gig.kind === "delivery") return "DELIVERY";
     if (gig.kind === "taxi") return "TAXI";
     if (gig.kind === "uber") return "RIDESHARE";
     if (gig.kind === "smuggle") return "SMUGGLE";
@@ -468,9 +395,8 @@
 
   function enterPickup(gig) {
     gig.phase = "pickup";
-    const col = gig.kind === "smuggle" ? 0x4caf6e : (gig.kind === "delivery" ? 0xff9e6b : 0x7de7ff);
+    const col = gig.kind === "smuggle" ? 0x4caf6e : 0x7de7ff;
     const verb = gig.kind === "smuggle" ? "COP THE LOAD"
-      : gig.kind === "delivery" ? "GRAB THE ORDER"
       : "PICK UP";
     setMarker(gig.pickup.x, gig.pickup.z, col, verb);
     // ONE writer: with the mission block loaded, setMarker() above already
@@ -487,16 +413,14 @@
     hudDirty();
   }
   function pickupDesc(gig) {
-    if (gig.kind === "delivery") return "Pick up the order from " + (gig.from || "the kitchen");
     if (gig.kind === "smuggle") return "Cop " + gig.qty + "× " + gig.drug + " at the trap";
     return gig.uber ? "Collect your rider" : "Pull up to the fare";
   }
   function enterCarry(gig) {
     gig.phase = "carry";
-    const col = gig.kind === "smuggle" ? 0xc792ea : (gig.kind === "delivery" ? 0x7ed957 : 0xffd166);
+    const col = gig.kind === "smuggle" ? 0xc792ea : 0xffd166;
     let label;
     if (gig.kind === "smuggle") label = "SELL: " + (gig.sellName || "hot market");
-    else if (gig.kind === "delivery") label = "DROP: " + (gig.to || "the address");
     else label = "DROP OFF RIDER";
     setMarker(gig.dest.x, gig.dest.z, col, label);
     if (!gigMission) g.cityJob = { type: "gig", desc: carryDesc(gig), reward: gig.reward || 0, dest: { x: gig.dest.x, z: gig.dest.z }, _gig: true };
@@ -504,7 +428,6 @@
     hudDirty();
   }
   function carryDesc(gig) {
-    if (gig.kind === "delivery") return "Drive it clean to " + (gig.to || "the address");
     if (gig.kind === "smuggle") return "Run the load to " + (gig.sellName || "a hot market") + " · stay cool";
     return "Get the rider to the drop, mind the tip";
   }
@@ -527,14 +450,6 @@
       if (econ && econ.recordBuy) econ.recordBuy(gig.drug, gig.qty);
       if (!g.career) g.career = "dealer";
       note("Copped " + gig.qty + "× " + gig.drug + " @ $" + gig.unit + ". It's HOT now, move.", 2.6);
-    } else if (gig.kind === "delivery") {
-      // Frontier: the order is a box, on the seat beside you or in your arms (CBZ.loads, src/frontier/goods.js)
-      const L = CBZ.FRONTIER && CBZ.loads, car = drivenCar();
-      if (L && !L.carried()) {
-        const b = L.put(P.x, P.y || 0, P.z, { name: "the order for " + (gig.to || "somebody"), how: "carton", job: true, mine: true });
-        if (b) { gig.crate = b; if (!(car && L.hand(b, car, "cab", 0))) L.pickup(b); }
-      }
-      note(gig.crate && !gig.crate.car ? "The order's in your arms. Don't drop it." : "Order's in the car. Keep it intact, drive smooth.", 2.2);
     } else {
       // a passenger boards; seat-snap them into the player's car if driving.
       gig.passenger = boardPassenger(gig);
@@ -604,22 +519,7 @@
   // ---------------------------------------------------------
   function carryTick(gig, P, dt) {
     const jolt = sampleImpact();          // shared crash sampler
-    if (gig.crate && gig.crate.dead) { note("There is nothing left of the order.", 2.4); failInternal(gig, "the order is gone"); return; }
-
-    if (gig.kind === "delivery") {
-      // CARGO-INTACT drains on impacts (Death-Stranding) + a slow time bleed.
-      if (jolt > 0) {
-        const dmg = clamp(jolt * 0.018, 0, 0.5);
-        gig.intact = clamp(gig.intact - dmg / (gig.insulated ? 2 : 1), 0, 1);
-        if (dmg > 0.08) note("Cargo took a hit (" + Math.round(gig.intact * 100) + "% intact)", 1.4);
-      }
-      gig.intact = clamp(gig.intact - dt * 0.0018, 0, 1);   // soft time factor
-      const car = drivenCar(); if (car) gig.topSpeed = Math.max(gig.topSpeed, Math.abs(car.v || 0));
-      showBar("" + Math.round(gig.intact * 100) + "%", gig.intact,
-        gig.intact > 0.66 ? "#7ed957" : gig.intact > 0.33 ? "#ffd166" : "#ff6b6b",
-        (streak() > 1 ? "×" + streak().toFixed(1) : "") + (gig.insulated ? " " : ""));
-
-    } else if (gig.kind === "taxi" || gig.kind === "uber") {
+    if (gig.kind === "taxi" || gig.kind === "uber") {
       // TIP BAR decays ~3%/30s and on every crash/damage; near-misses build a
       // small combo, clipping a car zeroes it.
       gig.tip = clamp(gig.tip - dt * (0.03 / 30), 0, 1);
@@ -711,28 +611,8 @@
   function tryDropoff(gig, P) {
     if (dist(P.x, P.z, gig.dest.x, gig.dest.z) > 4.5) return;
 
-    if (gig.kind === "delivery") {
-      const c = gig.crate;
-      if (c && !c.dead && !c.carried && dist(c.x, c.z, gig.dest.x, gig.dest.z) > 9) return;       // (you are here; it is not)
-      if (c && !c.dead) CBZ.loads.gone(c);
-      const distKm = gig.distM / 100;
-      const speedBonus = clamp(Math.round((gig.topSpeed - 14) * 2), 0, 60);
-      const intactFactor = 0.5 + 0.5 * gig.intact;
-      let pay = Math.round(gig.base * (1 + distKm * 0.5) * intactFactor) + speedBonus;
-      // STREAK multiplier on a clean run
-      const clean = gig.intact >= 0.85;
-      pay = Math.round(pay * streak());
-      const tip = Math.round(pay * (0.05 + 0.35 * gig.intact));
-      const rating = gig.intact >= 0.92 ? "S" : gig.intact >= 0.7 ? "A" : gig.intact >= 0.45 ? "B" : "C";
-      addCash(pay + tip); addRespect(1);
-      bumpStreak(clean);
-      g.cityGigsDone = (g.cityGigsDone || 0) + 1;
-      big("DELIVERED · " + rating + "  + $" + (pay + tip));
-      note("Rated " + rating + " · pay $" + pay + " + tip $" + tip + (clean ? " · clean!" : "") + ".", 3);
-      completeInternal(gig);
-
-    } else if (gig.kind === "taxi" || gig.kind === "uber") {
-      dropPassenger(gig, gig.dest);
+    if (gig.kind === "taxi" || gig.kind === "uber") {
+      const rider = gig.passenger; dropPassenger(gig, gig.dest);
       const distKm = gig.distM / 100;
       const fare = Math.round(gig.base * (0.9 + distKm * 0.25));
       const car = drivenCar();
@@ -741,9 +621,7 @@
       const tipPay = Math.round(fare * (0.4 * gig.tip)) + gig.combo * 3;
       addCash(fare + tipPay + speedBonus); addRespect(1);
       g.cityGigsDone = (g.cityGigsDone || 0) + 1;
-      const stars = gig.tip > 0.7 ? "★★★★★" : gig.tip > 0.45 ? "★★★★" : gig.tip > 0.2 ? "★★★" : "★★";
-      big((gig.uber ? "RIDE DONE" : "FARE PAID") + "  + $" + (fare + tipPay + speedBonus));
-      note(stars + " · fare $" + fare + " + tip $" + tipPay + (speedBonus ? " + $" + speedBonus + " speed" : "") + ".", 3);
+      if (rider && !rider.dead && CBZ.citySay) { try { CBZ.citySay(rider, "$" + (fare + tipPay + speedBonus) + "." + (gig.tip > 0.7 ? " Thank you." : ""), null, { secs: 2.6 }); } catch (e) {} }
       completeInternal(gig);
 
     } else if (gig.kind === "smuggle") {
@@ -783,25 +661,6 @@
     return gig.stashed;
   }
 
-  // ---- STREAK (delivery): consecutive clean deliveries ramp a multiplier; a
-  //      milestone unlocks the insulated bag (cargo drains slower). ----
-  function streak() { const s = g.cityGigStreak || 0; return 1 + Math.min(1.0, s * 0.05); }
-  function bumpStreak(clean) {
-    if (clean) {
-      g.cityGigStreak = (g.cityGigStreak || 0) + 1;
-      if (g.cityGigStreak === 10 && !g.cityGigInsulated) {
-        g.cityGigInsulated = true;
-        big("UNLOCKED · Insulated Bag");
-        note("10 clean drops, you earned an INSULATED BAG. Cargo survives rougher rides now.", 3.4);
-      } else if (g.cityGigStreak % 3 === 0) {
-        note("Clean streak ×" + g.cityGigStreak + " · pay multiplier ×" + streak().toFixed(2), 2.0);
-      }
-    } else {
-      if ((g.cityGigStreak || 0) >= 3) note("Streak broken.", 1.4);
-      g.cityGigStreak = 0;
-    }
-  }
-
   // ---------------------------------------------------------
   //  COMPLETE / FAIL — teardown shared by all loops
   // ---------------------------------------------------------
@@ -830,7 +689,6 @@
   function failInternal(gig, why) {
     if (!gig) return;
     if (gig.passenger) dropPassenger(gig);
-    if (gig.kind === "delivery") bumpStreak(false);
     if (CBZ.cityGigOnFail) { try { CBZ.cityGigOnFail(gig, why); } catch (e) {} }
     teardown();
   }
@@ -878,7 +736,7 @@
   // ---------------------------------------------------------
   CBZ.cityGig = {
     // build & inspect offers
-    offer: offer,                 // offer(kind) -> [def,...]  kind: delivery|taxi|uber|smuggle
+    offer: offer,                 // offer(kind) -> [def,...]  kind: taxi|uber|smuggle
     offers: function () { return offers.slice(); },
     lastKind: function () { return lastOfferKind; },
     // lifecycle
@@ -891,9 +749,7 @@
     // smuggle counterplay
     stash: stashLoad,             // toggle stash on the active smuggle load
     // a couple of conveniences the company agent may want
-    kinds: ["delivery", "taxi", "uber", "smuggle"],
+    kinds: ["taxi", "uber", "smuggle"],
     label: function () { return g.cityGig ? gigLabel(g.cityGig) : null; },
-    streak: function () { return g.cityGigStreak || 0; },
-    insulated: function () { return !!g.cityGigInsulated; },
   };
 })();

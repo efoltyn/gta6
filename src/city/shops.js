@@ -1624,7 +1624,7 @@
     //      to it are the only things on him until you give one or walk off
     if (CBZ.cityWorkPitch && CBZ.cityWorkPitch(v)) {
       add("work-take", "Accept", function (vv) { CBZ.cityWorkTake(vv); });
-      add("work-next", "Next job", function (vv) { CBZ.cityWorkNext(vv); });
+      add("work-no", "Reject", function (vv) { CBZ.cityWorkNo(vv); });
       return R;
     }
     // ---- the trade

@@ -423,7 +423,7 @@ document.body.appendChild(b);}}catch(e){}})();
      r128 build and its separate loader scripts are gone. -->
 <script src="src/vendor/three.r187.js?v=r42c"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
-<script src="src/core/instcull.js?v=r35c"></script>
+<script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
      the terrain builder. BOTH must load before city/world.js runs, since
      buildCity() calls CBZ.buildTerrain() and routes groundHeightAt →
@@ -500,7 +500,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/treeaudit.js?v=allmain1+nat1206"></script>
 <!-- Shared scenery-scale vegetation archetypes. Biomes own ecology/placement;
      this owns mature wood, irregular crowns, canopy roof and thicket grammar. -->
-<script src="src/world/vegetation.js?v=r187a"></script>
+<script src="src/world/vegetation.js?v=r52d"></script>
 <!-- one tree at every distance: near -> mid copy -> octahedral impostor, dithered crossfades (CBZ.treeLod) -->
 <script src="src/world/treelod.js?v=r187a+airhz1220"></script>
 <!-- where a tree meets the ground: instanced contact shade + mulch rings every
@@ -1405,7 +1405,7 @@ document.body.appendChild(b);}}catch(e){}})();
      so either order works — keep them adjacent, still landmass order 40. -->
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=r35c"></script>
+<script src="src/city/street_hardware.js?v=r52d"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
@@ -1516,8 +1516,8 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=perf1222zo"></script>
-<script src="src/city/carinstances.js?v=perf1222zo+nat3+front1221"></script>
+<script src="src/city/vehicles.js?v=r52d"></script>
+<script src="src/city/carinstances.js?v=r52d+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=word1223+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
@@ -1675,16 +1675,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
 <script src="src/city/firstpeople.js?v=chr1222-nb17"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
-<script src="src/city/comeback.js?v=cb1222"></script>
+<script src="src/city/comeback.js?v=cb1222-nb22"></script>
 <!-- the Debtor works it off: Sal, the names, and the third of them (city/workoff.js) -->
-<script src="src/city/nightrun.js?v=r49c"></script>
-<script src="src/city/fare.js?v=r49c"></script>
-<script src="src/city/doorman.js?v=r49c"></script>
+<script src="src/city/nightrun.js?v=r49c-nb22"></script>
+<script src="src/city/fare.js?v=r49c-nb22"></script>
+<script src="src/city/doorman.js?v=r49c-nb22"></script>
 <script src="src/city/packet.js?v=r49c"></script>
 <script src="src/city/payback.js?v=r49c"></script>
 <!-- what somebody wants done: a husband dead, a rich man, the Vice President. Accept, Reject, or something else done to them (city/wants.js) -->
-<script src="src/city/wants.js?v=nb18-nb20"></script>
-<script src="src/city/workoff.js?v=r49c"></script>
+<script src="src/city/wants.js?v=nb23"></script>
+<script src="src/city/workoff.js?v=r49c-nb22"></script>
 <!-- a room by the week, and the woman who has the keys (city/landlady.js) -->
 <script src="src/city/landlady.js?v=r49c"></script>
 <!-- those who lived (city/hospital.js) -->
@@ -1798,7 +1798,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.econ.itemStore in systems/economy.js.) -->
 <script src="src/systems/helditems.js?v=lights1222"></script>
 <script src="src/city/ragdoll.js?v=r41a+corpse1213+mem1220e"></script>
-<script src="src/city/carstrike.js?v=r42a+chop1222"></script>
+<script src="src/city/carstrike.js?v=r52d+chop1222"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
      and belts, the writing stand, waiting seats, staff desks, cabinets, the
@@ -2558,9 +2558,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/refugees.js?v=r49c"></script>
 <script src="src/city/onleave.js?v=r49c-nb21"></script>
 <!-- a shop has its hours: its keeper locks up and goes home, the window is dark, and who breaks in is heard (city/shopnight.js) -->
-<script src="src/city/shopnight.js?v=r49c-nb18"></script>
+<script src="src/city/shopnight.js?v=fl2312"></script>
 <!-- into the wardrobe, under the bed, when they come (city/hiding.js) -->
-<script src="src/city/hiding.js?v=fl2310"></script>
+<script src="src/city/hiding.js?v=fl2312"></script>
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=fl2308"></script>
 <script src="src/city/perimeter.js?v=see1222"></script>
@@ -2737,7 +2737,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/far_car_shapes.js?v=fw35"></script>
 <script src="src/frontier/far_motel.js?v=fw20"></script>
 <script src="src/frontier/far_things.js?v=perf1223c"></script>
-<script src="src/frontier/far_forms.js?v=perf1223b"></script>
+<script src="src/frontier/far_forms.js?v=r52d"></script>
 <script src="src/frontier/town_walks.js?v=fw31"></script>
 <script src="src/frontier/locals.js?v=fw31-nb21"></script>
 <script src="src/frontier/first_hour.js?v=fw36-nb21"></script>
@@ -2759,7 +2759,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/places.js?v=r48b"></script>
 <!-- sixteen countries: flag, treasury, friends (the table is city/polity.js, polwar.js, relations.js); and a white house in each -->
 <script src="src/frontier/realm.js?v=fw43"></script>
-<script src="src/frontier/seats.js?v=fw43"></script>
+<script src="src/frontier/seats.js?v=fw43-nb23"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
 <script src="src/frontier/base_shapes.js?v=base1223"></script>
 <script src="src/frontier/town_bases.js?v=r50a"></script>
@@ -2804,6 +2804,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/comers.js?v=fw38"></script>
 <script src="src/frontier/taken.js?v=fw43"></script>
 <script src="src/frontier/moves.js?v=fw42"></script>
+<!-- a ruler has been shot: the flag, his soldiers, who comes after him, and who paid (src/frontier/ruler_dead.js) -->
+<script src="src/frontier/ruler_dead.js?v=nb23"></script>
 <script src="src/frontier/fort_adar.js?v=r48c"></script>
 <!-- a country has fallen: its ruler led out, shot or running, soldiers of the other flag at the gate -->
 <script src="src/frontier/town_wars.js?v=own1223+war1223"></script>
@@ -2812,7 +2814,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/life.js?v=fw38"></script>
 <script src="src/frontier/far_bases.js?v=fl2311"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
-<script src="src/frontier/chair.js?v=fw43-nb21"></script>
+<script src="src/frontier/chair.js?v=fw43-nb23"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->
 <script src="src/frontier/faces.js?v=chr1222"></script>
 <script src="src/main.js?v=sharkmode1"></script>

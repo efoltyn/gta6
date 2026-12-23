@@ -9,7 +9,7 @@
      AT SIX          the mate says it is time. Not there by half past nine, and it is in the
                      paper what became of him
      ON THE QUAY     he stands at the edge with a case, and two men come running
-     ASHORE          he says what is in it, or does not; the next morning the Herald does
+     ASHORE          he pays and is gone. Not taken, he is found in the water, and it is in the paper
      HIS FRIENDS     every second day after that somebody stands on a quay at six who
                      would rather not be seen on the road. Not all of them are followed
 
@@ -71,17 +71,15 @@
 
   /* ---- ASHORE */
   function wait(B, k, at, who) { B.k = k; B.day = day() + (k > 1 ? 2 : 1); B.at = at; B.no = 0; B.how = null; B.asked = -1; B.name = who.name; B.g = who.g; B.age = who.age; B.wears = who.wears; B.fare = Math.min(MOST, who.fare); B.chased = k === 1 || H(k, 5, 0x7c2) < 0.55 ? 1 : 0; K.save(); }
-  const TELL = ["Names. Who was paid, and by which ship.", "My mother's silver. And the paper that says it's mine.", "Nothing. It's what they think is in it.", "The other half of a map. Don't laugh."];
   let LAND = null;                                                         // { p, t, B }
   function ashore(v, off) {
     const B = book(), p = v && v.ped, to = off && off.to; if (!B || !p || p.dead || !to || !to.walk) return; if (p.char && v.fetch && K.parcel) K.parcel(null);
-    if (v.fetch) { B.how = "safe"; B.paper = B.k === 1 ? day() + 1 : null; LAND = { p: p, t: 0, end: 1 }; K.keys(p); K.stand(p, P().pos); setTimeout(function () { if (!K.gone(p)) K.say(p, "You never saw a case, did you?", 3.4); }, 3800); K.save(); return; }
+    if (v.fetch) { B.how = "safe"; B.paper = null; LAND = { p: p, t: 0 }; K.stand(p, P().pos); setTimeout(function () { if (!K.gone(p)) K.say(p, "You never saw me.", 3); }, 1800); K.save(); return; }
     if (B.k) return;
     // the first of them all
     wait(B, 1, to.name, { name: p.name || "Aldo Reyes", g: p.gender === "f" ? "f" : "m", age: p.age || 44, wears: p.outfit && p.outfit.id || "suit", fare: Math.max(700, Math.round((off.fare || 400) * 2 / 50) * 50) });
-    K.stand(p, P().pos); setTimeout(function () { if (!K.gone(p)) K.say(p, "Same quay, tomorrow at six.", 3.2); }, 3800); setTimeout(function () { if (!K.gone(p)) K.say(p, "I'll have something with me. I pay double.", 3.6); if (!K.gone(p)) K.off(p); }, 7600);
+    K.stand(p, P().pos); setTimeout(function () { if (!K.gone(p)) { K.say(p, "Tomorrow at six, same quay. " + K.money(book().fare) + ".", 4); K.off(p); } }, 3800);
   }
-  K.TALKS.push({ who: function () { const p = LAND && LAND.end && LAND.t > 4.5 ? LAND.p : null; return p && !K.gone(p) && K.free() && hyp(p.pos, P().pos) < 16 ? p : null; }, name: function () { return K.first(LAND.p.name); }, set: function () { const B = book(), end = function (l) { const p = LAND.p; LAND = null; K.say(p, l, 4); setTimeout(function () { if (!K.gone(p)) K.off(p); }, 4600); }; return [{ id: "fare-what", label: "Ask contents", fn: function () { end(TELL[((B ? B.k : 1) - 1) % TELL.length]); } }, { id: "fare-none", label: "Say nothing", fn: function () { end("That's right."); if (CBZ.city.addRespect) CBZ.city.addRespect(5); } }]; } });
   function lost(v) { const B = book(); if (!B || !v || !v.fetch || B.how) return; B.how = "lost"; B.paper = day() + 1; K.save(); if (K.parcel) K.parcel(null); }
 
   /* ---- THE DAY */
@@ -89,7 +87,7 @@
   function turns(B) {
     if (!DOCKS.length && CBZ.captainDocks) DOCKS = K.safe(CBZ.captainDocks, []);
     const s = ST(), h = hour();
-    if (B.paper != null && day() >= B.paper && h >= 8) { const l = B.how === "safe" ? "The harbour's books are in our hands. Eleven names, two of them policemen. Pages two to six." : "A man was taken out of the water off " + String(B.at || "the harbour") + ". There was a chain on his wrist, and nothing on the chain."; B.paper = null; K.save(); if (B.g === "f") news(l.replace("A man", "A woman").replace(/ his /g, " her ")); else news(l); return; }
+    if (B.paper != null && day() >= B.paper && h >= 8) { const l = "A man was found in the water off " + String(B.at || "the harbour") + "."; B.paper = null; K.save(); if (B.g === "f") news(l.replace("A man", "A woman").replace(/ his /g, " her ")); else news(l); return; }
     // the next one: a friend of the last
     if (B.how === "safe" && B.paper == null && B.day != null && day() > B.day && DOCKS.length) { const W = DOCKS.filter(function (d) { return d.walk; }), k = B.k + 1; if (W.length) { const sex = H(k, 1, 0x7c3) < 0.5 ? "f" : "m", nm = CBZ.cityMintName && CBZ.seedStream ? K.safe(function () { return CBZ.cityMintName(CBZ.seedStream("fare:" + k), sex); }, "") : ""; wait(B, k, W[Math.floor(H(k, 2, 0x7c3) * W.length) % W.length].name, { name: nm || (sex === "f" ? "Vera Lind" : "Milan Kos"), g: sex, age: 26 + Math.floor(H(k, 4, 0x7c3) * 40), wears: sex === "f" ? "blouse" : "suit", fare: 900 + 100 * Math.floor(H(k, 6, 0x7c3) * 12) }); B.day = day() + 1; K.save(); } return; }
     if (B.day == null || B.how) return;
@@ -102,7 +100,7 @@
   }
   CBZ.onUpdate(46.69, function (dt) {
     if (CFG.FARE === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; AFTER = []; LAND = null; lived = 0; } if (g.state !== "playing" || !w || w.origin !== "captain") return;
-    if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; if (LAND) { LAND.t += d; if (K.gone(LAND.p) || LAND.t > 40) { if (!K.gone(LAND.p)) K.off(LAND.p); LAND = null; } } const B = book(); if (!B || !P() || P().dead || lived < 10) return; turns(B);
+    if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; if (LAND) { LAND.t += d; if (K.gone(LAND.p) || LAND.t > 7) { if (!K.gone(LAND.p)) K.off(LAND.p); LAND = null; } } const B = book(); if (!B || !P() || P().dead || lived < 10) return; turns(B);
   });
   CBZ.fare = { offer: offer, tick: tick, ashore: ashore, lost: lost, docks: function (ds) { DOCKS = ds || DOCKS; }, state: function () { const B = book(); return B ? Object.assign({ after: AFTER.length }, B) : null; } };
 })();

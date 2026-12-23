@@ -5,8 +5,7 @@
    three hundred and fifty dollars, pays, is told that he can drink there again, and that
    was the end of him. The door he flew out of needs a man.
 
-     THE NEXT DAY   the doorman has quit. The one behind the bar writes: nobody knows that
-                    door better than you do. Nine till one
+     THE NEXT DAY   the one behind the bar writes: "Stand at my door tonight." Accept, Reject
      THE DOOR       he stands before it, and they come one after the other: who belongs
                     there, who has had enough, who is too young, who pays to be let in, who
                     keeps his hand in his coat. He says who goes in. The one who has had
@@ -113,7 +112,7 @@
   function words(v) {
     const B = book(); if (!B || B.end || !v || v !== man()) return []; if (B.due) return [{ id: "door-paid", label: "Collect pay", fn: function () { paid(B, v); } }];
     if (B.told == null || B.hired) return [];
-    return [{ id: "door-yes", label: "Take door job", fn: function () { B.hired = 1; K.save(); K.say(v, "Who can't stand, who's too young, who has a gun: out. The rest goes in.", 5); setTimeout(function () { if (!K.gone(v)) K.say(v, owes() ? "Nine till one. It comes off the slate." : "Nine till one. A hundred and fifty.", 3.4); }, 5200); } }];
+    return [{ id: "door-yes", label: "Accept", fn: function () { B.hired = 1; K.save(); K.say(v, "Drunks, kids and guns stay out. The rest goes in.", 4.4); } }, { id: "door-no", label: "Reject", fn: function () { B.end = 1; K.save(); K.say(v, "Then somebody else.", 2.6); } }];
   }
   K.TALKS.push({ who: function () { const v = owes() ? null : man(); if (!v || !K.free() || !K.level(v) || hyp(v.pos, P().pos) > 3.8 || !words(v).length) return null; K.keys(v); return v; }, name: function () { return K.first(dot()); }, set: function () { return words(man()); } });
 
@@ -121,7 +120,7 @@
   let lived = 0;
   function turns(B) {
     if (B.end || P().dead) return; const h = hour(), l = late();
-    if (B.told == null) { if (day() >= 1 && h >= 12 && h < 20 && K.free() && lived > 20 && man()) { B.told = day(); K.save(); post("The doorman's quit. You know that door better than anybody. Nine till one. Come and see me."); pin(); } return; }
+    if (B.told == null) { if (day() >= 1 && h >= 12 && h < 20 && K.free() && lived > 20 && man()) { B.told = day(); K.save(); post("Stand at my door tonight, nine till one. " + (owes() ? "It comes off the slate." : money(PAY) + ".")); pin(); } return; }
     if (B.himDay && day() >= B.himDay && h >= 11 && h < 21) { B.himDay = 0; K.save(); post(B.him === "in" ? "Your friend from last night washed every glass in the place. He starts today." : "They picked a man up off a bench by the motel. He had one of our coasters in his pocket. He'll live."); return; }
     if (!B.hired) return;
     if (!N && B.miss !== day() && B.day !== day() && h >= 19.8 && h < 23 && K.free() && lived > 20 && (!w0() || hyp(P().pos, w0().out) > 45)) { B.miss = day(); K.save(); post("Nine o'clock. The door."); pin(); }
