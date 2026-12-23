@@ -9010,6 +9010,8 @@
           const BLK = 0x1f2124, CHR = 0x8a8f97, LEATHER = 0x6b1f1f, CAB = 0xe9e6df;
           let last = -1;
           for (const dIn of ST) {
+            // (a station needs the floor behind its chair, for the barber: one stood with its back to the lift)
+            if (!pt(dIn, -(wallIn - 1.3), 0.6) || !pt(dIn, -(wallIn - 2.3), 0.5)) continue;
             // the station: a cabinet with drawers against the wall, its top,
             // the tools on it (clippers, a spray bottle, the jar of combs, a
             // dryer in its holster)

@@ -33,9 +33,12 @@
   }
   function free(lot, x, z) {
     const b = lot.building, r = Math.max(b.w || 14, b.d || 14) * 0.72; let best = null, bd = 1e9;
-    for (const s of CBZ.propSeats || []) if (his(s) && !s.occupant && hyp(s.x - lot.cx, s.z - lot.cz) < r) { const d = hyp(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
+    for (const s of CBZ.propSeats || []) if (his(s) && !s.occupant && hyp(s.x - lot.cx, s.z - lot.cz) < r && roomy(s)) { const d = hyp(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
     return best;
   }
+  // (nothing stands behind it, where he has to)
+  const _wall = { hit: false, t: 0 };
+  function roomy(s) { if (!CBZ.rayColliders) return true; _wall.hit = false; const a = Math.sin(s.face), b = Math.cos(s.face); try { CBZ.rayColliders(s.x - a * 0.5, (s.y || 0) + 1.5, s.z - b * 0.5, -a, 0, -b, 1.0, _wall); } catch (e) { return true; } return !_wall.hit; }
   // behind the chair, where a barber stands
   const behind = (s) => ({ x: s.x - Math.sin(s.face) * 0.92, z: s.z - Math.cos(s.face) * 0.92 });
   function come() { const q = behind(S.seat); S.v._keepFree = true; CBZ.cityErrand.go(S.v, q.x, q.z); S.at = false; }
