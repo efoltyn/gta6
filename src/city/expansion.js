@@ -142,9 +142,10 @@
       if (side === 3) return { x: x + w / 2 - 1.6, z, nx: -1, nz: 0 };
       return { x, z: z - d / 2 + 1.6, nx: 0, nz: 1 };
     }
-    function registerBuilding(x, z, w, d, storeys, color, name, kind, side) {
+    // (a few milliseconds at a time for the job below: buildings.js makeBuilding.steps)
+    function* registerBuilding(x, z, w, d, storeys, color, name, kind, side) {
       side = side || 0;
-      const b = build(root, x, z, w, d, storeys, color, side);
+      const b = build.steps ? yield* build.steps(root, x, z, w, d, storeys, color, side) : build(root, x, z, w, d, storeys, color, side);
       const door = doorOf(x, z, w, d, side);
       const lot = { cx: x, cz: z, w, d, kind: kind || "tower", district: "island", building: { ...b, name: name || "Island Building", door } };
       lots.push(lot);
@@ -508,11 +509,11 @@
 
     // ---- landmark towers: every former mountain position becomes skyline ----
     const towers = [];
-    function tower(x, z, w, d, storeys, color, name, side) {
+    function* tower(x, z, w, d, storeys, color, name, side) {
       // (A name board used to hover 2 m over each roof — "TWIN TOWER WEST" in
       // the sky — with a glowing red brick standing on the parapet beside it.
       // A tower is read by its facade grammar's crown, not by a caption.)
-      const rec = registerBuilding(x, z, w, d, storeys, color, name, "tower", side);
+      const rec = yield* registerBuilding(x, z, w, d, storeys, color, name, "tower", side);
       towers.push(rec.lot);
       return rec;
     }
@@ -1301,21 +1302,28 @@
     const parts3D = [];
     const part = function (name, fn) {
       const first = !parts3D.length;
-      parts3D.push(function () {
-        const t0 = performance.now();
+      // (maxMs: the longest piece in one go; a house is several)
+      parts3D.push(function* () {
         if (first) begin3D();
-        fn();
-        const ms = performance.now() - t0;
-        build3D.ran++; build3D.ms += ms;
-        if (ms > build3D.maxMs) { build3D.maxMs = ms; build3D.maxPart = name; }
+        let it = null, over = false;
+        while (!over) {
+          const t0 = performance.now();
+          if (!it) { it = fn(); if (!it || !it.next) over = true; }
+          if (!over) over = it.next().done;
+          const ms = performance.now() - t0;
+          build3D.ms += ms;
+          if (ms > build3D.maxMs) { build3D.maxMs = ms; build3D.maxPart = name; }
+          if (!over) yield;
+        }
+        build3D.ran++;
       });
     };
-    for (const t of PLAN_TOWERS) part(t.name, function () { tower(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, t.name, t.side); });
+    for (const t of PLAN_TOWERS) part(t.name, function () { return tower(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, t.name, t.side); });
     part("service station", function () { gasStation(cx + GAS_AT.x, cz + GAS_AT.z, GAS_AT.rot); });
     part("showroom", function () { showroom(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_AT.side); });
     for (let i = 0; i < PLAN_HOUSES.length; i++) {
       const h = PLAN_HOUSES[i];
-      part("house " + i, function () { registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), "Island Apartments", "tower", h.side); });
+      part("house " + i, function () { return registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), "Island Apartments", "tower", h.side); });
     }
     part("trees", islandTrees);
     part("parking", function () {
@@ -1333,13 +1341,14 @@
       });
     });
     build3D.parts = parts3D.length;
+    const run3D = function* () { for (const f of parts3D) { try { yield* f(); } catch (e) { console.error("[annex]", e); } yield; } };
     const _sAnnex = CBZ.slice;
     if (CBZ.deviceClass === "phone" && _sAnnex && _sAnnex.stream && CBZ.sliceAt) {
       build3D.streamed = true;
-      const aJob = CBZ.sliceAt({ minX: cx - R, maxX: cx + R, minZ: cz - R, maxZ: cz + R }, parts3D, { name: "annex-3d", defer: true });
+      const aJob = CBZ.sliceAt({ minX: cx - R, maxX: cx + R, minZ: cz - R, maxZ: cz + R }, function () { for (const _ of run3D()); }, { name: "annex-3d", defer: true, gen: run3D });
       if (aJob) aJob.noFree = true;
     } else {
-      for (const f of parts3D) f();
+      for (const _ of run3D());
     }
 
     // The two shore streets a causeway docks onto: centreline z, half width,

@@ -1250,7 +1250,7 @@
   const INT_MIN_CAM = 0.75;                    // indoor collision floor (see minCam)
   const INT_HEIGHT_DROP = 0.18;                // over-the-head pivot eases to over-the-shoulder
   const ROOM_TAU = 0.30;                       // damp time constant (both directions)
-  let roomT = 0, roomCeil = CEIL_PROBE, roomSpan = ROOM_PROBE * 2, encK = 0;
+  let roomT = 0, roomCeil = CEIL_PROBE, roomSpan = ROOM_PROBE * 2, encK = 0, roomWant = 0;
   let pivCap = 1e9;                            // the highest the pivot may sit (under the lid over you)
   // Indoor vehicle chase state (first-floor showrooms, garages, Spire parking
   // deck, hangars, underpasses): drops instantly when entering under a ceiling,
@@ -1293,6 +1293,7 @@
     }
     const want = Math.min(1 - sstep(CEIL_TIGHT, CEIL_OPEN, roomCeil),
                           1 - sstep(SPAN_TIGHT, SPAN_OPEN, roomSpan));
+    roomWant = want;
     encK += (want - encK) * (1 - Math.exp(-fdt / ROOM_TAU));
     if (encK < 0.002) encK = 0;
     return encK;
@@ -1305,7 +1306,13 @@
   }
 
   // the numbers, for a probe: `span`/`ceil` are the live room measurement.
-  CBZ.camEnclosed = function () { return encK; };      // 0 in the open .. 1 in a small room (city/mode.js: how near the lens may cut)
+  // 0 in the open .. 1 in a small room (city/mode.js: how near the lens may cut). In first
+  // person nothing above asks the room, so whoever wants to know then hands the frame's dt.
+  CBZ.camEnclosed = function (dt) {
+    if (!dt) return encK;
+    senseRoom(player.pos.x, player.pos.y + roomProbeH(), player.pos.z, dt);
+    return roomWant;
+  };
   CBZ.camRoomAudit = function () {
     return {
       span: roomSpan, ceil: roomCeil, enc: encK, boom: roomBoom(),

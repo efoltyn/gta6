@@ -4747,7 +4747,11 @@
       const out = CN.contextSteer(c.pos.x, c.pos.z, hx, hz, null, 0, psx, psz, _copSteer, 1, c.pos.y || 0);   // the walls of HIS storey
       if (out && (out.x || out.z)) { c._steerX = out.x; c._steerZ = out.z; hx = out.x; hz = out.z; }
     } else { c._steerX = 0; c._steerZ = 0; }
+    // (at a walk he goes round people as they go round him; whoever he is after, and anybody right where he is going, is no obstacle)
+    _copStep.nbrs = null; _copStep.nbrN = 0; _copStep.lod = near ? 0 : 1;
+    if (near && spd < 3 && gd > 1.8 && CBZ.cityNbrs) { const n = CBZ.cityNbrs(c, !c.curTarget, c.curTarget); if (n) { _copStep.nbrs = CBZ.cityNbrs.list; _copStep.nbrN = n; } }
     Mv.step(m, c.pos, c.group.rotation.y, c.pos.x + hx * 4, c.pos.z + hz * 4, _copStep, dt);
+    _copStep.nbrs = null; _copStep.nbrN = 0;
     c.group.rotation.y = m.yaw;
     c.speed = m.speed;
     finalizeMove(c);

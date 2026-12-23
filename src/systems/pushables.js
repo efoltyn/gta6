@@ -97,6 +97,7 @@
   if (CBZ.pushables) return;                  // idempotent (family guard idiom)
 
   const props = [];
+  let recSeq = 0;
   CBZ.pushProps = props;
 
   /* ---- the physical constants, each answering for itself -----------------
@@ -268,7 +269,7 @@
       // the upright centre (a fall moves the collider, not this)
       ux: x, uz: z, fy: spec.y != null ? spec.y : y0, yaw: spec.yaw || 0,
       pool: null, slot: -1, offX: spec.ox || 0, offZ: spec.oz || 0, offY: spec.oy || 0,
-      cell: null, _carT: 0, _near: 0,
+      cell: null, _carT: 0, _near: 0, _n: ++recSeq,
     };
     props.push(rec);
     gridAdd(rec);
@@ -539,6 +540,13 @@
     flushDirty();
     return n;
   }
+  /* A freed parcel's movable things (core/citystream.js) leave the grid and their pool with the list: a bench of the
+     town that was let go of stayed in its cell, and was pushed beside the one that stands there now. */
+  if (CBZ.streamBusHook) CBZ.streamBusHook({
+    mark: function () { return recSeq; },
+    since: function (m) { const out = []; for (let i = props.length - 1; i >= 0 && props[i]._n > m; i--) out.push(props[i]); return out; },
+    drop: function (items) { const gone = new Set(items); removeRecs(function (r) { return gone.has(r); }); },
+  });
   function removeOwner(owner) { if (owner == null) return 0; return removeRecs(function (r) { return r.owner === owner; }); }
   function remove(rec) { return removeRecs(function (r) { return r === rec; }); }
   const MOVING = new Set();           // sliding or falling: driven even out of range

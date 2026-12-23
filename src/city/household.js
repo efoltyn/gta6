@@ -83,6 +83,7 @@
     const c = centre(l), k = key(c.x, c.z);
     if (NS.someoneUp(l)) { const q = seats.get(k); if (q) q.came = true; return true; }
     if (NS.yours(l)) return youIn(l);
+    if (b.home && b.home.vacant) return false;                     // (to let: city/landlady.js)
     if (gone(k, b, null)) return false;
     return up(c.x, c.z);
   }

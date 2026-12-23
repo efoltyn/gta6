@@ -23,22 +23,23 @@
         These are pure data points; aigoals.js' goGigRun routes a driver
         pickup→dropoff across them.
 
-     2) THE GIG-CAR DRIVER LOOP — a gig car is an ordinary cityMakeCar with
-        car.npcDriver set (exactly like the carjack path) but road:null, so
-        the ambient traffic AI (vehicles.js, which skips `!c.road`) leaves
-        it alone and WE steer it toward car._gigTarget each frame (mirrors
-        vehicles.js advanceRoadRage: lerp heading, throttle, clamp to the
-        arena). It carries a visible prop: a package box (courier) or a
-        seated live passenger actor (cab). Concurrency is hard-capped so the
-        streets never fill with gig cars (perf + it stays an EVENT you read).
+     2) THE GIG CAR — an ordinary cityMakeCar with car.npcDriver set. It
+        starts at the kerb by the door (assistant.js cityKerbSpot) and is
+        driven to the kerb by the other one along the lanes (vehicles.js
+        cityRouteDrive), like every car somebody drives somewhere. It used to
+        start where the driver stood, a step inside the shop, and head for a
+        spot a step inside the next one as the crow flies: downtown every run
+        there is goes through houses, 3.8 of them, 59 of 163 metres indoors,
+        and with nobody within 180 m no wall counted. It carries a visible
+        prop: a package box (courier) or a seated live passenger actor (cab).
+        Concurrency is hard-capped so the streets never fill with gig cars.
 
      3) HELPERS FOR gigfleet.js — cityGigClaimPickup / cityGigNearestDrop /
         cityGigSpawnCar / cityGigReturnCar + cap query, so a company can
         spawn its own liveried drivers onto the same machinery.
 
-   Runs its driver loop at onUpdate order 36.5 — AFTER aigoals @33 (which
-   sets the goal + spawns the car) and BEFORE the ambient traffic AI @37
-   (which we deliberately don't want touching our road:null cars). City
+   Runs its loop at onUpdate order 36.5 — AFTER aigoals @33 (which sets the
+   goal + spawns the car) and BEFORE vehicles.js @37 (which drives it). City
    mode only; defers entirely when not in city / no arena.
 ============================================================ */
 (function () {
@@ -67,7 +68,7 @@
   //  pause-menu slider takes effect immediately.
   // ============================================================
   const GIG_CAR_MAX = () => Math.round(CBZ.qScale ? CBZ.qScale(2, 6) : 3);
-  let _gigCars = [];                  // live gig cars we own + steer (bounded by GIG_CAR_MAX)
+  let _gigCars = [];                  // live gig cars we own (bounded by GIG_CAR_MAX)
 
   function activeGigCars() {
     // prune dead/ejected first so the count is honest
@@ -161,6 +162,13 @@
     return _pickups.length > 0 && _drops.length > 0;
   }
 
+  /* THE KERB BY A DOOR. An anchor is a door (and downtown its record is the spot
+     a step inside); a car stands in the street before it. Found when it is
+     asked for: what is parked there changes. null: no kerb a car can stand at. */
+  function kerbBy(a, reach) {
+    return CBZ.cityKerbSpot && CBZ.cityRouteDrive ? CBZ.cityKerbSpot(a.x, a.z, { reach: reach || 70, halfW: 1.1, halfL: 2.6 }) : null;
+  }
+
   // ---- public helpers (goGigRun + gigfleet.js consume these) ----------------
 
   // nearest gig-pickup of the right role for this ped's job, with a free slot.
@@ -189,7 +197,9 @@
       const dd = (a.x - px) * (a.x - px) + (a.z - pz) * (a.z - pz);
       if (dd < bd) { bd = dd; best = a; }
     }
-    if (!best) return null;
+    const k = best && kerbBy(best);
+    if (!k) return null;
+    best.spots[0] = { x: k.x, z: k.z, heading: k.heading };           // (he walks to his car, not into the shop)
     if (best.occupants.indexOf(ped) < 0) best.occupants.push(ped);
     ped._gigPickup = best;
     return best;
@@ -222,7 +232,8 @@
       const d = Math.hypot(a.x - fromX, a.z - fromZ);
       if (d > bestScore) { bestScore = d; best = a; }
     }
-    return best;
+    const k = best && kerbBy(best);
+    return k ? { x: k.x, z: k.z, heading: k.heading, lot: best.lot, role: best.role, gig: "drop", door: { x: best.x, z: best.z } } : null;
   };
 
   // ============================================================
@@ -304,9 +315,8 @@
   }
 
   // ============================================================
-  //  SPAWN / RETURN a gig car. cityMakeCar gives a real, detailed car; we
-  //  set road:null + npcDriver=ped (the carjack pattern) so vehicles.js'
-  //  ambient AI leaves it for US to steer. The real driver rides visibly.
+  //  SPAWN / RETURN a gig car. cityMakeCar gives a real, detailed car; the
+  //  driver rides visibly and vehicles.js drives it along the lanes.
   // ============================================================
   CBZ.cityGigSpawnCar = function (ped, dropAnchor, opts) {
     if (!ped || ped.dead || !inCity() || noSim()) return null;
@@ -316,13 +326,11 @@
     const econ = CBZ.cityEcon;
     let model = econ && econ.pickCar ? econ.pickCar(false) : null;
     if (opts.color != null) model = Object.assign({}, model || {}, { color: opts.color });   // company livery
-    // spawn at the pickup, heading toward the first leg
-    const sx = ped.pos.x, sz = ped.pos.z;
-    const tx = dropAnchor ? dropAnchor.x : sx, tz = dropAnchor ? dropAnchor.z : sz;
-    const heading = Math.atan2(tx - sx, tz - sz) || 0;
-    const car = CBZ.cityMakeCar(sx + (rng() - 0.5) * 1.5, sz + (rng() - 0.5) * 1.5, heading, false, model, 0.25);
+    // at the kerb he walked to, the way that side of the street runs; not under anybody's eyes
+    const at = kerbBy(ped.pos, 40);
+    if (!at || !dropAnchor || !CBZ.cityRouteDrive || (CBZ.npcMintSafe && !CBZ.npcMintSafe(at.x, at.z, 24))) return null;
+    const car = CBZ.cityMakeCar(at.x, at.z, at.heading, Math.abs(Math.cos(at.heading)) > 0.7, model, 0.25);
     if (!car) return null;
-    car.road = null;                 // <- ambient AI (vehicles.js @37) skips !c.road; WE drive it
     car.ai = true; car.stolen = false; car.owned = false;
     car.npcDriver = ped; car.baseV = 10 + rng() * 3;
     car._gig = true;
@@ -363,38 +371,38 @@
       if (ped._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(ped, { parent: (arena() && arena().root) || CBZ.scene, state: "walk" });
       ped.inCar = null; ped.controlled = false;
       if (ped.group) ped.group.visible = true;
-      ped.pos.set(car.pos.x + 1.7, 0, car.pos.z);
+      const h = car.heading || 0;                                     // (out on the kerb's side, his right)
+      ped.pos.set(car.pos.x - Math.cos(h) * 1.7, 0, car.pos.z + Math.sin(h) * 1.7);
       if (ped.target) ped.target.copy(ped.pos);
     }
-    // despawn unless the player has taken the wheel (then let it live as a normal
-    // car they're driving — never yank a car out from under the player)
-    if (car.player) { car.ai = false; return; }
-    if (car.group && car.group.parent) car.group.parent.remove(car.group);
-    if (car.group) car.group.traverse(function (o) {
-      if (o.geometry && !o.geometry._shared && o.geometry.dispose) o.geometry.dispose();
-      if (o.material && !o.material._shared && o.material.dispose) o.material.dispose();
-    });
-    const cars = CBZ.cityCars; if (cars) { const k = cars.indexOf(car); if (k >= 0) cars.splice(k, 1); }
-    car.dead = true;
+    // It stays at the kerb, a parked car, until nobody sees it go (never a car
+    // the player has taken: that one lives on as any other).
+    car.ai = false; car._routeDrive = null;
+    if (car.player) return;
+    car.v = 0; car.road = null;
+    _left.push(car);
   };
+  const _left = [];
+  function clearLeft() {
+    for (let i = _left.length - 1; i >= 0; i--) {
+      const c = _left[i];
+      if (!c || c.dead || c.player || c.owned || c.stolen || !c.group || !c.group.parent) { _left.splice(i, 1); continue; }
+      if (CBZ.npcMintSafe && !CBZ.npcMintSafe(c.pos.x, c.pos.z, 24)) continue;
+      _left.splice(i, 1);
+      if (CBZ.cityScrapCar) CBZ.cityScrapCar(c);
+    }
+  }
 
   // ============================================================
-  //  THE DRIVER LOOP — steer every live gig car toward car._gigTarget.
-  //  Mirrors vehicles.js advanceRoadRage (the proven npcDriver steering),
-  //  but for a benign cruise: lerp heading toward the goal, throttle up to
-  //  baseV, clamp to the arena, keep the driver body riding with the car.
+  //  THE LOOP — hand every live gig car its goal and see that it gets there.
   //  goGigRun (aigoals.js) sets/advances car._gigTarget + handles arrival
-  //  resolution (pay + cycle); here we only MOVE the car.
+  //  (pay + cycle); vehicles.js moves the car along the lanes to it. One that
+  //  has come no nearer for a minute gives up: the run ends where it stands.
   // ============================================================
-  let _gigTick = 0;
+  let _leftT = 0;
   CBZ.onUpdate(36.5, function (dt) {
-    if (!inCity() || noSim()) return;
-    const A = arena(); if (!A) return;
-    if (!_gigCars.length) return;
-    const cam = CBZ.camera;
-    const P = CBZ.player;
-    const highAir = !!(P && P._aircraft && P.pos && P.pos.y > 60);
-    _gigTick++;
+    if (!inCity() || noSim() || !arena()) return;
+    if (_left.length && (_leftT -= dt) <= 0) { _leftT = 1.5; clearLeft(); }
     for (let i = _gigCars.length - 1; i >= 0; i--) {
       const car = _gigCars[i];
       // self-heal: a gig car that died / lost its driver / got picked up by the
@@ -407,40 +415,14 @@
       const ped = car.npcDriver;
       if (!ped || ped.dead || ped.inCar !== car) { CBZ.cityGigReturnCar(car, false); continue; }
       const tgt = car._gigTarget;
-      if (!tgt) { continue; }     // aigoals hasn't set/cleared a leg this frame; idle a beat
-      const cdx0 = cam ? (car.pos.x - cam.position.x) : 0, cdz0 = cam ? (car.pos.z - cam.position.z) : 0;
-      const cd2 = cdx0 * cdx0 + cdz0 * cdz0;
-      const farUnseen = highAir || cd2 > 180 * 180;
-      let gdt = dt;
-      if (farUnseen) {
-        car._gigBank = (car._gigBank || 0) + dt;
-        if (((i + _gigTick) & 3) !== 0) continue;
-        gdt = Math.min(0.35, car._gigBank);
-        car._gigBank = 0;
-      } else if (car._gigBank) {
-        gdt = Math.min(0.25, dt + car._gigBank);
-        car._gigBank = 0;
+      if (!tgt) continue;         // aigoals hasn't set a leg yet
+      if (car._gigGoal !== tgt) {
+        car._gigGoal = tgt; car._gigBest = Infinity; car._gigLate = 0;
+        CBZ.cityRouteDrive(car, { mode: "goto", goalX: tgt.x, goalZ: tgt.z, topV: Math.max(9, car.baseV || 10), offRoadTopV: 5.5, allowOffRoad: true, stopDist: 0, dirty: true });
       }
-      const dx = tgt.x - car.pos.x, dz = tgt.z - car.pos.z;
-      const dist = Math.hypot(dx, dz);
-      // arrival is owned by goGigRun's resolver; here just ease off near the goal
-      const desired = Math.atan2(dx, dz);
-      car.heading = CBZ.lerpAngle ? CBZ.lerpAngle(car.heading, desired, 1 - Math.pow(0.0009, gdt)) : desired;
-      const top = Math.max(7, car.baseV || 10);
-      const want = dist < 6 ? Math.min(top, dist * 1.2) : top;   // slow into the curb
-      car.v += Math.max(-22 * gdt, Math.min(16 * gdt, want - car.v));
-      if (car.v < 0) car.v = 0;
-      car.pos.x += Math.sin(car.heading) * car.v * gdt;
-      car.pos.z += Math.cos(car.heading) * car.v * gdt;
-      // Only run expensive wall collision queries for nearby visible gig cars
-      // (prevents 66 ms collider-grid rebuild spikes when flying or across town).
-      if (!farUnseen && (!CBZ.CONFIG || CBZ.CONFIG.VEH_COLLIDE_FIX !== false) && CBZ.cityCollideVehicle) CBZ.cityCollideVehicle(car);
-      if (A.clampToCity) A.clampToCity(car.pos, 1.4);
-      car.group.position.set(car.pos.x, 0, car.pos.z);
-      car.group.rotation.y = car.heading;
-      if (ped.pos && !ped._npcAttached) ped.pos.set(car.pos.x, 0, car.pos.z); // fallback hidden driver
-      // distance cull (match vehicles.js' 150m group-visibility budget)
-      if (cam) car.group.visible = !highAir && cd2 < 150 * 150;
+      const d = Math.hypot(tgt.x - car.pos.x, tgt.z - car.pos.z);
+      if (d < car._gigBest - 2) { car._gigBest = d; car._gigLate = 0; }
+      else if ((car._gigLate += dt) > 60) CBZ.cityGigReturnCar(car, false);
     }
   });
 

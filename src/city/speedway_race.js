@@ -20,8 +20,10 @@
        games/race.html runs (one racing game, two places to run it).
 
    THE LOOP A PLAYER SEES. Sit in a car that is on the grid: the five lamps
-   light over the start line and the field goes on green. Five laps. Cross
-   the line and the purse is paid; the others take a cool-down lap and you
+   light over the start line and the field goes on green. Five laps. What
+   it pays, what it counts for and who is out there is city/race_season.js:
+   two heats and a final a day. Between them bring the car round to the line
+   and stop, and they line up again; after the final
    drive on as long as you like. Get out (F) anywhere and walk away. Get out
    mid-race and the others cool down and stop. The field is back on the grid
    the next time you come up the tunnel (it is re-laid while you cannot see
@@ -62,13 +64,14 @@
   const DROP_R = 2800;             // give them back past this (and not in one of them)
   const OUT_OF_SIGHT_R = 250;      // outside the stands you cannot see the track
   const PARK_AFTER = 25;           // s of cool-down with nobody racing before the field stops
-  const PURSE = [5000, 3000, 2000, 1500, 1000, 800, 600, 400, 300, 200];
-  const REDLINE = 9500;
+  const REDLINE = 9500, SEASON = () => CBZ.raceSeason || null;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const SW = () => CBZ.speedway;
 
   const F = {
     built: false, ses: null, cars: [], fx: null, root: null,
+    told: false,             // his crew has said what the money is good for
+    lineT: 0,                // s he has stood before the line with another one to come
     wantSeat: 0,             // s left to put the player in his car on the grid (the racer origin)
     staff: [],               // the pit crews and the marshals (posted rigs)
     hz: [], hzT: 0,          // people on the racing surface, as {s, u} for the drivers
@@ -160,12 +163,13 @@
         },
         flash(text) { hudFlash(text); },
         finish(e, place) {
-          const pay = PURSE[place - 1] || 0;
-          if (pay && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(pay);
-          if (pay && CBZ.city && CBZ.city.note) CBZ.city.note("P" + place + "   +$" + pay.toLocaleString("en-US"), 3);
+          const pay = SEASON() ? SEASON().flag(place) : 0;
+          // (the first money he has: what one does with it)
+          if (pay && place && !F.told && CBZ.phoneNotify && CBZ.game.cityOrigin === "racer" && (g.cash || 0) >= 1200) { F.told = true; setTimeout(function () { try { CBZ.phoneNotify({ app: "messages", from: "Dale", text: "That's a car, that money. Go and see the dealer. You can't take number 17 home.", priority: 2 }); } catch (e) {} }, 14000); }
         },
       },
     });
+    F.ses.on.results = function (order) { if (SEASON()) SEASON().results(order); };
     F.ses.setPlayer(-1);
     F.ses.layGrid();
     F.fx = RACE.car.createFx(THREE, root, { quality: sw.QUALITY });
@@ -355,7 +359,11 @@
     if (S.me !== e) {                                   // just sat down in this car
       syncFromRecord(fc);
       S.setPlayer(e.i);
-      if (F.onGrid && S.phase === "idle" && atGridBox(e)) { S.begin(); F.onGrid = false; hudShow(true); }
+      if (F.onGrid && S.phase === "idle" && atGridBox(e)) {
+        const R = SEASON(), kind = R ? R.may() : "race";
+        if (kind === "out") R.words("That's Keane's car now.", "Out you get. I'm sorry.");
+        else { if (R) R.deal(S); S.begin(); F.onGrid = false; hudShow(true); if (R) R.go(kind); }
+      }
     }
     HIN.steer = clamp(steer, -1, 1);
     HIN.throttle = throttle > 0 ? throttle : 0;
@@ -387,13 +395,29 @@
   /* the player got out (or was taken out): a race in progress winds down */
   function playerLeft() {
     const S = F.ses;
-    if (S.phase === "grid") { S.layGrid(); F.onGrid = true; F.live = false; }
-    else if (S.phase === "race") { S.abandon(); F.live = true; }
+    const R = SEASON();
+    if (S.phase === "grid") { S.layGrid(); F.onGrid = true; F.live = false; if (R) R.drop(); }
+    else if (S.phase === "race") { if (R) R.results(S.standings()); S.abandon(); F.live = true; }
     else if (S.phase === "done") F.live = true;
     S.setPlayer(-1);
     hudShow(false);
     poseAll(0);
   }
+
+  /* AND AGAIN. He has brought her round and stands before the line: the others are in
+     their boxes when the light comes back. (They could only line up while nobody saw it:
+     down the tunnel on foot and back, for every race.) */
+  function again() {
+    F.lineT = -6;
+    const lay = function () {
+      const S = F.ses, R = SEASON(); if (!S || !S.me || S.phase !== "done") return;
+      if (R) R.deal(S); S.begin(); F.onGrid = false;
+      for (const fc of F.cars) { fc.visual.reset(); if (fc.rec._fuelCap != null) fc.rec._fuel = fc.rec._fuelCap; }
+      poseAll(0); hudShow(true); if (R) R.go("race");
+    };
+    if (CBZ.cityCurtain) CBZ.cityCurtain(lay); else lay();
+  }
+  function atLine(c) { const s = RC.ds(0, c.s); return s > -80 && s < 8 && Math.abs(c.u) < D.HALF_W + 1 && Math.abs(c.speed) < 2.5; }
 
   // ---- the frame ------------------------------------------------------------------------
   CBZ.onUpdate(0.02, function () { F.frame++; });
@@ -406,6 +430,7 @@
     // ten cars used to appear on the track
     const SG = CBZ.sight ? CBZ.sight() : null;
     const dist = Math.min(sw.distance(P.pos.x, P.pos.z), SG ? sw.distance(SG.x, SG.z) : Infinity);
+    if (SEASON()) SEASON().tick(dt, F);
     const fieldR = Math.max(FIELD_R, SG ? SG.reach + 420 : 0);
     const inRace = !!(P.driving && P._vehicle && P._vehicle._raceCar);
     if (!F.built) {
@@ -430,6 +455,7 @@
         }
       }
     }
+    if (inRace && S.me && S.phase === "done" && SEASON() && SEASON().more()) { if (F.lineT < 0 || atLine(S.me.car)) F.lineT += dt; else F.lineT = 0; if (F.lineT > 0.5) again(); }
     if (!inRace && F.live) {
       stepField(dt, null);
       poseAll(dt);

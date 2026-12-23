@@ -1123,7 +1123,9 @@
       _sbG.compose(C.gP, C.gQ, prop.scale);
       return out.copy(_sbH).invert().multiply(_sbS).multiply(_sbG);
     }
-    function carry(hr, prop) {
+    // (not "carry": the named carries further down took that name on 11 October, this one was never called again, and
+    //  the gun stood up to 8.6 cm out of the hand between two levels once more)
+    function heldByFist(hr, prop) {
       // the gun where the fist (at its current local transform) holds it: rel in _sbA
       _sbH.compose(hr.position, hr.quaternion, hr.scale);
       _sbG.copy(_sbS).invert().multiply(_sbH).multiply(_sbA);
@@ -1142,7 +1144,7 @@
       relOf(B, hr, prop, _sbB).decompose(_sbPB, _sbQB, _sbSc);
       _sbP.lerp(_sbPB, k); _sbQ.slerp(_sbQB, k);
       _sbA.compose(_sbP, _sbQ, _sbOne);
-      carry(hr, prop);
+      heldByFist(hr, prop);
       if (!trim || !A.dirB || !B.dirB || !ch.body) return;
       // the elbow frame in the body frame (rotation only: the arm is rigid)
       _sbM.identity();
@@ -1157,7 +1159,7 @@
       _sbD.set(0, 0, -1).applyQuaternion(_sbQ);
       _sbQ.setFromUnitVectors(_sbD, _sbW);
       hr.quaternion.premultiply(_sbQ);
-      carry(hr, prop);
+      heldByFist(hr, prop);
     }
     /* A MAN LYING DOWN HOLDS THE SAME GUN THE SAME WAY, ROUND HIS SHOULDERS. Every
        hold is solved on the chest, for an upright one: laid on the ground with

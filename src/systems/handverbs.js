@@ -173,7 +173,14 @@
      `off[id]` greys a verb that needs him at your fist (a tap does nothing).
      The rebuild key carries the LABELS, so a verb that renames itself in
      place ("Climb out" / "Climb aboard", "Throw" / "Throw in") is redrawn. */
-  const D = { el: null, key: "", set: null, off: OFF_NONE, at: 0 };
+  /* A VERB TAKES NO TOUCH IN THE FIRST QUARTER OF A SECOND it stands there (a
+     word that has just come up under a thumb that was already on its way), and
+     the row never changes its place while it stands: where it belongs is asked
+     when it comes (systems/touch.js byThumb). When another place becomes the
+     right one (he draws a gun over a man on the ground) it goes, and comes
+     back there. */
+  const FRESH = 250, AWAY = 300;
+  const D = { el: null, key: "", set: null, off: OFF_NONE, at: 0, born: [], away: 0 };
   function dockEl() {
     if (!D.el) {
       D.el = document.createElement("div");
@@ -187,7 +194,10 @@
     const off = o.off || OFF_NONE, nm = o.name || "", swim = !!o.swim;
     let key = (swim ? "swim:" : "") + nm + "#";
     for (let i = 0; i < set.length; i++) key += set[i].label + (off[set[i].id] ? "~" : "") + "|";
-    const el = dockEl();
+    const el = dockEl(), B = CBZ.byThumb, now = wall(), up = el.classList.contains("show");
+    if (up && B && !swim && el.classList.contains("near") !== B.want()) { dockHide(); D.away = now + AWAY; return; }
+    if (!up) { if (now < D.away) return; if (B) B.come(el, swim); }
+    for (let i = 0; i < 6; i++) { const was = up && D.set && D.set[i] ? D.set[i].label : null, is = set[i] ? set[i].label : null; if (was !== is) D.born[i] = now; }
     D.set = set; D.off = off;
     if (D.key !== key) {
       D.key = key;
@@ -208,7 +218,7 @@
     if (!set || !D.el || !D.el.classList.contains("show") || i >= set.length) return;
     if (D.off[set[i].id]) return;              // he is not at your fist yet
     const t = wall();
-    if (t - D.at < 300) return;
+    if (t - D.at < 300 || t - (D.born[i] || 0) < FRESH) return;
     D.at = t;
     try { set[i].fn(); } catch (e) {}
   }

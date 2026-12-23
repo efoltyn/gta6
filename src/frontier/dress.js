@@ -107,6 +107,9 @@
     if(D.mill)keep.push({x0:x0+D.mill.x-3,x1:x0+D.mill.x+3,z0:z0+D.mill.z-3,z1:z0+D.mill.z+3});
     for(const [px,pz,dx,dz,len] of D.piers||[])keep.push({x0:x0+Math.min(px,px+dx*len)-3,x1:x0+Math.max(px,px+dx*len)+3,z0:z0+Math.min(pz,pz+dz*len)-3,z1:z0+Math.max(pz,pz+dz*len)+3});
     for(const [k,bx,bz] of D.hauled||[]){const r=k==="trawler"?7.4:2.6;keep.push({x0:x0+bx-r,x1:x0+bx+r,z0:z0+bz-r,z1:z0+bz+r});}
+    // (one fishes at the end of a pier: city/fishing.js, the rod stands there. The beach and the river it knew are not in this country)
+    for(const q of D.piers||[]){const [px,pz,dx,dz,len]=q,wx=px+dx*(len+6),wz=pz+dz*(len+6);if((D.piers||[]).some(o=>o!==q&&Math.abs(wx-o[0]-o[2]*o[4]/2)<(o[2]?o[4]/2:(o[5]||3.2)/2)&&Math.abs(wz-o[1]-o[3]*o[4]/2)<(o[3]?o[4]/2:(o[5]||3.2)/2)))continue;
+      C.fishSpotRegister?.(x0+px+dx*(len-.8)-(dz?.9:0),z0+pz+dz*(len-.8)-(dx?.9:0),{name:town.name,face:Math.atan2(dx,dz),y:.4,water:{x:x0+wx,z:z0+wz}});}
     for(const q of D.moor||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null,wet:true});
     if(D.mine)keep.push({x0:x0+D.mine.x-14,x1:x0+D.mine.x+14,z0:z0+D.mine.z-7,z1:z0+D.mine.z+15});
     if(D.stack){const q=D.stack;keep.push({x0:x0+q.x-4,x1:x0+q.x+4,z0:z0+q.z-4,z1:z0+q.z+4},{x0:x0+q.x-10,x1:x0+q.x+8,z0:z0+q.z+9,z1:z0+q.z+45},{x0:x0+q.x-52,x1:x0+q.x-14,z0:z0+q.z-10,z1:z0+q.z+34});}
@@ -116,17 +119,18 @@
     const lines=lay.lanes.map(s=>({pts:s.pts,half:s.half,s,main:s.main}));
     // (a town along a road has its poles there too: the road's own stretch, or the whole width of the town)
     if(D.road){const a=D.road.line?[x0+D.road.line[0][0],z0+D.road.line[0][1]]:[R.minX-30,z0],b=D.road.line?[x0+D.road.line[1][0],z0+D.road.line[1][1]]:[R.maxX+30,z0],n=Math.max(2,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/4)),q=Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);lines.push({pts:[a,b],half:14.4,main:true,road:true});lay.roadLine={pts:q.filter(p=>p[0]>=R.minX&&p[0]<=R.maxX&&p[1]>=R.minZ&&p[1]<=R.maxZ),half:12.5};}
-    for(const q of D.park||[]){const k=F.atKerb?F.atKerb(town.id,x0+q[0],z0+q[1],q[2]):{x:x0+q[0],z:z0+q[1],face:q[2]};PARKED.push({x:k.x,z:k.z,face:k.face,model:q[3],A,car:null});}
+    for(const q of D.park||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null,kerb:true});      // (free kerbs all: tools/parked-cars.mjs finds the places and fails when one meets a wall)
     const raise=()=>{
       const O=C.outskirts;if(!O?.Frame||!C.airfieldParts)return;
       const L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),X=x=>x-x0,Z=z=>z-z0,poles=[];
+      const stood=(x,z)=>PARKED.some(q=>q.A===A&&!q.kerb&&Math.abs(q.x-x)<2.9&&Math.abs(q.z-z)<2.9);      // (a car on a lot was there first)
       // poles down one side of the main road, three wires, a transformer now and then
       for(const ln of lines){
         if(!ln.main||D.poles===0)continue;
         const sg=D.poles||1;let last=null;
         along(ln.pts,38,6).forEach((p,i)=>{
           let at=null;
-          for(const [slide,o] of [[0,1.5],[3,1.5],[-3,1.5],[6,1.5],[-6,1.5],[0,2.6]]){const x=p.x+p.ux*slide+p.uz*sg*(ln.half+o),z=p.z+p.uz*slide-p.ux*sg*(ln.half+o);if(clear(x,z,.35,ln.s)){at={x,z};break;}}
+          for(const [slide,o] of [[0,1.5],[3,1.5],[-3,1.5],[6,1.5],[-6,1.5],[0,2.6]]){const x=p.x+p.ux*slide+p.uz*sg*(ln.half+o),z=p.z+p.uz*slide-p.ux*sg*(ln.half+o);if(clear(x,z,.35,ln.s)&&!stood(x,z)){at={x,z};break;}}
           if(!at)return;                                      // (the wire just spans it)
           poles.push(at);
           const lean=(H(at.x,at.z,0xa11)-.5)*(D.dying?.09:.03),TOP=8.6,tx=X(at.x)+lean*TOP,tz=Z(at.z);
@@ -248,8 +252,6 @@
     if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},raise,{name:"street "+town.name});else raise();
   };
   // the trucks and cars standing about: once the city's own kerbs are parked
-  // (two hundred metres off one is fifteen pixels long: they stand there from where the haze closes. One whose hour comes while
-  //  you are near waits until you look away. All at once at the start, and wherever you are set down anew)
   let t=0,lx=1e9,lz=0,calm=0;
   C.onUpdate&&C.onUpdate(41.8,dt=>{
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;

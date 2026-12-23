@@ -1260,6 +1260,13 @@
             showToast(r.msg, r.ok);
           }, true);
         }
+        // by the week: whoever lets it waits at its street door (city/landlady.js)
+        if (!item.owned && item.week != null && CBZ.landlady) {
+          h += drawActionBtn(y + h, "Rent, " + fmt(item.week) + " a week", "#2c5ea8", "#fff", function () {
+            const o = CBZ.landlady.offer(item.lot, true); if (o) Ap.zillowGps(item.id);
+            showToast(o ? o.name + " has the key. She is at the door, eight to nine." : "Not to let.", !!o);
+          }, true);
+        }
         if (item.owned && item.canBuildHangar) {
           h += drawActionBtn(y + h, "Build Aircraft Hangar ($180K)", "#008fb3", "#fff", function () {
             const r = Ap.zillowBuildHangar(item.id);

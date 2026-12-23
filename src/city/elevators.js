@@ -1953,7 +1953,7 @@
     const fl = (lb && lb._flat) || (b && b._flat) || null;
     const hu = (lb && lb._homeUnit) || (b && b._homeUnit) || null;
     const owns = !!(h && (h.owned || (lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) ||
-      (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot)));
+      (CBZ.cityHomeLives && lot && CBZ.cityHomeLives(lot)) || (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot)));
     const homeY = h ? (h.loftY != null ? h.loftY : h.floorY) : null;
     const unitLbl = (fl && fl.unit && fl.unit.label) || (hu && hu.label) || (h && h.unitLabel) || "";
     const unitShort = unitLbl ? unitLbl.replace(/^Unit\s+/i, "") : "";
@@ -2405,7 +2405,40 @@
     }
   }
 
+  /* THE TWO QUESTIONS A STAIR CORE ANSWERS, with nothing round them. Written inside the
+     builder they kept its whole scope for as long as the building stood: every step, box
+     and merged part it had cut, 5.6 MB for one core (weighed 22 Dec). */
+  function coreWays(tops, kTop, hx, hz, nx, nz, storeyPaths) {
+    return {
+      // world-space centre of the opening on floor k (the chokepoint)
+      headAt: function (k) {
+        const y = tops[Math.max(0, Math.min(kTop, k | 0))];
+        return { x: hx, y: y, z: hz, nx: nx, nz: nz };
+      },
+      // THE WALK THROUGH THE CORE: world {x,y,z} waypoints from just outside
+      // floor k0's stair door to just outside floor k1's — the registered
+      // CBZ.stairs link paths, concatenated (descending: reversed). [] when
+      // k0 === k1 after clamping to the levels the stair serves.
+      route: function (k0, k1) {
+        k0 = Math.max(0, Math.min(kTop, k0 | 0));
+        k1 = Math.max(0, Math.min(kTop, k1 | 0));
+        if (k0 === k1) return [];
+        const lo = Math.min(k0, k1), hi = Math.max(k0, k1);
+        const out = [];
+        for (let k = lo; k < hi; k++) {
+          const pth = storeyPaths[k];
+          for (let i = (k === lo ? 0 : 1); i < pth.length; i++) out.push({ x: pth[i].x, y: pth[i].y, z: pth[i].z, stair: true });
+        }
+        return k1 > k0 ? out : out.reverse();
+      },
+    };
+  }
   CBZ.cityStairCore = function (lot, opts) {
+    const b = lot && lot.building;
+    if (!b || !b.group || b._stairCoreFailed || coreOf(b)) return stairCore(lot, opts);          // (nothing is built)
+    return intoTower(b, function () { return stairCore(lot, opts); });
+  };
+  function stairCore(lot, opts) {
     opts = opts || {};
     const b = lot && lot.building;
     if (!b || !b.group || b.w == null || b.d == null) return null;
@@ -2753,35 +2786,16 @@
       // what the core EATS out of each floorplate (interior programs inset by it)
       depth: P.CD, width: P.CW,
       rect: P.hole, colliders: cols, platforms: plats,
-      // world-space centre of the opening on floor k (the chokepoint)
-      headAt: function (k) {
-        const y = tops[Math.max(0, Math.min(kTop, k | 0))];
-        return { x: ox + hp.x, y: y, z: oz + hp.z, nx: -P.nx, nz: -P.nz };
-      },
-      // THE WALK THROUGH THE CORE: world {x,y,z} waypoints from just outside
-      // floor k0's stair door to just outside floor k1's — the registered
-      // CBZ.stairs link paths, concatenated (descending: reversed). [] when
-      // k0 === k1 after clamping to the levels the stair serves.
-      route: function (k0, k1) {
-        k0 = Math.max(0, Math.min(kTop, k0 | 0));
-        k1 = Math.max(0, Math.min(kTop, k1 | 0));
-        if (k0 === k1) return [];
-        const lo = Math.min(k0, k1), hi = Math.max(k0, k1);
-        const out = [];
-        for (let k = lo; k < hi; k++) {
-          const pth = storeyPaths[k];
-          for (let i = (k === lo ? 0 : 1); i < pth.length; i++) out.push({ x: pth[i].x, y: pth[i].y, z: pth[i].z, stair: true });
-        }
-        return k1 > k0 ? out : out.reverse();
-      },
+      // (headAt, route: coreWays above, which keeps only what they read)
     };
+    Object.assign(rec, coreWays(tops, kTop, ox + hp.x, oz + hp.z, -P.nx, -P.nz, storeyPaths));
     b._stairCore = rec;
     if (b.group.userData) {
       b.group.userData.stairCore = rec;
       if (b.group.userData.bld && b.group.userData.bld !== b) b.group.userData.bld._stairCore = rec;
     }
     return rec;
-  };
+  }
   // has this building got walkable vertical traversal at all?
   CBZ.cityHasStairs = function (lot) {
     const b = lot && lot.building;
@@ -2836,7 +2850,9 @@
       let a = coreGrid.get(key); if (!a) coreGrid.set(key, a = []); a.push(b);
     }
   }
-  CBZ.onUpdate(36.65, function (dt) {
+  if (CBZ.atStart) CBZ.atStart(function () { coreTick(9); });        // (config.js: the stair of the house he begins in)
+  CBZ.onUpdate(36.65, coreTick);
+  function coreTick(dt) {
     const G = CBZ.game;
     if (!G || G.mode !== "city") return;
     // a lift going up a slice a frame (liftJobStep) works every frame
@@ -2869,7 +2885,7 @@
     }
     if (!best) return;
     try { CBZ.cityStairCore({ building: best }); } catch (e) { best._stairCoreFailed = true; console.warn("[stair core]", e); }
-  });
+  }
 
   /* THE TALL TOWERS OUT OF TOWN GET THEIR LIFT TOO. buildings.js lists the
      lifted lots of downtown (city.elevatorLots) and buildAll raises them at
@@ -2910,9 +2926,17 @@
      lift's boxes). b._liftBuild keeps what it cost (frames, ms, worst). */
   let liftJob = null;
   const LIFT_SLICE_MS = 2.5;
+  // (what it puts up is its tower's parcel's, and goes with it: core/citystream.js streamInto)
+  function intoTower(b, fn) { return CBZ.streamInto ? CBZ.streamInto(b.group, fn, true) : fn(); }
   function liftJobStep() {
+    const b = liftJob && liftJob.lot.building;
+    if (!liftJob) return;
+    // (its town was let go of meanwhile, a jump across the country: there is no tower to build in)
+    if (!b || !b.group || (CBZ.streamFreed && CBZ.streamFreed(b.group))) { liftJob = null; return; }
+    intoTower(b, liftPiece);
+  }
+  function liftPiece() {
     const J = liftJob;
-    if (!J) return;
     const t0 = performance.now();
     if (!J.stepsDone) {
       const keep = _col;
@@ -2941,8 +2965,8 @@
     while (liftJob) liftJobStep();                     // a lift going up a slice a frame finishes first
     const b = lot && lot.building;
     if (!b || b.lift || !b.group) return !!(b && b.lift);
-    if (b.group) liftTried.add(b.group);
-    buildElevator(lot);
+    liftTried.add(b.group);
+    intoTower(b, function () { buildElevator(lot); });
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     return !!b.lift;
   };

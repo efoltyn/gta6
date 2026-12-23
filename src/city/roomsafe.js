@@ -23,11 +23,17 @@
                  the guns are on the man who took them, and the door stands open.
                  Look: if the clerk or whoever lives next door saw him, you know
                  who it was and where he went
+     your own home   the same man, once in a while, for the safe in a home you have,
+                 bought or by the week (city/realestate.js). Only while you are
+                 away, only when there is something in it, and the more of your money
+                 shows on you the sooner; a deadbolt halves it and a steel door ends
+                 it. He takes what goes into two coat pockets and one gun, the door
+                 stands open, and whoever saw him writes to you
      a gun       there is room for three beside the money
      a reload    the room is let by the day and is not kept: what was in it is
                  back in your pocket
 
-   API  CBZ.cityRoomSafe { cash(), state(), put(), take(), night() }
+   API  CBZ.cityRoomSafe { cash(), state(), put(), take(), night(), home(lot, sure) }
 ============================================================ */
 (function () {
   "use strict";
@@ -80,10 +86,10 @@
   function close(swap) {
     const S = ledger()[R.key], n = Math.floor((S && S.cash) || 0), lot = R.lot;
     delete ledger()[R.key]; if (swap) handBack(S);
-    if (n > 0 && swap) { CBZ.city.addCash(n); if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.city.note) CBZ.city.note("What was in the safe of Room " + R.label + ": " + money(n) + ".", 2.8); }
+    if (n > 0 && swap) { CBZ.city.addCash(n); if (CBZ.sfx) CBZ.sfx("coin"); const v = lot.building && lot.building.vendor; if (v && CBZ.citySay) CBZ.citySay(v, "And this was in the box in " + R.label + ".", "#ffffff", 3.2); }
     else if (n > 0) {
       if (!(CBZ.cityTill && CBZ.cityTill.deposit && CBZ.cityTill.deposit(lot, n) > 0)) { const v = lot.building && lot.building.vendor; if (v) v.cash = (v.cash | 0) + n; }
-      if (CBZ.city && CBZ.city.note) CBZ.city.note("The room is not yours any more, and nor is what you left in its safe.", 3.4);
+      tells(lot, "Checkout was noon. What you left in the box in " + R.label + " is ours now.");
     }
     R = null; save();
   }
@@ -99,12 +105,7 @@
     const cheap = !(CBZ.cityLodgingRoom && (CBZ.cityLodgingRoom() || {}).grade === "good"), car = !!(CBZ.cityLodgingCarFront && CBZ.cityLodgingCarFront());
     const p = (0.05 + Math.min(0.15, worth / 60000)) * (cheap ? 1.8 : 0.35) * (car ? 0.4 : 1) + (wanted ? (cheap ? 0.3 : 0.15) : 0), h = CBZ.hash01 ? CBZ.hash01(R.lot.cx + d * 1.7, R.lot.cz - d * 2.3, 771) : 1;
     if (h >= p) return false;
-    let who = null, bd = 1e9; const L = CBZ.cityPeds || [];
-    for (let i = 0; i < L.length; i++) {
-      const q = L[i]; if (!q || q.dead || q.child || q.vendor || q.gang || q.controlled || q.companion || q.recruited || q.kind !== "civilian" || !q.pos || (CBZ.cityIsChild && CBZ.cityIsChild(q))) continue;
-      const s = Math.hypot(q.pos.x - R.lot.cx, q.pos.z - R.lot.cz) - (/thug|tweaker|hustler|dealer/.test(q.archetype || "") ? 400 : 0);
-      if (s < bd) { bd = s; who = q; }
-    }
+    const who = somebody(R.lot);
     if (!who) return false;                                     // (nobody to have it: then nobody has taken it)
     S.cash = 0; who.cash = (who.cash || 0) + n; R.forced = true; R.lost = n; R.by = who;
     R.guns = arms.splice(0); if (R.guns.length && !who.armed) { who.armed = true; who.weapon = gunName(R.guns[0]); who.ammo = 30; }      // (he carries one of them now)
@@ -112,8 +113,47 @@
     const T = cheap && CBZ.cityMotelNight && CBZ.cityMotelNight.tonight ? CBZ.cityMotelNight.tonight(R.lot) : null;
     R.saw = !cheap ? "The clerk saw him" : T && !T.gone && T.kind !== "hiding" ? "They saw him next door" : null; R.told = false;
     if (r && r.door && CBZ.cityMotelNight && CBZ.cityMotelNight.kit) { r.door.forced = true; CBZ.cityMotelNight.kit.swing(r, true); }
+    tells(R.lot, "Somebody was in " + R.label + " last night. " + (R.saw ? "I saw him: " + who.name + "." : "Nobody saw him."));
     save();
     return true;
+  }
+  // whoever does such things and is nearest to it
+  function somebody(lot) {
+    let who = null, bd = 1e9; const L = CBZ.cityPeds || [];
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i]; if (!q || q.dead || q.child || q.vendor || q.gang || q.controlled || q.companion || q.recruited || q.kind !== "civilian" || !q.pos || (CBZ.cityIsChild && CBZ.cityIsChild(q))) continue;
+      const s = Math.hypot(q.pos.x - lot.cx, q.pos.z - lot.cz) - (/thug|tweaker|hustler|dealer/.test(q.archetype || "") ? 400 : 0);
+      if (s < bd) { bd = s; who = q; }
+    }
+    return who;
+  }
+  /* WHO TELLS YOU. These sentences went to CBZ.city.note, which passes on what has a sender and drops the rest
+     (city/mode.js phoneWorthy): not one of them was ever read. Now the desk writes, or whoever lives there. */
+  function tells(lot, text, from) { const n = from || (lot && lot.building && lot.building.name) || "Front desk"; if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: n, text: text, priority: 2 }); } catch (e) {} } }
+
+  /* ---- YOUR OWN HOME. Once a night, for each */
+  const POCKETS = 5000, HOME = { worth: 150, base: 0.012, shows: 0.1, hunted: 0.08, door: [1, 0.45, 0] };
+  function home(lot, sure) {
+    const H = CBZ.cityHome, P = CBZ.player, S = lot && H && H.stash ? H.stash(lot) : null; if (!S || S.hit || !lot.building) return false;
+    const n = Math.min(POCKETS, Math.floor(S.cash || 0)), worth = Math.floor(S.cash || 0) + (S.guns || []).length * 400; if (worth < HOME.worth) return false;
+    const b = lot.building, w = (b.w || lot.w || 16) / 2 + 8, d = (b.d || lot.d || 16) / 2 + 8; if (P && P.pos && !sure && Math.abs(P.pos.x - lot.cx) < w && Math.abs(P.pos.z - lot.cz) < d) return false;     // (you are in: then it is somebody at your door, city/motelcaller.js)
+    const drip = CBZ.cityPlayerDrip ? +CBZ.cityPlayerDrip() || 0 : 0, known = Math.min(1, drip / 120 + (worth > 20000 ? 0.4 : 0)), after = !!(CBZ.nightStreet && CBZ.nightStreet.hunters && CBZ.nightStreet.hunters().length), D = CBZ.cityHomeDoor;
+    const p = (HOME.base + HOME.shows * known + (after ? HOME.hunted : 0)) * (HOME.door[D ? D.level(lot) : 0] || 0), day = CBZ.dayCount ? CBZ.dayCount() | 0 : 0, h = function (k) { return CBZ.hash01 ? CBZ.hash01(lot.cx * 0.7 + day * 1.9, lot.cz * 0.7 - day * 2.7, k) : 1; };
+    if (!sure && h(772) >= p) return false; const who = somebody(lot); if (!who) return false;
+    const gun = S.guns && S.guns.length ? S.guns.pop() : null; S.cash = Math.floor(S.cash || 0) - n; who.cash = (who.cash || 0) + n; if (gun && !who.armed) { who.armed = true; who.weapon = gunName(gun); who.ammo = 30; }
+    // the woman with the keys, or whoever lives beside you and has nothing against you
+    const N = CBZ.cityNeighbours, U = N && b._flat ? N.beside(lot) : null, L = CBZ.landlady && CBZ.landlady.nameOf(lot), near = U && !N.gone(U.id) && N.trust(U.id) >= 0 ? N.who(b.ox || 0, b.oz || 0, U).name : null, from = L || near, saw = !!from && h(773) < (near && N.trust(U.id) >= 1 ? 0.9 : 0.5);
+    S.hit = { day: day, cash: n, guns: gun ? [gunName(gun)] : [], by: who.name, saw: saw, open: 1 };
+    tells(lot, saw ? "Somebody was in your place. I saw him go: " + who.name + ". The door is open." : "Your door is standing open. Did you know?", from || "Next door"); save(); return true;
+  }
+  // and his way in, when the house stands there again
+  function ajar() {
+    const H = CBZ.cityHome, D = CBZ.cityHomeDoor, P = CBZ.player; if (!H || !H.all || !D || !P || !P.pos) return;
+    for (const h of H.all()) {
+      const S = ledger()[Math.round(h.lot.cx) + "," + Math.round(h.lot.cz)]; if (!S || !S.hit || !S.hit.open || Math.hypot(h.lot.cx - P.pos.x, h.lot.cz - P.pos.z) > 60) continue; const r = D.room(h.lot), d = r && r.rec && r.rec.door; if (!d) continue;
+      delete S.hit.open; D.broken(h.lot); d.forced = true; d.forcedNight = CBZ.dayCount ? CBZ.dayCount() | 0 : 0;
+      if (d.street) { d.street.noAuto = false; d.street.open = true; d.street.stay = true; d.street.hold = 1e6; } else if (CBZ.cityUnitDoors) { try { CBZ.cityUnitDoors.setOpen(d, true, "body"); } catch (e) {} }
+    }
   }
 
   /* ================================================================ THE THING ITSELF
@@ -144,7 +184,7 @@
   function look() {
     const w = R.by, there = w && !w.dead && w.pos, what = (R.lost > 0 ? money(R.lost) : "") + (R.lost > 0 && R.guns && R.guns.length ? " and " : "") + (R.guns && R.guns.length ? "the " + R.guns.map(gunName).join(", the ") : "");
     const say = "Forced. " + what.charAt(0).toUpperCase() + what.slice(1) + " gone." + (R.saw && there ? " " + R.saw + ": " + w.name + "." : "");
-    if (CBZ.city && CBZ.city.note) CBZ.city.note(say, 4); if (R.saw && there && !R.told) { R.told = true; const M = CBZ.fullMap; if (M && M.setWaypoint) { try { M.setWaypoint(w.pos.x, w.pos.z, w.name); } catch (e) {} } }
+    if (R.saw && there && !R.told) { R.told = true; const M = CBZ.fullMap; if (M && M.setWaypoint) { try { M.setWaypoint(w.pos.x, w.pos.z, w.name); } catch (e) {} } }
     return say;
   }
   let wired = false;
@@ -182,17 +222,17 @@
       // room. The room was not kept, so the money comes with you
       const S = ledger(); let back = 0;
       for (const k in S) if (k.indexOf("room:") === 0 && !(L && k === keyOf(L.lot, L.label))) { back += Math.floor(S[k].cash || 0); handBack(S[k]); delete S[k]; }
-      if (back > 0) { CBZ.city.addCash(back); if (CBZ.city.note) CBZ.city.note("You cleared out the room's safe when you left: " + money(back) + ".", 3); save(); }
+      if (back > 0) { CBZ.city.addCash(back); save(); }
       first = false;
     }
     if (R && !(L && L.lot === R.lot && L.label === R.label)) close(!!L);
     if (!R && L) R = { key: keyOf(L.lot, L.label), lot: L.lot, label: L.label, forced: false, night: null, lost: 0 };
     // three in the morning went by, awake or asleep somewhere else (phase 0 is 06:00)
     const T = CBZ.dayTime ? Math.floor(CBZ.dayTime() - 0.875) : 0;
-    if (R && three != null && T > three) night();
-    three = T;
+    if (three != null && T > three) { if (R) night(); if (CBZ.cityHome && CBZ.cityHome.all) for (const h of CBZ.cityHome.all()) home(h.lot); }
+    three = T; ajar();
     const P = CBZ.player, at = R ? placeOf(recOf(R.lot, R.label)) : null;
     show(at && P && P.pos && Math.hypot(P.pos.x - at.x, P.pos.z - at.z) < 26 ? at : null);
   });
-  CBZ.cityRoomSafe = { put: put, take: take, night: night, gunIn: gunIn, gunOut: gunOut, look: function () { return R && R.forced ? look() : ""; }, cash: function () { return R ? box(R.key).cash : 0; }, state: function () { return R ? { label: R.label, cash: box(R.key).cash, forced: R.forced, lost: R.lost, by: R.by ? R.by.name : null } : null; }, place: placeOf };
+  CBZ.cityRoomSafe = { put: put, take: take, night: night, home: home, gunIn: gunIn, gunOut: gunOut, look: function () { return R && R.forced ? look() : ""; }, cash: function () { return R ? box(R.key).cash : 0; }, state: function () { return R ? { label: R.label, cash: box(R.key).cash, forced: R.forced, lost: R.lost, by: R.by ? R.by.name : null } : null; }, place: placeOf };
 })();

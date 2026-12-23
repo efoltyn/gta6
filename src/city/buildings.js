@@ -5828,6 +5828,19 @@
   }
   CBZ.citySideIndex = sideIndex;
   function makeBuilding(root, ox, oz, w, d, storeys, color, doorSide, opts) {
+    const it = buildingSteps(root, ox, oz, w, d, storeys, color, doorSide, opts, null); let r; do r = it.next(); while (!r.done); return r.value;
+  }
+  /* THE SAME HOUSE IN PIECES, for whoever builds while you look on (city/expansion.js: a
+     tower came in one step of 70 to 95 ms on the Mac, a third of a second on a phone).
+     `yield*` it; it stops where a few milliseconds are up (config.js CBZ.pacer): between
+     its sections and inside the long passes over the trim. */
+  makeBuilding.steps = function* (root, ox, oz, w, d, storeys, color, doorSide, opts) { return yield* buildingSteps(root, ox, oz, w, d, storeys, color, doorSide, opts, CBZ.pacer ? CBZ.pacer() : pacer()); };
+  function pacer() { let due = performance.now() + 5; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + 5; return true; }; }
+  // (a pass of city/facade_openings.js that can stop: on this pace, or to the end)
+  function* paced(it, pace) { let q = it.next(); while (!q.done) { if (pace) { yield; pace(true); } q = it.next(); } return q.value; }
+  const NOPACE = function () { return false; };
+  function* buildingSteps(root, ox, oz, w, d, storeys, color, doorSide, opts, pace) {
+    const late = pace || NOPACE;
     doorSide = sideIndex(doorSide);
     // PER-SHELL STOREY HEIGHT. Every ordinary lot keeps the 3.2 m metre
     // contract; a landmark that is MEANT to be taller per floor (a head of
@@ -5985,9 +5998,9 @@
         if (geo) for (const g of geos) g.dispose();
       });
     }
-    function flushDeco(fixed) {
+    function* flushDeco(fixed) {
       const BGU = THREE.BufferGeometryUtils;
-      if (CBZ.facadeOpenings && decoList.length) CBZ.facadeOpenings.resolveCoplanar(decoList, fixed || null);
+      if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late), pace); if (late()) { yield; pace(true); } }
       const decoGeos = new Map();
       for (const r of decoList) {
         let arr = decoGeos.get(r[6]);
@@ -6686,6 +6699,7 @@
 
     const dressedKit = kitDressedDef;
 
+    if (late()) { yield; pace(true); }
     // ---- 2. THE OPENINGS ------------------------------------------------------
     // every opening on the shell: { s, k, t0, t1, y0, y1, style, bare, lintel,
     // arch, broken }. Special fronts (a drive-in deck, a showroom, a shop's
@@ -6715,9 +6729,9 @@
         const w = kitWinStyle && (kitWinStyle[s + ":" + k] || kitWinStyle[s + ":*"]);
         return w && FO.STYLES[w] ? w : styleId;
       };
-      const found = FO.scan(kitRecs, { w: w, d: d, storeys: storeys, fh: FH, doorSide: doorSide, isGlass: kitIsGlass,
+      const found = yield* paced(FO.scanSteps(kitRecs, { w: w, d: d, storeys: storeys, fh: FH, doorSide: doorSide, isGlass: kitIsGlass,
         doorHalf: opts.garageGround ? 0 : DOORHALF, tower: storeys >= 8,
-        skip: function (f, k) { return special(f, k); } });
+        skip: function (f, k) { return special(f, k); } }, late), pace);
       for (const op of found) {
         const f = FACES[op.s], sp = faceSpan(f);
         const t0 = Math.max(op.t0, sp[0] + 0.3), t1 = Math.min(op.t1, sp[1] - 0.3);
@@ -7010,6 +7024,7 @@
       }
     }
 
+    if (late()) { yield; pace(true); }
     // ---- 3. THE WALL, BUILT ROUND THE OPENINGS ---------------------------------
     const wallBoxes = [];                         // [x0,x1,y0,y1,z0,z1] for the resolver
     const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
@@ -7063,6 +7078,7 @@
       else veneerRecs.push([q.nOff - 0.03, q.nOff + 0.03, q.cy - q.th / 2, q.cy + q.th / 2, q.t - q.tw / 2, q.t + q.tw / 2]);
     }
 
+    if (late()) { yield; pace(true); }
     // ---- 4. THE WINDOWS ------------------------------------------------------
     // the frame colour is one decision per building, from what it is built of
     const FRAMES = {
@@ -7160,6 +7176,7 @@
       }
     }
 
+    if (late()) { yield; pace(true); }
     // ---- 5. THE STREET DOOR ----------------------------------------------------
     let doorFrontKit = null;
     // a showroom's drive-in bay: the roll-up shutter wound up tight in its head
@@ -7314,6 +7331,7 @@
       }
     }
 
+    if (late()) { yield; pace(true); }
     // ---- FACADE MASSING (all flat opaque deco boxes; merged by flushDeco) --
     // OWNER (screenshot): a glass curtain-wall TOWER must read as CLEAN GLASS —
     // not a building wrapped in a thick cage. The old per-floor cornice beams
@@ -7381,6 +7399,7 @@
         dbox(sxp * (w / 2 + 0.01), (rTop + pp) / 2, szp * (d / 2 + 0.01), 0.1, rTop + pp, 0.1, MULL);
     }
 
+    if (late()) { yield; pace(true); }
     // ===== TRIPARTITE MASSING + ROOFLINE GRAMMAR (reference SkyscraperGenerator)
     // Adoption A (CBZ.CONFIG.BUILDING_MASSING_V2, default ON): give city/town
     // towers a base / shaft / crown reading. EVERYTHING here is merged DECO (dbox
@@ -7510,6 +7529,7 @@
     // merge). The helper module owns the vocabulary; this block owns the
     // plumbing — a small ctx of closures + the building's real dimensions, so
     // buildings_civic.js never touches the scene graph, colliders or rng.
+    if (late()) { yield; pace(true); }
     // ---- 6. THE FACADE'S BOXES: out of the openings, then drawn ----------------
     // (in emission order AFTER the shell's own massing, so where a grammar and
     // the shell lay a face in one plane the grammar's wins: the resolver at the
@@ -7531,7 +7551,7 @@
       // the back door is walked through: a water table or plinth the grammar
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
-      if (kitRecs.length) FO.cutRecs(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass });
+      if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
          dormer, a gable's attic window) is a box in the glass colour with nothing
          behind it: two black windows on the front of a lit house. Each gets the
@@ -7563,7 +7583,9 @@
         }
       }
     }
-    flushDeco(structBoxes.concat(veneerRecs, roundRecs, trimLocal));
+    if (late()) { yield; pace(true); }
+    yield* flushDeco(structBoxes.concat(veneerRecs, roundRecs, trimLocal));
+    if (late()) { yield; pace(true); }
     flushBeams();
 
     // PER-FLOOR ARRIVAL HEIGHTS (ground..roof) for the elevator agent's multi-
@@ -9447,7 +9469,9 @@
       const midX = kh.xLo + (kh.xHi - kh.xLo) * (t >= 3 ? 0.42 : 0.40);   // private wing on the -x side, living on +x
       const wantBeds = Math.max(1, Math.min(2, t >= 3 ? 2 : 1));
       // VERTICAL partition splitting the private bedroom wing from the great-room
-      const wingDoorZ = kh.zLo + (kh.zHi - kh.zLo) * 0.5;
+      // (with two rooms in the wing their dividing wall comes to the middle: the door is in
+      // front of it, not astride its end, where a wing of 260 square metres had no way in)
+      const wingDoorZ = kh.zLo + (kh.zHi - kh.zLo) * 0.5 - (wantBeds >= 2 ? 1.35 : 0);
       kh.wallZ(midX, kh.zLo, kh.zHi, wingDoorZ, 1.7);
       // INTERIOR_ROOMPLAN: the enclosed rooms are handed to the layout planner,
       // which knows where a bed goes (headboard on a wall, bedside clearance on
@@ -9707,8 +9731,10 @@
       const bathZ0 = bedTop ? midZ : k.zLo, bathZ1 = bedTop ? k.zHi : midZ;
       // VERTICAL partition (along Z) at midX, doorway into the private wing
       k.wallZ(midX, k.zLo, k.zHi, (bedZ0 + bedZ1) / 2, 1.7);
-      // split the private wing into bedroom + bath with a horizontal partition
-      k.wallX((bedZ0 + bedZ1) / 2 + (bedTop ? 1 : -1) * 0, midX, k.xHi, (midX + k.xHi) / 2, 1.6);
+      // split the private wing into bedroom + bath where the two meet (it stood across the
+      // middle of the bedroom, and its end in the middle of that doorway: two slots of
+      // 0.77 m, and half the floor, or the stair of a tower, behind them)
+      k.wallX(midZ, midX, k.xHi, (midX + k.xHi) / 2, 1.6);
       // LIVING fills the left (facade) band; KITCHEN+DINING share the back strip
       const livR = { x0: k.xLo, x1: midX - 0.3, z0: k.zLo + 0.3, z1: midZ - 0.3 };
       const dinR = { x0: k.xLo, x1: midX - 0.3, z0: midZ + 0.3, z1: k.zHi };
@@ -11157,7 +11183,7 @@
         if (CBZ.hideoutBackDoorSpan) {
           try { hideOpts.backDoor = CBZ.hideoutBackDoorSpan(w, d, side, lot.cx, lot.cz, storeys); } catch (e) { hideOpts.backDoor = null; }
         }
-        const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side, hideOpts);
+        const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, storeys, color, side, hideOpts);
         lot.kind = "abandoned";
         lot.building = { ...b, name: "Gang Hideout", sign: color, side, door: doorPt, abandoned: true, gang: null };
         makeStash(b, lot);
@@ -11264,7 +11290,7 @@
           placed.push(lot);
           continue;
         }
-        const b = makeBuilding(root, lot.cx, lot.cz, w, d, shopStoreys, color, side, shopOpts);
+        const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, shopStoreys, color, side, shopOpts);
         if (!porticoLive) signAwning(b, side, w, d, shop.sign, shop.name, shop.kind);
         // Counter toward the back, vendor behind it. The back wall is also
         // where the shell reserved its stair core (a back corner), so the
@@ -11592,7 +11618,7 @@
           const offOpts = { office: true, glassKind: "clear", district: dk, dress: streetDress(lot, storeys, false) || false, houseNumber: addrNum };
           standBack(storeys, offOpts);
           offOpts.reach = setback;
-          const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side, offOpts);
+          const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, storeys, color, side, offOpts);
           const v2 = interiorsV2();
           const dressOfficeTower = function () {
             const deskAnchors = [];
@@ -11764,7 +11790,7 @@
         // booted with ?stream=0: the streamed city, which is every normal boot, takes the
         // parcel after the loop instead.
         if (!listed && (!P || use === "motel") && CBZ.cityMotelClaim && CBZ.cityMotelClaim(city, null, lot, storeys * FH)) { placed.push(lot); continue; }
-        const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side,
+        const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, storeys, color, side,
           { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback, houseNumber: addrNum, party: party });
         // THE HOME lives on the TOP floor — home.floorY below — which is where
         // the Zillow tour / safehouse elevator actually lands.

@@ -125,6 +125,30 @@
     CBZ.islandModeOn = function (m) { return !!CBZ.ISLAND_MODES[m || (CBZ.game && CBZ.game.mode)]; };
   }
 
+  /* AND FOR A BUILD THAT CAN STOP (CBZ.steps, stepped, pacer) and the one step in three
+     (onThird, onThirdDriving), all owned by config.js. The batcher, the airfield, the
+     marina, the houses and the government quarter call them while they load: without
+     them each of those files threw on the way in, and a slice page had flat bare ground
+     where the airport, the harbour or the marina should stand and nothing on it batched
+     (22 December). A slice page builds behind its own curtain and takes nothing in
+     pieces, so here a build runs to its end and every hook runs in every step. */
+  if (!CBZ.steps) {
+    CBZ.steps = function (gen, partial) {
+      let inside = 0;
+      const run = function () {
+        if (inside && partial) return partial();
+        inside++;
+        try { const it = gen.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }
+        finally { inside--; }
+      };
+      run.steps = gen;
+      return run;
+    };
+    CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
+    CBZ.pacer = function () { return function () { return false; }; };
+  }
+  if (!CBZ.onThird) CBZ.onThird = CBZ.onThirdDriving = function (order, fn) { CBZ.onUpdate(order, fn); };
+
   if (CBZ.CONFIG.STUDIO_V1 == null) CBZ.CONFIG.STUDIO_V1 = true;
   // one-line reverts for the takeoff repair, so before/after can photograph it
   if (CBZ.CONFIG.PLANE_SEATING_V1 == null) CBZ.CONFIG.PLANE_SEATING_V1 = true;
@@ -508,8 +532,11 @@
       // citycore for its own downtown, which is exactly how an under-declared
       // dependency hides.
       needs: ["look", "military", "seed", "citycore"],
-      files: ["city/island_airport.js"],
-      publishes: ["cityCivilAircraftRayTest"],
+      // The field itself (runway, taxiways, aprons, terminal, hangars, fence) is drawn by the
+      // one airfield builder since the redraw of 29 September, and the island asks for it with
+      // `CBZ.buildAirfield ?`: without the kit it stood here as a bare control tower on sand.
+      files: ["systems/airports.js", "city/airframe_kit.js", "city/airframes.js", "city/airport_kit.js", "city/island_airport.js"],
+      publishes: ["cityCivilAircraftRayTest", "buildAirfield"],
     },
 
     /* THE REST OF GANG CITY'S VENUES, BY NAME.
@@ -529,8 +556,9 @@
              "secure perimeter, strongrooms and the presidential office. Sites " +
              "are computed at build time (CBZ.govComplexes lists them once " +
              "raised), so measure the footprint rather than assuming a centre",
-      needs: ["look", "citycore"],           // buildStrongroom raises real shells
-      files: ["city/govcomplex.js"],
+      // buildStrongroom raises real shells; the capitol, the finca and the cliff house have pools
+      needs: ["look", "citycore", "water"],
+      files: ["city/pools.js", "city/govcomplex.js"],
       publishes: ["govComplexes", "govComplexAudit"],
     },
     marina: {
@@ -1211,23 +1239,29 @@
      wrong height with nothing in the repo able to see it: the page's own
      checker measures overlap in XZ and never looks at Y.
 
-     So: build the venue, then ASK IT. One downward ray per grid point, once,
-     against the venue's own subtree, and bilinear interpolation between them.
-     The field is measured from the same geometry the player sees, which means
-     it cannot drift from it — the class of bug is gone, not fixed.
+     So: build the venue, then ASK IT. Every triangle a man could stand on (facing
+     up, less than seventy degrees steep) is laid over a grid and leaves its height in
+     the points it covers; between them it is bilinear. The field is measured from the
+     same geometry the player sees, which means it cannot drift from it: the class of
+     bug is gone, not fixed.
 
-     Cost is one-time and bounded: `step` metres apart over the venue's own
-     footprint, capped at MAX_CELLS rays no matter how large the venue, and
-     cast against a subtree rather than the scene (pass the group you raised
-     into, not CBZ.scene, or you will pay for the skybox).
+     THE LOWEST ONE COUNTS. A man does not stand on the roof of a hangar, or on the
+     wing of an airliner, but on what is under them.
+
+     It was one ray a point until 22 December, 96 points across at the most: over an
+     airfield two kilometres long with its approach lights that is one every 24 m, and
+     between the ground and a terminal's roof men climbed a hill that is not there.
+     Filled in by triangle it costs a tenth and has a point every few metres.
 
        const g = CBZ.studio.raise("militaryisland", { parent: venue });
        const H = CBZ.studio.heightfield(venue);
        H.heightAt(x, z)   // metres, interpolated
-       H.miss             // grid points where no ray hit anything
+       H.land(x, z)       // is there anything there to stand on
+       H.miss             // grid points with nothing under them
+     half: no farther than this from the thick of it.
 
      Returns null when there is nothing under the root to measure.           */
-  const MAX_CELLS = 96;                       // 96×96 = 9216 rays, ~one frame
+  const MAX_CELLS = 320;
   CBZ.studio.heightfield = function (root, opts) {
     opts = opts || {};
     root = root || CBZ.scene;
@@ -1259,7 +1293,7 @@
       one.setFromObject(o);
       if (!isFinite(one.min.x) || !isFinite(one.max.x)) return;
       if (one.max.x - one.min.x > maxSpan || one.max.z - one.min.z > maxSpan) return;
-      parts.push(one.clone());
+      const b1 = one.clone(); b1.o = o; parts.push(b1);
     });
     if (!parts.length) return null;
 
@@ -1303,44 +1337,75 @@
     }
     if (!any || !isFinite(box.min.x)) return null;
 
+    if (opts.half) {
+      box.min.x = Math.max(box.min.x, cxc - opts.half); box.max.x = Math.min(box.max.x, cxc + opts.half);
+      box.min.z = Math.max(box.min.z, czc - opts.half); box.max.z = Math.min(box.max.z, czc + opts.half);
+    }
     const pad = opts.pad == null ? 40 : opts.pad;
     const minX = box.min.x - pad, maxX = box.max.x + pad;
     const minZ = box.min.z - pad, maxZ = box.max.z + pad;
     const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
     let step = opts.step == null ? 6 : opts.step;
-    // never exceed the ray budget, whatever the venue's size
+    // so many points across at the most, whatever the venue's size
     step = Math.max(step, spanX / MAX_CELLS, spanZ / MAX_CELLS);
     const cols = Math.max(2, Math.ceil(spanX / step) + 1);
     const rows = Math.max(2, Math.ceil(spanZ / step) + 1);
 
-    const ray = new T.Raycaster();
-    ray.far = opts.far == null ? 1200 : opts.far;
-    const org = new T.Vector3(), down = new T.Vector3(0, -1, 0);
-    const top = box.max.y + 50;
     const floor = opts.floor == null ? box.min.y : opts.floor;
-    const h = new Float32Array(cols * rows);
+    const h = new Float32Array(cols * rows).fill(NaN);
     let miss = 0, lo = Infinity, hi = -Infinity;
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        const x = minX + i * step, z = minZ + j * step;
-        org.set(x, top, z);
-        ray.set(org, down);
-        const hit = ray.intersectObject(root, true);
-        /* THE FIRST HIT IS NOT ALWAYS THE FLOOR. A ray dropped on a hangar
-           hits its roof, and a man does not stand on the roof. Take the
-           LOWEST hit above the venue's floor plane: that is the surface you
-           walk on, and a roof stops being an answer. */
-        let y = null;
-        for (let k = 0; k < hit.length; k++) {
-          const py = hit[k].point.y;
-          if (py < floor - 0.5) continue;
-          if (y == null || py < y) y = py;
+    const M = new T.Matrix4(), v = new Float32Array(9), gb = new T.Box3();
+    // one mesh (or one copy of it) laid over the grid
+    const lay = function (geo, m4, both) {
+      const pos = geo.attributes.position, ix = geo.index, n = ix ? ix.count : pos.count, e = m4.elements;
+      const up = m4.determinant() < 0 ? -1 : 1, A = !pos.isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3 ? pos.array : null;
+      for (let t = 0; t + 2 < n; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          const q = ix ? ix.getX(t + k) : t + k, px = A ? A[q * 3] : pos.getX(q), py = A ? A[q * 3 + 1] : pos.getY(q), pz = A ? A[q * 3 + 2] : pos.getZ(q);
+          v[k * 3] = e[0] * px + e[4] * py + e[8] * pz + e[12];
+          v[k * 3 + 1] = e[1] * px + e[5] * py + e[9] * pz + e[13];
+          v[k * 3 + 2] = e[2] * px + e[6] * py + e[10] * pz + e[14];
         }
-        if (y == null) { y = floor; miss++; }
-        h[j * cols + i] = y;
-        if (y < lo) lo = y;
-        if (y > hi) hi = y;
+        const ax = v[0], ay = v[1], az = v[2], bx = v[3] - ax, by = v[4] - ay, bz = v[5] - az, cx = v[6] - ax, cy = v[7] - ay, cz = v[8] - az;
+        const ny = bz * cx - bx * cz;
+        if (!(both ? ny : ny * up > 0)) continue;
+        const nx = by * cz - bz * cy, nz = bx * cy - by * cx;
+        if (ny * ny < 0.12 * (nx * nx + ny * ny + nz * nz)) continue;
+        const i0 = Math.max(0, Math.ceil((ax + Math.min(0, bx, cx) - minX) / step)), i1 = Math.min(cols - 1, Math.floor((ax + Math.max(0, bx, cx) - minX) / step));
+        if (i0 > i1) continue;
+        const j0 = Math.max(0, Math.ceil((az + Math.min(0, bz, cz) - minZ) / step)), j1 = Math.min(rows - 1, Math.floor((az + Math.max(0, bz, cz) - minZ) / step));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const dx = minX + i * step - ax, dz = minZ + j * step - az;
+          const u = (dz * cx - dx * cz) / ny, w = (bz * dx - bx * dz) / ny;
+          if (u < -1e-4 || w < -1e-4 || u + w > 1.0002) continue;
+          const y = ay + u * by + w * cy, q = j * cols + i;
+          if (y >= floor - 0.5 && !(h[q] <= y)) h[q] = y;
+        }
       }
+    };
+    for (let i = 0; i < parts.length; i++) {
+      const o = parts[i].o, g = o.geometry, mt = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (parts[i].max.x < minX || parts[i].min.x > maxX || parts[i].max.z < minZ || parts[i].min.z > maxZ) continue;
+      if (!g || !g.attributes.position || !g.attributes.position.count || o.isSkinnedMesh) continue;
+      const both = !!(mt && mt.side === T.DoubleSide);
+      if (!o.isInstancedMesh) { lay(g, o.matrixWorld, both); continue; }
+      if (!g.boundingBox) g.computeBoundingBox();
+      for (let k = 0; k < o.count; k++) {
+        o.getMatrixAt(k, M); M.premultiply(o.matrixWorld);
+        gb.copy(g.boundingBox).applyMatrix4(M);
+        if (gb.max.x < minX || gb.min.x > maxX || gb.max.z < minZ || gb.min.z > maxZ) continue;
+        lay(g, M, both);
+      }
+    }
+    const dry = new Uint8Array(cols * rows);
+    for (let q = 0; q < h.length; q++) {
+      if (h[q] !== h[q]) { h[q] = floor; miss++; } else dry[q] = 1;
+      if (h[q] < lo) lo = h[q];
+      if (h[q] > hi) hi = h[q];
+    }
+    function land(x, z) {
+      const i = Math.round((x - minX) / step), j = Math.round((z - minZ) / step);
+      return i >= 0 && j >= 0 && i < cols && j < rows && dry[j * cols + i] === 1;
     }
 
     function heightAt(x, z) {
@@ -1354,7 +1419,7 @@
       return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
     }
     return {
-      heightAt: heightAt, box: box, cols: cols, rows: rows, step: step,
+      heightAt: heightAt, land: land, midX: cxc, midZ: czc, box: box, cols: cols, rows: rows, step: step,
       minX: minX, minZ: minZ, minY: lo, maxY: hi, miss: miss,
       cx: (box.min.x + box.max.x) / 2, cz: (box.min.z + box.max.z) / 2,
       spanX: box.max.x - box.min.x, spanZ: box.max.z - box.min.z,

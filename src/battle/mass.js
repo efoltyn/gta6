@@ -152,16 +152,27 @@ function massCover(ext, ground) {
   for (let k = 0; k < L.length; k++) {
     const c = L[k];
     if (!c || c.minX == null || c.maxX < ext.x0 || c.minX > ext.x1 || c.maxZ < ext.z0 || c.minZ > ext.z1) continue;
-    if (c.y1 == null) continue;
     const mi = Math.max(1, COVER_MATS.indexOf(c.mat || "concrete"));
     const solid = c.hollow ? Math.min(1, (c.hollow * 2) / Math.max(0.5, Math.min(c.maxX - c.minX, c.maxZ - c.minZ))) : c.fill != null ? c.fill : 1;
-    const x0 = Math.max(0, Math.floor((c.minX - ext.x0) / cell)), x1 = Math.min(w - 1, Math.floor((c.maxX - ext.x0) / cell));
-    const z0 = Math.max(0, Math.floor((c.minZ - ext.z0) / cell)), z1 = Math.min(h - 1, Math.floor((c.maxZ - ext.z0) / cell));
+    /* A THIN WALL IS A WALL. A square used to count as wall when its middle lay inside the
+       solid, and in a shop front ten centimetres thick, or a garden wall of thirty, hardly any middle does: downtown
+       men saw, shot and walked through most of the house fronts. Across its thin way it
+       takes the one row of squares its own middle lies in; along the other the ones it covers. */
+    const thin = !c.yaw && Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.2 * cell;
+    let x0 = Math.floor((c.minX - ext.x0) / cell), x1 = Math.floor((c.maxX - ext.x0) / cell), z0 = Math.floor((c.minZ - ext.z0) / cell), z1 = Math.floor((c.maxZ - ext.z0) / cell);
+    if (thin) {
+      const a0 = Math.ceil((c.minX - ext.x0) / cell - 0.5), a1 = Math.floor((c.maxX - ext.x0) / cell - 0.5), b0 = Math.ceil((c.minZ - ext.z0) / cell - 0.5), b1 = Math.floor((c.maxZ - ext.z0) / cell - 0.5);
+      const mx = Math.floor(((c.minX + c.maxX) / 2 - ext.x0) / cell), mz = Math.floor(((c.minZ + c.maxZ) / 2 - ext.z0) / cell), nx = c.maxX - c.minX < 1.2 * cell, nz = c.maxZ - c.minZ < 1.2 * cell;
+      if (nx && nz && c.maxX - c.minX < 0.3 && c.maxZ - c.minZ < 0.3) continue;                // (a post, a rail's end: nobody is hidden by it, or stopped)
+      if (nx || a0 > a1) x0 = x1 = mx; else { x0 = a0; x1 = a1; }
+      if (nz || b0 > b1) z0 = z1 = mz; else { z0 = b0; z1 = b1; }
+    }
+    x0 = Math.max(0, x0); x1 = Math.min(w - 1, x1); z0 = Math.max(0, z0); z1 = Math.min(h - 1, z1);
     for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) {
       const x = ext.x0 + (ix + 0.5) * cell, z = ext.z0 + (iz + 0.5) * cell;
-      if (!HOST.colliderContains(c, x, z, 0)) continue;
+      if (!thin && !HOST.colliderContains(c, x, z, c.yaw ? 0.2 : 0)) continue;
       const g = HOST.groundAt(x, z);
-      const t = c.y1 - g;
+      const t = c.y1 == null ? 2.6 : c.y1 - g;             // (a solid that names no top is a wall to everybody else on the page: men went through the desert's rocks)
       if (t < 0.15 || c.y0 > g + 1.2) continue;           // a lintel, a roof, a thing under the ground
       const q = iz * w + ix;
       if (t > top[q]) { top[q] = Math.min(12, t); mat[q] = mi; fillK[q] = solid; any = true; }
@@ -240,6 +251,7 @@ MASS.begin = function (asBench, how) {
   MASS.cover = massCover(ext, MASS.ground);
   MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { ground: MASS.ground, cover: MASS.cover, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
   if (SET.gap && SET.gap <= 100) MASS.I.wave = { wait: 4, every: 12, men: { desktop: 90, tablet: 56, phone: 30 }[CBZ.battleLod.device()] || 90 };       // (a mass this close comes over the crest a hundred at a time: a hundred rifles stop fifty)
+  if (!HOST.street) footBuild();
   if (HOST.street) MASS.I.lane = { z0: HOST.street.z0, z1: HOST.street.z1 };      // (a fight down one street: arenas/field.js)
   MASS.I.armySelf = false;                      // (the page steps one army morale over every body: morale.js)
   MASS.unitOf = [];
@@ -253,6 +265,95 @@ MASS.begin = function (asBench, how) {
   if (CBZ.massDraw) CBZ.massDraw.begin();
   return true;
 };
+/* THE WAY ROUND, ON FOOT. A squad on the march goes down a field of its own: the path
+   distance to the nearest enemy, on two-metre squares cut from the core's own cover
+   (what a man can put his hands on and climb is open, what is higher is shut). The
+   riflemen never asked for a way at all: they marched at the middle of the enemy as the crow flies, and
+   with a stadium between them two platoons stood at its two walls until the clock ran
+   out. The page's field for hulls (physics.js NAV) has four-metre squares, and a hedge
+   falls between two of them. Solved by the same solver, a side every second and a half. */
+const FOOT = { C: 2, w: 0, h: 0, x0: 0, z0: 0, block: null, dist: null, at: [-9, -9], seeds: new Int32Array(256), solves: 0, ms: 0 };
+function footBuild() {
+  FOOT.block = FOOT.dist = null;
+  const K = MASS.cover;
+  if (!K) return;
+  const R = Math.min(300, (HOST.gap || 150) * 0.5 + 170), C = FOOT.C, w = Math.floor(R * 2 / C);
+  FOOT.w = FOOT.h = w; FOOT.x0 = HOST.cx - R; FOOT.z0 = HOST.cz - R;
+  const b = new Uint8Array(w * w), c = K.cell, wet = typeof MAP !== "undefined" && MAP && MAP.wet;
+  let shut = 0;
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    const i0 = Math.floor((FOOT.x0 + i * C - K.x0) / c), j0 = Math.floor((FOOT.z0 + j * C - K.z0) / c), m = Math.ceil(C / c);
+    let top = 0;
+    for (let a = 0; a < m; a++) for (let e = 0; e < m; e++) { const q = i0 + a, k = j0 + e; if (q < 0 || k < 0 || q >= K.w || k >= K.h) top = 9; else if (K.top[k * K.w + q] > top) top = K.top[k * K.w + q]; }
+    if (top > 1.3 || (top > 0.55 && wet && wet(FOOT.x0 + (i + 0.5) * C, FOOT.z0 + (j + 0.5) * C))) { b[j * w + i] = 1; shut++; }
+  }
+  if (shut < 12) return;                                   // (nothing in the way: the straight line is the way)
+  FOOT.block = b; FOOT.dist = [new Uint16Array(w * w).fill(65535), new Uint16Array(w * w).fill(65535)]; FOOT.at = [-9, -9];
+  MASS.I.way = footWay;
+}
+// a man hard up against a wall stands in a square that is shut, or in a corner that leads
+// nowhere: the open square near him (with a way from it, when he asks for one)
+function footOpen(i, j, dist, px, pz) {
+  const F = FOOT, w = F.w, at = j * w + i;
+  if (!F.block[at] && !(dist && dist[at] === 65535)) return at;
+  for (let r = 1; r <= 5; r++) {
+    let best = -1, bd = 65535;
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+      const x = i + a, z = j + b, k = z * w + x;
+      if (Math.max(Math.abs(a), Math.abs(b)) !== r || x < 1 || z < 1 || x >= w - 1 || z >= w - 1 || F.block[k]) continue;
+      if (!dist) return k;
+      if (dist[k] < bd && footClear(px, pz, F.x0 + (x + 0.5) * F.C, F.z0 + (z + 0.5) * F.C)) { bd = dist[k]; best = k; }      // (not the one across the fence)
+    }
+    if (best >= 0) return best;
+  }
+  return -1;
+}
+function footSolve(side) {
+  const F = FOOT, w = F.w, C = F.C, t0 = performance.now();
+  let n = 0;
+  const seed = function (x, z) {
+    const i = Math.floor((x - F.x0) / C), j = Math.floor((z - F.z0) / C);
+    if (i < 0 || j < 0 || i >= w || j >= w) return;
+    if (n >= F.seeds.length) { const g = new Int32Array(n * 2); g.set(F.seeds); F.seeds = g; }
+    const k = footOpen(i, j); if (k >= 0) F.seeds[n++] = k;
+  };
+  const team = side ? "blue" : "red";
+  for (let i = 0; i < men.length; i++) { const m = men[i]; if (!m.dead && m.team !== team) seed(m.pos.x, m.pos.z); }
+  MASS.seedNav(team, seed);
+  F.at[side] = simT;
+  if (n) { CBZ.battleFlow.solve(F.block, w, w, F.seeds, n, F.dist[side]); F.solves++; }
+  F.ms += performance.now() - t0;
+}
+const FOOT_AHEAD = [9, 6, 4, 2, 1];
+function footClear(x, z, gx, gz) {
+  const K = MASS.cover, dx = gx - x, dz = gz - z, d = Math.hypot(dx, dz);
+  for (let s = 0.8; s <= d; s += 0.7) {
+    const i = Math.floor((x + dx * s / d - K.x0) / K.cell), j = Math.floor((z + dz * s / d - K.z0) / K.cell);
+    if (i < 0 || j < 0 || i >= K.w || j >= K.h || K.top[j * K.w + i] > 1.3) return false;
+  }
+  return true;
+}
+function footWay(side, x, z, out) {
+  const F = FOOT, C = F.C, w = F.w;
+  if (!F.dist) return false;
+  if (simT - F.at[side] > 1.5 && !(simT - F.at[1 - side] < 0.4)) footSolve(side);
+  const i = Math.floor((x - F.x0) / C), j = Math.floor((z - F.z0) / C);
+  if (i < 0 || j < 0 || i >= w || j >= w) return false;
+  const q = footOpen(i, j, F.dist[side], x, z);
+  if (q < 0) return false;
+  // as far down the field as he has a straight line to (cut across the corner of a wall he stood against it)
+  let k = -1;
+  for (let a = 0; a < 5; a++) {
+    k = CBZ.battleFlow.step(F.dist[side], w, w, q % w, (q / w) | 0, FOOT_AHEAD[a]);
+    if (k < 0) break;
+    out.x = F.x0 + ((k % w) + 0.5) * C; out.z = F.z0 + (((k / w) | 0) + 0.5) * C;
+    if (footClear(x, z, out.x, out.z)) return true;
+  }
+  if (q !== j * w + i) k = q;                              // (out of the corner first)
+  if (k < 0) return false;
+  out.x = F.x0 + ((k % w) + 0.5) * C; out.z = F.z0 + (((k / w) | 0) + 0.5) * C;
+  return true;
+}
 /* A HOST THAT FIELDS FORCES AS IT GOES (Gang City's CBZ.army): the core opens
    on an empty field and each force's men are added as rows when it is
    spawned (MASS.addRows). o = { fullcap, fullr, capHint, groundAt } */

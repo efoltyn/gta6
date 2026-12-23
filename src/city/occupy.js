@@ -1510,6 +1510,7 @@
       setTimeout(function () { fadeEl.style.opacity = "0"; }, 240);
     }, 320);
   }
+  CBZ.cityCurtain = fade;                     // black for half a second, and what cb changes is changed behind it
   CBZ.cityLiftBusy = function () { return nowMs() < rideBusyUntil; };
   CBZ.cityLiftRide = function (x, y, z, opts) {
     opts = opts || {};

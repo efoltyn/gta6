@@ -404,6 +404,24 @@
     return CBZ.cityBankDrawerTake(dr);
   }
 
+  function handsDown(p) {
+    p.surrender = false; p.surrenderT = 0; p.poseHandsUp = false; if (p.state === "surrender") p.state = "idle";
+    if (p.char) { p.char.surrender = false; p.char.handsUp = false; }
+  }
+  /* ROBBED BY SOMEBODY ELSE (city/chase.js). His hands stay up while the man is in the shop. Then he shouts after
+     him, and then he is on the telephone; the shop is shut for as long as that takes (city/customers.js). */
+  function robbed(p, k, t, cov) {
+    const r = k.rob, w = r.who, in_ = w && !w.dead && !(w.ko > 0) && w._thief && d2(p, w.pos.x, w.pos.z) < 81 && (r.out ? false : true);
+    if (cov) { k.rob = null; if (p.reportState === "phone") p.reportState = null; return; }                 // (and now you)
+    if (r.ph === 0) {
+      if (in_ && t - r.t < 20) { p.surrender = true; p.surrenderT = Math.max(p.surrenderT || 0, 0.6); return; }
+      r.out = true; if (t - r.t < 1.2) return;
+      handsDown(p); r.ph = 1; r.t = t; p.fear = Math.max(p.fear || 0, 4);
+      say(p, pick(["He robbed me! Stop him!", "Stop that man! Somebody stop him!", "That's my money! Hey!"], p), 2.6);
+    } else if (r.ph === 1 && t - r.t > 2) { r.ph = 2; r.t = t; if (!p.armed) p.reportState = "phone"; say(p, pick(["Police? I've been robbed. Just now.", "Yes, a gun. He had a gun."], p), 3); }
+    else if (r.ph === 2 && t - r.t > 8) { if (p.reportState === "phone") p.reportState = null; k.rob = null; p.fear = Math.min(p.fear || 0, 2); }
+  }
+
   /* ---- THE BRAIN ---------------------------------------------------------- */
   // true = this file owns the tick; false = peds.js carries on (the staff-post
   // stand when he is at his post, the ordinary brain when he is free)
@@ -437,7 +455,8 @@
       const quietPanic = CBZ.cityPanicAt ? CBZ.cityPanicAt(p.pos.x, p.pos.z) : 0;
       if (!threat && quietPanic < 0.25 && !p.restraint && !hurt && !(p.rage && p.rage !== PA())) k.quiet = (k.quiet || 0) + dt;
       else k.quiet = 0;
-      if (k.quiet > 6 && p.rage) { p.rage = null; p.mem = null; if (p.state === "fight") p.state = "idle"; }
+      // (a fight whose man is gone is over too: his anger was let go elsewhere and he stood in "fight" for good, the shop shut)
+      if (k.quiet > 6 && (p.rage || p.state === "fight")) { p.rage = null; p.mem = null; if (p.state === "fight") p.state = "idle"; }
       if (k.quiet > 6) {
         p.fear = Math.max(0, (p.fear || 0) - dt * 1.2);
         if ((p.fear || 0) <= 3) {
@@ -462,6 +481,11 @@
     }
 
     // ---- AT HIS POST ----
+    if (k.rob) robbed(p, k, t, cov);
+    /* NOBODY HOLDS HIM UP ANY MORE: his hands come down. A walker's do in the half of think() (peds.js) that a man
+       at a counter never gets to, and the gunpoint sweep lets down only those YOUR gun put up: whoever another man
+       robbed stood there with his hands in the air until you had left the quarter, and served nobody. */
+    if (!cov && !k.rob && p.surrender && !(p.surrenderT > 0) && !p._covered) handsDown(p);
     shotNear(p, k);
     // somebody already set him on you (city/shopfloor.js defend, a drawer
     // emptied in front of the vault guard)
@@ -552,6 +576,7 @@
   }
 
   CBZ.cityKeeper = {
+    robbedBy: function (p, who) { if (p && !p.dead) K(p).rob = { who: who, t: now(), ph: 0 }; },
     think: think,
     demandVault: demandVault, emptyDrawer: emptyDrawer, demandSafe: demandSafe, threaten: threatenKeeper,
     // how scared he is (0..1.6): city/racket.js's robbery reads it

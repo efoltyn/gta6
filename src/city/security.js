@@ -41,9 +41,13 @@
       const d = lot.building && lot.building.door;
       if (!d) continue;
       for (let i = 0; i < count; i++) {
-        const lateral = (i - (count - 1) / 2) * 1.8;
-        const x = d.x - d.nx * 3.2 + d.nz * lateral;
-        const z = d.z - d.nz * 3.2 - d.nx * lateral;
+        // BESIDE the door with the wall at his back, looking at the street. He stood right in front of it, in everybody's
+        // way in, and faced the door. (The door's record is a point 1.6 m INSIDE the wall on a city block and 1.6 m
+        // outside it in a town: the wall itself, and which way is out, is cityLotFront's.)
+        const f = CBZ.cityLotFront && CBZ.cityLotFront(lot) || { x: d.x - d.nx * 1.6, z: d.z - d.nz * 1.6, ox: -d.nx, oz: -d.nz, tx: d.nz, tz: -d.nx };
+        const lateral = (i & 1 ? -1 : 1) * (Math.max(1.7, (d.w || 0) / 2 + 0.8) + (i >> 1) * 1.2);
+        const x = f.x + f.ox * 1.0 + f.tx * lateral;
+        const z = f.z + f.oz * 1.0 + f.tz * lateral;
         const armed = lot.kind === "bank" || lot.kind === "guns" || lot.kind === "security" || rng() < 0.72;
         const ped = post(x, z, {
           src: "security:shop", rng: rng, parent: A.root,
@@ -69,7 +73,7 @@
         // migration of the brain, not a replacement of the fields.
         if (CBZ.cityPostStand) {
           CBZ.cityPostStand(ped, {
-            x: x, z: z, face: Math.atan2(d.nx, d.nz), kind: "guard",
+            x: x, z: z, face: Math.atan2(f.ox, f.oz), kind: "guard",
             relaxed: true, job: "private security", tag: "security:" + (lot.kind || "shop"),
           });
         }

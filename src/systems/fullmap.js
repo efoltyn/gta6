@@ -2753,7 +2753,7 @@
   function poiInfo(lot) {
     const b = lot.building; if (!b) return null;
     const home = CBZ.game.cityHome;
-    if ((home && home.lot === lot) || (b.home && b.home.owned)) {
+    if ((home && home.lot === lot) || (b.home && (b.home.owned || CBZ.cityHomeLives && CBZ.cityHomeLives(lot)))) {       // (or by the week: city/zillow.js)
       const hn = (b.home && b.home.name) || b.name || "Home";
       return { color: "#39ff88", label: hn === "Home" || hn === "HOME" ? "Home" : ("Home · " + hn), key: true };
     }
@@ -3543,7 +3543,7 @@
     const homeOwned = function (l) {
       if (!l) return false;
       try { if (CBZ.cityOwnsLot && CBZ.cityOwnsLot(l)) return true; } catch (e) {}
-      return !!(l.building && l.building.home && l.building.home.owned);
+      return !!(l.building && l.building.home && (l.building.home.owned || CBZ.cityHomeLives && CBZ.cityHomeLives(l)));
     };
     let list = null;
     if (typeof F.destinations === "function") { try { list = F.destinations(); } catch (e) { list = null; } }

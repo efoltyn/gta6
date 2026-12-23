@@ -50,7 +50,8 @@
   // same rules. A building furnished after its root was frozen (core/batch.js
   // THE FAR INTERIOR) freezes what that made, and nothing that joined the
   // building since and moves (a lift's leaves, a body, debris).
-  CBZ.freezeStaticUnder = function (root, only) {
+  // (it may stop between two of the root's own parts: config.js CBZ.steps)
+  CBZ.freezeStaticUnder = CBZ.steps(function* (root, only) {
     if (!root || !(CBZ.CONFIG && CBZ.CONFIG.MATRIX_FREEZE)) return null;
     // groups a collider points at = things gameplay may shove around later
     const liveGroups = new Set();
@@ -58,9 +59,10 @@
       if (c && c.ref && c.ref.isGroup) liveGroups.add(c.ref);
     }
     let frozen = 0, skipped = 0;
-    (function walk(o) {
+    const tired = CBZ.pacer();
+    const own = function (o) {                              // this one; true when its children are to be looked at too
       const ud = o.userData;
-      if (ud && ud.dynamic) { skipped++; return; }          // actor/cinematic subtree — leave whole branch live
+      if (ud && ud.dynamic) { skipped++; return false; }          // actor/cinematic subtree — leave whole branch live
       const self =
         (ud && ud.mover) ||                                  // tagged mover (door pivots)
         liveGroups.has(o) ||                                 // knockable prop groups
@@ -70,9 +72,10 @@
         o.matrixAutoUpdate = false;
         frozen++;
       } else skipped++;
-      const kids = o.children;
-      for (let i = 0; i < kids.length; i++) walk(kids[i]);
-    })(root);
+      return true;
+    };
+    const walk = function (o) { if (!own(o)) return; const kids = o.children; for (let i = 0; i < kids.length; i++) walk(kids[i]); };
+    if (own(root)) for (const c of root.children.slice()) { walk(c); if (tired()) { yield; tired(true); } }
     // the scene itself: identity forever. Freezing it stops the per-frame
     // scene.updateMatrix() that would otherwise force-cascade the whole graph.
     if (CBZ.scene && CBZ.scene.matrixAutoUpdate) {
@@ -81,5 +84,5 @@
     }
     CBZ.freezeStats = { frozen, skipped };
     return CBZ.freezeStats;
-  };
+  });
 })();

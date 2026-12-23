@@ -970,7 +970,7 @@
     const G = guardsOf(op);
     for (let i = 0; i < G.length; i++) {
       const q = G[i];
-      if (!q || !q.dead || !q._wornOutfit || q._agencyStripped) continue;
+      if (!q || !q.dead || !q._wornOutfit || q._wornOutfit === q._named || q._agencyStripped) continue;
       if (distP(q.pos.x, q.pos.z) > 4) continue;
       q._agencyStripped = true;
       if (w) {
@@ -1412,6 +1412,8 @@
         const where = S ? S.name : "the parking lot";
         text("Nice work on " + (a.lastStreet || "that one") + ". The lot behind " + where + ". After dark. Come alone.", "Unknown number");
       }, 9000);
+      // (it is the middle of the day, and he has money for the first time)
+      setTimeout(function () { if (playing() && !((g.cityGarage || []).length)) text("You've got hours till then. Buy yourself a car. You'll need one for what comes now.", BROKER); }, 40000);
       return;
     }
     const i = OP_ORDER.indexOf(id), next = OP_ORDER[i + 1];
@@ -2322,7 +2324,7 @@
     const w = g.cityWornOutfit;
     for (let i = 0; i < G.length; i++) {
       const q = G[i];
-      if (!q || !q.dead || !q._wornOutfit || q._agencyStripped || distP(q.pos.x, q.pos.z) > 4) continue;
+      if (!q || !q.dead || !q._wornOutfit || q._wornOutfit === q._named || q._agencyStripped || distP(q.pos.x, q.pos.z) > 4) continue;
       q._agencyStripped = true;
       if (w && p._power) { w._claimOrg = p._power.org; w._claimRole = w._claimRole || "Presidential detail"; w._claimArms = "gun"; finNote("Wearing the detail's uniform."); }
     }

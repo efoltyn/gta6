@@ -705,7 +705,7 @@
     // joystick's corner anchor now sits over its left-hand cells. A slot tap
     // must reach the slot, not start a walk.
     "#hotbar, #weaponStrip, " +
-    "#phone, #dashboard, button, [data-act], .iopt, .tpill, #cRadar, #minimap, #verbWheel, #prisonTrade";
+    "#phone, #dashboard, #originWheel, button, [data-act], .iopt, .tpill, #cRadar, #minimap, #verbWheel, #prisonTrade";
   const inUI = (t) => t && t.closest && t.closest(UI_SEL);
 
   // The stick's ANALOG reading, published for anything that flies. WASD are
@@ -774,6 +774,33 @@
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 ? r : null;
   }
+  function gunOut() {
+    return !!((CBZ.cityHasGun && CBZ.cityHasGun()) || (CBZ.fps && CBZ.fps.active && CBZ.fpsHasWeapon && CBZ.fpsHasWeapon()));
+  }
+  /* BY THE THUMB (css/campaign.css, css/interact_touch.css: .near). Answers and
+     a man's verbs stood 280 to 430 px from the corner the right thumb rests in.
+     On foot with no gun out they stand in an arc round the upper left of FIRE
+     instead; with a gun a slip would shoot him, at a wheel the dial is there.
+     Whoever puts them on the glass says come() when they appear and go() when
+     they are gone. The place is chosen ONCE, on appearing, with the measures of
+     that moment written on the element: a gun drawn or a slot more in the bag
+     moves nothing that already stands under a thumb. */
+  const HELD = ["--tb-lift", "--sv-right", "--sv-bottom"];
+  function wantNear() {
+    if (!enabled || !document.body || !CBZ.game || CBZ.game.mode !== "city" || document.body.classList.contains("tveh-on") || gunOut()) return false;      // (the disaster game's dock is where he likes it)
+    const P = CBZ.player;
+    return !!(P && !P.driving && !P._aircraft && !visibleRect(document.getElementById("tExit")));
+  }
+  CBZ.byThumb = {
+    want: wantNear,
+    come: function (el, never) {
+      const near = !never && wantNear(), root = document.documentElement;
+      el.classList.toggle("near", near);
+      for (const k of HELD) { const v = near ? root.style.getPropertyValue(k) : ""; if (v) el.style.setProperty(k, v); else el.style.removeProperty(k); }
+      return near;
+    },
+    go: function (el) { el.classList.remove("near"); for (const k of HELD) el.style.removeProperty(k); },
+  };
   function syncTouchFloor() {
     if (!enabled || (floorTick++ % 6)) return;
     const root = document.documentElement;
@@ -800,7 +827,7 @@
        (190 px at most), and on a phone held upright it then ends at 24 px: over the middle of the
        ring he walks with. When it reaches that far it stands above the ring. */
     const sv = visibleRect(document.getElementById("survVerbs")), st = visibleRect(document.getElementById("tstick"));
-    if (sv && st && sv.left < st.left + st.width * 0.7 && sv.right > st.left) bottom = Math.max(bottom, Math.round(innerHeight - st.top + 8));
+    if (sv && st && !document.getElementById("survVerbs").classList.contains("near") && sv.left < st.left + st.width * 0.7 && sv.right > st.left) bottom = Math.max(bottom, Math.round(innerHeight - st.top + 8));
     // the column of a boat, a tank, a swimmer: ASTERN and the dial lay on the slots
     let tv = 0; const tr = document.getElementById("tveh");
     if (tr && hb && document.body.classList.contains("tveh-on") && !tr.classList.contains("tv-deck")) {
@@ -1171,9 +1198,27 @@
 
   // Exact rendered-mesh picking. Proximity is measured to the visible object's
   // Box3, so a plane's door/wing root is usable even when its origin is far away.
+  let ownBox = null;
+  function tapOwn(x, y) {
+    const I = CBZ.interactions, VW = CBZ.verbWheel, car = CBZ.player._vehicle, T3 = window.THREE, cam = CBZ.camera;
+    if (!I || !I.wheelCand || !VW || !VW.open || !car.group || !T3 || !cam || CBZ.cityMenuOpen || (VW.justClosed && VW.justClosed())) return false;
+    const c = I.wheelCand(); if (!c || c.kind !== "vehicle:inside") return false;
+    if (CBZ.carFpActive && CBZ.carFpActive()) { if (y < innerHeight * 0.55) return false; }      // from the seat: the dashboard, not the street
+    else {
+      ownBox = ownBox || { b: new T3.Box3(), r: new T3.Raycaster(), v: new T3.Vector2(), h: new T3.Vector3() };
+      ownBox.v.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ownBox.r.setFromCamera(ownBox.v, cam);
+      if (!ownBox.r.ray.intersectBox(ownBox.b.setFromObject(car.group), ownBox.h)) return false;
+    }
+    return VW.open(c);
+  }
   function tapWorld(x, y) {
     if (!tapRay || !CBZ.camera || !CBZ.player || !CBZ.player.pos || CBZ.game.state !== "playing") return false;
     if (CBZ.cityMenuOpen) return false;
+    /* THE CAR YOU SIT IN IS A THING TOO. Behind the wheel a tap was nothing at
+       all, so letting your people out, taking a fare, the radio, the anchor and
+       the mate at the helm (the "vehicle:inside" verbs, on the keyboard's Q)
+       could not be reached with a finger. Tapped, she shows them. */
+    if (CBZ.player.driving && !CBZ.player._aircraft && CBZ.player._vehicle && !(CBZ.cityArmorActive && CBZ.cityArmorActive())) return tapOwn(x, y);
     if (CBZ.player.driving || CBZ.player._aircraft || (CBZ.cityArmorActive && CBZ.cityArmorActive())) return false;
     // a tap on a sheet of paper you are holding that has its own tap targets
     // (city/hitman_hands.js) is a tap on the paper, not on the world behind it
@@ -1859,8 +1904,7 @@
     // was never the problem; it correctly returns false until equippedWeapon()
     // finds something you own. First person now has to answer the same
     // question the city path does, via fpsmode's own ownership test.
-    const armed = !!((CBZ.cityHasGun && CBZ.cityHasGun()) ||
-      (CBZ.fps && CBZ.fps.active && CBZ.fpsHasWeapon && CBZ.fpsHasWeapon()));
+    const armed = gunOut();
     const sw = document.getElementById("tswap"), rl = document.getElementById("treload");
     if (sw) sw.style.display = armed ? "" : "none";
     if (rl) rl.style.display = armed ? "" : "none";

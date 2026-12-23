@@ -589,7 +589,8 @@
     // the TALLEST building in the city: a full ground-floor wraparound parking
     // garage, glass on every wall, and one impossible loft filling the tower.
     // Owned homes are safehouses: heal, save, a money-safe stash, and a garage
-    // that stores cars. Rent (room) + property tax (owned) are the money sinks.
+    // that stores cars. Any of them is let by the week (city/zillow.js rentFor);
+    // the first row is what a stranger's room in a block costs him (city/housing.js).
     homes: [
       { id: "room",      name: "Rented Room",        rent: 30, price: 0,      sqft: 180,   garage: 0, tier: 0, blurb: "A bed and a door that locks. Somewhere to respawn." },
       { id: "studio",    name: "The Studio",         rent: 0,  price: 2500,   sqft: 450,   garage: 0, tier: 1, blurb: "One room, one window, everything in reach. A real start." },
@@ -607,8 +608,6 @@
       // separate big-ticket add-on (priced below; charged in realestate.js).
       { id: "penthouse", name: "The Apex Penthouse", rent: 0,  price: 750000, sqft: 24000, garage: 8, tier: 6, elevator: true, flagship: true, helipad: true, hangarPrice: 1200000, blurb: "The crown of the skyline: the city's tallest mega-tower, yours alone. A wraparound sky-deck garage, a glass loft that floats above downtown, and your own rooftop HELIPAD, a missile helicopter parked and ready. Buy the deck HANGAR to base a fighter jet." },
     ],
-    rentTick: 90,          // seconds between rent / property-tax charges
-    taxRate: 0.0008,       // owned-home tax per tick as a fraction of its price
 
     // ---- DRIP & the exclusive CLUB (city/economy.js + city/club.js) -------
     // The wealth→clothes→DRIP→club chain. DRIP is your visible STATUS, summed
@@ -1488,7 +1487,7 @@
     const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null;
     return CBZ.npcTransitionSafe(x, z, {
       minDistance: minDistance == null ? 16 : minDistance,
-      maxDistance: B ? B.preVis + 6 : 1e9, occlusion: true,
+      maxDistance: B ? Math.max(B.preVis + 6, B.far ? B.far + 4 : 0) : 1e9, occlusion: true,      // (B.far: where people are drawn past the band as well)
     });
   };
 
@@ -2119,12 +2118,15 @@
      started without one, makes these things when they are first wanted, as it always did:
      a piece is 10 to 60 ms on a phone, and in idle time that is a picture that stands
      still for no reason anybody can see. */
-  const beforePlayQ = [];
+  const beforePlayQ = []; let beforeIt = null;              // (one that hands back a generator is taken a piece at a time)
   CBZ.beforePlayStep = function () {                        // -> how many are left
-    const f = beforePlayQ.shift(); if (f) { try { f(); } catch (e) { console.error("[beforePlay]", e); } }
-    return beforePlayQ.length;
+    try {
+      if (beforeIt) { if (beforeIt.next().done) beforeIt = null; }
+      else { const f = beforePlayQ.shift(), r = f && f(); if (r && typeof r.next === "function") beforeIt = r; }
+    } catch (e) { beforeIt = null; console.error("[beforePlay]", e); }
+    return beforePlayQ.length + (beforeIt ? 1 : 0);
   };
-  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; };      // (the card is going up)
+  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; beforeIt = null; };      // (the card is going up)
   CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); };
 
   /* ROUND THE PLACE WHERE HE WILL STAND. Some of the world is built by the first call of
@@ -2172,6 +2174,8 @@
     };
     return run;
   };
+  // when a long loop should yield: true after five milliseconds; pacer(true) when it goes on
+  CBZ.pacer = function () { let due = performance.now() + 5; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + 5; return true; }; };
   CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
 
   // ---- THE ONE QUALITY KNOB (owner rule: NO hardcoded content budgets). ----

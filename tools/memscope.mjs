@@ -576,7 +576,9 @@ export function analyze(snap, { prevIds = null, top = 20, abTop = 0, trace = "" 
   /* ArrayBuffer backing stores (outside the V8 heap, inside the tab): by
      retainer path with indices folded, so 300 copies of one cache read as one row */
   /* --trace <Class>: the retainer path of every object of that constructor (tag a suspect in-page with an instance of a uniquely named class) */
-  if (trace) { out.trace = []; for (let po = 0; po < root && out.trace.length < 6; po++) { const n = post[po]; if (nm(n) === trace) out.trace.push(pathTo(n)); } }
+  if (trace) { const by = new Map(); let k = 0;
+    for (let po = 0; po < root; po++) { const n = post[po]; if (nm(n) !== trace || k++ > 60000) continue; const pth = pathTo(n).replace(/\[\d+\]/g, "[]").replace(/\{\d+\}/g, "{}").replace(/@\d+/g, "@"); by.set(pth, (by.get(pth) || 0) + 1); }
+    out.traceN = k; out.trace = [...by].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([pth, c]) => `${lpad(String(c), 6)}  ${pth}`); }
   if (abTop) { const byPath = new Map(); let abTot = 0, k = 0;
     for (let po = 0; po < root; po++) { const n = post[po]; if (!/JSArrayBufferData|ArrayBufferBackingStore|system \/ BackingStore/.test(nm(n))) continue; const sz = self(n); if (sz < 4096) continue; abTot += sz;
       if (k++ > 60000) continue; const pth = pathTo(n).replace(/\[\d+\]/g, "[]").replace(/\{\d+\}/g, "{}"); let r = byPath.get(pth); if (!r) byPath.set(pth, r = { n: 0, b: 0 }); r.n++; r.b += sz; }
@@ -852,11 +854,12 @@ async function main() {
         log("heap snapshot B");
         const snapB = await takeSnapshot(B, sid, crashP);
         await ev("__ms.rmRoots()");
-        const aB = analyze(snapB, { prevIds: idsA, top: TOP });
+        // (`Freed` is what core/citystream.js letGo leaves in the place of a piece's userData: who still knows one)
+        const aB = analyze(snapB, { prevIds: idsA, top: TOP, trace: opt("--trace", "Freed") });
         delete aB._ids;
         const gd = {}; const ks = new Set([...Object.keys(gpu0.owners), ...Object.keys(gpu1.owners)]);
         for (const k of ks) { const a = gpu0.owners[k] || { gpu: 0, meshes: 0 }, c = gpu1.owners[k] || { gpu: 0, meshes: 0 }; if (a.gpu !== c.gpu || a.meshes !== c.meshes) gd[k] = { gpuMB: +MB(c.gpu - a.gpu).toFixed(2), meshes: c.meshes - a.meshes }; }
-        R.leak = { stops: stops.stops, heapBeforeMB: R.heap.totalMB, heapAfterMB: aB.totalMB, diff: aB.diff, classesAfter: aB.classes.slice(0, 10),
+        R.leak = { freed: { n: aB.traceN, by: aB.trace }, stops: stops.stops, heapBeforeMB: R.heap.totalMB, heapAfterMB: aB.totalMB, diff: aB.diff, classesAfter: aB.classes.slice(0, 10),
           gpuByOwner: Object.entries(gd).sort((a, b) => Math.abs(b[1].gpuMB) - Math.abs(a[1].gpuMB)).slice(0, 15),
           glBefore: gpu0.gl, glAfter: gpu1.gl, infoBefore: gpu0.info, infoAfter: gpu1.info, memBefore: R.mem, memAfter: R.memAfterTour };
       }
@@ -910,6 +913,8 @@ function print(R) {
   if (R.leak) {
     const L = R.leak, d = L.diff || { clusters: [] };
     o.push(`\n-- C. LEAKS WHILE MOVING (${L.stops.length} stops and home): heap ${f1(L.heapBeforeMB)} -> ${f1(L.heapAfterMB)} MB; objects born on the trip and still alive: ${d.newObjects} (${d.newMB} MB)`);
+    if (L.freed && L.freed.n) { o.push(`   WHO STILL KNOWS A PIECE OF A TOWN THAT WAS LET GO OF (${L.freed.n} of them; none is right):`); (L.freed.by || []).forEach((x) => o.push("   " + x)); }
+    else o.push("   nobody knows a piece of a town that was let go of");
     o.push(`   phone ${L.memBefore.phoneMB} -> ${L.memAfter.phoneMB} MB | GL ${f1(MB(L.glBefore.total))} -> ${f1(MB(L.glAfter.total))} MB (buffers ${L.glBefore.nbuf}->${L.glAfter.nbuf}, textures ${L.glBefore.ntex}->${L.glAfter.ntex}) | three geo ${L.infoBefore && L.infoBefore.geometries}->${L.infoAfter && L.infoAfter.geometries} tex ${L.infoBefore && L.infoBefore.textures}->${L.infoAfter && L.infoAfter.textures}`);
     d.clusters.slice(0, 12).forEach((c) => o.push(`   ${lpad(c.MB.toFixed(2), 7)} MB ${lpad(c.n, 6)}x  ${pad(c.owner, 24)} ${pad(c.cls, 26)} ${c.path}`));
     if (L.gpuByOwner.length) o.push("   GPU change by owner: " + L.gpuByOwner.slice(0, 8).map(([k, v]) => `${k} ${v.gpuMB >= 0 ? "+" : ""}${v.gpuMB}MB/${v.meshes >= 0 ? "+" : ""}${v.meshes}`).join(", "));

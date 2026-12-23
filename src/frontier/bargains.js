@@ -3,7 +3,7 @@
      VOSS, the harbour marshal, stands beside his door in Southport by day and sits at Renner's card table on
      Thursdays. Whoever goes to him with what he knows has gone to Renner. Whoever brings him the ledger has
      brought it back.
-     HOLUB knows who has been over to the rock. The lens of its lamp stands in a pawnbroker's window on Lantern Key,
+     HOLUB knows who has been over to the rock. The lens of its lamp stands in a pawnbroker's window in Cape Harbor,
      and that pawnbroker pays Renner: eighteen hundred dollars if it goes on standing there, and it costs exactly
      that to buy. When the light burns and a boat has turned round, it is the same money to put it out.
      JULIAN owes Renner. A rock with a slip for a boat, half a mile from the road, and nobody on it who sees anything:
@@ -34,7 +34,7 @@
   const lens=()=>running()&&(Y.D.done||0)>=1&&!Y.D.hunt&&(X.D.ask||0)>=2&&!X.D.light&&!(X.D.parts&&X.D.parts.lens)&&!X.D.gone,dark=()=>running()&&!!X.D.light&&D.boat&&D.boat.dark!=null&&!D.boat.asked;
   function holub(){
     const m=Y.marek&&Y.marek(),p=C.player.pos;if(!m||!m.pos||C.player.driving||hyp(m.pos.x-p.x,m.pos.z-p.z)>4.4||said===day())return;
-    if(lens()&&!D.lens){said=day();D.lens={s:"asked",day:day()};save();say(m,"You have been over to the rock. ... There is a lens in a window on Lantern Key. Somebody would like it to go on standing there. Eighteen hundred.",7);}
+    if(lens()&&!D.lens){said=day();D.lens={s:"asked",day:day()};save();say(m,"You have been over to the rock. ... There is a lens in a window in Cape Harbor. Somebody would like it to go on standing there. Eighteen hundred.",7);}
     else if(dark()){said=day();D.boat.asked=true;D.boat.offer=true;save();say(m,"A boat turned round this week. That is two thousand six hundred, and he can add. ... Put it out. Eighteen hundred. After that he sends somebody with an iron bar.",7.5);}
   }
 

@@ -4180,13 +4180,15 @@
     const landingZ = zTop - 2.2;
     // it starts at the service core's front face: behind that the core's own
     // shaft wall closes the stair hall
-    const core = b.stairPlan || null;
+    // (and it ends at the well's far rail: the floor between that and the front windows is the
+    // room's beside it. The wall ran on to the front and shut in fourteen square metres)
+    const core = b.stairPlan || null, zEnd = zGuard + 0.1;
     let zFrom = -b.d / 2 + wt;
     if (core && core.rect && core.rect.x1 > xPart - 0.6 && core.rect.x0 < xPart) zFrom = core.rect.z1;
     if (room1 && CBZ.interiorPartition) {
-      CBZ.interiorPartition(room1, { b: b, opts: {} }, { axis: "z", at: xPart, from: zFrom, to: b.d / 2 - wt, gap: landingZ, gapW: 2.6 });
+      CBZ.interiorPartition(room1, { b: b, opts: {} }, { axis: "z", at: xPart, from: zFrom, to: zEnd, gap: landingZ, gapW: 2.6 });
     } else {
-      const zs = [[zFrom, landingZ - 1.3], [landingZ + 1.3, b.d / 2 - wt]];
+      const zs = [[zFrom, landingZ - 1.3], [landingZ + 1.3, zEnd]];
       for (const q of zs) b.lbox(xPart, y1 + (b.FH - 0.3) / 2, (q[0] + q[1]) / 2, 0.2, b.FH - 0.3, q[1] - q[0], 0xd9d4c8, { solid: true, los: true, stair: true });
     }
     // 6. light over the well: a lantern hung from the second floor's slab on

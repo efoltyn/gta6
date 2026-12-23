@@ -248,6 +248,19 @@
   // build entry, world.js runs it before cityProps) so anchors rebuild in
   // lockstep with the furniture that owns them.
   const seatKeys = new Set(), bedKeys = new Set();
+  let regSeq = 0;
+  /* A FREED PARCEL'S BEDS AND SEATS (core/citystream.js) leave both the lists and the keys. The streamer emptied the
+     lists, which it can see; the keys stayed, and said "already there" when the house was built again: after the first
+     trip away nobody could lie down in a motel, a hut or a barracks, nor sit in anything. */
+  if (CBZ.streamBusHook) CBZ.streamBusHook({
+    mark: function () { return regSeq; },
+    since: function (m) {
+      const out = [];
+      for (const L of [beds, seats]) for (let i = L.length - 1; i >= 0 && L[i]._n > m; i--) out.push(L[i]);
+      return out;
+    },
+    drop: function (items) { CBZ.propUnregister(items); },
+  });
   CBZ.propPurposeReset = function () {
     seats.length = 0; beds.length = 0; posters.length = 0;
     seatKeys.clear(); bedKeys.clear();
@@ -327,6 +340,7 @@
     // silently turned away by a registration that never happened.
     if (geom && geom.requireEntry && !entryOf(rec)._eok) return null;
     if (dedupe(seatKeys, x, y || 0, z)) return null;
+    rec._n = ++regSeq;
     seats.push(rec);
     return rec;
   };
@@ -344,7 +358,7 @@
       hx: (hx || 0) / hl, hz: (hz || 0) / hl,
       face: Math.atan2(hz || 0, -(hx || 0) || 0),
       len: len || 2.0, top: (topY || 0.6), lieY: (topY || 0.6) + 0.3,
-      kind: kind || "bed", lot: lot || null, occupant: null, _reg: 1,
+      kind: kind || "bed", lot: lot || null, occupant: null, _reg: 1, _n: ++regSeq,
     };
     beds.push(rec);
     return rec;
@@ -777,8 +791,9 @@
      Three ways a lot can be the player's, asked in the order they cost:
      the safehouse he sleeps in (realestate.js's g.cityHome), the ownership
      flag realestate/housing write onto the building itself, and finally
-     CBZ.cityOwnsLot — zillow.js's declared source of truth for the deeds
-     (construction.js calls it "the one ownership source of truth"). All three
+     CBZ.cityHomeLives — the deed, or the week's rent (realestate.js). In a
+     block it is the bed in HIS flat: every bed of the seven storeys under it
+     counted as his own. All three
      are READ-ONLY calls into files this one does not own, and every one is
      guarded: with any of them absent the answer is "not yours", which is the
      conservative direction — you get the weaker heal and the risk. */
@@ -791,11 +806,12 @@
     if (CBZ.cityLodgingBedMine) { try { if (CBZ.cityLodgingBedMine(bed)) return true; } catch (e) {} }
     const lot = bed.lot || lotOf(bed);
     if (!lot) return false;
-    if (g && g.cityHome && g.cityHome.lot === lot) return true;
     const b = lot.building;
-    if (b && b.home && b.home.owned) return true;
-    if (CBZ.cityOwnsLot) { try { if (CBZ.cityOwnsLot(lot)) return true; } catch (e) {} }
-    return false;
+    let his = !!(g && g.cityHome && g.cityHome.lot === lot || b && b.home && b.home.owned);
+    if (!his) { try { his = !!(CBZ.cityHomeLives ? CBZ.cityHomeLives(lot) : CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)); } catch (e) {} }
+    if (!his) return false;
+    let q = null; try { q = b && b._flat && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.room(lot) : null; } catch (e) { q = null; }
+    return !(q && q.rec && q.rec.flat && !q.rec.house) || q.rec.inside({ x: bed.x, y: bed.y != null ? bed.y : CBZ.player && CBZ.player.pos ? CBZ.player.pos.y : 0, z: bed.z });
   }
 
   /* ---- WHAT SLEEPING SOMEWHERE ELSE IS WORTH, AND WHAT IT COSTS ----------

@@ -71,7 +71,9 @@
     const prisonEnd = (s === "won" && !arena) || (s === "lost" && g.mode === "escape");
     screens.title.classList.toggle("hidden", s !== "title");
     syncTitleArt(s === "title");
+    if (s === "title" && CBZ.cityOriginMarks) { try { CBZ.cityOriginMarks(); } catch (e) {} }      // (which stories hold a life)
     screens.pause.classList.toggle("hidden", s !== "paused");
+    if (s === "paused" && CBZ.cityLivesOnPause) { try { CBZ.cityLivesOnPause(); } catch (e) {} }
     if (screens.end) screens.end.classList.toggle("hidden", !prisonEnd);
     if (screens.survwin) screens.survwin.classList.toggle("hidden", !(s === "won" && arena));
     if (screens.survlose) screens.survlose.classList.toggle("hidden", !(s === "lost" && !prisonEnd));
@@ -859,6 +861,11 @@
     MB.ms += d; MB.pieces++;
     if (d > 40) { MB.long.push([Math.round(d), what]); MB.long.sort(function (x, y) { return y[0] - x[0]; }); if (MB.long.length > 40) MB.long.length = 40; }
   }
+  // small ones one after the other, until a turn has had its few milliseconds. true: no more
+  function several(what, f) {
+    const t0 = performance.now();
+    for (let b = t0; ;) { let over = true; try { over = f(); } catch (e) { console.error("[menu build] " + what, e); } const n = performance.now(); piece(what, n - b); b = n; if (over) return true; if (n - t0 >= PIECE) return false; }
+  }
   function menuStep() {
     const b = performance.now(); let done = true;
     try { done = MB.it.next().done; } catch (e) { MB.it = null; MB.state = "failed"; menuFree(); console.error("[menu build]", e); return; }
@@ -890,11 +897,11 @@
        PLAY; it waits, silent, for that press now. An iPhone wants to be asked in the press.) */
     if (MB.sound === undefined) { MB.sound = !CBZ.isMobileDevice && !!CBZ.initAudio; if (MB.sound) { const b = performance.now(); try { CBZ.initAudio(); } catch (e) {} piece("sound", performance.now() - b); setTimeout(menuTurn, 16); return; } }
     // (what the card would make before the first step, config.js CBZ.beforePlay: here there is time)
-    if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; piece("shelf", performance.now() - b); setTimeout(menuTurn, 16); return; }
+    if (CBZ.beforePlayStep && !MB.shelf) { several("shelf", function () { if (!CBZ.beforePlayStep()) MB.shelf = true; return MB.shelf; }); setTimeout(menuTurn, 16); return; }
     const A = CBZ.city && CBZ.city.arena, link = !!(CBZ.programsAhead && CBZ.programsAhead(A && A.root));
     // (the first people's clothes are cut meanwhile: city/outfits.js cityDressRehearsal)
     if (MB.cast === undefined) MB.cast = CBZ.cityDressRehearsal ? CBZ.cityDressRehearsal() : null;
-    if (MB.cast) { const b = performance.now(); if (MB.cast.next().done) { MB.cast = null; MB.dressed = Math.round(performance.now()); } piece("dress", performance.now() - b); }
+    if (MB.cast) { if (several("dress", function () { return MB.cast.next().done; })) { MB.cast = null; MB.dressed = Math.round(performance.now()); } }
     // (then the start is drawn once, unseen: city/mode.js lookRound)
     if (!link && !MB.cast) {
       if (MB.look === undefined) MB.look = CBZ.city && CBZ.city.lookRound ? CBZ.city.lookRound() : null;

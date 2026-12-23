@@ -83,7 +83,8 @@
     const look = { paint: shade(pick(PAINTS, 1), T.paintK), accent: pick(FP.ACCENT, 2), sofa: pick(FP.SOFA, 3), linen: pick(FP.LINEN, 4),
       rug: pick(FP.RUG, 5), wood: pick(FP.WOOD, 6), curtain: pick([0xd8cfc0, 0x6a7a8a, 0x8a5a4a, 0xe8e4dc, 0x4a5a4a, 0x7a6a8a], 7) };
     const WHITE = 0xf2f0ea, TRIM = T.trim, CHROME = 0xc9cdd1, PORC = 0xf4f4f2;
-    const owned = !!(plan.lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot));
+    // (nobody else lives where he does, by deed or by the week, nor where somebody is waiting for a tenant: city/landlady.js)
+    const own0 = plan.lot && plan.lot.building && plan.lot.building.home, owned = !!(plan.lot && (CBZ.cityHomeLives ? CBZ.cityHomeLives(plan.lot) : CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot)) || own0 && own0.vacant);
     const HH = plan.use === "house" && !info.unit ? CBZ.household : null, isUp = function () { return HH.up(B.ox, B.oz); }, isAbed = function () { return HH.asleep(B.ox, B.oz); };
     /* THEY LIVE HERE: break in and one of them has something to say about it
        (city/fitout_plans.js, the tenant's ladder, shared by the whole house).
@@ -154,11 +155,14 @@
         // (a room to let is small: its door's leaf, hung to fold back on the
         // shower room's wall, needs only its own swing)
         const hw = dr.w / 2 + (dr.leaf ? 0.15 : 0.04), reach = r.type === "guest" ? dr.w + 0.04 : Math.max(1.05, dr.leaf ? dr.w + 0.15 : 1.0);
-        if (dr.wall === "front") r._keep.push({ d0: r.d0, d1: r.d0 + reach, t0: dr.a - hw, t1: dr.a + hw });
-        else if (dr.wall === "back") r._keep.push({ d0: r.d1 - reach, d1: r.d1, t0: dr.a - hw, t1: dr.a + hw });
-        else if (dr.wall === "lo") r._keep.push({ d0: dr.a - hw, d1: dr.a + hw, t0: r.t0, t1: r.t0 + reach });
-        else if (dr.wall === "hi") r._keep.push({ d0: dr.a - hw, d1: dr.a + hw, t0: r.t1 - reach, t1: r.t1 });
+        if (dr.wall === "front") r._keep.push({ d0: r.d0, d1: r.d0 + reach, t0: dr.a - hw, t1: dr.a + hw, door: true });
+        else if (dr.wall === "back") r._keep.push({ d0: r.d1 - reach, d1: r.d1, t0: dr.a - hw, t1: dr.a + hw, door: true });
+        else if (dr.wall === "lo") r._keep.push({ d0: dr.a - hw, d1: dr.a + hw, t0: r.t0, t1: r.t0 + reach, door: true });
+        else if (dr.wall === "hi") r._keep.push({ d0: dr.a - hw, d1: dr.a + hw, t0: r.t1 - reach, t1: r.t1, door: true });
       }
+      // the passage that crosses the hall is a way, not a place for a sideboard: one stood half a
+      // metre into it, and a bungalow lost its living room and a bedroom behind the 60 cm left
+      if (r.cor) r._keep.push({ d0: r.cor.d0, d1: r.cor.d1, t0: Math.min(r.cor.t0, r.t0), t1: Math.max(r.cor.t1, r.t1) });
       // the street door's own floor: nothing stands in the way in
       if (k === 0 && r.ext.front && r.t0 < 0.8 && r.t1 > -0.8) r._keep.push({ d0: 0, d1: 1.5, t0: -1.05, t1: 1.05 });
       // the owner's fixtures have their places (city/realestate.js)
@@ -571,7 +575,18 @@
     // the fitted run a flat has, along `len` of wall w from `from` (a coordinate along it)
     const kitchenRun = function (r, w, a0, a1) {
       const W = wallOf(r, w);
-      const lo = Math.min(a0, a1), hi = Math.max(a0, a1);
+      let lo = Math.min(a0, a1), hi = Math.max(a0, a1);
+      // IT ENDS WHERE A DOOR'S FLOOR BEGINS. A flat's living room has its door in the back wall's
+      // corner, and the run went on into that corner: 0.43 m of a 0.94 m door were left, and two
+      // rooms of a house of two flats, forty per cent of it, had no way in.
+      for (const q of r._keep) {
+        if (!q.door) continue;
+        const e0 = at(r, w, lo, 0), e1 = at(r, w, hi, 0.66);
+        if (!hit({ d0: Math.min(e0.d, e1.d), d1: Math.max(e0.d, e1.d), t0: Math.min(e0.t, e1.t), t1: Math.max(e0.t, e1.t) }, q)) continue;
+        const q0 = W.d != null ? q.t0 : q.d0, q1 = W.d != null ? q.t1 : q.d1;
+        if (q0 - lo > hi - q1) hi = Math.min(hi, q0 - 0.02); else lo = Math.max(lo, q1 + 0.02);
+      }
+      if (a1 > a0) { a0 = lo; a1 = hi; } else { a0 = hi; a1 = lo; }
       if (hi - lo < 1.5) return false;
       // d of the part runs along the wall, from the end nearer the room's own door
       const dir = W.d != null ? dirL(0, a1 > a0 ? 1 : -1) : dirL(a1 > a0 ? 1 : -1, 0);
@@ -622,6 +637,12 @@
         const tt = outer === "hi" ? r.t1 - Math.min(1.45, (wd - 0.7) / 2) : r.t0 + Math.min(1.45, (wd - 0.7) / 2);
         const big = wd >= 4.2 && plan.tier !== "poor";
         const tb = tableSet(r, r.d0 + (r.d1 - r.d0) * 0.46, tt, big ? 1.5 : 1.0, 0.85, big ? 4 : 2, true);
+        // a small child's chair at the head of the table, where there is floor for it (the run used
+        // to end with one: in a kitchen whose doorway comes after the run it stood in the doorway)
+        if (tb && plan.tier !== "poor" && H(salt, 31, 0x7E4) < 0.3) for (const s of [1, -1]) {
+          const q = tb.d + s * (tb.len / 2 + 0.4), Q = { d0: q - 0.27, d1: q + 0.27, t0: tb.t - 0.27, t1: tb.t + 0.27 };
+          if (free(r, Q)) { FP.highChair(B, F, q, tb.t); r._keep.push(Q); break; }
+        }
         if (tb) { B.light(tb.x, tb.z, { kind: plan.tier === "poor" ? "bulb" : "pendant", drop: 0.75, r: 3.6, i: 0.55, rect: loc(r), shade: look.accent }); hb(tb.d, fy + 0.8, tb.t, 0.24, 0.1, 0.24, 0x8a9a6a); }
       }
       // a bin by the back door, a tall cupboard where there is wall for it
@@ -1023,7 +1044,8 @@
       if (!hatch) return;
       // THE COUNTER: across the hatch, just inside it, with a lift flap at the
       // far end for the clerk; a bell and the register on it
-      const cL = hatch.w - 0.62, ca = hatch.a - 0.31;
+      const FL = 0.94;                                       // (as wide as a room door: a body is 0.76, and at 0.62 nobody got behind his own counter)
+      const cL = hatch.w - FL, ca = hatch.a - FL / 2;
       const W = wallOf(r, O.spine);
       const p0 = at(r, O.spine, ca, 0.3);
       if (W.d == null) {
@@ -1033,8 +1055,8 @@
         hb(p0.d + 0.25, fy + 1.1, p0.t, 0.08, 0.06, 0.08, 0xc9a34a);                          // the bell
         hb(p0.d - 0.3, fy + 1.068, p0.t + O.sd * 0.08, 0.34, 0.025, 0.24, 0x5a2a22);          // the register
         hb(p0.d - 0.3, fy + 1.082, p0.t + O.sd * 0.08, 0.32, 0.004, 0.22, 0xf2eee2);
-        const fl0 = at(r, O.spine, hatch.a + hatch.w / 2 - 0.3, 0.3);
-        hb(fl0.d, fy + 1.55, fl0.t + O.sd * 0.26, 0.56, 1.0, 0.04, shade(look.wood, 0.8));    // the flap, up against its post
+        const fl0 = at(r, O.spine, hatch.a + hatch.w / 2 - FL / 2, 0.3);
+        hb(fl0.d, fy + 1.55, fl0.t + O.sd * 0.26, FL - 0.06, 1.0, 0.04, shade(look.wood, 0.8));    // the flap, up against its post
         const R = F.R(p0.d - cL / 2, p0.d + cL / 2, Math.min(p0.t - 0.28, p0.t + 0.28), Math.max(p0.t - 0.28, p0.t + 0.28));
         B.solid(R.x0, R.x1, R.z0, R.z1, fy, fy + 1.05);
         r._keep.push({ d0: p0.d - cL / 2 - 0.1, d1: hatch.a + hatch.w / 2 + 0.1, t0: Math.min(p0.t, p0.t + O.sd * 1.4), t1: Math.max(p0.t, p0.t + O.sd * 1.4) });
@@ -1240,7 +1262,10 @@
       const a0 = O.sd > 0 ? W.hi - 0.08 : W.lo + 0.08, a1 = O.sd > 0 ? W.lo + 1.0 : W.hi - 1.0;
       kitchenRun(r, "back", a0, a1);
       const len = r.d1 - r.d0;
-      const tb = tableSet(r, r.d0 + (len - 0.7) * 0.45, (r.t0 + r.t1) / 2, Math.min(2.4, len - 2.2), 0.85, 6, true);
+      // (a narrow one has its table by the outside wall: in the middle it left half a metre on
+      // either side of its chairs, and nobody got past it to the far end)
+      const wide = r.t1 - r.t0, tc = wide >= 3.7 ? (r.t0 + r.t1) / 2 : outerOf(r) === "hi" ? r.t1 - 0.95 : r.t0 + 0.95;
+      const tb = tableSet(r, r.d0 + (len - 0.7) * 0.45, tc, Math.min(2.4, len - 2.2), 0.85, 6, true);
       if (tb) B.light(tb.x, tb.z, { kind: "pendant", drop: 0.7, r: 4.2, i: 0.6, rect: loc(r), shade: look.accent });
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.6, i: 0.5 });
     };
@@ -1272,7 +1297,8 @@
         const tv = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.42, 0.6);
         if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.2);
       } else {
-        const sofaLen = Math.min(T.sofa, (r.t1 - r.t0) - 1.6);
+        // (the way in passes between its end and the kitchen's front: 0.66 of units, 0.86 of floor)
+        const sofaLen = Math.min(T.sofa, (r.t1 - r.t0) - 1.86);
         const sofa = sofaLen >= 1.5 ? put(r, "back", O.sd > 0 ? r.t1 - sofaLen / 2 - 0.3 : r.t0 + sofaLen / 2 + 0.3, sofaLen, 0.9, 0.9) : null;
         if (sofa) {
           kit("sofa", sofa, { len: sofaLen, tone: tone });
