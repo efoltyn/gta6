@@ -131,6 +131,7 @@
       if (!asleep && (!p.group || !p.group.parent)) return;
       if (p.vendor || p.isFamily || p.kid || p.child || p.kind === "cop" || p.swat || p.gang) return;
       if (p.companion || p.recruited || p.controlled || p._parked || p._crowd || p._regionLife) return;
+      if (opts && opts.male && p.gender === "f") return;                 // (Nico says "a guy", and the folder "him")
       if (p._campaignTarget || p._campaignCaptive || p._hitMark || p._contractId) return;
       if (p._powerOf || isPrincipal(p, pr)) return;             // guards/principals are tier 1
       const q = asleep && CBZ.cityPersonXZ ? CBZ.cityPersonXZ(p, at) : p.pos;
@@ -444,6 +445,7 @@
        from,                who rings (default "Nico")
        call,                [{by:"phone", line}] said before the envelope
        when(),              may it be offered now (can the world supply it)
+       again,               not once: whenever when() says so (city/hitman_m_small.js)
        make(state),         stage it and return the live job, or null
      })
      the live job: {
@@ -506,6 +508,7 @@
     try { j = d.make(S) || null; } catch (e) { j = null; JOBS.why = "make " + S.id + ": " + (e && e.message); if (window.console) console.error("[hitman job]", e); }
     if (j) { j.id = d.id; j.def = d; j.kills = j.kills || { civ: 0, guard: 0 }; }
     JOBS.job = j; JOBS.boardKey = "";
+    if (j && !j.board && j.con) pinMark(j.con);
     return j;
   }
   function jobOpenFolder(j) {
@@ -655,7 +658,7 @@
       let d = null;
       for (let i = 0; i < JOBS.defs.length && !d; i++) {
         const c = JOBS.defs[i];
-        if (L.done[c.id] || JOBS.skip[c.id] === today()) continue;
+        if (L.done[c.id] && !c.again || JOBS.skip[c.id] === today()) continue;
         let ok = true;
         if (c.when) { try { ok = !!c.when(); } catch (e) { ok = false; } }
         if (ok) d = c;
