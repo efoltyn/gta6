@@ -464,7 +464,7 @@
       if (n) {
         robEntry.a = 1;                            // they PURSUED — the owner stays convinced
         rec.trust = clamp(rec.trust + 0.12, 0, 1);
-        note("" + ownerFirst(lot) + " is already on the phone — " + storeName(lot) + " is a " + gang.name + " store, and their soldiers got the call.", 3.4);
+        const v0 = vendorOf(lot); if (v0 && !v0.dead && CBZ.citySay) CBZ.citySay(v0, "You know whose place this is? They're on their way.", "#ffb09b", 3);
       } else {
         // nobody free, nobody near: the crew visibly let it slide. The owner's
         // faith drops hard — this is the opening a rival extortion walks into.
@@ -522,7 +522,7 @@
         const r = recFor(lot);
         respondToRob(lot, r, r.robs[r.robs.length - 1], "player", null);
       } else {
-        note("The drawer is caged.", 2);
+        const v0 = vendorOf(lot); if (v0 && CBZ.citySay) CBZ.citySay(v0, "It's behind the cage. I don't have the key.", "#ffb09b", 2.6);
       }
       return true;
     }
@@ -541,7 +541,6 @@
     if (resisted && v && v.armed) {
       // the counterman draws instead of paying — now it's a gunfight.
       v.rage = pa || null; v.state = "fight"; v.fear = 0; v.surrender = false; v.poseHandsUp = false;
-      note("" + (v.name || "The keeper") + " goes for the iron under the counter!", 2.4);
       if (CBZ.cityAlarm) CBZ.cityAlarm(door.x, door.z, 22, 1.4, pa);
       if (CBZ.cityCrime) CBZ.cityCrime(ROBBERY, { instant: true, x: door.x, z: door.z, type: "store robbery" });
       recordRob(lot, "player", 0);
@@ -558,8 +557,6 @@
       // is more than a jacket holds (city/shops.js toHands, CBZ.cashBags)
       if (CBZ.cityTakeToHands) CBZ.cityTakeToHands(lot, take); else CBZ.city.addCash(take);
       if (CBZ.sfx) CBZ.sfx("coin");
-    } else {
-      note("The drawer is empty — this place was already bled.", 2.2);
     }
     // the clerk's hands go up (citySurrender writes vendor fields directly —
     // markGunpoint refuses vendors, which is why this call, not that one)
@@ -670,8 +667,8 @@
     const pa = playerActor();
     const prevGang = rec.gang;
 
-    if (isPlayerSide(rec.gang)) { note(storeName(lot) + " already pays " + (rec.gang === "player" ? "you" : "your crew") + ".", 2); return true; }
-    if (rec.gang && rec.gang === mySide) { note(storeName(lot) + " already pays the " + sideName(mySide) + " — the crew you're courting.", 2.4); return true; }
+    if (isPlayerSide(rec.gang)) { if (v && CBZ.citySay) CBZ.citySay(v, rec.gang === "player" ? "I already pay you." : "I already pay your people.", "#cfe6ff", 2.4); return true; }
+    if (rec.gang && rec.gang === mySide) { if (v && CBZ.citySay) CBZ.citySay(v, "I pay the " + sideName(mySide).replace(/^the /i, "") + " already. Ask them.", "#cfe6ff", 2.6); return true; }
 
     // the crime is the DEMAND, not the outcome — heat files either way
     if (CBZ.cityCrime) CBZ.cityCrime(50, { x: door.x, z: door.z, type: "extortion" });
@@ -684,7 +681,6 @@
       // reaches the protector either way — leaning on their store is a slight.
       if (v && ownerBrave(lot) && v.armed) {
         v.rage = pa || null; v.state = "fight"; v.fear = 0;
-        note("" + (v.name || "The owner") + " won't be leaned on — and draws!", 2.6);
       } else if (rec.gang) {
         const nm = sideName(rec.gang);
         if (v && CBZ.citySay) CBZ.citySay(v, "The " + nm + " keep us safe. Walk away.", "#cfe6ff", 2.6);
@@ -842,7 +838,7 @@
   }
   function giveBack(lot) {
     const n = CBZ.cityThief ? CBZ.cityThief.giveBack(lot) : 0;
-    if (!(n > 0)) { note("You don't have it on you.", 2); return false; }
+    if (!(n > 0)) { const v0 = vendorOf(lot); if (v0 && CBZ.citySay) CBZ.citySay(v0, "Then where is it?", "#cfe6ff", 2.2); return false; }
     const rec = recFor(lot), v = vendorOf(lot);
     // (your own envelope was in it: he puts that back where it was, for you. It went into his till with the rest)
     const env = isPlayerSide(rec.gang) ? Math.min(rec.gone || 0, n) : 0; rec.owed += env; rec.gone = 0;
@@ -1181,7 +1177,6 @@
     rec.gang = gang.id; rec.by = gang.id;
     rec.trust = 0.35 + rng() * 0.2;
     rec.sinceDay = dayNow(); rec.paidDay = dayNow(); rec.owed = 0;
-    if (nearPlayer(lot.cx, lot.cz, 160)) note("The " + gang.name + " just put " + storeName(lot) + " under protection.", 2.6);
     if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud();
     return true;
   }
@@ -1301,7 +1296,8 @@
             const rb = lastRobBy(rec, op.gang.id);
             if (rb) { rb.a = 1; }
             rec.trust = clamp(rec.trust + 0.15, 0, 1);
-            if (nearPlayer(m.pos.x, m.pos.z, 120)) note((m.name || "The robber") + " dropped with " + storeName(lot) + "'s take still in his jacket.", 3);
+            // (whose shop pays him is told where the money lies)
+            if (isPlayerSide(rec.gang) && nearPlayer(m.pos.x, m.pos.z, 120)) note("He's down, somebody says. Then my " + money(m._rkLoot) + " is still in his jacket.", 3, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
           }
         }
         if (op.kind === "reclaim" && m && m.dead) {
@@ -1357,7 +1353,6 @@
           const entry = recordRob(lot, op.gang.id, take, m.name);
           entry._ped = m;
           if (CBZ.cityAlarm) CBZ.cityAlarm(door.x, door.z, 18, 0.9, m);
-          if (nearPlayer(door.x, door.z, 140)) note((m.name || "A " + op.gang.name + " soldier") + " has a gun on " + ownerFirst(lot) + " at " + storeName(lot) + ".", 2.8);
           respondToRob(lot, rec, entry, op.gang.id, m);
           // walk it home: treasury banks only when the body makes it back
           op.phase = "home"; op.t = Math.min(op.t, 30);
