@@ -63,7 +63,7 @@
       const bd={name:{warehouse:"Warehouse",block:"Walk-up block",tenement:"Tenement",shop:"Empty shop"}[p.kind],sign:p.color,w,d,side:l.doorSide,storeys:p.storeys,shop:false,derelict:true,
         door:{x:l.door.x+dn*1.6,z:l.door.z+dz*1.6,nx:dn,nz:dz},
         far:{storeys:p.storeys,color:C.cityGradeHex?C.cityGradeHex(p.color):p.color,facade:"office",masonry:true,isHouse:false,roof:"flat",style:null,fh:p.fh}};
-      const lot={cx:l.cx,cz:l.cz,w:l.w,d:l.d,kind:"vacant",district:"frontier"+town.id,town:town.name,grid:false,street:l.street,building:bd};
+      const lot={cx:l.cx,cz:l.cz,w:l.w,d:l.d,kind:"vacant",district:"frontier"+town.id,town:town.name,grid:false,building:bd};
       l.lot=lot;A.lots.push(lot);n++;
       const raise=()=>{
         const keys=Object.keys(bd).filter(k=>!bd._own||bd._own.includes(k)),b=C.cityMakeBuilding(A.root,l.cx,l.cz,w,d,p.storeys,p.color,l.doorSide,p.opts);
