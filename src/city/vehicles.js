@@ -3999,7 +3999,17 @@
     this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT = this._occPass = this._swatDeployIdx = this._callBest =
     this._radioT = this._iqSlot = this._wayHit = this._holdFireT = this._matSwapN = this._stagDt = this._seizing = this._exitPt = this._prevLaneIdx =
     this._sleep = this._panicBailed = this._swO = this._tailMeshes = this._lead = this._rageBoost = this._through = this._barred = this._sweepGoal =
-    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = undefined;
+    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = this._wiOx =
+    this._wiOz = this._wiOver = this._farD = this._farPass = this._home = this._proxyRec = this._wasShed = this._kerbParked = this._lotParked =
+    this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned = this._vsl = this._acc = this._mul =
+    this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar = this._luck = this._wheelList = this._wheelVis =
+    this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp = this._wakePrevV = this._wakeThr = this.npcViolation =
+    this.hold = this._marinaResident = this._wakeOx = this._wakeOz = this._motelParked = this.swayPhase = this._panicWait = this._panicX =
+    this._panicZ = this._occTryT = this._parked = this._milliCar = this._tankCrushUntil = this._engLeak = this._indoorCar = this._indoorKind =
+    this._indoorFloorY = this._showroomRec = this._noParkReclaim = this._govParked = this._stab = this._stabLift = this._flowVx = this._flowVz =
+    this._skAir = this._grounded = this._stabDrop = this._emergency = this.kind = this.state = this._emgClaimed = this._swatVan = this._swatAge =
+    this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse = this._firehouseBay = this._off = this._shooT = this._heldT =
+    this._tankCrushed = this._fixture = this._asks = undefined;
   }
   Car.prototype = Object.prototype;
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
