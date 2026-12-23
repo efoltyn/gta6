@@ -411,6 +411,47 @@
     "",
   ].join("\n");
   CBZ.SIGHT_DITHER_GLSL = GLSL_DITHER;
+  /* A POOL THAT IS NOT DRAWN PAST A DISTANCE (userData.drawDist) DISSOLVES BEFORE IT.
+     Lamps, signs, sills, benches: each was there whole at one metre and gone at the next, eight or
+     fifty pixels tall ("I hate how trees spawn in view find all things like this and fix"). Now each
+     INSTANCE goes by its own distance to the eye, in the game's one dither, over the last quarter of
+     the way: whole at SOFT_FROM of its distance, gone at all of it. It costs nothing that was not
+     drawn before, for the end is where it was.
+       CBZ.softEdge(mat)              the pool's material (once, before it is first drawn). One of three's
+                                      own, or one that keeps <project_vertex> and <clipping_planes_fragment>
+       CBZ.softGlsl(root, l)          the vertex half for a shader that places its things itself
+       userData.softEnd = 320         the same end, said by whoever leaves out whole cells past it (core/farcull.js)
+       userData.drawAir = [y0, y1]    it is not drawn from above y1: its distance draws in from afar while the eye rises
+                                      from y0, and at y1 nothing is within it
+       CBZ.endOf(o)                   where this pool ends for the eye as it stands now (metres; 0: nowhere)
+     The number itself reaches the shader a draw at a time (tools/three/build.mjs, __cbzSoft). */
+  const SOFT_FROM = CBZ.SOFT_FROM = 0.75, _soft = [0, 0, 0, 0];
+  self.__cbzSoft = function (o) {
+    const c = CBZ.camera && CBZ.camera.matrixWorld.elements;
+    if (c) { _soft[0] = c[12]; _soft[1] = c[13]; _soft[2] = c[14]; }
+    _soft[3] = CBZ.endOf(o); return _soft;
+  };
+  CBZ.endOf = function (o) {
+    const u = o.userData; let d = u && +u.drawDist > 0 ? +u.drawDist : 0; if (u && u.softEnd > 0 && !(d > 0 && d < u.softEnd)) d = u.softEnd;
+    const A = u && u.drawAir; if (!A || !CBZ.camera) return d;
+    const y = CBZ.camera.matrixWorld.elements[13]; if (!(y > A[0])) return d;
+    const t = Math.min(1, (y - A[0]) / (A[1] - A[0])), a = Math.min(d || 1e9, S.reach || 2500);
+    return Math.max(1, a + (Math.min(a, A[1] * 0.98) - a) * t);
+  };
+  CBZ.softGlsl = function (root, l) { return "{ float cbzL = " + l + "; vCbzSoft = cbzL > 0.0 ? clamp( ( distance( " + root + ", cbzSoft.xyz ) / cbzL - " + SOFT_FROM.toFixed(2) + " ) / " + (1 - SOFT_FROM).toFixed(2) + ", 0.0, 1.0 ) : 0.0; if ( vCbzSoft >= 1.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }\n"; };
+  CBZ.softCut = function (d, l) { return l > 0 ? Math.max(0, Math.min(1, (d / l - SOFT_FROM) / (1 - SOFT_FROM))) : 0; };      // (the same on the CPU)
+  if (THREE && THREE.ShaderChunk) {
+    const SC = THREE.ShaderChunk;
+    SC.clipping_planes_pars_vertex = "#ifdef CBZ_SOFT\nuniform vec4 cbzSoft;\nvarying float vCbzSoft;\n#endif\n" + SC.clipping_planes_pars_vertex;
+    SC.project_vertex += "\n#if defined( CBZ_SOFT ) && defined( USE_INSTANCING )\n" + CBZ.softGlsl("( modelMatrix * instanceMatrix[3] ).xyz", "cbzSoft.w") + "#elif defined( CBZ_SOFT ) && ! defined( CBZ_SOFT_OWN )\nvCbzSoft = 0.0;\n#endif\n";
+    SC.clipping_planes_pars_fragment = "#ifdef CBZ_SOFT\nvarying float vCbzSoft;\n" + GLSL_DITHER + "#endif\n" + SC.clipping_planes_pars_fragment;
+    SC.clipping_planes_fragment = "#ifdef CBZ_SOFT\nif ( vCbzSoft > 0.0 && cbzDither( gl_FragCoord.xy ) < vCbzSoft ) discard;\n#endif\n" + SC.clipping_planes_fragment;
+  }
+  CBZ.softEdge = function (m) {
+    if (Array.isArray(m)) { m.forEach(CBZ.softEdge); return m; }
+    if (!m || m.isShaderMaterial || m.defines && m.defines.CBZ_SOFT !== undefined) return m;
+    m.defines = Object.assign({}, m.defines, { CBZ_SOFT: "" }); if (m.version > 0) m.needsUpdate = true; return m;
+  };
   CBZ.sightFade = function (mat, which, o) {
     if (!mat || (mat.userData && mat.userData._cbzSightFade)) return mat;
     o = o || {};

@@ -453,6 +453,7 @@
     }
     // (a bar shows three of its six sides, and a phone is sent those: core/drawpack.js CBZ.shape)
     const m0 = CBZ.cmat ? CBZ.cmat(0xffffff) : new THREE.MeshLambertMaterial({ color: 0xffffff }), three = !!CBZ.shape && CBZ.deviceClass === "phone", m = three ? CBZ.shape.mat(m0) : m0;
+    if (CBZ.softEdge) CBZ.softEdge(m);                // (a sill dissolves before its 85 m: core/sight.js)
     bySect.forEach(function (recs) {
       const geo = three ? CBZ.shape.box().clone() : unitBox().clone(); if (three) geo._cbzHalf = 18;
       let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9, span = 0;

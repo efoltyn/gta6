@@ -421,7 +421,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=perf1224g"></script>
+<script src="src/vendor/three.r187.js?v=perf1225a"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -464,7 +464,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=perf1222x+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=perf1223b+airhz1220"></script>
+<script src="src/core/sight.js?v=perf1225a+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
@@ -526,7 +526,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=perf1224r"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1224i"></script>
+<script src="src/core/drawpack.js?v=perf1225a"></script>
 <script src="src/core/heldpack.js?v=perf1224a"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
@@ -1410,7 +1410,7 @@ document.body.appendChild(b);}}catch(e){}})();
      so either order works — keep them adjacent, still landmass order 40. -->
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=r54a"></script>
+<script src="src/city/street_hardware.js?v=perf1225a"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
@@ -2727,7 +2727,7 @@ document.body.appendChild(b);}}catch(e){}})();
        - detail_kit.js FIRST; the other four only register passes into it.
        - street_furniture.js before building_dress.js — it owns the shared sign
          atlas texture the house-number plates reuse. -->
-<script src="src/core/farcull.js?v=perf1223e+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
+<script src="src/core/farcull.js?v=perf1225a+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1224g+regbag1208+mem1220l"></script>
 <script src="src/core/staticfreeze.js?v=r36a+lazyint1220"></script>

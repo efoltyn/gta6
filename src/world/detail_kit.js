@@ -370,11 +370,10 @@
       if (now - _dkT < 240) return;
       _dkT = now;
       const cp = CBZ.camera.position;
-      const airHide = !!(CBZ.player && CBZ.player._aircraft && cp.y > 160);
       for (let i = _dkChunks.length - 1; i >= 0; i--) {
         const c = _dkChunks[i];
         if (!c.im.parent) { _dkChunks.splice(i, 1); continue; }
-        if (!c.enabled || airHide) { if (c.im.visible) c.im.visible = false; continue; }
+        if (!c.enabled) { if (c.im.visible) c.im.visible = false; continue; }
         const dx = c.cx - cp.x, dy = c.cy - cp.y, dz = c.cz - cp.z;
         const lim = c.dist + c.r;
         const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
@@ -389,6 +388,7 @@
     const mat = this.opts.unlit ? DK.unlitMaterial() : (this.opts.material || DK.litMaterial());
     const drawDist = CBZ.isMobileDevice ? 240 : 380;
     const cls = this.cls;
+    if (CBZ.softEdge) CBZ.softEdge(mat);              // (each dissolves before its distance ends: core/sight.js)
     // Spatially chunk large city-wide batches (>100 instances) into 340 m cells
     // with exact world bounding spheres + frustumCulled=true + 4 Hz distance
     // culling so sub-pixel behind-camera/distant street clutter (e.g. 84k tris
@@ -448,7 +448,7 @@
         root.add(im);
         if (self.opts.plain && CBZ.plainForms) CBZ.plainForms.add(im, self.opts.plain);
         meshes.push(im);
-        const rec = { im: im, full: cn, cx: cx, cy: cy, cz: cz, r: r, dist: drawDist, enabled: true };
+        const rec = { im: im, full: cn, cx: cx, cy: cy, cz: cz, r: r, dist: im.userData.drawDist, enabled: true };
         recs.push(rec);
         _dkChunks.push(rec);
       });

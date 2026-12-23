@@ -1252,6 +1252,10 @@
       reachBounds.set(o, b);
       return b;
     }
+    function endAt(o, lim) {
+      const L = o.userData.cells; if (o.userData.softEnd !== lim) { o.userData.softEnd = lim; CBZ.softEdge(o.material); }
+      if (L) for (let k = 0; k < L.length; k++) if (L[k].userData.softEnd !== lim) L[k].userData.softEnd = lim;
+    }
     function restoreReach() { reachHidden.forEach(function (o) { o.layers.mask = 1; }); reachHidden.clear(); }
     CBZ.onAlways(3.61, function () {
       const g = CBZ.game, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
@@ -1291,6 +1295,8 @@
         // its own layer mask is the split's, never this pass's.
         if (!reachSafe(o)) continue;
         const lim = poolReachFor(o, reach);
+        // (a rock of three metres, a bush, a street tree eight pixels tall: cells of them came and went whole. Each dissolves before it)
+        if (lim < reach && lim > 200 && o.isInstancedMesh && CBZ.softEdge) endAt(o, lim);
         if (ud.cellSplit && ud.cells) {
           if (reachHidden.has(o)) reachHidden.delete(o);
           for (let k = 0; k < ud.cells.length; k++) {

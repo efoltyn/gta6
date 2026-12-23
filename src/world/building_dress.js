@@ -407,6 +407,7 @@
       im.instanceMatrix.needsUpdate = true;
       root.add(im);
       out.push(im);
+      if (CBZ.softEdge) CBZ.softEdge(mat);
       const plain = PLAIN(self.name); if (plain && CBZ.plainForms) CBZ.plainForms.add(im, plain);
     });
   };
