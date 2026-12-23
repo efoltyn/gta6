@@ -85,6 +85,7 @@
   function lit(l) {
     const NS = CBZ.nightSight, b = l.building; if (!NS || !NS.house || b._down || !(b.w > 0 && b.d > 0)) return null;
     if (!NS.powered(l)) return false;
+    if (b._lampRooms && b._lampRooms.list.some(function (r) { return r.sw === true; })) return true;      // (you have put one on)
     if (typeof l.lit === "function") return !!l.lit();             // (a house that keeps its own hours: frontier/renner.js)
     if (!NS.house(l)) return null;
     const c = centre(l), k = key(c.x, c.z);
@@ -153,16 +154,33 @@
     }
   }
   const LINGER = 25000;                                            // ms a light stays on in a room they have left
+  /* THE SWITCH BY THE DOOR. You put the light on or off in the room you stand in: your own, or one where
+     nobody is up to see to it. It stays as you left it while you are in the house; whoever else walks in
+     puts it on. In the dark an eye has a fifth of its reach (systems/nightsight.js), and from the street
+     a lit room is a lit window. */
+  function switchable(b, p) {                                      // the room or the flat whose switch you may use, or null
+    if (!b || !p || (CBZ.nightAmount || 0) < 0.3) return null;
+    const f = flatAt(b, p); if (!f) return null; const l = f.l; if (l && CBZ.nightSight && !CBZ.nightSight.powered(l)) return null;
+    if (f.sw != null) return f;
+    if (f.room) return CBZ.nightSight.yours(l) || lit(l) !== true ? f : null;
+    return !flatLit(f) || CBZ.cityHomeDoor && CBZ.cityHomeDoor.unit && l && (CBZ.cityHomeDoor.unit(l) || {}).id === f.id ? f : null;
+  }
+  function flip(b, p) {
+    const f = switchable(b, p); if (!f) return null;
+    f.sw = !flatLit(f); if (f.room) { f.l._roomSig = null; window_(f.l); } else flatWindow(f);
+    if (CBZ.sfx) CBZ.sfx("switch"); stepT = nearT = 0; return f.sw;
+  }
+  const left_ = function (f, p) { if (f.sw != null && (!p || (CBZ.nightAmount || 0) < 0.2 || (f.room ? !CBZ.nightSight.within(f.l, p) : !inFlat(f, p, 1.5)))) f.sw = null; return f.sw; };
   function light(l, rooms) {                                       // sets r.on for every room; true if any is
     const P = CBZ.player && CBZ.player.pos, now = CBZ.now || 0, mine = CBZ.nightSight.yours(l), c = centre(l), h = hour();
-    const mark = function (p) { for (const r of rooms) if (inFlat(r, p, 0.1)) r.at = now; };
+    const mark = function (p, his) { for (const r of rooms) if (inFlat(r, p, 0.1)) { r.at = now; if (his) r.sw = null; } };
     if (mine && P && youIn(l)) mark(P);
-    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && CBZ.nightSight.within(l, a.pos)) mark(a.pos); }
+    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && CBZ.nightSight.within(l, a.pos)) mark(a.pos, true); }
     const roll = !mine && up(c.x, c.z) && !gone(key(c.x, c.z), l.building, null), t = h < 12 ? h + 24 : h;
     const since = h < 12 && h >= rises(c.x, c.z) ? h - rises(c.x, c.z) : null, left = painted.has(key(c.x, c.z)) ? Math.max(1, bedtime(c.x, c.z) - t) : bedtime(c.x, c.z) - t;
     let any = false, first = null;
-    for (const r of rooms) { r.on = now - r.at < LINGER && now >= r.at || roll && wants(r, h, left, since); any = any || r.on; if (r.what && (!first || r.what === "live" && first.what !== "live")) first = r; }
-    if (!any && roll && first) first.on = any = true;              // (somebody is up in there: one light at the least)
+    for (const r of rooms) { const w = left_(r, P); r.on = w != null ? w : now - r.at < LINGER && now >= r.at || roll && wants(r, h, left, since); any = any || r.on; if (r.what && (!first || r.what === "live" && first.what !== "live")) first = r; }
+    if (!any && roll && first && first.sw == null) first.on = any = true;              // (somebody is up in there: one light at the least)
     return any;
   }
   function roomLit(r) { if (lit(r.l) === false) return false; const L = roomsOf(r.l); if (!L) return true; light(r.l, L); return !!r.on; }
@@ -251,6 +269,7 @@
     takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
   function flatLit(f) {
     if (f.room) return roomLit(f);
+    if (f.sw != null && left_(f, CBZ.player && CBZ.player.pos) != null) return f.sw;
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
     if (f.t.vacant || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
     const k = key(f.t.x, f.t.z);
@@ -304,6 +323,7 @@
 
   CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, over: over, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
     painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
+    switchable: switchable, flip: flip,      // the switch by the door: (building, where you stand) -> the room or flat | null; the light as it is now
     works: works,                                                                                                          // the share of an office's windows that are lit at an hour (null: not one)
     rooms: function (l) { const v = lit(l), L = v ? roomsOf(l) : null; if (L) light(l, L); return L; },                         // (each with .what and .on, or null)
     seated: function (x, z) { seats.set(key(x, z), { came: false }); } };      // the fit-out has put him on his sofa (city/fitout_house.js)

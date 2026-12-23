@@ -1245,6 +1245,11 @@
         const lodgingPick = isShop && (pick.shopKind || inferShopKind(pick.name)) === "lodging";
         const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: LAY && LAY.def && LAY.def.dying && hStyle === "trailer" ? { style: hStyle, worn: true } : { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null)
           : (lotReach > 0.05 ? Object.assign({}, baseOpts, { reach: lotReach }) : baseOpts);
+        // a house of two storeys has a way out the back (city/house_plan.js says into which room)
+        if (isHouse && HLOT && HK.backDoor && shellOpts.backDoor === undefined) {
+          const bdr = HK.backDoor(w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, bx, bz, shellOpts.fh, { cx: lt.cx, cz: lt.cz, town: cfg.name, wealth: hWealth, building: { name: pick.name } });
+          if (bdr) shellOpts.backDoor = bdr;
+        }
         // the door point: 1.6 m out from the door, wherever the house stands
         const doorPt = HLOT
           ? { x: bx + lt.door.nx * (HLOT.hd / 2 + 1.6), z: bz + lt.door.nz * (HLOT.hd / 2 + 1.6), nx: lt.door.nx, nz: lt.door.nz }
