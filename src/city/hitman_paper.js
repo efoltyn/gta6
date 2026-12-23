@@ -7,7 +7,7 @@
    So the contract is not a HUD panel. It is a manila folder you hold up to
    your face, a polaroid pinned to cork, an index card in your own hand, a map
    torn out of a street atlas with the places ringed in red marker, the
-   evening paper, the local news on a motel TV, a burner's cracked screen.
+   evening paper, a burner's cracked screen.
    This file draws those things into canvases (pure 2D, no three.js) and the
    room / hands / story files turn them into textures.
 
@@ -941,58 +941,6 @@
   }
 
   /* ================================================================
-     THE TV — the local news on a motel set
-     ================================================================ */
-  function tv(o, opts) {
-    o = o || {};
-    return make(1024, 576, opts, function (cc, load) {
-      const seed = hashStr(str(o.headline) + "tv");
-      // studio or location shot
-      if (o.photo) photoInto(cc, o.photo, 0, 0, 1024, 576, load, { desat: 0.1, tint: "rgba(255,245,230,.2)" });
-      else {
-        const g0 = cc.createLinearGradient(0, 0, 1024, 576);
-        g0.addColorStop(0, "#15243b"); g0.addColorStop(1, "#0a1220");
-        cc.fillStyle = g0; cc.fillRect(0, 0, 1024, 576);
-        // a desk and a city skyline behind it
-        cc.fillStyle = "rgba(90,120,170,.25)";
-        const r = rng(seed);
-        for (let x = 0; x < 1024; x += 40 + r() * 30) { const h = 90 + r() * 220; cc.fillRect(x, 390 - h, 30 + r() * 30, h); }
-        cc.fillStyle = "#1c2a40"; cc.fillRect(0, 390, 1024, 186);
-        // the anchor, a silhouette in a suit
-        cc.fillStyle = "#0b0f18"; cc.beginPath(); cc.ellipse(512, 250, 52, 64, 0, 0, 6.29); cc.fill();
-        cc.beginPath(); cc.moveTo(400, 420); cc.quadraticCurveTo(512, 290, 624, 420); cc.fill();
-        cc.fillStyle = "#2a3b58"; cc.fillRect(330, 400, 364, 90);
-      }
-      if (o.live !== false) {
-        cc.fillStyle = "#c81d1d"; cc.fillRect(40, 36, 96, 40);
-        cc.fillStyle = "#fff"; cc.font = "700 26px " + SANS; cc.fillText("LIVE", 58, 65);
-      }
-      cc.fillStyle = "rgba(255,255,255,.85)"; cc.font = "700 22px " + SANS; cc.fillText("LOCAL NEWS", 870, 64);
-      // lower third
-      cc.fillStyle = "rgba(150,18,18,.94)"; cc.fillRect(0, 404, 1024, 64);
-      cc.fillStyle = "#fff"; cc.font = "700 36px " + SANS;
-      cc.fillText(clean(o.headline || "").toUpperCase().slice(0, 48), 30, 448);
-      cc.fillStyle = "rgba(10,14,22,.92)"; cc.fillRect(0, 468, 1024, 50);
-      cc.fillStyle = "#e9edf2"; cc.font = "26px " + SANS;
-      cc.fillText(clean(o.sub || "").slice(0, 70), 30, 502);
-      // ticker
-      cc.fillStyle = "#f2c230"; cc.fillRect(0, 526, 1024, 50);
-      cc.fillStyle = "#111"; cc.font = "700 24px " + SANS;
-      const tk = clean(o.ticker || "") + "     ";
-      const off = (o.tickerOffset || 0) % 1600;
-      cc.save(); cc.beginPath(); cc.rect(0, 526, 1024, 50); cc.clip();
-      cc.fillText(tk + tk, 20 - off, 560);
-      cc.restore();
-      // scanlines and a curved-glass sheen
-      cc.fillStyle = "rgba(0,0,0,.12)";
-      for (let y = 0; y < 576; y += 3) cc.fillRect(0, y, 1024, 1);
-      const sh = cc.createRadialGradient(300, 120, 20, 300, 120, 700);
-      sh.addColorStop(0, "rgba(255,255,255,.12)"); sh.addColorStop(1, "rgba(255,255,255,0)");
-      cc.fillStyle = sh; cc.fillRect(0, 0, 1024, 576);
-    });
-  }
-
-  /* ================================================================
      THE BURNER'S SCREEN
      ================================================================ */
   function phone(o, opts) {
@@ -1040,7 +988,7 @@
 
   CBZ.hmPaper = {
     folder: folder, polaroid: polaroid, note: note, map: map, clipping: clipping, newspaper: newspaper,
-    envelope: envelope, tv: tv, phone: phone, cable: cable, bookPage: bookPage,
+    envelope: envelope, phone: phone, cable: cable, bookPage: bookPage,
     // shared ink for callers that draw their own sheets
     _ink: { typed: typed, hand: hand, stamp: stamp, redact: redact, paper: paper, wrap: wrap, clean: clean, hash: hashStr },
   };

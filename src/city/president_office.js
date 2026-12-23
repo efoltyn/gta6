@@ -50,9 +50,9 @@
    the end of the day are their own consequence.
 
    THE TV. A wall-mounted set on the side wall, in view of the chair, is
-   one of the game's NEWS ONE sets (city/newsroom.js owns the channel, the
-   canvas and the set). This file writes the presidency's moments into it
-   (orders, attacks, raids, speeches, protests, lockdowns, your decisions);
+   one of the game's sets, on the news (city/television.js owns the set,
+   city/newsroom.js the stories). This file writes the presidency's moments
+   into it (orders, attacks, raids, speeches, protests, lockdowns, decisions);
    other files may still call CBZ.presidentOffice.news(). Only breaking
    items reach the phone's news app, and not more than once a minute.
 
@@ -406,7 +406,7 @@
       ROOM.tvWorld = { x: tvw.x, y: tvw.y, z: tvw.z };
     }
     layoutFolders();
-    if (CBZ.news) CBZ.news.paintNow();
+    if (CBZ.tv) CBZ.tv.paintNow();
     return true;
   }
   function roomKey(rec) { return Math.round(rec.approach.x * 10) + ":" + Math.round(rec.approach.z * 10) + ":" + Math.round(rec.floorY * 10); }
@@ -723,13 +723,12 @@
   }
 
   // ---- the television -----------------------------------------------------
-  // THE ONE SET (city/newsroom.js tvSet): a 2 m wall-hung panel on its
+  // THE ONE SET (city/television.js): a 2 m wall-hung panel on its
   // bracket. `at` is the wall point; the old set faced the room along its
   // local -x, so the group turns a further -90 degrees to face +z that way.
   function buildTV(grp, at) {
-    const N = CBZ.news;
-    if (!N || !N.tvSet) return;
-    const tv = N.tvSet({ w: 1.92, mount: "wall" });
+    if (!CBZ.tv) return;
+    const tv = CBZ.tv.set({ w: 1.92, mount: "wall", kind: "office", ch: "news" });
     const d = tv.userData.tv.depth;
     const yaw = (at.yaw || 0) - Math.PI / 2;
     tv.position.set(at.x + Math.sin(yaw) * d, at.y, at.z + Math.cos(yaw) * d);
@@ -2913,9 +2912,9 @@
   }
 
   // ============================================================
-  //  §8  THE NEWS. The office TV is a NEWS ONE set like every other TV in
-  //  the game: city/newsroom.js owns the stories, the canvas and the set.
-  //  This file only writes the presidency's own headlines into it.
+  //  §8  THE NEWS. The office TV is a set like every other in the game
+  //  (city/television.js); the stories are city/newsroom.js's. This file only
+  //  writes the presidency's own headlines into them.
   // ============================================================
   function news(headline, opts) {
     opts = opts || {};
@@ -3944,7 +3943,7 @@
     _tv: function () {
       const r = ROOM.rec, w = ROOM.tvWorld;
       if (!r || !w) return null;
-      if (CBZ.news) CBZ.news.paintNow();
+      if (CBZ.tv) CBZ.tv.paintNow();
       // the glass faces into the room: the set's own +z, wherever the room hung it
       const dir = new THREE.Vector3(0, 0, 1);
       if (ROOM.tv) { ROOM.tv.updateMatrixWorld(true); dir.transformDirection(ROOM.tv.matrixWorld); }

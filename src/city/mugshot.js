@@ -44,6 +44,8 @@
          { outfit, skin, hair, hairStyle, build, age, cap, shortSleeve }
                                        — or describe one that isn't spawned
    opts: { w, h }                      — default 168x224 (a 3:4 ID card)
+         { frame: "bust" }             — head and shoulders (default "fit": crown to knee)
+         { clear: true }               — nothing behind him
 
    CACHED by look signature, so re-rendering the same person costs nothing and
    a card that repaints every frame never touches the GPU twice.
@@ -195,7 +197,19 @@
     cc.fillStyle = vg; cc.fillRect(0, 0, w, h);
   }
 
-  function shoot(L, w, h) {
+  /* HOW NEAR. "fit" (as it was): the crown down to the knee, for whoever has to
+     find these clothes in a crowd. "bust": head and shoulders, the picture of a
+     person a television, a newspaper or a telephone shows. Measured off the head
+     of the body that stands there, a child's as well as a man's.
+     `clear`: no wall behind him, for whoever lays him on a picture of his own. */
+  function frameOf(rig, how) {
+    if (how !== "bust" || !rig.head) return null;
+    rig.group.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(rig.head), H = b.max.y - b.min.y;
+    if (!(H > 0.05)) return null;
+    return { x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, top: b.max.y + H * 0.42, bot: b.min.y - H * 1.12 };
+  }
+  function shoot(L, w, h, how, clear) {
     const B = booth();
     if (!B) return null;
     const rig = (B.rig && B.bodySig === bodySigOf(L)) ? B.rig : buildRig(B, L);
@@ -221,14 +235,15 @@
     const bot = isFinite(box.min.y) ? box.min.y : 0;
     const bodyH = Math.max(0.6, (isFinite(box.max.y) ? box.max.y : 1.8) - bot);
     const yTop = bot + bodyH * 1.10, yBot = bot + bodyH * 0.16;   // headroom, then down past the knee
-    const cy = (yTop + yBot) / 2;
+    const near = frameOf(rig, how), y1 = near ? near.top : yTop, y0 = near ? near.bot : yBot, cx = near ? near.x : 0, cz = near ? near.z : 0;
+    const cy = (y0 + y1) / 2;
     B.cam.aspect = w / h;
-    B.cam.fov = 26;
+    B.cam.fov = near ? 17 : 26;
     // the 3/4 turn swings a shoulder toward the lens — a little pad, so the
     // near arm never clips the frame edge
-    const dist = ((yTop - yBot) / 2) / Math.tan((B.cam.fov * Math.PI / 180) / 2) * 1.06;
-    B.cam.position.set(0, cy, dist);
-    B.cam.lookAt(0, cy, 0);
+    const dist = ((y1 - y0) / 2) / Math.tan((B.cam.fov * Math.PI / 180) / 2) * (near ? 1 : 1.06);
+    B.cam.position.set(cx, cy, cz + dist);
+    B.cam.lookAt(cx, cy, cz);
     B.cam.updateProjectionMatrix();
     B.rend.setSize(w, h, false);
     B.rend.render(B.scene, B.cam);
@@ -238,7 +253,7 @@
     canvas.width = w; canvas.height = h;
     const cc = canvas.getContext("2d");
     if (!cc) return null;
-    backdrop(cc, w, h);
+    if (!clear) backdrop(cc, w, h);
     cc.drawImage(B.rend.domElement, 0, 0, w, h);   // same tick — the buffer is still live
     return canvas;
   }
@@ -249,12 +264,12 @@
     opts = opts || {};
     const w = Math.max(48, Math.min(512, opts.w | 0 || DEF_W));
     const h = Math.max(48, Math.min(512, opts.h | 0 || DEF_H));
-    const L = look(spec);
-    const sig = lookSig(L, w, h);
+    const L = look(spec), how = opts.frame || "fit", clear = !!opts.clear;
+    const sig = lookSig(L, w, h) + (how === "fit" ? "" : how) + (clear ? "/clear" : "");
     for (let i = 0; i < cache.length; i++) {
       if (cache[i].sig === sig) { const hit = cache.splice(i, 1)[0]; cache.push(hit); return hit; }
     }
-    const canvas = shoot(L, w, h);
+    const canvas = shoot(L, w, h, how, clear);
     if (!canvas) return null;
     const e = { sig: sig, canvas: canvas, url: "" };
     cache.push(e);
