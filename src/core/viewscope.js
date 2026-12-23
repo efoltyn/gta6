@@ -76,12 +76,13 @@
   const PAD = 12;      // metres of slack on every sphere: shader displacement, late matrices
 
   // ---- the measurement ----------------------------------------------------
-  const cache = new WeakMap();                 // object -> { x,y,z,r, px,pz, iv, dyn }
+  // o._cbzView = { x,y,z,r, px,pz, iv, dyn }, and of a mover _cbzFog, _cbzSafe (below). On the thing itself: the pass asks two
+  // thousand of them in every picture, and three look-ups in a table for each were most of it (tools/three/build.mjs has the fields)
   const _box = new THREE.Box3();
   const _v = new THREE.Vector3();
-  CBZ.subtreeSphereMeasured = function (o) { return cache.has(o); };
+  CBZ.subtreeSphereMeasured = function (o) { return o._cbzView !== undefined; };
   CBZ.subtreeSphere = function (o) {
-    let b = cache.get(o);
+    let b = o._cbzView;
     // an InstancedMesh that re-wrote its matrices moved its own footprint;
     // the version counter is the measurement's own receipt (farcull's trick).
     if (b && b.iv != null && o.instanceMatrix && o.instanceMatrix.version !== b.iv) b = null;
@@ -184,7 +185,7 @@
       // measured sphere is the least trustworthy — stop testing them forever.
       if (b.r > MAX_R) b.dyn = true;
     } catch (e) { b.dyn = true; }
-    cache.set(o, b);
+    o._cbzView = b;
     return b;
   };
 
@@ -196,8 +197,7 @@
      every few seconds since its parts move (a crew, a rotor).
      WHETHER it may go: checked once, lazily, only for a subtree that is past
      the reach, and again if its child count changes. */
-  const fogCache = new WeakMap();          // mover -> { ox, oy, oz, r, ok, at }
-  const safeCache = new WeakMap();         // subtree -> { safe, kids }
+  // _cbzFog: mover -> { ox, oy, oz, r, ok, at }      _cbzSafe: subtree -> { safe, kids }
   const FOG_REMEASURE_MS = 4000;
   function isIdentity(m) { const e = m.elements; return e[0] === 1 && e[5] === 1 && e[10] === 1 && e[15] === 1 && !e[1] && !e[2] && !e[4] && !e[6] && !e[8] && !e[9] && !e[12] && !e[13] && !e[14]; }
   function fogSafeMat(m) {
@@ -233,7 +233,7 @@
         f.ok = true;
       }
     } catch (e) { f.ok = false; }
-    fogCache.set(o, f);
+    o._cbzFog = f;
     return f;
   }
 
@@ -744,17 +744,17 @@
       if (!o.isGroup && !o.isMesh) continue;
       if (o.isGroup && !o.children.length) continue;
       if (reach < Infinity && !o.isInstancedMesh) {
-        const b = cache.get(o);
+        const b = o._cbzView;
         let cx = 0, cy = 0, cz = 0, r = -1;
         if (b && !b.dyn && !b.loose) { cx = b.x; cy = b.y; cz = b.z; r = b.r + PAD; }
         else if ((b && b.dyn && !(b.r > MAX_R)) || (!b && o.userData && o.userData.dynamic)) {
-          let f = fogCache.get(o);
+          let f = o._cbzFog;
           if ((!f || now - f.at >= FOG_REMEASURE_MS) && fogMeasures > 0) { fogMeasures--; A.fogMeasures++; f = moverSphere(o, now); }
           if (f && f.ok) { cx = o.position.x; cy = o.position.y; cz = o.position.z; r = f.r; }
         }
         if (r >= 0 && Math.hypot(cx - SG.x, cz - SG.z) - r > reach) {
-          let sc = safeCache.get(o);
-          if ((!sc || sc.kids !== o.children.length) && safeChecks > 0) { safeChecks--; sc = { safe: fogSafeTree(o), kids: o.children.length }; safeCache.set(o, sc); }
+          let sc = o._cbzSafe;
+          if ((!sc || sc.kids !== o.children.length) && safeChecks > 0) { safeChecks--; sc = { safe: fogSafeTree(o), kids: o.children.length }; o._cbzSafe = sc; }
           if (sc && sc.safe && sc.kids === o.children.length) {
             _s.center.set(cx, cy, cz); _s.radius = r;
             if (!(shadowFrame && sunF.intersectsSphere(_s))) {
@@ -767,7 +767,8 @@
       if (!o.isGroup && !o.isInstancedMesh && !occValid) continue; // a lone mesh is one O(1) frustum test already when occlusion is off
       // Lone THREE.Mesh measurement is O(1) (boundingBox already cached) — do
       // NOT consume MEASURES_PER_FRAME so batch-wall/batch-inert occlusion-cull on frame 1!
-      if (!cache.has(o)) {
+      const fresh = o._cbzView === undefined;
+      if (fresh) {
         // (and no more than three milliseconds of them: a street that has just come has groups of thousands, and two
         // dozen of those were 71 ms in one step, r80 @999.9. What is not measured yet is drawn, as ever)
         if (spent > 3) continue;
@@ -775,7 +776,7 @@
         else if (o.name !== "batch-wall" && o.name !== "batch-inert") { if (loneMeasures <= 0) continue; loneMeasures--; }
         A.measures++;
       }
-      const fresh = !cache.has(o), q0 = fresh ? performance.now() : 0, b = CBZ.subtreeSphere(o);
+      const q0 = fresh ? performance.now() : 0, b = CBZ.subtreeSphere(o);
       if (fresh) spent += performance.now() - q0;
       if (b.dyn) continue;
       if (b.loose && !(occValid && o.userData && o.userData.bld && b.hasBox)) continue;

@@ -57,7 +57,7 @@ const PATCHES = [
   ["build/three.core.js",
     "\t\tthis.pivot = null;\n",
     "\t\tthis.pivot = null;\n\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
-      "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
+      "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox", "_cbzView", "_cbzFog", "_cbzSafe"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
   ["build/three.core.js",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n\t\t" + ["_cbzArr", "_cbzSeen", "_cbzUploadCb", "_cbzUploaded", "_cbzGone", "_cbzGO", "_cbzPrevCb", "_cbzOn", "_cbzTurn",
