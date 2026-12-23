@@ -1810,7 +1810,9 @@
         if (exact) {
           // probe back INTO the face along its own normal (a ceiling faces down)
           const sy = hn.y > 0 ? 1 : -1;
-          return !CBZ.surfaceHit(wx, gy0 + 0.03 * sy, wz, 0, -sy, 0, 0.06);
+          // (patient: a mesh beside it that nobody has shot at yet had its whole grid made for the edge of a hole, 15 to 28 ms;
+          // until it has one the hole is not cut off there)
+          return !CBZ.surfaceHit(wx, gy0 + 0.03 * sy, wz, 0, -sy, 0, 0.06, true) && !CBZ.surfaceHit.passed;
         }
         const gy = holeGroundY(wx, wz, gy0 + 0.35);
         return (gy0 - gy) > 0.12;

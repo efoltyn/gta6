@@ -2106,6 +2106,7 @@
   const AK = new Float32Array(AIR_MAX);            // drop: quadratic drag g/vt^2; puff: linear drag /s
   const ATR = new Float32Array(AIR_MAX), ABRK = new Float32Array(AIR_MAX);   // stream stretch + breakup
   const AFL = new Float32Array(AIR_MAX), AFT = new Float32Array(AIR_MAX);    // floor cache + re-read timer
+  const AFX = new Float32Array(AIR_MAX), AFZ = new Float32Array(AIR_MAX);    // where that floor was read
   const ASEA = new Float32Array(AIR_MAX), AMG = new Float32Array(AIR_MAX);   // sea timer, mark-size override
   const AMK = new Float32Array(AIR_MAX);           // mark-size multiplier (drops that merge on landing)
   const AKIND = new Uint8Array(AIR_MAX), AMARK = new Uint8Array(AIR_MAX);    // 0 drop / 1 mist; leaves a mark
@@ -2124,7 +2125,7 @@
   // all of it; a drop about to touch the floor is always tested first.
   const APX = new Float32Array(AIR_MAX), APY = new Float32Array(AIR_MAX), APZ = new Float32Array(AIR_MAX);
   const ASW = new Float32Array(AIR_MAX);
-  const AIR_FIELDS = [AX, AY, AZ, AVX, AVY, AVZ, AR, AS1, AT, AL, AA, AK, ATR, ABRK, AFL, AFT, ASEA, AMG, AMK, AKIND, AMARK, AVV, AVG, APX, APY, APZ, ASW, AVOL];
+  const AIR_FIELDS = [AX, AY, AZ, AVX, AVY, AVZ, AR, AS1, AT, AL, AA, AK, ATR, ABRK, AFL, AFT, AFX, AFZ, ASEA, AMG, AMK, AKIND, AMARK, AVV, AVG, APX, APY, APZ, ASW, AVOL];
   // path tests per frame, at most
   function sweepBudget() { return Math.round(CBZ.qScale ? CBZ.qScale(72, 220) : 140); }
   let airN = 0, airCursor = 0, airShutter = 1 / 120;
@@ -2319,7 +2320,7 @@
     ATR[i] = trail0 || 0; ABRK[i] = brk || 0.12;
     AKIND[i] = 0; AMARK[i] = airMarkP >= 1 || Math.random() < airMarkP ? 1 : 0; AMG[i] = markR || 0; AMK[i] = airMarkK;
     AVV[i] = airVV; AVG[i] = airVV < 0 ? 0 : VV_GEN[airVV];
-    AFL[i] = decalFloorAt(x, z, y, true); AFT[i] = 0.02 + Math.random() * 0.06; ASEA[i] = Math.random() * 0.18;
+    AFL[i] = decalFloorAt(x, z, y, true); AFX[i] = x; AFZ[i] = z; AFT[i] = 0.02 + Math.random() * 0.06; ASEA[i] = Math.random() * 0.18;
     APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0;
     AVOL[i] = ml > 0 ? ml : 4188790 * r * r * r;   // 4/3 pi r^3 (m^3) in ml
     AIR_AUDIT.drops++;
@@ -2340,7 +2341,7 @@
     ATR[i] = 0; ABRK[i] = 0; AKIND[i] = 1; AMARK[i] = 0; AMG[i] = 0; AMK[i] = 1; AVV[i] = -1; AVG[i] = 0;
     // swept like a drop while it still moves: aerosol that reaches a wall
     // stops there (mistStop) instead of drifting through it
-    AFL[i] = 0; AFT[i] = 0; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
+    AFL[i] = 0; AFT[i] = 0; AFX[i] = x; AFZ[i] = z; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
     AIR_AUDIT.mist++;
     return i;
   }
@@ -2935,7 +2936,13 @@
       }
       // the floor: a slow field, re-read on a stagger, every frame near it
       AFT[i] -= dt;
-      if (AFT[i] <= 0 || y < AFL[i] + 0.3) { AFT[i] = 0.08; AFL[i] = decalFloorAt(x, z, y, true); }
+      // (the floor stands still, so it is read again where he has got to another spot of it: three centimetres on when he is
+      // about to land, a hand's breadth on in the air. Most of what falls from a wound falls straight down, and asked
+      // for the same floor in every step of its way: a third of the blood's whole step at five stars, 2026-12-23)
+      if (AFT[i] <= 0 || y < AFL[i] + 0.3) {
+        const mx = x - AFX[i], mz = z - AFZ[i], m2 = mx * mx + mz * mz, near = y < AFL[i] + 0.3;
+        if (m2 > (near ? 0.0009 : 0.0081) || AFT[i] < -0.4) { AFL[i] = decalFloorAt(x, z, y, true); AFX[i] = x; AFZ[i] = z; AFT[i] = 0.08; }
+      }
       const landing = y <= AFL[i] && vy < 0;
       // THE SWEEP: the chord flown since the last test. Over the frame's
       // budget it waits (the chord grows); a drop touching down never waits,

@@ -429,7 +429,7 @@
       }
       return;
     }
-    if (soft && !jobOf(g).ready) { wantGrid(g); return; }
+    if (soft && !jobOf(g).ready) { wantGrid(g); CBZ.surfaceHit.passed = true; return; }          // (passed: there was something here nobody can speak for yet)
     const tg = triGridOf(g);
     tg.stamp = (tg.stamp + 1) >>> 0;
     if (tg.stamp === 0) { tg.stamps.fill(0); tg.stamp = 1; }
@@ -512,7 +512,7 @@
   /* THE QUERY. Returns the pooled `best` or null. */
   // (patient: a mesh without a grid is passed over, and gets one: see SOMEBODY ELSE'S ROUND)
   CBZ.surfaceHit = function (ox, oy, oz, dx, dy, dz, far, patient) {
-    soft = !!patient;
+    soft = !!patient; CBZ.surfaceHit.passed = false;
     lastShotT = nowS();
     if (!cur) { if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
     const l = Math.hypot(dx, dy, dz);
