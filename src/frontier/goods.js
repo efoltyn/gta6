@@ -49,6 +49,8 @@
     bottles(T){T.slats(PLA,PLB,.25);T.box(0xb79a5c,0,.12,0,W-.06,.16,D-.06);for(let i=0;i<5;i++)for(let j=0;j<3;j++){const x=-.2+i*.1,z=-.11+j*.11;T.can(i%2===j%2?0x9b7a22:0x6d5a1c,x,.24,z,.034,.14,6,.026,0,1);T.can(0x7c6a2a,x,.335,z,.018,.07,5,.012);}},
     keg(T){T.can(0x6d4a2c,0,.09,0,.15,.18,14,.185);T.can(0x6d4a2c,0,.275,0,.185,.18,14,.15);for(const [y,r] of [[.03,.158],[.12,.183],[.25,.183],[.34,.158]])T.can(0x26282a,0,y,0,r,.03,14);T.box(0xb3352a,0,.185,.185,.12,.11,.014);T.can(0x3a2a1c,0,.368,0,.13,.01,14);},
     carton(T){T.box(0xa98358,0,.17,0,.5,.34,.36);T.box(0xc9b48a,0,.17,0,.504,.344,.06);T.box(0xe9e4d4,.13,.2,.182,.14,.1,.004);},
+    // the end of a fuse, burning
+    spark(T){for(let i=0;i<7;i++)T.box(i%2?0xffd27a:0xff8a2a,(H(i,1,3)-.5)*.13,TALL+.05+H(i,2,3)*.16,(H(i,3,3)-.5)*.13,.022,.022,.05,H(i,4,3)*6,0,H(i,5,3)*3);T.box(0xfff2c8,0,TALL+.03,0,.03,.06,.03);},
     // the strap over whatever stands in an open bed
     strap(T){for(const x of [-.15,.15]){T.box(0xd8851f,x,TALL+.008,0,.045,.012,D+.03);for(const s of [-1,1])T.box(0xd8851f,x,TALL/2,s*(D/2+.012),.045,TALL+.02,.012);}T.box(0x33363a,.15,TALL*.55,D/2+.024,.06,.09,.02);}
   };
@@ -72,6 +74,7 @@
       if(b.carried&&!shown(o)){                          // through your own eyes: the top of it, before you
         if(b.by||!C.camera)continue;const y=C.cam?C.cam.yaw:0;m0.compose(v0.set(cam.x-Math.sin(y)*.62,cam.y-.86,cam.z-Math.cos(y)*.62),q0.setFromAxisAngle(UP,y),one);put(howOf(gd),m0,toneOf(gd,b.x));any++;continue;}
       put(howOf(gd),o.matrixWorld,toneOf(gd,parseInt(b.id.slice(3),10)||0));any++;
+      if(gd.lit>0&&(gd.lit*14|0)%2){m1.copy(o.matrixWorld);put("spark",m1,col.setHex(0xffffff).multiplyScalar(1.6));}
       if(b.where==="trunk"&&b.car&&!b.fly&&b.car._bagCargo&&b.car._bagCargo.trunk&&b.car._bagCargo.trunk.kind==="bed")put("strap",/drum|keg/.test(howOf(gd))?m1.copy(o.matrixWorld).scale(thin):o.matrixWorld,col.setHex(0xffffff));
     }
     const q={};for(const i in STANDS){const S=STANDS[i],d=hyp(S.x-cx,S.z-cz);if(d>NEAR)continue;const n=left(S),gd={id:S.id};for(let k=0;k<n;k++){pile(S,k,q);m0.compose(v0.set(q.x,q.y,q.z),q0.setFromAxisAngle(UP,q.rot),one);put(howOf(gd),m0,toneOf(gd,k+S.i*31));}any+=n;}
@@ -144,7 +147,7 @@
       const ry=a>0?-Math.PI/2:Math.PI/2;G0.name="notice board";G0.position.set(x,Math.max(0,F.height(x,z)),z);G0.rotation.y=ry;A.root.add(G0);BOARDS[0]={i:0,x:x+Math.sin(ry)*.05,z:z+Math.cos(ry)*.05,ry,A,main:true};if(C.colliderAdd)C.colliderAdd({minX:x-.12,maxX:x+.12,minZ:z-.95,maxZ:z+.95,y0:0,y1:2,ref:G0});return;}
     BOARDS[0]=null;delete BOARDS[0];tried=true;
   }
-  let tried=false;
+  let tried=false,turned=-1;
   // ---------------------------------------------------------------- the words, on the things
   const label=gd=>gd.name||(gd.id?G[gd.id].one:gd.q>1?gd.q+" x "+gd.w:gd.w||"a crate"),cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
   function list(ctx,px,pz){
@@ -180,6 +183,8 @@
       {id:"goods-all",slot:"r",prio:8,label:()=>"Unload all of it",canShow:r=>r.k==="car"&&!r.l&&r.n>1,onSelect:r=>{for(const b of L.inCar(r.c))theft(b);unload(r.c,null);}},
       {id:"goods-in",slot:"k",prio:14,label:r=>r.s.where==="trunk"&&L.lidShut(r.s.car)?"Open "+word(r.s.car):r.s.where==="trunk"?"Into "+word(r.s.car):L.place(r.s.car)==="cab"?"Into the van":"On the seat",canShow:r=>r.k==="held"&&!!r.s,onSelect:r=>{const s=r.s;if(s.where==="trunk"&&L.lidShut(s.car)){if(C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(s.car,1);return;}if(L.load(s.car,s.where)===true)sfx("thud");}},
       {id:"goods-down",slot:"e",prio:13,label:()=>"Put it down",canShow:r=>r.k==="held",onSelect:()=>L.drop()},
+      // powder has a fuse: it is lit where it stands, and then one is somewhere else
+      {id:"goods-light",slot:"r",prio:10,bad:true,label:()=>"Light it",canShow:r=>r.k==="crate"&&!r.b.goods.lit&&(r.b.goods.id==="powder"||!!r.b.goods.charge),onSelect:r=>{theft(r.b);r.b.goods.lit=r.b.goods.charge?18:10;r.b.goods.tick=0;sfx("switch");note(r.b.goods.charge?"Eighteen seconds.":"Ten seconds.",2.6);}},
       {id:"goods-throw",slot:"i",prio:7,label:()=>"Throw it",canShow:r=>r.k==="held",onSelect:()=>L.throw()}]});
   // a box of the shops' wares: into the pockets, one after another
   function open(b){const gd=b.goods;if(!gd.w||!C.cityEcon)return;L.gone(b);C.cityEcon.add(gd.w,gd.q||1);sfx("pickup");note((gd.q>1?gd.q+" x ":"")+gd.w+".",2.6);chips(b,0xa98358,2);if(C.cityHudDirty)C.cityHudDirty();}
@@ -192,9 +197,9 @@
   /* A blow or a flame: `hard` from a fall (metres a second), 0 from a round, -1 from fire. */
   const BRIT={jars:4.5,bottles:4.5,fish:9,apples:7,rounds:9,case:9,carton:9,chest:12,planks:99,scrap:99,drum:9,keg:10};
   function harm(b,hard,by){
-    const gd=b.goods;if(!gd||b.dead)return;const d=gd.id?G[gd.id]:{},how=howOf(gd),x=b.x,y=b.y,z=b.z,car=b.car;
+    const gd=b.goods;if(!gd||b.dead)return;const d=gd.id?G[gd.id]:gd.charge?{burn:3}:{},how=howOf(gd),x=b.x,y=b.y,z=b.z,car=b.car;
     if(hard>0&&hard<(BRIT[how]||9))return;
-    if(d.burn>=2&&(hard<=0||hard>BRIT[how]*1.25)){const two=d.burn===3;L.gone(b);if(two&&C.cityExplosion)C.cityExplosion(x,z,{y:y+.3,power:.8,radius:5.5,byPlayer:!!by,cause:"powder"});else if(C.blastFire)C.blastFire(x,y,z,9,1.1);if(car&&!car.dead&&C.cityCarIgnite)C.cityCarIgnite(car,!!by);return;}
+    if(d.burn>=2&&(hard<=0||hard>BRIT[how]*1.25)){const two=d.burn===3;L.gone(b);if(two&&C.cityExplosion)C.cityExplosion(x,z,gd.charge?{y:y+.4,power:1.9,radius:8,byPlayer:!!by,cause:"powder"}:{y:y+.3,power:.8,radius:5.5,byPlayer:!!by,cause:"powder"});else if(C.blastFire)C.blastFire(x,y,z,9,1.1);if(car&&!car.dead&&C.cityCarIgnite)C.cityCarIgnite(car,!!by);return;}
     if(hard===-1||gd.hurt||hard>0&&/jars|bottles/.test(how)){chips(b,hard===-1?0x1c1a18:0x94714a,3);if(hard===-1&&d.burn&&C.blastFire&&!car)C.blastFire(x,y,z,6,.7);L.gone(b);return;}
     gd.hurt=1;chips(b,0x94714a,1);sfx("thud");
   }
@@ -202,6 +207,8 @@
   function shot(p,by){if(!p)return;for(const b of L.all())if(b.goods&&!b.dead&&Math.abs(b.x-p.x)<.42&&Math.abs(b.z-p.z)<.42&&p.y>b.y-.1&&p.y<b.y+.5){harm(b,0,by);return;}}
   function blast(x,z,o){const R=((o&&o.radius)||6)*((o&&o.power)||1)*.7;for(const b of L.all().slice())if(b.goods&&!b.dead){const d=hyp(b.x-x,b.z-z);if(d<R)SOON.push({b,t:.12+.03*(SOON.length%9),w:d<R*.6?-1:0});}}
   const SOON=[];
+  // a fuse burns down: quicker to hear the shorter it is
+  function fuses(dt){for(const b of L.all().slice()){const gd=b.goods;if(!gd||!(gd.lit>0)||b.dead)continue;gd.lit-=dt;if((gd.tick-=dt)<=0){gd.tick=Math.max(.16,Math.min(1,gd.lit*.12));sfx("click");}if(gd.lit<=0)harm(b,0,true);}}
   function hook(){const f=C.bulletImpact;if(f&&!f._crates){const w=function(pos){const r=f.apply(this,arguments);try{shot(pos,true);}catch(e){}return r;};Object.assign(w,f);w._crates=true;C.bulletImpact=w;}const e=C.cityExplosion;if(e&&!e._crates){const w=function(x,z,o){const r=e.apply(this,arguments);try{blast(+x,+z,o);}catch(_){}return r;};Object.assign(w,e);w._crates=true;C.cityExplosion=w;}}
 
   /* ---------------------------------------------------------------- twice a second: what it weighs, what burns, what a shop has
@@ -214,14 +221,21 @@
     for(const b of L.all().slice()){const gd=b.goods;if(!gd||b.dead)continue;const c=b.car;
       if(c&&(c._onFire||c._exploded||c.dead)){gd.fire=(gd.fire||0)+dt;const f=gd.id&&G[gd.id].burn||0;if(c._exploded||gd.fire>(f===3?2.5:f===2?4:f?6:12)+H(b.slot,1,0xe4)*2)harm(b,-1,c._burnByPlayer);else gd.burnt=gd.fire>3;}
       if(gd.sold){gd.ts=(gd.ts||0)+dt;if(gd.ts>35&&!b.car&&!b.carried&&(!C.leave||!C.leave.unseen||C.leave.unseen({x:b.x,y:b.y,z:b.z})))L.gone(b);}}
-    save();const p=me();if(p){if(!BOARDS[0]&&!tried&&hyp(p.x-F.places[0][1],p.z-F.places[0][2])<170)first();sheet(p);}
+    save();const p=me(),d0=T.book().day;if(p&&d0!==turned){if(turned!==-1)T.changed(T.near(p.x,p.z));turned=d0;}if(p){if(!BOARDS[0]&&!tried&&hyp(p.x-F.places[0][1],p.z-F.places[0][2])<170)first();sheet(p);}
+  }
+  // it stands in the way: of him, who walks round it, and of a car, which does not
+  function solid(p){
+    const me0=C.player,c=me0.driving&&me0._vehicle,v=c?Math.abs(c.v||0):0;if(c&&v<3)return;const h=c?c.heading||0:0,cs=Math.cos(h),sn=Math.sin(h),l=c?long(c)/2+.25:0;
+    for(const b of L.all()){if(!b.goods||b.car||b.carried||b.air||b.arc||b.dead)continue;const dx=b.x-p.x,dz=b.z-p.z;if(dx*dx+dz*dz>(c?16:.36)||Math.abs(b.y-(p.y||0))>1.2)continue;
+      if(c){if(Math.abs(dx*cs-dz*sn)<1.2&&Math.abs(dx*sn+dz*cs)<l){L.hurl(b,c);harm(b,v,true);}}
+      else{const d=hyp(dx,dz)||.01,k=.56-d;if(k>0){p.x-=dx/d*k;p.z-=dz/d*k;}}}
   }
   // a new day in the same life: what you had stands where you are (a car is not kept with its load)
   function back(){const d=F.data&&F.data.trade,M=d&&d.mine,p=me();if(!M||!M.length||!p)return;const x=p.x+1.6,z=p.z+1.2,y=Math.max(0,F.height(x,z));M.slice(0,40).forEach((id,k)=>{if(G[id])L.put(x+((k/3|0)%4)*.66,y+(k%3)*L.H,z+((k/12)|0)*.5,{id,mine:true,t0:sky()},{});});}
   C.onUpdate(41.86,dt=>{
     const A=C.city&&C.city.arena,p=me();if(g.mode!=="city"||!A||!p||g.state&&g.state!=="playing")return;if(world!==A){world=A;lastCar=null;tried=false;delete BOARDS[0];back();}if(C.player.driving&&C.player._vehicle)lastCar=C.player._vehicle;
     for(let i=SOON.length-1;i>=0;i--)if((SOON[i].t-=dt)<=0){const q=SOON[i];SOON.splice(i,1);harm(q.b,q.w,true);}
-    arcs(dt);for(const i in STANDS){const S=STANDS[i];if(!S.lift)continue;const m=hand(S);S.lift.t-=dt;if(m&&m.char&&C.setCharPose){const on=S.lift.t>0;if(on&&m.group)m.group.rotation.y=Math.atan2(S.lift.c.pos.x-m.pos.x,S.lift.c.pos.z-m.pos.z);if(on!==(m.char.pose==="carryBox"))C.setCharPose(m.char,on?"carryBox":"stand");}if(S.lift.t<=0)S.lift=null;}
+    arcs(dt);solid(p);fuses(dt);for(const i in STANDS){const S=STANDS[i];if(!S.lift)continue;const m=hand(S);S.lift.t-=dt;if(m&&m.char&&C.setCharPose){const on=S.lift.t>0;if(on&&m.group)m.group.rotation.y=Math.atan2(S.lift.c.pos.x-m.pos.x,S.lift.c.pos.z-m.pos.z);if(on!==(m.char.pose==="carryBox"))C.setCharPose(m.char,on?"carryBox":"stand");}if(S.lift.t<=0)S.lift=null;}
     if((acc+=dt)>=.5){const t=acc;acc=0;second(t);}
   });
   if(C.onAlways)C.onAlways(94.7,()=>{if(g.mode==="city"&&C.city&&C.city.arena)draw();});
