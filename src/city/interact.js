@@ -899,7 +899,9 @@
       // while the safe's timed hold owns you there is no verb — you are
       // already committed (the same rule zone-seat applies during a body arc).
       if (CBZ.interiorLootBusy && CBZ.interiorLootBusy()) return null;
-      return CBZ.interiorLootAt(px, pz, REACH, ctx.pos.y);
+      const r = CBZ.interiorLootAt(px, pz, REACH, ctx.pos.y);
+      if (r && r.kind === "closet" && !r._iopts && CBZ.hiding) r._iopts = [CBZ.hiding.option];      // (what one goes through one can also stand in)
+      return r;
     },
     options: [{
       id: "interior-loot-search", slot: "e", bad: true,
