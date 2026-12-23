@@ -386,13 +386,8 @@
     // #tvBtns is column-REVERSE: the FIRST button here sits at the BOTTOM,
     // nearest the resting thumb — so the big primary hold goes first.
     const FIRE_BTN = '<button type="button" id="tvFire" class="tvbtn tv-fire" style="display:none">' + FIRE_SVG + '<span id="tvAmmo" class="tvAmmo"></span></button>';
-    // VIEW swaps the cockpit/chase camera. Feature-detected the same way LOOK
-    // BACK is, so a build without the cockpit files simply never shows it.
-    // VIEW swaps the seated/chase camera. It is the SAME pill for a cockpit
-    // and for a car's driver's seat — one verb, one button, the context picks
-    // the hook (see the tvView handler) — because a thumb should not have to
-    // learn that an aeroplane's inside view is a different button from a car's.
-    const VIEW_BTN = pill("tvView", "VIEW", "tv-sm");
+    // TILT, VIEW and LIGHTS ARE NO BUTTONS (owner, Dec 23: "those should be in settings not fucking buttons"): what one
+    // chooses once stands in systems/settings.js, and the lamps come on by themselves when it is dark (city/carlamps.js).
     // SEAT is the thumb's half of [G]. It is a small utility pill in the seat
     // you drive from and a big primary one in the seat you ride in, because in
     // the passenger seat taking the wheel back IS the main verb.
@@ -401,18 +396,18 @@
     if (next === "pax") {
       // The door is systems/seat_exit.js's #tExit (it wears Jump at speed).
       // Placed, like everything in a seat, by refreshDeck's table.
-      html = pill("tvSeat", "TAKE THE WHEEL", "tv-big tv-go") + VIEW_BTN;
+      html = pill("tvSeat", "TAKE THE WHEEL", "tv-big tv-go");
     } else if (next === "drive") {
       // A DECK (systems/touch_layout.js driveLow / driveHigh): order here is
       // irrelevant, refreshDeck() places every one of these. Steering in the
       // left corner; THE PEDALS (from the Bullring race page; owner
       // 2026-09-29: "I like the gas and brake, bring that into the real
       // game"), a tall ridged GAS under the resting right thumb and a shorter
-      // BRAKE inboard of it; TILT / SEAT / VIEW small over the steering.
+      // BRAKE inboard of it; SEAT / HORN small over the steering.
       html =
         pill("tvLeft", "LEFT", "tv-big tv-steer") + pill("tvRight", "RIGHT", "tv-big tv-steer") +
         pedal("tvCarBrake", "BRAKE", "tv-brake") + pedal("tvGas", "GAS", "tv-gas") +
-        pill("tvTilt", "TILT OFF", "tv-sm tv-tilt") + SEAT_BTN + VIEW_BTN + pill("tvLamps", "LIGHTS", "tv-sm tv-tilt") + pill("tvHorn", "HORN", "tv-sm") +
+        SEAT_BTN + pill("tvHorn", "HORN", "tv-sm") +
         // THE WINDOW: shown only in the seat view with a gun in hand
         // (city/view.js CAR_FP_LEAN). Hold = lean out and fire.
         // ... and rocket pods, which fire where you look (city/modshop.js)
@@ -425,7 +420,7 @@
       // Getting up onto your own deck is the one #tExit (systems/seat_exit.js,
       // city/boatwalk.js's boatStandUp). VIEW joined the row when hulls learned
       // first person ([V] — city/view.js helm eye).
-      html = pill("tvBrake", "ASTERN", "tv-big tv-warn") + VIEW_BTN;
+      html = pill("tvBrake", "ASTERN", "tv-big tv-warn");
     } else if (next === "armor") {
       // Only an actually armed hull gets FIRE. Cannon-armed tanks also get a
       // compact HOMING / MANUAL toggle pill, and Patriot / HIMARS rocket trucks
@@ -444,7 +439,6 @@
       html = (heli ? ico("tvUp", "Collective up", ICON.up, "tv-go") + ico("tvDown", "Collective down", ICON.down, "")
                    : ico("tvThrUp", "Throttle up", ICON.up, "tv-go") + ico("tvThrDn", "Throttle down", ICON.down, "")) +
         '<button type="button" id="tvFire" class="tvbtn tv-fire" aria-label="Fire" style="display:none">' + (next === "wing" ? WING_FIRE : FIRE_SVG) + '<span id="tvAmmo" class="tvAmmo"></span></button>' +
-        ico("tvView", "Cockpit view", ICON.view, "tv-sm") +
         ico("tvBomb", "Release", ICON.bomb, "tv-round tv-bomb") +
         '<button type="button" id="tvFlare" class="tvbtn tv-ico tv-round tv-flare" aria-label="Flares">' + ICON.flare + '<span id="tvFlareN" class="tvAmmo"></span></button>' +
         '<div id="tvStores" class="tv-stores" style="display:none"></div>';
@@ -868,7 +862,7 @@
     const present = {
       pwrUp: 1, pwrDn: 1, dial: 1, exit: 1,
       fire: !!(craft && craft.armed !== false),
-      view: !!CBZ.cockpitToggleView,
+      view: !!els.view,
       bomb: !!(stores && CBZ.strategicBombHold),
       flare: !!(craft && craft.armed !== false && !craft.civilian && CBZ.cityAircraftFlare && CBZ.airFight),
       stores: !!(stores && stores.length),
@@ -917,9 +911,9 @@
           tilt: q("tvTilt"), seat: q("tvSeat"), view: q("tvView"), lamps: q("tvLamps"), horn: q("tvHorn"), fire: q("tvFire"), boost: q("tvBoost"), dial: dial, cluster: cl }
       : { take: q("tvSeat"), view: q("tvView"), dial: dial, cluster: cl };
     const present = car
-      ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: carViewOk(), lamps: lampsOk(!!els.seat), horn: !!(els.horn && CBZ.road && CBZ.road.horn),
+      ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: !!els.view && carViewOk(), lamps: !!els.lamps && lampsOk(!!els.seat), horn: !!(els.horn && CBZ.road && CBZ.road.horn),
           fire: carFireOk() || podsOk(), boost: boostOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl }
-      : { take: !!els.take && (!CBZ.cityPaxWheelFree || CBZ.cityPaxWheelFree()), view: carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
+      : { take: !!els.take && (!CBZ.cityPaxWheelFree || CBZ.cityPaxWheelFree()), view: !!els.view && carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
     if (car && present.lamps) paintLamps(els.lamps);
     for (const id in els) if (id !== "dial" && id !== "cluster" && els[id]) show(els[id], present[id]);
     const L = CBZ.touchLayout;
@@ -1162,8 +1156,8 @@
     V("drive-brake", { ctx: "drive", key: "S", hook: null }); W("drive-brake", "#tvCarBrake");
     V("boat-astern", { ctx: "boat", key: "Space", hook: null }); W("boat-astern", "#tvBrake");
     V("vehicle-exit", { ctx: "drive/air/boat/pax", key: "F/E", hook: "seatExit" }); W("vehicle-exit", "#tExit");
-    V("cockpit-view", { ctx: "air", key: "V", hook: "cockpitToggleView" }); W("cockpit-view", "#tvView");
-    V("driver-seat", { ctx: "drive", key: "V", hook: "carFpToggle" }); W("driver-seat", "#tvView");
+    V("cockpit-view", { ctx: "air", key: "V", hook: "cockpitToggleView" }); W("cockpit-view", "#stgAirIn");
+    V("driver-seat", { ctx: "drive", key: "V", hook: "carFpToggle" }); W("driver-seat", "#stgCarIn");
     V("headlights", { ctx: "drive", key: "L", hook: "carLights" }); W("headlights", "#tvLamps");
     V("car-rocket", { ctx: "drive", key: "Shift", hook: "carRocket" }); W("car-rocket", "#tvBoost");
     V("car-pods", { ctx: "drive", key: "LMB", hook: "carPods" }); W("car-pods", "#tvFire");

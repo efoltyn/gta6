@@ -1004,7 +1004,16 @@
     };
   })();
 
+  /* A PHONE THAT IS TURNED SAYS ITS WIDTH TWICE. Safari sends "resize" while innerWidth is still the glass without the two
+     strips at the notch (750 of 874), and says nothing when it becomes the whole of it: the picture stayed that narrow, with
+     a dark bar at its right, until the phone was turned again (Eli, Dec 23, over the sea in a B-2). Whoever listens to
+     "resize" hears it once more as soon as the size is another than the one it was told with. */
+  let toldW = innerWidth, toldH = innerHeight;
+  const sizeAgain = () => { if (innerWidth !== toldW || innerHeight !== toldH) dispatchEvent(new Event("resize")); };
+  setInterval(sizeAgain, 350);
+  if (window.visualViewport) visualViewport.addEventListener("resize", sizeAgain);
   addEventListener("resize", () => {
+    toldW = innerWidth; toldH = innerHeight;
     CBZ.camera.aspect = innerWidth / innerHeight;
     CBZ.camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);

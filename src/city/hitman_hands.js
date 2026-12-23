@@ -17,6 +17,10 @@
      CBZ.hmBinoculars AIM with empty hands: binoculars. First person, a long
                       lens, a two-circle mask. Scouting is looking.
 
+   ONLY WITH A HIT IN HAND (owner, Dec 23: "wtf are the binocular things and
+   why can't I exit them"): anybody with empty hands who touched AIM had the
+   whole glass blacked out, the button that ends it too. Without a job there
+   are none, and while they are up "Put them down" stands on the glass.
    Binoculars are a CONTEXT, not a button (owner: "the binoculars button is
    dumb"): hold AIM (right mouse; the touch AIM control) with no gun out and
    the glasses come up; let go and they come down. Armed, AIM still aims the
@@ -53,6 +57,9 @@
     ".hm-verb.hm-touch .hm-key{display:none;}",
     ".hm-bino{position:fixed;inset:0;z-index:46;pointer-events:none;display:none;}",
     ".hm-bino.hm-on{display:block;}",
+    ".hm-bino b{display:none;position:absolute;right:calc(env(safe-area-inset-right,0px) + 20px);bottom:calc(env(safe-area-inset-bottom,0px) + 22px);z-index:2;pointer-events:auto;",
+    "padding:0 22px;height:52px;line-height:52px;border-radius:26px;background:rgba(243,239,230,.92);color:#14161a;font:700 17px/52px 'Helvetica Neue',Helvetica,Arial,sans-serif;touch-action:manipulation;-webkit-tap-highlight-color:transparent;}",
+    "body.touch .hm-bino b{display:block;}",
     ".hm-bino i{position:absolute;inset:0;background:#030303;",
     "-webkit-mask-image:radial-gradient(circle at 37% 50%,transparent 0 23.5vmin,#000 25.5vmin),radial-gradient(circle at 63% 50%,transparent 0 23.5vmin,#000 25.5vmin);",
     "mask-image:radial-gradient(circle at 37% 50%,transparent 0 23.5vmin,#000 25.5vmin),radial-gradient(circle at 63% 50%,transparent 0 23.5vmin,#000 25.5vmin);",
@@ -79,6 +86,10 @@
     document.body.appendChild(dom.verb);
     dom.bino = document.createElement("div"); dom.bino.className = "hm-bino";
     dom.bino.appendChild(document.createElement("i"));
+    const down = document.createElement("b"); down.textContent = "Put them down"; down.setAttribute("role", "button");
+    const lower = function (e) { e.preventDefault(); e.stopPropagation(); aim.rmb = false; if (CBZ.fpsSetAim) CBZ.fpsSetAim(false); bino.toggle(false); };
+    down.addEventListener("touchstart", lower, { passive: false }); down.addEventListener("mousedown", lower);
+    dom.bino.appendChild(down);
     document.body.appendChild(dom.bino);
     dom.fade = document.createElement("div"); dom.fade.className = "hm-fade";
     document.body.appendChild(dom.fade);
@@ -430,12 +441,14 @@
   // rise on the PRESS only when nothing is in your hands, and fall on the
   // release, so aiming a gun and then holstering mid-aim never pops them.
   const aim = { rmb: false, was: false, byAim: false };
+  // somebody to watch: a job he has taken (city/hitman.js). The President's walk (president_show.js) lifts them itself
+  function wanted() { try { return bino.owned && !!(CBZ.hitmanJobs && CBZ.hitmanJobs.owns()); } catch (e) { return false; } }
   function emptyHanded() { return !(CBZ.playerArmed && CBZ.playerArmed()); }
   function tickBino() {
     const pl = P();
     let held = aim.rmb;
     if (!held && CBZ.fpsAimHeld) { try { held = !!CBZ.fpsAimHeld(); } catch (e) { held = false; } }
-    if (held && !aim.was && !bino.on && emptyHanded() && !cuffed()) { bino.toggle(true); aim.byAim = bino.on; }
+    if (held && !aim.was && !bino.on && wanted() && emptyHanded() && !cuffed()) { bino.toggle(true); aim.byAim = bino.on; }
     if (!held && aim.was && aim.byAim) bino.toggle(false);
     if (!bino.on) aim.byAim = false;
     aim.was = held;
@@ -452,7 +465,7 @@
   // the context menu would otherwise eat the release on an unlocked pointer
   document.addEventListener("contextmenu", function (e) { if (playing() && aim.rmb) e.preventDefault(); });
   CBZ.hmBinoculars = {
-    active: function () { return bino.on; },
+    active: function () { return bino.on; }, wanted: wanted,
     toggle: function (on) { bino.toggle(on == null ? !bino.on : on); },
     range: function () { return 320; },
     setOwned: function (v) { bino.owned = v !== false; if (!bino.owned) bino.toggle(false); },
@@ -467,7 +480,7 @@
     const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
     const k = (e.key || "").toLowerCase();
     if (e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight") {
-      if (!e.repeat && !I.active) bino.toggle(true);
+      if (!e.repeat && !I.active && wanted()) bino.toggle(true);
       e.preventDefault();
       return;
     }
