@@ -253,7 +253,7 @@
         const P = CBZ.player; if (P && P._vehicle === h.a && P.driving && !you && rng() < 0.22 && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(G.man * 0.55, o.x, o.z, "shot through the door", false, by, false, { shot: true, cal: "12.7" });
       }
     } else if (wall && CBZ.detonate && m.shots % 2 === 0) { try { CBZ.detonate(e.x, e.y, e.z, "kinetic", { byPlayer: !!you, dirx: d.x, dirz: d.z }); } catch (err) {} }
-    if (CBZ.brain && CBZ.brain.noise && m.shots % 7 === 1) CBZ.brain.noise(o.x, o.z, 140, "gunshot", by);
+    if (CBZ.brain && CBZ.brain.perception && m.shots % 7 === 1) CBZ.brain.perception.noise(o.x, o.z, 140, "gunshot", by);
     if (m.onRound) { try { m.onRound(h, e); } catch (err) {} }
   }
 

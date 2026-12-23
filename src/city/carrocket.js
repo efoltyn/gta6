@@ -82,7 +82,7 @@
       car._lift = _o.lift; const up = clamp(0.035 * _o.lift + Math.max(0, _o.lift - 0.68) * 0.55, 0, 0.30);      // (it squats on its rear springs, and past two thirds of the front axle it stands up)
       car._liftUp = (car._liftUp || 0) + (up - (car._liftUp || 0)) * Math.min(1, dt * 3.2);
       r.burnT -= dt; if (r.burnT <= 0 && thr > 0.3) { r.burnT = 0.1; scorch(car, thr); }
-      r.sndT -= dt; if (r.sndT <= 0) { r.sndT = 0.34; sfx("fire", { volume: 0.7 * thr, pitch: 0.55 }); sfx("whoosh", { volume: 0.5 * thr, pitch: 0.6 }); if (CBZ.brain && CBZ.brain.noise) CBZ.brain.noise(car.pos.x, car.pos.z, 110, "rocket", car.player && CBZ.city ? CBZ.city.playerActor : null); if (car.player && CBZ.shake) CBZ.shake(0.09 * thr); }
+      r.sndT -= dt; if (r.sndT <= 0) { r.sndT = 0.34; sfx("fire", { volume: 0.7 * thr, pitch: 0.55 }); sfx("whoosh", { volume: 0.5 * thr, pitch: 0.6 }); if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.noise(car.pos.x, car.pos.z, 110, "rocket", car.player && CBZ.city ? CBZ.city.playerActor : null); if (car.player && CBZ.shake) CBZ.shake(0.09 * thr); }
       if (s.fuel <= 0) { r.held = false; sfx("steam", { volume: 0.4 }); }
     } else { car._lift = 0; car._liftUp = Math.max(0, (car._liftUp || 0) - dt * 0.7); }
     if (F && F[0] && CBZ.carFlame) { const side = one < 1 ? (car._rocketSide || 1) : 0; CBZ.carFlame.set(F[0], side > 0 ? 0 : thr, side < 0 ? 0 : thr, dt, car.pos.y || 0); }

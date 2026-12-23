@@ -1612,7 +1612,8 @@
     if (car._bagCargo && car._bagCargo.f === f) return car._bagCargo;
     const T = CBZ.carTrunk && CBZ.carTrunk.of ? CBZ.carTrunk.of(car) : null;
     const d = carDims(car);
-    const big = d.length > 5.2 || (d.height || 0) > 2.1;
+    // (by its body too: the Hauler measures five metres and a hand less than the line, and a van with twenty-eight places took one crate)
+    const big = d.length > 5.2 || (d.height || 0) > 2.1 || /van|truck|bus|box/i.test(String(car.body || (car.model && car.model.body) || ""));
     let trunk = (T && T.halfX > 0.2 && T.depth > 0.25) ? packBox(T) : null;
     if (trunk && !trunk.slots.length) trunk = null;
     // the CAB: the seat beside the driver. A van/truck with no measured trunk
