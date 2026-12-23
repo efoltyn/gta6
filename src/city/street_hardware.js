@@ -406,15 +406,15 @@
   }
   function luminairePlain(LM, withPole) {
     const top = LM.poleH - 0.3, y0 = top - 0.25, yT = LM.tipY, bend = Math.min(1.1, LM.tipZ * 0.45), o = lumOffsets(LM), P = [];
-    const bar = function (y1, z1, y2, z2, r) { const l = Math.hypot(y2 - y1, z2 - z1); P.push({ tube: [r, l + r * 0.6], at: [0, (y1 + y2) / 2, (z1 + z2) / 2], turn: [Math.atan2(z2 - z1, y2 - y1), 0, 0], hex: GALV }); };
+    const bar = function (p, q, r, o) { const y1 = p[0], z1 = p[1], y2 = q[0], z2 = q[1], l = Math.hypot(y2 - y1, z2 - z1); P.push(Object.assign({ box: [r * 1.8, l + r, r * 1.8], at: [0, (y1 + y2) / 2, (z1 + z2) / 2], turn: [Math.atan2(z2 - z1, y2 - y1), 0, 0], hex: GALV }, o)); };
     if (withPole) {
       P.push({ tube: [0.295, 0.3], at: [0, 0.05, 0], hex: CONCRETE, min: 0.12 }, { tube: [0.18, 0.44], at: [0, 0.4, 0], hex: 0x3b3f44, min: 0.1 });
-      const R = function (y) { return 0.155 + (LM.poleR - 0.155) * (y - 0.2) / (top - 0.2); }, m = 0.2 + (top - 0.2) * 0.5;
-      P.push({ tube: [R((0.2 + m) / 2), m - 0.2], at: [0, (0.2 + m) / 2, 0], hex: GALV }, { tube: [R((top + m) / 2), top - m], at: [0, (top + m) / 2, 0], hex: GALV });
+      P.push({ tube: [(0.155 + LM.poleR) / 2, top - 0.2], at: [0, (0.2 + top) / 2, 0], hex: GALV });
     }
-    // (the head's underside stays over the lit glass in it, a mesh of its own. The bend of the davit in two pieces, its arm in one)
+    // (the head's underside stays over the lit glass in it, a mesh of its own. The bend of the davit in two pieces,
+    // farther off in one, and its arm)
     const h = yT - y0, bz = function (t) { return [(1 - t) * (1 - t) * y0 + (2 * (1 - t) * t + t * t) * yT, t * t * bend]; }, a = bz(0.5), b = bz(0.8);
-    bar(y0, 0, a[0], a[1], 0.08); bar(a[0], a[1], b[0], b[1], 0.075); bar(b[0], b[1], yT, LM.tipZ, 0.066);
+    const root = [y0, 0], tip = [yT, LM.tipZ]; bar(root, a, 0.08, { min: 0.1 }); bar(a, b, 0.075, { min: 0.1 }); bar(root, b, 0.078, { max: 0.1 }); bar(b, tip, 0.066);
     P.push({ tube: [0.253, 0.1, 0.49], at: [0, o.bellyY + 0.075, o.headZ], hex: LUM_BODY }, { tube: [0.18, 0.07, 0.35], at: [0, o.bellyY + 0.15, o.headZ], hex: LUM_BODY, min: 0.1 });
     return { err: 0.05, reach: 1e6, r: LM.poleH * 0.62 + 1, y: LM.poleH / 2, parts: P };
   }
