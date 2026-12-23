@@ -41,7 +41,7 @@
   const PH = (R && R.physics) || (typeof require === "function" ? require("./race_physics.js") : null);
   const AI = (R && R.ai) || (typeof require === "function" ? require("./race_ai.js") : null);
 
-  const NAMES = ["Harlan", "Okafor", "Brandt", "Castillo", "Voss", "Lindqvist", "Marchetti", "Pryce", "Tanaka", "Doyle", "Keane", "Sorensen"];
+  const NAMES = ["Harlan", "Okafor", "Brandt", "Castillo", "Kessler", "Lindqvist", "Marchetti", "Pryce", "Tanaka", "Doyle", "Keane", "Sorensen"];
   const NUMBERS = [3, 8, 11, 22, 31, 42, 48, 54, 88, 91, 6, 99];
   // the field is dealt onto the grid MIXED (a grid sorted fastest-first is a procession)
   const GRID_MIX = [3, 7, 0, 5, 8, 1, 6, 2, 4, 9, 10, 11];
@@ -195,7 +195,7 @@
         on.caution(want);
         on.flash(want ? "CAUTION" : "GREEN FLAG", want ? "yellow" : "green");
       }
-      for (const e of entries) if (e.driver) e.driver.yellow = S.caution ? CAUTION_PACE : 0;
+      for (const e of entries) if (e.driver) { e.driver.yellow = S.caution ? CAUTION_PACE : 0; e.driver.last = S.leaderLap >= LAPS - 1; }
     }
     const pin = { steer: 0, throttle: 0, brake: 0, hold: false };
     function playerIn(e, input, dt) {

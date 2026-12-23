@@ -240,6 +240,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/island_speedway.js',
   'src/city/speedway_structures.js',
   'src/city/speedway_race.js',
+  'src/city/race_season.js',
   'src/city/betslip.js',
   'src/city/island_airport.js',
   'src/city/carparks.js',

@@ -542,6 +542,7 @@ export const STATES = {
   "a man's verbs, a full bag": () => [foot({ bar: 9 }) + DOCK(["Grab", "Tackle", "Shove", "Punch"], "Marcus Webb")],
   "somebody asks, three long answers": () => [foot({ stars: 1 }) + CINE(["If they come for me, help me", "Money for the treasury", "Nothing at all, thank you"]), "cine-prompt-open"],
   "the room by the week": () => [foot({}) + DOCK(["Take it", "Buy it", "Not today"], "Mrs. Marek", 1)],
+  "at the garages of the Bullring": () => [foot({}) + DOCK(["What do I do about him?", "How do you take turn two?"], "Walt Pryce", 1)],
   "rent day": () => [foot({}) + DOCK(["Pay $400", "Tomorrow", "I'm leaving"], "Mrs. Marek", 1)],
   "a man's verbs": () => [foot({}) + DOCK(["Grab", "Tackle", "Shove", "Punch"], "Marcus Webb")],
   "Frontier: two offers": () => [foot({}) + DOCK(["I can drive", "I have no car"], "A woman with a truck", 1)],
