@@ -58,8 +58,10 @@
   const WORDS={id:"shift",kind:"shift",prio:11,list:(ctx,px,pz)=>{if(C.player.driving||W.on)return null;for(const i in F.tradeAt||{}){const S=F.tradeAt[i],m=hand(S);if(m&&hyp(m.pos.x-px,m.pos.z-pz)<4.5)return[{ped:m,S,x:m.pos.x,y:1.3,z:m.pos.z}];}return null;},reach:()=>4.8,dot:()=>-.35,name:()=>"",
     verbs:[
       {id:"shift-yes",slot:"e",prio:14,label:()=>"Accept",canShow:r=>!!W.ask&&W.ask.ped===r.ped,onSelect:r=>{W.ask=null;ear(r.ped,0);start(r.S.i);}},
-      {id:"shift-no",slot:"q",prio:13,label:()=>"Reject",canShow:r=>!!W.ask&&W.ask.ped===r.ped,onSelect:r=>{W.ask=null;ear(r.ped,0);W.no[r.S.i]=day();say(r.ped,"Suit yourself.",2.2);}},
-      {id:"shift-work",slot:"r",prio:9,label:()=>"Ask for work",canShow:r=>!W.ask&&!W.on&&!L.carried()&&hour()>=6&&hour()<19.5&&(g.cash||0)<400,onSelect:r=>{if(times(r.S.i)>=2){say(r.ped,"Nothing left today. Tomorrow.",3);return;}offer(r.S.i,r.ped);}}]};
+      {id:"shift-no",slot:"q",prio:13,label:()=>"Reject",canShow:r=>!!W.ask&&W.ask.ped===r.ped,onSelect:r=>{W.ask=null;ear(r.ped,0);W.no[r.S.i]=day();say(r.ped,"Suit yourself.",2.2);}}]};
+  // asked for work ("Ask", then "Work": goods.js): is there any use in asking; and his answer
+  W.asks=()=>!W.ask&&!W.on&&!L.carried()&&hour()>=6&&hour()<19.5&&(g.cash||0)<400;
+  W.want=(i,m)=>{if(times(i)>=2){say(m,"Nothing left today. Tomorrow.",3);return;}offer(+i,m);};
   C.onUpdate(41.866,dt=>{if((acc+=Math.min(dt||0,.1))<.2)return;const t=acc;acc=0;if(g.mode&&g.mode!=="city"||g.state&&g.state!=="playing"||!C.city||!C.city.arena)return;if(!wired&&C.interactions&&C.interactions.registerFixtures){wired=true;F.fixtures(WORDS);}asking();step(t);});
   W.words=WORDS;
 })(window.CBZ);

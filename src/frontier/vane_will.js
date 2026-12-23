@@ -3,7 +3,7 @@
    Julian Vane sits in THE DIPSTICK in Westhaven from noon till late. He is her only relation, and the house is worth
    more than the town. "My aunt. I want her dead. $15,000." Accept, Reject.
      done         he pays, and the house stands on the phone's market
-     tell her     "Somebody wants you dead": she wants him instead, and she has more money
+     warn her     she wants him instead, and she has more money
      neither      nothing happens. She is eighty-one                                                               */
 (function(C){
   "use strict";
@@ -32,7 +32,7 @@
         {id:"julian-yes",slot:"e",prio:12,label:()=>"Accept",canShow:r=>r.who==="julian"&&asks==="him"&&!D.job,onSelect:r=>{asks="";ear(r.ped,0);D.job="death";save();say(r.ped,"Vane Rock. She is alone after six.",4);}},
         {id:"julian-no",slot:"q",prio:11,label:()=>"Reject",canShow:r=>r.who==="julian"&&asks==="him"&&!D.job,onSelect:r=>{asks="";ear(r.ped,0);D.job="no";save();say(r.ped,"Then we never talked.",3);}},
         {id:"julian-buy",slot:"e",prio:10,label:()=>"Buy house "+$(price()),canShow:r=>r.who==="julian"&&!!D.gone&&!mine()&&(D.job!=="death"||!!D.paid),onSelect:r=>{const l=lot();P.sell();if(C.cityZillow&&C.cityZillow.buyByLot&&C.cityZillow.buyByLot(l)){D.mine="bought";save();say(r.ped,"It's yours.",2.6);}else say(r.ped,"That's not enough.",2.6);}},
-        {id:"vane-warn",slot:"e",prio:12,label:()=>"Somebody wants you dead",canShow:r=>r.who==="her"&&D.job==="death"&&!D.told,onSelect:r=>{D.told=true;asks="her";save();ear(r.ped,28);say(r.ped,"Julian. Kill him instead. "+$(MORE)+".",5);}},
+        {id:"vane-warn",slot:"e",prio:12,label:()=>"Warn her",canShow:r=>r.who==="her"&&D.job==="death"&&!D.told,onSelect:r=>{D.told=true;asks="her";save();ear(r.ped,28);say(r.ped,"Julian. Kill him instead. "+$(MORE)+".",5);}},
         {id:"vane-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="her"&&asks==="her",onSelect:r=>{asks="";ear(r.ped,0);D.job="him";save();say(r.ped,"He drinks in Westhaven, at the Dipstick.",4);}},
         {id:"vane-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="her"&&asks==="her",onSelect:r=>{asks="";ear(r.ped,0);D.job="no";save();say(r.ped,"Then leave my house.",3);}},
       ]});

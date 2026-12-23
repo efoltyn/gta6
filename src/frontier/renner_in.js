@@ -104,7 +104,7 @@
           if((L.shownOut||0)>0){say(r.ped,"I know your face. No.");return;}if(!P.dressed(w)){say(r.ped,"In that? No.");return;}
           L.pass={kind:"guest"};P.openGate(14);say(r.ped,"Good evening. Follow the lamps, on the left.");}},
         {id:"renner-in",slot:"e",prio:9,label:()=>"Open gate",canShow:r=>r.who==="gate"&&!!P.life.pass&&P.life.pass.kind!=="kitchen",onSelect:()=>P.openGate(14)},
-        {id:"renner-whose",slot:"q",prio:7,label:()=>"Ask owner",canShow:r=>r.who==="gate",onSelect:r=>{const d=P.now();say(r.ped,["Mr Renner's. Freight. Move along.",d.away?"He's in town till five. So move along.":"Somebody who likes it quiet.",d.partyNight?"There's a party tonight. Not for you.":"Private road, friend."][(C.dayCount?C.dayCount():0)%3]);}},
+        {id:"renner-whose",slot:"q",prio:7,label:()=>"Ask owner",canShow:r=>r.who==="gate"&&!(P.D&&P.D.book==="you"),onSelect:r=>{const d=P.now();say(r.ped,["Mr Renner's. Freight. Move along.",d.away?"He's in town till five. So move along.":"Somebody who likes it quiet.",d.partyNight?"There's a party tonight. Not for you.":"Private road, friend."][(C.dayCount?C.dayCount():0)%3]);}},
         {id:"renner-delivery",slot:"e",prio:9,label:()=>"Deliver",canShow:r=>r.who==="door"&&!P.life.pass,onSelect:()=>{const L=P.life,d=P.now();if(!d.delivery){note(d.staff?"Nobody comes. Deliveries are let in at half past ten.":"Nobody comes. There is no light in the kitchen.",3);return;}if(armed()||!P.working(worn())){note("The cook looks through the bars at your clothes and shuts the hatch.",3);return;}L.pass={kind:"kitchen"};L.svcT=12;note("\"On the table. And wipe your feet.\"",3);}},
       ]});
   }

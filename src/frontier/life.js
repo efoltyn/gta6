@@ -110,12 +110,11 @@
   /* ---- THE LOT, AT THE LOT. The survey sign is the lot's own sign: walk up
      to it (or tap it) and its verbs are the market's and the builder's. For
      sale, E buys it through the city ledger (city/zillow.js, the same deed
-     the phone's Zillow sells). Yours and bare, E builds a cabin, hold E
-     apartments, and the wheel has the skyscraper (every one of them is on a
-     tap's wheel). Built, the sign has nothing left to offer. */
+     the phone's Zillow sells). Yours and bare it says Build, and then what:
+     a cabin, apartments, a skyscraper, each with its price. Built, the sign
+     has nothing left to offer. */
   const recOf=p=>C.cityZillow?.recById?.(p.id)||null;
   const owns=p=>!!C.cityZillow?.isOwned?.(p.id);
-  const buildLabel=k=>asIs("Build "+buildOptions[k].title.toLowerCase()+" "+cash(buildOptions[k].cost));
   F.lotZone={id:"frontier-lot",kind:"frontier-lot",radius:4.6,thumb:true,near:3.6,
     find(px,pz){
       if(F.level<3)return null;
@@ -132,10 +131,9 @@
         label:t=>"Buy "+cash(C.cityZillow.buyPriceOf(t.plot.id)),
         canShow:t=>{const r=recOf(t.plot);return !!(r&&C.cityZillow.canBuy(r));},
         onSelect:t=>{const r=recOf(t.plot);if(r&&C.cityZillow.buyByLot(r.lot))C.cityPlots?.sync?.();}},
-      ...buildOptions.map((o,k)=>Object.assign(k===0?{slot:"e"}:k===1?{slot:"e",hold:true}:{wheel:true},{
-        id:"frontier-lot-build-"+k,prio:3-k,campaignSafe:true,label:()=>buildLabel(k),
-        canShow:t=>!t.plot.building&&owns(t.plot),
-        onSelect:t=>F.construct(t.plot,k)}))
+      // (Build, and then what: city/interactions.js then)
+      {id:"frontier-lot-build",slot:"e",prio:3,campaignSafe:true,label:()=>"Build",canShow:t=>!t.plot.building&&owns(t.plot),
+        next:t=>buildOptions.map((o,k)=>({id:"frontier-lot-build-"+k,label:asIs(o.title+" "+cash(o.cost)),fn:()=>F.construct(t.plot,k)}))}
     ]};
   C.interactions?.registerZone(F.lotZone);
   C.interactions?.describe?.("frontier-lot",t=>{
@@ -207,7 +205,7 @@
   const townOf=p=>p&&Number.isInteger(p.frontierMayor)?F.towns[p.frontierMayor]:null;
   F.renameVerb={id:"frontier-rename-town",prio:6,campaignSafe:true,
     label:p=>asIs("Rename "+(townOf(p)?.name||"town")),
-    canShow:p=>{const t=townOf(p);return !!(t&&!p.dead&&t.mayor===p&&dist(t)<=190);},
+    canShow:p=>{const t=townOf(p);return !!(t&&!p.dead&&t.mayor===p&&dist(t)<=190&&!(F.chairTalks&&F.chairTalks(p)));},
     onSelect:p=>{
       const t=townOf(p);if(!t)return;
       const s=askName(t);if(s==null)return;
