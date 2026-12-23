@@ -1675,6 +1675,7 @@
       r = H.near();
       // ONE WORD FOR THE HANDS, "Grab", at arm's length; to strike is the red button's anyway. All of them once he fights.
       // (four pills lay across everybody he came near, from five metres off: owner, 2026-12-23)
+      if (r && r.kind === "free" && (P._propSeat || P._propBed)) r = null;      // (from a chair one grabs nobody: the barber stands behind him)
       if (r && r.kind === "free") { const war = (P._fighting || 0) > 0 || P._blocking; r = !war && r.far > 0 ? null : Object.assign({}, r, { set: r.set.filter((v) => war ? v.id !== "punch" : v.id === "grab") }); }
       // HIS OWN PEOPLE STAND CLOSE TO HIM ALL DAY: the four big buttons lay over
       // the picture the whole time, for tackling the woman who guards him. For
