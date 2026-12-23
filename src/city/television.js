@@ -156,7 +156,8 @@
                                          filmed instead (city/newsstudio.js); a new key or
                                          underKey: not before that canvas is painted
           warm(e)                        a generator: what its next pictures will want
-          sound(e) -> null | "talk:f" | "talk:m" | "rotor" | "tone" }
+          sound(e) -> null | "talk:f" | "talk:m" | "rotor" | "tone" | "crowd" | "piano" | "jingle"
+          word() -> null | { id, label, fn }   what one can do about it while he watches }
      ======================================================================== */
   const CH = [], BY = Object.create(null);
   function channel(d) { d.cv = d.ctx = d.tex = null; d.at = -9; d.need = -99; CH.push(d); CH.sort(function (a, b) { return a.no - b.no; }); BY[d.id] = d; return d; }
@@ -216,9 +217,9 @@
     const k = String(st.o.kind || ""), r = h01(key + "|" + Math.floor(hour() / 3));
     const of = function (L) { for (let i = 0; i < L.length; i += 2) if (r < L[i + 1] && BY[L[i]]) return L[i]; return "news"; };
     if (/police|precinct|jail|security|guard/.test(k)) return of(["wanted", 0.6, "eagle", 0.8]);
-    if (/bar|club|gym|barber|gas|casino|garage|mod/.test(k)) return of(["eagle", 0.45, "news", 0.75, "wanted", 0.9, "weather", 1]);
+    if (/bar|club|gym|barber|gas|casino|garage|mod/.test(k)) return of(hour() >= 12 ? ["sport", 0.5, "eagle", 0.75, "news", 0.9, "shops", 1] : ["shops", 0.3, "eagle", 0.6, "news", 0.8, "weather", 1]);
     if (/hospital|clinic|bank|office|city|law/.test(k)) return of(["news", 0.75, "weather", 1]);
-    return of(["news", 0.42, "eagle", 0.6, "wanted", 0.8, "weather", 1]);
+    const late = hour() >= 22 || hour() < 7; return of(late ? ["film", 0.5, "news", 0.7, "eagle", 0.85, "shops", 1] : ["news", 0.3, "shops", 0.48, hour() >= 12 ? "sport" : "weather", 0.66, "eagle", 0.78, "wanted", 0.9, "film", 1]);
   }
   function stateOf(o) {
     const st = o && o.userData && o.userData.tv; if (!st) return null;
@@ -444,7 +445,7 @@
       const o = WATCH.o; if (!o) return null; const st = stateOf(o);
       return { name: LIVE.spec ? "On every channel" : BY[st.ch].name, set: [
         { id: "tv-next", label: "Next channel", fn: function () { WATCH.stop(1); } },
-        { id: "tv-sound", label: st.mute ? "Sound on" : "Sound off", fn: function () { sound(o, !!st.mute); } },
+        (!LIVE.spec && BY[st.ch].word && safe(BY[st.ch].word, null)) || { id: "tv-sound", label: st.mute ? "Sound on" : "Sound off", fn: function () { sound(o, !!st.mute); } },
         { id: "tv-enough", label: "Leave", fn: leave }] };                    // (three stand there; "Turn off" is a word of the set itself)
     };
     wordsOf.armed = true; (CBZ.dockWords = CBZ.dockWords || []).unshift(wordsOf);
@@ -502,8 +503,10 @@
     if (!kind) { if (S.kind) { hush(); if (S.bus) S.bus.gain.setTargetAtTime(0, ac.currentTime, 0.06); } return; }
     if (S.ac !== ac) { S.ac = ac; S.bus = ac.createGain(); const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 230; lp.type = "lowpass"; lp.frequency.value = 3300; S.bus.connect(hp); hp.connect(lp); lp.connect(CBZ.audioSfxBus && CBZ.audioSfxBus() || ac.destination); S.bus.gain.value = 0; }
     S.bus.gain.setTargetAtTime(WATCH.o ? 1 : 0.5 * Math.max(0, 1 - st.d / HEAR), ac.currentTime, 0.12);
-    if (kind !== S.kind) { hush(); S.kind = kind; S.next = ac.currentTime + 0.05; S.left = 0; if (kind === "rotor") rotor(ac); if (kind === "tone") tone(ac); }
+    if (kind !== S.kind) { hush(); S.kind = kind; S.next = ac.currentTime + 0.05; S.left = 0; if (kind === "rotor") rotor(ac); if (kind === "tone") tone(ac); if (kind === "crowd") crowd(ac); S.beat = 0; }
     if (/^talk/.test(kind)) while (S.next < ac.currentTime + 0.35) syllable(ac, /:f/.test(kind) ? 205 : 118);
+    if (kind === "piano") while (S.next < ac.currentTime + 0.35) rag(ac);
+    if (kind === "jingle") while (S.next < ac.currentTime + 0.35) jingle(ac);
   }
   function syllable(ac, f0) {
     if (S.left <= 0) { S.left = 6 + Math.floor(Math.random() * 11); S.of = S.left; S.next += 0.22 + Math.random() * 0.4; }
@@ -517,6 +520,18 @@
     const n = ac.sampleRate, b = ac.createBuffer(1, n, n), a = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { l = l * 0.93 + (Math.random() * 2 - 1) * 0.07; const p = (i / n * 11) % 1; a[i] = l * (0.35 + 1.5 * Math.exp(-p * 7)) * 2.2; }
     const s = ac.createBufferSource(), q = ac.createGain(); s.buffer = b; s.loop = true; q.gain.value = 0.16; s.connect(q); q.connect(S.bus); s.start(); S.keep.push(s);
   }
+  // the stand: many voices far off, it swells and sinks
+  function crowd(ac) {
+    const n = ac.sampleRate * 3, b = ac.createBuffer(1, n, ac.sampleRate), a = b.getChannelData(0); let l = 0, m = 0; for (let i = 0; i < n; i++) { const r = Math.random() * 2 - 1; l = l * 0.9 + r * 0.1; m = m * 0.995 + r * 0.005; a[i] = (l - m) * 1.5; }
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), q = ac.createGain(), o = ac.createOscillator(), d = ac.createGain(); s.buffer = b; s.loop = true; f.type = "bandpass"; f.frequency.value = 720; f.Q.value = 0.7; q.gain.value = 0.2; o.frequency.value = 0.13; d.gain.value = 0.08; o.connect(d); d.connect(q.gain); s.connect(f); f.connect(q); q.connect(S.bus); s.start(); o.start(); S.keep.push(s, o);
+  }
+  function key(ac, hz, t, len, vol, type) { const o = ac.createOscillator(), q = ac.createGain(); o.type = type || "triangle"; o.frequency.value = hz; q.gain.setValueAtTime(0.0001, t); q.gain.linearRampToValueAtTime(vol, t + 0.008); q.gain.exponentialRampToValueAtTime(0.0004, t + len); o.connect(q); q.connect(S.bus); o.start(t); o.stop(t + len + 0.02); }
+  const HZ = function (n) { return 261.63 * Math.pow(2, n / 12); };
+  // a piano that wants tuning, in the pit of a picture house: bass, chord, bass, chord, and the right hand over it
+  const PROG = [[0, 4, 7], [9, 12, 16], [2, 5, 9], [7, 11, 14]];
+  function rag(ac) { const i = S.beat++, C1 = PROG[(i >> 3) % 4], t = S.next, d = 0.19; if (i % 2 === 0) { if (i % 4 === 0) key(ac, HZ(C1[(i >> 2) & 1 ? 2 : 0] - 24), t, 0.3, 0.05); else for (const n of C1) key(ac, HZ(n - 12) * 1.003, t, 0.14, 0.016); } if (Math.random() < 0.72) { const n = C1[Math.floor(Math.random() * 3)] + 12 + (Math.random() < 0.2 ? 2 : 0); key(ac, HZ(n), t, 0.3, 0.03); key(ac, HZ(n) * 1.007, t, 0.3, 0.018); } S.next += i & 1 ? d * 0.8 : d * 1.2; }
+  const TUNE = [0, 4, 7, 12, 11, 7, 9, -1, 5, 9, 12, 14, 12, 7, 4, -1];
+  function jingle(ac) { const i = S.beat++, n = TUNE[i % 16], t = S.next; if (n >= 0) key(ac, HZ(n + 12), t, 0.22, 0.026, "square"); if (i % 4 === 0) key(ac, HZ([0, 5, 9, 7][(i >> 2) % 4] - 12), t, 0.4, 0.05); S.next += 0.17; }
   function tone(ac) { const o = ac.createOscillator(), q = ac.createGain(); o.frequency.value = 440; q.gain.value = 0.006; o.connect(q); q.connect(S.bus); o.start(); S.keep.push(o); }
 
   /* ========================================================================
@@ -608,6 +623,7 @@
       return { sets: SETS.length, boxes: SPOTS.length, room: ROOM.length, inView: VIEW.length, on: st ? st.ch : null, near: near ? { ch: near.ch, on: near.on, mute: !!near.mute, d: +near.d.toFixed(1) } : null, watching: !!WATCH.o, live: LIVE.spec ? LIVE.spec.kind || "address" : null,
         painted: STAT.painted, filmed: STAT.filmed, others: STAT.others, last: STAT.last, ms: +STAT.ms.toFixed(2), worst: +STAT.worst.toFixed(2), worstOf: STAT.worstOf || null, faces: CBZ.cityMugshotAudit ? safe(function () { const m = CBZ.cityMugshotAudit(); return { taken: m.renders, waiting: m.waiting, msStep: m.msStep, step: m.step }; }, null) : null, msFilm: +STAT.film.toFixed(2), canvases: CH.filter(function (d) { return d.cv; }).length + (OV ? 1 : 0) + (UN ? 1 : 0), err: STAT.err || null, hears: S.kind };
     },
+    _spots: function () { return SPOTS.filter(function (q) { return stands(q.host); }).map(function (q) { where(q); const l = Math.hypot(q.NX, q.NZ) || 1; return { x: q.X, y: q.Y, z: q.Z, nx: q.NX / l, nz: q.NZ / l, kind: q.kind || "" }; }); },
     _tick: tick, _paint: function (id, c, o) { Object.assign(E, { t: CLOCK, dt: 0.1, hour: hour(), watch: false }, o); const d = BY[id], it = onAir(d) ? d.paint(c, E) : testCard(c, d); if (it && it.next) while (!it.next().done); return E; }, _by: BY, _E: E, _stat: STAT,
   };
 })();
