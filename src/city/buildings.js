@@ -5204,7 +5204,9 @@
       }
       if (flying) continue;
       const farFromPlayer = d2 > 1600;   // 40m: skip cold distant doors
-      if (farFromPlayer && !dr.open && dr.t <= 0.001) continue;
+      // (somebody with business inside is at it, errand.js: a shop's door opened for nobody unless you were within forty
+      // metres, and a thief two streets off stood before the shut leaf until he gave it up)
+      if (farFromPlayer && !dr.open && dr.t <= 0.001 && !(dr._errand > (CBZ.now || 0))) continue;
       const wasOpen = dr.open;
       const playerNear = playerAtDoor(dr);
       const near = doorOccupied(dr, true);

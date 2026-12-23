@@ -85,7 +85,13 @@
       if (s * b < 0 && Math.abs(l) > 0.35 && Math.abs(s) > 0.2) { const k = (s > 0 ? 1 : -1) * Math.max(0.9, Math.min(1.6, Math.abs(s))); x = w.door.x + w.nx * k; z = w.door.z + w.nz * k; }
     }
     p._keepThrough = true;                                  // (past whoever stands in it: peds.js move)
+    if (w && w.door) { if (w.leaf === undefined) w.leaf = leafOf(w); if (w.leaf) w.leaf._errand = (CBZ.now || 0) + 2500; }    // (his hand on the door, however far off you are: buildings.js)
     p.moveOrder = { x: x, z: z, speed: v || 1.7, stop: 0.3, leg: true, t: CBZ.now || 1 };
+  }
+  function leafOf(w) {
+    let best = null, bd = 2.6; const L = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() || [] : [];
+    for (let i = 0; i < L.length; i++) { const d = L[i], q = d && d.wx != null && d.doorY == null ? Math.hypot(d.wx - w.door.x, d.wz - w.door.z) : 9; if (q < bd) { bd = q; best = d; } }
+    return best;
   }
   function stand(p) { hold(p); p.moveOrder = null; p.state = "idle"; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); }
   function free(p) {
