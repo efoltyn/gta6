@@ -108,11 +108,33 @@
     return Math.hypot(w.x - guard.pos.x, w.z - guard.pos.z) < HIS || !!d && Math.hypot(w.x - d.x, w.z - d.z) < HIS;
   }
 
+  /* WHEN THE ARMY COMES FOR HIM IT IS NOT A SHOP'S BUSINESS ANY MORE. Two men paid by the hour went on beating him in the hall
+     of a bank for two minutes and a half with a column on the road and a gunship overhead (page r74, shop5). From the moment
+     soldiers are on their way he lets go and gets out of there, and does not take him on again while they are about. A man
+     who has just been hit by him hits back all the same. */
+  function armyHas(guard) {
+    const A = CBZ.armyHunt; if (!A || !shopMan(guard) || (CBZ.game.wanted | 0) < 5) return false;
+    if (guard._pHitT != null && (CBZ.now || 0) - guard._pHitT < 8000) return false;
+    try { return !!(A.near && A.near() > 0 || A.coming && A.coming()); } catch (e) { return false; }
+  }
+  const OUT = ["That's soldiers. I'm done here.", "They don't pay me for this!", "Everybody out! Out!"];
+  let outT = 0;
+  CBZ.onUpdate(34.35, function (dt) {
+    if ((outT -= dt || 0) > 0) return; outT = 0.4; const L = CBZ.citySecurity, me = CBZ.city && CBZ.city.playerActor, g = CBZ.game; if (!L || !L.length || !me || !me.pos || !g || g.mode !== "city" || (g.wanted | 0) < 5) return;
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i]; if (!q || q.dead || q.ko > 0 || !q.pos || q.surrender || Math.hypot(q.pos.x - me.pos.x, q.pos.z - me.pos.z) > 30 || !armyHas(q)) continue;
+      const had = q.rage && (q.rage === me || q.rage.isPlayer); if (had) q.rage = null; if (q.mem && (q.mem === me || q.mem.isPlayer)) q.mem = null; if (q._post && q._post.seen === me) q._post.seen = null;
+      q.fear = Math.max(q.fear || 0, 7); q.poseAimBack = false; if (q.state === "flee") continue;
+      if (had && CBZ.citySay) CBZ.citySay(q, OUT[i % OUT.length]); if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(q, me.pos.x, me.pos.z); else q.state = "flee";
+    }
+  });
+
   CBZ.citySecurityIntruder = function (guard) {
     if (!guard || guard.dead) return null;
+    const hands = armyHas(guard);
     // (one of his own is no intruder, whatever he is wanted for: city/ownhouse.js)
     const own = CBZ.ownHouse || function () { return ""; };
-    if (guard.mem && !guard.mem.dead && guard.mem.pos && guard.alarmed > 0 && !own(guard, guard.mem) && (!shopMan(guard) || atHisDoor(guard, guard.mem))) return guard.mem;
+    if (guard.mem && !guard.mem.dead && guard.mem.pos && !(hands && guard.mem.isPlayer) && guard.alarmed > 0 && !own(guard, guard.mem) && (!shopMan(guard) || atHisDoor(guard, guard.mem))) return guard.mem;
     let best = null, bd = 18 * 18;
     for (const p of CBZ.cityPeds) {
       if (p === guard || p.dead || (p.npcWanted | 0) < 1) continue;
@@ -134,7 +156,7 @@
     // ladder below), and whoever hurts him or robs his shop is his business anyway
     // (atHisDoor, above). Every other post (the state's, a crew's) as it was.
     const bar = guard.protectLot && !guard.gang && guard.faction !== "state" ? 4 : 1;
-    if (actor && !actor.dead && !paid && (CBZ.game.wanted | 0) >= bar && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(guard))) {
+    if (actor && !actor.dead && !paid && !hands && (CBZ.game.wanted | 0) >= bar && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(guard))) {
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < bd) best = actor;
     }
@@ -143,7 +165,7 @@
     // city/ladder.js): "Sir. Put the gun away." -> "Put it away. Now." ->
     // "Drop the gun!" -> he opens fire. Put it away (or walk on) and it is
     // over. Point it at him and the ladder skips to the end.
-    if (!best && actor && !actor.dead && !paid && guard.protectLot && !guard._ladder && CBZ.cityLadder &&
+    if (!best && actor && !actor.dead && !paid && !hands && guard.protectLot && !guard._ladder && CBZ.cityLadder &&
         (guard._askedAt || -1e9) < tNow - 20 && CBZ.cityHasGun && CBZ.cityHasGun() && !(CBZ.player && CBZ.player.driving)) {
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z;
       const hot = (CBZ.game.wanted | 0) >= 1, near = hot ? 14 : 8;      // (somebody they are looking for already: from further off, and not "sir")

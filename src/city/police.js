@@ -2430,7 +2430,7 @@
     if (o.ped && LAW.radio) LAW.radio(o.ped);
     for (const q of CALLS) if (Math.hypot(q.x - o.x, q.z - o.z) < 25) return q;
     if (CALLS.length >= 2) return null;
-    const call = { x: o.x, z: o.z, ped: o.ped || null, lot: o.lot || null, body: o.body || null, last: o.last || null, t: 0, men: [], unit: null, asked: false };
+    const call = { x: o.x, z: o.z, ped: o.ped || null, lot: o.lot || null, body: o.body || null, last: o.last || null, alarm: !!o.alarm, t: 0, men: [], unit: null, asked: false };
     let unit = null, ud = 420;
     for (const c of _patrolCars) { if (!c || c.dead || c.player || c._unitResp || c._pursuit || crewIn(c) <= 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < ud) { ud = d; unit = c; } }
     const L = [];
@@ -2494,7 +2494,7 @@
     const v = q.lot && q.lot.building && q.lot.building.vendor;
     if (v && !v.dead) standIdle(c, Math.atan2(v.pos.x - c.pos.x, v.pos.z - c.pos.z), dt, near); else standIdle(c, c.group.rotation.y, dt, near);
     if (!q.asked && c._callAt > 0.8) {
-      q.asked = true; copBark(c, q.body ? (CBZ.theDead && CBZ.theDead.lies(q.body) && Math.hypot(q.body.pos.x - c.pos.x, q.body.pos.z - c.pos.z) < 9 ? ["One dead. Keep back, please.", "Dead, yes. Did anybody see anything?", "Nobody touch anything. Ambulance is on its way."] : ["Somebody rang about a body. There is nothing here.", "Nothing. Who called this in?"]) : q.lot ? ["Which way did he go?", "What did he look like? Which way?", "Everybody all right in here?"] : ["Somebody rang. You all right? Which way did they go?", "Easy. They're gone. Which way?"]);
+      q.asked = true; copBark(c, q.alarm ? ["Police! Anybody in here?", "Come out where I can see you!", "The alarm went. Who's in there?"] : q.body ? (CBZ.theDead && CBZ.theDead.lies(q.body) && Math.hypot(q.body.pos.x - c.pos.x, q.body.pos.z - c.pos.z) < 9 ? ["One dead. Keep back, please.", "Dead, yes. Did anybody see anything?", "Nobody touch anything. Ambulance is on its way."] : ["Somebody rang about a body. There is nothing here.", "Nothing. Who called this in?"]) : q.lot ? ["Which way did he go?", "What did he look like? Which way?", "Everybody all right in here?"] : ["Somebody rang. You all right? Which way did they go?", "Easy. They're gone. Which way?"]);
       if (v && !v.dead && !v.surrender && CBZ.citySay) { const l = q.last && q.last(); setTimeoutCall(v, l); }
     }
     if (c._callAt > 5) {
