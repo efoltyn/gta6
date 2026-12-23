@@ -32,7 +32,7 @@
   const REPORTER = "Sam Porter", FORECASTER = "Grace Lane";
 
   // ---------------------------------------------------------------- what a story is about
-  function sayOf(s) { const sub = s.sub && s.sub !== s.h ? s.sub : ""; return say(s.h) + "." + (sub ? " " + say(sub) + "." : ""); }
+  function sayOf(s) { if (s.say) return say(s.say); const sub = s.sub && s.sub !== s.h ? s.sub : ""; return say(s.h) + "." + (sub ? " " + say(sub) + "." : ""); }
   function ago(s) { if (s == null || s.t == null) return ""; const a = News().age(s); return a < 90 ? "Just now" : a < 3600 ? Math.round(a / 60) + " minutes ago" : "Earlier today"; }
   function whereWhen(p, a) { return p && a ? p + ", " + a.charAt(0).toLowerCase() + a.slice(1) : p || a; }
   function placeName(s) { return s.place || s.at && Air() && Air().name(s.at.x, s.at.z) || News().world.here() || News().world.home().name || ""; }
@@ -83,8 +83,10 @@
   }
   function cut(k, e) { ND.shot = k; ND.shotAt = e.t; }
   // what the reporter adds: only what is known, where he stands and how it looks there
+  function when(s) { const a = News().age(s); return a < 90 ? "a moment ago" : a < 3600 ? "about " + Math.round(a / 60) + " minutes ago" : "earlier today"; }
   function fromThere(s) {
     const n = placeName(s), wv = g.wanted | 0, d = day();
+    if (s.here) return say(s.here).replace("{when}", when(s)) + (d < 0.3 ? " People are told to stay indoors tonight." : "");
     return "I am in " + (n || "the street") + ". " + (s.t != null ? ago(s) + ", " : "") + say(s.h).replace(/^./, function (q) { return q.toLowerCase(); }) + "." + (wv >= 2 ? " The police are still looking for whoever did it." : /police|crime/i.test((s.look || "") + s.cat) ? " It is quiet here now." : "") + (d < 0.3 ? " People are told to stay indoors tonight." : "");
   }
   const CR = { at: -99, L: null, of: null };
@@ -92,7 +94,7 @@
   function crawlNow() {
     const out = [], cur = ND.s && ND.s.h, L = News().stories();
     for (let i = L.length - 1; i >= 0 && out.length < 9; i--) if (L[i].h !== cur) out.push(L[i].h + (L[i].sub ? ". " + L[i].sub : ""));
-    for (const q of News().around()) if (q.h !== cur && out.length < 14) out.push(q.h + (q.sub ? ". " + q.sub : ""));
+    for (const q of News().around()) if (/^(WAR|STREETS)$/.test(q.cat) && q.h !== cur && out.length < 12) out.push(q.h + (q.sub ? ". " + q.sub : ""));   // (wars and gang wars still running; nothing as filler)
     return out.length ? out : ["News One, every hour of the day"];
   }
   const BAR = { x: 96, y: 331, w: 482, h: 29 };
