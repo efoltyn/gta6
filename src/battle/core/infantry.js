@@ -505,6 +505,23 @@
       return a + (b - a) * tz;
     }
     I.groundAt = hAt;
+    /* THE GROUND AS A LINE MEETS IT (a look, a round on its way). Where the field has no heights of its own, a
+       city, each question went through every layer of the town's ground, and a look asks at sixty places: two
+       thirds of the soldiers' whole step (0.28 of 0.42 ms, 2026-12-23). A line is laid over a net of one metre
+       that is asked once each half minute; where a man STANDS is asked exactly, as ever. */
+    const NET = 1 << 13, netX = GH || !groundFn ? null : new Int32Array(NET), netZ = netX && new Int32Array(NET), netT = netX && new Int32Array(NET), netH = netX && new F(NET);
+    function knot(ix, iz, t) {
+      const k = (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663)) & (NET - 1);
+      if (netT[k] === t && netX[k] === ix && netZ[k] === iz) return netH[k];
+      netX[k] = ix; netZ[k] = iz; netT[k] = t;
+      return (netH[k] = groundFn(ix, iz));
+    }
+    function gAt(x, z) {
+      if (!netX) return hAt(x, z);
+      const ix = Math.floor(x), iz = Math.floor(z), tx = x - ix, tz = z - iz, t = 1 + ((I.simT / 30) | 0);
+      const h0 = knot(ix, iz, t), h1 = knot(ix, iz + 1, t), a = h0 + (knot(ix + 1, iz, t) - h0) * tx;
+      return a + (h1 + (knot(ix + 1, iz + 1, t) - h1) * tx - a) * tz;
+    }
     const cover = cfg.cover || null;
     // the cover standing on the ground here (m above it) and its material index
     function coverAt(x, z) {
@@ -628,7 +645,7 @@
             const x = ax + ux * s, z = az + uz * s;
             if (coverHere(x, z)) {
               const ix = Math.floor((x - cover.x0) / cover.cell), iz = Math.floor((z - cover.z0) / cover.cell), q = iz * cover.w + ix, c = cover.top[q];
-              if (c > 0.05 && hAt(x, z) + c > ay + dy * s / d) return false;
+              if (c > 0.05 && gAt(x, z) + c > ay + dy * s / d) return false;
               // through one window he sees who stands in the room; not through the house and out at the back (daylight on the glass)
               if (wk && wk[q] === 2) { if (s - pane > 2.4 && ++panes > 1) return false; pane = s; }
               s += 0.7; continue;
@@ -642,7 +659,7 @@
         let s = s0;
         while (s < s1) {
           const t = s / d, x = ax + dx * t, z = az + dz * t;
-          if (hAt(x, z) > ay + dy * t) return false;
+          if (gAt(x, z) > ay + dy * t) return false;
           s += (s < fine || s > d - fine) ? 0.5 : coarse;
         }
         return true;
@@ -2089,7 +2106,7 @@
       // the lip in front of the muzzle
       for (let s = 0.5; s < Math.min(d, 6); s += 0.5) {
         const px = x + ux * s, pz = z + uz * s;
-        if (hAt(px, pz) + (cover ? coverAt(px, pz) : 0) > oy + sl * s - 0.02) {
+        if (gAt(px, pz) + (cover ? coverAt(px, pz) : 0) > oy + sl * s - 0.02) {
           // he comes up over it (a knee, his feet), or finds another place
           if (p !== POST.stand && G.supp[r] < D_(r).pinAt * 0.6) { if (G.cvk[r]) G.cvp[r] = p === POST.prone ? POST.kneel : POST.stand; setPost(r, p === POST.prone ? POST.kneel : POST.stand); }
           else if (p === POST.stand && G.cvk[r]) { leaveSpot(r); G.spotT[r] = I.simT + 1; setPost(r, POST.kneel); }
@@ -2326,7 +2343,7 @@
         const x = ox + dx * s, z = oz + dz * s;
         let y = oy + dy * s;
         if (s > sT) y -= Math.max(0, B.drop(t.v0, t.k, s * hk) - B.drop(t.v0, t.k, sT * hk));
-        const gy = hAt(x, z);
+        const gy = gAt(x, z);
         if (y <= gy) {
           // bisect once between the last clear sample and this one
           let a = prev, b = s;
@@ -2334,7 +2351,7 @@
             const m = (a + b) * 0.5;
             let ym = oy + dy * m;
             if (m > sT) ym -= Math.max(0, B.drop(t.v0, t.k, m * hk) - B.drop(t.v0, t.k, sT * hk));
-            if (ym <= hAt(ox + dx * m, oz + dz * m)) b = m; else a = m;
+            if (ym <= gAt(ox + dx * m, oz + dz * m)) b = m; else a = m;
           }
           _stopMat = 0;
           return b;
@@ -2401,7 +2418,7 @@
       for (let hs = 2; hs <= hEnd + 4; hs += 4) {
         const x = ox + ux * hs, z = oz + uz * hs;
         // the round high over the ground cannot hit or rattle anybody here
-        if (hs > 12) { const yy = roundY(o, hs / hk); if (yy - hAt(x, z) > 4.5) continue; }
+        if (hs > 12) { const yy = roundY(o, hs / hk); if (yy - gAt(x, z) > 4.5) continue; }
         forCells(x, z, 3.2, cst, visitBody);
       }
       // in the order it meets them
