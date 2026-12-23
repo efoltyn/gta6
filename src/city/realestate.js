@@ -549,10 +549,10 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   }
-  function rackTake(lot) {
+  function rackTakeAt(lot, i) {
     const S = stashOf(lot);
-    if (!S.guns.length || !CBZ.unlockWeapon) return false;
-    const id = S.guns.pop();
+    if (!S.guns[i] || !CBZ.unlockWeapon) return false;
+    const id = S.guns.splice(i, 1)[0];
     CBZ.unlockWeapon(id, { select: true });
     sfx("pickup"); fillRack(lot); commit();
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -578,23 +578,21 @@
     const w = H.saw ? (CBZ.cityPeds || []).filter(function (p) { return p && !p.dead && p.name === H.by && p.pos; })[0] : null;
     if (w && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(w.pos.x, w.pos.z, w.name); } catch (e) {} }
   }
-  // the next thing you own (and your gang's colours, when you have a gang)
-  function wardrobeNext() {
-    if (!CBZ.cityWearOutfit) return false;
+  // what hangs in the wardrobe: what you own (and your gang's colours, when you have a gang)
+  function wardrobeIds() {
     const own = g.cityOutfitsOwned || (g.cityOutfitsOwned = { street: true });
     // what you take off hangs in the wardrobe: the clothes on your back are yours
     if (g.cityOutfitId && g.cityOutfitId.indexOf("gang:") !== 0 && !own[g.cityOutfitId]) own[g.cityOutfitId] = true;
     const ids = Object.keys(own).filter(function (k) { return own[k]; });
     if (ids.indexOf("street") < 0) ids.unshift("street");
     if (g.playerGang && g.playerGang.founded && ids.indexOf("gang:player") < 0) ids.push("gang:player");
-    if (ids.length < 2) return false;
-    const cur = ids.indexOf(g.cityOutfitId || "street");
-    for (let k = 1; k <= ids.length; k++) {
-      const id = ids[(cur + k + ids.length) % ids.length];
-      let ok = false; try { ok = CBZ.cityWearOutfit(id, { silent: true }); } catch (e) { ok = false; }
-      if (ok) { sfx("pickup"); return true; }
-    }
-    return false;
+    return ids;
+  }
+  function wardrobeWear(id) {
+    if (!CBZ.cityWearOutfit) return false;
+    let ok = false; try { ok = CBZ.cityWearOutfit(id, { silent: true }); } catch (e) { ok = false; }
+    if (ok) sfx("pickup");
+    return ok;
   }
   function wardrobeHas() {
     const own = g.cityOutfitsOwned || {};
@@ -747,6 +745,9 @@
     const I = CBZ.interactions;
     if (wired || !I || !I.registerZone || !I.register) return;
     wired = true;
+    // what is said prints as written, and what leads on hangs its own words (city/interactions.js `next`)
+    const kept = function (raw) { return function (t, c) { const s0 = typeof raw === "function" ? raw(t, c) : raw; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s0); return s0; }; };
+    const w = function (id, label, fn, nx) { return { id: id, label: kept(label), fn: fn, next: nx, say: true }; };
     // one target object per thing: the card's hysteresis compares identity
     const tgt = { safe: { pos: { x: 0, y: 0.6, z: 0 } }, rack: { pos: { x: 0, y: 1.4, z: 0 } }, wardrobe: { pos: { x: 0, y: 1.2, z: 0 } } };
     const finder = function (what, reach) {
@@ -774,64 +775,61 @@
       const net = st.value - Math.round((st.stained || 0) * (CS.STAINED_FEE || 0.3));
       return { h: h, st: st, car: car, net: net };
     };
+    // three words at the most, always; one leads to the next, and no word that only says "the rest"
+    const own = function (id, prio, label, canShow, run, nx, slot) {
+      const o = { id: id, prio: prio, campaignSafe: true, say: true, label: kept(label), canShow: canShow, onSelect: run || function () {} };
+      if (nx) o.next = nx; if (slot) o.slot = slot; return o;
+    };
+    const room = function (t) { const b = bags(t); return !!(b && b.st.bags < b.st.cap); };
+    // the safe: Look (when it was forced) / Unload car (only with the car there and something in it) / Open -> Put in / Take out / Bag -> Deposit / Cash out / Take a bag
+    const bagSet = function (t) {
+      const b = bags(t); if (!b || b.st.bags <= 0) return [];
+      const L = [];
+      if (b.net > 0) { L.push(w("home-safe-bank", "Deposit " + money(b.net), function () { CBZ.cashStore.homeBank(b.h); })); L.push(w("home-safe-cashout", "Cash out " + money(b.net), function () { CBZ.cashStore.homeCashOut(b.h); })); }
+      L.push(w("home-safe-bag", "Take a bag", function () { CBZ.cashStore.homePull(b.h); }));
+      return L;
+    };
+    const openSet = function (t) {
+      const L = [];
+      if (Math.floor(g.cash || 0) >= 1) L.push(w("home-safe-in", "Put in " + money(Math.floor(g.cash || 0)), function () { cashIn(t.lot); }));
+      if (stashOf(t.lot).cash >= 1) L.push(w("home-safe-out", "Take out " + money(stashOf(t.lot).cash), function () { cashOut(t.lot); }));
+      const b = bags(t); if (b && b.st.bags > 0) L.push(w("home-safe-bags", "Bag", null, function () { return bagSet(t); }));
+      return L;
+    };
     I.registerZone({
       id: "home-safe", thumb: true, kind: "homesafe", radius: 2.4, prio: 9, driving: false, find: finder("safe", 2.4),
       options: [
-        // 1. Bags parked in your getaway car downstairs → pull straight up into your safe
-        { id: "home-safe-unload-car", slot: "e", prio: 14, campaignSafe: true,
-          canShow: function (t) { const b = bags(t); return !!(b && b.car.count > 0 && b.st.bags < b.st.cap); },
-          label: function (t) {
-            const b = bags(t);
-            const s = "Unload car (" + b.car.count + (b.car.count === 1 ? " bag, " : " bags, ") + money(b.car.value) + ")";
-            if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(s);
-            return s;
-          },
-          onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.unloadHomeCar(b.h); } },
-        // 2. Deposit stashed bags directly into your spendable bank balance
-        { id: "home-safe-bank", slot: "e", prio: 12, campaignSafe: true,
-          canShow: function (t) { const b = bags(t); return !!(b && b.st.bags > 0 && b.net > 0); },
-          label: function (t) {
-            const b = bags(t);
-            const s = "Deposit " + money(b.net);
-            if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(s);
-            return s;
-          },
-          onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.homeBank(b.h); } },
-        // 3. Cash out stashed bags directly into pocket cash
-        { id: "home-safe-cashout", slot: "e", hold: true, prio: 12, campaignSafe: true,
-          canShow: function (t) { const b = bags(t); return !!(b && b.st.bags > 0 && b.net > 0); },
-          label: function (t) {
-            const b = bags(t);
-            const s = "Cash out " + money(b.net);
-            if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(s);
-            return s;
-          },
-          onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.homeCashOut(b.h); } },
-        // 4. Ordinary wallet cash in/out (takes [E] / [Hold E] whenever no bags are waiting)
-        { id: "home-safe-in", slot: "e", prio: 5, campaignSafe: true, canShow: function () { return Math.floor(g.cash || 0) >= 1; },
-          label: function () { return "Put in " + money(Math.floor(g.cash || 0)); }, onSelect: function (t) { cashIn(t.lot); } },
-        { id: "home-safe-out", slot: "e", hold: true, prio: 5, campaignSafe: true, canShow: function (t) { return stashOf(t.lot).cash >= 1; },
-          label: function (t) { return "Take out " + money(stashOf(t.lot).cash); }, onSelect: function (t) { cashOut(t.lot); } },
-        // 5. somebody was here (city/roomsafe.js): what is gone, on the card; who he was, if anybody saw
-        { id: "home-safe-look", slot: "e", prio: 15, campaignSafe: true, canShow: function (t) { return !!stashOf(t.lot).hit; }, label: "Look", onSelect: function (t) { lookAt(t.lot); } },
-        // 6. Pull a physical duffel back out of the safe (Q wheel)
-        { id: "home-safe-bag", wheel: true, prio: 3, campaignSafe: true, canShow: function (t) { const b = bags(t); return !!(b && b.st.bags > 0); },
-          label: "Take a bag", onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.homePull(b.h); } },
+        own("home-safe-look", 15, "Look", function (t) { return !!stashOf(t.lot).hit; }, function (t) { lookAt(t.lot); }, null, "e"),
+        own("home-safe-unload-car", 14, function (t) { const b = bags(t); return "Unload car " + (b ? money(b.car.value) : ""); },
+          function (t) { const b = bags(t); return !!(b && b.car.count > 0 && b.st.bags < b.st.cap); }, function (t) { const b = bags(t); if (b) CBZ.cashStore.unloadHomeCar(b.h); }, null, "e"),
+        own("home-safe-open", 5, "Open", function (t) { return openSet(t).length > 0; }, null, openSet, "e"),
       ],
     });
+    // the gun rack: Put up (the gun in your hands) / Take (the one gun, or the guns that hang there, the last three)
+    const rackSet = function (t) {
+      const G = stashOf(t.lot).guns, L = [];
+      for (let i = G.length - 1; i >= 0 && L.length < 3; i--) (function (i) { L.push(w("home-rack-take-" + i, "Take the " + gunName(G[i]), function () { rackTakeAt(t.lot, i); }, function () { return stashOf(t.lot).guns.length > 1 ? rackSet(t) : []; })); })(i);
+      return L;
+    };
     I.registerZone({
       id: "home-rack", thumb: "armed", kind: "homerack", radius: 2.2, prio: 9, driving: false, find: finder("rack", 2.2),
       options: [
-        { id: "home-rack-put", slot: "e", prio: 5, campaignSafe: true, canShow: function (t) { return !!heldGun() && stashOf(t.lot).guns.length < 6; },
-          label: function () { return "Rack the " + gunName(heldGun()); }, onSelect: function (t) { rackPut(t.lot); } },
-        { id: "home-rack-take", slot: "e", hold: true, prio: 5, campaignSafe: true, canShow: function (t) { return stashOf(t.lot).guns.length > 0; },
-          label: function (t) { const G = stashOf(t.lot).guns; return "Take the " + gunName(G[G.length - 1]); }, onSelect: function (t) { rackTake(t.lot); } },
+        own("home-rack-put", 5, function () { return "Put up the " + gunName(heldGun()); }, function (t) { return !!heldGun() && stashOf(t.lot).guns.length < 6; }, function (t) { rackPut(t.lot); }, null, "e"),
+        own("home-rack-take", 5, function (t) { const G = stashOf(t.lot).guns; return G.length === 1 ? "Take the " + gunName(G[0]) : "Take"; },
+          function (t) { return stashOf(t.lot).guns.length > 0; }, function (t) { if (stashOf(t.lot).guns.length === 1) rackTakeAt(t.lot, 0); },
+          function (t) { return stashOf(t.lot).guns.length > 1 ? rackSet(t) : []; }, "e"),
       ],
     });
+    // the wardrobe: Change leads to what hangs there (three, the ones after what you wear)
+    const fitsSet = function () {
+      const cat = CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog() : {}, ids = wardrobeIds(), cur = ids.indexOf(g.cityOutfitId || "street"), L = [];
+      for (let k = 1; k < ids.length && L.length < 3; k++) (function (id) { L.push(w("home-wardrobe-" + id, (cat[id] && cat[id].name) || id, function () { wardrobeWear(id); })); })(ids[(cur + k + ids.length) % ids.length]);
+      return L;
+    };
     I.registerZone({
       id: "home-wardrobe", thumb: true, kind: "homewardrobe", radius: 2.2, prio: 9, driving: false, find: finder("wardrobe", 2.2),
       options: [
-        { id: "home-wardrobe-change", slot: "e", prio: 5, campaignSafe: true, canShow: wardrobeHas, label: "Change", onSelect: function () { wardrobeNext(); } },
+        own("home-wardrobe-change", 5, "Change", wardrobeHas, null, fitsSet, "e"),
       ],
     });
     // a house door that is locked to you
@@ -868,8 +866,6 @@
     //   Homes -> See it / Dearer / Cheaper (the house is named in what he says) -> Buy / Finance / Rent once the key is in your hand
     //   My homes (only when you own one) -> which one (names, nearest first) -> Sell / Pay off / Pay half;  Sell -> Accept / Reject
     //   Hangar when the penthouse is yours and the hangar is not
-    const kept = function (raw) { return function (t, c) { const s0 = typeof raw === "function" ? raw(t, c) : raw; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s0); return s0; }; };
-    const w = function (id, label, fn, nx) { return { id: id, label: kept(label), fn: fn, next: nx, say: true }; };
     const fin = function (l) { const z = Z(), fq = l && z && z.financeQuoteForLot ? z.financeQuoteForLot(l) : null; return fq && fq.approved !== false ? fq : null; };
     const rentOf = function (l) { const z = Z(); return l && z && z.rentEstimateForLot ? z.rentEstimateForLot(l) : null; };
     hangPitch = function (p) { if (I.then) I.then(p, pitchSet(p), {}); };
@@ -891,17 +887,16 @@
       if (s.i > 0) L.push(w("home-cheaper", "Cheaper", function (q) { turn(q, -1); }, pitchSet));
       return L;
     }
-    // your own places, nearest first: names, three at the most (a third word "Farther" when there are more than three)
+    // your own places, nearest first: names, three at the most (with more than three, asking again names the next three)
     function ownNames(p) {
       const s = ownPitch(p); if (!s) return [];
-      const P = CBZ.player && CBZ.player.pos, n = s.list.length, per = n > 3 ? 2 : 3;
+      const P = CBZ.player && CBZ.player.pos, n = s.list.length, per = 3;
       const order = s.list.map(function (m, i) { return { m: m, i: i, d: P ? Math.hypot(m.lot.cx - P.x, m.lot.cz - P.z) : 0 }; }).sort(function (a, b) { return a.d - b.d; });
       const page = (s.page | 0) * per % Math.max(1, n), L = [];
       for (let k = 0; k < per && k < n; k++) {
         const e = order[(page + k) % n], addr = addressOf(e.m.lot), nm = nameOf(e.m.lot), plain = !nm || /^(house|apartments|the house)$/i.test(nm);
         L.push(w("own-pick" + e.i, plain ? (addr || nm) : nm, function (q) { const s2 = ownPitch(q); if (!s2) return; s2.i = e.i; s2.sure = null; s2.chosen = true; tellOwn(q); }, ownActs));
       }
-      if (n > 3) L.push(w("own-next", "Farther", function (q) { const s2 = ownPitch(q); if (s2) s2.page = (s2.page | 0) + 1; }, ownNames));
       return L;
     }
     function ownActs(p) {
@@ -933,7 +928,7 @@
       I.register("ped:vendor", o);
     };
     A("home-ask", 74, "Homes", function (p) { if (!pitchOf(p)) startPitch(p); else tell(p); }, pitchSet);
-    A("own-ask", 72, "My homes", startOwn, function (p) { return ownActs(p); });
+    A("own-ask", 72, "My homes", function (p) { const s = ownPitch(p); if (s && !s.chosen && s.list.length > 3) { s.page = (s.page | 0) + 1; s.until = T + 90; } else startOwn(p); }, function (p) { return ownActs(p); });
     A("home-hangar", 70, function () { return "Buy hangar " + money(hangarPrice()); }, buyHangar);
     // ---- the bank's own counter takes a mortgage payment too ----
     const isBanker = function (p) {

@@ -534,7 +534,7 @@
   function rlNumberSet(st) {
     const again = function () { return rlNumberSet(st); };
     return [word("num", function () { return "On " + RL.num; }, function () { rlPlace(st, "n" + RL.num); }, again),
-            word("other", "Another", function () { RL.num = (RL.num + 1 + Math.floor(Math.random() * 35)) % 37; }, again), spinOrChips(st, again)];
+            word("other", "Another number", function () { RL.num = (RL.num + 1 + Math.floor(Math.random() * 35)) % 37; }, again), spinOrChips(st, again)];
   }
   function rlGroupSet(st) {
     return [word("oddeven", "Odd or even", null, function () { return rlPairSet(st, "odd", "Odd", "even", "Even"); }),
