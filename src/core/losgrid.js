@@ -191,9 +191,15 @@
       cells.clear();
     }
   }
+  /* A WALL THAT WAS LET GO OF (core/citystream.js letGo: its town is freed) is a wall no more, wherever it still
+     stands listed: not filed, not asked, but COUNTED. losGridStats.dead is 0 as long as whoever takes a town away
+     takes its walls out of CBZ.losBlockers; 6,000 of them were asked by every ray once and nothing said so. */
+  function deadWall(m) { const h = m._losHome || m; return !!(h.userData && h.userData._cbzFreed); }
+  let dead = 0;
+  function stats(blk) { CBZ.losGridStats = { blockers: blk.length, gridded: n, exact: exact.length, cells: cells.size, dead: dead }; }
   function build(blk) {
     builtFor = blk; builtLen = blk.length; builtTail = builtLen > 0 ? blk[builtLen - 1] : null; dirty = false; buildId++;
-    n = 0; objs.length = 0; exact.length = 0; recycleCells();
+    n = 0; dead = 0; objs.length = 0; exact.length = 0; recycleCells();
     let need = 0;
     for (let i = 0; i < blk.length; i++) need += boxCount(blk[i]);
     if (need > capN || !minX) {
@@ -206,6 +212,7 @@
     for (let i = 0; i < blk.length; i++) {
       const m = blk[i];
       if (!m || !m.geometry) continue;
+      if (deadWall(m)) { dead++; continue; }
       if (m._losBoxes) { fileBoxes(m); continue; }       // world boxes already: exact by construction
       m.updateWorldMatrix(true, false);
       if (!gridOk(m)) { exact.push(m); continue; }
@@ -216,7 +223,7 @@
     if (!exMat || exMat.length < exact.length * 16) exMat = new Float64Array(Math.max(exact.length, 64) * 16);
     if (!exSeen || exSeen.length < exact.length) exSeen = new Uint8Array(Math.max(exact.length, 64));
     else exSeen.fill(0, 0, exact.length);
-    CBZ.losGridStats = { blockers: blk.length, gridded: n, exact: exact.length, cells: cells.size };
+    stats(blk);
   }
   let builtTail = null;
   function appendTail(blk) {
@@ -227,6 +234,7 @@
     for (let i = builtLen; i < blk.length; i++) {
       const m = blk[i];
       if (!m || !m.geometry) continue;
+      if (deadWall(m)) { dead++; continue; }
       if (m._losBoxes) { fileBoxes(m); continue; }
       m.updateWorldMatrix(true, false);
       if (!gridOk(m)) { exact.push(m); continue; }
@@ -243,7 +251,7 @@
     }
     builtLen = blk.length;
     builtTail = builtLen > 0 ? blk[builtLen - 1] : null;
-    CBZ.losGridStats = { blockers: blk.length, gridded: n, exact: exact.length, cells: cells.size };
+    stats(blk);
   }
 
   /* ---- THE EXACT LIST NEEDS A BROADPHASE TOO -------------------------------
@@ -525,10 +533,12 @@
      CBZ.losOpen(m)              that partition has been blown open. true: it was one. */
   const TALL = 1.9, LONG = 0.75;
   let _wallGeo = null, _wallMat = null;
-  function wallEntry(boxes) {
+  // (whose house: what the streamer goes by, for it hangs in none; core/citystream.js topOf)
+  function homeOf(owner) { return owner.isObject3D ? owner : owner.group && owner.group.isObject3D ? owner.group : null; }
+  function wallEntry(boxes, owner) {
     if (!_wallGeo) _wallGeo = new THREE.BoxGeometry(0.15, 1, 0.15);       // (los.js reads a wall's thickness off it)
     const m = new THREE.Mesh(_wallGeo, _wallMat || (_wallMat = new THREE.MeshBasicMaterial({ color: 0xd8d2c4 })));     // (never drawn: the dust a round knocks out of it)
-    m.name = "walls-of-a-house"; m.visible = false; m.raycast = function () {}; m.matrixAutoUpdate = false; m._losBoxes = boxes;
+    m.name = "walls-of-a-house"; m.visible = false; m.raycast = function () {}; m.matrixAutoUpdate = false; m._losBoxes = boxes; m._losHome = homeOf(owner);
     return m;
   }
   CBZ.losWalls = function (owner, cols) {
@@ -551,18 +561,18 @@
     }
     if (!L.length || !CBZ.losBlockers) return null;
     const B = new Float64Array(L.length * 6); for (let i = 0; i < L.length; i++) B.set(L[i], i * 6);
-    const m = wallEntry(B); if (lens) m.userData.noCam = true; (owner._losWalls || (owner._losWalls = [])).push(m); CBZ.losAdd(m);
+    const m = wallEntry(B, owner); if (lens) m.userData.noCam = true; (owner._losWalls || (owner._losWalls = [])).push(m); CBZ.losAdd(m);
     return m;
   };
   CBZ.losWallsDrop = function (owner) { const L = owner && owner._losWalls; if (!L) return; owner._losWalls = null; CBZ.losRemoveMany(L); };
   const PEND = new Map();
   CBZ.losInner = function (owner, m, x0, y0, z0, x1, y1, z1) {
-    let e = PEND.get(owner), fresh = null; if (!e) { fresh = wallEntry(null); PEND.set(owner, e = { p: fresh, B: [], M: [] }); }
+    let e = PEND.get(owner), fresh = null; if (!e) { fresh = wallEntry(null, owner); PEND.set(owner, e = { p: fresh, B: [], M: [] }); }
     m._losInner = { p: e.p, i: e.M.length }; e.M.push(m); e.B.push(x0, y0, z0, x1, y1, z1);
     if (fresh) (owner._losWalls || (owner._losWalls = [])).push(fresh);
   };
   function flushInner() {
-    for (const e of PEND.values()) { e.p._losBoxes = Float64Array.from(e.B); for (let i = 0; i < e.M.length; i++) if (!e.M[i]._losInner) e.p._losBoxes.fill(1e9, i * 6, i * 6 + 6); CBZ.losAdd(e.p); }
+    for (const e of PEND.values()) { if (deadWall(e.p)) continue; e.p._losBoxes = Float64Array.from(e.B); for (let i = 0; i < e.M.length; i++) if (!e.M[i]._losInner) e.p._losBoxes.fill(1e9, i * 6, i * 6 + 6); CBZ.losAdd(e.p); }
     PEND.clear();
   }
   CBZ.losOpen = function (m) {
@@ -664,7 +674,7 @@
      batch of blockers out calls this; the next cast rebuilds, as dirty did. */
   CBZ.losGridRelease = function () {
     dirty = true; builtFor = null; builtLen = 0; builtTail = null;
-    n = 0; objs.length = 0; exact.length = 0; recycleCells();
+    n = 0; dead = 0; objs.length = 0; exact.length = 0; recycleCells();
   };
 
   /* REMOVE IN PLACE. A building teardown (city/structural.js hideReal,

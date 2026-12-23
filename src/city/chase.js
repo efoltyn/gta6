@@ -128,6 +128,9 @@
       const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.55, q = { x: p.x + Math.sin(a) * 150, z: p.z + Math.cos(a) * 150 };
       if (CBZ.cityWaterAt && CBZ.cityWaterAt(q.x, q.z)) continue;
       if (A && A.clampToCity) { try { A.clampToCity(q, 4); } catch (e) {} }
+      // (a corner of the street there, not whatever house stands on the spot)
+      const it = A && A.nearestIntersection && A.xLines && q.x > A.minX && q.x < A.maxX && q.z > A.minZ && q.z < A.maxZ ? A.nearestIntersection(q.x, q.z) : null;
+      if (it && it.x != null) { const hx = (it.hx || 7) + 1, hz = (it.hz || 7) + 1; q.x = it.x + (q.x < it.x && it.x - hx > A.minX ? -hx : hx); q.z = it.z + (q.z < it.z && it.z - hz > A.minZ ? -hz : hz); }
       if (hyp(q.x, q.z, p.x, p.z) > 60) return q;
     }
     return { x: p.x + Math.sin(a0) * 80, z: p.z + Math.cos(a0) * 80 };
@@ -157,7 +160,7 @@
   /* ---- moving him: city/errand.js walks him; a runner's gait is "flee" ------- */
   function hold(p) { E().hold(p); p.surrender = false; }
   function go(p, x, z, gait) { p.surrender = false; E().go(p, x, z, gait !== "walk"); }
-  function through(p, q, v) { p.surrender = false; E().through(p, q, v || 2.2); }
+  function through(p, q, v, w) { p.surrender = false; E().through(p, q, v || 2.2, w); }
   function stand(p) { E().stand(p); }
   function release(run) {
     const p = run.ped;
@@ -208,6 +211,8 @@
     if (!way || !ped) return null;
     const run = { lot: lot, ped: ped, gang: o.gang || null, by: o.by || (o.gang ? o.gang.id : "npc"), home: o.home || null, way: way, phase: "case", t: 0, all: 0, leg: 0,
       loot: 0, envelope: 0, breath: T.SPRINT, base: ped.baseSpeed || 1.7, last: { x: ped.pos.x, z: ped.pos.z }, seenT: 0, lostT: 0, lookT: 2, planT: 0, plan: null, car: null, mine: false, entry: null };
+    // (as long as the walk is: with forty-five seconds for any of them four in five never got to the counter)
+    run.walkMax = Math.min(170, T.WALK_MAX + hyp(ped.pos.x, ped.pos.z, way.out.x, way.out.z) * 1.5 / Math.max(1, ped.baseSpeed || 1.4));
     ped._thief = run;
     if (!ped.armed) { ped.armed = true; ped.weapon = ped.weapon || "Pistol"; ped.ammo = Math.max(ped.ammo | 0, 12); if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(ped); } catch (e) {} } }
     ped.nerve = ped.nerve || 0.5;
@@ -229,6 +234,7 @@
     if (CBZ.cityNpcOffense) { try { CBZ.cityNpcOffense(p, 70, "armed-robbery"); } catch (e) {} }
     if (CBZ.cityAlarm) CBZ.cityAlarm(run.way.door.x, run.way.door.z, 20, 1, p);
     if (CBZ.cityTagWitnesses) { try { CBZ.cityTagWitnesses(run.way.door.x, run.way.door.z, 60, "robbery", p); } catch (e) {} }
+    if (lot.building.vendor && CBZ.cityKeeper && CBZ.cityKeeper.robbedBy) CBZ.cityKeeper.robbedBy(lot.building.vendor, p);
     run.plan = plan(run); run.phase = "run"; run.t = 0; run.leg = 0;
     run.last = { x: p.pos.x, z: p.pos.z };
     // the ledger: who, when, how much; the crew that is paid to stop it answers
@@ -236,6 +242,11 @@
     if (CBZ.cityRacketRobbed) run.entry = CBZ.cityRacketRobbed(lot, run.by, run.loot, p, run.gang) || null;
     call(run);
   }
+
+  /* THE STREET SEES HIM. A man comes out of a shop with a gun in his hand at a run, and the people on the pavement
+     (streetlife.js, the card's as well as the near ones) strolled on through him. Those by the door scatter; after
+     that whoever he is about to run into gets out of his way, and the gap goes down the street with him. */
+  function street(run, r, secs, ax, az) { const C = CBZ.crowds; if (C && C.panic) { try { C.panic(run.ped.pos.x + (ax || 0), run.ped.pos.z + (az || 0), r, { secs: secs }); } catch (e) {} } }
 
   /* ---- how it ends ------------------------------------------------------------- */
   function end(run, how) {
@@ -341,12 +352,12 @@
     if (run.phase === "case") {
       if (p.ko > 0 || p.rage || p.surrender) return end(run, "stopped");
       const w = run.way, leg = [w.out, w.inside, w.counter][run.leg], left = hyp(p.pos.x, p.pos.z, leg.x, leg.z);
-      if (run.leg === 1) through(p, leg); else go(p, leg.x, leg.z, "walk");
+      if (run.leg === 1) through(p, leg, 0, w); else go(p, leg.x, leg.z, "walk");
       if (left < (run.leg === 2 ? 1.4 : run.leg === 1 ? 0.5 : 0.9)) {
         if (run.leg < 2) run.leg++;
         else { run.phase = "hold"; run.t = 0; run.holdFor = span(T.HOLD); stand(p); say(p, pick(["Open the drawer.", "Money. Now.", "Everything in the till. Quick."])); }
       }
-      if (run.t > T.WALK_MAX) return end(run, "stopped");
+      if (run.t > run.walkMax) return end(run, "stopped");
       return;
     }
     if (run.phase === "hold") {
@@ -368,7 +379,8 @@
     if (run.phase === "run") {
       // out the way he came in, then for wherever he has in mind
       if (run.leg === 0) { go(p, run.way.inside.x, run.way.inside.z); if (hyp(p.pos.x, p.pos.z, run.way.inside.x, run.way.inside.z) < 1 || run.t > 8) run.leg = 1; return; }
-      if (run.leg === 1) { through(p, run.way.out, run.base * 2.2); if (hyp(p.pos.x, p.pos.z, run.way.out.x, run.way.out.z) < 0.9 || run.t > 13) run.leg = 2; return; }
+      if (run.leg === 1) { through(p, run.way.out, run.base * 2.2, run.way); if (hyp(p.pos.x, p.pos.z, run.way.out.x, run.way.out.z) < 0.9 || run.t > 13) { run.leg = 2; street(run, 13, 6); } return; }
+      if ((run.partT = (run.partT || 0) - dt) <= 0) { run.partT = 0.5; const q = p._mv; street(run, 3.6, 2.5, q ? q.vx * 0.9 : 0, q ? q.vz * 0.9 : 0); }
       // his wind: he sprints while he has it, then he labours, and gets a little back
       const pressed = sees && d < 26;
       run.breath += pressed || run.t < 6 ? -dt : dt * 0.35;

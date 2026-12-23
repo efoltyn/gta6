@@ -1198,9 +1198,27 @@
 
   // Exact rendered-mesh picking. Proximity is measured to the visible object's
   // Box3, so a plane's door/wing root is usable even when its origin is far away.
+  let ownBox = null;
+  function tapOwn(x, y) {
+    const I = CBZ.interactions, VW = CBZ.verbWheel, car = CBZ.player._vehicle, T3 = window.THREE, cam = CBZ.camera;
+    if (!I || !I.wheelCand || !VW || !VW.open || !car.group || !T3 || !cam || CBZ.cityMenuOpen || (VW.justClosed && VW.justClosed())) return false;
+    const c = I.wheelCand(); if (!c || c.kind !== "vehicle:inside") return false;
+    if (CBZ.carFpActive && CBZ.carFpActive()) { if (y < innerHeight * 0.55) return false; }      // from the seat: the dashboard, not the street
+    else {
+      ownBox = ownBox || { b: new T3.Box3(), r: new T3.Raycaster(), v: new T3.Vector2(), h: new T3.Vector3() };
+      ownBox.v.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ownBox.r.setFromCamera(ownBox.v, cam);
+      if (!ownBox.r.ray.intersectBox(ownBox.b.setFromObject(car.group), ownBox.h)) return false;
+    }
+    return VW.open(c);
+  }
   function tapWorld(x, y) {
     if (!tapRay || !CBZ.camera || !CBZ.player || !CBZ.player.pos || CBZ.game.state !== "playing") return false;
     if (CBZ.cityMenuOpen) return false;
+    /* THE CAR YOU SIT IN IS A THING TOO. Behind the wheel a tap was nothing at
+       all, so letting your people out, taking a fare, the radio, the anchor and
+       the mate at the helm (the "vehicle:inside" verbs, on the keyboard's Q)
+       could not be reached with a finger. Tapped, she shows them. */
+    if (CBZ.player.driving && !CBZ.player._aircraft && CBZ.player._vehicle && !(CBZ.cityArmorActive && CBZ.cityArmorActive())) return tapOwn(x, y);
     if (CBZ.player.driving || CBZ.player._aircraft || (CBZ.cityArmorActive && CBZ.cityArmorActive())) return false;
     // a tap on a sheet of paper you are holding that has its own tap targets
     // (city/hitman_hands.js) is a tap on the paper, not on the world behind it

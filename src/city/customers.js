@@ -42,7 +42,7 @@
 
   function clerk(lot) {
     const v = lot.building && lot.building.vendor;
-    return v && !v.dead && !(v.ko > 0) && !v._keepFree && !v.surrender && !v.poseHandsUp && !v.rage ? v : null;
+    return v && !v.dead && !(v.ko > 0) && !v._keepFree && !v.surrender && !v.poseHandsUp && !v.rage && !v.reportState ? v : null;      // (reportState: he is on the phone to the police)
   }
   function count() { let n = 0; for (const [, S] of SHOPS) n += S.line.length; return n; }
   function open(lot) {
@@ -82,11 +82,15 @@
   function step(S, c, i, dt) {
     const p = c.ped, w = S.way, E = CBZ.cityErrand;
     c.t += dt; c.all += dt;
-    if (p.dead || p.ko > 0 || !p.controlled || c.all > 75) return true;
+    if (p.dead || p.ko > 0 || !p.controlled || c.all > 110) return true;
     const at = function (q, r) { return hyp(p.pos.x, p.pos.z, q.x, q.z) < r; };
     const next = function (ph) { c.phase = ph; c.t = 0; };
-    if (c.phase === "come") { E.go(p, w.out.x, w.out.z); if (at(w.out, 0.9)) next("in"); }
-    else if (c.phase === "in") { E.through(p, w.inside); if (at(w.inside, 0.5) || c.t > 6) next("look"); }
+    if (c.phase === "come") {
+      E.go(p, w.out.x, w.out.z);
+      // (somebody is coming out: he waits for him, the doorway is one man wide)
+      if (at(w.out, 0.9)) { if (c.t < 40 && S.line.some(function (o) { return o !== c && (o.phase === "out" || o.phase === "leave" && hyp(o.ped.pos.x, o.ped.pos.z, w.inside.x, w.inside.z) < 2); })) E.stand(p); else next("in"); }
+    }
+    else if (c.phase === "in") { E.through(p, w.inside, 0, w); if (at(w.inside, 0.5) || c.t > 6) next("look"); }
     else if (c.phase === "look") {
       if (c.t < 5 && !at(c.look, 0.7) && !c.there) E.go(p, c.look.x, c.look.z);
       else { if (!c.there) { c.there = true; c.t = 0; c.stay = 2 + rng() * 3.5; } E.stand(p); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, c.look.x * 2 - w.counter.x, c.look.z * 2 - w.counter.z, 0.4); if (c.t > c.stay) next("queue"); }
@@ -108,7 +112,7 @@
       }
       if (c.t > 2.6) next("leave");
     } else if (c.phase === "leave") { E.go(p, w.inside.x, w.inside.z); if (at(w.inside, 0.9) || c.t > 9) next("out"); }
-    else if (c.phase === "out") { E.through(p, w.out); if (at(w.out, 0.6) || c.t > 6) {
+    else if (c.phase === "out") { E.through(p, w.out, 0, w); if (at(w.out, 0.6) || c.t > 6) {
       p._shopT = (CBZ.now || 0) + 120000;
       c.room = c.paid && S.lot.kind === "motel" && CBZ.cityMotelDoorFor ? CBZ.cityMotelDoorFor(S.lot, rng()) : null;
       if (!c.room) return true;

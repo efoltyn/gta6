@@ -99,6 +99,18 @@
     return n;
   }
 
+  /* A FREED PARCEL'S FLIGHTS GO WITH IT (core/citystream.js): every fire escape and stair of every town stood here
+     for good, twice after the second visit, and each knew its owner, the whole building. */
+  if (CBZ.streamBusHook) CBZ.streamBusHook({
+    mark: function () { return nextId; },
+    since: function (m) { return links.filter(function (L) { return L.id >= m; }); },
+    drop: function (items) {
+      const gone = new Set(items); let w = 0;
+      for (let i = 0; i < links.length; i++) if (!gone.has(links[i])) links[w++] = links[i];
+      if (w !== links.length) { links.length = w; version++; }
+    },
+  });
+
   /* ---- THE FLIGHT ---------------------------------------------------- */
   /* spec:
        bottom {x,y,z}   centre of the bottom nosing line (where the first riser
