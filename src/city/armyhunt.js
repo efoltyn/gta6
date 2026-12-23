@@ -468,6 +468,15 @@
     }
     return best || rope;
   }
+  /* THE FIRST OF ITS KIND TAKES LONG TO MAKE (its paint, its plates: a tenth to a third of a second here, a phone four
+     times that), and all of them were made in the one frame in which the column came into sight: the picture stood
+     still as the army arrived. Now one kind a second, while they are still on the road; what comes into sight is then
+     put together out of what is there. */
+  const MADE = {}; let makeT = 0;
+  function ahead() {
+    const M = CBZ.milModels; if (!M || !M.build || !M.has || CLOCK < makeT) return;
+    for (let i = 0; i < COLS.length; i++) { const c = COLS[i]; if (c.F || c.state === "home") continue; for (const k in c.units) if (c.units[k] > 0 && !MADE[k] && M.has(k)) { MADE[k] = 1; makeT = CLOCK + 1.1; safe(function () { M.build(k, { seed: 3 }); }); return; } }
+  }
   function list(units) { return Object.keys(units).filter(function (k) { return units[k] > 0; }).map(function (k) { return k + "*" + units[k]; }); }
   function setPath(c, to, Y) { const b = Y && bases().filter(function (q) { return q.id === c.base; })[0], p = b ? gated(b, to, Y) : path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }
   // the road that is left. They stop SHORT of the place: nobody drives up to the
@@ -663,7 +672,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(38.74, function (dt) {
     dt = dt || 0; if ((g.wanted | 0) > warmed && g.mode === "city") warm(g.wanted | 0); const Q = quarry(), five = g.mode === "city" && g.state === "playing" && ((g.wanted | 0) >= 5 || !!Q);
     if (!five && !COLS.length) { waveT = 0; wave = 0; quietT = 0; return; }
-    hook();
+    hook(); ahead();
     if (five) {
       quietT = 0; waveT -= dt;
       const most = (phone() ? 2 : 3) - (Q && (g.wanted | 0) < 5 ? 1 : 0);
