@@ -838,6 +838,25 @@
     return { attr: new THREE.BufferAttribute(q, 3, true), cx: cx, cy: cy, cz: cz, s: s };
   }
 
+  /* THE BOX AND THE BALL OF A MERGED MESH, FROM ITS NUMBERS. Three asks for every corner
+     through three calls and a division each, twice over; this is the same two results, to
+     the last bit, in half the time (3.1 ms and 1.5 for a full bucket's 65,000). */
+  function bounds(g) {
+    const a = g.attributes.position, p = a && a.array;
+    if (!p || a.itemSize !== 3 || !(p instanceof Float32Array || (p instanceof Int16Array && a.normalized))) { g.computeBoundingBox(); g.computeBoundingSphere(); return; }
+    const n = a.count * 3, d = p instanceof Int16Array ? 32767 : 1;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    const B = g.boundingBox || (g.boundingBox = new THREE.Box3()), S = g.boundingSphere || (g.boundingSphere = new THREE.Sphere());
+    B.min.set(x0 / d, y0 / d, z0 / d); B.max.set(x1 / d, y1 / d, z1 / d); B.getCenter(S.center);
+    const cx = S.center.x, cy = S.center.y, cz = S.center.z; let r2 = 0;
+    for (let i = 0; i < n; i += 3) { const x = p[i] / d - cx, y = p[i + 1] / d - cy, z = p[i + 2] / d - cz, q = x * x + y * y + z * z; if (q > r2) r2 = q; }
+    S.radius = Math.sqrt(r2);
+  }
+  CBZ.geoBounds = bounds;
   // V2 merge: ALWAYS emits a colour attribute = (existing colour attr or 1) ×
   // that mesh's material colour, so one white shared material renders every
   // source colour identically (lambert/basic multiply colour and vColor).
@@ -866,7 +885,9 @@
      batchHideGroup to zero a slice's positions) mean exactly what they did. */
   const _nm3 = new THREE.Matrix3();
   const _SP = new Float32Array(72), _SN = new Float32Array(72);   // one trim box (city/buildings.js _cbzBoxSource)
-  function bakeMergeV2(meshes, quantPos) {
+  // (a full bucket is 2,700 boxes, 40 ms: it may stop between two of them, run below)
+  function bakeMergeV2(meshes, quantPos) { const it = bakeSteps(meshes, quantPos, null); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* bakeSteps(meshes, quantPos, tired) {
     let nPos = 0, nIdx = 0;
     const counts = new Array(meshes.length);
     for (let i = 0; i < meshes.length; i++) {
@@ -879,6 +900,7 @@
     const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
     let vo = 0, io = 0;
     for (let mi = 0; mi < meshes.length; mi++) {
+      if (tired !== null && (mi & 31) === 31 && tired()) { yield; tired(true); }
       const m = meshes[mi], g = m.geometry;
       const e = m.matrixWorld.elements;      // fresh: run() updated the whole subtree once
       const ne = _nm3.getNormalMatrix(m.matrixWorld).elements;
@@ -1000,6 +1022,7 @@
       }
       vo += pc;
     }
+    if (tired !== null && tired()) { yield; tired(true); }
     const out = new THREE.BufferGeometry();
     const xform = quantPos ? quantizePosition(pos, nPos, typeof quantPos === "number" ? quantPos : 64) : null;
     out.setAttribute("position", xform ? xform.attr : new THREE.BufferAttribute(pos, 3));
@@ -1171,7 +1194,12 @@
   // is ever merged twice. Everything else is the pass as it always was: the
   // same buckets, the same ledgers appended to (groupRanges, wallSlices,
   // _batchWalls), the same rooms group.
-  function run(target, recurse, late) {
+  /* IT MAY STOP between two shells and between two buckets (config.js CBZ.steps): in one
+     go it is 270 ms on a Mac, 1.3 s at a quarter of its speed, and it runs behind the menu
+     now, where a finger waits for it. Nothing is drawn from this root meanwhile. */
+  function run(target, recurse, late) { const it = runSteps(target, recurse, late); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* runSteps(target, recurse, late) {
+    const tired = CBZ.pacer();
     target = target || scene;
     const only = late ? late.only : null;
     const isPrison = !!(CBZ.prisonRoot && target === CBZ.prisonRoot);
@@ -1398,8 +1426,9 @@
       // (the tops alone: the whole root's matrices are 100k+ nodes, and current)
       for (const t of late.tops) { t.updateWorldMatrix(true, true); walk(t); }
     } else {
-      target.updateWorldMatrix(true, true);
-      if (recurse) { for (const c of target.children.slice()) walk(c); }
+      // (its own, then each part's with its walk: the same matrices, a part at a time)
+      target.updateWorldMatrix(true, !recurse);
+      if (recurse) { for (const c of target.children.slice()) { c.updateWorldMatrix(false, true); walk(c); if (tired()) { yield; tired(true); } } }
       else { for (const m of target.children.slice()) consider(m); }
     }
 
@@ -1411,11 +1440,13 @@
     // of the build (load-profile 2026-09-01, `remove` in three.r128).
     const doomed = new Set();
     const canQuantInert = isPrison || !!(CBZ.CONFIG && CBZ.CONFIG.CITY_STREAM === true) || !!CBZ.isMobileDevice;
-    buckets.forEach((b, bkey) => {
-      if (b.meshes.length < 2 && !b.interior) return;   // nothing to gain (a room merges even alone: it must join the near-only group)
+    for (const [bkey, b] of buckets) {
+      if (tired()) { yield; tired(true); }
+      if (b.meshes.length < 2 && !b.interior) continue;   // nothing to gain (a room merges even alone: it must join the near-only group)
       const useChunks = v2 && !(b.interior && ROOM_RECIPE());
       const chunks = useChunks ? splitChunks(b.meshes, b.tops) : [{ meshes: b.meshes, tops: b.tops }];
       for (let ci = 0; ci < chunks.length; ci++) {
+        if (ci && tired()) { yield; tired(true); }
         const meshes = chunks[ci].meshes, tops = chunks[ci].tops;
         if (!meshes.length) continue;
         let merged, counts, recipe = null, xform = null;
@@ -1425,8 +1456,9 @@
           census(bkey, meshes, counts, recipe.nPos);
         } else if (v2) {
           const quantPos = !b.interior && (b.hide || canQuantInert) ? (isPrison ? 64 : 160) : 0;
-          const r = bakeMergeV2(meshes, quantPos);
+          const r = yield* bakeSteps(meshes, quantPos, tired);
           merged = r.geometry; counts = r.counts; xform = r.xform;
+          if (tired()) { yield; tired(true); }
           census(bkey, meshes, counts, r.geometry.attributes.position.count);
         } else {
           const geos = meshes.map((m) => {
@@ -1457,7 +1489,7 @@
         made.push(mesh);
         // a merged-per-building shell (or per-tile bucket) needs a bounding
         // sphere or frustum culling can't reject it.
-        if (!recipe) merged.computeBoundingSphere();
+        if (!recipe) bounds(merged);
         merged._evictable = true;                   // owned by this one mesh: core/farcull.js may drop its GPU copy when far
         if (b.interior) {
           // a room's merged furniture lives in the root's interiors group
@@ -1571,16 +1603,19 @@
           mergedMeshes++;
         }
       }
-    });
+    }
 
     if (doomed.size) {
       const parents = new Set();
       doomed.forEach((m) => parents.add(m.parent));
-      parents.forEach((p) => {
+      if (tired()) { yield; tired(true); }
+      for (const p of parents) {
         p.children = p.children.filter((c) => !doomed.has(c));
-      });
+        if (tired()) { yield; tired(true); }
+      }
       // what Object3D.remove() does per child, minus the splice
-      doomed.forEach((m) => { m.parent = null; m.dispatchEvent({ type: "removed" }); });
+      const removedEvent = { type: "removed" };
+      for (const m of doomed) { m.parent = null; m.dispatchEvent(removedEvent); if (tired()) { yield; tired(true); } }
     }
     if (CBZ.batchCensus) { const S = CBZ.batchCensus.sources; S.sort((a, b) => b.verts - a.verts); if (S.length > 40) S.length = 40; }
     // the shadow map was baked from the pre-merge scene; force one refresh
@@ -2231,6 +2266,12 @@
     });
     return left ? list.filter(function (o) { return !left.has(o); }) : list;
   }
+  const FLAT = CBZ.mergeFlat = { roots: 0, meshes: 0, draws: 0 };
+  function flatLike(m, g) {
+    return (m.isMeshLambertMaterial || m.isMeshStandardMaterial) && !m.map && !m.alphaMap && !m.roughnessMap && !m.metalnessMap && !m.normalMap && !m.bumpMap && !m.emissiveMap &&
+      !m.lightMap && !m.aoMap && !m.transparent && !m.alphaTest && !m.polygonOffset && !m.wireframe && !m.flatShading && m.fog !== false && m.depthWrite !== false && m.toneMapped !== false &&
+      !(m.emissive && m.emissive.getHex() !== 0) && !(m.isMeshLambertMaterial && m.envMap) && !(m.userData && m.userData.groundSkin) && (!!m.vertexColors === !!g.attributes.color);
+  }
   CBZ.mergeStaticSubtree = function (root, label, opts) {
     const BGU = THREE.BufferGeometryUtils;
     if (!root || !BGU || !BGU.mergeBufferGeometries) return 0;
@@ -2247,7 +2288,7 @@
         const los = CBZ.losBlockers;
         if (los) for (let i = 0; i < los.length; i++) if (los[i]) refSet.add(los[i]);
       }
-      const vcBuckets = new Map();
+      const vcBuckets = new Map(), flatOf = new Map();
       const exactBuckets = new Map();
       const walkM = function (o) {
         if (!o || o.visible === false) return;
@@ -2263,6 +2304,17 @@
             const udClean = !udKeys || udKeys.length === 0 ||
               (udKeys.length === 1 && (udKeys[0] === "_cbzStatic" || (opts.allowFrozen && (udKeys[0] === "frozen" || udKeys[0] === "_motel"))));
             if (!udClean) return;
+            /* THIS HAS BEEN FALSE FOR EVERYTHING SINCE r187, where every material has an
+               onBeforeCompile (an empty one on the prototype): plain colours are merged a
+               material at a time below, never into one mesh with a colour a corner. It stays
+               so until it is known that it pays: as written that merge forgets flat shading, a
+               fog switched off and how strong a reflection is, and writes every corner out in
+               floats, more memory than it saves draws. CBZ.mergeFlat counts what it could save:
+               the draws less, had the ones that lose nothing by it been one mesh. */
+            if (m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && flatLike(m, g)) {
+              const fk = (m.isMeshStandardMaterial ? "S" + m.roughness + "|" + m.metalness + "|" + m.envMapIntensity + "|" + (m.envMap ? m.envMap.id : 0) : "L") + "|" + m.side + (o.castShadow ? "c" : "") + (o.receiveShadow ? "r" : "");
+              let S = flatOf.get(fk); if (!S) flatOf.set(fk, S = new Set()); S.add(m.id); FLAT.meshes++;
+            }
             const isFlatColor = (m.isMeshLambertMaterial || m.isMeshStandardMaterial) && !m.map && !m.alphaMap && !m.roughnessMap &&
               !m.metalnessMap && !m.normalMap && !m.bumpMap && !m.emissiveMap && !m.transparent && (m.opacity == null || m.opacity >= 0.99) &&
               !(m.emissive && (m.emissive.r > 0.02 || m.emissive.g > 0.02 || m.emissive.b > 0.02)) &&
@@ -2289,6 +2341,7 @@
         for (let i = 0; i < ch.length; i++) walkM(ch[i]);
       };
       walkM(root);
+      flatOf.forEach(function (S) { FLAT.draws += S.size - 1; }); FLAT.roots++;
       const rel = new THREE.Matrix4();
       const toFloat32Attr = function (g, name) {
         const a = g.attributes && g.attributes[name];
@@ -2349,7 +2402,7 @@
         const merged = BGU.mergeBufferGeometries(geos, false);
         for (let i = 0; i < geos.length; i++) geos[i].dispose();
         if (!merged) return;
-        merged.computeBoundingBox(); merged.computeBoundingSphere();
+        bounds(merged);
         let mat = _msMatCache.get(bk.key);
         if (!mat) {
           mat = bk.std
@@ -2380,7 +2433,7 @@
         const merged = BGU.mergeBufferGeometries(geos, false);
         for (let i = 0; i < geos.length; i++) geos[i].dispose();
         if (!merged) return;
-        merged.computeBoundingBox(); merged.computeBoundingSphere();
+        bounds(merged);
         const mm = new THREE.Mesh(merged, bk.mat);
         mm.name = label || "static-merged";
         mm.castShadow = bk.cast; mm.receiveShadow = bk.recv;
@@ -2400,7 +2453,7 @@
      over just the tops' subtrees and just the objects the late build made
      (see run). It needs a root the pass has already run on, and returns
      what run returns (`made`: the merged meshes it added). */
-  CBZ.batchStaticUnder = function (root, late) {
+  CBZ.batchStaticUnder = CBZ.steps(function* (root, late) {
     if (!root) return null;
     if (late) {
       if (!root.userData._batched || !late.tops || !late.only) return null;
@@ -2419,8 +2472,10 @@
     // the drawn boxes no collider stands for (door frames, sills, rails) are
     // written down for the blood's sweep BEFORE they merge into buffers that
     // keep no CPU copy (systems/gore.js THE DRAWN BOXES)
-    if (CBZ.goreNoteStatics) { try { CBZ.goreNoteStatics(root); } catch (e) { console.error("[gore statics]", e); } }
-    const res = run(root, true);
+    if (CBZ.goreNoteStatics) { try { yield* CBZ.stepped(CBZ.goreNoteStatics, null, [root]); } catch (e) { console.error("[gore statics]", e); } }
+    yield;
+    const res = yield* runSteps(root, true);
+    const tired = CBZ.pacer();
     // TIER-1 FOLLOW-UP VC MERGE: fold leftover static Standard/Lambert leaf
     // meshes inside building shells (bld:b) and _builder landmark subtrees
     // that the main flat-Lambert batcher left as hundreds of tiny 50-tri draws.
@@ -2443,10 +2498,11 @@
         if (!ud || (!ud.bld && !ud._builder)) continue;
         if (ud.dynamic || ud.mover) continue;
         CBZ.mergeStaticSubtree(ch, ud.bld ? "bld-vc-merge" : "landmark-vc-merge", { refSet: refSet, pools: pools });
+        if (tired()) { yield; tired(true); }
       }
     } catch (e) {}
     return res;
-  };
+  });
 
   /* ---- TEXTURED STATICS: merge per MATERIAL per tile ----------------------
      Everything above refuses a mesh with a map (a merged V2 bucket shares ONE
@@ -2688,7 +2744,7 @@
         const meshes = chunks[ci].meshes, tops = chunks[ci].tops;
         if (!meshes.length) continue;
         const r = bakeMergeTextured(meshes, true);
-        r.geometry.computeBoundingSphere();
+        bounds(r.geometry);
         const proto = meshes[0];
         const mesh = new THREE.Mesh(r.geometry, proto.material);
         mesh.name = "batch-tex";

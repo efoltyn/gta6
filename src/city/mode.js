@@ -754,7 +754,7 @@
      pooled, frozen, its arrays given back. Part of every reset (each of these minds for
      itself what it has done already), or of the menu before it (systems/state.js THE WORLD
      IS BUILT WHILE HE READS THE MENU). */
-  const settle = function* () {
+  const settle = function* (ahead) {
     const A = city.arena; if (!A || !A.root) return;
     // Collapse the city's thousands of static decoration boxes into a handful
     // of merged meshes. Runs ONCE (guarded per-root) — after buildCity built
@@ -762,13 +762,13 @@
     // load-time batch pass (core/batch.js) can't reach the city: it's built
     // lazily, long after the page-load event that triggers that pass.
     if (CBZ.bootStep) CBZ.bootStep("city:batch");   // loading meter, see systems/bootprogress.js
-    if (CBZ.batchStaticUnder) CBZ.batchStaticUnder(A.root);
+    if (CBZ.batchStaticUnder) yield* CBZ.stepped(CBZ.batchStaticUnder, null, [A.root]);
     yield;
     // LOCAL_INSTANCING (city/localinst.js): collapse the repeated static props
     // batch LEFT (emissive/transparent/textured trim) into per-tile
     // InstancedMesh pools. Runs AFTER batch (only sees leftovers) and BEFORE
     // freeze (its pools inherit matrixAutoUpdate=false). Flag-gated + inert off.
-    if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(A.root);
+    if (CBZ.instanceStaticUnder) yield* CBZ.stepped(CBZ.instanceStaticUnder, null, [A.root]);
     yield;
     // (core/batch.js batchTexturedUnder is NOT run here: measured 2026-09-28
     // it found 9 buckets / 32 meshes in the whole city, because nearly every
@@ -777,11 +777,15 @@
     // Freeze matrix recompute for everything provably static under the root
     // (core/staticfreeze.js) — after the batch pass (its merged output is
     // already frozen), before actors spawn (they arrive with live matrices).
-    if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(A.root);
+    if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [A.root]);
     yield;
     // static surfaces + merged meshes keep one copy (the GPU's) of their
     // non-position arrays (core/citystream.js)
-    if (CBZ.freeStaticArrays) { try { CBZ.freeStaticArrays(A.root); } catch (e) { console.error("[free arrays]", e); } }
+    if (CBZ.freeStaticArrays) { try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [A.root]); } catch (e) { console.error("[free arrays]", e); } }
+    yield;
+    // and a phone packs what stands there (core/heldpack.js) before anything of it goes to
+    // the card: the first frames opened on 120 MB of walls nobody had looked at yet
+    if (CBZ.held && CBZ.held.all) { try { yield* CBZ.stepped(CBZ.held.all, null, [A.root, ahead]); } catch (e) { console.error("[held]", e); } }
   };
   /* THE STREETS ROUND HIM, BEFORE HE IS THERE. The last thing a reset does is to build
      what he will see from where he stands (the streamer's first tick, below): 1.3 s in the
@@ -844,7 +848,7 @@
     }
   };
   // (what the menu runs: the world, and all of the above)
-  const early = function* () { yield* CBZ.stepped(build, null); yield* settle(); const A = city.arena; if (!A || !A.root) return;
+  const early = function* () { yield* CBZ.stepped(build, null); yield* settle(true); const A = city.arena; if (!A || !A.root) return;
     if (CBZ.cityLiftsBuild && A.lots) yield* CBZ.stepped(CBZ.cityLiftsBuild, null, [A]);       // (they stand on the settled world, as at the first step)
     yield* roundHim();
     city.settled = A.root; A.root.visible = false; };                                          // (not drawn under the menu)

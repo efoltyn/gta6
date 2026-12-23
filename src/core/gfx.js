@@ -115,6 +115,13 @@
     if (m._cbzTwin && !!m._cbzPbr !== wantPbr) o.material = m._cbzTwin;
   }
 
+  // (the same, and it may stop between two of the root's own parts: config.js CBZ.steps)
+  function* swapTreeSteps(root, wantPbr) {
+    if (!root || !root.traverse) return;
+    const one = function (o) { if (o.material) swapMaterial(o, wantPbr); }, tired = CBZ.pacer();
+    one(root);
+    for (const c of root.children.slice()) { c.traverse(one); if (tired()) { yield; tired(true); } }
+  }
   function swapTree(root, wantPbr) {
     if (!root || !root.traverse) return 0;
     let n = 0;
@@ -336,18 +343,19 @@
     // (late: core/batch.js's late form. The same protocol over the subtrees
     // it walks and the merged meshes it returns, not over the whole root: a
     // late call's root is the city.)
-    CBZ.batchStaticUnder = function (root, late) {
+    CBZ.batchStaticUnder = CBZ.steps(function* (root, late) {          // (it may stop where the batcher may: config.js CBZ.steps)
       const walked = late && late.tops ? late.tops : [root];
-      for (let i = 0; i < walked.length; i++) swapTree(walked[i], false);
+      for (let i = 0; i < walked.length; i++) yield* swapTreeSteps(walked[i], false);
+      yield;
       let r = null;
-      try { r = _origBatchUnder.apply(this, arguments); }
+      try { r = yield* CBZ.stepped(_origBatchUnder, this, [root, late]); }
       finally {
         if (!late) promoteMerged(root, worldPbrOn());
         else if (worldPbrOn() && r && r.made) for (let i = 0; i < r.made.length; i++) promoteMerged(r.made[i], true);
-        for (let i = 0; i < walked.length; i++) swapTree(walked[i], wantTwins());
+        for (let i = 0; i < walked.length; i++) yield* swapTreeSteps(walked[i], wantTwins());
       }
       return r;
-    };
+    });
   }
 
   // batch.js's own window-load pass holds a direct reference to its internal

@@ -2405,6 +2405,34 @@
     }
   }
 
+  /* THE TWO QUESTIONS A STAIR CORE ANSWERS, with nothing round them. Written inside the
+     builder they kept its whole scope for as long as the building stood: every step, box
+     and merged part it had cut, 5.6 MB for one core (weighed 22 Dec). */
+  function coreWays(tops, kTop, hx, hz, nx, nz, storeyPaths) {
+    return {
+      // world-space centre of the opening on floor k (the chokepoint)
+      headAt: function (k) {
+        const y = tops[Math.max(0, Math.min(kTop, k | 0))];
+        return { x: hx, y: y, z: hz, nx: nx, nz: nz };
+      },
+      // THE WALK THROUGH THE CORE: world {x,y,z} waypoints from just outside
+      // floor k0's stair door to just outside floor k1's — the registered
+      // CBZ.stairs link paths, concatenated (descending: reversed). [] when
+      // k0 === k1 after clamping to the levels the stair serves.
+      route: function (k0, k1) {
+        k0 = Math.max(0, Math.min(kTop, k0 | 0));
+        k1 = Math.max(0, Math.min(kTop, k1 | 0));
+        if (k0 === k1) return [];
+        const lo = Math.min(k0, k1), hi = Math.max(k0, k1);
+        const out = [];
+        for (let k = lo; k < hi; k++) {
+          const pth = storeyPaths[k];
+          for (let i = (k === lo ? 0 : 1); i < pth.length; i++) out.push({ x: pth[i].x, y: pth[i].y, z: pth[i].z, stair: true });
+        }
+        return k1 > k0 ? out : out.reverse();
+      },
+    };
+  }
   CBZ.cityStairCore = function (lot, opts) {
     opts = opts || {};
     const b = lot && lot.building;
@@ -2753,28 +2781,9 @@
       // what the core EATS out of each floorplate (interior programs inset by it)
       depth: P.CD, width: P.CW,
       rect: P.hole, colliders: cols, platforms: plats,
-      // world-space centre of the opening on floor k (the chokepoint)
-      headAt: function (k) {
-        const y = tops[Math.max(0, Math.min(kTop, k | 0))];
-        return { x: ox + hp.x, y: y, z: oz + hp.z, nx: -P.nx, nz: -P.nz };
-      },
-      // THE WALK THROUGH THE CORE: world {x,y,z} waypoints from just outside
-      // floor k0's stair door to just outside floor k1's — the registered
-      // CBZ.stairs link paths, concatenated (descending: reversed). [] when
-      // k0 === k1 after clamping to the levels the stair serves.
-      route: function (k0, k1) {
-        k0 = Math.max(0, Math.min(kTop, k0 | 0));
-        k1 = Math.max(0, Math.min(kTop, k1 | 0));
-        if (k0 === k1) return [];
-        const lo = Math.min(k0, k1), hi = Math.max(k0, k1);
-        const out = [];
-        for (let k = lo; k < hi; k++) {
-          const pth = storeyPaths[k];
-          for (let i = (k === lo ? 0 : 1); i < pth.length; i++) out.push({ x: pth[i].x, y: pth[i].y, z: pth[i].z, stair: true });
-        }
-        return k1 > k0 ? out : out.reverse();
-      },
+      // (headAt, route: coreWays above, which keeps only what they read)
     };
+    Object.assign(rec, coreWays(tops, kTop, ox + hp.x, oz + hp.z, -P.nx, -P.nz, storeyPaths));
     b._stairCore = rec;
     if (b.group.userData) {
       b.group.userData.stairCore = rec;
