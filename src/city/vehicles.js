@@ -429,7 +429,7 @@
   function carDrawn(c) { return !!(c && c.group && (c.group.visible || c._proxy)); }
   CBZ.cityCarDrawn = carDrawn;
   // ...or in its far form while it has no body (src/frontier/far_forms.js): somebody may be looking at it all the same
-  function carShown(c) { return carDrawn(c) || !!(c && c._deferred && CBZ.farForms); }
+  function carShown(c) { return carDrawn(c) || !!(CBZ.farForms && CBZ.farForms.has(c)); }
   function seatCar(c, dt, extraY, near) {
     const base = terrainSeat(c, near == null ? carDrawn(c) : !!near, dt || 0);
     let y = base + (extraY || 0);
@@ -1564,7 +1564,7 @@
       if (b !== tailMat) {
         if (b.color && b.color.setHex) b.color.setHex(0xff4a52);
         if (b.emissive && b.emissive.setHex) b.emissive.setHex(0xff0d18);
-        b.emissiveIntensity = 2.2;
+        b.emissiveIntensity = CBZ.carBrakeGlow || 2.2;      // (at night the tail lamps are up to 2.3 themselves: city/carlamps.js)
         b._shared = true;                 // never disposed by clearCars
       }
       _brakeMats.set(tailMat, b);
@@ -1597,6 +1597,7 @@
   }
 
   CBZ.carSetBrake = setBrake;
+  CBZ.carBrakeMats = _brakeMats;
 
   // tinted-glass greenhouse: a thin windshield slab + two side-window slabs
   // wrapped around the cabin so the cabin reads as a windowed passenger box.
@@ -9715,6 +9716,45 @@
     return true;
   }
 
+  /* THE LINE TURNS BACK ON ITSELF: the door is on the other side of the street from the one he comes along, or
+     he stood facing the wrong way. He turns about in the street as anybody does in a narrow one: over on full
+     lock until the nose is at the edge, back the other way, forward again. -> { v, sg } while he is at it, or
+     null. (He steered for a point behind him and drove off straight ahead, between the houses.) */
+  const _ab = {}, _abR = { v: 0, sg: 1 };
+  function turnAbout(car, rd, RG, feel, top, now, dt) {
+    const P = rd.route.P, h = car.heading || 0, fx = Math.sin(h), fz = Math.cos(h);
+    RG.pathAt(P, Math.min(P.len, rd.s + 3), _ab);
+    const want = Math.abs(wrapRad(_ab.h - h));
+    let T = rd._about;
+    if (!T) {
+      if (want < 1.9 || now < (rd._aboutNo || 0)) return null;
+      T = rd._about = { sg: (_ab.x - car.pos.x) * fz - (_ab.z - car.pos.z) * fx < -1.2 ? -1 : 1, gear: 1, t: 0 };
+    }
+    T.t += dt;
+    if (want < 0.55 || T.t > 26) { if (T.t > 26) rd._aboutNo = now + 8000; rd._about = null; return null; }
+    const hl = Math.max(1.8, (+vehicleDims(car).length || 4.6) * 0.5);
+    // is this end of him over the edge of the street, and still going out?
+    const out = function (d) {
+      const x = car.pos.x + fx * hl * d, z = car.pos.z + fz * hl * d;
+      RG.pathAt(P, RG.projectS(P, x, z, Math.max(0, rd.s - 20), Math.min(P.len, rd.s + 26)), _ab);
+      const ox = x - _ab.x, oz = z - _ab.z;
+      return ox * ox + oz * oz > 10.5 && (ox * fx + oz * fz) * d > 0;
+    };
+    if (T.gear > 0 ? out(1) || feel.c < 1.6 : out(-1) || feel.back < 1.6) T.gear = -T.gear;
+    let v = T.gear > 0 ? Math.min(3, Math.max(0, top)) : -2.4;
+    if (T.gear < 0) {                                   // (nobody is backed into)
+      const hw = (+vehicleDims(car).width || 2) * 0.5 + 0.5, L = CBZ.cityPeds || [], me = CBZ.player;
+      for (let i = -1; i < L.length; i++) {
+        const o = i < 0 ? (me && !me.driving && !me.dead ? me : null) : L[i];
+        if (!o || !o.pos || o.dead || o.inCar) continue;
+        const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, a = -(dx * fx + dz * fz);
+        if (a > 0 && a < hl + 2 && Math.abs(dx * fz - dz * fx) < hw) { v = 0; break; }
+      }
+    }
+    _abR.v = v; _abR.sg = T.sg;
+    return _abR;
+  }
+
   function stepRouteDrive(car, dt, arena) {
     const rd = car._routeDrive;
     if (!rd || !car.pos) return false;
@@ -9801,7 +9841,9 @@
     // Replan route when needed (never per-frame)
     const needReplan = !rejoinAlignAim && (!rd.route || rd.dirty ||
       (rd.target && (now - rd.route.at > 1.35) && Math.hypot(rd.goalX - rd.route.tx, rd.goalZ - rd.route.tz) > 12));
-    if (needReplan) planCarRoute(car, rd, A);
+    // (a line that was laid for him by hand is kept: the planner does not know those streets for roads, frontier/law.js)
+    if (needReplan && rd.laid && rd.route && rd.route.P && RG) { rd.dirty = false; rd.s = RG.projectS(rd.route.P, car.pos.x, car.pos.z, Math.max(0, (rd.s || 0) - 12), rd.route.P.len); }
+    else if (needReplan) planCarRoute(car, rd, A);
 
     // If pursuing an off-road target and road route ends at the kerb while target is still on open ground,
     // plan a short local terrain A* leg so the van drives cleanly around park fences/trees onto the off-road area.
@@ -9874,6 +9916,7 @@
       const P = rd.route.P;
       const sNew = RG.projectS(P, car.pos.x, car.pos.z, Math.max(0, (rd.s || 0) - 6), Math.min(P.len, (rd.s || 0) + 26));
       rd.s = Math.max(rd.s || 0, sNew);
+      if (rd.laid) { RG.pathAt(P, rd.s, _ab); rd._off = Math.hypot(_ab.x - car.pos.x, _ab.z - car.pos.z) - Math.abs(rd.passLat || 0); }
       const rem = P.len - rd.s;
       const lookDist = Math.max(5.0, Math.min(rd.capTop ? 46 : 16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
       const q = RG.pathAt(P, Math.min(P.len, rd.s + lookDist));
@@ -9948,19 +9991,23 @@
     // ---- Obstacle feelers + reverse-and-3-point-turn + Ackermann steering ----
     const rawH = Math.atan2(aimX - car.pos.x, aimZ - car.pos.z);
     const dh = wrapRad(rawH - (car.heading || 0));
-    const onRoadTrack = !!(onRoad && !directPursuit && rd.route && rd.route.kind === "road");
+    // (a street no strange traffic goes down, `noTraffic`, is not open: he who was sent along it is on his road all the same)
+    const onRoadTrack = !!((onRoad || (rd.laid && rd._off < 3.4)) && !directPursuit && rd.route && rd.route.kind === "road");
+    const drawn = onRoadTrack && !onRoad;          // (a line drawn by hand may cut a corner close by a house: he goes round that)
     const probeLen = Math.max(5.5, Math.min(12.5, 5.5 + Math.abs(car.v || 0) * 0.6));
-    const feel = feelObstacles(car, probeLen, targetCar, (rd.revT || 0) > 0, onRoadTrack, dh);
+    const feel = feelObstacles(car, probeLen, targetCar, (rd.revT || 0) > 0 || !!rd._about, onRoadTrack && !rd._about && !drawn, dh);
+    const about = (onRoadTrack || rd._about) && !holdingStandoff && !rejoinAlignAim && rd.mode === "goto" && rd.route && rd.route.P && RG && !((rd.revT || 0) > 0)
+      ? turnAbout(car, rd, RG, feel, waitingTraffic ? wantV : 3, now, dt) : null;
 
     // Stuck detector -> real reverse + 3-point turn (never grind walls!)
     if ((rd.revT || 0) <= 0) {
       const moved = rd._lastX != null ? Math.hypot(car.pos.x - rd._lastX, car.pos.z - rd._lastZ) : 99;
       const spdNow = dt > 0.001 ? moved / dt : 99;
-      const boxed = !holdingStandoff && wantV > 1.2 && !waitingTraffic &&
+      const boxed = !about && !holdingStandoff && wantV > 1.2 && !waitingTraffic &&
         (spdNow < 0.55 || (!onRoadTrack && feel.c < 2.6 && Math.abs(dh) > 0.72));
       if (boxed) rd.stuckT = (rd.stuckT || 0) + dt;
       else rd.stuckT = Math.max(0, (rd.stuckT || 0) - dt * 2.0);
-      if (rd.stuckT > 0.60 || (feel.c < 2.2 && Math.abs(dh) > 0.85 && rd.stuckT > 0.22)) {
+      if (!about && (rd.stuckT > 0.60 || (feel.c < 2.2 && Math.abs(dh) > 0.85 && rd.stuckT > 0.22))) {
         const cl = feel.l1 + feel.l2 * 0.8, cr = feel.r1 + feel.r2 * 0.8;
         rd.revT = 1.35;
         rd.stuckT = 0;
@@ -9986,8 +10033,10 @@
         cmdV = -3.8;
         steerErr = (rd.revSign || 1) * 1.1;
       }
+    } else if (about) {
+      cmdV = about.v; steerErr = about.sg * 1.1;
     } else if (!holdingStandoff) {
-      if (onRoadTrack) {
+      if (onRoadTrack && !(drawn && feel.c < Math.min(probeLen, 7.5))) {
         // ON A ROAD ALONG A ROADGRAPH LANE: trust the lane polyline!
         // Only brake if an unexpected solid barrier sits directly in our lane
         // (never swerve 66 deg off the asphalt onto the sidewalk/into a building).
@@ -10008,7 +10057,7 @@
       // Realistic cornering speed cap: vans & cars slow into sharp bends
       const absErr = Math.abs(steerErr);
       if (absErr > 0.18) {
-        const cornerCap = rd.ram ? Math.max(9, 27 / (1 + absErr * 1.3)) : Math.max(3.2, (onRoad ? 12.0 : 7.8) / (1 + absErr * 2.1));
+        const cornerCap = rd.ram ? Math.max(9, 27 / (1 + absErr * 1.3)) : Math.max(3.2, (onRoad || onRoadTrack ? 12.0 : 7.8) / (1 + absErr * 2.1));
         cmdV = Math.min(cmdV, cornerCap);
       }
     }
@@ -10102,8 +10151,9 @@
         Math.hypot((prev.goalX || 0) - rd.goalX, (prev.goalZ || 0) - rd.goalZ) < 8) {
       rd.route = prev.route; rd.s = prev.s; rd.dirty = false;
       rd.passLat = prev.passLat || 0; rd.passT = prev.passT || 0;
-      rd.revT = prev.revT || 0; rd.revSign = prev.revSign; rd.stuckT = prev.stuckT || 0;
+      rd.revT = prev.revT || 0; rd.revSign = prev.revSign; rd.stuckT = prev.stuckT || 0; rd.laid = prev.laid; rd._about = prev._about;
     }
+    if (opts.route && opts.route.kind === "road") rd.laid = true;          // (somebody drew him his line)
     car._routeDrive = rd;
     return rd;
   };
@@ -10121,6 +10171,12 @@
     car._routeDrive = null;
   };
   CBZ.cityStepRouteDrive = stepRouteDrive;
+  // still on his way although he is at the place, or hardly moves: he is turning about in the street, or his line
+  // takes him past it to come back the right way round (whoever parks him by distance alone parks him across it)
+  CBZ.cityRouteTurning = function (car) {
+    const rd = car && car._routeDrive, P = rd && rd.route && rd.route.P;
+    return !!(P && (rd._about || (P.len - (rd.s || 0) > 3 && Math.abs(wrapRad(P.h[P.n - 1] - (car.heading || 0))) > 1.5)));
+  };
 
   function advanceRoadRage(car, dt, arena) {
     const target = car.roadRageTarget;

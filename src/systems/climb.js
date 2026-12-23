@@ -109,6 +109,12 @@
     return L;
   }
   function remove(L) { const i = LADDERS.indexOf(L); if (i >= 0) LADDERS.splice(i, 1); }
+  // a freed parcel's ladders go with it (core/citystream.js): they stood in the air, and a second one beside them after a visit
+  if (CBZ.streamBusHook) CBZ.streamBusHook({
+    mark: function () { return seq; },
+    since: function (m) { return LADDERS.filter(function (L) { return L.id > m; }); },
+    drop: function (items) { for (const L of items) remove(L); },
+  });
   function removeTag(tag) { for (let i = LADDERS.length - 1; i >= 0; i--) if (LADDERS[i].tag === tag) LADDERS.splice(i, 1); }
   function modeOk(L) { return !L.mode || !CBZ.game || CBZ.game.mode === L.mode; }
   // a rung's point: index i (-1 = the floor at the foot), `lat` metres across

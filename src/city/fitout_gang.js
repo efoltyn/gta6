@@ -189,6 +189,27 @@
   }
   // a doorway in wall w at running coordinate c. The floor each side of it
   // stays clear in every room it opens into.
+  // (A LIFT IS NOT WHERE THE PLAN SUPPOSES IT: in the trap house by the river
+  // it stood at the cross hall's end, its portal half a metre before the back
+  // room's door, and nobody got into ninety square metres. A door with a shaft
+  // in its landing moves along its wall, no farther than the rooms it joins.)
+  function doorSpot(P, w, c, wd) {
+    const F = P.F, R0 = P.b.shaftRects || [], half = wd / 2, deep = 0.85, off = 0.25;
+    let lo = w.from + half + 0.15, hi = w.to - half - 0.15;
+    for (let i = 0; i < P.rooms.length; i++) {
+      const R = P.rooms[i], u = w.along === "u", a = u ? R.cv0 : R.cu0, b = u ? R.cv1 : R.cu1, r0 = u ? R.cu0 : R.cv0, r1 = u ? R.cu1 : R.cv1;
+      if ((Math.abs(a - w.at) > 0.02 && Math.abs(b - w.at) > 0.02) || c < r0 - 0.01 || c > r1 + 0.01) continue;
+      lo = Math.max(lo, r0 + half + 0.15); hi = Math.min(hi, r1 - half - 0.15);
+    }
+    const shut = function (x) {
+      const q = w.along === "u" ? F.rect(x - half, x + half, w.at - deep, w.at + deep) : F.rect(w.at - deep, w.at + deep, x - half, x + half);
+      for (let i = 0; i < R0.length; i++) { const s = R0[i]; if (q.x1 > s.x0 - off && q.x0 < s.x1 + off && q.z1 > s.z0 - off && q.z0 < s.z1 + off) return true; }
+      return false;
+    };
+    if (!shut(c)) return c;
+    for (let d = 0.2; d < hi - lo; d += 0.2) for (let k = -1; k <= 1; k += 2) { const x = c + k * d; if (x >= lo && x <= hi && !shut(x)) return x; }
+    return c;
+  }
   function addDoor(P, w, c, wd, type, o) {
     const g = Object.assign({ c: c, w: wd || 1.0, type: type || "open" }, o || {});
     w.gaps.push(g);
@@ -2896,6 +2917,8 @@
       const fix = alongV ? (F.onZ ? F.oz + F.nz * w.at : F.ox + F.nx * w.at) : (F.onZ ? F.ox + F.tx * w.at : F.oz + F.tz * w.at);
       const run = function (q) { return alongV ? (F.onZ ? F.ox + F.tx * q : F.oz + F.tz * q) : (F.onZ ? F.oz + F.nz * q : F.ox + F.nx * q); };
       const gaps = [];
+      // (the plan is made when the house is; its lift comes later and picks its own place)
+      for (let j = 0; j < w.gaps.length; j++) if (w.gaps[j].type !== "hatch") w.gaps[j].c = doorSpot(P, w, w.gaps[j].c, w.gaps[j].w);
       for (let j = 0; j < w.gaps.length; j++) gaps.push({ c: run(w.gaps[j].c), w: w.gaps[j].w, h: 2.06 });
       const steel = w.gaps.some(function (g) { return g.type === "steel" || g.type === "vault" || g.type === "mesh" || g.type === "hatch"; });
       B.wall(axis, fix, run(w.from), run(w.to), {

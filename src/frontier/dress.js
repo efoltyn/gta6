@@ -107,6 +107,9 @@
     if(D.mill)keep.push({x0:x0+D.mill.x-3,x1:x0+D.mill.x+3,z0:z0+D.mill.z-3,z1:z0+D.mill.z+3});
     for(const [px,pz,dx,dz,len] of D.piers||[])keep.push({x0:x0+Math.min(px,px+dx*len)-3,x1:x0+Math.max(px,px+dx*len)+3,z0:z0+Math.min(pz,pz+dz*len)-3,z1:z0+Math.max(pz,pz+dz*len)+3});
     for(const [k,bx,bz] of D.hauled||[]){const r=k==="trawler"?7.4:2.6;keep.push({x0:x0+bx-r,x1:x0+bx+r,z0:z0+bz-r,z1:z0+bz+r});}
+    // (one fishes at the end of a pier: city/fishing.js, the rod stands there. The beach and the river it knew are not in this country)
+    for(const q of D.piers||[]){const [px,pz,dx,dz,len]=q,wx=px+dx*(len+6),wz=pz+dz*(len+6);if((D.piers||[]).some(o=>o!==q&&Math.abs(wx-o[0]-o[2]*o[4]/2)<(o[2]?o[4]/2:(o[5]||3.2)/2)&&Math.abs(wz-o[1]-o[3]*o[4]/2)<(o[3]?o[4]/2:(o[5]||3.2)/2)))continue;
+      C.fishSpotRegister?.(x0+px+dx*(len-.8)-(dz?.9:0),z0+pz+dz*(len-.8)-(dx?.9:0),{name:town.name,face:Math.atan2(dx,dz),y:.4,water:{x:x0+wx,z:z0+wz}});}
     for(const q of D.moor||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null,wet:true});
     if(D.mine)keep.push({x0:x0+D.mine.x-14,x1:x0+D.mine.x+14,z0:z0+D.mine.z-7,z1:z0+D.mine.z+15});
     if(D.stack){const q=D.stack;keep.push({x0:x0+q.x-4,x1:x0+q.x+4,z0:z0+q.z-4,z1:z0+q.z+4},{x0:x0+q.x-10,x1:x0+q.x+8,z0:z0+q.z+9,z1:z0+q.z+45},{x0:x0+q.x-52,x1:x0+q.x-14,z0:z0+q.z-10,z1:z0+q.z+34});}

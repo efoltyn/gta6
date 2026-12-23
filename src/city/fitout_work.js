@@ -1274,7 +1274,7 @@
         : (B.h(2, 2, 0x5d) < 0.5 ? [-1, 1] : [1, -1]);
       for (let pi = 0; pi < pref.length; pi++) {
         const s = pref[pi];
-        const Li = cLat + s * (hLat + 0.9);                // inner (door) wall line
+        const Li = cLat + s * (hLat + 0.92 + T);           // inner (door) wall line: 0.92 of floor between the counter's end and the wall's face (0.78 let nobody behind the counter)
         const width = s > 0 ? Ti - Li : Li + Ti;
         if (width < 2.0) continue;
         if (Bi - SRd < cIn - hIn - 0.2) continue;          // would run in front of the counter

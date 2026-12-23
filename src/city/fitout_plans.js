@@ -519,7 +519,7 @@
           fbox(B, F, hobD + 0.13, topY + 0.07, tC - s * 0.36, 0.03, 0.02, 0.2, 0x1a1a1a);                  // its handle, out over the front
         }
       }
-      if (plan.tenant === "family") highChair(B, F, d1 + 0.45, tC - s * 0.75);
+      if (plan.tenant === "family" && !plan.ownChair) highChair(B, F, d1 + 0.45, tC - s * 0.75);
     }
     B.light(F.P((d0 + d1) / 2, tC - s * 0.7).x, F.P((d0 + d1) / 2, tC - s * 0.7).z, { kind: "dome", r: 4.2, i: 0.55 });
   }

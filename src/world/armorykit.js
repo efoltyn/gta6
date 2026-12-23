@@ -77,7 +77,7 @@
       if (k === "position" || k === "normal" || (keepColor && k === "color")) continue;
       g.deleteAttribute(k);
     }
-    g.morphAttributes = {};
+    g.morphAttributes = {}; g.morphTargetsRelative = false;      // (the mark left standing made three refuse the whole heap: nothing of it was drawn)
     if (!g.attributes.normal) g.computeVertexNormals();
     return g;
   }

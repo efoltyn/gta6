@@ -2434,6 +2434,11 @@
     };
   }
   CBZ.cityStairCore = function (lot, opts) {
+    const b = lot && lot.building;
+    if (!b || !b.group || b._stairCoreFailed || coreOf(b)) return stairCore(lot, opts);          // (nothing is built)
+    return intoTower(b, function () { return stairCore(lot, opts); });
+  };
+  function stairCore(lot, opts) {
     opts = opts || {};
     const b = lot && lot.building;
     if (!b || !b.group || b.w == null || b.d == null) return null;
@@ -2790,7 +2795,7 @@
       if (b.group.userData.bld && b.group.userData.bld !== b) b.group.userData.bld._stairCore = rec;
     }
     return rec;
-  };
+  }
   // has this building got walkable vertical traversal at all?
   CBZ.cityHasStairs = function (lot) {
     const b = lot && lot.building;
@@ -2921,9 +2926,17 @@
      lift's boxes). b._liftBuild keeps what it cost (frames, ms, worst). */
   let liftJob = null;
   const LIFT_SLICE_MS = 2.5;
+  // (what it puts up is its tower's parcel's, and goes with it: core/citystream.js streamInto)
+  function intoTower(b, fn) { return CBZ.streamInto ? CBZ.streamInto(b.group, fn, true) : fn(); }
   function liftJobStep() {
+    const b = liftJob && liftJob.lot.building;
+    if (!liftJob) return;
+    // (its town was let go of meanwhile, a jump across the country: there is no tower to build in)
+    if (!b || !b.group || (CBZ.streamFreed && CBZ.streamFreed(b.group))) { liftJob = null; return; }
+    intoTower(b, liftPiece);
+  }
+  function liftPiece() {
     const J = liftJob;
-    if (!J) return;
     const t0 = performance.now();
     if (!J.stepsDone) {
       const keep = _col;
@@ -2952,8 +2965,8 @@
     while (liftJob) liftJobStep();                     // a lift going up a slice a frame finishes first
     const b = lot && lot.building;
     if (!b || b.lift || !b.group) return !!(b && b.lift);
-    if (b.group) liftTried.add(b.group);
-    buildElevator(lot);
+    liftTried.add(b.group);
+    intoTower(b, function () { buildElevator(lot); });
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     return !!b.lift;
   };

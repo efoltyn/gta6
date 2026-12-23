@@ -260,11 +260,14 @@
      radius a place's people (a shop's clerk, a front desk, a teller) are put
      at their stations from: a margin past the band, so by the time you can
      see the counter the clerk has always been behind it. Read it live: the
-     quality tier moves the band (45 m on a phone, 115 m at the top tier). */
+     quality tier moves the band (45 m on a phone, 115 m at the top tier).
+     `far` (Frontier; else 0): past his body he is drawn as the crowd is, out
+     to there (city/far_people.js), so nobody is minted nearer in plain view. */
   CBZ.pedDrawBand = function () {
-    const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18;
-    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200), post: vis + 60 };
+    const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18, far = farR();
+    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10), far: far };
   };
+  function farR() { return CBZ.farPeople ? CBZ.farPeople.reach() : 0; }
   // flip castShadow across a rig's meshes — only called when a ped crosses the
   // shadow distance threshold (a handful per second), never every frame.
   function setRigShadow(ch, on) {
@@ -3424,6 +3427,8 @@
     if (parent && p.group && p.group.parent !== parent) parent.add(p.group);
     p._dormParent = null;
     if (CBZ.cityPeds.indexOf(p) < 0) CBZ.cityPeds.push(p);
+    // (woken past the band he is not drawn yet: he stood there whole for a frame, at ninety metres in plain view, and was then held because one saw him)
+    if (!placed && p.group && p.pos && eyeD2(p.pos.x, p.pos.z) > (Math.sqrt(VIS_D2) + 8) * (Math.sqrt(VIS_D2) + 8)) p.group.visible = false;
     recStats.woken++;
     if (why) recStats.wokeBy[why] = (recStats.wokeBy[why] || 0) + 1;
   }
@@ -5745,25 +5750,48 @@
   }
 
   /* THE TOWN WALKS ON ITS PAVEMENTS. A far errand went by way of the middle of the junction nearest to it, and to
-     that in a straight line: along the carriageway and through the centre of every crossroads. By the corners of
-     the blocks now: along his own block to its corner, over the crossing, on along the same side of the street,
-     round the corner where he has to turn, and to the door. In his own block he crosses nothing. A point he
-     reaches over a roadway says so (`over`: 1 going along x, 2 along z; `free`: no lights there): move() waits. */
+     that in a straight line: along the carriageway and through the centre of every crossroads. A block's footway is
+     a ring; he walks round it to a corner, over the crossing, along the next, and round to his door. In his own
+     block he crosses nothing. A point he reaches over a roadway says so (`over`: 1 going along x, 2 along z;
+     `free`: no lights there): move() waits. `side`: a straight line along the pavement or over the crossing, which
+     needs no way-finder: that one took the gap between a bin and a house for shut and led everybody along the gutter. */
   CBZ.cityByCorners = function (px, pz, goal, A) {
     const X = A.xLines, Z = A.zLines, WX = A.xWidths, WZ = A.zWidths, P = [];
-    if (!(X && Z && WX && WZ && X.length > 1 && Z.length > 1)) { P.push(goal); return P; }
+    const off = (x, z) => x < A.minX - 20 || x > A.maxX + 20 || z < A.minZ - 20 || z > A.maxZ + 20;      // (another town's streets are not on this grid)
+    if (!(X && Z && WX && WZ && X.length > 1 && Z.length > 1) || off(px, pz) || off(goal.x, goal.z)) { P.push(goal); return P; }
     const at = (L, v) => { let k = 0; while (k < L.length - 2 && v >= L[k + 1]) k++; return k; };
-    const i = at(X, px), j = at(Z, pz), gi = at(X, goal.x), gj = at(Z, goal.z); if (i === gi && j === gj) { P.push(goal); return P; }
-    const o = 1 + (rng() - 0.5) * 0.7, lo = (L, W, k) => L[k] + W[k] / 2 + o, hi = (L, W, k) => L[k + 1] - W[k + 1] / 2 - o;
-    // the end of block k that is nearer to v: 0 its low side, 1 its high one
-    const side = (L, W, k, v) => (Math.abs(v - lo(L, W, k)) < Math.abs(v - hi(L, W, k)) ? 0 : 1), pos = (L, W, k, s) => (s ? hi(L, W, k) : lo(L, W, k));
-    const free = (a, b) => { const q = A.intersections && A.intersections[a * Z.length + b]; return !!(q && q.noSignal); };
-    const alongX = (from, to, row, s) => { for (let k = from; k !== to; k += to > from ? 1 : -1) { const up = to > from, z = pos(Z, WZ, row, s), f = free(up ? k + 1 : k, row + s); P.push({ x: pos(X, WX, k, up ? 1 : 0), z: z }); P.push({ x: pos(X, WX, k + (up ? 1 : -1), up ? 0 : 1), z: z, over: 1, free: f }); } };
-    const alongZ = (from, to, col, s) => { for (let k = from; k !== to; k += to > from ? 1 : -1) { const up = to > from, x = pos(X, WX, col, s), f = free(col + s, up ? k + 1 : k); P.push({ x: x, z: pos(Z, WZ, k, up ? 1 : 0) }); P.push({ x: x, z: pos(Z, WZ, k + (up ? 1 : -1), up ? 0 : 1), over: 2, free: f }); } };
+    const i = at(X, px), j = at(Z, pz), gi = at(X, goal.x), gj = at(Z, goal.z);
+    // (1.3 m in from the kerb: on a two metre footway the lamps and bins have the first half metre, the house begins at two)
+    const o = 1.3 + (rng() - 0.5) * 0.25, lo = (L, W, k) => L[k] + W[k] / 2 + o, hi = (L, W, k) => L[k + 1] - W[k + 1] / 2 - o;
+    const ring = (a, b) => ({ x0: lo(X, WX, a), x1: hi(X, WX, a), z0: lo(Z, WZ, b), z1: hi(Z, WZ, b) });
+    // how far round the ring a point is, and whether it is on the pavement at all (not in the house, not in the road)
+    const round = (R, x, z) => {
+      const w = R.x1 - R.x0, d = R.z1 - R.z0, cx = Math.max(R.x0, Math.min(R.x1, x)), cz = Math.max(R.z0, Math.min(R.z1, z)), q = [Math.abs(z - R.z0), Math.abs(x - R.x1), Math.abs(z - R.z1), Math.abs(x - R.x0)], m = q.indexOf(Math.min(q[0], q[1], q[2], q[3]));
+      return m === 0 ? cx - R.x0 : m === 1 ? w + cz - R.z0 : m === 2 ? w + d + R.x1 - cx : 2 * w + d + R.z1 - cz;
+    };
+    const paved = (R, x, z) => { const dep = Math.min(x - R.x0, R.x1 - x, z - R.z0, R.z1 - z); return dep < 0.75 && dep > -1.7; };
+    let ux = px, uz = pz, ok = false;
+    const go = (R, x, z) => {      // round block R from where he is to (x, z), the shorter way
+      if (Math.abs(ux - x) + Math.abs(uz - z) < 0.2) return;
+      const w = R.x1 - R.x0, d = R.z1 - R.z0, L = 2 * (w + d), a = round(R, ux, uz), b = round(R, x, z), f = ((b - a) % L + L) % L, fwd = f <= L / 2, C = [0, w, w + d, 2 * w + d];
+      if (!P.length) ok = paved(R, ux, uz);
+      const T = []; for (let k = 0; k < 4; k++) { const t = fwd ? ((C[k] - a) % L + L) % L : ((a - C[k]) % L + L) % L; if (t > 0.3 && t < (fwd ? f : L - f) - 0.3) T.push([t, k]); }
+      T.sort((p, q) => p[0] - q[0]);
+      // (`h`, `c`: the line he keeps to on that side of the block, along x at z = c or along z at x = c)
+      const put = (bx, bz, sd) => { const h = Math.abs(bx - ux) > Math.abs(bz - uz), c = h ? (Math.abs(bz - R.z0) < Math.abs(bz - R.z1) ? R.z0 : R.z1) : Math.abs(bx - R.x0) < Math.abs(bx - R.x1) ? R.x0 : R.x1; P.push({ x: bx, z: bz, side: sd, h: h, c: c }); ux = bx; uz = bz; };
+      for (const [, k] of T) { put(k === 0 || k === 3 ? R.x0 : R.x1, k < 2 ? R.z0 : R.z1, ok); ok = true; }
+      put(x, z, ok && paved(R, x, z)); ok = true;
+    };
+    const over = (x, z, axis, a, b) => { const q = A.intersections && A.intersections[a * Z.length + b]; P.push({ x: x, z: z, over: axis, free: !!(q && q.noSignal), side: true, h: axis === 1, c: axis === 1 ? z : x }); ux = x; uz = z; };
+    const near = (a, b, v) => (Math.abs(v - a) < Math.abs(v - b) ? 0 : 1);
+    const alongX = (row, s) => { for (let k = i; k !== gi; k += gi > i ? 1 : -1) { const up = gi > i, R = ring(k, row), N = ring(k + (up ? 1 : -1), row), z = s ? R.z1 : R.z0; go(R, up ? R.x1 : R.x0, z); over(up ? N.x0 : N.x1, z, 1, up ? k + 1 : k, row + s); } };
+    const alongZ = (col, s) => { for (let k = j; k !== gj; k += gj > j ? 1 : -1) { const up = gj > j, R = ring(col, k), N = ring(col, k + (up ? 1 : -1)), x = s ? R.x1 : R.x0; go(R, x, up ? R.z1 : R.z0); over(x, up ? N.z0 : N.z1, 2, col + s, up ? k + 1 : k); } };
     // along x first or along z first: either way is a walk
-    if (gi !== i && (gj === j || rng() < 0.5)) { alongX(i, gi, j, gj > j ? 1 : gj < j ? 0 : side(Z, WZ, j, pz)); alongZ(j, gj, gi, side(X, WX, gi, goal.x)); }
-    else { alongZ(j, gj, i, gi > i ? 1 : gi < i ? 0 : side(X, WX, i, px)); alongX(i, gi, gj, side(Z, WZ, gj, goal.z)); }
-    P.push(goal);
+    const O = ring(i, j), G = ring(gi, gj);
+    if (gi !== i && (gj === j || rng() < 0.5)) { alongX(j, gj > j ? 1 : gj < j ? 0 : near(O.z0, O.z1, pz)); alongZ(gi, near(G.x0, G.x1, goal.x)); }
+    else { alongZ(i, gi > i ? 1 : gi < i ? 0 : near(O.x0, O.x1, px)); alongX(gj, near(G.z0, G.z1, goal.z)); }
+    go(G, goal.x, goal.z);
+    if (!P.length) P.push(goal);
     return P;
   };
 
@@ -7097,6 +7125,9 @@
 
     // ---- default: routine ----
     if (ped.state === "confront" || ped.state === "fight" || ped.state === "flee" || ped.state === "loot") ped.state = "walk";
+    // (who stopped to film or to look has looked: nothing ever put him back on his way, and he held his telephone up at
+    // an empty doorway until the game was over)
+    else if ((ped.state === "film" || ped.state === "idle") && ped.pause <= 0 && !(ped.enterT > 0) && !ped.moveOrder && !ped._post && !ped.guard && !ped._lean) ped.state = "walk";
 
     // ---- UNIVERSAL REACTIVITY: any nearby calm ped may pick a believable reaction
     //      to YOU (kill / beat / steal / work / deal / talk / flee) from personality
@@ -8539,9 +8570,11 @@
       const pdx = p0.x - ped.pos.x, pdz = p0.z - ped.pos.z;
       const pass = ped.path.length > 1 ? 1.2 : 0.6;
       // (as near as the wall lets him is there, too: his errand was a door he could not get into, and he stood a metre from it for good)
-      if (pdx * pdx + pdz * pdz <= pass * pass || (ped.path.length === 1 && ped._mv && ped._mv.arrived && pdx * pdx + pdz * pdz < 5)) {
+      const pd2 = pdx * pdx + pdz * pdz, up = ped._mv && ped._mv.arrived && ped.path.length === 1; ped._arrT = up ? (ped._arrT || 0) + dt : 0;
+      if (pd2 <= pass * pass || up && (pd2 < 5 || pd2 < 36 && ped._arrT > 2.5)) {
+        ped._arrT = 0;
         ped.path.shift();
-        if (ped.path.length) { ped.target.set(ped.path[0].x, 0, ped.path[0].z); ped._kerb = ped.path[0].over ? 0.01 : 0; }
+        if (ped.path.length) { ped.target.set(ped.path[0].x, 0, ped.path[0].z); ped._kerb = ped.path[0].over ? 0.01 : 0; ped._sideNav = false; }
         else {
           ped.path = null;
           // "goes in" (hidden a few seconds, then back out) ONLY where nobody
@@ -8564,7 +8597,17 @@
       else { spd = 0; faceTo(ped, legOver.x, legOver.z, 0.3); }
     }
     if (legOver && !(ped._kerb > 0) && spd > 0) spd = Math.max(spd, 1.55);
-    if (!order && !(ped._kerb > 0) && CBZ.pedNav) CBZ.pedNav.step(ped, dt);
+    const along = !order && ped.path && ped.path[0] && ped.path[0].side && !ped._sideNav;      // (straight along the pavement; held up there, the way-finder has it)
+    if (along) {
+      // (onto the line first, a few steps ahead of him, and along it: whoever set out from the kerb's edge met every lamp post)
+      const q = ped.path[0], r = q.h ? q.x - ped.pos.x : q.z - ped.pos.z, s = r > 0 ? 2.6 : -2.6;
+      if (q.c != null && Math.abs(r) > 3.2) { if (q.h) ped.target.set(ped.pos.x + s, 0, q.c); else ped.target.set(q.c, 0, ped.pos.z + s); } else ped.target.set(q.x, 0, q.z);
+    }
+    else {
+      // (who was stopped on his way, for a word or a look, was told his place is where he stands, and stood there with the whole way still before him)
+      if (!order && ped.path && ped.path.length && !(ped._kerb > 0) && Math.abs(ped.target.x - ped.pos.x) + Math.abs(ped.target.z - ped.pos.z) < 0.3 && Math.abs(ped.path[0].x - ped.pos.x) + Math.abs(ped.path[0].z - ped.pos.z) > 1.4) ped.target.set(ped.path[0].x, 0, ped.path[0].z);
+      if (!order && !(ped._kerb > 0) && CBZ.pedNav) CBZ.pedNav.step(ped, dt);
+    }
     const gx = order ? order.x : ped.target.x, gz = order ? order.z : ped.target.z;
     const dx = gx - ped.pos.x, dz = gz - ped.pos.z, dist = Math.hypot(dx, dz);
     if (ped.pause > 0) ped.pause -= dt;
@@ -8676,7 +8719,7 @@
     const _px0 = ped.pos.x, _pz0 = ped.pos.z;
     const limpMul = ped.char && ped.char.limpSpeedMul != null ? ped.char.limpSpeedMul : 1;
     const cmdSpd = spd > 0 ? spd * limpMul : 0;
-    const routed = !order && !!(CBZ.pedNav && CBZ.pedNav.owns(ped));
+    const routed = !order && !along && !!(CBZ.pedNav && CBZ.pedNav.owns(ped));
     // a WAYPOINT is passed at speed; only a real destination is braked into
     let leg = false;
     if (order) leg = !!order.leg;
@@ -8714,7 +8757,8 @@
       }
     }
     if (atDoor || routed) ped._combatFace = null;
-    if (!order && !routed && !atDoor && cmdSpd > 0 && dist > 1.2 && CBZ.cityNav && CBZ.cityNav.contextSteer) {
+    // (nor along a pavement: the kernel keeps three metres off a wall, and the pavement is two metres wide)
+    if (!order && !routed && !along && !atDoor && cmdSpd > 0 && dist > 1.2 && CBZ.cityNav && CBZ.cityNav.contextSteer) {
       const hx = dx / dist, hz = dz / dist;
       const psx = ped._prevSteerX || 0, psz = ped._prevSteerZ || 0;
       // A STEER IS A COMMITMENT: on screen it is re-asked ~7 times a second,
@@ -8838,8 +8882,8 @@
       const moved = Math.hypot(ped.pos.x - _px0, ped.pos.z - _pz0);
       if (moved < m.speed * dt * 0.4) {
         ped._stuck = (ped._stuck || 0) + dt;
-        if (ped._stuck > (CBZ.pedNav && CBZ.pedNav.owns(ped) ? 5 : 0.45)) {          // (the long way round is no reason to stand for two minutes)
-          ped._stuck = 0;
+        if (ped._stuck > (!along && CBZ.pedNav && CBZ.pedNav.owns(ped) ? 5 : 0.45)) {          // (the long way round is no reason to stand for two minutes)
+          ped._stuck = 0; if (along) { ped._sideNav = true; } else {
           const held = !!(CBZ.boardingHolds && CBZ.boardingHolds(ped));
           if (ped.state === "fight") {
             if (ped._iqPos) { ped._iqPos = null; ped._iqPlant = false; ped._iqRepoT = 0; }
@@ -8848,6 +8892,7 @@
           // handed a random routine goal here and walk off across the city
           // with state still "walk", so its owner never noticed.)
           } else if (ped.state !== "flee" && !held && !ped.controlled) { if (ped.finalGoal && ped.finalGoal.inn) ped._noKey = (CBZ.now || 0) + 60000; ped.path = null; pickRoutineGoal(ped); }
+          }
         }
       } else if (ped._stuck) ped._stuck = 0;
     } else if (ped._stuck) ped._stuck = 0;
@@ -9074,7 +9119,8 @@
     // an ordinary far body, and coming into the band is the LOD's business
     // (below). It used to be held like one minted at arm's length, so a clerk
     // posted while you drove at his shop stayed invisible until you turned away.
-    const visR = Math.sqrt(VIS_D2), bornFarD2 = (visR + 8) * (visR + 8);
+    // (where he is drawn past the band too, that is past the far one)
+    const visR = Math.sqrt(VIS_D2), bornR = Math.max(visR + 8, farR()), bornFarD2 = bornR * bornR, FP = CBZ.farPeople || null;
     // ...and a body that comes INTO the band while you look at it fades in
     // (pedinstance.js CBZ.rigFadeIn) rather than staying undrawn until you
     // look away. Only out at the band's edge: closer than this, a body you can
@@ -9112,6 +9158,8 @@
       if (!p || !p.group || !p.pos || p.dead || p.culled || p._spawnHidden || p.enterT > 0 || p.group.visible !== false) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
+      // (he stands there already, as the crowd is drawn: his body takes over in plain view)
+      if (FP && FP.ready(p)) { p.group.visible = true; continue; }
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
       if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
         p.group.visible = true;
@@ -9181,6 +9229,7 @@
     // guaranteeing no invisible ped ever flips visible inside un-occluded POV.
     const preVisR = visR + 8, preVisD2 = preVisR * preVisR;
     const hideR = preVisR + 18, hideD2 = hideR * hideR;
+    const farBand = farR(), farBandD2 = farBand * farBand;
     const leanMinD2 = Math.max(150 * 150, hideD2 + 30 * 30);
     const fogFar = CBZ.sight ? (CBZ.sight().far || 500) : (+CBZ.cityFogFar || 500);
     const fogHideD2 = Math.max(hideD2, Math.min(fogFar * 0.88, 360) * Math.min(fogFar * 0.88, 360));
@@ -9549,6 +9598,7 @@
       } else if (wasVis) {
         vis = renderImportant || d2 < hideD2;
         if (vis) p._seenT = 0;
+        else if (d2 < farBandD2 && p.enterT <= 0 && !p.dead) p._seenT = 0;                 // (drawn as the crowd is from this frame on: city/far_people.js)
         else if (p.enterT <= 0 && d2 < Math.max(hideD2 * 1.8, 200 * 200)) {
           if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
             p._seenT = 0.25;

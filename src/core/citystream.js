@@ -269,11 +269,18 @@
   // how to count, list and take back what a job added: { mark(), since(m), drop(items) }
   const busHooks = [];
   CBZ.streamBusHook = function (h) { if (h && busHooks.indexOf(h) < 0) busHooks.push(h); };
-  function busList() {
-    const out = [];
+  // (which of the three thousand names on CBZ are lists: asked anew for every capture but a quiet one's, which comes
+  // fifty times in a second and would pay more for the asking than for its piece of the lift)
+  let listNames = null, listNamesAt = -1e9;
+  function busList(quiet) {
+    const out = [], now = performance.now();
+    if (!quiet || !listNames || now - listNamesAt > 1000) {
+      listNames = []; listNamesAt = now;
+      for (const k of Object.keys(CBZ)) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) listNames.push(k);
+    }
     const had = new Set();
     const add = function (arr, name) { if (Array.isArray(arr) && !had.has(arr) && Object.isExtensible(arr)) had.add(arr), out.push({ arr: arr, name: name, n: arr.length }); };
-    for (const k of Object.keys(CBZ)) { if (OWN_BUSES[k]) continue; const v = CBZ[k]; if (Array.isArray(v)) add(v, k); }
+    for (const k of listNames) add(CBZ[k], k);
     const A = CBZ.city && CBZ.city.arena;
     if (A) for (const k of Object.keys(A)) { const v = A[k]; if (Array.isArray(v)) add(v, "arena." + k); }
     for (const m of moduleBuses) add(m, m._busName);
@@ -295,7 +302,7 @@
     // left and its settle in this one call: whatever was near enough to be
     // built at once paid for the rest of a town, or of Fort Brandt 3.6 km
     // away, in its own frame.
-    if (stepping && stepping !== job && stepping.state === "building") {
+    if (stepping && stepping !== job && stepping.state === "building" && !(opt && opt.quiet)) {
       if (CFG.STREAM_STEP_CHECKPOINT === false) { const st = stepping; while (!stepJob(st)) {} settle(st); stepping = null; }
       else checkpoint(stepping);
     }
@@ -307,10 +314,11 @@
     // building itself, slipped under it: in no job, so never merged (277 draws for
     // one shop), and never freed with its parcel.
     const had = root ? new Set(root.children) : null, hadS = scene ? new Set(scene.children) : null;
-    const c0 = (CBZ.colliders || []).length, p0 = (CBZ.platforms || []).length;
+    const C = CBZ.colliders || [], F = CBZ.platforms || [], c0 = C.length, p0 = F.length;
+    const cEnd = C.slice(-64), pEnd = F.slice(-64);
     // the broadphase grid was current before the job: index only what it appends
     const gridWas = !!(CBZ.colliderGridInSync && CBZ.colliderGridInSync()), lastCol = c0 ? CBZ.colliders[c0 - 1] : null;
-    const buses = busList();
+    const buses = busList(opt && opt.quiet);
     const marks = busHooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
     const t0 = performance.now();
     // (core/texfree.js stamps every canvas / data texture born meanwhile as this job's)
@@ -332,14 +340,24 @@
       R.objs.push({ o: o, parent: root });
     }
     if (scene) for (let i = 0; i < scene.children.length; i++) { const o = scene.children[i]; if (o !== root && !hadS.has(o)) R.objs.push({ o: o, parent: scene }); }
-    R.cols = (CBZ.colliders || []).slice(c0);
-    R.plats = (CBZ.platforms || []).slice(p0);
+    R.cols = since(CBZ.colliders || [], c0, cEnd);
+    R.plats = since(CBZ.platforms || [], p0, pEnd);
     if (gridWas && R.cols.length && CBZ.colliderIndexAppended && (c0 === 0 || CBZ.colliders[c0 - 1] === lastCol)) CBZ.colliderIndexAppended(c0);
     return R;
+  }
+  // what a list has got since it was n long and ended in `end`: a builder that takes an old wall out (a stair that
+  // opens the roof) moves the count, and as many of the walls it put up were nobody's
+  function since(L, n, end) {
+    for (let i = end.length - 1; i >= 0; i--) {
+      if (i === end.length - 1 && L[n - 1] === end[i]) return L.slice(n);
+      const k = L.lastIndexOf(end[i]); if (k >= 0) return L.slice(k + 1);
+    }
+    return L.slice(Math.min(n, L.length));
   }
   function adoptCapture(job, R) {
     job.ms = R.ms; job.bus = R.bus; job.data = R.data; job.hooks = R.hooks;
     job.objs = R.objs; job.cols = R.cols; job.plats = R.plats;
+    for (const it of R.objs) if (it.o) jobOfTop.set(it.o, job);
     job.state = "built";
   }
   function runCaptured(job) {
@@ -395,9 +413,8 @@
     if (!L || L.length <= l0 || !A.tops.size) return;
     let w = l0;
     for (let i = l0; i < L.length; i++) {
-      const m = L[i]; let p = m, mine = false;
-      while (p) { if (A.tops.has(p)) { mine = true; break; } p = p.parent; }
-      if (mine) A.los.push(m); else L[w++] = m;
+      const m = L[i];
+      if (topOf(m, A.tops)) A.los.push(m); else L[w++] = m;
     }
     L.length = w;
   }
@@ -533,6 +550,52 @@
     };
   };
 
+  /* WHAT IS BUILT INTO A HOUSE LATER IS ITS PARCEL'S. A tower's lift, its stair, the floors that are furnished when
+     somebody comes near (core/batch.js, city/elevators.js) are built weeks after the parcel was, outside its capture:
+     their walls, their doors, the record of the lift were on nobody's list. The tower left, they stayed: a lift's shut
+     doors, solid, where the next tower's lift stood open, and one more of everything at each return. Whoever builds
+     into a thing that stands does it in here: `o` a piece of it, fn the building. Its answer is fn's. `quiet`:
+     nothing is pooled before or after (a lift goes up in fifty small pieces, and what another parcel has waiting would
+     be pooled fifty times); the panes it made are pooled by the next frame, beside their house. */
+  function jobOf(o) { for (let p = o; p; p = p.parent) { const j = jobOfTop.get(p); if (j) return j; } return null; }
+  const QUIET = { quiet: true, noPre: true, noPost: true };
+  CBZ.streamInto = function (o, fn, quiet) {
+    const job = capturing ? null : jobOf(o);
+    if (!job || !job.cols || (job.state !== "built" && job.state !== "parked")) return fn();
+    const L = CBZ.losBlockers, l0 = L ? L.length : 0;
+    let out;
+    const R = capture(job, function () { out = fn(); }, quiet ? QUIET : null);
+    // (a body is nobody's house: whoever put him here takes him away)
+    R.objs = R.objs.filter(function (it) { return !isBody(it.o); });
+    for (const k of ["bus", "data", "hooks", "objs", "cols", "plats"]) { if (!job[k]) job[k] = []; for (const it of R[k]) job[k].push(it); }
+    for (const it of R.objs) jobOfTop.set(it.o, job);
+    if (job.state === "parked") {                                              // (its house is away: it waits with it)
+      for (const it of R.objs) if (it.o.parent) it.o.parent.remove(it.o);
+      if (R.cols.length) { if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(R.cols); else removeFrom(CBZ.colliders, R.cols); }
+      removeFrom(CBZ.platforms, R.plats);
+      if (L && L.length > l0) takeLos(job);
+    }
+    CBZ.streamStats.into = (CBZ.streamStats.into || 0) + 1;
+    return out;
+  };
+
+  /* WHO STILL KNOWS A PIECE THAT WAS LET GO OF: every list the streamer can see (CBZ's, the city's, the ones handed to
+     streamBus), and how many of its entries are such a piece or name one. [[list, how many, of]], the most first;
+     empty is right. A list inside a file is not seen from here: tools/memscope.mjs --trace Freed finds those. */
+  CBZ.streamDead = function () {
+    const out = [], names = ["group", "mesh", "m", "root", "ref", "obj", "o", "g", "grp", "_losHome", "pool"];
+    const dead = function (x) {
+      if (!x || typeof x !== "object") return false;
+      if (isFreed(x)) return true;
+      for (const k of names) if (isFreed(x[k])) return true;
+      const b = x.b || x.bld || x.building || (x.lot && x.lot.building);
+      return !!(b && isFreed(b.group));
+    };
+    const all = busList(); for (const k in OWN_BUSES) if (Array.isArray(CBZ[k])) all.push({ arr: CBZ[k], name: k });
+    for (const q of all) { let n = 0; for (let i = 0; i < q.arr.length; i++) if (dead(q.arr[i])) n++; if (n) out.push([q.name, n, q.arr.length]); }
+    return out.sort(function (a, b) { return b[1] - a[1]; });
+  };
+
   // a whole landmass builder the boot skipped (city/worldmap.js)
   CBZ.streamQueueBuilder = function (key, rec, fn, replayed) {
     if (!CBZ.slice || !CBZ.slice.stream) return;
@@ -651,8 +714,20 @@
   // frame, coalesce collider, platform, and LOS removals into ONE pass instead
   // of linearly scanning 70k+ colliders & losBlockers per job (and use
   // CBZ.losRemoveMany so losgrid.js never suffers a full rebuild on every park).
+  const jobOfTop = new WeakMap();               // a top of a job's (what hangs in the root by its doing) -> the job
   let _parkBatch = null;
-  function beginParkBatch() { _parkBatch = { cols: new Set(), plats: new Set(), los: new Set(), tops: new Set(), losJobs: [] }; }
+  function beginParkBatch() { _parkBatch = { cols: new Set(), plats: new Set(), tops: new Set(), jobs: [], freed: 0 }; }
+  /* WHOSE WALL IS IT. A drawn wall hangs in its house. The walls that are only numbers (core/losgrid.js losWalls:
+     a hut's, a camp's, a flat's) hang nowhere, and say whose they are: m._losHome. Asked by their parents they were
+     nobody's, so they stayed in the list when their village left, and a second set came with it when it was back. */
+  function topOf(m, tops) { for (let p = m._losHome || m; p; p = p.parent) if (tops.has(p)) return p; return null; }
+  function isFreed(o) { return !!(o && o.userData && o.userData._cbzFreed); }
+  CBZ.streamFreed = isFreed;
+  // out of a list in place; `gone` takes what was found there
+  function takeSet(arr, set, gone) {
+    let w = 0; for (let i = 0; i < arr.length; i++) { const x = arr[i]; if (set.has(x)) gone.push(x); else arr[w++] = x; }
+    arr.length = w;
+  }
   function flushParkBatch() {
     const B = _parkBatch;
     _parkBatch = null;
@@ -661,13 +736,13 @@
       const L = CBZ.losBlockers;
       const drop = new Set();
       for (let i = 0; i < L.length; i++) {
-        const m = L[i]; let p = m, owner = null;
+        const m = L[i];
         /* PARKED AND FREED IN ONE FRAME (a long way at once, or a phone short of memory, where nothing is kept
            for the way back): letGo has taken the tree apart, the wall has no parent to be found by, and it stayed
            in the list for good. After four towns 6,000 of 7,900 walls were dead ones, every ray of the camera asked
            them all (3 ms a step on a Mac), and they held on to what they knew (page, 2026-12-22, r62/rays). */
-        if (m && m.userData && m.userData._cbzFreed) { drop.add(m); continue; }
-        while (p) { if (B.tops.has(p)) { owner = p; break; } p = p.parent; }
+        if (m && isFreed(m._losHome || m)) { drop.add(m); continue; }
+        const owner = m ? topOf(m, B.tops) : null;
         if (owner) {
           drop.add(m);
           const j = jobOfTop.get(owner);
@@ -683,40 +758,39 @@
         }
       }
     }
-    if (B.cols.size) {
-      const inSync = CBZ.colliderRemoveMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
-      if (inSync) CBZ.colliderRemoveMany(B.cols);
-      else {
-        const cols = CBZ.colliders;
-        if (cols) {
-          let w = 0;
-          for (let i = 0; i < cols.length; i++) if (!B.cols.has(cols[i])) cols[w++] = cols[i];
-          cols.length = w;
-        }
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-      }
+    /* WHAT NOBODY'S LIST HAD. A box says what it is the box of (c.ref); one whose piece was just let go of is a wall
+       of nothing: the two ends of a wall that was blown open, the shelves of a shop (city/storegoods.js). */
+    if (B.freed) for (const [L, set] of [[CBZ.colliders, B.cols], [CBZ.platforms, B.plats]]) if (L) for (let i = 0; i < L.length; i++) {
+      const c = L[i]; if (c && c.ref && isFreed(c.ref) && !set.has(c)) { set.add(c); CBZ.streamStats.strays = (CBZ.streamStats.strays || 0) + 1; }
     }
-    if (B.plats.size && CBZ.platforms) {
-      const plats = CBZ.platforms;
-      let w = 0;
-      for (let i = 0; i < plats.length; i++) if (!B.plats.has(plats[i])) plats[w++] = plats[i];
-      plats.length = w;
+    // (and no list keeps a piece itself: a pool of panes made a frame after its room was, on no parcel's list)
+    if (B.freed) for (const q of busList(true)) {
+      const L = q.arr; let w = 0; while (w < L.length && !isFreed(L[w])) w++;
+      if (w < L.length) { for (let i = w; i < L.length; i++) if (!isFreed(L[i])) L[w++] = L[i]; L.length = w; }
+    }
+    const gone = [];
+    if (B.cols.size && CBZ.colliders) {
+      const inSync = CBZ.colliderRemoveMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
+      if (inSync) CBZ.colliderRemoveMany(B.cols, gone);
+      else { takeSet(CBZ.colliders, B.cols, gone); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    }
+    if (B.plats.size && CBZ.platforms) takeSet(CBZ.platforms, B.plats, gone);
+    /* WHAT WAS NOT THERE DOES NOT COME BACK. A parcel keeps its list from the day it was built; what was taken out
+       since (the wall over a stair that was opened to the roof, the floor in the stairwell, the piece a charge blew
+       out) came back with it, solid and not to be seen. It stays in the list: whoever took it out may put it back
+       himself, and then it leaves with the parcel like the rest. */
+    if (gone.length < B.cols.size + B.plats.size) {
+      const there = new Set(gone), miss = function (c) { return !there.has(c); };
+      for (const j of B.jobs) j._gone = j.cols ? new Set(j.cols.filter(miss).concat((j.plats || []).filter(miss))) : null;
     }
   }
   // the LOS blockers under a job's objects leave CBZ.losBlockers with it
   function takeLos(job) {
     const L = CBZ.losBlockers; if (!L || !L.length || !job.objs || !job.objs.length) return;
-    if (_parkBatch) {
-      for (const it of job.objs) { _parkBatch.tops.add(it.o); jobOfTop.set(it.o, job); }
-      return;
-    }
+    if (_parkBatch) { for (const it of job.objs) { _parkBatch.tops.add(it.o); jobOfTop.set(it.o, job); } return; }
     const tops = new Set(); for (const it of job.objs) tops.add(it.o);
     const drop = new Set();
-    for (let i = 0; i < L.length; i++) {
-      const m = L[i]; let p = m, hit = false;
-      while (p) { if (tops.has(p)) { hit = true; break; } p = p.parent; }
-      if (hit) { drop.add(m); (job.los || (job.los = [])).push(m); }
-    }
+    for (let i = 0; i < L.length; i++) if (topOf(L[i], tops)) { drop.add(L[i]); (job.los || (job.los = [])).push(L[i]); }
     if (!drop.size) return;
     if (CBZ.losRemoveMany) { CBZ.losRemoveMany(drop); return; }
     let w = 0;
@@ -932,7 +1006,35 @@
     for (let i = holds.length - 1; i >= 0; i--) if ((holds[i].t -= dt) <= 0) holds.splice(i, 1);
     CBZ.streamStats.holds = holds.length;
   }
-  function park(job) {
+  function inBatch(fn, job) {
+    if (_parkBatch) return fn(job);
+    beginParkBatch();
+    try { return fn(job); } finally { flushParkBatch(); }
+  }
+  /* WHO HAS LEFT IS NOT TAKEN WITH IT. A builder stands a car at its pump and a man beside it, and they were on the
+     parcel's list for good: the man who had joined you, the car you had driven two kilometres on in, went out of the
+     world the moment the desert behind you was put away. Whoever is somebody's by now is the city's, and so
+     is whoever drives about out here where you may be looking at him. The next build stands another at the pump. */
+  const AWAY = 60, LOOK = 400;
+  function stayBehind(job) {
+    const root = cityRoot(), R = job.rect, P = CBZ.player && CBZ.player.pos; if (!root || !R || !job.bus) return;
+    for (const b of job.bus) {
+      if (b.arr !== CBZ.cityCars && b.arr !== CBZ.cityPeds) continue;
+      b.items = b.items.filter(function (a) {
+        const p = a && a.pos, g = a && a.group; if (!p || !g || isFreed(g)) return true;
+        const out = Math.max(R.minX - p.x, p.x - R.maxX, R.minZ - p.z, p.z - R.maxZ) > AWAY && !!P && Math.hypot(p.x - P.x, p.z - P.z) < LOOK;
+        if (!out && !a.player && !a.owned && !a.stolen && !a._playerLeft && !a.recruited && !a.companion && !a.controlled) return true;
+        job.objs = job.objs.filter(function (it) { return it.o !== g; });
+        if (g.parent && g.parent.userData.streamJob) root.add(g);             // (settleGroup had put him in with the houses)
+        jobOfTop.delete(g);
+        CBZ.streamStats.stayed = (CBZ.streamStats.stayed || 0) + 1;
+        return false;
+      });
+    }
+  }
+  function park(job) { return inBatch(parkOne, job); }
+  function parkOne(job) {
+    stayBehind(job);
     for (const k of childrenOf(job)) if (k.state === "built" && k.objs) park(k);
     takeLos(job);
     const away = job.fn ? null : function () { return job.state === "parked"; };
@@ -944,17 +1046,10 @@
     // (a downtown shell's stand-in boxes leave with it: city/buildings.js)
     const standIns = job.bld && CBZ.cityShellLeaves ? CBZ.cityShellLeaves(job.bld) : null;
     if (!job.pure && CFG.STREAM_COMPACT !== false) packQ.push({ job: job, t: performance.now() });
-    if (_parkBatch) {
-      if (job.cols) for (let i = 0; i < job.cols.length; i++) _parkBatch.cols.add(job.cols[i]);
-      if (standIns) for (const c of standIns) _parkBatch.cols.add(c);
-      if (job.plats) for (let i = 0; i < job.plats.length; i++) _parkBatch.plats.add(job.plats[i]);
-    } else {
-      const inSync = CBZ.colliderRemoveMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
-      const out = standIns ? job.cols.concat(standIns) : job.cols;
-      if (inSync) CBZ.colliderRemoveMany(out); else removeFrom(CBZ.colliders, out);
-      removeFrom(CBZ.platforms, job.plats);
-      if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    }
+    if (job.cols) for (let i = 0; i < job.cols.length; i++) _parkBatch.cols.add(job.cols[i]);
+    if (standIns) for (const c of standIns) _parkBatch.cols.add(c);
+    if (job.plats) for (let i = 0; i < job.plats.length; i++) _parkBatch.plats.add(job.plats[i]);
+    _parkBatch.jobs.push(job);
     if (job.pure) { job.objs = null; job.cols = job.plats = null; job.los = null; job.state = "queued"; }
     else job.state = "parked";
   }
@@ -976,6 +1071,8 @@
     if (!NIL) { NIL = new T.BufferGeometry(); NIL.setAttribute("position", new T.BufferAttribute(new Float32Array(0), 3)); NIL._shared = true; NIL.name = "freed"; NIL.boundingBox = new T.Box3(new T.Vector3(), new T.Vector3()); NIL.boundingSphere = new T.Sphere(new T.Vector3(), 0); NILM = new T.InstancedBufferAttribute(new Float32Array(0), 16); }
     return NIL;
   }
+  // (a name of its own: tools/memscope.mjs --trace Freed says who still knows a freed piece)
+  function Freed() { this._cbzFreed = true; }
   function isBody(o) { const u = o.userData; return !!(u && (u.charRig || u.humanScale || u.characterMetric)); }
   function letGo(top) {
     const st = [top], all = [];
@@ -984,14 +1081,16 @@
       const o = all[i];
       if (o.isInstancedMesh) { if (o.dispose) o.dispose(); o.count = 0; o.instanceMatrix = (nothing(), NILM); o.instanceColor = null; }
       if (o.geometry) { o.geometry = nothing(); o._cbzPk = undefined; }
-      o.parent = null; o.children = []; o.visible = false; o.userData = { _cbzFreed: true };
+      o.parent = null; o.children = []; o.visible = false; o.userData = new Freed();
+      if (o._losWalls) o._losWalls = null;
     }
     return all.length;
   }
   /* FREE a far job: everything it made goes, and it is queued to run again.
      Materials are left alone (they are cached and shared across builds). */
   function childrenOf(job) { const out = []; for (const j of jobs) if (j.parent === job) out.push(j); return out; }
-  function freeJob(job) {
+  function freeJob(job) { return inBatch(freeOne, job); }
+  function freeOne(job) {
     // a job in steps caught half-built: what it made so far is its to free
     if (job.state === "building" && job._acc) {
       const A = job._acc, it = job._it;
@@ -1050,20 +1149,28 @@
         let w = 0;
         for (let i = 0; i < shells.length; i++) {
           const b = shells[i];
-          if (b && b.group && deadObjs.has(b.group)) continue;
+          if (b && b.group && deadObjs.has(b.group)) {
+            // (and every box it has by now: a lift's, a stair's, what was built in it since)
+            for (const c of b.colliders || []) _parkBatch.cols.add(c);
+            for (const p of b.platforms || []) _parkBatch.plats.add(p);
+            continue;
+          }
           shells[w++] = b;
         }
         shells.length = w;
       }
     }
+    // (the registries first: one with an index of its own, city/propuse.js's beds by their place, takes its things
+    // out of both, and finds them by the list the next line empties)
+    for (const k of job.hooks || []) { try { k.h.drop(k.items); } catch (e) { console.error("[stream drop]", e); } }
     for (const b of job.bus || []) dropItems(b.arr, b.items);
-    for (const k of job.hooks || []) { try { k.h.drop(k.items); } catch (e) {} }
     job.hooks = null;
     let n = 0; for (const it of job.objs || []) if (it.o) n += letGo(it.o);
     CBZ.streamStats.letGo = (CBZ.streamStats.letGo || 0) + n;
     // (frame work a job registered is left running: a builder's first run can
     // wire a whole system's tick once, and its lists are what just emptied)
-    job.objs = null; job.cols = job.plats = null; job.los = null; job.bus = null;
+    job.objs = null; job.cols = job.plats = null; job.los = null; job.bus = null; job._gone = null;
+    _parkBatch.freed += n;
     job.state = "queued"; job.freed = (job.freed || 0) + 1;
     CBZ.streamStats.freed = (CBZ.streamStats.freed || 0) + 1;
   }
@@ -1154,15 +1261,16 @@
     // a demolished/down building stays out.
     // (a downtown shell comes back as it left: with its hidden pieces out, its
     // stand-in boxes are solid and its own colliders wait, city/buildings.js)
+    const away = job._gone; job._gone = null;                  // (taken out before it was parked: flushParkBatch)
     const standIns = job.bld && CBZ.cityShellStands ? CBZ.cityShellStands(job.bld, job.cols) : null;
     const cols = job.cols.concat(standIns || []).filter(function (c) {
-      if (!c || c._out || deadCols.has(c) || (job.bld && CBZ.cityShellColOut && CBZ.cityShellColOut(c))) return false;
+      if (!c || c._out || (away && away.has(c)) || deadCols.has(c) || (job.bld && CBZ.cityShellColOut && CBZ.cityShellColOut(c))) return false;
       if (c.ref) { const rb = bldFromRef(c.ref); if (rb && isBldDown(rb)) return false; }
       return true;
     });
     if (inSync) CBZ.colliderAddMany(cols); else for (const c of cols) CBZ.colliders.push(c);
     for (const p of job.plats) {
-      if (!p || deadPlats.has(p)) continue;
+      if (!p || (away && away.has(p)) || deadPlats.has(p)) continue;
       if (p.ref) { const rb = bldFromRef(p.ref); if (rb && isBldDown(rb)) continue; }
       (CBZ.platforms = CBZ.platforms || []).push(p);
     }
@@ -1242,6 +1350,7 @@
       job.los = null;
     }
     for (const it of job.objs || []) {
+      if (it.o) jobOfTop.set(it.o, job);
       if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); } catch (e) {}
@@ -1564,7 +1673,6 @@
      merged, and their positions in 16-bit steps. */
   const prunedJobs = [];
   const prunedCells = new Map();
-  const jobOfTop = new WeakMap();
   function prunedJob(name, rect) {
     const job = { rect: rect, name: name, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [], see: seesFar(name) };
     prunedJobs.push(job); jobs.push(job);
@@ -1676,12 +1784,14 @@
     plan.want.length = 0; plan.wi = 0;
     plan.out.length = 0; plan.oi = 0;
     let n = 0;
-    for (let i = 0; i < jobs.length; i++) {
-      const j = jobs[i];
-      if (j.state === "built" && j.objs && j.objs.length) {
-        try { park(j); n++; } catch (e) {}
+    inBatch(function () {
+      for (let i = 0; i < jobs.length; i++) {
+        const j = jobs[i];
+        if (j.state === "built" && j.objs && j.objs.length) {
+          try { park(j); n++; } catch (e) {}
+        }
       }
-    }
+    });
     return n;
   };
 
