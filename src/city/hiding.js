@@ -34,7 +34,7 @@
   if (!CBZ || CBZ.hiding) return;
   const g = CBZ.game || (CBZ.game = {}), CFG = CBZ.CONFIG || (CBZ.CONFIG = {});
   if (CFG.HIDING == null) CFG.HIDING = true;
-  const REACH = 1.55, SPOTS = new Map(), CELLS = new Map(), CELL = 6;
+  const REACH = 1.55, EYE = 0.06, DOOR = 0.3, SPOTS = new Map(), CELLS = new Map(), CELL = 6;
   // does he look into it: in it, under it
   const LOOKS = { police: [0.6, 0.45], hunters: [0.45, 0.35], askers: [0.25, 0.12], thief: [0.3, 0.04], him: [0.3, 0.2] };
   let S = null, T = 0, acc = 0;
@@ -89,7 +89,7 @@
     const w = function (a, b) { return { x: q.x + q.fx * a + q.fz * b, z: q.z + q.fz * a - q.fx * b }; };
     // where the eye is, and which way it can look: through the gap of the doors; from under the bed to the side you crept in from
     let eye, dir;
-    if (!u) { eye = w(-0.1, Math.max(-q.l / 2 + 0.3, Math.min(q.l / 2 - 0.3, 0))); dir = { x: q.fx, z: q.fz }; }
+    if (!u) { eye = w(q.w / 2 + EYE, Math.max(-q.l / 2 + 0.3, Math.min(q.l / 2 - 0.3, 0))); dir = { x: q.fx, z: q.fz }; }
     else if (Math.abs(f.b) > q.w / 2) { const s = f.b > 0 ? 1 : -1; eye = w(Math.max(-q.l / 2 + 0.4, Math.min(q.l / 2 - 0.7, f.a)), s * (q.w / 2 - 0.36)); dir = { x: q.fz * s, z: -q.fx * s }; }
     else { eye = w(-(q.l / 2 - 0.36), Math.max(-q.w / 2 + 0.3, Math.min(q.w / 2 - 0.3, f.b))); dir = { x: -q.fx, z: -q.fz }; }
     S = { q: q, u: u, back: { x: P.pos.x, y: P.pos.y || 0, z: P.pos.z }, eye: { x: eye.x, y: q.y + (u ? 0.13 : Math.min(1.58, q.h - 0.25)), z: eye.z }, yaw: Math.atan2(-dir.x, -dir.z), dir: dir, known: watchers(), asked: new Set(), goer: null, gt: 0, t: 0, push: 0, hp: P.hp, look: { yaw: c.yaw || 0, pitch: c.pitch || 0 }, flash: false, col: null };
@@ -104,14 +104,15 @@
     if (CBZ.sfx) CBZ.sfx(u ? "switch" : "door_close"); pin(); return true;
   }
   /* The two doors before your eyes, ajar: as wide a gap as lets you see a third of the picture, whatever screen it is
-     on. They hang where the drawn doors hang, seen from behind (the drawn ones show nothing to the inside). */
+     on. A wardrobe is drawn as a shut box and its doors as thin boxes on it, with backs of their own: from inside one
+     would look at wood. So the eye is a hand's breadth before the drawn doors, and these two hang 30 cm before the eye. */
   let dark = null;
   function doors(q) {
-    if (!THREE || !CBZ.scene || !CBZ.camera) return null; const cam = CBZ.camera, d = q.w / 2 + 0.1, half = Math.tan(cam.fov * Math.PI / 360) * (cam.aspect || 1), gap = Math.max(0.07, Math.min(0.4, 2 * d * half * (half > 0.7 ? 0.3 : 0.5)));
+    if (!THREE || !CBZ.scene || !CBZ.camera) return null; const cam = CBZ.camera, d = DOOR, half = Math.tan(cam.fov * Math.PI / 360) * (cam.aspect || 1), gap = Math.max(0.07, Math.min(0.4, 2 * d * half * (half > 0.7 ? 0.3 : 0.5)));
     dark = dark || new THREE.MeshBasicMaterial({ color: 0x0b0806, side: THREE.DoubleSide, fog: false }); const G = new THREE.Group(), h = q.h + 0.3; G.name = "hide-doors";
     const put = function (x, w, y, hh, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), dark); m.position.set(x, y, z); m.rotation.y = ry || 0; m.frustumCulled = false; G.add(m); };
-    const W = Math.max(q.l, 1.6) / 2; for (const s of [-1, 1]) { put(s * (gap / 2 + W / 2), W, h / 2, h, q.w / 2, 0); put(s * W, 1.6, h / 2, h, q.w / 2 - 0.8, Math.PI / 2); }      // (a door each, and the side wall behind it)
-    put(0, 3, h - 0.02, 0.5, q.w / 2 + 0.001, 0); G.position.set(q.x, q.y, q.z); G.rotation.y = Math.atan2(q.fx, q.fz); CBZ.scene.add(G); return G;
+    const W = Math.max(q.l, 1.6) / 2, z0 = q.w / 2 + EYE + DOOR; for (const s of [-1, 1]) { put(s * (gap / 2 + W / 2), W, h / 2, h, z0, 0); put(s * W, 1.6, h / 2, h, z0 - 0.8, Math.PI / 2); }      // (a door each, and the side wall behind it)
+    put(0, 3, h - 0.02, 0.5, z0 + 0.001, 0); G.position.set(q.x, q.y, q.z); G.rotation.y = Math.atan2(q.fx, q.fz); CBZ.scene.add(G); return G;
   }
   function out(dragged) {
     if (!S) return false; const q = S, P = CBZ.player; S = null;
