@@ -916,16 +916,20 @@
         // Standalone melee/shove/tackle knockdowns still collide their head & limbs
         // against buildings, walls, and doorways instead of clipping straight through.
         // (Twenty-two places on him are measured against every wall and car about, thirty times a second:
-        // whoever lies there, has not moved and touched nothing the last time is asked five times a second.)
+        // whoever lies there and has not been moved by it the last time is asked five times a second, and an arm a wall
+        // has folded stays folded.)
         if (CBZ.bodyFall && CBZ.bodyFall.unwall && ch && ch.group && (CBZ.collide || CBZ.sweepCircle)) {
           const yaw = ch.group.rotation.y;
-          if (f.phase === "down" && F.clearT > 0 && F.cx === fp.x && F.cz === fp.z && F.cyaw === yaw) F.clearT -= dt;
+          if (f.phase === "down" && F.clearT > 0 && Math.abs(F.cx - fp.x) + Math.abs(F.cz - fp.z) < 0.002 && Math.abs(F.cyaw - yaw) < 0.02) {
+            F.clearT -= dt;
+            if (F.arms & 1) CBZ.bodyFall.tuck(ch, "L", 0.85); if (F.arms & 2) CBZ.bodyFall.tuck(ch, "R", 0.85);
+          }
           else {
             if (CBZ.bodyFall.unwall(ch, ch.group, fp, dt)) {
               F.px = fp.x; F.pz = fp.z;
               if (ch.group.position !== fp) { ch.group.position.x = fp.x; ch.group.position.z = fp.z; }
             }
-            F.clearT = f.phase === "down" && !CBZ.bodyFall.unwall.touched ? 0.2 : 0; F.cx = fp.x; F.cz = fp.z; F.cyaw = ch.group.rotation.y;
+            F.clearT = f.phase === "down" && !CBZ.bodyFall.unwall.touched ? 0.2 + (F.gt || 0) % 0.07 : 0; F.arms = CBZ.bodyFall.unwall.arms; F.cx = fp.x; F.cz = fp.z; F.cyaw = ch.group.rotation.y;
           }
         }
       } else if (fp && bfOwned) {

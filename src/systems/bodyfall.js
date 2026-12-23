@@ -898,7 +898,7 @@
   }
 
   function unwall(ch, g, pos, dt, R, seated) {
-    unwall.touched = false;
+    unwall.touched = false; unwall.arms = 0;
     const THREE = window.THREE;
     if (!THREE || (!CBZ.collide && !CBZ.sweepCircle)) return false;
     const V = _V || (_V = new THREE.Vector3());
@@ -1059,7 +1059,7 @@
     }
     const moved = (pos.x - ox0) * (pos.x - ox0) + (pos.z - oz0) * (pos.z - oz0) > 1e-6;
     if (moved || armHitL || armHitR) rigWorld(g);
-    unwall.touched = moved || armHitL || armHitR;                          // (a wall had something to say to him, if only to his arm)
+    unwall.touched = moved; unwall.arms = (armHitL ? 1 : 0) + (armHitR ? 2 : 0);      // (which arm a wall has folded in: whoever does not ask again folds it himself, CBZ.bodyFall.tuck)
     return moved;
   }
 
@@ -1761,7 +1761,7 @@
   }
 
   CBZ.bodyFall = {
-    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep,
+    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep, tuck: applyArmTuck,
     active(a) { return !!(a && a._bf && a._bf.on); },
     asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
     FALL_DRIFT,
