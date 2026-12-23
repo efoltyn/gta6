@@ -571,6 +571,9 @@
       let n = 0, sx = 0, sz = 0;
       for (let b = s.bodies.length - 1; b >= 0; b--) {
         const body = s.bodies[b];
+        // HE LIES UNTIL THEY COME: badly hurt and somebody has rung, he does not get up after three seconds and walk off
+        // while the ambulance is on its way to him (twelve seconds to find one, a minute for it to arrive)
+        if (body && !body.dead && body._needsMedic && (body.ko || 0) > 0 && (body.hp || 0) < 0.6 * (body.maxHp || 100) && (s.unit ? s.unitT < 60 : now - s.t0 < 12)) body.ko = Math.max(body.ko, 1.6);
         if (!waits(body)) { s.bodies.splice(b, 1); continue; }
         if (away(body)) { body._morgueInScene = false; s.bodies.splice(b, 1); continue; }
         // A BODY AN AMBULANCE IS ON ITS WAY TO NEVER REAPS, whatever the keep

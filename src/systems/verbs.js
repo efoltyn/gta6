@@ -3519,6 +3519,8 @@
     // the second pairs of hands, after the sessions they join have placed the man
     if (assists.length) stepAssists(dt);
     if (vp) vp.fade(dt);
+    // (his heels trail on the road and not in it: the floor's own fit, limb by limb, after the last who posed him)
+    if (CBZ.fallFloorFit) for (const S of sessions) if (S.verb === "drag" && !S.done && !S.tFree && S.phase !== "approach" && S.phase !== "align" && S.T.ch) CBZ.fallFloorFit(S.T.ch, S.T.ch.group, 0.001, dt);
     poseCuffs(dt);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(91, update);
