@@ -612,7 +612,8 @@
     if (!p.char || !p.char.skinSlots) return false;
     if (!p._clothesTaken && CBZ.cityOutfitSwapWithCorpse) return true;
     if (p.deadLoot && !p.deadLoot.looted && (CBZ.cityLootBody || CBZ.cityLootCorpse)) return true;
-    return !!(p._armorLoot && !p._armorTaken && CBZ.cityLootArmorFromCorpse);
+    if (p._armorLoot && !p._armorTaken && CBZ.cityLootArmorFromCorpse) return true;
+    return !!CBZ.theDead && CBZ.theDead.lies(p);                 // (he can still be picked up and taken away)
   }
   function nearestDressedBody(px, pz) {
     let best = null, bd = REACH;
