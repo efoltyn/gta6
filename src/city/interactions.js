@@ -467,7 +467,7 @@
   // Unstrap take I J K exactly as a knocked-out man's do. They were a thing's
   // card (one tap E, everything else on the wheel).
   function personRows(cand) {
-    return living(cand) || !!(cand && cand.layers && cand.layers.indexOf("corpse") >= 0) || !!(STEP && cand && same(STEP.t, cand.t) && stepLives());      // (what follows from a word: a key each)
+    return living(cand) || !!(cand && cand.zone && cand.zone.person) || !!(cand && cand.layers && cand.layers.indexOf("corpse") >= 0) || !!(STEP && cand && same(STEP.t, cand.t) && stepLives());      // (what follows from a word: a key each)
   }
   // THE HANDS (city/restrain.js): the only verbs on a person's E. Grab /
   // Pick up is hold E, the man in your hands goes down on tap E and is tied
@@ -506,7 +506,7 @@
     o = o || {}; const L = (typeof set === "function" ? set(t) : set || []).filter(Boolean); if (!t || !L.length) { STEP = null; dirty = true; return false; }
     if (L.length > 3) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
     const S = STEP = { t: t, o: o, until: nowS() + (o.secs || 20), was: !!t.dead, opts: null };
-    S.opts = L.map((v, i) => ({ id: v.id || "next-" + i, label: v.label, bad: !!v.bad, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next,
+    S.opts = L.map((v, i) => ({ id: v.id || "next-" + i, label: v.label, bad: !!v.bad, harm: !!v.harm, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next, head: !!v.head, nextName: v.nextName || o.name, nextArmed: v.nextArmed || o.armed,
       onSelect: function (q, ctx) { if (STEP === S) STEP = null; if (v.fn) v.fn(q, ctx); } }));
     dirty = true; return true;
   }
@@ -524,7 +524,7 @@
   }
   function gatedPool(cand, ctx) {
     const t = cand.t, gp = !!cand.gunpoint;
-    if (STEP) { const L = stepFor(t); if (L) return L; }
+    if (STEP) { const L = stepFor(t); if (L) { L._raw = L; return L; } }
     let pool = [];
     // `_iOnly`: a person who is his job (the President's staff, an agent of
     // the detail) offers only his own verbs, never the street's. An option
@@ -563,7 +563,19 @@
       if (passes(o, t, ctx, gp, cand.d, cand)) pass.push({ o: o, s: choiceScore(o, i, gp) });
     }
     pass.sort((x, y) => y.s - x.s);
-    return pass.map((x) => x.o);
+    return inOrder(cand, pass.map((x) => x.o));
+  }
+  /* WHAT ONE SAYS TO A PERSON IS IN ORDER: three words at the most, the others behind the one that leads to them
+     (city/peoplewords.js). _raw: all of it, for whoever looks an option up by its id (city/dialogue.js). */
+  function inOrder(cand, L) {
+    const W = CBZ.peopleWords, ls = cand.layers; if (!W || !ls || ls.indexOf("ped") < 0 && ls.indexOf("pedheld") < 0 && ls.indexOf("corpse") < 0) return L;
+    const t = cand.t, gp = !!cand.gunpoint, c = { t: t, kind: cand.kind, layers: ls.slice(), d: cand.d, gunpoint: gp, zone: cand.zone, src: cand.src };      // (his own: the scan's are used again)
+    const out = W.fold(c, L, { touch: !!CBZ.touchMode, alive: (o) => passes(o, t, buildCtx(), gp, 0, c), fire: (o) => fireOn(c, o), label: (o) => String(labelOf(o, t, buildCtx()) || "") });
+    out._raw = L; return out;
+  }
+  /* the same for a column by the thumb: [{ id, label, bad, fn }]. Whoever has somebody in his hands asks it (city/restrain.js) */
+  function wordsOf(cand) {
+    const ctx = buildCtx(); return gatedPool(cand, ctx).filter((o) => !o.speak && !o.silent).map((o) => ({ id: o.id, bad: !!o.bad, label: o.say ? sayHTML(proposalOf(o, cand.t, ctx)) : esc(verbHead(labelOf(o, cand.t, ctx))), fn: function () { fireOn(cand, o); dirty = true; } }));
   }
   function proposalOf(o, t, ctx) {
     // (what one says keeps its question mark: "Any work" is not a question. And the name of whom it is
@@ -582,7 +594,7 @@
     // A `speak` option is not a verb: it is what the person SAYS when you
     // come up to him (approach() below). It never becomes a row.
     let speak = null;
-    const pass = [];
+    const pass = []; pass._raw = all._raw;
     for (let i = 0; i < all.length; i++) { if (all[i].speak) { if (!speak) speak = all[i]; } else pass.push(all[i]); }
     if (!pass.length && !speak) return null;
     let tap = null, hold = null, ride = null;
@@ -597,7 +609,7 @@
       // every option a row (keyed "o" here; finishRows hands out I J K L),
       // the hands on E, the mount on F
       for (const o of pass) {
-        if (o.wheel) continue;
+        if (o.wheel || o.silent && !isRide(o) && !isHand(o)) continue;
         if (duty && o.bad && o.layer && !o.anyone) continue;
         if (isRide(o)) { if (!ride) ride = o; }
         else if (isHand(o)) { if (o.hold) { if (!hold) hold = o; } else if (!tap) tap = o; }
@@ -769,9 +781,9 @@
       hidePanel(); dirty = true;
       return false;
     }
-    rememberChoice(t, verb, true);
+    if (!opt.head) rememberChoice(t, verb, true);              // (a word that only leads to another is no deed)
     if (opt.onSelect) opt.onSelect(t, ctx);
-    if (opt.next) then(t, opt.next(t, ctx), { name: opt.nextName });
+    if (opt.next) then(t, opt.next(t, ctx), { name: opt.nextName, armed: opt.nextArmed });
     dirty = true;              // verbs change state → re-resolve next pass
     return true;
   }
@@ -974,7 +986,7 @@
     for (let vi = 0; vi < verbCards.length; vi++) {
       let vr = null;
       try { vr = verbCards[vi](pick, rows, ctx); } catch (e) {}
-      if (vr && vr.length) { if (!vr._pass) vr._pass = rows._pass; vr._speak = rows._speak; rows = vr; break; }
+      if (vr && vr.length) { if (!vr._pass) vr._pass = rows._pass; vr._speak = rows._speak; vr._answers = true; rows = vr; break; }
     }
 
     const pass = rows._pass, sp = rows._speak, dual = rows.dualRide;
@@ -999,7 +1011,7 @@
       // `harm` is that rule without the warm rim: an order (city/orders.js
       // Detain, Kill, Threaten) is drawn plain, and is still never a tap of E.
       if (!eTap) for (let i = 0; i < n; i++) if (!out[i].bad && !(out[i].opt && out[i].opt.harm)) { out.push(Object.assign({}, out[i], { key: "e", alias: true })); break; }
-      out._pass = pass; out._extra = extra; out._speak = sp; out.dualRide = dual;
+      out._pass = pass; out._extra = extra; out._speak = sp; out.dualRide = dual; out._answers = rows._answers;
       return out;
     }
     // A THING: only E and F are keys. A provider row on any other letter
@@ -1035,7 +1047,7 @@
     // takes non-hold E rows off the card while keeping a person's I J K L AND
     // HOLD E (Grab) live so you can interact with both the trunk and the person.
     const pinE = useOwner("e") === "pill";
-    let shown = rows.filter((r) => !r.alias && !(SILENT_RIDE[pick.kind] && r.key === "f") && !(pinE && r.key === "e" && !r.hold))
+    let shown = rows.filter((r) => !r.alias && !(r.opt && r.opt.silent) && !(SILENT_RIDE[pick.kind] && r.key === "f") && !(pinE && r.key === "e" && !r.hold))
       .map((r) => (r.hold ? Object.assign({}, r, { key: "hold " + r.key }) : r));
     if (!shown.length || CBZ.touchMode || (CBZ.verbWheel && CBZ.verbWheel.isOpen())) {
       if (CBZ.touchMode && shown.length) under(pick, ctx);
@@ -1312,7 +1324,11 @@
     };
     // what E / hold E / F would do comes first (the obvious verb is the lead,
     // and a provider's answers are not pool options), then everything else
+    // (a person's words are in their order already, city/peoplewords.js; whoever waits for an answer has his two and no others)
+    out.asIs = !!pass._raw || !!rows._answers;
+    if (out.asIs && !rows._answers) { for (const o of pass) if (!o.silent) add(o, proposalOf(o, cand.t, ctx), o.bad); return out; }
     for (const r of rows) if (r.opt) add(r.opt, r.proposal || r.label, r.bad);
+    if (rows._answers) return out;
     if (rows._extra) for (const r of rows._extra) add(r.opt, r.proposal || r.label, r.bad);
     for (const o of pass) add(o, proposalOf(o, cand.t, ctx), o.bad);
     return out;
@@ -1487,7 +1503,6 @@
      at all (he is picked up and dragged too, city/restrain.js). Both now dock what their wheel
      offers about the body, read from the same registry and gates as E and
      the tap (gatedPool), beside whatever the hands offer him. */
-  const BODY_VERB = { "corpse-loot": 1, "corpse-clothes": 1, "corpse-armor": 1, "ped-ko-loot": 1, "ped-ko-armor": 1, "ped-ko-strip": 1, "rs-dead-carry": 1, "rs-dead-drag": 1 };
   const bodyDock = { gen: -1, t: null, set: [] };
   function isDownCand(c) {
     if (!c || !c.t) return false;
@@ -1522,10 +1537,11 @@
     let first = 1e9; if (deals) for (let i = 0; i < cands.length; i++) { const c = cands[i]; if (c.layers && c.layers.indexOf("ped") >= 0 && c.d < first && !isDownCand(c)) first = c.d; }
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i], own = c.t && c.t._iopts || [], desk = stands && !!c.t && !!(c.t.vendor || c.t._venueStaff) && c.d < 3.4;
-      if (!own.length && !deals && !desk || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
+      const bound = !!(c.t && c.t.restraint && c.t.restraint.state !== "grappled");            // (whom he has tied he has in hand: March, Stuff in, Cut loose)
+      if (!own.length && !deals && !desk && !bound || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter((o) => o.thumb && deals && c.d <= first + 0.5 || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
+      const L = (pool || []).filter((o) => !o.silent && (o.thumb && (deals && c.d <= first + 0.5 || bound) || o.offer && own.indexOf(o) >= 0)).slice(0, 3);      // (in their order: city/peoplewords.js, what is his own first)
       const q = lies(c.t.pos ? c.t.pos.x : null, c.t.pos ? c.t.pos.z : null);
       const S = desk && q.f > 0.45 ? (pool || []).filter((o) => serves(o, c) && L.indexOf(o) < 0) : [], n = Math.max(0, 3 - L.length);
       const rank = c.d + (L.length ? 0 : 10); if (!L.length && !S.length || rank >= bd) continue;            // (who asks him something before who only sells)
@@ -1588,7 +1604,7 @@
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i]; if (!c.gunpoint || !c.t || !c.t.pos) continue; const q = lies(c.t.pos.x, c.t.pos.z); if (q.d >= bd || q.f < 0.75) continue;
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && o.thumb !== false && !isHand(o); }).slice(0, 2); if (!L.length) continue;
+      const L = (pool || []).filter(function (o) { return !o.speak && !o.silent && !o.wheel && o.thumb !== false && !isHand(o); }).slice(0, 3); if (!L.length) continue;
       bd = q.d; aimDock.v = { name: unseen(roleTitle(c)), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; aimDock.gen = -1; } }; }) };
     }
     return aimDock.v;
@@ -1600,18 +1616,12 @@
     let cand = null;
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i];
-      if (!isDownCand(c) || (t && c.t !== t)) continue;
+      if (c.gunpoint || !isDownCand(c) || (t && c.t !== t)) continue;
       if (!cand || c.d < cand.d) cand = c;
     }
     if (!cand) return bodyDock;
-    const ctx = buildCtx();
-    let pool = null;
-    try { pool = gatedPool(cand, ctx); } catch (e) { pool = null; }
-    if (!pool) return bodyDock;
-    for (const o of pool) {
-      if (!BODY_VERB[o.id]) continue;
-      bodyDock.set.push({ id: o.id, label: verbHead(labelOf(o, cand.t, ctx)), fn: function () { fireOn(cand, o); dirty = true; bodyDock.gen = -1; } });
-    }
+    let L = []; try { L = wordsOf(cand); } catch (e) { L = []; }
+    bodyDock.set = L.map((v) => ({ id: v.id, label: v.label, fn: function () { v.fn(); bodyDock.gen = -1; } }));
     bodyDock.t = cand.t; bodyDock.d = cand.d;
     return bodyDock;
   }
@@ -1668,7 +1678,8 @@
     // (whoever asks him something comes before any thing; whoever only stands there with his trade, or a body on the ground,
     // when he is nearer to where he looks. A small thing waits till nobody is left)
     const fists = (P._fighting || 0) > 0, thing = !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;
-    if (thing && inHands) { H.dock.show(thing.set.concat(r.set || []), { name: thing.name, off: r.off }); handDock = true; return; }
+    // (at the desk with somebody in his hands: what the desk is for, and to let him go; what else he can do with him is there again a step away)
+    if (thing && inHands) { const S = r.set || [], n = Math.max(1, 3 - thing.set.length); H.dock.show(thing.set.concat(S.length <= n ? S : S.slice(0, n - 1).concat(S[S.length - 1])), { name: thing.name, off: r.off }); handDock = true; return; }
     if (thing && !thing.last && !(asks && (asks.own || asks.s <= thing.s)) && !(body.set.length && body.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
     if (asks && asks.desk && !fists) { H.dock.show(asks.set, { name: roleTitle(asks.cand) }); handDock = true; return; }
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
@@ -1685,13 +1696,12 @@
         ((CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t)) || (r.t._mob && CBZ.mob && CBZ.mob.brawl && CBZ.mob.brawl(r.t)))) r = null;
     }
     let t = r && r.t, set = r && r.set;
-    // (whoever has somebody in his hands wants to throw him or to let him go)
-    if (inHands && set && set.length > 3) { const i = set.findIndex((v) => v.id === "setDown" || v.id === "letGo"); if (i > 1) { set = set.slice(); set.splice(1, 0, set.splice(i, 1)[0]); } }
-    // a body: its Loot / Strip / Unstrap join (or, for the dead, make) the dock;
-    // a drawn gun does not hide them (the shooting is over, the pockets are not)
+    // a body has the words it has on the keys (city/peoplewords.js: his pockets, then his collar), dead or out cold;
+    // a drawn gun does not hide them (the shooting is over, the pockets are not). Whom only the hands found is picked up;
+    // dragged he is from there
     if (!r || (r.kind === "down" && t)) {
       const B = bodyVerbsFor(r ? t : null);
-      if (B.set.length && B.t) { t = B.t; set = r ? B.set.concat(r.set) : B.set; }      // (his pockets before his collar)
+      if (B.set.length && B.t) { t = B.t; set = B.set; } else if (r) set = r.set.filter((v) => v.id !== "drag");
     }
     // SOMEBODY OF THE STATE'S HAS YOU IN HIS SIGHTS: giving up is under the thumb. (A
     // tap on the man himself, forty metres off, while he shoots, is not a way to do it:
@@ -1733,7 +1743,7 @@
     },
     // a tap on a person: he says his piece first (once per approach)
     approach: function (cand) { if (!cand) return false; const r = resolveRows(cand, buildCtx()); return r ? approach(cand, r) : false; }, tapPick: tapPick, liveLike: liveLike, candidateFor: candidateFor, anchorOf: anchorOf,
-    registerFixtures: registerFixtures, aimed: aimed, then: then, stepOf: function () { const S = stepLives(); return S ? { t: S.t, set: S.opts } : null; },
+    registerFixtures: registerFixtures, wordsOf: wordsOf, aimed: aimed, then: then, stepOf: function () { const S = stepLives(); return S ? { t: S.t, set: S.opts } : null; },
     pickFrom: pickFrom,   // the pure targeting step (tools/interact-pick-check.mjs)
     useOwner: useOwner,
     rowsFor: function () { return currentRows.map((r) => ({ key: r.key, hold: !!r.hold, id: r.opt && r.opt.id, label: r.label })); },

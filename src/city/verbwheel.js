@@ -192,9 +192,9 @@
   function open(cand) {
     const ii = I();
     if (!cand || !ii || !ii.wheelOf || !live()) return false;
-    const all = rank(ii.wheelOf(cand).slice(0, 16), cand);
+    const L = ii.wheelOf(cand), all = L.asIs ? L.slice(0, 16) : rank(L.slice(0, 16), cand);        // (a person's words are in their order: city/peoplewords.js)
     if (!all.length) return false;
-    W.cand = cand; W.all = all; W.open = true; W.my = 0;
+    W.cand = cand; W.all = all; W.open = true; W.my = 0; W.dead = !!(cand.t && cand.t.dead);
     if (!build()) { W.open = false; W.cand = null; return false; }
     place();
     if (ii.refresh) ii.refresh();          // the card steps back while the verbs are up
@@ -215,7 +215,8 @@
     const spoke = ii.approach ? ii.approach(cand) : false;
     const items = ii.wheelOf(cand);
     if (!items.length) return !!spoke;
-    if (items.length === 1) { ii.fireOn(cand, items[0].opt); return true; }
+    // (nobody is threatened or robbed because he was touched: that word is read before it is said)
+    if (items.length === 1 && !(items[0].bad || items[0].opt.harm)) { ii.fireOn(cand, items[0].opt); return true; }
     return open(cand);
   }
   function close() {
@@ -257,7 +258,7 @@
   }
   function stale() {
     const c = W.cand, t = c && c.t, P = CBZ.player;
-    if (!t || t.dead) return true;
+    if (!t || t.dead && !W.dead) return true;                 // (on a body they stand as on anybody)
     const p = t.pos || (t.group && t.group.position) || (t.x != null ? t : null);
     if (!p || !P || !P.pos) return false;
     const reach = (I() && I().REACH) || 5.2;

@@ -296,7 +296,7 @@
     I.register("ped:civ", {
       id: "loyal-hand-gun", slot: "k", prio: 58,
       canShow: function (p) { return isCrew(p) && hasSpareGun(); },
-      label: function () { return "Hand over"; },
+      label: function () { return "Give a gun"; },
       onSelect: function (p) {
         CBZ.cityHandGun(p, FPS_TO_PED[heldWeaponId()] ? heldWeaponId() : null);
       },
@@ -307,7 +307,7 @@
     I.register("ped:civ", {
       id: "loyal-slip-cash", slot: "l", prio: 40,
       canShow: function (p) { return isCrew(p) && canAfford(cheapestGun()); },
-      label: function () { return "Bribe $" + slipAmount(); },
+      label: function () { return "Give $" + slipAmount(); },
       onSelect: function (p) {
         const amt = slipAmount();
         if (!canAfford(amt)) { note("Not enough on you.", 1.4); return; }

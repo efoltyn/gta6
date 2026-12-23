@@ -1097,7 +1097,7 @@
   });
   addEventListener("blur", function () { eDown = false; });
   document.addEventListener("mousedown", function (e) {
-    if (e.button !== 0 || !document.pointerLockElement || !cityHands()) return;
+    if (e.button !== 0 || !document.pointerLockElement || !cityHands() && !(CBZ.game && CBZ.game.mode === "escape" && CBZ.game.state === "playing")) return;      // (in the prison as well)
     const v = VB(), pa = me();
     if (!v || !pa || !v.holding(pa)) return;
     if (CBZ.cityHasGun && CBZ.cityHasGun()) return;

@@ -174,15 +174,20 @@
   }
   let zoned = false, OFFERS = []; function zone() {
     const I = CBZ.interactions; if (zoned || !I || !I.registerZone) return; zoned = true; const T = { x: 0, y: 0, z: 0, q: null }, awake = function (t) { return !!(t && t.q && !t.q.busy && t.q.c.st !== "in"); }, silent = function (t) { return awake(t) && !!t.q.c.me && t.q.c.st !== "talked" && !t.q.c.bought && !t.q.c.scared; };
-    I.registerZone({ id: "zone-hospital-bed", kind: "hospitalbed", prio: 11, driving: false, find: function () { const q = at(); if (!q) return null; T.x = q.b.x; T.y = q.b.top || (q.b.y || 0) + 0.6; T.z = q.b.z; T.q = q; return T; },
+    // (what he has brought: one thing has its own word, two stand behind "Give")
+    const flower = function (t) { return awake(t) && !!(CBZ.cityEcon && CBZ.cityEcon.count && CBZ.cityEcon.count("Flowers") > 0); }, purse = function (t) { return silent(t) && (g.cash | 0) >= MONEY; };
+    I.registerZone({ id: "zone-hospital-bed", kind: "hospitalbed", person: true, prio: 11, driving: false, find: function () { const q = at(); if (!q) return null; T.x = q.b.x; T.y = q.b.top || (q.b.y || 0) + 0.6; T.z = q.b.z; T.q = q; return T; },
       options: OFFERS = [
-        { id: "hospital-flowers", slot: "e", label: "Give flowers", canShow: function (t) { return awake(t) && !!(CBZ.cityEcon && CBZ.cityEcon.count && CBZ.cityEcon.count("Flowers") > 0); }, onSelect: function () { act("flowers"); } },
-        { id: "hospital-ask", slot: "i", label: function (t) { return t && t.q && t.q.c.g === "f" ? "Talk to her" : "Talk to him"; }, canShow: function (t) { return !!(t && t.q && !t.q.busy); }, onSelect: function () { act("ask"); } },
-        { id: "hospital-money", slot: "j", label: "Give $" + MONEY, canShow: function (t) { return silent(t) && (g.cash | 0) >= MONEY; }, onSelect: function () { act("money"); } },
+        { id: "hospital-ask", slot: "e", prio: 4, label: function (t) { return t && t.q && t.q.c.g === "f" ? "Talk to her" : "Talk to him"; }, canShow: function (t) { return !!(t && t.q && !t.q.busy); }, onSelect: function () { act("ask"); } },
+        { id: "hospital-give", slot: "i", prio: 3, label: "Give", canShow: function (t) { return flower(t) && purse(t); }, next: function () { return [
+          { id: "hospital-flowers", label: "Give flowers", canShow: flower, fn: function () { act("flowers"); } },
+          { id: "hospital-money", label: "Give $" + MONEY, canShow: purse, fn: function () { act("money"); } }]; } },
+        { id: "hospital-flowers", slot: "i", prio: 3, label: "Give flowers", canShow: function (t) { return flower(t) && !purse(t); }, onSelect: function () { act("flowers"); } },
+        { id: "hospital-money", slot: "j", label: "Give $" + MONEY, canShow: function (t) { return purse(t) && !flower(t); }, onSelect: function () { act("money"); } },
         { id: "hospital-word", slot: "k", bad: true, label: "Threaten", canShow: silent, onSelect: function () { act("word"); } },
         { id: "hospital-off", slot: "k", bad: true, label: "Pull the plug", canShow: function (t) { return !!(t && t.q && !t.q.busy && t.q.c.st === "in" && night()); }, onSelect: function () { act("off"); } },
       ] });
-    (CBZ.dockWords = CBZ.dockWords || []).push(function () { if (!WARD) return null; const q = at(); if (!q) return null; T.q = q; const L2 = OFFERS.filter(function (o) { return !o.canShow || o.canShow(T); }); return { name: q.c.n, set: L2.map(function (o) { return { id: o.id, label: typeof o.label === "function" ? o.label(T) : o.label, fn: function () { o.onSelect(T); } }; }) }; });        // (by the thumb: city/interactions.js)
+    (CBZ.dockWords = CBZ.dockWords || []).push(function () { if (!WARD) return null; const q = at(); if (!q) return null; T.q = q; const L2 = OFFERS.filter(function (o) { return !o.canShow || o.canShow(T); }); return { name: q.c.n, set: L2.map(function (o) { return { id: o.id, label: typeof o.label === "function" ? o.label(T) : o.label, fn: function () { I.fireOn({ t: T, kind: "hospitalbed", layers: [], d: 0 }, o); } }; }) }; });        // (by the thumb: city/interactions.js)
     if (I.describe) I.describe("hospitalbed", function (t) { return { label: t.q.c.n, note: t.q.c.st === "in" ? "Asleep" : "Awake" }; });
   }
 

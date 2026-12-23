@@ -378,7 +378,7 @@
     // once an answer is chosen the card FREEZES for the beat — a pool option
     // consumed by the choice must not re-label the row it just fired from
     if (dlg.phase === "beat" && dlg.lastRows) return dlg.lastRows;
-    const pass = rows && rows._pass;
+    const pass = rows && rows._pass && (rows._pass._raw || rows._pass);        // (all of it: what he may say may stand behind a word, city/peoplewords.js)
     // bind the pool option the intent asked for (label + onSelect reused verbatim)
     dlg.aPool = null;
     if (dlg.a.poolId && pass) {

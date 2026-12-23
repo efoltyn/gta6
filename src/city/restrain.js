@@ -168,7 +168,7 @@
     // YOUR hands do it: turn him, wrists behind his back, the ratchet. Anyone
     // else's (a crew offshore) is tied where he stands.
     const v = VB();
-    const S = v && ped.restraint.by === "player" && pa() ? v.cuff(pa(), ped, { far: true }) : null;
+    const S = v && ped.restraint.by === "player" && pa() ? v.cuff(pa(), ped, { far: true, force: !!(opts && opts.held) }) : null;        // (held: he has him by the collar and his struggle is over; the rule about hands up, systems/arrest.js, is for whoever stands free. Without it the ties were on and the grip never let go)
     if (!S) { tie(ped, true); if (CBZ.sfx) CBZ.sfx("reload"); }
     // tying up a clean citizen IS a crime — the block sees it like any mugging.
     // But only when it was YOU: `by` is the taker, and an NPC crew's kidnapping
@@ -440,44 +440,15 @@
     const car = nearStowCar(P.pos.x, P.pos.z, true), d = TD ? TD.at(P.pos) : null;
     return d && (!car || Math.hypot(d.x - P.pos.x, d.z - P.pos.z) < Math.hypot(car.pos.x - P.pos.x, car.pos.z - P.pos.z)) ? () => TD.put(p, d) : car ? () => stowStart(car, { trunk: true, enter: false }) : null;
   }
+  /* BY THE THUMB THE SAME WORDS AS ON THE KEYS: what is registered on "pedheld" below, in the order of city/peoplewords.js
+     (it stood here a second time, five at once, with conditions of its own). Asked by whoever wants to know whom he holds,
+     so it is read ten times a second and not each time. */
+  const heldWords = { t: null, verb: "", at: -1e9, set: null, busy: false };
   function heldTouchSet(S) {
-    const p = S && S.t;
-    if (p && p.dead && (S.verb === "carry" || S.verb === "drag")) {
-      const put = deadIn(p), out = put ? [{ id: "putIn", label: "Put in", fn: put }] : [], thWord = S.verb === "carry" && HV() ? HV().throwWord() : "";
-      if (thWord && thWord !== "Slam") out.push({ id: "throw", label: thWord, fn: () => { if (CBZ.grapple) CBZ.grapple.release(true); } });
-      if (S.verb === "drag") out.push({ id: "carry", label: "Carry", fn: () => deadUp(p) });
-      out.push({ id: "setDown", label: S.verb === "drag" ? "Let go" : "Drop", fn: () => { if (CBZ.grapple) CBZ.grapple.release(false); } });
-      return out;
-    }
-    if (!p || p.dead) return null;
-    const gun = !!(CBZ.cityHasGun && CBZ.cityHasGun());
-    const thWord = HV() ? HV().throwWord() : "Throw";
-    const out = [];
-    if (isHostage(p) || S.verb === "shield") {
-      if (p.kind !== "cop" && (!p.robbed || (p._milli && !p._milliShaken))) {
-        out.push({ id: "rob", label: "Rob", fn: () => robHeld(p) });
-      }
-      if (p.kind !== "cop") {
-        out.push({ id: "ransom", label: "Ransom", fn: () => { if (CBZ.cityReleaseHostage) CBZ.cityReleaseHostage(true); } });
-      }
-      out.push({ id: "throw", label: thWord, fn: () => { if (CBZ.grapple) CBZ.grapple.release(true); } });
-      if (gun) out.push({ id: "execute", label: "Execute", fn: () => executeHeld(p) });
-      out.push({ id: "letGo", label: "Let go", fn: () => { if (CBZ.cityReleaseHostage) CBZ.cityReleaseHostage(false); else if (CBZ.grapple) CBZ.grapple.release(false); } });
-      return out;
-    }
-    if (S.verb === "grab") {
-      out.push({ id: "throw", label: thWord, fn: () => { if (CBZ.grapple) CBZ.grapple.release(true); } });
-      out.push({ id: "carry", label: "Carry", fn: () => { const v = VB(); if (v && pa()) v.carry(pa(), p); } });
-      if (p.kind !== "cop" && (!p.robbed || (p._milli && !p._milliShaken))) {
-        out.push({ id: "rob", label: "Rob", fn: () => robHeld(p) });
-      }
-      if (gun && p.kind !== "cop" && p !== g.cityPartner) {
-        out.push({ id: "hostage", label: "Hostage", fn: () => { clearHeldHostage(p); if (CBZ.cityTakeHostage) CBZ.cityTakeHostage(p); } });
-      }
-      out.push({ id: "setDown", label: "Drop", fn: () => { if (CBZ.grapple) CBZ.grapple.release(false); } });
-      return out;
-    }
-    return null;
+    const p = S && S.t, I = CBZ.interactions, W = heldWords; if (!p || W.busy || !I || !I.wordsOf) return null;
+    const now = performance.now(); if (W.t === p && W.verb === S.verb && now - W.at < 100) return W.set;
+    W.busy = true; try { W.set = I.wordsOf({ t: p, kind: "pedheld", layers: ["pedheld"], d: 0, held: true }).map((v) => ({ id: v.id, label: v.label, fn: () => { W.at = -1e9; v.fn(); } })); } finally { W.busy = false; }
+    W.t = p; W.verb = S.verb; W.at = now; return W.set;
   }
   if (CBZ.handVerbs && CBZ.handVerbs.games) {
     CBZ.handVerbs.games.city = {
@@ -1136,7 +1107,14 @@
     const v = VB(), me = pa(), H = HV(); if (!v || !me || !deadBody(p) || v.holding(me)) return false;
     const S = v[verb](me, p, Object.assign({ explicit: true }, H && H.farOpts ? H.farOpts(p) : null)); if (S && CBZ.sfx) CBZ.sfx("whoosh"); return !!S;
   }
-  function deadUp(p) { const v = VB(), S = v && v.sessionOf(pa()); if (S) v.release(S, "set"); let n = 0; const go = () => { if (!deadTake(p, "carry") && ++n < 12) setTimeout(go, 120); }; go(); }
+  // FROM THE SHOULDER TO THE GROUND, BY THE ARMS, AND BACK UP: whoever cannot walk is dragged from where he hangs ("Drag"), and
+  // picked up again where he is dragged ("Carry"). He slides off the shoulder first (set on his feet he would stand there); the
+  // hands take him as soon as he lies.
+  const limp = (p) => !!p && (!!p.dead || downed(p));
+  function swap(p, verb) {
+    const v = VB(), S = v && v.sessionOf(pa()), H = HV(); if (S) v.release(S, verb === "drag" ? "drop" : "set"); let n = 0;
+    const go = () => { const me = pa(); if (!me || !limp(p)) return; const ok = p.dead ? deadTake(p, verb) : !v.holding(me) && !!v[verb](me, p, Object.assign({ explicit: true }, H && H.farOpts ? H.farOpts(p) : null)); if (!ok && ++n < 25) setTimeout(go, 120); }; go();
+  }
   I.register("corpse", {
     id: "rs-dead-carry", slot: "e", prio: 60, canShow: (p, ctx) => !ctx.driving && canClinch(ctx) && handsFree() && deadBody(p) && !(VB() && VB().holding(pa())),
     label: "Pick up", onSelect: (p) => deadTake(p, "carry"),
@@ -1178,14 +1156,15 @@
   });
   I.register("pedheld", {
     id: "rs-hand-cuff", slot: "e", hold: true, prio: 90, bad: true,
-    canShow: (p, ctx) => !!binding(ctx) && cuffablePed(p) &&
+    // (whom he holds by the collar is "grappled", and cuffablePed is about people nobody has: the ties never showed)
+    canShow: (p, ctx) => !!binding(ctx) && !!p && !p.dead && p.kind !== "cop" && !isChildPed(p) &&
       (isHostage(p) || (st(p) === "grappled" && p.restraint && p.restraint.t >= WEAR_T)),
     label: bindLabel,
     // the hold lets go and the cuff turns him (CBZ.verbs.cuff)
     onSelect: (p) => {
       if (!useBinding()) return;
       if (st(p) === "grappled") { p.restraint = null; untrack(p); if (p === handPed) handPed = null; }
-      cuff(p);
+      cuff(p, { held: true });
     },
   });
   I.register("pedheld", {
@@ -1207,6 +1186,16 @@
     canShow: (p) => { const H = heldTarget(); return !!(H && H.kind === "hold" && !isHostage(p)); },
     label: "Carry",
     onSelect: (p) => { const v = VB(); if (v && pa()) v.carry(pa(), p); },
+  });
+  I.register("pedheld", {
+    id: "rs-hand-up", slot: "i", prio: 86, label: "Carry",
+    canShow: (p) => { const H = heldTarget(); return !!(H && H.kind === "drag" && limp(p)); },
+    onSelect: (p) => swap(p, "carry"),
+  });
+  I.register("pedheld", {
+    id: "rs-hand-drag", slot: "j", prio: 78, label: "Drag",
+    canShow: (p) => { const H = heldTarget(); return !!(H && H.kind === "carry" && limp(p)); },
+    onSelect: (p) => swap(p, "drag"),
   });
   I.register("pedheld", {
     id: "rs-hand-shield", slot: "j", prio: 85, bad: true,

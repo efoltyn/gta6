@@ -1146,7 +1146,7 @@
       onSelect: function (t) { order({ by: by(), verb: "kill", target: t }); } });
     // BEAT HIM: fists, until he is down. Your own crew's work only.
     I.register("ped", { id: "order-beat", prio: 66, harm: true, campaignSafe: true, forceYes: true, anyone: true,
-      canShow: function (t) { return markable(t) && !isKo(t) && crewHands(t) && !t.restraint && !(PF.target === t && PF.mode === "take"); }, label: "Beat him",
+      canShow: function (t) { return markable(t) && !isKo(t) && crewHands(t) && !t.restraint && !(PF.target === t && PF.mode === "take"); }, label: function (t) { const w = t && (t.gender === "f" || t.female) ? "Beat her" : "Beat him"; return CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep(w) : w; },
       onSelect: function (t) { order({ by: by(), verb: "take", target: t }); } });
     // THREATEN: anyone awake (THREATEN below)
     I.register("ped", { id: "threaten", prio: 64, harm: true, campaignSafe: true, forceYes: true, anyone: true,
@@ -1165,7 +1165,7 @@
       canShow: function (t) { return markable(t) && !isKo(t) && stateHands() && !t.restraint && !stateBody(t) && !t._presOfficer && !t._presStaff && t.kind !== "cop"; },
       label: "Escort out", onSelect: function (t) { order({ by: "president", verb: "escort", target: t }); } });
     I.register("ped", { id: "order-tail", wheel: true, prio: 20, campaignSafe: true, anyone: true,
-      canShow: function (t) { return markable(t) && !isKo(t) && !!CBZ.followerOrder && freeMan(); },
+      canShow: function (t) { return markable(t) && !isKo(t) && !t.restraint && !!CBZ.followerOrder && freeMan(); },
       label: "Tail", onSelect: function (t) { order({ by: by(), verb: "tail", target: t }); } });
 
     // ---- on your own man: his orders, decided like any other ----

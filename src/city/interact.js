@@ -1594,7 +1594,7 @@
   // (Recruit is city/playergang.js's: the question, and what he says to it.)
   // (a dealer or a man with a crew, with whatever he has; and whoever has no trade and carries three of them. Asked in every scan of everybody: no price here)
   const toSell = function (ctx) { const d = drugIn(ctx); return d && (ctx.role === "dealer" || ctx.role === "gangster" || !ctx.role && ctx.items[d] >= 3) ? d : null; };
-  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, thumb: true, canShow: (p) => !isKo(p) && !(p.boughtT && CBZ.now - p.boughtT < 8000), needsItem: toSell,
+  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, thumb: true, canShow: (p) => !isKo(p) && !p.restraint && !(p.boughtT && CBZ.now - p.boughtT < 8000), needsItem: toSell,
     label: (p) => { const o = CBZ.cityDealPrice && CBZ.cityDealPrice(p), t = o ? "Sell $" + o.price : "Sell"; if (o && CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(t); return t; }, onSelect: (p) => CBZ.cityDealTo(p) });
 
   // ---- LIVING PED, slot L ----
@@ -1800,7 +1800,7 @@
     id: "fol-bags", slot: "i", prio: 44,
     canShow: (p) => mine(p) && !p._cbzSeat && !p._cbzHeldBag &&
       !!(CBZ.cashBags && CBZ.cashBags.count && CBZ.cashBags.count() > 0),
-    label: "Grab",
+    label: CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep("Carry money") : "Carry money",      // (it said "Grab", as the hands do)
     onSelect: (p) => { if (!CBZ.followerOrder(p, "bags", {})) CBZ.city.note("No loose money in reach.", 1.6); },
   });
 

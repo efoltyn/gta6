@@ -51,7 +51,7 @@
   const RANGE = 3.2;          // m: a man you can put a hand on in a step
   const HOLD_T = 0.9;         // s: the man you were facing keeps his verbs this long after a glance away
   const KEYS = ["E", "J", "K", "L"];
-  const MAX_VERBS = 4;
+  const MAX_VERBS = 3;        // (three at the most, and no word for "the rest": owner, 2026-12-23. See THREE below)
 
   function PD() { return CBZ.prisonDemand || null; }
   function demandOn(a) { const D = PD(); return D ? D.of(a) : null; }
@@ -118,7 +118,7 @@
     /* HIS ANSWER IS THE NEXT FOUR (entities/ai.js CBZ.prisonResp): what he
        held out, what he said, what you called him over for. One word each. */
     accept:   { label: "Accept",    fn: (a) => CBZ.prisonResp.accept(a) },
-    more:     { label: "More",      fn: (a) => CBZ.prisonResp.more(a) },
+    more:     { label: "Haggle",    fn: (a) => CBZ.prisonResp.more(a) },
     leave:    { label: "Leave",     fn: (a) => CBZ.prisonResp.leave(a) },
     fight:    { label: "Fight",     fn: (a) => CBZ.prisonResp.fight(a) },
     order:    { label: "Order",     fn: (a) => CBZ.prisonResp.order(a) },
@@ -127,6 +127,9 @@
     recruit:  { label: "Recruit",   fn: (a) => CBZ.prisonResp.recruit(a) },
     attack:   { label: "Attack",    fn: (a) => CBZ.prisonResp.attack(a) },
     seize:    { label: "Grab",      fn: (a) => CBZ.prisonResp.seize(a) },
+    // ---- A WORD THAT LEADS TO OTHERS (THREE below)
+    rough:    { label: "Get rough", fn: (a) => leads(a, "rough") },
+    men:      { label: "Send men",  fn: (a) => leads(a, "men") },
     // THREATEN took Punch's seat on the panel (owner 2026-11-21: the red
     // button already punches). systems/intimidate.js reads him against you.
     threaten: { label: "Threaten",  fn: (a) => (CBZ.prisonThreaten ? CBZ.prisonThreaten(a) : { ok: false, msg: "" }) },
@@ -360,7 +363,8 @@
 
   /* ==========================================================================
      WHAT YOU CAN DO TO THIS MAN, RIGHT NOW. Every verb below changes the sim;
-     none is here to fill a row. At most four, the obvious one first.
+     none is here to fill a row. The obvious one first; what is more than three
+     stands behind a word that leads to it (THREE below).
      ========================================================================== */
   function verbsFor(a) {
     // authored campaign beats replace the lot
@@ -372,7 +376,8 @@
     const H = CBZ.handVerbs ? CBZ.handVerbs.held() : null;
     if (H && H.t === a) {
       const out = H.set.map(function (x) { return "h:" + x.id; });
-      if (H.kind === "hold" && !staff(a) && CBZ.game.role !== "cop") out.push("steal");
+      // (his pockets, and then the throw is the red button's alone, as in the city: touch.js fireAction, grapple.js)
+      if (H.kind === "hold" && !staff(a) && CBZ.game.role !== "cop") { const i = out.indexOf("h:throw"); if (i >= 0) out.splice(i, 1); out.unshift("steal"); }
       return out;
     }
     // HE IS ON THE FLOOR (inmate, guard or warden): Search while he has
@@ -383,7 +388,9 @@
       const left = E && E.rollDrops ? E.rollDrops(a, { peek: true }) : null;
       const out = [];
       if (!a.looted && (!left || left.cigs > 0 || left.items.length)) out.push("frisk");
-      out.push("pickUp", "drag", "kick");
+      out.push("pickUp", "drag");
+      // (the boot is the red button's, on whoever lies before him; with his hands behind his back it is the forehead)
+      if (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) out.push("kick");
       return out;
     }
     // HELD AT GUNPOINT: a drawn gun outranks a conversation
@@ -426,8 +433,8 @@
       const out = cuffOk(a) ? ["search", "detain"] : ["search"];
       if (a._shankOut) out.unshift("odrop");
       else if (a.aiState === "fight" || (a.huntPlayer || 0) > 0 || (a.playerGrudge || 0) >= 6) out.push("oback");
-      // out of his own cell: the order back to it (world/cellblock.js walks him)
-      if (!a._shankOut && a.aiState !== "fight" && outOfCell(a)) out.push("ocell");
+      // out of his own cell: the order back to it (world/cellblock.js walks him), once he has backed off
+      else if (outOfCell(a)) out.push("ocell");
       return out;
     }
     // THE MAN WHO REPORTED YOU, once you know it: lean on him, pay him, or take hold of him
@@ -480,12 +487,11 @@
       : recruiting ? "join"
       : crewWork ? "work"
       : null;
-    // FOUR SEATS, ALWAYS FILLED (owner on iPad: "there's not enough"): with no
-    // headline the fourth is a threat (the fist is the red button's). Trade stays first because it is
-    // the E key, and E on a man you happen to face must never be an assault.
-    // the fourth seat is what you are to him: a man you lead (or could bring
-    // in) is given an Order; anybody else is leaned on
-    return head ? [head, "trade", "steal", "grab"] : ["trade", "steal", "grab", RS && RS.canOrder(a) ? "order" : "threaten"];
+    // Trade stays first because it is the E key, and E on a man you happen to
+    // face must never be an assault. The last is what you are to him: a man you
+    // lead (or could bring in) is given an Order; anybody else is leaned on
+    const lead = RS && RS.canOrder(a);
+    return head ? [head, "trade", "steal", "grab"].concat(lead ? [] : ["threaten"]) : ["trade", "steal", "grab", lead ? "order" : "threaten"];
   }
 
   // a payoff cleans heat; with nothing on your file it would buy nothing
@@ -549,6 +555,27 @@
   // CONDITION for the button, not a word printed on it, so without one there
   // is no Tie at all.
   function hasRope() { return !!(CBZ.econ && CBZ.econ.hasItem && CBZ.econ.hasItem("Bedsheet Rope")); }
+  /* THREE, AND ONE WORD LEADS TO THE NEXT (owner, 2026-12-23: "One option leads to another"). The city's rule
+     (city/interactions.js, city/peoplewords.js) on the jail's own cluster: a row that is longer than three has its hands
+     step back behind "Get rough" (what he does to him), and what his men are to do with him behind "Send men". The word
+     said, those stand on the same man, alone, until one is said, he walks off or the time is up. */
+  const GROUPS = [["men", ["attack", "seize"]], ["rough", ["steal", "shove", "threaten"]], ["rough", ["rough", "steal", "shove", "grab", "threaten"]]];
+  const LEAD_S = 8;
+  let said = null;             // { a, w, until }
+  const wallS = () => performance.now() / 1000;
+  function leads(a, w) { said = { a: a, w: w, until: wallS() + LEAD_S }; cooldown = 0.2; return { ok: true, msg: "" }; }
+  function three(v, a) {
+    if (said && (said.a !== a || wallS() > said.until)) said = null;
+    if (v.length <= MAX_VERBS) { said = null; return v; }
+    const behind = {};
+    for (let i = 0; i < GROUPS.length && v.length > MAX_VERBS; i++) {
+      const w = GROUPS[i][0], L = v.filter(function (x) { return GROUPS[i][1].indexOf(x) >= 0; }); if (L.length < 2) continue;
+      const at = v.indexOf(L[0]), all = L.reduce(function (o, x) { return o.concat(x === w ? behind[w] : x); }, []);
+      v = v.filter(function (x) { return L.indexOf(x) < 0; }); v.splice(at, 0, w); behind[w] = all;
+    }
+    if (said && behind[said.w]) return behind[said.w];
+    said = null; return v;
+  }
   function capVerbs(v, a) {
     if (v.indexOf("restrain") >= 0 && !hasRope()) v = v.filter(function (x) { return x !== "restrain"; });
     // a pocket is an arm away (economy.js pocketReach): out of reach, no Pickpocket
@@ -561,6 +588,7 @@
       if (hit >= 0 && v.indexOf("headbutt") < 0) { v = v.slice(); v[hit] = "headbutt"; }
       v = v.filter(function (x) { return !isHand(x) && x !== "grab" && C.verbAllowed(x); });
     }
+    v = three(v, a);
     return v.length > MAX_VERBS ? v.slice(0, MAX_VERBS) : v;
   }
 
@@ -720,7 +748,7 @@
      verbs down from his shoulder, beside his body (never over his head: that
      is where his words go).
      ========================================================================== */
-  const ROWS = 5;   // name + MAX_VERBS
+  const ROWS = MAX_VERBS + 1;   // (his name on top)
   function anchorOf(a) {
     const q = a.group.position;
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
@@ -832,6 +860,7 @@
     }
     const fn = verbFn(v);
     if (!fn) return;
+    said = null;                                 // (one of them is said: his others are there again)
     const out = fn(who);
     if (out && out.msg) sayResult(who, out.msg, 2.8);
   }

@@ -342,7 +342,7 @@
   I.register("ped:civ", {
     id: "guard-card", prio: 28, bad: true, anyone: true, campaignSafe: true, koOk: true,
     canShow: function (p, ctx) { return !(ctx && ctx.driving) && !p.dead && roleOf(p) === "security" && hasCard(p); },
-    label: "Take",
+    label: CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep("Take card") : "Take card",
     onSelect: function (p) { takeCard(p); },
   });
 

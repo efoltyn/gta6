@@ -1783,21 +1783,21 @@
     opt("pg-sell", 68, function () { return keep("Sell here"); }, function (p) { return mine(p) && postKind(p) !== "sell" && !p._cbzSeat; }, function (p) { order([p], "sell"); }, false, true);
     opt("pg-home", 66, "Go home", function (p) { return mine(p) && postKind(p) !== "home" && hasHome(); }, function (p) { order([p], "home"); });
     // the same, to everybody in earshot (his wheel)
-    opt("pg-all-come", 34, "Everyone come", function (p) { return mine(p) && others(p, function (o) { return !following(o); }); },
+    opt("pg-all-come", 34, keep("Everyone come"), function (p) { return mine(p) && others(p, function (o) { return !following(o); }); },
       function () { order(earshot(30), "follow"); }, true);
-    opt("pg-all-hold", 33, "Everyone hold", function (p) { return mine(p) && others(p, following); },
+    opt("pg-all-hold", 33, keep("Everyone hold"), function (p) { return mine(p) && others(p, following); },
       function () { order(earshot(30).filter(following), "corner"); }, true);
-    opt("pg-all-home", 32, "Everyone home", function (p) { return mine(p) && hasHome() && others(p, function (o) { return postKind(o) !== "home"; }); },
+    opt("pg-all-home", 32, keep("Everyone home"), function (p) { return mine(p) && hasHome() && others(p, function (o) { return postKind(o) !== "home"; }); },
       function () { order(earshot(30), "home"); }, true);
-    opt("pg-colours", 20, "Wear my colours", function (p) { const c = playerShirt(); return mine(p) && c != null && c !== ensure().color && vivid(c) && !flown(c); },
+    opt("pg-colours", 20, keep("Wear my colours"), function (p) { const c = playerShirt(); return mine(p) && c != null && c !== ensure().color && vivid(c) && !flown(c); },
       function (p) { recolour(playerShirt()); say(p, pick(["Looks better anyway.", "Alright. New colours."]), 2.2); }, true);
     // the compound (city/compoundcrew.js): the people with you man it, the
     // people on it come back, the driver takes the wheel
-    opt("pg-cc-post", 31, "Man the compound", function (p) { return mine(p) && following(p) && ccHas("cc-post"); },
+    opt("pg-cc-post", 31, keep("Man the compound"), function (p) { return mine(p) && following(p) && ccHas("cc-post"); },
       function () { CBZ.compoundCrew.menuDo("cc-post"); }, true);
-    opt("pg-cc-back", 31, "Back with me", function (p) { return !!(p && !p.dead && p._compoundCrew) && ccHas("cc-back"); },
+    opt("pg-cc-back", 31, keep("Back with me"), function (p) { return !!(p && !p.dead && p._compoundCrew) && ccHas("cc-back"); },
       function () { CBZ.compoundCrew.menuDo("cc-back"); }, true);
-    opt("pg-cc-drive", 31, "Take the wheel", function (p) { return !!(p && !p.dead && (p._compoundCrew || mine(p))) && ccHas("cc-drive"); },
+    opt("pg-cc-drive", 31, keep("Take the wheel"), function (p) { return !!(p && !p.dead && (p._compoundCrew || mine(p))) && ccHas("cc-drive"); },
       function () { CBZ.compoundCrew.menuDo("cc-drive"); }, true);
   })();
 
