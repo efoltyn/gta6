@@ -352,8 +352,9 @@
     const P = CBZ.player; if (!P || !P.pos) return;
     let best = null, bd = 14;
     for (const p of CBZ.cityPeds || []) { if (!isAgent(p)) continue; const d = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < bd) { bd = d; best = p; } }
-    if (best) startPitch(best);
+    if (best) { startPitch(best); if (hangPitch) hangPitch(best); }
   };
+  let hangPitch = null;     // (wire() sets it: what he can be asked about the house he named)
 
   /* ============================================================
      4. THE HALL OF A HOUSE YOU OWN: the safe, the gun rack, the wardrobe.
@@ -863,41 +864,77 @@
       I.describe("homewardrobe", function () { return { label: "", note: "" }; });
     }
 
-    // ---- the agent ----
-    const A = function (id, prio, label, canShow, onSelect, wheel) {
-      I.register("ped:vendor", { id: id, prio: prio, campaignSafe: true, forceYes: true, wheel: !!wheel, label: label, canShow: canShow, onSelect: onSelect });
-    };
-    A("home-ask", 70, "Ask about homes", function (p) { return isAgent(p) && !pitchOf(p); }, startPitch);
-    A("home-see", 74, "See it", function (p) { const l = isAgent(p) && pitchLot(p); return !!l && !hasKey(l); },
-      function (p) {
-        const l = pitchLot(p);
-        if (!view(l, p)) return;
+    // ---- the agent: ONE WORD LEADS TO THE NEXT (city/interactions.js `next`). Three words at the most, always.
+    //   Homes -> See it / Dearer / Cheaper (the house is named in what he says) -> Buy / Finance / Rent once the key is in your hand
+    //   My homes (only when you own one) -> which one (names, nearest first) -> Sell / Pay off / Pay half;  Sell -> Accept / Reject
+    //   Hangar when the penthouse is yours and the hangar is not
+    const kept = function (raw) { return function (t, c) { const s0 = typeof raw === "function" ? raw(t, c) : raw; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s0); return s0; }; };
+    const w = function (id, label, fn, nx) { return { id: id, label: kept(label), fn: fn, next: nx, say: true }; };
+    const fin = function (l) { const z = Z(), fq = l && z && z.financeQuoteForLot ? z.financeQuoteForLot(l) : null; return fq && fq.approved !== false ? fq : null; };
+    const rentOf = function (l) { const z = Z(); return l && z && z.rentEstimateForLot ? z.rentEstimateForLot(l) : null; };
+    hangPitch = function (p) { if (I.then) I.then(p, pitchSet(p), {}); };
+    // what stands on the agent's tongue about the house he named (and, once you hold its key, how you take it)
+    function pitchSet(p) {
+      const s = pitchOf(p), l = s && pitchLot(p); if (!s || !l) return [];
+      if (hasKey(l)) {
+        const L = [w("home-buy", "Buy " + money(s.list[s.i].price), function (q) { if (buy(l, "cash", q)) q._pitch = null; })], f = fin(l), r = rentOf(l);
+        if (f) L.push(w("home-finance", "Finance " + money(f.down) + " down", function (q) { if (buy(l, "finance", q)) q._pitch = null; }));
+        if (r != null) L.push(w("home-rent", "Rent, " + money(r) + " a week", function (q) { if (buy(l, "rent", q)) q._pitch = null; }));
+        return L;
+      }
+      const L = [w("home-see", "See it", function (q) {
         const d = l.building && l.building.door;
+        if (!view(l, q)) return;
         if (d && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(d.x, d.z, nameOf(l)); } catch (e) {} }
-      });
-    A("home-buy", 73, function (p) { const s = pitchOf(p); return s ? "Buy " + money(s.list[s.i].price) : "Buy"; },
-      function (p) { return isAgent(p) && !!pitchOf(p); },
-      function (p) { const l = pitchLot(p); if (buy(l, "cash", p)) p._pitch = null; });
-    A("home-dearer", 72, "Dearer", function (p) { const s = isAgent(p) && pitchOf(p); return !!s && s.i < s.list.length - 1; }, function (p) { turn(p, 1); });
-    A("home-cheaper", 71, "Cheaper", function (p) { const s = isAgent(p) && pitchOf(p); return !!s && s.i > 0; }, function (p) { turn(p, -1); });
-    A("home-finance", 30, function (p) { const l = pitchLot(p), z = Z(), fq = l && z && z.financeQuoteForLot ? z.financeQuoteForLot(l) : null; return fq ? "Finance " + money(fq.down) + " down" : "Finance"; },
-      function (p) { const l = isAgent(p) && pitchLot(p), z = Z(), fq = l && z && z.financeQuoteForLot ? z.financeQuoteForLot(l) : null; return !!(fq && fq.approved !== false); },
-      function (p) { const l = pitchLot(p); if (buy(l, "finance", p)) p._pitch = null; }, true);
-    A("home-rent", 29, function (p) { const l = pitchLot(p), z = Z(), r = l && z && z.rentEstimateForLot ? z.rentEstimateForLot(l) : null; return r != null ? "Rent, " + money(r) + " a week" : "Rent"; },
-      function (p) { const l = isAgent(p) && pitchLot(p), z = Z(); return !!(l && z && z.rentEstimateForLot && z.rentEstimateForLot(l) != null); },
-      function (p) { const l = pitchLot(p); if (buy(l, "rent", p)) p._pitch = null; }, true);
-    A("home-hangar", 28, function () { return "Buy the hangar " + money(hangarPrice()); },
-      function (p) { return isAgent(p) && !!g.cityOwnsPenthouse && !g.cityOwnsHangar; }, buyHangar, true);
-
-    // ---- what you own: he sells it for you, he takes what the bank is owed ----
-    A("own-ask", 69, "Ask about my properties", function (p) { return isAgent(p) && !ownPitch(p) && ownedList().length > 0; }, startOwn);
-    A("own-sell", 73, function (p) { const m = ownCur(p); return m ? (ownPitch(p).sure === m.lot ? "Yes, sell it for " : "Sell it for ") + money(m.price) : "Sell it"; },
-      function (p) { return isAgent(p) && !!ownCur(p) && ownCur(p).price != null; }, sellOwn);
-    A("own-payoff", 72, function (p) { const m = ownCur(p); return "Pay off the bank " + money(m ? m.owe : 0); },
-      function (p) { const m = isAgent(p) && ownCur(p); return !!m && m.owe > 0 && (g.cash || 0) + (g.cityBank || 0) >= m.owe; }, function (p) { payOwn(p, 1); });
-    A("own-payhalf", 71, function (p) { const m = ownCur(p); return "Pay the bank " + money(m ? Math.round(m.owe * 0.5) : 0); },
-      function (p) { const m = isAgent(p) && ownCur(p); return !!m && m.owe > 0 && (g.cash || 0) + (g.cityBank || 0) >= Math.round(m.owe * 0.5); }, function (p) { payOwn(p, 0.5); });
-    A("own-next", 70, "The next one", function (p) { const s = isAgent(p) && ownPitch(p); return !!s && s.list.length > 1; }, function (p) { const s = ownPitch(p); s.i = (s.i + 1) % s.list.length; s.sure = null; tellOwn(p); });
+      }, pitchSet)];
+      if (s.i < s.list.length - 1) L.push(w("home-dearer", "Dearer", function (q) { turn(q, 1); }, pitchSet));
+      if (s.i > 0) L.push(w("home-cheaper", "Cheaper", function (q) { turn(q, -1); }, pitchSet));
+      return L;
+    }
+    // your own places, nearest first: names, three at the most (a third word "Farther" when there are more than three)
+    function ownNames(p) {
+      const s = ownPitch(p); if (!s) return [];
+      const P = CBZ.player && CBZ.player.pos, n = s.list.length, per = n > 3 ? 2 : 3;
+      const order = s.list.map(function (m, i) { return { m: m, i: i, d: P ? Math.hypot(m.lot.cx - P.x, m.lot.cz - P.z) : 0 }; }).sort(function (a, b) { return a.d - b.d; });
+      const page = (s.page | 0) * per % Math.max(1, n), L = [];
+      for (let k = 0; k < per && k < n; k++) {
+        const e = order[(page + k) % n], addr = addressOf(e.m.lot), nm = nameOf(e.m.lot), plain = !nm || /^(house|apartments|the house)$/i.test(nm);
+        L.push(w("own-pick" + e.i, plain ? (addr || nm) : nm, function (q) { const s2 = ownPitch(q); if (!s2) return; s2.i = e.i; s2.sure = null; s2.chosen = true; tellOwn(q); }, ownActs));
+      }
+      if (n > 3) L.push(w("own-next", "Farther", function (q) { const s2 = ownPitch(q); if (s2) s2.page = (s2.page | 0) + 1; }, ownNames));
+      return L;
+    }
+    function ownActs(p) {
+      const s = ownPitch(p), m = ownCur(p); if (!s || !m) return [];
+      if (!s.chosen && s.list.length > 1) return ownNames(p);
+      const L = [], have = (g.cash || 0) + (g.cityBank || 0);
+      if (m.price != null) L.push(w("own-sell", "Sell " + money(m.price), function (q) { sellOwn(q); }, sellAsk));
+      if (m.owe > 0 && have >= m.owe) L.push(w("own-payoff", "Pay off " + money(m.owe), function (q) { payOwn(q, 1); }, ownActs));
+      if (m.owe > 0 && have >= Math.round(m.owe * 0.5)) L.push(w("own-payhalf", "Pay " + money(Math.round(m.owe * 0.5)), function (q) { payOwn(q, 0.5); }, ownActs));
+      return L;
+    }
+    // (he has named the price: the offer stands alone)
+    function sellAsk(p) {
+      const s = ownPitch(p), m = ownCur(p); if (!s || !m || s.sure !== m.lot) return ownActs(p);
+      return [w("own-accept", "Accept", function (q) { sellOwn(q); }, function (q) { const s2 = ownPitch(q); return s2 && s2.list.length > 1 ? (s2.chosen = false, ownNames(q)) : []; }),
+              w("own-reject", "Reject", function (q) { const s2 = ownPitch(q); if (s2) s2.sure = null; say(q, "As you like."); }, ownActs)];
+    }
+    // the first words
+    const agentIds = function (p) {
+      if (!isAgent(p)) return [];
+      const L = ["home-ask"];
+      if (ownedList().length > 0) L.push("own-ask");
+      if (g.cityOwnsPenthouse && !g.cityOwnsHangar) L.push("home-hangar");
+      return L;
+    };
+    const A = function (id, prio, label, run, nx) {
+      const o = { id: id, prio: prio, campaignSafe: true, forceYes: true, say: true, label: kept(label), canShow: function (p) { return agentIds(p).indexOf(id) >= 0; }, onSelect: run };
+      if (nx) o.next = nx;
+      I.register("ped:vendor", o);
+    };
+    A("home-ask", 74, "Homes", function (p) { if (!pitchOf(p)) startPitch(p); else tell(p); }, pitchSet);
+    A("own-ask", 72, "My homes", startOwn, function (p) { return ownActs(p); });
+    A("home-hangar", 70, function () { return "Buy hangar " + money(hangarPrice()); }, buyHangar);
     // ---- the bank's own counter takes a mortgage payment too ----
     const isBanker = function (p) {
       const v = p && !p.dead && p.vendor; const b = v && v.building;
@@ -910,10 +947,17 @@
       sfx("coin"); say(p, typeof msg === "string" && msg ? msg : "That's come off what you owe.");
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     };
-    A("bank-mortgage-off", 40, function () { const m = owedMost(); return m ? "Pay off " + nameOf(m.lot) + " " + money(m.owe) : "Pay off the mortgage"; },
-      function (p) { const m = isBanker(p) && owedMost(); return !!m && (g.cash || 0) + (g.cityBank || 0) >= m.owe; }, function (p) { payBank(p, 1); }, true);
-    A("bank-mortgage-half", 39, function () { const m = owedMost(); return m ? "Pay " + money(Math.round(m.owe * 0.5)) + " off " + nameOf(m.lot) : "Pay the mortgage"; },
-      function (p) { const m = isBanker(p) && owedMost(); return !!m && (g.cash || 0) + (g.cityBank || 0) >= Math.round(m.owe * 0.5); }, function (p) { payBank(p, 0.5); }, true);
+    // ONE word at the bank's counter: what is owed on the house, and how much of it
+    I.register("ped:vendor", { id: "bank-mortgage", prio: 40, campaignSafe: true, forceYes: true, say: true, label: kept("Mortgage"),
+      canShow: function (p) { const m = isBanker(p) && owedMost(); return !!m && (g.cash || 0) + (g.cityBank || 0) >= Math.round(m.owe * 0.5); },
+      onSelect: function () {},
+      next: function () {
+        const m = owedMost(); if (!m) return [];
+        const have = (g.cash || 0) + (g.cityBank || 0), L = [];
+        if (have >= m.owe) L.push(w("bank-mortgage-off", "Pay off " + money(m.owe), function (q) { payBank(q, 1); }));
+        L.push(w("bank-mortgage-half", "Pay " + money(Math.round(m.owe * 0.5)), function (q) { payBank(q, 0.5); }));
+        return L;
+      } });
   }
 
   /* ---- WHAT YOU OWN, AT THE AGENT -------------------------------------------
@@ -945,8 +989,8 @@
     const list = ownedList();
     if (!list.length) { say(p, "You don't own anything I can sell."); return; }
     p._pitch = null;
-    p._own = { list: list, i: 0, until: T + 90, sure: null };
-    tellOwn(p);
+    p._own = { list: list, i: 0, until: T + 90, sure: null, chosen: list.length === 1, page: 0 };
+    if (list.length === 1) tellOwn(p); else say(p, "You have " + list.length + " places with me. Which one?");
   }
   function sellOwn(p) {
     const s = ownPitch(p), m = ownCur(p), z = Z(); if (!s || !m || !z || !z.sellByLot) return;
