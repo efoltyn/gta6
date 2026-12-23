@@ -290,7 +290,7 @@
       "body.touch #cityKillFeed{top:calc(170px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px))}" +
       "@media(max-width:560px) and (max-height:600px){body.touch #cityKillFeed{top:76px}}" +
       // (on its side the phone's right edge is FIRE, jump and the way out from 100 px down: beside the cash, then)
-      "@media(max-height:480px){body.touch #cityKillFeed{top:calc(52px + env(safe-area-inset-top,0px));right:calc(126px + env(safe-area-inset-right,0px))}}" +
+      "@media(max-height:480px){body.touch #cityKillFeed{top:calc(52px + env(safe-area-inset-top,0px));right:calc(152px + env(safe-area-inset-right,0px))}}" +
       // SURVIVAL HANGS IT UNDER THE PILLS. Every offset above is measured off
       // the CITY's top-right stack (cash, then the wanted bar, then room for a
       // situational pill) — but the disaster mode hides all of that and leaves

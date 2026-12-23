@@ -25,14 +25,14 @@
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/hud.css?v=nr1222+nukerocket1213+trunkped1214+fix1214+front1221">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
-<link rel="stylesheet" href="css/screens.css?v=noobj1022">
-<link rel="stylesheet" href="css/shark_title.css?v=noobj1022">
-<link rel="stylesheet" href="css/mobile.css?v=glass1222a+front1221">
+<link rel="stylesheet" href="css/screens.css?v=thumb1222b">
+<link rel="stylesheet" href="css/shark_title.css?v=thumb1222b">
+<link rel="stylesheet" href="css/mobile.css?v=thumb1222b+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=glass1222a">
-<link rel="stylesheet" href="css/campaign.css?v=glass1222a">
-<link rel="stylesheet" href="css/interact_touch.css?v=glass1222a">
-<link rel="stylesheet" href="css/title_hub.css?v=rail1031">
+<link rel="stylesheet" href="css/campaign.css?v=thumb1222b">
+<link rel="stylesheet" href="css/interact_touch.css?v=thumb1222c">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b">
 </head>
 <body class="campaign-build">
 <script>
@@ -1068,7 +1068,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=perf1222x"></script>
-<script src="src/systems/state.js?v=perf1222zg"></script>
+<script src="src/systems/state.js?v=thumb1222b"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1091,7 +1091,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
-<script src="src/systems/touch.js?v=glass1222a+trunkped1214+fix1214"></script>
+<script src="src/systems/touch.js?v=thumb1222c+trunkped1214+fix1214"></script>
 <script src="src/systems/touch_vehicle.js?v=glass1222a+dog1222b+nukerocket1213+front1221"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
@@ -1229,7 +1229,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/disasters.js?v=tsu1130+real78803b"></script>
 <!-- THE HANDS' VERBS (Grab, and the hold set that swaps in), one copy shared by
      the disaster dock (survival_interact.js) and the prison (interact.js). -->
-<script src="src/systems/handverbs.js?v=hostage1207"></script>
+<script src="src/systems/handverbs.js?v=thumb1222c"></script>
 <script src="src/systems/survival_interact.js?v=hands1022"></script>
 <script src="src/systems/survivalhud.js?v=pace1015"></script>
 <!-- THE DEAD PLAYER'S CAMERA on the disaster island: death orbit, pull-back,
@@ -2341,7 +2341,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same way. After phone_apps.js (contacts/script call into it), vehicles.js,
      playeraircraft.js, storage.js, realestate.js, boarding.js. -->
 <script src="src/city/assistant.js?v=war1222e+assist1212d"></script>
-<script src="src/city/killfeed.js?v=glass1222a"></script>
+<script src="src/city/killfeed.js?v=thumb1222b"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
      same way killfeed.js does — so it loads AFTER killfeed, leaving the feed
@@ -2357,7 +2357,7 @@ document.body.appendChild(b);}}catch(e){}})();
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
      bank.js, housing.js, minicities.js, citytemplates.js and club.js — all
      already loaded above — so it goes last in the city block. -->
-<script src="src/city/origins.js?v=perf1222ze&frontier1220+front1221"></script>
+<script src="src/city/origins.js?v=thumb1222b&frontier1220+front1221"></script>
 <!-- The one hitman pipe + the motel room HQ (wall of marks, gear case, the
      tiered ladder of marks) — activities' Crime doors and the campaign's
      merged opening both route through it. -->
@@ -2401,7 +2401,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_m_army.js?v=army1122j"></script>
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
      director drives the rooftop arrest, prison choice and contract chain. -->
-<script src="src/city/campaign_ui.js?v=phone1222b"></script>
+<script src="src/city/campaign_ui.js?v=thumb1222c"></script>
 <script src="src/city/campaign.js?v=perf1222j&frontier1220"></script>
 <script src="src/city/cinematics.js?v=rigid1122"></script>
 <script src="src/systems/humancontact.js?v=phone1222b+fall1208+arms1208+corpse1213-forget"></script>

@@ -1205,7 +1205,7 @@
      on lands (a voice on the phone): the old bottom reply strip is gone. */
   const DIRS = ["up", "left", "right"];
   const CP = { el: null, sub: null, who: null, line: null, bar: null, pad: null, btn: {}, open: false, ready: false,
-    t: 0, delay: 0, dur: 0, slots: {}, meta: null, speaker: null, picked: null };
+    t: 0, delay: 0, dur: 0, slots: {}, meta: null, speaker: null, picked: null, down: null };
   function cineFramed() { return !!(CBZ.cineActive && CBZ.cineActive()); }
   function ensureCine() {
     if (CP.el || !document.body) return CP.el;
@@ -1234,9 +1234,22 @@
     CP.bar = el.querySelector(".cine-timer i");
     CP.pad = el.querySelector(".cine-pad");
     DIRS.forEach(function (d) { CP.btn[d] = el.querySelector(".cine-ans[data-slot='" + d + "']"); });
+    /* A FINGER ANSWERS ONLY WITH A TOUCH THAT BEGAN ON THE ANSWER, a quarter of
+       a second after it stood there. The question comes up beside the thumb
+       that was hitting somebody: that blow is not a yes. */
+    const press = function (event) {
+      const b = event.target.closest && event.target.closest("[data-slot]");
+      CP.down = b && CP.ready && CP.t - CP.delay >= 0.25 ? b.getAttribute("data-slot") : null;
+    };
+    el.addEventListener("pointerdown", press);
+    el.addEventListener("touchstart", press, { passive: true });
     el.addEventListener("click", function (event) {
       const b = event.target.closest && event.target.closest("[data-slot]");
-      if (b) { event.preventDefault(); cinePick(b.getAttribute("data-slot")); }
+      if (!b) return;
+      event.preventDefault();
+      const d = b.getAttribute("data-slot"), began = CP.down; CP.down = null;
+      if (inputMode() === "touch" && event.isTrusted && began !== d) return;
+      cinePick(d);
     });
     return el;
   }
@@ -1303,7 +1316,10 @@
     CP.dur = to === false || to === 0 ? 0 : (isFinite(to) && to > 0 ? +to : 8);
     CP.t = 0; CP.ready = false; CP.open = true;
     CP.el.classList.remove("ready", "line-only");
-    CP.subOnly = false;
+    CP.subOnly = false; CP.down = null;
+    // where they stand is settled now, for as long as they stand (systems/touch.js byThumb); a framed scene has its line under them
+    if (CBZ.byThumb) CBZ.byThumb.come(CP.el, framed || inputMode() !== "touch");
+    ["right", "up", "left"].filter(function (d) { return !!CP.slots[d]; }).forEach(function (d, i) { CP.btn[d].setAttribute("data-row", String(i)); });      // (counted from the thumb upward)
     CP.el.classList.toggle("timed", CP.dur > 0);
     if (CP.bar) CP.bar.style.transform = "scaleX(1)";
     CP.el.classList.add("show");
@@ -1470,6 +1486,7 @@
   // the subtitle alone (no answers): a framed scene's line
   function showSubtitle(speaker, text) {
     if (!ensureCine()) return;
+    if (CBZ.byThumb) CBZ.byThumb.go(CP.el);
     CP.slots = {};
     DIRS.forEach(function (d) { CP.btn[d].textContent = ""; CP.btn[d].classList.add("empty"); if (CP.pad) CP.pad.classList.remove("has-" + d); });
     CP.who.textContent = speakerName(speaker);
