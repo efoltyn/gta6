@@ -122,7 +122,7 @@
   //      corner) so the loop still works on a sparse map. ----
   function streetPoint() {
     const a = arena();
-    if (a && a.randomSidewalkPoint) { try { const p = a.randomSidewalkPoint(); if (p) return { x: p.x, z: p.z }; } catch (e) {} }
+    if (a && a.randomSidewalkPoint) { try { const p = a.randomSidewalkPoint(playerPos()); if (p) return { x: p.x, z: p.z }; } catch (e) {} }
     const P = playerPos();
     return { x: P.x + (rng() - 0.5) * 90, z: P.z + (rng() - 0.5) * 90 };
   }

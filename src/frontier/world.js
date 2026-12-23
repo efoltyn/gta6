@@ -359,7 +359,7 @@
     for(const [x,z,w,h] of F.islands)C.registerCityRegion(A,{name:"Outer Isles",biome:"beach",kind:"circle",cx:x,cz:z,r:min(w,h)});
   });
   F.prepare=function(A){
-    F.arena=A;
+    F.arena=A;if(F.pavements)F.pavements(A);                                                       // (a stroll stays in its town: town_walks.js)
     for(const k of ["shopLots","homeLots","abandonedLots","elevatorLots","fireEscapeLots"])A[k] ||= [];
     // Gang City's landmasses are not here, but THE ROADS are the same builder's, and the deck answers for its own height (highways.js registers it once,
     // when its file loads). It was thrown out with the rest: whoever stood on a highway stood nine centimetres in the asphalt.
