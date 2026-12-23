@@ -1202,6 +1202,7 @@
   // $/sec the player earns right now from every zone their crew controls.
   function turfIncome() {
     if (!CBZ.cityZoneControl || !CBZ.cityZones) return 0;
+    if (CBZ.frontier) return 0;                    // (a town pays by hand: the envelopes of its shops, and what your men carry. No money by the second)
     const me = playerGangId();
     if (!me) return 0;
     const ctrl = CBZ.cityZoneControl();
