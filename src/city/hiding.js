@@ -197,5 +197,5 @@
   }
   let wired = false; CBZ.onUpdate(39.21, function () { if (!wired) wired = wire(); });
 
-  CBZ.hiding = { in: function () { return !!S; }, can: can, go: go, out: function () { return out(false); }, known: function (p) { return !!(S && S.known.has(p)); }, look: look, spot: function () { return S && S.q; }, option: option, count: function () { return SPOTS.size; }, _S: function () { return S; } };
+  CBZ.hiding = { in: function () { return !!S; }, can: can, go: go, out: function () { return out(false); }, known: function (p) { return !!(S && S.known.has(p)); }, look: look, spot: function () { return S && S.q; }, option: option, count: function () { return SPOTS.size; }, places: function () { return Array.from(SPOTS.values()); }, _S: function () { return S; } };
 })();

@@ -333,7 +333,7 @@
      used to say it, a list of eight kinds, the trading curve and nightfall, and the door said nothing: every shop of
      the city stood lit and open at four in the morning with nobody in it. */
   const HOURS = {
-    food: [6, 23], bar: [11, 4], drugs: [9, 4], casino: [9, 5], store: [7, 22], pharmacy: [8, 21], hardware: [7, 19],
+    food: [6, 23], bar: [9, 4], drugs: [9, 4], casino: [9, 5], store: [7, 22], pharmacy: [8, 21], hardware: [7, 19],
     clothing: [9, 20], electronics: [9, 20], jewelry: [10, 19], guns: [9, 20], security: [8, 20], pawn: [9, 20],
     barber: [9, 19], eyewear: [9, 19], gym: [6, 22], chop: [9, 4], carlot: [9, 20], bank: [8, 18], realtor: [9, 18], cityhall: [7, 21],
     paintball: [10, 21], raceway: [9, 21], racepark: [9, 21], arena: [9, 4],

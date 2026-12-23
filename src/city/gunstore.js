@@ -2194,7 +2194,7 @@
     if (S.till) S.till.report(150, there);
     if (CBZ.cityAlarm && CBZ.city) { try { CBZ.cityAlarm(cs.x, cs.z, 28, 1.4, CBZ.city.playerActor); } catch (e) {} }
     if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(cs.x, cs.z, 0.9);
-    if (CBZ.sfx) { try { CBZ.sfx("alarm"); } catch (e) {} }
+    if (CBZ.sfxAt) { try { CBZ.sfxAt("shopalarm", cs.x, cs.z); } catch (e) {} }
     if (saw && S.clerk.defend) S.clerk.defend();
   }
   // the door chime: two notes off the box over the door

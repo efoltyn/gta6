@@ -1099,7 +1099,7 @@
     if (open) { D.col.y0 = -1e4; D.col.y1 = -1e4 + 0.01; }
     else { D.col.y0 = D.y0; D.col.y1 = D.y1; }
     // (a y-gate edit: the grid files boxes by x/z, nothing to re-index)
-    if (CBZ.sfx) { try { CBZ.sfx(open ? "door" : "doorClose"); } catch (e) {} }
+    if (CBZ.sfx) { try { CBZ.sfx(open ? "door_open" : "door_close"); } catch (e) {} }
   }
   function tickDoor(room, dt) {
     const D = room.door;
