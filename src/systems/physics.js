@@ -90,8 +90,21 @@
   // a box's place in CBZ.colliders relative to every other indexed box (see
   // CBZ.collidersNearOrdered): stamped as it is filed, always in array order
   let ordSeq = 0;
+  /* WHERE A SQUARE'S BOXES LIE, AS NUMBERS. A square of eight metres in town holds twenty to a hundred boxes, made in
+     three hundred and seventy places with a hundred and twenty sets of fields, and a man who asks what he touches read
+     the bounds of every one of them off the box itself: that was most of what a collide took. The bounds are written down
+     once for a square somebody asks (four floats a box, in the bucket's order), and only a box whose bounds come within
+     a metre of the question is looked at. The metre is COL_PAD: by so much a box may shift without telling the grid, as
+     ever; whoever moves one further says so (colliderMoved, markCollidersDirty). Heights are always asked of the box: a door
+     is opened by its heights. */
+  function boundsOf(b) {
+    let B = b.bb; const n = b.length; if (B && b.bn === n) return B;
+    if (!B || B.length < n * 4) B = new Float32Array(Math.max(16, n + (n >> 2)) * 4);
+    for (let i = 0, q = 0; i < n; i++, q += 4) { const c = b[i]; if (c.minX == null) { B[q] = B[q + 1] = B[q + 2] = B[q + 3] = NaN; continue; } B[q] = c.minX - COL_PAD; B[q + 1] = c.maxX + COL_PAD; B[q + 2] = c.minZ - COL_PAD; B[q + 3] = c.maxZ + COL_PAD; }
+    b.bb = B; b.bn = n; return B;
+  }
   function rebuildColliderGrid() {
-    colBuckets.forEach(function (b) { b.length = 0; if (_bucketPool.length < 32768) _bucketPool.push(b); });
+    colBuckets.forEach(function (b) { b.length = 0; b.bb = null; if (_bucketPool.length < 32768) _bucketPool.push(b); });
     colBuckets.clear();
     const cols = CBZ.colliders;
     gridWork.rebuilds++; gridWork.rebuiltBoxes += cols.length;
@@ -107,7 +120,7 @@
         const key = colKey(gx, gz);
         let bucket = colBuckets.get(key);
         if (!bucket) { bucket = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, bucket); }
-        bucket.push(c);
+        bucket.push(c); bucket.bn = -1;
       }
     }
     colCount = cols.length;
@@ -148,15 +161,15 @@
       const key = colKey(gx, gz);
       let bucket = colBuckets.get(key);
       if (!bucket) { bucket = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, bucket); }
-      bucket.push(c);
+      bucket.push(c); bucket.bn = -1;
     }
   }
   function bucketDrop(gx, gz, c) {
     const key = colKey(gx, gz), bucket = colBuckets.get(key);
     const i = bucket ? bucket.indexOf(c) : -1;
     if (i < 0) return false;
-    bucket.splice(i, 1);
-    if (!bucket.length) { colBuckets.delete(key); if (_bucketPool.length < 32768) _bucketPool.push(bucket); }
+    bucket.splice(i, 1); bucket.bn = -1;
+    if (!bucket.length) { bucket.bb = null; colBuckets.delete(key); if (_bucketPool.length < 32768) _bucketPool.push(bucket); }
     return true;
   }
   // `r` = the cell range the box was indexed under (its bounds at index time)
@@ -257,6 +270,7 @@
     if (!colDirty && c._ord != null) gridFresh();            // (boxes pushed since are filed first: that is cheap)
     if (!gridInSync() || c._ord == null) { colDirty = true; return; }
     const o = cellRangeInto({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }, _cr0), n = cellRangeInto(c, _cr1);
+    for (let gx = n[0]; gx <= n[1]; gx++) for (let gz = n[2]; gz <= n[3]; gz++) { const b = colBuckets.get(colKey(gx, gz)); if (b) b.bn = -1; }      // (its bounds there are others now)
     if (o[0] === n[0] && o[1] === n[1] && o[2] === n[2] && o[3] === n[3]) return;
     for (let gx = o[0]; gx <= o[1]; gx++) for (let gz = o[2]; gz <= o[3]; gz++) {
       if (gx >= n[0] && gx <= n[1] && gz >= n[2] && gz <= n[3]) continue;
@@ -268,6 +282,7 @@
       if (!b) { b = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, b); }
       let i = b.length; while (i > 0 && b[i - 1]._ord > c._ord) i--;
       if (i === b.length) b.push(c); else b.splice(i, 0, c);
+      b.bn = -1;
     }
   };
 
@@ -528,7 +543,9 @@
     for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
       const bucket = colBuckets.get(colKey(gx, gz));
       if (!bucket) continue;
-      for (let i = 0; i < bucket.length; i++) {
+      const B = boundsOf(bucket);
+      for (let i = 0, q = 0; i < bucket.length; i++, q += 4) {
+        if (B[q] > maxX || B[q + 1] < minX || B[q + 2] > maxZ || B[q + 3] < minZ) continue;
         const c = bucket[i];
         if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
         if (c.minX == null) continue;
@@ -1194,8 +1211,9 @@
         // FULL SCAN: find the contacts, and remember the few boxes within
         // `reach` — the only ones a later pass can possibly touch
         let nn = 0, over = false;
-        const nCol = cols.length;
+        const nCol = cols.length, B = nCol > 3 && cols !== _gather ? boundsOf(cols) : null, qx0 = x - reach, qx1 = x + reach, qz0 = z - reach, qz1 = z + reach;
         for (let i = 0, N = nCol + carN; i < N; i++) {
+          if (B !== null && i < nCol) { const q = i * 4; if (B[q] > qx1 || B[q + 1] < qx0 || B[q + 2] > qz1 || B[q + 3] < qz0) continue; }
           const c = i < nCol ? cols[i] : _carNear[i - nCol];
           if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
           // body clears this box. Thin blades (glass panes, bars, open doors)
@@ -1452,7 +1470,9 @@
     for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
       const bucket = colBuckets.get(colKey(gx, gz));
       if (!bucket) continue;
-      for (let i = 0; i < bucket.length; i++) {
+      const B = boundsOf(bucket);
+      for (let i = 0, q = 0; i < bucket.length; i++, q += 4) {
+        if (B[q] > maxX || B[q + 1] < minX || B[q + 2] > maxZ || B[q + 3] < minZ) continue;
         const c = bucket[i];
         if (c._qSeen === qid) continue;
         c._qSeen = qid;
@@ -1580,7 +1600,10 @@
       const tExit = tmX < tmZ ? tmX : tmZ;
       const bucket = colBuckets.get(colKey(gx, gz));
       if (bucket) {
-        for (let i = 0; i < bucket.length; i++) {
+        // (the box round the whole ray, as far as it still goes)
+        const B = boundsOf(bucket), ex = ox + dx * best, ez = oz + dz * best, qx0 = ox < ex ? ox : ex, qx1 = ox > ex ? ox : ex, qz0 = oz < ez ? oz : ez, qz1 = oz > ez ? oz : ez;
+        for (let i = 0, q = 0; i < bucket.length; i++, q += 4) {
+          if (B[q] > qx1 || B[q + 1] < qx0 || B[q + 2] > qz1 || B[q + 3] < qz0) continue;
           const c = bucket[i];
           if (c._qSeen === qid) continue;
           c._qSeen = qid;
@@ -3250,7 +3273,7 @@
       const k = colKey(gx, gz);
       let b = platBuckets.get(k);
       if (!b) { b = []; platBuckets.set(k, b); }
-      b.push(p);
+      b.push(p); b.bn = -1;
     }
   }
   function platUnfile(p) {
@@ -3260,7 +3283,7 @@
     for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) {
       const k = colKey(gx, gz), b = platBuckets.get(k), i = b ? b.indexOf(p) : -1;
       if (i < 0) { ok = false; continue; }
-      b.splice(i, 1);
+      b.splice(i, 1); b.bn = -1;
       if (!b.length) platBuckets.delete(k);
     }
     return ok;
@@ -3438,9 +3461,12 @@
     const plats = CBZ.platforms;
     if (plats.length) {
       const reach = (fromY != null ? fromY : best) + STEP_UP;
-      const cand = platsAt(x, z);
-      for (let i = 0; i < cand.length; i++) {
-        const p = cand[i];
+      // (the square's floors by their numbers, boundsOf above; then the few giants. A list of both was made for every question)
+      platFresh();
+      const near = platBuckets.get(colKey(Math.floor(x / PLAT_CELL), Math.floor(z / PLAT_CELL))) || EMPTY_PLATS, n0 = near.length, B = n0 ? boundsOf(near) : null;
+      for (let i = 0, q = 0, n = n0 + platGiant.length; i < n; i++, q += 4) {
+        if (i < n0 && (B[q] > x || B[q + 1] < x || B[q + 2] > z || B[q + 3] < z)) continue;
+        const p = i < n0 ? near[i] : platGiant[i - n0];
         if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
         // a DIAGONAL flight (systems/stairs.js) carries an oriented footprint:
         // its AABB is only the broadphase, the stair is the rectangle inside it
@@ -3550,8 +3576,9 @@
     const hi = feetY + Math.max(STEP_UP, air);
     const onTop = feetY + (air > 0 ? Math.max(ON_TOP_EPS, air) : ON_TOP_EPS);
     const base = feetY + 0.1;
-    let best = -Infinity;
-    for (let i = 0; i < b.length; i++) {
+    let best = -Infinity; const B = boundsOf(b);
+    for (let i = 0, q = 0; i < b.length; i++, q += 4) {
+      if (B[q] > x + pad || B[q + 1] < x - pad || B[q + 2] > z + pad || B[q + 3] < z - pad) continue;
       const c = b[i];
       if (c.y0 == null || c.y1 == null || c.y1 <= best || c.y1 > (c.noStep ? onTop : hi)) continue;
       if (!air && c.y0 > base) continue;
@@ -3580,8 +3607,9 @@
     const cityOn = !CBZ.game || CBZ.game.mode === "city";
     const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
     const lo = surfaceY + 0.14, hi = surfaceY + bodyH;
-    const rr = r * r;
-    for (let i = 0; i < b.length; i++) {
+    const rr = r * r, B = boundsOf(b);
+    for (let i = 0, q = 0; i < b.length; i++, q += 4) {
+      if (B[q] > x + r || B[q + 1] < x - r || B[q + 2] > z + r || B[q + 3] < z - r) continue;
       const c = b[i];
       if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
       if (c.y0 != null && (c.y1 <= lo || c.y0 >= hi)) continue;
