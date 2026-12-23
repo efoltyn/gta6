@@ -923,7 +923,7 @@
         onSelect: function (st) { const r = list()[n]; if (r) trade(st, r.id, "LBD", Math.min(100, held(r.id))); } });
     }
     CBZ.interactions.registerFixtures({
-      id: "fx-counter", kind: "fx-counter", prio: 8,
+      id: "fx-counter", thumb: true, kind: "fx-counter", prio: 8,
       list: function () { return V.stations; },
       reach: function (st) { return st.reach || REACH; },
       dot: function () { return -2; },            // free-standing props: plain distance

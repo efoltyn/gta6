@@ -434,7 +434,7 @@
     wired = true;
     const I = CBZ.interactions;
     I.registerZone({
-      id: "fishing-spot", kind: "fishing", prio: 6, driving: false, radius: REACH,
+      id: "fishing-spot", thumb: true, look: false, near: 3, kind: "fishing", prio: 6, driving: false, radius: REACH,
       find: function (px, pz) {
         if (!playerOn() || !spots.length) return null;
         return nearestSpot(px, pz);

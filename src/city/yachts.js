@@ -2635,7 +2635,7 @@
   // yacht can do that nothing else in the game can.
   if (CBZ.interactions && CBZ.interactions.registerZone) {
     CBZ.interactions.registerZone({
-      id: "yacht-garage", kind: "yachtgarage", radius: 7.5,
+      id: "yacht-garage", thumb: true, kind: "yachtgarage", radius: 7.5,
       find: function (px, pz) {
         for (let i = 0; i < GARAGES.length; i++) {
           const g = GARAGES[i];

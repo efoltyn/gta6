@@ -58,6 +58,10 @@
      survival offers three, and a landscape phone is 390px tall. The
      reserve is the name plate plus a top margin. */
   --pi-stack-max: calc(100vh - var(--sv-bottom) - 128px);
+  /* THE ONE PLACE OF EVERY WORD (systems/touch_layout.js wordPlace; systems/touch.js measures it): over the round buttons
+     of a phone held upright, left of them on its side. These two are what it is before the first measure. */
+  --wc-right: calc(16px + env(safe-area-inset-right, 0px));
+  --wc-bottom: calc(254px + env(safe-area-inset-bottom, 0px));
 
 }
 /* ---- THE FLOOR IS NOT EMPTY IN PORTRAIT ----------------------------------
@@ -84,7 +88,7 @@
   :root{ --sv-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
 }
 /* on its side it is 325 to 340 px high in Safari: five verbs of 48 and the name over them went out over the top edge */
-@media (max-height: 480px){ :root{ --sv-h: 42px; --sv-gap: 6px; } }
+@media (max-height: 480px){ :root{ --sv-h: 42px; --sv-gap: 6px; --wc-right: calc(153px + env(safe-area-inset-right, 0px)); --wc-bottom: 85px; } }
 /* A TABLET'S THUMB (owner, iPad 2026-10-19: "buttons are a little bit too
    small on iPad"). 48 is a phone number; an iPad held in two hands gets 58,
    the same capsule the jail's person dock wears (css/hud.css .wdock). */
@@ -186,17 +190,15 @@
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
-/* IN A SEAT somebody else drives from: over the way out (systems/handverbs.js puts the bottom edge there) */
-#survVerbs.seat{ right: calc(12px + env(safe-area-inset-right, 0px)); align-items: flex-end; }
-
-/* BY THE THUMB, on foot with no gun out (systems/touch.js byThumb): four verbs stacked over each other ended 430 px from the
-   corner the thumb rests in. Upright they stand two in a row, the first left of the jump button, the next over it. A small
-   phone and a phone on its side have them near enough where they are. */
-@media (max-width: 560px) and (min-height: 601px){
-  body.touch #survVerbs.near{ right: 12px; bottom: calc(max(190px, 145px + var(--tb-lift, 0px)) + env(safe-area-inset-bottom, 0px)); width: 310px; flex-direction: row-reverse; flex-wrap: wrap-reverse; justify-content: flex-start; gap: 8px; }
-  body.touch #survVerbs.near .svbtn:first-child{ margin-right: 92px; }
-  body.touch #survVerbs.near .sv-who{ flex: 0 0 100%; max-width: none; text-align: right; }
-}
+/* THE COLUMN OF THE WORDS. One place on the glass, decided once: right edge on the right edge of FIRE, the likeliest word
+   lowest, who or what it is about on top, all of one width, three at the most (systems/handverbs.js draws it; whatever else
+   has a word for him hands it in there). It does not step aside for what lies behind it. */
+#survVerbs.wc{ right: var(--wc-right); bottom: var(--wc-bottom); gap: 8px; align-items: stretch; }
+#survVerbs.wc .svbtn{ min-width: 132px; max-width: 210px; background: rgba(9,15,24,.82); border-color: rgba(127,231,255,.42); }
+#survVerbs.wc .svbtn:first-child{ border-color: #7fe7ff; background: rgba(14,40,58,.88); }
+#survVerbs.wc .svbtn.more{ min-height: 0; height: 40px; border-color: rgba(255,255,255,.3); font-size: 14px; }
+#survVerbs.wc .sv-who{ max-width: 210px; margin-bottom: 0; }
+@media (max-height: 480px){ #survVerbs.wc{ gap: 6px; } #survVerbs.wc .svbtn.more{ height: 40px; } }
 
 /* 3. THE PRISON'S PEOPLE: on touch a tapped man's verbs sit in the dock left
    of the thumb cluster (css/hud.css .wprompt.wdock; the spot is derived from

@@ -1514,7 +1514,7 @@
       if (CBZ.interactions && CBZ.interactions.registerZone) {
         const vistaSpot = { x: twX, z: twZ, kind: "lookout-vista" };
         CBZ.interactions.registerZone({
-          id: "forest-lookout-vista", kind: "lookout-vista", radius: deckHalf + 0.5,
+          id: "forest-lookout-vista", thumb: "last", kind: "lookout-vista", radius: deckHalf + 0.5,
           find: function (px, pz) {
             const P = CBZ.player;
             if (!P || P.pos.y < twH - 1.0) return null;        // only up on the deck, not from the ground below

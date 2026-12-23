@@ -65,7 +65,7 @@
   const W = {
     open: false, cand: null, all: [], items: [], sel: -1, more: false,
     held: false, t0: 0, my: 0,
-    side: "right", sizes: null, avoid: [],
+    sizes: null,
     closedAt: 0, closedT: null,
   };
   let root = null, ring = null, nameEl = null, btns = [];
@@ -181,7 +181,7 @@
     root.style.display = "block";
     root.style.visibility = "hidden";
     W.sizes = btns.map(function (b) { return { w: Math.ceil(b.offsetWidth) || 90, h: Math.ceil(b.offsetHeight) || 44 }; });
-    W.avoid = controls();
+    placed = "";
     highlight(-1);
     return btns.length > 0;
   }
@@ -189,29 +189,13 @@
     W.sel = i;
     for (let k = 0; k < btns.length; k++) btns[k].classList.toggle("on", k === i);
   }
-  // the other things on the glass the pills may not sit on (touch controls,
-  // the radar, the pause button, the seat's way out)
-  const AVOID = ["#tstick", "#tbtns .tbtn", "#tveh .tvbtn", "#hudPauseBtn", "#cRadar", "#tExit", "#cWpn", "#hotbar", "#cTopRight", "#survVerbs .svbtn", "#liftPanel", ".dz-btn", ".hm-verb"];
-  function controls() {
-    const out = [];
-    for (const sel of AVOID) {
-      let els = [];
-      try { els = document.querySelectorAll(sel); } catch (e) {}
-      for (let i = 0; i < els.length; i++) {
-        const r = els[i].getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
-      }
-    }
-    return out;
-  }
-
   // ---- open / close / fire ---------------------------------------------------
   function open(cand) {
     const ii = I();
     if (!cand || !ii || !ii.wheelOf || !live()) return false;
     const all = rank(ii.wheelOf(cand).slice(0, 16), cand);
     if (!all.length) return false;
-    W.cand = cand; W.all = all; W.more = false; W.open = true; W.my = 0; W.side = "right";
+    W.cand = cand; W.all = all; W.more = false; W.open = true; W.my = 0;
     if (!build()) { W.open = false; W.cand = null; return false; }
     place();
     if (ii.refresh) ii.refresh();          // the card steps back while the verbs are up
@@ -254,70 +238,23 @@
   }
 
   // ---- placement + upkeep ---------------------------------------------------------
-  // The person's rect on the glass: his head top to his hips, from two
-  // projected points, so the column stands beside him at any distance.
-  const _v = window.THREE ? new THREE.Vector3() : null;
-  function project(x, y, z, w, h) {
-    _v.set(x, y, z).project(CBZ.camera);
-    if (_v.z > 1 || Math.abs(_v.x) > 1.2 || Math.abs(_v.y) > 1.2) return null;
-    return { x: (_v.x * 0.5 + 0.5) * w, y: (-_v.y * 0.5 + 0.5) * h };
-  }
-  function bodyRect(w, h) {
-    const ii = I(), a = ii && ii.anchorOf ? ii.anchorOf(W.cand) : null;
-    const cam = CBZ.camera;
-    if (a && cam && _v && a.small) {
-      // a thing on a desk: a box round the thing itself, not a body's height
-      cam.updateMatrixWorld();
-      const top = project(a.x, a.y + a.small, a.z, w, h), bot = project(a.x, a.y - a.small, a.z, w, h);
-      if (top && bot) {
-        const tall = Math.max(24, bot.y - top.y), half = Math.max(22, tall * 0.6);
-        return { x: top.x - half, y: top.y, w: half * 2, h: tall, ax: top.x, ay: top.y + tall * 0.5 };
-      }
-    }
-    if (a && cam && _v) {
-      cam.updateMatrixWorld();
-      const ls = W.cand.layers || [];
-      let person = false;
-      for (let i = 0; i < ls.length; i++) if (ls[i] === "ped" || ls[i] === "pedheld" || ls[i].indexOf("ped:") === 0) { person = true; break; }
-      const foot = a.y - (person ? 1.2 : 0.9);
-      const top = project(a.x, foot + (person ? 1.9 : 1.4), a.z, w, h);
-      const hip = project(a.x, foot + (person ? 0.85 : 0.2), a.z, w, h);
-      if (top && hip) {
-        const tall = Math.max(24, hip.y - top.y);
-        const half = Math.max(22, tall * (person ? 0.36 : 0.8));
-        return { x: top.x - half, y: top.y, w: half * 2, h: tall, ax: top.x, ay: top.y + tall * 0.45 };
-      }
-    }
-    // off the frame: a small box in the middle of the screen
-    return { x: w / 2 - 30, y: h / 2 - 60, w: 60, h: 120, ax: w / 2, ay: h / 2 };
-  }
+  /* THE ONE PLACE OF EVERY WORD (systems/touch_layout.js wordPlace): by a thumb upward from over the round buttons, the
+     likeliest lowest; with a mouse downward beside the crosshair, where the card stood a moment ago. A second column when
+     they do not all fit. They stood beside the man who was tapped, wherever he was in the picture, and dodged him, the
+     player and every button (owner, 2026-12-23: "interaction options are all over the screen"). */
+  let placed = "";
   function place() {
-    if (!root || !W.cand || !W.sizes || !CBZ.touchLayout) return;
-    const w = window.innerWidth || 800, h = window.innerHeight || 600;
-    const b = bodyRect(w, h);
-    const pr = CBZ.playerScreenRect ? CBZ.playerScreenRect(10) : null;
-    const L = CBZ.touchLayout.verbColumn({
-      W: w, H: h, sizes: W.sizes, gap: 8,
-      body: { x: b.x, y: b.y, w: b.w, h: b.h }, anchor: { x: b.ax, y: b.ay },
-      player: pr ? { x: pr.l, y: pr.t, w: pr.w, h: pr.h } : null,
-      avoid: W.avoid, prefer: W.side,
-      margin: { top: 12, right: 12, bottom: CBZ.touchMode ? 24 : 12, left: 12 },
-    });
-    if (!L) return;
-    if (L.side === "left" || L.side === "right") W.side = L.side;
-    for (let i = 0; i < btns.length && i < L.rects.length; i++) {
-      const r = L.rects[i];
-      btns[i].style.left = Math.round(r.x) + "px";
-      btns[i].style.top = Math.round(r.y) + "px";
+    if (!root || !W.cand || !W.sizes) return; const at = CBZ.wordPlace ? CBZ.wordPlace() : null; if (!at) return;
+    const h = window.innerHeight || 600, touch = !!CBZ.touchMode, key = at.x + "," + at.y + "," + h + "," + btns.length + (W.more ? "m" : ""); if (key === placed && root.style.visibility === "") return; placed = key;
+    const gap = touch ? 8 : 5, S = W.sizes, top = touch ? 44 : at.y, floor = touch ? at.y : h - 12, cols = [[]]; let used = 0;
+    for (let i = 0; i < S.length; i++) { const need = S[i].h + (cols[cols.length - 1].length ? gap : 0); if (used + need > floor - top - (touch ? 24 : 0) && cols[cols.length - 1].length) { cols.push([]); used = 0; } used += S[i].h + (cols[cols.length - 1].length ? gap : 0); cols[cols.length - 1].push(i); }
+    let x = at.x, peak = at.y;
+    for (const c of cols) {
+      let w = 0; for (const i of c) w = Math.max(w, S[i].w); let y = at.y;
+      for (const i of c) { const b = btns[i]; if (!b) continue; if (touch) y -= S[i].h; b.style.width = w + "px"; b.style.left = Math.round(touch ? x - w : x) + "px"; b.style.top = Math.round(y) + "px"; if (touch) { peak = Math.min(peak, y); y -= gap; } else y += S[i].h + gap; }
+      x += touch ? -(w + gap) : w + gap;
     }
-    if (nameEl && nameEl.textContent) {
-      // centred over his head, kept on the glass
-      const nw = nameEl.offsetWidth || 120, nh = nameEl.offsetHeight || 22;
-      const nx = Math.max(8, Math.min(w - nw - 8, b.ax - nw / 2));
-      const ny = Math.max(8, b.y - nh - 6);
-      nameEl.style.left = Math.round(nx) + "px";
-      nameEl.style.top = Math.round(ny) + "px";
-    }
+    if (nameEl && nameEl.textContent) { const nw = nameEl.offsetWidth || 120, nh = nameEl.offsetHeight || 22; nameEl.style.left = Math.round(touch ? Math.max(8, at.x - nw) : at.x) + "px"; nameEl.style.top = Math.round((touch ? peak : at.y) - nh - 6) + "px"; }
     root.style.visibility = "";
   }
   function stale() {
@@ -408,7 +345,7 @@
     justClosed: function () { return Date.now() - W.closedAt < RETAP_MS; },      // (the tap that closed it does not open it again)
     audit: function () {
       return { open: W.open, verbs: W.items.map(function (it) { return it.more ? "More" : short(it.label); }),
-        all: W.all.length, more: W.more, side: W.side, sel: W.sel,
+        all: W.all.length, more: W.more, sel: W.sel,
       };
     },
   };

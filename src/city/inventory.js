@@ -840,7 +840,7 @@
     chestWired = true;
     if (CBZ.interactions.describe) CBZ.interactions.describe("chest", function (c) { return { label: "Chest", note: chestRead(c) }; });
     CBZ.interactions.registerFixtures({
-      id: "chest", kind: "chest", prio: 8,
+      id: "chest", thumb: "armed", kind: "chest", prio: 8,
       list: function () { return on() && cityNow() ? chests : null; },
       reach: function () { return REACH; },
       dot: function () { return 0.55; },
@@ -870,7 +870,7 @@
       })(),
     });
     CBZ.interactions.registerFixtures({
-      id: "ground-item", kind: "ground-item", prio: 7,
+      id: "ground-item", thumb: "armed", kind: "ground-item", prio: 7,
       list: function () {
         const P = CBZ.player;
         return on() && cityNow() && P && !(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) ? CBZ.cityItemDrops : null;

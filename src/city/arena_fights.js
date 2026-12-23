@@ -2127,7 +2127,7 @@ if(promptsWired||!CFG.ARENA_FIGHTS||!CBZ.interactions||typeof CBZ.interactions.r
 promptsWired=true;
 {
   CBZ.interactions.registerZone({
-    id:"arena_cage", kind:"arena_cage", prio:4,
+    id:"arena_cage", kind:"arena_cage", prio:4, thumb:"last", look:false,
     find:function(px,pz){ return Math.hypot(px-CGX,pz-CGZ)<CAGE_ZONE?CAGE_TOK:null; },
     options:[{
       id:"arena_cage_fight", slot:"i",
@@ -2140,7 +2140,7 @@ promptsWired=true;
     }]
   });
   CBZ.interactions.registerZone({
-    id:"arena_pit", kind:"arena_pit", prio:4,
+    id:"arena_pit", kind:"arena_pit", prio:4, thumb:"last", look:false,
     find:function(px,pz){ return Math.hypot(px-PX,pz-PZ)<PIT_ZONE?PIT_TOK:null; },
     options:[
       {

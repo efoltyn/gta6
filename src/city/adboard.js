@@ -259,7 +259,7 @@
     zoned = true;
     CBZ.interactions.describe("adboard", function () { return { label: "Ad board", note: "" }; });
     CBZ.interactions.registerZone({
-      id: "zone-adboard", kind: "adboard", prio: 11,
+      id: "zone-adboard", thumb: true, near: 3, kind: "adboard", prio: 11,
       find: function () {
         if (g.mode !== "city" || liftNearby()) return null;
         return boardNear();

@@ -337,7 +337,7 @@
       return { label: st && st.kind === "case" ? "A hard case" : "A duffel bag", note: "" };
     });
     CBZ.interactions.registerZone({
-      id: "zone-roofstash", kind: "roofstash", prio: 11,
+      id: "zone-roofstash", thumb: "armed", near: 2.4, kind: "roofstash", prio: 11,
       find: function () { return (built && g.mode === "city") ? stashNear() : null; },
       options: [{
         id: "roofstash-pry", slot: "e", bad: true,

@@ -1110,24 +1110,24 @@
     const T = { x: 0, z: 0, y: 0, rough: "bench" };
     // seated outdoors, tired: the bench can be a bed. In a parked car too.
     I.registerZone({
-      id: "zone-rough-sleep", kind: "roughsleep", prio: 7, driving: false,
+      id: "zone-rough-sleep", thumb: true, kind: "roughsleep", prio: 7, driving: false,
       find: function (px, pz) { const s = CBZ.player && CBZ.player._propSeat; if (!s || !canRough() || S.indoors || !/bench|park|patio|waiting|pew|stool|chair|couch/.test(s.kind || "")) return null; T.x = px; T.z = pz; T.rough = "bench"; return T; },
       options: [{ id: "rough-sleep", slot: "e", campaignSafe: true, label: "Sleep here", onSelect: function () { rough("bench"); } }],
     });
     // no bed, no bench, and your legs are going: a doorway, a wall at your back
     I.registerZone({
-      id: "zone-ground-sleep", kind: "roughsleep", prio: 3, driving: false,
+      id: "zone-ground-sleep", thumb: "last", kind: "roughsleep", prio: 3, driving: false,
       find: function (px, pz) { const P = CBZ.player; if (!P || P._propSeat || P._propBed || (g.tired || 0) < 70 || stillT < 2.5 || !nightOn() || S.off || S.crowd > 1 || !canRough()) return null; const A = city(); if (!A || !(builtUp(A, px, pz) > 0)) return null; T.x = px; T.z = pz; T.rough = "ground"; return T; },
       options: [{ id: "ground-sleep", slot: "e", campaignSafe: true, label: "Lie down here", onSelect: function () { rough("ground"); } }],
     });
     I.registerZone({
-      id: "zone-car-sleep", kind: "carsleep", prio: 6, driving: true,
+      id: "zone-car-sleep", thumb: "seat", kind: "carsleep", prio: 6, driving: true,
       find: function (px, pz) { const P = CBZ.player, c = P && P._vehicle; if (!c || P._aircraft || !canRough() || Math.abs(c.speed || c.v || 0) > 0.4 || stillT < 2) return null; T.x = px; T.z = pz; T.rough = "car"; return T; },
       options: [{ id: "car-sleep", slot: "e", campaignSafe: true, label: "Sleep in the car", onSelect: function () { rough("car"); } }],
     });
     // woken in the car, the man at the window: the same decision through the glass
     I.registerZone({
-      id: "zone-car-robbed", kind: "carrobbed", prio: 14, driving: true,
+      id: "zone-car-robbed", thumb: "seat", kind: "carrobbed", prio: 14, driving: true,
       find: function () { const p = pack && pack.state === "scene" && pack.lead, e = p && p._ladder; return e && !e.paid && (g.cash | 0) > 0 && hyp(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z) < 4 ? p : null; },
       options: [{ id: "car-pay", slot: "e", campaignSafe: true, label: function (p) { return "Pay $" + Math.min(g.cash | 0, p._ladder ? p._ladder.take : 0); }, onSelect: function (p) { if (CBZ.cityLadder) CBZ.cityLadder.pay(p); } }],
     });

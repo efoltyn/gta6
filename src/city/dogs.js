@@ -389,7 +389,7 @@
   function registerInteractions() {
     const I = CBZ.interactions; if (!I) return false;
     I.registerSource({
-      id: "src-dog", kind: "dog", layers: ["dog"], prio: 9, driving: false,
+      id: "src-dog", thumb: "last", near: 2.8, kind: "dog", layers: ["dog"], prio: 9, driving: false,
       find: function (px, pz, ctx, push) { const h = nearestDog(px, pz); if (h) {
         const far = h.dist > 4.2;
         push(h.d, h.dist, far ? {layers:["dog-call"]} : undefined);

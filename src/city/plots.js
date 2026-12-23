@@ -815,7 +815,7 @@
     const I = CBZ.interactions;
     const RADIUS = 3.4;
     I.registerZone({
-      id: "plots-sale", kind: "sale-sign", radius: RADIUS,
+      id: "plots-sale", thumb: true, kind: "sale-sign", radius: RADIUS,
       find: function (px, pz) {
         let best = null, bd = RADIUS * RADIUS;
         for (const s of signs) {
@@ -901,7 +901,7 @@
         })(i) });
     }
     I.registerZone({
-      id: "plots-own", kind: "property", radius: RADIUS,
+      id: "plots-own", thumb: true, kind: "property", radius: RADIUS,
       find: function (px, pz) {
         let best = null, bd = RADIUS * RADIUS;
         for (const mk of markers.values()) {

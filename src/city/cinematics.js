@@ -540,7 +540,7 @@
     const I = CBZ.interactions;
     if (I && I.registerZone) {
       I.registerZone({
-        id: "cine-ride-front", kind: "cine-front", prio: 9, radius: 3.4,
+        id: "cine-ride-front", thumb: true, rides: true, kind: "cine-front", prio: 9, radius: 3.4,
         find(px, pz) {
           if (!rideCtx || CINE.playing) return null;
           const w = seatWorld(rideCtx.car, seatLocal.frontP);
@@ -549,7 +549,7 @@
         options: [{ id: "cine-front-e", slot: "e", ride: true, label: "Get in", onSelect: () => beginRide("front") }],
       });
       I.registerZone({
-        id: "cine-ride-back", kind: "cine-back", prio: 9, radius: 3.4,
+        id: "cine-ride-back", thumb: true, rides: true, kind: "cine-back", prio: 9, radius: 3.4,
         find(px, pz) {
           if (!rideCtx || CINE.playing) return null;
           const w = seatWorld(rideCtx.car, seatLocal.rearP);

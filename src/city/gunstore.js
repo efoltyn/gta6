@@ -2690,6 +2690,15 @@
     if (lot && TOWN.has(lot)) return !TOWN.get(lot).dead;
     return !!(cityStore && !cityStore.dead && (!lot || lot === cityStore.lot));
   };
+  // what the man behind the counter hands you himself (city/shops.js): a box of rounds, the cheapest gun on the wall
+  (CBZ.counterGoods = CBZ.counterGoods || []).push(function (lot) {
+    if (!lot || lot.kind !== "guns" || !CBZ.cityGunWallLive(lot)) return null; const S = TOWN.get(lot) || cityStore, L = []; if (!S || !S.dressed || !S.till || !S.till.open()) return null;
+    for (const s of S.slots) {
+      if (s.ammo) L.push({ name: "Ammo Box", price: priceOf(s), sell: function () { if ((g.cash | 0) < priceOf(s)) return false; buySlot(s); return true; } });
+      else if (s.gun && !s.sold && !s.held && !s._taking) L.push({ name: s.name, price: priceOf(s), sell: function () { const n = priceOf(s); if (!CBZ.city.spend(n)) return false; if (CBZ.cityTill && CBZ.cityTill.sale) CBZ.cityTill.sale(lot, { amt: n, name: s.name, you: true }); if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon(s.name); paid(S, s); if (CBZ.sfx) CBZ.sfx("coin"); return true; } });
+    }
+    return L;
+  });
   // headless/harness handle: buy a named display off the wall ("AK-47", "Ammo Box")
   CBZ.cityGunstoreBuy = function (name) {
     const S = ensureCity();

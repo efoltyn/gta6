@@ -504,18 +504,18 @@
     return Math.abs(lz) > l - 0.35 && Math.abs(lx) < w + 0.5 ? (lz > 0 ? "front" : "rear") : lx > 0 ? "left" : "right";
   }
   function slots(id, n) {
-    const out = []; for (let i = 0; i < n; i++) out.push({ id: id + i, wheel: i > 0, slot: i ? undefined : "e", prio: 30 - i, forceYes: true, canShow: (t) => !!(t && rows(t.S, t.where)[i]),
+    const out = []; for (let i = 0; i < n; i++) out.push({ id: id + i, wheel: i > 0, thumb: i === 1, slot: i ? undefined : "e", prio: 30 - i, forceYes: true, canShow: (t) => !!(t && rows(t.S, t.where)[i]),
       label: (t) => { const r = t && rows(t.S, t.where)[i], s = r ? r.label : ""; const K = CBZ.cityVerbWord; if (K && K.keep) K.keep(s); return s; }, onSelect: (t) => { const r = t && rows(t.S, t.where)[i]; memo.t = -1e9; if (r) r.run(); } });
     return out;
   }
   const target = (S, where, key, x, z) => { const t = S.tg[key] || (S.tg[key] = { S: S }); t.where = where; t.x = x; t.z = z; t._keepClear = where !== "wheel" ? S.car : null; t.pos = { x: x, y: S.bay.y + 1, z: z }; return t; };
   function wire() {
     if (wire.done || !CBZ.interactions || !CBZ.interactions.registerZone) return; wire.done = true; const I = CBZ.interactions;
-    I.registerZone({ id: "zone-chop-wheel", kind: "chopbay", prio: 14, driving: true, options: slots("chop-wheel-", 8), find: function (x, z) {
+    I.registerZone({ id: "zone-chop-wheel", thumb: "seat", kind: "chopbay", prio: 14, driving: true, options: slots("chop-wheel-", 8), find: function (x, z) {
       const c = CBZ.player && CBZ.player._vehicle; if (!c || Math.abs(c.v || 0) > 2) return null; let best = null;
       shops.forEach((S) => { if (S.job || S.car || !S.bay) return; const dx = x - S.bay.x, dz = z - S.bay.z, B = S.bay, f = dx * Math.sin(B.yaw) + dz * Math.cos(B.yaw), a = dx * Math.cos(B.yaw) - dz * Math.sin(B.yaw); if (Math.abs(f) < 3.6 && Math.abs(a) < 2.0) best = S; });
       return best ? target(best, "wheel", "wheel", best.bay.x, best.bay.z) : null; } });
-    I.registerZone({ id: "zone-chop-car", kind: "chopcar", prio: 66, radius: 3.4, options: slots("chop-car-", 11), find: function (x, z) {
+    I.registerZone({ id: "zone-chop-car", thumb: true, kind: "chopcar", prio: 66, radius: 3.4, options: slots("chop-car-", 11), find: function (x, z) {
       let t = null; shops.forEach((S) => { if (t || !S.bay || Math.hypot(x - S.bay.x, z - S.bay.z) > 9) return;
         let near = null, bd = 1.25; for (const p of S.floor) if (p.mine && p.obj) { const s = S.bay.spots[p.spot], d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; near = p; } }
         if (near) { t = target(S, near, "part", S.bay.spots[near.spot].x, S.bay.spots[near.spot].z); return; }

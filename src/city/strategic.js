@@ -2927,7 +2927,7 @@
     const I = CBZ.interactions;
     const _plantTok = { x: 0, z: 0 };            // stable identity → no panel churn
     I.registerZone({
-      id: "nuke-plant", kind: "nukeplant", radius: 2,
+      id: "nuke-plant", thumb: "last armed", kind: "nukeplant", radius: 2,
       find: function (px, pz) {
         if (CBZ.CONFIG.STRAT_NUKE === false) return null;
         const P = CBZ.player;
@@ -2967,7 +2967,7 @@
       return { label: "Nuclear Device", note: "Set it down, start the clock, be somewhere else" };
     });
     I.registerZone({
-      id: "nuke-abort", kind: "nukearmed", radius: 3,
+      id: "nuke-abort", thumb: "armed", look: false, kind: "nukearmed", radius: 3,
       find: function (px, pz) {
         let best = null, bd = 9;
         for (const a of armed) {

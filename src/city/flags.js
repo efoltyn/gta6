@@ -1854,7 +1854,7 @@
     if (DZ.wired || !CBZ.interactions || !CBZ.interactions.registerZone || !THREE) return;
     DZ.wired = true;
     CBZ.interactions.registerZone({
-      id: "flag-designer", kind: "flagstand", radius: 1.9, prio: 13,
+      id: "flag-designer", thumb: true, kind: "flagstand", radius: 1.9, prio: 13,
       find: function (px, pz) {
         if (!presSeated()) return null;
         const b = ovalStaff(px, pz, 1.9);

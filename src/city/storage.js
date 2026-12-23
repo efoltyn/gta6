@@ -1712,7 +1712,7 @@
 
     // ---- the sign: buy it
     I.registerZone({
-      id: "zone-property", kind: "lockupsign", radius: 5, prio: 7,     // (kind "property" is city/plots.js's lot card)
+      id: "zone-property", thumb: true, near: 3.4, kind: "lockupsign", radius: 5, prio: 7,     // (kind "property" is city/plots.js's lot card)
       find: safe(function (px, pz) {
         const P = CBZ.player; if (!P || P._aircraft) return null;
         let best = null, bd = 25;
@@ -1732,7 +1732,7 @@
 
     // ---- a roller door: raise it, lower it (from the seat too)
     I.registerZone({
-      id: "zone-lockup-door", kind: "lockupdoor", radius: 14, prio: 7,
+      id: "zone-lockup-door", thumb: "foot seat armed", kind: "lockupdoor", radius: 14, prio: 7,
       find: safe(function (px, pz, ctx) {
         const P = CBZ.player; if (!P || P._aircraft) return null;
         const reach = ctx && ctx.driving ? 9 : 2.7;
@@ -1778,7 +1778,7 @@
       canShow: function (t) { const L = gunsOf(t.U.prop.id); return !!L[n] && n !== L.length - 1; },
       onSelect: function (t) { rackTake(t.U, n); } });
     I.registerZone({
-      id: "zone-lockup-rack", kind: "lockuprack", radius: 2.6, prio: 9, driving: false,
+      id: "zone-lockup-rack", thumb: "armed", kind: "lockuprack", radius: 2.6, prio: 9, driving: false,
       find: safe(function (px, pz) { const U = unitAround(px, pz); return U && U.unit.pegs && near(U.rackTok, px, pz, 2.6) ? U.rackTok : null; }),
       options: rackOpts,
     });
@@ -1795,7 +1795,7 @@
         onSelect: function (t) { crateDown(t.U, def); } };
     });
     I.registerZone({
-      id: "zone-lockup-pallet", kind: "lockuppallet", radius: 3.2, prio: 8, driving: false,
+      id: "zone-lockup-pallet", thumb: true, kind: "lockuppallet", radius: 3.2, prio: 8, driving: false,
       // (the card hangs where the next box will stand, so looking at a crate
       //  is that crate and looking at the empty boards is the pallet)
       find: safe(function (px, pz) {
@@ -1817,7 +1817,7 @@
     // ---- a crate on the floor: take rounds out of it
     if (I.registerFixtures) {
       I.registerFixtures({
-        id: "lockup-crate", kind: "lockupcrate", prio: 9,
+        id: "lockup-crate", thumb: true, kind: "lockupcrate", prio: 9,
         list: function (ctx, px, pz) { const U = unitAround(px, pz); return U ? tokensOf(U) : null; },
         reach: function () { return 2.3; },
         dot: function () { return 0.5; },

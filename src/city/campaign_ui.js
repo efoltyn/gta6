@@ -1318,8 +1318,8 @@
     CP.el.classList.remove("ready", "line-only");
     CP.subOnly = false; CP.down = null;
     // where they stand is settled now, for as long as they stand (systems/touch.js byThumb); a framed scene has its line under them
-    if (CBZ.byThumb) CBZ.byThumb.come(CP.el, framed || inputMode() !== "touch");
-    ["right", "up", "left"].filter(function (d) { return !!CP.slots[d]; }).forEach(function (d, i) { CP.btn[d].setAttribute("data-row", String(i)); });      // (counted from the thumb upward)
+    if (CBZ.byThumb && inputMode() === "touch") CBZ.byThumb.come(CP.el);
+    ["up", "left", "right"].filter(function (d) { return !!CP.slots[d]; }).forEach(function (d, i) { CP.btn[d].setAttribute("data-row", String(i)); });      // (counted from the thumb upward: the first answer lies nearest)
     CP.el.classList.toggle("timed", CP.dur > 0);
     if (CP.bar) CP.bar.style.transform = "scaleX(1)";
     CP.el.classList.add("show");

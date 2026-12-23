@@ -1616,7 +1616,7 @@
     //  cut down to its verb, city/verbword.js)
     const VW = CBZ.cityVerbWord;
     const add = function (id, label, fn, sub) {
-      if (R.length >= ROW_MAX || (owned && SIDE[id])) return;
+      if (R.length >= ROW_MAX * 2 || (owned && SIDE[id])) return;
       if (VW && VW.keep) VW.keep(label);
       R.push({ id: id, label: label, fn: fn, sub: sub || "" });
     };
@@ -1664,6 +1664,9 @@
         add("buy-" + name, name + " " + fmt$(priceAt(v, name)), function (vv) { overCounter(vv, lot, name); });
       }
     }
+    // a showpiece shop's goods stand in its cases and on its walls: the two cheapest of them he sells you where you stand
+    // (whoever came in was offered to protect the jeweller and to work for her, and nothing of hers)
+    else for (const q of floorGoods(lot)) add("buy-" + q.name, q.name + " " + fmt$(q.price), function (vv) { if (q.sell(vv) === false) tell(vv, fmt$(q.price) + ". You're short."); else vsay(vv, "Thank you."); });
     // ---- what he is short of this morning, and you have it (city/nightgoods.js)
     const NG = CBZ.nightGoods, bring = NG && NG.bring ? NG.bring(lot) : null;
     if (bring) add("bring", (bring.n > 1 ? bring.n + " x " : "") + bring.w + " for " + fmt$(bring.pay), function (vv) { const r = NG.sell(lot); if (r && r.line) vsay(vv, r.line); });
@@ -1678,7 +1681,18 @@
     if (kind === "drugs") add("corner", "Work a corner", function () { career("dealer"); });
     if (kind === "bar") add("crew", "Run the night crew", function () { career("pimp"); });
     if (CBZ.cityAskWork) add("work", "Ask about work", function (vv) { CBZ.cityAskWork(vv); });
-    return R;
+    /* WHAT HE SELLS FIRST, then what else one can want of a man behind a counter, then the rest of his shelf: the first two
+       stand by the thumb on a phone (city/interactions.js), the first four on I J K L. */
+    const main = R.filter(function (r) { return !LATE[r.id]; }), late = R.filter(function (r) { return LATE[r.id]; });
+    return (_rows = main.slice(0, 2).concat(late, main.slice(2)).slice(0, ROW_MAX));
+  }
+  const LATE = { "rk-offer": 1, haggle: 1, corner: 1, crew: 1, work: 1 };
+  /* A SHOWPIECE SHOP'S FLOOR, FOR ITS CLERK: each such file (jewelry, gunstore, clothingstore, pawnshop) pushes a function here,
+     fn(lot) -> [{ name, price, sell(v) -> false when he is short }] | null. */
+  const FLOOR = CBZ.counterGoods || (CBZ.counterGoods = []);
+  function floorGoods(lot) {
+    let L = []; for (let i = 0; i < FLOOR.length; i++) { let q = null; try { q = FLOOR[i](lot); } catch (e) { console.error("[counter goods]", e); } if (q) L = L.concat(q); }
+    const seen = {}; return L.sort(function (a, b) { return a.price - b.price; }).filter(function (q) { return q.price > 0 && !seen[q.name] && (seen[q.name] = 1); }).slice(0, 2);
   }
   CBZ.cityCounterRows = function (v) { return counterRows(v).map(function (r) { return { id: r.id, label: r.label }; }); };
   // (other files' "the shop menu is open" guards: there is no menu to be open)

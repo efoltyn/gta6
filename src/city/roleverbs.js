@@ -757,7 +757,7 @@
   }
 
   I.registerZone({
-    id: "zone-roleprop", kind: "roleprop", prio: 3, driving: false,
+    id: "zone-roleprop", thumb: "last", near: 1.7, kind: "roleprop", prio: 3, driving: false,
     find: function (px, pz) {
       if (CBZ.CONFIG.OBJECT_VERBS === false) return null;
       if (!CBZ.cityNearestStreetProp) return null;

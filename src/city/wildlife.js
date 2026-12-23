@@ -1833,7 +1833,7 @@
   function registerInteractions() {
     const I = CBZ.interactions; if (!I) return;
     I.registerSource({
-      id: "src-carcass", kind: "carcass", layers: ["carcass"], prio: 7, driving: false,
+      id: "src-carcass", thumb: true, kind: "carcass", layers: ["carcass"], prio: 7, driving: false,
       find: function (px, pz, ctx, push) {
         let best = null, bd = SKIN_REACH * SKIN_REACH;
         for (let i = 0; i < carcasses.length; i++) {

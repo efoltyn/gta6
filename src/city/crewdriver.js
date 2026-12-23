@@ -109,12 +109,12 @@
   const mine = () => { const L = GM() && GM().list; if (!L) return null; for (const m of L) if (m.you && !m.dead) return m; return null; };
   function wire() {
     const I = CBZ.interactions; if (wire.done || !I || !I.registerZone) return; wire.done = true; const at = {}, has = (t) => !!(t && of(t.m.car));
-    I.registerZone({ id: "zone-gun-driver", kind: "gundriver", prio: 70, radius: 5, find: function () { const m = mine(); if (!m || !of(m.car)) return null; at.m = m; at.pos = CBZ.player.pos; return at; }, options: [
+    I.registerZone({ id: "zone-gun-driver", thumb: "foot seat armed", look: false, kind: "gundriver", prio: 70, radius: 5, find: function () { const m = mine(); if (!m || !of(m.car)) return null; at.m = m; at.pos = CBZ.player.pos; return at; }, options: [
       { id: "gundriver-off", slot: "e", prio: 40, canShow: has, label: "Let go", onSelect: () => GM().letGo() },
-      { id: "gundriver-go", slot: "i", prio: 40, canShow: has, label: "Keep going", onSelect: (t) => order(t.m.car, "go") },
-      { id: "gundriver-there", slot: "j", prio: 40, canShow: has, label: "Drive there", onSelect: (t) => order(t.m.car, "there") },
-      { id: "gundriver-ram", slot: "k", prio: 40, bad: true, canShow: has, label: "Ram that one", onSelect: (t) => order(t.m.car, "ram") },
-      { id: "gundriver-stop", slot: "l", prio: 40, canShow: has, label: "Stop", onSelect: (t) => order(t.m.car, "stop") }] });
+      { id: "gundriver-go", thumb: (t) => (of(t.m.car) || {}).order !== "go", slot: "i", prio: 40, canShow: has, label: "Keep going", onSelect: (t) => order(t.m.car, "go") },
+      { id: "gundriver-there", thumb: false, slot: "j", prio: 40, canShow: has, label: "Drive there", onSelect: (t) => order(t.m.car, "there") },
+      { id: "gundriver-ram", thumb: false, slot: "k", prio: 40, bad: true, canShow: has, label: "Ram that one", onSelect: (t) => order(t.m.car, "ram") },
+      { id: "gundriver-stop", thumb: (t) => (of(t.m.car) || {}).order !== "stop", slot: "l", prio: 40, canShow: has, label: "Stop", onSelect: (t) => order(t.m.car, "stop") }] });
     if (I.describe) I.describe("gundriver", (t) => ({ label: name(of(t.m.car) && of(t.m.car).ped) + " at the wheel", note: "" }));
     I.register("vehicle:inside", { id: "car-gun-swap", wheel: true, prio: 45, canShow: (car) => !!(GM() && GM().of(car)) && Math.abs(car.v || 0) < 3 && !!crewIn(car), label: (car) => name(crewIn(car)) + " drives, you take the gun", onSelect: (car) => { if (!swap(car)) note("Not now."); } });
   }
