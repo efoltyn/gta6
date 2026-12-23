@@ -1123,6 +1123,25 @@
     return true;
   }
 
+  /* DOWNTOWN, WHERE A UNIT COMES FROM. It was the far end of a road drawn from every road
+     there is, and since the map has a metro and highways that was six kilometres off: it was
+     called at once and nobody ever saw it. An ambulance leaves from the street its hospital
+     stands in, if that is within KM; any other unit from 260 m or so away. On an avenue of
+     the grid (that is what steers it), and never into being before your eyes. */
+  const KM = 1000;
+  function downtownStart(A, kind, tx, tz) {
+    const m = A.ROAD || 18, inside = (x, z) => x > A.minX - m && x < A.maxX + m && z > A.minZ - m && z < A.maxZ + m, cam = CBZ.camera && CBZ.camera.position; let H = null, hd = KM, best = null, bs = 1e9;
+    if (kind === "ambulance") for (const S of [A.shopLots, A.lots]) for (const l of S || []) if (l && l.kind === "hospital" && !l.demolished && l.building) { const d = Math.hypot(l.cx - tx, l.cz - tz); if (d < hd) { hd = d; H = l; } }
+    for (const r of A.roads) {
+      if (!r || r.elevated || !(r.len >= 60) || (CBZ.roadOpen && !CBZ.roadOpen(r))) continue; const lim = r.len / 2 - 6, c = r.vertical ? tz - r.z : tx - r.x, L = H ? [r.vertical ? H.cz - r.z : H.cx - r.x] : [c - 260, c + 260, 0];
+      for (let s of L) {
+        s = Math.max(-lim, Math.min(lim, s)); const x = r.vertical ? r.x : r.x + s, z = r.vertical ? r.z + s : r.z; if (!inside(x, z)) continue; const d = Math.hypot(x - tx, z - tz); if (d < (H ? 40 : 120)) continue;
+        if (cam && CBZ.roadInView && Math.hypot(x - cam.x, z - cam.z) < 160 && CBZ.roadInView(x, z)) continue;
+        const k = H ? Math.hypot(x - H.cx, z - H.cz) : Math.abs(d - 260); if (k >= bs) continue; bs = k; const dir = c >= s ? 1 : -1, lane = laneOffset(r, dir, 0); best = { road: r, dir: dir, sx: r.vertical ? r.x + lane : x, sz: r.vertical ? z : r.z + lane };
+      }
+    }
+    return best;
+  }
   function spawnEmergency(kind, tx, tz) {
     const A = streetArena(); if (!A || !CBZ.cityMakeCar) return null;
     const model = emgModel(kind); if (!model) return null;
@@ -1154,12 +1173,12 @@
     }
     const ap = isle ? (stationStart(A, kind, tx, tz) || roadApproach(A, tx, tz)) : offDowntown(A, tx, tz) ? roadApproach(A, tx, tz) : null;
     if (isle && !ap) return null;                 // no road reaches it: nobody drives through the houses
-    // downtown: enter from the city edge along a road far from the incident
-    const r = ap ? ap.road : A.roads[(Math.random() * A.roads.length) | 0];
-    const dir = ap ? ap.dir : (Math.random() < 0.5 ? 1 : -1);
+    // downtown: off the avenue nearest its hospital, or two streets away
+    const dt = ap ? null : downtownStart(A, kind, tx, tz), r = ap ? ap.road : dt ? dt.road : A.roads[(Math.random() * A.roads.length) | 0];
+    const dir = ap ? ap.dir : dt ? dt.dir : (Math.random() < 0.5 ? 1 : -1);
     const lane = laneOffset(r, dir, 0);   // emergency runs the inner lane
     let sx, sz;
-    if (ap) { sx = ap.sx; sz = ap.sz; }
+    if (ap || dt) { sx = (ap || dt).sx; sz = (ap || dt).sz; }
     else if (r.vertical) { sx = r.x + lane; sz = r.z - dir * (r.len / 2 - 4); }
     else { sx = r.x - dir * (r.len / 2 - 4); sz = r.z + lane; }
     const heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -1170,7 +1189,7 @@
     e.kind = kind; e.grp = e.group;
     e.tx = tx; e.tz = tz; e.heading = heading; e.v = 0;
     e.state = "drive"; e.t = 0; e.beaconT = Math.random() * 2; e.siren = 0; e.target = null;
-    e.cx = null; e.cz = null; e.stuckT = 0;
+    e.cx = null; e.cz = null; e.stuckT = 0; e.give = dt ? 14 + Math.hypot(sx - tx, sz - tz) / 9 : 0;
     // road-bound unit (an off-grid scene): it drives THIS record, in lane
     e.road = ap ? ap.road : null; e.roadDir = ap ? ap.dir : 0;
     e.route = ap && ap.route ? ap.route : null; e.routeI = 0;
@@ -1699,7 +1718,7 @@
             if (d < 45) emergencyArrive(e);
             e.state = d < 45 ? "work" : "leave"; e.t = 0; e.stuckT = 0;
           }
-          else if (e.t > (e.route ? 75 : 28)) { e.state = "leave"; e.t = 0; }   // gave up / blocked (a station run is a longer drive)
+          else if (e.t > (e.route ? 75 : Math.max(28, e.give || 0))) { e.state = "leave"; e.t = 0; }   // gave up / blocked (a station run is a longer drive)
         }
       } else if (e.state === "work") {
         e.t += dt; e.v *= Math.pow(0.1, dt);

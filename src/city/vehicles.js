@@ -1301,10 +1301,11 @@
   };
   /* A DOOR THAT GOES UP (carDoor.up: a Falcone's): it comes out of its frame a hand's
      breadth and then turns about the front of the car, tail first, to where it stands
-     by itself. up: { y, z } its pivot in the leaf's own frame, a: how far (rad). */
+     by itself. up: { y, z } its pivot in the leaf's own frame, a: how far (rad); r: and how
+     far it leans out over the road while it does (a Saetta's stand like wings). */
   const _dp = new THREE.Vector3();
   function doorUp(g, d, t) {
-    const e = t * t * (3 - 2 * t), out = Math.min(1, t * 4); g.rotation.order = "YXZ"; g.rotation.set(d.up.a * e, -d.side * 0.13 * out, 0);
+    const e = t * t * (3 - 2 * t), out = Math.min(1, t * 4); g.rotation.order = "YXZ"; g.rotation.set(d.up.a * e, -d.side * 0.13 * out, d.side * (d.up.r || 0) * e);
     _dp.set(0, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
   }
   /* The first leaf that opens (a door or the lid) hides the bake and hangs
@@ -8445,7 +8446,13 @@
   function hurtInside(car, b, face, fold, rolls) {
     if (!canHurtDriver()) return;
     const S = playerSeatOf(car), o = fare(car, b, face, fold, (S && S.row) || 0, S ? S.side || 0 : 1, (S && S.z) || 0, (car._beltT || 0) > BELT_T, carHash(car.pos.x, car.pos.z, 911), rolls), out = o.out, dmg = Math.round(o.harm);
-    if (dmg >= 6) hurtDriver(dmg, car.pos.x, car.pos.z, rolls ? "rolled the car" : face === "under" ? "came down hard" : "car crash", false, null, dmg < 100);
+    /* `harm` is out of a hundred, for anybody. You have two hundred in the city and take six tenths
+       of what is dealt (death.js CITY_DR): a wall at forty cost you a fifteenth of yourself and was
+       healed before the car had stopped. A car costs you now what it costs the man beside you, and
+       it takes a while to stop aching. (Two wheels: as it was, he is thrown clear and pays on the road.) */
+    const P = CBZ.player, k = g.mode === "city" && !onTwoWheels(car) ? (P.maxHp || 200) / 100 / 0.6 : 1;
+    if (dmg >= 6) hurtDriver(Math.round(dmg * k), car.pos.x, car.pos.z, rolls ? "rolled the car" : face === "under" ? "came down hard" : "car crash", false, null, dmg < 100);
+    if (dmg >= 6 && !P.dead) P._hurtT = Math.max(P._hurtT || 0, Math.min(18, 3.5 + dmg * 0.22));
     if (out && !CBZ.player.dead) throwYou(car, out, b);
   }
   // everybody else in it. A face behind glass is made a person only if something happens to him that you can see.
