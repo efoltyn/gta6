@@ -128,10 +128,14 @@
          hoodXk             where the lid's side lines run, share of the hood
          crisp              every line along the body is an edge
          lidCut { y, x }    how far down the tail the boot's lid reaches, and half its width there
+         sillPaint          painted down to the last fold, no black plastic along the bottom
+         round              and no edge at the shoulder, the hood or the deck either
          soft               one skin from the sill to the shoulder, no line at M
          holes [{ side 0 both, b0, b1, z0, z1 }]   skin that is not there: whoever
                             asks for one fills it (a duct, a lamp's bowl)
-         openNose openTail2 no flat cap at that end, the same way        */
+         openNose openTail2 no flat cap at that end, the same way
+         open               no roof at all: a windscreen in its frame, and from there to the deck
+                            line a hole one sits in (city/carlido.js). Doors end at the belt. */
   function makeShape(S) {
     const L = S.L, halfL = L / 2, W2 = S.W / 2;
     const zN = halfL, zT = -halfL;
@@ -174,6 +178,7 @@
     function gFn(z) {
       if (S.zRoofF >= zN - 1e-6 && z >= S.zRoofR) return 1;
       if (z >= S.zCowl || z <= S.zDeck) return 0;
+      if (S.open && z < S.zRoofF - 1e-6) return 0;
       if (z >= S.zRoofF) {                       // windshield: cowl (0) -> roof front (1)
         const u = (S.zCowl - z) / Math.max(1e-3, S.zCowl - S.zRoofF);
         const c = S.winF != null ? S.winF : 0.35;
@@ -423,7 +428,7 @@
       const gg = Math.max(secs[s].g, secs[s + 1].g), gmin = Math.min(secs[s].g, secs[s + 1].g);
       const inArch = secs[s].inArch && secs[s + 1].inArch;
       if (b <= 2) return "under";
-      if (b === 3) return (inArch && !S.archTrim) ? "paint" : "trim";
+      if (b === 3) return S.sillPaint || (inArch && !S.archTrim) ? "paint" : "trim";
       if (b === 4) return (zc > SH.zN - Tend || zc < SH.zT + Tend) ? "trim" : (inArch && S.archTrim ? "trim" : "paint");
       if (b <= 7) return "paint";
       if (gg < 0.02) return "paint";
@@ -441,6 +446,7 @@
       const zc = (zs[s] + zs[s + 1]) / 2;
       if (b <= 3) return b;
       if (S.crisp) return b <= 7 ? b : b === 12 && zc > zCowl ? 15 : b === 12 && zc < zDeck ? 14 : b === 12 ? 13 : zc < zDeck ? 10 : zc < zCowl ? 11 : 12;
+      if (S.round && Math.max(secs[s].g, secs[s + 1].g) < 0.02) return 4;      // no edge anywhere: hammered over a wooden form
       if (b <= 5) return 4;
       if (b === 6) return S.flat || S.soft ? 4 : 9;              // above the character line
       if (b === 7) return 5;
@@ -449,7 +455,7 @@
     }
     // which cells belong to a door (removed from the body)
     function cellDoor(s, b, side) {
-      if (b < 4 || b > 9) return -1;
+      if (b < 4 || b > (S.open ? 7 : 9)) return -1;
       const zc = (zs[s] + zs[s + 1]) / 2;
       for (let i = 0; i < doors.length; i++) {
         const d = doors[i];
@@ -461,6 +467,11 @@
       const H = S.holes; if (!H) return false; const zc = (zs[s] + zs[s + 1]) / 2;
       for (let i = 0; i < H.length; i++) { const h = H[i]; if (b >= h.b0 && b <= h.b1 && zc > h.z0 && zc < h.z1 && (!h.side || h.side === side)) return true; }
       return false;
+    }
+    // an open car: nothing over the belt behind the screen, and none of the side glass beside it
+    function cellOpen(s, b) {
+      if (!S.open || b < 8) return false; const zc = (zs[s] + zs[s + 1]) / 2;
+      return zc < zCowl && zc > zDeck && (zc < zRoofF || b < 10);
     }
     function cellBed(s, b) {
       if (!bed || b < 8) return false;
@@ -582,7 +593,7 @@
     for (let side = -1; side <= 1; side += 2) {
       for (let s = 0; s < NS - 1; s++) {
         for (let b = 0; b < NP - 1; b++) {
-          if (cellDoor(s, b, side) >= 0 || cellBed(s, b) || cellHole(s, b, side)) continue;
+          if (cellDoor(s, b, side) >= 0 || cellBed(s, b) || cellOpen(s, b) || cellHole(s, b, side)) continue;
           const m = cellMat(s, b), gid = cellGroup(s, b), q = cellQuad(s, b, side);
           // S.flat: faceted on purpose (the stainless wedge truck) — face normals
           const n = S.flat ? [null, null, null, null] : [q[4], q[5], q[6], q[7]].map((ix) => normalAt(ix[0], ix[1], gid, side));
@@ -672,7 +683,7 @@
       };
       const below = clipHalf(ring, 0, -1, yl);                 // y <= yl
       const above = clipHalf(ring, 0, 1, -yl);                 // y >= yl
-      const capM = (cy) => cy < lowY(0) ? "trim" : "paint";
+      const capM = (cy) => cy < lowY(0) && !S.sillPaint ? "trim" : "paint";
       triPoly(below, zT, -1, null, capM);
       triPoly(clipHalf(above, -1, 0, -xg), zT, -1, null, capM);   // x <= -xg: the right-hand post
       triPoly(clipHalf(above, 1, 0, -xg), zT, -1, null, capM);    // x >= xg: the left-hand post
@@ -694,8 +705,9 @@
       const floorY = S.floorY != null ? S.floorY : S.yB + 0.13;
       const zA = zT + 0.03 + bowAt(secT.pts[P.G0][0], zT);
       const zB = lid.kind === "boot" ? S.zDeck : S.zDeck + 0.12;
-      const zl = [zA];
-      for (let s = 0; s < NS; s++) if (zs[s] > zA + 0.02 && zs[s] < zB - 0.02) zl.push(zs[s]);
+      const zE = zT + 0.03, at = (x, y, z) => [x, y, z + bowAt(x, z)];      // (a tail that bows: the box bows with it, or its corners stand out through the skin)
+      const zl = [zE];
+      for (let s = 0; s < NS; s++) if (zs[s] > zE + 0.02 && zs[s] < zB - 0.02) zl.push(zs[s]);
       zl.push(zB);
       // the box's half-width: inside the narrowest point of the skin at that z
       const xwAt = function (z) {
@@ -708,20 +720,20 @@
       const U = acc.under;
       for (let k = 0; k + 1 < zl.length; k++) {
         const z0 = zl[k], z1 = zl[k + 1], x0 = xwAt(z0), x1 = xwAt(z1);
-        quadDir(U, [-x0, floorY, z0], [x0, floorY, z0], [x1, floorY, z1], [-x1, floorY, z1], [0, 1, 0]);      // floor
+        quadDir(U, at(-x0, floorY, z0), at(x0, floorY, z0), at(x1, floorY, z1), at(-x1, floorY, z1), [0, 1, 0]);      // floor
         [1, -1].forEach(function (sd) {
           const s0 = SH.section(z0).pts, s1 = SH.section(z1).pts;
-          quadDir(U, [sd * x0, floorY, z0], [sd * x1, floorY, z1], [sd * x1, wallTop(z1), z1], [sd * x0, wallTop(z0), z0], [-sd, 0, 0]);   // side wall
+          quadDir(U, at(sd * x0, floorY, z0), at(sd * x1, floorY, z1), at(sd * x1, wallTop(z1), z1), at(sd * x0, wallTop(z0), z0), [-sd, 0, 0]);   // side wall
           // the ledge from the wall's top out to the deck edge
-          quadDir(jt, [sd * x0, wallTop(z0), z0], [sd * x1, wallTop(z1), z1], [sd * s1[P.G0][0], s1[P.G0][1], z1], [sd * s0[P.G0][0], s0[P.G0][1], z0], [0, 1, 0]);
+          const lo = S.sweep ? 0.022 : 0, b0 = bowAt(s0[P.G0][0], z0), b1 = bowAt(s1[P.G0][0], z1); quadDir(jt, at(sd * x0, wallTop(z0), z0), at(sd * x1, wallTop(z1), z1), [sd * s1[P.G0][0], s1[P.G0][1] - lo, z1 + b1], [sd * s0[P.G0][0], s0[P.G0][1] - lo, z0 + b0], [0, 1, 0]);      // (the skin stands behind its section where a tail bows)
         });
       }
       // the tail wall inside the face: full width under the lip, the posts above it
-      const xa = xwAt(zA);
-      quadDir(U, [-xa, floorY, zA], [xa, floorY, zA], [xa, yl, zA], [-xa, yl, zA], [0, 0, 1]);
+      const xa = xwAt(zE);
+      quadDir(U, at(-xa, floorY, zE), at(xa, floorY, zE), at(xa, yl, zE), at(-xa, yl, zE), [0, 0, 1]);
       if (xa > xg + 0.01) {
         [1, -1].forEach(function (sd) {
-          quadDir(U, [sd * xg, yl, zA], [sd * xa, yl, zA], [sd * xa, wallTop(zA), zA], [sd * xg, topAtX(xg) - 0.01, zA], [0, 0, 1]);
+          quadDir(U, at(sd * xg, yl, zE), at(sd * xa, yl, zE), at(sd * xa, wallTop(zE), zE), at(sd * xg, topAtX(xg) - 0.01, zE), [0, 0, 1]);
         });
       }
       // a boot's front wall (the parcel-shelf bulkhead), its top following the deck
@@ -770,7 +782,7 @@
        rims are the door's dark inner flange. The old 4 mm gap looked into
        painted jambs lit like the skin, so from five metres it vanished. */
     const SHUT = S.shut != null ? S.shut : 0.006, T = S.doorThick || 0.07, J = S.jamb || 0.09;
-    const floorY = S.floorY != null ? S.floorY : S.yB + 0.15;
+    const floorY = S.floorY != null ? S.floorY : S.yB + 0.15, TOP = S.open ? P.G0 : P.G1;      // (an open car's door ends at the belt)
     for (let di = 0; di < doors.length; di++) {
       const d = doors[di], side = d.side;
       // stations of the hole (body) and of the leaf (inset by the shut line)
@@ -784,7 +796,7 @@
       const inw = (v) => [v[0] - side * J, v[1], v[2]];
       // leading/trailing edges: the section polyline R..G1 at z0 and z1
       [sIdx[0], sIdx[sIdx.length - 1]].forEach(function (s) {
-        for (let p = P.R; p < P.G1; p++) {
+        for (let p = P.R; p < TOP; p++) {
           const a = V(s, p, side), b = V(s, p + 1, side);
           quadToward(J1, a, b, inw(b), inw(a), hc);
         }
@@ -798,7 +810,7 @@
         const e = inw(a), f = inw(b);
         if (floorY < e[1] - 0.02) quadDir(acc.under, e, f, [f[0], floorY, f[2]], [e[0], floorY, e[2]], [side, 0, 0]);
         const c = V(s0, P.G1, side), dd = V(s1, P.G1, side);
-        quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);
+        if (!S.open) quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);
       }
       // BACKING behind the vertical shut lines: a black flange at the jamb's
       // depth, 3 cm into the opening, so looking straight into the gap finds
@@ -806,7 +818,7 @@
       // doors meet, the gap otherwise shows the seat belt and the headliner)
       [[d.z0, 1], [d.z1, -1]].forEach(function (e) {
         const s = e[0] === d.z0 ? sIdx[0] : sIdx[sIdx.length - 1];
-        for (let p = P.R; p < P.G1; p++) {
+        for (let p = P.R; p < TOP; p++) {
           const a = inw(V(s, p, side)), b = inw(V(s, p + 1, side));
           const a2 = [a[0], a[1], a[2] + e[1] * 0.03], b2 = [b[0], b[1], b[2] + e[1] * 0.03];
           quadDir(acc.trim, a, b, b2, a2, [side, 0, 0]);
@@ -833,10 +845,10 @@
       // outer skin, smooth within the door (normals from the body's own groups)
       const lN = new Map();
       const lkey = (k, p, gid) => (k * NP + p) * 16 + gid;
-      const lgid = (b) => (b <= 5 ? 4 : b === 6 ? 9 : b === 7 ? 5 : 6);
+      const lgid = (b) => (b <= 5 ? 4 : b === 6 ? (S.soft ? 4 : 9) : b === 7 ? (S.round ? 4 : 5) : 6);
       for (let pass = 0; pass < 2; pass++) {
         for (let k = 0; k + 1 < lz.length; k++) {
-          for (let b = P.R; b < P.G1; b++) {
+          for (let b = P.R; b < TOP; b++) {
             const gid = lgid(b);
             const a = LV(k, b), bb = LV(k, b + 1), c = LV(k + 1, b + 1), dd = LV(k + 1, b);
             const q = side > 0 ? [a, bb, c, dd, [k, b], [k, b + 1], [k + 1, b + 1], [k + 1, b]]
@@ -870,6 +882,7 @@
             // inner card behind every opaque cell
             if (m !== "glass") {
               const t = b <= P.G0 ? T : 0.022;
+              if (S.open && b === P.S) continue;                    // (its top is the ledge below)
               const ia = LV(k, b, t), ib = LV(k, b + 1, t), ic = LV(k + 1, b + 1, t), id = LV(k + 1, b, t);
               quadDir(la.dark, ia, ib, ic, id, [-side, 0, 0]);
             }
@@ -879,7 +892,7 @@
       // rims of the thick lower door: front, rear, bottom, belt ledge
       const kL = lz.length - 1;
       [[0, [0, 0, -1]], [kL, [0, 0, 1]]].forEach(function (e) {
-        for (let p = P.R; p < P.G0b; p++) {
+        for (let p = P.R; p < (S.open ? P.G0 : P.G0b); p++) {
           const a = LV(e[0], p), b = LV(e[0], p + 1);
           const t = p < P.G0 ? T : 0.022;
           quadDir(la.dark, a, b, LV(e[0], p + 1, t), LV(e[0], p, t), e[1]);
@@ -888,6 +901,7 @@
       for (let k = 0; k < kL; k++) {
         const a = LV(k, P.R), b = LV(k + 1, P.R);
         quadDir(la.dark, a, b, LV(k + 1, P.R, T), LV(k, P.R, T), [0, -1, 0]);
+        if (S.open) { const c = LV(k, P.G0), dd = LV(k + 1, P.G0); quadDir(la.dark, c, dd, LV(k + 1, P.G0, T), LV(k, P.G0, T), [0, 1, 0]); continue; }
         const c = LV(k, P.G0b), dd = LV(k + 1, P.G0b);
         quadDir(la.dark, c, dd, LV(k + 1, P.G0b, 0.022), LV(k, P.G0b, 0.022), [0, 1, 0]);
       }
@@ -1325,6 +1339,6 @@
     return out;
   }
 
-  CBZ.carBody = { loft: loft, faceGrid: faceGrid, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
+  CBZ.carBody = { mono: mono, loft: loft, faceGrid: faceGrid, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
     hoods: new Map() };       // style -> the hood of its template's loft (playercars.js makeProcedural files it)
 })();

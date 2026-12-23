@@ -139,6 +139,8 @@
                palette: [0x9fb4c4, 0x4caf6e, 0xd9d4c8, 0x6b6f78, 0xc9552e] },
     vitesse: { name: "Vitesse", country: "French hyper-luxury", rim: "turbine",
                palette: [0x202225, 0x27436e, 0x7d2bd6, 0xe8e4da] },
+    albion:  { name: "Albion", country: "British coachbuilder", rim: "plate",
+               palette: [0x0c0d10, 0x1d2a24, 0x2a1b22, 0xb9b4a8] },
   };
 
   // which marque "makes" each playercars silhouette when no model is known
@@ -148,6 +150,7 @@
     veyron: "vitesse", porsche: "adler",
     kanzler: "adler", vista: "bison", "tesla-s": "voltra", "tesla-3": "voltra", "tesla-x": "voltra", "tesla-y": "voltra",
     cybertruck: "voltra",
+    saetta: "falcone", lido: "falcone", obelisk: "albion", massiv: "adler",
     muscle: "bison", lowrider: "bison", suv: "bison", van: "bison", pickup: "bison",
     hatch: "kotori",
     interceptor: "bison", pursuit: "bison", ambulance: "bison",
@@ -823,6 +826,7 @@
   //  marque is told apart by its lamps, its openings and its tail.
   // ============================================================
   const CLASS = {
+    saetta: "super", lido: "sports", obelisk: "sedan", massiv: "suv",
     "tesla-3": "sedan", "tesla-s": "sedan", kanzler: "sedan", vista: "sedan", hatch: "hatch", "tesla-y": "cross", "tesla-x": "cross",
     suv: "suv", pickup: "truck", van: "van", semi: "semi", cybertruck: "cyber",
     porsche: "sports", ferrari: "super", enzo: "super", aventador: "super", veyron: "super",
@@ -1387,7 +1391,7 @@
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
-      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", kanzler: "fine", vista: "cover",
+      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", saetta: "blade", obelisk: "plate", lido: "wire48", massiv: "mono", kanzler: "fine", vista: "cover",
         interceptor: "steel", pursuit: "steel", ambulance: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];
