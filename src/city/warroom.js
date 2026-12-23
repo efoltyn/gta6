@@ -119,7 +119,13 @@
   }
   function nation() { const h = seat(); return h ? h.id : null; }
   // whose war is his: the country he holds, or else the one he lives in
-  function home() { return nation() || "republic"; }
+  // (in Frontier every town is a country: the one he is in, or was in last; and once he has signed, the one he signed for)
+  let _in = null;
+  function home() {
+    const n = nation(); if (n) return n; const V = CBZ.warVolunteer, s = V && V.country ? V.country() : null; if (s) return s;
+    const FR = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier : null, RM = FR && FR.realm, P = CBZ.player; if (!RM || !RM.at || !RM.id) return "republic";
+    if (P && P.pos && !(P.pos.y > 60)) { try { const i = RM.at(P.pos.x, P.pos.z); if (i >= 0) _in = RM.id(RM.head ? RM.head(i) : i); } catch (e) {} } return _in || "republic";
+  }
   function enemyOf(id) {
     const pw = PW(); if (!id || !pw || !pw.activeWarFor) return null;
     const w = pw.activeWarFor(id);
@@ -349,6 +355,8 @@
     return c ? { x: c.x, z: c.z, rect: c.rect } : null;
   }
   function stationOf(id) {
+    // a town's aeroplanes stand on its base (src/frontier/town_bases.js)
+    const FR = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier : null, ti = FR && FR.realm && FR.realm.index ? FR.realm.index(id) : -1; if (ti > 0 && FR.bases && FR.bases[ti]) { const b = FR.bases[ti]; return { x: b.x, z: b.z, w: STATION.w, d: STATION.d, pier: false }; }
     const S = W();
     const had = S.stations[id];
     // a site a save remembers from before towns and roads were built land

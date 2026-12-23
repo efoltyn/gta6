@@ -48,7 +48,7 @@
   function PW() { return CBZ.polwar || null; }
   function FL() { return CBZ.frontline || null; }
   function office() { return !!(CBZ.warroom && CBZ.warroom.nation && CBZ.warroom.nation()); }
-  function home() { return CBZ.warroom && CBZ.warroom.home ? CBZ.warroom.home() : "republic"; }
+  function home() { return V && V.home ? V.home : CBZ.warroom && CBZ.warroom.home ? CBZ.warroom.home() : "republic"; }
   function war() { const w = !office() && PW() && PW().activeWarFor ? PW().activeWarFor(home()) : null; return w && !w.ended ? w : null; }
   function foeOf(w) { return w.sides[0] === home() ? w.sides[1] : w.sides[0]; }
   function nameOf(id) { const r = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null; return String(r && r.name || id).replace(/^(?:the )?(?:\w+ )?(?:republic|kingdom|federation|emirate|state|union) of /i, ""); }
@@ -132,7 +132,7 @@
     const w = war(); if (!w || V) return false;
     if (stars() > 0) { tell(["Not with the police behind you. Come back alone."], p); return false; }
     const r = CBZ.seedStream ? CBZ.seedStream("volunteer:" + w.id + ":" + (CBZ.worldDay ? CBZ.worldDay() : 0)) : function () { return 0.4; }, n = CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(r, "m"); }, "") : "";
-    V = { war: w.id, foe: foeOf(w), stage: "road", serg: String(n || "Tom Hale").split(" ").pop(), k: 0, kb: 0, fought: 0, missed: 0, got: 0, n: -1, here: 0, secs: 0, on: false, late: false, t: T };
+    V = { war: w.id, home: home(), foe: foeOf(w), stage: "road", serg: String(n || "Tom Hale").split(" ").pop(), k: 0, kb: 0, fought: 0, missed: 0, got: 0, n: -1, here: 0, secs: 0, on: false, late: false, t: T };
     goThere(); tell([CBZ.warLorry && CBZ.warLorry.waits() ? "That's your name on it. The lorry goes when you're on it, or drive yourself." : "That's your name on it. The lorries have left, so you drive yourself.", where() + " Ask for " + sergeant() + "."], p); save(); return true;
   }
 
@@ -214,8 +214,8 @@
   }
 
   // ---- the book ------------------------------------------------------------------------------------------
-  function save() { const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (w) w.volunteer = V && { w: V.war, f: V.foe, s: V.stage, g: V.serg, k: V.k, b: V.fought, m: V.missed, d: V.got }; }
-  function load() { const o = W && W.volunteer; V = o && o.w ? { war: o.w, foe: o.f, stage: o.s === "line" ? "line" : "road", serg: o.g || "Hale", k: o.k | 0, kb: 0, fought: o.b | 0, missed: o.m | 0, got: o.d | 0, n: -1, here: 0, secs: 0, on: false, late: false, t: T } : null; site = null; down = null; said = []; send(man); man = null; }
+  function save() { const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (w) w.volunteer = V && { w: V.war, h: V.home, f: V.foe, s: V.stage, g: V.serg, k: V.k, b: V.fought, m: V.missed, d: V.got }; }
+  function load() { const o = W && W.volunteer; V = o && o.w ? { war: o.w, home: o.h || "republic", foe: o.f, stage: o.s === "line" ? "line" : "road", serg: o.g || "Hale", k: o.k | 0, kb: 0, fought: o.b | 0, missed: o.m | 0, got: o.d | 0, n: -1, here: 0, secs: 0, on: false, late: false, t: T } : null; site = null; down = null; said = []; send(man); man = null; }
 
   function look(dt) {
     const P = you(), w = war(); if (!P) return; called(w); table(w, P); talk(dt); if (!V) { if (man && unseen(man.pos.x, man.pos.z, 60)) { send(man); man = null; } return; }
@@ -235,6 +235,8 @@
     // on the war's road: where the lorry sets him down, and where it goes on to (city/warlorry.js)
     stops: function (w) { const F = FL(); if (!w || !F || !F.placeOf) return null; const b = digs(w) ? F.HOLD_BACK : F.ATTACK_BACK; return safe(function () { return { stop: F.placeOf(w, home(), b + BEHIND), end: F.placeOf(w, home(), b + 50) }; }, null); },
     war: war,
+    // whose rifle he has: the side whose table he signed at (city/warroom.js home). Two towns at war have two tables
+    country: function () { return V ? V.home : null; },
     // he shoots because he was told to: at the line, with the rifle they gave him (city/wanted.js: that is no crime)
     duty: function () { const P = you(); return !!(V && V.stage === "line" && site && P && d2(P, site) < 1100); },
     side: function () { return V && V.stage === "line" && !office() ? home() : null; },

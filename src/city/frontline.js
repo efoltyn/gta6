@@ -58,7 +58,7 @@
 
   // ---------------------------------------------------------------- tuning
   const COMMIT_FRAC = 0.12;      // of a nation's soldiers on the line on any one day
-  const COMMIT_MIN = 8, COMMIT_MAX = 150;
+  const COMMIT_MIN = 8, COMMIT_MAX = 150, COMMIT_SMALL = 0.4;
   const SHIFT_BASE = 0.04, SHIFT_DECISIVE = 0.12;    // the front moves 4..16 % of the road per battle
   const FATIGUE_FIGHT = 5, FATIGUE_DEAD = 15, FATIGUE_LOSS = 6;   // weariness per battle: fought it, all its men dead in it, lost it
   const HOLD_BACK = 120;         // m of road: the holder digs in this far back from the front point, on its own side
@@ -143,7 +143,8 @@
   function committed(mil) {
     const s = Math.max(0, Math.floor(mil ? mil.soldiers : 0));
     if (s <= 0) return 0;
-    return Math.min(s, clamp(COMMIT_MIN, COMMIT_MAX, Math.round(s * COMMIT_FRAC)));
+    // (a country of a few thousand people has no divisions: two men in five of a small army are at the front)
+    return Math.min(s, clamp(COMMIT_MIN, COMMIT_MAX, Math.round(s * (s < 400 ? COMMIT_SMALL : COMMIT_FRAC))));
   }
   /* WHAT THE MEN RIDE (src/units/vehicles: real crews and benches). The men
      are the crews and the dismounts: the force's own crew plan seats drivers
@@ -261,7 +262,7 @@
     if (O.s1 - O.s0 < 300) { O.s0 = 0; O.s1 = P.len; }
     /* FRONTIER'S WAR IS NOT FOUGHT IN ITS TOWNS. Its road runs six kilometres from fort to fort through half the country;
        the front begins at the crossing and has the miles between Salt Flats and the other gate (src/frontier/fort_adar.js). */
-    const FR = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier.front : null; if (FR) { const m = R.projectS(P, FR.mid.x, FR.mid.z), f = R.projectS(P, FR.from.x, FR.from.z); O.mid = m; O.lo = f < m ? f : O.s0; O.hi = f < m ? O.s1 : f; }
+    const FR = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier.front : null; if (FR && (a === "kesh" || b === "kesh")) { const m = R.projectS(P, FR.mid.x, FR.mid.z), f = R.projectS(P, FR.from.x, FR.from.z); O.mid = m; O.lo = f < m ? f : O.s0; O.hi = f < m ? O.s1 : f; }
     return O;
   }
   // nobody fights a battle on a bridge or in the sea: forty metres of land either side of the road
@@ -426,7 +427,7 @@
   }
   function home() { const W = CBZ.warroom; return W && W.home ? W.home() : you(); }
   // he has signed and is up there: they do not wait for tomorrow (yours does not either)
-  function going(C) { const V = CBZ.warVolunteer; return C.mine || !!(V && V.at && V.at(C.war)); }
+  function going(C) { const V = CBZ.warVolunteer; return C.mine || !!(V && V.at && V.at(C.war)) || !!(CBZ.smallWar && CBZ.frontier && CBZ.frontier.on && CBZ.smallWar.near(C.war)); }
   function other(t) { return t === "red" ? "blue" : "red"; }
   function near(x, z, r) { const P = CBZ.player; return !!(P && P.pos && Math.hypot(P.pos.x - x, P.pos.z - z) < (r || WATCH_R)); }
   function moving(F) { return !F.gone && !!F.route; }
@@ -555,6 +556,12 @@
     C.kept = war.camp || null; war.camp = null;
     CAMP[war.id] = C;
     return C;
+  }
+  // a war that was counted stands in the world from now on, where war.camp says; and the way back: what has fallen meanwhile is written down
+  function raise(war) { if (!war || war.ended || CAMP[war.id] || !war.camp) return false; const C = begin(war); C.side.red.due = C.side.blue.due = T; return true; }
+  function fold(war) {
+    const C = war && CAMP[war.id]; if (!C) return; if (C.phase === "fight" && C.spec) T2.forEach(function (t) { const q = sum(C.side[t]), n = Math.max(0, q.dead - C.side[t].base.dead); if (n > 0 && PW().casualties) PW().casualties(C.side[t].id, n); });
+    clear(C); delete CAMP[war.id]; war.camp = null;
   }
   function clear(C) { T2.forEach(function (t) { C.side[t].forces.forEach(function (F) { CBZ.army && CBZ.army.disband(F); }); C.side[t].forces = []; C.side[t].sent = null; }); }
   function park(C) { clear(C); C.parked = true; C.phase = "muster"; }
@@ -781,6 +788,8 @@
     const W = PW();
     for (const id in CAMP) if (W && W.warOf && W.warOf(id) !== CAMP[id].war) { clear(CAMP[id]); delete CAMP[id]; }
     if (!war || war.ended) return false;
+    // (in Frontier a war nobody is near is counted, and real where he is: src/frontier/town_wars.js)
+    if (CBZ.smallWar && CBZ.smallWar.takes(war)) return CBZ.smallWar.day(war, day());
     (CAMP[war.id] || begin(war)).dayGo = true;
     return true;
   }
@@ -827,7 +836,7 @@
   CBZ.frontline = {
     dayOfBattle: dayOfBattle, specFor: specFor, apply: apply, canGo: canGo, go: go, status: status,
     pack: pack, sided: sided, groundAt: groundAt, unitsFor: unitsFor, foughtOn: foughtOn, frontAt: frontAt, warRoad: warRoad, placeOf: placeOf, HOLD_BACK: HOLD_BACK, ATTACK_BACK: ATTACK_BACK,
-    order: order, campaigns: function () { return CAMP; }, _step: step,
+    order: order, campaigns: function () { return CAMP; }, raise: raise, fold: fold, _step: step,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.frontline;
 })();

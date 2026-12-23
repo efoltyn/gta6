@@ -672,6 +672,9 @@
     // war's intensity.
     if (CBZ.frontline && CBZ.frontline.dayOfBattle) CBZ.frontline.dayOfBattle(war, day);
     if (war.ended) return;
+    // two of Frontier's towns: three aeroplanes and forty men are not spent by the day's rate of a big country
+    const RM = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier.realm : null;
+    if (RM && RM.index && (RM.index(aId) > 0 || RM.index(bId) > 0)) { const f = war.fronts[0]; if (f && f.collapsedSide) endWar(war.id, f.collapsedSide, "front collapse"); else exhausted(war); return; }
     const mLoss = Math.round(MISSILE_RATE * war.intensity);
     const pLoss = Math.round(PLANE_RATE * war.intensity);
     applyCasualties(aId, milA, 0, mLoss, pLoss);

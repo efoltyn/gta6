@@ -30,7 +30,10 @@
   function home() { return CBZ.warroom && CBZ.warroom.home ? CBZ.warroom.home() : "republic"; }
   // the war they came from: on for a day, or over for less than four
   function war() {
-    const W = CBZ.polwar, id = home(), now = day(); if (!W || !W.allWars) return null; const w = W.activeWarFor ? W.activeWarFor(id) : null; if (w) return now - w.startedDay >= 1 ? w : null;
+    const W = CBZ.polwar, id = home(), now = day(); if (!W || !W.allWars) return null; const w = W.activeWarFor ? W.activeWarFor(id) : null;
+    // (in Frontier the next town's war fills this town's motel)
+    if (!w && CBZ.frontier && CBZ.frontier.on && CBZ.frontier.realm) { const A = W.allWars(); for (let i = 0; i < A.length; i++) if (now - A[i].startedDay >= 1) return A[i]; }
+    if (w) return now - w.startedDay >= 1 ? w : null;
     const L = W.allWars({ all: true }); let best = null; for (const k in L) { const q = L[k]; if (q && q.ended && q.sides.indexOf(id) >= 0 && q.endedDay - q.startedDay >= 1 && now - q.endedDay < AFTER) best = q; } return best;
   }
   let fullAt = -9, fullV = false;
