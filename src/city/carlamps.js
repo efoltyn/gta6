@@ -45,7 +45,10 @@
   if (!CBZ || !THREE) return;
 
   const CAP = 48;                 // per pool
-  const LAMP_GATE2 = 75 * 75;     // acquire inside 75 m — past that a beam is a few pixels
+  /* THE LIGHT ON THE ROAD COMES UP WITH THE DISTANCE. It was all there at 75 m and not at all a metre before:
+     from the chase camera a bright patch 75 pixels wide and 25 high, out of nothing, before every car that
+     came. From LAMP_FAR it grows to its full strength at LAMP_NEAR (an army's column: from 220 m). */
+  const LAMP_NEAR = 58, LAMP_FAR = 104, ARMY_NEAR = 170, ARMY_FAR = 220;
   const HEAD_LEN = 24, HEAD_W = 8.5, TAIL_LEN = 2.6, TAIL_W = 2.4;
   const HEAD_GAIN = 0.34;         // additive, before the tone map: a road lit, not a white sheet at the bumper
   const NIGHT_ON = 0.18;          // nightAmount at which lamps begin to show
@@ -141,10 +144,12 @@
     pa.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("position", pa);
     geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    const ca = new THREE.BufferAttribute(new Uint8Array(CAP * vps * 3).fill(255), 3, true); ca.setUsage(THREE.DynamicDrawUsage);      // how far each one has come up
+    geo.setAttribute("color", ca);
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicMaterial({
-      map: tex, color: color, transparent: true, opacity: 0,
+      map: tex, color: color, transparent: true, opacity: 0, vertexColors: true,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     });
@@ -154,7 +159,7 @@
     m.matrixAutoUpdate = false;                     // positions are world space
     m.renderOrder = 2;                              // after the road paint decals
     m.userData.roadPaint = true;                    // batch-exempt (core/batch.js drops polygonOffset)
-    m.userData.nw = nw; m.userData.nl = nl; m.userData.ips = ips;
+    m.userData.nw = nw; m.userData.nl = nl; m.userData.ips = ips; m.userData.up = new Uint8Array(CAP).fill(255);
     m.visible = false;
     CBZ.scene.add(m);
     return m;
@@ -218,8 +223,10 @@
       dst[o + j * nw + i] = m + EPS;
     }
   }
-  function writeSlot(m, slot, ox, oz, h, W, L, ys, o, flatY) {
-    const nw = m.userData.nw, nl = m.userData.nl, arr = m.geometry.attributes.position.array;
+  function writeSlot(m, slot, ox, oz, h, W, L, ys, o, flatY, up) {
+    const nw = m.userData.nw, nl = m.userData.nl, U = m.userData.up;
+    if (U[slot] !== up) { U[slot] = up; const v = nw * nl * 3, C = m.geometry.attributes.color; C.array.fill(up, slot * v, (slot + 1) * v); C.needsUpdate = true; }
+    const arr = m.geometry.attributes.position.array;
     let p = slot * nw * nl * 3;
     for (let j = 0; j < nl; j++) for (let i = 0; i < nw; i++) {
       at(ox, oz, h, W, L, nw, nl, i, j);
@@ -242,6 +249,9 @@
       tail.material.opacity = 0.30 * k;
       if (lampFront) lampFront.emissiveIntensity = baseFront + 1.9 * k;
       if (lampTail) lampTail.emissiveIntensity = baseTail + 1.2 * k;
+      // braking is twice as bright by night as by day it is: the tail lamps came up at dusk and the brake lamps did not,
+      // so who braked in the dark went a shade darker
+      CBZ.carBrakeGlow = 2.2 + 2.6 * k; if (CBZ.carBrakeMats) CBZ.carBrakeMats.forEach(function (m) { if (m && m._shared && m.emissiveIntensity != null) m.emissiveIntensity = CBZ.carBrakeGlow; });
     }
     if (k <= 0) {
       if (head.visible) { head.visible = tail.visible = false; }
@@ -260,7 +270,9 @@
       if (c && !!c.lightsOff !== !!c._lensOff) lenses(c, !!c.lightsOff);
       if (!lit(c)) { if (c) c._lampsOn = false; continue; }
       const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-      if (dx * dx + dz * dz > (c.army ? 48400 : LAMP_GATE2)) { c._lampsOn = false; continue; }      // (a column is seen coming: from 220 m)
+      const dist = Math.sqrt(dx * dx + dz * dz), d1 = c.army ? ARMY_FAR : LAMP_FAR, d0 = c.army ? ARMY_NEAR : LAMP_NEAR;
+      if (dist > d1) { c._lampsOn = false; continue; }      // (a column is seen coming: from 220 m)
+      const u = dist < d0 ? 1 : (d1 - dist) / (d1 - d0), up = Math.round(255 * u * u * (3 - 2 * u));
       const HL = c.army ? 42 : HEAD_LEN;
       const gone = c._parts ? c._parts.lamps : 0, front = (gone & 1 ? 0 : 1) + (gone & 2 ? 0 : 1), rear = (gone & 4 ? 0 : 1) + (gone & 8 ? 0 : 1);
       c._lampSide = front === 1 ? (gone & 1 ? -1 : 1) : 0; const tailSide = rear === 1 ? (gone & 4 ? -1 : 1) : 0;
@@ -294,8 +306,8 @@
       }
       const drape = f && ys && !c._lampFlat ? ys : null;
       for (let twice = c.army ? 2 : 1; twice > 0 && n < CAP; twice--) {           // (an army truck lights the road like two cars)
-        writeSlot(head, n, hx, hz, h, HW, HL, drape, 0, carY + EPS + 0.03);
-        writeSlot(tail, n, tx, tz, h + Math.PI, TW, TL, drape, HV, carY + EPS + 0.03);
+        writeSlot(head, n, hx, hz, h, HW, HL, drape, 0, carY + EPS + 0.03, up);
+        writeSlot(tail, n, tx, tz, h + Math.PI, TW, TL, drape, HV, carY + EPS + 0.03, up);
         n++;
       }
     }

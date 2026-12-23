@@ -1564,7 +1564,7 @@
       if (b !== tailMat) {
         if (b.color && b.color.setHex) b.color.setHex(0xff4a52);
         if (b.emissive && b.emissive.setHex) b.emissive.setHex(0xff0d18);
-        b.emissiveIntensity = 2.2;
+        b.emissiveIntensity = CBZ.carBrakeGlow || 2.2;      // (at night the tail lamps are up to 2.3 themselves: city/carlamps.js)
         b._shared = true;                 // never disposed by clearCars
       }
       _brakeMats.set(tailMat, b);
@@ -1597,6 +1597,7 @@
   }
 
   CBZ.carSetBrake = setBrake;
+  CBZ.carBrakeMats = _brakeMats;
 
   // tinted-glass greenhouse: a thin windshield slab + two side-window slabs
   // wrapped around the cabin so the cabin reads as a windowed passenger box.
