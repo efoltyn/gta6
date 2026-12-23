@@ -1049,6 +1049,12 @@
   });
 
   // ---- public hooks (contracts E + F; gunstore/jewelry-style) ----------------
+  // and over the counter (city/shops.js): the cheapest things he has standing there
+  (CBZ.counterGoods = CBZ.counterGoods || []).push(function (lot) {
+    if (!lot || lot.kind !== "pawn" || !CBZ.cityPawnLive(lot)) return null; const S = TOWN.get(lot) || cityStore, L = []; if (!S || !S.dressed || !S.goods || !S.till || !S.till.open()) return null;
+    for (const s of S.goods) if (!s.sold && !s.held && !s._taking) L.push({ name: s.name, price: s.price, sell: function () { if (!CBZ.city.spend(s.price)) return false; if (CBZ.cityTill && CBZ.cityTill.sale) CBZ.cityTill.sale(lot, { amt: s.price, name: s.name, you: true }); if (s.gun && CBZ.cityGiveWeapon) CBZ.cityGiveWeapon(s.name); if (s.model) s.model.visible = false; goodYours(s); setSold(s, true); if (CBZ.sfx) CBZ.sfx("coin"); return true; } });
+    return L;
+  });
   CBZ.cityPawnLive = function (lot) {
     if (lot && TOWN.has(lot)) return !TOWN.get(lot).dead;
     return !!(cityStore && !cityStore.dead && (!lot || lot === cityStore.lot));
