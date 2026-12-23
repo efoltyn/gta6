@@ -61,18 +61,6 @@
     // unknown id but you DO hold a gun → default to a usable sidearm
     return "Pistol";
   }
-  // a readable label for the held gun for the verb sentence. We use the PED-weapon
-  // name they'll actually receive ("AK-47", "Pistol", "SMG") — accurate AND it reads
-  // better in a sentence than the HUD short-code ("762"/"9MM"). Falls back to the
-  // engine label, then the id.
-  function heldGunLabel() {
-    const ped = heldGunPedName();
-    if (ped) return ped;
-    const id = heldWeaponId();
-    const T = CBZ.FPS_WEAPONS;
-    if (id && T) for (let i = 0; i < T.length; i++) { const w = T[i]; if (w && (w.id === id || w.key === id)) return w.label || w.short || id; }
-    return "piece";
-  }
   // do you have a gun you could SPARE? "spare" must be honest: you own 2+ guns, so
   // one can leave your hands without disarming you. (We don't strip a specific
   // weapon from the player's loadout — that's brittle and would yank the gun you're
@@ -119,6 +107,20 @@
     bumpLoyalty(ped, 0.08);
     return true;
   };
+
+  /* OUT OF YOUR BAG INTO HIS HAND. ("Hand over" armed him and left the gun with you: one became two. And it could be done only with the
+     gun in your own hand, in which moment nothing stands by the thumb.) `id`: which; else the least of them, never the one you carry
+     while there is another. */
+  function spareId() {
+    const inv = CBZ.weaponInventory || [], L = inv.filter(function (id) { return FPS_TO_PED[id]; }); if (L.length < 2) return null;
+    return L.filter(function (id) { return id !== heldWeaponId(); }).sort(function (a, b) { return gunPrice(FPS_TO_PED[a]) - gunPrice(FPS_TO_PED[b]); })[0] || null;
+  }
+  CBZ.cityHandGun = function (ped, id) {
+    id = id || spareId(); const w = id && FPS_TO_PED[id]; if (!w || !ped || ped.dead) return false;
+    if (CBZ.lockWeapon && !CBZ.lockWeapon(id)) return false; CBZ.cityGiveGunToNpc(ped, w);
+    if (CBZ.citySay) { try { CBZ.citySay(ped, "A " + w + "? Alright. Now they'll think twice.", "#ffffff", 2.8); } catch (e) {} } if (CBZ.sfx) CBZ.sfx("rack"); return true;
+  };
+  CBZ.cityHandGun.spare = function () { return !!spareId(); };
 
   // =========================================================================
   // SLIP CASH — bank it on the ped's warchest; if they're near a gun store (or the
@@ -296,11 +298,7 @@
       canShow: function (p) { return isCrew(p) && hasSpareGun(); },
       label: function () { return "Hand over"; },
       onSelect: function (p) {
-        const w = heldGunPedName();
-        if (!w) { note("Nothing to hand them.", 1.4); return; }
-        CBZ.cityGiveGunToNpc(p, w);
-        note(nm(p) + " racks the " + heldGunLabel() + ". They've got your back.", 2.2);
-        if (CBZ.sfx) CBZ.sfx("rack");
+        CBZ.cityHandGun(p, FPS_TO_PED[heldWeaponId()] ? heldWeaponId() : null);
       },
     });
 

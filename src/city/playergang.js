@@ -232,11 +232,6 @@
     if (CBZ.cityRankEvent) CBZ.cityRankEvent("gang-founded", { members: 1 });
   }
 
-  // (the money he has for you stands by the thumb when you come up to him, beside the hands)
-  function thumbOf(ped) {
-    const I = CBZ.interactions; if (!I || !I.registerFor || ped._pgThumb) return; ped._pgThumb = true;
-    I.registerFor(ped, { id: "pg-collect-thumb", slot: "e", prio: 73, offer: true, campaignSafe: true, label: function (p) { return "Collect " + money(owedYou(p)); }, canShow: function (p) { return !!(p && !p.dead && isMember(p) && owedYou(p) >= 20 && !p.rage); }, onSelect: function (p) { collect(p); } });
-  }
   const owedYou = function (p) { const n = Math.floor(p._take || 0); return n - Math.round(n * (p.rank === "lt" ? 0.3 : CUT)); };
   // bring a ped into YOUR gang (a recruit, a defector, a restored body)
   function enlist(ped, rank, o) {
@@ -265,7 +260,7 @@
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
     dress(ped);
     styleMember(ped, pg.color);
-    ped._pgPaidT = T; thumbOf(ped);
+    ped._pgPaidT = T;
     if (!ped._post) post(ped, (o && o.post) || "follow", o && o.at);
     registerInGangList();
     g.cityCrew = liveMembers().length;
@@ -1760,15 +1755,30 @@
       label: function (p) { return "Pay " + money(p._pgAsk.price); }, onSelect: dealPay });
 
     // ---- one of yours ----
-    const opt = function (id, prio, label, canShow, onSelect, wheel) {
-      I.register("ped", { id: id, prio: prio, campaignSafe: true, anyone: true, wheel: !!wheel, label: label, canShow: canShow, onSelect: onSelect });
+    /* THE TWO THAT MATTER MOST STAND BY THE THUMB when you come up to one of yours (city/interactions.js THUMB): what he has for you,
+       a gun if he has none and you have two, come with me or stay here, the door, the corner. All of it was behind a tap on the man. */
+    const hasMen = function () { const L = ensure().members; for (let i = 0; i < L.length; i++) if (L[i] && !L[i].dead) return true; return false; };
+    const opt = function (id, prio, label, canShow, onSelect, wheel, thumb, at) {
+      I.register("ped", { id: id, prio: prio, campaignSafe: true, anyone: true, harm: !!at, forceYes: !!at, wheel: !!wheel, thumb: !!thumb, needsItem: thumb ? hasMen : undefined, label: label, canShow: canShow, onSelect: onSelect });
     };
-    opt("pg-come", 72, "Come", function (p) { return mine(p) && !following(p); }, function (p) { order([p], "follow"); });
-    opt("pg-collect", 71, function (p) { return "Collect " + money(Math.floor(p._take || 0) - Math.round(Math.floor(p._take || 0) * (p.rank === "lt" ? 0.3 : CUT))); },
-      function (p) { return mine(p) && (p._take || 0) >= 4; }, collect);
-    opt("pg-hold", 69, "Hold here", function (p) { return mine(p) && following(p) && !p._cbzSeat; }, function (p) { order([p], "corner"); });
-    opt("pg-guard", 68, "Guard the door", function (p) { return mine(p) && postKind(p) !== "door" && !p._cbzSeat && !!doorSpot(p.pos, p); }, function (p) { order([p], "door"); });
-    opt("pg-sell", 67, "Sell here", function (p) { return mine(p) && postKind(p) !== "sell" && !p._cbzSeat; }, function (p) { order([p], "sell"); });
+    const keep = function (t) { if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(t); return t; };
+    /* GET HIM. Whoever has it in for you or for one of yours, has your money, or belongs to a set you are at war with: the men who are
+       with you go for him, the ones down the street come running. Said to nobody's passer-by. */
+    const wrong = function (t) {
+      if (t.rage && (t.rage === playerActor() || t.rage === CBZ.player || isMember(t.rage)) || t.approach === "beat" || t._thief || t._nightJob && !t.vagrant) return true;
+      if (t._owesCrew && prospecting && prospecting.gangId === t._owesCrew) return true;
+      const q = t.gang && t.gang !== "player" ? gangRecById(t.gang) : null; return !!q && ((q.provoke || 0) > 0.4 || (q.hostility || 0) >= 2 || !!(CBZ.cityAtWar && CBZ.cityAtWar("player", q.id)));
+    };
+    opt("pg-get", 74, function (t) { return keep(t.gender === "f" || t.female ? "Get her" : "Get him"); }, function (t) { return !!t && !t.dead && !mine(t) && !(t.ko > 0) && !t.vendor && !t.child && !t.restraint && !t.surrender && wrong(t) && earshot(90).some(function (m) { return !m._cbzSeat && m.rage !== t; }); }, function (t) {
+      const far = earshot(90).filter(function (m) { return dist(m.pos, CBZ.player.pos) > 40 && !m.rage; }); if (far.length) order(far, "follow");
+      const O = CBZ.cityOrders2, r = O && O.order ? O.order({ by: "player", verb: t.armed || t.weapon ? "kill" : "take", target: t }) : null; if (!r || r.ok === false) for (const m of earshot(45)) if (!m.rage && !m._cbzSeat) { m.rage = t; m.state = "fight"; }
+    }, false, true, true);
+    opt("pg-come", 72, function () { return keep("Come with me"); }, function (p) { return mine(p) && !following(p); }, function (p) { order([p], "follow"); }, false, true);
+    opt("pg-gun", 70, function () { return keep("Give him a gun"); }, function (p) { return mine(p) && !p.armed && !!(CBZ.cityHandGun && CBZ.cityHandGun.spare()); }, function (p) { CBZ.cityHandGun(p); }, false, true);
+    opt("pg-collect", 73, function (p) { return keep("Collect " + money(owedYou(p))); }, function (p) { return mine(p) && !p.rage && owedYou(p) >= 4; }, collect, false, true);
+    opt("pg-hold", 69, function () { return keep("Stay here"); }, function (p) { return mine(p) && following(p) && !p._cbzSeat; }, function (p) { order([p], "corner"); }, false, true);
+    opt("pg-guard", 68, function () { return keep("Guard the door"); }, function (p) { return mine(p) && postKind(p) !== "door" && !p._cbzSeat && !!doorSpot(p.pos, p); }, function (p) { order([p], "door"); }, false, true);
+    opt("pg-sell", 67, function () { return keep("Sell here"); }, function (p) { return mine(p) && postKind(p) !== "sell" && !p._cbzSeat; }, function (p) { order([p], "sell"); }, false, true);
     opt("pg-home", 66, "Go home", function (p) { return mine(p) && postKind(p) !== "home" && hasHome(); }, function (p) { order([p], "home"); });
     // the same, to everybody in earshot (his wheel)
     opt("pg-all-come", 34, "Everyone come", function (p) { return mine(p) && others(p, function (o) { return !following(o); }); },
