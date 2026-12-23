@@ -945,14 +945,32 @@
      the loading card, where nothing else is done, every frame. */
   function askSeldom(p) {
     const ask = p.isReady; if (typeof ask !== "function" || !KHR) return;
-    let ok = false, at = -99, t = 0;
+    let ok = false, at = -99, t = 0; const born = performance.now();
+    p.cbzAsk = ask; p.cbzDone = false;
     p.isReady = function () {
       if (ok) return ok;
       const now = performance.now();
       if (frameNo - at < (CBZ.cardUp ? 1 : 4) && now - t < 150) return ok;      // (the clock: where no frames go by, he who waits still hears it)
       at = frameNo; t = now;
-      return (ok = ask.call(p) === true);
+      if (!p.cbzDone && ask.call(p) !== true) return false;
+      p.cbzDone = true;
+      if (now - born < 6000 && driverBusy()) return false;
+      return (ok = true);
     };
+  }
+  /* READY IS NOT THE SAME AS FREE. Whoever draws with a new program for the first time asks it what it wants to know (its
+     uniforms), and that answer comes when the driver has gone through all that was said to it before, the linking of
+     others too: one program that was ready had the page wait 4.2 s in Frontier, forty-seven more stood behind it
+     (looks/r111/v61, frontier, 52.7 s). So in play nobody is ready while more than two are in hand; the newest of them
+     says when the driver is through. Six seconds of that at most. (Behind the card everybody waits anyway.) */
+  const FEW = 2; let busyAt = -1, busy = false;
+  function driverBusy() {
+    if (CBZ.cardUp) return false;
+    if (busyAt === frameNo) return busy;
+    busyAt = frameNo; busy = false; let n = 0;
+    for (let i = OPEN.length - 1; i >= 0 && n <= FEW; i--) if (OPEN[i].cbzDone === false && OPEN[i].program) n++;
+    if (n > FEW) { const p = OPEN[OPEN.length - 1]; if (p.cbzDone === false && p.program) { try { p.cbzDone = p.cbzAsk.call(p) === true; } catch (e) { p.cbzDone = true; } busy = !p.cbzDone; } }
+    return busy;
   }
   (function watchPrograms() {
     const r = CBZ.renderer, arr = r && r.info && r.info.programs;
