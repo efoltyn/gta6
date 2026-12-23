@@ -817,7 +817,7 @@
     const p = a._phys;
     if (p && (p.air || p.heldBy || p.down > 0)) return;
     const gp = a.group.position;
-    if (CBZ.waterSubmergence && CBZ.waterSubmergence(gp.x, gp.y + 0.9, gp.z) > 0) return;   // the sea has him (water_float)
+    if (CBZ.waterSubmergence && CBZ.waterSubmergence(gp.x, gp.y + 0.9, gp.z) > 0) { if (CBZ.ragdollTake) CBZ.ragdollTake(a, { vx: 0, vy: 0, vz: 0 }); return; }   // the sea has him: limp as he is (else water_float)
     const yw = a.group.rotation.y || 0;
     hit(a, { dir: { x: -Math.sin(yw), z: -Math.cos(yw) }, force: 1, knockdown: 9999 });
   }

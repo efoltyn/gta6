@@ -807,7 +807,7 @@
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
     const x = s.x, r = s.r, v = s.v, w = s.w, xo = s.xo, ro = s.ro, sk = s.k;
-    floorScan(s, dt);
+    _sea = s.sea; floorScan(s, dt); _sea = false;
     s.solid = solidNear(s, dt); wallScan(s, dt);
     // small steps are for landing: a man in clear air, one who has as good as
     // stopped, and one whose head is a dozen pixels tall (twenty, on a phone) have no use for them
@@ -1101,7 +1101,7 @@
       // across him the blow went, dyFold how far they fold
       dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1, slump: 0, drop: 0,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
-      pin: null, wet: false, seaY: 0, seaDy: 0,
+      pin: null, wet: false, sea: false, seaY: 0, seaDy: 0,
       down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, props: 0,     // chest on the floor / wall / resting on another corpse
       live: false,                           // a LIVING body: gets up after (liveHandoff)
       strike: null,                          // the car this body is in contact with (city/carstrike.js)
@@ -1130,9 +1130,15 @@
   function charOf(t) { return t.char || (t.isPlayer ? CBZ.playerChar : null); }
   // platform-aware support under a point (stairs are ramps, roofs count) —
   // this is what lets a body drape over a ledge and slide down a stairwell.
+  /* OVER THE SEA groundAt says 0 out to the horizon, half a metre above the water: a man blown off a quay came down on
+     that, two metres out, and lay in the air on nothing. Whoever is over water asks what is built there (a pier, a
+     deck, a slipway) and then the seabed (city/waterfield.js, the one seabed). */
+  let _sea = false;
   function groundUnder(x, z, y) {
-    if (CBZ.groundAt) return CBZ.groundAt(x, z, y);
-    return CBZ.floorAt ? CBZ.floorAt(x, z) : 0;
+    const g = CBZ.groundAt ? CBZ.groundAt(x, z, y) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0;
+    if (!_sea || g > 0 || !(CBZ.citySeaBedDepth && CBZ.citySeaBedDepth(x, z) > 0)) return g;
+    const b = CBZ.builtTopAt ? CBZ.builtTopAt(x, z, y == null ? 0.3 : y) : -Infinity;
+    return b > -Infinity ? b : CBZ.citySeaBedY(x, z);
   }
   // grounded-corpse contract: down=9999 keeps CBZ.body.busy true forever (peds.js
   // skips the body), and the fling is zeroed so grapple never moves it under us.
@@ -1159,7 +1165,7 @@
     s.asleep = false; s.still = 0; s.life = 0; s.thud = false;
     s.kicked = false; s.v.fill(0); s.w.fill(0);
     s.dyt = 0; s.dyMax = 0; s.dyLat = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.onN = s.onT = 0;
-    s.pin = null; s.wet = false; s.seaY = 0; s.seaDy = 0;
+    s.pin = null; s.wet = s.sea = false; s.seaY = 0; s.seaDy = 0;
     s.owed = 0; s.down = s.lies = s.lain = false; s.press = 0; s.wallT = 0; s.corpseT = 0; s.liftN = 0;
     s.live = false; s.strike = null; s.anyMode = false;
   }
@@ -1470,13 +1476,16 @@
   // poisoning p[] with NaN and taking out computeBoundingSphere downstream.
   function waterProbe(s) {
     s.seaDy = 0;
+    s.sea = false;
     if (!buoyOn() || !CBZ.waterSubmergence) { s.wet = false; return; }
     const py = s.cy - 3;
     const d = CBZ.waterSubmergence(s.cx, py, s.cz);
     if (!(d > 0)) { s.wet = false; return; }
     const ny = py + d;
-    if (s.wet) { const dy = ny - s.seaY; if (dy > -1 && dy < 1) s.seaDy = dy; }
-    s.wet = true; s.seaY = ny;
+    s.sea = true;                                            // there is water below him..
+    const was = s.wet; s.wet = ny > s.cy - (was ? 0.8 : 0.3);           // ..and this is him in it (on a pier, a boat, still in the air over it, he is not)
+    if (was) { const dy = ny - s.seaY; if (dy > -1 && dy < 1) s.seaDy = dy; }
+    s.seaY = ny;
   }
   // a FROZEN body still has to ride the swell. Its pose is locked, but the sea
   // it settled on keeps rolling, and a corpse pinned at a fixed Y while the
@@ -1539,7 +1548,7 @@
     writePose(s);
     g.updateMatrixWorld(true);
     angles(ch);
-    const low = deepestUnder(g, s.cy + 0.5, flatUnder(s));
+    _sea = s.sea; const low = deepestUnder(g, s.cy + 0.5, flatUnder(s)); _sea = false;
     s.lift = Number.isFinite(low) && low > 0.004 ? Math.min(0.12, low - 0.002) : 0;
     s.liftN = s.lift ? 12 : 0; s.lift /= 12;
   }
