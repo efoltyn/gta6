@@ -16,6 +16,7 @@
 
      F.count(i, r)     { pct, sure } the count as a value; r: what the town thinks, -100..100
      F.yours()         [i] the towns whose chair is his
+     F.favor(i, n, line, key)  he did something for somebody there: n points at the count, and who says it says `line`
      F.keeps(id)       no other vote is held over this office (city/elections.js)
      F.chair           { state(), ask(i), call(i, day), win(i), lose(i, why) }
    Kept with the life: cityWorld.chair { t: { i: { s, day, mood, tax } }, paid, gov, oath }                              */
@@ -51,8 +52,10 @@
     for(const [t,f,s] of DEEDS)if(t===i){const n=K.safe(f,0);if(n)L.push([n,s]);}
     const deed=(F.plots||[]).some((p,k)=>F.data&&Number.isInteger(F.data.deeds[k])&&hypot(p.x-F.places[i][1],p.z-F.places[i][2])<420);if(deed)L.push([14,"He built here. He could have built anywhere."]);return L;
   }
-  const reasons=i=>{const R=F.regard&&F.regard!==regard?K.safe(()=>F.regard(i),null):null,L=R&&Array.isArray(R.why)?R.why.slice():own(i),m=(T(i)||{}).mood||0;if(R!=null&&typeof R==="number")L.push([R,""]);if(m)L.push([m,m>0?"It is going well enough as it is.":"He takes, and we pay."]);return L;};
+  const reasons=i=>{const R=F.regard&&F.regard!==regard?K.safe(()=>F.regard(i),null):null,L=R&&Array.isArray(R.why)?R.why.slice():own(i),t=T(i)||{},m=t.mood||0;for(const k in t.good||{})L.push(t.good[k]);if(R!=null&&typeof R==="number")L.push([R,""]);if(m)L.push([m,m>0?"It is going well enough as it is.":"He takes, and we pay."]);return L;};
   function regard(i){return max(-100,min(100,reasons(i).reduce((a,q)=>a+q[0],0)));}
+  // what he did for somebody there, once a thing: [points, what is said of it]
+  F.favor=(i,n,s,k)=>{const t=T(i);if(!t)return;(t.good||(t.good={}))[k||s]=[n,s];K.save();};
   const best=(i,s)=>reasons(i).filter(q=>q[0]*s>0&&q[1]).sort((a,b)=>(b[0]-a[0])*s)[0];
   /* THE COUNT. A mayor is liked for himself (from -6 to 26, always the same man), and half the street does not care:
      nobody has a hundred. Whoever governs the state has it easier there. */

@@ -262,7 +262,7 @@
     return best;
   }
   function errand() {
-    const B = book(), w = ledger(); if (!B || CBZ.frontier || !(WHOM[w.origin] || B.man) || CBZ.comeback && CBZ.comeback.working()) return null;
+    const B = book(), w = ledger(); if (!B || away() || !(WHOM[w.origin] || B.man) || CBZ.comeback && CBZ.comeback.working()) return null;
     if (!B.man) { if ((g.cash || 0) >= POOR) return null; const q = place(); if (!q) return null; B.man = { x: Math.round(q.x * 10) / 10, z: Math.round(q.z * 10) / 10, l: q.l, day: day(), n: 0, all: 0 }; save(); }
     if (B.man.day !== day()) { B.man.day = day(); B.man.n = 0; } return B.man;
   }
@@ -377,11 +377,14 @@
   }
 
   /* ---- four looks a second */
-  CBZ.cityFirstKit = { person: person, spot: spot, bring: bring, beside: beside, company: company, fights: fights, parcel: carry, putDown: putDown, going: going, stand: stand, off: off, keys: keys, TALKS: TALKS, doorway: doorway, say: say, gone: gone, upset: upset, free: free, level: level, outside: outside, curtain: curtain, unseen: unseen, floor: floor, wall: wall, hyp: hyp, money: money, num: num, first: first, ledger: ledger, save: save, safe: safe, day: day, hour: hour };      // (city/landlady.js)
+  /* IN ANOTHER WORLD THEY HAVE NO BUSINESS, except in the lives that are lived there as they are here (src/frontier/nation.js
+     F.lives: the Debtor in Cape Harbor, the Marked man at Lantern Key, the Hustler in Juniper) */
+  const away = function () { const F = CBZ.frontier; if (!F) return false; const w = ledger(); return !(F.lives && w && F.lives[w.origin] != null); };
+  CBZ.cityFirstKit = { away: away, person: person, spot: spot, bring: bring, beside: beside, company: company, fights: fights, parcel: carry, putDown: putDown, going: going, stand: stand, off: off, keys: keys, TALKS: TALKS, doorway: doorway, say: say, gone: gone, upset: upset, free: free, level: level, outside: outside, curtain: curtain, unseen: unseen, floor: floor, wall: wall, hyp: hyp, money: money, num: num, first: first, ledger: ledger, save: save, safe: safe, day: day, hour: hour };      // (city/landlady.js)
   let acc = 0, WAS = null, LIVED = 0;
   function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; barNext = null; HOLD = null; M.p = null; M.live = null; M.to = null; M.asked = false; M.hailed = -1; M.over = 0; M.stay = false; M.t = 0; H.list.length = 0; H.told = 0; H.next = 26; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
   CBZ.onUpdate(46.6, function (dt) {
-    if (CFG.FIRST_PEOPLE === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; reset(); } if (g.state !== "playing" || !w) return;
+    if (CFG.FIRST_PEOPLE === false || g.mode !== "city" || away()) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; reset(); } if (g.state !== "playing" || !w) return;
     acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; LIVED += d; if (!P() || !P().pos || !E()) return;
     if (P().dead) { if (C) { const o = owed(); if (o) { o.day = day(); o.strikes = Math.min(1, o.strikes); } off(C.p); C = null; } hunters(d); return; }
     collector(d); foe(); slate(d); errandMan(d); hands(); evening(d); hunters(d);

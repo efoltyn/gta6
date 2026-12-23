@@ -4,7 +4,8 @@
   // Three stories run here. The Executive's card is the Juniper start (Frontier
   // saves are stamped "exec", so the id stays); the Pilot is Gang City's own
   // airborne opening with its full aircraft list; the President wakes in the
-  // White House that stands there (nation.js: the country he governs). The other prologues require
+  // White House that stands there (nation.js: the country he governs); three more begin in a town each (nation.js F.lives).
+  // The other prologues require
   // landmarks (the Apex, airport or cruise ship) that do not exist here.
   C.CONFIG.CITY_HITMAN_CAMPAIGN=false;
   const title=document.querySelector("#title .mode-city-only");
@@ -14,7 +15,7 @@
     title.querySelector(".sub").textContent="A coach puts you down by the road with forty dollars. It will be dark at eight.";
     for(const b of title.querySelectorAll("#originSelect .origin-btn")){
       if(b.dataset.origin==="exec")b.querySelector("b").textContent="The Settler";
-      else if(b.dataset.origin!=="pilot"&&b.dataset.origin!=="president")b.style.setProperty("display","none","important");
+      else if(b.dataset.origin!=="pilot"&&b.dataset.origin!=="president"&&!(F.lives&&F.lives[b.dataset.origin]!=null))b.style.setProperty("display","none","important");
     }
   }
   const survey=[

@@ -49,5 +49,9 @@
   // the Sons of the Dune, for the President's people (city/presidency.js cellPlace): their camps, and the stalls of the Mercado
   F.cell={town:"Salt Flats",market:"the market in Salt Flats",den:"a camp in the Amber Desert",land:"the Amber Desert",at:{x:2512,z:-574}};
   F.armyGate=id=>id==="kesh"&&F.fortAdar?{x:3390,z:-150}:null;
+  /* THREE MORE BEGINNINGS, in towns that had nobody: the Debtor in Cape Harbor, the Marked man at Lantern Key, the Hustler in
+     Juniper. Gang City's own openings, people and tomorrows (city/firstpeople.js, workoff.js, payback.js, packet.js) */
+  F.lives={debtor:4,wick:5,hustler:0};
+  F.motelOf=life=>{const i=F.lives[life],m=i?(F.motels||[]).find(q=>q.town===i):null;return m&&m.lot&&m.lot.building?m.lot:null;};
   if(C.polity&&C.polity.reset)C.polity.reset();                                        // (the records were made when polity.js was read: before there was a Frontier)
 })(window.CBZ);
