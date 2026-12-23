@@ -51,6 +51,16 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
+  /* What he is about (where he eats, queues, smokes, waits, his fare) stands on a record of its own, one thing on him instead of 35: Safari gives up on a
+     record of more than 512 fields (city/peds.js Ped), and people had come to that. */
+  function Goals() {
+    this._dealTo = this._scoreFrom = this._gigCar = this._gigDrop = this._gigAt = this._gigPhase = this._eatAt = this._eatFace =
+    this._qSlot = this._qFace = this._winAt = this._winFace = this._meetWith = this._smokeAt = this._smokeFace = this._paceA =
+    this._paceB = this._paceN = this._momCD = this._hangAt = this._hangFace = this._stashRun = this._rentLowSince = this._evictT =
+    this._desperate = this._errandFood = this._qUntil = this._rentDay = this._eatUntil = this._winUntil = this._meetT = this._chatCD =
+    this._watchUntil = this._smokeUntil = this._hangUntil = undefined;
+  }
+  const goalsOf = function (p) { return p._agRec || (p._agRec = new Goals()); };
   if (!CBZ || !window.THREE) return;
   const g = CBZ.game;
   const A0 = () => (CBZ.CITY && CBZ.CITY.aggro) || {};
@@ -476,7 +486,7 @@
     const s = p.state;
     if (s === "fight" || s === "flee" || s === "confront" || s === "surrender" || s === "chat" || s === "loot") return false;
     if (p._goalKind === "queue") return false;          // don't yank someone out of line
-    if ((p._chatCD || 0) > now()) return false;
+    if ((goalsOf(p)._chatCD || 0) > now()) return false;
     return true;
   }
   // an ACQUAINTED ped passing close: the social web (partner / clique — direct
@@ -484,7 +494,7 @@
   // (CBZ.cityRel is the ped→PLAYER axis, so it can't say who knows whom; the
   // ped.partner/ped.friends web social.js weaves is the ped↔ped truth.)
   function chatMateFor(ped) {
-    if ((ped._chatCD || 0) > now() || _pairs.length >= PAIR_MAX || ped.moveOrder) return null;
+    if ((goalsOf(ped)._chatCD || 0) > now() || _pairs.length >= PAIR_MAX || ped.moveOrder) return null;
     const tryC = (c) => {
       if (!c || c === ped || !freeMate(c)) return null;
       const d = Math.hypot(c.pos.x - ped.pos.x, c.pos.z - ped.pos.z);
@@ -511,9 +521,9 @@
     face(a, b.pos.x, b.pos.z); face(b, a.pos.x, a.pos.z);
     satisfy(needs(a), "social", 0.3 + rng() * 0.15);
     satisfy(needs(b), "social", 0.3 + rng() * 0.15);
-    a._chatCD = b._chatCD = now() + (40 + rng() * 50) * 1000;
+    goalsOf(a)._chatCD = goalsOf(b)._chatCD = now() + (40 + rng() * 50) * 1000;
     _pairs.push({ t });
-    a._goalKind = null; a._meetWith = null;
+    a._goalKind = null; goalsOf(a)._meetWith = null;
     a._goalCD = t + 1 + rng() * 3;
     b._goalCD = Math.max(b._goalCD || 0, t + 1);
   }
@@ -525,10 +535,10 @@
   // tear down a gig run cleanly from any phase (giglife gone, car lost, no drop,
   // recycle, dusk) — return the car, release the pickup, clear all gig state.
   function endGig(ped) {
-    if (ped._gigCar && CBZ.cityGigReturnCar) CBZ.cityGigReturnCar(ped._gigCar, false);
+    if (goalsOf(ped)._gigCar && CBZ.cityGigReturnCar) CBZ.cityGigReturnCar(goalsOf(ped)._gigCar, false);
     else if (ped.inCar && ped.inCar._gig && CBZ.cityGigReturnCar) CBZ.cityGigReturnCar(ped.inCar, false);
     if (CBZ.cityGigReleasePickup) CBZ.cityGigReleasePickup(ped);
-    ped._gigCar = null; ped._gigDrop = null; ped._gigAt = null; ped._gigPhase = null;
+    goalsOf(ped)._gigCar = null; goalsOf(ped)._gigDrop = null; goalsOf(ped)._gigAt = null; goalsOf(ped)._gigPhase = null;
     if (ped._goalKind === "gig") ped._goalKind = null;
   }
 
@@ -549,15 +559,15 @@
     if (!CBZ.cityGigClaimPickup || !CBZ.cityGigSpawnCar) return false;   // giglife not loaded
     if (ped.inCar || ped.controlled) return false;                      // already driving / busy
     // respect the concurrency cap up front (and don't claim a pickup we can't use)
-    if (!ped._gigCar && CBZ.cityGigCount && CBZ.cityGigCap &&
+    if (!goalsOf(ped)._gigCar && CBZ.cityGigCount && CBZ.cityGigCap &&
         CBZ.cityGigCount() >= CBZ.cityGigCap()) return false;
     const pick = CBZ.cityGigClaimPickup(ped);
     if (!pick) return false;
     // walk to the pickup curb; resolve('gig') takes it from there
     routeTo(ped, A, { x: pick.spots[0].x, z: pick.spots[0].z });
     ped._goalKind = "gig";
-    ped._gigPhase = "toPickup";
-    ped._gigAt = { x: pick.spots[0].x, z: pick.spots[0].z };
+    goalsOf(ped)._gigPhase = "toPickup";
+    goalsOf(ped)._gigAt = { x: pick.spots[0].x, z: pick.spots[0].z };
     ped._payIsJob = true;       // a gig is a job → clocked in until dusk's goHome
     return true;
   }
@@ -570,7 +580,7 @@
     // money-need + a fat opportunity walking past). DESPERATION (broke + hungry,
     // set in assign) lowers the aggr gate AND widens the reach — so an ordinary
     // commuter who can't afford to eat visibly turns into a stick-up kid.
-    const desp = !!ped._desperate;
+    const desp = !!goalsOf(ped)._desperate;
     const robGate = desp ? (A0().bold || 0.5) : (A0().crook || 0.72);
     const robReach = desp ? 38 : 26;
     // (at noon, before everybody, hardly anybody: five a day on one street. After dark as before)
@@ -679,7 +689,7 @@
     const buyer = nearestPed(ped, 38, (p) => p.drugUser && !p.vendor && p.kind !== "cop" && p._needs && p._needs.high < 0.5 && !p.rage && p.state !== "flee");
     if (buyer) {
       routeTo(ped, A, { x: buyer.pos.x, z: buyer.pos.z });
-      ped._goalKind = "deal"; ped._dealTo = buyer;
+      ped._goalKind = "deal"; goalsOf(ped)._dealTo = buyer;
       return true;
     }
     // no buyer in range — post up on a corner near the trap (a dealer's spot)
@@ -698,13 +708,13 @@
     const dealer = nearestPed(ped, 55, (p) => isDealerPed(p) && !p.rage && p.state !== "flee");
     if (dealer) {
       routeTo(ped, A, { x: dealer.pos.x, z: dealer.pos.z });
-      ped._goalKind = "score"; ped._scoreFrom = dealer;
+      ped._goalKind = "score"; goalsOf(ped)._scoreFrom = dealer;
       return true;
     }
     const trap = shopByKind(A, "drugs", ped);
     if (trap && trap.building && trap.building.door) {
       routeTo(ped, A, { x: trap.building.door.x, z: trap.building.door.z, enter: true });
-      ped._goalKind = "score"; ped._scoreFrom = null;
+      ped._goalKind = "score"; goalsOf(ped)._scoreFrom = null;
       return true;
     }
     return false;
@@ -843,7 +853,7 @@
     if (ped._deskAnchor && CBZ.cityReleaseDesk) CBZ.cityReleaseDesk(ped);
     // a gig driver clocking out for the night ends any half-started run (returns
     // the car, frees the pickup) so nothing strands into the evening.
-    if (ped._gigCar || ped._gigPickup || ped._gigPhase) endGig(ped);
+    if (goalsOf(ped)._gigCar || ped._gigPickup || goalsOf(ped)._gigPhase) endGig(ped);
     // a biome worker gives the work-anchor slot back too (so the next farmer/
     // soldier/ranger can take it). Mirrors the desk release. If the anchor has a
     // home, walk toward THAT (the farmhouse, the barracks); else fall to digsLot.
@@ -884,7 +894,7 @@
     const px = -dir.z, pz = dir.x;                       // sideways along the frontage
     // an errand at a FOOD counter is also a bite — let the served/looked payoff
     // top up hunger (a snack), so the diner queue isn't purely a money sink.
-    ped._errandFood = (lot.kind === "food" || lot.kind === "gas");
+    goalsOf(ped)._errandFood = (lot.kind === "food" || lot.kind === "gas");
     if (QUEUE_KINDS.indexOf(lot.kind) >= 0) {
       // join (or open) the short line at the door — spaced slots, brief, bounded
       let q = null;
@@ -893,27 +903,27 @@
       if (q && q.peds.length < QUEUE_LEN) {
         const idx = q.peds.length;
         q.peds.push(ped);
-        ped._qSlot = {
+        goalsOf(ped)._qSlot = {
           x: door.x + dir.x * (1.5 + 1.15 * idx) + px * (rng() - 0.5) * 0.5,
           z: door.z + dir.z * (1.5 + 1.15 * idx) + pz * (rng() - 0.5) * 0.5,
         };
-        ped._qFace = { x: door.x, z: door.z };
+        goalsOf(ped)._qFace = { x: door.x, z: door.z };
         // the deeper in line, the longer the wait — reads as the counter serving
-        ped._qUntil = now() + 3500 + idx * 2200 + rng() * 2500;
-        routeTo(ped, A, { x: ped._qSlot.x, z: ped._qSlot.z });
+        goalsOf(ped)._qUntil = now() + 3500 + idx * 2200 + rng() * 2500;
+        routeTo(ped, A, { x: goalsOf(ped)._qSlot.x, z: goalsOf(ped)._qSlot.z });
         ped._goalKind = "queue";
         return true;
       }
     }
     // no line here — drift to the window and look in for a few seconds
     const side = rng() < 0.5 ? 1 : -1;
-    ped._winAt = {
+    goalsOf(ped)._winAt = {
       x: door.x + dir.x * 1.4 + px * side * (1.8 + rng() * 1.6),
       z: door.z + dir.z * 1.4 + pz * side * (1.8 + rng() * 1.6),
     };
-    ped._winFace = { x: door.x, z: door.z };
-    ped._winUntil = now() + 2600 + rng() * 2600;
-    routeTo(ped, A, { x: ped._winAt.x, z: ped._winAt.z });
+    goalsOf(ped)._winFace = { x: door.x, z: door.z };
+    goalsOf(ped)._winUntil = now() + 2600 + rng() * 2600;
+    routeTo(ped, A, { x: goalsOf(ped)._winAt.x, z: goalsOf(ped)._winAt.z });
     ped._goalKind = "window";
     return true;
   }
@@ -930,10 +940,10 @@
     if (!lot || !lot.building || !lot.building.door) return false;
     const d = lot.building.door, dir = doorOut(lot);
     // stand just outside the counter door (a grab-and-go), facing in
-    ped._eatAt = { x: d.x + dir.x * 1.2, z: d.z + dir.z * 1.2 };
-    ped._eatFace = { x: d.x, z: d.z };
-    ped._eatUntil = now() + 2600 + rng() * 2200;
-    routeTo(ped, A, { x: ped._eatAt.x, z: ped._eatAt.z });
+    goalsOf(ped)._eatAt = { x: d.x + dir.x * 1.2, z: d.z + dir.z * 1.2 };
+    goalsOf(ped)._eatFace = { x: d.x, z: d.z };
+    goalsOf(ped)._eatUntil = now() + 2600 + rng() * 2200;
+    routeTo(ped, A, { x: goalsOf(ped)._eatAt.x, z: goalsOf(ped)._eatAt.z });
     ped._goalKind = "eat";
     return true;
   }
@@ -946,7 +956,7 @@
     if (!mate || !freeMate(mate) || inRoad(mate)) return false;
     const d = Math.hypot(mate.pos.x - ped.pos.x, mate.pos.z - ped.pos.z);
     if (d <= 3 && !inRoad(ped)) { startChat(ped, mate); return true; }
-    ped._meetWith = mate; ped._meetT = now() + 9000;
+    goalsOf(ped)._meetWith = mate; goalsOf(ped)._meetT = now() + 9000;
     mate.pause = Math.max(mate.pause || 0, 1.5);   // a soft "hold up" — never a hard stop
     routeTo(ped, A, { x: mate.pos.x, z: mate.pos.z });
     ped._goalKind = "meet";
@@ -958,7 +968,7 @@
   // goal the wander adopts (never a hard script), so any higher drive — a
   // grudge, a provoked crew, a craving — still overrides it.
   function goMoment(ped, A, N) {
-    if (_moments.length >= MOMENT_MAX || (ped._momCD || 0) > now()) return false;
+    if (_moments.length >= MOMENT_MAX || (goalsOf(ped)._momCD || 0) > now()) return false;
     const r = rng(), night = nightAmt();
     // 1) a busker performing nearby pulls a listener into the ring (peds.js owns
     //    the act itself; this walks an audience over from beyond its 8m pull)
@@ -968,10 +978,10 @@
       if (perf) {
         const a = rng() * 6.283;
         ped._watch = perf;
-        ped._watchUntil = now() + 3000 + rng() * 3500;
+        goalsOf(ped)._watchUntil = now() + 3000 + rng() * 3500;
         routeTo(ped, A, { x: perf.pos.x + Math.cos(a) * (2.5 + rng() * 2), z: perf.pos.z + Math.sin(a) * (2.5 + rng() * 2) });
         ped._goalKind = "watch";
-        _moments.push({ t: 14 }); ped._momCD = now() + (45 + rng() * 45) * 1000;
+        _moments.push({ t: 14 }); goalsOf(ped)._momCD = now() + (45 + rng() * 45) * 1000;
         return true;
       }
     }
@@ -981,23 +991,23 @@
       if (bar) {
         const door = bar.building.door, dir = doorOut(bar);
         const side = rng() < 0.5 ? 1 : -1, px = -dir.z, pz = dir.x;
-        ped._smokeAt = { x: door.x + dir.x * 1.2 + px * side * 2.2, z: door.z + dir.z * 1.2 + pz * side * 2.2 };
-        ped._smokeFace = { x: door.x + dir.x * 8, z: door.z + dir.z * 8 };   // eyes on the street, back to the wall
-        ped._smokeUntil = now() + 7000 + rng() * 5000;
-        routeTo(ped, A, { x: ped._smokeAt.x, z: ped._smokeAt.z });
+        goalsOf(ped)._smokeAt = { x: door.x + dir.x * 1.2 + px * side * 2.2, z: door.z + dir.z * 1.2 + pz * side * 2.2 };
+        goalsOf(ped)._smokeFace = { x: door.x + dir.x * 8, z: door.z + dir.z * 8 };   // eyes on the street, back to the wall
+        goalsOf(ped)._smokeUntil = now() + 7000 + rng() * 5000;
+        routeTo(ped, A, { x: goalsOf(ped)._smokeAt.x, z: goalsOf(ped)._smokeAt.z });
         ped._goalKind = "smoke";
-        _moments.push({ t: 18 }); ped._momCD = now() + (60 + rng() * 60) * 1000;
+        _moments.push({ t: 18 }); goalsOf(ped)._momCD = now() + (60 + rng() * 60) * 1000;
         return true;
       }
     }
     // 3) a phone call paced out on the sidewalk (a few short legs, talking)
     const ang = rng() * 6.283;
-    ped._paceA = { x: ped.pos.x + Math.cos(ang) * 3, z: ped.pos.z + Math.sin(ang) * 3 };
-    ped._paceB = { x: ped.pos.x - Math.cos(ang) * 1.5, z: ped.pos.z - Math.sin(ang) * 1.5 };
-    ped._paceN = 2 + ((rng() * 3) | 0);
-    routeTo(ped, A, { x: ped._paceA.x, z: ped._paceA.z });
+    goalsOf(ped)._paceA = { x: ped.pos.x + Math.cos(ang) * 3, z: ped.pos.z + Math.sin(ang) * 3 };
+    goalsOf(ped)._paceB = { x: ped.pos.x - Math.cos(ang) * 1.5, z: ped.pos.z - Math.sin(ang) * 1.5 };
+    goalsOf(ped)._paceN = 2 + ((rng() * 3) | 0);
+    routeTo(ped, A, { x: goalsOf(ped)._paceA.x, z: goalsOf(ped)._paceA.z });
     ped._goalKind = "phone";
-    _moments.push({ t: 12 }); ped._momCD = now() + (50 + rng() * 50) * 1000;
+    _moments.push({ t: 12 }); goalsOf(ped)._momCD = now() + (50 + rng() * 50) * 1000;
     return true;
   }
 
@@ -1008,9 +1018,9 @@
   // whistle, the camp fire, the trap's stash drop).
   function hangAt(ped, A, x, z, secs, enter, fx, fz) {
     routeTo(ped, A, enter ? { x, z, enter: true } : { x, z });
-    ped._hangAt = { x, z };
-    ped._hangFace = fx != null ? { x: fx, z: fz } : null;
-    ped._hangUntil = now() + secs * 1000;
+    goalsOf(ped)._hangAt = { x, z };
+    goalsOf(ped)._hangFace = fx != null ? { x: fx, z: fz } : null;
+    goalsOf(ped)._hangUntil = now() + secs * 1000;
     ped._goalKind = "hang";
     return true;
   }
@@ -1041,7 +1051,7 @@
       const trap = shopByKind(A, "drugs", ped);
       if (trap && trap.building && trap.building.door) {
         const d = trap.building.door;
-        ped._stashRun = true;
+        goalsOf(ped)._stashRun = true;
         ok = hangAt(ped, A, d.x, d.z, 2.5 + rng() * 2, true);
       }
     } else if (act === "post") ok = goClimb(ped, A, N);
@@ -1148,10 +1158,10 @@
 
     // DESPERATION: broke AND hungry = the floor has dropped out. Earning turns
     // urgent (multiply sEarn) and ordinary peds get bold enough to MUG (goEarn
-    // reads ped._desperate to widen the rich-mark reach + lower the aggr gate).
+    // reads goalsOf(ped)._desperate to widen the rich-mark reach + lower the aggr gate).
     // This is the felt switch that turns a normal commuter into a stick-up kid.
-    ped._desperate = (N.food < 0.3 && N.money < 0.3 && !ped.vagrant && !ped.vendor);
-    if (ped._desperate) sEarn = Math.max(sEarn, 0.9) * 1.5;
+    goalsOf(ped)._desperate = (N.food < 0.3 && N.money < 0.3 && !ped.vagrant && !ped.vendor);
+    if (goalsOf(ped)._desperate) sEarn = Math.max(sEarn, 0.9) * 1.5;
 
     // CHILL: the social fallback, plus a baseline so nobody freezes
     let sChill = 0.15 + (1 - N.social) * 0.45;
@@ -1201,7 +1211,7 @@
     // STREET MOMENT: rare bounded texture (busker ring / smoke / phone pace)
     let sMoment = 0;
     if (!ped.vagrant && role !== "busker" && role !== "jogger" &&
-        _moments.length < MOMENT_MAX && (ped._momCD || 0) <= now()) sMoment = 0.16 + rng() * 0.18;
+        _moments.length < MOMENT_MAX && (goalsOf(ped)._momCD || 0) <= now()) sMoment = 0.16 + rng() * 0.18;
 
     // THE TIMETABLE (schedule.js, guarded): where this life is DUE right now —
     // the commute, the corner shift, the camp fire. It races like any other
@@ -1365,10 +1375,10 @@
     // Any broken precondition (giglife gone, car lost, no drop) ends the run
     // cleanly back to the utility race.
     if (kind === "gig") {
-      const phase = ped._gigPhase;
+      const phase = goalsOf(ped)._gigPhase;
       // -- leg 1→2: reached the pickup curb on foot → grab a car + a destination
       if (phase === "toPickup") {
-        const at = ped._gigAt;
+        const at = goalsOf(ped)._gigAt;
         if (!at) { endGig(ped); return; }
         if (Math.hypot(ped.pos.x - at.x, ped.pos.z - at.z) < 4.5) {
           // clock in on arrival (so dusk's goHome releases the pickup + car)
@@ -1376,9 +1386,9 @@
           const drop = CBZ.cityGigNearestDrop ? CBZ.cityGigNearestDrop(ped.pos.x, ped.pos.z, 30) : null;
           const car = drop && CBZ.cityGigSpawnCar ? CBZ.cityGigSpawnCar(ped, drop, null) : null;
           if (!car || !drop) { endGig(ped); ped.pause = Math.max(ped.pause, 1.0); return; }
-          ped._gigCar = car; ped._gigDrop = { x: drop.x, z: drop.z };
+          goalsOf(ped)._gigCar = car; goalsOf(ped)._gigDrop = { x: drop.x, z: drop.z };
           car._gigTarget = { x: drop.x, z: drop.z };
-          ped._gigPhase = "driving";
+          goalsOf(ped)._gigPhase = "driving";
           ped._goalKind = "gig";
           ped._goalCD = Math.max(ped._goalCD || 0, 3);   // hold the goal while we drive
         } else {
@@ -1388,10 +1398,10 @@
       }
       // -- leg 2: driving (giglife steers car._gigTarget). Watch the CAR arrive.
       if (phase === "driving") {
-        const car = ped._gigCar, drop = ped._gigDrop;
+        const car = goalsOf(ped)._gigCar, drop = goalsOf(ped)._gigDrop;
         if (!car || car.dead || car.npcDriver !== ped || !drop) { endGig(ped); return; }
         if (Math.hypot(car.pos.x - drop.x, car.pos.z - drop.z) < 5.5) {
-          ped._gigPhase = "atDrop";
+          goalsOf(ped)._gigPhase = "atDrop";
           ped._goalCD = 0.3;          // resolve the dropoff next pass
         } else {
           ped._goalCD = Math.max(ped._goalCD || 0, 1.5);  // keep the goal; giglife drives
@@ -1400,7 +1410,7 @@
       }
       // -- leg 3: at the dropoff → PAY, drop cargo, return the car, cycle
       if (phase === "atDrop") {
-        const car = ped._gigCar;
+        const car = goalsOf(ped)._gigCar;
         satisfy(N, "money", 0.35 + rng() * 0.3);          // the fare / delivery fee
         satisfy(N, "social", 0.08);
         // the fare is REAL money: route it through the ledger (null lot → the
@@ -1415,7 +1425,7 @@
         }
         if (car && CBZ.cityGigReturnCar) CBZ.cityGigReturnCar(car, true);
         if (CBZ.cityGigReleasePickup) CBZ.cityGigReleasePickup(ped);
-        ped._gigCar = null; ped._gigDrop = null; ped._gigAt = null; ped._gigPhase = null;
+        goalsOf(ped)._gigCar = null; goalsOf(ped)._gigDrop = null; goalsOf(ped)._gigAt = null; goalsOf(ped)._gigPhase = null;
         ped._goalKind = null;
         // short beat, then the utility race re-picks "earn" → goGigRun starts a
         // fresh run (still clocked in until dusk)
@@ -1444,7 +1454,7 @@
         // with NO ledger loaded (so the crowd doesn't all drift to the eviction
         // floor just because wallet.js isn't up). The CASH transfer is the ledger's
         // job: only cityRentPay actually drains the wallet + credits the landlord.
-        if (CBZ.CONFIG.CITY_LIVING_ECON && !ped.vagrant && ped._rentDay !== dayIndex()) {
+        if (CBZ.CONFIG.CITY_LIVING_ECON && !ped.vagrant && goalsOf(ped)._rentDay !== dayIndex()) {
           const today = dayIndex();
           const A = CBZ.city && CBZ.city.arena;
           let homeLot = (ped._unit && ped._unit.lot) || ped._digs || null;
@@ -1455,7 +1465,7 @@
           const have = ped.cash != null ? (ped.cash | 0) : rent;
           const due = Math.min(rent, have);
           if (due > 0 && CBZ.cityRentPay && homeLot && hm) CBZ.cityRentPay(ped, homeLot, due);   // real wallet drain → landlord acct
-          ped._rentDay = today;     // stamp regardless (never retry the same day, even on a $0 pay)
+          goalsOf(ped)._rentDay = today;     // stamp regardless (never retry the same day, even on a $0 pay)
           // settle the rent NEED toward what they covered: a full pay calms it; a
           // broke tenant's partial leaves it LOW — that arrears is what eviction reads.
           satisfy(N, "rent", rent > 0 ? Math.min(1, due / rent) : 1);
@@ -1471,14 +1481,14 @@
     // stays low and desperation keeps climbing. That failure state is the point:
     // the hungry-and-broke are exactly who turn to mugging (goEarn desperation).
     if (kind === "eat") {
-      const e = ped._eatAt;
+      const e = goalsOf(ped)._eatAt;
       if (!e) { ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - e.x, ped.pos.z - e.z) < 2) {
         ped.path = null; ped.target.set(e.x, 0, e.z);
         ped.pause = Math.max(ped.pause, 1.6); ped.speed = 0;
-        if (ped._eatFace) face(ped, ped._eatFace.x, ped._eatFace.z);
+        if (goalsOf(ped)._eatFace) face(ped, goalsOf(ped)._eatFace.x, goalsOf(ped)._eatFace.z);
         ped._goalCD = Math.max(ped._goalCD || 0, 2);
-        if (now() > ped._eatUntil) {
+        if (now() > goalsOf(ped)._eatUntil) {
           if ((ped.cash | 0) >= 8) {
             ped.cash -= 4 + ((rng() * 6) | 0);                 // the price of a meal
             satisfy(N, "food", 0.6 + rng() * 0.3);             // belly full
@@ -1486,60 +1496,60 @@
           } else {
             satisfy(N, "food", 0.06);                          // can't pay — a scrap at best, still hungry
           }
-          ped._eatAt = ped._eatFace = null; ped._goalKind = null;
+          goalsOf(ped)._eatAt = goalsOf(ped)._eatFace = null; ped._goalKind = null;
           ped._goalCD = 2 + rng() * 3; ped.pause = 0.4;
         }
-      } else if (now() > (ped._eatUntil || 0) + 6000) { ped._eatAt = ped._eatFace = null; ped._goalKind = null; }
+      } else if (now() > (goalsOf(ped)._eatUntil || 0) + 6000) { goalsOf(ped)._eatAt = goalsOf(ped)._eatFace = null; ped._goalKind = null; }
       return;
     }
 
     // QUEUE: hold your spaced slot in the line, face the counter, get served
     if (kind === "queue") {
-      const q = ped._qSlot;
+      const q = goalsOf(ped)._qSlot;
       if (!q) { ped._goalKind = null; return; }
       const t = now();
       if (Math.hypot(ped.pos.x - q.x, ped.pos.z - q.z) < 1.7) {
         ped.path = null; ped.target.set(q.x, 0, q.z);
         ped.pause = Math.max(ped.pause, 1.8); ped.speed = 0;
-        if (ped._qFace) face(ped, ped._qFace.x, ped._qFace.z);
+        if (goalsOf(ped)._qFace) face(ped, goalsOf(ped)._qFace.x, goalsOf(ped)._qFace.z);
         ped._goalCD = Math.max(ped._goalCD || 0, 2);   // nobody re-plans mid-line
-        if (t > ped._qUntil) {                          // served — step off content
+        if (t > goalsOf(ped)._qUntil) {                          // served — step off content
           satisfy(N, "social", 0.15 + rng() * 0.1);
           if ((ped.cash | 0) > 14) ped.cash -= 3 + ((rng() * 7) | 0);   // a small purchase
-          if (ped._errandFood) satisfy(N, "food", 0.4 + rng() * 0.25);  // a bite at the diner counter
+          if (goalsOf(ped)._errandFood) satisfy(N, "food", 0.4 + rng() * 0.25);  // a bite at the diner counter
           queueDrop(ped);
-          ped._qSlot = ped._qFace = null; ped._goalKind = null;
+          goalsOf(ped)._qSlot = goalsOf(ped)._qFace = null; ped._goalKind = null;
           ped._goalCD = 2 + rng() * 3; ped.pause = 0.4;
         }
-      } else if (t > ped._qUntil + 6000) {              // never made it — drift off
-        queueDrop(ped); ped._qSlot = ped._qFace = null; ped._goalKind = null;
+      } else if (t > goalsOf(ped)._qUntil + 6000) {              // never made it — drift off
+        queueDrop(ped); goalsOf(ped)._qSlot = goalsOf(ped)._qFace = null; ped._goalKind = null;
       }
       return;
     }
 
     // WINDOW: stand at the glass facing in for a few seconds, then move on
     if (kind === "window") {
-      const w = ped._winAt;
+      const w = goalsOf(ped)._winAt;
       if (!w) { ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - w.x, ped.pos.z - w.z) < 2) {
         ped.path = null; ped.target.set(w.x, 0, w.z);
         ped.pause = Math.max(ped.pause, 1.8); ped.speed = 0;
-        if (ped._winFace) face(ped, ped._winFace.x, ped._winFace.z);
+        if (goalsOf(ped)._winFace) face(ped, goalsOf(ped)._winFace.x, goalsOf(ped)._winFace.z);
         ped._goalCD = Math.max(ped._goalCD || 0, 2);
-        if (now() > ped._winUntil) {
+        if (now() > goalsOf(ped)._winUntil) {
           satisfy(N, "social", 0.1);
-          if (ped._errandFood && (ped.cash | 0) >= 6) { ped.cash -= 2 + ((rng() * 4) | 0); satisfy(N, "food", 0.3 + rng() * 0.2); }  // grabbed something at the stand
-          ped._winAt = ped._winFace = null; ped._goalKind = null;
+          if (goalsOf(ped)._errandFood && (ped.cash | 0) >= 6) { ped.cash -= 2 + ((rng() * 4) | 0); satisfy(N, "food", 0.3 + rng() * 0.2); }  // grabbed something at the stand
+          goalsOf(ped)._winAt = goalsOf(ped)._winFace = null; ped._goalKind = null;
           ped._goalCD = 2 + rng() * 4; ped.pause = 0.4;
         }
-      } else if (now() > ped._winUntil + 6000) { ped._winAt = ped._winFace = null; ped._goalKind = null; }
+      } else if (now() > goalsOf(ped)._winUntil + 6000) { goalsOf(ped)._winAt = goalsOf(ped)._winFace = null; ped._goalKind = null; }
       return;
     }
 
     // MEET: closing in on an acquainted mate → square up and talk when close
     if (kind === "meet") {
-      const m = ped._meetWith;
-      if (!m || !freeMate(m) || inRoad(m) || now() > (ped._meetT || 0)) { ped._meetWith = null; ped._goalKind = null; return; }
+      const m = goalsOf(ped)._meetWith;
+      if (!m || !freeMate(m) || inRoad(m) || now() > (goalsOf(ped)._meetT || 0)) { goalsOf(ped)._meetWith = null; ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - m.pos.x, ped.pos.z - m.pos.z) < 2.6 && !inRoad(ped)) { startChat(ped, m); return; }
       m.pause = Math.max(m.pause || 0, 1.5);            // keep the mate from drifting off
       ped.target.set(m.pos.x, 0, m.pos.z); ped.path = null;
@@ -1550,13 +1560,13 @@
     // WATCH: pause in the busker's ring for a few seconds, then move on
     if (kind === "watch") {
       const perf = ped._watch;
-      if (!perf || perf.dead || !perf._stage || now() > (ped._watchUntil || 0) + 8000) { ped._watch = null; ped._goalKind = null; return; }
+      if (!perf || perf.dead || !perf._stage || now() > (goalsOf(ped)._watchUntil || 0) + 8000) { ped._watch = null; ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - perf.pos.x, ped.pos.z - perf.pos.z) < 5.5) {
         ped.path = null; ped.target.set(ped.pos.x, 0, ped.pos.z);
         ped.pause = Math.max(ped.pause, 1.8); ped.speed = 0;
         face(ped, perf.pos.x, perf.pos.z);
         ped._goalCD = Math.max(ped._goalCD || 0, 2);
-        if (now() > ped._watchUntil) {
+        if (now() > goalsOf(ped)._watchUntil) {
           satisfy(N, "social", 0.2);
           ped._watch = null; ped._goalKind = null; ped._goalCD = 2 + rng() * 3; ped.pause = 0.4;
         }
@@ -1566,19 +1576,19 @@
 
     // SMOKE: hold the wall by the bar door, eyes on the street
     if (kind === "smoke") {
-      const sAt = ped._smokeAt;
+      const sAt = goalsOf(ped)._smokeAt;
       if (!sAt) { ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - sAt.x, ped.pos.z - sAt.z) < 2) {
         ped.path = null; ped.target.set(sAt.x, 0, sAt.z);
         ped.pause = Math.max(ped.pause, 1.8); ped.speed = 0;
-        if (ped._smokeFace) face(ped, ped._smokeFace.x, ped._smokeFace.z);
+        if (goalsOf(ped)._smokeFace) face(ped, goalsOf(ped)._smokeFace.x, goalsOf(ped)._smokeFace.z);
         ped._goalCD = Math.max(ped._goalCD || 0, 2);
-        if (now() > ped._smokeUntil) {
+        if (now() > goalsOf(ped)._smokeUntil) {
           satisfy(N, "social", 0.12);
-          ped._smokeAt = ped._smokeFace = null; ped._goalKind = null;
+          goalsOf(ped)._smokeAt = goalsOf(ped)._smokeFace = null; ped._goalKind = null;
           ped._goalCD = 2 + rng() * 3; ped.pause = 0.4;
         }
-      } else if (now() > (ped._smokeUntil || 0) + 8000) { ped._smokeAt = ped._smokeFace = null; ped._goalKind = null; }
+      } else if (now() > (goalsOf(ped)._smokeUntil || 0) + 8000) { goalsOf(ped)._smokeAt = goalsOf(ped)._smokeFace = null; ped._goalKind = null; }
       return;
     }
 
@@ -1587,14 +1597,14 @@
     // the carry here: wallet drops to walking money, the kick-up feeds the
     // crew treasury (promotion currency) — so catching him fat is a window.
     if (kind === "hang") {
-      const hAt = ped._hangAt;
+      const hAt = goalsOf(ped)._hangAt;
       if (!hAt) { ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - hAt.x, ped.pos.z - hAt.z) < 2.4) {
         ped.path = null; ped.target.set(hAt.x, 0, hAt.z);
         ped.pause = Math.max(ped.pause, 1.8); ped.speed = 0;
-        if (ped._hangFace) face(ped, ped._hangFace.x, ped._hangFace.z);
+        if (goalsOf(ped)._hangFace) face(ped, goalsOf(ped)._hangFace.x, goalsOf(ped)._hangFace.z);
         ped._goalCD = Math.max(ped._goalCD || 0, 2);
-        if (ped._stashRun) {
+        if (goalsOf(ped)._stashRun) {
           const carry = ped.cash | 0;
           if (carry > 60) {
             const banked = carry - 40;
@@ -1603,45 +1613,45 @@
             if (gang) gang.treasury = (gang.treasury || 0) + Math.round(banked * 0.6);
             if (ped.gstat) ped.gstat.contrib = (ped.gstat.contrib || 0) + banked;
           }
-          ped._stashRun = false;
+          goalsOf(ped)._stashRun = false;
         }
-        if (now() > ped._hangUntil) {
+        if (now() > goalsOf(ped)._hangUntil) {
           satisfy(N, "social", 0.15);
-          ped._hangAt = ped._hangFace = null; ped._goalKind = null;
+          goalsOf(ped)._hangAt = goalsOf(ped)._hangFace = null; ped._goalKind = null;
           ped._goalCD = 2 + rng() * 3; ped.pause = 0.4;
         }
-      } else if (now() > (ped._hangUntil || 0) + 9000) {
-        ped._hangAt = ped._hangFace = null; ped._stashRun = false; ped._goalKind = null;
+      } else if (now() > (goalsOf(ped)._hangUntil || 0) + 9000) {
+        goalsOf(ped)._hangAt = goalsOf(ped)._hangFace = null; goalsOf(ped)._stashRun = false; ped._goalKind = null;
       }
       return;
     }
 
     // PHONE: pace a short line back and forth, talking, then hang up
     if (kind === "phone") {
-      const to = ped._paceA;
+      const to = goalsOf(ped)._paceA;
       if (!to) { ped._goalKind = null; return; }
       ped._goalCD = Math.max(ped._goalCD || 0, 2);
       if (Math.hypot(ped.pos.x - to.x, ped.pos.z - to.z) < 1.2) {
-        if ((ped._paceN | 0) > 0) {
-          ped._paceN--;
-          const swap = ped._paceB; ped._paceB = ped._paceA; ped._paceA = swap;
-          ped.target.set(ped._paceA.x, 0, ped._paceA.z); ped.path = null;
+        if ((goalsOf(ped)._paceN | 0) > 0) {
+          goalsOf(ped)._paceN--;
+          const swap = goalsOf(ped)._paceB; goalsOf(ped)._paceB = goalsOf(ped)._paceA; goalsOf(ped)._paceA = swap;
+          ped.target.set(goalsOf(ped)._paceA.x, 0, goalsOf(ped)._paceA.z); ped.path = null;
           ped.pause = Math.max(ped.pause, 0.5 + rng() * 0.8);
         } else {
           satisfy(N, "social", 0.15);
-          ped._paceA = ped._paceB = null; ped._goalKind = null; ped._goalCD = 2 + rng() * 3;
+          goalsOf(ped)._paceA = goalsOf(ped)._paceB = null; ped._goalKind = null; ped._goalCD = 2 + rng() * 3;
         }
       }
       return;
     }
 
     // DEAL: dealer reached the buyer → close a street sale (NPC↔NPC economy)
-    if (kind === "deal" && ped._dealTo) {
-      const b = ped._dealTo;
-      if (b.dead || !b._needs) { ped._dealTo = null; ped._goalKind = null; return; }
+    if (kind === "deal" && goalsOf(ped)._dealTo) {
+      const b = goalsOf(ped)._dealTo;
+      if (b.dead || !b._needs) { goalsOf(ped)._dealTo = null; ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - b.pos.x, ped.pos.z - b.pos.z) < 3.2) {
         npcDrugSale(ped, b, N);
-        ped._dealTo = null; ped._goalKind = null;
+        goalsOf(ped)._dealTo = null; ped._goalKind = null;
         ped.pause = Math.max(ped.pause, 1.0 + rng()); // linger a beat after the hand-off
       }
       return;
@@ -1649,12 +1659,12 @@
 
     // SCORE: addict reached a dealer → buy a fix (handled from the dealer side
     // above, but cover the case the buyer arrives first)
-    if (kind === "score" && ped._scoreFrom) {
-      const d = ped._scoreFrom;
-      if (d.dead) { ped._scoreFrom = null; ped._goalKind = null; return; }
+    if (kind === "score" && goalsOf(ped)._scoreFrom) {
+      const d = goalsOf(ped)._scoreFrom;
+      if (d.dead) { goalsOf(ped)._scoreFrom = null; ped._goalKind = null; return; }
       if (Math.hypot(ped.pos.x - d.pos.x, ped.pos.z - d.pos.z) < 3.2) {
         npcDrugSale(d, ped, needs(d));
-        ped._scoreFrom = null; ped._goalKind = null;
+        goalsOf(ped)._scoreFrom = null; ped._goalKind = null;
         ped.pause = Math.max(ped.pause, 0.8 + rng());
       }
       return;
@@ -1811,7 +1821,7 @@
         ped._wasParked = false;
         ped._needs = null; ped._needsK = null; ped._feud = null;
         ped._goalKind = null; ped._goalCD = rng() * 3;
-        ped._dealTo = null; ped._scoreFrom = null; ped._payAt = null;
+        goalsOf(ped)._dealTo = null; goalsOf(ped)._scoreFrom = null; ped._payAt = null;
         ped._joyT = 0; if (ped._baseSpeed0 != null) { ped.baseSpeed = ped._baseSpeed0; ped._baseSpeed0 = null; }
         // somewhere-to-be state: a recycled body sheds its old commute/errand
         // life (job + home re-derive from the NEW spawn spot, lines/holds drop)
@@ -1826,26 +1836,26 @@
         ped._workAnchor = null; ped._anchorSpot = 0;
         // give back any GIG run the OLD identity held (return the car, free the
         // pickup) so a recycled body never strands a gig car or a pickup slot
-        if ((ped._gigCar || ped._gigPickup || ped._gigPhase)) endGig(ped);
-        ped._gigCar = null; ped._gigDrop = null; ped._gigAt = null; ped._gigPhase = null; ped._gigPickup = null;
+        if ((goalsOf(ped)._gigCar || ped._gigPickup || goalsOf(ped)._gigPhase)) endGig(ped);
+        goalsOf(ped)._gigCar = null; goalsOf(ped)._gigDrop = null; goalsOf(ped)._gigAt = null; goalsOf(ped)._gigPhase = null; ped._gigPickup = null;
         if (ped.char) ped.char.working = false;
         ped._jobLot = null; ped._digs = null; ped._unit = null; ped._clockedIn = false; ped._payIsJob = false;
         // living-economy state: a fresh identity re-derives its home/rent/hunger
         // (food + rent reset for free with ped._needs=null above). Drop the eat
         // errand, the once-per-day rent stamp, the desperation/food-errand flags.
-        ped._rentDay = -1; ped._desperate = false; ped._errandFood = false;
-        ped._eatAt = null; ped._eatFace = null; ped._eatUntil = 0;
+        goalsOf(ped)._rentDay = -1; goalsOf(ped)._desperate = false; goalsOf(ped)._errandFood = false;
+        goalsOf(ped)._eatAt = null; goalsOf(ped)._eatFace = null; goalsOf(ped)._eatUntil = 0;
         // an NPC robber recycled mid-heist gives the job slot back (director frees it below)
         if (ped._npcJob) releaseNpcJob(ped);
-        ped._qSlot = null; ped._qFace = null; ped._qUntil = 0;
-        ped._winAt = null; ped._winFace = null; ped._winUntil = 0;
-        ped._meetWith = null; ped._meetT = 0; ped._chatCD = 0;
-        ped._watch = null; ped._watchUntil = 0; ped._homeAt = null;
-        ped._smokeAt = null; ped._smokeFace = null; ped._smokeUntil = 0;
-        ped._paceA = null; ped._paceB = null; ped._paceN = 0; ped._momCD = 0;
+        goalsOf(ped)._qSlot = null; goalsOf(ped)._qFace = null; goalsOf(ped)._qUntil = 0;
+        goalsOf(ped)._winAt = null; goalsOf(ped)._winFace = null; goalsOf(ped)._winUntil = 0;
+        goalsOf(ped)._meetWith = null; goalsOf(ped)._meetT = 0; goalsOf(ped)._chatCD = 0;
+        ped._watch = null; goalsOf(ped)._watchUntil = 0; ped._homeAt = null;
+        goalsOf(ped)._smokeAt = null; goalsOf(ped)._smokeFace = null; goalsOf(ped)._smokeUntil = 0;
+        goalsOf(ped)._paceA = null; goalsOf(ped)._paceB = null; goalsOf(ped)._paceN = 0; goalsOf(ped)._momCD = 0;
         // schedule state: hangs/stash drop with the old life; the identity sid
         // is schedule.js' call (a deal that JUST landed must survive this tick)
-        ped._hangAt = null; ped._hangFace = null; ped._hangUntil = 0; ped._stashRun = false;
+        goalsOf(ped)._hangAt = null; goalsOf(ped)._hangFace = null; goalsOf(ped)._hangUntil = 0; goalsOf(ped)._stashRun = false;
         if (CBZ.cityScheduleRecycled) CBZ.cityScheduleRecycled(ped);
         else { ped._sid = null; ped._sched = null; ped._schedAct = null; }
         // brain-side transients a fresh body shouldn't inherit (crowd.park leaves
@@ -1868,7 +1878,7 @@
       // no longer inCar, so the normal path resumes next pass. Dead driver / lost
       // car ends the run cleanly.
       if (ped._goalKind === "gig" && ped.inCar && ped.inCar._gig &&
-          (ped._gigPhase === "driving" || ped._gigPhase === "atDrop")) {
+          (goalsOf(ped)._gigPhase === "driving" || goalsOf(ped)._gigPhase === "atDrop")) {
         if (ped.dead) { endGig(ped); ped._goalCD = 4; continue; }
         resolve(ped, decayNeeds(ped));
         ped._goalCD = Math.max(ped._goalCD || 0, 0.3);
@@ -1895,8 +1905,8 @@
       // per 30s per ped so it's a slow attrition, and hard-capped citywide so the
       // street doesn't become all hobos. Housing pressure with a real failure
       // state — and it feeds the night-hobo population.
-      if (CBZ.CONFIG.CITY_EVICTIONS && (ped._evictT || 0) <= now()) {
-        ped._evictT = now() + 28000 + rng() * 8000;
+      if (CBZ.CONFIG.CITY_EVICTIONS && (goalsOf(ped)._evictT || 0) <= now()) {
+        goalsOf(ped)._evictT = now() + 28000 + rng() * 8000;
         tryEvict(ped);
       }
 
@@ -2097,16 +2107,16 @@
   }
   function tryEvict(ped) {
     if (_evicted >= EVICT_MAX) return;
-    if (!evictEligible(ped)) { ped._rentLowSince = 0; return; }
+    if (!evictEligible(ped)) { goalsOf(ped)._rentLowSince = 0; return; }
     const N = ped._needs;
     if (!N) return;
     const broke = (ped.cash != null ? (ped.cash | 0) : 99) < 5;
     const behind = (N.rent || 0) < 0.06;                  // rent need at the floor = badly behind
-    if (!broke || !behind) { ped._rentLowSince = 0; return; }
+    if (!broke || !behind) { goalsOf(ped)._rentLowSince = 0; return; }
     // require the arrears to have PERSISTED (not a one-frame dip) before we put
     // someone out — a sustained window of broke-and-behind.
-    if (!ped._rentLowSince) { ped._rentLowSince = now(); return; }
-    if (now() - ped._rentLowSince < 25000) return;        // ~25s pinned at the floor
+    if (!goalsOf(ped)._rentLowSince) { goalsOf(ped)._rentLowSince = now(); return; }
+    if (now() - goalsOf(ped)._rentLowSince < 25000) return;        // ~25s pinned at the floor
     // --- evict: additive flip to the panhandler life, in place (no respawn) ---
     ped.vagrant = true;                                   // cops/quests read it (move-along)
     ped._role = "panhandler";                             // begs via the existing role/bark loop

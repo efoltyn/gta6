@@ -903,7 +903,7 @@
     this._airPilotPrev = this._airCrewPrevJob = this._seatHold = this._npcAttached = this._parked = this._seatSlumped = this._raid = this._raidBack =
     this._doorCD = this._doorGoal = this.lkx = this.lkz = this._aimTgt = this._aimTgtT = this._lawShotT = this._flankT = this._flankSide =
     this._blobSlot = this._vLad =
-    this._blastSeq = undefined;
+    this._blastSeq = this._cbRec = this._agRec = undefined;
   }
   Cop.prototype = Object.prototype;
   function copRecord(o) { const c = new Cop(); for (const k in o) c[k] = o[k]; return c; }

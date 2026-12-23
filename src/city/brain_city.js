@@ -51,6 +51,14 @@
 ============================================================ */
 (function () {
   "use strict";
+  /* What he has seen and how he takes it stands on a record of its own, one thing on him instead of 25: Safari gives up on a
+     record of more than 512 fields (city/peds.js Ped), and people had come to that. */
+  function Nerve() {
+    this._cbBang = this._cbShoveT = this._cbNear = this._cbSig = this._cbThreatT = this._cbThreatAt = this._cbHeardT = this._cbBangAt =
+    this._cbAfterX = this._cbAfterZ = this._cbConfrontT = this._leavePath = this._leaveRouted = this._cbW = this._cbWT = this._cbWDone =
+    this._cbWAt = this._cbRing = this._cbGo = this._cbStill = this._cbRad = this._cbFilm = this._cbStay = this._cbLook = this._cbGoT = undefined;
+  }
+  const nerveOf = function (p) { return p._cbRec || (p._cbRec = new Nerve()); };
   const W = typeof window !== "undefined" ? window : globalThis.window;
   const CBZ = W && W.CBZ;
   if (!CBZ) { if (typeof module !== "undefined") module.exports = null; return; }
@@ -154,7 +162,7 @@
     const b = BR();
     if (!b || !p || p.dead || p.isPlayer || p.kind === "cop" || p._parked) return null;
     if (p._detailBrain || p._protUnit) return p._brain || null;   // the protection detail brain owns these bodies (brain_protection.js)
-    const s = p._cbSig;
+    const s = nerveOf(p)._cbSig;
     if (s && p._brain && p._brain.registered && s.name === p.name && s.gang === p.gang && s.crew === isCrew(p) &&
         s.cc === p._compoundCrew && s.clq === p.cliqueId && s.org === p.organization) return p._brain;
     defineOnce(); ensureExec();
@@ -164,13 +172,13 @@
     try {
       rec = b.register(p, archOf(p), { game: GAME, faction: sideOf(p), clique: groupOf(p), group: groupOf(p), leader: isLeader(p), personality: personalityOf(p) });
     } catch (e) { return null; }
-    p._cbSig = { name: p.name, gang: p.gang, crew: isCrew(p), cc: p._compoundCrew, clq: p.cliqueId, org: p.organization };
+    nerveOf(p)._cbSig = { name: p.name, gang: p.gang, crew: isCrew(p), cc: p._compoundCrew, clq: p.cliqueId, org: p.organization };
     return rec;
   }
   function release(p) {
     const b = BR();
     if (b && p && p._brain && p._brain.registered) { try { b.unregister(p); } catch (e) {} }
-    if (p) p._cbSig = null;
+    if (p) nerveOf(p)._cbSig = null;
   }
 
   // ============================================================
@@ -257,7 +265,7 @@
       }
       if (name === "shove") {
         a.state = "confront"; if (a.target && a.target.set && bp) a.target.set(bp.x, 0, bp.z);
-        a._cbShoveT = 2.5;
+        nerveOf(a)._cbShoveT = 2.5;
         vsay(a, "warn", b);
         return true;
       }
@@ -337,7 +345,7 @@
         EXEC.posture(p, "cower");
         p.pause = Math.max(p.pause || 0, 1.2);
         hold(p, "cower", 1.2 + hash01(p, 0xC0E4) * 1.2);
-        p._cbAfter = "flee"; p._cbAfterX = th.x; p._cbAfterZ = th.z;   // after the cringe, they run
+        p._cbAfter = "flee"; nerveOf(p)._cbAfterX = th.x; nerveOf(p)._cbAfterZ = th.z;   // after the cringe, they run
         return true;
       }
       case "cover": {
@@ -345,7 +353,7 @@
         if (running(p)) { hold(p, "flee", 0.6); return true; }
         EXEC.posture(p, "cower");
         hold(p, "cover", 0.9 + hash01(p, 0xC0FE) * 0.6);
-        p._cbAfter = "flee"; p._cbAfterX = th.x; p._cbAfterZ = th.z;
+        p._cbAfter = "flee"; nerveOf(p)._cbAfterX = th.x; nerveOf(p)._cbAfterZ = th.z;
         return true;
       }
       case "surrender": case "comply": {
@@ -370,9 +378,9 @@
         // SQUARING UP IS NOT SWINGING: an unarmed, merely bold body closes and
         // threatens first (confront) and only commits once that dwell lapses
         // with the threat still there. The truly violent go straight in.
-        if (!p.armed && (p.aggr || 0) < (B0().crook || 0.72) && !(t - (p._cbConfrontT || -1e9) < 6)) {
+        if (!p.armed && (p.aggr || 0) < (B0().crook || 0.72) && !(t - (nerveOf(p)._cbConfrontT || -1e9) < 6)) {
           p.state = "confront"; if (p.target && p.target.set && sp) p.target.set(sp.x, 0, sp.z);
-          p._cbConfrontT = t;
+          nerveOf(p)._cbConfrontT = t;
           hold(p, "fight-confront", 1.4 + hash01(p, 0xCF) * 1.2);
           return true;
         }
@@ -726,12 +734,12 @@
     if (!adopt(p)) return false;
     const t = now();
     // a fresh threat (new source, or a stale one) waits out a reaction delay
-    if (p._cbThreatSrc !== src || !(t - (p._cbThreatT || -1e9) < 6)) {
-      p._cbThreatSrc = src; p._cbThreatT = t;
-      p._cbThreatAt = t + reactDelay(p, Math.hypot(p.pos.x - x, p.pos.z - z), false);
+    if (p._cbThreatSrc !== src || !(t - (nerveOf(p)._cbThreatT || -1e9) < 6)) {
+      p._cbThreatSrc = src; nerveOf(p)._cbThreatT = t;
+      nerveOf(p)._cbThreatAt = t + reactDelay(p, Math.hypot(p.pos.x - x, p.pos.z - z), false);
     }
-    p._cbThreatT = t;
-    if (t < p._cbThreatAt) return holding(p, t);
+    nerveOf(p)._cbThreatT = t;
+    if (t < nerveOf(p)._cbThreatAt) return holding(p, t);
     if (holding(p, t)) {
       if (p._cbResp === "film") {
         // THE GUN WALKS TOWARDS THE GAWKER: filming holds out to 7 m; once
@@ -840,36 +848,36 @@
     if (!p || !p.pos || p.dead || p.kind === "cop" || p.kind === "security" || p.guard || p.staffPost || p.vendor || p.companion || p.recruited || p.inCar ||
         p.reportState || p.child || p.state === "sit" || (p.char && p.char.sitting) || !adopt(p)) return false;
     const F = ringOf(x, z, by, victim), t = now();
-    if (p._cbResp === "watch" && p._cbRing === F) { p._cbUntil = Math.max(p._cbUntil, t + p._cbStay); return true; }
+    if (p._cbResp === "watch" && nerveOf(p)._cbRing === F) { p._cbUntil = Math.max(p._cbUntil, t + nerveOf(p)._cbStay); return true; }
     const d0 = Math.hypot(p.pos.x - x, p.pos.z - z);
     if ((F.n >= RING_MAX && d0 > 7) || F.n >= RING_MAX * 2 || (holding(p, t) && (PRI[p._cbResp] || 0) > PRI.watch)) return false;
     const pr = (p._brain && p._brain.personality) || {}, nerve = pr.courage == null ? 0.4 : pr.courage;
-    if (p._cbRing) p._cbRing.n = Math.max(0, p._cbRing.n - 1);
-    F.n++; p._cbRing = F; p._cbGo = false; p._cbStill = 0;
-    p._cbRad = 2.8 + (1 - nerve) * 2.6 + hash01(p, 0x4216) * 1.2;
-    p._cbFilm = !p.armed && (pr.curiosity == null ? 0.5 : pr.curiosity) > 0.45 && hash01(p, 0x4217) < 0.2;
-    p._cbStay = 3.5 + hash01(p, 0x4218) * 5.5;            // how long he lingers after the last blow
-    p._cbLook = t + reactDelay(p, d0, true);     // (nobody stops on the same frame)
-    hold(p, "watch", p._cbStay);
+    if (nerveOf(p)._cbRing) nerveOf(p)._cbRing.n = Math.max(0, nerveOf(p)._cbRing.n - 1);
+    F.n++; nerveOf(p)._cbRing = F; nerveOf(p)._cbGo = false; nerveOf(p)._cbStill = 0;
+    nerveOf(p)._cbRad = 2.8 + (1 - nerve) * 2.6 + hash01(p, 0x4216) * 1.2;
+    nerveOf(p)._cbFilm = !p.armed && (pr.curiosity == null ? 0.5 : pr.curiosity) > 0.45 && hash01(p, 0x4217) < 0.2;
+    nerveOf(p)._cbStay = 3.5 + hash01(p, 0x4218) * 5.5;            // how long he lingers after the last blow
+    nerveOf(p)._cbLook = t + reactDelay(p, d0, true);     // (nobody stops on the same frame)
+    hold(p, "watch", nerveOf(p)._cbStay);
     return true;
   }
   function endWatch(p) {
-    if (p._cbRing) { p._cbRing.n = Math.max(0, p._cbRing.n - 1); p._cbRing = null; }
+    if (nerveOf(p)._cbRing) { nerveOf(p)._cbRing.n = Math.max(0, nerveOf(p)._cbRing.n - 1); nerveOf(p)._cbRing = null; }
     if (p._cbResp === "watch") p._cbResp = null;
     dropOrder(p);
     if (p.state === "film" || p.state === "idle") { p.state = "walk"; p.pause = 0; }
   }
   function tickWatch(p, t) {
-    const F = p._cbRing, by = F && F.by;
+    const F = nerveOf(p)._cbRing, by = F && F.by;
     // a gun in it is not a fist fight any more: whatever the guns' own rules say
     if (!F || F.over || (by && armedOf(by) && !by.dead) || (p.fear || 0) > 8.5) { endWatch(p); return false; }
-    if (t < p._cbLook) return false;                       // (it has not reached him yet: he walks on)
+    if (t < nerveOf(p)._cbLook) return false;                       // (it has not reached him yet: he walks on)
     ringPlace(F, t);
     if (p.chatT > 0) p.chatT = 0;                          // (whoever was talking stops talking: peds.js keeps a talker where he is)
-    const dx = p.pos.x - F.x, dz = p.pos.z - F.z, d = Math.hypot(dx, dz) || 0.01, want = p._cbRad, off = d - want;
-    if (!p._cbGo && (off > 1.2 || off < -0.7) && t > p._cbStill) { p._cbGo = true; p._cbGoT = t; }
-    else if (p._cbGo && (Math.abs(off) < 0.35 || t - p._cbGoT > 5)) { p._cbGo = false; p._cbStill = t + 1.2; }      // (five seconds and not there: something is in the way, he looks from here)
-    if (p._cbGo) {
+    const dx = p.pos.x - F.x, dz = p.pos.z - F.z, d = Math.hypot(dx, dz) || 0.01, want = nerveOf(p)._cbRad, off = d - want;
+    if (!nerveOf(p)._cbGo && (off > 1.2 || off < -0.7) && t > nerveOf(p)._cbStill) { nerveOf(p)._cbGo = true; nerveOf(p)._cbGoT = t; }
+    else if (nerveOf(p)._cbGo && (Math.abs(off) < 0.35 || t - nerveOf(p)._cbGoT > 5)) { nerveOf(p)._cbGo = false; nerveOf(p)._cbStill = t + 1.2; }      // (five seconds and not there: something is in the way, he looks from here)
+    if (nerveOf(p)._cbGo) {
       const base = p.baseSpeed || 1.5, x = F.x + dx / d * want, z = F.z + dz / d * want;
       p.state = "walk"; p.pause = 0; p.path = null; p.finalGoal = null;
       const o = order(p, x, z, off < -1.6 ? base * 1.5 : off < 0 ? base * 0.8 : base * 1.15, 0.25);
@@ -877,7 +885,7 @@
       return true;
     }
     if (p.moveOrder || p.state === "walk" || p.state === "wander") EXEC.stop(p);
-    p.speed = 0; p.state = p._cbFilm && t - F.t < 7 ? "film" : "idle";
+    p.speed = 0; p.state = nerveOf(p)._cbFilm && t - F.t < 7 ? "film" : "idle";
     EXEC.face(p, F.x, F.z);
     return true;
   }
@@ -928,14 +936,14 @@
     // it, and this person's own flee/film/report/cower choice) is the richer
     // answer, so the bang only startles someone who didn't witness it
     const sameEvent = !!(h && w0 && w0.t != null && Math.abs(w0.t - h.t) < 1.5 && Math.abs(w0.x - h.x) + Math.abs(w0.z - h.z) < 12);
-    if (h && sameEvent) p._cbHeardT = h.t;
-    if (h && h.t !== p._cbHeardT && (h.kind === "gunshot" || h.kind === "explosion" || h.kind === "scream")) {
-      p._cbHeardT = h.t;
-      p._cbBangAt = h.t + (h.kind === "explosion" && h.d < 10 ? 0.05 + hash01(p, 0xB1A5) * 0.15 : reactDelay(p, h.d || 0, true));
-      p._cbBang = h;
+    if (h && sameEvent) nerveOf(p)._cbHeardT = h.t;
+    if (h && h.t !== nerveOf(p)._cbHeardT && (h.kind === "gunshot" || h.kind === "explosion" || h.kind === "scream")) {
+      nerveOf(p)._cbHeardT = h.t;
+      nerveOf(p)._cbBangAt = h.t + (h.kind === "explosion" && h.d < 10 ? 0.05 + hash01(p, 0xB1A5) * 0.15 : reactDelay(p, h.d || 0, true));
+      nerveOf(p)._cbBang = h;
     }
-    if (p._cbBang && t >= p._cbBangAt) {
-      const hb = p._cbBang; p._cbBang = null;
+    if (nerveOf(p)._cbBang && t >= nerveOf(p)._cbBangAt) {
+      const hb = nerveOf(p)._cbBang; nerveOf(p)._cbBang = null;
       // the flinch belongs to the moment THIS body registers it
       p.poseCower = Math.max(p.poseCower || 0, 0.5 + 0.8 * clamp01(1 - (hb.d || 0) / 30));
       if (hb.kind === "explosion" && (hb.d || 0) < 12) {
@@ -950,15 +958,15 @@
     // 3) a witness record → its response, after the reaction delay
     const w = witnessOf(p);
     if (w && w.t != null && t - w.t < 25 && !w.cancelled) {
-      if (p._cbW !== w || p._cbWT !== w.t) {
-        p._cbW = w; p._cbWT = w.t; p._cbWDone = false;
-        p._cbWAt = w.t + reactDelay(p, Math.hypot(p.pos.x - w.x, p.pos.z - w.z), false);
+      if (nerveOf(p)._cbW !== w || nerveOf(p)._cbWT !== w.t) {
+        nerveOf(p)._cbW = w; nerveOf(p)._cbWT = w.t; nerveOf(p)._cbWDone = false;
+        nerveOf(p)._cbWAt = w.t + reactDelay(p, Math.hypot(p.pos.x - w.x, p.pos.z - w.z), false);
         if (w.perp) p.mem = w.perp;
       }
       const perp = w.perp && w.perp.pos ? w.perp : null;
       const px = perp ? perp.pos.x : w.x, pz = perp ? perp.pos.z : w.z;
-      if (!p._cbWDone && t >= p._cbWAt) {
-        p._cbWDone = true;
+      if (!nerveOf(p)._cbWDone && t >= nerveOf(p)._cbWAt) {
+        nerveOf(p)._cbWDone = true;
         const armed = perp ? armedOf(perp) : false;
         const resp = w.response;
         // nobody dials 911 point-blank: a close caller puts distance in first
@@ -971,14 +979,14 @@
       }
       // a runner / gawker who is ALSO going to call it in pulls the phone out
       // once they're clear, a beat before the brain lands the call
-      if (p._cbWDone && callLive(w) && !p.reportState && t >= w.reportAt - 3.4 && p._cbResp !== "cower") {
+      if (nerveOf(p)._cbWDone && callLive(w) && !p.reportState && t >= w.reportAt - 3.4 && p._cbResp !== "cower") {
         if (Math.hypot(p.pos.x - px, p.pos.z - pz) > (p._cbResp === "watch" ? 3.5 : 12) && !(p._cbResp === "flee" && holding(p, t))) { beginReport(p); return true; }      // (from the ring too: he is one of many)
         w.reportAt = Math.max(w.reportAt, t + 1.5);           // still running for it — the call waits
       }
     }
     // 4) a held reaction plays out; then its follow-up (cower → flee, flee → call)
     if (p._cbResp === "watch") {
-      const F = p._cbRing; if (F) p._cbUntil = Math.max(p._cbUntil, F.t + p._cbStay);       // (as long as there are blows, and a while)
+      const F = nerveOf(p)._cbRing; if (F) p._cbUntil = Math.max(p._cbUntil, F.t + nerveOf(p)._cbStay);       // (as long as there are blows, and a while)
       if (holding(p, t)) return tickWatch(p, t);
       endWatch(p); return false;
     }
@@ -1006,7 +1014,7 @@
     if (p._cbResp) {
       const after = p._cbAfter, prev = p._cbResp;
       p._cbAfter = null; p._cbResp = null;
-      if (after === "flee" && (prev === "cower" || prev === "cover")) return perform(p, "flee", setTh(_wth, p._cbAfterX, p._cbAfterZ, null, true));
+      if (after === "flee" && (prev === "cower" || prev === "cover")) return perform(p, "flee", setTh(_wth, nerveOf(p)._cbAfterX, nerveOf(p)._cbAfterZ, null, true));
       if (after === "report" && callLive(witnessOf(p)) && !p.reportState) { beginReport(p); hold(p, "report", 1); return true; }
     }
     // 5) nothing else on: a cuffed man going by is worth a look
@@ -1117,7 +1125,7 @@
     p.surrender = false; p.surrenderT = 0;
     p.rage = null; p.mem = null; p.alarmed = 0; p.fear = 0; p.hunt = 0;
     p._cbResp = null; p._cbAfter = null; p._cbUntil = 0; p._reactHold = 0;
-    p._cbThreatSrc = null; p._cbBang = null; p._cbConfrontT = -1e9;
+    p._cbThreatSrc = null; nerveOf(p)._cbBang = null; nerveOf(p)._cbConfrontT = -1e9;
     p._faceT = 0; p._faceAt = null; p.chatT = 0; p.approach = null;
     p.path = null; p.finalGoal = null; p.pause = 0; p.state = "idle";
     if (p._iqPos) { p._iqPos = null; p._iqPlant = false; }
@@ -1135,8 +1143,8 @@
     }
     const to = o.to || homeOf(p, from);
     b.dismiss(p, { from: from, fromFaction: side, familiar: o.familiar || null, to: to, line: o.line || null, nod: o.nod != null ? o.nod : 1.1, arrive: o.arrive });
-    p._leavePath = o.path && o.path.length ? o.path.slice() : null;
-    p._leaveRouted = false;
+    nerveOf(p)._leavePath = o.path && o.path.length ? o.path.slice() : null;
+    nerveOf(p)._leaveRouted = false;
     return true;
   }
   // the brain's LEAVE intent on a city body: the nod is a stop and a held face
@@ -1148,7 +1156,7 @@
     if ((p.rage && !p.rage.dead) || p.surrender || (p.surrenderT || 0) > 0 || p.restraint || p.alarmed > 0 ||
         (CBZ.cityPanicAt && CBZ.cityPanicAt(p.pos.x, p.pos.z) > 0.9)) { p._brain.leave = null; return false; }
     const I = b.tick(p, dt || 0, _lctx);
-    if (!I || I.kind !== "leave") { p._leavePath = null; return false; }
+    if (!I || I.kind !== "leave") { nerveOf(p)._leavePath = null; return false; }
     if (I.say) say(p, I.say, 2.4);
     if (I.phase === "nod") {
       dropOrder(p);
@@ -1158,11 +1166,11 @@
       if (tp) EXEC.face(p, tp.x, tp.z);
       return true;
     }
-    if (!p._leaveRouted || !p.finalGoal) {
-      p._leaveRouted = true;
+    if (!nerveOf(p)._leaveRouted || !p.finalGoal) {
+      nerveOf(p)._leaveRouted = true;
       dropOrder(p);
       const goal = { x: I.x, z: I.z };
-      p.path = (p._leavePath || []).concat([goal]); p._leavePath = null;
+      p.path = (nerveOf(p)._leavePath || []).concat([goal]); nerveOf(p)._leavePath = null;
       p.finalGoal = goal;
       if (p.target && p.target.set) p.target.set(p.path[0].x, 0, p.path[0].z);
       p._goalKind = "home"; p._homeAt = { x: goal.x, z: goal.z };
@@ -1494,17 +1502,17 @@
     const nearL = CBZ.cityPedsNear && CBZ.cityPedsNear();
     if (nearL) {
       _farDt += dt; _farN++;
-      if (sync || (_farN & 3) === 0) { d = Math.min(_farDt, 0.3); _farDt = 0; for (let i = 0; i < nearL.length; i++) nearL[i]._cbNear = _farN; }
+      if (sync || (_farN & 3) === 0) { d = Math.min(_farDt, 0.3); _farDt = 0; for (let i = 0; i < nearL.length; i++) nerveOf(nearL[i])._cbNear = _farN; }
       else { peds = nearL; full = false; }
     }
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
       if (!p) continue;
-      const pd = full && nearL && p._cbNear !== _farN ? d : dt;
-      if (sync && p._brain && p._cbSig && p._cbSig.crew) crewNerve(p, p._brain.personality);
+      const pd = full && nearL && nerveOf(p)._cbNear !== _farN ? d : dt;
+      if (sync && p._brain && nerveOf(p)._cbSig && nerveOf(p)._cbSig.crew) crewNerve(p, p._brain.personality);
       if (p._holster) tickHolster(p);
-      if (p._cbShoveT > 0) { p._cbShoveT -= pd; if (p._cbShoveT <= 0 && p.state === "confront" && !p.rage) p.state = "walk"; }
-      if (p._cbSig && (p._parked || p.culled)) release(p);
+      if (nerveOf(p)._cbShoveT > 0) { nerveOf(p)._cbShoveT -= pd; if (nerveOf(p)._cbShoveT <= 0 && p.state === "confront" && !p.rage) p.state = "walk"; }
+      if (nerveOf(p)._cbSig && (p._parked || p.culled)) release(p);
     }
   }
   if (CBZ.onUpdate) CBZ.onThird(33.9, update);   // just before peds (34): the clock is fresh for every think

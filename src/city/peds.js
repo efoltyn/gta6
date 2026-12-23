@@ -987,63 +987,96 @@
     this._awBank = this._bcAt = this._bcCap = this._bcCon = this._bcConT = this._bcDown = this._bcFresh = this._bcGoing = this._bcMass =
     this._bcSess = this._bcSkip = this._bcT = this._bcVx = this._bcVz = this._bcWith = this._bcX = this._bcX0 = this._bcZ = this._bcZ0 = this._bf =
     this._contactGrudge = this._contactIndex = this._deathSeed = this._downBy = this._downT = this._gd = this._grNear = this._lastContact =
-    this._phys = this._vb = this.needsPickup = this._cbSig = this._brain = this._evictT = this._occupySrc = this._viaC = this._seenK =
-    this._dormParent = this._dormant = this._dormAt = this._recK = this._dormOwned = this._ageNear = this._cbNear = this.rampage = this.nameKnown =
-    this._rigRel = this._blobSlot = this.relPlayer = this._way = this.staffPost = this.poseHandsUp = this._vEv = this._mass = this._refuseUntil =
-    this.poseCower = this._vid = this.protectLot = this._cbThreatT = this._cbThreatAt = this.surrenderT = this._occupyOf = this._occupyFloor =
-    this._occupyAccess = this._occupyPinned = this._occupyLx = this._occupyLz = this.rank = this.controlled = this._needsK = this._desperate =
-    this.gstat = this.homeGuard = this._fowX = this._fowZ = this._fow = this._vRunT = this._occupyGarrison = this._viaQ = this.raidT =
-    this._wHadGun = this.raidLot = this.raidGang = this._wRole = this._wT = this._floorSeen = this._liftX = this._liftZ = this._cbHeardT =
-    this._cbBangAt = this._coStat = this._sideNav = this.hunting = this._kerb = this.memWas = this._sidFresh = this.knowsHero = this._cbAfterX =
-    this._cbAfterZ = this._vSaid = this._identityId = this.mood = this._farBody = this._keep = this._keepCalm = this._losCD = this._losClear =
-    this.sees = this.lostT = this.vagrant = this._gDoorCD = this._gDoorGoal = this.cliqueId = this.friends = this._chatCD = this.lkx = this.lkz =
-    this._bnTp = this._eatUntil = this.opinion = this.culled = this.collected = this._occupyAwake = this._fireTgt = this._fireTgtT = this._aimTgt =
-    this._aimTgtT = this.organization = this.organizationLoyalty = this._farWalked = this._farAt = this._farFit = this._farSize = this._farLook =
-    this._farHatOf = this._farHat = this._farN = this._powerOf = this._vsX = this._vsZ = this._npcLifeSpawned = this._npcProfile = this._npcLife =
-    this._crowd = this._street = this._streetK = this._wasParked = this._squad = this.activityState = this._errandFood = this._qUntil =
-    this._streetRow = this._pendingSpawnReveal = this._pendingVisReveal = this._rentDay = this._winUntil = this._meetT = this._watchUntil =
-    this._smokeUntil = this._hangUntil = this.witnessType = this._rkNamed = this._slung = this._vipStash = this.moveOrder = this._faceT =
-    this._post = this._boardRun = this._navOk = this._seatHold = this._sid = this._parked = this._digs = this._unit = this._occSeat =
-    this._occupyPost = this._goalKind = this._beg = this._occCar = this._goalCD = this._faceAt = this._sched = this._jobLot = this._household =
-    this._occupyY = this._payIsJob = this._vaultStaff = this._anchorSpot = this._homeAt = this._watch = this._clockedIn = this._reactHold =
-    this._schedAct = this._workAnchor = this._venueStaff = this._outN = this._aimElevCur = this._rampArmed = this._rampHeatT = this._rampT =
-    this._rampPanicT = this._snitch0 = this._protGate = this._needs = this._rentLowSince = this._cbThreatSrc = this._payAt = this._floorReal =
-    this._occChk = this._feud = this._woundN = this._cbResp = this._cbUntil = this._cbAfter = this._lean = this._dayCast = this._streetPose =
-    this._dealTo = this._scoreFrom = this._joyT = this._officeJob = this._gigCar = this._gigDrop = this._gigAt = this._gigPhase = this._gigPickup =
-    this._eatAt = this._eatFace = this._qSlot = this._qFace = this._winAt = this._winFace = this._meetWith = this._smokeAt = this._smokeFace =
-    this._paceA = this._paceB = this._paceN = this._momCD = this._hangAt = this._drip = this._hangFace = this._stashRun = this._homeFloorY =
-    this.wantsWork = this._milli = this._milliTitle = this._milliBag = this._milliFit0 = this._npcAttached = this._seatSlumped = this.vipLvl =
-    this.vipTitle = this._power = this._detId = this._det = this._detRole = this._detArch = this._detailBrain = this._detTurn = this.inCar =
-    this._kinSeedX = this._kinSeedZ = this._cbBang = this._farTry = this.panic = this._panicSrcX = this._panicSrcZ = this._rentDue = this._bornDay =
-    this.bravery = this._braverySrc = this._vipGuard = this._backT = this._venue = this._milliWas = this._bling = this.together = this._officeAt =
-    this._emerge = this._milliTagText = this._milliTagMat = this._lvlShown = this._lvlMat = this._pz = this._kinBeat = this._kinGreetCD =
-    this._kinReplyIn = this.isVip = this.famRole = this._fam = this._famMealAt = this._kidGuard = this._kidHome = this._rebodyT = this._propSeat =
-    this._propBed = this.vip = this._kinUnit = this._kinBase = this.isBoss = this._npcLifeRestore = this._lastRumor = this._milliGuard =
-    this._kidPlayArena = this._kidPlay = this._sawHim = this._op = this._kinHold = this._milPilot = this._farCrew = this._milBoarding = this._keys =
-    this.companion = this._occupyNoFight = this._kinPaceT = this._milliLedgerLot = this._stationed = this._gWasPlayer = this._gWasVictim =
-    this._dealPost = this._rigAge = this._rigBand = this._dlgGiver = this._secMan = this._secCar = this._secWay = this._secNoWay = this._rideT =
-    this._protFar = this._protSlowT = this._protInbound = this._protIndoor = this._protOff = this._la = this._subornT = this._order = this._recKeep =
-    this.nerve = this._rkMet = this._drill = this._load = this._try = this._kitOff = this._losBlocked = this._errandTo = this._clubLine = this._lvl =
-    this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty = undefined;
+    this._phys = this._vb = this.needsPickup = this._brain = this._occupySrc = this._viaC = this._seenK = this._dormParent = this._dormant =
+    this._dormAt = this._recK = this._dormOwned = this._ageNear = this.rampage = this.nameKnown = this._rigRel = this._blobSlot = this.relPlayer =
+    this._way = this.staffPost = this.poseHandsUp = this._vEv = this._mass = this._refuseUntil = this.poseCower = this._vid = this.protectLot =
+    this.surrenderT = this._occupyOf = this._occupyFloor = this._occupyAccess = this._occupyPinned = this._occupyLx = this._occupyLz = this.rank =
+    this.controlled = this._needsK = this.gstat = this.homeGuard = this._fowX = this._fowZ = this._fow = this._vRunT = this._occupyGarrison =
+    this._viaQ = this.raidT = this._wHadGun = this.raidLot = this.raidGang = this._wRole = this._wT = this._floorSeen = this._liftX = this._liftZ =
+    this._coStat = this._sideNav = this.hunting = this._kerb = this.memWas = this._sidFresh = this.knowsHero = this._vSaid = this._identityId =
+    this.mood = this._farBody = this._keep = this._keepCalm = this._losCD = this._losClear = this.sees = this.lostT = this.vagrant = this._gDoorCD =
+    this._gDoorGoal = this.cliqueId = this.friends = this.lkx = this.lkz = this._bnTp = this.opinion = this.culled = this.collected =
+    this._occupyAwake = this._fireTgt = this._fireTgtT = this._aimTgt = this._aimTgtT = this.organization = this.organizationLoyalty =
+    this._farWalked = this._farAt = this._farFit = this._farSize = this._farLook = this._farHatOf = this._farHat = this._farN = this._powerOf =
+    this._vsX = this._vsZ = this._npcLifeSpawned = this._npcProfile = this._npcLife = this._crowd = this._street = this._streetK = this._wasParked =
+    this._squad = this.activityState = this._streetRow = this._pendingSpawnReveal = this._pendingVisReveal = this.witnessType = this._rkNamed =
+    this._slung = this._vipStash = this.moveOrder = this._faceT = this._boardRun = this._seatHold = this._sid = this._parked = this._digs =
+    this._unit = this._occSeat = this._occupyPost = this._goalKind = this._beg = this._occCar = this._goalCD = this._faceAt = this._sched =
+    this._jobLot = this._household = this._occupyY = this._payIsJob = this._vaultStaff = this._anchorSpot = this._homeAt = this._watch =
+    this._clockedIn = this._reactHold = this._schedAct = this._workAnchor = this._venueStaff = this._outN = this._aimElevCur = this._rampArmed =
+    this._rampHeatT = this._rampT = this._rampPanicT = this._snitch0 = this._protGate = this._needs = this._cbThreatSrc = this._payAt =
+    this._floorReal = this._occChk = this._feud = this._woundN = this._cbResp = this._cbUntil = this._cbAfter = this._lean = this._dayCast =
+    this._streetPose = this._joyT = this._officeJob = this._gigPickup = this._drip = this._homeFloorY = this.wantsWork = this._milli =
+    this._milliTitle = this._milliBag = this._milliFit0 = this._npcAttached = this._seatSlumped = this.vipLvl = this.vipTitle = this._power =
+    this._detId = this._det = this._detRole = this._detArch = this._detailBrain = this._detTurn = this.inCar = this._kinSeedX = this._kinSeedZ =
+    this._farTry = this.panic = this._panicSrcX = this._panicSrcZ = this._rentDue = this._bornDay = this.bravery = this._braverySrc =
+    this._vipGuard = this._backT = this._venue = this._milliWas = this._bling = this.together = this._officeAt = this._emerge = this._milliTagText =
+    this._milliTagMat = this._lvlShown = this._lvlMat = this._pz = this._kinBeat = this._kinGreetCD = this._kinReplyIn = this.isVip = this.famRole =
+    this._fam = this._famMealAt = this._kidGuard = this._kidHome = this._rebodyT = this._propSeat = this._propBed = this._kinUnit = this._kinBase =
+    this._npcLifeRestore = this._lastRumor = this._milliGuard = this._kidPlayArena = this._kidPlay = this._sawHim = this._op = this._kinHold =
+    this.companion = this._kinPaceT = this._stationed = this._gWasPlayer = this._gWasVictim = this._rigAge = this._rigBand = this._dlgGiver =
+    this._drill = this._load = this._try = this._kitOff = this._losBlocked = this._iqAimOn = this._iqAimT = this._iqBear = this._iqBrainF =
+    this._iqBurst = this._iqHold = this._iqKey = this._iqP = this._iqPA = this._iqPT = this._iqPlant = this._iqPos = this._iqPosTickF =
+    this._iqReact = this._iqRepoT = this._iqTgt = this._iqTickF = this._iqW = this._traverseStyle = this._traverseSurface = this.vy =
+    this._bcStepAt = this._weaponProp = this._weaponPropId = this._ragSlot = this._ragActive = this._hornAt = this._tellSlow = this._vgi =
+    this._invLootProp = this._wiY = this._wiWet = this._wiOx = this._wiOz = this._wiOver = this._post = this._navOk = this.vip = this.isBoss =
+    this._milPilot = this._farCrew = this._milBoarding = this._keys = this._occupyNoFight = this._milliLedgerLot = this._dealPost = this._secMan =
+    this._secCar = this._secWay = this._secNoWay = this._rideT = this._protFar = this._protSlowT = this._protInbound = this._protIndoor =
+    this._protOff = this._la = this._subornT = this._order = this._recKeep = this.nerve = this._lvl = this._iqPosF = this._aimIntentT =
+    this._markTill = this._markYaw = this._offMarkAt = this._offMarkLast = this._pivotAt = this._preAim = this._gunLowered = this._rallyT =
+    this.lawTier = this._carHitUntil = this._sqHpLast = this._strafeT = this._strafeSide = this._vSaw = this._flankT = this._flankSide =
+    this._burnRun = this._agRec = this._cbRec = undefined;
     if (!SAFARI) {
-      this._approachT = this._deathPush = this._firedAt = this._firedT = this._in = this._inCorpseList = this._iqAimOn = this._iqAimT =
-      this._iqBear = this._iqBrainF = this._iqBurst = this._iqCov = this._iqCovT = this._iqCovering = this._iqFiredT = this._iqHold =
-      this._iqHpLast = this._iqKey = this._iqLaneT = this._iqM = this._iqP = this._iqPA = this._iqPT = this._iqPlant = this._iqPos = this._iqPosDry =
-      this._iqPosF = this._iqPosTickF = this._iqReact = this._iqRepoT = this._iqSupp = this._iqTgt = this._iqTickF = this._iqW = this._pedLand =
-      this._refugeT = this._stormer = this._swap = this._traverseStyle = this._traverseSurface = this._vt = this._windupT = this.bodies = this.vy =
-      this._aimIntentT = this._bcStepAt = this._bcTight = this._bumpCount = this._fallSeen = this._markTill = this._markYaw = this._mcond =
-      this._offMarkAt = this._offMarkLast = this._pivotAt = this._pk = this._preAim = this._weaponProp = this._weaponPropId = this.chin =
-      this._iOnly = this._gunLowered = this._deskAnchor = this._cbzBag = this._keepFree = this._protRole = this._cbzWait = this._sicOn =
-      this._cbzJob = this._keepThrough = this._propLie = this._protUnit = this._rallyT = this._ragSlot = this._ragActive = this.lawTier =
-      this._bilChecked = this._clubBouncer = this._govSite = this._seatT = this._scareUntil = this._scareChoice = this.searchT = this._customer =
-      this._npcPopulation = this._npcPopulationSlot = this._marinaRole = this.affection = this._bond = this._hornAt = this._carHitUntil = this._aid =
-      this.isCompanyOwner = this.company = this.gangFamily = this._woundBurst = this._woundT = this.searchGoal = this._sweepGoal = this._sweepAt =
-      this._thief = this._passed = this._part = this._farGunOf = this._farLong = this._handOver = this._holster = this.seekPlayer = this._benchLot =
-      this._tellW = this._tellPose = this._tellKind = this._tellT = this.robbable = this._campFolk = this._sqHpLast = this._strafeT =
-      this._strafeSide = this._aiding = this._occupyPass = this._iopts = this._local = this._cr = this._crT = this._cbShoveT = this._tellOff =
-      this._tellFace = this._foldUntil = this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vSaw =
-      this._vHurryMul = this._vHurryT = this._rkLoot = this._njCarjack = this._flankT = this._flankSide = this._baseSpeed0 = this._jackTryT =
-      this._mugFleeT = undefined;
+      this._rkMet = this._errandTo = this._clubLine = this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty = this._approachT =
+      this._deathPush = this._firedAt = this._firedT = this._in = this._inCorpseList = this._iqCov = this._iqCovT = this._iqCovering =
+      this._iqFiredT = this._iqHpLast = this._iqLaneT = this._iqM = this._iqPosDry = this._iqSupp = this._pedLand = this._refugeT = this._stormer =
+      this._swap = this._vt = this._windupT = this.bodies = this._bcTight = this._bumpCount = this._fallSeen = this._mcond = this._pk = this.chin =
+      this._iOnly = this._deskAnchor = this._cbzBag = this._keepFree = this._protRole = this._cbzWait = this._sicOn = this._cbzJob =
+      this._keepThrough = this._propLie = this._protUnit = this._bilChecked = this._clubBouncer = this._govSite = this._seatT = this._scareUntil =
+      this._scareChoice = this.searchT = this._customer = this._npcPopulation = this._npcPopulationSlot = this._marinaRole = this.affection =
+      this._bond = this._aid = this.isCompanyOwner = this.company = this.gangFamily = this._woundBurst = this._woundT = this.searchGoal =
+      this._sweepGoal = this._sweepAt = this._thief = this._passed = this._part = this._farGunOf = this._farLong = this._handOver = this._holster =
+      this.seekPlayer = this._benchLot = this._tellW = this._tellPose = this._tellKind = this._tellT = this.robbable = this._campFolk =
+      this._aiding = this._occupyPass = this._iopts = this._local = this._cr = this._crT = this._tellOff = this._tellFace = this._foldUntil =
+      this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot =
+      this._njCarjack = this._baseSpeed0 = this._jackTryT = this._mugFleeT = this._burnBy = this._burnAt = this._pHitT = this._vSayT = this._vP =
+      this._seat = this._snitchTurn = this._vFaceAt = this._lawShotT = this._needsMedic = this._morgueInScene = this._emgClaimed = this._morgueKeep =
+      this._called = this._morgueClaimed = this._turnRest = this.huntPlayer = this._interiorRobber = this._turning = this._orderWas =
+      this.recruited = this.tagColor = this._stateStaff = this._presStaff = this._presOfficer = this._twPose = this.hunt = this._leaving =
+      this._mBoutO = this._champion = this._presCause = this._presByPlayer = this._campaignKilledByPlayer = this._deathDropped = this._morgueSeen =
+      this._morgueDeathAt = this._panicCorpseSeen = this._morgueD2 = this._occupyMourned = this._nell = this._cast = this.frontierMayor =
+      this._propSleepS = this._casinoVerbs = this._gWasPlay = this._clubDest = this._clubGoingIn = this._first = this._stands = this._firstRows =
+      this._inCoverList = this._coverDone = this._bumHunter = this._bumKit = this._unmasked = this._lvlTitle = this._bumHunt = this._bumHp =
+      this._scareCD = this._scareT = this._queueAt = this._rigKeep = this._recHold = this._kneelTo = this._aidTo = this._hospAsk = this._byYou =
+      this._koLooted = this._armorLoot = this._pickingUp = this._holstered = this._gunHidden = this._claimDesk = this._routSaid = this._phoneProp =
+      this._glanceY = this._glanceNk = this._vendetta = this._swapWired = this._routT = this._hurtNext = this._coverGrace = this._covered =
+      this._gpSeen = this._laneT = this._noKey = this._phoneFrame = this._cbCourage0 = this._cbStareNext = this._cbStareBackT = this._cbStareBX =
+      this._cbStareBZ = this._hireAggr = this._drewFor = this._cbzArc = this._cbzClaim = this._boardOwn = this._cbzSeat = this._cbzNoSeat =
+      this._cbzTaking = this._cbzHeldBag = this._cbzDriving = this._vipTagText = this._vipTagMat = this._vipFit0 = this._lvlCol = this._benchT =
+      this._benchBurned = this._endorseAsked = this._sqCovT = this._sqCov = this._sqRole = this._sqOwn = this._squadHold = this._sqWantCover =
+      this._armorMeshes = this._armorKit = this._armorKitMap = this._armorMax = this._armor = this._traitSeedX = this._traitSeedZ = this._traits =
+      this._wronged = this._widowed = this._shakeT = this._shakeCount = this._dipping = this._armorTaken = this._kinCrouch = this._kinMourned =
+      this._kinGrief = this._kinHeld = this._warchest = this._protect = this._loyal = this._loyalty = this._protest = this._fireSquad = this._cmdBy =
+      this._protestSlot = this._fireSpawned = this._lawReportT = this._lawReportX = this._lawReportZ = this._npcJob = this._npcJobPhase =
+      this._npcJobAt = this._regionLife = this._regionBiome = this._strollT = this._outfitPinned = this._rankShown = this._roughAsked =
+      this._milliThreat = this._milliThreatT = this._milliShaken = this._dbRole = this._mobGunDropped = this._clash = this._mobLod = this._mob =
+      this._mobAgent = this._mobShield = this._mobCover = this._pubProp = this._mobDress = this._wasMob = this._stormIn = this._kidInside =
+      this._clubInside = this._tellGreetCD = this._shooUntil = this._airPilot = this._airPilotPrev = this._airCrewPrevJob = this._copSecured =
+      this._nightWas = this._nightJob = this._scene = this._nightGoal = this._nightMade = this._nightFar = this._nightHp = this._begDay =
+      this._nightOwes = this._pgOwnFit = this._pgPaidT = this._take = this._pgNoT = this._pgAsk = this._pgFavT = this._rvHandDay = this._rvHandOnce =
+      this._rvDestT = this._rvDest = this._rvDrug = this._pubWalk = this._sign = this._pubRole = this._heard = this._shook = this._selfie =
+      this._presPublic = this._rings = this._noT = this._via = this._goT = this._gigRider = this._gawkT = this._gawkX = this._gawkZ = this._stowing =
+      this._custodyExit = this._gone = this._hitMark = this._wantRows = this._at = this._patient = this._allowForcedReveal = this._ward =
+      this._bedfast = this._dlgMem = this._dlgCD = this._own = this._pitch = this._inTrunk = this._lieT = this._trunkTw = this._trunkWater =
+      this._trunkBang = this._trunkEsc = this._trunkOutTw = this._hid = this._found = this._shy = this._photoUp = this._photo = this._missedSeeker =
+      this._missedRows = this._addrCrew = this._addrPoseT = this._cellRank = this._kite = this._hp = this._reach = this._holdAt = this._stand =
+      this._farDraw = this._compoundCrew = this._ccId = this._ccRole = this._ccHp = this._ccWalk = this._ccWork = this._ccTask = this._ccSlot =
+      this._ccTake = this._ccPatrol = this._ccRaid = this._ccR = this._ccArc = this._sceneRole = this._sceneArmed0 = this._sceneWeapon0 =
+      this._sceneWeaponSaved = this._sceneAggr0 = this._sceneRestore = this._stepBackAt = this._beltGun = this._downEl = this._tsg =
+      this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys = this._decapped = this._lostLimb = this._goreML = this._biteT =
+      this._chunkT = this._cbzKillCloud = this._vHelpT = this._vHelpSeen = this._flank = this._coverT = this._coverDir = this._doorGoal =
+      this._doorCD = this._tacIdx = this._tacCoverCD = this._npcLifeDestroyed = this._aircraftCabin = this._aircraftCabinSpawned =
+      this._aircraftSeat = undefined;
     }
   }
   Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
