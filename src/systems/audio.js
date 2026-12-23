@@ -459,6 +459,7 @@
     // event in the world — 55 dB is a desk bell across a room.
     win: fx([R + "jingle3.mp3", R + "chime1.mp3", R + "chime2.mp3"], 0.095, 0.5), // 55 dB
     doorbell: fx([R + "chime1.mp3", R + "chime2.mp3"], 0.072, 1.2), // 50 dB, behind somebody's door (city/plots.js)
+    shopalarm: fx([R + "alarm4.mp3"], 0.16, 2.4),                    // the box over a shop's door, once somebody has broken in (city/shopnight.js): placed, never global
 
     thunder: fx([O + "sfx100v2_thunder_01.m4a"], 0.46, 0.8),           // 120 dB
     /* A STRIKE YOU ARE STANDING NEXT TO. `thunder` is the same energy heard

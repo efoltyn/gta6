@@ -327,14 +327,62 @@
     night:  { win: [9, 4], base: 0.06, humps: [[22, 1.00, 2.0], [1.5, 1.25, 2.2]] },
     flow:   { win: [0, 24], base: 0.35, humps: [[8, 0.80, 1.2], [17.5, 0.90, 1.4]] },
   };
+  /* WHEN A TRADE IS OPEN: [from, till], till past midnight as a small number; null = it never shuts. ONE TABLE, for
+     the sales book below, the locked door and the dark window (city/shopnight.js), the keeper behind his counter
+     (city/peds.js) and the people who walk there (CBZ.shopHours: aigoals.js, src/frontier/town_walks.js). Three things
+     used to say it, a list of eight kinds, the trading curve and nightfall, and the door said nothing: every shop of
+     the city stood lit and open at four in the morning with nobody in it. */
+  const HOURS = {
+    food: [6, 23], bar: [11, 4], drugs: [9, 4], casino: [9, 5], store: [7, 22], pharmacy: [8, 21], hardware: [7, 19],
+    clothing: [9, 20], electronics: [9, 20], jewelry: [10, 19], guns: [9, 20], security: [8, 20], pawn: [9, 20],
+    barber: [9, 19], eyewear: [9, 19], gym: [6, 22], chop: [9, 4], carlot: [9, 20], bank: [8, 18], realtor: [9, 18], cityhall: [7, 21],
+    paintball: [10, 21], raceway: [9, 21], racepark: [9, 21], arena: [9, 4],
+    gas: null, hospital: null, motel: null, lodging: null, transit: null,
+  };
+  // the houses that keep hours of their own, by the name over the door (the Frontier towns: src/frontier/town_walks.js)
+  const HOURS_OF = {
+    "AUTOMAT": null, "NIGHT SHIFT CAFE": null, "HOT PLATE": null, "LONG HAUL DINER": null,
+    "GATE NEWS & TOBACCO": [7.5, 19], "THE HIRING HALL": [12, 2], "VISITING HOURS DINER": [6, 21],
+  };
+  const LAW = /\b(sheriff|police|marshal|constable|rangers?)\b/i;      // (a sheriff's office is written down as a security firm: src/frontier)
+  const has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  /* ONE SHOP A TOWN STAYS OPEN ALL NIGHT. Where a filling station stands it is that; where none does, and in every
+     quarter of the capital, it is one of the kitchens (or the chemist), always the same one. */
+  const _owl = { of: null, n: -1, set: new Set() };
+  function allNight(lot) {
+    const A = CBZ.city && CBZ.city.arena, L = A && A.shopLots; if (!L) return false;
+    if (_owl.of !== A || _owl.n !== L.length) {
+      _owl.of = A; _owl.n = L.length; _owl.set.clear(); const T = new Map();
+      for (const l of L) {
+        if (!l || !l.building || l.demolished) continue;
+        const k = typeof l.town === "string" && l.town || "city:" + tillDistrict(l), q = T.get(k) || { lit: false, b: null, r: 9 }; T.set(k, q);
+        if (l.town && l.kind === "gas" || has(HOURS_OF, l.building.name) && HOURS_OF[l.building.name] === null) { q.lit = true; continue; }
+        const r = (l.kind === "food" ? 0 : l.kind === "pharmacy" || l.kind === "store" ? 1 : 9) + h01(l, SALT.owl);
+        if (r < q.r) { q.r = r; q.b = l; }
+      }
+      for (const q of T.values()) if (!q.lit && q.b) _owl.set.add(q.b);
+    }
+    return _owl.set.has(lot);
+  }
+  // [from, till] | null (never shuts) | undefined (no trade of ours). `lot`, if you have it, for the ones that stay open
+  function hoursOf(kind, name, lot) {
+    if (name && has(HOURS_OF, name)) return HOURS_OF[name];
+    if (name && LAW.test(name)) return null;
+    if (lot && allNight(lot)) return null;
+    return has(HOURS, kind) ? HOURS[kind] : undefined;
+  }
+  function lotHours(lot) { return hoursOf(lot.kind, lot.building && lot.building.name, lot); }
+  CBZ.shopHours = hoursOf;
   const _cum = {};
   // cum[i] = ∫ curve dh from midnight to hour i·BW, normalised so a whole day
   // integrates to exactly 24 — i.e. the curve's mean is 1 and `flow` is
   // honestly "$ per AVERAGE trading hour".
-  function curveTable(cls) {
-    if (_cum[cls]) return _cum[cls];
+  // `win`: the hours of this very shop (lotHours); without it the class's own. Nothing is sold behind a locked door.
+  function curveTable(cls, win) {
     const spec = CURVES[cls] || CURVES.retail;
-    const wo = spec.win[0], wc = spec.win[1];
+    if (win === null) win = [0, 24];
+    const wo = win ? win[0] : spec.win[0], wc = win ? win[1] : spec.win[1], key = win ? cls + wo + "-" + wc : cls;
+    if (_cum[key]) return _cum[key];
     const open = (h) => (wo < wc ? (h >= wo && h < wc) : (h >= wo || h < wc));
     const v = new Array(BINS); let tot = 0;
     for (let i = 0; i < BINS; i++) {
@@ -353,7 +401,7 @@
     const mean = tot / BINS;
     const cum = new Array(BINS + 1); cum[0] = 0;
     for (let i = 0; i < BINS; i++) cum[i + 1] = cum[i] + (mean > 0 ? v[i] / mean : 1) * BW;
-    _cum[cls] = cum;
+    _cum[key] = cum;
     return cum;
   }
   // ∫ of the trading curve between two ABSOLUTE game hours, in average-trading
@@ -640,7 +688,7 @@
   // the places a hash salt keeps apart. (NUMBERS: core/seed.js reads a salt as
   // an integer, so the strings this file used to pass were all salt 0, and
   // every cycle of a shop turned over in the same minute.)
-  const SALT = { drop: 7101, bankN: 7102, bankAt: 7103, vault: 7104, reserve: 7105, day: 7200 };
+  const SALT = { drop: 7101, bankN: 7102, bankAt: 7103, vault: 7104, reserve: 7105, owl: 7106, opens: 7107, shuts: 7108, day: 7200 };
   function h01(lot, salt) { return CBZ.hash01 ? CBZ.hash01(lot.cx || 0, lot.cz || 0, salt) : 0.5; }
   // sixty-four baskets this trade sells, equally likely, and what they average.
   // Re-dealt when the sky turns a day, at that day's prices.
@@ -670,8 +718,7 @@
     return (_bask[kind] = { day: day, list: list, mean: sum / 64 });
   }
   // the hour of the day by which `u` average-trading hours have passed
-  function curveHour(cls, u) {
-    const cum = curveTable(cls);
+  function curveHour(cum, u) {
     let lo = 0, hi = BINS;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= u) lo = m; else hi = m; }
     const c = cum[lo + 1] - cum[lo];
@@ -686,13 +733,13 @@
     let k = B.get(d); const gone = calledUp(lot);
     // (the day he leaves he takes the drawer with him and today's page is torn out; the days before were sold and stay)
     if (k && (!!k.gone === gone || d < Math.floor(absH() / 24))) return k;
-    const T = TRADE[lot.kind], cls = T ? T.cls : "retail", G = basketsOf(lot.kind, d);
+    const T = TRADE[lot.kind], cum = curveTable(T ? T.cls : "retail", lotHours(lot)), G = basketsOf(lot.kind, d);
     const r = lcg(CBZ.hash01 ? CBZ.hash01((lot.cx || 0) + d * 0.7, lot.cz || 0, SALT.day + (d % 997)) : 0.5);
     const want = flowOf(lot) * 24 / Math.max(1, G.mean), n = Math.floor(want) + (r() < want % 1 ? 1 : 0);
     k = { t: [], amt: [], cum: [0], b: [], gone: gone };
     for (let i = 0; i < n; i++) {
       const b = G.list[(r() * 64) | 0];
-      k.t.push(d * 24 + curveHour(cls, (i + r()) / n * 24)); k.amt.push(b.amt); k.b.push(b); k.cum.push(k.cum[i] + b.amt);
+      k.t.push(d * 24 + curveHour(cum, (i + r()) / n * 24)); k.amt.push(b.amt); k.b.push(b); k.cum.push(k.cum[i] + b.amt);
     }
     B.set(d, k);
     if (B.size > BOOK_DAYS) { const now = Math.floor(absH() / 24); for (const q of Array.from(B.keys())) if (q < now - 7 || q > now + 1) B.delete(q); }
@@ -1653,7 +1700,8 @@
     for (const l of A.lots) {
       if (l.building && Math.abs(P.pos.x - l.cx) < l.w / 2 + 3 && Math.abs(P.pos.z - l.cz) < l.d / 2 + 3) { lot = l; break; }
     }
-    const night = (CBZ.nightAmount || 0) > 0.45;
+    const night = (CBZ.nightAmount || 0) > 0.45 || !!lot && shopShut(lot);
+    if (lot && CBZ.shopNight) CBZ.shopNight.broken(lot, "window");
     if (night) {
       CBZ.cityCrime && CBZ.cityCrime(70, { x: P.pos.x, z: P.pos.z, type: "burglary" });
       // a shopfront trips its silent alarm just like the register path
@@ -1683,34 +1731,26 @@
   // as the degrade path, byte-identical to what it always was.
   const _jobOf = (p) => (CBZ.cityPedJob ? CBZ.cityPedJob(p) : ((p && p.job) || ""));
 
-  // is this storefront LOCKED UP for the night? Only the banker's-hours kinds
-  // shut (the diner, the gas pump, the bar and the trap never close); hours
-  // come off the same sun clock the keepers' timetables run on.
-  const SHUT_KINDS = { bank: 1, cityhall: 1, realtor: 1, clothing: 1, barber: 1, electronics: 1, jewelry: 1, carlot: 1 };
+  /* IS THIS SHOP SHUT. The one answer: who has been called up, the state's own offices (city/civic.js), then its
+     hours. Its keeper opens a few minutes early and locks up a few minutes late, every one at his own, so a street
+     goes dark one window after the other and not all in one second. */
   function shopShut(lot) {
     if (!lot) return false;
     if (calledUp(lot)) return true;
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
-    // GOVERNMENT HOURS first (city/civic.js): a courthouse is not a diner, and
-    // 9-to-5 is both the joke and the truth. The fire house returns null there
-    // and falls through to the line below — where it isn't listed, so it never
-    // closes. Degrade-safe: no civic.js → the original two lines, byte-for-byte.
     const ch = (CBZ.civic && CBZ.civic.hours) ? CBZ.civic.hours(lot.kind) : null;
     if (ch) return h < ch.open || h >= ch.close;
-    if (!SHUT_KINDS[lot.kind]) return false;
-    return h < 7 || h >= 21;
+    const q = lotHours(lot); if (!q) return false;
+    const a = q[0] - 0.4 * h01(lot, SALT.opens), z = q[1] + 0.7 * h01(lot, SALT.shuts);
+    return !(a < z ? h >= a && h < z : h >= a || h < z);
   }
 
-  /* IS ANYBODY SERVING. A trade's clerk keeps his trade's hours: the shutters
-     above, then the window its customers come in (the trading curves). Clerks
-     used to go home at dusk whatever they sold, so a bar's busiest hours had
-     nobody behind the bar (city/peds.js staffs the counters off this). */
+  /* IS ANYBODY SERVING. A trade's clerk keeps his trade's hours (city/peds.js staffs the counters off this); a
+     counter with no trade of ours goes home at nightfall. */
   CBZ.cityShopOpenNow = function (lot) {
     if (!lot || shopShut(lot)) return false;
-    const T = TRADE[lot.kind];
-    if (!T) return (CBZ.nightAmount == null ? 0 : CBZ.nightAmount) < 0.5;
-    const w = CURVES[T.cls].win, h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
-    return w[0] < w[1] ? h >= w[0] && h < w[1] : h >= w[0] || h < w[1];
+    if (lotHours(lot) !== undefined || CBZ.civic && CBZ.civic.hours && CBZ.civic.hours(lot.kind)) return true;
+    return (CBZ.nightAmount == null ? 0 : CBZ.nightAmount) < 0.5;
   };
 
   // the QUIET TILL: the keeper's dead or gone and the drawer is just sitting

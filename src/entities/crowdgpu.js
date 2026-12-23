@@ -103,7 +103,8 @@
   const TIERS = {
     desktop: { d0: 16, d1: 48, d2: 112, cap1: 220, cap2: 1200 },
     tablet: { d0: 12, d1: 42, d2: 68, cap1: 110, cap2: 360 },
-    phone: { d0: 9, d1: 30, d2: 44, cap1: 60, cap2: 140 },
+    // (the thin man of a phone has his face, `thinned` below: he may stand eight metres off)
+    phone: { d0: 5.5, d1: 7.5, d2: 44, cap1: 40, cap2: 140 },
   };
   const NL = 3;                          // meshes a body: near, near on a light body, far
   const TIER = TIERS[DEVICE] || TIERS.desktop;
@@ -354,6 +355,36 @@
       verts: pos.length / 3, tris: idx.length / 3,
     };
   }
+  /* A THIN MAN WITH A FACE. Past ten metres a man of a crowd was five thousand triangles for as long as there was allowance,
+     and after that three and a half thousand with two dark marks for eyes; three hundred of them stood behind one another at
+     the Mansion's gate on a phone, two million triangles for people of whom one saw a forehead. This is the light body, corner
+     by corner gathered into small cells, each part as fine as it is seen (a torso five centimetres, an eye six millimetres):
+     a fifth of it, and he keeps his brows, his lids, his eyes and his mouth. M = mergeRig(...), bones = the meshes it is of. */
+  function thinned(M, bones, regionOf) {
+    const cellOf = function (m) {
+      const n = m.name || "", r = regionOf.get(m) || "";
+      if (m.userData && m.userData.cgGear) return 0.018;                       // (a rifle, a helmet: thin things)
+      if (n === "lashes") return 0; if (n === "eye") return 0.007; if (n === "lidUpper" || n === "lidLower") return 0.01; if (n === "lipUpper" || n === "lipLower") return 0.012;
+      return r === "face" ? 0.016 : r === "head" ? 0.03 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
+    };
+    // (from the hips down last in the index: of whom one sees only the head and shoulders only the first part is drawn)
+    const low = bones.map(function (m) { return /^(pelvis|legsUpper|legsLower|shoes)$/.test(regionOf.get(m) || "") || m.name === "shoe_sole"; }), under = [];
+    const s = new THREE.Vector3(), CELL = bones.map(function (m) { const c = cellOf(m); m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), s); return [c, s.x, s.y, s.z]; });
+    const nv = M.position.length / 3, to = new Int32Array(nv).fill(-1), at = new Map(), pos = [], nrm = [], col = [], part = [], num = [], idx = [], had = new Set();
+    for (let v = 0; v < nv; v++) {
+      const b = M.part[v * 2], C = CELL[b]; if (!C || !C[0]) continue; const x = M.position[v * 3], y = M.position[v * 3 + 1], z = M.position[v * 3 + 2];
+      const key = b + ":" + Math.round(x * C[1] / C[0]) + ":" + Math.round(y * C[2] / C[0]) + ":" + Math.round(z * C[3] / C[0]) + ":" + (M.color[v * 3] > 0.45 ? 1 : 0); let k = at.get(key);
+      if (k === undefined) { k = num.length; at.set(key, k); num.push(0); pos.push(0, 0, 0); nrm.push(0, 0, 0); col.push(M.color[v * 3], M.color[v * 3 + 1], M.color[v * 3 + 2]); part.push(b, M.part[v * 2 + 1]); }
+      num[k]++; pos[k * 3] += x; pos[k * 3 + 1] += y; pos[k * 3 + 2] += z; nrm[k * 3] += M.normal[v * 3]; nrm[k * 3 + 1] += M.normal[v * 3 + 1]; nrm[k * 3 + 2] += M.normal[v * 3 + 2]; to[v] = k;
+    }
+    for (let k = 0; k < num.length; k++) { const n = num[k], l = Math.hypot(nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2]) || 1; for (let i = 0; i < 3; i++) { pos[k * 3 + i] /= n; nrm[k * 3 + i] /= l; } }
+    for (let i = 0; i < M.index.length; i += 3) {
+      const a = to[M.index[i]], b = to[M.index[i + 1]], c = to[M.index[i + 2]]; if (a < 0 || b < 0 || c < 0 || a === b || b === c || a === c) continue;
+      const lo = Math.min(a, b, c), key = lo === a ? a + "," + b + "," + c : lo === b ? b + "," + c + "," + a : c + "," + a + "," + b; if (had.has(key)) continue; had.add(key); (low[M.part[M.index[i] * 2]] ? under : idx).push(a, b, c);
+    }
+    const upper = idx.length; for (let i = 0; i < under.length; i++) idx.push(under[i]);
+    return { position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col), part: new Float32Array(part), index: new Uint16Array(idx), verts: num.length, tris: idx.length / 3, upper: upper };
+  }
   /* WHAT CHANGES A MAN'S OUTLINE FROM AFAR: a cap, a brimmed hat, a rifle on his back, a rifle in his hands. The picture of
      the far crowd has a channel nobody used: these five shapes are drawn into it at the bake, a bit each, beside the body
      that is always there, and each instance says which it wears (gearCode cap / brim / slung / held). No second draw, no
@@ -422,7 +453,8 @@
       if (ch.setHandLod) ch.setHandLod(2);
       const lodM = mergeRig(ch, bones, regionOf, false);
       if (mid) H.faceLod(ch, false);
-      const lod2 = mergeRig(ch, bones, regionOf, true);
+      // (on a phone the third tier is the thin man with his face; a desktop's stands forty-eight metres off)
+      const lod2 = DEVICE === "phone" && mid ? thinned(lodM, bones, regionOf) : mergeRig(ch, bones, regionOf, true);
       if (ch.setHandLod) ch.setHandLod(1);
       maxBones = Math.max(maxBones, bones.length);
       // (every piece of every tier is recorded, and a hidden branch keeps the
@@ -720,7 +752,7 @@
         return {
           position: new THREE.BufferAttribute(L.position, 3), normal: new THREE.BufferAttribute(L.normal, 3),
           color: new THREE.BufferAttribute(L.color, 3), aPart: new THREE.BufferAttribute(L.part, 2),
-          index: new THREE.BufferAttribute(L.index, 1), verts: L.verts, tris: L.tris,
+          index: new THREE.BufferAttribute(L.index, 1), verts: L.verts, tris: L.tris, upper: L.upper || 0,
         };
       });
     });
@@ -857,6 +889,27 @@
     return true;
   }
 
+  /* WHO CAN BE SEEN AT ALL. A crowd is looked at from its edge, at the height of its own eyes: of three hundred and ninety
+     people fourteen to twenty metres off forty-eight had a head that showed (counted from the microphone at the Mansion's
+     gate). They come nearest first (the counting sort); a ring of angles keeps, for every tenth of a degree or two, how high
+     the heads and shoulders before it reach. Whose own head stays under that along four fifths of its width is behind them.
+     Of whom only the upper half shows only that is drawn (thinned puts it first).
+     From a balcony nobody is: the farther head stands higher in the picture. Standing people only, and only as cover for
+     one another; who is a whole rig is not in here and hides nobody. */
+  const STANDS = { idle: 1, walk: 1, cheer: 1, fist: 1, sign: 1, signWalk: 1, flag: 1, flagWalk: 1, film: 1, bullhorn: 1, talk: 1, talkWalk: 1, phone: 1, phoneWalk: 1, smoke: 1, waitEasy: 1, waitPocket: 1, waitPockets: 1, waitFolded: 1, waitHip: 1, waitFront: 1, waitBack: 1, rifleIdle: 1, rifleWalk: 1, patrolWalk: 1 };
+  const VN = 2048, VK = VN / TAU, _veil = new Float32Array(VN);
+  function veilFor(cx, cy, cz) {
+    _veil.fill(-1e9);
+    return function (dx, dz, d, dy) {
+      if (d < 1.2) return 0; const a = (Math.atan2(dx, dz) + Math.PI) * VK, top = (dy + 1.64) / d; let hid = 0, all = 0;
+      for (let b = Math.floor(a - 0.11 / d * VK), e = Math.floor(a + 0.11 / d * VK); b <= e; b++) { all++; if (_veil[(b + VN) % VN] >= top) hid++; }
+      if (hid >= all * (d > 12 ? 0.65 : 0.8)) return 1;
+      const h = (dy + 1.7) / d, s = (dy + 1.4) / d, hip = (dy + 1.0) / d; hid = all = 0;
+      for (let b = Math.floor(a - 0.2 / d * VK), e = Math.floor(a + 0.2 / d * VK); b <= e; b++) { const k = (b + VN) % VN, v = Math.abs(b - a) < 0.09 / d * VK ? h : s; all++; if (_veil[k] >= hip) hid++; if (_veil[k] < v) _veil[k] = v; }
+      return hid >= all * 0.9 ? 2 : 0;                              // (his head shows, and from the hips down nothing of him)
+    };
+  }
+
   // ---------------------------------------------------------------- layers
   const LAYERS = [];
   function instGeo(base, cap) {
@@ -897,7 +950,7 @@
     // inside a tier's cap): a caller hangs a held prop ONLY on a body that is
     // drawn, never a sign in the air where a body is not (crowdstore S.drawn)
     const shown = new Uint8Array(cap);
-    let n = 0, built = false, group = null, meshes = null, dead = false;
+    let n = 0, built = false, group = null, meshes = null, dead = false, busts = null;
     const L = {
       name: opts.name || "crowd", cap: cap, drawn: [0, 0, 0, 0], shown: shown,
       maxDraw: opts.maxDraw || 400,
@@ -950,6 +1003,13 @@
         m.matrixAutoUpdate = false; m.userData.dynamic = true; m.name = "crowd-lod" + ["1", "1m", "2"][l] + "-" + BODIES[b].build;
         group.add(m); meshes.push({ mesh: m, P: P, body: b, lod: l === 2 ? 2 : 1 });
       }
+      // the upper half of the thin man, from the same corners: the first part of his index
+      busts = null;
+      if (GPU.geos.every(function (g) { return g[NL - 1].upper > 0; })) busts = BODIES.map(function (B, b) {
+        const g = GPU.geos[b][NL - 1], P = instGeo(g, caps[2]), m = new THREE.Mesh(P.geo, GPU.mat); P.geo.setDrawRange(0, g.upper);
+        m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.visible = false; m.matrixAutoUpdate = false; m.userData.dynamic = true; m.userData.packAll = true; m.name = "crowd-lod2-upper-" + B.build; group.add(m);
+        const q = { mesh: m, P: P, body: b, lod: 2 }; meshes.push(q); return q;
+      });
       const PI = instGeo(GPU.quad, cap);
       const mi = new THREE.Mesh(PI.geo, GPU.impMat);
       mi.frustumCulled = false; mi.castShadow = false; mi.visible = false; mi.matrixAutoUpdate = false; mi.name = "crowd-lod3";
@@ -1026,6 +1086,7 @@
       const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
       const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, d2Lim = TIER.d2 * zoomK;
       let n1 = 0, n2 = 0, n3 = 0;
+      const veil = DEVICE !== "desktop" ? veilFor(cx, cy, cz) : null;
       let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
       for (let k = 0; k < m; k++) {
         const i = order[k];
@@ -1038,8 +1099,13 @@
         const PF = meshes[body * NL].P, PM = meshes[body * NL + 1].P, P2 = meshes[body * NL + 2].P, P1 = d < d0Lim ? PF : PM;
         const row = body * ROWS + Cl.row0, one = Cl.once ? -1 : 1, oneI = Cl.once && !Cl.impOf ? -1 : 1;      // (borrowed frames loop as their owner's do)
         // (one allowance for both near ones)
+        // behind the heads before him: two triangles are enough for the bit of him one might see
+        const behind = veil && d < d2Lim && STANDS[Cl.id] === 1 ? veil(dx, dz, d, sy[i] - cy) : 0;
+        if (behind === 1 && imp && imp.n < imp.cap) { put(imp, i, Cl.imp0, Cl.imp * oneI, body); n3++; shown[i] = 1; continue; }
         if (d < d1Lim && PF.n + PM.n < PF.cap) { put(P1, i, row, Cl.n * one, body); n1++; shown[i] = 1; }
-        else if ((d < d2Lim || !imp) && P2.n < P2.cap) { put(P2, i, row, Cl.n * one, body); n2++; shown[i] = 1; }
+        // (one allowance for the whole thin ones and the upper halves)
+        else if (behind === 2 && busts && busts[body].P.n + P2.n < P2.cap) { put(busts[body].P, i, row, Cl.n * one, body); n2++; shown[i] = 1; }
+        else if ((d < d2Lim || !imp) && P2.n + (busts ? busts[body].P.n : 0) < P2.cap) { put(P2, i, row, Cl.n * one, body); n2++; shown[i] = 1; }
         else if (imp && imp.n < imp.cap) { put(imp, i, Cl.imp0, Cl.imp * oneI, body); n3++; shown[i] = 1; }
       }
       for (let k = 0; k < meshes.length; k++) {
