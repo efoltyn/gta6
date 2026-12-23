@@ -358,11 +358,13 @@ function cwTargets(m, range, out, spot) {
    and the side he shot at is his enemy for the next two minutes */
 function cwShot(a, dmg, hit, w) {
   if (!a || a.dead) return { head: false, down: false, dmg: 0 };
-  const head = !!(hit && hit.head);
+  const head = !!(hit && hit.head), was = !!a.dead;
   hurtMan(a, dmg, { kind: "bullet", wid: w && w.key, zone: head ? "head" : "torso", headshot: head, raw: true,
     by: CW_YOU, cause: "gun", fromX: CW_YOU.pos.x, fromZ: CW_YOU.pos.z });
-  const sd = CITYWAR.sides[a.team];
-  if (sd) sd.provokedUntil = simT + 120;
+  const sd = CITYWAR.sides[a.team], V = CBZ.warVolunteer;
+  // (one of the men he stands in line with: a stray round is shouted at, not answered. A dead one is)
+  if (sd && !(V && !a.dead && V.side && V.side() === sd.nation)) sd.provokedUntil = simT + 120;
+  if (sd && !a.vehicle) cwEmit("yours", null, { nation: sd.nation, dead: a.dead && !was });        // (who keeps a count of him: city/warvolunteer.js)
   if (CBZ.cityAlarm && CBZ.city) { try { CBZ.cityAlarm(a.pos.x, a.pos.z, 16, 1, CBZ.city.playerActor); } catch (e) {} }
   return { head: head, down: !!a.dead, dmg: dmg };
 }
@@ -429,7 +431,7 @@ function cwRunOver(x, z, heading, halfW, halfL, speed, opts) {
     });
     if (opts.byPlayer) {
       const sd = CITYWAR.sides[m.team];
-      if (sd) sd.provokedUntil = simT + 120;
+      if (sd) { sd.provokedUntil = simT + 120; cwEmit("yours", null, { nation: sd.nation, dead: !!m.dead }); }
     }
     if (m.dead && CBZ.gore) {
       try {

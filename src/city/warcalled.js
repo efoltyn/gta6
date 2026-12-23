@@ -124,11 +124,13 @@
   }
 
   // ---- the board beside the town hall door ---------------------------------------------------------
-  function hall() {
-    const A = CBZ.city && CBZ.city.arena, L = A && A.lots || [], l = L.find(function (q) { return q && q.kind === "cityhall" && q.building && q.building.door; });
-    if (l) { const d = l.building.door; return { x: d.x - (d.nx || 0) * 3 + (d.nz || 0) * 4.2, z: d.z - (d.nz || 0) * 3 - (d.nx || 0) * 4.2, h: Math.atan2(-(d.nx || 0), -(d.nz || 0)) }; }      // (n points into the room)
+  // (`side` -1: the other side of the door, where men are taken on; `near`: the hall nearest to him: city/warvolunteer.js)
+  function hall(side, near) {
+    const k = side || 1, A = CBZ.city && CBZ.city.arena, L = (A && A.lots || []).filter(function (q) { return q && q.kind === "cityhall" && q.building && q.building.door; });
+    const l = near ? L.sort(function (a, b) { return Math.hypot(a.cx - near.x, a.cz - near.z) - Math.hypot(b.cx - near.x, b.cz - near.z); })[0] : L[0];
+    if (l) { const d = l.building.door; return { x: d.x - (d.nx || 0) * 3 + (d.nz || 0) * 4.2 * k, z: d.z - (d.nz || 0) * 3 - (d.nx || 0) * 4.2 * k, h: Math.atan2(-(d.nx || 0), -(d.nz || 0)) }; }      // (n points into the room)
     const g = (CBZ.govComplexes || []).find(function (q) { return q && q.gate && /city.?hall/i.test(q.id || q.name || ""); }); if (!g) return null;
-    const h = Math.atan2(g.gate.x - g.cx, g.gate.z - g.cz); return { x: g.gate.x + Math.sin(h) * 2.5 + Math.cos(h) * 4.5, z: g.gate.z + Math.cos(h) * 2.5 - Math.sin(h) * 4.5, h: h };
+    const h = Math.atan2(g.gate.x - g.cx, g.gate.z - g.cz); return { x: g.gate.x + Math.sin(h) * 2.5 + Math.cos(h) * 4.5 * k, z: g.gate.z + Math.cos(h) * 2.5 - Math.sin(h) * 4.5 * k, h: h };
   }
   // a phone's canvases come out smaller than they were asked for: everything is drawn on a sheet of its own size
   // and scaled to what there is (at half the width the letters stood twice as big, and the names on each other)
@@ -207,5 +209,5 @@
   function listen() { const P = CBZ.presidency; if (heard || !P || !P.on) return; heard = true; P.on("battle-ended", function (e) { if (e && C && e.warId === C.war && e.dead) lost(Math.round(e.dead[home()] || 0)); }); }
   function step(dt) { T += dt; acc += dt; if (acc < 0.5) return; acc = 0; if (!CBZ.game || CBZ.game.mode !== "city") return; const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (w !== W) { W = w; load(); } listen(); neighbours(); look(); }      // (another life: another list)
   if (CBZ.onUpdate) CBZ.onUpdate(46.48, step);
-  CBZ.warCalled = { shut: shut, fronts: fronts, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? { x: q.card.m.position.x, y: q.card.m.position.y, z: q.card.m.position.z } : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { asking: !!her.asking, name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
+  CBZ.warCalled = { shut: shut, fronts: fronts, hall: hall, sheet: sheet, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? { x: q.card.m.position.x, y: q.card.m.position.y, z: q.card.m.position.z } : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { asking: !!her.asking, name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
 })();

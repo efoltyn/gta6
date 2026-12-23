@@ -214,6 +214,10 @@
     if (O && typeof O.news === "function") { try { O.news(String(text), { kind: "breaking" }); } catch (e) {} }
   }
 
+  // ...and one everybody reads: from the city desk, by name (without a sender mode.js phoneWorthy drops it: whoever did
+  // not sit in the office never heard that there was a war)
+  function wire(text, color) { if (CBZ.cityFeed) CBZ.cityFeed(text, color, { app: "news", from: "City Desk" }); }
+
   // `arsenal` is city/warroom.js's world (deliveries, built bunkers, alerts,
   // sanctions) — kept HERE so it rides this file's one save path.
   function freshState() { return { mil: Object.create(null), wars: Object.create(null), reparations: [], nextWarId: 1, nextFrontId: 1, arsenal: {} }; }
@@ -404,7 +408,7 @@
     }
     const label = nameOf(aId) + " declares war on " + nameOf(bId);
     // no banner: the TV reports it off the "war-declared" event below
-    if (CBZ.cityFeed) CBZ.cityFeed("" + label + ", and both armies are on the road.", "#ff6a5e");
+    wire(label + ", and both armies are on the road.", "#ff6a5e");
     war.log.push({ day: day, kind: "declared", text: label });
     emitBus("war-declared", {
       warId: war.id, attacker: aId, attackerName: nameOf(aId), defender: bId, defenderName: nameOf(bId), target: bId,
@@ -593,7 +597,7 @@
     startConscriptRelease(loserId); startConscriptRelease(winnerId);
 
     const wName = winnerRec ? winnerRec.name : winnerId, lName = loserRec ? loserRec.name : loserId;
-    if (CBZ.cityFeed) CBZ.cityFeed("" + reason + ": " + lName + " surrenders to " + wName + ".", "#8fe08a");
+    wire(reason.charAt(0).toUpperCase() + reason.slice(1) + ": " + lName + " surrenders to " + wName + ".", "#8fe08a");
     w.log.push({ day: day, kind: "ended", text: reason, loser: loserId, winner: winnerId });
     emitBus("war-ended", {
       warId: w.id, winner: winnerId, winnerName: wName, loser: loserId, loserName: lName,
@@ -702,6 +706,44 @@
   }
 
   // ============================================================
+  //  A QUARREL: a war does not wait for a President.
+  // ============================================================
+  /* What two countries feel for each other drifts back to nothing by a point a day, and everything that sours it is
+     something a President does: in 400 days of an ordinary life (17 hours) nobody declared war on anybody. So a
+     neighbour whose road comes to ours falls out with us: three pieces of news, two days apart (five minutes), each
+     of them a step down; then his army is on that road. The first after an hour or more, the next ones later. Who holds
+     the country settles his own quarrels (city/statetalk.js): then nothing is brewing here. */
+  const QUARREL_FIRST = [24, 36], QUARREL_AGAIN = [40, 64], QUARREL_STEP = 2;      // world days (150 s of play)
+  const QUARREL = [
+    [25, function (f) { return f + " turns our lorries back at the border."; }],
+    [25, function (f) { return "Two of our soldiers are dead on the border. " + f + " says they were on its side."; }],
+    [20, function (f) { return f + " calls up its reserve. Its army has left the barracks."; }],
+  ];
+  function short(id) { return nameOf(id).replace(/^(?:the )?(?:(?:people's |united )?(?:republic|kingdom|federation|state|emirate|sultanate|commonwealth|union) of )/i, ""); }
+  function between(r, q) { return q[0] + Math.round(r * (q[1] - q[0])); }
+  // whom we could fight: a country with a road to us, the least liked first
+  function neighbour(r) {
+    const F = CBZ.frontline, L = (CBZ.polity ? CBZ.polity.list("country") : []).filter(function (c) { return c.id !== "republic" && c.govType !== "anarchism" && !activeWarFor(c.id); });
+    if (!F || !F.warRoad || !CBZ.relations) return null;
+    const w = L.map(function (c) { return [CBZ.relations.get("republic", c.id) + r() * 45, c]; }).sort(function (a, b) { return a[0] - b[0]; });
+    for (let i = 0; i < w.length; i++) if (F.warRoad("republic", w[i][1].id)) return w[i][1].id;
+    return null;
+  }
+  function tickQuarrel(day) {
+    const S = state(), ours = CBZ.warroom && CBZ.warroom.nation ? CBZ.warroom.nation() : null; let Q = S.quarrel;
+    if (!Q) Q = S.quarrel = { n: 0, foe: null, step: 0, at: null };
+    const r = mkRng("quarrel:" + (CBZ.WORLD_SEED || 0) + ":" + Q.n); r();
+    if (ours || activeWarFor("republic")) { Q.foe = null; Q.step = 0; Q.at = null; return; }
+    if (Q.at == null) { Q.at = day + between(r(), Q.n ? QUARREL_AGAIN : QUARREL_FIRST); return; }
+    if (day < Q.at) return;
+    if (!Q.foe) { Q.foe = neighbour(r); Q.step = 0; if (!Q.foe) { Q.at = day + 5; return; } }
+    if (activeWarFor(Q.foe)) { Q.foe = null; Q.at = null; Q.n++; return; }                  // (he has another war now)
+    const q = QUARREL[Q.step];
+    if (!q) { const foe = Q.foe; Q.foe = null; Q.at = null; Q.n++; declareWar(foe, "republic", {}); return; }
+    CBZ.relations.event(Q.foe, "republic", "border", q[0]); wire(q[1](short(Q.foe)), "#ff9a5e"); Q.step++; Q.at = day + QUARREL_STEP;
+  }
+
+  // ============================================================
   //  DAILY TICK — CBZ.onNewDay, after every other P-wave module's own daily
   //  tick (this file loads last in the P-wave block — see header).
   // ============================================================
@@ -716,6 +758,7 @@
     }
     tickDrips();
     scanOutbreaks();
+    tickQuarrel(day);
   }
   if (CBZ.onNewDay) CBZ.onNewDay(dailyTick);
 
@@ -902,7 +945,7 @@
     const wars = {}; for (const wid in S.wars) wars[wid] = serializeWar(S.wars[wid]);
     return {
       v: 1, nextWarId: S.nextWarId, nextFrontId: S.nextFrontId, mil: mil, wars: wars,
-      arsenal: JSON.parse(JSON.stringify(S.arsenal || {})),
+      arsenal: JSON.parse(JSON.stringify(S.arsenal || {})), quarrel: S.quarrel ? Object.assign({}, S.quarrel) : undefined,
       reparations: S.reparations.map(function (d) { return { payer: d.payer, payee: d.payee, remaining: d.remaining, perDay: d.perDay }; }),
     };
   }
@@ -912,6 +955,7 @@
     const S = state();
     S.nextWarId = obj.nextWarId || 1; S.nextFrontId = obj.nextFrontId || 1;
     S.arsenal = (obj.arsenal && typeof obj.arsenal === "object") ? JSON.parse(JSON.stringify(obj.arsenal)) : {};
+    S.quarrel = obj.quarrel && typeof obj.quarrel === "object" ? { n: obj.quarrel.n | 0, foe: obj.quarrel.foe || null, step: obj.quarrel.step | 0, at: isFinite(obj.quarrel.at) && obj.quarrel.at != null ? +obj.quarrel.at : null } : null;
     if (obj.mil) for (const id in obj.mil) {
       const src = obj.mil[id]; if (!src) continue;
       S.mil[id] = {

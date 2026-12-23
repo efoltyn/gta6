@@ -12,7 +12,7 @@
    light at night: CBZ.blackoutAsk.war = 1 (core/daynight.js and the lamps answer it).
    What shines then is somebody's own headlights.
 
-   Only in a country at war with one that has jets, and only while you are in it.
+   Only in a country at war with one that has jets, and only while you are in it: the one you hold, or live in.
    Cost: a look twice a second; the residents near you while they run.
    PUBLIC: CBZ.warHome = { state(), step(dt), siren(on) }
    LOAD: after city/warroom.js, city/streetlife.js.
@@ -30,7 +30,7 @@
   function you() { const P = CBZ.player; return P && P.pos ? P.pos : null; }
   function city() { return !!CBZ.game && CBZ.game.mode === "city" && CBZ.game.state === "playing"; }
   function war() {
-    const W = CBZ.warroom, PW = CBZ.polwar, id = W && W.nation ? W.nation() : null; if (!id || !PW || !PW.activeWarFor) return null;
+    const W = CBZ.warroom, PW = CBZ.polwar, id = W && W.home ? W.home() : null; if (!id || !PW || !PW.activeWarFor) return null;
     const w = PW.activeWarFor(id); return w && !w.ended ? { w: w, id: id, foe: w.sides[0] === id ? w.sides[1] : w.sides[0] } : null;
   }
   function street(on) { if (CBZ.streetLife && CBZ.streetLife.shelter) CBZ.streetLife.shelter(on); }
@@ -99,7 +99,7 @@
   function look(dt) {
     const w = war(); if (w && R.war !== w.w) { R.war = w.w; R.raided = false; }
     R.t += dt;
-    if (!w && R.phase === "warn") clear();                                             // (peace, or you no longer hold the country)
+    if (!w && R.phase === "warn") clear();                                             // (peace)
     const due = w && CBZ.warroom.raidIn ? CBZ.warroom.raidIn() : null;
     // it runs down only while you are in the country and they still have jets, and jumps up again when they have been sent
     if (R.phase === "none") { if (due != null && due <= WARN) start(); }
