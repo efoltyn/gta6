@@ -970,7 +970,7 @@
     const G = guardsOf(op);
     for (let i = 0; i < G.length; i++) {
       const q = G[i];
-      if (!q || !q.dead || !q._wornOutfit || q._agencyStripped) continue;
+      if (!q || !q.dead || !q._wornOutfit || q._wornOutfit === q._named || q._agencyStripped) continue;
       if (distP(q.pos.x, q.pos.z) > 4) continue;
       q._agencyStripped = true;
       if (w) {
@@ -2324,7 +2324,7 @@
     const w = g.cityWornOutfit;
     for (let i = 0; i < G.length; i++) {
       const q = G[i];
-      if (!q || !q.dead || !q._wornOutfit || q._agencyStripped || distP(q.pos.x, q.pos.z) > 4) continue;
+      if (!q || !q.dead || !q._wornOutfit || q._wornOutfit === q._named || q._agencyStripped || distP(q.pos.x, q.pos.z) > 4) continue;
       q._agencyStripped = true;
       if (w && p._power) { w._claimOrg = p._power.org; w._claimRole = w._claimRole || "Presidential detail"; w._claimArms = "gun"; finNote("Wearing the detail's uniform."); }
     }
