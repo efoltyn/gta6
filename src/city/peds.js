@@ -959,6 +959,59 @@
     tycoonwife: 1, heiress: 1, richwoman: 1, "rich woman": 1,
   };
 
+  /* ONE SHAPE FOR EVERY PERSON'S RECORD, as for his body's (entities/character.js Rig,
+     which says why). What people get sooner or later stands here from the start, empty;
+     whatever is not here works as it always did and only costs a shape. */
+  function Ped() {
+    this._approachT = this._arrT = this._beat = this._bnF = this._bnHitF = this._bnNx = this._bnNz = this._bnX = this._bnZ = this._castFit =
+    this._castNight = this._combatFace = this._deathPush = this._dripKey = this._dtBank = this._faceHold = this._faceYaw = this._fallV = this._feetT =
+    this._feetX = this._feetY = this._feetZ = this._firedAt = this._firedT = this._fitSeed = this._fleeTill = this._gangFearT = this._gi =
+    this._groupT = this._handLod = this._heldT = this._hidT = this._home = this._in = this._inCorpseList = this._iqAimOn = this._iqAimT =
+    this._iqBear = this._iqBrainF = this._iqBurst = this._iqCov = this._iqCovT = this._iqCovering = this._iqFiredT = this._iqHold = this._iqHpLast =
+    this._iqKey = this._iqLaneT = this._iqM = this._iqP = this._iqPA = this._iqPT = this._iqPlant = this._iqPos = this._iqPosDry = this._iqPosF =
+    this._iqPosTickF = this._iqReact = this._iqRepoT = this._iqSupp = this._iqTgt = this._iqTickF = this._iqW = this._leanAt = this._leanNext =
+    this._longHair = this._memT = this._microT = this._mv = this._named = this._nav = this._noGrabT = this._notedT = this._on = this._pedLand =
+    this._prevSteerX = this._prevSteerZ = this._probeT = this._refugeT = this._revT = this._rigSeed = this._role = this._roleSeedX = this._roleSeedZ =
+    this._screamT = this._seenT = this._sfCD = this._shadowOn = this._snapAt = this._spawnHidden = this._stage = this._stormer = this._stuck =
+    this._swap = this._thinkBank = this._thinkDue = this._tick = this._traversal = this._traverseProbeT = this._traverseStyle =
+    this._traverseSurface = this._vt = this._windup = this._windupT = this._work = this._wornOutfit = this.affluent = this.ageYears = this.aggr =
+    this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band = this.baseSpeed = this.behavior =
+    this.bodies = this.bounty = this.bountyTag = this.callT = this.cash = this.char = this.chatT = this.child = this.dead = this.deadLoot =
+    this.deadT = this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang = this.gender =
+    this.group = this.guard = this.hp = this.isFamily = this.isPlayer = this.job = this.kind = this.ko = this.loot = this.looted = this.maxHp =
+    this.mem = this.milRank = this.name = this.npcHeat = this.npcWanted = this.offenseT = this.outfit = this.partner = this.path = this.pause =
+    this.phoneSprite = this.pos = this.poseAimBack = this.protectGang = this.protectedBy = this.rage = this.reactCD = this.reactivity =
+    this.reportState = this.reportT = this.reportTarget = this.robbed = this.shootCD = this.skin = this.slice = this.snitch = this.speed =
+    this.state = this.surrender = this.tag = this.target = this.tweakT = this.valuables = this.vendor = this.vy = this.wealth = this.weapon =
+    this.witnessSev = this._goalKind = this._goalCD = this._digs = this._boardRun = this._iOnly = this._payIsJob = this._seatHold = this._sid =
+    this._clockedIn = this._beg = this._campaignTarget = this._boardOwn = this._unit = this._payAt = this._joyT = this._deskAnchor = this._reactHold =
+    this._cbzWait = this._vaultStaff = this._onCall = this._gigPhase = this._baseSpeed0 = this._cbzBag = this._faceT = this._occSeat = this._hitMark =
+    this._jobLot = this._occCar = this._pubWalk = this._coverGrace = this._anchorSpot = this._scoreFrom = this._schedAct = this._sched =
+    this._stateStaff = this._pubProp = this._homeFloorY = this._ladder = this._parked = this._homeAt = this._navOk = this._workAnchor =
+    this._household = this._islandPost = this._formerCopFlavor = this._rebodyT = this._dayCast = this._lean = this._officeJob = this._gigCar =
+    this._gigDrop = this._gigAt = this._dealTo = this._qSlot = this._qFace = this._winAt = this._winFace = this._eatAt = this._eatFace = this._watch =
+    this._momCD = this._smokeAt = this._smokeFace = this._paceA = this._paceB = this._hangAt = this._hangFace = this._stashRun = this._ccWalk =
+    this._inCoverList = this._emerge = this._occupyPost = this._occupyY = this._holstered = this._venueStaff = this._faceAt = this._rampHeatT =
+    this._rampT = this._rampPanicT = this._bling = this._streetPose = this._needs = this._meetWith = this._paceN = this._gigPickup =
+    this._rentLowSince = this._mob = this._mobAgent = this._cbResp = this._cbzClaim = this._regionLife = this._compoundCrew = this._ccId =
+    this._ccRole = this._ccHp = this._ccSlot = this._ccR = this._campaignAnchor = this._vHurryT = this._cr = this._kerb = this._kinPaceT =
+    this._post = this._clubLine = this._aboard = this._rampArmed = this._mugFleeT = this._presStaff = this._snitch0 = this._cbAfter = this._customer =
+    this._thief = this._cellRank = this._gunHidden = this._campaignHostile = this._rallyT = this._twPose = this._cbzSeat = this._cbzDriving =
+    this._holdAt = this._aidTo = this._airportPlaced = this._pgOwnFit = this._bornDay = this._kidInside = this._kidHeld = this._kidGuard =
+    this._kidHome = this._kidPlay = this._repo = this._streetRow = this._want = this._liftX = this._liftZ = this._occupyNoFight = this._needsK =
+    this._errandFood = this._qUntil = this._winUntil = this._eatUntil = this._meetT = this._watchUntil = this._smokeUntil = this._hangUntil =
+    this._desperate = this._rentDay = this._wasParked = this._armorMeshes = this._kiteHeld = this._pubRole = this._mobShield = this._mobCover =
+    this._stormIn = this._captPax = this._cbUntil = this._sicOn = this._cbzArc = this._cbzTaking = this._cbzHeldBag = this._sidFresh =
+    this._regionBiome = this._strollT = this._invLootProp = this._ladHolstered = this._ccWork = this._ccTask = this._ccTake = this._ccPatrol =
+    this._warchest = this._drip = this._campaignCaptive = this._campaignRole = this._vHurryMul = this._coverDone = this._pickingUp = this._routSaid =
+    this._glanceY = this._glanceNk = this._crT = this._covered = this._sideNav = this._njCarjack = this._strafeT = this._drained =
+    this._householdTaken = this._mgr = this._mgrLot = this._feud = this._agencyMark = this._cbzJob = this._holster = this._keepThrough = this._pitch =
+    this._keepFree = this._custodyExit = this._farDraw = this._clubGoingIn = this._airCrewPrevJob = this._floorReal = this._occChk = this._npcJob =
+    this._npcJobPhase = this._npcJobAt = this._agency = this._vendetta = this._kinBase = this._kinHeld = this._rigRel = this._bumHunt =
+    this._dormant = this._keepBusy = this._renner = this._hireAggr = undefined;
+  }
+  Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
+  function pedRecord(o) { const p = new Ped(); for (const k in o) p[k] = o[k]; return p; }
   function makePed(x, z, r, opts) {
     opts = opts || {};
     const ag = A0();
@@ -1295,7 +1348,7 @@
     // strictly outside this frame's final POV (eliminates stale-camera pop-ins).
     const spawnHidden = !opts.allowVisibleSpawn && g.state === "playing" &&
       CBZ.CONFIG && CBZ.CONFIG.NPC_SPAWN_HIDE !== false;
-    const ped = {
+    const ped = pedRecord({
       char: ch, group: _grp, pos: _grp.position, name: nm, gender,
       // AGE is a first-class field on a person now. `child` is the fast read
       // every other system wants (systems/childsafe.js seals a child's hp
@@ -1355,7 +1408,7 @@
       _castFit: _castFit, _fitSeed: fitSeed,
       _spawnHidden: !!spawnHidden,
       _rigSeed: _rigSeed,
-    };
+    });
     if (ped._spawnHidden) ped.group.visible = false;
     // CHILDREN ARE NOT TARGETS. systems/childsafe.js seals a protected record's
     // `hp` so the ~32 raw `.hp -=` sites scattered through combat, police,

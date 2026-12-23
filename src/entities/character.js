@@ -5974,6 +5974,64 @@
     return bakeFx(finishGeo(g), 1.6, function (i, x, y, z, o) { o[0] += 0.50 * sm01((y + 0.36) / 0.16) * (0.45 + 0.55 * sm01((z + 0.05) / 0.15)); });
   }
 
+  /* ONE SHAPE FOR EVERY BODY'S RECORD. A script engine is fast with records whose fields
+     were made in the same order, and slow with a hundred that each grew their own way:
+     every read of a field is looked up then. The rigs were the slowest kind there is,
+     each with a getter of its own (armOutZ), and of a hundred people no two were alike:
+     half of what a step spent on people was finding their fields (own bench with the real
+     peds.js, 2026-12-22: a third of the time gone by this alone). So the fields a body gets
+     sooner or later stand here from the start, empty; that reads the same as not there.
+     A new field needs no place here to work; one that many bodies get belongs here. */
+  function Rig() {
+    this._aa = this._ab = this._abSpd = this._adsNeck = this._aimHold = this._animAt = this._armCarry = this._armGear = this._armGearZ = this._armP =
+    this._armT = this._armV = this._armW = this._armorArmBase = this._autoLod = this._badTeeth = this._bandana = this._bareNeck = this._bladeNeck =
+    this._bodyVol = this._bp = this._bpLp = this._bpN = this._bpNf = this._bpNn = this._cb = this._cig = this._cigA = this._clothFitDone =
+    this._clothesIso = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes = this._compRecipe = this._detailKit =
+    this._detailShades = this._drag = this._dutyKit = this._earAt = this._earK = this._fa = this._faceActor = this._faceIx = this._faceOrphan =
+    this._faceOv = this._facePoseP = this._faceReg = this._ffY = this._fitOn = this._fw = this._gDip = this._gFeetNow = this._gFootW = this._gG =
+    this._gHeel0 = this._gHeel1 = this._gOn = this._gSt = this._gTurn0 = this._gTurn1 = this._gloved = this._groom0 = this._groomed = this._gunPoseK =
+    this._gunRestY = this._gv = this._gvN = this._handAt = this._hat = this._hg = this._hgK = this._hgS = this._hipCompX = this._hipCompY =
+    this._hipCompZ = this._hoodMesh = this._hpName = this._hpOn = this._hpT = this._huHands = this._huNeck = this._huT = this._hurt = this._hw =
+    this._ikPose = this._ikUsed = this._inkFam = this._inkFor = this._inkFrom = this._inkProfile = this._inkSeed = this._inkSeed2 = this._jacketMesh =
+    this._jew = this._jewKey = this._jewLocked = this._kneelSol = this._legRootsMoved = this._legacySeat = this._lieAim = this._limp = this._lnK =
+    this._lnN = this._lnPose = this._lnV = this._lodExt = this._lookNeck = this._mD = this._mFt = this._mFtS = this._mFtV = this._mHand =
+    this._mHold = this._mK = this._mKLandE = this._mLandD = this._mMr = this._mMv = this._mMx = this._mMy = this._mMz = this._mNeckK = this._mOwn =
+    this._mPas = this._mPl = this._mPnx = this._mPny = this._mSwingN = this._mYawP = this._mdt = this._mountGo = this._mountHalfW = this._mountK =
+    this._mountOn = this._mountR = this._mountTop = this._mounts = this._pelv = this._pelvR = this._pelvRd = this._pelvT = this._pelvYaw =
+    this._people = this._peopleBrowY = this._peopleHeadBox = this._phoneHold = this._planted = this._prevYaw = this._proneB = this._proneFast =
+    this._pubHype = this._pubPh = this._pubProp = this._pubT = this._px = this._pxAt = this._rNx = this._rNy = this._rNz = this._reached =
+    this._readyAt = this._sAct = this._sArmHurt = this._sBlind = this._sCovK = this._sCrawlK = this._sDL = this._sLegsGone = this._sNeckY =
+    this._sPeek = this._sTorsoHurt = this._saluting = this._seatShinScaled = this._seatSol = this._seatSunk = this._shotR = this._skirtMesh =
+    this._sleeveHeads = this._stA = this._stGo = this._stHf = this._stHk = this._stT = this._stanceNk = this._stick = this._stickHead =
+    this._stickHint = this._stickJ = this._swimHat = this._swims = this._sy = this._tierAt = this._tierN = this._traverseRecover = this._treated =
+    this._vp = this._vzS = this._walk = this._wornKit = this._wt = this._wtAt = this._wtL = this._wtN = this._wtO = this._wtS = this._ww =
+    this.ageYears = this.airPose = this.armWear = this.bakeLight = this.band = this.beardStyle = this.blockAt = this.blockHitT = this.blockK =
+    this.blockT = this.bob = this.body = this.breath = this.child = this.clean = this.crouch = this.detail = this.dodgeDir = this.dodgeDur =
+    this.dodgeKind = this.dodgeT = this.face = this.faceNodes = this.faceRest = this.fall = this.feet = this.fightPh = this.fightStance =
+    this.footStep = this.freezeT = this.gHit = this.gait = this.gaitDir = this.group = this.handCarry = this.handFit = this.handsUp = this.head =
+    this.headForm = this.headYaw = this.heritage = this.hipY = this.hitReact = this.ink = this.kickAim = this.kickDur = this.kickKind =
+    this.kickLandP = this.kickLeg = this.kickT = this.kneelB = this.koT = this.landPose = this.lean = this.leanAt = this.leanTilt = this.legGone =
+    this.legHurt = this.limp = this.limpSpeedMul = this.lodReady = this.look = this.low = this.lying = this.metric = this.model = this.mount =
+    this.mouthIn = this.neck = this.parts = this.personId = this.phase = this.physique = this.pose = this.postureSink = this.profile =
+    this.pronePose = this.punchAim = this.punchArm = this.punchDur = this.punchKind = this.punchLandP = this.punchLevel = this.punchT =
+    this.reachAmt = this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget =
+    this.seatBlend = this.seatLean = this.seatRef = this.selfDrawn = this.setHandLod = this.setHandPose = this.sitting = this.skinSlots =
+    this.skinTone = this.slidePose = this.sockets = this.soldier = this.staggerT = this.stanceZ = this.standSide = this.standWay = this.stature =
+    this.stoop = this.surrender = this.sway = this.taserT = this.torsoBackZ = this.torsoFrontZ = this.torsoShape = this.traversePose = this.typing =
+    this.winded = this.windup = this.yardCar = undefined;
+  }
+  Object.defineProperties(Rig.prototype, {
+    // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
+    // whatever was set, never less than the widest gear claim on this rig
+    armOutZ: { get: function () { const z = this._armGearZ, c = this._armCarry; return z > c ? z : c; }, set: function (v) { if (isFinite(v)) this._armCarry = +v; } },
+    // A hat comes off in the water: whoever has one hides it with this flag (makeCharacter)
+    swimming: { get: function () { return this._swims; }, set: function (v) {
+      if (!this._swimHat) { this._swims = v; return; }
+      v = !!v; if (v === this._swims) return;
+      this._swims = v; CBZ.headwear.setHidden(this, "swim", v);
+    } },
+  });
+  function rigRecord(o) { const r = new Rig(); for (const k in o) r[k] = o[k]; return r; }
   function makeCharacter(c) {
     if (CBZ.stickLook && CBZ.stickSpec) c = CBZ.stickSpec(c);   // STICK CITY (entities/stickman.js): the skeleton without the look
     const g = new THREE.Group();
@@ -6463,7 +6521,7 @@
     tagCloth(ll.userData.lower, [llw, P.legLo + 0.06, llw], [0, (P.legLo + 0.06) / legLen]);
     tagCloth(rl.userData.lower, [llw, P.legLo + 0.06, llw], [0, (P.legLo + 0.06) / legLen]);
 
-    const rig = {
+    const rig = rigRecord({
       group: g, model, metric, body, neck, head,
       parts: { ll, rl, la, ra },
       low: { ll: ll.userData.low, rl: rl.userData.low, la: la.userData.low, ra: ra.userData.low },
@@ -6472,7 +6530,7 @@
       // guess an adult constant (seated hip height, mount points, gait
       // multipliers, child protection) reads it from here instead.
       profile: P, hipY, band: P.band, child: !!P.child, ageYears: P.ageYears,
-      stanceZ: P.stanceZ, armOutZ: P.armOutZ, gait: P.gait || GAIT_NEUTRAL,
+      stanceZ: P.stanceZ, _armCarry: P.armOutZ, gait: P.gait || GAIT_NEUTRAL,
       skinSlots: {
         // torso[0] stays the CHEST box — clothes.js and wounds.js both index
         // [0] and would otherwise start painting/bleeding on a waistband.
@@ -6517,21 +6575,11 @@
       torsoShape: TS, physique: physique, stature: tall,
       torsoFrontZ: function (x, y) { return torsoSurfaceZ(TS, x, y, 1); },
       torsoBackZ: function (x, y) { return torsoSurfaceZ(TS, x, y, -1); },
-    };
+    });
     // HANDS: rig.setHandPose / rig.setHandLod (HANDS block above makeCharacter)
     // the look this body was built from (entities/people.js builds the same
     // person as a real skinned body from it: skin, hair, beard, heritage, age)
     rig.look = c;
-    // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
-    // whatever was set, never less than the widest gear claim on this rig
-    {
-      let carry = P.armOutZ;
-      Object.defineProperty(rig, "armOutZ", {
-        enumerable: true, configurable: true,
-        get() { const z = rig._armGearZ; return z > carry ? z : carry; },
-        set(v) { if (isFinite(v)) carry = +v; },
-      });
-    }
     rig.handFit = handFit;
     rig.setHandPose = function (side, pose) { setBodyHandPose(rig, side, pose); };
     // one distance LOD for the whole body: the hands (fphands body LODs) and
@@ -6596,19 +6644,7 @@
     // rig.swimming true and the caller clears it on landing, so the hat rides
     // that one flag — no caller has to remember it, and it costs a compare.
     // The hair under it springs back (headwear.js un-compresses it).
-    if (c.hat && HW) {
-      let swimFlag = false;
-      Object.defineProperty(rig, "swimming", {
-        configurable: true, enumerable: true,
-        get() { return swimFlag; },
-        set(v) {
-          v = !!v;
-          if (v === swimFlag) return;
-          swimFlag = v;
-          HW.setHidden(rig, "swim", v);
-        },
-      });
-    }
+    if (c.hat && HW) { rig._swimHat = true; rig._swims = false; }
     if (c.clothes && CBZ.applyClothes) CBZ.applyClothes(rig, c.clothes);
     // THE SHOES (entities/footwear.js): by role, on the ankle pivots; the
     // wardrobe re-rolls them against the outfit (CBZ.footwear.restyle)
