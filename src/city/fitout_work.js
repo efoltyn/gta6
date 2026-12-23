@@ -1710,7 +1710,7 @@
     const ST = CBZ.cityBarberStations ? CBZ.cityBarberStations(halfIn) : [];
     const s = -1;
     for (const dIn of ST) {
-      if (!ept(dIn, s * (halfTan - 1.3), 0.6)) continue;
+      if (!ept(dIn, s * (halfTan - 1.3), 0.6) || !ept(dIn, s * (halfTan - 2.3), 0.5)) continue;
       if (inSg(dIn - 0.6, dIn + 0.6)) continue;
       const P = Frame(F.x(s * Ti, dIn - 0.55), F.z(s * Ti, dIn - 0.55), F.nx, F.nz, -s * F.ax, -s * F.az);
       if (winHit(B, P, 0, 1.1, B.fy + 0.95, B.fy + 2.2)) continue;
