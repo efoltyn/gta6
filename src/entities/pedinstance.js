@@ -1957,7 +1957,10 @@
           if (!_camFr.intersectsSphere(_pedSph) && !(_lensOn && _lensFr.intersectsSphere(_pedSph))) skipVis = true;
         }
         if (!skipVis && _occOn && CBZ.isSphereOccluded(gx, gy, gz, 1.85)) skipVis = true;
-        if (skipVis) {
+        // (how many pictures in a row nobody could see him: his mover, city/peds.js, saves his limbs by it)
+        if (!skipVis) a._outN = 0;
+        else {
+          a._outN = (a._outN | 0) + 1;
           r.unseen = stamp;
           parkRig(r);
           if (_own) g._cbzMatrixOwnedFrame = _own;

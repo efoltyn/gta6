@@ -461,7 +461,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=perf1222x+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=fw19+airhz1220"></script>
+<script src="src/core/sight.js?v=perf1222zk+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
@@ -527,7 +527,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/renderer.js?v=fw19"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=r35c"></script>
-<script src="src/core/heldpack.js?v=perf1222zj"></script>
+<script src="src/core/heldpack.js?v=perf1222zk"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -639,7 +639,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=r33a"></script>
-  <script src="src/entities/character.js?v=perf1222zj"></script>
+  <script src="src/entities/character.js?v=perf1222zk"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=perf1222zg"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -789,7 +789,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=dark1222e"></script>
-<script src="src/systems/actorweapons.js?v=r41d+floors1209+fix1214"></script>
+<script src="src/systems/actorweapons.js?v=perf1222zk+floors1209+fix1214"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=anatomy1122+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -1040,7 +1040,7 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
 <script src="src/systems/liftpanel.js?v=glass1222a+aptflow1209+bagbody1210"></script>
-<script src="src/systems/interactions.js?v=fw17+trunkped1214+fix1214"></script>
+<script src="src/systems/interactions.js?v=perf1222zk+trunkped1214+fix1214"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=jailv1001"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
@@ -1290,7 +1290,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r37a+house1122"></script>
-<script src="src/city/buildings.js?v=r42a+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
+<script src="src/city/buildings.js?v=perf1222zk+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1608,7 +1608,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mode.js?v=perf1222zg+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
 <script src="src/city/economy.js?v=fw31"></script>
 <script src="src/city/clothes.js?v=r29a+neck1213+armourhats1213"></script>
-<script src="src/city/outfits.js?v=perf1222zg"></script>
+<script src="src/city/outfits.js?v=perf1222zk"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <script src="src/entities/wornkit.js?v=r29a"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
@@ -1631,7 +1631,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=perf1222zj"></script>
+<script src="src/city/peds.js?v=perf1222zk"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1642,7 +1642,7 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=r41d+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=perf1222zg+phone3+pop1209+mem1220e+mem1220j"></script>
+<script src="src/entities/pedinstance.js?v=perf1222zk+phone3+pop1209+mem1220e+mem1220j"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=oldhumans1107+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -1693,8 +1693,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/medics.js?v=r42b+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222-forget-nb8"></script>
 <script src="src/city/vips.js?v=perf1222s+pr4+pop1209"></script>
-<script src="src/city/police.js?v=perf1222zj+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5"></script>
-<script src="src/city/aircraftphysics.js?v=roll1222+fight1222a+fly1221"></script>
+<script src="src/city/police.js?v=perf1222zk+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5"></script>
+<script src="src/city/aircraftphysics.js?v=fight1222a+fly1221"></script>
 <script src="src/city/airfight.js?v=away1222a"></script>
 <script src="src/city/airwound.js?v=bang1222a"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
@@ -1744,7 +1744,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=r42a+perf1222u+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222-nb4"></script>
+<script src="src/city/vehicles.js?v=perf1222zk+perf1222u+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222-nb4"></script>
 <script src="src/city/carinstances.js?v=r35g+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=war1222zh+fx1029"></script>
@@ -3115,7 +3115,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and any other mode that has water but no road fleet, plus the shark-vs-boat
      rules (engulf / bite / tip). After water_hulls + water_float, both of which
      it spends. -->
-<script src="src/world/sea_craft.js?v=perf1222h+phone3"></script>
+<script src="src/world/sea_craft.js?v=perf1222zk+phone3"></script>
 <script src="src/world/sea_scene.js?v=gull1122a"></script>
 <script src="src/world/water_impact.js?v=wake1122e"></script>
 <!-- ONE WATER ORACLE, BOTH WORLDS. Wraps CBZ.cityWaterAt / citySeaHeightAt /

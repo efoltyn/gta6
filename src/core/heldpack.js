@@ -381,7 +381,7 @@
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && !M.tight && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
-    if (play) { played++; walk(t0 + (late ? 0.1 : 0.3)); sweep(); }
+    if (play) { played++; walk(t0 + (late ? 0.1 : 0.3)); if (!late || !(played & 7)) sweep(); }
     work(t0 + (CBZ.cardUp ? 8 : late ? 0.2 : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }

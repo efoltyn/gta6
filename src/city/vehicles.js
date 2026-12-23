@@ -4006,7 +4006,17 @@
     this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT = this._occPass = this._swatDeployIdx = this._callBest =
     this._radioT = this._iqSlot = this._wayHit = this._holdFireT = this._matSwapN = this._stagDt = this._seizing = this._exitPt = this._prevLaneIdx =
     this._sleep = this._panicBailed = this._swO = this._tailMeshes = this._lead = this._rageBoost = this._through = this._barred = this._sweepGoal =
-    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = undefined;
+    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = this._wiOx =
+    this._wiOz = this._wiOver = this._farD = this._farPass = this._home = this._proxyRec = this._wasShed = this._kerbParked = this._lotParked =
+    this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned = this._vsl = this._acc = this._mul =
+    this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar = this._luck = this._wheelList = this._wheelVis =
+    this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp = this._wakePrevV = this._wakeThr = this.npcViolation =
+    this.hold = this._marinaResident = this._wakeOx = this._wakeOz = this._motelParked = this.swayPhase = this._panicWait = this._panicX =
+    this._panicZ = this._occTryT = this._parked = this._milliCar = this._tankCrushUntil = this._engLeak = this._indoorCar = this._indoorKind =
+    this._indoorFloorY = this._showroomRec = this._noParkReclaim = this._govParked = this._stab = this._stabLift = this._flowVx = this._flowVz =
+    this._skAir = this._grounded = this._stabDrop = this._emergency = this.kind = this.state = this._emgClaimed = this._swatVan = this._swatAge =
+    this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse = this._firehouseBay = this._off = this._shooT = this._heldT =
+    this._tankCrushed = this._fixture = this._asks = undefined;
   }
   Car.prototype = Object.prototype;
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
@@ -9581,6 +9591,7 @@
   // Off-road: full 7-angle clearance scoring around buildings, fences, parked
   // cars, water, and keep-outs.
   const _candAngs = [-0.82, -0.50, -0.24, 0, 0.24, 0.50, 0.82];
+  let _feelB = new Float64Array(1024); const _feelN = [], _feelC = [];
   function feelObstacles(car, probeLen, ignoreTarget, checkBack, onRoad, wantDh) {
     const vd = vehicleDims(car);
     const hw = Math.max(0.85, (+vd.width || 2.0) * 0.5);
@@ -9598,25 +9609,51 @@
     const cars = CBZ.cityCars || [];
     const probeR = hw * (onRoad ? 0.64 : 0.84), probeR2 = probeR * probeR;
 
+    /* WHAT CAN STAND IN HIS WAY AT ALL IS SORTED OUT ONCE. Each of five to twelve feelers
+       asked every wall, post and hedge within twenty metres at each of its eight places:
+       2.0 of Rivergate's 16 ms (phone profile, 2026-12-22), the dearest thing there. The
+       bounds of what is at his height and within reach go in a list, each feeler takes from
+       it what its own strip touches, and its places ask only those. */
+    let nB = 0;
+    {
+      const far = probeLen + probeR + 0.1, fcx = car.pos.x, fcz = car.pos.z, R = far + hl;
+      for (let i = 0; i < _rdFeelQ.length; i++) {
+        const c = _rdFeelQ[i];
+        if (!c || c.minX == null || c.pushProp || c.minX > fcx + R || c.maxX < fcx - R || c.minZ > fcz + R || c.maxZ < fcz - R) continue;
+        if (c._rb === car || c.ref === car || (car.group && c.ref === car.group) || !VC.inBand(c, feet, head)) continue;
+        if (nB * 4 + 4 > _feelB.length) { const g = new Float64Array(_feelB.length * 2); g.set(_feelB); _feelB = g; }
+        _feelB[nB * 4] = c.minX; _feelB[nB * 4 + 1] = c.maxX; _feelB[nB * 4 + 2] = c.minZ; _feelB[nB * 4 + 3] = c.maxZ; nB++;
+      }
+      _feelC.length = 0;
+      if (!onRoad) for (let i = 0; i < cars.length; i++) {
+        const o = cars[i];
+        if (!o || o === car || o === ignoreTarget || (o.dead && !o._husk) || !o.pos || Math.abs(o.v || 0) > 3.0) continue;
+        const ax = o.pos.x - fcx, az = o.pos.z - fcz, q = 9 + hl + probeR + 1.1;
+        if (ax * ax + az * az < q * q) _feelC.push(o);
+      }
+    }
+
     function castRay(angOff, maxD, fromBack) {
       const a = h + angOff;
       const rx = Math.sin(a), rz = Math.cos(a);
       const sx = fromBack ? (car.pos.x - fx * (hl * 0.85)) : noseX;
       const sz = fromBack ? (car.pos.z - fz * (hl * 0.85)) : noseZ;
-      const step = 1.5;
+      const step = 1.5, B = _feelB, ex = sx + rx * maxD, ez = sz + rz * maxD;
+      const x0 = Math.min(sx, ex) - probeR, x1 = Math.max(sx, ex) + probeR, z0 = Math.min(sz, ez) - probeR, z1 = Math.max(sz, ez) + probeR;
+      let nN = 0;
+      for (let i = 0; i < nB; i++) { const k = i * 4; if (B[k] <= x1 && B[k + 1] >= x0 && B[k + 2] <= z1 && B[k + 3] >= z0) _feelN[nN++] = k; }
       for (let d = 0.8; d <= maxD; d += step) {
         const px = sx + rx * d, pz = sz + rz * d;
+        for (let i = 0; i < nN; i++) {                 // (colliderHitsCircle, on the sorted bounds)
+          const k = _feelN[i], dx = px < B[k] ? B[k] - px : px > B[k + 1] ? px - B[k + 1] : 0, dz = pz < B[k + 2] ? B[k + 2] - pz : pz > B[k + 3] ? pz - B[k + 3] : 0;
+          if (dx * dx + dz * dz < probeR2) return d;
+        }
         if (overWater(px, pz)) return d;
         if (CBZ.roadPointOpen && !CBZ.roadPointOpen(px, pz)) return d;
-        for (let i = 0; i < _rdFeelQ.length; i++) {
-          if (colliderHitsCircle(_rdFeelQ[i], px, pz, probeR2, feet, head, car)) return d;
-        }
         // Only scan stationary/slow cars off-road (on roads, carAhead + lane-passing owns traffic)
         if (!onRoad && d <= 9.0) {
-          for (let i = 0; i < cars.length; i++) {
-            const o = cars[i];
-            if (!o || o === car || o === ignoreTarget || (o.dead && !o._husk) || !o.pos) continue;
-            if (Math.abs(o.v || 0) > 3.0) continue;
+          for (let i = 0; i < _feelC.length; i++) {
+            const o = _feelC[i];
             const odx = o.pos.x - px, odz = o.pos.z - pz;
             if (odx * odx + odz * odz < (probeR + 1.0) * (probeR + 1.0)) return d;
           }
