@@ -1245,8 +1245,8 @@
     rows.push({
       text: "Your people", sub: withYou ? withYou + " with you right now." : "Nobody with you right now.",
       buttons: [
-        { label: "Post my crew here", disabled: !withYou || full, onClick: function () { stationNearby(plot); } },
-        { label: "Crew, with me", disabled: !posted, onClick: function () { pullBack(plot); } },
+        { label: "Post crew", disabled: !withYou || full, onClick: function () { stationNearby(plot); } },
+        { label: "Recall crew", disabled: !posted, onClick: function () { pullBack(plot); } },
       ],
     });
     if (n) rows.push({ text: "Wages " + fmt(wage) + " a day", sub: "Paid from the stash first, then your bank. Unpaid crew walk." });
@@ -1302,13 +1302,13 @@
     if (plot) {
       const d = crewData(plot), cap = capacity(plot);
       const withYou = followersNear(45).length;
-      if (withYou && d.members.length < cap) out.push({ act: "cc-post", label: "POST crew at the compound (" + withYou + " with you)", color: "#7fd0ff" });
+      if (withYou && d.members.length < cap) out.push({ act: "cc-post", label: "Post crew (" + withYou + ")", color: "#7fd0ff" });
       const rt = RT.get(plot.id);
       let posted = 0;
       if (rt) for (const e of d.members) if ((e.origin === "gang" || e.origin === "companion") && rt.bodies.has(e.id)) posted++;
-      if (posted) out.push({ act: "cc-back", label: "CREW, WITH ME (" + posted + " off the compound)", color: "#9be564" });
+      if (posted) out.push({ act: "cc-back", label: "Recall crew (" + posted + ")", color: "#9be564" });
     }
-    if (pl && pl.driving && pl._vehicle && nearestDriver(pl._vehicle.pos.x, pl._vehicle.pos.z, 45)) out.push({ act: "cc-drive", label: "DRIVER, take the wheel to the waypoint", color: "#ffd166" });
+    if (pl && pl.driving && pl._vehicle && nearestDriver(pl._vehicle.pos.x, pl._vehicle.pos.z, 45)) out.push({ act: "cc-drive", label: "Drive to marker", color: "#ffd166" });
     return out;
   }
   function menuDo(act) {

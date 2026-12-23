@@ -335,7 +335,8 @@
     const a = (z0 * G.w + x0) * 4, b = (z0 * G.w + x1) * 4, c = (z1 * G.w + x0) * 4, e = (z1 * G.w + x1) * 4;
     const g = ((d[a + 1] * (1 - tx) + d[b + 1] * tx) * (1 - tz) + (d[c + 1] * (1 - tx) + d[e + 1] * tx) * tz) / 255;
     const bl = ((d[a + 2] * (1 - tx) + d[b + 2] * tx) * (1 - tz) + (d[c + 2] * (1 - tx) + d[e + 2] * tx) * tz) / 255;
-    return Math.max(bl * 30, (1 - g) * 2.4);
+    const k = Math.min(1, Math.min(u, 1 - u, v, 1 - v) / 0.03), dep = Math.max(bl * 30, (1 - g) * 2.4);
+    return k < 1 && dep > 0.8 ? 30 + (dep - 30) * k * k * (3 - 2 * k) : dep;
   }
   CBZ.waterFieldDepthAt = function (x, z, arena) { return fieldDepth(arena ? arenaGeo : cityGeo, x, z); };
 
@@ -1151,7 +1152,8 @@
     "  vec4 f = vec4(0.0, 0.0, 1.0, 1.0);",
     "  if (uSeaHasLandMask > 0.5) {",
     "    vec2 uv = (p - uSeaLandBounds.xy) / max(vec2(1.0), uSeaLandBounds.zw - uSeaLandBounds.xy);",
-    "    if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) f = textureLod(uSeaLandMask, uv, 0.0);",
+    // (its last part runs over into the open sea: no edge of the picture is ever a line in the water. Land stays land.)
+    "    if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) { vec4 t = textureLod(uSeaLandMask, uv, 0.0); vec2 e = min(uv, 1.0 - uv); f = t.r > 0.4 ? t : mix(f, t, smoothstep(0.0, 0.03, min(e.x, e.y))); }",
     "  }",
     "  return f;",
     "}",

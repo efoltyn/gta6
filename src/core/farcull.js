@@ -343,7 +343,7 @@
         if (!groupBox(o, _box)) b.dynamic = true;
         else if (isFinite(_box.min.x) && isFinite(_box.max.x)) {
           b.x = (_box.min.x + _box.max.x) / 2; b.z = (_box.min.z + _box.max.z) / 2;
-          b.maxY = _box.max.y;
+          b.maxY = _box.max.y; b.tall = _box.max.y - _box.min.y;
           b.r = Math.hypot(_box.max.x - _box.min.x, _box.max.z - _box.min.z) / 2;
         } else b.dynamic = true;
       }
@@ -500,7 +500,7 @@
        BUILT) goes earlier: once past the swap and its 30 m crossfade (the
        `detail` ring, core/sight.js), where the copy is whole over it. */
     const SG = CBZ.sight();
-    const P = (CBZ.camera || CBZ.player) ? { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne } : null;
+    const P = (CBZ.camera || CBZ.player) ? { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne, end: SG.horizon + 30 } : null;
     const fogFar = (CBZ.scene && CBZ.scene.fog && isFinite(CBZ.scene.fog.far) && CBZ.scene.fog.far > 0)
       ? CBZ.scene.fog.far : (CBZ.cityFogFar || 380);
     const cullOn = CBZ.CONFIG && CBZ.CONFIG.CITY_FAR_CULL !== false && supported;
@@ -617,6 +617,13 @@
     }
     return false;
   }
+  const sizeOf = function (b) { return Math.max(2 * b.r, b.tall || 0); };
+  // points of the screen a metre is at one metre's distance
+  let _pts = 0, _ptsAt = 0;
+  function pointsAt() {
+    const t = performance.now(); if (_pts && t - _ptsAt < 500) return _pts; _ptsAt = t;
+    return _pts = (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360));
+  }
   function judge(o, b, P, covers, RV, RB, parentKeepFar) {
     if (isCullDown(o)) {
       // (it stays noted as packed: rebuilt, it is unpacked before it draws)
@@ -651,7 +658,12 @@
       const isTinyOrIndoor = b.r < 22 || nm === "hmRoom" || nm === "cityMotel" ||
         nm === "casino-fixtures" || nm === "harbour-office-fitout" || nm === "breakable-glass" ||
         nm === "house-numbers" || nm.indexOf("bunker-") === 0 || nm.indexOf("stunt-ramp") === 0;
-      if (isTinyOrIndoor) R = Math.min(R, Math.max(RB, 520));
+      // (WHAT IT IS ON THE SCREEN, NOT HOW WIDE IT STANDS: a water tower thirty metres high, a church, a school
+      // are not 22 m across, and stood there at once from 520 m, twenty points tall. A thing goes when it is
+      // under two points, whoever is resident out to the end of the air; what is indoors goes at 520)
+      const small = b.r < 22 && (CBZ.FRONTIER || b.tall > 14) && nm !== "hmRoom" && nm !== "cityMotel" && nm !== "casino-fixtures" && nm !== "harbour-office-fitout" && nm !== "breakable-glass" && nm !== "house-numbers" && nm.indexOf("bunker-") !== 0;
+      if (small) R = Math.min(P.end || R, Math.max(RB, 520, sizeOf(b) * pointsAt() / 2));
+      else if (isTinyOrIndoor) R = Math.min(R, Math.max(RB, 520));
       else if (b.r <= 120) R = Math.min(R, Math.max(1800, b.r * 24));
       else R = Math.min(R, Math.max(3600, b.r * 20));
     }
@@ -711,7 +723,7 @@
     const RV = Math.max(SG.far + 30, R0);
     const RB = Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0);
     o.updateWorldMatrix(true, true);
-    const P = { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne };
+    const P = { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne, end: SG.horizon + 30 };
     const covers = CBZ.metroBuiltCovers || null;
     if (o.name === "stream-job") {
       if (o.children && o.children.length) judgeStreamChildren(o, P, covers, RV, RB, null);

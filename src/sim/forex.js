@@ -911,7 +911,7 @@
   function wireFixtures() {
     if (fixturesWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     fixturesWired = true;
-    const verbs = [{ id: "fx-rates", slot: "e", prio: 5, label: function () { return asIs("The rates"); }, onSelect: rateCard }];
+    const verbs = [{ id: "fx-rates", slot: "e", prio: 5, label: function () { return asIs("See rates"); }, onSelect: rateCard }];
     for (let n = 0; n < 6; n++) {
       verbs.push({ id: "fx-buy-" + n, wheel: true, prio: 4,
         canShow: function () { return !!list()[n]; },
@@ -923,7 +923,7 @@
         onSelect: function (st) { const r = list()[n]; if (r) trade(st, r.id, "LBD", Math.min(100, held(r.id))); } });
     }
     CBZ.interactions.registerFixtures({
-      id: "fx-counter", kind: "fx-counter", prio: 8,
+      id: "fx-counter", thumb: true, kind: "fx-counter", prio: 8,
       list: function () { return V.stations; },
       reach: function (st) { return st.reach || REACH; },
       dot: function () { return -2; },            // free-standing props: plain distance

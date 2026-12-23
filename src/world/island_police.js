@@ -866,7 +866,7 @@
       }];
     };
     I.registerZone({
-      id: "isle-cell-door", kind: "celldoor", radius: 2.2, prio: 2, islands: true,
+      id: "isle-cell-door", thumb: "armed", kind: "celldoor", radius: 2.2, prio: 2, islands: true,
       find: function (px, pz) {
         const S = active;
         if (!S || !onIsles()) return null;
@@ -876,7 +876,7 @@
       options: verb("isle-cell-door-use"),
     });
     I.registerZone({
-      id: "isle-station-door", kind: "stationdoor", radius: 1.8, prio: 2, islands: true,
+      id: "isle-station-door", thumb: "armed", kind: "stationdoor", radius: 1.8, prio: 2, islands: true,
       find: function (px, pz) {
         const S = active;
         if (!S || !onIsles() || !S.doors.length) return null;

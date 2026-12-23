@@ -1623,28 +1623,28 @@
   function staffed(st) { if (!st || typeof st.ok !== "function") return true; try { return !!st.ok(); } catch (e) { return true; } }
   const TELLER_ASKS = [
     { id: "depositbag", prio: 90, label: function () { const b = CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried(); return b ? ("Deposit bag " + fmt$(b.amount)) : "Deposit bag"; }, show: function () { return !!(CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()); }, run: function (at) { depositBag(at); } },
-    { id: "deposit", prio: 84, label: function () { return "Pay in " + fmt$(cashNow()); }, show: function () { return cashNow() > 0; }, run: function (at) { deposit(at); } },
-    { id: "draw500", prio: 83, label: function () { return "Draw out " + fmt$(Math.min(500, balNow())); }, show: function () { return balNow() > 0; }, run: function (at) { withdraw(500, at); } },
-    { id: "draw5000", prio: 82, label: function () { return "Draw out " + fmt$(Math.min(5000, balNow())); }, show: function () { return balNow() > 500; }, run: function (at) { withdraw(5000, at); } },
-    { id: "drawall", prio: 81, label: function () { return "Draw it all, " + fmt$(balNow()); }, show: function () { return balNow() > 5000; }, run: function (at) { withdraw(balNow(), at); } },
+    { id: "deposit", prio: 84, label: function () { return "Deposit " + fmt$(cashNow()); }, show: function () { return cashNow() > 0; }, run: function (at) { deposit(at); } },
+    { id: "draw500", prio: 83, label: function () { return "Withdraw " + fmt$(Math.min(500, balNow())); }, show: function () { return balNow() > 0; }, run: function (at) { withdraw(500, at); } },
+    { id: "draw5000", prio: 82, label: function () { return "Withdraw " + fmt$(Math.min(5000, balNow())); }, show: function () { return balNow() > 500; }, run: function (at) { withdraw(5000, at); } },
+    { id: "drawall", prio: 81, label: function () { return "Withdraw " + fmt$(balNow()); }, show: function () { return balNow() > 5000; }, run: function (at) { withdraw(balNow(), at); } },
   ];
   const up = paperUp;
   const LOAN_ASKS = [
     // the offer in your hands
-    { id: "sign", prio: 85, label: "Sign it", show: function () { return up("offer") && !LOAN.signed; }, run: loanSign },
+    { id: "sign", prio: 85, label: "Sign", show: function () { return up("offer") && !LOAN.signed; }, run: loanSign },
     { id: "back", prio: 84, label: "Hand it back", show: function () { return up("offer") || up("statement"); }, run: paperDown },
-    { id: "more", prio: 83, label: function () { return "Ask for " + fmt$(loanStep()) + " more"; }, show: function () { return up("offer") && !LOAN.signed && LOAN.amt < personalCapacity(); }, run: function () { loanChange(1, 0); } },
-    { id: "less", prio: 82, label: function () { return "Ask for " + fmt$(loanStep()) + " less"; }, show: function () { return up("offer") && !LOAN.signed && LOAN.amt > MIN_PRINCIPAL; }, run: function () { loanChange(-1, 0); } },
-    { id: "longer", prio: 81, label: "Longer to pay", show: function () { return up("offer") && !LOAN.signed && LOAN.term < 120; }, run: function () { loanChange(0, 12); } },
-    { id: "shorter", prio: 80, label: "Shorter", show: function () { return up("offer") && !LOAN.signed && LOAN.term > 12; }, run: function () { loanChange(0, -12); } },
+    { id: "more", prio: 83, label: function () { return "Add " + fmt$(loanStep()); }, show: function () { return up("offer") && !LOAN.signed && LOAN.amt < personalCapacity(); }, run: function () { loanChange(1, 0); } },
+    { id: "less", prio: 82, label: function () { return "Cut " + fmt$(loanStep()); }, show: function () { return up("offer") && !LOAN.signed && LOAN.amt > MIN_PRINCIPAL; }, run: function () { loanChange(-1, 0); } },
+    { id: "longer", prio: 81, label: "Extend term", show: function () { return up("offer") && !LOAN.signed && LOAN.term < 120; }, run: function () { loanChange(0, 12); } },
+    { id: "shorter", prio: 80, label: "Shorten term", show: function () { return up("offer") && !LOAN.signed && LOAN.term > 12; }, run: function () { loanChange(0, -12); } },
     // the statement in your hands
-    { id: "pay0", prio: 85, label: function () { const r = liveLoans()[0]; return "Pay " + fmt$(500) + " off the " + (r ? loanName(r).toLowerCase() : "loan"); }, show: function () { return up("statement") && liveLoans().length > 0; }, run: function () { payDown(0, false); } },
-    { id: "clear0", prio: 83, label: function () { const r = liveLoans()[0]; return "Clear it, " + fmt$(r ? Math.ceil(r.balance) : 0); }, show: function () { const r = liveLoans()[0]; return up("statement") && !!r && cashNow() + balNow() >= r.balance; }, run: function () { payDown(0, true); } },
-    { id: "pay1", prio: 82, label: function () { const r = liveLoans()[1]; return "Pay " + fmt$(500) + " off the " + (r ? loanName(r).toLowerCase() : "loan"); }, show: function () { return up("statement") && liveLoans().length > 1; }, run: function () { payDown(1, false); } },
+    { id: "pay0", prio: 85, label: function () { const r = liveLoans()[0]; return "Pay " + fmt$(500) + (r ? ", " + loanName(r).toLowerCase().replace(/ loan$/, "") : ""); }, show: function () { return up("statement") && liveLoans().length > 0; }, run: function () { payDown(0, false); } },
+    { id: "clear0", prio: 83, label: function () { const r = liveLoans()[0]; return "Pay off " + fmt$(r ? Math.ceil(r.balance) : 0); }, show: function () { const r = liveLoans()[0]; return up("statement") && !!r && cashNow() + balNow() >= r.balance; }, run: function () { payDown(0, true); } },
+    { id: "pay1", prio: 82, label: function () { const r = liveLoans()[1]; return "Pay " + fmt$(500) + (r ? ", " + loanName(r).toLowerCase().replace(/ loan$/, "") : ""); }, show: function () { return up("statement") && liveLoans().length > 1; }, run: function () { payDown(1, false); } },
     // nothing in your hands yet
-    { id: "ask", prio: 85, label: "A loan", show: function () { return !up(); }, run: function (at) { askLoan(at); } },
-    { id: "owe", prio: 84, label: "What I owe", show: function () { return !up() && liveLoans().length > 0; }, run: function (at) { LOAN.at = at; if (bodyOf(at) === S.officer) sitDown(); drawStatement(); says(at, "Your statement."); } },
-    { id: "mortgage", prio: 76, label: "A mortgage", show: function () { return !up(); }, run: function (at) { says(at, "The agent writes those through us when you buy. Twenty down, the rest on a note.", 3.2); } },
+    { id: "ask", prio: 85, label: "Get loan", show: function () { return !up(); }, run: function (at) { askLoan(at); } },
+    { id: "owe", prio: 84, label: "Check debt", show: function () { return !up() && liveLoans().length > 0; }, run: function (at) { LOAN.at = at; if (bodyOf(at) === S.officer) sitDown(); drawStatement(); says(at, "Your statement."); } },
+    { id: "mortgage", prio: 76, label: "Ask mortgage", show: function () { return !up(); }, run: function (at) { says(at, "The agent writes those through us when you buy. Twenty down, the rest on a note.", 3.2); } },
   ];
 
   // ---- THE ATM IS A FIXTURE; an island's windows and desk are too ---------------

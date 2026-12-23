@@ -791,7 +791,7 @@
     },
   });
   I.registerSource({
-    id: "src-car", kind: "vehicle", layers: ["vehicle"], prio: 3, driving: false,
+    id: "src-car", thumb: "armed", rides: true, only: function (c) { return !(CBZ.carSeats && CBZ.carSeats.of(c)); }, kind: "vehicle", layers: ["vehicle"], prio: 3, driving: false,
     find: function (px, pz, ctx, push) { if (!CBZ.cityNearestCar) return; const c = CBZ.cityNearestCar(px, pz, REACH); if (c) push(c, dist(c, px, pz)); },
   });
   // behind the wheel: the only target is the car you're IN (exit lives here now)
@@ -814,7 +814,7 @@
 
   // ---- ZONES: interaction spots with no entity ----
   I.registerZone({
-    id: "zone-club", kind: "club", prio: 11, driving: false,
+    id: "zone-club", thumb: true, near: 3, kind: "club", prio: 11, driving: false,
     find: function (px, pz) {
       const c = clubInfo(); if (!c) return null;
       const s = clubSpot(c); if (!s) return null;
@@ -826,7 +826,7 @@
     options: [{ id: "club-enter", slot: "i", label: "Enter", onSelect: function () { clubTryEnter(); } }],
   });
   I.registerZone({
-    id: "zone-stash", kind: "stash", prio: 10, driving: false,
+    id: "zone-stash", thumb: "armed", near: 2.4, kind: "stash", prio: 10, driving: false,
     // only a stash with NO count table: a fitted hideout's stash is the count
     // table itself and is taken there (zone-interior-loot "Take the count");
     // cityNearestStash skips those, so one table never carries two verbs
@@ -845,7 +845,7 @@
   // BOTH prop types city-wide (cityNearestStreetProp filters by type), not a
   // per-instance option — the category-wide ask from the task.
   I.registerZone({
-    id: "zone-streetprop", kind: "streetprop", prio: 2, driving: false,
+    id: "zone-streetprop", thumb: "last", near: 1.6, kind: "streetprop", prio: 2, driving: false,
     find: function (px, pz) { return CBZ.cityNearestStreetProp ? CBZ.cityNearestStreetProp(px, pz, REACH, ["bin", "newsbox"]) : null; },
     options: [{
       id: "streetprop-search", slot: "i",
@@ -859,7 +859,7 @@
   // reads as a deliberate check, not trash-picking. find() returns null when the
   // flag is off, so the card never surfaces (one-line revert).
   I.registerZone({
-    id: "zone-mailbox", kind: "mailbox", prio: 3, driving: false,
+    id: "zone-mailbox", thumb: "last", near: 1.6, kind: "mailbox", prio: 3, driving: false,
     find: function (px, pz) {
       if (!CBZ.CONFIG.PROPS_WIRED_V1) return null;
       return CBZ.cityNearestStreetProp ? CBZ.cityNearestStreetProp(px, pz, REACH, ["mailbox"]) : null;
@@ -893,7 +893,7 @@
      at. `bad: true` is honest — this is theft, and the panel's own colouring
      should say so before you take a boss's safe apart. */
   I.registerZone({
-    id: "zone-interior-loot", kind: "interiorloot", prio: 7, driving: false,
+    id: "zone-interior-loot", thumb: "last armed", near: 1.8, kind: "interiorloot", prio: 7, driving: false,
     find: function (px, pz, ctx) {
       if (!CBZ.interiorLootAt) return null;
       // while the safe's timed hold owns you there is no verb — you are
@@ -941,7 +941,7 @@
     }],
   });
   I.registerZone({
-    id: "zone-wanted-poster", kind: "wantedposter", prio: 5, driving: false,
+    id: "zone-wanted-poster", thumb: "last", near: 2.6, kind: "wantedposter", prio: 5, driving: false,
     find: function (px, pz, ctx) {
       const p = CBZ.propNearestWantedPoster ? CBZ.propNearestWantedPoster(px, pz, REACH + 1.2) : null;
       if (!p) return null;
@@ -974,7 +974,7 @@
      lands in the note channel.
      The bomb route needs no verb at all: you plant C4 on it like any wall. */
   I.registerZone({
-    id: "zone-vault-door", kind: "vaultdoor", prio: 9, driving: false,
+    id: "zone-vault-door", thumb: "armed", near: 3, kind: "vaultdoor", prio: 9, driving: false,
     find: function (px, pz, ctx) {
       if (!CBZ.cityVaultAt) return null;
       return CBZ.cityVaultAt(px, pz, REACH, ctx.pos.y);
@@ -997,7 +997,7 @@
   // the teller window itself — the bottom rung of the bank's ladder, and the
   // one you can reach without a single charge of C4.
   I.registerZone({
-    id: "zone-bank-drawer", kind: "bankdrawer", prio: 7, driving: false,
+    id: "zone-bank-drawer", thumb: "armed", near: 2.2, kind: "bankdrawer", prio: 7, driving: false,
     find: function (px, pz, ctx) {
       if (!CBZ.cityBankDrawerAt) return null;
       return CBZ.cityBankDrawerAt(px, pz, REACH, ctx.pos.y);
@@ -1020,7 +1020,7 @@
   // never shadowed by another bag 1.5 m behind your heels, and fixture:true
   // lets looking straight at a bag beat a distant gunpoint target.
   I.registerFixtures({
-    id: "zone-cashbag", kind: "cashbag", prio: 12, driving: false,
+    id: "zone-cashbag", thumb: "armed", near: 2.2, kind: "cashbag", prio: 12, driving: false,
     list: function (ctx, px, pz) {
       if (!CBZ.cashBags || !CBZ.cashBags.list) return null;
       if (CBZ.cashBags.carried && CBZ.cashBags.carried()) return null;
@@ -1057,7 +1057,7 @@
   });
   I.describe("cashbag", function (b) {
     const sack = b && b.style === "sack";
-    return { label: b.dyed ? (sack ? "A stained bank sack" : "A stained money bag") : (sack ? "A bank cash sack" : "A money bag"),
+    return { label: b.dyed ? (sack ? "Stained bank sack" : "Stained money bag") : (sack ? "Bank sack" : "Money bag"),
              note: "$" + (b.amount | 0).toLocaleString() + (b.dyed ? " · dye-stained, worth less" : " · heavy") };
   });
 
@@ -1065,7 +1065,7 @@
      opens it), in a pickup's bed, on a seat, in the back of a van. You reach
      in and lift it out onto your shoulder, or take a pocketful from it. */
   I.registerZone({
-    id: "zone-cashbag-car", kind: "cashbagcar", prio: 9, driving: false, islands: true,
+    id: "zone-cashbag-car", thumb: "armed", kind: "cashbagcar", prio: 9, driving: false, islands: true,
     find: function (px, pz, ctx) {
       if (!CBZ.cashBags || !CBZ.cashBags.inVehicleNearest) return null;
       if (CBZ.cashBags.carried()) return null;
@@ -1092,7 +1092,7 @@
   // THE BAG ON YOUR SHOULDER rides a zero-distance held source, the same shape
   // the "stand up" verb uses, so it always owns the panel while you are hauling.
   I.registerSource({
-    id: "src-cashbagheld", kind: "cashbagheld", layers: ["cashbagheld"], prio: 41, driving: false, held: true, islands: true,
+    id: "src-cashbagheld", thumb: "foot armed", look: false, after: 2.5, kind: "cashbagheld", layers: ["cashbagheld"], prio: 41, driving: false, held: true, islands: true,
     find: function (px, pz, ctx, push) {
       const b = CBZ.cashBags && CBZ.cashBags.carried();
       if (b) push(b, 0, { held: true });
@@ -1177,13 +1177,13 @@
       if (t.hold) return t.hold.open ? "Load" : "Open";
       if (t.where === "trunk") {
         const w = trunkWord(t.car);
-        if (CBZ.cashBags.lidShut(t.car)) return "Open the " + w;
-        if (cargoFull(t)) return "The " + w + "'s full";
-        return w === "bed" ? "Into the bed" : w === "tailgate" ? "Into the back" : "Into the boot";
+        if (CBZ.cashBags.lidShut(t.car)) return "Open " + w;
+        if (cargoFull(t)) return "Full";
+        return w === "bed" ? "Load bed" : w === "tailgate" ? "Load back" : "Load trunk";
       }
-      if (cargoFull(t)) return "No room inside";
+      if (cargoFull(t)) return "Full";
       const C = CBZ.cashBags.cargoOf(t.car);
-      return C && C.cab.kind === "back" ? "Into the back" : "On the seat";
+      return C && C.cab.kind === "back" ? "Load back" : "Put on seat";
     },
     enabled: function () {
       const t = loadTarget();
@@ -1228,7 +1228,7 @@
     },
   });
   I.describe("cashbagheld", function (b) {
-    return { label: "On your shoulder", note: "$" + (b.amount | 0).toLocaleString() + " · no sprint, no gun" };
+    return { label: "Money bag", note: "$" + (b.amount | 0).toLocaleString() + " · no sprint, no gun" };
   });
 
   /* ==================================================================
@@ -1259,7 +1259,7 @@
   // THE STASH ITSELF — a zone at the racks (or at a floor safe in a house
   // you bought), so the pile you built is a thing you walk up to.
   I.registerZone({
-    id: "zone-cashstash", kind: "cashstash", prio: 9, driving: false,
+    id: "zone-cashstash", thumb: true, near: 3, kind: "cashstash", prio: 9, driving: false,
     find: function (px, pz) {
       /* YOUR OWN STRONGROOM is a cash stash like the racks and the floor safe,
          so it rides the SAME zone rather than a fourth one. city/propertyvault
@@ -1321,7 +1321,7 @@
     const owed = CS.crewDebt();
     const vaultName = t.vault ? (CBZ.cityPropVault.tierOf(t.vault.rec).name + " · yours") : null;
     return {
-      label: vaultName || (t.home ? (t.home.name + " · floor safe") : "The Freeport racks"),
+      label: vaultName || (t.home ? (t.home.name + " · floor safe") : "Freeport racks"),
       note: s.bags + "/" + s.cap + " bags · $" + s.value.toLocaleString("en-US")
         + (s.stained ? " · $" + s.stained.toLocaleString("en-US") + " stained" : "")
         + (owed && !t.home && !t.vault ? " · crew owed $" + owed.toLocaleString("en-US") : ""),
@@ -1330,7 +1330,7 @@
 
   // THE DOCK — the bulk verb, and the sale board when the place is not yours.
   I.registerZone({
-    id: "zone-freeport", kind: "freeport", prio: 8, driving: false,
+    id: "zone-freeport", thumb: true, near: 3.4, kind: "freeport", prio: 8, driving: false,
     find: function (px, pz) {
       const CS = CBZ.cashStore;
       if (!CS || !CS.warehouse()) return null;
@@ -1448,7 +1448,7 @@
     return { label: "" + (k.charAt(0).toUpperCase() + k.slice(1)) + " gig", note: "At the " + at + pay };
   });
   I.describe("modshop", function () { return { label: "Mod Garage", note: "Sell · respray · armor · booster · turret · rockets" }; });
-  I.describe("self", function () { return { label: "Your pockets", note: "what you're carrying" }; });
+  I.describe("self", function () { return { label: "Pockets", note: "what you're carrying" }; });
   const SEAT_NAMES = { stool: "Bar stool", bench: "Bench", sofa: "Couch", couch: "Couch", booth: "Booth", patio: "Patio chair", waiting: "Waiting chair", chair: "Chair" };
   I.describe("seat", function (s) { return { label: "" + (SEAT_NAMES[s.kind] || "Chair"), note: "Take a seat" }; });
   I.describe("bed", function (b) { return { label: "" + (b.kind === "bedroll" ? "Bedroll" : "Bed"), note: b.kind === "bedroll" ? "A rough sleep, til morning" : "Sleep until morning" }; });
@@ -1552,7 +1552,7 @@
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
-  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Got work?", onSelect: (p) => prospectOrWork(p) });
+  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Ask for work", onSelect: (p) => prospectOrWork(p) });
   I.register("ped:civ", { id: "ped-swing", wheel: true, prio: 10, bad: true, label: "Punch", onSelect: (p) => attack(p) });
 
   // ---- LIVING PED, slot K: the crew ladder (claim-crew > prospect >
@@ -1575,7 +1575,7 @@
     label: function (p) {
       const courting = myProspectStanding() > 0 || (CBZ.cityProspectTask && CBZ.cityProspectTask());
       if (courting && CBZ.cityCanBefriend && CBZ.cityCanBefriend(p)) return "Help";
-      return courting ? "What now?" : "I want in";
+      return courting ? "Ask for task" : "Join gang";
     },
     onSelect: function (p) {
       const rec = joinableGangOf(p);
@@ -1586,7 +1586,7 @@
   });
   // GETTING MADE, asked of one of them to his face: the beating, or the job
   I.register("ped:civ", { id: "ped-put-in-jump", prio: 46, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
-    label: "Get jumped in", onSelect: () => CBZ.cityGangInitiate("jump") });
+    label: "Take beating", onSelect: () => CBZ.cityGangInitiate("jump") });
   I.register("ped:civ", { id: "ped-put-in-hit", prio: 45, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
     label: "Do a hit", onSelect: () => CBZ.cityGangInitiate("work") });
   // a feared ped hands over cash without a fight
@@ -1686,7 +1686,7 @@
   });
   I.register("vehicle", {
     id: "car-boost", slot: "e", ride: true, bad: true, canShow: (car) => !occupied(car) && !car._cineLocked && !car.owned && !car.stolen,
-    label: "Boost it", onSelect: (car) => CBZ.cityEnterVehicle(car),
+    label: "Steal it", onSelect: (car) => CBZ.cityEnterVehicle(car),
   });
   // someone's behind the wheel: the pull-out verb (city/pullout.js) opens the
   // door, drags them out, and you get in
@@ -1843,7 +1843,7 @@
   //      bag / load the shipment" (at the pickup) and "drop off / hand over" (at
   //      the dropoff). Both call gigs.js's advance. Feature-detected end to end. ----
   I.registerZone({
-    id: "zone-gig", kind: "gig", prio: 9, driving: false,
+    id: "zone-gig", thumb: true, look: false, kind: "gig", prio: 9, driving: false,
     find: function (px, pz) {
       if (!gig() || !gigActive()) return null;
       if (!gigAtPickup() && !gigAtDropoff()) return null;

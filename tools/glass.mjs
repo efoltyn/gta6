@@ -449,9 +449,12 @@ export function build(html, S, cls = "", body = PLAY) {
     const hb = id("#hotbar"); let cl = 1e9, cr = -1e9, cb = -1e9;
     if (!/tveh-on/.test(cls)) for (const e of (q(root, "#tbtns")[0] || { kids: [] }).kids) { const r = e.tag && vis(e); if (r) { cl = Math.min(cl, r.l); cr = Math.max(cr, r.r); cb = Math.max(cb, r.b); } }
     const have = cl < cr; let up = 0; if (have && hb && hb.r > cl - 6 && hb.l < cr + 6) up = Math.max(0, Math.round(S.h - hb.t + 10 - (S.h - cb - lift)));
-    let bottom = hb ? Math.round(S.h - hb.t + 12) : 0; const sv = id("#survVerbs"), st = id("#tstick"); if (sv && st && sv.l < st.l + (st.r - st.l) * 0.7 && sv.r > st.l) bottom = Math.max(bottom, Math.round(S.h - st.t + 8));
+    let bottom = hb ? Math.round(S.h - hb.t + 12) : 0; const sv = id("#survVerbs"), st = id("#tstick"); if (sv && st && !q(root, "#survVerbs")[0].cls.includes("wc") && sv.l < st.l + (st.r - st.l) * 0.7 && sv.r > st.l) bottom = Math.max(bottom, Math.round(S.h - st.t + 8));
     if (hb && /tveh-on/.test(cls) && q(root, "#tveh:not(.tv-deck)")[0]) { let bb = -1, ll = 1e9; for (const e of q(root, "#tvBtns .tvbtn, #tvDial")) { const r = vis(e); if (r) { bb = Math.max(bb, r.b); ll = Math.min(ll, r.l); } } if (bb > 0 && hb.r > ll - 6) tvl = Math.max(0, Math.round(bb + tvl - hb.t + 8)); }
-    const w = { "--tb-lift": up + "px", "--tv-lift": tvl + "px" }; if (have) w["--sv-right"] = Math.round(Math.max(112, S.w - cl + 12)) + "px"; if (bottom) w["--sv-bottom"] = "max(" + bottom + "px, 34px)";
+    // the one place of every word (systems/touch.js syncWords asks the same function)
+    const R = (e) => { const r = vis(e); return r ? { x: r.l, y: r.t, w: r.r - r.l, h: r.b - r.t } : null; }, one = (s) => R(q(root, s)[0]), seat = /tveh-on/.test(cls), ex = q(root, "#tExit")[0], exr = ex && ex.r && ex.r.r > ex.r.l ? { x: ex.r.l, y: ex.r.t, w: ex.r.r - ex.r.l, h: ex.r.b - ex.r.t } : null;
+    const wp = TL.wordPlace({ W: S.w, H: S.h, fire: seat ? null : one("#tfire"), deck: seat ? ["#tveh .tvbtn", "#tvDial", "#tvStores"].flatMap((s) => q(root, s)).map(R).filter(Boolean) : null, exit: exr, bar: one("#hotbar") }); root.words = wp;
+    const w = { "--tb-lift": up + "px", "--tv-lift": tvl + "px", "--wc-right": S.w - wp.x + "px", "--wc-bottom": S.h - wp.y + "px" }; if (have) w["--sv-right"] = Math.round(Math.max(112, S.w - cl + 12)) + "px"; if (bottom) w["--sv-bottom"] = "max(" + bottom + "px, 34px)";
     if (JSON.stringify(w) === JSON.stringify(v)) break; lift = up; v = w; mk(v);
   }
   return root;
@@ -474,9 +477,9 @@ const HUD = (o = {}) => `<button id="hudPauseBtn"><i></i><i></i></button><div id
 const THUMBS = (o = {}) => `<div id="touch" style="display:block"><div id="tstick" class="tfixed"><div id="tknob"></div></div><div id="tbtns" class="tslide"><button class="tbtn tbig tfire" id="tfire"></button><button class="tbtn tjump" id="tjump"></button>${o.gun ? `<button class="tbtn tsm" id="tswap"></button><button class="tbtn tsm" id="treload"></button>` : ""}<button class="tbtn tsm" id="taim"></button>${o.scope ? `<button class="tbtn tsm" id="tscope"></button>` : ""}</div></div>`;
 const BAR = (n) => `<div id="hotbar" style="--hb-n:${n};display:flex">${Array.from({ length: n }, (_, i) => `<div class="hb ${i ? "" : "on"}"></div>`).join("")}</div>`;
 const foot = (o = {}) => HUD(o) + THUMBS(o) + BAR(o.bar || 2);
-// (near: on foot, no gun out when they came: systems/touch.js byThumb)
-const DOCK = (L, name, say, near = 1) => `<div id="survVerbs" class="show${near ? " near" : ""}">${L.map((t) => `<button class="svbtn">${say ? `<span class="say">${t}</span>` : t}</button>`).join("")}${name ? `<div class="sv-who">${name}</div>` : ""}</div>`;
-const CINE = (A, near = 1) => { const L = A.length > 2 ? A : A.length > 1 ? ["", A[0], A[1]] : A, row = [2, 0, 1].filter((i) => L[i]); return `<section id="cinePrompt" class="cine-prompt show ready${near ? " near" : ""}" data-input="touch"><div class="cine-deck">${["up", "left", "right"].map((d, i) => `<button class="cine-ans ${L[i] ? "" : "empty"}" data-slot="${d}" data-row="${row.indexOf(i)}">${L[i] || ""}</button>`).join("")}</div><div class="cine-timer"><i></i></div><p class="cine-sub empty"></p></section>`; };
+// (the column of the words, systems/handverbs.js: three at the most, the likeliest first, and that is the lowest)
+const DOCK = (L, name, say) => `<div id="survVerbs" class="show wc">${L.map((t) => `<button class="svbtn${t === "More" ? " more" : ""}">${say ? `<span class="say">${t}</span>` : t}</button>`).join("")}${name ? `<div class="sv-who">${name}</div>` : ""}</div>`;
+const CINE = (A, near = 1) => { const L = A.length > 2 ? A : A.length > 1 ? ["", A[0], A[1]] : A, row = [0, 1, 2].filter((i) => L[i]); return `<section id="cinePrompt" class="cine-prompt show ready" data-input="touch"><div class="cine-deck">${["up", "left", "right"].map((d, i) => `<button class="cine-ans ${L[i] ? "" : "empty"}" data-slot="${d}" data-row="${row.indexOf(i)}">${L[i] || ""}</button>`).join("")}</div><div class="cine-timer"><i></i></div><p class="cine-sub empty"></p></section>`; };
 const EXIT = (t, x, y) => `<button id="tExit" style="left:${x}px;top:${y}px">${t}</button>`;
 const FEED = (n) => `<div id="cityKillFeed">${`<div class="kf"><span class="kf-by">Marcus Webb</span><span class="kf-v">shot</span><span class="kf-t">Dana Okafor</span></div>`.repeat(n)}</div>`;
 const PICK = (n) => `<div id="pickupFeed">${["9mm ammo", "Bolt cutters", "Gold watch"].slice(0, n).map((t) => `<div class="pnRow in"><span class="pnName">${t}</span><span class="pnX">x3</span></div>`).join("")}</div>`;
@@ -504,8 +507,8 @@ function vehicle(btns, S, o = {}) {      // a boat, a tank, a parachute: the row
   if (o.exit) { const s = slot(build(base, S, "tveh-on"), S, 136, 56, ["#tveh .tvbtn", "#tveh #tvDial"]); if (s) ex = EXIT(o.exit, s.x, s.y); } return [base + ex + (o.more || ""), "tveh-on"];
 }
 const standing = (S, o, word) => { const b = foot(o), s = slot(build(b, S), S, 121, 54, ["#tbtns .tbtn"]); return [b + (s ? EXIT(word, s.x, s.y) : "")]; };
-const LIFT = (N, S) => { const h = S.h, fit = Math.max(2, Math.floor((h - (h < 480 ? 96 : 210) - 56) / 49)), cols = Math.min(5, Math.ceil(N / fit)), rows = Math.ceil(N / cols), b = rows <= fit ? 42 : Math.round(Math.max(26, Math.min(40, (h * 0.72 - 56) / rows - 7))); return `<div id="liftPanel" class="on right" style="--b:${b}px"><div class="lpd">3</div><div class="lpg" style="grid-template-columns:repeat(${cols},auto)">${Array.from({ length: rows * cols }, (_, i) => `<div class="lpc">${i < N ? `<button>${N - i}</button>` : ""}</div>`).join("")}</div></div>`; };
-const drive = "steerL steerR brake gas tilt seat view horn dial exit";
+const LIFT = (N, S) => { const h = S.h, room = h - (h < 480 ? 141 : 314), fit = Math.max(2, Math.floor((room + 7) / 49)), cols = Math.min(5, Math.ceil(N / fit)), rows = Math.ceil(N / cols), b = rows <= fit ? 42 : Math.round(Math.max(26, Math.min(40, (room + 7) / rows - 7))); return `<div id="liftPanel" class="on right" style="--b:${b}px"><div class="lpd">3</div><div class="lpg" style="grid-template-columns:repeat(${cols},auto)">${Array.from({ length: rows * cols }, (_, i) => `<div class="lpc">${i < N ? `<button>${N - i}</button>` : ""}</div>`).join("")}</div></div>`; };
+const drive = "steerL steerR brake gas seat horn dial exit";      // (tilt, view and lights stand in the settings)
 
 // ---- THE STATES: name -> [html, more classes on <body>, the classes of <body> if it is not the running game]
 const TITLE = (mode) => `touch touch-tidy ${mode}`, HIDE = (h, id) => h.replace(new RegExp(`(<div id="${id}" class="screen) hidden`), "$1");
@@ -539,14 +542,25 @@ export const STATES = {
   "somebody asks, and you draw your gun": () => [foot({ gun: 1, scope: 1, stars: 1, bar: 7 }) + CINE(["If they come for me, help me", "Money for the treasury", "Nothing at all, thank you"]), "cine-prompt-open"],
   "somebody asks, a full bag": () => [foot({ stars: 1, bar: 9 }) + CINE(["Do it", "Take her alive", "Let her go home"]), "cine-prompt-open"],
   "somebody asks, one answer": () => [foot({}) + CINE(["Understood"]), "cine-prompt-open"],
-  "a man's verbs, a full bag": () => [foot({ bar: 9 }) + DOCK(["Grab", "Tackle", "Shove", "Punch"], "Marcus Webb")],
+  "a man's verbs, a full bag": () => [foot({ bar: 9 }) + DOCK(["Grab", "Shove", "Tackle"], "Marcus Webb")],
   "somebody asks, three long answers": () => [foot({ stars: 1 }) + CINE(["If they come for me, help me", "Money for the treasury", "Nothing at all, thank you"]), "cine-prompt-open"],
   "the room by the week": () => [foot({}) + DOCK(["Take it", "Buy it", "Not today"], "Mrs. Marek", 1)],
   "on the bank's steps": () => [foot({}) + DOCK(["What thing?", "Your wife should know about Thursdays"], "Martin Crewe", 1)],
   "before the casino": () => [foot({}) + DOCK(["Mrs. Ames kept your letter", "Here's twelve thousand", "Hand it over"], "Victor Sloan", 1)],
   "at the garages of the Bullring": () => [foot({}) + DOCK(["What do I do about him?", "How do you take turn two?"], "Walt Pryce", 1)],
   "rent day": () => [foot({}) + DOCK(["Pay $400", "Tomorrow", "I'm leaving"], "Mrs. Marek", 1)],
-  "a man's verbs": () => [foot({}) + DOCK(["Grab", "Tackle", "Shove", "Punch"], "Marcus Webb")],
+  "a man's verbs": () => [foot({}) + DOCK(["Grab", "Shove", "Tackle"], "Marcus Webb")],
+  "at a counter": () => [foot({}) + DOCK(["Silver Chain $120", "Gold Watch $400", "More"], "Jeweler", 1)],
+  "at a counter, a full bag": () => [foot({ bar: 9, stars: 1 }) + DOCK(["Silver Chain $120", "Gold Watch $400", "More"], "Jeweler", 1)],
+  "a man before him": () => [foot({}) + DOCK(["Grab"], "Marcus Webb")],
+  "a car door, and a man beside it": () => [foot({}) + DOCK(["Drive", "Grab"], "Marcus Webb")],
+  "a gun on the grocer": () => [foot({ gun: 1, stars: 1, bar: 5 }) + DOCK(["Rob $450", "Extort"], "Mrs. Marek")],
+  "a gun on the grocer, a rifle": () => [foot({ gun: 1, scope: 1, stars: 1, bar: 7 }) + DOCK(["Rob $450", "Extort"], "Mrs. Marek")],
+  "a man in his hands": () => [foot({}) + DOCK(["Throw", "Drop", "More"], "Marcus Webb")],
+  "at the pump": (S) => { const d = deck("drive", drive, S, { stars: 1 }); d[0] += DOCK(["Fill up $45"], "Pump"); return d; },
+  "a man at the car's window": (S) => { const d = deck("drive", drive, S, { stars: 1 }); d[0] += DOCK(["Pay $120", "Say sorry", "More"], ""); return d; },
+  "on a bench, tired": (S) => { const d = standing(S, {}, "STAND UP"); d[0] += DOCK(["Sleep here"], "The bench"); return d; },
+  "at the President's desk": () => [foot({}) + DOCK(["Answer phone", "Folders 3", "More"], "")],
   "Frontier: two offers": () => [foot({}) + DOCK(["I can drive", "I have no car"], "A woman with a truck", 1)],
   "Frontier: two long offers": () => [foot({}) + DOCK(["Who pays around here?", "Your truck is outside"], "Nell", 1)],
   "Frontier: a load of powder": () => [foot({}) + DOCK(["Load 12, $1,344", "Take one, $112"], "Powder, $112 a crate", 1)],
@@ -555,19 +569,19 @@ export const STATES = {
   "Hands up, five stars, armed": () => [foot({ gun: 1, stars: 1, bar: 7 }) + DOCK(["Hands up"], "Soldiers", 0, 0) + FEED(3)],
   "waypoint on foot": () => [foot({}) + WAY],
   "a delivery on foot": () => [foot({}) + CARGO()],
-  "driving": (S) => deck("drive", drive + (S.w > 700 ? "" : " lamps"), S, { stars: 1, obj: "Drive her to Rivergate", more: FEED(2) }),
+  "driving": (S) => deck("drive", drive, S, { stars: 1, obj: "Drive her to Rivergate", more: FEED(2) }),
   "driving, gun in hand": (S) => deck("drive", drive + " fire", S, { stars: 1, bar: 7, more: PICK(2) }),
   "driving a delivery": (S) => deck("drive", drive, S, { more: CARGO() + WAY }),
   "driving, posted limit and fuel": (S) => deck("drive", drive + " cluster", S, { stars: 1, more: FEED(2) }),
-  "riding, he asks where to": (S) => deck("pax", "take view dial exit", S, { cls: "cine-prompt-open", more: CINE(["The Capitol", "Home"], 0) }),
-  "helicopter, armed": (S) => deck("flight", "pwrUp pwrDn dial exit fire view flare", S, { stars: 1 }),
-  "bomber": (S) => deck("flight", "pwrUp pwrDn dial exit fire view flare bomb stores", S, { stores: 4 }),
-  "fighter, a missile on its way": (S) => { const d = deck("flight", "pwrUp pwrDn dial exit fire view flare", S, { stars: 5 }); d[0] = d[0].replace(/(id="tvFlare" class="[^"]*)/, "$1 is-now").replace(/(id="tvFire" class="[^"]*)/, "$1 is-gun"); return d; },
+  "riding, he asks where to": (S) => deck("pax", "take dial exit", S, { cls: "cine-prompt-open", more: CINE(["The Capitol", "Home"], 0) }),
+  "helicopter, armed": (S) => deck("flight", "pwrUp pwrDn dial exit fire flare", S, { stars: 1 }),
+  "bomber": (S) => deck("flight", "pwrUp pwrDn dial exit fire flare bomb stores", S, { stores: 4 }),
+  "fighter, a missile on its way": (S) => { const d = deck("flight", "pwrUp pwrDn dial exit fire flare", S, { stars: 5 }); d[0] = d[0].replace(/(id="tvFlare" class="[^"]*)/, "$1 is-now").replace(/(id="tvFire" class="[^"]*)/, "$1 is-gun"); return d; },
   "falling": (S) => vehicle(pill("tvChute", "PULL", "tv-big tv-go"), S),
-  "boat": (S) => vehicle(pill("tvBrake", "ASTERN", "tv-big tv-warn") + pill("tvView", "VIEW", "tv-sm"), S, { exit: "GET UP", stars: 1 }),
+  "boat": (S) => vehicle(pill("tvBrake", "ASTERN", "tv-big tv-warn"), S, { exit: "GET UP", stars: 1 }),
   "tank": (S) => vehicle(pill("tvHoming", "HOMING", "tv-sm") + pill("tvFire", "", "tv-fire"), S, { exit: "CLIMB OUT", stars: 1 }),
   "rocket truck": (S) => vehicle(pill("tvTarget", "TARGET", "tv-sm tv-go") + pill("tvFire", "", "tv-fire"), S, { exit: "GET OUT", more: inl("src/city/militaryvehicles.js", "cityLauncherHud", "PATRIOT M903 * 4 PAC-3 * TARGET 1240m * READY * TAP FIRE") }),
-  "swimming, at the quay": (S) => vehicle(pill("tvDive", "DIVE", "tv-big") + pill("tvRise", "RISE", "tv-big tv-go"), S, { more: inl("src/city/swim.js", "citySwimPrompt", `<button class="tpill">Climb out</button>`) }),
+  "swimming, at the quay": (S) => vehicle(pill("tvDive", "DIVE", "tv-big") + pill("tvRise", "RISE", "tv-big tv-go"), S, { more: DOCK(["Climb out"], "") }),
   "on a horse, armed": (S) => standing(S, { gun: 1, stars: 1, bar: 5 }, "GET OFF"),
   "sitting on a bench": (S) => standing(S, {}, "STAND UP"),
   "cuffed": () => [foot({ stars: 1 }), "cuffed"],

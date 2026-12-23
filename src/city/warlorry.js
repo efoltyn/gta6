@@ -143,10 +143,10 @@
   function wire() {
     const I = CBZ.interactions; if (wire.done || !I || !I.registerZone) return; wire.done = true;
     const token = function (x, z) { if (!L.car) return null; if (L.rides) { zone.x = x; zone.z = z; return zone; } if (L.state !== "wait" || !VO().state().stage) return null; const q = out(0, TAIL + 0.6); zone.x = q.x; zone.z = q.z; return Math.hypot(q.x - x, q.z - z) < 3.6 ? zone : null; };
-    I.registerZone({ id: "war-lorry", kind: "warlorry", prio: 60, radius: 4, find: token, options: [
+    I.registerZone({ id: "war-lorry", thumb: "foot seat armed", look: false, kind: "warlorry", prio: 60, radius: 4, find: token, options: [
       { id: "war-lorry-on", slot: "e", label: "Get on", canShow: function () { return !L.rides; }, onSelect: on },
       { id: "war-lorry-off", slot: "e", label: "Get off", canShow: function () { return L.rides && !L.off; }, onSelect: function () { L.off = true; } },
-      { id: "war-lorry-doze", offer: true, slot: "j", label: "Close your eyes", canShow: function () { return L.rides && !L.off && !L.dozed && far(); }, onSelect: doze }] });
+      { id: "war-lorry-doze", offer: true, slot: "j", label: "Sleep", canShow: function () { return L.rides && !L.off && !L.dozed && far(); }, onSelect: doze }] });
   }
   function step(dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") { if (L.car) drop(); return; } const V = VO(), w = V && V.war ? V.war() : null, P = you(); if (!P) return; wire();

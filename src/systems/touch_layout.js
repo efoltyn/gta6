@@ -547,10 +547,40 @@
   function lampsFit(W, H, seat) { return !(seat && W > H && W < 700); }
   // no room for BOOST on the smallest phone held sideways: it pushed the way out off the glass (the choice wheel has it there)
   function boostFit(W, H) { return !(W > H && W < 640); }
-  const api = { lampsFit: lampsFit, boostFit: boostFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
+  /* ---- THE ONE PLACE OF EVERY WORD ------------------------------------------
+     OWNER (2026-12-23): "interaction options are all over the screen they should be more intentionally and better layout
+     for phone and desktop not blocking things but not avoiding blocking things intentional better placement".
+     Whatever can be done is one short column, always here, and it does not step aside for what lies behind it:
+       a phone held upright    over the round buttons, their right edge its right edge, the likeliest word lowest
+       held sideways, a tablet left of the round buttons, standing on the bar
+       in a seat, upright      over the way out, in the water over the buttons of that corner (on its side as on foot)
+       a screen with a mouse   right of the crosshair, downward from it, the likeliest on top
+     o.W, o.H  the glass     o.fire  FIRE's rect     o.bar, o.exit  the hotbar's and the way out's rects or null
+     o.deck    [rect] the controls of a vehicle, null on foot
+     -> { x, y, rows }  touch: x the RIGHT edge, y the BOTTOM edge, rows how many words stand there (3 at most)
+        mouse: x the LEFT edge, y the TOP edge */
+  const WORD_H = function (W, H) { return H <= 480 ? 42 : W >= 700 && H >= 550 ? 58 : 48; };
+  function wordPlace(o) {
+    const W = o.W, H = o.H;
+    if (o.mouse) return { x: Math.round(W / 2 + Math.max(90, Math.min(150, W * 0.08))), y: Math.round(H * 0.5 - 12), rows: 3 };
+    const up = W <= 560, small = H <= 560, gap = small ? 9 : 12, inner = small ? 46 : 52, wh = WORD_H(W, H), wg = H <= 480 ? 6 : 8, f = o.fire;
+    let x, y; const over = function (q) { x = Math.min(W - 12, Math.round(q.x + q.w)); y = Math.round(q.y - 10); };
+    if (o.deck && o.deck.length) {
+      let t = null, l = null; for (const r of o.deck) if (r.x + r.w / 2 > W / 2) { if (!t || r.y < t.y) t = r; if (!l || r.x < l.x) l = r; }
+      if (up && o.exit) over(o.exit); else if (up) { x = W - 12; y = t ? Math.round(t.y - 10) : H - 214; } else { x = Math.round(l ? l.x - 12 : W - 153); y = Math.round(o.bar ? o.bar.y - 10 : H - 34); }
+    } else {
+      if (!f) { x = W - (up ? 16 : 28 + (small ? 70 : 84) + gap + inner); y = H - (up ? small ? 230 : 254 : 85); }
+      else if (up) { x = Math.round(f.x + f.w); y = Math.round(f.y + f.h - 3 * inner - 2 * gap - 12); }          // (over the taller of the two columns: aim, reload, swap)
+      else { x = Math.round(f.x - gap - inner - 12); y = Math.round(o.bar ? o.bar.y - 10 : f.y + f.h); }
+    }
+    if (o.exit && !(up && o.deck) && o.exit.x < x && o.exit.x + o.exit.w > x - 190 && o.exit.y < y && o.exit.y + o.exit.h > y - 3 * wh - 2 * wg) over(o.exit);
+    const fit = Math.max(1, Math.floor((y - (up ? 60 : 44) - 22 + wg) / (wh + wg))); return { x: x, y: y, rows: Math.min(3, fit) };
+  }
+  const api = { wordPlace: wordPlace, lampsFit: lampsFit, boostFit: boostFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ || (root.CBZ = {});
     CBZ.touchLayout = api;
+    if (!CBZ.wordPlace && root.document) CBZ.wordPlace = function () { return wordPlace({ W: root.innerWidth, H: root.innerHeight, mouse: true }); };          // (a glass: systems/touch.js)
   }
 })(typeof window !== "undefined" ? window : null);

@@ -343,7 +343,7 @@
   function wireVerb() {
     if (wireVerb.done || !CBZ.interactions || !CBZ.interactions.registerZone) return; wireVerb.done = true;
     const at = function (m) { m.root.getWorldPosition(_c); return { m: m, x: _c.x, z: _c.z, pos: { x: _c.x, y: _c.y + 1, z: _c.z } }; };
-    CBZ.interactions.registerZone({ id: "zone-gunmount", kind: "gun", prio: 60, radius: 3, find: function () { const m = mine || near(CBZ.player); return m ? at(m) : null; },
+    CBZ.interactions.registerZone({ id: "zone-gunmount", thumb: "foot seat armed", look: false, kind: "gun", prio: 60, radius: 3, find: function () { const m = mine || near(CBZ.player); return m ? at(m) : null; },
       options: [{ id: "gunmount-man", slot: "e", prio: 30, label: function () { return mine ? "Let go" : "Man the gun"; }, canShow: function (t) { return !!t; }, onSelect: function (t) { if (mine) letGo(); else take(t.m); } }] });
   }
 

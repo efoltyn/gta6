@@ -186,34 +186,34 @@
   const ANSWERS = {
     hello: function () {
       const F = flat(), end = function (l) { F.hi = 1; K.save(); bye(l); }; if (!F) return [];
-      return [{ id: "flat-yes", label: "You'll have it", fn: function () { end("That's what the last one said."); } }, { id: "flat-how", label: "Where do I get two hundred?", fn: function () { end("There's a man on the corner, he gives people parcels to carry."); S.more = "I don't ask what's in them. I ask on " + dayName(F.paid) + "."; } }];
+      return [{ id: "flat-yes", label: "Accept", fn: function () { end("That's what the last one said."); } }, { id: "flat-how", label: "Ask for work", fn: function () { end("There's a man on the corner, he gives people parcels to carry."); S.more = "I don't ask what's in them. I ask on " + dayName(F.paid) + "."; } }];
     },
     show: function () {
       const lot = S.lot, r = rentOf(lot), buy = Z().buyPriceForLot(lot), L = [];
-      if (!H().hasKey(lot)) L.push({ id: "room-see", label: "Show me", fn: function () { if (!H().view(lot)) return; const q = place(lot); S.shown = true; talk(q.up ? q.up + ". Go up and look. My knees stay here." : "Go in, look round. I'll wait here."); hold("look"); } });
-      L.push({ id: "room-take", label: "Take it", fn: function () {
+      if (!H().hasKey(lot)) L.push({ id: "room-see", label: "See room", fn: function () { if (!H().view(lot)) return; const q = place(lot); S.shown = true; talk(q.up ? q.up + ". Go up and look. My knees stay here." : "Go in, look round. I'll wait here."); hold("look"); } });
+      L.push({ id: "room-take", label: "Rent room", fn: function () {
         if (!H().buy(lot, "rent", null)) { talk(money(r) + ". The first week I want up front."); return; }
         const B = book(), Q = lease(); B.at = null; K.save(); bye("Every " + dayName(Q.paid) + ". I come to the door for it."); S.more = "There's a safe in there. Use it. People get robbed."; } });
       if (buy != null && funds() >= buy && H().hasKey(lot)) L.push({ id: "room-buy", label: "Buy it", fn: function () { if (!H().buy(lot, "cash", null)) return; const B = book(); B.at = null; K.save(); bye("Then it's yours. All of it. The key."); S.more = "There's a safe in there. Use it. People get robbed."; } });
-      L.push({ id: "room-no", label: "Not today", fn: function () { const B = book(); B.no = K.day(); K.save(); bye("I'm here every day till nine. Until somebody takes it."); } });
+      L.push({ id: "room-no", label: "Reject", fn: function () { const B = book(); B.no = K.day(); K.save(); bye("I'm here every day till nine. Until somebody takes it."); } });
       return L;
     },
     rent: function () {
       const Q = lease(), L = []; if (!Q || !Q.weeks) return L; const due = Q.weeks * Q.rent, n = Q.weeks;
       if (funds() >= due) L.push({ id: "rent-pay", label: "Pay " + money(due), fn: function () { const first = Q.flat && !Q.L.first && K.day() === Q.paid; if (!Z().payRent(Q.id)) return; S.p.cash = (S.p.cash | 0) + due; bye(n > 1 ? "There. Was that so hard?" : "Thank you. Next " + dayName(Q.L.paid) + ", then."); if (first) S.more = "You're the first in that room who paid on the day."; } });
-      L.push({ id: "rent-later", label: "Tomorrow", fn: function () { const again = Q.L.asked != null; Q.L.asked = K.day(); Z().saveLeases(); bye(Q.flat && K.day() > Q.paid ? "Tomorrow I change the lock. I mean it." : n > 1 ? "On " + dayName(Q.L.paid) + " I change the lock. I mean it." : again ? "You said that yesterday." : "Tomorrow, then. I'll be here."); } });
-      if (n === 1) L.push({ id: "rent-out", label: "I'm leaving", fn: function () { H().moveOut(S.lot, null); Z().endRent(Q.id); bye("Leave me the key. You were no trouble."); } });
+      L.push({ id: "rent-later", label: "Pay later", fn: function () { const again = Q.L.asked != null; Q.L.asked = K.day(); Z().saveLeases(); bye(Q.flat && K.day() > Q.paid ? "Tomorrow I change the lock. I mean it." : n > 1 ? "On " + dayName(Q.L.paid) + " I change the lock. I mean it." : again ? "You said that yesterday." : "Tomorrow, then. I'll be here."); } });
+      if (n === 1) L.push({ id: "rent-out", label: "Move out", fn: function () { H().moveOut(S.lot, null); Z().endRent(Q.id); bye("Leave me the key. You were no trouble."); } });
       return L;
     },
     shut: function () {
       const Q = lease(), L = []; if (!Q || Q.shut == null) return L; const due = Q.weeks * Q.rent;
       if (funds() >= due) L.push({ id: "shut-pay", label: "Pay " + money(due), fn: function () { if (!Z().payRent(Q.id)) return; S.p.cash = (S.p.cash | 0) + due; bye("Here. The new key. Don't make me do that again."); } });
-      L.push({ id: "shut-things", label: "My things are in there", fn: function () { talk("And there they stay. Until " + dayName(Q.shut + PER) + "."); S.mute = 0; } }); return L;
+      L.push({ id: "shut-things", label: "Ask for things", fn: function () { talk("And there they stay. Until " + dayName(Q.shut + PER) + "."); S.mute = 0; } }); return L;
     },
     box: function () {
       const B = book(), X = B && B.box; if (!X) return []; const own = Math.min(X.cash, X.owe), rest = X.owe - own;
-      if (rest > 0 && funds() < rest) return [{ id: "box-short", label: "What do I owe you?", fn: function () { talk(money(rest) + ". Then you can have them."); } }];
-      return [{ id: "box-take", label: rest > 0 ? "Settle up, " + money(rest) : "Give me my things", fn: function () {
+      if (rest > 0 && funds() < rest) return [{ id: "box-short", label: "Ask debt", fn: function () { talk(money(rest) + ". Then you can have them."); } }];
+      return [{ id: "box-take", label: rest > 0 ? "Pay " + money(rest) : "Take things", fn: function () {
         if (rest > 0) { const c = Math.min(g.cash || 0, rest); g.cash -= c; if (rest > c) g.cityBank = Math.max(0, (g.cityBank || 0) - (rest - c)); }
         if (X.cash > own) CBZ.city.addCash(X.cash - own); if (CBZ.unlockWeapon) for (const id of X.guns) safe(function () { CBZ.unlockWeapon(id, {}); }, 0); B.box = null; if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); K.save();
         bye(own > 0 ? "What you owed I took out of it. Here's the rest." : "Here. That's everything."); } }];

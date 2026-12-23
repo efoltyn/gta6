@@ -27,8 +27,8 @@
   const rect=i=>{const [,x,z]=F.places[i],t=F.towns&&F.towns[i],r=t&&t.layout&&t.layout.rect;return r?{cx:(r.minX+r.maxX)/2,cz:(r.minZ+r.maxZ)/2,hx:(r.maxX-r.minX)/2,hz:(r.maxZ-r.minZ)/2}:{cx:x,cz:z,hx:i?132:180,hz:132};};
   const union=L=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const r of L){a=Math.min(a,r.cx-r.hx);b=Math.max(b,r.cx+r.hx);c=Math.min(c,r.cz-r.hz);d=Math.max(d,r.cz+r.hz);}return{cx:(a+b)/2,cz:(c+d)/2,hx:(b-a)/2,hz:(d-c)/2};};
   F.nation=()=>{
-    const states=[];for(const [id,nm,L] of STATES){const towns=L.filter(i=>F.places[i]).map(i=>({id:F.townId(i),i,name:name(i),rect:rect(i)}));if(towns.length)states.push({id,name:nm,rect:union(towns.map(t=>t.rect)),towns});}
-    return{name:"Republic of Frontier",states,fort:{cx:-3160,cz:-2350,hx:240,hz:250}};
+    const states=[];for(const [id,nm,L] of STATES){const towns=L.filter(i=>F.places[i]).map(i=>({id:F.townId(i),i,name:name(i),rect:rect(i),start:i&&F.realm?F.realm.start(i):null}));if(towns.length)states.push({id,name:nm,rect:union(towns.map(t=>t.rect)),towns});}
+    return{name:F.realm?F.realm.name(0):"Republic of Frontier",states,fort:{cx:-3160,cz:-2350,hx:240,hz:250}};
   };
   // the mayors who stand in their towns are the ones who hold the office (life.js)
   F.holder=id=>{const i=F.places.findIndex((p,k)=>F.townId(k)===id),m=i>=0&&F.mayors&&F.mayors[i];return m?{name:m[0],gender:m[1]}:null;};

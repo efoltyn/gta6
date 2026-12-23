@@ -1130,21 +1130,21 @@
     };
     const mine = mineNow;
     give(V.promoter, "promoter", [
-      { id: "take", label: function () { return "Take the fight, " + fmt(OFFER ? OFFER.purse : 0); }, show: function () { return !!OFFER; }, run: takeFight },
-      { id: "pass", label: "Not tonight", show: function () { return !!OFFER; }, run: passFight },
-      { id: "ask", label: "Ask about a fight", show: function () { return !OFFER && !mine(); }, run: askFight },
+      { id: "take", label: function () { return "Accept " + fmt(OFFER ? OFFER.purse : 0); }, show: function () { return !!OFFER; }, run: takeFight },
+      { id: "pass", label: "Reject", show: function () { return !!OFFER; }, run: passFight },
+      { id: "ask", label: "Ask for fight", show: function () { return !OFFER && !mine(); }, run: askFight },
       { id: "off", label: "Call it off", show: function () { return mine() && BOUT.phase === "wait"; }, run: callOff },
-      { id: "record", label: "Ask about your record", show: function () { return !OFFER && !mine(); }, run: tellRecord },
+      { id: "record", label: "Ask record", show: function () { return !OFFER && !mine(); }, run: tellRecord },
     ]);
     give(V.bookie, "bookie", [
-      { id: "bet", label: "Bet on the undercard", show: function () { return !(CBZ.betSlip && CBZ.betSlip.isOpen && CBZ.betSlip.isOpen()); }, run: askBet },
+      { id: "bet", label: "Bet", show: function () { return !(CBZ.betSlip && CBZ.betSlip.isOpen && CBZ.betSlip.isOpen()); }, run: askBet },
     ]);
     give(V.cutman, "cutman", [
-      { id: "bell", label: "Answer the bell", slot: "e", show: cornerNow, run: answerBell },
-      { id: "ice", label: function () { return "Ice, " + fmt(CUT.ice); }, show: function () { return cornerNow() && BOUT.red.cutLeft > 0; }, run: function () { cutBuy("ice"); } },
-      { id: "air", label: function () { return "Oxygen, " + fmt(CUT.air); }, show: function () { return cornerNow() && BOUT.red.cutLeft > 0; }, run: function () { cutBuy("air"); } },
-      { id: "pep", label: function () { return "Adrenaline, " + fmt(CUT.pep); }, show: function () { return cornerNow() && BOUT.red.cutLeft > 0; }, run: function () { cutBuy("pep"); } },
-      { id: "towel", label: "Throw in the towel", wheel: true, bad: true, show: cornerNow, run: towel },
+      { id: "bell", label: "Fight on", slot: "e", show: cornerNow, run: answerBell },
+      { id: "ice", label: function () { return "Buy ice " + fmt(CUT.ice); }, show: function () { return cornerNow() && BOUT.red.cutLeft > 0; }, run: function () { cutBuy("ice"); } },
+      { id: "air", label: function () { return "Buy oxygen " + fmt(CUT.air); }, show: function () { return cornerNow() && BOUT.red.cutLeft > 0; }, run: function () { cutBuy("air"); } },
+      { id: "pep", label: function () { return "Buy shot " + fmt(CUT.pep); }, show: function () { return cornerNow() && BOUT.red.cutLeft > 0; }, run: function () { cutBuy("pep"); } },
+      { id: "towel", label: "Give up", wheel: true, bad: true, show: cornerNow, run: towel },
       { id: "talk", label: "Talk", slot: "e", show: function () { return !cornerNow(); }, run: cutmanTalk },
     ]);
   }

@@ -79,6 +79,26 @@
       kesh:     { jet: 2,  heavy: 0, b2: 0, warhead: 0, mop: 0 },
       mbeya:    { jet: 0,  heavy: 0, b2: 0, warhead: 0, mop: 0 },
     },
+    /* ---- the fifteen small countries of Frontier (src/frontier/town_bases.js; ids as F.townId gives them): what each of them
+       has on its first day. No two the same, and each what its town lives on: the oil and the port can pay for aeroplanes, an
+       orchard has twenty men and a lorry. */
+    small: {
+      frontier1:  { soldiers: 140, jet: 0, missiles: 0, readiness: 0.6 },    // Salt Flats, on the border
+      frontier2:  { soldiers: 45,  jet: 0, missiles: 0, readiness: 0.45 },   // Pinecrest
+      frontier3:  { soldiers: 60,  jet: 0, missiles: 0, readiness: 0.4 },    // Westhaven
+      frontier4:  { soldiers: 110, jet: 0, missiles: 0, readiness: 0.5 },    // Cape Harbor
+      frontier5:  { soldiers: 90,  jet: 1, missiles: 0, readiness: 0.7 },    // Lantern Key: few, and paid well
+      frontier6:  { soldiers: 50,  jet: 0, missiles: 0, readiness: 0.5 },    // Coldwater
+      frontier7:  { soldiers: 220, jet: 5, missiles: 4, readiness: 0.6 },    // Mesa Verde: oil
+      frontier8:  { soldiers: 70,  jet: 0, missiles: 0, readiness: 0.55 },   // Red Bluff
+      frontier9:  { soldiers: 125, jet: 0, missiles: 0, readiness: 0.5 },    // Iron Pass
+      frontier10: { soldiers: 85,  jet: 2, missiles: 0, readiness: 0.5 },    // Marigold: an airfield of its own
+      frontier11: { soldiers: 25,  jet: 0, missiles: 0, readiness: 0.3 },    // Copper Bend
+      frontier12: { soldiers: 190, jet: 3, missiles: 2, readiness: 0.55 },   // Southport: the port
+      frontier13: { soldiers: 20,  jet: 0, missiles: 0, readiness: 0.35 },   // Orchard Row
+      frontier14: { soldiers: 135, jet: 1, missiles: 0, readiness: 0.5 },    // Rivergate
+      frontier15: { soldiers: 35,  jet: 0, missiles: 0, readiness: 0.45 },   // Timberline
+    },
     // ---- BUNKERS. roofCE = metres of concrete-equivalent over the room
     // (city/bunkers.js); a GBU-57 dropped by a B-2 from 900 m gets ~4.4 m, and
     // a second one in the same hole goes on from the bottom of the first. So a

@@ -338,7 +338,7 @@
     if (wireInteraction._done) return true;
     const I = CBZ.interactions;
     I.registerSource({
-      id: "src-milveh", kind: "milvehicle", layers: ["milvehicle"], prio: 3, driving: false,
+      id: "src-milveh", thumb: "armed", rides: true, near: 3.6, kind: "milvehicle", layers: ["milvehicle"], prio: 3, driving: false,
       find: function (px, pz, ctx, push) {
         const py = ctx && ctx.pos && ctx.pos.y != null ? ctx.pos.y + 0.9 : null;
         const v = CBZ.cityNearestMilitaryVehicle && CBZ.cityNearestMilitaryVehicle(px, pz, 5.5, py);

@@ -316,9 +316,9 @@
   // white trousers (slot bottom) — the summer/formal bottom.
   clothing("pants_white", "bottom", 4, 80, "White Trousers", FIT_HEX.white);
   // bomber (slot outer) — solid shell w/ ribbed hem, a streetwear staple.
-  clothing("jacket_bomber", "outer", 6, 300, "Bomber Jacket (Composable)", FIT_HEX.black);
+  clothing("jacket_bomber", "outer", 6, 300, "Black Bomber", FIT_HEX.black);
   // tuxedo (slot outer) — the painted formal special; the apex of the rack.
-  clothing("tuxedo", "outer", 20, 2500, "Tuxedo (Composable)", FIT_HEX.black);
+  clothing("tuxedo", "outer", 20, 2500, "Evening Tuxedo", FIT_HEX.black);
 
   // ---- PAINTED FULL-LOOK SUITS (visualId "suit_N" ↔ clothes.js SUIT_STYLES[N]) ----
   // These are the apex of the rack: complete painted tailoring (jacket+shirt+
@@ -384,15 +384,18 @@
   jewel("watch_gold",  "watch", 14, 18000, "Gold Watch",         "watchGold");
   jewel("watch_iced",  "watch", 26, 45000, "Iced-Out Watch",     "watchIced");
   // chains (slot chain). bling.js chainGold / chainIced looks map 1:1.
-  jewel("chain_gold",  "chain", 7,  600,   "Gold Chain (Composable)",  "chainGold");
-  jewel("chain_iced",  "chain", 22, 8500,  "Iced Chain (Composable)",  "chainIced");
+  jewel("chain_gold",  "chain", 7,  600,   "Gold Curb Chain",  "chainGold");
+  jewel("chain_iced",  "chain", 22, 8500,  "Iced Curb Chain",  "chainIced");
   // ring (slot ring). bling.js `ring` = a band round the finger with a stone.
-  jewel("ring_diamond", "ring", 10, 1500,  "Diamond Ring (Composable)", "ring");
+  jewel("ring_diamond", "ring", 10, 1500,  "Solitaire Ring", "ring");
   // grill (slot glasses — the mouth piece rides the face slot like the legacy
   // Diamond Grill, and the look is what sends it to the MOUTH). bling.js has a
   // real grill (six teeth) — this row used to claim it did not and fall back to
   // the ring glint, which is why a $4,000 grill showed up as a dot on a hand.
-  jewel("grill_diamond", "glasses", 12, 4000, "Diamond Grill (Composable)", "grill");
+  jewel("grill_diamond", "glasses", 12, 4000, "Six-Tooth Grill", "grill");
+
+  // (a word of the workshop stood on six price tags, "Gold Chain (Composable)": who carries one under its old name still has it)
+  Object.entries({"Bomber Jacket (Composable)": "Black Bomber", "Tuxedo (Composable)": "Evening Tuxedo", "Gold Chain (Composable)": "Gold Curb Chain", "Iced Chain (Composable)": "Iced Curb Chain", "Diamond Ring (Composable)": "Solitaire Ring", "Diamond Grill (Composable)": "Six-Tooth Grill"}).forEach(function (q) { Object.defineProperty(ITEMS, q[0], { value: ITEMS[q[1]], enumerable: false }); });
 
   const SHOP_STOCK = {
     guns:        ["Pistol", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "AK-47", "LMG", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],

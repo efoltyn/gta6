@@ -815,7 +815,7 @@
     const I = CBZ.interactions;
     const RADIUS = 3.4;
     I.registerZone({
-      id: "plots-sale", kind: "sale-sign", radius: RADIUS,
+      id: "plots-sale", thumb: true, kind: "sale-sign", radius: RADIUS,
       find: function (px, pz) {
         let best = null, bd = RADIUS * RADIUS;
         for (const s of signs) {
@@ -831,7 +831,7 @@
       },
       options: [
         // your own sign: it comes down again
-        { id: "plots-sale-down", slot: "e", prio: 4, campaignSafe: true, label: "Take the sign down",
+        { id: "plots-sale-down", slot: "e", prio: 4, campaignSafe: true, label: "Remove sign",
           canShow: function (t) { return !!(t && t.lot && mySale(t.lot)); },
           onSelect: function (t) { unlist(mySale(t.lot)); refreshSigns(true); } },
         // a house: the lockbox on the post. Look round before you buy.
@@ -839,7 +839,7 @@
           canShow: function (t) { const H = CBZ.cityHome; return !!(t && t.lot && !mySale(t.lot) && !isSold(t.lot) && isHouseLot(t.lot) && H.hasKey && !H.hasKey(t.lot)); },
           onSelect: function (t) { CBZ.cityHome.view(t.lot); } },
         // by the week: whoever lets it comes out of the door (city/landlady.js)
-        { id: "plots-sale-ring", slot: "i", prio: 3, campaignSafe: true, label: "Ring the bell",
+        { id: "plots-sale-ring", slot: "i", prio: 3, campaignSafe: true, label: "Ring bell",
           canShow: function (t) { return !!(t && t.lot && !mySale(t.lot) && CBZ.landlady && CBZ.landlady.lets(t.lot)); },
           onSelect: function (t) { CBZ.landlady.offer(t.lot, true); if (CBZ.sfx) CBZ.sfx("doorbell"); } },
         // a shop, a block, a plot: E buys it. A house is a deliberate hand.
@@ -850,7 +850,7 @@
           canShow: function (t) { return !!(t && t.lot && !mySale(t.lot) && !isSold(t.lot) && isHouseLot(t.lot)); },
           onSelect: function (t) { dealAt(t.lot, "cash"); } },
         { id: "plots-sale-finance", wheel: true, prio: 1, campaignSafe: true,
-          label: function (t) { const z = Z(), fq = z && z.financeQuoteForLot ? z.financeQuoteForLot(t.lot) : null; return fq ? "Finance " + money(fq.down) + " down" : "Finance"; },
+          label: function (t) { const z = Z(), fq = z && z.financeQuoteForLot ? z.financeQuoteForLot(t.lot) : null; return fq ? "Finance " + money(fq.down) : "Finance"; },
           canShow: function (t) {
             const z = Z(); if (!t || !t.lot || !z || mySale(t.lot) || isSold(t.lot) || !z.financeByLot || !(z.canBuyLot && z.canBuyLot(t.lot))) return false;
             const fq = z.financeQuoteForLot ? z.financeQuoteForLot(t.lot) : null;
@@ -870,15 +870,15 @@
       { id: "plots-own-look", slot: "e", prio: 4, campaignSafe: true, label: "Look it over",
         canShow: function (t) { return !!(t && t.plot); }, onSelect: function (t) { lookOver(t.plot); } },
       { id: "plots-own-sell", slot: "e", hold: true, prio: 4, campaignSafe: true,
-        label: function (t) { const z = Z(), p = t && t.plot && z && z.sellPriceForLot ? z.sellPriceForLot(t.plot.lot) : null; return "Put it up for sale" + (p != null ? " " + money(p) : ""); },
+        label: function (t) { const z = Z(), p = t && t.plot && z && z.sellPriceForLot ? z.sellPriceForLot(t.plot.lot) : null; return "List" + (p != null ? " " + money(p) : ""); },
         canShow: function (t) { return !!(t && t.plot && !t.plot.data.sale); },
         onSelect: function (t) { if (listForSale(t.plot)) refreshSigns(true); } },
-      { id: "plots-own-unsell", slot: "e", hold: true, prio: 4, campaignSafe: true, label: "Take the sign down",
+      { id: "plots-own-unsell", slot: "e", hold: true, prio: 4, campaignSafe: true, label: "Remove sign",
         canShow: function (t) { return !!(t && t.plot && t.plot.data.sale); },
         onSelect: function (t) { if (unlist(t.plot)) refreshSigns(true); } },
       // the contractor: asked for twice, because it cannot be put back
       { id: "plots-own-demolish", wheel: true, prio: 3, campaignSafe: true, bad: true,
-        label: function (t) { const q = t && t.plot ? demoQuote(t.plot) : null; return (sureDemo === (t && t.plot && t.plot.id) && clock < sureDemoT ? "Yes, knock it down " : "Have it knocked down ") + (q && q.ok ? money(q.cost) : ""); },
+        label: function (t) { const q = t && t.plot ? demoQuote(t.plot) : null; return (sureDemo === (t && t.plot && t.plot.id) && clock < sureDemoT ? "Confirm " : "Demolish ") + (q && q.ok ? money(q.cost) : ""); },
         canShow: function (t) { const q = t && t.plot && !t.plot.lot.demolished && !pendingDemo ? demoQuote(t.plot) : null; return !!(q && q.ok && canAfford(q.cost)); },
         onSelect: function (t) {
           const plot = t.plot;
@@ -901,7 +901,7 @@
         })(i) });
     }
     I.registerZone({
-      id: "plots-own", kind: "property", radius: RADIUS,
+      id: "plots-own", thumb: true, kind: "property", radius: RADIUS,
       find: function (px, pz) {
         let best = null, bd = RADIUS * RADIUS;
         for (const mk of markers.values()) {

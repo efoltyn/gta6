@@ -186,12 +186,12 @@
     const car = offer(lot);
     if (car) {
       const m = modelOf(car);
-      add("trade-sell", "Sell him the " + m.name + " " + money(resaleOf(car, lot)), function (vv) { sell(vv, lot); },
+      add("trade-sell", "Sell " + m.name + " " + money(resaleOf(car, lot)), function (vv) { sell(vv, lot); },
         condWord(conditionOf(car)) + (car.owned ? "" : ", hot") + (isHot(m.name) ? ", in demand" : ""));
-      if (conditionOf(car) < 0.95) add("trade-recon", "Recondition it " + money(reconCost(car)), function (vv) { recondition(vv, lot); });
+      if (conditionOf(car) < 0.95) add("trade-recon", "Fix up " + money(reconCost(car)), function (vv) { recondition(vv, lot); });
     }
-    add("trade-market", "What's selling", function (vv) { whatSells(vv); });
-    if (washable() >= 100) add("trade-wash", "Wash " + money(washable()) + " through the books", function (vv) { launder(vv); });
+    add("trade-market", "Ask demand", function (vv) { whatSells(vv); });
+    if (washable() >= 100) add("trade-wash", "Wash " + money(washable()), function (vv) { launder(vv); });
   });
 
   // ---- the car you drove last, and the market's drift ---------------------------

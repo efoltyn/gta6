@@ -493,6 +493,29 @@
     return LENS[lensAt];
   }
 
+  /* AND IN THE AIR. It stood at 0.75 m whatever one flew, for the sake of nothing: the lens hangs 15 to 35 m behind an
+     aircraft. A buffer that begins at 0.75 tells two level surfaces h apart from H above them only out to h x 8.4 million / H
+     metres: the painted ground of a base, four and a half centimetres over the land, was undecided in 48 to 95 of a hundred
+     of its pixels from 614 m up, the whole base boiling between sand and asphalt all the way in (owner, 2026-12-23, from the
+     B-2). So: a third of the way to his own machine, less the nearer the ground or a wall comes, in steps, down at once
+     and up after half a second. Under a parachute, in the cockpit and in a door it is 0.75 as ever.
+       lens: metres from the lens to him; clear: metres of air round the lens */
+  const AIR = [0.75, 2, 4, 8]; let airAt = 0, airT = 0;
+  CBZ.airNear = function (lens, clear) { const r = Math.min(lens * 0.3, clear * 0.7); let k = 0; while (k < 3 && r >= AIR[k + 1]) k++; return AIR[k]; };
+  function airNear(dt) {
+    const c = CBZ.camera.position, P = CBZ.player, p = P && P.pos; let want = AIR[0];
+    if (p && !(CBZ.fpsActive && CBZ.fpsActive()) && !(CBZ.cockpitViewActive && CBZ.cockpitViewActive())) {
+      const lens = Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z); let clear = c.y - (CBZ.floorAt ? +CBZ.floorAt(c.x, c.z, c.y) || 0 : 0);
+      if (clear > 0 && lens * 0.3 >= AIR[1] && CBZ.queryCollidersNear) {
+        const R = AIR[3] / 0.7, L = CBZ.queryCollidersNear(c.x, c.z, R, _near) || _near;
+        for (let i = 0; i < L.length; i++) { const q = L[i]; if (!q) continue; const dx = Math.max(q.minX - c.x, 0, c.x - q.maxX), dz = Math.max(q.minZ - c.z, 0, c.z - q.maxZ), dy = Math.max(q.y0 != null ? q.y0 - c.y : 0, 0, q.y1 != null ? c.y - q.y1 : 0), d = Math.hypot(dx, dy, dz); if (d < clear) clear = d; }
+      }
+      want = CBZ.airNear(lens, clear);
+    }
+    const k = AIR.indexOf(want); if (k < airAt) { airAt = k; airT = 0; } else if (k > airAt) { if ((airT += dt || 0.016) > 0.5) { airAt = k; airT = 0; } } else airT = 0;
+    return AIR[airAt];
+  }
+
   // ---- lighting override: re-aim the sun + shadow box onto the far-off city
   //      (daynight.js @2 and survival's override @93 both run first; we sit
   //      after them at @94 and take over whenever city mode is active). ----
@@ -529,9 +552,9 @@
       const wantFar = SG.camFar;
       // A 0.1m near plane paired with a 2800m flight far plane throws away
       // most depth precision. At altitude the 0.42m land/sea separation then
-      // quantises to the same value and water wins over valid ground. Nothing
-      // in the chase camera lives within half a metre, so tighten the flight
-      // frustum while retaining the close first-person near plane on foot.
+      // quantises to the same value and water wins over valid ground: in the
+      // air it stands as far out as the machine before the lens allows
+      // (airNear, above), on foot close by.
       // ON FOOT, THE NEAR PLANE FOLLOWS THE LENS. Depth resolution at range
       // scales with the near plane (dz ~ z^2 / (near * 2^bits)): at 0.1 m a
       // 24-bit buffer resolves 1.5 mm at 50 m and 6 mm at 100 m, so two
@@ -545,7 +568,7 @@
       if (held && own) heldLens();
       if (heldIn) { CBZ.camera.projectionMatrix.copy(_worldP); heldIn = false; }      // (a picture that broke off half way)
       if (heldA) heldA.visible = heldZ.visible = held && own;
-      const wantNear = airborne ? 0.75 : (held && !own ? 0.1 : lensNear(dt));
+      const wantNear = airborne ? airNear(dt) : (held && !own ? 0.1 : lensNear(dt));
       if (CBZ.camera.far !== wantFar || CBZ.camera.near !== wantNear) {
         CBZ.camera.near = wantNear;
         CBZ.camera.far = wantFar;

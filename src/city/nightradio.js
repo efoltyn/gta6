@@ -238,12 +238,12 @@
   let wired = false; const Z = { x: 0, y: 0, z: 0, r: null };
   CBZ.onUpdate(39.47, function () {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone || !I.register) return; wired = true;
-    const word = function (k) { return page().off[k] ? "Turn the radio on" : "Turn the radio off"; };
+    const word = function (k) { return page().off[k] ? "Turn on radio" : "Turn off radio"; };
     I.register("vehicle:inside", { id: "car-radio", wheel: true, prio: 12, canShow: function (c) { return onAir() && carOf() === c; }, label: function () { return word("car"); }, onSelect: function () { turn("car"); } });
-    I.registerZone({ id: "zone-motel-radio", kind: "motelradio", prio: 7, driving: false,
+    I.registerZone({ id: "zone-motel-radio", thumb: "last", kind: "motelradio", prio: 7, driving: false,
       find: function () { const r = onAir() ? roomOf() : null; if (!r) return null; const q = CBZ.cityMotelNight.kit.at(r, SPOT), P = CBZ.player.pos; if (Math.hypot(q.x - P.x, q.z - P.z) > 1.5) return null; Z.x = q.x; Z.z = q.z; Z.y = (r.gy || 0) + 0.65; Z.r = r; return Z; },
       options: [{ id: "motel-radio", slot: "k", label: function () { return word("room"); }, onSelect: function () { turn("room"); } }] });
-    if (I.describe) I.describe("motelradio", function () { return { label: "The radio", note: page().off.room ? "" : "Through the door they hear that somebody is in." }; });
+    if (I.describe) I.describe("motelradio", function () { return { label: "Radio", note: page().off.room ? "" : "Through the door they hear that somebody is in." }; });
   });
 
   CBZ.nightRadio = { on: on, tell: tell, news: news, queue: queue, where: where, turn: turn, step: step, _page: page, _v: V,

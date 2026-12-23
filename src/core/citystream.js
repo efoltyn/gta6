@@ -960,11 +960,13 @@
     o.traverse(function (c) { const g = c.geometry; if (g && g.attributes && ((g.attributes.position && g.attributes.position._cbzQ) || (g.attributes.normal && g.attributes.normal._cbzQn))) expandGeo(g); });
   }
   // Major aviation & military installations (runways, hangars, shelters, towers,
-  // aprons) have no BUILT far-copy representation; keep them streamed & visible
+  // aprons) have no BUILT far-copy representation (Kesh's fort in Frontier was not on
+  // this list: over 140 m its build was never begun, and one flew over bare sand until
+  // it stood there at once); keep them streamed & visible
   // from high altitude so Fort Brandt and the airports never vanish until low alt.
   const AIR_LANDMARK_RE = CBZ.isMobileDevice
-    ? /island_military|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway/
-    : /island_military|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway|gov site/;
+    ? /island_military|fort adar|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway/
+    : /island_military|fort adar|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway|gov site/;
   const AIR_LANDMARK_R = CBZ.isMobileDevice ? 1800 : 3400;
   function isAirLandmark(j) { return !!(j && j.name && AIR_LANDMARK_RE.test(j.name)); }
   function airLandmarkInRange(j, ex, ez, ah, lead, pad) {
@@ -1931,6 +1933,9 @@
      again, as soon as you are not standing in it; twice at the most. */
   const lost = new Set();
   CBZ.streamLost = function (o) { const j = jobOf(o); if (!j || !j.fn || j.noFree || j.own || (j._mended || 0) > 1 || (j.state !== "built" && j.state !== "parked")) return false; lost.add(j); return true; };
+  /* LET GO OF, AND BUILT AGAIN, what a builder would make differently today (a house that has grown: src/frontier/seats.js). The
+     same way: when he is not standing in it. Whoever asks sees to it that nobody is looking. */
+  CBZ.streamAgain = function (j) { if (!j || !j.fn || j.own || (j.state !== "built" && j.state !== "parked")) return false; j._mended = 0; lost.add(j); return true; };
   function mend() {
     const P = CBZ.player && CBZ.player.pos;
     for (const j of lost) {

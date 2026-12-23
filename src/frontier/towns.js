@@ -206,11 +206,10 @@
         ["breakfire", 1.1, 0.8, "scrap dealer"], ["breakfire", -1.0, 0.9, "mechanic"], ["stacks", 0.4, 3.6, "scrap dealer", { face: 3.14 }], ["door:two brothers", 3.4, 2.6, "mechanic", { face: 0.4 }], ["door:county salvage", -3.2, 2.6, "mechanic", { face: -0.3 }], ["bench", 0, 0, "farmer", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "farmer", { as: "resident" }]],
     },
     // MESA VERDE: oil. The field and its flare south of the road, the company
-    // town facing it across the highway, and the mesa it is named after behind
+    // town facing it across the highway, and the mesa it is named after behind (mesas.js)
     7: {
       palette: { ground: 0xb58f62, verge: 0xa3835a, road: 0x6f665a, wood: 0x7f6242, accent: 0x2f5a4a, sidewalk: 0xb09a78, edge: 0x7a5f42 }, biome: "desert", walls: "adobe", level: 46, poles: 1, wealth: 0.4, earth: { hex: 0x6f5a42, reach: 110, k: 0.72 }, surface: { street: "avenue", yard: "gravel" },
       woods: { kind: "sage", step: 9, reach: 380, from: 16, inside: 240, top: 60, grade: 0.7, bare: 0.6, h: [0.6, 1.4], rare: { kind: "dead", share: 0.008, h: [4, 6] } },
-      knoll: [[-250, -330, 150, 96, 62, 0.42], [-60, -372, 84, 60, 44, 0.45], [310, -352, 118, 80, 54, 0.4]],
       road: { half: 11, set: 9, line: [[-150, 0], [330, 0]] },
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[-60, 0], [330, 0]],
@@ -563,7 +562,7 @@
   F.earthAt = (x, z) => {
     for (const i of EARTHY) {
       const [, cx, cz] = F.places[i], E = TOWNS[i].earth; if (Math.abs(x - cx) > 420 || Math.abs(z - cz) > 420) continue;
-      const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6) };
+      const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6, (420 - Math.max(Math.abs(x - cx), Math.abs(z - cz))) / 110) };      // (it ended there in a straight line one saw from a plane)
     }
     return null;
   };
@@ -586,7 +585,7 @@
   const KNOLLS = Object.keys(TOWNS).filter((i) => TOWNS[i].knoll);
   F.knollAt = (x, z) => {
     let h = 0;
-    for (const i of KNOLLS) { const [, cx, cz] = F.places[i]; for (const [a, b, w, d, y, mesa] of TOWNS[i].knoll) { const u = (x - cx - a) / w, v = (z - cz - b) / d, q = 1 - u * u - v * v; if (q > 0) { const m = mesa ? Math.min(1, q / mesa) : q; h = Math.max(h, y * m * m * (3 - 2 * m)); } } }
+    for (const i of KNOLLS) { const [, cx, cz] = F.places[i]; for (const [a, b, w, d, y] of TOWNS[i].knoll) { const u = (x - cx - a) / w, v = (z - cz - b) / d, m = 1 - u * u - v * v; if (m > 0) h = Math.max(h, y * m * m * (3 - 2 * m)); } }
     return h;
   };
   /* A SKI RUN CUT INTO THE MOUNTAIN. `ski` {half, run, base, head}: the run's line

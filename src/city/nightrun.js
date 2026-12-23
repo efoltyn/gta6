@@ -71,8 +71,8 @@
     if (S.ph === "bye" && S.t > 3) { for (const q of S.L) K.off(q); S = null; }
   }
   K.TALKS.push({ who: function () { return S && S.ph === "ask" && K.free() && hyp(S.L[0].pos, P().pos) < 5 ? S.L[0] : null; }, name: function () { return ""; }, set: function () {
-    const L = [], B = book(), done = function (l) { B.men = null; B.bag = 0; K.save(); K.say(S.L[0], l, 3.4); S.ph = "bye"; S.t = 0; }; if ((g.cash || 0) >= KEPT) L.push({ id: "bag-give", label: "Here, " + money(KEPT), fn: function () { if (CBZ.city.spend(KEPT)) done("See? Everybody makes mistakes."); } });
-    L.push({ id: "bag-none", label: "What bag?", fn: function () { const Q = S; K.say(Q.L[0], "That's what she said you'd say.", 2.4); setTimeout(function () { if (S !== Q) return; Q.ph = "fight"; Q.t = 0; B.men = null; B.bag = 0; K.save(); for (const q of Q.L) if (!K.gone(q)) K.fights(q, true); }, 1500); } }); return L; } });
+    const L = [], B = book(), done = function (l) { B.men = null; B.bag = 0; K.save(); K.say(S.L[0], l, 3.4); S.ph = "bye"; S.t = 0; }; if ((g.cash || 0) >= KEPT) L.push({ id: "bag-give", label: "Pay " + money(KEPT), fn: function () { if (CBZ.city.spend(KEPT)) done("See? Everybody makes mistakes."); } });
+    L.push({ id: "bag-none", label: "Deny it", fn: function () { const Q = S; K.say(Q.L[0], "That's what she said you'd say.", 2.4); setTimeout(function () { if (S !== Q) return; Q.ph = "fight"; Q.t = 0; B.men = null; B.bag = 0; K.save(); for (const q of Q.L) if (!K.gone(q)) K.fights(q, true); }, 1500); } }); return L; } });
 
   let acc = 0, WAS = null;
   CBZ.onUpdate(46.68, function (dt) {

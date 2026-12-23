@@ -132,10 +132,19 @@
     const hideCombat = !!(CBZ.touchMode && g.mode === "city" && g.state === "playing" && P && P._propSeat && !P.dead && !armed && !storm);
     document.body.classList.toggle("pres-seated-unarmed", hideCombat);
   }
+  /* WHAT HE CAN DO AT HIS DESK STANDS WHERE EVERY WORD STANDS: in the column over the round buttons (systems/handverbs.js),
+     the one that shines lowest. It was a row along the top of a phone on its side and a column under the money of one held
+     upright. Only the book he reads keeps its own three buttons, at the foot of the page. */
+  let desk = null;
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () {
+    if (!desk || !desk.length || CBZ.player && CBZ.player.driving) return null;
+    return { name: "", set: desk.slice().sort(function (a, b) { return (b.lead ? 1 : 0) - (a.lead ? 1 : 0) || (a.bad ? 1 : 0) - (b.bad ? 1 : 0); }).map(function (a) { return { id: "pres-" + a.id, label: a.label, fn: function () { a.run(); render(); } }; }) };
+  });
   function render() {
     syncSeatedCombat();
     const on = !!CBZ.touchMode && g.mode === "city" && g.state === "playing" && !MV.open;
-    const r = on ? list() : { reading: false, out: [] };
+    let r = on ? list() : { reading: false, out: [] }; desk = r.reading ? null : r.out.filter(function (a) { return !a.dim; });
+    if (!r.reading) r = { reading: false, out: [] };
     const show = r.out.length > 0;
     let f = (show ? "1" : "0") + (r.reading ? "R" : "") + "|";
     for (const a of r.out) f += a.id + ":" + a.label + (a.lead ? "+" : "") + (a.bad ? "!" : "") + (a.dim ? "~" : "") + (a.ring ? "*" : "") + ";";

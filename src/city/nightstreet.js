@@ -1065,8 +1065,8 @@
   // what stands by the thumb beside the money (city/ladder.js answers)
   function replies(k) {
     if (k !== pack || k.state !== "scene") return []; const out = [];
-    if ((g.cash | 0) < 1) out.push({ id: "night-pockets", label: "Turn out your pockets", fn: function () { pockets(k); } });
-    if (!k.bluffed && !S.gun) out.push({ id: "night-bluff", label: "Reach for your belt", fn: function () { belt(k, k.lead); } });
+    if ((g.cash | 0) < 1) out.push({ id: "night-pockets", label: "Show pockets", fn: function () { pockets(k); } });
+    if (!k.bluffed && !S.gun) out.push({ id: "night-bluff", label: "Fake a gun", fn: function () { belt(k, k.lead); } });
     return out;
   }
   // whoever is owed an answer, or owes you one: the homeless man who has asked, the man who went through your coat
@@ -1084,7 +1084,7 @@
     I.register("ped", {
       id: "night-bluff", slot: "f", prio: 94, campaignSafe: true,
       canShow: function (p) { const k = p && p._nightJob; return !!(k && k === pack && k.state === "scene" && k.lead === p && !k.bluffed && !S.gun); },
-      label: "Reach for your belt",
+      label: "Fake a gun",
       onSelect: function (p) {
         belt(p._nightJob, p);
       },
@@ -1092,14 +1092,14 @@
     I.register("ped", change = {
       id: "night-change", slot: "e", prio: 92, campaignSafe: true,
       canShow: function (p) { return !!(beg && beg.man === p && beg.said && !beg.gave && (g.cash | 0) >= 5); },
-      label: function () { return beg && beg.saw ? "Who was it? $5" : "Give $5"; },
+      label: function () { return beg && beg.saw ? "Ask who, $5" : "Give $5"; },
       onSelect: function (p) { if (!beg || beg.man !== p) return; beg.gave = true; beg.at = 0; if (CBZ.city) CBZ.city.addCash(-5); p.cash = (p.cash || 0) + 5; lastCash = g.cash | 0; if (CBZ.sfx) CBZ.sfx("coin"); p._nightOwes = nightNo(); if (CBZ.citySay) CBZ.citySay(p, tip(p)); },
     });
     // the man who went through your coat, once you know him
     I.register("ped", mine = {
       id: "night-mine", slot: "e", prio: 93, campaignSafe: true,
       canShow: function (p) { return !!(took && took.told && took.man === p && !p.dead && !(p.ko > 0) && !p.rage && (p.cash | 0) > 0); },
-      label: "That's my money",
+      label: "Demand money",
       onSelect: function (p) {
         const n = Math.min(took.n, p.cash | 0), gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()), nerve = (p.aggr || 0.5) * 0.7 + 0.45 * hash(81) + (p.armed ? 0.15 : 0); lose(); p.pause = 0; p.state = "walk";
         if (gun || nerve < 0.62 + 0.3 * clamp01(S.level / 80)) { p.cash = (p.cash | 0) - n; if (CBZ.city) CBZ.city.addCash(n); lastCash = g.cash | 0; if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.citySay) CBZ.citySay(p, "All right, all right. You were asleep. Here."); if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(p, CBZ.player.pos.x, CBZ.player.pos.z); }
@@ -1110,28 +1110,28 @@
     const T = { x: 0, z: 0, y: 0, rough: "bench" };
     // seated outdoors, tired: the bench can be a bed. In a parked car too.
     I.registerZone({
-      id: "zone-rough-sleep", kind: "roughsleep", prio: 7, driving: false,
+      id: "zone-rough-sleep", thumb: true, kind: "roughsleep", prio: 7, driving: false,
       find: function (px, pz) { const s = CBZ.player && CBZ.player._propSeat; if (!s || !canRough() || S.indoors || !/bench|park|patio|waiting|pew|stool|chair|couch/.test(s.kind || "")) return null; T.x = px; T.z = pz; T.rough = "bench"; return T; },
       options: [{ id: "rough-sleep", slot: "e", campaignSafe: true, label: "Sleep here", onSelect: function () { rough("bench"); } }],
     });
     // no bed, no bench, and your legs are going: a doorway, a wall at your back
     I.registerZone({
-      id: "zone-ground-sleep", kind: "roughsleep", prio: 3, driving: false,
+      id: "zone-ground-sleep", thumb: "last", kind: "roughsleep", prio: 3, driving: false,
       find: function (px, pz) { const P = CBZ.player; if (!P || P._propSeat || P._propBed || (g.tired || 0) < 70 || stillT < 2.5 || !nightOn() || S.off || S.crowd > 1 || !canRough()) return null; const A = city(); if (!A || !(builtUp(A, px, pz) > 0)) return null; T.x = px; T.z = pz; T.rough = "ground"; return T; },
       options: [{ id: "ground-sleep", slot: "e", campaignSafe: true, label: "Lie down here", onSelect: function () { rough("ground"); } }],
     });
     I.registerZone({
-      id: "zone-car-sleep", kind: "carsleep", prio: 6, driving: true,
+      id: "zone-car-sleep", thumb: "seat", kind: "carsleep", prio: 6, driving: true,
       find: function (px, pz) { const P = CBZ.player, c = P && P._vehicle; if (!c || P._aircraft || !canRough() || Math.abs(c.speed || c.v || 0) > 0.4 || stillT < 2) return null; T.x = px; T.z = pz; T.rough = "car"; return T; },
       options: [{ id: "car-sleep", slot: "e", campaignSafe: true, label: "Sleep in the car", onSelect: function () { rough("car"); } }],
     });
     // woken in the car, the man at the window: the same decision through the glass
     I.registerZone({
-      id: "zone-car-robbed", kind: "carrobbed", prio: 14, driving: true,
+      id: "zone-car-robbed", thumb: "seat", kind: "carrobbed", prio: 14, driving: true,
       find: function () { const p = pack && pack.state === "scene" && pack.lead, e = p && p._ladder; return e && !e.paid && (g.cash | 0) > 0 && hyp(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z) < 4 ? p : null; },
       options: [{ id: "car-pay", slot: "e", campaignSafe: true, label: function (p) { return "Pay $" + Math.min(g.cash | 0, p._ladder ? p._ladder.take : 0); }, onSelect: function (p) { if (CBZ.cityLadder) CBZ.cityLadder.pay(p); } }],
     });
-    if (I.describe) { I.describe("carrobbed", function (p) { return { label: p && p.nameKnown ? p.name : "The man at the window", note: "" }; }); I.describe("roughsleep", function (t) { return { label: t && t.rough === "ground" ? "The wall" : "The bench", note: "Out in the open, with your pockets on you." }; }); I.describe("carsleep", function () { return { label: "The car", note: "Doors shut. It has windows." }; }); }
+    if (I.describe) { I.describe("carrobbed", function (p) { return { label: p && p.nameKnown ? p.name : "", note: "" }; }); I.describe("roughsleep", function (t) { return { label: t && t.rough === "ground" ? "" : "Bench", note: "Out in the open, with your pockets on you." }; }); I.describe("carsleep", function () { return { label: "Car", note: "Doors shut. It has windows." }; }); }
   }
 
   /* ================================================================ THE TICK

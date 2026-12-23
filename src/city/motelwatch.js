@@ -96,10 +96,10 @@
   let wired = false; const T = { x: 0, y: 0, z: 0 };
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
-    I.registerZone({ id: "zone-motel-mine", kind: "motelmine", prio: 12, driving: false,
+    I.registerZone({ id: "zone-motel-mine", thumb: "armed", near: 3.4, kind: "motelmine", prio: 12, driving: false,
       find: function (px, pz) { const K = J && J.stage === "there" && CBZ.cityMotelCaller.live(), a = K && !K.said && K.ph !== "reckon" && K.men[0]; if (!a || Math.hypot(a.pos.x - px, a.pos.z - pz) > 4) return null; T.x = a.pos.x; T.y = (a.pos.y || 0) + 1.2; T.z = a.pos.z; return T; },
-      options: [{ id: "motel-mine", slot: "e", label: "This is my motel", canShow: function () { return true; }, onSelect: function () { CBZ.cityMotelCaller.away(); } }] });
-    if (I.describe) I.describe("motelmine", function () { return { label: J && J.kind === "handles" ? "The man at the lock" : "They came for a guest", note: "" }; });
+      options: [{ id: "motel-mine", slot: "e", label: "Send away", canShow: function () { return true; }, onSelect: function () { CBZ.cityMotelCaller.away(); } }] });
+    if (I.describe) I.describe("motelmine", function () { return { label: "", note: "" }; });
   }
   let acc = 0;
   CBZ.onUpdate(39.39, function (dt) {

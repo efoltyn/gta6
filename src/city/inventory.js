@@ -840,7 +840,7 @@
     chestWired = true;
     if (CBZ.interactions.describe) CBZ.interactions.describe("chest", function (c) { return { label: "Chest", note: chestRead(c) }; });
     CBZ.interactions.registerFixtures({
-      id: "chest", kind: "chest", prio: 8,
+      id: "chest", thumb: "armed", kind: "chest", prio: 8,
       list: function () { return on() && cityNow() ? chests : null; },
       reach: function () { return REACH; },
       dot: function () { return 0.55; },
@@ -855,7 +855,7 @@
           { id: "chest-take-all", slot: "e", hold: true, prio: 5, canShow: function (c) { return chestList(c).length > 0; },
             label: "Take everything", onSelect: function (c) { chestTakeAll(c); } },
           { id: "chest-put-loot", prio: 4, canShow: function () { return lootOnYou().length > 0; },
-            label: "Put in what you're carrying", onSelect: function (c) { putLoot(c); } },
+            label: "Put in all", onSelect: function (c) { putLoot(c); } },
           { id: "chest-pack", wheel: true, prio: 1, canShow: function (c) { return chestEmpty(c); },
             label: "Pick up the chest", onSelect: function (c) { pickupEmptyChest(c); } },
         ];
@@ -870,7 +870,7 @@
       })(),
     });
     CBZ.interactions.registerFixtures({
-      id: "ground-item", kind: "ground-item", prio: 7,
+      id: "ground-item", thumb: "armed", kind: "ground-item", prio: 7,
       list: function () {
         const P = CBZ.player;
         return on() && cityNow() && P && !(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) ? CBZ.cityItemDrops : null;

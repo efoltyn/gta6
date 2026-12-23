@@ -1796,7 +1796,7 @@
     if (rideWired || !II || !II.registerSource) return;
     rideWired = true;
     II.registerSource({
-      id: "src-owned-aircraft", kind: "owned-aircraft", layers: ["owned-aircraft"], prio: 8, driving: false,
+      id: "src-owned-aircraft", thumb: "armed", rides: true, near: 5, kind: "owned-aircraft", layers: ["owned-aircraft"], prio: 8, driving: false,
       find: function (px, pz, ctx, push) {
         if (campaignActive()) return;
         [heli, jet].forEach((c) => {

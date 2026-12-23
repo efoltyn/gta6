@@ -3216,7 +3216,7 @@
       id: "p:election:" + E.voteDay, via: "phone", topic: "address", who: whoOf("whip"), expires: 150,
       line: "Sir, the country votes " + inWords(E.voteDay - day()) + ". We're polling at " + pol + ". One more address before the vote could move it.",
       yes: { label: "Address", order: "address", reply: "I'll tell the networks." },
-      no: { label: "Decline", reply: "I hope it's loud, sir." },
+      no: { label: "Reject", reply: "I hope it's loud, sir." },
     });
   }
   // (the President game's foreign callers are the real leaders, city/president_game.js)
@@ -3240,7 +3240,7 @@
       id: "p:foreign:aid:" + day(), via: "phone", topic: "aid", who: { name: "The ambassador of " + f.name, role: "foreign" }, expires: 120,
       line: "Mr. President, we saw the news. My government offers help: money for the victims and for your police. Five thousand, today.",
       yes: { label: "Accept", run: function () { const h = seatH(); if (h && h.rec) h.rec.treasury = (h.rec.treasury || 0) + 5000; rel("aid", 6, f); news(f.name + " sends aid after the attack", { cat: "WORLD" }); }, reply: "It will be wired within the hour." },
-      no: { label: "Decline", run: function () { rel("insult", 3, f); }, reply: "As you wish." },
+      no: { label: "Reject", run: function () { rel("insult", 3, f); }, reply: "As you wish." },
     });
   }
   function armedAide(e) {
@@ -3289,7 +3289,7 @@
       id: "a:press:" + day(), via: "aide", urgent: true, topic: "address", who: whoOf("press"), expires: 120,
       line: "Sir, it's been a bad news day. You're down " + drop + " points, " + Math.round(s.approval || 0) + "% now. The networks will give you ten minutes tonight.",
       yes: { label: "Address", order: "address", reply: "I'll draft something. Nothing long." },
-      no: { label: "Decline", reply: "It won't. But it's your call." },
+      no: { label: "Reject", reply: "It won't. But it's your call." },
     });
   }
   function scheduleWords() {

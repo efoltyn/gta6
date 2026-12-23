@@ -1330,7 +1330,7 @@
     const doorTarget = { x: 0, z: 0 };
     const seatTarget = { x: 0, z: 0, kind: "aircraft-seat", seat: null };
     CBZ.interactions.registerZone({
-      id: "airliner_cabin", kind: "airliner_cabin", prio: 5, radius: 4.2,
+      id: "airliner_cabin", thumb: true, rides: true, near: 2.6, kind: "airliner_cabin", prio: 5, radius: 4.2,
       find: function () {
         if (!cabinState.inside || cabinState.pending) return null;
         const rec = cabinState.rec;
@@ -1374,7 +1374,7 @@
        anybody in the cabin. */
     const inDoorTarget = { x: 0, z: 0 };
     CBZ.interactions.registerZone({
-      id: "airliner_doorway", kind: "aircraft_door", prio: 6, radius: 1.6,
+      id: "airliner_doorway", thumb: true, after: 1, kind: "aircraft_door", prio: 6, radius: 1.6,
       find: function () {
         if (CBZ.CONFIG.AIRLINER_DOOR_MANUAL === false) return null;
         if (!cabinState.inside || cabinState.pending) return null;
@@ -1410,7 +1410,7 @@
        further out than that, it simply never appears and nothing regresses. */
     const outDoorTarget = { x: 0, z: 0, rec: null };
     CBZ.interactions.registerZone({
-      id: "aircraft_door_out", kind: "aircraft_door", prio: 5, radius: 3.2,
+      id: "aircraft_door_out", thumb: true, near: 2.4, after: 1, kind: "aircraft_door", prio: 5, radius: 3.2,
       find: function (px, pz) {
         if (CBZ.CONFIG.AIRLINER_DOOR_MANUAL === false) return null;
         if (cabinState.inside || cabinState.pending) return null;
@@ -1450,7 +1450,7 @@
       ],
     });
     CBZ.interactions.registerZone({
-      id: "airliner_seat", kind: "seat", prio: 4, radius: 1.6,
+      id: "airliner_seat", thumb: "last", kind: "seat", prio: 4, radius: 1.6,
       find: function () {
         if (!cabinState.inside || cabinState.pending) return null;
         const P = CBZ.player;

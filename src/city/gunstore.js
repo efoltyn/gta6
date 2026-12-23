@@ -2308,7 +2308,7 @@
         onSelect: function () { GB().on(sl); } });
     });
     // nothing in your hands to work on: the bench says what it is for
-    out.push({ id: "gunwall-bench-idle", slot: "e", prio: 1, label: "Work on a gun",
+    out.push({ id: "gunwall-bench-idle", slot: "e", prio: 1, label: "Mod a gun",
       canShow: function (s) { return !!s.bench && !!GB() && !GB().gun(); },
       onSelect: function () { if (CBZ.city && CBZ.city.note) CBZ.city.note("Have the gun you want to work on in your hands.", 2.2); } });
     // a gun in your hands with nothing on it and nothing in the box for it
@@ -2382,7 +2382,7 @@
         // the barred door: its key, or the man who carries it with a gun on him
         { id: "gunwall-gate-key", slot: "e", prio: 7, label: "Unlock",
           canShow: (s) => !!s.gate && !s.store.gate.open && gateKey(s.store), onSelect: (s) => openGate(s.store, "key") },
-        { id: "gunwall-gate-make", slot: "e", prio: 6, bad: true, label: (function () { const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep("Make him open it"); return "Make him open it"; })(),
+        { id: "gunwall-gate-make", slot: "e", prio: 6, bad: true, label: (function () { const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep("Force him"); return "Force him"; })(),
           canShow: (s) => !!s.gate && !s.store.gate.open && !gateKey(s.store) && !!gateInsider(s.store),
           onSelect: (s) => {
             const v = gateInsider(s.store);
@@ -2404,7 +2404,7 @@
             }
           } },
         // a customer with a gun to work on: the clerk lets him through to the bench
-        { id: "gunwall-gate-ask", slot: "e", prio: 6.5, label: "Ask to use the bench",
+        { id: "gunwall-gate-ask", slot: "e", prio: 6.5, label: "Use bench",
           canShow: (s) => !!s.gate && !s.store.gate.open && !gateKey(s.store) && !gateInsider(s.store) && !!s.store.bench && tillOpen(s) &&
             !!(s.store.clerk && !(s.store.clerk.cowed && s.store.clerk.cowed())) && !!(CBZ.gunModsBench && CBZ.gunModsBench.gun()),
           onSelect: (s) => { clerkSays(s.store, "Bench is in the back. Hands off the safe."); openGate(s.store, "clerk"); s.store.gate.lent = true; s.store.gate.lentOut = 0; } },
@@ -2690,6 +2690,15 @@
     if (lot && TOWN.has(lot)) return !TOWN.get(lot).dead;
     return !!(cityStore && !cityStore.dead && (!lot || lot === cityStore.lot));
   };
+  // what the man behind the counter hands you himself (city/shops.js): a box of rounds, the cheapest gun on the wall
+  (CBZ.counterGoods = CBZ.counterGoods || []).push(function (lot) {
+    if (!lot || lot.kind !== "guns" || !CBZ.cityGunWallLive(lot)) return null; const S = TOWN.get(lot) || cityStore, L = []; if (!S || !S.dressed || !S.till || !S.till.open()) return null;
+    for (const s of S.slots) {
+      if (s.ammo) L.push({ name: "Ammo Box", price: priceOf(s), sell: function () { if ((g.cash | 0) < priceOf(s)) return false; buySlot(s); return true; } });
+      else if (s.gun && !s.sold && !s.held && !s._taking) L.push({ name: s.name, price: priceOf(s), sell: function () { const n = priceOf(s); if (!CBZ.city.spend(n)) return false; if (CBZ.cityTill && CBZ.cityTill.sale) CBZ.cityTill.sale(lot, { amt: n, name: s.name, you: true }); if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon(s.name); paid(S, s); if (CBZ.sfx) CBZ.sfx("coin"); return true; } });
+    }
+    return L;
+  });
   // headless/harness handle: buy a named display off the wall ("AK-47", "Ammo Box")
   CBZ.cityGunstoreBuy = function (name) {
     const S = ensureCity();

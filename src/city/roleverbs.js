@@ -660,7 +660,7 @@
       note: function (sp) { return sp._rvJimmied ? "Coin box already popped" : "Coin box, one screw, no camera"; },
       bad: true,
       can: function (sp) { return !sp._rvJimmied; },
-      label: function () { return "Jimmy"; },
+      label: function () { return "Force open"; },
       run: function (sp) {
         if (sp._rvJimmied) { note("Nothing left in it.", 1.4); return; }
         sp._rvJimmied = true;
@@ -757,7 +757,7 @@
   }
 
   I.registerZone({
-    id: "zone-roleprop", kind: "roleprop", prio: 3, driving: false,
+    id: "zone-roleprop", thumb: "last", near: 1.7, kind: "roleprop", prio: 3, driving: false,
     find: function (px, pz) {
       if (CBZ.CONFIG.OBJECT_VERBS === false) return null;
       if (!CBZ.cityNearestStreetProp) return null;

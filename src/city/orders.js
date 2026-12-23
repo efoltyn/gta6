@@ -889,7 +889,7 @@
     if (!UI || !UI.say || !UI.state) return tellYou(a, line, 4);
     if (UI.state().dialogue || !tellYou(a, line, 4)) return false;
     const q = ASK = { t: t, d: null }; let pr = null;
-    try { pr = UI.say(a.name || "Agent", "", [{ id: "yes", label: "Do it", dir: "left" }, { id: "no", label: "Take " + (f ? "her" : "him") + " alive", dir: "right" }], { cinematic: true, timeout: 10, actor: a }); q.d = UI.state().dialogue; } catch (e) { pr = null; }
+    try { pr = UI.say(a.name || "Agent", "", [{ id: "yes", label: "Kill " + (f ? "her" : "him"), dir: "left" }, { id: "no", label: "Take alive", dir: "right" }], { cinematic: true, timeout: 10, actor: a }); q.d = UI.state().dialogue; } catch (e) { pr = null; }
     if (pr && pr.then) pr.then(function (pick) {
       if (ASK !== q) return; ASK = null;
       if (PF.target !== t || PF.askT == null || t.dead) return;

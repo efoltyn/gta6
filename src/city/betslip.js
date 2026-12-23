@@ -177,7 +177,7 @@
       // a "ped:" layer makes the card treat the slip like a person: its verbs
       // take I J K L (a thing's verbs are only E and the wheel, and E and J
       // are the keys that put a held paper down)
-      id: "betslip", kind: "betslip", prio: 60, islands: true, layers: ["ped:slip"],
+      id: "betslip", thumb: true, look: false, kind: "betslip", prio: 60, islands: true, layers: ["ped:slip"],
       find: function (px, pz) {
         const P = CBZ.player;
         if (!open_ || !P || !P.pos || Math.hypot(px - P.pos.x, pz - P.pos.z) > 2.5) return null;
@@ -190,13 +190,13 @@
       },
       options: [
         { id: "betslip-place", prio: 9, forceYes: true, campaignSafe: true,
-          label: function () { const p = curPick(); return asIs("Hand it in, " + money(stake) + " on " + (p ? p.label : "")); },
+          label: function () { const p = curPick(); return asIs("Bet " + money(stake) + (p ? " " + p.label : "")); },
           canShow: function () { return !!cfg && !!curPick() && !cfg.locked; }, onSelect: place },
         { id: "betslip-drop", prio: 8, forceYes: true, campaignSafe: true, label: function () { return asIs("Tear it up"); },
           canShow: function () { return !!cfg; }, onSelect: function () { close(); } },
-        { id: "betslip-look", prio: 8.5, forceYes: true, campaignSafe: true, label: function () { return asIs("Look at the slip"); },
+        { id: "betslip-look", prio: 8.5, forceYes: true, campaignSafe: true, label: function () { return asIs("Read slip"); },
           canShow: function () { return !!cfg && !(CBZ.cityPaper && CBZ.cityPaper.isUp("betslip")); }, onSelect: function () { draw(); } },
-        { id: "betslip-next", prio: 7, forceYes: true, campaignSafe: true, label: function () { return asIs("Mark the next one"); },
+        { id: "betslip-next", prio: 7, forceYes: true, campaignSafe: true, label: function () { return asIs("Mark next"); },
           canShow: function () { return !!cfg && (cfg.picks || []).length > 1; }, onSelect: nextPick },
         { id: "betslip-up", prio: 6, forceYes: true, campaignSafe: true, label: function () { return asIs("Stake " + money(stakeStep(1))); },
           canShow: function () { return !!cfg && stakeStep(1) !== stake; }, onSelect: function () { setStake(1); } },

@@ -769,7 +769,7 @@
       return { h: h, st: st, car: car, net: net };
     };
     I.registerZone({
-      id: "home-safe", kind: "homesafe", radius: 2.4, prio: 9, driving: false, find: finder("safe", 2.4),
+      id: "home-safe", thumb: true, kind: "homesafe", radius: 2.4, prio: 9, driving: false, find: finder("safe", 2.4),
       options: [
         // 1. Bags parked in your getaway car downstairs → pull straight up into your safe
         { id: "home-safe-unload-car", slot: "e", prio: 14, campaignSafe: true,
@@ -814,7 +814,7 @@
       ],
     });
     I.registerZone({
-      id: "home-rack", kind: "homerack", radius: 2.2, prio: 9, driving: false, find: finder("rack", 2.2),
+      id: "home-rack", thumb: "armed", kind: "homerack", radius: 2.2, prio: 9, driving: false, find: finder("rack", 2.2),
       options: [
         { id: "home-rack-put", slot: "e", prio: 5, campaignSafe: true, canShow: function (t) { return !!heldGun() && stashOf(t.lot).guns.length < 6; },
           label: function () { return "Rack the " + gunName(heldGun()); }, onSelect: function (t) { rackPut(t.lot); } },
@@ -823,7 +823,7 @@
       ],
     });
     I.registerZone({
-      id: "home-wardrobe", kind: "homewardrobe", radius: 2.2, prio: 9, driving: false, find: finder("wardrobe", 2.2),
+      id: "home-wardrobe", thumb: true, kind: "homewardrobe", radius: 2.2, prio: 9, driving: false, find: finder("wardrobe", 2.2),
       options: [
         { id: "home-wardrobe-change", slot: "e", prio: 5, campaignSafe: true, canShow: wardrobeHas, label: "Change", onSelect: function () { wardrobeNext(); } },
       ],
@@ -843,7 +843,7 @@
       ],
     });
     if (I.describe) {
-      I.describe("homedoor", function (t) { return { label: t.lot ? nameOf(t.lot) : "The door", note: CBZ.shopNight && CBZ.shopNight.note(t.door) || "locked" }; });
+      I.describe("homedoor", function (t) { return { label: t.lot ? nameOf(t.lot) : "", note: CBZ.shopNight && CBZ.shopNight.note(t.door) || "locked" }; });
       I.describe("homesafe", function (t) {
         const c = stashOf(t.lot).cash, H = stashOf(t.lot).hit;
         const b = bags(t);

@@ -126,7 +126,7 @@
   let asked = false;
   function neighbours() {
     const I = CBZ.interactions; if (asked || !I || !I.register) return; asked = true;
-    I.register("ped:vendor", { id: "war-next-door", slot: "j", prio: 11, campaignSafe: true, canShow: function (v) { return !!nextDoor(v); }, label: function (v) { const q = nextDoor(v); return "Why is " + (q ? q.shop : "it") + " shut?"; },
+    I.register("ped:vendor", { id: "war-next-door", slot: "j", prio: 11, campaignSafe: true, canShow: function (v) { return !!nextDoor(v); }, label: function (v) { const q = nextDoor(v); return "Ask next door"; },
       onSelect: function (v) { const q = nextDoor(v); if (!q || !CBZ.speech || !CBZ.speech.say) return; const f = q.n.split(" ")[0], s = q.s === "dead" ? f + " isn't coming back. His name is on the board at the town hall." : q.heard ? "Nobody serves there till it's over." : f + " got his letter. He's at the front now."; q.heard = true; safe(function () { CBZ.speech.say(v, s, { force: true, secs: Math.max(2.6, s.length * 0.066) }); }); } });
   }
 
@@ -175,8 +175,8 @@
     if (THREE && CBZ.handCarry && p.char) { const F = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.27, 0.21), ink(0x3a2a1a)), b = new THREE.Mesh(new THREE.BoxGeometry(0.019, 0.21, 0.15), ink(0xcfc4ab)); a.position.y = b.position.y = -0.15; F.add(a, b); safe(function () { CBZ.handCarry(p.char, F, "r"); }); }
     her = { p: p, q: q, told: 0 }; const I = CBZ.interactions; if (!I || !I.registerFor) return; const pres = function () { return !!seat() && !p.dead && !!her && her.p === p; };
     I.registerFor(p, { id: "war-mother-hear", slot: "i", prio: 44, campaignSafe: true, label: "Listen", canShow: function () { return !p.dead && !!her && her.p === p && her.told < 2 && !her.asking; }, onSelect: function () { say(her.told++ ? (seat() ? "You sent him. I want you to know his name." : "They sent me a letter. It had his name spelled wrong.") : "My " + q.n.split(" ")[0] + " had " + q.shop + ". He was no soldier."); } });
-    I.registerFor(p, { id: "war-mother-sorry", slot: "j", prio: 43, campaignSafe: true, label: "I'm sorry", canShow: function () { return pres() && (her.cold || !UI()); }, onSelect: sorry });
-    I.registerFor(p, { id: "war-mother-duty", slot: "k", prio: 42, campaignSafe: true, label: "He did his duty", canShow: function () { return pres() && !her.cold && !UI(); }, onSelect: duty });
+    I.registerFor(p, { id: "war-mother-sorry", slot: "j", prio: 43, campaignSafe: true, label: "Apologize", canShow: function () { return pres() && (her.cold || !UI()); }, onSelect: sorry });
+    I.registerFor(p, { id: "war-mother-duty", slot: "k", prio: 42, campaignSafe: true, label: "Praise him", canShow: function () { return pres() && !her.cold && !UI(); }, onSelect: duty });
   }
   /* SHE SPEAKS TO HIM. On a phone what a person has to say stood behind a tap on her, and what stood in the
      open was Tackle, Shove, Punch, Grab. So when the President comes up to her she says it, and his answers
@@ -189,7 +189,7 @@
     if (her.asking) { if (d > 9 && R && R.actor === p && U.clearDialogue) { her.asking = false; her.askT = T; safe(U.clearDialogue); } return; }      // (he walks on: that is an answer too)
     if (d > 4.2 || R || her.cold || her.askT != null && T - her.askT < 15) return;
     const me = her, line = her.told ? "You sent him. I want you to know his name." : "My " + her.q.n.split(" ")[0] + " had " + her.q.shop + ". He was no soldier."; her.told++; her.asking = true; her.askT = T;
-    const pr = safe(function () { return U.say(p.name, line, [{ id: "sorry", label: "I'm sorry" }, { id: "duty", label: "He did his duty" }], { actor: p, timeout: false }); }, null);
+    const pr = safe(function () { return U.say(p.name, line, [{ id: "sorry", label: "Apologize" }, { id: "duty", label: "Praise him" }], { actor: p, timeout: false }); }, null);
     if (pr && pr.then) pr.then(function (c) { me.asking = false; if (her !== me || p.dead) return; if (c === "sorry") sorry(); else if (c === "duty") duty(); });
   }
   function sorry() { say("He would have liked that you came out here."); answer(1.2); goes(); }

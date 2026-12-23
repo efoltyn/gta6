@@ -237,7 +237,7 @@
     warn: { label: "Threaten", rule: 1, k: "threaten", text: function (t) { return [t.name + ": pay, or we come and get it.", "One more step, " + t.name + "."]; } },
     war: { label: "Declare war", rule: 1, k: "war", text: function (t) { return ["As of today we are at war with " + t.name + ".", t.name + " had every chance. This is war."]; } },
     peace: { label: "Make peace", rule: 1, k: "peace", text: function (t) { return ["Enough. We stop shooting if " + t.name + " does."]; } },
-    speak: { label: "Speak", can: function () { return !F() && L() && L().dissentStage() >= 1; }, rule: 2, text: function () { return ["I hear you. Tonight I speak to the nation."]; } },
+    speak: { label: "Address crowd", can: function () { return !F() && L() && L().dissentStage() >= 1; }, rule: 2, text: function () { return ["I hear you. Tonight I speak to the nation."]; } },
   };
   // can a ruler do that to t today
   function may(k, t) { const f = F(); if (f && f.moves && f.moves.may) return !safe(function () { return f.moves.may(k, f.moves.mine(), t.i); }, "no"); const W = L(), foe = W && W.enemy(); if (k === "peace") return !!foe && foe === t.cid; if (k === "war") { const c = W && W.canWar(); return !!(c && c.ok && c.foe === t.cid); } return k === "threaten" && foe !== t.cid; }

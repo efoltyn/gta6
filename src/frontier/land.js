@@ -54,6 +54,7 @@
     // the card has it: a phone does not keep a second copy (a tool that draws in Node does)
     t.onUpdate=()=>{if(!C.keepTextures&&PHONE()&&t.image){t.image={data:null,width:w,height:h};t.onUpdate=null;C.freedStaticArrays=true;}};return t;
   }
+  F.landSample=S;
   F.landNoise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
 
   // ---- the mountains ----------------------------------------------------------
@@ -103,7 +104,7 @@
     // (the sun of noon stands over the crest and shows no form: from afar the side turned to it, and from the west at noon, is lighter)
     diffuseColor.rgb=base*(1.0+fr*0.62*dot(ln.xz,normalize(uCbzHazeSun.xz+vec2(-0.55,-0.10)))*smoothstep(20.0,90.0,ly));
   }
-}`;
+}`+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
   // where the mountain carries wood, 0..1: painted dark from afar, and planted there (trees.js F.highWood)
   const woodOf=(x,y,sl,north,m1r,m2r,a1r,a2r,gu)=>sm(30,68,y+(m1r-.5)*46)*(1-sm(1250,1800,x)*(1-north))*(1-sm(-34,22,y-228+34*north-(a1r-.5)*120-(gu-.5)*90))*(1-sm(.25,.38,sl+(a2r-.5)*.12))*sm(.30,.44,m1r*.42+m2r*.58);
   F.woodAt=(x,z)=>{
@@ -112,7 +113,8 @@
     return woodOf(x,y,1-1/nl,sm(0,1,(-z-1730+230*S(0,x/87,z/87))/590),S(0,x/57+.13,z/57+.13),S(0,(x+z*.4)/211,(z-x*.4)/211),mix(two(0,104,y*1.5/104),two(0,330,y*.55/330),.8),.5,two(0,173,y*.20/173));
   };
   const SUNWARD=()=>{const v=C.aerialHazeUniforms?C.aerialHazeUniforms.uCbzHazeSun.value:{x:0,z:-.28},a=v.x-.55,b=v.z-.10,l=Math.hypot(a,b)||1;return[a/l,b/l];};
-  function soft(c,x,y,z,nx,ny,nz,dist){
+  function soft(c,x,y,z,nx,ny,nz,dist,across){softLand(c,x,y,z,nx,ny,nz,dist);F.farRoadTint?.(c,x,z,dist||0,across);}
+  function softLand(c,x,y,z,nx,ny,nz,dist){
     const near=dist==null?1:1-sm(12,60,dist),g1=(S(0,x/7.3,z/7.3)-.5)*(dist==null?1:1-sm(25,130,dist)),cx=Math.max(c[0],c[1],c[2]),wt=sm(.74,.88,Math.min(c[0],c[1],c[2])/Math.max(cx,.001))*sm(.07,.18,cx),mic=mix(1+g1*.42+((S(2,x/1.9+.37,z/1.9+.37)-.5)*.55+(S(0,x/1.9+.37,z/1.9+.37)-.5)*.25)*near,1+g1*.10+(S(2,x/1.9+.37,z/1.9+.37)-.5)*.10*near,wt);
     c[0]*=mic;c[1]*=mic;c[2]*=mic;
     const m1r=S(0,x/57+.13,z/57+.13),m1b=S(2,x/57+.13,z/57+.13),mu=(x+z*.4)/211,mv=(z-x*.4)/211,m2r=S(0,mu,mv),bare=sm(.52,.74,m1r*.62+m2r*.38),wash=sm(.70,.98,S(1,mu,mv))*sm(.42,.66,m1r),wk=1+(m1b-.5)*.12+bare*.24-wash*.13,sn0=1+(m1r-.5)*.07;
@@ -137,17 +139,23 @@
      parcel is not drawn past LIM (farLand below), and a fir on a slope has cleared nearly all of it, but past the fog's end the
      pools leave firs out by how far AHEAD they are (core/drawpack.js): facing a slope one saw it bare, and turning, wooded. So the
      low land outside the range (BELT: how far from its middle line, world.js country, and past its ends) is wholly haze a little before LIM, and a tree (`seen`)
-     dissolves a little before the fog's end, by its distance. */
+     dissolves a little before the fog's end, by its distance.
+
+     AND ONLY THE RANGE STANDS OUT OF IT. The rule was by height alone: the two mesas behind Mesa Verde (sixty metres, in the middle of
+     the desert) kept their caps when the ground round them, and their own feet, had gone white: two dark blocks hung in the fog. What
+     stands outside the belt has the haze of the ground at the same distance, however high it is. */
   const AIR=4300,CLEAR=.92,BELT=1150,axis=(x,z)=>Math.max(Math.abs(z+2380+310*Math.sin(x/770)+180*Math.cos(x/350)),Math.abs(x+195)-1825),LIM={value:1400},SEEN={value:680};let clock=false;
+  const axisGL=v=>`max(abs(${v}.z+2380.0+310.0*sin(${v}.x/770.0)+180.0*cos(${v}.x/350.0)),abs(${v}.x+195.0)-1825.0)`;                  // (axis, for the card)
   function range(){const V=C.sight&&C.sight();if(V){LIM.value=Math.max(1400,V.horizon+180);SEEN.value=V.far;}}
   F.highAir=(m,own,key,seen,land)=>{
     if(!clock){clock=true;C.aerialHaze?.(new THREE.MeshBasicMaterial());C.onAlways?.(94.05,range);}          // (the first starts the tick that keeps the air's colour by the hour)
-    m.userData.air=(y,d,x,z)=>{const h=sm(8,90,y);return{clear:h*CLEAR,air:h*(1-Math.exp(-d/AIR)),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y))*sm(BELT-300,BELT,axis(x,z)):0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
+    m.userData.air=(y,d,x,z)=>{const off=sm(BELT-300,BELT,axis(x,z)),h=sm(8,90,off>0?mix(y,Math.min(y,8),off):y);return{clear:h*CLEAR,air:h*(1-Math.exp(-d/AIR)),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y)*(1-off))*off:0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
     m.onBeforeCompile=sh=>{
       const U=C.aerialHazeUniforms||{};sh.uniforms.uCbzHazeCol=U.uCbzHazeCol||{value:new THREE.Color(.22,.26,.33)};sh.uniforms.uCbzHazeSun=U.uCbzHazeSun||{value:new THREE.Vector3(0,.96,-.28)};
       if(sh.vertexShader.indexOf("#include <fog_vertex>")>=0&&sh.fragmentShader.indexOf("#include <tonemapping_fragment>")>=0&&sh.fragmentShader.indexOf("#include <fog_fragment>")>=0){
         sh.vertexShader="varying vec2 vHighAir;\n"+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
-{ float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vHighAir=vec2(eyeY<-0.4?0.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY,length(mvPosition.xyz)); }`);
+{ float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vec3 aw=cameraPosition+mvPosition.xyz*mat3(viewMatrix);
+  float ah=eyeY<-0.4?0.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz)); }`);
         if(land)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEEN;const dith=seen&&C.SIGHT_DITHER_GLSL;
         sh.fragmentShader="varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\n"+(land?"uniform float uLim;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
 gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,highAir*(1.0-exp(-vHighAir.y/${AIR}.0)));
@@ -155,7 +163,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,highAir*(1.0-exp(-vHighAir.y/$
 #include <fog_fragment>
 gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`+(land?`
 #ifdef USE_FOG
-gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*(1.0-smoothstep(45.0,62.0,vHighAir.x))*smoothstep(${BELT-300}.0,${BELT}.0,max(abs(vLandW.z+2380.0+310.0*sin(vLandW.x/770.0)+180.0*cos(vLandW.x/350.0)),abs(vLandW.x+195.0)-1825.0)));
+float offBelt=smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("vLandW")});
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*mix(1.0-smoothstep(45.0,62.0,vLandW.y),1.0,offBelt)*offBelt);
 #endif`:""));
       }
       own&&own(sh);
@@ -178,17 +187,19 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
-  F.landSkin=opts=>{
-    const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true},opts));
+  F.landSkin=(opts,seen)=>{                                                          // (seen: it stands out of the land, and dissolves before the fog's end as a tree does)
+    // (THE LAND IS WHAT EVERYTHING LIES ON: streets six centimetres over it, yards, the painted ground of a base four and a half.
+    //  It is pushed back in depth as Gang City's is, city/continent.js, and whatever lies on it wins at any distance)
+    const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts));
     m.name="frontier-land";m.userData.soft=soft;
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
-      sh.uniforms.uLandN={value:F.landNoise()};{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
+      sh.uniforms.uLandN={value:F.landNoise()};if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
       sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+(F.farRoadsDecl||"")+"uniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
-    },"frontier-land-5",false,true);
+    },"frontier-land-7"+(seen?"s":""),seen,true);
   };
 
   /* THE MOUNTAIN STANDS TO ITS TOP. On the ground the camera drew 1400 m and no further, so from a town one saw where that
@@ -199,10 +210,11 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   let LOW=null;
   F.farLand=root=>{
     const low=[],B=new Map();let high=0;
-    for(const m of root.children)if(m.name==="Frontier land"&&!m.userData.block){
+    for(const m of root.children)if((m.name==="Frontier land"||m.name==="Frontier mesa")&&!m.userData.block){
       const g=m.geometry,a=g.attributes.position.array;if(!a)continue;if(!g.boundingSphere)g.computeBoundingSphere();const s=g.boundingSphere,o={m,x:s.center.x,z:s.center.z,r:s.radius};
-      let top=-1e9,mid=1e9;for(let i=1;i<a.length;i+=3){if(a[i]>top)top=a[i];mid=Math.min(mid,axis(a[i-1],a[i+1]));}
-      if(top<=45&&mid>=BELT){low.push(o);continue;}
+      // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
+      let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
+      if(mid>=BELT){low.push(o);continue;}
       high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200);B.has(k)?B.get(k).push(o):B.set(k,[o]);
     }
     if(!high)return{low,high,blocks:0};
@@ -340,10 +352,10 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
      car on a town's street, and everybody walking there, stood that much in it. The plan says where they are (the ground is laid
      only when one comes near), a grid of sixteen metres says which stretch is asked for: it is asked seven times a car and frame. */
   const RISE=[.012,.034,.055,.062,.055,.034,.012],LIFT=[[0,.062],[.36,.055],[.72,.034],[1,.012]],STREET=new Map(),SQ=16,sq=(i,j)=>(i+2048)*4096+j+2048;
-  F.streetPlan=(lines,kind)=>{for(const l of lines){const W=l.half+edge(kind);for(let i=1;i<l.pts.length;i++){const [ax,az]=l.pts[i-1],[bx,bz]=l.pts[i],r=[ax,az,bx-ax,bz-az,(bx-ax)**2+(bz-az)**2||1,W,l.land?1:0];
+  F.streetPlan=(lines,kind)=>{F.laid?.(lines,kind);for(const l of lines){const W=l.half+edge(kind);for(let i=1;i<l.pts.length;i++){const [ax,az]=l.pts[i-1],[bx,bz]=l.pts[i],r=[ax,az,bx-ax,bz-az,(bx-ax)**2+(bz-az)**2||1,W,l.land?1:0];
     for(let gx=Math.floor((Math.min(ax,bx)-W)/SQ);gx<=Math.floor((Math.max(ax,bx)+W)/SQ);gx++)for(let gz=Math.floor((Math.min(az,bz)-W)/SQ);gz<=Math.floor((Math.max(az,bz)+W)/SQ);gz++){
       const mx=(gx+.5)*SQ-ax,mz=(gz+.5)*SQ-az,t=Math.max(0,Math.min(1,(mx*r[2]+mz*r[3])/r[4]));if(Math.hypot(mx-r[2]*t,mz-r[3]*t)>W+SQ*.71)continue;const k=sq(gx,gz),a=STREET.get(k);a?a.push(r):STREET.set(k,[r]);}}}};
-  F.streetClear=()=>STREET.clear();
+  F.streetClear=()=>{STREET.clear();F.laidClear?.();};
   F.streetAt=(x,z)=>{
     const a=STREET.get(sq(Math.floor(x/SQ),Math.floor(z/SQ)));if(!a)return 0;let h=0;
     for(let i=0;i<a.length;i++){const r=a[i],px=x-r[0],pz=z-r[1];let t=(px*r[2]+pz*r[3])/r[4];t=t<0?0:t>1?1:t;const dx=px-r[2]*t,dz=pz-r[3]*t,d=dx*dx+dz*dz;if(d>=r[5]*r[5])continue;
@@ -368,7 +380,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   }
   /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim
      (a path that is `crisp` keeps its width and its edge: a pavement). */
-  F.patch=(root,list,kind)=>later("ground "+kind,list.flatMap(p=>p.path||[[p.x-p.w/2,p.z-p.d/2],[p.x+p.w/2,p.z+p.d/2]]),Math.max(0,...list.map(p=>p.path?(p.halves?Math.max(...p.halves):p.half):0))+4,()=>patchSteps(root,list,kind));
+  F.patch=(root,list,kind)=>(F.laidGround?.(list,kind),0)||later("ground "+kind,list.flatMap(p=>p.path||[[p.x-p.w/2,p.z-p.d/2],[p.x+p.w/2,p.z+p.d/2]]),Math.max(0,...list.map(p=>p.path?(p.halves?Math.max(...p.halves):p.half):0))+4,()=>patchSteps(root,list,kind));
   function* patchSteps(root,list,kind){
     const pos=[],uv=[],al=[],idx=[];
     for(const p of list){
@@ -396,14 +408,9 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   const F=C&&C.frontier;
   if(!F)return;
   F.townGround=(root,lay)=>F.layGround.all(F.townGroundSteps(root,lay));
-  F.townGroundSteps=function*(root,lay){const {ribbon,patch}=F.layGround;
-    const D=lay.def,surf=D.surface||{street:"dirt",yard:"gravel"};
-    // side streets first, the main one over their mouths
-    const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:.5,fade1:7});
-    for(const k in by)yield* ribbon(root,by[k],k,1);
-    yield* ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
-    const yards={};
-    const list=[];
+  // the yards, by what they are made of, and the paths
+  function yardsOf(lay){
+    const D=lay.def,yards={},list=[];
     for(const l of lay.lots.concat(lay.dead)){
       const home=l.pick&&l.pick.lotKind==="home",g=home?3.2:2.2;(l.yard?(yards[l.yard]||(yards[l.yard]=[])):list).push({x:l.cx,z:l.cz,w:l.w+g,d:l.d+g});
       const a=[l.door.x-l.door.nx*1.2,l.door.z-l.door.nz*1.2],b=[l.laneTarget.x,l.laneTarget.z],n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
@@ -413,6 +420,17 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     if(D.kerbs)for(const q of F.footways(lay))list.unshift({path:q.pts,half:q.half,halves:q.halves,crisp:true});
     // a quay is paved from the street to the water
     if(D.bay&&F.rim&&!D.beach&&!D.port){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
+    return{yards,list};
+  }
+  // (for whoever flies over it before it is laid: far_roads.js)
+  F.laidTown=lay=>{if(!F.laidGround)return;const {yards,list}=yardsOf(lay);for(const k in yards)F.laidGround(yards[k],k);F.laidGround(list.filter(q=>!q.path||q.half>3),(lay.def.surface||{yard:"gravel"}).yard);};
+  F.townGroundSteps=function*(root,lay){const {ribbon,patch}=F.layGround;
+    const D=lay.def,surf=D.surface||{street:"dirt",yard:"gravel"};
+    // side streets first, the main one over their mouths
+    const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:.5,fade1:7});
+    for(const k in by)yield* ribbon(root,by[k],k,1);
+    yield* ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
+    const {yards,list}=yardsOf(lay);
     for(const k in yards)yield* patch(root,yards[k],k);
     yield* patch(root,list,surf.yard);
   };

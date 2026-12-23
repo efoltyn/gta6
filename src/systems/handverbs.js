@@ -179,9 +179,13 @@
      the row never changes its place while it stands: where it belongs is asked
      when it comes (systems/touch.js byThumb). When another place becomes the
      right one (he draws a gun over a man on the ground) it goes, and comes
-     back there. */
-  const FRESH = 250, AWAY = 300;
-  const D = { el: null, key: "", set: null, off: OFF_NONE, at: 0, born: [], away: 0 };
+     back there.
+     A word that stood there a moment ago is not a new one: between two things that lie equally near (a chart table and a
+     wheel, on a ship that rocks) the row goes to and fro, every word was younger than that quarter of a second whenever a
+     thumb came, and no press ever counted. */
+  const FRESH = 250, AGO = 700;
+  const D = { el: null, key: "", set: null, off: OFF_NONE, at: 0, born: [], main: null, pins: null, open: "", openT: 0, page: 0, seen: Object.create(null), last: null };
+  function bornAt(w, now) { const q = D.seen[w]; if (q && now - q.t < AGO) return q.b; for (const k in D.seen) if (now - D.seen[k].t > AGO) delete D.seen[k]; D.seen[w] = { b: now, t: now }; return now; }
   function dockEl() {
     if (!D.el) {
       D.el = document.createElement("div");
@@ -190,40 +194,63 @@
     }
     return D.el;
   }
-  function dockShow(set, o) {
-    o = o || {};
-    const off = o.off || OFF_NONE, nm = o.name || "", swim = !!o.swim, seat = !!o.seat;
-    let key = (swim ? "swim:" : seat ? "seat:" : "") + nm + "#";
+  /* IN GANG CITY AND ON THE FRONTIER IT IS THE COLUMN OF THE WORDS (css: #survVerbs.wc; its one place: touch_layout.js
+     wordPlace). Three at the most, the likeliest lowest; when somebody has more to offer, the third is "More", which
+     turns to his next two and in the end back to the first; eight seconds without a press and it is the first again. A word that cannot be used where he stands is not
+     there (it stood there pale). What hangs on a thing in the world, a car's door, a lift's button, a boot (systems/
+     interactions.js pins), stands in the same column and not on the thing: over what a person or a counter has to say,
+     and under the hands (o.low), for whoever stands at a car's door means the car.
+       show(set, o) / hide()   whoever has the word        pins(list | null)   [{ id, label, fn }] what hangs on things */
+  const LONG = 8000;
+  const col = () => !!(CBZ.game && CBZ.game.mode === "city");
+  function columnOf(M, pins, rows, now) {
+    const off = M.o.off || OFF_NONE, all = M.set.filter((v) => !off[v.id] && v.id !== "more"), own = M.set.find((v) => v.id === "more"), P = (pins || []).slice(0, all.length ? 1 : rows);
+    const who = (M.o.name || "") + "#" + (all[0] ? all[0].id : ""); if (D.open !== who || now - D.openT > LONG) { D.open = who; D.page = 0; }
+    const room = Math.max(1, rows - (D.page ? 0 : P.length)), n = Math.max(1, room - 1), more = () => own || { id: "more", label: "More", fn: () => { D.openT = wall(); D.page = (D.page + 1) * n < all.length ? D.page + 1 : 0; } };
+    if (D.page) return all.slice(D.page * n, D.page * n + n).concat([more()]);
+    let L = all; if (all.length > room || own) L = room > 1 ? all.slice(0, room - 1).concat(own || all.length > room - 1 ? [more()] : []) : all.slice(0, 1);
+    if (all.length === room && !own) L = all;
+    return M.o.low ? P.concat(L) : L.concat(P);
+  }
+  function dockShow(set, o) { D.main = { set: set, o: o || {} }; draw(); }
+  function dockHide() { D.main = null; draw(); }
+  function dockPins(L) { if (!L && !D.pins) return; D.pins = L && L.length ? L : null; draw(); }
+  function away() { if (D.el) { D.el.classList.remove("show"); D.key = ""; D.set = null; if (CBZ.byThumb && CBZ.byThumb.go) CBZ.byThumb.go(D.el); } }
+  function draw() {
+    const wc = col(), M = D.main || (wc && D.pins ? { set: D.pins, o: {} } : null); if (!M) { away(); return; }
+    // (somebody has asked him something: his answers stand in this very place, city/campaign_ui.js)
+    if (wc && document.body.classList && document.body.classList.contains("cine-prompt-open")) { away(); return; }
+    const o = M.o, now = wall(), el = dockEl(), B = CBZ.byThumb, up = el.classList.contains("show"), swim = !!o.swim, at = wc && CBZ.wordPlace ? CBZ.wordPlace() : null;
+    const set = wc ? columnOf(M, D.main ? D.pins : null, at ? at.rows : 3, now) : M.set, off = wc ? OFF_NONE : o.off || OFF_NONE, nm = o.name || "";
+    if (!set.length) { away(); return; }
+    let key = (swim ? "swim:" : wc ? "wc:" : "") + nm + "#";
     for (let i = 0; i < set.length; i++) key += set[i].label + (off[set[i].id] ? "~" : "") + "|";
-    const el = dockEl(), B = CBZ.byThumb, now = wall(), up = el.classList.contains("show");
-    if (up && (el.classList.contains("seat") !== seat || B && !swim && !seat && el.classList.contains("near") !== B.want())) { dockHide(); D.away = now + AWAY; return; }
-    if (!up) { if (now < D.away) return; if (B) B.come(el, swim || seat); el.classList.toggle("seat", seat); }
-    const E = seat && CBZ.touchDeckExit ? CBZ.touchDeckExit() : null, lift = E ? Math.round(window.innerHeight - E.y + 14) + "px" : "";
-    if (el.style.bottom !== lift) el.style.bottom = lift;
-    for (let i = 0; i < 6; i++) { const was = up && D.set && D.set[i] ? D.set[i].label : null, is = set[i] ? set[i].label : null; if (was !== is) D.born[i] = now; }
+    if (wc && B && B.come && (!up || B.moved(el))) B.come(el);
+    for (let i = 0; i < 7; i++) { const was = up && D.set && D.set[i] ? D.set[i].label : null, is = set[i] ? set[i].label : null; if (is != null) { const b = bornAt(is, now); if (was !== is) D.born[i] = b; D.seen[is].t = now; } }
     D.set = set; D.off = off;
     if (D.key !== key) {
       D.key = key;
       // column-reverse: the last child sits on top, so the name rides above
       // the buttons (none in the water: the swim verb has no person)
       el.innerHTML = set.map((v, i) =>
-        '<button class="svbtn' + (off[v.id] ? " off" : "") + '" type="button" data-i="' + i + '">' + v.label + "</button>").join("") +
+        '<button class="svbtn' + (off[v.id] ? " off" : "") + (v.id === "more" ? " more" : "") + '" type="button" data-i="' + i + '">' + v.label + "</button>").join("") +
         (nm ? '<div class="sv-who"></div>' : "");
       if (nm) el.querySelector(".sv-who").textContent = nm;
-      el.classList.toggle("swim", swim);
+      el.classList.toggle("swim", swim); el.classList.toggle("wc", wc);
     }
     el.classList.add("show");
   }
-  function dockHide() { if (D.el) { D.el.classList.remove("show"); D.key = ""; D.set = null; } }
   function wall() { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); }
+  // (what became of the last press, for whoever looks from outside: dock.last(). A verb that broke said nothing to anybody.)
   function dockTap(i) {
-    const set = D.set;
-    if (!set || !D.el || !D.el.classList.contains("show") || i >= set.length) return;
-    if (D.off[set[i].id]) return;              // he is not at your fist yet
-    const t = wall();
-    if (t - D.at < 300 || t - (D.born[i] || 0) < FRESH) return;
-    D.at = t;
-    try { set[i].fn(); } catch (e) {}
+    const set = D.set, t = wall(), is = (why) => { D.last = { label: set && set[i] ? set[i].label : "", why: why, t: t }; return why === "ran"; };
+    if (!set || !D.el || !D.el.classList.contains("show") || i >= set.length) return is("gone");
+    if (D.off[set[i].id]) return is("off");              // he is not at your fist yet
+    if (t - D.at < 300) return is("again");
+    if (t - (D.born[i] || 0) < FRESH) return is("fresh");
+    D.at = t; const v = set[i]; is("ran"); if (v.id !== "more") D.page = 0;
+    try { v.fn(); } catch (e) { D.last.why = "broke"; console.error("[by the thumb] " + v.id, e); }
+    return true;
   }
   function onDockPress(e) {
     const b = e.target && e.target.closest && e.target.closest("#survVerbs .svbtn");
@@ -265,7 +292,7 @@
 
   CBZ.handVerbs = {
     held: held, near: near, verb: verb, loadScale: loadScale, throwWord: throwWord, THROW_WORD: THROW_WORD,
-    dock: { show: dockShow, hide: dockHide, shown: function () { return !!(D.el && D.el.classList.contains("show")); } },
+    dock: { show: dockShow, hide: dockHide, pins: dockPins, shown: function () { return !!(D.el && D.el.classList.contains("show")); }, last: function () { return D.last; } },
     games: GAMES, game: game, cands: cands, touched: touched, farOpts: farOpts,
   };
 })();

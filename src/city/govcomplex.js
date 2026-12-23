@@ -7662,7 +7662,7 @@
     if (srZoned || !CBZ.interactions || !CBZ.interactions.registerZone) return;
     srZoned = true;
     CBZ.interactions.registerZone({
-      id: "gov-strongroom", kind: "gov-strongroom", radius: 3.4,
+      id: "gov-strongroom", thumb: "armed", kind: "gov-strongroom", radius: 3.4,
       find: function (px, pz) {
         if (!srOn()) return null;
         const P = CBZ.player;

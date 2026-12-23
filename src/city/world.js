@@ -1052,7 +1052,16 @@
       let seaLandMaskTex = null;
       const seaLandBounds = new THREE.Vector4(0, 0, 1, 1);
       if (shoreAt && city.mapTerrain && city.mapTerrain.bounds) {
-        const mb = city.mapTerrain.bounds;
+        /* THE PICTURE OF THE DEPTHS ENDS IN DEEP WATER. Past its edge the sea is taken for thirty metres deep; Frontier's map
+           ends 300 m off its coast, where this law says 23, so from a plane a straight line ran through the sea with teal on
+           one side and blue on the other. Each side goes out until the coast is 400 m behind it. */
+        const mb = Object.assign({}, city.mapTerrain.bounds);
+        for (const side of ["minX", "maxX", "minZ", "maxZ"]) for (let k = 0; k < 10; k++) {
+          const alongX = side.charAt(3) === "Z", a = alongX ? mb.minX : mb.minZ, b = alongX ? mb.maxX : mb.maxZ; let near = -1e9;
+          for (let i = 0; i <= 90; i++) { const t = a + (b - a) * i / 90, s = +(alongX ? shoreAt(t, mb[side]) : shoreAt(mb[side], t)); if (s > near) near = s; }
+          if (!(near > -400)) break;
+          mb[side] += side.slice(0, 3) === "min" ? -160 : 160;
+        }
         seaLandBounds.set(mb.minX, mb.minZ, mb.maxX, mb.maxZ);
         const MS = CBZ.deviceClass === "phone" ? 384 : 640;
         const mask = new Uint8Array(MS * MS * 4);

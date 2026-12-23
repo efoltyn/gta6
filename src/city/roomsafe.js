@@ -194,7 +194,7 @@
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return;
     wired = true;
     I.registerZone({
-      id: "room-safe", kind: "roomsafe", radius: 1.9, prio: 9, driving: false,
+      id: "room-safe", thumb: "armed", kind: "roomsafe", radius: 1.9, prio: 9, driving: false,
       find: function (px, pz, ctx) {
         if (!R) return null; const at = placeOf(recOf(R.lot, R.label)); if (!at || Math.hypot(at.x - px, at.z - pz) > 1.9) return null;
         const y = ctx && ctx.pos ? ctx.pos.y : at.y; if (Math.abs(y - at.y) > 1.6) return null;
@@ -208,7 +208,7 @@
         { id: "room-safe-gun-out", slot: "i", hold: true, prio: 5, campaignSafe: true, canShow: function () { return !!R && guns().length > 0; }, label: function () { const G = guns(); return "Take the " + gunName(G[G.length - 1]); }, onSelect: gunOut },
       ],
     });
-    if (I.describe) I.describe("roomsafe", function () { const c = R ? box(R.key).cash : 0, n = guns().length; return { label: "The room's safe", note: R && R.forced ? "forced open" : (c >= 1 ? money(c) : n ? "" : "empty") + (n ? (c >= 1 ? ", " : "") + n + (n > 1 ? " guns" : " gun") : "") }; });
+    if (I.describe) I.describe("roomsafe", function () { const c = R ? box(R.key).cash : 0, n = guns().length; return { label: "Safe", note: R && R.forced ? "forced open" : (c >= 1 ? money(c) : n ? "" : "empty") + (n ? (c >= 1 ? ", " : "") + n + (n > 1 ? " guns" : " gun") : "") }; });
   }
 
   let t = 0, first = true, three = null;
