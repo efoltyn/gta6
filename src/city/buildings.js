@@ -5204,7 +5204,9 @@
       }
       if (flying) continue;
       const farFromPlayer = d2 > 1600;   // 40m: skip cold distant doors
-      if (farFromPlayer && !dr.open && dr.t <= 0.001) continue;
+      // (somebody with business inside is at it, errand.js: a shop's door opened for nobody unless you were within forty
+      // metres, and a thief two streets off stood before the shut leaf until he gave it up)
+      if (farFromPlayer && !dr.open && dr.t <= 0.001 && !(dr._errand > (CBZ.now || 0))) continue;
       const wasOpen = dr.open;
       const playerNear = playerAtDoor(dr);
       const near = doorOccupied(dr, true);
@@ -7937,7 +7939,9 @@
                        : { x: (ixMin + ixMax) / 2, z: nz > 0 ? izMin : izMax };
     const depthSpan = along ? ixMax - ixMin : izMax - izMin;
     const latSpan = along ? izMax - izMin : ixMax - ixMin;
-    const CW = Math.min(CORE_W, latSpan - 2.2);
+    // (2.2 m of floor beside it; on a narrow plot 1.15 will do, a passage: a corner shop 6 m wide has
+    // flats over it, and with 2.2 asked for it had no stair and nobody ever got up there)
+    const CW = Math.min(CORE_W, Math.max(latSpan - 2.2, Math.min(CORE_WMIN, latSpan - 1.15)));
     // A taller storey needs a longer run for the same pitch: the core grows
     // with the shell's own FH (x1 at the 3.2 m contract), capped by the plate.
     const fhK = Math.max(1, (b.FH > 0 ? b.FH : FH) / FH);

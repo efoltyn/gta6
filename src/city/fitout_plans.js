@@ -132,7 +132,9 @@
     const front = Math.max(bd, plan.kitchen && !plan.kitchen.behindBath ? plan.kitchen.d1 : 0);
     if (D - front >= 6.2 && W >= 3.0) {
       plan.kind = "onebed";
-      const dB = D - Math.min(3.4, Math.max(3.0, (D - front) * 0.42));
+      // (3.16 m at the least: the bed is 2.23 off the partition, and a body is 0.77 wide. At 3.0 the way
+      // round its foot was 0.70, and in a wide flat the half of the bedroom beyond the bed was shut off)
+      const dB = D - Math.min(3.4, Math.max(3.16, (D - front) * 0.42));
       const gapT = edgeK - sK * 0.68;                   // bedroom door on the kitchen side (0.98 m wide)
       plan.bedroom = { d: dB, gapT: gapT, gapW: 0.98 };
       const wide = Math.max(1.2, Math.min(1.6, W - 1.9));
@@ -519,7 +521,7 @@
           fbox(B, F, hobD + 0.13, topY + 0.07, tC - s * 0.36, 0.03, 0.02, 0.2, 0x1a1a1a);                  // its handle, out over the front
         }
       }
-      if (plan.tenant === "family" && !plan.ownChair) highChair(B, F, d1 + 0.45, tC - s * 0.75);
+      // (no child's chair at the run's end: that is where the way into the room is)
     }
     B.light(F.P((d0 + d1) / 2, tC - s * 0.7).x, F.P((d0 + d1) / 2, tC - s * 0.7).z, { kind: "dome", r: 4.2, i: 0.55 });
   }
@@ -806,6 +808,7 @@
           const tp = F.P(dnD, (tLo + tHi) / 2 + sK * 0.3);
           B.furn("table", tp.x, tp.z, F.yaw(0, 1), { len: 0.9, deep: 0.8, seats: 2, tone: { wood: plan.wood, cloth: plan.sofa } });
           if (plan.tenant === "student") drawLaptop(B, tp.x, tp.z, fy + 0.745);
+          if (plan.tenant === "family") highChair(B, F, dnD + 0.68, (tLo + tHi) / 2 + sK * 0.3);      // at the table, on the sofa's side
         }
       } else {
         // narrow: an armchair and a TV on a console, facing each other

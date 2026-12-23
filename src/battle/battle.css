@@ -271,6 +271,8 @@
     background:rgba(8,10,12,.45);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(6px);
     color:#f2efe8;text-decoration:none;font:800 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.2em}
   .hubLink:hover{background:rgba(255,255,255,.1)}
+  /* the site's own way out lies on ours (and, in a battle, on the first side's name): the same door, one is enough */
+  #portalHome{display:none}
 
   /* ---- THE MAN ON THE LENS: two thin bars under the picture, in his
      colour. Blood only once he is hit; the magazine only if he carries one,

@@ -1953,7 +1953,7 @@
     const fl = (lb && lb._flat) || (b && b._flat) || null;
     const hu = (lb && lb._homeUnit) || (b && b._homeUnit) || null;
     const owns = !!(h && (h.owned || (lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) ||
-      (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot)));
+      (CBZ.cityHomeLives && lot && CBZ.cityHomeLives(lot)) || (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot)));
     const homeY = h ? (h.loftY != null ? h.loftY : h.floorY) : null;
     const unitLbl = (fl && fl.unit && fl.unit.label) || (hu && hu.label) || (h && h.unitLabel) || "";
     const unitShort = unitLbl ? unitLbl.replace(/^Unit\s+/i, "") : "";
@@ -2167,7 +2167,13 @@
   // core rect (building-local `hole`, 0.3 m slack); returns how many went
   function clearCore(b, hole, groundTop) {
     const x0 = b.ox + hole.x0 - 0.3, x1 = b.ox + hole.x1 + 0.3, z0 = b.oz + hole.z0 - 0.3, z1 = b.oz + hole.z1 + 0.3;
-    const inside = (r) => r.minX >= x0 && r.maxX <= x1 && r.minZ >= z0 && r.maxZ <= z1;
+    // THE OUTER WALL IS NOT IN THE CORE'S WAY. The slack reaches 0.3 m past the core's edge, and a core
+    // stands against the outer wall: the window panes in that wall lay inside it, lost their colliders and
+    // stayed drawn. From a half landing, its floor above the sill, one walked through the glass and fell
+    // out of the house, and no shot broke that window.
+    const wt = (b.wt || 0.4) + 0.02, ex0 = b.ox - b.w / 2 + wt, ex1 = b.ox + b.w / 2 - wt, ez0 = b.oz - b.d / 2 + wt, ez1 = b.oz + b.d / 2 - wt;
+    const inside = (r) => r.minX >= x0 && r.maxX <= x1 && r.minZ >= z0 && r.maxZ <= z1
+      && !(r.maxX <= ex0 || r.minX >= ex1 || r.maxZ <= ez0 || r.minZ >= ez1);
     let n = 0;
     const hide = (m) => {
       if (!m || !m.isMesh) return;

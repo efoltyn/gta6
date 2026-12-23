@@ -57,10 +57,10 @@
     // ---- the men in the yard, and who watches them
     if(C.cityStaffPost){
       const day=()=>{const h=C.cityHour?C.cityHour():12;return h>8&&h<18.5&&!J.hole;};if(C.cityStaffVenue)C.cityStaffVenue("prison"+town.id,{stations:15,note:"the yard at "+town.name});
-      const post=(id,x,z,face,job,outfit,o)=>C.cityStaffPost({venue:"prison"+town.id,id:"prison"+town.id+":"+id,x:X+x,z:Z+z,face,near:130,far:230,job,archetype:"laborer",alive:o&&o.always?null:day,release:(b,why)=>!!J.hole&&why==="gone",opts:Object.assign({wealth:.05,aggr:.5,outfit},o&&o.opts)});
+      const post=(id,x,z,face,job,outfit,o)=>C.cityStaffPost({venue:"prison"+town.id,id:"prison"+town.id+":"+id,x:X+x,z:Z+z,face,near:130,far:230,job,archetype:"laborer",alive:o&&o.always?null:o&&o.on?()=>day()&&o.on():day,after:o&&o.after||null,release:(b,why)=>!!J.hole&&why==="gone",opts:Object.assign({wealth:.05,aggr:.5,outfit},o&&o.opts)});
       // (the guards first: a yard is not let out before somebody is on the wall)
       [[56,-4,-1.57],[56,30,-2.2],[4,-42,.2],[70,-4.6,1.57]].forEach(([x,z,f],i)=>J.guards.push(post("g"+i,x,z,f,"prison officer","corrections",{always:true,opts:{armed:true,weapon:i===3?"Pistol":"Shotgun",wealth:.35,aggr:.3}})));
-      [[18,-16,.6],[24,-14,-.4],[26,-24,1.4],[20,-28,2.4],[9.6,15.7,3.1],[11,12.4,0],[19.4,15.8,3.1],[28,12.3,.1],[38.6,22,3.1],[43,22.2,3.0],[50.6,-18.6,1.57]].forEach(([x,z,f],i)=>J.men.push(post("m"+i,x,z,f,"prisoner","inmate")));
+      [[18,-16,.6],[24,-14,-.4],[26,-24,1.4],[20,-28,2.4],[9.6,15.7,3.1],[11,12.4,0],[19.4,15.8,3.1],[28,12.3,.1],[38.6,22,3.1],[43,22.2,3.0],[50.6,-18.6,1.57]].forEach(([x,z,f],i)=>{const w=F.yardMan&&F.yardMan(i);J.men.push(post("m"+i,x,z,f,"prisoner","inmate",w?{opts:w.opts,on:w.on,after:w.after}:null));});     // (one of them has a name: north_road.js)
     }
   };
   /* One searchlight: it stands on a place for two seconds and wanders to the next in five; when there is a hole in

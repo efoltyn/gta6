@@ -1340,15 +1340,17 @@
   function deskDay(d) {
     const s = S();
     // the poll, in words
-    if (s.fx.pollDay !== d) {
-      s.fx.pollDay = d;
+    // (four world days are ten minutes: a new poll every two and a half was a folder nobody read. city/president_office.js round)
+    const rd = Math.floor(d / 4);
+    if (s.fx.pollDay !== rd) {
+      s.fx.pollDay = rd;
       deliver({ id: "pol:poll:" + d, via: "folder", topic: "poll", kind: "people", who: { name: "The pollster", role: "aide" }, expires: 1e9,
         line: "The numbers, sir.", memo: { dept: "Office of Public Opinion", subject: "Where the country stands", body: pollLines(), rec: "For your eyes only." },
         // a read, not a decision: one verb, File (president_office.js `info`)
         info: true, yes: { label: "File it" }, no: { label: "File it" } });
     }
     // executive orders, when the state calls for them (one a day at most)
-    if (d - s.fx.eoDay >= 1) {
+    if (d - s.fx.eoDay >= 4) {
       const A = angriest(), mv = movement();
       let m = null;
       const rec = seatRec();
@@ -1392,7 +1394,7 @@
       const via = H.gang != null ? "His lawyer" : H.kind === "member" ? (PARTIES[H.party] ? PARTIES[H.party].adj + " leadership" : "His party") : H.kind === "minister" ? "His family" : "A lawyer";
       deliver({ id: "pol:pardon:" + H.sid, via: "folder", topic: "pardon", who: { name: via, role: "aide" }, expires: 1e9,
         line: via + " asks for a pardon for " + surname(H.name) + ", sir.",
-        memo: { dept: "Office of the Pardon Attorney", subject: "Pardon: " + H.name, body: [(H.title ? H.title + ". " : "") + "Held since day " + H.day + ".", via + " asks for clemency."], rec: "Sign the pardon." },
+        memo: { dept: "Office of the Pardon Attorney", subject: "Pardon: " + H.name, body: [(H.title ? H.title + ". " : "") + "Held for " + (CBZ.paceWords ? CBZ.paceWords(d - H.day, true) : "some time") + ".", via + " asks for clemency."], rec: "Sign the pardon." },
         yes: { label: "Pardon", run: function () { pardon(H.sid); } }, no: { label: "Send back" } });
       break;
     }

@@ -527,7 +527,13 @@
       if (!g.career) g.career = "dealer";
       note("Copped " + gig.qty + "× " + gig.drug + " @ $" + gig.unit + ". It's HOT now, move.", 2.6);
     } else if (gig.kind === "delivery") {
-      note("Order's in the car. Keep it intact, drive smooth.", 2.2);
+      // Frontier: the order is a box, on the seat beside you or in your arms (CBZ.loads, src/frontier/goods.js)
+      const L = CBZ.FRONTIER && CBZ.loads, car = drivenCar();
+      if (L && !L.carried()) {
+        const b = L.put(P.x, P.y || 0, P.z, { name: "the order for " + (gig.to || "somebody"), how: "carton", job: true, mine: true });
+        if (b) { gig.crate = b; if (!(car && L.hand(b, car, "cab", 0))) L.pickup(b); }
+      }
+      note(gig.crate && !gig.crate.car ? "The order's in your arms. Don't drop it." : "Order's in the car. Keep it intact, drive smooth.", 2.2);
     } else {
       // a passenger boards; seat-snap them into the player's car if driving.
       gig.passenger = boardPassenger(gig);
@@ -597,6 +603,7 @@
   // ---------------------------------------------------------
   function carryTick(gig, P, dt) {
     const jolt = sampleImpact();          // shared crash sampler
+    if (gig.crate && gig.crate.dead) { note("There is nothing left of the order.", 2.4); failInternal(gig, "the order is gone"); return; }
 
     if (gig.kind === "delivery") {
       // CARGO-INTACT drains on impacts (Death-Stranding) + a slow time bleed.
@@ -704,6 +711,9 @@
     if (dist(P.x, P.z, gig.dest.x, gig.dest.z) > 4.5) return;
 
     if (gig.kind === "delivery") {
+      const c = gig.crate;
+      if (c && !c.dead && !c.carried && dist(c.x, c.z, gig.dest.x, gig.dest.z) > 9) return;       // (you are here; it is not)
+      if (c && !c.dead) CBZ.loads.gone(c);
       const distKm = gig.distM / 100;
       const speedBonus = clamp(Math.round((gig.topSpeed - 14) * 2), 0, 60);
       const intactFactor = 0.5 + 0.5 * gig.intact;

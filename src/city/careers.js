@@ -851,6 +851,11 @@
     else if (j.dest) makeBeacon(j.dest.x, j.dest.z, 0x7ed957);
     else if (j.type === "hit" && j.target) markLive(j.target, 0xff5b5b);   // a mark that walks
     else if (j.type === "heist" && j.lot) makeBeacon(j.lot.building.door.x, j.lot.building.door.z, 0xff9e6b);
+    // Frontier: it is a parcel, in your arms, and it has to get there (src/frontier/goods.js)
+    if (j.type === "delivery" && CBZ.FRONTIER && CBZ.loads && CBZ.player && !CBZ.loads.carried()) {
+      const p = CBZ.player.pos, b = CBZ.loads.put(p.x, p.y || 0, p.z, { name: "a parcel for " + (j.to || "somebody"), how: "carton", job: true, mine: true });
+      if (b) { j.crate = b; CBZ.loads.pickup(b); }
+    }
     tellFrom(v, j.type === "delivery" ? "It's on the note. Don't drop it." : "Don't come back until it's done.", 2.6);
     // out of his hand into yours, then you are reading it
     const V = CBZ.verbs;
@@ -1260,7 +1265,9 @@
           if (j.target.dead) { CBZ.city.note("Contract complete.", 1.6); finishJob(); }
         }
       } else if (j.type === "delivery" && j.dest) {
-        if (Math.hypot(P.x - j.dest.x, P.z - j.dest.z) < 4) { CBZ.city.note("Package delivered.", 1.6); finishJob(CBZ.player.driving ? 80 : 0); }
+        const c = j.crate, at = c && !c.carried ? c : P;
+        if (c && c.dead) { CBZ.city.note("The parcel is gone. So is the job.", 2.4); g.cityJob = null; clearBeacon(); }
+        else if (Math.hypot(at.x - j.dest.x, at.z - j.dest.z) < 4 && !(c && (c.car || c.air))) { CBZ.city.note("Package delivered.", 1.6); if (c) CBZ.loads.gone(c); finishJob(CBZ.player.driving ? 80 : 0); }
       } else if (j.type === "heist" && j.lot) {
         // "Knock over <place>" is done when money has left that place by your
         // hand since you took the job: its register at gunpoint, the drawer

@@ -20,6 +20,8 @@
      at the door     the boxes stand there, till seven at least
      at the van      its back doors are open while he walks to the shop
      with the van    whoever drives it away has the rest of it in the back
+   What one takes is the box itself, in both arms: open it, put it down, stow it,
+   carry it back to him (CBZ.loads, src/frontier/goods.js).
    The driver sees what is before him. If he sees you he shouts, and he is a man
    who gets paid by the trip: four in ten come at you, the others drive off and
    ring the police. If he does not, he only finds that there was one more.
@@ -77,7 +79,7 @@
   /* ---- where you stand: a box at a door, or the open back of a van */
   const T = { x: 0, y: 0, z: 0, box: null, door: null, car: null }, TAKEN = [];              // TAKEN: vans somebody drove away
   function near() {
-    const P = CBZ.player, p = P && P.pos; T.box = T.car = T.door = null; if (!p || P.dead || P.driving) return null; let bd = 1.5;
+    const P = CBZ.player, p = P && P.pos; T.box = T.car = T.door = null; if (!p || P.dead || P.driving || CBZ.cashBags && CBZ.cashBags.full && CBZ.cashBags.full()) return null; let bd = 1.5;
     for (const d of J ? DOORS.concat([J.door]) : DOORS) if (d.boxes.length) { const b = d.boxes[d.boxes.length - 1], q = b.position, e = hyp(q, p); if (e < bd) { bd = e; T.box = b; T.door = d; T.x = q.x; T.y = q.y + 0.2; T.z = q.z; } }
     if (!T.box) for (const c of [V.car, V.left && V.left.car].concat(TAKEN)) if (c && !c.dead && c._cargo && c._cargo.length && Math.abs(c.v || 0) < 0.4 && !(c === V.car && /go|away/.test(V.phase))) { const q = back(c), e = hyp(q, p); if (e < bd + 0.4) { bd = e; T.car = c; T.x = q.x; T.y = (c.pos.y || 0) + 1.1; T.z = q.z; } }
     return T.box || T.car ? T : null;
@@ -91,8 +93,10 @@
     const t = near(); if (!t) return null; const p = CBZ.player.pos, box = t.box, c = t.car, shop = box ? t.door.shop : c._cargoFor, q = box ? box.userData.goods : c._cargo.pop(); if (!q) return null;
     if (box) { t.door.boxes.pop(); const i = V.stack.indexOf(box); if (i >= 0) V.stack.splice(i, 1); if (box.parent) box.parent.remove(box); }
     else if (J && c === V.car) { J.miss++; V.trips--; }                                         // (one round less for him)
-    E().add(q.w, q.q); if (CBZ.sfx) safe(function () { CBZ.sfx("pickup"); }, 0); gone(shop, q.w); const own = mem; (own.lifted || (own.lifted = {}))[shop + "|" + q.w] = Math.floor(sky()) + 1;
-    if (CBZ.city && CBZ.city.note) CBZ.city.note(q.q > 1 ? q.q + " x " + q.w + "." : q.w + ".", 2.6);
+    // it is a box, and it is in his arms: he opens it, or puts it in his car (src/frontier/goods.js)
+    const L = CBZ.loads, held = L && L.put(p.x, p.y || 0, p.z, { w: q.w, q: q.q, how: "carton", mine: true }); if (held) L.pickup(held); else E().add(q.w, q.q);
+    if (CBZ.sfx) safe(function () { CBZ.sfx("pickup"); }, 0); gone(shop, q.w); const own = mem; (own.lifted || (own.lifted = {}))[shop + "|" + q.w] = Math.floor(sky()) + 1;
+    if (!held && CBZ.city && CBZ.city.note) CBZ.city.note(q.q > 1 ? q.q + " x " + q.w + "." : q.w + ".", 2.6);
     // whoever saw it: the driver first, he is standing there
     const him = V.phase && V.man && (box || c === V.car) && sees(V.man, p) ? V.man : null; let how = "nobody saw it";
     if (him) {
@@ -104,26 +108,37 @@
     return { shop: shop, ware: q.w, n: q.q, how: how };
   }
 
-  /* ---- back to him: the shop is short of it and you have it */
+  /* ---- back to him: the shop is short of it and you have it, in your pockets or still in its box */
+  function boxOf(lot, w) {
+    const L = CBZ.loads, d = lot.building && lot.building.door; if (!L || !d) return null;
+    return L.all().find(function (b) { return b.goods && b.goods.w === w && !b.dead && !b.car && !b.by && (b === L.carried() || !b.carried && hyp(b, d) < 17); }) || null;
+  }
   function bring(lot) {
     const B = mem && mem.short && mem.short[nameOf(lot)], e = E(); if (!B || !e || !e.count) return null;
+    for (const w in B) { const b = B[w] > sky() && boxOf(lot, w); if (b) return { w: w, n: b.goods.q || 1, pay: Math.round(e.buyPrice(w) * (b.goods.q || 1)), box: b }; }
     for (const w in B) if (B[w] > sky() && e.count(w) > 0) { const n = Math.min(8, e.count(w)); return { w: w, n: n, pay: Math.round(e.buyPrice(w) * n) }; } return null;
   }
   function sell(lot) {
     const o = bring(lot), e = E(); if (!o) return null; const name = nameOf(lot), day = Math.floor(sky()), his = mem.lifted && mem.lifted[name + "|" + o.w] >= day - 1, asked = mem.asked || (mem.asked = {});
     if (his && asked[name] !== day && hash(o.n + name.length, day, 0x6a4) < 0.35) { asked[name] = day; if (CBZ.cityCrime) CBZ.cityCrime(60, { x: CBZ.player.pos.x, z: CBZ.player.pos.z, type: "theft", instant: true }); return { w: o.w, n: 0, pay: 0, line: "That's my name on the box." }; }      // (it is his)
     if (asked[name] === day) return { w: o.w, n: 0, pay: 0, line: "Get out of my shop." };
-    if (!e.take(o.w, o.n)) return null; if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(o.pay); if (CBZ.sfx) CBZ.sfx("coin"); delete mem.short[name][o.w]; if (CBZ.storeGoodsSync) CBZ.storeGoodsSync(lot);
+    if (o.box) CBZ.loads.gone(o.box); else if (!e.take(o.w, o.n)) return null; if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(o.pay); if (CBZ.sfx) CBZ.sfx("coin"); delete mem.short[name][o.w]; if (CBZ.storeGoodsSync) CBZ.storeGoodsSync(lot);
     return { w: o.w, n: o.n, pay: o.pay, line: "I was out of it. I won't ask." };
   }
 
+  // the van is somebody else's now: what the driver had not carried yet stands in the back of it, box by box
+  function intoBack(c) {
+    const L = CBZ.loads; if (!L) return false; let all = true;
+    while (c._cargo.length) { const q = c._cargo[0], b = L.put(c.pos.x, (c.pos.y || 0) + 0.6, c.pos.z, { w: q.w, q: q.q, how: "carton" }); if (!b) { all = false; break; } if (!L.hand(b, c, L.place(c), 0)) { L.gone(b); all = false; break; } c._cargo.shift(); }
+    return all;
+  }
   let acc = 0, wired = false, fresh = false;
   function step(dt) {
     if ((acc += dt || 0) < 0.2) return; const d = acc; acc = 0; if (g.mode !== "city") return; const h = hour(); book(); wire();
     if (!night(h)) fresh = false; else if (!fresh) { fresh = true; V.last = ""; if (F.visit) F.visit.last = ""; }          // (a new night: a village with two shops had none left that nobody had been to)
     if (night(h) && !V.phase && V.wait > 5) V.wait = 5;                                         // (the night is short)
     // somebody has the van: the rest of it is his, and the shop goes without
-    if (J && (J.car.stolen || J.car.dead || J.car.player)) { const c = J.car; if (V.box && V.box.userData.goods) c._cargo.push(V.box.userData.goods); for (const q of c._cargo) gone(J.shop, q.w); if (!c.dead) { TAKEN.push(c); if (TAKEN.length > 3) TAKEN.shift(); } shut(); }
+    if (J && (J.car.stolen || J.car.dead || J.car.player)) { const c = J.car; if (V.box && V.box.userData.goods) c._cargo.push(V.box.userData.goods); for (const q of c._cargo) gone(J.shop, q.w); if (!c.dead && !intoBack(c)) { TAKEN.push(c); if (TAKEN.length > 3) TAKEN.shift(); } shut(); }
     else watch();
     // at seven the shop has them in, by day a minute after; never before your eyes
     for (let i = DOORS.length - 1; i >= 0; i--) {

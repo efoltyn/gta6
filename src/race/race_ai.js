@@ -26,6 +26,10 @@
        limit on my lane), lift if boxed in behind;
      - defend: a car closing behind on the inside gets the inside
        taken away before it overlaps (aggression scales it);
+     - somebody he cannot stand (opts.grudge 1 | 2: the player): he waits for him,
+       and once he has him alongside he gives no room and drives up into
+       him, twice a race at most; somebody he likes (opts.friend: the player
+       again) gets his tow, and on the last lap (d.last) an open door;
      - mistakes ∝ (1 - skill): a late brake, a lift, running wide, a
        wiggle. Overdriven entries can spin the car for real;
      - recovery: spun or stopped → reverse off the wall if pointed at
@@ -199,6 +203,7 @@
       laneU: car.u, w: 0, passSide: 0, passT: 0, gridU: car.u,
       mistake: null, mistakeT: 0,
       recover: 0, revT: 0, stuckT: 0, t: 0,
+      grudge: opts.grudge | 0, friend: !!opts.friend, last: false, shoveT: 0, coolT: 3, shoves: 0,
       input: { steer: 0, throttle: 0, brake: 0 },
       rb: 0, state: "race",
       cruise: 1,            // the game sets ~0.7 after the flag: a cool-down lap that stays out of the way
@@ -250,8 +255,19 @@
       const o = cars[i];
       if (o.isPlayer && o !== car) { d.rb = clamp((o.lapS - car.lapS) / 200, -1, 1) * 0.03; break; }
     }
+    // ---- the player, for the two who have an opinion of him ------------------
+    let him = null, himGap = 0, shove = null;
+    if ((d.grudge || d.friend) && d.cruise >= 1 && !(d.yellow > 0)) for (let i = 0; i < cars.length; i++) if (cars[i].isPlayer && cars[i] !== car) { him = cars[i]; himGap = core.ds(car.s, him.s); break; }
+    if (d.grudge) {
+      d.coolT -= dt; d.shoveT = Math.max(0, d.shoveT - dt);
+      const w = him ? Math.abs(him.u - car.u) : 0;
+      if (him && d.shoveT <= 0 && d.coolT <= 0 && d.shoves < 2 && car.lap >= 1 && v > 25 && him.speed > 20 && Math.abs(himGap) < 6.5 && w > 1.6 && w < 5.5) { d.shoveT = 2; d.coolT = 9; d.shoves++; }
+      if (d.shoveT > 0 && him && Math.abs(himGap) < 9) shove = him;
+    }
     // pace applies to the speed profile; the limit is 1.0
     let pace = Math.min(PACE_MAX + 0.01, d.pace * (1 + d.rb)) * d.cruise;
+    if (d.grudge && him && d.shoves < 2) { if (himGap > 5 && himGap < 160) pace = PACE_MAX * d.cruise; else if (himGap < -8 && himGap > -160) pace *= d.grudge > 1 ? 0.88 : 0.965; }      // (he comes, or he waits; 2: today he has come for nothing else)
+    if (d.friend && d.last && him && himGap < -4 && himGap > -40) pace *= 0.965;
     if (d.mistake === "late") pace = Math.min(1.04, pace * 1.045);   // overdriving: the one way past the limit
     // damage slows a sensible driver down
     pace *= 1 - 0.05 * car.damage.aero;
@@ -277,7 +293,7 @@
     const plannedU = (s) => softClamp(lineU(s) * (1 - d.w) + d.laneU * d.w, uMin, uMax);
     for (let i = 0; i < cars.length; i++) {
       const o = cars[i];
-      if (o === car) continue;
+      if (o === car || o === shove) continue;
       const gap = core.ds(car.s, o.s);                  // + = o ahead
       // lateral gap now and 0.4 s from now (on corner exit the line climbs ~10 m/s: now is too late)
       const duNow = o.u - car.u;
@@ -328,12 +344,14 @@
     // defend: a car closing behind to the inside, not yet alongside → take the inside away
     // only while the attacker is still more than a car length back: once its nose is
     // near my bumper the move is over and I hold my lane (a late block is a wreck)
-    if (laneT == null && threat && d.aggression > 0.25 && threat.u < car.u - 1.2) {
+    if (laneT == null && threat && !(d.friend && threat === him) && d.aggression > 0.25 && threat.u < car.u - 1.2) {
       // squeeze, never chop: cover the inside but leave the attacker its own lane below
       laneT = threatGap < -9 ? Math.max(threat.u + ROOM + 0.3, car.u - 2.5 * d.aggression) : d.laneU;
       if (threatGap >= -9 && d.w < 0.5) laneT = null;
     }
-    const rate = 2.2 + d.aggression * 1.3;                            // m/s the lane may move
+    if (d.friend && d.last && him && himGap < -4 && himGap > -25) laneT = Math.max(laneT == null ? car.u : laneT, car.u + 2.5);     // up, out of his way
+    if (shove) { laneT = shove.u + (shove.u > car.u ? 1.6 : -1.6); d.w = 1; }
+    const rate = shove ? 7 : 2.2 + d.aggression * 1.3;                // m/s the lane may move
     // the blend weight moves no faster than the lane rate in metres: a lane 6 m off the
     // line fades in over ~2 s, never as a 5 m step that would snap the car sideways
     const wRate = (r) => dt * Math.min(r, rate / Math.max(0.5, Math.abs(d.laneU - lineU(car.s))));

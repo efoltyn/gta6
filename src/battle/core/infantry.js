@@ -272,7 +272,7 @@
       S.col("post", U8); S.col("postTo", U8); S.col("postT", F);
       S.col("mv", U8); S.col("gx", F); S.col("gz", F); S.col("rushT", F); S.col("face", F);
       S.col("tgt", I32, -1); S.col("tgtT", F); S.col("seenT", F, -99); S.col("lkx", F); S.col("lkz", F); S.col("lkT", F, -99);
-      S.col("cand", I32, -1); S.col("det", F); S.col("detN", F); S.col("expo", F); S.col("scan", U8); S.col("spotT", F); S.col("clT", F, -99); S.col("cl0", I32, -1); S.col("cl1", I32, -1); S.col("cl2", I32, -1); S.col("cl3", I32, -1);
+      S.col("cand", I32, -1); S.col("det", F); S.col("detN", F); S.col("expo", F); S.col("scan", U8); S.col("spotT", F); S.col("spotA", F); S.col("clT", F, -99); S.col("cl0", I32, -1); S.col("cl1", I32, -1); S.col("cl2", I32, -1); S.col("cl3", I32, -1);
       for (const s of ["e0", "e1"]) { S.col(s + "o", I32, -1); S.col(s + "t", F); S.col(s + "v", F); S.col(s + "k", U8); S.col(s + "x", F); S.col(s + "z", F); S.col(s + "X", F); S.col(s + "Z", F); }
       S.col("acqT", F); S.col("aimT", F); S.col("cool", F); S.col("burst", U8);
       S.col("mag", I16); S.col("ammo", I16); S.col("reloadT", F); S.col("heat", F); S.col("rngE", F); S.col("rngTgt", I32, -1);
@@ -316,7 +316,7 @@
       return {
         x: c.x, y: c.y, z: c.z, heading: c.heading, hp: c.hp, maxHp: c.maxHp, side: c.side, kind: c.kind, tier: c.tier, life: c.life, squad: c.squad,
         typ: c.typ, sqd: c.sqd, slot: c.slot, post: c.post, postTo: c.postTo, postT: c.postT, mv: c.mv, gx: c.gx, gz: c.gz, rushT: c.rushT, face: c.face,
-        tgt: c.tgt, tgtT: c.tgtT, seenT: c.seenT, lkx: c.lkx, lkz: c.lkz, lkT: c.lkT, cand: c.cand, det: c.det, detN: c.detN, expo: c.expo, scan: c.scan, spotT: c.spotT, clT: c.clT, cl0: c.cl0, cl1: c.cl1, cl2: c.cl2, cl3: c.cl3,
+        tgt: c.tgt, tgtT: c.tgtT, seenT: c.seenT, lkx: c.lkx, lkz: c.lkz, lkT: c.lkT, cand: c.cand, det: c.det, detN: c.detN, expo: c.expo, scan: c.scan, spotT: c.spotT, spotA: c.spotA, clT: c.clT, cl0: c.cl0, cl1: c.cl1, cl2: c.cl2, cl3: c.cl3,
         e0o: c.e0o, e0t: c.e0t, e0v: c.e0v, e0k: c.e0k, e0x: c.e0x, e0z: c.e0z, e0X: c.e0X, e0Z: c.e0Z,
         e1o: c.e1o, e1t: c.e1t, e1v: c.e1v, e1k: c.e1k, e1x: c.e1x, e1z: c.e1z, e1X: c.e1X, e1Z: c.e1Z,
         acqT: c.acqT, aimT: c.aimT, cool: c.cool, burst: c.burst, mag: c.mag, ammo: c.ammo, reloadT: c.reloadT, heat: c.heat, rngE: c.rngE, rngTgt: c.rngTgt,
@@ -406,7 +406,7 @@
     const SQ = { n: 0, side: new U8(0), mem: new I32(0), cnt: new U8(0), task: new U8(0), at: new F(0), lead: new I32(0),
       cx: new F(0), cz: new F(0), contact: new F(0), bound: new U8(0), boundT: new F(0), thx: new F(0), thz: new F(0), hurt: new U8(0), fx: new F(0), fz: new F(0),
       lostT: new F(0), brkX: new F(0), brkZ: new F(0), brkT: new F(0), lastC: new F(0),
-      oK: new U8(0), oD: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0), nadT: new F(0) };
+      oK: new U8(0), oD: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), eyX: new F(0), eyZ: new F(0), eyT: new F(0), fast: new U8(0), wX: new F(0), wZ: new F(0), wT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0), nadT: new F(0) };
     const TASK = { advance: 0, contact: 1, base: 2, bound: 3, assault: 4, hold: 5, breakc: 6, gone: 7, overwatch: 8, flank: 9 };
     I.TASK = TASK;
     let sqCap = 0;
@@ -518,6 +518,22 @@
       return cover.mats[cover.mat[iz * cover.w + ix]] || "concrete";
     }
     I.coverAt = coverAt;
+    // what stops a BODY here: that, or a wire fence, a window (cover.walk: a look and a round go through)
+    function barAt(x, z) {
+      if (!cover) return 0;
+      const ix = Math.floor((x - cover.x0) / cover.cell), iz = Math.floor((z - cover.z0) / cover.cell);
+      if (ix < 0 || iz < 0 || ix >= cover.w || iz >= cover.h) return 0;
+      const q = iz * cover.w + ix;
+      return cover.walk && cover.walk[q] ? 9 : cover.top[q];
+    }
+    // does anything stand in this 8 m square? (the pyramid's own flag; a city's map brings one: cover.c8)
+    function coverHere(x, z) {
+      if (cov) { const ix = Math.floor((x - mx0) / MIPC), iz = Math.floor((z - mz0) / MIPC); return ix >= 0 && iz >= 0 && ix < mw && iz < mh && cov[iz * mw + ix] === 1; }
+      if (!cover) return false;
+      if (!cover.c8) return true;
+      const w8 = cover.w >> 3, ix = Math.floor((x - cover.x0) / 8), iz = Math.floor((z - cover.z0) / 8);
+      return ix >= 0 && iz >= 0 && ix < w8 && iz < (cover.h >> 3) && cover.c8[iz * w8 + ix] === 1;
+    }
     /* A SIGHT LINE over the ground and the cover. The ends are sampled fine
        (a lip of earth a stride in front of a prone man is what hides him)
        and the middle coarse. The two footings never count. */
@@ -602,10 +618,31 @@
       const fine = Math.min(7, d * 0.5);
       const coarse = ground ? Math.max(ground.cell * 0.8, Math.min(3, d / 100)) : Math.max(1.5, Math.min(4, d / 80));
       if (!mip) {
+        /* THE WALLS FIRST (a city's map: no roof and no wall is in its floor). Square by
+           square of 8 m, and by 70 cm where anything stands in one: a wall is one metre thick here, and
+           the ground's own steps went over two in three. The floor is asked only where something stands. */
+        if (cover) {
+          const ux = dx / d, uz = dz / d, wk = cover.walk;
+          let s = s0, pane = -9, panes = 0;
+          while (s < s1) {
+            const x = ax + ux * s, z = az + uz * s;
+            if (coverHere(x, z)) {
+              const ix = Math.floor((x - cover.x0) / cover.cell), iz = Math.floor((z - cover.z0) / cover.cell), q = iz * cover.w + ix, c = cover.top[q];
+              if (c > 0.05 && hAt(x, z) + c > ay + dy * s / d) return false;
+              // through one window he sees who stands in the room; not through the house and out at the back (daylight on the glass)
+              if (wk && wk[q] === 2) { if (s - pane > 2.4 && ++panes > 1) return false; pane = s; }
+              s += 0.7; continue;
+            }
+            // to the edge of this empty square
+            const lx = x - cover.x0, lz = z - cover.z0, fx = lx - Math.floor(lx / 8) * 8, fz = lz - Math.floor(lz / 8) * 8;
+            const sx = ux > 1e-6 ? (8 - fx) / ux : ux < -1e-6 ? -fx / ux : 1e9, sz = uz > 1e-6 ? (8 - fz) / uz : uz < -1e-6 ? -fz / uz : 1e9;
+            s += Math.max(0.05, Math.min(sx, sz) + 0.02);
+          }
+        }
         let s = s0;
         while (s < s1) {
           const t = s / d, x = ax + dx * t, z = az + dz * t;
-          if (hAt(x, z) + (cover ? coverAt(x, z) : 0) > ay + dy * t) return false;
+          if (hAt(x, z) > ay + dy * t) return false;
           s += (s < fine || s > d - fine) ? 0.5 : coarse;
         }
         return true;
@@ -632,7 +669,7 @@
           while (s < se) {
             const xx = ax + ux * s, zz = az + uz * s;
             if (hAt(xx, zz) + coverAt(xx, zz) > ay + slope * s) return false;
-            s += (s < fine || s > d - fine) ? 0.5 : coarse;
+            s += (s < fine || s > d - fine) ? 0.5 : Math.min(0.75, coarse);          // (a wall is a metre thick)
           }
         } else {
           /* bare ground: sphere-trace it. From a point where the line is c
@@ -909,7 +946,8 @@
     let _nc = 0, _cx = 0, _cz = 0, _cs = 0, _fx = 0, _fz = 0, _cr2 = 0, _self = -1, _wide = false;
     let CL8 = new I32(0);                 // each man's short list of the nearest eight in his sector (stride 8)
     function visitCand(o) {
-      if (o === _self) return;
+      // (a man who runs is let go: he was taken for a mark and dropped again at every look, and kept the winners "in contact", down on their knees, for as long as his back could be seen)
+      if (o === _self || G.life[o] === LIFE.routed) return;
       const dx = G.x[o] - _cx, dz = G.z[o] - _cz, d2 = dx * dx + dz * dz;
       if (d2 > _cr2) return;
       // his sector: 200 degrees off his facing, all round inside 25 m or once in contact
@@ -1211,7 +1249,11 @@
     }
     // is there any cover standing within R of here? (the 8 m cells' own flag: open ground costs a few reads)
     function coverIn(x, z, R) {
-      if (!cov) return !!cover;
+      if (!cov) {
+        if (!cover || !cover.c8) return !!cover;
+        for (let a = -R; a <= R + 7.9; a += 8) for (let b = -R; b <= R + 7.9; b += 8) if (coverHere(x + Math.min(a, R), z + Math.min(b, R))) return true;
+        return false;
+      }
       const a0 = Math.max(0, Math.floor((x - R - mx0) / MIPC)), a1 = Math.min(mw - 1, Math.floor((x + R - mx0) / MIPC));
       const c0 = Math.max(0, Math.floor((z - R - mz0) / MIPC)), c1 = Math.min(mh - 1, Math.floor((z + R - mz0) / MIPC));
       for (let iz = c0; iz <= c1; iz++) for (let ix = a0; ix <= a1; ix++) if (cov[iz * mw + ix]) return true;
@@ -1231,14 +1273,14 @@
       const ax = G.cvx[o] - x, az = G.cvz[o] - z, bx = G.cpx[o] - x, bz = G.cpz[o] - z;
       return ax * ax + az * az < 3.2 || bx * bx + bz * bz < 2.6;
     }
-    function taken(r, x, z) {
-      const sq = G.sqd[r];
+    function taken(r, x, z, w2) {
+      const sq = G.sqd[r], q2 = w2 || 4.4;
       if (sq >= 0) for (let j = 0, b = sq * 10; j < 10; j++) {
         const o = SQ.mem[b + j];
         if (o < 0 || o === r || !fighting(o)) continue;
         const gx = G.mv[o] === MOVE.hold ? G.x[o] : G.gx[o], gz = G.mv[o] === MOVE.hold ? G.z[o] : G.gz[o];
         const dx = gx - x, dz = gz - z;
-        if (dx * dx + dz * dz < 4.4 || hisSpot(o, x, z)) return true;
+        if (dx * dx + dz * dz < q2 || hisSpot(o, x, z)) return true;
       }
       _tk.r = r; _tk.x = x; _tk.z = z; _tk.hit = false;
       forCells(x, z, 3, ++hbStamp, visitTaken);
@@ -1282,7 +1324,10 @@
       return spotNear(r, cx, cz, tx, tz);
     }
     // he takes it: his goal, what it is, and how he will fight from it
+    let gLip = new U8(0);                                  // the lip he is making for is the ground's own (a crest, a bank), not a wall
     function takeSpot(r, sp) {
+      if (gLip.length <= r) { const g = new U8(Math.max(1024, r * 2)); g.set(gLip); gLip = g; }
+      gLip[r] = sp.k === SPOT.lip && sp !== _cs8 ? 1 : 0;
       G.gx[r] = sp.x; G.gz[r] = sp.z;
       G.cvk[r] = sp.k; G.cvp[r] = sp.p; G.cvl[r] = sp.lip; G.cvx[r] = sp.x; G.cvz[r] = sp.z; G.cpx[r] = sp.px; G.cpz[r] = sp.pz;
       G.up[r] = 1; G.duck[r] = 0; G.upT[r] = I.simT + 2.5;
@@ -1362,8 +1407,14 @@
        soldier in contact kneels to shoot, goes flat when the rounds are
        landing round him (or the fight is past 220 m and still cracking), and
        comes back up to a knee when they stop. */
+    /* IN THE OPEN, IN SIGHT, with nothing in front of him and farther off than seventy
+       metres, a knee is a target two and a half times the size for nothing: he goes flat
+       at once and shoots from there, and is up again for his bound or when they are
+       gone. (On an airfield or a quay a platoon knelt in a row and was shot to pieces in
+       fifteen seconds.) Closer than that, or behind something, he kneels as before. */
     function wantsFlat(r, D, dd) {
-      return G.supp[r] > D.pinAt * 0.45 || (dd > 220 && I.simT - G.crackT[r] < 4);
+      return G.supp[r] > D.pinAt * 0.45 || (dd > 220 && I.simT - G.crackT[r] < 4) ||
+        (dd > 70 && D.tac && !G.cvk[r] && I.simT - G.seeT[r] < 6 && I.simT - G.contactT[r] < 6);
     }
     function decide(r, D, t, inContact) {
       const sq = G.sqd[r], simT = I.simT;
@@ -1399,6 +1450,19 @@
       // a rush in progress runs out wherever he is (in a fight or out of one): he drops
       if (G.mv[r] === MOVE.rush) {
         const pinned0 = G.supp[r] > D.pinAt;
+        /* THE LAST OF THE WAY TO A CREST IS DONE LOW. Running up to it he shows head and
+           chest to whoever is beyond it for three or four strides before he sees a thing
+           himself: on the dunes forty-three of fifty wounds were taken so, on the run or
+           getting down, and one in a firing place. Where his head would come over in the
+           next two strides he drops to a crouch, and to his belly if he will lie there. */
+        if (gLip[r] && known) {
+          const gd = Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]);
+          if (gd > 0.6 && gd < 11 && !taller(r, tx, tz, 0, 1.55) && taller(r, tx, tz, Math.min(gd, 2.6), 1.7)) {
+            G.mv[r] = MOVE.crawl; G.rushT[r] = 0; setPost(r, POST.kneel, true);
+            I.led.lows = (I.led.lows || 0) + 1;
+            return;
+          }
+        }
         // (stopped by something, within a stride and a half of his place: that is his place)
         const left = Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]), stuck = G.rushT[r] > 1 && G.spd[r] < 0.3 && G.postT[r] <= 0, arrived = left < 0.5 || (stuck && left < 1.5);
         const spent = G.rushT[r] > D.rushMax * (0.8 + 0.4 * trait(r, 0x7A)) * (G.cvk[r] === SPOT.open || !cover ? 1 : 1.6);
@@ -1443,6 +1507,8 @@
         // ---- no contact: the order (march, hold, bounding overwatch). A man
         // who was in a fight stays down for a while after it goes quiet.
         const quiet = simT - G.contactT[r] > 12;
+        // (the wounded first: it was looked to only while there was an enemy, and when the shooting stopped they bled where they lay with mates standing beside them)
+        if (!(sq >= 0 && SQ.oK[sq] === 4) && aidStep(r, D, sq, false, tx, tz)) return;
         if (task === TASK.hold || task === TASK.base) {
           /* A HELD LINE DIGS IN: each man finds the best thing to be behind
              within a few strides of where he formed up, once, and waits there
@@ -1488,7 +1554,7 @@
         }
         march(r);
         // (near enough to where he is said to be: down, and watch it)
-        if (sq >= 0 && SQ.oK[sq] === 4 && Math.hypot(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]) < SQ.keep[sq]) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; G.face[r] = Math.atan2(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]); if (G.post[r] === POST.stand && G.postT[r] <= 0) setPost(r, POST.kneel); return; }
+        if (sq >= 0 && SQ.oK[sq] === 4 && Math.hypot(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]) < SQ.keep[sq] && openTo(r, SQ.oX[sq], SQ.oZ[sq])) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; G.face[r] = Math.atan2(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]); if (G.post[r] === POST.stand && G.postT[r] <= 0) setPost(r, POST.kneel); return; }
         if (task === TASK.overwatch && (G.mv[r] === MOVE.walk || G.mv[r] === MOVE.march) && sq >= 0 && SQ.oK[sq] === 4) G.mv[r] = MOVE.run;      // (after one man, and they know where he is: at a run, five seconds each)
         return;
       }
@@ -1498,7 +1564,8 @@
       G.pin[r] = pinned ? 1 : 0;
       const dd = known ? Math.hypot(tx - G.x[r], tz - G.z[r]) : 1e9;
       // AFTER ONE MAN (order "press") he stops short of him, whatever he was running for: a bound, a wall, a better view
-      const press = sq >= 0 && SQ.oK[sq] === 4, keep = press ? SQ.keep[sq] : 0;
+      // (with a house between them he is not near enough at any distance: he goes round, or in)
+      const press = sq >= 0 && SQ.oK[sq] === 4, keep = !press ? 0 : known && dd < SQ.keep[sq] + 4 && !openTo(r, tx, tz) ? 4 : SQ.keep[sq];
       if (press && known && dd < keep && (G.mv[r] === MOVE.rush || G.mv[r] === MOVE.glide || G.mv[r] === MOVE.run || G.mv[r] === MOVE.walk) && Math.hypot(tx - G.gx[r], tz - G.gz[r]) < dd - 0.5) {
         G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; leaveSpot(r); if (G.post[r] === POST.stand) setPost(r, POST.kneel);
       }
@@ -1579,15 +1646,11 @@
         else return;
       }
       if (aidStep(r, D, sq, pinned, tx, tz)) return;
-      if (tg >= 0 && G.expo[r] > 0) G.seeT[r] = simT;
-      else if (known && !pinned && !moving && sq >= 0 && dd > (press ? keep + 3 : 9) && dd < 130 && (task === TASK.base || task === TASK.bound || task === TASK.assault) &&
-        simT - Math.max(G.seeT[r], SQ.contact[sq]) > 3 + 9 * trait(r, 0x5EE) && simT > G.spotT[r] && G.reloadT[r] <= 0 && G.mag[r] > 0 && G.cap[r] > 0.6) {
-        G.spotT[r] = simT + 3 + 3 * rnd();
-        const ok = orderOf(sq, G.side[r]).kind;
-        // (two or three of a squad at a time, and none under fire: the rest watch the crest)
-        let up = 0;
-        for (let j = 0; j < 10; j++) { const o = SQ.mem[sq * 10 + j]; if (o >= 0 && o !== r && fighting(o) && G.mv[o] === MOVE.rush) up++; }
-        const sp = ok === "hold" || ok === "move" || up > 1 || G.supp[r] > D.pinAt * 0.4 ? null : lipGoal(r, tx, tz, dd);
+      if (tg >= 0 && G.expo[r] > 0) { G.seeT[r] = simT; if (sq >= 0 && !moving) { SQ.eyX[sq] = G.x[r]; SQ.eyZ[sq] = G.z[r]; SQ.eyT[sq] = simT; } }      // (where the squad last had its eyes on them)
+      else if (known && !pinned && !moving && sq >= 0 && dd > (press ? keep + 3 : 9) && (task === TASK.base || task === TASK.bound || task === TASK.assault) &&
+        simT - Math.max(G.seeT[r], SQ.contact[sq]) > 1.2 + 3.5 * trait(r, 0x5EE) && simT > G.spotT[r] && G.reloadT[r] <= 0 && G.mag[r] > 0 && G.cap[r] > 0.6) {
+        G.spotT[r] = simT + 2 + 2 * rnd();
+        const sp = G.supp[r] > D.pinAt * 0.4 ? null : intoLine(r, sq, tx, tz, dd);
         if (sp) {
           I.led.lips = (I.led.lips || 0) + 1;
           takeSpot(r, sp); setPost(r, POST.stand, true); G.mv[r] = MOVE.rush; G.rushT[r] = 0;
@@ -1596,6 +1659,7 @@
       }
       if (G.mv[r] === MOVE.crawl) {
         if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) < 0.35) { G.mv[r] = MOVE.hold; }
+        else if (known && gLip[r] && G.cvk[r] && G.cvp[r] === POST.prone && G.post[r] === POST.kneel && G.postT[r] <= 0 && taller(r, tx, tz, 1.2, 1.15)) setPost(r, POST.prone, true);
         return;
       }
       if (G.mv[r] === MOVE.walk || G.mv[r] === MOVE.run || G.mv[r] === MOVE.march || G.mv[r] === MOVE.drag) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; leaveSpot(r); }
@@ -1827,6 +1891,15 @@
       return lineClear(x, gy + EYE[0], z, tx, ty, tz) ? POST.stand : POST.prone;
     }
 
+    // can he see a man standing there from where he stands?
+    function openTo(r, tx, tz) { return !cover || lineClear(G.x[r], G.y[r] + 1.5, G.z[r], tx, hAt(tx, tz) + 1.3, tz); }
+    // is there something between him and that place he can not climb over?
+    function walled(r, gx, gz) {
+      if (!cover) return false;
+      const dx = gx - G.x[r], dz = gz - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
+      for (let s = 1; s <= d; s += 0.7) if (barAt(G.x[r] + dx * s / d, G.z[r] + dz * s / d) > 1.3) return true;
+      return barAt(gx, gz) > 0.55;
+    }
     /* ---- the march: the squad's formation slot on its leader ---- */
     function march(r) {
       const sq = G.sqd[r];
@@ -1836,6 +1909,7 @@
       if (sq >= 0) {
         const lead = SQ.lead[sq];
         const s = G.slot[r];
+        if (SQ.wT[sq] > I.simT) { gx = SQ.wX[sq]; gz = SQ.wZ[sq]; }
         if (lead >= 0 && lead !== r && alive(lead)) {
           // a wedge: alpha left, bravo right, 6 m between men
           const fx = SQ.fx[sq], fz = SQ.fz[sq];
@@ -1843,6 +1917,8 @@
           const side = s <= 4 ? -1 : 1, k = s <= 4 ? s : s - 5;
           const back = 4 + k * 4.2, lat = side * (5 + k * 4.2);
           gx = G.x[lead] - fx * back + rx * lat; gz = G.z[lead] - fz * back + rz * lat;
+          // (his place is beyond a wall, or in one: he goes the way the leader went)
+          if (I.way && SQ.wT[sq] > I.simT && walled(r, gx, gz) && I.way(SQ.side[sq], G.x[r], G.z[r], _wp, sq)) { gx = _wp.x; gz = _wp.z; }
         }
       }
       G.gx[r] = gx; G.gz[r] = gz;
@@ -1854,7 +1930,7 @@
       const travel = sq >= 0 && SQ.task[sq] === TASK.advance;
       // (a mass that can hear the guns ahead of it breaks into a run for the last hundred metres and more)
       const goes = travel && I.simT > 1 && Math.hypot(o.x - G.x[r], o.z - G.z[r]) < 160 && (I.led.firstShot[0] >= 0 || I.led.firstShot[1] >= 0) && massOf(sq, D_(r));
-      G.mv[r] = d < 1 ? MOVE.hold : goes || (!lead && d > 12) ? MOVE.run : travel ? MOVE.march : MOVE.walk;
+      G.mv[r] = d < 1 ? MOVE.hold : goes || (!lead && d > 12) || (d > 2.5 && sq >= 0 && SQ.fast[sq] && SQ.task[sq] === TASK.overwatch) ? MOVE.run : travel ? MOVE.march : MOVE.walk;
       if (d > 0.5) G.face[r] = Math.atan2(gx - G.x[r], gz - G.z[r]);
     }
 
@@ -2127,11 +2203,13 @@
       const quiet = I.simT - Math.max(G.crackT[r], sqh === undefined ? -99 : sqh);
       let fear = quiet >= 0 && quiet < 40 ? D.fear * (quiet < 8 ? 1 : Math.exp(-(quiet - 8) / 10)) : 0;
       // An armed enemy in sight is already not the range, before his first
-      // round arrives: most of it comes on at contact (the first volley of
+      // round arrives: all of it is there at contact (the first volley of
       // a meeting engagement used to be fired at qualification accuracy,
-      // and broke a conscript platoon at 400 m inside eight seconds).
+      // and broke a conscript platoon at 400 m inside eight seconds; at six
+      // tenths of it two platoons that walked into each other's sight at
+      // 150 m still lost a third of a side before anybody was flat).
       // The ambusher, whose mark has not seen him, has none of it.
-      if (fear < D.fear * 0.6 && tgAware(r)) fear = D.fear * 0.6;
+      if (fear < D.fear && tgAware(r)) fear = D.fear;
       // the rattle, and a wound
       hold *= 1 + 0.55 * Math.min(3, G.supp[r]) * D.suppK;
       hold *= 1 + (1 - G.cap[r]) * 2.2;
@@ -2273,7 +2351,10 @@
         }
         prev = s;
         // fine near the muzzle and around the mark, coarser between
-        s += (s < fine || Math.abs(s - sT) < 8) ? 0.5 : Math.max(1.5, Math.min(4, (sEnd - s) / 60));
+        let st = (s < fine || Math.abs(s - sT) < 8) ? 0.5 : Math.max(1.5, Math.min(4, (sEnd - s) / 60));
+        // (never over a wall: they are a metre thick, and every other round went through one)
+        if (st > 0.7 && cover && (coverHere(x, z) || coverHere(x + dx * st, z + dz * st) || coverHere(x + dx * st * 0.5, z + dz * st * 0.5))) st = 0.7;
+        s += st;
         // a round more than 2.5 m over the ground cannot hit anybody and does not land:
         // skip ahead while it is high (exact for a heightfield that changes slowly)
       }
@@ -2767,7 +2848,7 @@
       const x = G.x[r], z = G.z[r];
       if (cover) {
         const ax = x + ux * wayL, az = z + uz * wayL;
-        if (coverAt(x + ux * 0.5, z + uz * 0.5) > 0.55 || coverAt(ax, az) > 0.55 || coverAt(ax + uz * 0.3, az - ux * 0.3) > 0.55 || coverAt(ax - uz * 0.3, az + ux * 0.3) > 0.55) return 1;
+        if (barAt(x + ux * 0.5, z + uz * 0.5) > 0.55 || barAt(ax, az) > 0.55 || barAt(ax + uz * 0.3, az - ux * 0.3) > 0.55 || barAt(ax - uz * 0.3, az + ux * 0.3) > 0.55) return 1;
       }
       const Q = _bd;
       Q.r = r; Q.x = x + ux * 0.9; Q.z = z + uz * 0.9; Q.ux = ux; Q.uz = uz; Q.sp = sp; Q.hit = false;
@@ -2793,14 +2874,14 @@
       const x = G.x[r], z = G.z[r];
       let top = 0, far = 0;
       for (let s = 0.3; s < 3.4; s += 0.25) {
-        const h = coverAt(x + ux * s, z + uz * s);
+        const h = barAt(x + ux * s, z + uz * s);
         if (h > 1.3) return false;
         if (h > 0.35) { if (h > top) top = h; far = s; } else if (top > 0 && s > far + 0.5) break;
       }
       if (top < 0.55 || far > 2.6) return false;
       const L = far + 0.75, lx = x + ux * L, lz = z + uz * L;
       // (over a wall that is between him and where he is going, never over the one he is going to)
-      if (coverAt(lx, lz) > 0.35 || Math.hypot(G.gx[r] - x, G.gz[r] - z) < L - 0.2) return false;
+      if (barAt(lx, lz) > 0.35 || Math.hypot(G.gx[r] - x, G.gz[r] - z) < L - 0.2) return false;
       const T = 0.55 + 0.14 * L;
       G.vlt[r] = T; G.dev[r] = T; G.cpx[r] = lx; G.cpz[r] = lz; G.cvl[r] = top; G.cvk[r] = 0; G.up[r] = 1; G.duck[r] = 0;
       I.led.vaults = (I.led.vaults || 0) + 1;
@@ -2850,7 +2931,7 @@
             const v1 = G.spd[r] - 11 * dt, vl = Math.sqrt(G.vx[r] * G.vx[r] + G.vz[r] * G.vz[r]);
             if (v1 > 0 && vl > 0.1) {
               const ux = G.vx[r] / vl, uz = G.vz[r] / vl, nx = G.x[r] + ux * v1 * dt, nz = G.z[r] + uz * v1 * dt;
-              if (!cover || coverAt(nx + ux * 0.3, nz + uz * 0.3) <= 0.55) {
+              if (!cover || barAt(nx + ux * 0.3, nz + uz * 0.3) <= 0.55) {
                 G.spd[r] = v1; G.vx[r] = ux * v1; G.vz[r] = uz * v1; G.x[r] = nx; G.z[r] = nz; G.y[r] = hAt(nx, nz);
                 if (m === MOVE.hold) { G.gx[r] = nx; G.gz[r] = nz; }
                 continue;
@@ -2896,7 +2977,7 @@
         const st = Math.min(d, v * dt);
         const nx = G.x[r] + dx * st, nz = G.z[r] + dz * st;
         // (never into a wall, whatever the steering said)
-        if (cover && coverAt(nx, nz) > 0.55 && coverAt(G.x[r], G.z[r]) <= 0.55) { G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; continue; }
+        if (cover && barAt(nx, nz) > 0.55 && barAt(G.x[r], G.z[r]) <= 0.55) { G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; continue; }
         G.vx[r] = dx * v; G.vz[r] = dz * v;
         G.x[r] = nx; G.z[r] = nz;
         G.y[r] = hAt(nx, nz);
@@ -2934,6 +3015,8 @@
       const as = SQ.task[sq] === TASK.assault;
       if (fwd < (as ? 5 : 14)) return null;
       const L = Math.min(fwd - (as ? 3 : 10), SPEED.rush * D.rushMax * (0.62 + 0.35 * trait(r, 0xB0)), as ? 13 : 30);
+      // (a house, a hedge between: the bound goes the way round it, not at the wall)
+      if (I.way && L > 5 && walled(r, x + ax * L, z + az * L) && I.way(SQ.side[sq], x, z, _wp, sq, true)) return openSpot(_wp.x, _wp.z);
       const sp = pickSpot(r, x + ax * L, z + az * L, 5, 7, tx, tz);
       // (not back the way he came, and not to a stop half way)
       if (sp && (sp.x - x) * ax + (sp.z - z) * az < L * 0.35) return openSpot(x + ax * L, z + az * L);
@@ -2963,22 +3046,68 @@
        it hides him, so it is a lip to fight from too. Without it a squad that
        met another across a ridge stopped 28 m short of the top, on both sides,
        one man in ten with anybody in sight, and sat there (2026-12-22). */
+    // would something h over the ground, `on` metres further along his way, be seen from where they are?
+    function taller(r, tx, tz, on, h) {
+      const dx = G.gx[r] - G.x[r], dz = G.gz[r] - G.z[r], d = Math.hypot(dx, dz) || 1, x = G.x[r] + dx / d * on, z = G.z[r] + dz / d * on;
+      return lineClear(x, hAt(x, z) + h, z, tx, hAt(tx, tz) + 0.9, tz);
+    }
     const _lg = { x: 0, z: 0, p: 2, show: 0.3, k: 0, lip: 0.4, px: 0, pz: 0, score: 1 };
     function lipGoal(r, tx, tz, dd) {
       const ux = (tx - G.x[r]) / dd, uz = (tz - G.z[r]) / dd, L = Math.min(38, dd - 7), low = trait(r, 0x11F) > 0.45;
       const ty = hAt(tx, tz) + 0.9;
-      for (let s = 1.5; s <= L; s += 1.5) {
+      for (let s = 1.5, st = dd > 130 ? 5 : 2; s <= L; s += st) {
         const x = G.x[r] + ux * s, z = G.z[r] + uz * s;
         if (cover && coverAt(x, z) > 0.4) return null;                 // (a wall is another man's business: coverSpot)
         if (!lineClear(x, hAt(x, z) + EYE[low ? POST.prone : POST.kneel], z, tx, ty, tz)) continue;
         const sd = trait(r, 0x11E) > 0.5 ? 1 : -1;
-        for (let k = 0; k < 4; k++) {
-          const o = k === 0 ? 0 : sd * (k === 1 ? 2.2 : k === 2 ? -2.2 : 4.4), px = x - uz * o, pz = z + ux * o;
-          if (taken(r, px, pz)) continue;
+        for (let k = 0; k < 6; k++) {
+          const o = k === 0 ? 0 : sd * (k & 1 ? 1 : -1) * ((k + 1) >> 1) * 3.4, px = x - uz * o, pz = z + ux * o;      // (three strides from the next man: one grenade is not a squad)
+          if (taken(r, px, pz, 9)) continue;
           _lg.x = _lg.px = px; _lg.z = _lg.pz = pz; _lg.p = low ? POST.prone : POST.kneel; _lg.k = SPOT.lip;
           return _lg;
         }
         return null;
+      }
+      return null;
+    }
+    /* INTO THE LINE. A man in a fight who sees nobody from where he is does not
+       kneel there and wait: he goes to the lip in front of him, and where there is
+       none (they are far off, over the shoulder of a hill, past the end of a wall)
+       he comes up beside the place where one of his squad had his eyes on them, three and a half
+       metres from the next man, so that ten men in a wedge become a line of ten rifles.
+       Up to half the squad are on their way at once. (Two at a time, each after three to
+       twelve seconds, and none at all past 130 m: after the first shot half of all the
+       time of every man was spent on a knee in the open with nothing to do, eleven to
+       twenty-five seconds at a stretch, on the dunes, the fields and in the woods alike.) */
+    let lookStep = -1, looks = 0;
+    const _il = { x: 0, z: 0, p: 2, show: 0.5, k: 0, lip: 0, px: 0, pz: 0, score: 1 };
+    function intoLine(r, sq, tx, tz, dd) {
+      const kd = orderOf(sq, G.side[r]).kind;
+      if (kd === "hold" || kd === "move") return null;
+      const b = sq * 10;
+      let up = 0, on = 0;
+      for (let j = 0; j < 10; j++) {
+        const o = SQ.mem[b + j];
+        if (o < 0 || o === r || !fighting(o)) continue;
+        on++;
+        if (G.mv[o] === MOVE.rush) up++;
+      }
+      if (up >= Math.max(2, (on + 1) >> 1)) return null;
+      // (a dozen looks along the ground a step, for the whole field: the thirteenth man asks again in a moment)
+      if (lookStep !== moveN) { lookStep = moveN; looks = 0; }
+      if (looks++ >= 12) { G.spotT[r] = I.simT + 0.3 + 0.5 * rnd(); return null; }
+      const lip = dd < 260 ? lipGoal(r, tx, tz, dd) : null;
+      if (lip || I.simT - SQ.eyT[sq] > 20 || !SQ.eyT[sq]) return lip;
+      const mx = SQ.eyX[sq], mz = SQ.eyZ[sq], hx = SQ.thx[sq], hz = SQ.thz[sq], d = Math.hypot(hx - mx, hz - mz) || 1, ux = (hx - mx) / d, uz = (hz - mz) / d;
+      if (Math.hypot(mx - G.x[r], mz - G.z[r]) > 70) return null;
+      const sd = (G.x[r] - mx) * uz - (G.z[r] - mz) * ux >= 0 ? 1 : -1, ty = hAt(hx, hz) + 0.9;
+      for (let k = 1; k <= 10; k++) {
+        const o = (k <= 6 ? sd * k : -sd * (k - 6)) * 3.5, x = mx + uz * o, z = mz - ux * o;
+        if ((cover && coverAt(x, z) > 0.4) || taken(r, x, z, 9)) continue;
+        const s = spotScore(x, z, POST.kneel, hx, hz);
+        if (!s.ok || !lineClear(x, hAt(x, z) + EYE[POST.kneel], z, hx, ty, hz)) continue;
+        _il.x = _il.px = x; _il.z = _il.pz = z; _il.p = POST.kneel; _il.lip = s.lip; _il.k = s.lip > 0.5 ? SPOT.lip : 0;
+        return _il;
       }
       return null;
     }
@@ -3010,6 +3139,12 @@
       if (p >= 0) {
         if (!alive(p) || !G.down[p] || G.aidBy[p] !== r) { G.aidOn[r] = -1; G.drg[r] = 0; return false; }
         const dx = G.x[p] - G.x[r], dz = G.z[p] - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
+        // his squad is going back: he takes him along, and again when he has got his breath
+        if (G.drg[r] === 2 && sq >= 0 && SQ.task[sq] === TASK.breakc && tx === tx && !pinned && d < 1.8) {
+          const bx = G.x[r] - tx, bz = G.z[r] - tz, bl = Math.hypot(bx, bz) || 1;
+          G.gx[r] = G.x[r] + bx / bl * 13; G.gz[r] = G.z[r] + bz / bl * 13; G.drg[r] = 1; G.aidEnd[r] = I.simT; setPost(r, POST.stand, true); G.mv[r] = MOVE.drag;
+          return true;
+        }
         if (G.drg[r] === 1) {
           // (twenty seconds of it is all he has; a man pinned lets go sooner)
           if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) > 0.4 && I.simT - G.aidEnd[r] < (pinned ? 3 : 20)) { G.mv[r] = MOVE.drag; return true; }
@@ -3020,7 +3155,7 @@
           G.gx[r] = G.x[p] - dx / d * 0.7; G.gz[r] = G.z[p] - dz / d * 0.7;
           // the last strides low (a crawl under fire), the rest a rush
           if (d < 6 && (pinned || I.simT - G.crackT[r] < 3)) { if (G.post[r] === POST.stand) setPost(r, POST.prone, true); G.mv[r] = MOVE.crawl; }
-          else { setPost(r, POST.stand, true); G.mv[r] = MOVE.rush; G.rushT[r] = 0; }
+          else { setPost(r, POST.stand, true); G.mv[r] = I.simT - G.contactT[r] > 6 ? MOVE.run : MOVE.rush; G.rushT[r] = 0; }
           G.aidEnd[r] = 0;
           return true;
         }
@@ -3040,7 +3175,8 @@
         G.mv[r] = MOVE.hold;
         G.face[r] = Math.atan2(dx, dz);
         if (G.post[r] === POST.stand) setPost(r, POST.kneel, true);
-        if (G.aidEnd[r] <= 0) G.aidEnd[r] = I.simT + 14 + 16 * (1 - D.press) + rnd() * 8;
+        // (his weight on the wound from the first moment: he bleeds half as fast while it is being packed)
+        if (G.aidEnd[r] <= 0) { G.aidEnd[r] = I.simT + 14 + 16 * (1 - D.press) + rnd() * 8; if (G.bleed[p] > 0.004) G.bleed[p] = Math.max(0.004, G.bleed[p] * 0.45); }
         if (I.simT >= G.aidEnd[r]) {
           // packed, tied off: the bleeding mostly stopped
           G.bleed[p] *= 0.12;
@@ -3053,7 +3189,9 @@
       }
       if (D.aid <= 0 || pinned || sq < 0) return false;
       const task = SQ.task[sq];
-      if (task === TASK.assault || task === TASK.breakc || task === TASK.gone) return false;
+      if (task === TASK.assault || task === TASK.gone) return false;
+      const back = task === TASK.breakc;                          // (falling back: only the man at his elbow, and two of a squad at the most)
+      if (back) { let n = 0; for (let j = 0; j < 10; j++) { const o = SQ.mem[sq * 10 + j]; if (o >= 0 && G.aidOn[o] >= 0 && fighting(o)) n++; } if (n > 1) return false; }
       if (G.slot[r] === 0 && SQ.cnt[sq] > 2) return false;          // the leader runs the fight
       const base = sq * 10;
       for (let j = 0; j < 10; j++) {
@@ -3061,7 +3199,7 @@
         if (w < 0 || w === r || !alive(w) || !G.down[w] || G.aidBy[w] >= 0 && alive(G.aidBy[w]) && G.aidOn[G.aidBy[w]] === w) continue;
         if (G.bleed[w] < 0.002) continue;                          // he is not bleeding out
         const d = Math.hypot(G.x[w] - G.x[r], G.z[w] - G.z[r]);
-        if (d > D.aid) continue;
+        if (d > (back ? 7 : D.aid)) continue;
         // the nearest free mate goes
         let nearer = false;
         for (let k = 0; k < 10 && !nearer; k++) {
@@ -3070,10 +3208,41 @@
           if (Math.hypot(G.x[w] - G.x[o], G.z[w] - G.z[o]) < d - 0.5) nearer = true;
         }
         if (nearer) continue;
-        G.aidOn[r] = w; G.aidBy[w] = r; G.aidEnd[r] = 0; G.drg[r] = 0;
+        G.aidOn[r] = w; G.aidBy[w] = r; G.aidEnd[r] = 0; G.drg[r] = back ? 2 : 0;
+        if (back) { I.led.drags = (I.led.drags || 0) + 1; ev(EV.drag, w, r, 0); if (d > 1.2) G.drg[r] = 0; }
         return aidStep(r, D, sq, pinned, tx, tz);
       }
-      return false;
+      if (back) return false;
+      /* SOMEBODY ELSE'S. His own squad is all right, or has nobody left to see to: the
+         nearest man of the side who lies bleeding with no mate of his own to come. Farther
+         when nobody is shooting; and when it is over, theirs as well as ours. */
+      const L = lying(), won = !FN[G.side[r] ? 0 : 1], R = won ? 170 : I.simT - G.contactT[r] > 6 ? 45 : D.aid;
+      if (!won && I.simT - G.contactT[r] <= 6 && G.tgt[r] >= 0) return false;
+      if (I.simT < G.spotA[r]) return false;
+      G.spotA[r] = I.simT + 1 + rnd();
+      let bw = -1, bd = R * R;
+      for (let k = 0; k < L.length; k++) {
+        const w = L[k];
+        if ((G.side[w] !== G.side[r] && !won) || !alive(w) || !G.down[w] || G.bleed[w] < 0.002) continue;
+        const h = G.aidBy[w];
+        if (h >= 0 && G.aidOn[h] === w && fighting(h)) continue;
+        const dx = G.x[w] - G.x[r], dz = G.z[w] - G.z[r], d2 = (dx * dx + dz * dz) * (G.side[w] === G.side[r] ? 1 : 2.2);
+        if (d2 < bd) { bd = d2; bw = w; }
+      }
+      if (bw < 0) return false;
+      G.aidOn[r] = bw; G.aidBy[bw] = r; G.aidEnd[r] = 0; G.drg[r] = 0;
+      return aidStep(r, D, sq, pinned, tx, tz);
+    }
+    // whoever lies wounded and bleeding, both sides, looked up at most twice a second
+    let lieAt = -9; const LIE = [], FN = [1, 1];        // (FN: how many of each side are still in it, whoever runs left out)
+    function lying() {
+      if (I.simT - lieAt < 0.5 && I.simT >= lieAt) return LIE;
+      lieAt = I.simT; LIE.length = 0; FN[0] = FN[1] = 0;
+      for (let r = 0, n = I.nRows || 0; r < n; r++) {
+        if (G.life[r] !== LIFE.alive) continue;
+        if (!G.down[r]) FN[G.side[r] ? 1 : 0]++; else if (LIE.length < 400 && !G.ext[r] && G.bleed[r] >= 0.002) LIE.push(r);
+      }
+      return LIE;
     }
     // the side's contact, by 250 m cell: when, and the threat's bearing point
     const PCN = [new Map(), new Map()];
@@ -3131,10 +3300,11 @@
     }
     // militia, a crowd of them, three to one or better (what that changes: squadTick)
     function massOf(sq, D) { const s = SQ.side[sq]; return D.press < 0.4 && liveN[s] >= 60 && liveN[s] >= 3 * Math.max(1, liveN[s ? 0 : 1]); }
+    const _wp = { x: 0, z: 0 };
     function squadTick(sq) {
       if (SQ.anc[sq]) return;                     // (a file of the line of battle: its block decides)
       const base = sq * 10;
-      let lead = -1, nAlive = 0, nFight = 0, cx = 0, cz = 0, inContact = 0, pinned = 0, tx = 0, tz = 0, nt = 0, stress = 0, firing = 0, nm = 0, low = 0;
+      let lead = -1, nAlive = 0, nFight = 0, cx = 0, cz = 0, inContact = 0, pinned = 0, tx = 0, tz = 0, nt = 0, stress = 0, firing = 0, nm = 0, low = 0, hot = 0;
       for (let j = 0; j < 10; j++) {
         const r = SQ.mem[base + j];
         if (r < 0 || !alive(r)) continue;
@@ -3147,6 +3317,7 @@
         if (I.simT - G.contactT[r] < 6) inContact++;
         if (G.supp[r] > D_(r).pinAt) pinned++;
         if (I.simT - G.flashT[r] < 5) firing++;
+        if (I.simT - G.crackT[r] < 5) hot++;
         const tg = G.tgt[r];
         if (tg >= 0) { tx += G.x[tg]; tz += G.z[tg]; nt++; nm++; if (G.expo[r] <= 0 || (G.cvk[tg] && !G.up[tg]) || G.supp[tg] > D_(tg).pinAt * 0.5) low++; }
         else if (I.simT - G.lkT[r] < 20) { tx += G.lkx[r]; tz += G.lkz[r]; nt++; }
@@ -3167,6 +3338,11 @@
       const o = orderOf(sq, SQ.side[sq]);
       // the march direction
       let fx = o.x - cx, fz = o.z - cz;
+      // (round what stands between, where the host has a map of it: mass.js massWay)
+      SQ.wT[sq] = 0;
+      if (I.way && !inContact && o.x === o.x && fx * fx + fz * fz > (I.wayMin || 900) && I.way(SQ.side[sq], G.x[lead], G.z[lead], _wp, sq)) {
+        SQ.wX[sq] = _wp.x; SQ.wZ[sq] = _wp.z; SQ.wT[sq] = I.simT + 3; fx = _wp.x - G.x[lead]; fz = _wp.z - G.z[lead];
+      }
       const fl = Math.hypot(fx, fz) || 1;
       SQ.fx[sq] = fx / fl; SQ.fz[sq] = fz / fl;
       if (nt) { SQ.thx[sq] = tx / nt; SQ.thz[sq] = tz / nt; if (inContact) SQ.lastC[sq] = I.simT; }
@@ -3198,6 +3374,14 @@
          lost it is pinned, or it pulls back in order; it does not dissolve. */
       if (losses <= 0 && D.press >= 0.3 && !o.press) P = Math.min(P, D.nerve * 1.2);
       const task0 = SQ.task[sq];
+      /* A SQUAD THAT IS STILL A SQUAD FALLS BACK, IT DOES NOT RUN. Trained men with more
+         than half of the ten on their feet go back by bounds, one team firing while the
+         other runs, whatever the army's books say; they run when they are half gone, or
+         when their own losses and their own fright are well past their nerve. (The army's
+         morale of thirty men goes from one to nothing in eight seconds when nine are hit,
+         it was added to every squad's own strain, and all three squads turned and ran in the same second,
+         one of them with one man down: a battle was over fifteen seconds after its first shot.) */
+      const own = losses + stress / nFight, steady = D.press >= 0.3 && losses < 0.5 && nFight >= 3 && own < D.nerve * 1.6 && !o.press;
       /* A BROKEN ARMY (half of it running, or its morale gone: under 0.2 with
          the shock of the last deaths left out, an army that has lost half its
          power and is losing, not one that has just taken a bad minute) goes. A squad that is shaken itself
@@ -3207,7 +3391,7 @@
          went, and ten steady men sat on a lost field for good. */
       // (men after ONE man do not run because their army stands badly in the books: their own losses count, below)
       if (A && !o.press && (A.broken || A.morale + (A.shock || 0) < 0.2) && task0 !== TASK.gone) {
-        if (P > D.nerve * 0.8 || !inContact) { routSquad(sq); return; }
+        if (steady ? !inContact && (task0 !== TASK.breakc || I.simT - SQ.lastC[sq] > 6) : P > D.nerve * 0.8 || !inContact) { routSquad(sq); return; }
         if (task0 !== TASK.breakc) { SQ.task[sq] = TASK.breakc; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; SQ.brkX[sq] = cx; SQ.brkZ[sq] = cz; SQ.brkT[sq] = I.simT; }
         if (Math.hypot(cx - SQ.brkX[sq], cz - SQ.brkZ[sq]) > 150) { routSquad(sq); return; }
         if (I.simT - SQ.boundT[sq] > 5) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
@@ -3228,7 +3412,7 @@
         }
       }
       if (inContact && (P > D.nerve || task0 === TASK.breakc)) {
-        if (P > D.nerve * 1.45 || (task0 === TASK.breakc && P > D.nerve * 1.25)) { routSquad(sq); return; }
+        if (!steady && (P > D.nerve * 1.45 || (task0 === TASK.breakc && P > D.nerve * 1.25))) { routSquad(sq); return; }
         if (task0 !== TASK.breakc) { SQ.task[sq] = TASK.breakc; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; SQ.brkX[sq] = cx; SQ.brkZ[sq] = cz; SQ.brkT[sq] = I.simT; }
         // out of it: 150 m back from where it broke, or out of contact
         if (Math.hypot(cx - SQ.brkX[sq], cz - SQ.brkZ[sq]) > 150) { SQ.task[sq] = TASK.hold; return; }
@@ -3253,8 +3437,15 @@
            them used to cross the last hundred metres with half their number
            kneeling at any moment.) */
         if (o.kind === "advance" && dEn < 300 && nFight >= 4 && !massOf(sq, D)) {
+          /* AT A RUN WHILE NOBODY CAN SEE THEM. A team in dead ground runs its bound, thirty
+             metres, and the other comes up; where the ground ten metres on can be seen
+             from where the enemy is, they walk, eyes out, and take their time over it. (All of it was
+             walked, half the squad at a time, 0.85 m a second: on the dunes the first shot fell after fifty
+             to seventy-five seconds of men kneeling on empty sand.) */
+          const ln = Math.hypot(fx, fz) || 1, hx = G.x[lead] + fx / ln * 10, hz = G.z[lead] + fz / ln * 10, wd = Math.hypot(o.x - hx, o.z - hz);
+          SQ.fast[sq] = !o.press && I.simT - SQ.lastC[sq] > 8 && (wd > 170 || !lineClear(hx, hAt(hx, hz) + 1.7, hz, o.x, hAt(o.x, o.z) + 1.5, o.z)) ? 1 : 0;
           if (task0 !== TASK.overwatch) { SQ.task[sq] = TASK.overwatch; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
-          else if (I.simT - SQ.boundT[sq] > (o.press ? 5 : SQ.bound[sq] === 1 ? 20 : 14)) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
+          else if (I.simT - SQ.boundT[sq] > (o.press ? 5 : SQ.fast[sq] ? (SQ.bound[sq] === 1 ? 8.5 : 7) : SQ.bound[sq] === 1 ? 20 : 14)) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
           return;
         }
         SQ.task[sq] = TASK.advance;
@@ -3269,6 +3460,11 @@
          squad's clock. A base of fire comes first (the squad down and
          shooting for a few seconds). Inside 45 m of the enemy: the assault. */
       if (firing) SQ.fireT[sq] = I.simT;
+      /* NOBODY SEES ANYBODY, and no round has come near for five seconds: this is
+         not a base of fire, it is ten men on a knee behind a hill. They go on toward
+         them by bounds, and need no covering fire for it, till somebody has them in
+         his sights. (The base waited up to a minute for fire it could not have.) */
+      const blind = !nm && !firing && !hot && I.simT - Math.max(SQ.fireT[sq], SQ.contact[sq]) > 4;
       if (pinned >= Math.ceil(nFight * 0.5)) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }
       /* THE FLANK. A squad that cannot fight from where it is (nobody in it
          has had anything to shoot at for 25 s: the enemy is over a crest,
@@ -3305,7 +3501,7 @@
          first contact until somebody was dead: two platoons met at 300 m and
          one of them was gone in forty seconds.) */
       const win = nm ? low / nm : 0.3;
-      if (o.press && dTh < SQ.keep[sq] + 3) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }       // near enough to one man: nobody runs into him
+      if (o.press && dTh < SQ.keep[sq] + 3 && openTo(lead, SQ.thx[sq], SQ.thz[sq])) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }       // near enough to one man: nobody runs into him
       if (task0 !== TASK.bound && task0 !== TASK.assault) {
         SQ.task[sq] = TASK.base; SQ.bound[sq] = 0;
         if (SQ.contact[sq] <= 0) SQ.contact[sq] = I.simT;
@@ -3313,11 +3509,11 @@
         // (a mass does not wait to be winning: it has the numbers, and it keeps coming until the fire stops it)
         const wait = o.press ? 1.6 + 1.6 * trait(sq + 0x50000, 5) : massOf(sq, D) ? 1.5 + 3 * trait(sq + 0x50000, 5) : (7 + 9 * (1 - D.press) + 14 * (1 - win) + 9 * trait(sq + 0x50000, (SQ.boundT[sq] * 3) | 0) + (losses > 0.3 ? 30 : 0)) * (dTh < 45 && win > 0.4 ? 0.5 : 1);
         const gone = I.simT - Math.max(SQ.contact[sq], SQ.boundT[sq]);
-        if (gone > wait && (baseOn || gone > wait * 2)) { SQ.task[sq] = dTh < 45 && !o.press ? TASK.assault : TASK.bound; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
+        if (blind ? gone > 2.5 : gone > wait && (baseOn || gone > wait * 2)) { SQ.task[sq] = dTh < 45 && !o.press ? TASK.assault : TASK.bound; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
         return;
       }
       // no fire covering the move: the move stops, the squad gets its base of fire going again
-      if (!massOf(sq, D) && firing < Math.max(1, Math.ceil(nFight / 5)) && dTh > 45 && I.simT - SQ.boundT[sq] > 3) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; SQ.boundT[sq] = I.simT - 5; return; }
+      if (!blind && !massOf(sq, D) && firing < Math.max(1, Math.ceil(nFight / 5)) && dTh > 45 && I.simT - SQ.boundT[sq] > 3) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; SQ.boundT[sq] = I.simT - 5; return; }
       if (I.simT - SQ.boundT[sq] > 8 + 3 * (1 - D.press)) {
         SQ.boundT[sq] = I.simT;
         if (SQ.bound[sq] !== 1) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }

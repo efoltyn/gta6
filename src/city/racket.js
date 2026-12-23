@@ -188,6 +188,9 @@
         short: 0,          // what he could not put in the last envelope ($)
         lost: 0,           // robberies in a row that you let go
         favor: 0,          // you brought him his money back once (0..1)
+        glad: 0,           // how glad he still is of it (0..1): it is in the envelope, and wears off in a few days
+        gone: 0,           // your envelope, when a thief had it with the rest ($), until that is settled between you
+        goneDay: -1,
         no: -1,            // the day he last told you no
       };
       state.set(lot, r);
@@ -199,7 +202,8 @@
     return null;
   }
   // robbed today or yesterday (a pace day is two and a half minutes): there is nothing in it, and everybody is looking
-  CBZ.cityRacketFresh = function (lot) { const r = state.get(lot), rb = r && r.robs[r.robs.length - 1]; return !!(rb && dayNow() - rb.d <= 1); };
+  // (one of yours may be tried again the next day: with three shops it was twice in an hour that anybody came)
+  CBZ.cityRacketFresh = function (lot) { const r = state.get(lot), rb = r && r.robs[r.robs.length - 1]; return !!(rb && dayNow() - rb.d <= (isPlayerSide(r.gang) ? 0 : 1)); };
   function unavengedCount(rec) {
     let n = 0;
     for (const rb of rec.robs) if (!rb.a) n++;
@@ -301,9 +305,9 @@
     if (on()) for (const [lot, r] of state) {
       if (!isPlayerSide(r.gang) || lot.demolished) continue;
       const run = runs.filter(function (q) { return q.lot === lot && q.loot > 0; })[0], back = CBZ.cityThief ? CBZ.cityThief.owes(lot) : 0, door = lotDoor(lot), t = tributeOf(lot);
-      const st = run ? "robbed" : back > 0 ? "owed" : r.trust < 0.16 || r.lost ? "wavering" : r.short > t * 0.4 ? "short" : r.owed > 0 ? "ready" : "quiet";
+      const st = run ? "robbed" : back > 0 ? "owed" : r.gone > 0 ? "short" : r.trust < 0.16 || r.lost ? "wavering" : r.short > t * 0.4 ? "short" : r.owed > 0 ? "ready" : "quiet";
       const line = run ? money(run.loot) + " taken. He's getting away." : back > 0 ? "You have " + money(back) + " of his." :
-        st === "wavering" ? "Thinking of stopping." : st === "short" ? "Short " + money(r.short) + "." : r.owed > 0 ? money(r.owed) + " waiting." : "Paid up.";
+        st === "wavering" ? "Thinking of stopping." : st === "short" ? (r.gone > 0 ? "Robbed. Your " + money(r.gone) + " went with it." : "Short " + money(r.short) + ".") : r.owed > 0 ? money(r.owed) + " waiting." : "Paid up.";
       rows.push({ lot: lot, name: storeName(lot), owner: ownerName(lot), town: lot.town || "", x: door.x, z: door.z, trib: t, owed: r.owed | 0, short: r.short | 0, trust: r.trust, state: st, line: line });
       owed += r.owed | 0; trib += t; if (st === "robbed" || st === "owed" || st === "wavering") trouble++;
     }
@@ -374,6 +378,16 @@
     return sent;
   }
 
+  // the nearest of yours who can go after a man at once: within a run of the door, with nothing else on
+  function posse(list, door, count) {
+    const L = [];
+    for (const m of list) {
+      if (!m || L.some((q) => q.m === m) || m.dead || m.ko > 0 || m.inCar || m.restraint || m.controlled || m.rage || m._occupyGarrison || m._wRole || m._op || m._sqRole || m._nightJob) continue;
+      const d = Math.hypot(m.pos.x - door.x, m.pos.z - door.z); if (d < (m.companion ? 70 : 150)) L.push({ m: m, d: d });
+    }
+    return L.sort((a, b) => a.d - b.d).slice(0, count).map((q) => q.m);
+  }
+
   // ============================================================
   //  MEMORY BOOKKEEPING — a robbery is a fact with a day on it.
   // ============================================================
@@ -418,15 +432,17 @@
       // your soldiers give chase: the founded crew's, AND — when the store is
       // on a crew you're patched into — that crew's own members. You get the
       // call either way; the avenge job (crew career below) is the follow-up.
-      const pg = gangRec("player") || (CBZ.cityGangs || []).find((x) => x && x.isPlayer);
-      if (pg && robberPed) {
-        const n = sendHunters(pg, robberPed, door.x, door.z, 2);
-        if (n) robEntry.a = 1;                    // the crew moved — the owner saw it
+      // (city/chase.js send: they run him down, take it off him and walk it back to the counter)
+      const pg = (CBZ.cityGangs || []).find((x) => x && x.isPlayer), crew = prot !== "player" ? gangRec(prot) : null;
+      const have = [].concat(pg && pg.members || [], CBZ.cityPlayerGangMembers ? CBZ.cityPlayerGangMembers() : [], crew && crew.members || []);
+      if (robberPed && CBZ.cityThief && CBZ.cityThief.send && CBZ.cityThief.live().some((r) => r.ped === robberPed)) {
+        const go = posse(have, door, 2), n = CBZ.cityThief.send(robberPed, go);
+        if (n) { robEntry.a = 1; if (called) note(n > 1 ? "Two of yours are after him." : (go[0].name || "One of yours") + " is after him.", 3, { from: sideName(prot), app: "biz" }); }
+        else if (called && have.some((m) => m && !m.dead)) note("None of yours is near enough. It's you.", 3, { from: sideName(prot), app: "biz" });
+        return;
       }
-      if (prot !== "player" && robberPed) {
-        const crew = gangRec(prot);
-        if (crew && sendHunters(crew, robberPed, door.x, door.z, 2)) robEntry.a = 1;
-      }
+      if (pg && robberPed && sendHunters(pg, robberPed, door.x, door.z, 2)) robEntry.a = 1;
+      if (crew && robberPed && sendHunters(crew, robberPed, door.x, door.z, 2)) robEntry.a = 1;
       return;
     }
 
@@ -777,7 +793,7 @@
   CBZ.cityRacketMine = function (lot) { const r = state.get(lot); return !!(r && isPlayerSide(r.gang) && r.by === "player"); };
   CBZ.cityRacketOwnerName = ownerName;
   // the thief has the envelope too: it was in the drawer with the rest
-  CBZ.cityRacketEnvelopeTaken = function (lot) { const r = state.get(lot); if (!r || !CBZ.cityRacketMine(lot)) return 0; const n = r.owed | 0; r.owed = 0; return n; };
+  CBZ.cityRacketEnvelopeTaken = function (lot) { const r = state.get(lot); if (!r || !CBZ.cityRacketMine(lot)) return 0; const n = r.owed | 0; r.owed = 0; if (n > 0) { r.gone = n; r.goneDay = dayNow(); } return n; };
   CBZ.cityRacketRobbed = function (lot, by, loot, ped, gang) {
     if (!on()) return null;
     const rec = recFor(lot), e = recordRob(lot, by, loot, ped && ped.name);
@@ -790,6 +806,7 @@
   CBZ.cityRacketChaseOver = function (lot, how, loot, ped, e) {
     const rec = state.get(lot);
     if (!rec || !on()) return;
+    if (how === "men") { if (e) e.a = 1; rec.lost = 0; return; }                                   // (his thanks come with the money: cityRacketBrought)
     if (how === "caught" || how === "down") {
       if (e) e.a = 1;
       rec.lost = 0;
@@ -798,9 +815,11 @@
       if (how === "down" && isPlayerSide(rec.gang)) note("They tell me he won't be back. Good.", 3, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
       return;
     }
-    if (how === "law") {                                    // nobody's fault, and nobody's credit
+    if (how === "law" || how === "guard") {                 // nobody's fault, and nobody's credit
       if (e) e.a = 1;
-      if (isPlayerSide(rec.gang) && rec.by === "player") note("The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
+      const env = isPlayerSide(rec.gang) ? Math.min(rec.gone || 0, loot) : 0; if (env > 0) { rec.gone = 0; const r = CBZ.cityTill.take(lot, { point: "safe", max: env, by: "racket" }); rec.owed += (r && r.taken) | 0; }      // (your envelope with it)
+      if (e && e._helped && isPlayerSide(rec.gang) && rec.by === "player") { rec.lost = 0; rec.trust = clamp(rec.trust + 0.14, 0, 1); rec.glad = Math.max(rec.glad || 0, 0.4); note("The police say you had him standing there when they came. That's what I pay for.", 3.6, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" }); }
+      else if (isPlayerSide(rec.gang) && rec.by === "player") note(how === "guard" ? "My man at the door got him. I have my money back." : "The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
       return;
     }
     if (!isPlayerSide(rec.gang) || rec.by !== "player") return;
@@ -820,7 +839,7 @@
     return true;
   };
   function dropYou(lot, rec, line, from) {
-    rec.gang = null; rec.by = null; rec.owed = 0; rec.short = 0; rec.trust = 0; rec.lost = 0; rec.favor = 0; rec.fear = clamp(rec.fear - 0.1, 0, 1);
+    rec.gang = null; rec.by = null; rec.owed = 0; rec.short = 0; rec.trust = 0; rec.lost = 0; rec.favor = 0; rec.glad = 0; rec.gone = 0; rec.fear = clamp(rec.fear - 0.1, 0, 1);
     note(line, 4.5, from);
     if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud();
   }
@@ -828,12 +847,39 @@
     const n = CBZ.cityThief ? CBZ.cityThief.giveBack(lot) : 0;
     if (!(n > 0)) { note("You don't have it on you.", 2); return false; }
     const rec = recFor(lot), v = vendorOf(lot);
-    if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(lot, n);
-    rec.favor = 1; rec.lost = 0; rec.fear = clamp(rec.fear - 0.1, 0, 1);
+    // (your own envelope was in it: he puts that back where it was, for you. It went into his till with the rest)
+    const env = isPlayerSide(rec.gang) ? Math.min(rec.gone || 0, n) : 0; rec.owed += env; rec.gone = 0;
+    if (CBZ.cityTill.deposit && n - env > 0) CBZ.cityTill.deposit(lot, n - env);
+    rec.favor = rec.glad = 1; rec.lost = 0; rec.fear = clamp(rec.fear - 0.1, 0, 1);
     rec.trust = clamp(rec.trust + 0.35, 0, 1);
     CBZ.city.addRespect(4);
-    if (v && CBZ.citySay) CBZ.citySay(v, isPlayerSide(rec.gang) ? "All of it? Never thought I'd see that again." : "You brought it BACK? Nobody does that.", "#cfe6ff", 3.4);
+    if (v && CBZ.citySay) CBZ.citySay(v, isPlayerSide(rec.gang) ? (env > 0 ? "All of it? Then this is yours, like always." : "All of it? Never thought I'd see that again.") : "You brought it BACK? Nobody does that.", "#cfe6ff", 3.4);
     if (CBZ.sfx) CBZ.sfx("coin");
+    return true;
+  }
+  // one of yours walked in with it (city/chase.js): the shop has its own, and your envelope is an envelope again
+  CBZ.cityRacketBrought = function (lot, n, env, man, e, whole) {
+    const rec = recFor(lot), v = vendorOf(lot); env = Math.min(env | 0, n);
+    if (CBZ.cityTill.deposit && n - env > 0) CBZ.cityTill.deposit(lot, n - env);
+    rec.owed += env; rec.gone = Math.max(0, (rec.gone || 0) - env); if (e) e.a = 1;
+    rec.favor = 1; rec.glad = Math.max(rec.glad || 0, 0.8); rec.lost = 0; rec.trust = clamp(rec.trust + 0.25, 0, 1); rec.fear = clamp(rec.fear - 0.05, 0, 1);
+    if (v && CBZ.citySay) CBZ.citySay(v, whole ? "All of it? Tell him I won't forget this." : "That's most of it. Tell him thanks.", "#cfe6ff", 3.4);
+    note((man && man.name || "Your man") + " just put " + money(n) + " on my counter. " + (rec.owed > 0 ? "Your envelope is here, and it won't be a thin one." : "I won't forget it."), 4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
+    if (CBZ.sfx) CBZ.sfx("coin");
+  };
+  /* HE CANNOT PAY YOU THIS WEEK. What you make of that is between you and him, at his counter: let it go, and he will
+     not forget it; or have it out of the back all the same, and he will not forget that either. (Run the thief down and
+     bring it, and there is nothing to settle.) */
+  function settle(lot, easy) {
+    const rec = recFor(lot), v = vendorOf(lot), n = rec.gone | 0; if (!(n > 0)) return false;
+    const say2 = function (t, c) { if (v && CBZ.citySay) CBZ.citySay(v, t, c || "#cfe6ff", 3.2); };
+    rec.gone = 0; rec.short = 0;
+    if (easy) { rec.glad = Math.max(rec.glad || 0, 0.6); rec.trust = clamp(rec.trust + 0.12, 0, 1); rec.fear = clamp(rec.fear - 0.05, 0, 1); say2("You mean it? Next week, then. All of it."); return true; }
+    const r = CBZ.cityTill.take(lot, { point: "safe", max: n, by: "racket" }), got = (r && r.taken) | 0;
+    rec.fear = clamp(rec.fear + 0.14, 0, 1); rec.trust = clamp(rec.trust - 0.16, 0, 1); rec.favor = rec.glad = 0;
+    if (got > 0) { CBZ.city.addCash(got); big("PROTECTION COLLECTED +$" + got); if (CBZ.sfx) CBZ.sfx("coin"); }
+    say2(got >= n ? "That was the rent. Here. Take it." : got > 0 ? "That's all there is. He had the rest." : "There IS nothing. Look for yourself.", "#ffb09b");
+    if (rec.trust <= 0.02) dropYou(lot, rec, "First him, then you. I'm better off with nobody.", { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
     return true;
   }
   // money you took off a thief and said nothing about: a day later he knows
@@ -844,7 +890,7 @@
       CBZ.cityThief.forget(w.lot);
       const rec = state.get(w.lot);
       if (!rec || !isPlayerSide(rec.gang)) continue;
-      rec.trust = clamp(rec.trust - 0.3, 0, 1); rec.favor = 0;
+      rec.trust = clamp(rec.trust - 0.3, 0, 1); rec.favor = rec.glad = 0;
       const from = { from: ownerName(w.lot) + " · " + storeName(w.lot), app: "biz" };
       if (rec.trust <= 0.02) dropYou(w.lot, rec, "You caught him and you kept my " + money(w.amt) + ". Find somebody else.", from);
       else note("I heard you caught him. Funny, nobody brought me my " + money(w.amt) + ".", 4, from);
@@ -1074,7 +1120,7 @@
     v._rkMet = true;
     const back = CBZ.cityThief ? CBZ.cityThief.owes(lot) : 0;
     let line = "";
-    if (isPlayerSide(rec.gang)) line = back > 0 ? "Did you get him? Did you get my money?" : rec.lost ? "Where were you?" : rec.owed > 0 ? "I've got your envelope here." : rec.trust > 0.7 ? "Good to see you." : "";
+    if (isPlayerSide(rec.gang)) line = back > 0 ? "Did you get him? Did you get my money?" : rec.gone > 0 ? "He had your envelope too. I've got nothing for you this week." : rec.lost ? "Where were you?" : rec.owed > 0 ? "I've got your envelope here." : rec.trust > 0.7 ? "Good to see you." : "";
     else if (back > 0) line = "You were after him. Did you catch him?";
     else if (rec.fear > 0.6) line = "Whatever you need. Just, please.";
     else if (rec.favor) line = "There he is. I haven't forgotten.";
@@ -1171,16 +1217,20 @@
      and then a man hard up enough walks into a shop: one of yours if you have
      one here, else any. A shop whose protector answers is a worse idea. */
   function strayThief() {
-    if (!CBZ.cityThief) return false;
-    let best = null, bs = -Infinity;
+    if (!CBZ.cityThief || CBZ.cityThief.live().length) return false;
+    const L = [];
     for (const lot of shopLots()) {
-      if (!racketable(lot) || !nearPlayer(lot.cx, lot.cz, 190) || nearPlayer(lot.cx, lot.cz, 16) || lot.kind === "bank" || !vendorOf(lot) || CBZ.cityRacketFresh(lot)) continue;
+      if (!racketable(lot) || !nearPlayer(lot.cx, lot.cz, 190) || nearPlayer(lot.cx, lot.cz, 16) || lot.kind === "bank" || !vendorOf(lot) || CBZ.cityRacketFresh(lot) || CBZ.cityShopGuardOf && CBZ.cityShopGuardOf(lot)) continue;      // (nor where an armed man stands at the door: he works alone)
       const rec = state.get(lot), mine = !!(rec && isPlayerSide(rec.gang));
       const s = (mine ? 1.2 : 0) + rng() - (rec && rec.gang ? rec.trust * 0.5 : 0) + CBZ.cityTill.holds(lot, { point: "register" }).amount / 900;
-      if (s > bs) { bs = s; best = lot; }
+      L.push([s, lot]);
     }
-    return !!(best && CBZ.cityThief.start(best));
+    // (nobody about who would do the first one: the next)
+    L.sort(function (a, b) { return b[0] - a[0]; });
+    return L.slice(0, 5).some(function (q) { return !!CBZ.cityThief.start(q[1]); });
   }
+
+  CBZ.cityStrayThief = strayThief;
 
   // a store worth ROBBING for `gang`: protected by an ENEMY — a crew it's at
   // war with, or the player's side once that crew has real heat on you. This
@@ -1398,10 +1448,16 @@
       if (isPlayerSide(rec.gang) && rec.by === "player") {
         // HE PUTS IT BY, out of what he really took: the drawer first, then the
         // safe. Uncollected envelopes pile up to four days and no further.
-        const want = Math.max(0, Math.min(trib, trib * 4 - rec.owed));
+        /* THE WEEK HE WAS ROBBED he has nothing for you: the envelope went with the drawer, and he says so. That lasts
+           until it is settled at his counter (settle below), two days at the most. And whoever had his money brought
+           back to him pays a quarter more, less each day: he was glad, and it wears off. */
+        if (rec.gone > 0 && day - rec.goneDay > 2) rec.gone = 0;
+        const best = Math.round(trib * (1 + 0.25 * (rec.glad || 0)));
+        rec.glad = Math.max(0, (rec.glad || 0) - 0.25);
+        const want = rec.gone > 0 ? 0 : Math.max(0, Math.min(best, trib * 4 - rec.owed));
         let got = want > 0 ? CBZ.cityTill.take(lot, { point: "register", max: want, by: "racket" }).taken | 0 : 0;
         if (got < want) got += CBZ.cityTill.take(lot, { point: "safe", max: want - got, by: "racket" }).taken | 0;
-        rec.owed += got; rec.short = want - got;
+        rec.owed += got; rec.short = rec.gone > 0 ? trib : want - got;
         if (founded && runners >= 2 && rec.owed > trib) {
           const r = Math.round(rec.owed * 0.5);
           rec.owed -= r; g.cityBank = (g.cityBank || 0) + r; ran += r;
@@ -1451,7 +1507,7 @@
       stores.push([idx, r.gang || "", Math.round(r.fear * 100), Math.round(r.trust * 100),
         r.owed | 0, r.paidDay | 0, r.sinceDay | 0, r.reclaim | 0,
         r.robs.map((rb) => [rb.b || "", rb.d | 0, rb.c | 0, rb.a ? 1 : 0, rb.n || ""]),
-        r.by === "player" ? 1 : 0, r.lost | 0, r.favor ? 1 : 0, Math.round(lot.cx), Math.round(lot.cz)]);
+        r.by === "player" ? 1 : 0, r.lost | 0, r.favor ? 1 : 0, Math.round(lot.cx), Math.round(lot.cz), r.gone | 0]);
     }
     return { v: 1, seed: CBZ.WORLD_SEED >>> 0, hot: hotCash | 0, stores: stores };
   }
@@ -1511,7 +1567,7 @@
       r.fear = clamp((row[2] | 0) / 100, 0, 1);
       r.trust = clamp((row[3] | 0) / 100, 0, 1);
       r.owed = row[4] | 0; r.paidDay = row[5] | 0; r.sinceDay = row[6] | 0; r.reclaim = row[7] | 0;
-      if (row.length > 9) { r.by = row[9] ? "player" : r.gang; r.lost = row[10] | 0; r.favor = row[11] ? 1 : 0; }
+      if (row.length > 9) { r.by = row[9] ? "player" : r.gang; r.lost = row[10] | 0; r.favor = row[11] ? 1 : 0; r.gone = row[14] | 0; r.goneDay = dayNow(); }
       r.robs = (row[8] || []).map((p) => ({ b: p[0] || "npc", d: p[1] | 0, c: p[2] | 0, a: !!p[3], n: p[4] || "" }));
     }
     if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud();
@@ -1611,6 +1667,10 @@
     CBZ.cityCounterAsk(function (v, lot, kind, add) {
       if (!on() || !racketable(lot) || kind === "bank") return;
       const rec = state.get(lot), B = bookFor();
+      if (rec && rec.gone > 0 && isPlayerSide(rec.gang) && rec.by === "player") {
+        add("rk-easy", "Let it go this week", function (vv) { settle(vv.vendor || lot, true); }, "the thief had your " + money(rec.gone));
+        add("rk-hard", "I want mine anyway", function (vv) { settle(vv.vendor || lot, false); }, money(rec.gone) + " out of his safe");
+      }
       if (rec && rec.gang && (isPlayerSide(rec.gang) || rec.gang === B.side)) return;
       add("rk-offer", "Offer protection", function (vv) { offerProtection(vv.vendor || lot); }, rec && rec.gang ? "pays the " + sideName(rec.gang) : "pays nobody");
     });
@@ -1711,6 +1771,7 @@
     extort: function (lot) { return extortCounter(lot); },
     offer: function (lot) { return offerProtection(lot); },
     giveBack: function (lot) { return giveBack(lot); },
+    settle: function (lot, easy) { return settle(lot, easy); },
     collect: collectCounter,
     stores: function () { return CBZ.cityRacketStores(); },
     count: countFor,

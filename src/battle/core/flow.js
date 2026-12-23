@@ -23,7 +23,8 @@
   const NBX = [1, -1, 0, 0, 1, 1, -1, -1], NBZ = [0, 0, 1, -1, 1, -1, 1, -1];
   const MAXD = 6000;
   const _bk = [];
-  function solve(block, w, h, seeds, nSeeds, dist, buckets) {
+  // until (optional): cells that must have their way; the spread stops when all of them do
+  function solve(block, w, h, seeds, nSeeds, dist, buckets, until, nUntil) {
     const bk = buckets || _bk;
     dist.fill(65535);
     for (let i = 0; i < MAXD; i++) { if (!bk[i]) bk[i] = []; else bk[i].length = 0; }
@@ -34,7 +35,9 @@
       if (dist[k] !== 0) { dist[k] = 0; bk[0].push(k); seeded++; }
     }
     if (!seeded) return 0;
+    let left = until ? nUntil : -1;
     for (let b = 0; b < MAXD; b++) {
+      if (left >= 0 && (b & 31) === 31) { while (left > 0 && dist[until[left - 1]] < b) left--; if (!left) break; }
       const q = bk[b];
       if (!q.length) continue;
       for (let qi = 0; qi < q.length; qi++) {

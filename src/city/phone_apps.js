@@ -666,6 +666,17 @@
       const PS = CBZ.presidentStaff;
       const job = function (k, label) { return { id: "vp-" + k, label: label, run: function () { const r = PS.vpTask(k); return r && r.ok ? { ok: true, line: r.line } : { ok: false, why: (r && r.line) || "Not today." }; } }; };
       const ch = PS && PS.vpTask ? [job("speak", "Speak for me"), job("hill", "Work Congress")] : [];
+      // HE RINGS THEM for you: three names of the hour, not the list of thirty (city/president_rings.js)
+      const RG = CBZ.presidentRings, T3 = Meet();
+      if (RG && T3) ch.unshift({ id: "getme", label: "Get me somebody", run: function () {
+        const L = RG.three(); if (!L.length) return { ok: false, why: "There is nobody left to ask today." };
+        return { ok: false, pending: true, why: "Who do you want? They can say no.", choices: L.map(function (P) { return { id: "get:" + P.id, label: RG.label(P), run: function () {
+          const o = summon(P.id), r = o ? o.run() : null; if (!r) return { ok: false, why: "Nobody picks up." };
+          const said = (r.line || r.why || ""), q = said ? "\"" + said + "\" " : "";
+          if (r.pending) return Object.assign(r, { why: q + "What do I say?" });
+          return { ok: r.ok, line: q + RG.relay(P, { verdict: r.meeting }), why: q + RG.relay(P, { verdict: r.meeting }) };
+        } }; }) };
+      } });
       if (st >= 1 && ch.length) ch.push(job("street", "Calm the street"));
       return { line: (PS && PS.vpOpinion && PS.vpOpinion()) || "Yes?", choices: ch.concat([resign("vp")]) };
     }
@@ -1382,6 +1393,8 @@
     const isHome = !!(g.cityHome && g.cityHome.lot === lot);
     const zlId = "zl:" + rec.id;
     const zlPhotos = zillowPhotoPaths(zlId, badge);
+    // to let by the week, or let to you (city/landlady.js)
+    const week = badge === "HOME" && Z.rentEstimateForLot ? Z.rentEstimateForLot(lot) : null, lease = badge === "HOME" && Z.leaseOf ? Z.leaseOf(lot) : null;
     const cleanAddr = String(rec.address || "").replace(/,\s*$/, "").trim();
     const rawName = String(rec.name || "").trim();
     const isGenericHomeName = !rawName || /^(house|home|apartments?|residence|island tower)\b/i.test(rawName);
@@ -1399,6 +1412,7 @@
       if (!isGenericHomeName && rawName !== displayName) specBits.push(rawName);
       if (floorTag) specBits.push(floorTag);
       if (beds > 0) specBits.push(beds + " bd");
+      if (lease) specBits.unshift("You rent this, " + fmtMoney(lease.rent) + " a week");
       if (sqft > 0) specBits.push(sqft.toLocaleString() + " sqft");
       displaySub = specBits.length ? specBits.join(" · ") : (Math.round(lotW) + "×" + Math.round(lotD) + "m");
     } else if (badge === "LAND") {
@@ -1424,6 +1438,7 @@
       price: price,
       owned: owned,
       isHome: isHome,
+      week: week, lot: lot,
       canBuy: canB,
       canFinance: canF && !!(fq && fq.approved !== false),
       financeDown: fq ? (fq.down | 0) : Math.round(price * 0.2),

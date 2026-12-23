@@ -473,7 +473,7 @@ function blockedAt(x, z) {
   for (let c = 0; c < cols.length; c++) {
     const b = cols[c];
     if (!H.colliderContains(b, x, z, 0.55)) continue;   // exact on a turned box
-    if (b.y0 != null && b.y1 != null && (b.y1 < 0.35 || b.y0 > 1.7)) continue;  // a kerb is not a wall
+    if (!b.wet && b.y0 != null && b.y1 != null && (b.y1 < 0.35 || b.y0 > 1.7)) continue;  // a kerb is not a wall (the sea is: arenas/field.js shoreWalls)
     return true;
   }
   return false;

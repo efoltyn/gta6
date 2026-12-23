@@ -27,6 +27,9 @@
   function fit(p) {
     return !!(p && p.pos && p.group && !p.dead && !(p.ko > 0) && !p.child && !p.isPlayer && !p.vendor && !p.staffPost && !p.gang && !p.faction && !p.inCar &&
       !p.companion && !p.controlled && !p.recruited && !p.restraint && !p.rage && !p._parked && !p._vip && !p.isBoss && !p.frontierMayor && !p._occupySrc &&
+      // (somebody walks him already: a rich man with his guard, a principal's own, a man in another scene. The tycoon who was to rob the
+      // jeweller stood on the spot between two files that each moved him, twice of two times)
+      !p._milli && !p._milliGuard && !p._vipGuard && !p._protUnit && !p._powerOf && !p._nightJob && !p._scene && !p._op && !p._ladder && !p._killer && !p._motelGuest && !p._clubLine && !p._boardOwn && !p._crowd && !p._mob && !p._thief &&
       p.kind === "civilian" && p.state !== "sit" && p.state !== "flee" && !(p.npcWanted > 0) && !(p.alarmed > 0) && !p.hostage && !p.vagrant && !p.moveOrder && !(p.enterT > 0));
   }
   function toward(a, b, m) { const L = Math.hypot(a.x - b.x, a.z - b.z) || 1; return { x: a.x + (b.x - a.x) / L * m, z: a.z + (b.z - a.z) / L * m }; }
@@ -85,7 +88,13 @@
       if (s * b < 0 && Math.abs(l) > 0.35 && Math.abs(s) > 0.2) { const k = (s > 0 ? 1 : -1) * Math.max(0.9, Math.min(1.6, Math.abs(s))); x = w.door.x + w.nx * k; z = w.door.z + w.nz * k; }
     }
     p._keepThrough = true;                                  // (past whoever stands in it: peds.js move)
+    if (w && w.door) { if (w.leaf === undefined) w.leaf = leafOf(w); if (w.leaf) w.leaf._errand = (CBZ.now || 0) + 2500; }    // (his hand on the door, however far off you are: buildings.js)
     p.moveOrder = { x: x, z: z, speed: v || 1.7, stop: 0.3, leg: true, t: CBZ.now || 1 };
+  }
+  function leafOf(w) {
+    let best = null, bd = 2.6; const L = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() || [] : [];
+    for (let i = 0; i < L.length; i++) { const d = L[i], q = d && d.wx != null && d.doorY == null ? Math.hypot(d.wx - w.door.x, d.wz - w.door.z) : 9; if (q < bd) { bd = q; best = d; } }
+    return best;
   }
   function stand(p) { hold(p); p.moveOrder = null; p.state = "idle"; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); }
   function free(p) {

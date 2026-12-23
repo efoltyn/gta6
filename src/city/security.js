@@ -86,6 +86,12 @@
   // a private man at a shop's door: no crew's, not the state's
   function shopMan(p) { return !!(p && p.protectLot && !p.gang && p.faction !== "state"); }
   CBZ.cityShopGuard = shopMan;
+  // the man at this shop's door, on his feet and at it (city/chase.js, city/racket.js)
+  CBZ.cityShopGuardOf = function (lot, r) {
+    const d = lot && lot.building && lot.building.door; if (!d) return null;
+    for (const q of CBZ.citySecurity || []) if (q && q.protectLot === lot && !q.dead && !(q.ko > 0) && !q.restraint && q.pos && Math.hypot(q.pos.x - d.x, q.pos.z - d.z) < (r || 16)) return q;
+    return null;
+  };
   /* WHAT HE REMEMBERS IS NOT A TARGET. Whoever he had once seen do something, or
      who had run into him, was his man at the next alarm of any kind, a scream two
      streets off was enough: he shot him dead at no star at all, and the fight kept
@@ -110,6 +116,9 @@
     let best = null, bd = 18 * 18;
     for (const p of CBZ.cityPeds) {
       if (p === guard || p.dead || (p.npcWanted | 0) < 1) continue;
+      // (a shop's man fires for HIS shop, here as with you: he shot whoever was wanted for anything and came by, the man
+      // who had robbed the place next door among them, not a word said and nobody's to run after any more)
+      if (shopMan(guard) && (p.npcWanted | 0) < 3 && !(p._thief && p._thief.lot === guard.protectLot) && !atHisDoor(guard, p)) continue;
       const dx = p.pos.x - guard.pos.x, dz = p.pos.z - guard.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < bd && !own(guard, p)) { bd = d2; best = p; }
     }
