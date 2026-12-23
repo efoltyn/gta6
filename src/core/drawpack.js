@@ -265,7 +265,7 @@
   const cellKey = (ix, iy, iz, k) => ((ix & 4095) << 20) | ((iz & 4095) << 8) | ((iy < 0 ? 0 : iy > 31 ? 31 : iy) << 3) | k;
   const more = (a, n) => { if (a.length >= n) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 
-  const STAND = () => CBZ.CONFIG.DRAW_PACK_STAND !== false, LETS = () => CBZ.CONFIG.DRAW_PACK_LETS !== false;
+  const STAND = () => CBZ.CONFIG.DRAW_PACK_STAND !== false, LETS = () => CBZ.CONFIG.DRAW_PACK_LETS !== false && !!SH.gl && !!cardList();
   const PT = new Table(); let pI = new Float32Array(4096), pC = new Int32Array(1024), pS = new Float64Array(1280);
   function buildPool(im, rec) {
     GROW = im.userData.packGrow || 0;
@@ -829,7 +829,7 @@
       if (!R.p || !R.n || g.index && !R.x || o.material.vertexColors && !R.c) { o._cbzSt = { again: V.frame + 1800 }; return false; }      // (the card alone has it: later, perhaps)
       o._cbzSt = R; PG.wait.push(R); return false;
     }
-    if (q.page) { if (same(q, o, g)) { q.seen = V.frame; return linked(q.page.mesh); } leave(q); return false; }
+    if (q.page) { if (same(q, o, g)) { const P = q.page; if (P.no === V.frame || !linked(P.mesh)) return false; q.seen = P.want = V.frame; return true; } leave(q); return false; }
     if (q.again && V.frame > q.again) o._cbzSt = undefined;
     return false;
   }
@@ -912,6 +912,9 @@
     }
     PG.wait.splice(0, i); for (const R of later) PG.wait.push(R); S.buildMs += performance.now() - t0;
   }
+  // (seen() goes by the distance and the fog of whoever was asked last: a number on a door has seventy metres. A sheet, a list
+  // and the ground have neither)
+  function anyway() { V.limit = V.flim = 1e9; }
   // which of its sides, if any (64: it is drawn; the six ways)
   function sides(q, wide) {
     const M = wide ? SLACK_M : HOLD_M, dx = q.x - V.x, dy = q.y - V.y, dz = q.z - V.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - q.rad;
@@ -923,7 +926,7 @@
   }
   // when everything has been asked and nothing is drawn yet: the index of each sheet in the lens
   function sheets() {
-    if (!V.on) return;
+    if (!V.on) return; anyway();
     for (const P of PG.all) {
       if (P.last !== V.frame) continue;
       let re = P.dirty, need = 0; const fresh = P.epoch !== V.epoch; P.epoch = V.epoch;
@@ -1044,7 +1047,7 @@
     Z = { name: name, mesh: mesh, g: g, rows: rows, d: null, h: 0, a: null, cast: cast, born: V.frame, sig: 0, list: [], used: V.frame }; mesh.userData.packLets = Z; LT.sets.set(name, Z); CBZ.scene.add(mesh); return Z;
   }
   // (a list that is new in this picture was not there when three went through the scene: he draws himself once more)
-  function ready(Z) { if (Z.mesh.parent !== CBZ.scene) { CBZ.scene.add(Z.mesh); Z.born = V.frame; } Z.used = V.frame; return Z.born < V.frame && linked(Z.mesh); }
+  function ready(Z) { if (Z.mesh.parent !== CBZ.scene) { CBZ.scene.add(Z.mesh); Z.born = V.frame; } Z.used = V.frame; return Z.born < V.frame && Z.no !== V.frame && linked(Z.mesh); }      // (nor one that was passed over in this picture as idle)
   function letPicks(rec) { const on = rec.C.on, of = rec.of, N = rec.n; if (!rec.pk || rec.pk.length < rec.want) rec.pk = new Uint32Array(Math.ceil(rec.want * 1.4) + 8); let w = 0; for (let i = 0; i < N; i++) { const c = of[i]; if (c >= 0 && on[c]) rec.pk[w++] = i; } rec.k = w; rec.lv = ++LT.id; }
   function onList(im, rec, Z, s) { rec.ls = s; Z.used = V.frame; if (Z.at !== V.frame) { Z.at = V.frame; Z.list.length = 0; } Z.list.push(im, rec); }
   // when everything has been asked: the lists of this picture
@@ -1070,7 +1073,12 @@
           for (let k = 0; k < s.k; k++) { e[w++] = s.at + k; e[w++] = r; }
         }
       }
-      Z.rows.value.needsUpdate = true; Z.a.clearUpdateRanges(); Z.a.addUpdateRange(0, w); Z.a.needsUpdate = true; S.bytes += Z.d.byteLength + w * 2; S.repacks += 2;
+      /* TO THE CARD NOW. Three sends a geometry's corners while it asks the scene, which is over (an index and a picture it sends
+         at the draw). Left to three the new list came one picture late, over rows that were already the new ones; and one
+         that had outgrown its buffer had none at all, and its people were gone for that picture (Lock & Load, 23 Dec). */
+      Z.rows.value.needsUpdate = true; Z.a.clearUpdateRanges(); Z.a.addUpdateRange(0, w); Z.a.needsUpdate = true;
+      const K = cardList(), C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = Z.mesh; } K.update(Z.a, SH.gl.ARRAY_BUFFER); if (C) { C.g = cg; C.o = co; }
+      S.bytes += Z.d.byteLength + w * 2; S.repacks += 2;
     });
   }
   function listsCast(was, parts) {
@@ -1116,6 +1124,7 @@
     const st = new Uint8Array(nb), have = new Uint8Array(nb), rec = { i: null, k: 0, new: false }, half = cx * B / 2, halfz = cz * B / 2, R = Math.hypot(half, halfz), box = new Float32Array(6); let ep = -1, fat = 0, need = 0;
     // 0: not to be seen, 1: every cell, 2: in four
     function look(wide) {
+      anyway();
       const e = mesh.matrixWorld.elements, ph = V.ph, oc = V.oc; let n = 0;
       for (let b = 0, o = 0; b < nb; b++, o += 8) {
         const x = F[o + 6] + e[12], z = F[o + 7] + e[14], dx = x - V.x, dz = z - V.z, f0 = Math.hypot(dx, dz), d = Math.max(1, f0 - R), lo = F[o] + e[13], hi = F[o + 1] + e[13], was = have[b] === 2 ? 1.2 : 1;
@@ -1212,8 +1221,8 @@
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
     const u = o.userData;
-    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; if (!P.parts.size || !seen(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6, true, false)) { S.skipped++; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
-    if (u && u.packLets) { u.packLets.g.instanceCount = 0; return u.packLets.used < V.frame - 90; }      // (filled when all have been asked)
+    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; anyway(); if (!P.parts.size || P.want !== V.frame && !seen(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6, true, false)) { P.no = V.frame; S.skipped++; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
+    if (u && u.packLets) { const Z = u.packLets; Z.g.instanceCount = 0; if (Z.used < V.frame - 90) { Z.no = V.frame; return true; } return false; }      // (filled when all have been asked)
     if (o._cbzSt !== null && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
     if (u && u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
     if (u && u.packSelf) {
