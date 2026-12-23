@@ -164,14 +164,15 @@
     const Q = CBZ.CONFIG.DRAW_PACK_OCC === false ? null : CBZ.occ;
     V.oc = Q && Q.on && Math.abs(Q.x - V.x) + Math.abs(Q.y - V.y) + Math.abs(Q.z - V.z) < 0.05 && Q.fx * V.fx + Q.fy * V.fy + Q.fz * V.fz > 0.99999 ? Q : null;
     const oc = V.oc ? Q.stamp : -1; if (oc !== V.eoc) { V.eoc = oc; V.epoch++; }
-    const C1 = Math.cos(HOLD), mx = V.x - V.ex, my = V.y - V.ey, mz = V.z - V.ez, rad = V.sun ? 1 : 0;
-    if (mx * mx + my * my + mz * mz > HOLD_M * HOLD_M || V.fx * V.efx + V.fy * V.efy + V.fz * V.efz < C1 || V.ux * V.eux + V.uy * V.euy + V.uz * V.euz < C1 || Math.abs(V.ph - V.eph) > V.eph * 0.01 || V.far !== V.efar || Math.abs(V.fog - V.efog) > 5 || rad) {
-      V.epoch++; V.ex = V.x; V.ey = V.y; V.ez = V.z; V.efx = V.fx; V.efy = V.fy; V.efz = V.fz; V.eux = V.ux; V.euy = V.uy; V.euz = V.uz; V.eph = V.ph; V.efar = V.far; V.efog = V.fog;
-    }
-    // what is out of the picture may still throw its shadow into it
+    // what is out of the picture may still throw its shadow into it (a pool's picks; a mesh has an index of its own for that, castIndex below)
     const sun = CBZ.sun, R = CBZ.renderer, sc = sun && sun.shadow && sun.shadow.camera, t = sun && sun.target && sun.target.position;
     V.sun = !!(sun && sun.castShadow && R && R.shadowMap && R.shadowMap.enabled && sc && t);
     if (V.sun) { V.sx = t.x; V.sz = t.z; V.sr = Math.abs(sc.right || 110) * 1.42; }
+    const sunny = V.sun !== V.esun || V.sun && (Math.abs(V.sx - V.esx) + Math.abs(V.sz - V.esz) > HOLD_M || V.sr !== V.esr);
+    const C1 = Math.cos(HOLD), mx = V.x - V.ex, my = V.y - V.ey, mz = V.z - V.ez;
+    if (mx * mx + my * my + mz * mz > HOLD_M * HOLD_M || V.fx * V.efx + V.fy * V.efy + V.fz * V.efz < C1 || V.ux * V.eux + V.uy * V.euy + V.uz * V.euz < C1 || Math.abs(V.ph - V.eph) > V.eph * 0.01 || V.far !== V.efar || Math.abs(V.fog - V.efog) > 5 || sunny) {
+      V.epoch++; V.ex = V.x; V.ey = V.y; V.ez = V.z; V.efx = V.fx; V.efy = V.fy; V.efz = V.fz; V.eux = V.ux; V.euy = V.uy; V.euz = V.uz; V.eph = V.ph; V.efar = V.far; V.efog = V.fog; V.esun = V.sun; V.esx = V.sx; V.esz = V.sz; V.esr = V.sr;
+    }
   }
   // (a far form has its fog turned down, world/terrain_overhaul.js: it is there to be seen past the end)
   const foggy = (m) => !!(m && !Array.isArray(m) && m.fog !== false && !m.isShaderMaterial && !(m.userData && m.userData._cbzFogScaled));
@@ -408,7 +409,7 @@
   function mark(C, on, wide, cast) {
     const b = C.b, at = C.at, n = C.n, X = V.x, Y = V.y, Z = V.z, fx = V.fx, fy = V.fy, fz = V.fz, rx = V.rx, ry = V.ry, rz = V.rz, ux = V.ux, uy = V.uy, uz = V.uz;
     const th = wide ? V.th2 : V.th1, sh = wide ? V.sh2 : V.sh1, tv = wide ? V.tv2 : V.tv1, sv = wide ? V.sv2 : V.sv1, M = wide ? SLACK_M : HOLD_M, px = V.ph / (wide ? MIN_PX * 0.85 : MIN_PX), lim = V.limit, flim = V.flim, sun = cast && V.sun;
-    const oc = V.oc, ow = wide ? 2 : 0.4, own = C.own || owners(C), mine = own !== NOBODY, box = C.box, turned = C.f && box !== null && !(cast && V.sun);
+    const oc = V.oc, ow = wide ? 2 : 0.4, own = C.own || owners(C), mine = own !== NOBODY, box = C.box, turned = C.f && box !== null && !sun;
     let k = 0, ok = 1;
     for (let i = 0, o = 0; i < n; i++, o += 5) {
       const r = b[o + 3], m = r + M, dx = b[o] - X, dy = b[o + 1] - Y, dz = b[o + 2] - Z, f = dx * fx + dy * fy + dz * fz;
@@ -422,7 +423,7 @@
           if (hit && mine && own[i] !== null && f > 60 && away(own[i])) hit = 0;
         }
       }
-      if (!hit && sun && Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - r < V.sr) hit = 1;
+      if (!hit && sun && Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - r < V.sr + (wide ? 8 : 0)) hit = 1;
       if (hit) {
         hit = 127;
         if (turned) { const q = i * 6; hit = 64 | (X > box[q] - M ? 1 : 0) | (X < box[q + 3] + M ? 2 : 0) | (Y > box[q + 1] - M ? 4 : 0) | (Y < box[q + 4] + M ? 8 : 0) | (Z > box[q + 2] - M ? 16 : 0) | (Z < box[q + 5] + M ? 32 : 0); }
@@ -582,6 +583,41 @@
       else if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e];
     }
     sent(out, w); rec.k = w;
+  }
+  /* THE SHADOW'S OWN INDEX. A phone renews its shadow picture three times a second at the most (core/renderer.js), but what stood
+     round him was kept in the main index in every picture for its sake, behind him too, with all its faces, and asked again
+     each time. What throws a shadow has an index of its own now: what stands within the sun's frame and CAST_M more, all
+     sides of it, gathered again when he has gone that far; it is put in only while the shadow is drawn. */
+  const CAST = [], CAST_M = 12; let castOn = new Uint8Array(1024);
+  function castIndex(rec) {
+    const C = rec.C, sum = rec.attr.version; if (rec.s && rec.sver === sum && rec.ssr === V.sr && Math.hypot(rec.ssx - V.sx, rec.ssz - V.sz) < CAST_M * 0.8) return rec.s;
+    if (castOn.length < C.n) castOn = new Uint8Array(C.n * 2); let n = 0; const b = C.b, at = C.at;
+    for (let i = 0, o = 0; i < C.n; i++, o += 5) { const h = Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - b[o + 3] < V.sr + CAST_M ? 1 : 0; castOn[i] = h; if (h) n += at[i + 1] - at[i]; }
+    rec.sver = sum; rec.ssr = V.sr; rec.ssx = V.sx; rec.ssz = V.sz; rec.sk = 0; const out = room(rec, "s", Math.max(3, n), 1, rec.T, THREE.BufferAttribute); if (!n) return out;
+    const of = rec.of, R = rec.runs, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, d = out.array; let w = 0;
+    for (let i = 0; i < of.length; i++) if (castOn[of[i]]) { const a = R[i * 2], m = R[i * 2 + 1]; if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e]; }
+    sent(out, w); rec.sk = w; return out;
+  }
+  function shadowed(draw, self, args) {
+    const M = CBZ.renderer.shadowMap;
+    if (!V.on || !V.sun || !(M.needsUpdate || M.autoUpdate)) { CAST.length = 0; return draw.apply(self, args); }
+    const was = [];
+    for (let i = 0; i < CAST.length; i += 3) { const rec = CAST[i], g = CAST[i + 1]; if (!rec.C || g._cbzPk !== rec) continue; was.push(g, g.index, g.drawRange.count); g.index = castIndex(rec); g.drawRange.count = rec.sk; }
+    CAST.length = 0; const parts = sheetsCast(was);
+    try { return draw.apply(self, args); } finally { for (let i = 0; i < was.length; i += 3) { was[i].index = was[i + 1]; was[i].drawRange.count = was[i + 2]; } for (let i = 0; i < parts.length; i++) parts[i].castShadow = true; for (const P of PG.all) P.mesh.castShadow = false; }
+  }
+  // the sheets throw the shadows of what stands on them: one draw for each, and none for the parts
+  function sheetsCast(was) {
+    const parts = [];
+    for (const P of PG.all) {
+      const B = P.box, dx = Math.max(B.min.x - V.sx, V.sx - B.max.x, 0), dz = Math.max(B.min.z - V.sz, V.sz - B.max.z, 0); if (dx * dx + dz * dz > V.sr * V.sr) continue;
+      let sig = P.parts.size, n = 0; P.parts.forEach((q) => { const c = q.o.castShadow && !q.old && Math.hypot(q.x - V.sx, q.z - V.sz) - q.rad < V.sr + CAST_M && stands(q.o); q.c = c; if (c) { n += q.X.length; sig = (sig * 31 + q.at) | 0; } });
+      P.parts.forEach((q) => { if (q.c) { q.o.castShadow = false; parts.push(q.o); } });
+      if (!n) continue;
+      if (P.csig !== sig || !P.s) { P.csig = sig; const out = room(P, "s", n, 1, Uint16Array, THREE.BufferAttribute); let w = 0; P.parts.forEach((q) => { if (q.c) { out.array.set(q.X, w); w += q.X.length; } }); sent(out, w); P.sk = w; }
+      was.push(P.g, P.g.index, P.g.drawRange.count); P.g.index = P.s; P.g.drawRange.count = P.sk; P.mesh.castShadow = true;
+    }
+    return parts;
   }
   // each instance on its own, no clusters. fresh: its owner has written since
   function gatherEach(rec, im, fresh) {
@@ -791,7 +827,7 @@
   }
   function leave(q, quiet) {
     const P = q.page; if (!P) return; q.page = null; P.parts.delete(q); PG.parts--; if (q.have) P.dirty = true;
-    holeIn(P, q.at, q.n); const L = q.g._cbzStands, i = L ? L.indexOf(q) : -1; if (i >= 0) L.splice(i, 1);
+    P.csig = null; holeIn(P, q.at, q.n); const L = q.g._cbzStands, i = L ? L.indexOf(q) : -1; if (i >= 0) L.splice(i, 1);
     const o = q.o; if (o._cbzSt === q) { if (quiet) o._cbzSt = undefined; else { o._cbzStN = (o._cbzStN || 0) + 1; o._cbzSt = o._cbzStN > 2 ? null : { again: V.frame + AGAIN }; } }
   }
   function holeIn(P, at, n) {
@@ -808,7 +844,7 @@
       if (P.end + n <= PAGE_MAX) { const at = P.end; if (P.end + n > P.cap) growPage(P, P.end + n); P.end += n; return [P, at]; }
     }
     const g = new THREE.BufferGeometry(), m = PG.mat, mesh = new THREE.Mesh(g, m), P = { key: key, mesh: mesh, g: g, cap: 0, end: n, holes: [], parts: new Set(), i: null, k: 0, epoch: -1, dirty: false, fat: 0, box: new THREE.Box3(), last: V.frame };
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); mesh.name = "what stands still"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = mesh.receiveShadow = false; mesh.userData.packPage = P; mesh.userData.dynamic = true;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); mesh.name = "what stands still"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = key.charAt(key.length - 1) === "s"; mesh.userData.packPage = P; mesh.userData.dynamic = true;
     growPage(P, n); L.push(P); PG.all.push(P); CBZ.scene.add(mesh); return [P, 0];
   }
   function growPage(P, n) {
@@ -828,7 +864,7 @@
       for (let k = 0; k < 3; k++) { const v = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; P3[i * 3 + k] = v; if (v < box[k]) box[k] = v; if (v > box[3 + k]) box[3 + k] = v; }
     }
     if (!(box[3] >= box[0])) { o._cbzSt = null; return; }
-    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE), n), P = S0[0], at = S0[1], G = P.g.attributes;
+    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE) + (o.receiveShadow ? "s" : ""), n), P = S0[0], at = S0[1], G = P.g.attributes;
     G.position.array.set(P3, at * 3);
     _n3.getNormalMatrix(o.matrixWorld); const N = _n3.elements, zn = A.normal.itemSize, dn = G.normal.array, zc = R.c ? A.color.itemSize : 0, uc = R.c ? unit(A.color, R.c) : 1, dc = G.color.array, cr = m.color.r, cg = m.color.g, cb = m.color.b, w16 = (v) => v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
     for (let i = 0, t = at * 4; i < n; i++, t += 4) {
@@ -898,7 +934,7 @@
     for (let i = PG.all.length - 1; i >= 0; i--) {
       const P = PG.all[i]; P.parts.forEach((q) => { if (V.frame - q.seen > FORGET || !inScene(q.o)) leave(q, true); });
       if (P.parts.size) continue;
-      for (const k in P.g.attributes) freeGL(P.g.attributes[k]); if (P.i) freeGL(P.i); P.g.dispose(); if (P.mesh.parent) P.mesh.parent.remove(P.mesh); PG.all.splice(i, 1); const L = PG.by.get(P.key); L.splice(L.indexOf(P), 1); if (!L.length) PG.by.delete(P.key);
+      for (const k in P.g.attributes) freeGL(P.g.attributes[k]); if (P.i) freeGL(P.i); if (P.s) freeGL(P.s); P.g.dispose(); if (P.mesh.parent) P.mesh.parent.remove(P.mesh); PG.all.splice(i, 1); const L = PG.by.get(P.key); L.splice(L.indexOf(P), 1); if (!L.length) PG.by.delete(P.key);
     }
   }
   // core/batch.js cuts a hole into a merged wall, or a house out of a street: the corners here are no longer his
@@ -971,8 +1007,8 @@
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
     const u = o.userData;
-    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; if (V.sun || !P.parts.size || !seen(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6, true, false)) { S.skipped++; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
-    if (o._cbzSt !== null && !V.sun && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
+    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; if (!P.parts.size || !seen(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6, true, false)) { S.skipped++; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
+    if (o._cbzSt !== null && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
     if (u && u.packSelf) {
       const r = u.packSelf(V, o); if (r === 0) { S.skipped++; return true; }
       if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
@@ -997,7 +1033,8 @@
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
     S.meshes++; S.whole += n / 3; V.limit = reach; V.flim = foggy(o.material) ? V.fog : 1e9;
     const turned = !!rec.D && !Array.isArray(o.material) && o.material.side === 0 && CBZ.CONFIG.DRAW_PACK_FACES !== false; if (turned !== rec.C.f) { rec.C.f = turned; rec.k = -1; rec.epoch = -1; }
-    if (!choose(rec, o.castShadow)) { S.skipped++; return true; }
+    if (V.sun && o.castShadow) CAST.push(rec, g, X);
+    if (!choose(rec, false)) { S.skipped++; return true; }
     if (rec.k < 0) gatherIndex(rec);
     S.sent += rec.k / 3;
     swapped.push(1, g, rec.attr, rec);
@@ -1026,7 +1063,7 @@
     const c = s.center, dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x, dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y, dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r; if (d < 8) return false;
     if (dx * V.fx + dy * V.fy + dz * V.fz - r > V.fog && foggy(o.material)) { S.skipped++; return true; }
-    if (V.oc !== null && d > 18 && !(o.castShadow && V.sun) && V.oc.hid(dx * V.rx + dy * V.ry + dz * V.rz, dx * V.ux + dy * V.uy + dz * V.uz, dx * V.fx + dy * V.fy + dz * V.fz, r + 0.4) && !V.oc.indoors(dx + V.x, dy + V.y, dz + V.z)) { S.skipped++; return true; }
+    if (V.oc !== null && d > 18 && V.oc.hid(dx * V.rx + dy * V.ry + dz * V.rz, dx * V.ux + dy * V.uy + dz * V.uz, dx * V.fx + dy * V.fy + dz * V.fz, r + 0.4) && !V.oc.indoors(dx + V.x, dy + V.y, dz + V.z)) { S.skipped++; return true; }
     // (a sign seen from behind: one flat face, one side of it, and it looks the other way. It was a draw all the
     // same. Its front is local +z, mirrored or not: three turns the winding with the matrix)
     if (g.type === "PlaneGeometry" && o.material && o.material.side === 0 && s.center.z === 0 && okMat(o.material) && dx * e[8] + dy * e[9] + dz * e[10] > 0) { S.skipped++; return true; }
@@ -1107,7 +1144,7 @@
   }
   const tris = (g) => (g._cbzHalf || (g.index ? g.index.count : g.attributes.position.count)) / 3;
   function drop(rec) { if (rec.room > 0) leaveSheet(rec); dropOwn(rec); }
-  function dropOwn(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
+  function dropOwn(rec) { for (const k of ["m", "c", "i", "s"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
 
   // (its picks leave the card and are made again when it is next drawn: core/heldpack.js asks)
   function letGo(o) { const rec = o._cbzPk; if (rec) { drop(rec); rec.k = -1; rec.pk = null; if (!rec.C) rec.epoch = -1; } }
@@ -1141,7 +1178,7 @@
   // (three calls this once a picture, when everything in it has been asked and nothing is drawn yet)
   function between(R) {
     const M = R && R.shadowMap, f = M && M.render; if (!f || M._cbzSheet) return;
-    M._cbzSheet = true; M.render = function () { flush(); sheets(); return f.apply(this, arguments); };
+    M._cbzSheet = true; M.render = function () { flush(); sheets(); return shadowed(f, this, arguments); };
     // (three's own list of what is on the card, tools/three/build.mjs: without it nobody could send, so no sheet)
     SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
   }
