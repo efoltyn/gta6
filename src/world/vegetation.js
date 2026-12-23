@@ -1139,6 +1139,11 @@
     m.customProgramCacheKey = function () { return "cbz-leaf-thin-1"; };
     return (mats[key] = m);
   }
+  // the crown and its material for whoever plants one: on a phone each leaf once, else as they are
+  function leaves(g, color) {
+    const t = CBZ.deviceClass === "phone" ? thin(g) : null;
+    return t ? { geometry: t, material: thinMaterial(color) } : { geometry: g, material: material("foliage", color) };
+  }
   // Shadow caster for leaf cards: without this the shadow pass draws every
   // card as a solid rectangle.
   function depthMaterial(kind) {
@@ -1364,7 +1369,7 @@
     geometry: geometry,
     midGeometry: midGeometry,
     midOf: midOf,
-    thin: thin, thinMaterial: thinMaterial,
+    thin: thin, thinMaterial: thinMaterial, leaves: leaves,
     customCrown: customCrown,
     material: material,
     depthMaterial: depthMaterial,
