@@ -516,7 +516,8 @@
       const N = list.length;
       if (!N) return;
       const trunkMat = LEAF ? VKIT.material("wood") : whiteMat(false);
-      const crownMat = LEAF && crownGeo.userData.leafCards ? VKIT.material("foliage") : whiteMat(false);
+      const lf = LEAF && crownGeo.userData.leafCards && VKIT.leaves ? VKIT.leaves(crownGeo) : null; if (lf) crownGeo = lf.geometry;
+      const crownMat = lf ? lf.material : LEAF && crownGeo.userData.leafCards ? VKIT.material("foliage") : whiteMat(false);
       const trunkIM = new THREE.InstancedMesh(trunkGeo, trunkMat, N);
       const crownIM = new THREE.InstancedMesh(crownGeo, crownMat, N);
       trunkIM.castShadow = crownIM.castShadow = true;

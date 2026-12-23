@@ -696,10 +696,11 @@
       const cg = CBZ.treeCrownGeo(o.conifer ? { tiers: 3, r: 1.05, h: 3.9, seg: 7, site: "street", leaf: !!VK, cards: 12 }
                                             : { tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66, site: "street", leaf: !!VK, cards: 12 });
       if (!tg || !cg) return null;
-      G = _treeGeo[key] = { tg: tg, cg: cg };
+      G = _treeGeo[key] = { tg: tg, cg0: cg, cg: VK && VK.leaves ? VK.leaves(cg).geometry : cg };
     }
     const trunkM = VK ? VK.material("wood", 0x8c6a48) : cmat(0x6e4a2c);
-    const crownMs = VK ? [VK.material("foliage", o.conifer ? 0x47744f : 0x5f9a4c), VK.material("foliage", o.conifer ? 0x52805a : 0x76a856)] : [cmat(0x3f7d3a), cmat(0x4f9942)];
+    const leaf = function (c) { return VK.leaves ? VK.leaves(G.cg0 || G.cg, c).material : VK.material("foliage", c); };
+    const crownMs = VK ? [leaf(o.conifer ? 0x47744f : 0x5f9a4c), leaf(o.conifer ? 0x52805a : 0x76a856)] : [cmat(0x3f7d3a), cmat(0x4f9942)];
     const n = o.list.length, pick = o.list.map(function (t) { return h01(t.x, t.z, 0x7e2) < 0.5 ? 0 : 1; });
     /* Each town draws its own copy. The crown is the vegetation kit's cached
        card cloud, the very object the street trees of every town and of

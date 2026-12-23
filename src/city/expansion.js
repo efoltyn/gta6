@@ -1142,9 +1142,10 @@
 
       const LEAF = !!(crownGeo.userData && crownGeo.userData.leafCards);
       const trunkMat = LEAF ? CBZ.vegetationKit.material("wood") : (function () { const m = new THREE.MeshLambertMaterial({ color: 0xffffff }); m._shared = true; return m; })();
-      const crownMat = LEAF ? CBZ.vegetationKit.material("foliage") : (function () { const m = new THREE.MeshLambertMaterial({ color: 0xffffff }); m._shared = true; return m; })();
+      const lf = LEAF && CBZ.vegetationKit.leaves ? CBZ.vegetationKit.leaves(crownGeo) : { geometry: crownGeo, material: null };
+      const crownMat = lf.material ? lf.material : LEAF ? CBZ.vegetationKit.material("foliage") : (function () { const m = new THREE.MeshLambertMaterial({ color: 0xffffff }); m._shared = true; return m; })();
       const trunkIM = new THREE.InstancedMesh(trunkGeo, trunkMat, N);
-      const crownIM = new THREE.InstancedMesh(crownGeo, crownMat, N);
+      const crownIM = new THREE.InstancedMesh(lf.geometry, crownMat, N);
       trunkIM.castShadow = crownIM.castShadow = true;
       if (LEAF) crownIM.customDepthMaterial = CBZ.vegetationKit.depthMaterial("foliage");
       trunkIM.receiveShadow = crownIM.receiveShadow = true;
