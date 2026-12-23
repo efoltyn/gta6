@@ -75,7 +75,7 @@
   const draws=m=>{if(m._holstered&&C.actorHolster)C.actorHolster(m,false);aim(m);};
   function fight(){for(const m of men()){m._carry=null;fell(m);pose(m,"stand");m.poseAimBack=false;if(m._holstered&&C.actorHolster)C.actorHolster(m,false);m.controlled=false;if(C.cityPostRelease&&m._post)C.cityPostRelease(m,"fight");m.rage=actor();m.state="fight";}S.mode="fight";S.t=0;}
   function hold(){
-    S.mode="hold";S.t=0;const p=C.player.pos,c=S.car=yours(),L0=men();S.p0={x:p.x,z:p.z};for(const m of L0){draws(m);pose(m,"stand");}
+    S.mode="hold";S.t=0;const p=C.player.pos,c=S.car=yours(),L0=men();S.p0={x:p.x,z:p.z};for(const m of L0){draws(m);pose(m,"stand");}offers(L0[0]);
     say(L0[1]||L0[0],worth(c)?["Hands where I can see them. We only want what is in the back.","Stay in it. Hands on the wheel. This does not take long."][S.n%2]:"Hands where I can see them. What have you got on you?",4);if(C.cityHudDirty)C.cityHudDirty();
   }
   const yours=()=>{if(C.player.driving&&C.player._vehicle)return C.player._vehicle;const p=C.player.pos;let b=null,bd=16;for(const c of C.cityCars||[])if(c&&!c.dead&&c!==S.truck&&c!==S.decoy&&c.pos&&(c.owned||c.stolen||L.inCar(c).some(q=>q.goods.mine))){const d=hyp(c.pos.x-p.x,c.pos.z-p.z);if(d<bd){bd=d;b=c;}}return b;};
@@ -117,7 +117,7 @@
       // one at your door, one at the back of it
       const w=S.car||{pos:p,heading:0},h=w.heading||0,a={x:w.pos.x+Math.cos(h)*2.1,z:w.pos.z-Math.sin(h)*2.1},b=S.car?K.tail(S.car):{x:p.x+2,z:p.z};L0.forEach((m,k)=>{if(m._post)walk(m,k?b.x+(k-1)*1.4:a.x,k?b.z:a.z);aim(m);});
       if(hyp(p.x-S.p0.x,p.z-S.p0.z)>11&&v>3){say(L0[0],"Shoot! Shoot the tyres!");L0.forEach(draws);L0.forEach(m=>{m.rage=actor();m.controlled=false;m.state="fight";});end("drove off");return;}
-      if(S.t>11)takeIt();return;
+      if(S.t>(P.driving?6:12))takeIt();return;
     }
     if(S.mode==="take"){if(S.car&&S.car.player&&v>4){say(L0[0],"He is going! Leave it!");for(const j of JOBS)if(j.mine)j.left=0;leave();}else if(S.t>90)leave();return;}
     if(S.mode==="board"){board(dt);return;}
@@ -143,10 +143,12 @@
 
   // ---------------------------------------------------------------- the word on the man at your door, and the clock
   let wired=false,acc=0,world=null;
-  const words={id:"roadmen",kind:"roadmen",prio:16,list:(ctx,px,pz)=>{if(S.mode!=="hold")return null;const m=men()[0];return m&&hyp(m.pos.x-px,m.pos.z-pz)<9?[{ped:m,x:m.pos.x,y:1.3,z:m.pos.z}]:null;},reach:()=>9,dot:()=>-1,name:()=>"",verbs:[{id:"road-let",slot:"e",prio:20,label:()=>S.car&&L.inCar(S.car).length?"Take it, then":"Here, take it",onSelect:takeIt}]};
+  // (at the wheel nothing is asked of him: who sits still has said yes, and there is no room for a word between the pedals. On foot it stands by the thumb)
+  const word=()=>S.car&&L.inCar(S.car).length?"Take it, then":"Here, take it";
+  function offers(m){if(!m||m._roadWord||!C.interactions||!C.interactions.registerFor)return;m._roadWord=true;C.interactions.registerFor(m,{id:"road-let",slot:"e",prio:130,forceYes:true,campaignSafe:true,label:word,canShow:()=>S.mode==="hold"&&!m.dead,onSelect:takeIt});}
   C.onUpdate(41.87,dt=>{
     const A=C.city&&C.city.arena,p=C.player&&C.player.pos;if(!A||!p||g.mode!=="city"||g.state&&g.state!=="playing")return;if(world!==A){world=A;S.men=[];S.truck=S.decoy=null;S.mode="";V.car=null;JOBS.length=0;}
-    if((acc+=Math.min(dt||0,.1))<.1)return;const t=acc;acc=0;if(!wired&&C.interactions&&C.interactions.registerFixtures){wired=true;F.fixtures(words);}
+    if((acc+=Math.min(dt||0,.1))<.1)return;const t=acc;acc=0;if(!wired){wired=true;(C.dockWords=C.dockWords||[]).push(()=>S.mode==="hold"&&S.t>.6&&!C.player.driving?{name:"Three men, one gun each".replace("Three",["No","One","Two","Three"][men().length]||"Three").replace("One men","One man"),set:[{id:"road-let",label:word(),fn:takeIt}]}:null);}
     for(const j of JOBS.slice())carry(j,t);if(S.mode){step(t);}
     const c=C.player.driving&&C.player._vehicle,v=c?Math.abs(c.v||0):0,R=c&&v>6?road(p,c.heading||0):null;lorry(t,p,R);if(S.mode)return;
     if(S.cool>0)S.cool-=t*(S.tip&&S.cool>25?6:1);if(S.tip>0)S.tip-=t;if(!R||peopled(p.x,p.z,40))return;S.m+=v*t;if(S.m<420||S.cool>0)return;

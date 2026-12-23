@@ -34,9 +34,9 @@
     fuel:    {n:"fuel",         one:"a drum of fuel",           from:7, cost:52, worth:92, kg:46,eats:["gas"],               wares:["Gas Can","Motor Oil"],how:"drum",burn:2},
     parts:   {n:"car parts",    one:"a case of car parts",      from:3, cost:68, worth:112,kg:36,eats:["chop","gas"],        wares:["Toolbox"],how:"case",tone:0x3d5566},
     army:    {n:"army goods",   one:"a chest of army goods",    from:6, cost:80, worth:128,kg:28,eats:["clothing","guns"],   wares:["Beanie","Cargo Pants","Body Armor"],how:"chest"},
-    tequila: {n:"tequila",      one:"a crate without stamps",   from:1, cost:94, worth:150,kg:22,eats:["bar"],               wares:[],how:"bottles",hot:1,burn:1},
+    tequila: {n:"tequila",      one:"a crate without stamps",   from:1, cost:94, worth:150,kg:22,eats:["bar"],               wares:[],how:"bottles",burn:1},
     powder:  {n:"powder",       one:"a keg of powder",          from:9, cost:112, worth:172,kg:26,eats:["guns","hardware"],   wares:["Ammo Box","Grenade"],how:"keg",burn:3},
-    radios:  {n:"radios",       one:"a case of radios",         from:12,cost:150, worth:220,kg:14,eats:["electronics","pawn"],wares:["Speakers","Boombox","Camera"],how:"case",tone:0x9a7a52,hot:1},
+    radios:  {n:"radios",       one:"a case of radios",         from:12,cost:150, worth:220,kg:14,eats:["electronics","pawn"],wares:["Speakers","Boombox","Camera"],how:"case",tone:0x9a7a52},
     medicine:{n:"medicine",     one:"a case of medicine",       from:14,cost:168, worth:240,kg:10,eats:["pharmacy","hospital"],wares:["Painkillers","Bandage","First Aid Kit","Medkit"],how:"case",tone:0xd8d6cc}
   },IDS=Object.keys(G),MAX=14,H=(a,b,s)=>C.hash01?C.hash01(a*13.7+3,b*7.3+1,s):.5;
   for(const k of IDS)G[k].id=k;
