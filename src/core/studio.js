@@ -125,6 +125,30 @@
     CBZ.islandModeOn = function (m) { return !!CBZ.ISLAND_MODES[m || (CBZ.game && CBZ.game.mode)]; };
   }
 
+  /* AND FOR A BUILD THAT CAN STOP (CBZ.steps, stepped, pacer) and the one step in three
+     (onThird, onThirdDriving), all owned by config.js. The batcher, the airfield, the
+     marina, the houses and the government quarter call them while they load: without
+     them each of those files threw on the way in, and a slice page had flat bare ground
+     where the airport, the harbour or the marina should stand and nothing on it batched
+     (22 December). A slice page builds behind its own curtain and takes nothing in
+     pieces, so here a build runs to its end and every hook runs in every step. */
+  if (!CBZ.steps) {
+    CBZ.steps = function (gen, partial) {
+      let inside = 0;
+      const run = function () {
+        if (inside && partial) return partial();
+        inside++;
+        try { const it = gen.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }
+        finally { inside--; }
+      };
+      run.steps = gen;
+      return run;
+    };
+    CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
+    CBZ.pacer = function () { return function () { return false; }; };
+  }
+  if (!CBZ.onThird) CBZ.onThird = CBZ.onThirdDriving = function (order, fn) { CBZ.onUpdate(order, fn); };
+
   if (CBZ.CONFIG.STUDIO_V1 == null) CBZ.CONFIG.STUDIO_V1 = true;
   // one-line reverts for the takeoff repair, so before/after can photograph it
   if (CBZ.CONFIG.PLANE_SEATING_V1 == null) CBZ.CONFIG.PLANE_SEATING_V1 = true;
@@ -529,8 +553,9 @@
              "secure perimeter, strongrooms and the presidential office. Sites " +
              "are computed at build time (CBZ.govComplexes lists them once " +
              "raised), so measure the footprint rather than assuming a centre",
-      needs: ["look", "citycore"],           // buildStrongroom raises real shells
-      files: ["city/govcomplex.js"],
+      // buildStrongroom raises real shells; the capitol, the finca and the cliff house have pools
+      needs: ["look", "citycore", "water"],
+      files: ["city/pools.js", "city/govcomplex.js"],
       publishes: ["govComplexes", "govComplexAudit"],
     },
     marina: {
