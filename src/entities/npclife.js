@@ -143,7 +143,8 @@
   // is he where he is for a reason (city/millionaires.js asks this too, before it makes somebody rich)
   function placed(actor) {
     return !!(actor.organization || actor.milRank || actor._post || actor._part || actor._occupySrc || actor._occupyGarrison ||
-      actor._venueStaff || actor._regionLife || actor._protUnit || actor._local || actor.vagrant || actor.bounty > 0);
+      actor._venueStaff || actor._regionLife || actor._protUnit || actor._local || actor.vagrant || actor.bounty > 0 ||
+      actor._hitMark || actor._campaignTarget || actor._contractId);        // (somebody is looking for him, as the man he is)
   }
   function draftableCity(actor) {
     if (!actor || !actor.group || actor.dead || actor.isPlayer || actor.vendor || actor.gang) return false;
