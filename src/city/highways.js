@@ -532,7 +532,8 @@
           if (Math.abs(r.x - seg.x) < 1.0 && Math.abs(r.z - seg.z) < 1.0) { dup = true; break; }
         }
         if (dup) continue;
-        if (CBZ.roadClamp) CBZ.roadClamp(seg, { dest: path[path.length - 1], origin: path[0], owner: opts.owner });
+        if (CBZ.roadClamp && !opts.through) CBZ.roadClamp(seg, {      // (through: a country's own highway runs through all of its regions)
+           dest: path[path.length - 1], origin: path[0], owner: opts.owner });
         roads.push(seg);
         builtRoads.push(seg);
       }
