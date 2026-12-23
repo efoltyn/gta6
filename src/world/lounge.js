@@ -184,14 +184,14 @@
     m.position.set(25.3, 0.45, 36.8); m.castShadow = false; (CBZ.prisonRoot || CBZ.scene).add(m);
   })();
 
-  // the wall-mounted TV: the game's one set (city/newsroom.js) on its
+  // the wall-mounted TV: the game's one set (city/television.js) on its
   // bracket off the west wall's inner face (19.25), facing the couch, and it
   // is on NEWS ONE, the real news of the city outside the wall. (It used to
   // be a dark slab "just off": the dayroom TV is the one thing in here that
   // shows you the world.)
-  const NEWS = CBZ.news;
-  if (NEWS && NEWS.tvSet) {
-    const tv = NEWS.tvSet({ w: 1.6, mount: "wall" });
+  const TV = CBZ.tv;
+  if (TV) {
+    const tv = TV.set({ w: 1.6, mount: "wall" });
     tv.position.set(19.25 + tv.userData.tv.depth, TV_Y, TV_Z);
     tv.rotation.y = HALF;                                   // faces +x, into the room
     (CBZ.prisonRoot || CBZ.scene).add(tv);
