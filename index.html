@@ -526,8 +526,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=r47a"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1223u"></script>
-<script src="src/core/heldpack.js?v=perf1222zn"></script>
+<script src="src/core/drawpack.js?v=perf1223x"></script>
+<script src="src/core/heldpack.js?v=perf1223x"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -1262,7 +1262,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=fl2314+fl2302+nat1206+city1213+airhz1220+real786ff5"></script>
+<script src="src/world/water_spec.js?v=perf1223x+fl2302+nat1206+city1213+airhz1220+real786ff5"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1658,7 +1658,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CHILDHOOD: age bands, the growth curve, child proportions and gait. After
      peds.js (the ped factory) and after the character rig it extends. Without
      this tag children get correct proportions but never grow. -->
-<script src="src/city/childhood.js?v=pf0930c"></script>
+<script src="src/city/childhood.js?v=perf1223x"></script>
 <script src="src/city/level.js?v=vw2201"></script>
 <!-- WHO YOU ARE TO THEM, IN WORDS. The street's port of the prison's
      socialRead: the five relationship axes + the cover-aware level + the role
@@ -1751,7 +1751,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
 <script src="src/city/vehicles.js?v=perf1223v"></script>
-<script src="src/city/carinstances.js?v=r57a+nat3+front1221"></script>
+<script src="src/city/carinstances.js?v=perf1223x+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=war1222zh+fx1029"></script>
 <script src="src/city/playeraircraft.js?v=word1223+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
@@ -3114,7 +3114,7 @@ document.body.appendChild(b);}}catch(e){}})();
      at parse time; before core/loop.js so their updaters make the boot sort.
      No dependency on each other — any order among these three works. -->
 <script src="src/world/water_underwater.js?v=water1122c+city1213"></script>
-<script src="src/world/water_buoyancy.js?v=wake1122a-ph3"></script>
+<script src="src/world/water_buoyancy.js?v=perf1223x"></script>
 <!-- Roll and capsize. A shark can now put a boat on its beam ends and roll it
      over, and a hull that goes over stays over — inverted, keel up, its people
      in the water — then floods and sinks or drifts. Registers at order 38.4,
@@ -3122,7 +3122,7 @@ document.body.appendChild(b);}}catch(e){}})();
      ride. Parse order among these does not matter (every cross-read is
      feature-detected at call time). -->
 <script src="src/world/water_stability.js?v=wake1122a"></script>
-<script src="src/world/water_wake.js?v=wake1122e"></script>
+<script src="src/world/water_wake.js?v=perf1223x"></script>
 <script src="src/world/water_wakefield.js?v=wake1122f"></script>
 <!-- The float block (CBZ.waterFloat / waterSubmergenceAt / waterRideAt — cars
      sink and wallow, corpses float face-down) and the impact bus
@@ -3133,9 +3133,9 @@ document.body.appendChild(b);}}catch(e){}})();
      and any other mode that has water but no road fleet, plus the shark-vs-boat
      rules (engulf / bite / tip). After water_hulls + water_float, both of which
      it spends. -->
-<script src="src/world/sea_craft.js?v=perf1222zk+phone3"></script>
+<script src="src/world/sea_craft.js?v=perf1223x+phone3"></script>
 <script src="src/world/sea_scene.js?v=gull1122a"></script>
-<script src="src/world/water_impact.js?v=wake1122e"></script>
+<script src="src/world/water_impact.js?v=perf1223x"></script>
 <!-- ONE WATER ORACLE, BOTH WORLDS. Wraps CBZ.cityWaterAt / citySeaHeightAt /
      citySeaBedDepthAt / citySeaBedYAt so they answer with the survival island's
      numbers in survival mode, and publishes CBZ.waterModeOn() — the predicate
