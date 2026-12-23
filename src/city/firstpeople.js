@@ -49,6 +49,8 @@
   const inLane = function (q) { return (CBZ.cityCars || []).some(function (c) { return c && c.pos && !c.dead && hyp(c.pos, q) < 4; }); };
   const wall = function (a, b, y) { return !!(CBZ.wallBetween && CBZ.wallBetween(a.x, a.z, b.x, b.z, (y || 0) + 1.4)); };
   const unseen = function (q) { return curtain() || !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: q.y || 0, z: q.z }); };
+  // a place where somebody may stand from now on: nobody sees it, or it is further off than people are drawn
+  const offstage = function (q) { const B = CBZ.pedDrawBand && CBZ.pedDrawBand(); return !!B && hyp(q, P().pos) > B.post + 6 || unseen(q); };
 
   function ledger() { return CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; }
   function book() { const w = ledger(); return w && w.originPlayed ? w.first || (w.first = {}) : null; }
@@ -403,7 +405,7 @@
   /* IN ANOTHER WORLD THEY HAVE NO BUSINESS, except in the lives that are lived there as they are here (src/frontier/nation.js
      F.lives: the Debtor in Cape Harbor, the Marked man at Lantern Key, the Hustler in Juniper) */
   const away = function () { const F = CBZ.frontier; if (!F) return false; const w = ledger(); return !(F.lives && w && F.lives[w.origin] != null); };
-  CBZ.cityFirstKit = { away: away, person: person, spot: spot, bring: bring, beside: beside, company: company, fights: fights, parcel: carry, putDown: putDown, going: going, stand: stand, off: off, keys: keys, TALKS: TALKS, doorway: doorway, say: say, gone: gone, upset: upset, free: free, level: level, outside: outside, curtain: curtain, unseen: unseen, floor: floor, wall: wall, hyp: hyp, money: money, num: num, first: first, ledger: ledger, save: save, safe: safe, day: day, hour: hour };      // (city/landlady.js)
+  CBZ.cityFirstKit = { away: away, person: person, spot: spot, bring: bring, beside: beside, company: company, fights: fights, parcel: carry, putDown: putDown, going: going, stand: stand, off: off, keys: keys, TALKS: TALKS, doorway: doorway, say: say, gone: gone, upset: upset, free: free, level: level, outside: outside, curtain: curtain, unseen: unseen, offstage: offstage, floor: floor, wall: wall, hyp: hyp, money: money, num: num, first: first, ledger: ledger, save: save, safe: safe, day: day, hour: hour };      // (city/landlady.js)
   let acc = 0, WAS = null, LIVED = 0;
   function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; barNext = null; HOLD = null; M.p = null; M.live = null; M.to = null; M.hailed = -1; M.over = 0; M.stay = false; M.t = 0; H.list.length = 0; H.told = 0; H.next = 26; H.wait = false; H.tok++; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
   CBZ.onUpdate(46.6, function (dt) {

@@ -22,7 +22,7 @@
   const S=F.seats,at=(i,x,z)=>{const s=S[i],c=Math.round(Math.cos(s.ry)),n=Math.round(Math.sin(s.ry)),q={x:s.x+x*c+z*n,z:s.z-x*n+z*c};q.y=F.height?Math.max(0,F.height(q.x,q.z)):0;return q;},unseen=q=>!C.leave||!C.leave.unseen||C.leave.unseen({x:q.x,y:(q.y||0)+1,z:q.z}),pp=()=>C.player&&C.player.pos,far=q=>{const p=pp();return p?hyp(p.x-q.x,p.z-q.z):1e9;};
   /* OFF THE STAGE: behind something, or further than anybody is drawn (peds.js pedDrawBand post, a hundred metres on a phone). `unseen` alone calls a
      place in front of him seen up to two hundred: whoever came up the straight road to Red Bluff looked at the gate all the way, and nobody stood there */
-  const off_=q=>{const B=C.pedDrawBand&&C.pedDrawBand();return!!B&&far(q)>B.post+6||unseen(q);};F.offstage=off_;
+  const off_=C.cityFirstKit?C.cityFirstKit.offstage:unseen;F.offstage=off_;
   const say=(p,t,s)=>!!(p&&!p.dead&&F.speak&&F.speak(p,t,s||3.4)),gone=p=>!p||p.dead||(C.cityPeds&&!C.cityPeds.includes(p)&&!p._dormant),      // (asleep, far from everybody, is not gone: peds.js)
     up=p=>!gone(p)&&!(p.ko>0),face=(p,q)=>{if(C.cityPedFaceTo)safe(()=>C.cityPedFaceTo(p,q.x,q.z,1));},hands=(p,on)=>{if(p&&p.char){p.char.handsUp=!!on;p.char.surrender=!!on;}};
   const short=i=>Q.short(i),she=q=>q&&q[1]==="f";
