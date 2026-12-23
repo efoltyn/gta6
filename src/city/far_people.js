@@ -24,7 +24,7 @@
     if(!ok||g.mode!=="city")return 0;
     const t=C.now||0;if(R&&Math.abs(t-Rt)<500)return R;Rt=t;
     const cam=C.camera,V=C.sight&&C.sight(),k=(window.innerHeight||800)/(2*Math.tan((cam&&cam.fov||60)*Math.PI/360));
-    R=V&&V.airborne?0:Math.max(0,Math.min(1.75*k/6,V?V.far*.94:300,300));const B=C.pedLOD&&C.pedLOD.vis||60;if(R<B+16)R=0;return R;
+    R=Math.max(0,Math.min(1.75*k/6,V?V.far*.94:300,300));if(V&&V.airborne)R=V.y<R?Math.sqrt(R*R-V.y*V.y):0;      /* (low over a street they are there too: it is the way through the air that counts) */const B=C.pedLOD&&C.pedLOD.vis||60;if(R<B+16)R=0;return R;
   }
   const hexOf=m=>{const q=m&&m.material,c=q&&!Array.isArray(q)&&!q.map&&q.color;return c&&c.getHex?c.getHex():null;};
   // what he has on, in the crowd's words: his outfit's record, else what he was made with; a coat over the shirt
