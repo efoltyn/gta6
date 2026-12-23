@@ -136,7 +136,7 @@
                  colors: { legs: 0xb52d32, torso: 0xb52d32, collar: 0xf1eee7, arms: 0xb52d32, shoes: 0x15171b } },
     // ---- NIGHTLIFE / DRESSES (sprinkled onto a fraction of civilians near the
     //      club; painted dress/sundress in clothes.js when present) ----
-    dress:     { id: "dress",     name: "Evening Dress",    tier: "fit",    who: "the night crowd",  price: 640,  drip: 8,
+    dress:     { id: "dress",     footwear: "court", name: "Evening Dress",    tier: "fit",    who: "the night crowd",  price: 640,  drip: 8,
                  colors: { legs: 0x16171c, torso: 0x6e1f2b, collar: 0x4a141d, arms: 0x6e1f2b, shoes: 0x16171c } },
     sundress:  { id: "sundress",  name: "Summer Dress",     tier: "fit",    who: "day strollers",    price: 240,  drip: 4,
                  colors: { legs: 0xe9d8c8, torso: 0xd98aa6, collar: 0xe2b2c2, arms: 0xd98aa6, shoes: 0xf2f2f2 } },
@@ -149,7 +149,7 @@
     // fits, so a $90 blouse would silently push the Leather Jacket off a rack
     // I don't own. The player buys blouses as composables (clothes.js ships
     // blouse_white/blush/navy/olive) once economy.js racks them — see report.
-    blouse:    { id: "blouse",    name: "Blouse",           tier: "fit",    who: "the everyday",     price: 0,    drip: 2,
+    blouse:    { id: "blouse",    footwear: "court", name: "Blouse",           tier: "fit",    who: "the everyday",     price: 0,    drip: 2,
                  colors: { legs: 0x39414f, torso: 0xeceef0, collar: 0xeceef0, arms: 0xeceef0, shoes: 0x2b2b2b } },
     // ---- CHILDREN — never sold, never cast on an adult. The age gate in
     //      cityOutfitFor routes every non-adult band here BEFORE the cop /
@@ -2307,7 +2307,7 @@
   function deepSkin(hex) { return hex != null && 0.30 * (hex >> 16 & 255) + 0.59 * (hex >> 8 & 255) + 0.11 * (hex & 255) < 112; }
   CBZ.cityHairColorFor = function (hair, skin) { return deepSkin(skin) && (hair === 0x7a4a2e || hair === 0x4a3526) ? (hair === 0x7a4a2e ? 0x17120f : 0x241a14) : hair; };
   CBZ.cityBeardFor = function (spec) {                       // c.beard for makeCharacter, or nothing (two in five have a day's growth anyway)
-    if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(spec.job || "") || /chef|cook|nurse|doctor|pilot|secret service|butler|valet/i.test(spec.job || "")) return undefined;
+    if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(spec.job || "") || /chef|cook|nurse|doctor|pilot|secret service|butler|valet|president|minister|senator|mayor|official|anchor/i.test(spec.job || "")) return undefined;
     const k = rollBy(Math.abs(spec.seed | 0), 263); return k < 9 ? "full" : k < 16 ? "goatee" : k < 21 ? "moustache" : k < 29 ? "stubble" : undefined;
   };
 
@@ -2499,8 +2499,8 @@
     //      Women get a varied evening dress; men get the night's own uniform. ----
     if (a === "nightlife" || a === "clubber" || a === "partygoer") {
       if (isFem(spec)) {
-        if (rollBy(seed, 61) < 78 && CAT.dress) return femGarment("dress", seed);
-        return CAT.blouse ? femGarment("blouse", seed) : null;
+        if (rollBy(seed, 61) < 74 && CAT.dress) return femGarment("dress", seed);
+        return tradeRecord("night-f", { name: "Leather over Silk", tier: "fit", who: "the night crowd" }, { cut: "work", torso: 0x1d1a1b, collar: 0x8a1f3a, accent: 0x2c2729, legs: 0x1a1b20, foot: "court", groom: { lip: 0xa3172b } }, true);
       }
       const night = [CAT.leather, CAT.tactical, CAT.varsity, CAT.denim_jacket].filter(Boolean);
       if (rollBy(seed, 62) < 45) return suitRecord(spec);            // half the room is suited
@@ -2591,7 +2591,7 @@
   function stageFit(spec, seed) {
     const fem = isFem(spec), L = fem ? STAGE_F : STAGE_M, i = h32(seed, 227) % L.length, R = L[i], key = (fem ? "f" : "m") + i;
     return _stage[key] || (_stage[key] = {
-      id: "stage", name: fem ? "Revue Costume" : "Showman's Sequins", tier: "fit", who: "the stage", price: 0, drip: 8, footwear: R.foot || "oxford", worn: R.worn, wornHex: R.wornHex,
+      id: "stage", name: fem ? "Revue Costume" : "Showman's Sequins", tier: "fit", who: "the stage", price: 0, drip: 8, footwear: R.foot || (fem ? "court" : "oxford"), worn: R.worn, wornHex: R.wornHex,
       cap: !!R.hat, hat: R.hat, capColor: R.hatHex, capAccent: R.hatAcc,
       colors: { cut: R.cut, torso: R.torso, coat: R.coat, arms: R.coat != null ? R.coat : R.torso, collar: R.torso, accent: R.accent, legs: R.legs, shoes: R.shoes != null ? R.shoes : R.torso === GOLD ? GOLD : NOIR, gloves: R.gloves },
       groom: { hair: R.hair, lip: fem ? 0xa3172b : undefined },
@@ -2684,7 +2684,7 @@
     { re: /roughneck|roustabout|driller|derrick|\boil (worker|hand)|refinery|rig hand|\bfitter\b/, name: "Rig Coveralls", who: "the drill floor", tier: "work", m: [
       { cut: "boiler", torso: 0xa8431f, bands: 0xc9c832, legs: 0xa8431f, wear: 2, oil: 1, foot: "work", hat: "hardhat", hatHex: 0xe8e6dc, gloves: 0x6b5a34, groom: { life: 4, beard: "stubble" } },
       { cut: "boiler", torso: 0x2c4664, bands: 0xc9c832, legs: 0x2c4664, wear: 2, oil: 1, foot: "work", hat: "hardhat", hatHex: 0xc8342f, gloves: 0x6b5a34, groom: WEATHER }] },
-    { re: /sawmill|lumber|logger|sawyer|\bmill hand|owner of the mill/, name: "Check Shirt and Braces", who: "the saw", tier: "work", m: [
+    { re: /sawmill|\blumber|\blogger|sawyer|\bmill hand|owner of the mill/, name: "Check Shirt and Braces", who: "the saw", tier: "work", m: [
       { cut: "check", torso: 0x8f2f26, collar: 0xd8d2c0, legs: DENIM, wear: 2, dust: 1, foot: "work", hat: "beanie", hatHex: 0x4a5a3a, worn: "checktails", gloves: 0xa9824a, groom: WEATHER },
       { cut: "braces", torso: 0x6b7056, accent: 0x7a2a22, legs: 0x5a4c36, wear: 2, dust: 1, foot: "work", hat: "ballcap", hatHex: 0x3f5a3a, groom: { life: 4, beard: "moustache" } }], f: [
       { cut: "check", torso: 0x3f5f49, collar: 0xd8d2c0, legs: DENIM, wear: 1, dust: 1, foot: "work", worn: "checktails", groom: { life: 4, hair: "pony" } }] },
@@ -2809,25 +2809,25 @@
      the colour he was dealt (so the man you saw from afar is the man who comes near). */
   const CIV = {
     m: [
-      { cut: "tee", mark: 2, denim: 1, legs: DENIM, worn: "hem", foot: "sneaker", cloth: [[0x7d858d, 0xe6e3da], [0x24262b, 0xb8b2a0], [0x6e2b33, 0xe6e3da], [0xc09a3c, 0x2b2f36], [0xe4e1d8, 0x2f4a6b], [0x33573b, 0xe2dcc4]] },
-      { cut: "tee", mark: 3, legs: 0x4a4a42, cargo: 1, worn: "hem", foot: "sneaker", cloth: [[0x39557d], [0x5a5f4a], [0xe4e1d8], [0x24262b]] },
-      { cut: "polo", legs: KHAKI, worn: "hem", foot: "loafer", cloth: [[0x2c3e5c, 0xe6e3da], [0x7a2f35, 0xe6e3da], [0xe4e1d8, 0x2c3e5c], [0x3f5a44, 0xd8c890]] },
-      { cut: "check", collar: 0xe4e1d8, legs: DENIM, worn: "checktails", foot: "work", cloth: [[0x39557d], [0x8a3a35], [0x4a5f43], [0xa8803a]] },
+      { cut: "tee", mark: 2, denim: 1, legs: DENIM, worn: "hem", foot: "sneaker", cloth: [[0x7d858d, 0xe6e3da], [0x24262b, 0xb8b2a0], [0xc09a3c, 0x2b2f36], [0x33573b, 0xe2dcc4]] },
+      { cut: "tee", mark: 3, legs: 0x4a4a42, cargo: 1, worn: "hem", foot: "sneaker", cloth: [[0x39557d], [0xe4e1d8]] },
+      { cut: "polo", legs: KHAKI, worn: "hem", foot: "loafer", cloth: [[0x2c3e5c, 0xe6e3da], [0x7a2f35, 0xe6e3da], [0x3f5a44, 0xd8c890]] },
+      { cut: "check", collar: 0xe4e1d8, legs: DENIM, worn: "checktails", foot: "work", cloth: [[0x39557d], [0x8a3a35], [0x4a5f43]] },
       { cut: "shirt", long: 1, stripe: 1, legs: SLATE, foot: "loafer", cloth: [[0xdfe3e8, 0x6a86a8], [0xe9e2d2, 0xa87a5a]] },
-      { cut: "knit", mark: 7, legs: 0x3a4048, foot: "loafer", cloth: [[0x2c3e5c, 0xb9474a, 0xe4e1d8], [0x8a8f94, 0x3a4a5e, 0xe4e1d8], [0x5a3a2c, 0xc9a060, 0xe4dcc8], [0x3f5a44, 0xc9a060, 0xe4dcc8]] },
-      { cut: "knit", legs: DENIM, denim: 1, foot: "sneaker", cloth: [[0x6a4a2c], [0x24262b], [0x7a2f35], [0xb08a3a]] },
-      { cut: "hood", denim: 1, legs: DENIM, foot: "sneaker", cloth: [[0x7d858d, 0, 0xe4e1d8], [0x2a2f3a, 0, 0xb9bec4], [0x4a5a43, 0, 0xe4e1d8]] },
-      { cut: "work", accent: 0xc9b48a, denim: 0, legs: 0x3f4048, foot: "work", cloth: [[0x3a5270, 0xc9b48a, 0xe4e1d8], [0x5b4a34, 0x8a7a58, 0x7d858d], [0x3c4436, 0xa8803a, 0x24262b]] },
-      { cut: "cardi", legs: KHAKI, foot: "loafer", cloth: [[0x7d858d, 0, 0xe4e1d8], [0x4a3a2c, 0, 0xdfe3e8], [0x2c3e5c, 0, 0xe4e1d8]] },
+      { cut: "knit", mark: 7, legs: 0x3a4048, foot: "loafer", cloth: [[0x2c3e5c, 0xb9474a, 0xe4e1d8], [0x5a3a2c, 0xc9a060, 0xe4dcc8]] },
+      { cut: "knit", legs: DENIM, denim: 1, foot: "sneaker", cloth: [[0x24262b], [0x7a2f35], [0xb08a3a]] },
+      { cut: "hood", denim: 1, legs: DENIM, foot: "sneaker", cloth: [[0x7d858d, 0, 0xe4e1d8], [0x2a2f3a, 0, 0xb9bec4]] },
+      { cut: "work", accent: 0xc9b48a, denim: 0, legs: 0x3f4048, foot: "work", cloth: [[0x3a5270, 0xc9b48a, 0xe4e1d8], [0x5b4a34, 0x8a7a58, 0x7d858d]] },
+      { cut: "cardi", legs: KHAKI, foot: "loafer", cloth: [[0x7d858d, 0, 0xe4e1d8], [0x4a3a2c, 0, 0xdfe3e8]] },
     ],
     f: [
-      { cut: "tee", mark: 2, denim: 1, legs: DENIM, foot: "sneaker", cloth: [[0xe4e1d8, 0xc9707c], [0x24262b, 0xd8b04c], [0x7a3a56, 0xf0dcc8], [0xc09a3c, 0x5a2f33]] },
-      { cut: "knit", legs: 0x2f343c, foot: "loafer", cloth: [[0x7a2f35], [0x3f5f6a], [0xd8c8a8], [0xb0703a]] },
-      { cut: "cardi", legs: DENIM, denim: 1, foot: "slipon", cloth: [[0xc9a0a8, 0, 0xf2efe6], [0x4a5f49, 0, 0xf2efe6], [0x2c3e5c, 0, 0xe9d8c0]] },
+      { cut: "tee", mark: 2, denim: 1, legs: DENIM, foot: "sneaker", cloth: [[0xe4e1d8, 0xc9707c], [0x24262b, 0xd8b04c], [0xc09a3c, 0x5a2f33]] },
+      { cut: "knit", legs: 0x2f343c, foot: "loafer", cloth: [[0x7a2f35], [0x3f5f6a], [0xd8c8a8]] },
+      { cut: "cardi", legs: DENIM, denim: 1, foot: "slipon", cloth: [[0xc9a0a8, 0, 0xf2efe6], [0x2c3e5c, 0, 0xe9d8c0]] },
       { cut: "work", accent: 0xc9b48a, legs: 0x23262c, foot: "sneaker", cloth: [[0x46648a, 0xc9b48a, 0xf0ece2], [0x5a4034, 0x8a6a4a, 0xe9e4d4]] },
-      { cut: "shirt", long: 1, legs: 0x3a4048, worn: "hem", foot: "slipon", cloth: [[0xdfe6ec], [0xe2b9a4], [0x5a7a6a]] },
-      { cut: "frock", sheer: 1, foot: "court", cloth: [[0x7a2f3f, 0, 0x7a2f3f], [0x33506a, 0, 0xe9e4d4], [0x4a5f43, 0, 0xe2d6b8], [0xb0703a, 0, 0xf0e6d0]] },
-      { cut: "suit2", legs: 0x26282e, foot: "court", cloth: [[0x6a5a4a, 0x2a2018, 0xf0ece2], [0x3a4a5e, 0x1c2230, 0xe9d8d0]] },
+      { cut: "shirt", long: 1, legs: 0x3a4048, worn: "hem", foot: "slipon", cloth: [[0xdfe6ec], [0x5a7a6a]] },
+      { cut: "frock", sheer: 1, foot: "court", cloth: [[0x7a2f3f, 0, 0x7a2f3f], [0x33506a, 0, 0xe9e4d4], [0xb0703a, 0, 0xf0e6d0]] },
+      { cut: "suit2", legs: 0x26282e, foot: "court", cloth: [[0x6a5a4a, 0x2a2018, 0xf0ece2]] },
     ],
   };
   // A WOMAN'S OWN TAILORING. The Vice President, the press secretary, a judge, the
@@ -2872,6 +2872,7 @@
   Object.assign(CAT, {
     work: tradeRecord("work", { name: "Yard Clothes", tier: "work", who: "who runs a yard" }, { cut: "work", torso: 0x5b4a34, collar: 0x8f9398, accent: 0x8a7a58, legs: 0x3a4048, wear: 1, dust: 1, foot: "work" }),
     usmarshal: tradeRecord("usmarshal", { name: "Marshal's Waistcoat and Star", tier: "law", who: "the marshals", ink: "" }, { cut: "waist", torso: 0x3a2a1c, collar: 0xe2dccb, brass: 1, legs: DENIM, foot: "cowboy", shoes: 0x4a2f1c, duty: "sheriff", hat: "cowboy", hatHex: 0x4a3826, hatAcc: 0x1f1812 }),
+    collector: tradeRecord("collector", { name: "Black Leather", tier: "street", who: "who comes for it", ink: "block" }, { cut: "coat", torso: 0x1b1a1c, collar: 0x5a1f24, legs: 0x23252b, foot: "combat", worn: "longcoat", gloves: 0x0f1012, groom: TOUGH }),
     henchman: tradeRecord("henchman", { name: "Dark Coat, No Tie", tier: "money", who: "the house", ink: "block" }, { cut: "coat", torso: 0x24262d, collar: 0x15161a, legs: 0x1c1d22, foot: "oxford", gloves: 0x0f1012, groom: { life: 5, hair: "buzz" } }),
   });
 

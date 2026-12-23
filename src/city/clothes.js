@@ -1812,7 +1812,11 @@
   }
   function worn(P, c, k, seed) {
     if (!k) return; let n = (seed >>> 0) || 7; const rnd = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; };
-    const blot = (R, col, x, y, r, rgb, a) => { for (let i = 0; i < 5; i++) R.dot(col, x + (rnd() - 0.5) * r * 1.4, y + (rnd() - 0.5) * r * 1.1, r * (0.3 + 0.5 * rnd()), "rgba(" + rgb + "," + (a * (0.6 + 0.6 * rnd())).toFixed(3) + ")"); };
+    // (a texel of a sleeve or a leg is seven times as long as it is wide: a round stain there was a stripe from the hip to the shoe)
+    const blot = (R, col, x, y, r, rgb, a) => {
+      const flat = R === P.L || R === P.A ? 0.22 : 0.62;
+      for (let i = 0; i < 5; i++) { const cx = x + (rnd() - 0.5) * r * 1.4, cy = y + (rnd() - 0.5) * r * 1.4 * flat, q = r * (0.3 + 0.5 * rnd()), L = []; for (let k = 0; k < 10; k++) { const g = k / 10 * 6.2832, e = 0.78 + 0.44 * rnd(); L.push([Math.max(0, Math.min(1, cx + Math.cos(g) * q * e)), Math.max(0, Math.min(1, cy + Math.sin(g) * q * e * flat))]); } R.poly(col, L, "rgba(" + rgb + "," + (a * (0.6 + 0.6 * rnd())).toFixed(3) + ")"); }
+    };
     const oil = c.oil ? "14,12,10" : c.dust ? "196,178,140" : "52,40,26";
     if (k >= 1) { blot(P.L, "front", 0.4, 0.42, 0.30, "60,50,38", 0.07); for (const col of ALL3) P.L.rect(col, 0, 0.93, 1, 0.07, "rgba(40,32,22,0.20)"); }
     if (k >= 2) {
@@ -1852,7 +1856,7 @@
     const cuffs = (css) => { for (const col of ALL3) A.rect(col, 0, 0.90, 1, 0.075, css); };
 
     // (what shows under a hem that ends at the knee: stockings, or her own legs. It was the skirt's cloth down to the shoe: trousers)
-    const stockings = () => { const h = c.sheer && c.skin != null ? hx(c.skin) : hx(trou); for (const col of ALL3) L.rect(col, 0, 0.34, 1, 0.66, h); L.rect("front", 0.34, 0.34, 0.30, 0.62, "rgba(255,255,255,0.07)"); L.rect("back", 0.488, 0.34, 0.024, 0.62, c.sheer ? "rgba(0,0,0,0)" : "rgba(0,0,0,0.22)"); };
+    const stockings = () => { const h = c.sheer && c.skin != null ? hx(c.skin) : hx(trou); for (const col of ALL3) L.rect(col, 0, 0.34, 1, 0.66, h); for (const [x, w] of [[0.28, 0.44], [0.36, 0.28], [0.43, 0.14]]) L.rect("front", x, 0.34, w, 0.64, "rgba(255,255,255,0.022)"); L.rect("back", 0.488, 0.34, 0.024, 0.62, c.sheer ? "rgba(0,0,0,0)" : "rgba(0,0,0,0.22)"); };
     if (cut === "frock") {                                    // a maid's, a waitress's: collar, cuffs, buttons, to the knee
       T.fill(tc); A.fill(tc); L.fill(tc); leaves(T, uc, 0.17); T.rect("front", 0.492, 0.12, 0.016, 0.62, lo2); for (let i = 0; i < 5; i++) T.dot("front", 0.5, 0.20 + i * 0.115, 0.014, uc);
       for (const x of [0.31, 0.67]) T.poly("front", [[x, 0.30], [x + 0.02, 0.30], [x + (x < 0.5 ? 0.05 : -0.03), 0.76], [x + (x < 0.5 ? 0.03 : -0.05), 0.76]], lo); hemBand(T, lo, TORSO_ROW.waist, 0.03); mark(T, c.mark);
