@@ -21,7 +21,7 @@
   "use strict";
   const CBZ = typeof window !== "undefined" && window.CBZ;
   if (!CBZ || CBZ.warHome) return;
-  const WARN = 27, AFTER = 13, LONGEST = 95, NOTE = 9;       // s: before they are sent; after the last bomb; at most; the even note
+  const WARN = 27, PLAIN = 48, AFTER = 13, LONGEST = 116, NOTE = 9;       // s: before they are sent (to a President; to anybody else, who has nobody to push him down a stair); after the last bomb; at most; the even note
   const REACH = 150, OUT = 18;                               // m: whose residents run; nobody is taken in at a door nearer you than this
   const R = { phase: "none", t: 0, bombT: null, n: 0, raided: false, war: null, hid: [], run: [] };
   let acc = 0, pushT = 0;
@@ -102,7 +102,7 @@
     if (!w && R.phase === "warn") clear();                                             // (peace)
     const due = w && CBZ.warroom.raidIn ? CBZ.warroom.raidIn() : null;
     // it runs down only while you are in the country and they still have jets, and jumps up again when they have been sent
-    if (R.phase === "none") { if (due != null && due <= WARN) start(); }
+    if (R.phase === "none") { if (due != null && due <= (CBZ.warroom.nation && CBZ.warroom.nation() ? WARN : PLAIN)) start(); }
     else if (R.phase === "warn") { if (R.bombT != null && (R.bombT += dt) > AFTER || R.t > LONGEST) clear(); }
     else if (R.t > NOTE) R.phase = "none";
     const h = CBZ.cityHour ? +safe(CBZ.cityHour, 12) : 12, v = w && R.raided && (h >= 20 || h < 6) ? 1 : 0; if (!w) R.war = null;

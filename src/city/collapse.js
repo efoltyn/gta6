@@ -739,15 +739,18 @@
     if (!S.readback) return;
     for (const s of srcs) { const r = S.readback.get(s.geo || s.ig); if (r) r.n++; }
   }
+  // (fetched to be read, and given up again: if the card has it still. A block that left the card in the meantime,
+  // now that its arrays were here, had this for its only copy)
+  function letGo(L) { for (const a of L) if (!CBZ.onCard || CBZ.onCard(a)) a.array = null; }
   function doneReadback(S, g) {
     const r = S.readback && S.readback.get(g);
     if (!r || --r.n > 0) return;
-    for (const a of r.attrs) a.array = null;
+    letGo(r.attrs);
     S.readback.delete(g);
   }
   function releaseReadback(S) {
     if (!S.readback) return;
-    S.readback.forEach(function (r) { for (const a of r.attrs) a.array = null; });
+    S.readback.forEach(function (r) { letGo(r.attrs); });
     S.readback = null;
   }
   function* gatherSources(S) {
@@ -1332,7 +1335,7 @@
       if (ok && P) v = { P: P, N: Nn, U: ua ? ua.array : null, C: C || null, I: g.index ? g.index.array : null,
         ns: (na && na._cbzQn && !(na.array)) ? 1 / 32767 : attrScale(na, Nn),
         cs: attrScale(ca, C) };
-      for (const a of back) a.array = null;
+      letGo(back);
     }
     (S.xv || (S.xv = new Map())).set(key, v);
     S.xT = nowT;
