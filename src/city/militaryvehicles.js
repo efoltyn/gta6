@@ -1489,6 +1489,15 @@
       if (CBZ.cityCrime) { try { CBZ.cityCrime(isHeavy ? 50 : 35, { x: rec.pos.x, z: rec.pos.z, type: "vehicular-assault" }); } catch (e) {} }
     }
 
+    shoveCars(rec, dt, omega, true);
+  }
+
+  /* CARS ARE NOT WALLS TO TWENTY TONNES, and not air either: they are shoved aside, dented, and under a tank they are
+     flat. Yours does it, and so does every truck and tank of the army (city/armyrealm.js): theirs drove through the
+     parked cars as if nothing stood there. rec: { pos, heading, v, footW, footL, kind } */
+  function shoveCars(rec, dt, omega, byPlayer) {
+    const sp = Math.abs(rec.v || 0), isHeavy = rec.kind === "tank" || (rec.footW || 0) >= 3.1, hw = Math.max(1.4, (rec.footW || 3.4) * 0.52), hl = Math.max(2.4, (rec.footL || 6.8) * 0.52);
+    const fx = Math.sin(rec.heading || 0), fz = Math.cos(rec.heading || 0), rx = fz, rz = -fx, sgn = (rec.v || 0) < 0 ? -1 : 1, maxR = Math.hypot(hw, hl) + 1.0, nowMs = CBZ.now || Date.now();
     // 6. Vehicles (CBZ.cityCars) — a 65-ton tank plows right through, crushes,
     //    flattens, and shoves road cars aside without dead-stopping.
     const cars = CBZ.cityCars;
@@ -1512,7 +1521,7 @@
           c._tankCrushUntil = nowMs + 420;
           const crushDmg = isHeavy ? (48 + sp * 5.2) : (24 + sp * 3.0);
           if (CBZ.cityDamageCar && !c.dead) {
-            try { CBZ.cityDamageCar(c, crushDmg, { crash: true, crumple: true, byPlayer: true, _wedgeHit: true }); } catch (e) {}
+            try { CBZ.cityDamageCar(c, crushDmg, { crash: true, crumple: true, byPlayer: byPlayer, _wedgeHit: true }); } catch (e) {}
           }
         }
         const ovX = (hw + pad) - Math.abs(lat);
@@ -1558,13 +1567,14 @@
               { kind: "spark", power: 1.2 });
           } catch (e) {}
         }
-        if (CBZ.sfx) { try { CBZ.sfx("armor_hit", { volume: 0.85, pitch: 0.65 }); } catch (e) {} }
-        if (CBZ.shake) CBZ.shake(isHeavy ? 0.24 : 0.34);
+        if (CBZ.sfx) { try { CBZ.sfx("armor_hit", byPlayer ? { volume: 0.85, pitch: 0.65 } : { volume: 0.85, pitch: 0.65, ghost: true, dist: CBZ.player && CBZ.player.pos ? Math.hypot(CBZ.player.pos.x - rec.pos.x, CBZ.player.pos.z - rec.pos.z) : 60 }); } catch (e) {} }
+        if (byPlayer && CBZ.shake) CBZ.shake(isHeavy ? 0.24 : 0.34);
         // 65-ton tank barely feels a road car
         rec.v *= isHeavy ? 0.95 : 0.85;
       }
     }
   }
+  CBZ.cityHullShove = shoveCars;
 
   // ---- the ground-drive integration. Order 11.6 = just past the car sim (11)
   //      and before the aircraft sim (12). Owns rec.group + the player transform
