@@ -1049,7 +1049,7 @@
       //    d metres offshore). Waves shoal on it, the body colour reads it.
       // A: surf exposure: breaking surf needs open water in front of it.
       // 640² over the map bounds.
-      let seaLandMaskTex = null, seaPick = null;
+      let seaLandMaskTex = null, seaPick = null, seaWet = null;
       const seaLandBounds = new THREE.Vector4(0, 0, 1, 1);
       if (shoreAt && city.mapTerrain && city.mapTerrain.bounds) {
         /* THE PICTURE OF THE DEPTHS ENDS IN DEEP WATER. Past its edge the sea is taken for thirty metres deep; Frontier's map
@@ -1145,7 +1145,8 @@
             if (!edge && W[j * N + i]) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (!W[(j + b) * N + i + a]) edge = true;
             if (edge) L.push(mb.minX + (i + 0.5) * cw, mb.minZ + (j + 0.5) * cd);
           }
-          seaPick = CBZ.waterSeaPick(Float32Array.from(L), Math.hypot(cw, cd) / 2, (x, z) => { const i = Math.floor((x - mb.minX) / cw), j = Math.floor((z - mb.minZ) / cd); return !(i >= 0 && j >= 0 && i < N && j < N) || W[j * N + i] === 1; });
+          seaWet = (x, z) => { const i = Math.floor((x - mb.minX) / cw), j = Math.floor((z - mb.minZ) / cd); return !(i >= 0 && j >= 0 && i < N && j < N) || W[j * N + i] === 1; };
+          seaPick = CBZ.waterSeaPick(Float32Array.from(L), Math.hypot(cw, cd) / 2, seaWet);
         }
       }
 
@@ -1196,11 +1197,12 @@
          are nothing but the bed, 1.8 m under the water and deeper. Over land their own shader throws them away; through the
          water one sees sixty metres from the eye and no farther (world/water_spec.js CLARITY_FAR: past it the sheet is opaque).
          They were sent to the horizon all the same, 84,500 triangles in every picture of a street. From above, a ray that goes
-         in within those sixty metres meets the bed within three hundred more; an eye under water has all of it. */
-      if (CBZ.deviceClass === "phone" && !(CBZ.CONFIG && CBZ.CONFIG.TERRAIN_DARK_RANGE === true)) root.traverse(function (o) {
+         in within those sixty metres meets the bed within three hundred more; an eye in the water, or in reach of a wave, has
+         all of it (in the water: an eye in a street is two metres above the sea too). */
+      if (seaWet && !(CBZ.CONFIG && CBZ.CONFIG.TERRAIN_DARK_RANGE === true)) root.traverse(function (o) {
         if (!o.isMesh || !o.userData || !o.userData.terrainBackdropTile || o.userData.packReach) return;
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        Object.defineProperty(o.userData, "packReach", { enumerable: true, get: function () { const c = CBZ.camera; return c && c.position.y > SEA_Y + 2.5 ? 360 : 1e9; } });
+        Object.defineProperty(o.userData, "packReach", { enumerable: true, get: function () { const c = CBZ.camera; return c && (c.position.y > SEA_Y + 1.6 || !seaWet(c.position.x, c.position.z)) ? 360 : 1e9; } });
       });
       root.add(sea);
       CBZ.citySea = sea;

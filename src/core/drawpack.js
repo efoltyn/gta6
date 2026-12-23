@@ -225,7 +225,7 @@
     return (C.own = any ? L : NOBODY);
   }
   const away = (h) => { const g = h.group; return !!(g && g._cbzFarcullHid === true && !g.visible && CBZ.metroBuiltCovers && CBZ.metroBuiltCovers(g)); };
-  function Clusters(n) { this.own = null; this.box = null; this.n = n; this.b = new Float32Array(n * 5); this.at = new Uint32Array(n + 1); this.on = new Uint8Array(n); }
+  function Clusters(n) { this.own = null; this.box = null; this.f = false; this.n = n; this.b = new Float32Array(n * 5); this.at = new Uint32Array(n + 1); this.on = new Uint8Array(n); }
   /* CELL NUMBERS TO CLUSTER NUMBERS, in flat arrays that are kept and used again:
      a new street divides a hundred pools and meshes, and a Map of lists for each
      was more garbage than work. A cell's number is 32 bits: 12 of x, 12 of z, 5 of
@@ -291,10 +291,10 @@
     // cluster 0: what has no size now. A piece of a building that is out just then (its corners all put on one
     // point, or its indices, core/batch.js) comes back in its own place without a word: drawn wherever the mesh is
     MT.of(-1); mS[0] = bb.min.x; mS[1] = bb.min.y; mS[2] = bb.min.z; mS[3] = bb.max.x; mS[4] = bb.max.y; mS[5] = bb.max.z; mS[6] = 1e6; mS[7] = 0;
-    return { o: o, g: g, x: x, pa: pa, X: X, P: P, pv: P.version, st: P.itemSize, q: q, k: k, inv: 1 / cell, inh: k / Math.max(TALL, ext / 44 * TALL / CELL), x0: bb.min.x, y0: bb.min.y, z0: bb.min.z, i: 0, nI: X.count - X.count % 3, runs: 0, last: -1 };
+    return { o: o, g: g, x: x, pa: pa, X: X, P: P, pv: P.version, st: P.itemSize, q: q, k: k, D: W[0] > 0 && W[5] > 0 && W[10] > 0 && Math.abs(W[1]) + Math.abs(W[2]) + Math.abs(W[4]) + Math.abs(W[6]) + Math.abs(W[8]) + Math.abs(W[9]) < 1e-9 ? new Uint8Array((X.count / 3 >> 1) + 1) : null, inv: 1 / cell, inh: k / Math.max(TALL, ext / 44 * TALL / CELL), x0: bb.min.x, y0: bb.min.y, z0: bb.min.z, i: 0, nI: X.count - X.count % 3, runs: 0, last: -1 };
   }
   function scanMesh(J, until) {
-    const x = J.x, pa = J.pa, st = J.st, q = J.q, k = J.k, inv = J.inv, inh = J.inh, x0 = J.x0, y0 = J.y0, z0 = J.z0, nI = J.nI;
+    const x = J.x, pa = J.pa, st = J.st, q = J.q, k = J.k, inv = J.inv, inh = J.inh, x0 = J.x0, y0 = J.y0, z0 = J.z0, nI = J.nI, D = J.D;
     let i = J.i, runs = J.runs, last = J.last, left = ASK_EVERY;
     while (i < nI) {
       if (--left < 0) { if (performance.now() >= until) break; left = ASK_EVERY; }
@@ -312,6 +312,7 @@
         else { if (a0 < mS[u]) mS[u] = a0; if (a1 < mS[u + 1]) mS[u + 1] = a1; if (a2 < mS[u + 2]) mS[u + 2] = a2; if (b0 > mS[u + 3]) mS[u + 3] = b0; if (b1 > mS[u + 4]) mS[u + 4] = b1; if (b2 > mS[u + 5]) mS[u + 5] = b2; if (t > mS[u + 6]) mS[u + 6] = t; }
       }
       mS[c * 8 + 7] += n;
+      if (D !== null) for (let j = i, e = i + n; j < e; j += 3) { const t3 = j / 3; D[t3 >> 1] |= faces(pa, x[j] * st, x[j + 1] * st, x[j + 2] * st) << ((t3 & 1) << 2); }
       if (c === last) rN[runs - 1] += n;
       else { if (runs >= rA.length) { rA = more(rA, runs + 1); rN = more(rN, runs + 1); rC = more(rC, runs + 1); } rA[runs] = i; rN[runs] = n; rC[runs] = c; runs++; last = c; }
       i += n;
@@ -337,7 +338,7 @@
     }
     // (the index lives here now, not on the GPU, and shows itself only as before)
     if (!X._cbzGO) keepIndex(X, J.P, J.x);
-    rec.C = C; rec.runs = runs; rec.of = of; rec.T = J.x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = J.P; rec.pv = J.pv; rec.k = -1; rec.epoch = -1;
+    rec.C = C; rec.D = J.D; rec.runs = runs; rec.of = of; rec.T = J.x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = J.P; rec.pv = J.pv; rec.k = -1; rec.epoch = -1;
     rec.src = X._cbzPkIndex ? null : J.x;
     rec.W = o.matrixWorld.elements.slice();
     return true;
@@ -366,10 +367,28 @@
 
   /* ---- which clusters, and is the buffer it has still right --------------- */
   // (the test of seen(), written out in the loop: twenty thousand of these a turn of the head)
+  /* THE FACES THAT LOOK AWAY. A merged street is boxes, square to the streets, and of a box one sees three sides at the
+     most and mostly two; the card threw the others away one by one, after it had worked out their corners. Each triangle
+     has a word for the way it faces (FACE, four bits): the six ways of a square box, the four quarters between for posts
+     and round things, and "any other", which is always sent. Of a piece that lies wholly to his left nothing that faces
+     left is sent. A piece's `on` says it was picked (64) and which of the six ways can be seen in it. */
+  const ANY = 10, SHOWS = new Uint16Array(64);
+  for (let m = 0; m < 64; m++) {
+    let w = 1 << ANY; for (let k = 0; k < 6; k++) if (m >> k & 1) w |= 1 << k;
+    for (let q = 0; q < 4; q++) if (m >> (q & 1 ? 1 : 0) & 1 || m >> (q & 2 ? 5 : 4) & 1) w |= 1 << (6 + q);
+    SHOWS[m] = w;
+  }
+  function faces(pa, a, b, c) {
+    const ax = pa[a], ay = pa[a + 1], az = pa[a + 2], ux = pa[b] - ax, uy = pa[b + 1] - ay, uz = pa[b + 2] - az, vx = pa[c] - ax, vy = pa[c + 1] - ay, vz = pa[c + 2] - az;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, X = Math.abs(x), Y = Math.abs(y), Z = Math.abs(z), e = (X + Y + Z) * 1e-5;
+    if (!(e > 0)) return ANY;
+    if (Y <= e) return Z <= e ? (x > 0 ? 0 : 1) : X <= e ? (z > 0 ? 4 : 5) : 6 + (x > 0 ? 0 : 1) + (z > 0 ? 0 : 2);
+    return X <= e && Z <= e ? (y > 0 ? 2 : 3) : ANY;
+  }
   function mark(C, on, wide, cast) {
     const b = C.b, at = C.at, n = C.n, X = V.x, Y = V.y, Z = V.z, fx = V.fx, fy = V.fy, fz = V.fz, rx = V.rx, ry = V.ry, rz = V.rz, ux = V.ux, uy = V.uy, uz = V.uz;
     const th = wide ? V.th2 : V.th1, sh = wide ? V.sh2 : V.sh1, tv = wide ? V.tv2 : V.tv1, sv = wide ? V.sv2 : V.sv1, M = wide ? SLACK_M : HOLD_M, px = V.ph / (wide ? MIN_PX * 0.85 : MIN_PX), lim = V.limit, flim = V.flim, sun = cast && V.sun;
-    const oc = V.oc, ow = wide ? 2 : 0.4, own = C.own || owners(C), mine = own !== NOBODY, box = C.box;
+    const oc = V.oc, ow = wide ? 2 : 0.4, own = C.own || owners(C), mine = own !== NOBODY, box = C.box, turned = C.f && box !== null && !(cast && V.sun);
     let k = 0, ok = 1;
     for (let i = 0, o = 0; i < n; i++, o += 5) {
       const r = b[o + 3], m = r + M, dx = b[o] - X, dy = b[o + 1] - Y, dz = b[o + 2] - Z, f = dx * fx + dy * fy + dz * fz;
@@ -384,7 +403,11 @@
         }
       }
       if (!hit && sun && Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - r < V.sr) hit = 1;
-      if (wide) on[i] = hit; else if (hit && !on[i]) ok = 0;
+      if (hit) {
+        hit = 127;
+        if (turned) { const q = i * 6; hit = 64 | (X > box[q] - M ? 1 : 0) | (X < box[q + 3] + M ? 2 : 0) | (Y > box[q + 1] - M ? 4 : 0) | (Y < box[q + 4] + M ? 8 : 0) | (Z > box[q + 2] - M ? 16 : 0) | (Z < box[q + 5] + M ? 32 : 0); }
+      }
+      if (wide) on[i] = hit; else if (hit & ~on[i]) ok = 0;
       if (hit) k += at[i + 1] - at[i];
     }
     S.clusters += n;
@@ -533,9 +556,10 @@
   function gatherIndex(rec) {
     const on = rec.C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute), d = out.array;
     let w = 0;
-    for (let i = 0, N = of.length; i < N; i++) if (on[of[i]]) {
-      const a = R[i * 2], m = R[i * 2 + 1];
-      if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e];
+    for (let i = 0, N = of.length, D = rec.D; i < N; i++) if (on[of[i]]) {
+      const a = R[i * 2], m = R[i * 2 + 1], way = on[of[i]];
+      if (way !== 127) { const W = SHOWS[way & 63]; for (let e = a, t = a / 3; e < a + m; e += 3, t++) if (W >> (D[t >> 1] >> ((t & 1) << 2) & 15) & 1) { d[w] = src[e]; d[w + 1] = src[e + 1]; d[w + 2] = src[e + 2]; w += 3; } }
+      else if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e];
     }
     sent(out, w); rec.k = w;
   }
@@ -782,6 +806,7 @@
       hold(o, g, true); S.waited++; return false;      // (whole, until its turn)
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
     S.meshes++; S.whole += n / 3; V.limit = reach; V.flim = foggy(o.material) ? V.fog : 1e9;
+    const turned = !!rec.D && !Array.isArray(o.material) && o.material.side === 0 && CBZ.CONFIG.DRAW_PACK_FACES !== false; if (turned !== rec.C.f) { rec.C.f = turned; rec.k = -1; rec.epoch = -1; }
     if (!choose(rec, o.castShadow)) { S.skipped++; return true; }
     if (rec.k < 0) gatherIndex(rec);
     S.sent += rec.k / 3;
