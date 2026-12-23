@@ -464,6 +464,7 @@
     const lead = talker(k); if (!lead || !CBZ.cityLadder) return false;
     k.take = rules.take(g.cash | 0, false); k.bluffed = false;
     const e = CBZ.cityLadder.begin(lead, "rob", Object.assign({
+      words: function () { return replies(k); },
       take: k.take, friends: k.men.filter(alive).length - 1, hard: k.hard, coward: false, patience: [5, 4, 2.5], leaveR: 0, lines: LINES,
       onAct: function () { beat(k); return true; },
       onEnd: function (p, r) {
@@ -1046,7 +1047,36 @@
     return true;
   }
   const canRough = function () { return CFG.NIGHT_STREET !== false && !pack && !sleeping && !(g.wanted | 0) && ((g.tired || 0) >= 50 || (nightOn() && (g.tired || 0) >= 30)); };
-  let wired = false;
+  // your hand goes to your belt (rules.bluff)
+  function belt(k, p) {
+    if (!k || k !== pack || k.state !== "scene" || k.bluffed) return;
+    k.bluffed = true;
+    const lead = p, works = rules.bluff({ gun: !!(CBZ.cityOwnsGun && CBZ.cityOwnsGun()), nerve: k.nerve, hard: k.hard, n: k.men.length, lit: S.lit, limp: !!(CBZ.vitals && CBZ.vitals.lame && CBZ.vitals.lame(CBZ.player) < 0.9) || S.limp, level: S.level });
+    k.state = "answered"; if (CBZ.cityLadder) CBZ.cityLadder.cancel(lead);
+    if (works) { count.bluffed++; if (CBZ.citySay) CBZ.citySay(lead, "He's got something. Leave it."); setState(k, "scatter", "bluffed"); scatter(k, CBZ.player); }
+    else { if (CBZ.citySay) CBZ.citySay(lead, "You've got nothing there."); beat(k); }
+  }
+  // nothing in your pockets, and you show them that
+  function pockets(k) {
+    if (!k || k !== pack || k.state !== "scene") return; const lead = k.lead; k.state = "answered"; if (CBZ.cityLadder) CBZ.cityLadder.cancel(lead);
+    if (k.hard && hash(91) < 0.5) { if (CBZ.citySay) CBZ.citySay(lead, "Out here with nothing? You wasted our night."); beat(k); return; }
+    if (CBZ.citySay) CBZ.citySay(lead, "Not a cent. Leave him."); setState(k, "scatter", "nothing on him"); scatter(k, CBZ.player);
+  }
+  // what stands by the thumb beside the money (city/ladder.js answers)
+  function replies(k) {
+    if (k !== pack || k.state !== "scene") return []; const out = [];
+    if ((g.cash | 0) < 1) out.push({ id: "night-pockets", label: "Turn out your pockets", fn: function () { pockets(k); } });
+    if (!k.bluffed && !S.gun) out.push({ id: "night-bluff", label: "Reach for your belt", fn: function () { belt(k, k.lead); } });
+    return out;
+  }
+  // whoever is owed an answer, or owes you one: the homeless man who has asked, the man who went through your coat
+  function thumb() {
+    const P = CBZ.player; if (!P || P.dead || P.driving || !P.pos) return null; const r = beg && beg.said && !beg.gave && beg.man, m = took && took.told && took.man;
+    if (r && change.canShow(r) && hyp(r.pos.x - P.pos.x, r.pos.z - P.pos.z) < 4.5) return { name: "", set: [{ id: change.id, label: change.label(), fn: function () { change.onSelect(r); } }] };
+    if (m && mine.canShow(m) && hyp(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 3.4) return { name: "", set: [{ id: mine.id, label: mine.label, fn: function () { mine.onSelect(m); } }] };
+    return null;
+  }
+  let wired = false, change = null, mine = null;
   function wire() {
     const I = CBZ.interactions;
     if (wired || !I || !I.register || !I.registerZone) return;
@@ -1056,22 +1086,17 @@
       canShow: function (p) { const k = p && p._nightJob; return !!(k && k === pack && k.state === "scene" && k.lead === p && !k.bluffed && !S.gun); },
       label: "Reach for your belt",
       onSelect: function (p) {
-        const k = p._nightJob; if (!k || k.bluffed) return;
-        k.bluffed = true;
-        const lead = p, works = rules.bluff({ gun: !!(CBZ.cityOwnsGun && CBZ.cityOwnsGun()), nerve: k.nerve, hard: k.hard, n: k.men.length, lit: S.lit, limp: !!(CBZ.vitals && CBZ.vitals.lame && CBZ.vitals.lame(CBZ.player) < 0.9) || S.limp, level: S.level });
-        k.state = "answered"; if (CBZ.cityLadder) CBZ.cityLadder.cancel(lead);
-        if (works) { count.bluffed++; if (CBZ.citySay) CBZ.citySay(lead, "He's got something. Leave it."); setState(k, "scatter", "bluffed"); scatter(k, CBZ.player); }
-        else { if (CBZ.citySay) CBZ.citySay(lead, "You've got nothing there."); beat(k); }
+        belt(p._nightJob, p);
       },
     });
-    I.register("ped", {
+    I.register("ped", change = {
       id: "night-change", slot: "e", prio: 92, campaignSafe: true,
       canShow: function (p) { return !!(beg && beg.man === p && beg.said && !beg.gave && (g.cash | 0) >= 5); },
       label: function () { return beg && beg.saw ? "Who was it? $5" : "Give $5"; },
       onSelect: function (p) { if (!beg || beg.man !== p) return; beg.gave = true; beg.at = 0; if (CBZ.city) CBZ.city.addCash(-5); p.cash = (p.cash || 0) + 5; lastCash = g.cash | 0; if (CBZ.sfx) CBZ.sfx("coin"); p._nightOwes = nightNo(); if (CBZ.citySay) CBZ.citySay(p, tip(p)); },
     });
     // the man who went through your coat, once you know him
-    I.register("ped", {
+    I.register("ped", mine = {
       id: "night-mine", slot: "e", prio: 93, campaignSafe: true,
       canShow: function (p) { return !!(took && took.told && took.man === p && !p.dead && !(p.ko > 0) && !p.rage && (p.cash | 0) > 0); },
       label: "That's my money",
@@ -1081,6 +1106,7 @@
         else { if (CBZ.citySay) CBZ.citySay(p, "Prove it."); p.rage = PA(); p.state = "fight"; p.alarmed = Math.max(p.alarmed || 0, 6); }
       },
     });
+    (CBZ.dockWords = CBZ.dockWords || []).push(thumb);
     const T = { x: 0, z: 0, y: 0, rough: "bench" };
     // seated outdoors, tired: the bench can be a bed. In a parked car too.
     I.registerZone({
