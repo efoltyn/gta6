@@ -174,6 +174,7 @@
      through before he is at it, and gets it if it crosses nobody's who has his already; else he stops at
      the bar. Whoever has stood there for two seconds is before those who come after him. */
   const boxes = new Map();
+  function boxAt(J) { let L = boxes.get(J); if (!L) boxes.set(J, (L = [])); return L; }
   function wayThrough(c, J, plan) {
     const r = c.road, v = !!r.vertical, d = c.dirSign, hl = (v ? J.hb : J.ha) + 1, l = c._round && c._prevLane != null ? c._prevLane : c.lane, P = [];
     const x0 = v ? r.x + l : J.x - d * hl, z0 = v ? J.z - d * hl : r.z + l;
@@ -184,13 +185,13 @@
   function crossing(a, b) { for (let i = 0; i < a.length; i += 2) for (let k = 0; k < b.length; k += 2) { const dx = a[i] - b[k], dz = a[i + 1] - b[k + 1]; if (dx * dx + dz * dz < 7.8) return true; } return false; }
   // -> may he go through? `d`: how far his bumper still has to the bar
   R.first = function (c, J, plan, d) {
-    let L = boxes.get(J); if (!L) boxes.set(J, (L = [])); const t = clock(); let me = null;
+    const L = boxAt(J), t = clock(); let me = null;
     for (let i = L.length - 1; i >= 0; i--) {
       const q = L[i], o = q.c, dx = Math.abs(o.pos.x - J.x), dz = Math.abs(o.pos.z - J.z), h = half(o).l, inside = dx < J.ha + h && dz < J.hb + h; if (inside) q.in = true;
-      if (o.dead || !o.ai || !o.road || o._routeDrive || o._drvOut || o._uturn || (q.in && !inside) || dx > 70 || dz > 70 || (!inside && t - q.seen > 1.5)) { L.splice(i, 1); if (!L.length && o !== c) boxes.delete(J); continue; }
+      if (o.dead || !o.ai || !o.road || o._routeDrive || o._drvOut || o._uturn || (q.in && !inside) || dx > 70 || dz > 70 || (!inside && t - q.seen > 1.5)) { L.splice(i, 1); continue; }
       if (o === c) me = q;
     }
-    if (!boxes.has(J)) boxes.set(J, L); if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: null }); me.seen = t; if (me.go) return true;
+    if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: null }); me.seen = t; if (me.go) return true;
     me.way = me.way || wayThrough(c, J, plan); if (Math.abs(c.v || 0) < 0.6 && d < 4) { if (!me.stood) me.stood = t; } else me.stood = 0;
     for (const q of L) { if (q === me || !q.way || (q.c.road === c.road && q.c.dirSign === c.dirSign && Math.abs(q.c.lane - c.lane) < 1)) continue; if (!q.go && !(q.stood && t - q.stood > 2 && (!me.stood || q.stood < me.stood))) continue; if (crossing(me.way, q.way)) return false; }
     // whoever does not ask (you, a patrol, a siren): in it, or about to be
