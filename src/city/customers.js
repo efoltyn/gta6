@@ -167,6 +167,12 @@
       const now = CBZ.cityTill.now();
       if (S.due && (S.due.t - now) * hourS() < LEAD_S) {
         const p = S.line.length < IN_SHOP && count() < MAX ? cast(S) : null;
+        /* THE SHOP YOU STAND IN SOLD A FIFTH OF WHAT IT SELLS WITH NOBODY LOOKING: three people cannot buy what sixty
+           would, so watching over a shop of yours was the way to have it earn nothing. Small things nobody came for
+           are on the next one's list: he is sent for the lunches of the whole workshop. */
+        const small = S.due.amt <= 25;
+        if (!p && small) { const m = S.miss || (S.miss = { n: 0, amt: 0 }); if (m.n < 4) { m.n++; m.amt += S.due.amt; } }
+        else if (p && small && S.miss && S.miss.n) { S.due = { t: S.due.t, amt: S.due.amt + S.miss.amt, name: S.due.name + " and " + S.miss.n + " more" }; S.miss = null; }
         if (p) { p._customer = S; CBZ.cityErrand.hold(p); S.line.push({ ped: p, phase: "come", t: 0, all: 0, q: S.n = (S.n | 0) + 1, buy: { amt: S.due.amt, name: S.due.name }, look: browseAt(S) }); }
         // (nobody about to send in, or no room: that one goes unsold, and the next is asked for)
         S.due = CBZ.cityTill.next(S.lot, Math.max(now, S.due.t));
