@@ -412,7 +412,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=fw33"></script>
+<script src="src/vendor/three.r187.js?v=r42c"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=r35c"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -424,7 +424,7 @@ document.body.appendChild(b);}}catch(e){}})();
      valleys, rivers, where every place stands, the highway routes). Must
      load before terrain + every biome/island file: they take their
      positions from it (CBZ.worldPlan, CBZ.worldOff, CBZ.worldFoot). -->
-<script src="src/world/worldplan.js?v=fw33"></script>
+<script src="src/world/worldplan.js?v=r42b+l3d3rd"></script>
 <script src="src/world/rockscliffs.js?v=rock2"></script>
 <script src="src/world/terrain.js?v=c1122"></script>
 <!-- terrain overhaul: overrides terrainHeight/buildTerrain with a SOLID
@@ -461,7 +461,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=perf1222x+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=fw33"></script>
+<script src="src/core/sight.js?v=perf1222zk+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
@@ -481,7 +481,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- systems/voice.js: CBZ.voice, what a person does and says is the situation
      in front of him (threat by sight, the one line picker, panic by sight).
      Before read.js / peds.js / prisonvoice.js, which all call it. -->
-<script src="src/systems/voice.js?v=fw33"></script>
+<script src="src/systems/voice.js?v=r42b"></script>
 <!-- THE CHARGE TABLE: real US Army urban-breaching arithmetic (2 lb mousehole /
      5 lb one man / 7 lb two abreast) plus the CONTACT-vs-STANDOFF law, published
      once so the prison door, the bank vault and every wall price themselves in
@@ -527,7 +527,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/renderer.js?v=fw19"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=r35c"></script>
-<script src="src/core/heldpack.js?v=fw33"></script>
+<script src="src/core/heldpack.js?v=perf1222zk"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -546,7 +546,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/gpufx.js?v=fire1102e+real78803b"></script>
 <!-- THE GROUND IS A SOLID: base field minus carvings. Owns CBZ.floorAt, so it
      must load before any mode registers its base (city/mode.js, modes/*). -->
-<script src="src/systems/solidground.js?v=fw33"></script>
+<script src="src/systems/solidground.js?v=r42b"></script>
 <!-- THE ONE STAIR SYSTEM: flight walk surfaces + level links + AI routes. Before any world builder (the prison builds at parse time). -->
 <script src="src/systems/stairs.js?v=r37a"></script>
 <!-- ORDNANCE LEAVES THE GROUND CHANGED: a bomb digs a carving. -->
@@ -587,7 +587,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Furniture kit: CBZ.furnish draws a piece AND registers its use-anchor in one
      call. After materials.js (resolves addBox at call time); before its consumers
      lounge.js / cafeteria.js / clutter.js. -->
-<script src="src/city/furniture.js?v=fw33"></script>
+<script src="src/city/furniture.js?v=fl2309+city1213"></script>
 <!-- NEWS ONE (city/newsroom.js): the one news channel, its one canvas and
      the one TV set, shared by every screen in the game. Before world/lounge.js
      (the prison dayroom set) and every city/ room that hangs a TV. -->
@@ -639,7 +639,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=r33a"></script>
-  <script src="src/entities/character.js?v=fw33"></script>
+  <script src="src/entities/character.js?v=perf1222zk"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=perf1222zg"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
@@ -789,7 +789,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=dark1222e"></script>
-<script src="src/systems/actorweapons.js?v=fw33"></script>
+<script src="src/systems/actorweapons.js?v=perf1222zk+floors1209+fix1214"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=anatomy1122+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -910,7 +910,7 @@ document.body.appendChild(b);}}catch(e){}})();
      burn (core/lodlights.js), the moon, rooms, torches and headlights. After
      fixtures.js (it is a rig of it), brain.js (every eye reads it) and
      playerflashlight.js (whose beam it reads). -->
-<script src="src/systems/nightsight.js?v=fw33"></script>
+<script src="src/systems/nightsight.js?v=fl2309"></script>
 <!-- ONE BIG FIRE THAT LIGHTS THE COUNTRY ROUND IT (CBZ.bigFlame): a gas flare, a
      burning tank. One term in every surface's light, and nightsight's answer. -->
 <script src="src/city/flare.js?v=roomlight1222h"></script>
@@ -1040,7 +1040,7 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
 <script src="src/systems/liftpanel.js?v=glass1222a+aptflow1209+bagbody1210"></script>
-<script src="src/systems/interactions.js?v=fw33"></script>
+<script src="src/systems/interactions.js?v=perf1222zk+trunkped1214+fix1214"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=jailv1001"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
@@ -1272,7 +1272,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/world.js?v=perf1222zb+dts3+gnd1209+city1213+mem1220c&frontier1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a+phone3"></script>
-<script src="src/city/interior_programs.js?v=fw33"></script>
+<script src="src/city/interior_programs.js?v=r42a+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209+push1210+aptflow1209+bagbody1210+vp1221-nb9"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <script src="src/city/office_kit.js?v=l3d1205+cash1210"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
@@ -1290,7 +1290,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r37a+house1122"></script>
-<script src="src/city/buildings.js?v=fw33"></script>
+<script src="src/city/buildings.js?v=perf1222zk+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1375,7 +1375,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
 <script src="src/city/waterfield.js?v=plan1122+sw3+mem1220b+mem1220e"></script>
-<script src="src/city/highways.js?v=perf1222x+l3d3rd+gnd1209"></script>
+<script src="src/city/highways.js?v=fw33"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
 <script src="src/city/roadbridges.js?v=l3d2+gnd1209"></script>
@@ -1383,10 +1383,10 @@ document.body.appendChild(b);}}catch(e){}})();
      builder. Loads right after the ribbon builder it drives; registers its
      own landmass pass (order 91 — after every causeway, before the
      continent plate reads its relief-corridor gate). -->
-<script src="src/city/highwaynet.js?v=fw33"></script>
+<script src="src/city/highwaynet.js?v=r42b+l3d3rd"></script>
 <!-- THE INTERCHANGE: the R5/R1 flyover (planned by highwaynet at order 91,
      built in highways.js's late pass at 97.5). -->
-<script src="src/city/interchange.js?v=fw33"></script>
+<script src="src/city/interchange.js?v=r42b+l3d3rd"></script>
 <!-- 4d-3. SIMS-STYLE WORLD FOUNDATION: asset catalog + occupancy/anti-overlap
      placement + per-biome town generator (loaded before biome/island builders). -->
 <script src="src/city/assets.js?v=nodash1"></script>
@@ -1494,13 +1494,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airport_fitout.js?v=fl2302+mem1220b"></script>
 <!-- WHAT IS INSIDE FORT BRANDT'S BUILDINGS (city/base_fitout.js): the headquarters' rooms and armoury, barracks bunks and washrooms, the mess and kitchen, ops, guardhouse, tower cab, hangar kit. Hangs on airport_fitout's pen; island_military calls it. -->
 <script src="src/city/base_fitout.js?v=r41d+sites3"></script>
-<script src="src/city/airport_capeharbor.js?v=fw33"></script>
+<script src="src/city/airport_capeharbor.js?v=roll1222+sweep1222c+sites3"></script>
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=fl2303+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=fw33"></script>
+<script src="src/city/army.js?v=man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=r35c"></script>
 <script src="src/city/island_military.js?v=perf1222j+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l+front1221"></script>
@@ -1581,7 +1581,7 @@ document.body.appendChild(b);}}catch(e){}})();
      position here is about readability, not load order. -->
 <script src="src/systems/bite_angles.js?v=biteangles1"></script>
 <script src="src/city/creature_combat.js?v=sea1122b"></script>
-<script src="src/city/companions.js?v=fw33"></script>
+<script src="src/city/companions.js?v=r42b+fa1221"></script>
 <!-- IRONJAW ARENA. arena_venue.js is the BUILDING (raked bowl, concourse,
      vomitories, roof truss, light rig, jumbotron, instanced crowd);
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
@@ -1608,7 +1608,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mode.js?v=perf1222zg+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
 <script src="src/city/economy.js?v=fw31"></script>
 <script src="src/city/clothes.js?v=r29a+neck1213+armourhats1213"></script>
-<script src="src/city/outfits.js?v=fw33"></script>
+<script src="src/city/outfits.js?v=perf1222zk"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <script src="src/entities/wornkit.js?v=r29a"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
@@ -1616,22 +1616,22 @@ document.body.appendChild(b);}}catch(e){}})();
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=word1222+copcar1209+fc1221"></script>
-<script src="src/city/wanted.js?v=fw33"></script>
+<script src="src/city/wanted.js?v=man1222+r41d+copcar1209+floors1209"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=wk1222+pr4+mem1220h+mem1220m&frontier1220"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
 <script src="src/city/factions.js?v=verbs2b"></script>
-<script src="src/city/gangs.js?v=fw33"></script>
+<script src="src/city/gangs.js?v=r42b-nb9"></script>
 <script src="src/city/social.js?v=hostage1207"></script>
-<script src="src/city/realestate.js?v=fw33"></script>
+<script src="src/city/realestate.js?v=fl2309+r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212"></script>
 <script src="src/city/view.js?v=dark1222a"></script>
 <script src="src/city/los.js?v=city4"></script>
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=fw33"></script>
+<script src="src/city/peds.js?v=perf1222zj-nb9"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1642,7 +1642,7 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=r41d+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=fw33"></script>
+<script src="src/entities/pedinstance.js?v=perf1222zk+phone3+pop1209+mem1220e+mem1220j"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=oldhumans1107+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -1664,7 +1664,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/read.js?v=voice1022"></script>
 <script src="src/city/sizeup.js?v=lvl1y"></script>
 <script src="src/city/bling.js?v=perf1222s"></script>
-<script src="src/city/club.js?v=fw33"></script>
+<script src="src/city/club.js?v=two2222"></script>
 <!-- THE STREET (city/streetlife.js): the people on every city pavement,
      density by place and hour from the zoning field, in pairs and groups, on
      the crowd store (entities/crowdstore.js) drawn by crowdgpu; the nearest
@@ -1690,11 +1690,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/shopglow.js?v=r42a"></script>
 <!-- city/wetmirror.js: the lamps, windows, headlights and beams that lie in a wet street at night (after shopglow, nighttorches; the shader half is systems/weather.js) -->
 <script src="src/city/wetmirror.js?v=dark1222a"></script>
-<script src="src/city/medics.js?v=fw33"></script>
+<script src="src/city/medics.js?v=r42b+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222-forget-nb8"></script>
 <script src="src/city/vips.js?v=perf1222s+pr4+pop1209"></script>
-<script src="src/city/police.js?v=fw33"></script>
-<script src="src/city/aircraftphysics.js?v=fw33"></script>
+<script src="src/city/police.js?v=perf1222zk+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5"></script>
+<script src="src/city/aircraftphysics.js?v=r42c+fly1221"></script>
 <script src="src/city/airfight.js?v=away1222a"></script>
 <script src="src/city/airwound.js?v=bang1222a"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
@@ -1748,7 +1748,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carinstances.js?v=r35g+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=war1222zh+fx1029"></script>
-<script src="src/city/playeraircraft.js?v=fw33"></script>
+<script src="src/city/playeraircraft.js?v=roll1222+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1825,7 +1825,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Reverts: ?cfg_COMPANION_BOARDING_V1=0 (the arcs) ·
      ?cfg_FOLLOWER_ORDERS_V1=0 (the verbs) · ?cfg_CAR_DOOR_ARC=0 (just the
      player's own car door beat, leaving companions boarding). -->
-<script src="src/city/boarding.js?v=fw33"></script>
+<script src="src/city/boarding.js?v=r42b"></script>
 <!-- city/pullout.js: THE ONE PULL-OUT VERB. Any human drags whoever sits in
      a stopped car seat out through the real door (CBZ.moves.board beats,
      boarding.js carSpec): the player carjacking, a cop pulling the player or
@@ -1913,7 +1913,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/motelnight.js?v=r26a"></script>
 <script src="src/city/motelwindow.js?v=mn1222"></script>
 <!-- somebody at the door at two in the night (city/motelcaller.js) -->
-<script src="src/city/motelcaller.js?v=fw33"></script>
+<script src="src/city/motelcaller.js?v=fl2309"></script>
 <!-- your own flat at night, and the door you chose (city/homedoor.js) -->
 <script src="src/city/homedoor.js?v=mn1222"></script>
 <!-- the people in the flats, who stay the same and remember (city/neighbours.js) -->
@@ -1923,16 +1923,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- somebody waits for whoever you killed (city/missed.js) -->
 <script src="src/city/missed.js?v=nm1223"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
-<script src="src/city/firstpeople.js?v=fw33"></script>
+<script src="src/city/firstpeople.js?v=two2222"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
 <script src="src/city/comeback.js?v=cb1222"></script>
 <!-- the Debtor works it off: Sal, the names, and the third of them (city/workoff.js) -->
 <script src="src/city/nightrun.js?v=night1222"></script>
-<script src="src/city/fare.js?v=fw33"></script>
-<script src="src/city/doorman.js?v=fw33"></script>
+<script src="src/city/fare.js?v=two2222"></script>
+<script src="src/city/doorman.js?v=two2222"></script>
 <script src="src/city/packet.js?v=two1222"></script>
 <script src="src/city/payback.js?v=pay1222"></script>
-<script src="src/city/workoff.js?v=fw33"></script>
+<script src="src/city/workoff.js?v=two2222"></script>
 <!-- a room by the week, and the woman who has the keys (city/landlady.js) -->
 <script src="src/city/landlady.js?v=day1222"></script>
 <!-- those who lived (city/hospital.js) -->
@@ -1956,11 +1956,11 @@ document.body.appendChild(b);}}catch(e){}})();
      down, a manager's ledger, a race card, a ticket. What is left of a list
      in the world; drawn here, held up through CBZ.hmHold. -->
 <script src="src/city/paper.js?v=glass1222a"></script>
-<script src="src/city/careers.js?v=fw33"></script>
+<script src="src/city/careers.js?v=fw31-nb9"></script>
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=fw33"></script>
+<script src="src/city/interactions.js?v=two2222+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -1972,7 +1972,7 @@ document.body.appendChild(b);}}catch(e){}})();
      read for any instrument cluster. After interactions.js — it registers the
      forecourt zone at parse time; after vehicles.js, whose throttle gate calls
      CBZ.fuelStarved(). Revert with ?cfg_VEH_FUEL=0. -->
-<script src="src/city/fuel.js?v=fw33"></script>
+<script src="src/city/fuel.js?v=man1222+layout2b+front1221"></script>
 <!-- ROAD RULES. Answers "what road am I on" off city.roads — the record every
      road builder in the game already pushes — and turns it into a real posted
      speed limit, plus the enforcement that makes the limit mean something
@@ -1989,7 +1989,7 @@ document.body.appendChild(b);}}catch(e){}})();
      consume them; pops once per context and stays until dismissed; [?] reopens.
      Revert with ?cfg_CONTROLS_CARD=0. -->
 <script src="src/systems/controls.js?v=r39b+dog1222c+front1221"></script>
-<script src="src/city/roadrules.js?v=fw33"></script>
+<script src="src/city/roadrules.js?v=r42b+pr4+front1221"></script>
 <!-- AIRSIDE GROUND TRAFFIC (owner: "cars spawning randomly inside airport near
      runway — it's dumb"). Two halves of one fix. roadrules.js now CLOSES the
      airfield to ambient city traffic; this file gives the airfield the traffic
@@ -2031,7 +2031,7 @@ document.body.appendChild(b);}}catch(e){}})();
      with real per-segment limits it wins automatically with no edit here.
      After fuel.js (reads CBZ.vehicleFuel). Revert with ?cfg_CAR_CLUSTER=0. -->
 <script src="src/city/carcluster.js?v=speedunit1"></script>
-<script src="src/city/interact.js?v=fw33"></script>
+<script src="src/city/interact.js?v=two2222+regbag1208+copcar1209+vbag1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220"></script>
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
      Stand down on anyone who works for you. Registers into interactions. -->
 <script src="src/city/orders.js?v=lane1222"></script>
@@ -2140,7 +2140,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/poolfloor.js?v=l3d1+city1213"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
-<script src="src/city/household.js?v=fw33"></script>
+<script src="src/city/household.js?v=fl2309"></script>
 <script src="src/city/fitout_house.js?v=r42a"></script>
 <script src="src/city/fitout_work.js?v=r38a+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=bd1222"></script>
@@ -2169,8 +2169,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/empire.js?v=chop1222+chop1222"></script>
 <script src="src/city/construction.js?v=news0930+mem1220c"></script>
 <script src="src/city/companies.js?v=fallstay1-ph7+city1213+mem1220n"></script>
-<script src="src/city/citystaff.js?v=fw33"></script>
-<script src="src/city/playergang.js?v=fw33"></script>
+<script src="src/city/citystaff.js?v=r42a+fixB2+pop1209"></script>
+<script src="src/city/playergang.js?v=r42b-nb9"></script>
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in
      its colour on the front of every building it claims. Reads the lot record
      through CBZ.cityLotFront (playergang.js above). -->
@@ -2182,8 +2182,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/cityevents.js?v=moves1222"></script>
 <script src="src/city/story.js?v=night1"></script>
 <script src="src/city/wealth.js?v=nopanel1122"></script>
-<script src="src/city/turf.js?v=fw33"></script>
-<script src="src/city/gangops.js?v=fw33"></script>
+<script src="src/city/turf.js?v=fw31-nb9"></script>
+<script src="src/city/gangops.js?v=r42b"></script>
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <script src="src/city/militaryvehicles.js?v=cars1222+dog1222+ft1250+nukerocket1213+fix1214+impact1220"></script>
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
@@ -2205,7 +2205,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE WORLD'S ONE ZONING FIELD (layout wave): intensity, use, the ceiling a grown district may rise to,
      the freeway frontage buffer. Pure data off the regions + highway table; metro.js plans with it. -->
 <script src="src/city/zoning.js?v=base1012"></script>
-<script src="src/city/metroplan.js?v=fw33"></script>
+<script src="src/city/metroplan.js?v=r42e+bld1122g+l3d3m"></script>
 <!-- THE COUNTRYSIDE (layout wave 2): farms, roadside houses and the gas stop + diner at each country-road
      junction, planned from the zoning field; metro.js streams it through the fabric tiles. -->
 <script src="src/city/countryside.js?v=wm2a+bld1122f+bld1122g+l3d3rd"></script>
@@ -2220,16 +2220,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE IRONWORKS OF FOUNDRY FLATS (city/foundry_works.js): at the west end of its main street, gate, casting hall, smoking chimney, three shifts (order 45.8). -->
 <script src="src/city/foundry_works.js?v=fl2301"></script>
 <!-- THE BORDER POST AT KESH JUNCTION, THE STOCKYARD AT COYLE SIDING (city/farm_town_works.js): each the last part of its town's own build (minicities.js townExtra). -->
-<script src="src/city/farm_town_works.js?v=fw33"></script>
+<script src="src/city/farm_town_works.js?v=r42e"></script>
 <!-- WHAT EACH VILLAGE LIVES ON (city/village_works.js): the dye yard, the well, the coffee, the dates, the bricks; each the last part of its village's own build (countries.js). -->
-<script src="src/city/village_works.js?v=fw33"></script>
+<script src="src/city/village_works.js?v=r42e"></script>
 <!-- WHAT GANG CITY WEST IS FOR (city/market_square.js): the market beside City Hall, a block of the borough's own plan (metro.js) with twelve stalls that are businesses. -->
 <script src="src/city/market_square.js?v=mk2205"></script>
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=trolley1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=fw33"></script>
+<script src="src/city/metro.js?v=r42e+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -2254,7 +2254,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same game. Loads after interactions/interact (registers its verbs), after
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
-<script src="src/city/racket.js?v=fw33"></script>
+<script src="src/city/racket.js?v=r42b-nb9"></script>
 <!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
 <script src="src/city/errand.js?v=r41a"></script>
 <script src="src/city/customers.js?v=r37a-nb3"></script>
@@ -2356,7 +2356,7 @@ document.body.appendChild(b);}}catch(e){}})();
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
 <script src="src/city/phone_apps.js?v=hot1222+vp1222+orders1222+aptflow1209+bagbody1210+assist1212+city1213+front1221"></script>
-<script src="src/city/hardware.js?v=fw33"></script>
+<script src="src/city/hardware.js?v=roll1222+hot1222"></script>
 <script src="src/city/phone.js?v=wk1222+assist1212+city1213+front1221+fc1221"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
@@ -2376,7 +2376,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the EMS dispatcher that puts traffic.js's ambulance and medics.js's
      paramedic on the same scene. Needs peds.js, police.js, traffic.js,
      armor.js and interact.js — all above. -->
-<script src="src/city/morgue.js?v=fw33"></script>
+<script src="src/city/morgue.js?v=r42b+fix1214-forget"></script>
 <script src="src/city/thedead.js?v=r42a"></script>
 <!-- character-origin scenes (title-screen picker payoff): needs mode.js,
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
@@ -2391,7 +2391,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=perf1222t"></script>
 <script src="src/city/hitman_hands.js?v=col1222"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=fw33"></script>
+<script src="src/city/motel.js?v=fl2309+l3d3h+fc1221"></script>
 <script src="src/city/hitman_room.js?v=r24b"></script>
 <script src="src/city/hitman.js?v=day1222"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
@@ -2435,7 +2435,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->
-<script src="src/systems/roadgraph.js?v=fw33"></script>
+<script src="src/systems/roadgraph.js?v=under1222+curb1013"></script>
 <script src="src/systems/convoy.js?v=door1222+column1222a"></script>
 <script src="src/systems/navigation.js?v=isles1022m"></script>
 <!-- THE PRISON WALKS TO DOORS. Owner: "Instead of flickering when walking into
@@ -2630,7 +2630,7 @@ document.body.appendChild(b);}}catch(e){}})();
      onNewDay tick / a directly-invoked public function). See that file's
      own header. -->
 <script src="src/sim/hyperinflation.js?v=nodash1"></script>
-<script src="src/sim/market.js?v=fw33"></script>
+<script src="src/sim/market.js?v=man1222+w09290219"></script>
 <script src="src/sim/econstate.js?v=w09290219"></script>
 <script src="src/sim/npcecon.js?v=w09290219"></script>
 <script src="src/sim/corporations.js?v=w09290219+city1213"></script>
@@ -2758,7 +2758,7 @@ document.body.appendChild(b);}}catch(e){}})();
      fleet and warheads, bunker hardness. polwar.js seeds from it; warroom.js
      gates, sells and flies off it. -->
 <script src="src/city/arsenal_data.js?v=fx1029"></script>
-<script src="src/city/polwar.js?v=fw33"></script>
+<script src="src/city/polwar.js?v=man1222+war1222l"></script>
 <!-- P9: migration — policy per country (president legislates over
      LEGISLATE_DAYS days + an approval cost if unpopular; every other govType
      decrees instantly), daily individual-migration-evaluation propensity
@@ -2873,7 +2873,7 @@ document.body.appendChild(b);}}catch(e){}})();
      marina hard stand. Loads after piracy.js (marineAutopilot, pirateProvoke)
      and before water_helm; every cross-read is feature-detected.
      Revert with ?cfg_CAPTAIN_V1=0. -->
-<script src="src/city/captain.js?v=fw33"></script>
+<script src="src/city/captain.js?v=two2222+bld1122f"></script>
 <!-- BOAT WALK — the jump key at the wheel stands you up onto your own deck
      (CBZ.boatStandUp, called by water_helm's Space edge and the touch GET UP
      pill), and a "take the helm" walk-up card at every hull's helm station
@@ -2964,14 +2964,19 @@ document.body.appendChild(b);}}catch(e){}})();
      strategic.js (the release, the B-2 sortie, the nuke) and the impact bus.
      Emits war/airstrike/nuke events on CBZ.presidency's bus. After
      presidency.js and president_staff.js; everything is read lazily. -->
-<script src="src/city/warroom.js?v=fw33"></script>
-<script src="src/city/frontline.js?v=fw33"></script>
-<script src="src/city/frontvisit.js?v=fw33"></script>
-<script src="src/city/frontcamp.js?v=fw33"></script>
-<script src="src/city/warhome.js?v=fw33"></script>
-<script src="src/city/warcalled.js?v=fw33"></script>
+<script src="src/city/warroom.js?v=man1222+vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213"></script>
+<script src="src/city/frontline.js?v=man1222+war1222l"></script>
+<script src="src/city/frontvisit.js?v=man1222+phone1222b"></script>
+<script src="src/city/frontcamp.js?v=man1222+war1222h"></script>
+<script src="src/city/warhome.js?v=man1222+war1222k"></script>
+<script src="src/city/warcalled.js?v=man1222+r42a"></script>
+<script src="src/city/warvolunteer.js?v=man1222"></script>
 <!-- a shop has its hours: its keeper locks up and goes home, the window is dark, and who breaks in is heard (city/shopnight.js) -->
 <script src="src/city/shopnight.js?v=fl2308"></script>
+<!-- into the wardrobe, under the bed, when they come (city/hiding.js) -->
+<script src="src/city/hiding.js?v=fl2308"></script>
+<!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
+<script src="src/city/lampwall.js?v=fl2308"></script>
 <script src="src/city/perimeter.js?v=see1222"></script>
 <script src="src/city/president_public.js?v=room1222"></script>
 <script src="src/city/president_show.js?v=col1222"></script>
@@ -3110,7 +3115,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and any other mode that has water but no road fleet, plus the shark-vs-boat
      rules (engulf / bite / tip). After water_hulls + water_float, both of which
      it spends. -->
-<script src="src/world/sea_craft.js?v=fw33"></script>
+<script src="src/world/sea_craft.js?v=perf1222zk+phone3"></script>
 <script src="src/world/sea_scene.js?v=gull1122a"></script>
 <script src="src/world/water_impact.js?v=wake1122e"></script>
 <!-- ONE WATER ORACLE, BOTH WORLDS. Wraps CBZ.cityWaterAt / citySeaHeightAt /
@@ -3185,7 +3190,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5"></script>
 <script src="src/frontier/vane_light.js?v=fw22"></script>
 <script src="src/frontier/vane_will.js?v=fh2"></script>
-<script src="src/frontier/places.js?v=fw20&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/places.js?v=fw33"></script>
 <script src="src/frontier/street.js?v=r42a"></script>
 <script src="src/frontier/harbour.js?v=fw31"></script>
 <script src="src/frontier/hulks.js?v=fw29"></script>

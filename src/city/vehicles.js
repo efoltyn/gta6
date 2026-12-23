@@ -275,6 +275,9 @@
     if (self && !self.player && self.road && self.road.elevated && CBZ.roadDeckY) {
       const dy = CBZ.roadDeckY(self.road, x, z);
       if (dy > b) b = dy;
+    } else if (self && !self.player && CBZ.roadDeckUnder) {                 // (left standing on a bridge, or driven there without a road of its own)
+      const dy = CBZ.roadDeckUnder(x, z, self._from != null ? self._from : self._terrY || 0);
+      if (dy > b) b = dy;
     }
     if (fromY != null && self && (self.player || self._indoorCar) && CBZ.groundAt) {
       try {
@@ -440,8 +443,9 @@
     if (!TERRAIN_ON() || !c || !c.group || !c.pos) return;
     if (c._parkX === c.pos.x && c._parkZ === c.pos.z && c._parkH === c.heading) return;
     c._parkX = c.pos.x; c._parkZ = c.pos.z; c._parkH = c.heading;
+    c._from = c._terrY != null ? c._terrY : c.group.position.y || 0;      // (up on a bridge it stays up there)
     c._terrY = c._terrPitch = c._terrRoll = null;     // snap onto the hill, no drop-in
-    seatCar(c, 0, 0, true);
+    seatCar(c, 0, 0, true); c._from = null;
   }
   /* DRAWN = its own meshes OR the instanced pools (city/carinstances.js).
      Everything that animates what you see (wheels, springs, brake lamps,
@@ -4003,7 +4007,17 @@
     this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT = this._occPass = this._swatDeployIdx = this._callBest =
     this._radioT = this._iqSlot = this._wayHit = this._holdFireT = this._matSwapN = this._stagDt = this._seizing = this._exitPt = this._prevLaneIdx =
     this._sleep = this._panicBailed = this._swO = this._tailMeshes = this._lead = this._rageBoost = this._through = this._barred = this._sweepGoal =
-    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = undefined;
+    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = this._wiOx =
+    this._wiOz = this._wiOver = this._farD = this._farPass = this._home = this._proxyRec = this._wasShed = this._kerbParked = this._lotParked =
+    this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned = this._vsl = this._acc = this._mul =
+    this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar = this._luck = this._wheelList = this._wheelVis =
+    this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp = this._wakePrevV = this._wakeThr = this.npcViolation =
+    this.hold = this._marinaResident = this._wakeOx = this._wakeOz = this._motelParked = this.swayPhase = this._panicWait = this._panicX =
+    this._panicZ = this._occTryT = this._parked = this._milliCar = this._tankCrushUntil = this._engLeak = this._indoorCar = this._indoorKind =
+    this._indoorFloorY = this._showroomRec = this._noParkReclaim = this._govParked = this._stab = this._stabLift = this._flowVx = this._flowVz =
+    this._skAir = this._grounded = this._stabDrop = this._emergency = this.kind = this.state = this._emgClaimed = this._swatVan = this._swatAge =
+    this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse = this._firehouseBay = this._off = this._shooT = this._heldT =
+    this._tankCrushed = this._fixture = this._asks = undefined;
   }
   Car.prototype = Object.prototype;
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
@@ -8589,7 +8603,7 @@
     if (!p.dead) p.ko = Math.max(p.ko || 0, 3 + harm * 0.05);                                 // read when he comes to rest: how long he lies there
     const v = { vx: vx * 0.9 + (front ? 0 : c * sd * 2.8), vy: front ? 2.4 : 1.4, vz: vz * 0.9 - (front ? 0 : s * sd * 2.8) };
     let ok = false; try { ok = !!CBZ.ragdollThrow(p, v, p.pos); } catch (e) {}
-    if (!ok) { const gy = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z) || 0 : 0; p.pos.y = gy; if (p.group) p.group.position.copy(p.pos); }      // no slot for him: he lies where he came out
+    if (!ok) { const gy = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z, (car.group ? car.group.position.y : 0) + 0.5) || 0 : 0; p.pos.y = gy; if (p.group) p.group.position.copy(p.pos); }      // no slot for him: he lies where he came out
     if (st.slot === "driver") car.abandoned = true;
     return true;
   }
@@ -9585,6 +9599,7 @@
   // Off-road: full 7-angle clearance scoring around buildings, fences, parked
   // cars, water, and keep-outs.
   const _candAngs = [-0.82, -0.50, -0.24, 0, 0.24, 0.50, 0.82];
+  let _feelB = new Float64Array(1024); const _feelN = [], _feelC = [];
   function feelObstacles(car, probeLen, ignoreTarget, checkBack, onRoad, wantDh) {
     const vd = vehicleDims(car);
     const hw = Math.max(0.85, (+vd.width || 2.0) * 0.5);
@@ -9602,25 +9617,51 @@
     const cars = CBZ.cityCars || [];
     const probeR = hw * (onRoad ? 0.64 : 0.84), probeR2 = probeR * probeR;
 
+    /* WHAT CAN STAND IN HIS WAY AT ALL IS SORTED OUT ONCE. Each of five to twelve feelers
+       asked every wall, post and hedge within twenty metres at each of its eight places:
+       2.0 of Rivergate's 16 ms (phone profile, 2026-12-22), the dearest thing there. The
+       bounds of what is at his height and within reach go in a list, each feeler takes from
+       it what its own strip touches, and its places ask only those. */
+    let nB = 0;
+    {
+      const far = probeLen + probeR + 0.1, fcx = car.pos.x, fcz = car.pos.z, R = far + hl;
+      for (let i = 0; i < _rdFeelQ.length; i++) {
+        const c = _rdFeelQ[i];
+        if (!c || c.minX == null || c.pushProp || c.minX > fcx + R || c.maxX < fcx - R || c.minZ > fcz + R || c.maxZ < fcz - R) continue;
+        if (c._rb === car || c.ref === car || (car.group && c.ref === car.group) || !VC.inBand(c, feet, head)) continue;
+        if (nB * 4 + 4 > _feelB.length) { const g = new Float64Array(_feelB.length * 2); g.set(_feelB); _feelB = g; }
+        _feelB[nB * 4] = c.minX; _feelB[nB * 4 + 1] = c.maxX; _feelB[nB * 4 + 2] = c.minZ; _feelB[nB * 4 + 3] = c.maxZ; nB++;
+      }
+      _feelC.length = 0;
+      if (!onRoad) for (let i = 0; i < cars.length; i++) {
+        const o = cars[i];
+        if (!o || o === car || o === ignoreTarget || (o.dead && !o._husk) || !o.pos || Math.abs(o.v || 0) > 3.0) continue;
+        const ax = o.pos.x - fcx, az = o.pos.z - fcz, q = 9 + hl + probeR + 1.1;
+        if (ax * ax + az * az < q * q) _feelC.push(o);
+      }
+    }
+
     function castRay(angOff, maxD, fromBack) {
       const a = h + angOff;
       const rx = Math.sin(a), rz = Math.cos(a);
       const sx = fromBack ? (car.pos.x - fx * (hl * 0.85)) : noseX;
       const sz = fromBack ? (car.pos.z - fz * (hl * 0.85)) : noseZ;
-      const step = 1.5;
+      const step = 1.5, B = _feelB, ex = sx + rx * maxD, ez = sz + rz * maxD;
+      const x0 = Math.min(sx, ex) - probeR, x1 = Math.max(sx, ex) + probeR, z0 = Math.min(sz, ez) - probeR, z1 = Math.max(sz, ez) + probeR;
+      let nN = 0;
+      for (let i = 0; i < nB; i++) { const k = i * 4; if (B[k] <= x1 && B[k + 1] >= x0 && B[k + 2] <= z1 && B[k + 3] >= z0) _feelN[nN++] = k; }
       for (let d = 0.8; d <= maxD; d += step) {
         const px = sx + rx * d, pz = sz + rz * d;
+        for (let i = 0; i < nN; i++) {                 // (colliderHitsCircle, on the sorted bounds)
+          const k = _feelN[i], dx = px < B[k] ? B[k] - px : px > B[k + 1] ? px - B[k + 1] : 0, dz = pz < B[k + 2] ? B[k + 2] - pz : pz > B[k + 3] ? pz - B[k + 3] : 0;
+          if (dx * dx + dz * dz < probeR2) return d;
+        }
         if (overWater(px, pz)) return d;
         if (CBZ.roadPointOpen && !CBZ.roadPointOpen(px, pz)) return d;
-        for (let i = 0; i < _rdFeelQ.length; i++) {
-          if (colliderHitsCircle(_rdFeelQ[i], px, pz, probeR2, feet, head, car)) return d;
-        }
         // Only scan stationary/slow cars off-road (on roads, carAhead + lane-passing owns traffic)
         if (!onRoad && d <= 9.0) {
-          for (let i = 0; i < cars.length; i++) {
-            const o = cars[i];
-            if (!o || o === car || o === ignoreTarget || (o.dead && !o._husk) || !o.pos) continue;
-            if (Math.abs(o.v || 0) > 3.0) continue;
+          for (let i = 0; i < _feelC.length; i++) {
+            const o = _feelC[i];
             const odx = o.pos.x - px, odz = o.pos.z - pz;
             if (odx * odx + odz * odz < (probeR + 1.0) * (probeR + 1.0)) return d;
           }
@@ -11391,6 +11432,8 @@
       // to exceed its cruise, and a free term pinned to cruise would cap it).
       const useIdm = IDM_ON();
       let idmA = 1e9;                    // most restrictive hazard so far
+      // a tight bend of the road ahead (highwaynet.js says how fast each can be taken): slower before it, not in it
+      if (r.district === "highway" && CBZ.highwayBendFor) { const e = CBZ.highwayBendFor(r, c.dirSign), d = e && e.v < 28 ? (e.along - (r.vertical ? c.pos.z : c.pos.x)) * c.dirSign : -1; if (d > 0 && d < 150) target = Math.min(target, Math.sqrt(e.v * e.v + 4 * d)); }
       let idmDesired = target;           // v0 for the free-road term (a panicked driver floors it)
 
       // red-light stop (calm drivers; the reckless gamble on it). HIGHWAY +
@@ -12144,7 +12187,7 @@
     c.turning = { poly: poly, cum: cum, seg: 0, len: cum[cum.length - 1], t: 0, P2: endP,
       road: X, vertical: vert, dirSign: e.exitDir, lane: lane, laneIdx: idx,
       endH: vert ? (e.exitDir > 0 ? 0 : Math.PI) : (e.exitDir > 0 ? Math.PI / 2 : -Math.PI / 2),
-      vMax: 31 };                                         // a 750 m sweep is taken at cruise
+      vMax: e.v || 31 };                                  // a 750 m sweep is taken at cruise, a corner of forty metres at 25 mph
     c._mustTurn = false;
     return true;
   }

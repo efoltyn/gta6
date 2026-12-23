@@ -19,7 +19,7 @@
      THE THIRD      the old doorman wants his door
 
    Saved with the life (w.door). Four looks a second, and only at that door.
-   API  CBZ.doorman { state(), lot() }
+   API  CBZ.doorman { state(), lot(), words(v), rope(lot) }
    Flag: CONFIG.DOORMAN (?cfg_DOORMAN=0)
    LOAD: after city/firstpeople.js (its people)
 ============================================================ */
@@ -100,6 +100,15 @@
     if (owes()) { const n = Math.min(sum, g.cityDebt); g.cityDebt -= n; if (sum > n) CBZ.city.addCash(sum - n); if (g.cityDebt > 0) l = money(n) + " off the slate. " + money(g.cityDebt) + " to go."; else { K.ledger().first.bar = null; l = "That's the slate gone. And " + (sum > n ? money(sum - n) + " for you." : "you can drink here again."); } } else { CBZ.city.addCash(sum); l = money(sum) + ". "; l += bad === 0 ? "I never heard the room so quiet." : bad < 3 ? "It could have been worse." : "Who are these people you let in?"; }
     const more = B.hole ? "There's a hole in my ceiling. That's on you." : B.boss === "won" && !B.said ? "I saw it from in here. It's two hundred from now on." : "Nine tomorrow?"; if (B.boss) B.said = 1; B.hole = 0; B.due = 0; B.wrong = 0; B.right = 0; B.n = 0; if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); K.save(); if (!v) { post(l); return; } K.say(v, l, 4); setTimeout(function () { if (!K.gone(v)) K.say(v, more, 3.4); }, 4200);
   }
+  /* THE ROPE BEFORE THAT DOOR (city/club.js asks). "Bring it, or stay gone", and when he brought it he was turned away for his
+     clothes; the man behind the bar wrote that the doorman had quit, and the doorman stood there and threw him out.
+     { his: nobody stands there but him, in: he goes in, say } | null: a guest like any other */
+  function rope(l) {
+    const w = K.ledger(), B = book(); if (!B || !l || Math.round(l.cx) !== B.l[0] || Math.round(l.cz) !== B.l[1]) return null; if (B.told != null && !B.end) return { his: 1, in: 1 };
+    const d = w.first && w.first.bar ? g.cityDebt || 0 : 0, c = Math.floor(g.cash || 0); if (!(d > 0)) return { in: 1, say: "Evening. Go in." };
+    if (c >= d) return { in: 1, say: "All of it? Go in. Straight to the bar." }; if (c >= 100) return { in: 1, say: "Some of it, then. Straight to the bar." };
+    return { say: (d === 350 ? "Three-fifty" : money(d)) + " on the slate. Bring it, or stay gone." };
+  }
   // what can be said to him about it (the man behind the bar has his slate, too: firstpeople.js puts the two together)
   function words(v) {
     const B = book(); if (!B || B.end || !v || v !== man()) return []; if (B.due) return [{ id: "door-paid", label: "That's the last of them", fn: function () { paid(B, v); } }];
@@ -129,5 +138,5 @@
     const o = w0(), D = o ? hyp(P().pos, o.out) : 99; N.away = D > 40 || P().dead ? (N.away || 0) + d : 0; if (P().dead || N.away > 25 || late() >= TILL + 0.4 && !N.cur) { const n = N.i; drop(); B.day = day(); if (n > 0) { B.wrong = (B.wrong | 0) + 1; B.nights = (B.nights | 0) + 1; B.due = 1; } K.save(); return; }
     if (N.cur) guest(B, d); else comes(B, d);
   });
-  CBZ.doorman = { lot: lot, words: words, state: function () { const B = book(); return B ? Object.assign({ tonight: N ? { i: N.i, of: N.L.length, who: N.cur ? N.cur.id + ":" + N.cur.ph : "" } : null }, B) : null; } };
+  CBZ.doorman = { lot: lot, words: words, rope: rope, state: function () { const B = book(); return B ? Object.assign({ tonight: N ? { i: N.i, of: N.L.length, who: N.cur ? N.cur.id + ":" + N.cur.ph : "" } : null }, B) : null; } };
 })();

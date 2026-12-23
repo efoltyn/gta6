@@ -478,11 +478,14 @@
       const k0 = nearest(S), k1 = nearest(E);
       if (k1 <= k0 + 1) continue;
       const mid = sp.slice(k0 + 1, k1).map(function (p) { return { x: p.x, z: p.z }; });
+      // how fast it can be taken: 3.2 m/s2 to the side, whatever its tightest corner is
+      let tight = 1e9; for (let q = i + 1; q <= j; q++) { const T = cornerT(pts, q, route.fillet), u = unit(pts[q - 1], pts[q]), w = unit(pts[q], pts[q + 1]), th = Math.acos(Math.max(-1, Math.min(1, u.x * w.x + u.z * w.z))); if (th > 0.02) tight = Math.min(tight, T / Math.tan(th / 2)); }
+      const fast = Math.min(31, Math.sqrt(3.2 * tight));
       const fwd = [S].concat(mid, [E]), rev = fwd.slice().reverse();
       const dirI = ri.vertical ? Math.sign(di.z) : Math.sign(di.x), dirJ = rj.vertical ? Math.sign(dj.z) : Math.sign(dj.x);
       const put = function (rec, dir, e) { let l = _bends.get(rec); if (!l) _bends.set(rec, l = { pos: null, neg: null }); if (dir > 0) l.pos = e; else l.neg = e; };
-      put(ri, dirI, { along: ri.vertical ? S.z : S.x, pts: fwd, exit: rj, exitDir: dirJ, exitAlong: rj.vertical ? E.z : E.x });
-      put(rj, -dirJ, { along: rj.vertical ? E.z : E.x, pts: rev, exit: ri, exitDir: -dirI, exitAlong: ri.vertical ? S.z : S.x });
+      put(ri, dirI, { along: ri.vertical ? S.z : S.x, pts: fwd, exit: rj, exitDir: dirJ, exitAlong: rj.vertical ? E.z : E.x, v: fast });
+      put(rj, -dirJ, { along: rj.vertical ? E.z : E.x, pts: rev, exit: ri, exitDir: -dirI, exitAlong: ri.vertical ? S.z : S.x, v: fast });
     }
   }
 
@@ -702,7 +705,19 @@
       // carries the north-south causeway cleanly OVER R5 <-> R2 while under-highway traffic flows unobstructed.
       if (CBZ.planOverpassCrossing) {
         try {
-          const ov = CBZ.planOverpassCrossing({ id: "downtown-causeway-420", x: 0, z: -420, alongZ: true, halfSpan: 112, bridgeHalf: 22, clearTop: 7.2, deckHalf: 9.8, pierOffs: [-21, 21] });
+          const ov = CBZ.planOverpassCrossing({ id: "downtown-causeway-420", x: 0, z: -420, alongZ: true, halfSpan: 112, bridgeHalf: 17, clearTop: 6.6, deckHalf: 9.8, pierOffs: [-21, 21], city: city });
+          // over each highway, a hundred metres before the Gate Road's tee, for both ways of it (the plan's C21, C22)
+          for (const q of [["C21", "R5"], ["C22", "R2"]]) {
+            const G = byId[q[0]], H = byId[q[1]], hw = recs[q[1]]; if (!ov || !CBZ.highwayGantry || !G || !H || !hw || !hw.spec) continue;
+            const T = G.pts[0], vert = q[1] === "R2", SP = hw.spec, line = vert ? 150 : -420;
+            for (const d of [1, -1]) {
+              const s = CBZ.roadLaneSideAxis(vert, d), outer = SP.half + 1.2, mid = SP.medHalf + (SP.trav - SP.medHalf) / 2, a = (vert ? T.z : T.x) - d * (vert && d > 0 ? 58 : 100);        // (south of its bend the Goldspire Run has sixty metres of straight)
+              // (seen along the driver's way: is the tee on his right?)
+              const side = vert ? (G.pts[1].x < 150 ? -1 : 1) : 1, right = side === s;
+              CBZ.highwayGantry({ x: vert ? line + s * outer / 2 : a, z: vert ? a : line + s * outer / 2, px: vert ? line + s * mid : a, pz: vert ? a : line + s * mid, tx: vert ? 0 : d, tz: vert ? d : 0, y0: SP.deckY,
+                span: outer, panelSpan: 9, panels: [{ dir: "DOWNTOWN", arrow: right ? Math.PI / 2 : -Math.PI / 2 }] });
+            }
+          }
           if (ov) for (const c of ov.corridors) {
             _corridors.push(c);
             bMinX = Math.min(bMinX, c.minX - 40); bMaxX = Math.max(bMaxX, c.maxX + 40);

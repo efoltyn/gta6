@@ -71,6 +71,7 @@
 
   CBZ.cityGangs = CBZ.cityGangs || [];
   let warT = 0;          // ambient rival-vs-rival war director cooldown
+  let warClock = 60;     // seconds until any two of them may go at it again (launchWar)
   let incomeT = 0;       // territory payday cooldown (GTA: turf = money)
   let reprisalT = 0;     // escalation tick for provoked gangs hunting the player
   let driveT = 0;        // global drive-by cadence limiter
@@ -786,9 +787,6 @@
     applyRankGear(m, gang);
     tagWithRank(m, gang.color);
     const s = memStats(m); s.loyalty = Math.min(1, s.loyalty + 0.12);   // promotion buys loyalty
-    if (gang.isPlayer && CBZ.city && nearPlayer(m.pos.x, m.pos.z, 60)) {
-      CBZ.city.note("⬆ " + (m.name || "Crew") + " earned " + next.pip + ".", 2.2);
-    }
     return true;
   }
   CBZ.cityGangRankUp = function (m, toKey) {
@@ -851,9 +849,7 @@
       if (CBZ.cityRedressPed) { try { CBZ.cityRedressPed(m); } catch (e) {} }
     }
     const s = memStats(m); s.loyalty = 0.5; s.joined = "defect"; s.bodies = 0; s.contrib = 0;
-    if (nearPlayer(m.pos.x, m.pos.z, 90)) {
-      CBZ.city && CBZ.city.note("" + (m.name || "A soldier") + " defected from " + fromGang.name + " to " + toGang.name + ".", 2.4);
-    }
+    if (!toGang.isPlayer && CBZ.citySay && nearPlayer(m.pos.x, m.pos.z, 30)) CBZ.citySay(m, "I'm done with the " + bare(fromGang) + ".", "#ffffff", 2.6);
     return true;
   }
 
@@ -891,7 +887,8 @@
     const wasStrong = rankTier(heir) >= 4;     // an Enforcer/Lt rising = clean handover
     const prevIdentityId = gang.boss && gang.boss._identityId; // gang.boss may already be null (dead-and-spliced)
     heir.rank = "boss"; heir.isBoss = true; gang.boss = heir; gang.bossName = heir.name;
-    heir.name = heir.name && heir.name.indexOf("'") < 0 ? makeBossName(gang.ethnicity) : heir.name;
+    // (he is the man he was: he gets a name on the street, not another name. A man one had known all week was a stranger the next morning)
+    if (heir.name && heir.name.indexOf("'") < 0) { const k = heir.name.indexOf(" "); heir.name = k > 0 ? heir.name.slice(0, k) + " '" + pick(BOSS_NICK) + "'" + heir.name.slice(k) : heir.name; gang.bossName = heir.name; }
     applyRankGear(heir, gang); tagWithRank(heir, gang.color);
     gang.bossDead = false; gang.leaderless = false;
     // cityIdentities plug-in: mint the heir's own identity + log the handover
@@ -903,9 +900,8 @@
     // a weak handover fractures morale — everyone wobbles, some will walk
     const moraleHit = wasStrong ? 0.05 : 0.22;
     for (const m of live) disciplineHit(gang, m, moraleHit);
-    if (nearPlayer(gang.center.x, gang.center.z, 160)) {
-      CBZ.city && CBZ.city.note("" + heir.name + " seized control of " + gang.name + (wasStrong ? "." : " · the crew's shaky."), 3);
-    }
+    // (whoever rides with them hears it from the new man himself)
+    if (pm && pm.gangId === gang.id) word({ boss: gang, bossSays: "He's dead. I run this now. You answer to me." });
   }
   CBZ.cityGangSucceed = succeedBoss;
 
@@ -953,6 +949,11 @@
   function launchWar(a, b, opts) {
     if (!a || !b || a === b || !b.turf.length) return 0;
     if (a.isPlayer) return 0;   // your gang only raids on YOUR orders, never on its own
+    /* ONE CLOCK FOR ALL OF THEIR WARS. Four directors started them (the one below every eight to seventeen seconds, city/turf.js
+       with three of its own), and in six minutes thirteen crews had shot half of each other dead and three were wiped out: by
+       the time he had heard there were any, there were none. A war is a thing of some minutes, and then the street is quiet.
+       What he set going himself (a second wave, a set that answers him: free, hot) does not wait for it. */
+    if (!(opts && (opts.free || opts.hot)) && !b.isPlayer && warClock > 0) return 0;
     if (a.playerOwned) return 0;   // P7: a player-owned militia defends turf but never launches wars on its own
     opts = opts || {};
     const targetLot = opts.lot || b.turf[(rng() * b.turf.length) | 0];
@@ -1038,6 +1039,7 @@
       sent++;
     }
     if (sent) {
+      if (!opts.free) warClock = 150 + rng() * 210;
       // the highest rank on the push CALLS it — a bark, then he holds the
       // centre-back of his own arc instead of leading the charge.
       if (callLead) {
@@ -1063,15 +1065,19 @@
         if (!a._wev) a._wev = { t: 6 + rng() * 6, lot: targetLot, foe: b.id };
         if (!b.isPlayer && !b._wevDef) b._wevDef = { t: 4 + rng() * 4, done: 0, lot: targetLot, foe: a.id };
       }
-      const big = sent >= 5;
-      CBZ.city && CBZ.city.note((big ? "TURF WAR: " : "Gang war: ") + a.name + " hit " + b.name + " turf (" + sent + ").", big ? 3 : 2.4);
+      const big = sent >= 5, mem = g.cityMembership, close = nearPlayer(targetLot.cx, targetLot.cz, 260);
+      if (!opts.free && !b.isPlayer) {
+        if (mem && mem.gangId === a.id) word({ boss: a, bossSays: "We're hitting the " + bare(b) + " " + placeOf(targetLot) + ". " + many(sent) + " of us. Be there.", lot: targetLot, label: "The " + bare(b) });
+        else if (mem && mem.gangId === b.id) word({ boss: b, bossSays: "The " + bare(a) + " are on our block " + placeOf(targetLot) + ". Get over here.", lot: targetLot, label: "Our block" });
+        else if (close && !nearPlayer(targetLot.cx, targetLot.cz, 70) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "news", from: "City Desk", text: "Shooting " + placeOf(targetLot) + ", between the " + bare(a) + " and the " + bare(b) + ". Police ask people to keep away.", priority: 0 });
+      }
       // a war push rolls a drive-by car into the rival block — common on a heavy
       // assault, a real chance on any raid (capped in spawnDriveby so it's safe).
       if ((big && rng() < 0.8) || (!big && rng() < 0.35)) spawnDriveby(a, { x: targetLot.cx, z: targetLot.cz }, b);
       // raiding YOUR block? rally your gang to defend it
       if (b.isPlayer && CBZ.cityPlayerGangDefendTurf) {
         CBZ.cityPlayerGangDefendTurf(targetLot.cx, targetLot.cz);
-        CBZ.city && CBZ.city.big("" + a.name + " RAIDING YOUR TURF");
+        if (!word({ mine: "The " + bare(a) + " are on us " + placeOf(targetLot) + "! " + many(sent) + " of them!", lot: targetLot, label: "Your block" }) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: "Somebody on the block", text: "There's " + sent + " of the " + bare(a) + " outside your place " + placeOf(targetLot) + ".", priority: 2 });
       }
     } else {
       a.treasury += cost;   // refund — nobody was free to go
@@ -1117,16 +1123,13 @@
     best.pause = 0; best.path = null;
     if (!(best.raidT > 0)) best.raidT = 24 + rng() * 8;
     wbark(gang, best, BARK_DEFEND);
-    if (nearPlayer(lot.cx, lot.cz, 130)) {
-      CBZ.city && CBZ.city.note("" + (best.name || "A veteran") + " is holding the " + gang.name + " block.", 2.4);
-    }
   }
 
   // defender reinforcements ARRIVE BY CAR: a gang car rolls onto the contested
   // block spraying the attackers (the existing drive-by path is the arrival),
   // while up to three bodies posted on OTHER blocks converge to hold this one.
   function stageReinforcements(gang, lot, foe) {
-    const rolled = spawnDriveby(gang, { x: lot.cx, z: lot.cz }, foe || null);
+    spawnDriveby(gang, { x: lot.cx, z: lot.cz }, foe || null);
     let sent = 0;
     for (const m of gang.members) {
       if (sent >= 3) break;
@@ -1140,9 +1143,6 @@
       m.pause = 0; m.path = null; m.raidT = 18 + rng() * 8;
       sent++;
     }
-    if ((rolled || sent) && nearPlayer(lot.cx, lot.cz, 150)) {
-      CBZ.city && CBZ.city.note("" + gang.name + " reinforcements rolling in.", 2.2);
-    }
   }
 
   // the attacker commits a SECOND WAVE — a free launchWar re-runs the whole
@@ -1150,10 +1150,7 @@
   function stageSecondWave(a, lot, b) {
     if (!a || !b || b.isPlayer || !(a.warRemain > 0)) return;
     if (b.turf.indexOf(lot) < 0) return;                  // already flipped / moved on
-    const sent = launchWar(a, b, { lot, free: true });
-    if (sent && nearPlayer(lot.cx, lot.cz, 160)) {
-      CBZ.city && CBZ.city.note("" + a.name + " commits a second wave (" + sent + ").", 2.4);
-    }
+    launchWar(a, b, { lot, free: true });
   }
 
   // advance one gang's armed set-pieces (called from the upkeep tick while its
@@ -1261,9 +1258,6 @@
         if (dd < cd) { cd = dd; crier = m; }
       }
       if (crier) wbark(winner, crier, BARK_TAKEN);
-    }
-    if (nearPlayer(lot.cx, lot.cz, 90)) {
-      CBZ.city && CBZ.city.note("" + winner.name + " seized a block from " + loser.name + ".", 2.6);
     }
     if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud();
     return true;
@@ -1819,11 +1813,6 @@
       };
     }
     drivebys.push(db); activeDrivebys++;
-    if (nearPlayer(dbAtX(db), dbAtZ(db), 70)) {
-      CBZ.city && CBZ.city.note("" + gang.name + " rolling up...", 1.6);
-      // no engine sample in the bank; the first drive-by burst (shoot_smg) is the
-      // real audio cue, so we don't fake a roll-up with an unrelated "whoosh".
-    }
     return true;
   }
   CBZ.cityGangDriveby = spawnDriveby;
@@ -2246,11 +2235,16 @@
   }
 
   // which gang's turf is (x,z) inside? returns the gang record or null
+  /* WHOSE GROUND IS THIS: the house and the pavement before it. It was fourteen metres from the middle of the block, and the houses
+     are twenty-five metres wide since the downtown was rebuilt: the corner a crew stands on was nobody's, and a man who was told
+     to be around was never once around. */
   CBZ.cityGangOf = function (x, z) {
-    let best = null, bd = 14 * 14;
+    let best = null, bd = 8;
     for (const gang of CBZ.cityGangs) for (const lot of gang.turf) {
-      const dd = (lot.cx - x) * (lot.cx - x) + (lot.cz - z) * (lot.cz - z);
-      if (dd < bd) { bd = dd; best = gang; }
+      if (!lot || Math.abs(lot.cx - x) > 60 || Math.abs(lot.cz - z) > 60) continue;
+      const b = lot.building || {}, hw = (b.w || lot.w || 16) / 2, hd = (b.d || lot.d || 16) / 2, cx = isFinite(b.ox) && b.ox != null ? b.ox : lot.cx, cz = isFinite(b.oz) && b.oz != null ? b.oz : lot.cz;
+      const d = Math.hypot(Math.max(0, Math.abs(x - cx) - hw), Math.max(0, Math.abs(z - cz) - hd));
+      if (d < bd) { bd = d; best = gang; }
     }
     return best;
   };
@@ -2464,8 +2458,7 @@
     }
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(4);
     gang.lostTurfT = Math.max(gang.lostTurfT || 0, 8);
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("CORNER CLEARED");
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("The " + gang.name + " ran. " + (take > 0 ? "Their take for the block, $" + take + ", is on the pavement." : "The block is quiet."), 3);
+    word({ mine: take > 0 ? "They ran. That's their money on the ground." : "They ran.", street: take > 0 ? "They ran! They left their money!" : "They're gone. They really ran.", r: 26 });
   }
 
   // a member went down — the crew takes it personally. ESCALATION LADDER:
@@ -2477,7 +2470,10 @@
     // a player's kill raises `provoke` (what the turf guards, shoot-first and
     // the reprisal director read as "the set is on HIM") only if one of the
     // set saw it: see the witness test below
-    if (!byPlayer) gang.provoke = Math.min(1, gang.provoke + 0.25);
+    // (a man of theirs whom somebody ELSE killed is nothing to HIM. It raised `provoke` all the same, and two dead in a war
+    // between two sets were enough: hunters came for a man who had only walked past, and any corner of theirs shot at him on
+    // sight, peds.js turfIntruder. What it raises is what they have on with each other)
+    if (!byPlayer) gang.warIntensity = Math.min(3, (gang.warIntensity || 0) + 0.15);
     // RECENT-DEATH timer: while the player is actively massacring this crew, the
     // recruit tick stays shut off — a sustained push out-kills the trickle-back.
     if (byPlayer) gang.lastDownT = 6;
@@ -2543,6 +2539,22 @@
     }
   };
 
+  let comeT = 420;
+  function comeForHim() {
+    const pg = CBZ.cityGangs.find((q) => q && q.isPlayer), P = CBZ.player; if (!pg || !pg.turf || !pg.turf.length || !P || P.dead || !P.pos || (g.wanted | 0) >= 3 || pg.warRemain > 0) return false;
+    const lots = pg.turf.filter((l) => l && !l.demolished && nearPlayer(l.cx, l.cz, 420)); if (!lots.length) return false;
+    let best = null, bs = -1e9, at = null;
+    for (const q of CBZ.cityGangs) {
+      if (!q || q.isPlayer || q.absorbed || q.playerFriendly || !q.turf.length || q.warRemain > 0 || gangStrength(q) < 4 || CBZ.cityAreAllied && CBZ.cityAreAllied("player", q.id)) continue;
+      for (const l of lots) {
+        if (tooFar(q, l)) continue; const d = Math.hypot(q.center.x - l.cx, q.center.z - l.cz); if (d > 460) continue;
+        const s = -d * 0.4 + (g.playerGang && g.playerGang.tookFrom === q.id ? 260 : 0) + (q.hostility || 0) * 60 - (CBZ.cityGangStanding(q.id) || 0) + rng() * 40; if (s > bs) { bs = s; best = q; at = l; }
+      }
+    }
+    return !!best && launchWar(best, pg, { lot: at, hot: true }) > 0;
+  }
+  CBZ.cityGangComeForHim = comeForHim;      // (and for tools)
+
   // crew "strength" = live bodies, used by the war director to find the weak
   // gang a rival (or the player) can exploit, and to gate big assaults.
   function gangStrength(gang) {
@@ -2557,23 +2569,47 @@
     const P = CBZ.player, PA = playerActor();
     if (!P || !PA || P.dead || gang.isPlayer) return 0;
     const count = Math.min(6, 1 + Math.round((gang.hostility || 1)));
+    // whoever is nearest, and for as long as the way takes: any six of them were sent for twenty seconds, from wherever
+    // they stood, and turned round half way
+    const L = gang.members.filter(function (m) { return m && !m.dead && !m.inCar && !m.companion && !m.restraint && !(m.ko > 0) && !m._occupyGarrison && !m._scene && !m.controlled; })
+      .map(function (m) { return { m: m, d: Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) }; }).filter(function (q) { return q.d < 230; }).sort(function (a, b) { return a.d - b.d; });
     let sent = 0;
-    for (const m of gang.members) {
-      if (sent >= count) break;
-      if (m.dead || m.inCar || m.companion || m.restraint) continue;
-      // pull them off the post to hunt — they path to the player and engage
+    for (const q of L) {
+      if (sent >= count) break; const m = q.m;
       m.homeGuard = m.homeGuard || m.guard;
       m.rage = PA; m.state = "fight";
       m.target.set(P.pos.x, 0, P.pos.z);
-      m.raidT = 18 + rng() * 10; m.raidGang = null; m.pause = 0; m.path = null;
+      m.raidT = Math.max(m.hunting ? m.raidT || 0 : 0, 16 + q.d / 3 + rng() * 8); m.raidGang = null; m.pause = 0; m.path = null;
       m.hunting = true;
       sent++;
     }
-    if (sent && nearPlayer(gang.center.x, gang.center.z, 220)) {
-      CBZ.city && CBZ.city.big("" + gang.name + " sent a hit squad after you");
-    }
+    if (sent && !(gang._toldT > (CBZ.now || 0))) { gang._toldT = (CBZ.now || 0) + 150000; word({ mine: "The " + bare(gang) + " are out looking for you. " + many(sent) + " of them.", street: "Some of the " + bare(gang) + " were asking about you.", r: 10 }); }
     return sent;
   }
+
+  /* WHO SAYS IT. These things went to CBZ.city.note, which passes on what has a sender and drops the rest (city/mode.js
+     phoneWorthy): of a hundred and thirty-seven lines about the crews eighty-two were never read by anybody, and "sent a hit
+     squad after you" came from the police dispatcher. What is true, and near him, is said by somebody who knows it: a man of
+     his, to his face or down the telephone; the boss of the set he rides with; whoever is passing. Else nobody says it, and he
+     sees it or he does not. `{ mine, boss: gang, street, r (m, who passes), lot (put it on his map) }` -> was it said */
+  const bare = function (q) { return String(q && q.name || "them").replace(/^the /i, ""); };
+  const many = function (n) { return ["Nobody", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] || String(n); };
+  function placeOf(lot) { const b = lot && lot.building, n = b && b.name && !/abandon|derelict|vacant/i.test(b.name) ? String(b.name) : "", z = CBZ.cityZoneAt ? CBZ.cityZoneAt(lot.cx, lot.cz) : null; return n ? "by " + n : z && z.name ? "in " + z.name : "down the street"; }
+  function word(o) {
+    const P = CBZ.player; if (!P || !P.pos || P.dead) return false;
+    const pin = function (label) { if (o.lot && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(o.lot.cx, o.lot.cz, label || "There"); } catch (e) {} } };
+    if (o.mine) {
+      let m = null, bd = 1e9; for (const q of CBZ.cityPlayerGangMembers ? CBZ.cityPlayerGangMembers() || [] : []) { if (!q || q.dead || q.ko > 0 || q.restraint || !q.pos) continue; const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z); if (d < bd) { bd = d; m = q; } }
+      if (m) { if (!(bd < 22 && CBZ.citySay && CBZ.citySay(m, o.mine, m.tagColor || "#ffffff", 3.2)) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: m.name || "Your man", text: o.mine, priority: 2 }); pin(o.label); return true; }
+    }
+    if (o.boss && o.boss.boss && !o.boss.boss.dead && o.bossSays && CBZ.phoneNotify) { CBZ.phoneNotify({ app: "messages", from: o.boss.boss.name || bare(o.boss), text: o.bossSays, priority: 2 }); pin(o.label); return true; }
+    if (o.street && CBZ.citySay) {
+      let m = null, bd = o.r || 9; for (const q of CBZ.cityPeds || []) { if (!q || q.dead || q.gang || q.child || q.vendor || q.rage || q.ko > 0 || q.inCar || !q.pos || q.kind !== "civilian" || q.state === "flee" || q.state === "fight" || q.controlled) continue; const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z); if (d < bd) { bd = d; m = q; } }
+      if (m && CBZ.citySay(m, o.street, "#ffffff", 3)) return true;
+    }
+    return false;
+  }
+  CBZ.cityGangWord = word;
 
   // ============================================================
   //  DOOR-AWARE ATTACK ROUTING — the owner-filmed "gang walks/drives THRU a
@@ -2723,6 +2759,7 @@
   // ============================================================
   let shapeT = 0;
   const BARK_CALL = ["Spread out, keep 'em boxed in!", "Push! Hold this line!", "On me, don't bunch up!", "Squeeze 'em from both sides!"];
+  const BARK_FOUND = ["There he is!", "That's him! That's him!", "Over there!"];
   const BARK_DRY = ["I'm dry!", "I'm out, cover me!", "Gun's empty!"];
   const BARK_HIT = ["I'm hit, pulling back!", "I'm bleeding, I'm out!", "Can't stay up, falling back!"];
   const BARK_BAG = ["Grab the iron before the law shows.", "Pick that piece up, it's ours now.", "Sweep the street, take it all."];
@@ -3097,11 +3134,10 @@
 
   // ---- rob a gang's stash: THE one robbery. Two hands reach it: the count
   // table's take in a fitted hideout (interior_programs.js "countroom", which
-  // passes the table's loose count as opts.extra and its own line as
-  // opts.note), and interact.js's bare grab for a stash with no count room.
+  // passes the table's loose count as opts.extra), and interact.js's bare grab for a stash with no count room.
   CBZ.cityRobStash = function (lot, opts) {
     const st = lot && !lot.demolished && lot.building && lot.building.stash;
-    if (!st || st.looted) { CBZ.city && CBZ.city.note("Nothing left here.", 1.4); return 0; }
+    if (!st || st.looted) return 0;
     st.looted = true;
     const econ = CBZ.cityEcon;
     const take = Math.max(0, (st.cash | 0) + ((opts && opts.extra) | 0));
@@ -3110,7 +3146,6 @@
     if (st.weapon && econ) econ.add(st.weapon, 1);
     setStashLook(st, true);
     CBZ.city.addRespect(8);
-    CBZ.city.note(opts && opts.note ? opts.note(take) : "Their stash. $" + take + ". They will know by morning.", 2.6);
     if (CBZ.sfx) CBZ.sfx("coin");
     // the whole gang knows + the cops get a tip
     if (st.gang) CBZ.cityGangProvoke(st.gang, 1);
@@ -3267,7 +3302,7 @@
       out.push({ id: "player", isPlayer: true, founded: true, name: pg.name, color: pg.color, turf: packTurf(pg.turf), roster: {},
         crew: CBZ.cityPlayerGangCrewSave ? CBZ.cityPlayerGangCrewSave() : null });
     }
-    return { v: 1, seed: CBZ.WORLD_SEED >>> 0, towns: benchM() ? 1 : undefined, gangs: out };
+    return { v: 1, seed: CBZ.WORLD_SEED >>> 0, towns: benchM() ? 1 : undefined, wars: 1, gangs: out };
   }
   CBZ.cityGangsSerialize = serializeGangs;   // probe/debug read
 
@@ -3313,7 +3348,7 @@
   function despawnMember(m) {
     if (!m) return;
     m.dead = true; m.hp = 0; m.collected = true; m.culled = true;
-    m.rage = null; m.raidT = 0; m.raidGang = null; m.raidLot = null; m.hunting = false;
+    m.rage = null; m.raidT = 0; m.raidGang = null; m.raidLot = null; m.hunting = m._sawHim = false;
     if (m.tag && m.tag.parent) m.tag.parent.remove(m.tag);
     if (m.group && m.group.parent) m.group.parent.remove(m.group);
   }
@@ -3379,6 +3414,9 @@
     // and the crews it did know keep the towns they have now.
     const older = !!(benchM() && !blob.towns);
     if (older) blob = Object.assign({}, blob, { gangs: (blob.gangs || []).filter(function (r) { return r && (r.isPlayer || !r.absorbed || r.name); }) });
+    // A save from when they were at war every ten seconds (no `wars` mark) has crews in it with nobody left, whom he never met:
+    // those stand up again as they are at the start, on what ground they had. What he took over himself stays his.
+    const bled = !blob.wars, had = new Map(); if (bled) for (const gang of CBZ.cityGangs) if (gang && !gang.isPlayer) had.set(gang, gang.turf.slice());
     // 0) release every street-gang lot claim we're about to reassign (militia
     //    turf is militia.js's blob — its claims stay untouched; the player's
     //    only when the playergang restore path exists to rebuild it).
@@ -3408,7 +3446,8 @@
         if (gi >= 0) CBZ.cityGangs.splice(gi, 1);
         continue;
       }
-      for (const li of rec.turf || []) {
+      const ground = (rec.turf || []).length || !bled ? rec.turf || [] : (had.get(gang) || []).map(function (l) { return A.lots.indexOf(l); }).filter(function (i) { return i >= 0 && !(blob.gangs || []).some(function (r) { return r && (r.turf || []).indexOf(i) >= 0; }); });
+      for (const li of ground) {
         const lot = A.lots[li];
         if (!lot) continue;
         gang.turf.push(lot);
@@ -3423,11 +3462,12 @@
       gang.standing = rec.standing || 0;
       gang.hostility = rec.hostility || 0;
       gang.provoke = 0;
-      gang.recruitPool = rec.recruitPool | 0;
+      if (!bled) gang.recruitPool = rec.recruitPool | 0;
       if (rec.rosterCap) gang.rosterCap = rec.rosterCap;
       if (rec.peakTurf) gang.peakTurf = Math.max(gang.peakTurf || 0, rec.peakTurf);
       gang.playerFriendly = !!rec.playerFriendly;
       if (gang.playerFriendly) { gang.hostility = 0; gang.strikeT = 9e9; }
+      if (bled) continue;
       adjustRoster(gang, rec);
       // boss continuity: dead-at-save → drop the fresh spawn's boss and let the
       // existing succession tick crown the bench (or leave the crew leaderless);
@@ -3531,6 +3571,8 @@
       //      than they recruit, and a finite recruitPool means a determined push
       //      WIPES them for good). Fires ONE body, and only when the crew is calm,
       //      thinned, still has reserve, and the player isn't mid-massacre. ----
+      // (every morning there are a few more who would: a set that still stands on its ground does not run out of young men)
+      { const n = CBZ.dayCount ? CBZ.dayCount() | 0 : 0; if (gang._poolDay == null) gang._poolDay = n; if (n !== gang._poolDay) { gang._poolDay = n; if (!gang.isPlayer && gang.turf.length && gangStrength(gang) > 0) gang.recruitPool = Math.min(Math.round((gang.rosterCap || 0) * 0.6), (gang.recruitPool || 0) + Math.ceil((gang.rosterCap || 0) * 0.35)); } }
       if (gang.recruitT > 0) gang.recruitT -= dt;
       if (gang.recruitT <= 0) {
         gang.recruitT = gang.recruitInterval || 25;
@@ -3568,9 +3610,10 @@
       for (const m of gang.members) {
         if (!(m.raidT > 0)) continue;
         m.raidT -= dt;
+        if (m.hunting && !m._sawHim && nearPlayer(m.pos.x, m.pos.z, 24)) { m._sawHim = true; if (gang._barkT > 0) gang._barkT = 0; wbark(gang, m, BARK_FOUND); }
         if (m.raidT <= 0 && m.homeGuard && !m.dead) {
           m.guard = { x: m.homeGuard.x, z: m.homeGuard.z };
-          m.target.set(m.guard.x, 0, m.guard.z); m.pause = 0; m.path = null; m.raidGang = null; m.raidLot = null; m.hunting = false;
+          m.target.set(m.guard.x, 0, m.guard.z); m.pause = 0; m.path = null; m.raidGang = null; m.raidLot = null; m.hunting = m._sawHim = false;
           if (m._wRole !== "bag") clearWarRole(m);   // a mid-sweep bagger finishes; tend clears him
         }
       }
@@ -3627,13 +3670,10 @@
     // ---- DYNAMIC RIVAL-vs-RIVAL WAR DIRECTOR ----
     // A flush, aggressive crew picks on the WEAKEST nearby rival (exploitable:
     // bait two gangs into each other, then walk into the thinned-out turf).
-    warT -= dt;
+    warT -= dt; if (warClock > 0) warClock -= dt;
     if (warT <= 0) {
-      // FAR more frequent turf wars so the player regularly stumbles onto two
-      // crews shooting it out (was 18-34s). Still cadence-limited + treasury-gated
-      // in launchWar so it never spawns unbounded squads or bankrupts the economy.
-      warT = 8 + rng() * 9;
-      const live = CBZ.cityGangs.filter((x) => !x.isPlayer && !x.playerOwned && x.turf.length && gangStrength(x) >= 2);
+      warT = 8 + rng() * 9;          // (asked as often as that; warClock says when)
+      const live = warClock > 0 ? [] : CBZ.cityGangs.filter((x) => !x.isPlayer && !x.playerOwned && x.turf.length && gangStrength(x) >= 2);
       if (live.length >= 2) {
         // attacker bias: richest / most aggrieved crew presses first — and an
         // EXPANSIONIST archetype (cartel: high expandW) weighs in heavier, so
@@ -3652,17 +3692,18 @@
           // a cartel / expansionist crew mounts a full ASSAULT more readily (lower
           // treasury bar) so the land-hungry factions wage real, visible wars.
           const assault = (a.treasury || 0) > 650 || (a.warIntensity || 0) >= 1 || (a.expandW || 1) > 1.2;
-          launchWar(a, b, { assault });
-          // a flush, land-hungry aggressor can open a SECOND front the same tick —
-          // two simultaneous wars across the map (guarded so it never cascades:
-          // only when rich + expansionist, and only one extra).
-          if ((a.expandW || 1) > 1.25 && (a.treasury || 0) > 1100 && rivals.length > 1 && rng() < 0.5) {
-            const b2 = rivals[1];
-            if (b2 && b2 !== b) launchWar(a, b2, { assault: false });
-          }
+          // (two times in three it is a block near him, if they have one there: a war nobody sees is only a list getting shorter)
+          const by = rng() < 0.67 ? b.turf.filter((l) => nearPlayer(l.cx, l.cz, 260) && !tooFar(a, l)) : [];
+          launchWar(a, b, { assault, lot: by.length ? by[(rng() * by.length) | 0] : undefined });
         }
       }
     }
+
+    /* ---- AND SOMEBODY COMES FOR HIS. Every one of their directors left his ground out, so that what he had taken was his for
+       ever and his men stood on it for nothing. About once a day, sooner after he has taken a corner off somebody: the set he
+       took it from if it is still there, else whoever is nearest and no friend of his. They walk; his people ring him. ---- */
+    comeT -= dt;
+    if (comeT <= 0) comeT = comeForHim() ? 1500 + rng() * 1500 : 45;
 
     // ---- TURF CAPTURE resolution: a raid that cleared the lot flips it ----
     for (const a of CBZ.cityGangs) {

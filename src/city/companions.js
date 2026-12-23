@@ -146,7 +146,7 @@
     a.pos.x += dirX * speed * dt;
     a.pos.z += dirZ * speed * dt;
     if (CBZ.floorAt) {
-      var y = CBZ.floorAt(a.pos.x, a.pos.z);
+      var y = CBZ.floorAt(a.pos.x, a.pos.z, (a.pos.y || 0) + 0.5);
       if (y != null && isFinite(y)) a.pos.y = y;
     }
     faceHeading(a);

@@ -1626,6 +1626,7 @@
      (_allBoatsBounds), so a body nowhere near any of them skips the test. */
   const _allBoats = [];
   let _allBoatsStamp = -1;
+  const _hulls = []; let _hullsOf = -1, _hullsAt = -1e9;
   let _allBoatsBounds = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
   function allLiveMarineHulls(forceRefresh) {
     const stamp = CBZ._matrixOwnStamp || 0;
@@ -1654,16 +1655,24 @@
     if (cars && cars.length) {
       const mode = CBZ.game && CBZ.game.mode;
       const inWorld = CBZ.vehicleInWorld;
-      for (let i = 0; i < cars.length; i++) {
-        const c = cars[i];
-        if (!c || c.dead || c._airborne || !c.group || !c.group.parent || !c.pos) continue;
-        if (inWorld && mode && !inWorld(c, mode)) continue;
-        let isBoat = c._isMarineHull;
-        if (isBoat === undefined) {
-          isBoat = CBZ.isMarineHull ? !!CBZ.isMarineHull(c) : !!(c.model && c.model.body === "boat");
-          c._isMarineHull = isBoat;
+      // which of the city's vehicles are boats: looked up when one has come or gone, and once a second
+      const t = CBZ.now || 0;
+      if (cars.length !== _hullsOf || !(t - _hullsAt < 1000 && t >= _hullsAt)) {
+        _hullsOf = cars.length; _hullsAt = t; _hulls.length = 0;
+        for (let i = 0; i < cars.length; i++) {
+          const c = cars[i]; if (!c) continue;
+          let isBoat = c._isMarineHull;
+          if (isBoat === undefined) {
+            isBoat = CBZ.isMarineHull ? !!CBZ.isMarineHull(c) : !!(c.model && c.model.body === "boat");
+            if (c.group && c.group.parent) c._isMarineHull = isBoat;      // (kept once it stands in the world)
+          }
+          if (isBoat) _hulls.push(c);
         }
-        if (!isBoat) continue;
+      }
+      for (let i = 0; i < _hulls.length; i++) {
+        const c = _hulls[i];
+        if (c.dead || c._airborne || !c.group || !c.group.parent || !c.pos) continue;
+        if (inWorld && mode && !inWorld(c, mode)) continue;
         if (CBZ.cityWaterAt && !CBZ.cityWaterAt(c.pos.x, c.pos.z) && !(c._stab && c._stab.wet)) continue;
         hullSpecOf(c);
         addBoat(c);
