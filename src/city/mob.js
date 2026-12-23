@@ -466,7 +466,7 @@
       coarse: false, centroid: { x: spec.at.x, z: spec.at.z }, gone: false, events: [], width: spec.width || 16,
       support: spec.side !== "opposition",
       total: size, first: 0, born: 0, arrS: 0, arrT: 0, arrAcc: 0, inletN: 0, rad: 1, knotR: 1, kc: { x: 0, z: 0 },
-      clash: null, foeN: 0, foeL: [], heart: 1, men0: 0, full: Math.max(size, Math.round(+spec.full || 0)),
+      clash: null, foeN: 0, foeL: [], heart: 1, men0: 0, lull: 0, hush: 0, back: 0, backTo: 0, gassed: 0, full: Math.max(size, Math.round(+spec.full || 0)),
       top: null, rise: 0.002, jolt: 0, hotT: 0, mood: 0, press: 0, bar: null, give: 0, coolT: 0, push: 0, holdF: 0,
     };
     if (spec.arrive && spec.arrive.secs > 0) { m.arrS = +spec.arrive.secs; m.first = Math.min(size, Math.max(4, spec.arrive.first | 0 || 40)); m.size = m.first; }
@@ -513,7 +513,7 @@
      (arrive), and stand further out. Never past what form() was told it can come to. */
   function swell(id, total, secs) {
     const m = mobById(id); if (!m || m.stage === "disperse" || m.breached) return false; total = Math.min(m.full, Math.round(+total || 0)); if (total <= m.total) return false;
-    m.first = m.size; m.total = total; m.arrT = 0; m.arrS = secs > 0 ? +secs : 60; m.cap = Math.max(m.cap, capOf(m)); return true;
+    m.first = m.size; m.total = total; m.arrT = 0; m.arrS = secs > 0 ? +secs : 60; m.cap = rivalsOf(m).length ? capOf(m) : Math.max(m.cap, capOf(m)); return true;
   }
   /* TWO CROWDS IN ONE STREET SHARE WHAT IS DRAWN by how many of them there are: a
      second crowd used to take every body from the first (3000 against 3000 stood
@@ -638,6 +638,8 @@
     m.arrAcc += dt;
     if (m.arrAcc < 0.5) return;
     m.arrAcc = 0;
+    // whoever stands opposite makes room for them among those who are drawn: two crowds of a size are drawn as two of a size
+    if (rivalsOf(m).length) { const O = rivalsOf(m)[0], over = O.agents.length - capOf(O); if (over > 0) { O.cap = capOf(O); yieldRows(O, Math.min(40, over)); } }
     let n = Math.min(48, Math.round(m.cap * m.size / m.total) - m.born);
     if (n <= 0) return;
     if (room() < n && ST.make) ST.make(Math.min(m.cap - m.born, n * 8), m.G);
@@ -728,9 +730,20 @@
     if (L) men += thereOf(L) * (L.shields ? 1.6 : 1) * (L.kind === "army" ? 1.5 : L.kind === "guard" ? 1.25 : 1);
     return (men + B.iron) * MAN;
   }
+  /* THEY STOP. Somebody speaks to them, or the front rows have a lungful of gas: for so many seconds nobody goes at the
+     barrier, and it is seen. Who listens is quiet and stands where he is; who was gassed stands `back` metres further off.
+     What they gave way of the ground is the guards' again. (Before: gas emptied six metres of the front for as many
+     seconds, a speech changed a number, and the racks went over at the same moment either way.) */
+  function lull(id, secs, o) {
+    const m = mobById(id); if (!m || m.breached || m.stage === "disperse" || !(secs > 0)) return false; o = o || {};
+    m.lull = Math.max(m.lull, +secs); m.hush = Math.max(m.hush, +o.hush || 0); m.backTo = +o.back || 0; m.hotT = 0; m.coolT = 0; if (m.bar && m.stage === "confront") { setStage(m, "rally"); note(m, "back"); } return true;
+  }
   function tickBar(m, dt) {
     const B = m.bar;
     if (m.breached || m.stage === "disperse") return;
+    if (m.hush > 0) m.hush -= dt;
+    { const b = m.lull > 0 ? m.backTo : 0; m.back += clamp(b - m.back, -dt * 0.25, dt * 0.9); }
+    if (m.lull > 0) { m.lull -= dt; m.hotT = 0; m.push = 0; m.give = Math.max(0, m.give - 0.05 * dt); m.pressure = m.give / B.depth * 10; return; }
     // (with the others at their throats down the avenue nobody has a hand free for a gate)
     if (m.clash && m.clash.on) { m.push = 0; m.hotT = Math.min(m.hotT, HOT_FOR * 0.5); m.give = Math.max(0, m.give - 0.04 * dt); return; }
     if (m.stage === "rally" && m.hotT >= HOT_FOR) { m.coolT = 0; setStage(m, "confront", { line: m.line && !m.line.broken ? m.line.kind : "gate" }); }
@@ -757,7 +770,7 @@
     }
   }
   // how far the front stands forward of the muster line now
-  function advOf(m) { return m.bar ? m.press * 0.8 + groundOf(m) : 0; }
+  function advOf(m) { return m.bar ? m.press * 0.8 + groundOf(m) - m.back : 0; }
   // of that, the ground that was the guards' (the racks go over in the first metre: then it is chest to shield)
   function groundOf(m) { return m.give + 0.9 * Math.min(1, m.give / 1.2); }
 
@@ -1116,9 +1129,9 @@
         c.thrA -= dt; c.thrB -= dt;
         if (c.thrA <= 0) { c.thrA = 1.6 + h01(stepN, 1, 3) * 3; throwAcross(a, b); } if (c.thrB <= 0) { c.thrB = 1.6 + h01(stepN, 2, 3) * 3; throwAcross(b, a); }
         // (not while the second of them is still coming up the street: the first thirty of eleven thousand went for the other crowd by themselves, and it
-        // was over before anybody saw it. Two crowds, then the fight; and what each has to lose is counted from there)
+        // was over before anybody saw it. Two crowds, then the fight; and what each has to lose is counted from there: of two crowds of a size either can win)
         if (c.t > WARM && (a.mood >= 2 || b.mood >= 2) && a.size > a.total * 0.7 && b.size > b.total * 0.7 && !(a.scareT > 0) && !(b.scareT > 0)) {
-          c.on = true; c.t = 0; front(c); for (const m of [a, b]) { m.men0 = m.agents.length; m.heart = Math.max(m.heart, 0.35 + 0.65 * m.anger); } note(a.support ? b : a, "clash", { foe: (a.support ? a : b).id });
+          c.on = true; c.t = 0; front(c); for (const m of [a, b]) { m.men0 = m.agents.length; m.heart = Math.max(m.heart, 0.35 + 0.65 * m.anger) * (0.86 + 0.28 * h01(m.seed, 7, 99)); } note(a.support ? b : a, "clash", { foe: (a.support ? a : b).id });
           if (CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(c.x, c.z, 1.2); } catch (e) {} }
         }
         continue;
@@ -2736,6 +2749,7 @@
     m.chantPulse = Math.max(0, m.chantPulse - dt);
     const P = player();
     const near = P && Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) < 240;
+    if (m.hush > 0) m.chantT = Math.max(m.chantT, 2.2);                    // (they are listening)
     if (m.chantT <= 0 && m.chants.length && m.stage !== "disperse") {
       // (the angrier, the closer together: at the top one chant runs into the next)
       m.chantT = m.top != null ? 7.6 - 5 * clamp((m.anger - 0.2) / 0.7, 0, 1) + rng() * 2 : 5.5 + rng() * 3;
@@ -2762,7 +2776,7 @@
       const angry = m.stage === "confront" || m.stage === "breach" || m.stage === "inside";
       const cheer = angry ? 0.25 + m.anger * 0.3 : (m.support ? 0.55 : 0.25);
       const boo = m.top != null && !m.support ? 0.25 + m.anger * 0.75 : angry ? 0.6 + m.anger * 0.4 : (m.support ? 0.12 : 0.5);
-      const loud = m.top != null ? 0.35 + m.anger * 0.75 : 1;       // you hear it rise through the window
+      const loud = m.hush > 0 ? 0.22 : m.top != null ? 0.35 + m.anger * 0.75 : 1;       // you hear it rise through the window
       try { CBZ.crowdVoiceAt(m.centroid.x, m.centroid.z, { cheer: cheer, boo: boo, size: m.agents.length, volume: Math.min(1, 0.5 + m.agents.length / 500) * Math.min(1, loud) }); } catch (e) {}
     }
   }
@@ -3378,7 +3392,11 @@
     return out;
   }
   CBZ.mob = {
-    form: form, swell: swell,
+    form: form, swell: swell, lull: lull,
+    // gas again and again: each time fewer of them run, and not for so long
+    gassed: function (id) { const m = mobById(id); if (!m) return 0; const n = m.gassed++; lull(id, [270, 140, 60][Math.min(n, 2)], { back: [7, 5, 3][Math.min(n, 2)] }); return n + 1; },
+    // he is out there and says it to them: they stand better for it
+    hearten: function (id, d) { const m = mobById(id); if (!m) return false; m.heart = clamp(m.heart + (+d || 0), 0, 1.4); m.anger = clamp(m.anger + (+d || 0) * 0.3, 0, 0.9); return true; },
     march: march,
     line: line,
     confront: function (id) {

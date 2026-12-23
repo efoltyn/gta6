@@ -2393,7 +2393,11 @@
   // (People who have been given what they came for do not stand there for the
   // rest of it: PROT.eased is how much of the country's anger they let go of
   // tonight. Something new he does to them, and they have it all back.)
-  function boils() { const R = whyNow(); return clamp(0.26 + clamp(anger(), 0, 1.1) * 0.5 * (1 - (PROT.eased || 0)) + (R ? R.w * 0.3 : 0) + heavy() * heavy() * UNHEARD * (1 - (PROT.eased || 0)), 0.26, 1); }
+  /* A COUNTRY THAT HATES HIM DOES NOT COME OVER THE RACKS IN THE FIRST TWO MINUTES. What they brought with them beyond a sour
+     mood comes out as they are kept waiting (heavy), and goes in again when somebody has come out to them. At 40 the gate was
+     gone before he had crossed his own lawn, and nothing he did at the fifth minute changed the sixth. */
+  function felt() { const a = clamp(anger(), 0, 1.1); return a <= 0.4 ? a : 0.4 + (a - 0.4) * heavy(); }
+  function boils() { const R = whyNow(); return clamp(0.26 + felt() * 0.5 * (1 - (PROT.eased || 0)) + (R ? R.w * 0.3 : 0) + heavy() * heavy() * UNHEARD * (1 - (PROT.eased || 0)), 0.26, 1); }
   function boilsAt() { return 0.0016 + clamp(anger(), 0, 1) * 0.0016; }      // a second
   /* A CROWD NOBODY ANSWERS GETS HEAVIER. At the approval a term opens with they shouted for eight minutes and went home, every
      time, whatever he did or did not do: the racks, the storm, his own people coming up the avenue, all of it stood there for
@@ -3053,6 +3057,7 @@
         try { CBZ.mob.lob(x0, y0, z0, x1, z1, "gas"); } catch (e) {}
       }
       ORD.gategas = now(); why("gas", "the tear gas at the gate", 0.45);
+      { const n = CBZ.mob.gassed ? CBZ.mob.gassed(PROT.mob) : 1; PROT.told["ran" + n] = false; setTimeout(function () { gateSays("ran" + n, n === 1 ? "They're running, sir. The front's clear, for now." : n === 2 ? "Some of them are running. They've got wet rags this time." : "They don't run from it any more, sir."); }, 5200); }
       if (cap) say(cap, "Gas masks on! Fire tear gas!", "#ffd6b0", 3.2);
       if (!polAct("clear-protest", null)) { shock(-1.2); scandalUp(3); }
       else { scandalUp(3); }
@@ -3187,6 +3192,13 @@
   // what he says to them is about what they came for; the inherited
   // controversy has its own words, anything he did since has its answer (UNDO)
   function gateBeatsNow() {
+    const L = gateBeats0(), his = PROT.rival && CBZ.mob ? CBZ.mob.get(PROT.rival) : null;
+    // TWO CROWDS HEAR HIM: what he says to his own decides whether they stand there, and how
+    return his && his.stage !== "disperse" ? [{ line: "I see both of you. All the way down this street.",
+      a: { label: "Thank my people", say: "You came here for me, and I won't forget it. Stand where you are!", hearten: 0.35, anger: 0.06, shock: -0.4, react: "roar", news: "The President thanks the crowd that came for him. The other one hears it." },
+      b: { label: "Send my people home", say: "You who came for me: go home. Nobody gets hurt in my name today.", sendHome: true, anger: -0.06, shock: 0.8, react: "cheer", news: "The President sends his own supporters home from the Mansion." } }].concat(L) : L;
+  }
+  function gateBeats0() {
     const R = PROT.why || whyNow(), C = crisis();
     if (!R || R.key === "crisis") return (C && Array.isArray(C.gateBeats) && C.gateBeats.length) ? C.gateBeats : [];
     const U = undoOf(R);
@@ -3231,14 +3243,19 @@
     const gs = PROT.speech;
     if (!gs || !ch) { PROT.speech = null; return; }
     answered(0);                                     // (whatever he said, he came out and said it)
+    if (PROT.mob && CBZ.mob && CBZ.mob.lull) { const q = CBZ.mob.get(PROT.mob); if (q && !PROT.told.hush) { PROT.told.hush = true; if (q.stage === "confront" || q.mood === "angry" || q.mood === "furious") gateSays("listen", "They've stopped. They're listening to you, sir."); } CBZ.mob.lull(PROT.mob, gs.i ? 60 : 170, { hush: 26 }); }
+    // his own people are down the avenue, and they hear him too
+    const his = PROT.rival && CBZ.mob && CBZ.mob.get(PROT.rival);
+    if (his && ch.hearten && CBZ.mob.hearten) { CBZ.mob.hearten(PROT.rival, ch.hearten); try { CBZ.mob.react("cheer", PROT.rival); } catch (e) {} }
+    if (his && ch.sendHome) { try { CBZ.mob.disperse(PROT.rival, false); } catch (e) {} PROT.told.rivalEnd = true; gateSays("hisgo", "Yours are going home, sir. That's one thing less."); }
     if (CBZ.speech && CBZ.player) { try { CBZ.speech.lines([{ by: CBZ.player, line: ch.say, aloud: true }]); } catch (e) {} }
     if (ch.shock) shock(ch.shock);
     if (ch.scandal) scandalUp(ch.scandal);
     if (ch.news) news(ch.news);
-    const onCrisis = !PROT.why || PROT.why.key === "crisis";
+    const onCrisis = (!PROT.why || PROT.why.key === "crisis") && !ch.hearten && !ch.sendHome, first = gs.beats[0].a.hearten ? 1 : 0;
     if (ch.give) giveIn(true);
-    else if (onCrisis && gs.i === 0 && ch.anger < -0.25) { const C0 = crisis(); CRIS.id = C0.id; CRIS.how = "given"; whyNot("crisis"); PROT.heard = true; PROT.eased = 0.7; if (boils() < 0.56) PROT.until = Math.min(PROT.until, now() + sec(90)); }
-    else if (onCrisis && gs.i === 0 && ch.anger > 0.15) { const C0 = crisis(); CRIS.id = C0.id; CRIS.how = "defied"; why("crisis", C0.title, 0.6); }
+    else if (onCrisis && gs.i === first && ch.anger < -0.25) { const C0 = crisis(); CRIS.id = C0.id; CRIS.how = "given"; whyNot("crisis"); PROT.heard = true; PROT.eased = 0.7; if (boils() < 0.56) PROT.until = Math.min(PROT.until, now() + sec(90)); }
+    else if (onCrisis && gs.i === first && ch.anger > 0.15) { const C0 = crisis(); CRIS.id = C0.id; CRIS.how = "defied"; why("crisis", C0.title, 0.6); }
     if (ch.home && PROT.mob && CBZ.mob) { try { CBZ.mob.provoke(PROT.mob, PROT.heard ? -0.1 : 0.08, 0); } catch (e) {} if (PROT.heard) PROT.until = Math.min(PROT.until, now() + sec(40)); }
     if (PROT.mob && CBZ.mob) {
       if (ch.anger || ch.pressure) { try { CBZ.mob.provoke(PROT.mob, ch.anger || 0, ch.pressure || 0); } catch (e) {} }
@@ -3754,7 +3771,7 @@
     const voice = function (l) { if (CBZ.speech && CBZ.speech.say) pz(function () { return CBZ.speech.say(p, l, { secs: 4.6, force: true, important: true, ear: 220, loud: true }); }); };
     voice(L[0]); setTimeout(function () {
       if (p.dead || !PROT.active || !PROT.mob) { done(false); return; } voice(L[1]);
-      answered(0); try { CBZ.mob.provoke(PROT.mob, mine ? -0.14 : -0.06, 0); CBZ.mob.react(mine ? "roar" : "cheer", PROT.mob); } catch (e) {}
+      answered(0); if (CBZ.mob.lull) CBZ.mob.lull(PROT.mob, 120, { hush: 14 }); try { CBZ.mob.provoke(PROT.mob, mine ? -0.14 : -0.06, 0); CBZ.mob.react(mine ? "roar" : "cheer", PROT.mob); } catch (e) {}
       shock(mine ? -0.6 : -2.4); news(mine ? "Vice President " + n + " goes out to the crowd at the Mansion. The President does not." : "Vice President " + n + " takes the crowd's side at the Mansion gate.");
       setTimeout(function () { done(true, mine); }, 5200);
     }, 5400);

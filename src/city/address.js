@@ -902,7 +902,9 @@
     const me = myParty();
     const G = loyalGroups().map(function (q) { return { id: q.id, name: q.name, share: q.share, color: q.color != null ? q.color : colorOf(me), cap: q.party === me.id ? 0.6 : 0.25, shirt: q.party === me.id ? 0.35 : 0.15 }; });
     const stolen = !!o.stolen || !!(CBZ.transfer && CBZ.transfer.state && /refused|session/.test(CBZ.transfer.state().phase || ""));
-    const size = crowdSize(loyalGroups(), stolen);
+    // (to his own house, with the others standing before it, half as many again come: they have seen it on the news)
+    const foes = P.id === "mansion" && CBZ.presidentPublic && CBZ.presidentPublic.protests && CBZ.presidentPublic.protests().length > 0;
+    const size = Math.round(crowdSize(loyalGroups(), stolen) * (foes ? 1.5 : 1));
     // if protesters already hold the Mansion pen, post loyalists across the
     // avenue outside z >= gz + 10 facing -Z so two rival crowds clash cleanly
     // without spilling into the gate or facing into the east fence
