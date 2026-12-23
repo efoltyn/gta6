@@ -23,7 +23,7 @@
        ally(a, b, on) allied(a, b)      a pact
        conquer(by, i) free(i)           it has lost: the other flag, the other's word, most of the money. And back
        day()                            one day of all sixteen; a pure step over what is saved
-   Kept with the life: cityWorld.realm { v, day, r: { i: { h: [put, size], b: [put, size], over } }, pact: ["a|b"] }
+   Kept with the life: cityWorld.realm { v, day, r: { i: { h: [put, size], b: [put, size], over } }, pact: ["a|b"], feel: { "a|b": n } }
    LOAD: after places.js and flags.js, before nation.js (polity.js asks it what a country begins with)                       */
 (function(C){
   "use strict";
@@ -53,6 +53,7 @@
   /* WHO LIKES WHOM before anybody has done anything, and why (what is said of it) */
   const OLD=[[14,13,45,"They eat each other's bread. Half of Rivergate has an aunt in the orchards."],[9,11,50,"The mine and the smelter. One is nothing without the other."],[7,10,38,"Fuel for wings. It has always been so."],[5,4,34,"The fish comes from there, and so does the money."],
     [4,12,-52,"Two harbours and one sea."],[8,15,-56,"They hold our men behind that gate, and call it law."],[6,2,-46,"Soldiers on leave, and a valley that has had enough of them."],[0,14,-30,"Each of them thinks it is the capital."],[1,6,-28,"Coldwater wants the crossing. Everybody wants the crossing."],[3,12,28,"The light on the rock is for their ships."]];
+  const old=B=>B.feel||(B.feel={});
   const same=t=>typeof t==="string"?t:"";
   const N=F.places.length,short=i=>F.name?F.name(i):F.places[i]&&F.places[i][0]||"",id=i=>i===0?"republic":"frontier"+i,index=s=>s==="republic"||s==="libertyville"?0:(/^frontier(\d+)$/.exec(same(s))||[])[1]|0||-1;
   const rec=i=>C.polity&&C.polity.get?C.polity.get(id(i)):null,sun=()=>C.dayCount?C.dayCount()|0:0;
@@ -87,9 +88,10 @@
     size:(i,what)=>row(i)[KEY[what]][1],
     put(i,what,n){const q=row(i)[KEY[what]];if(!q||!i&&what==="house")return 0;n=Math.min(Math.round(num(n)),Math.max(0,Math.floor(R.money(i))));if(!(n>0)||!R.pay(i,n))return 0;q[0]+=n;return n;},
     worn(i,what,share){const q=row(i)[KEY[what]];if(q&&share>0&&(i||what==="base"))q[0]=Math.round(q[0]*(1-Math.min(1,share)));},
-    likes:(a,b)=>a===b?100:Math.round(clamp(-100,100,before(a,b)+(C.relations?num(C.relations.get(id(a),id(b))):0))),
+    likes:(a,b)=>a===b?100:Math.round(clamp(-100,100,before(a,b)+num(old(book())[pair(a,b)])+(C.relations?num(C.relations.get(id(a),id(b))):0))),
     why:(a,b)=>{const o=OLD.find(q=>pair(q[0],q[1])===pair(a,b));return o?o[3]:"";},
-    sour(a,b,n){if(C.relations&&a!==b)C.relations.set(id(a),id(b),num(C.relations.get(id(a),id(b)))+n);return R.likes(a,b);},
+    // (kept here: relations.js forgets a point every pace day, two and a half minutes. A war is there as well, while it is fought)
+    sour(a,b,n){if(a===b)return 100;const f=old(book()),k=pair(a,b);f[k]=Math.round(clamp(-80,80,num(f[k])+n)*10)/10;if(!f[k])delete f[k];return R.likes(a,b);},
     allied:(a,b)=>a===b||book().pact.includes(pair(a,b)),
     ally(a,b,on){const P=book().pact,k=pair(a,b),n=P.indexOf(k);if(a===b||row(a).over!=null||row(b).over!=null)return false;if(on===false){if(n>=0)P.splice(n,1);}else if(n<0)P.push(k);return true;},
     // whom it obeys in the end (nobody rules over a ruled one)
@@ -117,6 +119,7 @@
   const want=(what,p)=>{let s=0;for(const n of STEPS[what])if(p>=n)s++;return s;};
   function grow(i,what){const q=row(i)[KEY[what]],up=want(what,q[0]),s=q[1],to=up>s?s+1:up<s&&q[0]<STEPS[what][s-1]*HOLD?s-1:s;if(to!==s){q[1]=to;for(const f of R.onSize)try{f(i,what,s,to);}catch(e){console.error("[realm]",e);}}}
   R.day=()=>{
+    {const f=old(book());for(const k in f){f[k]=Math.round((f[k]-Math.sign(f[k])*Math.min(1.5,Math.abs(f[k])))*10)/10;if(!f[k])delete f[k];}}      // (time heals, slowly)
     for(let i=1;i<N;i++){
       const q=row(i),n=income(i);if(q.over!=null){R.earn(i,n*.4);R.earn(q.over,n*.6);}else R.earn(i,n);
       const k=keep(i);if(k&&!R.pay(i,k)){R.worn(i,"house",KEEP);R.worn(i,"base",KEEP);}
