@@ -843,6 +843,10 @@
     // per-office special-casing needed.
     if (rec.govType === "monarchy") return;
     const race = ensureRace(id);
+    // What the player holds in Frontier is kept or lost by the count at noon (src/frontier/chair.js), and by nothing else:
+    // a campaign that was on when he took the chair would have put its winner in it a day later.
+    const FR = CBZ.frontier;
+    if (FR && FR.keeps && FR.keeps(id)) { race.phase = null; race.candidates = []; race.pledged = false; return; }
     if (race.phase === "campaign") {
       if (day >= race.electionDay) { resolve(id, rec, race, day); return; }
       campaignDay(id, rec, race, day);
@@ -858,9 +862,7 @@
     }
     // A MAYOR WHO STANDS IN HIS TOWN (src/frontier) stays in office until somebody comes for the chair: a count every
     // seventeen minutes put a stranger's name on it while the same woman went on standing before her hall.
-    // What the player holds there is kept or lost by the count at noon (src/frontier/chair.js), and by nothing else.
-    const FR = CBZ.frontier;
-    if (FR && (FR.keeps && FR.keeps(id) || FR.holder && FR.holder(id) && !race.pledged && rec.office.holder && !isPlayerSid(rec.office.holder))) {
+    if (FR && FR.holder && FR.holder(id) && !race.pledged && rec.office.holder && !isPlayerSid(rec.office.holder)) {
       if (rec.office.termDay != null && day >= rec.office.termDay - CAMPAIGN_DAYS) rec.office.termDay = day + termDaysFor(rec);
       return;
     }
