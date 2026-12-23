@@ -334,7 +334,7 @@
     zoned = true;
     // the card names the OBJECT in front of you, never the system behind it
     CBZ.interactions.describe("roofstash", function (st) {
-      return { label: st && st.kind === "case" ? "A hard case" : "A duffel bag", note: "" };
+      return { label: st && st.kind === "case" ? "Hard case" : "Duffel bag", note: "" };
     });
     CBZ.interactions.registerZone({
       id: "zone-roofstash", thumb: "armed", near: 2.4, kind: "roofstash", prio: 11,

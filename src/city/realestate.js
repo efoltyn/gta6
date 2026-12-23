@@ -843,7 +843,7 @@
       ],
     });
     if (I.describe) {
-      I.describe("homedoor", function (t) { return { label: t.lot ? nameOf(t.lot) : "The door", note: CBZ.shopNight && CBZ.shopNight.note(t.door) || "locked" }; });
+      I.describe("homedoor", function (t) { return { label: t.lot ? nameOf(t.lot) : "", note: CBZ.shopNight && CBZ.shopNight.note(t.door) || "locked" }; });
       I.describe("homesafe", function (t) {
         const c = stashOf(t.lot).cash, H = stashOf(t.lot).hit;
         const b = bags(t);

@@ -96,16 +96,16 @@
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
     F.fixtures({id:"renner-gate",kind:"rennergate",prio:8,
       list:(ctx,px,pz)=>{const L=P.life;if(!L||L.alarm>0||Math.abs(px-P.x)>90||Math.abs(pz-P.z)>80)return null;const o=[];const q=L.gateman;if(q&&!q.dead&&!(q.ko>0)&&!q.rage&&!q._ladder&&Math.hypot(q.pos.x-px,q.pos.z-pz)<6)o.push({who:"gate",ped:q,x:q.pos.x,y:1.2,z:q.pos.z});const s=P.service;if(Math.abs(P.x+s.x-px)<3&&Math.abs(P.z+W.z0-pz)<3)o.push({who:"door",x:P.x+s.x,y:1.2,z:P.z+W.z0});return o.length?o:null;},
-      reach:r=>r.who==="gate"?5.4:2.6,dot:()=>-.2,name:r=>r.who==="gate"?"The man at the gate":"Kitchen door",
+      reach:r=>r.who==="gate"?5.4:2.6,dot:()=>-.2,name:r=>r.who==="gate"?"Gate guard":"Kitchen door",
       verbs:[
-        {id:"renner-expected",slot:"e",prio:9,label:()=>"I'm expected",canShow:r=>r.who==="gate"&&!(P.life.pass&&P.life.pass.kind!=="kitchen"),onSelect:r=>{const L=P.life,d=P.now(),w=worn();
+        {id:"renner-expected",slot:"e",prio:9,label:()=>"Ask to enter",canShow:r=>r.who==="gate"&&!(P.life.pass&&P.life.pass.kind!=="kitchen"),onSelect:r=>{const L=P.life,d=P.now(),w=worn();
           if(L.pass){P.openGate(12);return;}if(armed()){say(r.ped,"Not with that in your hand.");return;}
           if(!d.partyNight){say(r.ped,d.away?"He is out. He is always out at this hour.":"Not by me you're not.");return;}if(!d.party){say(r.ped,d.n<20?"From eight. Come back dressed.":"It's over. Go home.");return;}
           if((L.shownOut||0)>0){say(r.ped,"I know your face. No.");return;}if(!P.dressed(w)){say(r.ped,"In that? No.");return;}
           L.pass={kind:"guest"};P.openGate(14);say(r.ped,"Good evening. Follow the lamps, on the left.");}},
-        {id:"renner-in",slot:"e",prio:9,label:()=>"Open up",canShow:r=>r.who==="gate"&&!!P.life.pass&&P.life.pass.kind!=="kitchen",onSelect:()=>P.openGate(14)},
-        {id:"renner-whose",slot:"q",prio:7,label:()=>"Whose house is this?",canShow:r=>r.who==="gate",onSelect:r=>{const d=P.now();say(r.ped,["Mr Renner's. Freight. Move along.",d.away?"He's in town till five. So move along.":"Somebody who likes it quiet.",d.partyNight?"There's a party tonight. Not for you.":"Private road, friend."][(C.dayCount?C.dayCount():0)%3]);}},
-        {id:"renner-delivery",slot:"e",prio:9,label:()=>"Delivery for the kitchen",canShow:r=>r.who==="door"&&!P.life.pass,onSelect:()=>{const L=P.life,d=P.now();if(!d.delivery){note(d.staff?"Nobody comes. Deliveries are let in at half past ten.":"Nobody comes. There is no light in the kitchen.",3);return;}if(armed()||!P.working(worn())){note("The cook looks through the bars at your clothes and shuts the hatch.",3);return;}L.pass={kind:"kitchen"};L.svcT=12;note("\"On the table. And wipe your feet.\"",3);}},
+        {id:"renner-in",slot:"e",prio:9,label:()=>"Open gate",canShow:r=>r.who==="gate"&&!!P.life.pass&&P.life.pass.kind!=="kitchen",onSelect:()=>P.openGate(14)},
+        {id:"renner-whose",slot:"q",prio:7,label:()=>"Ask owner",canShow:r=>r.who==="gate",onSelect:r=>{const d=P.now();say(r.ped,["Mr Renner's. Freight. Move along.",d.away?"He's in town till five. So move along.":"Somebody who likes it quiet.",d.partyNight?"There's a party tonight. Not for you.":"Private road, friend."][(C.dayCount?C.dayCount():0)%3]);}},
+        {id:"renner-delivery",slot:"e",prio:9,label:()=>"Deliver",canShow:r=>r.who==="door"&&!P.life.pass,onSelect:()=>{const L=P.life,d=P.now();if(!d.delivery){note(d.staff?"Nobody comes. Deliveries are let in at half past ten.":"Nobody comes. There is no light in the kitchen.",3);return;}if(armed()||!P.working(worn())){note("The cook looks through the bars at your clothes and shuts the hatch.",3);return;}L.pass={kind:"kitchen"};L.svcT=12;note("\"On the table. And wipe your feet.\"",3);}},
       ]});
   }
   let clock=0;

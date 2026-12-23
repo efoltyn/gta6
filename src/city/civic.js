@@ -973,13 +973,13 @@
   //  THE TABLES — verb, hours, services. One place, per the seam contract.
   // ============================================================
   const VERB = {
-    courthouse:  { verb: "See the clerk of the court", sub: "pay your fine · court records · pardons" },
-    federal:     { verb: "Sign in at the federal desk", sub: "informant desk · no weapons past the arch" },
-    library:     { verb: "Ask at the reference desk",   sub: "the archives · the voter rolls · free" },
-    cityannex:   { verb: "Step up to the filing window", sub: "file for office · declare a platform" },
-    postoffice:  { verb: "Step up to the window",        sub: "delivery runs · collect your mail" },
+    courthouse:  { verb: "See clerk", sub: "pay your fine · court records · pardons" },
+    federal:     { verb: "Sign in", sub: "informant desk · no weapons past the arch" },
+    library:     { verb: "Ask at desk",   sub: "the archives · the voter rolls · free" },
+    cityannex:   { verb: "Talk to clerk", sub: "file for office · declare a platform" },
+    postoffice:  { verb: "Talk to clerk",        sub: "delivery runs · collect your mail" },
     dmv:         { verb: "Take a ticket",                sub: "title a vehicle · and then wait" },
-    firestation: { verb: "Talk to the house watch",      sub: "sign on for a call" },
+    firestation: { verb: "Talk to watch",      sub: "sign on for a call" },
   };
   // Government hours, because they are also the joke. The fire house never
   // closes — hours() returns null for it, which sends shopShut() down its
@@ -1012,7 +1012,7 @@
           { key: "t", label: qLabel(), fn: takeTicket, note: "the queue is the mechanic" },
           { key: "n", label: regLabel(), fn: registerCar, note: "writes car.stolen / car.owned" },
         ];
-        if (run() && run().rig) s.push({ key: "m", label: "Grease the records clerk " + fmt$(RIG_COST) + dim("a crime"), fn: rigRecords });
+        if (run() && run().rig) s.push({ key: "m", label: "Bribe clerk " + fmt$(RIG_COST) + dim("a crime"), fn: rigRecords });
         return s;
       }
       case "library":
@@ -1029,7 +1029,7 @@
         const s = [
           { key: "i", label: informLabel(), fn: inform, note: "real gang treasury + real hostility" },
         ];
-        if (gangList().length > 1) s.push({ key: "n", label: "Name a different crew" + dim("pull the next file"), fn: informNext });
+        if (gangList().length > 1) s.push({ key: "n", label: "Next crew" + dim("pull the next file"), fn: informNext });
         const seat = canRequest() ? holdsSeat() : null;
         if (seat) s.push({ key: "u", label: "Post the Guard" + dim("as " + titleOf(seat.rec)), fn: federalRequest });
         return s;
@@ -1041,7 +1041,7 @@
           { key: "l", label: polLabel(), fn: cyclePolice },
         ];
         const o = offices();
-        if (o && o.length > 1) s.push({ key: "o", label: "Another seat on the list" + dim(o.length + " up"), fn: nextOffice });
+        if (o && o.length > 1) s.push({ key: "o", label: "Next seat" + dim(o.length + " up"), fn: nextOffice });
         return s;
       }
       case "firestation":

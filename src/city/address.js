@@ -378,16 +378,16 @@
     { id: "safety", label: "Promise safety", say: "Nobody in this country will be afraid to walk home. Not on my watch." },
     { id: "taxes", label: "Promise tax cuts", say: "Your taxes are coming down. That is a promise." },
     { id: "peace", label: "Promise peace", say: "I will bring our people home. I will end this." },
-    { id: "elections", label: "Promise fair elections", say: "This country will vote, and every vote will count." },
+    { id: "elections", label: "Promise a vote", say: "This country will vote, and every vote will count." },
   ];
   const POLICIES = [
-    { order: "curfew", label: "Announce a curfew", say: "From tonight there is a curfew. Stay off the streets after dark." },
-    { order: "taxdown", label: "Announce a tax cut", say: "I am cutting your taxes, as of tomorrow morning." },
-    { order: "taxup", label: "Announce a tax rise", say: "We will all pay a little more. It is the only honest way." },
-    { order: "police", label: "Fund the police", say: "I am putting more police on your streets. Starting tonight." },
-    { order: "amnesty", label: "Announce an amnesty", say: "I am granting an amnesty. Come home. Start again." },
-    { order: "guard", label: "Call out the Guard", say: "I have called out the National Guard to keep order." },
-    { order: "wall", label: "Announce the wall", say: "We are building the wall. Every metre of it." },
+    { order: "curfew", label: "Order curfew", say: "From tonight there is a curfew. Stay off the streets after dark." },
+    { order: "taxdown", label: "Cut taxes", say: "I am cutting your taxes, as of tomorrow morning." },
+    { order: "taxup", label: "Raise taxes", say: "We will all pay a little more. It is the only honest way." },
+    { order: "police", label: "Fund police", say: "I am putting more police on your streets. Starting tonight." },
+    { order: "amnesty", label: "Grant amnesty", say: "I am granting an amnesty. Come home. Start again." },
+    { order: "guard", label: "Call the Guard", say: "I have called out the National Guard to keep order." },
+    { order: "wall", label: "Build the wall", say: "We are building the wall. Every metre of it." },
   ];
   const APOLOGY = {
     curfew: "the curfew", martial: "the soldiers on our streets", taxup: "the tax rise", crackdown: "the crackdown",
@@ -547,7 +547,7 @@
       if (verbs[s.verb]) continue;
       verbs[s.verb] = 1; out.push(s);
     }
-    if (said.length >= MIN_SAID) out.push({ verb: "end", label: "Good night", line: "Good night, and God bless this country." });
+    if (said.length >= MIN_SAID) out.push({ verb: "end", label: "End speech", line: "Good night, and God bless this country." });
     return out;
   }
 

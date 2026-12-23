@@ -1065,8 +1065,8 @@
   // what stands by the thumb beside the money (city/ladder.js answers)
   function replies(k) {
     if (k !== pack || k.state !== "scene") return []; const out = [];
-    if ((g.cash | 0) < 1) out.push({ id: "night-pockets", label: "Turn out your pockets", fn: function () { pockets(k); } });
-    if (!k.bluffed && !S.gun) out.push({ id: "night-bluff", label: "Reach for your belt", fn: function () { belt(k, k.lead); } });
+    if ((g.cash | 0) < 1) out.push({ id: "night-pockets", label: "Show pockets", fn: function () { pockets(k); } });
+    if (!k.bluffed && !S.gun) out.push({ id: "night-bluff", label: "Fake a gun", fn: function () { belt(k, k.lead); } });
     return out;
   }
   // whoever is owed an answer, or owes you one: the homeless man who has asked, the man who went through your coat
@@ -1084,7 +1084,7 @@
     I.register("ped", {
       id: "night-bluff", slot: "f", prio: 94, campaignSafe: true,
       canShow: function (p) { const k = p && p._nightJob; return !!(k && k === pack && k.state === "scene" && k.lead === p && !k.bluffed && !S.gun); },
-      label: "Reach for your belt",
+      label: "Fake a gun",
       onSelect: function (p) {
         belt(p._nightJob, p);
       },
@@ -1092,14 +1092,14 @@
     I.register("ped", change = {
       id: "night-change", slot: "e", prio: 92, campaignSafe: true,
       canShow: function (p) { return !!(beg && beg.man === p && beg.said && !beg.gave && (g.cash | 0) >= 5); },
-      label: function () { return beg && beg.saw ? "Who was it? $5" : "Give $5"; },
+      label: function () { return beg && beg.saw ? "Ask who, $5" : "Give $5"; },
       onSelect: function (p) { if (!beg || beg.man !== p) return; beg.gave = true; beg.at = 0; if (CBZ.city) CBZ.city.addCash(-5); p.cash = (p.cash || 0) + 5; lastCash = g.cash | 0; if (CBZ.sfx) CBZ.sfx("coin"); p._nightOwes = nightNo(); if (CBZ.citySay) CBZ.citySay(p, tip(p)); },
     });
     // the man who went through your coat, once you know him
     I.register("ped", mine = {
       id: "night-mine", slot: "e", prio: 93, campaignSafe: true,
       canShow: function (p) { return !!(took && took.told && took.man === p && !p.dead && !(p.ko > 0) && !p.rage && (p.cash | 0) > 0); },
-      label: "That's my money",
+      label: "Demand money",
       onSelect: function (p) {
         const n = Math.min(took.n, p.cash | 0), gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()), nerve = (p.aggr || 0.5) * 0.7 + 0.45 * hash(81) + (p.armed ? 0.15 : 0); lose(); p.pause = 0; p.state = "walk";
         if (gun || nerve < 0.62 + 0.3 * clamp01(S.level / 80)) { p.cash = (p.cash | 0) - n; if (CBZ.city) CBZ.city.addCash(n); lastCash = g.cash | 0; if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.citySay) CBZ.citySay(p, "All right, all right. You were asleep. Here."); if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(p, CBZ.player.pos.x, CBZ.player.pos.z); }
@@ -1131,7 +1131,7 @@
       find: function () { const p = pack && pack.state === "scene" && pack.lead, e = p && p._ladder; return e && !e.paid && (g.cash | 0) > 0 && hyp(p.pos.x - CBZ.player.pos.x, p.pos.z - CBZ.player.pos.z) < 4 ? p : null; },
       options: [{ id: "car-pay", slot: "e", campaignSafe: true, label: function (p) { return "Pay $" + Math.min(g.cash | 0, p._ladder ? p._ladder.take : 0); }, onSelect: function (p) { if (CBZ.cityLadder) CBZ.cityLadder.pay(p); } }],
     });
-    if (I.describe) { I.describe("carrobbed", function (p) { return { label: p && p.nameKnown ? p.name : "The man at the window", note: "" }; }); I.describe("roughsleep", function (t) { return { label: t && t.rough === "ground" ? "The wall" : "The bench", note: "Out in the open, with your pockets on you." }; }); I.describe("carsleep", function () { return { label: "The car", note: "Doors shut. It has windows." }; }); }
+    if (I.describe) { I.describe("carrobbed", function (p) { return { label: p && p.nameKnown ? p.name : "", note: "" }; }); I.describe("roughsleep", function (t) { return { label: t && t.rough === "ground" ? "" : "Bench", note: "Out in the open, with your pockets on you." }; }); I.describe("carsleep", function () { return { label: "Car", note: "Doors shut. It has windows." }; }); }
   }
 
   /* ================================================================ THE TICK

@@ -201,10 +201,10 @@
     const e = enemyOf(S, me), b = blameOf(S, me);
     const out = [
       { label: "Call for calm", act: { type: "post", v: "calm" } },
-      { label: "Blame " + cname(S, b) + " for prices", act: { type: "post", v: "blame", t: b } },
+      { label: "Blame " + cname(S, b), act: { type: "post", v: "blame", t: b } },
       { label: "Threaten " + cname(S, e), act: { type: "post", v: "threaten", t: e } },
-      { label: "Promise lower prices", act: { type: "post", v: "promise" } },
-      { label: "Deny the story", act: { type: "post", v: "deny" } },
+      { label: "Promise cuts", act: { type: "post", v: "promise" } },
+      { label: "Deny story", act: { type: "post", v: "deny" } },
       { label: "Attack the press", act: { type: "post", v: "enemies" } },
       { label: "Claim victory", act: { type: "post", v: "victory" } },
     ];

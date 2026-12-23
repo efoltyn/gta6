@@ -197,8 +197,8 @@ step(3);
 { let out = [], asked = null, warned = null; const N = ["Ann Lee", "Bo Dahl", "Cy Fox", "Di Moss", "Ed Poe"].map((n, i) => ({ id: "x" + i, name: n, title: "Senator", gender: i ? "m" : "f" }));
   CBZ.sentMen = { heads: () => ({ general: "army", cia: "cia" }), out: (r) => out.filter((o) => !r || o.role === r), names: () => N, ask: (role, id, verb) => { asked = role + " " + id + " " + verb; return verb === "kill" ? { ok: false, line: "Not this one, sir." } : { ok: true, line: "We'll pick her up." }; }, callOff: () => { const n = out.length; out = []; return n; }, warn: (id) => { warned = id; return true; } };
   const lab = (c) => (c && c.choices || []).map((x) => x.label), end = () => { if (A.conv()) A.hangup(); };
-  end(); let c = A.call("general"); ok(lab(c).length <= 5 && lab(c).includes("There's a name") && lab(c)[lab(c).length - 1] === "I need your resignation", "the General: five at most, the name among them, the resignation still there: " + lab(c).join(" / "));
-  end(); c = A.call("general"); A.choose("name"); c = A.conv(); ok(c && c.line === "Who?" && lab(c).length === 4 && lab(c)[3] === "Somebody else", "he asks who: " + lab(c).join(" / ")); A.choose("more"); ok(lab(A.conv())[0].startsWith("Di Moss"), "the next names"); A.choose("who:x3"); ok(lab(A.conv()).join() === "Bring him in,Have him killed,Never mind", "what you want done: " + lab(A.conv()).join(" / "));
+  end(); let c = A.call("general"); ok(lab(c).length <= 5 && lab(c).includes("Name target") && lab(c)[lab(c).length - 1] === "Fire", "the General: five at most, the name among them, the resignation still there: " + lab(c).join(" / "));
+  end(); c = A.call("general"); A.choose("name"); c = A.conv(); ok(c && c.line === "Who?" && lab(c).length === 4 && lab(c)[3] === "More names", "he asks who: " + lab(c).join(" / ")); A.choose("more"); ok(lab(A.conv())[0].startsWith("Di Moss"), "the next names"); A.choose("who:x3"); ok(lab(A.conv()).join() === "Arrest him,Kill him,Cancel", "what you want done: " + lab(A.conv()).join(" / "));
   A.choose("kill"); ok(asked === "general x3 kill" && spoken[spoken.length - 1] === "Not this one, sir.", "he says no on the line: " + spoken[spoken.length - 1]);
   end(); out = [{ role: "general", pid: "rival", state: "drive", result: null, warned: false }]; c = A.call("general"); ok(lab(c).includes("Call them off"), "they are on the road: " + lab(c).join(" / ")); A.choose("calloff"); ok(!out.length, "called off"); end(); CBZ.sentMen = null; }
 
@@ -286,7 +286,7 @@ rebuild();
 ok(CBZ.dissent.status().coupDay != null, "the troops move again");
 // call the General: he is cold, and can be relieved
 conv = A.call("general");
-ok(conv && conv.line === "Yes?" && conv.choices[0].id === "resign" && conv.choices[0].label === "I need your resignation", "a disloyal General answers 'Yes?' and his resignation is the first thing on the line");
+ok(conv && conv.line === "Yes?" && conv.choices[0].id === "resign" && conv.choices[0].label === "Fire", "a disloyal General answers 'Yes?' and his resignation is the first thing on the line");
 r = A.choose("resign");
 ok(r && r.ok && cab.general.dead && CBZ.presidentStaff.vacant("general"), "relieving him empties the chair (president_staff.js dismiss)");
 step(3);

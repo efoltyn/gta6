@@ -369,11 +369,11 @@
     return list;
   }
   const ANSWERS = [
-    { id: "join", dir: "up", label: "I'm with you, General." },
+    { id: "join", dir: "up", label: "Join him" },
     // the wrong thing to say to an armed man who has just killed: he draws on
     // you the instant it is said (CBZ.cinematicShoot, city/cinematics.js)
-    { id: "turn", dir: "left", label: "You killed him.", fatal: true },
-    { id: "stall", dir: "right", label: "I didn't see anything." },
+    { id: "turn", dir: "left", label: "Accuse him", fatal: true },
+    { id: "stall", dir: "right", label: "Play dumb" },
   ];
   function ask(ctx) {
     const ui = UI(), gen = CAST.gen;

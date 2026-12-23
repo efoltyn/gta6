@@ -194,7 +194,7 @@
     if (I.describe) I.describe("boatHelm", function (t) {
       const c = t && t.car;
       const name = (c && c.model && c.model.name) || "the boat";
-      return { label: "The wheel", note: c && c.owned ? "Your boat, your water" : name };
+      return { label: "Wheel", note: c && c.owned ? "Your boat, your water" : name };
     });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(37.36, function () { wire(); });

@@ -608,7 +608,7 @@
     });
     I.register("ped:civ", {
       id: "keep-drawer", slot: "k", prio: 60, needsGunDrawn: true, bad: true,
-      label: "Empty the drawer",
+      label: "Empty drawer",
       canShow: function (p) {
         if (!p || p.dead || p._venueStaff !== "bank" || !/teller/i.test(p.job || "")) return false;
         const dr = drawerOf(p), TL = CBZ.cityTill;

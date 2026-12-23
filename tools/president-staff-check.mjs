@@ -253,7 +253,7 @@ tick(1);
 const cs = A.contacts();
 ok(cs.some((c) => c.id === "treasury" && c.name === "Oscar Whitlock") && cs.some((c) => c.id === "press") && cs.some((c) => c.id === "bureau") && cs.some((c) => c.id === "police"), "every post is a Calls contact: " + cs.filter((c) => c.kind === "staff").map((c) => c.id).join(","));
 let conv = A.call("treasury");
-ok(conv && conv.choices.length === 1 && conv.choices[0].label === "I need your resignation", "the Treasury Secretary takes the call: " + (conv && conv.line) + " / " + (conv && conv.choices.map((c) => c.label)));
+ok(conv && conv.choices.length === 1 && conv.choices[0].label === "Fire", "the Treasury Secretary takes the call: " + (conv && conv.line) + " / " + (conv && conv.choices.map((c) => c.label)));
 said.length = 0;
 let rr = A.choose("resign");
 ok(rr && rr.ok && rr.line && PS.vacant("treasury"), "by phone he is out, and says one line back: " + (rr && rr.line));

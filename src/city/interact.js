@@ -1057,7 +1057,7 @@
   });
   I.describe("cashbag", function (b) {
     const sack = b && b.style === "sack";
-    return { label: b.dyed ? (sack ? "A stained bank sack" : "A stained money bag") : (sack ? "A bank cash sack" : "A money bag"),
+    return { label: b.dyed ? (sack ? "Stained bank sack" : "Stained money bag") : (sack ? "Bank sack" : "Money bag"),
              note: "$" + (b.amount | 0).toLocaleString() + (b.dyed ? " · dye-stained, worth less" : " · heavy") };
   });
 
@@ -1177,13 +1177,13 @@
       if (t.hold) return t.hold.open ? "Load" : "Open";
       if (t.where === "trunk") {
         const w = trunkWord(t.car);
-        if (CBZ.cashBags.lidShut(t.car)) return "Open the " + w;
-        if (cargoFull(t)) return "The " + w + "'s full";
-        return w === "bed" ? "Into the bed" : w === "tailgate" ? "Into the back" : "Into the boot";
+        if (CBZ.cashBags.lidShut(t.car)) return "Open " + w;
+        if (cargoFull(t)) return "Full";
+        return w === "bed" ? "Load bed" : w === "tailgate" ? "Load back" : "Load trunk";
       }
-      if (cargoFull(t)) return "No room inside";
+      if (cargoFull(t)) return "Full";
       const C = CBZ.cashBags.cargoOf(t.car);
-      return C && C.cab.kind === "back" ? "Into the back" : "On the seat";
+      return C && C.cab.kind === "back" ? "Load back" : "Put on seat";
     },
     enabled: function () {
       const t = loadTarget();
@@ -1228,7 +1228,7 @@
     },
   });
   I.describe("cashbagheld", function (b) {
-    return { label: "On your shoulder", note: "$" + (b.amount | 0).toLocaleString() + " · no sprint, no gun" };
+    return { label: "Money bag", note: "$" + (b.amount | 0).toLocaleString() + " · no sprint, no gun" };
   });
 
   /* ==================================================================
@@ -1321,7 +1321,7 @@
     const owed = CS.crewDebt();
     const vaultName = t.vault ? (CBZ.cityPropVault.tierOf(t.vault.rec).name + " · yours") : null;
     return {
-      label: vaultName || (t.home ? (t.home.name + " · floor safe") : "The Freeport racks"),
+      label: vaultName || (t.home ? (t.home.name + " · floor safe") : "Freeport racks"),
       note: s.bags + "/" + s.cap + " bags · $" + s.value.toLocaleString("en-US")
         + (s.stained ? " · $" + s.stained.toLocaleString("en-US") + " stained" : "")
         + (owed && !t.home && !t.vault ? " · crew owed $" + owed.toLocaleString("en-US") : ""),
@@ -1448,7 +1448,7 @@
     return { label: "" + (k.charAt(0).toUpperCase() + k.slice(1)) + " gig", note: "At the " + at + pay };
   });
   I.describe("modshop", function () { return { label: "Mod Garage", note: "Sell · respray · armor · booster · turret · rockets" }; });
-  I.describe("self", function () { return { label: "Your pockets", note: "what you're carrying" }; });
+  I.describe("self", function () { return { label: "Pockets", note: "what you're carrying" }; });
   const SEAT_NAMES = { stool: "Bar stool", bench: "Bench", sofa: "Couch", couch: "Couch", booth: "Booth", patio: "Patio chair", waiting: "Waiting chair", chair: "Chair" };
   I.describe("seat", function (s) { return { label: "" + (SEAT_NAMES[s.kind] || "Chair"), note: "Take a seat" }; });
   I.describe("bed", function (b) { return { label: "" + (b.kind === "bedroll" ? "Bedroll" : "Bed"), note: b.kind === "bedroll" ? "A rough sleep, til morning" : "Sleep until morning" }; });
@@ -1552,7 +1552,7 @@
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
-  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Got work?", onSelect: (p) => prospectOrWork(p) });
+  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Ask for work", onSelect: (p) => prospectOrWork(p) });
   I.register("ped:civ", { id: "ped-swing", wheel: true, prio: 10, bad: true, label: "Punch", onSelect: (p) => attack(p) });
 
   // ---- LIVING PED, slot K: the crew ladder (claim-crew > prospect >
@@ -1575,7 +1575,7 @@
     label: function (p) {
       const courting = myProspectStanding() > 0 || (CBZ.cityProspectTask && CBZ.cityProspectTask());
       if (courting && CBZ.cityCanBefriend && CBZ.cityCanBefriend(p)) return "Help";
-      return courting ? "What now?" : "I want in";
+      return courting ? "Ask for task" : "Join gang";
     },
     onSelect: function (p) {
       const rec = joinableGangOf(p);
@@ -1586,7 +1586,7 @@
   });
   // GETTING MADE, asked of one of them to his face: the beating, or the job
   I.register("ped:civ", { id: "ped-put-in-jump", prio: 46, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
-    label: "Get jumped in", onSelect: () => CBZ.cityGangInitiate("jump") });
+    label: "Take beating", onSelect: () => CBZ.cityGangInitiate("jump") });
   I.register("ped:civ", { id: "ped-put-in-hit", prio: 45, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
     label: "Do a hit", onSelect: () => CBZ.cityGangInitiate("work") });
   // a feared ped hands over cash without a fight
@@ -1686,7 +1686,7 @@
   });
   I.register("vehicle", {
     id: "car-boost", slot: "e", ride: true, bad: true, canShow: (car) => !occupied(car) && !car._cineLocked && !car.owned && !car.stolen,
-    label: "Boost it", onSelect: (car) => CBZ.cityEnterVehicle(car),
+    label: "Steal it", onSelect: (car) => CBZ.cityEnterVehicle(car),
   });
   // someone's behind the wheel: the pull-out verb (city/pullout.js) opens the
   // door, drags them out, and you get in

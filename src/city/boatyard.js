@@ -844,20 +844,20 @@
   }
   // what you can say to the broker, best first
   const BROKER_ASKS = [
-    { id: "buy", key: "e", label: function () { const e = pitchLive(); return "Buy her " + money(e ? priceOf(e) : 0); },
+    { id: "buy", key: "e", label: function () { const e = pitchLive(); return "Buy " + money(e ? priceOf(e) : 0); },
       show: function () { const e = pitchLive(); return !!e && !owned(e.key); }, run: function () { const e = pitchLive(); if (e && buy(e.key)) PITCH.i = -1; } },
     { id: "ask", key: "e", label: function () { return "Ask about boats"; }, show: function () { return !pitchLive(); }, run: pitchStart },
-    { id: "next", key: "hold", label: function () { return "Something bigger"; }, show: function () { return !!pitchLive(); }, run: function () { pitchNext(1); } },
-    { id: "prev", key: "wheel", label: function () { return "Something smaller"; }, show: function () { return !!pitchLive() && PITCH.i > 0; }, run: function () { pitchNext(-1); } },
-    { id: "finance", key: "wheel", label: function () { const e = pitchLive(); return "Finance her, " + money(e ? downOf(e) : 0) + " down"; },
+    { id: "next", key: "hold", label: function () { return "Show bigger"; }, show: function () { return !!pitchLive(); }, run: function () { pitchNext(1); } },
+    { id: "prev", key: "wheel", label: function () { return "Show smaller"; }, show: function () { return !!pitchLive() && PITCH.i > 0; }, run: function () { pitchNext(-1); } },
+    { id: "finance", key: "wheel", label: function () { const e = pitchLive(); return "Finance " + money(e ? downOf(e) : 0); },
       show: function () { const e = pitchLive(); return !!e && !owned(e.key) && !!bankLoan() && downOf(e) >= 1000; }, run: function () { const e = pitchLive(); if (e && financeBuy(e.key)) PITCH.i = -1; } },
-    { id: "mine", key: "wheel", label: function () { return "My boats"; }, show: function () { return fleet().length > 0; }, run: fleetPaper },
-    { id: "dues", key: "wheel", label: function () { return "Pay the dues " + money(totalArrears()); }, show: function () { return totalArrears() > 0; }, run: payArrears },
+    { id: "mine", key: "wheel", label: function () { return "See my boats"; }, show: function () { return fleet().length > 0; }, run: fleetPaper },
+    { id: "dues", key: "wheel", label: function () { return "Pay dues " + money(totalArrears()); }, show: function () { return totalArrears() > 0; }, run: payArrears },
   ];
   for (let n = 0; n < 4; n++) {
-    BROKER_ASKS.push({ id: "out" + n, key: "wheel", label: function () { const r = fleet()[n]; return r ? (liveHull(r) ? "Where is the " : "Bring round the ") + (r.label || r.name) : ""; },
+    BROKER_ASKS.push({ id: "out" + n, key: "wheel", label: function () { const r = fleet()[n]; return r ? (liveHull(r) ? "Find " : "Fetch ") + (r.label || r.name) : ""; },
       show: function () { return !!fleet()[n]; }, run: function () { const r = fleet()[n]; if (r) locate(r); } });
-    BROKER_ASKS.push({ id: "sell" + n, key: "wheel", label: function () { const r = fleet()[n]; return r ? "Sell the " + (r.label || r.name) + " " + money(Math.round(r.price * SELL_FRAC)) : ""; },
+    BROKER_ASKS.push({ id: "sell" + n, key: "wheel", label: function () { const r = fleet()[n]; return r ? "Sell " + (r.label || r.name) + " " + money(Math.round(r.price * SELL_FRAC)) : ""; },
       show: function () { return !!fleet()[n]; }, run: function () { const r = fleet()[n]; if (r) sell(r.key); } });
   }
   // the same asks on the man himself (a person's options are I J K L)

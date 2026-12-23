@@ -1313,8 +1313,8 @@
     const ui = UI();
     if (ui && ui.say) {
       ui.say(cHandler(), order, [
-        { id: "comply", dir: "left", label: "It'll be done.", onSelect: function () { CBZ.cityCampaignChoose("comply"); } },
-        { id: "refuse", dir: "right", label: "Find someone else.", onSelect: function () { CBZ.cityCampaignChoose("refuse"); } },
+        { id: "comply", dir: "left", label: "Accept", onSelect: function () { CBZ.cityCampaignChoose("comply"); } },
+        { id: "refuse", dir: "right", label: "Reject", onSelect: function () { CBZ.cityCampaignChoose("refuse"); } },
       ], { phone: true, cinematic: true, timeout: 10, silent: { line: "Then you're no use to me.", as: "refuse" } });
     }
   }

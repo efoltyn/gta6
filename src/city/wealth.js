@@ -202,9 +202,9 @@
     if (kind === "bar") add("bottles", "Bottle service " + money(bottlePrice()), function (vv) { partySpend(vv); });
     if (!owns(lot)) return;
     const z = Z(), held = z && z.takingsForLot ? z.takingsForLot(lot) : 0;
-    if (held > 0) add("own-takings", "The takings " + money(held), function (vv) { takings(vv, lot); });
-    add("own-books", "The books", function (vv) { showBooks(vv, lot); });
-    if (washable() >= 100) add("own-wash", "Wash " + money(washable()) + " through the till", function (vv) { wash(vv); });
+    if (held > 0) add("own-takings", "Collect " + money(held), function (vv) { takings(vv, lot); });
+    add("own-books", "Read books", function (vv) { showBooks(vv, lot); });
+    if (washable() >= 100) add("own-wash", "Wash " + money(washable()), function (vv) { wash(vv); });
   });
 
   // hydrate the little that is kept, once the world ledger is up
