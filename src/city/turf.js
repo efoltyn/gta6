@@ -227,7 +227,7 @@
   // ---- ZONE-FLIP MOMENTS: a district changing hands is news (the TV, the
   //      phone). flipMuteT silences it while a saved board is being
   //      re-applied on reload (the ownership snap isn't news).
-  let flipMuteT = 0;
+  let flipMuteT = 0, flipDay = -1;
   CBZ.cityTurfMuteFlips = function (sec) { flipMuteT = Math.max(flipMuteT, sec || 3); };
 
   function onZoneFlip(z, prevId, newId) {
@@ -243,7 +243,8 @@
     // (what people there would say, and only when it is his part of town, or was his: "NORTHPOINT falls to the Crimson Row, 1/9
     // districts" is a scoreboard)
     const line = you ? "People in " + z.name + " say there is somebody new collecting there." : z.name + " belongs to the " + nm.replace(/^the /i, "") + " now, people there say.";
-    const hisBusiness = you || prevId === "player" || (g.cityMembership && (g.cityMembership.gangId === newId || g.cityMembership.gangId === prevId)) || nearPlayer(z.cx, z.cz, 260);
+    const hisBusiness = you || prevId === "player" || (g.cityMembership && (g.cityMembership.gangId === newId || g.cityMembership.gangId === prevId)); let near = false;
+    if (!hisBusiness && nearPlayer(z.cx, z.cz, 260)) { const d = CBZ.dayCount ? CBZ.dayCount() | 0 : 0; near = d !== flipDay; flipDay = d; }      // (whose streets these are, once in a day: six times was a ticker)
     // the phone line is addressed to you; the TV reports it as the street sees it
     const notice = { app: "news", from: "City Desk", text: line, tv: false };
     if (CBZ.news && CBZ.news.push) {
@@ -254,7 +255,7 @@
           { cat: "STREETS", look: "turf", sub: held + " of " + ctrl.total + " " + what + " now theirs", key: "turf:" + z.id + ":" + newId, hold: 120 });
       } catch (e) {}
     }
-    if (!hisBusiness) { /* the television has it */ }
+    if (!hisBusiness && !near) { /* the television has it */ }
     else if (typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify(notice);
     else if (typeof CBZ.phoneNotify === "function") CBZ.phoneNotify(notice);
     // turf flip toward the player: respect, but NO jingle (no-jingle rule).
@@ -1060,7 +1061,7 @@
       driftAlliances(diploT);   // catch-up drift since last diplo tick
       if (rng() < 0.7) diploMove();
     } else if (slice === 2 && econT <= 0) {
-      econT = 70 + rng() * 60;
+      econT = 240 + rng() * 240;                       // (a man leaves his set a few times in a day, not every other hour)
       if (rng() < 0.4) tryDefection();
       if (rng() < 0.3) tryBuyout();
       resolveNeutralGrabs();

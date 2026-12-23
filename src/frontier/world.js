@@ -408,5 +408,6 @@
     reuse(["roadrules.js#2","waterfield.js#2"]);
     if(level>=7)add("town landmarks",F.landmarks);
     add("finish",F.finish);
+    if(F.farRoadsSteps)add("far roads",C.steps(F.farRoadsSteps));                                       // (when everything that is laid is planned)
   };
 })(window.CBZ);
