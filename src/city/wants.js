@@ -23,7 +23,7 @@
 
    A NEW WANT is a row of KINDS: { open(B): may it come, find(): { who, mark, pay, dep, line, where } | null }.
 
-   API  CBZ.wants { state(), force(kind), KINDS, end(why) }        Kept with the life: w.wants
+   API  CBZ.wants { state(), force(kind), KINDS, end(why), owes(sum, line, men, days) }        Kept with the life: w.wants
    Flag: CONFIG.WANTS (?cfg_WANTS=0)      LOAD: after firstpeople.js, hitman.js, missed.js, presidency.js
 ============================================================ */
 (function () {
@@ -250,5 +250,7 @@
     if (CFG.WANTS === false || g.mode !== "city" || CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; if (L && L.mark) L.mark._hitMark = false; L = null; D = null; V = null; MEN = []; M = null; lived = 0; coolT = 60; } if (g.state !== "playing" || !w || !E()) return;
     if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; step(d);
   });
-  CBZ.wants = { KINDS: KINDS, end: end, rows: rows, state: function () { return L ? { k: L.k, ph: L.ph, who: L.who, mark: L.mark, name: L.name, pay: L.pay, dep: L.dep, q: L.q || null, vp: L.vp || null } : null; }, collector: function () { return D; }, force: function (k) { if (L) end("tools"); coolT = 0; lived = Math.max(lived, 101); return open(k); } };
+  // somebody else he has robbed or cheated sends for it as well: owes(sum, what is said, how many men, in how many days)
+  const sends = function (n, line, men, days) { const B = book(); if (B && !B.debt && n > 0) { B.debt = { n: up50(n), at: now() + (days || 0.5), guns: men || 1, line: line }; K.save(); } };
+  CBZ.wants = { KINDS: KINDS, owes: sends, end: end, rows: rows, state: function () { return L ? { k: L.k, ph: L.ph, who: L.who, mark: L.mark, name: L.name, pay: L.pay, dep: L.dep, q: L.q || null, vp: L.vp || null } : null; }, collector: function () { return D; }, force: function (k) { if (L) end("tools"); coolT = 0; lived = Math.max(lived, 101); return open(k); } };
 })();

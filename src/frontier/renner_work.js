@@ -33,7 +33,7 @@
   P.start=(kind)=>{
     const D=P.D,w=D.work={kind,day:day(),got:0};
     if(kind==="van"){const a=P.vanAt();W.van=null;goto(a.x,a.z,"The van");}
-    else{const hers=F.fifthWants&&F.fifthWants(),L=hers?[hers]:(P.shops?P.shops():[]).filter(l=>l.building.name!=="THE HIRING HALL"),l=L[Math.floor((C.hash01?C.hash01(day(),D.done||0,0x91):.5)*L.length)];if(!l){D.work=null;return null;}w.shop=l.building.name;w.town=l.town||"";if(hers){w.fifth=true;F.fifthJob();}const d=l.building.door;goto(d?d.x:l.cx,d?d.z:l.cz,w.shop);}
+    else{const L=(P.shops?P.shops():[]).filter(l=>l.building.name!=="THE HIRING HALL"),l=L[Math.floor((C.hash01?C.hash01(day(),D.done||0,0x91):.5)*L.length)];if(!l){D.work=null;return null;}w.shop=l.building.name;w.town=l.town||"";const d=l.building.door;goto(d?d.x:l.cx,d?d.z:l.cz,w.shop);}
     save();return w;
   };
   // the grey car: it stands in the court when you come with the van, and it is yours as far as the hall

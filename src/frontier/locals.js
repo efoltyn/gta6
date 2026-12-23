@@ -44,8 +44,8 @@
     15:["The burner goes day and night. You will smell of it till Sunday.","Past the last lamp it is only forest, and there are wolves in it.","One street, one mill, one bar. You choose the order."]};
   // what he did elsewhere and people talk about: told by two of them, then it is old
   const Q=n=>F.first&&F.first[n]||null,R=n=>Q(n)&&Q(n).s||"",D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
-    ["nell",14,()=>!!(F.first&&F.first.nell==="friend"),"You drove Nell down from the White House road. She says you can hold a wheel. From her that is a medal."],
-    ["nellrob",14,()=>!!(F.first&&F.first.nell==="robbed"),"That was Nell's truck. We all know that truck."],
+    ["load",14,()=>!!(F.first&&F.first.load==="done"),"Somebody came through the gate with a loaded pickup and two men behind him. That was you, wasn't it."],
+    ["loadrob",14,()=>!!(F.first&&F.first.load==="robbed"),"There is a woman asking everybody for a grey green pickup."],
     ["light",3,()=>!!(D("vane")&&D("vane").light),"There is a light on Vane Rock again. I was a child when it went out."],
     ["vane",3,()=>!!(D("vane")&&D("vane").gone),"The old lady on the rock is gone. Thirty years of dinners for a dead man, and now nobody lays the table."],
     ["holub",12,()=>!!(D("renner")&&(D("renner").done||0)>=2),"You do things for Holub. Then I have not seen you."],
