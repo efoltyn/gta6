@@ -1182,11 +1182,11 @@
      know the finished-look templates (_bodyTpl): it freed their bodies, the
      next match cloned its cars from them, and on a phone, where the CPU copy
      is gone too, the renderer threw on every frame from then on. */
-  function geosInUse() {
-    const used = new Set();
+  function geosInUse(walked) {                                 // (walked: the scene's own, gone through already; lookFree)
+    const used = walked || new Set();
     const take = function (r) { if (r && r.traverse) r.traverse(function (o) { if (o.geometry) used.add(o.geometry); }); };
     const doors = function (r) { if (r && (!r._lazy || r._made)) { if (r.doors) r.doors.forEach(take); take(r.lid); } };
-    take(CBZ.scene);
+    if (!walked) take(CBZ.scene);
     const L = CBZ.cityCars || [];
     for (let i = 0; i < L.length; i++) {
       const c = L[i]; if (!c || !c.group) continue;
@@ -10846,8 +10846,8 @@
       shedStats.styleDrops += CBZ.cityCarTemplateTrim(keepNow, 20000);
     }
     if (!dropped) return;
-    // the geometry only the dropped looks drew: out of the merge caches, off the GPU
-    const mine = new Set();
+    // the geometry only the dropped looks drew: out of the merge caches, off the GPU (lookFree)
+    const mine = freeing ? freeing.mine : new Set();
     const tMine = function (r) { if (r && r.traverse) r.traverse(function (o) { if (o.geometry) mine.add(o.geometry); }); };
     for (let i = 0; i < dropped.length; i++) { tMine(dropped[i]); const r = dropped[i]._cbzDoorRig; if (r) { r.doors.forEach(tMine); tMine(r.lid); } }
     // the raw style templates no kept look needs go first, so their geometry counts as free
@@ -10858,7 +10858,21 @@
       if (pv && pv.carStyle) keep.add(pv.carStyle);
       shedStats.styleDrops += CBZ.cityCarTemplateTrim(keep);
     }
-    const used = geosInUse();
+    if (!freeing) freeing = { mine: mine, used: new Set(), stack: [CBZ.scene] };
+  }
+  /* WHO ELSE DRAWS WHAT A DROPPED LOOK DREW. The whole scene is gone through for that, and in one go it was 130 ms of one
+     frame on a Mac whenever a look had not been seen for eight seconds (looks/r111/v61-switch, 7.0 s). A millisecond of it
+     a step now; the memory comes back two seconds later. What is built meanwhile of a dropped look has its shapes from the
+     same shelf (_mergeCache), so the cars and the moulds are asked once more at the end, before anything goes. */
+  let freeing = null;
+  function lookFree() {
+    const F = freeing, S = F.stack, used = F.used, t0 = performance.now();
+    for (let n = 1; S.length; n++) {
+      const o = S.pop(), k = o.children; if (o.geometry) used.add(o.geometry);
+      for (let i = 0; i < k.length; i++) S.push(k[i]);
+      if ((n & 127) === 0 && performance.now() - t0 > 1) return;
+    }
+    freeing = null; const mine = F.mine; geosInUse(used);
     if (CBZ.carWheelCacheTrim) { try { shedStats.wheelDrops = (shedStats.wheelDrops || 0) + CBZ.carWheelCacheTrim(used); } catch (e) {} }
     [_mergeCache, _vcGeoCache].forEach(function (M) {
       M.forEach(function (geo, key) {
@@ -10870,7 +10884,7 @@
       });
     });
   }
-  if (CBZ.onAlways) CBZ.onAlways(37.9, function () { if (CBZ.isMobileDevice) lookSweep(performance.now()); });
+  if (CBZ.onAlways) CBZ.onAlways(37.9, function () { if (CBZ.isMobileDevice) { if (freeing) lookFree(); lookSweep(performance.now()); } });
   function sleepable(c) {
     return !c.player && !c.dead && !c.ai && !c._heldBy && !c._runaway && !c._raceCar && !(c.wreckT > 0) && !(c._crash && (c._crash.on || c._crash.a)) &&
       !c._onFire && !c._smoking && !c._husk && !(c.occ && c.occ.jacked) && !c.npcDriver && !c._disaster && !c._routeDrive;
