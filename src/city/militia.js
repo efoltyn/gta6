@@ -646,7 +646,7 @@
     const tok = { x: B.center.x, z: B.center.z, kind: "recruiter" };
     const R = 8.0;
     CBZ.interactions.registerZone({
-      id: "army-recruiter", kind: "recruiter", radius: R,
+      id: "army-recruiter", thumb: true, near: 3.4, kind: "recruiter", radius: R,
       // prio feeds interactions.js's candidate score directly (`base: z.prio`,
       // interactions.js:454). The recruiter returns the SAME ped object the
       // street-verb source is already pushing, so without a prio above the ped

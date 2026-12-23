@@ -49,7 +49,7 @@
     // the money on the table: bundles, as many as there is
     if(where.table){const G=new T.BoxGeometry(.16,.055,.075),m=new T.InstancedMesh(G,new T.MeshLambertMaterial({color:0x7f9a72}),64),o=new T.Object3D();for(let i=0;i<64;i++){const r=i%16,h=Math.floor(i/16);o.position.set(where.table.x+(r%2?.1:-.14)+(C.hash01?C.hash01(i,3,9)-.5:0)*.03,where.table.y+.93+h*.058,where.table.z-.62+Math.floor(r/2)*.18);o.rotation.y=(C.hash01?C.hash01(i,5,9)-.5:0)*.3;o.updateMatrix();m.setMatrixAt(i,o.matrix);}m.count=0;m.visible=false;m.name="Renner's money";m.frustumCulled=false;m.userData.dynamic=true;S.A.root.add(m);S.stacks=m;}
     const was=C.onSafeOpened;C.onSafeOpened=(q,how,n)=>{if(was)was(q,how,n);if(q===sf){D.cash=0;if(n>0)P.took("cash",n);}};
-    if(C.interactions&&C.interactions.registerFixtures)C.interactions.registerFixtures({id:"renner-take",kind:"rennertake",prio:8,
+    if(C.interactions&&C.interactions.registerFixtures)C.interactions.registerFixtures({id:"renner-take",kind:"rennertake",prio:8,thumb:"armed",
       list:(ctx,px,pz)=>{if(!where||Math.abs(px-P.x)>70||Math.abs(pz-P.z)>60)return null;const y=C.player.pos.y||0,o=[],near=(q,r)=>q&&Math.abs(q.x-px)<r&&Math.abs(q.z-pz)<r&&Math.abs(q.y-y)<1.6;
         if(D.table>0&&near(where.table,2.6))o.push({who:"table",x:where.table.x,y:where.table.y+1,z:where.table.z});if(near(where.watches,2.2)&&day()-D.watch>=7)o.push({who:"watches",x:where.watches.x,y:where.watches.y+1,z:where.watches.z});
         if(sf&&sf.open&&D.book==="his"&&near(sf,2.4))o.push({who:"book",x:sf.x,y:sf.y+.8,z:sf.z});return o.length?o:null;},

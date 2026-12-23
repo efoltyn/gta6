@@ -390,7 +390,7 @@
     if (_zonesWired || !CBZ.interactions || !CBZ.interactions.registerZone) return;
     const I = CBZ.interactions;
     I.registerZone({
-      id: "bunker-doors", kind: "bunkerdoor", radius: 4.2,
+      id: "bunker-doors", thumb: "armed", near: 3.2, kind: "bunkerdoor", radius: 4.2,
       find: function (px, pz) { return nearestTok(doorTokens, px, pz, 4.2); },
       options: [{
         id: "bunkerdoor-open", slot: "e",
@@ -436,7 +436,7 @@
       else fn();
     };
     I.registerZone({
-      id: "bunker-crates", kind: "bunkercrate", radius: 3.2,
+      id: "bunker-crates", thumb: "armed", near: 2.4, kind: "bunkercrate", radius: 3.2,
       find: function (px, pz) { return nearestTok(crateTokens, px, pz, 3.2); },
       options: [{
         id: "bunkercrate-take", slot: "e",
@@ -482,7 +482,7 @@
       return { label: t.kind === "armory" ? "Ordnance Crate" : "Supply Cache", note: t.kind === "armory" ? "GBU-57 penetrators. B-2 payload" : "Left behind when the site went dark" };
     });
     I.registerZone({
-      id: "bunker-vault", kind: "nukevault", radius: 2.8,
+      id: "bunker-vault", thumb: "armed", kind: "nukevault", radius: 2.8,
       find: function (px, pz) { return nearestTok(vaultTokens, px, pz, 2.8); },
       options: [{
         id: "nukevault-take", slot: "e", bad: true,
@@ -537,7 +537,7 @@
        Zero new bookkeeping, and the heat is the real cost: ordering a bombing
        run out of a stolen command shelter is a five-star act.               */
     I.registerZone({
-      id: "bunker-strike", kind: "bunkerstrike", radius: 2.6,
+      id: "bunker-strike", thumb: "armed", kind: "bunkerstrike", radius: 2.6,
       find: function (px, pz) {
         if (!CBZ.strategicCallStrike) return null;
         return nearestTok(strikeTokens, px, pz, 2.6);
@@ -602,7 +602,7 @@
        already in the air) rather than a cooldown, and the player has earned a
        straight answer about which one it is.                                */
     I.registerZone({
-      id: "bunker-nuke", kind: "bunkernuke", radius: 2.6,
+      id: "bunker-nuke", thumb: "armed", kind: "bunkernuke", radius: 2.6,
       find: function (px, pz) {
         if (!CBZ.strategicNuclearSortie) return null;
         return nearestTok(nukeTokens, px, pz, 2.6);

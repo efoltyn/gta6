@@ -1254,7 +1254,7 @@
     const I = CBZ.interactions;
 
     I.registerZone({
-      id: "captain-chart", kind: "chartTable", radius: 2.6, thumb: true,
+      id: "captain-chart", kind: "chartTable", radius: 2.6, thumb: true, more: true,
       find: function (px, pz) {
         if (!on() || C.CAPTAIN_VOYAGES === false || !boat || !chartGrp) return null;
         if (CBZ.player && CBZ.player.driving) return null;

@@ -1425,6 +1425,12 @@
   // racks" verb when it is, so the in-world racks are the ONE way to shop here.
   function storeOfLot(lot) { for (const S of STORES) if (S.built && S.lot && (!lot || S.lot === lot)) return S; return null; }
   CBZ.cityClothingLive = function (lot) { return !!storeOfLot(lot); };
+  // and over the counter (city/shops.js): the cheapest he does not own yet, taken off its hanger for him
+  (CBZ.counterGoods = CBZ.counterGoods || []).push(function (lot) {
+    const S = lot && lot.kind === "clothing" ? storeOfLot(lot) : null, L = []; if (!S || !S.dressed || HELD.items.length) return null;
+    for (const s of S.slots) if (s.kind === "item" && !owned(s)) { const n = priceOf(S, s.name); L.push({ name: s.label || s.name, price: n, sell: function () { if ((CBZ.game.cash | 0) < n) return false; take(s); if (!holding(s.visualId)) return false; pay(S); return true; } }); }
+    return L;
+  });
   CBZ.cityClothingLot = function () { return (CITY.built && CITY.lot) || null; };
   // what you are holding and haven't paid for (the HUD, a probe)
   CBZ.clothingHeld = function () {

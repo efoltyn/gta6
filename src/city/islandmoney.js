@@ -1836,7 +1836,7 @@
     });
     // ---- the loan shark's desk
     I.registerFixtures({
-      id: "loan-shark", kind: "loan-shark", prio: 9, islands: true,
+      id: "loan-shark", thumb: true, kind: "loan-shark", prio: 9, islands: true,
       list: function (ctx, px, pz) { return nearList(SHARK_DESKS, ctx, px, pz, 4); },
       reach: function () { return 2.6; }, dot: function () { return 0.4; },
       name: function (d) { return d.name; },
@@ -1865,7 +1865,7 @@
     });
     // ---- a register
     I.registerFixtures({
-      id: "island-till", kind: "island-till", prio: 7, islands: true,
+      id: "island-till", thumb: true, kind: "island-till", prio: 7, islands: true,
       list: function (ctx, px, pz) { return nearList(TILLS, ctx, px, pz, 3.5); },
       reach: function () { return 2.4; }, dot: function () { return 0.45; },
       name: function (t) { return t.name; },
@@ -1878,7 +1878,7 @@
     });
     // ---- a teller's window, once she is not stopping you
     I.registerFixtures({
-      id: "island-drawer", kind: "island-drawer", prio: 8, islands: true,
+      id: "island-drawer", thumb: true, kind: "island-drawer", prio: 8, islands: true,
       list: function (ctx, px, pz) { return nearList(DRAWERS, ctx, px, pz, 3.5); },
       reach: function () { return 2.4; }, dot: function () { return 0.45; },
       name: function () { return "Teller's drawer"; },
@@ -1893,7 +1893,7 @@
     });
     // ---- the strongroom door (Gang City's card lives in city/interact.js)
     I.registerFixtures({
-      id: "island-vault", kind: "island-vault", prio: 9, islands: true,
+      id: "island-vault", thumb: "armed", kind: "island-vault", prio: 9, islands: true,
       list: function (ctx, px, pz) {
         if (g.mode === "city" || !CBZ.cityVaultAt) return null;
         const py = ctx && ctx.pos ? ctx.pos.y : (P() ? P().pos.y : 0);
@@ -1918,7 +1918,7 @@
     });
     // ---- a duffel on the floor (Gang City's pickup is city/interact.js's)
     I.registerFixtures({
-      id: "island-cashbag", kind: "island-cashbag", prio: 12, islands: true,
+      id: "island-cashbag", thumb: "armed", kind: "island-cashbag", prio: 12, islands: true,
       list: function (ctx, px, pz) {
         if (g.mode === "city" || !CBZ.cashBags || !CBZ.cashBags.list) return null;
         if (CBZ.cashBags.carried && CBZ.cashBags.carried()) return null;

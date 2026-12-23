@@ -1312,7 +1312,7 @@
     const door = cityHallDoor(); if (!door) return;
     const tok = { x: door.x, z: door.z, kind: "bureau" };
     CBZ.interactions.registerZone({
-      id: "bureau-desk", kind: "bureau", radius: 5.5,
+      id: "bureau-desk", thumb: true, near: 3.4, kind: "bureau", radius: 5.5,
       // prio feeds the candidate score (interactions.js:454). A city-hall door
       // is thick with civilians and shop zones; without this the field-office
       // card loses to whichever ped happens to be standing there.
@@ -1405,7 +1405,7 @@
     const l = causeDrop(); if (!l) return;
     const tok = { x: l.cx, z: l.cz, kind: "deaddrop" };
     CBZ.interactions.registerZone({
-      id: "cause-drop", kind: "deaddrop", radius: 6.0,
+      id: "cause-drop", thumb: true, near: 3.4, kind: "deaddrop", radius: 6.0,
       prio: 14,
       find: function (px, pz) {
         const f = F(); if (!f || !f.isMember(CELL)) return null;
@@ -1448,7 +1448,7 @@
     if (!CBZ.interactions || !CBZ.interactions.registerZone) return;
     const tok = { x: 0, z: 0, kind: "setboard" };
     CBZ.interactions.registerZone({
-      id: "set-board", kind: "setboard", radius: 6.5, prio: 13,
+      id: "set-board", thumb: true, near: 3.4, kind: "setboard", radius: 6.5, prio: 13,
       find: function (px, pz) {
         const hq = myHQ(); if (!hq) return null;
         tok.x = hq.x; tok.z = hq.z;

@@ -831,7 +831,7 @@
     if (wired || !I || !I.registerZone) return;
     wired = true;
     I.registerZone({
-      id: "isle-shutter", kind: "shutter", radius: 2.6, prio: 3, islands: true, driving: false,
+      id: "isle-shutter", thumb: "armed", kind: "shutter", radius: 2.6, prio: 3, islands: true, driving: false,
       find: function (px, pz) {
         if (!onIsles()) return null;
         let best = null, bd = 2.6;

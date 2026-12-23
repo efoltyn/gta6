@@ -38,7 +38,7 @@
       if (!HP) return;
       const H = HP.begin(ctx, F);
       const FH = H.FH, ST = H.ST, df = H.df, S = df.span;
-      const white = H.pick(0x6e01, WHITE), whiteD = HP.shade(white, 0.88), roof = H.pick(0x6e02, ROOF);
+      const white = spec && spec.body || H.pick(0x6e01, WHITE), whiteD = HP.shade(white, 0.88), roof = H.pick(0x6e02, ROOF);
       const shutOn = spec && spec.shutters != null ? !!spec.shutters : H.hash(0x6e03) < 0.55;
       const shut = 0x23302a;
       const SK = 0.05;

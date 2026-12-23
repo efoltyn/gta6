@@ -52,6 +52,7 @@
     const o=7,N=-HZ-o,S=HZ+o,W=-HX-o,E=HX+o,g=17;berm(BASE,W,N,E,N);berm(BASE,W,S,E,S);yield"berm";berm(BASE,W,N,W,S);berm(BASE,E,N,E,-g);berm(BASE,E,g,E,S);
     if(C.flags&&C.flags.pole){const f=toW(P.anchors.flag.x,P.anchors.flag.z);C.flags.pole(A.root,{x:f.x,y:0,z:f.z,height:12,base:true,finial:"ball",id:"kesh"});}
     if(C.markCollidersDirty)C.markCollidersDirty();
+    (C.fortsWhole=C.fortsWhole||{}).adar=BASE;                       // (its form from afar may go: far_bases.js)
   }
   F.fortAdarBuild=function(){
     const rect={minX:X-HX-12,maxX:X+HX+12,minZ:Z-HZ-12,maxZ:Z+HZ+12},whole=()=>{const it=raise();while(!it.next().done);};

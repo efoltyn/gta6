@@ -177,7 +177,7 @@
       // a "ped:" layer makes the card treat the slip like a person: its verbs
       // take I J K L (a thing's verbs are only E and the wheel, and E and J
       // are the keys that put a held paper down)
-      id: "betslip", kind: "betslip", prio: 60, islands: true, layers: ["ped:slip"],
+      id: "betslip", thumb: true, look: false, kind: "betslip", prio: 60, islands: true, layers: ["ped:slip"],
       find: function (px, pz) {
         const P = CBZ.player;
         if (!open_ || !P || !P.pos || Math.hypot(px - P.pos.x, pz - P.pos.z) > 2.5) return null;

@@ -733,7 +733,7 @@
     //  hold E is the second thing, the wheel is all of it; on the man himself
     //  the same asks are I J K L.)
     I.registerZone({
-      id: "boatyard-desk", kind: "boatbroker", radius: 5.0,
+      id: "boatyard-desk", thumb: true, near: 3.4, kind: "boatbroker", radius: 5.0,
       find: deskTarget,
       options: BROKER_ASKS.map(function (a, i) {
         const o = { id: "boatyard-" + a.id, prio: 30 - i, forceYes: true, campaignSafe: true,

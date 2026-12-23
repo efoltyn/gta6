@@ -62,7 +62,7 @@
   function register() {
     if (!CBZ.interactions || !CBZ.interactions.registerZone) return false;
     CBZ.interactions.registerZone({
-      id: "airline_desk", kind: "counter", prio: 4, radius: REACH,
+      id: "airline_desk", thumb: true, kind: "counter", prio: 4, radius: REACH,
       find: function (px, pz) {
         if (CFG.AIRLINE_TICKETS_V1 === false || !CBZ.airports) return null;
         const P = CBZ.player;
@@ -78,6 +78,7 @@
         target.ap = best; target.x = best.desk.x; target.z = best.desk.z;
         target.deps = CBZ.airlineDepartures ? CBZ.airlineDepartures(best) : [];
         if (pick >= target.deps.length) pick = 0;
+        const dep = chosen(); target.label = CBZ.airlineTicket ? "Tickets" : dep ? "To " + dep.to.name : "Tickets";       // (where the money on the button takes him)
         return target;
       },
       options: [
@@ -124,7 +125,7 @@
           },
         },
         {
-          id: "airline_refund", slot: "j", bad: true,
+          id: "airline_refund", slot: "j", bad: true, thumb: false,       // (it would stand where "Buy" stood a moment ago)
           label: function () { return "Refund"; },
           canShow: function () { return !!CBZ.airlineTicket; },
           onSelect: function () {

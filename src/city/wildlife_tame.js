@@ -4895,7 +4895,7 @@
   function registerInteractions() {
     const I = CBZ.interactions; if (!I) return;
     I.registerSource({
-      id: "src-animal", kind: "animal", layers: ["animal"], prio: 6, driving: false,
+      id: "src-animal", thumb: "last", rides: true, near: 2.8, kind: "animal", layers: ["animal"], prio: 6, driving: false,
       find: function (px, pz, ctx, push) {
         if (ride.mount) { push(ride.mount, 0); return; }         // mounted: your mount is the target
         const h = nearestAnimal(px, pz); if (h) push(h.a, h.d);
@@ -4917,7 +4917,7 @@
     });
     // DISMOUNT (only while riding)
     I.register("animal", {
-      id: "animal-dismount", ride: true, slot: "e", prio: 40,
+      id: "animal-dismount", thumb: false, ride: true, slot: "e", prio: 40,       // (in the saddle a phone has its own way down)
       canShow: function (a) { return !!a.ridden; },
       label: "Dismount",
       onSelect: function () { dismount(); },

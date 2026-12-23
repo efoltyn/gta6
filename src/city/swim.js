@@ -1529,6 +1529,8 @@
     // Desktop is untouched everywhere — same string, same place.
     const docked = !!CBZ.touchMode && survOn();
     if (docked) hidePrompt();
+    // (in the city it is a word like every other, in the one place where they all stand: systems/interactions.js)
+    else if (CBZ.prisonPrompt && CBZ.game && CBZ.game.mode === "city") { hidePrompt(); CBZ.prisonPrompt("swim-out", "@citySwimClimbOut", verb, { d2: 0, key: "Space", city: true }); }
     else showPrompt(CBZ.touchActionPrompt
       ? CBZ.touchActionPrompt("@citySwimClimbOut", verb, "[Space] " + verb.toLowerCase())
       : "[Space] " + verb.toLowerCase());

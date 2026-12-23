@@ -442,7 +442,7 @@
     const I = CBZ.interactions;
 
     I.registerZone({
-      id: "baseclaim-cupboard", kind: "tc", radius: ZONE_R,
+      id: "baseclaim-cupboard", thumb: true, kind: "tc", radius: ZONE_R,
       find: function (px, pz) { return nearestOfKind(px, pz, "cupboard"); },
       options: [
         {
@@ -482,7 +482,7 @@
     });
 
     I.registerZone({
-      id: "baseclaim-container", kind: "container", radius: ZONE_R,
+      id: "baseclaim-container", thumb: true, kind: "container", radius: ZONE_R,
       find: function (px, pz) { return nearestOfKind(px, pz, "container"); },
       options: [
         {
@@ -503,7 +503,7 @@
     });
 
     I.registerZone({
-      id: "baseclaim-door", kind: "door", radius: DOOR_ZONE_R,
+      id: "baseclaim-door", thumb: "armed", kind: "door", radius: DOOR_ZONE_R,
       find: function (px, pz) { return nearestOfKind(px, pz, "door"); },
       options: [
         {

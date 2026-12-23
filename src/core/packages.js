@@ -451,7 +451,7 @@
            functions) head the card. */
         const options = Array.isArray(z.verbs) ? z.verbs.map(function (v, i) {
           return {
-            id: def.id + ":" + z.id + ":" + (v.id || i), slot: v.slot, hold: !!v.hold, wheel: !!v.wheel, bad: !!v.bad,
+            id: def.id + ":" + z.id + ":" + (v.id || i), slot: v.slot, hold: !!v.hold, wheel: !!v.wheel, bad: !!v.bad, thumb: v.thumb,
             prio: v.prio != null ? v.prio : 30 - i, forceYes: true,
             label: v.label,
             canShow: v.canShow ? function () { return !!v.canShow(ctx); } : null,
@@ -466,7 +466,7 @@
           onSelect() { z.onUse(ctx); },
         }];
         return CBZ.interactions.registerZone({
-          id: def.id + ":" + z.id, kind: "gamepkg",
+          id: def.id + ":" + z.id, kind: "gamepkg", thumb: z.thumb != null ? z.thumb : true,
           find(px, pz) {
             const dx = px - wx, dz = pz - wz;
             return (dx * dx + dz * dz <= r * r) ? tok : null;

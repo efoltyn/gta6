@@ -175,11 +175,11 @@
   let wired=false,acc=0;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"auctionlot",kind:"auctionlot",prio:9,
+    I.registerFixtures({id:"auctionlot",kind:"auctionlot",prio:9,thumb:true,
       list:(ctx,px,pz)=>{const o=[];for(const Y of YARDS){if(Math.hypot(px-Y.x,pz-Y.z)>40)continue;if(Y.phase==="bid"&&Y.cur&&Y.cur.car&&Math.hypot(px-Y.cur.x,pz-Y.cur.z)<9)o.push({Y,bid:true,x:Y.cur.x,y:0,z:Y.cur.z});const c=F.auctionBay(Y);if(c&&!(Y.bay&&Y.bay.car===c&&!Y.bay.passed))o.push({Y,car:c,x:c.pos.x,y:0,z:c.pos.z});}return o.length?o:null;},
       reach:r=>r.bid?8.5:4,dot:()=>-1,name:r=>r.bid?r.Y.cur.car.model.name+(r.Y.price?", "+money(r.Y.price)+(r.Y.you?" (yours)":""):""):r.car.model?r.car.model.name:"Car",
       verbs:[{id:"auction-bid",slot:"e",prio:9,label:r=>"Bid "+money(r.Y.next),canShow:r=>!!r.bid&&!r.Y.you&&funds()>=r.Y.next,onSelect:r=>F.auctionBid(r.Y)},
-        {id:"auction-enter",slot:"e",prio:8,label:()=>"Put it under the hammer",canShow:r=>!!r.car,onSelect:r=>F.auctionEnter(r.Y,r.car)}]});
+        {id:"auction-enter",slot:"e",prio:8,label:()=>"Auction car",canShow:r=>!!r.car,onSelect:r=>F.auctionEnter(r.Y,r.car)}]});
   }
   C.onUpdate&&C.onUpdate(41.86,dt=>{
     if(g.mode!=="city"||!(SALE.length||YARDS.length))return;const A=C.city&&C.city.arena,p=C.player&&C.player.pos;if(!A||!p)return;

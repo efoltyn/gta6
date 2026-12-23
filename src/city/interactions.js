@@ -143,7 +143,7 @@
     return o;
   }
   function register(layer, opt) {
-    prep(opt); opt.layer = layer; if (opt.thumb) THUMB.push(opt);
+    prep(opt); opt.layer = layer; if (opt.thumb && /^ped/.test(layer)) THUMB.push(opt);
     (layers[layer] || (layers[layer] = [])).push(opt);
     dirty = true;
     return opt.id;
@@ -303,7 +303,7 @@
     const dot = spec.dot || function () { return 0.55; };
     registerSource({
       id: spec.id, kind: kind, layers: [kind], prio: spec.prio || 8, driving: spec.driving != null ? spec.driving : false,
-      islands: !!spec.islands, fixture: true, thumb: spec.thumb, near: spec.near,
+      islands: !!spec.islands, fixture: true, thumb: spec.thumb, near: spec.near, after: spec.after, look: spec.look, rides: spec.rides, only: spec.only,
       find: function (px, pz, ctx, push) {
         const list = spec.list(ctx, px, pz);
         if (!list) return;
@@ -740,7 +740,7 @@
     dirty = true;              // verbs change state → re-resolve next pass
     return true;
   }
-  function fire(r) { if (r && r.opt && current) fireOn(current, r.opt); }
+  function fire(r) { if (r && r.wheel && current) { if (CBZ.verbWheel) CBZ.verbWheel.open(current); } else if (r && r.opt && current) fireOn(current, r.opt); }
 
   // ---- targeting --------------------------------------------------------------
   // THE CONE IS A TEST FOR PEOPLE, NOT FOR PLACES (INTERACT_REACH_V2).
@@ -977,6 +977,11 @@
     }
     return rows;
   }
+  // hands-up ONLY under a genuinely DRAWN firearm (ctx.gunDrawn already gates
+  // on cityHasGun: not melee, not holstered, a real gun) — never on an unarmed
+  // / holstered approach, even if some gunpoint-flagged source slips through.
+  // (On a phone too: it stood behind the card a phone does not draw, and nobody there ever put his hands up.)
+  function under(pick, ctx) { if (pick.gunpoint && ctx.gunDrawn && CBZ.cityMarkGunpoint) CBZ.cityMarkGunpoint(pick.t, 0.55); }
   function detectTail(pick, rows, ctx) {
 
     // WHAT THE CARD SHOWS. The target is live either way (E / F / Q reach it);
@@ -995,21 +1000,22 @@
     // takes non-hold E rows off the card while keeping a person's I J K L AND
     // HOLD E (Grab) live so you can interact with both the trunk and the person.
     const pinE = useOwner("e") === "pill";
-    const shown = rows.filter((r) => !r.alias && !(SILENT_RIDE[pick.kind] && r.key === "f") && !(pinE && r.key === "e" && !r.hold))
+    let shown = rows.filter((r) => !r.alias && !(SILENT_RIDE[pick.kind] && r.key === "f") && !(pinE && r.key === "e" && !r.hold))
       .map((r) => (r.hold ? Object.assign({}, r, { key: "hold " + r.key }) : r));
     if (!shown.length || CBZ.touchMode || (CBZ.verbWheel && CBZ.verbWheel.isOpen())) {
+      if (CBZ.touchMode && shown.length) under(pick, ctx);
       quietPanel(pick.kind);
       return;
     }
+    // (three at the most, as on a phone: the two likeliest and, when there is more, the wheel's own key. The keys of the
+    // rows that are not drawn work all the same)
+    if (shown.length > 3) shown = shown.slice(0, 2).concat([{ key: "q", label: "More", proposal: "More", wheel: true }]);
     shownRows = shown;
 
     // whoever the panel is offering interactions on turns to LOOK at you
     const t = pick.t;
     if (t && t.group && !t.dead && (t.kind || t.vendor) && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t))) t._faceT = 0.45;
-    // hands-up ONLY under a genuinely DRAWN firearm (ctx.gunDrawn already gates
-    // on cityHasGun: not melee, not holstered, a real gun) — never on an unarmed
-    // / holstered approach, even if some gunpoint-flagged source slips through.
-    if (pick.gunpoint && ctx.gunDrawn && CBZ.cityMarkGunpoint) CBZ.cityMarkGunpoint(t, 0.55);
+    under(pick, ctx);
 
     const desc = (descs[pick.kind] && descs[pick.kind](t, ctx)) || { label: "", note: "" };
     // fingerprint = target + the resolved rows; rebuild DOM only on a real change
@@ -1050,24 +1056,18 @@
     }
   }
 
-  /* ---- THE CARD IS ON THE THING (keyboard) --------------------------------
-     OWNER, on a MacBook: "interaction options show in the bottom right
-     corner". css/hud.css parked #interact at right:24px bottom:120px (the
-     jail's old Red Dead card) and city mode inherited it, so every verb in the
-     city sat in a corner, pinned to nothing. Now the card is projected onto
-     its target through the LIVE camera every frame, the same way
-     systems/interactions.js pins a lift's Call or a cell door's verb: beside
-     a person's shoulder (his head is where his words go), just above a thing.
-     OFF THE FRAME = NO CARD. There is no corner to fall back to: a target
-     behind the camera or off the screen hides the card (E still reaches it).
-     Touch never draws this card (the world is the button there). */
-  const CARD_GAP = 10, CARD_EDGE = 8, CARD_SLIVER = 1.1;
-  let cardW = 0, cardH = 0, cardX = NaN, cardY = NaN, cardHidden = false;
-  let cardSide = "", cardLastT = null, cardAudit = null;
+  /* ---- THE CARD HAS ONE PLACE (keyboard) -----------------------------------
+     It sat in the bottom right corner once (owner: "interaction options show in the bottom right corner"), then beside
+     whatever it was about, wherever that lay in the picture, dodging the player, the thing and the HUD (owner, 2026-12-23:
+     "interaction options are all over the screen they should be more intentionally ... not avoiding blocking things
+     intentional better placement"). Now it stands right of the crosshair, always (systems/touch_layout.js wordPlace): the
+     name of whom or what you look at, and under it at most three keys. What hangs on a thing in the world, a car's door, a
+     lift's button, stands under it in the same column (systems/interactions.js).
+     OFF THE FRAME = NO CARD: a target behind the camera or off the screen has none (E still reaches it), but for the man
+     in your hands. Touch never draws this card: its words are in the column by the thumb. */
+  const CARD_SLIVER = 1.1;
+  let cardW = 0, cardH = 0, cardX = NaN, cardY = NaN, cardHidden = false, cardAudit = null;
   const _cv = window.THREE ? new THREE.Vector3() : null;
-  const _cv2 = window.THREE ? new THREE.Vector3() : null;
-  const CARD_HUD_SEL = "#cRadar, #hotbar, #cWpn, #cTopRight, #hudPauseBtn";
-  let cardHudCache = { t: 0, els: [] };
   function isPedCand(c) {
     const ls = c && c.layers;
     if (!ls) return false;
@@ -1076,46 +1076,6 @@
       if (l === "ped" || l === "pedheld" || l.indexOf("ped:") === 0) return true;
     }
     return false;
-  }
-  function cardHudRects() {
-    const now = performance.now();
-    if (now - cardHudCache.t > 500) {
-      cardHudCache.t = now;
-      cardHudCache.els = Array.prototype.slice.call(document.querySelectorAll(CARD_HUD_SEL));
-    }
-    const out = [];
-    for (let i = 0; i < cardHudCache.els.length; i++) {
-      const el = cardHudCache.els[i];
-      if (!el || !el.isConnected) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      const cs = getComputedStyle(el);
-      if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
-      out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
-    }
-    // Also keep the card off live world-pinned prompts (e.g. car trunk [E] Open)
-    // so a walk-up person's options never cover the trunk button.
-    const pp = document.getElementById("prisonPrompts");
-    if (pp && pp.classList.contains("on")) {
-      const ps = pp.querySelectorAll(".wprompt .tpill");
-      for (let i = 0; i < ps.length; i++) {
-        const el = ps[i];
-        const w = el.closest && el.closest(".wprompt");
-        if (w && (w.style.display === "none" || w.style.visibility === "hidden")) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2) continue;
-        out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
-      }
-    }
-    return out;
-  }
-  function rectOverlapArea(a, b, pad) {
-    if (!a || !b) return 0;
-    pad = pad || 0;
-    const ox = Math.min(a.r, b.r + pad) - Math.max(a.l, b.l - pad);
-    if (ox <= 0) return 0;
-    const oy = Math.min(a.b, b.b + pad) - Math.max(a.t, b.t - pad);
-    return oy > 0 ? ox * oy : 0;
   }
   function projPt(cam, x, y, z, w, h, out) {
     out.set(x, y, z).project(cam);
@@ -1136,183 +1096,22 @@
   }
   function placeCard() {
     if (CBZ.touchMode && cardX === cardX) unplaceCard();   // went touch: mobile.css docks it
-    if (!panel || !current || !shownRows.length || CBZ.touchMode || !econ()) { cardAudit = null; return; }
-    if (!panel.classList.contains("show")) { cardAudit = null; return; }
-    const cam = CBZ.camera;
-    const isHeld = !!(current.held || current.kind === "pedheld");
-    const a = cam && _cv ? cardAnchor(current) : null;
-    const w = window.innerWidth || 800, h = window.innerHeight || 600;
-    if (!cardW) { cardW = panel.offsetWidth || 180; cardH = panel.offsetHeight || 60; }
-    const pRect = CBZ.playerScreenRect ? CBZ.playerScreenRect(10) : null;
-    const hud = cardHudRects();
-    let x, y, chosenSide = "", tRect = null;
-    let off = true, cPt = null;
+    if (!panel || !current || !shownRows.length || CBZ.touchMode || !econ() || !panel.classList.contains("show")) { cardAudit = null; return; }
+    const cam = CBZ.camera, held = !!(current.held || current.kind === "pedheld"), a = cam && _cv && !held ? cardAnchor(current) : null;
     if (a) {
-      cam.updateMatrixWorld();
-      cPt = projPt(cam, a.x, a.y, a.z, w, h, _cv);
-      off = !cPt || Math.abs(cPt.ndcX) > CARD_SLIVER || Math.abs(cPt.ndcY) > CARD_SLIVER;
+      cam.updateMatrixWorld(); const q = projPt(cam, a.x, a.y, a.z, 1, 1, _cv);
+      if (!q || Math.abs(q.ndcX) > CARD_SLIVER || Math.abs(q.ndcY) > CARD_SLIVER) { cardVisible(false); cardAudit = null; return; }
     }
-    const clampX = (vx) => Math.round(Math.max(CARD_EDGE, Math.min(w - CARD_EDGE - cardW, vx)));
-    const clampY = (vy) => Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, vy)));
-    /* THE THING THE WORDS ARE ABOUT, when it is not the one who says them: a car on
-       the chop shop's lift and the man beside it (target._keepClear: { group, dims }).
-       Its picture stays free wherever there is room beside it. */
-    const KC = current.t && current.t._keepClear; let keepR = null;
-    if (KC && KC.group && KC.pos && cam && !off) {
-      const D = KC._visualDims || KC.dims || {}, hw = (D.width || 1.9) / 2, hl = (D.length || 4.5) / 2, kh = KC.heading || 0, ks = Math.sin(kh), kc = Math.cos(kh), y0 = KC.group.position.y; let l = 1e9, r = -1e9, t = 1e9, b = -1e9, n = 0;
-      for (let i = 0; i < 8; i++) { const lx = i & 1 ? hw : -hw, lz = i & 2 ? hl : -hl, q = projPt(cam, KC.pos.x + kc * lx + ks * lz, y0 + (i & 4 ? D.height || 1.5 : 0.1), KC.pos.z - ks * lx + kc * lz, w, h, _cv2); if (!q) continue; n++; l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }
-      if (n > 5) keepR = { l: Math.max(0, l), t: Math.max(0, t), r: Math.min(w, r), b: Math.min(h, b) };
-      if (keepR && (keepR.r - keepR.l) * (keepR.b - keepR.t) > w * h * 0.7) keepR = null;          // (it fills the picture: there is no beside)
-    }
-    const pickBest = (cands, prefX, prefY, avoidTarget) => {
-      let best = null, bestSc = Infinity;
-      const sameT = current && current.t === cardLastT;
-      for (let i = 0; i < cands.length; i++) {
-        const c = cands[i];
-        const cx0 = clampX(c.x), cy0 = clampY(c.y);
-        const r = { l: cx0, t: cy0, r: cx0 + cardW, b: cy0 + cardH };
-        const pOv = rectOverlapArea(r, pRect, 2);
-        const tOv = avoidTarget ? rectOverlapArea(r, tRect, 2) : 0;
-        let hOv = 0;
-        for (let k = 0; k < hud.length; k++) hOv += rectOverlapArea(r, hud[k], 4);
-        const kOv = keepR ? rectOverlapArea(r, keepR, 6) : 0;
-        let sc = 0;
-        if (pOv > 0) sc += 1e7 + pOv * 1000;                  // NEVER cover the player if any clear spot exists
-        if (tOv > 0) sc += 2e4 + tOv * 40;                    // never block the gun or the person's face/torso
-        if (hOv > 0) sc += 4e3 + hOv * 12;                    // stay off HUD chrome
-        if (kOv > 0) sc += 300 + kOv * 0.05;                  // and off the thing the words are about
-        sc += Math.hypot(cx0 + cardW / 2 - prefX, cy0 + cardH / 2 - prefY) + (c.bias || 0);
-        if (sameT && cardSide && c.side === cardSide) sc -= 18; // mild stickiness prevents left/right jitter
-        if (sc < bestSc) { bestSc = sc; best = { x: cx0, y: cy0, side: c.side || "" }; }
-      }
-      return best;
-    };
-    if (off) {
-      // A person physically in your hands (shield / shoulder carry / drag) can sit
-      // right against or behind the camera — NEVER hide their verbs; dock them
-      // cleanly off the player so you can always see what to do with your hostage.
-      if (!isHeld) { cardVisible(false); cardAudit = null; return; }
-      const dockY = h * 0.48 - cardH / 2;
-      const dockCands = [
-        { x: w - cardW - 28, y: dockY, side: "right" },
-        { x: 28, y: dockY, side: "left", bias: 20 },
-        { x: w - cardW - 28, y: CARD_EDGE + 56, side: "right", bias: 30 },
-        { x: 28, y: CARD_EDGE + 56, side: "left", bias: 40 },
-      ];
-      if (pRect) {
-        dockCands.push({ x: pRect.r + CARD_GAP, y: dockY, side: "right", bias: 10 });
-        dockCands.push({ x: pRect.l - CARD_GAP - cardW, y: dockY, side: "left", bias: 15 });
-      }
-      const b = pickBest(dockCands, w - cardW / 2 - 28, h * 0.48, false);
-      x = b.x; y = b.y; chosenSide = b.side;
-    } else {
-      const sx = cPt.x, sy = cPt.y;
-      const cands = [];
-      let prefX = sx, prefY = sy;
-      if (a.person) {
-        const topP = projPt(cam, a.x, a.footY + 1.92, a.z, w, h, _cv2);
-        const hipP = projPt(cam, a.x, a.footY + 0.72, a.z, w, h, _cv);
-        const topY = topP ? topP.y : (sy - 70);
-        const hipY = hipP ? hipP.y : (sy + 60);
-        const tall = Math.max(40, Math.min(h * 0.85, hipY - topY));
-        const half = Math.max(26, Math.min(130, tall * 0.36));
-        tRect = { l: sx - half, t: topY, r: sx + half, b: topY + tall };
-        const midY = topY + tall * 0.38 - cardH / 2;
-        prefX = tRect.r + CARD_GAP + cardW / 2; prefY = midY + cardH / 2;
-        cands.push({ x: tRect.r + CARD_GAP, y: midY, side: "right" });
-        cands.push({ x: tRect.l - CARD_GAP - cardW, y: midY, side: "left", bias: 8 });
-        cands.push({ x: tRect.r + CARD_GAP, y: topY, side: "right", bias: 14 });
-        cands.push({ x: tRect.l - CARD_GAP - cardW, y: topY, side: "left", bias: 18 });
-        cands.push({ x: sx - cardW / 2, y: topY - CARD_GAP - cardH, side: "above", bias: 34 });
-        if (pRect) {
-          const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
-          const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
-          const outT = Math.min(tRect.t, pRect.t) - CARD_GAP - cardH;
-          cands.push({ x: outR, y: midY, side: "right", bias: 4 });
-          cands.push({ x: outL, y: midY, side: "left", bias: 10 });
-          cands.push({ x: outR, y: topY, side: "right", bias: 14 });
-          cands.push({ x: outL, y: topY, side: "left", bias: 18 });
-          cands.push({ x: outR, y: CARD_EDGE + 48, side: "right", bias: 40 });
-          cands.push({ x: outL, y: CARD_EDGE + 48, side: "left", bias: 44 });
-          cands.push({ x: sx - cardW / 2, y: outT, side: "above", bias: 30 });
-        }
-        // screen-edge clear fallbacks if both sides near the target are tight
-        if (keepR) { cands.push({ x: keepR.r + CARD_GAP, y: midY, side: "right", bias: 12 }); cands.push({ x: keepR.l - CARD_GAP - cardW, y: midY, side: "left", bias: 14 }); cands.push({ x: sx - cardW / 2, y: keepR.t - CARD_GAP - cardH, side: "above", bias: 40 }); }
-        cands.push({ x: w - CARD_EDGE - cardW - 12, y: midY, side: "right", bias: 60 });
-        cands.push({ x: CARD_EDGE + 12, y: midY, side: "left", bias: 64 });
-        cands.push({ x: w - CARD_EDGE - cardW - 12, y: CARD_EDGE + 64, side: "right", bias: 80 });
-        cands.push({ x: CARD_EDGE + 12, y: CARD_EDGE + 64, side: "left", bias: 84 });
-      } else if (a.small) {
-        // A small physical item (store shelf product, gun on wall, pistol under glass,
-        // desk phone): stay TIGHT next to the item at its screen height without
-        // blocking it and NEVER jump high above the player's head when beside is clear.
-        const topP = projPt(cam, a.x, a.y + a.small, a.z, w, h, _cv2);
-        const botP = projPt(cam, a.x, a.y - a.small, a.z, w, h, _cv);
-        const topY = topP ? topP.y : (sy - 14);
-        const botY = botP ? botP.y : (sy + 14);
-        const tall = Math.max(16, Math.min(110, botY - topY));
-        const wide = Math.max(24, Math.min(140, tall * (current.t && current.t.row ? 1.5 : 1.05)));
-        const cyMid = sy - cardH / 2;
-        tRect = { l: sx - wide / 2, t: sy - tall / 2, r: sx + wide / 2, b: sy + tall / 2 };
-        prefX = sx; prefY = sy;
-        cands.push({ x: tRect.r + CARD_GAP, y: cyMid, side: "right" });
-        cands.push({ x: tRect.l - CARD_GAP - cardW, y: cyMid, side: "left", bias: 4 });
-        cands.push({ x: sx - cardW / 2, y: tRect.t - CARD_GAP - cardH, side: "above", bias: 12 });
-        cands.push({ x: sx - cardW / 2, y: tRect.b + CARD_GAP, side: "below", bias: 16 });
-        if (pRect) {
-          const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
-          const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
-          cands.push({ x: outR, y: cyMid, side: "right", bias: 6 });
-          cands.push({ x: outL, y: cyMid, side: "left", bias: 10 });
-          cands.push({ x: outR, y: tRect.t - CARD_GAP - cardH, side: "right", bias: 26 });
-          cands.push({ x: outL, y: tRect.t - CARD_GAP - cardH, side: "left", bias: 30 });
-          // Only jump above the player's head if neither side at item height works
-          cands.push({ x: sx - cardW / 2, y: Math.min(tRect.t, pRect.t) - CARD_GAP - cardH, side: "above", bias: 140 });
-        }
-        cands.push({ x: w - CARD_EDGE - cardW - 12, y: cyMid, side: "right", bias: 70 });
-        cands.push({ x: CARD_EDGE + 12, y: cyMid, side: "left", bias: 74 });
-      } else {
-        // Counter / door / general zone: compact box around projected anchor
-        const topP = projPt(cam, a.x, a.y + 0.15, a.z, w, h, _cv2);
-        const ay = topP ? topP.y : sy;
-        tRect = { l: sx - 16, t: ay - 12, r: sx + 16, b: ay + 12 };
-        prefX = sx; prefY = ay;
-        cands.push({ x: sx + CARD_GAP + 16, y: ay - cardH / 2, side: "right" });
-        cands.push({ x: sx - CARD_GAP - 16 - cardW, y: ay - cardH / 2, side: "left", bias: 4 });
-        cands.push({ x: sx - cardW / 2, y: ay - CARD_GAP - cardH, side: "above", bias: 10 });
-        cands.push({ x: sx - cardW / 2, y: ay + CARD_GAP + 16, side: "below", bias: 20 });
-        if (pRect) {
-          const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
-          const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
-          cands.push({ x: outR, y: ay - cardH / 2, side: "right", bias: 6 });
-          cands.push({ x: outL, y: ay - cardH / 2, side: "left", bias: 10 });
-          cands.push({ x: sx - cardW / 2, y: Math.min(ay, pRect.t) - CARD_GAP - cardH, side: "above", bias: 140 });
-        }
-        if (keepR) { cands.push({ x: keepR.r + CARD_GAP, y: ay - cardH / 2, side: "right", bias: 12 }); cands.push({ x: keepR.l - CARD_GAP - cardW, y: ay - cardH / 2, side: "left", bias: 14 }); cands.push({ x: sx - cardW / 2, y: keepR.t - CARD_GAP - cardH, side: "above", bias: 40 }); }
-        cands.push({ x: w - CARD_EDGE - cardW - 12, y: ay - cardH / 2, side: "right", bias: 70 });
-        cands.push({ x: CARD_EDGE + 12, y: ay - cardH / 2, side: "left", bias: 74 });
-      }
-      const b = pickBest(cands, prefX, prefY, true);
-      x = b.x; y = b.y; chosenSide = b.side;
-    }
-    cardSide = chosenSide;
-    cardLastT = current ? current.t : null;
-    const cRect = { l: x, t: y, r: x + cardW, b: y + cardH };
-    cardAudit = {
-      card: cRect, player: pRect, target: tRect, side: chosenSide,
-      playerOverlapPx: Math.round(rectOverlapArea(cRect, pRect, 0)),
-      targetOverlapPx: Math.round(rectOverlapArea(cRect, tRect, 0)),
-    };
+    if (!cardW) { cardW = panel.offsetWidth || 180; cardH = panel.offsetHeight || 60; }
+    const at = CBZ.wordPlace ? CBZ.wordPlace() : null, x = at ? at.x : 0, y = at ? at.y : 0;
+    cardAudit = { card: { l: x, t: y, r: x + cardW, b: y + cardH } };
     cardVisible(true);
-    if (x !== cardX || y !== cardY) {
-      cardX = x; cardY = y;
-      panel.style.transform = "translate3d(" + x + "px," + y + "px,0)";
-    }
+    if (x !== cardX || y !== cardY) { cardX = x; cardY = y; panel.style.transform = "translate3d(" + x + "px," + y + "px,0)"; }
   }
   function unplaceCard() {
     if (!panel) return;
     panel.style.transform = ""; panel.style.visibility = "";
-    cardX = cardY = NaN; cardHidden = false; cardW = cardH = 0; cardSide = ""; cardLastT = null; cardAudit = null;
+    cardX = cardY = NaN; cardHidden = false; cardW = cardH = 0; cardAudit = null;
   }
   CBZ.interactCardRect = function () { return cardAudit; };
   // where the card stands right now, docked by a phone or beside the thing (systems/speech.js keeps the words off it); null: no card
@@ -1707,31 +1506,57 @@
      $900" at a skipper's chart table, "Fill up $45" at the pump, "Sleep" at a bed, was there for a finger that knew where to
      tap, and for nobody else. A zone (or the fixtures of a room) with `thumb` has its words by the thumb while one stands at
      it and does not turn his back on it. Two at most, the likeliest first; the rest is a tap on the thing, as ever. No crime stands
-     beside an honest word ("Buy $900", "Smash"), where a thumb slips: an option may say when it does, `thumb: (t) => ...`.
+     beside an honest word ("Buy $900", "Smash"), where a thumb slips, unless the option says that it does. An option of its own:
+     `thumb: true` (also from the wheel), `false` (never), `(t) => ...` (then).
        thumb: true      on foot, with empty hands. With a gun in the hand only what one does with a gun (options marked `bad`)
        thumb: "armed"   as well with a gun in the hand (a door, a hatch)
        thumb: "last"    a small thing of the street or the room (a bench, a bin): after everybody who stands about
        thumb: "seat"    from the seat of a car (the pump), over the way out, once it stands
+       thumb: "held"    while he has somebody in his hands: over Throw, Carry, Drop (the desk at the station)
+                        (several words together: "foot seat" at a garage door, "last armed" for the money on his shoulder)
        near: metres     how near that is, where the zone itself reaches further
-     (A ride has its own button.) */
+       after: metres    it stands back as if it were that much further off (the door of an aeroplane behind its "Board")
+       more: true       a third button, "More", when it holds more than two (the chart table, the war map): its wheel
+       look: false      wherever he looks (his line is in the water; the gun he stands at)
+       rides: true      its ride counts as a word: nothing else tells of it. (A car has its own button on its door.)
+       only: (t) =>     for which of them (a boat, a motorbike: a hull without doors has no such button) */
   const thingDock = { gen: -1, v: null, t: null };
   function thingNear() {
     if (thingDock.gen === scanGen) return thingDock.v;
     const was = thingDock.t; thingDock.gen = scanGen; thingDock.v = null; thingDock.t = null; if (still < STAND) return null;
-    const P = CBZ.player, seat = !!(P && P.driving), gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()); let ctx = null, bd = 1e9;
+    const P = CBZ.player, seat = !!(P && P.driving), gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()), held = !!(CBZ.handVerbs && CBZ.handVerbs.held && CBZ.handVerbs.held()); let ctx = null, bd = 1e9;
     for (let i = 0; i < cands.length; i++) {
-      const c = cands[i], z = c.zone || c.src; if (!z || !z.thumb || c.gunpoint || !c.t || seat !== (z.thumb === "seat")) continue;
-      const q = lies(c.t.pos ? c.t.pos.x : c.t.x, c.t.pos ? c.t.pos.z : c.t.z); if (!seat && (z.near && q.d > z.near || q.d > 0.9 && q.f < -0.35)) continue;
-      let s = nigh(q) - (c.base || 0) * 0.02 + (z.thumb === "last" ? 3 : 0) - (c.t === was ? 0.3 : 0);
+      const c = cands[i], z = c.zone || c.src; if (!z || !z.thumb || c.gunpoint || !c.t) continue;
+      const w = z.thumb === true ? "foot" : z.thumb, last = w.indexOf("last") >= 0, armed = w.indexOf("armed") >= 0; if (held ? w.indexOf("held") < 0 : seat ? w.indexOf("seat") < 0 : w === "seat" || w === "held") continue;
+      const q = lies(c.t.pos ? c.t.pos.x : c.t.x, c.t.pos ? c.t.pos.z : c.t.z); if (c.d < q.d || c.t.pos == null && c.t.x == null) q.d = c.d; if (z.look === false) q.f = 1; if (z.only && !z.only(c.t)) continue;        // (c.d: to the hull of a big thing, not to its middle)
+      if (!seat && (z.near && q.d > z.near || q.d > 0.9 && q.f < -0.35)) continue;
+      let s = nigh(q) - (c.base || 0) * 0.02 + (z.after || 0) + (last ? 3 : 0) - (c.t === was ? 0.3 : 0);
       if (c.t.row != null && c.t.y != null && P) s += Math.min(1.2, Math.abs(c.t.y - ((P.pos.y || 0) + 1.62 - Math.tan((CBZ.cam && CBZ.cam.pitch || 0) - 0.1) * q.d)));      // (a rack three rows high: the one at his eye)
       if (s >= bd) continue;
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      let L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && !isRide(o) && (!gun || o.bad || z.thumb === "armed"); });
-      if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || typeof o.thumb === "function" && o.thumb(c.t); });
+      let L = (pool || []).filter(function (o) { const says = typeof o.thumb === "function" ? !!o.thumb(c.t) : o.thumb; return !o.speak && says !== false && (!o.wheel || says) && (!isRide(o) || z.rides) && (!gun || o.bad || armed); });
+      if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || o.thumb; });
       if (!(L = L.slice(0, 2)).length) continue;
-      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: z.thumb === "last", name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; }) };
+      const set = L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; });
+      if (z.more && pool.filter(function (o) { return !o.speak && !isRide(o); }).length > 2) set.push({ id: "more", label: "More", fn: function () { if (CBZ.verbWheel) CBZ.verbWheel.open(c); } });
+      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: roleTitle(c), set: set };
     }
     return thingDock.v;
+  }
+  /* WHOM HE HOLDS A GUN ON, AND WHAT HE WANTS OF HIM. "Rob $450" and "Extort" at a counter, "Rob" and "Grab" in the street: the
+     hands step back for these demands when a gun comes out, and on a phone nothing stepped forward. The two likeliest, once
+     he stands and has the man before him within a room's width. */
+  const aimDock = { gen: -1, v: null };
+  function aimNear() {
+    if (aimDock.gen === scanGen) return aimDock.v;
+    aimDock.gen = scanGen; aimDock.v = null; if (still < STAND) return null; let ctx = null, bd = 4.2;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i]; if (!c.gunpoint || !c.t || !c.t.pos) continue; const q = lies(c.t.pos.x, c.t.pos.z); if (q.d >= bd || q.f < 0.75) continue;
+      ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
+      const L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && o.thumb !== false && !isHand(o); }).slice(0, 2); if (!L.length) continue;
+      bd = q.d; aimDock.v = { name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; aimDock.gen = -1; } }; }) };
+    }
+    return aimDock.v;
   }
   // the body verbs for `t` (a man the hands found down), else the nearest body the scan found
   function bodyVerbsFor(t) {
@@ -1766,7 +1591,7 @@
     // IN A SEAT the hands have nothing to offer, but whoever rides may still be asked something, or have something to say to
     // whoever drives: a function that says so itself (fn.seated) has its words over the way out
     if (g.state === "playing" && P && !P.dead && P.driving && !P._aircraft && !CBZ.cityMenuOpen && !(CBZ.verbWheel && CBZ.verbWheel.isOpen()) && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
-      const W = CBZ.dockWords[i].seated ? CBZ.dockWords[i]() : null; if (W && W.set.length) { H.dock.show(W.set.slice(0, 3), { name: W.name || "", seat: true }); handDock = true; return; }
+      const W = CBZ.dockWords[i].seated ? CBZ.dockWords[i]() : null; if (W && W.set.length) { H.dock.show(W.set, { name: W.name || "", seat: true }); handDock = true; return; }
     }
     // (and what the car itself can do where it stands: the pump)
     if (g.state === "playing" && P && !P.dead && P.driving && !P._aircraft && !CBZ.cityMenuOpen && !(CBZ.verbWheel && CBZ.verbWheel.isOpen())) { const W = thingNear(); if (W) { H.dock.show(W.set, { name: W.name, seat: true }); handDock = true; return; } }
@@ -1787,7 +1612,7 @@
     // (with a gun in the hand only those that are said with one: fn.armed)
     const gunUp = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     if (!inHands && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
-      if (gunUp && !CBZ.dockWords[i].armed) continue; const W = CBZ.dockWords[i](); if (!W) continue; if (W.set.length) { H.dock.show(W.set.slice(0, 5), { name: W.name || "" }); handDock = true; } else handsDockOff(); return;
+      if (gunUp && !CBZ.dockWords[i].armed) continue; const W = CBZ.dockWords[i](); if (!W) continue; if (W.set.length) { H.dock.show(W.set, { name: W.name || "" }); handDock = true; } else handsDockOff(); return;
     }
     // WHAT SOMEBODY ASKS OR OFFERS COMES BEFORE THE FISTS (a woman at the roadside asks
     // "Can you drive?" and the bar said Tackle, Shove, Punch, Grab): the verbs that hang on
@@ -1804,11 +1629,15 @@
     }
     // (whoever asks him something comes before any thing; whoever only stands there with his trade, or a body on the ground,
     // when he is nearer to where he looks. A small thing waits till nobody is left)
-    const fists = (P._fighting || 0) > 0, thing = !inHands && !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;
+    const fists = (P._fighting || 0) > 0, thing = !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;
+    if (thing && inHands) { H.dock.show(thing.set.concat(r.set || []), { name: thing.name, off: r.off }); handDock = true; return; }
     if (thing && !thing.last && !(asks && (asks.own || asks.s <= thing.s)) && !(body.set.length && body.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
     if (asks && asks.desk && !fists) { H.dock.show(asks.set, { name: roleTitle(asks.cand) }); handDock = true; return; }
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
       r = H.near();
+      // ONE WORD FOR THE HANDS, "Grab", at arm's length; to strike is the red button's anyway. All of them once he fights.
+      // (four pills lay across everybody he came near, from five metres off: owner, 2026-12-23)
+      if (r && r.kind === "free") { const war = (P._fighting || 0) > 0 || P._blocking; r = !war && r.far > 0 ? null : Object.assign({}, r, { set: r.set.filter((v) => war ? v.id !== "punch" : v.id === "grab") }); }
       // HIS OWN PEOPLE STAND CLOSE TO HIM ALL DAY: the four big buttons lay over
       // the picture the whole time, for tackling the woman who guards him. For
       // them they come with his fists up (a guard, a blow), or when one of them
@@ -1818,29 +1647,30 @@
         ((CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t)) || (r.t._mob && CBZ.mob && CBZ.mob.brawl && CBZ.mob.brawl(r.t)))) r = null;
     }
     let t = r && r.t, set = r && r.set;
+    // (whoever has somebody in his hands wants to throw him or to let him go; the rest is under "More")
+    if (inHands && set && set.length > 3) { const i = set.findIndex((v) => v.id === "setDown" || v.id === "letGo"); if (i > 1) { set = set.slice(); set.splice(1, 0, set.splice(i, 1)[0]); } }
     // a body: its Loot / Strip / Unstrap join (or, for the dead, make) the dock;
     // a drawn gun does not hide them (the shooting is over, the pockets are not)
     if (!r || (r.kind === "down" && t)) {
       const B = bodyVerbsFor(r ? t : null);
-      if (B.set.length && B.t) { t = B.t; set = r ? r.set.concat(B.set) : B.set; }
+      if (B.set.length && B.t) { t = B.t; set = r ? B.set.concat(r.set) : B.set; }      // (his pockets before his collar)
     }
     // SOMEBODY OF THE STATE'S HAS YOU IN HIS SIGHTS: giving up is under the thumb. (A
     // tap on the man himself, forty metres off, while he shoots, is not a way to do it:
     // on a phone nobody could. city/wayout.js offer, null when nobody has you.)
     const up = !inHands && CBZ.wayOut && CBZ.wayOut.offer ? CBZ.wayOut.offer() : null;
-    if (up) { H.dock.show(set && set.length ? [up].concat(set).slice(0, 5) : up.alone, { name: up.name, off: r ? r.off : undefined }); handDock = true; return; }
+    if (up) { H.dock.show(set && set.length ? [up].concat(set) : up.alone, { name: up.name, off: r ? r.off : undefined }); handDock = true; return; }
     // (a man on the ground whom you look at comes first: he wants picking up)
     const ask = r && r.kind === "down" || asks && asks.desk ? null : asks;
     if (ask) { t = t || ask.t; set = set || []; }
-    if (!t || ((!set || !set.length) && !ask)) { if (thing && thing.last) { H.dock.show(thing.set, { name: thing.name }); handDock = true; } else handsDockOff(); return; }
+    if (!t || ((!set || !set.length) && !ask)) { const W = gunUp && !inHands ? aimNear() || thing : thing; if (W && (W.last || W !== thing)) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
     if (ask) {
-      const his = ask.t === t && r ? set.slice(0, 3) : [];
       // (who has something of his own to say is called by his name if you know it, and by nothing if you do not: "a woman with a truck" one can see)
       const who = ask.own && !ask.desk ? (ask.t.nameKnown && ask.t.name) || "" : roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
-      H.dock.show(ask.set.concat(his), { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
+      H.dock.show(ask.set, { name: who }); handDock = true; return;
     }
-    H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined });
+    H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined, low: !inHands && !!r && r.kind === "free" });
     handDock = true;
   });
   CBZ.onAlways(96.1, function () { if (handDock && (!econ() || g.state !== "playing")) handsDockOff(); });

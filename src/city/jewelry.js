@@ -840,6 +840,12 @@
   });
 
   // ---- public hooks (headless/harness handles, gunstore-style) ----------------
+  // (and over the counter: city/shops.js)
+  (CBZ.counterGoods = CBZ.counterGoods || []).push(function (lot) {
+    if (!lot || lot.kind !== "jewelry" || !CBZ.cityJewelryLive(lot)) return null; const S = TOWN.get(lot) || ensureCity(), L = []; if (!S || !S.cases || S.pry || !clerkAlive(S)) return null;
+    for (const cs of S.cases) if (!(cs.pane && cs.pane.shattered)) for (const p of cs.pieces) if (!p.taken && p.buyable) L.push({ name: p.name, price: p.value | 0, sell: function () { return buyPiece(cs, p); } });
+    return L;
+  });
   CBZ.cityJewelryLive = function (lot) {
     if (!g || g.mode !== "city") return false;
     if (lot && TOWN.has(lot)) return !TOWN.get(lot).dead;

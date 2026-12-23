@@ -1299,7 +1299,7 @@
   // ---- THE DESK: hand-over zone at the precinct (police.js owns the point) ----
   const stationToken = {};
   I.registerZone({
-    id: "zone-station", kind: "station", prio: 13,
+    id: "zone-station", thumb: "foot held armed", look: false, kind: "station", prio: 13,
     find: function (px, pz) {
       const s = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
       if (!s) return null;

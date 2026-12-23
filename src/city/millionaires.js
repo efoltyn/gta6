@@ -763,7 +763,7 @@
     });
     // THE CHARITY GALA zone: walk up and sponsor it.
     I.registerZone({
-      id: "milli-gala", kind: "milli-gala", radius: 5.5, prio: 7,
+      id: "milli-gala", thumb: true, near: 3.4, kind: "milli-gala", radius: 5.5, prio: 7,
       find: function () {
         if (!M.gala) return null;
         if ((M.galaCD || 0) > 0) return null;        // between galas

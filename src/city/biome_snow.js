@@ -3234,7 +3234,7 @@
         const warmSpot = cabRec ? { x: cabRec.hearth.x, z: cabRec.hearth.z, kind: "cabin-hearth" } : { x: cx + cw / 2 - 1.5, z: cz + cd / 2 - 1.2, kind: "cabin-hearth" };
         let nextWarmT = 0;
         CBZ.interactions.registerZone({
-          id: "snow-cabin-hearth", kind: "cabin-hearth", radius: 3.2,
+          id: "snow-cabin-hearth", thumb: true, near: 2.6, kind: "cabin-hearth", radius: 3.2,
           find: function (px, pz) {
             const dx = warmSpot.x - px, dz = warmSpot.z - pz;
             return (dx * dx + dz * dz) < 3.2 * 3.2 ? warmSpot : null;

@@ -449,7 +449,7 @@
     // (ay: where a finger finds it on a touch screen, the middle of the leaf)
     const tgt = function (rec, key, x, z, h) { const t = rec[key] || (rec[key] = { pos: { x: 0, y: rec.y0, z: 0 }, ay: rec.y0 + h, ar: 0.5 }); t.x = t.pos.x = x; t.z = t.pos.z = z; t.rec = rec; return t; };
     I.registerZone({
-      id: "house-gate", kind: "housegate", radius: 1.7, prio: 5, driving: false,
+      id: "house-gate", thumb: "armed", kind: "housegate", radius: 1.7, prio: 5, driving: false,
       find: function (px, pz) { const rec = gateOf(px, pz, 1.7); return rec ? tgt(rec, "_gateTgt", rec.gate.x, rec.gate.z, 0.6) : null; },
       options: [
         { id: "house-gate-shut", slot: "e", prio: 3, campaignSafe: true, label: "Shut the gate",
@@ -466,7 +466,7 @@
     });
     if (I.describe) I.describe("housegate", function (t) { return { label: "Gate", note: t && t.rec && t.rec.gate.want !== 0 ? "open" : "shut" }; });
     I.registerZone({
-      id: "house-garage", kind: "housegarage", radius: 3.4, prio: 5,
+      id: "house-garage", thumb: "foot seat armed", kind: "housegarage", radius: 3.4, prio: 5,
       find: function (px, pz) { const rec = garageOf(px, pz, 3.4); return rec ? tgt(rec, "_garTgt", rec.gx, rec.gz, 1.1) : null; },
       options: [
         { id: "house-garage-open", slot: "e", prio: 3, campaignSafe: true, label: "Open the garage",
