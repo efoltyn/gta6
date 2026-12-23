@@ -534,7 +534,19 @@
     const Q = roomFrame(R, F), f = Q.f, D = Q.D, sg = Q.sgn;
     roomFinish(B, R, "carpet", 0x8f958c, 0xe6e0d2);
     const P = props();
-    const tMid = (f.tLo + f.tHi) / 2;
+    // A SMALL ONE (a narrow block's is two and a half metres deep): the desk against the far
+    // wall, clear of the door. Laid out like the big one it stood thirty centimetres in from
+    // the door wall, across the doorway, and the manager's office of seven blocks had no way in.
+    if (D < 4.3) {
+      const wide = Math.abs(Q.tBack - Q.tFront), td = Q.tFront + sg * 0.97;
+      { const p = f.P(D - 0.44, td); B.furn("desk", p.x, p.z, f.yaw(1, 0), { len: 1.7, deep: 0.8 }); }
+      if (wide > 2.6) { const p = f.P(D - 0.33, Q.tBack - sg * 0.3); fileCabinet(B, p.x, p.z, f.yaw(-1, 0), 0x6f767c); }
+      { const p = f.P(D - 0.9, Q.tBack - sg * 0.008); if (D > 1.9) keyCabinet(B, p.x, p.z, f.yaw(0, -sg)); }
+      { const p = f.P(D * 0.55, (f.tLo + f.tHi) / 2); B.light(p.x, p.z, { kind: "dome", r: 4.4, i: 0.6, rect: R }); }
+      return;
+    }
+    // (a hand's breadth off the middle, towards the cabinets: one proper way round the desk, not two tight ones)
+    const tMid = (f.tLo + f.tHi) / 2 + sg * 0.14;
     const dDesk = Math.min(D - 2.2, Math.max(3.0, D * 0.5));
     // a rug under the desk group
     { const p = f.P(dDesk - 0.4, tMid); B.box(p.x, B.fy + 0.006, p.z, R.alongX ? 2.6 : 3.4, 0.012, R.alongX ? 3.4 : 2.6, 0x6d5148, { faces: 4 }); }
