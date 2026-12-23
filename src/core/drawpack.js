@@ -76,6 +76,12 @@
   const TURN_TUBE = "\nvec3 cbzP = position;\n#ifdef USE_INSTANCING\n{ mat4 cbzM = modelMatrix * instanceMatrix; vec3 cbzD = cameraPosition - cbzM[3].xyz; float cbzE = dot( cbzD, cbzM[1].xyz ) < 0.0 ? -1.0 : 1.0;\n" +
     "  vec2 cbzF = vec2( dot( cbzD, cbzM[0].xyz ) / max( dot( cbzM[0].xyz, cbzM[0].xyz ), 1e-9 ), dot( cbzD, cbzM[2].xyz ) / max( dot( cbzM[2].xyz, cbzM[2].xyz ), 1e-9 ) ); cbzF /= max( length( cbzF ), 1e-6 ); vec2 cbzQ = position.xz; if ( normal.y > 0.5 ) { cbzP.y *= cbzE; cbzQ.x *= cbzE; objectNormal.y *= cbzE; }\n" +
     "  cbzP.xz = vec2( cbzQ.x * cbzF.y + cbzQ.y * cbzF.x, cbzQ.y * cbzF.y - cbzQ.x * cbzF.x ); if ( normal.y < 0.5 ) objectNormal = vec3( cbzP.x * 2.0, 0.0, cbzP.z * 2.0 ); }\n#endif\n";
+  // A PANE OF GLASS: a box without its top and bottom (nobody sees them), so of its four sides two look at the eye, the sheet
+  // and one edge. The sheet comes first in the index, whichever way the pane stands, and past PANE_M metres it is all that is sent.
+  const TURN_PANE = "\nvec3 cbzP = position;\n#ifdef USE_INSTANCING\n{ mat4 cbzM = modelMatrix * instanceMatrix; vec3 cbzD = cameraPosition - cbzM[3].xyz; float cbzX = dot( cbzD, cbzM[0].xyz ) < 0.0 ? -1.0 : 1.0, cbzZ = dot( cbzD, cbzM[2].xyz ) < 0.0 ? -1.0 : 1.0;\n" +
+    "  bool cbzT = dot( cbzM[2].xyz, cbzM[2].xyz ) < dot( cbzM[0].xyz, cbzM[0].xyz ); vec2 cbzQ = cbzT ? vec2( -cbzZ * position.z, cbzZ * position.x ) : cbzX * position.xz, cbzN = cbzT ? vec2( -cbzZ * normal.z, cbzZ * normal.x ) : cbzX * normal.xz;\n" +
+    "  if ( abs( normal.z ) > 0.5 && ( cbzT ? cbzX * cbzZ > 0.0 : cbzX * cbzZ < 0.0 ) ) { cbzP.y = -cbzP.y; if ( cbzT ) { cbzQ.x = -cbzQ.x; cbzN.x = -cbzN.x; } else { cbzQ.y = -cbzQ.y; cbzN.y = -cbzN.y; } }\n" +
+    "  cbzP.xz = cbzQ; objectNormal.xz = cbzN; }\n#endif\n", PANE_M = 30;
   const shapes = {}, turned = new Map();
   CBZ.shape = {
     box: function () {
@@ -93,6 +99,18 @@
       for (let i = 1; i < 7; i++) X.push(o, o + i, o + i + 1);
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(X), 1));
       g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.87); g._shared = true; return (shapes.tube = g);
+    },
+    // (a fresh one each time: the pools of glass write their own bounds on it)
+    pane: function () {
+      const b = new THREE.BoxGeometry(1, 1, 1), x = Array.from(b.index.array), f = (i) => x.slice(i * 6, i * 6 + 6), g = new THREE.BufferGeometry();
+      g.setAttribute("position", b.attributes.position); g.setAttribute("normal", b.attributes.normal); g.setIndex(new THREE.BufferAttribute(new Uint16Array([].concat(f(0), f(4), f(1), f(5))), 1));
+      g.computeBoundingBox(); g._cbzHalf = 12; g._cbzSheet = 6; return g;
+    },
+    paneMat: function (m) {
+      const q = m.clone(); q._shared = true;
+      q.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>" + TURN_PANE).replace("#include <begin_vertex>", "vec3 transformed = cbzP;"); };
+      q.customProgramCacheKey = function () { return "cbz-pane-1"; };
+      q.userData = Object.assign({}, m.userData, { cbzInstanceBounded: "in its box" }); return q;
     },
     mat: function (m, tube) {
       const key = m.uuid + (tube ? "|t" : "|b"); let q = turned.get(key); if (q) return q;
@@ -694,7 +712,11 @@
     return false;
   }
   // (a box is sent by its first three sides, CBZ.shape)
-  function halve(g) { if (g._cbzHalf) { swapped.push(3, g, 0, 0, 0); g.drawRange.count = g._cbzHalf; } }
+  function halve(g) {
+    if (!g._cbzHalf) return; const s = g.boundingSphere;
+    const n = g._cbzSheet && s && Math.hypot(s.center.x - V.x, s.center.y - V.y, s.center.z - V.z) - s.radius > PANE_M ? g._cbzSheet : g._cbzHalf;
+    swapped.push(3, g, n, 0, 0); g.drawRange.count = n;
+  }
 
   /* ---- what may be divided ------------------------------------------------- */
   const NOOP = THREE.Object3D.prototype.onBeforeRender;
@@ -979,7 +1001,7 @@
   }
   function again(L) {
     for (let i = 0; i < L.length;) {
-      if (L[i] === 3) { L[i + 1].drawRange.count = L[i + 1]._cbzHalf; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
+      if (L[i] === 3) { L[i + 1].drawRange.count = L[i + 2]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 0 && L[i + 1].userData.packPlain) { const im = L[i + 1], q = im.userData.packPlain; im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 2) { L[i + 1][L[i + 2]] = L[i + 4]["x_" + L[i + 2]]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
