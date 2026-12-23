@@ -46,7 +46,8 @@
    went through your coat while you slept, and that man still has it on him.
 
    THE ONE WHO KILLS (city/peds.js, systems/predator.js) is in your part of town
-   one night in six, and comes only if there is nobody about.
+   one night in six, and comes only if there is nobody about. Never on the first
+   night of a life, and the paper has had it that same evening.
 
    CORNERS. A crew stands three or four to a corner of its own ground, under
    the lamp, where you can see them: walk up to it and you are told to go round.
@@ -775,10 +776,32 @@
   /* THE OTHER ONE. There is one man in the city who kills people he finds alone at night (city/peds.js serialKiller, the hunt
      itself systems/predator.js), and he lived wherever he lived, kilometres off: nobody ever met him. One night in six he is
      in your part of town. He comes only if there is nobody about. */
-  let hunts = -1, killT = 20;
+  let hunts = -1, killT = 20, omenN = -1, omenH = 0, omenSaid = false;
+  const hourNow = function () { return CBZ.dayPhase ? CBZ.dayPhase() * 24 : 16; };                  // (hours since six in the morning: one count for a whole night)
+  /* Never on the first night of a life, and never without a sign the evening before: the paper has it, and somebody he passes
+     says it. Who was told goes home early, or keeps to where people are. */
+  function killerNight() {
+    const w = g.cityWorld, n = nightNo(); if (!w || !CBZ.citySerialKiller || !CBZ.predatorHunt) return false;
+    if (w.night0 == null || w.night0 > n) w.night0 = n;
+    if (!(n > w.night0) || !((CBZ.hash01 ? CBZ.hash01(n * 3.1, 7.7, 0x6b1) : 1) < 1 / 6)) return false;
+    let k = null; try { k = CBZ.citySerialKiller(); } catch (e) { k = null; } return !!k && !k.dead && !k.restraint;                                   // (shot, or behind bars: there is nothing in the paper any more)
+  }
+  const OMEN = ["They found another one this morning. Nothing taken.", "Don't be out on your own tonight.", "You heard? In an alley. All alone."];
+  function omen(P) {
+    const h = hourNow(), n = nightNo(); if (h < 11.5 || h > 16.5 || !killerNight()) return;           // (half past five in the afternoon to half past ten at night)
+    if (omenN !== n) {
+      if (!CBZ.phoneNotify) return; omenN = n; omenH = h; omenSaid = false; const w = g.cityWorld, c = w.alleyDead = (w.alleyDead | 0) + 1;
+      try { CBZ.phoneNotify({ app: "news", from: "City Desk", text: "A man was found dead in an alley this morning. Nothing was taken. He is the " + (["", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"][c] || "latest of many") + ". Police say: after dark, do not walk alone.", priority: 1 }); } catch (e) { omenN = -1; }
+      return;
+    }
+    if (omenSaid || P.driving || P.dead || !CBZ.speech || !CBZ.speech.say) return;
+    for (const p of CBZ.cityPeds || []) {
+      if (!p || p.dead || !p.pos || p.child || p.rage || p.ko > 0 || p.inCar || p._killer || p._nightJob || p.state === "flee" || p.state === "fight" || hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) > 6.5 || Math.abs((p.pos.y || 0) - (P.pos.y || 0)) > 1.6) continue;
+      try { omenSaid = !!CBZ.speech.say(p, OMEN[n % OMEN.length], { secs: 3 }); } catch (e) { omenSaid = true; } return;
+    }
+  }
   function killer(A, P) {
-    if (hunts === nightNo() || S.off || S.child || pack || beg || !(S.crowd < 2) || S.cop < 60 || !CBZ.citySerialKiller || !CBZ.predatorHunt) return;
-    if ((CBZ.hash01 ? CBZ.hash01(nightNo() * 3.1, 7.7, 0x6b1) : 1) > 1 / 6) { hunts = nightNo(); return; }
+    if (hunts === nightNo() || omenN !== nightNo() || !(hourNow() > Math.max(omenH + 1.5, 16)) || S.off || S.child || pack || beg || !(S.crowd < 2) || S.cop < 60) return;
     let p = null; try { p = CBZ.citySerialKiller(); } catch (e) { p = null; }
     if (!p || p.dead || p.controlled || p._nightJob || p.inCar || p.ko > 0 || !p.pos || hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 70 || !hidden(p.pos.x, p.pos.z)) return;
     if (!darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 30, 60, 10, null)) return;
@@ -786,6 +809,7 @@
   }
   let turnT = 0, turnI = 0, dial = null, cornerT = 0;
   function turn(A, P, night) {
+    omen(P);
     // the night watch. (city/police.js reads the two numbers live; the extra
     // men of the day shift go off as you lose sight of them)
     const C = CBZ.CITY;
@@ -926,8 +950,8 @@
   let took = null;
   function lifted(A, P, n) {
     if (!(n > 0)) return; const k = { kind: "rifled", state: "gone" }, men = draft(A, P.pos.x, P.pos.z, 1, k, true), man = men[0]; if (!man) return;
-    letGo(man); man.cash = (man.cash | 0) + n; if (darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 45, 110, 10, null)) set(man, SPOT.x, SPOT.z, A);
-    man.state = "idle"; man.pause = 420; man._recKeep = true;      // (he sleeps it off where he is)
+    man.cash = (man.cash | 0) + n; if (darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 45, 110, 10, null)) set(man, SPOT.x, SPOT.z, A);
+    hold(man);                                             // (he sleeps it off where he is: witness() keeps him there. Left to his own brain he was twice as far off when I was told "he's still there")
     took = { man: man, n: n, night: nightNo(), told: false, x: P.pos.x, z: P.pos.z };
     // two mornings in three somebody sits across the way who was not there when you lay down
     if (hash(71) > 0.66 || (CBZ.cityPeds || []).some(function (p) { return vagrantOk(p) && !p._bumHunter && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 30; })) return;
@@ -946,9 +970,9 @@
     return "I saw him go through your coat. " + compass(m.pos.x - P.pos.x, m.pos.z - P.pos.z).replace(/^./, function (c) { return c.toUpperCase(); }) + ", " + Math.max(10, Math.round(d / 10) * 10) + " metres. He's still there.";
   }
   // in the morning, before you have gone far: a homeless man by the place looks at you. He says it for five dollars, or for the five you gave him
-  let sawT = 0; function lose() { if (took && took.man) took.man._recKeep = false; took = null; }
+  let sawT = 0; function lose() { const m = took && took.man; took = null; if (m) letGo(m); }
   function witness(P, dt) {
-    if (!took || (sawT -= dt) > 0) return; sawT = 1;
+    if (!took || (sawT -= dt) > 0) return; sawT = 1; if (alive(took.man) && !took.man.rage) hold(took.man);
     if (nightNo() - took.night > 1 || !took.man || took.man.dead || !took.told && hyp(P.pos.x - took.x, P.pos.z - took.z) > 60) { lose(); return; }
     if (took.told || beg || pack || S.off || busy()) return; let best = null, bd = 34;
     for (const p of CBZ.cityPeds || []) { if (!vagrantOk(p) || p._bumHunter) continue; const d = hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < bd) { bd = d; best = p; } }
@@ -1126,13 +1150,13 @@
     if (beg) { const b = beg; beg = null; letGo(b.man); }
     while (posted.length) unpost(posted.pop());
     if (dial && CBZ.CITY) { CBZ.CITY.ambientCops = dial.cops; CBZ.CITY.patrolCars = dial.cars; } dial = null;
-    lose(); hunts = -1; coolT = 25; begT = 20; lastCash = null; showT = 0; sleeping = false; woke = -1;
+    lose(); hunts = omenN = -1; coolT = 25; begT = 20; lastCash = null; showT = 0; sleeping = false; woke = -1;
   }
   CBZ.onUpdate(34.4, tick);
 
   CBZ.nightStreet = {
     rules: rules, pack: function () { return pack; }, sleep: sleep, rough: rough, took: function () { return took; }, hunters: hunters, reset: reset, _tick: tick,
-    state: function () { return { night: nightOn(), pack: pack ? { state: pack.state, why: pack.why, men: pack.men.length, hard: pack.hard, d: Math.round(S.d) } : null, beggar: beg ? { said: beg.said } : null, mark: Math.round(S.score * 100) / 100, lit: Math.round(S.lit * 100) / 100, cop: Math.round(S.cop), crowd: S.crowd, corners: posted.length, next: Math.round(coolT), count: count }; },
+    state: function () { return { night: nightOn(), pack: pack ? { state: pack.state, why: pack.why, men: pack.men.length, hard: pack.hard, d: Math.round(S.d) } : null, beggar: beg ? { said: beg.said } : null, mark: Math.round(S.score * 100) / 100, lit: Math.round(S.lit * 100) / 100, cop: Math.round(S.cop), crowd: S.crowd, corners: posted.length, next: Math.round(coolT), count: count, killer: { tonight: killerNight(), told: omenN === nightNo(), here: hunts === nightNo() } }; },
     // tools: this one now (a photograph, a check)
     force: function () { coolT = 0; tryT = 0; begT = 0; homeT = 0; },
   };
