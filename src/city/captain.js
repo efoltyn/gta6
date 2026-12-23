@@ -417,7 +417,7 @@
 
     // (a headline and a line of prose on his telephone, "the chart table has the
     // work", said by nobody: his mate says it, and asks for the wheel)
-    greet = 4.5; greetTry = 0;
+    greet = 4.5; greetTry = 0; askedOnce = 0;
     if (C.CAPTAIN_VOYAGES !== false && CBZ.mission && CBZ.mission.start) {
       try {
         firstMission = CBZ.mission.start({
@@ -775,13 +775,70 @@
     // (his crew come aboard a moment after her; if nobody ever does, nobody speaks)
     if (!boat || !P || P.dead || !m || !UI || !UI.say) { greet = ++greetTry < 60 ? 0.5 : 0; return; }
     greet = 0;
-    const r = UI.say(m, "Morning, skipper. There's work on the chart table. Shall I take the wheel?",
+    const r = UI.say(m, askedOnce++ ? "That work's still on the table, skipper. Shall I take her?" : "Morning, skipper. There's work on the chart table. Shall I take the wheel?",
       [{ id: "yes", label: "Take the wheel" }, { id: "no", label: "Not yet" }], { actor: m, cinematic: true, timeout: 16 });      // (on the keys too: nobody can be spoken to with E from behind a wheel)
     if (r && r.then) r.then(function (v) {
       if (v === "yes") { tell([m], "go", takeHelm); if (CBZ.speech) CBZ.speech.say(m, "I have her. The charts are right there.", { secs: 3.4, force: true }); }
-      else if (v === "no" && CBZ.speech) CBZ.speech.say(m, "Whenever you like, skipper.", { secs: 2.6, force: true });
+      else { if (v === "no" && CBZ.speech) CBZ.speech.say(m, "Whenever you like, skipper.", { secs: 2.6, force: true }); if (askedOnce < 2) greet = 150; }      // (once more, when he has had his look at the sea)
     });
   }
+  let askedOnce = 0;
+  /* THE MATE SPEAKS FOR THE SHIP. Everything a voyage had to say went to his telephone without a sender, and a line nobody
+     sends is thrown away there (city/mode.js phoneWorthy): he picked "Haul $900" and heard nothing, not where the crates
+     stood, not that he had been paid, not that there was more. On deck the mate says it; ashore he calls. */
+  function mateSays(line, secs) {
+    const m = mateAboard(), P = CBZ.player, S = CBZ.speech; if (!line || !S || !P || !P.pos) return; const o = { secs: secs || Math.max(2.6, 1.2 + line.length * 0.05), force: true, important: true, ear: 40 };
+    try { if (m && boat && Math.hypot(P.pos.x - boat.pos.x, P.pos.z - boat.pos.z) < 24) S.say(m, line, o); else if (S.phone) S.phone(line, o); } catch (e) {}
+  }
+  const onBoard = function () { const P = CBZ.player, S = specOf(boat); return !!(boat && P && P.pos && !P.dead && (boat.player || Math.hypot(P.pos.x - boat.pos.x, P.pos.z - boat.pos.z) < num(S && S.loa, 12) * 0.6 && (P.pos.y || 0) > num(boat.group && boat.group.position.y, 0) + fit().deck - 0.7)); };
+  /* HE TAKES HER WHERE THE WORK IS. He held whatever heading she had when he was given the wheel, for ever: the skipper stood
+     at the table, chose a cargo, and the coast went by. where(): the leg's own place; null: nothing to steer for. */
+  function where() {
+    const v = voyage, st = v && v.m && v.m.stageId ? v.m.stageId() : null; if (!st) return null;
+    if (v.kind === "charter") return { q: st === "land" ? v.to : v.from, dock: true };
+    if (v.kind === "cargo") return { q: st === "load" ? v.from : v.to, dock: true };
+    if (v.kind === "fish") return { q: v.at, stay: st === "box", r: 24 };
+    if (v.car && v.car.pos) return { q: v.car.pos, r: v.kind === "raid" ? 12 : 11, fast: v.kind === "raid" };
+    return null;
+  }
+  // open water all the way, a hull wide; else round it: one corner, the nearest that does it from both sides
+  function clearWater(a, b) { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, nx = -dz / L * 6, nz = dx / L * 6; for (let s = 10; s < L - 14; s += 12) { const x = a.x + dx * s / L, z = a.z + dz * s / L; if (!waterAt(x, z) || !waterAt(x + nx, z + nz) || !waterAt(x - nx, z - nz)) return false; } return true; }
+  function round(a, b) {
+    if (clearWater(a, b)) return null; const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1; let best = null, bl = 1e9;
+    for (let k = 1; k <= 9; k++) for (const s of [1, -1]) for (const f of [0.25, 0.5, 0.75]) { const w = { x: a.x + dx * f - dz / L * s * k * 70, z: a.z + dz * f + dx / L * s * k * 70 }, l = Math.hypot(w.x - a.x, w.z - a.z) + Math.hypot(b.x - w.x, b.z - w.z); if (l >= bl || !waterAt(w.x, w.z) || !clearWater(a, w) || !clearWater(w, b)) continue; bl = l; best = w; }
+    return best;
+  }
+  /* ALONGSIDE: the last metres he lays her with her side to the quay, at a walk, so that a man can step off her. Only where
+     nothing else is lying; otherwise she stands off the mark. */
+  function berthAt(q) {
+    if (!q.walk || !q.quay) return null; const S = specOf(boat), dx = q.x - q.quay.x, dz = q.z - q.quay.z, L = Math.hypot(dx, dz) || 1, nx = dx / L, nz = dz / L, off = 2 + num(S && S.beam, 5) * 0.5 + 0.7, at = { x: q.quay.x + nx * off, z: q.quay.z + nz * off, h: Math.atan2(nz, -nx) };
+    if (Math.cos(at.h - num(boat.heading, 0)) < 0) at.h += Math.PI; const half = num(S && S.loa, 18) * 0.5;
+    for (const c of CBZ.cityCars || []) { if (!c || c === boat || c.dead || !c.pos || Math.hypot(c.pos.x - at.x, c.pos.z - at.z) > half + 14) continue; let m = false; try { m = !!(CBZ.isMarineHull && CBZ.isMarineHull(c)); } catch (e) {} if (m) return null; }
+    for (const s of [-1, 0, 1]) if (!waterAt(at.x + Math.sin(at.h) * half * 0.9 * s + nx * 0.5, at.z + Math.cos(at.h) * half * 0.9 * s + nz * 0.5)) return null; return at;
+  }
+  function slideTo(b, dt) {
+    const dx = b.x - boat.pos.x, dz = b.z - boat.pos.z, d = Math.hypot(dx, dz), s = Math.min(1, 1.1 * dt / (d || 1)); let e = b.h - num(boat.heading, 0); while (e > Math.PI) e -= Math.PI * 2; while (e < -Math.PI) e += Math.PI * 2;
+    boat.v = 0; boat.vx = boat.vz = 0; boat._yawRate = 0; boat.pos.x += dx * s; boat.pos.z += dz * s; boat.heading = num(boat.heading, 0) + clampN(e, -0.16 * dt, 0.16 * dt);
+    if (boat.group) { boat.group.position.x = boat.pos.x; boat.group.position.z = boat.pos.z; boat.group.rotation.y = boat.heading; } return d < 0.3 && Math.abs(e) < 0.03;
+  }
+  function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }
+  // (told to stop, the autopilot still idles ahead at half a metre a second: onto the quay, in the end)
+  function rests() { boat.v = 0; boat.vx = boat.vz = 0; boat._yawRate = 0; }
+  function steer(dt) {
+    const W = where(), H = helm; if (!W) { H.leg = null; return false; } const q = W.q, key = voyage.kind + ":" + (W.dock ? q.name : voyage.m.stageId()), S = specOf(boat);
+    if (H.leg !== key) { H.leg = key; H.via = undefined; H.berth = undefined; H.lay = false; H.waits = 0; }
+    if (W.stay) { if (Math.abs(num(boat.v, 0)) < 0.8) rests(); else CBZ.marineAutopilot(boat, dt, { x: boat.pos.x, z: boat.pos.z, stop: true }); return true; }      // (she lies where she lies)
+    if (!onBoard()) { if ((H.waits += dt) > 25 && !H.called) { H.called = true; mateSays("Come aboard, skipper, and we're off."); } if (Math.abs(num(boat.v, 0)) < 0.8) rests(); else CBZ.marineAutopilot(boat, dt, { x: boat.pos.x, z: boat.pos.z, stop: true }); return true; }
+    H.called = false; H.waits = 0; if (H.lay) { rests(); return true; } const d = Math.hypot(q.x - boat.pos.x, q.z - boat.pos.z);
+    if (W.dock && d < 34 && H.berth === undefined && Math.abs(num(boat.v, 0)) < 2.6) H.berth = berthAt(q);
+    if (H.berth && d < 40) { if (slideTo(H.berth, dt)) H.lay = true; return true; }
+    if (H.via === undefined) H.via = round(boat.pos, q); if (H.via && Math.hypot(H.via.x - boat.pos.x, H.via.z - boat.pos.z) < 26) H.via = clearWater(boat.pos, q) ? null : round(boat.pos, q);
+    const g0 = H.via || q, cr = num(S && S.cruiseMs, 4.5), near = W.r || (H.berth === null ? 15 : 8), v = W.fast ? num(S && S.topMs, cr) : H.via ? cr : clampN(d * 0.07, 1.3, cr);
+    CBZ.marineAutopilot(boat, dt, { x: g0.x, z: g0.z, speed: v, arrive: H.via ? 4 : near }); if (!H.via && !W.fast && d < near && Math.abs(num(boat.v, 0)) < 0.8) H.lay = true; return true;
+  }
+  // a voyage is chosen: he takes the wheel if nobody has it, and says where they are going
+  function offWeGo(line) { const m = mateAboard(); if (m && boat && !boat.player && !(helm && helm.ped === m)) tell([m], "go", takeHelm); mateSays(line); }
+  const more = function (line, first) { mateSays(line + (first ? " " + first : " There's more on the table.")); };
   function handBack(p) {
     helm = null;
     nOrders++;
@@ -859,7 +916,7 @@
       try { CBZ.cityEcon.add(sp.fur, 1); } catch (e) { continue; }
       nCrewCatches++;
       if (voyage && voyage.kind === "fish") voyage.caught = (voyage.caught || 0) + 1;
-      if (nCrewCatches % 3 === 1) note("Thump on the deck · " + sp.name + " in the box.", 1.8);
+      if (nCrewCatches % 3 === 1) mateSays(sp.name + " in the box.", 1.8);
     }
   }
 
@@ -998,12 +1055,12 @@
       onComplete: function () {
         nCharters++;
         disembark(kind.ped, off.to);
-        note("Fare ashore at " + off.to.name + " — " + money(off.fare) + ".", 2.6);
+        more("That's the fare ashore, " + money(off.fare) + ".");
         endVoyage();
       },
       onFail: function () { if (kind.aboard) disembark(kind.ped, null); endVoyage(); },
     });
-    kind.m = m; voyage = kind;
+    kind.m = m; voyage = kind; offWeGo((off.ped.name ? String(off.ped.name).split(" ")[0] : "Your fare") + " is waiting at " + off.from.name + ". I'll take her in.");
   }
   function disembark(ped, dock) {
     if (!ped || ped.dead) return;
@@ -1025,9 +1082,11 @@
         { id: "run", text: "Run the cargo to " + off.to.name, goal: "reach", at: { x: off.to.x, z: off.to.z }, radius: 24 },
         { id: "unload", text: "Put the crates on the dock", goal: "custom" },
       ],
+      // (the harbourmaster's own board pays more than half as much again, and nobody had ever told a skipper that it hung there)
+      onComplete: function () { more("That's the lot landed, " + money(off.pay) + ".", nCargo < 2 && !premium ? "The harbourmaster has better ones on his board, at the quay." : ""); },
     });
     kind.m = m; voyage = kind;
-    note("The crates are on the quay at " + off.from.name + ". Open the stern gate and get them aboard.", 3.2);
+    offWeGo(off.n + " crates, on the quay at " + off.from.name + ". I'll lay her alongside.");
   }
   function spawnCrates(dock, n, kind) {
     const THREE = window.THREE;
@@ -1103,12 +1162,18 @@
         nFishTrips++;
         const bonus = (kind.caught || 0) * 12;
         if (bonus && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(bonus);
-        note("Box full, the fish are yours to sell, and the buyer tips " + money(bonus) + ".", 3);
+        more("Box is full. Any grocer takes them off you.");
         endVoyage();
       },
       onFail: endVoyage,
     });
-    kind.m = m; voyage = kind;
+    kind.m = m; voyage = kind; offWeGo("The offshore grounds, then. A couple of minutes out.");
+  }
+  // over the fish: the lines went out one man at a time, each of them tapped, and nobody had said so
+  function askLines() {
+    const m = mateAboard(), UI = CBZ.campaignUI; if (!m || !UI || !UI.say || voyage.asked) return; voyage.asked = true;
+    const r = UI.say(m, "This is the place. Lines out?", [{ id: "yes", label: "Lines out" }, { id: "no", label: "Not yet" }], { actor: m, timeout: 14 });
+    if (r && r.then) r.then(function (v) { if (v === "no") { mateSays("Tell the hands when you want them."); return; } for (const c of liveCrew()) if (!(helm && helm.ped === c) && !c._captFishing) tell([c], "go", function (q) { orderLines(q, true); }); mateSays("Lines out!"); });
   }
 
   function startSalvage(off) {
@@ -1124,12 +1189,12 @@
       onComplete: function () {
         nSalvage++;
         if (off.car) off.car._captSalvaged = true;
-        note("Stripped to the waterline · " + money(off.pay) + " in fittings.", 2.6);
+        more("Nothing left on her worth having. " + money(off.pay) + " in fittings.");
         endVoyage();
       },
       onFail: endVoyage,
     });
-    kind.m = m; kind.stripT = 0; voyage = kind;
+    kind.m = m; kind.stripT = 0; voyage = kind; offWeGo("There's a wreck adrift. I'll bring us up beside her.");
   }
 
   // THE BLACK BOOK — you raid the same traffic piracy.js prices. The reward
@@ -1147,12 +1212,12 @@
       ],
       onComplete: function () {
         nRaids++;
-        note("She's yours. Her people are your problem now, or your payday.", 3.2);
+        mateSays("She's yours, skipper. So are the people on her.");
         endVoyage();
       },
       onFail: endVoyage,
     });
-    kind.m = m; voyage = kind;
+    kind.m = m; voyage = kind; offWeGo("Then we run her down. God help us.");
   }
 
   /* ---- the chart table zone: the option LIST is the whole board ---------- */
@@ -1263,12 +1328,12 @@
         canShow: function () { return voyage && voyage.kind === "cargo" && voyage.m && voyage.m.stageId && voyage.m.stageId() === "load" && !!boat; },
         label: function () { return "Load " + voyage.loaded + "/" + voyage.n; },
         onSelect: function () {
-          if (!boat || Math.hypot(boat.pos.x - (CBZ.player ? CBZ.player.pos.x : 0), boat.pos.z - (CBZ.player ? CBZ.player.pos.z : 0)) > 40) { note("Bring her alongside first.", 1.8); return; }
+          if (!boat || Math.hypot(boat.pos.x - (CBZ.player ? CBZ.player.pos.x : 0), boat.pos.z - (CBZ.player ? CBZ.player.pos.z : 0)) > 40) { mateSays("She has to lie nearer than that, skipper."); return; }
           if (hold && hold.closed) { try { hold.openRamp(); } catch (e) {} }
           if (loadOneCrate(voyage) && voyage.loaded >= voyage.n) {
             if (hold) { try { hold.closeRamp(); } catch (e) {} }
             voyage.m.advance();
-            note("Hold's full. Gate up, and run it.", 2.2);
+            mateSays("That's all of them. Come aboard and we're off.");
             provokePirates();
           }
         },
@@ -1309,7 +1374,9 @@
       }
       if (st === "board" && voyage.ped && !voyage.ped.dead && boat) {
         const d = Math.hypot(voyage.ped.pos.x - boat.pos.x, voyage.ped.pos.z - boat.pos.z);
-        if (d < 26) {
+        // he comes to the edge of the quay for her first (he was on the bench from twenty-six metres off)
+        const edge = voyage.from && (voyage.from.quay || voyage.from), E0 = CBZ.cityErrand; if (d < 34 && edge && E0 && E0.go && Math.hypot(voyage.ped.pos.x - edge.x, voyage.ped.pos.z - edge.z) > 2.2 && (voyage.walkT = (voyage.walkT || 0) + dt) < 25) { if ((voyage.goT = (voyage.goT || 0) - dt) <= 0) { voyage.goT = 1; try { E0.go(voyage.ped, edge.x, edge.z); } catch (e) {} } }
+        else if (d < 26) {
           // they step aboard and take a seat on the catch crates amidships
           // (attach — the same call every seated body in this game rides; the
           // crate top the hull's own deck height puts them on)
@@ -1318,7 +1385,7 @@
             voyage.ped._captPax = true;
             voyage.aboard = true;
             voyage.m.advance();
-            note((voyage.ped.name || "Your fare") + " steps aboard and takes the bench.", 2.4);
+            mateSays((voyage.ped.name ? String(voyage.ped.name).split(" ")[0] : "Your fare") + "'s aboard. " + voyage.to.name.replace(/^the /, "The ") + " next.");
           }
         }
       }
@@ -1338,6 +1405,7 @@
       }
       if (st === "run" && !voyage.provoked) provokePirates();
     } else if (voyage.kind === "fish") {
+      if (st === "box") askLines();
       if (st === "box" && (voyage.caught || 0) >= voyage.want) voyage.m.advance();
     } else if (voyage.kind === "salvage") {
       if (st === "strip" && voyage.car && boat) {
@@ -1365,9 +1433,9 @@
      ========================================================================== */
   function helmTick(dt) {
     if (!helm || !boat) return;
-    if (helm.ped && helm.ped.dead) { helm = null; note("The helm is untended.", 2.0); return; }
+    if (helm.ped && helm.ped.dead) { helm = null; return; }
     if (boat.player) { helm = null; return; }             // you took her back
-    if (!CBZ.marineAutopilot) return;
+    if (!CBZ.marineAutopilot || steer(dt)) return;
     const d = CBZ.marineAutopilot(boat, dt, { x: helm.course.x, z: helm.course.z, speed: helm.speed, arrive: 24 });
     if (d >= 0 && d < 40) {
       // roll the course point forward along the same bearing — a held heading,
@@ -1536,7 +1604,7 @@
       if (!cr || cr.target !== boat || pirateHitSeen[cr.id]) continue;
       pirateHitSeen[cr.id] = 1;
       nPirateHits++;
-      note("Skiffs on the quarter, that's not a fishing pattern. Arm the crew.", 3.4, { urgent: true });
+      mateSays("Skiffs, skipper, and they're not fishing. Give the hands their guns!");
     }
   }
 

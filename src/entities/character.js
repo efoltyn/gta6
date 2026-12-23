@@ -8748,7 +8748,10 @@
         const k = 1 - Math.exp(-18 * dt);
         foot.rotation.x += (a - foot.rotation.x) * k;
         foot.rotation.z += (roll - foot.rotation.z) * k;
-      } else { foot.rotation.x = a; foot.rotation.z = roll; }
+        // (the gait turns a planted foot against the shin. Struck in the middle of a turn he kept that twist, sixty
+        // degrees of it, as he lay and as he got up, and it came out in the one frame the gait had him again)
+        foot.rotation.y -= foot.rotation.y * k;
+      } else { foot.rotation.x = a; foot.rotation.y = 0; foot.rotation.z = roll; }
     }
   }
   CBZ.charAnkleSolve = ankleSolve;
@@ -8935,9 +8938,8 @@
     // handed over from another pose system this third of a second (bodyfall.js rigEase)
     if (ch._ease && CBZ.rigEaseStep) CBZ.rigEaseStep(ch, ch.group, dt);
     if (ch._ffY && !(ch.fall && ch.fall.on)) CBZ.fallFloorDrop(ch);
-    // you, getting up: the floor is under you until you are on your feet (the
-    // crowd's get-up asks it in bodyfall.js tick; nobody asked it for you)
-    if (ch === CBZ.playerChar && ch.fall && ch.fall.on && ch.fall.phase === "getup" && CBZ.fallFloorFit && CBZ.meleePoses && !CBZ.meleePoses.standing(ch)) CBZ.fallFloorFit(ch, ch.group, null, dt);
+    // you, off your feet: the walls and the floor keep you as they keep everybody (bodyfall.js tick)
+    if (ch === CBZ.playerChar && ch.fall && ch.fall.on && CBZ.bodyFall && CBZ.bodyFall.mine) CBZ.bodyFall.mine(ch, dt);
     if (ch.fall?.on && !ch.fall.dead) CBZ.gait?.settlePose?.(ch);
     if (ch._mounts) slingPose(ch);     // after every pose branch: see "A SLING GIVES"
     if (ch.handCarry) handCarryFrame(ch, dt);   // after every pose writer: CBZ.handCarry

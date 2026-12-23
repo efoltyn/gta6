@@ -416,6 +416,18 @@
   // so a loaded save's day is live even before the next onAlways tick.
   CBZ.worldDay = function (v) { if (v != null && isFinite(v)) day = v | 0; return day; };
   CBZ.onNewDay = function (fn) { if (typeof fn === "function") newDaySubs.push(fn); };
+  /* WHAT A MAN SAYS ABOUT A WORLD DAY. Two and a half minutes are an hour and a quarter by the sun he stands under, and
+     everybody called them days: "they vote on you tomorrow" and five minutes later they had voted, "good morning" twenty
+     times before it got dark. Whoever speaks of so many world days says them by the sun: paceWords(2) = "in two hours". */
+  const WNUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+  CBZ.paceWords = function (n, bare) {
+    const secs = CBZ.dayCycleSeconds ? +CBZ.dayCycleSeconds() || 2880 : 2880, h = Math.max(0, +n || 0) * (CBZ.PACE_DAY_SECONDS || 150) / secs * 24, r = Math.round(h);
+    const say = r < 1 ? "an hour" : r === 1 ? "an hour" : r < 13 ? WNUM[r] + " hours" : r < 20 ? "half a day" : r < 34 ? "a day" : (WNUM[Math.round(h / 24)] || Math.round(h / 24)) + " days";
+    if (bare) return say;
+    if (h <= 0) return "any minute now";
+    if (r >= 5 && r < 34) { const at = (CBZ.citySunHour ? +CBZ.citySunHour() : 12) + h, q = at % 24, part = q < 12 ? "morning" : q < 18 ? "afternoon" : "evening"; if (at < 24) return q < 18 ? "this " + part : "tonight"; if (at < 48) return q < 5 ? "tonight" : "tomorrow " + part; }
+    return "in " + say;
+  };
   function fireNewDay() {
     for (let i = 0; i < newDaySubs.length; i++) {
       try { newDaySubs[i](day); }

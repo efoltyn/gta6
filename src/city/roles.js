@@ -238,7 +238,6 @@
   I.describe("cop", header);
   // (a keeper's card says whose book he is on: city/racket.js)
   I.describe("vendor", function (p) { const h = header(p); if (p && p.vendor && CBZ.cityRacketNote) h.note = CBZ.cityRacketNote(p.vendor); return h; });
-  CBZ.cityPedRole = pedRole;
   CBZ.cityPersonTitle = titleOf;
 
   /* ======================================================================

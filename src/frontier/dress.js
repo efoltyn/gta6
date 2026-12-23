@@ -28,6 +28,15 @@
      for sixty colours. Whatever is plain paint (no picture, no glow, not see-through)
      goes into one mesh with its colour in the vertices; what casts no shadow into a
      second. Call it in place of K.finish. */
+  /* A TOWN'S PAINTED THINGS ARE ONE MESH, and it was sent whole, sixty thousand triangles in Rivergate, whatever the lens held: what sends a
+     phone only its part (core/drawpack.js) divides a mesh by its index, and this one had none. The two corners a rectangle's two triangles
+     have in common are one corner now, and the normals a byte each: two thirds of the memory, and it can be divided. */
+  function weld(g){
+    const P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,n=P.count;if(g.index||n<3600||!N)return;const p=P.array,q=N.array,c=K.array,same=(a,b)=>{a*=3;b*=3;return p[a]===p[b]&&p[a+1]===p[b+1]&&p[a+2]===p[b+2]&&q[a]===q[b]&&q[a+1]===q[b+1]&&q[a+2]===q[b+2]&&c[a]===c[b]&&c[a+1]===c[b+1]&&c[a+2]===c[b+2];};
+    const at=new Uint32Array(n),from=new Uint32Array(n);let m=0;for(let i=0;i<n;i++){let j=-1;const lo=i-i%3-3;if(i%6>=3)for(let k=i-1;k>=Math.max(0,lo);k--)if(same(i,k)){j=at[k];break;}if(j<0){j=m;from[m++]=i;}at[i]=j;}
+    const p2=new Float32Array(m*3),n2=new Int8Array(m*3),c2=new Uint8Array(m*3);for(let i=0;i<m;i++){const s=from[i]*3,d=i*3;for(let a=0;a<3;a++){p2[d+a]=p[s+a];n2[d+a]=Math.max(-127,Math.min(127,Math.round(q[s+a]*(N.normalized?1:127))));c2[d+a]=c[s+a];}}
+    g.setAttribute("position",new THREE.BufferAttribute(p2,3));g.setAttribute("normal",new THREE.BufferAttribute(n2,3,true));g.setAttribute("color",new THREE.BufferAttribute(c2,3,true));g.setIndex(new THREE.BufferAttribute(at,1));
+  }
   F.finishPaint=(K,mats,shadow)=>{
     const lists={painted:[],paintedFlat:[]};
     for(const k of Object.keys(K.bk)){
@@ -44,7 +53,7 @@
         for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
       });
       const g=P.mergeGeos(L.map(q=>q[0]));if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
-      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));g.deleteAttribute("uv");
+      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));g.deleteAttribute("uv");if(C.deviceClass==="phone")weld(g);
       const m=new THREE.Mesh(g,PAINT);m.name=k;m.castShadow=k==="painted";m.receiveShadow=true;m.matrixAutoUpdate=false;m.updateMatrix();m.userData.outskirts=k;grp.add(m);
     }
     grp.updateMatrixWorld(true);return grp;

@@ -134,7 +134,7 @@
      asks how fast anybody was. kJ: what bends in the post; kg: what has to come along.
      E as in crush(). Fills out { keep: share of the speed it goes on with, a: how deep
      the car is folded, Ea: kJ in the car }, or gives null: it stands. */
-  const POST = { lamp: { kN: 100, kJ: 9, kg: 60 }, signal: { kN: 200, kJ: 22, kg: 170 }, tree: { kN: 190, kJ: 30, kg: 140 } }, POSTW = 0.45;
+  const POST = { lamp: { kN: 100, kJ: 9, kg: 60 }, signal: { kN: 200, kJ: 22, kg: 170 }, tree: { kN: 190, kJ: 30, kg: 140 } }, POSTW = 0.58;          // (what it drags in on either side: 20 mph folds 0.6 m, 35 mph 1.15, as pole tests do)
   function give(P, F, E, m, vn, out) {
     const f = Math.min(P.kN / POSTW, F.A + F.B * F.max), Ec = taken(F, POSTW, f); if (!(E > Ec)) return null;
     const left = E - Ec - P.kJ - 0.5 * P.kg * vn * vn / 1000;
@@ -158,7 +158,7 @@
      each other, `sn` = sine of the angle between the faces: a corner digs a
      notch that widens as it goes in. */
   function width(over, sn, depth) {
-    sn = Math.abs(sn); if (sn < 0.09) return Math.max(0.45, over);                  // a pole drags in the metal either side of it
+    sn = Math.abs(sn); if (sn < 0.09) return Math.max(POSTW, over);                  // a pole drags in the metal either side of it
     const cs = Math.sqrt(Math.max(0.05, 1 - sn * sn));
     return clamp((depth || 0.4) / (sn * cs) * 0.5, 0.3, Math.max(0.45, over));
   }
@@ -290,8 +290,9 @@
        cool fuel oil  0..1, how badly that holds what is in it
        roof           0..1, how far the roof has come down (what is bolted to
                       it stands until about 0.5)
+       frame frameX   0..1, how far the car itself is bent, and to which side it runs
        hood motor     1: it is not there (torn off, or taken out: a chop shop) */
-  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, motor: 0 }; }
+  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0, hood: 0, motor: 0, frame: 0, frameX: 0 }; }
   const partsOf = (car) => car._parts || (car._parts = newParts());
   /* c: { W, L, wb, t, rear (its engine is behind the seats), doors: [{ id, side,
      z0, z1 }] }. Marks P; says what broke this time in `say` (kind, which). */
@@ -311,6 +312,8 @@
       if (D > 0.40 || square) { P.gone |= bit; P.rub[i] = 0; say("wheel", i); }
       else if (P.cam[i] > 0.12) say("bent", i);
     }
+    // past the wing and the door it is the car that bends: the sills, the floor, the shaft that runs along it
+    const bent = clamp((h.depth - (h.side ? 0.30 : 0.80)) / (h.side ? 0.30 : 0.40), 0, 1); if (bent > (P.frame || 0)) { P.frame = bent; P.frameX = h.p.x >= 0 ? 1 : -1; say("frame", 0); }
     if (h.side) {
       const s = h.p.x > 0 ? 1 : -1, bit = s > 0 ? 1 : 2;
       if (!(P.mirrors & bit) && intrusion(h, s * c.W / 2, c.L * 0.14) > 0.04) { P.mirrors |= bit; say("mirror", s > 0 ? 0 : 1); }
@@ -353,6 +356,7 @@
     rub:  { drag: 1.6, pull: 0.02 },
     bent: { grip: 0.35, pull: 0.05 },                                                     // per rad of toe or camber
     bumper: { drag: 0.35 },
+    frame: { grip: 0.35, drag: 3.4, pull: 0.06 },                                         // wholly bent: it hardly moves
   };
   function power(hp) { return hp >= 60 ? 1 : hp <= 0 ? 0 : hp >= 15 ? 0.4 + 0.6 * (hp - 15) / 45 : 0.4 * hp / 15; }
   function drive(hp, P, flats, out, load, ring) {                                          // ring: run-flats, a flat costs a third
@@ -369,6 +373,7 @@
       if (P.rub[i]) { out.drag += P.rub[i] * PER.rub.drag; out.pull += s * front * P.rub[i] * PER.rub.pull; if (P.rub[i] >= 0.95) out.lock |= bit; }
     }
     if (P) for (const e in P.bump) if (P.bump[e] === 1) out.drag += PER.bumper.drag;
+    if (P && P.frame) { const q = P.frame; g[0] -= q * PER.frame.grip / 2; g[1] -= q * PER.frame.grip / 2; out.drag += q * q * PER.frame.drag; out.pull += (P.frameX || 1) * q * PER.frame.pull; out.shake = Math.max(out.shake, q * 0.5); }
     out.gripF = Math.max(0.25, g[0]); out.gripR = Math.max(0.25, g[1]); out.brake = Math.max(0.2, out.brake);
     out.top = Math.cbrt(out.power) * (ring ? (flats ? 0.92 : 1) : flats === 15 ? 0.5 : flats ? 0.8 : 1);
     if (load > 0) { const k = 1 / (1 + load); out.power *= k; out.brake *= 1 / (1 + 0.75 * load); out.top *= 1 / (1 + 0.22 * load); out.gripF = Math.max(0.25, out.gripF * (1 - 0.10 * Math.min(1, load))); out.gripR = Math.max(0.25, out.gripR * (1 - 0.10 * Math.min(1, load))); }
@@ -427,10 +432,11 @@
     if (w.running && F.hot >= 1) loss += 0.9 * dt;
     if (w.running && !w.ev && F.oil < 0.4) loss += 1.6 * dt;
     if (!F.fire) {
-      F.spark = fuel > 0.05 && w.sparks ? F.spark + dt : Math.max(0, F.spark - dt);
+      F.spark = fuel > 0.05 && w.sparks ? F.spark + dt * Math.min(1, fuel * 1.6) : Math.max(0, F.spark - dt);
       const cook = w.ev ? P.fuel > 0.3 : P.oil > 0.2 && F.oil > 0.2 && w.running && (F.hot > 0.7 || hp <= 15);
       F.smoulder = cook ? F.smoulder + dt : Math.max(0, F.smoulder - dt);
-      if (F.spark > 0.4) F.fire = "fuel"; else if (F.smoulder > (w.ev ? 14 : 8)) F.fire = w.ev ? "battery" : "engine";
+      // (petrol and sparks do not always find each other: `u`, its own luck, says after how long they do)
+      if (F.spark > 0.4 + 60 * (w.u || 0) * (w.u || 0)) F.fire = "fuel"; else if (F.smoulder > (w.ev ? 14 : 8)) F.fire = w.ev ? "battery" : "engine";
     }
     return loss;
   }
@@ -453,15 +459,38 @@
     let e = dv * (w.belt ? (w.bag ? 0.8 : 1) : 1 + (w.rear ? 0.45 : 0.65) * clamp((dv - 6) / 6, 0, 1));
     if (w.face === "rear") e *= 0.62;                                                     // the seat catches him
     if (w.near) e = e * 1.25 + (w.intr || 0) * 22;
-    if (w.rolls) e += w.rolls * (w.belt ? 1.2 : 3);
+    if (w.rolls) e += Math.min(w.rolls, 2) * (w.belt ? 0.8 : 3);
+    if (w.face === "under") e *= 1.15;                                                     // straight up the spine: neither belt nor bag is in the way of that
     const h = Math.max(0, e - 12); out.harm = (3 * Math.max(0, e - 6) + 0.35 * h * h) * (0.8 + 0.4 * w.u);
-    out.out = w.belt ? null : w.face === "front" && !w.rear && dv > (w.hole ? 10 : 14) ? "front" : w.rolls && w.hole && w.u < 0.45 ? "side" : null;
+    out.out = w.belt ? null : w.face === "front" && !w.rear && dv > (w.open ? 5.5 : w.hole ? 10 : 14) ? "front" : w.open && dv > 5.5 ? "side" : w.rolls && w.hole && w.u < 0.45 ? "side" : null;
     out.word = out.harm < 4 ? "fine" : out.harm < 25 ? "shaken" : out.harm < 100 ? "hurt" : "dead";
     return out;
   }
+  /* ---- 10. DOWN FROM A HEIGHT ---------------------------------------------------
+     v: how fast it comes down onto the ground, m/s (3 m: 7.7, 8 m: 12.5). Springs and
+     tyres swallow the first four and a half. Past that the wheels are driven up into
+     their arches and out, the tyres burst on their rims, the sump meets the road;
+     from ten metres up a wheel goes. nose: -1..1, which end is down (the motor is in
+     the front: level, that end takes a little more). Marks P. */
+  const DROP = 4.5;
+  function fall(P, v, nose, say) {
+    const x = v - DROP; if (x <= 0) return P; nose = clamp(nose || 0, -1, 1);
+    for (let i = 0; i < 4; i++) {
+      if (P.gone & 1 << i) continue;
+      const s = i & 1 ? -1 : 1, k = x * (i < 2 ? 1.08 + 0.55 * nose : 0.92 - 0.55 * nose); if (k < 1) continue;
+      P.cam[i] = Math.min(0.6, P.cam[i] + k * 0.032); P.toe[i] = clamp(P.toe[i] + s * k * 0.011, -0.32, 0.32); P.rub[i] = clamp(P.rub[i] + (k - 5) * 0.14, 0, 1);
+      if (k > 3.6 && !(P.flats & 1 << i)) { P.flats |= 1 << i; say("flat", i); }
+      if (k > 9.5) { P.gone |= 1 << i; P.rub[i] = 0; say("wheel", i); } else say("bent", i);
+    }
+    const run = (k, n) => { const q = clamp(n, 0, 1); if (q > P[k]) { P[k] = q; say("leak", k); } };
+    run("oil", (x - 3) * 0.16); run("cool", (x - 5) * 0.14);
+    if (x > 4) { const e = nose >= -0.15 ? "front" : "rear"; if (P.bump[e] < (x > 7 ? 2 : 1)) { P.bump[e] = x > 7 ? 2 : 1; say("bumper", e); } }
+    if (x > 9) P.frame = Math.max(P.frame, clamp((x - 9) / 6, 0, 1));
+    return P;
+  }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, fall, DROP, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

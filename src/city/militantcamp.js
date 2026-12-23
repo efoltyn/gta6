@@ -21,7 +21,9 @@
      the fuel     drums and cans, in the open because nobody sleeps next to it.
                   It burns, and it takes what is near it along
      the arms     crates under a tarp
-     the cage     tin and mesh, for a person somebody will pay for
+     the cage     tin and mesh, for a person somebody will pay for. Behind it two
+                  wrecks do not touch: the one place where the ring is open and
+                  nobody stands. From above one sees it at once
      the bays     where the pickups stand, noses to the gate
      the tracks   two ruts off the highway and through the dunes, from years of
                   the same trucks. They are the honest sign; follow them or not
@@ -489,7 +491,8 @@
         if (!side && i % 3 === 1) put(solid, hulk((i + 1) & 1), lx, lz, y + 0.24 * (i & 2 ? 1 : -1), { y: 1.08, tilt: 0.05, roll: 0.04 });
         spots.push([camp.w(lx, lz).x, camp.w(lx, lz).z, 2.6, 0x3a3027, 0.4]);
       }
-      put(solid, bags(), Math.sin(g) * (RW - 1.3), Math.cos(g) * (RW - 1.3), g + (rng() - 0.5) * 0.12, { box: [1.25, 0.24, 1.0], tag: "bags" });
+      const slew = (rng() - 0.5) * 0.12; if (i === 8) continue;            // (the hole behind the cage: a man wide, and no bags before it)
+      put(solid, bags(), Math.sin(g) * (RW - 1.3), Math.cos(g) * (RW - 1.3), g + slew, { box: [1.25, 0.24, 1.0], tag: "bags" });
       camp.posts.cover.push(Object.assign(camp.w(Math.sin(g) * (RW - 2.5), Math.cos(g) * (RW - 2.5)), { face: face + g }));      // (kneeling behind them, looking out)
     }
     // THE GATE: bags each side, drums, and the bird where a driver meets it

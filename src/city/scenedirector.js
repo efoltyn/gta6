@@ -5,8 +5,7 @@
    ----------------
    A city should AMBUSH you with life: round a corner and a stick-up is going
    down, a shooter sends a crowd stampeding, a mugger has someone cornered in a
-   dark alley, a vagrant lunges out of a doorway at 2am. Left 4 Dead's AI
-   Director does exactly this — a RELAX→BUILDUP cadence stages a coherent
+   dark alley. Left 4 Dead's AI Director does exactly this — a RELAX→BUILDUP cadence stages a coherent
    set-piece JUST out of view, then walks/runs it into frame, then DISBANDS it.
    Every scene here has a felt, in-world WHY (a robbery = a robber + a clerk +
    fleeing customers; a mugging = a predator + a lone mark; etc.).
@@ -18,7 +17,7 @@
    into roles, and — exactly like millionaires.js releaseTycoon — RESTORE every
    drafted body to a plain civilian when the scene resolves or drifts far. So
    the headcount and draw-calls stay flat; no rig is ever leaked as a permanent
-   robber/mugger. A capped fresh-body fallback only fires if the pool is short.
+   robber/mugger.
 
    STAGING (owner hates pop-in)
    ----------------------------
@@ -72,22 +71,6 @@
     if (camD2(x, z) <= OFFSCREEN2) return false;
     return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 0);
   }
-  // Close scenes cannot use the director's normal 55m offscreen ring: a
-  // jumpscare that starts 55m away is not a jumpscare.  Use the actual camera
-  // forward cone for nearby casting instead.  A negative dot is behind the
-  // player, so a body may be claimed/spawned there without popping into view.
-  function behindCamera(x, z, minD, maxD) {
-    const c = CBZ.camera && CBZ.camera.position;
-    const P = playerActor();
-    const ox = c ? c.x : (P && P.pos ? P.pos.x : 0);
-    const oz = c ? c.z : (P && P.pos ? P.pos.z : 0);
-    const dx = x - ox, dz = z - oz, d2 = dx * dx + dz * dz;
-    if (d2 < minD * minD || d2 > maxD * maxD) return false;
-    const d = Math.sqrt(d2) || 1;
-    const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    return (dx / d) * fx + (dz / d) * fz < -0.16;
-  }
   function playerActor() { return CBZ.city && CBZ.city.playerActor; }
 
   // staging budgets. OFFSCREEN2 = pop just out of view (then walk/run in);
@@ -99,7 +82,7 @@
   const NEAR2 = 95 * 95;
   const FAR2 = 150 * 150;
 
-  // is it night? (mugging + hobo are night-only). Reuse the world clock if any.
+  // is it night? (muggings are night-only). Reuse the world clock if any.
   function isNight() {
     if (CBZ.cityIsNight) { try { return !!CBZ.cityIsNight(); } catch (e) {} }
     const h = (g.cityHour != null) ? g.cityHour : (CBZ.cityClock && CBZ.cityClock.hour);
@@ -140,84 +123,10 @@
     }
     return best;
   }
-  // Existing vagrants are the first choice for the close scare: their ongoing
-  // street identity is preserved by npcLife.apply/releaseProfile.  A regular
-  // free civilian is an acceptable recast, but only when already behind the
-  // camera and inside the playable close band.  Nobody is teleported.
-  function draftHoboClose() {
-    const P = playerActor(), peds = CBZ.cityPeds || [];
-    if (!P || !P.pos) return null;
-    let best = null, bestScore = Infinity;
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      const plain = draftableCiv(p);
-      const vagrant = !!(p && p.vagrant && p.group && !p.dead && !p._scene && !p.controlled &&
-        !p.companion && !p.recruited && !p.inCar && !(p.ko > 0) && !p.rage && !p.reportState);
-      if (!plain && !vagrant) continue;
-      if (!behindCamera(p.pos.x, p.pos.z, 10, 36)) continue;
-      const d = hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z);
-      const score = d - (vagrant ? 20 : 0);
-      if (score < bestScore) { bestScore = score; best = p; }
-    }
-    return best;
-  }
-  // a capped fresh-body fallback (only when the pool is short), like vips/milli.
-  let _fresh = 0;
-  const MAX_FRESH = 4;
-  function makeAt(x, z, opts, profile) {
-    const A = arena(); if (!A || !A.root || !CBZ.cityMakePed) return null;
-    if (_fresh >= MAX_FRESH) return null;
-    try {
-      const p = CBZ.npcLife
-        ? CBZ.npcLife.spawnCity(profile || "cityResident", { x: x, z: z, parent: A.root, rng: rng }, opts || {})
-        : CBZ.cityMakePed(x, z, rng, opts || {});
-      if (!p) return null;
-      if (!CBZ.npcLife) { A.root.add(p.group); CBZ.cityPeds.push(p); }
-      p._sceneFresh = true;
-      _fresh++;
-      return p;
-    } catch (e) { return null; }
-  }
-
-  // ---- RESTORE a drafted body to a plain civilian (millionaires releaseTycoon
-  //      pattern): strip every role flag we set so no rig is leaked.
-  function destroyFresh(p) {
-    if (CBZ.npcLife && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
-    else {
-      if (p.group && p.group.parent) p.group.parent.remove(p.group);
-      const i = CBZ.cityPeds ? CBZ.cityPeds.indexOf(p) : -1;
-      if (i >= 0) CBZ.cityPeds.splice(i, 1);
-    }
-  }
-  /* Fresh fallbacks are owned by this director, unlike claimed citizens, and
-     a surviving one is removed once its scene ends so repeated incidents never
-     grow the roster. It used to be removed ON THE SPOT: shoot the mark and the
-     scene disbands that frame, taking the shooter standing over him (or the
-     man you had just put on the floor, bleeding, who is alive) out of the
-     street in front of you. Now a survivor is retired: he walks on as a plain
-     citizen until CBZ.bodyMayLeave lets him go (off screen, not down), and if
-     he dies first his body belongs to the corpse law like anyone's. */
-  const _retire = [];
-  function retireTick() {
-    for (let i = _retire.length - 1; i >= 0; i--) {
-      const p = _retire[i];
-      const gone = !p || !p.group || !CBZ.cityPeds || CBZ.cityPeds.indexOf(p) < 0;
-      if (!gone && !p.dead && !p._scene) {
-        if (CBZ.bodyMayLeave ? !CBZ.bodyMayLeave(p) : false) continue;
-        destroyFresh(p);
-      }
-      _retire.splice(i, 1);
-      _fresh = Math.max(0, _fresh - 1);
-    }
-  }
+  // every drafted body back to a plain citizen (millionaires releaseTycoon): each role flag we set comes off
   function restore(p) {
     if (!p) return;
     p._scene = null; p._sceneRole = null;
-    if (p._sceneFresh) {
-      p._sceneFresh = false;
-      if (p.dead) _fresh = Math.max(0, _fresh - 1);   // a corpse stays for the normal corpse/loot pipeline
-      else if (_retire.indexOf(p) < 0) _retire.push(p);
-    }
     const old = p._sceneRestore || {};
     const had = function (k) { return Object.prototype.hasOwnProperty.call(old, k); };
     const managedProfile = !!(CBZ.npcLife && p._npcLifeRestore);
@@ -273,7 +182,7 @@
   //  ONE LIVE SCENE — the director's state. Only one set-piece runs at a time.
   // ============================================================
   const SCENE = {
-    kind: null,        // 'robbery' | 'shooter' | 'mugging' | 'hobo' | 'hitman' | null
+    kind: null,        // 'shooter' | 'mugging' | 'hitman' | null
     actors: [],        // drafted bodies (restored on disband)
     anchor: null,      // {x,z} staging/target point
     t: 0,              // seconds the scene has been live
@@ -286,7 +195,7 @@
   // scene push tension up; calm decays it. Scenes only stage once the street
   // has genuinely settled — quiet stretches BUILD toward a set-piece instead
   // of a timer firing into the middle of a gunfight's afterglow.
-  let _tension = 0;
+  let _tension = 0, hitNight = -1;      // (the night there was one)
   function tickTension(dt) {
     const P = playerActor();
     let target = 0;
@@ -320,9 +229,9 @@
     for (let i = 0; i < SCENE.actors.length; i++) restore(SCENE.actors[i]);
     SCENE.actors.length = 0;
     SCENE.kind = null; SCENE.anchor = null; SCENE.t = 0; SCENE.ttl = 0; SCENE.beatCD = 0;
-    // a LONGER calm right after a scene fires (L4D relax) — staggered so back-to-
-    // back set-pieces never feel scripted. 35-70s base, +bias if player's hot.
-    _cooldown = 35 + rng() * 35;
+    // the street is quiet for a good while after: it was thirty-five to seventy seconds, sixteen scenes in a night within a
+    // stone's throw of you, and nobody believes the sixteenth
+    _cooldown = 260 + rng() * 240;
   }
 
   // a posted gunshot drives the existing crowd-flee bus (cityevents.js) — this
@@ -346,40 +255,15 @@
     }
     return null;
   }
-  // a shop lot with a vendor, a believable distance from the player, OFFSCREEN.
-  function nearRobbableShop() {
-    const A = arena(); const P = playerActor();
-    if (!A || !A.shopLots || !P) return null;
-    let best = null, bestD = -1;
-    for (let i = 0; i < A.shopLots.length; i++) {
-      const l = A.shopLots[i];
-      const b = l && l.building;
-      const vs = b && b.vendorSpot;
-      if (!vs || vs.x == null) continue;
-      if (l.kind === "bank") continue;                 // banks are aigoals' big-job remit
-      if (CBZ.cityRacketFresh && CBZ.cityRacketFresh(l)) continue;      // (robbed a moment ago)
-      const d = hyp(vs.x - P.pos.x, vs.z - P.pos.z);
-      if (d < 25 || d > 90) continue;                  // close enough to find, not in your lap
-      if (!outOfView(vs.x, vs.z)) continue;   // stage out of view
-      if (nearCampaignContract(vs.x, vs.z)) continue;  // the contract lot is off-limits
-      if (d > bestD) { bestD = d; best = l; }
-    }
-    return best;
-  }
-
   // ============================================================
   //  SCENE ASSEMBLERS — each drafts its cast, casts roles, kicks the WHY off.
   //  Return true on a successful stage (the director commits to it).
   // ============================================================
 
-  // (a) STORE ROBBERY — the one robbery there is (city/chase.js): a man walks in,
-  //     the keeper's hands go up, the drawer's real money leaves with him, and he
-  //     runs. This used to be a gunshot at the counter and a body told to flee,
-  //     with nothing taken and nothing to chase. He runs himself from here.
-  function stageRobbery() {
-    const lot = CBZ.cityThief ? nearRobbableShop() : null;
-    return !!(lot && CBZ.cityThief.start(lot)) && "own";
-  }
+  // (a) STORE ROBBERY: city/chase.js runs it, and city/racket.js says when and where (strayThief: one clock, a robbery every
+  //     few minutes where you are, sooner once you have shops to lose). It had a second clock here, every minute and a half
+  //     by day and always at the farthest shop there was. This one is for whoever wants one now (tools).
+  function stageRobbery() { return !!(CBZ.cityStrayThief && CBZ.cityStrayThief()) && "own"; }
 
   // (b) MASS SHOOTER — DELEGATE the spree to aigoals (it owns the brain + cap),
   //     then SUSTAIN the gunshot beats so the crowd-flee bus keeps the street
@@ -443,44 +327,8 @@
     return true;
   }
 
-  // (d) HOBO JUMPSCARE — night only, CLOSE to the player. A vagrant lunges out of
-  //     a doorway with a bark. We reuse the peds.js vagrant-scare brain (vagrant
-  //     + _beg + approach), which already does the lunge + camera flinch.
-  function stageHobo() {
-    if (!isNight()) return false;
-    const P = playerActor(); if (!P) return false;
-    // Prefer a real homeless resident already close behind the player. If the
-    // local cast has none, pick a behind-camera sidewalk and build one through
-    // the same standard actor factory used everywhere else. The former test
-    // required a point to be both <28m from the player and >55m from the camera,
-    // making this entire scene mathematically unreachable in normal play.
-    const A = arena(); if (!A) return false;
-    let hobo = draftHoboClose();
-    let sp = hobo ? { x: hobo.pos.x, z: hobo.pos.z } : null;
-    if (!sp) {
-      for (let t = 0; t < 24; t++) {
-        const p = A.weightedSidewalkPoint ? A.weightedSidewalkPoint(rng) : (A.randomSidewalkPoint ? A.randomSidewalkPoint() : null);
-        if (!p) break;
-        if (nearCampaignContract(p.x, p.z) || !behindCamera(p.x, p.z, 12, 32)) continue;
-        sp = { x: p.x, z: p.z }; break;
-      }
-      if (!sp) return false;
-      hobo = makeAt(sp.x, sp.z, {}, "homelessScare");
-    }
-    if (!hobo) return false;
-    tagScene(hobo, "hobo", "homelessScare");
-    hobo.vagrant = true; hobo._role = "panhandler";
-    hobo._beg = { x: sp.x, z: sp.z };
-    hobo.archetype = "vagrant"; hobo.job = "panhandling";
-    hobo.aggr = Math.max(hobo.aggr || 0, 0.78);    // volatile band → peds.js makes it LUNGE
-    hobo.approach = "beg";                          // peds.js scare brain takes the wheel
-    hobo.state = "walk"; hobo.path = null;
-    if (hobo.target && hobo.target.set) hobo.target.set(P.pos.x, 0, P.pos.z);
-    SCENE.kind = "hobo"; SCENE.actors = [hobo];
-    SCENE.anchor = { x: sp.x, z: sp.z };
-    SCENE.t = 0; SCENE.ttl = 14; SCENE.beatCD = 0;
-    return true;
-  }
+  // (d) THE HOMELESS MAN is city/nightstreet.js's, who gets up in an alley and walks over to you. There was a second one here,
+  //     put down twelve metres behind your back three times a night to jump at you.
 
   // (e) CONTRACT HIT — a rare, contained hit between two ordinary residents.
   // It uses the same reusable profile/cast pipeline as every other incident;
@@ -504,14 +352,15 @@
     return true;
   }
 
-  // weighted scene draw. By day somebody robs a shop; the night has muggers, beggars and a man who is paid to.
+  // weighted scene draw: the night has muggers and, seldom, a man who is paid to. (By day the shops are robbed: city/racket.js.)
   function tryStage() {
     const night = isNight();
     // Build a small weighted menu, then attempt in order.
     const menu = [];
-    menu.push("robbery", "robbery");
     if (CBZ.cityRampageDue && CBZ.cityRampageDue()) menu.push("shooter");   // (as rare as aigoals.js has it)
-    if (night) { menu.push("mugging", "mugging", "hobo", "hitman"); }
+    // (a man killed for money is a thing of one night in four, not of three times a night)
+    if (night) { const n = CBZ.dayCount ? CBZ.dayCount() | 0 : 0; menu.push("mugging"); if (hitNight !== n && (CBZ.hash01 ? CBZ.hash01(n, 3.7, 0x417) : 1) < 0.25) menu.push("hitman"); }
+    if (!menu.length) return false;
     // try up to 3 distinct picks so one failed stage (no shop/no body) still
     // gives another scene a shot this tick.
     let tried = {};
@@ -522,8 +371,7 @@
       if (kind === "robbery") ok = stageRobbery();
       else if (kind === "shooter") ok = stageShooter();
       else if (kind === "mugging") ok = stageMugging();
-      else if (kind === "hobo") ok = stageHobo();
-      else if (kind === "hitman") ok = stageHitman();
+      else if (kind === "hitman") { ok = stageHitman(); if (ok) hitNight = CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }
       if (ok) return ok;
     }
     return false;
@@ -575,17 +423,6 @@
       return;
     }
 
-    if (SCENE.kind === "hobo") {
-      // the peds.js vagrant-scare brain drives the lunge/bark; we just keep the
-      // target on the player for a beat, then disband (the moment is brief).
-      const P = playerActor();
-      if (P && a0.approach && hyp(a0.pos.x - P.pos.x, a0.pos.z - P.pos.z) < 24) {
-        if (a0.target && a0.target.set) a0.target.set(P.pos.x, 0, P.pos.z);
-      }
-      if (SCENE.t > 10) disband();
-      return;
-    }
-
     if (SCENE.kind === "hitman") {
       const killer = SCENE.actors[0], mark = SCENE.actors[1];
       if (!mark || mark.dead || (CBZ.cityPeds && CBZ.cityPeds.indexOf(mark) < 0)) { disband(); return; }
@@ -629,7 +466,6 @@
 
   function sceneTick(dt) {
     if (g.mode !== "city") { if (liveScene()) disband(); return; }
-    if (_retire.length) retireTick();
     // A scripted campaign beat taking over mid-scene reclaims the street: the
     // drafted cast is restored to plain civilians, exactly like a far drift.
     if (campaignBlocked()) { if (liveScene()) disband(); return; }
@@ -665,19 +501,16 @@
   // hook into the spawn reset chain if a sibling exposes one.
   CBZ.citySceneReset = function () {
     for (let i = 0; i < SCENE.actors.length; i++) restore(SCENE.actors[i]);
-    // the roster is being rebuilt: nobody is watching, retirees go now
-    for (let i = 0; i < _retire.length; i++) { const p = _retire[i]; if (p && !p.dead) destroyFresh(p); }
-    _retire.length = 0;
     SCENE.actors.length = 0;
     SCENE.kind = null; SCENE.anchor = null; SCENE.t = 0; SCENE.ttl = 0;
     SCENE._popped = false; SCENE._fled = false; SCENE._broke = false;
-    _fresh = 0; _cooldown = 12 + rng() * 18;
+    _cooldown = 12 + rng() * 18;
   };
 
   // Focused, read-mostly instrumentation for browser regressions.  `stage` is
   // intentionally explicit (never called by gameplay) so tests can prove each
   // authored incident assembles real actors instead of waiting through a
-  // random 35-70 second pacing window.
+  // long pacing window.
   CBZ.citySceneDirector = {
     status: function () {
       return {
@@ -694,8 +527,7 @@
       const fn = kind === "robbery" ? stageRobbery
         : kind === "shooter" ? stageShooter
           : kind === "mugging" ? stageMugging
-            : kind === "hobo" ? stageHobo
-              : kind === "hitman" ? stageHitman : null;
+            : kind === "hitman" ? stageHitman : null;
       const ok = !!(fn && fn());
       if (ok) { SCENE._popped = false; SCENE._fled = false; SCENE._broke = false; }
       return ok;

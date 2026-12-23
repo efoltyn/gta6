@@ -83,6 +83,8 @@
   function A() { return CBZ.ARSENAL || null; }
   function PW() { return CBZ.polwar || null; }
   function day() { return CBZ.worldDay ? CBZ.worldDay() : 0; }
+  // (a world day is an hour and a quarter by the sun, and that is what he is told: city/polity.js paceWords)
+  function inHours(n) { const s = CBZ.paceWords ? CBZ.paceWords(n, true) : n + " days"; return s.charAt(0).toUpperCase() + s.slice(1); }
   function h01(a, b, salt) { return CBZ.hash01 ? CBZ.hash01(a, b, salt) : 0.5; }
   function money(n) { return "$" + Math.round(n || 0).toLocaleString(); }
   function emit(evt, payload) {
@@ -941,12 +943,12 @@
       }
       emit("warhead-bought", { nation: id, nationName: nm, first: first, price: def.price, due: due, day: day(),
         text: first ? nm + " goes nuclear" : nm + " buys another nuclear warhead" });
-      return { ok: true, line: first ? "It begins. " + def.days + " days, and the world will know, sir." : "Another warhead. " + def.days + " days, sir." };
+      return { ok: true, line: first ? "It begins. " + inHours(def.days) + ", and the world will know, sir." : "Another warhead. " + inHours(def.days) + ", sir." };
     }
     const isAir = !!(A().aircraft[key]);
     emit(isAir ? "aircraft-bought" : key + "-bought", { nation: id, nationName: nm, item: def.name, key: key, price: def.price, due: due, day: day(),
       text: nm + " buys a " + def.name });
-    return { ok: true, line: "The " + def.name + " will be here in " + def.days + " day" + (def.days === 1 ? "" : "s") + ", sir." };
+    return { ok: true, line: "The " + def.name + " will be here in " + inHours(def.days).toLowerCase() + ", sir." };
   }
   function tickDeliveries() {
     const S = W(), d = day();
@@ -1152,7 +1154,7 @@
     const T = A();
     gt.rec.treasury -= T.bunkers.build.price;
     W().building.push({ owner: id, due: day() + T.bunkers.build.days });
-    return { ok: true, line: "The engineers start tomorrow. " + T.bunkers.build.days + " days, sir." };
+    return { ok: true, line: "The engineers start now. " + inHours(T.bunkers.build.days) + ", sir." };
   }
   function tickBuilding() {
     const S = W(), d = day(), T = A();

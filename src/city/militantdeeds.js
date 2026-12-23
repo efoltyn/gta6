@@ -113,9 +113,12 @@
       const p = c.place, q = goods(c); hurt(c, x, z, R * 1.15, by);
       if (p) { if (!q.burnt && !q.fuse && Math.hypot(p.fuel.x - x, p.fuel.z - z) < R + 1.5) burn(c, by, 0.25 + rng() * 0.4); if (p.mast.up && Math.hypot(p.mast.x - x, p.mast.z - z) < R + 1) fell(c, by); if (q.rifles && Math.hypot(p.stash.x - x, p.stash.z - z) < R) { q.rifles = 0; event("arms", { camp: c.id }); } }
       else if (d < R) burn(c, by, 0.3);
-      if (!c.dead && !c.up) K.raise(c, by === PA() && you() && dist(you(), c) < 130 ? by : null, "blast");
+      if (!c.dead && !c.up) K.raise(c, by === PA() && you() && dist(you(), c) < 130 && known(c) ? by : null, "blast", { x: x, z: z });
     });
   }
+  /* A BANG TELLS THEM THAT IT BANGED, NOT WHO IT WAS. They knew you by name for a keg that went off behind a dune while you lay behind
+     another one: now one of those who are awake has to have you before his eyes. (So a fuse on the one side is a way in on the other) */
+  function known(c) { const a = PA(); return c.men.some(function (m) { const p = m.ped; return p && !p.dead && !p.asleep && !!K.sees(p, a, { range: 75 }); }); }
   // the world is told, once: the paper, the Bureau's file, the men on the other hills
   function gone(c, by) {
     if (!c.dead) { c.dead = true; c.up = false; c.foe = null; c.deadT = S.t; c.deadDay = day(); event("cleared", { camp: c.id }); }
@@ -126,23 +129,27 @@
 
   // ---- WHO IS IN THE CAGE --------------------------------------------------------------------
   const HELP = ["Hey! Over here. Quiet!", "Please. There's a lock on it. Hurry.", "They want money from my wife. Get me out."];
-  function hold(c) {                                                       // somebody they took off the road
-    const q = goods(c); if (q.captive || c.dead) return null; q.captive = { day: day(), id: Math.round(c.x) + ":" + day(), ped: null, said: 0, t: 0 };
+  /* `who`: a man with a name (src/frontier/desert_road.js) { opts, job, help: [...], after(ped), free(ped) }. Nobody buys him out, and
+     who breaks his lock has him along in that story's way, not in follow()'s. */
+  function hold(c, who) {                                                  // somebody they took off the road
+    const q = goods(c); if (c.dead) return null; if (q.captive && who && !q.captive.who && !q.captive.free) { if (q.captive.post) q.captive.post.lost = true; q.captive = null; }
+    if (q.captive) return null; q.captive = { who: who || null, day: day(), id: Math.round(c.x) + ":" + day(), ped: null, said: 0, t: 0 };
     event("taken", { camp: c.id }); if (c.place) cage(c); return q.captive;
   }
   function cage(c) {
     const q = goods(c), h = q.captive, p = c.place; if (!h || !p || h.post || !CBZ.cityStaffPost) return;
     CBZ.cityStaffVenue("kites:cage:" + c.id, { stations: 1, note: "somebody they took off the road" });
-    h.post = CBZ.cityStaffPost({ venue: "kites:cage:" + c.id, id: "kites:cage:" + h.id, x: p.cage.x, z: p.cage.z, face: p.cage.face, job: "motorist", archetype: "resident", near: 200, far: 320,
-      opts: { pin: false, kind: "civilian", armed: false, wealth: 0.35 + hash(h.day, 5) * 0.5, aggr: 0.05 },
+    h.post = CBZ.cityStaffPost({ venue: "kites:cage:" + c.id, id: "kites:cage:" + h.id, x: p.cage.x, z: p.cage.z, face: p.cage.face, job: h.who && h.who.job || "motorist", archetype: "resident", near: 200, far: 320,
+      opts: h.who && h.who.opts ? Object.assign(h.who.opts, { pin: false, armed: false }) : { pin: false, kind: "civilian", armed: false, wealth: 0.35 + hash(h.day, 5) * 0.5, aggr: 0.05 },
       alive: function () { return q.captive === h && !h.free; },
-      after: function (ped) { h.ped = ped; ped._kiteHeld = true; if (!h.free) stay(ped, p.cage.x, p.cage.z, p.cage.face); },
+      after: function (ped) { h.ped = ped; ped._kiteHeld = true; if (h.who && h.who.after) h.who.after(ped); if (!h.free) stay(ped, p.cage.x, p.cage.z, p.cage.face); },
       release: function (ped) { if (ped && ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "released"); if (!h.free) h.ped = null; return !!h.free; } });
   }
   function stay(ped, x, z, face, r) { if (CBZ.cityPostStand) CBZ.cityPostStand(ped, { x: x, z: z, face: face, kind: "guard", radius: r || 0.7, relaxed: true, senses: 1, tag: "kites:held", threat: function () { return null; } }); }
   function free(c) {
     const q = goods(c), h = q.captive; if (!h || h.free || !h.ped || h.ped.dead) return false;
     h.free = true; h.from = { x: c.x, z: c.z }; h.ped._kiteHeld = false; if (CBZ.sfx) CBZ.sfx("metal_hit", { volume: 0.5 });
+    if (h.who) { q.captive = null; if (h.ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(h.ped, "freed"); event("freed", { camp: c.id }); h.who.free(h.ped, c); return true; }
     if (CBZ.speech) CBZ.speech.say(h.ped, "I'm right behind you. Go!", { force: true, ear: 40 }); event("freed", { camp: c.id }); return true;
   }
   // he keeps behind you, gets into your car when you do, and gets out where there are people
@@ -187,6 +194,20 @@
     });
     return best;
   }
+  /* THE LOCK. Broken with whatever lies about it rings through the camp, and they are all on their feet. With an iron bar the door comes off its
+     hinges and nobody turns over. */
+  const bar = function () { return !!(CBZ.cityEcon && CBZ.cityEcon.count && CBZ.cityEcon.count("Crowbar") > 0); };
+  function lockWord() { return bar() ? "Lever the door out" : "Break the lock"; }
+  function unlock(c) { const quiet = bar(); if (!free(c)) return false; if (!quiet) heard(c, "lock"); return true; }
+  // (by the thumb too: on a phone nothing in a camp could be touched but by hitting the thing itself with a finger)
+  function thumb() {
+    if (!S.camps.length || CBZ.player && (CBZ.player._fighting || 0) > 0) return null; const t = nearestThing(); if (!t) return null; const c = t.c, one = function (id, label, fn) { return { id: id, label: label, fn: fn }; };
+    const set = t.k === "money" ? [one("kites-money", "Take $" + Math.round(c.purse || 0), function () { take(c, "money"); })] : t.k === "stash" ? [one("kites-rifle", "Take a rifle", function () { take(c, "rifle"); })]
+      : t.k === "fuel" ? [one("kites-can", "Fill a can", function () { take(c, "can"); }), one("kites-burn", "Light the fuel", function () { burn(c, PA(), 6); })] : t.k === "mast" ? [one("kites-mast", "Cut the wire", function () { fell(c, PA()); })]
+      : t.k === "cage" ? [one("kites-cage", lockWord(), function () { unlock(c); })] : null;
+    return set && { name: { money: "The headman's tent", stash: "Rifles", fuel: "Fuel", mast: "The mast", cage: "A tin cage" }[t.k], set: set };
+  }
+  (CBZ.dockWords = CBZ.dockWords || []).push(thumb);
   function wire() {
     if (!CBZ.interactions || !CBZ.interactions.registerZone || wire.done) return; wire.done = true;
     const only = function (k) { return function (t) { return !!t && t.k === k; }; };
@@ -196,7 +217,7 @@
       { id: "kites-burn", slot: "e", prio: 22, label: "Light the fuel", canShow: only("fuel"), onSelect: function (t) { burn(t.c, PA(), 6); if (CBZ.sfx) CBZ.sfx("whoosh"); } },
       { id: "kites-can", slot: "j", prio: 12, label: "Fill a can", canShow: only("fuel"), onSelect: function (t) { take(t.c, "can"); } },
       { id: "kites-mast", slot: "e", prio: 20, label: "Cut the wire", canShow: only("mast"), onSelect: function (t) { fell(t.c, PA()); } },
-      { id: "kites-cage", slot: "e", prio: 30, label: "Break the lock", canShow: only("cage"), onSelect: function (t) { free(t.c); heard(t.c, "lock"); } },
+      { id: "kites-cage", slot: "e", prio: 30, label: lockWord, canShow: only("cage"), onSelect: function (t) { unlock(t.c); } },
     ] });
   }
 
@@ -223,7 +244,7 @@
     if (q.burnt && d - q.burntDay >= 3) { q.burnt = false; q.fuel = 900; q.hp = 4; if (c.place) c.place.fuel.full = true; }
     if (!c.place && q.mast === false && d - q.mastDay >= 2) q.mast = true;
     if (c.place && c.place.mast.up === false && d - q.mastDay >= 2 && !(you() && dist(you(), c) < 300)) { q.mast = true; c.place.mast.up = true; const m = c.place.mast.mesh; m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.place.mast.face); }
-    if (q.captive && !q.captive.free && d - q.captive.day >= 3) { c.purse += 1200 + Math.round(hash(d, i) * 5200); event("ransom", { camp: c.id }); if (q.captive.post) q.captive.post.lost = true; q.captive = null; }
+    if (q.captive && !q.captive.who && !q.captive.free && d - q.captive.day >= 3) { c.purse += 1200 + Math.round(hash(d, i) * 5200); event("ransom", { camp: c.id }); if (q.captive.post) q.captive.post.lost = true; q.captive = null; }
     else if (!q.captive && hash(d, i + 11) < 0.4) hold(c);
     c.men.forEach(function (m) { if (!m.alive && !m.ped && hash(d, m.i + i * 20) < 0.3 && !(you() && dist(you(), c) < 400)) { m.alive = true; if (m.post) m.post.lost = false; } });        // new men, a few a day
     c.grudge = Math.max(0, (c.grudge || 0) - 0.25);
@@ -285,11 +306,11 @@
       const h = q.captive; if (!h) { if (q.first == null) { q.first = true; if (hash(Math.round(c.z), 17) < 0.6) hold(c); } return; }
       if (c.place && !h.post) cage(c);
       if (h.free) follow(c, h, s);
-      else if (h.ped && P && !c.up && dist(P, h.ped.pos) < 11 && !CBZ.player.driving && (h.t -= s) <= 0 && h.said < HELP.length && CBZ.speech) { CBZ.speech.say(h.ped, HELP[h.said++], { ear: 14, force: true, secs: 3.2 }); h.t = 5; }
+      else if (h.ped && P && !c.up && dist(P, h.ped.pos) < 11 && !CBZ.player.driving && (h.t -= s) <= 0 && h.said < (h.who && h.who.help || HELP).length && CBZ.speech) { CBZ.speech.say(h.ped, (h.who && h.who.help || HELP)[h.said++], { ear: 14, force: true, secs: 3.2 }); h.t = 5; }
     });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(41.96, tick);
 
-  CBZ.militantDeeds = { blast: blast, burn: burn, fell: fell, take: take, free: free, hold: hold, feud: feud, captive: function (c) { return goods(c).captive || null; }, goods: goods,
+  CBZ.militantDeeds = { blast: blast, burn: burn, fell: fell, take: take, free: free, unlock: unlock, hold: hold, feud: feud, captive: function (c) { return goods(c).captive || null; }, goods: goods,
     state: function (c) { const q = goods(c); return { id: c.id, dead: c.dead, men: c.men.filter(function (m) { return m.alive; }).length, money: Math.round(c.purse || 0), rifles: q.rifles, fuel: q.burnt ? 0 : q.fuel, mast: !(c.place && c.place.mast.up === false), captive: !!q.captive, grudge: c.grudge || 0 }; }, _t: { tick: tick, daily: daily, hurt: hurt, near: nearestThing, record: record, restore: restore, keep: keep, REC: REC } };
 })();

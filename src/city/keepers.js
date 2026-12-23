@@ -418,7 +418,7 @@
       r.out = true; if (t - r.t < 1.2) return;
       handsDown(p); r.ph = 1; r.t = t; p.fear = Math.max(p.fear || 0, 4);
       say(p, pick(["He robbed me! Stop him!", "Stop that man! Somebody stop him!", "That's my money! Hey!"], p), 2.6);
-    } else if (r.ph === 1 && t - r.t > 2) { r.ph = 2; r.t = t; if (!p.armed) p.reportState = "phone"; say(p, pick(["Police? I've been robbed. Just now.", "Yes, a gun. He had a gun."], p), 3); }
+    } else if (r.ph === 1 && t - r.t > 2) { r.ph = 2; r.t = t; if (!p.armed) p.reportState = "phone"; if (CBZ.cityPoliceCall && CBZ.cityThief) { const lot = p.vendor, w = CBZ.cityErrand && lot ? CBZ.cityErrand.wayIn(lot) : null; try { CBZ.cityPoliceCall({ x: w ? w.out.x : p.pos.x, z: w ? w.out.z : p.pos.z, ped: r.who, lot: lot, last: function () { return CBZ.cityThief.last(r.who); } }); } catch (e) {} } say(p, pick(["Police? I've been robbed. Just now.", "Yes, a gun. He had a gun."], p), 3); }
     else if (r.ph === 2 && t - r.t > 8) { if (p.reportState === "phone") p.reportState = null; k.rob = null; p.fear = Math.min(p.fear || 0, 2); }
   }
 
@@ -567,7 +567,9 @@
     if (k.duck || (k.alarmed && t - (p._keepAlarmAt || 0) < 20)) {
       p.poseCower = Math.max(p.poseCower || 0, 1.2);
       // a hard enough panic with the gunman close and nobody covering him: he runs
-      if (!p.armed && panic > 1.1 && playerArmed() && d2(p, Pl.pos.x, Pl.pos.z) < 14 * 14 && (p.nerve || 0.5) < 0.6) {
+      // (not from you, when it is another man who robbed him or you are the one he pays: he ran from his own help, and rang nobody)
+      const mine = !!k.rob || !!(p.vendor && CBZ.cityRacketMine && CBZ.cityRacketMine(p.vendor));
+      if (!p.armed && !mine && panic > 1.1 && playerArmed() && d2(p, Pl.pos.x, Pl.pos.z) < 14 * 14 && (p.nerve || 0.5) < 0.6) {
         bolt(p, k, "I'm out, I'm out!");
         return false;
       }
