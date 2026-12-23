@@ -18,7 +18,8 @@
   const F=C&&C.frontier,Q=F&&F.realm;if(!F||!Q||!F.seats)return;
   const g=C.game||{},hyp=Math.hypot,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5,E=()=>C.cityErrand,safe=(f,d)=>{try{const v=f();return v==null?d:v;}catch(e){return d;}},day=()=>C.dayCount?C.dayCount()|0:0,row=i=>{const w=C.cityWorldEnsure?C.cityWorldEnsure():null;return w&&w.realm&&w.realm.r[i]||null;},save=()=>safe(()=>C.cityWorldCommit&&C.cityWorldCommit());
   const S=F.seats,at=(i,x,z)=>{const s=S[i],c=Math.round(Math.cos(s.ry)),n=Math.round(Math.sin(s.ry)),q={x:s.x+x*c+z*n,z:s.z-x*n+z*c};q.y=F.height?Math.max(0,F.height(q.x,q.z)):0;return q;},unseen=q=>!C.leave||!C.leave.unseen||C.leave.unseen({x:q.x,y:(q.y||0)+1,z:q.z}),pp=()=>C.player&&C.player.pos,far=q=>{const p=pp();return p?hyp(p.x-q.x,p.z-q.z):1e9;};
-  const say=(p,t,s)=>!!(p&&!p.dead&&F.speak&&F.speak(p,t,s||3.4)),gone=p=>!p||p.dead||(C.cityPeds&&!C.cityPeds.includes(p)),up=p=>!gone(p)&&!(p.ko>0),face=(p,q)=>{if(C.cityPedFaceTo)safe(()=>C.cityPedFaceTo(p,q.x,q.z,1));},hands=(p,on)=>{if(p&&p.char){p.char.handsUp=!!on;p.char.surrender=!!on;}};
+  const say=(p,t,s)=>!!(p&&!p.dead&&F.speak&&F.speak(p,t,s||3.4)),gone=p=>!p||p.dead||(C.cityPeds&&!C.cityPeds.includes(p)&&!p._dormant),      // (asleep, far from everybody, is not gone: peds.js)
+    up=p=>!gone(p)&&!(p.ko>0),face=(p,q)=>{if(C.cityPedFaceTo)safe(()=>C.cityPedFaceTo(p,q.x,q.z,1));},hands=(p,on)=>{if(p&&p.char){p.char.handsUp=!!on;p.char.surrender=!!on;}};
   const short=i=>Q.short(i),she=q=>q&&q[1]==="f";
   // ---------------------------------------------------------------- what their soldiers wear: each its own cloth, tape in the first colour of the flag on both arms
   const CLOTH=["ocp","marpat","woodland","drab","emr","drab","flecktarn","marpat","drab","woodland","marpat","ragpatch","emr","woodland","ocp","woodland"],KIT=[0x7a6a4e,0x8c7a58,0x4f5136,0x4a4e38,0x4a4e38,0x5d5a4e,0x4f5438,0x8c7a58,0x3a3530,0x4f5136,0x8c7a58,0x5a5440,0x4a4e38,0x4f5136,0x7a6a4e,0x4f5136];
@@ -58,18 +59,34 @@
     N.push(...SAYS);
   }
 
+  /* THE RULER IS THERE, AND THERE IS ONE OF HIM. A mayor far from the player is a line in a list (peds.js: asleep), or he sits in a
+     car somewhere, or he walks about his town: whoever came to his house found nobody, and a scene that wanted him made a second one.
+     He is woken instead, taken out of whatever he sits in, and set down where he belongs, if neither place is looked at.
+     -> him, standing there and held; null: not now (he is seen, or in somebody's hands) */
+  F.rulerHome=(i,q,near)=>{
+    const t=F.towns&&F.towns[i],m=t&&t.mayor;if(!m||m.dead||!m.pos||!q)return null;const away=hyp(m.pos.x-q.x,m.pos.z-q.z);
+    if(!m._dormant&&away<(near||3)&&!m.inCar)return m;if(m.restraint||m._custody||m.rage||m.ko>0||m.hostage||m.surrender)return null;
+    if(!m._dormant&&!unseen(m.pos)||!unseen(q)||far(q)<12)return null;
+    if(C.cityPersonWake)safe(()=>C.cityPersonWake(m,true));if(m._dormant)return null;
+    const c=m.inCar||m._occCar;if(m._npcAttached&&C.npcLife&&C.npcLife.detach)safe(()=>C.npcLife.detach(m,{parent:C.city.arena.root,state:"idle"}));
+    if(c&&typeof c==="object"){if(c.npcDriver===m)c.npcDriver=null;for(const st of c.occ&&c.occ.seats||[])if(st.ped===m){if(C.carSeats&&C.carSeats.release)safe(()=>C.carSeats.release(c,st.slot));st.ped=null;st.gone=true;}}m.inCar=null;m._occCar=null;m._occSeat=null;m.enterT=0;m._goalKind=null;
+    if(m._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(m,"home"));E().hold(m);m.pos.set(q.x,q.y||0,q.z);if(m.group)m.group.visible=true;if(C.bodyTeleported)safe(()=>C.bodyTeleported(m));E().stand(m);return m;};
+  // (and his sleep is his own again when nobody is near)
+  F.rulerRest=i=>{const t=F.towns&&F.towns[i],m=t&&t.mayor;if(m&&!m.dead&&m._recKeep&&C.cityPersonWake)safe(()=>C.cityPersonWake(m,false));};
+
   // ================================================================ the scene
   const T=F.taken={now:null,guards:null};
   T.start=i=>{const f=F.fell(i),s=S[i];if(!f||!s||T.now)return false;
     const t=F.towns&&F.towns[i];let m=t&&t.mayor;const spot=at(i,0,3.4),men=[[1.2,3],[-1.2,3],[3.6,21.5],[-3.6,21.5]].map(q=>at(i,q[0],q[1]));if([spot,...men].some(q=>!unseen(q)||far(q)<26))return false;
     // the one who ruled is on the porch: the body that stood there all the time, if it is still there
-    if(gone(m)||m.name!==f.old[0])m=C.cityFirstKit?C.cityFirstKit.person(spot,{k:"ruler",seed:"ruler:"+i,name:f.old[0],gender:f.old[1],outfit:"suit",aggr:.1,wealth:.8}):null;if(!m)return false;
-    if(m.pos&&m.pos.set)m.pos.set(spot.x,spot.y,spot.z);if(C.bodyTeleported)safe(()=>C.bodyTeleported(m));E().stand(m);hands(m,true);
-    const X=T.now={i,f,m,ph:"wait",t:0,see:0,men:men.map(q=>F.soldier(f.by,Object.assign(q,{face:s.ry}))).filter(Boolean),car:null,crowd:[],n:0};for(const p of X.men){p._scene="taken";E().stand(p);}
+    if(m&&m.dead&&m.name===f.old[0]){f.seen=true;save();return false;}                                 // (he was dead before they came)
+    if(m&&!gone(m)&&m.name===f.old[0]){m=F.rulerHome(i,spot,1.2);if(!m)return false;}else m=C.cityFirstKit?C.cityFirstKit.person(spot,{k:"ruler",seed:"ruler:"+i,name:f.old[0],gender:f.old[1],outfit:"suit",aggr:.1,wealth:.8}):null;if(!m)return false;
+    if(m.pos&&m.pos.set)m.pos.set(spot.x,spot.y,spot.z);if(C.bodyTeleported)safe(()=>C.bodyTeleported(m));E().stand(m);hands(m,true);m._scene="taken";
+    const X=T.now={i,f,m,ph:"wait",at:spot,t:0,see:0,men:men.map(q=>F.soldier(f.by,Object.assign(q,{face:s.ry}))).filter(Boolean),car:null,crowd:[],n:0};for(const p of X.men){p._scene="taken";E().stand(p);}
     const c=at(i,9,33.2),h=s.ry+Math.PI/2;if(F.roadmen&&F.roadmen.make&&unseen(c))X.car=F.roadmen.make(c.x,c.z,h,"Bison Rampart",0x4a5238);return true;};
   const alive=X=>X.men.filter(up);
   function gather(X){for(const p of (C.cityPeds||[]).filter(p=>p!==X.m&&!X.men.includes(p)&&E().fit(p)&&hyp(p.pos.x-S[X.i].x,p.pos.z-S[X.i].z)<110).slice(0,C.isMobileDevice?3:5)){const k=X.crowd.length,q=at(X.i,(k%2?-1:1)*(4.4+k*1.1),28.6+(k%3)*.8);E().hold(p);E().go(p,q.x,q.z);X.crowd.push({p,q});}}
-  function end(){const X=T.now;T.now=null;if(!X)return;for(const c of X.crowd)if(!gone(c.p))E().free(c.p);X.f.seen=true;const r=row(X.i);if(r&&r.fell)r.fell.how=X.f.how;news();save();
+  function end(){const X=T.now;T.now=null;if(!X)return;if(X.m)X.m._scene=null;for(const c of X.crowd)if(!gone(c.p))E().free(c.p);X.f.seen=true;const r=row(X.i);if(r&&r.fell)r.fell.how=X.f.how;news();save();
     // two of them stay at the gate
     const L=alive(X);T.guards={i:X.i,men:L.slice(0,2)};L.forEach((p,k)=>{p._scene=null;if(k<2)post(p,Object.assign(at(X.i,k?-3.6:3.6,21.5),{face:S[X.i].ry}));else if(C.leave&&C.leave.go){E().free(p);C.leave.go(p,{tag:"realm"});}});
     if(X.car&&!X.car._custodyUnit)LEFT.push(X.car);}
@@ -77,7 +94,10 @@
   const shoot=(p,m)=>{face(p,m.pos);if(p.char&&C.gunDiscipline)p.poseAimBack=true;const mz={x:p.pos.x+(m.pos.x-p.pos.x)*.18,y:(p.pos.y||0)+1.4,z:p.pos.z+(m.pos.z-p.pos.z)*.18};if(C.muzzleFlash)safe(()=>C.muzzleFlash(mz,{}));if(C.sfxAt)safe(()=>C.sfxAt("report",p.pos.x,p.pos.z));else if(C.sfx)safe(()=>C.sfx("report"));};
   T.step=dt=>{
     const X=T.now;if(!X)return;const {i,f,m}=X,d=far(m.pos),L=alive(X);X.t+=dt;
-    if(far(S[i])>330&&X.ph==="wait"){for(const p of X.men)off(p);if(X.car&&C.cityScrapCar)C.cityScrapCar(X.car);T.now=null;return;}                                    // (he has turned round: it waits for him)
+    // nobody else has a hand in it while it lasts: whoever moved him, he stands where he stood
+    if(X.ph==="wait"&&!m.dead&&(m.inCar||!m.controlled||hyp(m.pos.x-X.at.x,m.pos.z-X.at.z)>1.5)&&!m.restraint){X.lost=(X.lost||0)+1;if(m.rage||m.state==="fight")m.rage=null;if(!F.rulerHome(i,X.at,1.2)){E().hold(m);E().go(m,X.at.x,X.at.z);}else{E().stand(m);hands(m,true);}}
+    if(far(S[i])>330&&X.ph!=="wait"&&X.ph!=="over"){X.ph="over";X.t=4.5;}
+    if(far(S[i])>330&&X.ph==="wait"){m._scene=null;hands(m,false);E().free(m);F.rulerRest(i);for(const p of X.men)off(p);if(X.car&&C.cityScrapCar)C.cityScrapCar(X.car);T.now=null;return;}                                    // (he has turned round: it waits for him)
     // somebody has shot them off the steps
     if(X.ph!=="over"&&!L.length&&!m.dead){f.how="saved";hands(m,false);{const more=Q.size(i,"base")>0;say(m,more?"All four of them. There are more in the base. As long as they sit there, it is not our town.":"All four of them. ... I can't stay here. I won't forget who did that.",5);if(more&&d<90&&C.fullMap&&C.fullMap.setWaypoint&&F.bases&&F.bases[i]){const q=F.bases[i].gate||F.bases[i];safe(()=>C.fullMap.setWaypoint(q.x,q.z,"The base in "+short(i)));}}if(F.favor&&C.player&&!C.player.dead&&d<90){F.favor(i,30,"He shot them off the steps of that house.","saved"+f.day);F.favor(f.by,-30,"He shot four of our boys in "+short(i)+".","saved"+f.day);}E().free(m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"realm"}));X.ph="over";X.t=0;return;}
     for(const c of X.crowd)if(!gone(c.p)&&!c.p.rage&&c.p.state!=="flee"){if(hyp(c.p.pos.x-c.q.x,c.p.pos.z-c.q.z)<1.2){E().stand(c.p);face(c.p,m.pos);}}

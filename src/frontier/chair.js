@@ -89,6 +89,8 @@
      when somebody comes up to him he stops, and looks at him, until that one goes. */
   function attend(d){
     const p=P().pos,h=hour();for(const t of F.towns){
+      // he comes to the house: its ruler is at it by day, awake, and the only one of him (taken.js rulerHome)
+      if(F.rulerHome&&F.seatFront&&!(F.taken&&F.taken.now&&F.taken.now.i===t.id)){const q=F.seatFront(t.id),dq=q?hypot(p.x-q.x,p.z-q.z):1e9;if(dq<190&&h>=7.5&&h<20.5){if((t._home=(t._home||0)-d)<=0){t._home=1.5;F.rulerHome(t.id,q,45);}}else if(dq>260&&t._home!=null){t._home=null;F.rulerRest(t.id);}}
       const m=mayor(t.id);if(!m||F.taken&&F.taken.now&&F.taken.now.i===t.id)continue;const D=hypot(m.pos.x-p.x,m.pos.z-p.z);if(D>140||K.upset(m)||m.ko>0){if(m._chair){m._chair=0;if(!K.upset(m))E().free(m);}continue;}
       if(D<(m._chair===2?9:6.5)&&K.level(m)&&!P().driving&&!P().dead){m._chair=2;K.stand(m,p);continue;}
       if(h<7.5||h>=20.5){if(m._chair){m._chair=0;E().free(m);}continue;}

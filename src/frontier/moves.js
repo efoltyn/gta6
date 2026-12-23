@@ -83,19 +83,31 @@
   }
 
   // ================================================================ his desk (seats.js), and his telephone
-  const V={i:-1,at:-1,n:0};const speak=(b,l)=>{if(!l)return;const r=ruler(b);if(C.speech&&C.speech.phone)safe(()=>C.speech.phone(l,{secs:Math.max(2.4,1.2+l.length*.05),name:r.name}));else if(C.city&&C.city.note)C.city.note(l,4);};
+  const V={i:-1,at:-1,n:0,more:false,sure:false};const speak=(b,l)=>{if(!l)return;const r=ruler(b);if(C.speech&&C.speech.phone)safe(()=>C.speech.phone(l,{secs:Math.max(2.4,1.2+l.length*.05),name:r.name}));else if(C.city&&C.city.note)C.city.note(l,4);};
   const mood=v=>v>=40?"friends":v>=12?"friendly":v>-12?"neutral":v>-45?"hostile":"enemies",order=i=>{const L=[];for(let k=0;k<N;k++)if(k!==i&&own(k))L.push(k);const P=F.places;return L.sort((a,b)=>(foe(i)===b)-(foe(i)===a)||Math.abs(Q.likes(i,b))-hyp(P[b][1]-P[i][1],P[b][2]-P[i][2])/90-(Math.abs(Q.likes(i,a))-hyp(P[a][1]-P[i][1],P[a][2]-P[i][2])/90));};
   const go=(k,i,b)=>()=>{const r=act(k,i,b);if(r.ok||SAYS[k]&&!may(k,i,b))speak(b,r.line);else if(C.city&&C.city.note)C.city.note(r.line,3.5);if(k==="war"&&r.ok)V.at=-1;};
-  const doing=(i,b)=>[foe(i)===b?["peace","Make peace"]:["war","Declare war"],["threaten","Threaten"],trades(i,b)?["untrade","End trade"]:["trade","Trade"],Q.allied(i,b)?["unally","End pact"]:["ally","Ally"]].filter(q=>foe(i)!==b||q[0]==="peace").map(q=>({id:"mv-"+q[0],label:q[1],fn:go(q[0],i,b)}));
+  /* THE FIRST WORD IS THE ONE UNDER THE THUMB, so it is what one wants from somebody who stands to us like that: a friend is asked for
+     a pact and for trade, an enemy is threatened, whoever we fight is offered peace. The rest is behind More; the last of it is war. */
+  const WORD={peace:"Make peace",ally:"Ally",trade:"Trade",threaten:"Threaten",war:"Declare war",untrade:"End trade",unally:"End pact"};
+  const words=(i,b)=>{if(foe(i)===b)return{first:["peace"],rest:[]};const can=k=>k==="ally"?!Q.allied(i,b):k==="trade"?!trades(i,b):k==="unally"?Q.allied(i,b):k==="untrade"?trades(i,b):k==="threaten"?!Q.allied(i,b):!Q.allied(i,b);
+    const kind=Q.likes(i,b)>-12?["ally","trade"]:["threaten","war"],first=kind.filter(can);return{first,rest:["ally","trade","untrade","unally","threaten","war"].filter(k=>!first.includes(k)&&can(k))};};
   function page(i){
     if(V.i!==i){V.i=i;V.at=-1;V.n=0;V.open=false;}if(!V.open)return null;
-    if(V.at>=0&&V.at!==i&&own(V.at)){const b=V.at;return{name:short(b)+", "+mood(Q.likes(i,b)),set:doing(i,b).concat([{id:"mv-back",label:"Back",fn(){V.at=-1;}}])};}
-    const L=order(i),k=Math.ceil(L.length/3),n=V.n%Math.max(1,k);return{name:"Countries",set:L.slice(n*3,n*3+3).map(b=>({id:"mv-to"+b,label:short(b),fn(){V.at=b;}})).concat([{id:"mv-more",label:"More",fn(){V.n=n+1;}},{id:"mv-back",label:"Back",fn(){V.open=false;}}])};
+    if(V.at>=0&&V.at!==i&&own(V.at)){
+      const b=V.at,W=words(i,b),name=short(b)+", "+mood(Q.likes(i,b)),row=k=>({id:"mv-"+k,label:WORD[k],fn:k==="war"?()=>{const no=may("war",i,b);if(no){if(C.city&&C.city.note)C.city.note(no,3.5);}else V.sure=true;}:go(k,i,b)});
+      if(V.sure)return{name:"War with "+short(b),set:[{id:"mv-no",label:"Reject",fn(){V.sure=false;}},{id:"mv-yes",label:"Accept",fn(){V.sure=false;go("war",i,b)();}}]};
+      if(V.more)return{name,set:W.rest.map(row).concat([{id:"mv-back",label:"Back",fn(){V.more=false;}}])};
+      return{name,set:W.first.map(row).concat(W.rest.length?[{id:"mv-rest",label:"More",fn(){V.more=true;}}]:[],[{id:"mv-back",label:"Back",fn(){V.at=-1;}}])};
+    }
+    const L=order(i),k=Math.ceil(L.length/3),n=V.n%Math.max(1,k);return{name:"Countries",set:L.slice(n*3,n*3+3).map(b=>({id:"mv-to"+b,label:short(b),fn(){V.at=b;V.more=V.sure=false;}})).concat([{id:"mv-more",label:"More",fn(){V.n=n+1;}},{id:"mv-back",label:"Back",fn(){V.open=false;}}])};
   }
-  const M=F.moves={may,agrees,act,power,mine,trades,foe,page,ask,day:day_,open(i){V.i=i;V.at=-1;V.n=0;V.open=true;},close(){V.open=false;V.at=-1;}};
+  const M=F.moves={may,agrees,act,power,mine,trades,foe,page,ask,day:day_,open(i){V.i=i;V.at=-1;V.n=0;V.more=V.sure=false;V.open=true;},close(){V.open=false;V.at=-1;V.more=V.sure=false;}};
+  // the same words down the line. War is asked for twice there as well
+  const line_=(m,b)=>{const W=words(m,b),done=r=>r.ok?{ok:true,line:r.line||"Done."}:{ok:false,why:r.line},row=k=>({id:"mv-"+k,label:WORD[k],run:()=>{if(k!=="war")return done(act(k,m,b));const no=may("war",m,b);return no?{ok:false,why:no}:{ok:false,pending:true,why:"War? Say that again.",choices:[{id:"mv-no",label:"Reject",run:()=>({ok:true,line:"I thought so."})},{id:"mv-yes",label:"Accept",run:()=>done(act("war",m,b))}]};}});
+    return W.first.map(row).concat(W.rest.length?[{id:"mv-rest",label:"More",run:()=>({ok:false,pending:true,why:"What else?",choices:W.rest.slice(0,5).map(row)})}]:[]);};
   (C.phoneBook=C.phoneBook||[]).push({
     contacts(){const m=mine();if(m<0)return[];return order(m).map(b=>({id:"land:"+b,name:ruler(b).name,role:Q.name(b),kind:"leader"}));},
-    script(s){const q=/^land:(\d+)$/.exec(s);if(!q)return null;const b=+q[1],m=mine();if(m<0)return{line:"Who is this?",choices:[]};const v=Q.likes(m,b);return{line:foe(m)===b?"You have some nerve.":v<=-40?"What do you want?":v>=30?"Good to hear from you.":"I'm listening.",choices:doing(m,b).map(c=>({id:c.id,label:c.label,run(){const k=c.id.slice(3),r=act(k,m,b);return r.ok?{ok:true,line:r.line||"Done."}:{ok:false,why:r.line};}}))};}});
+    script(s){const q=/^land:(\d+)$/.exec(s);if(!q)return null;const b=+q[1],m=mine();if(m<0)return{line:"Who is this?",choices:[]};const v=Q.likes(m,b);return{line:foe(m)===b?"You have some nerve.":v<=-40?"What do you want?":v>=30?"Good to hear from you.":"I'm listening.",choices:line_(m,b)};}});
 
   let WAS=null,acc=0;
   if(C.onUpdate)C.onUpdate(48.34,dt=>{
