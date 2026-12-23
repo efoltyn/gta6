@@ -1,5 +1,5 @@
 /* bundles/gang-city-04.js */(function(){var D=document,R=D.currentScript,I=[];window.__cbzFile=function(s){var t=D.createElement("script");t.type="text/x-bundled";t.setAttribute("src",s);(D.head||D.documentElement).appendChild(t);I[0]=t;};window.__cbzThrow=function(e){setTimeout(function(){throw e;},0);};Object.defineProperty(D,"currentScript",{configurable:true,get:function(){return I[0]||R;}});})();
-__cbzFile("src/world/materials.js?v=perf1222m");try{
+__cbzFile("src/world/materials.js?v=perf1224i");try{
 (function(){"use strict";const CBZ=window.CBZ;CBZ.CONFIG=CBZ.CONFIG||{},CBZ.CONFIG.GFX_PBR_MATERIALS==null&&(CBZ.CONFIG.GFX_PBR_MATERIALS=!0),CBZ.CONFIG.GFX_ROAD_DETAIL==null&&(CBZ.CONFIG.GFX_ROAD_DETAIL=!0);const scene=CBZ.prisonRoot||CBZ.scene,LOOK_GLSL=`#if defined( CBZ_LOOK ) || defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD )
 uniform float cbzWorldLook;
 vec3 cbzLook( vec3 c ) {
@@ -13,15 +13,15 @@ vec3 cbzLook( vec3 c ) {
 	varying vec4 vBodyFx;
 	varying vec3 vBodyP;
 #endif
-`,FX_VERT=`
+`;CBZ.lookVertex=(rec,size,at)=>"	vBodyFx = "+rec+".w > 0.25 && "+rec+".w < 0.76 ? vec4( "+rec+".xyz, ( "+rec+`.w - 0.502 ) * 4.0 ) : vec4( 0.0 );
+`+size+"	vBodyP = "+at+` * cbzS;
+`;const FX_VERT=`
 #ifdef CBZ_LOOK
-	vBodyFx = bodyFx.w > 0.25 && bodyFx.w < 0.76 ? vec4( bodyFx.xyz, ( bodyFx.w - 0.502 ) * 4.0 ) : vec4( 0.0 );
-	vec3 cbzS = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );
+`+CBZ.lookVertex("bodyFx",`	vec3 cbzS = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );
 	#ifdef USE_INSTANCING
 		cbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );
 	#endif
-	vBodyP = position * cbzS;
-#endif
+`,"position")+`#endif
 `,FX_FPARS=`
 #ifdef CBZ_LOOK
 varying vec4 vBodyFx;
