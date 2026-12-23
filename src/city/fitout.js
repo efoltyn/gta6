@@ -1686,6 +1686,18 @@
     return true;
   };
 
+  /* HE IS SET DOWN IN A ROOM (a lift, a cut, back at his desk from the gate). A floor is freed twenty metres off and drawn
+     again by the scan below, every half a second, one a scan, and not at all while the eye moves fast, which a cut is: the
+     curtain opened after a quarter of a second on bare walls, a white floor and no furniture (page, r74, his office). Whoever
+     moves him behind a curtain asks for the floor he stands on before it opens. True: it stands. */
+  CBZ.fitoutHere = function (q) {
+    const g = CBZ.game, p = q || (CBZ.player && CBZ.player.pos); if (!p || !g || g.mode !== "city" || CFG.FITOUT === false || !SITES.size) return false;
+    const s = CBZ.fitoutSiteAt(p.x, p.z); if (!s || isSiteDown(s)) return false; s.dist = footDist(s, p.x, p.z); if (s.dist > 1.2) return false;
+    const k = floorIndexOf(s.b, p.y - (s.wy || 0)); if (k < 0 || !s.floors[k]) return false; if (s.live[k]) return true;
+    if (LIVE.indexOf(s) < 0) { for (let i = LIVE.length - 1; i >= 0; i--) if (LIVE.length >= MAX_SITES || footDist(LIVE[i], p.x, p.z) > R_OUT) freeSite(LIVE[i]); LIVE.push(s); }
+    return buildFloor(s, k) || !!s.live[k];
+  };
+
   let scanT = 0;
   let GRID = null;
   function gridBuild() {

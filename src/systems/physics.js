@@ -250,8 +250,8 @@
   };
 
   /* MOVED, NOT REBUILT. A chair pushed half a metre threw the whole grid away, every frame it was pushed
-     (systems/pushables.js): fifty thousand boxes filed again on a phone, a hundred and forty-five thousand on a
-     desktop, for one. It leaves the cells it no longer reaches and is filed in the new ones at its own place in the
+     (systems/pushables.js): every box there is filed again for one (six thousand of them round the Mansion on
+     a phone, r74; more where more of a city stands). It leaves the cells it no longer reaches and is filed in the new ones at its own place in the
      array's order. old* = its bounds before. */
   CBZ.colliderMoved = function (c, oMinX, oMaxX, oMinZ, oMaxZ) {
     if (!colDirty && c._ord != null) gridFresh();            // (boxes pushed since are filed first: that is cheap)
