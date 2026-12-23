@@ -87,10 +87,10 @@
     if (!S.at && hyp(v.pos.x - q.x, v.pos.z - q.z) < 0.55) { S.at = true; CBZ.cityErrand.stand(v); }
     if (!S.at && S.t > 14) { S.at = true; CBZ.cityErrand.stand(v); }      // (something is in his way: he does it from where he got to)
     if (S.at && v.group) v.group.rotation.y = S.seat.face;
-    if (S.ph === "asked") { if (seat === S.seat) { S.ph = "chair"; S.t = 0; S.eye = 0.9; if (CBZ.cam) CBZ.cam.close = 1.9; } else if (S.t > 45 || hyp(P.pos.x - S.lot.cx, P.pos.z - S.lot.cz) > 26) end(); return; }
+    if (S.ph === "asked") { if (seat === S.seat) { S.ph = "chair"; S.t = 0; S.eye = 0.9; if (CBZ.cam) CBZ.cam.close = 1.75; } else if (S.t > 45 || hyp(P.pos.x - S.lot.cx, P.pos.z - S.lot.cz) > 26) end(); return; }
     if (seat !== S.seat) { end(); return; }                      // (he has got up)
     // the first look is at his own head, from the side he has more room on; from then on it is his
-    if (S.eye > 0 && CBZ.cam) { S.eye -= dt; const to = S.seat.face + 0.8; let d = to - CBZ.cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); CBZ.cam.yaw += d * Math.min(1, dt * 7); CBZ.cam.pitch += (0.2 - CBZ.cam.pitch) * Math.min(1, dt * 7); }
+    if (S.eye > 0 && CBZ.cam) { S.eye -= dt; const to = S.seat.face + 0.8; let d = to - CBZ.cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); CBZ.cam.yaw += d * Math.min(1, dt * 7); CBZ.cam.pitch += (0.46 - CBZ.cam.pitch) * Math.min(1, dt * 7); }
     if (S.ph === "chair") { const st = CBZ.interactions && CBZ.interactions.stepOf ? CBZ.interactions.stepOf() : null; if (S.at && (!st || st.t !== S.seat)) words(); return; }
     if (S.ph === "cut") {
       if (!S.at) { S.t = 0; return; }
