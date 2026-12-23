@@ -526,7 +526,7 @@
     if (fixturesWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     fixturesWired = true;
     CBZ.interactions.registerFixtures({
-      id: "jewel-case", kind: "jewel-case", prio: 9, islands: true,
+      id: "jewel-case", kind: "jewel-case", prio: 9, islands: true, thumb: true,
       list: function (ctx, px, pz) { const S = storeAt(px, pz); return S && !S.pry ? S.cases : null; },
       reach: function () { return REACH; },
       dot: function () { return LOOK_DOT; },

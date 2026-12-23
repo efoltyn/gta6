@@ -1290,8 +1290,9 @@
     doorWired = true;
     const doorOf = function (dr) { return dr.b || (dr._homeLot && dr._homeLot.building) || null; };      // (the house a street door belongs to: city/realestate.js stamps it)
     const across = function (dr, px, pz) { return (px - dr.wx) * dr.inx + (pz - dr.wz) * dr.inz; };
+    const swing = function (dr, on) { dr.stay = on; dr.open = on; dr.hold = on ? 1.8 : 0; dr.noAuto = !on; };
     I.registerZone({
-      id: "house-door", kind: "housedoor", radius: 2.0, prio: 6, driving: false,
+      id: "house-door", kind: "housedoor", radius: 2.0, prio: 6, driving: false, thumb: "armed", near: 1.7,
       find: function (px, pz) {
         let best = null, bd = 2.0 * 2.0;
         const L = doorsNow();
@@ -1310,10 +1311,10 @@
       options: [
         { id: "house-door-shut", slot: "e", prio: 4, campaignSafe: true, label: "Shut the door",
           canShow: function (t) { const P = CBZ.player; return !!(t && t.door && t.door.open && P && P.pos && Math.abs(across(t.door, P.pos.x, P.pos.z)) > 0.55); },
-          onSelect: function (t) { const dr = t.door; dr.stay = false; dr.open = false; dr.hold = 0; dr.noAuto = true; } },
+          onSelect: function (t) { swing(t.door, false); } },
         { id: "house-door-open", slot: "e", prio: 4, campaignSafe: true, label: "Open the door",
           canShow: function (t) { return !!(t && t.door && !t.door.open); },
-          onSelect: function (t) { const dr = t.door; dr.noAuto = false; dr.open = true; dr.stay = true; dr.hold = 1.8; } },
+          onSelect: function (t) { swing(t.door, true); } },
         // the light in the room behind it (city/household.js)
         { id: "house-door-light", slot: "k", prio: 4, campaignSafe: true,
           label: function (t) { const f = CBZ.household.switchable(doorOf(t.door), CBZ.player && CBZ.player.pos); return f && CBZ.household.flatLit(f) ? "Light off" : "Light on"; },
@@ -1331,7 +1332,9 @@
       const P = CBZ.player, p = P && P.pos, H = CBZ.household; if (!p || P.driving || P._aircraft || (CBZ.nightAmount || 0) < 0.3 || !CBZ.game || CBZ.game.mode !== "city" || !H || !H.switchable) return null;
       let best = null, bd = 1.7 * 1.7; const L = doorsNow(); for (let i = 0; i < L.length; i++) { const dr = L[i], dx = dr.wx - p.x, dz = dr.wz - p.z, q = dx * dx + dz * dz; if (q < bd && !dr.demolished && across(dr, p.x, p.z) > 0.2) { bd = q; best = dr; } }
       const b = best && doorOf(best), f = b && H.switchable(b, p); if (!f) return null;
-      return { name: "", set: [{ id: "house-light", label: H.flatLit(f) ? "Light off" : "Light on", fn: function () { H.flip(b, CBZ.player.pos); } }] };
+      const mine = !(best._playerLock && best._playerLock(best)), set = [{ id: "house-light", label: H.flatLit(f) ? "Light off" : "Light on", fn: function () { H.flip(b, CBZ.player.pos); } }];
+      if (mine && (!best.open || across(best, p.x, p.z) > 0.55)) set.push({ id: "house-shut", label: best.open ? "Shut the door" : "Open the door", fn: function () { swing(best, !best.open); } });
+      return { name: "", set: set };
     });
     if (I.describe) I.describe("housedoor", function (t) { const w = t && t.door && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.word(t.door) : ""; return { label: "Front door", note: t && t.door && t.door.open ? "open" : w ? "shut, " + w.toLowerCase() : "shut" }; });
   }

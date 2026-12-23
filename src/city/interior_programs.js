@@ -1579,7 +1579,7 @@
     const I = CBZ.interactions;
     if (doorVerbWired || !I || !I.registerZone) return false;
     I.registerZone({
-      id: "zone-unit-door", kind: "unitdoor", prio: 8, driving: false, faceWins: true,
+      id: "zone-unit-door", kind: "unitdoor", prio: 8, driving: false, faceWins: true, thumb: "armed",
       find: function (px, pz, ctx) { return unitDoorAt(px, pz, 1.9, ctx && ctx.pos ? ctx.pos.y : null); },
       options: [{
         id: "unit-door-use", slot: "e",

@@ -2509,7 +2509,7 @@
     // (b) the drawer is already popped open (shot open or clerk held up), or
     // (c) you walked directly behind the counter right up to the register. ----
     I.registerFixtures({
-      id: "shop-register", kind: "register", prio: 11, driving: false,
+      id: "shop-register", kind: "register", prio: 11, driving: false, thumb: true, near: 2.2,
       list: function (ctx, px, pz) {
         if (!REG_SITES.length) return null;
         const py = ctx && ctx.pos ? ctx.pos.y : 0;
@@ -2565,7 +2565,7 @@
 
     // ---- the UNWATCHED DROP SAFE (stores without a physical CBZ.cityStoreSafe) ----
     I.registerZone({
-      id: "shop-counter-open", kind: "counter", radius: 4.2, islands: true,
+      id: "shop-counter-open", kind: "counter", radius: 4.2, islands: true, thumb: true, near: 2.6,
       find: function (px, pz) {
         const A = CBZ.cityArenaLive ? CBZ.cityArenaLive() : (CBZ.city && CBZ.city.arena); if (!A || !A.shopLots) return null;
         let best = null, bd = 4.2 * 4.2;

@@ -1700,7 +1700,7 @@
         canShow: function (st) { return st.kind === "loan" && staffed(st) && a.show(); }, onSelect: function (st) { S.at = st; LOAN.at = st; a.run(st); } });
     });
     I.registerFixtures({
-      id: "bank-station", kind: "bank-station", prio: 9, islands: true,
+      id: "bank-station", kind: "bank-station", prio: 9, islands: true, thumb: true,
       list: stationsAt,
       name: function (st) { return st.name || bankName(); },
       reach: function (st) { return st.reach || REACH; },
@@ -1709,13 +1709,13 @@
     });
     // a person: a posted teller, a branch's own clerk, the loan officer
     TELLER_ASKS.forEach(function (a) {
-      I.register("ped:civ", { id: "teller-" + a.id, prio: a.prio, label: a.label,
+      I.register("ped:civ", { id: "teller-" + a.id, prio: a.prio, label: a.label, counter: true,
         canShow: function (p) { return isTellerPed(p) && calm(p) && a.show(); }, onSelect: function (p) { a.run(p); } });
       I.register("ped:vendor", { id: "bankclerk-" + a.id, prio: a.prio, label: a.label,
         canShow: function (v) { return isBankClerk(v) && calm(v) && a.show(); }, onSelect: function (v) { a.run(v); } });
     });
     LOAN_ASKS.forEach(function (a) {
-      I.register("ped:civ", { id: "banker-" + a.id, prio: a.prio, label: a.label,
+      I.register("ped:civ", { id: "banker-" + a.id, prio: a.prio, label: a.label, counter: true,
         canShow: function (p) { return isOfficerPed(p) && calm(p) && a.show(); }, onSelect: function (p) { LOAN.at = p; a.run(p); } });
     });
   }
@@ -3695,7 +3695,7 @@
     if (safeWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     safeWired = true;
     CBZ.interactions.registerFixtures({
-      id: "safe", kind: "safe", prio: 8, islands: true,
+      id: "safe", kind: "safe", prio: 8, islands: true, thumb: true,
       list: function (ctx, px, pz) {
         if (!SAFES.length) return null;
         const py = ctx && ctx.pos ? ctx.pos.y : (CBZ.player ? CBZ.player.pos.y : 0);

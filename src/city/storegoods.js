@@ -1500,7 +1500,7 @@
   const I = CBZ.interactions;
   if (I && I.registerZone) {
     I.registerZone({
-      id: "zone-store-goods", kind: "storegoods", prio: 8, driving: false, islands: true,
+      id: "zone-store-goods", kind: "storegoods", prio: 8, driving: false, islands: true, thumb: true, near: 2.4,
       find: function (px, pz) {
         const g = CBZ.game;
         if (!g || !(CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city") || CBZ.cityMenuOpen) return null;
@@ -1538,7 +1538,7 @@
     });
     if (I.describe) I.describe("storegoods", function (t) {
       if (t && t.pay) return { label: "Counter" };
-      return { label: t.name, note: fmt$(priceOf(t.name)) };
+      return { label: t.name, note: fmt$(priceOf(t.name)), thumb: t.name + "  " + fmt$(priceOf(t.name)) };
     });
   }
 

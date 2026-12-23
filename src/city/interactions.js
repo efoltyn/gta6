@@ -303,7 +303,7 @@
     const dot = spec.dot || function () { return 0.55; };
     registerSource({
       id: spec.id, kind: kind, layers: [kind], prio: spec.prio || 8, driving: spec.driving != null ? spec.driving : false,
-      islands: !!spec.islands, fixture: true,
+      islands: !!spec.islands, fixture: true, thumb: spec.thumb, near: spec.near,
       find: function (px, pz, ctx, push) {
         const list = spec.list(ctx, px, pz);
         if (!list) return;
@@ -896,9 +896,9 @@
     if (pilotingAircraft()) { if (current) hidePanel(); holdKey = ""; holdPinTap = false; return; }
     if (dismissT > 0) { dismissT -= dt; if (dismissT <= 0) dismissedTarget = null; }
     pumpHold(dt);
-    detAcc += dt; if (detAcc < 1 / 12) return; detAcc = 0;   // ~12 Hz is plenty for a prompt
+    detAcc += dt; if (detAcc < 1 / 12) return; const took = detAcc; detAcc = 0;   // ~12 Hz is plenty for a prompt
     const ctx = buildCtx();
-    const px = ctx.pos.x, pz = ctx.pos.z;
+    const px = ctx.pos.x, pz = ctx.pos.z; pace(px, pz, took);
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
 
     // gather candidates
@@ -1668,49 +1668,75 @@
      thumb like something a person asks, for whoever has the trade and the goods. */
   const THUMB = [];
   function trade(ctx) { for (let i = 0; i < THUMB.length; i++) { const o = THUMB[i]; if ((!o.role || ctx.role === o.role) && (!o.needsItem || hasItem(ctx, o.needsItem))) return true; } return false; }
-  function roleTitle(cand) { let d = null; try { d = descs[cand.kind] ? descs[cand.kind](cand.t, buildCtx()) : null; } catch (e) { d = null; } return d ? String(d.label || "") : ""; }
+  function roleTitle(cand) { let d = null; try { d = descs[cand.kind] ? descs[cand.kind](cand.t, buildCtx()) : null; } catch (e) { d = null; } return d ? String(d.thumb || d.label || "") : ""; }
+  /* WHO RUNS PAST A THING IS NOT TOLD ABOUT IT: a third of a second of standing, or of a slow walk, before a counter or a
+     thing says a word (whoever asks him something may ask him while he runs). */
+  const STAND = 0.33, SLOW = 2.4; let still = 0, wasX = NaN, wasZ = NaN;
+  function pace(x, z, took) { const v = wasX === wasX ? Math.hypot(x - wasX, z - wasZ) / (took || 0.08) : 9; wasX = x; wasZ = z; still = v < SLOW ? still + took : 0; }
+  // how a point lies before him: { d, f: 1 before him, -1 behind him }
+  function lies(x, z) { const P = CBZ.player && CBZ.player.pos, yaw = CBZ.cam ? CBZ.cam.yaw : 0; if (!P || x == null) return { d: 0, f: 1 }; const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return { d: d, f: d < 0.3 ? 1 : (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d }; }
+  const nigh = function (q) { return q.d + (q.d > 0.6 ? (1 - q.f) * 1.2 : 0); };       // (what he faces before what stands behind him)
+  /* WHOEVER STANDS BEHIND A COUNTER IS THERE FOR WHAT HE SELLS. On a phone it hung on his wheel, behind a tap on the man, and
+     the bar offered to tackle, shove, punch or grab the grocer. His first two rows stand by the thumb, and the rest of them
+     behind "More" (the same wheel). A teller who is no keeper: options marked `counter`. */
+  function serves(o, c) { return !o.bad && !o.wheel && !o.speak && (o.counter || o.layer === "ped:vendor" && !!c.t.vendor); }
   function offersNear() {
     if (askDock.gen === scanGen) return askDock.v;
     askDock.gen = scanGen; askDock.v = null;
-    let ctx = null, bd = 1e9, deals = false;
+    let ctx = null, bd = 1e9, deals = false; const stands = still >= STAND;
     for (let i = 0; i < THUMB.length && !deals; i++) if (!THUMB[i].role || g.career === THUMB[i].role) { ctx = ctx || buildCtx(); deals = trade(ctx); }
     // (what he lives by is about the one who stands before him, not about his own man four metres behind that one)
     let first = 1e9; if (deals) for (let i = 0; i < cands.length; i++) { const c = cands[i]; if (c.layers && c.layers.indexOf("ped") >= 0 && c.d < first && !isDownCand(c)) first = c.d; }
     for (let i = 0; i < cands.length; i++) {
-      const c = cands[i], own = c.t && c.t._iopts || [];
-      if (!own.length && !deals || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
+      const c = cands[i], own = c.t && c.t._iopts || [], desk = stands && !!c.t && !!(c.t.vendor || c.t._venueStaff) && c.d < 3.4;
+      if (!own.length && !deals && !desk || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
       const L = (pool || []).filter((o) => o.thumb && deals && c.d <= first + 0.5 || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
-      if (!L.length) continue;
-      bd = c.d;
-      askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };
+      const q = lies(c.t.pos ? c.t.pos.x : null, c.t.pos ? c.t.pos.z : null);
+      const S = desk && q.f > 0.45 ? (pool || []).filter((o) => serves(o, c) && L.indexOf(o) < 0) : [], n = Math.max(0, 2 - L.length);
+      const rank = c.d + (L.length ? 0 : 10); if (!L.length && !S.length || rank >= bd) continue;            // (who asks him something before who only sells)
+      const rows = S.slice(0, n).map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } }));
+      if (S.length > n) rows.push({ id: "more", label: "More", fn: function () { if (CBZ.verbWheel) CBZ.verbWheel.open(c); } });
+      bd = rank;
+      askDock.v = { cand: c, t: c.t, own: L.some((o) => own.indexOf(o) >= 0), desk: S.length > 0, s: nigh(q), set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })).concat(rows) };
     }
     return askDock.v;
   }
   /* A THING WITH WORDS OF ITS OWN. A phone draws no card (detectTail: "the world is the button"), so what stood on one, "Haul
-     $900" at a skipper's chart table, "Step out" at a balcony door, "Open the cupboard" with a crowd behind him, was there for
-     a finger that knew where to tap, and for nobody else. A zone with `thumb: true` has its words by the thumb while one stands
-     at it and does not turn his back on it; `thumb: "armed"` with a gun in the hand as well. (A ride has its own button.) */
-  const thingDock = { gen: -1, v: null };
+     $900" at a skipper's chart table, "Fill up $45" at the pump, "Sleep" at a bed, was there for a finger that knew where to
+     tap, and for nobody else. A zone (or the fixtures of a room) with `thumb` has its words by the thumb while one stands at
+     it and does not turn his back on it. Two at most, the likeliest first; the rest is a tap on the thing, as ever. No crime stands
+     beside an honest word ("Buy $900", "Smash"), where a thumb slips: an option may say when it does, `thumb: (t) => ...`.
+       thumb: true      on foot, with empty hands. With a gun in the hand only what one does with a gun (options marked `bad`)
+       thumb: "armed"   as well with a gun in the hand (a door, a hatch)
+       thumb: "last"    a small thing of the street or the room (a bench, a bin): after everybody who stands about
+       thumb: "seat"    from the seat of a car (the pump), over the way out, once it stands
+       near: metres     how near that is, where the zone itself reaches further
+     (A ride has its own button.) */
+  const thingDock = { gen: -1, v: null, t: null };
   function thingNear() {
     if (thingDock.gen === scanGen) return thingDock.v;
-    thingDock.gen = scanGen; thingDock.v = null;
-    let ctx = null, bd = 1e9; const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), P = CBZ.player && CBZ.player.pos;
+    const was = thingDock.t; thingDock.gen = scanGen; thingDock.v = null; thingDock.t = null; if (still < STAND) return null;
+    const P = CBZ.player, seat = !!(P && P.driving), gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()); let ctx = null, bd = 1e9;
     for (let i = 0; i < cands.length; i++) {
-      const c = cands[i], z = c.zone; if (!z || !z.thumb || c.gunpoint || !c.t) continue;
-      const tx = c.t.pos ? c.t.pos.x : c.t.x, tz = c.t.pos ? c.t.pos.z : c.t.z, d = P && tx != null ? Math.hypot(tx - P.x, tz - P.z) : c.d, s = d - (c.base || 0) * 0.02; if (s >= bd) continue;
-      if (P && tx != null && d > 0.9 && ((tx - P.x) * fx + (tz - P.z) * fz) / d < -0.35) continue;
+      const c = cands[i], z = c.zone || c.src; if (!z || !z.thumb || c.gunpoint || !c.t || seat !== (z.thumb === "seat")) continue;
+      const q = lies(c.t.pos ? c.t.pos.x : c.t.x, c.t.pos ? c.t.pos.z : c.t.z); if (!seat && (z.near && q.d > z.near || q.d > 0.9 && q.f < -0.35)) continue;
+      let s = nigh(q) - (c.base || 0) * 0.02 + (z.thumb === "last" ? 3 : 0) - (c.t === was ? 0.3 : 0);
+      if (c.t.row != null && c.t.y != null && P) s += Math.min(1.2, Math.abs(c.t.y - ((P.pos.y || 0) + 1.62 - Math.tan((CBZ.cam && CBZ.cam.pitch || 0) - 0.1) * q.d)));      // (a rack three rows high: the one at his eye)
+      if (s >= bd) continue;
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter(function (o) { return !o.speak && !isRide(o); }).slice(0, 5); if (!L.length) continue;
-      bd = s; thingDock.v = { d: d, armed: z.thumb === "armed", name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: esc(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; }) };
+      let L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && !isRide(o) && (!gun || o.bad || z.thumb === "armed"); });
+      if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || typeof o.thumb === "function" && o.thumb(c.t); });
+      if (!(L = L.slice(0, 2)).length) continue;
+      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: z.thumb === "last", name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; }) };
     }
     return thingDock.v;
   }
   // the body verbs for `t` (a man the hands found down), else the nearest body the scan found
   function bodyVerbsFor(t) {
     if (bodyDock.gen === scanGen && (!t || bodyDock.t === t)) return bodyDock;
-    bodyDock.gen = scanGen; bodyDock.t = null; bodyDock.set = [];
+    bodyDock.gen = scanGen; bodyDock.t = null; bodyDock.set = []; bodyDock.d = 1e9;
     let cand = null;
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i];
@@ -1726,7 +1752,7 @@
       if (!BODY_VERB[o.id]) continue;
       bodyDock.set.push({ id: o.id, label: verbHead(labelOf(o, cand.t, ctx)), fn: function () { fireOn(cand, o); dirty = true; bodyDock.gen = -1; } });
     }
-    bodyDock.t = cand.t;
+    bodyDock.t = cand.t; bodyDock.d = cand.d;
     return bodyDock;
   }
   CBZ.onThirdDriving(46.3, function () {
@@ -1742,6 +1768,8 @@
     if (g.state === "playing" && P && !P.dead && P.driving && !P._aircraft && !CBZ.cityMenuOpen && !(CBZ.verbWheel && CBZ.verbWheel.isOpen()) && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
       const W = CBZ.dockWords[i].seated ? CBZ.dockWords[i]() : null; if (W && W.set.length) { H.dock.show(W.set.slice(0, 3), { name: W.name || "", seat: true }); handDock = true; return; }
     }
+    // (and what the car itself can do where it stands: the pump)
+    if (g.state === "playing" && P && !P.dead && P.driving && !P._aircraft && !CBZ.cityMenuOpen && !(CBZ.verbWheel && CBZ.verbWheel.isOpen())) { const W = thingNear(); if (W) { H.dock.show(W.set, { name: W.name, seat: true }); handDock = true; return; } }
     if (g.state !== "playing" || !P || P.dead || CBZ.cityMenuOpen || pilotingAircraft() ||
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     // a man whom a crowd has by the arms is not asked whether he would like to
@@ -1774,9 +1802,11 @@
       let A = null; try { A = CBZ.campaignUI && CBZ.campaignUI.replies ? CBZ.campaignUI.replies() : null; } catch (e) { A = null; }
       if (A && A.labels && A.labels.length) { handsDockOff(); return; }
     }
-    // (who asks him something is nearer than the thing: he comes first)
-    const thing = !inHands && !P.driving ? thingNear() : null;
-    if (thing && (!gunUp || thing.armed) && !((P._fighting || 0) > 0) && !(asks && asks.cand.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
+    // (whoever asks him something comes before any thing; whoever only stands there with his trade, or a body on the ground,
+    // when he is nearer to where he looks. A small thing waits till nobody is left)
+    const fists = (P._fighting || 0) > 0, thing = !inHands && !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;
+    if (thing && !thing.last && !(asks && (asks.own || asks.s <= thing.s)) && !(body.set.length && body.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
+    if (asks && asks.desk && !fists) { H.dock.show(asks.set, { name: roleTitle(asks.cand) }); handDock = true; return; }
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
       r = H.near();
       // HIS OWN PEOPLE STAND CLOSE TO HIM ALL DAY: the four big buttons lay over
@@ -1800,9 +1830,9 @@
     const up = !inHands && CBZ.wayOut && CBZ.wayOut.offer ? CBZ.wayOut.offer() : null;
     if (up) { H.dock.show(set && set.length ? [up].concat(set).slice(0, 5) : up.alone, { name: up.name, off: r ? r.off : undefined }); handDock = true; return; }
     // (a man on the ground whom you look at comes first: he wants picking up)
-    const ask = r && r.kind === "down" ? null : asks;
+    const ask = r && r.kind === "down" || asks && asks.desk ? null : asks;
     if (ask) { t = t || ask.t; set = set || []; }
-    if (!t || ((!set || !set.length) && !ask)) { handsDockOff(); return; }
+    if (!t || ((!set || !set.length) && !ask)) { if (thing && thing.last) { H.dock.show(thing.set, { name: thing.name }); handDock = true; } else handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
     if (ask) {
       const his = ask.t === t && r ? set.slice(0, 3) : [];
