@@ -265,7 +265,7 @@
   const cellKey = (ix, iy, iz, k) => ((ix & 4095) << 20) | ((iz & 4095) << 8) | ((iy < 0 ? 0 : iy > 31 ? 31 : iy) << 3) | k;
   const more = (a, n) => { if (a.length >= n) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 
-  const STAND = () => CBZ.CONFIG.DRAW_PACK_STAND !== false, LETS = () => CBZ.CONFIG.DRAW_PACK_LETS === true && !!SH.gl && !!cardList();
+  const STAND = () => CBZ.CONFIG.DRAW_PACK_STAND !== false, letsOn = () => CBZ.CONFIG.DRAW_PACK_LETS === true, LETS = () => letsOn() && !!SH.gl && !!cardList();      // (off until the colours have been looked at in the page: letsOn is the one place)
   const PT = new Table(); let pI = new Float32Array(4096), pC = new Int32Array(1024), pS = new Float64Array(1280);
   function buildPool(im, rec) {
     GROW = im.userData.packGrow || 0;
@@ -1000,8 +1000,8 @@
              the page and whose slot on it comes with each instance. One list for each cloth, each kind of side, and one each for
              what moves and what stands, so that standing things are not sent again in every picture.
      Another camera draws the pools themselves. ?cfg_DRAW_PACK_LETS=0: every pool draws itself. 
-     OFF SINCE 61 (Dec 23): people who walk stood there paler than they are, a red shirt pink, dark blue light blue (looks/r112/
-     tone.jpg): some pools' colours were read as if they were another kind. =1 turns it on. */
+     OFF SINCE 61 (Dec 23), =1 turns it on: people who walk stood there paler than they are, a red shirt pink (looks/r112/tone.jpg).
+     It was the word their material carries (oddField, words, above) and is cured; it stays off until somebody has looked. */
   const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 12000, SHAPE_MAX = 3000;
   const LT = { tex: { value: null }, d: null, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0 };
   const LOOK_L = { position: 1, normal: 1, color: 1, uv: 1, bodyFx: 1 };
@@ -1135,6 +1135,7 @@
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "packer-sheets", order: 3, upload: false, ready: function () { return wanted(); }, make: function () {
     const a = (n) => new THREE.BufferAttribute(new Float32Array(3 * n), n), L = [];
     for (const k of [PLAIN, GLOW].concat(CBZ.roofDeckMaterial && CBZ.roofDeckMaterial().userData.stand || [])) { const g = new THREE.BufferGeometry(); g.setAttribute("position", a(3)); g.setAttribute("normal", a(4)); g.setAttribute("color", a(4)); for (const q of k.attrs) g.setAttribute(q[0], a(q[1])); L.push(new THREE.Mesh(g, k.mat())); }
+    if (!letsOn()) return L;
     const K = { CBZ_LOOK: "" }, H = { CBZ_LOOK: "", CBZ_HAIR: "" };
     for (const m of [{ side: 0 }, { side: 2 }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
     return L;
