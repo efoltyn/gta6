@@ -97,7 +97,7 @@
     const a = real(); let t = a;
     for (let i = 0; i < ALL.length; i++) { try { ALL[i].u.fn(dt); } catch (e) { err("@" + ALL[i].u.order, e, String(e.stack).split("\n")[1] || ""); } if (!O.load) { const q = real(), d = q - t; cost[i] += d; if (d > most[i]) most[i] = d; t = q; } }
     whole.push(real() - a);
-    if (done++ % 10 === 0) for (const p of peds) mark([p.pos.x, p.pos.y, p.pos.z].map((v) => v.toFixed(4)).join() + p.state + (p.char.parts.ll ? p.char.parts.ll.rotation.x.toFixed(4) : ""));
+    if (done++ % 10 === 0) for (const p of peds) mark([p.pos.x, p.pos.y, p.pos.z].map((v) => v.toFixed(4)).join() + p.state + (p.char && p.char.parts.ll ? p.char.parts.ll.rotation.x.toFixed(4) : ""));
   };
   if (O.run) { const r = new Function("CBZ", "THREE", "peds", "step", "say", read(O.run))(C, T, peds, step, say); if (r !== undefined) say(typeof r === "string" ? r : JSON.stringify(r)); }
   for (let i = 0; i < 40; i++) step();
@@ -110,6 +110,6 @@
   say(scene + (O.root ? " of " + O.root : "") + ", " + peds.length + " people, " + N + " steps in " + (NODE ? "V8 (Chrome)" : "JavaScriptCore (Safari)") + ": a step " + f2(med[N >> 1]) + " ms in the middle, " + f2(whole.reduce((a, b) => a + b, 0) / N) + " on average, " + f2(med[Math.floor(N * 0.95)]) + " one in twenty");
   if (!O.load) say(ALL.map((e, i) => [cost[i] / N, most[i], e]).filter((q) => q[0] > 0.02).sort((a, b) => b[0] - a[0]).slice(0, 24).map((q) => f2(q[0]).padStart(7) + " ms, at most " + f2(q[1]).padStart(6) + "   " + q[2].k + "@" + q[2].u.order + "  " + (q[2].u.source || "")).join("\n"));
   say("where " + where.toString(16) + "  " + JSON.stringify(states) + (Object.keys(errs).length ? "\nerrors " + JSON.stringify(errs).slice(0, 900) : ""));
-  if (O.shapes && NODE) { const fast = new Function("o", "return %HasFastProperties(o)"), same = new Function("a", "b", "return %HaveSameMap(a,b)"), kinds = (L) => { const K = []; for (const o of L) if (!K.some((k) => same(k, o))) K.push(o); return K.length + " kinds of record among " + L.length + ", " + L.filter(fast).length + " of them fast, up to " + Math.max(...L.map((o) => Object.keys(o).length)) + " fields"; }; say("people: " + kinds(peds) + "\nbodies: " + kinds(peds.map((p) => p.char))); }
+  if (O.shapes && NODE) { const fast = new Function("o", "return %HasFastProperties(o)"), same = new Function("a", "b", "return %HaveSameMap(a,b)"), kinds = (L) => { const K = []; for (const o of L) if (!K.some((k) => same(k, o))) K.push(o); return K.length + " kinds of record among " + L.length + ", " + L.filter(fast).length + " of them fast, up to " + Math.max(...L.map((o) => Object.keys(o).length)) + " fields"; }; say("people: " + kinds(peds) + "\nbodies: " + kinds(peds.map((p) => p.char).filter(Boolean))); }
   if (tr) { const own = {}; let n = 0; for (const t of tr) { const f = t.frames[0]; if (!f) continue; n++; const k = f.name || "(no name)"; own[k] = (own[k] || 0) + 1; } say(n + " samples\n" + Object.entries(own).sort((a, b) => b[1] - a[1]).slice(0, 40).map((e) => (e[1] / n * 100).toFixed(1).padStart(6) + "%  " + e[0]).join("\n")); }
 })();
