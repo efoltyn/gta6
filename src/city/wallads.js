@@ -100,7 +100,17 @@
         // 512 x 256), up to a 10 x 5 m face, inside the wall's clear height
         const W = Math.min(L - 5, Math.min(5.0, avail - 0.3) * 2), H = W / 2;
         if (W < 6) continue;
-        const along = (a0 + a1) / 2, y0 = bottom + Math.max(0, (avail - H) * 0.35), yc = y0 + H / 2;
+        // at the wall's street end and as high as it goes: in its middle the neighbour's roof hid it from every pavement
+        let walk = null, wAt = 0;
+        for (const e of [a0, a1]) {
+          const out = e === a0 ? -1 : 1;
+          for (const d of [1.5, 2.5, 3.5, 4.5]) {
+            const wx = alongX ? e + out * d : lineC, wz = alongX ? lineC : e + out * d;
+            if (st && st.regionAt && st.regionAt(wx, wz) === 1) { walk = { x: wx, z: wz, y: st.heightAt(wx, wz) }; wAt = e; break; }
+          }
+          if (walk) break;
+        }
+        const along = !walk ? (a0 + a1) / 2 : wAt === a0 ? a0 + W / 2 + 0.8 : a1 - W / 2 - 0.8, y0 = bottom + Math.max(0, avail - H - 0.4), yc = y0 + H / 2;
         // board-space -> world: u along the wall, n out from it
         const nx = n[0], nz = n[1];
         const P = function (u, off) { return { x: (alongX ? along + u : lineC + nx * off), z: (alongX ? lineC + nz * off : along + u) }; };
@@ -188,15 +198,6 @@
         if (api.regDynAd) api.regDynAd(face, pick, fc.x, yc, fc.z);
         // WHERE YOU RENT IT: on the footway where the party line meets a
         // street (the end of the wall the street sees), looking up at it
-        let walk = null;
-        for (const e of [a0, a1]) {
-          const out = e === a0 ? -1 : 1;
-          for (const d of [1.5, 2.5, 3.5, 4.5]) {
-            const wx = alongX ? e + out * d : lineC, wz = alongX ? lineC : e + out * d;
-            if (st && st.regionAt && st.regionAt(wx, wz) === 1) { walk = { x: wx, z: wz, y: st.heightAt(wx, wz) }; break; }
-          }
-          if (walk) break;
-        }
         if (!walk) { const q = P(0, 1.5); walk = { x: q.x, z: q.z, y: nb.h }; }
         api.adBoards.push({ mesh: face, mesh2: null, x: walk.x, z: walk.z, y: walk.y, kind: "wall", mat0: m,
           wall: { x: fc.x, y: yc, z: fc.z, w: W, h: H, nx: nx, nz: nz } });

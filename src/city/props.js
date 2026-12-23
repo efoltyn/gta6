@@ -3960,6 +3960,8 @@
               const sh = busShelter(p.x, p.z, yawTo(-bx, -bz), st.heightAt(p.x, p.z));
               if (sh && spotOK(sh.poleX, sh.poleZ, 0.2, 2.2)) busPole(sh.poleX, sh.poleZ, -bx, -bz);
               claim(p.x, p.z, 2.1); KERB_STATS.shelter++;
+              // (its poster is read along the kerb: no tree or lamp right before either face)
+              for (const e of [-1, 1]) for (const q of [4.2, 7.4]) claim(p.x + (F.vertical ? 0 : e * q), p.z + (F.vertical ? e * q : 0), 1.7);
               hasStop = true;
               busZone(F, F.vertical ? p.z : p.x);
             } else {
@@ -4216,13 +4218,27 @@
       if (x - fp.extX < mnX || x + fp.extX > mxX || z - fp.extZ < mnZ || z + fp.extZ > mxZ) return false;
       return true;
     }
+    // nothing tall stands between the board and those who read it (a palm stood before one, a grandstand before another)
+    function billboardInSight(x, z, yaw, big) {
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), hw = big ? 4 : 2.8, hy = big ? 6 : 5;
+      const clear = function (s) {
+        const mx = x + fx * s * 18, mz = z + fz * s * 18;
+        for (const c of CBZ.colliders) {
+          if (c.y1 != null && c.y1 < hy || Math.abs((c.minX + c.maxX) / 2 - mx) > 24 + (c.maxX - c.minX) / 2 || Math.abs((c.minZ + c.maxZ) / 2 - mz) > 24 + (c.maxZ - c.minZ) / 2) continue;
+          for (let d = 3; d <= 32; d += 1.2) for (const t of [-hw, -hw / 2, 0, hw / 2, hw]) { const px = x + fx * s * d + fz * t, pz = z + fz * s * d - fx * t; if (px > c.minX - 0.7 && px < c.maxX + 0.7 && pz > c.minZ - 0.7 && pz < c.maxZ + 0.7) return false; }
+        }
+        for (const q of city.streetProps) if (/tree|palm/.test(q.type || "")) { const a = (q.x - x) * fx * s + (q.z - z) * fz * s, t = Math.abs((q.x - x) * fz - (q.z - z) * fx); if (a > 1 && a < 32 && t < hw + 1.5) return false; }
+        return true;
+      };
+      return clear(1);
+    }
     function canPlaceBillboard(x, z, yaw, big, roadMarg, checkMainland) {
       if (Math.abs(x) > 9990 || Math.abs(z) > 9990) return false;
       if (checkMainland !== false && !onMainlandApron(x, z, yaw, big)) return false;
       if (nearDoor(x, z, 5.5) || nearShopFront(x, z, 8.5)) return false;
       if (!billboardClearsRoads(x, z, yaw, big, roadMarg == null ? 1.4 : roadMarg)) return false;
       if (!billboardClearsBuildings(x, z, yaw, big, 4.5)) return false;
-      if (!billboardClearsPoles(x, z, yaw, big)) return false;
+      if (!billboardClearsPoles(x, z, yaw, big) || !billboardInSight(x, z, yaw, big)) return false;
       return true;
     }
     /* (The perimeter billboards that stood on the waterfront apron, three or
@@ -4372,8 +4388,9 @@
         const roofY = realH + (b.parapetH || 0.75);
         // Keep the 7.0 m frame cleanly inside the roof slab edge
         const maxOff = Math.max(0.8, (Math.abs(onx) > 0.5 ? slabHW : slabHD) - 1.4);
-        const bx = rcx + onx * Math.min(maxOff, Math.max(1.0, (Math.abs(onx) > 0.5 ? slabHW : slabHD) * 0.45));
-        const bz = rcz + onz * Math.min(maxOff, Math.max(1.0, (Math.abs(onz) > 0.5 ? slabHD : slabHW) * 0.45));
+        // (at the edge over the street: set back, its own roof hid the whole of it from the pavement)
+        const bx = rcx + onx * maxOff;
+        const bz = rcz + onz * maxOff;
         const buildRoofBoard = function () {
           const rb = b && b.group && b.group.userData && b.group.userData.bld;
           if ((CBZ.isBuildingDown && (CBZ.isBuildingDown(lot, b) || (rb && rb !== b && CBZ.isBuildingDown(lot, rb)))) ||

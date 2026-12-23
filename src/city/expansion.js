@@ -1111,6 +1111,11 @@
           cY: broad ? h * (0.7 + rng() * 0.1) : h * 0.5,
         });
       }
+      // (the boards of the island's edge, props.js annexSpots, are read past no crown)
+      { const A = CBZ.city && CBZ.city.arena && CBZ.city.arena.annex || city.annex; if (A && A.radius > 40) for (let i = trees.length - 1; i >= 0; i--) {
+        const x = trees[i].x - A.cx, z = trees[i].z - A.cz, e = A.radius - 14;
+        if (Math.abs(x - 24) < 9 && z > e - 34 || Math.abs(x + 24) < 9 && z < 34 - e || x < 34 - e && (Math.abs(z + 32) < 9 || Math.abs(z - 34) < 9)) trees.splice(i, 1);
+      } }
       const N = trees.length;
       if (!N) return;
 

@@ -447,7 +447,7 @@
   function heldTouchSet(S) {
     const p = S && S.t, I = CBZ.interactions, W = heldWords; if (!p || W.busy || !I || !I.wordsOf) return null;
     const now = performance.now(); if (W.t === p && W.verb === S.verb && now - W.at < 100) return W.set;
-    W.busy = true; try { W.set = I.wordsOf({ t: p, kind: "pedheld", layers: ["pedheld"], d: 0, held: true }).map((v) => ({ id: v.id, label: v.label, fn: () => { W.at = -1e9; v.fn(); } })); } finally { W.busy = false; }
+    W.busy = true; try { W.set = I.wordsOf(S.verb !== "carry" && S.verb !== "drag" && (st(p) === "cuffed" || st(p) === "escorted") ? { t: p, kind: "ped", layers: ["ped"], d: 0 } : { t: p, kind: "pedheld", layers: ["pedheld"], d: 0, held: true }).map((v) => ({ id: v.id, label: v.label, fn: () => { W.at = -1e9; v.fn(); } })); } finally { W.busy = false; }
     W.t = p; W.verb = S.verb; W.at = now; return W.set;
   }
   if (CBZ.handVerbs && CBZ.handVerbs.games) {
