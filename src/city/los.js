@@ -51,7 +51,6 @@
   if (!CBZ || !window.THREE) return;
 
   const ray = new THREE.Raycaster();
-  const probe = new THREE.Raycaster();
   const o = new THREE.Vector3(), dir = new THREE.Vector3();
   const MARGIN_DEFAULT = 0.45;   // original flat constant — the fallback whenever real thickness can't be read
   const MARGIN_MIN = 0.18;       // never exempt less than a thin partition's own real slack
@@ -77,12 +76,10 @@
   // find the nearest blocker mesh right at the target's end of the line, and
   // read its real thickness. Returns MARGIN_DEFAULT when nothing useful is
   // hit (no blocker there, or non-box geometry) — same fallback as before.
-  function targetMargin(targetPt, dirAwayFromMuzzle, blk) {
-    probe.set(targetPt, dirAwayFromMuzzle);
-    probe.near = 0;
-    probe.far = MARGIN_MAX + 0.5;   // a little past the max we'd ever return
-    const hits = CBZ.losRaycast ? CBZ.losRaycast(probe, blk) : probe.intersectObjects(blk, false);
-    if (!hits.length) return MARGIN_DEFAULT;
+  // (the reverse pass goes the same way from the same point: its first hit is this one)
+  const PROBE = MARGIN_MAX + 0.5;   // a little past the max we'd ever return
+  function targetMargin(hits) {
+    if (!hits.length || hits[0].distance > PROBE) return MARGIN_DEFAULT;
     const h = hits[0], n = h.face && h.face.normal;
     const t = boxThicknessAlong(h.object, n ? n.x : 0, n ? n.z : 0);
     if (t == null) return MARGIN_DEFAULT;
@@ -91,12 +88,13 @@
 
   // does this sorted hit list actually BLOCK, or is every hit an open
   // (shattered) window hole the ray may pass through?
-  function blockedBy(hits) {
-    if (!hits.length) return false;
-    const hole = CBZ.cityShotHole;
-    if (!hole || (CBZ.game && CBZ.game.mode !== "city")) return true;
+  // (only what lies between `near` and `far` along the ray)
+  function blockedBy(hits, near, far) {
+    const all = !CBZ.cityShotHole || (CBZ.game && CBZ.game.mode !== "city"), hole = CBZ.cityShotHole;
     for (let i = 0; i < hits.length; i++) {
       const h = hits[i], n = h.face && h.face.normal;   // walls are axis-aligned: object-space normal == world
+      if (h.distance < near || h.distance > far) continue;
+      if (all) return true;
       if (!hole(h.point.x, h.point.y, h.point.z, n ? n.x : 0, n ? n.z : 0)) return true;
     }
     return false;
@@ -166,29 +164,22 @@
     const dist = dir.length();
     if (dist < 0.0001) return true;
     dir.multiplyScalar(1 / dist);
-    // ONE margin per call, read from whatever's actually sitting at the
-    // TARGET end (probe fired target → muzzle, i.e. -dir) — shared by both
-    // passes below exactly like the original flat 0.45 was, so the muzzle
-    // end's exemption-free behaviour (the shoot-through-walls fix) is
-    // completely unchanged.
+    // THE REVERSE PASS FIRST: target → muzzle (catches the buried-muzzle case, see top). What
+    // stands at the TARGET end is its first hit, so it says the margin as well (a third cast
+    // did that, for every shot anybody thought of), shared by both passes: whatever stands in
+    // the first `margin` from the target is exempt, so cover hugging the TARGET doesn't block.
+    // The muzzle end has no exemption in either (the shoot-through-walls fix).
     _target.set(bx, by, bz);
     _away.copy(dir).multiplyScalar(-1);
-    const margin = targetMargin(_target, _away, blk);
+    ray.set(_target, _away);
+    ray.near = 0;
+    ray.far = Math.max(dist, PROBE);
+    const back = CBZ.losRaycast ? CBZ.losRaycast(ray, blk) : ray.intersectObjects(blk, false);
+    const margin = targetMargin(back);
+    if (blockedBy(back, margin, dist)) return false;
     // forward pass: muzzle → target
     ray.set(o, dir);
-    ray.near = 0;
     ray.far = Math.max(0.1, dist - margin); // ignore a wall sitting right on the target
-    if (blockedBy(CBZ.losRaycast ? CBZ.losRaycast(ray, blk) : ray.intersectObjects(blk, false))) { ray.near = 0; return false; }
-    // reverse pass: target → muzzle (catches the buried-muzzle case — see top).
-    // near mirrors the forward pass's far margin: the first `margin` from the
-    // target stays exempt so cover hugging the TARGET still doesn't block.
-    o.set(bx, by, bz);
-    dir.multiplyScalar(-1);
-    ray.set(o, dir);
-    ray.near = margin;
-    ray.far = dist;
-    const blocked = blockedBy(CBZ.losRaycast ? CBZ.losRaycast(ray, blk) : ray.intersectObjects(blk, false));
-    ray.near = 0;   // never leak the near offset into the next caller
-    return !blocked;
+    return !blockedBy(CBZ.losRaycast ? CBZ.losRaycast(ray, blk) : ray.intersectObjects(blk, false), 0, ray.far);
   };
 })();

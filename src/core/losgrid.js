@@ -198,6 +198,7 @@
   let dead = 0;
   function stats(blk) { CBZ.losGridStats = { blockers: blk.length, gridded: n, exact: exact.length, cells: cells.size, dead: dead }; }
   function build(blk) {
+    exStamp = -1;
     builtFor = blk; builtLen = blk.length; builtTail = builtLen > 0 ? blk[builtLen - 1] : null; dirty = false; buildId++;
     n = 0; dead = 0; objs.length = 0; exact.length = 0; recycleCells();
     let need = 0;
@@ -230,7 +231,7 @@
     let extra = 0;
     for (let i = builtLen; i < blk.length; i++) extra += boxCount(blk[i]);
     ensureCap(n + extra);
-    const prevEx = exact.length;
+    const prevEx = exact.length; exStamp = -1;
     for (let i = builtLen; i < blk.length; i++) {
       const m = blk[i];
       if (!m || !m.geometry) continue;
@@ -283,8 +284,19 @@
      ~0.05 ms/frame for doors that stop being ghosts. The refresh is deliberately
      per-CALL rather than cached against a frame token: a token that failed to
      tick would reintroduce exactly the staleness bug this whole block exists to
-     kill, and 11 us is a cheaper price than that risk. */
+     kill, and 11 us is a cheaper price than that risk.
+     (By the day of the army it was 0.4 ms of every step on a Mac, a dozen casts against four hundred
+     doors, sixteen numbers each: 2026-12-23. The token is the one the loop itself moves on before any
+     updater runs, core/loop.js _matrixOwnStamp; where nobody moves it on, in a tool, every cast looks
+     as it did. A door that swings in the middle of a step is seen by the next.) */
   const _exBox = new THREE.Box3();
+  let exStamp = -1, exN = -1;
+  function exactFresh() {
+    const s = CBZ._matrixOwnStamp || 0;
+    if (s > 0 && s === exStamp && exN === exact.length) return;
+    exStamp = s; exN = exact.length;
+    for (let i = 0; i < exN; i++) if (!exactRefresh(i)) exSeen[i] = 0;
+  }
   function exactRefresh(i) {
     const m = exact[i];
     const e = m.matrixWorld.elements, mo = i * 16;
@@ -645,10 +657,14 @@
     // survives. In the common case nothing does and this costs one slab test
     // per entry.
     if (exact.length) {
-      exList.length = 0;
-      for (let i = 0; i < exact.length; i++) {
-        const seen = exactRefresh(i);
-        if (seen && !exHitsBox(i, ox, oy, oz, dx, dy, dz, near, far)) continue;   // (unmeasurable → never reject)
+      exList.length = 0; exactFresh();
+      // the box round the ray first: four hundred doors, and one or two of them anywhere near it
+      const ex = ox + dx * far, ey = oy + dy * far, ez = oz + dz * far, E = 1e-4;
+      const x0 = Math.min(ox, ex) - E, x1 = Math.max(ox, ex) + E, y0 = Math.min(oy, ey) - E, y1 = Math.max(oy, ey) + E, z0 = Math.min(oz, ez) - E, z1 = Math.max(oz, ez) + E;
+      for (let i = 0, a = 0; i < exN; i++, a += 6) {
+        const seen = exSeen[i] === 1;
+        if (seen && (exAabb[a] > x1 || exAabb[a + 3] < x0 || exAabb[a + 2] > z1 || exAabb[a + 5] < z0 || exAabb[a + 1] > y1 || exAabb[a + 4] < y0 ||
+          !exHitsBox(i, ox, oy, oz, dx, dy, dz, near, far))) continue;   // (unmeasurable → never reject)
         const big = exact[i], bg = big.geometry, fast = bg && bg.attributes && plainMesh(big);
         let C = fast ? packsOf(bg, false) : null;
         if (C && !crossed(C, big, ox, oy, oz, dx, dy, dz, near, far)) continue;
