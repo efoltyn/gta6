@@ -666,6 +666,10 @@
         return;
       }
     }
+    /* NOR IS IT ANYTHING BUT A BUMP BETWEEN TWO STRANGERS, as on the guard above. Whoever ran into somebody was remembered, with an alarm, and to the
+       threat brain (city/brain_city.js) that is a man who attacks you: a set shot a clerk for his shoulder and its people joined in, and on a stage of
+       seventy-five people fourteen lay dead in one evening without a war. He who really means it is felt in the blow (city/peds.js struck). */
+    if (!byYou && !(src && src.rage === a)) return;
     a.mem = src && src.pos ? src : a.mem;
     a.alarmed = Math.max(a.alarmed || 0, 3 + severity * 5);
     a.fear = Math.min(10, (a.fear || 0) + severity * 3);

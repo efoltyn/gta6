@@ -41,8 +41,6 @@
   const DEEDS=[
     [15,()=>F.first&&F.first.north&&F.first.north.s==="home"?35:0,"Caleb Reeve is home. That was him."],
     [7,()=>F.first&&F.first.desert&&F.first.desert.s==="home"?35:0,"He got Nora's brother out of a cage."],
-    [3,()=>F.vane&&F.vane.D&&F.vane.D.light?30:0,"There is a light on the rock again."],
-    [13,()=>F.vane&&F.vane.D&&F.vane.D.light?18:0,"One sees the light from the orchard."],
     [14,()=>F.first&&F.first.load==="done"?22:0,"He got that truck through. Two men were behind it."],[14,()=>F.first&&/robbed|dead|wreck/.test(F.first.load||"")?-45:0,"That was Dana Marsh's truck."]];
   function own(i){
     const L=[],M=F.data&&F.data.locals||{};let faces=0;for(const k in M){const r=M[k];if(r&&!r.dead&&(r.n||0)>=3&&(k.indexOf("keeper:"+i+":")===0||r.town===i))faces++;}

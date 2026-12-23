@@ -445,20 +445,16 @@
     "Donatella", "Mona", "Adriana", "Camille", "Renata", "Vivienne", "Tatiana"];
   const HUSBAND_FIRST = ["Marco", "Dante", "Julian", "Victor", "Rafael", "Lorenzo", "Sebastian",
     "Matteo", "Roman", "Adrian", "Damian", "Nikolai", "Vincent", "Gabriel"];
-  // a recognizable name+tag for boss/tycoon spouses ("Carmela (Boss's wife)"),
-  // while affluent civilians get a clean real full name with no "(Socialite)" tag.
+  // a name is a name: "Sofia Bianchi (Boss's wife)" stood over her head and in
+  // the phone's feed. Whose wife she is one learns from the surname, or from him.
   function spouseName(head, kind, gender) {
     const pool = gender === "m" ? HUSBAND_FIRST : WIFE_FIRST;
     const first = pool[(rng() * pool.length) | 0];
-    const lbl = kind === "boss" ? (gender === "m" ? "Boss's husband" : "Boss's wife")
-      : kind === "tycoon" ? (gender === "m" ? "Tycoon's husband" : "Tycoon's wife")
-      : null;
     // W12 DYNASTY NAMING: graft the head's own surname onto their first name
     // so the couple reads as one family — only if the head's ledger name
     // actually carries a surname token to borrow.
     const parts = head && head.name ? String(head.name).trim().split(/\s+/) : [];
-    const named = parts.length > 1 ? first + " " + parts[parts.length - 1] : first;
-    return lbl ? (named + " (" + lbl + ")") : named;
+    return parts.length > 1 ? first + " " + parts[parts.length - 1] : first;
   }
   // spawn ONE extra ped (spouse/kid) near a head, on the same ground. Returns the
   // ped or null (cap hit / no arena). Fully guarded; uses social.js's own rng so

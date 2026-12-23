@@ -4475,10 +4475,9 @@
       };
       CBZ.city && CBZ.city.addKill(ped);   // pass the victim: respect scales with their LEVEL
       if (CBZ.cityCountMayhem) CBZ.cityCountMayhem();
-      // BOUNTY CLAIMED: this ped was a wanted fugitive with a price on their head —
-      // killing them (even by accident) pays out. The terrorist jackpot ($5M) can
-      // turn one stray bullet into a fortune. Paid ONCE (clear the bounty).
-      if (ped.bounty > 0) {
+      // A PRICE ON HIS HEAD is paid for a contract he has accepted (city/wanted.js stamps _contractId), or for bringing the man in alive
+      // (city/restrain.js turnIn). It was paid for a stray bullet as well: one passer-by in eighty was worth thousands out of the air. Once.
+      if (ped.bounty > 0 && ped._contractId) {
         const amt = ped.bounty | 0; ped.bounty = 0;
         if (CBZ.city) {
           CBZ.city.addCash(amt);
@@ -6427,6 +6426,7 @@
   const CAME = {}; let cameAt = -1e9;
   function mayCome(kind) { const t = CBZ.now || 0, s = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); return CAME[kind] !== s && !(t - cameAt < 150000 && t >= cameAt) && !ear.who(); }
   function comes(kind, ped) { if (ped) ear.take(ped, 12); CAME[kind] = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); cameAt = CBZ.now || 0; }
+  CBZ.cityCameNot = function (kind) { delete CAME[kind]; };          // (he set out and came to nothing: it is still to come)
   CBZ.cityMayCome = function (kind, take, ped) { if (!mayCome(kind)) return false; if (take) comes(kind, ped); return true; };
   /* ONE AT A TIME. A woman came up to him to have her husband killed, a man three metres off began to talk of a parcel in the same second, and the
      buttons were his. Whoever is on his way to him with something to say, or stands there for his answer, has his ear till he is through: nobody
@@ -7639,6 +7639,11 @@
     CBZ.cityBrain.retaliate(ped, intruder, harm);
   }
 
+  // at war with that one's set, or sent against it (city/aigoals.js goClimb: whom a man may put down for his crew)
+  CBZ.cityGangFoes = function (a, b) {
+    if (!a || !b || !a.gang || !b.gang || a.gang === b.gang) return false; if (a.raidT > 0 && a.raidGang === b.gang || b.raidT > 0 && b.raidGang === a.gang) return true;
+    const G = CBZ.cityGangById, x = G && G(a.gang), y = G && G(b.gang); return !!(x && x.warRemain > 0 && x.warWith === b.gang || y && y.warRemain > 0 && y.warWith === a.gang);
+  };
   // is there an intruder in this gangster's turf they should attack?
   function turfIntruder(ped, px, pz, playerArmed) {
     /* AT WAR THEY SEE EACH OTHER ACROSS THE STREET. A corner's eye is twelve metres; a firing line stands eight to fourteen from the door,

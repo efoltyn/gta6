@@ -7,8 +7,8 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.places)return;
   const day=()=>C.dayCount?C.dayCount()|0:0,safe=(f,o)=>{try{const v=f();return v==null?o:v;}catch(e){return o;}},one=s=>F.first&&F.first[s]||{},R=()=>F.renner&&F.renner.D||{},V=()=>F.vane&&F.vane.D||{};
-  const BLUFF=8,PASS=9,MILL=15,MESA=7,CAPE=4,SOUTH=12,WEST=3,ROW=13,RIVER=14;
-  // ---- each thing: the town, how much, and what is said. The two brothers, the rock, the harbour, the truck, the coach
+  const BLUFF=8,PASS=9,MILL=15,MESA=7,CAPE=4,SOUTH=12,WEST=3,RIVER=14;
+  // ---- each thing: the town, how much, and what is said. The two brothers, the old lady, the harbour, the truck, the coach
   const north=()=>one("north").s||"",desert=()=>one("desert").s||"",coach=()=>one("coach");
   const DID=[
     [BLUFF,()=>north()==="home"?16:0,"One of ours is home. We do not ask who had the powder."],
@@ -17,8 +17,7 @@
     [PASS,()=>north()==="home"?10:0,"He bought a keg here, and there was a wall less in Red Bluff. I like that."],
     [MESA,()=>desert()==="home"?36:0,"He got Nora's brother out of a cage in the desert."],
     [MESA,()=>desert()==="dead"?-22:0,"Nora's brother was nearly home. He was the one who drove."],
-    [WEST,()=>V().light?30:0,"There is a light on the rock again."],[ROW,()=>V().light?18:0,"One sees the light from the orchard."],[CAPE,()=>V().light?8:0,"There is a light in the west again. One steers by it."],
-    [WEST,()=>V().gone&&V().gone.why==="killed"?-60:0,"The old lady on the rock did not fall down the stairs."],
+    [WEST,()=>V().gone&&V().gone.why==="killed"?-60:0,"He killed the old lady on the rock."],
     [SOUTH,()=>R().gone?26:0,"Since Renner is gone a man can unload his own boat."],[CAPE,()=>R().gone?14:0,"Nobody comes for a fifth any more."],
     [SOUTH,()=>!R().gone&&(R().done||0)>=2?-10:0,"He carries envelopes for Holub."],
     [RIVER,()=>F.first&&F.first.load==="done"?22:0,"He got that truck through. Two men were behind it."],[RIVER,()=>/robbed|dead|wreck/.test(F.first&&F.first.load||"")?-45:0,"That was Dana Marsh's truck."],

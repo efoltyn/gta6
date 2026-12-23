@@ -2,52 +2,40 @@
 
    Casimir Renner moves freight, and some of it at night. A dark launch comes down the west coast from the north, goes
    by Vane Rock at eleven, round the isle, and lies at his landing towards half past three; the harbour marshal's
-   own launch goes with it so that nobody asks. As long as the tower on the rock is dark nobody has ever seen it.
+   own launch goes with it so that nobody asks. By the morning it is money in his safe.
 
-     dark             the freight comes in, and it is money in his safe by the morning
-     the light burns  the beam goes over it, and it turns back. He has lost a load, and he wants it dark again:
-                      two days, then somebody goes over to the rock with an iron bar
-     and the marshal  if Ada Quill has been told of the boat, she stands at the foot of the cliff that night with a
-                      flask of coffee, and what is written on the second launch is written in very large letters
+   Whoever has seen it can tell Ada Quill in Rivergate. The next night it runs, the police take both boats at the
+   rock, and Renner and the harbour marshal with them; she pays for it.
 
      F.boatWay()          the way it takes: {pts, len}
-     F.boatAt(n, lit)     where it is at hour n (24 and more after midnight): a pure value, or null
-     F.boatNight(wd)      is there one tonight (0 Monday)
-     F.boatEnd(o)         what a night comes to: {lit, told} -> "in" | "turned" | "taken"
-     F.boat               {known, last}: kept with the first hour as F.first.boat                              */
+     F.boatAt(n)          where it is at hour n (24 and more after midnight): a pure value, or null
+     F.boatNight(wd)      is there one tonight (0 Monday)          F.nextBoat()  "tonight" or the day
+     F.first.boat         {known, told, last, lies}: kept with the first hour                                   */
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.first||!F.vane||!F.renner)return;
-  const D=F.first,X=F.vane,Y=F.renner,g=C.game||{},SPEED=9,FROM=21.9,LOAD=2600,hyp=Math.hypot;
-  const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,late=()=>{const h=hour();return h<6?h+24:h;},save=()=>{try{F.save&&F.save();}catch(e){}},say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.5);},wd=()=>F.weekday?F.weekday():(day()+1)%7;
+  const D=F.first,X=F.vane,Y=F.renner,g=C.game||{},SPEED=9,FROM=21.9,ABREAST=23.35,LOAD=2600,TIP=3000,hyp=Math.hypot;
+  const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,late=()=>{const h=hour();return h<6?h+24:h;},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.5);},wd=()=>F.weekday?F.weekday():(day()+1)%7;
   const PTS=[[-4160,-760],[-4160,-240],[-3985,140],[-3935,330],[-3985,560],[-4120,1000],[-4080,1180],[-3925,1390],[-3940,1880],[-4000,2360],[-3850,2840],[-3600,3120],[-3340,3290],[-2880,3345],[-2620,3220],[-2405,2960],[-2350,2720],[-2322,2500],[-2272,2464]];
   let way=null;
   F.boatWay=()=>{
     if(way)return way;let a=PTS;for(let k=0;k<3;k++){const o=[a[0]];for(let i=0;i+1<a.length;i++){const p=a[i],q=a[i+1];o.push([p[0]*.75+q[0]*.25,p[1]*.75+q[1]*.25],[p[0]*.25+q[0]*.75,p[1]*.25+q[1]*.75]);}o.push(a[a.length-1]);a=o;}
-    const s=[0];for(let i=1;i<a.length;i++)s.push(s[i-1]+hyp(a[i][0]-a[i-1][0],a[i][1]-a[i-1][1]));let turn=0;for(let i=0;i<a.length;i++)if(a[i][1]<X.z-70)turn=s[i];return way={pts:a,s,len:s[s.length-1],turn};
+    const s=[0];for(let i=1;i<a.length;i++)s.push(s[i-1]+hyp(a[i][0]-a[i-1][0],a[i][1]-a[i-1][1]));return way={pts:a,s,len:s[s.length-1]};
   };
   const on=q=>{const W=F.boatWay();q=Math.max(0,Math.min(W.len,q));let i=1;while(i<W.s.length-1&&W.s[i]<q)i++;const a=W.pts[i-1],b=W.pts[i],k=(q-W.s[i-1])/(W.s[i]-W.s[i-1]||1);return{x:a[0]+(b[0]-a[0])*k,z:a[1]+(b[1]-a[1])*k,h:Math.atan2(b[0]-a[0],b[1]-a[1])};};
-  F.boatAt=(n,lit)=>{
-    const W=F.boatWay(),q=(n-FROM)*120*SPEED;if(q<0||n>29)return null;
-    if(lit&&q>W.turn){const b=W.turn-(q-W.turn)*1.35;if(b<=0)return null;const p=on(b);p.h+=Math.PI;p.back=true;p.s=b;return p;}
-    const p=on(q);p.s=q;p.lies=q>=W.len;return p;
+  F.boatAt=n=>{
+    const W=F.boatWay(),q=(n-FROM)*120*SPEED;if(q<0||n>29)return null;const p=on(q);p.s=q;p.lies=q>=W.len;return p;
   };
   F.boatNight=w=>w===0||w===3;
-  F.boatEnd=o=>o.lit?(o.told?"taken":"turned"):"in";
-  const lit=()=>!!(X.lit&&X.lit()),told=()=>!!(D.quill&&D.quill.boat),running=()=>!Y.D||!Y.D.gone;
+  const NAMES=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  F.nextBoat=()=>{const w=wd();for(let k=0;k<7;k++){const q=(w+k)%7;if(F.boatNight(q)&&!(k===0&&late()>22.5))return k===0?"tonight":NAMES[q];}return"Thursday";};
+  const lit=()=>!!(X.lit&&X.lit()),running=()=>!Y.D||!Y.D.gone;
 
   // ---------------------------------------------------------------- what the night came to
-  function over(o){
-    const R=Y.D,B=D.boat||(D.boat={});B.last={day:day(),o};if(!R)return save();
-    if(o==="in")R.cash=(R.cash||0)+LOAD;
-    else if(o==="turned"){B.dark=day()+2;B.asked=false;}
-    else if(o==="taken"){if(F.rennerLaw&&!R.gone)F.rennerLaw("boat");if(D.quill){D.quill.s="done";D.quill.owes=3000;}B.lies=day();}
-    save();
-  }
-  // he wants it dark: two days after a lost load somebody goes over with an iron bar
-  function iron(){
-    const B=D.boat;if(!B||B.dark==null||day()<=B.dark)return;B.dark=null;if(!running()||!X.D.light){save();return;}
-    X.D.light=false;if(X.D.parts){X.D.parts.lens=false;}X.D.saidLit=false;B.broke=day();save();if(C.city&&C.city.note)C.city.note("The light on Vane Rock went out in the night.",5);
+  function over(d){
+    const R=Y.D,B=D.boat||(D.boat={}),taken=!!B.told;B.last={day:d,o:taken?"taken":"in"};
+    if(!taken){if(R)R.cash=(R.cash||0)+LOAD;save();return;}
+    B.told=null;B.lies=d;D.quill=Object.assign({told:d},D.quill,{s:"done",owes:TIP});if(F.rennerLaw&&R&&!R.gone)F.rennerLaw("boat");save();
   }
 
   // ---------------------------------------------------------------- the two launches
@@ -74,40 +62,35 @@
   const beam=(x,z)=>{const B=X.built&&X.built.light;if(!B||!lit()||!B.turn)return 0;const dx=x-X.x-X.tower.x,dz=z-X.z-X.tower.z,l=hyp(dx,dz)||1;if(l>560)return 0;const c=Math.abs(Math.sin(B.a)*dx+Math.cos(B.a)*dz)/l;return Math.pow(c,90)*(1-l/760);};
   let bob=0,seenT=0;
   function show(dt){
-    const p=C.player.pos,B=D.boat,n=late(),d=day();let a=null,b=null;
-    if(B&&B.lies!=null&&d-B.lies<3&&(d>B.lies||n>24)){a={x:X.x+X.way.x1+3,z:X.z+17,h:2.2,still:true};b={x:X.x+X.way.x1+4.5,z:X.z+25,h:2.4,still:true};}
-    else if(F.boatNight(wd())&&running()){const L=lit()||!!(B&&B.last&&B.last.day===d&&B.last.o!=="in");a=F.boatAt(n,L);if(a){b=F.boatAt(n-26/(120*SPEED),L)||null;if(b){b.x+=Math.cos(b.h)*9;b.z-=Math.sin(b.h)*9;}if(a.lies)b=null;}}
+    const p=C.player.pos,B=D.boat,n=late(),d=day(),L=B&&B.lies!=null?d-B.lies:-1;let a=null,b=null;
+    // (taken: that night they lie where they were stopped, and for three days at the rock)
+    if(L>=0&&L<4&&(L===0||L===1&&hour()<6)){a=F.boatAt(ABREAST);b=F.boatAt(ABREAST-26/(120*SPEED));for(const q of [a,b])if(q)q.still=true;}
+    else if(L>=1&&L<4){a={x:X.x+X.way.x1+3,z:X.z+17,h:2.2,still:true};b={x:X.x+X.way.x1+4.5,z:X.z+25,h:2.4,still:true};}
+    else if(F.boatNight(wd())&&running()){a=F.boatAt(n);b=a&&!a.lies?F.boatAt(n-26/(120*SPEED)):null;}
+    if(b&&b.s!=null){b.x+=Math.cos(b.h)*9;b.z-=Math.sin(b.h)*9;}
     const near=a&&hyp(a.x-p.x,a.z-p.z)<1500;if(!near){if(G)for(const q of [G,H])q.visible=q.userData.wake.visible=false;return;}
     build();if(!G)return;bob+=dt;const dark=C.nightAmount||0,base=1-.955*Math.min(1,dark*1.05);
     for(const [q,o,m] of [[G,a,mat],[H,b,white]]){q.visible=!!o;if(!o){q.userData.wake.visible=false;continue;}q.userData.wake.position.set(o.x,.1,o.z);q.userData.wake.rotation.y=o.h;q.position.set(o.x,.08+(o.still?-.12:.07*Math.sin(bob*1.3+(q===H?1:0))),o.z);q.rotation.set(o.still?.05:.03*Math.sin(bob*1.1),o.h,o.still?.16:.05*Math.sin(bob*.9),"YXZ");const f=o.still?0:beam(o.x,o.z);m.color.setScalar(Math.min(1.15,base+f*1.3));q.userData.wake.visible=!o.still&&!o.lies;q.userData.wake.material.color.setScalar(Math.min(1,base*.8+.05+f));for(const k of q.children)if(k.userData.lettering&&k.material.color)k.material.color.setScalar(Math.min(1.15,base+f*1.3));}
     // he has seen it himself
-    if(!(B&&B.known)&&!a.still&&n>21&&hyp(a.x-p.x,a.z-p.z)<620&&C.camera){const v=new T.Vector3(a.x,1,a.z).project(C.camera);if(v.z<1&&Math.abs(v.x)<.8&&Math.abs(v.y)<.9&&(seenT+=dt)>1.6){D.boat=Object.assign(D.boat||{},{known:"seen"});save();if(C.city&&C.city.note)C.city.note("A boat goes by the rock. It has no lamp lit.",4);}}
+    if(!(B&&B.known)&&!a.still&&n>21&&hyp(a.x-p.x,a.z-p.z)<620&&C.camera){const v=new T.Vector3(a.x,1,a.z).project(C.camera);if(v.z<1&&Math.abs(v.x)<.8&&Math.abs(v.y)<.9&&(seenT+=dt)>1.6){D.boat=Object.assign(D.boat||{},{known:"seen"});save();}}
   }
 
-  // ---------------------------------------------------------------- she stands at the foot of the cliff
-  const vigil=()=>{const n=late();return told()&&lit()&&F.boatNight(wd())&&running()&&n>=21.3&&n<24.4&&!(D.boat&&D.boat.last&&D.boat.last.day===day()&&n>23.9);};
-  F.quillAway=()=>vigil();
-  let post=false,ped=null,line=0,car=null;
-  function quill(){
-    if(!post&&C.cityStaffPost){post=true;C.cityStaffPost({venue:"first",id:"first:quill2",x:X.x+X.way.x1+4,z:X.z-9.5,face:-Math.PI/2,near:120,far:230,job:null,archetype:"professional",alive:vigil,opts:F.same("quill",{name:"Ada Quill",gender:"f",age:52,outfit:"usmarshal",wealth:.5,aggr:.3,organization:"state",hp:140}),after:p=>{ped=F.part(p);p.job="city marshal";p.nameKnown=true;line=0;}});}
-    const p=C.player.pos,v=vigil();
-    if(v&&!car&&C.cityAddParkedCar&&hyp(p.x-X.x-X.way.x1,p.z-X.z)<(C.sight?C.sight().far+60:200)&&(!C.sightMayStand||C.sightMayStand(X.x+X.way.x1+8,X.z-13,3))){car=F.lawCar&&F.lawCar({x:X.x+X.way.x1+8.5,z:X.z-14,face:-2.4})||{none:true};}
-    if(!v&&car){if(car.none)car=null;else if(!car.player&&(!C.leave||C.leave.unseen(car.pos))){if(C.cityScrapCar)C.cityScrapCar(car);car=null;}}
-    if(!ped||ped.dead||ped._gone)return;const near=hyp(ped.pos.x-p.x,ped.pos.z-p.z)<14,n=late();
-    if(line===0&&near&&n<22.8){line=1;say(ped,"You could not sleep either. ... Coffee? Then stand where I stand, and look at the water, not at the light.",6);}
-    const a=F.boatAt(n,true);if(line<2&&near&&a&&a.back&&beam(a.x,a.z)+(n>23.05?1:0)>.35){line=2;say(ped,"There. ... And who is that beside it? HARBOUR MARSHAL. In very large letters.",6);}
-    if(line===2&&n>23.2){line=3;if(near)say(ped,"Go to bed. I have some telephoning to do.",5);}
+  // ---------------------------------------------------------------- who is told of it
+  let wired=false;
+  function wire(){
+    const I=C.interactions,M=()=>F.marshal&&F.marshal.ped;if(wired||!I||!I.registerFixtures)return;wired=true;
+    F.fixtures({id:"night-boat",kind:"nightboat",prio:10,
+      list:(ctx,px,pz)=>{const m=M();return m&&!m.dead&&!m._gone&&!m.rage&&!C.player.driving&&hyp(m.pos.x-px,m.pos.z-pz)<4.6?[{who:"she",ped:m,x:m.pos.x,y:1.2,z:m.pos.z}]:null;},reach:()=>5,dot:()=>-.3,name:()=>"Ada Quill",
+      verbs:[{id:"boat-report",slot:"q",prio:12,label:()=>"Report boat",canShow:()=>!!(D.boat&&D.boat.known&&!D.boat.told)&&running(),onSelect:r=>{D.boat.told=day()+1;save();const w=F.nextBoat();say(r.ped,(w==="tonight"?"Tonight":"On "+w)+" we'll be there. "+$(TIP)+" if it's true.",5);}}]});
   }
 
-  if(F.localNews)F.localNews.push(["taken",3,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"They sat up here with a flask and waited, the marshal from Rivergate and the light. That is all it took."],["taken2",12,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"Voss was in his nightshirt. He asked them whether they knew who he was. They did."],["turned",12,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="turned"&&D.boat.dark!=null),"A boat did not come in. Down at the cove nobody is whistling."],["iron",3,()=>!!(D.boat&&D.boat.broke!=null&&!X.D.light),"It burned, and somebody has put it out. With an iron bar, they say."]);
+  if(F.localNews)F.localNews.push(["taken",3,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"The police took two boats at the rock last night."],["taken2",12,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"They fetched Voss in his nightshirt. The harbour marshal!"]);
   let acc=0;
   if(C.onUpdate)C.onUpdate(41.857,dt=>{
     if(!D.came||!C.player||!C.player.pos||g.mode&&g.mode!=="city"||g.state&&g.state!=="playing"||!X.D)return;dt=Math.min(dt||0,.1);show(dt);if((acc+=dt)<.5)return;acc=0;
-    const p=C.player.pos;if(hyp(p.x-X.x,p.z-X.z)<900)quill();
     // the night is decided when it is abreast of the rock, whoever looks
-    if(F.boatNight(wd())&&running()&&late()>=23.35&&!(D.boat&&D.boat.last&&D.boat.last.day===day()))over(F.boatEnd({lit:lit(),told:told()}));
-    iron();
+    wire();if(F.boatNight(wd())&&running()&&late()>=ABREAST&&!(D.boat&&D.boat.last&&D.boat.last.day===day()))over(day());
   });
   // (nights slept through are nights all the same)
-  if(C.onNewDay)C.onNewDay(()=>{const d=day()-1,w=(d+1)%7;if(D.came&&X.D&&F.boatNight(w)&&running()&&!(D.boat&&D.boat.last&&D.boat.last.day>=d)){const o=F.boatEnd({lit:lit(),told:told()});over(o);if(D.boat.last)D.boat.last.day=d;if(o==="turned")D.boat.dark=d+2;save();}});
+  if(C.onNewDay)C.onNewDay(()=>{const d=day()-1;if(D.came&&X.D&&F.boatNight((d+1)%7)&&running()&&!(D.boat&&D.boat.last&&D.boat.last.day>=d))over(d);});
 })(window.CBZ);
