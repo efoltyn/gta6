@@ -511,6 +511,10 @@
                   Low or high / Dozen ; first words Bet / Spin (and Clear while chips lie there, Chips $ while none do)
        slots      Pull / Bet
      A set that places a chip is hung again after it, so Red and Black stay one press each. */
+  function chipsNote() {
+    const s = bag();
+    return (s.chips > 0 ? fmt(s.chips) + " in chips" : "no chips") + (s.debt > 0 ? ", " + fmt(s.debt) + " owed" : "");
+  }
   const word = function (id, label, fn, nx) { return { id: id, label: function () { return asIs(typeof label === "function" ? label() : label); }, fn: fn, next: nx, say: true }; };
   const rlOpen = function (st) { return !RL.spinning && !!dealerOf(st); };
   const down = function (st) { return RL.st === st && rlStake() > 0; };
@@ -1594,7 +1598,7 @@
       // roster of the flagship cast (real peds via ctx.npc, or rig fallbacks) —
       // exposed for tools/probes to assert the cast built.
       cast: () => (V && V.npcs ? V.npcs.length : 0),
-      bj: BJ, rl: RL, sl: SL,
+      bj: BJ, rl: RL, sl: SL, bag: bag,
       // the stations of every floor, and the one you are standing at
       stations: () => STATIONS.concat(CBZ._casinoTables || [], CBZ._casinoSlots || []).map(prep),
       at: () => liveSt,
