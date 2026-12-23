@@ -138,7 +138,13 @@
   let desk = null;
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
     if (!desk || !desk.length || CBZ.player && CBZ.player.driving) return null;
-    return { name: "", set: desk.slice().sort(function (a, b) { return (b.lead ? 1 : 0) - (a.lead ? 1 : 0) || (a.bad ? 1 : 0) - (b.bad ? 1 : 0); }).map(function (a) { return { id: "pres-" + a.id, label: a.label, fn: function () { a.run(); render(); } }; }) };
+    // THREE WORDS AT THE MOST: past three, the two that matter and "Others" (what stands after it hangs on the desk: one word leads to the next)
+    const O = CBZ.presidentOffice, dp = O && O.deskPoint ? O.deskPoint() : null, P = CBZ.player && CBZ.player.pos, at = dp || (P ? { x: P.x, z: P.z } : null);
+    const fold = function (L) {
+      if (L.length <= 3 || !at || !CBZ.interactions || !CBZ.interactions.then) return L.slice(0, 3);
+      return [L[0], L[1], { id: "pres-others", label: "Others", fn: function () { const R = L.slice(2); CBZ.interactions.then(at, R.length > 3 ? fold(R) : R, { name: "" }); } }];
+    };
+    return { name: "", set: fold(desk.slice().sort(function (a, b) { return (b.lead ? 1 : 0) - (a.lead ? 1 : 0) || (a.bad ? 1 : 0) - (b.bad ? 1 : 0); }).map(function (a) { return { id: "pres-" + a.id, label: a.label, fn: function () { a.run(); render(); } }; })) };
   });
   function render() {
     syncSeatedCombat();
@@ -190,7 +196,7 @@
      Annex them ...), sent through the same door as every other order
      (CBZ.presGame.submit). The pan and pinch are one pointer map, the way
      warlord/territory.js does it: a press that did not move is a tap. */
-  const MV = { open: false, el: null, cv: null, s: 1, cx: 0.5, cy: 0.5, sel: null, msg: "", msgT: 0, ver: "" };
+  const MV = { open: false, el: null, cv: null, s: 1, cx: 0.5, cy: 0.5, sel: null, msg: "", msgT: 0, ver: "", skip: 0 };
   function game() { return CBZ.presGame && CBZ.presGame.on ? CBZ.presGame : null; }
   function mapCss() {
     const st = document.createElement("style");
@@ -238,7 +244,7 @@
       const k = b.getAttribute("data-k");
       if (k === "close") closeMap();
       else if (k === "phone") { closeMap(); const v = ringVerb(); if (v) v.run(); }
-      else if (k === "more") more();
+      else if (k === "others") { MV.skip += 2; MV.ver = ""; card(); }
       else if (k && k.indexOf("a:") === 0) act(+k.slice(2));
     });
     bindMap(MV.cv);
@@ -363,7 +369,7 @@
     if (!S || MV.sel == null || !S.c[MV.sel] || !S.c[MV.sel].alive) { box.classList.remove("on"); MV.ver = ""; return; }
     const me = G2.me(), c = S.c[MV.sel], mine = S.c[me];
     const acts = MV.sel === me ? [] : (CBZ.presPapers.actions(S, me, MV.sel) || []);
-    const v = [S.day, MV.sel, c.lord, mine.war.indexOf(MV.sel), mine.posture[MV.sel], mine.allies.indexOf(MV.sel), acts.map(function (a) { return a.label; }).join("|")].join(":");
+    const v = [S.day, MV.sel, c.lord, mine.war.indexOf(MV.sel), mine.posture[MV.sel], mine.allies.indexOf(MV.sel), acts.map(function (a) { return a.label; }).join("|"), MV.skip].join(":");
     if (v === MV.ver && box.classList.contains("on")) return;
     MV.ver = v;
     box.classList.add("on");
@@ -371,20 +377,22 @@
     box.querySelector(".h b").textContent = c.name;
     const tag = MV.sel === me ? "You." : mine.war.indexOf(MV.sel) >= 0 ? "At war with us." : c.lord === me ? "Our puppet." : c.lord >= 0 ? "Puppet of " + S.c[c.lord].short + "." : mine.allies.indexOf(MV.sel) >= 0 ? "Our ally." : "";
     box.querySelector(".h span").textContent = c.leader.name + ", " + (c.leader.title || "leader").toLowerCase() + ". " + Math.round(c.div) + " divisions. " + tag;
-    // the orders that matter most here first; the rest are in the briefing book
+    // THREE WORDS AT THE MOST, the orders that matter most here first (the briefing book keeps the whole file). Past three, the
+    // two likeliest and "Others": one word leads to the next, and there is no "More".
     const ORDER = ["annex", "release", "posture", "surrender", "peace", "strike", "war", "ally", "deal", "sanction", "threaten"];
-    const pickA = acts.filter(function (a) { return ORDER.indexOf(a.id) >= 0; }).sort(function (a, b) { return ORDER.indexOf(a.id) - ORDER.indexOf(b.id); }).slice(0, 5);
+    const all = acts.filter(function (a) { return ORDER.indexOf(a.id) >= 0; }).sort(function (a, b) { return ORDER.indexOf(a.id) - ORDER.indexOf(b.id); }).slice(MV.skip);
+    if (!all.length && MV.skip) { MV.skip = 0; MV.ver = ""; return card(); }
+    const pickA = all.length > 3 ? all.slice(0, 2) : all;
     MV.acts = pickA;
     const row = box.querySelector(".acts"); row.innerHTML = "";
     pickA.forEach(function (a, i) {
       const b = document.createElement("button"); b.type = "button"; b.setAttribute("data-k", "a:" + i);
       b.className = a.style === "war" ? "war" : a.style === "go" ? "go" : ""; b.textContent = a.label; row.appendChild(b);
     });
-    const Bk = CBZ.presBook;
-    if (MV.sel !== me && Bk && Bk.canOpen && Bk.canOpen()) { const b = document.createElement("button"); b.type = "button"; b.setAttribute("data-k", "more"); b.textContent = "More"; row.appendChild(b); }
+    if (all.length > 3) { const b = document.createElement("button"); b.type = "button"; b.setAttribute("data-k", "others"); b.textContent = "Others"; row.appendChild(b); }
   }
   function select(t) {
-    MV.sel = t;
+    MV.sel = t; MV.skip = 0;
     const G2 = game(); if (G2 && G2.ui) G2.ui.sel = t != null && t !== G2.me() ? t : G2.ui.sel;
     MV.ver = "";
     card(); drawMap();
@@ -397,14 +405,6 @@
     const r = G2.submit(JSON.parse(JSON.stringify(a.act)));
     say(!r ? "" : r.queued ? "Sent." : r.pending ? "Waiting for their answer." : r.ok ? "Done." : WHY[r.why] || "It did not work.");
     MV.ver = ""; card();
-  }
-  // the briefing book's page on this country, at the desk
-  function more() {
-    const Bk = CBZ.presBook, G2 = game();
-    if (!Bk || !G2) return;
-    if (G2.ui) G2.ui.sel = MV.sel;
-    closeMap();
-    if (Bk.open && Bk.open()) setTimeout(function () { try { Bk.goTo(CBZ.presPapers.order().indexOf("country")); } catch (e) {} }, 450);
   }
   function openMap() {
     const G2 = game(); if (!G2 || !G2.state() || !mapDom()) return;
