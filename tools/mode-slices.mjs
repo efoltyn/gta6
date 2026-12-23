@@ -315,6 +315,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/origins.js',
   'src/city/firstpeople.js',
   'src/city/landlady.js',
+  'src/city/comeback.js',
   'src/city/mob.js',
   'src/city/gangops.js',
   'src/city/turf.js',

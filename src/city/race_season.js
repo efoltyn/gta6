@@ -158,47 +158,29 @@
     dawson: { name: "Joan Dawson", g: "f", age: 44, wears: "suit", s: DOOR - 9, m: 1.3, here: function (R) { return R.rest === day() && !R.tyres && R.day < DAYS && (R.lastPlace < 5 || R.seen); }, says: function (R) { R.seen = 1; return ["Dawson Tyres. I liked that."]; },
       ask: function (R) { return [["What do you pay?", money(TYRES[R.day]) + " tomorrow for a top five. More every day."], ["Put your name on it", "Good. Top five in the final, that's all we ask.", function (Q) { Q.tyres = 1; }]]; } },
   };
-  const MEN = {}; let lookT = 0, talking = null;
-  const OUT = {}, IN = {};
-  function put(id, C, R) {
-    const k = K(), q = spot(C.s, WALL + C.m), y = CBZ.floorAt ? CBZ.floorAt(q.x, q.z) || 0 : 0; q.y = y; let at = k.unseen(q) ? q : null, via = null;
-    if (!at) { spot(DOOR, WALL - 2.6, IN); spot(DOOR, WALL + 1.4, OUT); IN.y = y; if (k.unseen(IN) && k.hyp(IN, CBZ.player.pos) > 3) { at = IN; via = { x: OUT.x, z: OUT.z, t: 0 }; } }       // out of the door of the garage the tunnel comes up in
-    if (!at) return; const p = k.person(at, { k: "race-" + id, seed: "race:" + id, name: C.name, gender: C.g, age: C.age, outfit: C.wears, aggr: C.tough ? 0.8 : 0.2, wealth: 0.5, hp: C.tough ? 130 : 100 }); if (!p) return;
-    p.nameKnown = id === "dale"; p._way = via ? [via, q] : null; k.keys(p); MEN[id] = { id: id, C: C, p: p, q: q, ph: "wait", t: 0, more: null };
+  const IN = {}, OUT = {}; let CO = null, BUSY = false;
+  function folk() {
+    const k = K(); if (CO || !k) return CO; const D = {};
+    for (const id in CAST) { const C = CAST[id]; D["race-" + id] = { name: C.name, g: C.g, age: C.age, wears: C.wears, tough: C.tough, known: id === "dale", near: 110, here: function () { const R = book(); return !!R && (id === "dale" || !BUSY) && !!C.here(R); }, says: function () { const L = C.says(book()); save(); return L; }, down: id === "brandt" ? beaten : null,
+      at: function () { return { q: spot(C.s, WALL + C.m), way: [spot(DOOR, WALL - 2.6, IN), spot(DOOR, WALL + 1.4, OUT)] }; },          // (or out of the door the tunnel comes up behind)
+      ask: function () { return C.ask(book()).map(function (r) { return [r[0], r[1], r[2] ? function () { r[2](book()); save(); } : null]; }); } }; }
+    return (CO = k.company(D));
   }
-  const gone = function (m, home) { const k = K(); if (home && k) k.off(m.p); else if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(m.p); } catch (e) {} } delete MEN[m.id]; if (talking === m) talking = null; };
-  function man(m, dt, R) {
-    const k = K(), p = m.p, P = CBZ.player, D = k.hyp(p.pos, P.pos); m.t += dt;
-    if (k.gone(p) || p.ko > 0) { if (m.id === "brandt" && !m.down) { m.down = true; R.hurt = R.day; R.bad += R.own ? 0 : 1; if (p.dead) R.dead = 1; save(); post("Dale", p.dead ? "Brandt is dead. The police were in my garage. That counts, and don't tell me anything." : R.own ? "Brandt is in hospital. They all know it was you." : "You hit Brandt in the pits? That's a bad day, that counts. He's out for tomorrow."); if (R.bad >= OUTS && !R.own && R.day < DAYS) R.out = day() + 4; } if (k.gone(p)) { delete MEN[m.id]; if (talking === m) talking = null; } return; }
-    if (k.upset(p)) return; if (!m.C.here(R)) { gone(m, true); return; }
-    if (p._way && p._way.length) { const w = p._way[0]; if (!w.t) { CBZ.cityErrand.through(p, w, 1.5); w.t = 0.001; } w.t += dt; if (k.hyp(p.pos, w) < 0.6 || w.t > 9) { p._way.shift(); if (p._way.length) p._way[0].t = 0; } return; }
-    k.stand(p, D < 12 ? P.pos : null);
-    if (m.more && m.t > 3.2) { const l = m.more; m.more = null; k.say(p, l); }
-    if (m.ph === "wait" && D < 5.5 && (!talking || D < k.hyp(talking.p.pos, P.pos) - 0.7) && k.free() && !k.wall(p.pos, P.pos, p.pos.y)) { const L = m.C.says(R); k.say(p, L[0]); m.more = L[1] || null; m.ph = "ask"; m.t = 0; if (talking) talking.ph = "said"; talking = m; save(); }
-    if (m.ph === "ask" && D > 7) { m.ph = "said"; m.t = 0; if (talking === m) talking = null; } if (m.ph === "said" && (m.t > 20 || D > 12)) m.ph = "wait";
-  }
-  let hung = false;
-  function hang() {
-    const k = K(); if (hung || !k) return; hung = true;
-    k.TALKS.push({ who: function () { if (!talking || talking.ph !== "ask" || !k.free()) return null; return k.hyp(talking.p.pos, CBZ.player.pos) < 4.5 ? talking.p : null; }, name: function () { return talking.C.name; }, set: function () {
-      const R = book(), m = talking; if (!R || !m) return []; const L = m.C.ask(R).filter(function (r) { return !(m.used && m.used[r[0]]); });
-      return L.slice(0, 3).map(function (r, i) { return { id: "race-" + m.id + "-" + i, label: r[0], fn: function () { (m.used || (m.used = {}))[r[0]] = 1; m.more = null; m.t = 0; if (r[2]) { r[2](R); save(); } k.say(m.p, r[1]); } }; });
-    } });
+  function beaten(p) {
+    const R = book(); if (!R || R.hurt === R.day) return; R.hurt = R.day; R.bad += R.own ? 0 : 1; if (p.dead) R.dead = 1; if (R.bad >= OUTS && !R.own && R.day < DAYS) R.out = day() + 4; save();
+    post("Dale", p.dead ? "Brandt is dead. The police were in my garage. That counts, and don't tell me anything." : R.own ? "Brandt is in hospital. They all know it was you." : "You hit Brandt in the pits? That's a bad day, that counts. He's out for tomorrow.");
   }
   function tick(dt, F) {
     speaks(dt); if (!on()) return; const sw = SW(), P = CBZ.player, w = ledger(); if (!w || !w.racing && !(F && F.built) || !sw || !P || !P.pos) return; const R = book();       // (nobody who never raced is written to)
     // his seat went to another, who has broken his wrist
     if (R.out && day() >= R.out) { R.out = 0; R.bad = 0; R.back = 1; save(); post("Dale", "Keane broke his wrist. The seat is free. You want it back?"); }
     if (R.next && R.lastNext !== R.next && day() >= R.next - 1) { R.lastNext = R.next; save(); post("Dale", "New season tomorrow. Six days, same as before. Come early."); }
-    if (!F || !F.built) { for (const id in MEN) gone(MEN[id]); return; }
-    const here = sw.distance(P.pos.x, P.pos.z) < 150; board(F.root); hang(); const k = K(); if (!k) return;
-    for (const id in MEN) { if (!here) gone(MEN[id]); else man(MEN[id], dt, R); }
-    if (!here || (lookT -= dt) > 0) return; lookT = 0.6; const racing = F.ses && (F.ses.phase === "race" || F.ses.phase === "grid");
-    for (const id in CAST) if (!MEN[id] && (!racing || id === "dale") && CAST[id].here(R)) { put(id, CAST[id], R); break; }
+    const C = folk(); if (!F || !F.built || sw.distance(P.pos.x, P.pos.z) > 170) { if (C) C.clear(); return; } board(F.root);
+    BUSY = !!F.ses && (F.ses.phase === "race" || F.ses.phase === "grid"); if (C) C.tick(dt);
   }
   CBZ.raceSeason = {
     may: may, deal: deal, go: go, flag: flag, results: results, more: more, tick: tick, words: radio,
     drop: function () { RUN = null; WORDS = []; }, own: function () { const R = book(); return !!(R && R.own); },
-    state: function () { const R = book(); return R ? { season: R.n, day: R.day, heat: R.heat, may: may(), bad: R.bad, own: !!R.own, table: table(R), men: Object.keys(MEN), talking: talking ? talking.id : "" } : null; }, _hz: { PURSE: PURSE, SHARE: SHARE },
+    state: function () { const R = book(); return R ? { season: R.n, day: R.day, heat: R.heat, may: may(), bad: R.bad, own: !!R.own, table: table(R), men: CO ? Object.keys(CO.men) : [], talking: CO ? CO.talking() : "" } : null; }, _hz: { PURSE: PURSE, SHARE: SHARE },
   };
 })();
