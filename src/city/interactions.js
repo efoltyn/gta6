@@ -1542,7 +1542,7 @@
       if (!(L = L.slice(0, 2)).length) continue;
       const set = L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; });
       if (z.more && pool.filter(function (o) { return !o.speak && !isRide(o); }).length > 2) set.push({ id: "more", label: "More", fn: function () { if (CBZ.verbWheel) CBZ.verbWheel.open(c); } });
-      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: roleTitle(c), set: set };
+      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: last ? "" : unseen(roleTitle(c)), set: set };
     }
     return thingDock.v;
   }
