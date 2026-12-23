@@ -253,6 +253,7 @@ CBZ.battleCover = (function () {
       }
       boxPoints(rec, rec.x, rec.z, rec.yaw, rec.hw * 1.05, rec.hd * 1.15, h, "rubble");
     }
+    if (typeof MASS !== "undefined" && MASS.on && MASS.coverGone) { try { MASS.coverGone(rec); } catch (e) { console.warn("[cover] the core was not told", e); } }
     if (rec.onDestroy) { try { rec.onDestroy(rec); } catch (e) { console.warn("[cover] onDestroy", e); } }
   }
   // a blast: everything inside R + its own size takes power x falloff

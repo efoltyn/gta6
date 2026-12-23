@@ -1825,7 +1825,8 @@
       // already had this ordering — this is police.js catching up to it.)
       p._airPilot = false;               // corpse takes the normal dead-cop path (deadT tick + cull)
       if (p._airCrewPrevJob != null) { p.job = p._airCrewPrevJob; p._airCrewPrevJob = null; }
-      p.pos.set(ix + 1.6 + i * 1.3, surfY, iz + 1.1 - i * 0.9);   // thrown clear of the fireball if (CBZ.bodyTeleported) CBZ.bodyTeleported(p);
+      p.pos.set(ix + 1.6 + i * 1.3, surfY, iz + 1.1 - i * 0.9);   // thrown clear of the fireball
+      if (CBZ.bodyTeleported) CBZ.bodyTeleported(p);
       if (p.group) { p.group.position.copy(p.pos); p.group.visible = true; }
       if (p.dead) continue;
       if (CBZ.cityHurtCop) CBZ.cityHurtCop(p, 99999, { byPlayer: true, fromX: ix, fromZ: iz, force: 13 });

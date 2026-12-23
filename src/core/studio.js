@@ -147,6 +147,9 @@
     CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };
     CBZ.pacer = function () { return function () { return false; }; };
   }
+  /* A PLACE'S OWN HEIGHTS (city/worldmap.js in the city): the banking of the speedway and its stands, a
+     capitol's steps. Kept here for whoever puts people on a raised venue (battle/arenas/field.js). */
+  if (!CBZ.registerCityGroundHeight) { CBZ.venueHeights = []; CBZ.registerCityGroundHeight = function (fn, o) { if (typeof fn === "function") CBZ.venueHeights.push(fn); return o; }; }
   if (!CBZ.onThird) CBZ.onThird = CBZ.onThirdDriving = function (order, fn) { CBZ.onUpdate(order, fn); };
 
   if (CBZ.CONFIG.STUDIO_V1 == null) CBZ.CONFIG.STUDIO_V1 = true;
