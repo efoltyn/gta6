@@ -456,7 +456,8 @@
             label: v.label,
             canShow: v.canShow ? function () { return !!v.canShow(ctx); } : null,
             cuffOk: !!z.cuffOk,
-            onSelect() { v.onSelect(ctx); },
+            say: v.say, next: v.next ? function () { return v.next(ctx); } : undefined,        // (what follows from the word: interactions.js)
+            onSelect() { if (v.onSelect) v.onSelect(ctx); },
           };
         }) : [{
           id: def.id + ":" + z.id + ":use", slot: "e", prio: 30,
