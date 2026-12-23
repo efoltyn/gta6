@@ -30,11 +30,18 @@
      body    a dead man behind some house has to disappear: a dumpster, the water, the open country (city/thedead.js).
              Found, she is fetched, and she talks
 
+   WHO IS GREATER THAN A RICH MAN
+     ruler      (Frontier) the ruler of one of the small countries: his neighbour wants it, a general who has lost, a widow. He stands
+                before his house by day, with soldiers. What his death does: src/frontier/ruler_dead.js
+     president  his own Vice President wants the chair, on the telephone. Afterwards he knows who did it
+
+   BY TELEPHONE. To a man with a name it comes that way too, every other day at most: Accept, Reject, or ring back later.
+
    A NEW WANT is a row of KINDS: { open(B): may it come, find(): { who, mark, pay, dep, line, where, d } | null }. With
    begin(who) when he has said Accept, step(dt), rows(ped), no() and stop(l) it runs by itself; what it has to know after
    a reload stands in `d`. What they say is two short sentences and the price, never three.
 
-   API  CBZ.wants { state(), live() (the record itself, for tools), force(kind), KINDS, end(why), owes(sum, line, men, days) }        Kept with the life: w.wants
+   API  CBZ.wants { state(), live() (the record itself, for tools), force(kind), ring(kind), KINDS, end(why), owes(sum, line, men, days) }        Kept with the life: w.wants
    Flag: CONFIG.WANTS (?cfg_WANTS=0)      LOAD: after firstpeople.js, hitman.js, missed.js, presidency.js
 ============================================================ */
 (function () {
@@ -67,21 +74,27 @@
     if (up && !/^resident$/i.test(up)) return up + (till != null ? ", till " + (till % 12 || 12) + (till < 12 ? " in the morning" : "") : "") + ".";
     return d && d !== "the city" ? "Lives " + (/^(down|up)town$/i.test(d) ? d.toLowerCase() : /island|waterfront|docks/i.test(d) ? "on the " + d.replace(/^the /i, "") : "in " + d.replace(/^The /, "the ")) + "." : of(p, "I'll send you where he is.");
   }
-  const asker = function (test) { let b = null, bs = 1e9; const B = book(), had = B && B.who || []; for (const p of CBZ.cityPeds || []) { if (!about(p) || had.indexOf(p.name) >= 0 || test && !test(p)) continue; const d = hyp(p.pos, P().pos); if (d < 9 || d > 80) continue; const s = d + hash(p.pos.x, p.pos.z, 0x3a1) * 30 + (p._crowd ? 60 : 0); if (s < bs) { bs = s; b = p; } } return b; };
+  // (FAR: somebody anywhere, with a telephone. ghost: one who is only a voice, or not about any more)
+  let FAR = false; const ghost = function (name, g0) { return { name: name, gender: g0, pos: { x: 1e6, y: 0, z: 1e6 }, ghost: true }; };
+  function caller(test) {
+    const L0 = [], had = (book() || {}).who || [], look = function (p) { if (p && !p.dead && p.pos && p.kind === "civilian" && grown(p) && !p.gang && !p.vendor && !p.vagrant && !p.isFamily && !p.staffPost && !p._post && !p.guard && !p._crowd && !p._part && !p._hitMark && !p._sid && !p.companion && !p.recruited && /\s/.test(p.name || "") && had.indexOf(p.name) < 0 && hyp(p.pos, P().pos) > 60 && (!test || test(p))) L0.push(p); };
+    if (CBZ.cityPersonsEach) CBZ.cityPersonsEach(look); else (CBZ.cityPeds || []).forEach(look); return L0.length ? L0[Math.floor(roll(0x3a7) * L0.length) % L0.length] : null;
+  }
+  const asker = function (test) { if (FAR) return caller(test); let b = null, bs = 1e9; const B = book(), had = B && B.who || []; for (const p of CBZ.cityPeds || []) { if (!about(p) || had.indexOf(p.name) >= 0 || test && !test(p)) continue; const d = hyp(p.pos, P().pos); if (d < 9 || d > 80) continue; const s = d + hash(p.pos.x, p.pos.z, 0x3a1) * 30 + (p._crowd ? 60 : 0); if (s < bs) { bs = s; b = p; } } return b; };
   // (a man with a name and a life of his own: not a post, not a uniform)
   // (nor one with a price on his head already: who shoots him is paid that as well, and this husband was worth 24,000 more than she had said)
   const lives = function (p) { return p && !p.gang && !(p.bounty > 0) && !p._sid && !p.staffPost && !p._post && !p.guard && !p.vendor && p.kind === "civilian" && /\s/.test(p.name || "") && !/guard|officer|security|sentinel|driver$/i.test(p.name); };
   const bind = function (tier, o) { const c = CBZ.hitmanBind ? safe(function () { return CBZ.hitmanBind(tier, o); }, null) : null; return c && c.ped && !c.ped.dead ? c.ped : null; };
   const KINDS = {
     /* her husband, or the man who robs him in their own business */
-    husband: { open: function () { return true; }, find: function () {
+    husband: { far: true, open: function () { return true; }, find: function () {
       const who = asker(null); if (!who) return null; const f = woman(who), mate = who.partner && !who.partner.dead && who.partner.pos && !who.partner.gang && hyp(who.partner.pos, who.pos) > 40 ? who.partner : null;
       const mark = f && mate && !woman(mate) && lives(mate) ? mate : (function () { for (let i = 0; i < 9; i++) { const m = bind(0, { male: true, minDist: 70, salt: 11 + i * 7 }); if (lives(m)) return m; } return null; })(); if (!mark || mark === who) return null;
       const pay = up50(1500 + (who.wealth || 0.3) * 3500 + roll(0x11) * 900);
       return { who: who, mark: mark, pay: pay, dep: up50(pay * 0.4), line: f ? pick(["My husband. I want him dead.", "My husband hits me. I want him dead."], 0x12) : pick(["My partner is robbing me. I want him dead.", "My brother-in-law. I want him dead."], 0x13), where: whereOf(mark) };
     } },
     /* somebody with money and guns about him */
-    rich: { open: function (B) { return B.done >= 1 || (g.respect | 0) >= 12; }, find: function () {
+    rich: { far: true, open: function (B) { return B.done >= 1 || (g.respect | 0) >= 12; }, find: function () {
       let mark = bind(1); if (mark && (mark.gang || mark._sid || mark.bounty > 0)) mark = null;
       if (!mark) { let bs = 0.7; for (const p of CBZ.cityPeds || []) { if (!p || p.dead || p.gang || p.vendor || p._sid || p._hitMark || p.bounty > 0 || !p.pos || !grown(p) || p.kind !== "civilian") continue; const w = (p._milli ? 1 : 0) + (p.wealth || 0); if (w > bs && hyp(p.pos, P().pos) > 60) { bs = w; mark = p; } } }
       if (!mark) return null; const who = asker(function (p) { return (p.wealth || 0) > 0.35 && p !== mark && p.partner !== mark; }) || asker(function (p) { return p !== mark; }); if (!who) return null;
@@ -89,9 +102,29 @@
       return { who: who, mark: mark, pay: pay, dep: up50(pay * 0.3), meet: true, line: mark.name + of(mark, pick([" took my company. I want him dead.", " owes me two million. I want him dead."], 0x22)), where: guns ? K.num(Math.min(19, guns)).replace(/^./, function (c) { return c.toUpperCase(); }) + (guns > 1 ? " men" : " man") + " with him, armed." : of(mark, "He doesn't walk alone."), ring: !guns };
     } },
     /* the one the country really has, at his lunch */
-    vp: { open: function (B) { return (B.done >= 3 || (g.respect | 0) >= 60) && !!vice(); }, find: function () {
+    vp: { far: true, open: function (B) { return (B.done >= 3 || (g.respect | 0) >= 60) && !!vice(); }, find: function () {
       const v = vice(), lot = v && table(); if (!lot) return null; const who = asker(function (p) { return !woman(p); }); if (!who) return null;
       return { who: who, mark: null, vp: { name: v.name, sid: v.sid, l: [Math.round(lot.cx), Math.round(lot.cz)] }, name: v.name, pay: 250000, dep: 40000, meet: true, line: "The Vice President. I want him dead.", where: "He eats at " + String(lot.building.name || "his table") + " from one to half past two. He isn't alone." };
+    } },
+    /* one of the small countries' rulers */
+    ruler: { far: true, open: function (B) { return !!lands() && (B.done >= 1 || (g.respect | 0) >= 20); }, find: function () {
+      const Fr = lands(), Q = Fr.realm, me = P().pos, h = Q.at(me.x, me.z), man = function (i) { const t = Fr.towns && Fr.towns[i], m = t && t.mayor; return i > 0 && m && !m.dead && !m._part && !Q.yours(i) ? m : null; }, free = function (i) { return Q.of(i).over == null; }, C0 = [];
+      const hates = function (a) { if (!man(a) || !free(a)) return; const w = Q.friends(a).worst; if (w && w[1] <= -28 && man(w[0]) && free(w[0])) C0.push({ a: a, b: w[0], who: man(a), k: 1, line: man(w[0]).name + ", in " + Q.short(w[0]) + "." }); };
+      if (FAR) for (let i = 1; i < Q.N; i++) hates(i);
+      else {
+        const m = man(h); if (m && hyp(m.pos, me) < 70 && K.level(m) && !K.upset(m)) hates(h);
+        const w = Fr.rulerDead.beaten(h); if (w && man(w.by) && Fr.soldier) C0.push({ a: -1, b: w.by, who: null, k: 0.6, line: "We lost because of " + man(w.by).name + "." });
+        if (m) { const p = asker(woman); if (p) C0.push({ a: -1, b: h, who: p, k: 0, line: (free(h) ? "The mayor" : "The governor") + " had my husband shot." }); }
+      }
+      const c = C0[Math.floor(roll(0xe1) * C0.length) % Math.max(1, C0.length)]; if (!c) return null; const mark = man(c.b);
+      if (!c.who) { const s0 = K.spot({ x: me.x, y: me.y || 0, z: me.z }, 16, 40, now() * 2.7); c.who = s0 && Fr.soldier(h, s0, { name: CBZ.cityMintName && CBZ.seedStream ? safe(function () { return CBZ.cityMintName(CBZ.seedStream("general:" + h + ":" + K.day()), "m"); }, "") || "Tom Hale" : "Tom Hale" }); if (!c.who) return null; }
+      const pay = c.k ? up50((9000 + 21000 * Q.of(c.b).wealth + 8000 * Q.size(c.b, "house")) * c.k) : up50(1800 + roll(0xe2) * 2200), n = Fr.rulerDead.men(c.b);
+      return { who: c.who, mark: mark, ruler: c.b, from: c.a, pay: pay, dep: up50(pay * 0.35), line: c.line + of(mark, " I want him dead."), where: "By day before the house in " + Q.short(c.b) + (n ? ", with " + K.num(n) + " soldiers" : "") + "." };
+    } },
+    /* the first man of the country. The second one rings */
+    president: { far: true, open: function (B) { return FAR && (B.done >= 4 || (g.respect | 0) >= 90) && !!vice() && !!first(); }, find: function () {
+      const v = vice(), p = first(); if (!v || !p) return null;
+      return { who: ghost(v.name, v.gender === "f" ? "f" : "m"), mark: p.ped || null, pres: p.sid, name: p.name, pay: 1000000, dep: 100000, meet: true, line: "The President. I want him dead.", where: "You'll find him at the White House. They shoot at anybody with a gun." };
     } },
     /* away from here, with somebody behind him */
     ride: { open: function () { return !P().driving && !!carBy(26); }, find: function () {
@@ -116,6 +149,8 @@
       return { who: who, pay: pay, dep: up50(pay * 0.4), line: "There's a dead man behind " + at.name + ". He has to disappear.", d: { x: q.x, z: q.z, name: at.name } };
     }, begin: function (w) { say(w, money(L.dep) + ". Nobody may see him.", 3); L.left = 7; pinOn({ x: L.d.x, z: L.d.z }, "Behind " + L.d.name, L.line); }, step: body, tip: "Somebody wants a body gone" },
   };
+  const lands = function () { const Fr = CBZ.frontier; return Fr && Fr.realm && Fr.rulerDead && Fr.towns ? Fr : null; };
+  const first = function () { const Z = CBZ.presidency, c = Z && Z.current ? safe(function () { return Z.current(); }, null) : null; return c && c.kind === "npc" && c.sid ? c : null; };
   const own = function (l) { return !!(l && KINDS[l.k] && KINDS[l.k].step); };          // (one that runs by itself: not a hit)
   const crews = function () { return (CBZ.cityGangs || []).filter(function (q) { return q && !q.isPlayer && !q.playerOwned && q.turf && q.turf.length && !(CBZ.cityAreAllied && CBZ.cityAreAllied("player", q.id)); }); };
   const carBy = function (r) { for (const c of CBZ.cityCars || []) if (c && !c.dead && c.pos && (c.owned || c.stolen) && hyp(c.pos, P().pos) < r) return c; return null; };
@@ -150,15 +185,27 @@
   function letGo(p) { if (!p) return; p._part = null; if (!p.dead && !p.rage) { E().free(p); p.pause = 0; } }
   // over, and what there was to tidy away
   const ear = function (p, n) { const e = CBZ.cityEar; if (e) { if (n) e.take(p, n); else e.drop(p); } };
-  function end(why) { if (!L) return; const l = L, B = book(); L = null; ear(l.who, 0); whole(l.who, false); pinOff(); if (own(l) && KINDS[l.k].stop) KINDS[l.k].stop(l); letGo(l.who); if (l.mark) l.mark._hitMark = false; if (B) { B.live = null; B.why = why; } coolT = 240; K.save(); }
-  function keep() { const B = book(); if (B && L) B.live = L.k === "ride" ? null : { d: L.d || null, s: L.s === "back" ? "back" : "", k: L.k, who: L.who && L.who.name, name: L.name, pay: L.pay, dep: L.dep, at: L.at, ph: L.ph, vp: L.vp || null }; K.save(); }
+  const place = function () { const Fr = L.ruler != null && lands(), q = Fr && Fr.seatFront(L.ruler), M0 = L.pres && CBZ.presidency.site ? safe(function () { return CBZ.presidency.site(); }, null) : null, r = M0 && M0.rect; return q ? { x: q.x, z: q.z } : r ? { x: (r.x0 != null ? (r.x0 + r.x1) / 2 : (r.minX + r.maxX) / 2), z: (r.z0 != null ? (r.z0 + r.z1) / 2 : (r.minZ + r.maxZ) / 2) } : L.mark || spotOf(L.vp); };
+  // (who pays for a ruler is in that country's book till it is done, or off: it may come out)
+  const bids = function (l, on) { const Fr = l && l.ruler != null && lands(); if (Fr) safe(function () { Fr.rulerDead.bid(l.ruler, on ? l.from : -1, on ? l.who.name : ""); }, 0); };
+  function end(why) { if (!L) return; const l = L, B = book(); L = null; if (l.ruler != null && l.known && !(l.mark && l.mark.dead)) bids(l, false); ear(l.who, 0); whole(l.who, false); pinOff(); if (own(l) && KINDS[l.k].stop) KINDS[l.k].stop(l); letGo(l.who); if (l.mark) l.mark._hitMark = false; if (B) { B.live = null; B.why = why; } coolT = 240; K.save(); }
+  function keep() { const B = book(); if (B && L) B.live = L.k === "ride" ? null : { d: L.d || null, s: L.s === "back" ? "back" : "", k: L.k, who: L.who && L.who.name, name: L.name, pay: L.pay, dep: L.dep, at: L.at, ph: L.ph, vp: L.vp || null, ruler: L.ruler, from: L.from, pres: L.pres, meet: !!L.meet, g: woman(L.who) ? "f" : "m" }; K.save(); }
 
   function open(kind) {
-    const B = book(); if (!B) return false; const can = kind ? [kind] : Object.keys(KINDS).filter(function (q) { return q !== B.kind && KINDS[q].open(B); });
+    const B = book(); if (!B) return false; const can = kind ? [kind] : Object.keys(KINDS).filter(function (q) { return q !== B.kind && (!FAR || KINDS[q].far) && KINDS[q].open(B); });
     // (hits first: half of all that comes is one, and the biggest that can be is asked before the others)
     const hits = can.filter(function (q) { return !KINDS[q].step; }).reverse(), rest = can.filter(function (q) { return KINDS[q].step; }), from = hits.length && (!rest.length || roll(0x31) < 0.5) ? hits : rest, k = from === hits ? hits.filter(function (q, i) { return i === hits.length - 1 || roll(0x32 + i) < 0.55; })[0] : rest[Math.floor(roll(0x35) * rest.length) % Math.max(1, rest.length)];
     const o = k && safe(function () { return KINDS[k].find(); }, null); if (!o) return false;
-    B.n++; L = Object.assign({ k: k, ph: "come", t: 0, go: 0, name: o.mark ? o.mark.name : o.name, at: now() }, o); const w = L.who; w._part = "want"; ear(w, 80); w.cash = Math.max(w.cash | 0, L.pay); if (L.mark) L.mark._hitMark = true; wire(w); if (L.mark) wire(L.mark); return true;
+    B.n++; L = Object.assign({ k: k, ph: "come", t: 0, go: 0, name: o.mark ? o.mark.name : o.name, at: now() }, o); const w = L.who; w._part = "want"; if (FAR) { L.ph = "ring"; L.phone = true; } else ear(w, 80); w.cash = Math.max(w.cash | 0, L.pay); if (L.mark) L.mark._hitMark = true; wire(w); if (L.mark) wire(L.mark); return true;
+  }
+  /* ---- BY TELEPHONE (city/phone_apps.js ring). Not picked up, it is in his calls, and he can ring back till the evening */
+  function rings(kind) {
+    const A0 = CBZ.phoneApps, B = book(); if (!B || !A0 || !A0.ring || L) return false; FAR = true; let ok = false; try { ok = open(kind); } finally { FAR = false; } if (!ok) return false;
+    const l = L, who = l.from >= 0 ? l.who.name : "Unknown number", mine = function (f) { return function () { if (L !== l || l.ph !== "ring") return { ok: false, why: "Too late. Somebody else does it." }; return f(); }; };
+    B.kind = l.k; B.who = (B.who || []).concat(l.who.name).slice(-24);
+    A0.ring({ key: "want:" + B.n, id: "want:" + B.n, name: who, role: "", line: l.line + " " + money(l.pay) + ".", voicemail: "", choices: [
+      { id: "yes", label: "Accept", run: mine(function () { accept(); return { ok: true, line: money(l.dep) + " now. The rest when it's done." }; }) },
+      { id: "no", label: "Reject", run: mine(function () { reject(); return { ok: true, line: "Then we never talked." }; }) }] }); return true;
   }
   /* Accept and Reject stand beside the hands (city/interactions.js `offer`), so that he can as well do something else to them */
   const keepWord = function (t) { if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(t); return t; };
@@ -179,26 +226,28 @@
   function accept() {
     ear(L.who, 6); whole(L.who, true);
     const w = L.who, Q = KINDS[L.k]; L.known = true; w.nameKnown = true; w.cash = Math.max(0, (w.cash | 0) - L.dep); gets(L.dep);
-    L.ph = "on"; L.at = now(); L.t = 0; if (Q.step) { Q.begin(w); keep(); return; } say(w, money(L.dep) + ". The rest when it's done.", 3); L.then = [2.8, (L.vp ? "" : L.name + ". ") + L.where]; L.left = 7;
+    L.ph = "on"; L.at = now(); L.t = 0; if (Q.step) { Q.begin(w); keep(); return; } bids(L, true);
+    if (L.phone) { const t = (L.pres || L.vp ? "" : L.name + ". ") + L.where; msg(L.from >= 0 ? w.name : "Unknown number", t); L.left = 0; w._part = null; } else { say(w, money(L.dep) + ". The rest when it's done.", 3); L.then = [2.8, (L.vp ? "" : L.name + ". ") + L.where]; L.left = 7; }
     // (what she says of him is so: a man of that money who had nobody has two from now on, his own)
     if (L.ring && L.mark && CBZ.powerPrincipal) safe(function () { CBZ.powerPrincipal(L.mark, { tier: 2, org: "house", lawful: false, role: "Businessman" }); }, 0);
-    pinOn(L.mark || spotOf(L.vp), L.name, L.line); keep();
+    pinOn(place(), L.name, L.line); keep();
   }
-  function reject() { const w = L.who, m = own(L) ? null : L.mark, B = book(); if (KINDS[L.k].no) KINDS[L.k].no(); say(w, pick(["Then you never saw me.", "Forget my face."], 0x41), 2.6); if (B && m && roll(0x42) < 0.35) B.other = { name: m.name, at: now() + 0.6 }; end("no"); }
+  function reject() { const w = L.who, m = own(L) ? null : L.mark, B = book(); if (KINDS[L.k].no) KINDS[L.k].no(); if (!L.phone) say(w, pick(["Then you never saw me.", "Forget my face."], 0x41), 2.6); if (B && m && roll(0x42) < 0.35) B.other = { name: m.name, at: now() + 0.6 }; end("no"); }
   function spotOf(v) { const a = A(), l = v && v.l && ((a && a.lots) || []).filter(function (q) { return Math.round(q.cx) === v.l[0] && Math.round(q.cz) === v.l[1]; })[0], w = l && K.doorway(l); return w ? { x: w.out.x, z: w.out.z, lot: l } : null; }
 
   /* ---- "SOMEBODY WANTS YOU DEAD" */
   const ownsMuch = function (m) { return (m.wealth || 0) > 0.6 || !!m._milli || !!(CBZ.powerIs && CBZ.powerIs(m)); };
   function tell() {
     const m = L.mark, rich = ownsMuch(m), c = Math.max(m.cash | 0, rich ? up50(L.pay * 0.7) : 0); L.told = true; m.cash = c; E().stand(m); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(m, P().pos.x, P().pos.z, 3);
-    if (rich && !L.who.dead) { L.ph = "turn"; L.t = 0; ear(m, 26); L.more = up50(L.pay * 1.6); say(m, L.who.name + "? Kill " + (woman(L.who) ? "her" : "him") + " instead. " + money(L.more) + ".", 5); return; }
+    if (rich && !L.who.dead) { L.ph = "turn"; L.t = 0; ear(m, 26); L.more = up50(Math.max(L.pay * 1.6, L.ruler != null ? 15000 : 0)); say(m, L.who.name + "? Kill " + (woman(L.who) ? "her" : "him") + " instead. " + money(L.more) + ".", 5); return; }
     const n = Math.min(c, 40 + Math.floor(roll(0x51) * 160)); m.cash -= n; gets(n); say(m, "Then I was never here. Thank you.", 3.4);
     m._hitMark = false; E().free(m); if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(m, { tag: "want" }); }, 0); fled();
   }
   function fled() { L.ph = "lost"; L.at = now(); L.lost = of(L.mark, "He is gone. You told him."); pinOff(); keep(); }
   function turned() {
     const m = L.mark, w = L.who, dep = Math.min(m.cash | 0, up50(L.more * 0.4)), more = L.more, B = book(); m.cash -= dep; gets(dep); say(m, "Then go.", 2); m.nameKnown = true; m._hitMark = false; E().free(m); letGo(w); whole(w, false); whole(m, true); w._hitMark = true;
-    L = { k: "turned", who: m, mark: w, name: w.name, pay: more, dep: dep, line: w.name + " wanted him dead. Now it is the other way round.", where: "", ph: "on", t: 0, at: now(), known: true, told: true, meet: false }; if (B) B.n++; pinOn(w, w.name, L.line); keep();
+    const l0 = L; bids(l0, false);
+    L = { k: "turned", ruler: l0.from >= 0 ? l0.from : null, from: l0.ruler != null ? l0.ruler : -1, who: m, mark: w, name: w.name, pay: more, dep: dep, line: w.name + " wanted him dead. Now it is the other way round.", where: "", ph: "on", t: 0, at: now(), known: true, told: true, meet: false }; if (B) B.n++; bids(L, true); pinOn(L.ruler != null ? place() : w, w.name, L.line); keep();
   }
   function unturned() { const m = L.mark, B = book(); if (alive(m) && !K.upset(m)) { say(m, "I'll see to it myself, then.", 2.6); E().free(m); } if (m) m._hitMark = false; if (B && roll(0x52) < 0.6 && !L.who.dead) B.other = { name: L.who.name, at: now() + 0.5 }; fled(); }
 
@@ -238,7 +287,11 @@
     if (hyp(m[0].pos, me.pos) > 5 || !K.level(m[0])) return; L.met = 0.01; if (L.false) say(m[0], "You know too much.", 2); else { say(m[0], money(L.rest) + ". Count it at home.", 3); gets(L.rest); }
   }
   // what is left of it: whoever was seen may be named by her
-  function after() { const w = L.who, B = book(); if (B && !w.dead && roll(0x91) < (L.seen ? 0.6 : 0.1)) B.talks = { name: w.name, at: now() + 0.8 + roll(0x92) * 0.5 }; end("done"); }
+  function after() {
+    const w = L.who, B = book(); if (L.ruler != null) { end("done"); return; }            // (what comes out of that, the country finds out itself: ruler_dead.js)
+    if (L.pres) { if (B && roll(0x91) < (L.seen ? 0.8 : 0.4)) B.talks = { name: w.name, line: w.name + " says he knows who shot the President.", at: now() + 1 }; end("done"); return; }
+    if (B && !w.dead && roll(0x91) < (L.seen ? 0.6 : 0.1)) B.talks = { name: w.name, at: now() + 0.8 + roll(0x92) * 0.5 }; end("done");
+  }
 
   /* ---- IT IS NOT DONE */
   function owes() { const B = book(); if (B && L.dep > 0) B.debt = { n: L.dep, at: now() + 0.5, guns: L.meet ? 2 : 1, line: "You took money for something." }; }
@@ -343,7 +396,7 @@
   const person = function (name) { let b = null; if (!name) return null; const look = function (p) { if (p && p.name === name && !p.dead) { b = p; return true; } }; if (CBZ.cityPersonsEach) CBZ.cityPersonsEach(look); else (CBZ.cityPeds || []).some(look); if (b && b._dormant) whole(b); return b; };
   function days(B) {
     const o = B.other; if (o && now() > o.at) { const m = person(o.name); if (!m || hyp(m.pos, P().pos) > 90 && K.unseen(m.pos)) { B.other = null; if (m) m._hitMark = false; if (m && CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(m, { fromX: m.pos.x + 2, fromZ: m.pos.z, byPlayer: false }, "shot"); }, 0); msg("City Desk", o.name + " was found shot. Nobody has been arrested."); K.save(); } }
-    const t = B.talks; if (t && now() > t.at && K.free()) { B.talks = null; msg("City Desk", "Police have arrested " + t.name + ", who has told them who was paid."); if (CBZ.cityMissed && CBZ.cityMissed.accuse) CBZ.cityMissed.accuse("murder", P().pos); K.save(); }
+    const t = B.talks; if (t && now() > t.at && K.free()) { B.talks = null; msg("City Desk", t.line || "Police have arrested " + t.name + ", who has told them who was paid."); if (CBZ.cityMissed && CBZ.cityMissed.accuse) CBZ.cityMissed.accuse("murder", P().pos); K.save(); }
   }
 
   /* ---- THE VICE PRESIDENT AT HIS LUNCH: he is there from one to half past two, with his detail */
@@ -364,11 +417,14 @@
     const B = book(), me = P(); if (!B || !me || !me.pos) return; if (me.dead) { if (L) L.fell = true; return; } days(B); collector(B, d); police(d); lunch(d); if (coolT > 0) coolT -= d;
     if (!L) {
       // (a save opened with one in it: it goes on if both are still about)
-      if (B.live && lived > 6) { const q = B.live, w = person(q.who) || (q.k === "night" ? { name: q.who, gender: q.d.g, pos: { x: 1e6, y: 0, z: 1e6 }, ghost: true } : null), m = q.vp ? null : person(q.name); B.live = null; if (w && KINDS[q.k] && (m || q.vp || KINDS[q.k].step && q.k !== "debt") && q.ph === "on") { L = { d: q.d || null, s: q.s || "", go: 0, k: q.k, who: w, mark: m, name: q.name, pay: q.pay, dep: q.dep, at: q.at, vp: q.vp, ph: "on", t: 0, known: true, line: "Half is paid.", where: "", meet: q.k === "rich" || q.k === "vp" }; if (m) { m._hitMark = true; wire(m); } pinOn(q.s === "back" ? w : m || spotOf(q.vp || q.d) || q.d, q.s === "back" ? w.name : q.name || q.d && q.d.name || "Eleven o'clock", L.line); keep(); } return; }
+      if (B.live && lived > 6) { const q = B.live, w = person(q.who) || (q.k !== "debt" ? ghost(q.who, q.g || q.d && q.d.g) : null), m = q.vp ? null : person(q.name); B.live = null; if (w && KINDS[q.k] && (m || q.vp || q.pres || q.ruler != null || KINDS[q.k].step && q.k !== "debt") && q.ph === "on") { L = { d: q.d || null, s: q.s || "", go: 0, k: q.k, who: w, mark: m, name: q.name, pay: q.pay, dep: q.dep, at: q.at, vp: q.vp, ph: "on", t: 0, known: true, line: "Half is paid.", where: "", meet: !!q.meet, ruler: q.ruler, from: q.from, pres: q.pres }; if (m) { m._hitMark = true; wire(m); } pinOn(q.s === "back" ? w : q.ruler != null || q.pres ? place() : m || spotOf(q.vp || q.d) || q.d, q.s === "back" ? w.name : q.name || q.d && q.d.name || "Eleven o'clock", L.line); keep(); } return; }
+      // (every other day, to a man with a name; and not on a day somebody has come to him)
+      if (coolT <= 0 && lived > 140 && B.rang !== K.day() && B.last !== K.day() && (B.done >= 2 || (g.respect | 0) >= 25) && K.hour() > 10.5 && K.hour() < 21.5 && !((g.wanted | 0) > 0) && !(CBZ.cityNoTime && CBZ.cityNoTime()) && !rules()) { B.rang = K.day(); if (hash(K.day(), 3.7, 0x3b1) < 0.5 && rings()) return; }
       const h = K.hour(); if (coolT > 0 || lived < 100 || B.last === K.day() || h < 9.5 || h > 23 || rules() || !K.free() || !K.outside() || D || CBZ.hitmanJobs && CBZ.hitmanJobs.state && safe(function () { return CBZ.hitmanJobs.state(); }, null)) return; if (CBZ.cityMayCome && !CBZ.cityMayCome("want")) { coolT = 20; return; }
       if (!open()) coolT = 25; return;
     }
     L.t += d; const w = L.who;
+    if (L.ph === "ring") { if (L.t > 300 || L.mark && L.mark.dead) end("nobody rang back"); return; }
     if (L.ph === "come" || L.ph === "ask") {
       /* WHOEVER HAS BEEN SENT TO HIM waits till the street is quiet, and is not called away by anything (he is led: city/errand.js). What comes to
          nothing, because they shoot too long or somebody has hurt him, is not lost: another comes the same day. */
@@ -386,18 +442,26 @@
     if (L.then && (L.then[0] -= d) <= 0) { const t = L.then[1]; L.then = null; if (alive(w)) say(w, t, 5); } if (L.left > 0 && (L.left -= d) <= 0) letGo(w);
     if (L.ph === "on") {
       if (own(L)) { KINDS[L.k].step(d); return; }
+      if (L.pres) { const c = first(); if (GONE === L.pres || c && c.sid !== L.pres || L.mark && L.mark.dead) { done(); return; } undone(); return; }
+      if (L.ruler != null) {
+        const Fr = lands(), t = Fr && Fr.towns[L.ruler], m = t && t.mayor; if (!Fr) return; if (L.mark && L.mark.dead) { done(); return; } if (m && m !== L.mark && m.name === L.name) { L.mark = m; m._hitMark = true; wire(m); }
+        else if (m && m.name !== L.name && !m.dead) { msg(w.name, L.name + " is out of that house. Keep it."); end("not there any more"); return; }
+        undone(); return;
+      }
       if (L.mark && L.mark.dead) { done(); return; }
       if (L.mark && K.gone(L.mark) && !L.vp) { const m = person(L.name); if (m) { L.mark = m; m._hitMark = true; wire(m); } else if ((L.goneT = (L.goneT || 0) + d) > 20) { msg(w.name, "Left town, they say. Keep it, and lose my number."); end("left town"); return; } }
       undone(); return;
     }
     if (L.ph === "lost") { undone(); return; } if (L.ph === "paid") { if ((g.wanted | 0) > 0) L.seen = true; if (L.t > L.wait) pays(); return; } if (L.ph === "meet") meeting(d);
   }
+  // (the President's death is told by presidency.js)
+  let GONE = null, heardP = false; const hear = function () { const Z = CBZ.presidency; if (heardP || !Z || !Z.onAssassinated) return; heardP = true; Z.onAssassinated(function (e) { GONE = e && e.victim && e.victim.sid || null; }); };
   let acc = 0, WAS = null;
   CBZ.onUpdate(46.77, function (dt) {
     if (CFG.WANTS === false || g.mode !== "city" || CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; if (L && L.mark) L.mark._hitMark = false; L = null; D = null; V = null; MEN = []; M = null; lived = 0; coolT = 60; } if (g.state !== "playing" || !w || !E()) return;
-    if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; step(d);
+    if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; hear(); step(d);
   });
   // somebody else he has robbed or cheated sends for it as well: owes(sum, what is said, how many men, in how many days)
   const sends = function (n, line, men, days) { const B = book(); if (B && !B.debt && n > 0) { B.debt = { n: up50(n), at: now() + (days || 0.5), guns: men || 1, line: line }; K.save(); } };
-  CBZ.wants = { KINDS: KINDS, owes: sends, end: end, rows: rows, state: function () { return L ? { k: L.k, ph: L.ph, who: L.who, mark: L.mark, name: L.name, pay: L.pay, dep: L.dep, q: L.q || null, vp: L.vp || null } : null; }, collector: function () { return D; }, live: function () { return L; }, force: function (k) { if (L) end("tools"); coolT = 0; lived = Math.max(lived, 101); return open(k); } };
+  CBZ.wants = { KINDS: KINDS, owes: sends, end: end, rows: rows, state: function () { return L ? { k: L.k, ph: L.ph, who: L.who, mark: L.mark, name: L.name, pay: L.pay, dep: L.dep, q: L.q || null, vp: L.vp || null } : null; }, collector: function () { return D; }, live: function () { return L; }, force: function (k) { if (L) end("tools"); coolT = 0; lived = Math.max(lived, 101); return open(k); }, ring: function (k) { if (L) end("tools"); coolT = 0; return rings(k); } };
 })();

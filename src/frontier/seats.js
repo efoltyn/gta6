@@ -71,6 +71,8 @@
     const n=Math.max(2,Math.floor(l/.95));for(let i=0;i<n;i++)for(const e of [-1,1]){const u=-l/2+(i+.5)*l/n;furn(k,"chair",c.d+(along?e*.95:u),c.t+(along?u:e*.95),along?-e:0,along?0:-e,{tone:k.tone});k.hb(c.d+(along?e*.36:u),k.fy+.775,c.t+(along?u:e*.36),along?.3:.22,.006,along?.22:.3,PAPER);}over(k,c.d,c.t,{drop:.8,r:6});};
 
   if(!window.THREE)return;
+  // somebody has shot whoever sat there (ruler_dead.js): his flag comes down half way, and goes up again
+  F.seatHalf=(i,on)=>{const q=S[i]&&S[i].cloth;if(!q||q.half===!!on||!q.m)return;q.half=!!on;q.m.position.y=q.y-(on?q.h*.42:0);q.m.updateMatrix();q.m.updateMatrixWorld(true);};
   // ================================================================ the parcel
   function yard(A,s,k,q){
     const O=C.outskirts;if(!O||!O.Frame||!O.mats||!F.finishPaint)return;const T=O.mats(),K=new O.Frame(A.root,s.x,0,s.z,s.ry),box=(m,x,y,z,w,h,d,ry)=>K.box(m,x,y,z,w,h,d,ry||0,0,0),M={stone:T.conc(0xb9b2a3),stoneB:T.conc(0x9a9488),iron:T.paint(0x20242a),brick:T.paint(0x7a4536),cap:T.conc(0xcfc8b8),hedge:T.paint(0x35502f),lamp:T.glow(0xffe6b8,1.2),water:T.paint(0x2f5662),brass:T.paint(0x9a7d3a)};
@@ -78,7 +80,7 @@
     pth(HD+EDGE,p0,wide);
     // two clipped bushes at the porch, and at every size its flag to the right of the walk
     for(const e of [-1,1]){const x=e*(k===1?4.6:k===2?7.4:11);box("hedge",x,.5,p0+.9,k===1?1.6:3.4,1,1.1);K.solid(x-(k===1?.8:1.7),x+(k===1?.8:1.7),p0+.35,p0+1.45,0,.9);}
-    const fx=k===1?6.2:k===2?8.4:10.5,fz=p0+(k===3?9:6),P=W(s,fx,fz);if(C.flags&&C.flags.pole){C.flags.pole(A.root,{x:P.x,y:0,z:P.z,height:q.pole,base:true,finial:k===3?"eagle":"ball",id:F.realm.id(s.i)});K.solid(fx-.4,fx+.4,fz-.4,fz+.4,0,3);}
+    const fx=k===1?6.2:k===2?8.4:10.5,fz=p0+(k===3?9:6),P=W(s,fx,fz);if(C.flags&&C.flags.pole){const f=C.flags.pole(A.root,{x:P.x,y:0,z:P.z,height:q.pole,base:true,finial:k===3?"eagle":"ball",id:F.realm.id(s.i),instance:false});s.cloth=f&&f.cloth?{m:f.cloth,y:f.cloth.position.y,h:q.pole,half:false}:null;F.seatHalf(s.i,!!(F.rulerDead&&F.rulerDead.mourns(s.i)));K.solid(fx-.4,fx+.4,fz-.4,fz+.4,0,3);}
     // and on two small poles across the walk the flags of its friends (moves.js: a pact)
     if(C.flags&&C.flags.pole)F.realm.of(s.i).allies.slice(0,2).forEach((a,n)=>{const x=-fx-n*2.6,w=W(s,x,fz);C.flags.pole(A.root,{x:w.x,y:0,z:w.z,height:q.pole*.66,base:true,finial:"ball",id:F.realm.id(a)});K.solid(x-.35,x+.35,fz-.35,fz+.35,0,3);});
     for(let i=0;i<k*2;i++)post((i%2?-1:1)*(wide+1),p0+4+Math.floor(i/2)*(k===3?6.4:9),2.9);
