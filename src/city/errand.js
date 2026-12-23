@@ -24,12 +24,13 @@
   const CBZ = window.CBZ;
   if (!CBZ) return;
 
-  function fit(p) {
+  // (crowd: a figure of the street crowd will do as well; whoever takes one keeps it, peds.js cityPersonWake)
+  function fit(p, crowd) {
     return !!(p && p.pos && p.group && !p.dead && !(p.ko > 0) && !p.child && !p.isPlayer && !p.vendor && !p.staffPost && !p.gang && !p.faction && !p.inCar &&
       !p.companion && !p.controlled && !p.recruited && !p.restraint && !p.rage && !p._parked && !p._vip && !p.isBoss && !p.frontierMayor && !p._occupySrc &&
       // (somebody walks him already: a rich man with his guard, a principal's own, a man in another scene. The tycoon who was to rob the
       // jeweller stood on the spot between two files that each moved him, twice of two times)
-      !p._milli && !p._milliGuard && !p._vipGuard && !p._protUnit && !p._powerOf && !p._nightJob && !p._scene && !p._op && !p._ladder && !p._killer && !p._motelGuest && !p._clubLine && !p._boardOwn && !p._crowd && !p._mob && !p._thief &&
+      !p._milli && !p._milliGuard && !p._vipGuard && !p._protUnit && !p._powerOf && !p._nightJob && !p._scene && !p._op && !p._ladder && !p._killer && !p._motelGuest && !p._clubLine && !p._boardOwn && (crowd || !p._crowd) && !p._mob && !p._thief &&
       p.kind === "civilian" && p.state !== "sit" && p.state !== "flee" && !(p.npcWanted > 0) && !(p.alarmed > 0) && !p.hostage && !p.vagrant && !p.moveOrder && !(p.enterT > 0));
   }
   function toward(a, b, m) { const L = Math.hypot(a.x - b.x, a.z - b.z) || 1; return { x: a.x + (b.x - a.x) / L * m, z: a.z + (b.z - a.z) / L * m }; }

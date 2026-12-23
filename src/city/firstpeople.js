@@ -304,19 +304,27 @@
     M.live = CBZ.mission.start({ id: "errand", title: "For " + who, giver: who, announce: false, reward: n, stages: [
       { id: "there", text: "To the door of " + to.name, goal: "reach", at: { x: to.x, z: to.z }, label: to.name, radius: 3.4, onDone: function () { putDown(to); if (CBZ.sfx) safe(function () { CBZ.sfx("pickup"); }, 0); } },
       { id: "back", text: "Back to " + who, goal: "reach", at: { x: m.x, z: m.z }, label: who, radius: 4.5, onDone: function () { m.n++; m.all++; M.to = null; M.quiet = LIVED + 8; save(); say(M.p, m.n >= PAYS.length ? lastWord(m) : "That was quick. " + spoken(n).replace(/^./, function (c) { return c.toUpperCase(); }) + "."); } }] });
-    say(M.p, "Leave it at the door. Then come back to me."); carry(CBZ.playerChar || null);
+    say(M.p, "Leave it at the door. Then come back to me."); carry(CBZ.playerChar || null); M.age = 0;
   }
   const ERRAND = { low: function () { return !(CBZ.workoff && CBZ.workoff.vic(M.p)); }, who: function () { return M.p && !onIt() && free() && level(M.p) && hyp(M.p.pos, P().pos) < 5 ? M.p : null; }, name: function () { return M.p ? first(M.p.name) : ""; }, set: function () {
     const X = CBZ.workoff && CBZ.workoff.vic(M.p); if (X) return X;                                 // (somebody has sent him to this man: city/workoff.js)
     const m = errand(), Y = m && CBZ.packet ? CBZ.packet.words(M.p, m) : null, more = Y ? Y.set : []; if (Y && Y.only) return more;      // (ten packets: city/packet.js)
-    if (!m || !M.p || onIt() || m.n >= PAYS.length || !M.to) return more;
+    if (!m || !M.p || onIt() || m.n >= PAYS.length || !M.to || jobbed()) return more;
     return [{ id: "errand-yes", label: "Accept", fn: take }, { id: "errand-no", label: "Reject", fn: function () { M.to = null; M.quiet = LIVED + 900; say(M.p, "Then somebody else.", 2); } }];
   } };
   TALKS.push(ERRAND);
   // (another man's money in his coat, or somebody standing before him who wants an answer: this one keeps his forty dollars to himself)
-  const busy = function () { return !!(CBZ.workoff && CBZ.workoff.coat && CBZ.workoff.coat()) || !hears(M.p) || !!speaker(ERRAND); };
+  // (nor to a man who does something for somebody else already: he offered it to one who stood guard at a door, and would have said no to his yes)
+  const jobbed = function () { return !!(CBZ.mission && CBZ.mission.busy && CBZ.mission.busy()) || !!(CBZ.wants && CBZ.wants.at()); };
+  const busy = function () { return jobbed() || !!(CBZ.workoff && CBZ.workoff.coat && CBZ.workoff.coat()) || !hears(M.p) || !!speaker(ERRAND); };
+  // a parcel that does not come: after twelve minutes he has sent somebody else, and there is no more of it today
+  const LATE = 720;
+  function late(m, dt) {
+    if (!onIt() || M.live.stageId() !== "there" || (M.age = (M.age || 0) + dt) < LATE) return; M.live.retire("too late"); M.to = null; carry(null); m.n = PAYS.length; save();
+    if (M.p && !gone(M.p) && CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "messages", from: first(M.p.name), text: "Keep the parcel. I sent somebody else.", priority: 2 }); }, 0);
+  }
   function errandMan(dt) {
-    const m = errand(), me = P(); if (!m && M.p && !onIt()) { if (!gone(M.p)) off(M.p); if (HELD) carry(null); M.p = null; } if (!m || !me || !me.pos) return; const D = hyp(m, me.pos);
+    const m = errand(), me = P(); if (m) late(m, dt); if (!m && M.p && !onIt()) { if (!gone(M.p)) off(M.p); if (HELD) carry(null); M.p = null; } if (!m || !me || !me.pos) return; const D = hyp(m, me.pos);
     if (!M.p) { if (D > 95 || D < 9 && !curtain() || m.dead >= day() - 1 || (M.t -= dt) > 0) return; M.t = 1; const lot = m.l ? ((CBZ.city.arena && CBZ.city.arena.lots) || []).filter(function (l) { return l && Math.round(l.cx) === m.l[0] && Math.round(l.cz) === m.l[1]; })[0] : null, p = bring(m, lot && doorway(lot), lot && lot.building, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; m.name = p.name; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
     const p = M.p; if (gone(p)) { if (p.dead) { m.dead = day(); m.who = (m.who | 0) + 1; save(); if (onIt()) M.live.retire("he is dead"); if (HELD) carry(null); } M.p = null; return; }
     if (p._leaves) { if (HELD) carry(null); M.p = null; return; }                                    // (he has packed up and gone: city/workoff.js)
