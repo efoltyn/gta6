@@ -52,7 +52,7 @@
   const ENGINE = {
     hatch: "i4", vista: "i4", van: "i4", "tesla-3": "ev", "tesla-s": "ev", kanzler: "v8", "tesla-x": "ev", "tesla-y": "ev", cybertruck: "ev",
     suv: "v6", interceptor: "v6", ambulance: "v6", pickup: "v8", pursuit: "v8", muscle: "v8c", lowrider: "v8c",
-    bearcat: "v8", semi: "i6", armored: "i6", tanker: "i6",
+    bearcat: "v8", semi: "i6", armored: "i6", tanker: "i6", firetruck: "midi6",
     porsche: "flat6", ferrari: "mid8", enzo: "mid12", aventador: "mid12", veyron: "mid12",
     saetta: "mid12g", obelisk: "v12", lido: "v12c", massiv: "v8t",
   };
@@ -494,7 +494,7 @@
   };
   const ENG_OF = {
     i4: ["i4", {}], v6: ["vee", { n: 3, cover: 0x2c2f34, rib: 0x5b6067, plen: 0xb3b8bd }], v8: ["vee", { n: 4, cover: 0x7d838a, rib: 0xa5abb1 }],
-    v8c: ["vee", { n: 4, carb: 1, cover: 0xb8bcc0, rib: 0x7a7e82, block: 0x9a3410 }], i6: ["i6", {}],
+    v8c: ["vee", { n: 4, carb: 1, cover: 0xb8bcc0, rib: 0x7a7e82, block: 0x9a3410 }], i6: ["i6", {}], midi6: ["i6", {}],      // (a pumper's: across its tail, behind the hatch there, emergencykit.js)
     flat6: ["flat6", {}], mid8: ["mid", { n: 4 }], mid12: ["mid", { n: 6 }], ev: ["ev", {}],
     // the Saetta's: black crackle, the ribs in gold. The Obelisk's: twelve under one long lid of satin alloy. The Massiv's: a turbo each, in the valley
     mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
@@ -990,7 +990,7 @@
       const y0 = e1 * R[a] + e5 * R[a + 1] + e9 * R[a + 2] + e13, y1 = e1 * R[b] + e5 * R[b + 1] + e9 * R[b + 2] + e13, y2 = e1 * R[c] + e5 * R[c + 1] + e9 * R[c + 2] + e13;
       // under the skin (a wheel well, the undertray, a lamp's back): not the hood's
       const zm = clamp((zl + zh) / 2, zMin, zMax), yh = Math.max(y0, y1, y2);
-      if (yh < (F.box ? q.rim(zm) : q.rim(zm) - 0.05)) continue;
+      if (yh < (F.box ? q.rim(zm) : q.rim(zm) - 0.05) || Math.min(y0, y1, y2) > q.top(0, zm) + 0.45) continue;          // (nor what hangs half a metre over it: a tractor's sun visor went up with the hood)
       const x0 = e0 * R[a] + e4 * R[a + 1] + e8 * R[a + 2] + e12, x1 = e0 * R[b] + e4 * R[b + 1] + e8 * R[b + 2] + e12, x2 = e0 * R[c] + e4 * R[c + 1] + e8 * R[c + 2] + e12;
       if (x0 * x1 > 0 && x1 * x2 > 0 && Math.min(Math.abs(x0), Math.abs(x1), Math.abs(x2)) > q.cutX(zm) + 0.35) continue;
       near.push(t); NP.push([x0, y0, z0, x1, y1, z1, x2, y2, z2]);
@@ -1310,7 +1310,7 @@
     out.hp = hp; out.stage = stageOf(car); out.kind = k; out.ev = k === "ev"; out.rear = rear; out.runs = hp > 0 && !(car && car._husk);
     out.leak = !!k && hp < 85 && !(car && car._husk);
     if (root) {
-      if (F) _at.set(0, F.top(0, (F.z0 + F.z1) / 2) - 0.12, (F.z0 + F.z1) / 2); else _at.set(0, 0.8, ((root.userData && root.userData.vehicleDims && root.userData.vehicleDims.length) || 4.4) * 0.34);
+      if (F) _at.set(0, F.top(0, (F.z0 + F.z1) / 2) - 0.12, (F.z0 + F.z1) / 2); else _at.set(0, 0.8, ((root.userData && root.userData.vehicleDims && root.userData.vehicleDims.length) || 4.4) * (rear ? -0.34 : 0.34));
       root.updateWorldMatrix(true, false); root.localToWorld(_at);
       out.at.x = _at.x; out.at.y = _at.y; out.at.z = _at.z;
     }

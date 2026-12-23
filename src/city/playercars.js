@@ -1055,6 +1055,33 @@
     return putMesh(root, rboxGeo(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), r == null ? 0.02 : r), mat,
       (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   }
+  /* A DOOR OF PLATE, for the trucks that are built and not lofted (the tractor, the
+     armoured truck, the tanker): the same contract as loftDoor's leaf (a group door_<id>
+     hinged at its front edge, userData.carDoor), so whatever opens a saloon's opens this.
+       side id, x the outer skin, t how thick, z0 z1 its back and front edge, y0 y1, belt
+       zu     where the front of its frame is at the top (a raked pillar stands before it)
+       extra(g, X, Z)  what is bolted on: X(d) is d metres out of the skin, Z(z) the car's z
+     The hole behind it is the builder's: the cab is walls round a room, not a block. */
+  function plateDoor(root, o) {
+    const s = o.side, t = o.t || 0.06, hz = o.z1, g = new THREE.Group(), Z = (z) => z - hz, X = (d) => s * d, y1 = o.y1, zu = o.zu != null ? o.zu : o.z1 - 0.006, wt = o.win1 != null ? o.win1 : y1 - 0.07, wb = o.win0 != null ? o.win0 : o.belt + 0.012;
+    g.name = "door_" + o.id; g.position.set(s * o.x, 0, hz);
+    RBX(g, o.paint, X(-t), X(0), o.y0, wb, Z(o.z0 + 0.006), Z(o.z1 - 0.006), 0.014); RBX(g, o.paint, X(-t), X(-0.004), wt, y1, Z(o.z0 + 0.006), Z(zu), 0.014); RBX(g, o.paint, X(-t), X(-0.004), wb - 0.01, y1, Z(o.z0 + 0.006), Z(o.z0 + 0.085), 0.014);
+    barBetween(g, o.paint, [X(-t * 0.5), wb - 0.02, Z(o.z1 - 0.045)], [X(-t * 0.5), wt + 0.02, Z(zu - 0.035)], 0.075, Math.max(0.04, t * 0.8));
+    // the pane, cut to the pillar's rake, seen from both sides
+    { const p = [[o.z0 + 0.07, wb - 0.01], [o.z1 - 0.05, wb - 0.01], [zu - 0.04, wt + 0.01], [o.z0 + 0.07, wt + 0.01]].map((q) => [X(-t * 0.45), q[1], Z(q[0])]), v = [], n = []; for (const T of [[0, 1, 2], [0, 2, 3], [2, 1, 0], [3, 2, 0]]) for (const i of T) v.push(p[i][0], p[i][1], p[i][2]); for (let i = 0; i < 12; i++) n.push(i < 6 ? (s > 0 ? -1 : 1) * -1 : (s > 0 ? -1 : 1), 0, 0); const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); G._shared = true; const m = new THREE.Mesh(G, o.glass); m.castShadow = false; m.userData.carGlass = true; m.userData.carPaneId = "door_" + o.id; g.add(m); }
+    // inside: a card, a rest for the arm, a strap; outside: a pull, and what it hangs on
+    const ln = o.z1 - o.z0, zc = Z((o.z0 + o.z1) / 2), dk = o.dark; RBX(g, dk, X(-t - 0.022), X(-t + 0.002), o.y0 + 0.05, wb - 0.05, Z(o.z0 + 0.07), Z(o.z1 - 0.07), 0.008); RBX(g, dk, X(-t - 0.075), X(-t - 0.018), wb - 0.27, wb - 0.21, zc - ln * 0.24, zc + ln * 0.20, 0.018); rodBetween(g, o.chrome, [X(-t - 0.05), wb - 0.10, zc + ln * 0.16], [X(-t - 0.05), wb - 0.10, zc + ln * 0.34], 0.010);
+    const hy = o.pull != null ? o.pull : wb - 0.14, hq = Z(o.z0 + 0.16); RBX(g, o.chrome, X(0.004), X(0.034), hy - 0.022, hy + 0.022, hq - 0.09, hq + 0.09, 0.010); for (const y of [lerpN(o.y0, wb, 0.18), lerpN(o.y0, wb, 0.82)]) CYLX(g, o.hinge || o.chrome, 0.020, 0.13, X(0.010), y, -0.010, "y", 10);
+    if (o.extra) o.extra(g, X, Z);
+    g.userData.carDoor = { id: o.id, side: s, row: o.row || 0, z0: o.z0, z1: o.z1, len: ln, hx: s * o.x, hz: hz, y0: o.y0, belt: wb, y1: y1, handle: { x: s * 0.030, y: hy, z: hq, tilt: 0 } };
+    for (const m of g.children) { m.castShadow = false; m.userData.noSeal = true; }
+    root.add(g); return g;
+  }
+  // the walls of a cab round the hole a plate door closes: floor, back, front and what is left of the sides
+  function cabTub(root, mat, o) {
+    const t = o.t || 0.08; RBX(root, mat, -o.x, o.x, o.y0, o.floor, o.zB, o.zF, 0.03); RBX(root, mat, -o.x, o.x, o.floor - 0.04, o.y1, o.zB, o.zB + 0.09, 0.03); RBX(root, mat, -o.x, o.x, o.floor - 0.04, o.y1, o.zF - 0.09, o.zF, 0.03);
+    for (const s of [1, -1]) { RBX(root, mat, s * (o.x - t), s * o.x, o.floor - 0.04, o.y1, o.zB, o.z0 - 0.004, 0.02); RBX(root, mat, s * (o.x - t), s * o.x, o.floor - 0.04, o.y1, o.z1 + 0.004, o.zF, 0.02); }
+  }
   function CYLX(root, mat, r, len, x, y, z, axis, seg, rb, open) {
     const g = cylGeoK(r, rb == null ? r : rb, len, seg || 16, open);
     if (axis === "x") return putMesh(root, g, mat, x, y, z, 0, 0, -Math.PI / 2);
@@ -2960,7 +2987,7 @@
     });
 
     // the cab: lower tub, roof, rear wall, pillars, glass
-    RBX(root, paint, -T.cabX, T.cabX, T.floor, T.belt, T.cabB, T.cabF, 0.07);
+    const DZ0 = 3.712, DZ1 = 4.700; cabTub(root, paint, { x: T.cabX, y0: T.floor, floor: T.floor + 0.24, y1: T.belt, zB: T.cabB, zF: T.cabF, z0: DZ0, z1: DZ1 });
     RBX(root, paint, -T.cabX + 0.01, T.cabX - 0.01, 2.92, T.roof, T.cabB, T.roofF, 0.09);
     RBX(root, paint, -T.cabX, T.cabX, T.belt - 0.04, 2.96, T.cabB, T.cabB + 0.11, 0.03);
     RBX(root, glass, -0.42, 0.42, 2.32, 2.76, T.cabB - 0.012, T.cabB + 0.004, 0.01);
@@ -2968,14 +2995,10 @@
       RBX(root, paint, s * (T.cabX - 0.08), s * T.cabX, T.belt - 0.04, 2.96, T.cabB, 3.72, 0.02);       // panel behind the door glass
       RBX(root, paint, s * (T.cabX - 0.08), s * T.cabX, 2.86, 2.96, T.cabB, T.roofF, 0.02);            // door header
       RBX(root, paint, s * (T.cabX - 0.08), s * T.cabX, T.belt - 0.04, 2.9, 4.66, 4.72, 0.01);         // vent post
-      RBX(root, glass, s * (T.cabX - 0.03), s * (T.cabX - 0.012), T.belt + 0.01, 2.87, 3.72, 4.67, 0.01);
+      plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: T.cabX + 0.004, t: 0.075, z0: DZ0, z1: DZ1, zu: 4.655, y0: T.floor + 0.055, y1: 2.862, belt: T.belt - 0.03, paint: paint, glass: glass, dark: trim, chrome: chrome, pull: 1.845 });
       RBX(root, glass, s * (T.cabX - 0.03), s * (T.cabX - 0.012), T.belt + 0.01, 2.78, 4.71, 4.86, 0.01);
       barBetween(root, paint, [s * (T.cabX - 0.05), T.belt - 0.02, T.cabF - 0.02], [s * (T.cabX - 0.05), 2.95, T.roofF - 0.02], 0.10, 0.10);
-      // door shut lines, handle, grab handles, cab marker
-      RBX(root, trim, s * (T.cabX - 0.002), s * (T.cabX + 0.006), T.floor + 0.05, T.belt - 0.02, 3.70, 3.715, 0.002);
-      RBX(root, trim, s * (T.cabX - 0.002), s * (T.cabX + 0.006), T.floor + 0.05, T.belt - 0.02, 4.695, 4.71, 0.002);
-      RBX(root, trim, s * (T.cabX - 0.002), s * (T.cabX + 0.006), T.floor + 0.05, T.floor + 0.065, 3.70, 4.71, 0.002);
-      RBX(root, chrome, s * T.cabX, s * (T.cabX + 0.025), 1.82, 1.87, 3.78, 3.98, 0.01);
+      // (the door is a door: plateDoor above) grab handles, cab marker
       rodBetween(root, chrome, [s * (T.cabX + 0.05), 1.25, 4.86], [s * (T.cabX + 0.05), 2.45, 4.86], 0.018);
       rodBetween(root, chrome, [s * (T.cabX + 0.05), 1.25, 3.55], [s * (T.cabX + 0.05), 2.30, 3.55], 0.018);
       RBX(root, marker, s * T.cabX, s * (T.cabX + 0.02), 1.90, 1.97, 4.88, 4.97, 0.01);
@@ -3035,7 +3058,7 @@
       zTR: T.cabB + 0.14, zTF: T.roofF - 0.06, roofW: (T.cabX - 0.1) * 2,
       beltY: T.belt, roofY: 2.90,
       floorY: T.floor + 0.28, rows: 1, seatLayout: "cab2",
-      doorSpans: [[3.72, 4.70]],
+      doorSpans: [[DZ0, DZ1]], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ0, z1: DZ1 })),
     });
 
     /* ---- 6. WHEELS ---------------------------------------------------------
@@ -4141,6 +4164,8 @@
     BODY: BODY,
     // curved solids for the non-loft bodies (semi, motorcycle, CIT truck)
     shape: SHAPE,
+    // and their doors, with the cab they shut (the tractor, the armoured truck, the tanker)
+    plateDoor: plateDoor, cabTub: cabTub,
   };
   /* ============================================================
      CBZ.carCabinAudit() — THE RATCHET for this wave.

@@ -101,6 +101,8 @@
     const zTail = ctx.rearZ != null ? ctx.rearZ : (L ? L.cavity.z0 - 0.03 : null);
     if (L && zTail != null) {
       const C = L.cavity;
+      // a hatch with an engine behind it (the pumper): it opens and shuts, and nobody is put in there
+      if (L.kind === "engine") return { kind: "engine", lid: true, cap: 0, floorY: C.floorY, zc: (C.z0 + C.z1) / 2, depth: 0, halfX: 0, topY: C.topY, tubX: null, stand: { x: 0, z: zTail - 0.75 }, top: { x: 0, y: 1.45, z: zTail }, fold: null };
       if (L.kind === "boot") {
         const z0 = C.z0, z1 = C.z1;
         let zc = (z0 + z1) / 2, half = C.halfX;
@@ -172,7 +174,10 @@
     return null;
   }
   // the lid of whichever kind, 0 shut .. 1 up
-  function poseLid(car, T, t) { return T.end ? (CBZ.carHoodPose ? CBZ.carHoodPose(car, t, T.end) : false) : (CBZ.carLidPose ? CBZ.carLidPose(car, t) : false); }
+  function poseLid(car, T, t) {
+    if (T.kind === "engine") { const f = frameOf(car), m = f && f.getObjectByName("fire_motor"); if (m) m.visible = t > 0.001 && !(car._parts && car._parts.motor); }
+    return T.end ? (CBZ.carHoodPose ? CBZ.carHoodPose(car, t, T.end) : false) : (CBZ.carLidPose ? CBZ.carLidPose(car, t) : false);
+  }
   // (a hood that a crash tore off is open for good)
   function openAlready(car) { const T = specOf(car); if (T && T.end) return CBZ.carHoodState && CBZ.carHoodState(car, T.end) === "gone" ? 1 : 0; return CBZ.carLidOpenT ? CBZ.carLidOpenT(car) : 0; }
   // the pose a body holds in it: on his side across the car, head to the
