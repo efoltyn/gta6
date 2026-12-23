@@ -82,7 +82,7 @@
        - `add(t){ if (arguments.length>1) { ...this.add(arguments[i])... }
          ... t.parent=this, this.children.push(t) ... }` — the variadic form
          recurses through `this.add`, i.e. through this wrapper.
-       - `attach(t){ ... this.add(t) ... }`
+       - `attach(t){ ... this.add(t) ... }` (r128; in r187 it does not, see below)
        - `copy(t, recursive){ ... this.add(n.clone()) ... }`
        - grep: nothing outside src/vendor touches `children.push(`, so no
          module builds a parent link behind Object3D's back.
@@ -105,16 +105,25 @@
     for (const k in origAdd) if (k.endsWith("Wrapped")) wrappedAdd[k] = origAdd[k];
     wrappedAdd._cbzLightPinWrapped = true;
     _proto.add = wrappedAdd;
+    // (r187's attach() hangs the child in itself, past add)
+    const origAttach = _proto.attach;
+    if (origAttach) _proto.attach = function (o) {
+      const r = origAttach.apply(this, arguments);
+      if (o && o.isPointLight) reg.point.add(o); else if (o && o.isSpotLight) reg.spot.add(o);
+      return r;
+    };
   }
 
   // a light reaches the shader only when its whole parent chain is visible
   // and it hangs off the live scene (r128 projectObject semantics). Our own
   // suppression channel is layers.mask, NOT .visible, so this reads the
-  // game's intent even for lights we culled last frame.
+  // game's intent even for lights we culled last frame. (`=== false`, as three
+  // asks it: a room whose switch was never set to anything is drawn, and its
+  // lamp was then one more than the pin knew of.)
   function wantsOn(l) {
-    if (!l.visible) return false;
+    if (l.visible === false) return false;
     let o = l;
-    while (o.parent) { o = o.parent; if (!o.visible) return false; }
+    while (o.parent) { o = o.parent; if (o.visible === false) return false; }
     return o === CBZ.scene;
   }
 

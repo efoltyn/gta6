@@ -350,6 +350,32 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\tif ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) && ! ( object.geometry && object.geometry._cbzNoDraw ) ) {",
     1, "shadow pass: _cbzNoDraw"],
 
+  // ---- A PROGRAM ASKED FOR IN THE MIDDLE OF A PICTURE LEAVES THE PICTURE ITS LAMPS ----
+  // compile() takes its own light state for the length of the question and then left IT behind
+  // as the current one: renderStateStack.pop() gives back what compile itself had put there. Asked
+  // outside a picture that is nothing. But core/drawpack.js asks for a new sheet's program (CBZ.
+  // programTicket) while three walks the scene for a picture, and every lamp the walk found after
+  // that was hung on the stand-in's list, on top of the lamps that were there already: the picture
+  // was lit by one to three point lights more or fewer than the pin allows (core/lightpin.js), and
+  // since their number is in the key of every lit program, all of them were built again for that one
+  // picture: 63 with 4 lamps in place of 3 at the 40th second of play, 60 with 1 behind the loading
+  // card (looks/r109/minute/city.programs.json), and the frames after waited 1.1 s for them.
+  ["build/three.module.js",
+    "\t\t\tcurrentRenderState = renderStateStack.pop();\n\t\t\tif ( _nodesHandler !== null ) _nodesHandler.renderEnd();\n\n\t\t\treturn materials;",
+    "\t\t\tcurrentRenderState = renderStateStack.pop();\n\t\t\tif ( renderStateStack.length > 0 ) { // CBZ: inside a picture: that picture's own again\n\n\t\t\t\tcurrentRenderState = renderStateStack[ renderStateStack.length - 1 ];\n\t\t\t\tif ( _clippingEnabled === true ) clipping.setGlobalState( _this.clippingPlanes, currentRenderState.state.camera );\n\n\t\t\t}\n\n\t\t\tif ( _nodesHandler !== null ) _nodesHandler.renderEnd();\n\n\t\t\treturn materials;", 1, "compile: the picture keeps its lights"],
+  // ---- WHAT NO LAMP LIGHTS DOES NOT KNOW HOW MANY THERE ARE ----
+  // The number of lamps and of shadows was in the key of every program, also of those that have no
+  // light in them: glass that glows, a sign, a line, and the shadow map's own (MeshDepthMaterial).
+  // So with the sun's switch each of them was another program of the same text, and the shadow map's
+  // were asked for twice: it is drawn before a picture's lights are counted, so its first one was
+  // keyed with the picture before (13 and 7 of them at the 40th second, same record).
+  ["build/three.module.js",
+    "\t\t\tconst parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray );",
+    "\t\t\tconst _cbzLit = materialNeedsLights( material ) === true; // CBZ: (an unlit one's key has no lamps in it)\n\t\t\tconst parameters = programCache.getParameters( material, _cbzLit ? lights.state : _cbzNoLights, _cbzLit ? shadowsArray : _cbzNoLights.point, scene, object, _cbzLit ? currentRenderState.state.lightProbeGridArray : _cbzNoLights.point );", 1, "getProgram: unlit keys"],
+  ["build/three.module.js",
+    "\t\tfunction materialNeedsLights( material ) {\n",
+    "\t\tconst _cbzNoLights = { sun: [], directional: [], point: [], spot: [], rectArea: [], hemi: [], spotLightMap: [], sunShadowMap: [], directionalShadowMap: [], pointShadowMap: [], spotShadowMap: [], sunShadowCascade: [], sunShadowMatrix: [], numSpotLightShadowsWithMaps: 0, numLightProbes: 0 };\n\n\t\tfunction materialNeedsLights( material ) {\n", 1, "getProgram: no lights"],
+
   // ---- THE OLD PROGRAM STANDS IN FOR THE NEW ONE, AND NEW ONES COME TWO A FRAME ----
   // Whether the sun casts is in every lit program's key. When it was switched on (a phone's
   // quality tier, forty seconds into play) every lit thing whose new program was not linked
