@@ -1735,6 +1735,9 @@
     if (ped.rage || ped.surrender || ped.state === "fight" || ped.state === "flee" ||
         (ped.npcWanted | 0) || ped.bounty || ped._clubLine || ped._clubGoingIn) return false;
     if (ped._castNight === _nightShift) return false;    // already cast for this phase
+    // (his first day: he is who he was made. This counted as a change, and in the first two minutes of every game each
+    // of them was taken home, given another's name from the book and dressed anew, one every 1.2 s: 25 ms a time)
+    if (!_nightShift && !ped._dayCast) { ped._castNight = false; return false; }
     const A = pedArena();
     const d = A && A.districtAt ? A.districtAt(ped.pos.x, ped.pos.z) : null;
     if (_nightShift && !d) return false;                 // night cast needs a district read
