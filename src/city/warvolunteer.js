@@ -29,7 +29,7 @@
 
    One record, saved with the city. Cost: nothing without a war; a look four times a
    second with one.
-   PUBLIC: CBZ.warVolunteer = { side(), at(war), state(), sign(), step(dt) }
+   PUBLIC: CBZ.warVolunteer = { side(), at(war), duty(), state(), sign(), step(dt) }
    LOAD: after city/warcalled.js (the hall), city/frontvisit.js (the place).
 ============================================================ */
 (function () {
@@ -40,7 +40,7 @@
   const LINE_R = 420, STOOD = 45, PART = 0.4, MISSES = 3, GRACE = 240;         // m, s, of a short one, battles, s to get there
   const SITE_R = 700, UP_R = 1500, BEHIND = 230;                               // m: the sergeant is put there; "he is up there"; behind our men
   const NUM = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
-  let V = null, T = 0, acc = 0, W = null, desk = null, man = null, site = null, siteT = 0, said = [], saidT = 0, bus = false, down = null, shout = -99;
+  let V = null, T = 0, acc = 0, W = null, desk = null, man = null, site = null, siteT = 0, said = [], saidT = 0, bus = false, down = null, shout = -99, callW = null, callT = 0;
 
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function you() { const P = CBZ.player; return P && P.pos ? P.pos : null; }
@@ -102,6 +102,11 @@
     const k = desk; desk = null; if (!k) return; if (k.G.parent) k.G.parent.remove(k.G); k.tex.dispose(); k.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
     const i = k.col && CBZ.colliders ? CBZ.colliders.indexOf(k.col) : -1; if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
     if (k.p && !k.p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(k.p); });
+  }
+  // the second word after the news of the war itself: where one signs. Once a war, a minute into it
+  function called(w) {
+    if (!w || !W || W.warCall === w.id) return; if (callW !== w.id) { callW = w.id; callT = T; return; } if (T - callT < 60) return; W.warCall = w.id;
+    if (!V && CBZ.cityFeed) CBZ.cityFeed("Men are wanted for the front. They sign by the town hall door, " + money(PAY) + " a battle.", null, { app: "news", from: "City Desk" });
   }
   function table(w, P) {
     if (desk) {
@@ -213,7 +218,7 @@
   function load() { const o = W && W.volunteer; V = o && o.w ? { war: o.w, foe: o.f, stage: o.s === "line" ? "line" : "road", serg: o.g || "Hale", k: o.k | 0, kb: 0, fought: o.b | 0, missed: o.m | 0, got: o.d | 0, n: -1, here: 0, secs: 0, on: false, late: false, t: T } : null; site = null; down = null; said = []; send(man); man = null; }
 
   function look(dt) {
-    const P = you(), w = war(); if (!P) return; table(w, P); talk(dt); if (!V) { if (man && unseen(man.pos.x, man.pos.z, 60)) { send(man); man = null; } return; }
+    const P = you(), w = war(); if (!P) return; called(w); table(w, P); talk(dt); if (!V) { if (man && unseen(man.pos.x, man.pos.z, 60)) { send(man); man = null; } return; }
     if (office()) { quit(); return; }                                                               // (now it is his war altogether)
     const O = PW().warOf ? PW().warOf(V.war) : null; if (!O) { quit(); return; }
     wounded(P); if (!V) return; if (O.ended || !w) { peace(O); return; }
@@ -227,6 +232,8 @@
 
   CBZ.warVolunteer = {
     step: step, sign: function () { return sign(null); },
+    // he shoots because he was told to: at the line, with the rifle they gave him (city/wanted.js: that is no crime)
+    duty: function () { const P = you(); return !!(V && V.stage === "line" && site && P && d2(P, site) < 1100); },
     side: function () { return V && V.stage === "line" && !office() ? home() : null; },
     at: function (w) { const P = you(), q = V && w && V.war === w.id ? front(w) : null; return !!(q && P && d2(P, q) < UP_R); },
     state: function () { return V ? { war: V.war, foe: V.foe, stage: V.stage, sergeant: V.serg, killed: V.k, fought: V.fought, missed: V.missed, got: V.got, here: Math.round(V.here), man: man, site: site, desk: desk && desk.p } : { stage: null, desk: desk && desk.p, table: desk && { x: desk.x, z: desk.z, h: desk.h } }; },
