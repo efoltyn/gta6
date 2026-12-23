@@ -1017,7 +1017,9 @@
     // it, a second design of the same thing. What stays here is the clinic's
     // deep entrance canopy on two posts (the door a fallen player wakes
     // outside), measured off the shell like everything on the front.
-    const CANOPY_TOP = 2.52;
+    // (five metres deep and right under the plate it hid the hospital's whole name from anybody on the pavement: owner,
+    // 2026-12-23, "signs are blocked by things right in front of the sign". From behind him, 2.2 m up, all of it shows now)
+    const CANOPY_TOP = 2.4;
     function frontOf(lt, bw, bd) {
       const nx = lt.door.nx, nz = lt.door.nz, alongZ = Math.abs(nx) > 0.5;
       const half = alongZ ? bw / 2 : bd / 2, span = alongZ ? bd : bw;
@@ -1043,7 +1045,7 @@
       // never past the kerb: the shell stands `setback` inside its lot line and
       // the footway runs FOOTWAY beyond that (a rural lane has no footway)
       const setback = ((f.alongZ ? lt.w - bw : lt.d - bd) / 2) || 0;
-      const D = Math.min(er ? 5.0 : 1.3, setback + (kit ? FOOTWAY : 1.2) - 0.45), th = er ? 0.28 : 0.14;
+      const D = Math.min(er ? 2.6 : 1.3, setback + (kit ? FOOTWAY : 1.2) - 0.45), th = er ? 0.2 : 0.14;
       if (D < 0.8) return;
       const y0 = CANOPY_TOP - th;
       const cx0 = f.x + f.nx * D / 2, cz0 = f.z + f.nz * D / 2;
