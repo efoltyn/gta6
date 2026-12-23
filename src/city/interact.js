@@ -1592,7 +1592,7 @@
   // a feared ped hands over cash without a fight
   I.register("ped:civ", { id: "ped-shakedown", slot: "k", prio: 42, bad: true, canShow: (p) => !isKo(p) && fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
   // (Recruit is city/playergang.js's: the question, and what he says to it.)
-  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, role: "dealer", canShow: (p) => !isKo(p), needsItem: drugIn, label: "Sell", onSelect: (p) => CBZ.cityDealTo(p) });
+  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, role: "dealer", thumb: true, canShow: (p) => !isKo(p) && !(p.boughtT && CBZ.now - p.boughtT < 8000), needsItem: drugIn, label: "Sell", onSelect: (p) => CBZ.cityDealTo(p) });
 
   // ---- LIVING PED, slot L ----
   I.register("ped:civ", { id: "ped-leave-crew", slot: "l", prio: 50, bad: true, canShow: (p) => !isKo(p) && crewmate(p), label: "Quit", onSelect: () => CBZ.cityLeaveGang && CBZ.cityLeaveGang() });

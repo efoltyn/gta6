@@ -56,6 +56,11 @@
   function lotBy(k) { const a = A(); return k && ((a && a.lots) || []).filter(function (l) { return l && Math.round(l.cx) === k[0] && Math.round(l.cz) === k[1]; })[0] || null; }
   function shops(q, r0, r1) { const a = A(); return ((a && a.lots) || []).filter(function (l) { if (!l || l.demolished || !l.building || !l.building.door || !nameOf(l) || !SHOPS.test(l.kind || "")) return false; const d = Math.hypot(l.cx - q.cx, l.cz - q.cz); return d >= r0 && d <= r1 && !!K.beside(l); }); }
 
+  /* THEY SHUT NOW (city/shopnight.js), and Sal's evening goes on till one: whose shop is open late is asked first, he is
+     told till when, and an hour after that nobody stands before a dark window any more. */
+  const till = function (l) { const q = l && CBZ.shopHours ? CBZ.shopHours(l.kind, nameOf(l), l) : null; return !q ? 99 : q[1] < q[0] ? q[1] + 24 : q[1]; };
+  const shuts = function (l) { const t = till(l); return t > 24 ? "" : " They shut at " + (t === 12 ? "noon" : t === 24 ? "midnight" : K.num(t > 12 ? t - 12 : t)) + "."; };
+
   /* ---- WHO. The first two are who they are; the third is Vic, if he has ever carried anything for him; after that, whoever it is */
   const FIRST = [{ name: "Lucia Fonte", g: "f", age: 62, wears: "blouse", how: "counts", owes: 4000, has: 3000 }, { name: "Dino Rask", g: "m", age: 38, wears: "leather", how: "hits", owes: 5000, has: 3500 }];
   function man() { const w = K.ledger(), m = w && w.first && w.first.man; return m && m.all > 0 && m.name && !(m.dead >= day() - 1) ? m : null; }
@@ -63,7 +68,7 @@
     const M0 = motel(); if (!M0) return null; const i = B.k; let c = null;
     if (i >= 2 && !B.vic && man()) c = { i: i, who: "vic", name: man().name, g: "m", owes: VOWES, has: VIC };
     else {
-      const L = shops(M0, 70, 430), used = B.used || (B.used = []); if (!L.length) return null; const f = L.filter(function (l) { return used.indexOf(Math.round(l.cx) + "," + Math.round(l.cz)) < 0; }), Q = f.length ? f : L, l = Q[Math.floor(H(i, 3, 0x711) * Q.length) % Q.length];
+      let L = shops(M0, 70, 430); const longest = L.reduce(function (a, l) { return Math.max(a, till(l)); }, 0); L = L.filter(function (l) { return till(l) >= Math.min(22, longest); }); const used = B.used || (B.used = []); if (!L.length) return null; const f = L.filter(function (l) { return used.indexOf(Math.round(l.cx) + "," + Math.round(l.cz)) < 0; }), Q = f.length ? f : L, l = Q[Math.floor(H(i, 3, 0x711) * Q.length) % Q.length];
       used.push(Math.round(l.cx) + "," + Math.round(l.cz)); if (used.length > 8) used.shift(); c = Object.assign({ i: i, lot: [Math.round(l.cx), Math.round(l.cz)] }, FIRST[i] || other(i));
     }
     B.k = i + 1; B.cur = c; if (c.who === "vic") B.vname = c.name; K.save(); return c;
@@ -76,8 +81,8 @@
   function told(B, c, again) {
     const f = K.first(c.name), at = c.who === "vic" ? null : lotBy(c.lot);
     if (c.who === "vic") { const m = man(); post("There's one more. " + c.name + ". Two thousand. He hands out parcels on a corner, you know the kind."); if (m && CBZ.fullMap && CBZ.fullMap.setWaypoint) K.safe(function () { CBZ.fullMap.setWaypoint(m.x, m.z, f); }, 0); return; }
-    if (B.k === 1 && !again) post("It's Sal. You can work some of it off. " + c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + ". Ask nicely. I'm by the motel till one.");
-    else post((B.list ? "" : "Tonight: ") + c.name + ", " + nameOf(at) + ". " + money(c.owes) + "."); pin(at, c.name);
+    if (B.k === 1 && !again) post("It's Sal. You can work some of it off. " + c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + "." + shuts(at) + " Ask nicely. I'm by the motel till one.");
+    else post((B.list ? "" : "Tonight: ") + c.name + ", " + nameOf(at) + ". " + money(c.owes) + "." + shuts(at)); pin(at, c.name);
   }
 
   /* ---- WHAT HE HAS IN HIS COAT */
@@ -98,7 +103,7 @@
   function owesDef(par) {
     const c = function () { const B = book(), q = B && B.cur; return q && q.who !== "vic" && q.i % 2 === par ? q : null; }; let last = null; const L = function () { return c() || last || FIRST[0]; };
     return { get name() { return L().name; }, get g() { return L().g; }, get age() { return L().age; }, get wears() { return L().wears; }, get tough() { return L().how === "hits" ? 1 : 0; }, near: 95,
-      here: function () { const q = c(); if (q) last = q; return !!q && !q.done && evening(); }, at: function () { const l = lotBy(L().lot); return l ? K.beside(l) : null; },
+      here: function () { const q = c(); if (q) last = q; return !!q && !q.done && evening() && late() < till(lotBy(q.lot)) + 1; }, at: function () { const l = lotBy(L().lot); return l ? K.beside(l) : null; },
       says: function () { const q = L(); return q.how === "counts" ? [q.i ? "I know what you're here for. Come away from the door." : "I was wondering who they'd send."] : q.how === "hits" ? [q.i === 1 ? "He sends boys now." : "I told the last one. Now I'm telling you."] : ["No. Please. Not tonight."]; },
       down: function () { const B = book(), q = c(); if (B && q && !q.done) gets(B, q.owes, "hard"); },
       ask: function (  ) {
@@ -165,6 +170,6 @@
     if (CFG.WORKOFF === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; lived = 0; HEARD.clear(); CO.clear(); } if (g.state !== "playing" || !w || w.origin !== "debtor") return;
     if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; if (!P() || !P().pos || !CBZ.cityErrand || lived < 6) return; const B = book(); if (!B) return; turns(B); if (P().dead) return; CO.tick(d); street(d);
   });
-  CBZ.workoff = { working: function () { const B = book(); return !!(B && owes() && !(K.ledger().first && K.ledger().first.owed && K.ledger().first.owed.kept) && (B.cur && B.k > 1 || B.has || B.last != null && B.last >= day() - 1)); }, vic: vic, feel: feel, vname: V,
+  CBZ.workoff = { working: function () { const B = book(); return !!(B && owes() && !(K.ledger().first && K.ledger().first.owed && K.ledger().first.owed.kept) && (B.cur && B.k > 1 || B.has || B.last != null && B.last >= day() - 1)); }, vic: vic, coat: function () { const B = book(); return !!(B && (B.has || B.cur && !B.cur.done)); }, feel: feel, vname: V,
     state: function () { const B = book(); return B ? { k: B.k, n: B.n, day: B.day, cur: B.cur && { name: B.cur.name, who: B.cur.who || "", done: !!B.cur.done }, has: B.has | 0, vic: B.vic || "", debt: g.cityDebt, list: !!B.list, end: B.end || "", there: Object.keys(CO.men) } : null; } };
 })();

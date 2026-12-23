@@ -257,6 +257,10 @@
       // a stale build-time coordinate.
       at: spec.at || null,
       pose: spec.pose || null,
+      // HE COMES WITH THE THING HE STANDS ON (a boat's crew: city/captain.js). His station is the hull you stand on
+      // yourself: never six metres off, never out of your sight, so by the rule below he never came at all, and the
+      // skipper sailed alone. The hull was not there a moment ago; whoever is aboard her is there with her, once.
+      came: !!spec.came,
       near: spec.near != null ? +spec.near : 170,
       far: spec.far != null ? +spec.far : 320,
       ped: null, adopted: false, lost: false, fails: 0,
@@ -320,7 +324,7 @@
     // camera faces, so he is posted there unconditionally (maxDistance was
     // 1e9: a desk you drove straight at was "in view" from 170 m in, refused
     // all the way, and manned only once you were inside and turned round).
-    if (CBZ.npcMintSafe && !CBZ.npcMintSafe(p.x, p.z, 6)) return false;
+    if (!p.came && CBZ.npcMintSafe && !CBZ.npcMintSafe(p.x, p.z, 6)) return false;
 
     // PIN ONLY WHAT STANDS. peds.js's posted-staff brain roots a body at its
     // slot and returns from move() BEFORE the seated branch, so pinning a body
@@ -337,11 +341,12 @@
     const o = { pin: !willSeat, face: p.face, src: "staff:" + p.venue, job: p.job, aggr: 0.12, armed: false };
     if (p.archetype) o.archetype = p.archetype;
     if (p.opts) for (const k in p.opts) o[k] = p.opts[k];
+    if (p.came) o.allowVisibleSpawn = true;                    // (drawn from his first frame)
     if (o.seed) { if (CBZ.seedStream) o.rng = CBZ.seedStream(o.seed); delete o.seed; }          // somebody in particular: the same face each time (city/neighbours.js)
     let ped = null;
     try { ped = CBZ.cityPostNpc(p.x, p.z, o); } catch (e) { ped = null; }
     if (!ped) { p.fails++; return false; }
-    ped._venueStaff = p.venue;
+    ped._venueStaff = p.venue; p.came = false;
     if (p.job) ped.job = p.job;               // TRUTHFUL job: the Lv.N pill reads it
     if (p.pose && CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, p.pose); } catch (e) {} }
 
