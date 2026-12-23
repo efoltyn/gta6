@@ -9742,9 +9742,10 @@
           // HOLD): the hand-typed Euler that lived here put the fist 47 cm out
           // beside the head at chin height. A body that stops calling lets go.
           const HP = CBZ.human && CBZ.human.phoneHold;
-          const callMode = p.reportState === "phone" ? "ear" : (p.state === "film" && ch.parts.la ? "film" : null);
+          const onCall = p.reportState === "phone" || p._onCall === true;      // (_onCall: a call that is nobody's report, city/president_rings.js)
+          const callMode = onCall ? "ear" : (p.state === "film" && ch.parts.la ? "film" : null);
           if (HP && ch._phoneHold && ch._phoneHold !== callMode) { HP.release(ch, "r"); HP.release(ch, "l"); }
-          if (p.reportState === "phone") {
+          if (onCall) {
             if (HP) HP(ch, "ear", { arm: "r" });
             else {
               ch.parts.ra.rotation.set(-0.55, -0.55, -0.35);   // hand to ear

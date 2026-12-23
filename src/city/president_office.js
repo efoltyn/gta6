@@ -108,6 +108,14 @@
   let CLOCK = 0;                   // real seconds of city play, this file's clock
   function P() { return CBZ.presidency || null; }
   function day() { try { return CBZ.worldDay ? (CBZ.worldDay() | 0) : 0; } catch (e) { return 0; } }
+  /* THREE CLOCKS IN ONE OFFICE. day() is the pace day, two and a half minutes: the vote, the treasury, the cell. People do
+     not live by it: whoever comes in with a good morning comes once a morning (sunDay), and a pile of folders lies on the
+     desk for four of them, ten minutes (round), counted from the hour he was sworn in. */
+  function sunDay() { try { return CBZ.dayCount ? CBZ.dayCount() | 0 : day(); } catch (e) { return day(); } }
+  const ROUND = 4;
+  function round() { return Math.floor((day() - (M.base || 0)) / ROUND); }
+  function inWords(n, bare) { return CBZ.paceWords ? CBZ.paceWords(n, bare) : "soon"; }
+  function greeting() { const h = hour(); return h < 12 ? "Good morning, Mr. President." : h < 18 ? "Good afternoon, Mr. President." : "Good evening, Mr. President."; }
   function hour() { try { return CBZ.citySunHour ? +CBZ.citySunHour() : 12; } catch (e) { return 12; } }
   function status() {
     const p = P();
@@ -1064,7 +1072,7 @@
     if (!gate.ok) return null;
     let via = gate.phone ? "phone" : m.via;
     if (via === "any") via = (m.urgent || m.expires < 60) ? "aide" : (liveFolders() < FOLDERS_MAX ? "folder" : "phone");
-    if (via === "folder" && M.folders.length >= FOLDERS_MAX + 1) via = "phone";
+    if (via === "folder" && liveFolders() >= FOLDERS_MAX + 1) via = "phone";
     m.channel = via;
     if (via === "folder") addFolder(m);
     else if (via === "aide") M.aideQ.push(m);
@@ -1418,6 +1426,8 @@
   // ============================================================
   function addFolder(m) {
     const f = { m: m, state: "closed", day: day(), mesh: null, blocked: null, failed: null };
+    // (what is signed is carried off when the next one needs the place)
+    for (let i = 0; i < M.folders.length && M.folders.length > FOLDERS_MAX; i++) { const q = M.folders[i]; if (q.state !== "closed" && q.state !== "open" && READ.f !== q) { dropFolder(q); M.folders.splice(i--, 1); } }
     M.folders.push(f);
     refreshBlocked(f);
     paintCover(f);
@@ -1497,11 +1507,14 @@
         ignore(f.m, "folder");
         M.flags.unsigned = (M.flags.unsigned | 0) + 1;
       }
-      if (f.mesh) { disposeMesh(f.mesh); f.mesh = null; }
-      for (const k of ["coverTex", "slipTex", "memoTex"]) if (f[k]) { try { f[k].dispose(); } catch (e) {} }
+      dropFolder(f);
     }
     M.folders = keep;
     layoutFolders();
+  }
+  function dropFolder(f) {
+    if (f.mesh) { disposeMesh(f.mesh); f.mesh = null; }
+    for (const k of ["coverTex", "slipTex", "memoTex"]) if (f[k]) { try { f[k].dispose(); } catch (e) {} }
   }
 
   // ---- reading: the camera leans over the page ------------------------------
@@ -2113,6 +2126,8 @@
     if (visit) { AIDE.lent = null; guestOut(p, visit); return; }
     if (!p || p.dead) return;
     AIDE.out = p;
+    // (he works down the hall: he walks back to his day, he does not go home)
+    if (AIDE.lent === "vp" && CBZ.presidentStaff && CBZ.presidentStaff.takeBack && CBZ.presidentStaff.takeBack("vp", p)) { AIDE.lent = null; return; }
     walkOut(p, AIDE.lent ? "presoffice:" + AIDE.lent : "presoffice:aide");
     if (AIDE.lent && CBZ.presidentStaff && CBZ.presidentStaff.wentOut) { try { CBZ.presidentStaff.wentOut(AIDE.lent); } catch (e) {} }
     AIDE.lent = null;
@@ -2220,14 +2235,16 @@
     holdAt(AIDE.ped, faceTo(AIDE.ped, player()));
     const ped = AIDE.ped;
     if (AIDE.m.visit) { visitTalk(ped, AIDE.m); return true; }
-    converse(AIDE.m, "aide", function () {
+    const said = function () {
       AIDE.talking = false;
       M.holdUntil = Math.max(M.holdUntil, CLOCK + 6);               // (his last words first, then the telephone)
       M.later.push({ at: CLOCK + 2.6, fn: function () {
         if (AIDE.ped !== ped || AIDE.phase !== "talk") return;
         aideOut();
       } });
-    });
+    };
+    // (who has a talk of his own, not one line with a yes and a no: the Vice President and his telephone, city/president_rings.js)
+    if (AIDE.m.speak) AIDE.m.speak(ped, said); else converse(AIDE.m, "aide", said);
     return true;
   }
   /* ============================================================
@@ -2856,7 +2873,7 @@
     if (M.missed.length) return speaker(M.missed[M.missed.length - 1].who, false) + " tried to reach you, sir.";
     if (live) return live === 1 ? "There's one folder waiting on your desk." : "There are " + live + " folders on your desk, sir.";
     const hr = hour();
-    return hr < 12 ? "Good morning, Mr. President." : hr < 18 ? "Good afternoon, Mr. President." : "Working late, sir?";
+    return hr < 18 ? greeting() : "Working late, sir?";
   }
   function releaseSecretary() { if (SEC.ped) unpost(SEC.ped); SEC.ped = null; SEC.tries = 0; }
   function tickSecretary() {
@@ -3090,10 +3107,11 @@
       ifIgnored: function () { news(F.ignoredNews || ("White House stalls on " + C.title), { cat: "POLITICS" }); },
     };
   }
-  function issueFolders(d) {
-    if (M.folderDay === d) return;
+  function issueFolders() {
+    const rd = round(), d = day();
+    if (M.folderDay === rd) return;
     closeFolderDay();
-    M.folderDay = d;
+    M.folderDay = rd;
     if (!seated()) return;
     const n = h01(d * 3.3, 11, 7717) < 0.45 ? 3 : 2;
     const gens = [crisisFolder, secFolder, ecoFolder, peopleFolder];
@@ -3172,7 +3190,7 @@
     const pol = E.polling != null ? Math.round(E.polling) + "%" : Math.round(s.approval || 0) + "%";
     return offer({
       id: "p:election:" + E.voteDay, via: "phone", topic: "address", who: whoOf("whip"), expires: 150,
-      line: "Sir, the country votes on day " + E.voteDay + ". We're polling at " + pol + ". One more address before the vote could move it.",
+      line: "Sir, the country votes " + inWords(E.voteDay - day()) + ". We're polling at " + pol + ". One more address before the vote could move it.",
       yes: { label: "Address", order: "address", reply: "I'll tell the networks." },
       no: { label: "Decline", reply: "I hope it's loud, sir." },
     });
@@ -3235,7 +3253,7 @@
       : "The cell in the Saltlands has all the guns it needs.";
     return offer({
       id: "p:plot:" + day(), via: "phone", urgent: true, topic: "security", who: whoOf(role), expires: 150, wait: 25,
-      line: e.again ? "Sir, it is about the attack " + (e.gate ? "on the house" : "at the market") + ". You never gave us your word, and it is tomorrow." : "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few days at most.",
+      line: e.again ? "Sir, it is about the attack " + (e.gate ? "on the house" : "at the market") + ". You never gave us your word, and they come within the hour." : "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few hours at most.",
       yes: { label: "Stop them", reply: "We'll watch every road. I'll call you when we have them.", run: function () { const p = P(); if (p && p.guardPlot) p.guardPlot(); } },
       no: { label: "Wait", reply: "Then keep away from the windows, sir.", run: function () { const p = P(); if (p && p.letPlot) p.letPlot(); } },
       missedLine: "Intelligence called about a threat. Nobody picked up.",
@@ -3276,12 +3294,12 @@
     return W[hh % 12] + (hh < 12 ? " in the morning" : hh < 18 ? " this afternoon" : " tonight");
   }
   function chiefVisit(first) {
-    if (!first && M.chiefDay === day()) return null;
+    if (!first && M.chiefDay === sunDay()) return null;
     // (nobody comes in with the day while a crowd is in the house: she comes when it is over)
     if (CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) { M.later.push({ at: CLOCK + 20, fn: function () { chiefVisit(first); } }); return null; }
     // no Chief of Staff, nobody walks in with the day
     if (CBZ.presidentStaff && CBZ.presidentStaff.vacant && CBZ.presidentStaff.vacant("chief")) return null;
-    M.chiefDay = day();
+    M.chiefDay = sunDay();
     const s = S();
     const PP = CBZ.presidentPublic;
     const C = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
@@ -3290,7 +3308,7 @@
       bits.push(C.chiefBrief);
     } else {
       if (first) bits.push("Welcome, Mr. President. Protesters are packing the front gate, and the press room is full downstairs.");
-      else bits.push("Good morning, Mr. President.");
+      else bits.push(greeting());
       const sch = scheduleWords();
       if (sch) bits.push(sch);
       const wait = waitingCalls();
@@ -3300,13 +3318,13 @@
         bits.push(m.missedLine || (speaker(m.who, false) + " tried to reach you and went ahead without you."));
       }
       M.missed = wait;
-      if (M.flags.unsigned) { bits.push(M.flags.unsigned === 1 ? "One folder went unsigned yesterday. It's been noticed." : M.flags.unsigned + " folders went unsigned yesterday. It's been noticed."); M.flags.unsigned = 0; }
+      if (M.flags.unsigned) { bits.push(M.flags.unsigned === 1 ? "One folder went back unsigned. It's been noticed." : M.flags.unsigned + " folders went back unsigned. It's been noticed."); M.flags.unsigned = 0; }
       const live = liveFolders();
       if (!first && live) bits.push(live + (live === 1 ? " folder" : " folders") + " on your desk.");
-      if (s.election && s.election.voteDay != null && s.election.voteDay - s.day <= 2 && s.election.voteDay >= s.day) bits.push("The vote is on day " + s.election.voteDay + ".");
+      if (s.election && s.election.voteDay != null && s.election.voteDay - s.day <= 2 && s.election.voteDay >= s.day) bits.push("The country votes " + inWords(s.election.voteDay - s.day) + ".");
     }
     return offer({
-      id: "a:chief:" + day() + (first ? ":first" : ""), via: "aide", urgent: true, topic: "schedule", who: whoOf("chief"), expires: 200,
+      id: "a:chief:" + sunDay() + (first ? ":first" : ""), via: "aide", urgent: true, topic: "schedule", who: whoOf("chief"), expires: 200,
       briefOnly: true,
       line: bits.join(" "),
       yes: { label: "Understood" },
@@ -3323,10 +3341,11 @@
     on("sworn", function (e) {
       SPAWN.pending = true; SPAWN.until = CLOCK + 30; SPAWN.relocs = 0; SPAWN.settle = 0; SPAWN.sat = false;
       M.phoneQ.length = 0; M.aideQ.length = 0; M.missed.length = 0; M.flags = {};
-      M.morningDay = day(); M.chiefDay = day();      // the welcome below IS today's visit
+      M.morningDay = M.chiefDay = sunDay();          // the welcome below IS today's visit
+      M.base = day(); M.folderDay = -1;
       M.approvalMorning = null;
       // the headline itself arrives through presidency.js's big() -> news()
-      M.later.push({ at: CLOCK + 1.0, fn: function () { if (M.folderDay !== day()) issueFolders(day()); } });
+      M.later.push({ at: CLOCK + 1.0, fn: issueFolders });
       M.later.push({ at: CLOCK + 2.2, fn: function () { chiefVisit(true); } });
       M.lastCallEnd = CLOCK;       // first call no sooner than CALL_GAP after taking office
     });
@@ -3408,20 +3427,20 @@
   let checkAcc = 0;
   function worldChecks() {
     if (!seated()) return;
-    const s = S(), T = s.threat || {}, d = day();
+    const s = S(), T = s.threat || {}, d = day(), rd = round(), sd = sunDay();
     if (M.approvalMorning == null) M.approvalMorning = Math.round(s.approval || 0);
-    if (T.intel && T.members > 0 && btn("bureau").ok && M.flags.raidDay !== d) { M.flags.raidDay = d; bureauCall(); }
-    if ((s.approval || 0) < 35 && M.flags.whipDay !== d && btn("address").ok) { M.flags.whipDay = d; whipCall(); }
+    if (T.intel && T.members > 0 && btn("bureau").ok && M.flags.raidDay !== rd) { M.flags.raidDay = rd; bureauCall(); }
+    if ((s.approval || 0) < 35 && M.flags.whipDay !== rd && btn("address").ok) { M.flags.whipDay = rd; whipCall(); }
     const E = s.election || {};
     if (E.voteDay != null && E.voteDay - d >= 1 && E.voteDay - d <= 2 && M.flags.electionCall !== E.voteDay && btn("address").ok) {
       M.flags.electionCall = E.voteDay; campaignCall();
     }
-    if ((s.treasury || 0) < 6000 && (M.flags.taxDay == null || d - M.flags.taxDay >= 2) && btn("taxup").ok) { M.flags.taxDay = d; treasuryCall(); }
+    if ((s.treasury || 0) < 6000 && M.flags.taxDay !== rd && btn("taxup").ok) { M.flags.taxDay = rd; treasuryCall(); }
     if (s.wall && s.wall.ordered && !M.flags.wallCall) { M.flags.wallCall = true; M.later.push({ at: CLOCK + 50, fn: ambassadorWall }); }
     const drop = (M.approvalMorning | 0) - Math.round(s.approval || 0);
-    if (drop >= 5 && M.flags.pressDay !== d && btn("address").ok) { M.flags.pressDay = d; pressAide(drop); }
+    if (drop >= 5 && M.flags.pressDay !== rd && btn("address").ok) { M.flags.pressDay = rd; pressAide(drop); }
     // the Chief of Staff's morning walk-in: the first time you are in the office each day
-    if (M.morningDay !== d && ROOM.rec && inOffice(ROOM.rec)) { M.morningDay = d; chiefVisit(false); }
+    if (M.morningDay !== sd && hour() < 20 && ROOM.rec && inOffice(ROOM.rec)) { M.morningDay = sd; chiefVisit(false); }
     for (let i = 0; i < M.folders.length; i++) if (M.folders[i].state === "closed") refreshBlocked(M.folders[i]);
   }
 
@@ -3480,7 +3499,7 @@
       const R = site && site.rect;
       if (R && Pp.pos.x > R.minX - 20 && Pp.pos.x < R.maxX + 20 && Pp.pos.z > R.minZ - 20 && Pp.pos.z < R.maxZ + 20) {
         SPAWN.pending = true; SPAWN.until = CLOCK + 20; SPAWN.relocs = 0; SPAWN.settle = 0; SPAWN.sat = false;
-        if (M.morningDay !== day()) { M.morningDay = day(); M.later.push({ at: CLOCK + 5, fn: function () { chiefVisit(false); } }); }
+        if (M.morningDay !== sunDay()) { M.morningDay = sunDay(); M.later.push({ at: CLOCK + 5, fn: function () { chiefVisit(false); } }); }
       }
     }
     if (!SPAWN.pending) return;
@@ -3652,9 +3671,10 @@
   if (CBZ.onNewDay) {
     CBZ.onNewDay(function (d) {
       try {
-        if (!seated()) { closeFolderDay(); M.folderDay = d; return; }
+        if (M.folderDay === round()) return;
+        if (!seated()) { closeFolderDay(); M.folderDay = round(); return; }
         M.approvalMorning = null;
-        issueFolders(d);
+        issueFolders();
       } catch (e) {}
     });
   }
@@ -3713,7 +3733,7 @@
     checkAcc += dt;
     if (checkAcc >= 2) {
       checkAcc = 0;
-      if (seated() && M.folderDay !== day()) issueFolders(day());
+      if (seated()) issueFolders();
       if (!hush) worldChecks();
       if (!seated()) {
         // no President in this chair: nothing rings, nobody walks in
@@ -3786,10 +3806,13 @@
     if (!near) return out;
     const presGame = !!(CBZ.presGame && CBZ.presGame.on);
     const top = topFolder();
-    if (top && (presGame || Pp._propSeat)) out.push({ id: "fold-open", label: liveFolders() > 1 ? "Folders " + liveFolders() : "Folder", run: function () { openFolder(topFolder()); } });
+    /* ON HIS FEET TOO. He begins standing in front of this desk, and what he can do at it was offered to whoever sat down
+       first, which nobody ever asked him to. Not in the first minute: somebody is speaking to him (city/president_rings.js) */
+    const open = presGame || Pp._propSeat || !(CBZ.presidentRings && !CBZ.presidentRings.been()) && !AIDE.ped;
+    if (top && open) out.push({ id: "fold-open", label: liveFolders() > 1 ? "Folders " + liveFolders() : "Folder", run: function () { openFolder(topFolder()); } });
     if (!M.ringing && seated() && waitingCalls().length > 0) out.push({ id: "phone-call", label: "Call back", run: placeCall });
     // from his chair: the list of everybody he can have brought in here
-    if (!M.ringing && seated() && CBZ.phoneOpen && MT() && (presGame || Pp._propSeat)) out.push({ id: "send-for", label: "Send for", run: function () { try { CBZ.phoneOpen("calls"); } catch (e) {} } });
+    if (!M.ringing && seated() && CBZ.phoneOpen && MT() && open) out.push({ id: "send-for", label: "Send for", run: function () { try { CBZ.phoneOpen("calls"); } catch (e) {} } });
     return out;
   }
   CBZ.presidentOffice = {
@@ -3798,6 +3821,7 @@
     news: news,
     dayLine: dayLine,
     ringing: function () { return !!M.ringing; },
+    here: function () { return inOffice(ROOM.rec); },
     cellCall: cellCall,
     callBack: callBack,
     deskPoint: deskPoint,
@@ -3843,7 +3867,7 @@
     audit: audit,
     // harness hooks only
     _M: M, _room: ROOM, _gateway: gateway, _answer: answer, _call: placeCall, _open: function () { openFolder(topFolder()); }, _sign: signFolder,
-    _return: returnFolder, _issue: function (d) { M.folderDay = -1; issueFolders(d == null ? day() : d); },
+    _return: returnFolder, _issue: function () { M.folderDay = -1; issueFolders(); },
     _relocate: function () { const r = office(); return r ? relocateToDesk(r) : false; }, _chief: chiefVisit,
     // ---- capture hooks (rAF frozen, stepSim ticks, no input) ----
     _placeAtDesk: function () {
@@ -3872,7 +3896,7 @@
       return m.id;
     },
     _openFolder: function (i) {
-      if (!liveFolders()) { M.folderDay = -1; issueFolders(day()); }
+      if (!liveFolders()) { M.folderDay = -1; issueFolders(); }
       const list = M.folders.filter(function (f) { return f.state === "closed"; }).sort(function (a, b) { return rank(b) - rank(a); });
       const f = list[(i | 0)] || list[0];
       if (!f) return null;

@@ -400,7 +400,7 @@
       s.retry[role] = day() + 1;
       scandal(2);
       emit("appointment", { role: role, name: c.name, ok: false, headline: "Senate rejects " + c.name + " for " + TITLE[role] });
-      return { ok: true, line: "The Senate voted " + surname(c.name) + " down. I'll have names tomorrow.", rejected: true };
+      return { ok: true, line: "The Senate voted " + surname(c.name) + " down. I'll find somebody else, sir.", rejected: true };
     }
     const loyal = c.trait === "loyal";
     const who = { name: c.name, gender: c.gender, sid: c.sid, trait: c.trait, loyalty: loyal ? 85 : 55, ideology: c.ideology || null };
@@ -1120,6 +1120,9 @@
       label: "Listen", canShow: free, onSelect: function () { const l = vpOpinion(); if (l) say(p, l, Math.min(5, 2 + l.length * 0.04)); } });
     CBZ.interactions.registerFor(p, { id: "pres-vp-talk", slot: "e", prio: 32, campaignSafe: true, forceYes: true,
       label: "Talk", canShow: free, onSelect: function () { vpTalk(p); } });
+    // he rings anybody you name (city/president_rings.js)
+    CBZ.interactions.registerFor(p, { id: "pres-vp-ring", slot: "i", prio: 31, campaignSafe: true, forceYes: true,
+      label: "Get me somebody", canShow: function () { return free() && !!CBZ.presidentRings; }, onSelect: function () { VP.talking = true; p._faceT = 4; CBZ.presidentRings.scene(p, function () { VP.talking = false; VP.tryAt = CLOCK + 2.5; }); } });
     wire(p, "vp");
   }
   // walked up to in his own office (or at the table): the same conversation a
