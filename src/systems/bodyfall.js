@@ -150,7 +150,11 @@
   function asJoints(q, tmp) { for (let k = 9; k > 0; k--) q[k].premultiply(tmp.copy(q[EASE_ON[k]]).invert()); }
   function easeNodes(ch) { const P = ch.parts, L = ch.low; return [ch.body, ch.neck, P.la, P.ra, L.la, L.ra, P.ll, P.rl, L.ll, L.rl]; }
   function hipsOf(ch, out) { const a = ch.parts.ll.matrixWorld.elements, b = ch.parts.rl.matrixWorld.elements; return out.set((a[12] + b[12]) / 2, (a[13] + b[13]) / 2, (a[14] + b[14]) / 2); }
-  CBZ.rigEase = function (ch, g) {
+  /* HIS ARMS LIE WHERE THEY FELL (stay: the solver laid him down, city/ragdoll.js). The keyed lie has its own place
+     for them, and the short way there from an arm thrown over his head is through the ground: hands went a quarter
+     of a metre into the road and came up on the other side, for no reason a man has. They stay as they landed until
+     he gets up (or somebody moves him: poke), and are blended from there. */
+  CBZ.rigEase = function (ch, g, stay) {
     const T = window.THREE;
     if (!T || !ch || !g || !ch.body || !ch.neck || !ch.parts || !ch.low || !ch.parts.ll) return false;
     const E = easeTmp(), e = ch._ease || (ch._ease = { q: Array.from({ length: 10 }, () => new T.Quaternion()), off: new T.Vector3(), d: new T.Vector3(), t: 0 });
@@ -161,7 +165,7 @@
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, e.q[k], E.s);
     asJoints(e.q, E.i);
     hipsOf(ch, e.off);                                       // in the world: the root is about to be put somewhere else
-    e.tied = false; e.t = EASE_T; e.w = 1;
+    e.tied = false; e.t = e.ta = EASE_T; e.w = e.wa = 1; e.stay = !!stay;
     // the solver throws an arm a little past what a man does on purpose, and is
     // drawn doing it: the everyday clamp comes back with the end of the blend,
     // not on its first frame
@@ -176,10 +180,11 @@
     const E = easeTmp(), N = easeNodes(ch), M = ch.model;
     M.position.sub(e.d); e.d.set(0, 0, 0);
     if (!e.tied) { e.tied = true; e.off.sub(g.position); }   // ..and rides the new root from here (he may still be sliding)
-    e.t -= dt;
-    if (e.t <= 0) { if (e.free) unbound(ch, false); ch._ease = null; return; }
+    if (e.stay && !(ch.fall && ch.fall.on && ch.fall.phase !== "getup")) e.stay = false;
+    e.t = Math.max(0, e.t - dt); if (!e.stay) e.ta -= dt;
+    if (e.t <= 0 && e.ta <= 0) { if (e.free) unbound(ch, false); ch._ease = null; return; }
     if (e.free) unbound(ch, true);
-    let w = e.t / EASE_T; w = w * w * (3 - 2 * w);
+    let w = e.t / EASE_T, wa = Math.max(0, e.ta / EASE_T); w = w * w * (3 - 2 * w); wa = wa * wa * (3 - 2 * wa);
     up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
     while (E.q.length < 10) E.q.push(new window.THREE.Quaternion());
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, E.q[k], E.s);
@@ -187,8 +192,8 @@
     // (from where the joint is drawn NOW, the share of the way that is left: two
     // poses half a turn apart have no one way between them, and measured from
     // the start each time an arm changed its mind and was on the other side)
-    const go = 1 - w / e.w; e.w = w;
-    for (let k = 0; k < 10; k++) E.q[k].copy(e.q[k].slerp(E.q[k], go));
+    const go = w > 0 ? 1 - w / e.w : 1, arms = e.stay ? 0 : wa > 0 ? 1 - wa / e.wa : 1; e.w = w; e.wa = wa;
+    for (let k = 0; k < 10; k++) E.q[k].copy(e.q[k].slerp(E.q[k], k > 1 && k < 6 ? arms : go));
     hipsOf(ch, E.h);
     E.a.copy(g.position).add(e.off).sub(E.h).multiplyScalar(w);
     M.matrixWorld.decompose(E.p, E.m, E.s);
@@ -350,7 +355,16 @@
       if (a > st) { was[k].slerp(F.q, st / a); J[k].quaternion.copy(raw[k]).multiply(was[k]); }
       else was[k].copy(F.q);
     }
+    // (what is drawn is what the blend goes on from: an arm that stays where it fell while his trunk rolls flat is
+    // laid ON the ground once, not held up out of it every frame)
+    if (ch._ease && ch._ease.tied) { easeFrom(ch); for (let k = 0; k < J.length; k++) was[k].identity(); }
   };
+  function easeFrom(ch) {
+    const E = easeTmp(), N = easeNodes(ch), q = ch._ease.q;
+    up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
+    for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, q[k], E.s);
+    asJoints(q, E.i);
+  }
   function fitJoints(ch) {
     const P = ch.parts, L = ch.low, f = (l) => (l.userData && l.userData.foot) || null;
     return [P.ll, L.ll, f(P.ll), P.rl, L.rl, f(P.rl), P.la, L.la, P.ra, L.ra];
@@ -1341,7 +1355,7 @@
       CBZ.fallFloorFit(ch, g, sat(R.style) ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
     const settlingWall = uwMoved && R.t < R.fallT + 2.8;
-    const still = down && !jolting && !settlingWall && !ch._ease && Math.hypot(R.vx, R.vz) < 0.05;
+    const still = down && !jolting && !settlingWall && !(ch._ease && (ch._ease.t > 0 || !ch._ease.stay)) && Math.hypot(R.vx, R.vz) < 0.05;
     R.still = still ? R.still + dt : 0;
     if (R.still > (CBZ.rigEyePx && CBZ.rigEyePx(ch) < FIT_EYE ? SETTLE_FAR : SETTLE_T) && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
     if (!fall || !fall.on) {                         // a living man finished his get-up
@@ -1428,6 +1442,7 @@
       M.limpKick(ch, nearestPart(ch, point), lx >= 0 ? 1 : -1, Math.min(1.6, 0.1 + 0.06 * F), fz, 0);
     }
     R.asleep = false; R.still = 0;
+    if (ch._ease) ch._ease.stay = false;                     // (hit where he lies, his arms are loose again)
     return true;
   }
   function clear(a) {

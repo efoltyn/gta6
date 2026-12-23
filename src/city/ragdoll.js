@@ -116,12 +116,6 @@
   // head, shoulders, hips, elbows, hands, knees, feet
   const RAD = [0.12, 0.12, 0.12, 0.13, 0.13, 0.06, 0.06, 0.055, 0.055, 0.08, 0.08, 0.08, 0.08];
   const HIP_Y = 0.865;       // an adult's hip height, m (character.js)
-  // points that get the wall push (ALL 13 body particles — head, shoulders, hips, elbows, hands, knees, feet)
-  const WALLPTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  // bone pairs [proximal, distal] swept against thin walls/poles/cars after
-  // stick relaxation so sticks can never pull a head, chest, or limb across a
-  // thin wall, pole, or doorway jamb.
-  const WALLBONES = [[1, 0], [2, 0], [1, 2], [3, 4], [1, 3], [2, 4], [1, 5], [5, 7], [2, 6], [6, 8], [3, 9], [9, 11], [4, 10], [10, 12]];
   // Capsule segments & mesh-fitted radii (metres on an adult, scaled by sk) for
   // 3D corpse-vs-corpse collision so stacked bodies rest flush without gaps or clipping
   const CAP_RAD = [0.105, 0.105, 0.105, 0.115, 0.115, 0.05, 0.05, 0.045, 0.045, 0.07, 0.07, 0.055, 0.055];
@@ -129,7 +123,6 @@
     [1, 0], [2, 0], [1, 3], [2, 4], [1, 2], [3, 4],
     [1, 5], [5, 7], [2, 6], [6, 8], [3, 9], [9, 11], [4, 10], [10, 12],
   ];
-  const WALL_SLIDE = 0.4;    // share of its slide along (and down) a wall a contact keeps per substep: cloth on plaster grips
 
   /* ================================================================
      THE BODY: ten rigid bones, not thirteen beads on sticks.
@@ -283,7 +276,7 @@
   }
   CBZ.bodyDims = measure;
   // where he touches the world: [bone, x, y, z in the bone's frame, radius, grip]
-  const NC = 29;
+  const NC = 42;                                             // (30, and twelve between them for rough ground)
   function contacts(s, D, sy) {
     const C = s.cl, B = s.cb, R = s.cr, M = s.cm; let n = 0;
     const put = (b, x, y, z, r, mu) => { B[n] = b; C[n * 3] = x; C[n * 3 + 1] = y; C[n * 3 + 2] = z; R[n] = r; M[n] = mu; n++; };
@@ -296,7 +289,8 @@
       put(TRK, sg * D.wide * 0.55, -o, 0, 0.075 * s.k, 0.75);                 // ..and of the hips
     }
     put(TRK, 0, sy - o + 0.02 * s.k, -0.035 * s.k, 0.075 * s.k, 0.75);         // the nape: sat against a wall, it is what meets it
-    put(HED, 0, 0.01 * s.k, 0.005 * s.k, s.headR, 0.7);
+    put(HED, 0, 0.025 * s.k, 0.030 * s.k, s.headR, 0.7);                      // the brow, and the back of his head with the hair on it (a head is longer than it is wide)
+    put(HED, 0, 0.030 * s.k, -0.034 * s.k, s.headR, 0.7);
     put(HED, 0, -0.06 * s.k, 0.05 * s.k, 0.055 * s.k, 0.7);                   // the chin
     for (let k = 0; k < 2; k++) {
       const L = s.len;
@@ -307,7 +301,16 @@
       s.tc[k] = n; put(8 + k, 0, 0, 0, Math.min(D.sole, 0.05 * s.k), 0.9); put(8 + k, 0, 0, 0, Math.min(D.sole, 0.05 * s.k), 0.9);
       footAt(s, D, k);
     }
-    s.nc = n;
+    s.nb = s.nc = n;
+    /* OVER A STEP'S EDGE HE IS HELD BY HIS MIDDLE. Knee and heel each on a tread, the nosing between them stood
+       fifteen centimetres up inside his shin: a limb touched the world at its two ends and nowhere else, and that is
+       all a level street asks. These are only looked at where the ground under him is not one plane (floorScan). */
+    const mid = sy * 0.4 - o;
+    for (let k = 0; k < 2; k++) {
+      put(6 + k, 0, 0, 0, D.thigh, 0.75); put(8 + k, 0, 0, 0, D.shin, 0.75); put(4 + k, 0, 0, 0, D.fore, 0.6); put(2 + k, 0, 0, 0, D.arm, 0.7);
+      put(TRK, (k ? w : -w), mid, D.front * 0.9 - r, r, 0.75); put(TRK, (k ? w : -w), mid, -D.rear + r, r, 0.75);
+    }
+    s.nf = n; s.rough = false;
   }
   /* THE ANKLE IS A LOOSE HINGE between the shin and the shoe: with nothing under
      it the toes hang away; the floor under the sole folds it flat, the floor
@@ -319,6 +322,7 @@
     C[i] = L[p]; C[i + 1] = L[p + 1] + y0 * c - hz * t; C[i + 2] = L[p + 2] + hz * c + y0 * t;
     C[i + 3] = L[p]; C[i + 4] = L[p + 1] + y0 * c - tz * t; C[i + 5] = L[p + 2] + tz * c + y0 * t;
   }
+  const SHOE_EDGE = 0.04;                                    // m, from the ball's side to the sole's
   const ANKLE_UP = -0.35, ANKLE_DOWN = 0.7;                  // rad: footwear.js's own flex
 
   const _w = new Float64Array(39);
@@ -366,7 +370,7 @@
       const round = Math.max(m * (rx * rx + rz * rz) / 4, 0.22 * across);       // (a bone thinner than this rolls faster than a substep can follow)
       s.im[b] = 1 / m; s.ii[b * 3] = 1 / across; s.ii[b * 3 + 1] = 1 / round; s.ii[b * 3 + 2] = 1 / acrossZ;
     }
-    s.headR = 0.098 * s.k;
+    s.headR = 0.095 * s.k;
     inertias(s);
     s.v.fill(0); s.w.fill(0); s.xo.set(x); s.ro.set(s.r);
     s.ft[0] = P.ll.userData.foot ? cl(P.ll.userData.foot.rotation.x, ANKLE_UP, ANKLE_DOWN) : 0; s.ft[1] = P.rl.userData.foot ? cl(P.rl.userData.foot.rotation.x, ANKLE_UP, ANKLE_DOWN) : 0;
@@ -579,6 +583,7 @@
     /* LYING STILL he is over the same ground as a moment ago: what he has not
        moved a centimetre from is not asked for again, except five times a
        second (the ground can go out from under anybody). */
+    if (!s.rough) for (let i = s.nb; i < s.nf; i++) s.gy[i] = -1e9;
     const keep = !s.fresh && s.calm > 0.1 && s.still > dt * 1.5, near = (i, wx, wz) => Math.abs(wx - s.gx[i]) + Math.abs(wz - s.gz[i]) < 0.01;
     const same = keep && Math.abs(x[0] - s.gcx) + Math.abs(x[2] - s.gcz) < 0.01;
     const g0 = same ? s.g0 : groundUnder(x[0], x[2], x[1] + 0.3);
@@ -591,11 +596,14 @@
       const even = (a, b) => Math.abs(a + b - 2 * g0) < 0.05 + 0.15 * Math.abs(b - a) && Math.abs(b - a) < 2.4 * e;
       if (even(ax, bx)) nx = (ax - bx) / (2 * e);
       if (even(az, bz)) nz = (az - bz) / (2 * e);
+      const gx = bx - ax, gz = bz - az, gl = Math.hypot(gx, gz);
+      s.ux = gl > 0.04 ? gx / gl : 0; s.uz = gl > 0.04 ? gz / gl : 0;       // the way up
     }
     const nl = 1 / Math.sqrt(1 + nx * nx + nz * nz);
     if (!same) { s.gn[0] = nx * nl; s.gn[1] = nl; s.gn[2] = nz * nl; }
-    let hi = g0, low = 9;
-    for (let i = 0; i < s.nc; i++) {
+    let hi = g0, low = 9, off = 0;
+    for (let i = 0; i < s.nf; i++) {
+      if (i === s.nb && !(off > 0.035)) break;
       const b = s.cb[i], k = i * 3;
       turn(s.r, b, C[k], C[k + 1], C[k + 2]);
       const wx = x[b * 3] + O[0], wy = x[b * 3 + 1] + O[1], wz = x[b * 3 + 2] + O[2];
@@ -603,34 +611,40 @@
       if (!kept) { s.gx[i] = wx; s.gz[i] = wz; }
       // far over anything near: it cannot land this frame
       if (wy - s.cr[i] > hi + 1.4 + reach) { s.gy[i] = -1e9; continue; }
-      const g = kept ? s.gy[i] : groundUnder(wx, wz, wy + 0.3);
+      let g = kept ? s.gy[i] : groundUnder(wx, wz, wy + 0.3);
+      // on steps a round thing meets the nosing before its middle is over it: his head was half inside the riser
+      if (!kept && s.rough && (s.ux || s.uz)) { const q = 0.75 * s.cr[i], up = groundUnder(wx + s.ux * q, wz + s.uz * q, wy + 0.3) - 0.34 * s.cr[i]; if (up > g) g = up; }
       if (g > hi) hi = g;
       s.gy[i] = g;
+      if (i < s.nb) off = Math.max(off, Math.abs((g - g0) * s.gn[1] + (wx - x[0]) * s.gn[0] + (wz - x[2]) * s.gn[2]));      // (how far from one plane)
       // something that starts under the floor (a hand pressed to it, a heel in
       // the kerb) is let out at a crawl, never fired out of it
       const under = g - (wy - s.cr[i]);
       if (-under < low) low = -under;
-      if (s.fresh) s.sl[i] = under > 0 ? under : 0; else if (s.sl[i] > 0) s.sl[i] = Math.max(0, Math.min(s.sl[i] - 0.35 * dt, under));
+      if (s.fresh || (i >= s.nb && !s.rough)) s.sl[i] = under > 0 ? under : 0; else if (s.sl[i] > 0) s.sl[i] = Math.max(0, Math.min(s.sl[i] - 0.35 * dt, under));
     }
-    s.fresh = false;
+    s.fresh = false; s.rough = off > 0.035; s.nc = s.rough ? s.nf : s.nb;
     s.clear = low > 0.12 + vm * dt * 2;
     s.g0 = g0;
   }
   function floorPush(s, h) {
     const x = s.x, r = s.r, xo = s.xo, ro = s.ro, C = s.cl, nx = s.gn[0], ny = s.gn[1], nz = s.gn[2];
     const press = s.press * 0.065 * s.k;                     // (squashed under a car: he is flesh, and the road does not give)
-    let n = 0, trunk = 0;
+    let n = 0, trunk = 0; s.sunk = 0;
     for (let i = 0; i < s.nc; i++) {
       s.on[i] = 0;
       if (s.gy[i] < -1e8) continue;
       const b = s.cb[i], k = i * 3, c = b * 3, R = s.cr[i];
-      turn(r, b, C[k], C[k + 1], C[k + 2]);
+      let cx = C[k];
+      if (b >= SHN && i >= s.tc[b - SHN]) { turn(r, b, 1, 0, 0); cx -= cl(8 * (O[0] * nx + O[1] * ny + O[2] * nz), -1, 1) * SHOE_EDGE * s.k; }
+      turn(r, b, cx, C[k + 1], C[k + 2]);
       let rx = O[0] - nx * R, ry = O[1] - ny * R, rz = O[2] - nz * R;
       const wx = x[c] + rx, wy = x[c + 1] + ry, wz = x[c + 2] + rz;
       const g = s.gy[i] - (nx * (wx - s.gx[i]) + nz * (wz - s.gz[i])) / ny;
       let d = (g - wy) * ny - s.sl[i] - press;
       if (d <= 0) continue;
       if (d > 0.45) continue;                                // that is not the floor he is over
+      if (d > s.sunk) s.sunk = d;
       if (b >= SHN && i > s.tc[b - SHN]) {
         // a toe on the floor: the ankle gives before the leg does
         const n = b - SHN, a = s.ft[n], T = s.dim.toe;
@@ -638,18 +652,18 @@
         const lever = O[0] * nx + O[1] * ny + O[2] * nz;
         if (lever > 0.15 || lever < -0.15) {
           const e = cl(a + d / (T * lever), ANKLE_UP, ANKLE_DOWN) - a;
-          if (e) { s.ft[n] = a + e; footAt(s, s.dim, n); d -= e * T * lever; if (d <= 1e-5) { s.on[i] = 1; continue; } turn(r, b, C[k], C[k + 1], C[k + 2]); rx = O[0] - nx * R; ry = O[1] - ny * R; rz = O[2] - nz * R; }
+          if (e) { s.ft[n] = a + e; footAt(s, s.dim, n); d -= e * T * lever; if (d <= 1e-5) { s.on[i] = 1; continue; } turn(r, b, cx, C[k + 1], C[k + 2]); rx = O[0] - nx * R; ry = O[1] - ny * R; rz = O[2] - nz * R; }
         }
       }
       // it gives back what came at it, and lets him up at a walk: it does not fire him out
-      const most = (Math.max(0, -s.vn[i]) * 1.15 + 1.2) * h;
+      const most = (Math.max(0, -s.vn[i], b === TRK ? 0 : -s.v[1]) * 1.15 + 1.2) * h;
       if (d > most) d = most;
       /* ..AND ONCE, not once for every part of him that is under it. Lying back
          against a stair his seat, back, shoulders and nape are all inside the next
          step in the same frame, and each of them lifted him by that much: five to
          fourteen metres a second straight up, off the stair like a cork. */
       if (b === TRK && d > 0.9 * h) {
-        turn(ro, b, C[k], C[k + 1], C[k + 2]);
+        turn(ro, b, cx, C[k + 1], C[k + 2]);
         const up = nx * (wx - (xo[c] + O[0] - nx * R)) + ny * (wy - (xo[c + 1] + O[1] - ny * R)) + nz * (wz - (xo[c + 2] + O[2] - nz * R));
         d = Math.min(d, 1.3 * h - up); if (d <= 0) { s.on[i] = 1; n++; trunk++; continue; }
       }
@@ -657,8 +671,8 @@
       shift(s, b, rx, ry, rz, nx, ny, nz, l);
       s.on[i] = 1; n++; if (b === TRK || b === HED) trunk++;
       // cloth on asphalt: it does not slide until it is pushed harder than it grips
-      turn(r, b, C[k], C[k + 1], C[k + 2]); rx = O[0] - nx * R; ry = O[1] - ny * R; rz = O[2] - nz * R;
-      turn(ro, b, C[k], C[k + 1], C[k + 2]);
+      turn(r, b, cx, C[k + 1], C[k + 2]); rx = O[0] - nx * R; ry = O[1] - ny * R; rz = O[2] - nz * R;
+      turn(ro, b, cx, C[k + 1], C[k + 2]);
       let tx = x[c] + rx - (xo[c] + O[0] - nx * R), ty = x[c + 1] + ry - (xo[c + 1] + O[1] - ny * R), tz = x[c + 2] + rz - (xo[c + 2] + O[2] - nz * R);
       const tn = tx * nx + ty * ny + tz * nz; tx -= nx * tn; ty -= ny * tn; tz -= nz * tn;
       const t = Math.sqrt(tx * tx + ty * ty + tz * tz);
@@ -695,6 +709,92 @@
     }
   }
 
+  /* ---- THE WALLS ---- are met as the floor is: by the same places on him, in every substep, and as the same kind of
+     push. They were asked twice a frame, through his joints, by three passes one after another (a sweep, the long
+     bones, a push out of the box) and a fourth for his surface: between two of those a forearm was half way through a
+     partition, and what brought it back was the whole way at once. A body walking into a wall at a run had its hands
+     30 cm in it, and its arms turned right round in one frame.
+     A box is what stands near him this frame; a place on him is outside it on the side it was on a moment ago, and is
+     kept on that side: round a corner, at a door's jamb, against a lamp post. */
+  const WMAX = 28, WHITS = 48, _wa = [], _wc = [];
+  function wallScan(s, dt) {
+    s.nW = 0;
+    if (!s.solid || !CBZ.queryCollidersNear) return;
+    const x = s.x, v = s.v, r = 1.3 * s.k + 0.35 + Math.hypot(v[0], v[2]) * dt * 1.5, up = r + Math.abs(v[1]) * dt * 1.5;
+    const put = function (c, base) {
+      if (c.minX == null || s.nW >= WMAX || c.maxX < x[0] - r || c.minX > x[0] + r || c.maxZ < x[2] - r || c.minZ > x[2] + r) return;
+      const lo = c.y0 == null ? -1e9 : base != null ? base : c.y0, hi = c.y1 == null ? 1e9 : c.y1;
+      if (hi < x[1] - up || lo > x[1] + up) return;
+      const W = s.W, o = s.nW++ * 8, yw = c.yaw || 0;
+      if (yw) { W[o] = c.cx; W[o + 1] = c.cz; W[o + 4] = c.hw; W[o + 5] = c.hd; }
+      else { W[o] = (c.minX + c.maxX) * 0.5; W[o + 1] = (c.minZ + c.maxZ) * 0.5; W[o + 4] = (c.maxX - c.minX) * 0.5; W[o + 5] = (c.maxZ - c.minZ) * 0.5; }
+      W[o + 2] = Math.cos(yw); W[o + 3] = Math.sin(yw); W[o + 6] = lo; W[o + 7] = hi;
+    };
+    CBZ.queryCollidersNear(x[0], x[2], r, _wa);
+    for (let i = 0; i < _wa.length; i++) put(_wa[i]);
+    // (a parked car is a wall too; the one that has struck him is its own shape, city/carstrike.js)
+    if (CBZ.carCollidersNear && CBZ.cityCars && CBZ.cityCars.length) {
+      CBZ.carCollidersNear(x[0], x[2], r + 0.3, s.strike ? s.strike.car : null, _wc);
+      for (let i = 0; i < _wc.length; i++) put(_wc[i], Math.min(_wc[i].y0, (_wc[i]._base || 0) + 0.04));
+    }
+  }
+  function wallPush(s, h) {
+    s.nH = 0;
+    const x = s.x, r = s.r, xo = s.xo, ro = s.ro, C = s.cl, W = s.W, H = s.wh;
+    for (let i = 0; i < s.nf; i++) {
+      const b = s.cb[i], k = i * 3, c = b * 3, R = s.cr[i];
+      turn(r, b, C[k], C[k + 1], C[k + 2]);
+      let rx = O[0], ry = O[1], rz = O[2];
+      for (let w = 0; w < s.nW; w++) {
+        const o = w * 8, y = x[c + 1] + ry;
+        if (y >= W[o + 7] || y + 0.5 * R < W[o + 6]) continue;                   // (over its top he lies on it: the floor's business)
+        const co = W[o + 2], si = W[o + 3], hw = W[o + 4], hd = W[o + 5];
+        const dx = x[c] + rx - W[o], dz = x[c + 2] + rz - W[o + 1], lx = dx * co - dz * si, lz = dx * si + dz * co;
+        if (lx > hw + R || lx < -hw - R || lz > hd + R || lz < -hd - R) continue;
+        // where it was a moment ago says which side of the box is its side
+        turn(ro, b, C[k], C[k + 1], C[k + 2]);
+        const ex = xo[c] + O[0] - W[o], ez = xo[c + 2] + O[2] - W[o + 1], px = ex * co - ez * si, pz = ex * si + ez * co, py = xo[c + 1] + O[1] - y;
+        let qx = px, qz = pz, sx = Math.abs(px) - hw, sz = Math.abs(pz) - hd;
+        if (sx < -0.02 && sz < -0.02) {                                          // (in it already: his middle knows better)
+          const tx = x[0] - W[o], tz = x[2] - W[o + 1]; qx = tx * co - tz * si; qz = tx * si + tz * co;
+          sx = Math.abs(qx) - hw; sz = Math.abs(qz) - hd;
+          if (sx < 0 && sz < 0) { qx = px; qz = pz; sx = Math.abs(px) - hw; sz = Math.abs(pz) - hd; }
+        }
+        let nlx = 0, nlz = 0, d;
+        if (Math.abs(lx) > hw && Math.abs(lz) > hd) {                            // round a corner
+          const ux = Math.abs(lx) - hw, uz = Math.abs(lz) - hd, l = Math.sqrt(ux * ux + uz * uz);
+          d = R - l; if (d <= 0) continue;
+          nlx = (lx < 0 ? -ux : ux) / l; nlz = (lz < 0 ? -uz : uz) / l;
+        } else if (sx > sz) { nlx = qx < 0 ? -1 : 1; d = hw + R - lx * nlx; }
+        else { nlz = qz < 0 ? -1 : 1; d = hd + R - lz * nlz; }
+        if (!(d > 0) || d > 2.5) continue;
+        const nx = nlx * co + nlz * si, nz = -nlx * si + nlz * co;
+        const mx = dx - ex, mz = dz - ez, into = mx * nx + mz * nz;             // how it has moved this substep
+        if (s.nearWall <= 0) intoWall(s, -(s.v[0] * nx + s.v[2] * nz), nx, nz);  // (whatever of him gets there first, it is all of him that was going into it)
+        s.nearWall = 3; if (b < 2) s.wallT = 0.5;                                // (LEANING ON IT is his back, a shoulder or his head; a foot against the skirting holds nobody up)
+        d = Math.min(d, Math.max(0, -into) * 1.05 + 1.2 * h);                    // it gives back what came at it, and lets him out at a walk
+        const ax = rx - nx * R, az = rz - nz * R, l = d / give(s, b, ax, ry, az, nx, 0, nz);
+        shift(s, b, ax, ry, az, nx, 0, nz, l);
+        // cloth on plaster: along it and down it he drags
+        let tx = mx - nx * into, ty = -py, tz = mz - nz * into; const t = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        if (t > 1e-7) { tx /= t; ty /= t; tz /= t; shift(s, b, ax, ry, az, tx, ty, tz, -Math.min(t / give(s, b, ax, ry, az, tx, ty, tz), 0.4 * l)); }
+        if (s.nH < WHITS) { const q = s.nH++ * 4; H[q] = i; H[q + 1] = nx; H[q + 2] = nz; H[q + 3] = into / h; }
+        turn(r, b, C[k], C[k + 1], C[k + 2]); rx = O[0]; ry = O[1]; rz = O[2];
+      }
+    }
+  }
+  // nor does he bounce off them
+  function wallStop(s) {
+    const v = s.v, w = s.w, C = s.cl, H = s.wh;
+    for (let q = 0; q < s.nH * 4; q += 4) {
+      const i = H[q], b = s.cb[i], k = i * 3, c = b * 3, R = s.cr[i], nx = H[q + 1], nz = H[q + 2];
+      turn(s.r, b, C[k], C[k + 1], C[k + 2]);
+      const rx = O[0] - nx * R, ry = O[1], rz = O[2] - nz * R;
+      const vn = (v[c] + w[c + 1] * rz - w[c + 2] * ry) * nx + (v[c + 2] + w[c] * ry - w[c + 1] * rx) * nz, e = Math.max(0, -H[q + 3] - 3) * 0.08;
+      if (vn > e + 0.02) shove(s, b, rx, ry, rz, nx, 0, nz, -(vn - e) / give(s, b, rx, ry, rz, nx, 0, nz));
+    }
+  }
+
   /* DOWN FROM A HEIGHT NOTHING SPRINGS BACK. The floor stops the feet, and the
      joints handed that stop up the legs to the trunk: off a roof he hit the
      street at 21 m/s, came up off it half a metre and turned a cartwheel. For
@@ -708,11 +808,12 @@
     dt = Math.min(dt, 0.05);
     const x = s.x, r = s.r, v = s.v, w = s.w, xo = s.xo, ro = s.ro, sk = s.k;
     floorScan(s, dt);
-    s.solid = solidNear(s, dt);
+    s.solid = solidNear(s, dt); wallScan(s, dt);
     // small steps are for landing: a man in clear air, one who has as good as
     // stopped, and one whose head is a dozen pixels tall (twenty, on a phone) have no use for them
     const small = !!s.ch && eye(s.ch) < (PHONE ? 22 : 12);
-    const n = 2 * Math.ceil(dt / (s.clear && !s.wet && s.wallT <= 0 ? HAIR : small || s.calm > 0.25 ? HLIE : HMAX) / 2), h = dt / n, h2 = h * h, hh = dt * 0.5, G = GRAV();
+    const fast = s.nW ? 0.12 / (Math.hypot(v[0], v[2]) + 0.1) : 1;       // (never so far in one that a partition is behind him)
+    const n = 2 * Math.ceil(dt / (s.clear && !s.wet && s.wallT <= 0 ? Math.min(HAIR, fast) : small || s.calm > 0.25 ? HLIE : HMAX) / 2), h = dt / n, h2 = h * h, hh = dt * 0.5, G = GRAV();
     // the current he is in (a river, a flood, the water behind a wave)
     let cux = 0, cuz = 0;
     if (s.wet) {
@@ -728,7 +829,7 @@
     let hard = 0;
     if (s.live && s.ped && s.ped.dead) s.live = false;        // he died in the air, or of the landing: nobody holds on any more
     if (s.airT > 0.3) s.thud = false;                         // (off the ledge he touched: the street is still to come)
-    const came = Math.max(0, -v[1]);
+    const came = Math.max(0, -v[1]), cameAt = Math.hypot(v[0], v[2]);
     for (let sub = 0; sub < n; sub++) {
       xo.set(x); ro.set(r);
       floorBefore(s);
@@ -764,20 +865,20 @@
       }
       let out = 0;
       for (let j = 0; j < NJ; j++) { if (s.tolN >= NJ && s.tol[j] > 0) s.tol[j] = Math.max(0, s.tol[j] - 9 * h); if (limits(s, j)) out |= 1 << j; pinJoint(s, j); }
-      floorPush(s, h);
+      floorPush(s, h); if (s.nW) wallPush(s, h);
       for (let j = NJ - 1; j >= 0; j--) { pinJoint(s, j); if (out & (1 << j)) limits(s, j); }
       /* A LANDING IS HEAVY. Thirty-seven kilos of trunk come down through one
          thigh, and one round of give and take leaves the knee under the floor
          and the hip out of its socket. While the joints still disagree, ask
          again; a body in the air or at rest never does. */
-      if (s.onN) for (let it = 0; it < 7; it++) {
+      if (s.onN || s.nH) for (let it = 0; it < 7; it++) {
         let gap = 0;
         for (let j = 0; j < NJ; j++) gap = Math.max(gap, pinJoint(s, j));
         if (gap < 0.004) break;
-        floorPush(s, h);
+        floorPush(s, h); if (s.nW) wallPush(s, h);
         for (let j = NJ - 1; j >= 0; j--) { pinJoint(s, j); limits(s, j); }
       }
-      floorPush(s, h);                                       // the floor has the last word: what the joints just moved, it grips
+      floorPush(s, h); if (s.nW) wallPush(s, h);             // the floor and the walls have the last word: what the joints just moved, they grip
       if (settle > 0) {
         // lying down: what is left of the motion goes, a little more every substep
         for (let c = 0; c < 30; c++) x[c] += (xo[c] - x[c]) * settle;
@@ -797,7 +898,10 @@
         w[c + 1] = (bw * ay - bx * az + by * aw + bz * ax) * k;
         w[c + 2] = (bw * az + bx * ay - by * ax + bz * aw) * k;
         // the fastest a limb of a person whips round, however it was hit
-        const top = b === TRK ? (s.slump > 0 ? 6 : 11) : b > 5 && s.slump > 0 ? 24 : 16, l = Math.sqrt(w[c] * w[c] + w[c + 1] * w[c + 1] + w[c + 2] * w[c + 2]);
+        // (but what the street or a wall stops while the rest of him is still going folds as fast as that makes it: held
+        // to a thrown man's pace, a hand went half a metre into the road first)
+        const rush = Math.max(s.onN ? came : 0, s.nH ? cameAt : 0) - 5;
+        const top = b === TRK ? (s.slump > 0 ? 6 : 11) : rush > 0 ? 16 + (b === HED ? 1.2 : 3.2) * rush : b > 5 && s.slump > 0 ? 24 : 16, l = Math.sqrt(w[c] * w[c] + w[c + 1] * w[c + 1] + w[c + 2] * w[c + 2]);
         if (l > top) {
           const e = top / l; w[c] *= e; w[c + 1] *= e; w[c + 2] *= e;
           r[i] = ro[i]; r[i + 1] = ro[i + 1]; r[i + 2] = ro[i + 2]; r[i + 3] = ro[i + 3];
@@ -805,8 +909,9 @@
         }
       }
       const im = floorStop(s); if (im < hard) hard = im;
+      if (s.nH) wallStop(s);
       if (im < -HARD_LANDING && s.slump < 0.3) { s.slump = 0.45; s.drop = Math.min(8, -im * 0.36); }
-      else if (s.slump > 0) { s.slump -= h; if (s.onT) s.drop = 0; }
+      else if (s.slump > 0) { s.slump -= h; if (s.onT) s.drop = 0; else if (s.sunk > 0.012) s.drop *= 0.7; }        // (his own foot is under him: he sits down on it, he does not drive it into the road)
       for (let j = 0; j < NJ; j++) {
         const P = JP[j] * 3, C = JC[j] * 3;
         const dx = w[C] - w[P], dy = w[C + 1] - w[P + 1], dz = w[C + 2] - w[P + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -868,57 +973,12 @@
     pullPoints(s, hh);
     s.pw.set(p); s.qw.set(q);
     let any = false;
-    const skipCar = s.strike ? s.strike.car : null;
     if (s.strike && CBZ.carStrike) { CBZ.carStrike.substep(s, p, q, p0, hh, half, dt, RAD); any = true; }
     if (corpsePass(s, p, q, sk)) any = true;
-    let wall = false;
-    if (s.solid) {
-      wall = wallSweep(p, q, p0, sk, skipCar);
-      if (_swCols.length && wallBones(p, q, sk, _swCols)) wall = true;
-      if (CBZ.collide && wallPass(p, q, sk, skipCar)) wall = true;
-    }
-    if (wall) {
-      any = true;
-      const w0 = s.pw, fresh = s.nearWall <= 0;
-      s.nearWall = 3;                                        // (and as long as he is still settling beside it)
-      let told = !fresh;
-      for (let i = 0; i < 39; i += 3) {
-        const dx = p[i] - w0[i], dz = p[i + 2] - w0[i + 2], l = Math.hypot(dx, dz);
-        if (l < 1e-4) continue;
-        // whatever of him gets there first, it is all of him that was going into it
-        if (!told) { told = true; intoWall(s, -(s.v[0] * dx + s.v[2] * dz) / l, dx / l, dz / l); }
-        // LEANING ON IT is his back, a shoulder or his head on the wall; a foot
-        // against the skirting board holds nobody up
-        if (i < 15) { s.wallT = 0.5; break; }
-      }
-    }
     if (s.pin) { applyPin(s); any = true; }
     if (any && pushPoints(s, hh)) pullPoints(s, hh);
-    if (s.nearWall > 0) { s.nearWall -= hh; if (s.solid && skinWall(s)) pullPoints(s, hh); }
+    if (s.nearWall > 0) s.nearWall -= hh;
     if (s.strike && CBZ.carStrike) offTheCar(s, hh);
-  }
-  /* HIS SURFACE AGAINST THE WALL. The joints keep his bones on this side of it;
-     what sticks out past them (toes, chest, seat, the back of his head) is the
-     same two dozen places the floor meets, asked of the wall while one is near. */
-  function skinWall(s) {
-    if (!CBZ.collide) return false;
-    const x = s.x, C = s.cl; let any = false;
-    for (let i = 0; i < s.nc; i++) {
-      const b = s.cb[i], k = i * 3, c = b * 3;
-      turn(s.r, b, C[k], C[k + 1], C[k + 2]);
-      const rx = O[0], ry = O[1], rz = O[2], y = x[c + 1] + ry;
-      _c.x = x[c] + rx; _c.y = y; _c.z = x[c + 2] + rz;
-      const wx = _c.x, wz = _c.z;
-      CBZ.collide(_c, s.cr[i] + 0.012, y - 0.08, y + 0.2, _wpColO);
-      let nx = _c.x - wx, nz = _c.z - wz; const l = Math.sqrt(nx * nx + nz * nz);
-      if (l < 1e-4 || l > 0.4) continue;
-      nx /= l; nz /= l;
-      shift(s, b, rx, ry, rz, nx, 0, nz, l / give(s, b, rx, ry, rz, nx, 0, nz));
-      const vn = (s.v[c] + s.w[c + 1] * rz - s.w[c + 2] * ry) * nx + (s.v[c + 2] + s.w[c] * ry - s.w[c + 1] * rx) * nz;
-      if (vn < 0) shove(s, b, rx, ry, rz, nx, 0, nz, -vn / give(s, b, rx, ry, rz, nx, 0, nz));
-      any = true;
-    }
-    return any;
   }
   /* A BODY BENT ROUND A BONNET. One push moves a point; the bones it hangs on
      pull it back into the metal. So hull and joints are asked in turn until
@@ -1027,7 +1087,8 @@
       im: new Float64Array(10), ii: new Float64Array(30), iw: new Float64Array(60), len: new Float64Array(10), ja: new Float64Array(54), pl: new Float64Array(39),
       com0: 0.2, headR: 0.1,
       // where he meets the floor (contacts)
-      nc: 0, cb: new Uint8Array(NC), cl: new Float64Array(NC * 3), cr: new Float64Array(NC), cm: new Float64Array(NC),
+      W: new Float64Array(WMAX * 8), nW: 0, wh: new Float64Array(WHITS * 4), nH: 0,
+      nc: 0, nb: 0, nf: 0, rough: false, ux: 0, uz: 0, sunk: 0, cb: new Uint8Array(NC), cl: new Float64Array(NC * 3), cr: new Float64Array(NC), cm: new Float64Array(NC),
       gx: new Float64Array(NC), gy: new Float64Array(NC), gz: new Float64Array(NC), vn: new Float64Array(NC), on: new Uint8Array(NC), sl: new Float64Array(NC),
       tc: [0, 0], ft: [0, 0], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
       gn: [0, 1, 0], g0: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
@@ -1474,136 +1535,6 @@
     s.liftN = s.lift ? 12 : 0; s.lift /= 12;
   }
 
-  // walls + parked/stopped cars: ALL 13 body points get the shared circle-vs-box
-  // push (skipping any car currently engaged in s.strike via carstrike.js).
-  const _wpColO = { cars: true, skipCar: null };
-  function wallPass(p, q, sk, skipCar) {
-    let hit = false;
-    _wpColO.skipCar = skipCar || null;
-    for (let k = 0; k < WALLPTS.length; k++) {
-      const pi = WALLPTS[k], i = pi * 3;
-      const rad = Math.max(0.09, RAD[pi] * 0.9) * sk;
-      _c.x = p[i]; _c.y = p[i + 1]; _c.z = p[i + 2];
-      CBZ.collide(_c, rad, p[i + 1] - 0.12, p[i + 1] + 0.30, _wpColO);
-      const ddx = _c.x - p[i], ddz = _c.z - p[i + 2];
-      if (!(ddx || ddz)) continue;
-      hit = true;
-      const dl = Math.sqrt(ddx * ddx + ddz * ddz), nx = ddx / dl, nz = ddz / dl;
-      let vx = p[i] - q[i], vz = p[i + 2] - q[i + 2];
-      const vn = vx * nx + vz * nz;
-      if (vn < 0) { vx -= nx * vn; vz -= nz * vn; }
-      p[i] = _c.x; p[i + 2] = _c.z;
-      q[i] = p[i] - vx * WALL_SLIDE; q[i + 2] = p[i + 2] - vz * WALL_SLIDE;
-      q[i + 1] = p[i + 1] - (p[i + 1] - q[i + 1]) * WALL_SLIDE;
-    }
-    return hit;
-  }
-  // Sweep distal bone ends from proximal joints against nearby wall colliders:
-  // prevents stick relaxation from stretching a head or limb through a thin wall
-  // or trapping it on the far side of a doorway jamb.
-  function wallBones(p, q, sk, cols) {
-    const LC = CBZ.looseContact;
-    if (!LC || !cols || !cols.length) return false;
-    let hit = false;
-    for (let k = 0; k < WALLBONES.length; k++) {
-      const a = WALLBONES[k][0] * 3, b = WALLBONES[k][1] * 3;
-      const pad = Math.max(0.07, RAD[WALLBONES[k][1]] * 0.8) * sk;
-      if (!LC.segment(p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], pad, cols, _sw, SW_OPTS)) continue;
-      hit = true;
-      p[b] = _sw.x; p[b + 2] = _sw.z;
-      let vx = p[b] - q[b], vz = p[b + 2] - q[b + 2];
-      const vn = vx * _sw.nx + vz * _sw.nz;
-      if (vn < 0) { vx -= _sw.nx * vn; vz -= _sw.nz * vn; }
-      q[b] = p[b] - vx * WALL_SLIDE; q[b + 2] = p[b + 2] - vz * WALL_SLIDE;
-    }
-    return hit;
-  }
-
-  /* EVERY POINT MEETS THE WALL — SWEPT, AT ANY SPEED.
-     wallPass (below) is a depenetration on the six extremities only: it
-     finds a hand or a foot INSIDE a box and pushes it out the nearest face.
-     The head-to-knee mass (shoulders, hips, elbows, knees) was never
-     wall-tested at all, on the theory the sticks would hold it; they do
-     not. Measured in tools/test-loose-bodies.mjs, a body kicked into a
-     0.2 m partition ended with its shoulders, hips or knees on the FAR side
-     in 9 of 9 throws, at 15 m/s as much as at 60 — the limbs caught, the
-     trunk folded through between them. And a point fast enough to cross a
-     wall's middle in one substep (0.25-0.45 m at blast speed) was pushed
-     out the wrong side.
-     Now, every substep with a collider near the body, EVERY point runs as a
-     segment (where it was -> where it is) against the colliders' side faces
-     grown by that point's own thickness (debris.js's CBZ.looseContact): it
-     stops on the first face it meets, loses its velocity into the face and
-     keeps a share of the slide along it (cloth on plaster). A point that
-     is already inside a grown box (the sticks pulled it a centimetre in) is
-     taken out by the shortest side, which after the sweep is always the
-     side it came from. The floor stays groundAt's job. No collider within
-     reach -> one broadphase lookup and out, so a body in the open street
-     pays nothing it did not before. */
-  const _sw = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, c: null };
-  const _swCols = [], _swAll = [], _swCars = [];
-  const SW_OPTS = { sides: true, padY: 0.25 };   // generous vertical slack so floor-level walls (y0~0.14..0.20) are never missed
-  function wallSweep(p, q, p0, sk, skipCar) {
-    _swCols.length = 0;
-    const LC = CBZ.looseContact;
-    if (!LC || !CBZ.queryCollidersNear) return false;
-    // the swept body's box, grown by the thickest point: the broadphase disc
-    // is cut down to the colliders that box actually touches
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (let i = 0; i < 39; i += 3) {
-      const a = p[i], b = p0[i], c = p[i + 2], d = p0[i + 2], e = p[i + 1], f = p0[i + 1];
-      if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < x0) x0 = b; if (b > x1) x1 = b;
-      if (c < z0) z0 = c; if (c > z1) z1 = c; if (d < z0) z0 = d; if (d > z1) z1 = d;
-      if (e < y0) y0 = e; if (e > y1) y1 = e; if (f < y0) y0 = f; if (f > y1) y1 = f;
-    }
-    const g = 0.3 * sk + 0.02;
-    x0 -= g; x1 += g; z0 -= g; z1 += g; y0 -= g; y1 += g;
-    const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5, radB = Math.hypot(x1 - x0, z1 - z0) * 0.5;
-    let near;
-    try { near = CBZ.queryCollidersNear(mx, mz, radB, _swAll); } catch (e) { return false; }
-    const cols = _swCols; cols.length = 0;
-    for (let k = 0; k < near.length; k++) {
-      const c = near[k];
-      if (c.minX == null || c.maxX < x0 || c.minX > x1 || c.maxZ < z0 || c.minZ > z1) continue;
-      if ((c.y1 != null && c.y1 < y0) || (c.y0 != null && c.y0 > y1)) continue;
-      cols.push(c);
-    }
-    // Also include parked & stopped cars so ragdolls bounce/slide off parked cars
-    // instead of clipping through doors, bumpers, and tires.
-    if (CBZ.carCollidersNear) {
-      const cars = CBZ.carCollidersNear(mx, mz, radB + 0.3, skipCar || null, _swCars);
-      for (let k = 0; k < cars.length; k++) {
-        const c = cars[k];
-        if (c.maxX < x0 || c.minX > x1 || c.maxZ < z0 || c.minZ > z1) continue;
-        if (c.y1 < y0 || ((c._base || 0) + 0.04) > y1) continue;
-        cols.push(c);
-      }
-    }
-    if (!cols.length) return false;
-    let hit = false;
-    for (let i = 0; i < 13; i++) {
-      const ix = i * 3, iy = ix + 1, iz = ix + 2;
-      const pad = RAD[i] * sk;
-      let got = LC.segment(p0[ix], p0[iy], p0[iz], p[ix], p[iy], p[iz], pad, cols, _sw, SW_OPTS);
-      if (!got) {
-        for (let k = 0; k < cols.length && !got; k++) {
-          const c = cols[k];
-          if (c.minX == null || p[ix] < c.minX - pad || p[ix] > c.maxX + pad || p[iz] < c.minZ - pad || p[iz] > c.maxZ + pad) continue;
-          got = LC.pushOut(p[ix], p[iy], p[iz], pad, c, _sw, SW_OPTS);
-        }
-      }
-      if (!got) continue;
-      hit = true;
-      // the velocity the point carried, minus its part into the face
-      let vx = p[ix] - q[ix], vy = p[iy] - q[iy], vz = p[iz] - q[iz];
-      const vn = vx * _sw.nx + vz * _sw.nz;
-      if (vn < 0) { vx -= _sw.nx * vn; vz -= _sw.nz * vn; }
-      p[ix] = _sw.x; p[iz] = _sw.z;
-      q[ix] = p[ix] - vx * WALL_SLIDE; q[iy] = p[iy] - vy * WALL_SLIDE; q[iz] = p[iz] - vz * WALL_SLIDE;
-    }
-    return hit;
-  }
-
   /* ---- 3D CORPSE-VS-CORPSE COLLISION (ragdoll vs ragdoll & ragdoll vs bodyfall) ----
      Every one of this ragdoll's 13 mass points collides in full 3D against:
        1. Every other used ragdoll slot's 14 body capsule segments (head, torso
@@ -1711,7 +1642,7 @@
     const t = s.ped, g = t && t.group, ch = s.ch, me = s.isPlayer, passed = vx != null;
     if (!t || !g || (t.dead && !passed)) { s.live = false; return; }
     writePose(s);
-    if (CBZ.rigEase) CBZ.rigEase(ch, g);
+    if (CBZ.rigEase) CBZ.rigEase(ch, g, true);
     turn(s.r, TRK, 0, 1, 0);
     let hx = O[0], hz = O[2];
     const hl = Math.hypot(hx, hz);
@@ -1721,10 +1652,11 @@
     releaseSlot(s);
     if (g.rotation.order !== "YXZ") g.rotation.order = "YXZ";
     g.rotation.set(0, onBack ? Math.atan2(-hx, -hz) : Math.atan2(hx, hz), 0);
-    // the root to the hips through the one mover (systems/bodymove.js): it is
-    // not let across a wall's face on the way
-    if (CBZ.bodyMove) { _hoMv.baseY = mhy - 0.3; CBZ.bodyMove(g.position, mhx - g.position.x, 0, mhz - g.position.z, _hoMv); }
-    else { g.position.x = mhx; g.position.z = mhz; }
+    // his root to his hips, which are on his side of every wall. (While the solver had him it stood where his soles
+    // would be, a leg's length past his hips: with his feet to a partition that is the next room, the mover took
+    // him from there to here and stopped him at the wall's far face, and he got up on the other side of it.)
+    g.position.x = mhx; g.position.z = mhz;
+    if (CBZ.bodyMove) { _hoMv.baseY = mhy - 0.3; CBZ.bodyMove(g.position, 0, 0, 0, _hoMv); }
     g.position.y = groundUnder(g.position.x, g.position.z, mhy + 0.3);
     if (ch.body) ch.body.rotation.set(0, 0, 0);
     const P = me ? CBZ.player : null;
