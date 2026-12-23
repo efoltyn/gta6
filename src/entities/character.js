@@ -6036,7 +6036,7 @@
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
     this.handCarry = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
-    this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = undefined;
+    this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is

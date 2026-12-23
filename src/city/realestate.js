@@ -416,8 +416,13 @@
 
   function stashes() { return g.cityHomeStash || (g.cityHomeStash = {}); }
   function stashOf(lot) { const S = stashes(), k = lotKey(lot); return S[k] || (S[k] = { cash: 0, guns: [] }); }
+  // (the whole book of the city is read for it, and three finders ask twelve times a second: what he owns is looked up twice)
+  let homes = [], homesT = -1;
   function ownedHomes() {
-    try { return CBZ.cityRealtyOwnedHomes ? (CBZ.cityRealtyOwnedHomes() || []) : []; } catch (e) { return []; }
+    if (T - homesT < 0.5 && T >= homesT && homesT >= 0) return homes;
+    homesT = T;
+    try { homes = CBZ.cityRealtyOwnedHomes ? (CBZ.cityRealtyOwnedHomes() || []) : []; } catch (e) { homes = []; }
+    return homes;
   }
   // the home of yours you are in or at: measured off its walls (a flat's things
   // are up in the flat, not by the street door)

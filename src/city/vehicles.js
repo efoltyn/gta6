@@ -4074,7 +4074,12 @@
     this._drvOut = this._uturn = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany = this._beatT =
     this._mate = this._returned = this._beltGun = this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT =
     this._swatDeployIdx = this._callBest = this._radioT = this._iqSlot = this._holdFireT = this._stagDt = this._seizing = this._exitPt = this._swO =
-    this._lead = this._rageBoost = this._sweepGoal = undefined;
+    this._lead = this._rageBoost = this._sweepGoal =
+    this._carBlastId = this._cargo = this._cargoFor = this._emBank = this._emgBar = this._legX = this._legZ = this._noCargo = this._pullSlowAt =
+    this._revT = this._shooH = this._swatDeployed = this._tankCrushUntil = this._tankCrushed = this._tillBal = this._tillSpec =
+    this.armoredCracked = this.armoredGuards = this.armoredGuardsOut = this.armoredHaul = this.armoredTruck = this.beaconT = this.cx = this.cz =
+    this.fleeT = this.fullRoute = this.grp = this.police = this.roadDir = this.route = this.routeI = this.siren = this.stuckT = this.t =
+    this.target = this.tx = this.tz = undefined;
   }
   Car.prototype = Object.prototype;
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
