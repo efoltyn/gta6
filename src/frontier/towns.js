@@ -562,7 +562,7 @@
   F.earthAt = (x, z) => {
     for (const i of EARTHY) {
       const [, cx, cz] = F.places[i], E = TOWNS[i].earth; if (Math.abs(x - cx) > 420 || Math.abs(z - cz) > 420) continue;
-      const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6) };
+      const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6, (420 - Math.max(Math.abs(x - cx), Math.abs(z - cz))) / 110) };      // (it ended there in a straight line one saw from a plane)
     }
     return null;
   };

@@ -505,7 +505,7 @@ function vehicle(btns, S, o = {}) {      // a boat, a tank, a parachute: the row
 }
 const standing = (S, o, word) => { const b = foot(o), s = slot(build(b, S), S, 121, 54, ["#tbtns .tbtn"]); return [b + (s ? EXIT(word, s.x, s.y) : "")]; };
 const LIFT = (N, S) => { const h = S.h, fit = Math.max(2, Math.floor((h - (h < 480 ? 96 : 210) - 56) / 49)), cols = Math.min(5, Math.ceil(N / fit)), rows = Math.ceil(N / cols), b = rows <= fit ? 42 : Math.round(Math.max(26, Math.min(40, (h * 0.72 - 56) / rows - 7))); return `<div id="liftPanel" class="on right" style="--b:${b}px"><div class="lpd">3</div><div class="lpg" style="grid-template-columns:repeat(${cols},auto)">${Array.from({ length: rows * cols }, (_, i) => `<div class="lpc">${i < N ? `<button>${N - i}</button>` : ""}</div>`).join("")}</div></div>`; };
-const drive = "steerL steerR brake gas tilt seat view horn dial exit";
+const drive = "steerL steerR brake gas seat horn dial exit";      // (tilt, view and lights stand in the settings)
 
 // ---- THE STATES: name -> [html, more classes on <body>, the classes of <body> if it is not the running game]
 const TITLE = (mode) => `touch touch-tidy ${mode}`, HIDE = (h, id) => h.replace(new RegExp(`(<div id="${id}" class="screen) hidden`), "$1");
@@ -555,16 +555,16 @@ export const STATES = {
   "Hands up, five stars, armed": () => [foot({ gun: 1, stars: 1, bar: 7 }) + DOCK(["Hands up"], "Soldiers", 0, 0) + FEED(3)],
   "waypoint on foot": () => [foot({}) + WAY],
   "a delivery on foot": () => [foot({}) + CARGO()],
-  "driving": (S) => deck("drive", drive + (S.w > 700 ? "" : " lamps"), S, { stars: 1, obj: "Drive her to Rivergate", more: FEED(2) }),
+  "driving": (S) => deck("drive", drive, S, { stars: 1, obj: "Drive her to Rivergate", more: FEED(2) }),
   "driving, gun in hand": (S) => deck("drive", drive + " fire", S, { stars: 1, bar: 7, more: PICK(2) }),
   "driving a delivery": (S) => deck("drive", drive, S, { more: CARGO() + WAY }),
   "driving, posted limit and fuel": (S) => deck("drive", drive + " cluster", S, { stars: 1, more: FEED(2) }),
-  "riding, he asks where to": (S) => deck("pax", "take view dial exit", S, { cls: "cine-prompt-open", more: CINE(["The Capitol", "Home"], 0) }),
-  "helicopter, armed": (S) => deck("flight", "pwrUp pwrDn dial exit fire view flare", S, { stars: 1 }),
-  "bomber": (S) => deck("flight", "pwrUp pwrDn dial exit fire view flare bomb stores", S, { stores: 4 }),
-  "fighter, a missile on its way": (S) => { const d = deck("flight", "pwrUp pwrDn dial exit fire view flare", S, { stars: 5 }); d[0] = d[0].replace(/(id="tvFlare" class="[^"]*)/, "$1 is-now").replace(/(id="tvFire" class="[^"]*)/, "$1 is-gun"); return d; },
+  "riding, he asks where to": (S) => deck("pax", "take dial exit", S, { cls: "cine-prompt-open", more: CINE(["The Capitol", "Home"], 0) }),
+  "helicopter, armed": (S) => deck("flight", "pwrUp pwrDn dial exit fire flare", S, { stars: 1 }),
+  "bomber": (S) => deck("flight", "pwrUp pwrDn dial exit fire flare bomb stores", S, { stores: 4 }),
+  "fighter, a missile on its way": (S) => { const d = deck("flight", "pwrUp pwrDn dial exit fire flare", S, { stars: 5 }); d[0] = d[0].replace(/(id="tvFlare" class="[^"]*)/, "$1 is-now").replace(/(id="tvFire" class="[^"]*)/, "$1 is-gun"); return d; },
   "falling": (S) => vehicle(pill("tvChute", "PULL", "tv-big tv-go"), S),
-  "boat": (S) => vehicle(pill("tvBrake", "ASTERN", "tv-big tv-warn") + pill("tvView", "VIEW", "tv-sm"), S, { exit: "GET UP", stars: 1 }),
+  "boat": (S) => vehicle(pill("tvBrake", "ASTERN", "tv-big tv-warn"), S, { exit: "GET UP", stars: 1 }),
   "tank": (S) => vehicle(pill("tvHoming", "HOMING", "tv-sm") + pill("tvFire", "", "tv-fire"), S, { exit: "CLIMB OUT", stars: 1 }),
   "rocket truck": (S) => vehicle(pill("tvTarget", "TARGET", "tv-sm tv-go") + pill("tvFire", "", "tv-fire"), S, { exit: "GET OUT", more: inl("src/city/militaryvehicles.js", "cityLauncherHud", "PATRIOT M903 * 4 PAC-3 * TARGET 1240m * READY * TAP FIRE") }),
   "swimming, at the quay": (S) => vehicle(pill("tvDive", "DIVE", "tv-big") + pill("tvRise", "RISE", "tv-big tv-go"), S, { more: inl("src/city/swim.js", "citySwimPrompt", `<button class="tpill">Climb out</button>`) }),
