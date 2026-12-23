@@ -644,6 +644,18 @@
     try { items = j.board(); } catch (e) { items = null; }
     if (items && items.length) { try { R.board.set(items); } catch (e) {} }
   }
+  // what there is for him today: the first in order that is not done and whose hour it is (only: that one or nothing)
+  function jobNext(only) {
+    const L = jobLedger();
+    for (let i = 0; i < JOBS.defs.length; i++) {
+      const c = JOBS.defs[i];
+      if (only && c.id !== only || L.done[c.id] && !c.again || JOBS.skip[c.id] === today()) continue;
+      let ok = true;
+      if (c.when) { try { ok = !!c.when(); } catch (e) { ok = false; } }
+      if (ok) return c;
+    }
+    return null;
+  }
   function jobsTick(dt) {
     const L = jobLedger(), R = CBZ.hmRoom;
     jobWrapKills();
@@ -655,14 +667,7 @@
           !R || !R.inRoom || !R.inRoom() || (CBZ.mission && CBZ.mission.busy && CBZ.mission.busy())) { JOBS.idleT = 0; return; }
       JOBS.idleT += dt;
       if (JOBS.idleT < 8) return;
-      let d = null;
-      for (let i = 0; i < JOBS.defs.length && !d; i++) {
-        const c = JOBS.defs[i];
-        if (L.done[c.id] && !c.again || JOBS.skip[c.id] === today()) continue;
-        let ok = true;
-        if (c.when) { try { ok = !!c.when(); } catch (e) { ok = false; } }
-        if (ok) d = c;
-      }
+      const d = jobNext();
       if (!d) { JOBS.idleT = 0; return; }
       S = L.live = { id: d.id, phase: "ring" }; JOBS.t = 0; JOBS.ringing = false; JOBS.inCall = false;
       commit();
@@ -749,6 +754,8 @@
     },
     // a job is in his hands (any phase): the Bureau's arc and the old pipe wait
     owns: function () { return !!jobLedger().live; },
+    // (somebody hands it to him in the street: city/payback.js)
+    next: function (only) { const c = jobNext(only); return c ? c.id : null; },
     live: function () { return JOBS.job; },
     state: function () { return jobLedger().live; },
     file: function () { const j = JOBS.job; if (!j || !j.file) return null; try { return j.file(); } catch (e) { return null; } },

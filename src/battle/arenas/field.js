@@ -233,7 +233,7 @@ function placeStarts(groundAt, land, H, want, front, need) {
   list.sort(function (p, q) { return q.v - p.v; });
   let best = null;
   // (city blocks: four steps to a diagonal, so a third over the straight line is nothing)
-  for (let i = 0; i < list.length && i < 40 && !best; i++) if ((list[i].way = wayLen(list[i].a, list[i].b)) < want * 2) best = list[i];
+  for (let i = 0; i < list.length && i < 60 && !best; i++) if ((list[i].way = wayLen(list[i].a, list[i].b)) < Math.max(want * 2, 340)) best = list[i];
   if (!best) return null;
   const mk = function (side) {
     return function (i) {
@@ -584,6 +584,15 @@ function buildMap(id) {
     }
     const H = CBZ.studio.heightfield(venue, { step: 3, pad: 30, half: 420 });
     if (H) {
+      /* THE LOWEST SURFACE IS NOT THE GROUND WHERE THE PLACE SAYS OTHERWISE. Under the speedway's
+         banking lies its flat foundation, and men stood inside the track. The place gives its own
+         heights to the city (registerCityGroundHeight); where they rise over the measured floor they count. */
+      const own = CBZ.venueHeights || [], floorAt = H.heightAt;
+      if (own.length) H.heightAt = function (x, z) {
+        let y = floorAt(x, z);
+        for (let i = 0; i < own.length; i++) { let v = 0; try { v = own[i](x, z); } catch (e) {} if (v > 0.08 && v > y && v < 40) y = v; }
+        return y;
+      };
       groundAt = H.heightAt;
       cx = H.cx; cz = H.cz;
       let land = null;
@@ -625,7 +634,7 @@ function buildMap(id) {
       // a front two squads wide, or one; in sight of each other only where the place leaves nothing else, and then farther off
       const near = SET.gap ? Math.min(gapOverride, SET.gap) : Math.min(gapOverride, 140);
       let at = null;
-      for (const t of [[near, 2, 25], [near, 1, 25], [near, 2, 22], [near, 1, 21], [SET.gap ? near : 190, 1, 0], [near, 1, 0]]) if ((at = placeStarts(groundAt, land, H, t[0], t[1], t[2]))) break;
+      for (const t of SET.gap ? [[near, 2, 25], [near, 1, 25], [near, 1, 0]] : [[near, 2, 25], [near, 1, 25], [170, 2, 25], [170, 1, 25], [120, 1, 25], [104, 1, 25], [92, 1, 25], [near, 2, 22], [near, 1, 21], [190, 1, 0], [near, 1, 0]]) if ((at = placeStarts(groundAt, land, H, t[0], t[1], t[2]))) break;
       if (at) { cx = at.x; cz = at.z; gapOverride = at.gap; spawners = at.spawners; MEASURED.starts = at.note; }
       else console.warn("[battle] no two places to start from at", id);
     } else {

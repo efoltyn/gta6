@@ -9521,9 +9521,12 @@
       // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
       // invisible ped ever sleeps past their off-screen pre-reveal window.
       const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag)) {
+      // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
+      // picture in three, on the time banked. The stamp runs out by itself.)
+      const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
+        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);

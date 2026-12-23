@@ -927,7 +927,7 @@
     }
     const id = CBZ.mob.form({ at: at, face: face, size: size, side: "supporters", groups: G, slogans: slogansFor(stolen, "supporters"),
       flag: CBZ.flags && CBZ.flags.home ? CBZ.flags.home() : null, violent: stolen ? 0.55 : 0.18, anger: stolen ? 0.65 : 0.42,
-      kind: stolen ? "march" : "rally", place: P.name, arrive: across ? { secs: 95, first: 30 } : null,
+      kind: stolen ? "march" : "rally", place: P.name, rest: !stolen && !P.route || !!across, arrive: across ? { secs: 95, first: 30 } : null,
       width: P.id === "capitol" ? 22 : 16 });
     if (!id) {
       if (P.id === "mansion") closeMansionPen();
@@ -960,7 +960,7 @@
     if (why === "ban" && partyName) sl.unshift(("UNBAN THE " + polName(partyName).toUpperCase()).slice(0, 22));
     openMansionPen();
     const id = CBZ.mob.form({ at: P.at, face: P.face, size: size, side: "opposition", groups: G.length ? G : [{ color: colorOf(rv), share: 1 }], slogans: sl,
-      violent: 0.08, anger: 0.55, kind: "protest", place: "the Mansion", hold: true });
+      violent: 0.08, anger: 0.55, kind: "protest", place: "the Mansion", hold: true, rest: true });
     // a night of it, then home (a few minutes of play)
     if (id) later(220, function () {
       if (CBZ.mob && CBZ.mob.stage(id)) CBZ.mob.disperse(id, false);

@@ -405,7 +405,7 @@
        ten men: slot 0 leads, 1-4 alpha, 5-9 bravo. The host names the id. */
     const SQ = { n: 0, side: new U8(0), mem: new I32(0), cnt: new U8(0), task: new U8(0), at: new F(0), lead: new I32(0),
       cx: new F(0), cz: new F(0), contact: new F(0), bound: new U8(0), boundT: new F(0), thx: new F(0), thz: new F(0), hurt: new U8(0), fx: new F(0), fz: new F(0),
-      lostT: new F(0), brkX: new F(0), brkZ: new F(0), brkT: new F(0), lastC: new F(0),
+      keep: new F(0), most: new I32(0), lostT: new F(0), brkX: new F(0), brkZ: new F(0), brkT: new F(0), lastC: new F(0),
       oK: new U8(0), oD: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), eyX: new F(0), eyZ: new F(0), eyT: new F(0), fast: new U8(0), wX: new F(0), wZ: new F(0), wT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0), nadT: new F(0) };
     const TASK = { advance: 0, contact: 1, base: 2, bound: 3, assault: 4, hold: 5, breakc: 6, gone: 7, overwatch: 8, flank: 9 };
     I.TASK = TASK;
@@ -433,7 +433,7 @@
       if (sq < 0) return;
       sqGrow(sq + 1);
       if (!o) { SQ.oK[sq] = 0; SQ.oD[sq] = 0; return; }
-      (SQ.keep || (SQ.keep = []))[sq] = o.keep || 28;       // (press: how near)
+      SQ.keep[sq] = o.keep || 28;       // (press: how near)
       SQ.oK[sq] = o.kind === "hold" ? 2 : o.kind === "move" ? 3 : o.kind === "press" ? 4 : 1; SQ.oX[sq] = o.x; SQ.oZ[sq] = o.z; SQ.oD[sq] = o.dig ? 1 : 0;
     };
     function orderOf(sq, side) {
@@ -1565,7 +1565,7 @@
       const dd = known ? Math.hypot(tx - G.x[r], tz - G.z[r]) : 1e9;
       // AFTER ONE MAN (order "press") he stops short of him, whatever he was running for: a bound, a wall, a better view
       // (with a house between them he is not near enough at any distance: he goes round, or in)
-      const press = sq >= 0 && SQ.oK[sq] === 4, keep = !press ? 0 : known && dd < SQ.keep[sq] + 4 && !openTo(r, tx, tz) ? 4 : SQ.keep[sq];
+      const press = sq >= 0 && SQ.oK[sq] === 4, shut = press && known && dd < 45 && !openTo(r, tx, tz), keep = !press || shut ? 0 : SQ.keep[sq];
       if (press && known && dd < keep && (G.mv[r] === MOVE.rush || G.mv[r] === MOVE.glide || G.mv[r] === MOVE.run || G.mv[r] === MOVE.walk) && Math.hypot(tx - G.gx[r], tz - G.gz[r]) < dd - 0.5) {
         G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; leaveSpot(r); if (G.post[r] === POST.stand) setPost(r, POST.kneel);
       }
@@ -1624,12 +1624,13 @@
          there, he gets down, and he shoots until his team has the move again. */
       const bounding = sq >= 0 && known && !pinned && !(press && dd < keep + 3) && boundingTeam(sq, r) &&
         (task === TASK.bound || task === TASK.assault || task === TASK.flank || task === TASK.breakc);
-      if (bounding && G.bnd[r] !== SQ.boundT[sq] && G.mv[r] !== MOVE.drag) {
+      // (round a corner and through a door it is one way, not a bound each eight seconds: he goes on as soon as he is there)
+      if (bounding && (G.bnd[r] !== SQ.boundT[sq] || (shut && G.mv[r] === MOVE.hold && G.postT[r] <= 0)) && G.mv[r] !== MOVE.drag) {
         const s = G.slot[r], k = s === 0 ? 1.5 : s <= 4 ? s - 1 : s - 5;
         if (simT - SQ.boundT[sq] >= 0.15 + k * 0.65 + 0.4 * trait(r, 0xB1D)) {
           G.bnd[r] = SQ.boundT[sq];
           const sp = task === TASK.flank ? boundToward(r, sq, SQ.flX[sq], SQ.flZ[sq], tx, tz) : task === TASK.breakc ? boundBack(r, D, tx, tz) : boundGoal(r, sq, D, tx, tz);
-          if (sp && Math.hypot(sp.x - G.x[r], sp.z - G.z[r]) > 2) {
+          if (sp && Math.hypot(sp.x - G.x[r], sp.z - G.z[r]) > (sp.step ? 0.6 : 2)) {
             takeSpot(r, sp);
             setPost(r, POST.stand, true);
             const near = task === TASK.assault && dd < 38 && G.expo[r] > 0 && G.supp[r] < D.pinAt * 0.5;
@@ -1930,7 +1931,7 @@
       const travel = sq >= 0 && SQ.task[sq] === TASK.advance;
       // (a mass that can hear the guns ahead of it breaks into a run for the last hundred metres and more)
       const goes = travel && I.simT > 1 && Math.hypot(o.x - G.x[r], o.z - G.z[r]) < 160 && (I.led.firstShot[0] >= 0 || I.led.firstShot[1] >= 0) && massOf(sq, D_(r));
-      G.mv[r] = d < 1 ? MOVE.hold : goes || (!lead && d > 12) || (d > 2.5 && sq >= 0 && SQ.fast[sq] && SQ.task[sq] === TASK.overwatch) ? MOVE.run : travel ? MOVE.march : MOVE.walk;
+      G.mv[r] = d < 1 ? MOVE.hold : goes || (!lead && d > 12) || (d > 2.5 && sq >= 0 && SQ.fast[sq] && (SQ.task[sq] === TASK.overwatch || (travel && SQ.oK[sq] === 4))) ? MOVE.run : travel ? MOVE.march : MOVE.walk;
       if (d > 0.5) G.face[r] = Math.atan2(gx - G.x[r], gz - G.z[r]);
     }
 
@@ -3008,6 +3009,15 @@
        He goes as far as one rush under fire allows, to the best thing there. */
     function boundGoal(r, sq, D, tx, tz) {
       const x = G.x[r], z = G.z[r];
+      /* THE LAST WALL. After one man, and a house wall is what stands between: round it and in at the door, however
+         near he is through it. (Within fourteen metres there was no bound any more, and "near enough" was measured
+         through the wall: one of them stood four metres from him, outside, for good. And a step of less than two metres
+         was no step: ten of them knelt in front of the open door.) */
+      if (SQ.oK[sq] === 4 && I.way && Math.abs(tx - x) + Math.abs(tz - z) < 60 && !openTo(r, tx, tz)) {
+        const d = Math.hypot(tx - x, tz - z); let o = null; if (I.way(SQ.side[sq], x, z, _wp, sq, true)) o = openSpot(_wp.x, _wp.z);
+        else if (d > 3) { const L = Math.min(d - 2.5, 7), gx = x + (tx - x) / d * L, gz = z + (tz - z) / d * L; if (!walled(r, gx, gz)) o = openSpot(gx, gz); }
+        if (o) { o.step = 1; return o; }
+      }
       let ax = SQ.thx[sq] - SQ.cx[sq], az = SQ.thz[sq] - SQ.cz[sq], al = Math.sqrt(ax * ax + az * az);
       if (!(al > 1)) { ax = tx - x; az = tz - z; al = Math.sqrt(ax * ax + az * az) || 1; }
       ax /= al; az /= al;
@@ -3022,8 +3032,8 @@
       if (sp && (sp.x - x) * ax + (sp.z - z) * az < L * 0.35) return openSpot(x + ax * L, z + az * L);
       return sp;
     }
-    const _os = { x: 0, z: 0, p: 2, show: 1, k: 0, lip: 0, px: 0, pz: 0, score: 1 };
-    function openSpot(x, z) { _os.x = _os.px = x; _os.z = _os.pz = z; _os.k = 0; _os.p = POST.kneel; return _os; }
+    const _os = { x: 0, z: 0, p: 2, show: 1, k: 0, lip: 0, px: 0, pz: 0, score: 1, step: 0 };
+    function openSpot(x, z) { _os.step = 0; _os.x = _os.px = x; _os.z = _os.pz = z; _os.k = 0; _os.p = POST.kneel; return _os; }
     // a bound of 20-30 m toward (gx, gz), to the best spot there against the threat (tx, tz)
     function boundToward(r, sq, gx, gz, tx, tz) {
       const x = G.x[r], z = G.z[r];
@@ -3357,7 +3367,7 @@
         if (p) { SQ.lastC[sq] = I.simT; SQ.thx[sq] = p.x; SQ.thz[sq] = p.z; }
       }
       // (men who got out of hulls are in a squad with the crews that stayed in: after one man it counts who was ever on his feet)
-      const most = SQ.most || (SQ.most = []); if (!o.press) most[sq] = 0; else most[sq] = Math.max(most[sq] || 0, nAlive);
+      const most = SQ.most; if (!o.press) most[sq] = 0; else most[sq] = Math.max(most[sq] || 0, nAlive);
       const losses = 1 - nFight / Math.max(1, o.press ? most[sq] : SQ.cnt[sq]);
       /* MORALE. The pressure on the squad is its losses (men down and dead,
          the ones they can see) plus the mean stress its men carry (cracks,
@@ -3443,13 +3453,17 @@
              walked, half the squad at a time, 0.85 m a second: on the dunes the first shot fell after fifty
              to seventy-five seconds of men kneeling on empty sand.) */
           const ln = Math.hypot(fx, fz) || 1, hx = G.x[lead] + fx / ln * 10, hz = G.z[lead] + fz / ln * 10, wd = Math.hypot(o.x - hx, o.z - hz);
-          SQ.fast[sq] = !o.press && I.simT - SQ.lastC[sq] > 8 && (wd > 170 || !lineClear(hx, hAt(hx, hz) + 1.7, hz, o.x, hAt(o.x, o.z) + 1.5, o.z)) ? 1 : 0;
+          SQ.fast[sq] = I.simT - SQ.lastC[sq] > 8 && (wd > 170 || !lineClear(hx, hAt(hx, hz) + 1.7, hz, o.x, hAt(o.x, o.z) + 1.5, o.z)) ? 1 : 0;
+          /* WHO COMES FOR ONE MAN does not creep along three hundred metres of houses he cannot see through: all of
+             them, at a run, to the corner from where he can. (Five stars, r74: from where their trucks had stopped
+             they took two minutes to come within ninety metres of him.) */
+          if (o.press) { if (SQ.fast[sq] && dEn > 42) { SQ.task[sq] = TASK.advance; SQ.bound[sq] = 0; return; } SQ.fast[sq] = 0; }
           if (task0 !== TASK.overwatch) { SQ.task[sq] = TASK.overwatch; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
           else if (I.simT - SQ.boundT[sq] > (o.press ? 5 : SQ.fast[sq] ? (SQ.bound[sq] === 1 ? 8.5 : 7) : SQ.bound[sq] === 1 ? 20 : 14)) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
           return;
         }
         SQ.task[sq] = TASK.advance;
-        SQ.bound[sq] = 0;
+        SQ.bound[sq] = 0; SQ.fast[sq] = o.press && I.simT - SQ.lastC[sq] > 8 ? 1 : 0;
         return;
       }
       // in contact

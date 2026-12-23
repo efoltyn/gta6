@@ -1203,10 +1203,15 @@
     }
     const ask = function (last) {
       if (tok0 !== SAY_TOKEN) return;          // another conversation took over
-      let pr = null;
+      /* A QUESTION HE DOES NOT ANSWER ENDS. What was no matter of state had no end on a phone ("Go", "Cancel", about a speech
+         in some minutes): the Chief stood before the desk with it for as long as he looked away, and whoever he had sent for sat
+         in the outer office behind her; page, r74: five minutes, until the crowd was in the house. Silence is an answer. */
+      if (!meta.cinematic && meta.timeout == null) meta.timeout = 16;
+      let pr = null, open = true;
       try { pr = UI.say(who, last, choices.map(function (c) { return Object.assign({ dir: c.id === "yes" ? "left" : "right" }, c); }), meta); } catch (e) { pr = null; }
       if (!pr || !pr.then) { ignore(m, source); if (onDone) onDone(null); return; }
-      pr.then(answered);
+      pr.then(function (c) { open = false; answered(c); });
+      M.later.push({ at: CLOCK + (meta.cinematic ? 40 : 24), fn: function () { if (open && tok0 === SAY_TOKEN) clearSay(); } });      // (the keys' own answers have no clock)
     };
     // he says it in breaths; the last one lands on the reply buttons
     if (CBZ.sayThen) CBZ.sayThen(by, line, ask); else ask(line);
@@ -1654,14 +1659,19 @@
   // nothing a body would walk into between p and q (colliders on this floor, R metres either side)
   // (`list`: the boxes of one room, for a search that asks a hundred times:
   // the city has 120,000 of them and every ask walked them all)
+  /* THE GRID KNOWS WHAT STANDS THERE (systems/physics.js collidersNearOrdered: the same boxes in the same order as a walk of
+     them all). Every plan of a floor walked the whole list, up to four times a leg. (Six thousand boxes stood round the
+     Mansion on a phone in the storm, r74: this was not what that cost.) */
+  const _box = [];
+  function boxesIn(x0, x1, z0, z1) { return CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 0.01, _box) : CBZ.colliders || []; }
   function colsNear(x0, x1, z0, z1) {
-    const C = CBZ.colliders || [], out = [];
+    const C = boxesIn(x0, x1, z0, z1), out = [];
     for (let i = 0; i < C.length; i++) { const c = C[i]; if (c && c.maxX > x0 && c.minX < x1 && c.maxZ > z0 && c.minZ < z1) out.push(c); }
     return out;
   }
   function clearLine(p, q, y, R, list) {
-    const C = list || CBZ.colliders || [];
     R = R || 0.36;
+    const C = list || boxesIn(Math.min(p.x, q.x) - R, Math.max(p.x, q.x) + R, Math.min(p.z, q.z) - R, Math.max(p.z, q.z) + R);
     const ux = q.x - p.x, uz = q.z - p.z, L2 = ux * ux + uz * uz || 1e-9;
     for (let i = 0; i < C.length; i++) {
       const c = C[i];
@@ -1724,7 +1734,7 @@
     const cell = (x1 - x0) * (z1 - z0) / (CELL * CELL) > PLAN_MAX ? 0.5 : CELL;
     const nx = Math.ceil((x1 - x0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1, N = nx * nz;
     if (N > PLAN_MAX * 2) return null;
-    const wall = new Uint8Array(N), C = CBZ.colliders || [], front = frontDoors(x0, x1, z0, z1);
+    const wall = new Uint8Array(N), C = boxesIn(x0, x1, z0, z1), front = frontDoors(x0, x1, z0, z1);
     for (let i = 0; i < C.length; i++) {
       const c = C[i];
       if (!c || c.maxX < x0 || c.minX > x1 || c.maxZ < z0 || c.minZ > z1) continue;
@@ -1923,6 +1933,10 @@
   }
   // (for whoever wants to know why somebody stands still: the film tools)
   function walkInfo(p) { const w = walkerOf(p); return w ? { i: w.i, n: w.pts.length, at: w.pts[w.i] || null, next: w.pts[w.i + 1] || null, stuck: +w.stuck.toFixed(1), looks: w.plans, past: w.past || 0 } : null; }
+  /* ONE WAY IS LOOKED FOR AT A TIME, whoever asks: the walkers here, the guards (protection.js), the people who have broken in
+     (president_storm.js). Each kept its own watch, and in the storm the three of them asked in the same frame. */
+  let _planAt = 0;
+  function mayPlan() { const t = (CBZ.now || 0) / 1000; if (t < _planAt && _planAt - t < 1) return false; _planAt = t + 0.24; return true; }
   function walkCancel(p) { for (let i = WALKERS.length - 1; i >= 0; i--) if (WALKERS[i].p === p) WALKERS.splice(i, 1); }
   function tickWalkers(dt) {
     for (let k = WALKERS.length - 1; k >= 0; k--) {
@@ -1945,6 +1959,8 @@
       } else if (w.stuck > 3.2) {
         // something is in the way that the plan did not know (a man, a moved
         // chair): look again from here; four looks and he gives it up
+        // (somebody else is being shown a way this moment: his turn comes in the next quarter of a second)
+        if (w.plans < 4 && !(w.plans % 2 === 1 && w.i < w.pts.length - 1) && !mayPlan()) { go(w, p, q); continue; }
         if (!w.plans) w.i0 = w.i;                                       // (where it was he could not get on: every look below tries a point further)
         if (++w.plans > 4) {
           // four looks, and he is stuck: where nobody can see it, neither here nor there, he
@@ -2133,6 +2149,13 @@
     walkOut(p, AIDE.lent ? "presoffice:" + AIDE.lent : "presoffice:aide");
     if (AIDE.lent && CBZ.presidentStaff && CBZ.presidentStaff.wentOut) { try { CBZ.presidentStaff.wentOut(AIDE.lent); } catch (e) {} }
     AIDE.lent = null;
+  }
+  // the one who came in goes with him instead of out of the door (the Chief, to the balcony: city/president_show.js), and back
+  function handOver(ped) { if (!ped || AIDE.ped !== ped || (AIDE.m && AIDE.m.visit)) return null; const l = AIDE.lent; AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.talking = false; AIDE.route = null; AIDE.visitM = null; AIDE.lent = null; return { lent: l }; }
+  function handBack(ped, lent) {
+    if (!ped || ped.dead) return;
+    if (inRoom(ped)) walkOut(ped, "presoffice:" + (lent || "aide")); else leaveHouse(ped, "presoffice:" + (lent || "aide"));
+    if (lent && CBZ.presidentStaff && CBZ.presidentStaff.wentOut) { try { CBZ.presidentStaff.wentOut(lent); } catch (e) {} }
   }
   function releaseAide(now) {
     // the world is going (teardown): nobody is left to see him go
@@ -3478,6 +3501,7 @@
     Pp.pos.set(standX, rec.floorY + 0.02, standZ);
     Pp.vy = 0; Pp.grounded = true;
     if (Pp._phys) { Pp._phys.air = false; Pp._phys.vx = Pp._phys.vz = Pp._phys.vy = 0; }
+    if (CBZ.fitoutHere) { try { CBZ.fitoutHere(Pp.pos); } catch (e) {} }                 // (his office stands before he sees it)
     const ch = CBZ.playerChar;
     if (ch && ch.group) { ch.group.position.copy(Pp.pos); ch.group.rotation.y = sp.heading; }
     if (CBZ.cam) { CBZ.cam.yaw = sp.heading + Math.PI; CBZ.cam.pitch = presGame ? 0.16 : 0.08; }
@@ -3852,7 +3876,7 @@
     _outside: outsideRoute,
     // harness: send whoever is on his way home again (the gate's own test)
     _dismiss: function () { if (GUEST.v) turnBack("turnedback", null, "shut"); return !GUEST.v; },
-    walkHouse: walkHouse, walkCancel: walkCancel, walkInfo: walkInfo, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, houseOf: houseOf, bodyFor: guestBody,
+    walkHouse: walkHouse, walkCancel: walkCancel, walkInfo: walkInfo, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, mayPlan: mayPlan, handOver: handOver, handBack: handBack, frontStep: frontStep, houseOf: houseOf, bodyFor: guestBody,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },
     // still carrying him to the chair (the run's first seconds, before he has
@@ -3879,7 +3903,7 @@
     },
     audit: audit,
     // harness hooks only
-    _M: M, _room: ROOM, _gateway: gateway, _answer: answer, _call: placeCall, _open: function () { openFolder(topFolder()); }, _sign: signFolder,
+    _aide: AIDE, _M: M, _room: ROOM, _gateway: gateway, _answer: answer, _call: placeCall, _open: function () { openFolder(topFolder()); }, _sign: signFolder,
     _return: returnFolder, _issue: function () { M.folderDay = -1; issueFolders(); },
     _relocate: function () { const r = office(); return r ? relocateToDesk(r) : false; }, _chief: chiefVisit,
     // ---- capture hooks (rAF frozen, stepSim ticks, no input) ----

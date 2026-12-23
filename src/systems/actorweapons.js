@@ -1013,6 +1013,11 @@
         for (; o && o !== ch.body; o = o.parent) _rq.premultiply(o.quaternion);
         C.dirB.set(0, 0, -1).applyQuaternion(_rq);
       }
+      // ..and the fist: where it is, how it lies and where its elbow is, in the same frame
+      ch.body.updateWorldMatrix(true, false); hr.updateWorldMatrix(true, false);
+      C.wB = ch.body.worldToLocal((C.wB || new THREE.Vector3()).setFromMatrixPosition(hr.matrixWorld));
+      C.hB = (C.hB || new THREE.Quaternion()).copy(ch.body.getWorldQuaternion(_rq)).invert().multiply(hr.getWorldQuaternion(_bq));
+      C.fB = (C.fB || new THREE.Vector3()).set(0, 1, 0).applyQuaternion(lowR.getWorldQuaternion(_bq)).applyQuaternion(ch.body.getWorldQuaternion(_rq).invert());
       C.fireBend = fireBend; C.supBend = last.supBend; C.supGap = gap; C.slide = last.slide;
       C.hasSupport = !!(spec.sup && hl && gap != null);
       C.inb = place.inb; C.fwd = place.fwd; C.prot = place.prot; C.lift = place.lift;
@@ -1117,7 +1122,7 @@
     const _sbS = new THREE.Matrix4(), _sbG = new THREE.Matrix4(), _sbM = new THREE.Matrix4();
     const _sbP = new THREE.Vector3(), _sbPB = new THREE.Vector3(), _sbSc = new THREE.Vector3(), _sbOne = new THREE.Vector3(1, 1, 1);
     const _sbQ = new THREE.Quaternion(), _sbQB = new THREE.Quaternion(), _sbQL = new THREE.Quaternion();
-    const _sbW = new THREE.Vector3(), _sbD = new THREE.Vector3(), _rq = new THREE.Quaternion();
+    const _sbW = new THREE.Vector3(), _sbD = new THREE.Vector3(), _rq = new THREE.Quaternion(), _fv = new THREE.Vector3(), _fl = new THREE.Vector3();
     function relOf(C, hr, prop, out) {
       _sbH.compose(C.hrP, C.hrQ, hr.scale);
       _sbG.compose(C.gP, C.gQ, prop.scale);
@@ -1142,7 +1147,10 @@
       if (o !== low) return;
       relOf(A, hr, prop, _sbA).decompose(_sbP, _sbQ, _sbSc);
       relOf(B, hr, prop, _sbB).decompose(_sbPB, _sbQB, _sbSc);
-      _sbP.lerp(_sbPB, k); _sbQ.slerp(_sbQB, k);
+      /* (about the GRIP, which is in the fist in both of them: about the gun's own middle, two holds turned against
+         each other let the grip out of the hand half way, up to eight centimetres) */
+      const z = specOf(prop) && specOf(prop)._z, v = z ? _fv.copy(z.fc).multiplyScalar(_sbSc.x) : _fv.set(0, 0, 0);
+      _sbP.add(_fl.copy(v).applyQuaternion(_sbQ)).lerp(_sbPB.add(_fl.copy(v).applyQuaternion(_sbQB)), k); _sbQ.slerp(_sbQB, k); _sbP.sub(_fl.copy(v).applyQuaternion(_sbQ));
       _sbA.compose(_sbP, _sbQ, _sbOne);
       heldByFist(hr, prop);
       if (!trim || !A.dirB || !B.dirB || !ch.body) return;
@@ -1160,6 +1168,14 @@
       _sbQ.setFromUnitVectors(_sbD, _sbW);
       hr.quaternion.premultiply(_sbQ);
       heldByFist(hr, prop);
+      /* A wrist gives so much, and what is asked beyond it is not drawn (character.js holds every joint to its range as
+         it makes its matrix): the gun followed a fist that was not there. The fist is asked where it really is; the gun
+         stays on the aim, and its grip comes back into it, a little across the fingers. */
+      if (z) {
+        hr.updateMatrix(); fireCentre(z, _fv).applyMatrix4(hr.matrix);          // the fist's middle, elbow frame
+        _sbG.copy(_sbS).invert(); _fv.applyMatrix4(_sbG);
+        prop.position.copy(_fv).sub(_fl.copy(z.fc).multiply(prop.scale).applyQuaternion(prop.quaternion));
+      }
     }
     /* A MAN LYING DOWN HOLDS THE SAME GUN THE SAME WAY, ROUND HIS SHOULDERS. Every
        hold is solved on the chest, for an upright one: laid on the ground with
@@ -1227,6 +1243,7 @@
       ra.position.z = A.raZ + ((B ? B.raZ : A.raZ) - A.raZ) * k;
       _bv.copy(A.raL); if (k) _bv.lerp(B.raL, k);
       ra.userData.low.rotation.set(_bv.x, _bv.y, _bv.z);
+      if (k && elbowTurned(A, B)) fistBetween(ch, prop, hr, A, B, k);
       if (A.hasSupport && (!k || B.hasSupport)) {
         la.quaternion.copy(A.laQ); if (k) la.quaternion.slerp(B.laQ, k);
         la.position.z = A.laZ + ((B ? B.laZ : A.laZ) - A.laZ) * k;
@@ -1247,6 +1264,20 @@
       // (after the arms: the barrel trim reads the elbow's frame in the body)
       if (k) seatBlended(ch, hr, prop, A, B, k, true);
       if (d > 0) { ch.body.rotation.z += (blade - ch.body.rotation.z) * d; levelGun(ch, prop, d, A.hasSupport && (!k || B.hasSupport)); }
+    }
+    /* TWO LEVELS, TWO ELBOWS. The AK at 29 and at 31 degrees up are two good holds of the same grip with the firing
+       elbow in two places; an arm half way between two such arms ends nowhere near either fist, and the rifle went 19 cm
+       aside and back while the aim moved one degree. Where the elbow turns over, the fist goes straight from the one
+       hold to the other and the arm is solved to it. */
+    function elbowTurned(A, B) { return !!(A.fB && B.fB) && Math.abs(A.raQ.dot(B.raQ)) < 0.985; }
+    const _fw = new THREE.Vector3(), _fq = new THREE.Quaternion(), _fb = new THREE.Quaternion();
+    function fistBetween(ch, prop, hr, A, B, k) {
+      if (!CBZ.charArmTo || !CBZ.charArmTo.wrist) return;
+      ch.body.updateWorldMatrix(true, false);
+      ch.body.localToWorld(_fw.copy(A.wB).lerp(B.wB, k)); _fq.copy(A.hB).slerp(B.hB, k).premultiply(ch.body.getWorldQuaternion(_fb));
+      _fl.copy(A.fB).multiplyScalar(1 - k).addScaledVector(B.fB, k); if (_fl.lengthSq() < 0.02) _fl.copy(k < 0.5 ? A.fB : B.fB);
+      CBZ.charArmTo.wrist(ch, _fw, "r", _fl.normalize().applyQuaternion(_fb), 1, true);      // (the elbow goes over from the one place to the other)
+      hr.quaternion.copy(hr.parent.getWorldQuaternion(_fb)).invert().multiply(_fq);
     }
     function readyOk(ch, prop) {
       return !!(specOf(prop) && handOf(ch, 1) && prop.parent && ch.parts && ch.parts.ra && ch.parts.la && ch.body &&

@@ -416,8 +416,57 @@ MASS.begin = function (asBench, how) {
    out. The page's field for hulls (physics.js NAV) has four-metre squares, and a hedge
    falls between two of them. Solved by the same solver, a side every second and a half. */
 const FOOT = { C: 2, w: 0, h: 0, x0: 0, z0: 0, block: null, dist: null, at: [-9, -9], seeds: new Int32Array(256), until: new Int32Array(64), solves: 0, ms: 0 };
+const HULLF = { C: 2, w: 0, h: 0, x0: 0, z0: 0, block: null, dist: [null, null], at: [-9, -9] };
+/* A HULL'S WAY: the same map, shut two metres on every side of what stands. The page's own field for
+   hulls has squares of four metres and a hedge lies between them; and with a mark a crew drove
+   straight at it: a Bradley stood at a hedge for the whole war, 4 m in 80 s. u.target stays what the crew wants;
+   this is only where it steers when something is in between. null: straight on. */
+const _hw = { x: 0, z: 0 };
+MASS.hullWay = function (u) {
+  const F = HULLF, s = u.team === "red" ? 0 : 1, C = F.C, w = F.w;
+  if (!F.block || u.air) return null;
+  if (u._wayT != null && simT < u._wayT && u._wayT - simT < 0.6) return u._way;
+  u._wayT = simT + 0.5; u._way = null;
+  const dx = u.target.x - u.pos.x, dz = u.target.z - u.pos.z, d = Math.min(60, Math.hypot(dx, dz)), l = Math.hypot(dx, dz) || 1;
+  let shut = false;
+  for (let k = u.vlen; k <= d && !shut; k += 1.4) { const i = Math.floor((u.pos.x + dx / l * k - F.x0) / C), j = Math.floor((u.pos.z + dz / l * k - F.z0) / C); if (i >= 0 && j >= 0 && i < w && j < w && F.block[j * w + i]) shut = true; }
+  if (!shut) return null;
+  if (!F.dist[s] || simT - F.at[s] > 3) {
+    F.at[s] = simT; if (!F.dist[s]) F.dist[s] = new Uint16Array(w * w);
+    let n = 0; const put = function (x, z) { const i = Math.floor((x - F.x0) / C), j = Math.floor((z - F.z0) / C); if (i < 1 || j < 1 || i >= w - 1 || j >= w - 1 || n >= FOOT.seeds.length) return; const k = footOpen(F, i, j); if (k >= 0) FOOT.seeds[n++] = k; };
+    for (let i = 0; i < men.length; i++) { const m = men[i]; if (!m.dead && m.team !== u.team && !m.puppet) put(m.pos.x, m.pos.z); }
+    MASS.seedNav(u.team, put);
+    if (n) CBZ.battleFlow.solve(F.block, w, w, FOOT.seeds, n, F.dist[s]); else F.dist[s].fill(65535);
+  }
+  const i = Math.floor((u.pos.x - F.x0) / C), j = Math.floor((u.pos.z - F.z0) / C);
+  if (i < 1 || j < 1 || i >= w - 1 || j >= w - 1) return null;
+  // (it stands against the thing: the nearest square with a way, backwards if need be)
+  let q = j * w + i;
+  if (F.block[q] || F.dist[s][q] === 65535) { let b = -1, bd = 1e9; for (let z = -5; z <= 5; z++) for (let x = -5; x <= 5; x++) { const a = i + x, e = j + z; if (a < 1 || e < 1 || a >= w - 1 || e >= w - 1) continue; const k = e * w + a; if (F.block[k] || F.dist[s][k] === 65535) continue; const v = Math.hypot(x, z) * 30 + F.dist[s][k]; if (v < bd) { bd = v; b = k; } } if (b < 0) return null; q = b; if (Math.hypot(b % w - i, ((b / w) | 0) - j) > 1.5) return (u._way = { x: F.x0 + ((b % w) + 0.5) * C, z: F.z0 + (((b / w) | 0) + 0.5) * C }); }
+  let k = -1;
+  for (const a of [10, 6, 3]) {
+    k = CBZ.battleFlow.step(F.dist[s], w, w, q % w, (q / w) | 0, a); if (k < 0) break;
+    _hw.x = F.x0 + ((k % w) + 0.5) * C; _hw.z = F.z0 + (((k / w) | 0) + 0.5) * C;
+    const ex = _hw.x - u.pos.x, ez = _hw.z - u.pos.z, m = Math.hypot(ex, ez) || 1; let clear = true;
+    for (let t = 2; t < m && clear; t += 1.4) if (F.block[Math.floor((u.pos.z + ez / m * t - F.z0) / C) * w + Math.floor((u.pos.x + ex / m * t - F.x0) / C)]) clear = false;
+    if (clear) break;
+  }
+  return k < 0 ? null : (u._way = { x: _hw.x, z: _hw.z });
+};
+/* WHAT STOOD THERE IS GONE (arenas/cover.js destroy: a sandbag wall blown apart, a tree down). The
+   core went on with it: men hid behind nothing and rounds stopped in the air. */
+MASS.coverGone = function (rec) {
+  const K = MASS.cover, I = MASS.I; if (!K || !I || !HOST || !K.page) return;
+  const r = Math.hypot(rec.hw, rec.hd) + 0.8, i0 = Math.max(0, Math.floor(rec.x - r - K.x0)), i1 = Math.min(K.w - 1, Math.floor(rec.x + r - K.x0)), j0 = Math.max(0, Math.floor(rec.z - r - K.z0)), j1 = Math.min(K.h - 1, Math.floor(rec.z + r - K.z0));
+  if (i0 > i1 || j0 > j1) return;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = j * K.w + i; K.top[q] = 0; K.walk[q] = 0; }
+  const L = HOST.queryColliders(rec.x, rec.z, r + 1, []);
+  for (let k = 0; k < L.length; k++) coverPut(K, L[k], i0, i1, j0, j1);
+  if (I.groundChanged) I.groundChanged(rec.x - r, rec.z - r, rec.x + r, rec.z + r);
+  if (FOOT.block) FOOT.stale = simT + 1.5;
+};
 function footBuild() {
-  FOOT.block = FOOT.dist = null;
+  FOOT.block = FOOT.dist = HULLF.block = null; FOOT.stale = 0;
   const K = MASS.cover;
   if (!K) return;
   const R = Math.min(300, (HOST.gap || 150) * 0.5 + 170), C = FOOT.C, w = Math.floor(R * 2 / C);
@@ -432,6 +481,15 @@ function footBuild() {
     if (top > 1.3 || wire || (top > 0.55 && wet && wet(FOOT.x0 + (i + 0.5) * C, FOOT.z0 + (j + 0.5) * C))) { b[j * w + i] = 1; shut++; }
   }
   if (shut < 12) return;                                   // (nothing in the way: the straight line is the way)
+  // for a hull: what stands over a metre and a quarter is shut (lower, it goes over: vehicles.js vehBreak), and two metres on every side of it (its own half width)
+  const hb = new Uint8Array(w * w);
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    const i0 = Math.floor((FOOT.x0 + i * C - K.x0) / c), j0 = Math.floor((FOOT.z0 + j * C - K.z0) / c), m = Math.ceil(C / c);
+    let top = 0;
+    for (let a = 0; a < m; a++) for (let e = 0; e < m; e++) { const q = i0 + a, k = j0 + e; if (q >= 0 && k >= 0 && q < K.w && k < K.h) top = Math.max(top, K.walk[k * K.w + q] ? 2 : K.top[k * K.w + q]); }
+    if (top > 1.25) for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) { const q = i + x, k = j + z; if (q >= 0 && k >= 0 && q < w && k < w) hb[k * w + q] = 1; }
+  }
+  HULLF.w = HULLF.h = w; HULLF.C = C; HULLF.x0 = FOOT.x0; HULLF.z0 = FOOT.z0; HULLF.block = hb; HULLF.dist = [null, null]; HULLF.at = [-9, -9];
   FOOT.block = b; FOOT.dist = [new Uint16Array(w * w).fill(65535), new Uint16Array(w * w).fill(65535)]; FOOT.at = [-9, -9];
   MASS.I.way = footWay;
 }
@@ -507,6 +565,7 @@ function footStep(F, dist, x, z, out) {
 function footWay(side, x, z, out, sq) {
   const F = FOOT;
   if (!F.dist || (sq >= 0 && MASS.I.squads.oK[sq])) return false;                // (an order of its own is not "the nearest enemy")
+  if (F.stale && simT > F.stale) { footBuild(); if (!F.dist) return false; }
   if (simT - F.at[side] > 2.6 && !(simT - F.at[1 - side] < 0.4)) footSolve(side);
   return footStep(F, F.dist[side], x, z, out);
 }
@@ -959,6 +1018,7 @@ function massShots() {
       shotsRing.push({ x: ox, z: oz, t: simT, m: m || null });
     }
     if (QUAL.firstShotT < 0) QUAL.firstShotT = Math.round(simT * 10) / 10;
+    QUAL.lastShotT = simT;
     stats[STORE.cols.side[sh] ? "blue" : "red"].shots++;
     if (MASS.mute) { V.length = 0; continue; }          // (the battle is being run on behind a dark picture: loop.js warRoll)
     // THE CRACK of a round past the lens, heard as it passes and before the report (fire.js does its own rounds')

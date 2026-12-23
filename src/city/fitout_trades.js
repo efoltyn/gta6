@@ -404,7 +404,8 @@
   function windowBar(B, F, ctx, seats) {
     const y = B.fy, C = { cloth: RED }; let n = 0;
     for (const s of [-1, 1]) {
-      const u0 = 2.0, u1 = ctx.Ti - 1.0; if (u1 - u0 < 1.3) continue;          // (the corner is the plant's, or the bin's) const R = F.rect(s * u0, ctx.wt, s * u1, ctx.wt + 1.1); if (!ctx.free(R)) continue; ctx.take(R);
+      const u0 = 2.0, u1 = ctx.Ti - 1.0; if (u1 - u0 < 1.3) continue;          // (the corner is the plant's, or the bin's)
+      const R = F.rect(s * u0, ctx.wt, s * u1, ctx.wt + 1.1); if (!ctx.free(R)) continue; ctx.take(R);
       F.span(B, s * u0, s * u1, ctx.wt + 0.04, ctx.wt + 0.42, y + 1.0, 0.045, LAM, { solid: true }); F.span(B, s * u0, s * u1, ctx.wt + 0.42, ctx.wt + 0.432, y + 1.0, 0.045, CHROME);
       for (const q of [u0 + 0.12, u1 - 0.12]) F.box(B, s * q, ctx.wt + 0.24, y, 0.05, 1.0, 0.05, CHROME);
       for (let u = u0 + 0.45; u <= u1 - 0.3; u += 0.72) { const st = B.furn("stool", F.x(s * u, ctx.wt + 0.78), F.z(s * u, ctx.wt + 0.78), F.yaw(0, -1), { tone: C }), q = furnSeats(B, st); if (q.length) seats.push(q); n++; }

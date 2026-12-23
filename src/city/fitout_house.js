@@ -187,11 +187,11 @@
     /* DOES THE ROOM STAY ONE ROOM with a piece standing on R? A table with
        chairs round it is 2.2 m across; in the middle of a kitchen 3.1 m wide
        it left 0.4 m on either side, and the back half of the ground floor of
-       a terrace was behind it. The floor a body's middle can stand on (0.39
+       a terrace was behind it. The floor a body's middle can stand on (0.41
        off the walls and off what stands here; a door's floor and a passage
        are floor), walked from the doors: how many square metres of it are
        cut off by R. The room as it stands is walked once per piece. */
-    const SC = 0.16, SB = 0.39;
+    const SC = 0.16, SB = 0.41;
     const roomGrid = function (r) {
       if (r._sg && r._sg.n === r._keep.length) return r._sg;
       const A = r.alc, U = A ? { d0: Math.min(r.d0, A.d0), d1: Math.max(r.d1, A.d1), t0: Math.min(r.t0, A.t0), t1: Math.max(r.t1, A.t1) } : r;
@@ -253,7 +253,8 @@
     /* a piece `len` along wall w, `deep` off it, with `front` of floor kept
        before it: slid along the wall from `pref` until it is clear and cuts
        no floor off. Where every place cuts some off, a bed or a sofa takes
-       the one that cuts least and a small piece is left out. Returns
+       the one that cuts least (not while r._whole: another wall is asked
+       first) and a small piece is left out. Returns
        { d, t (its centre), yaw (facing the room), a, R } or null. */
     const put = function (r, w, pref, len, deep, front, o) {
       o = o || {};
@@ -295,7 +296,7 @@
           if (off < leastA) { leastA = off; least = T; }
         }
       }
-      return least && (deep > 0.8 || leastA < 0.9) ? stand(least) : null;
+      return least && !r._whole && (deep > 1.9 || (deep > 0.8 && len >= 1.5) || leastA < 0.9) ? stand(least) : null;
     };
     const kit = function (name, P, o) { return P ? B.furn(name, P.x, P.z, o && o.yaw != null ? o.yaw : P.yaw, o) : null; };
     const lightAt = function (r, d, t, o) {
@@ -796,7 +797,8 @@
       const outer = outerOf(r), inner = OPP[outer];
       const dp = r.d1 - r.d0, wd = r.t1 - r.t0;
       const small = Math.min(dp, wd) < 2.9;
-      const wide = small ? 0.95 : (r.master ? T.bedW : Math.min(1.4, T.bedW));
+      const wide0 = small ? 0.95 : (r.master ? T.bedW : Math.min(1.4, T.bedW));
+      let wide = wide0;
       const L = 2.05;
       const ownSpot = plan.spots.wardrobe && plan.spots.wardrobe.room === r;
       // the head on the outside wall; a narrow room turns the bed to its end wall
@@ -805,10 +807,16 @@
         const W = wallOf(r, w);
         return put(r, w, (W.lo + W.hi) / 2, wide + (withNs ? 1.0 : 0.1), L + 0.16, 0.55, { gap: 0 });
       };
-      if (wd >= L + 1.3) P = tryBed(outer, true) || tryBed(outer, false);
-      if (P && P.R && (P.R.d1 - P.R.d0 < wide + 0.6 || P.R.t1 - P.R.t0 < wide + 0.6)) ns = false;
-      if (!P) { for (const w of ["back", "front", outer, inner]) { P = tryBed(w, true); if (P) { head = w; break; } } }
-      if (!P) { ns = false; for (const w of ["back", outer, "front", inner]) { P = tryBed(w, false); if (P) { head = w; break; } } }
+      // (first where it leaves the way round its foot, then a narrower one there, then anywhere)
+      for (const go of [[true, wide0], [true, Math.min(wide0, 1.35)], [true, 0.95], [false, wide0]]) {
+        if (P) break;
+        r._whole = go[0]; wide = go[1]; ns = true; head = outer;
+        if (wd >= L + 1.3) P = tryBed(outer, true) || tryBed(outer, false);
+        if (P && P.R && (P.R.d1 - P.R.d0 < wide + 0.6 || P.R.t1 - P.R.t0 < wide + 0.6)) ns = false;
+        if (!P) { for (const w of ["back", "front", outer, inner]) { P = tryBed(w, true); if (P) { head = w; break; } } }
+        if (!P) { ns = false; for (const w of ["back", outer, "front", inner]) { P = tryBed(w, false); if (P) { head = w; break; } } }
+      }
+      r._whole = false;
       let bedRec = null;
       if (P) {
         const W = wallOf(r, head);
@@ -1192,14 +1200,19 @@
       // the bed's head on the wall behind the shower room, along the room
       const headW = r.ens === "z" || r.endBath === "z" ? "back" : "front";
       let head = null, P = null, ns = [-1, 1];
-      if (len >= L + 0.16 + 0.75) {
-        P = put(r, headW, null, wide + 1.0, L + 0.16, 0, { gap: 0 });
-        if (!P) { P = put(r, headW, O.sd > 0 ? r.t1 : r.t0, wide + 0.5, L + 0.16, 0, { gap: 0 }); ns = [O.sd > 0 ? -1 : 1]; }
-        if (P) head = headW;
+      for (const whole of [true, false]) {
+        if (P) break;
+        r._whole = whole; ns = [-1, 1]; head = null;
+        if (len >= L + 0.16 + 0.75) {
+          P = put(r, headW, null, wide + 1.0, L + 0.16, 0, { gap: 0 });
+          if (!P) { P = put(r, headW, O.sd > 0 ? r.t1 : r.t0, wide + 0.5, L + 0.16, 0, { gap: 0 }); ns = [O.sd > 0 ? -1 : 1]; }
+          if (P) head = headW;
+        }
+        if (!P && zone >= L + 0.16) { P = put(r, O.outer, null, wide + 0.5, L + 0.16, 0, { gap: 0 }); head = O.outer; ns = [1]; }
+        if (!P && zone >= L + 0.16) { P = put(r, O.outer, null, wide + 0.1, L + 0.16, 0, { gap: 0 }); head = O.outer; ns = null; }
+        if (!P) { P = put(r, OPP[headW], null, wide + 0.1, L + 0.16, 0, { gap: 0 }); head = OPP[headW]; ns = null; }
       }
-      if (!P && zone >= L + 0.16) { P = put(r, O.outer, null, wide + 0.5, L + 0.16, 0, { gap: 0 }); head = O.outer; ns = [1]; }
-      if (!P && zone >= L + 0.16) { P = put(r, O.outer, null, wide + 0.1, L + 0.16, 0, { gap: 0 }); head = O.outer; ns = null; }
-      if (!P) { P = put(r, OPP[headW], null, wide + 0.1, L + 0.16, 0, { gap: 0 }); head = OPP[headW]; ns = null; }
+      r._whole = false;
       if (P) {
         const bd = bedAt(r, head, P, L, wide, ns, idx, pick(FP.LINEN, 30 + idx));
         art(r, head, P.a, fy + 1.55, Math.min(1.1, wide), 0.6, FP.ART[(H(salt + idx, 9, 0xA27) * FP.ART.length) | 0]);

@@ -218,17 +218,66 @@
       const R = P.rooms[i];
       if (w.along === "u") {
         if (c < R.cu0 - 0.01 || c > R.cu1 + 0.01) continue;
-        if (Math.abs(R.cv0 - w.at) < 0.02) R.taken.push([c - half, c + half, w.at, w.at + reach]);
-        if (Math.abs(R.cv1 - w.at) < 0.02) R.taken.push([c - half, c + half, w.at - reach, w.at]);
+        if (Math.abs(R.cv0 - w.at) < 0.02) rFloor(R, c - half, c + half, w.at, w.at + reach, true);
+        if (Math.abs(R.cv1 - w.at) < 0.02) rFloor(R, c - half, c + half, w.at - reach, w.at, true);
       } else {
         if (c < R.cv0 - 0.01 || c > R.cv1 + 0.01) continue;
-        if (Math.abs(R.cu0 - w.at) < 0.02) R.taken.push([w.at, w.at + reach, c - half, c + half]);
-        if (Math.abs(R.cu1 - w.at) < 0.02) R.taken.push([w.at - reach, w.at, c - half, c + half]);
+        if (Math.abs(R.cu0 - w.at) < 0.02) rFloor(R, w.at, w.at + reach, c - half, c + half, true);
+        if (Math.abs(R.cu1 - w.at) < 0.02) rFloor(R, w.at - reach, w.at, c - half, c + half, true);
       }
     }
     return g;
   }
   function rTake(R, u0, u1, v0, v1) { R.taken.push([Math.min(u0, u1), Math.max(u0, u1), Math.min(v0, v1), Math.max(v0, v1)]); }
+  // floor nothing may stand on, but a body may: a door's (door), what is kept before a piece
+  function rFloor(R, u0, u1, v0, v1, door) { rTake(R, u0, u1, v0, v1); const t = R.taken[R.taken.length - 1]; t.way = true; t.door = !!door; }
+  /* THE WAY THROUGH A ROOM. The sofa's crate, an armchair and the card table
+     each stood on free floor, and between them they left 0.77 m on the only
+     way to the back door of the front room: in eight of Frontier's fifteen
+     crew houses the back half, 66 m2 with the crew's money in it, could not
+     be walked into. How much of the floor a body's middle can stand on
+     (0.41 off everything) is cut off from the doors by a piece on q. */
+  const GC = 0.17, GB = 0.41;
+  function cutOff(P, R, q) {
+    let S = R._sg;
+    if (!S || S.n !== R.taken.length) {
+      const nu = Math.floor((R.u1 - R.u0 - 2 * GB) / GC) + 1, nv = Math.floor((R.v1 - R.v0 - 2 * GB) / GC) + 1;
+      S = R._sg = { n: R.taken.length, nu: nu, nv: nv, G: nu > 1 && nv > 1 ? new Uint8Array(nu * nv) : null, seeds: [] };
+      if (S.G) {
+        for (const t of R.taken) if (!t.way) gLay(R, S, t, 1);
+        if (P.F.core) gLay(R, S, [P.F.core.u0, P.F.core.u1, P.F.core.v0, P.F.core.v1], 1);
+        const seed = function (u, v) { const i = clamp(Math.round((u - R.u0 - GB) / GC), 0, nu - 1), j = clamp(Math.round((v - R.v0 - GB) / GC), 0, nv - 1); if (!S.G[i * nv + j]) S.seeds.push(i * nv + j); };
+        if (P.k === 0 && R.u0 < 0.5 && R.v0 < 0 && R.v1 > 0) seed(0.9, 0);
+        for (const t of R.taken) if (t.door) seed((t[0] + t[1]) / 2, (t[2] + t[3]) / 2);
+        if (S.seeds.length) gWalk(S, S.seeds, 1, 4);
+      }
+    }
+    const G = S.G;
+    if (!G || !S.seeds.length) return 0;
+    for (let c = 0; c < G.length; c++) G[c] &= 5;
+    gLay(R, S, q, 2);
+    const from = S.seeds.find(function (c) { return !(G[c] & 2); });
+    if (from != null) gWalk(S, [from], 3, 16);
+    let lost = 0;
+    for (let c = 0; c < G.length; c++) if ((G[c] & 4) && !(G[c] & 18)) lost++;
+    return lost * GC * GC;
+  }
+  function gLay(R, S, q, v) {
+    const i0 = Math.max(0, Math.ceil((q[0] - R.u0 - 2 * GB) / GC)), i1 = Math.min(S.nu - 1, Math.floor((q[1] - R.u0) / GC));
+    const j0 = Math.max(0, Math.ceil((q[2] - R.v0 - 2 * GB) / GC)), j1 = Math.min(S.nv - 1, Math.floor((q[3] - R.v0) / GC));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) S.G[i * S.nv + j] |= v;
+  }
+  function gWalk(S, from, bar, mark) {
+    const G = S.G, nv = S.nv, nu = S.nu, no = bar | mark, Q = [];
+    for (const c of from) if (!(G[c] & no)) { G[c] |= mark; Q.push(c); }
+    while (Q.length) {
+      const c = Q.pop(), i = (c / nv) | 0, j = c - i * nv;
+      if (i > 0 && !(G[c - nv] & no)) { G[c - nv] |= mark; Q.push(c - nv); }
+      if (i < nu - 1 && !(G[c + nv] & no)) { G[c + nv] |= mark; Q.push(c + nv); }
+      if (j > 0 && !(G[c - 1] & no)) { G[c - 1] |= mark; Q.push(c - 1); }
+      if (j < nv - 1 && !(G[c + 1] & no)) { G[c + 1] |= mark; Q.push(c + 1); }
+    }
+  }
   function rFree(P, R, u0, u1, v0, v1) {
     if (u0 < R.u0 - 0.001 || u1 > R.u1 + 0.001 || v0 < R.v0 - 0.001 || v1 > R.v1 + 0.001) return false;
     for (let i = 0; i < R.taken.length; i++) {
@@ -268,20 +317,30 @@
     if (hi - lo < len + 0.1) return null;
     const pref = clamp(o.at == null ? (lo + hi) / 2 : o.at, lo + len / 2 + 0.05, hi - len / 2 - 0.05);
     const step = 0.35, n = Math.ceil((hi - lo) / step);
+    // the first free place that cuts no floor off, else the one that cuts least
+    let least = null, leastA = 1e9;
+    const stand = function (c) {
+      const a0 = at + dir * gap, a1 = at + dir * (gap + deep), a2 = at + dir * (gap + deep + front);
+      if (onU) rTake(R, a0, a1, c - len / 2, c + len / 2); else rTake(R, c - len / 2, c + len / 2, a0, a1);
+      if (o.keep && front > 0) { if (onU) rFloor(R, a1, a2, c - len / 2, c + len / 2); else rFloor(R, c - len / 2, c + len / 2, a1, a2); }
+      const mid = at + dir * (gap + deep / 2);
+      return placed(P, onU ? mid : c, onU ? c : mid, onU ? dir : 0, onU ? 0 : dir, len, deep);
+    };
     for (let i = 0; i <= 2 * n; i++) {
       const c = pref + (i === 0 ? 0 : ((i & 1) ? 1 : -1) * Math.ceil(i / 2) * step);
       if (c < lo + len / 2 + 0.04 || c > hi - len / 2 - 0.04) continue;
       const a0 = at + dir * gap, a1 = at + dir * (gap + deep), a2 = at + dir * (gap + deep + front);
       const q = onU ? [Math.min(a0, a2), Math.max(a0, a2), c - len / 2, c + len / 2] : [c - len / 2, c + len / 2, Math.min(a0, a2), Math.max(a0, a2)];
       if (!rFree(P, R, q[0], q[1], q[2], q[3])) continue;
-      const e = o.keep ? a2 : a1;
-      if (onU) rTake(R, a0, e, c - len / 2, c + len / 2); else rTake(R, c - len / 2, c + len / 2, a0, e);
-      const mid = at + dir * (gap + deep / 2);
-      return placed(P, onU ? mid : c, onU ? c : mid, onU ? dir : 0, onU ? 0 : dir, len, deep);
+      const off = cutOff(P, R, onU ? [Math.min(a0, a1), Math.max(a0, a1), c - len / 2, c + len / 2] : [c - len / 2, c + len / 2, Math.min(a0, a1), Math.max(a0, a1)]);
+      if (off <= 0.5) return stand(c);
+      if (off < leastA) { leastA = off; least = c; }
     }
-    return null;
+    return least == null || o.whole ? null : stand(least);
   }
   function rAny(P, R, sides, len, deep, o) {
+    const w = Object.assign({}, o, { whole: true });
+    for (let i = 0; i < sides.length; i++) { const g = rWall(P, R, sides[i], len, deep, w); if (g) return g; }
     for (let i = 0; i < sides.length; i++) { const g = rWall(P, R, sides[i], len, deep, o); if (g) return g; }
     return null;
   }
@@ -295,16 +354,22 @@
     const pad = o.pad || 0;
     const pu = o.at ? o.at[0] : (R.u0 + R.u1) / 2, pv = o.at ? o.at[1] : (R.v0 + R.v1) / 2;
     if (R.u1 - R.u0 < su + 2 * pad + 0.1 || R.v1 - R.v0 < sv + 2 * pad + 0.1) return null;
-    for (let i = 0; i < MID_OFFS.length; i++) {
-      const u = clamp(pu + MID_OFFS[i][0], R.u0 + su / 2 + pad + 0.02, R.u1 - su / 2 - pad - 0.02);
-      const v = clamp(pv + MID_OFFS[i][1], R.v0 + sv / 2 + pad + 0.02, R.v1 - sv / 2 - pad - 0.02);
-      if (!rFree(P, R, u - su / 2 - pad, u + su / 2 + pad, v - sv / 2 - pad, v + sv / 2 + pad)) continue;
+    let least = null, leastA = 1e9;
+    const stand = function (u, v) {
       rTake(R, u - su / 2, u + su / 2, v - sv / 2, v + sv / 2);
       const p = P.F.pt(u, v);
       // `ax`: the piece's u side runs along local x
       return { u: u, v: v, x: p.x, z: p.z, ax: !P.F.onZ, su: su, sv: sv };
+    };
+    for (let i = 0; i < MID_OFFS.length; i++) {
+      const u = clamp(pu + MID_OFFS[i][0], R.u0 + su / 2 + pad + 0.02, R.u1 - su / 2 - pad - 0.02);
+      const v = clamp(pv + MID_OFFS[i][1], R.v0 + sv / 2 + pad + 0.02, R.v1 - sv / 2 - pad - 0.02);
+      if (!rFree(P, R, u - su / 2 - pad, u + su / 2 + pad, v - sv / 2 - pad, v + sv / 2 + pad)) continue;
+      const off = cutOff(P, R, [u - su / 2, u + su / 2, v - sv / 2, v + sv / 2]);
+      if (off <= 0.5) return stand(u, v);
+      if (off < leastA) { leastA = off; least = [u, v]; }
     }
-    return null;
+    return least ? stand(least[0], least[1]) : null;
   }
   function it(P, t, g, extra) {
     if (!g) return null;
@@ -350,13 +415,13 @@
       it(P, "pool", pt2, { ax: pt2 ? (longU ? pt2.ax : !pt2.ax) : false, rect: R.rect });
       it(P, "weights", rAny(P, R, ["u0", fs], 2.1, 1.6, { front: 0.4 }));
     }
-    if (s) {
-      const au = s.u + s.du * 1.4 + (s.du ? 0 : 1.9), av = s.v + s.dv * 1.4 + (s.dv ? 0 : 1.9);
-      if (rFree(P, R, au - 0.5, au + 0.5, av - 0.5, av + 0.5)) {
-        rTake(R, au - 0.5, au + 0.5, av - 0.5, av + 0.5);
-        const q = P.F.pt(au, av);
-        it(P, "kit", { x: q.x, z: q.z, yaw: P.F.yaw(s.du ? 0 : -1, s.dv ? 0 : -1) }, { name: "armchair", o: { tone: o.tone == null ? 0x4a4038 : o.tone } });
-      }
+    if (s) for (const k of [1, -1]) {      // (at either end of the sofa, where it is not in the way)
+      const au = s.u + s.du * 1.4 + (s.du ? 0 : 1.9 * k), av = s.v + s.dv * 1.4 + (s.dv ? 0 : 1.9 * k);
+      if (!rFree(P, R, au - 0.5, au + 0.5, av - 0.5, av + 0.5) || cutOff(P, R, [au - 0.5, au + 0.5, av - 0.5, av + 0.5]) > 0.5) continue;
+      rTake(R, au - 0.5, au + 0.5, av - 0.5, av + 0.5);
+      const q = P.F.pt(au, av);
+      it(P, "kit", { x: q.x, z: q.z, yaw: P.F.yaw(s.du ? 0 : -k, s.dv ? 0 : -k) }, { name: "armchair", o: { tone: o.tone == null ? 0x4a4038 : o.tone } });
+      break;
     }
     it(P, "fridge", rAny(P, R, [fs, "u0", "u1"], 0.5, 0.52, { front: 0.6 }));
     it(P, "water", rAny(P, R, [fs, "u1", "u0"], 0.6, 0.86, { front: 0.4 }));

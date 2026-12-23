@@ -1507,7 +1507,10 @@
     fadeEl.style.opacity = "1";
     setTimeout(function () {
       try { cb(); } catch (e) {}
-      setTimeout(function () { fadeEl.style.opacity = "0"; }, 240);
+      // the room he stands in now is furnished before the black goes (city/fitout.js), and has been drawn twice
+      if (CBZ.fitoutHere) { try { CBZ.fitoutHere(); } catch (e) {} }
+      const open = function () { setTimeout(function () { fadeEl.style.opacity = "0"; }, 240); };
+      if (typeof requestAnimationFrame === "function" && !document.hidden) requestAnimationFrame(function () { requestAnimationFrame(open); }); else open();
     }, 320);
   }
   CBZ.cityCurtain = fade;                     // black for half a second, and what cb changes is changed behind it

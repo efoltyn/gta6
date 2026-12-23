@@ -109,6 +109,7 @@ function resetArmies() {
   }
   fledMen.length = 0;
   moraleT = -1;
+  QUAL.firstShotT = QUAL.lastShotT = -1;                // (this war's first shot, not the last one's)
   if (typeof tacReset === "function") tacReset();      // the squads of the last war (ai/squad.js)
 }
 const _ao = { fearless: false };
@@ -200,12 +201,46 @@ function updateMorale() {
        and ran before a man on its line had seen the thing through: over in
        twenty-five seconds. For the first minute of shooting neither army gives
        way as a whole. Squads that have had enough still go. */
-    if (SET.gap && SET.gap <= 100 && (QUAL.firstShotT < 0 || simT - QUAL.firstShotT < 60)) { A.broken = false; if (A.morale < 0.36) A.morale = 0.36; }
+    if (A.recalled) { A.broken = true; A.morale = 0; }
+    if (!A.recalled && SET.gap && SET.gap <= 100 && (QUAL.firstShotT < 0 || simT - QUAL.firstShotT < 60)) { A.broken = false; if (A.morale < 0.36) A.morale = 0.36; }
     else if (ev) emitWar(ev, { team: t });
     // nobody left fighting: the clock the win check reads
     if (A.alive + (A.down || 0) > 0 && A.alive - A.routing <= 0 && spawnQueue.length === 0) A.noFightT += dt;
     else A.noFightT = 0;
   });
+  callBack();
+}
+/* A BATTLE ENDS. Of eight between tanks one never did: an Abrams with three men in it and
+   eleven riflemen who had nothing that could hurt it, neither in the other's sight, till
+   the clock was stopped; the airport ran past three hundred seconds the same way, with a squad left on
+   each side of a hangar. Somebody calls it off:
+     nothing in their hands that can hurt what is left over there, and forty seconds
+       without a shot (or well into the day): they go
+     fifty-five seconds in which nobody on either side has fired, or too long since the first
+       shot (four and a half minutes for sixty men, a quarter of an hour for the biggest): the weaker side goes
+   They fall back the way a beaten army does (the horn, the wide shot, squads by bounds, hulls to
+   their own edge), and who is left on the field has it. NPC War only: in the city a war is
+   somebody's to call off (city/frontline.js). */
+const CALLED = { war: null, t0: 0 };
+function callBack() {
+  const R = ARMY.red, B = ARMY.blue;
+  if (CALLED.war !== R) { CALLED.war = R; CALLED.t0 = simT; return; }
+  if (over || bench || !HOST || !HOST.map || R.recalled || B.recalled || spawnQueue.length) return;
+  const first = QUAL.firstShotT, last = QUAL.lastShotT;
+  if (!(R.alive - R.routing > 0) || !(B.alive - B.routing > 0) || R.beasts - R.hulls === R.alive || B.beasts - B.hulls === B.alive) return;      // (animals are called off by nobody)
+  // (nobody has fired yet: they are still coming, and that takes its time)
+  const shot = first >= 0, quiet = simT - (shot ? Math.max(first, last || 0) : CALLED.t0 + 60), long = shot ? simT - first : 0, limit = Math.min(900, 240 + (R.men0 + B.men0) * 0.6);
+  let t = null;
+  if (R.noAnswer !== B.noAnswer) {
+    /* WHOEVER CANNOT BE HURT COMES. A Bradley against twenty riflemen counts as outnumbered and is told to
+       hold, and the twenty keep out of its sight: three battles of four without one shot. */
+    const o = R.noAnswer ? "blue" : "red";
+    if (quiet > 0 && ORDER[o] === "hold") ORDER[o] = "advance";
+    if (quiet > 40 || long > limit * 0.6) t = R.noAnswer ? "red" : "blue";
+  } else if (quiet > 55 || long > limit) t = R.pNow * (0.3 + Math.max(0, R.morale)) < B.pNow * (0.3 + Math.max(0, B.morale)) ? "red" : "blue";
+  if (!t) return;
+  ARMY[t].recalled = true; ARMY[t].broken = true; ARMY[t].morale = 0;
+  emitWar("rout", { team: t });
 }
 /* HOW MANY MEN THIS ARMY STILL HAS IN THE FIGHT, for frame()'s win check:
    the living, unless every one of them has been running for BREAK_GRACE

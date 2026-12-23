@@ -470,6 +470,12 @@
       if (actor.group.updateMatrixWorld) actor.group.updateMatrixWorld(true);
       if (actor.group.getWorldPosition) actor.group.getWorldPosition(actor.pos);
       actor.speed = 0;
+      // PUT IN SOMEWHERE DEAD (a boot, a dumpster: actor._seatHold, char.lying) he goes where his anchor goes, and curls up on the way
+      if (actor._seatHold && actor.char && actor.char.lying && rec.anchor) {
+        const a = rec.anchor; actor.group.position.set(a.x || 0, a.y || 0, a.z || 0); actor.group.rotation.set(a.pitch || 0, a.yaw || 0, a.roll || 0);
+        if ((actor._lieT = (actor._lieT || 0) + (dt || 0)) < 1.5 && CBZ.animChar && actor.group.visible) CBZ.animChar(actor.char, 0, dt || 0);
+        return;
+      }
       if (actor.char && !actor._seatSlumped && !actor.char.lying) {        // (in a boot he lies: he stays as he lay)
         actor._seatSlumped = true;
         // the shove of the killing round, in the seated body's own frame, and

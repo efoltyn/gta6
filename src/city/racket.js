@@ -1653,7 +1653,7 @@
     // money you ran a thief down for, handed over the counter
     I.register("ped:vendor", {
       id: "rk-give-back", slot: "e", prio: 90,
-      canShow: function (v) { return !!(on() && v.vendor && CBZ.cityThief && CBZ.cityThief.owes(v.vendor) > 0 && (g.cash | 0) > 0); },
+      canShow: function (v) { return !!(on() && v.vendor && CBZ.cityThief && CBZ.cityThief.owes(v.vendor) > 0 && (g.cash | 0) + (g.cityBank | 0) > 0); },
       label: function (v) { return "Give back " + money(CBZ.cityThief.owes(v.vendor)); },
       onSelect: function (v) { giveBack(v.vendor); },
     });

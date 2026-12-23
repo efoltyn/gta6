@@ -338,7 +338,7 @@
       F.box("paint" + 0x3a6ea5, XO1 - 0.5, yS + 0.8, 5.8, 0.4, 1.6, 0.3);
       // partition with a door: back office (desk, safe, files) + toilet
       wallX(F, "wall", XO0, XO1, 9.0, 0.12, WH, [{ x0: XO0 + 6.6, x1: XO0 + 7.5, y0: 0, y1: 2.1 }], yS);
-      wallZ(F, "wall", 9.0, ZB, XO0 + 3.9, 0.12, WH, [{ z0: 10.6, z1: 11.4, y0: 0, y1: 2.1 }], yS);
+      wallZ(F, "wall", 9.0, ZB, XO0 + 3.9, 0.12, WH, [{ z0: 10.5, z1: 11.5, y0: 0, y1: 2.1 }], yS);
       // back office
       F.box("wood", XO0 + 6.8, yS + 0.74, 11.5, 1.5, 0.05, 0.7);
       for (const k of [-1, 1]) F.box("wood", XO0 + 6.8 + k * 0.7, yS + 0.37, 11.5, 0.05, 0.74, 0.66);
@@ -602,7 +602,7 @@
         F.solid(sg * 1.15 - 0.08, sg * 1.15 + 0.08, z0, z1, yS, yS + 2.6);
       }
       F.box("steel", 0, yS + 2.75, (z0 + z1) / 2 - 0.05, 2.6, 0.3, 1.2);
-      F.box("red", 0, yS + 2.75, z0 - 0.66, 2.62, 0.22, 0.04);
+      F.box("red", 0, yS + 2.75, (z0 + z1) / 2 - 0.66, 2.62, 0.22, 0.04);      // (on the vestibule's front: it hung half a metre before it)
       // double doors, one standing open
       F.box("chrome", -0.5, yS + 1.15, z0, 0.92, 2.3, 0.06);
       F.box("glass", -0.5, yS + 1.25, z0 - 0.04, 0.7, 1.8, 0.02);
@@ -685,7 +685,7 @@
     }
     // ---- the kitchen wall: the pass-through hatch with a shelf and a ticket
     //      rail, and the swing door at the flap end
-    wallX(F, "tile", -HW, HW, ZK, 0.15, WH, [{ x0: -1.2, x1: 1.2, y0: 1.05, y1: 1.85 }, { x0: 5.6, x1: 6.6, y0: 0, y1: 2.15 }, { x0: -7.7, x1: -6.9, y0: 0, y1: 2.1 }], yS);
+    wallX(F, "tile", -HW, HW, ZK, 0.15, WH, [{ x0: -1.2, x1: 1.2, y0: 1.05, y1: 1.85 }, { x0: 5.6, x1: 6.6, y0: 0, y1: 2.15 }, { x0: -7.7, x1: -6.7, y0: 0, y1: 2.1 }], yS);
     F.box("chrome", 0, yS + 1.06, ZK, 2.5, 0.04, 0.6);
     F.box("chrome", 0, yS + 1.8, ZK - 0.15, 2.4, 0.03, 0.03);
     for (let k = 0; k < 4; k++) F.box("paper", -0.8 + k * 0.5, yS + 1.68, ZK - 0.16, 0.12, 0.22, 0.005);
@@ -698,7 +698,7 @@
       const zb = HD - 0.45;
       F.box("steel", -2.6, yS + 0.45, zb, 0.6, 0.9, 0.75);                  // fryer
       F.box("oil", -2.6, yS + 0.88, zb, 0.45, 0.04, 0.5);
-      F.box("chrome", -2.6, yS + 1.0, zb - 0.1, 0.2, 0.05, 0.3);
+      F.box("chrome", -2.6, yS + 0.92, zb - 0.1, 0.2, 0.05, 0.3);
       F.box("steel", -1.2, yS + 0.45, zb, 1.8, 0.9, 0.75);                  // griddle base
       F.box("steelDk", -1.2, yS + 0.93, zb, 1.75, 0.05, 0.7);
       F.box("steel", -1.2, yS + 1.02, zb + 0.32, 1.8, 0.14, 0.06);
@@ -738,9 +738,9 @@
       wallZ(F, "tile", ZK, HD, -5.6, 0.12, WH, [], yS);
       F.box("china", -7.6, yS + 0.2, HD - 0.4, 0.4, 0.4, 0.55);
       F.box("china", -7.6, yS + 0.55, HD - 0.18, 0.42, 0.35, 0.18);
-      F.box("china", -5.9, yS + 0.82, 4.4, 0.38, 0.12, 0.5);
+      F.box("china", -5.85, yS + 0.82, 4.4, 0.38, 0.12, 0.5);
       F.box("mirror", -5.68, yS + 1.5, 4.4, 0.02, 0.7, 0.5);
-      F.box("steelDk", -7.3, yS + 1.07, ZK + 0.4, 0.8, 2.1, 0.05, 1.2);              // its door, ajar
+      F.box("steelDk", -7.52, yS + 1.07, ZK + 0.49, 0.94, 2.1, 0.05, -1.2);           // its door, ajar on its hinge (it stood across the middle of the doorway)
     }
     // ---- floor: a checker tile on the public side, quarry tile in the kitchen
     F.box("checker", 0, yS + 0.02, (-HD + ZK) / 2, HW * 2 - 0.3, 0.01, ZK + HD - 0.2);
@@ -766,10 +766,10 @@
       for (const x of [-HW - 0.25, HW + 0.25]) F.box("steel", x, y0 + 0.55, 0, 0.1, 1.0, HD * 2 + 0.6);
       F.solid(-HW - 0.3, HW + 0.3, -HD - 0.6, HD + 0.6, y0, y0 + rise + 0.2);
       // a rooftop sign frame for the DINER board, an extract fan over the kitchen
-      for (const sx of [-1, 1]) F.bar("steelDk", sx * 2.4, y0 + 0.9, -HD + 1.2, sx * 2.4, y0 + 2.6, -HD + 1.4, 0.1);
+      for (const sx of [-1, 1]) F.bar("steelDk", sx * 2.4, y0 + 0.6, -HD + 1.16, sx * 2.4, y0 + 2.6, -HD + 1.4, 0.1);
       F.box("signBox", 0, y0 + 2.4, -HD + 1.3, 5.8, 1.4, 0.3);
       F.box("glowR", 0, y0 + 2.4, -HD + 1.13, 5.5, 1.15, 0.02);
-      F.cyl("steel", -1.0, y0 + rise + 0.25, 4.6, 0.35, 0.4, 0.5, 12);
+      F.cyl("steel", -1.0, y0 + rise + 0.1, 4.6, 0.35, 0.4, 0.8, 12);
     }
     // ---- out front: a short car park
     F.box("asphalt", 0, 0.02, -HD - 5.0, HW * 2 + 6, 0.04, 7);
@@ -1133,8 +1133,8 @@
       else { leaf(DW / 2 + 0.05, z + sg * 0.02, DW + 0.2, DH + 0.1, sg); F.solid(-0.05, DW + 0.2, sg * HD - 0.1, sg * HD + 0.35, 0, DH); }
     }
     // the hayloft door, hinged open against the gable
-    F.box("red", -1.9, 6.1, -HD - 0.25, 1.2, 1.55, 0.06);
-    F.box("white", -1.9, 6.1, -HD - 0.29, 1.2, 0.12, 0.03);
+    F.box("red", -1.9, 6.1, -HD - 0.18, 1.2, 1.55, 0.08);
+    F.box("white", -1.9, 6.1, -HD - 0.23, 1.2, 0.12, 0.03);
     // ---- inside: trusses, the aisle, box stalls, the tack room, the hay
     for (let z = -HD + 4; z < HD - 1; z += 4) {
       F.bar("wood", -HW + 0.2, EH, z, -KX, KY - 0.15, z, 0.18);
@@ -1158,9 +1158,10 @@
         F.box("iron", (xa + xb) / 2, 2.22, z, Math.abs(xb - xa), 0.06, 0.06);
         F.window(Math.min(xa, xb), Math.max(xa, xb), z - 0.05, z + 0.05, 0, 2.2, 1.4, 2.2);
         if (i === 5 || z + BAY > HD - 0.5) continue;
-        // the stall front on the aisle: a sliding stall door, half open in
-        // the first stall on each side
-        const zc = z + BAY / 2, open = i === 0;
+        // the stall front on the aisle: a sliding stall door, half open in the
+        // first stall on the left and all down the right (the bales stand
+        // behind those: with their doors shut nobody got into them)
+        const zc = z + BAY / 2, open = i === 0 || sx > 0;
         F.box("wood", xa, 0.75, open ? zc - 0.9 : zc, 0.08, 1.4, open ? 1.8 : BAY - 0.1);
         for (let zz = (open ? z + 0.1 : z + 0.15); zz < z + BAY - 0.1; zz += 0.25) if (!open || zz < zc) F.cyl("iron", xa, 1.8, zz, 0.018, 0.018, 0.8, 5);
         F.box("iron", xa, 2.22, zc, 0.06, 0.06, BAY);
@@ -1168,8 +1169,8 @@
         else F.window(xa - 0.05, xa + 0.05, z, zc, 0, 2.2, 1.4, 2.2);
         // straw bedding, a water bucket, a hay net
         F.box("straw", (xa + xb) / 2, 0.14, zc, Math.abs(xb - xa) - 0.1, 0.03, BAY - 0.1);
-        F.cyl("iron", xb - sx * 0.3, 0.6, zc + 1.2, 0.14, 0.12, 0.28, 10);
-        F.cyl("hay", xb - sx * 0.4, 1.5, zc - 1.0, 0.25, 0.18, 0.5, 8);
+        F.cyl("iron", xb - sx * 0.3, 0.29, zc + 1.2, 0.14, 0.12, 0.28, 10);      // (the bucket stands in the straw)
+        F.cyl("hay", xb - sx * 0.4, 1.5, z + 0.24, 0.25, 0.18, 0.5, 8);           // (the net hangs on the partition's bars)
       }
     }
     // the stall line's back wall is the posts; past it, square bales stacked
@@ -1182,16 +1183,16 @@
     for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) F.box(((r + k) % 3) ? "hay" : "hayDk", 7.2, 0.25 + r * 0.46, 4.5 + k * 1.0, 2.4, 0.45, 0.95);
     F.solid(6.0, 8.4, 4.0, 8.0, 0, 1.9);
     // the tack room: boarded walls with a door, saddles on wall racks, bridles
-    wallX(F, "wood", -HW + 0.1, -6.0, -6.0, 0.1, 2.6, [{ x0: -7.6, x1: -6.8, y0: 0, y1: 2.1 }], 0.12);
+    wallX(F, "wood", -HW + 0.1, -6.0, -6.0, 0.1, 2.6, [{ x0: -7.85, x1: -6.85, y0: 0, y1: 2.1 }], 0.12);
     wallZ(F, "wood", -HD + 0.1, -6.0, -6.0, 0.1, 2.6, [], 0.12);
     for (let k = 0; k < 3; k++) {
       const z = -HD + 1.3 + k * 1.6;
-      F.box("wood", -HW + 0.45, 1.3, z, 0.5, 0.06, 0.12);
+      F.box("wood", -HW + 0.38, 1.3, z, 0.58, 0.06, 0.12);
       F.box("leather", -HW + 0.55, 1.45, z, 0.55, 0.28, 0.6);
       F.box("leather", -HW + 0.55, 1.2, z + 0.32, 0.5, 0.45, 0.04);
       F.box("leather", -HW + 0.55, 1.2, z - 0.32, 0.5, 0.45, 0.04);
     }
-    for (let k = 0; k < 5; k++) F.box("leather", -7.4 + k * 0.4, 1.6, -6.1, 0.05, 0.6, 0.03);
+    for (let k = 0; k < 5; k++) F.box("leather", -9.5 + k * 0.35, 1.6, -6.065, 0.05, 0.6, 0.03);      // (on the wall beside the door, not across it)
     F.box("wood", -8.5, 0.45, -11.4, 1.6, 0.9, 0.6);                    // the feed bin
     F.box("wood", -8.5, 0.92, -11.4, 1.65, 0.05, 0.65);
     // ---- the lean-to on +x: posts, a mono-pitch roof, a round bale or two
@@ -1253,8 +1254,8 @@
     // the back to leave the way in
     F.box("board", -HW + 0.04, yF + 0.5, 0, 0.06, 1.0, HD * 2 - 0.2);
     F.solid(-HW - 0.05, -HW + 0.1, -HD, HD, 0, yF + 1.0);
-    F.box("board", HW - 0.04, yF + 0.5, -0.4, 0.06, 1.0, HD * 2 - 1.0);
-    F.solid(HW - 0.1, HW + 0.05, -HD, HD - 0.9, 0, yF + 1.0);
+    F.box("board", HW - 0.04, yF + 0.5, -0.525, 0.06, 1.0, HD * 2 - 1.25);
+    F.solid(HW - 0.1, HW + 0.05, -HD, HD - 1.15, 0, yF + 1.0);      // (0.9 less the back wall's boards was a gap of 0.78 for a body of 0.76)
     // the front counter: boarded front, a top, crates tilted to the road
     const cz = -HD + 0.35;
     F.box("board", 0, yF + 0.48, cz, HW * 2 - 0.2, 0.96, 0.06);

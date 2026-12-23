@@ -285,6 +285,11 @@
     return true;
   };
   CBZ.captainBoat = function () { return boat; };
+  // (for whoever wants to see where she is and what she does: the look)
+  CBZ.captainState = function () {
+    return { boat: boat, voyage: voyage, stage: voyage && voyage.m && voyage.m.stageId ? voyage.m.stageId() : null, helm: helm, offers: offers, crew: liveCrew(), mate: mateAboard(), fit: boat ? fit() : null, crates: voyage && voyage.crates ? voyage.crates : null,
+      where: helm ? where() : null, at: function (x, z) { return boatWorld(boat, x, z); }, aboard: onBoard() };
+  };
 
   // The boatyard's own record shape, byte for byte (boatyard.js record()) —
   // worldstate already round-trips g.cityGarage, so ownership persists free.

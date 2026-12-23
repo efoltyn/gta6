@@ -941,7 +941,8 @@
       group = new THREE.Group(); group.name = "crowdgpu:" + L.name;
       group.userData.dynamic = true; group.userData.transient = true;
       meshes = [];
-      const caps = [Math.min(cap, TIER.cap1), Math.min(cap, TIER.cap1), Math.min(cap, TIER.cap2)];
+      // (a layer may ask for fewer of the dear ones: the thousands behind a crowd, city/crowd_rest.js)
+      const c1 = Math.max(1, opts.near != null ? Math.min(TIER.cap1, opts.near) : TIER.cap1), c2 = Math.max(1, opts.mid != null ? Math.min(TIER.cap2, opts.mid) : TIER.cap2), caps = [Math.min(cap, c1), Math.min(cap, c1), Math.min(cap, c2)];
       for (let b = 0; b < BODIES.length; b++) for (let l = 0; l < NL; l++) {
         const P = instGeo(GPU.geos[b][l], caps[l]);
         const m = new THREE.Mesh(P.geo, GPU.mat);

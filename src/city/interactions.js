@@ -1650,11 +1650,11 @@
   function handsDockOff() { if (handDock) { handDock = false; const H = CBZ.handVerbs; if (H && H.dock) H.dock.hide(); } }
   /* A BODY ON THE GROUND, BY THE THUMB (owner 2026-12-20, iPhone: Loot and
      Strip needed a tap). A man who is down docked Pick up / Drag while his
-     Loot / Strip / Unstrap waited on his tap; a dead man (the hands never
-     pick the dead) docked nothing at all. Both now dock what their wheel
+     Loot / Strip / Unstrap waited on his tap; a dead man docked nothing
+     at all (he is picked up and dragged too, city/restrain.js). Both now dock what their wheel
      offers about the body, read from the same registry and gates as E and
      the tap (gatedPool), beside whatever the hands offer him. */
-  const BODY_VERB = { "corpse-loot": 1, "corpse-clothes": 1, "corpse-armor": 1, "ped-ko-loot": 1, "ped-ko-armor": 1, "ped-ko-strip": 1 };
+  const BODY_VERB = { "corpse-loot": 1, "corpse-clothes": 1, "corpse-armor": 1, "ped-ko-loot": 1, "ped-ko-armor": 1, "ped-ko-strip": 1, "rs-dead-carry": 1, "rs-dead-drag": 1 };
   const bodyDock = { gen: -1, t: null, set: [] };
   function isDownCand(c) {
     if (!c || !c.t) return false;

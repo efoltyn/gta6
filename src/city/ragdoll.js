@@ -1366,7 +1366,9 @@
     // only now, with a real body waiting. Recycling a frozen corpse stays the
     // fallback once the ceiling is genuinely reached.
     if (!s && slots.length < POOL_N()) { grow(slots.length + 6); s = slots[N] || null; }
-    if (!s && stale) { releaseSlot(stale); s = stale; }
+    // (into the keyed lie, eased out of the way he lay. Left to nobody he was tipped over on his heels: the first of the
+    // dead sat up, a metre high, when the forty-first man died)
+    if (!s && stale) { if (stale.ped && stale.ped.dead && !stale.wet && CBZ.bodyFall && !stale.isPlayer) liveHandoff(stale, 0, 0); else releaseSlot(stale); s = stale; }
     if (!s) return false;
 
     const grp = target.group;
@@ -1894,6 +1896,7 @@
      shot, and for those seconds a frozen pose held a slot a fresh death could
      have used — and the solver would go on writing that rig's transform
      against the sink). Idempotent, and safe on a body this file never saw. */
+  CBZ.ragdollStill = function (t) { const s = t && t._ragSlot != null ? slots[t._ragSlot] : null; return !!(s && s.used && s.ped === t && s.asleep); };       // he has come to rest
   CBZ.ragdollDrop = function (target) {
     if (!target || target._ragSlot == null) return false;
     const s = slots[target._ragSlot];

@@ -298,7 +298,7 @@
     // propped), a drain plug, four swivel castors, the hauler's panel.
     // Local +Z faces OUT from the wall.
     const p = DK.proto();
-    const BODY = 0x2f5e46, DARK = 0x244936, LID = 0x1b1c1e, STEEL = 0x3a3d40, RUST = 0x5a4632;
+    const BODY = 0x2f5e46, DARK = 0x244936, STEEL = 0x3a3d40, RUST = 0x5a4632;
     const W = 1.85;
     // THE BODY IS ITS SIDE PROFILE, extruded across the width: a vertical
     // back, a flat top, a short vertical front lip and the long slope that
@@ -308,11 +308,18 @@
       sh.moveTo(-zb, y0); sh.lineTo(-zb, y1); sh.lineTo(-zf, y1); sh.lineTo(-zf, ys); sh.lineTo(-zs, y0); sh.lineTo(-zb, y0);
       return sh;
     };
-    const body = new THREE.ExtrudeGeometry(prof(-0.58, 0.56, 0.08, 0.22, 1.24, 0.92),
-      { depth: W - 0.06, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1, curveSegments: 1 });
-    body.translate(0, 0, -(W - 0.06) / 2);
-    p.add(body, BODY, 0, 0, 0, 0, Math.PI / 2, 0);
-    p.cbox(W + 0.1, 0.06, 1.24, 0.015, DARK, 0, 1.27, -0.01);          // top rim
+    // IT IS HOLLOW (city/thedead.js opens it): two ends, and between them the
+    // back, the floor, the slope and the front lip as one bent plate.
+    const ends = prof(-0.61, 0.59, 0.10, 0.19, 1.27, 0.92);
+    for (const s of [-1, 1]) { const g = new THREE.ExtrudeGeometry(ends, { depth: 0.05, bevelEnabled: false }); g.translate(0, 0, s * (W / 2 - 0.025) - 0.025); p.add(g, BODY, 0, 0, 0, 0, Math.PI / 2, 0); }
+    const plate = new THREE.Shape();
+    plate.moveTo(0.61, 1.27); plate.lineTo(0.61, 0.19); plate.lineTo(-0.10, 0.19); plate.lineTo(-0.59, 0.92); plate.lineTo(-0.59, 1.27);
+    plate.lineTo(-0.55, 1.27); plate.lineTo(-0.55, 0.935); plate.lineTo(-0.08, 0.235); plate.lineTo(0.565, 0.235); plate.lineTo(0.565, 1.27); plate.lineTo(0.61, 1.27);
+    const pan = new THREE.ExtrudeGeometry(plate, { depth: W - 0.08, bevelEnabled: false }); pan.translate(0, 0, -(W - 0.08) / 2);
+    p.add(pan, BODY, 0, 0, 0, 0, Math.PI / 2, 0);
+    p.box(W - 0.12, 0.10, 0.66, 0x17181a, 0, 0.285, -0.22);              // what is always in the bottom of one
+    for (const s of [-1, 1]) p.cbox(0.09, 0.06, 1.24, 0.015, DARK, s * (W / 2 + 0.005), 1.27, -0.01);      // top rim
+    for (const z of [-0.6, 0.58]) p.cbox(W - 0.08, 0.06, 0.08, 0.015, DARK, 0, 1.27, z);
     p.cbox(W + 0.02, 0.05, 0.05, 0.01, DARK, 0, 0.92, 0.59);           // front lip channel
     // stiffener channels: three down the back, two on each flank
     for (let k = -1; k <= 1; k++) p.cbox(0.08, 0.96, 0.05, 0.01, DARK, k * 0.6, 0.72, -0.615);
@@ -323,15 +330,8 @@
       p.box(0.11, 0.11, 1.22, 0x0e0f10, s * 1.0, 0.95, -0.02);          // its open mouth (dark)
       for (const z of [-0.4, 0.3]) p.box(0.1, 0.2, 0.03, STEEL, s * 0.97, 0.8, z);
     }
-    // lids: rod hinge at the back rim, one shut, one propped open a crack
+    // the lids' rod hinge at the back rim (the lids are their own: dumpsterLids)
     p.cyl(0.018, 0.018, W, 6, STEEL, 0, 1.3, -0.6, 0, 0, Math.PI / 2);
-    p.cbox(0.9, 0.06, 1.18, 0.02, LID, -0.47, 1.325, -0.02);
-    p.cbox(0.9, 0.06, 1.18, 0.02, LID, 0.47, 1.4, -0.06, -0.14, 0, 0);
-    for (let k = -2; k <= 2; k++) {
-      p.box(0.86, 0.014, 0.035, 0x262729, -0.47, 1.36, -0.02 + k * 0.22);
-      p.box(0.86, 0.014, 0.035, 0x262729, 0.47, 1.435, -0.06 + k * 0.22, -0.14, 0, 0);
-    }
-    for (const x of [-0.47, 0.47]) p.cbox(0.14, 0.04, 0.05, 0.01, 0x222325, x, 1.33 + (x > 0 ? 0.12 : 0), 0.58);   // lid handles
     // castors: swivel plate, fork, wheel
     for (let s = -1; s <= 1; s += 2) for (let t = -1; t <= 1; t += 2) {
       const cx = s * 0.78, cz = t * 0.25 - 0.26;
@@ -354,6 +354,19 @@
     q = onSlope(0.1, 0.008); p.box(0.44, 0.06, 0.006, RUST, -0.5, q[0], q[1], tilt, 0, 0);   // scuffed kick rust
     return p.done();
   }
+  /* THE LIDS, two of black plastic, lying shut. side: one alone (-1 / 1), with its hinge at the origin: that is how one
+     is swung up (city/thedead.js, for the thing itself and for a Frontier town's). */
+  function dumpsterLids(side) {
+    const p = DK.proto(), LID = 0x1b1c1e, y0 = side ? -1.3 : 0, z0 = side ? 0.6 : 0;
+    for (const s of side ? [side] : [-1, 1]) {
+      const x = side ? 0 : s * 0.47;
+      p.cbox(0.9, 0.06, 1.18, 0.02, LID, x, 1.325 + y0, -0.02 + z0);
+      for (let k = -2; k <= 2; k++) p.box(0.86, 0.014, 0.035, 0x262729, x, 1.36 + y0, -0.02 + k * 0.22 + z0);
+      p.cbox(0.14, 0.04, 0.05, 0.01, 0x222325, x, 1.33 + y0, 0.58 + z0);   // its handle
+    }
+    return p.done();
+  }
+  CBZ.dumpsterLids = dumpsterLids;
   function bagProto() {
     // Three slumped black sacks: each a squashed body, a gathered neck and
     // the two tied ears of its draw tape. ONE prototype, one instance a pile.
@@ -481,6 +494,7 @@
     const bollards = fullFurniture ? DK.batch("bollard", bollardProto(), { cls: "solid", cast: true }) : null;
     const drains = fullFurniture ? DK.batch("storm-drain", drainProto(), { cls: "fine", cast: false }) : null;
     const dumps = fullFurniture ? DK.batch("dumpster", dumpsterProto(), { cls: "solid", cast: true }) : null;
+    const lids = fullFurniture ? DK.batch("dumplid", dumpsterLids(), { cls: "solid" }) : null;
     const bags = fullFurniture ? DK.batch("trash-bags", bagProto(), { cls: "fine", cast: false }) : null;
     const bikes = fullFurniture ? DK.batch("bike", bikeProto(), { cls: "decor", cast: false }) : null;
     const litter = fullFurniture ? DK.batch("litter", litterProto(), { cls: "fine", cast: false }) : null;
@@ -797,6 +811,7 @@
         if (DK.free(ox, oz, { doorR: 3.2, ring: 1, alley: { solid: true, r: 1.05 } })) {
           const yaw = Math.atan2(face.nx, face.nz);
           dumps.add(ox, gY(ox, oz), oz, { ry: yaw, tint: 0.88 + DK.h01(ox, oz, 0x4443) * 0.24 });
+          lids.add(ox, gY(ox, oz), oz, { ry: yaw });
           // a real dumpster is solid: cars dent on it, you can hide behind it
           const rx = Math.abs(face.nx) > 0.5 ? 0.62 : 1.05;
           const rz = Math.abs(face.nx) > 0.5 ? 1.05 : 0.62;
@@ -851,7 +866,7 @@
     faces.build(root);
     if (bollards) bollards.build(root);
     if (drains) drains.build(root);
-    if (dumps) dumps.build(root);
+    if (dumps) { dumps.build(root); lids.build(root); }
     if (bags) bags.build(root);
     if (bikes) bikes.build(root);
     if (litter) litter.build(root);

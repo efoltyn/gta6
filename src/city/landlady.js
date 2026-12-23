@@ -45,15 +45,40 @@
   const CBZ = window.CBZ, K = CBZ && CBZ.cityFirstKit;
   if (!CBZ || !CBZ.onUpdate || !CBZ.game || !K || CBZ.landlady) return;
   const g = CBZ.game, CFG = (CBZ.CONFIG = CBZ.CONFIG || {}); if (CFG.LANDLADY == null) CFG.LANDLADY = true;
-  const safe = K.safe, money = K.money, hyp = K.hyp, Z = function () { return CBZ.cityZillow; }, H = function () { return CBZ.cityHome; }, E = function () { return CBZ.cityErrand; };
+  const safe = K.safe, money = K.money, hyp = K.hyp, Z = function () { const z = CBZ.cityZillow; return z && flat() ? withFlat(z) : z; }, H = function () { return CBZ.cityHome; }, E = function () { return CBZ.cityErrand; };
   const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], dayName = function (d) { return DAYS[((d % 7) + 7) % 7]; };       // (the paper's own: city/agency.js)
   const key = function (l) { return Math.round(l.cx) + "," + Math.round(l.cz); }, me = function () { return CBZ.player; };
   const PER = 7, NIGHTS = 3, FAR = 1600, DEAR = 1200, SHUT = 3;                 // days; paid nights before he says it; m; $ a week he would not be told of; weeks owed when the lock is changed
 
   function book() { const w = K.ledger(); return w && w.originPlayed ? w.weekly || (w.weekly = { n: 0, sum: 0 }) : null; }
+  /* THE TENANT'S OWN ROOM. He has had it since the first minute, and in all his days nobody asked him for a cent: the parcels
+     were for nothing. It is let by the week like the others, two hundred dollars, the first of it on the third day; only that
+     she has less patience with somebody she does not know: a day after it was due she says when she changes the lock, and on
+     the day after that she does. (No deed and no listing: the lease is in w.flat { paid, asked, wrote, shut, hi, first, gone }) */
+  const FLAT = 200;
+  function flat() { const w = K.ledger(); if (!w || !w.originPlayed || w.origin !== "tenant" || CBZ.frontier) return null; const F = w.flat || (w.flat = { paid: K.day() + 2 }); return F.gone != null ? null : F; }
+  let FT = { A: null, at: -1e9, q: null };
+  function flatAt() { const A = CBZ.city && CBZ.city.arena, T = (CBZ.now || 0) / 1000; if (FT.A !== A || T - FT.at > 4 || T < FT.at) { FT = { A: A, at: T, q: CBZ.cityTenantFlat ? safe(CBZ.cityTenantFlat, null) : null }; } return FT.q; }
+  const flatLot = function () { const q = flat() && flatAt(); return q ? q.lot : null; };
+  let ZW = null;
+  function withFlat(z) {
+    if (ZW && ZW.base === z) return ZW; const D = K.day, it = function () { return flat() || {}; };
+    ZW = Object.assign(Object.create(z), { base: z,
+      leases: function () { const l = flatLot(), L = z.leases ? z.leases() : []; return l ? [l].concat(L.filter(function (q) { return q !== l; })) : L; },
+      leaseOf: function (lot) { const F = flat(); if (!F || !lot || lot !== flatLot()) return z.leaseOf ? z.leaseOf(lot) : null; return { id: "flat", flat: true, lot: lot, rent: FLAT, paid: F.paid, weeks: D() < F.paid ? 0 : Math.floor((D() - F.paid) / PER) + 1, shut: F.shut != null ? F.shut : null, L: F }; },
+      payRent: function (id, bank) { if (id !== "flat") return z.payRent(id, bank); const F = it(), n = D() < F.paid ? 0 : Math.floor((D() - F.paid) / PER) + 1, due = n * FLAT; if (!n || (bank ? g.cityBank || 0 : funds()) < due) return 0; const c = bank ? 0 : Math.min(Math.floor(g.cash || 0), due); g.cash = (g.cash || 0) - c; g.cityBank = (g.cityBank || 0) - (due - c); F.paid += n * PER; F.first = F.first || 1; delete F.shut; delete F.asked; delete F.wrote; if (CBZ.sfx) CBZ.sfx("coin"); locks(); K.save(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return due; },
+      shutOut: function (id, on) { if (id !== "flat") return z.shutOut(id, on); const F = it(); if (on) F.shut = D(); else delete F.shut; locks(); K.save(); },
+      endRent: function (id) { if (id !== "flat") return z.endRent(id); it().gone = D(); locks(); K.save(); },
+      saveLeases: function () { K.save(); if (z.saveLeases) z.saveLeases(); } }); return ZW;
+  }
+  // his key and his door say the same as the book (the block's doors are hung anew whenever it is laid out again)
+  function locks() {
+    const w = K.ledger(), F = w && w.origin === "tenant" && w.flat, q = F && flatAt(); if (!q) return; const his = F.gone == null && F.shut == null, id = q.unit.id, KS = CBZ.cityKeys, L = CBZ.cityUnitDoors && CBZ.cityUnitDoors.on ? CBZ.cityUnitDoors.on(q.lot.building, q.unit.y != null ? q.unit.y : q.y, 1) : [];
+    for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === id) L[i].playerTenant = his; if (KS) safe(function () { if (his && !KS.has(id)) KS.grant(id, (q.unit.label || "Apartment") + " Key"); if (!his && KS.has(id)) KS.take(id); }, 0);
+  }
   let AT = { k: "", A: null, l: null };
   function lotAt(k) { const A = CBZ.city && CBZ.city.arena; if (!A) return null; if (AT.k === k && AT.A === A && AT.l && !AT.l.demolished) return AT.l; for (const L of [A.homeLots, A.lots]) for (const l of L || []) if (l && l.building && l.building.home && !l.demolished && key(l) === k) { AT = { k: k, A: A, l: l }; return l; } return null; }
-  const roof = function () { const w = K.ledger(); return !!(g.cityHome || Z() && Z().leases && Z().leases().length || w && w.origin === "tenant"); };
+  const roof = function () { const w = K.ledger(); return !!(g.cityHome || Z() && Z().leases && Z().leases().length || w && w.origin === "tenant" && !(w.flat && w.flat.gone != null)); };
   const funds = function () { return Math.floor(g.cash || 0) + Math.floor(g.cityBank || 0); };
   const rentOf = function (lot) { const L = Z().leaseOf(lot); return L ? L.rent : Z().rentEstimateForLot(lot); };
   const post = function (from, text) { if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "messages", from: from, text: text, priority: 2 }); }, 0); };
@@ -103,7 +128,7 @@
   function mail(dt) {
     if ((mailT -= dt) > 0) return; mailT = 2; const B = book(), z = Z(); if (!B || !z || !z.leases || K.curtain()) return; const d = K.day(), h = K.hour();
     for (const lot of z.leases()) {
-      const Q = z.leaseOf(lot), L = Q.L, n = Q.weeks, w = who(lot), due = n * Q.rent; if (!n || L.wrote === n && !(L.shut != null) && !(n === 1 && d > L.paid && L.asked == null)) continue;
+      const Q = z.leaseOf(lot), L = Q.L, n = Q.weeks, w = who(lot), due = n * Q.rent; if (Q.flat && flatMail(z, B, lot, Q, w, d, h)) continue; if (!n || L.wrote === n && !(L.shut != null) && !(n === 1 && d > L.paid && L.asked == null)) continue;
       if (L.shut != null) { if (d - L.shut >= PER) letAgain(B, lot, Q, w); continue; }
       // the standing order: he was not at home for her, and there is enough
       if ((n > 1 || d > L.paid && L.asked == null) && (g.cityBank || 0) >= due) { const at = L.paid; if (z.payRent(Q.id, true)) post(w.call, "Your rent came through, " + money(due) + ". Thank you. Next one " + dayName(at) + "."); continue; }
@@ -113,6 +138,15 @@
       else post(w.call, "That's two weeks now, " + money(due) + ". On " + dayName(L.paid) + " I change the lock.");
       z.saveLeases();
     }
+  }
+  function flatMail(z, B, lot, Q, w, d, h) {
+    const F = Q.L, n = Q.weeks, due = n * Q.rent, late = d - F.paid; if (!n) return true; if (F.shut != null) { if (d - F.shut >= PER) letAgain(B, lot, Q, w); return true; }
+    if (late > 0 && F.asked == null && (g.cityBank || 0) >= due) return false;                     // (the standing order, as with the others)
+    if (h < 9.5 || F.wrote === d) return true;
+    if (late >= 2 && within(lot)) return true;      // (not while he is in there: when he goes out)
+    F.wrote = d;
+    if (late >= 2) { z.shutOut("flat", true); F.asked = null; post(w.call, "I changed the lock today. " + money(due) + " and you have a key again. Your things are still inside."); }
+    else post(w.call, late ? "The rent was yesterday, " + money(due) + ". Tomorrow I change the lock." : "It's " + dayName(d) + ". The rent is " + money(due) + ". I'm at the door till nine."); K.save(); return true;
   }
   function letAgain(B, lot, Q, w) {
     const X = H().moveOut(lot, null, true) || { cash: 0, guns: [] }; B.box = { k: key(lot), owe: Q.weeks * Q.rent, cash: X.cash, guns: X.guns }; Z().endRent(Q.id); K.save();
@@ -124,6 +158,7 @@
   function reason() {
     const z = Z(), B = book(), P = me().pos, h = K.hour(), d = K.day(); if (!B || !z || !z.leases) return null; const near = function (l) { return l && hyp({ x: l.cx, z: l.cz }, P) < 95; };
     for (const l of z.leases()) { if (!near(l)) continue; const Q = z.leaseOf(l); if (Q.shut != null) { if (h >= 7 && h < 23) return { lot: l, why: "shut" }; } else if (Q.weeks > 0 && Q.L.asked !== d && h >= 8 && h < 21) return { lot: l, why: "rent" }; }
+    const F = flat(); if (F && !F.hi && h >= 16.5 && h < 21 && near(flatLot())) return { lot: flatLot(), why: "hello" };
     if (h < 8 || h >= 21) return null;
     if (B.box) { const l = lotAt(B.box.k); if (near(l)) return { lot: l, why: "box" }; }
     if (B.at && (B.want || !roof()) && B.no !== d) { const l = lotAt(B.at); if (near(l) && Z().rentEstimateForLot(l) != null) { vacate(l); return { lot: l, why: "show" }; } }
@@ -143,11 +178,16 @@
       const r = money(rentOf(S.lot)), b = Z().buyPriceForLot(S.lot); if (S.back) return "Well? " + r + " a week" + (b != null && funds() >= b ? ", or " + money(b) + " and it's yours." : ".");
       S.more = r + " a week, the first one now."; return "You've come about " + (house(S.lot) ? "the house" : "the room") + "? I have the key here.";
     }
+    if (S.why === "hello") { S.more = money(FLAT) + " a week. The first of it on " + dayName(flat().paid) + "."; return "You're the new one upstairs. " + S.who.call + ". The house is mine."; }
     if (S.why === "box") return "There's somebody else in it now. Your things are here.";
     if (S.why === "shut") return "I've changed the lock. " + money(n * Q.rent) + " and you're back in.";
     return n > 1 ? "That's two weeks now. " + money(n * Q.rent) + "." : Q.L.asked != null || d > Q.paid ? "It was " + dayName(Q.paid) + ", the rent. " + money(Q.rent) + "." : "It's " + dayName(d) + ". " + money(Q.rent) + ", please.";
   }
   const ANSWERS = {
+    hello: function () {
+      const F = flat(), end = function (l) { F.hi = 1; K.save(); bye(l); }; if (!F) return [];
+      return [{ id: "flat-yes", label: "You'll have it", fn: function () { end("That's what the last one said."); } }, { id: "flat-how", label: "Where do I get two hundred?", fn: function () { end("There's a man on the corner, he gives people parcels to carry."); S.more = "I don't ask what's in them. I ask on " + dayName(F.paid) + "."; } }];
+    },
     show: function () {
       const lot = S.lot, r = rentOf(lot), buy = Z().buyPriceForLot(lot), L = [];
       if (!H().hasKey(lot)) L.push({ id: "room-see", label: "Show me", fn: function () { if (!H().view(lot)) return; const q = place(lot); S.shown = true; talk(q.up ? q.up + ". Go up and look. My knees stay here." : "Go in, look round. I'll wait here."); hold("look"); } });
@@ -160,8 +200,8 @@
     },
     rent: function () {
       const Q = lease(), L = []; if (!Q || !Q.weeks) return L; const due = Q.weeks * Q.rent, n = Q.weeks;
-      if (funds() >= due) L.push({ id: "rent-pay", label: "Pay " + money(due), fn: function () { if (!Z().payRent(Q.id)) return; S.p.cash = (S.p.cash | 0) + due; bye(n > 1 ? "There. Was that so hard?" : "Thank you. Next " + dayName(Q.L.paid) + ", then."); } });
-      L.push({ id: "rent-later", label: "Tomorrow", fn: function () { const again = Q.L.asked != null; Q.L.asked = K.day(); Z().saveLeases(); bye(n > 1 ? "On " + dayName(Q.L.paid) + " I change the lock. I mean it." : again ? "You said that yesterday." : "Tomorrow, then. I'll be here."); } });
+      if (funds() >= due) L.push({ id: "rent-pay", label: "Pay " + money(due), fn: function () { const first = Q.flat && !Q.L.first && K.day() === Q.paid; if (!Z().payRent(Q.id)) return; S.p.cash = (S.p.cash | 0) + due; bye(n > 1 ? "There. Was that so hard?" : "Thank you. Next " + dayName(Q.L.paid) + ", then."); if (first) S.more = "You're the first in that room who paid on the day."; } });
+      L.push({ id: "rent-later", label: "Tomorrow", fn: function () { const again = Q.L.asked != null; Q.L.asked = K.day(); Z().saveLeases(); bye(Q.flat && K.day() > Q.paid ? "Tomorrow I change the lock. I mean it." : n > 1 ? "On " + dayName(Q.L.paid) + " I change the lock. I mean it." : again ? "You said that yesterday." : "Tomorrow, then. I'll be here."); } });
       if (n === 1) L.push({ id: "rent-out", label: "I'm leaving", fn: function () { H().moveOut(S.lot, null); Z().endRent(Q.id); bye("Leave me the key. You were no trouble."); } });
       return L;
     },
@@ -200,16 +240,17 @@
   }
 
   /* ---- two looks a second */
-  let acc = 0, WAS = null;
-  function reset() { if (S && S.p && !S.p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(S.p); }, 0); S = null; SAYS = []; NAMES.clear(); }
+  let acc = 0, WAS = null, lockT = 0;
+  function reset() { FT.at = -1e9; if (S && S.p && !S.p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(S.p); }, 0); S = null; SAYS = []; NAMES.clear(); }
   CBZ.onUpdate(46.65, function (dt) {
     if (CFG.LANDLADY === false || g.mode !== "city") return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; reset(); } if (g.state !== "playing" || !w) return;
     if ((acc += dt) < 0.25) return; const d = acc; acc = 0; if (!me() || !me().pos || me().dead || !E() || !Z() || !H()) return;
     if (SAYS.length && (SAYS[0].t -= d) <= 0) { const s = SAYS.shift(); if (s.fn) s.fn(); else if (s.p && !s.p.dead && hyp(s.p.pos, me().pos) < 14) K.say(s.p, s.line, 3); }
+    if ((lockT -= d) <= 0) { lockT = 3; locks(); }
     mail(d); if (S) { stands(d); return; } if ((lookT -= d) > 0) return; lookT = 0.5; if (!K.free()) return; const r = reason(); if (r) comes(r);
   });
   CBZ.landlady = {
     night: night, offer: offer, lets: function (lot) { const B = book(), h = K.hour(); return CFG.LANDLADY !== false && !!(B && lot && h >= 8 && h < 21 && !S && Z() && Z().rentEstimateForLot(lot) != null && lotAt(key(lot)) === lot); }, nameOf: function (lot) { return lot && Z() && Z().leaseOf && Z().leaseOf(lot) ? who(lot).call : null; },
-    state: function () { const B = book() || {}; return { nights: B.n | 0, at: B.at || null, box: B.box || null, there: S ? S.why + ":" + S.ph : "" }; },
+    state: function () { const B = book() || {}; return { nights: B.n | 0, at: B.at || null, box: B.box || null, there: S ? S.why + ":" + S.ph : "", flat: (K.ledger() || {}).flat || null }; },
   };
 })();

@@ -506,6 +506,7 @@ function fireShot(m, tgt, r) {
   }
   if (shotsRing.length > 90) shotsRing.shift();
   shotsRing.push({ x: m.pos.x, z: m.pos.z, t: simT, m: m });
+  QUAL.lastShotT = simT;
 
   const cd2 = camDist2(m.pos);
   // the muzzle
@@ -1486,6 +1487,7 @@ function fireRocket(m, tgt) {
   stats[m.team].shots++;
   m.shotsF++; gunLedger(m.wid).shots++;
   shotsRing.push({ x: m.pos.x, z: m.pos.z, t: simT, m: m });
+  QUAL.lastShotT = simT;
   if (shotsRing.length > 90) shotsRing.shift();
   let r;
   if (isRpg) {
