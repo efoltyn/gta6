@@ -17,6 +17,8 @@ import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import net from "node:net";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
@@ -34,15 +36,55 @@ async function claimPort(lo, span, probeFn) {
   throw new Error("no free port near " + lo);
 }
 
-function socket(wsUrl, sink) {
-  const ws = new WebSocket(wsUrl);
-  let id = 1; const pend = new Map();
-  const ready = new Promise((res, rej) => {
-    ws.addEventListener("open", res, { once: true });
-    ws.addEventListener("error", rej, { once: true });
+/* A SOCKET WITHOUT A LIMIT. Node's own WebSocket always offers compression, Chrome takes it up,
+   and since undici 6.24 a compressed message of more than 4 MB unpacked ends the connection
+   without a word to whoever waits for it: a profile of a whole minute never came (150 s of
+   waiting, four times of four, 2026-12-23), one of 3 MB did. This one offers none, takes a
+   message of any size, and says so when the line is cut. Text only, which is all CDP speaks. */
+export function plainSocket(wsUrl, on) {
+  const u = new URL(wsUrl), key = randomBytes(16).toString("base64");
+  const c = net.connect(+u.port || 80, u.hostname, () => c.write(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`));
+  let open = false, over = false, have = [], size = 0, need = 2, parts = [];
+  const end = (why) => { if (over) return; over = true; c.destroy(); on.close(why); };
+  const frame = (op, body) => {
+    const n = body.length, h = Buffer.alloc(n < 126 ? 6 : n < 65536 ? 8 : 14), m = randomBytes(4); h[0] = 0x80 | op;
+    if (n < 126) h[1] = 0x80 | n; else if (n < 65536) { h[1] = 0x80 | 126; h.writeUInt16BE(n, 2); } else { h[1] = 0x80 | 127; h.writeBigUInt64BE(BigInt(n), 2); }
+    m.copy(h, h.length - 4); const b = Buffer.from(body); for (let i = 0; i < n; i++) b[i] ^= m[i & 3];
+    if (!over) c.write(Buffer.concat([h, b]));
+  };
+  c.setNoDelay(true);
+  c.on("data", (d) => {
+    have.push(d); size += d.length;
+    while (!over && size >= need) {                            // (joined only when a whole piece is there, however many it came in)
+      const b = have.length > 1 ? Buffer.concat(have) : have[0]; have = [b];
+      if (!open) {
+        const e = b.indexOf("\r\n\r\n"); if (e < 0) { need = size + 1; return; }
+        if (!/^HTTP\/1\.1 101/.test(b.toString("latin1", 0, 16))) return end("the browser refused the socket: " + b.toString("latin1", 0, 80));
+        open = true; have = [b.subarray(e + 4)]; size -= e + 4; need = 2; on.open(); continue;
+      }
+      let n = b[1] & 127, h = 2;
+      if (n === 126) { if (size < 4) { need = 4; return; } n = b.readUInt16BE(2); h = 4; } else if (n === 127) { if (size < 10) { need = 10; return; } n = Number(b.readBigUInt64BE(2)); h = 10; }
+      if (size < h + n) { need = h + n; return; }
+      const op = b[0] & 15, body = b.subarray(h, h + n); have = [b.subarray(h + n)]; size -= h + n; need = 2;
+      if (op === 8) return end("the browser closed the socket"); if (op === 9) { frame(10, body); continue; } if (op === 10) continue;
+      parts.push(body); if (b[0] & 0x80) { const t = parts.length > 1 ? Buffer.concat(parts) : body; parts = []; on.message(t.toString("utf8")); }
+    }
   });
-  ws.addEventListener("message", (ev) => {
-    const m = JSON.parse(ev.data);
+  c.on("error", (e) => end(String(e && e.message || e))); c.on("close", () => end("the browser's end of the socket is gone"));
+  return { send: (t) => frame(1, Buffer.from(t, "utf8")), close: () => { if (!over) { frame(8, Buffer.alloc(0)); end("closed here"); } } };
+}
+
+function socket(wsUrl, sink) {
+  let id = 1, gone = null; const pend = new Map(); let opened, failed;
+  const ready = new Promise((res, rej) => { opened = res; failed = rej; });
+  const ws = plainSocket(wsUrl, {
+    open: () => opened(),
+    // whoever still waits hears that nothing will come
+    close: (why) => { gone = { closed: true, message: why }; failed(new Error(why)); for (const r of pend.values()) r({ error: gone }); pend.clear(); },
+    message: hear,
+  });
+  function hear(text) {
+    const m = JSON.parse(text);
     if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
     if (m.method === "Runtime.exceptionThrown") {
       const d = m.params.exceptionDetails;
@@ -57,8 +99,9 @@ function socket(wsUrl, sink) {
       // signal the minimizer has; keep the URL, drop the rest of the noise.
       sink.netErrors.push(`${e.source} ${(e.url || "").split("/").pop()} ${e.text}`.slice(0, 200));
     }
-  });
+  }
   const send = (method, params = {}) => new Promise((r) => {
+    if (gone) return r({ error: gone });
     const i = id++; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params }));
   });
   return { ws, ready, send };
@@ -140,6 +183,7 @@ export async function launch(opts = {}) {
       const r = await s.send("Runtime.evaluate", {
         expression, returnByValue: true, awaitPromise: !!awaitPromise,
       });
+      if (r.error && r.error.closed) throw new Error(r.error.message);
       if (r.result && r.result.exceptionDetails) {
         const d = r.result.exceptionDetails;
         throw new Error((d.exception && d.exception.description) || d.text || "eval threw");
