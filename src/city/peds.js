@@ -983,32 +983,35 @@
     this.phoneSprite = this.pos = this.poseAimBack = this.protectGang = this.protectedBy = this.rage = this.reactCD = this.reactivity =
     this.reportState = this.reportT = this.reportTarget = this.robbed = this.shootCD = this.skin = this.slice = this.snitch = this.speed =
     this.state = this.surrender = this.tag = this.target = this.tweakT = this.valuables = this.vendor = this.vy = this.wealth = this.weapon =
-    this.witnessSev = this._goalKind = this._goalCD = this._digs = this._boardRun = this._iOnly = this._payIsJob = this._seatHold = this._sid =
-    this._clockedIn = this._beg = this._campaignTarget = this._boardOwn = this._unit = this._payAt = this._joyT = this._deskAnchor = this._reactHold =
-    this._cbzWait = this._vaultStaff = this._onCall = this._gigPhase = this._baseSpeed0 = this._cbzBag = this._faceT = this._occSeat = this._hitMark =
-    this._jobLot = this._occCar = this._pubWalk = this._coverGrace = this._anchorSpot = this._scoreFrom = this._schedAct = this._sched =
-    this._stateStaff = this._pubProp = this._homeFloorY = this._ladder = this._parked = this._homeAt = this._navOk = this._workAnchor =
-    this._household = this._islandPost = this._formerCopFlavor = this._rebodyT = this._dayCast = this._lean = this._officeJob = this._gigCar =
-    this._gigDrop = this._gigAt = this._dealTo = this._qSlot = this._qFace = this._winAt = this._winFace = this._eatAt = this._eatFace = this._watch =
-    this._momCD = this._smokeAt = this._smokeFace = this._paceA = this._paceB = this._hangAt = this._hangFace = this._stashRun = this._ccWalk =
-    this._inCoverList = this._emerge = this._occupyPost = this._occupyY = this._holstered = this._venueStaff = this._faceAt = this._rampHeatT =
-    this._rampT = this._rampPanicT = this._bling = this._streetPose = this._needs = this._meetWith = this._paceN = this._gigPickup =
-    this._rentLowSince = this._mob = this._mobAgent = this._cbResp = this._cbzClaim = this._regionLife = this._compoundCrew = this._ccId =
-    this._ccRole = this._ccHp = this._ccSlot = this._ccR = this._campaignAnchor = this._vHurryT = this._cr = this._kerb = this._kinPaceT =
-    this._post = this._clubLine = this._aboard = this._rampArmed = this._mugFleeT = this._presStaff = this._snitch0 = this._cbAfter = this._customer =
-    this._thief = this._cellRank = this._gunHidden = this._campaignHostile = this._rallyT = this._twPose = this._cbzSeat = this._cbzDriving =
-    this._holdAt = this._aidTo = this._airportPlaced = this._pgOwnFit = this._bornDay = this._kidInside = this._kidHeld = this._kidGuard =
-    this._kidHome = this._kidPlay = this._repo = this._streetRow = this._want = this._liftX = this._liftZ = this._occupyNoFight = this._needsK =
-    this._errandFood = this._qUntil = this._winUntil = this._eatUntil = this._meetT = this._watchUntil = this._smokeUntil = this._hangUntil =
-    this._desperate = this._rentDay = this._wasParked = this._armorMeshes = this._kiteHeld = this._pubRole = this._mobShield = this._mobCover =
-    this._stormIn = this._captPax = this._cbUntil = this._sicOn = this._cbzArc = this._cbzTaking = this._cbzHeldBag = this._sidFresh =
-    this._regionBiome = this._strollT = this._invLootProp = this._ladHolstered = this._ccWork = this._ccTask = this._ccTake = this._ccPatrol =
-    this._warchest = this._drip = this._campaignCaptive = this._campaignRole = this._vHurryMul = this._coverDone = this._pickingUp = this._routSaid =
-    this._glanceY = this._glanceNk = this._crT = this._covered = this._sideNav = this._njCarjack = this._strafeT = this._drained =
-    this._householdTaken = this._mgr = this._mgrLot = this._feud = this._agencyMark = this._cbzJob = this._holster = this._keepThrough = this._pitch =
-    this._keepFree = this._custodyExit = this._farDraw = this._clubGoingIn = this._airCrewPrevJob = this._floorReal = this._occChk = this._npcJob =
-    this._npcJobPhase = this._npcJobAt = this._agency = this._vendetta = this._kinBase = this._kinHeld = this._rigRel = this._bumHunt =
-    this._dormant = this._keepBusy = this._renner = this._hireAggr = undefined;
+    this.witnessSev = this._aimIntentT = this._awBank = this._bcAt = this._bcCap = this._bcCon = this._bcConT = this._bcDown = this._bcFresh =
+    this._bcGoing = this._bcMass = this._bcSess = this._bcSkip = this._bcStepAt = this._bcT = this._bcTight = this._bcVx = this._bcVz = this._bcWith =
+    this._bcX = this._bcX0 = this._bcZ = this._bcZ0 = this._bf = this._bumpCount = this._contactGrudge = this._contactIndex = this._deathSeed =
+    this._downBy = this._downT = this._fallSeen = this._gd = this._grNear = this._lastContact = this._markTill = this._markYaw = this._mcond =
+    this._offMarkAt = this._offMarkLast = this._phys = this._pivotAt = this._pk = this._preAim = this._vb = this._weaponProp = this._weaponPropId =
+    this.chin = this.needsPickup = this._shared = this.moveOrder = this._iOnly = this._faceT = this._post = this._boardRun = this._campaignTarget =
+    this._navOk = this._seatHold = this._sid = this._gunLowered = this._hitMark = this._parked = this._holstered = this._gunHidden = this._digs =
+    this._stateStaff = this._unit = this._occSeat = this._occupyPost = this._goalKind = this._beg = this._boardOwn = this._deskAnchor = this._occCar =
+    this._doorArc = this._goalCD = this._cbzBag = this._faceAt = this._atkAnim = this._poseOwn = this._sched = this._pubProp = this._presStaff =
+    this._pitch = this._keepFree = this._jobLot = this._household = this._occupyY = this._cbzDriving = this._protRole = this._payIsJob =
+    this._cbzWait = this._vaultStaff = this._anchorSpot = this._homeAt = this._watch = this._mugFleeT = this._holdAt = this._sicOn = this._cbzJob =
+    this._keepThrough = this._airCrewPrevJob = this._propLie = this._protUnit = this._beltGun = this._clockedIn = this._reactHold = this._schedAct =
+    this._workAnchor = this._formerCopFlavor = this._venueStaff = this._campaignAnchor = this._cellRank = this._drip = this._holster =
+    this._custodyExit = this._shoveT = this._cbThreatSrc = this._presStorm = this._protIndoor = this._payAt = this._homeFloorY = this._dayCast =
+    this._lean = this._bling = this._cbResp = this._rampArmed = this._cbAfter = this._rallyT = this._repo = this._stormIn = this._cbUntil =
+    this._feud = this._agencyMark = this._farDraw = this._atkStyle = this._protInbound = this._joyT = this._baseSpeed0 = this._rampHeatT =
+    this._rampT = this._rampPanicT = this._gigPickup = this._airportPlaced = this._occupyNoFight = this._cbzHeldBag = this._pickingUp =
+    this._carries = this._onCall = this._gigPhase = this._pubWalk = this._coverGrace = this._scoreFrom = this._ladder = this._rebodyT =
+    this._officeJob = this._gigCar = this._gigDrop = this._gigAt = this._dealTo = this._qSlot = this._qFace = this._winAt = this._winFace =
+    this._eatAt = this._eatFace = this._momCD = this._smokeAt = this._smokeFace = this._paceA = this._paceB = this._hangAt = this._hangFace =
+    this._stashRun = this._ccWalk = this._streetPose = this._needs = this._meetWith = this._paceN = this._rentLowSince = this._mob = this._mobAgent =
+    this._cbzClaim = this._regionLife = this._compoundCrew = this._ccId = this._ccRole = this._ccHp = this._ccSlot = this._ccR = this._vHurryT =
+    this._kinPaceT = this._clubLine = this._snitch0 = this._thief = this._campaignHostile = this._twPose = this._cbzSeat = this._want =
+    this._armorMeshes = this._strollT = this._ccTask = this._ccTake = this._campaignCaptive = this._campaignRole = this._vHurryMul = this._mgr =
+    this._mgrLot = this._clubGoingIn = this._floorReal = this._occChk = this._npcJob = this._npcJobPhase = this._npcJobAt = this._agency =
+    this._vendetta = this._kinBase = this._kinHeld = this._keepBusy = this._hireAggr = this._climb = this._st = this._secMan = this._secCar =
+    this._woundN = this._posture = this._pushN = this._pushAt = this._yawLock = this._verbS = this._aimElevCur = this._ragActive = this._cbGo =
+    this._cbBang = this._leavePath = this._subornT = this._pz = this._protOff = this._scanT = this._aboard = this._customer = this._pgOwnFit =
+    this._bornDay = this._kidInside = this._kidHeld = undefined;
   }
   Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
   function pedRecord(o) { const p = new Ped(); for (const k in o) p[k] = o[k]; return p; }
@@ -2765,6 +2768,7 @@
     });
   }
   CBZ.cityDespawnPed = removeVendor;
+  CBZ.cityPostVendor = postVendor;      // (city/shopnight.js: the keeper who comes in at his door, the one who comes down the stairs)
 
   /* ---- THE PHONE POPULATION BUDGET: the crowd nobody can see sleeps ------
      Measured on the phone profile (390x844 iPhone UA, seed 90210, Gang City
@@ -3847,6 +3851,8 @@
       // a bar's busiest hours are after dark, a front desk never shuts
       const openNow = CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : (open || lot.kind === "gas" || lot.kind === "lodging");
       const want = openNow && d2 <= VEND_IN2;
+      // (he is shutting up, on his way home, or coming in at his door: nobody posts him or takes him away meanwhile)
+      if (CBZ.shopNight && CBZ.shopNight.busy(lot)) continue;
       const v = b.vendor;
       if (v) {
         if (v.dead) continue;                            // robbed/downed — leave the body, don't churn it
@@ -5536,10 +5542,11 @@
     return _reach.length ? _reach[(rng() * _reach.length) | 0] : best;
   }
   const doorAt = (l, d) => !!d;
+  const openDoor = (l, d) => !!d && (!CBZ.cityShopOpenNow || CBZ.cityShopOpenNow(l));      // (nobody walks to a shop that has shut: city/shopnight.js)
   // a point of the pavement within a walk, or a few steps from here
   function stroll(ped, A, R) {
     let best = null, bd = R * R;
-    for (let i = 0; i < 8; i++) { const p = A.randomSidewalkPoint(); if (!p) break; const d2 = (p.x - ped.pos.x) * (p.x - ped.pos.x) + (p.z - ped.pos.z) * (p.z - ped.pos.z); if (d2 > 64 && d2 < bd) { bd = d2; best = p; } }
+    for (let i = 0; i < 8; i++) { const p = A.randomSidewalkPoint(ped.pos); if (!p) break; const d2 = (p.x - ped.pos.x) * (p.x - ped.pos.x) + (p.z - ped.pos.z) * (p.z - ped.pos.z); if (d2 > 64 && d2 < bd) { bd = d2; best = p; } }
     if (best) return { x: best.x, z: best.z };
     roleHash(ped, 1);      // (where he was born: he does not drift off from it, a mayor from his town least of all)
     if (Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) > 30 && Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) < 400) return { x: ped._roleSeedX + (rng() - 0.5) * 6, z: ped._roleSeedZ + (rng() - 0.5) * 6 };
@@ -5621,14 +5628,14 @@
     if (phase === "morning" || phase === "work") {
       if (ped.archetype === "merchant") return null;   // vendors are posted; don't pull them
       const w = workLot(ped, A);
-      if (w && !w.demolished && w.building && w.building.door) return { x: w.building.door.x, z: w.building.door.z, enter: true };
+      if (w && !w.demolished && w.building && w.building.door && !(CBZ.shopNight && CBZ.shopNight.shut(w))) return { x: w.building.door.x, z: w.building.door.z, enter: true };
     }
     // by day, gravitate to the kind of place that fits the hour / archetype
     let prefer = null;
     if (phase === "lunch") prefer = rng() < 0.6 ? "food" : "bar";
     else if (phase === "evening") prefer = ["bar", "casino", "food", "gym"][(rng() * 4) | 0];
     if (prefer) {
-      const l = lotNear(A.shopLots, ped, 260, (q, d) => !!d && q.kind === prefer);
+      const l = lotNear(A.shopLots, ped, 260, (q, d) => q.kind === prefer && openDoor(q, d));
       if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true };
     }
     return null;
@@ -5908,7 +5915,7 @@
     let goal = (rng() < 0.7 ? roleGoal(ped, A) : null);
     if (!goal) goal = scheduledGoal(ped, A);     // try a time-of-day destination
     if (!goal) {
-      const shop = r < 0.25 ? lotNear(A.shopLots, ped, 220, doorAt) : null, lot = !shop && r < 0.4 ? lotNear(A.lots, ped, 160) : null;
+      const shop = r < 0.25 ? lotNear(A.shopLots, ped, 220, openDoor) : null, lot = !shop && r < 0.4 ? lotNear(A.lots, ped, 160) : null;
       if (shop) goal = { x: shop.building.door.x, z: shop.building.door.z, enter: true };
       else if (lot && lot.cx != null) goal = { x: lot.cx + (rng() - 0.5) * (lot.w || 6), z: lot.cz + (rng() - 0.5) * (lot.d || lot.w || 6) };
       else goal = stroll(ped, A, 200);
@@ -7502,7 +7509,7 @@
       const A = pedArena();
       let placed = false;
       for (let t = 0; t < 4; t++) {
-        const p = A.randomSidewalkPoint();
+        const p = A.randomSidewalkPoint(ped.pos);
         const ux = p.x - ped.pos.x, uz = p.z - ped.pos.z, um = Math.hypot(ux, uz) || 1;
         if (dirClear(ped, ux / um, uz / um, Math.min(7, um))) { ped.target.set(p.x, 0, p.z); placed = true; break; }
       }
@@ -9277,6 +9284,7 @@
     // (every frame, so it's instant + covers everyone, not just one per think pass).
     gunpointSweep(dt);
     panicDecay(dt);            // the contagion field forgets (cityScare)
+    const hard = CBZ.stepLoad ? CBZ.stepLoad() : 0;
     const camx = CBZ.camera.position.x, camy = CBZ.camera.position.y, camz = CBZ.camera.position.z;
     const _ce = CBZ.camera.matrixWorld && CBZ.camera.matrixWorld.elements;
     let _cfx = 0, _cfz = -1;
@@ -9706,7 +9714,10 @@
         if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }
       const far = d2 > FAR_D2;
-      const stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
+      let stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
+      // (a hard moment, core/loop.js stepLoad: half as often, a third as often, at most every thirty steps; never within
+      // 20 m, nor whoever has him in mind)
+      if (hard && d2 > 20 * 20 && !p.companion && !isPlayerish(p.rage) && !isPlayerish(p.npcTarget) && !isPlayerish(p.mem)) stride = Math.min(30, stride * (1 + hard));
       // ---- THE BUDGETED WORK, AND THE ONLY BUDGETED WORK ----------------------
       // think() IS the decision: the flee-target recompute (fleeFrom -> up to
       // fifteen LOS raycasts through cityNav.nearestExit, the measured 8 s/s),

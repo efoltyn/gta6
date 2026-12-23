@@ -157,4 +157,24 @@
   C.onUpdate&&C.onUpdate(41.95,dt=>{
     const n=C.nightAmount||0;for(const q of BEAMS){const on=n>.15&&C.city?.arena===q.A;if(q.b.visible!==on)q.b.visible=on;if(on){q.b.rotation.y+=dt*.52;q.mat.opacity=.055*Math.min(1,n*1.3);}}
   });
+  /* WHERE A BOAT OF YOURS LIES. There was no marina in this country, so one bought on the phone came
+     to the world's middle: a yacht on the highway south of Juniper, paid for. Now: alongside a pier of
+     Cape Harbor or Lantern Key, where one steps in off the planks; what is too long for a pier lies at
+     anchor off the end of it. Asked once by city/marina.js (its registry, its rules), {x, z, heading, loa, beam}. */
+  const SIZES=[[9,3.4],[9,3.4],[21,6.4]],BIG=[[52,10],[95,16],[165,26]];
+  F.berths=()=>{
+    const out=[],deep=(x,z,h,loa,beam)=>{const s=Math.sin(h),c=Math.cos(h);for(const t of [-.5,0,.5])if(F.coast(x+s*loa*t,z+c*loa*t)>-(beam/2+2))return false;return true;};
+    for(const i of [4,5]){
+      const L=F.layoutOf&&F.layoutOf(i),P=F.places[i];if(!L||!P)continue;const X=P[1],Z=P[2],D=L.def,piers=(D.piers||[]).filter(q=>!(q[5]>20)),name=()=>F.towns[i]&&F.towns[i].name||P[0],mine=[];
+      const clear=(x,z,r,h,beam)=>!(D.boats||[]).some(b=>Math.hypot(b[1]-x,b[2]-z)<r+(b[0]==="trawler"?8:3))&&!mine.some(b=>Math.hypot(b[0]-x,b[1]-z)<r+b[2])&&!(D.piers||[]).some(q=>[-1,-.5,0,.5,1].some(e=>{const px=x+Math.sin(h)*r*e,pz=z+Math.cos(h)*r*e,t=(px-q[0])*q[2]+(pz-q[1])*q[3],w=Math.abs((px-q[0])*q[3]-(pz-q[1])*q[2]);return t>-beam&&t<q[4]+beam/2+1&&w<(q[5]||3.2)/2+beam/2+.4;}));
+      const put=(x,z,h,loa,beam,kind,label)=>{mine.push([x,z,loa/2]);out.push({id:"frontier-"+i+"-"+mine.length,x:X+x,z:Z+z,heading:h,loa,beam,kind,get label(){return label(name());}});};
+      for(const [loa,beam] of SIZES)find:for(const q of piers)for(let t=q[4]-loa/2-2;t>q[4]*.3;t-=3)for(const s of [1,-1]){
+        const o=(q[5]||3.2)/2+beam/2+.7,x=q[0]+q[2]*t+q[3]*s*o,z=q[1]+q[3]*t-q[2]*s*o,h=Math.atan2(q[2],q[3]);
+        if(!deep(X+x,Z+z,h,loa,beam)||!clear(x,z,loa/2,h,beam))continue;put(x,z,h,loa,beam,"alongside",n=>"the pier of "+n);break find;}
+      // (at anchor: out along the longest pier, bow to the sea)
+      const q=piers.slice().sort((a,b)=>b[4]-a[4])[0];if(q)for(const [loa,beam] of BIG)find2:for(let r=20+loa/2;r<700;r+=15)for(const s of [0,1,-1,2,-2]){
+        const x=q[0]+q[2]*(q[4]+r)+q[3]*s*(beam+24),z=q[1]+q[3]*(q[4]+r)-q[2]*s*(beam+24),h=Math.atan2(q[2],q[3]);if(!deep(X+x,Z+z,h,loa,beam)||F.coast(X+x,Z+z)>-(beam+14)||!clear(x,z,loa/2+4,h,beam))continue;put(x,z,h,loa,beam,"anchorage",n=>"anchor off "+n);break find2;}
+    }
+    return out;
+  };
 })(window.CBZ);

@@ -182,7 +182,9 @@
      on the sides), y0..y1 building-local, k the storey */
   function windowsOf(b, F) {
     const out = [];
-    const ops = b.openings || [];
+    // THE BACK DOOR IS A HOLE IN THE WALL TOO. It is not among the openings, and nobody in here knew of
+    // it: from inside Renner's house its back door was plaster, with a table before it
+    const bd = b.backDoor, ops = bd && bd.t != null ? (b.openings || []).concat([{ s: bd.s, t0: bd.t - 0.8, t1: bd.t + 0.8, y0: -1, y1: 2.27, k: 0, out: true }]) : b.openings || [];
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i];
       if (!op || op.door || !(op.t1 > op.t0)) continue;
@@ -199,9 +201,25 @@
         const p = (op.t0 - o) * n, q = (op.t1 - o) * n;
         a0 = Math.min(p, q); a1 = Math.max(p, q);
       }
-      out.push({ wall: wall, a0: a0, a1: a1, y0: op.y0, y1: op.y1, k: op.k | 0 });
+      out.push({ wall: wall, a0: a0, a1: a1, y0: op.y0, y1: op.y1, k: op.k | 0, out: !!op.out });
     }
     return out;
+  }
+  /* A WAY OUT THE BACK for a house of the town's: where its shell's back door goes (city/buildings.js
+     opts.backDoor), asked before the shell stands. The plan is drawn once without it, and the door goes
+     where a door goes: into the dining room, the kitchen, the hall, never into a bedroom or a bath.
+     null: nothing of the kind lies at the back (a trailer, a cottage). */
+  function backDoorFor(w, d, storeys, side, ox, oz, fh, lot) {
+    if (storeys < 2 || w < 8.8 || d < 7) return null;
+    const ld = side === 0 ? { x: 0, z: -d / 2, nx: 0, nz: 1 } : side === 1 ? { x: 0, z: d / 2, nx: 0, nz: -1 } : side === 2 ? { x: -w / 2, z: 0, nx: 1, nz: 0 } : { x: w / 2, z: 0, nx: -1, nz: 0 };
+    let P = null;
+    try { P = make({ w: w, d: d, storeys: storeys, FH: fh || 3.2, wt: 0.4, ox: ox, oz: oz, localDoor: ld, openings: [], name: lot && lot.building && lot.building.name }, lot); } catch (e) { P = null; }
+    if (!P || P.use !== "house" || P.kind === "own") return null;
+    const F = P.F, G = P.floors[0].rooms.filter(function (r) { return r.ext.back && r.t1 - r.t0 > 1.9; });
+    let R = null; for (const re of [/^dining$/, /^kitchen$/, /^(hall|corridor|mess)$/, /^(living|studio)$/, /^study$/]) { R = G.find(function (r) { return re.test(r.type); }); if (R) break; }
+    if (!R) return null;
+    const k = F.alongX ? -F.nz : F.nx, m = (R.t0 + R.t1) / 2;            // (t runs along the world's axis, the shell's lateral along the door's own hand)
+    return { lat: m * k, lat0: (R.t0 + 1.0) * k, lat1: (R.t1 - 1.0) * k };
   }
   function clearAt(wins, wall, a, half, ks) {
     for (let i = 0; i < wins.length; i++) {
@@ -1270,6 +1288,7 @@
     const I = CBZ.interactions;
     if (doorWired || !I || !I.registerZone) return;
     doorWired = true;
+    const doorOf = function (dr) { return dr.b || (dr._homeLot && dr._homeLot.building) || null; };      // (the house a street door belongs to: city/realestate.js stamps it)
     const across = function (dr, px, pz) { return (px - dr.wx) * dr.inx + (pz - dr.wz) * dr.inz; };
     I.registerZone({
       id: "house-door", kind: "housedoor", radius: 2.0, prio: 6, driving: false,
@@ -1295,6 +1314,11 @@
         { id: "house-door-open", slot: "e", prio: 4, campaignSafe: true, label: "Open the door",
           canShow: function (t) { return !!(t && t.door && !t.door.open); },
           onSelect: function (t) { const dr = t.door; dr.noAuto = false; dr.open = true; dr.stay = true; dr.hold = 1.8; } },
+        // the light in the room behind it (city/household.js)
+        { id: "house-door-light", slot: "k", prio: 4, campaignSafe: true,
+          label: function (t) { const f = CBZ.household.switchable(doorOf(t.door), CBZ.player && CBZ.player.pos); return f && CBZ.household.flatLit(f) ? "Light off" : "Light on"; },
+          canShow: function (t) { const H = CBZ.household; return !!(t && t.door && H && H.switchable && H.switchable(doorOf(t.door), CBZ.player && CBZ.player.pos)); },
+          onSelect: function (t) { CBZ.household.flip(doorOf(t.door), CBZ.player && CBZ.player.pos); } },
         // a better lock for it (city/homedoor.js)
         { id: "house-door-fit", slot: "j", prio: 4, campaignSafe: true, label: function (t) { return "Fit the " + CBZ.cityHomeDoor.offer(t.door).toLowerCase(); },
           canShow: function (t) { return !!(t && t.door && CBZ.cityHomeDoor && CBZ.cityHomeDoor.offer(t.door)); },
@@ -1319,6 +1343,7 @@
       return null;
     },
     furnishUnit: furnishUnit,
+    backDoor: backDoorFor,
     houses: function () { return HOUSES.map(function (h) { return h.b; }); },
     _wallLocal: wallLocal,
   };

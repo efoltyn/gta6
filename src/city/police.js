@@ -891,7 +891,11 @@
     this._swatDriver = this._swatPassenger = this._sweepGoal = this._thread = this._unitCar = this._watch = this._watchLost = this._weaponPropId =
     this.abandoned = this.chaseCar = this.collected = this.controlled = this.copRank = this.culled = this.curTarget = this.fallT = this.giveUp =
     this.gunstop = this.inCar = this.lostT = this.needsPickup = this.npcSearch = this.searchGoal = this.searchT = this.seated = this.v = this.vx =
-    this.vz = undefined;
+    this.vz = this._aimIntentT = this._awBank = this._bcAt = this._bcCap = this._bcCon = this._bcConT = this._bcDown = this._bcFresh = this._bcGoing =
+    this._bcMass = this._bcSess = this._bcSkip = this._bcStepAt = this._bcT = this._bcTight = this._bcVx = this._bcVz = this._bcWith = this._bcX =
+    this._bcX0 = this._bcZ = this._bcZ0 = this._bf = this._bumpCount = this._contactGrudge = this._contactIndex = this._deathSeed = this._downBy =
+    this._downT = this._fallSeen = this._gd = this._grNear = this._lastContact = this._markTill = this._markYaw = this._mcond = this._offMarkAt =
+    this._offMarkLast = this._phys = this._pivotAt = this._pk = this._preAim = this._vb = this._weaponProp = this.chin = this.moveOrder = undefined;
   }
   Cop.prototype = Object.prototype;
   function copRecord(o) { const c = new Cop(); for (const k in o) c[k] = o[k]; return c; }

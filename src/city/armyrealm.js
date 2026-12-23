@@ -580,6 +580,17 @@ function cwWalls() {
   if (CWW.on) MASS.wallsStep(CWW.x, CWW.z, CBZ.battleLod && CBZ.battleLod.device() === "phone" ? (CWW.k = !CWW.k) ? 1 : 0 : 3);
 }
 /* ---------------------------------------------------------------- the clock */
+/* THE CARS IN THEIR WAY (city/militaryvehicles.js shoveCars, the one your own tank pushes them with): ten times a
+   second, for a hull that moves and that you could see do it. */
+const _sh = { pos: null, heading: 0, v: 0, footW: 3, footL: 6, kind: "" }; let shoveT = 0;
+function cwCars(dt) {
+  if (!CBZ.cityHullShove || (shoveT += dt) < 0.1) return; const st = shoveT; shoveT = 0; const c = CBZ.camera && CBZ.camera.position;
+  for (let i = 0; i < men.length; i++) {
+    const u = men[i]; if (!u.vehicle || u.air || u.dead || Math.abs(u.ds.v) < 0.7 || (c && Math.hypot(u.pos.x - c.x, u.pos.z - c.z) > 320)) continue;
+    _sh.pos = u.pos; _sh.heading = u.h; _sh.v = u.ds.v; _sh.footW = u.vwid * 2; _sh.footL = u.vlen * 2; _sh.kind = u.def && u.def.drive === "tracked" ? "tank" : "";
+    try { CBZ.cityHullShove(_sh, st, 0, false); } catch (e) {} u.ds.v = _sh.v;
+  }
+}
 function cwFrame(dt) {
   if (!CITYWAR.open || !(dt > 0)) return;
   dt = Math.min(dt, 0.25);
@@ -592,6 +603,7 @@ function cwFrame(dt) {
     simSubStep(sdt);
   }
   if (sinking.length) stepSinking(dt);
+  cwCars(dt);
   animFrame(dt, dt);
   cwNavFollow();
   cwBook(false);

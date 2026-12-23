@@ -31,7 +31,7 @@
   F.kerbAt=(i,name)=>{const lay=F.layoutOf(i),l=lay&&lay.lots.find(l=>l.pick.name===name);return l?stand(lay,l):null;};
   F.vanJob=(i,p,V)=>{V=V||F.van;const want=V===F.visit?CALLS:WANTS;
     const lay=F.layoutOf(i);if(!lay)return null;const L=[];
-    for(const l of lay.lots){if(!want[l.pick.shopKind]||l.pick.name===F.van.last||l.pick.name===F.visit.last||V===F.visit&&l.wealth!=null&&l.wealth<.15)continue;const d=hyp(l.door.x-p.x,l.door.z-p.z);if(d<12||d>105)continue;const s=stand(lay,l);if(s&&!(C.cityCars||[]).some(c=>c&&!c.dead&&hyp(c.pos.x-s.x,c.pos.z-s.z)<6.5))L.push([Math.abs(d-(V===F.visit?26:34))+H(l.cx+V.n*7.3,l.cz,0xa1)*40,s]);}
+    for(const l of lay.lots){if(!want[l.pick.shopKind]||l.pick.name===F.van.last||l.pick.name===F.visit.last||V===F.visit&&(l.wealth!=null&&l.wealth<.15||F.shopOpen&&!F.shopOpen(l.pick.shopKind,l.pick.name)))continue;const d=hyp(l.door.x-p.x,l.door.z-p.z);if(d<12||d>105)continue;const s=stand(lay,l);if(s&&!(C.cityCars||[]).some(c=>c&&!c.dead&&hyp(c.pos.x-s.x,c.pos.z-s.z)<6.5))L.push([Math.abs(d-(V===F.visit?26:34))+H(l.cx+V.n*7.3,l.cz,0xa1)*40,s]);}
     L.sort((a,b)=>a[0]-b[0]);return L.length?L[0][1]:null;
   };
   // a street corner out of his sight from which it can come, or to which it can go

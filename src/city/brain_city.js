@@ -1050,7 +1050,7 @@
       // a street a block or two off, AWAY from the man he just left
       let best = null, bs = -1e9;
       for (let i = 0; i < 6; i++) {
-        let q = null; try { q = A.randomSidewalkPoint(); } catch (e) { q = null; }
+        let q = null; try { q = A.randomSidewalkPoint(p.pos); } catch (e) { q = null; }
         if (!q) continue;
         const d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z);
         if (d < 25) continue;
