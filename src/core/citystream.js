@@ -662,6 +662,11 @@
       const drop = new Set();
       for (let i = 0; i < L.length; i++) {
         const m = L[i]; let p = m, owner = null;
+        /* PARKED AND FREED IN ONE FRAME (a long way at once, or a phone short of memory, where nothing is kept
+           for the way back): letGo has taken the tree apart, the wall has no parent to be found by, and it stayed
+           in the list for good. After four towns 6,000 of 7,900 walls were dead ones, every ray of the camera asked
+           them all (3 ms a step on a Mac), and they held on to what they knew (page, 2026-12-22, r62/rays). */
+        if (m && m.userData && m.userData._cbzFreed) { drop.add(m); continue; }
         while (p) { if (B.tops.has(p)) { owner = p; break; } p = p.parent; }
         if (owner) {
           drop.add(m);
