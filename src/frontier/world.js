@@ -161,7 +161,10 @@
     if(!q&&F.cuts)for(let k=0;k<F.cuts.length&&!q;k++)q=F.cuts[k](x,z);return q?mix(h,q.y,q.k):h;
   }
   F.country=(x,z)=>country(x,z);
-  function country(x,z) {
+  // (a mesa has a mesh of its own, finer than this survey: the land goes under it. mesas.js; F.bare: as if it were not there)
+  function country(x,z) {const h=bare(x,z);return F.mesaGround?F.mesaGround(x,z,h):h;}
+  F.bare=(x,z)=>bare(x,z);
+  function bare(x,z) {
     const edge=coast(x,z);
     if(edge<0)return max(-14,edge*.22);
     if(abs(x)>3850)return 0;
@@ -296,9 +299,10 @@
   }
   F.height=function(x,z){
     if(abs(x)>7000||abs(z)>4800)return 0;
+    const top=F.mesaHeight?F.mesaHeight(x,z):0;
     x/=step;z/=step;
     const i=floor(x),j=floor(z),u=x-i,v=z-j,a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
-    return max(0,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
+    return max(0,top,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
   };
   const ground=C.steps(function*(A) {                                        // (a strip of land at a time)
     A.mapTerrain={shoreAt:coast,heightAt:F.height,colorAt:F.colorAt,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
@@ -354,6 +358,9 @@
       g.setIndex(ix);g.computeVertexNormals();
       const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
     }}
+    yield;
+    // (the ground's own colour under them, so the sand runs up into the rock without a line)
+    F.mesas?.(A,{map:tex},(c,x,z,y)=>{const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,y,n,0,0,0,.8,true);c.multiplyScalar(.9+.16*n);if(C.groundLinear)C.groundLinear(c,c);});
     for(const [name,biome,minX,maxX,minZ,maxZ] of [
       ["Frostback Range","snow",-3690,3690,-4050,-2010],["Amber Desert","desert",1400,3690,-2010,3060],
       ["High Meadow","forest",-3690,1400,-2010,3060]])
@@ -398,6 +405,7 @@
       for(const b of legacy)if(b.bootKey==="lm:dogs.js")add("dogs",b.fn);
     }
     if(level>=5)for(const b of legacy)if(/^lm:island_military\.js/.test(b.bootKey))add("fort",b.fn);
+    if(level>=5&&F.farBases)add("far bases",F.farBases);                                               // (both forts as one sees them from afar: far_bases.js)
     if(level>=5&&F.fortAdarBuild)add("fort adar",F.fortAdarBuild);                                    // (the other army's: fort_adar.js)
     if(level>=5)reuse(["strategic.js","militants.js"]);                    // (militants.js: the camps on F.reserved's camp plots)
     if(level>=6)for(const b of legacy)if(/^lm:govcomplex\.js/.test(b.bootKey))add("government",b.fn);

@@ -1469,6 +1469,7 @@
        every man, one a frame, from the frame after the base is whole. */
     GAR.next = 0;
     if (whole && fortNear()) garrisonSpawn(GARRISON_AT_ONCE);
+    (CBZ.fortsWhole = CBZ.fortsWhole || {}).brandt = BASE;      // (its form from afar may go: frontier/far_bases.js)
     return "records";
   }
   const GARRISON_AT_ONCE = 14;
