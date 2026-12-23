@@ -34,7 +34,7 @@
         if(hi-lo>.12)K.solid(px+u-X/m,px+u+X/m,pz+lo,pz+hi,0,h);
       }
     };
-    const T={
+    const T={root:K.root,
       box(k,a,y,b,w,h,d,yaw,rx,rz){const g=new THREE.BoxGeometry(w,h,d);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);if(yaw)g.rotateY(yaw);g.translate(a,y,b);set(k,g);},
       cyl(k,a,y,b,r,h,seg,rx,rz,r2){const g=new THREE.CylinderGeometry(r2==null?r:r2,r,h,seg||10);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);g.translate(a,y,b);set(k,g);},
       ring(k,a,y,b,R,r,rx,rz){const g=new THREE.TorusGeometry(R,r,7,14);if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);g.translate(a,y,b);set(k,g);},
@@ -106,7 +106,9 @@
     crane(T,o){T.box("stoneB",0,.3,0,3,.6,3);T.cyl("steel",0,1.5,0,.7,2.0,14);T.box("orange",0,3.4,-.5,2.2,1.9,3);T.box("glass",0,3.7,1.02,1.6,1,.05);T.box("steel",0,3.6,-2.4,2,1.3,1);T.box("steel",.45,6.6,4.0,.16,.16,9.6,0,-.72);T.box("steel",-.45,6.6,4.0,.16,.16,9.6,0,-.72);for(let i=0;i<7;i++)T.box("steel",0,3.9+i*.92,.95+i*1.05,.9,.08,.08);T.box("dark",0,6.7,7.27,.03,5.5,.03);T.box("iron",0,3.8,7.27,.3,.45,.3);T.box("steel",0,5.6,-.6,.12,2.6,.12);T.solid(1.6,1.6,4.6);return 2.4;},
     // ---- a city's
     hydrant(T){T.cyl("red",0,.32,0,.12,.64,12);T.cyl("red",0,.68,0,.16,.08,12);T.ball("red",0,.72,0,.12);T.cyl("red",0,.45,0,.08,.42,10,0,Math.PI/2);T.cyl("steel",0,.04,0,.17,.08,12);T.solid(.16,.16,.8);return .5;},
-    dumpster(T,o){const k=o.n%2?"dumpA":"dumpB";T.box(k,0,.78,0,1.9,1.15,1.15);T.box("dark",0,.14,0,1.7,.14,1);T.box("dark",-.3,1.42,-.05,1.25,.05,1.2,0,-.1);T.box("dark",.62,1.62,-.42,.62,.05,.7,0,-1.0);for(const [a,b,q] of [[1.25,.3,.3],[1.35,-.3,.26],[-1.2,.4,.28]])T.heap("bag",a,b,q,q*1.5,1);T.solid(1,.6,1.35);return 1.6;},
+    dumpster(T,o){const k=o.n%2?"dumpA":"dumpB";                                        // hollow, and its lids are its own (city/thedead.js)
+      for(const s of [-1,1]){T.box(k,s*.92,.78,0,.06,1.15,1.15);T.box(k,0,.78,s*.545,1.8,1.15,.06);T.box("steel",s*.93,1.335,0,.1,.05,1.2);T.box("steel",0,1.335,s*.555,1.76,.05,.1);}
+      T.box("dark",0,.26,0,1.8,.12,1.05);T.box("dark",0,.14,0,1.7,.14,1);const p=T.w(0,0);if(C.dumpsters)C.dumpsters.add({root:T.root,x:o.x0+p.x,y:0,z:o.z0+p.z,ry:o.ry,lift:.06});for(const [a,b,q] of [[1.25,.3,.3],[1.35,-.3,.26],[-1.2,.4,.28]])T.heap("bag",a,b,q,q*1.5,1);T.solid(1,.6,1.35);return 1.6;},
     newsstand(T){T.box("dumpB",0,1.2,-.35,2.4,2.4,1);T.box("dark",0,1.45,.17,2.1,1.1,.04);T.box("plank",0,.86,.42,2.4,.06,.7);T.box("clC",0,2.5,.35,2.7,.05,1.5,0,.16);for(let i=0;i<8;i++)T.box(i%2?"paper":"paperB",-1.0+i*.29,.92,.42,.24,.05,.32);for(let i=0;i<7;i++)T.box(["clA","clC","clB","paper"][i%4],-.9+i*.3,1.5,.2,.22,.3,.02);T.solid(1.2,.8,2.4);return 1.7;},
     statue(T){T.box("stoneB",0,.2,0,3,.4,3);T.box("stone",0,1.3,0,1.5,1.9,1.5);T.box("stone",0,2.32,0,1.8,.16,1.8);T.cyl("bronze",0,3.0,0,.32,1.25,10,0,0,.24);T.box("bronze",0,3.95,0,.66,.8,.36);T.ball("bronze",0,4.58,0,.2);T.box("bronze",.42,4.2,.12,.16,.75,.16,0,-.4,-.6);T.box("bronze",-.4,3.8,0,.16,.75,.16,0,0,.15);T.solid(1.5,1.5,.42);T.solid(.8,.8,4.6);return 2.1;},
     fountain(T){T.cyl("stone",0,.28,0,2.6,.56,24);T.cyl("water",0,.50,0,2.3,.1,24);T.cyl("stone",0,.9,0,.3,1.2,12);T.cyl("stone",0,1.5,0,1.0,.14,20,0,0,1.1);T.cyl("stone",0,1.95,0,.16,.8,10);T.ball("water",0,2.45,0,.2);T.solid(2.5,2.5,.6);return 3;},

@@ -174,7 +174,7 @@
   let KEEP = null;
   function noDay() { if (!T.in) return; KEEP = [CBZ.nightAmount, CBZ.dayness, CBZ.sunHeight]; CBZ.nightAmount = 1; CBZ.dayness = 0; CBZ.sunHeight = -0.6; }
   function gloom() {
-    if (!T.in) return; const c = CBZ.camera; if (c && c.far > LEN + 40 && c.updateProjectionMatrix) { c.far = LEN + 40; c.updateProjectionMatrix(); }       // (city/mode.js sets it again every frame) if (CBZ.sun) CBZ.sun.intensity = 0; if (CBZ.bounce) CBZ.bounce.intensity = 0;
+    if (!T.in) return; const c = CBZ.camera; if (c && c.far > LEN + 40 && c.updateProjectionMatrix) { c.far = LEN + 40; c.updateProjectionMatrix(); }       // (city/mode.js sets it again every frame)
     if (CBZ.hemi) { CBZ.hemi.intensity = 0.1; CBZ.hemi.color.setRGB(0.8, 0.85, 1); CBZ.hemi.groundColor.setRGB(0.5, 0.5, 0.55); } if (CBZ.scene && CBZ.scene.fog) CBZ.scene.fog.color.setRGB(0, 0, 0);
   }
   function dayBack() { if (KEEP) { CBZ.nightAmount = KEEP[0]; CBZ.dayness = KEEP[1]; CBZ.sunHeight = KEEP[2]; KEEP = null; } }

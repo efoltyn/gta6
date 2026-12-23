@@ -241,7 +241,7 @@
   function tell(t, kind) {
     const h = game();
     if (h && h.onHands) { try { h.onHands(t, kind); } catch (e) {} }
-    const Vo = CBZ.voice;
+    const Vo = t && t.dead ? null : CBZ.voice;
     if (Vo && typeof Vo.react === "function") { try { Vo.react(t, kind, { by: me() }); } catch (e) {} }
   }
   function watch() {

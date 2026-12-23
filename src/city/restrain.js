@@ -434,8 +434,21 @@
     }
     I.refresh();
   }
+  // THE DEAD IN YOUR HANDS (city/thedead.js): a boot or a dumpster within reach, else what one does with anybody
+  function deadIn(p) {
+    const P = CBZ.player, TD = CBZ.theDead; if (!P || !p || !p.dead) return null;
+    const car = nearStowCar(P.pos.x, P.pos.z, true), d = TD ? TD.at(P.pos) : null;
+    return d && (!car || Math.hypot(d.x - P.pos.x, d.z - P.pos.z) < Math.hypot(car.pos.x - P.pos.x, car.pos.z - P.pos.z)) ? () => TD.put(p, d) : car ? () => stowStart(car, { trunk: true, enter: false }) : null;
+  }
   function heldTouchSet(S) {
     const p = S && S.t;
+    if (p && p.dead && (S.verb === "carry" || S.verb === "drag")) {
+      const put = deadIn(p), out = put ? [{ id: "putIn", label: "Put in", fn: put }] : [], thWord = S.verb === "carry" && HV() ? HV().throwWord() : "";
+      if (thWord && thWord !== "Slam") out.push({ id: "throw", label: thWord, fn: () => { if (CBZ.grapple) CBZ.grapple.release(true); } });
+      if (S.verb === "drag") out.push({ id: "carry", label: "Carry", fn: () => deadUp(p) });
+      out.push({ id: "setDown", label: S.verb === "drag" ? "Let go" : "Drop", fn: () => { if (CBZ.grapple) CBZ.grapple.release(false); } });
+      return out;
+    }
     if (!p || p.dead) return null;
     const gun = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     const thWord = HV() ? HV().throwWord() : "Throw";
@@ -567,13 +580,13 @@
     if ((car.npcDriver && !car.npcDriver.dead) || (CBZ.carNpcDriven && CBZ.carNpcDriven(car))) return null;
     return TR.standAt(car);
   }
-  function nearStowCar(px, pz) {
+  function nearStowCar(px, pz, trunkOnly) {
     let best = null, bd = CAR_REACH * CAR_REACH;
     const cars = CBZ.cityCars || [];
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       if (!c || c.dead || c.player) continue;
-      if (!stowSeat(c) && !stowTrunkAt(c)) continue;
+      if ((trunkOnly || !stowSeat(c)) && !stowTrunkAt(c)) continue;
       const dd = (c.pos.x - px) * (c.pos.x - px) + (c.pos.z - pz) * (c.pos.z - pz);
       if (dd < bd) { bd = dd; best = c; }
     }
@@ -590,8 +603,9 @@
       t = g.cityHostage;
       hostageStow = true;
     }
-    if (!t || t.dead) return false;
-    if (!hostageStow && (t !== handPed || st(t) !== "grappled")) return false;
+    if (!t) return false;
+    if (t.dead) opts = { trunk: true, enter: false };           // (nobody sits the dead up on the back seat)
+    else if (!hostageStow && (t !== handPed || st(t) !== "grappled")) return false;
     const T = stowTrunkAt(car);
     const seat = opts.trunk ? null : stowSeat(car);
     let trunk = !!T && (!!opts.trunk || !seat);
@@ -651,8 +665,7 @@
       if (st(p) === "grappled") { if (held(p)) letGo(p, "set"); letLoose(p); }
       return false;
     }
-    p.restraint = { state: "in_vehicle", by: (r0 && r0.by) || "player", t: 0, vehicle: car, loose: true, trunk: true };
-    track(p);
+    if (!p.dead) { p.restraint = { state: "in_vehicle", by: (r0 && r0.by) || "player", t: 0, vehicle: car, loose: true, trunk: true }; track(p); }
     I.refresh();
     return true;
   }
@@ -702,7 +715,7 @@
     const j = stowJob;
     if (!j) return;
     const P = CBZ.player, car = j.car, p = j.ped;
-    if (!CBZ.economyMode() || g.state !== "playing" || !P || P.dead || P.driving || p.dead ||
+    if (!CBZ.economyMode() || g.state !== "playing" || !P || P.dead || P.driving ||
       !car || car.dead || !car.group || !car.group.parent) { stowAbort(); return; }
     j.t += dt;
     const TR = CBZ.carTrunk;
@@ -1116,6 +1129,22 @@
     label: (p) => downed(p) ? "Pick up" : "Grab",
     onSelect: (p) => { const G = CBZ.grapple, H = HV(); if (G) G.grab(p, H && H.farOpts ? H.farOpts(p) : undefined); },
   });
+  /* A DEAD MAN IS PICKED UP AS ONE WHO IS OUT COLD IS (systems/verbs.js): over the shoulder, or by the arms along the
+     ground. The hands' own candidates are the living (they grab, they punch); him one asks for by name, here. */
+  const deadBody = (p) => !!p && !!p.dead && !p.culled && !p.collected && !p._hid && !p._inTrunk && !p._npcAttached && !p._morgueClaimed && !!p.char && !!p.group && !isChildPed(p) && !p.animal && !held(p);
+  function deadTake(p, verb) {
+    const v = VB(), me = pa(), H = HV(); if (!v || !me || !deadBody(p) || v.holding(me)) return false;
+    const S = v[verb](me, p, Object.assign({ explicit: true }, H && H.farOpts ? H.farOpts(p) : null)); if (S && CBZ.sfx) CBZ.sfx("whoosh"); return !!S;
+  }
+  function deadUp(p) { const v = VB(), S = v && v.sessionOf(pa()); if (S) v.release(S, "set"); let n = 0; const go = () => { if (!deadTake(p, "carry") && ++n < 12) setTimeout(go, 120); }; go(); }
+  I.register("corpse", {
+    id: "rs-dead-carry", slot: "e", prio: 60, canShow: (p, ctx) => !ctx.driving && canClinch(ctx) && handsFree() && deadBody(p) && !(VB() && VB().holding(pa())),
+    label: "Pick up", onSelect: (p) => deadTake(p, "carry"),
+  });
+  I.register("corpse", {
+    id: "rs-dead-drag", slot: "j", prio: 58, canShow: (p, ctx) => !ctx.driving && canClinch(ctx) && handsFree() && deadBody(p) && !(VB() && VB().holding(pa())),
+    label: "Drag", onSelect: (p) => deadTake(p, "drag"),
+  });
   // THE MAN IN YOUR HANDS owns the card (both bare-handed grab/carry/drag and
   // a gunpoint human-shield hostage): tap E lets him go / drops him; hold E
   // ties him; I J K L show everything you can do to HIM (Rob, Ransom, Throw,
@@ -1123,7 +1152,7 @@
   function heldNow() { const H = HV(); return H ? H.held() : null; }
   function heldTarget() {
     const H = heldNow();
-    if (H && H.t && !H.t.dead) return H;
+    if (H && H.t && (!H.t.dead || H.kind === "carry" || H.kind === "drag")) return H;
     const h = g.cityHostage, P = CBZ.player;
     if (h && !h.dead && P && !P.dead && !P.driving && !P._aircraft &&
         !h._cbzSeat && !h._inTrunk && !(CBZ.boardingHolds && CBZ.boardingHolds(h))) {
@@ -1133,11 +1162,11 @@
   }
   I.registerSource({
     id: "src-hands", islands: true, kind: "pedheld", layers: ["pedheld"], prio: 100, held: true, driving: false,
-    find: function (px, pz, ctx, push) { const H = heldTarget(); if (H && H.t && !H.t.dead) push(H.t, 0, { held: true }); },
+    find: function (px, pz, ctx, push) { const H = heldTarget(); if (H && H.t) push(H.t, 0, { held: true }); },
   });
   I.describe("pedheld", function (t) {
     const title = (CBZ.cityPersonTitle && CBZ.cityPersonTitle(t)) || (t && t.name) || (isHostage(t) ? "Hostage" : "Person");
-    return { label: title, role: isHostage(t) ? "Hostage" : "Grabbed" };
+    return { label: title, role: t && t.dead ? "Dead" : isHostage(t) ? "Hostage" : "Grabbed" };
   });
   I.register("pedheld", {
     id: "rs-hand-drop", slot: "e", prio: 100,
@@ -1161,9 +1190,9 @@
   });
   I.register("pedheld", {
     id: "rs-hand-stow", slot: "f", ride: true, prio: 95,
-    canShow: (p, ctx) => !ctx.driving && !!nearStowCar(ctx.pos.x, ctx.pos.z),
+    canShow: (p, ctx) => !ctx.driving && !!(p && p.dead ? deadIn(p) : nearStowCar(ctx.pos.x, ctx.pos.z)),
     label: "Put in",
-    onSelect: (p, ctx) => { const car = nearStowCar(ctx.pos.x, ctx.pos.z); if (car) stowStart(car, { enter: false }); },
+    onSelect: (p, ctx) => { if (p && p.dead) { const put = deadIn(p); if (put) put(); return; } const car = nearStowCar(ctx.pos.x, ctx.pos.z); if (car) stowStart(car, { enter: false }); },
   });
   I.register("pedheld", {
     id: "rs-hand-rob", slot: "i", prio: 88, bad: true,

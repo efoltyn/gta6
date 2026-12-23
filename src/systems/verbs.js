@@ -805,6 +805,16 @@
     if (lying && g0 && Math.cos(g0.rotation.x) * Math.cos(g0.rotation.z) > 0.7) { lying = false; uprightGroup(B); if (a._bf && a._bf.on && CBZ.bodyFall) CBZ.bodyFall.clear(a);
       if (grappleSteps(a) && CBZ.body.knockdown) { CBZ.body.knockdown(a, { dir: dir, t: Math.max(dur || 0, a.ko || 0), force: 1.5 }); return; }
     }
+    if (a.dead && CBZ.bodyFall && B.ch) {                                  // let go of, he lies there; nobody gets up from it
+      if (lying) rootToHips(B); else { uprightGroup(B); CBZ.bodyFall.clear(a); }
+      if (CBZ.bodyFall.start(a, { dead: true, hold: true, force: lying ? 0 : 1, alreadyLying: !!lying, dirX: dir ? dir.x : 0, dirZ: dir ? dir.z : 0 })) {
+        const f = B.ch.fall, MP = CBZ.meleePoses, R = a._bf;
+        if (lying && f && MP && MP.fallTimes) { f.t = MP.fallTimes(f.variant || "back").fall; f.phase = "down"; if (R) { R.t = R.fallT; R.held = false; } }
+        const ph = a._phys; if (ph) { ph.down = 9999; ph.heldBy = null; }
+        CBZ.bodyFall.tick(a, 1e-4);
+        return;
+      }
+    }
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
         if (lying) rootToHips(B);
@@ -2141,7 +2151,8 @@
     opts = opts || {};
     const A = body(a), T = body(t);
     if (!A.pos || !T.pos || !A.ch || !T.ch) return null;
-    if (A.dead() || T.dead()) return null;
+    // THE DEAD are moved like anybody who lies there: dragged, taken over the shoulder, thrown. Nothing else is done to them
+    if (A.dead() || (T.dead() && !(verb === "drag" || verb === "carry" || verb === "throw"))) return null;
     // THE RULE (systems/arrest.js): cuffs go on a man who is down or gave up
     if (verb === "cuff" && !opts.force && CBZ.arrest && typeof CBZ.arrest.cuffable === "function") {
       let ok = true;
@@ -2170,7 +2181,7 @@
     const tf = flightOf(t);
     if (tf && tf.mode === "air") return null;
     if (t._apeHeld || t._apeFlying) return null;          // in an ape's fist / thrown by one
-    const down = T.down() || (tf && tf.mode === "down");
+    const down = T.down() || T.dead() || (tf && tf.mode === "down");
     if (def.needDown && !down) return null;
     if (down && !def.allowDown && !from) return null;
     if (A.down()) return null;

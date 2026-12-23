@@ -150,14 +150,15 @@
   let C = null;                                                           // { p, ph, t, go, said, sum }
   function owed() {
     const B = book(); if (!B || !((g.cityDebt || 0) > 0)) return null; if (B.bar) return null;
-    const w = ledger(); if (CBZ.comeback && CBZ.comeback.working()) return null;                // (he is worth more to them on his feet: city/comeback.js)
+    const w = ledger(); if (CBZ.comeback && CBZ.comeback.working() || CBZ.workoff && CBZ.workoff.working()) return null;                // (he is worth more to them on his feet: city/comeback.js, city/workoff.js)
     return B.owed || (B.owed = { k: w.origin === "exec" ? "broker" : "shark", day: w.origin === "exec" ? day() : -1, n: 0, strikes: 0, sent: 0 });
   }
-  const due = function (o) { return Math.min(g.cityDebt || 0, DUE[o.k] || 150); };
+  const due = function (o) { return Math.min(g.cityDebt || 0, o.kept || DUE[o.k] || 150); };
   const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" "), TENS = "- - twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
   const num = function (n) { return n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? "-" + ONES[n % 10] : ""); };
   function sumWord() { const d = Math.round(g.cityDebt || 0); return d === 250000 ? "a quarter of a million" : d >= 1000 && d < 100000 && d % 1000 === 0 ? num(d / 1000) + " thousand" : money(d); }
   function opening(o) {
+    if (o.kept) return ["You kept something that was ours.", money(due(o)) + ". Now."];
     if (o.lost) return ["The last one didn't come home. That's five thousand more.", "So. What have you got for me?"];
     if (o.k === "broker") return ["Apex Brokerage. You owe us " + sumWord() + ", sir.", "We take it in parts. " + money(due(o)) + " today."];
     if (!o.n) return ["You owe " + sumWord() + ". You're three weeks late.", "What have you got for me today?"];
@@ -165,14 +166,14 @@
   }
   function comes(o) {
     const p0 = P(), q = spot({ x: p0.pos.x, y: p0.pos.y || 0, z: p0.pos.z }, curtain() ? 12 : 24, curtain() ? 16 : 46, hash(day(), o.sent, 0x611) * 6); if (!q) return;
-    const p = person(q, { k: "collector", seed: "collector:" + (ledger().origin || "") + ":" + o.sent, outfit: o.k === "broker" ? "suit" : "leather", aggr: 0.7, hp: 160, wealth: 0.6 }); if (!p) return;
+    const p = person(q, { k: "collector", seed: "collector:" + (ledger().origin || "") + ":" + o.sent, outfit: o.k === "broker" ? "suit" : "leather", name: o.k === "shark" && !o.sent ? "Sal Moroz" : undefined, aggr: 0.7, hp: 160, wealth: 0.6 }); if (!p) return;
     p.nameKnown = false; keys(p); C = { p: p, ph: "come", t: 0, go: 0, said: 0 };
   }
   function hold(ph) { C.ph = ph; C.t = 0; }
   function answered(line, then) { say(C.p, line); hold("said"); C.then = then || null; }
   function pay(n) {
     const o = owed(), p = C && C.p; if (!o || !p || C.ph !== "ask") return; n = Math.min(n, g.cash || 0, g.cityDebt || 0); if (!(n > 0) || !(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return;
-    g.cityDebt = Math.max(0, (g.cityDebt || 0) - n); p.cash = (p.cash | 0) + n; if (CBZ.sfx) safe(function () { CBZ.sfx("coin"); }, 0); o.n++; o.lost = 0; const full = n >= DUE[o.k];
+    g.cityDebt = Math.max(0, (g.cityDebt || 0) - n); p.cash = (p.cash | 0) + n; if (CBZ.sfx) safe(function () { CBZ.sfx("coin"); }, 0); const full = n >= (o.kept || DUE[o.k]); o.n++; o.lost = 0; if (full) o.kept = 0;
     if (!(g.cityDebt > 0)) { if (CBZ.city.addRespect) CBZ.city.addRespect(10); answered(o.k === "broker" ? "That settles it. Good day, sir." : "Then we're square. You never saw me."); const B = book(); B.owed = null; }
     else if (full) { o.strikes = 0; answered("Good. " + sumWord().replace(/^./, up1) + " to go. Same tomorrow."); } else answered("That's not " + money(due(o)) + ". It'll do for today.");
     save();
@@ -275,7 +276,8 @@
   function putDown(q) { if (!BOX) return; const A = CBZ.city && CBZ.city.arena; carry(null); if (!A || !A.root) return; BOX.scale.setScalar(1); BOX.position.set(q.x, floor(q.x, q.z) + 0.27, q.z); BOX.rotation.set(0, 0.4, 0); A.root.add(BOX); }
   // (both hands are needed for a gun, a wheel or a fight)
   function hands() { const p = P(), ch = CBZ.playerChar; if (!onIt() || M.live.stageId() !== "there") return; const busy = p.driving || p.dead || (p._fighting || 0) > 0 || !!(CBZ.cityHasGun && CBZ.cityHasGun()); if (busy) { if (HELD === ch) carry(null); } else if (HELD !== ch) carry(ch); }
-  const pays = function (m) { return PAYS[Math.min(m.n, PAYS.length - 1)]; }, spoken = function (n) { return { 40: "forty", 60: "sixty", 90: "ninety" }[n] || String(n); };
+  // (he paid what the man owed: every parcel is worth twenty more to him, city/workoff.js)
+  const pays = function (m) { return PAYS[Math.min(m.n, PAYS.length - 1)] + (m.paid ? 20 : 0); }, spoken = function (n) { return n < 100 ? num(n) : n === 110 ? "a hundred and ten" : String(n); };
   /* WHAT HE KNOWS BESIDE HIS OWN PARCELS. Any counter pays a man who carries: that is for whoever needs a room tonight. A
      hustler he tells about the other kind, by name, and it is on the map: a pawnbroker, a chop shop or a bar has work that is
      not a birthday present (city/careers.js SHADY; the club has a rope before its door, so it comes last) */
@@ -294,6 +296,7 @@
     say(M.p, "Leave it at the door. Then come back to me."); carry(CBZ.playerChar || null);
   }
   TALKS.push({ who: function () { return M.p && !onIt() && free() && level(M.p) && hyp(M.p.pos, P().pos) < 5 ? M.p : null; }, name: function () { return M.p ? first(M.p.name) : ""; }, set: function () {
+    const X = CBZ.workoff && CBZ.workoff.vic(M.p); if (X) return X;                                 // (somebody has sent him to this man: city/workoff.js)
     const m = errand(); if (!m || !M.p || onIt() || m.n >= PAYS.length) return [];
     if (!M.asked) return [{ id: "errand-what", label: "What for?", fn: function () { M.to = whereTo(m); if (!M.to) { say(M.p, "Nothing right now."); return; } M.asked = true; say(M.p, "This goes to " + M.to.name + ". Don't open it."); } }];
     return [{ id: "errand-yes", label: "Give it here", fn: take }, { id: "errand-in", label: "What's in it?", fn: function () { say(M.p, "Somebody's birthday. " + spoken(pays(m)).replace(/^./, function (c) { return c.toUpperCase(); }) + " dollars. Yes or no?"); } }];
@@ -303,6 +306,7 @@
     const m = errand(), me = P(); if (!m && M.p && !onIt()) { if (!gone(M.p)) off(M.p); if (HELD) carry(null); M.p = null; } if (!m || !me || !me.pos) return; const D = hyp(m, me.pos);
     if (!M.p) { if (D > 95 || D < 9 && !curtain() || m.dead >= day() - 1 || (M.t -= dt) > 0) return; M.t = 1; const lot = m.l ? ((CBZ.city.arena && CBZ.city.arena.lots) || []).filter(function (l) { return l && Math.round(l.cx) === m.l[0] && Math.round(l.cz) === m.l[1]; })[0] : null, p = bring(m, lot && doorway(lot), lot && lot.building, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; m.name = p.name; M.asked = false; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
     const p = M.p; if (gone(p)) { if (p.dead) { m.dead = day(); m.who = (m.who | 0) + 1; save(); if (onIt()) M.live.retire("he is dead"); if (HELD) carry(null); } M.p = null; return; }
+    if (p._leaves) { if (HELD) carry(null); M.p = null; return; }                                    // (he has packed up and gone: city/workoff.js)
     if (upset(p)) return; if (D > 140 && CBZ.cityUnpostNpc) { safe(function () { CBZ.cityUnpostNpc(p); }, 0); M.p = null; return; }
     const d = hyp(p.pos, me.pos);
     /* THE FIRST TIME HE COMES OVER. He stood by the next shop's door and spoke to whoever came within twelve metres of
@@ -314,7 +318,8 @@
     stand(p, d < 14 ? me.pos : null); if (!onIt() && m.n < PAYS.length && p.char && HELD !== p.char && LIVED > M.quiet) carry(p.char);      // (the next one)
     if (d < 12 && level(p) && LIVED > M.quiet && free() && !curtain() && M.hailed !== day() * 10 + m.n && !onIt() && m.n < PAYS.length && !wall(p.pos, me.pos, p.pos.y)) {
       M.hailed = day() * 10 + m.n; m.met = 1; M.stay = true; save(); const o = g.cityWornOutfit, s = spoken(pays(m));
-      say(p, m.all ? "You again. Want another one? " + s.replace(/^./, function (c) { return c.toUpperCase(); }) + " this time." : o && SUIT.test(o.id || "") ? "Nice suit. You look like a man who needs " + s + " dollars." : "You. You look like you could use " + s + " dollars.", 3.6);
+      if (m.took && m.who && !m.knows) { m.knows = 1; say(p, "You're him. The one who came for " + first(m.was || "the last man") + ". I stand here now.", 4); }
+      else say(p, m.all ? "You again. Want another one? " + s.replace(/^./, function (c) { return c.toUpperCase(); }) + " this time." : o && SUIT.test(o.id || "") ? "Nice suit. You look like a man who needs " + s + " dollars." : "You. You look like you could use " + s + " dollars.", 3.6);
       // (the gold watch the crash left on his wrist: half of what it cost is a room and a car, and nobody told him)
       const w = !m.all && g.cityInv && g.cityInv["Gold Watch"] > 0 && CBZ.cityEcon && CBZ.cityEcon.sellPrice ? CBZ.cityEcon.sellPrice("Gold Watch", "pawn") : 0; M.next = w >= 1000 ? { at: LIVED + 4.2, line: "The pawnbroker would give you " + num(Math.min(99, Math.round(w / 1000))) + " thousand for that watch." } : null;
     }
