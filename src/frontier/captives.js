@@ -69,8 +69,8 @@
     verbs:[
       {id:"captives-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>!!WANT[r.who],onSelect:r=>{const w=WANT[r.who];set(w.k,"yes");r.ped.nameKnown=true;say(r.ped,w.yes(),5);}},
       {id:"captives-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>!!WANT[r.who],onSelect:r=>{const w=WANT[r.who];set(w.k,"no");W.asks[r.who]=false;say(r.ped,w.no,3);}},
-      {id:"captives-keg",slot:"e",prio:12,bad:true,label:()=>"A keg with a fuse, "+$(KEG),canShow:r=>r.who==="otto"&&(g.cash||0)>=KEG&&!L.carried(),onSelect:r=>{const p=C.player.pos,b=L.put(p.x,p.y||0,p.z,{how:"keg",name:"a keg with a fuse in it",charge:true,mine:true,job:true});if(!b||!spend(KEG)){if(b)L.gone(b);return;}L.pickup(b);say(r.ped,"Eighteen seconds. Use them for walking.",4);}},
-      {id:"captives-tell",slot:"q",prio:12,label:()=>"Somebody will blow up your wall",canShow:r=>r.who==="gate",onSelect:r=>{set("north","told");pay(TIP);say(r.ped,"Reeve's sister? He'll sleep somewhere else tonight. "+$(TIP)+".",5);rings("Alma Reeve","They've moved him. You told them.");}},
+      {id:"captives-keg",slot:"e",prio:12,bad:true,label:()=>"Buy keg "+$(KEG),canShow:r=>r.who==="otto"&&(g.cash||0)>=KEG&&!L.carried(),onSelect:r=>{const p=C.player.pos,b=L.put(p.x,p.y||0,p.z,{how:"keg",name:"a keg with a fuse in it",charge:true,mine:true,job:true});if(!b||!spend(KEG)){if(b)L.gone(b);return;}L.pickup(b);say(r.ped,"Eighteen seconds. Use them for walking.",4);}},
+      {id:"captives-tell",slot:"q",prio:12,label:()=>"Warn him",canShow:r=>r.who==="gate",onSelect:r=>{set("north","told");pay(TIP);say(r.ped,"Reeve's sister? He'll sleep somewhere else tonight. "+$(TIP)+".",5);rings("Alma Reeve","They've moved him. You told them.");}},
     ]};
   if(F.localNews)F.localNews.push(["wall",BLUFF,()=>st("north")==="home","Somebody took a wall away over there. He was in a car before the dust came down."],["cage",MESA,()=>st("desert")==="home","Nora Pike has her brother back. He eats for three."]);
   F.captivesAnew=()=>{W.run=null;W.caleb=W.eddie=null;W.asks={};for(const c of camps()){const h=MD()&&MD().captive(c);if(h&&h.who){if(h.post)h.post.lost=true;MD().goods(c).captive=null;}}};

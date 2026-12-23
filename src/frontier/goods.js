@@ -162,10 +162,11 @@
   const label=gd=>gd.name||(gd.id?G[gd.id].one:gd.q>1?gd.q+" x "+gd.w:gd.w||"a crate"),cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
   function list(ctx,px,pz){
     const p=me(),o=[];if(!p||P().dead||P().driving)return null;const mine=L.carried();
-    if(mine){const s=L.spotNear(px,pz,p.y),l=mine.goods.id?shopsBy(px,pz,17).find(l=>T.buys(l).includes(mine.goods.id)):null;o.push({k:"held",b:mine,s:s&&(L.room(s.car,s.where)>0||s.where==="trunk"&&L.lidShut(s.car))?s:null,l,x:px,y:(p.y||0)+1.1,z:pz});return o;}
-    for(const i in STANDS){const S=STANDS[i];if(hyp(S.x-px,S.z-pz)<9.5){if(hyp(S.x-px,S.z-pz)<3.4)o.push({k:"stand",S,x:S.x,y:S.y+.6,z:S.z});const m=hand(S);if(m&&hyp(m.pos.x-px,m.pos.z-pz)<4.5)o.push({k:"stand",S,ped:m,x:m.pos.x,y:1.3,z:m.pos.z});
+    if(mine){const s=L.spotNear(px,pz,p.y),l=mine.goods.id?shopsBy(px,pz,17).find(l=>T.buys(l).includes(mine.goods.id)):null;o.push({k:"held",id:"held",b:mine,s:s&&(L.room(s.car,s.where)>0||s.where==="trunk"&&L.lidShut(s.car))?s:null,l,x:px,y:(p.y||0)+1.1,z:pz});return o;}
+    for(const i in STANDS){const S=STANDS[i];if(hyp(S.x-px,S.z-pz)<9.5){const m=hand(S),his=!!m&&hyp(m.pos.x-px,m.pos.z-pz)<4.5;                                     // (what he sells is said to him; nobody there: to the crates)
+      if(hyp(S.x-px,S.z-pz)<3.4&&!his)o.push({k:"stand",id:"stand"+i,S,x:S.x,y:S.y+.6,z:S.z});if(his)o.push({k:"stand",S,ped:m,x:m.pos.x,y:1.3,z:m.pos.z});
       // (standing at the open back of it, which is where one stands)
-      const c=carBy(px,pz,2.6,true);if(c&&hyp(tail(c).x-S.x,tail(c).z-S.z)<8.5){const t=tail(c);o.push({k:"stand",S,x:t.x,y:(c.pos.y||0)+.9,z:t.z,atCar:c});}}}
+      const c=his?null:carBy(px,pz,2.6,true);if(c&&hyp(tail(c).x-S.x,tail(c).z-S.z)<8.5){const t=tail(c);o.push({k:"stand",id:"tail"+i,S,x:t.x,y:(c.pos.y||0)+.9,z:t.z,atCar:c});}}}
     for(const i in BOARDS){const B=BOARDS[i];if(hyp(B.x-px,B.z-pz)<2.8)o.push({k:"board",B,x:B.x,y:1.4,z:B.z});}
     let near=null,nd=2.6;for(const b of L.all()){if(!b.goods||b.car||b.carried||b.air||b.dead||b.arc||Math.abs(b.y-(p.y||0))>2)continue;const d=hyp(b.x-px,b.z-pz)-(b.y-(p.y||0))*.12;if(d<nd){nd=d;near=b;}}      // (the top one of the stack)
     if(near)o.push({k:"crate",b:near,l:near.goods.id&&!near.goods.sold?shopsBy(near.x,near.z,17).find(l=>T.buys(l).includes(near.goods.id)):null,x:near.x,y:near.y+.2,z:near.z});
@@ -176,15 +177,17 @@
   // whose it is: yours, a shop's that has paid, or somebody else's
   const theft=b=>{const gd=b.goods;if(gd.mine||gd.job)return;const l=gd.lot;if(l&&gd.sold){const i=T.townOf(l);if(gd.id){const q=T.book().have[i];if(q[gd.id]>0){q[gd.id]--;T.changed(i);}}}gd.mine=true;gd.sold=null;gd.lot=null;if(C.cityCrime)C.cityCrime(gd.id&&G[gd.id].worth>100?24:12,{x:b.x,z:b.z,type:"theft"});};
   const full=r=>r.S.many=many(r.S),stood=()=>!late();
+  const asked=r=>!!(r.ped&&F.shift&&F.shift.ask&&F.shift.ask.ped===r.ped);                             // (he has made an offer: it stands alone)
   let wired=false;const wire=()=>{if(wired||!C.interactions||!C.interactions.registerFixtures)return;wired=true;F.fixtures(WORDS);};
   const WORDS=({id:"goods",kind:"goods",prio:11,list,reach:r=>r.k==="held"?9:r.ped?4.5:3.4,dot:r=>r.k==="held"?-1:-.35,
     name:r=>r.k==="stand"?cap(G[r.S.id].n)+", "+$(G[r.S.id].cost)+" a crate":r.k==="board"?"Notice board":cap(label(r.b.goods))+(r.k==="car"&&r.n>1?", and "+(r.n-1)+" more":r.b.goods.sold?", sold":""),
     verbs:[
-      {id:"goods-fill",slot:"e",prio:14,label:r=>{const n=r.S.many||full(r);return"Load "+n+", "+$(n*G[r.S.id].cost);},canShow:r=>r.k==="stand"&&stood()&&full(r)>0,onSelect:r=>{const n=full(r);if(r.S.c)buy(r.S,n,r.S.c);}},
-      {id:"goods-one",slot:"q",prio:12,label:r=>"Buy "+$(G[r.S.id].cost),canShow:r=>r.k==="stand"&&stood()&&left(r.S)>0&&!r.atCar&&(g.cash||0)>=G[r.S.id].cost,onSelect:r=>{buy(r.S,1,null);}},
+      {id:"goods-fill",slot:"e",prio:14,label:r=>{const n=r.S.many||full(r);return"Load "+n+", "+$(n*G[r.S.id].cost);},canShow:r=>r.k==="stand"&&!asked(r)&&stood()&&full(r)>0,onSelect:r=>{const n=full(r);if(r.S.c)buy(r.S,n,r.S.c);}},
+      {id:"goods-one",slot:"q",prio:12,label:r=>"Buy "+$(G[r.S.id].cost),canShow:r=>r.k==="stand"&&!asked(r)&&stood()&&left(r.S)>0&&!r.atCar&&(g.cash||0)>=G[r.S.id].cost,onSelect:r=>{buy(r.S,1,null);}},
       // by night there is nobody to pay, and three of them are still out
       {id:"goods-steal",slot:"q",prio:12,bad:true,label:()=>"Take crate",canShow:r=>r.k==="stand"&&!r.ped&&!r.atCar&&!stood()&&left(r.S)>0,onSelect:r=>{const q=pile(r.S,left(r.S)-1,{}),b=L.put(q.x,q.y,q.z,{id:r.S.id,mine:true,t0:sky()},{rot:q.rot});if(!b)return;T.bought(r.S.i,1);L.pickup(b);if(C.cityCrime)C.cityCrime(18,{x:q.x,z:q.z,type:"theft"});}},
-      {id:"goods-where",slot:"r",prio:10,label:()=>"Ask buyers",canShow:r=>r.k==="stand"&&!!r.ped,onSelect:r=>{say(r.ped,tells(r.S),4.5);}},
+      // what one asks him: who buys it, and whether he has work (shift.js)
+      {id:"goods-ask",slot:"r",prio:10,label:()=>"Ask",canShow:r=>r.k==="stand"&&!!r.ped&&!asked(r),next:r=>{const buyers=()=>{say(r.ped,tells(r.S),4.5);};if(!(F.shift&&F.shift.asks&&F.shift.asks())){buyers();return[];}return[{id:"goods-where",label:"Buyers",fn:buyers},{id:"shift-work",label:"Work",fn:()=>F.shift.want(r.S.i,r.ped)}];}},
       {id:"goods-read",slot:"e",prio:9,label:()=>"Read board",canShow:r=>r.k==="board",onSelect:r=>note(reads(r.B),7)},
       {id:"goods-sell",slot:"e",prio:15,label:r=>{const o=offer(r.l);return"Sell "+(o.n>1?o.n+", ":"it, ")+$(o.pay);},canShow:r=>!!r.l&&(r.k==="crate"||r.k==="held")&&offer(r.l).n>0,onSelect:r=>sell(r.l)},
       {id:"goods-up",slot:"q",prio:12,label:()=>"Pick up",canShow:r=>r.k==="crate",onSelect:r=>{theft(r.b);L.pickup(r.b);}},
@@ -192,11 +195,11 @@
       {id:"goods-unload",slot:"e",prio:14,label:()=>"Unload",canShow:r=>r.k==="car"&&!!r.l&&!r.b.goods.lot,onSelect:r=>{for(const b of L.inCar(r.c))theft(b);unload(r.c,r.l);}},
       {id:"goods-out",slot:"q",prio:12,label:()=>"Take crate",canShow:r=>r.k==="car",onSelect:r=>{theft(r.b);L.pickup(r.b);}},
       {id:"goods-all",slot:"r",prio:8,label:()=>"Unload all",canShow:r=>r.k==="car"&&!r.l&&r.n>1,onSelect:r=>{for(const b of L.inCar(r.c))theft(b);unload(r.c,null);}},
-      {id:"goods-in",slot:"k",prio:14,label:r=>r.s.where==="trunk"&&L.lidShut(r.s.car)?"Open "+word(r.s.car).slice(4):r.s.where==="trunk"?"Load "+word(r.s.car).slice(4):L.place(r.s.car)==="cab"?"Load van":"Load seat",canShow:r=>r.k==="held"&&!!r.s,onSelect:r=>{const s=r.s;if(s.where==="trunk"&&L.lidShut(s.car)){if(C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(s.car,1);return;}if(L.load(s.car,s.where)===true)sfx("thud");}},
+      {id:"goods-in",slot:"k",prio:14,label:r=>r.s.where==="trunk"&&L.lidShut(r.s.car)?"Open "+word(r.s.car):r.s.where==="trunk"?"Load "+word(r.s.car):L.place(r.s.car)==="cab"?"Load van":"Load seat",canShow:r=>r.k==="held"&&!!r.s,onSelect:r=>{const s=r.s;if(s.where==="trunk"&&L.lidShut(s.car)){if(C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(s.car,1);return;}if(L.load(s.car,s.where)===true)sfx("thud");}},
       {id:"goods-down",slot:"e",prio:13,label:()=>"Put down",canShow:r=>r.k==="held",onSelect:()=>L.drop()},
       // powder has a fuse: it is lit where it stands, and then one is somewhere else
       {id:"goods-light",slot:"r",prio:10,bad:true,label:()=>"Light fuse",canShow:r=>r.k==="crate"&&!r.b.goods.lit&&(r.b.goods.id==="powder"||!!r.b.goods.charge),onSelect:r=>{theft(r.b);r.b.goods.lit=r.b.goods.charge?18:10;r.b.goods.tick=0;sfx("switch");note(r.b.goods.charge?"Eighteen seconds.":"Ten seconds.",2.6);}},
-      {id:"goods-throw",slot:"i",prio:7,label:()=>"Throw",canShow:r=>r.k==="held",onSelect:()=>L.throw()}]});
+      {id:"goods-throw",slot:"i",prio:7,label:()=>"Throw",canShow:r=>r.k==="held"&&!(r.s&&r.l&&offer(r.l).n>0),     /* (at a buyer's door with the car open beside it there are three other things to do with it) */onSelect:()=>L.throw()}]});
   // a box of the shops' wares: into the pockets, one after another
   function open(b){const gd=b.goods;if(!gd.w||!C.cityEcon)return;L.gone(b);C.cityEcon.add(gd.w,gd.q||1);sfx("pickup");note((gd.q>1?gd.q+" x ":"")+gd.w+".",2.6);chips(b,0xa98358,2);if(C.cityHudDirty)C.cityHudDirty();}
   // at his counter too, with one in your arms or a stack before his door

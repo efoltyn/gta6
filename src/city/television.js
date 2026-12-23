@@ -156,7 +156,7 @@
                                          filmed instead (city/newsstudio.js); a new key or
                                          underKey: not before that canvas is painted
           warm(e)                        a generator: what its next pictures will want
-          sound(e) -> null | "talk:f" | "talk:m" | "rotor" | "tone" | "crowd" | "piano" | "jingle"
+          sound(e) -> null | "talk:f" | "talk:m" | "rotor" | "tone" | "crowd" | "piano"
           word() -> null | { id, label, fn }   what one can do about it while he watches }
      ======================================================================== */
   const CH = [], BY = Object.create(null);
@@ -208,30 +208,30 @@
   function attached(o) { let p = o; for (let i = 0; i < 64 && p; i++) { if (p.isScene) return true; p = p.parent; } return false; }
   function h01(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 9973) / 9973; }
   const hour = function () { return safe(function () { return +CBZ.citySunHour(); }, 12); };
-  /* WHAT IS ON WHERE. Who has switched a set over finds it so. Else it is what the
-     people of that place have on: an office and a waiting room the news, a police
-     desk its wanted men, a bar whatever moves; at home one looks at this and
-     another at that, and not all day at the same. */
+  /* WHAT IS ON WHERE. Who has switched a set over finds it so. Else every set, in every
+     kind of place, has the news on; the helicopter while somebody is really being
+     chased; and late at night some of them the old film. Sport and the rest are for
+     whoever switches to them. (No adverts: nothing here sells.) */
+  function chased() { const P = CBZ.player; return g.mode === "city" && (g.wanted | 0) >= 2 && !!P && !P.dead; }
   function usual(st, key) {
     if (st.o.ch && BY[st.o.ch]) return st.o.ch;
-    const k = String(st.o.kind || ""), r = h01(key + "|" + Math.floor(hour() / 3));
-    const of = function (L) { for (let i = 0; i < L.length; i += 2) if (r < L[i + 1] && BY[L[i]]) return L[i]; return "news"; };
-    if (/police|precinct|jail|security|guard/.test(k)) return of(["wanted", 0.6, "eagle", 0.8]);
-    if (/bar|club|gym|barber|gas|casino|garage|mod/.test(k)) return of(hour() >= 12 ? ["sport", 0.5, "eagle", 0.75, "news", 0.9, "shops", 1] : ["shops", 0.3, "eagle", 0.6, "news", 0.8, "weather", 1]);
-    if (/hospital|clinic|bank|office|city|law/.test(k)) return of(["news", 0.75, "weather", 1]);
-    const late = hour() >= 22 || hour() < 7; return of(late ? ["film", 0.5, "news", 0.7, "eagle", 0.85, "shops", 1] : ["news", 0.3, "shops", 0.48, hour() >= 12 ? "sport" : "weather", 0.66, "eagle", 0.78, "wanted", 0.9, "film", 1]);
+    if (chased() && BY.eagle) return "eagle";
+    const h = hour(); if ((h >= 22 || h < 5) && BY.film && h01(key + "|film") < 0.4) return "film";
+    return "news";
   }
+  /* a set nobody has switched follows what is happening */
+  function follow(st) { if (st.mine || (st.o.ch && BY[st.o.ch])) return; const c = usual(st, st.key); if (c !== st.ch) { st.ch = c; st.cutAt = CLOCK; keep(st); } }
   function stateOf(o) {
     const st = o && o.userData && o.userData.tv; if (!st) return null;
     if (!st.key) {
       const e = o.matrixWorld.elements; st.key = Math.round(e[12] * 2) + "," + Math.round(e[13] * 2) + "," + Math.round(e[14] * 2);
-      const M = MEM.get(st.key); if (M) { st.ch = BY[M.ch] ? M.ch : "news"; st.on = M.on; st.mute = M.mute; } else st.ch = usual(st, st.key);
+      const M = MEM.get(st.key); if (M) { st.ch = BY[M.ch] ? M.ch : "news"; st.on = M.on; st.mute = M.mute; st.mine = !!M.mine; } else st.ch = usual(st, st.key);
     }
     return st;
   }
-  function keep(st) { MEM.delete(st.key); MEM.set(st.key, { ch: st.ch, on: st.on, mute: st.mute }); if (MEM.size > 60) MEM.delete(MEM.keys().next().value); }
+  function keep(st) { MEM.delete(st.key); MEM.set(st.key, { ch: st.ch, on: st.on, mute: st.mute, mine: !!st.mine }); if (MEM.size > 60) MEM.delete(MEM.keys().next().value); }
   function dress(o, st) { const m = !st.on ? offMat() : matFor(LIVE.spec ? LIVE : BY[st.ch]); if (o.material !== m) o.material = m; }
-  function tune(o, id) { const st = stateOf(o); if (!st || !BY[id]) return false; if (st.ch !== id || !st.on) st.cutAt = CLOCK; st.ch = id; st.on = true; keep(st); dress(o, st); BY[id].at = -9; return true; }
+  function tune(o, id) { const st = stateOf(o); if (!st || !BY[id]) return false; if (st.ch !== id || !st.on) st.cutAt = CLOCK; st.ch = id; st.on = true; st.mine = true; keep(st); dress(o, st); BY[id].at = -9; return true; }
   function power(o, on) { const st = stateOf(o); if (!st) return false; st.on = on !== false; keep(st); dress(o, st); return st.on; }
   function sound(o, on) { const st = stateOf(o); if (!st) return false; st.mute = on === false; keep(st); return !st.mute; }
 
@@ -248,7 +248,7 @@
       if (d > NEAR && !(x === 0 && z === 0)) { if ((i & 15) === (Math.floor(CLOCK * 4) & 15) && !attached(o)) SETS.splice(i, 1); continue; }
       if (!attached(o)) { SETS.splice(i, 1); continue; }
       if (o.visible === false || Math.abs(y - P.pos.y) > STOREY || d > NEAR) continue;
-      const st = stateOf(o); dress(o, st); st.d = d; st.x = x; st.y = y; st.z = z;
+      const st = stateOf(o); follow(st); dress(o, st); st.d = d; st.x = x; st.y = y; st.z = z;
       const sx = Math.hypot(e[0], e[1], e[2]), sy = Math.hypot(e[4], e[5], e[6]), l = Math.hypot(e[8], e[9], e[10]) || 1; st.w = sx; st.h = sy; st.nx = e[8] / l; st.nz = e[10] / l;
       ROOM.push(o);
       if (!st.on || (cp.x - x) * e[8] + (cp.y - y) * e[9] + (cp.z - z) * e[10] <= 0) continue;                  // (its back)
@@ -506,7 +506,6 @@
     if (kind !== S.kind) { hush(); S.kind = kind; S.next = ac.currentTime + 0.05; S.left = 0; if (kind === "rotor") rotor(ac); if (kind === "tone") tone(ac); if (kind === "crowd") crowd(ac); S.beat = 0; }
     if (/^talk/.test(kind)) while (S.next < ac.currentTime + 0.35) syllable(ac, /:f/.test(kind) ? 205 : 118);
     if (kind === "piano") while (S.next < ac.currentTime + 0.35) rag(ac);
-    if (kind === "jingle") while (S.next < ac.currentTime + 0.35) jingle(ac);
   }
   function syllable(ac, f0) {
     if (S.left <= 0) { S.left = 6 + Math.floor(Math.random() * 11); S.of = S.left; S.next += 0.22 + Math.random() * 0.4; }
@@ -530,8 +529,6 @@
   // a piano that wants tuning, in the pit of a picture house: bass, chord, bass, chord, and the right hand over it
   const PROG = [[0, 4, 7], [9, 12, 16], [2, 5, 9], [7, 11, 14]];
   function rag(ac) { const i = S.beat++, C1 = PROG[(i >> 3) % 4], t = S.next, d = 0.19; if (i % 2 === 0) { if (i % 4 === 0) key(ac, HZ(C1[(i >> 2) & 1 ? 2 : 0] - 24), t, 0.3, 0.05); else for (const n of C1) key(ac, HZ(n - 12) * 1.003, t, 0.14, 0.016); } if (Math.random() < 0.72) { const n = C1[Math.floor(Math.random() * 3)] + 12 + (Math.random() < 0.2 ? 2 : 0); key(ac, HZ(n), t, 0.3, 0.03); key(ac, HZ(n) * 1.007, t, 0.3, 0.018); } S.next += i & 1 ? d * 0.8 : d * 1.2; }
-  const TUNE = [0, 4, 7, 12, 11, 7, 9, -1, 5, 9, 12, 14, 12, 7, 4, -1];
-  function jingle(ac) { const i = S.beat++, n = TUNE[i % 16], t = S.next; if (n >= 0) key(ac, HZ(n + 12), t, 0.22, 0.026, "square"); if (i % 4 === 0) key(ac, HZ([0, 5, 9, 7][(i >> 2) % 4] - 12), t, 0.4, 0.05); S.next += 0.17; }
   function tone(ac) { const o = ac.createOscillator(), q = ac.createGain(); o.frequency.value = 440; q.gain.value = 0.006; o.connect(q); q.connect(S.bus); o.start(); S.keep.push(o); }
 
   /* ========================================================================

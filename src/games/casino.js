@@ -482,9 +482,17 @@
   const SHARK = { askedAt: -1e9 };
   function sharkAsk() {
     const s = bag();
-    if (s.debt > 0) { sharkSay("You still owe me " + fmt(s.debt) + ". Pay at the cage, then we talk."); return; }
+    if (s.debt > 0) { sharkSay("You still owe me " + fmt(s.debt) + ". Pay me, then we talk."); return; }
     SHARK.askedAt = CBZ.now || 0;
     sharkSay("I'll front you " + LIMITS.LOAN_GIVE + " in chips. You owe me " + fmt(LIMITS.LOAN_OWE) + ".");
+  }
+  // chips handed back to him against the marker (the cage still takes his share first when you cash out)
+  function sharkPay() {
+    const s = bag(), amt = Math.min(s.chips, s.debt);
+    if (amt <= 0) { sharkSay(s.debt > 0 ? "No chips, no payment." : "You owe me nothing."); return; }
+    s.chips -= amt; s.debt -= amt; save();
+    sharkSay(s.debt > 0 ? fmt(amt) + " off. " + fmt(s.debt) + " still to go." : "That clears it. Don't make me wait next time.");
+    if (CBZ.sfx) CBZ.sfx("coin");
   }
   function sharkOffered() { return bag().debt <= 0 && (CBZ.now || 0) - SHARK.askedAt < 25000; }
   function sharkTake() {
@@ -495,126 +503,164 @@
     handed(V && V.shark, function () { s.chips += LIMITS.LOAN_GIVE; s.debt += LIMITS.LOAN_OWE; save(); });
   }
 
-  /* ======================= THE VERBS ON A STATION =========================
-     One zone for every table and machine on every floor. Its target is the
-     station you are standing at; each verb says which kind it belongs to. */
+  /* ======================= THE WORDS ON A STATION ==========================
+     ONE WORD LEADS TO THE NEXT (city/interactions.js `next`; three words at the most, always). The table's words are the
+     dealer's when a person stands at it, and the felt's only when nobody does (a machine, or a table with nobody behind it).
+       blackjack  Bet -> Add / Cut / Deal      then Hit / Stand / Double (Split instead of Double when it can be)
+       roulette   Bet -> Colour / Number / Group ; Colour -> Red / Black ; Number -> the number / Another ; Group -> Odd or even /
+                  Low or high / Dozen ; first words Bet / Spin (and Clear while chips lie there, Chips $ while none do)
+       slots      Pull / Bet
+     A set that places a chip is hung again after it, so Red and Black stay one press each. */
   function chipsNote() {
     const s = bag();
     return (s.chips > 0 ? fmt(s.chips) + " in chips" : "no chips") + (s.debt > 0 ? ", " + fmt(s.debt) + " owed" : "");
   }
-  // every verb of every kind of station: { kind, id, label(st), show(st), run(st), key }
-  // key: "e" | "hold" (hold E) | "wheel" on the table itself; on the dealer
-  // (a person: I J K L in this order) the same verbs, best first.
-  const VERBS = [];
+  const word = function (id, label, fn, nx) { return { id: id, label: function () { return asIs(typeof label === "function" ? label() : label); }, fn: fn, next: nx, say: true }; };
+  const rlOpen = function (st) { return !RL.spinning && !!dealerOf(st); };
+  const down = function (st) { return RL.st === st && rlStake() > 0; };
+  const nextUnit = function () { return UNITS[(UNITS.indexOf(RL.unit) + 1) % UNITS.length]; };
+  // the third word of a betting set: Spin when chips lie there, the size of a chip when none do
+  const spinOrChips = function (st, again) {
+    return down(st) ? word("spin", "Spin", function () { rlSpin(st); }) : word("unit", function () { return "Chips " + fmt(nextUnit()); }, function () { RL.unit = nextUnit(); }, again);
+  };
+  const chip = function (st, id, key, label, again) { return word(id, label, function () { rlPlace(st, key); }, again); };
+  function bjBetSet(st) {
+    const L = [], up1 = stakeStep(1), dn = stakeStep(-1);
+    if (up1 > BJ.stake) L.push(word("more", "Add " + fmt(up1 - BJ.stake), function () { BJ.stake = up1; }, function () { return bjBetSet(st); }));
+    if (dn < BJ.stake) L.push(word("less", "Cut " + fmt(BJ.stake - dn), function () { BJ.stake = dn; }, function () { return bjBetSet(st); }));
+    L.push(word("deal", function () { return "Deal " + fmt(BJ.stake); }, function () { bjDeal(st); }));
+    return L;
+  }
+  function rlBetSet(st) {
+    return [word("colour", "Colour", null, function () { return rlColourSet(st); }), word("number", "Number", null, function () { return rlNumberSet(st); }), word("group", "Group", null, function () { return rlGroupSet(st); })];
+  }
+  function rlColourSet(st) { const again = function () { return rlColourSet(st); }; return [chip(st, "red", "red", "Red", again), chip(st, "black", "black", "Black", again), spinOrChips(st, again)]; }
+  function rlNumberSet(st) {
+    const again = function () { return rlNumberSet(st); };
+    return [word("num", function () { return "On " + RL.num; }, function () { rlPlace(st, "n" + RL.num); }, again),
+            word("other", "Another number", function () { RL.num = (RL.num + 1 + Math.floor(Math.random() * 35)) % 37; }, again), spinOrChips(st, again)];
+  }
+  function rlGroupSet(st) {
+    return [word("oddeven", "Odd or even", null, function () { return rlPairSet(st, "odd", "Odd", "even", "Even"); }),
+            word("lowhigh", "Low or high", null, function () { return rlPairSet(st, "low", "Low", "high", "High"); }),
+            word("dozen", "Dozen", null, function () { return [chip(st, "dz1", "dz1", "1st dozen"), chip(st, "dz2", "dz2", "2nd dozen"), chip(st, "dz3", "dz3", "3rd dozen")]; })];
+  }
+  function rlPairSet(st, k1, l1, k2, l2) { const again = function () { return rlPairSet(st, k1, l1, k2, l2); }; return [chip(st, k1, k1, l1, again), chip(st, k2, k2, l2, again), spinOrChips(st, again)]; }
+  // what each kind of table says first: { id, label, show(st), run(st), next(st) }
+  const WORDS = [];
   (function () {
-    const add = function (kind, id, key, label, show, run) { VERBS.push({ kind: kind, id: id, key: key, label: label, show: show, run: run }); };
+    const add = function (kind, id, label, show, run, nx) { WORDS.push({ kind: kind, id: id, label: label, show: show, run: run || function () {}, next: nx }); };
     const open = function (st) { return !!dealerOf(st); };
-    // ---- blackjack
-    add("bj", "deal", "e", function (st) { return (BJ.phase === "done" && BJ.st === st ? "Same again, " : "Deal me in, ") + fmt(BJ.stake); },
-      function (st) { return bjIdle() && open(st); }, bjDeal);
-    add("bj", "more", "hold", function () { return "Bet " + fmt(stakeStep(1)); }, function (st) { return bjIdle() && open(st) && stakeStep(1) > BJ.stake; }, function () { BJ.stake = stakeStep(1); });
-    add("bj", "less", "wheel", function () { return "Bet " + fmt(stakeStep(-1)); }, function (st) { return bjIdle() && open(st) && stakeStep(-1) < BJ.stake; }, function () { BJ.stake = stakeStep(-1); });
-    add("bj", "hit", "e", function () { return "Hit"; }, bjTurn, bjHit);
-    add("bj", "stand", "hold", function () { return "Stand"; }, bjTurn, bjStand);
-    add("bj", "double", "wheel", function () { const h = bjHand(); return "Double down, " + fmt(h ? h.bet : 0) + " more"; }, function (st) { return bjTurn(st) && canDouble(); }, bjDouble);
-    add("bj", "split", "wheel", function () { return "Split them"; }, function (st) { return bjTurn(st) && canSplit(); }, bjSplit);
-    // ---- roulette
-    const rlOpen = function (st) { return !RL.spinning && open(st); };
-    const down = function (st) { return RL.st === st && rlStake() > 0; };
-    add("rl", "spin", "e", function () { return "Spin it, " + fmt(rlStake()) + " down"; }, function (st) { return rlOpen(st) && down(st); }, rlSpin);
-    const bet = function (id, key, slot, words) {
-      add("rl", id, slot, function () { return fmt(RL.unit) + " on " + (typeof words === "function" ? words() : words); },
-        slot === "e" ? function (st) { return rlOpen(st) && !down(st); } : (id === "red2" ? function (st) { return rlOpen(st) && down(st); } : rlOpen),
-        function (st) { rlPlace(st, typeof key === "function" ? key() : key); });
-    };
-    bet("red", "red", "e", "red"); bet("black", "black", "hold", "black");
-    bet("red2", "red", "wheel", "red"); bet("odd", "odd", "wheel", "odd"); bet("even", "even", "wheel", "even");
-    bet("num", function () { return "n" + RL.num; }, "wheel", function () { return "number " + RL.num; });
-    add("rl", "other", "wheel", function () { return "Another number"; }, rlOpen, function () { RL.num = (RL.num + 1 + Math.floor(Math.random() * 35)) % 37; });
-    bet("low", "low", "wheel", "1 to 18"); bet("high", "high", "wheel", "19 to 36");
-    bet("dz1", "dz1", "wheel", "the first dozen"); bet("dz2", "dz2", "wheel", "the second dozen"); bet("dz3", "dz3", "wheel", "the third dozen");
-    add("rl", "unit", "wheel", function () { return "Play " + fmt(UNITS[(UNITS.indexOf(RL.unit) + 1) % UNITS.length]) + " chips"; }, rlOpen,
-      function () { RL.unit = UNITS[(UNITS.indexOf(RL.unit) + 1) % UNITS.length]; });
-    add("rl", "clear", "wheel", function () { return "Take the bets back"; }, function (st) { return rlOpen(st) && down(st); }, rlClear);
-    // ---- slots
-    add("sl", "pull", "e", function () { return "Pull, " + fmt(SL.bet); }, function () { return !SL.spinning; }, slPull);
-    add("sl", "bet", "hold", function () { const b = LIMITS.SLOT_BETS; return "Play " + fmt(b[(b.indexOf(SL.bet) + 1) % b.length]) + " a pull"; },
+    add("bj", "bet", "Bet", function (st) { return bjIdle() && open(st); }, null, bjBetSet);
+    add("bj", "hit", "Hit", bjTurn, bjHit);
+    add("bj", "stand", "Stand", bjTurn, bjStand);
+    add("bj", "double", function () { const h = bjHand(); return "Double " + fmt(h ? h.bet : 0); }, function (st) { return bjTurn(st) && canDouble() && !canSplit(); }, bjDouble);
+    add("bj", "split", "Split", function (st) { return bjTurn(st) && canSplit(); }, bjSplit);
+    add("rl", "bet", "Bet", rlOpen, null, rlBetSet);
+    add("rl", "spin", "Spin", function (st) { return rlOpen(st) && down(st); }, rlSpin);
+    add("rl", "clear", "Clear", function (st) { return rlOpen(st) && down(st); }, rlClear);
+    add("rl", "unit", function () { return "Chips " + fmt(nextUnit()); }, function (st) { return rlOpen(st) && !down(st); }, function () { RL.unit = nextUnit(); });
+    add("sl", "pull", function () { return "Pull " + fmt(SL.bet); }, function () { return !SL.spinning; }, slPull);
+    add("sl", "bet", function () { const b = LIMITS.SLOT_BETS; return "Bet " + fmt(b[(b.indexOf(SL.bet) + 1) % b.length]); },
       function () { return !SL.spinning; }, function (st) { const b = LIMITS.SLOT_BETS; SL.bet = b[(b.indexOf(SL.bet) + 1) % b.length]; SL.st = st; slotFace(st); });
   })();
+  function optOf(v, id, prio, stOf) {
+    const o = { id: id, prio: prio, forceYes: true, campaignSafe: true, say: true,
+      label: function (t) { const st = stOf(t); return asIs(typeof v.label === "function" ? v.label(st) : v.label); },
+      canShow: function (t) { const st = stOf(t); return !!st && st.kind === v.kind && v.show(st) && (!stOf.own || stOf.own(st)); },
+      onSelect: function (t) { const st = stOf(t); if (st) v.run(st); } };
+    if (v.next) o.next = function (t) { const st = stOf(t); return st ? v.next(st) : []; };
+    return o;
+  }
   let wired = false;
   function wire() {
     const I = CBZ.interactions;
     if (wired || !I || !I.registerZone) return;
     wired = true;
+    // (the felt keeps the words only where nobody deals: the dealer has them otherwise)
+    const own = function (st) { return st.kind === "sl" || !dealerBody(st); };
+    const here = function (st) { return st; }; here.own = own;
+    const first = {};
     I.registerZone({
       id: "casino-play", thumb: true, kind: "casinoplay", prio: 9, driving: false,
       find: function (px, pz, c) {
         const py = c && c.pos ? c.pos.y : ((CBZ.player && CBZ.player.pos.y) || 0);
         return stationAt(px, pz, py);
       },
-      options: VERBS.map(function (v, i) {
-        const o = { id: "casino-" + v.kind + "-" + v.id, prio: 30 - i * 0.1, forceYes: true, campaignSafe: true,
-          label: function (st) { return asIs(v.label(st)); },
-          canShow: function (st) { return st.kind === v.kind && v.show(st); },
-          onSelect: function (st) { v.run(st); } };
-        if (v.key === "e") o.slot = "e";
-        else if (v.key === "hold") { o.slot = "e"; o.hold = true; }
-        else o.wheel = true;
+      options: WORDS.map(function (v, i) {
+        const o = optOf(v, "casino-" + v.kind + "-" + v.id, 30 - i * 0.1, here);
+        if (!first[v.kind]) { first[v.kind] = 1; o.slot = "e"; }
         return o;
       }),
     });
     if (I.describe) I.describe("casinoplay", function (st) { return { label: NAME[st.kind] || "Table", note: chipsNote() }; });
   }
   // THE DEALER TAKES THE SAME WORDS. A person's options are I J K L on him, so
-  // looking at the dealer you say Hit / Stand / Double to HIM; looking at the
-  // felt, E hits and hold E stands. Hung on the man himself (registerFor) the
-  // first time you sit at his table.
+  // looking at the dealer you say Bet / Hit / Stand to HIM. Hung on the man
+  // himself (registerFor) the first time you sit at his table.
   function dealerBody(st) { const d = st ? dealerOf(st) : null; return d ? (d.ped || (d.pos && d.char ? d : null)) : null; }
   function giveDealerVerbs(st) {
     const I = CBZ.interactions, p = dealerBody(st);
     if (!p || p._casinoVerbs || !I || !I.registerFor) return;
     p._casinoVerbs = true;
     let n = 0;
-    VERBS.forEach(function (v) {
-      if (v.kind !== st.kind || v.id === "red2") return;
-      I.registerFor(p, {
-        id: "casino-dealer-" + v.kind + "-" + v.id, prio: 90 - (n++), forceYes: true, campaignSafe: true,
-        label: function () { return asIs(v.label(liveSt)); },
-        canShow: function () { return !!liveSt && liveSt.kind === v.kind && dealerBody(liveSt) === p && v.show(liveSt); },
-        onSelect: function () { if (liveSt) v.run(liveSt); },
-      });
+    WORDS.forEach(function (v) {
+      if (v.kind !== st.kind) return;
+      const stOf = function () { return liveSt && liveSt.kind === v.kind && dealerBody(liveSt) === p ? liveSt : null; };
+      I.registerFor(p, optOf(v, "casino-dealer-" + v.kind + "-" + v.id, 90 - (n++), stOf));
     });
   }
   // THE CASHIER AND THE SHARK ARE PEOPLE: what you ask of them is on them (a
   // person in front of you is the card's target before any spot on the floor
-  // is), as well as on the window and the booth.
+  // is). The window and the booth keep the same words only while nobody sits there.
+  const cashier = function () { return V && V.cast && V.cast.cashier; };
+  function cageSet(who) { return CAGE_BUYS.filter(function (n) { return cash() >= n; }).map(function (n) { return word("buy" + n, fmt(n), function () { cageBuy(who, n); }); }); }
+  const CAGE_WORDS = [
+    { id: "buy", label: "Buy chips", show: function () { return cash() >= CAGE_BUYS[0]; }, run: function () {}, next: function (who) { return cageSet(who); } },
+    { id: "cashout", label: function () { return "Cash out " + fmt(bag().chips); }, show: function () { return bag().chips > 0; }, run: function (who) { cageOut(who); } },
+  ];
+  const SHARK_WORDS = [
+    { id: "ask", label: "Borrow", show: function () { return !sharkOffered(); }, run: sharkAsk, next: function () { return sharkOffered() ? sharkOffer() : []; } },
+    { id: "take", label: "Accept", show: sharkOffered, run: sharkTake },
+    { id: "no", label: "Reject", show: sharkOffered, run: function () { SHARK.askedAt = -1e9; sharkSay("Another time."); } },
+    { id: "pay", label: "Pay", show: function () { return bag().debt > 0 && bag().chips > 0; }, run: sharkPay },
+  ];
+  function sharkOffer() { return [word("take", "Accept", sharkTake), word("no", "Reject", function () { SHARK.askedAt = -1e9; sharkSay("Another time."); })]; }
   function giveCastVerbs() {
     const I = CBZ.interactions;
     if (!V || !I || !I.registerFor) return;
-    const cashier = V.cast && V.cast.cashier && V.cast.cashier.ped;
-    if (cashier && !cashier._casinoVerbs) {
-      cashier._casinoVerbs = true;
-      CAGE_ASKS.forEach(function (a, i) {
-        I.registerFor(cashier, { id: "casino-cashier-" + a.id, prio: 90 - i, forceYes: true, campaignSafe: true,
-          label: function () { return asIs(a.label()); }, canShow: function () { return !scared(cashier) && a.show(); },
-          onSelect: function () { a.run(V && V.cast && V.cast.cashier); } });
+    const cp = cashier() && cashier().ped;
+    if (cp && !cp._casinoVerbs) {
+      cp._casinoVerbs = true;
+      CAGE_WORDS.forEach(function (a, i) {
+        const o = { id: "casino-cashier-" + a.id, prio: 90 - i, forceYes: true, campaignSafe: true, say: true,
+          label: function () { return asIs(typeof a.label === "function" ? a.label() : a.label); }, canShow: function () { return !scared(cp) && a.show(); },
+          onSelect: function () { a.run(cashier()); } };
+        if (a.next) o.next = function () { return a.next(cashier()); };
+        I.registerFor(cp, o);
       });
     }
     const shark = V.shark && V.shark.ped;
     if (shark && !shark._casinoVerbs) {
       shark._casinoVerbs = true;
-      I.registerFor(shark, { id: "casino-shark-take", prio: 91, forceYes: true, campaignSafe: true,
-        label: function () { return asIs("Take his marker, " + fmt(LIMITS.LOAN_GIVE) + " in chips"); }, canShow: sharkOffered, onSelect: sharkTake });
-      I.registerFor(shark, { id: "casino-shark-ask", prio: 90, forceYes: true, campaignSafe: true,
-        label: function () { return asIs("Ask for credit"); }, canShow: function () { return !sharkOffered(); }, onSelect: sharkAsk });
+      SHARK_WORDS.forEach(function (a, i) {
+        const o = { id: "casino-shark-" + a.id, prio: 91 - i, forceYes: true, campaignSafe: true, say: true,
+          label: function () { return asIs(a.label); }, canShow: a.show, onSelect: function () { a.run(); } };
+        if (a.next) o.next = a.next;
+        I.registerFor(shark, o);
+      });
     }
   }
-  // a town casino's cashier is the clerk behind its counter (city/shops.js rows)
+  // a town casino's cashier is the clerk behind its counter (city/shops.js rows): the same two words, hung on him
   (CBZ._counterAsks || (CBZ._counterAsks = [])).push(function (v, lot, kind, add) {
     if (kind !== "casino") return;
-    for (let i = 0; i < CAGE_ASKS.length; i++) {
-      const a = CAGE_ASKS[i];
-      if (a.show()) add("cage-" + a.id, a.label(), function (vv) { a.run(vv); });
+    for (let i = 0; i < CAGE_WORDS.length; i++) {
+      const a = CAGE_WORDS[i];
+      if (a.show()) add("cage-" + a.id, typeof a.label === "function" ? a.label() : a.label, function (vv) {
+        a.run(vv);
+        const I = CBZ.interactions;
+        if (a.next && I && I.then) I.then(vv, a.next(vv), {});
+      });
     }
   });
   // your stack is on the felt while you are at a table; a floor you have
@@ -1452,7 +1498,7 @@
         id: "cage", name: "The Cage", note: chipsNote, pos: [zp.x, zp.z], at: [za.x, za.z], y: ff + 1.35, r: 1.6,
         verbs: CAGE_ASKS.map(function (a) {
           return { id: a.id, label: function () { return asIs(a.label()); },
-            canShow: function () { const h = V && V.cast && V.cast.cashier; return !!h && !scared(h.ped) && a.show(); },
+            canShow: function () { const h = V && V.cast && V.cast.cashier; return !!h && !h.ped && a.show(); },     // (the person has these words when he is there)
             onSelect: function () { a.run(V && V.cast && V.cast.cashier); } };
         }),
       });
@@ -1507,8 +1553,8 @@
       ctx.zone({
         id: "shark", name: "The Shark", note: chipsNote, pos: [w2({ x: cx, z: cz, yaw: syaw }, 0, 1.65).x, w2({ x: cx, z: cz, yaw: syaw }, 0, 1.65).z], at: [cx, cz], y: ff + 1.25, r: 1.6,
         verbs: [
-          { id: "take", slot: "e", label: function () { return asIs("Take his marker, " + fmt(LIMITS.LOAN_GIVE) + " in chips"); }, canShow: function () { return !!(V && V.shark) && sharkOffered(); }, onSelect: sharkTake },
-          { id: "ask", slot: "e", label: function () { return asIs("Ask for credit"); }, canShow: function () { return !!(V && V.shark) && !sharkOffered(); }, onSelect: sharkAsk },
+          { id: "take", slot: "e", label: function () { return asIs("Take his marker, " + fmt(LIMITS.LOAN_GIVE) + " in chips"); }, canShow: function () { return !!(V && V.shark) && !V.shark.ped && sharkOffered(); }, onSelect: sharkTake },
+          { id: "ask", slot: "e", label: function () { return asIs("Ask for credit"); }, canShow: function () { return !!(V && V.shark) && !V.shark.ped && !sharkOffered(); }, onSelect: sharkAsk },
         ],
       });
       { const lp = w2({ x: cx, z: cz, yaw: syaw }, -0.25, 0.6); ctx.light(lp.x, ff + 1.3, lp.z, 0xff9a4e, 0.6, 5.5); }
@@ -1552,7 +1598,7 @@
       // roster of the flagship cast (real peds via ctx.npc, or rig fallbacks) —
       // exposed for tools/probes to assert the cast built.
       cast: () => (V && V.npcs ? V.npcs.length : 0),
-      bj: BJ, rl: RL, sl: SL,
+      bj: BJ, rl: RL, sl: SL, bag: bag,
       // the stations of every floor, and the one you are standing at
       stations: () => STATIONS.concat(CBZ._casinoTables || [], CBZ._casinoSlots || []).map(prep),
       at: () => liveSt,

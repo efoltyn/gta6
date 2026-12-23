@@ -1771,21 +1771,26 @@
       return { label: U.prop.name, note: inBay.length ? inBay.join(", ") + " inside" : "empty" };
     });
 
-    // ---- the rack: the gun in your hands goes up, a gun comes down
+    /* ONE WORD LEADS TO THE NEXT: three words at the most, and each says what stands behind it: "Take" leads to the guns that hang
+       there, by what they are (Pistols / Automatics / Rifles / Heavy), a kind with one gun is that gun. Four of one kind: the
+       newest ones, then "Older" (they hang in the order they went up). */
+    const KINDS = { pistol: "Pistols", auto: "Automatics", rifle: "Rifles", long: "Rifles", utility: "Heavy" };
+    const gunKind = function (id) { try { const W = CBZ.WEAPONS || CBZ.weaponData; return KINDS[W && W[id] && W[id].slot] || "Guns"; } catch (e) { return "Guns"; } };
+    const grouped = function (L, kindOf, rest) {
+      if (L.length <= 3) return L.map(function (x) { return x.w; });
+      const G = []; L.forEach(function (x) { const k = kindOf(x); let g = G.find(function (y) { return y.k === k; }); if (!g) G.push(g = { k: k, L: [] }); g.L.push(x); });
+      if (G.length >= 2 && G.length <= 3) return G.map(function (g) { return g.L.length === 1 ? g.L[0].w : { id: "lockup-kind-" + g.k.toLowerCase(), label: g.k, next: function () { return grouped(g.L, kindOf, rest); } }; });
+      return [L[0].w, L[1].w, { id: "lockup-" + rest.toLowerCase(), label: rest, next: function () { return grouped(L.slice(2), kindOf, rest); } }];
+    };
     const rackOpts = [
       { id: "lockup-rack-put", slot: "e", prio: 6, campaignSafe: true, label: function () { return asIs("Put up the " + gunName(heldGun())); },
         canShow: function (t) { return !!heldGun() && gunsOf(t.U.prop.id).length < t.U.unit.pegs; }, onSelect: function (t) { rackPut(t.U); } },
       { id: "lockup-rack-take", slot: "e", prio: 5, campaignSafe: true,
-        label: function (t) { const L = gunsOf(t.U.prop.id); return asIs("Take the " + gunName(L[L.length - 1])); },
-        canShow: function (t) { return !heldGun() && gunsOf(t.U.prop.id).length > 0; }, onSelect: function (t) { rackTake(t.U); } },
-      { id: "lockup-rack-take-held", slot: "e", hold: true, prio: 5, campaignSafe: true,
-        label: function (t) { const L = gunsOf(t.U.prop.id); return asIs("Take the " + gunName(L[L.length - 1])); },
-        canShow: function (t) { return !!heldGun() && gunsOf(t.U.prop.id).length > 0; }, onSelect: function (t) { rackTake(t.U); } },
+        label: function (t) { const L = gunsOf(t.U.prop.id); return L.length === 1 ? asIs("Take the " + gunName(L[0])) : "Take"; },
+        canShow: function (t) { return gunsOf(t.U.prop.id).length > 0; },
+        onSelect: function (t) { if (gunsOf(t.U.prop.id).length === 1) rackTake(t.U, 0); },
+        next: function (t) { const L = gunsOf(t.U.prop.id); if (L.length < 2) return null; return grouped(L.map(function (gn, n) { return { gn: gn, w: { id: "lockup-rack-take-" + n, label: asIs("Take the " + gunName(gn)), fn: function () { rackTake(t.U, n); } } }; }).reverse(), function (x) { return gunKind(x.gn); }, "Older"); } },
     ];
-    for (let n = 0; n < 8; n++) rackOpts.push({ id: "lockup-rack-take-" + n, wheel: true, prio: 3, campaignSafe: true,
-      label: function (t) { return asIs("Take the " + gunName(gunsOf(t.U.prop.id)[n])); },
-      canShow: function (t) { const L = gunsOf(t.U.prop.id); return !!L[n] && n !== L.length - 1; },
-      onSelect: function (t) { rackTake(t.U, n); } });
     I.registerZone({
       id: "zone-lockup-rack", thumb: "armed", kind: "lockuprack", radius: 2.6, prio: 9, driving: false,
       find: safe(function (px, pz) { const U = unitAround(px, pz); return U && U.unit.pegs && near(U.rackTok, px, pz, 2.6) ? U.rackTok : null; }),
@@ -1797,12 +1802,14 @@
     });
 
     // ---- the pallet: a crate you are carrying goes down on it
-    const floorOpts = AMMO_CRATES.map(function (def, k) {
-      return { id: "lockup-crate-down-" + def.id, slot: "e", prio: 6 - k * 0.1, campaignSafe: true,
-        label: function () { return asIs("Stack the " + def.label); },
-        canShow: function () { const E = econ(); return !!E && E.count(def.label) > 0; },
-        onSelect: function (t) { crateDown(t.U, def); } };
-    });
+    const CRATE_KIND = { sidearm: "Rounds", smg: "Rounds", carbine: "Rounds", shotgun: "Shells", bazooka: "Rockets", glauncher: "Rockets" };
+    // (Stack: the crates one carries; one kind is stacked at once)
+    const carriedDefs = function () { const E = econ(); return E ? AMMO_CRATES.filter(function (def) { return E.count(def.label) > 0; }) : []; };
+    const floorOpts = [{ id: "lockup-crate-down", slot: "e", prio: 6, campaignSafe: true,
+      label: function () { const L = carriedDefs(); return asIs(L.length === 1 ? "Stack the " + L[0].label : "Stack"); },
+      canShow: function () { return carriedDefs().length > 0; },
+      onSelect: function (t) { const L = carriedDefs(); if (L.length === 1) crateDown(t.U, L[0]); },
+      next: function (t) { const L = carriedDefs(); return L.length < 2 ? null : grouped(L.map(function (def) { return { def: def, w: { id: "lockup-crate-down-" + def.id, label: asIs("Stack the " + def.label), fn: function () { crateDown(t.U, def); } } }; }), function (x) { return CRATE_KIND[x.def.id] || "Crates"; }, "Heavier"); } }];
     I.registerZone({
       id: "zone-lockup-pallet", thumb: true, kind: "lockuppallet", radius: 3.2, prio: 8, driving: false,
       // (the card hangs where the next box will stand, so looking at a crate

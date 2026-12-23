@@ -2469,6 +2469,8 @@
     stats.simMs += ms; stats.simFrames++; if (ms > stats.simMsMax) stats.simMsMax = ms;
   }
   function litBy(why) { why = why || "other"; stats.lit[why] = (stats.lit[why] || 0) + 1; }
+  // a fire lit from outside is news where it was lit (city/newsroom.js tells a place once a minute)
+  function told(x, z) { if (CBZ.news && CBZ.news.event && isFinite(x) && isFinite(z)) { try { CBZ.news.event("fire", { x: x, z: z }); } catch (e) {} } }
   // the host lends its world and its machinery once (the event's bridge
   // shape: hitBuilding, blast, sheltered; plus wind() and mag)
   function attach(arena, bridge) {
@@ -2479,9 +2481,9 @@
   function igniteAtPublic(x, z, why, r) {
     if (!serve()) return false;
     r = r > 0 ? +r : 0;
-    if (!G.ready) { F.svcQ.push({ x, z, r, why }); litBy(why); return true; }
+    if (!G.ready) { F.svcQ.push({ x, z, r, why }); litBy(why); told(x, z); return true; }
     const ok = svcIgnite(x, z, r, why);
-    if (ok) litBy(why);
+    if (ok) { litBy(why); told(x, z); }
     return ok;
   }
   function igniteTreePublic(t, why) {
@@ -2499,6 +2501,7 @@
     if (how === "bomb" || how === "vent") igniteFloor(b, r.storeys - 1, "vent");
     else igniteFloor(b, 0, "heat");
     litBy(how);
+    if (r.igAt >= 0) told(b.ox != null ? b.ox : b.cx, b.oz != null ? b.oz : b.cz);
     return r.igAt >= 0;
   }
   // a car set alight from outside (a hot bomb, lava under it): fully involved now

@@ -7190,6 +7190,13 @@
       const bias = occ * (0.55 + 0.9 * floorLit);
       return CBZ.hash01(wx + cy * 0.7, wz, 0x5ad + k * 7) < Math.min(0.62, bias);
     }
+    /* A SHOP'S PANES look into ITS room, from across the town: until he is near enough to see the real one (city/interiorlight.js
+       THE VEIL). They used to have no painting, for the room behind them was real: but nobody had furnished it yet, and one
+       looked through the whole front of a street into bare shells that filled up as one came. */
+    function shopRoom(f, t0, t1, y0, y1) {
+      const half = (f.horiz ? w : d) / 2 - WT, t = (t0 + t1) / 2, right = f.horiz ? f.out : -f.out;       // (the pane's own right hand, along the face)
+      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: h01b(0x9d2) * 10 };
+    }
     const residential = punched || doorKind === "townhouse" || doorKind === "house" || doorKind === "lobby";
     for (const op of openings) {
       const f = FACES[op.s];
@@ -7210,7 +7217,7 @@
       const warm = CBZ.hash01 ? (CBZ.hash01(wx, wz, 0x3a7 + op.k * 17) < (residential ? 0.72 : 0.28) ? 0.8 : 0.22) : 0.5;
       FO.window(E, f, op, S, Object.assign({ frame: framePick(op.style) }, WPAL), {
         sill: op.bare !== false, lintel: !!op.lintel, arch: !!op.arch, archCol: shadeHex(color, 0.88),
-        tint: tintIdx, kind: "clear", role: op.role || "", glow: op.front ? null : { lit: lit, warm: warm },
+        tint: tintIdx, kind: "clear", role: op.role || "", glow: opts.showroom && op.front ? null : op.front && op.k === 0 ? { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, room: shopRoom(f, op.t0, op.t1, op.y0, op.y1) } : { lit: lit, warm: warm },
       });
       if (op.civicBay && !op.civicBay.last && op.civicBay.pierW > 0.3 && !(op.k === 0 && f.s === doorSide && Math.abs(op.t1 + op.civicBay.pierW) < DOORHALF + 0.5)) {
         // an engaged pilaster on the pier between civic bays, standing on the wall
@@ -7275,6 +7282,9 @@
           paint: FO.DOOR_PAINTS ? FO.DOOR_PAINTS[(h01b(0x1d4) * FO.DOOR_PAINTS.length) | 0] : null,
           weathered: doorKind === "derelict" });
         if (dr) doorRecs.push(dr);
+        // (a shop's door is glass too)
+        if (cityRetail && doorKind === "shop" && CBZ.cityInteriorGlow) E.glow(f.horiz ? 0 : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : 0, DOORW / 1.04, (doorTop - 0.14) / 1.04,
+          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop) });
       }
       doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
@@ -7670,6 +7680,7 @@
       kitSign: kitSign,                              // the grammar's sign panel {s, y, h, w, proj} (building-local)
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
+      openFront: !!opts.showroom,                    // (its cars stand behind clear glass from any distance: no painted room in it, city/interiorlight.js)
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
       rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer
@@ -9010,6 +9021,8 @@
           const BLK = 0x1f2124, CHR = 0x8a8f97, LEATHER = 0x6b1f1f, CAB = 0xe9e6df;
           let last = -1;
           for (const dIn of ST) {
+            // (a station needs the floor behind its chair, for the barber: one stood with its back to the lift)
+            if (!pt(dIn, -(wallIn - 1.3), 0.6) || !pt(dIn, -(wallIn - 2.3), 0.5)) continue;
             // the station: a cabinet with drawers against the wall, its top,
             // the tools on it (clippers, a spray bottle, the jar of combs, a
             // dryer in its holster)
@@ -12161,7 +12174,8 @@
     // awning: over the glazing, never deeper than the parcel in front of it
     // rail at 2.5 + shallow pitch + 15 cm valance: valance lip clears ~2.1 m
     // (was 1.8 m at 2.28/0.26/20 cm: a hem at forehead height on every shop)
-    const AD = Math.max(0.6, Math.min(1.05, reach - 0.2)), PITCH = 0.18;
+    // (no deeper than 0.75: its front edge stood across the lower edge of the name plate for anybody within two metres of the wall)
+    const AD = Math.max(0.6, Math.min(0.75, reach - 0.2)), PITCH = 0.18;
     const railY = 2.42, drop = Math.sin(PITCH) * AD;
     /* ONE AWNING PER WINDOW BAY. It was one 25 m strip from pier to pier,
        its stripes stretched to 1.6 m, so from across the street it read as a
@@ -12288,13 +12302,15 @@
       b.group.add(cap);
     }
     // Full backlit sign cabinet face sitting cleanly 0.03 m proud of the fascia
-    const plH = fasH - 0.06, plW = Math.min(runW - 0.24, Math.max(4.6, plH * 5.8));
+    // The plate is the upper part of the band, its lower edge at 2.57: from the street, at eye height, the awning's front edge
+    // (2.29 at its top) is under it by 0.18 m from 3 m and by 0.09 m from 2 m, where at 2.51 it was 0.12 and 0.06.
+    const plH = 0.56, plW = Math.min(runW - 0.24, Math.max(4.4, plH * 5.8)), plY = fasY1 - 0.03 - plH / 2;
     const nameMat = new THREE.MeshBasicMaterial({
       map: signFaceTex(name, color),
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(plW, plH), nameMat);
-    plate.position.set(di.x + onx * (fasDepth + 0.03), fasC, di.z + onz * (fasDepth + 0.03));
+    plate.position.set(di.x + onx * (fasDepth + 0.03), plY, di.z + onz * (fasDepth + 0.03));
     if (along) plate.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
     else if (di.nz > 0) plate.rotation.y = Math.PI;
     plate.renderOrder = 2; plate.userData.shopSign = true; b.group.add(plate);

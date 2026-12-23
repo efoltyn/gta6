@@ -355,17 +355,16 @@
     const S = SM();
     if (!S || !us() || !S.heads()[id]) return null;
     if (S.out(id).some(function (o) { return o.state !== "back" && !o.result; })) return { id: "calloff", label: "Call them off", run: function () { return S.callOff(id) ? { ok: true, line: "I'm turning them around." } : { ok: false, why: "It's too late for that." }; } };
-    const page = function (n) {
-      const N = S.names(id), i = (n * 3) % Math.max(3, N.length);
-      const ch = N.slice(i, i + 3).map(function (q) { return { id: "who:" + q.id, label: q.name + (q.title ? ", " + q.title : ""), run: function () { return what(q); } }; });
-      if (N.length > 3) ch.push({ id: "more", label: "More names", run: function () { return page(n + 1); } });
+    // (every one of them: city/phone.js draws more than five as a list one scrolls)
+    const page = function () {
+      const ch = S.names(id).map(function (q) { return { id: "who:" + q.id, label: q.name + (q.title ? ", " + q.title : ""), run: function () { return what(q); } }; });
       return ch.length ? { ok: false, pending: true, why: "Who?", choices: ch } : { ok: false, why: "Who?" };
     };
     const what = function (q) {
       const o = q.gender === "f" ? "her" : "him", go = function (v) { return function () { const r = S.ask(id, q.id, v); return r.ok ? { ok: true, line: r.line } : { ok: false, why: r.line }; }; };
       return { ok: false, pending: true, why: "What do you want done?", choices: [{ id: "detain", label: "Arrest " + o, run: go("detain") }, { id: "kill", label: "Kill " + o, run: go("kill") }, { id: "no", label: "Cancel", run: function () { return { ok: true, line: "I didn't hear a name." }; } }] };
     };
-    return { id: "name", label: "Name target", run: function () { return page(0); } };
+    return { id: "name", label: "Name target", run: page };
   }
   // ...and you can ring the man himself while they are on the road
   function warnHim(id) {

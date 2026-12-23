@@ -4915,6 +4915,9 @@
         note: feedItemFor(sp) ? ("hold food out to tame (" + (a.feeds || 0) + "/" + feedsNeeded(sp) + ")") : (isPredator(sp) ? "tameable, bring MEAT" : "tameable, bring food"),
       };
     });
+    // the affection layer ANSWERS: it nuzzles back (and a dog's tail says it out loud). No new FX: one flag the beat
+    // scheduler is already reading.
+    function petTamed(a) { a._petCheckIn = 1; a._beatT = 0; note("" + a.petName + " leans into you.", 1.6); }
     // DISMOUNT (only while riding)
     I.register("animal", {
       id: "animal-dismount", thumb: false, ride: true, slot: "e", prio: 40,       // (in the saddle a phone has its own way down)
@@ -4939,14 +4942,9 @@
     });
     I.register("animal", {
       id: "animal-pet", slot: "e", prio: 18,
-      canShow: function (a) { return a.tamed && !a.ridden; },
+      canShow: function (a) { return a.tamed && !a.ridden && !canRide(a); },       // (a mount's "Pet" stands under Orders: Ride, Feed, Orders)
       label: "Pet",
-      // the affection layer ANSWERS: it nuzzles back (and a dog's tail says it
-      // out loud). No new FX — one flag the beat scheduler is already reading.
-      onSelect: function (a) {
-        a._petCheckIn = 1; a._beatT = 0;
-        note("" + a.petName + " leans into you.", 1.6);
-      },
+      onSelect: petTamed,
     });
     // MOUNT
     I.register("animal", {
@@ -4967,34 +4965,33 @@
       label: "Mount",
       onSelect: function (a) { attemptMount(a); },
     });
-    // SEND (go-to command): point where you're looking, the companion runs
-    // there and waits. Works on every tamed land animal, snake or pet.
-    I.register("animal", {
-      id: "animal-send", slot: "l", prio: 15,
-      canShow: function (a) { return ALLCTL() && a.tamed && !a.ridden && !a.species.aquatic; },
-      label: function (a) { return a.goTo ? "Heel" : "Send"; },
-      onSelect: function (a) {
+    /* ORDERS (owner, 2026-12-23: one word leads to the next). Ride / Feed / Orders on a tamed animal; Orders lead to
+         Sit -> Stay -> Follow  (it sits where it is; walk off and it gets up and comes; Stay holds the spot; Follow is back at heel),
+         Send / Heel           (the companion runs ahead where you look and waits; every tamed land animal),
+         Pet                   (a mount's: one that cannot be ridden has Pet on top).
+       Otherwise it follows you everywhere. */
+    const ordersOf = function (a) {
+      const L = [];
+      if (a.tamed && !a.ridden) L.push({ id: "animal-stay", label: a.stay ? "Follow" : (a.sitCmd ? "Stay" : "Sit"), fn: function () {
+        if (a.stay) { a.stay = false; a.sitCmd = false; a.goTo = null; return; }
+        if (a.sitCmd) { a.stay = true; return; }
+        a.sitCmd = true; a.goTo = null;
+      } });
+      if (ALLCTL() && a.tamed && !a.ridden && !a.species.aquatic) L.push({ id: "animal-send", label: a.goTo ? "Heel" : "Send", fn: function () {
         if (a.goTo) { a.goTo = null; a.stay = false; note(a.petName + " falls back in.", 1.4); return; }
         const P = CBZ.player && CBZ.player.pos; if (!P) return;
         const yaw = CBZ.cam ? (CBZ.cam.yaw || 0) : 0;
         a.goTo = { x: P.x - Math.sin(yaw) * 16, z: P.z - Math.cos(yaw) * 16 };
         a.stay = false; a.sitCmd = false;
         note(a.petName + " runs ahead!", 1.6);
-      },
-    });
-    // SIT -> STAY -> FOLLOW. Otherwise it follows you everywhere.
-    //   Sit     it sits where it is; walk off and it gets up and comes.
-    //   Stay    (only once it is sitting) it holds that spot until called.
-    //   Follow  back at heel.
+      } });
+      if (a.tamed && !a.ridden && canRide(a)) L.push({ id: "animal-pet", label: "Pet", fn: function () { petTamed(a); } });
+      return L;
+    };
     I.register("animal", {
-      id: "animal-stay", slot: "j", prio: 16,
+      id: "animal-orders", slot: "j", prio: 16,
       canShow: function (a) { return a.tamed && !a.ridden; },
-      label: function (a) { return a.stay ? "Follow" : (a.sitCmd ? "Stay" : "Sit"); },
-      onSelect: function (a) {
-        if (a.stay) { a.stay = false; a.sitCmd = false; a.goTo = null; return; }
-        if (a.sitCmd) { a.stay = true; return; }
-        a.sitCmd = true; a.goTo = null;
-      },
+      label: "Orders", onSelect: function () {}, next: function (a) { return ordersOf(a); },
     });
     // FEED a tamed animal: it eats whenever you offer (heals it if hurt)
     I.register("animal", {

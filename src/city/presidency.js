@@ -2061,15 +2061,30 @@
     /* THE ARMY IS COMMANDED FROM THE MAP (city/frontline.js order): attack, hold,
        withdraw, each once there are men out there to obey it. The General at the
        table says what it means; the wall and the blocks show it. */
-    const tell = function (what, label, prio) {
-      const war = function () { const W = CBZ.warroom, PW = CBZ.polwar, us = W && W.enemy && W.enemy() ? W.nation() : null; return us && PW ? PW.activeWarFor(us) : null; };
+    const war = function () { const W = CBZ.warroom, PW = CBZ.polwar, us = W && W.enemy && W.enemy() ? W.nation() : null; return us && PW ? PW.activeWarFor(us) : null; };
+    // a word: { id, label, show, fn } -> what the next set stands on
+    const tell = function (what, label) {
       return {
-        id: "pres-map-" + what, prio: prio, campaignSafe: true, label: label,
-        canShow: function () { const w = war(); if (!w || !CBZ.frontline || !CBZ.frontline.order) return false; const q = CBZ.frontline.status(); return !!q.phase && q.order !== what && !(q.order == null && what !== "withdraw" && q.phase !== "muster" && q.holds === (what === "hold")); },
-        onSelect: function () { const w = war(); if (!w) return; warAnswer(CBZ.frontline.order(w.id, CBZ.warroom.nation(), what), "general"); warMapDirty = true; paintBoard(); },
+        id: "pres-map-" + what, label: label,
+        show: function () { const w = war(); if (!w || !CBZ.frontline || !CBZ.frontline.order) return false; const q = CBZ.frontline.status(); return !!q.phase && q.order !== what && !(q.order == null && what !== "withdraw" && q.phase !== "muster" && q.holds === (what === "hold")); },
+        fn: function () { const w = war(); if (!w) return; warAnswer(CBZ.frontline.order(w.id, CBZ.warroom.nation(), what), "general"); warMapDirty = true; paintBoard(); },
       };
     };
     const markMap = function () { if (CBZ.fullMap && CBZ.fullMap.open) { try { CBZ.fullMap.open(); } catch (e) {} } };
+    /* THE WAR MAP SPEAKS IN THREE WORDS (owner, 2026-12-23: one word leads to the next): Strike / Front / Orders.
+         Strike -> Airstrike, Bomb (a known bunker: the one by the mark, the enemy leader's, the cell's once the Bureau has them;
+                  no B-2 or no MOPs and the General says so in one line), Mark (the point on the full map)
+         Front  -> where it is today and what they are doing there (only while there is a war), then Fly there
+                  (a Black Hawk to the nearest pad, and down behind our own line: city/frontvisit.js)
+         Orders -> Attack, Hold, Withdraw, each once there are men out there to obey it (city/frontline.js) */
+    const strikes = [
+      { id: "pres-map-strike", label: "Airstrike", show: function () { return true; }, fn: function () { pickStrike("strike", "general"); } },
+      { id: "pres-map-bunker", label: "Bomb", show: function () { return !!(CBZ.warroom && CBZ.warroom.bunkerTarget()); }, fn: function () { warAnswer(pressButton("bunker"), "general"); } },
+      { id: "pres-map-mark", label: "Mark", show: function () { return !!(CBZ.fullMap && CBZ.fullMap.open); }, fn: markMap },
+    ];
+    const orders = [tell("attack", "Attack"), tell("hold", "Hold"), tell("withdraw", "Withdraw")];
+    const fly = { id: "pres-map-fly", label: "Fly there", show: function () { return !!(CBZ.frontVisit && CBZ.warroom && CBZ.warroom.enemy() && CBZ.frontVisit.state().phase == null); }, fn: function () { warAnswer(CBZ.frontVisit.call(), "general"); } };
+    const setOf = function (L) { return L.filter(function (w) { return w.show(); }).map(function (w) { return { id: w.id, label: w.label, fn: w.fn }; }); };
     CBZ.interactions.registerZone({
       id: "pres-war-phone", kind: "preswarphone", radius: 1.6, prio: 14, thumb: true,
       find: function (px, pz) { return thing(ROOM.redPhones && ROOM.redPhones[0], 1.6, px, pz, "preswarphone"); },
@@ -2093,37 +2108,23 @@
       }],
     });
     CBZ.interactions.registerZone({
-      id: "pres-war-map", kind: "preswarmap", radius: 1.7, prio: 14, thumb: true, more: true,
+      id: "pres-war-map", kind: "preswarmap", radius: 1.7, prio: 14, thumb: true, three: true,
       find: function (px, pz) { return thing(ROOM.mapPt, 1.7, px, pz, "preswarmap"); },
       options: [{
-        id: "pres-map-strike", slot: "e", prio: 20, campaignSafe: true,
-        label: "Airstrike",
-        onSelect: function () { pickStrike("strike", "general"); },
+        id: "pres-map-strike-w", slot: "e", prio: 20, campaignSafe: true,
+        label: function () { return setOf(strikes).length > 1 ? "Strike" : "Airstrike"; },
+        onSelect: function () { if (setOf(strikes).length === 1) pickStrike("strike", "general"); },
+        next: function () { const L = setOf(strikes); return L.length > 1 ? L : null; },
       }, {
-        // THE FRONT (city/frontline.js): marked on your map, wherever it is
-        // today. Only while there is a war to go to.
-        id: "pres-map-front", slot: "f", prio: 19, campaignSafe: true,
-        label: "Front",
+        // THE FRONT (city/frontline.js): marked on your map, wherever it is today. Only while there is a war to go to.
+        id: "pres-map-front", slot: "f", prio: 19, campaignSafe: true, label: "Front",
         canShow: function () { return !!(CBZ.frontline && CBZ.warroom && CBZ.warroom.enemy()); },
         onSelect: function () { warAnswer(CBZ.frontline.go(), "general"); },          // (where it is, and what they are doing there)
+        next: function () { return setOf([fly]); },
       }, {
-        // a Black Hawk to the nearest pad, and down behind our own line (city/frontvisit.js)
-        id: "pres-map-fly", prio: 18.8, campaignSafe: true, label: "Fly there",
-        canShow: function () { return !!(CBZ.frontVisit && CBZ.warroom && CBZ.warroom.enemy() && CBZ.frontVisit.state().phase == null); },
-        onSelect: function () { warAnswer(CBZ.frontVisit.call(), "general"); },
-      }, tell("attack", "Attack", 18.6), tell("hold", "Hold", 18.4), tell("withdraw", "Withdraw", 18.2), {
-        id: "pres-map-mark", hold: true, prio: 18, campaignSafe: true,
-        label: "Mark",
-        canShow: function () { return !!(CBZ.fullMap && CBZ.fullMap.open); },
-        onSelect: markMap,
-      }, {
-        // on the wheel: a known bunker (the one by the mark, the enemy
-        // leader's, the cell's once the Bureau has them). No B-2 or no MOPs
-        // and the General says so in one line.
-        id: "pres-map-bunker", prio: 16, campaignSafe: true,
-        label: "Bomb",
-        canShow: function () { return !!(CBZ.warroom && CBZ.warroom.bunkerTarget()); },
-        onSelect: function () { warAnswer(pressButton("bunker"), "general"); },
+        id: "pres-map-orders", slot: "i", prio: 18, campaignSafe: true, label: "Orders",
+        canShow: function () { return setOf(orders).length > 0; },
+        onSelect: function () {}, next: function () { return setOf(orders); },
       }],
     });
     if (CBZ.interactions.describe) {
@@ -2459,14 +2460,14 @@
         // and he answers in one line. Talk stays his E.
         if (role === "general" && CBZ.ARSENAL) {
           const T = CBZ.ARSENAL;
-          const keys = Object.keys(T.aircraft).concat(Object.keys(T.stores));
-          keys.forEach(function (k, i) {
-            const def = T.aircraft[k] || T.stores[k];
-            CBZ.interactions.registerFor(p, {
-              id: "pres-buy-" + k, prio: 20 - i, campaignSafe: true, label: def.label,
-              canShow: function () { return on() && !!seat() && !CONV && !p.dead && !!CBZ.warroom; },
-              onSelect: function () { sayPed(p, answerLine(CBZ.warroom.buy(k))); },
-            });
+          /* ONE WORD LEADS TO THE NEXT: "Procure" -> the jets (one word), "Bombers" (B-52, B-2), "Munitions" (warhead, MOP). */
+          const live = function () { return on() && !!seat() && !CONV && !p.dead && !!CBZ.warroom; };
+          const buyWord = function (k) { const def = T.aircraft[k] || T.stores[k]; return { id: "pres-buy-" + k, label: def.label, fn: function () { sayPed(p, answerLine(CBZ.warroom.buy(k))); } }; };
+          const kinds = Object.keys(T.aircraft), plain = kinds.filter(function (k) { return !T.aircraft[k].bomber; }), heavy = kinds.filter(function (k) { return T.aircraft[k].bomber; }), stores = Object.keys(T.stores);
+          const grp = function (id, label, L) { return L.length > 1 ? { id: id, label: label, next: function () { return L.map(buyWord); } } : L.length ? buyWord(L[0]) : null; };
+          CBZ.interactions.registerFor(p, {
+            id: "pres-procure", prio: 20, campaignSafe: true, label: "Procure", canShow: live, onSelect: function () {},
+            next: function () { return plain.map(buyWord).concat([grp("pres-bombers", "Bombers", heavy), grp("pres-munitions", "Munitions", stores)]).filter(Boolean).slice(0, 3); },
           });
           CBZ.interactions.registerFor(p, {
             id: "pres-build-bunker", prio: 8, campaignSafe: true, label: T.bunkers.build.label,

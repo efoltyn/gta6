@@ -409,21 +409,19 @@
       } });
     const mine = function (d) { return !!(d && d.tamed && !d.dead); };
     I.register("dog", { id: "dog-pet", slot: "e", prio: 20, canShow: function (d) { return mine(d) && !fighting(d); }, label: "Pet", onSelect: pet });
-    // SIT -> STAY -> FOLLOW (the same three words wildlife_tame.js gives every
-    // tamed animal). Sit: it sits where it is, and gets up and comes if you
-    // walk off. Stay is offered once it sits, and holds the spot.
-    I.register("dog", { id: "dog-sit", prio: 19, canShow: function (d) { return mine(d) && !fighting(d) && !d.sit && !d.sitCmd && !d._order; }, label: "Sit",
-      onSelect: function (d) { d.sitCmd = true; d.goTo = null; } });
-    I.register("dog", { id: "dog-stay", prio: 18, canShow: function (d) { return mine(d) && !!d.sitCmd && !d.sit; }, label: "Stay",
-      onSelect: function (d) { give(d, "hold"); } });
-    I.register("dog", { id: "dog-follow", prio: 18, canShow: function (d) { return mine(d) && !!(d.sit || d._order) && !fighting(d); }, label: "Follow",
-      onSelect: function (d) { give(d, "follow"); } });
-    I.register("dog", { id: "dog-guard", prio: 17, canShow: function (d) { return mine(d) && !(d._order && d._order.kind === "guard"); }, label: "Guard",
-      onSelect: function (d) { give(d, "guard"); } });
-    // Attack is not on the dog: it is on the man you want bitten (city/orders.js
-    // order-attack sends everyone with you, your dog included).
-    I.register("dog", { id: "dog-standdown", prio: 70, canShow: function (d) { return mine(d) && fighting(d); }, label: "Stand down",
-      onSelect: function (d) { order(d, "standdown"); } });
+    // PET / FEED / ORDERS (owner, 2026-12-23: one word leads to the next): "Orders" leads to what he can be told now, in the
+    // order Sit -> Stay -> Follow (the same words wildlife_tame.js gives every tamed animal), Guard, and Stand down in a fight.
+    // Sit: it sits where it is, and gets up and comes if you walk off. Stay is offered once it sits, and holds the spot.
+    // Attack is not on the dog: it is on the man you want bitten (city/orders.js order-attack sends everyone with you).
+    const ORDERS = [
+      { id: "dog-standdown", label: "Stand down", when: function (d) { return fighting(d); }, fn: function (d) { order(d, "standdown"); } },
+      { id: "dog-sit", label: "Sit", when: function (d) { return !fighting(d) && !d.sit && !d.sitCmd && !d._order; }, fn: function (d) { d.sitCmd = true; d.goTo = null; } },
+      { id: "dog-stay", label: "Stay", when: function (d) { return !!d.sitCmd && !d.sit; }, fn: function (d) { give(d, "hold"); } },
+      { id: "dog-follow", label: "Follow", when: function (d) { return !!(d.sit || d._order) && !fighting(d); }, fn: function (d) { give(d, "follow"); } },
+      { id: "dog-guard", label: "Guard", when: function (d) { return !(d._order && d._order.kind === "guard"); }, fn: function (d) { give(d, "guard"); } },
+    ];
+    const orderSet = function (d) { return ORDERS.filter(function (o) { return o.when(d); }).slice(0, 3).map(function (o) { return { id: o.id, label: o.label, fn: function () { o.fn(d); } }; }); };
+    I.register("dog", { id: "dog-orders", prio: 15, canShow: function (d) { return mine(d) && orderSet(d).length > 0; }, label: "Orders", onSelect: function () {}, next: function (d) { return orderSet(d); } });
     I.register("dog", { id: "dog-feed-own", prio: 12, canShow: function (d) { return mine(d) && !fighting(d) && !!haveFeed(); }, label: "Feed", onSelect: feed });
     I.register("dog", { id: "dog-pet-stray", prio: 21, canShow: function (d) { return !!(d && !d.tamed && !d.dead && d.role === "stray" && !hostile(d)); }, label: "Pet", onSelect: petStray });
     I.register("dog", { id: "dog-feed", slot: "e", prio: 22, canShow: function (d) { return !!(d && !d.tamed && !hostile(d) && !CBZ.dogBrain.canAdopt(d) && haveFeed()); }, label: "Feed", onSelect: feed });

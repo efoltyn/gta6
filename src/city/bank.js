@@ -568,7 +568,7 @@
   }
   if (!THREE || !CBZ.onUpdate) return;       // headless: engine is live, fixtures skipped
 
-  const VIS_R = 55;          // the lobby fixtures draw only when you're near
+  const VIS_R = Math.max(55, ((CBZ.roomVeil && CBZ.roomVeil.far) || 0) + 16);         // the lobby fixtures draw only when you're near (before its windows show them)
   const REACH = 3.0;         // counter / ATM / desk are used at arm's length
   const LOOK_DOT = 0.5;      // you act on the station you're facing
 
@@ -1621,31 +1621,97 @@
   function isOfficerPed(p) { return !!(p && !p.dead && p._venueStaff === "bank" && /loan officer/i.test(p.job || "")); }
   function calm(p) { return !(p.surrender || p.poseHandsUp || p.rage || p._keepFree || p.state === "flee"); }
   function staffed(st) { if (!st || typeof st.ok !== "function") return true; try { return !!st.ok(); } catch (e) { return true; } }
+  /* ONE WORD LEADS TO THE NEXT (city/interactions.js `next`). A person at a window has two or three words, and what a
+     word needs comes after it: the sum after "Withdraw", the terms once the paper is in his hand. Every ask is
+     { id, prio, label, show(), run(at), next(at) -> [ { id, label, fn, next } ] }; the same list is hung on the teller, the
+     branch clerk and the loan officer, and on an island window only while nobody stands behind it. */
+  const kept = function (raw) {
+    return function (t, ctx) { const s = typeof raw === "function" ? raw(t, ctx) : raw; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s); return s; };
+  };
+  const word = function (id, label, fn, nx) { return { id: id, label: kept(label), fn: fn, next: nx, say: true }; };
+  const heldBag = function () { return CBZ.cashBags && CBZ.cashBags.carried ? CBZ.cashBags.carried() : null; };
   const TELLER_ASKS = [
-    { id: "depositbag", prio: 90, label: function () { const b = CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried(); return b ? ("Deposit bag " + fmt$(b.amount)) : "Deposit bag"; }, show: function () { return !!(CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()); }, run: function (at) { depositBag(at); } },
-    { id: "deposit", prio: 84, label: function () { return "Deposit " + fmt$(cashNow()); }, show: function () { return cashNow() > 0; }, run: function (at) { deposit(at); } },
-    { id: "draw500", prio: 83, label: function () { return "Withdraw " + fmt$(Math.min(500, balNow())); }, show: function () { return balNow() > 0; }, run: function (at) { withdraw(500, at); } },
-    { id: "draw5000", prio: 82, label: function () { return "Withdraw " + fmt$(Math.min(5000, balNow())); }, show: function () { return balNow() > 500; }, run: function (at) { withdraw(5000, at); } },
-    { id: "drawall", prio: 81, label: function () { return "Withdraw " + fmt$(balNow()); }, show: function () { return balNow() > 5000; }, run: function (at) { withdraw(balNow(), at); } },
+    // Deposit: one word when there is one thing to put in; the bag or the cash when there are both
+    { id: "deposit", prio: 90, label: "Deposit", show: function () { return !!heldBag() || cashNow() > 0; },
+      run: function (at) { if (heldBag() && cashNow() > 0) return; if (heldBag()) depositBag(at); else deposit(at); },
+      next: function (at) {
+        const b = heldBag();
+        return b && cashNow() > 0 ? [word("depositbag", "Bag " + fmt$(b.amount), function () { depositBag(at); }), word("depositcash", "Cash " + fmt$(cashNow()), function () { deposit(at); })] : [];
+      } },
+    // Withdraw: the sum after it
+    { id: "withdraw", prio: 84, label: function () { return balNow() > 500 ? "Withdraw" : "Withdraw " + fmt$(balNow()); }, show: function () { return balNow() > 0; },
+      run: function (at) { if (balNow() <= 500) withdraw(500, at); },
+      next: function (at) {
+        const bal = balNow(); if (bal <= 500) return [];
+        const L = [word("draw500", fmt$(500), function () { withdraw(500, at); })];
+        L.push(word("draw5000", bal > 5000 ? fmt$(5000) : "All " + fmt$(bal), function () { withdraw(5000, at); }));
+        if (bal > 5000) L.push(word("drawall", "All", function () { withdraw(balNow(), at); }));
+        return L;
+      } },
   ];
   const up = paperUp;
+  const loanBits = function (r) { return loanName(r).toLowerCase().replace(/ loan$/, ""); };
+  // what is said over the paper that is in his hand
+  function paperSet(at) {
+    const L = [];
+    if (up("offer") && !LOAN.signed) { L.push(word("sign", "Sign", loanSign)); L.push(word("change", "Change", null, function () { return changeSet(at); })); }
+    if (up("statement") && liveLoans().length > 0) L.push(word("pay", "Pay", null, function () { return paySet(at); }));
+    if (up()) L.push(word("back", "Hand back", paperDown));
+    return L;
+  }
+  function changeSet() { return [word("amount", "Amount", null, function () { return amountSet(); }), word("term", "Term", null, function () { return termSet(); })]; }
+  // (the set is hung again after each press: it stays until he says Sign or walks off)
+  function amountSet() {
+    if (!up("offer") || LOAN.signed) return [];
+    const L = [];
+    if (LOAN.amt < personalCapacity()) L.push(word("more", "Add " + fmt$(loanStep()), function () { loanChange(1, 0); }, amountSet));
+    if (LOAN.amt > MIN_PRINCIPAL) L.push(word("less", "Cut " + fmt$(loanStep()), function () { loanChange(-1, 0); }, amountSet));
+    L.push(word("sign", "Sign", loanSign));
+    return L;
+  }
+  function termSet() {
+    if (!up("offer") || LOAN.signed) return [];
+    const L = [];
+    if (LOAN.term < 120) L.push(word("longer", "Longer", function () { loanChange(0, 12); }, termSet));
+    if (LOAN.term > 12) L.push(word("shorter", "Shorter", function () { loanChange(0, -12); }, termSet));
+    L.push(word("sign", "Sign", loanSign));
+    return L;
+  }
+  // which loan, then how much
+  function paySet(at) {
+    const open = liveLoans();
+    if (!open.length) return [];
+    if (open.length === 1) return payHow(0);
+    return open.slice(0, 3).map(function (r, i) { return word("loan" + i, loanBits(r) + " " + fmt$(Math.round(r.balance)), null, function () { return payHow(i); }); });
+  }
+  function payHow(i) {
+    const r = liveLoans()[i]; if (!r) return [];
+    const L = [word("pay" + i, fmt$(500), function () { payDown(i, false); }, function () { return payHow(i); })];
+    if (cashNow() + balNow() >= r.balance) L.push(word("clear" + i, "Pay off " + fmt$(Math.ceil(r.balance)), function () { payDown(i, true); }, function () { return paySet(); }));
+    return L;
+  }
   const LOAN_ASKS = [
-    // the offer in your hands
-    { id: "sign", prio: 85, label: "Sign", show: function () { return up("offer") && !LOAN.signed; }, run: loanSign },
-    { id: "back", prio: 84, label: "Hand it back", show: function () { return up("offer") || up("statement"); }, run: paperDown },
-    { id: "more", prio: 83, label: function () { return "Add " + fmt$(loanStep()); }, show: function () { return up("offer") && !LOAN.signed && LOAN.amt < personalCapacity(); }, run: function () { loanChange(1, 0); } },
-    { id: "less", prio: 82, label: function () { return "Cut " + fmt$(loanStep()); }, show: function () { return up("offer") && !LOAN.signed && LOAN.amt > MIN_PRINCIPAL; }, run: function () { loanChange(-1, 0); } },
-    { id: "longer", prio: 81, label: "Extend term", show: function () { return up("offer") && !LOAN.signed && LOAN.term < 120; }, run: function () { loanChange(0, 12); } },
-    { id: "shorter", prio: 80, label: "Shorten term", show: function () { return up("offer") && !LOAN.signed && LOAN.term > 12; }, run: function () { loanChange(0, -12); } },
-    // the statement in your hands
-    { id: "pay0", prio: 85, label: function () { const r = liveLoans()[0]; return "Pay " + fmt$(500) + (r ? ", " + loanName(r).toLowerCase().replace(/ loan$/, "") : ""); }, show: function () { return up("statement") && liveLoans().length > 0; }, run: function () { payDown(0, false); } },
-    { id: "clear0", prio: 83, label: function () { const r = liveLoans()[0]; return "Pay off " + fmt$(r ? Math.ceil(r.balance) : 0); }, show: function () { const r = liveLoans()[0]; return up("statement") && !!r && cashNow() + balNow() >= r.balance; }, run: function () { payDown(0, true); } },
-    { id: "pay1", prio: 82, label: function () { const r = liveLoans()[1]; return "Pay " + fmt$(500) + (r ? ", " + loanName(r).toLowerCase().replace(/ loan$/, "") : ""); }, show: function () { return up("statement") && liveLoans().length > 1; }, run: function () { payDown(1, false); } },
     // nothing in your hands yet
-    { id: "ask", prio: 85, label: "Get loan", show: function () { return !up(); }, run: function (at) { askLoan(at); } },
-    { id: "owe", prio: 84, label: "Check debt", show: function () { return !up() && liveLoans().length > 0; }, run: function (at) { LOAN.at = at; if (bodyOf(at) === S.officer) sitDown(); drawStatement(); says(at, "Your statement."); } },
-    { id: "mortgage", prio: 76, label: "Ask mortgage", show: function () { return !up(); }, run: function (at) { says(at, "The agent writes those through us when you buy. Twenty down, the rest on a note.", 3.2); } },
+    { id: "ask", prio: 85, label: "Loan", show: function () { return !up(); }, run: function (at) { askLoan(at); }, next: function (at) { return up("offer") ? paperSet(at) : []; } },
+    { id: "owe", prio: 84, label: "Statement", show: function () { return !up() && liveLoans().length > 0; },
+      run: function (at) { LOAN.at = at; if (bodyOf(at) === S.officer) sitDown(); drawStatement(); says(at, "Your statement."); }, next: function (at) { return paperSet(at); } },
+    // the offer or the statement in your hands
+    { id: "sign", prio: 85, label: "Sign", show: function () { return up("offer") && !LOAN.signed; }, run: loanSign },
+    { id: "change", prio: 84, label: "Change", show: function () { return up("offer") && !LOAN.signed; }, run: function () {}, next: changeSet },
+    { id: "pay", prio: 85, label: "Pay", show: function () { return up("statement") && liveLoans().length > 0; }, run: function () {}, next: paySet },
+    { id: "back", prio: 83, label: "Hand back", show: function () { return up(); }, run: paperDown },
   ];
+
+  /* WHO TAKES WHICH ASK, once more: a window is the person behind it. When he stands there the words are his; the window
+     keeps them only while nobody does (and for a manager, who has no loan words of his own away from his desk). */
+  function staffAt(st) { try { const r = st && (st.teller || st.manager); return r && r.body ? r.body() : null; } catch (e) { return null; } }
+  function personCovers(st) { const b = staffAt(st); return !!(b && !b.dead && (st.kind === "teller" ? isTellerPed(b) : isOfficerPed(b))); }
+  // the options the registry takes: first words, and what hangs on them
+  function optOf(a, extra) {
+    const o = { id: extra.id, prio: a.prio, label: kept(a.label), say: true, canShow: extra.canShow, onSelect: extra.onSelect };
+    if (a.next) o.next = function (t) { return a.next(t); };
+    return o;
+  }
 
   // ---- THE ATM IS A FIXTURE; an island's windows and desk are too ---------------
   function inBank(px, pz) {
@@ -1669,35 +1735,24 @@
     }
     return _stOut.length ? _stOut : null;
   }
-  // (an ask of a banker prints as written, not cut down to its verb: city/verbword.js)
-  function asIs(a) {
-    const raw = a.label;
-    return function (t, ctx) {
-      const s = typeof raw === "function" ? raw(t, ctx) : raw;
-      const VW = CBZ.cityVerbWord;
-      if (VW && VW.keep) VW.keep(s);
-      return s;
-    };
-  }
   function wireFixtures() {
     const I = CBZ.interactions;
     if (fixturesWired || !I || !I.registerFixtures || !I.register) return;
     fixturesWired = true;
-    TELLER_ASKS.concat(LOAN_ASKS).forEach(function (a) { a.label = asIs(a); });
     const verbs = [
       { id: "bank-atm-500", slot: "e", prio: 6, label: function () { return "Withdraw " + fmt$(Math.min(500, balNow())); },
         canShow: function (st) { return st.kind === "atm" && balNow() > 0; }, onSelect: function (st) { S.at = st; withdraw(500, st); } },
       { id: "bank-atm-100", prio: 4, label: function () { return "Withdraw " + fmt$(Math.min(100, balNow())); },
         canShow: function (st) { return st.kind === "atm" && balNow() > 100; }, onSelect: function (st) { S.at = st; withdraw(100, st); } },
     ];
-    // an island window and an island desk: the same asks, of whoever is behind it
+    // an island window and an island desk: the same asks, only while nobody stands behind it (then they are his)
     TELLER_ASKS.forEach(function (a, i) {
-      verbs.push({ id: "bank-window-" + a.id, slot: i === 0 ? "e" : undefined, prio: a.prio - 76, label: a.label,
-        canShow: function (st) { return st.kind === "teller" && staffed(st) && a.show(); }, onSelect: function (st) { S.at = st; a.run(st); } });
+      const o = optOf(a, { id: "bank-window-" + a.id, canShow: function (st) { return st.kind === "teller" && staffed(st) && !personCovers(st) && a.show(); }, onSelect: function (st) { S.at = st; a.run(st); } });
+      o.prio = a.prio - 76; if (i === 0) o.slot = "e"; verbs.push(o);
     });
-    LOAN_ASKS.forEach(function (a) {
-      verbs.push({ id: "bank-desk-" + a.id, slot: a.id === "ask" || a.id === "sign" || a.id === "pay0" ? "e" : undefined, prio: a.prio - 76, label: a.label,
-        canShow: function (st) { return st.kind === "loan" && staffed(st) && a.show(); }, onSelect: function (st) { S.at = st; LOAN.at = st; a.run(st); } });
+    LOAN_ASKS.forEach(function (a, i) {
+      const o = optOf(a, { id: "bank-desk-" + a.id, canShow: function (st) { return st.kind === "loan" && staffed(st) && !personCovers(st) && a.show(); }, onSelect: function (st) { S.at = st; LOAN.at = st; a.run(st); } });
+      o.prio = a.prio - 76; if (i === 0) o.slot = "e"; verbs.push(o);
     });
     I.registerFixtures({
       id: "bank-station", kind: "bank-station", prio: 9, islands: true, thumb: true,
@@ -1709,14 +1764,13 @@
     });
     // a person: a posted teller, a branch's own clerk, the loan officer
     TELLER_ASKS.forEach(function (a) {
-      I.register("ped:civ", { id: "teller-" + a.id, prio: a.prio, label: a.label, counter: true,
-        canShow: function (p) { return isTellerPed(p) && calm(p) && a.show(); }, onSelect: function (p) { a.run(p); } });
-      I.register("ped:vendor", { id: "bankclerk-" + a.id, prio: a.prio, label: a.label,
-        canShow: function (v) { return isBankClerk(v) && calm(v) && a.show(); }, onSelect: function (v) { a.run(v); } });
+      const o1 = optOf(a, { id: "teller-" + a.id, canShow: function (p) { return isTellerPed(p) && calm(p) && a.show(); }, onSelect: function (p) { a.run(p); } });
+      o1.counter = true; I.register("ped:civ", o1);
+      I.register("ped:vendor", optOf(a, { id: "bankclerk-" + a.id, canShow: function (v) { return isBankClerk(v) && !isTellerPed(v) && calm(v) && a.show(); }, onSelect: function (v) { a.run(v); } }));
     });
     LOAN_ASKS.forEach(function (a) {
-      I.register("ped:civ", { id: "banker-" + a.id, prio: a.prio, label: a.label, counter: true,
-        canShow: function (p) { return isOfficerPed(p) && calm(p) && a.show(); }, onSelect: function (p) { LOAN.at = p; a.run(p); } });
+      const o = optOf(a, { id: "banker-" + a.id, canShow: function (p) { return isOfficerPed(p) && calm(p) && a.show(); }, onSelect: function (p) { LOAN.at = p; a.run(p); } });
+      o.counter = true; I.register("ped:civ", o);
     });
   }
 
@@ -3891,7 +3945,7 @@
   CBZ.cityBankDrawerLabel = function (dr) {
     const TL = CBZ.cityTill;
     const h = (TL && dr) ? TL.holds(dr, {}) : null;
-    return (h && h.amount > 0) ? ("Clear the drawer ($" + Math.round(h.amount).toLocaleString() + ")")
+    return (h && h.amount > 0) ? ("Empty drawer $" + Math.round(h.amount).toLocaleString())
                                : "The drawer's been counted out";
   };
   CBZ.cityBankDrawerTake = function (dr) {

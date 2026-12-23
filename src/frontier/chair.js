@@ -60,23 +60,32 @@
 
   // ---------------------------------------------------------------- he asks
   const who=()=>{const p=P()&&P().pos;if(!p||!life()||rules()||!K.free())return-1;let b=-1,bd=4.4;for(const t of F.towns||[]){const m=mayor(t.id);if(!m||K.upset(m)||!K.level(m))continue;const d=hypot(m.pos.x-p.x,m.pos.z-p.z);if(d<bd){bd=d;b=t.id;}}return b;};
-  const said=(i,l,s)=>{const m=mayor(i);if(m&&l){m._faceT=2;K.say(m,l,s||max(2.6,1.3+l.length*.05));}},LAST={i:-1,t:0,st:""};
+  const said=(i,l,s)=>{const m=mayor(i);if(m&&l){m._faceT=2;K.say(m,l,s||max(2.6,1.3+l.length*.05));}};
   const HAVE=n=>"$"+round(n).toLocaleString("en-US");
   function rowsFor(i){
-    const t=T(i),m=mayor(i);if(!t||!m||S)return[];const d=day(),sex=m.gender==="f";
+    const t=T(i),m=mayor(i);if(!t||!m||S)return[];const d=day();
     // (somebody else's soldiers are in the town: it is not his to give: realm.js)
     {const o=F.realm&&F.realm.of(i).over;if(o!=null&&!holds(seat(i)))return[{id:"chair-over",label:"Ask who rules",fn(){said(i,F.realm.short(o)+". I only sign what comes from there.");}}];}
-    if(holds(seat(i)))return[{id:"chair-take",label:t.tax===2?"Lower tax":t.tax===0?"Tax shops":"Ask income",fn(){if(t.tax===2){t.tax=1;said(i,"Good. I was tired of the looks.");}else if(t.tax===0){t.tax=1;said(i,"They expected it. I'll go round.");}else said(i,LAST.st==="in"?"Shall I ask them for more?":cap(K.num(min(99,max(1,shops(i)))))+" shops, "+HAVE(due(i))+" a day. It is in your account by nine.");LAST.st=LAST.st==="in"?"":"in";K.save();}}].concat(
-      t.tax!==2&&LAST.st==="in"?[{id:"chair-more",label:"Double tax",fn(){t.tax=2;LAST.st="";said(i,"They'll pay. They won't forget it, though.");K.save();}},{id:"chair-none",label:"Drop tax",fn(){t.tax=0;LAST.st="";said(i,"All of it? ... I'll tell them who said so.");K.save();}}]
-      :[{id:"chair-name",label:"Rename town",fn(){if(F.renameVerb)F.renameVerb.onSelect(m);}},{id:"chair-how",label:"Ask mood",fn(){const c=count(i),w=best(i,c.pct<50?-1:1);said(i,w?w[1]+(c.pct<50?" I hear that every day.":" I hear that a lot."):c.pct<50?"Quiet. I don't like it quiet.":"Nobody complains. That's a good day.");}}]);
-    if(t.s==="called"||t.s==="recall"){const l=t.day>d?"Tomorrow at noon.":hour()<NOON?"At noon.":"Now?";return[{id:"chair-when",label:"Ask when",fn(){said(i,l+" Here, where you're standing.");}}];}
-    if(t.day!=null&&t.s==="lost"&&d-t.day<WAIT)return[{id:"chair-lost",label:"Ask why",fn(){const w=best(i,-1);said(i,w?w[1]+" Mend that, and come back.":"They've said it. Give them a few days and a reason.");}}];
-    if(LAST.i!==i||LAST.st!=="ask")return[{id:"chair-ask",label:"Run for mayor",fn(){LAST.i=i;LAST.st="ask";const c=count(i),w=best(i,c.sure<0?-1:1);
-      said(i,c.sure>0?"I know. They told me before you did. ... What do I do with myself then?":c.sure<0?"My chair! "+(w?w[1]+" ":"Nobody here knows your name. ")+"Go on, though. Ask them.":"Do you. It squeaks. You'd have to ask them, not me.");}},
-      {id:"chair-talk",label:"Ask odds",fn(){const c=count(i),w=best(i,c.pct<50?-1:1);said(i,w?w[1]:"Nothing. You could be anybody.");}}];
-    return[{id:"chair-vote",label:"Call vote",fn(){LAST.st="";call(i,d+1);said(i,"Tomorrow at noon, then. Here. Whoever wants to come, comes.");}},{id:"chair-not",label:"Cancel",fn(){LAST.st="";said(i,sex?"No. That's what my husband says about the roof.":"No. That's what I said, eleven years ago.");}}];
+    const after=(...L)=>F.then(m,L,{name:K.first(m.name),secs:25}),rename={id:"chair-name",label:"Rename town",fn(){if(F.renameVerb)F.renameVerb.onSelect(m);}};
+    if(holds(seat(i))){
+      // what comes in, and then what he wants to do about it; how they feel
+      const tax=(id,label,n,l)=>({id,label,fn(){t.tax=n;said(i,l);K.save();}}),income=()=>{
+        said(i,t.tax===0?"Nothing, since you let them off.":cap(K.num(min(99,max(1,shops(i)))))+" shops, "+HAVE(due(i))+" a day. It is in your account by nine.");
+        const up=tax("chair-more","Double tax",2,"They'll pay. They won't forget it, though."),none=tax("chair-none","Drop tax",0,"All of it? ... I'll tell them who said so.");
+        after(...(t.tax===2?[tax("chair-take","Lower tax",1,"Good. I was tired of the looks."),none]:t.tax===0?[tax("chair-take","Tax shops",1,"They expected it. I'll go round.")]:[up,none]));},
+        mood=()=>{const c=count(i),w=best(i,c.pct<50?-1:1);said(i,w?w[1]+(c.pct<50?" I hear that every day.":" I hear that a lot."):c.pct<50?"Quiet. I don't like it quiet.":"Nobody complains. That's a good day.");};
+      return[{id:"chair-ask-him",label:"Ask",fn(){after({id:"chair-in",label:"Income",fn:income},{id:"chair-how",label:"Mood",fn:mood});}},rename];
+    }
+    if(t.s==="called"||t.s==="recall"){const l=t.day>d?"Tomorrow at noon.":hour()<NOON?"At noon.":"Now?";return[{id:"chair-when",label:"Ask when",fn(){said(i,l+" Here, where you're standing.");}},rename];}
+    if(t.day!=null&&t.s==="lost"&&d-t.day<WAIT)return[{id:"chair-lost",label:"Ask why",fn(){const w=best(i,-1);said(i,w?w[1]+" Mend that, and come back.":"They've said it. Give them a few days and a reason.");}},rename];
+    return[{id:"chair-ask",label:"Run for mayor",fn(){const c=count(i),w=best(i,c.sure<0?-1:1);
+      said(i,c.sure>0?"I know. They told me before you did. ... What do I do with myself then?":c.sure<0?"My chair! "+(w?w[1]+" ":"Nobody here knows your name. ")+"Go on, though. Ask them.":"Do you. It squeaks. You'd have to ask them, not me.");
+      after({id:"chair-vote",label:"Call vote",fn(){call(i,d+1);said(i,"Tomorrow at noon, then. Here. Whoever wants to come, comes.");}});}},
+      {id:"chair-talk",label:"Ask odds",fn(){const c=count(i),w=best(i,c.pct<50?-1:1);said(i,w?w[1]:"Nothing. You could be anybody.");}},rename];
   }
-  K.TALKS.push({low:()=>LAST.st!=="ask",who:()=>{const i=who(),m=i>=0?mayor(i):null;if(!m){if(LAST.i>=0&&!S){LAST.i=-1;LAST.st="";}return null;}K.keys(m);return rowsFor(i).length?m:null;},name:()=>{const i=who();return i>=0?K.first(mayor(i).name):"";},set:()=>{const i=who();return i<0?[]:rowsFor(i);}});
+  K.TALKS.push({low:()=>true,who:()=>{const i=who(),m=i>=0?mayor(i):null;if(!m)return null;K.keys(m);return rowsFor(i).length?m:null;},name:()=>{const i=who();return i>=0?K.first(mayor(i).name):"";},set:()=>{const i=who();return i<0?[]:rowsFor(i);}});
+  // is he offering that himself just now (life.js hangs "Rename" on him for everybody who has no other business with him)
+  F.chairTalks=p=>{const i=who();return i>=0&&mayor(i)===p&&rowsFor(i).some(r=>r.id==="chair-name");};
   // (one is chosen in one's own time, the town comes at noon)
   function call(i,d,s){const t=T(i);t.s=s||"called";t.day=d;t.told=null;K.save();const q=spot(i);pin(q.x,q.z,name(i)+", at noon");}
 
@@ -177,7 +186,7 @@
 
   let acc=0,WAS=null,lived=0;
   C.onUpdate(48.2,dt=>{
-    if(CFG.FRONTIER_CHAIR===false||g.mode!=="city"||g.state&&g.state!=="playing"){return;}const w=g.cityWorld||null;if(w!==WAS){WAS=w;S=null;lived=0;LAST.i=-1;LAST.st="";}
+    if(CFG.FRONTIER_CHAIR===false||g.mode!=="city"||g.state&&g.state!=="playing"){return;}const w=g.cityWorld||null;if(w!==WAS){WAS=w;S=null;lived=0;}
     if((acc+=dt||0)<.25)return;const d=acc;acc=0;lived+=d;const p=P();if(!p||!p.pos||!w||!F.towns||!F.towns.length||!C.polity||!E())return;const B=book();if(!B)return;
     if(S){step(d);return;}if(p.dead)return;attend(d);sheriff(d);if(lived<12)return;morning(B);higher(B);
     for(const k in B.t){const i=+k,t=B.t[k];if(t.s!=="called"&&t.s!=="recall")continue;const q=spot(i),h=hour(),dd=day();

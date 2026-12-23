@@ -130,14 +130,20 @@
       m.userData.uLit = { value: lit ? 1 : 0 };
       m.userData.uWarm = { value: warm ? 1 : 0 };
       m.onBeforeCompile = function (sh, rd) { roomShader.call(m, sh, rd); };
-      m.customProgramCacheKey = function () { return "cityRoomWindow3"; };
+      m.customProgramCacheKey = function () { return "cityRoomWindow4"; };
+      // (its opacity is the veil's, below: laid over the real room after every solid thing, still writing its depth)
+      m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
+      m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
       return m;
     }
     mats = { coolLit: mk(true, false), warmLit: mk(true, true), coolDark: mk(false, false), warmDark: mk(false, true) };
     layers = {};
     counts = {};
     Object.keys(mats).forEach(function (k) {
-      var im = new THREE.InstancedMesh(geo, mats[k], LAYER_MAX);
+      var g = geo.clone(), ra = new THREE.InstancedBufferAttribute(new Float32Array(LAYER_MAX * 4), 4);
+      ra.setUsage(THREE.StaticDrawUsage); g.setAttribute("aRoom", ra);          // whether the real room shows, and a shop's own measures (below)
+      var im = new THREE.InstancedMesh(g, mats[k], LAYER_MAX);
+      im.renderOrder = 1;                 // after what is solid (it lies over the room it stands for)
       im.count = 0;                       // grow as windows register
       im.castShadow = false; im.receiveShadow = false;  // unlit, off the sun pass
       im.frustumCulled = true;            // big bounding sphere; still cheap
@@ -338,6 +344,12 @@
     if (again < 0) counts[key] = idx + 1;
     if (idx + 1 > im.count) im.count = idx + 1;
     if (opts.keep) KEEP[key + ":" + idx] = true; else delete KEEP[key + ":" + idx];
+    /* A SHOP'S OWN ROOM (opts.room): { sill, over, deep, left, right, look }, metres from this pane's edges and middle to the
+       floor, the ceiling, the back wall and the side walls of the room that is really there, so all the panes of a front look
+       into the same one; look 0..15 what sort of a shop. The rest of the windows have rooms from their place (roomColor). */
+    var ro = opts.room, ra = im.geometry.attributes.aRoom, rq = idx * 4;
+    ra.array[rq] = opts.clear ? 1 : 0; ra.array[rq + 1] = ro ? packRoomSize(ro) : 0; ra.array[rq + 2] = ro ? -Math.max(0.3, ro.left) : 0; ra.array[rq + 3] = ro ? Math.max(0.3, ro.right) : 0;
+    roomSent(ra, rq, 4);
     made.push([key, idx, ++SEQ, GEN, false]);           // layer, place, number, world, gone
     im.instanceMatrix.needsUpdate = true;
     im.boundingSphere = null;          // grown: three re-measures it for culling
@@ -392,6 +404,82 @@
     nightApplied = -1;
     return { layer: key, index: idx };
   };
+
+  function packRoomSize(r) {
+    var c = function (v, a, b) { return Math.max(a, Math.min(b, Math.round(v))); };
+    return c(r.over * 10, 0, 31) * 20000 + c(r.deep * 10, 15, 199) * 100 + c(r.sill * 100, 0, 99) + (c(r.look || 0, 0, 15) + 0.5) / 16;
+  }
+
+  /* ---- THE VEIL: FROM THE PAINTED ROOM TO THE REAL ONE ----------------------
+     OWNER: "I go into a store, I walk in the door, and I can see the store
+     generate when I walk in, which is so stupid."
+     A real room was put behind the glass nine metres off, and its painting
+     taken out of the window in the same picture: one saw a room of nothing
+     fill up, or a painting swap for it. Now the painting lies in the window
+     past VEIL.far metres from the eye, and thins with every step from there to
+     VEIL.near, where the window is clear: two rooms of one size lie over each
+     other and one becomes the other while he walks ten metres. But it thins
+     only where the room behind it is WHOLE (`clear`, said by city/fitout.js for a floor that
+     stands with its goods and its people); a room that is late keeps its
+     painting, and lets it go over most of a second when it is done.
+     So whatever is made, changed or taken away behind a window goes on where
+     the window is still a painting: past VEIL.far, or before `clear`.
+       CBZ.roomVeil                    { near, far }: metres from the eye
+       CBZ.cityInteriorGlowClear(minX, maxX, y0, y1, minZ, maxZ, on, now)
+                                       the floor in this box is whole (on) or
+                                       is not; now: at once (nobody can see it) */
+  var PHONE = !!CBZ.isMobileDevice;
+  var VEIL = CBZ.roomVeil = PHONE ? { near: 26, far: 34 } : { near: 40, far: 52 };
+  // how far off a house is, of him or of the lens, whichever is nearer (metres from its walls; b null: from a middle and 8 m)
+  CBZ.houseOff = function (b, cx, cz) {
+    var P = CBZ.player && CBZ.player.pos, E = CBZ.sight ? CBZ.sight() : null, a = b && +b.frameYaw || 0, c = Math.cos(a), n = Math.sin(a), hw = b && b.w > 0 ? b.w / 2 : 8, hd = b && b.d > 0 ? b.d / 2 : 8;
+    var one = function (x, z) { var dx = x - cx, dz = z - cz; return Math.hypot(Math.max(0, Math.abs(dx * c - dz * n) - hw), Math.max(0, Math.abs(dx * n + dz * c) - hd)); };
+    return Math.min(P ? one(P.x, P.z) : 1e9, E ? Math.hypot(one(E.x, E.z), Math.max(0, E.y - (P ? P.y || 0 : 0) - 9)) : 1e9);
+  };
+  // the way he makes while a room is made (two and a half seconds of it)
+  CBZ.roomLead = function () { var v = CBZ.sight ? Math.abs(CBZ.sight().speed || 0) : 0; return v > 26 ? 0 : v * 2.5; };
+  // whoever has a part in a room (goods, displays, a keeper): due(b, lot, k) -> 2 it is on its way, true it may come, false
+  CBZ.roomParts = [];
+  CBZ.roomPart = function (due) { CBZ.roomParts.push(due); };
+  var U_VEIL = { value: null }, thin = [];
+  function clearTo(im, i, v) {
+    var a = im.geometry.attributes.aRoom; if (a.array[i * 4] === v) return;
+    a.array[i * 4] = v; roomSent(a, i * 4, 1);
+  }
+  // (a few numbers go to the GPU, not the layer's 96 KB: every write of this attribute says which)
+  function roomSent(a, at, n) {
+    if (a.updateRanges.length > 96) { a.clearUpdateRanges(); a.addUpdateRange(0, a.array.length); } else a.addUpdateRange(at, n);
+    a.needsUpdate = true;
+  }
+  CBZ.cityInteriorGlowClear = function (minX, maxX, y0, y1, minZ, maxZ, on, now, mine) {       // mine(x, z): in a crooked house's own walls
+    var n = standIns(minX, maxX, y0, y1, minZ, maxZ, on), to = on ? 1 : 0;
+    if (!built) return n;
+    eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
+      var id = k + ":" + i, sv = HIDDEN[id] || BROKEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : i * 16;
+      if (KEEP[id] || a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1 || mine && !mine(a[o + 12], a[o + 14])) return;
+      for (var q = thin.length - 1; q >= 0; q--) if (thin[q].im === im && thin[q].i === i) thin.splice(q, 1);
+      if (now || sv) clearTo(im, i, to); else if (im.geometry.attributes.aRoom.array[i * 4] !== to) thin.push({ im: im, i: i, to: to });
+      n++;
+    });
+    return n;
+  };
+  // what sort of a shop looks out of these panes (the shell does not know its trade: whoever lets the floor says it)
+  CBZ.cityInteriorGlowLook = function (minX, maxX, minZ, maxZ, look) {
+    if (!built) return;
+    eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
+      var a = im.instanceMatrix.array, o = i * 16, ra = im.geometry.attributes.aRoom, v = ra.array[i * 4 + 1];
+      if (!(v > 0) || a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ) return;
+      var w = Math.floor(v) + (Math.max(0, Math.min(15, look | 0)) + 0.5) / 16; if (w === v) return;
+      ra.array[i * 4 + 1] = w; roomSent(ra, i * 4 + 1, 1);
+    });
+  };
+  function thinOut(dt) {
+    for (var q = thin.length - 1; q >= 0; q--) {
+      var T = thin[q], v = T.im.geometry.attributes.aRoom.array[T.i * 4], s = Math.min(0.1, dt || 0.016) / 0.7;
+      v = T.to > v ? Math.min(T.to, v + s) : Math.max(T.to, v - s);
+      clearTo(T.im, T.i, v); if (v === T.to) thin.splice(q, 1);
+    }
+  }
 
   // tiny matrix helpers that avoid re-allocating constant vectors per call
   var __axisZ = null, __scaleV = null;
@@ -468,17 +556,7 @@
      that) when the fit-out frees the floor. Returns the count touched. */
   var HIDDEN = {};                      // "layer:index" -> saved matrix elements
   CBZ.cityInteriorGlowHideBox = function (minX, maxX, y0, y1, minZ, maxZ, hide) {
-    var n2 = 0;
-    // the broken windows' rooms on this storey: the real one replaces them
-    if (hide) HIDE_REGIONS.push([minX, maxX, y0, y1, minZ, maxZ]);
-    else for (var hr = HIDE_REGIONS.length - 1; hr >= 0; hr--) {
-      var q = HIDE_REGIONS[hr];
-      if (q[0] === minX && q[1] === maxX && q[2] === y0 && q[3] === y1 && q[4] === minZ && q[5] === maxZ) { HIDE_REGIONS.splice(hr, 1); break; }
-    }
-    if (roomIM) n2 += roomsInBox(minX, maxX, y0, y1, minZ, maxZ, function (r) {
-      var h = hide ? true : inRegion(r);
-      if (h !== r.hidden) { r.hidden = h; roomShow(r); }
-    });
+    var n2 = standIns(minX, maxX, y0, y1, minZ, maxZ, hide);
     if (!built || !ensureThree()) return n2;
     if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
     eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
@@ -515,6 +593,20 @@
     });
     return n2;
   };
+  // the broken windows' rooms on this storey: the real one replaces them
+  function standIns(minX, maxX, y0, y1, minZ, maxZ, hide) {
+    var n2 = 0;
+    if (hide) HIDE_REGIONS.push([minX, maxX, y0, y1, minZ, maxZ]);
+    else for (var hr = HIDE_REGIONS.length - 1; hr >= 0; hr--) {
+      var q = HIDE_REGIONS[hr];
+      if (q[0] === minX && q[1] === maxX && q[2] === y0 && q[3] === y1 && q[4] === minZ && q[5] === maxZ) { HIDE_REGIONS.splice(hr, 1); break; }
+    }
+    if (roomIM) n2 += roomsInBox(minX, maxX, y0, y1, minZ, maxZ, function (r) {
+      var h = hide ? true : inRegion(r);
+      if (h !== r.hidden) { r.hidden = h; roomShow(r); }
+    });
+    return n2;
+  }
 
   /* PUBLIC: whose lamp is on. Every panel in the box: share = 0 no light in any
      of them, 0..1 that share of them lit (at least one, the same ones every
@@ -543,12 +635,12 @@
       if (a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1 || inside && !inside(a[o + 12], a[o + 14], !!KEEP[id])) return;
       var s = Math.sin(a[o + 12] * 12.9898 + a[o + 13] * 78.233 + a[o + 14] * 37.719) * 43758.5453, h = s - Math.floor(s);
       if (h < low) { low = h; pick = found.length; }
-      found.push([im, a, o, h, !!sv]);
+      found.push([im, a, o, h, !!sv, im.geometry.attributes.aRoom.array[i * 4 + 1] > 0]);
     });
     for (var j = 0; j < found.length; j++) {
       var f = found[j], b = f[1], q = f[2], zx = b[q + 8], zy = b[q + 9], zz = b[q + 10], len = Math.sqrt(zx * zx + zy * zy + zz * zz);
       if (!(len > 1e-4)) continue;
-      var want = share == null ? 1 : share > 0 && (f[3] < share || j === pick) ? 2 : 0.5;
+      var want = share == null ? 1 : share > 0 && (f[3] < share || j === pick || f[5]) ? 2 : 0.5;      // (a shop's panes look into one room: all of them, or none)
       if (Math.abs(len - want) < 0.01) continue;
       b[q + 8] = zx / len * want; b[q + 9] = zy / len * want; b[q + 10] = zz / len * want; n++;
       if (!f[4] && lampDirty.indexOf(f[0]) < 0) lampDirty.push(f[0]);
@@ -822,7 +914,7 @@
       counts[k] = 0;
       if (im.parent) im.parent.remove(im);   // re-added on next register
     });
-    total = 0; FREE = {}; KEEP = {}; made = []; GEN++;
+    total = 0; FREE = {}; KEEP = {}; made = []; GEN++; thin.length = 0;
     pgrid.clear();
     HIDDEN = {};
     CBZ.cityInteriorMend();
@@ -851,6 +943,7 @@
   var U_GLOW_MAX_DIST = { value: 2000 };
   var ROOM_VERT_HEAD = [
     "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;", "varying float vRoomLamp;",
+    "attribute vec4 aRoom;", "varying vec4 vRoomT;", "varying vec3 vRoomU;",
   ].join("\n");
   var ROOM_VERT = [
     "{",
@@ -870,6 +963,9 @@
     "  vRoomS = vec2(rSX, rSY);",
     "  float rSZ = length(rAZ);",                                          // whose lamp is on (cityInteriorGlowLamp): below 0 the layer's own
     "  vRoomLamp = rSZ > 1.5 ? 1.0 : (rSZ > 0.75 ? -1.0 : 0.0);",
+    "  float rI = floor(aRoom.y), rO = floor(rI / 20000.0), rD2 = floor((rI - rO * 20000.0) / 100.0);",      // packRoomSize
+    "  vRoomT = vec4(aRoom.x, aRoom.y > 0.0 ? fract(aRoom.y) : -1.0, aRoom.zw);",
+    "  vRoomU = vec3((rI - rO * 20000.0 - rD2 * 100.0) * 0.01, rD2 * 0.1, rO * 0.1);",
     "  vec3 rC = (modelMatrix * rIM[3]).xyz;",
     "  vRoomH = fract(sin(vec4(dot(rC, vec3(12.9898, 78.233, 37.719)), dot(rC, vec3(39.346, 11.135, 83.155)),",
     "                          dot(rC, vec3(73.156, 52.235, 9.151)), dot(rC, vec3(27.17, 91.03, 61.79)))) * 43758.5453);",
@@ -877,7 +973,7 @@
   ].join("\n");
   var ROOM_FRAG_HEAD = [
     "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;", "varying float vRoomLamp;",
-    "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;", "uniform vec3 uGlowEye;", "uniform float uGlowMaxDist;",
+    "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;", "uniform vec3 uGlowEye;", "uniform float uGlowMaxDist;", "uniform vec2 uVeil;", "varying vec4 vRoomT;", "varying vec3 vRoomU;",
     // ray vs axis-aligned box, entering from outside: t of the near face (or -1)
     "float roomBox(vec3 o, vec3 r, vec3 lo, vec3 hi, out vec3 n) {",
     "  vec3 ir = 1.0 / r;",
@@ -972,6 +1068,64 @@
     "  }",
     "  return col;",
     "}",
+    /* A SHOP, looked into from the street: the real room's box, a tiled or a boarded floor, a counter before the back wall,
+       rows of ceiling lights that are on while it is open, by day as well. By its look (0..15, cityInteriorGlowLook): under 10
+       boards of goods along the walls and stands down the middle; 10 to 12 a bar or a place to eat, bottles behind a long
+       counter and seats down both sides; from 13 a desk and a row of chairs. */
+    "vec3 goods(vec2 q, float row, float s) {",               // q: along the wall, height over the floor; one board every 0.42 m
+    // (one sort of a thing stands beside its like for half a metre or more: a shelf is stretches of colour, not confetti)
+    "  float b = floor(q.y / row), run = 0.55 + 0.5 * fract(b * 0.618 + s), k = floor(q.x / run + b * 0.37), i = floor(q.x / 0.13);",
+    "  vec3 h = fract(sin(vec3(k * 12.9 + b * 78.2, k * 39.3 + b * 11.1, k * 73.1 + b * 52.2) + s * 40.0) * 437.58);",
+    "  vec3 c = mix(vec3(0.16), vec3(0.46), h.x) * mix(vec3(1.0), h.y < 0.33 ? vec3(1.25, 0.80, 0.62) : h.y < 0.66 ? vec3(0.78, 0.98, 1.12) : vec3(1.08, 1.02, 0.80), 0.25 + 0.6 * h.z);",
+    "  float up = fract(q.y / row), hi = 0.55 + 0.3 * h.z; c *= 0.86 + 0.14 * fract(i * 0.618);",
+    "  return up < 0.09 ? vec3(0.42, 0.40, 0.37) : up > hi || h.x < 0.07 ? vec3(0.10, 0.10, 0.10) : c;",
+    "}",
+    "vec3 shopColor() {",
+    "  float lampOn = vRoomLamp < -0.5 ? uLit : vRoomLamp, s = vRoomT.y, s2 = fract(s * 7.31), s3 = fract(s * 13.7);",
+    "  float lx = vRoomT.z, rx = vRoomT.w, fy = -vRoomS.y * 0.5 - vRoomU.x, cy = vRoomS.y * 0.5 + vRoomU.z, D = vRoomU.y;",
+    "  vec3 o = vRoomP, r = normalize(vRoomV);",
+    "  r.z = min(r.z, -1e-3); r.x = abs(r.x) < 1e-4 ? 1e-4 : r.x; r.y = abs(r.y) < 1e-4 ? 1e-4 : r.y;",
+    "  vec3 ir = 1.0 / r;",
+    "  float tx = ((r.x > 0.0 ? rx : lx) - o.x) * ir.x, ty = ((r.y > 0.0 ? cy : fy) - o.y) * ir.y, tz = (-D - o.z) * ir.z;",
+    "  float t = min(min(tx, ty), tz);",
+    "  vec3 p = o + r * t, n, alb;",
+    "  float h = p.y - fy, mid = (lx + rx) * 0.5, wide = rx - lx;",
+    "  bool lampHere = false, eats = s > 0.625 && s < 0.8125, desk = s >= 0.8125;",
+    "  float cw = min(eats ? 3.4 : 1.9, wide * 0.3), cx = mid + (s2 - 0.5) * wide * 0.3;",
+    "  vec3 wall = eats ? mix(vec3(0.66, 0.55, 0.42), vec3(0.62, 0.60, 0.54), step(0.5, s2)) : mix(vec3(0.66, 0.64, 0.60), vec3(0.56, 0.61, 0.61), step(0.5, s2));",
+    "  if (t == ty && r.y > 0.0) {",
+    "    n = vec3(0.0, -1.0, 0.0); alb = vec3(0.62, 0.62, 0.60);",
+    "    vec2 g = fract(vec2(p.x / 2.4, p.z / 2.7)); lampHere = g.x > 0.3 && g.x < 0.8 && g.y > 0.35 && g.y < 0.6;",
+    "  } else if (t == ty) {",
+    "    n = vec3(0.0, 1.0, 0.0); vec2 g = fract(p.xz / 0.6);",
+    "    alb = s3 < 0.45 || eats ? vec3(0.27, 0.17, 0.10) * (0.85 + 0.3 * step(0.5, fract(p.x * 3.1))) : vec3(0.44, 0.43, 0.41) * (g.x < 0.03 || g.y < 0.03 ? 0.75 : 1.0);",
+    "  } else {",
+    "    bool back = t == tz; n = back ? vec3(0.0, 0.0, 1.0) : vec3(-sign(r.x), 0.0, 0.0);",
+    "    alb = h > 2.15 || h < 0.12 || desk || (back ? eats && abs(p.x - cx) > cw : eats || p.z > -1.3) ? wall : goods(vec2(back ? p.x : p.z, h - 0.12), 0.42, s);",
+    // (a dado below, and a board or a picture every few metres above it)
+    "    if ((eats || desk) && h < 1.0) alb *= 0.72;",
+    "    if ((eats || desk) && h > 1.35 && h < 1.95 && (back ? abs(p.x - cx) > cw : true) && fract((back ? p.x : p.z) / 2.7 + s2) < 0.3) alb = mix(vec3(0.14, 0.12, 0.10), vec3(0.34, 0.36, 0.38), s3);",
+    "  }",
+    "  vec3 bn; float tb;",
+    "  tb = roomBox(o, r, vec3(cx - cw, fy, -D + 1.1), vec3(cx + cw, fy + 1.02, -D + 1.75), bn);",
+    "  if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; lampHere = false; alb = bn.y > 0.5 ? vec3(0.42, 0.40, 0.36) : mix(vec3(0.20, 0.13, 0.08), vec3(0.24, 0.26, 0.28), step(0.5, s3)); }",
+    "  if (D > 6.0) for (int i = 0; i < 2; i++) {",
+    "    float gx = mid + (i == 0 ? -1.0 : 1.0) * wide * (eats || desk ? 0.5 : 0.19), gh = eats ? 0.92 : desk ? 0.5 : 1.36, gw = eats ? 0.9 : desk ? 0.55 : 0.4;",
+    "    tb = roomBox(o, r, vec3(gx - gw, fy, -D + 3.4), vec3(gx + gw, fy + gh, -2.1), bn);",
+    "    if (tb > 0.0 && tb < t) {",
+    "      t = tb; p = o + r * t; n = bn; lampHere = false; h = p.y - fy;",
+    "      alb = eats || desk ? mix(vec3(0.24, 0.09, 0.07), vec3(0.13, 0.17, 0.20), step(0.5, s2)) * (bn.y > 0.5 ? 1.2 : 0.9) : bn.y > 0.5 ? vec3(0.36, 0.35, 0.33) : goods(vec2(abs(bn.x) > 0.5 ? p.z : p.x, h), 0.44, s2);",
+    "    }",
+    "  }",
+    "  float e = min(min(p.x - lx, rx - p.x), p.z + D); e = min(e, min(p.y - fy, cy - p.y) + (n.y != 0.0 ? 9.0 : 0.0));",
+    "  float ao = 0.62 + 0.38 * smoothstep(0.0, 0.5, max(e, 0.0));",
+    "  float day = (0.24 + 0.46 * exp(p.z * 0.26)) * (n.y > 0.5 ? 1.2 : n.y < -0.5 ? 0.6 : 1.0);",
+    "  float lamp = (n.y > 0.5 ? 0.62 : n.y < -0.5 ? 0.30 : 0.50) * lampOn;",
+    "  vec3 lampCol = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.84, 0.62), uWarm);",
+    "  vec3 col = alb * ao * (day * (1.0 - uGlow) + lamp * mix(0.55, 1.0, uGlow) * lampCol + 0.012);",
+    "  if (lampHere) col = mix(vec3(0.42), lampCol * 1.6, lampOn);",
+    "  return col;",
+    "}",
   ].join("\n");
   function roomShader(shader, renderer) {
     var m = this;
@@ -980,13 +1134,17 @@
     shader.uniforms.uWarm = m.userData.uWarm;
     shader.uniforms.uGlowEye = U_GLOW_EYE;
     shader.uniforms.uGlowMaxDist = U_GLOW_MAX_DIST;
+    if (!U_VEIL.value) U_VEIL.value = new THREE.Vector2(VEIL.near, VEIL.far);
+    shader.uniforms.uVeil = U_VEIL;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\n" + ROOM_VERT_HEAD)
       .replace("#include <project_vertex>", "#include <project_vertex>\n" + ROOM_VERT);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + ROOM_FRAG_HEAD)
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );",
-        "if (length(vRoomW.xz - uGlowEye.xz) > uGlowMaxDist || (uGlowEye.y > 70.0 && (uGlowEye.y - vRoomW.y) > uGlowMaxDist)) discard;\nvec4 diffuseColor = vec4( roomColor(), 1.0 );");
+        "if (length(vRoomW.xz - uGlowEye.xz) > uGlowMaxDist || (uGlowEye.y > 70.0 && (uGlowEye.y - vRoomW.y) > uGlowMaxDist)) discard;\n" +
+        "float veil = 1.0 - vRoomT.x * (1.0 - smoothstep(uVeil.x, uVeil.y, distance(vRoomW, cameraPosition)));\nif (veil < 0.004) discard;\n" +
+        "vec4 diffuseColor = vec4( vRoomT.y >= 0.0 ? shopColor() : roomColor(), veil );");
   }
 
   // throttled updater — a few Hz is plenty for a dusk ramp. 0.34 = order slot
@@ -1011,8 +1169,9 @@
     }
     return any;
   }
-  CBZ.onUpdate(0.34, function () {
+  CBZ.onUpdate(0.34, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;
+    if (thin.length) thinOut(dt);
     if (CBZ.sight) {
       var SG = CBZ.sight();
       if (SG) {

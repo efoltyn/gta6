@@ -232,13 +232,13 @@
         if (!motelOf(lot)) return;
         const L = live();
         if (L && L.lot === lot) add("lodging-room", "Your room, " + L.motel, function (vv) { say(vv, "Room " + L.motel + ", along the walk."); });
-        else for (const k of ["good", "cheap"]) if (CBZ.cityMotelRoomFree(lot, k)) add("lodging-" + k, (k === "good" ? "Room by the office " : "The cheap room ") + fmt$(ask(k)), function (vv) { rentMotel(vv, lot, k); });
+        else for (const k of ["good", "cheap"]) if (CBZ.cityMotelRoomFree(lot, k)) add("lodging-" + k, (k === "good" ? "Good room " : "Cheap room ") + fmt$(ask(k)), function (vv) { rentMotel(vv, lot, k); });
         return;
       }
       if (kind !== "lodging" || !planOf(lot)) return;
       const L = live();
       if (L && L.lot === lot) { add("lodging-room", "Your room, " + (L.room.n || ""), function (vv) { say(vv, "Room " + (L.room.n || "") + ". " + where(L.room) + "."); }); return; }
-      add("lodging-room", "A room for the night " + fmt$(rate()), function (vv) { rent(vv, lot); });
+      add("lodging-room", "Room " + fmt$(rate()), function (vv) { rent(vv, lot); });
     });
   }
   /* BY THE THUMB, as at the landlady's hatch (city/innhour.js): on a phone the two rooms were a tap on the

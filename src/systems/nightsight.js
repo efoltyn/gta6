@@ -306,16 +306,21 @@
     }
     return YOU.in ? Object.assign(BOX, { cx: (YOU.x0 + YOU.x1) / 2, cz: (YOU.z0 + YOU.z1) / 2, c: 1, s: 0, hx: (YOU.x1 - YOU.x0) / 2, hz: (YOU.z1 - YOU.z0) / 2, y0: y - 1, y1: YOU.lid, soft: 3 }) : null;
   }
-  /* Through its window: the nearest building whose rooms are fitted out (within some nine metres: city/fitout.js) and lit.
-     Its painted walls give off their own light; whoever stands in it, its doors and whatever else is plain did not, and
-     from the path a lit living room had a black figure in it. Inside its outer walls only: the porch is still the night. */
-  const PEEK = { cx: 0, cz: 0, c: 1, s: 0, hx: 0, hz: 0, y0: 0, y1: 0, soft: 0.05 };
+  /* Through their windows: the three nearest houses whose rooms are fitted out (city/fitout.js: as far as their glass shows
+     them) and lit. Their painted walls give off their own light; whoever stands in one, its doors and whatever else is plain
+     did not, and from the path a lit living room had a black figure in it. Inside its outer walls only: the porch is still
+     the night. (One was enough while a room stood from nine metres in; from across a street one looks into three shops.) */
+  const PEEK = [0, 1, 2].map(function () { return { cx: 0, cz: 0, c: 1, s: 0, hx: 0, hz: 0, y0: 0, y1: 0, soft: 0.05 }; }), peeks = [], also = [];
+  const SEEN = CBZ.roomVeil ? CBZ.roomVeil.far : 34;
   function peekBox() {
-    const L = CBZ.fitoutLive ? CBZ.fitoutLive() : null; let best = null;
-    if (L) for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && q.b && q.b.w > 0 && q.b.d > 0 && Number.isFinite(q.b.ox) && !q.b._down && (!best || q.dist < best.dist) && (!q.lot || lightsOn({ b: q.b, l: q.lot }))) best = q; }
-    if (!best) return null;
-    const b = best.b, oy = Number.isFinite(b.oy) ? b.oy : 0, a = +b.frameYaw || 0;
-    return Object.assign(PEEK, { cx: b.ox, cz: b.oz, c: Math.cos(a), s: Math.sin(a), hx: b.w / 2 - 0.16, hz: b.d / 2 - 0.16, y0: oy - 0.3, y1: oy + (b.h || 4) - 0.1 });
+    const L = CBZ.fitoutLive ? CBZ.fitoutLive() : null; peeks.length = also.length = 0;
+    if (L) for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && q.b && q.b.w > 0 && q.b.d > 0 && Number.isFinite(q.b.ox) && !q.b._down && q.dist < SEEN && (!q.lot || lightsOn({ b: q.b, l: q.lot }))) peeks.push(q); }
+    peeks.sort(function (a, b) { return a.dist - b.dist; });
+    for (let i = 0; i < Math.min(3, peeks.length); i++) {
+      const b = peeks[i].b, oy = Number.isFinite(b.oy) ? b.oy : 0, a = +b.frameYaw || 0;
+      Object.assign(PEEK[i], { cx: b.ox, cz: b.oz, c: Math.cos(a), s: Math.sin(a), hx: b.w / 2 - 0.16, hz: b.d / 2 - 0.16, y0: oy - 0.3, y1: oy + (b.h || 4) - 0.1 }); if (i) also.push(PEEK[i]);
+    }
+    return peeks.length ? PEEK[0] : null;
   }
   function powered(l) {
     const b = l.building, S = CBZ.structure;
@@ -477,7 +482,7 @@
     const pl = rig.place;
     if (!city() || !(rig.nightWeight(+CBZ.sunHeight || 0) > 0 || (CBZ.nightAmount || 0) > 0.05)) {
       if (pl.town || pl.room || pl.lit) pl.town = pl.room = pl.lit = 0;
-      askT = 0; pl.roof = 0; pl.peek = null; YOU.in = false; HERE.r = HERE.f = null; HERE.on = true; NS.unlit = 0;
+      askT = 0; pl.roof = 0; pl.peek = pl.peeks = null; YOU.in = false; HERE.r = HERE.f = null; HERE.on = true; NS.unlit = 0;
       return;
     }
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
@@ -492,7 +497,7 @@
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
       HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P) : null; HERE.on = !r || !onFoot || lightsOn(r);
       pl.roof = r || YOU.in ? 1 : 0;
-      pl.peek = r || YOU.in || !onFoot || lampsUp() < 0.5 ? null : peekBox();
+      pl.peek = r || YOU.in || !onFoot || lampsUp() < 0.5 ? null : peekBox(); pl.peeks = pl.peek ? also : null;
       const bx = setBox(P.y); if (bx) pl.box = bx;                // (kept while the light fades: the eye leaves a room, the room stays where it is)
     }
     if (askT <= 0) {

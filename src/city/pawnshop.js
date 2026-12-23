@@ -49,8 +49,6 @@
   const THREE = window.THREE;
   const g = CBZ.game;
 
-  const VIS_R = 55;          // display group draws only when you're near the shop
-  const DRESS_R = 45;        // past the draw gate, with room to build it unseen without mid-drive spikes
   const REACH = 3.0;         // you deal at the counter's arm-length
   const SHELF_REACH = 6.0;   // the shelves behind the counter, across it
   const LOOK_DOT = 0.66;     // act on the desk you're LOOKING at
@@ -102,6 +100,7 @@
   }
   function disposeStore(S) {
     if (!S || S.dead) return;
+    if (S.making) S.making.drop();
     S.dead = true;
     if (S.offer) cancelOffer(S, true);
     if (S.till) S.till.dropAll();
@@ -111,13 +110,13 @@
     if (S.clerk && S.clerk.dispose) S.clerk.dispose();
     // the loan window's glass is city glass: it goes back with the store
     if (S.panes.length && CBZ.cityGlassRelease) CBZ.cityGlassRelease(S.panes);
-    S.group = null; S.goods = []; S.panes = [];
+    S.group = S.shelf = S.afar = null; S.plain = false; S.goods = []; S.panes = [];
   }
   // a frame-aligned rect (frame origin, yaw, local half sizes) as a world AABB
   function solidLocal(S, k, lx, lz, hw, hd, y0, y1) {
     const a = k.world(lx - hw, lz - hd), b = k.world(lx + hw, lz + hd);
     const c = { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), y0: y0, y1: y1 };
-    CBZ.colliders.push(c); S.cols.push(c);
+    SF().wall(S, c);
   }
 
   /* ---- THE ROOM ---------------------------------------------------------
@@ -128,11 +127,11 @@
      a stainless deal tray, the till behind it); the back wall's shelving
      bays and their goods, the guitars at the two ends, an orange neon dollar
      sign on a black board above the run (a lit sign, no invented words). */
-  function buildDisplays(S) {
+  function* buildDisplays(S) {
     const K = CBZ.storeFixtureKit;
     if (!K) return;
     const group = new THREE.Group();
-    group.name = "pawn-shop";
+    group.name = "pawn-shop"; group.visible = false;
     S.group = group;
     (S.root || CBZ.scene).add(group);
     const FY = S.FY, C = S.C, L = S.L, CD = S.CD, sellX = S.sellX, loanX = S.loanX;
@@ -153,7 +152,7 @@
     const CASE_GOODS = [["Omega", sellX - cLen * 0.36, deck + 0.017, -0.04], ["Rolex", sellX - cLen * 0.2, deck + 0.017, -0.04],
       ["Diamond Ring", sellX + cLen * 0.05, deck + 0.025, -0.06], ["Gold Chain", sellX + cLen * 0.3, deck + 0.002, 0.0],
       ["Phone", sellX - cLen * 0.05, deck, 0.13]];
-    for (const cg of CASE_GOODS) caseGood(S, group, k, cg[0], cg[1], cg[2], cg[3]);
+    for (const cg of CASE_GOODS) { caseGood(S, group, k, cg[0], cg[1], cg[2], cg[3]); yield; }
 
     // ---- LOAN end: the teller cage ----
     const TW = Math.min(1.3, L * 0.42), TOP = FY + 2.3, STEEL = 0x3b4048;
@@ -181,10 +180,11 @@
     k.box(loanX, top + 0.006, zc + 0.02, 0.34, 0.012, 0.42, 0xc0c5ca, "metal");             // stainless deal tray
     for (const sx of [-1, 1]) k.box(loanX + sx * 0.165, top + 0.028, zc + 0.02, 0.01, 0.034, 0.42, 0xc0c5ca, "metal");
     K.till(k, loanX, top, CD);
-    k.build(group);
+    yield* k.buildSteps(group);
 
     // ---- the gun case, past the counter's sell end ----
     buildGunCase(S, group, K, R);
+    yield;
 
     // ---- the back wall: shelving bays, guitars, the neon sign ----
     const W0 = S.wall;
@@ -192,31 +192,50 @@
     const shelfW = S.runMax;
     const bays = Math.max(1, Math.min(4, Math.floor((shelfW - 1.1) / 1.2)));
     const runW = bays * 1.2;
-    buildShelving(S, group, wallK, runW, bays, FY, R);
+    yield* buildShelving(S, group, wallK, runW, bays, FY, R);
     hangGuitar(S, group, K, W0, -(runW / 2 + 0.34), FY, true);
     hangGuitar(S, group, K, W0, runW / 2 + 0.34, FY, false);
     buildNeon(wallK, 0, FY + 2.52);
-    wallK.build(group);
+    yield;
+    yield* wallK.buildSteps(group);
     // the shelving is solid for walkers
     solidLocal(S, wallK, 0, 0.23, runW / 2, 0.23, FY - 0.1, FY + 2.1);
     // ---- racks on the shop floor, either side of the way to the counter
-    if (S.floorRuns) for (const f of S.floorRuns) floorRack(S, group, K, f, FY, R);
+    if (S.floorRuns) for (const f of S.floorRuns) yield* floorRack(S, group, K, f, FY, R);
     if (S.kind === "city" && CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("pawn-shop", S.lot.building, group);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
 
   /* ---- THE GOODS ---------------------------------------------------------
      A good is its own small group (it leaves the shelf in your hand) built
      by its own kit in the shelf's frame; a slot record carries what it is,
      what it costs and where it stands. */
+  /* FROM ACROSS THE STREET, ON A PHONE: forty things on the shelves are eight hundred little meshes, each a draw. Past twenty
+     metres, where a handle is half a pixel, each is the one mesh it is when it lies on the pavement (itemassets.js bakeGroup). */
+  const FARGEO = new Map(), PHONE = CBZ.deviceClass === "phone";
+  function shelf(S, group, name) {
+    if (!S.shelf) { S.shelf = new THREE.Group(); S.shelf.name = "pawn-goods"; group.add(S.shelf); if (PHONE) { S.afar = new THREE.Group(); S.afar.name = "from afar"; S.afar.visible = false; group.add(S.afar); } }
+    return S.shelf;
+  }
+  function afar(S, s) {
+    if (!S.afar || !CBZ.itemAssetBakeGroup || !CBZ.itemAssetVCMat) return;
+    let geo = FARGEO.get(s.name); if (geo === undefined) { try { geo = CBZ.itemAssetBakeGroup(s.model) || null; } catch (e) { geo = null; } FARGEO.set(s.name, geo); }
+    if (!geo || geo.userData.paper) return;
+    const m = s.far = new THREE.Mesh(geo, CBZ.itemAssetVCMat()); s.model.updateMatrix(); m.matrixAutoUpdate = false; m.matrix.copy(s.model.matrix); m.matrixWorldNeedsUpdate = true; m.name = "from afar"; S.afar.add(m);
+  }
+  function lookFrom(S) {
+    if (!S.afar) return;
+    const plain = S.off > (S.plain ? 19 : 20); if (plain !== !!S.plain) { S.plain = plain; S.shelf.visible = !plain; S.afar.visible = plain; }
+    if (plain) for (const s of S.goods) if (s.far) s.far.visible = !!s.model && s.model.visible && s.model.parent === S.shelf;
+  }
   function addGood(S, group, name, model, wp, y, reach, price) {
     const e = econ(), it = e && e.ITEMS[name];
     if (!it || !model) return null;
-    group.add(model);
+    shelf(S, group, name).add(model);
     const s = { good: true, store: S, name: name, model: model, x: wp.x, y: y, ay: y, ar: 0.14, z: wp.z, reach: reach || SHELF_REACH, dot: 0.6,
                 price: price || Math.max(1, Math.round((it.value || 0) * RESALE)), sold: false, held: false, restockT: 0,
                 gun: !!it.gun };
     S.goods.push(s);
+    afar(S, s);
     return s;
   }
   // A SHELF GOOD IS THE CATALOG'S OWN MODEL (city/itemassets.js): the amp on
@@ -300,7 +319,7 @@
   // inventory. Frame: +X along the wall, +Z out of the wall, y absolute.
   const DEPTH = 0.44;
   const BOARDS = [0.12, 0.58, 1.04, 1.5, 1.94];
-  function buildShelving(S, group, k, runW, bays, FY, R) {
+  function* buildShelving(S, group, k, runW, bays, FY, R) {
     const STEEL = 0x5a6068, OAK = 0x8a6a44;
     for (let i = 0; i <= bays; i++) {
       const x = -runW / 2 + i * 1.2;
@@ -330,13 +349,14 @@
         let what = row[j];
         if (what === "tv" && Math.abs(x0) < 0.55) what = "speakers";
         stockBoard(S, group, k, what, x0 + (R() - 0.5) * 0.1, FY + BOARDS[j] + 0.011, R);
+        yield;
       }
     }
   }
   // A LOW RACK, both sides stocked (on a phone the side to the aisle): what the
   // town has pawned, where you can pick it up and look at it. The floor in
   // front of the counter was bare from wall to wall.
-  function floorRack(S, group, K, f, FY, R) {
+  function* floorRack(S, group, K, f, FY, R) {
     const LOW = [0.12, 0.56, 1.0], n = f.bays, W = n * 1.2;
     const ROWS = [["amp", "drill", "camera"], ["toolbox", "boombox", "phones"], ["speakers", "toolbox", "laptops"], ["boombox", "amp", "drill"]];
     for (let q = 0; q < (CBZ.deviceClass === "phone" ? 1 : 2); q++) {
@@ -344,8 +364,8 @@
       for (let i = 0; i <= n; i++) for (const z of [0.02, DEPTH - 0.02]) k.box(-W / 2 + i * 1.2, FY + 0.56, z, 0.035, 1.12, 0.035, 0x5a6068, "metal");
       for (const y of LOW) { k.box(0, FY + y, DEPTH / 2, W, 0.022, DEPTH, 0x8a6a44); k.box(0, FY + y - 0.006, DEPTH + 0.004, W, 0.034, 0.008, 0xefefe9); }
       if (!q) solidLocal(S, k, 0, 0, W / 2, DEPTH, FY - 0.1, FY + 1.15);
-      for (let i = 0; i < n; i++) for (let j = 0; j < LOW.length; j++) stockBoard(S, group, k, ROWS[(i + q * 2 + f.k) % ROWS.length][j], -W / 2 + i * 1.2 + 0.6 + (R() - 0.5) * 0.1, FY + LOW[j] + 0.011, R);
-      k.build(group);
+      for (let i = 0; i < n; i++) for (let j = 0; j < LOW.length; j++, yield) stockBoard(S, group, k, ROWS[(i + q * 2 + f.k) % ROWS.length][j], -W / 2 + i * 1.2 + 0.6 + (R() - 0.5) * 0.1, FY + LOW[j] + 0.011, R);
+      yield* k.buildSteps(group);
     }
   }
   // one board's goods: the pickable ones each in their own group, the boxed
@@ -729,21 +749,24 @@
     for (const s of sellable(false)) if (s.it.tag !== "weapon") t += fencePrice(s.name) * s.n;
     return t;
   }
-  function offerVerb(i) {
-    return {
-      id: "pawn-offer-" + i, slot: i === 0 ? "e" : undefined, prio: 6 - i * 0.1,
-      label: () => { const t = sellable(false)[i]; return t ? "Sell " + t.name : "Sell"; },
-      canShow: (d) => d.mode === "sell" && !d.store.offer && !!d.store.till && d.store.till.open() && sellable(false).length > i,
-      onSelect: (d) => { const t = sellable(false)[i]; if (t) offerItem(d.store, t.name); },
-    };
+  /* ONE WORD LEADS TO THE NEXT (city/interactions.js `next`): at the sell end "Sell" leads to what (the two he would pay
+     most for, and All), what is chosen sits on his counter and the offer is Accept / Reject, nothing else. At the loan end
+     "Pawn", and "Redeem" only with a ticket (which one, when there are several). */
+  const kept = (raw) => (t, c) => { const s0 = typeof raw === "function" ? raw(t, c) : raw; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s0); return s0; };
+  const word = (id, label, fn, next) => ({ id, label: kept(label), fn, next, say: true });
+  const sellable3 = () => sellable(false).filter((s) => s.it.tag !== "weapon");
+  function offerSet(d) {
+    if (!d.store.offer) return [];
+    return [word("pawn-accept", "Accept", () => acceptOffer(d.store)), word("pawn-decline", "Reject", () => cancelOffer(d.store, false))];
   }
-  function redeemVerb(i) {
-    return {
-      id: "pawn-redeem-" + i, slot: "e", prio: 4 - i * 0.1,
-      label: () => { const t = liveTickets()[i]; return t ? "Redeem " + t.name + " " + fmt$(t.redeem) : "Redeem"; },
-      canShow: (d) => d.mode === "loan" && !!d.store.till && d.store.till.open() && liveTickets().length > i,
-      onSelect: () => { const t = liveTickets()[i]; if (t) redeemTicket(t); },
-    };
+  function sellSet(d) {
+    const list = sellable(false), all = sellable3().length > 1, L = [];
+    for (const s of list.slice(0, all ? 2 : 3)) L.push(word("pawn-offer-" + L.length, s.name, () => offerItem(d.store, s.name), () => offerSet(d)));
+    if (all) L.push(word("pawn-sell-all", "All " + fmt$(sellAllTotal()), () => sellAll(d.store)));
+    return L;
+  }
+  function ticketSet() {
+    return liveTickets().slice(0, 3).map((t, i) => word("pawn-redeem-" + i, t.name + " " + fmt$(t.redeem), () => redeemTicket(t)));
   }
   const _list = [];
   let fixturesWired = false;
@@ -773,21 +796,22 @@
           canShow: (d) => !!d.good && !d.sold && !d.held && !d._taking, onSelect: takeGood },
         { id: "pawn-return", slot: "e", prio: 6, label: "Put back",
           canShow: (d) => !!d.good && d.held && !!(d.store.till && d.store.till.holding(d)), onSelect: returnGood },
-        // his number for what is on the counter
-        { id: "pawn-accept", slot: "e", prio: 8, forceYes: true, label: (d) => "Take " + fmt$(d.store.offer.price),
+        // his number for what is on the counter: Accept / Reject, alone (said again if the words went)
+        { id: "pawn-accept", slot: "e", prio: 8, forceYes: true, say: true, label: kept("Accept"),
           canShow: (d) => d.mode === "sell" && !!d.store.offer && open(d), onSelect: (d) => acceptOffer(d.store) },
-        { id: "pawn-decline", prio: 4, label: "No deal",
+        { id: "pawn-decline", prio: 4, say: true, label: kept("Reject"),
           canShow: (d) => d.mode === "sell" && !!d.store.offer, onSelect: (d) => cancelOffer(d.store, false) },
-        offerVerb(0), offerVerb(1), offerVerb(2),
-        { id: "pawn-sell-all", prio: 3, forceYes: true, label: () => "Sell all " + fmt$(sellAllTotal()),
-          canShow: (d) => d.mode === "sell" && !d.store.offer && open(d) && sellable(false).filter((s) => s.it.tag !== "weapon").length > 1,
-          onSelect: (d) => sellAll(d.store) },
+        { id: "pawn-sell", slot: "e", prio: 6, forceYes: true, say: true, label: kept("Sell"),
+          canShow: (d) => d.mode === "sell" && !d.store.offer && open(d) && sellable(false).length > 0, onSelect: () => {}, next: (d) => sellSet(d) },
         // the loan end
-        { id: "pawn-loan", slot: "e", prio: 6, forceYes: true,
-          label: () => { const t = sellable(true)[0]; return t ? "Pawn " + t.name + " " + fmt$(loanOffer(t.name).principal) : "Pawn"; },
+        { id: "pawn-loan", slot: "e", prio: 6, forceYes: true, say: true,
+          label: kept(() => { const t = sellable(true)[0]; return t ? "Pawn " + t.name + " " + fmt$(loanOffer(t.name).principal) : "Pawn"; }),
           canShow: (d) => d.mode === "loan" && open(d) && sellable(true).length > 0,
           onSelect: () => { const t = sellable(true)[0]; if (t) pawnLoan(t.name); } },
-        redeemVerb(0), redeemVerb(1), redeemVerb(2),
+        { id: "pawn-redeem", slot: "e", prio: 4, say: true,
+          label: kept(() => { const L = liveTickets(); return L.length === 1 ? "Redeem " + L[0].name + " " + fmt$(L[0].redeem) : "Redeem"; }),
+          canShow: (d) => d.mode === "loan" && !!d.store.till && d.store.till.open() && liveTickets().length > 0,
+          onSelect: () => { const L = liveTickets(); if (L.length === 1) redeemTicket(L[0]); }, next: () => (liveTickets().length > 1 ? ticketSet() : []) },
       ],
     });
   }
@@ -911,10 +935,9 @@
       clerk: SF() ? SF().cityClerk(lot) : null, where: CBZ.cityPlaceKey ? CBZ.cityPlaceKey(lot) : "city" }));
     return cityStore;
   }
-  function dress(S) {
+  function dress(S, now) {
     if (!S || S.dressed || S.dead || isHostDown(S.lot, S.lot && S.lot.building)) return;
-    S.dressed = true;
-    buildDisplays(S);
+    SF().stand(S, buildDisplays, now);
   }
 
   /* ---- THE TOWNS' PAWN SHOPS: the same room (city/towngen.js plans a town
@@ -1002,10 +1025,11 @@
     }
     for (const s of S.goods) if (s.sold) { s.restockT -= dt; if (s.restockT <= 0) setSold(s, false); }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
-    const skipDress = !!(P._aircraft && P.pos.y > 25) || !!(P.driving && Math.abs(P.speed || 0) > 8);
-    if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R) dress(S);
-    const near = d2 < VIS_R * VIS_R;
+    const far = SF().range(S);
+    if (!S.dressed && far) dress(S);
+    const near = S.dressed && far > 1;
     if (S.group && S.group.visible !== near) S.group.visible = near;
+    if (near) lookFrom(S);
     S.near = near;
     const inside = S.inStore(P.pos.x, P.pos.z);
     if (S.clerk && S.clerk.look) S.clerk.look(inside ? P.pos.x : null, P.pos.z);
@@ -1014,6 +1038,7 @@
     // walked off from his counter, or he is gone: your piece comes back with you
     if (S.offer && (!inside || P.dead || !S.till || !S.till.open() || Math.hypot(P.pos.x - S.sellDesk.x, P.pos.z - S.sellDesk.z) > 5)) cancelOffer(S, true);
   }
+  SF().part(STORES);
   CBZ.onUpdate(39, function (dt) {
     // persistence wrap+hydrate run EVERY frame, regardless of mode: the ledger
     // can be swapped (load/respawn/MP-adopt) while we're outside the city too.
@@ -1085,7 +1110,7 @@
   // plain description, its displays built now, no city and no clerk
   CBZ.pawnShopBuildNow = function (d) {
     const S = makeStore(Object.assign({ kind: "lab", where: "city", inStore: function () { return false; } }, d));
-    buildDisplays(S);
+    SF().stand(S, buildDisplays, true); if (S.group) S.group.visible = true;
     return S;
   };
   CBZ.pawnShops = function () {

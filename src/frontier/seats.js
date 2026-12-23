@@ -82,8 +82,8 @@
     // and on two small poles across the walk the flags of its friends (moves.js: a pact)
     if(C.flags&&C.flags.pole)F.realm.of(s.i).allies.slice(0,2).forEach((a,n)=>{const x=-fx-n*2.6,w=W(s,x,fz);C.flags.pole(A.root,{x:w.x,y:0,z:w.z,height:q.pole*.66,base:true,finial:"ball",id:F.realm.id(a)});K.solid(x-.35,x+.35,fz-.35,fz+.35,0,3);});
     for(let i=0;i<k*2;i++)post((i%2?-1:1)*(wide+1),p0+4+Math.floor(i/2)*(k===3?6.4:9),2.9);
-    // its name by the walk, on stone
-    {const x=-(wide+3.6),z=HD-.6-(k>1?2.4:0),w=W(s,x,z+.22);box("stone",x,.75,z,4.2,1.5,.38);box("cap",x,1.56,z,4.5,.12,.56);K.solid(x-2.1,x+2.1,z-.2,z+.2,0,1.6);if(F.board)F.board(A,F.realm.name(s.i).toUpperCase(),3.8,.5,w.x,.86,w.z,s.ry,"#b9b2a3","#23272b");}
+    // its name by the walk, on stone: in front of the railing (it stood two metres behind it, and the bars and the gate pier cut across the board from the road)
+    {const x=-(wide+3.6),z=HD-(k>1?.4:.6),w=W(s,x,z+.22);box("stone",x,.75,z,4.2,1.5,.38);box("cap",x,1.56,z,4.5,.12,.56);K.solid(x-2.1,x+2.1,z-.2,z+.2,0,1.6);if(F.board)F.board(A,F.realm.name(s.i).toUpperCase(),3.8,.5,w.x,.86,w.z,s.ry,"#b9b2a3","#23272b");}
     if(k===1)return done();
     // ---- a railing to the road, brick piers, hedges round the rest
     const gate=k===3?4:3,zf=HD-1,xs=HW-1.6,zb=-HD+1.4,h=k===3?2.2:1.7,step=k===3?6:7;
@@ -147,22 +147,26 @@
     if(o.allies.length)L.push("We have a pact with "+o.allies.map(Q.short).join(" and ")+".");return L;
   };
   const NEXT=(i,what)=>{const Q=F.realm,k=Q.size(i,what),n=Q.STEPS[what][k];return n==null?0:Math.max(0,n-Q.of(i).put[what]);};
-  let turn=0,naming=-1;
-  /* the desk of a town he has taken: who governs there, and whether it goes free */
-  function held(i){
-    const Q=F.realm,T=F.taken;if(naming===i)return{name:"Governor",set:[["doctor","Name doctor"],["soldier","Name soldier"],["trader","Name trader"]].map(([k,l])=>({id:"gov-"+k,label:l,fn(){const n=T.name(k,i);naming=-1;if(n)say(n+". "+({doctor:"They like him here. Not much will come in.",soldier:"Does as told. They will not love it here.",trader:"The money will come. So will the trouble."})[k],4.5);}})).concat([{id:"gov-back",label:"Back",fn(){naming=-1;}}])};
-    return{name:Q.short(i),set:[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}].concat(T&&T.name?[{id:"seat-gov",label:"Governor",fn(){naming=i;}}]:[],[{id:"seat-free",label:"Free town",fn(){const n=Q.short(i);if(!(C.smallWar&&C.smallWar.free&&C.smallWar.free(i)))Q.free(i);if(F.favor)F.favor(i,40,"He gave it back to us. Who does that?","gave");say(n+" is its own again.",4);}}])};
+  /* ONE WORD LEADS TO THE NEXT (city/interactions.js then). What stands on a desk: Report; Treasury, and then what to do with it;
+     Countries, and then those that matter today (moves.js). On the desk of a town he has taken: Report, Governor, Free town. */
+  let turn=0;const report=i=>({id:"seat-read",label:"Report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}),desk=s=>({id:"seat-"+s.i,x:s.desk.x,y:.9,z:s.desk.z,i:s.i}),after=(s,set,name)=>F.then(desk(s),set,{name,reach:3.4,secs:30});
+  const GOVERNOR={doctor:["Name doctor","They like him here. Not much will come in."],soldier:["Name soldier","Does as told. They will not love it here."],trader:["Name trader","The money will come. So will the trouble."]};
+  function held(s){
+    const i=s.i,Q=F.realm,T=F.taken;
+    return{name:Q.short(i),set:[report(i)].concat(T&&T.name?[{id:"seat-gov",label:"Governor",fn(){after(s,["doctor","soldier","trader"].map(k=>({id:"gov-"+k,label:GOVERNOR[k][0],fn(){const n=T.name(k,i);if(n)say(n+". "+GOVERNOR[k][1],4.5);}})),Q.short(i));}}]:[],[{id:"seat-free",label:"Free town",fn(){const n=Q.short(i);if(!(C.smallWar&&C.smallWar.free&&C.smallWar.free(i)))Q.free(i);if(F.favor)F.favor(i,40,"He gave it back to us. Who does that?","gave");say(n+" is its own again.",4);}}])};
   }
   // what one can take out of a treasury that is one's own to sign for: once a day, and people can count
   const TAKE=i=>Math.min(8e3,Math.floor(F.realm.money(i)*.06/500)*500);
+  function treasury(i){
+    const Q=F.realm,L=[];for(const [what,word] of [["house","Fund house"],["base","Fund army"]]){const n=NEXT(i,what),sum=Math.min(Q.money(i),n||0,1e5);if(sum>=1000)L.push({id:"seat-"+what,label:word+" "+$(sum),fn(){const x=Q.put(i,what,sum);if(!x)return;if(C.sfx)C.sfx("coin");const left=NEXT(i,what);say(left?"Entered. "+$(left)+" more, and it is "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".":"Entered. They begin in the morning: "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".",5);}});}
+    const n=i?TAKE(i):0,w=C.cityWorldEnsure?C.cityWorldEnsure():null,r=w&&w.realm&&w.realm.r[i],d=C.dayCount?C.dayCount()|0:0;if(r&&n>=500&&r.tookDay!==d)L.push({id:"seat-take",label:"Take "+$(n),fn(){if(!Q.pay(i,n))return;r.tookDay=d;r.took=(r.took||0)+1;if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(F.favor)F.favor(i,-Math.min(40,Math.round(6*r.took)),"He takes it out of the treasury. We can count.","took");say("It is in your pocket, and it is missing here.",3.6);}});
+    return L;
+  }
   function words(){
-    const s=near();if(!s){naming=-1;if(F.moves)F.moves.close();return null;}const i=s.i,Q=F.realm,mine=Q.yours(i)&&Q.of(i).over==null;if(Q.yours(i)&&Q.of(i).over!=null)return held(i);{const p=mine&&F.moves?F.moves.page(i):null;if(p)return p;}const set=[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}];
-    if(mine)for(const [what,word] of [["house","Fund house"],["base","Fund army"]]){const n=NEXT(i,what),sum=Math.min(Q.money(i),n||0,1e5);if(sum>=1000)set.push({id:"seat-"+what,label:word+" "+$(sum),fn(){const x=Q.put(i,what,sum);if(!x)return;if(C.sfx)C.sfx("coin");const left=NEXT(i,what);say(left?"Entered. "+$(left)+" more, and it is "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".":"Entered. They begin in the morning: "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".",5);}});}
-    if(mine&&F.moves)set.push({id:"seat-lands",label:"Countries",fn(){F.moves.open(i);}});
-    if(mine&&i){const n=TAKE(i),w=C.cityWorldEnsure?C.cityWorldEnsure():null,r=w&&w.realm&&w.realm.r[i],d=C.dayCount?C.dayCount()|0:0;if(r&&n>=500&&r.tookDay!==d)set.push({id:"seat-take",label:"Take "+$(n),fn(){if(!Q.pay(i,n))return;r.tookDay=d;r.took=(r.took||0)+1;if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(F.favor)F.favor(i,-Math.min(40,Math.round(6*r.took)),"He takes it out of the treasury. We can count.","took");say("It is in your pocket, and it is missing here.",3.6);}});}
-    return{name:mine?Q.short(i):F.mayors&&F.mayors[i]?F.mayors[i][0]:Q.ruler(i).name,set};
+    const s=near();if(!s)return null;const i=s.i,Q=F.realm,his=Q.yours(i),mine=his&&Q.of(i).over==null;if(his&&!mine)return held(s);if(!mine)return{name:F.mayors&&F.mayors[i]?F.mayors[i][0]:Q.ruler(i).name,set:[report(i)]};
+    return{name:Q.short(i),set:[report(i),{id:"seat-money",label:"Treasury",fn(){const L=treasury(i);if(L.length)after(s,L,$(Q.money(i)));else say($(Q.money(i))+". There is nothing to put it into today, and nothing to take.",4);}}].concat(F.moves?[{id:"seat-lands",label:"Countries",fn(){after(s,F.moves.lands(i,(set,name)=>after(s,set,name)),"");}}]:[])};
   }
   F.deskWords=words;(C.dockWords=C.dockWords||[]).push(()=>C.touchMode===false?null:words());
-  const I=C.interactions;if(I&&I.registerFixtures)I.registerFixtures({id:"seat-desk",kind:"seat-desk",prio:12,list:()=>{const s=near();return s?[{x:s.desk.x,y:.9,z:s.desk.z,i:s.i}]:null;},reach:()=>2.8,dot:()=>.2,name:()=>{const w=words();return w?w.name:"";},
-    verbs:[0,1,2,3,4].map(n=>({id:"seat-desk"+n,slot:n?"q":"e",prio:12-n,label:()=>{const w=words();return w&&w.set[n]?w.set[n].label:"";},canShow:()=>{const w=words();return!!(w&&w.set[n]);},onSelect:()=>{const w=words();if(w&&w.set[n])w.set[n].fn();}}))});
+  const I=C.interactions;if(I&&I.registerFixtures)I.registerFixtures({id:"seat-desk",kind:"seat-desk",prio:12,list:()=>{const s=near();return s?[desk(s)]:null;},reach:()=>2.8,dot:()=>.2,name:()=>{const w=words();return w?w.name:"";},
+    verbs:[0,1,2].map(n=>({id:"seat-desk"+n,slot:["e","f","q"][n],prio:12-n,label:()=>{const w=words();return w&&w.set[n]?F.word(w.set[n].label):"";},canShow:()=>{const w=words();return!!(w&&w.set[n]);},onSelect:()=>{const w=words();if(w&&w.set[n])w.set[n].fn();}}))});
 })(window.CBZ);

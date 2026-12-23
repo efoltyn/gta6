@@ -201,7 +201,7 @@
 
   // ---------------------------------------------------------------- state
   const ST = { open: false, app: "home", tradeQty: 1,
-    scroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
+    callList: "", scroll: { call: 0, news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
     camTab: "owned", camId: null, pan: 0, shows: null,
@@ -307,7 +307,8 @@
   let _clipTop = HEAD_Y;
   function hit(x, y, w, h, fn, clip, word) {
     const ct = typeof clip === "number" ? clip : (clip ? _clipTop : 0);
-    if (clip && (y + h < ct || y > BAR_Y)) return;
+    if (clip && (y + h < ct || y > _clipBot)) return;
+    if (clip && _clipBot < BAR_Y) h = Math.min(h, _clipBot - y);      // (a list over buttons ends where it ends)
     ST.hits.push({ x: x, y: y, w: w, h: h, fn: fn, clip: !!clip, clipTop: ct, word: word || null });
   }
   function clockText() {
@@ -552,17 +553,18 @@
   }
 
   // a scrolled list: rows draw themselves at y and return their height
-  function listIn(app, topY, rows) {
-    const prevClip = _clipTop;
-    _clipTop = topY;
+  let _clipBot = BAR_Y;
+  function listIn(app, topY, rows, bottomY) {
+    const prevClip = _clipTop, end = bottomY || BAR_Y;
+    _clipTop = topY; _clipBot = end;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, topY, CW, BAR_Y - topY); ctx.clip();
+    ctx.beginPath(); ctx.rect(0, topY, CW, end - topY); ctx.clip();
     let y = topY + 8 - ST.scroll[app];
     for (let i = 0; i < rows.length; i++) y += rows[i](y);
     ctx.restore();
-    _clipTop = prevClip;
+    _clipTop = prevClip; _clipBot = BAR_Y;
     const content = y + ST.scroll[app] - topY;
-    ST.maxScroll[app] = Math.max(0, content - (BAR_Y - topY) + 20);
+    ST.maxScroll[app] = Math.max(0, content - (end - topY) + 20);
     if (ST.scroll[app] > ST.maxScroll[app]) ST.scroll[app] = ST.maxScroll[app];
   }
   function list(app, rows) { listIn(app, HEAD_Y, rows); }
@@ -685,7 +687,13 @@
     const s = Math.floor(c.since || 0);
     ctx.fillText(c.state === "done" ? "Call ended" : (Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)), CW / 2, 364);
     const ch = c.choices || [];
-    if (ch.length) {
+    // MORE THAN FIVE ARE A LIST (names to choose from): it scrolls between the clock and the hang-up. It used to be three
+    // names a page and a button "More names"
+    const key = ch.length > 5 ? c.id + "|" + ch.length + "|" + ch[0].id : ""; if (key !== ST.callList) { ST.callList = key; ST.scroll.call = 0; }
+    if (key) listIn("call", CALL.top, ch.map(function (o) { return function (y) {
+      font(28, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(lines(o.label, CW - 110, 1)[0] || "", 56, y + 38);
+      ctx.fillStyle = C.line; ctx.fillRect(56, y + 75, CW - 112, 2); hit(40, y, CW - 80, 76, function () { Ap.choose(o.id); ST.dirty = true; }, true); return 76; }; }), CALL.bottom);
+    else if (ch.length) {
       const GAP = 16, band = CALL.bottom - CALL.top;
       const bh = Math.min(80, Math.floor((band - GAP * (ch.length - 1)) / ch.length));
       let y = CALL.top + Math.max(0, Math.floor((band - (bh * ch.length + GAP * (ch.length - 1))) / 2));
@@ -1661,6 +1669,7 @@
     const conv = Ap ? Ap.conv() : null;
     const ring = Ap ? Ap.ringing() : null;
     const on = conv ? "call" : ring ? "ring" : ST.app; if (ST.shows !== on) { ST.shows = on; ST.pan = conv || ring ? 1 : 0; }      // (a new page from its top, a call from its answers)
+    if (!conv) ST.callList = "";
     if (conv) { syncCamFeed(null); drawCall(conv); }
     else if (ring) { syncCamFeed(null); drawIncoming(ring); }
     else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
@@ -1720,7 +1729,7 @@
   }
   // the finger's way on a handset higher than the screen: up, the handset goes first and then what is on it; down, the other way round
   function push(dy) {
-    const L = layout(); if (!(L.over > 0)) return false; let up = -dy; const a = ST.app, has = a in ST.scroll;
+    const L = layout(); if (!(L.over > 0)) return false; let up = -dy; const a = ST.callList ? "call" : ST.app, has = a in ST.scroll;
     if (up > 0) { const k = Math.min(up, (1 - ST.pan) * L.over); ST.pan += k / L.over; up -= k; if (up > 0) scrollBy(up / L.px); }
     else if (up < 0) { const s0 = has ? ST.scroll[a] * L.px : 0, k = Math.min(-up, s0); if (k > 0) scrollBy(-k / L.px); ST.pan = Math.max(0, ST.pan - (-up - k) / L.over); }
     return true;
@@ -1881,7 +1890,7 @@
     return false;
   }
   function scrollBy(dy) {
-    const a = ST.app;
+    const a = ST.callList ? "call" : ST.app;
     if (!(a in ST.scroll)) return;
     ST.scroll[a] = Math.max(0, Math.min(ST.maxScroll[a] || 0, ST.scroll[a] + dy));
     ST.dirty = true;

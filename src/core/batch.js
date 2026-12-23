@@ -1523,6 +1523,7 @@
           mesh._cbzInterior = glazing(ib, ib.ox != null ? ib.ox : b.interior.g.matrixWorld.elements[12], ib.oz != null ? ib.oz : b.interior.g.matrixWorld.elements[14]);
           mesh._cbzInteriorBld = ib;
           mesh.visible = false;                     // shown by the updater when somebody is near
+          if (ib.group) { const l = roomsOfHouse.get(ib.group); if (l) l.push(new WeakRef(mesh)); else roomsOfHouse.set(ib.group, [new WeakRef(mesh)]); }
           interiorsGroup(target).add(mesh);
           if (recipe) {
             // built the frame it enters the view (roomFrame), unbuilt when left
@@ -1889,8 +1890,13 @@
   CBZ.roomStats = { built: 0, unbuilt: 0 };
   function INTERIOR_SPLIT() { return !(CBZ.CONFIG && CBZ.CONFIG.BATCH_INTERIOR_SPLIT === false); }
   const INTERIOR_R = CBZ.isMobileDevice ? 24 : 32;
-  const INTERIOR_GLASS_MAX = CBZ.isMobileDevice ? 38 : 48;
-  const interiorMeshes = [];
+  /* THROUGH THE GLASS (city/interiorlight.js THE VEIL). A shop's window shows its painted room past VEIL.far metres from the
+     eye and thins from there; so what is really in there is built before that (eight metres on), and drawn from two metres
+     before it on. It used to be thirty metres (from the body, the eye behind it) with nothing painted: one saw the counters
+     come. Nothing is drawn that a painting covers. */
+  const VEIL = CBZ.roomVeil || { near: 26, far: 34 };
+  const ROOM_MAKE = VEIL.far + 8, ROOM_SHOW = VEIL.far + 2;
+  const interiorMeshes = [], roomsOfHouse = new WeakMap();       // (house's group -> its merged rooms)
   function interiorsGroup(target) {
     let g = target.userData._cbzInteriors;
     if (!g || g.parent !== target) {
@@ -1928,8 +1934,8 @@
     if (!P) return;
     const pl = CBZ.player;
     const sc = CBZ.scene, fogEnd = ((sc && sc.fog && sc.fog.far) || CBZ.cityFogFar || 760) + 30;
-    const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
-    const glassR = Math.min(fogEnd, fastDrive ? 28 : (CBZ.isMobileDevice ? 30 : 38));
+    const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 18);       // (the painting stays in the glass meanwhile)
+    const glassR = Math.min(fogEnd, fastDrive ? 28 : ROOM_MAKE), cam = CBZ.camera && CBZ.camera.position;
     const py = P.y || 0;
     const inPlaneHigh = planeHigh();
     const breaches = CBZ.cityBreaches;
@@ -1959,7 +1965,7 @@
       const d = dy > 0 ? Math.hypot(d2d, dy) : (Math.hypot(P.x - I.x, P.z - I.z) - I.r);
       // GTA V MLO-STYLE INTERIOR PORTAL CULL:
       // - Indoors / approaching doorway (within building footprint + 4.5 m): draw floor +/- 1 (dy <= 8.5 m).
-      // - Outdoors looking at glazed storefront (seesGlass): show ground-floor interior (dy <= 5.2 m) out to glassR.
+      // - Outdoors, a house with glass: its ground floor (dy <= 5.2 m) is built out to glassR, shown where he sees in (seesGlass).
       // - Outdoors facing solid opaque wall (!seesGlass, not breached): stay culled until within 5.5 m of entry.
       const insideOrEntry = dxI <= (I.hw || 8) + 4.5 && dzI <= (I.hd || 8) + 4.5;
       let breached = false;
@@ -1972,21 +1978,26 @@
       let R;
       if (inPlaneHigh) R = -100;
       else if (insideOrEntry || breached) R = dy <= 8.5 ? Math.max(INTERIOR_R, 28) : -100;
-      else if (seesGlass(I, P.x, P.z)) R = dy <= 5.2 ? glassR : -100;
+      else if (I.faces) R = dy <= 5.2 ? glassR : -100;            // (made whichever side he is on: he comes round the corner)
       else R = dy <= 5.2 ? 5.5 : -100;
       if (m._want) { if (d > R + (R < 0 ? 0 : 14)) { m._want = false; evictRoom(m); } }
       else if (d < R) m._want = true;
       // a room nobody has drawn yet keeps half-size positions (core/citystream.js)
       // until the frame it enters the view (roomFrame below)
       if (!m._cbzPacked && !(m.geometry.attributes.position && m.geometry.attributes.position._cbzUploaded) && !(m._cbzRoom && m._want)) packRoom(m);
-      m.visible = !!m._want && !m._cbzPacked;      // (a boolean: three draws anything whose visible is not === false)
+      // (nor what its glass does not show yet)
+      m._near = insideOrEntry || breached || seesGlass(I, P.x, P.z) && d < ROOM_SHOW || !!cam && seesGlass(I, cam.x, cam.z) && Math.hypot(cam.x - I.x, cam.z - I.z) - I.r < ROOM_SHOW || !I.faces;
+      m.visible = !!m._want && !m._cbzPacked && m._near;      // (a boolean: three draws anything whose visible is not === false)
     }
     interiorMeshes.length = w;
   }
   if (CBZ.onUpdate) CBZ.onUpdate(98.7, interiorTick);
   /* EVERY FRAME, the packed rooms that are wanted: the one entering the
      camera's view (with a margin) is expanded and shown on this very frame,
-     before it renders, which is exactly when it would have drawn anyway. */
+     before it renders, which is exactly when it would have drawn anyway;
+     then, with what is left of the time, those he would see if he turned
+     round (two came into the picture at once, and the second was a picture
+     or three late). */
   const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
   const _rfList = [], _rfPool = [];
   function _cmpRf(a, b) { return a.d2 - b.d2; }
@@ -1997,7 +2008,7 @@
     // from outside — never stall flight expanding indoor furniture meshes.
     const pl = CBZ.player;
     if (planeHigh()) return;
-    const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
+    const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 18);
     const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
     let prepared = false, nCand = 0;
@@ -2009,6 +2020,7 @@
         continue;
       }
       if (!m._cbzPacked) {
+        if (!m._near) { m.visible = false; continue; }
         // Also occlusion-cull already-expanded outdoor interior rooms behind skyscrapers
         if (occOn && !shFrame && m.geometry && m.geometry.boundingSphere) {
           const bs0 = m.geometry.boundingSphere;
@@ -2028,8 +2040,7 @@
         d2 = dx * dx + dy * dy + dz * dz;
         if (fastDrive && d2 > 26 * 26) continue;
         _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
-        if (!_fr.intersectsSphere(_sp)) continue;
-        if (occOn && d2 > 18 * 18 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5)) continue;
+        if (!_fr.intersectsSphere(_sp) || occOn && d2 > 18 * 18 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5)) d2 += 1e6;
       }
       let rec = _rfPool[nCand];
       if (!rec) _rfPool[nCand] = rec = { m: null, d2: 0 };
@@ -2044,13 +2055,27 @@
     for (let i = 0; i < nCand; i++) {
       if (i > 0 && performance.now() - t0 >= budgetMs) break;
       const m = _rfList[i].m;
+      if (i > 0 && _rfList[i].d2 >= 1e6 && performance.now() - t0 > 0.4) break;       // (out of his sight: only in a picture that had nothing to do)
       expandRoom(m);
-      m.visible = true;
+      m.visible = !!m._near;
     }
     for (let i = 0; i < nCand; i++) _rfList[i].m = null;
     _rfList.length = 0;
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.9, roomFrame);
+  // is something of the ground floor's furniture still to come (city/fitout.js: its glass is not cleared before)
+  CBZ.batchRoomDue = function (b) {
+    const g = b && b.group; if (!g) return false;
+    if (lazyWork && !lazyWork.job.done && lazyWork.rec.b && lazyWork.rec.b.group === g && lazyWork.rec.minY == null) return true;
+    for (let i = 0; i < lazyQueue.length; i++) { const q = lazyQueue[i]; if (!q.done && q.minY == null && q.b && q.b.group === g) return true; }
+    const l = roomsOfHouse.get(g); if (!l) return false;
+    for (let i = 0; i < l.length; i++) {
+      const m = l[i].deref(); if (!m || m._cbzDead) { l.splice(i--, 1); continue; }
+      const bb = m.geometry && m.geometry.boundingBox; if (bb && bb.min.y > (g.position.y || 0) + (b.FH || 4)) continue;
+      if (m._want && m._cbzPacked) return true;
+    }
+    return false;
+  };
   CBZ.batchInteriorAudit = function () { let on = 0, built = 0; for (const it of interiorMeshes) { const m = it.deref ? it.deref() : it; if (!m) continue; if (m.visible) on++; if (m._cbzRoom && m._cbzRoom.built) built++; } return { meshes: interiorMeshes.length, shown: on, built: built, R: INTERIOR_R }; };
 
   /* ---- THE FAR INTERIOR: NOT BUILT UNTIL SOMEBODY CAN USE IT, THEN BATCHED
@@ -2111,7 +2136,8 @@
   // fn furnishes building b (centre ox, oz); opts.r: plan reach (45 m), opts.minY: not below this height
   CBZ.cityQueueLazyInterior = function (b, ox, oz, fn, opts) {
     opts = opts || {};
-    const rec = { b: b, ox: ox, oz: oz, fn: fn, done: false, r: opts.r != null ? opts.r : 45,
+    // (before its glass shows it, from any side of the house, with the time it takes to make)
+    const rec = { b: b, ox: ox, oz: oz, fn: fn, done: false, r: Math.max(opts.r != null ? opts.r : 45, opts.minY != null ? 0 : VEIL.far + 12 + Math.max((b && b.w) || 16, (b && b.d) || 16) / 2),
       minY: opts.minY != null ? opts.minY : null, root: lazyRoot, minted: null };
     lazyQueue.push(rec);
     return rec;
@@ -2255,7 +2281,7 @@
     const gm = CBZ.game;
     if (!gm || gm.mode !== "city") return;
     const P0 = CBZ.player;
-    if (P0 && (P0._aircraft || P0.driving)) return;
+    if (P0 && (P0._aircraft || P0.driving && Math.abs(P0.speed || 0) > 18)) return;       // (at the wheel too, it goes in pieces: he pulled up before an empty shop)
     lazyT += dt || 0.016;
     if (lazyT < 0.15) return;
     lazyT = 0;
