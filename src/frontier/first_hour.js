@@ -137,7 +137,7 @@
   }
 
   // ---------------------------------------------------------------- what one can say
-  const sells=()=>!!R.car&&!(D.ray&&D.ray.sold!=null)&&R.no!==day()&&R.said===day();
+  const sells=()=>!(F.rayAsks&&F.rayAsks())&&!!R.car&&!(D.ray&&D.ray.sold!=null)&&R.no!==day()&&R.said===day();
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(m,px,pz,r)=>m&&!m.dead&&!m._gone&&m.pos&&!(m.ko>0)&&!m.rage&&Math.hypot(m.pos.x-px,m.pos.z-pz)<r;
@@ -150,7 +150,7 @@ return o.length?o:null;},
         {id:"load-no",slot:"q",prio:13,label:()=>"Reject",canShow:r=>r.who==="ask",onSelect:()=>F.loadNo()},
         {id:"ray-yes",slot:"e",prio:12,label:()=>"Accept",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{const n=F.rayPrice(g.cash||0);if((g.cash||0)<n||!take(n)){say(r.ped,"Come back with sixty.");return;}D.ray={sold:day(),paid:n};if(R.car){R.car.owned=true;R.car.stolen=false;R.car._persist=true;}save();say(r.ped,"Don't let a policeman look at it for long.",4);}},
         {id:"ray-no",slot:"q",prio:11,label:()=>"Reject",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{R.no=day();say(r.ped,"Your feet.",2.4);}},
-        {id:"first-money",slot:"e",prio:12,bad:true,label:()=>"My money",canShow:r=>r.who==="ray"&&!!(D.ray&&D.ray.hot&&!D.ray.even),onSelect:r=>{const q=D.ray,gun=!!(C.cityHasGun&&C.cityHasGun());if(!gun&&q.asked!==day()){q.asked=day();save();say(r.ped,"What money? Who are you?");return;}q.even=true;save();pay(gun?q.paid+80:q.paid);say(r.ped,gun?"All right! Take it. Take all of it.":"Here. Now leave me alone.",4);}},
+        {id:"first-money",slot:"e",prio:12,bad:true,label:()=>"My money",canShow:r=>r.who==="ray"&&!(F.rayAsks&&F.rayAsks())&&!!(D.ray&&D.ray.hot&&!D.ray.even),onSelect:r=>{const q=D.ray,gun=!!(C.cityHasGun&&C.cityHasGun());if(!gun&&q.asked!==day()){q.asked=day();save();say(r.ped,"What money? Who are you?");return;}q.even=true;save();pay(gun?q.paid+80:q.paid);say(r.ped,gun?"All right! Take it. Take all of it.":"Here. Now leave me alone.",4);}},
       ]});
   }
   let acc=0,loaded=false;

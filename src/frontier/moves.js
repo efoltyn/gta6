@@ -11,7 +11,8 @@
        act(k, a, b)       done -> { ok, line }   k: trade | untrade | ally | unally | threaten | war | peace
        power(i)           soldiers and machines, half of what its friends have added
        mine()             the country the player speaks for on the telephone, -1: none
-       page(i)            what stands on the desk of town i (seats.js): Countries, then one of them, then what to do
+       lands(i, then)     what follows "Countries" on the desk of town i (seats.js): the three that matter today; then one of them, then
+                          what to say to it. words(i, b) the same as names; matters(i) [b, ...]
        day()              one day of the others
    Kept in realm.js's book: trade ["a|b"], log [[day, k, a, b, result]]. The others go to war only when F.warsRun says that a war
    between two of them comes to an end by itself (town_bases.js / polwar.js).
@@ -66,7 +67,7 @@
   function ask(k,a,b){
     const A=C.phoneApps;if(!A||!A.ring)return false;const n=ruler(a),sum=k==="threaten"?K.threaten.sum(b):0,line={trade:"We make things, and you need them. Shall we trade?",ally:"I would rather have you beside me than across from me. A pact?",threaten:$(sum)+". By tonight. Or my soldiers fetch it.",peace:"Enough. Shall we stop this?"}[k];if(!line)return false;
     const said=yes=>()=>{const r=act(k,a,b,yes);if(!r.ok&&yes)return{ok:false,why:r.line};if(!yes&&k!=="threaten")K[k].no&&K[k].no(a,b);return{ok:true,line:k==="threaten"?yes?"That was wise.":"Then you will hear from us.":yes?one(SAYS[k].yes,a,b):"A pity."};};
-    A.ring({key:"land:"+k+":"+a+":"+b+":"+day(),id:"land:"+a,name:n.name,role:Q.name(a),line,voicemail:"Call me back.",choices:[{id:"yes",label:"Accept",run:said(true)},{id:"no",label:"Reject",run:said(false)}]});return true;
+    ASKED[a]=day();A.ring({key:"land:"+k+":"+a+":"+b+":"+day(),id:"land:"+a,name:n.name,role:Q.name(a),line,voicemail:"Call me back.",choices:[{id:"yes",label:"Accept",run:said(true)},{id:"no",label:"Reject",run:said(false)}]});return true;
   }
   /* one day: of everything that could happen between two of them, the likely things weigh more. (The same day comes out the same.) */
   function day_(){
@@ -83,35 +84,32 @@
   }
 
   // ================================================================ his desk (seats.js), and his telephone
-  const V={i:-1,at:-1,n:0,more:false,sure:false};const speak=(b,l)=>{if(!l)return;const r=ruler(b);if(C.speech&&C.speech.phone)safe(()=>C.speech.phone(l,{secs:Math.max(2.4,1.2+l.length*.05),name:r.name}));else if(C.city&&C.city.note)C.city.note(l,4);};
-  const mood=v=>v>=40?"friends":v>=12?"friendly":v>-12?"neutral":v>-45?"hostile":"enemies",order=i=>{const L=[];for(let k=0;k<N;k++)if(k!==i&&own(k))L.push(k);const P=F.places;return L.sort((a,b)=>(foe(i)===b)-(foe(i)===a)||Math.abs(Q.likes(i,b))-hyp(P[b][1]-P[i][1],P[b][2]-P[i][2])/90-(Math.abs(Q.likes(i,a))-hyp(P[a][1]-P[i][1],P[a][2]-P[i][2])/90));};
-  const go=(k,i,b)=>()=>{const r=act(k,i,b);if(r.ok||SAYS[k]&&!may(k,i,b))speak(b,r.line);else if(C.city&&C.city.note)C.city.note(r.line,3.5);if(k==="war"&&r.ok)V.at=-1;};
-  /* THE FIRST WORD IS THE ONE UNDER THE THUMB, so it is what one wants from somebody who stands to us like that: a friend is asked for
-     a pact and for trade, an enemy is threatened, whoever we fight is offered peace. The rest is behind More; the last of it is war. */
+  const speak=(b,l)=>{if(!l)return;const r=ruler(b);if(C.speech&&C.speech.phone)safe(()=>C.speech.phone(l,{secs:Math.max(2.4,1.2+l.length*.05),name:r.name}));else if(C.city&&C.city.note)C.city.note(l,4);},note_=t=>{if(C.city&&C.city.note)C.city.note(t,3.5);};
+  const mood=v=>v>=40?"friends":v>=12?"friendly":v>-12?"neutral":v>-45?"hostile":"enemies",apart=(a,b)=>{const P=F.places;return hyp(P[a][1]-P[b][1],P[a][2]-P[b][2]);},order=i=>{const L=[];for(let k=0;k<N;k++)if(k!==i&&own(k))L.push(k);return L.sort((a,b)=>(foe(i)===b)-(foe(i)===a)||Math.abs(Q.likes(i,b))-apart(i,b)/90-(Math.abs(Q.likes(i,a))-apart(i,a)/90));};
+  /* WHO MATTERS TODAY, three at the most: whoever he fights, whoever has just asked him or threatened him, those he has a pact or a
+     quarrel with, and else the neighbours. Everybody else is in the telephone, where all of them stand in one list. */
+  const matters=i=>{const d=day(),v=k=>(foe(i)===k?900:0)+(book().log.some(q=>q[3]===i&&q[2]===k&&d-q[0]<=2)||ASKED[k]===d?400:0)+(Q.allied(i,k)?120:0)+(Q.likes(i,k)<=-30?90:0)+(trades(i,k)?25:0)+Math.abs(Q.likes(i,k))*.6-apart(i,k)/40;return order(i).sort((a,b)=>v(b)-v(a)).slice(0,3);};
   const WORD={peace:"Make peace",ally:"Ally",trade:"Trade",threaten:"Threaten",war:"Declare war",untrade:"End trade",unally:"End pact"};
-  const words=(i,b)=>{if(foe(i)===b)return{first:["peace"],rest:[]};const can=k=>k==="ally"?!Q.allied(i,b):k==="trade"?!trades(i,b):k==="unally"?Q.allied(i,b):k==="untrade"?trades(i,b):k==="threaten"?!Q.allied(i,b):!Q.allied(i,b);
-    const kind=Q.likes(i,b)>-12?["ally","trade"]:["threaten","war"],first=kind.filter(can);return{first,rest:["ally","trade","untrade","unally","threaten","war"].filter(k=>!first.includes(k)&&can(k))};};
-  function page(i){
-    if(V.i!==i){V.i=i;V.at=-1;V.n=0;V.open=false;}if(!V.open)return null;
-    if(V.at>=0&&V.at!==i&&own(V.at)){
-      const b=V.at,W=words(i,b),name=short(b)+", "+mood(Q.likes(i,b)),row=k=>({id:"mv-"+k,label:WORD[k],fn:k==="war"?()=>{const no=may("war",i,b);if(no){if(C.city&&C.city.note)C.city.note(no,3.5);}else V.sure=true;}:go(k,i,b)});
-      if(V.sure)return{name:"War with "+short(b),set:[{id:"mv-no",label:"Reject",fn(){V.sure=false;}},{id:"mv-yes",label:"Accept",fn(){V.sure=false;go("war",i,b)();}}]};
-      if(V.more)return{name,set:W.rest.map(row).concat([{id:"mv-back",label:"Back",fn(){V.more=false;}}])};
-      return{name,set:W.first.map(row).concat(W.rest.length?[{id:"mv-rest",label:"More",fn(){V.more=true;}}]:[],[{id:"mv-back",label:"Back",fn(){V.at=-1;}}])};
-    }
-    const L=order(i),k=Math.ceil(L.length/3),n=V.n%Math.max(1,k);return{name:"Countries",set:L.slice(n*3,n*3+3).map(b=>({id:"mv-to"+b,label:short(b),fn(){V.at=b;V.more=V.sure=false;}})).concat([{id:"mv-more",label:"More",fn(){V.n=n+1;}},{id:"mv-back",label:"Back",fn(){V.open=false;}}])};
-  }
-  const M=F.moves={may,agrees,act,power,mine,trades,foe,page,ask,day:day_,open(i){V.i=i;V.at=-1;V.n=0;V.more=V.sure=false;V.open=true;},close(){V.open=false;V.at=-1;V.more=V.sure=false;}};
-  // the same words down the line. War is asked for twice there as well
-  const line_=(m,b)=>{const W=words(m,b),done=r=>r.ok?{ok:true,line:r.line||"Done."}:{ok:false,why:r.line},row=k=>({id:"mv-"+k,label:WORD[k],run:()=>{if(k!=="war")return done(act(k,m,b));const no=may("war",m,b);return no?{ok:false,why:no}:{ok:false,pending:true,why:"War? Say that again.",choices:[{id:"mv-no",label:"Reject",run:()=>({ok:true,line:"I thought so."})},{id:"mv-yes",label:"Accept",run:()=>done(act("war",m,b))}]};}});
-    return W.first.map(row).concat(W.rest.length?[{id:"mv-rest",label:"More",run:()=>({ok:false,pending:true,why:"What else?",choices:W.rest.slice(0,5).map(row)})}]:[]);};
+  /* WHAT ONE SAYS TO THEM. What we have we can end, what we have not we can ask for: a pact and trade are one word each. An enemy is
+     threatened first. War is what comes after a threat, the same day or the two after it. */
+  const said=(i,b)=>book().log.some(q=>q[1]==="threaten"&&q[2]===i&&q[3]===b&&day()-q[0]<=2);
+  const words=(i,b)=>{if(foe(i)===b)return["peace"];const pact=Q.allied(i,b),kin=[pact?"unally":"ally",trades(i,b)?"untrade":"trade"],hard=pact?[]:[said(i,b)?"war":"threaten"];return Q.likes(i,b)>-12?kin.sort((p,q)=>/^un/.test(p)-/^un/.test(q)).concat(hard):hard.concat(kin.reverse());};      // (what one asks for before what one ends)
+  // on his desk: the three of them, then one, then what follows. `then(set, name)` hangs the next words on the desk (seats.js)
+  function lands(i,then){return matters(i).map(b=>({id:"mv-to"+b,label:short(b),fn:()=>{then(at(i,b,then),short(b)+", "+mood(Q.likes(i,b)));}}));}
+  const sure=(i,b,then)=>then([{id:"mv-no",label:"Reject",fn(){}},{id:"mv-yes",label:"Accept",fn(){const r=act("war",i,b);if(r.ok)speak(b,r.line);else note_(r.line);}}],"War with "+short(b)),declare=(i,b,then)=>({id:"mv-war",label:WORD.war,fn(){const no=may("war",i,b);if(no)note_(no);else sure(i,b,then);}});
+  const at=(i,b,then)=>words(i,b).map(k=>k==="war"?declare(i,b,then):({id:"mv-"+k,label:WORD[k],fn(){const no=may(k,i,b),r=act(k,i,b);if(no){note_(r.line);return;}speak(b,r.line);if(k==="threaten"&&foe(i)!==b)then([declare(i,b,then)],short(b)+", "+mood(Q.likes(i,b)));}}));
+  const ASKED={};
+  const M=F.moves={may,agrees,act,power,mine,trades,foe,ask,lands,matters,words,day:day_};
+  // the same words down the line, the same way: a threat, then war, then once more
+  const line_=(m,b)=>{const done=r=>r.ok?{ok:true,line:r.line||"Done."}:{ok:false,why:r.line},war={id:"mv-war",label:WORD.war,run:()=>{const no=may("war",m,b);return no?{ok:false,why:no}:{ok:false,pending:true,why:"War? Say that again.",choices:[{id:"mv-no",label:"Reject",run:()=>({ok:true,line:"I thought so."})},{id:"mv-yes",label:"Accept",run:()=>done(act("war",m,b))}]};}};
+    return words(m,b).map(k=>k==="war"?war:({id:"mv-"+k,label:WORD[k],run:()=>{const no=may(k,m,b),r=act(k,m,b);return k==="threaten"&&!no?{ok:false,pending:true,why:r.line,choices:[war]}:done(r);}}));};
   (C.phoneBook=C.phoneBook||[]).push({
     contacts(){const m=mine();if(m<0)return[];return order(m).map(b=>({id:"land:"+b,name:ruler(b).name,role:Q.name(b),kind:"leader"}));},
     script(s){const q=/^land:(\d+)$/.exec(s);if(!q)return null;const b=+q[1],m=mine();if(m<0)return{line:"Who is this?",choices:[]};const v=Q.likes(m,b);return{line:foe(m)===b?"You have some nerve.":v<=-40?"What do you want?":v>=30?"Good to hear from you.":"I'm listening.",choices:line_(m,b)};}});
 
   let WAS=null,acc=0;
   if(C.onUpdate)C.onUpdate(48.34,dt=>{
-    if(g.mode&&g.mode!=="city")return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;M.close();news();}if((acc+=dt||0)<2.5)return;acc=0;if(!C.polity||g.state&&g.state!=="playing")return;
+    if(g.mode&&g.mode!=="city")return;const w=g.cityWorld||null;if(w!==WAS){WAS=w;for(const k in ASKED)delete ASKED[k];news();}if((acc+=dt||0)<2.5)return;acc=0;if(!C.polity||g.state&&g.state!=="playing")return;
     const B=book(),d=day();if(B.moved==null||B.moved>d){B.moved=d;return;}if(B.moved<d){const h=C.cityHour?C.cityHour():12;if(d-B.moved>1||h>=9){B.moved=d-1<B.moved?d:B.moved+1;day_();save();}}
   });
 })(window.CBZ);

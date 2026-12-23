@@ -62,6 +62,7 @@
   }
 
   // ---------------------------------------------------------------- what one can say
+  F.rayAsks=()=>!!D.tale&&D.tale.s==="asked";                                                     // (he wants money for his silence: until that is settled he sells nobody a car, first_hour.js)
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(m,px,pz,r)=>m&&!m.dead&&!m._gone&&m.pos&&!(m.ko>0)&&!m.rage&&hyp(m.pos.x-px,m.pos.z-pz)<r,row=(who,m)=>({who,ped:m,x:m.pos.x,y:1.2,z:m.pos.z}),wants=()=>!!D.tale&&D.tale.s==="asked";
@@ -71,8 +72,8 @@
       verbs:[
         {id:"quill-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="she"&&asks&&due(),onSelect:r=>{told("asked");say(r.ped,"It lies in his study. My door is open.",4);}},
         {id:"quill-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="she"&&asks&&due(),onSelect:r=>{told("no");say(r.ped,"Then I'll remember your face.",3.4);}},
-        {id:"quill-book",slot:"e",prio:15,label:()=>"Renner's book",canShow:r=>r.who==="she"&&!!R()&&R().book==="you"&&!!F.rennerLaw,onSelect:r=>{F.rennerLaw();F.quillBook(r.ped);}},
-        {id:"quill-ray",slot:"q",prio:11,bad:true,label:()=>"Report Ray",canShow:r=>r.who==="she"&&!!D.tale&&/asked|paid/.test(D.tale.s),onSelect:r=>{D.tale.s="jail";g._pettyBustN=0;save();say(r.ped,"The one with the cars? I'll have him fetched.",4);}},
+        {id:"quill-book",slot:"e",prio:15,label:()=>"Hand in book",canShow:r=>r.who==="she"&&!(asks&&due())&&!!R()&&R().book==="you"&&!!F.rennerLaw,onSelect:r=>{F.rennerLaw();F.quillBook(r.ped);}},
+        {id:"quill-ray",slot:"q",prio:11,bad:true,label:()=>"Report Ray",canShow:r=>r.who==="she"&&!(asks&&due())&&!!D.tale&&/asked|paid/.test(D.tale.s),onSelect:r=>{D.tale.s="jail";g._pettyBustN=0;save();say(r.ped,"The one with the cars? I'll have him fetched.",4);}},
         {id:"ray-forget",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="ray"&&(g.cash||0)>=price(),onSelect:r=>{if(!spend(price()))return;D.tale.s="paid";D.tale.until=day()+7;save();say(r.ped,"I saw nothing. For a week.",3.4);}},
         {id:"ray-sell",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="ray",onSelect:r=>{D.tale.day=day()-1;save();say(r.ped,"Your funeral.",2.6);}},
       ]});

@@ -1525,7 +1525,7 @@
       if (!own.length && !deals && !desk || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter((o) => o.thumb && deals && c.d <= first + 0.5 || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
+      const L = (pool || []).filter((o) => o.thumb && deals && c.d <= first + 0.5 || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).filter((o, k, all) => k < (all.some((v) => v.three) ? 3 : 2));      // (what matters most to him first, not what was hung on him first; `three` as at a thing: the man at the crates sells, loads and answers)
       const q = lies(c.t.pos ? c.t.pos.x : null, c.t.pos ? c.t.pos.z : null);
       const S = desk && q.f > 0.45 ? (pool || []).filter((o) => serves(o, c) && L.indexOf(o) < 0) : [], n = Math.max(0, 3 - L.length);
       const rank = c.d + (L.length ? 0 : 10); if (!L.length && !S.length || rank >= bd) continue;            // (who asks him something before who only sells)
