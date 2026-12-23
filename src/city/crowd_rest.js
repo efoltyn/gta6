@@ -1,0 +1,214 @@
+/* ============================================================
+   city/crowd_rest.js   CBZ.crowdRest: THE REST OF THEM.
+
+   The news says twenty-eight thousand people are at the Mansion and a phone
+   walks fifteen hundred of them (city/mob.js: each of those has a place, a
+   sign, a temper, a body that can be struck). From a window two hundred metres
+   off they were a dark line behind a hedge. This file stands the rest of them
+   behind those: the same bodies in the same clothes (entities/crowdgpu.js, two
+   triangles each past the near band, one draw call), a few thousand on a phone,
+   filling the road as wide as so many people are.
+
+   Nobody here is a prop that appears. Every one has a place on ground that can
+   be walked to from the street in front of the gate, and a way from it to the
+   edge of the neighbourhood (one flood over a two-metre grid of what stands
+   there). He comes in along it when the crowd grows and goes out along it when
+   it breaks up: one number a person, how far from his place he still is.
+
+   Who these are NOT: they are not hit, not spoken to, not sold to. They stand
+   behind a thousand who are, and they give way to whoever walks into them.
+
+     CBZ.crowdRest.tick(mobs, dt, H)   city/mob.js calls it once a frame; H is
+                                       what of mob.js it needs (hooks below)
+     CBZ.crowdRest.count(id)           how many of them stand or walk there now
+     CBZ.crowdRest.audit()
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ;
+  if (!CBZ || CBZ.crowdRest) return;
+
+  const MAX = { desktop: 20000, tablet: 10000, phone: 8000 }[CBZ.deviceClass || "desktop"] || 8000;
+  const CELL = 2;                  // m: the grid of what stands there
+  const NODE = 6, NODES = 15;      // a way out: a point every six metres, ninety metres of it
+  const SEEN = 420;                // m: nobody of theirs is drawn further off
+  const ROOM = 9;                  // m: they give way to a man who walks into them
+  const WALK = 1.45, RUN = 4.2;
+  const SLICE = 90;                // places looked for a frame
+  const L_ = [];                   // one entry a crowd
+  let H = null;
+
+  function plan(m) {
+    // `full` people on the ground they need, thinner toward the back: from the front it is a wall of heads either way
+    // (who walks may become fewer when a second crowd comes: the places right behind them are looked for too, and stand empty until then)
+    const K0 = Math.max(30, m.cap * 0.45), K1 = Math.max(K0 + 1, m.full), N = Math.min(MAX, K1 - K0), R = H.PER * Math.sqrt(K1) * 1.12, sa = Math.sqrt(m.aspect);
+    const hw = R * sa + NODE * NODES, back = R / sa + NODE * NODES, fx = Math.sin(m.face), fz = Math.cos(m.face);
+    // the box round them, along the world's axes
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const c of [[-hw, 10], [hw, 10], [-hw, -back], [hw, -back]]) { const x = m.at.x + c[0] * fz + c[1] * fx, z = m.at.z - c[0] * fx + c[1] * fz; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL), occ = new Uint8Array(nx * nz), G = { x0: x0, z0: z0, nx: nx, nz: nz, occ: occ, out: null };
+    let reach = null; const todo = [];                              // (one of these a frame: together they are a frame of a phone, once)
+    todo.push(function () {
+    const C = CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2, []) : CBZ.colliders || [];
+    for (let i = 0; i < C.length; i++) {
+      const c = C[i];
+      if (!c || c.minX == null || c.pushProp || c.maxX < x0 || c.minX > x1 || c.maxZ < z0 || c.minZ > z1 || (c.y1 != null && c.y1 < 0.9) || (c.y0 != null && c.y0 > 1.7)) continue;
+      const a0 = Math.max(0, Math.floor((c.minX - 0.3 - x0) / CELL)), a1 = Math.min(nx - 1, Math.floor((c.maxX + 0.3 - x0) / CELL)), b0 = Math.max(0, Math.floor((c.minZ - 0.3 - z0) / CELL)), b1 = Math.min(nz - 1, Math.floor((c.maxZ + 0.3 - z0) / CELL));
+      // (a post or a tree takes a corner of its cell, and there is room round it)
+      if (c.maxX - c.minX < 0.9 && c.maxZ - c.minZ < 0.9) continue;
+      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) occ[b * nx + a] = 1;
+    }
+    });
+    todo.push(function () {
+    // secured ground is not theirs (the Mansion's own lawn, whatever stands open)
+    // (asked every eight metres, and cell by cell only where the answer changes: it is a rectangle, and there are twenty thousand cells)
+    const shut = function (a, b) { return H.keepOut(m, x0 + (a + 0.5) * CELL, z0 + (b + 0.5) * CELL).moved ? 1 : 0; };
+    for (let b = 0; b < nz; b++) for (let a = 0, was = shut(0, b); a < nx; a += 4) {
+      const e = Math.min(nx - 1, a + 4), at = shut(e, b);
+      if (was || at) for (let c = a; c < Math.min(nx, a + 4); c++) if (was && at || shut(c, b)) occ[b * nx + c] = 1;
+      was = at;
+    }
+    });
+    // the ground that can be walked to from where they stand...
+    todo.push(function () { reach = flood(G, [cellOf(G, m.at.x - fx * 3, m.at.z - fz * 3)]); });
+    // ...and how far it is from there to the edge of all this
+    todo.push(function () {
+    const rim = [];
+    for (let a = 0; a < nx; a++) for (const b of [0, nz - 1]) if (reach[b * nx + a] >= 0) rim.push(b * nx + a);
+    for (let b = 0; b < nz; b++) for (const a of [0, nx - 1]) if (reach[b * nx + a] >= 0) rim.push(b * nx + a);
+    G.out = rim.length ? flood(G, rim) : null;
+    });
+    return { todo: todo, m: m, G: G, K0: K0, K1: K1, N: N, k: 0, n: 0, sa: sa, fx: fx, fz: fz, id: m.id, ax: m.at.x, az: m.at.z,
+      x: new Float32Array(N), z: new Float32Array(N), y: new Float32Array(N), s: new Float32Array(N), len: new Float32Array(N), ord: new Float32Array(N), h: new Float32Array(N), dep: new Float32Array(N),
+      way: new Uint16Array(N * NODES), go: new Int8Array(N).fill(-1), nw: new Uint8Array(N), look: new Int32Array(N), here: !m.arrS || m.size >= m.total && m.arrT <= 0, adv: 0, heat: -1, drawT: 0, dirty: true, moving: 0, live: 0, cam: { x: 1e9, y: 0, z: 1e9, fx: 0, fz: 0 }, layer: null, gone: false };
+  }
+  function cellOf(G, x, z) { const a = Math.floor((x - G.x0) / CELL), b = Math.floor((z - G.z0) / CELL); return a < 0 || b < 0 || a >= G.nx || b >= G.nz ? -1 : b * G.nx + a; }
+  function flood(G, from) {
+    const D = new Int16Array(G.nx * G.nz).fill(-1), Q = new Int32Array(G.nx * G.nz); let h = 0, t = 0;
+    for (let i = 0; i < from.length; i++) if (from[i] >= 0 && !G.occ[from[i]] && D[from[i]] < 0) { D[from[i]] = 0; Q[t++] = from[i]; }
+    while (h < t) {
+      const q = Q[h++], a = q % G.nx, d = D[q] + 1;
+      if (a > 0 && !G.occ[q - 1] && D[q - 1] < 0) { D[q - 1] = d; Q[t++] = q - 1; }
+      if (a < G.nx - 1 && !G.occ[q + 1] && D[q + 1] < 0) { D[q + 1] = d; Q[t++] = q + 1; }
+      if (q >= G.nx && !G.occ[q - G.nx] && D[q - G.nx] < 0) { D[q - G.nx] = d; Q[t++] = q - G.nx; }
+      if (q + G.nx < D.length && !G.occ[q + G.nx] && D[q + G.nx] < 0) { D[q + G.nx] = d; Q[t++] = q + G.nx; }
+    }
+    return D;
+  }
+  // a few hundred places a frame: the first ones are the nearest behind the crowd that walks
+  function places(e) {
+    const m = e.m, G = e.G, D = G.out; if (!D) { e.k = e.N; return; }
+    for (let left = SLICE; left > 0 && e.k < e.N; left--) {
+      const j = e.k++, k = e.K0 + (e.K1 - e.K0) * Math.pow((j + 0.5) / e.N, 1.35);
+      for (let t = 0; t < 4; t++) {
+        const a = H.h01(j, m.seed, 402 + t * 40) * Math.PI, rr = H.PER * Math.sqrt(k * (0.86 + H.h01(j, m.seed, 403 + t * 40) * 0.28)), lx = Math.cos(a) * rr * e.sa, lz0 = -Math.sin(a) * rr / e.sa - 0.4, lz = lz0 + H.bow(m, lx, lz0);
+        const x = m.at.x + lx * e.fz + lz * e.fx, z = m.at.z - lx * e.fx + lz * e.fz, c = cellOf(G, x, z);
+        if (c < 0 || G.occ[c] || D[c] < 0) continue;
+        // his way out, from his own feet, a point every three cells
+        const i = e.n; let q = c, w = 0, d = D[c], len = 0, px = x, pz = z;
+        for (let s = 0; w < NODES && d > 0; s++) {
+          const n = [q - 1, q + 1, q - G.nx, q + G.nx], o = (j + s) & 3; let b = -1;
+          for (let u = 0; u < 4; u++) { const v = n[(u + o) & 3]; if (v >= 0 && v < D.length && D[v] >= 0 && D[v] < d && Math.abs(v % G.nx - q % G.nx) < 2) { b = v; break; } }
+          if (b < 0) break; q = b; d = D[b];
+          if (s % 3 === 2) { const nx0 = cx(G, q, j), nz0 = cz(G, q, j); len += Math.hypot(nx0 - px, nz0 - pz); px = nx0; pz = nz0; e.way[i * NODES + w++] = q; }
+        }
+        if (!w) { if (t < 3) continue; else break; }
+        e.x[i] = x; e.z[i] = z; e.y[i] = H.floorAt(x, z); e.nw[i] = w; e.len[i] = len; e.ord[i] = k; e.dep[i] = Math.max(0, -lz - 0.8); e.h[i] = m.face + (H.h01(j, m.seed, 405) - 0.5) * 0.7;
+        const A = m.agents, r = A.length ? A[(H.h01(j, m.seed, 406) * A.length) | 0] : -1; e.look[i] = r >= 0 && H.S.look[r] >= 0 ? H.S.look[r] : 0;
+        e.s[i] = e.here && k < m.size ? 0 : len; e.n++; e.dirty = true;
+        break;
+      }
+    }
+  }
+  // (each his own line through a cell, or they would go in single file)
+  function cx(G, q, j) { return G.x0 + (q % G.nx + 0.2 + H.h01(j, 7, 411) * 0.6) * CELL; }
+  function cz(G, q, j) { return G.z0 + (((q / G.nx) | 0) + 0.2 + H.h01(j, 8, 411) * 0.6) * CELL; }
+  const _p = { x: 0, z: 0, dx: 0, dz: 0 };
+  // where he is when he is `s` metres from his place, and which way that is from there
+  function along(e, i, s) {
+    let px = e.x[i], pz = e.z[i];
+    for (let w = 0; w < e.nw[i]; w++) {
+      const q = e.way[i * NODES + w], nx = cx(e.G, q, i), nz = cz(e.G, q, i), d = Math.hypot(nx - px, nz - pz) || 1e-6;
+      if (s <= d || w === e.nw[i] - 1) { const t = Math.min(1, s / d); _p.x = px + (nx - px) * t; _p.z = pz + (nz - pz) * t; _p.dx = (nx - px) / d; _p.dz = (nz - pz) / d; return _p; }
+      s -= d; px = nx; pz = nz;
+    }
+    _p.x = px; _p.z = pz; _p.dx = _p.dz = 0; return _p;
+  }
+
+  // the other crowd's side of the street is theirs: a line across it, a little our side of the middle
+  function border(e) {
+    const m = e.m, F = m.gone ? [] : H.rivalsOf(m); if (!F.length) return null;
+    const o = F[0], ax = m.at.x + m.kc.x, az = m.at.z + m.kc.z, dx = o.at.x + o.kc.x - ax, dz = o.at.z + o.kc.z - az, d = Math.hypot(dx, dz) || 1;
+    return { x: ax, z: az, ux: dx / d, uz: dz / d, at: Math.max(6, d * 0.5 - 7) };
+  }
+  const CUT = 0.2;
+  function step(e, dt) {
+    const m = e.m, B = border(e), off = m.gone || m.stage === "disperse", in_ = m.stage === "breach" || m.stage === "inside", P = H.player();
+    const near = P && Math.hypot(P.x - e.ax, P.z - e.az) < SEEN + 120;
+    // they close up behind those who have gone in, and step back with those in front when they are told to
+    e.adv += Math.max(-1.6 * dt, Math.min(1.3 * dt, (in_ ? 26 : 0) - e.adv));
+    const v = (off && m.flee ? RUN : WALK) * dt; let mv = 0, live = 0;
+    for (let i = 0; i < e.n; i++) {
+      const want = !off && e.ord[i] < m.size && e.ord[i] >= m.cap * 0.94 && !(B && (e.x[i] - B.x) * B.ux + (e.z[i] - B.z) * B.uz > B.at), g = want ? 0 : e.len[i];
+      if (e.s[i] === g) { if (want) live++; continue; }
+      // (nobody near enough to see anybody walk: they are there, or they are not)
+      if (!near) { e.s[i] = g; if (want) live++; continue; }
+      const k = v * (0.85 + H.h01(i, 3, 407) * 0.35); e.go[i] = e.s[i] > g ? -1 : 1; e.s[i] = e.s[i] > g ? Math.max(g, e.s[i] - k) : Math.min(g, e.s[i] + k); mv++; live++;
+    }
+    e.moving = mv; e.live = live;
+  }
+  // what they do with their arms: how angry it is, and it goes through them, not over all of them at once
+  const HOT = [0.04, 0.2, 0.52, 0.8];
+  function draw(e) {
+    const m = e.m, GP = CBZ.crowdGPU; if (!GP || !GP.ok()) return;
+    if (!e.layer) e.layer = GP.layer({ name: "rest:" + e.id, cap: e.N, maxDraw: SEEN });
+    const Q = e.layer, P = H.player(), C = CBZ.camera && CBZ.camera.position, cam = e.cam, cl = clips();
+    cam.x = C ? C.x : P ? P.x : 0; cam.y = C ? C.y : 1.6; cam.z = C ? C.z : P ? P.z : 0;
+    const back = m.gone ? 0 : m.back || 0, off = m.gone || m.stage === "disperse", T = GP.time ? GP.time() : 0;
+    Q.begin();
+    for (let i = 0; i < e.n; i++) {
+      const s = e.s[i]; if (s >= e.len[i] - 0.01 && e.len[i] > 0) continue;
+      const r = H.h01(i, 5, 408), k = 0.85 + H.h01(i, 6, 409) * 0.3; let x, z, yaw = e.h[i], c = cl.idle, rate = k / c.period, vx = 0, vz = 0;
+      if (s > 0) {
+        const q = along(e, i, s), to = e.go[i], sp = (off && m.flee ? RUN : WALK) * k; x = q.x; z = q.z; vx = q.dx * to * sp; vz = q.dz * to * sp; yaw = Math.atan2(vx, vz);
+        c = sp > 2.6 ? cl.run : cl.walk; rate = c.radPerM ? sp * c.radPerM / 6.2832 : 1 / c.period;
+      } else {
+        const d = Math.min(e.adv, e.dep[i]) - back; x = e.x[i] + e.fx * d; z = e.z[i] + e.fz * d;
+        if (r < e.heat * 0.72) { c = cl.fist; rate = k / c.period; } else if (r > 1 - e.heat * 0.18) { c = cl.cheer; rate = k / c.period; }
+      }
+      // room for a man who walks into them
+      if (P) { const dx = x - P.x, dz = z - P.z, d2 = dx * dx + dz * dz; if (d2 < ROOM * ROOM) { const d = Math.sqrt(d2) || 1, f = ROOM + (H.h01(i, 9, 410) * 2.4); x = P.x + dx / d * f; z = P.z + dz / d * f; } }
+      Q.add(x, e.y[i], z, yaw, e.look[i], c.index, (H.h01(i, 4, 412) + T * rate) % 1, rate, 1, vx, vz);
+    }
+    Q.commit(cam); e.dirty = false; e.dx = cam.x; e.dz = cam.z;
+  }
+  let CLP = null;
+  function clips() { return CLP || (CLP = { idle: CBZ.crowdGPU.clip("idle"), fist: CBZ.crowdGPU.clip("fist"), cheer: CBZ.crowdGPU.clip("cheer"), walk: CBZ.crowdGPU.clip("walk"), run: CBZ.crowdGPU.clip("run") }); }
+  function drop(e) { if (e.layer) e.layer.dispose(); e.layer = null; }
+
+  function tick(mobs, dt, hooks) {
+    H = hooks;
+    for (let i = 0; i < mobs.length; i++) { const m = mobs[i]; if (m && m.rest && !m._rest && m.full > m.cap && m.agents.length > 40) { m._rest = plan(m); L_.push(m._rest); } }
+    for (let k = L_.length - 1; k >= 0; k--) {
+      const e = L_[k], m = e.m; if (e.todo.length) { if (!m.gone) { e.todo.shift()(); continue; } e.todo.length = 0; }
+      if (e.k < e.N && !m.gone) places(e);
+      e.drawT += dt; if (e.drawT < CUT) continue; const T = e.drawT; e.drawT = 0;
+      const a0 = e.adv, b0 = e.back || 0; step(e, T);
+      const want = HOT[Math.min(3, m.mood | 0)] * (m.hush > 0 ? 0.1 : 1), h0 = e.heat; e.heat = e.heat < 0 ? want : e.heat + Math.max(-0.12 * T, Math.min(0.12 * T, want - e.heat)); e.back = m.back || 0;
+      if (m.gone && !e.live) { drop(e); L_.splice(k, 1); m._rest = null; continue; }
+      const C = CBZ.camera && CBZ.camera.position; if (!C) continue;
+      const far = Math.hypot(C.x - e.ax, C.z - e.az) > SEEN + 60;
+      if (far) { if (e.layer && e.shown) { e.layer.clear(); e.shown = false; e.dirty = true; } continue; }
+      // laid anew only when somebody moves, or the eye has: a crowd that stands costs nothing but its picture
+      if (e.dirty || e.moving || a0 !== e.adv || b0 !== e.back || Math.abs(h0 - e.heat) > 1e-4 || Math.hypot(C.x - e.dx, C.z - e.dz) > Math.max(1.2, Math.hypot(C.x - e.ax, C.z - e.az) * 0.04)) { draw(e); e.shown = true; }
+    }
+  }
+
+  CBZ.crowdRest = {
+    tick: tick,
+    count: function (id) { for (let i = 0; i < L_.length; i++) if (L_[i].id === id) return L_[i].live; return 0; },
+    clear: function () { for (let i = 0; i < L_.length; i++) { drop(L_[i]); L_[i].m._rest = null; } L_.length = 0; },
+    audit: function () { return L_.map(function (e) { return { id: e.id, places: e.n, looked: e.k, of: e.N, live: e.live, moving: e.moving, heat: +e.heat.toFixed(2), adv: +e.adv.toFixed(1), grid: e.G.nx + "x" + e.G.nz, drawn: e.layer ? e.layer.drawn.slice(1) : null }; }); },
+    _list: L_,
+  };
+})();

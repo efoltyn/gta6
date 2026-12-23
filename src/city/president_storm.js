@@ -669,6 +669,9 @@
     note("door " + d.name);
   }
 
+  /* WHOEVER IS IN ANOTHER ROOM. Thirty people fight and look under tables while he sits in the cabinet room: those further off
+     than a room's length, or on another floor, think and step one picture in three (city/peds.js). Not a man of them is fewer. */
+  function hushed(p) { const q = P(); if (!q || !q.pos || !p.pos) return; const d = Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z), dy = Math.abs((p.pos.y || 0) - (q.pos.y || 0)); if (d > 26 || (d > 9 && dy > 2.4)) p._quietT = (CBZ.now || 0) + 650; }
   function tickBand(b, dt) {
     for (let i = b.men.length - 1; i >= 0; i--) { const p = b.men[i]; if (!p || p.dead || !p._stormer || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0)) { b.men.splice(i, 1); if (p && p.dead) fell(p); } }
     if (!b.men.length) { drop(b); return; }
@@ -679,7 +682,7 @@
     for (let i = 0; i < b.men.length; i++) {
       const p = b.men[i]; if (!able(p)) continue;
       p._stormIn = !/^(lawn|to|door)$/.test(b.st) && (b.st !== "leave" || p._stormIn) && !!houseOf(p.pos);           // (under the porch, at a door that still holds, he is outside: hands, not guns)
-      if ((p._st.t -= dt) > 0) continue; p._st.t = 0.25;
+      if ((p._st.t -= dt) > 0) continue; p._st.t = 0.25; hushed(p);
       if (H.phase === "out" || b.st === "leave") { if (p.state === "fight" && p.rage !== H.him.a) backFromFight(p); continue; }
       if (hasHim(p)) continue;
       const g0 = inTheWay(p);
@@ -778,12 +781,15 @@
   function eyes() {
     const q = himPos(); if (!q || himDead() || himGone()) return;
     const house = houseOf(q), far = house ? SIGHT : dark() ? 22 : 48;      // (across a lawn by day they know him from the gate drive)
-    for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) {
-      const p = H.bands[k].men[i]; if (!able(p)) continue;
+    // (four lines of sight a look, not fifteen: whoever was not asked now is asked at the next one, a quarter of a second on)
+    const ALL = []; for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) ALL.push(H.bands[k].men[i]);
+    let looks = 0; const n0 = ALL.length ? (H.eyeAt | 0) % ALL.length : 0;
+    for (let e0 = 0; e0 < ALL.length; e0++) {
+      const p = ALL[(n0 + e0) % ALL.length]; if (!able(p)) continue; if (looks >= 4) { H.eyeAt = (n0 + e0) % ALL.length; return; }
       const dx = q.x - p.pos.x, dz = q.z - p.pos.z, d = Math.hypot(dx, dz); if (d > far || Math.abs((q.y || 0) - (p.pos.y || 0)) > 2.4) continue;
       const h = p.group ? p.group.rotation.y : 0; if (d > (himLow() ? 1.6 : 2.6) && (Math.sin(h) * dx + Math.cos(h) * dz) / (d || 1) < 0.25) continue;      // behind him: he does not see it
       if (himLow() && d > 9) continue;
-      if (!canSee(p.pos, q, himLow())) continue;
+      looks++; if (!canSee(p.pos, q, himLow())) continue;
       const fresh = !H.last || now() - H.last.t > 6;
       H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: house }; H.seenBy = p;
       if (house && house === houseOf(p.pos)) { H.known++; H.spot = H.last; }     // (from the lawn, through a window, is not "found")
@@ -827,7 +833,7 @@
     if (seen) { if (b.walk) { offWalk(b.lead); b.walk = false; } b.crumbs.length = 0; return; }
     // round a corner, up a stair: to where he was last seen
     b.planT = (b.planT || 0) - dt;
-    if (!b.walk && b.planT <= 0 && (H.planT || 0) < now()) { b.planT = 1.6; H.planT = now() + 0.5; let w = null; try { w = PO().houseRoute(L.pos, { x: q.x, y: q.y, z: q.z }); } catch (e) { w = null; } if (!w || !walkBand(b, w, 3.6)) { b.fail = (b.fail | 0) + 1; if (b.fail > 3) { b.fail = 0; lookAgain(q); H.last = null; b.at = joinAt(L.pos); b.st = "in"; return; } } else b.fail = 0; }
+    if (!b.walk && b.planT <= 0 && (H.planT || 0) < now() && (!PO().mayPlan || PO().mayPlan())) { b.planT = 1.6; H.planT = now() + 0.5; let w = null; try { w = PO().houseRoute(L.pos, { x: q.x, y: q.y, z: q.z }); } catch (e) { w = null; } if (!w || !walkBand(b, w, 3.6)) { b.fail = (b.fail | 0) + 1; if (b.fail > 3) { b.fail = 0; lookAgain(q); H.last = null; b.at = joinAt(L.pos); b.st = "in"; return; } } else b.fail = 0; }
     trail(b, L);
   }
 
@@ -1154,7 +1160,7 @@
     if (himDead()) { over("killed"); return; }
     if ((H.blockT -= dt) <= 0) {
       // a guard who goes down gives them heart, once a man (he may get up again; the sight of it was the thing)
-      const was = H.block.slice(); H.blockT = 0.5; blockers(); H.guards = H.block.length; guardsAnswer();
+      const was = H.block.slice(); H.blockT = 0.5; blockers(); H.guards = H.block.length; guardsAnswer(); for (let i = 0; i < H.block.length; i++) hushed(H.block[i]);
       for (let i = 0; i < was.length; i++) if ((was[i].dead || was[i].ko > 0) && !H.down.has(was[i])) { H.down.add(was[i]); H.fresh = H.t; H.will = Math.min(1.2, H.will + 0.025); }
     }
     if (H.scan <= 0) { H.scan = 0.25; eyes(); if (H.last) for (let k = 0; k < H.bands.length; k++) if (H.bands[k].told && now() > H.bands[k].told) { H.bands[k].told = 0; toHim(H.bands[k]); } }

@@ -83,7 +83,7 @@
     if (mine) {
       if (at[0]) say(at[0], "Stop! Stop the truck!", 2); if (CBZ.sfxAt) safe(function () { CBZ.sfxAt("collapse", s.gate.x, s.gate.z, { vol: 0.7 }); });
       if (Pr && Pr.fallBack && doors.length) safe(function () { Pr.fallBack(doors); });
-      if (Pr && Pr.alarm) safe(function () { Pr.alarm(s.gate.x, s.gate.z, "breach: army trucks are through the gate", { hostile: true }); });
+      if (Pr && Pr.alarm) safe(function () { Pr.alarm(s.gate.x, s.gate.z, "breach: army trucks are through the gate"); });
       radio("Two army trucks just went through the gate, sir. They're not ours."); news("Army trucks break through the gate of the Executive Mansion.");
     } else { if (at[0]) say(at[0], "Let them through.", 2.2); radio("The gate just let two army trucks in, sir. Nobody asked me."); news("Army trucks roll into the grounds of the Executive Mansion."); }
     J.log.push(Math.round(J.t) + "s gate " + (mine ? "rammed" : "opened"));

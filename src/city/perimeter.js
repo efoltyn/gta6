@@ -223,7 +223,9 @@
         if (a < lim) { o.x += q.out.x * (lim - a); o.z += q.out.z * (lim - a); o.moved = true; }
       }
       if (R) {
-        const F = Math.max(PAD, 7.4 - q.lost);          // gate.z + 7.4 while the racks stand
+        // gate.z + 7.4 while the racks stand: in front of the gate and the officers at its ends. Further along there is the fence,
+        // and nobody between it and them (the whole front was kept clear, and from the drive they stood across the road)
+        const lat = Math.abs((o.x - q.gate.x) * q.along.x + (o.z - q.gate.z) * q.along.z), F = lat > q.half + 4.6 ? PAD : Math.max(PAD, 7.4 - q.lost);
         if (q.out.z > 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z >= q.gate.z - 0.5 && o.z < q.gate.z + F) {
           o.z = q.gate.z + F; o.moved = true;
         } else if (q.out.z < 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z <= q.gate.z + 0.5 && o.z > q.gate.z - F) {

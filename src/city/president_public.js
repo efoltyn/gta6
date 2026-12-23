@@ -3475,7 +3475,7 @@
       PROT.mob = CBZ.mob.form({ full: Math.round(souls * SWELL[SWELL.length - 1][1]),
         at: { x: pen.at.x, z: pen.at.z }, face: pen.face, size: souls, side: "opposition", kind: "protest", place: "the Mansion", hold: true, quiet: true,
         slogans: PROT.slogans, chants: PROT.slogans.map(chantOf),
-        groups: G && G.length ? G : null, violent: 0.04 + clamp(a, 0, 1) * 0.18, width: 34, aspect: 1.35,
+        groups: G && G.length ? G : null, violent: 0.04 + clamp(a, 0, 1) * 0.18, width: 34, aspect: 1.35, rest: true, bow: { half: pen.half + 5, d: (pen.frontD || 8.2) - 1.5 },
         anger: 0.2 + clamp(a, 0, 1) * 0.12, temper: { top: boils(), rise: boilsAt() }, bar: gateBar(),
         arrive: o.here ? null : { secs: 130 + clamp(a, 0, 1) * 90, first: 40 },
       });
@@ -3640,7 +3640,7 @@
     if (PROT.rival && CBZ.mob.get(PROT.rival)) { CBZ.mob.disperse(PROT.rival, true, { x: gp.x + o.x * 20, z: gp.z + o.z * 20 }); PROT.told.rivalEnd = true; }
     PROT.storm = !!on;
     PROT.until = Math.max(PROT.until, now() + pace(0.8));
-    if (Pr && Pr.alarm) { try { Pr.alarm(gp.x, gp.z, "breach: the crowd is through the gate", { hostile: true }); } catch (e) {} }
+    if (Pr && Pr.alarm) { try { Pr.alarm(gp.x, gp.z, "breach: the crowd is through the gate"); } catch (e) {} }
     shock(-2); scandalUp(3);
     news("Protesters break through the police line and overrun the Executive Mansion gate!");
     emit("protest", { phase: "breach", size: PROT.souls || PROT.size, at: { x: gp.x, z: gp.z } });
@@ -3701,20 +3701,24 @@
      what would send them home and what would hold them. In the office he walks
      in with it; elsewhere on the grounds it is the telephone. */
   function people(n) { return n >= 20000 ? "tens of thousands of people" : n >= 2000 ? Math.round(n / 1000) + " thousand people" : n >= 200 ? "hundreds of people" : "people"; }
+  function threeOf() {
+    const S = CBZ.presidentStaff, give = { id: "give", label: undoOf(PROT.why || whyNow()).label, run: function () { giveIn(false); } }, out = { id: "out", label: "I'll go out to them", run: goOut };
+    return [out, S && S.vpTask && !pz(function () { return S.vacant("vp"); }) ? { id: "vp", label: "Send the Vice President", run: sendVp } : null, give].filter(Boolean);
+  }
   function chiefSays(ms) {
-    if (!playerPres() || PROT.told.chief || ms.stage === "disperse" || PROT.speech || PROT.promised || (ms.mood !== "angry" && ms.mood !== "furious" && heavy() < 0.42)) return;
+    if (!playerPres() || PROT.told.chief || (CBZ.presidentShow && CBZ.presidentShow.state().ph) || ms.stage === "disperse" || PROT.speech || PROT.promised || (ms.mood !== "angry" && ms.mood !== "furious" && heavy() < 0.42)) return;
     const O = CBZ.presidentOffice, S = CBZ.presidentStaff, s = site(), P = playerPos();
     if (!O || !O.offer || !s || !s.rect || !P || P.x < s.rect.minX || P.x > s.rect.maxX || P.z < s.rect.minZ || P.z > s.rect.maxZ) return;
     PROT.told.chief = true;
     if (S && S.vacant && pz(function () { return S.vacant("chief"); })) return;             // nobody in that chair, nobody comes
-    const R = PROT.why || whyNow(), U = undoOf(R), a = O.audit ? pz(function () { return O.audit(); }) : null, who = S && S.person ? pz(function () { return S.person("chief"); }) : null;
+    const R = PROT.why || whyNow(), a = O.audit ? pz(function () { return O.audit(); }) : null, who = S && S.person ? pz(function () { return S.person("chief"); }) : null;
     /* THREE THINGS HE CAN DO, and each costs him something: his own face at the racks, his deputy's (the country sees who did
        not come out), or what they came for, which somebody else wanted. More men is the captain's to ask for. */
     const turned = ms.mood === "angry" || ms.mood === "furious", line = "Sir, there are " + people(ms.size) + " at the gate over " + (R ? R.what : "you") + (turned ? ", and it's turning." : ".") + (heavy() > 0.3 ? " Nobody has said a word to them." : "") + " Somebody has to.";
-    const give = { id: "give", label: U.label, run: function () { giveIn(false); } }, out = { id: "out", label: "I'll go out to them", run: goOut }, vp = S && S.vpTask && !pz(function () { return S.vacant("vp"); }) ? { id: "vp", label: "Send the Vice President", run: sendVp } : null;
+    const L3 = threeOf(), give = L3[L3.length - 1], out = L3[0];
     pz(function () {
       O.offer({ id: "crowd:" + Math.floor(PROT.startT * 1000), topic: "crowd", kind: "security", via: a && a.inOffice ? "aide" : "phone", urgent: true, expires: 90, who: { name: (who && who.name) || "Chief of Staff", role: "chief" },
-        line: line, yes: give, no: out, speak: a && a.inOffice ? function (ped, done) { threeWays(ped, line, [out, vp, give].filter(Boolean), done); } : undefined });
+        line: line, yes: give, no: out, speak: a && a.inOffice ? function (ped, done) { threeWays(ped, line, L3, done); } : undefined });
     });
   }
   // somebody in front of him asks, and there are three answers
@@ -4293,6 +4297,7 @@
     tickDiary(step);
     if (CROWD.stage) crowdFill(false);
     tickProtest(step);
+    if (CBZ.presidentShow && playerPres()) CBZ.presidentShow.tick(step, PROT.active && PROT.mob && CBZ.mob ? CBZ.mob.get(PROT.mob) : null);
     tickDrift(CROWD.drifting, step);
     tickDrift(PROT.drifting, step);
     tickConsequences(step);
@@ -4328,6 +4333,8 @@
     now: nowAppearance,
     crowd: crowdRead,
     balcony: balconyRead,
+    // what the Chief needs who brings him out to look at them (city/president_show.js)
+    _show: { prot: PROT, move: movePlayer, onBalcony: onBalcony, heavy: heavy, threeWays: threeWays, ways: threeOf, step: function () { const O = CBZ.presidentOffice; return O && O.frontStep ? O.frontStep("mansion") : null; } },
     protests: protestsRead,
     evacuate: evacuate,
     crisis: crisis,
