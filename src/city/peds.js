@@ -969,7 +969,11 @@
     // the global pools above when absent (mainland today) or its mix roll
     // defers to global.
     const demo = (CBZ.demographics && CBZ.demographics.rollFor) ? CBZ.demographics.rollFor(x, z, r, gender) : null;
-    const outfit = opts.outfit || (demo && demo.shirt != null ? demo.shirt : pick(SHIRT, r()));
+    /* A NAME IS AN OUTFIT, NOT A COLOUR. "leather", "waiter", "denim_jacket" went into the shirt as if they were
+       a hex number: THREE does not know that colour and leaves it white, so the collector, the woman with the post,
+       the maid and the man in the tuxedo all stood there in a white shirt and jeans. */
+    const named = typeof opts.outfit === "string" && CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[opts.outfit] || null : null;
+    const outfit = named && named.colors ? named.colors.torso : (typeof opts.outfit !== "string" && opts.outfit) || (demo && demo.shirt != null ? demo.shirt : pick(SHIRT, r()));
     // P9 MIGRATION: opts.skin is a direct override — a migrant arrival minted
     // at the republic's docks/airport (x,z here) still resolves the MAINLAND's
     // own demo (mix:1.0 -> null, see demographics.js), so migration.js instead
@@ -1143,7 +1147,7 @@
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const fit = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
+      const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" }), fit = named && named.colors ? named : cast;
       if (fit && fit.colors) {
         if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
         else _deferredFit = fit;
@@ -1294,7 +1298,7 @@
       // ageYears null and child false — nothing downstream changes for them.
       ageYears: elder || ageYears, child: isChild, band: (ch && ch.band) || "adult",
       _longHair: longHair, // W5: persisted by schedule.js's ledger (deal-in restores it)
-      tag, outfit, skin, kind: opts.kind || "civilian", milRank,
+      tag, outfit, skin, kind: opts.kind || "civilian", milRank, _wornOutfit: named, _named: named,       // (_named: his own; city/agency.js asks whether somebody has changed clothes with him)
       aggr, wealth: mWealth, valuables, bounty, bountyTag, affluent,
       archetype: rareArch || traits.archetype || opts.archetype || "resident",
       job,
