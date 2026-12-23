@@ -95,6 +95,7 @@
     // he sits in another of the chairs than the one that was meant: that one
     if (S.ph === "asked" && his(seat) && seat !== S.seat) { S.seat = seat; come(); }
     if (!S.at && hyp(v.pos.x - q.x, v.pos.z - q.z) < 0.55) { S.at = true; CBZ.cityErrand.stand(v); }
+    if (!S.at && hyp(v.pos.x - q.x, v.pos.z - q.z) < 2.7) CBZ.cityErrand.through(v, q, 1.3);      // (the last steps between the chairs go straight)
     if (!S.at && (S.late = (S.late || 0) + dt) > 12) { S.at = true; CBZ.cityErrand.stand(v); }      // (something is in his way: he does it from where he got to)
     if (S.at && v.group) v.group.rotation.y = S.seat.face;
     if (S.ph === "asked") { if (seat === S.seat) { S.ph = "chair"; S.t = 0; S.eye = 0.9; S.to = view(S.seat); if (CBZ.cam) CBZ.cam.close = 1.75; } else if (S.t > 45 || hyp(P.pos.x - S.lot.cx, P.pos.z - S.lot.cz) > 26) end(); return; }
