@@ -1412,6 +1412,8 @@
         const where = S ? S.name : "the parking lot";
         text("Nice work on " + (a.lastStreet || "that one") + ". The lot behind " + where + ". After dark. Come alone.", "Unknown number");
       }, 9000);
+      // (it is the middle of the day, and he has money for the first time)
+      setTimeout(function () { if (playing() && !((g.cityGarage || []).length)) text("You've got hours till then. Buy yourself a car. You'll need one for what comes now.", BROKER); }, 40000);
       return;
     }
     const i = OP_ORDER.indexOf(id), next = OP_ORDER[i + 1];

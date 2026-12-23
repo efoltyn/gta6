@@ -2112,7 +2112,8 @@
     const g = rec.b.group, had = new Set(), minted = new Set(), t0 = performance.now();
     rec.done = true;
     g.traverse(function (o) { had.add(o); });
-    try { rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
+    // (what it files is its parcel's: core/citystream.js streamInto)
+    try { if (CBZ.streamInto) CBZ.streamInto(g, rec.fn, true); else rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
     rec.fn = null;                                 // (its closure holds the lot, the door and the planner)
     g.updateMatrixWorld(true);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();

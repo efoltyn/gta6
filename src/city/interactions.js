@@ -1708,6 +1708,8 @@
     if (!econ() || !CBZ.touchMode) { handsDockOff(); return; }
     const P = CBZ.player;
     const hk = H.game ? H.game() : null;
+    // at the booking desk his hands are tied, and he can still say how it is paid
+    if (g.state === "playing" && P && !P.dead && CBZ.cityBailWords) { let W = null; try { W = CBZ.cityBailWords(); } catch (e) { W = null; } if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; return; } }
     if (g.state !== "playing" || !P || P.dead || CBZ.cityMenuOpen || pilotingAircraft() ||
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     // a man whom a crowd has by the arms is not asked whether he would like to

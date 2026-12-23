@@ -93,6 +93,25 @@
     if (meal.t >= meal.dur) finishMeal();
   }
 
+  /* "You need sleep." went to his telephone, whose filter threw it away (nobody
+     had sent it): after half an hour his legs gave out and nothing said why. It
+     shows, and whoever stands near him says so: once at each step. */
+  const SHOWS = [[70, ["You look like you haven't slept.", "Long day? You look it."]], [85, ["Go to bed, man. You're swaying.", "When did you last sleep?"]], [98, ["Sit down before you fall down.", "Somebody get him to a bed."]]];
+  let shown = 0, lookT = 0;
+  function noticed(P, dt) {
+    if (g.tired < 60) { shown = 0; return; }
+    if (shown >= SHOWS.length || g.tired < SHOWS[shown][0] || P.driving || (P._fighting || 0) > 0 || (lookT -= dt) > 0) return; lookT = 1.5;
+    while (shown < SHOWS.length - 1 && g.tired >= SHOWS[shown + 1][0]) shown++;
+    let who = null, bd = 6.5 * 6.5;
+    for (const p of CBZ.cityPeds || []) {
+      if (!p || p.dead || !p.pos || p.child || p.rage || p.ko > 0 || p.inCar || p.culled || p.state === "flee" || p.state === "fight" || Math.abs((p.pos.y || 0) - (P.pos.y || 0)) > 1.6) continue;
+      const d = (p.pos.x - P.pos.x) * (p.pos.x - P.pos.x) + (p.pos.z - P.pos.z) * (p.pos.z - P.pos.z); if (d < bd) { bd = d; who = p; }
+    }
+    if (!who || !CBZ.speech || !CBZ.speech.say) return;
+    const L = SHOWS[shown][1]; let ok = false; try { ok = CBZ.speech.say(who, L[Math.floor(Math.abs(who.pos.x * 7.3)) % L.length], { secs: 2.8 }); } catch (e) { ok = false; }
+    if (ok) shown++;
+  }
+
   CBZ.onUpdate(32, function (dt) {
     if (g.mode !== "city") { meal = null; return; }
     const P = CBZ.player;
@@ -129,9 +148,8 @@
       const capK = 0.6 - 0.25 * Math.min(1, (g.tired - 70) / 30);
       const cap = (P.maxStamina || (CBZ.CITY && CBZ.CITY.staminaMax) || 100) * capK;
       if ((P.stamina || 0) > cap) P.stamina = cap;
-      if (was <= 70 && CBZ.city && CBZ.city.note) CBZ.city.note("You need sleep.", 2.6);
+      noticed(P, dt);
     }
-    if (was < 98 && g.tired >= 98 && CBZ.city && CBZ.city.note) CBZ.city.note("You can hardly stay on your feet.", 2.6);
 
     autoUse(P, dt);
 

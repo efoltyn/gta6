@@ -1080,11 +1080,8 @@
     if (CBZ.playerChar) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.rotation.set(0, facing, 0); }
     if (CBZ.cam) { CBZ.cam.yaw = facing + Math.PI; CBZ.cam.pitch = lapPose ? 0.5 : 0.32; }
 
-    // Home spawn = this tower's door so dying later doesn't yeet you to the airport.
-    try {
-      if (b.door) g.citySpawnPoint = { x: b.door.x, z: b.door.z };
-      else g.citySpawnPoint = { x: lot.cx, z: lot.cz };
-    } catch (e) {}
+    // (the tower's door was his place to wake up after a death, under the word HOME: the firm is gone
+    //  and he does not live there. He wakes where anybody without a home does: city/death.js)
 
     // (no narrator card: the suite, the suit and the laptop say who he is)
 
@@ -1271,6 +1268,7 @@
       }
     }
 
+    if (lot && CBZ.cityFirst) CBZ.cityFirst.bar(lot);      // (his three hundred and fifty are this bar's: he pays the man behind it)
     scene = {
       kind: "barfly", t: 0, phase: "stand", bouncer, nx, nz,
       doorX, doorZ, gy,
@@ -1328,7 +1326,10 @@
       // let the landing play out, then the doorman turns and walks back
       // inside — he only despawns once he's in the doorway (or the beat
       // times out), never blinking out of existence in front of the player.
-      if (s.t >= T.tossSec) { s.phase = "return"; s.rt = 0; }
+      if (s.t >= T.tossSec) {
+        s.phase = "return"; s.rt = 0;
+        if (s.bouncer && CBZ.speech && (g.cityDebt || 0) > 0) CBZ.speech.say(s.bouncer, "Three-fifty on the slate. Bring it, or stay gone.", { secs: 3.4, force: true });
+      }
       return;
     }
     if (s.phase === "return") {
@@ -1565,6 +1566,25 @@
     return { x: g0.x, z: g0.z, y: CBZ.floorAt ? CBZ.floorAt(g0.x, g0.z) : 0.14, heading: g0.heading };
   }
 
+  /* THE HUSTLER'S CORNER. A.spawn is the apron of Halloran Field
+     (island_airport.js writes it): "a corner and a mouth on you" began among
+     parked airliners behind the airport's fence. It is the pavement before the
+     pawn shop now; the apron only where a page has no such street. */
+  function cornerLot() {
+    const A = arena();
+    for (const kind of ["pawn", "food", "bar"]) for (const lot of (A && A.lots) || []) if (lot && lot.kind === kind && lot.building && !lot.demolished) return lot;
+    return null;
+  }
+  function cornerSpawn() {
+    const A = arena(), lot = cornerLot(), E = CBZ.cityErrand;
+    if (lot) {
+      const w = E && E.wayIn ? E.wayIn(lot) : null;
+      if (w && w.out) return { x: w.out.x, z: w.out.z, y: CBZ.floorAt ? CBZ.floorAt(w.out.x, w.out.z) : 0.14, heading: Math.atan2(-w.nx, -w.nz) || 1e-6 };
+    }
+    const s = (A && A.spawn) || { x: 0, z: 0 };
+    return { x: s.x, z: s.z, y: CBZ.floorAt ? CBZ.floorAt(s.x, s.z) : 0.14, heading: 0 };
+  }
+
   const AXES = {
     // ---- WHO: the costume, the title, and where you sit in the world -----
     who: {
@@ -1591,7 +1611,7 @@
       barfront:   { find: findBarLot,      feed: "The bar's shuttered, you wake up in the gutter anyway." },
       unit:       { find: findTenantTower, feed: "Your building's stairwell is roped off, you crash on a friend's floor instead." },
       airborne:   { find: null,            feed: "The field is fogged in. You start on the apron with the keys in your hand." },
-      corner:     { find: null,            feed: "" },   // the street IS the place — never fails
+      corner:     { resolve: cornerSpawn, near: cornerLot, feed: "" },   // the street IS the place — never fails
       motel:      { find: findMotelLot,    feed: "No room at the motel. You slept in the stairwell." },
       // The racer opens on the Bullring's grid in his own car: the race is
       // run in the world (city/speedway_race.js); out of it, you are on foot.
@@ -1634,8 +1654,9 @@
 
     // ---- HEAT: who wants you dead. Binds to actors ALREADY IN THE WORLD. -
     heat: {
+      // (who they are and what they do: city/firstpeople.js. The debtor's man is a collector, he comes for the debt itself)
       none:     { hunters: 0, bounty: 0 },
-      shark:    { hunters: 1, bounty: 0,      collector: true },  // one collector walks at you
+      shark:    { hunters: 0, bounty: 0 },
       crew:     { hunters: 3, bounty: 25000 },
       everyone: { hunters: 12, bounty: 250000, open: true },      // the John Wick rule
     },
@@ -1653,25 +1674,32 @@
     // The other two now carry a real `done`.
     verb: {
       descend: { id: "origin_descend", title: "Get to the street", onboard: true },
-      survive: { id: "origin_survive", title: "Stay alive",        goal: "survive", reward: 5000, seconds: 180 },
+      // (three minutes on no clock anybody saw, and then five thousand dollars from nobody: it is over when he calls it off)
+      survive: { id: "origin_survive", title: "Stay alive",        onboard: true },
       contract:{ id: "origin_hit",     title: "Fulfil the contract", goal: "kill",  reward: 25000 },
       landit:  {
         id: "origin_land", title: "Put it on the ground", goal: "custom", reward: 1500,
-        // done once you have flown and are no longer at the controls
+        // done once you have flown and stand beside her on the ground. (He was paid
+        // for having put her down when he had jumped and she was in the harbour.)
         done: function (m) {
-          const P = CBZ.player;
-          if (P && P._aircraft) { m.data.flew = true; return false; }
-          return !!m.data.flew;
+          const P = CBZ.player, c = P && P._aircraft;
+          if (c) { m.data.flew = true; m.data.c = c; m.data.down = !!c.onGround && Math.abs(c.airspeed != null ? c.airspeed : c.speed || 0) < 12; return false; }
+          if (!m.data.flew) return false;
+          const q = m.data.c;
+          if (m.data.down && q && !q.destroyed && !q.dead) { afterFlight(true); return true; }
+          afterFlight(false);
+          if (m.retire) m.retire("she did not come down whole");
+          return false;
         },
         // the launch never happened (no airframe built): retire quietly
         // rather than leave an un-finishable job holding the HUD slot
         onTick: function (m) { if (!m.data.flew && m.t > PENDING_AIR_SEC + 3 && m.retire) m.retire("grounded"); },
       },
       earn:    { id: "origin_earn",    title: "Make your first $500", onboard: true },
-      settle:  {
-        id: "origin_settle", title: "Pay what you owe", goal: "custom", reward: { respect: 10 },
-        done: function () { return (g.cityDebt || 0) <= 0; },
-      },
+      // (nothing in the game could lower the debt, so this never ended, and while it
+      // stood core/mission.js busy() refused the man every job in the city. A
+      // collector asks for it now and is paid in his hand: city/firstpeople.js)
+      settle:  { id: "origin_settle", title: "Pay what you owe", onboard: true },
       // the President: the verb IS taking office. presidencyBegin() runs the
       // swear-in through candidacy.js's own write path (the same bookkeeping
       // a won election performs) and arms the walk-to-the-Situation-Room
@@ -1903,56 +1931,11 @@
     game._originOpenContract = !!H.open;
   }
 
-  /* HEAT, made real. THE BINDING RULE: this never spawns a hunter. It walks
-     the peds the simulation is ALREADY running and flips the ONE field every
-     tactical surface in the game reads — `huntPlayer`, the field
-     systems/markers.js's cityTargetsPlayer() publishes from. Flipping it
-     lights the minimap threat blip, the overhead marker, the HUD and the
-     fullmap for free, and costs no new AI. If the world has not populated
-     yet, the tick below keeps trying until it has. */
-  let heatPending = 0, heatOpen = false, heatT = 0;
-  function armHeat(game) {
-    heatPending = game._originHunters || 0;
-    heatOpen = !!game._originOpenContract;
-    heatT = 0;
-  }
-  function tickHeat(dt) {
-    if (heatPending <= 0 && !heatOpen) return;
-    heatT -= dt;
-    if (heatT > 0) return;
-    // An OPEN contract keeps topping itself up — that is what "everyone is
-    // trying to kill you" means: not twelve enemies, but a world in which
-    // anyone near you may decide today is the day. A closed one arms its
-    // hunters once and is done.
-    heatT = heatOpen ? 6 : 0.5;
-    const peds = CBZ.cityPeds || [];
-    if (!peds.length) { heatT = 1; return; }
-    const P = CBZ.player; if (!P || !P.pos) return;
-    let armed = 0;
-    const want = heatOpen ? 2 : heatPending;
-    for (let i = 0; i < peds.length && armed < want; i++) {
-      const p = peds[(i * 7 + ((heatT * 991) | 0)) % peds.length];
-      if (!p || p.dead || p.huntPlayer > 0 || p.vendor || p.isFamily) continue;
-      if (p._campaignTarget || p._campaignCaptive) continue;
-      const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d2 = dx * dx + dz * dz;
-      // near enough to matter, far enough that they arrive rather than appear
-      if (d2 < 14 * 14 || d2 > 110 * 110) continue;
-      p.huntPlayer = 1;
-      p.hunt = Math.max(p.hunt || 0, 1);
-      // Arm them the way the rest of the game arms an NPC — the four fields
-      // peds.js writes (armed/weapon/ammo) plus the viewmodel sync. There is
-      // no "give an NPC a gun" helper; this IS the idiom (peds.js:2635,3220,
-      // gangs.js:855). A man who already has a gun keeps the one he has.
-      if (!p.armed) {
-        p.armed = true;
-        p.weapon = p.weapon || "Pistol";
-        p.ammo = p.ammo || (12 + ((heatT * 37) | 0) % 18);
-        if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} }
-      }
-      armed++;
-    }
-    if (!heatOpen) heatPending = Math.max(0, heatPending - armed);
-  }
+  /* HEAT, made real. It used to walk over the people in the street and write
+     `huntPlayer` on some of them, a field only the radar reads: red dots with a
+     pistol in the hand who went on shopping. Whoever wants you is
+     city/firstpeople.js's, and it is saved with the life. */
+  function armHeat(game) { if (CBZ.cityFirst && game._originHunters) CBZ.cityFirst.hunt(game._originHunters, game._originOpenContract); }
 
   /* THE AIRBORNE LAUNCH, retried until an airframe exists.
 
@@ -2119,11 +2102,30 @@
     });
     if (!craft) return false;
     pendingAir = null;
+    // the tower has seen him: whose sky it is, and that there is a runway (Frontier has neither)
+    if (!start) onAirT = 4.5;
     try { startVerb(comp); } catch (e) {}
     return true;
   }
 
+  let onAirT = 0;
+  /* WHAT A PILOT DOES NEXT. There is a whole trade for him at Halloran (games/
+     airport.js: runs to fly, a jet to pay off until it is his), and he stood on
+     the grass beside his aircraft and nobody had ever named the woman who has it. */
+  function afterFlight(whole) {
+    const P = CBZ.player; if (airStart() || !P || P.dead) return;
+    setTimeout(function () {
+      if (g.mode !== "city" || g.state !== "playing" || !CBZ.speech || !CBZ.speech.phone || (CBZ.player && CBZ.player.dead)) return;
+      CBZ.speech.phone(whole ? "Good landing. Marla at the charter desk has work for a pilot." : "We saw the parachute. Marla at the charter desk still needs a pilot.", { secs: 5 });
+      let m = null; for (const p of CBZ.cityPeds || []) if (p && !p.dead && p.name === "Marla" && p.pos) { m = p; break; }
+      const F = CBZ.fullMap; if (m && F && F.setWaypoint) { try { F.setWaypoint(m.pos.x, m.pos.z, "Charter desk"); } catch (e) {} }
+    }, 3500);
+  }
   function tickAirborne(dt) {
+    if (onAirT > 0 && !(CBZ.camIntroActive && CBZ.camIntroActive()) && (onAirT -= dt) <= 0 && CBZ.speech && CBZ.speech.phone && CBZ.player && CBZ.player._aircraft) {
+      const heli = CBZ.player._aircraft.kind === "heli";
+      CBZ.speech.phone(heli ? "Halloran tower. We have you. Put her down where you like." : "Halloran tower. We have you. The runway's yours.", { secs: 4 });
+    }
     if (!pendingAir) return;
     pendingAir.t += dt;
     if (tryAirborne()) return;
@@ -2183,8 +2185,11 @@
         px = picked.px; pz = picked.pz;
         heading = Math.atan2(picked.mx - px, picked.mz - pz);
       } else {
-        const sp = clearSpot(b, floorY, bx + 1.2, bz + 0.8);
+        // a motel is rooms round a court: he stands outside one of its doors, not in the middle of the parked cars
+        const MO = b.motelOf, r = MO && MO.rooms ? MO.rooms.filter(function (q) { return q && !q.let && q !== MO.hit && q.walk; })[0] : null;
+        const sp = r ? r.walk : clearSpot(b, floorY, bx + 1.2, bz + 0.8);
         px = sp.x; pz = sp.z;
+        if (r) { floorY = CBZ.floorAt ? CBZ.floorAt(px, pz) : floorY; if (r.nx != null) heading = Math.atan2(r.nx, r.nz) || 1e-6; }
       }
     } else if (A && A.spawn) {
       px = A.spawn.x; pz = A.spawn.z;
@@ -2198,7 +2203,7 @@
     // uses, so the camera sat in FRONT of the body looking back at it.)
     if (CBZ.playerChar) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.rotation.set(0, heading, 0); }
     if (CBZ.cam) { CBZ.cam.yaw = heading + Math.PI; CBZ.cam.pitch = 0.3; }
-    if (!(site && site.heading) && CBZ.cityFaceOpen) CBZ.cityFaceOpen(P);
+    if (!heading && CBZ.cityFaceOpen) CBZ.cityFaceOpen(P);
     scene = null;
     return { compact: comp.where !== "corner" };
   }
@@ -2268,7 +2273,7 @@
         meta: { icon: "", name: W.name, blurb: W.blurb },
         composition: comp,
         get tuning() { return { missedLotFeed: (AXES.where[comp.where] || {}).feed || "" }; },
-        findSpawn: function () { const f = (AXES.where[comp.where] || {}).find; return f ? f() : null; },
+        findSpawn: function () { const A0 = AXES.where[comp.where] || {}, f = A0.find || (id === "captain" ? null : A0.near); return f ? f() : null; },
         grants: function (game) { applyGrants(comp, game); armHeat(game); },
         scene: function (game) {
           let o = null;
@@ -2749,16 +2754,13 @@
   //      — irrelevant here since our raid cops are deliberately spliced OUT
   //      of CBZ.cityCops so the live police AI never touches them). ----
   CBZ.onUpdate(37, function (dt) {
-    // HEAT runs whether or not a scripted scene is live — a hunted origin is
-    // a standing condition of the character, not a beat that finishes. It is
-    // its own guard clause so a story with no heat costs one comparison.
     if (g.mode === "city" && g.state === "playing") {
       if (pendingTP) { pendingTP = false; if (CBZ.disarmFPSAfterIntro) { try { CBZ.disarmFPSAfterIntro(); } catch (e) {} } }
       if (introActiveFlag) {
         introOverT = CBZ.camIntroActive && CBZ.camIntroActive() ? 0 : introOverT + dt;
         if (introOverT > 0.25) { introActiveFlag = false; introOverT = 0; }
       }
-      tickHeat(dt); tickAirborne(dt);
+      tickAirborne(dt);
     }
     if (RETIRING.length) { if (g.mode !== "city") clearScene(true); else tickRetiring(); }
     if (!scene) return;
@@ -2801,7 +2803,6 @@
       composed: composed, bespoke: bespoke,
       axes: Object.keys(AXES).length,
       planes: CBZ.cityOriginPlanes ? CBZ.cityOriginPlanes().length : 0,
-      heatPending: heatPending, heatOpen: heatOpen,
     };
   };
 })();

@@ -1505,6 +1505,18 @@
     }
     if (sc.t >= BOOK_T) toPrisonFromBooking(sc);
   }
+  /* THE SAME THREE ASKS UNDER A THUMB. On a phone the desk said "post it or
+     you're going inside", counted fourteen seconds and sent him to prison: the
+     ways to pay hung on a tap on his own body, and the row of verbs steps back
+     from whoever has his hands tied. (city/interactions.js puts these there.) */
+  CBZ.cityBailWords = function () {
+    const sc = arrestScene; if (!sc || sc.phase !== "booking" || sc.finished) return null;
+    const T = bailTerms(sc.bail, g.cash || 0, crewCount()), L = [];
+    if (T.self) L.push({ id: "bail-self", label: "Post " + money(T.amount), fn: function () { CBZ.cityBail("self"); } });
+    else if (T.bond) L.push({ id: "bail-bond", label: "Lou's Bonds, " + money(T.bondFee), fn: function () { CBZ.cityBail("bond"); } });
+    if (T.crew) L.push({ id: "bail-crew", label: "Call your crew", fn: function () { CBZ.cityBail("crew"); } });
+    return L.length ? { name: "Bail", set: L } : null;
+  };
   // the asks, on the desk (a zone that exists only while you stand at one)
   (function bookingVerbs() {
     const I = CBZ.interactions;

@@ -63,12 +63,16 @@
   const OUT_OF_SIGHT_R = 250;      // outside the stands you cannot see the track
   const PARK_AFTER = 25;           // s of cool-down with nobody racing before the field stops
   const PURSE = [5000, 3000, 2000, 1500, 1000, 800, 600, 400, 300, 200];
-  const REDLINE = 9500;
+  const REDLINE = 9500, ORD = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"];
+  // his crew, in his ear
+  function radio(line) { if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 4 }); } catch (e) {} } }
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const SW = () => CBZ.speedway;
 
   const F = {
     built: false, ses: null, cars: [], fx: null, root: null,
+    told: false,             // his crew has said what the money is good for
+    word: 0,                 // s until his crew says the one thing he has to know
     wantSeat: 0,             // s left to put the player in his car on the grid (the racer origin)
     staff: [],               // the pit crews and the marshals (posted rigs)
     hz: [], hzT: 0,          // people on the racing surface, as {s, u} for the drivers
@@ -163,6 +167,9 @@
           const pay = PURSE[place - 1] || 0;
           if (pay && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(pay);
           if (pay && CBZ.city && CBZ.city.note) CBZ.city.note("P" + place + "   +$" + pay.toLocaleString("en-US"), 3);
+          if (pay) radio((place === 1 ? "You won it." : ORD[place - 1] + ".") + " That's " + pay.toLocaleString("en-US") + " dollars. Walk out through the tunnel and back, and they line up again.");
+          // (the first money he has: what one does with it)
+          if (pay && place && !F.told && CBZ.phoneNotify && CBZ.game.cityOrigin === "racer" && (g.cash || 0) >= 1200) { F.told = true; setTimeout(function () { try { CBZ.phoneNotify({ app: "messages", from: "Dale", text: "That's a car, that money. Go and see the dealer. You can't take number 17 home.", priority: 2 }); } catch (e) {} }, 14000); }
         },
       },
     });
@@ -426,10 +433,11 @@
         if (fc && fc.rec && !fc.rec.dead) {
           let ok = false;
           try { ok = CBZ.cityEnterVehicle(fc.rec, { instant: true }) !== false; } catch (e) { ok = false; }
-          if (ok && P.driving) F.wantSeat = 0;
+          if (ok && P.driving) { F.wantSeat = 0; F.word = 2.2; }
         }
       }
     }
+    if (F.word > 0 && inRace && !(CBZ.camIntroActive && CBZ.camIntroActive()) && (F.word -= dt) <= 0) radio("Five laps. Stay off the wall. All ten get paid.");
     if (!inRace && F.live) {
       stepField(dt, null);
       poseAll(dt);

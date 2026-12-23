@@ -154,7 +154,7 @@
       }
     }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    if (CBZ.losWalls && this.cols.length) CBZ.losWalls(this, this.cols);        // (what a body stops at in this house, a look and a round stop at)
+    if (CBZ.losWalls && this.cols.length) CBZ.losWalls(grp, this.cols);        // (what a body stops at in this house, a look and a round stop at)
     return grp;
   };
 

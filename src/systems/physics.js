@@ -197,11 +197,11 @@
     if (sync) { colCount = cols.length; tailMark(); }
   };
   // `list` may be an array or a Set (a building teardown already holds one).
-  CBZ.colliderRemoveMany = function (list) {
+  CBZ.colliderRemoveMany = function (list, gone) {                // (gone: an array that takes what was found and left)
     if (!list || !(list.length || list.size)) return 0;
     const cols = CBZ.colliders, sync = gridInSync(), drop = list instanceof Set ? list : new Set(list);
     let w = 0, n = 0;
-    for (let i = 0; i < cols.length; i++) { const c = cols[i]; if (drop.has(c)) { n++; if (sync && !gridRemove(c, cellRange(c))) colDirty = true; } else cols[w++] = c; }
+    for (let i = 0; i < cols.length; i++) { const c = cols[i]; if (drop.has(c)) { n++; if (gone) gone.push(c); if (sync && !gridRemove(c, cellRange(c))) colDirty = true; } else cols[w++] = c; }
     cols.length = w;
     if (n) {
       if (sync && !colDirty) { colCount = w; tailMark(); }
