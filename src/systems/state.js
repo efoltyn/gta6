@@ -793,6 +793,7 @@
   // they land after it starts. Its wait is the meter's "boot:bakes" step.
   function present(mode, worldOnly, work, gate) {
     bootBusy = true;
+    if (CBZ.sunForLife) CBZ.sunForLife(!worldOnly);                      // (core/quality.js: does a phone's sun cast in this one)
     if (!worldOnly) syncTitleArt(false);
     CBZ.bootMeter.show(mode, worldOnly);
     const built = function () {

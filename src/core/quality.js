@@ -410,6 +410,35 @@
     if (resLog.length > 16) resLog.shift();
   }
 
+  /* A PHONE'S SUN CASTS FOR A WHOLE LIFE OR NOT AT ALL. Whether it does is in every lit program,
+     so the tier that brought it forty seconds into play brought sixty new programs with it, and a
+     shadow under everybody where there had been none. In play the governor still moves the pixels, the
+     fog and the people; what it saw of this phone is written down, and the next life begins with it,
+     decided before the world is built (systems/state.js present), so its programs are made behind the
+     card. Without the shadow: three quarters of a minute at full rate and full pixels, and the next one
+     has it. With it: a dozen seconds under forty a second, and the next six do without.
+     The first life has none. ?cfg_SHADOW_SWITCH_PLAY=1: with the tier, in play, as it was. */
+  const SUN_KEY = "cbz_phoneSun", SUN_HELD_S = 45, SUN_BAD_S = 12, SUN_REST = 6;
+  let lifeSun = false, sunHeld = 0, sunBad = 0;
+  if (CBZ.CONFIG.SHADOW_SWITCH_PLAY == null) CBZ.CONFIG.SHADOW_SWITCH_PLAY = DEVICE !== "phone";
+  function sunNote(v) { try { if (v === undefined) return parseInt(localStorage.getItem(SUN_KEY), 10) || 0; localStorage.setItem(SUN_KEY, String(v)); } catch (e) {} return 0; }
+  function sunKept() { return DEVICE === "phone" && !CBZ.CONFIG.SHADOW_SWITCH_PLAY && CBZ.qualityAuto && !CBZ.qualityLocked; }
+  lifeSun = DEVICE === "phone" && sunNote() === 1;
+  CBZ.sunForLife = function (born) {                          // before a world is built (born: for a new life in it)
+    if (DEVICE !== "phone") return;
+    const n = sunNote();
+    if (n < 0 && born) sunNote(n + 1);
+    sunHeld = sunBad = 0;
+    const was = lifeSun; lifeSun = n === 1;
+    if (lifeSun !== was && sunKept()) applyQuality();
+  };
+  function sunLearn(fps, spiky, capped) {                     // (once a window of play)
+    if (!sunKept()) return;
+    if (lifeSun) { if (fps < 40 && !capped) { if ((sunBad += V_WIN) >= SUN_BAD_S) sunNote(-SUN_REST); } else sunBad = Math.max(0, sunBad - V_WIN / 2); return; }
+    if (qLevel >= 1 && dynRes >= 1 && fps >= V_FPS_UP - 2 && !spiky) { if ((sunHeld += V_WIN) >= SUN_HELD_S && sunNote() === 0) sunNote(1); }
+    else sunHeld = Math.max(0, sunHeld - V_WIN);
+  }
+
   function applyQuality() {
     const q = QUALITY[qLevel];
     CBZ.qualityLevel = qLevel;
@@ -433,6 +462,8 @@
     // the round-3 teardown). Keep the PCFSoft type fixed — flipping shadowMap.type
     // at runtime would force a recompile of every material (39k of them).
     let wantShadow = q.sunShadow !== false, wantMap = q.shadow;
+    const kept = sunKept();
+    if (kept) { wantShadow = lifeSun; wantMap = QUALITY[1].shadow; }
     const smode = CBZ.CONFIG && CBZ.CONFIG.CITY_SHADOW_MODE;
     if (smode === "off") wantShadow = false;
     else if (smode === "low") { wantShadow = true; wantMap = Math.min(wantMap, 1024); }
@@ -441,14 +472,10 @@
       sun.shadow.mapSize.set(wantMap, wantMap);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
-    sun.shadow.radius = (CBZ.gfxTier && CBZ.gfxTier.shadowRadius) || 1.0;
+    sun.shadow.radius = (kept ? GFX[1].shadowRadius : CBZ.gfxTier && CBZ.gfxTier.shadowRadius) || 1.0;
     // (in play, through the warm: the switch is in every program's key, core/fxwarm.js shadowFlipWarm)
     // (always handed over in play, even unchanged: a newer tier cancels a pending switch)
-    // (?cfg_SHADOW_SWITCH_PLAY=0: a phone keeps the shadow it began a life with; the tier
-    // still climbs in all else)
-    if (CBZ.CONFIG.SHADOW_SWITCH_PLAY == null) CBZ.CONFIG.SHADOW_SWITCH_PLAY = true;
-    const keepSun = CBZ.deviceClass === "phone" && CBZ.CONFIG.SHADOW_SWITCH_PLAY === false;
-    if (CBZ.game && CBZ.game.state === "playing" && CBZ.shadowFlipWarm) CBZ.shadowFlipWarm(sun, keepSun && !CBZ.cardUp ? sun.castShadow : wantShadow);
+    if (CBZ.game && CBZ.game.state === "playing" && CBZ.shadowFlipWarm) CBZ.shadowFlipWarm(sun, wantShadow);
     else sun.castShadow = wantShadow;
     if (!wantShadow && !sun.castShadow && sun.shadow.map) {
       sun.shadow.map.dispose();
@@ -651,6 +678,7 @@
     // metronome-steady ~33ms. That is the ceiling, not load: shedding pixels
     // or tiers there would blur and strip the world for zero frames gained.
     const capped30 = fps > 27.5 && fps < 31.5 && p95 > 0 && p95 < 37;
+    sunLearn(fps, spiky, capped30);
     const downFps = MOBILE ? 40 : V_FPS_DOWN;
     if (fps < downFps && !capped30) _vBadRun++; else _vBadRun = 0;
     if (fps < 22) _vEmergencyRun++; else _vEmergencyRun = 0;
