@@ -499,7 +499,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/treeaudit.js?v=allmain1+nat1206"></script>
 <!-- Shared scenery-scale vegetation archetypes. Biomes own ecology/placement;
      this owns mature wood, irregular crowns, canopy roof and thicket grammar. -->
-<script src="src/world/vegetation.js?v=r52d"></script>
+<script src="src/world/vegetation.js?v=perf1223s"></script>
 <!-- one tree at every distance: near -> mid copy -> octahedral impostor, dithered crossfades (CBZ.treeLod) -->
 <script src="src/world/treelod.js?v=r187a+airhz1220"></script>
 <!-- where a tree meets the ground: instanced contact shade + mulch rings every
@@ -526,7 +526,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=r47a"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=r55b"></script>
+<script src="src/core/drawpack.js?v=perf1223n"></script>
 <script src="src/core/heldpack.js?v=perf1222zn"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
@@ -592,13 +592,14 @@ document.body.appendChild(b);}}catch(e){}})();
      screen, phone and paper reads. aerial.js: a true place drawn from the air.
      newsstudio.js: the anchor at a real desk, the reporter, the wall behind them.
      television.js: every set in the game, its channel, its sound, switching it
-     over; channels.js: what is on. Before world/lounge.js (the prison dayroom
+     over; channels.js, programmes.js: what is on. Before world/lounge.js (the prison dayroom
      set) and every city/ room that hangs a TV. -->
 <script src="src/city/newsroom.js?v=r55b"></script>
 <script src="src/city/aerial.js?v=tv1223d"></script>
 <script src="src/city/newsstudio.js?v=tv1223d+gov3"></script>
-<script src="src/city/television.js?v=r55b"></script>
+<script src="src/city/television.js?v=tv1223f"></script>
 <script src="src/city/channels.js?v=r55b"></script>
+<script src="src/city/programmes.js?v=tv1223f"></script>
 <!-- FURNITURE MOVES WHEN YOU WALK INTO IT (owner: "physics, not another
      f***ing button"). CBZ.pushables.add(spec) — still exported as CBZ.pushProp —
      makes a drawn prop a mass on a floor:
@@ -1274,7 +1275,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=fl2301+dts3+hd1220"></script>
 <script src="src/city/downtown_plan.js?v=plan1205+civ3b"></script>
-<script src="src/city/world.js?v=fl2314+dts3+gnd1209+city1213+mem1220c&frontier1220"></script>
+<script src="src/city/world.js?v=perf1223p+dts3+gnd1209+city1213+mem1220c&frontier1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=fw38"></script>
 <script src="src/city/interior_programs.js?v=r49c+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209+push1210+aptflow1209+bagbody1210+vp1221-nb9"></script>
@@ -1295,7 +1296,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r37a+house1122"></script>
-<script src="src/city/buildings.js?v=r55b+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
+<script src="src/city/buildings.js?v=perf1223s+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1372,7 +1373,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/roofloot.js?v=r49c+roof1206"></script>
 <script src="src/city/beach.js?v=r49c+l3d1205+grass1206+beach1207+gnd1209+mem1220c"></script>
 <script src="src/city/quayside.js?v=perf1223k+sw3+gnd1209"></script>
-<script src="src/city/expansion.js?v=perf1222zl+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
+<script src="src/city/expansion.js?v=perf1223s+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=perf1222j+city1213&frontier1220"></script>
@@ -1494,7 +1495,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r55b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
-<script src="src/city/townkit.js?v=r41d"></script>
+<script src="src/city/townkit.js?v=perf1223s"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
 <script src="src/city/airport_fitout.js?v=fl2302+mem1220b"></script>
 <!-- WHAT IS INSIDE FORT BRANDT'S BUILDINGS (city/base_fitout.js): the headquarters' rooms and armoury, barracks bunks and washrooms, the mess and kitchen, ops, guardhouse, tower cab, hangar kit. Hangs on airport_fitout's pen; island_military calls it. -->
@@ -1532,7 +1533,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 4d-3. WILD NATURE — lush instanced trees forested onto the
      far backdrop relief (world/terrain.js). Self-registers as a high-order
      landmass; runs via cityWorldGeo after terrain + biomes exist. -->
-<script src="src/world/wildnature.js?v=r32b+nat1206+grass1206"></script>
+<script src="src/world/wildnature.js?v=perf1223s+nat1206+grass1206"></script>
 <!-- 4d-4. WILDLIFE + HUNTING + DOGS. The bestiary (defineSpecies) loads FIRST,
      then every biome batch of species, then the hunting engine and the dog
      companion system (both self-register as high-order landmasses). -->
@@ -1621,7 +1622,7 @@ document.body.appendChild(b);}}catch(e){}})();
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=r45a+copcar1209+fc1221-nb11"></script>
-<script src="src/city/wanted.js?v=r51a+r41d+copcar1209+floors1209-nb18"></script>
+<script src="src/city/wanted.js?v=tv1223f+r41d+copcar1209+floors1209-nb18"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
@@ -1749,8 +1750,8 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=r54a"></script>
-<script src="src/city/carinstances.js?v=r52d+nat3+front1221"></script>
+<script src="src/city/vehicles.js?v=r57a"></script>
+<script src="src/city/carinstances.js?v=r57a+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=war1222zh+fx1029"></script>
 <script src="src/city/playeraircraft.js?v=word1223+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
@@ -1900,7 +1901,7 @@ document.body.appendChild(b);}}catch(e){}})();
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
 <script src="src/city/shopfloor.js?v=fc1222+glass1213b+fc1221"></script>
-<script src="src/city/gunstore.js?v=perf1223m+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221"></script>
+<script src="src/city/gunstore.js?v=perf1223p+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
      sales floor and the rooms behind it). After gunstore.js (the store
@@ -1971,7 +1972,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=r49c"></script>
-<script src="src/city/interactions.js?v=r54b"></script>
+<script src="src/city/interactions.js?v=r56d"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -2369,7 +2370,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/phone_apps.js?v=tv1223c+vp1222+orders1222+aptflow1209+bagbody1210+assist1212+city1213+front1221"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
-<script src="src/city/holler.js?v=tv1223c"></script>
+<script src="src/city/holler.js?v=tv1223f"></script>
 <script src="src/city/holler_screen.js?v=tv1223d"></script>
 <script src="src/city/phone.js?v=tv1223c+assist1212+city1213+front1221+fc1221"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
@@ -2906,7 +2907,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=word1223+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220"></script>
+<script src="src/city/govcomplex.js?v=perf1223s+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
@@ -3160,7 +3161,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/utility_lines.js?v=detail1t"></script>
 <script src="src/world/street_furniture.js?v=r52d+dts3"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
-<script src="src/world/building_dress.js?v=r52d+bld1122b+roof1206"></script>
+<script src="src/world/building_dress.js?v=perf1223p+bld1122b+roof1206"></script>
 <script src="src/core/farcull.js?v=perf1223e+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1223e+regbag1208+mem1220l"></script>

@@ -2712,7 +2712,8 @@
     } catch (e) { return 0; }
     if (!trunk || !crown) return 0;
     const tm = VK ? VK.material("wood", 0x8c6a48) : cm(EST.bark);
-    const crm = VK ? VK.material("foliage", 0x5a8a45) : cm(0x3f6e38);
+    const leaf = VK && VK.leaves ? VK.leaves(crown, 0x5a8a45) : null; if (leaf) crown = leaf.geometry;
+    const crm = leaf ? leaf.material : VK ? VK.material("foliage", 0x5a8a45) : cm(0x3f6e38);
     const ti = [], ci = [], feet = [], base = big ? 3.6 : 2.7, baseY = opts.y != null ? opts.y : YP;
     for (const p of pts) {
       const q = F.p(p[0], p[1]);

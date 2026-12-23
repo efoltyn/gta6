@@ -87,7 +87,7 @@
         || f.indexOf("#include <roughnessmap_fragment>") < 0) return;
       sh.vertexShader = v
         .replace("#include <common>",
-          "#include <common>\nvarying vec4 rdLH;\nvarying vec4 rdTK;\nvarying float rdUpV;")
+          "#include <common>\nvarying vec4 rdLH;\nvarying vec4 rdTK;\nvarying float rdUpV;\n#ifdef DECK_SHEET\nattribute vec4 aDeckL;\nattribute vec2 aDeckC;\n#endif")
         .replace("#include <project_vertex>",
           "#include <project_vertex>\n" +
           "  {\n" +
@@ -97,10 +97,12 @@
           // the slab is a scaled unit box: local position x scale = metres
           // from the slab centre, and half the scale is the half-extent
           "    vec2 rdS = vec2( length( modelMatrix[0].xyz ), length( modelMatrix[2].xyz ) );\n" +
-          "    rdLH = vec4( position.xz * rdS, 0.5 * rdS );\n" +
+          "    rdLH = vec4( position.xz * rdS, 0.5 * rdS );\n    vec2 rdC0 = modelMatrix[3].xz;\n" +
+          // (many roofs on one sheet, core/drawpack.js: each corner brings its own slab along)
+          "#ifdef DECK_SHEET\n    rdLH = aDeckL; rdC0 = aDeckC;\n#endif\n" +
           // ONE value per roof (its centre), so the membrane family is a
           // property of the building, not a noise field across it
-          "    float rdK = fract( sin( dot( floor( modelMatrix[3].xz * 0.5 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );\n" +
+          "    float rdK = fract( sin( dot( floor( rdC0 * 0.5 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );\n" +
           "    vec3 rdTint = rdK < 0.46 ? vec3( 1.0 )\n" +
           "           : ( rdK < 0.70 ? vec3( 1.20, 1.19, 1.16 )\n" +          // sun-faded light grey cap sheet
           "           : ( rdK < 0.86 ? vec3( 1.13, 1.03, 0.86 )\n" +          // tan granules
@@ -161,6 +163,17 @@
     };
     m.customProgramCacheKey = function () { return "cbzRoofDeck1" + (maps ? "m" : "p"); };
     if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(m); } catch (e) { /* env optional */ } }
+    // twenty roofs in a street, each a draw of its own for a dozen triangles: how they go on the packer's sheet
+    let sheet = null; const len = function (e, k) { return Math.hypot(e[k], e[k + 1], e[k + 2]); };
+    if (!maps) m.userData.stand = {
+      key: "deck", own: true, attrs: [["aDeckL", 4], ["aDeckC", 2]],
+      mat: function () {
+        if (sheet) return sheet; const st = m.userData.stand; m.userData.stand = null; sheet = m.clone(); m.userData.stand = st;
+        sheet.defines = Object.assign({}, m.defines, { DECK_SHEET: 1 }); sheet.onBeforeCompile = m.onBeforeCompile; sheet.customProgramCacheKey = function () { return "cbzRoofDeck1s" + (maps ? "m" : "p"); }; sheet._shared = true;
+        if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(sheet); } catch (e) {} } return sheet;
+      },
+      put: function (w, o, x, y, z, k) { const e = o.matrixWorld.elements, sx = len(e, 0), sz = len(e, 8); if (k) { w[0] = e[12]; w[1] = e[14]; } else { w[0] = x * sx; w[1] = z * sz; w[2] = 0.5 * sx; w[3] = 0.5 * sz; } },
+    };
     _deck = m;
     return m;
   };

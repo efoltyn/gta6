@@ -18,6 +18,12 @@
    posts about nothing: a post has a story (city/newsroom.js CBZ.news.on) or
    something HE posted.
 
+   WHAT HE DID is on it within half a minute (deed): a killing, a robbery, a car
+   with somebody in it, a crash, a bomb, a war he signed. It is told by those who
+   stood there and could see him, awake and with no wall between; by what he had
+   on, mask or no mask, and by his name only when one of them knows him and he
+   showed his face. Whoever does it where nobody stands reads nothing about it.
+
    LIKES GROW by the clock, not by a counter: a post has a pull and a pace
    (pull * (1 - e^(-age/pace))), read when it is drawn.
 
@@ -169,6 +175,7 @@
     politics: { heard: ["Did anybody vote for that?", "I would like to see him live on my wages for a week.", "At least he says it to your face.", "They all promise water.", "Same coat, different man."] },
     quake: { there: ["The whole house walked."], heard: ["Did everybody feel that?", "The dog knew it an hour before."] },
     wave: { there: ["The sea went out. RUN."], heard: ["Get to high ground. Do not take pictures.", "There is a boat in the bakery."] },
+    cars: { heard: ["I walk. Nobody can pull me out of my shoes.", "Lock the doors at the light. I keep saying it.", "And the insurance will say it was my own fault.", "It was not even a good car."] },
     crash: { there: ["Two cars in one now. In {p}, at the corner.", "Nobody looks at that crossing. I have been saying it for years."], heard: ["That crossing again.", "And whose fault was it? The tree's?"] },
     sport: { heard: ["I had money on the other one.", "Best thing I have seen all year.", "Paid. He was paid. Look at his face."] },
     death: { heard: ["He is dead? He was on the news yesterday.", "He owed my father money.", "Whoever comes next, please let him be boring."] },
@@ -186,23 +193,72 @@
     if (/crash|killed on the roads/.test(t)) return "crash"; if (/shooting|gunfight|shots|killing|murder|\d+ dead|beaten to death|open fire|opens fire/.test(t)) return "shots"; if (/ is dead$/.test(s.h.toLowerCase())) return "death"; if (/falls to|hold \d+ of/.test(t) || k === "turf") return "turf"; if (s.cat === "SPORT") return "sport";
     return /politic|nation|election|city hall|border|justice/i.test(s.cat || "") || k === "politics" ? "politics" : null;
   }
-  // did HE do it, and what did they see of him
-  function his(s) { const p = P(); if (!p || !p.pos || !s.at || s.at.about || g.mode !== "city") return null; if (hyp(p.pos.x - s.at.x, p.pos.z - s.at.z) > 110 || !((g.wanted | 0) > 0) || !/robbery|shots|chase|away|blast|fire/.test(kindOf(s) || "")) return null; const m = !!g.cityMasked, w = !m && CBZ.cityMugshotWearing ? safe(function () { return CBZ.cityMugshotWearing({ ped: CBZ.city && CBZ.city.playerActor || p, rig: CBZ.playerChar }); }, "") : ""; return { mask: m, w: m ? "with a mask on" : w ? "in " + (/s$/i.test(w) ? "" : "a ") + w.toLowerCase() : "", c: p.driving && p._vehicle && typeof p._vehicle.color === "number" ? colour(p._vehicle.color) : "" }; }
+  /* ---- HIS OWN DEEDS, SEEN ---- {H} He, {h} he, {m} him, {i} his; {w} what he had on, {W} the same as a sentence; {g} shot or killed; {d} which way he went */
+  const SAW = {
+    kill: ["{H} {g} somebody in the street in {p}. {H} was {w}.", "Somebody lies dead in {p}. The one who did it was {w}.", "I saw {m} do it. {W}. {H} did not even run.", "{H} {g} somebody and went on as if {h} had posted a letter. {W}."],
+    robbery: ["{H} robbed them while I stood in the queue. {H} was {w}.", "That was a robbery and I was buying bread. {W}.", "{H} took the money and said goodbye. {W}, if anybody asks.", "Hands up, all of us. {H} was {w} and very calm."],
+    carjack: ["{H} pulled somebody out of a car in {p}. {W}.", "That car has a new driver. {H} is {w}.", "In {p} they take the car with you still in it. {W}."],
+    runover: ["A car ran somebody over in {p}. The driver was {w}.", "{H} did not brake. {W}, I saw {m} through the glass."],
+    crash: ["{H} drove into everything there was. {W}, and not a scratch on {m}.", "That was a {c} car. It was. The driver is {w}.", "I heard it, then I saw it. The driver was {w}."],
+    blast: ["I saw {m} go, and then it went off. {W}.", "The windows are gone. The one who did it was {w}."],
+    fire: ["{H} set it alight and watched. {W}.", "That did not burn by itself. {H} was {w}."],
+    cruiser: ["{H} took a police car. With the lights on. {W}.", "The police are on foot in {p} now. {H} was {w}."],
+  };
+  const ALSO = ["{H} went {d}.", "{H} went {d}. I stayed where I was.", "Now {h} is in a {c} car.", "I looked {m} in the eye and I looked away again.", "I have the same clothes. Wonderful.", "For a minute nobody rang anybody. Then everybody did.", "I was standing right beside {m} before. Right beside {m}."];
+  const KNOWN = ["That was {y}. I have met {m}.", "I know {m}. That was {y}.", "{y}. I said hello to {m} last week.", "I know that face. That was {y}."];
+  const HISWAR = ["{y} signed it at a desk. My son packs his bag.", "Did {y} ask anybody?", "About time. I am with {y}.", "And who goes? Not {y}.", "{y} starts a war and I have washing outside."];
+  const AS = { kill: "shots", robbery: "robbery", carjack: "cars", runover: "crash", crash: "crash", blast: "blast", fire: "fire", cruiser: "chase" }, WORSE = { kill: 6, blast: 7, robbery: 5, fire: 4, cruiser: 3, carjack: 3, runover: 5, crash: 1 };
+  const DEEDS = [];
+  // does this one know who he is? He told him his name, or has had to do with him; and everybody has seen the President
+  function knows(p) { const r = p.relPlayer; return ruler() || !!p.nameKnown || !!r && ((r.loyalty || 0) > 6 || (r.affection || 0) > 6 || (r.grudge || 0) > 6 || (r.respect || 0) > 18); }
+  function saw(at) {
+    const p = P().pos, out = []; for (const q of CBZ.cityPeds || []) { if (!sees(q) || B().bl["p:" + q.name]) continue; const d = Math.min(hyp(q.pos.x - p.x, q.pos.z - p.z), hyp(q.pos.x - at.x, q.pos.z - at.z) + 8); if (d > 48 || hyp(q.pos.x - p.x, q.pos.z - p.z) > 60) continue; out.push([d, q]); }
+    out.sort(function (a, b) { return a[0] - b[0]; }); const L0 = []; for (const o of out) { if (L0.length > 3) break; const q = o[1], w = CBZ.wallBetween ? safe(function () { return CBZ.wallBetween(q.pos.x, q.pos.z, p.x, p.z, (p.y || 0) + 1.5); }, null) : null; if (!w || w.isGlass) L0.push(q); } return L0;
+  }
+  const wears = function () { const p = P(), w = CBZ.cityMugshotWearing ? safe(function () { return CBZ.cityMugshotWearing({ ped: CBZ.city && CBZ.city.playerActor || p, rig: CBZ.playerChar }); }, "") : ""; return w ? "in " + (/s$/i.test(w) ? "" : /^[aeiou]/i.test(w) ? "an " : "a ") + w.toLowerCase() : ""; };
+  const inCar = function () { const p = P(); return p && p.driving && p._vehicle && typeof p._vehicle.color === "number" ? colour(p._vehicle.color) : ""; };
+  function deed(k, at, o) {
+    const p = P(); if (g.mode !== "city" || !SAW[k] || !p || !p.pos) return null; o = o || {}; at = { x: at && isFinite(at.x) ? at.x : p.pos.x, z: at && isFinite(at.z) ? at.z : p.pos.z };
+    // a robbery with a shot in it is one story, and the worst of it is what is told
+    const old = DEEDS.find(function (q) { return CLOCK - q.t < 45 && hyp(q.x - at.x, q.z - at.z) < 70; }); if (old) { if (k === "kill" || k === "runover") old.n++; if (WORSE[k] > WORSE[old.k]) { old.k = k; old.g = o.g || old.g; } return old; }
+    const S = saw(at), m = !!g.cityMasked, w = wears(), key = "d" + (++SEQ), fem = p.gender === "f" || g.playerGender === "f", who = !m && S.find(knows) || null, nm = L() ? L().playerName() : "";
+    const D = { key: key, p: Air() && Air().name(at.x, at.z) || "", w: (w || (m ? "" : "in dark clothes")) + (m ? (w ? ", " : "") + "with a mask on" : ""), H: fem ? "She" : "He", h: fem ? "she" : "he", m: fem ? "her" : "him", i: fem ? "her" : "his", c: inCar(), y: who ? (nm && nm !== "You" ? yourName() : yourHandle()) : "" }; D.W = cap(D.w);
+    const d = { k: k, t: CLOCK, x: at.x, z: at.z, town: D.p || null, mask: m, D: D, n: k === "kill" || k === "runover" ? 1 : 0, g: o.g || "killed", saw: S.map(function (q) { return "p:" + q.name; }), y: D.y, post: null };
+    DEEDS.push(d); if (DEEDS.length > 8) DEEDS.shift(); if (!S.length) return d;                        // (nobody saw it: nobody writes)
+    d.saw.forEach(by); RECENT.push({ t: CLOCK, k: AS[k], mask: m, town: d.town, h: k }); if (RECENT.length > 6) RECENT.shift(); if (d.y) gain(8 + B().f * 0.012 * (1 + (g.wanted | 0)));
+    const now = function () { const q = P(), c = q && q.pos ? hyp(q.pos.x - d.x, q.pos.z - d.z) : 0; return Object.assign({}, D, { g: d.g, c: inCar() || D.c, n: d.n > 1 ? String(d.n) : "", d: c > 18 && c < 220 ? ["north", "east", "south", "west"][((Math.round(Math.atan2(q.pos.x - d.x, d.z - q.pos.z) / 1.5708) % 4) + 4) % 4] : "" }); };
+    const a = 3 + 5 * h01("a" + key), b = a + 5 + 5 * h01("b" + key), used = d.saw.slice();
+    later(a, function () { const x = fill(SAW[d.k], now()); d.post = add(d.saw[0], x, { at: at, key: key, pic: h01("pic" + key) < 0.8 ? shotOf(at, 1, AS[d.k]) : null, pull: Math.round(60 + 500 * h01("v" + key)) }); });
+    later(b, function () { const x = who ? fill(KNOWN, now()) : fill(ALSO, now()), a1 = who ? "p:" + who.name : d.saw[1] || null; if (!x) return; if (a1 && a1 !== d.saw[0]) add(a1, x, { at: at, key: key }); else if (d.post) answer(d.post, who ? a1 : resident(d.town, used), x); });
+    later(b + 5 + 4 * h01("e" + key), function () { const r = resident(d.town, used), x = fill(SAY[AS[d.k]].heard, now()); if (!x) return; if (d.post && h01("f" + key) < 0.55) { answer(d.post, r, x); d.post.pull += 20; } else add(r, x, { at: at, key: key }); });
+    return d;
+  }
+  // the story of the news desk about something he did
+  const deedOf = function (at) { return at ? DEEDS.find(function (q) { return CLOCK - q.t < 60 && hyp(q.x - at.x, q.z - at.z) < 150; }) || null : null; };
+  let deadAt = -1;
+  function counted() { const D = CBZ.cityRecentDeaths; if (!D) return; const t0 = deadAt; if (t0 < 0) { deadAt = CBZ.now || 0; return; } for (const e of D) if (e && e.t > deadAt) deadAt = e.t; for (let i = Math.max(0, D.length - 30); i < D.length; i++) { const e = D[i]; if (!e || !(e.t > t0) || e.you || e.by !== "You" || e.mass) continue; const q = ped(e.name), c = String(e.cause || ""); deed(/car|ran over|vehicle/i.test(c) ? "runover" : /blast|explo/i.test(c) ? "blast" : "kill", q && q.pos || null, { g: /gun|shot|shoot|murder/i.test(c) ? "shot" : "killed" }); } }
+  function onCity(type, d) { if (!d) return; if (type === "crime" && d.you) { const t = d.type || "", k = /robbery|mugging|smash/.test(t) ? "robbery" : /carjack/.test(t) ? "carjack" : /bombing/.test(t) ? "blast" : /arson/.test(t) ? "fire" : /grand-theft-police/.test(t) ? "cruiser" : /homicide|hit-and-run/.test(t) ? "runover" : null; if (k) deed(k, d); } else if (type === "crash" && d.damage >= 6) { const p = P(); if (p && p.pos && p.driving && hyp(p.pos.x - d.x, p.pos.z - d.z) < 14) deed("crash", d); } }
+
+  // the police are after HIM: what did they see of him
+  function his(s) { const p = P(); if (!p || !p.pos || !s.at || s.at.about || g.mode !== "city") return null; if (hyp(p.pos.x - s.at.x, p.pos.z - s.at.z) > 110 || !((g.wanted | 0) > 0) || !/chase|away/.test(kindOf(s) || "")) return null; const m = !!g.cityMasked, w = wears(), q = DEEDS.length ? DEEDS[DEEDS.length - 1] : null; return { mask: m, w: (w || "") + (m ? (w ? ", " : "") + "with a mask on" : ""), c: inCar(), y: q && q.y && CLOCK - q.t < 300 ? q.y : "" }; }
   function colour(h) { const L0 = [[0xb02a24, "red"], [0x2f4a9c, "blue"], [0xe8e8e8, "white"], [0x16181c, "black"], [0x8a9098, "grey"], [0xc9a03a, "yellow"], [0x3f7a48, "green"], [0x7a4a2a, "brown"], [0xd8772a, "orange"]]; let b = "", d = 1e9; for (const q of L0) { const k = hyp((h >> 16 & 255) - (q[0] >> 16 & 255), (h >> 8 & 255) - (q[0] >> 8 & 255), (h & 255) - (q[0] & 255)); if (k < d) { d = k; b = q[1]; } } return b; }
   function fill(a, D) { const L0 = a.filter(function (x) { return !(/\{(\w)\}/g.test(x)) || (x.match(/\{\w\}/g) || []).every(function (q) { return D[q[1]]; }); }); return L0.length ? cap(line(L0, D.key).replace(/\{(\w)\}/g, function (m, k) { return D[k]; })) : null; }
   const RECENT = [];                                                 // what he did, for Deny
   let lastTold = -9;
   function told(s) {
     if (g.mode !== "city" || !s || s.ambient) return; const k = kindOf(s); if (!k || !SAY[k]) return;
-    const at = s.at && !s.at.about ? { x: s.at.x, z: s.at.z } : null, town = s.at && Air() ? Air().name(s.at.x, s.at.z) : null, me = his(s), key = "s" + (++SEQ);
-    const ab = /^(.+?) (?:declares war on|goes? to war with|and|at war with|wins the war with|ends its pact with|stops its trade with|threatens|pays) (.+?)(?: (?:at war|stop fighting|sign|have signed|make|trade|\$|does not).*)?$/.exec(s.h) || [], n0 = ab.length && / pays /.test(s.h) ? ab.splice(1, 2, ab[2], ab[1]) : 0, n = /(\d+) dead|kills (\d+)|leaves (\d+)/.exec(s.h) || [], D = { key: key, p: town, w: me && me.w || "", c: me && me.c || "", v: me && me.w ? " " + me.w : "", y: me && !me.mask && B().f > 1500 ? yourHandle() : "", n: n[1] || n[2] || n[3] || "", a: ab[1] || "", b: ab[2] || "" };
-    if (me) { RECENT.push({ t: CLOCK, k: k, mask: me.mask, town: town, h: s.h }); if (RECENT.length > 6) RECENT.shift(); if (!me.mask) gain(8 + B().f * 0.012 * (1 + (g.wanted | 0))); }
+    const at = s.at && !s.at.about ? { x: s.at.x, z: s.at.z } : null, town = s.at && Air() ? Air().name(s.at.x, s.at.z) : null, DE = /robbery|shots|blast|fire|crash/.test(k) ? deedOf(at) : null, me = DE ? { mask: DE.mask, w: DE.D.w, c: DE.D.c, y: DE.y } : his(s), key = "s" + (++SEQ);
+    const ab = /^(.+?) (?:declares war on|goes? to war with|and|at war with|wins the war with|ends its pact with|stops its trade with|threatens|pays) (.+?)(?: (?:at war|stop fighting|sign|have signed|make|trade|\$|does not).*)?$/.exec(s.h) || [], n0 = ab.length && / pays /.test(s.h) ? ab.splice(1, 2, ab[2], ab[1]) : 0, n = /(\d+) dead|kills (\d+)|leaves (\d+)/.exec(s.h) || [], D = { key: key, p: town, w: me && me.w || "", c: me && me.c || "", v: me && me.w ? " " + me.w : "", y: me && me.y || "", n: n[1] || n[2] || n[3] || "", a: ab[1] || "", b: ab[2] || "" };
+    if (me && !DE) { RECENT.push({ t: CLOCK, k: k, mask: me.mask, town: town, h: s.h }); if (RECENT.length > 6) RECENT.shift(); }
+    // a war he has signed himself: they know whose it is
+    if (k === "war" && ab[1] && ruler() && !landOf(ab[1])) { const D2 = { key: "hw" + key, y: yourName() === "You" ? yourHandle() : yourName() }, u2 = []; [3, 9, 16].forEach(function (q, i) { const r = resident((N() && N().world.here()) || null, u2), x = fill(HISWAR, Object.assign({}, D2, { key: "hw" + key + i })); u2.push(r); if (x) later(q + 3 * h01("hw" + i + key), function () { add(r, x, { key: key }); }); }); }
     const used = [], S = SAY[k], brk = s.kind === "breaking", gap = Math.max(0, 5 - (CLOCK - lastTold)); lastTold = CLOCK + gap; let when = gap;
     if (brk || h01("n" + key) < 0.35) later(when + 1, function () { add("news", s.h + "." + (s.sub ? " " + s.sub + "." : ""), { at: s.at, key: key, pic: s.at && !s.at.about ? shotOf(s.at, 0, k) : null }); });
     // the one who stood there, now, while he still stands there; what he took a picture of is there to see
-    const w = at && S.there ? witness(at, 70, used) : null; let P1 = null;
+    // (what he did himself has been told already, by those who saw it: deed)
+    const w = at && S.there && !DE ? witness(at, 70, used) : null; let P1 = null;
     if (w) { by(w); used.push(w); const x = fill(S.there, D), pic = h01("pic" + key) < 0.75 ? shotOf(at, 1, k) : null; if (x) { when += 3 + 5 * h01("w" + key); later(when, function () { P1 = add(w, x, { at: at, key: key, pic: pic, pull: Math.round(40 + 500 * h01("v" + key) * (brk ? 3 : 1)) }); }); } }
-    const M = brk ? 3 : 2; for (let i = 0; i < M; i++) { const who = i === 1 && D.y && h01("y" + key) < 0.8 ? resident(town, used) : i === 1 && S.shop && at && h01("sh" + key) < 0.55 && shopBy(at) || resident(town || (N() && N().world.here()) || null, used); used.push(who); when += 7 + 14 * h01("h" + i + key); const x = who.charAt(0) === "s" ? fill(S.shop, D) : i === 1 && D.y ? fill(KNOWS, D) : fill(S.heard, D); if (!x) continue; const under = i === 0 && w && h01("u" + key) < 0.6; later(when, function () { const p0 = P1; if (under && p0) { answer(p0, who, x); p0.pull += 20; } else add(who, x, { at: at, key: key }); }); }
+    const M = DE && DE.saw.length ? 1 : brk ? 3 : 2; for (let i = 0; i < M; i++) { const who = i === 1 && D.y && h01("y" + key) < 0.8 ? resident(town, used) : i === 1 && S.shop && at && h01("sh" + key) < 0.55 && shopBy(at) || resident(town || (N() && N().world.here()) || null, used); used.push(who); when += 7 + 14 * h01("h" + i + key); const x = who.charAt(0) === "s" ? fill(S.shop, D) : i === 1 && D.y ? fill(KNOWS, D) : fill(S.heard, D); if (!x) continue; const under = i === 0 && w && h01("u" + key) < 0.6; later(when, function () { const p0 = P1; if (under && p0) { answer(p0, who, x); p0.pull += 20; } else add(who, x, { at: at, key: key }); }); }
     if (town && /robbery|shots|chase|away|blast|escape/.test(k) && h01("po" + key) < 0.6) { const x = fill(POLICE, D); if (x) later(when + 9, function () { add("police:" + town, x, { at: at, key: key }); }); }
     if (RULER[k]) [ab[1], ab[2]].forEach(function (n, i) { const c = n && landOf(n); if (!c || i && h01("rl" + key) < 0.35) return; const x = fill(RULER[k][i], D); if (x) later(when + 6 + i * 11, function () { add(c, x, { key: key }); }); });
     const G = k === "turf" ? (CBZ.cityGangs || []).find(function (q) { return q && q.name && s.h.indexOf(q.name) >= 0 && !q.isPlayer; }) : null; if (G) later(when + 5, function () { add("g:" + G.id, line(["You read it. It is ours now.", "Ask on our corner, if you want to know more.", "They had their time."], key), { key: key }); });
@@ -389,11 +445,11 @@
   function view(p) { return { id: p.id, a: by(p.a), x: p.x, age: CLOCK - p.t, old: !!p.old, day: p.day, likes: likes(p), like: p.like, answers: answers(p), shares: shares(p), pic: p.pic, rep: p.rep.map(function (r) { return { a: by(r.a), x: r.x, age: CLOCK - r.t }; }), more: answers(p) - p.rep.length, mine: p.a === "you", kind: p.kind }; }
   function feed(tab) { const b = B(); let l = b.posts.slice().reverse(); if (tab === "following") l = l.filter(function (p) { return b.fo[p.a] || p.a === "you"; }); return l.slice(0, 30).map(view); }
   function account(id) { const a = by(id), b = B(); return { a: a, followers: id === "you" ? Math.round(b.f) : (a.f || 0) + (b.fo[id] ? 1 : 0), following: id === "you" ? Object.keys(b.fo).length : 12 + h32(id) % 300, follows: !!b.fo[id], blocked: !!b.bl[id], posts: b.posts.filter(function (p) { return p.a === id; }).slice().reverse().map(view) }; }
-  let hooked = false, heard = false, acc = 0;
-  function hook() { if (!heard && N() && N().on) { heard = true; N().on(told); } const p = CBZ.presidency; if (!hooked && p && p.on) { hooked = true; safe(function () { p.on("*", function (d, evt) { safe(function () { onBus(String(evt || ""), d); }, 0); }); }, 0); } }
+  let hooked = false, heard = false, cityOn = false, acc = 0;
+  function hook() { if (!heard && N() && N().on) { heard = true; N().on(told); } if (!cityOn && CBZ.onCityEvent) { cityOn = true; CBZ.onCityEvent(function (t, d) { safe(function () { onCity(String(t || ""), d); }, 0); }); } const p = CBZ.presidency; if (!hooked && p && p.on) { hooked = true; safe(function () { p.on("*", function (d, evt) { safe(function () { onBus(String(evt || ""), d); }, 0); }); }, 0); } }
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; hook();
-    if (g.mode !== "city" || g.state !== "playing") return; B();
+    if (g.mode !== "city" || g.state !== "playing") return; B(); safe(counted, 0);
     for (let i = 0; i < LATER.length; i++) if (CLOCK >= LATER[i].at) { const f = LATER[i].f; LATER.splice(i--, 1); safe(f, 0); }
     if (VIS.length) tendVisitors(d); tendLive(d);
   }
@@ -405,7 +461,7 @@
     live: function () { return { on: LIVE.on, t: LIVE.t, v: Math.max(1, Math.round(LIVE.v)), says: LIVE.says.map(function (q) { return { a: by(q.a), x: q.x }; }) }; }, goLive: goLive, stopLive: stopLive,
     dms: dms, talk: talk, write: write, notices: function () { return B().notes.slice().reverse().map(function (n) { return { a: n.a ? by(n.a) : null, what: n.what, pid: n.pid, x: n.x, n: n.n, age: CLOCK - n.t }; }); },
     unread: function () { return { feed: UN.feed, notes: UN.notes, dm: UN.dm, total: UN.notes + UN.dm }; }, seen: function (k) { if (k in UN && k !== "dm") UN[k] = 0; }, add: add, changed: function () { return CHANGED; }, age: function (t) { const a = CLOCK - (t || 0); return a < 0 ? 1e6 : a; },
-    audit: function () { const b = B(); return { posts: b.posts.length, followers: Math.round(b.f), later: LATER.length, visitors: VIS.map(function (v) { return v.k + ":" + v.ph; }), live: LIVE.on, notes: b.notes.length, dm: Object.keys(b.dm).length, hooked: hooked, heard: heard }; },
+    audit: function () { const b = B(); return { posts: b.posts.length, followers: Math.round(b.f), later: LATER.length, visitors: VIS.map(function (v) { return v.k + ":" + v.ph; }), live: LIVE.on, notes: b.notes.length, dm: Object.keys(b.dm).length, hooked: hooked, heard: heard, deeds: DEEDS.map(function (d) { return { k: d.k, town: d.town, saw: d.saw.length, named: !!d.y, wore: d.D.w, told: d.post ? d.post.x : null }; }) }; }, deed: deed,
     _tick: tick, _told: told, _kindOf: kindOf,
   };
 })();

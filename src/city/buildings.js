@@ -12862,7 +12862,8 @@
         if (CBZ.streetPropKit) CBZ.streetPropKit.barkShade(tg);   // no colour attribute = a black trunk
         const t = add(tg, trunkM, x, Y - 0.04, z, { cast: true, ry: hv * 6.28 });   // seated: the flare meets the turf
         const cg = CBZ.treeCrownGeo({ tiers: conifer ? 3 : 2, r: r0, h: h0, seg: 7, taper: 0.66, site: "park", leaf: !!VK, cards: conifer ? 16 : 18, seed: (hv * 1000) | 0 });
-        const c = add(cg, leafMs[vi % 2], x, Y + th - 0.3, z, { cast: true, ry: hv * 6.28 });
+        const lf = VK && VK.leaves ? VK.leaves(cg, vi % 2 ? 0x6fa452 : 0x5f9a4c) : { geometry: cg, material: leafMs[vi % 2] };
+        const c = add(lf.geometry, lf.material, x, Y + th - 0.3, z, { cast: true, ry: hv * 6.28 });
         if (VK && cg.userData && cg.userData.leafCards && VK.depthMaterial) c.customDepthMaterial = VK.depthMaterial("foliage");
         CBZ.colliders.push({ minX: x - 0.28, maxX: x + 0.28, minZ: z - 0.28, maxZ: z + 0.28, ref: t, noCam: true, noBreach: true });
       } else {
