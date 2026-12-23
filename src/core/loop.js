@@ -423,6 +423,7 @@
     else if (CBZ.slowmo > 0) { CBZ.slowmo = Math.max(0, CBZ.slowmo - dt); scale = 0.32; }
     const sdt = Math.min(dt, WORLD_MAX) * scale;
     CBZ.feelDt = CBZ.feelMotion ? Math.min(dt, (g.mode === "city") ? FEEL_MAX_CITY : FEEL_MAX_OTHER) * scale : sdt;
+    const step0 = performance.now();
     if (g.state === "playing") {
       g.elapsed += sdt;
       if (CBZ.fixedStep) { CBZ.fixedStep.tick++; CBZ.survNetTick = CBZ.fixedStep.tick; }
@@ -431,5 +432,6 @@
     for (const a of CBZ.always) {
       try { a.fn(sdt); } catch (err) { console.error("[always]", err); }
     }
+    if (g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) weigh(performance.now() - step0, dt);      // (who measures the game step by step measures it as it is played)
   };
 })();
