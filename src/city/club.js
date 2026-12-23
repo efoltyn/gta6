@@ -72,6 +72,8 @@
   const S = {
     lot: null, club: null,       // the flagged lot + its .club data
     bouncer: null,               // the bouncer ped
+    rope: null,                  // what the Barfly's story says about this door tonight (city/doorman.js rope), or null
+    guest: true,                 // you came in as one (whoever pays a slate or works here is not tipped for his clothes)
     line: [],                    // { ped, slot } line-goers (front = index 0)
     goingIn: [],                 // admitted line-goers walking through the door into the room
     insideGuests: [],            // admitted guests staying inside (dancing or seated)
@@ -478,8 +480,15 @@
     // at the rope and not yet admitted → the bouncer JUDGES YOU
     if (!S.admitted) {
       const drip = playerDrip();
-      const need = clubDrip();
-      if (drip >= need) admitPlayer(drip);
+      const need = clubDrip(), R = S.rope;
+      if (R && drip < need) {
+        if (R.in) { setAdmitted(true); S.guest = false; if (R.say) bouncerSay(R.say, 2.2, true); }
+        else if (S.rejectCD <= 0) rejectPlayer(drip, need, R.say);
+        return;
+      }
+      S.guest = !(R && R.his);
+      if (R && R.his) setAdmitted(true);
+      else if (drip >= need) admitPlayer(drip);
       else if (S.rejectCD <= 0) rejectPlayer(drip, need);
     } else {
       perksWhileInside(dt);
@@ -517,17 +526,17 @@
     const dx = c.bouncerSpot.x - c.insideSpot.x, dz = c.bouncerSpot.z - c.insideSpot.z, d = Math.hypot(dx, dz) || 1;
     return { x: dx / d, z: dz / d };
   }
-  function rejectPlayer(drip, need) {
+  function rejectPlayer(drip, need, words) {
     S.rejectCD = 3.2;
     const b = S.bouncer;
     if (b && !b.dead && CBZ.cityLadder) {
       if (b._ladder) return;
       if (CBZ.cityLadder.begin(b, "bouncer", {
-        lines: { demand: ["Not tonight. Not in those rags.", "Not tonight."] },
+        lines: { demand: words ? [words] : ["Not tonight. Not in those rags.", "Not tonight."] },
         inside: atTheDoor, outDir: outward,
       })) return;
     }
-    bouncerSay("Not tonight. Not in those rags.", 2.6, true);
+    bouncerSay(words || "Not tonight. Not in those rags.", 2.6, true);
   }
 
   function setAdmitted(v) {
@@ -538,6 +547,7 @@
 
   // ---------- PERKS while you're inside ---------------------------------
   function perksWhileInside(dt) {
+    if (!S.guest) return;
     // SAFE HAVEN: cops won't hassle you in here — heat cools fast, and at low
     // stars the club is a hideout (you lose them). The rope is a wall to cops.
     if (CBZ.city && (g.wanted | 0) >= 1) {
@@ -620,6 +630,21 @@
       const lot = findClubLot();
       if (!lot || lot !== S.lot) { softReset(); S.lot = null; S.club = null; return ensure(); }
       S.lot = lot; S.club = lot.building.club;
+    }
+
+    /* THE DOORMAN HAS QUIT, and the door is somebody else's (city/doorman.js): his man goes home on his own feet, the
+       line breaks up, and nobody is judged here but by whoever stands there now. */
+    S.rope = CBZ.doorman && CBZ.doorman.rope ? CBZ.doorman.rope(S.lot) : null;
+    if (S.rope && S.rope.his) {
+      const b = S.bouncer;
+      if (b && !b.dead && !b._ladder && !b.rage) {
+        S.bouncer = null; b._clubBouncer = false; b.controlled = false;
+        const off = function (p) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(p); };
+        if (peds.indexOf(b) >= 0) { if (CBZ.leave && CBZ.leave.go) CBZ.leave.go(b, { tag: "club:quit", remove: off }); else off(b); }
+      } else if (b && b.dead) S.bouncer = null;
+      for (let i = 0; i < S.line.length; i++) release(S.line[i].ped, false);
+      S.line.length = 0; S.bouncerDownT = 0; S.bouncerHires = 0;
+      return true;
     }
 
     // (B) FINITE bouncer. A live bouncer needs nothing.
@@ -709,9 +734,7 @@
     const peds = CBZ.cityPeds || [];
     for (let i = 0; i < peds.length; i++) { const p = peds[i]; if (p && p._dejectedT > 0) p._dejectedT -= dt; }
 
-    refillLine(dt);
-    reslot();
-    workTheLine(dt);
+    if (!(S.rope && S.rope.his)) { refillLine(dt); reslot(); workTheLine(dt); }
     gatePlayer(dt);
   });
 
