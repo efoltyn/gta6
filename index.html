@@ -1500,7 +1500,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=fl2303+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
+<script src="src/city/army.js?v=man1222+run1222+cars1222+door1222+sq1222+dog1222+ends1222+walls1222+r35c"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=r35c"></script>
 <script src="src/city/island_military.js?v=perf1222j+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l+front1221"></script>
@@ -1972,7 +1972,7 @@ document.body.appendChild(b);}}catch(e){}})();
      read for any instrument cluster. After interactions.js — it registers the
      forecourt zone at parse time; after vehicles.js, whose throttle gate calls
      CBZ.fuelStarved(). Revert with ?cfg_VEH_FUEL=0. -->
-<script src="src/city/fuel.js?v=layout2b+front1221"></script>
+<script src="src/city/fuel.js?v=man1222+layout2b+front1221"></script>
 <!-- ROAD RULES. Answers "what road am I on" off city.roads — the record every
      road builder in the game already pushes — and turns it into a real posted
      speed limit, plus the enforcement that makes the limit mean something
@@ -2630,7 +2630,7 @@ document.body.appendChild(b);}}catch(e){}})();
      onNewDay tick / a directly-invoked public function). See that file's
      own header. -->
 <script src="src/sim/hyperinflation.js?v=nodash1"></script>
-<script src="src/sim/market.js?v=w09290219"></script>
+<script src="src/sim/market.js?v=man1222+w09290219"></script>
 <script src="src/sim/econstate.js?v=w09290219"></script>
 <script src="src/sim/npcecon.js?v=w09290219"></script>
 <script src="src/sim/corporations.js?v=w09290219+city1213"></script>
@@ -2758,7 +2758,7 @@ document.body.appendChild(b);}}catch(e){}})();
      fleet and warheads, bunker hardness. polwar.js seeds from it; warroom.js
      gates, sells and flies off it. -->
 <script src="src/city/arsenal_data.js?v=fx1029"></script>
-<script src="src/city/polwar.js?v=war1222l"></script>
+<script src="src/city/polwar.js?v=man1222+war1222l"></script>
 <!-- P9: migration — policy per country (president legislates over
      LEGISLATE_DAYS days + an approval cost if unpopular; every other govType
      decrees instantly), daily individual-migration-evaluation propensity
@@ -2964,12 +2964,13 @@ document.body.appendChild(b);}}catch(e){}})();
      strategic.js (the release, the B-2 sortie, the nuke) and the impact bus.
      Emits war/airstrike/nuke events on CBZ.presidency's bus. After
      presidency.js and president_staff.js; everything is read lazily. -->
-<script src="src/city/warroom.js?v=vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213"></script>
-<script src="src/city/frontline.js?v=war1222l"></script>
-<script src="src/city/frontvisit.js?v=phone1222b"></script>
-<script src="src/city/frontcamp.js?v=war1222h"></script>
-<script src="src/city/warhome.js?v=war1222k"></script>
-<script src="src/city/warcalled.js?v=r42a"></script>
+<script src="src/city/warroom.js?v=man1222+vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213"></script>
+<script src="src/city/frontline.js?v=man1222+war1222l"></script>
+<script src="src/city/frontvisit.js?v=man1222+phone1222b"></script>
+<script src="src/city/frontcamp.js?v=man1222+war1222h"></script>
+<script src="src/city/warhome.js?v=man1222+war1222k"></script>
+<script src="src/city/warcalled.js?v=man1222+r42a"></script>
+<script src="src/city/warvolunteer.js?v=man1222"></script>
 <!-- a shop has its hours: its keeper locks up and goes home, the window is dark, and who breaks in is heard (city/shopnight.js) -->
 <script src="src/city/shopnight.js?v=fl2308"></script>
 <!-- into the wardrobe, under the bed, when they come (city/hiding.js) -->
