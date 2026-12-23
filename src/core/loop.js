@@ -191,6 +191,46 @@
     }
   }
   CBZ.stepLoad = function () { return load; };
+
+  /* WORK THAT COMES UP IN PLAY AND NEED NOT BE DONE IN ONE STEP: a tower's rooms when you
+     come near it, a man's new coat, the map of a border that moved. Each was done where it
+     came up, whole, and the picture stood for as long as it took: 80 to 550 ms on the Mac,
+     three times that on a phone. Give it here as a generator that yields where a pause does
+     no harm (config.js CBZ.steps), and it is taken up after the step, a few milliseconds
+     each time, one job after the other.
+       CBZ.inPieces(it, opts)   opts.name; opts.soon: before the others; opts.ms(): how long
+                                it may take in this step, if it knows better (he stands at the
+                                door). -> { done, value, finish() at once, drop() }
+     A throw ends that job and no other. In the menu and on pause nothing is taken up. */
+  const piecesQ = [];
+  let pieceMax = 0, pieceWho = "";
+  CBZ.inPieces = function (it, opts) {
+    const J = { it: it, name: (opts && opts.name) || "", ms: opts && opts.ms, done: false, value: undefined, busy: false,
+      finish: function () { while (!J.done && !J.busy) onePiece(J); return J.value; },
+      drop: function () { J.done = true; } };
+    if (opts && opts.soon) piecesQ.unshift(J); else piecesQ.push(J);
+    return J;
+  };
+  function onePiece(J) {
+    const t = performance.now();
+    J.busy = true;
+    try { const q = J.it.next(); if (q.done) { J.done = true; J.value = q.value; } }
+    catch (err) { J.done = true; console.error("[piece " + J.name + "]", err); }
+    J.busy = false;
+    const d = performance.now() - t; if (d > pieceMax) { pieceMax = d; pieceWho = J.name; }
+  }
+  function pieces() {
+    const t0 = performance.now();
+    while (piecesQ.length) {
+      const J = piecesQ[0];
+      if (J.done) { piecesQ.shift(); continue; }
+      const ms = J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
+      if (performance.now() - t0 >= ms) return;
+      onePiece(J);
+      if (J.done && piecesQ[0] === J) piecesQ.shift();
+    }
+  }
+  CBZ.piecesStats = function () { return { waiting: piecesQ.map(function (J) { return J.name; }), longest: Math.round(pieceMax * 10) / 10, who: pieceWho }; };
   CBZ.stepLoadStats = function () { return { load: load, ms: Math.round(stepAvg * 10) / 10 }; };
 
   function loop(t) {
@@ -322,6 +362,7 @@
     }
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);
+    if (g.state === "playing" && piecesQ.length) pieces();
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
        RENDER_FRAMES=false (?cfg_RENDER_FRAMES=0) runs the whole game with no
@@ -433,5 +474,6 @@
       try { a.fn(sdt); } catch (err) { console.error("[always]", err); }
     }
     if (g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) weigh(performance.now() - step0, dt);      // (who measures the game step by step measures it as it is played)
+    if (g.state === "playing" && piecesQ.length) pieces();
   };
 })();

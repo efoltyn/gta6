@@ -3711,7 +3711,14 @@
       wakePed(p, k, "lens"); woke++;
     }
   });
-  let _dormT = 0;
+  let _dormT = 0, _relWork = null;
+  function* relSteps(L) {
+    for (const p of L) {
+      if (!p._dormant || p._rigRel || p._rigKeep || p.dead || !rigReleasable(p)) continue;      // (woken meanwhile)
+      try { rigRelease(p); } catch (e) { p._rigKeep = true; rigStats.kept++; }
+      yield;
+    }
+  }
   CBZ.onUpdate(35.45, function (dt) {
     const budget = +CBZ.CONFIG.PHONE_PED_BUDGET || 0;
     const rec = recOn();
@@ -3734,20 +3741,21 @@
     }
     recStats.rows = _dorm.length; recStats.far = far;
     const peds = CBZ.cityPeds;
-    // THE SLEEPER'S RIG: the ones asleep long enough let theirs go, a few a beat
-    if (DORM_ON && CBZ.CONFIG.PHONE_RIG_RELEASE !== false && _dorm.length) {
-      const now = CBZ.now || performance.now();
-      let n = 0;
-      for (let k = 0; k < _dorm.length && n < RIG_REL_PER_BEAT; k++) {
+    // THE SLEEPER'S RIG: the ones asleep long enough let theirs go, a few a beat, one a step: each has a second
+    // body made for him to compare with, and six of them in one step were 50 ms on the Mac (r80 @35.45)
+    if (DORM_ON && CBZ.CONFIG.PHONE_RIG_RELEASE !== false && _dorm.length && (!_relWork || _relWork.done)) {
+      const now = CBZ.now || performance.now(), away = [];
+      for (let k = 0; k < _dorm.length && away.length < RIG_REL_PER_BEAT; k++) {
         const p = _dorm[k];
         // (a far record keeps his rig longer: most of the ones that wake, a
         // war, a draft, the player turning back, wake within seconds, and a
         // rig built again costs a phone ~2-8 ms)
         const relT = rCls[k] === REC_CLS_FAR ? REC_RIG_REL_T : RIG_REL_T;
         if (p._rigRel || p._rigKeep || now - (p._dormAt || now) < relT * 1000 || !rigReleasable(p)) continue;
-        try { rigRelease(p); } catch (e) { p._rigKeep = true; rigStats.kept++; }
-        n++;
+        away.push(p);
       }
+      const work = relSteps(away);
+      if (away.length) { if (CBZ.inPieces) _relWork = CBZ.inPieces(work, { name: "bodies put away" }); else while (!work.next().done); }
     }
     // THE FAR RECORD: anybody quiet past recM() (a post upstairs past its own
     // closer range: walls hide him), a few dozen a beat. The two rules below
