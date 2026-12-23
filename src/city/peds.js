@@ -260,11 +260,14 @@
      radius a place's people (a shop's clerk, a front desk, a teller) are put
      at their stations from: a margin past the band, so by the time you can
      see the counter the clerk has always been behind it. Read it live: the
-     quality tier moves the band (45 m on a phone, 115 m at the top tier). */
+     quality tier moves the band (45 m on a phone, 115 m at the top tier).
+     `far` (Frontier; else 0): past his body he is drawn as the crowd is, out
+     to there (city/far_people.js), so nobody is minted nearer in plain view. */
   CBZ.pedDrawBand = function () {
-    const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18;
-    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200), post: vis + 60 };
+    const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18, far = farR();
+    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10), far: far };
   };
+  function farR() { return CBZ.farPeople ? CBZ.farPeople.reach() : 0; }
   // flip castShadow across a rig's meshes — only called when a ped crosses the
   // shadow distance threshold (a handful per second), never every frame.
   function setRigShadow(ch, on) {
@@ -3420,6 +3423,8 @@
     if (parent && p.group && p.group.parent !== parent) parent.add(p.group);
     p._dormParent = null;
     if (CBZ.cityPeds.indexOf(p) < 0) CBZ.cityPeds.push(p);
+    // (woken past the band he is not drawn yet: he stood there whole for a frame, at ninety metres in plain view, and was then held because one saw him)
+    if (!placed && p.group && p.pos && eyeD2(p.pos.x, p.pos.z) > (Math.sqrt(VIS_D2) + 8) * (Math.sqrt(VIS_D2) + 8)) p.group.visible = false;
     recStats.woken++;
     if (why) recStats.wokeBy[why] = (recStats.wokeBy[why] || 0) + 1;
   }
@@ -9070,7 +9075,8 @@
     // an ordinary far body, and coming into the band is the LOD's business
     // (below). It used to be held like one minted at arm's length, so a clerk
     // posted while you drove at his shop stayed invisible until you turned away.
-    const visR = Math.sqrt(VIS_D2), bornFarD2 = (visR + 8) * (visR + 8);
+    // (where he is drawn past the band too, that is past the far one)
+    const visR = Math.sqrt(VIS_D2), bornR = Math.max(visR + 8, farR()), bornFarD2 = bornR * bornR, FP = CBZ.farPeople || null;
     // ...and a body that comes INTO the band while you look at it fades in
     // (pedinstance.js CBZ.rigFadeIn) rather than staying undrawn until you
     // look away. Only out at the band's edge: closer than this, a body you can
@@ -9108,6 +9114,8 @@
       if (!p || !p.group || !p.pos || p.dead || p.culled || p._spawnHidden || p.enterT > 0 || p.group.visible !== false) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
+      // (he stands there already, as the crowd is drawn: his body takes over in plain view)
+      if (FP && FP.ready(p)) { p.group.visible = true; continue; }
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
       if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
         p.group.visible = true;
@@ -9177,6 +9185,7 @@
     // guaranteeing no invisible ped ever flips visible inside un-occluded POV.
     const preVisR = visR + 8, preVisD2 = preVisR * preVisR;
     const hideR = preVisR + 18, hideD2 = hideR * hideR;
+    const farBand = farR(), farBandD2 = farBand * farBand;
     const leanMinD2 = Math.max(150 * 150, hideD2 + 30 * 30);
     const fogFar = CBZ.sight ? (CBZ.sight().far || 500) : (+CBZ.cityFogFar || 500);
     const fogHideD2 = Math.max(hideD2, Math.min(fogFar * 0.88, 360) * Math.min(fogFar * 0.88, 360));
@@ -9545,6 +9554,7 @@
       } else if (wasVis) {
         vis = renderImportant || d2 < hideD2;
         if (vis) p._seenT = 0;
+        else if (d2 < farBandD2 && p.enterT <= 0 && !p.dead) p._seenT = 0;                 // (drawn as the crowd is from this frame on: city/far_people.js)
         else if (p.enterT <= 0 && d2 < Math.max(hideD2 * 1.8, 200 * 200)) {
           if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
             p._seenT = 0.25;

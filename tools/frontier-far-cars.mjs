@@ -61,5 +61,5 @@ for(const m of models){
   out[m.name]=seen.has(key)?seen.get(key):row;if(!seen.has(key))seen.set(key,m.name);
 }
 function box(s){return s.box.max.y;}
-fs.writeFileSync(R+"src/frontier/far_car_shapes.js","/* Written by tools/frontier-far-cars.mjs, which says what it is. */\n(function(C){if(C&&C.FRONTIER)C.farCarShapes="+JSON.stringify(out)+";})(window.CBZ);\n");
+fs.writeFileSync(R+"src/frontier/far_car_shapes.js","/* Written by tools/frontier-far-cars.mjs, which says what it is. */\n(function(C){if(C)C.farCarShapes="+JSON.stringify(out)+";})(window.CBZ);\n");
 console.log(Object.keys(out).length+" cars, "+seen.size+" shapes, "+fs.statSync(R+"src/frontier/far_car_shapes.js").size+" bytes");
