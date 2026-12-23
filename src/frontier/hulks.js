@@ -80,7 +80,7 @@ vHulkN=mat3(modelMatrix)*normal;
     put(1,W*.28,top+1.3,-D*.25,.9,1.9,.9,brick);if(ware)put(0,0,top-FH*.52,hz+.05,W*.72,1.15,.05,0x8c8472);
     if(!ware){                                                                           // the fire escape, half of it hanging
       const x=-W*.24;for(let j=1;j<st;j++){const y=base+j*FH+.35;if(h(20+j)<.18)continue;put(0,x,y,hz+.62,2.7,.06,1.2,0x26211e);for(const q of [.5,1])put(0,x,y+q,hz+1.18,2.7,.04,.04,0x26211e);for(const s of [-1,1])put(0,x+s*1.33,y+.5,hz+1.18,.05,1,.05,0x26211e);if(j<st-1)put(0,x+(j%2?.55:-.55),y+FH/2,hz+.62,.5,FH*1.06,.06,0x2c2622,(j%2?1:-1)*.42);}
-      put(0,x+1.05,base+FH*.62,hz+1.05,.42,FH*.95,.05,0x2c2622,.05);
+      if(h(21)>=.18)put(0,x+1.05,base+FH*.62,hz+1.05,.42,FH*.95,.05,0x2c2622,.05);        // (its drop ladder: not where the landing it hangs from is gone)
     }
     return top;
   }

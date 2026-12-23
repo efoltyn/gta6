@@ -155,7 +155,7 @@
         const sw = H.doorW + 1.4;
         H.fb(df, -sw / 2, sw / 2, -0.3, H.DECK * 0.5, dep, dep + 0.35, 0x9a958a);
         H.platF(df, -sw / 2, sw / 2, dep, dep + 0.35, H.DECK * 0.5);
-        if (ctx.lamp) H.lamp(df, 0, base - 0.9, dep * 0.5, 0.14, 0xffd9a0);
+        if (ctx.lamp) { H.lamp(df, 0, base - 0.9, dep * 0.5, 0.14, 0xffd9a0); H.fb(df, -0.015, 0.015, base - 0.8, base - 0.05, dep * 0.5 - 0.015, dep * 0.5 + 0.015, 0x2a2a28); }
       }
     },
   });
