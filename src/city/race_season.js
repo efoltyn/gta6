@@ -94,7 +94,10 @@
   }
   // everybody's points, when the last of them is home (or he has got out)
   function results(order) {
-    const R = book(), W = RUN; RUN = null; if (!R || !on() || !W || W.kind !== "race" || !order) return; const fin = R.heat === 2, P = (fin ? FINAL : HEAT).map(function (n) { return R.day === DAYS - 1 ? n * 2 : n; });
+    const R = book(), W = RUN; RUN = null; if (!R || !on() || !W || W.kind !== "race" || !order) return;
+    // (he never came to the flag: no points, no money)
+    if (!W.place) radio("They've gone home. Nothing for that one.", R.heat < 2 ? "Bring her round to the line. We go again." : "That counts as a bad day. Park her.");
+    const fin = R.heat === 2, P = (fin ? FINAL : HEAT).map(function (n) { return R.day === DAYS - 1 ? n * 2 : n; });
     const L = order.filter(function (e) { return !e.player; }), me = W.place ? W.place - 1 : 9; let i = 0;
     for (let p = 0; p < 10; p++) { if (p === me) { R.pts.me = (R.pts.me | 0) + (W.place ? P[p] : 0); continue; } const e = L[i++]; if (!e) break; const n = e.i === HIS ? "" : e.name; if (n && n !== "You" && !(e.i === BRANDT && (R.dead || R.hurt === R.day))) R.pts[n] = (R.pts[n] | 0) + P[p]; }
     const b = order.find(function (e) { return e.i === BRANDT; }); if (b && b.driver && b.driver.shoves > 0) { R.wall = 1; R.shoved = R.day; } if (fin) R.beat = b && W.place && order.indexOf(b) > me ? 1 : 0;

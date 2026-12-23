@@ -791,7 +791,10 @@
   let introOpts = null;
   CBZ.startIntro = function (opts) {
     introT = INTRO;
-    introYaw0 = cam.yaw;
+    /* IT ENDS BEHIND HIM. The opening begins before his face and goes half round him: whoever places a man in the city
+       leaves the camera behind his back (mode.js, origins.js: heading + PI), so its first half stood behind him and it
+       ended before his face, the street he should look at behind the camera (every story's first minute, r65). */
+    introYaw0 = cam.yaw - (CBZ.game && CBZ.game.mode === "city" ? Math.PI : 0);
     introOpts = opts || null;
     // re-arm the once-per-ENTRY city pitch level (below) EVERY run: the latch
     // used to fire once per page, so run 2+ kept mode.js's steep spawn pitch —
