@@ -3891,7 +3891,7 @@
   CBZ.cityBankDrawerLabel = function (dr) {
     const TL = CBZ.cityTill;
     const h = (TL && dr) ? TL.holds(dr, {}) : null;
-    return (h && h.amount > 0) ? ("Clear the drawer ($" + Math.round(h.amount).toLocaleString() + ")")
+    return (h && h.amount > 0) ? ("Empty drawer $" + Math.round(h.amount).toLocaleString())
                                : "The drawer's been counted out";
   };
   CBZ.cityBankDrawerTake = function (dr) {
