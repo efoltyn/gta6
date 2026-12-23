@@ -73,7 +73,7 @@
   const SWELL_AMP = [0.08, 0.06];             // m: a low long swell under any wind
   const SHORE_AMP = 0.42;                     // m: the summed amplitude allowed at the waterline
   const SEA_BREEZE = 6.0;                     // m/s: the open sea is never calmer than this
-  const INLAND_CALM = 0.26, RIVER_CALM = 0.15;
+  const INLAND_CALM = 0.26, RIVER_CALM = 0.15, HARBOUR_CALM = 0.35;
   const Q_MAX = 0.85;                         // crest sharpening: trochoidal, never a cusp
   CBZ.WATER_INLAND_CALM = INLAND_CALM;
   CBZ.WATER_SWELL_AMP = SHORE_AMP;
@@ -269,38 +269,51 @@
   CBZ.WATER_MAX_INLAND = MAX_INLAND;
   const SEA_LAMPS = 6;
   CBZ.WATER_SEA_LAMPS = SEA_LAMPS;
-  let inlandRecs = [];
+  let inlandRecs = [], inlandAll = [];
   const inlandVecs = [];
   for (let i = 0; i < MAX_INLAND; i++) inlandVecs.push(new THREE.Vector4(1e6, 1e6, 1.0, 0.0));
   function lakeOn() { return CFG.WATER_V2 !== false; }
+  /* A LAKE IS ROUND, OR NEARLY. Whatever was filed as a body of water used to become a circle of half its longest side:
+     the strip of quay by the Commerce Annex, 22 m by 208, lay as a lake of a hundred metres' radius over the whole
+     harbour canal and made glass of it, which at a flat angle is a mirror of the white haze on the horizon (from the
+     quay the water was a strip of snow; page, 2026-12-23). Quays, berths and rivers are not lakes. */
   CBZ.waterSyncInlandBodies = function (city) {
-    inlandRecs.length = 0;
+    inlandAll = [];
     const list = (city && city.waterBodies) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.waterBodies) || [];
-    for (let i = 0; i < list.length && inlandRecs.length < MAX_INLAND; i++) {
+    for (let i = 0; i < list.length; i++) {
       const b = list[i];
-      if (!b) continue;
+      if (!b || b.berth || b.pts) continue;
       let cx, cz, r;
       if (b.kind === "circle") { cx = +b.cx; cz = +b.cz; r = +b.r; }
-      else if (b.minX != null) { cx = (+b.minX + +b.maxX) / 2; cz = (+b.minZ + +b.maxZ) / 2; r = Math.max(+b.maxX - +b.minX, +b.maxZ - +b.minZ) / 2; }
-      else continue;
+      else if (b.minX != null) {
+        const w = +b.maxX - +b.minX, d = +b.maxZ - +b.minZ; if (!(Math.max(w, d) < 1.8 * Math.min(w, d))) continue;
+        cx = (+b.minX + +b.maxX) / 2; cz = (+b.minZ + +b.maxZ) / 2; r = Math.max(w, d) / 2;
+      } else continue;
       if (!Number.isFinite(cx) || !Number.isFinite(cz) || !(r > 0)) continue;
-      inlandRecs.push({ cx: cx, cz: cz, r: r });
+      inlandAll.push({ cx: cx, cz: cz, r: r, d: 0 });
     }
+    inlandPick();
+    return inlandVecs;
+  };
+  // the shader has room for four: the nearest to the eye (they were the first four of the whole country)
+  function inlandPick() {
+    const c = CBZ.camera && CBZ.camera.position;
+    if (inlandAll.length > MAX_INLAND && c) { for (const b of inlandAll) b.d = Math.hypot(b.cx - c.x, b.cz - c.z) - b.r; inlandAll.sort(function (a, b) { return a.d - b.d; }); }
+    inlandRecs = inlandAll.slice(0, MAX_INLAND);
     const lw = lakeOn() ? 1.0 : 0.0;
     for (let i = 0; i < MAX_INLAND; i++) {
       const rec = inlandRecs[i];
       if (rec) inlandVecs[i].set(rec.cx, rec.cz, rec.r, lw);
       else inlandVecs[i].set(1e6, 1e6, 1.0, 0.0);
     }
-    return inlandVecs;
-  };
+  }
   CBZ.waterInlandVectors = function () { return inlandVecs; };
   // 1 deep inside a registered lake, 0 on open sea (cbzInlandFactor's twin)
   function inlandAt(x, z) {
     if (!lakeOn()) return 0;
     let f = 0;
-    for (let i = 0; i < inlandRecs.length; i++) {
-      const b = inlandRecs[i];
+    for (let i = 0; i < inlandAll.length; i++) {
+      const b = inlandAll[i];
       const dx = x - b.cx, dz = z - b.cz, c = b.r * 1.15, dd = dx * dx + dz * dz;
       if (dd >= c * c) continue;
       const v = 1 - smooth(b.r * 0.55, c, Math.sqrt(dd));
@@ -322,7 +335,9 @@
     if (!im || !im.data || !(im.width > 1) || !b) return null;
     return { data: im.data, w: im.width, h: im.height, x0: b.x, z0: b.y, x1: b.z, z1: b.w };
   }
+  let _still = 0;                          // of the last fieldDepth: 0 the open sea .. 1 between two quays (1 - A)
   function fieldDepth(G, x, z) {
+    _still = 0;
     if (!G) return 30;
     const u = (x - G.x0) / Math.max(1, G.x1 - G.x0), v = (z - G.z0) / Math.max(1, G.z1 - G.z0);
     if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return 30;
@@ -335,6 +350,7 @@
     const a = (z0 * G.w + x0) * 4, b = (z0 * G.w + x1) * 4, c = (z1 * G.w + x0) * 4, e = (z1 * G.w + x1) * 4;
     const g = ((d[a + 1] * (1 - tx) + d[b + 1] * tx) * (1 - tz) + (d[c + 1] * (1 - tx) + d[e + 1] * tx) * tz) / 255;
     const bl = ((d[a + 2] * (1 - tx) + d[b + 2] * tx) * (1 - tz) + (d[c + 2] * (1 - tx) + d[e + 2] * tx) * tz) / 255;
+    _still = 1 - ((d[a + 3] * (1 - tx) + d[b + 3] * tx) * (1 - tz) + (d[c + 3] * (1 - tx) + d[e + 3] * tx) * tz) / 255;
     const k = Math.min(1, Math.min(u, 1 - u, v, 1 - v) / 0.03), dep = Math.max(bl * 30, (1 - g) * 2.4);
     return k < 1 && dep > 0.8 ? 30 + (dep - 30) * k * k * (3 - 2 * k) : dep;
   }
@@ -492,10 +508,10 @@
   const _ctxA = { mulS: 1, mulW: 1, depth: 30, calm: 1 }, _ctxB = { mulS: 1, mulW: 1, depth: 30, calm: 1 };
   function ctxAt(x, z, arena, mulS, mulW, out) {
     out.mulS = mulS; out.mulW = mulW;
-    let depth = fieldDepth(arena ? arenaGeo : cityGeo, x, z), calm = 1;
+    let depth = fieldDepth(arena ? arenaGeo : cityGeo, x, z), calm = 1; const still = _still;
     if (!arena) {
       const inl = inlandAt(x, z), riv = riverAt(x, z);
-      calm = (1 + (INLAND_CALM - 1) * inl) * (1 + (RIVER_CALM - 1) * riv);
+      calm = Math.min((1 + (INLAND_CALM - 1) * inl) * (1 + (RIVER_CALM - 1) * riv), 1 + (HARBOUR_CALM - 1) * still);
       depth *= 1 - Math.max(inl, riv);
     }
     out.depth = depth; out.calm = calm;
@@ -959,12 +975,13 @@
   // R-infinity of clear sea water (0.33 bb / (a + bb)), see cbzWaterShade
   const BODY_RINF = [0.33 * 0.010 / 0.460, 0.33 * 0.012 / 0.102, 0.33 * 0.013 / 0.073];
 
-  let sceneStamp = -1;
+  let sceneStamp = -1, pickT = 0;
   function sceneTick() {
     const stamp = CBZ.now || Math.floor((typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.12);
     if (stamp === sceneStamp) return;
     sceneStamp = stamp;
     windTick();
+    if (inlandAll.length > MAX_INLAND && ++pickT % 90 === 0) inlandPick();
     gatherFoam();
     gatherFlow();
     gatherSky();
@@ -1351,8 +1368,9 @@
     "  float kb = 1.0 - smoothstep(0.15, 0.45, fp);",
     "  float blob = cbzSNoise(p * 0.9 + vec2(t * 0.05, -t * 0.03)) * 0.6 + mix(0.5, cbzSNoise(p * 2.3 - vec2(t * 0.07, t * 0.04)), kb) * 0.4;",
     "  vec2 wq = p + (vec2(blob, cbzSNoise(p * 0.7 + 9.1)) - 0.5) * 0.9;",
-    "  float lace = mix(0.5, texture(uFoamTex, wq * 0.23 + vec2(t * 0.011, -t * 0.008)).r, 1.0 - smoothstep(0.08, 0.25, fp));",
-    "  float lace2 = mix(0.5, texture(uFoamTex, vec2(dot(wq, w) * 0.09 / st - t * 0.004, dot(wq, c) * 0.09)).g, 1.0 - smoothstep(0.25, 0.75, fp));",
+    // (its mip by the footprint: it is asked inside a branch, where the pixels beside this one may not be)
+    "  float lace = mix(0.5, textureLod(uFoamTex, wq * 0.23 + vec2(t * 0.011, -t * 0.008), max(0.0, log2(fp * 29.4 + 0.001) - 0.5)).r, 1.0 - smoothstep(0.08, 0.25, fp));",
+    "  float lace2 = mix(0.5, textureLod(uFoamTex, vec2(dot(wq, w) * 0.09 / st - t * 0.004, dot(wq, c) * 0.09), max(0.0, log2(fp * 11.5 + 0.001) - 0.5)).g, 1.0 - smoothstep(0.25, 0.75, fp));",
     "  float n = blob * 0.55 + (lace * 0.6 + lace2 * 0.4) * 0.45;",
     "  cov = clamp(cov, 0.0, 1.0);",
     "  float thr = 1.0 - cov;",
@@ -1364,6 +1382,19 @@
     "  vec3 lit = alb * (uKeyRad * max(dot(Nf, uKeyDir), 0.0) + uSkyAmb * (0.55 + 0.45 * Nf.y));",
     "  return vec4(lit, clamp(o, 0.0, 0.96));",
     "}",
+    /* ENCLOSED WATER, set by whoever shades it before the call (the sea's own
+       main; 0 for everybody else):
+         cbzStill  0 open water .. 1 a harbour, a canal, a river between walls.
+                   It is silty and green-grey, and nobody sees its bed: the
+                   clear water of a beach over sunlit sand, which is what a
+                   depth of two metres means out at sea, stood white between
+                   two quays.
+         cbzBank   how high the far shore stands over it (a sine): houses and
+                   walls, or trees round a lake. The lowest degrees of the
+                   sky, the white haze on the horizon, are behind them, so a
+                   flat view of such water shows the dark front opposite and
+                   only its ripples show pieces of sky. */
+    "float cbzStill = 0.0; float cbzBank = 0.0;",
     "vec4 cbzWaterShade(vec3 P, vec2 fq, vec3 N, vec3 V, float mss, float depth, float turb, float foam, float crest, float allow, float fp, float t) {",
     "  float m2 = clamp(mss, 0.0004, 0.5); float m = sqrt(m2);",
     "  float ndv = max(dot(N, V), 0.0);",
@@ -1371,18 +1402,22 @@
     "  float F = cbzSchlick(max(ndv, 1.1 * m));",
     "  vec3 R = reflect(-V, N);",
     "  vec3 sky = cbzSky(R, m);",
+    "  if (cbzBank > 0.0) {",
+    "    float ry = max(R.y, 0.0); ry += (1.0 - ry) * clamp(m * 1.1, 0.0, 0.55);",
+    "    sky = mix((uKeyRad * 0.42 + uSkyAmb * 0.6) * vec3(0.20, 0.185, 0.16), sky, smoothstep(0.35 * cbzBank, 1.7 * cbzBank, ry));",
+    "  }",
     "  turb = clamp(turb, 0.0, 1.0);",
     "  float aer = clamp(foam, 0.0, 1.0);",
     // clear tropical water: red dies in metres, blue carries; little scatter.
     // Heavy tsunami silt is dark charcoal-umber-slate (harbour mud, asphalt grit,
     // pulverized organics), NOT bright milk-chocolate: dark reflective body lets
     // glossy sky Fresnel, specular ripples and crisp white foam POP like Miyako 2011.
-    "  vec3 ab = vec3(0.35, 0.045, 0.02) + turb * vec3(2.35, 2.55, 3.05);",
+    "  vec3 ab = vec3(0.35, 0.045, 0.02) + turb * vec3(2.35, 2.55, 3.05) + cbzStill * vec3(0.55, 0.42, 0.62);",
     // (2026-12-21: dark, not black. At 0.34 the body sent back 4% of the light and
     // a flooded lawn under a storm was a sheet of tar; at 0.8 it is the brown of
     // a river in spate, still far darker than the sky it mirrors.)
-    "  vec3 bb = vec3(0.0035, 0.0045, 0.0055) + turb * vec3(0.80, 0.65, 0.48) + aer * vec3(0.32);",
-    "  vec3 ext = ab + vec3(0.02) + turb * vec3(9.5) + aer * vec3(0.65);",
+    "  vec3 bb = vec3(0.0035, 0.0045, 0.0055) + turb * vec3(0.80, 0.65, 0.48) + aer * vec3(0.32) + cbzStill * vec3(0.050, 0.055, 0.042);",
+    "  vec3 ext = ab + vec3(0.02) + turb * vec3(9.5) + aer * vec3(0.65) + cbzStill * vec3(0.8);",
     "  vec3 Rinf = 0.33 * bb / (ab + bb);",
     "  vec3 L = uKeyDir;",
     // a clear body is lit through the surface; a suspension scatters at the
@@ -1444,9 +1479,10 @@
     "  float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.05), nl = max(dot(N, uGlintDir), 0.0);",
     "  float spec = 3.14159265 * cbzGGX(nh, m2) * cbzSchlick(vh) * nl / (4.0 * vh * vh);",
     "  col += uGlintRad * spec;",
-    "  vec4 fo = cbzFoamLook(fq, foam, N, fp, t);",
-    "  col = mix(col, fo.rgb, fo.a);",
-    "  float alpha = 1.0 - (1.0 - Fs) * tb * (1.0 - fo.a);",
+    // (no foam, no look at it: it was four noises and two pictures for every pixel of the sea)
+    "  float foA = 0.0;",
+    "  if (foam > 0.002) { vec4 fo = cbzFoamLook(fq, foam, N, fp, t); col = mix(col, fo.rgb, fo.a); foA = fo.a; }",
+    "  float alpha = 1.0 - (1.0 - Fs) * tb * (1.0 - foA);",
     "  return vec4(col / max(alpha, 0.02), alpha);",
     "}",
     // from below: Snell's window (refract() decides; total internal reflection
@@ -2093,8 +2129,9 @@
     L.push(opts && opts.worldXZ ? "vec2 wXZ = wBase.xz;" : "vec2 wXZ = vec2(cameraPosition.x + wBase.x, cameraPosition.z + wBase.z);");
     L.push("float wDist = length(wXZ - cameraPosition.xz);");
     L.push(arena ? "float wInland = 0.0; float wRiver = 0.0;" : "float wInland = cbzInlandFactor(wXZ); float wRiver = cbzFlowAt(wXZ).z;");
-    L.push("float wCalm = mix(1.0, " + gnum(INLAND_CALM) + ", wInland) * mix(1.0, " + gnum(RIVER_CALM) + ", wRiver);");
-    L.push("float wDepth = cbzFieldDepth(cbzWaterField(wXZ)) * (1.0 - max(wInland, wRiver));");
+    L.push("vec4 wF = cbzWaterField(wXZ);");
+    L.push("float wCalm = min(mix(1.0, " + gnum(INLAND_CALM) + ", wInland) * mix(1.0, " + gnum(RIVER_CALM) + ", wRiver), " + (arena ? "1.0" : "mix(" + gnum(HARBOUR_CALM) + ", 1.0, wF.a)") + ");");
+    L.push("float wDepth = cbzFieldDepth(wF) * (1.0 - max(wInland, wRiver));");
     L.push("float wSp = " + (opts && opts.meshMinGLSL ? "max(cbzMeshSpacing(wDist), " + opts.meshMinGLSL + ")" : "cbzMeshSpacing(wDist)") + ";");
     L.push("vec3 wDisp = cbzWaveDisp(wXZ, uSeaTime, uSeaMul.xy, wDepth, wCalm, wSp);");
     L.push("vec4 wImp = cbzEntryImpulse(wXZ, uSeaTime, wSp * 1.2);");
@@ -2217,16 +2254,28 @@
          silt): dark water out to the shallows at its shore. */
       kind === "external" ? "  float depth = 30.0; float fresh = 0.0;"
         : "  float fresh = vSeaMisc.z; float depth = mix(cbzFieldDepth(field), 2.4, fresh);",
+      /* ENCLOSED WATER (the shore field's A: no open water within reach) keeps
+         the ripples the wind makes on the spot. Being sheltered takes the big
+         waves away; it was taking the small ones with them, to a fourteenth,
+         and water without ripples at a flat angle is a mirror of the horizon.
+         Between its slicks they come and go in lanes. The bed of a harbour is
+         out of sight at its quays, whatever a field of forty-metre squares
+         makes of the depth there. */
+      kind === "external" ? "  float still = 0.0;" : "  float still = (1.0 - field.a) * (1.0 - fresh) * (1.0 - smoothstep(0.1, 0.5, uSwash.w));",
+      "  float rip = mix(max(calm, 0.8), 0.6, still);",
+      "  float lane = 1.0;",
+      "  if (still > 0.01) lane = mix(1.0, mix(0.35, 1.45, smoothstep(0.25, 0.75, cbzSNoise(sp * 0.13 + uWindDir * (uSeaTime * 0.06)))), still);",
+      "  cbzStill = still; cbzBank = max(0.24 * still, 0.06 * fresh);",
       "  vec2 wst;",
       "  vec4 ws = cbzWaveSurf(sp, uSeaTime, uSeaMul.xy, depth, calm, fp, wst);",
       "  vec2 slope = ws.xy;",
       kind === "external" ? "  { vec3 gN = normalize(vSeaNormal); slope += -gN.xz / max(0.2, gN.y); }" : "",
       "  float J = ws.z;",
       "  float hN = clamp(ws.w / max(0.05, wst.x), -1.0, 1.0);",
-      "  float mss = wst.y + uWaveRough.x * uSeaMul.y * uSeaMul.y * calm * calm;",
+      "  float mss = wst.y + uWaveRough.x * uSeaMul.y * uSeaMul.y * rip * rip * lane;",
       // the short-crested chop under the rows (cbzDetail)
-      "  vec3 dtl = cbzDetail(sp, uSeaTime, fp, normalize(uWindDir), uSeaMul.y * calm * mix(0.35, 1.0, smoothstep(0.0, 1.5, depth)));",
-      "  slope += dtl.xy; mss += dtl.z;",
+      "  vec3 dtl = cbzDetail(sp, uSeaTime, fp, normalize(uWindDir), uSeaMul.y * rip * mix(0.35, 1.0, smoothstep(0.0, 1.5, max(depth, 1.5 * still))));",
+      "  slope += dtl.xy; mss += dtl.z * lane;",
       "  float foamC = 0.0;",
       "  if (uImpLive > 0.5) { vec4 eI = cbzEntryImpulse(sp, uSeaTime, fp); slope += eI.yz; foamC = max(foamC, eI.w); }",
       "  vec4 wk = cbzWake(vSeaWorld.xz);",
@@ -2252,7 +2301,7 @@
       "    vec3 cbzTir = uSkyLow * 0.2;",
       "  #endif",
       "  vec4 sh = under > 0.5 ? cbzWaterShadeUnder(N, V, mss, cbzTir)",
-      "    : cbzWaterShade(vSeaWorld, vSeaWorld.xz, N, V, mss, depth, turb, clamp(foamC, 0.0, 1.0), crest, allow, fp, uSeaTime);",
+      "    : cbzWaterShade(vSeaWorld, vSeaWorld.xz, N, V, mss, mix(depth, max(depth, 3.5 * smoothstep(0.0, 0.25, depth)), still), turb, clamp(foamC, 0.0, 1.0), crest, allow, fp, uSeaTime);",
       "  vec3 outColor = sh.rgb;",
       "  if (uSeaLampC.w > 0.5 && under < 0.5) outColor += cbzLampGlints(N, V, vSeaWorld, max(mss, 0.002)) * (1.0 - clamp(foamC, 0.0, 1.0)) / max(sh.a, 0.02);",
       "  float foam = foamC;",
