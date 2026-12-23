@@ -288,7 +288,7 @@
      Who does not fit (a list of materials, corners with more to them than this) goes the old way, and so do a tablet and a
      desk. ?cfg_CAR_SHEET=0: all of them. */
   const SHEET_V = 17, ROW = 2048, PLACE_W = 384, WEIGH = 9000;      // bits of a corner's number; texels a row; places: 64 a row of six; corners taken in a frame
-  const AT = { u: { value: null }, d: null, end: 0, holes: [], of: new WeakMap(), took: 0 }, ST = { u: { value: null }, d: null, free: [], end: 1, rows: new Set() };      // (place 0: nowhere)
+  const AT = { u: { value: null }, d: null, end: 0, holes: [], of: new WeakMap(), all: new Set(), took: 0 }, ST = { u: { value: null }, d: null, free: [], end: 1, rows: new Set() };      // (place 0: nowhere)
   const sheetOn = function () { return CBZ.deviceClass === "phone" && !(CBZ.CONFIG && (CBZ.CONFIG.CAR_SHEET === false || CBZ.CONFIG.CAR_SHEET === "0")) && !!THREE.RGBAIntegerFormat && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer); };
   function sheetTex(d, w, whole) {
     const t = whole ? new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAIntegerFormat, THREE.UnsignedIntType) : new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAFormat, THREE.FloatType);
@@ -299,24 +299,48 @@
     const d = new (whole ? Uint32Array : Float32Array)(w * rows * 4); if (S.d) d.set(S.d); if (S.u.value) S.u.value.dispose(); S.d = d; S.u.value = sheetTex(d, w, whole);
   }
   function sheetSent(S, w, from, n) {      // texels from.. on have changed: row by row, as three sends them
-    const t = S.u.value; if (!t._cbzNew) for (let a = from, end = from + n; a < end;) { const b = Math.min(end, (Math.floor(a / w) + 1) * w); t.addUpdateRange(a * 4, (b - a) * 4); a = b; } t.needsUpdate = true;
+    const t = S.u.value; if (t.updateRanges.length > 64 + 2 * t.image.height) { t.clearUpdateRanges(); t._cbzNew = true; }      // (nobody has looked for long: whole, next time)
+    if (!t._cbzNew) for (let a = from, end = from + n; a < end;) { const b = Math.min(end, (Math.floor(a / w) + 1) * w); t.addUpdateRange(a * 4, (b - a) * 4); a = b; } t.needsUpdate = true;
   }
   const MAPS = ["map", "roughnessMap", "metalnessMap", "normalMap", "emissiveMap", "alphaMap", "aoMap", "bumpMap", "lightMap", "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "specularMap"];
   const wearsPicture = function (m) { for (let i = 0; i < MAPS.length; i++) if (m[MAPS[i]]) return true; return false; };
   const FITS = { position: 1, normal: 1, uv: 1, uv1: 1, uv2: 1, color: 1, cbzEmis: 1, cbzSurf: 1 };
+  /* WHAT A SHAPE IS NOW. A car's own panel (not _shared: city/crashdeform.js) is written into dent after dent and stays the same
+     object, so the object alone does not say what stands in the texture. A number that only ever grows: a new array has a higher
+     id than the one before it, a written one a higher version. What all cars of a kind share is never written into: 0. */
+  function stampOf(g) {
+    if (g._shared) return 0; let v = 0; const A = g.attributes, add = function (a) { v += a.isInterleavedBufferAttribute ? a.data.version : a.id * 1048576 + a.version; };
+    for (const k in A) add(A[k]); if (g.index) add(g.index); return v;
+  }
+  /* ROOM FOR n CORNERS: a hole somebody left, or the end; more rows when the end is reached, once those that no car has worn for
+     half a minute have made room (a street put away behind him takes its shapes with it and says nothing). -1: none, and every
+     shape in it is worn: the car goes on drawing itself. */
+  const ROWS = 1024;
+  function shapeHole(n) { const H = AT.holes; for (let i = 0; i < H.length; i++) if (H[i][1] >= n) { const at = H[i][0]; H[i][0] += n; if (!(H[i][1] -= n)) H.splice(i, 1); return at; } return -1; }
+  function shapeBack(at, n) {      // (holes stand in order, and two that touch are one)
+    const H = AT.holes; let i = 0; while (i < H.length && H[i][0] < at) i++; H.splice(i, 0, [at, n]);
+    if (i + 1 < H.length && H[i][0] + H[i][1] === H[i + 1][0]) { H[i][1] += H[i + 1][1]; H.splice(i + 1, 1); } if (i && H[i - 1][0] + H[i - 1][1] === H[i][0]) { H[i - 1][1] += H[i][1]; H.splice(i, 1); }
+    const l = H[H.length - 1]; if (l[0] + l[1] === AT.end) { AT.end = l[0]; H.pop(); }
+  }
+  function shapeSweep(rest) { AT.all.forEach(function (s) { if (s.used || frame - s.last < rest) return; AT.all.delete(s); s.r[s.k] = undefined; if (s.r.body) protoGeoCache.delete(s.r.body); shapeBack(s.at, s.n); }); }
+  function shapeRoom(n) {
+    let at = shapeHole(n); const have = function () { return AT.d ? AT.d.length / 4 : 0; };
+    if (at < 0 && AT.end + n > have()) { shapeSweep(1800); at = shapeHole(n); if (at < 0 && AT.end + n > ROWS * ROW) { shapeSweep(60); at = shapeHole(n); if (at < 0 && AT.end + n > ROWS * ROW) return -1; } }
+    if (at >= 0) return at; at = AT.end; AT.end += n; if (AT.end > have()) sheetGrow(AT, ROW, Math.min(ROWS, Math.max(32, have() / ROW * 2, Math.ceil(AT.end / ROW))), true); return at;
+  }
   /* a shape's place in the texture: { at, scale, idx }. null: it does not fit. undefined: not in this frame, too many already */
   function shapeOf(geo, pic) {
-    let r = AT.of.get(geo); const k = pic ? "pic" : "own"; if (r && r[k] !== undefined) return r[k];
+    let r = AT.of.get(geo); const k = pic && !geo._cbzMerged ? "pic" : "own"; if (r && r.v !== stampOf(geo)) { shapeLeave(geo, r); r = undefined; } if (r && r[k] !== undefined) { if (r[k]) r[k].last = frame; return r[k]; }
+    if (geo._cbzMerged && !geo.attributes.position) { protoGeoCache.delete(geo._cbzMerged); return undefined; }      // (its corners were here alone and have made room: the body is made again)
     const A = geo.attributes, n = A.position ? A.position.count : 0; let ok = n > 0 && n < 1 << SHEET_V && !!CBZ.attrNumbers; for (const a in A) if (!FITS[a]) ok = false;
     if (ok && AT.took && AT.took + n > WEIGH) return undefined;
-    if (!r) { AT.of.set(geo, r = {}); geo.addEventListener("dispose", shapeGone); }
+    if (!r) { AT.of.set(geo, r = { v: 0, body: geo._cbzMerged || null }); geo.addEventListener("dispose", shapeGone); }
     if (ok && CBZ.geoExpandAll && [A.position, A.normal, A.uv, A.color, A.cbzEmis, geo.index].some(function (a) { return a && !a.array && !(a.data && a.data.array); })) CBZ.geoExpandAll(geo);
-    const NO = CBZ.attrNumbers, read = function (a) { return a ? NO(a) : null; }, P = ok && read(A.position), X = geo.index ? geo.index.array : null; if (!P || !P.a || geo.index && !X) return (r[k] = null);
+    r.v = stampOf(geo); const NO = CBZ.attrNumbers, read = function (a) { return a ? NO(a) : null; }, P = ok && read(A.position), X = geo.index ? geo.index.array : null; if (!P || !P.a || geo.index && !X) return (r[k] = null);
     const N = read(A.normal), C = read(A.color), T = pic ? read(A.uv) : null, E = pic ? null : read(A.cbzEmis), G = pic ? null : read(A.cbzSurf), get = function (q, i, c) { return Math.max(q.a[i * q.s + q.o + c] / q.k, q.lo); };
     AT.took += n; let R = 1e-6, hue = 1;      // (a cabin's tones go over one)
     for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = Math.abs(get(P, i, c)); if (v > R) R = v; if (C) { const h = get(C, i, c); if (h > hue) hue = h; } }
-    let at = -1; for (let i = 0; i < AT.holes.length; i++) if (AT.holes[i][1] >= n) { at = AT.holes[i][0]; AT.holes[i][0] += n; if (!(AT.holes[i][1] -= n)) AT.holes.splice(i, 1); break; }
-    if (at < 0) { at = AT.end; AT.end += n; } const rows = AT.d ? AT.d.length / 4 / ROW : 0; if (AT.end > rows * ROW) sheetGrow(AT, ROW, Math.max(32, rows * 2, Math.ceil(AT.end / ROW)), true);
+    const at = shapeRoom(n); if (at < 0) return undefined;
     const d = AT.d, scale = R / 8191, byte = function (v) { return v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0; }, half = THREE.DataUtils.toHalfFloat, glow = function (v) { return byte(Math.sqrt(Math.max(0, v) / 4)); };      // (a lamp's light may be over one, a badge's a hundredth)
     for (let i = 0, o = at * 4; i < n; i++, o += 4) {
       const x = Math.round(get(P, i, 0) / scale) + 8191, y = Math.round(get(P, i, 1) / scale) + 8191, z = Math.round(get(P, i, 2) / scale) + 8191;
@@ -327,12 +351,13 @@
     }
     sheetSent(AT, ROW, at, n);
     if (!r.idx) { r.idx = n < 65536 ? new Uint16Array(X || n) : new Uint32Array(X || n); if (!X) for (let i = 0; i < n; i++) r.idx[i] = i; }
-    if (geo._cbzMerged) { for (const a of Object.keys(A)) geo.deleteAttribute(a); geo.setIndex(null); r.pic = r.pic || null; }      // (made for this alone: nobody else reads it)
-    return (r[k] = { at: at, n: n, scale: scale, hue: hue, idx: r.idx, used: 0, gone: false });
+    if (geo._cbzMerged) { for (const a of Object.keys(A)) geo.deleteAttribute(a); geo.setIndex(null); }      // (made for this alone: nobody else reads it)
+    const s = r[k] = { at: at, n: n, scale: scale, hue: hue, idx: r.idx, used: 0, gone: false, last: frame, r: r, k: k }; AT.all.add(s); return s;
   }
-  // (a shape put away, by the streamer or for good: its place is free once no car wears it)
-  function shapeGone(e) { const r = AT.of.get(e.target); if (!r) return; AT.of.delete(e.target); e.target.removeEventListener("dispose", shapeGone); for (const k of ["pic", "own"]) if (r[k]) { r[k].gone = true; shapeFree(r[k]); } }
-  const shapeFree = function (s) { if (s.gone && !s.used) { AT.holes.push([s.at, s.n]); s.gone = false; } };
+  // (a shape put away, by the streamer or for good, or written into since: its place is free once no car wears it)
+  function shapeLeave(geo, r) { AT.of.delete(geo); geo.removeEventListener("dispose", shapeGone); for (const k of ["pic", "own"]) if (r[k]) { r[k].gone = true; shapeFree(r[k]); } }
+  function shapeGone(e) { const r = AT.of.get(e.target); if (r) shapeLeave(e.target, r); }
+  const shapeFree = function (s) { if (s.gone && !s.used) { s.gone = false; AT.all.delete(s); shapeBack(s.at, s.n); } };
   const PULL = "int cbzI = gl_VertexID, cbzS = cbzI >> " + SHEET_V + "; ivec2 cbzA = ivec2( ( cbzS & 63 ) * 6, cbzS >> 6 );\n" +
     "vec4 cbz0 = texelFetch( cbzPlaces, cbzA, 0 ), cbz1 = texelFetch( cbzPlaces, cbzA + ivec2( 1, 0 ), 0 ), cbz2 = texelFetch( cbzPlaces, cbzA + ivec2( 2, 0 ), 0 ), cbz3 = texelFetch( cbzPlaces, cbzA + ivec2( 3, 0 ), 0 ), cbz4 = texelFetch( cbzPlaces, cbzA + ivec2( 4, 0 ), 0 ), cbz5 = texelFetch( cbzPlaces, cbzA + ivec2( 5, 0 ), 0 );\n" +
     "cbzM = mat4( cbz0.x, cbz1.x, cbz2.x, 0.0, cbz0.y, cbz1.y, cbz2.y, 0.0, cbz0.z, cbz1.z, cbz2.z, 0.0, cbz0.w, cbz1.w, cbz2.w, 1.0 ); cbzH = cbz3.rgb;\n" +
@@ -573,7 +598,7 @@
   /* ---- records ------------------------------------------------------------ */
   function newEntry() {
     return freeEntries.pop() || { pool: null, idx: -1, rec: null, src: null, mat: null, geo: null, paint: false,
-      m: new Float32Array(16), cr: 1, cg: 1, cb: 1, er: 0, eg: 0, eb: 0, ro: 1, me: 0, en: 1, place: 0, shape: null, neg: false, plain: "", env: null };
+      m: new Float32Array(16), cr: 1, cg: 1, cb: 1, er: 0, eg: 0, eb: 0, ro: 1, me: 0, en: 1, place: 0, shape: null, stamp: 0, neg: false, plain: "", env: null };
   }
   function newRec() {
     return freeRecs.pop() || { mover: false, exact: false, car: null, entries: [], hid: [], cx: 0, cy: 0, cz: 0, r: 0, inView: true, px: 0, pz: 0, ph: 0,
@@ -617,13 +642,17 @@
      (a monitor, a mirror, a storyboard or screenshot tool's lens), or through
      the main one after it was moved past that tick, draws every pooled car
      for that one render. One compare per render call, nothing per frame. */
+  /* A PICTURE IS OF ONE MOMENT. A place let go and taken again between the last tick and this render (a mirror, a tablet, a card)
+     would be drawn by the index of before with the shape of after. Whoever renders gets both written first. */
+  let _whole = false;
+  function settle() { if (_whole) { _whole = false; return; } for (let i = 0; i < poolList.length; i++) if (poolList[i].sheet && poolList[i].dirty) rebuild(poolList[i]); sendPlaces(); }
   function wrapRender() {
     const R = CBZ.renderer;
     if (!R || R._carInstWrapped || typeof R.render !== "function") return;
     R._carInstWrapped = true;
     const orig = R.render;
     R.render = function (scene, camera) {
-      let flipped = false;
+      let flipped = false; if (poolList.length) settle();
       // Skip expanding all culled city cars for secondary render targets (CCTV monitors,
       // reflections, shadow maps) — only expand for direct screen/storyboard cameras.
       if (poolList.length && !this.getRenderTarget() && !sameView(camera)) {
@@ -798,7 +827,7 @@
       if (surf) out.setAttribute("cbzSurf", new THREE.BufferAttribute(surf, 2, true));
       out.setIndex(new THREE.BufferAttribute(X, 1));
       out.computeBoundingSphere();
-      out._shared = true; out._cbzMerged = true;
+      out._shared = true; out._cbzMerged = "?";
       return out;
     }
     /* THE FAR BODY OF A CAR, MADE BESIDE THE GAME. The first of a kind to be far enough away
@@ -821,8 +850,16 @@
         if (!J.done) return undefined;
         mergeJobs.delete(ck); geo = J.value || null;
       }
-      if (geo) protoGeoCache.set(ck, geo);
+      if (geo) { protoGeoCache.set(ck, geo); geo._cbzMerged = ck; for (let i = 0; i < items.length; i++) ownBody(items[i].geo, ck); }
       return geo;
+    }
+    // a far body with somebody's own dented panel in it is his alone: dented again or straightened, the body goes with the panel
+    const ownBodies = new WeakMap();
+    function dropBodies(R) { for (const ck of R.cks) { const b = protoGeoCache.get(ck); if (b) { protoGeoCache.delete(ck); b.dispose(); } } R.cks.length = 0; }
+    function ownGone(e) { const R = ownBodies.get(e.target); if (!R) return; e.target.removeEventListener("dispose", ownGone); ownBodies.delete(e.target); dropBodies(R); }
+    function ownBody(g, ck) {
+      if (g._shared) return; let R = ownBodies.get(g); const v = stampOf(g); if (!R) { ownBodies.set(g, R = { v: v, cks: [] }); g.addEventListener("dispose", ownGone); }
+      if (R.v !== v) { dropBodies(R); R.v = v; } if (R.cks.indexOf(ck) < 0) R.cks.push(ck);
     }
     function q4(x) { return Math.round(x * 200); }
     function matSigLocal(e) {
@@ -944,7 +981,7 @@
         let ck = bk.kind + "|" + (bk.isStd ? "S" : "L") + "|";
         for (let i = 0; i < bk.items.length; i++) {
           const it = bk.items[i], mc = it.mat && it.mat.color;
-          ck += it.geo.id + "@" + matSigLocal(it.relM.elements) + (bk.kind === "trim" && mc ? ":" + Math.round(mc.r * 31) + "," + Math.round(mc.g * 31) + "," + Math.round(mc.b * 31) + (bk.isStd ? "s" + Math.round((it.mat.roughness || 0) * 100) + "/" + Math.round((it.mat.metalness || 0) * 100) : "") + (it.mat.vertexColors ? "v" : "") : "") + ";";
+          ck += it.geo.id + (it.geo._shared ? "" : "v" + stampOf(it.geo)) + "@" + matSigLocal(it.relM.elements) + (bk.kind === "trim" && mc ? ":" + Math.round(mc.r * 31) + "," + Math.round(mc.g * 31) + "," + Math.round(mc.b * 31) + (bk.isStd ? "s" + Math.round((it.mat.roughness || 0) * 100) + "/" + Math.round((it.mat.metalness || 0) * 100) : "") + (it.mat.vertexColors ? "v" : "") : "") + ";";
         }
         const mGeo = farBody(ck, bk.items, bk.kind === "trim", bk.kind === "trim" && bk.isStd);
         if (mGeo === undefined) { waiting = true; return; }
@@ -966,6 +1003,8 @@
 
     if (waiting) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 3; return false; }
     let missing = 0; const sheeted = sheetOn();
+    if (sheeted && ST.end - ST.free.length + rawItems.length > 16000) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 120; return false; }      // (a corner's number has 14 bits for a place)
+    if (sheeted) for (let i = 0; i < rawItems.length; i++) { const r = AT.of.get(rawItems[i].geo); if (r && r.own) r.own.last = frame; if (r && r.pic) r.pic.last = frame; }      // (none of his makes room for another of his)
     for (let i = 0; i < rawItems.length; i++) {
       const it = rawItems[i], o = it.o, m = it.m, paint = it.paint, sig = it.sig, neg = it.neg, geo = it.geo;
       let mk;
@@ -1029,7 +1068,7 @@
       }
       if (p.neg) { dst[0] = -dst[0]; dst[4] = -dst[4]; dst[8] = -dst[8]; dst[12] = -dst[12]; }   // pool carries scale.x = -1
       if (paint) { e.cr = m.color.r; e.cg = m.color.g; e.cb = m.color.b; }
-      e.shape = it.shape || null; e.neg = !!it.neg; e.plain = it.plain || ""; e.env = m.envMap || null; e.er = e.eg = e.eb = 0; if (e.plain) plainNow(e); if (e.shape) placeOf(e);
+      e.shape = it.shape || null; e.neg = !!it.neg; e.plain = it.plain || ""; e.env = m.envMap || null; e.er = e.eg = e.eb = 0; if (e.plain) plainNow(e); e.stamp = stampOf(o.geometry); if (e.shape) placeOf(e);
       e.idx = p.members.length;
       p.members.push(e);
       if (p.members.length > p.cap) grow(p, p.members.length);
@@ -1038,7 +1077,7 @@
       if (it.isMerged && it.mergedSrcs) {
         for (let j = 0; j < it.mergedSrcs.length; j++) {
           const ms = it.mergedSrcs[j];
-          rec.mergedSrcs.push({ o: ms.o, geo: ms.o.geometry, mat: ms.mat, paint: paint,
+          rec.mergedSrcs.push({ o: ms.o, geo: ms.o.geometry, stamp: stampOf(ms.o.geometry), mat: ms.mat, paint: paint,
             cr: paint ? ms.mat.color.r : 0, cg: paint ? ms.mat.color.g : 0, cb: paint ? ms.mat.color.b : 0 });
         }
       }
@@ -1154,7 +1193,7 @@
       const last = mem.pop();                    // swap-remove
       if (last !== e) { mem[e.idx] = last; last.idx = e.idx; }
       p.dirty = true;
-      if (e.shape) { ST.free.push(e.place); e.shape.used--; shapeFree(e.shape); e.shape = null; e.place = 0; e.plain = ""; }
+      if (e.shape) { ST.free.push(e.place); e.shape.used--; e.shape.last = frame; shapeFree(e.shape); e.shape = null; e.place = 0; e.plain = ""; }
       e.pool = null; e.rec = null; e.src = null; e.mat = null; e.geo = null; e.idx = -1; e.isMerged = false;
       if (e.rel) e.rel = null;
       freeEntries.push(e);
@@ -1193,7 +1232,7 @@
       const e = E[i], o = e.src;
       if (e.plain) { if (e.mat.transparent || (e.mat.envMap || null) !== e.env) { _matSwap = true; return false; } if (plainNow(e)) writePlace(e); }      // (it belongs to another class now: a sky came to it, or it is glass)
       if (e.isMerged) continue;
-      if (o.geometry !== e.geo || o.visible === false || !o.parent) return false;
+      if (o.geometry !== e.geo || o.visible === false || !o.parent || e.shape && stampOf(e.geo) !== e.stamp) return false;      // (dented where it stands: itself again)
       if (o.material !== e.mat && !rekey(e)) { _matSwap = true; return false; }
       if (e.paint) { const col = e.mat.color; if (col.r !== e.cr || col.g !== e.cg || col.b !== e.cb) return false; }
     }
@@ -1201,7 +1240,7 @@
     if (MS && MS.length) {
       for (let i = 0; i < MS.length; i++) {
         const ms = MS[i], o = ms.o;
-        if (o.geometry !== ms.geo || o.visible === false || !o.parent || o.material !== ms.mat) { _matSwap = true; return false; }
+        if (stampOf(ms.geo) !== ms.stamp) return false; if (o.geometry !== ms.geo || o.visible === false || !o.parent || o.material !== ms.mat) { _matSwap = true; return false; }
         if (ms.paint) { const col = ms.mat.color; if (col.r !== ms.cr || col.g !== ms.cg || col.b !== ms.cb) return false; }
       }
     }
@@ -1351,7 +1390,7 @@
     if (!poolList.length) return;
     fullDraw = true;
     for (let i = 0; i < poolList.length; i++) rebuild(poolList[i]);
-    fullDraw = false; sendPlaces();
+    fullDraw = false; sendPlaces(); _whole = true;
     for (let i = 0; i < poolList.length; i++) poolList[i].dirty = true;   // recompacted before the main draw
   };
 
