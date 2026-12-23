@@ -480,15 +480,29 @@ function blockedAt(x, z) {
 }
 const NAV = { cell: 4, x0: 0, z0: 0, w: 0, h: 0, block: null, on: false,
   dist: { red: null, blue: null }, at: { red: -9, blue: -9 }, solves: 0, blocked: 0 };
+/* The map is laid by the walls, each onto the squares it covers, and not by the squares: 25,600 of them
+   asked the town one after the other what stood there, 28 ms of one step whenever the fighting had moved
+   on (2026-12-23). The same squares as blockedAt says. */
+const _navCols = [];
 function navBuild(cx, cz, radius) {
   const C = NAV.cell;
   const w = Math.max(8, Math.ceil(radius * 2 / C));
   NAV.x0 = cx - radius; NAV.z0 = cz - radius; NAV.w = w; NAV.h = w;
   const block = new Uint8Array(w * w);
   let blocked = 0;
-  for (let iz = 0; iz < w; iz++) for (let ix = 0; ix < w; ix++) {
-    if (blockedAt(NAV.x0 + (ix + 0.5) * C, NAV.z0 + (iz + 0.5) * C)) { block[iz * w + ix] = 1; blocked++; }
+  const H = HOST || CBZ.micro, cols = H.queryColliders(cx, cz, w * C / 2 + 2, _navCols), P = 0.55, X0 = NAV.x0, Z0 = NAV.z0;
+  for (let c = 0; c < cols.length; c++) {
+    const b = cols[c];
+    if (!b.wet && b.y0 != null && b.y1 != null && (b.y1 < 0.35 || b.y0 > 1.7)) continue;
+    const R = b.yaw ? P * 1.42 : P;                        // (a turned box and its margin reach further at the corners)
+    const i0 = Math.max(0, Math.ceil((b.minX - R - X0) / C - 0.5 - 1e-6)), i1 = Math.min(w - 1, Math.floor((b.maxX + R - X0) / C - 0.5 + 1e-6));
+    const k0 = Math.max(0, Math.ceil((b.minZ - R - Z0) / C - 0.5 - 1e-6)), k1 = Math.min(w - 1, Math.floor((b.maxZ + R - Z0) / C - 0.5 + 1e-6));
+    for (let iz = k0; iz <= k1; iz++) for (let ix = i0; ix <= i1; ix++) {
+      const k = iz * w + ix;
+      if (!block[k] && H.colliderContains(b, X0 + (ix + 0.5) * C, Z0 + (iz + 0.5) * C, P)) { block[k] = 1; blocked++; }
+    }
   }
+  _navCols.length = 0;
   NAV.block = block; NAV.blocked = blocked;
   // NOTHING IN THE WAY MEANS NO FIELD. On open sand a gradient is a worse
   // straight line than a straight line, and the solve is pure cost.
