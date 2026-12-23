@@ -22,6 +22,10 @@
                         brake} (steer +1 = LEFT); the assist is applied
                         here so every surface steers the same car
      session.setPlayer(slot)   which car the player sits in (-1: none)
+     THE FLAG           once the winner has it, every car gets it the next time
+                        it comes to the line, however many laps it is down; who
+                        does not come within CALLED seconds is not in the result
+                        (it used to wait for him for ever)
      session.abandon()  the player left mid-race: everyone cools down
      session.standings()
      session.on         { lights(n, green), flash(text, kind),
@@ -48,6 +52,7 @@
   const HOLD = Object.freeze({ steer: 0, throttle: 0, brake: 1, hold: true });   // a foot on the brake that never reverses
   const CAUTION_PACE = 0.5;     // under yellow the field runs at half pace
   const CAUTION_CLEAR = 4;      // s of clear track before the green
+  const CALLED = 40;            // s after the winner the race is over for whoever has not come home
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? "ST" : n % 10 === 2 && n !== 12 ? "ND" : n % 10 === 3 && n !== 13 ? "RD" : "TH");
@@ -105,7 +110,7 @@
         const slot = core.GRID.slot(e.i);
         e.car = PH.createCar({ id: e.i, number: e.number, s: slot.s, u: slot.u, isPlayer: e.player, assist: e.player ? { stab: 0.5 } : undefined });
         e.driver = makeDriver(e);
-        e.finishT = 0; e.place = e.i + 1;
+        e.finishT = 0; e.laps = 0; e.place = e.i + 1;
       }
       S.phase = "idle"; S.finishOrder = []; S.leaderLap = -1; S.leader = null; S.flag = "green"; S.excite = 0;
       S.caution = false; S.clearT = 0;
@@ -128,11 +133,16 @@
       on.lights(0, false);
     };
 
+    // the laps it has, or will have at the line when it gets there (a lap down and home is not ahead of a car on the last one)
+    const lapsOf = (e) => (e.finishT ? e.laps : Math.min(LAPS, e.car.lap + 1));
     S.standings = function () {
-      // finished cars keep the order they took the flag in; everyone else by progress
+      // finished cars by laps, then in the order they took the flag; everyone else by progress
       const live = entries.slice().sort((a, b) => {
-        if (a.finishT && b.finishT) return a.finishT - b.finishT;
-        if (a.finishT) return -1; if (b.finishT) return 1;
+        if (a.finishT || b.finishT) {
+          const d = lapsOf(b) - lapsOf(a); if (d) return d;
+          if (a.finishT && b.finishT) return a.finishT - b.finishT;
+          return a.finishT ? -1 : 1;
+        }
         return (b.car.lapS || 0) - (a.car.lapS || 0);
       });
       for (let i = 0; i < live.length; i++) live[i].place = i + 1;
@@ -158,8 +168,8 @@
         if (lap >= LAPS) S.flag = "checker";
       }
       if (e === S.me && lap === LAPS - 1) on.flash("FINAL LAP", "white");
-      if (lap >= LAPS && !e.finishT) {
-        e.finishT = S.raceT; e.car.finished = true;
+      if (!e.finishT && (lap >= LAPS || S.finishOrder.length)) {
+        e.finishT = S.raceT; e.laps = lap; e.car.finished = true;
         S.finishOrder.push(e);
         cool(e);
         if (e === S.me) { const pl = S.standings().indexOf(S.me) + 1; on.flash(ordinal(pl), "chk"); on.finish(e, pl); S.excite = 1; }
@@ -235,7 +245,7 @@
         for (const e of entries) if (e.car.fx && e.car.fx.impact && e.car.fx.impact.mag > 8) S.excite = Math.min(1, S.excite + 0.4);
         // everyone home (or the player home and 25 s passed): the board
         const done = entries.every((e) => e.finishT);
-        if (done || (S.me && S.me.finishT && S.raceT - S.me.finishT > 25) || (!S.me && S.finishOrder.length && S.raceT - S.finishOrder[0].finishT > 40)) {
+        if (done || (S.me && S.me.finishT && S.raceT - S.me.finishT > 25) || (S.finishOrder.length && S.raceT - S.finishOrder[0].finishT > CALLED)) {
           S.phase = "done"; S.doneT = 0;
           for (const e of entries) cool(e);
           on.results(S.standings());

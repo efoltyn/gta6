@@ -721,6 +721,15 @@ function apron(minX, maxX, minZ, maxZ, color, y) {
   const earth = earthTex();
   const mat = yardPatch(new THREE.MeshLambertMaterial({ map: earth.map, color: tint,
     polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }), { mottle: 0.45, grime: 0, scale: 0.7 });
+  // (eight metres of earth laid four hundred times in rows read as ripples in sand from any low lens: a second
+  // reading of it, turned and three times the size, breaks the rows)
+  const patch = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, r) {
+    patch.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>",
+      "#ifdef USE_MAP\n  diffuseColor *= mix(texture2D(map, vMapUv), texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.31 + 0.17), 0.6);\n#endif");
+  };
+  mat.customProgramCacheKey = function () { return "earth|" + (key ? key.call(mat) : ""); };
   const m = new THREE.Mesh(g, mat);
   m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
   m.userData.terrain = true;

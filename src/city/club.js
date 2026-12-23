@@ -698,6 +698,10 @@
 
     if (!ensure()) return;
 
+    // nobody is there to be let in, and nobody hears him: the rope waits (he turned somebody away every three seconds, two
+    // kilometres from you, and fetched the next one out of the street for it)
+    { const l = S.lot, q = CBZ.player && CBZ.player.pos; if (l && l.cx != null && q && (l.cx - q.x) * (l.cx - q.x) + (l.cz - q.z) * (l.cz - q.z) > 340 * 340) return; }
+
     holdBouncer();
     tickAdmittedGuests(dt);
 

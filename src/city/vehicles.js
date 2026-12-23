@@ -5383,7 +5383,7 @@
     const seats = c.occ.seats;
     for (let i = 0; i < seats.length; i++) {
       const st = seats[i], p = st.ped;
-      if (!p || st.gone || p.dead || st.frozen || p.hostage) continue;
+      if (!p || st.gone || p.dead || st.frozen || p.hostage || p._thief) continue;      // (a getaway driver is not frightened out of his own getaway by the fright he made)
       const wasCtl = p.controlled;
       p.controlled = false;                               // cityScare refuses a held body
       const ans = CBZ.cityScare ? CBZ.cityScare(p, _bailThreat, { seat: true, bias: 0.35 }) : "bolt";

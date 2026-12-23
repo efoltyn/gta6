@@ -1559,7 +1559,7 @@
       // and IN it: the field is built a frame or two later (when the bowl is),
       // and speedway_race.js seats him the moment it exists
       if (CBZ.speedwayRace && CBZ.speedwayRace.seatOnGrid) CBZ.speedwayRace.seatOnGrid();
-      return { x: gp.x, z: gp.z, y: gp.y, heading: gp.heading };
+      return { x: gp.x, z: gp.z, y: gp.y, heading: gp.heading, look: gp.look };
     }
     const g0 = CBZ.speedwayGate ? CBZ.speedwayGate() : null;
     if (!g0) return null;
@@ -2202,7 +2202,7 @@
     // (The old `cam.yaw = heading` also dropped the +PI every other placement
     // uses, so the camera sat in FRONT of the body looking back at it.)
     if (CBZ.playerChar) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.rotation.set(0, heading, 0); }
-    if (CBZ.cam) { CBZ.cam.yaw = heading + Math.PI; CBZ.cam.pitch = 0.3; }
+    if (CBZ.cam) { CBZ.cam.yaw = (site && site.look != null ? site.look : heading) + Math.PI; CBZ.cam.pitch = site && site.look != null ? 0.17 : 0.3; }
     if (!heading && CBZ.cityFaceOpen) CBZ.cityFaceOpen(P);
     scene = null;
     return { compact: comp.where !== "corner" };

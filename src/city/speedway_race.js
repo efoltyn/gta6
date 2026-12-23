@@ -362,7 +362,7 @@
       if (F.onGrid && S.phase === "idle" && atGridBox(e)) {
         const R = SEASON(), kind = R ? R.may() : "race";
         if (kind === "out") R.words("That's Keane's car now.", "Out you get. I'm sorry.");
-        else { if (R) R.deal(S); S.begin(); F.onGrid = false; hudShow(true); if (R) R.go(kind); }
+        else { if (R) R.deal(S); S.begin(); F.onGrid = false; hudShow(true); pose(fc, 0, false); behind(fc); if (R) R.go(kind); }
       }
     }
     HIN.steer = clamp(steer, -1, 1);
@@ -404,6 +404,14 @@
     poseAll(0);
   }
 
+  /* THE CAMERA STANDS BEHIND HER, down the track, the field and the lamps ahead. The boom only swings behind a car that
+     moves (vehicles.js chaseYaw, over 3 m/s), and he is put into this one from the side: he looked square at the wall
+     until he drove, through all five lamps. */
+  function behind(fc) { if (fc && CBZ.cam) { CBZ.cam.yaw = (fc.rec.heading || 0) + Math.PI; CBZ.cam.pitch = 0.17; } }
+  // a race is about to start or on, with him in it: nothing is laid over it (systems/controls.js asks; nobody had
+  // answered since the race moved out of its own page)
+  CBZ.raceLive = function () { const S = F.ses, P = CBZ.player; return F.wantSeat > 0 || !!(S && S.me && P && P.driving && P._vehicle && P._vehicle._raceCar && (S.phase === "grid" || S.phase === "race")); };
+
   /* AND AGAIN. He has brought her round and stands before the line: the others are in
      their boxes when the light comes back. (They could only line up while nobody saw it:
      down the tunnel on foot and back, for every race.) */
@@ -413,7 +421,7 @@
       const S = F.ses, R = SEASON(); if (!S || !S.me || S.phase !== "done") return;
       if (R) R.deal(S); S.begin(); F.onGrid = false;
       for (const fc of F.cars) { fc.visual.reset(); if (fc.rec._fuelCap != null) fc.rec._fuel = fc.rec._fuelCap; }
-      poseAll(0); hudShow(true); if (R) R.go("race");
+      poseAll(0); behind(byRec(CBZ.player && CBZ.player._vehicle)); hudShow(true); if (R) R.go("race");
     };
     if (CBZ.cityCurtain) CBZ.cityCurtain(lay); else lay();
   }

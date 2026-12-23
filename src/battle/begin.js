@@ -198,7 +198,7 @@ function begin(asBench) {
   /* THE OPENING IS A CRANE DOWN BEHIND THE RED LINE, not a satellite view:
      it starts high and settles low across the field so the first thing a
      stranger sees is two armies facing each other over the ground. */
-  cam.yaw = cam.wYaw = Math.atan2(-0.8, 0.6);
+  cam.yaw = cam.wYaw = Math.atan2(MAP.bare ? 0.8 : -0.8, 0.6);
   cam.pitch = 0.62; cam.wPitch = MAP.water ? 0.3 : 0.2;
   cam.cutAt = 5;
 

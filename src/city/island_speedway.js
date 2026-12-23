@@ -1078,7 +1078,7 @@
       const side = sl.u > 0 ? 1 : -1, u = sl.u - side * 2.3;          // beside the car, toward the middle of the track
       const p = toCity(f.x + f.nx * u, f.z + f.nz * u);
       const c = toCity(f.x + f.nx * sl.u, f.z + f.nz * sl.u);
-      return { x: p.x, z: p.z, y: RC.surfaceY(sl.s, u), heading: Math.atan2(c.x - p.x, c.z - p.z) };
+      return { x: p.x, z: p.z, y: RC.surfaceY(sl.s, u), heading: Math.atan2(c.x - p.x, c.z - p.z), look: Math.atan2(-f.tx, -f.tz) };       // (look: down the track)
     },
   };
 

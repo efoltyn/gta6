@@ -244,6 +244,7 @@
   // shadow pass). Toggled only on threshold crossings, so it's ~free per frame.
   let VIS_D2 = 95 * 95, SHADOW_D2 = 42 * 42;
   const CORPSE_VIS_D2 = 200 * 200;
+  const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
   // core/quality.js publishes a tier LOD here; re-derive the squared cutoffs.
   CBZ.refreshPedLOD = function () {
     const lod = CBZ.pedLOD;
@@ -265,8 +266,12 @@
      to there (city/far_people.js), so nobody is minted nearer in plain view. */
   CBZ.pedDrawBand = function () {
     const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18, far = farR();
-    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10), far: far };
+    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10 + ringV()), far: far };
   };
+  /* THE RING IS AS WIDE AS ONE CROSSES IT. Nobody is posted before your eyes, and a post is looked at every 0.6 s: between the last man
+     one sees and the edge where he may be put there were six metres, so whoever drove up at fifteen metres a second was through it between
+     two looks, and the town before him stayed without its people until he turned round. On foot it is as it was. */
+  function ringV() { const P = CBZ.player, c = P && P.driving && P._vehicle; return c ? Math.min(40, Math.abs(c.v || 0) * 1.1) : 0; }
   function farR() { return CBZ.farPeople ? CBZ.farPeople.reach() : 0; }
   // flip castShadow across a rig's meshes — only called when a ped crosses the
   // shadow distance threshold (a handful per second), never every frame.
@@ -9632,7 +9637,9 @@
       // swaps to the 51-triangle far hand; back to the default inside 26 m
       // (hysteresis, so a body on the line never flips geometry each frame).
       if (vis && p.char && p.char.setHandLod) {
-        const hl = p._handLod === 2 ? (d2 < 26 * 26 ? 1 : 2) : (d2 > 30 * 30 ? 2 : 1);
+        // On a phone at 15 m: his light body is a third of the whole one's 13,000 triangles, and the crowd's goes over at nine
+        // (entities/crowdgpu.js TIERS). A street with its keepers at their counters was two hundred thousand triangles dearer for it.
+        const hl = p._handLod === 2 ? (d2 < LOD_IN2 ? 1 : 2) : (d2 > LOD_OUT2 ? 2 : 1);
         // (his clothes for that distance are cut first, a piece a frame: character.js lodReady; at arm's length there is no waiting)
         if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }
