@@ -772,7 +772,7 @@
       document.body.appendChild(fadeEl);
     }
     fadeEl.style.opacity = "1";
-    setTimeout(function () { try { cb(); } catch (e) {} setTimeout(function () { fadeEl.style.opacity = "0"; }, 220); }, 300);
+    setTimeout(function () { try { cb(); } catch (e) {} if (CBZ.fitoutHere) pz(function () { CBZ.fitoutHere(); }); setTimeout(function () { fadeEl.style.opacity = "0"; }, 220); }, 300);
   }
   function movePlayer(x, y, z, face, instant) {
     const P = CBZ.player; if (!P || !P.pos) return;

@@ -4492,7 +4492,7 @@
     function colOn(c, on) {
       const L = (CBZ.colliders = CBZ.colliders || []);
       const i = L.indexOf(c);
-      // (in place, systems/physics.js: a boom that goes up threw the grid of every wall in the city away, eight times over for the bollards)
+      // (in place, systems/physics.js: a boom that goes up threw the whole grid away for itself)
       if (on && i < 0) { if (CBZ.colliderAdd) { CBZ.colliderAdd(c); return false; } L.push(c); }
       else if (!on && i >= 0) { if (CBZ.colliderRemove) { CBZ.colliderRemove(c, i); return false; } L.splice(i, 1); }
       else return false;
