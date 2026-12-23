@@ -579,6 +579,24 @@
   }
 
   const _muzW = new THREE.Vector3();
+  /* WHERE A POD POINTS. It is bolted along the car, so it shoots where the car goes: to
+     either side of the nose as far as the eye goes and no further than ARC, and level. The
+     camera hangs behind the car and looks DOWN at it, so its own line met the road ten
+     metres ahead: the first rocket out of a pod killed the car that fired it. Up is up
+     (a helicopter); down only as far as the ground falls, with REACH metres to go. */
+  const ARC = 0.85, REACH = 70, NEAR = 13, _aim = new THREE.Vector3(), _hit = [];
+  const floorAt = (x, z) => (CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0);
+  function podAim(car, y0) {
+    const d = cameraForward(), h = Math.hypot(d.x, d.z), nose = car.heading || 0; let a = h > 0.2 ? Math.atan2(d.x, d.z) - nose : 0; a = Math.atan2(Math.sin(a), Math.cos(a)); a = nose + Math.max(-ARC, Math.min(ARC, a));
+    const sx = Math.sin(a), sz = Math.cos(a), up = h > 0.2 ? d.y / h : 0; let need = -9; for (const m of [12, 25, 45, REACH]) need = Math.max(need, (floorAt(car.pos.x + sx * m, car.pos.z + sz * m) + 0.9 - y0) / m);
+    return _aim.set(sx, Math.max(up, need), sz).normalize();
+  }
+  // a wall or a car so near that whoever fires is in it too
+  function tooClose(car, x, y, z, d) {
+    for (let m = 1; m < NEAR; m += 1.2) { const px = x + d.x * m, py = y + d.y * m, pz = z + d.z * m; if (CBZ.queryCollidersNear) { _hit.length = 0; const L = CBZ.queryCollidersNear(px, pz, 0.3, _hit) || _hit; for (const c of L) if (px > c.minX - 0.2 && px < c.maxX + 0.2 && pz > c.minZ - 0.2 && pz < c.maxZ + 0.2 && py > (c.y0 == null ? -1e9 : c.y0) && py < (c.y1 == null ? 1e9 : c.y1)) return true; } }
+    for (const o of CBZ.cityCars || []) { if (!o || o === car || !o.pos || o._husk) continue; const dx = o.pos.x - x, dz = o.pos.z - z, m = dx * d.x + dz * d.z, D = o._visualDims || o.dims || {}; if (m > 0 && m - (D.length || 4.6) / 2 < NEAR && Math.abs(dx * d.z - dz * d.x) < (D.width || 1.9) / 2 + 0.4 && y + d.y * m < (o.pos.y || 0) + (D.height || 1.5) + 0.3) return true; }
+    return false;
+  }
   // ============================================================
   // ROCKET LAUNCHER: real missile via aircraft.js cityFireMissile.
   // ============================================================
@@ -594,10 +612,11 @@
     const muzzles = (L && L.userData.muzzles) || [];
     car._modPodPick = ((car._modPodPick | 0) + 1) % Math.max(1, muzzles.length);
     const mz = muzzles[car._modPodPick];
-    const dir = cameraForward();
     let fx, fy, fz;
     if (mz) { mz.getWorldPosition(_muzW); fx = _muzW.x; fy = _muzW.y; fz = _muzW.z; }
-    else { fx = car.pos.x + dir.x * 2; fy = 1.4; fz = car.pos.z + dir.z * 2; }
+    else { fx = car.pos.x + Math.sin(car.heading || 0) * 2; fy = (car.pos.y || 0) + 1.4; fz = car.pos.z + Math.cos(car.heading || 0) * 2; }
+    const dir = podAim(car, fy);
+    if (tooClose(car, fx, fy, fz, dir)) { if (CBZ.city && CBZ.city.note) CBZ.city.note("Too close for a rocket.", 1.4); if (CBZ.sfx) CBZ.sfx("empty"); return; }
     // nudge the spawn forward so it clears the car's own collider
     fx += dir.x * 1.2; fy += dir.y * 1.2; fz += dir.z * 1.2;
     const ok = CBZ.cityFireMissile(fx, fy, fz, dir.x, dir.y, dir.z, { byPlayer: true });

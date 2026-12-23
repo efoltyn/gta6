@@ -1171,8 +1171,19 @@
         const townStyle = cfg.shopDress && storeysBase <= 4 ? { style: cfg.shopDress }
           : storeys <= 2 && !baseOpts0.showroom && !baseOpts0.garageGround && CBZ.facadeDef && CBZ.facadeDef("mainstreet")
             ? { style: "mainstreet", flavor: shopFlavor, material: (pick.walls || (LAY && LAY.def && LAY.def.walls)) || undefined } : null;
+        /* A BLOCK OF FLATS IS NOT A HOUSE. Every home went through the house
+           lot below, and the hotels on the resort's front, the tenements and
+           the flats at Rivergate's gate, four to seven storeys on lots of
+           22 x 20 to 30 x 24 m, were raised as towers of 12.5 x 11.5 m with a
+           hedge round them: one room deep, a hotel's sign and its lights
+           hanging in the air eleven metres beside it. From four storeys up
+           it fills its lot like any other block, in brick where its recipe
+           names nothing, with a hall and flats on every floor. */
+        const BLOCK = !isShop && !HUTS && !TRAILER && !SHACK && storeys >= 4;
         const baseOpts = townStyle && isShop && baseOpts0.dress === undefined
-          ? Object.assign({}, baseOpts0, { dress: townStyle }) : baseOpts0;
+          ? Object.assign({}, baseOpts0, { dress: townStyle })
+          : BLOCK && baseOpts0.dress === undefined && CBZ.facadeDef && CBZ.facadeDef("brick")
+            ? Object.assign({}, baseOpts0, { dress: { style: "brick" } }) : baseOpts0;
         // its shell is painted in what that grammar builds this lot of (the
         // shop front's piers are the shell's own wall); the trade's colour
         // stays on the sign
@@ -1192,7 +1203,7 @@
            front yard with side yards, beside a garage on the lot's centreline
            (where city/approach.js lays the driveway), and the land round it is
            dressed after the shell is built. Pure geometry: no rng draw. */
-        const HLOT = !isShop && CBZ.houseLot && !HUTS ? CBZ.houseLot.plan({
+        const HLOT = !isShop && !BLOCK && CBZ.houseLot && !HUTS ? CBZ.houseLot.plan({
           cx: lt.cx, cz: lt.cz, w: lt.w, d: lt.d, nx: lt.door.nx, nz: lt.door.nz,
           want: TRAILER ? { w: Math.min(16.0, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE), d: 8.6 }
             : SHACK ? { w: 6.6, d: 5.6 }

@@ -616,7 +616,8 @@
       const p = peds[i];
       if (!p || p._waterFloat || !p.dead || p.culled || p.collected) continue;
       if (!p.group || !p.pos || !(p.deadT > 1.2)) continue;
-      if (p._ragSlot != null || !overWater(p.pos.x, p.pos.z, 0) || deckUnder(p.pos)) continue;
+      if (p._ragSlot != null) { if (p.deadT > 14 && CBZ.ragdollStill && CBZ.ragdollStill(p) && overWater(p.pos.x, p.pos.z, 0)) CBZ.ragdollDrop(p); else continue; }      // (still at last: from here on he drifts, and goes under)
+      if (!overWater(p.pos.x, p.pos.z, 0) || deckUnder(p.pos)) continue;
       const q = p.group.quaternion, laid = !!(p._bf && p._bf.on) || 1 - 2 * (q.x * q.x + q.z * q.z) < 0.62;
       CBZ.waterFloat(p, {
         kind: "corpse", keepDead: true,

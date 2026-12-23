@@ -249,6 +249,28 @@
     }
   };
 
+  /* MOVED, NOT REBUILT. A chair pushed half a metre threw the whole grid away, every frame it was pushed
+     (systems/pushables.js): every box there is filed again for one (six thousand of them round the Mansion on
+     a phone, r74; more where more of a city stands). It leaves the cells it no longer reaches and is filed in the new ones at its own place in the
+     array's order. old* = its bounds before. */
+  CBZ.colliderMoved = function (c, oMinX, oMaxX, oMinZ, oMaxZ) {
+    if (!colDirty && c._ord != null) gridFresh();            // (boxes pushed since are filed first: that is cheap)
+    if (!gridInSync() || c._ord == null) { colDirty = true; return; }
+    const o = cellRangeInto({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }, _cr0), n = cellRangeInto(c, _cr1);
+    if (o[0] === n[0] && o[1] === n[1] && o[2] === n[2] && o[3] === n[3]) return;
+    for (let gx = o[0]; gx <= o[1]; gx++) for (let gz = o[2]; gz <= o[3]; gz++) {
+      if (gx >= n[0] && gx <= n[1] && gz >= n[2] && gz <= n[3]) continue;
+      if (!bucketDrop(gx, gz, c)) { colDirty = true; return; }
+    }
+    for (let gx = n[0]; gx <= n[1]; gx++) for (let gz = n[2]; gz <= n[3]; gz++) {
+      if (gx >= o[0] && gx <= o[1] && gz >= o[2] && gz <= o[3]) continue;
+      const key = colKey(gx, gz); let b = colBuckets.get(key);
+      if (!b) { b = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, b); }
+      let i = b.length; while (i > 0 && b[i - 1]._ord > c._ord) i--;
+      if (i === b.length) b.push(c); else b.splice(i, 0, c);
+    }
+  };
+
   /* APPENDED, NOT REBUILT. ~225 call sites push straight onto CBZ.colliders
      (a parked hull, a streamed job's walls, a door). Each push used to cost
      the NEXT query a full rebuild of the ~145k-box grid (~20 ms): the fort's
@@ -4697,7 +4719,11 @@
       // turn RATE ramps in over ~0.25s (camera.js camFacingEase) so the body
       // sweeps to its new target instead of whipping.
       const faceEase = CBZ.camFacingEase ? CBZ.camFacingEase() : 1;
-      playerChar.group.rotation.y = lerpAngle(playerChar.group.rotation.y, tYaw, 1 - Math.pow(0.0006, fdt * faceEase));
+      const y0 = playerChar.group.rotation.y; let y1 = lerpAngle(y0, tYaw, 1 - Math.pow(0.0006, fdt * faceEase));
+      // (eighty kilos by the collar do not come round with a flick of the thumb: he swung after you like a flag, his
+      // hips seventy centimetres in a frame)
+      if (loadScale < 1) { const d = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)), most = (loadScale < 0.6 ? 2.0 : 4.2) * fdt; if (Math.abs(d) > most) y1 = y0 + Math.sign(d) * most; }
+      playerChar.group.rotation.y = y1;
     }
     // crouch: a real pose (knees/hips fold — entities/character.js) instead of
     // the old scale.y accordion squash; ease any legacy squash back out.

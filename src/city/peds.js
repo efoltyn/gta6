@@ -6190,8 +6190,12 @@
      at a red light. Now he names the thing and the price, and it is a button on him (the
      bar by the thumb, `offer`): it is taken or it is left, and he walks on. What he pays
      with is his own. */
+  // once by day and once by night, from anybody at all: three people within ten minutes had a telephone to sell him
+  let _tradeAt = -1;
+  function tradeSlot() { return (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 + ((CBZ.nightAmount || 0) > 0.5 ? 1 : 0); }
   function pedTrade(ped) {
     const econ = CBZ.cityEcon;
+    if (_tradeAt === tradeSlot()) { ped.reactCD = Math.max(ped.reactCD || 0, 30); return; }
     if (!econ) { sayTopic(ped, "tapped", 1.4); ped.reactCD = Math.max(ped.reactCD, 6); return; }
     ped.reactCD = 16 + rng() * 10;
     ped._swap = null;
@@ -6220,6 +6224,7 @@
       if (n >= 5 && n >= offer * 0.5) S = { item: want, n: n, his: false };
     }
     if (!S) return;
+    _tradeAt = tradeSlot();
     ped._swap = S; ped.offersSwap = 10; ped.pause = Math.max(ped.pause || 0, 9);
     citySayBark(ped, S.his ? S.item + ". $" + S.n + ", and it is yours." : "That " + S.item + " of yours. I give you $" + S.n + ".", 4);
     if (ped._swapWired) return;
@@ -6509,7 +6514,7 @@
     // STEAL (nobody needs to be "distracted" for an honest trade).
     const traderish = ped.archetype === "merchant" || ped.archetype === "hustler" ||
       (ped.snitch < 0.55 && ped.aggr < (B.crook || 0.7));
-    if (traderish && !ped.vendor && !hot && dpl < 10 && (ped.loot || (ped.valuables && ped.valuables.length) || cash > 60)) {
+    if (traderish && _tradeAt !== tradeSlot() && !ped.vendor && !hot && dpl < 10 && (ped.loot || (ped.valuables && ped.valuables.length) || cash > 60)) {
       let s = 0.13 + (ped.archetype === "merchant" || ped.archetype === "hustler" ? 0.18 : 0) + loyalty2 / 200;
       cand.push(["trade", Math.max(0, s) * (0.85 + rng() * 0.3)]);
     }
@@ -9516,9 +9521,12 @@
       // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
       // invisible ped ever sleeps past their off-screen pre-reveal window.
       const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag)) {
+      // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
+      // picture in three, on the time banked. The stamp runs out by itself.)
+      const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
+        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);

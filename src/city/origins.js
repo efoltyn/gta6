@@ -2419,6 +2419,14 @@
     const y = id === "exec" && b.execOffice ? +b.execOffice.floorY : id === "tenant" ? +tenantFloorY(lot) : 0;
     return { x: lot.cx, y: y > 0 ? y : 0, z: lot.cz };
   };
+  /* THE TENANT'S FLAT, for whoever has to do with it after he has moved in (city/landlady.js: the rent, the lock): { lot, unit, y }.
+     Claimed for him again when the block has been laid out anew. null: it does not stand yet. */
+  CBZ.cityTenantFlat = function () {
+    const lot = findTenantTower(), b = lot && lot.building; if (!b || !CBZ.fitoutSiteOf) return null;
+    const y = tenantFloorY(lot), fs = CBZ.fitoutSiteOf(b), fl = fs && fs.floors && fs.floors[Math.max(0, Math.round(y / (b.FH || 3.2)))], L = (fl && fl.info && fl.info.units) || [];
+    let U = L.filter(function (u) { return u && u.playerTenant; })[0]; if (!U) { const p = pickTenantUnit(b, y); U = p && p.unit; }
+    return U ? { lot: lot, unit: U, y: y } : null;
+  };
   function applyOriginCore(game) {
     introActiveFlag = false; introOverT = 0; introOptsCache = null;
     clearScene(true);

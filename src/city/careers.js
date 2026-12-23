@@ -807,7 +807,9 @@
     if (!v || v.dead) return false;
     if (CBZ.cityCampaignOwnsMission && CBZ.cityCampaignOwnsMission()) { tellFrom(v, "You've got your own business to see to."); return false; }
     if (g.cityJob) { tellFrom(v, "Finish what you're on first."); return false; }
-    const list = jobsFor(v);
+    // THE STREET KNOWS what he did to the man on that corner, or for him (city/workoff.js)
+    const f = CBZ.workoff ? CBZ.workoff.feel(lotOf(v)) : 0; if (f < 0) { tellFrom(v, "Not for you. Ask somebody who didn't know " + CBZ.workoff.vname() + "."); return false; }
+    const list = jobsFor(v); if (f > 0) for (const j of list) if (j.type === "delivery") j.reward = Math.round(j.reward * 1.3 / 10) * 10;
     if (!list.length) { tellFrom(v, "Nothing going. Try me another day."); return false; }
     v._work = { list: list, i: 0, t: (CBZ.now || 0) / 1000 };
     v._faceT = Math.max(v._faceT || 0, 2.4);

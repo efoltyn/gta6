@@ -558,8 +558,10 @@
     for (let s = 0; s < Math.max(1, sh.storeys); s++) {
       enter(job, s);
       const H = f.h(s), y = f.y(s);
-      // the hall walls: the bays open off it near the front
-      for (const sg of [-1, 1]) wallZ(job, sg * 4.6, 0, D, H, [{ a: 3.0, b: 4.6 }]);
+      // the hall walls: the bays open off it near the front, and off the washroom into their back
+      // aisle (the double row down the middle runs from wall to wall: the back half of every bay,
+      // 57 m2 and a dozen beds, had no way in)
+      for (const sg of [-1, 1]) wallZ(job, sg * 4.6, 0, D, H, [{ a: 3.0, b: 4.6 }, { a: D / 2 + 3.3, b: D / 2 + 4.4 }]);
       // the washroom behind the hall: basins down one side, cubicles at the back, showers on the other
       wallX(job, 6.4, -4.6, 4.6, H, [{ a: -0.6, b: 0.6 }]);
       doorX(job, 0, 6.4, 1.0, "ABLUTIONS", true);

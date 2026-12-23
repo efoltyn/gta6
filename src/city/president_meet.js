@@ -799,7 +799,7 @@
     const UI = CBZ.campaignUI, P = faceOf(v);
     if (!UI || !UI.say || !P || !ped) { done("silent"); return; }
     v.ped = ped; v.step = "root"; v.asks = 0;
-    let over = false;
+    let over = false, asked = 0;
     const fin = function (how) { if (over) return; over = true; v.ped = null; done(how); };
     v.stop = function () { over = true; v.ped = null; if (UI.clearDialogue) safe(function () { UI.clearDialogue(); }); };
     const alive = function () { return !over && !ped.dead && !(CBZ.custody && CBZ.custody.holds && safe(function () { return CBZ.custody.holds(ped); }, false)); };
@@ -815,7 +815,12 @@
       const D = ["left", "right", "up"];
       try { pr = UI.say(P.name, line || "", L.map(function (c, i) { return { id: c.id, label: c.label, dir: D[i] }; }), { actor: ped, timeout: false }); } catch (e) { pr = null; }
       if (!pr || !pr.then) { fin("silent"); return; }
+      /* HE CAN TAKE HIS TIME, AND NOT FOR EVER. No bar runs out before a man he sent for; but while the General stood there with
+         three answers over him nobody else came in, the Chief with the crowd at the gate least of all (page, r75). After a
+         minute and a quarter without a word he goes by himself. */
+      const n = ++asked; setTimeout(function () { if (n !== asked || !alive() || !UI.clearDialogue) return; sayOnce(ped, "You're busy, sir. Another time."); safe(function () { UI.clearDialogue(); }); }, 75000);
       pr.then(function (c) {
+        asked++;
         if (!alive()) return;
         if (c == null || c === "silence") { fin("silent"); return; }
         const r = act(v, String(c), ped) || {};

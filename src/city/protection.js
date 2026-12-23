@@ -2442,8 +2442,9 @@
     }
     return best || post;
   }
+  const _stand = [];
   function standable(x, z, y, list) {
-    const L = list || CBZ.colliders || [], r = 0.45;
+    const r = 0.45, L = list || (CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered(x, z, r, _stand) : CBZ.colliders || []);
     for (let i = 0; i < L.length; i++) {
       const c = L[i];
       if (!c || c.maxX < x - r || c.minX > x + r || c.maxZ < z - r || c.minZ > z + r) continue;
@@ -3108,7 +3109,7 @@
     if (best) return best.pts.slice(bi).map(function (p) { return { x: p.x, y: p.y, z: p.z, door: p.door, stair: p.stair }; });
     const w = WAYS.get(wayKey(a, b));
     if (w && !w.pts && clock - w.t < 20) return null;                             // asked a moment ago: there is none
-    if (clock < planAt) return undefined;
+    if (clock < planAt || (O.mayPlan && !O.mayPlan())) return undefined;
     planAt = clock + 0.6;
     return planWay(O, a, b);
   }
@@ -3176,7 +3177,10 @@
         const w = q._secWay;
         if (w && O.walkBusy(q) && ((hyp(w.x, w.z, to.x, to.z) < 2.5 && Math.abs(w.y - to.y) < 1) || clock - w.t < 1.5)) return d;
         if ((q._secNoWay || 0) < clock) {
-          const pts = wayFor(O, q.pos, to);
+          // (told to wait for his turn, he asks again in a quarter of a second, not at every picture: the asking itself
+          // tries every known way against the walls)
+          const pts = (q._secAsk || 0) > clock ? undefined : wayFor(O, q.pos, to);
+          if (pts === undefined && (q._secAsk || 0) <= clock) q._secAsk = clock + 0.25;
           if (pts === undefined) { if (!w) { release(q); q.state = "idle"; q.speed = 0; setTarget(q, q.pos.x, q.pos.z); } return d; }     // his turn to be shown the way comes
           if (pts && pts.length) {
             const me = q._secWay = { x: to.x, y: to.y, z: to.z, t: clock };
@@ -3660,7 +3664,9 @@
   }
   // who: the one it is about, when the caller knows him (then those on duty have a face to it, and not only a place)
   function alarmAt(x, z, reason, who) {
-    if (who && (who.dead || friendly(who))) who = null;
+    // (`who` is a body, or nobody. The crowd's breach and the junta's handed over { hostile: true }: a threat without a place, and every guard on his way
+    // to his post threw at it, each frame, and with him everything this updater does after him)
+    if (who && (!who.pos || who.dead || friendly(who))) who = null;
     x = +x || 0; z = +z || 0;
     const r = String(reason || "alarm");
     const level = /shot|gun|fire|explos|bomb|attack|sniper/i.test(r) ? 2 : 1;
