@@ -664,7 +664,8 @@
     if (!CBZ.polity) return [];
     const cityRec = CBZ.polity.of(door.x, door.z);
     if (!cityRec || cityRec.kind !== "city") return [];
-    const out = [{ rec: cityRec, kind: "city" }];
+    // (a mayor who stands in his town already is not put before his hall a second time: src/frontier/life.js)
+    const out = CBZ.frontier && CBZ.frontier.holder && CBZ.frontier.holder(cityRec.id) ? [] : [{ rec: cityRec, kind: "city" }];
     const stateRec = CBZ.polity.stateOf(cityRec.id);
     if (stateRec && stateRec.kind === "state" && capitalCityOf(stateRec) === cityRec) out.push({ rec: stateRec, kind: "state" });
     const countryRec = CBZ.polity.countryOf(cityRec.id);
