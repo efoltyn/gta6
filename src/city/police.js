@@ -39,6 +39,7 @@
   function copAnim(c, camx, camz) {
     if (!c || !c.pos) return false;
     const dx = c.pos.x - camx, dz = c.pos.z - camz, d2 = dx * dx + dz * dz;
+    if (c._outN > 8 && d2 > 20 * 20 && !c.sees) return false;             // (out of the picture for eight steps: peds.js hiddenPose)
     return d2 < ANIM_D2 || (!!(c.group && c.group.visible !== false) && d2 < COP_VIS_ANIM_D2);
   }
   /* THE WORLD THE FORCE POLICES. Gang City's arena, or the island in force
