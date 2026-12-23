@@ -91,7 +91,8 @@
   // and below ~45% of that the engine stumbles before running dry.
   if (CBZ.CONFIG.VEH_FUEL_LOW == null) CBZ.CONFIG.VEH_FUEL_LOW = 0.22;
 
-  const PRICE = () => CBZ.CONFIG.VEH_FUEL_PRICE;
+  // (what a litre costs today: the city's fuel price, sim/market.js; dear in a war)
+  const PRICE = () => CBZ.CONFIG.VEH_FUEL_PRICE * (CBZ.market && CBZ.market.price ? CBZ.market.price("fuel") : 1);
   const on = () => CBZ.CONFIG.VEH_FUEL !== false;
 
   /* ---- TANK SIZE -------------------------------------------------------

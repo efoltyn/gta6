@@ -5219,7 +5219,16 @@
   function _naCop(p) { return p.kind === "cop"; }
   function _naCopHuntingMe(p, self) { return p.kind === "cop" && p.npcTarget === self; }
   function _naWeakerCivilian(p, self) { return !p.vendor && p.kind === "civilian" && p.aggr < self.aggr - 0.15; }
-  function _naRivalGang(p, self) { return !!p.gang && p.gang !== self.gang; }
+  /* A MAN OF ANOTHER SET WHO COMES BY is not shot for it: only when the two are at it (their war, a raid on this ground, a
+     grudge that is out in the open: city/turf.js relations). Anybody in other colours within twelve metres was a target, an
+     ally too, and thirteen crews who live a street apart were down to half in ten minutes without a war between them. */
+  function _naRivalGang(p, self) {
+    if (!p.gang || p.gang === self.gang) return false; if (p.raidT > 0 && p.raidGang === self.gang) return true;
+    const G = CBZ.cityGangById ? CBZ.cityGangById(self.gang) : null; if (!G) return true;
+    if (G.warRemain > 0 && G.warWith === p.gang) return true;
+    if (p.gang === "player") return (G.provoke || 0) > 0.4 || (G.hostility || 0) >= 2 || !!(CBZ.cityAtWar && CBZ.cityAtWar("player", self.gang));
+    return !!(p.rage && p.rage.gang === self.gang);
+  }
   function _naRampageVictim(p) {
     return !p.dead && !p.rampage && (p.kind === "cop" || (p.kind === "civilian" && !p.companion && !p.controlled));
   }
@@ -6230,7 +6239,8 @@
     const take = Math.max(5, Math.min(have, 15 + ((rng() * 60) | 0)));
     if (take > 0 && CBZ.city) { CBZ.city.addCash(-take); ped.cash = (ped.cash || 0) + take; }
     ped.stoleT = 0;
-    CBZ.city && CBZ.city.note("" + ped.name + " lifted $" + take + " off you!", 1.8);
+    // (somebody saw it, or nobody did, and then he finds out by himself)
+    if (CBZ.cityGangWord) CBZ.cityGangWord({ street: "Hey! He's got your money!", r: 11 });
     if (CBZ.sfx) CBZ.sfx("coin");
     // now they BOLT with your money; chase them down to get it back
     ped.state = "flee"; fleeFrom(ped, P.pos.x, P.pos.z); ped.reactCD = 8;
@@ -7013,7 +7023,8 @@
       ped._sfCD = 1.4 + rng() * 1.6;
       let ctx = null, bias = 0;
       // (a) TURF. A crew you have already crossed, on ground they own.
-      if (ped.gang && CBZ.cityGangOf && CBZ.cityGangOf(px, pz) === ped.gang) {
+      const hood = ped.gang && CBZ.cityGangOf ? CBZ.cityGangOf(px, pz) : null;      // (the crew itself, not its name: the two were compared, and no crew ever stood on its own ground)
+      if (hood && hood.id === ped.gang) {
         const prov = CBZ.cityGangProvoked ? CBZ.cityGangProvoked(ped.gang) : 0;
         const stand = CBZ.cityGangStanding ? CBZ.cityGangStanding(ped.gang) : 0;
         if (prov > 0.35 || stand < -10) { ctx = "turf"; bias = Math.min(0.12, prov * 0.1); }

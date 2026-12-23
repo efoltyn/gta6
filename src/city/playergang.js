@@ -232,6 +232,12 @@
     if (CBZ.cityRankEvent) CBZ.cityRankEvent("gang-founded", { members: 1 });
   }
 
+  // (the money he has for you stands by the thumb when you come up to him, beside the hands)
+  function thumbOf(ped) {
+    const I = CBZ.interactions; if (!I || !I.registerFor || ped._pgThumb) return; ped._pgThumb = true;
+    I.registerFor(ped, { id: "pg-collect-thumb", slot: "e", prio: 73, offer: true, campaignSafe: true, label: function (p) { return "Collect " + money(owedYou(p)); }, canShow: function (p) { return !!(p && !p.dead && isMember(p) && owedYou(p) >= 20 && !p.rage); }, onSelect: function (p) { collect(p); } });
+  }
+  const owedYou = function (p) { const n = Math.floor(p._take || 0); return n - Math.round(n * (p.rank === "lt" ? 0.3 : CUT)); };
   // bring a ped into YOUR gang (a recruit, a defector, a restored body)
   function enlist(ped, rank, o) {
     const pg = ensure();
@@ -259,7 +265,7 @@
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
     dress(ped);
     styleMember(ped, pg.color);
-    ped._pgPaidT = T;
+    ped._pgPaidT = T; thumbOf(ped);
     if (!ped._post) post(ped, (o && o.post) || "follow", o && o.at);
     registerInGangList();
     g.cityCrew = liveMembers().length;
@@ -566,6 +572,22 @@
     if (!best) return false;
     try { return !!CBZ.citySay(best, line, "#ffffff", secs || 3); } catch (e) { return false; }
   }
+  /* AND WHERE NOBODY OF THEIRS STANDS, HE RINGS. "If nobody is near, nobody tells you" left a man who wanted in without the
+     next thing to do: of the four things they asked, two were said by whoever happened to be within twenty-six metres, one
+     was never said at all. The man he asked first has his number. */
+  function tells(rec, line, secs) {
+    if (crewSays(rec, line, secs)) return true;
+    const from = prospecting && prospecting.by && !prospecting.by.dead ? prospecting.by.name : rec && rec.boss && !rec.boss.dead ? rec.boss.name : null;
+    if (from && CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: from, text: line, priority: 2 }); return true; } catch (e) {} }
+    return false;
+  }
+  // whoever they point out is on his map, and stays there as he walks; a pin he has set himself since is left alone
+  function trail(p, label, first) {
+    const F = CBZ.fullMap; if (!p || !p.pos || !F || !F.setWaypoint || !prospecting) return;
+    const now = F.waypoint ? F.waypoint("city") : null, own = prospecting.pin;
+    if (first || !own) { try { F.setWaypoint(p.pos.x, p.pos.z, label); } catch (e) {} prospecting.pin = F.waypoint ? F.waypoint("city") : null; return; }
+    if (now === own) { own.x = p.pos.x; own.z = p.pos.z; }
+  }
   // "over by the east side" from a speaker toward a point, in words
   function pointWords(from, to) {
     if (!from || !from.pos || !to || !to.pos) return "";
@@ -591,22 +613,25 @@
   //  active one is prospecting.tasks[prospecting.idx]. Only completing T4
   //  (the final rival hit) makes initiationReady() true.
   //
-  //    T1 EARN TRUST    — raise your STANDING with the crew to a threshold
+  //    T1 BE AROUND     — raise your STANDING with the crew to a threshold
   //                       (CBZ.cityGangStanding; grows via cityDoFavor on
   //                       members + hanging on their turf).
-  //    T2 PUT IN WORK   — kill ANY civilian (prove willingness).
-  //    T3 HANDLE BIZ    — drop a SPECIFIC marked target (exact ped id).
-  //    T4 HIT A RIVAL   — drop a member of a RIVAL gang (beaconed mark, with a
-  //                       waypoint to the nearest rival HQ).
+  //    T2 BRING MONEY   — two hundred, over the hand to any of them; or bring
+  //                       them a shop that pays (city/racket.js sign). (It was
+  //                       "kill any civilian", and nobody ever told him so.)
+  //    T3 A DEBT        — a man who has their money, by name and on the map:
+  //                       take it off him, or worse.
+  //    T4 HIT A RIVAL   — drop a member of a RIVAL gang, on the map too.
   // ============================================================
   const TRUST_THRESHOLD = 35;   // standing (-100..100) needed to pass T1
+  const DOOR_MONEY = 200, DEBT = 300;
 
   function makeTasks() {
     return {
       idx: 0,
       list: [
         { id: "trust", done: false },
-        { id: "work", done: false },
+        { id: "money", done: false },
         { id: "biz", done: false, mark: null },
         { id: "rival", done: false, mark: null, markGang: null },
       ],
@@ -622,18 +647,18 @@
     return Math.max(0, Math.min(1, s / TRUST_THRESHOLD));
   }
 
-  // pick + beacon a SPECIFIC civilian mark for T3 (HANDLE BUSINESS). Any
-  // unaligned, non-crew, non-cop ped near you — store its id so completion
-  // requires THAT exact ped to die.
+  // the man who has their money (T3): a grown man with a life of his own, a street or two off. He really has it: it comes
+  // out of their chest and is in his pocket. (It was whoever stood nearest, a passer-by who owed nobody anything.)
   function pickBizMark(rec) {
-    const P = CBZ.player; let best = null, bd = Infinity;
+    const P = CBZ.player; let best = null, bs = Infinity;
     for (const p of CBZ.cityPeds) {
-      if (!p || p.dead || p.vendor || p.kind === "cop") continue;
-      if (p.gang) continue;                         // a plain civilian, not a crew member
-      if (CBZ.cityPlayerGangIsMember && CBZ.cityPlayerGangIsMember(p)) continue;
-      const d = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z);
-      if (d < bd) { bd = d; best = p; }
+      if (!p || p.dead || p.vendor || p.kind !== "civilian" || p.gang || p.child || p.vagrant || p.robbed || p._milli || p._vipGuard || p.staffPost || p.inCar || p.controlled || p.companion || p.recruited || p._parked || !p.pos) continue;
+      if (CBZ.cityIsChild && CBZ.cityIsChild(p)) continue;
+      const d = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d > 260) continue;
+      const s = Math.abs(d - 90) - (STREET[p.archetype] || p.drugUser ? 60 : 0) - ((p.aggr || 0) > 0.5 ? 20 : 0) + (p.gender === "f" || p.female ? 40 : 0);
+      if (s < bs) { bs = s; best = p; }
     }
+    if (best) { const n = Math.min(DEBT, Math.max(0, Math.round(rec.treasury || 0))); rec.treasury = (rec.treasury || 0) - n; best.cash = (best.cash | 0) + n; best._owesCrew = rec.id; }
     return best;
   }
 
@@ -654,36 +679,44 @@
     return mark;
   }
 
-  // when a task BECOMES active, run its one-time setup (pick + beacon marks).
+  // when a task BECOMES active: who it is, and he is told
   function activateTask(rec) {
     const t = curTask(); if (!t) return;
-    if (t.id === "biz" && !t.mark) {
-      t.mark = pickBizMark(rec);
-      const P = CBZ.player;
-      crewSays(rec, t.mark ? "Him. " + (t.mark.name ? t.mark.name + ", " : "") + pointWords(P, t.mark) + ". He owes us. Handle it."
-                           : "Somebody around here owes us. Keep your eyes open.", 3.6);
+    if (t.id === "money") tells(rec, "Now bring us two hundred. Where you get it is your business. Or bring us a shop that pays.", 4.4);
+    else if (t.id === "biz" && !t.mark) {
+      t.mark = pickBizMark(rec); const m = t.mark, job = m && CBZ.cityJobTitle && m.job ? CBZ.cityJobTitle(m.job) : m && m.job;
+      tells(rec, m ? m.name + ". " + money(DEBT) + ", since the spring." + (job ? " " + String(job).charAt(0).toUpperCase() + String(job).slice(1) + "." : "") + " Get it off him. What you get, you keep. The others have to see it." : "There's a man who owes us. When I find him you'll hear.", 4.6);
+      if (m) trail(m, m.name, true);
     } else if (t.id === "rival" && !t.mark) {
       t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null;
       const rv = t.mark ? gangRecById(t.markGang) : null;
-      crewSays(rec, rv ? "Last thing. " + gangShort(rv) + " been walking our side. Put one of them down."
-                       : "Last thing. Bring us blood from another set.", 3.6);
+      tells(rec, rv ? "Last thing. " + gangShort(rv) + " been walking our side. Put one of them down." : "Last thing. Bring us blood from another set.", 4);
+      if (t.mark) trail(t.mark, gangShort(rv), true);
     }
   }
+  // what he has done for them that finishes the money: the two hundred, or a shop
+  function broughtMoney(p) {
+    const t = curTask(), rec = prospecting && gangRecById(prospecting.gangId); if (!t || t.id !== "money" || !rec) return false;
+    if (p) { if (!(CBZ.city.spend && CBZ.city.spend(DOOR_MONEY))) { say(p, "That's not two hundred.", 2.4); return false; } p.cash = (p.cash | 0) + 20; rec.treasury = (rec.treasury || 0) + DOOR_MONEY - 20; if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(rec.id, 6); }
+    t.done = true; prospecting.wait = { t: 0, line: p ? "Didn't think you'd come back with it." : "A shop. All right. That's worth more than two hundred.", by: p || null }; return true;
+  }
+  CBZ.cityProspectShop = function (gangId) { return prospecting && prospecting.gangId === gangId ? broughtMoney(null) : false; };
 
   // advance to the next task (or, past the last, mark initiation ready).
   function advanceTask(rec, msg) {
     const T = prospecting && prospecting.tasks; if (!T) return;
     const t = T.list[T.idx]; if (t) t.done = true;
-    if (msg) crewSays(rec, msg, 2.6);
+    if (msg) tells(rec, msg, 2.6);
     if (T.idx < T.list.length - 1) {
       T.idx++;
-      activateTask(rec);
+      prospecting.wait = { t: 0, next: true };          // (one thing after the other: the thanks, a breath, and then what comes next)
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     } else {
       // all four done → initiation unlocked. One quiet line FROM the crew —
       // (the old centre flash "They'll get you made — find the boss." said the
       // same thing twice, as an instruction popup.)
-      crewSays(rec, "Alright. We seen enough. Come get your patch.", 3.4);
+      tells(rec, "Alright. We seen enough. Come round and get it over with.", 3.4);
+      if (rec.hq && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(rec.hq.x, rec.hq.z, gangShort(rec)); } catch (e) {} }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     }
   }
@@ -692,16 +725,22 @@
   CBZ.cityProspectGang = function (rec) {
     rec = rec || prospectableGang();
     if (!rec) return false;
-    if (exists()) { CBZ.city.note("You already run your own gang.", 2); return false; }
-    if (memb()) { CBZ.city.note("You're already patched into a crew.", 2); return false; }
+    if (exists()) { crewSays(rec, "You got your own people. Go home to them.", 2.8); return false; }
+    if (memb()) return false;
     if (prospecting && prospecting.gangId === rec.id) return false;
-    if (CBZ.cityAtWar && CBZ.cityAtWar("player", rec.id)) { CBZ.city.note(gangShort(rec) + " are at war with you. Make peace first.", 2.4); return false; }
-    prospecting = { gangId: rec.id, t: 0, tasks: makeTasks() };
-    crewSays(rec, "You want in? Then be around. Do right by us and we'll see.", 3.6);
-    activateTask(rec);
+    if (CBZ.cityAtWar && CBZ.cityAtWar("player", rec.id)) { crewSays(rec, "After what you did? Get off this block.", 2.8); return false; }
+    prospecting = { gangId: rec.id, t: 0, tasks: makeTasks(), by: nearOf(rec, 30) };
+    crewSays(rec, "You want in? Then be around. On our corners, where we see you. Then we'll see.", 4);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   };
+
+  // the nearest of a set who is on his feet and at peace
+  function nearOf(rec, r) {
+    const P = CBZ.player; let best = null, bd = r; if (!P || !P.pos || !rec) return null;
+    for (const m of rec.members || []) { if (!m || m.dead || m.ko > 0 || m.rage || m.surrender || m.restraint || m.inCar || !m.pos || m.state === "fight" || m.state === "flee" || m.hunting || m.raidT > 0 || Math.abs((m.pos.y || 0) - (P.pos.y || 0)) > 1.8) continue; const d = dist(m.pos, P.pos); if (d < bd) { bd = d; best = m; } }
+    return best;
+  }
 
   // WHICH crew you're courting (or null) — city/racket.js reads this so a
   // prospect can put in work the racket way: extort a store and BRING IT TO
@@ -809,13 +848,12 @@
 
   // leave a crew you joined (rage-quit / get out) — drops you to civilian
   CBZ.cityLeaveGang = function () {
-    const m = memb(); if (!m) { CBZ.city.note("You're not in a crew.", 1.6); return; }
+    const m = memb(); if (!m) return;
     const rec = gangRecById(m.gangId);
     if (CBZ.cityGangSetPlayerFriendly && rec) CBZ.cityGangSetPlayerFriendly(rec.id, false);
     if (rec && CBZ.cityGangProvoke) CBZ.cityGangProvoke(rec.id, 0.7);   // leaving sours them
     g.cityMembership = null; g.playerGangId = null;
-    CBZ.city.big("LEFT THE " + (rec ? gangShort(rec).toUpperCase() : "GANG"));
-    CBZ.city.note("You walked away from the crew. They won't forget it.", 3);
+    if (rec && !crewSays(rec, "You walk, you keep walking. Don't let us see you down here.", 3.4) && CBZ.cityGangWord) CBZ.cityGangWord({ boss: rec, bossSays: "I heard you're out. Then stay out. Don't let us see you down here." });
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   };
 
@@ -851,8 +889,7 @@
     if (m.bodies >= need.body && m.contrib >= need.contrib) {
       m.rank = next;
       const rec = gangRecById(m.gangId);
-      CBZ.city.big("⬆ YOU MADE " + (CBZ.cityRankName ? CBZ.cityRankName(next).toUpperCase() : next.toUpperCase()));
-      CBZ.city.note((rec ? rec.name : "The crew") + " bumped you to " + (CBZ.cityRankName ? CBZ.cityRankName(next) : next) + ".", 3);
+      if (rec && CBZ.cityGangWord) CBZ.cityGangWord({ boss: rec, bossSays: "You're " + (CBZ.cityRankName ? CBZ.cityRankName(next) : next) + " now. People are going to look at you. Act like it." });
       CBZ.city.addRespect(6);
       if (CBZ.cityRankEvent) CBZ.cityRankEvent("member-rankup", { rank: next });
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -903,12 +940,9 @@
       const rec = gangRecById(prospecting.gangId);
       const t = curTask();
       if (rec && t && !t.done) {
-        if (t.id === "work") {
-          // PUT IN WORK — ANY player kill proves willingness.
-          advanceTask(rec, "We saw that. Cold.");
-        } else if (t.id === "biz" && t.mark && detail.ped === t.mark) {
+        if (t.id === "biz" && t.mark && detail.ped === t.mark) {
           // HANDLE BUSINESS — completes ONLY on the exact marked ped.
-          advanceTask(rec, "Handled. He won't be owing nobody now.");
+          advanceTask(rec, "Handled. He won't be owing nobody now.", true);
         } else if (t.id === "rival" && isHostileTo(rec.id, vg)) {
           // HIT A RIVAL — any non-allied rival-gang member counts (the beaconed
           // mark is a pointer, not a hard requirement).
@@ -1530,6 +1564,7 @@
      nothing.
      ============================================================ */
   const HOLD_T = 20;
+  const bareName = function (q) { return String(q && q.name || "others").replace(/^the /i, ""); }, byName = function (lot) { const n = lot && lot.building && lot.building.name; return n && !/abandon|derelict|vacant/i.test(n) ? " by " + n : ""; };
   const ctl = new Map();          // lot -> { t, kind }
   function bodiesOn(lot) {
     const R = lotReach(lot), out = { mine: 0, posted: 0, rival: null, rivalN: 0 };
@@ -1570,6 +1605,7 @@
       const fresh = takeLot(lot);
       if (fresh) {
         if (theirs) {
+          pg.tookFrom = theirs.id;
           if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(theirs.id, 0.8);
           if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(theirs.id, -12);
         }
@@ -1584,11 +1620,13 @@
       let c = ctl.get(lot);
       if (b.mine > 0 || b.rivalN < 2) { if (c) c.t = 0; continue; }
       if (!c) { c = { t: 0 }; ctl.set(lot, c); }
+      // (the first moment they stand on it, not after)
+      if (!(c.t > 0) && !(c.told > T) && CBZ.cityGangWord) { c.told = T + 120; const who = gangRecById(b.rival); CBZ.cityGangWord({ mine: (b.rivalN === 2 ? "Two" : b.rivalN === 3 ? "Three" : b.rivalN === 4 ? "Four" : String(b.rivalN)) + " of the " + bareName(who) + " are standing on our corner" + byName(lot) + ". Nobody of ours is there.", lot: lot, label: "Your corner" }); }
       c.t += dt;
-      if (c.t < HOLD_T) continue;
+      if (c.t < (c.told ? HOLD_T * 3 : HOLD_T)) continue;
       ctl.delete(lot);
       const to = gangRecById(b.rival);
-      if (to && !to.absorbed) loseLot(lot, to);
+      if (to && !to.absorbed && loseLot(lot, to) && CBZ.cityGangWord) CBZ.cityGangWord({ mine: "We lost the corner" + byName(lot) + ". The " + bareName(to) + " are standing on it and none of us was there.", lot: lot, label: "Your old corner" });
     }
     // the street money of a block goes to the man standing on it
     pg._takeT = (pg._takeT || 0) + dt;
@@ -1614,6 +1652,8 @@
     for (const m of liveMembers().slice()) {
       const s = CBZ.cityMemberStats(m);
       if (T - (m._pgPaidT || 0) > 600) { s.loyalty = Math.max(0, s.loyalty - 0.01); }
+      // (he says so before he goes)
+      if (s.loyalty < 0.24 && !m._pgWarned && calm(m)) { m._pgWarned = true; const l = "I haven't seen a dollar from you in a while."; if (!(dist(m.pos, CBZ.player.pos) < 20 && say(m, l, 3)) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: m.name || "One of yours", text: l, priority: 2 }); } else if (s.loyalty > 0.4) m._pgWarned = false;
       if (s.loyalty < 0.12 && calm(m) && CBZ.cityDismiss) {
         CBZ.cityDismiss(m, { line: pick(["I'm done with this.", "Find somebody else.", "This ain't worth it. I'm out."]) });
       }
@@ -1748,6 +1788,45 @@
       function () { CBZ.compoundCrew.menuDo("cc-drive"); }, true);
   })();
 
+  /* ONE OF THEIRS SPEAKS TO HIM. A man could walk past a corner for three hours, and the only way in was a tap on one of them and
+     the word "Prospect" among six others. Whoever is seen about a set's corner is spoken to: once a day, by one man, by day or
+     evening, and not somebody who has just been trouble. What he can say to that stands by the thumb. */
+  let seenT = 0, seenOf = null, hail = null, hailDay = -1;
+  function noticed(dt, P) {
+    if (hail) { hail.t += dt; if (hail.t > 25 || !hail.p || hail.p.dead || hail.p.rage || dist(hail.p.pos, P.pos) > 9) { hail = null; return; } facePlayer(hail.p, 1); return; }
+    const n = CBZ.dayCount ? CBZ.dayCount() | 0 : 0, h = CBZ.cityHour ? CBZ.cityHour() : 12;
+    if (hailDay === n || memb() || prospecting || exists() || P.driving || (g.wanted | 0) > 0 || h < 9 || h >= 23.5 || (P._fighting || 0) > 0 || (CBZ.cityHasGun && CBZ.cityHasGun())) { seenT = 0; return; }
+    if (CBZ.cityLadder && CBZ.cityLadder.live && CBZ.cityLadder.live.length) return;
+    const rec = CBZ.cityGangs && prospectNear(P); if (!rec) { seenT = Math.max(0, seenT - dt * 0.3); return; }
+    if (rec !== seenOf) { seenOf = rec; seenT = 0; } seenT += dt; if (seenT < 5) return;
+    const p = nearOf(rec, 8); if (!p || p === rec.boss || p._occupyGarrison) return;
+    hailDay = n; seenT = 0; hail = { p: p, rec: rec, t: 0, asked: false }; facePlayer(p, 6); say(p, pick(["You. I see you around here. You working for anybody?", "You looking for something, or looking for work?", "Second time today. You lost, or you want something?"]), 4);
+  }
+  function prospectNear(P) {
+    let best = null, bd = 14; for (const q of CBZ.cityGangs) { if (!q || q.isPlayer || q.absorbed || q.provoke > 0.2 || (q.hostility || 0) > 1 || q.warRemain > 0 || !q.boss || q.boss.dead || (CBZ.cityGangStanding && CBZ.cityGangStanding(q.id) < -15) || CBZ.cityAtWar && CBZ.cityAtWar("player", q.id)) continue; const m = nearOf(q, bd); if (m) { bd = dist(m.pos, P.pos); best = q; } }
+    return best;
+  }
+  /* WHAT HE CAN SAY TO THEM, BY THE THUMB (city/interactions.js dockWords): to the one who has spoken to him; to one of the set he
+     means to join, when he has what they asked for or is to take his beating; to a man who has named his price. */
+  function answers() {
+    const P = CBZ.player; if (!P || !P.pos || P.dead || P.driving) return null; const near = function (p, r) { return p && !p.dead && !p.rage && dist(p.pos, P.pos) < r; };
+    if (hail && near(hail.p, 5)) {
+      const p = hail.p, rec = hail.rec, L = [{ id: "pg-in", label: "I want in", fn: function () { hail = null; CBZ.cityProspectGang(rec); } }];
+      if (!hail.asked) L.push({ id: "pg-whose", label: "Whose corner is this?", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. Look at the colours, look at the walls. Then you know where you are.", 4.4); } });
+      L.push({ id: "pg-pass", label: "Just passing", fn: function () { hail = null; say(p, "Then pass.", 2); } }); return { name: "", set: L };
+    }
+    let who = null, bd = 4.6; for (const p of CBZ.cityPeds || []) { if (!p || !p._pgAsk || !askLive(p) || isMember(p) || p.rage) continue; const d = dist(p.pos, P.pos); if (d < bd) { bd = d; who = p; } }
+    if (who) return { name: who.nameKnown ? who.name : "", set: [{ id: "pg-pay", label: "Pay " + money(who._pgAsk.price), fn: function () { if (who._pgAsk && who._pgAsk.deal) dealPay(who); else pay(who); } }, { id: "pg-pay-no", label: "Too much", fn: function () { who._pgAsk = null; say(who, pick(["Then ask somebody else.", "Your loss."]), 2.2); } }] };
+    if (prospecting && !memb() && !jumpedIn && !workContract) {
+      const rec = gangRecById(prospecting.gangId), t = curTask(), p = rec ? nearOf(rec, 4.6) : null; if (!p) return null;
+      if (initiationReady()) return { name: "", set: [{ id: "pg-jump", label: "Take the beating", fn: function () { CBZ.cityGangInitiate("jump"); } }, { id: "pg-hit", label: "Do a hit instead", fn: function () { CBZ.cityGangInitiate("work"); } }] };
+      if (t && t.id === "money" && !t.done && !prospecting.wait && (g.cash | 0) >= DOOR_MONEY) return { name: "", set: [{ id: "pg-money", label: "Here's " + money(DOOR_MONEY), fn: function () { broughtMoney(p); } }] };
+    }
+    return null;
+  }
+  (CBZ.dockWords = CBZ.dockWords || []).push(answers);
+  CBZ.cityCrewAnswers = answers;            // (a read, for tools)
+
   /* GETTING MADE, asked of a member of the set you have been courting, once
      they have seen enough: take the beating ("jump"), or do the hit ("work"). */
   CBZ.cityGangInitiate = function (how) {
@@ -1784,7 +1863,10 @@
         // T1 EARN TRUST — standing trickles up while you HANG on their turf near a
         // member (a free, slow grind even when cityDoFavor isn't reachable). It
         // completes off the LIVE standing reading (cityGangAddStanding writes it).
-        if (t && t.id === "trust") {
+        // what comes next, a breath after what was
+        const w = prospecting.wait;
+        if (w) { w.t += dt; if (w.next && w.t > 4.5) { prospecting.wait = null; activateTask(rec); } else if (w.line && w.t > 0.6) { prospecting.wait = null; if (w.by && !w.by.dead) say(w.by, w.line, 3); else tells(rec, w.line, 3); advanceTask(rec, null); } }
+        else if (t && t.id === "trust") {
           const onTurf = CBZ.cityGangOf && CBZ.cityGangOf(P.pos.x, P.pos.z) === rec;
           let nearMember = false;
           for (const m of rec.members) { if (!m.dead && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 14) { nearMember = true; break; } }
@@ -1792,16 +1874,22 @@
             CBZ.cityGangAddStanding(rec.id, dt * 1.1);   // ~32s of hanging to pass (brain.rep, via gangs.js)
           }
           if (trustProgress(rec) >= 1) advanceTask(rec, "You're alright. We been watching.");
+          else if (!prospecting.half && trustProgress(rec) > 0.45 && nearMember) { prospecting.half = true; crewSays(rec, "Still here, huh?", 2.4); }
         }
+        // the money is off him, and it was you who took it
+        else if (t && t.id === "biz" && t.mark && !t.mark.dead && t.mark.robbed && dist(t.mark.pos, P.pos) < 40) advanceTask(rec, "I heard. He gave it up. Good.");
         // T3 / T4 — if the beaconed mark despawned or got dropped by someone
         // ELSE, re-pick a fresh one so the objective is always reachable.
         else if (t && t.id === "biz" && (!t.mark || t.mark.dead || t.mark.collected)) {
-          t.mark = pickBizMark(rec);
+          if (t.mark) { t.mark = null; activateTask(rec); }              // (somebody else had him: another one, and he hears who)
+          else if ((t.lookT = (t.lookT || 0) - dt) <= 0) { t.lookT = 6; const m = pickBizMark(rec); if (m) { m.cash = Math.max(0, m.cash | 0); t.mark = null; rec.treasury = (rec.treasury || 0) + DEBT; m.cash = Math.max(0, m.cash - DEBT); activateTask(rec); } }
         } else if (t && t.id === "rival" && (!t.mark || t.mark.dead || t.mark.collected)) {
-          t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null;
-        }
+          t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null; if (t.mark) trail(t.mark, gangShort(gangRecById(t.markGang)), true);
+        } else if (t && t.mark && (prospecting.pinT = (prospecting.pinT || 0) - dt) <= 0) { prospecting.pinT = 3; trail(t.mark); }
       }
     }
+
+    noticed(dt, P);
 
     // ---- JUMP IN: cap incoming damage so it can't kill you; count survival ----
     if (jumpedIn) {
@@ -1826,7 +1914,6 @@
       if (!rec || rec.absorbed) { workContract = null; }
       else if (mk && mk.dead && workContract._byPlayer) {
         // confirmed: the player dropped the mark → patched in (patchIn clears wp)
-        CBZ.city.note("Mark's down. You put in work for " + gangShort(rec) + ".", 2.4);
         patchIn(rec, "work");
       } else if (mk && mk.dead && !workContract._byPlayer) {
         // someone else clipped your mark — contract's blown, pick a new one
@@ -1857,8 +1944,7 @@
             rec.bossDead = false;
             claimRivalGang(rec);
             g.cityMembership = null;
-            CBZ.city.big("YOU TOOK THE CROWN");
-            CBZ.city.note("The boss is dead. You stepped up, the " + (rec.name || "gang") + " is YOURS.", 4);
+            if (CBZ.cityGangWord) CBZ.cityGangWord({ mine: "He's dead, and nobody else wants it. So it's you. What do we do?" });
           } else {
             // you already run your own crew → you PASS on the throne: clear your
             // patch and let the NPC succession crown the next in line (succeedBoss
@@ -1950,7 +2036,7 @@
     g.playerGang = null;
     g.cityMembership = null; g.playerGangId = null;
     g.cityWasMember = false;
-    pendingClaim = null; prospecting = null; jumpedIn = null; workContract = null;
+    pendingClaim = null; prospecting = null; jumpedIn = null; workContract = null; hail = null; hailDay = -1; seenT = 0;
     ctl.clear(); known.clear();
   };
 })();

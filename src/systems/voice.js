@@ -218,7 +218,7 @@
     if (typeof a.gang !== "string" || !a.gang) return true;
     const p = posOf(a);
     if (!p || !CBZ.cityGangOf) return true;
-    try { return CBZ.cityGangOf(p.x, p.z) === a.gang; } catch (e) { return true; }
+    try { const q = CBZ.cityGangOf(p.x, p.z); return !!q && q.id === a.gang; } catch (e) { return true; }
   }
   // how a man reads trouble given what he carries:
   //   ready     squares up / draws (cop, guard, a gangster on his block, a bruiser with a piece)

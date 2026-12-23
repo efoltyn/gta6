@@ -2860,7 +2860,7 @@
     const side = (i & 1 ? 1 : -1) * (0.85 + (i >> 1) * 0.35);
     const gx = van.pos.x + bx * back + px * side;
     const gz = van.pos.z + bz * back + pz * side;
-    const gy = CBZ.floorAt ? (+CBZ.floorAt(gx, gz) || 0) : (van.pos.y || 0);
+    const gy = CBZ.floorAt ? (+CBZ.floorAt(gx, gz, (van.pos.y || 0) + 0.5) || 0) : (van.pos.y || 0);
     cop._swatPassenger = null; cop._swatDriver = false; cop.inCar = false;
     cop.pos.set(gx, gy, gz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop);
     cop.group.visible = true; cop.state = "fight"; cop.pause = 0.18;
@@ -3482,7 +3482,7 @@
     const back = (item.row || 0) * 0.95;
     const x = car.pos.x + rx * side * hw + fx * (0.25 - back);
     const z = car.pos.z + rz * side * hw + fz * (0.25 - back);
-    const gy = CBZ.floorAt ? (+CBZ.floorAt(x, z) || 0) : (car.pos.y || 0);
+    const gy = CBZ.floorAt ? (+CBZ.floorAt(x, z, (car.pos.y || 0) + 0.5) || 0) : (car.pos.y || 0);
     let cop = null;
     if (st && st.ped && !st.ped.dead) {
       cop = st.ped;

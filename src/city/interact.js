@@ -899,7 +899,9 @@
       // while the safe's timed hold owns you there is no verb — you are
       // already committed (the same rule zone-seat applies during a body arc).
       if (CBZ.interiorLootBusy && CBZ.interiorLootBusy()) return null;
-      return CBZ.interiorLootAt(px, pz, REACH, ctx.pos.y);
+      const r = CBZ.interiorLootAt(px, pz, REACH, ctx.pos.y);
+      if (r && r.kind === "closet" && !r._iopts && CBZ.hiding) r._iopts = [CBZ.hiding.option];      // (what one goes through one can also stand in)
+      return r;
     },
     options: [{
       id: "interior-loot-search", slot: "e", bad: true,
@@ -1550,7 +1552,7 @@
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
-  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Check in", onSelect: (p) => prospectOrWork(p) });
+  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Got work?", onSelect: (p) => prospectOrWork(p) });
   I.register("ped:civ", { id: "ped-swing", wheel: true, prio: 10, bad: true, label: "Punch", onSelect: (p) => attack(p) });
 
   // ---- LIVING PED, slot K: the crew ladder (claim-crew > prospect >
@@ -1565,7 +1567,7 @@
   // (A crew whose boss you dropped is asked who it works for now with the
   // same word as anybody else: Recruit, city/playergang.js THE ASK.)
   // PROSPECT / JOIN this ped's crew. The label walks the courtship:
-  // Prospect → Help → (they have seen enough) Get jumped in / Do a hit.
+  // I want in → Help / What now? → (they have seen enough) Get jumped in / Do a hit.
   const initReady = () => !!(CBZ.cityGangInitiateReady && CBZ.cityGangInitiateReady());
   const courtedBy = (p) => !!(p && p.gang && CBZ.cityProspectGangId && CBZ.cityProspectGangId() === p.gang);
   I.register("ped:civ", {
@@ -1573,7 +1575,7 @@
     label: function (p) {
       const courting = myProspectStanding() > 0 || (CBZ.cityProspectTask && CBZ.cityProspectTask());
       if (courting && CBZ.cityCanBefriend && CBZ.cityCanBefriend(p)) return "Help";
-      return "Prospect";
+      return courting ? "What now?" : "I want in";
     },
     onSelect: function (p) {
       const rec = joinableGangOf(p);

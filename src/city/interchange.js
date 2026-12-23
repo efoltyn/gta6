@@ -527,7 +527,9 @@
     const S = [];
     const n = Math.round((halfSpan * 2) / step);
     const rampLen = Math.max(20, halfSpan - bridgeHalf);
-    function sm(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+    // straight up at one slope, with a curve of `vc` metres into it and one out of it (an S from end to end was half as steep again in the middle)
+    const vc = Math.min(20, rampLen * 0.4), slope = 1 / (rampLen - vc);
+    function sm(t) { const d = Math.max(0, Math.min(1, t)) * rampLen; return d < vc ? slope * d * d / (2 * vc) : d > rampLen - vc ? 1 - slope * (rampLen - d) * (rampLen - d) / (2 * vc) : slope * (d - vc / 2); }
     for (let i = 0; i <= n; i++) {
       const along = -halfSpan + i * step;
       const ad = Math.abs(along);
@@ -553,6 +555,7 @@
       S: S, piers: piers, deckHalf: deckHalf, clearTop: clearTop, gy: gy,
     };
     _plans.push(G);
+    if (spec.city) raise(spec.city, G);
     // Gap the median barrier on the underlying at-grade highway running along this overpass
     // so concrete barriers / crash cushions do not poke up through the bridge approach ramps.
     if (CBZ.cityHighways) {
@@ -576,6 +579,39 @@
       minZ: Math.min(S[0].wz, S[S.length - 1].wz) - deckHalf, maxZ: Math.max(S[0].wz, S[S.length - 1].wz) + deckHalf,
     }];
     return { corridors: cor, plan: G };
+  };
+
+  /* THE ROAD UP THERE SAYS SO. The record that runs over a crossing was one flat line from end to end: its
+     traffic drove at ground level through the inside of its own embankment. It is laid in three pieces now, as
+     the metros lay theirs: down, up and over (`elevated`, its height every two metres in `prof`: CBZ.roadDeckY),
+     down again. The middle one has the lanes that are painted on it. */
+  function raise(city, G) {
+    const L = city.roads, half = Math.abs(G.S[0].along), c = G.alongZ ? G.Z0 : G.X0, line = G.alongZ ? G.X0 : G.Z0; if (!L) return;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const r = L[i]; if (!r || !!r.vertical !== !!G.alongZ || r.elevated || Math.abs((r.vertical ? r.x : r.z) - line) > 1) continue;
+      const m = r.vertical ? r.z : r.x, lo = m - r.len / 2, hi = m + r.len / 2; if (lo > c - half - 4 || hi < c + half + 4) continue;
+      const piece = function (a, b, more) { const q = Object.assign({}, r, more); q.len = b - a; if (r.vertical) q.z = (a + b) / 2; else q.x = (a + b) / 2; return q; };
+      const up = piece(c - half, c + half, { elevated: true, y: G.clearTop, prof: G.S.map(function (p) { return Math.round(p.y * 1000) / 1000; }), deck: G.id, w: G.deckHalf * 2, lanesPerDir: 2, laneW: 3.9, median: true, medianW: 0.4 });
+      const past = piece(c + half, hi, null), n = piece(lo, c - half, null); Object.assign(r, n); L.push(up, past);
+    }
+  }
+  /* What of a deck is under a car that is not the player's: the highest one that is no more than a step over
+     where it is already. A car left standing up there, a police car, a column without a road record of its own
+     stay on the bridge; whoever drives under it is not lifted onto it. -Infinity: none. */
+  // every deck there is, by squares of 128 m: the flyovers of this file, and the metros' bridges, which are road records
+  let _over = null, _overN = -1, _overR = null;
+  function overs() {
+    const c = CBZ.city, R = (c && c.arena && c.arena.roads) || (c && c.roads) || null; let n = R ? R.length : 0; for (let i = 0; i < _plans.length; i++) if (_plans[i].topAt) n += 1e6;
+    if (_over && _overN === n && _overR === R) return _over;
+    const M = new Map(), put = function (x0, x1, z0, z1, top) { const e = [x0, x1, z0, z1, top]; for (let a = Math.floor(x0 / 128); a <= Math.floor(x1 / 128); a++) for (let b = Math.floor(z0 / 128); b <= Math.floor(z1 / 128); b++) { const q = a * 4099 + b; let l = M.get(q); if (!l) M.set(q, l = []); l.push(e); } };
+    for (const G of _plans) if (G.topAt) { const B = [1e9, -1e9, 1e9, -1e9]; for (const p of G.S) { const r = Math.max(p.eIn || 0, p.eOut || 0) + 1; B[0] = Math.min(B[0], p.wx - r); B[1] = Math.max(B[1], p.wx + r); B[2] = Math.min(B[2], p.wz - r); B[3] = Math.max(B[3], p.wz + r); } put(B[0], B[1], B[2], B[3], G.topAt); }
+    if (R) for (const r of R) if (r && r.elevated && !r.prof && r.y > 1) { const w = (r.w || 18) / 2, l = r.len / 2; put(r.x - (r.vertical ? w : l), r.x + (r.vertical ? w : l), r.z - (r.vertical ? l : w), r.z + (r.vertical ? l : w), function (x, z) { return CBZ.roadDeckY ? CBZ.roadDeckY(r, x, z) : NaN; }); }
+    _over = M; _overN = n; _overR = R; return M;
+  }
+  CBZ.roadDeckUnder = function (x, z, y, step) {
+    const L = overs().get(Math.floor(x / 128) * 4099 + Math.floor(z / 128)); let top = -Infinity; if (!L) return top;
+    for (let i = 0; i < L.length; i++) { const e = L[i]; if (x < e[0] || x > e[1] || z < e[2] || z > e[3]) continue; const t = e[4](x, z); if (t > top && t <= y + (step || 1)) top = t; }
+    return top;
   };
 
   // ============================================================

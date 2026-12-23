@@ -222,8 +222,11 @@
 
   /* THE FLOOR. One owner, one law, and a fast path that makes a world with no
      holes in it byte-identical to the world before this file existed. */
+  /* (and the deck of a flyover, for whoever says how high he is: a body, a crate, a hood torn off up there lies on the
+     bridge. Without a height the answer is the ground under it, as ever: whoever drives below is not lifted. interchange.js) */
   CBZ.floorAt = function (x, z, fromY) {
-    const b = base(x, z);
+    let b = base(x, z);
+    if (fromY != null && CBZ.roadDeckUnder) { const d = CBZ.roadDeckUnder(x, z, fromY, STEP_UP); if (d > b) b = d; }
     if (!carvings.length || CBZ.CONFIG.SOLID_GROUND === false) return b;
     const n = spansAt(x, z, b);
     if (!n) return b;
