@@ -198,6 +198,8 @@
     for (let i = rec.robs.length - 1; i >= 0; i--) if (rec.robs[i].b === who) return rec.robs[i];
     return null;
   }
+  // robbed today or yesterday (a pace day is two and a half minutes): there is nothing in it, and everybody is looking
+  CBZ.cityRacketFresh = function (lot) { const r = state.get(lot), rb = r && r.robs[r.robs.length - 1]; return !!(rb && dayNow() - rb.d <= 1); };
   function unavengedCount(rec) {
     let n = 0;
     for (const rb of rec.robs) if (!rb.a) n++;
@@ -559,13 +561,22 @@
     CBZ.city.addRespect(resisted ? 4 : 2);
     // (Frontier's sheriff comes from his office, src/frontier/law.js: nobody appears in an empty street)
     if (CBZ.citySpawnCop && armed && !(CBZ.frontier && CBZ.frontier.lawStation) && (resisted || Math.random() < 0.5)) {
-      const ang = Math.random() * Math.PI * 2, dd = 26 + Math.random() * 10;
-      CBZ.citySpawnCop(door.x + Math.cos(ang) * dd, door.z + Math.sin(ang) * dd, false);
+      // an officer who was round the corner: on a pavement, where you cannot see him come from (he was put down thirty
+      // metres off at any angle, in front of your eyes or inside the house across the street). Nowhere like it, and he is
+      // not there: the call goes out all the same (cityCrime above) and they come from the precinct.
+      const A = arena(); let best = null;
+      for (let i = 0; i < 14 && A && A.randomSidewalkPoint; i++) {
+        const q = A.randomSidewalkPoint(), d = Math.hypot(q.x - door.x, q.z - door.z);
+        if (d < 24 || d > 110 || best && d > best.d || CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 24, occlusion: true })) continue;
+        best = { x: q.x, z: q.z, d: d };
+      }
+      if (best) CBZ.citySpawnCop(best.x, best.z, false);
     }
 
     // THE LEDGER: the fact, the day, the money — then the world answers it.
     const rec = recFor(lot);
     const entry = recordRob(lot, "player", take);
+    if (v) v._rkDrewOn = true;                     // (what he remembers of today he says when you come BACK: he went for his gun in the second he handed you the drawer)
     respondToRob(lot, rec, entry, "player", null);
 
     // BRING IT TO THE HQ: riding with a crew (a member, not a boss — your own
@@ -1163,7 +1174,7 @@
     if (!CBZ.cityThief) return false;
     let best = null, bs = -Infinity;
     for (const lot of shopLots()) {
-      if (!racketable(lot) || !nearPlayer(lot.cx, lot.cz, 190) || nearPlayer(lot.cx, lot.cz, 16) || lot.kind === "bank" || !vendorOf(lot)) continue;
+      if (!racketable(lot) || !nearPlayer(lot.cx, lot.cz, 190) || nearPlayer(lot.cx, lot.cz, 16) || lot.kind === "bank" || !vendorOf(lot) || CBZ.cityRacketFresh(lot)) continue;
       const rec = state.get(lot), mine = !!(rec && isPlayerSide(rec.gang));
       const s = (mine ? 1.2 : 0) + rng() - (rec && rec.gang ? rec.trust * 0.5 : 0) + CBZ.cityTill.holds(lot, { point: "register" }).amount / 900;
       if (s > bs) { bs = s; best = lot; }
@@ -1180,6 +1191,7 @@
     for (const [lot, rec] of state) {
       if (!rec.gang || rec.gang === gang.id || lot.demolished) continue;
       if (isPlayerSide(rec.gang) && gang.playerFriendly) continue;   // family doesn't eat family
+      if (CBZ.cityRacketFresh(lot)) continue;
       if (rec.reclaim > 0 && rec._prevGang === gang.id) continue;    // a store you mean to TAKE BACK isn't one you stick up — the owner has to want you again
       const protId = rec.gang === "player" ? "player" : rec.gang;
       let enemy = !!(CBZ.cityAtWar && CBZ.cityAtWar(gang.id, protId));

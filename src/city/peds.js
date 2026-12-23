@@ -5752,7 +5752,8 @@
      reaches over a roadway says so (`over`: 1 going along x, 2 along z; `free`: no lights there): move() waits. */
   CBZ.cityByCorners = function (px, pz, goal, A) {
     const X = A.xLines, Z = A.zLines, WX = A.xWidths, WZ = A.zWidths, P = [];
-    if (!(X && Z && WX && WZ && X.length > 1 && Z.length > 1)) { P.push(goal); return P; }
+    const off = (x, z) => x < A.minX - 20 || x > A.maxX + 20 || z < A.minZ - 20 || z > A.maxZ + 20;      // (another town's streets are not on this grid)
+    if (!(X && Z && WX && WZ && X.length > 1 && Z.length > 1) || off(px, pz) || off(goal.x, goal.z)) { P.push(goal); return P; }
     const at = (L, v) => { let k = 0; while (k < L.length - 2 && v >= L[k + 1]) k++; return k; };
     const i = at(X, px), j = at(Z, pz), gi = at(X, goal.x), gj = at(Z, goal.z); if (i === gi && j === gj) { P.push(goal); return P; }
     const o = 1 + (rng() - 0.5) * 0.7, lo = (L, W, k) => L[k] + W[k] / 2 + o, hi = (L, W, k) => L[k + 1] - W[k + 1] / 2 - o;
@@ -7098,6 +7099,9 @@
 
     // ---- default: routine ----
     if (ped.state === "confront" || ped.state === "fight" || ped.state === "flee" || ped.state === "loot") ped.state = "walk";
+    // (who stopped to film or to look has looked: nothing ever put him back on his way, and he held his telephone up at
+    // an empty doorway until the game was over)
+    else if ((ped.state === "film" || ped.state === "idle") && ped.pause <= 0 && !(ped.enterT > 0) && !ped.moveOrder && !ped._post && !ped.guard && !ped._lean) ped.state = "walk";
 
     // ---- UNIVERSAL REACTIVITY: any nearby calm ped may pick a believable reaction
     //      to YOU (kill / beat / steal / work / deal / talk / flee) from personality
