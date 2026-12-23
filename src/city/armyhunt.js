@@ -512,7 +512,8 @@
     if (n && c.alive < (V.men || 0)) { key = "man"; who = near(any); } V.men = c.alive;
     const have = sees("ground"); if (V.have !== undefined && have !== V.have) { key = have ? "there" : "lost"; who = near(any); } else if (!key && !have && n && CLOCK - (V.lookT || 0) > 11) { V.lookT = CLOCK; key = "look"; who = near(any); } V.have = have;
     if (!key || !who || V.t > 0 || CLOCK - (V.said[key] == null ? -99 : V.said[key]) < (key === "go" || key === "stay" ? 5 : 8)) return;
-    V.t = 2.2; V.said[key] = CLOCK; const A = CALLS[key], line = key === "stay" && !have ? A[callN++ && 0] : A[callN++ % A.length];      // ("I have him" is only said by somebody who has) safe(function () { return S.say(who, line, { secs: 1.8, ear: 95 }); });
+    V.t = 2.2; V.said[key] = CLOCK; const A = CALLS[key], line = key === "stay" && !have ? A[callN++ && 0] : A[callN++ % A.length];      // ("I have him" is only said by somebody who has)
+    safe(function () { return S.say(who, line, { secs: 1.8, ear: 95 }); });
   }
   function engage(c, to, dt) {
     c.tellT = (c.tellT || 0) - dt; if (c.tellT > 0) return;
