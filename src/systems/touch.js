@@ -1914,7 +1914,7 @@
     // binoculars (city/hitman_hands.js reads fpsAimHeld): the glasses are a
     // context of aiming, not a button of their own.
     const am = document.getElementById("taim");
-    const binoCtx = CBZ.game.mode === "city" && !!CBZ.hmBinoculars && !!CBZ.player && !CBZ.player.driving && !CBZ.player.dead;
+    const binoCtx = CBZ.game.mode === "city" && !!CBZ.hmBinoculars && (!CBZ.hmBinoculars.wanted || CBZ.hmBinoculars.wanted()) && !!CBZ.player && !CBZ.player.driving && !CBZ.player.dead;
     if (am) am.style.display = ((armed || binoCtx) && CBZ.fpsSetAim) ? "" : "none";
     const sc = document.getElementById("tscope");
     if (sc) sc.style.display = (armed && CBZ.fpsCanScope && CBZ.fpsCanScope()) ? "" : "none";
