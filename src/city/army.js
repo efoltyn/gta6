@@ -326,6 +326,8 @@
     phone: !!(typeof navigator !== "undefined" && (navigator.maxTouchPoints > 0) && Math.min(W.innerWidth || 9999, W.innerHeight || 9999) < 900),
     load: load, loadKit: loadKit, loadUnits: loadUnits,
     spawnForce: spawnForce, orderForce: orderForce, disband: disband, status: status,
+    // what this force has against the player from now on ("never" | "always" | "wanted")
+    temper: function (F, how) { if (!F) return; F.spec.hostile = how; if (F.rf) F.rf.hostile = how; },
     forces: function () { return handles.slice(); },
     force: function (id) { for (let i = 0; i < handles.length; i++) if (handles[i].id === id) return handles[i]; return null; },
     on: function (fn) { if (typeof fn === "function") listeners.push(fn); return function () { const k = listeners.indexOf(fn); if (k >= 0) listeners.splice(k, 1); }; },

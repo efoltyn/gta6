@@ -460,7 +460,10 @@
         st.airspeed = v = Math.max(C.vminfly, v - C.turnBleed * load * load * dt);
       }
     } else if (onGround && v > 0.5) {
-      yawRate = -clamp1(yIn + rIn) * 0.9 * Math.min(1, v / C.vr);
+      /* THE NOSEWHEEL. It turned by 0.9 * v / vr: at every speed the same circle, sixty metres round for a fighter, with
+         the runway forty-five metres behind the taxiway. Nobody could roll one out of the fort: over the runway and into
+         the bunkers behind it. At a walk it turns in its own length (C.wheel, m); fast, only as hard as the tyres hold. */
+      yawRate = -clamp1(yIn + rIn) * Math.min(v / (C.wheel || 11), 7 / v + 0.03);
     }
     st.heading = (st.heading || 0) + yawRate * dt;
 

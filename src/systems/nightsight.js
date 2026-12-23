@@ -338,7 +338,8 @@
   // (a boarding house is a house by its plan and an inn by its use: it has its lights on)
   function aHouse(l) { const H = CBZ.cityHome, b = l.building; return !!b.home && !(b._house && b._house.use === "inn") && !!(b.isHouse || (H && H.isHouse ? H.isHouse(l) : (b.storeys || 9) <= 2)); }
   // (city/household.js is what its windows say to the street: the same answer in here)
-  function lightsOn(r) { const l = r.l; if (!l) return !r.dark; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
+  // (r is HERE.r: you are in it; else it is a room somebody looks into from the street, and a shop that has shut is dark)
+  function lightsOn(r) { const l = r.l; if (!l) return !r.dark; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (CBZ.household && CBZ.household.shopLit && CBZ.household.shopLit(l) === false) return false; if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
 
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
@@ -451,6 +452,7 @@
   function scale(obs, x, z) {
     const P = CBZ.player && CBZ.player.pos;
     askY = P && Math.abs(P.x - x) < 0.05 && Math.abs(P.z - z) < 0.05 ? P.y : null;
+    if (askY != null && CBZ.hiding && CBZ.hiding.in()) return 0.03;            // (in a wardrobe, under a bed)
     const v = RIG.scale(obs, x, z);
     askY = null;
     return v;

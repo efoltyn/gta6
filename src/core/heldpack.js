@@ -109,7 +109,7 @@
     if (z > src.byteLength * 0.8) {
       // (nothing in it repeats. One the card has goes as it always did: core/batch.js, core/citystream.js)
       h._cbzNoPack = true;
-      if (J.f && h._cbzOn && h._cbzOn.version === h.version) { h._cbzArr = null; h._cbzGone = !!h._cbzGO; CBZ.freedStaticArrays = true; }
+      if (J.f && h._cbzDrop && h._cbzOn && h._cbzOn.version === h.version) { h._cbzArr = null; h._cbzGone = !!h._cbzGO; CBZ.freedStaticArrays = true; }
       return;
     }
     h._cbzZ = { p: J.parts, T: src.constructor, n: src.length, st: J.W ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
@@ -143,8 +143,11 @@
   }
   /* The card has it (core/batch.js goDrop, core/citystream.js dropArray): packed, soon.
      True when that is seen to; false, and the caller throws it away as before. */
-  function after(h) {
+  // (only: it is offered for packing, nobody said it could go. What leaves the card for a while and does not pack
+  // stays here whole; drawn again before its turn came it used to be thrown away as if it had been asked for.)
+  function after(h, only) {
     if (!on()) return false;
+    if (!only) h._cbzDrop = true;
     if (h._cbzZ) return true;
     if (!h._cbzGO && !h._cbzHeld && !hang(h, "array")) return false;
     const a = h._cbzArr; if (!a || h._cbzNoPack || h._cbzPkIndex) return false;
@@ -321,6 +324,37 @@
      the same street (weighed 22 Dec). tools/three/build.mjs hands every buffer in here
      when it is made and when it goes, with the frame it was last drawn in. */
   const CARD = self.__cbzCard, list = []; let cardB = 0, at = 0;
+  /* WHAT LOST ITS CORNERS, by name: { "position of batch-inert < downtown-quayside": times it was
+     left out of a picture }. Said once on the console. The picture is drawn all the same
+     (tools/three/build.mjs), but a thing in this list is a bug: somebody let go of the only copy. */
+  /* THE ONLY COPY STAYS. dispose() takes a shape's corners off the card, and seventy places
+     call it on whatever hangs on the thing they clear away. Where the arrays had been let go of
+     here because the card had them (gpuOnlyAttrs, freeStaticArrays), the shape was then nowhere,
+     and whoever still wore it had nothing to draw: three threw. Such a buffer is not deleted by
+     dispose. When nobody wears the shape any more it goes as everything goes (leave, below:
+     fetched, looked at, packed); on a desktop with the shape itself, when that is collected.
+     CBZ.geoGone(g): dispose, by whoever KNOWS it is his and dead (a freed district). */
+  const gone = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(function (r) { try { if (r.gl.isBuffer(r.b)) r.gl.deleteBuffer(r.b); } catch (e) {} }) : null;
+  const here = function (a) { if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ); const x = Object.getOwnPropertyDescriptor(a, "array"); return !x || !!x.get || !!x.value; };
+  if (CARD) CARD.keep = function (d, a, gl) {
+    if (CARD.force || here(a) || a._cbzQ || a._cbzQn || a._cbzPack || a._cbzPkIndex) return false;
+    if (!CBZ.isMobileDevice) { if (!gone) return false; if (!a._cbzKept) { a._cbzKept = true; gone.register(a, { gl: gl, b: d.buffer }); } }
+    S.kept = (S.kept || 0) + 1; return true;
+  };
+  CBZ.geoGone = function (g) { if (!CARD) { g.dispose(); return; } const was = CARD.force; CARD.force = true; try { g.dispose(); } finally { CARD.force = was; } };
+  // the card has it, as it stands: only then may the array here go
+  CBZ.onCard = function (a) {
+    const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K) return !!a._cbzUploaded;
+    const b = K.get(a); return !!b && !!b.buffer && b.version === a.version;
+  };
+  const LOST = CBZ.lostArrays = {};
+  if (CARD) CARD.lost = function (o, g, a, what) {
+    let n = what + " of " + (o ? o.name || o.type : "?"); for (let p = o && o.parent, k = 0; p && k < 4; p = p.parent) if (p.name) { n += " < " + p.name; k++; }
+    const u = g && g.userData || {}; n += " [" + (g ? g.name || g.type : "?") + (g && g._shared ? " shared" : "") + (g && g._cbzFreed ? " freed" : "") + (a && a._cbzGO ? " card" : "") + (a && a._cbzHeld ? " held" : "") + (a && a._cbzNoPack ? " nopack" : "") + (u.wornKit ? " " + u.wornKit : "") + "]";
+    if (o && CBZ.streamLost && what !== "again") CBZ.streamLost(o);
+    if (LOST[n]) { LOST[n]++; return; } if (Object.keys(LOST).length > 60) return; LOST[n] = 1;
+    console.error("[lost corners] " + n);
+  };
   if (CARD && CBZ.isMobileDevice) {
     CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; };
     CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
@@ -343,16 +377,16 @@
     if (!g || !K.forget) return false;
     if (a._cbzPack) { if (idle > 900 && CBZ.drawPack && CBZ.drawPack.let) { CBZ.drawPack.let(g); if (d.a) K.remove(a); return true; } return false; }
     let own = g.index === a; for (const k in g.attributes) if (g.attributes[k] === a) own = true;
-    if (!own) { K.remove(a); return true; }                                   // (the shape has other corners now)
+    if (!own) { CARD.force = true; try { K.remove(a); } finally { CARD.force = false; } return true; }                                   // (the shape has other corners now)
     if (!past(g, idle)) return false;
     if (!CBZ.geoReuploadable || !CBZ.geoReuploadable(g)) {                      // (on the card alone: it has to be fetched first, a piece at a time)
-      if (!g._cbzBack && CBZ.batchQueueEvict && a === g.attributes.position && a._cbzUploaded) { g._cbzBack = true; CBZ.batchQueueEvict(g, function () { const n = a._cbzOn; return !!n && tick() - n.at > 600; }, function () { g._cbzBack = false; if (d.a) { K.forget(g); flags(g); } }); }
+      if (!g._cbzBack && !(tick() - g._cbzBackAt < 1800) && CBZ.batchQueueEvict && !here(a) && g.attributes.position && g.attributes.position._cbzUploaded) { g._cbzBack = true; CBZ.batchQueueEvict(g, function () { const n = a._cbzOn; return !!n && tick() - n.at > 600; }, function () { g._cbzBack = false; if (d.a && CBZ.geoReuploadable(g)) { K.forget(g); flags(g); } }, function () { g._cbzBack = false; g._cbzBackAt = tick(); }); }      // (it did not come back, or somebody looked at it: again in half a minute)
       return false;
     }
     const now = tick(); for (const k in g.attributes) { const n = g.attributes[k]._cbzOn; if (n && now - n.at < 300) return false; }      // (corners it shares with one that is drawn)
     if (CBZ.drawPack && CBZ.drawPack.let) CBZ.drawPack.let(g);
     K.forget(g); flags(g); S.left = (S.left || 0) + 1;
-    for (const k in g.attributes) if (plain(g.attributes[k])) after(g.attributes[k]); if (g.index && plain(g.index)) after(g.index);      // (whoever keeps it on a shelf of his own keeps it packed)
+    for (const k in g.attributes) if (plain(g.attributes[k])) after(g.attributes[k], true); if (g.index && plain(g.index)) after(g.index, true);      // (whoever keeps it on a shelf of his own keeps it packed)
     return true;
   }
   function sweep() {
@@ -370,8 +404,8 @@
     if (CARD) CARD.t = tick();
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (!play && !fresh.length && !job) return;
-    const t0 = performance.now(), late = dt > 0.045 && !M.tight && !CBZ.cardUp;
-    if (play) { played++; walk(t0 + (late ? 0.1 : 0.3)); sweep(); }
+    const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && !M.tight && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
+    if (play) { played++; walk(t0 + (late ? 0.1 : 0.3)); if (!late || !(played & 7)) sweep(); }
     work(t0 + (CBZ.cardUp ? 8 : late ? 0.2 : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }

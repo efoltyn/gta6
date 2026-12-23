@@ -146,11 +146,20 @@
   const S = { far: 1000, horizon: 1000, near: 160, detail: 1036, reach: 1400, horizonReach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
   let _airSince = 0;
 
+  /* ASKED FOR EVERY CELL AND EVERY JOB (core/citystream.js planTick, core/slice.js: hundreds
+     of times a step, 0.3 ms of it at Rivergate), it is worked out once: as long as it is the
+     same step, the same eye in the same place with the same lens and the same settings,
+     the answer stands. */
+  let _st = -1, _fov = 0, _asp = 0, _fog = 0, _cull = 0, _view = 0, _lx = NaN, _ly = NaN, _lz = NaN, _py = NaN, _lm = 0;
   CBZ.sight = function () {
     const cam = CBZ.camera, P = CBZ.player, pos = P && P.pos;
     const ex = cam ? cam.position.x : (pos ? pos.x : 0);
     const ey = cam ? cam.position.y : (pos ? pos.y : 0);
     const ez = cam ? cam.position.z : (pos ? pos.z : 0);
+    const st = CBZ._matrixOwnStamp || 0, fov = cam ? cam.fov : 0, asp = cam ? cam.aspect : 0, lm = (+CBZ.cityDistantLandmarkFar || 0) + (+CBZ.metroViewFar || 0) * 1e6;
+    if (st === _st && st > 0 && ex === _lx && ey === _ly && ez === _lz && pos && pos.x === S.px && pos.z === S.pz && pos.y === _py && fov === _fov && asp === _asp &&
+        CBZ.cityFogFar === _fog && CBZ.cityCullRadius === _cull && CBZ.memoryView === _view && lm === _lm) return S;
+    _st = st; _lx = ex; _ly = ey; _lz = ez; _py = pos ? pos.y : NaN; _fov = fov; _asp = asp; _fog = CBZ.cityFogFar; _cull = CBZ.cityCullRadius; _view = CBZ.memoryView; _lm = lm;
     S.x = ex; S.y = ey; S.z = ez;
     S.px = pos ? pos.x : ex; S.pz = pos ? pos.z : ez;
     S.eyeOff = Math.hypot(ex - S.px, ez - S.pz);

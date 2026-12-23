@@ -371,7 +371,7 @@
   function lotDoor(l) { return { x: l.building.door.x, z: l.building.door.z }; }
   function randSpot() {
     const a = CBZ.city.arena;
-    const p = a.randomSidewalkPoint ? a.randomSidewalkPoint() : { x: (rng() - 0.5) * 120, z: (rng() - 0.5) * 120 };
+    const p = a.randomSidewalkPoint ? a.randomSidewalkPoint(CBZ.player && CBZ.player.pos) : { x: (rng() - 0.5) * 120, z: (rng() - 0.5) * 120 };
     return { x: p.x, z: p.z };
   }
   // reward = base × notoriety cut × small per-gig roll, rounded to a clean number
@@ -592,7 +592,7 @@
       makeBeacon(j.x, j.z, 0x7ed957);
       // muster your own crew on the block and call the raid in
       if (CBZ.cityPlayerGangDefendTurf) CBZ.cityPlayerGangDefendTurf(j.x, j.z);
-      CBZ.city.note("Get to the block and HOLD it, they're rolling up.", 2.8);
+      fromSet(j, "They're coming for the block. Get down there and stay on it.");
     }
   }
   CBZ.cityAcceptGangContract = acceptGangContract;
@@ -605,7 +605,7 @@
     const total = j.reward + (bonus || 0);
     CBZ.city.addCash(total);
     if (j.respect) CBZ.city.addRespect(j.respect);
-    CBZ.city.note("Crew payout. $" + total + " received.", 2.4, { from: "Liberty Bank", app: "bank" });
+    fromSet(j, "$" + total.toLocaleString("en-US") + ". That's yours. Good work.");
     // notoriety on the street still grows (your name carries)
     gainNotoriety(Math.round(j.reward * 0.45) + 30);
     // climb the crew ladder: bodies + cash kicked up = the promotion currency
@@ -639,7 +639,7 @@
   }
   function failGangContract(j, why) {
     if (!j) return;
-    CBZ.city.note("Crew job blown · " + (why || "you lost it") + ". The set won't be happy.", 2.6, { from: "The Set", app: "missions" });
+    fromSet(j, "That went wrong: " + (why || "you lost it") + ". I had to tell him that.");
     // a botched job sours the crew a touch (they trust you less)
     const c = myCrew();
     if (c && c.kind === "member" && c.memb) c.memb.loyalty = Math.max(0, (c.memb.loyalty || 0.6) - 0.06);
@@ -648,6 +648,11 @@
   }
   CBZ.cityGangContractFail = failGangContract;
 
+  // the man who gave you the job, or whoever runs the set: to your face when he stands there, else he rings
+  function fromSet(j, line) {
+    const P = CBZ.player, w = j && j.by; if (w && !w.dead && w.pos && P && P.pos && Math.hypot(w.pos.x - P.pos.x, w.pos.z - P.pos.z) < 18 && CBZ.citySay) { try { if (CBZ.citySay(w, line, "#ffffff", 3)) return; } catch (e) {} }
+    const c = myCrew(), b = c && c.rec && c.rec.boss, from = w && !w.dead && w.name || b && !b.dead && b.name || (c && c.name) || "The set"; if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: from, text: line, priority: 2 }); } catch (e) {} }
+  }
   function isGangJob(t) { return t && t.indexOf && t.indexOf("gc") === 0; }
   /* THE SET'S WORK, FROM ONE OF THE SET. You check in with a member of the
      crew you ride with (the card's Check in, city/interact.js) and he tells
@@ -664,6 +669,7 @@
     if (!jobs.length) { tell("Nothing for you right now. Stay close."); return false; }
     const j = jobs[(_gcTurn++) % jobs.length];
     tell(String(j.desc || "Work").replace(/\s*·\s*/g, ", ") + ". $" + Math.round(j.reward).toLocaleString("en-US") + " when it's done.");
+    j.by = who || null;
     acceptGangContract(j);
     return !!g.cityJob;
   };
@@ -1131,25 +1137,23 @@
     }
     if (j.type === "gcHit") {
       if (j.target && !j.target.dead) moveMark(j.target);
-      if (j.target && j.target.dead) { CBZ.city.note("Mark's down. The set noticed.", 1.8); finishGangContract(j, 0); }
+      if (j.target && j.target.dead) finishGangContract(j, 0);
     } else if (j.type === "gcCollect") {
       if (j.target && !j.target.dead) moveMark(j.target);
       // collected = you robbed them (took the debt) OR put them in the ground
       if (j.target && (j.target.robbed || j.target.dead)) {
         const clean = j.target.robbed && !j.target.dead;
-        CBZ.city.note(clean ? "Debt squeezed out clean." : "Debt settled the hard way.", 1.8);
         finishGangContract(j, clean ? Math.round(j.reward * 0.2) : 0);   // a clean shakedown pays a touch more
       }
     } else if (j.type === "gcRun") {
       if (!j.got) {
         if (Math.hypot(P.x - j.pickup.x, P.z - j.pickup.z) < 4) {
           j.got = true; makeBeacon(j.dest.x, j.dest.z, 0x7ed957);
-          CBZ.city.note("Product's on you. Run it to the drop, don't get hot.", 2.4);
+          fromSet(j, "You've got it on you? Then straight there, and no police.");
         }
       } else {
         if ((g.wanted | 0) >= 4) { failGangContract(j, "you got too hot carrying the load"); }
         else if (Math.hypot(P.x - j.dest.x, P.z - j.dest.z) < 4) {
-          CBZ.city.note("Product dropped, clean run.", 1.6);
           finishGangContract(j, CBZ.player.driving && (g.wanted | 0) === 0 ? 150 : 0);
         }
       }
@@ -1160,7 +1164,7 @@
       if (j.held && rivals > 0) {
         // a rival corner: you have to run their bodies off before it flips
         j.plant = 0;
-        if (CBZ.now - (j._noteT || 0) > 4000) { j._noteT = CBZ.now; CBZ.city.note(rivals + " still holding the corner, run them off.", 1.6); }
+        if (CBZ.now - (j._noteT || 0) > 4000) { j._noteT = CBZ.now; if (!j._saidN || j._saidN !== rivals) { j._saidN = rivals; fromSet(j, rivals === 1 ? "One of them is still there." : rivals + " of them are still there."); } }
         return;
       }
       // corner is clear (or it was always neutral): plant the flag to claim it
@@ -1169,7 +1173,6 @@
         // a BOSS of his own set actually flips the zone to his colours; a member
         // taking it for an NPC crew just clears it for them (NPC turf is theirs).
         if (j.gangId === "player" && CBZ.cityPlayerGangClaimTurf) CBZ.cityPlayerGangClaimTurf(j.x, j.z);
-        CBZ.city.note("Block taken, it flies the colours now.", 2.0);
         finishGangContract(j, 0);
       } else if (CBZ.workLine) {
         // holding the corner IS the job, so it keeps its time; the readout is
@@ -1183,10 +1186,10 @@
       if (!j.raided && j.t < 50) {
         j.raided = true;
         if (CBZ.cityCrime) CBZ.cityCrime(60, { x: j.x, z: j.z, type: "robbery" });
-        CBZ.city.note("They're here, hold the block!", 2.0);
+        fromSet(j, "They're here!");
       }
       if (!onBlock && CBZ.now - (j._noteT || 0) > 3000) {
-        j._noteT = CBZ.now; CBZ.city.note("Get back on the block, you can't defend it from across town!", 1.8);
+        j._noteT = CBZ.now; if (!j._saidBack) { j._saidBack = true; fromSet(j, "Where are you? You're supposed to be on the block!"); }
       }
       // lost the block? (a rival flipped the zone) → fail
       if (j.zoneId != null && CBZ.cityZoneOwner && CBZ.cityZoneOwner(j.x, j.z) !== j.gangId) {
@@ -1195,7 +1198,7 @@
         if (own && own !== j.gangId) { failGangContract(j, "they overran the block"); return; }
       }
       if (j.t <= 0) {
-        if (onBlock) { CBZ.city.note("Held it. The block's still ours.", 2.0); finishGangContract(j, 0); }
+        if (onBlock) finishGangContract(j, 0);
         else { failGangContract(j, "you weren't there to hold it"); }
       }
     }

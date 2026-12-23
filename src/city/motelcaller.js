@@ -29,6 +29,9 @@
    They knock three times, then they stop knocking: a hollow door gives after two
    kicks, a good one after three, the chain after six.
 
+   IN THE WARDROBE OR UNDER THE BED (city/hiding.js) you are out of their sight. One
+   who saw you go in comes for you; else he looks into it or he does not.
+
    One call at a time, five ticks a second while it is on, nothing otherwise.
 
    API  CBZ.cityMotelCaller
@@ -303,17 +306,23 @@
       if (K.kicks >= need) { force(); phase("in"); }
       return;
     }
-    if (K.ph === "in") { if (r.flat) search(a, dt); else inside(a); }
+    if (K.ph === "in") { if (r.flat) search(a, dt); else inside(a, dt); }
   }
   /* he comes in: to the middle of the room, looks ahead, then round, then the bathroom. The other stays in the doorway */
   const level = function () { return K.r.flat && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.level(K.lot) : 0; };
   function force() { K.d.forced = true; K.d.forcedNight = nightNo(); N().swing(K.r, true); if (K.r.flat && CBZ.cityHomeDoor) CBZ.cityHomeDoor.broken(K.lot); }
   /* a flat has rooms: he goes from one to the next the way anybody walks there (city/pednav.js), stops in each and looks round.
      The other one stands in the doorway */
+  // you are in the wardrobe, or under the bed (city/hiding.js): does he think of it
+  function peek(a, dt) {
+    const H = CBZ.hiding; if (!H || !H.in()) return "";
+    return H.look(a, K.kind, function (p, w) { if (K.cops) stand(p, w, null, true); else if (K.r.flat && CBZ.cityErrand) { p.moveOrder = null; CBZ.cityErrand.go(p, w.x, w.z); } else N().move(p, w, 1.7, null); }, dt);
+  }
   function search(a, dt) {
     const r = K.r, L = K.legs || (K.legs = { i: -1, t: 0, at: false }), into = Math.atan2(-r.nx, -r.nz);
     for (let i = 1; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, K.t < 3 ? K.out[i % 3] : [0, 0.35], 1.4, into);
     for (const p of K.men) if (sees(p)) { found(p); return; }
+    const h = L.i >= 0 || K.t > 2 ? peek(a, dt) : ""; if (h) { if (h === "found") found(a); return; }
     L.t += dt; const q = L.i < 0 ? K.sill : r.look[L.i];
     if (!q && r.up && youIn() && (CBZ.player.pos.y || 0) > r.gy + 1.8) {
       // nobody down here, and a board creaks overhead
@@ -326,7 +335,8 @@
     if (d < 1.1 || L.t > 7) { L.at = L.i >= 0; if (!L.at) L.i = 0; L.t = 0; return; }
     if (K.cops && L.i >= 0) stand(a, w, null, true); else if (L.i < 0 || !CBZ.cityErrand) go(a, r, q, 2, null); else { a.moveOrder = null; CBZ.cityErrand.go(a, w.x, w.z); }
   }
-  function inside(a) {
+  function inside(a, dt) {
+    const h = K.t > 1.6 ? peek(a, dt) : ""; if (h) { K.t -= dt; if (h === "found") found(a); return; }
     const r = K.r, into = Math.atan2(-r.nx, -r.nz), t = K.t, thief = K.kind === "thief", v = thief ? 1.1 : 2.2;
     const leg = t < 1.6 ? [SILL, into] : t < 3.4 ? [ROOM, into] : t < 5.2 ? [thief ? BED : ROOM, into + Math.PI] : t < 7 ? [DEEP, into] : t < 9 ? [BATH, Math.atan2(-r.nz, r.nx)] : null;
     for (let i = 1; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, t < 3 ? OUT[i % 3] : [1.45, 4.25], 1.4, into);

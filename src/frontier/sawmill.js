@@ -20,7 +20,7 @@
   F.sawmill=(A,town,at)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+at.x,Z=town.z+at.z,L=O.mats(),K=new O.Frame(A.root,X,0,Z,0),P=F.millPlan;
-    const M={bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),cut:L.paint(0xb98f5e),plank:L.paint(0xb58f60),plankB:L.paint(0x9c7a50),tin:L.corr(0x767c80),rust:L.paint(0x6e4028),rustB:L.paint(0x57321f),steel:L.paint(0x5d6468),dark:L.paint(0x222528),yellow:L.paint(0xc29422),timber:L.paint(0x4d3d2e),snow:L.paint(0xdfe5ea),red:L.paint(0x9a3226),ember:L.glow(0xff7a28,1.4),lamp:L.glow(0xffe6b8,1)};
+    const M={bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),cut:L.paint(0xb98f5e),plank:L.paint(0xb58f60),plankB:L.paint(0x9c7a50),tin:L.corr(0x767c80),rust:L.paint(0x6e4028),rustB:L.paint(0x57321f),steel:L.paint(0x5d6468),dark:L.paint(0x222528),yellow:L.paint(0xc29422),timber:L.paint(0x4d3d2e),snow:L.paint(0xdfe5ea),red:L.paint(0x9a3226),ember:L.glow(0xff7a28,1.4,true),lamp:L.glow(0xffe6b8,1)};
     const log=(x,y,z,r,len,ax,k)=>{K.cyl(k%3?"bark":"barkB",x,y,z,r,r*.92,len,9,ax==="x"?0:Math.PI/2,ax==="x"?Math.PI/2:0);for(const s of [-1,1])K.cyl("cut",x+(ax==="x"?s*len/2:0),y,z+(ax==="x"?0:s*len/2),r*.88,r*.88,.03,9,ax==="x"?0:Math.PI/2,ax==="x"?Math.PI/2:0);};
     // ---- the deck: three long piles of logs, chocked
     {const [dx,dz,w]=P.deck;for(let p=0;p<3;p++)for(let j=0;j<5;j++)for(let i=0;i<9-j;i++){const r=.27+.09*H(i+p*9,j,3);log(dx+(p-1)*10.4+(i-(8-j)/2)*.66,.34+j*.56,dz+(H(i,j,p)-.5)*.5,r,13.5,"z",i+j);}for(let p=0;p<3;p++){for(const s of [-1,1])K.box("timber",dx+(p-1)*10.4+s*3.2,1.4,dz-3,.22,2.8,.22);K.solid(dx+(p-1)*10.4-3.2,dx+(p-1)*10.4+3.2,dz-6.8,dz+6.8,0,3);K.box("snow",dx+(p-1)*10.4,3.05,dz,3.1,.14,12.6);}}

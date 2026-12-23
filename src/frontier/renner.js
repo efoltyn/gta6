@@ -46,7 +46,7 @@
     ["driver",8,46.6,Math.PI*.9,d=>!d.away&&d.staff&&d.n<20&&!(P.D&&P.D.heir),"driver","driver"],
   ];
   /* ---- inside: the seat or spot a room offers (estate_rooms.js) -> who has it, when */
-  const man=(job,when)=>({job,when,outfit:"security",arm:"Pistol"}),he=k=>[{who:"renner",when:d=>d.he===k,outfit:k==="party"?"tuxedo":k==="bed"?"street":"suit"}];
+  const man=(job,when)=>({job,when,outfit:"henchman",arm:"Pistol"}),he=k=>[{who:"renner",when:d=>d.he===k,outfit:k==="party"?"tuxedo":k==="bed"?"street":"suit"}];
   P.inside={
     "den:desk":he("desk"),"lounge:sofa":he("lounge"),"dining16:head":he("table"),"cards:head":he("cards"),"master:bed":he("bed"),"party:bar":he("party"),
     "cards:1":[{who:"marshal",job:"harbour marshal",outfit:"mariner",when:d=>d.cards&&!(P.D&&P.D.book==="law")}],
@@ -64,7 +64,7 @@
     "count:stand":[man("watchman",d=>d.count)],
   };
   const guard=(ped,q,o)=>{ped._renner=1;ped._rennerPost=q;ped.ammo=60;if(C.cityPostStand)C.cityPostStand(ped,{x:q.x,z:q.z,face:q.face,kind:o.kind||"guard",relaxed:true,job:"Renner's man",tag:"renner:"+o.id,minStars:9,leash:o.leash,threat:(a,r)=>P.threat?P.threat(a,r):null});};
-  const looks=(w,x)=>Object.assign({kind:"security",faction:"renner",archetype:"security",behavior:"defensive",reactivity:.8,outfit:"security",aggr:.62,armed:true,weapon:w,wealth:.45,hp:130},x);
+  const looks=(w,x)=>Object.assign({kind:"security",faction:"renner",archetype:"security",behavior:"defensive",reactivity:.8,outfit:"henchman",aggr:.62,armed:true,weapon:w,wealth:.45,hp:130},x);
   F.rennerLife=S=>{
     const X=P.x,Z=P.z,life=P.life={S,man:null,dead:false,dogs:[],loose:null,rounds:[]};
     if(C.cityStaffPost&&C.cityStaffVenue){

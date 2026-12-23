@@ -6034,7 +6034,8 @@
     this.seatBlend = this.seatLean = this.seatRef = this.selfDrawn = this.setHandLod = this.setHandPose = this.sitting = this.skinSlots =
     this.skinTone = this.slidePose = this.sockets = this.soldier = this.staggerT = this.stanceZ = this.standSide = this.standWay = this.stature =
     this.stoop = this.surrender = this.sway = this.taserT = this.torsoBackZ = this.torsoFrontZ = this.torsoShape = this.traversePose = this.typing =
-    this.winded = this.windup = this.yardCar = undefined;
+    this.winded = this.windup = this.yardCar = this._armTuck = this._blow = this._bpId = this._ffOf = this._ffQ = this._ragDim = this._lookWear =
+    this._lookWR = this.working = this._ease = this._tellK = this.driveSteer = this._say = this._slingAt = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is

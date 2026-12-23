@@ -393,11 +393,11 @@
   }
   // an apron from the waist: a panel in front, its strings tied behind
   // (on: what is on the cloth there, k across 0..20, y 0 at the bib .. 1 at the hem: a colour, or nothing)
-  function apron(M, B, hex, len, bib, on) {
+  function apron(M, B, hex, len, bib, on, over) {
     const was = M.cloth; M.cloth = true;
     const S = B.S, m = B.m, N = 20, R = 7, rows = [], at = (k, y) => (on && on(k, y)) || hex, yT = S.pTop + 0.02 * m, yB = S.hipY * (1 - len), half = 1.25;
     if (bib) for (let r = 0; r < 4; r++) { const t = r / 4, y = lerp(S.shoulderY - 0.17 * m, yT, t), row = []; for (let k = 0; k <= N; k++) { const u = k / N * 2 - 1, th = u * lerp(0.62, half, t * t), p = B.out(y, th, 0.020); row.push([p[0], p[1], p[2], dim(at(k, t * 0.4), 0.96 - 0.05 * Math.abs(u)), 0.35, 0]); } rows.push(row); }
-    for (let r = 0; r <= R; r++) { const t = r / R, y = lerp(yT, yB, t), row = []; for (let k = 0; k <= N; k++) { const u = k / N * 2 - 1, th = u * half, yy = Math.max(y, S.hipY - 0.05), q = B.reach(yy, th) + 0.026 + 0.05 * t * (1 - 0.4 * u * u) + 0.012 * t * Math.sin(k * 1.33); row.push([Math.sin(th) * q, y, Math.cos(th) * q, dim(at(k, 0.4 + 0.6 * t), 0.98 - 0.10 * t - (k === 0 || k === N ? 0.12 : 0)), 0.5, 0.15 * t]); } rows.push(row); }
+    for (let r = 0; r <= R; r++) { const t = r / R, y = lerp(yT, yB, t), row = []; for (let k = 0; k <= N; k++) { const u = k / N * 2 - 1, th = u * half, yy = Math.max(y, S.hipY - 0.05), q = B.reach(yy, th) * (1 + (over || 0) * Math.pow(cl01((S.hipY + 0.05 - y) / (S.hipY * 0.5)), 1.15)) + (over ? 0.060 : 0.026) + 0.05 * t * (1 - 0.4 * u * u) + 0.012 * t * Math.sin(k * 1.33); row.push([Math.sin(th) * q, y, Math.cos(th) * q, dim(at(k, 0.4 + 0.6 * t), 0.98 - 0.10 * t - (k === 0 || k === N ? 0.12 : 0)), 0.5, 0.15 * t]); } rows.push(row); }
     M.sheet(rows, false);
     const s = []; for (let k = 0; k <= 16; k++) s.push(B.out(yT - 0.006 * m, lerp(half - 0.05, TAU - half + 0.05, k / 16), 0.020)); strap(M, s, 0.010 * m, dim(hex, 0.86));
     const b = B.out(yT, Math.PI, 0.032); for (const g of [-1, 1]) { M.cord([b, [b[0] + g * 0.045 * m, b[1] + 0.018 * m, b[2] - 0.018 * m], [b[0] + g * 0.060 * m, b[1] - 0.008 * m, b[2] - 0.012 * m], b], 0.0065 * m, dim(hex, 0.9), 4); M.cord([b, [b[0] + g * 0.02 * m, b[1] - 0.07 * m, b[2] - 0.01 * m], [b[0] + g * 0.032 * m, b[1] - 0.15 * m, b[2] - 0.004 * m]], 0.006 * m, dim(hex, 0.84), 4); }
@@ -483,6 +483,8 @@
     // ---- the trades ----
     apron: { tint: true, build(M, B) { apron(M, B, 0xffffff, 0.40, false); } },
     bibapron: { tint: true, build(M, B) { apron(M, B, 0xffffff, 0.40, true); } },
+    // over a skirt: it stands off as the skirt does (city/clothes.js: a frock's, half way down, a good third wider)
+    pinny: { tint: true, build(M, B) { apron(M, B, 0xffffff, 0.30, false, null, 0.52); } },
     // a butcher's: striped, and it has been a morning
     butcher: { build(M, B) { apron(M, B, 0xe9e6dc, 0.52, true, (k, y) => (hash(k * 7 + 3, Math.round(y * 9)) > 0.80 && y > 0.12 && k > 3 && k < 17 ? 0x7d1f1b : hash(k * 5, Math.round(y * 7) + 9) > 0.84 && y > 0.3 ? 0xa8564c : k % 3 === 0 ? 0x2d4668 : 0)); } },
     // a white coat to the thigh, nothing round the neck

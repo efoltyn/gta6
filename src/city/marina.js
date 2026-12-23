@@ -201,6 +201,8 @@
     if (berths.length) return;
     const A = (CBZ.city && CBZ.city.arena) || CBZ._settlementArena || null;
     if (!A) return;
+    // (Frontier has no marina and no east harbour: its towns' piers, frontier/harbour.js)
+    if (CBZ.frontier && CBZ.frontier.berths) { for (const q of CBZ.frontier.berths()) registerBerth(q); return; }
     const cz = A.center ? A.center.z : 0;
     const EEx = A.maxX + 26;                          // the east seawall line (world.js:1010)
     for (let i = 0; i < 4; i++) {

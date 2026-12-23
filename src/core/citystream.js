@@ -1128,7 +1128,8 @@
       it.o.traverse(function (c) {
         deadObjs.add(c);
         const g = c.geometry;
-        if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) g.dispose();
+        // (the merged blocks of a freed district are his own and dead: the card gives them up at once)
+        if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) { if (g._evictable && CBZ.geoGone) CBZ.geoGone(g); else g.dispose(); }
         const mats = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : null;
         if (mats) for (const m of mats) {
           if (!m) continue;
@@ -1397,6 +1398,8 @@
      at the player's position instead (CBZ.freedStaticArrays says so). */
   // (a phone packs it instead: core/heldpack.js after)
   function dropArray() { if (CBZ.held && CBZ.held.after(this)) return; this.array = null; CBZ.freedStaticArrays = true; }
+  // (_cbzUploaded says it was sent once; a dispose by hand does not take that back. Only what is there now may go here)
+  const onCard = (a) => !CBZ.onCard || CBZ.onCard(a);
   const KEEP = { position: 1 };
   /* opts.merged: a root whose merged meshes nothing far-culls (the prison:
      core/farcull.js is city-only, so no batch there is ever evicted and
@@ -1582,14 +1585,14 @@
                 g.computeBoundingSphere = g.computeBoundingBox = function () {};
                 o.raycast = function () {};
                 const ix = g.index;
-                if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded) dropArray.call(ix); else ix.onUpload(dropArray); }
+                if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded && onCard(ix)) dropArray.call(ix); else ix.onUpload(dropArray); }
               }
               else if (o.raycast === window.THREE.Mesh.prototype.raycast) o.raycast = raycastBare;
               for (const k in g.attributes) {
                 if (KEEP[k] && !gpuOnly) continue;
                 const a = g.attributes[k];
                 if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !hasArray(a)) continue;
-                if (a._cbzUploaded) dropArray.call(a); else a.onUpload(dropArray);
+                if (a._cbzUploaded && onCard(a)) dropArray.call(a); else a.onUpload(dropArray);
                 n++;
               }
             }
@@ -1923,8 +1926,22 @@
   // ahead counts as nearer), what is in view now (done now), what goes
   // `ms` (with force): stop after so long and answer false, to be asked again (a parcel is
   // never left half built; what is built is not asked for twice)
+  /* A PIECE OF A DISTRICT HAS LOST ITS CORNERS (core/heldpack.js CBZ.lostArrays; it should never
+     be): it is not drawn, and it would be missing for good. The district is let go of and built
+     again, as soon as you are not standing in it; twice at the most. */
+  const lost = new Set();
+  CBZ.streamLost = function (o) { const j = jobOf(o); if (!j || !j.fn || j.noFree || j.own || (j._mended || 0) > 1 || (j.state !== "built" && j.state !== "parked")) return false; lost.add(j); return true; };
+  function mend() {
+    const P = CBZ.player && CBZ.player.pos;
+    for (const j of lost) {
+      if (!P || !j.rect || j.state === "queued") { lost.delete(j); continue; }
+      if (!(jobDist(j, P.x, P.z) > 36)) continue;
+      lost.delete(j); j._mended = (j._mended || 0) + 1; CBZ.streamStats.mended = (CBZ.streamStats.mended || 0) + 1; freeJob(j); return;
+    }
+  }
   function planTick(force, ms) {
     const s = CBZ.slice; if (!s || !s.stream) return;
+    if (lost.size) mend();
     const P = CBZ.player; if (!P || !P.pos) return;
     const t0 = performance.now();
     const dx = P.pos.x - s.x, dz = P.pos.z - s.z;

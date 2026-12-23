@@ -246,7 +246,7 @@
   const HALF = [[0.20, 0.55], [0.20, 0.38], [0.22, 0.14]];   // half width, half height of the mass he aims at
   // (walk: a tactical pace in formation, eyes out; march: a route march with
   // kit, far from the enemy; run and rush: under fire or catching up)
-  const SPEED = { walk: 1.45, march: 1.75, rush: 4.2, crawl: 0.45, run: 3.4 };
+  const SPEED = { walk: 1.45, march: 1.75, rush: 4.2, crawl: 0.45, run: 3.4, after: 4.7 };       // (after: behind one man, nobody shooting: as fast as a man in his kit goes)
   const SIGHT_R = 700;                       // nobody is looked for past this (cfg.sight: less, where a host says so)
 
   // an army's morale record, in CBZ.brain.morale.armyStep's shape
@@ -2947,7 +2947,7 @@
         const po = G.post[r];
         // a man moves in his posture: up to run, flat to crawl
         if (m !== MOVE.crawl && m !== MOVE.step && po !== POST.stand) { setPost(r, POST.stand, true); G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; continue; }
-        let sp = m === MOVE.rush ? SPEED.rush : m === MOVE.run ? (I.wave && l === LIFE.alive ? 4.3 : SPEED.run) : m === MOVE.crawl ? (dn ? 0.3 : po === POST.prone ? SPEED.crawl : 0.9) :
+        let sp = m === MOVE.rush ? SPEED.rush : m === MOVE.run ? (I.wave && l === LIFE.alive ? 4.3 : G.sqd[r] >= 0 && SQ.oK[G.sqd[r]] === 4 && SQ.fast[G.sqd[r]] ? SPEED.after : SPEED.run) : m === MOVE.crawl ? (dn ? 0.3 : po === POST.prone ? SPEED.crawl : 0.9) :
           m === MOVE.march ? SPEED.march : m === MOVE.step ? (po === POST.kneel ? 0.9 : 1.5) : m === MOVE.drag ? 1.0 : m === MOVE.glide ? 1.9 : SPEED.walk;
         if (!dn) sp *= 0.55 + 0.45 * Math.min(1, G.cap[r] / 0.8);
         let dx = G.gx[r] - G.x[r], dz = G.gz[r] - G.z[r];
@@ -3453,7 +3453,7 @@
              walked, half the squad at a time, 0.85 m a second: on the dunes the first shot fell after fifty
              to seventy-five seconds of men kneeling on empty sand.) */
           const ln = Math.hypot(fx, fz) || 1, hx = G.x[lead] + fx / ln * 10, hz = G.z[lead] + fz / ln * 10, wd = Math.hypot(o.x - hx, o.z - hz);
-          SQ.fast[sq] = I.simT - SQ.lastC[sq] > 8 && (wd > 170 || !lineClear(hx, hAt(hx, hz) + 1.7, hz, o.x, hAt(o.x, o.z) + 1.5, o.z)) ? 1 : 0;
+          SQ.fast[sq] = I.simT - SQ.lastC[sq] > (o.press ? 4 : 8) && (wd > (o.press ? 90 : 170) || !lineClear(hx, hAt(hx, hz) + 1.7, hz, o.x, hAt(o.x, o.z) + 1.5, o.z)) ? 1 : 0;
           /* WHO COMES FOR ONE MAN does not creep along three hundred metres of houses he cannot see through: all of
              them, at a run, to the corner from where he can. (Five stars, r74: from where their trucks had stopped
              they took two minutes to come within ninety metres of him.) */
@@ -3463,7 +3463,7 @@
           return;
         }
         SQ.task[sq] = TASK.advance;
-        SQ.bound[sq] = 0; SQ.fast[sq] = o.press && I.simT - SQ.lastC[sq] > 8 ? 1 : 0;
+        SQ.bound[sq] = 0; SQ.fast[sq] = o.press && I.simT - SQ.lastC[sq] > 4 ? 1 : 0;
         return;
       }
       // in contact
@@ -3491,7 +3491,10 @@
         if (I.simT - SQ.boundT[sq] > 8) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
         return;
       }
-      if (nt && nFight >= 3 && !I.lane && !massOf(sq, D) && I.simT - SQ.fireT[sq] > 25 && I.simT - SQ.contact[sq] > 25 && dTh > 40) {
+      // (not after one man: a hundred and fifty metres off him they went round him at a hundred and twenty, and stayed a
+      // hundred and fifty metres off, for as long as they had not seen him: he sat in a house. On, to the house)
+      if (o.press && blind && dTh > 42) { SQ.task[sq] = TASK.advance; SQ.bound[sq] = 0; SQ.fast[sq] = 1; return; }
+      if (nt && !o.press && nFight >= 3 && !I.lane && !massOf(sq, D) && I.simT - SQ.fireT[sq] > 25 && I.simT - SQ.contact[sq] > 25 && dTh > 40) {
         const ax = cx - SQ.thx[sq], az = cz - SQ.thz[sq], al = Math.hypot(ax, az) || 1;
         // the side: the one the squad already stands toward, off its own army's
         // middle, across the line to the threat (the outer squads go round the outside)

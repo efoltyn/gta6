@@ -166,6 +166,33 @@
     return true;
   }
 
+  /* HOW HARD THE STEP IS: CBZ.stepLoad(), for whoever has thinking to put off.
+       0  the game's own step (all updaters, the draw not counted) is within its time
+       1  it has been over STEP_MS for a second: think half as often about whoever is
+          far, behind him or out of his sight
+       2  and still over it a second and a half later: a third as often, and work that
+          can wait (maps, ways, a look round where nobody stands) one after the other
+     It falls back a step at a time, each after three seconds well within the time. What
+     it is never for: drawing less, moving somebody in jerks or leaving him out, whoever
+     is within 20 m, and the man who aims at him. A world on the fixed step always hears
+     0: there every machine has to come to the same day. */
+  const STEP_MS = 12, STEP_EASY = 9;
+  let load = 0, stepAvg = 0, heavyT = 0, easyT = 0;
+  function weigh(ms, dt) {
+    if (!(dt > 0)) return;
+    stepAvg += (Math.min(ms, 60) - stepAvg) * Math.min(1, dt / 0.5);      // (one long step, a house being built, is not a hard moment)
+    if (stepAvg > STEP_MS) {
+      easyT = 0; heavyT += dt;
+      if (load < 2 && heavyT > (load ? 1.5 : 1)) { load++; heavyT = 0; }
+    } else {
+      heavyT = 0;
+      if (stepAvg > STEP_EASY) easyT = 0;
+      else if (load && (easyT += dt) > 3) { load--; easyT = 0; }
+    }
+  }
+  CBZ.stepLoad = function () { return load; };
+  CBZ.stepLoadStats = function () { return { load: load, ms: Math.round(stepAvg * 10) / 10 }; };
+
   function loop(t) {
     if (pendingU.length || pendingA.length) settleFrameLists();
     /* LOOP HOLD (tools only — inert in play, undefined by default). While
@@ -258,6 +285,7 @@
        The variable path below is untouched and is still what the city and the
        prison run. FIXED_STEP_V1=false puts survival back on it too, live. */
     // updaters are wrapped so a single throw can NEVER freeze the loop
+    const step0 = performance.now();
     if (g.state === "playing" && fixed) {
       const n = fixed.consume(realDt);
       const step = 1 / fixed.hz();
@@ -292,6 +320,8 @@
     for (let ai = 0, an = alws.length; ai < an; ai++) {
       try { alws[ai].fn(dt); } catch (err) { console.error("[always]", err); }
     }
+    if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
+    else weigh(performance.now() - step0, CBZ.wallDt);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
        RENDER_FRAMES=false (?cfg_RENDER_FRAMES=0) runs the whole game with no
@@ -393,6 +423,7 @@
     else if (CBZ.slowmo > 0) { CBZ.slowmo = Math.max(0, CBZ.slowmo - dt); scale = 0.32; }
     const sdt = Math.min(dt, WORLD_MAX) * scale;
     CBZ.feelDt = CBZ.feelMotion ? Math.min(dt, (g.mode === "city") ? FEEL_MAX_CITY : FEEL_MAX_OTHER) * scale : sdt;
+    const step0 = performance.now();
     if (g.state === "playing") {
       g.elapsed += sdt;
       if (CBZ.fixedStep) { CBZ.fixedStep.tick++; CBZ.survNetTick = CBZ.fixedStep.tick; }
@@ -401,5 +432,6 @@
     for (const a of CBZ.always) {
       try { a.fn(sdt); } catch (err) { console.error("[always]", err); }
     }
+    if (g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) weigh(performance.now() - step0, dt);      // (who measures the game step by step measures it as it is played)
   };
 })();

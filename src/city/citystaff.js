@@ -257,6 +257,10 @@
       // a stale build-time coordinate.
       at: spec.at || null,
       pose: spec.pose || null,
+      // HE COMES WITH THE THING HE STANDS ON (a boat's crew: city/captain.js). His station is the hull you stand on
+      // yourself: never six metres off, never out of your sight, so by the rule below he never came at all, and the
+      // skipper sailed alone. The hull was not there a moment ago; whoever is aboard her is there with her, once.
+      came: !!spec.came,
       near: spec.near != null ? +spec.near : 170,
       far: spec.far != null ? +spec.far : 320,
       ped: null, adopted: false, lost: false, fails: 0,
@@ -286,6 +290,14 @@
     return p;
   }
 
+  /* THE SHOP HE WORKS IN HAS SHUT (city/shopnight.js). A bank's tellers stood at their windows in the dark, behind a
+     locked door, till the next morning. They go when nobody looks, as they came; the watchmen stay. */
+  function wentHome(p) {
+    const SN = CBZ.shopNight, A = CBZ.city && CBZ.city.arena; if (!SN || !A || p.adopt || p.at || /guard|watch|security/i.test(p.job || "")) return false;
+    if (p._inA !== A || p._inN !== (A.shopLots || []).length) { p._inA = A; p._inN = (A.shopLots || []).length; p._in = p.lot || SN.at(p.x, p.z); }
+    return !!p._in && SN.shut(p._in);
+  }
+
   function man(p) {
     // (a) BIND TO THE WORLD FIRST. contracts.js's law: never spawn a body the
     //     simulation already runs. boatyard's broker IS marina's broker.
@@ -312,7 +324,7 @@
     // camera faces, so he is posted there unconditionally (maxDistance was
     // 1e9: a desk you drove straight at was "in view" from 170 m in, refused
     // all the way, and manned only once you were inside and turned round).
-    if (CBZ.npcMintSafe && !CBZ.npcMintSafe(p.x, p.z, 6)) return false;
+    if (!p.came && CBZ.npcMintSafe && !CBZ.npcMintSafe(p.x, p.z, 6)) return false;
 
     // PIN ONLY WHAT STANDS. peds.js's posted-staff brain roots a body at its
     // slot and returns from move() BEFORE the seated branch, so pinning a body
@@ -329,11 +341,12 @@
     const o = { pin: !willSeat, face: p.face, src: "staff:" + p.venue, job: p.job, aggr: 0.12, armed: false };
     if (p.archetype) o.archetype = p.archetype;
     if (p.opts) for (const k in p.opts) o[k] = p.opts[k];
+    if (p.came) o.allowVisibleSpawn = true;                    // (drawn from his first frame)
     if (o.seed) { if (CBZ.seedStream) o.rng = CBZ.seedStream(o.seed); delete o.seed; }          // somebody in particular: the same face each time (city/neighbours.js)
     let ped = null;
     try { ped = CBZ.cityPostNpc(p.x, p.z, o); } catch (e) { ped = null; }
     if (!ped) { p.fails++; return false; }
-    ped._venueStaff = p.venue;
+    ped._venueStaff = p.venue; p.came = false;
     if (p.job) ped.job = p.job;               // TRUTHFUL job: the Lv.N pill reads it
     if (p.pose && CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, p.pose); } catch (e) {} }
 
@@ -389,6 +402,7 @@
         if (roster && !ped._dormant && roster.indexOf(ped) < 0) { dropPost(p, "swept"); continue; }
         if (ped.player || ped.driving) continue;   // somebody else owns this body now
         const dx = ped.pos ? ped.pos.x - P.x : p.x - P.x, dz = ped.pos ? ped.pos.z - P.z : p.z - P.z;
+        if (!ped.surrender && !ped.rage && !ped._keepFree && wentHome(p) && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) { dropPost(p, "home"); continue; }
         const far = Math.max(p.far, Math.max(p.near, minNear) + 40);
         if (dx * dx + dz * dz > far * far && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) dropPost(p, "far");
         continue;
@@ -396,7 +410,7 @@
       if (p.lost || manned >= MAN_PER_TICK) continue;
       postAt(p);
       const dx = p.x - P.x, dz = p.z - P.z, near = Math.max(p.near, minNear);
-      if (dx * dx + dz * dz > near * near) continue;
+      if (dx * dx + dz * dz > near * near || wentHome(p)) continue;
       if (t0 && manned > 0 && performance.now() - t0 > 3.0) continue;
       // THE CAP KEEPS THE NEAREST. At VENUE_STAFF_MAX a post round you used to
       // wait behind bodies still standing at desks 300 m back; the farthest of

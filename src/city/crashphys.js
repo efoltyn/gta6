@@ -55,6 +55,14 @@
     apc:    { kg: 14000, h: 1.35, t: 2.10, K: 14, b: 1 },
     tank:   { kg: 62000, h: 1.25, t: 2.80, K: 40, b: 1.1 },
     motorcycle: { kg: 230, h: 0.55, t: 0.3, K: 0.5, b: 0.5 },
+    /* a car of which there is one folds in its own way (by its detailStyle, vehicles.js
+       metalOf): the Saetta is a tub of carbon, and what it does not take the wall gives back
+       to whoever sits in it; the Lido is a skin of aluminium over four tubes; the Obelisk
+       is long and has a metre and a half of hood to spend; the Massiv folds the other one */
+    saetta:  { own: true, kg: 1290, h: 0.42, t: 1.72, K: 1.45, b: 0.42 },
+    lido:    { own: true, kg: 1090, h: 0.48, t: 1.38, K: 0.60, b: 0.46, bare: true },
+    obelisk: { own: true, kg: 2750, h: 0.60, t: 1.73, K: 1.25, b: 0.52 },
+    massiv:  { own: true, kg: 2680, h: 0.86, t: 1.70, K: 2.1, b: 0.72 },
   };
   const DEF = BODY.sedan;
   const body = (kind) => BODY[kind] || DEF;
@@ -459,7 +467,7 @@
     let e = dv * (w.belt ? (w.bag ? 0.8 : 1) : 1 + (w.rear ? 0.45 : 0.65) * clamp((dv - 6) / 6, 0, 1));
     if (w.face === "rear") e *= 0.62;                                                     // the seat catches him
     if (w.near) e = e * 1.25 + (w.intr || 0) * 22;
-    if (w.rolls) e += Math.min(w.rolls, 2) * (w.belt ? 0.8 : 3);
+    if (w.rolls) e += Math.min(w.rolls, 2) * (w.bare ? 7 : w.belt ? 0.8 : 3);            // (no roof over him: his head is what it rolls on)
     if (w.face === "under") e *= 1.15;                                                     // straight up the spine: neither belt nor bag is in the way of that
     const h = Math.max(0, e - 12); out.harm = (3 * Math.max(0, e - 6) + 0.35 * h * h) * (0.8 + 0.4 * w.u);
     out.out = w.belt ? null : w.face === "front" && !w.rear && dv > (w.open ? 5.5 : w.hole ? 10 : 14) ? "front" : w.open && dv > 5.5 ? "side" : w.rolls && w.hole && w.u < 0.45 ? "side" : null;

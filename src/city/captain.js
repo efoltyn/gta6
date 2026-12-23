@@ -619,7 +619,7 @@
       const p = CBZ.cityStaffPost({
         venue: "captain", id: "captain:" + flag() + ":" + (postSeq++),
         job: r.job, archetype: "laborer",
-        x: car.pos.x, z: car.pos.z, face: st.face || 0,
+        x: car.pos.x, z: car.pos.z, face: st.face || 0, came: true,
         at: function () { return car.pos; },
         alive: function () { return !!(car.group && car.group.parent) && !car.dead; },
         opts: { wealth: r.wealth, outfit: r.outfit, aggr: 0.12, seaRank: r.rank, seaCrew: true },
@@ -1034,6 +1034,8 @@
       const crates = premium ? 5 : 3;
       o.cargo = { from: a, to: b, n: crates, pay: Math.round(Math.max(520, Math.min(3400, crates * 210 + dist * 0.6)) * (premium ? 1.7 : 1)) };
     }
+    // (yesterday's fare, if he waits today: city/fare.js)
+    const fetch = !premium && CBZ.fare ? CBZ.fare.offer(ds) : null; if (fetch) o.charter = fetch;
     const fg = fishingGrounds();
     if (fg) o.fish = { at: fg, want: 4 };
     const wk = findWreck();
@@ -1048,9 +1050,9 @@
   function endVoyage() { if (voyage) { voyage = null; } }
   function startCharter(off) {
     if (!CBZ.mission || !CBZ.mission.start) return;
-    const kind = { kind: "charter", ped: off.ped, from: off.from, to: off.to, aboard: false };
+    const kind = { kind: "charter", ped: off.ped || null, from: off.from, to: off.to, aboard: false, fetch: !!off.fetch }, nm = String(off.ped ? off.ped.name || "" : off.name || "");
     const m = CBZ.mission.start({
-      id: "captain_charter", title: "Charter: " + (off.ped.name || "a fare"), exclusive: true,
+      id: "captain_charter", title: "Charter: " + (nm || "a fare"), exclusive: true,
       giver: "The chart table", reward: off.fare,
       stages: [
         { id: "pickup", text: "Bring her alongside at " + off.from.name, goal: "reach", at: { x: off.from.x, z: off.from.z }, radius: 22 },
@@ -1059,14 +1061,17 @@
       ],
       onComplete: function () {
         nCharters++;
-        disembark(kind.ped, off.to);
+        disembark(kind.ped, off.to); if (CBZ.fare) { try { CBZ.fare.ashore(kind, off); } catch (e) {} }
         more("That's the fare ashore, " + money(off.fare) + ".");
         endVoyage();
       },
-      onFail: function () { if (kind.aboard) disembark(kind.ped, null); endVoyage(); },
+      onFail: function () { if (kind.aboard) disembark(kind.ped, null); if (CBZ.fare) { try { CBZ.fare.lost(kind); } catch (e) {} } endVoyage(); },
     });
-    kind.m = m; voyage = kind; offWeGo((off.ped.name ? String(off.ped.name).split(" ")[0] : "Your fare") + " is waiting at " + off.from.name + ". I'll take her in.");
+    kind.m = m; voyage = kind; offWeGo((nm ? nm.split(" ")[0] : "Your fare") + " is waiting at " + off.from.name + ". I'll take her in.");
   }
+  // the mate asks, and he says "We go" (city/fare.js)
+  CBZ.captainDocks = function () { return docks(); };
+  CBZ.captainFetch = function () { const o = !voyage && boat && CBZ.fare ? CBZ.fare.offer(docks()) : null; if (!o) return false; startCharter(o); return true; };
   function disembark(ped, dock) {
     if (!ped || ped.dead) return;
     if (CBZ.cityUnseat) { try { CBZ.cityUnseat(ped, { state: "walk" }); } catch (e) {} }
@@ -1249,7 +1254,7 @@
       options: [
         { id: "cv-charter", slot: "e",
           canShow: function () { return !voyage && offers && !!offers.charter; },
-          label: function () { const o = offers.charter; return "Charter " + money(o.fare); },
+          label: function () { const o = offers.charter; return o.fetch ? "Fetch " + String(o.name || "him").split(" ")[0] + ", " + money(o.fare) : "Charter " + money(o.fare); },
           onSelect: function () { if (offers && offers.charter) startCharter(offers.charter); } },
         { id: "cv-cargo", slot: "i",
           canShow: function () { return !voyage && offers && !!offers.cargo; },
@@ -1371,6 +1376,7 @@
     const st = voyage.m.stageId ? voyage.m.stageId() : null;
     const P = CBZ.player;
     if (voyage.kind === "charter") {
+      if (voyage.fetch && CBZ.fare) { try { CBZ.fare.tick(voyage, boat, dt); } catch (e) {} if (!voyage.ped) return; }      // (he is there when she comes in sight)
       if (st === "board" && (!voyage.ped || voyage.ped.dead)) { voyage.m.fail("your fare is gone"); return; }
       if (st === "board" && voyage.from &&
           Math.hypot(voyage.ped.pos.x - voyage.from.x, voyage.ped.pos.z - voyage.from.z) > 130) {

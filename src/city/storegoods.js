@@ -1450,7 +1450,7 @@
       name: name, price: priceOf(name), slot: sl,
       // rung up: the goods in your bag the way the counter menu hands them over
       onPay: function () { sl.held = Math.max(0, (sl.held | 0) - 1); if (CBZ.cityShopAcquire) CBZ.cityShopAcquire(lot, name, 1, { free: true, bought: true }); },
-      onSteal: function () { sl.held = Math.max(0, (sl.held | 0) - 1); if (CBZ.cityShopAcquire) CBZ.cityShopAcquire(lot, name, 1, { free: true }); },
+      onSteal: function () { sl.held = Math.max(0, (sl.held | 0) - 1); if (CBZ.shopNight) CBZ.shopNight.took(lot, name, 1); if (CBZ.cityShopAcquire) CBZ.cityShopAcquire(lot, name, 1, { free: true }); },
       // back on the shelf (put back, or you went down with it)
       onReturn: function () { restoreSlot(sl); },
     };

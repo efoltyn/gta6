@@ -732,7 +732,7 @@
     L.tgt = L.st >= 2 ? F.open * (0.90 + 0.10 * L.lean) : F.latch;
     L.stale = L.st === 3 && !H.gone && H.stage < 0;          // the bay first: nobody is to see an empty hole
     if (L.stale) return;
-    if (L.st === 3 && !H.gone) { const f = L.fly || { x: 0, y: 1, z: 0 }; EB.lose(H, f.x, f.y, f.z, f.w); prune(e); }
+    if (L.st === 3 && !H.gone) { const f = L.fly || { x: 0, y: 1, z: 0 }; EB.lose(H, f.x, f.y, f.z, L.quiet ? false : f.w); prune(e); }         // (quiet: it was gone when the car was put away)
   }
   // does any of this mesh lie between these two stations of the car?
   function zSpan(e, r, z0, z1) {
@@ -1509,7 +1509,7 @@
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);   // a proxied car (carinstances.js) takes its dents as its real self
     if (!car) return;
     const e = entryFor(car, false);
-    if (e) release(e, false);
+    if (e) release(e, false); else if (CBZ.carGlass) CBZ.carGlass.resetCar(car);      // (only its windows were out: new glass is part of putting it right)
   };
   // =========================================================================
   //  PER-PANE CAR GLASS FRACTURE & SHATTER (CBZ.carGlass)
@@ -2285,6 +2285,17 @@
       });
       return n;
     },
+    // as somebody left it: which panes are out (2) and which are crazed (1), without a sound or a splinter
+    state: function (car) { const st = car && _cgState.get(car), o = {}; let n = 0; if (st) st.panes.forEach(function (p, k) { if (p.broken || p.crazed) { o[k] = p.broken ? 2 : 1; n++; } }); return n ? o : null; },
+    put: function (car, S) {
+      if (dead || !car || !car.group || !S) return; const st = ensureCarGlass(car); if (!st) return; let leaf = false;
+      st.panes.forEach(function (p, k) {
+        const q = S[k]; if (!q) return; if (p.isDoor || p.isLid) leaf = true;
+        if (q === 2) { p.broken = true; p.hp = 0; if (p.mesh) { p.mesh.visible = false; p.mesh.userData._cbzBroken = true; } }
+        else if (!p.crazed) { p.crazed = true; p.hp = Math.min(p.hp, 1.0); if (p.mesh) { ensurePaneUVs(p.mesh.geometry); p.mesh.material = laminatedCrazeMat(p.origMat); } }
+      });
+      if (leaf && CBZ.carDoorRigSplit) { try { CBZ.carDoorRigSplit(car, true); } catch (e) {} }
+    },
     burnOut: function (car) {
       const st = car && _cgState.get(car);
       if (!st) return;
@@ -2333,6 +2344,62 @@
     for (let i = damaged.length - 1; i >= 0; i--) release(damaged[i], true);
     damaged.length = 0;
     if (CBZ.engineBay) CBZ.engineBay.poolsReset();
+  };
+
+  /* ============================================================
+     A WRECK PUT AWAY IS A WRECK TAKEN OUT AGAIN. A garage kept a car's name, its paint and
+     what was bolted to it, so a night in the garage mended everything for nothing. What
+     has happened to a car is not much: its last dozen blows in its own frame, which parts
+     broke, how the motor is, which tyres and panes are gone.
+       pack(car) -> plain numbers for a save, or null: nothing is wrong with it
+       put(car, rec)   the same car again, quietly (once its body is built)
+       sig(car)        one short word that changes when something else breaks or is mended
+     ============================================================ */
+  const r3 = function (v) { return Math.round(v * 1000) / 1000; }, a3 = function (v) { return [r3(v.x), r3(v.y), r3(v.z)]; }, v3 = function (a) { return new THREE.Vector3(a[0], a[1], a[2]); };
+  const round = function (o) { if (typeof o === "number") return r3(o); if (Array.isArray(o)) return o.map(round); if (o && typeof o === "object") { const q = {}; for (const k in o) if (typeof o[k] !== "function" && o[k] !== undefined) q[k] = round(o[k]); return q; } return o; };
+  const HURT = ["front", "rear", "left", "right", "postD"];
+  function sound(P) { if (!P) return true; for (const k in P) { const v = P[k]; if (k === "bumpX") continue; if (typeof v === "number" ? v : typeof v === "boolean" ? v : Array.isArray(v) ? v.some(function (q) { return !!q; }) : v && typeof v === "object" ? Object.keys(v).some(function (q) { return !!v[q]; }) : false) return false; } return true; }
+  CBZ.carWreck = {
+    sig: function (car) { const e = ledgerOf(car), P = car._parts, G = CBZ.carGlass.state(car); return [car.engineHp == null ? 100 : Math.round(car.engineHp), car._flats | 0, e ? e.hitN | 0 : 0, sound(P) ? 0 : JSON.stringify(round(P)).length + (P.lamps | 0) * 7 + (P.gone | 0) * 31, G ? Object.keys(G).length : 0].join("."); },
+    pack: function (car) {
+      if (!car || !car.group) return null; const e = ledgerOf(car), hp = car.engineHp == null ? 100 : car.engineHp, C = car._crash, o = {}; let n = 0;
+      if (hp < 99) { o.hp = Math.max(0, Math.round(hp)); n++; } if (car._flats) { o.flats = car._flats | 0; n++; } if (!sound(car._parts)) { o.parts = round(car._parts); n++; }
+      if (C && HURT.some(function (k) { return C[k] > 0.005; })) { o.crash = {}; for (const k of HURT) if (C[k]) o.crash[k] = r3(C[k]); if (C.postF) o.crash.postF = C.postF; }
+      if (e && e.hits && e.hits.length) { n++; o.hits = e.hits.map(function (h) { return { p: a3(h.p), n: a3(h.n), t: a3(h.t), v: [h.st, h.sq, h.R, h.amp, h.cz, h.cy].map(r3), f: h.fold ? round(h.fold) : 0, b: h.both ? 1 : 0 }; }); o.sum = [e.front, e.rear, e.sideL, e.sideR, e.total].map(r3); if (e.lids) { o.lids = {}; for (const k in e.lids) if (e.lids[k].st) o.lids[k] = e.lids[k].st; } }
+      const G = CBZ.carGlass.state(car); if (G) { o.glass = G; n++; }
+      return n ? o : null;
+    },
+    // the one word both garages use: what is wrong with it now, kept on the car's record
+    keep: function (car, rec) { const w = CBZ.carWreck.sig(car); if (car._wreckSig === w) return false; const first = car._wreckSig == null; car._wreckSig = w; if (first && rec.wreck) return false; const p = CBZ.carWreck.pack(car); if (p) { car._kept = true; rec.wreck = p; if (car._wreckRec) car._wreckRec = car._wreckPut = p; return true; } if (!rec.wreck) return false; delete rec.wreck; return true; },
+    put: function (car, rec) {
+      if (!car || !rec) return false; car._wreckRec = rec;
+      const go = function (c) {
+        const w = c._wreckRec, first = c._wreckPut !== w; if (!w || !c.group) return; if (c._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(c);
+        // (built again after it was shed: what has happened to it since stands, only the metal is laid once more)
+        if (first) {
+          c._wreckPut = w; c.engineHp = w.hp != null ? w.hp : 100; if (w.flats) c._flats = (c._flats | 0) | w.flats; if (w.parts) c._parts = Object.assign(CBZ.crashPhys.newParts(), JSON.parse(JSON.stringify(w.parts)));
+          if (w.crash) { const C = c._crash || (c._crash = { front: 0, rear: 0, left: 0, right: 0, post: null, postF: "front", postD: 0, T: 0, dvx: 0, dvz: 0, dw: 0, on: false, still: false, daze: 0, hard: 0, a: 0, p: 0, y: 0, aids: 0 }); Object.assign(C, w.crash); }
+          c._wreckSig = null;
+        }
+        if (c._flats && CBZ.cityTyresShow) CBZ.cityTyresShow(c); if (dead || !(w.hits || w.parts || w.glass) || !ensureScratch()) return;
+        try {
+          const grp = c.group, root = (grp.userData && grp.userData.carVisual) || grp; grp.updateWorldMatrix(true, true);
+          if (w.hits || w.parts) {
+            const old = entryFor(c, false); if (old) { const P = c._parts, C = Object.assign({}, c._crash || {}); release(old, false); c._parts = P; if (c._crash) Object.assign(c._crash, C); }
+            const e = entryFor(c, true); snapshot(e, root); findMats(e, root); e.nudged = true; c._kept = true;
+            if (w.hits) {
+              e.hits = w.hits.map(function (h, i) { return { i: i + 1, p: v3(h.p), n: v3(h.n), t: v3(h.t), st: h.v[0], sq: h.v[1], R: h.v[2], amp: h.v[3], cz: h.v[4], cy: h.v[5], fold: h.f || null, both: !!h.b }; }); e.hitN = e.hits.length; e.behind = true;
+              for (const h of e.hits) if (h.fold) { if (h.fold.side) e.lined = true; foldWheels(e, root, h.fold); }
+              const q = w.sum || []; e.front = q[0] || 0; e.rear = q[1] || 0; e.sideL = q[2] || 0; e.sideR = q[3] || 0; e.total = q[4] || 0; if (e.total >= BEND_THRESHOLD) bendChassis(e, root, dimsOf(grp));
+              if (w.lids && CBZ.engineBay) for (const end in w.lids) if (CBZ.engineBay.has(c, end)) (e.lids || (e.lids = {}))[end] = { st: w.lids[end], H: null, ang: 0, vel: 0, tgt: 0, ph: rng() * 6.28, lean: rng(), wind: 2.4 + rng() * 2.6, end: end, stale: true, quiet: true };
+            }
+            e.due = 1;
+          }
+          if (w.glass) CBZ.carGlass.put(c, w.glass);
+        } catch (err) { CBZ.carWreck.failed = String(err && err.stack || err).slice(0, 300); }
+      };
+      if (CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(car, go); else go(car); return true;
+    },
   };
 
   // step one car's fade-back-to-pristine over FADE_T: lerps every deformed

@@ -147,6 +147,7 @@
       k.renderOrder = q.mesh.renderOrder; k.userData.brokenLamp = true; q.mesh.parent.add(k); k.updateMatrixWorld(true); st(e).add.push(k);
       e.meshes.push({ mesh: k, orig: null, bsr: null, base: q.base, n: e.hitN || 0, extra: true });
     }
+    if (head) takeOut(e, [(p) => p[0] * s, (p) => p[2] * z - d.length * 0.2], (o) => !!o.material._lampGlass);          // and the glass that lay over it
     if (got.length) crumbs(e, s * d.width * 0.37, d.height * 0.42, z * (d.length / 2 - 0.1));
   }
   // ---- MIRRORS: everything that stands out past the doors by the windscreen
