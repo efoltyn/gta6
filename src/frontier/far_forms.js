@@ -1,12 +1,12 @@
-/* What stands at the kerbs and in the fields of Frontier, seen from down the road.
+/* What stands at the kerbs and in the fields, seen from down the road.
 
-   THE CARS. A phone builds the body of a parked car when one is sixty metres from it, ten of them at a time, and before that
-   there was nothing: a car fifty pixels long came out of the air. A body for every car out to the haze is no answer (forty of
-   them cost five milliseconds a step and sixty draws). So a parked car without a body is drawn in two hundred triangles: its
-   own roof line, belt line, widths and wheels, measured off the real one (far_car_shapes.js), in its own paint, where it
-   stands. All of them are ONE mesh, a place in it for each car, written once when it comes and once when it goes; where the
-   place is, two vectors say, so a car on the road whose body is not built yet is in it too. The frame a car's body is drawn,
-   its far form is not.
+   THE CARS (in Gang City as in Frontier). A phone builds the body of a parked car when one is sixty metres from it, ten of them
+   at a time, and before that there was nothing: a car fifty pixels long came out of the air. A body for every car out to the
+   haze is no answer (forty of them cost five milliseconds a step and sixty draws). So a car without a body is drawn in two
+   hundred triangles: its own roof line, belt line, widths and wheels, measured off the real one (far_car_shapes.js), in its own
+   paint, where it stands. All of them are ONE draw: the shapes are a small texture, a row a shape, and each car is an instance
+   that says which row. A frame draws those in its picture, the nearest first if there are more than there are places. Nobody
+   steps them. The frame a car's body is drawn, its far form is not. From the air, and past the haze, there are none.
 
    THE MOTELS. One is ninety meshes, and stands once one is within three hundred metres. From there to the haze it is its own
    court in a thousand triangles (far_motel.js), one pool for all twenty-one; its sign is lit at night as the real one is.
@@ -14,11 +14,12 @@
    THE ANIMALS. A deer appeared at ninety or a hundred and thirty metres. Past that ring it is drawn as itself standing still:
    the body of its kind, everything in it one mesh, a pool for each kind (city/wildlife.js moves it as it always did).
 
+     CBZ.farForms.has(car)     is this car seen in its far form now (it holds a place: drawn if it is in the picture)
      CBZ.farForms.stats()      how many of each */
 (function(C){
   "use strict";
-  const F=C&&C.frontier,THREE=window.THREE;if(!F||!THREE||!C.onAlways)return;
-  const SLOTS=96,PAINT={2:[.082,.128,.165],3:[.45,.47,.47],4:[.34,.04,.055],5:[.013,.014,.016],6:[.2,.205,.21],7:[.03,.033,.038]},g=C.game||{};
+  const F=C&&C.frontier,THREE=window.THREE;if(!C||!THREE||!C.onAlways||!C.farCarShapes)return;      // (F: only Frontier has its motels and its herds)
+  const PLACES={phone:200,tablet:280,desktop:420}[C.deviceClass]||420,PAINT={2:[.082,.128,.165],3:[.45,.47,.47],4:[.34,.04,.055],5:[.013,.014,.016],6:[.2,.205,.21],7:[.03,.033,.038]},g=C.game||{};
   // ---- a car's far form: [x,y,z ×3, nx,ny,nz, kind] a triangle, in metres, its nose at +z
   const FORMS=new Map();
   function form(name){
@@ -43,53 +44,69 @@
     for(let i=0;i<4;i+=2)for(const s of [1,-1])for(const [k,R,x] of [[5,wh[i+1]/100,mid+.012],[6,wh[i+1]/190,mid+.024]]){const zc=wh[i]/100,yc=wh[i+1]/100,pt=a=>[s*x,yc+R*Math.sin(a),zc+R*Math.cos(a)];for(let j=1;j<7;j++){const A=pt(0),B=pt(j*.7854),D=pt((j+1)*.7854);f.push(...A,...(s>0?D:B),...(s>0?B:D),s,0,0,k);}}
     f=Float32Array.from(f);FORMS.set(r,f);return f;
   }
-  // ---- the one mesh
-  let M=null,TRI=0,used=0;const slot=new Map(),free=[],hex=new THREE.Color(),AT=[];
-  for(let i=0;i<SLOTS*2;i++)AT.push(new THREE.Vector4());
+  // ---- the one draw: every shape a row of this texture, every corner a texel (where it is; which way it faces and what it is made of)
+  let M=null,TRI=0,SH=null,ROW=null;
+  function shapes(){
+    ROW=new Map();const L=[];for(const k in C.farCarShapes){const f=form(k);if(!f)continue;let i=L.indexOf(f);if(i<0){i=L.length;L.push(f);TRI=Math.max(TRI,f.length/13);}ROW.set(k,i);}
+    const W=TRI*3,D=new Float32Array(W*L.length*4),q=v=>Math.round((v+1)*63.5);
+    L.forEach((f,r)=>{for(let t=0,o=r*W*4;t<f.length;t+=13)for(let v=0;v<3;v++,o+=4){D[o]=f[t+v*3];D[o+1]=f[t+v*3+1];D[o+2]=f[t+v*3+2];D[o+3]=f[t+12]*2097152+q(f[t+9])*16384+q(f[t+10])*128+q(f[t+11]);}});
+    SH=new THREE.DataTexture(D,W,L.length,THREE.RGBAFormat,THREE.FloatType);SH.needsUpdate=true;
+  }
   function mesh(root){
     if(M&&M.parent===root)return M;
-    if(!TRI)for(const k in C.farCarShapes||{}){const f=form(k);if(f)TRI=Math.max(TRI,f.length/13);}
-    const n=SLOTS*TRI*3,G=new THREE.BufferGeometry(),S=new Uint8Array(n);for(let i=0;i<n;i++)S[i]=i/(TRI*3)|0;
-    G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(n*3),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(n*3),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(n*3),3,true));
-    for(const k in G.attributes)G.attributes[k].setUsage(THREE.DynamicDrawUsage);G.setAttribute("aSlot",new THREE.BufferAttribute(S,1));
-    G.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1e5);G.boundingBox=new THREE.Box3(new THREE.Vector3(-1e5,-1e3,-1e5),new THREE.Vector3(1e5,1e3,1e5));G.setDrawRange(0,0);
-    const m=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-cars"});
-    m.onBeforeCompile=s=>{s.uniforms.uAt={value:AT};
-      s.vertexShader="attribute float aSlot;uniform vec4 uAt["+SLOTS*2+"];vec3 turnBy(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}\n"+s.vertexShader
-        .replace("#include <beginnormal_vertex>","#include <beginnormal_vertex>\nint slotI=int(aSlot+.5)*2;objectNormal=turnBy(uAt[slotI+1],objectNormal);")
-        .replace("#include <begin_vertex>","vec3 transformed=turnBy(uAt[slotI+1],position)+uAt[slotI].xyz;");};
-    m.customProgramCacheKey=()=>"frontier-far-cars";
-    M=new THREE.Mesh(G,m);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.visible=false;M.raycast=()=>{};root.add(M);
-    slot.clear();free.length=0;used=0;return M;
+    if(!SH)shapes();if(M){M.geometry.dispose();M.dispose&&M.dispose();}
+    const n=TRI*3,G=new THREE.BufferGeometry(),K=new Float32Array(n);for(let i=0;i<n;i++)K[i]=i;
+    G.setAttribute("position",new THREE.BufferAttribute(new Int8Array(n*3),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(n*3),3,true));G.setAttribute("aCorner",new THREE.BufferAttribute(K,1));
+    G.setAttribute("aCar",new THREE.InstancedBufferAttribute(new Uint8Array(PLACES*4),4));G.attributes.aCar.setUsage(THREE.DynamicDrawUsage);      // (its paint, its row)
+    G.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.8,0),3.6);G.boundingBox=new THREE.Box3(new THREE.Vector3(-1.4,0,-3.4),new THREE.Vector3(1.4,2.6,3.4));
+    const m=MAT||(MAT=new THREE.MeshLambertMaterial({name:"far-cars"})),pal=[1,2,3,4,5,6,7].map(k=>PAINT[k]?"vec3("+PAINT[k].map(v=>v.toFixed(3)).join()+")":"p");
+    m.userData.cbzInstanceBounded=true;
+    m.onBeforeCompile=s=>{s.uniforms.uShape={value:SH};
+      s.vertexShader="attribute float aCorner;attribute vec4 aCar;uniform highp sampler2D uShape;varying vec3 vCar;\n"+s.vertexShader
+        .replace("#include <beginnormal_vertex>","vec4 cs=texelFetch(uShape,ivec2(int(aCorner+.5),int(aCar.w+.5)),0);float ck=floor(cs.w/2097152.),cn=cs.w-ck*2097152.;vec3 objectNormal=vec3(floor(cn/16384.),floor(mod(cn,16384.)/128.),mod(cn,128.))/63.5-1.;\n"
+          +"vec3 p=aCar.rgb/255.;p*=p;int ci=int(ck+.5);vCar="+[1,2,3,4,5,6].map((k,i)=>"ci<="+k+"?"+pal[i]+":").join("")+pal[6]+";")
+        .replace("#include <begin_vertex>","vec3 transformed=cs.xyz;");
+      s.fragmentShader="varying vec3 vCar;\n"+s.fragmentShader.replace("#include <color_fragment>","diffuseColor.rgb=vCar;");};
+    m.customProgramCacheKey=()=>"far-cars-2";
+    M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=()=>{};root.add(M);
+    return M;
   }
-  function wrote(i,all){const A=M.geometry.attributes,n=TRI*9;for(const k of all?["position","normal","color"]:["position"]){A[k].addUpdateRange(i*n,n);A[k].needsUpdate=true;}}
-  function put(c,i){
-    const f=form(c.model.name),A=M.geometry.attributes,p=A.position.array,n=A.normal.array,k=A.color.array,h=c.group.userData.paintHex;let o=i*TRI*9;const end=o+TRI*9;
-    hex.setHex(h!=null?h:c.color!=null?c.color:0x808890);const paint=[hex.r,hex.g,hex.b];
-    for(let t=0;t<f.length;t+=13){const q=PAINT[f[t+12]]||paint;for(let v=0;v<3;v++)for(let w=0;w<3;w++,o++){p[o]=f[t+v*3+w];n[o]=f[t+9+w]*127;k[o]=Math.min(255,q[w]*255);}}
-    p.fill(0,o,end);wrote(i,true);
-  }
-  function drop(c,s){const n=TRI*9;M.geometry.attributes.position.array.fill(0,s.i*n,(s.i+1)*n);wrote(s.i);free.push(s.i);slot.delete(c);}
-  let pass=0,shown=0;
+  let MAT=null,pass=0,shown=0,held=0;const IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
   function cars(root,V){
-    const L=C.cityCars;if(!L||!C.farCarShapes)return;mesh(root);pass++;shown=0;const far=V.far+14,far2=far*far;
+    const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);pass++;shown=held=0;IN.length=OUT.length=0;const far=Math.min(V.far+14,900),far2=far*far;
+    pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,sx=2.8*cam.projectionMatrix.elements[0],sy=2.8*cam.projectionMatrix.elements[5];
     for(let i=0;i<L.length;i++){
       const c=L[i],G=c&&c.group;if(!G||c.dead||c.player||c._proxy||G.visible&&!c._deferred||!G.parent||!c.model)continue;
-      const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(d2>far2||!c._deferred&&d2<2500||!form(c.model.name))continue;      // (one that has its body and is hidden close by, is hidden)
-      let s=slot.get(c);const h=G.userData.paintHex;
-      if(!s){const at=free.length?free.pop():used<SLOTS?used++:-1;if(at<0)continue;s={i:at,h,n:0};slot.set(c,s);put(c,at);}
-      else if(s.h!==h){s.h=h;put(c,s.i);}
-      AT[s.i*2].set(p.x,p.y,p.z,0);const q=G.quaternion;AT[s.i*2+1].set(q.x,q.y,q.z,q.w);s.n=pass;shown++;
+      const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(d2>far2||!c._deferred&&d2<2500||!ROW.has(c.model.name))continue;      // (one that has its body and is hidden close by, is hidden)
+      c._farD=d2;const w=e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15],m=Math.max(w,0)*1.12;
+      (w>-2.8&&Math.abs(e[0]*p.x+e[4]*p.y+e[8]*p.z+e[12])<m+sx&&Math.abs(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])<m+sy?IN:OUT).push(c);
     }
-    for(const [c,s] of slot)if(s.n!==pass)drop(c,s);
-    M.geometry.setDrawRange(0,used*TRI*3);M.visible=shown>0;
+    if(IN.length>PLACES){IN.sort(near);IN.length=PLACES;}
+    const room=PLACES-IN.length;if(OUT.length>room){OUT.sort(near);OUT.length=room;}
+    // what is written is what has changed: a kerb one stands before costs nothing
+    const I=M.instanceMatrix.array,Q=M.geometry.attributes.aCar.array;let moved=IN.length!==M.count,painted=moved;
+    for(let i=0,o=0,k=0;i<IN.length;i++,o+=16,k+=4){
+      const c=IN[i],G=c.group,h=G.userData.paintHex!=null?G.userData.paintHex:c.color!=null?c.color:0x808890,t=T;c._farPass=pass;t.compose(G.position,G.quaternion,ONE);const a=t.elements;
+      for(let j=0;j<16;j++){const v=Math.fround(a[j]);if(I[o+j]!==v){I[o+j]=v;moved=true;}}
+      let P=tint.get(h);
+      if(!P){hex.setHex(h);tint.set(h,P=[hex.r,hex.g,hex.b].map(v=>Math.round(Math.sqrt(Math.min(1,v))*255)));}
+      const r=ROW.get(c.model.name);if(Q[k]!==P[0]||Q[k+1]!==P[1]||Q[k+2]!==P[2]||Q[k+3]!==r){Q[k]=P[0];Q[k+1]=P[1];Q[k+2]=P[2];Q[k+3]=r;painted=true;}
+    }
+    for(const c of OUT)c._farPass=pass;
+    shown=IN.length;held=shown+OUT.length;M.count=shown;M.visible=shown>0;
+    if(moved&&shown){const A=M.instanceMatrix;A.clearUpdateRanges&&A.clearUpdateRanges();A.addUpdateRange(0,shown*16);A.needsUpdate=true;}
+    if(painted&&shown){const A=M.geometry.attributes.aCar;A.clearUpdateRanges&&A.clearUpdateRanges();A.addUpdateRange(0,shown*4);A.needsUpdate=true;}
+    IN.length=OUT.length=0;
   }
+  const T=new THREE.Matrix4(),ONE=new THREE.Vector3(1,1,1),hex=new THREE.Color(),tint=new Map();
+  let live=false;                                                    // (the pool was drawn in the frame before: not from the air, not in another world)
+  const has=c=>live&&!!c&&c._farPass===pass;
 
   // ---- the motels
   let L=null,NT=null;
   function motelMesh(root){
     if(L&&L.parent===root)return L;
-    const D=C.farMotel;if(!D||!F.motels)return null;const P=[],N=[],K=[],Gw=[],a=hex.clone(),b=hex.clone();
+    const D=C.farMotel;if(!D||!F||!F.motels)return null;const P=[],N=[],K=[],Gw=[],a=hex.clone(),b=hex.clone();
     for(const [c,glow,t] of D){a.setHex(c);b.setHex(glow);for(let i=0;i<t.length;i+=9){const q=t.slice(i,i+9).map(v=>v/100),u=[q[3]-q[0],q[4]-q[1],q[5]-q[2]],w=[q[6]-q[0],q[7]-q[1],q[8]-q[2]],n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n)||1;P.push(...q);for(let k=0;k<3;k++){N.push(n[0]/l*127,n[1]/l*127,n[2]/l*127);K.push(a.r*255,a.g*255,a.b*255);Gw.push(b.r*255,b.g*255,b.b*255);}}}
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));G.setAttribute("aGlow",new THREE.BufferAttribute(new Uint8Array(Gw),3,true));
     const m=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-motels"});NT={value:0};
@@ -147,9 +164,9 @@
   // after every pool has said what it draws itself this frame (city/carinstances.js, 999.5)
   // (from the air everything is under six pixels before it is a car: nothing far is drawn)
   C.onAlways(999.55,dt=>{
-    const A=C.city&&C.city.arena,V=C.sight&&C.sight();if(!A||!A.root||!V||g.mode!=="city")return;
-    if(V.airborne){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;return;}
-    motels(A.root,V);cars(A.root,V);herd(A.root,V,Math.min(.1,dt||.016));
+    const A=C.city&&C.city.arena,V=C.sight&&C.sight();live=!!(A&&A.root&&V&&g.mode==="city"&&!V.airborne);
+    if(!live){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;return;}
+    cars(A.root,V);if(F){motels(A.root,V);herd(A.root,V,Math.min(.1,dt||.016));}
   });
-  C.farForms={stats:()=>({motels:L&&L.visible?L.count:0,cars:shown,places:used,tris:used*TRI,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
+  C.farForms={has,stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
 })(window.CBZ);
