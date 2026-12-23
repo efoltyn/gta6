@@ -13,14 +13,15 @@
      Q   THIS: the verbs of the thing you are looking at (a person, a car, a
          counter, your own car while you drive), in one short column beside
          it: the obvious one first and biggest, then the few that fit this
-         person right now, then "More" for the rest.
+         person right now.
 
    LAYOUT (owner 2026-09-29: "look how stupid the buttons look when you press
    someone"). It was eight pills on a CSS circle of fixed radius: they
    overlapped one another and sat on the man's face. Now the pills are
    measured, then laid out by systems/touch_layout.js verbColumn: one column
    beside his body (never over his head), on screen, off every other control.
-   At most three verbs plus More (tools/verb-cluster-layout-check.mjs).
+   Three verbs at the most is the rule, and there is no "More": what follows
+   from a verb comes after it (city/interactions.js `next`).
 
    The wheel is not a menu that names systems. It is the thing's own verbs
    (Hire, Rob, Follow, Attack...), beside the thing.
@@ -54,8 +55,7 @@
   if (!CBZ || CBZ.verbWheel) return;
   const g = CBZ.game;
 
-  const MAX = 10;              // everything a thing offers, "More" included
-  const FEW = 3;               // verbs shown before "More" (the likely one + two)
+  const MAX = 6;               // (three is the rule; whoever still has more shows them, and audit() tells of it)
   const HOLD_PICK = 0.28;      // s: a Q held this long is hold-and-release
   const STEER = 22;            // px of mouse travel before a verb is highlighted
   const STEP = 34;             // px of mouse travel per verb down the column
@@ -63,7 +63,7 @@
   const WALK_OFF = 1.4;        // x REACH: past this the verbs close
 
   const W = {
-    open: false, cand: null, all: [], items: [], sel: -1, more: false,
+    open: false, cand: null, all: [], items: [], sel: -1,
     held: false, t0: 0, my: 0,
     sizes: null,
     closedAt: 0, closedT: null,
@@ -132,8 +132,7 @@
   }
   function visible() {
     const all = W.all;
-    if (W.more || all.length <= FEW + 1) return all.slice(0, MAX);
-    return all.slice(0, FEW).concat([{ more: true, label: "More" }]);
+    return all.slice(0, MAX);
   }
 
   // ---- DOM -------------------------------------------------------------------
@@ -154,7 +153,7 @@
     return root;
   }
   // THE LOOK is css/city.css's (CBZ.cityVerbCluster: .vcluster.placed of
-  // .vpill, the likely verb as .lead, "More" as .more). This file fills it,
+  // .vpill, the likely verb as .lead). This file fills it,
   // measures it, places every pill and routes the input.
   function wire(b, i) {
     let touchAt = -1e9;
@@ -166,7 +165,7 @@
     const touch = !!CBZ.touchMode;
     W.items = visible();
     const rows = W.items.map(function (it, i) {
-      return { key: touch ? "" : String(i + 1), proposal: it.label, label: it.label, bad: it.bad, more: !!it.more };
+      return { key: touch ? "" : String(i + 1), proposal: it.label, label: it.label, bad: it.bad };
     });
     ring.innerHTML = CBZ.cityVerbCluster(rows, { placed: true });
     let who = "";
@@ -195,7 +194,7 @@
     if (!cand || !ii || !ii.wheelOf || !live()) return false;
     const all = rank(ii.wheelOf(cand).slice(0, 16), cand);
     if (!all.length) return false;
-    W.cand = cand; W.all = all; W.more = false; W.open = true; W.my = 0;
+    W.cand = cand; W.all = all; W.open = true; W.my = 0;
     if (!build()) { W.open = false; W.cand = null; return false; }
     place();
     if (ii.refresh) ii.refresh();          // the card steps back while the verbs are up
@@ -221,14 +220,13 @@
   }
   function close() {
     if (W.open) { W.closedAt = Date.now(); W.closedT = W.cand && W.cand.t; }
-    W.open = false; W.cand = null; W.all = []; W.items = []; W.sel = -1; W.held = false; W.more = false;
+    W.open = false; W.cand = null; W.all = []; W.items = []; W.sel = -1; W.held = false;
     if (root) { root.style.display = "none"; }
     const ii = I(); if (ii && ii.refresh) ii.refresh();
   }
   function fire(i) {
     if (!W.open) return;
     const it = W.items[i];
-    if (it && it.more) { W.more = true; build(); place(); return; }
     const cand = W.cand;
     close();
     W.closedT = null;                      // a verb was chosen: the next tap is a new tap
@@ -245,7 +243,7 @@
   let placed = "";
   function place() {
     if (!root || !W.cand || !W.sizes) return; const at = CBZ.wordPlace ? CBZ.wordPlace() : null; if (!at) return;
-    const h = window.innerHeight || 600, touch = !!CBZ.touchMode, key = at.x + "," + at.y + "," + h + "," + btns.length + (W.more ? "m" : ""); if (key === placed && root.style.visibility === "") return; placed = key;
+    const h = window.innerHeight || 600, touch = !!CBZ.touchMode, key = at.x + "," + at.y + "," + h + "," + btns.length; if (key === placed && root.style.visibility === "") return; placed = key;
     const gap = touch ? 8 : 5, S = W.sizes, top = touch ? 44 : at.y, floor = touch ? at.y : h - 12, cols = [[]]; let used = 0;
     for (let i = 0; i < S.length; i++) { const need = S[i].h + (cols[cols.length - 1].length ? gap : 0); if (used + need > floor - top - (touch ? 24 : 0) && cols[cols.length - 1].length) { cols.push([]); used = 0; } used += S[i].h + (cols[cols.length - 1].length ? gap : 0); cols[cols.length - 1].push(i); }
     let x = at.x, peak = at.y;
@@ -298,7 +296,7 @@
     if (String(e.key || "").toLowerCase() !== "q" || !W.open || !W.held) return;
     W.held = false;
     if (now() - W.t0 < HOLD_PICK) return;          // a tap: the verbs stay up
-    if (W.sel >= 0 && !(W.items[W.sel] && W.items[W.sel].more)) fire(W.sel); else close();   // hold-and-release
+    if (W.sel >= 0) fire(W.sel); else close();   // hold-and-release
   }, true);
 
   // the mouse steers the highlight down the column; the camera holds still
@@ -344,8 +342,8 @@
     isOpen: function () { return W.open; },
     justClosed: function () { return Date.now() - W.closedAt < RETAP_MS; },      // (the tap that closed it does not open it again)
     audit: function () {
-      return { open: W.open, verbs: W.items.map(function (it) { return it.more ? "More" : short(it.label); }),
-        all: W.all.length, more: W.more, sel: W.sel,
+      return { open: W.open, verbs: W.items.map(function (it) { return short(it.label); }),
+        all: W.all.length, over: W.all.length > 3, sel: W.sel,
       };
     },
   };

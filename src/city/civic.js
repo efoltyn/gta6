@@ -709,19 +709,6 @@
     const n = CBZ.cityGangStrength ? CBZ.cityGangStrength(gang) : (gang.members ? gang.members.length : 0);
     return Math.round(700 + n * 55);
   }
-  function informLabel() {
-    const gang = namedGang();
-    if (!gang) return "The informant desk" + dim("no crew on file");
-    if ((st().informed[gang.id] || -1) >= day()) return "The informant desk" + dim("you already gave them " + gang.name + " today");
-    return "Give evidence on " + gang.name + " " + fmt$(bounty(gang)) + dim("they will find out");
-  }
-  function informNext() {
-    const l = gangList();
-    if (!l.length) { say("No open files.", 2); return; }
-    st().gangIdx = (st().gangIdx + 1) % l.length;
-    note("File pulled: " + l[st().gangIdx % l.length].name + ".", 1.8);
-    repaint();
-  }
   function inform() {
     if (!screened("federal")) return;
     const gang = namedGang();
@@ -784,18 +771,6 @@
     if (!o || !o.length) return null;
     return o[st().officeIdx % o.length];
   }
-  function fileLabel() {
-    const o = offices();
-    if (!o) return "File for office" + dim("the filing window is not open");
-    if (!o.length) return "File for office" + dim("no seat is up for election");
-    const x = pickedOffice();
-    const bits = [];
-    if (x.fee != null) bits.push("fee " + fmt$(x.fee));
-    if (x.sigsNeeded != null) bits.push(x.sigsNeeded + " signatures");
-    if (x.daysLeft != null) bits.push(x.daysLeft + "d to the vote");
-    if (!x.canFile && x.why) bits.push(x.why);
-    return "File for " + (x.title || "office") + (x.name ? " of " + x.name : "") + dim(bits.join(" · "));
-  }
   function fileForOffice() {
     if (!screened("cityannex")) return;
     const R = run();
@@ -817,11 +792,12 @@
     }
     repaint();
   }
-  function nextOffice() {
-    const o = offices();
-    if (!o || !o.length) { say("Nothing is up for election right now.", 2.2); return; }
-    st().officeIdx = (st().officeIdx + 1) % o.length;
-    repaint();
+  // the seats one can run for, the smallest first; behind the first two the higher ones
+  function seats() {
+    const all = offices() || [], L = all.slice().sort(function (a, b) { return (b.canFile ? 1 : 0) - (a.canFile ? 1 : 0) || (a.fee || 0) - (b.fee || 0); });
+    const row = function (x) { return { id: "seat-" + x.id, label: (x.title || "Office") + (x.fee ? " " + fmt$(x.fee) : ""), fn: function () { st().officeIdx = all.indexOf(x); fileForOffice(); } }; };
+    const page = function (q) { return q.length <= 3 ? q.map(row) : q.slice(0, 2).map(row).concat([{ id: "seat-up", label: "Higher office", next: function () { return page(q.slice(2)); } }]); };
+    return page(L);
   }
 
   // ---- THE PLATFORM: two −1..1 sliders, said in plain language ------------
@@ -861,35 +837,15 @@
     if (!R || !R.state) return null;
     try { const s = R.state(); return (s && s.platform) || null; } catch (e) { return null; }
   }
-  function taxLabel() {
-    const lp = livePlatform();
-    const v = lp ? lp.tax : st().tax;
-    return "Platform · tax: " + TAX_STEPS[stepIdx(TAX_STEPS, v)].s +
-      dim(run() && run().pledge ? "press to change" : "no race to pledge to yet");
-  }
-  function polLabel() {
-    const lp = livePlatform();
-    const v = lp ? lp.police : st().police;
-    return "Platform · police: " + POL_STEPS[stepIdx(POL_STEPS, v)].s +
-      dim(run() && run().pledge ? "press to change" : "no race to pledge to yet");
-  }
-  function cycleTax() {
-    const s = st();
-    s.tax = TAX_STEPS[(stepIdx(TAX_STEPS, s.tax) + 1) % TAX_STEPS.length].v;
-    const r = pledgeNow();
-    if (!r) note("Noted, but there's no race to pledge it to yet.", 2.2);
-    else if (r.ok === false) { note(r.why || "That cannot be pledged yet.", 2.6); }
-    else note("Platform filed: " + TAX_STEPS[stepIdx(TAX_STEPS, s.tax)].s + ".", 2);
-    repaint();
-  }
-  function cyclePolice() {
-    const s = st();
-    s.police = POL_STEPS[(stepIdx(POL_STEPS, s.police) + 1) % POL_STEPS.length].v;
-    const r = pledgeNow();
-    if (!r) note("Noted, but there's no race to pledge it to yet.", 2.2);
-    else if (r.ok === false) { note(r.why || "That cannot be pledged yet.", 2.6); }
-    else note("Platform filed: " + POL_STEPS[stepIdx(POL_STEPS, s.police)].s + ".", 2);
-    repaint();
+  // what he promises: one step down or up at a time, and what it now says is told
+  function platform() {
+    const s = st(), side = function (key, L, down, up) {
+      const live = livePlatform(), i = stepIdx(L, live ? live[key] : s[key]), go = function (k) { return function () {
+        s[key] = L[k].v; const r = pledgeNow(); note(!r ? "Noted, but there's no race to pledge it to yet." : r.ok === false ? r.why || "That cannot be pledged yet." : "Platform filed: " + L[stepIdx(L, s[key])].s + ".", 2.4);
+      }; };
+      return function () { return [i > 0 && { id: key + "-down", label: down, fn: go(i - 1) }, i < L.length - 1 && { id: key + "-up", label: up, fn: go(i + 1) }].filter(Boolean); };
+    };
+    return [{ id: "plat-tax", label: "Taxes", next: side("tax", TAX_STEPS, "Lower", "Raise") }, { id: "plat-police", label: "Police", next: side("police", POL_STEPS, "Fewer", "More police") }];
   }
 
   // ============================================================
@@ -999,51 +955,33 @@
   function serviceRows(kind) {
     switch (kind) {
       case "courthouse": {
-        const s = [
-          { key: "f", label: fineLabel(), fn: payFine, note: "settles wanted.js's real heat" },
-          { key: "c", label: recordsLabel(), fn: pullRecord, note: "a real officeholder's real file" },
-        ];
+        const s = [{ key: "f", label: fineLabel(), fn: payFine }, { key: "c", label: recordsLabel(), fn: pullRecord }];
         const seat = canPardon() ? holdsSeat() : null;
-        if (seat) s.push({ key: "p", label: "Sign the pardon" + dim("as " + titleOf(seat.rec)), fn: signPardon });
+        if (seat) s.push({ key: "p", label: "Sign pardon", fn: signPardon });
         return s;
       }
+      // a number first; once it is called the window does the rest
       case "dmv": {
-        const s = [
-          { key: "t", label: qLabel(), fn: takeTicket, note: "the queue is the mechanic" },
-          { key: "n", label: regLabel(), fn: registerCar, note: "writes car.stolen / car.owned" },
-        ];
-        if (run() && run().rig) s.push({ key: "m", label: "Bribe clerk " + fmt$(RIG_COST) + dim("a crime"), fn: rigRecords });
+        const t = q(), up = !!(t && t.called && !t.done), s = [up ? { key: "n", label: regLabel(), fn: registerCar } : { key: "t", label: qLabel(), fn: takeTicket }];
+        if (run() && run().rig) s.push({ key: "m", label: "Bribe " + fmt$(RIG_COST), fn: rigRecords });
         return s;
       }
       case "library":
-        return [
-          { key: "a", label: archiveLabel(), fn: startRead, note: "timed, interruptible, seeded" },
-          { key: "o", label: rollsLabel(), fn: readRolls, note: "elections.js's real blocs" },
-        ];
+        return [{ key: "a", label: archiveLabel(), fn: startRead }, { key: "o", label: rollsLabel(), fn: readRolls }];
       case "postoffice": {
-        const s = [{ key: "d", label: runLabel(), fn: takeRun, note: "core/mission.js, bound to a real lot" }];
+        const s = [{ key: "d", label: runLabel(), fn: takeRun }];
         if (mailItems().length) s.push({ key: "m", label: mailLabel(), fn: collectMail });
         return s;
       }
+      // evidence, and then on whom: the three that pay best and have not been given today
       case "federal": {
-        const s = [
-          { key: "i", label: informLabel(), fn: inform, note: "real gang treasury + real hostility" },
-        ];
-        if (gangList().length > 1) s.push({ key: "n", label: "Next crew" + dim("pull the next file"), fn: informNext });
+        const l = gangList(), left = l.filter(function (x) { return (st().informed[x.id] || -1) < day(); }).sort(function (a, b) { return bounty(b) - bounty(a); }).slice(0, 3);
+        const s = [{ key: "i", label: "Give evidence", fn: left.length ? null : inform, next: left.length ? function () { return left.map(function (x) { return { id: "on-" + x.id, label: x.name + " " + fmt$(bounty(x)), fn: function () { st().gangIdx = l.indexOf(x); inform(); } }; }); } : null }];
         const seat = canRequest() ? holdsSeat() : null;
-        if (seat) s.push({ key: "u", label: "Post the Guard" + dim("as " + titleOf(seat.rec)), fn: federalRequest });
+        if (seat) s.push({ key: "u", label: "Post Guard", fn: federalRequest });
         return s;
       }
-      case "cityannex": {
-        const s = [
-          { key: "f", label: fileLabel(), fn: fileForOffice, note: "candidacy.js's real ballot" },
-          { key: "p", label: taxLabel(), fn: cycleTax },
-          { key: "l", label: polLabel(), fn: cyclePolice },
-        ];
-        const o = offices();
-        if (o && o.length > 1) s.push({ key: "o", label: "Next seat" + dim(o.length + " up"), fn: nextOffice });
-        return s;
-      }
+      case "cityannex": return [{ key: "f", label: "Run for office", fn: (offices() || []).length ? null : fileForOffice, next: (offices() || []).length ? seats : null }, { key: "p", label: "Platform", fn: null, next: platform }];
       case "firestation":
         return [{ key: "s", label: callLabel(), fn: signOn, note: "binds to a REAL live fire or says no" }];
       default:

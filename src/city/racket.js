@@ -1663,7 +1663,7 @@
         add("rk-hard", "Demand " + money(rec.gone), function (vv) { settle(vv.vendor || lot, false); }, money(rec.gone) + " out of his safe");
       }
       if (rec && rec.gang && (isPlayerSide(rec.gang) || rec.gang === B.side)) return;
-      add("rk-offer", "Offer protection", function (vv) { offerProtection(vv.vendor || lot); }, rec && rec.gang ? "pays the " + sideName(rec.gang) : "pays nobody");
+      add("rk-offer", "Protection", function (vv) { offerProtection(vv.vendor || lot); }, rec && rec.gang ? "pays the " + sideName(rec.gang) : "pays nobody");
     });
   }
 

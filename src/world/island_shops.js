@@ -253,6 +253,7 @@
       K.lbox(cx - 0.24, y + 0.95, z, 0.1, 0.75, 0.52, 0x8a1f1f);
       for (const s of [-1, 1]) K.lbox(cx + 0.02, y + 0.72, z + s * 0.31, 0.46, 0.06, 0.07, 0xc8ccd2);
       K.lbox(cx + 0.42, y + 0.3, z, 0.24, 0.04, 0.34, 0xc8ccd2);
+      if (CBZ.propRegisterSeat) { const b = K.b || D.b || {}; CBZ.propRegisterSeat((b.ox || 0) + cx, y, (b.oz || 0) + z, Math.PI / 2, "chair", null, { cushion: 0.62, floorBelow: 0 }); }
     }
     const r2 = { x0: R.x0, x1: R.x0 + 0.8, z0: R.z0 + 2.0, z1: R.z0 + 4.2 };
     if (D.place(r2)) D.furnish("bench", R.x0 + 0.35, R.z0 + 3.1, Math.PI / 2, { len: 1.8, tone: "cool" });
