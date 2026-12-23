@@ -192,7 +192,7 @@
   function gateOf(id, foe) {
     // Frontier has its own fort and none of the other countries: there is a war there when somebody else has an army in it
     // (CBZ.frontier.armyGate(id) -> {x, z}); without one no road, no quarrel, and nobody marches off the map
-    const FR = CBZ.frontier; if (FR && FR.on) { const Q = CBZ._militaryBase || CBZ.fortPlanBase; if (id !== "republic") return FR.armyGate ? FR.armyGate(id) : null; return Q && Q.gate ? { x: Q.gate.x, z: Q.gate.z, base: true } : null; }
+    const FR = CBZ.frontier; if (FR && FR.on) { const Q = CBZ._militaryBase || CBZ.fortPlanBase; const g = id !== "republic" && FR.armyGate ? FR.armyGate(id) : null; if (id !== "republic") return g ? { x: g.x, z: g.z, base: true } : null; return Q && Q.gate ? { x: Q.gate.x, z: Q.gate.z, base: true } : null; }
     // (the plan's own gate: the fort itself is only built when somebody comes near it)
     const B = CBZ.worldPlan && CBZ.worldPlan.brandt, W = PW(), at = function (q) { return W && W.anchorOf ? W.anchorOf(q) : null; };
     if (id === "republic" && B && isFinite(B.gateX)) {
@@ -259,6 +259,9 @@
     O.s0 = g0.base ? 0 : outOfTown(P, 0, 1);
     O.s1 = g1.base ? P.len : outOfTown(P, P.len, -1);
     if (O.s1 - O.s0 < 300) { O.s0 = 0; O.s1 = P.len; }
+    /* FRONTIER'S WAR IS NOT FOUGHT IN ITS TOWNS. Its road runs six kilometres from fort to fort through half the country;
+       the front begins at the crossing and has the miles between Salt Flats and the other gate (src/frontier/fort_adar.js). */
+    const FR = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier.front : null; if (FR) { const m = R.projectS(P, FR.mid.x, FR.mid.z), f = R.projectS(P, FR.from.x, FR.from.z); O.mid = m; O.lo = f < m ? f : O.s0; O.hi = f < m ? O.s1 : f; }
     return O;
   }
   // nobody fights a battle on a bridge or in the sea: forty metres of land either side of the road
@@ -267,7 +270,7 @@
     return !wet(q.x, q.z) && !wet(q.x + rx, q.z + rz) && !wet(q.x - rx, q.z - rz);
   }
   function frontS(O, position) {
-    const s = O.s0 + (O.s1 - O.s0) * (0.06 + 0.88 * clamp(0, 1, position));
+    const t = clamp(0, 1, position), s = O.mid != null ? (t < 0.5 ? O.mid + (O.lo - O.mid) * (1 - 2 * t) * 0.94 : O.mid + (O.hi - O.mid) * (2 * t - 1) * 0.94) : O.s0 + (O.s1 - O.s0) * (0.06 + 0.88 * t);
     for (let d = 0; d < O.P.len; d += 40) {
       if (s - d >= O.s0 && dry(O.P, s - d)) return s - d;
       if (s + d <= O.s1 && dry(O.P, s + d)) return s + d;
