@@ -3904,6 +3904,13 @@
       }
     }
   });
+  // (a shop's glass is not cleared before its keeper stands behind his counter, if he is in at this hour: city/fitout.js)
+  if (CBZ.roomPart) CBZ.roomPart(function (b, lot0, k) {
+    const A = pedArena(), P = CBZ.player; if (k || !b || !CBZ.CONFIG.LAZY_VENDORS || !A || !A.shopLots || !P || P.dead) return false;
+    const lot = lot0 && lot0.building === b ? lot0 : A.shopLots.find(function (l) { return l && l.building && (l.building === b || l.building.group && l.building.group === b.group); }), h = lot && lot.building;
+    if (!h || !h.vendorSpot || h.vendor || isVendorHostDown(lot, h) || CBZ.shopNight && CBZ.shopNight.busy(lot)) return false;
+    return !!(CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : true);
+  });
   (CBZ.onThird || CBZ.onUpdate)(35.4, function () {
     if (!CBZ.CONFIG.LAZY_VENDORS) return;
     if (CBZ.game && CBZ.game.mode !== "city") return;

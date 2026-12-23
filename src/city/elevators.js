@@ -1623,6 +1623,7 @@
     // unconditional swap pulled the player into a car he was not in
     const aboard = !!P && (m.moved ? insideCab(el, to, P) : insideCab(el, from, P));
     if (aboard) {
+      if (m.t <= dt + 1e-6 && CBZ.fitoutSoon) CBZ.fitoutSoon(el.b, el.stops[to].base);      // (the rooms up there are made while the doors are shut)
       if (m.t <= dt + 1e-6) { shakeT = 0; humT = 0; if (CBZ.shake) CBZ.shake(0.2); }
       shakeT += dt;
       if (shakeT > 0.32) { shakeT = 0; if (CBZ.shake) CBZ.shake(0.025 + 0.075 * env); }
