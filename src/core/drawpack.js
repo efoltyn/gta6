@@ -788,7 +788,7 @@
        WHEN IT CHANGES, in any way (its geometry, a carved wall, its colour, its material, its place), it leaves the sheet in that
              picture and draws itself; it is taken on again a while later, and not a third time.
      Another camera, a mirror, a tablet and a desk draw the parts themselves. ?cfg_DRAW_PACK_STAND=0: nobody is taken on. */
-  const PAGE = 192, PAGE_MAX = 65535, PART_MAX = 4000, AGAIN = 300, FORGET = 5400;
+  const PAGE = 192, PAGE_MAX = 65535, PART_MAX = 4000, AGAIN = 300, FORGET = 5400, CALM = 120;
   const PG = { by: new Map(), all: [], wait: [], mat: null, parts: 0 };
   const PICS = ["map", "alphaMap", "aoMap", "emissiveMap", "lightMap", "envMap", "specularMap", "bumpMap", "normalMap", "displacementMap", "gradientMap"], OWN = Object.prototype.hasOwnProperty;
   /* THE KINDS OF SHEET. plain; glow: a plain colour that also shines by itself (a lamp's box, a lit sign's edge), its light a
@@ -809,9 +809,11 @@
     return true;
   }
   const JUST = { position: 1, normal: 1, color: 1, uv: 1 };
+  // (built after the city was frozen, a lift's penthouse: it hangs on what is frozen, all the way up, and nothing hangs on it)
+  function leafOnStone(o) { if (o.children.length) return false; for (let p = o.parent; p; p = p.parent) { if (p.matrixAutoUpdate || p.userData && (p.userData.dynamic || p.userData.mover)) return false; if (p === CBZ.scene) return true; } return false; }
   function mayStand(o, g) {
     const u = o.userData, P = g.attributes.position;
-    if (o.matrixAutoUpdate || o.isSkinnedMesh || o.isInstancedMesh || o.renderOrder || o.layers.mask !== 1 || !o.parent || o._cbzInterior || o._cbzRoom || o.onBeforeRender !== NOOP || Array.isArray(o.material) || !P || !g.attributes.normal || P.isInterleavedBufferAttribute) return false;
+    if (o.matrixAutoUpdate && !leafOnStone(o) || o.isSkinnedMesh || o.isInstancedMesh || o.renderOrder || o.layers.mask !== 1 || !o.parent || o._cbzInterior || o._cbzRoom || o.onBeforeRender !== NOOP || Array.isArray(o.material) || !P || !g.attributes.normal || P.isInterleavedBufferAttribute) return false;
     if (u && (u.packReach || u.packSelf || u.packAll || u.packGrow || u.packPage || u.dynamic || u.mover)) return false;
     const n = g.index ? g.index.count : P.count; if (!(n >= 3) || n > PART_MAX * 3 || g._cbzPk || g._cbzNoDraw || g.drawRange.start || g.drawRange.count !== Infinity || g.morphAttributes.position && g.morphAttributes.position.length) return false;      // (a box has six groups; with one material they mean nothing)
     for (const k in g.attributes) if (!JUST[k]) return false;
@@ -823,7 +825,7 @@
     if (q === null) return false;
     if (q === undefined) {
       if (!mayStand(o, g)) { o._cbzSt = null; return false; }
-      const A = g.attributes, R = { o: o, g: g, p: held(A.position), n: held(A.normal), c: o.material.vertexColors && A.color ? held(A.color) : null, x: g.index ? held(g.index) : null, wait: true };
+      const A = g.attributes, R = { o: o, g: g, p: held(A.position), n: held(A.normal), c: o.material.vertexColors && A.color ? held(A.color) : null, x: g.index ? held(g.index) : null, wait: true, calm: o.matrixAutoUpdate ? V.frame + CALM : 0, W: o.matrixAutoUpdate ? o.matrixWorld.elements.slice() : null };
       if (!R.p || !R.n || g.index && !R.x || o.material.vertexColors && !R.c) { o._cbzSt = { again: V.frame + 1800 }; return false; }      // (the card alone has it: later, perhaps)
       o._cbzSt = R; PG.wait.push(R); return false;
     }
@@ -895,19 +897,20 @@
     const flip = o.matrixWorld.determinant() < 0;
     for (let t = 0; t < nt; t++) { let a = R.x ? R.x[t * 3] : t * 3, b = R.x ? R.x[t * 3 + 1] : t * 3 + 1, c = R.x ? R.x[t * 3 + 2] : t * 3 + 2; if (flip) { const s = b; b = c; c = s; } RX[faces(P3, a * 3, b * 3, c * 3)].push(at + a, at + b, at + c); }
     const X = new Uint16Array(nt * 3), run = new Uint32Array(ANY + 2); let w = 0; for (let k = 0; k <= ANY; k++) { X.set(RX[k], w); w += RX[k].length; run[k + 1] = w; RX[k].length = 0; }
-    const q = { o: o, g: g, m: m, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame, ep: -1, old: false };
+    const q = { o: o, g: g, m: m, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame - 1, ep: -1, old: false };      // (seen: not in this picture yet, he may just have been hidden)
     o._cbzSt = q; P.parts.add(q); P.box.expandByPoint(_v.set(box[0], box[1], box[2])).expandByPoint(_v.set(box[3], box[4], box[5])); PG.parts++; P.dirty = true;
     if (!g._cbzStands) { g._cbzStands = []; g.addEventListener("dispose", function () { for (const p of g._cbzStands.slice()) { p.old = true; leave(p, true); } }); }
     g._cbzStands.push(q);
   }
   function takeOn() {
     if (!PG.wait.length) return; const t0 = performance.now(), until = t0 + (PG.wait.length > 60 ? 3 : 1.2);
-    let i = 0; while (i < PG.wait.length && performance.now() < until) {
+    let i = 0; const later = []; while (i < PG.wait.length && performance.now() < until) {
       const R = PG.wait[i++], o = R.o; if (o._cbzSt !== R) continue;
+      if (R.W) { if (!sameM(R.W, o.matrixWorld.elements)) { o._cbzSt = null; continue; } if (V.frame < R.calm && o.parent) { later.push(R); continue; } }      // (he may be going to move)
       if (!o.parent || o.geometry !== R.g || !mayStand(o, R.g)) { o._cbzSt = o.parent ? null : undefined; continue; }
       try { take(R); } catch (e) { o._cbzSt = null; odd(o, "not on the sheet, " + (e && e.message)); }
     }
-    PG.wait.splice(0, i); S.buildMs += performance.now() - t0;
+    PG.wait.splice(0, i); for (const R of later) PG.wait.push(R); S.buildMs += performance.now() - t0;
   }
   // which of its sides, if any (64: it is drawn; the six ways)
   function sides(q, wide) {
