@@ -7446,7 +7446,7 @@
     { const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length && n < NBR_CAP; i++) { const o = L[i]; if (o === ped || o === skip || o === ped.rage || !o.pos || o.dead || o.inCar || o.enterT > 0) continue;
       const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz; if (od2 < NBR_R2 && od2 > 0.0004) { _nbrO[n] = o; _nbrD2[n] = od2; n++; } } }
     // (and whoever of the crowd is drawn by the card: people he walks past, not through)
-    if (withPlayer && !mates && n < NBR_CAP && CBZ.crowds && CBZ.crowds.near) {
+    if (withPlayer && !mates && !(ped._heldT < 0) && n < NBR_CAP && CBZ.crowds && CBZ.crowds.near) {
       const L = CBZ.crowds.near(ped.pos.x, ped.pos.z, 2.4, _nbrRows);
       for (let i = 0; i < L.length && n < NBR_CAP; i++) { _nbrO[n] = L[i]; _nbrD2[n] = 1; n++; }
     }
@@ -8756,6 +8756,10 @@
       ped.group.rotation.y = m.yaw;
       rem -= h;
     }
+    // (people all over the pavement and no way round them: after a second of it he goes between them)
+    if (ped._heldT < 0) ped._heldT = Math.min(0, ped._heldT + dt);
+    else if (o.nbrN && cmdSpd > 0.5 && m.gs < 0.3 && !m.arrived) { ped._heldT = (ped._heldT || 0) + dt; if (ped._heldT > 1.2) ped._heldT = -2; }
+    else if (ped._heldT) ped._heldT = 0;
     for (let i = 0; i < o.nbrN; i++) _nbrO[i] = null;
     if (restLook != null) { ped.group.rotation.y = Mv.look(m, ped.group.rotation.y, restLook, dt); lookNeck(ped, m.neck); }
     else if (m.neck) lookNeck(ped, Mv.lookRelax(m, dt));     // walking: eyes front again
