@@ -321,6 +321,16 @@
      the same street (weighed 22 Dec). tools/three/build.mjs hands every buffer in here
      when it is made and when it goes, with the frame it was last drawn in. */
   const CARD = self.__cbzCard, list = []; let cardB = 0, at = 0;
+  /* WHAT LOST ITS CORNERS, by name: { "position of batch-inert < downtown-quayside": times it was
+     left out of a picture }. Said once on the console. The picture is drawn all the same
+     (tools/three/build.mjs), but a thing in this list is a bug: somebody let go of the only copy. */
+  const LOST = CBZ.lostArrays = {};
+  if (CARD) CARD.lost = function (o, g, a, what) {
+    let n = what + " of " + (o ? o.name || o.type : "?"); for (let p = o && o.parent, k = 0; p && k < 4; p = p.parent) if (p.name) { n += " < " + p.name; k++; }
+    const u = g && g.userData || {}; n += " [" + (g ? g.name || g.type : "?") + (g && g._shared ? " shared" : "") + (g && g._cbzFreed ? " freed" : "") + (a && a._cbzGO ? " card" : "") + (a && a._cbzHeld ? " held" : "") + (a && a._cbzNoPack ? " nopack" : "") + (u.wornKit ? " " + u.wornKit : "") + "]";
+    if (LOST[n]) { LOST[n]++; return; } if (Object.keys(LOST).length > 60) return; LOST[n] = 1;
+    console.error("[lost corners] " + n);
+  };
   if (CARD && CBZ.isMobileDevice) {
     CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; };
     CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
