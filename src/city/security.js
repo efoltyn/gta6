@@ -41,9 +41,12 @@
       const d = lot.building && lot.building.door;
       if (!d) continue;
       for (let i = 0; i < count; i++) {
-        const lateral = (i - (count - 1) / 2) * 1.8;
-        const x = d.x - d.nx * 3.2 + d.nz * lateral;
-        const z = d.z - d.nz * 3.2 - d.nx * lateral;
+        // BESIDE the door with the wall at his back, looking at the street. He stood three metres straight out from
+        // it (on a two metre footway that is the gutter), in everybody's way in, and he faced the door: the door's
+        // normal points INTO the building
+        const lateral = (i & 1 ? -1 : 1) * (Math.max(1.7, (d.w || 0) / 2 + 0.8) + (i >> 1) * 1.2);
+        const x = d.x - d.nx * 1.1 + d.nz * lateral;
+        const z = d.z - d.nz * 1.1 - d.nx * lateral;
         const armed = lot.kind === "bank" || lot.kind === "guns" || lot.kind === "security" || rng() < 0.72;
         const ped = post(x, z, {
           src: "security:shop", rng: rng, parent: A.root,
@@ -69,7 +72,7 @@
         // migration of the brain, not a replacement of the fields.
         if (CBZ.cityPostStand) {
           CBZ.cityPostStand(ped, {
-            x: x, z: z, face: Math.atan2(d.nx, d.nz), kind: "guard",
+            x: x, z: z, face: Math.atan2(-d.nx, -d.nz), kind: "guard",
             relaxed: true, job: "private security", tag: "security:" + (lot.kind || "shop"),
           });
         }
