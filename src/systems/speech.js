@@ -230,7 +230,7 @@
     if (!opts.phone && !opts.force && !opts.important && !opts.radio && !opts.aloud && CBZ.cityQuiet && spk.kind === "civilian" && !spk.gang && !spk.companion && !spk.recruited && !(spk.alarmed > 0) && !spk.rage && !(spk.fear > 4) && !/flee|fight|confront|surrender/.test(spk.state || "") && !(spk.maxHp > 0 && spk.hp < spk.maxHp * 0.9) && !CBZ.cityQuiet()) { refused++; return false; }
     const d = opts.phone ? 0 : playerDist(HEAD);
     const ear = opts.ear || ((opts.force || engaged(spk)) ? EAR_ENGAGED : EAR);
-    if (d > ear) { refused++; return false; }
+    if (!(d <= ear)) { refused++; return false; }      // (nor is anybody heard who is nowhere)
     const raw = words(text, spk);
     if (!raw || (!opts.phone && !opts.aloud && isNarration(spk, raw))) { narration++; return false; }
     /* WHAT IS MEANT TO BE HEARD IS SAID TO ITS END, a breath at a time. A few words over a head is the rule, and for a passer-by

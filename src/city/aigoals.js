@@ -797,6 +797,7 @@
     if ((g.wanted | 0) >= 1) return false;                 // won't pitch a hot player
     const d = Math.hypot(P.pos.x - ped.pos.x, P.pos.z - ped.pos.z);
     if (d > 30 || d < 2.5) return false;                   // only worth it from a believable range
+    if (ped.child || (CBZ.cityNoTime && CBZ.cityNoTime()) || (CBZ.cityMayCome && !CBZ.cityMayCome("work", true))) return false;      // (one in a day: city/peds.js)
     // walk over and pitch — reuse the brain's approach intent so peds.js carries
     // it (and interact.js can read wantsWork). We only SET, never fight.
     ped.approach = "work"; ped._approachT = 4.5; ped.reactCD = 20;
