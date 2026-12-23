@@ -9,7 +9,7 @@
      CBZ.cityErrand.fit(p)            may this person be borrowed right now
      CBZ.cityErrand.wayIn(lot)        { out, door, inside, counter, nx, nz }
      CBZ.cityErrand.go(p, x, z, run)  walk (or run) there, routed round walls
-     CBZ.cityErrand.through(p, q, v)  a straight line at v m/s: a doorway
+     CBZ.cityErrand.through(p, q, v, way)  a straight line at v m/s: a doorway
      CBZ.cityErrand.stand(p)          stop where he is
      CBZ.cityErrand.free(p)           his life is his own again
 
@@ -58,17 +58,39 @@
     return { out: at(-2.6), door: wall, inside: at(1.9), counter: b.counterFront || (b.vendorSpot ? toward(v, at(1.8), 1.9) : at(3)), nx: nx, nz: nz };
   }
 
-  function hold(p) { p.controlled = true; p._navOk = true; p.path = null; p.finalGoal = null; p.rage = null; p.pause = 0; }
+  function hold(p) { p._keepThrough = false; p.controlled = true; p._navOk = true; p.path = null; p.finalGoal = null; p.rage = null; p.pause = 0; }
+  // (a way of any length goes by the pavements, peds.js cityByCorners; at a walk he waits at the kerb like everybody.
+  // A runner sent straight at a point three blocks off scraped along the house fronts at half his pace. Asked again
+  // every frame for the same place, he keeps the way he has)
   function go(p, x, z, run) {
+    const q = p._errandTo, same = q && p.controlled && Math.abs(q.x - x) + Math.abs(q.z - z) < 0.6 && q.run === !!run, way = p.path;
     hold(p); p.moveOrder = null;
     p.state = run ? "flee" : "walk";
-    if (p.target && p.target.set) p.target.set(x, 0, z);
+    if (same) p.path = way;
+    else {
+      p._errandTo = { x: x, z: z, run: !!run };
+      const A = CBZ.city && CBZ.city.arena;
+      if (A && CBZ.cityByCorners && Math.hypot(p.pos.x - x, p.pos.z - z) > 14) { const L = CBZ.cityByCorners(p.pos.x, p.pos.z, { x: x, z: z }, A); if (L.length > 1) p.path = L; }
+    }
+    if (p.target && p.target.set) { const t = p.path && p.path.length ? p.path[0] : { x: x, z: z }; p.target.set(t.x, 0, t.z); }
   }
-  function through(p, q, v) { hold(p); p.state = "walk"; p.moveOrder = { x: q.x, z: q.z, speed: v || 1.7, stop: 0.3, leg: true, t: CBZ.now || 1 }; }
+  /* THROUGH THE DOORWAY, `w` (wayIn) being whose. Straight at the point beyond is right for whoever stands before
+     the opening; somebody pushed a step to the side of it by a man coming the other way walked at the wall, and a
+     thief ran on the spot against it for ten seconds. First to the line of the door, then through. */
+  function through(p, q, v, w) {
+    hold(p); p._errandTo = null; p.state = "walk";
+    let x = q.x, z = q.z;
+    if (w && w.door) {
+      const dx = p.pos.x - w.door.x, dz = p.pos.z - w.door.z, s = dx * w.nx + dz * w.nz, l = dx * -w.nz + dz * w.nx, b = (q.x - w.door.x) * w.nx + (q.z - w.door.z) * w.nz;
+      if (s * b < 0 && Math.abs(l) > 0.35 && Math.abs(s) > 0.2) { const k = (s > 0 ? 1 : -1) * Math.max(0.9, Math.min(1.6, Math.abs(s))); x = w.door.x + w.nx * k; z = w.door.z + w.nz * k; }
+    }
+    p._keepThrough = true;                                  // (past whoever stands in it: peds.js move)
+    p.moveOrder = { x: x, z: z, speed: v || 1.7, stop: 0.3, leg: true, t: CBZ.now || 1 };
+  }
   function stand(p) { hold(p); p.moveOrder = null; p.state = "idle"; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); }
   function free(p) {
     if (!p) return;
-    p.controlled = false; p._navOk = false; p.moveOrder = null;
+    p.controlled = false; p._navOk = false; p.moveOrder = null; p._errandTo = null; p._keepThrough = false;
     if (!p.dead && p.state === "idle") p.state = "walk";
   }
   CBZ.cityErrand = { fit: fit, wayIn: wayIn, toward: toward, hold: hold, go: go, through: through, stand: stand, free: free };

@@ -357,6 +357,7 @@
       const vs = b && b.vendorSpot;
       if (!vs || vs.x == null) continue;
       if (l.kind === "bank") continue;                 // banks are aigoals' big-job remit
+      if (CBZ.cityRacketFresh && CBZ.cityRacketFresh(l)) continue;      // (robbed a moment ago)
       const d = hyp(vs.x - P.pos.x, vs.z - P.pos.z);
       if (d < 25 || d > 90) continue;                  // close enough to find, not in your lap
       if (!outOfView(vs.x, vs.z)) continue;   // stage out of view
