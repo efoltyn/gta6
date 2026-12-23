@@ -2614,7 +2614,7 @@
         const c = fixableCar(p); if (!c) return;
         const price = fixPrice(c);
         if (!CBZ.city.spend(price)) { CBZ.city.note("Repairs run " + fmt$(price) + " · you're short.", 1.6); return; }
-        c.engineHp = 100; c._smoking = false;
+        c.engineHp = 100; c._smoking = false; if (c._parts) c._parts.cool = c._parts.oil = c._parts.fuel = 0; if (CBZ.carFluids) CBZ.carFluids.drop(c);       // (a split radiator boils a new engine too)
         p.cash = (p.cash | 0) + price;
         if (CBZ.sfx) CBZ.sfx("coin");
         if (CBZ.citySay) CBZ.citySay(p, "Runs better than it looks. We're square.", "#cfe6ff", 2.2);

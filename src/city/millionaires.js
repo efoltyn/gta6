@@ -103,6 +103,8 @@
   // supercars at the curb — the richest entries in economy.js's CARS.
   const SUPERCARS = ["Bugatti Veyron", "Ferrari 488", "Ferrari Enzo", "Lamborghini Aventador", "Porsche 911 Turbo"];
 
+  const ONE_OF = ["Falcone Saetta", "Falcone Lido", "Albion Obelisk", "Adler Massiv"];          // and one in seven is a car there is one of
+
   const TARGET_TYCOONS = 9;     // how many to keep walking the rich blocks
   const TARGET_CARS = 4;        // parked supercars
   const MAX_FRESH = 7;          // hard cap on bodies WE create (vs. draft existing)
@@ -577,7 +579,8 @@
     const A = arena();
     if (!A || !CBZ.cityMakeCar || !CBZ.cityEcon || !CBZ.cityEcon.carByName) return false;
     const sp = roadRichPoint(A); if (!sp) return false;
-    const model = CBZ.cityEcon.carByName(pick(SUPERCARS)); if (!model) return false;
+    let model = CBZ.cityEcon.carByName(pick(rng() < 0.15 ? ONE_OF : SUPERCARS)); if (!model) return false;
+    if (CBZ.cityEcon.free && !CBZ.cityEcon.free(model)) model = CBZ.cityEcon.carByName(pick(SUPERCARS));
     try {
       const heading = sp.heading != null ? sp.heading : (rng() * Math.PI * 2);
       const c = CBZ.cityMakeCar(sp.x, sp.z, heading, !!sp.vertical, model, 0);

@@ -2426,7 +2426,7 @@
     // drivable (detached into world space automatically on entry).
     const wp = new window.THREE.Vector3();
     for (let i = 0; i < cd.slots; i++) {
-      const m = econ.CARS[(h(6100 + i) * econ.CARS.length) | 0];
+      const L = econ.COMMON || econ.CARS, m = L[(h(6100 + i) * L.length) | 0];
       if (!m) continue;
       let grp = null;
       try { grp = CBZ.cityBuildPlayerCarVisual ? CBZ.cityBuildPlayerCarVisual(m.detailStyle || m.designStyle || "sedan", m.color) : null; } catch (e) { grp = null; }
