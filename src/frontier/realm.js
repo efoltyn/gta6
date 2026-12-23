@@ -56,11 +56,13 @@
   const same=t=>typeof t==="string"?t:"";
   const N=F.places.length,short=i=>F.name?F.name(i):F.places[i]&&F.places[i][0]||"",id=i=>i===0?"republic":"frontier"+i,index=s=>s==="republic"||s==="libertyville"?0:(/^frontier(\d+)$/.exec(same(s))||[])[1]|0||-1;
   const rec=i=>C.polity&&C.polity.get?C.polity.get(id(i)):null,sun=()=>C.dayCount?C.dayCount()|0:0;
-  const STEPS={house:[0,6e4,26e4],base:[4e4,16e4,6e5]},KEEP=.03,HOLD=.8;
+  const STEPS={house:[0,6e4,26e4],base:[3e4,12e4,3e5]},KEEP=.03,HOLD=.8;
   const inIt=(what,s)=>what==="house"?[0,75e3,33e4][s-1]||0:s?STEPS.base[s-1]*1.25:0,KEY={house:"h",base:"b"};
 
   // ---------------------------------------------------------------- what is saved
-  const fresh=()=>{const r={};for(let i=0;i<N;i++){const q=LAND[i];r[i]={h:[inIt("house",q.house),q.house],b:[inIt("base",q.base),q.base],over:null};}return{v:1,day:sun(),r,pact:[]};};
+  // (what each begins with at its base goes with the soldiers it has: town_bases.js)
+  const B=i=>i&&F.baseStart&&isFinite(F.baseStart[i])?F.baseStart[i]:LAND[i].base;
+  const fresh=()=>{const r={};for(let i=0;i<N;i++){const q=LAND[i];r[i]={h:[inIt("house",q.house),q.house],b:[inIt("base",B(i)),B(i)],over:null};}return{v:1,day:sun(),r,pact:[]};};
   let spare=null;
   const book=()=>{const w=C.cityWorldEnsure?C.cityWorldEnsure():null;if(!w)return spare||(spare=fresh());if(!w.realm||w.realm.v!==1)w.realm=fresh();return w.realm;},row=i=>book().r[i]||(book().r[i]=fresh().r[i]);
   const save=()=>{if(C.cityWorldCommit)try{C.cityWorldCommit();}catch(e){}};

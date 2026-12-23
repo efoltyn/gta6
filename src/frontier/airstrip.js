@@ -98,6 +98,6 @@
     }
     if(!wired&&I&&I.registerFixtures){wired=true;I.registerFixtures({id:"planesale",kind:"planesale",prio:7,
       list:(ctx,px,pz)=>{const o=[];for(const f of FIELDS)for(const q of f.planes)if(q.rec&&!q.sold&&!q.rec.taken&&!q.rec.destroyed&&Math.hypot(px-q.x,pz-q.z)<9&&Math.hypot(q.rec.pos.x-q.x,q.rec.pos.z-q.z)<3)o.push({q,x:q.x,y:0,z:q.z});return o.length?o:null;},
-      reach:()=>7.5,dot:()=>-1,name:r=>r.q.name+", "+money(r.q.price),verbs:[{id:"plane-buy",prio:6,label:r=>"Buy it "+money(r.q.price),canShow:r=>funds()>=r.q.price,onSelect:r=>F.buyPlane(r.q)}]});}
+      reach:()=>7.5,dot:()=>-1,name:r=>r.q.name+", "+money(r.q.price),verbs:[{id:"plane-buy",prio:6,label:r=>"Buy "+money(r.q.price),canShow:r=>funds()>=r.q.price,onSelect:r=>F.buyPlane(r.q)}]});}
   });
 })(window.CBZ);

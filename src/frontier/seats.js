@@ -116,16 +116,17 @@
     }
   };
 
-  // ================================================================ it has grown, or shrunk: again, when nobody looks
+  // ================================================================ it has grown, or shrunk: again, when nobody looks. Its far copy as well: he flies over the towns
+  const afar=s=>{const b=s.plan,f=b.far;return!!(C.metroBuiltRedo&&C.metroBuiltRedo(s.lot,{x:b.x,z:b.z,y:0,w:b.w,d:b.d,storeys:f.storeys,fh:f.fh,color:f.color,facade:f.facade,masonry:f.masonry,isHouse:true,lived:true,roof:f.roof,style:f.style}));};
   const due=new Set();F.realm.onSize.push((i,what)=>{if(what==="house"&&S[i])due.add(i);});
   let acc=0;
   if(C.onUpdate)C.onUpdate(48.32,dt=>{
     if((acc+=dt||0)<1.5)return;acc=0;const p=C.player&&C.player.pos;if(!p||g.mode&&g.mode!=="city")return;
     // (another life, another size: whoever stands there with the wrong one is built again as well)
     for(const s of S)if(s&&s.built&&s.built!==F.realm.size(s.i,"house"))due.add(s.i);
-    for(const i of due){const s=S[i];if(!s.built||s.built===F.realm.size(i,"house")){if(s.lot&&!s.built)shape(s,s.plan,F.realm.size(i,"house")||1);due.delete(i);continue;}
+    for(const i of due){const s=S[i];const k=F.realm.size(i,"house")||1;if(!s.built||s.built===k){if(s.lot&&!s.built&&s.plan.size!==k){shape(s,s.plan,k);afar(s);}due.delete(i);continue;}
       if(hyp(p.x-s.x,p.z-s.z)<95||C.leave&&C.leave.unseen&&!(C.leave.unseen({x:s.x,y:4,z:s.z})&&C.leave.unseen({x:s.lot.cx,y:7,z:s.lot.cz})))continue;
-      const had=s.built;s.built=0;if(C.streamAgain&&s.job&&C.streamAgain(s.job))due.delete(i);else s.built=had;return;}
+      const had=s.built;s.built=0;shape(s,s.plan,k);afar(s);if(C.streamAgain&&s.job&&C.streamAgain(s.job))due.delete(i);else s.built=had;return;}
   });
 
   // ================================================================ at the desk
@@ -144,9 +145,9 @@
   const NEXT=(i,what)=>{const Q=F.realm,k=Q.size(i,what),n=Q.STEPS[what][k];return n==null?0:Math.max(0,n-Q.of(i).put[what]);};
   let turn=0;
   function words(){
-    const s=near();if(!s)return null;const i=s.i,Q=F.realm,mine=Q.yours(i),set=[{id:"seat-read",label:"How do we stand?",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}];
-    if(mine)for(const [what,word] of [["house","Build on the house"],["base","Into the barracks"]]){const n=NEXT(i,what),sum=Math.min(Q.money(i),n||0,1e5);if(sum>=1000)set.push({id:"seat-"+what,label:word+", "+$(sum),fn(){const x=Q.put(i,what,sum);if(!x)return;if(C.sfx)C.sfx("coin");const left=NEXT(i,what);say(left?"Entered. "+$(left)+" more, and it is "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".":"Entered. They begin in the morning: "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".",5);}});}
-    return{name:(mine?"Your desk, ":"The desk of ")+(mine?Q.short(i):Q.ruler(i).name),set};
+    const s=near();if(!s)return null;const i=s.i,Q=F.realm,mine=Q.yours(i),set=[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}];
+    if(mine)for(const [what,word] of [["house","Fund house"],["base","Fund army"]]){const n=NEXT(i,what),sum=Math.min(Q.money(i),n||0,1e5);if(sum>=1000)set.push({id:"seat-"+what,label:word+" "+$(sum),fn(){const x=Q.put(i,what,sum);if(!x)return;if(C.sfx)C.sfx("coin");const left=NEXT(i,what);say(left?"Entered. "+$(left)+" more, and it is "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".":"Entered. They begin in the morning: "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".",5);}});}
+    return{name:mine?Q.short(i):Q.ruler(i).name,set};
   }
   F.deskWords=words;(C.dockWords=C.dockWords||[]).push(()=>C.touchMode===false?null:words());
   const I=C.interactions;if(I&&I.registerFixtures)I.registerFixtures({id:"seat-desk",kind:"seat-desk",prio:12,list:()=>{const s=near();return s?[{x:s.desk.x,y:.9,z:s.desk.z,i:s.i}]:null;},reach:()=>2.8,dot:()=>.2,name:()=>{const w=words();return w?w.name:"";},

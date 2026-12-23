@@ -889,7 +889,9 @@
     return Object.assign({}, e, { color: best });
   }
 
-  const HEAD_PX = 12, HEAD_GAP = 2, TEX_W = 512;    // the sewn heading on every flag canvas
+  // (a phone: half as large. There is a flag for each of sixteen countries in Frontier, and one sees them from the street)
+  const HALF = CBZ.deviceClass === "phone" || (!CBZ.deviceClass && !!CBZ.isMobileDevice);
+  const HEAD_PX = HALF ? 6 : 12, HEAD_GAP = HALF ? 1 : 2, TEX_W = HALF ? 256 : 512;    // the sewn heading on every flag canvas
   const U0 = (HEAD_PX + HEAD_GAP) / TEX_W, UH = HEAD_PX / TEX_W;
   // Paint design `d` into a 2D context. `vertical` paints the transposed flag
   // a vertical banner wears (union to the observer's upper left), emblems
@@ -907,10 +909,10 @@
         // brass grommets the halyard clips into
         g.fillStyle = "#e7e1d1"; g.fillRect(0, 0, HEAD_PX + HEAD_GAP, Hpx);
         g.strokeStyle = "rgba(0,0,0,0.12)"; g.lineWidth = 1;
-        g.beginPath(); g.moveTo(3.5, 0); g.lineTo(3.5, Hpx); g.moveTo(HEAD_PX - 2.5, 0); g.lineTo(HEAD_PX - 2.5, Hpx); g.stroke();
+        g.beginPath(); g.moveTo(HEAD_PX * 0.29, 0); g.lineTo(HEAD_PX * 0.29, Hpx); g.moveTo(HEAD_PX * 0.79, 0); g.lineTo(HEAD_PX * 0.79, Hpx); g.stroke();
         for (const fy of [0.07, 0.93]) {
-          g.fillStyle = "#b8963e"; g.beginPath(); g.arc(HEAD_PX / 2, Hpx * fy, 3.8, 0, Math.PI * 2); g.fill();
-          g.fillStyle = "#3a3a3a"; g.beginPath(); g.arc(HEAD_PX / 2, Hpx * fy, 1.8, 0, Math.PI * 2); g.fill();
+          g.fillStyle = "#b8963e"; g.beginPath(); g.arc(HEAD_PX / 2, Hpx * fy, HEAD_PX * 0.317, 0, Math.PI * 2); g.fill();
+          g.fillStyle = "#3a3a3a"; g.beginPath(); g.arc(HEAD_PX / 2, Hpx * fy, HEAD_PX * 0.15, 0, Math.PI * 2); g.fill();
         }
         ox = HEAD_PX + HEAD_GAP;
       }
