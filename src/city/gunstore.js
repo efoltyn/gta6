@@ -762,12 +762,12 @@
      The index still names them in the order they were put.
 
      A GUN AS FINE AS ONE SEES IT. The sixty are 213,000 triangles, and all of them were drawn from
-     across the street, through the window, and from the floor above. Each has three plainer forms now:
-     corners within a centimetre of each other are one, within two and a half, within five. That is a
-     point of the screen from three metres, from eight and a half, from sixteen on. They are made after the store stands,
+     across the street, through the window, and from the floor above. Each has four plainer forms now:
+     corners within a centimetre of each other are one, within two and a half, within five, within nine. That is a
+     point of the screen from three metres, from eight and a half, from sixteen, from twenty-eight on. They are made after the store stands,
      a gun at a time (core/loop.js inPieces); which form of which gun is drawn is asked five times a
      second and written as one index a finish. */
-  const COARSE = [0.01, 0.026, 0.05], STEPS = [3.2, 8.5, 16];
+  const COARSE = [0.01, 0.026, 0.05, 0.085], STEPS = [3.2, 8.5, 16, 28];
   function Bank() { this.k = KIT.create().frame(0, 0, 0, 0); this.n = {}; this.mesh = {}; this.idx = {}; this.slots = []; this.far = null; this.job = null; this.stale = true; this.t = 0; }
   Bank.prototype.add = function (slot, root, only) {
     root.updateMatrixWorld(true);
@@ -847,7 +847,7 @@
   Bank.prototype.look = function (eye, dt) {
     if ((this.t -= dt) > 0 && !this.stale) return; this.t = 0.2;
     if (this.far && eye) for (const s of this.slots) {
-      if (!s.mid) continue; const d = Math.hypot(s.mid[0] - eye.x, s.mid[1] - eye.y, s.mid[2] - eye.z), w = s.lv || 0; let lv = 0; while (lv < STEPS.length && d >= STEPS[lv] + (w <= lv ? 0.3 : 0)) lv++;
+      if (!s.mid) continue; const d = Math.hypot(s.mid[0] - eye.x, s.mid[1] - eye.y, s.mid[2] - eye.z) * (s.round || 1), w = s.lv || 0; let lv = 0; while (lv < STEPS.length && d >= STEPS[lv] + (w <= lv ? 0.3 : 0)) lv++;
       if (lv !== w) { s.lv = lv; this.stale = true; }
     }
     if (!this.stale) return; this.stale = false;
@@ -1971,7 +1971,8 @@
         for (let p = o; p && p !== group; p = p.parent) if (!p.visible) return false;
         seen.add(o); return true;
       };
-      try { S.bank.add({ name: "form" }, rig.group, plain); seen.forEach(function (o) { o.layers.mask = 0; }); } catch (e) { console.warn("[gun store] a form stays whole", e); }
+      try { S.bank.add({ name: "form", round: 1.6 }, rig.group, plain);      // (all of it is round and soft: it may be plainer sooner than a rifle)
+        seen.forEach(function (o) { o.layers.mask = 0; }); } catch (e) { console.warn("[gun store] a form stays whole", e); }
     }
     return rig;
   }
