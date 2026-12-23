@@ -355,7 +355,8 @@
     }
     return J.j >= J.nz;
   }
-  function buildGeo(J) {
+  function buildGeo(J) { const it = geoSteps(J); let q; do q = it.next(); while (!q.done); return q.value; }
+  function* geoSteps(J) {                       // (it may pause: core/loop.js CBZ.inPieces)
     const cs = J.cs, names = J.names;
     const out = { ver: J.ver, countries: [], borders: [] };
     if (J.empty) return out;
@@ -369,6 +370,7 @@
     const outl = names.map(function () { return []; });
     const bord = [];
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      if (!i && j && !(j & 15)) yield;
       const v = grid[j * nx + i]; if (!v) continue;
       // four sides: north (j), east (i+1), south (j+1), west (i)
       const sides = [
@@ -389,6 +391,7 @@
       for (const e of run) pts.push(vx(e.t), vz(e.t));
       return pts;
     };
+    yield;
     const wars = warPairs(), byPair = Object.create(null);
     for (const run of chain(bord)) {
       if (run.length < 2) continue;
@@ -401,6 +404,7 @@
     }
     const home = countryHome();
     for (let ci = 0; ci < cs.length; ci++) {
+      yield;
       const c = cs[ci], v = ci + 1;
       const polys = [];
       for (const run of chain(outl[ci])) {
@@ -419,6 +423,7 @@
       }
       let label = null;
       if (n) {
+        yield;
         for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
           const k = j * nx + i; if (!D[k]) continue;
           let d = D[k];
@@ -456,6 +461,7 @@
     if (geo && geoVer === ver) return geo;
     if (!job || job.ver !== ver) job = startJob();
     if (ifReady) return geo;          // the last good shapes (or null) until the job lands
+    if (job.work) job.work.drop();
     stepJob(job, null);
     geo = buildGeo(job); geoVer = ver; job = null;
     return geo;
@@ -472,7 +478,11 @@
     // Keep background border rasterization ultra-light (0.25 ms every 4th frame)
     // so it never steals frame time while walking/driving/flying; opening the
     // map calls geoNow() which finishes any remaining rows on demand.
-    if (stepJob(job, 0.25)) { geo = buildGeo(job); geoVer = ver; job = null; }
+    // the shapes out of the finished rows: 142 ms in one step at five stars (r80), so a piece at a time
+    if (job.work) { if (job.work.done) { geo = job.work.value || buildGeo(job); geoVer = ver; job = null; } return; }
+    if (!stepJob(job, 0.25)) return;
+    if (CBZ.inPieces) { job.work = CBZ.inPieces(geoSteps(job), { name: "borders" }); return; }
+    geo = buildGeo(job); geoVer = ver; job = null;
   }
   // live facts on the cached shapes: who is home and who is at war changes
   // without the ground moving

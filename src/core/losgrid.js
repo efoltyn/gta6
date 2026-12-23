@@ -403,7 +403,10 @@
       const px = pad(x0, x1), py = pad(y0, y1), pz = pad(z0, z1);
       B[o] = x0 - px; B[o + 1] = y0 - py; B[o + 2] = z0 - pz; B[o + 3] = x1 + px; B[o + 4] = y1 + py; B[o + 5] = z1 + pz;
     }
-    C = { ix: ix, p: p, n: nC, iv: iv, pv: pv, B: B, m: m };
+    // (and the box round all of them: a ray that misses the thing asks nothing more)
+    const W = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let o = 0; o < B.length; o += 6) for (let q = 0; q < 3; q++) { if (B[o + q] < W[q]) W[q] = B[o + q]; if (B[o + q + 3] > W[q + 3]) W[q + 3] = B[o + q + 3]; }
+    C = { ix: ix, p: p, n: nC, iv: iv, pv: pv, B: B, m: m, W: W };
     Object.defineProperty(g, "_losPacks", { value: C, configurable: true, writable: true, enumerable: false });
     return C;
   }
@@ -417,6 +420,12 @@
     _inv.copy(m.matrixWorld).invert();
     _lo.set(ox, oy, oz).applyMatrix4(_inv); _ld.set(ox + dx, oy + dy, oz + dz).applyMatrix4(_inv).sub(_lo);      // (t stays the world's)
     const B = C.B, qx = _lo.x, qy = _lo.y, qz = _lo.z, ix = 1 / _ld.x, iy = 1 / _ld.y, iz = 1 / _ld.z;               // (1 / 0 is infinite: the slabs still answer)
+    {
+      const W = C.W; let a = (W[0] - qx) * ix, b = (W[3] - qx) * ix, t0 = a < b ? a : b, t1 = a < b ? b : a;
+      a = (W[1] - qy) * iy; b = (W[4] - qy) * iy; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b;
+      a = (W[2] - qz) * iz; b = (W[5] - qz) * iz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b;
+      if (t0 > t1 || t1 < near || t0 > far) return 0;
+    }
     for (let k = 0, o = 0; k < C.m; k++, o += 6) {
       let a = (B[o] - qx) * ix, b = (B[o + 3] - qx) * ix, t0 = a < b ? a : b, t1 = a < b ? b : a;
       a = (B[o + 1] - qy) * iy; b = (B[o + 4] - qy) * iy; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b;
@@ -663,6 +672,23 @@
     outHits.length = nHits;
     if (nHits > 1) outHits.sort(byDist);
     return outHits;
+  };
+
+  /* ONE SHAPE, ASKED WHERE THE RAY GOES: the same hits as mesh.raycast(raycaster, out), for whoever
+     asks a car or a statue himself (systems/gore.js: every drop of blood near a car asked all its
+     triangles, 8 ms a step at five stars, r82). What is no plain mesh, or small, goes to three. */
+  CBZ.rayMesh = function (m, rc, out) {
+    const g = m.geometry;
+    if (!g || !g.attributes || !plainMesh(m)) { m.raycast(rc, out); return out; }
+    const o = rc.ray.origin, d = rc.ray.direction, far = rc.far === Infinity ? 1e9 : rc.far;
+    let C = packsOf(g, false);
+    if (C && !crossed(C, m, o.x, o.y, o.z, d.x, d.y, d.z, rc.near, far)) return out;
+    if (vertsGone(g) && !vertsBack(m)) return out;
+    if (!C) { C = packsOf(g, true); if (C && !crossed(C, m, o.x, o.y, o.z, d.x, d.y, d.z, rc.near, far)) return out; }
+    if (!C) { m.raycast(rc, out); return out; }
+    const r = g.drawRange;
+    try { for (let k = 0; k < _rng.length; k += 2) { r.start = _rng[k]; r.count = _rng[k + 1]; m.raycast(rc, out); } } finally { r.start = 0; r.count = Infinity; }
+    return out;
   };
 
   CBZ.losGridDirty = function () { dirty = true; };

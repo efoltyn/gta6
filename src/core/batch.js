@@ -281,8 +281,9 @@
   let _evCamX = NaN, _evCamZ = NaN, _evCooldown = 0;
   const RB = { queued: 0, done: 0, skipped: 0, ms: 0, maxMs: 0, avgMs: 0 };
   CBZ.readbackStats = RB;
-  CBZ.batchQueueEvict = function (g, stillHidden, done) {
-    evictQ.push({ g: g, hidden: stillHidden, done: done }); RB.queued++;
+  // (fail: it did not come to that; the card keeps it, and whoever asked may ask again)
+  CBZ.batchQueueEvict = function (g, stillHidden, done, fail) {
+    evictQ.push({ g: g, hidden: stillHidden, done: done, fail: fail }); RB.queued++;
   };
   /* CHUNKED: a whole merged tile in one getBufferSubData cost 10-25 ms even
      after the fence (measured, M1); so each frame reads at most CHUNK bytes
@@ -291,6 +292,19 @@
   const CHUNK = 256 * 1024;
   const FALLBACK_CHUNK = 64 * 1024;
   let cur = null;
+  function skip(it) { RB.skipped++; if (it && it.fail) { try { it.fail(it.g); } catch (e) {} } }
+  /* WHAT CAME BACK IS LOOKED AT before the card gives its copy up. A buffer that was deleted while
+     it was being fetched, a card that has been lost: getBufferSubData throws nothing, it leaves the
+     noughts that were there, and a block of the city was one point at its own middle for good. */
+  function cameBack(cur, gl) {
+    const g = cur.it.g, M = self.__cbzGLAttr, K = M && M.get(gl); if (gl.isContextLost && gl.isContextLost()) return false;
+    for (const P of cur.parts) {
+      const b = K && K.get(P.a); if (!b || b.buffer !== P.buf) return false;
+      if (P.a !== g.attributes.position && P.a !== g.index || P.dst.length < 9) continue;
+      let i = 0; while (i < P.dst.length && !P.dst[i]) i++; if (i >= P.dst.length) return false;
+    }
+    return true;
+  }
   function startItem(it, gl) {
     const g = it.g, parts = [];
     const M = self.__cbzGLAttr, K = M && M.get(gl);
@@ -349,17 +363,17 @@
     if (!cur) {
       while (evictQ.length && !cur) {
         const it = evictQ.shift(), g = it.g;
-        if (!g || !g.attributes || !g.attributes.position || !g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { RB.skipped++; continue; }
+        if (!g || !g.attributes || !g.attributes.position || !g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { skip(it); continue; }
         if (CBZ.geoReuploadable && CBZ.geoReuploadable(g)) { try { it.done(g); } catch (e) {} RB.done++; continue; }
         cur = startItem(it, gl);
-        if (!cur) RB.skipped++;
+        if (!cur) skip(it);
       }
       if (cur) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; fenceAge = 0; }
       return;
     }
     // a chunk of the current item
     const it = cur.it;
-    if (!it.g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { cur = null; RB.skipped++; return; }
+    if (!it.g.attributes.position || !it.g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { cur = null; skip(it); return; }
     const t0 = performance.now();
     let budget = fallback ? FALLBACK_CHUNK : CHUNK;
     try {
@@ -373,10 +387,11 @@
         if (P.off >= P.dst.length) cur.p++;
       }
       gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-    } catch (e) { cur = null; RB.skipped++; return; }
+    } catch (e) { cur = null; skip(it); return; }
     const ms = performance.now() - t0;
     RB.ms += ms; RB.chunks = (RB.chunks || 0) + 1; RB.avgMs = +(RB.ms / RB.chunks).toFixed(2); if (ms > RB.maxMs) RB.maxMs = +ms.toFixed(2);
     if (cur.p >= cur.parts.length) {
+      if (!cameBack(cur, gl)) { RB.wrong = (RB.wrong || 0) + 1; cur = null; skip(it); return; }
       for (const P of cur.parts) {
         P.a.array = P.dst;
         if (P.a.normalized && P.dst instanceof Int16Array) P.a._normalizationScale = 32767;
@@ -614,12 +629,13 @@
     }
     for (let i = lazyQueue.length - 1; i >= 0; i--) {
       const rec = lazyQueue[i], g = rec && rec.b && rec.b.group;
-      if (g && dead.has(g)) { rec.fn = null; rec.minted = null; lazyQueue.splice(i, 1); }
+      if (g && dead.has(g)) { lazyGone(rec); lazyQueue.splice(i, 1); }
     }
     for (let i = lazyLoose.length - 1; i >= 0; i--) {
       const rec = lazyLoose[i], g = rec && rec.b && rec.b.group;
-      if (g && dead.has(g)) { rec.fn = null; rec.minted = null; lazyLoose.splice(i, 1); }
+      if (g && dead.has(g)) { lazyGone(rec); lazyLoose.splice(i, 1); }
     }
+    if (lazyWork && dead.has(lazyWork.rec.b.group)) lazyGone(lazyWork.rec);
     if (deadGeos.size) {
       for (let i = evictQ.length - 1; i >= 0; i--) {
         if (evictQ[i] && deadGeos.has(evictQ[i].g)) evictQ.splice(i, 1);
@@ -2078,11 +2094,11 @@
   const LAZY_ABOVE = 24;          // m over the roof from which a viewer still starts the build
   const lazyQueue = [];           // queued, not furnished
   const lazyLoose = [];           // furnished, its meshes still loose (the flag was off, or its root's pass had not run)
-  let lazyRoot = null, lazyT = 0;
+  let lazyRoot = null, lazyT = 0, lazyWork = null;             // (lazyWork: the house in hand, { rec, job })
   const LZ = CBZ.lazyInteriorStats = { furnished: 0, batched: 0, minted: 0, removed: 0, walls: 0, merged: 0, pooled: 0,
     furnishMs: 0, furnishMaxMs: 0, batchMs: 0, batchMaxMs: 0 };
   function lazyTime(key, t0) { const ms = performance.now() - t0; LZ[key + "Ms"] += ms; if (ms > LZ[key + "MaxMs"]) LZ[key + "MaxMs"] = ms; }
-  CBZ.cityLazyInteriorReset = function (root) { lazyQueue.length = 0; lazyLoose.length = 0; lazyRoot = root || null; };
+  CBZ.cityLazyInteriorReset = function (root) { if (lazyWork) { lazyGone(lazyWork.rec); lazyWork.job.drop(); lazyWork = null; } lazyQueue.length = 0; lazyLoose.length = 0; lazyRoot = root || null; };
   // fn furnishes building b (centre ox, oz); opts.r: plan reach (45 m), opts.minY: not below this height
   CBZ.cityQueueLazyInterior = function (b, ox, oz, fn, opts) {
     opts = opts || {};
@@ -2107,21 +2123,50 @@
   CBZ.lazyInteriorDue = lazyDue;
   function lazyTop(b) { const g = b.group; return ((g && g.position.y) || 0) + (b.h || 0); }
   function lazyDown(b) { return !!(CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)); }
-  // furnish, and write down exactly what that made
-  function lazyFurnish(rec) {
-    const g = rec.b.group, had = new Set(), minted = new Set(), t0 = performance.now();
+  /* A FLOOR AT A TIME. A house was furnished and merged in the step it was due in: 78 to
+     219 ms on the Mac (looks/r78 to r81), a second and more for the tower of fifty floors,
+     and three times that on a phone, as you came up to its door. Now a furnisher that can
+     pause (CBZ.steps) is taken a floor at a time after the step (core/loop.js inPieces),
+     and the passes after it in pieces too. WHAT IS MADE IS NOT SHOWN BEFORE IT IS MERGED:
+     loose it is a draw call a box, so it stands on no layer until the passes are through.
+     It begins forty-five metres off; who is at the wall before it is done gets the rest
+     at a quicker pace. */
+  function* lazyFurnishSteps(rec) {
+    const g = rec.b.group;
+    let ms = 0;
     rec.done = true;
-    g.traverse(function (o) { had.add(o); });
-    // (what it files is its parcel's: core/citystream.js streamInto)
-    try { if (CBZ.streamInto) CBZ.streamInto(g, rec.fn, true); else rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
-    rec.fn = null;                                 // (its closure holds the lot, the door and the planner)
-    g.updateMatrixWorld(true);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    g.traverse(function (o) { if (!had.has(o)) minted.add(o); });
+    if (!rec.had) {
+      rec.had = new Set(); rec.minted = new Set(); rec.hid = new Map();
+      g.traverse(function (o) { rec.had.add(o); });
+      const fn = rec.fn; rec.fn = null;            // (its closure holds the lot, the door and the planner)
+      rec.it = fn.steps ? fn.steps() : (function* () { fn(); })();
+    }
+    const had = rec.had, minted = rec.minted, hid = rec.hid;
+    for (let over = false; !over;) {
+      const t0 = performance.now(), one = function () { over = !!rec.it.next().done; };
+      // (what it files is its parcel's: core/citystream.js streamInto)
+      try { if (CBZ.streamInto) CBZ.streamInto(g, one, true); else one(); } catch (e) { over = true; console.error("[lazy interior]", e); }
+      // (the walls it pushed are filed by whoever asks next, systems/physics.js gridFresh: said to be dirty,
+      // the grid of the whole city was built anew, fifty thousand boxes, and now it would be so a floor)
+      g.traverse(function (o) { if (had.has(o)) return; had.add(o); minted.add(o); o.updateWorldMatrix(false, false); if (o.layers.mask) { hid.set(o, o.layers.mask); o.layers.mask = 0; } });
+      const d = performance.now() - t0; ms += d; if (d > (LZ.pieceMaxMs || 0)) LZ.pieceMaxMs = d;
+      if (over) break;
+      yield;
+      // (its parcel went away meanwhile: the rest waits with it, and is done when it stands again)
+      if (rec.gone || lazyDown(rec.b)) return false;
+      if (!lazyStands(g)) { rec.done = false; lazyQueue.push(rec); return false; }
+    }
+    rec.had = rec.it = null;
     LZ.furnished++; LZ.minted += minted.size;
-    lazyTime("furnish", t0);
-    if (minted.size) { rec.minted = minted; lazyLoose.push(rec); }
+    LZ.furnishMs += ms; if (ms > LZ.furnishMaxMs) LZ.furnishMaxMs = ms;
+    if (minted.size) lazyLoose.push(rec); else rec.minted = null;
+    return true;
   }
+  // (its house is torn down or let go of for good)
+  function lazyGone(rec) { rec.gone = true; rec.fn = rec.it = rec.had = rec.minted = rec.hid = null; }
+  function lazyShow(rec) { if (!rec.hid) return; rec.hid.forEach(function (m, o) { if (!o.layers.mask) o.layers.mask = m; }); rec.hid = null; }
+  function lazyDrain(it) { let q; do q = it.next(); while (!q.done); return q.value; }
+  function lazyFurnish(rec) { if (lazyDrain(lazyFurnishSteps(rec))) lazyShow(rec); }
   // in the scene now (a parked stream job's objects are detached whole: core/citystream.js park)
   function lazyStands(o) { let r = o; while (r.parent) r = r.parent; return !!r.isScene; }
   // the batched container a group stands in: the city root, or its stream job's group
@@ -2132,16 +2177,20 @@
   /* the passes, over what the build made. False: the container's own pass has
      not run yet (a stream job still building): that pass takes these with the
      rest of the job, and the next tick finds nothing left to do. */
-  function lazyBatch(rec) {
+  function* lazyBatchSteps(rec) {
     const g = rec.b.group, home = batchedHome(g);
     if (!home) return false;
     const late = { tops: [g], only: rec.minted }, t0 = performance.now();
     rec.minted = null;
     let res = null, inst = null;
-    try { res = CBZ.batchStaticUnder(home, late); } catch (e) { console.error("[lazy interior] batch", e); }
-    try { if (CBZ.instanceStaticUnder) inst = CBZ.instanceStaticUnder(home, late); } catch (e) { console.error("[lazy interior] pools", e); }
-    try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(g, late.only); } catch (e) { console.error("[lazy interior] freeze", e); }
+    try { res = yield* CBZ.stepped(CBZ.batchStaticUnder, null, [home, late]); } catch (e) { console.error("[lazy interior] batch", e); }
+    yield;
+    try { if (CBZ.instanceStaticUnder) inst = yield* CBZ.stepped(CBZ.instanceStaticUnder, null, [home, late]); } catch (e) { console.error("[lazy interior] pools", e); }
+    yield;
+    try { if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [g, late.only]); } catch (e) { console.error("[lazy interior] freeze", e); }
     const made = (res && res.made) || [];
+    // (let go of while the passes were at it: nobody will ask for these again)
+    if (rec.gone) { for (const m of made) { m._cbzDead = true; if (m.parent) m.parent.remove(m); if (m.geometry) m.geometry.dispose(); } return true; }
     for (let i = 0; i < made.length; i++) {
       // one copy of a merged buffer (the GPU's), and judged by the far cull before a frame draws it
       try { if (CBZ.freeStaticArrays) CBZ.freeStaticArrays(made[i]); } catch (e) {}
@@ -2153,7 +2202,46 @@
     lazyTime("batch", t0);
     return true;
   }
+  function lazyBatch(rec) { return lazyDrain(lazyBatchSteps(rec)); }
+  // both halves, one after the other: what a house is owed when somebody comes near it
+  function* lazySteps(rec) {
+    if (!(yield* lazyFurnishSteps(rec))) return;                       // (put off: what there is stays unseen)
+    try {
+      yield;
+      const i = lazyLoose.indexOf(rec);
+      if (i >= 0 && rec.minted && lazyStands(rec.b.group) && !lazyDown(rec.b) && (yield* lazyBatchSteps(rec))) { const k = lazyLoose.indexOf(rec); if (k >= 0) lazyLoose.splice(k, 1); }
+    } finally { lazyShow(rec); }
+  }
+  // how much of a step it may have: more when he is at its wall, or inside
+  function lazyPace() {
+    const rec = lazyWork && lazyWork.rec, P = CBZ.player && CBZ.player.pos, b = rec && rec.b, l = CBZ.stepLoad ? CBZ.stepLoad() : 0;
+    if (!P || !b) return 4;
+    const dx = Math.max(0, Math.abs(P.x - rec.ox) - (b.w || 16) / 2), dz = Math.max(0, Math.abs(P.z - rec.oz) - (b.d || 16) / 2);
+    return dx * dx + dz * dz < 12 * 12 ? 14 : l > 1 ? 3 : l ? 4 : 6;
+  }
+  function lazyNearest(px, py, pz, cx, cy, cz, flying, curRoot) {
+    let best = null, bestD = Infinity;
+    for (let i = lazyQueue.length - 1; i >= 0; i--) {
+      const rec = lazyQueue[i], b = rec.b;
+      if (rec.done || (rec.root && curRoot && rec.root !== curRoot)) { lazyQueue.splice(i, 1); continue; }
+      if (!b || !b.group || !b.group.parent || lazyDown(b)) continue;
+      if (!lazyDue(rec, lazyTop(b), px, py, pz, cx, cy, cz, flying, true)) continue;
+      const d = Math.min((px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz), (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz));
+      if (d < bestD) { bestD = d; best = rec; }
+    }
+    return best;
+  }
+  /* The houses that are due where he will stand are furnished from the menu (config.js
+     CBZ.atStart, city/mode.js roundHim): he and the lens stand there while this is asked. */
+  if (CBZ.atStart) CBZ.atStart(function* () {
+    const near = function () {
+      const P = CBZ.player && CBZ.player.pos, c = CBZ.camera && CBZ.camera.position, A = CBZ.city && CBZ.city.arena;
+      return P && c && A && LAZY_MERGE() ? lazyNearest(P.x, P.y, P.z, c.x, c.y, c.z, false, A.root) : null;
+    };
+    for (let rec = near(); rec; rec = near()) { lazyQueue.splice(lazyQueue.indexOf(rec), 1); yield* lazySteps(rec); yield; }
+  });
   function lazyTick(dt) {
+    if (lazyWork && lazyWork.job.done) lazyWork = null;
     if (!lazyQueue.length && !lazyLoose.length) return;
     const gm = CBZ.game;
     if (!gm || gm.mode !== "city") return;
@@ -2169,26 +2257,29 @@
       const px = P && P.pos ? P.pos.x : 1e9, py = P && P.pos ? P.pos.y : 0, pz = P && P.pos ? P.pos.z : 1e9;
       const cx = cam && cam.position ? cam.position.x : px, cy = cam && cam.position ? cam.position.y : py, cz = cam && cam.position ? cam.position.z : pz;
       const flying = planeHigh();
-      let best = null, bestD = Infinity, built = 0;
-      for (let i = lazyQueue.length - 1; i >= 0; i--) {
+      let built = 0;
+      if (!merge) for (let i = lazyQueue.length - 1; i >= 0; i--) {
         const rec = lazyQueue[i], b = rec.b;
         if (rec.done || (rec.root && curRoot && rec.root !== curRoot)) { lazyQueue.splice(i, 1); continue; }
         if (!b || !b.group || !b.group.parent || lazyDown(b)) continue;
         if (!lazyDue(rec, lazyTop(b), px, py, pz, cx, cy, cz, flying, merge)) continue;
-        if (merge) {
-          const d = Math.min((px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz), (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz));
-          if (d < bestD) { bestD = d; best = rec; }
-          continue;
-        }
         lazyQueue.splice(i, 1);
         lazyFurnish(rec);
         if (++built >= 2) break;
       }
-      if (best) { lazyQueue.splice(lazyQueue.indexOf(best), 1); lazyFurnish(best); }
+      if (merge && !lazyWork) {
+        const best = lazyNearest(px, py, pz, cx, cy, cz, flying, curRoot);
+        if (best) {
+          lazyQueue.splice(lazyQueue.indexOf(best), 1);
+          if (CBZ.inPieces) lazyWork = { rec: best, job: CBZ.inPieces(lazySteps(best), { name: "rooms", soon: true, ms: lazyPace }) };
+          else lazyDrain(lazySteps(best));
+        }
+      }
     }
     if (merge) {
       for (let i = 0; i < lazyLoose.length; i++) {
         const rec = lazyLoose[i], b = rec.b;
+        if (lazyWork && lazyWork.rec === rec) continue;                // (in hand)
         if (!rec.minted || (rec.root && curRoot && rec.root !== curRoot)) { lazyLoose.splice(i--, 1); continue; }
         if (!lazyStands(b.group) || lazyDown(b)) continue;           // parked with its job, or torn down: as it stands
         if (lazyBatch(rec)) { lazyLoose.splice(i, 1); break; }       // one building a tick
@@ -2466,7 +2557,7 @@
       if (CBZ.goreNoteStatics) { try { for (const t of late.tops) CBZ.goreNoteStatics(t); } catch (e) { console.error("[gore statics]", e); } }
       // (no follow-up VC merge: mergeStaticSubtree walks a whole shell and
       // would take the fit-out's and the occupation's own merged meshes with it)
-      return run(root, true, late);
+      return yield* runSteps(root, true, late);
     }
     if (root.userData._batched) return null;
     root.userData._batched = true;
@@ -2941,7 +3032,7 @@
               o.raycast = _noop;
               const ix = g.index;
               if (ix && ix.array) {
-                if (ix._cbzUploaded) dropUploaded.call(ix);
+                if (ix._cbzUploaded && (!CBZ.onCard || CBZ.onCard(ix))) dropUploaded.call(ix);
                 else ix.onUpload(dropUploaded);
               }
             }
@@ -2949,7 +3040,7 @@
               if (!gpuOnly && k === "position") continue;
               const a = g.attributes[k];
               if (!a || a.isInterleavedBufferAttribute || !a.array) continue;
-              if (a._cbzUploaded) dropUploaded.call(a);
+              if (a._cbzUploaded && (!CBZ.onCard || CBZ.onCard(a))) dropUploaded.call(a);
               else a.onUpload(dropUploaded);
               freed++;
             }

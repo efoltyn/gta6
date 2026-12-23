@@ -25,18 +25,54 @@
     x = ((x >>> 16) ^ x) * 0x45d9f3b;
     return ((x >>> 16) ^ x) >>> 0;
   }
+  const RUN = 60, LAND = 85, _near = [];
+  function verge(road, h, sign, len, width, roads) {
+    const V = !!road.vertical, half = (road.w || 12) / 2 + (road.route || road.district !== "highway" ? 0 : 3), lat = half + (road.route ? 2.6 : 1.2) + width / 2;     // (a causeway's record is its lanes: three metres of shoulder more)
+    const room = road.len / 2 - RUN - LAND / 2; if (room < 0) return null;
+    const N = Math.max(1, Math.min(14, Math.floor(room / 45)));
+    for (let k = 0; k < N * 2; k++) {
+      const s = ((h >>> 18) + k) & 1 ? 1 : -1, a = ((((h >>> 9) % 97) / 97 + (k >> 1) / N) % 1 * 2 - 1) * room;
+      // (along the traffic on its own side: whoever swings back onto the road goes the way it goes)
+      const d = CBZ.roadLaneSideAxis ? (CBZ.roadLaneSideAxis(V, 1) === s ? 1 : -1) : sign;
+      const fx = V ? 0 : d, fz = V ? d : 0, x = V ? road.x + s * lat : road.x + a, z = V ? road.z + a : road.z + s * lat;
+      if (clear(x, z, fx, fz, len, width, road, roads)) return { x: x, z: z, fx: fx, fz: fz };
+    }
+    return null;
+  }
+  function clear(x, z, fx, fz, len, width, own, roads) {
+    const hw = width / 2 + 0.6, sx = -fz, sz = fx, A = CBZ.city && CBZ.city.arena, T = A && A.mapTerrain, g0 = CBZ.floorAt ? CBZ.floorAt(x, z) : 0;
+    const a0 = -RUN - len / 2, a1 = LAND + len / 2, X0 = Math.min(x + fx * a0, x + fx * a1) - Math.abs(sx) * hw, X1 = Math.max(x + fx * a0, x + fx * a1) + Math.abs(sx) * hw, Z0 = Math.min(z + fz * a0, z + fz * a1) - Math.abs(sz) * hw, Z1 = Math.max(z + fz * a0, z + fz * a1) + Math.abs(sz) * hw;
+    for (const o of roads || []) {                       // no other road, and no lane of its own
+      if (!o || !isFinite(o.x) || !(o.len > 0)) continue; const w = (o.w || 14) / 2 + (o === own ? 0 : 3), l = o.len / 2;
+      const ox0 = o.x - (o.vertical ? w : l), ox1 = o.x + (o.vertical ? w : l), oz0 = o.z - (o.vertical ? l : w), oz1 = o.z + (o.vertical ? l : w);
+      if (X0 < ox1 && X1 > ox0 && Z0 < oz1 && Z1 > oz0) return false;
+    }
+    for (const c of CBZ.highwayNetCorridors ? CBZ.highwayNetCorridors() : []) {      // nor a ramp or a bend of the net, which have no record
+      const q = c.half - 0.6; if (X1 < c.minX - q || X0 > c.maxX + q || Z1 < c.minZ - q || Z0 > c.maxZ + q) continue;
+      const dx = c.x1 - c.x0, dz = c.z1 - c.z0, L2 = dx * dx + dz * dz || 1;
+      for (let a = a0; a <= a1; a += 6) for (const b of [-hw, hw]) { const px = x + fx * a + sx * b, pz = z + fz * a + sz * b, t = Math.max(0, Math.min(1, ((px - c.x0) * dx + (pz - c.z0) * dz) / L2)); if (Math.hypot(c.x0 + dx * t - px, c.z0 + dz * t - pz) < q) return false; }
+    }
+    for (let a = a0; a <= a1; a += 6) {
+      const px = x + fx * a, pz = z + fz * a;
+      if (T && typeof T.shoreAt === "function" && !(+T.shoreAt(px, pz) > 6)) return false;                       // on land all the way
+      if (CBZ.roadPointOpen && !CBZ.roadPointOpen(px, pz)) return false;
+      if (CBZ.floorAt) for (const b of [-hw, 0, hw]) if (Math.abs(CBZ.floorAt(px + sx * b, pz + sz * b) - g0) > 0.5) return false;
+      if (CBZ.roadDeckUnder && CBZ.roadDeckUnder(px, pz, 20, 1) > 1) return false;                              // nor under a bridge
+      const L = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(px, pz, 6, _near) : CBZ.colliders || [];
+      for (let i = 0; i < L.length; i++) { const c = L[i]; if (X0 < c.maxX && X1 > c.minX && Z0 < c.maxZ && Z1 > c.minZ && !(c.y0 > 4) && !(c.y1 < g0 + 0.3)) return false; }
+    }
+    return true;
+  }
   function makeRamp(root, road, index, roads) {
     const h = hash(index), sign = (h & 1) ? 1 : -1;
     const len = 9.5 + ((h >>> 4) % 30) / 10;
     const width = Math.max(4.2, Math.min(6.4, ((road.w || 14) / Math.max(1, (road.lanesPerDir || 1) * 2)) * 0.92));
-    const along = ((((h >>> 9) % 420) / 1000) - 0.21) * Math.max(35, road.len - 28);
-    const lane = (((h >>> 18) & 1) ? 1 : -1) * Math.min((road.w || 12) * 0.19, 3.4);
-    let x, z, fx, fz, heading;
-    if (road.vertical) {
-      x = road.x + lane; z = road.z + along; fx = 0; fz = sign; heading = sign > 0 ? 0 : Math.PI;
-    } else {
-      x = road.x + along; z = road.z + lane; fx = sign; fz = 0; heading = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
-    }
+    /* ON THE VERGE, NOT IN THE LANES. They stood across the lanes people drive to work in, on five freeways and the road
+       to the fort: traffic went through them and the player over them, asked or not. One beside the road is there for
+       whoever wants it: swing out on the grass, sixty metres of run-up, the lip, and room to come down. So the place is
+       looked for, along both sides, until there is one with nothing standing in the way of it. */
+    const spot = verge(road, h, sign, len, width, roads); if (!spot) { refused++; return null; }
+    const x = spot.x, z = spot.z, fx = spot.fx, fz = spot.fz, heading = Math.atan2(fx, fz);
     // NOT ON GROUND SOMEBODY HAS CLOSED. The owner found a stunt ramp sitting
     // on the airport apron beside a parked airliner. The guard above only ever
     // tested `district === "airport"` — a STRING — and city/airside.js publishes

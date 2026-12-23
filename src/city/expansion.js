@@ -157,9 +157,9 @@
       // landmark towers and low-rises are worth climbing, not just facades.
       if (CBZ.cityFurnishApartment) {
         const fh = b.FH || 4;
-        const dressAnnexFloors = function () {
-          for (let k = 0; k < storeys; k++) CBZ.cityFurnishApartment(b, k * fh, (((x | 0) + (z | 0)) >> 2) + k);
-        };
+        const dressAnnexFloors = CBZ.steps(function* () {
+          for (let k = 0; k < storeys; k++) { if (k) yield; CBZ.cityFurnishApartment(b, k * fh, (((x | 0) + (z | 0)) >> 2) + k); }
+        });
         if (CBZ.deviceClass === "phone" && CBZ.cityQueueLazyInterior) {
           CBZ.cityQueueLazyInterior(b, x, z, dressAnnexFloors, { r: 45 });
         } else {

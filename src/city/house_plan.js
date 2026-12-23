@@ -1325,6 +1325,14 @@
           onSelect: function (t) { CBZ.cityHomeDoor.fit(t.door); } },
       ],
     });
+    /* THE SWITCH BY THE THUMB. On a phone it stood on the wheel only, behind a tap on a door in the dark. Inside the
+       house, by a door, at night, it is the word one wants; it gives way to whatever somebody is asking you. */
+    (CBZ.dockWords = CBZ.dockWords || []).push(function () {
+      const P = CBZ.player, p = P && P.pos, H = CBZ.household; if (!p || P.driving || P._aircraft || (CBZ.nightAmount || 0) < 0.3 || !CBZ.game || CBZ.game.mode !== "city" || !H || !H.switchable) return null;
+      let best = null, bd = 1.7 * 1.7; const L = doorsNow(); for (let i = 0; i < L.length; i++) { const dr = L[i], dx = dr.wx - p.x, dz = dr.wz - p.z, q = dx * dx + dz * dz; if (q < bd && !dr.demolished && across(dr, p.x, p.z) > 0.2) { bd = q; best = dr; } }
+      const b = best && doorOf(best), f = b && H.switchable(b, p); if (!f) return null;
+      return { name: "", set: [{ id: "house-light", label: H.flatLit(f) ? "Light off" : "Light on", fn: function () { H.flip(b, CBZ.player.pos); } }] };
+    });
     if (I.describe) I.describe("housedoor", function (t) { const w = t && t.door && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.word(t.door) : ""; return { label: "Front door", note: t && t.door && t.door.open ? "open" : w ? "shut, " + w.toLowerCase() : "shut" }; });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(40.85, function () { if (!doorWired && CBZ.game && CBZ.game.mode === "city") wireDoor(); });
