@@ -2374,32 +2374,40 @@
   }
   // THE WORKBENCH'S VERBS: per slot of the gun in your hands, take off what
   // is on it, or fit what your parts box holds for it (city/gunmods.js)
+  /* ONE WORD LEADS TO THE NEXT. Three words at most: the slots of THIS gun that have something on them or something for them
+     (Scope / Magazine / Barrel), then "Take off the x" or "Fit the y". A fourth slot (the barrel's muzzle and what hangs under it)
+     is one word, "Barrel", with the two behind it. */
+  function benchWords() {
+    const B2 = CBZ.gunModsBench; if (!B2 || !B2.gun()) return [];
+    const NAME = { scope: "Scope", mag: "Magazine", muzzle: "Muzzle", under: "Underbarrel" };
+    const slotWord = (sl) => {
+      const f = B2.fitted(sl), l = B2.loose(sl); if (!f && !l) return null; const L = [];
+      if (f) L.push({ id: "gunwall-bench-off-" + sl, label: "Take off the " + f.mod.name, fn: () => B2.off(sl) });
+      if (l) L.push({ id: "gunwall-bench-on-" + sl, label: "Fit the " + l.mod.name, fn: () => B2.on(sl) });
+      return { id: "gunwall-bench-" + sl, label: NAME[sl], next: () => L };
+    };
+    const W = ["scope", "mag", "muzzle", "under"].map(slotWord).filter(Boolean);
+    if (W.length <= 3) return W;
+    const bar = W.filter((w) => /muzzle|under/.test(w.id));
+    return W.filter((w) => !/muzzle|under/.test(w.id)).concat([{ id: "gunwall-bench-barrel", label: "Barrel", next: () => bar }]);
+  }
+  // a hand with a gun or a blade in it (Smash, Force him: a man is not forced with empty hands)
+  const handsFull = () => !!((CBZ.cityHasGun && CBZ.cityHasGun()) || g.cityMeleeWeapon);
   function benchVerbs() {
     const GB = function () { return CBZ.gunModsBench || null; };
     const out = [];
-    const slots = ["scope", "mag", "muzzle", "under"];
-    slots.forEach(function (sl, i) {
-      out.push({ id: "gunwall-bench-off-" + sl, slot: "e", prio: 7 - i * 0.1,
-        label: function () { const f = GB() && GB().fitted(sl); return f ? "Take off the " + f.mod.name : "Take off"; },
-        canShow: function (s) { return !!s.bench && !!GB() && !!GB().fitted(sl); },
-        onSelect: function () { GB().off(sl); } });
-      out.push({ id: "gunwall-bench-on-" + sl, prio: 6.5 - i * 0.1,
-        label: function () { const f = GB() && GB().loose(sl); return f ? "Fit the " + f.mod.name : "Fit"; },
-        canShow: function (s) { return !!s.bench && !!GB() && !!GB().loose(sl); },
-        onSelect: function () { GB().on(sl); } });
-    });
+    for (let i = 0; i < 3; i++) out.push({ id: "gunwall-bench-" + i, slot: i ? undefined : "e", prio: 7 - i * 0.1, wheel: i > 0, thumb: true,
+      label: function () { const w = benchWords()[i]; return w ? w.label : ""; },
+      canShow: function (s) { return !!s.bench && !!benchWords()[i]; },
+      onSelect: function () {},
+      next: function () { const w = benchWords()[i]; return w ? w.next() : null; } });
     // nothing in your hands to work on: the bench says what it is for
     out.push({ id: "gunwall-bench-idle", slot: "e", prio: 1, label: "Mod a gun",
       canShow: function (s) { return !!s.bench && !!GB() && !GB().gun(); },
       onSelect: function () { if (CBZ.city && CBZ.city.note) CBZ.city.note("Have the gun you want to work on in your hands.", 2.2); } });
     // a gun in your hands with nothing on it and nothing in the box for it
     out.push({ id: "gunwall-bench-bare", prio: 1, label: "Nothing to fit",
-      canShow: function (s) {
-        const B2 = GB();
-        if (!s.bench || !B2 || !B2.gun()) return false;
-        for (const sl of slots) if (B2.fitted(sl) || B2.loose(sl)) return false;
-        return true;
-      },
+      canShow: function (s) { return !!s.bench && !!GB() && !!GB().gun() && !benchWords().length; },
       onSelect: function () { if (CBZ.city && CBZ.city.note) CBZ.city.note("Parts go on from the accessory wall out front, or from your parts box.", 2.4); } });
     return out;
   }
@@ -2452,9 +2460,9 @@
           canShow: (s) => piece(s) && s.held && !!(s.store.till && s.store.till.holding(s)), onSelect: returnSlot },
         // nobody to hand it over: the glass is in the way
         { id: "gunwall-smash", slot: "e", prio: 5, bad: true, label: "Smash",
-          canShow: (s) => piece(s) && !s.sold && !s.held && glassUp(s) && !tillOpen(s), onSelect: smash },
+          canShow: (s) => piece(s) && !s.sold && !s.held && glassUp(s) && !tillOpen(s) && handsFull(), onSelect: smash },
         { id: "gunwall-smash-held", prio: 2, bad: true, label: "Smash the glass",
-          canShow: (s) => piece(s) && !s.sold && glassUp(s) && tillOpen(s), onSelect: smash },
+          canShow: (s) => piece(s) && !s.sold && glassUp(s) && tillOpen(s) && handsFull(), onSelect: smash },
         { id: "gunwall-armor", slot: "e", prio: 5, label: (s) => "Put on " + fmt$(priceOf(s)), canShow: (s) => !!s.armor && tillOpen(s), onSelect: buySlot },
         { id: "gunwall-buy", slot: "e", prio: 5, label: (s) => "Buy " + fmt$(priceOf(s)),
           canShow: (s) => (!!s.ammo || !!s.boom) && tillOpen(s), onSelect: buySlot },
@@ -2464,7 +2472,7 @@
         { id: "gunwall-gate-key", slot: "e", prio: 7, label: "Unlock",
           canShow: (s) => !!s.gate && !s.store.gate.open && gateKey(s.store), onSelect: (s) => openGate(s.store, "key") },
         { id: "gunwall-gate-make", slot: "e", prio: 6, bad: true, label: (function () { const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep("Force him"); return "Force him"; })(),
-          canShow: (s) => !!s.gate && !s.store.gate.open && !gateKey(s.store) && !!gateInsider(s.store),
+          canShow: (s) => !!s.gate && !s.store.gate.open && !gateKey(s.store) && !!gateInsider(s.store) && handsFull(),
           onSelect: (s) => {
             const v = gateInsider(s.store);
             if (v && CBZ.citySay) { try { CBZ.citySay(v, "Okay. Okay. It's open.", null, { secs: 2.2, force: true }); } catch (e) {} }
