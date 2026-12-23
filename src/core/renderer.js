@@ -239,20 +239,21 @@
     SC.lights_pars_begin = [
       "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
       "uniform vec4 cbzRoomA;", "uniform vec4 cbzRoomB;", "uniform vec4 cbzRoomC;",       // middle x z and heading cos sin; half sizes, floor, lid; light, soft edge m
+      "uniform vec4 cbzRoomD;", "uniform vec4 cbzRoomE;", "uniform vec4 cbzRoomG;", "uniform vec4 cbzRoomH;",       // two more he looks into from the street (the same light and edge)
       "uniform vec4 cbzFlameA;", "uniform vec4 cbzFlameC;",       // where, and how far it reaches; its light
       "vec3 cbzFlame( const in vec3 view, const in vec3 n ) {",
       "  vec3 v = ( viewMatrix * vec4( cbzFlameA.xyz, 1.0 ) ).xyz - view;",
       "  float d = length( v ), t = max( 0.0, 1.0 - d / cbzFlameA.w );",
       "  return cbzFlameC.rgb * t * t * clamp( ( dot( n, v ) / max( d, 0.01 ) + 0.15 ) / 1.15, 0.0, 1.0 );",
       "}",
-      "vec3 cbzRoom( const in vec3 view, const in vec3 n ) {",
+      "vec3 cbzRoom( const in vec3 view, const in vec3 n, const in vec4 A, const in vec4 B ) {",
       "  vec3 w = ( view - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );",
-      "  vec2 d = w.xz - cbzRoomA.xy, m = ( n * mat3( viewMatrix ) ).xz;",
-      "  d = vec2( d.x * cbzRoomA.z - d.y * cbzRoomA.w, d.x * cbzRoomA.w + d.y * cbzRoomA.z );",
-      "  m = vec2( m.x * cbzRoomA.z - m.y * cbzRoomA.w, m.x * cbzRoomA.w + m.y * cbzRoomA.z ) * sign( d );",
-      "  d = abs( d ) - cbzRoomB.xy;",
+      "  vec2 d = w.xz - A.xy, m = ( n * mat3( viewMatrix ) ).xz;",
+      "  d = vec2( d.x * A.z - d.y * A.w, d.x * A.w + d.y * A.z );",
+      "  m = vec2( m.x * A.z - m.y * A.w, m.x * A.w + m.y * A.z ) * sign( d );",
+      "  d = abs( d ) - B.xy;",
       "  m = smoothstep( 0.35, 0.75, m ) * smoothstep( - 0.50, - 0.42, d ) * step( cbzRoomC.w, 0.5 );",       // what faces the street: a door leaf, its frame, a pane
-      "  float o = max( max( d.x, d.y ), max( cbzRoomB.z - w.y, w.y - cbzRoomB.w ) ), up = dot( n, viewMatrix[ 1 ].xyz );",
+      "  float o = max( max( d.x, d.y ), max( B.z - w.y, w.y - B.w ) ), up = dot( n, viewMatrix[ 1 ].xyz );",
       "  return cbzRoomC.rgb * ( 1.0 - max( m.x, m.y ) ) * ( 1.0 - smoothstep( 0.0, cbzRoomC.w, o ) ) * ( 0.80 + ( up > 0.0 ? 0.20 : 0.17 ) * up );",
       "}",
       "float cbzLampOn( const in float nl, const in float lv, const in vec3 alb ) {",
@@ -309,7 +310,11 @@
       "  }",
       "  #endif",
       "  #ifndef CBZ_SELF_LIT",
-      "  if ( cbzRoomC.w > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal ) );",
+      "  if ( cbzRoomC.w > 0.0 ) {",
+      "    cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal, cbzRoomA, cbzRoomB ) );",
+      "    if ( cbzRoomE.x > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal, cbzRoomD, cbzRoomE ) );",
+      "    if ( cbzRoomH.x > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal, cbzRoomG, cbzRoomH ) );",
+      "  }",
       "  #endif",
       "  if ( cbzFlameA.w > 0.0 ) cbzNear += cbzFlame( - vViewPosition, geometryNormal );",
       "  irradiance += cbzNear;",
@@ -853,9 +858,12 @@
     /* CBZ.setRoomLight(box, r, g, b) — the light under the ceiling of the
        building you stand in at night (installNightEye). box = { cx, cz, c, s,
        hx, hz, y0, y1, soft }, or null for none. core/gfx.js is its one caller. */
-    const room = programUniforms({ cbzRoomA: 4, cbzRoomB: 4, cbzRoomC: 4 });
-    CBZ.setRoomLight = function (b, r, g, bl) {
-      if (!b || !(r + g + bl > 0.02)) { room(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
+    const room = programUniforms({ cbzRoomA: 4, cbzRoomB: 4, cbzRoomC: 4 }), rooms2 = programUniforms({ cbzRoomD: 4, cbzRoomE: 4, cbzRoomG: 4, cbzRoomH: 4 });
+    const box8 = function (b, at) { at.length = 0; if (b) at.push(q(b.cx, -1e5, 1e5, 0.1), q(b.cz, -1e5, 1e5, 0.1), b.c, b.s, q(b.hx, 0, 1e4, 0.1), q(b.hz, 0, 1e4, 0.1), q(b.y0, -1e4, 1e4, 0.1), q(b.y1, -1e4, 1e4, 0.1)); else at.push(0, 0, 1, 0, 0, 0, 0, 0); return at; }, B2 = [], B3 = [];
+    CBZ.setRoomLight = function (b, r, g, bl, more) {                 // more: two boxes besides (the shops he looks into from the street)
+      const on = !!b && r + g + bl > 0.02, x = box8(on && more ? more[0] : null, B2), y = box8(on && more ? more[1] : null, B3);
+      rooms2(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], y[0], y[1], y[2], y[3], y[4], y[5], y[6], y[7]);
+      if (!on) { room(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
       room(q(b.cx, -1e5, 1e5, 0.1), q(b.cz, -1e5, 1e5, 0.1), b.c, b.s, q(b.hx, 0, 1e4, 0.1), q(b.hz, 0, 1e4, 0.1), q(b.y0, -1e4, 1e4, 0.1), q(b.y1, -1e4, 1e4, 0.1),
         q(r, 0, 4, 0.05), q(g, 0, 4, 0.05), q(bl, 0, 4, 0.05), Math.max(0.05, b.soft || 0));
     };
