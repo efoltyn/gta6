@@ -329,7 +329,7 @@
   function touchDown(car, v, ride) {
     if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(v, 16) * LAND_HEAVE);
     if (v < 3) return;
-    if (car.player) { if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05)); if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump"); }
+    if (car.player) { if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05)); if (CBZ.carAudio && CBZ.carAudio.land) CBZ.carAudio.land(v); }
     const soft = CBZ.ground && CBZ.ground.under ? !/asphalt|setts/.test(CBZ.ground.under(car).on) : false, r = v * FALL_K * (soft ? 0.88 : 1) * (ride || 1);
     if (r <= CP.DROP || car.dead || car._husk || car._raceCar || !car.group || (car._playerCarFeel && car._playerCarFeel.marine)) return;
     let hurt = false; const two = onTwoWheels(car);
@@ -7280,24 +7280,27 @@
   function vehicleDims(car) {
     return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
   }
-  // ---- ENGINE VOICE class + fake gearbox ----------------------------------
-  // The audio synth (systems/audio.js CBZ.carAudio) has five crank voices; map
-  // whatever you're sitting in onto one so a stolen Veyron SOUNDS exotic and a
-  // work van sounds like a work van. Re-checked every frame (string compare,
-  // free) so the [C] style-cycler retunes the motor the moment the body swaps.
+  /* WHICH VOICE (systems/carsound.js): the engine that lies under its lid says it (enginebay.js kindOf), a car
+     with a file of its own says it itself, a motorcycle by what it is built as. */
+  const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", ev: "ev" };
   function engineFlavor(car) {
-    const feel = car._playerCarFeel, cls = feel && feel.class;
-    if (cls === "motorcycle") return "bike";
-    const own = CBZ.carHero && car.group && car.group.userData && CBZ.carHero[car.group.userData.carStyle]; if (own && own.voice) return own.voice;     // a car with a file of its own
-    if (CBZ.engineBay && CBZ.engineBay.kindOf && CBZ.engineBay.kindOf(car) === "mid12") return "v12";
+    const feel = car._playerCarFeel, cls = feel && feel.class, u = car.group && car.group.userData;
+    if (cls === "motorcycle") return /chopper|cruiser|bobber|scrambler/i.test((car.model && (car.model.name + " " + (car.model.designStyle || ""))) || "") ? "twin" : "bike";
+    const own = CBZ.carHero && u && CBZ.carHero[u.carStyle]; if (own && own.voice) return own.voice;
+    const kind = CBZ.engineBay && CBZ.engineBay.kindOf ? CBZ.engineBay.kindOf(car) : null; if (kind && VOICE[kind]) return kind === "v8" && cls === "sports" ? "muscle" : VOICE[kind];
     if (cls === "super" || cls === "sports") return "sports";
     if (cls === "muscle" || cls === "lowrider") return "muscle";
     if (cls === "suv" || cls === "van" || cls === "boat" || cls === "helicopter") return "truck";
-    const bk = bodyKind(car);
-    if (bk === "coupe") return "sports";
-    if (bk === "muscle") return "muscle";
-    if (bk === "suv" || bk === "pickup" || bk === "van" || bk === "semi" || bk === "truck") return "truck";
-    return "sedan";
+    const bk = bodyKind(car); return bk === "coupe" ? "sports" : bk === "muscle" ? "muscle" : /^(suv|pickup|van)$/.test(bk) ? "truck" : /^(semi|truck)$/.test(bk) ? "diesel" : "sedan";
+  }
+  // what it is doing, for the ear (one record, filled every driven frame)
+  const _snd = {};
+  function hear(car, S, D, voice) {
+    const n = _snd, G = D.ground || {}, nm = (car.model && car.model.name) || ""; n.voice = voice; n.rev = 0.06 + S.rpm * 0.9; n.throttle = S.throttleOut; n.shifted = S.shifted; n.gear = S.gear; n.v = Math.hypot(S.vx, S.vy);
+    n.skid = S.squeal; n.scrape = car._scrapeAmt || 0; n.air = !!(car._airborne || car._offGround); n.ground = G.on || "asphalt"; n.wet = G.wet || 0;
+    if (car._sndTone == null) { let h = 7; for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) % 9973; car._sndTone = 0.96 + (h % 100) / 1250; } n.tone = car._sndTone;      // no two models quite alike
+    const u = car.group && car.group.userData; n.open = (car._playerCarFeel && car._playerCarFeel.twoWheel) || (u && u.carStyle === "lido") ? 1 : car._parts && car._parts.roof > 0.6 ? 0.6 : 0;
+    return n;
   }
   // THE GEARBOX lives in city/cardyn.js now (gear points, per-gear torque
   // bands, the auto box with its upshift torque cut) — one owner, read by the
@@ -8127,7 +8130,7 @@
     car._gear = S.gear;
     car._rev = S.rpm;                 // the cabin tach reads the same rev the engine voice gets
     if (CBZ.carAudio && Hu.power > 0) {
-      CBZ.carAudio.update(0.06 + S.rpm * 0.9, S.throttleOut, Math.max(S.squeal, car._scrapeAmt || 0), engineFlavor(car), S.shifted);   // a wall grind screams too
+      CBZ.carAudio.drive(hear(car, S, D, engineFlavor(car)));
     }
     // ---- THE BODY ON ITS SPRINGS: pitch / roll / heave from the specific
     //      forces the tyres just produced (cardyn.suspStep). Applied to the
@@ -8155,7 +8158,6 @@
       if (launch) {
         car._airborne = true; car._airY = Math.max(0.12, car._airY || 0);
         car._airVy = launch.vy; car._airPitch = -0.16; car._airRoll = 0;
-        if (CBZ.sfx) CBZ.sfx("jump");
         if (CBZ.shake) CBZ.shake(0.32);
       }
     }
@@ -8678,7 +8680,7 @@
     crashBurst(x, z, v, hard, cat, dir);
     // felt through the car: shake and sound, never by slowing the world or taking your view
     if (CBZ.shake) CBZ.shake(own ? (cat ? 2.0 : hard ? 1.1 : Math.min(0.45, 0.08 + ebs * 0.05)) : Math.min(0.7, 0.08 + ebs * 0.04));
-    if (CBZ.sfx) { CBZ.sfx(hard ? "ko" : "punch"); if (cat) CBZ.sfx("punch"); }
+    if (CBZ.carAudio && CBZ.carAudio.crash) { const q = !own && CBZ.player && CBZ.player.pos; CBZ.carAudio.crash(ebs, q ? { dist: Math.hypot(x - q.x, z - q.z) } : null); }        // (it was the sound of a fist, as loud across the road as in your own car)
   }
 
   const _co = {}, _ck = { a: 0, b: 0, Ea: 0, Eb: 0 }, _ba = {}, _bb = {};

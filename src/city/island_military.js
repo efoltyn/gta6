@@ -1411,6 +1411,10 @@
     // give traffic a road across the causeway (runs along X → not vertical)
     if (city.roads) {
       city.roads.push({ x: (CW_MINX + CW_MAXX) / 2, z: CW_CZ, vertical: false, len: CW_MAXX - CW_MINX, district: "highway", w: 24, lanesPerDir: 3, laneW: 3.6, median: true, medianW: 1.2 });
+      // and its own two streets from gate to gate, for the army's vehicles (a stranger's traffic stays out): without
+      // them the logging road that comes to the north gate was a road in the middle of nowhere to every map
+      const S = PLAN && PLAN.roads; if (S && S.north && S.main) { const own = { district: "military", access: "service", lanesPerDir: 1, laneW: 3.4, w: 14, trafficWeight: 0, speedLimit: 15 }, n = CEN_X + (S.north.x0 + S.north.x1) / 2;
+        city.roads.push(Object.assign({ x: n, z: (MINZ + CEN_Z) / 2, vertical: true, len: CEN_Z - MINZ, name: "Fort North Street" }, own), Object.assign({ x: (n + CW_MINX) / 2, z: CEN_Z, vertical: false, len: CW_MINX - n, name: "Fort Gate Street" }, own)); }
     }
 
     // expose a tiny debug handle (no UI, no hidden stats — just a console aid)
