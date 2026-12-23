@@ -743,6 +743,7 @@
     const S = state(), ours = CBZ.warroom && CBZ.warroom.nation ? CBZ.warroom.nation() : null; let Q = S.quarrel;
     if (!Q) Q = S.quarrel = { n: 0, foe: null, step: 0, at: null };
     const r = mkRng("quarrel:" + (CBZ.WORLD_SEED || 0) + ":" + Q.n); r();
+    if (CBZ.smallWar && CBZ.smallWar.quarrel && CBZ.frontier && CBZ.frontier.realm) return CBZ.smallWar.quarrel(day, Q, r);      // (sixteen countries: any two of them, src/frontier/town_wars.js)
     if (ours || activeWarFor("republic")) { Q.foe = null; Q.step = 0; Q.at = null; return; }
     if (Q.at == null) { Q.at = day + between(r(), Q.n ? QUARREL_AGAIN : QUARREL_FIRST); return; }
     if (day < Q.at) return;
