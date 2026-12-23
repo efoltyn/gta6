@@ -203,9 +203,13 @@
         U.uTime.value = time;
         U.uSunDir.value.copy(sunDir());
         U.uDay.value = dayNow();
-        live = 0;
+        live = 0; let wrote = false;
         for (let t = 0; t < NT; t++) {
           const T = tr[t];
+          // (a trail that is over is written out once, as nothing, and then left alone: 48 of them of
+          // 36 points were made up and sent to the card thirty times a second, all day, for one rocket)
+          if (T.live) T.blank = false; else if (T.blank) continue; else T.blank = true;
+          wrote = true;
           const kmin = NP - T.n;
           let alive = false;
           for (let k = 0; k < NP; k++) {
@@ -242,7 +246,7 @@
           if (!alive && T.live && T.n > 0 && (T.closed || time - T.last > 0.5)) T.live = false;
           if (alive) { live++; }
         }
-        aPos.needsUpdate = aDir.needsUpdate = aW.needsUpdate = aA.needsUpdate = aU.needsUpdate = aK.needsUpdate = aC.needsUpdate = true;
+        if (wrote) aPos.needsUpdate = aDir.needsUpdate = aW.needsUpdate = aA.needsUpdate = aU.needsUpdate = aK.needsUpdate = aC.needsUpdate = true;
         mesh.visible = live > 0;
       },
       get live() { return live; },

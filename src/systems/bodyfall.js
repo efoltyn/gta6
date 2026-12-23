@@ -898,6 +898,7 @@
   }
 
   function unwall(ch, g, pos, dt, R, seated) {
+    unwall.touched = false;
     const THREE = window.THREE;
     if (!THREE || (!CBZ.collide && !CBZ.sweepCircle)) return false;
     const V = _V || (_V = new THREE.Vector3());
@@ -1058,6 +1059,7 @@
     }
     const moved = (pos.x - ox0) * (pos.x - ox0) + (pos.z - oz0) * (pos.z - oz0) > 1e-6;
     if (moved || armHitL || armHitR) rigWorld(g);
+    unwall.touched = moved || armHitL || armHitR;                          // (a wall had something to say to him, if only to his arm)
     return moved;
   }
 
