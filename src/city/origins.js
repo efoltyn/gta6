@@ -1725,6 +1725,8 @@
   // no motel still supplies a room rather than dropping the whole story.
   function findMotelLot() {
     const A = arena(); if (!A || !A.lots) return null;
+    // (a map with a motel in every town: the one in the town this life begins in, src/frontier/nation.js)
+    const own = CBZ.frontier && CBZ.frontier.motelOf ? CBZ.frontier.motelOf(g.cityOrigin) : null; if (own) return own;
     let motel = null, home = null;
     for (const lot of A.lots) {
       if (!lot || !lot.building) continue;
@@ -2139,6 +2141,8 @@
   /* WHERE, made real. Returns the intro opts the camera wants, or null so the
      caller falls back to the street exactly as the originals do. */
   function placeComposition(comp, game) {
+    // (no block of flats where he begins there: a room at the motel)
+    if (CBZ.frontier && comp.where === "unit") comp = Object.assign({}, comp, { where: "motel" });
     const WH = AXES.where[comp.where] || AXES.where.corner;
 
     // AIRBORNE — the owner's headline: "you literally start the game in air in
@@ -2273,7 +2277,7 @@
         meta: { icon: "", name: W.name, blurb: W.blurb },
         composition: comp,
         get tuning() { return { missedLotFeed: (AXES.where[comp.where] || {}).feed || "" }; },
-        findSpawn: function () { const A0 = AXES.where[comp.where] || {}, f = A0.find || (id === "captain" ? null : A0.near); return f ? f() : null; },
+        findSpawn: function () { const A0 = AXES.where[CBZ.frontier && comp.where === "unit" ? "motel" : comp.where] || {}, f = A0.find || (id === "captain" ? null : A0.near); return f ? f() : null; },
         grants: function (game) { applyGrants(comp, game); armHeat(game); },
         scene: function (game) {
           let o = null;
@@ -2413,7 +2417,8 @@
      built meanwhile (city/mode.js `early`). It reads the map and touches nothing. */
   CBZ.cityOriginWhere = function (id) {
     id = normOrigin(id);
-    if (CBZ.frontier && id !== "pilot") { const s = CBZ.frontier.stop || (arena() || {}).spawn; return s ? { x: s.x, y: 0, z: s.z } : null; }
+    if (id === "president") { const m = mansionSpawn(); return m ? { x: m.x, y: 0, z: m.z } : null; }
+    if (CBZ.frontier && id !== "pilot" && !(CBZ.frontier.lives && CBZ.frontier.lives[id] != null)) { const s = CBZ.frontier.stop || (arena() || {}).spawn; return s ? { x: s.x, y: 0, z: s.z } : null; }
     const o = ORIGINS[id], lot = o && o.findSpawn ? o.findSpawn() : null, b = lot && lot.building;
     if (!b || !Number.isFinite(lot.cx) || !Number.isFinite(lot.cz)) return null;
     const y = id === "exec" && b.execOffice ? +b.execOffice.floorY : id === "tenant" ? +tenantFloorY(lot) : 0;
@@ -2427,6 +2432,8 @@
     let U = L.filter(function (u) { return u && u.playerTenant; })[0]; if (!U) { const p = pickTenantUnit(b, y); U = p && p.unit; }
     return U ? { lot: lot, unit: U, y: y } : null;
   };
+  // whose people, debts and crates lie about in Frontier, before anybody is posted (src/frontier/lives.js)
+  function asLife(id) { const F = CBZ.frontier; if (F && F.asLife) { try { F.asLife(id); } catch (e) { console.error("[origin] life", e); } } }
   function applyOriginCore(game) {
     introActiveFlag = false; introOverT = 0; introOptsCache = null;
     clearScene(true);
@@ -2477,7 +2484,7 @@
       if (legacyLedger && !w.originPlayed) {
         legacyLedger = false;
         if (!picked) {
-          w.origin = selected; w.originPlayed = true;
+          w.origin = selected; w.originPlayed = true; asLife(selected);
           if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
           applyLog.push({ branch: "adopt-legacy", selected: selected, picked: picked });
           return { introActive: false };
@@ -2516,6 +2523,7 @@
         if (CBZ.cityWorldBeginRun) CBZ.cityWorldBeginRun(game);   // the incoming character's stats go live
       }
 
+      asLife(w.originPlayed && w.origin ? w.origin : selected);
       if (w.originPlayed) {
         if (w.origin && game.cityOrigin !== w.origin) {
           game.cityOrigin = w.origin;                       // adopt the character on record
@@ -2542,7 +2550,11 @@
       // FRONTIER'S OWN START: a new life in Juniper, for every story except
       // the Pilot, whose opening needs only sky and an airframe and so plays
       // exactly as it does in Gang City (src/frontier/life.js offers the two).
-      if (CBZ.frontier && selected !== "pilot") {
+      // The President too: the house, the gate and the people in it are Gang City's own, the country is Frontier's
+      // (src/frontier/nation.js), and he wakes in it as ever.
+      // (and the ones who begin in a town of their own: F.lives)
+      const theirs = CBZ.frontier && CBZ.frontier.lives && CBZ.frontier.lives[selected] != null;
+      if (CBZ.frontier && selected !== "pilot" && selected !== "president" && !theirs) {
         // (he comes by coach, with forty dollars: src/frontier/first_hour.js)
         const s = CBZ.frontier.arrive ? CBZ.frontier.arrive(game) : CBZ.city.arena.spawn;
         if (!CBZ.frontier.arrive) CBZ.player.pos.set(s.x,0.19,s.z);

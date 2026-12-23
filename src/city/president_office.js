@@ -3266,7 +3266,7 @@
     return offer({
       id: "p:plotover:" + day(), via: "phone", topic: "security", who: whoOf(role), expires: 200, briefOnly: true,
       line: e.phase === "over" ? "It's over, sir. There is nobody left to do it."
-        : e.gate ? "We have them, sir. Three men and their rifles, on the road to the house." : "We have them, sir. A truck full of men and guns, outside Dry Gulch.",
+        : e.gate ? "We have them, sir. Three men and their rifles, on the road to the house." : "We have them, sir. A truck full of men and guns, outside " + (CBZ.presidency && CBZ.presidency.cellPlace ? CBZ.presidency.cellPlace().town : "Dry Gulch") + ".",
     });
   }
   function plotCall(e) {

@@ -1,9 +1,11 @@
 (function(C){
   "use strict";
   const F=C.frontier;if(!F)return;
-  // Two stories run here. The Executive's card is the Juniper start (Frontier
+  // Three stories run here. The Executive's card is the Juniper start (Frontier
   // saves are stamped "exec", so the id stays); the Pilot is Gang City's own
-  // airborne opening with its full aircraft list. The other prologues require
+  // airborne opening with its full aircraft list; the President wakes in the
+  // White House that stands there (nation.js: the country he governs); three more begin in a town each (nation.js F.lives).
+  // The other prologues require
   // landmarks (the Apex, airport or cruise ship) that do not exist here.
   C.CONFIG.CITY_HITMAN_CAMPAIGN=false;
   const title=document.querySelector("#title .mode-city-only");
@@ -13,7 +15,7 @@
     title.querySelector(".sub").textContent="A coach puts you down by the road with forty dollars. It will be dark at eight.";
     for(const b of title.querySelectorAll("#originSelect .origin-btn")){
       if(b.dataset.origin==="exec")b.querySelector("b").textContent="The Settler";
-      else if(b.dataset.origin!=="pilot")b.style.setProperty("display","none","important");
+      else if(b.dataset.origin!=="pilot"&&b.dataset.origin!=="president"&&!(F.lives&&F.lives[b.dataset.origin]!=null))b.style.setProperty("display","none","important");
     }
   }
   const survey=[
@@ -154,15 +156,15 @@
         return {ok:false,msg:C.game.cash<o.cost?"Bring "+cash(o.cost)+" in cash.":"Could not build here."};
       }}));
   };
-  const mayors=["Iris Grant","Raul Vega","June Park","Sam Ellis","Tessa Lin","Drew Costa","Ruth Snow","Leon West",
-    "Hazel Banks","Jules Stone","Anton Hayes","Lena Cross","Marie Sol","Bill Sharp","Rita Cole","Cam Bell"];
+  const mayors=F.mayors=[["Iris Grant","f"],["Raul Vega","m"],["June Park","f"],["Sam Ellis","m"],["Tessa Lin","f"],["Drew Costa","m"],["Ruth Snow","f"],["Leon West","m"],
+    ["Hazel Banks","f"],["Jules Stone","m"],["Anton Hayes","m"],["Lena Cross","f"],["Marie Sol","f"],["Bill Sharp","m"],["Rita Cole","f"],["Cam Bell","m"]];
   function citizens(){
     const rng=C.seedStream("frontier-mayors");
     for(const t of F.towns){
       const at=t.layout?.def.mayor,x=t.x+(at?at.x:t.id?8.2:12.5),z=t.z+(at?at.z:t.id?-13:-18);
-      const p=C.cityMakePed(x,z,rng,{name:mayors[t.id],job:"Mayor of "+t.name,archetype:"resident",behavior:"wander",wealth:.85,aggr:.1});
+      const p=C.cityMakePed(x,z,rng,{name:mayors[t.id][0],gender:mayors[t.id][1],job:"Mayor of "+t.name,archetype:"resident",behavior:"wander",wealth:.85,aggr:.1});
       if(!p)continue;
-      p.name=mayors[t.id];p.nameKnown=true;p.frontierMayor=t.id;
+      p.name=mayors[t.id][0];p.nameKnown=true;p.frontierMayor=t.id;
       C.interactions?.registerFor(p,F.renameVerb);
       t.mayor=p;F.arena.root.add(p.group);if(!C.cityPeds.includes(p))C.cityPeds.push(p);
     }
@@ -180,7 +182,7 @@
     const t=F.towns[i],s=String(text).replace(/[<>\x00-\x1f]/g,"").trim().slice(0,22);
     if(!s||!t||dist(t)>85)return false;
     F.data.names[i]=s;t.name=s;
-    if(t.seat)t.seat.name=s;
+    const seat=C.polity?.get(F.townId?F.townId(i):"");if(seat)seat.name=s;
     if(t.mayor)t.mayor.job="Mayor of "+s;
     if(t.site)t.site.name=s;
     if(t.region)t.region.name=s;

@@ -695,7 +695,7 @@
     if (k === "back") { feel({ all: 1.2 }); news("back", (P.title && P.kind !== "met" && P.kind !== "biz" ? P.title + " " : "") + P.name + " stands with the President", ""); }
     if (k === "street" || k === "truce") feel({ all: 1.4 });
     if (k === "quiet") { feel({ all: 0.6 }); if (CBZ.cityGangAddStanding) safe(function () { CBZ.cityGangAddStanding(P.org, 10); }); }
-    if (k === "name") return safe(function () { return Pz().bureauIntel(true); }, false) ? "Dry Gulch. That's where your bombers sleep." : "Nobody worth your time this week.";
+    if (k === "name") return safe(function () { return Pz().bureauIntel(true); }, false) ? (function (q) { return q.den.charAt(0).toUpperCase() + q.den.slice(1); })(Pz().cellPlace()) + ". That's where your bombers sleep." : "Nobody worth your time this week.";
     if (k === "fund" && h && h.rec) { const n = 15000 + Math.round(like(whoIs(v), W) / 10) * 2500; h.rec.treasury = (h.rec.treasury || 0) + n; m.owes = 0; return money(n) + ". You'll remember who sent it."; }
     if (k === "bury") feel({ scandal: -6 });
     if (k === "fair") feel({ scandal: -2, all: 0.4 });
