@@ -2235,7 +2235,7 @@
       if (dead || !car || !car.group || h.depth < (h.side ? 0.06 : 0.24)) return one ? false : 0;
       const had = _cgState.get(car), st = ensureCarGlass(car); if (!st || !st.panes.size) return one ? false : 0;
       if (one && st !== had) return true;
-      const inv = new THREE.Matrix4().copy(car.group.matrixWorld).invert(), p = new THREE.Vector3(), rack = Math.max(0, h.depth - 0.25) * 0.12; let n = 0;
+      const inv = new THREE.Matrix4().copy(car.group.matrixWorld).invert(), p = new THREE.Vector3(), rack = Math.max(0, h.depth - (h.side ? 0.25 : 0.55)) * 0.12; let n = 0;          // (an end folds before the cage does: a post at 20 mph broke every window there was)
       for (const pane of st.panes.values()) {
         if (pane.broken || !pane.host || !pane.frame) continue;
         pane.host.updateWorldMatrix(true, false); p.set(pane.frame.cx, pane.frame.cy, pane.frame.cz).applyMatrix4(pane.host.matrixWorld).applyMatrix4(inv);
