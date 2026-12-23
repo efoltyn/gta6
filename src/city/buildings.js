@@ -5171,6 +5171,7 @@
   // is clear. Cheap: still culled to doors near the player unless a door is open.
   let _doorLodT = 0;
   let _doorSkipF = 0, _doorsHiddenAir = false;
+  const _doorsNow = [];
   CBZ.onUpdate(34.3, function (dt) {
     if (CBZ.game.mode !== "city" || !cityDoors.length) return;
     const P = CBZ.player && CBZ.player.pos;
@@ -5187,12 +5188,17 @@
     _doorSkipF++;
     const drivingFast = !!(CBZ.player && CBZ.player.driving && Math.abs(CBZ.player.speed || 0) > 8);
     if (drivingFast && !doLod && (_doorSkipF & 3) !== 0) return;
-    for (let i = 0; i < cityDoors.length; i++) {
-      const dr = cityDoors[i];
+    // (every door there is four times a second; between, those within reach of the next quarter second, the open ones
+    // and those somebody has business at: twenty of several hundred)
+    if (doLod) _doorsNow.length = 0;
+    const list = doLod ? cityDoors : _doorsNow;
+    for (let i = 0; i < list.length; i++) {
+      const dr = list[i];
       if (dr.demolished) continue;                 // building is rubble — no door to swing
       const dxp = dr.wx - px, dzp = dr.wz - pz;
       const d2 = dxp * dxp + dzp * dzp;
       if (doLod) {
+        if (d2 < 56 * 56 || dr.open || dr.t > 0.001 || dr._errand > (CBZ.now || 0)) _doorsNow.push(dr);
         const wantPivot = !flying && d2 < 160 * 160;
         if (dr.pivot && dr.pivot.visible !== wantPivot) dr.pivot.visible = wantPivot;
         if (dr.pivot2 && dr.pivot2.visible !== wantPivot) dr.pivot2.visible = wantPivot;
