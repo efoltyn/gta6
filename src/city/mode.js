@@ -401,14 +401,49 @@
   });
   city.build = build;
 
-  // is anything held at the eye this frame? (the on-foot near plane, @94 below)
-  function closeLens() {
-    if (CBZ.fpsActive && CBZ.fpsActive()) return true;
-    if (CBZ.carFpActive && CBZ.carFpActive()) return true;
+  /* THE HELD THINGS HAVE A LENS OF THEIR OWN. The gun, the hands, the phone and
+     the paper hang on the camera, are drawn last and over a wiped depth buffer
+     (systems/fpsmode.js); all they need of the near plane is not to be cut open
+     by it. For their sake it stood at 0.1 m in the whole of first person, and a
+     phone's depth buffer then tells nothing thinner than 13 mm apart at 150 m,
+     54 mm at 300: whole streets of facades traded pixels behind the gun sight.
+     Now a mesh that draws nothing goes before them (order 998) and puts the
+     close lens in the camera, and one after them all puts the world's back. A
+     projection is sent again whenever the shader program changes, so the two
+     have a program nothing else has. */
+  const HELD_NEAR = 0.1;
+  let heldA = null, heldZ = null;
+  const _worldP = new THREE.Matrix4(), _heldP = new THREE.Matrix4();
+  let heldIn = false;
+  function heldLens() {
+    if (heldA) return;
+    const g0 = new THREE.BufferGeometry();
+    g0.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+    const m0 = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, transparent: true, fog: false });
+    m0.name = "held-lens"; m0.customProgramCacheKey = function () { return "held-lens"; };
+    const make = function (order, fn) {
+      const q = new THREE.Mesh(g0, m0);
+      q.name = "held-lens"; q.frustumCulled = false; q.renderOrder = order; q.userData.dynamic = true; q.onBeforeRender = fn;
+      CBZ.camera.add(q); return q;
+    };
+    heldA = make(998, function (r, sc, cam) {
+      if (cam !== CBZ.camera || heldIn) return;
+      // the same picture: only the two numbers that hold the near plane change
+      const n = HELD_NEAR, f = cam.far, e = _heldP.copy(_worldP.copy(cam.projectionMatrix)).elements;
+      e[10] = -(f + n) / (f - n); e[14] = -2 * f * n / (f - n);
+      cam.projectionMatrix.copy(_heldP); heldIn = true;
+      r.clearDepth();
+    });
+    heldZ = make(1e7, function (r, sc, cam) {
+      if (cam === CBZ.camera && heldIn) { cam.projectionMatrix.copy(_worldP); heldIn = false; }
+    });
+  }
+  // is anything held at the eye this frame?
+  function heldThings() {
     const kids = CBZ.camera ? CBZ.camera.children : null;
     if (kids) for (let i = 0; i < kids.length; i++) {
       const k = kids[i];
-      if (k.visible && !k.isLight && k.type !== "AudioListener" && !k.isAudio) return true;
+      if (k !== heldA && k !== heldZ && k.visible && !k.isLight && k.type !== "AudioListener" && !k.isAudio) return true;
     }
     return false;
   }
@@ -417,18 +452,26 @@
      A phone's depth buffer has 2^24 steps and spends them by 1/near: at 0.2 m
      two layers of a facade 10 mm apart begin to trade pixels at 150 m, 20 mm
      apart at 212, both inside what a phone shows; at 0.45 they hold to 225 and
-     318. The chase camera hangs metres behind you, and in the open nothing is
-     near it. So: the nearest solid, floor, person or car round the lens, over
-     1.6 (a wide picture's corner reaches that much farther than its middle),
-     in three steps, down at once, up when it has stayed clear for half a
-     second. A room keeps 0.2: nothing in it is far enough off to flicker. */
-  const LENS = [0.2, 0.3, 0.45], _near = [];
-  let lensAt = 0, lensT = 0;
+     320. The chase camera hangs metres behind you, a man's own eye is as far
+     from the wall as his shoulders keep it, and in the open nothing is near
+     either. So: the nearest solid, floor, person or car round the lens, over
+     what the corner of the picture reaches farther than its middle, in steps,
+     down at once, up when it has stayed clear for half a second. A room keeps
+     0.2: nothing in it is far enough off to flicker. Only the eye itself goes
+     down to 0.1 (a wall at your shoulder, lying in the road); the chase camera
+     is held 0.25 m off everything (systems/camera.js). A cabin begins 0.3 m
+     from the driver's eye (city/view.js): 0.15 leaves its corners whole. */
+  const LENS = [0.1, 0.2, 0.3, 0.45], _near = [];
+  let lensAt = 1, lensT = 0;
   function lensNear(dt) {
-    const c = CBZ.camera.position, P = CBZ.player, top = LENS[2] * 1.6;
-    let r = top;
-    if (!P || !P.pos || (CBZ.camEnclosed && CBZ.camEnclosed() > 0.05)) r = 0;
-    if (r) { const f = CBZ.floorAt ? +CBZ.floorAt(c.x, c.z, c.y) || 0 : P.pos.y; if (c.y - f < r) r = Math.max(0, c.y - f); }
+    const cam = CBZ.camera, c = cam.position, P = CBZ.player, eye = !!(CBZ.fpsActive && CBZ.fpsActive());
+    if (CBZ.carFpActive && CBZ.carFpActive()) { lensAt = 1; lensT = 0; return 0.15; }
+    const t = Math.tan((cam.fov || 60) * Math.PI / 360) / (cam.zoom || 1), K = Math.max(1.3, Math.sqrt(1 + t * t * (1 + cam.aspect * cam.aspect)));
+    const top = LENS[3] * K, low = eye ? 0 : 1;
+    let r = top, most = 3;
+    if (!P || !P.pos) r = 0;
+    else if (CBZ.camEnclosed && CBZ.camEnclosed(eye ? dt || 0.016 : 0) > 0.05) most = 1;
+    if (r && most) { const f = CBZ.floorAt ? +CBZ.floorAt(c.x, c.z, c.y) || 0 : P.pos.y; if (c.y - f < r) r = Math.max(0, c.y - f); }
     if (r && CBZ.queryCollidersNear) {
       const L = CBZ.queryCollidersNear(c.x, c.z, top, _near) || _near;
       for (let i = 0; i < L.length; i++) {
@@ -437,12 +480,14 @@
         if (d2 < r * r) r = Math.sqrt(d2);
       }
     }
-    if (r > LENS[0] * 1.6) {
+    if (most > 1 && r >= LENS[2] * K) {
       const near = function (L, R) { if (L) for (let i = 0; i < L.length; i++) { const p = L[i] && L[i].pos; if (p && Math.abs(p.x - c.x) < R && Math.abs(p.z - c.z) < R && Math.abs(p.y + 1 - c.y) < 2.5) return true; } return false; };
-      if (near([P], 1.1) || near(CBZ.cityPeds, 1.1) || near(CBZ.cityCars, 3.6)) r = 0;
+      const ch = CBZ.playerChar;
+      if (eye ? ch && ch.riding : near([P], 1.1)) most = 1;                  // (your own mount's neck; your own back)
+      else if (near(CBZ.cityPeds, 1.1) || near(CBZ.cityCars, 3.6)) most = 1;
     }
-    let k = 0; while (k < 2 && r >= LENS[k + 1] * 1.6 - 1e-6) k++;
-    if (k < lensAt) { lensAt = k; lensT = 0; } else if (k > lensAt) { lensT += dt || 0.016; if (lensT > 0.5) { lensAt = k; lensT = 0; } } else lensT = 0;
+    let k = low; while (k < most && r >= LENS[k + 1] * K - 1e-6) k++;
+    if (k < lensAt) { lensAt = k; lensT = 0; } else if (k > lensAt) { lensT += dt || 0.016; if (lensT > 0.5 || lensAt < low) { lensAt = k; lensT = 0; } } else lensT = 0;
     return LENS[lensAt];
   }
 
@@ -492,10 +537,13 @@
       // distances, and only while the view moves (owner, iPad). The chase
       // camera is held 0.25 m off anything it backs into (systems/camera.js)
       // and carries nothing closer, so it takes 0.2 m, and more where there is
-      // room (lensNear, above). Anything that puts a held thing or a cabin at the eye
-      // (first person, the car's driver view, a viewmodel/phone/inspected
-      // item hung on the camera) keeps 0.1 m.
-      const wantNear = airborne ? 0.75 : (closeLens() ? 0.1 : lensNear(dt));
+      // room (lensNear, above). First person has the same rule: what hangs on
+      // the camera draws through a close lens of its own (heldLens, above).
+      const held = heldThings(), own = !!(CBZ.renderer && CBZ.renderer.isWebGLRenderer);
+      if (held && own) heldLens();
+      if (heldIn) { CBZ.camera.projectionMatrix.copy(_worldP); heldIn = false; }      // (a picture that broke off half way)
+      if (heldA) heldA.visible = heldZ.visible = held && own;
+      const wantNear = airborne ? 0.75 : (held && !own ? 0.1 : lensNear(dt));
       if (CBZ.camera.far !== wantFar || CBZ.camera.near !== wantNear) {
         CBZ.camera.near = wantNear;
         CBZ.camera.far = wantFar;

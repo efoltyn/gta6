@@ -961,7 +961,7 @@
       // the blast doors, rolled back into their housings either side of the portal:
       // the leaf's edge shows in the slot, the housing is the concrete around it
       B.box(outM, s * (w / 2 + 3.6), (H + 1.8) / 2, d / 2 - 0.4, 1.8, H + 1.8, 3.2);
-      B.box(doorM, s * (w / 2 + 2.75), H / 2 + 0.4, d / 2 + 0.4, 0.5, H + 0.8, 1.6);
+      B.box(doorM, s * (w / 2 + 2.75), H / 2 + 0.4, d / 2 + 0.4, 0.5, H + 0.8, 1.68);      // (its edge 4 cm out of the slot, not level with the concrete)
       B.box(darkM, s * (w / 2 + 1.2), 0.08, d / 2 + 0.9, 3.4, 0.16, 0.25);
     });
     // exhaust port in the rear and a lamp over the portal
@@ -1156,7 +1156,7 @@
     for (let i = 0; i <= bays; i++) {
       const x = -w / 2 + i * (w / bays);
       B.box(frame, x, H / 2, d / 2 - 0.3, 0.35, H, 0.35);                         // front columns
-      if (i > 0 && i < bays) B.box(cm(0x60675a), x, H / 2, -d / 4, 0.25, H, d / 2); // bay dividers (half depth)
+      if (i > 0 && i < bays) B.box(cm(0x60675a), x, H / 2, -d / 4 + 0.15, 0.25, H, d / 2 - 0.3); // bay dividers (half depth, from the back wall's inner face)
     }
     B.box(frame, 0, H - 0.3, d / 2 - 0.3, w, 0.6, 0.4);                           // front beam
     for (let i = 0; i < bays; i++) {

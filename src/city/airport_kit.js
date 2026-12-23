@@ -2872,7 +2872,7 @@
       // recessed steel door jambs + header lintel
       dark.push(put(boxM(0.14, bh, 0.36, 1), x - bw / 2 + 0.07, bh / 2, zF - 0.08));
       dark.push(put(boxM(0.14, bh, 0.36, 1), x + bw / 2 - 0.07, bh / 2, zF - 0.08));
-      dark.push(put(boxM(bw + 0.16, 0.22, 0.42, 1), x, bh + 0.11, zF - 0.05));
+      dark.push(put(boxM(bw + 0.16, 0.24, 0.42, 1), x, bh + 0.10, zF - 0.05));      // (2 cm under the spandrel)
       if (i % 2 === 0) {
         // coiled overhead door drum tucked behind header + warm interior bay strip light
         shutterUp.push(put(new THREE.CylinderGeometry(0.38, 0.38, bw - 0.1, 14), x, bh - 0.28, zF - 0.55, 0, 0, Math.PI / 2));
