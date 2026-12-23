@@ -41,7 +41,10 @@ const SLOT_COLOR = { red: 0xff5a3d, blue: 0x3fa8ff };
 const NATION_MARK = { republic: 0x3f6fd0, kesh: 0xd23a3a, veridia: 0x2f9a55, solara: 0xe8721c, mbeya: 0xd39a1c };
 function markOf(nation) {
   const m = CBZ.countries ? CBZ.countries.mark(nation) : null;
-  return m != null ? m : NATION_MARK[nation];
+  if (m != null || NATION_MARK[nation] != null) return m != null ? m : NATION_MARK[nation];
+  // a town of the Frontier: the first colour of its flag that is neither white nor black
+  const D = /^frontier\d+$/.test(nation) && CBZ.flags && CBZ.flags.NATIONS ? CBZ.flags.NATIONS[nation] : null, L = D && D.colors, h = L && (L.find(function (q) { return !/^#(f4f1e8|16181c)$/i.test(q); }) || L[0]);
+  return h ? parseInt(h.slice(1), 16) : undefined;
 }
 // two marks a viewer could not tell apart across a battlefield
 function marksClash(a, b) {

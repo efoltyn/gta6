@@ -150,7 +150,7 @@
     let A=null;
     const POST=[[["gate",30,5,30,-20,3],["yard",20,28,28,-10,3]],[["gate",30,5,30,-20,2],["barracks",18,76,60,60,4],["pad",92,44,110,20,3]],[["line",190,84,220,130,5],["launch",392,54,392,0,3]]];
     function stand(b){
-      if(A&&A.b===b)return;if(A)leave();if(b.day===today()||!C.army||!C.army.spawnForce)return;const s=(mil(b.i)||{soldiers:60}).soldiers,most=max(3,min(26,Math.round(s*.11)));let n=0;A={b,F:[],in:0,hot:0,say:0,sayT:0,lost:3};const id=idOf(over(b.i));
+      if(A&&A.b===b)return;if(A)leave();if(b.day===today()||!C.army||!C.army.spawnForce)return;const s=(mil(b.i)||{soldiers:60}).soldiers,own=over(b.i)===b.i,most=own?max(3,min(26,Math.round(s*.11))):max(4,min(18,Math.round(s*.3)));let n=0;A={b,F:[],in:0,hot:0,say:0,sayT:0,lost:3};const id=idOf(over(b.i));
       for(let m=0;m<b.size;m++)for(const [k,x,z,fx,fz,w] of POST[m]){const c=min(w,most-n);if(c<=0)continue;n+=c;const a=b.at(x,z),f=b.at(fx,fz),q=safe(()=>C.army.spawnForce({id:"town:"+b.i+":"+m+k,side:id,nation:id,name:F.places[b.i][0]+", the garrison",hostile:"never",units:["men*"+c],training:b.size>2?"pro":"thug",gun:b.size>1?"carbine,ak47,ak47,lmg":"ak47",at:a,face:f,order:{type:"hold",at:a,heading:Math.atan2(f.x-a.x,f.z-a.z)}}),null);if(q)A.F.push(q);}
     }
     function leave(){if(!A)return;for(const f of A.F)safe(()=>C.army.disband(f));A=null;}
@@ -162,7 +162,7 @@
       A.in=inside?A.in+dt:max(0,A.in-dt*2);A.sayT-=dt;const S0=C.speech,g=b.at(21,3),say=s=>{if(S0&&S0.say)safe(()=>S0.say({x:g.x,y:3,z:g.z},s,{force:true,secs:max(2.8,s.length*.07),ear:120,wall:true,headY:0}));};
       if(!A.hot&&A.sayT<=0){if(A.say===0&&gd<26){A.say=1;A.sayT=7;say("Army ground. Not a step further.");}else if(A.say<2&&inside){A.say=2;A.sayT=8;say("Get out of there, or we shoot.");}}if(gd>160&&!inside)A.say=0;
       const was=A.hot;if(A.in>5)A.hot=60;else if(A.hot>0&&!inside&&hyp(p.x-b.x,p.z-b.z)>max(b.plot.hx,b.plot.hz)+120)A.hot=max(0,A.hot-dt);if((A.hot>0)!==(was>0))temper(A.hot>0);
-      if((A.lost-=dt)<=0){A.lost=3;let n=0,r=0;for(const f of A.F){const s=safe(()=>C.army.status(f),null);if(s&&s.ready){r++;n+=s.alive;}}if(r&&r===A.F.length){if(A.had==null||n>A.had)A.had=n;const fell=A.had-n-(A.told||0);if(fell>0){A.told=(A.told||0)+fell;if(C.polwar&&C.polwar.casualties)safe(()=>C.polwar.casualties(idOf(over(b.i)),fell));}if(!n)b.day=today();}}
+      if((A.lost-=dt)<=0){A.lost=3;let n=0,r=0;for(const f of A.F){const s=safe(()=>C.army.status(f),null);if(s&&s.ready){r++;n+=s.alive;}}if(r&&r===A.F.length){if(A.had==null||n>A.had)A.had=n;const fell=A.had-n-(A.told||0);if(fell>0){A.told=(A.told||0)+fell;if(C.polwar&&C.polwar.casualties)safe(()=>C.polwar.casualties(idOf(b.i),fell));}if(!n){b.day=today();if(over(b.i)!==b.i&&C.smallWar&&C.smallWar.free)C.smallWar.free(b.i,true);}}}
     }
     return{stand,leave,watch,angry,get a(){return A;}};
   })();

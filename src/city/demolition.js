@@ -899,7 +899,8 @@
     if (typeof D.onEvent === "function" && !opts.silent) try { D.onEvent({ t: "rebuild", x: Math.round(lot.cx), z: Math.round(lot.cz) }); } catch (e) {}
   }
 
-  function atWar() { const W = CBZ.polwar; return !!(W && W.activeWarFor && W.activeWarFor("republic")); }
+  // (in Frontier any war of the sixteen will do: src/frontier/town_arms.js)
+  function atWar() { const W = CBZ.polwar; if (!W || !W.activeWarFor) return false; if (CBZ.frontier && CBZ.frontier.on && CBZ.frontier.realm && W.allWars) return W.allWars().length > 0; return !!W.activeWarFor("republic"); }
   function phaseFor(rec) {
     const now = CBZ.paceTime ? CBZ.paceTime() : 0;
     // (nobody builds while the country is at war: the lot is cleared and waits behind its fence for the peace)

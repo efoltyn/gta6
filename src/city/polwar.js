@@ -672,6 +672,9 @@
     // war's intensity.
     if (CBZ.frontline && CBZ.frontline.dayOfBattle) CBZ.frontline.dayOfBattle(war, day);
     if (war.ended) return;
+    // two of Frontier's towns: three aeroplanes and forty men are not spent by the day's rate of a big country
+    const RM = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier.realm : null;
+    if (RM && RM.index && (RM.index(aId) > 0 || RM.index(bId) > 0)) { const f = war.fronts[0]; if (f && f.collapsedSide) endWar(war.id, f.collapsedSide, "front collapse"); else exhausted(war); return; }
     const mLoss = Math.round(MISSILE_RATE * war.intensity);
     const pLoss = Math.round(PLANE_RATE * war.intensity);
     applyCasualties(aId, milA, 0, mLoss, pLoss);
@@ -740,6 +743,7 @@
     const S = state(), ours = CBZ.warroom && CBZ.warroom.nation ? CBZ.warroom.nation() : null; let Q = S.quarrel;
     if (!Q) Q = S.quarrel = { n: 0, foe: null, step: 0, at: null };
     const r = mkRng("quarrel:" + (CBZ.WORLD_SEED || 0) + ":" + Q.n); r();
+    if (CBZ.smallWar && CBZ.smallWar.quarrel && CBZ.frontier && CBZ.frontier.realm) return CBZ.smallWar.quarrel(day, Q, r);      // (sixteen countries: any two of them, src/frontier/town_wars.js)
     if (ours || activeWarFor("republic")) { Q.foe = null; Q.step = 0; Q.at = null; return; }
     if (Q.at == null) { Q.at = day + between(r(), Q.n ? QUARREL_AGAIN : QUARREL_FIRST); return; }
     if (day < Q.at) return;
