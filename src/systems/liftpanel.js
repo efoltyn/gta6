@@ -69,8 +69,8 @@
       "#liftPanel.left{left:calc(16px + env(safe-area-inset-left,0px))}" +
       /* ON A PHONE it hung at the right edge over FIRE, jump and AIM, with buttons of 26 to 38 px. It stands inboard of that
          column now, over AIM, in as many columns as it takes for a button to be a finger wide (build). */
-      "body.touch #liftPanel.on{left:auto;right:calc(108px + env(safe-area-inset-right,0px));top:calc(50% - 35px)}" +
-      "@media (max-height:480px){body.touch #liftPanel.on{right:calc(190px + env(safe-area-inset-right,0px));top:calc(50% - 24px)}}" +
+      // (on a glass its keys stand where every word stands: systems/touch_layout.js wordPlace)
+      "body.touch #liftPanel.on{left:auto;right:var(--wc-right);top:auto;bottom:var(--wc-bottom);transform:none}" +
       "#liftPanel .lpd{margin:0 auto 9px;min-width:54px;padding:4px 8px;border-radius:4px;background:#0b0c0d;" +
       "box-shadow:inset 0 1px 3px rgba(0,0,0,.9);color:#ff9a2e;text-align:center;font:700 17px/1.1 'Courier New',monospace;" +
       "letter-spacing:1px;text-shadow:0 0 6px rgba(255,140,30,.6);white-space:nowrap}" +
@@ -132,9 +132,9 @@
     const stops = spec.stops, N = stops.length;
     // (a tower's car stops at every floor: past 24 stops a column per 12)
     const vh = (typeof innerHeight === "number" && innerHeight) || 720, thumb = !!CBZ.touchMode && vh < 1000;
-    const fit = thumb ? Math.max(2, Math.floor((vh - (vh < 480 ? 96 : 210) - 56) / 49)) : 0;      // (rows of 42 px that fit between the top line and AIM)
+    const room = vh - (vh < 480 ? 141 : 314), fit = thumb ? Math.max(2, Math.floor((room + 7) / 49)) : 0;      // (rows of 42 px that fit over the round buttons, or over the bar)
     const cols = thumb ? Math.min(5, Math.ceil(N / fit)) : N > 24 ? Math.min(5, Math.ceil(N / 12)) : N > 8 ? 2 : 1, rows = Math.ceil(N / cols);
-    const b = thumb && rows <= fit ? 42 : Math.round(Math.max(26, Math.min(40, (vh * 0.72 - 56) / rows - 7)));
+    const b = thumb && rows <= fit ? 42 : Math.round(Math.max(26, Math.min(40, (thumb ? room + 7 : vh * 0.72 - 56) / rows - 7)));
     root.style.setProperty("--b", b + "px");
     grid.style.gridTemplateColumns = "repeat(" + cols + ",auto)";
     grid.textContent = "";

@@ -295,6 +295,7 @@
     p.glass = opts.glass || null;
     p.id = id;
     p.act = act;
+    p.word = String(verb) + (opts.sub ? " " + opts.sub : "");
     p.bind = opts.bind ? String(opts.key || "e").toLowerCase() : "";
     p.frame = frameNo;
     // Unranked callers sit at 2 m — the range nearly every prison prompt arms
@@ -716,7 +717,8 @@
      then inward from the cluster; the first spot clear of every control by
      DOCK_GAP wins. -> { x, y, w, h, clear } */
   function dockSpot(bw, bh, obs) {
-    const W = window.innerWidth || 800, H = window.innerHeight || 600;
+    const W = window.innerWidth || 800, H = window.innerHeight || 600, one = CBZ.wordPlace && CBZ.game && CBZ.game.mode === "escape" ? CBZ.wordPlace() : null;
+    if (one) return { x: Math.max(8, one.x - bw), y: Math.max(8, one.y - bh), w: bw, h: bh, clear: true };
     obs = obs || hudObstacles(true);
     // the right-thumb cluster: controls in the right half, lower 2/3
     let cl = Infinity;
@@ -884,11 +886,25 @@
   // within two frames, and the whole layer stands down outside a live prison
   // run (a prison prompt must never survive into the city, a pause or a death
   // screen — a pause stops the updaters, so nothing re-arms and it clears).
-  let frameNo = 0;
+  let frameNo = 0, handed = "";
   const _grp = [], _dockGrp = [];
+  // to the city's column: rebuilt only when the words change
+  let handedL = null;
+  function handOver(L) {
+    const D = CBZ.handVerbs && CBZ.handVerbs.dock; if (!D || !D.pins) return; if (!L || !L.length) { if (handedL) { handedL = null; handed = ""; D.pins(null); } return; }
+    let k = ""; for (let i = 0; i < L.length; i++) if (!L[i].label) k += L[i].id + ":" + L[i].act + ":" + L[i].word + "|";
+    if (k !== handed) { handed = k; handedL = L.filter(function (p) { return !p.label; }).map(function (p) { return { id: "pin-" + p.id, label: p.word.replace(/&/g, "&amp;").replace(/</g, "&lt;"), fn: function () { fireAct(p.act); } }; }); }
+    D.pins(handedL);
+  }
+  // with a mouse: under the card at the crosshair, or where it would stand
+  function layoutUnder(L) {
+    const at = CBZ.wordPlace ? CBZ.wordPlace() : null; if (!at || !L.length) return; const c = CBZ.interactCardBox ? CBZ.interactCardBox() : null, H = window.innerHeight || 600; let y = c ? c.bottom + 6 : at.y;
+    const O = L.slice().sort(function (a, b) { return (a.label ? -1 : 0) - (b.label ? -1 : 0) || (a.row || 0) - (b.row || 0); });
+    for (let i = 0; i < O.length; i++) { const s = natSize(O[i], "wabs"); if (y + s.h > H - 8) { O[i].wrap.style.visibility = "hidden"; continue; } moveTo(O[i], at.x, y); y += s.h + 4; }
+  }
   CBZ.onAlways(96, function () {
     frameNo++;
-    if (!pills.size) { dockState.rect = null; besideState.rect = null; beside.key = null; return; }
+    if (!pills.size) { dockState.rect = null; besideState.rect = null; beside.key = null; handOver(null); return; }
     const gm = CBZ.game;
     const live = !!(gm && gm.state === "playing");
     const ids = [];
@@ -897,15 +913,26 @@
     });
     for (let i = 0; i < ids.length; i++) prisonPromptClear(ids[i]);
     dockState.rect = null; besideState.rect = null;
-    if (!pills.size) { beside.key = null; return; }
+    if (!pills.size) { beside.key = null; handOver(null); return; }
     const best = arbitrate();
-    if (!best) return;
+    if (!best) { handOver(null); return; }
     // the shown set: the best pill and (a panel) everything in its group;
     // on touch the dock's group goes to the dock and the rest is laid out on
     // its thing as usual
     _grp.length = 0; _dockGrp.length = 0;
     const touch = onTouch();
     pills.forEach(function (p) { if (p.shown) (touch && p.dock ? _dockGrp : _grp).push(p); });
+    /* THE WORDS HAVE ONE PLACE (systems/touch_layout.js wordPlace). In Gang City, on the Frontier and in the prison what hangs
+       on a thing no longer hangs in the picture: "Drive" rode on a car's door, "Call" on a wall, "Take out" over a boot, and
+       with a man's verbs beside them the words were all over the glass. By a thumb in the city they are handed to the
+       column that stands there anyway (systems/handverbs.js pins); in the prison they stand in a column of their own in the
+       same place; with a mouse under the card at the crosshair. (The island of the disasters keeps its own way.) */
+    if (gm.mode === "city" && touch) {
+      _grp.push.apply(_grp, _dockGrp); _grp.sort(function (a, b) { return (a.row || 0) - (b.row || 0); });
+      for (let i = 0; i < _grp.length; i++) _grp[i].wrap.style.visibility = "hidden";
+      handOver(_grp); beside.key = null; return;
+    }
+    if (gm.mode === "city" || gm.mode === "escape") { if (touch) layoutDock(_dockGrp.concat(_grp)); else layoutUnder(_grp); beside.key = null; return; }
     if (_dockGrp.length) layoutDock(_dockGrp);
     if (!_grp.length) { beside.key = null; return; }
     const lead = _grp.indexOf(best) >= 0 ? best : _grp[0];

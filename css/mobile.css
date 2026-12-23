@@ -191,9 +191,14 @@ html, body { touch-action: none; -webkit-user-select: none; user-select: none; }
    right BESIDE the trigger, so the thumb rolls aim→fire in one short slide —
    press aim, drag onto fire to shoot, aim stays held (touch.js owns the
    gesture; its fire hit-rect is inflated so the 12px gap is no dead zone). */
-#tbtns.tslide #taim, #tbtns.tslide #tscope { position: absolute; right: calc(100% + 12px); }
-#tbtns.tslide #taim { bottom: 16px; }     /* shoulder-to-shoulder with FIRE  */
-#tbtns.tslide #tscope { bottom: 80px; }   /* stacked just above AIM          */
+/* TWO COLUMNS, AND OVER THEM THE WORDS (2026-12-23). FIRE and jump keep the corner; what belongs to the gun stands left of
+   them, AIM beside FIRE, then reload, then swap. All five in one column ended 380 px over the thumb, exactly where every word
+   a person or a thing has for him wants to stand (systems/touch_layout.js wordPlace), so the words had to dodge a gun. */
+#tbtns.tslide #taim, #tbtns.tslide #treload, #tbtns.tslide #tswap, #tbtns.tslide #tscope { position: absolute; right: calc(100% + 12px); }
+#tbtns.tslide #taim { bottom: 0; }     /* shoulder-to-shoulder with FIRE  */
+#tbtns.tslide #treload { bottom: 64px; }
+#tbtns.tslide #tswap { bottom: 128px; }
+#tbtns.tslide #tscope { bottom: 192px; }
 /* TOUCH_AIM_UP ghost pad: a short pull-tab overlapping AIM's upper rim. The
    old target jumped above SCOPE (128px centre-to-centre), teaching an enormous
    swipe that pitched the camera before firing. While AIM is held, SCOPE yields
@@ -299,12 +304,21 @@ html, body { touch-action: none; -webkit-user-select: none; user-select: none; }
      and which no engine can misplace. Tall viewports never wrap
      (flex-wrap exists only inside this media block), so the
      beside-the-trigger seat survives everywhere it worked. */
-  #tbtns.tslide #taim, #tbtns.tslide #tscope { position: static; }
+  /* (since 2026-12-23 the second column is placed by hand here too, so nothing wraps and nothing is left to an engine; the
+     sight, which only a rifle has, stands over jump) */
+  #tbtns.tslide #taim, #tbtns.tslide #treload, #tbtns.tslide #tswap { right: calc(100% + 9px); }
+  #tbtns.tslide #treload { bottom: 55px; }
+  #tbtns.tslide #tswap { bottom: 110px; }
+  #tbtns.tslide #tscope { right: 12px; bottom: 146px; }
   /* #tfire.tpad::after (the drag ring) is deliberately NOT rescaled: it is
      drawn from PAD_MAXR, so it states how far the held thumb may actually
      roam. Shrinking it to match the smaller roundel would make it a decoration
      that lies. It is absolute + pointer-events:none, so it costs no layout. */
 }
+
+/* (held upright the words begin over swap: there the sight stands left of AIM) */
+@media (max-width: 560px) { #tbtns.tslide #tscope { right: calc(100% + 76px); bottom: 0; } }
+@media (max-width: 560px) and (max-height: 560px) { #tbtns.tslide #tscope { right: calc(100% + 64px); } }
 
 /* TOUCH_AIM_TOGGLE (.tlatch, touch.js): AIM and SCOPE are LATCHES, not holds —
    tap on, tap off. A latch must not borrow the momentary "pressed" look (that
@@ -444,8 +458,8 @@ body.touch #cRadar {
    the +/− stack (hud.css styles it) exists only under body.touch. */
 body.touch #fullMapZoom { display: flex; }
 body.touch #interact {
-  left: 50%; right: auto; margin-left: -135px; width: 270px;
-  bottom: calc(224px + env(safe-area-inset-bottom, 0px));
+  left: auto; right: var(--wc-right); width: auto; max-width: 210px;
+  bottom: var(--wc-bottom);
   /* above the #touch control layer (z-22) so the verb pills are always
      tappable; still below the big city modals (z-40+). */
   z-index: 30;
@@ -871,11 +885,10 @@ body.touch.mode-city #waypointGuide { bottom: auto; top: calc(72px + env(safe-ar
 body.touch #cityGigBar { bottom: auto !important; top: calc(200px + env(safe-area-inset-top, 0px)) !important; }
 /* the launcher's line ran through the radar; the flight line has its place in the deck */
 body.touch #cityLauncherHud { top: calc(200px + env(safe-area-inset-top, 0px)) !important; white-space: normal !important; max-width: calc(100vw - 32px) !important; }
-/* "Climb out" at the quay lay on the stick's right half */
-body.touch #citySwimPrompt { bottom: calc(232px + env(safe-area-inset-bottom, 0px)) !important; }
+/* "Climb out" at the quay, and what one looks at through the hitman's eye: in the words' place like every other */
+body.touch #citySwimPrompt, body.touch .hm-verb { left: auto !important; right: var(--wc-right) !important; bottom: var(--wc-bottom) !important; transform: none !important; }
 /* the board's speed lay on the stick and AIM; the case folder's button on the radar, where a touch opens the map */
 body.touch #snowboard-hud { bottom: auto !important; top: calc(200px + env(safe-area-inset-top, 0px)) !important; }
-body.touch .hm-verb { bottom: calc(232px + env(safe-area-inset-bottom, 0px)); }
 body.touch .dz-btn { top: calc(200px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); }
 /* a thing's own prompt keeps above the ring as well */
 @media (max-width: 560px) { body.touch .wprompt.band { bottom: max(calc(196px + env(safe-area-inset-bottom, 0px)), calc(168px + var(--tb-lift, 0px) + env(safe-area-inset-bottom, 0px)), calc(var(--sv-bottom, 34px) + var(--pi-dock-h, 0px) + 14px)); } }
@@ -899,9 +912,7 @@ body.touch #citySpectate { padding-bottom: calc(30px + env(safe-area-inset-botto
   body.touch #cityGigBar, body.touch #cityLauncherHud { top: calc(92px + env(safe-area-inset-top, 0px)) !important; }
   body.touch #cityLauncherHud { top: calc(80px + env(safe-area-inset-top, 0px)) !important; max-width: 300px !important; }
   body.touch #snowboard-hud { top: calc(84px + env(safe-area-inset-top, 0px)) !important; }
-  body.touch .hm-verb { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   body.touch .dz-btn { top: calc(62px + env(safe-area-inset-top, 0px)); }
-  body.touch #citySwimPrompt { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
   /* what you picked up went out over the top edge: beside the radar, downward */
   body.touch #pickupFeed { bottom: auto; top: calc(52px + env(safe-area-inset-top, 0px)); left: calc(186px + env(safe-area-inset-left, 0px)); max-width: 190px; }
 }

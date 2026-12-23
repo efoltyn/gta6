@@ -225,7 +225,7 @@
     if (!II || !II.registerZone) return false;
     const w = { x: null, z: null, pos: null, tok: null };      // one stable target per verb
     def._zone = II.registerZone({
-      id: "hm-" + def.id, kind: "hm", prio: 10 + (def.prio || 0),
+      id: "hm-" + def.id, kind: "hm", thumb: "armed", prio: 10 + (def.prio || 0),
       find: function (px, pz, ctx) {
         if (busy()) return null;
         let tok = null;
