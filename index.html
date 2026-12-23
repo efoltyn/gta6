@@ -477,7 +477,7 @@ document.body.appendChild(b);}}catch(e){}})();
      A spoken line is a few words pinned above the speaker in world space; there
      is no subtitle band. Loads before every caller (social.js, interact.js,
      campaign_ui.js, the Hitman/President rooms). -->
-<script src="src/systems/speech.js?v=room1222"></script>
+<script src="src/systems/speech.js?v=room1222-nb11"></script>
 <!-- systems/voice.js: CBZ.voice, what a person does and says is the situation
      in front of him (threat by sight, the one line picker, panic by sight).
      Before read.js / peds.js / prisonvoice.js, which all call it. -->
@@ -1105,7 +1105,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/gamepad.js?v=pres1028"></script>
 <script src="src/systems/fpsmode.js?v=lift1222"></script>
 <script src="src/systems/surfacehit.js?v=r33a+mem1220b+mem1220j"></script>
-<script src="src/systems/gunfx.js?v=perf1222f+plume1206b+marks1208+muzout1209+glass1213+mem1220b"></script>
+<script src="src/systems/gunfx.js?v=perf1222f+plume1206b+marks1208+muzout1209+glass1213+mem1220b-nb11"></script>
 <script src="src/systems/intimidate.js?v=hold1122"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
@@ -1607,7 +1607,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/adboard.js?v=dark1222a"></script>
 <script src="src/city/wallads.js?v=dts3"></script>
 <script src="src/city/mode.js?v=r44a+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
-<script src="src/city/economy.js?v=fw31"></script>
+<script src="src/city/economy.js?v=fw31-nb11"></script>
 <script src="src/city/clothes.js?v=r29a+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=perf1222zk"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
@@ -1616,7 +1616,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
-<script src="src/city/law.js?v=word1222+copcar1209+fc1221"></script>
+<script src="src/city/law.js?v=word1222+copcar1209+fc1221-nb11"></script>
 <script src="src/city/wanted.js?v=man1222+r41d+copcar1209+floors1209"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10"></script>
@@ -1632,7 +1632,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=perf1222zl-nb10"></script>
+<script src="src/city/peds.js?v=perf1222zl-nb11"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1671,7 +1671,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the crowd store (entities/crowdstore.js) drawn by crowdgpu; the nearest
      few promoted to real peds. Replaced city/crowd.js (48 lone rigs). After
      peds.js (cityPanic / clearCityPeds / cityMakePed it wraps and uses). -->
-<script src="src/city/streetlife.js?v=r36a+tl1+dts3-feet-same-nb1-nb3"></script>
+<script src="src/city/streetlife.js?v=r36a+tl1+dts3-feet-same-nb11"></script>
 <!-- WHO STANDS DOWN THE STREET (city/far_people.js): in Frontier whoever is too far for his body is drawn as the crowd is, till he is six pixels tall. Needs crowdgpu.js and peds.js above. -->
 <script src="src/city/far_people.js?v=fw22"></script>
 <!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): near what far_people.js shows far. -->
@@ -1924,7 +1924,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- somebody waits for whoever you killed (city/missed.js) -->
 <script src="src/city/missed.js?v=nm1223"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
-<script src="src/city/firstpeople.js?v=chr1222"></script>
+<script src="src/city/firstpeople.js?v=chr1222-nb11"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
 <script src="src/city/comeback.js?v=cb1222"></script>
 <!-- the Debtor works it off: Sal, the names, and the third of them (city/workoff.js) -->
@@ -1957,7 +1957,7 @@ document.body.appendChild(b);}}catch(e){}})();
      down, a manager's ledger, a race card, a ticket. What is left of a list
      in the world; drawn here, held up through CBZ.hmHold. -->
 <script src="src/city/paper.js?v=glass1222a"></script>
-<script src="src/city/careers.js?v=fw31-nb10"></script>
+<script src="src/city/careers.js?v=fw31-nb11"></script>
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
@@ -2171,7 +2171,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/construction.js?v=news0930+mem1220c"></script>
 <script src="src/city/companies.js?v=fallstay1-ph7+city1213+mem1220n"></script>
 <script src="src/city/citystaff.js?v=r42a+fixB2+pop1209"></script>
-<script src="src/city/playergang.js?v=r42b-nb10"></script>
+<script src="src/city/playergang.js?v=r42b-nb11"></script>
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in
      its colour on the front of every building it claims. Reads the lot record
      through CBZ.cityLotFront (playergang.js above). -->
@@ -2237,7 +2237,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/spawnplaces.js?v=sim2"></script>
 <script src="src/city/scenedirector.js?v=r41a+pop1209+fc1221"></script>
 <!-- city/nightstreet.js: the street after dark: packs that wait in the dark and follow, the homeless man, corners, the thin night watch, and what sleeping in the wrong place costs (hunger.js keeps the hours awake, propuse.js asks it before a night in a bed) -->
-<script src="src/city/nightstreet.js?v=r26a-nb7"></script>
+<script src="src/city/nightstreet.js?v=r26a-nb11"></script>
 <!-- city/roomsafe.js: the safe in the motel room you rented, on the house safe's own ledger (after motel, lodging, realestate, itemassets) -->
 <script src="src/city/roomsafe.js?v=wk1222"></script>
 <script src="src/systems/custom_dialogue.js?v=ce1"></script>
