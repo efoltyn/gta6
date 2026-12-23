@@ -144,7 +144,7 @@
   let _eT = null;
   function easeTmp() {
     const T = window.THREE;
-    return _eT || (_eT = { q: [], p: new T.Vector3(), s: new T.Vector3(), m: new T.Quaternion(), g: new T.Quaternion(), i: new T.Quaternion(), h: new T.Vector3(), a: new T.Vector3() });
+    return _eT || (_eT = { q: [], p: new T.Vector3(), s: new T.Vector3(), m: new T.Quaternion(), g: new T.Quaternion(), i: new T.Quaternion(), h: new T.Vector3(), a: new T.Vector3(), w: new T.Vector3() });
   }
   const EASE_ON = [-1, 0, 0, 0, 2, 3, 0, 0, 6, 7];             // which bone each hangs from (the legs from the trunk too)
   function asJoints(q, tmp) { for (let k = 9; k > 0; k--) q[k].premultiply(tmp.copy(q[EASE_ON[k]]).invert()); }
@@ -158,13 +158,13 @@
     const T = window.THREE;
     if (!T || !ch || !g || !ch.body || !ch.neck || !ch.parts || !ch.low || !ch.parts.ll) return false;
     const E = easeTmp(), e = ch._ease || (ch._ease = { q: Array.from({ length: 10 }, () => new T.Quaternion()), off: new T.Vector3(), d: new T.Vector3(), t: 0 });
-    if (ch.model) ch.model.position.sub(e.d);
-    e.d.set(0, 0, 0);
     up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
     const N = easeNodes(ch);
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, e.q[k], E.s);
     asJoints(e.q, E.i);
     hipsOf(ch, e.off);                                       // in the world: the root is about to be put somewhere else
+    if (ch.model) ch.model.position.sub(e.d);                // (handed on again in the middle of a hand-over: from where he is drawn)
+    e.d.set(0, 0, 0);
     e.tied = false; e.t = e.ta = EASE_T; e.w = e.wa = 1; e.stay = !!stay;
     // the solver throws an arm a little past what a man does on purpose, and is
     // drawn doing it: the everyday clamp comes back with the end of the blend,
@@ -179,7 +179,8 @@
     if (!e || !g || !ch.model) return;
     const E = easeTmp(), N = easeNodes(ch), M = ch.model;
     M.position.sub(e.d); e.d.set(0, 0, 0);
-    if (!e.tied) { e.tied = true; e.off.sub(g.position); }   // ..and rides the new root from here (he may still be sliding)
+    g.updateWorldMatrix(true, false); E.w.setFromMatrixPosition(g.matrixWorld);                       // (in the world: put into a car he hangs from the car)
+    if (!e.tied) { e.tied = true; e.off.sub(E.w); }   // ..and rides the new root from here (he may still be sliding)
     if (e.stay && !(ch.fall && ch.fall.on && ch.fall.phase !== "getup")) e.stay = false;
     e.t = Math.max(0, e.t - dt); if (!e.stay) e.ta -= dt;
     if (e.t <= 0 && e.ta <= 0) { if (e.free) unbound(ch, false); ch._ease = null; return; }
@@ -195,7 +196,7 @@
     const go = w > 0 ? 1 - w / e.w : 1, arms = e.stay ? 0 : wa > 0 ? 1 - wa / e.wa : 1; e.w = w; e.wa = wa;
     for (let k = 0; k < 10; k++) E.q[k].copy(e.q[k].slerp(E.q[k], k > 1 && k < 6 ? arms : go));
     hipsOf(ch, E.h);
-    E.a.copy(g.position).add(e.off).sub(E.h).multiplyScalar(w);
+    E.a.copy(E.w).add(e.off).sub(E.h).multiplyScalar(w);
     M.matrixWorld.decompose(E.p, E.m, E.s);
     // the trunk hangs from the model, and so do the legs, which were remembered off the trunk
     ch.body.quaternion.copy(E.i.copy(E.m).invert()).multiply(E.q[0]);

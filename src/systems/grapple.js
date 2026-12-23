@@ -806,7 +806,8 @@
      collapses where he stands through the one fall. Once per death. */
   function ensureFall(a) {
     if (!a) return;
-    if (!a.dead) { if (a._fallSeen) a._fallSeen = false; return; }
+    // (out of a car, off a chair, set down by the morgue, he is a dead man nobody is laying down, again)
+    if (!a.dead || a.inCar || a._npcAttached) { if (a._fallSeen) a._fallSeen = false; return; }
     if (a._fallSeen || a.culled || a.isPlayer) return;
     a._fallSeen = true;
     if (!CBZ.bodyFall || !a.char || !a.char.parts || !a.group || !a.group.parent) return;
