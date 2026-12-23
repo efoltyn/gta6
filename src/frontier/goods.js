@@ -146,10 +146,13 @@
 
   // Juniper has streets of its own making: its board stands at the first clear corner by the crossing
   function first(){
-    // (on the pavement, both its posts, with its back to the houses: the first corner it was given had one of them in the gutter)
-    const q=F.places[0],A=C.city.arena,free=(x,z)=>!(A.lots||[]).some(l=>l&&l.w&&Math.abs(x-l.cx)<l.w/2+.4&&Math.abs(z-l.cz)<l.d/2+.4)&&!(C.colliders||[]).some(c=>x>c.minX-1.1&&x<c.maxX+1.1&&z>c.minZ-1.4&&z<c.maxZ+1.4&&!(c.y0>2)&&!(c.y1<.3));
-    const near=(A.roads||[]).filter(r=>r&&Math.abs(r.x-q[1])<400&&Math.abs(r.z-q[2])<400),road=(x,z,m)=>near.some(r=>{const w=(r.w||12)/2+m,l=(r.len||0)/2+m;return r.vertical?Math.abs(x-r.x)<w&&Math.abs(z-r.z)<l:Math.abs(z-r.z)<w&&Math.abs(x-r.x)<l;});
-    for(let n=0;n<26;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]])for(const o of [15.6,15,14.4,16.4,17.4,13.8]){const u=14+n*1.8,x=q[1]+a*o,z=q[2]+b*u;if(road(x,z-1,.55)||road(x,z+1,.55)||!free(x,z))continue;const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
+    /* (on the pavement, both its posts: the first corner it was given had one of them in the gutter. The footway there is two metres between
+       the kerb and the houses, so it stands along it in the half metre by the kerb, where the lamps and the bins are, and not at a crossing.
+       Four looks, each a little less particular than the one before: a town has a board) */
+    const q=F.places[0],A=C.city.arena,W=(C.colliders||[]).filter(c=>Math.abs((c.minX+c.maxX)/2-q[1])<90&&Math.abs((c.minZ+c.maxZ)/2-q[2])<90&&!(c.y0>2)&&!(c.y1<.3)),lots=(A.lots||[]).filter(l=>l&&l.w&&Math.abs(l.cx-q[1])<120&&Math.abs(l.cz-q[2])<120),near=(A.roads||[]).filter(r=>r&&Math.abs(r.x-q[1])<(r.vertical?60:400)&&Math.abs(r.z-q[2])<(r.vertical?400:60));
+    const road=(x,z,m)=>near.some(r=>{const w=(r.w||12)/2+m,l=(r.len||0)/2;return r.vertical?Math.abs(x-r.x)<w&&Math.abs(z-r.z)<l:Math.abs(z-r.z)<w&&Math.abs(x-r.x)<l;}),free=(x,z,a,b)=>!lots.some(l=>Math.abs(x-l.cx)<l.w/2+.1&&Math.abs(z-l.cz)<l.d/2+.1)&&!W.some(c=>x>c.minX-a&&x<c.maxX+a&&z>c.minZ-b&&z<c.maxZ+b);
+    const N=near.find(r=>r.vertical&&Math.abs(r.x-q[1])<4),edge=Math.max(11,((N&&N.w)||26)/2);
+    for(const [k,cz,ax,bz] of [[.12,5,.5,1.5],[.05,3.5,.35,1.2],[0,1.4,.25,1.05],[-9,0,.15,.6]])for(let n=0;n<30;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]])for(const o of [edge+.45,edge+.7,edge+1,edge+1.5,edge+2.4]){const u=16+n*1.6,x=q[1]+a*o,z=q[2]+b*u;if(k>-9&&(road(x,z,k)||cz&&(road(x+a*.6,z-cz,0)||road(x+a*.6,z+cz,0)))||!free(x,z,ax,bz))continue;const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
       const ry=a>0?-Math.PI/2:Math.PI/2;G0.name="notice board";G0.position.set(x,Math.max(0,F.height(x,z)),z);G0.rotation.y=ry;A.root.add(G0);BOARDS[0]={i:0,x:x+Math.sin(ry)*.05,z:z+Math.cos(ry)*.05,ry,A,main:true};if(C.colliderAdd)C.colliderAdd({minX:x-.12,maxX:x+.12,minZ:z-.95,maxZ:z+.95,y0:0,y1:2,ref:G0});return;}
     BOARDS[0]=null;delete BOARDS[0];tried=true;
   }
