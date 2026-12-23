@@ -6,9 +6,6 @@
                       day and the hour and not by who looks: switch over, come back,
                       and it stands as it would have. Two that are at war do not play
      6  SILVER HOUR   the old silent films, all night and all day
-     7  SHOPFRONT     the shops as they stand in the towns: what they really have on
-                      the shelf, at what it really costs. "Find shop" puts the one
-                      that is on into his map
 
    Painted as every channel is: a generator that stops every few shapes, on the
    canvas of city/television.js. Nothing here ticks: a match goes on by the clock.
@@ -131,8 +128,8 @@
     const L = G.P.slice().sort(function (a, b) { return a.z - b.z; }); let n = 0, ball = false; const b = G.b, drop = function () { ball = true; pt(b.x, b.z); c.fillStyle = "rgba(6,20,8,.34)"; c.beginPath(); c.ellipse(sx + 2, sy, sk * 0.16, sk * 0.07, 0, 0, PI2); c.fill(); pt(b.x, b.z, b.y + 0.14); c.fillStyle = "#fbfbf8"; c.beginPath(); c.arc(sx, sy, Math.max(2.2, sk * 0.15), 0, PI2); c.fill(); c.strokeStyle = "rgba(0,0,0,.45)"; c.lineWidth = 0.7; c.stroke(); };
     for (const p of L) { if (!ball && p.z > b.z) drop(); man(c, p, G.M.t[p.t]); if ((++n & 7) === 0) yield; } if (!ball) drop();
   }
-  // the boards round the pitch are let to the shops of the towns
-  function boards() { const L = shops(), out = [["Touchline", "#0e1f3f"]]; for (let i = 0; i < L.length && out.length < 7; i++) { const q = L[(i * 7 + day()) % L.length]; if (!out.some(function (z) { return z[0] === q.name; })) out.push([q.name, TINT[q.kind] || "#7a2230"]); } while (out.length < 4) out.push(["News One", "#cf1420"], ["Barometer", "#12b3a6"]); return out; }
+  // the boards round the pitch carry the league and the house channels, as a ground's own hoardings would
+  function boards() { return [["Touchline", "#0e1f3f"], ["News One", "#cf1420"], ["Touchline", "#0e1f3f"], ["Barometer", "#12b3a6"]]; }
 
   const LIME = "#b9e23a", PINE = "#0c2118";
   function bug(c, M, r, clock) {
@@ -249,52 +246,5 @@
   }
   TV.channel({ id: "film", no: 6, name: "Silver Hour", hue: "#4a463e", fps: 12, fpsPhone: 8, paint: silver, sound: function () { return "piano"; } });
 
-  /* ========================================================================
-     7. SHOPFRONT: the shops, as they stand
-     ======================================================================== */
-  const TINT = { guns: "#8a2a1e", food: "#d9541e", electronics: "#1f5fd0", clothing: "#7a3fa0", jewelry: "#0f5a63", pawn: "#8a6414", pharmacy: "#138a5c", drugs: "#138a5c", hardware: "#c98a12", bar: "#6e1f3a", gym: "#20242c", barber: "#b3282f", gas: "#c23a1c", eyewear: "#2f6f86", carlot: "#20407c", chop: "#3a3f46", security: "#24324a" };
-  const LINES = {
-    guns: ["Bring a friend. Leave with a bigger one.", "You will not need it. Until you do.", "We do not ask. We do sell."], food: ["Hot until it is not.", "Nobody has died here this week.", "Eat now. Think later."],
-    electronics: ["Your old one knew too much.", "It is louder than your neighbour.", "Plug it in and see."], clothing: ["You are going out in that?", "Nobody will know you. That can help.", "It hides a lot."], jewelry: ["Say sorry properly.", "She will count the stones.", "It was not cheap. That is the point."],
-    pawn: ["Somebody else's bad week.", "It was his. Now it is yours.", "We buy it back. For less."], pharmacy: ["Stop the bleeding.", "Open when it hurts.", "Take two."], hardware: ["For things that must stay shut.", "Dig your own.", "It holds. We have tried."], bar: ["They know your name. They are not saying.", "One more never hurt. The sixth did."],
-    gym: ["He trains here too.", "Hit something that is paid for it."], barber: ["A new head by noon.", "The police are looking for the old one."], gas: ["You will not get far on that.", "Fill it before you need it."], eyewear: ["Did you see his face? Now you will.", "Dark ones, for the morning after."], carlot: ["It goes faster than theirs.", "One careful owner. He is not coming back."],
-  };
-  let SH = null, shAt = -1e9;
-  function shops() {
-    if (SH && CBZ.now - shAt < 45000 && CBZ.now >= shAt) return SH; shAt = CBZ.now || 0; const A = CBZ.city && CBZ.city.arena || {}, E = CBZ.cityEcon, L = [], seen = {}, all = (A.shopLots || []).slice(), T = CBZ.frontier && CBZ.frontier.towns; if (T) for (const t of T) for (const l of t && t.shops || []) if (all.indexOf(l) < 0) all.push(l);
-    for (const l of all) { const b = l && l.building, k = b && (b.shop && b.shop.kind || l.kind || b.kind), n = b && b.name; if (!n || !k || seen[n] || l.demolished || !(LINES[k] || TINT[k])) continue; seen[n] = 1; const S = (safe(function () { return E.stockFor(k); }, null) || []).filter(function (w) { return E.ITEMS[w] && E.buyPrice(w) > 0; }); L.push({ name: String(n), kind: k, x: l.cx, z: l.cz, town: Air() ? Air().name(l.cx, l.cz) || "" : "", stock: S }); }
-    return (SH = L);
-  }
-  // the picture of a thing: the photograph the bag shows of it (city/itemicons.js)
-  const PICS = new Map();
-  function pic(name) {
-    const src = CBZ.itemIcon ? safe(function () { return CBZ.itemIcon(name); }, "") : ""; if (!src) return null; const e = PICS.get(name); if (e && e.src0 === src) return e.im.complete && e.im.naturalWidth ? e.im : null; if (typeof Image !== "function") return null;
-    const im = new Image(); im.src = src; PICS.set(name, { im: im, src0: src }); if (PICS.size > 24) PICS.delete(PICS.keys().next().value); return e && e.im.complete && e.im.naturalWidth ? e.im : null;
-  }
-  const SPOT = 11; const AD = { q: null, i: -1 };
-  // the shop that is on: another every eleven seconds, a different first one every day
-  function spotOf(e) { const L = shops(); if (!L.length) return null; const n = Math.floor(e.t / SPOT) + day() * 31, s = Math.floor(hash(day(), 3, 21) * L.length), step = L.length % 7 ? 7 : 5; const q = L[(s + n * step) % L.length], i = n; if (AD.i !== i) { AD.i = i; AD.q = q; const S = q.stock, a = Math.floor(hash(i, 1, 22) * Math.max(1, S.length)); AD.w = S.length ? [S[a], S[(a + 1) % S.length], S[(a + 2) % S.length]].filter(function (w, k, A) { return A.indexOf(w) === k; }) : []; const l = LINES[q.kind] || ["Come in."]; AD.line = l[Math.floor(hash(i, 2, 23) * l.length)]; } return { q: AD.q, t: e.t % SPOT, w: AD.w, line: AD.line }; }
-  const cash = function (n) { return "$" + Math.round(n).toLocaleString("en-US"); };
-  function star(c, x, y, r, col, t) { c.save(); c.translate(x, y); c.rotate(-0.12 + Math.sin(t * 2) * 0.03); c.fillStyle = col; c.beginPath(); for (let i = 0; i < 28; i++) { const a = i / 28 * PI2, q = i & 1 ? r * 0.86 : r; if (i) c.lineTo(Math.cos(a) * q, Math.sin(a) * q); else c.moveTo(q, 0); } c.closePath(); c.fill(); c.restore(); }
-  function* shopfront(c, e) {
-    const S = spotOf(e); if (!S) { c.fillStyle = "#20407c"; c.fillRect(0, 0, W, H); K.font(c, 800, 44); K.words(c, "This space is for sale", W / 2, H / 2, "#fff", "center"); return; }
-    const q = S.q, hue = TINT[q.kind] || "#7a2230", t = S.t; for (const w of S.w) pic(w); yield;
-    if (t < 3.6 && Air()) { // the house itself, from across the street
-      const Q = yield* Air().read(q.x, q.z, 46), R = Air().road(Q, q.x, q.z); let az = 0.6; if (R) az = Math.atan2(R.x - q.x, R.z - q.z) + 0.35; yield* Air().strokes(c, 0, 0, W, H, { x: q.x, z: q.z, r: 25 - t * 1.4, az: az + t * 0.03, h: 11, dist: 40, t: e.t }); yield;
-      const g = c.createLinearGradient(0, H * 0.45, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.8)"); c.fillStyle = g; c.fillRect(0, H * 0.45, W, H * 0.55); const p = K.ease(t / 0.5), n = K.fit(c, q.name, W - 80, 800, 56, 26); c.save(); c.globalAlpha = p; c.fillStyle = hue; c.fillRect(30, 246, 8, 72); K.font(c, 800, n.px); K.words(c, n.s, 52 + (1 - p) * -24, 274); K.font(c, 600, 22); K.words(c, q.town ? "In " + q.town : "Down the road", 52, 310, "#e9e4d8"); c.restore();
-    } else {
-      const g = c.createRadialGradient(W * 0.36, H * 0.42, 20, W * 0.36, H * 0.42, W * 0.8); g.addColorStop(0, mixW(hue, 0.42)); g.addColorStop(0.5, hue); g.addColorStop(1, mixB(hue, 0.6)); c.fillStyle = g; c.fillRect(0, 0, W, H); c.fillStyle = "rgba(255,255,255,.05)"; for (let i = 0; i < 12; i++) { const a = i / 12 * PI2 + e.t * 0.12; c.beginPath(); c.moveTo(W * 0.36, H * 0.42); c.arc(W * 0.36, H * 0.42, 620, a, a + 0.26); c.closePath(); c.fill(); } yield;
-      const k = t - 3.6, n = Math.max(1, S.w.length), i = Math.min(n - 1, Math.floor(k / (6 / n))), u = k - i * (6 / n), w = S.w[i], im = w ? pic(w) : null, p = K.ease(u / 0.4);
-      if (w && im && k < 6) { const s = 210 * (0.82 + 0.18 * p), y = 156 + Math.sin(e.t * 1.8) * 4; c.fillStyle = "rgba(0,0,0,.3)"; c.beginPath(); c.ellipse(230, 262, 92, 12, 0, 0, PI2); c.fill(); c.save(); c.globalAlpha = p; c.translate(230, y); c.rotate(Math.sin(e.t * 1.1) * 0.05); if (c.imageSmoothingQuality) c.imageSmoothingQuality = "high"; c.drawImage(im, -s / 2, -s / 2, s, s); c.restore(); yield; star(c, 476, 126, 82 * p, "#ffd21c", e.t); const m = cash(CBZ.cityEcon.buyPrice(w)), f = K.fit(c, m, 128, 800, 48, 20); K.font(c, 800, f.px); K.words(c, f.s, 476, 128, "#1a1408", "center"); const z = K.fit(c, String(w), 330, 800, 34, 18); K.words(c, z.s, 230, 292, "#fff", "center"); }
-      else { const L = (K.font(c, 800, 40), K.wrap(c, S.line, W - 120, 3)); L.forEach(function (l, j) { K.words(c, l, W / 2, 150 + (j - (L.length - 1) / 2) * 48, "#fff", "center"); }); }
-      yield; c.fillStyle = "rgba(10,10,12,.86)"; c.fillRect(0, H - 48, W, 48); c.fillStyle = "#ffd21c"; c.fillRect(0, H - 48, W, 3); const a = K.fit(c, q.name, 330, 800, 24, 14); K.words(c, a.s, 28, H - 23); if (q.town) { K.font(c, 700, 20); K.words(c, q.town, W - 28, H - 23, "#ffd21c", "right"); }
-    }
-    K.font(c, 800, 15); c.fillStyle = "rgba(10,10,12,.7)"; c.fillRect(W - 128, 18, 106, 23); K.words(c, "SHOPFRONT", W - 75, 30, "#ffd21c", "center");
-  }
-  function mixW(h, k) { const p = [1, 3, 5].map(function (i) { const v = parseInt(h.slice(i, i + 2), 16); return Math.round(v + (255 - v) * k); }); return "rgb(" + p.join(",") + ")"; }
-  function mixB(h, k) { const p = [1, 3, 5].map(function (i) { return Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - k)); }); return "rgb(" + p.join(",") + ")"; }
-  TV.channel({ id: "shops", no: 7, name: "Shopfront", hue: "#8a6414", fps: 10, fpsPhone: 6, paint: shopfront, warm: function* (e) { const S = spotOf(e); yield; if (S) for (const w of S.w) { pic(w); yield; } }, sound: function () { return "jingle"; },
-    word: function () { const q = AD.q, M = CBZ.fullMap; return q && M && M.setWaypoint ? { id: "tv-shop", label: "Find shop", fn: function () { try { M.setWaypoint(q.x, q.z, q.name); } catch (e) {} } } : null; } });
-
-  TV._more = { match: match, score: score, table: table, clubs: clubs, when: when, reel: reel, shops: shops, spotOf: spotOf, game: function () { return G; }, play: play };
+  TV._more = { match: match, score: score, table: table, clubs: clubs, when: when, reel: reel, game: function () { return G; }, play: play };
 })();

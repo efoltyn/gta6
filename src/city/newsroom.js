@@ -197,22 +197,25 @@
     const s = {
       h: h, sub: short(opts.sub || "", 80), cat: clean(opts.cat || "").toUpperCase().slice(0, 12),
       kind: opts.kind === "breaking" ? "breaking" : "story", look: opts.look || null, t: CLOCK, day: day(), tag: opts.tag || null,
-      place: opts.place ? short(opts.place, 22) : null, hour: hour(),
+      place: opts.place ? short(opts.place, 22) : null, hour: hour(), say: opts.say ? clean(opts.say) : null, here: opts.here ? clean(opts.here) : null, rank: opts.rank != null ? opts.rank | 0 : (opts.kind === "breaking" ? 1 : 0),
       at: whereOf(opts, h), who: opts.who || null, photo: opts.photo || null, flag: opts.flag || null,
     };
     // the same running story with a new number: the old word on it goes
-    if (s.tag) for (let i = N.stories.length - 1; i >= 0; i--) if (N.stories[i].tag === s.tag) N.stories.splice(i, 1);
+    let replacedCur = false;
+    if (s.tag) for (let i = N.stories.length - 1; i >= 0; i--) if (N.stories[i].tag === s.tag) { if (N.stories[i] === N.cur) replacedCur = true; N.stories.splice(i, 1); }
     N.stories.push(s);
     if (N.stories.length > 16) N.stories.shift();
     N.pushed++;
     for (const f of HEAR) { try { f(s); } catch (e) {} }
     if (s.kind === "breaking") {
-      N.cur = s; N.curAt = CLOCK; N.breakingUntil = CLOCK + BREAK_HOLD;
+      // a small thing does not push a big one off the screen: it waits in the rotation
+      const held = !replacedCur && CLOCK < N.breakingUntil && N.cur && N.cur.kind === "breaking" && (N.cur.rank | 0) > s.rank;
+      if (!held) { N.cur = s; N.curAt = CLOCK; N.breakingUntil = CLOCK + BREAK_HOLD; }
       if (opts.phone && CLOCK - N.lastPhone > 60 && CBZ.phoneNotify) {
         N.lastPhone = CLOCK;
         try { CBZ.phoneNotify({ app: "news", from: "News One", text: h, priority: 1, tv: false }); } catch (e) {}
       }
-    } else if (CLOCK >= N.breakingUntil) { N.cur = s; N.curAt = CLOCK; }
+    } else if (CLOCK >= N.breakingUntil || replacedCur) { N.cur = s; N.curAt = CLOCK; }
     return true;
   }
 
@@ -308,7 +311,6 @@
     // the roads round you
     const tr = traffic();
     if (tr) add(tr, "", "TRAFFIC", "traffic");
-    if ((g.wanted | 0) > 0) { const d = here(); add("Police search " + (d || C.name) + " for a suspect", "", "CRIME", "police"); }
     N.amb = out;
     if (N.ambI >= out.length) N.ambI = 0;
     return out;
@@ -411,7 +413,7 @@
     if (/nuke|nuclear|warhead/.test(t) || d.ordnance === "nuke" || d.nuke) {
       const s = sidesOf(d);
       const h = s.an && s.bn ? s.an + " fires a nuclear weapon at " + s.bn : "Nuclear blast" + (loc || " over " + homeCity().name);
-      return push(h, { kind: "breaking", cat: "WAR", look: "nuke", key: "nuke:" + (placeOf(d) || ""), hold: 120, sub: "Radiation warning for the area", phone: false });
+      return push(h, { kind: "breaking", rank: 2, cat: "WAR", look: "nuke", key: "nuke:" + (placeOf(d) || ""), hold: 120, sub: "Radiation warning for the area", say: s.an && s.bn ? s.an + " has fired a nuclear weapon at " + s.bn + ". There is a radiation warning for the area." : "A nuclear bomb has gone off" + (loc || " over " + homeCity().name) + ". There is a radiation warning for the area.", here: "A nuclear bomb has gone off near here. There is a radiation warning for the area.", phone: false });
     }
     if (/cease-?fire|armistice|peace|war-?end|surrender/.test(t)) {
       const s = sidesOf(d);
@@ -434,7 +436,7 @@
     }
     if (/declare|war/.test(t)) {
       const s = sidesOf(d);
-      if (s.an && s.bn) return push(s.an + " declares war on " + s.bn, { kind: "breaking", cat: "WAR", look: "war", key: "war:" + [s.an, s.bn].sort().join("|"), hold: 900 });
+      if (s.an && s.bn) return push(s.an + " declares war on " + s.bn, { say: s.an + " has declared war on " + s.bn + ".", here: s.an + " has declared war on " + s.bn + ".", kind: "breaking", rank: 2, cat: "WAR", look: "war", key: "war:" + [s.an, s.bn].sort().join("|"), hold: 900 });
       if (d.label || d.headline) return push(d.headline || d.label, { kind: "story", cat: "WAR", look: "war" });
       return push("Fighting" + (loc || " in " + homeCity().name), { cat: "WAR", look: "strike", key: "fight:" + loc, hold: 60 });
     }
@@ -457,6 +459,7 @@
     if (/explosion|blast/.test(t)) {
       return aggregate("explosion", d, 45, function (a, first) {
         const where = a.place ? " in " + a.place : "";
+        if (first && !d.airstrike && !d.nuke && !d.collapse) { const q = point(d) || FROM; if (q) { const I = openInc("blast", q.x, q.z, {}); I.blast = true; return; } }
         push(first ? "Explosion" + where : a.n + " explosions" + where, { cat: "CITY", look: "fire", key: "exp:" + a.t0 + ":" + a.n, hold: 5 });
       });
     }
@@ -469,8 +472,8 @@
     // ---- people
     if (/assassinat/.test(t)) {
       const lb = clean(d.label || "");
-      if (lb && /assassinated|dead/i.test(lb)) return push(lb, { kind: "breaking", cat: "NATION", look: "politics", key: "dead:" + lb.toLowerCase(), hold: 300 });
-      if (lb && lb !== "Contract completed") return push(lb + " is dead", { kind: "breaking", cat: "NATION", look: "politics", key: "dead:" + lb.toLowerCase(), hold: 300 });
+      if (lb && /assassinated|dead/i.test(lb)) return push(lb, { kind: "breaking", rank: 2, cat: "NATION", look: "politics", key: "dead:" + lb.toLowerCase(), hold: 300 });
+      if (lb && lb !== "Contract completed") return push(lb + " is dead", { kind: "breaking", rank: 2, cat: "NATION", look: "politics", key: "dead:" + lb.toLowerCase(), hold: 300 });
       return push("Assassination" + (loc || " in " + homeCity().name), { kind: "breaking", cat: "CRIME", look: "police", key: "assn", hold: 60 });
     }
     if (/hitman-complete|contract-kill/.test(t)) return push("Police suspect a contract killing" + loc, { cat: "CRIME", look: "police", key: "hit", hold: 120 });
@@ -479,9 +482,10 @@
       const h = NAMES[d.tier] || "Armed robbery";
       return push(h + loc, { kind: d.tier === "bank" || d.tier === "armored" ? "breaking" : "story", cat: "CRIME", look: "police", sub: d.take > 0 ? "Thieves escape with " + money(d.take) : "", key: "heist:" + d.tier, hold: 60 });
     }
-    if (/jail-escape|escape|breakout/.test(t)) return push("Inmate breaks out of jail", { kind: "breaking", cat: "CRIME", look: "police", sub: "Police are searching the area", key: "escape", hold: 120 });
+    if (/jail-escape|escape|breakout/.test(t)) return escaped(d);
     if (/^arrest$/.test(t)) SEEN.arrestAt = CLOCK;
-    if (/^arrest$/.test(t) && !d.title) return push("Suspect arrested" + (here() ? " in " + here() : ""), { cat: "CRIME", look: "police", key: "arrest", hold: 60 });
+    if (/^arrest$/.test(t) && !d.title) return caught(d);
+    if (/^crime$/.test(t) && crimeTold(d)) return true;
     if (/crime-reported|^crime$/.test(t)) {
       const lb = clean(d.crime || d.label || "");
       if (!lb || /trespass|loiter|jaywalk|noise|speeding/i.test(lb)) return false;
@@ -537,7 +541,7 @@
         h = (who || cap(T.noun || "man")) + (d.verb === "arrest" ? " arrested" : " detained") + (small ? at : "");
         sub = byWhom; break;
       case "fire": h = (who || T.name || "Official") + (d.how === "resigns" ? " resigns" : " fired"); break;
-      case "appoint": h = "President appoints " + adj + (T.name || "a newcomer") + (T.title ? " as " + T.title : ""); break;
+      case "appoint": return false;                       // (who gets which office is no news on television)
       case "pardon": h = "President pardons " + (T.title ? T.title.toLowerCase() + " " : "") + (T.name || "a prisoner"); cat = "JUSTICE"; break;
       case "ban": h = "President bans the " + plural; break;
       case "deploy": h = "Army deployed against the " + plural; look = "war"; cat = "NATION"; break;
@@ -562,6 +566,7 @@
   function wire(text, from) {
     const s = clean(text);
     if (!s || s.length < 8) return false;
+    if (/\bappoints\b|\bnames .* (?:governor|minister|secretary)\b/i.test(s)) return false;   // appointments are no news on television
     if (/ was reported dead\. Cause:/i.test(s)) return false;     // the kill feed: counted by the death ledger instead
     const m = s.match(/^(.+?[.!?])\s+(.+)$/);
     let h = m ? m[1] : s, sub = m ? m[2] : "";
@@ -592,7 +597,7 @@
         let title = "Official";
         try { title = O && O.titleFor ? O.titleFor(rec) : title; } catch (e) {}
         if (!who) return;
-        push(title + " " + who.name + " is dead", { kind: "breaking", cat: "NATION", look: "politics", sub: rec && rec.name ? rec.name + " in mourning" : "", key: "dead:" + who.name.toLowerCase(), hold: 300 });
+        push(title + " " + who.name + " is dead", { kind: "breaking", rank: 2, cat: "NATION", look: "politics", sub: rec && rec.name ? rec.name + " in mourning" : "", key: "dead:" + who.name.toLowerCase(), hold: 300 });
       });
     }
     const p = CBZ.presidency;
@@ -625,7 +630,7 @@
         // a war already over or already old when we first look is history, not news
         if (!w.ended && day() - (w.startedDay | 0) <= 1) {
           const a = polName(w.aggressor || w.sides[0]), b = polName(w.aggressor === w.sides[1] ? w.sides[0] : w.sides[1]);
-          push(a + " declares war on " + b, { kind: "breaking", cat: "WAR", look: "war", key: "war:" + [a, b].sort().join("|"), hold: 900 });
+          push(a + " declares war on " + b, { say: a + " has declared war on " + b + ".", here: a + " has declared war on " + b + ".", kind: "breaking", rank: 2, cat: "WAR", look: "war", key: "war:" + [a, b].sort().join("|"), hold: 900 });
         }
       } else if (!st.ended && w.ended) {
         st.ended = true;
@@ -637,28 +642,15 @@
     const gw = gangWars(), now = Object.create(null);
     for (let i = 0; i < gw.length; i++) {
       now[gw[i][2]] = 1;
-      if (!SEEN.gangWars[gw[i][2]] && SEEN.gangPolled) push(cap(the(gw[i][0])) + " go to war with " + the(gw[i][1]), { cat: "STREETS", look: "turf", key: "gw:" + gw[i][2], hold: 300 });
+      if (!SEEN.gangWars[gw[i][2]] && SEEN.gangPolled) push(cap(the(gw[i][0])) + " go to war with " + the(gw[i][1]), { kind: "breaking", rank: 0, cat: "STREETS", look: "turf", key: "gw:" + gw[i][2], hold: 300 });
     }
+    for (const k in SEEN.gangWars) if (!now[k] && SEEN.gangPolled && SEEN.gangWarNames && SEEN.gangWarNames[k]) push("The war between " + SEEN.gangWarNames[k][0] + " and " + SEEN.gangWarNames[k][1] + " is over", { cat: "STREETS", look: "turf", key: "gwend:" + k, hold: 300 });
+    SEEN.gangWarNames = SEEN.gangWarNames || Object.create(null); for (let i = 0; i < gw.length; i++) SEEN.gangWarNames[gw[i][2]] = [the(gw[i][0]), the(gw[i][1])];
     SEEN.gangWars = now; SEEN.gangPolled = true;
-    // ---- the wanted level: a chase, a manhunt, a suspect who got away
+    // ---- the wanted level, as one running story (run)
     FROM = P && P.pos ? point(P.pos) : null;
-    const wv = g.mode === "city" ? (g.wanted | 0) : 0;
-    if (wv !== SEEN.wanted) {
-      const d = here(), where = d ? " in " + d : "";
-      if (wv > SEEN.wanted) {
-        if (wv >= 5) push("Army joins the manhunt" + where, { kind: "breaking", cat: "CRIME", look: "police", key: "w5", hold: 120 });
-        else if (wv >= 4) push("Manhunt" + where, { kind: "breaking", cat: "CRIME", look: "police", sub: "Police helicopters overhead", key: "w4", hold: 120 });
-        else if (wv >= 2 && SEEN.wanted < 2) push("Police chase" + where, { cat: "CRIME", look: "police", key: "w2", hold: 90 });
-        SEEN.wantedPeak = Math.max(SEEN.wantedPeak, wv);
-      } else if (wv === 0) {
-        if (SEEN.wantedPeak >= 2 && CLOCK - (SEEN.arrestAt || -1e9) > 8 && !(P && P.dead) && !g.dead) {
-          push("Suspect gets away from police" + where, { cat: "CRIME", look: "police", key: "w0", hold: 120 });
-        }
-        SEEN.wantedPeak = 0;
-      }
-      SEEN.wanted = wv;
-    }
-    // ---- the death ledger: how many, and what of
+    run(g.mode === "city" ? (g.wanted | 0) : 0, P);
+    // ---- the death ledger: who, how many, where (incidents), or the war's own words
     const D = CBZ.cityRecentDeaths;
     if (!SEEN.deathInit) {                     // history before we looked is not news
       SEEN.deathInit = true;
@@ -675,11 +667,12 @@
         const c = e.cause || "unknown";
         // a few rigs dying in the same blast as a crowd are already in its count
         if (CLOCK - (MASS_AT[c] || -1e9) < 90) continue;
-        (by[c] = by[c] || []).push(e);
+        if (WARCAUSE.test(c)) (by[c] = by[c] || []).push(e); else dying(e);
       }
       for (const c in by) deathStory(c, by[c]);
       SEEN.deathT = newest;
     }
+    incidents();
   }
   /* A MASS CASUALTY (entities/crowdstore.js): one event, its running count,
      its crowd and its place, by whom. Each new count replaces the last word
@@ -732,7 +725,7 @@
     MASS_AT[cause] = CLOCK; if (cause === "gunfire") MASS_AT.murder = MASS_AT.police = CLOCK; if (cause === "explosion") MASS_AT["terrorist attack"] = MASS_AT.airstrike = CLOCK;
     const big = M.dead >= 5 || M.hurt >= 20 || M.family === "nuke";
     return push(massHeadline(M), {
-      kind: big ? "breaking" : "story", cat: M.family === "nuke" || M.family === "blast" ? "WAR" : M.family === "car" ? "CRIME" : "NATION",
+      kind: big ? "breaking" : "story", rank: M.family === "nuke" || M.dead >= 50 ? 2 : big ? 1 : 0, cat: M.family === "nuke" || M.family === "blast" ? "WAR" : M.family === "car" ? "CRIME" : "NATION",
       look: M.family === "nuke" ? "nuke" : M.family === "blast" ? "strike" : "police", sub: massSub(M),
       key: "mass:" + M.id + ":" + M.dead + ":" + M.hurt, hold: 5, tag: "mass:" + M.id, phone: M.dead >= 50,
     });
@@ -765,6 +758,195 @@
     else h = n + " dead" + where;
     const war = /air|nuclear|terror/.test(cause);
     push(h, { kind: n >= 5 ? "breaking" : "story", cat: cause === "car crash" ? "TRAFFIC" : war ? (cause === "terrorist attack" ? "SECURITY" : "WAR") : "CRIME", look: /air|nuclear|explosion|terror|plane/.test(cause) ? "strike" : "police", key: "deaths:" + cause + ":" + a.t0 + ":" + n, hold: 5 });
+  }
+
+  /* ========================================================================
+     3b. WHAT HE DID, AND THE MAN THEY WANT (incidents, the running story)
+        One thing that happens is ONE story at its place: the first word is
+        short and comes at once ("Shots fired in Dockyard"), and the same
+        story gets the number ("Shots in Dockyard, two dead"), then the man
+        ("Police are looking for a man in a white shirt, last seen in
+        Dockyard"), then "still on the run", then "gets away" or "arrested".
+        Each is the same tag, so the new word replaces the old one. His name
+        only when city/holler.js says somebody who saw him knows it
+        (CBZ.holler.suspect), else his clothes. Never invented: the count is
+        the death ledger's, the place is the map's, the shop is a lot's.
+     ======================================================================== */
+  const WARCAUSE = /air|nuclear|terror|plane/;
+  const NUMW = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+  function numw(n) { return n >= 0 && n <= 10 ? NUMW[n] : num(n); }
+  function pedNamed(n) { const L = CBZ.cityPeds || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].name === n) return L[i]; return null; }
+  function isCop(p) { return !!p && (p.kind === "cop" || p.kind === "police" || !!p.copRank || p.isCop === true || p.faction === "law" && /cop|police|swat/.test(String(p.kind || p.job || ""))); }
+  // the name of the place itself: a shop or a building on the spot
+  function venueAt(x, z) {
+    const A = CBZ.city && CBZ.city.arena, T = CBZ.frontier && CBZ.frontier.towns; let best = null, bd = 26;
+    const look = function (l) { const b = l && l.building; if (!b || !b.name || l.demolished || b.collapsed) return; const d = Math.hypot(l.cx - x, l.cz - z); if (d < bd) { bd = d; best = String(b.name); } };
+    if (A && A.shopLots) for (let i = 0; i < A.shopLots.length; i++) look(A.shopLots[i]);
+    if (T) for (let i = 0; i < T.length; i++) { const L = T[i] && T[i].shops; if (L) for (let j = 0; j < L.length; j++) look(L[j]); }
+    return best;
+  }
+  // "a man in a white shirt, driving a red car": what is known of him, from holler.js
+  function suspectNow(at) { const H = CBZ.holler; try { return H && H.suspect ? H.suspect(at) : null; } catch (e) { return null; } }
+  function aOrAn(w) { return /^[aeiou]/i.test(w) ? "an " : "a "; }
+  function manWord(S) {
+    if (!S) return "a suspect";
+    if (S.y && S.y.charAt(0) !== "@") return S.y;
+    return (S.fem ? "a woman" : "a man") + (S.w ? " " + S.w : "") + (S.c ? ", driving " + aOrAn(S.c) + S.c + " car" : "");
+  }
+  const INC = []; let incSeq = 0;
+  const WORSE = { shots: 6, blast: 7, bomb: 5, rob: 3, car: 2, run: 4, crash: 4, fire: 5, beaten: 4, dead: 1 };
+  function openInc(kind, x, z, o) {
+    o = o || {};
+    let I = null;
+    for (let i = INC.length - 1; i >= 0; i--) if (CLOCK - INC[i].t < 90 && Math.hypot(INC[i].x - x, INC[i].z - z) < 90 && (o.you == null || !!o.you === INC[i].you)) { I = INC[i]; break; }
+    if (I) { if ((WORSE[kind] || 0) > (WORSE[I.kind] || 0)) { I.kind = kind; I.dirty = true; } if (o.you && !I.you) { I.you = true; I.dirty = true; } if (o.venue && !I.venue) I.venue = o.venue; I.t = CLOCK; return I; }
+    I = { id: ++incSeq, kind: kind, x: x, z: z, t0: CLOCK, t: CLOCK, dead: 0, cops: 0, fem: 0, male: 0, kids: 0, you: !!o.you, venue: o.venue || (kind === "rob" || kind === "bomb" ? venueAt(x, z) : null), place: districtAt(x, z), said: -1e9, dirty: true, first: true };
+    INC.push(I); if (INC.length > 6) INC.shift();
+    return I;
+  }
+  /* WHAT THE PEOPLE ON TELEVISION SAY: sentences with verb and article, made of the same facts as the
+     headline. say = the anchor; here = the reporter on the spot ({when} is filled in by the channel). */
+  const cap1 = function (x) { return x.charAt(0).toUpperCase() + x.slice(1); };
+  function lookFor(S) { return "Police are looking for " + manWord(S) + "."; }
+  function incWords(I) {
+    const n = I.dead, at = I.place ? " in " + I.place : "", v = I.venue, S = I.you ? suspectNow({ x: I.x, z: I.z }) : null;
+    const who = I.cops ? "A police officer" : I.kids ? "A child" : I.fem && !I.male ? "A woman" : "A man", many = cap1(numw(n)) + " people";
+    const tail = I.you ? (S ? " " + lookFor(S) : " Police have no description of the man.") : "";
+    let say, here;
+    switch (I.kind) {
+      case "shots":
+        if (n === 0) { say = "Shots were fired" + at + "."; here = "Shots were fired here {when}."; }
+        else if (n === 1) { say = who + " was shot dead" + at + "."; here = who + " was shot dead here {when}."; }
+        else { say = many + " have been shot dead" + at + "." + (I.cops ? " One of them was a police officer." : ""); here = many + " are dead." + (I.cops ? " One of them was a police officer." : ""); }
+        break;
+      case "blast":
+        say = n ? "An explosion" + at + " has killed " + numw(n) + (n === 1 ? " person." : " people.") : "There has been an explosion" + at + ".";
+        here = n ? "There was an explosion here {when}. " + many.replace(/^One people/, "One person") + (n === 1 ? " is dead." : " are dead.") : "There was an explosion here {when}."; break;
+      case "bomb": say = "A bomb has gone off" + (v ? " at " + v : at) + "." + (n ? " " + many + " are dead." : ""); here = "A bomb went off here {when}." + (n ? " " + many + " are dead." : ""); break;
+      case "rob": say = (v ? v + " was" : "A shop was") + " robbed at gunpoint" + (v ? at : at) + "."; here = (v ? v : "The shop behind me") + " was robbed here {when}."; break;
+      case "car": say = "A car was taken at gunpoint" + at + "."; here = "A driver was forced out of a car here {when}."; break;
+      case "crash": say = n <= 1 ? "One person died in a crash" + at + "." : many + " died in a crash" + at + "."; here = n <= 1 ? "One person died in a crash here {when}." : many + " died in a crash here {when}."; break;
+      case "run": say = who + " was run down" + at + "."; here = who + " was run down here {when}."; break;
+      case "fire": say = n ? many + " died in a fire" + at + "." : "There is a fire" + at + "."; here = n ? many + " died in a fire here {when}." : "There is a fire here."; break;
+      case "beaten": say = who + " was beaten to death" + at + "."; here = who + " was beaten to death here {when}."; break;
+      default: say = (n <= 1 ? "One person is dead" : many + " are dead") + at + "."; here = n <= 1 ? "One person is dead here." : many + " are dead here.";
+    }
+    return { say: say + tail, here: here + tail.replace(/^ Police have no description of the man\.$/, " Police have no description.") };
+  }
+  function incHead(I) {
+    const where = I.place ? " in " + I.place : "", n = I.dead, v = I.venue;
+    let h, sub = "", brk = false, rank = 0;
+    const one = I.cops ? "Police officer" : I.kids ? "Child" : I.fem && !I.male ? "Woman" : "Man";
+    switch (I.kind) {
+      case "shots":
+        if (n === 0) h = "Shots fired" + where;
+        else if (n === 1) h = one + " shot dead" + where;
+        else if (n >= 5) h = "Shooting" + where + " leaves " + numw(n) + " dead";
+        else h = "Shots" + where + ", " + numw(n) + " dead";
+        break;
+      case "blast": h = n === 0 ? "Explosion" + where : n === 1 ? "One dead after explosion" + where : "Explosion" + where + ", " + numw(n) + " dead"; brk = true; break;
+      case "bomb": h = "Bomb" + (v ? " at " + v : where) + (n ? ", " + numw(n) + " dead" : ""); brk = true; sub = ""; break;
+      case "rob": h = (I.you ? "Armed robbery" : "Robbery") + (v ? " at " + v : where) + (n ? ", " + numw(n) + " dead" : ""); sub = ""; break;
+      case "car": h = "Car taken at gunpoint" + where + (n ? ", " + numw(n) + " dead" : ""); break;
+      case "run": h = n <= 1 ? one + " run down" + where : numw(n) + " run down" + where; break;
+      case "crash": h = n <= 1 ? "One dead in crash" + where : "Crash" + where + ", " + numw(n) + " dead"; break;
+      case "fire": h = n ? numw(n) + " dead in a fire" + where : "Fire" + where; break;
+      case "beaten": h = n <= 1 ? one + " beaten to death" + where : numw(n) + " beaten to death" + where; break;
+      default: h = (n <= 1 ? "One dead" : numw(n) + " dead") + where;
+    }
+    if (n >= 2 || I.cops) brk = true;
+    if (n >= 5) rank = 1;
+    if (I.cops && n >= 2) sub = "A police officer is among the dead";
+    else if (I.cops) sub = "";
+    if (I.you && !sub) { const S = suspectNow({ x: I.x, z: I.z }); sub = S ? "Police are looking for " + manWord(S) : "Police have no description yet"; }
+    if (!sub && v && I.place) sub = I.place;
+    h = h.charAt(0).toUpperCase() + h.slice(1);
+    const W = incWords(I);
+    return { h: h, sub: sub, brk: brk, rank: rank, say: W.say, here: W.here };
+  }
+  // every poll: say what changed, at most once in six seconds each (the first word at once)
+  function incidents() {
+    for (let i = 0; i < INC.length; i++) {
+      const I = INC[i];
+      if (!I.dirty || CLOCK - I.said < (I.first ? 0 : 3)) continue;
+      if (CLOCK - I.t0 > 600) continue;
+      const w = incHead(I); I.dirty = false; I.first = false; I.said = CLOCK;
+      push(w.h, { kind: w.brk ? "breaking" : "story", rank: w.rank, cat: I.kind === "rob" || I.kind === "car" ? "CRIME" : I.kind === "blast" || I.kind === "bomb" ? "SECURITY" : I.kind === "run" ? "TRAFFIC" : "CRIME", look: I.kind === "blast" || I.kind === "bomb" || I.kind === "fire" ? "fire" : "police", sub: w.sub, say: w.say, here: w.here, at: { x: I.x, z: I.z }, place: I.venue || I.place || null, tag: "inc:" + I.id, phone: I.dead >= 3 });
+    }
+  }
+  // somebody died (the ledger): it joins the incident at its place, or opens one
+  function dying(e) {
+    const c = String(e.cause || ""), p = pedNamed(e.name), P = player();
+    let at = p && p.pos && isFinite(p.pos.x) ? { x: p.pos.x, z: p.pos.z } : e.by === "You" && P && P.pos ? { x: P.pos.x, z: P.pos.z } : null;
+    if (!at) { const last = INC[INC.length - 1]; if (last && CLOCK - last.t < 150) at = { x: last.x, z: last.z }; }
+    if (!at) return;
+    if (e.by !== "You" && P && P.pos && Math.hypot(at.x - P.pos.x, at.z - P.pos.z) > 900 && !INC.some(function (q) { return CLOCK - q.t < 90 && Math.hypot(q.x - at.x, q.z - at.z) < 90; })) return;   // (a fight across the map is not this desk's evening)
+    const kind = /gun|shot|murder|police/.test(c) ? "shots" : /explos|blast/.test(c) ? "blast" : /car crash/.test(c) ? "crash" : /run|vehicle/.test(c) ? "run" : /fire|burn/.test(c) ? "fire" : /beat|punch|stab|knife/.test(c) ? "beaten" : "dead";
+    const I = openInc(kind, at.x, at.z, { you: e.by === "You" ? true : e.by ? false : undefined });
+    I.dead++; I.dirty = true; I.t = CLOCK;
+    if (isCop(p)) I.cops++; else if (p && (p.child || (p.band != null && p.band !== "adult"))) I.kids++; else if (p && p.gender === "f") I.fem++; else I.male++;
+    if (e.by === "You") I.you = true;
+  }
+  // a crime of his (or anybody's, wanted.js crime event / aigoals.js): the first word at the place
+  function crimeTold(d) {
+    const ty = String(d.type || "").toLowerCase(), lb = String(d.crime || "").toLowerCase(), q = point(d) || FROM, you = !!d.you;
+    if (!q) return false;
+    const key = ty || lb;
+    let kind = /murder|_copkill|shots-fired|attempted|assault-officer|shooting/.test(key) ? "shots" : /vehicular|hit-and-run/.test(key) ? "run" : /robbery|mugging|till grab|burglary|^robbery$/.test(key) ? "rob" : /carjack|boosting|^gta$|grand theft auto|grand-theft-police/.test(key) ? "car" : /bombing|planting-explosives|terror/.test(key) ? "bomb" : null;
+    if (!kind) return false;
+    if (kind === "run" && !d.dead) return false;                 // (the dead make it a story)
+    const I = openInc(kind, q.x, q.z, { you: you });
+    if (kind === "shots" && /_copkill/.test(key)) I.cops = Math.max(I.cops, I.dead ? 1 : 0);
+    I.dirty = true; incidents();
+    return true;
+  }
+
+  // ---- the man they want: ONE running story from the first star to the end
+  const RUN = { on: false, stars: 0, id: 0, wordAt: -1e9, escaped: -1e9, arrested: -1e9, known: null };
+  function lastSeen(P) {
+    const l = g.cityLastKnown, q = l && isFinite(l.x) && isFinite(l.z) ? l : P && P.pos ? P.pos : null;
+    return q ? { x: q.x, z: q.z, name: districtAt(q.x, q.z) } : null;
+  }
+  function the_(S, man) { return RUN.known ? (S && S.fem ? "The woman" : "The man") : cap(man); }
+  function runWord(h, sub, brk, rank, at, say, here) { RUN.wordAt = CLOCK; if (/ a (man|woman)\b/.test(" " + h + " " + sub)) RUN.known = true; push(h, { kind: brk ? "breaking" : "story", rank: rank | 0, cat: "CRIME", look: "police", sub: sub || "", at: at ? { x: at.x, z: at.z } : null, say: say, here: here, tag: "run:" + RUN.id, phone: !!brk }); }
+  function run(wv, P) {
+    const dead = !!(P && P.dead) || !!g.dead;
+    if (wv > 0 && !dead) {
+      const L = lastSeen(P), S = suspectNow(L), man = manWord(S), at = L && L.name ? " in " + L.name : "", seen = L && L.name ? "Last seen in " + L.name : "";
+      if (!RUN.on) { RUN.on = true; RUN.id++; RUN.stars = 0; RUN.wordAt = -1e9; RUN.known = null; }
+      if (wv > RUN.stars) {
+        RUN.stars = wv;
+        const esc = CLOCK - RUN.escaped < 120;
+        if (wv >= 5) runWord("Army joins the manhunt" + at, "Police are looking for " + man, true, 1, L, "The army has joined the manhunt" + at + ". Police are looking for " + man + ".", "The army has joined the manhunt. Police are looking for " + man + ".");
+        else if (wv === 4) runWord("Manhunt" + at, "Police helicopters overhead. Looking for " + man, true, 1, L, "A manhunt is under way" + at + ". Police helicopters are overhead, and officers are looking for " + man + ".", "Police helicopters are overhead. Officers are looking for " + man + ".");
+        else if (wv === 3) runWord("Police search" + at + " for " + man, esc ? "He broke out of jail" : "More units called in", true, 0, L, "Police are searching" + (L && L.name ? " " + L.name : " the area") + " for " + man + ". More units have been called in.", "Police are searching this area for " + man + ". More units have been called in.");
+        else if (wv === 2) runWord("Police chase " + man, seen, true, 0, L, "Police are chasing " + man + "." + (L && L.name ? " He was last seen in " + L.name + "." : ""), "Police are chasing " + man + " through here.");
+        else runWord("Police are looking for " + man + (L && L.name ? ", last seen in " + L.name : ""), "", false, 0, L, "Police are looking for " + man + (L && L.name ? ". He was last seen in " + L.name : "") + ".", "Police are looking for " + man + ". He was last seen near here.");
+      } else if (CLOCK - RUN.wordAt > 45 && wv > 0) {
+        runWord(the_(S, man) + " is still on the run", (seen || "") + (wv >= 4 ? ". Police helicopters overhead" : ""), false, 0, L, (S && S.fem ? "The woman" : "The man") + " is still on the run." + (L && L.name ? " " + (S && S.fem ? "She" : "He") + " was last seen in " + L.name + "." : ""), (S && S.fem ? "She" : "He") + " is still on the run. Police are still looking.");
+      }
+    } else if (RUN.on) {
+      RUN.on = false;
+      if (!dead && CLOCK - RUN.arrested > 10 && RUN.stars >= 1) {
+        const L = lastSeen(P), S = suspectNow(null), man = manWord(S);
+        runWord(the_(S, man) + " gets away from police" + (L && L.name ? " in " + L.name : ""), "Police have stopped the search", RUN.stars >= 3, 0, L, (S && S.fem ? "The woman" : "The man") + " got away from police" + (L && L.name ? " in " + L.name : "") + ". Police have stopped looking.", (S && S.fem ? "She" : "He") + " got away. Police have stopped looking.");
+      }
+      RUN.stars = 0; SEEN.wantedPeak = 0;
+    }
+    SEEN.wanted = wv;
+  }
+  function caught(d) {
+    const P = player(), S = suspectNow(null), man = manWord(S), at = here(), jail = d && d.debt > 0;
+    RUN.arrested = CLOCK; RUN.on = false; RUN.stars = 0;
+    const L = P && P.pos ? { x: P.pos.x, z: P.pos.z } : null;
+    if (!RUN.id) RUN.id++;
+    RUN.wordAt = CLOCK;
+    return push(cap(man) + " arrested" + (at ? " in " + at : ""), { kind: jail ? "breaking" : "story", rank: 0, cat: "CRIME", look: "police", sub: jail ? "Taken to County jail" : d && d.peaceful ? "He gave himself up. Fined and released" : "Fined and released", say: "Police have arrested " + man + (at ? " in " + at : "") + "." + (jail ? " He has been taken to County jail." : " He was fined and released."), here: (S && S.fem ? "She" : "He") + " is in custody. " + (jail ? "Police took " + (S && S.fem ? "her" : "him") + " to County jail." : (S && S.fem ? "She" : "He") + " was fined and released."), at: L, tag: "run:" + RUN.id, phone: false });
+  }
+  function escaped(d) {
+    RUN.escaped = CLOCK;
+    const P = player(), L = P && P.pos && g.mode === "city" ? { x: P.pos.x, z: P.pos.z } : null, S = suspectNow(null);
+    return push("Prisoner breaks out of jail" + (here() ? " in " + here() : ""), { kind: "breaking", rank: 1, cat: "CRIME", look: "police", sub: S ? "Police are looking for " + manWord(S) : "Police are searching the area", say: "A prisoner has broken out of jail" + (here() ? " in " + here() : "") + "." + (S ? " Police are looking for " + manWord(S) + "." : " Police are searching the area."), here: "A prisoner broke out of jail near here. Police are searching the area.", at: L, key: "escape", hold: 120 });
   }
 
   /* ========================================================================
