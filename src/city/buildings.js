@@ -1687,6 +1687,7 @@
       const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
       CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
     }
+    if (CBZ.shopNight) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
     if (!gp._cutFacade) openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
     if (!CBZ.debris) return;
     // THE PANE ITSELF BREAKS: oriented to the pane's true world yaw/rake (fixes
@@ -5157,7 +5158,8 @@
         // YOUR DOOR IS LOCKED TO OTHERS (city/plots.js stamps _ownerLock on
         // every door of a building the player owns): it only swings for you
         // and your people.
-        if (dr._ownerLock && !(CBZ.cityPlotFriendly && CBZ.cityPlotFriendly(pd, dr))) continue;
+        // (a shop's, after hours: out, and in for whoever has its key: city/shopnight.js)
+        if (dr._ownerLock && !(dr._shopNight ? CBZ.shopNight.lets(dr, pd) : CBZ.cityPlotFriendly && CBZ.cityPlotFriendly(pd, dr))) continue;
         if (comesIn(dr, pd, dx, dz)) return true;
       }
     }

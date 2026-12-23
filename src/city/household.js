@@ -57,7 +57,11 @@
   const painted = new Map();
   function paintedUp(u, h) { return u < share(h) / 0.6 && !(h >= 9 && h < 17 && u >= IN_DAY); }
   function home(x, z, h) { if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return u < (h >= 9 && h < 17 ? IN_DAY : 0.52 / 0.6); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
-  function up(x, z, h) { if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
+  // somebody has been woken (glass below him, city/shopnight.js): his light is on for so long
+  const woke = new Map();
+  function wake(x, z, secs) { woke.set(key(x, z), (CBZ.now || 0) + (secs || 120) * 1000); }
+  function awake(x, z) { if (!woke.size) return false; const k = key(x, z), t = woke.get(k); if (t == null) return false; const n = CBZ.now || 0; if (n < t && t - n < 1e7) return true; woke.delete(k); return false; }
+  function up(x, z, h) { if (h == null) { h = hour(); if (awake(x, z)) return true; } const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
   function asleep(x, z, h) { if (h == null) h = hour(); if (painted.has(key(x, z))) return home(x, z, h) && !up(x, z, h); return home(x, z, h) && abed(x, z, h); }
 
   /* THE FAR CITY'S HOMES are painted (city/metro_fabric.js, and their dots,
@@ -95,8 +99,8 @@
     if (gone(k, b, null)) return false;
     return up(c.x, c.z);
   }
-  /* A SHOP. Its light is on while somebody stands behind the counter, and here somebody
-     always does: its side windows were fifteen in a hundred, by the hash, like an office's.
+  /* A SHOP. Its light is on while somebody stands behind the counter, and goes out when he
+     locks up (city/shopnight.js): its side windows were fifteen in a hundred, by the hash, like an office's.
      OVER IT somebody lives, mostly whoever keeps it. A town's middle is shops, and shops
      have no household: at half past nine there was not one lit window between the bar and
      the bail office (page r45/night). The storeys over the counter are his flat: they go
@@ -106,9 +110,25 @@
   function shop(l) { const b = l.building, n = b.storeys | 0; return !!(b.shop || b.vendorSpot) && !b.home && !b._house && n > 0 && n < 4 && !b._down && b.w > 0 && b.d > 0 && !NOFLAT.test(l.kind || "") && !byLot.has(key(b.ox || 0, b.oz || 0)); }      // (last: it has real flats up there, and they say)
   function over(l) { const b = l.building; if (!shop(l) || (b.storeys | 0) < 2) return null; if (CBZ.nightSight && !CBZ.nightSight.powered(l)) return false; const c = centre(l); return up(c.x, c.z); }
   function shopWindows(l) {
-    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, f = y + (b.FH || 3.4) - 0.2, on = (!b.vendor || !b.vendor.dead) && (!CBZ.nightSight || CBZ.nightSight.powered(l)), o = over(l);
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, f = y + (b.FH || 3.4) - 0.2, on = shopLit(l) !== false && (!b.vendor || !b.vendor.dead) && (!CBZ.nightSight || CBZ.nightSight.powered(l)), o = over(l);
     const lamp = function (y0, y1, share) { CBZ.cityInteriorGlowLamp(c.x - h.x - 1.2, c.x + h.x + 1.2, y0, y1, c.z - h.z - 1.2, c.z + h.z + 1.2, share); };
     if (!CBZ.cityInteriorGlowLamp) return; lamp(y - 1, f, on ? 0.85 : 0); if (o !== null) lamp(f, y + (b.h || 12) + 3, o ? SHARE : 0);
+  }
+  /* THE SHOP FLOOR AS A ROOM WITH A LIGHT, for whoever stands in it after hours: dark, unless you put the light on
+     (the switch by the door), and then the street sees it. Null: no shop that keeps hours. */
+  function shopRoom(l) {
+    const b = l.building, SN = CBZ.shopNight; if (!SN || !SN.keeps(l) || !(b.w > 0 && b.d > 0)) return null;
+    const c = centre(l), y = Number.isFinite(b.oy) ? b.oy : 0; let r = b._shopRoom;
+    if (r && r.x === c.x && r.z === c.z && r.y === y && r.w === b.w) return r;
+    const h = span(b), yaw = +b.frameYaw || 0, C = Math.cos(yaw), Z = Math.sin(yaw), w = b.w / 2, d = b.d / 2;
+    r = b._shopRoom = { shop: true, t: true, id: "shop:" + key(c.x, c.z), l: l, b: b, x: c.x, z: c.z, y: y, w: b.w, x0: c.x - h.x, x1: c.x + h.x, z0: c.z - h.z, z1: c.z + h.z, y0: y - 0.3, y1: y + (b.FH || 3.4) - 0.1 };
+    if (yaw) r.own = function (x, z, pad) { const dx = x - c.x, dz = z - c.z; return Math.abs(dx * C - dz * Z) < w + pad && Math.abs(dx * Z + dz * C) < d + pad; };
+    return r;
+  }
+  function shopLit(l) {
+    const r = shopRoom(l); if (!r) return null; if (CBZ.nightSight && !CBZ.nightSight.powered(l)) return false;
+    if (r.sw != null && left_(r, CBZ.player && CBZ.player.pos) != null) return r.sw;
+    return !CBZ.shopNight.dark(l);
   }
   // ---------------------------------------------------------------- the rooms
   const SORT = { living: "live", studio: "live", kitchen: "cook", mess: "cook", dining: "dine", study: "study", bed: "bed", bunks: "bed", guest: "bed", bath: "bath", wc: "bath", ensuite: "bath", hall: "hall", foyer: "hall", corridor: "hall" };
@@ -199,17 +219,26 @@
     return t < 12 ? 0.06 + 0.7 * s(5.5, 8) : 0.76 - 0.58 * s(17.5, 21) - 0.12 * s(21, 25);
   }
   function workWindows(l, q) {
-    q = Math.round(q * 25) / 25; const seq = CBZ.cityInteriorGlowSeq ? CBZ.cityInteriorGlowSeq() : 0;
-    if (!CBZ.cityInteriorGlowLamp || l._workLit === q && l._workSeq === seq) return;
-    l._workLit = q; l._workSeq = seq;
+    // (a bank, a jeweller's, a garage: its own floor while it is open, and nobody in the building when it is not; a shop
+    // at the foot of an office goes dark by itself)
+    const sl = shopLit(l), few = (l.building.storeys | 0) < 4; if (sl !== null && few) q = sl ? Math.max(q, 0.3) : 0;
+    q = Math.round(q * 25) / 25; const seq = CBZ.cityInteriorGlowSeq ? CBZ.cityInteriorGlowSeq() : 0, sig = q + (sl === null ? 0 : sl ? 10 : 20);
+    if (!CBZ.cityInteriorGlowLamp || l._workLit === sig && l._workSeq === seq) return;
+    l._workLit = sig; l._workSeq = seq;
     const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0;
     CBZ.cityInteriorGlowLamp(c.x - h.x - 1.2, c.x + h.x + 1.2, y - 1, y + (b.h || 12) + 3, c.z - h.z - 1.2, c.z + h.z + 1.2, q);
+    if (sl !== null) ground(l, sl);
+  }
+  // the shop floor's own windows, whatever stands over it (offices, flats)
+  function ground(l, on) {
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0;
+    CBZ.cityInteriorGlowLamp(c.x - h.x - 1.2, c.x + h.x + 1.2, y - 1, y + (b.FH || 3.4) - 0.2, c.z - h.z - 1.2, c.z + h.z + 1.2, on ? 0.85 : 0);
   }
   function window_(l) {
     if (shop(l)) return shopWindows(l);
     const v = lit(l), w = v === null ? works(l) : null; if (w !== null) return workWindows(l, w);
     l._workLit = null;
-    if (v === null && l._lampOff !== true) return;
+    if (v === null && l._lampOff !== true) { const sl = CBZ.cityInteriorGlowLamp ? shopLit(l) : null; if (sl !== null) ground(l, sl); return; }
     const rooms = v === true && CBZ.cityInteriorGlowLamp ? roomsOf(l) : null;
     if (rooms) {
       light(l, rooms);
@@ -266,9 +295,11 @@
   function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1 && (!f.own || f.own(p.x, p.z, pad)); }
   function flatAt(b, p) {
     if (b._house) { for (const l of near) if (l.building === b || l.building._house === b._house) { const L = CBZ.nightSight.house(l) ? roomsOf(l) : null; if (L) for (const r of L) if (inFlat(r, p, 0.08)) return r; } return null; }
-    takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
+    takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f;
+    if (b.vendorSpot) for (const l of near) if (l.building === b) { const r = shopRoom(l); if (r && inFlat(r, p, 0.1)) return r; } return null; }
   function flatLit(f) {
     if (f.room) return roomLit(f);
+    if (f.shop) return shopLit(f.l) !== false;
     if (f.sw != null && left_(f, CBZ.player && CBZ.player.pos) != null) return f.sw;
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
     if (f.t.vacant || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
@@ -277,7 +308,7 @@
     if (gone(k, f.b, f.k)) return false;
     return f.t.in && !abed(f.t.x, f.t.z, hour());
   }
-  function flatWindow(f) { if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0, f.own ? function (x, z) { return f.own(x, z, 0.6); } : null); }
+  function flatWindow(f) { if (f.shop) { f.l._workLit = null; window_(f.l); } else if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0, f.own ? function (x, z) { return f.own(x, z, 0.6); } : null); }
   function city() { return CBZ.game && CBZ.game.mode === "city" && CBZ.city && CBZ.city.arena; }
   const NONE = [1e9, 1e9, -1e9, -1e9];
   function boxes(P) {
@@ -294,6 +325,8 @@
       }
       const c = centre(l), s = span(b); put(c.x - s.x - 0.3, c.z - s.z - 0.3, c.x + s.x + 0.3, c.z + s.z + 0.3, -1e4, 1e4); }
     if ((CBZ.nightAmount || 0) > 0.3) for (const f of nearF) if (f !== h && !flatLit(f)) put(f.x0 - 0.05, f.z0 - 0.05, f.x1 + 0.05, f.z1 + 0.05, f.y0, f.y1);
+    // the shops that have shut: a dark room behind the glass
+    if ((CBZ.nightAmount || 0) > 0.3) { let m = 0; for (const l of near) { if (m >= 4) break; const r = l.building.vendorSpot ? shopRoom(l) : null; if (r && r !== h && shopLit(l) === false) { m++; put(r.x0 - 0.05, r.z0 - 0.05, r.x1 + 0.05, r.z1 + 0.05, r.y0, r.y1); } } }
     for (; n < D.length / 4; n++) for (let k = 0; k < 4; k++) D[n * 4 + k] = NONE[k];
   }
   CBZ.onUpdate(37.6, function (dt) {
@@ -321,7 +354,8 @@
     boxes(P);
   });
 
-  CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, over: over, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
+  CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, over: over, wake: wake, shopLit: shopLit,      // (the shop floor's light: true, false, or null for no shop that keeps hours)
+     flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
     painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
     switchable: switchable, flip: flip,      // the switch by the door: (building, where you stand) -> the room or flat | null; the light as it is now
     works: works,                                                                                                          // the share of an office's windows that are lit at an hour (null: not one)

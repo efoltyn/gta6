@@ -10282,7 +10282,7 @@
     for (let k = 0; k < SCAN; k++) {
       const lot = pool[(robScan + k) % pool.length];
       const b = lot && lot.building;
-      if (!b || !b.door || lot.demolished || !b.localDoor) continue;
+      if (!b || !b.door || lot.demolished || !b.localDoor || CBZ.shopNight && CBZ.shopNight.shut(lot)) continue;
       const dx = b.door.x - P.pos.x, dz = b.door.z - P.pos.z, d2 = dx * dx + dz * dz;
       // near enough to walk into, far enough that nobody watches them arrive
       if (d2 < 55 * 55 || d2 > 150 * 150) continue;

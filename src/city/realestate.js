@@ -178,7 +178,7 @@
     for (const h of ownedHomes()) if (h.lot && isHouse(h.lot)) grantKey(h.lot);
   }
   // (a shop whose man has been called up is locked the same way and opens the same way: city/warcalled.js)
-  function doorLocked(dr) { if (dr && dr._calledUp) return !!(dr._playerLock && dr._playerLock(dr)); const lot = dr && dr._homeLot; return !!lot && !lot.demolished && !dr._kicked && !hasKey(lot); }
+  function doorLocked(dr) { if (dr && (dr._calledUp || dr._shopNight)) return !!(dr._playerLock && dr._playerLock(dr)); const lot = dr && dr._homeLot; return !!lot && !lot.demolished && !dr._kicked && !hasKey(lot); }
   // a locked door that is not yours can still be opened the other way: it is
   // loud, it is a burglary, and the door stays broken
   function kickIn(dr) {
@@ -187,11 +187,12 @@
     sfx("door_open");
     if (CBZ.cityAlarm) { try { CBZ.cityAlarm(dr.wx, dr.wz, 22, 0.7, CBZ.city && CBZ.city.playerActor); } catch (e) {} }
     if (CBZ.cityCrime) { try { CBZ.cityCrime(40, { x: dr.wx, z: dr.wz, type: "burglary" }); } catch (e) {} }
+    if (dr._shopNight && CBZ.shopNight) CBZ.shopNight.broken(CBZ.shopNight.lotOf(dr), "door");      // (who hears that: city/shopnight.js)
   }
   function lockedDoorAt(px, pz, r) {
     const A = arena(); if (!A) return null;
     let best = null, bd = r * r;
-    const shut = CBZ.warCalled && CBZ.warCalled.fronts ? CBZ.warCalled.fronts() : null;
+    const shut = (CBZ.warCalled && CBZ.warCalled.fronts ? CBZ.warCalled.fronts() : []).concat(CBZ.shopNight ? CBZ.shopNight.fronts() : []);
     for (const lot of shut && shut.length ? houseLots(A).concat(shut) : houseLots(A)) {
       const b = lot.building; if (!b || !b.doors) continue;
       const dx0 = lot.cx - px, dz0 = lot.cz - pz;
@@ -830,7 +831,7 @@
       find: function (px, pz) {
         const dr = lockedDoorAt(px, pz, 2.4); if (!dr) return null;
         const t = dr._lockTgt || (dr._lockTgt = { pos: { x: 0, y: 1.2, z: 0 } });
-        t.x = t.pos.x = dr.wx; t.z = t.pos.z = dr.wz; t.door = dr; t.lot = dr._homeLot;
+        t.x = t.pos.x = dr.wx; t.z = t.pos.z = dr.wz; t.door = dr; t.lot = dr._homeLot || CBZ.shopNight && CBZ.shopNight.lotOf(dr) || dr._calledUp && dr._calledUp.lot || null;
         return t;
       },
       options: [
@@ -839,7 +840,7 @@
       ],
     });
     if (I.describe) {
-      I.describe("homedoor", function (t) { return { label: nameOf(t.lot), note: "locked" }; });
+      I.describe("homedoor", function (t) { return { label: t.lot ? nameOf(t.lot) : "The door", note: CBZ.shopNight && CBZ.shopNight.note(t.door) || "locked" }; });
       I.describe("homesafe", function (t) {
         const c = stashOf(t.lot).cash, H = stashOf(t.lot).hit;
         const b = bags(t);
@@ -1077,7 +1078,7 @@
   };
 
   CBZ.cityHome = {
-    isHouse: isHouse, hasKey: hasKey, lives: lives, view: view, buy: buy, sold: sold, moveOut: moveOut, all: ownedHomes,
+    isHouse: isHouse, hasKey: hasKey, lives: lives, view: view, buy: buy, sold: sold, moveOut: moveOut, all: ownedHomes, kickIn: kickIn,
     spot: function (lot, what) { return CBZ.cityHomeSpot(lot, what); },
     stash: function (lot) { return stashOf(lot); },
     stand: standOf,
