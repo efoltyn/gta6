@@ -457,46 +457,70 @@
     const a = new THREE.Color(car.color == null ? 0x808080 : car.color), d = (h) => { const b = new THREE.Color(h); return Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b); };
     return CANS.filter((c) => c[1] !== car.color && d(c[1]) > 0.22).sort((x, y) => d(y[1]) - d(x[1])).slice(0, 2);
   }
+  /* ONE WORD LEADS TO THE NEXT (owner, 2026-12-23: no "More"). Nothing here has more than three words at once: a word is
+     { label, run, kids, price }, and a word with `kids` leads to the next three. The man: Sell car / Strip / Fit. The side of the car
+     one stands at: Fit / Repair / Paint (the parts that go there, the colours). More parts than three for one place: the likeliest
+     two, then "Others" (nothing is lost, it is a step further). Dearest last. */
   const plural = { door: "doors", wheel: "wheels", bump: "bumpers" };
+  const byPrice = (L) => L.slice().sort((a, b) => (a.price || 0) - (b.price || 0));
+  function fold(L) { L = byPrice(L.filter(Boolean)); return L.length <= 3 ? L : [L[0], L[1], { label: "Others", kids: () => fold(L.slice(2)) }]; }
   function sellRow(S, L, only, name) {
     const P = L.parts.filter(only); if (!P.length) return null; const n = P.reduce((a, p) => a + p.pay, 0);
-    return { label: "Sell " + (P.length > 1 && plural[P[0].kind] ? plural[P[0].kind] : name || W.PART[P[0].kind].name) + " " + money(n), run: () => start(S, { kind: "strip", only: only }) };
+    return { label: "Sell " + (P.length > 1 && plural[P[0].kind] ? plural[P[0].kind] : name || W.PART[P[0].kind].name) + " " + money(n), price: n, run: () => start(S, { kind: "strip", only: only }) };
   }
+  // what goes at one place: a fit is a word of its own when it has several tiers (Bumper -> ram bar / heavy / stock)
   function fitRows(S, place) {
     const R = [], car = S.car;
     for (const f of FITS) { if (f.place !== place || (f.when && !f.when(car))) continue; let L = []; try { L = f.rows(car) || []; } catch (e) { L = []; }
+      const G = [];
       const mine = S.floor.find((p) => p.fit === f.id && p.mine && (!f.sameBody || p.body === styleOf(car)));
-      if (mine && !(f.has && f.has(car))) R.push({ label: "Fit " + f.name + " " + money(f.labour || 400), run: () => start(S, { kind: "fit", fit: f, item: mine, price: f.labour || 400 }) });
-      for (const q of L) R.push({ label: q.label + " " + money(q.price), run: () => (q.run ? pay(S, q) : start(S, { kind: "fit", fit: f, tier: q.tier, price: q.price })) });
-      if (f.has && f.has(car)) R.push({ label: "Remove " + f.name, run: () => start(S, { kind: "unfit", fit: f }) }); }
+      if (mine && !(f.has && f.has(car))) G.push({ label: "Fit " + f.name + " " + money(f.labour || 400), price: f.labour || 400, run: () => start(S, { kind: "fit", fit: f, item: mine, price: f.labour || 400 }) });
+      for (const q of L) G.push({ label: q.label + " " + money(q.price), price: q.price, run: () => (q.run ? pay(S, q) : start(S, { kind: "fit", fit: f, tier: q.tier, price: q.price })) });
+      if (f.has && f.has(car)) G.push({ label: "Remove " + f.name, price: 0, run: () => start(S, { kind: "unfit", fit: f }) });
+      if (G.length > 1) { const top = Math.max.apply(null, G.map((g) => g.price)); R.push({ label: f.name.charAt(0).toUpperCase() + f.name.slice(1), price: top, kids: () => fold(G) }); } else R.push.apply(R, G); }
     return R;
   }
   function pay(S, q) { if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(q.price))) { note("That runs " + money(q.price) + ".", 1.8); return; } q.run(); }
+  const fitWord = (R) => R.length ? [{ label: "Fit", price: 0, kids: () => fold(R) }] : [];
+  // Strip: everything, or one part of it (front, then the rest)
+  function stripWord(S, c, L, go) {
+    if (notNow(c)) return [{ label: "Strip at night", run: go({ kind: "strip" }) }];
+    if (!(L.strip > 0)) return [];
+    const front = fold([sellRow(S, L, (p) => p.kind === "motor"), sellRow(S, L, (p) => p.kind === "hood")]), rest = fold([sellRow(S, L, (p) => p.kind === "door"), sellRow(S, L, (p) => p.kind === "wheel"), sellRow(S, L, (p) => p.kind === "bump")]);
+    const kids = [{ label: "Strip all " + money(L.strip + L.shell), run: go({ kind: "strip" }) }];
+    if (front.length) kids.push(front.length === 1 ? front[0] : { label: "Front", kids: () => front });
+    if (rest.length) kids.push(rest.length === 1 ? rest[0] : { label: "Sides", kids: () => rest });
+    return [{ label: "Strip " + money(L.strip + L.shell), kids: () => kids }];
+  }
   // `car` null: it is on the lift already
   function whole(S, car) {
     const c = car || S.car, L = sheet(c), R = [], go = (J) => () => start(S, J, c), big = tooBig(c); if (!L) return R;
     if (car && !big && !notNow(c)) R.push({ label: "Lift car", run: go({ kind: "wait" }) });
     R.push({ label: "Sell car " + money(L.whole + extras(c)), run: go({ kind: "whole" }) });
     if (big) return R;
-    if (notNow(c)) { R.push({ label: "Strip at night", run: go({ kind: "strip" }) }); return R; }
-    if (L.strip > 0) R.push({ label: "Strip " + money(L.strip + L.shell), run: go({ kind: "strip" }) });
+    R.push.apply(R, stripWord(S, c, L, go));
+    return R.concat(car ? [] : fitWord(fitRows(S, "man")));
+  }
+  // at a side of the car: Fit / Repair / Paint
+  function sideWords(S, place) {
+    const c = S.car, L = sheet(c), R = [], go = (J) => () => start(S, J, c); R.push.apply(R, fitWord(fitRows(S, place)));
+    if (!L || tooBig(c) || notNow(c)) return R;
     if (L.right.jobs.length && L.right.cost < (c.model ? c.model.value || 3000 : 3000)) R.push({ label: "Repair " + money(L.right.cost), run: go({ kind: "right", price: L.right.cost }) });
-    for (const k of cans(c)) R.push({ label: "Paint " + k[0] + " " + money(RESPRAY), run: go({ kind: "paint", color: k[1], price: RESPRAY }) });
-    return R.concat(car ? [] : fitRows(S, "man"));
+    const K = cans(c); if (K.length) R.push({ label: "Paint", kids: () => K.map((k) => ({ label: "Paint " + k[0] + " " + money(RESPRAY), price: RESPRAY, run: go({ kind: "paint", color: k[1], price: RESPRAY }) })) });
+    return R;
   }
   function rowsAt(S, where) {
     if (where === "wheel") { const c = CBZ.player._vehicle; return c ? whole(S, c) : []; }
     if (S.job) return S.halt || S.job.kind === "whole" || S.job.kind === "wait" ? [] : [{ label: "Stop work", run: () => stop(S) }];
     if (where === "man") return S.car ? whole(S, null) : [];
     if (where.pay != null) { const it = where; return it.mine ? [{ label: "Sell " + it.name + " " + money(it.pay), run: () => { pick(S, it); if (it.obj) drop3(it.obj); paid(S, it.pay, money(it.pay) + "."); } }] : []; }
-    if (!S.car) return []; const L = sheet(S.car), R = [], add = (r) => { if (r) R.push(r); };
-    if (where === "front") { R.push(...fitRows(S, "front")); add(sellRow(S, L, (p) => p.kind === "motor")); add(sellRow(S, L, (p) => p.kind === "hood")); }
-    else if (where === "rear") { R.push(...fitRows(S, "rear")); add(sellRow(S, L, (p) => p.kind === "bump")); }
-    else { R.push(...fitRows(S, "side")); add(sellRow(S, L, (p) => p.kind === "door")); add(sellRow(S, L, (p) => p.kind === "wheel")); }
-    return R;
+    return S.car ? sideWords(S, where === "left" || where === "right" ? "side" : where) : [];
   }
   let memo = { S: null, w: null, t: -1e9, R: [] };
   function rows(S, w) { const now = CBZ.now || 0; if (memo.S === S && memo.w === w && now - memo.t < 250 && now >= memo.t) return memo.R; memo = { S: S, w: w, t: now, R: rowsAt(S, w) }; return memo.R; }
+  // a word and what leads on from it (CBZ.interactions: `next`)
+  const sayOf = (r) => { const s = r ? r.label : "", K = CBZ.cityVerbWord; if (K && K.keep) K.keep(s); return s; };
+  function toWord(r) { return { id: "chop-" + String(r.label).toLowerCase().replace(/[^a-z]+/g, "-"), label: sayOf(r), fn: () => { memo.t = -1e9; if (r.run) r.run(); }, next: r.kids ? () => r.kids().map(toWord) : null }; }
   // where round the car on the lift is this
   function placeAt(S, x, z) {
     const c = S.car, D = dims(c), h = c.heading || 0, dx = x - c.pos.x, dz = z - c.pos.z, lx = Math.cos(h) * dx - Math.sin(h) * dz, lz = Math.sin(h) * dx + Math.cos(h) * dz, w = D.width / 2, l = D.length / 2;
@@ -505,17 +529,18 @@
   }
   function slots(id, n) {
     const out = []; for (let i = 0; i < n; i++) out.push({ id: id + i, wheel: i > 0, thumb: i === 1, slot: i ? undefined : "e", prio: 30 - i, forceYes: true, canShow: (t) => !!(t && rows(t.S, t.where)[i]),
-      label: (t) => { const r = t && rows(t.S, t.where)[i], s = r ? r.label : ""; const K = CBZ.cityVerbWord; if (K && K.keep) K.keep(s); return s; }, onSelect: (t) => { const r = t && rows(t.S, t.where)[i]; memo.t = -1e9; if (r) r.run(); } });
+      label: (t) => sayOf(t && rows(t.S, t.where)[i]), onSelect: (t) => { const r = t && rows(t.S, t.where)[i]; memo.t = -1e9; if (r && r.run) r.run(); },
+      next: (t) => { const r = t && rows(t.S, t.where)[i]; return r && r.kids ? r.kids().map(toWord) : null; } });
     return out;
   }
   const target = (S, where, key, x, z) => { const t = S.tg[key] || (S.tg[key] = { S: S }); t.where = where; t.x = x; t.z = z; t._keepClear = where !== "wheel" ? S.car : null; t.pos = { x: x, y: S.bay.y + 1, z: z }; return t; };
   function wire() {
     if (wire.done || !CBZ.interactions || !CBZ.interactions.registerZone) return; wire.done = true; const I = CBZ.interactions;
-    I.registerZone({ id: "zone-chop-wheel", thumb: "seat", kind: "chopbay", prio: 14, driving: true, options: slots("chop-wheel-", 8), find: function (x, z) {
+    I.registerZone({ id: "zone-chop-wheel", thumb: "seat", kind: "chopbay", prio: 14, driving: true, options: slots("chop-wheel-", 3), find: function (x, z) {
       const c = CBZ.player && CBZ.player._vehicle; if (!c || Math.abs(c.v || 0) > 2) return null; let best = null;
       shops.forEach((S) => { if (S.job || S.car || !S.bay) return; const dx = x - S.bay.x, dz = z - S.bay.z, B = S.bay, f = dx * Math.sin(B.yaw) + dz * Math.cos(B.yaw), a = dx * Math.cos(B.yaw) - dz * Math.sin(B.yaw); if (Math.abs(f) < 3.6 && Math.abs(a) < 2.0) best = S; });
       return best ? target(best, "wheel", "wheel", best.bay.x, best.bay.z) : null; } });
-    I.registerZone({ id: "zone-chop-car", thumb: true, kind: "chopcar", prio: 66, radius: 3.4, options: slots("chop-car-", 11), find: function (x, z) {
+    I.registerZone({ id: "zone-chop-car", thumb: true, kind: "chopcar", prio: 66, radius: 3.4, options: slots("chop-car-", 3), find: function (x, z) {
       let t = null; shops.forEach((S) => { if (t || !S.bay || Math.hypot(x - S.bay.x, z - S.bay.z) > 9) return;
         let near = null, bd = 1.25; for (const p of S.floor) if (p.mine && p.obj) { const s = S.bay.spots[p.spot], d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; near = p; } }
         if (near) { t = target(S, near, "part", S.bay.spots[near.spot].x, S.bay.spots[near.spot].z); return; }
@@ -524,7 +549,8 @@
     // the man: what concerns the whole car
     const shopOf = (v) => (v && v.vendor && v.vendor.kind === "chop" ? shops.get(v.vendor) : null), his = (v) => { const S = shopOf(v); return S && S.bay && (S.car || S.job) ? rows(S, "man") : null; };
     I.register("ped:vendor", { id: "chop-how", slot: "i", prio: 90, canShow: (v) => { const S = shopOf(v); return !!S && !!S.bay && !S.car && !S.job; }, label: "Ask price", onSelect: (v) => { if (CBZ.citySay) CBZ.citySay(v, "Drive it in and on to the lift. I'll look at it.", "#ffffff", 2.6); } });
-    for (let i = 0; i < 8; i++) I.register("ped:vendor", { id: "chop-man-" + i, slot: ["i", "j", "k"][i], wheel: i > 2, prio: 90 - i, forceYes: true, canShow: (v) => { const R = his(v); if (R && v) v._keepClear = shopOf(v).car; return !!(R && R[i]); }, label: (v) => { const R = his(v), s = R && R[i] ? R[i].label : "", K = CBZ.cityVerbWord; if (K && K.keep) K.keep(s); return s; }, onSelect: (v) => { const R = his(v), r = R && R[i]; memo.t = -1e9; if (r) r.run(); } });
+    for (let i = 0; i < 3; i++) I.register("ped:vendor", { id: "chop-man-" + i, slot: ["i", "j", "k"][i], prio: 90 - i, forceYes: true, canShow: (v) => { const R = his(v); if (R && v) v._keepClear = shopOf(v).car; return !!(R && R[i]); }, label: (v) => { const R = his(v); return sayOf(R && R[i]); }, onSelect: (v) => { const R = his(v), r = R && R[i]; memo.t = -1e9; if (r && r.run) r.run(); },
+      next: (v) => { const R = his(v), r = R && R[i]; return r && r.kids ? r.kids().map(toWord) : null; } });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.7, function () { if (g.mode === "city") wire(); });
 
