@@ -43,19 +43,16 @@
     14:["Keep out of Ash Alley after dark. They are not bad people. They are hungry.","School is out at three. Mind how you drive.","Up on Crown Hill the lawns have more light than the Bottoms has rooms."],
     15:["The burner goes day and night. You will smell of it till Sunday.","Past the last lamp it is only forest, and there are wolves in it.","One street, one mill, one bar. You choose the order."]};
   // what he did elsewhere and people talk about: told by two of them, then it is old
-  const Q=n=>F.first&&F.first[n]||null,R=n=>Q(n)&&Q(n).s||"",D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
+  const Q=n=>F.first&&F.first[n]||null,D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
     ["load",14,()=>!!(F.first&&F.first.load==="done"),"Somebody came through the gate with a loaded pickup and two men behind him. That was you, wasn't it."],
     ["loadrob",14,()=>!!(F.first&&F.first.load==="robbed"),"There is a woman asking everybody for a grey green pickup."],
     ["light",3,()=>!!(D("vane")&&D("vane").light),"There is a light on Vane Rock again. I was a child when it went out."],
     ["vane",3,()=>!!(D("vane")&&D("vane").gone),"The old lady on the rock is gone. Thirty years of dinners for a dead man, and now nobody lays the table."],
     ["holub",12,()=>!!(D("renner")&&(D("renner").done||0)>=2),"You do things for Holub. Then I have not seen you."],
     ["hunt",12,()=>!!(D("renner")&&D("renner").hunt),"There were two men here asking what you look like. I said I had never seen you. I had."],
-    // what one hears of a place before one has been there (what came of it, its own file says: north_road.js, desert_road.js, bargains.js)
-    ["saw",14,()=>day()>=2&&!R("north"),"If you have a car: the woman at the saw in Timberline pays for a load of planks to Red Bluff. Nobody wants to drive it."],
-    ["saw2",2,()=>!R("north"),"At the mill in Timberline she has a load for Red Bluff and nobody to take it. It is only planks. It is where they go."],
-    ["dark",4,()=>!Q("desert"),"I came through Copper Bend at night. Not one bulb along the road. The woman in the diner would pay for fuel, if anybody brought it."],
-    ["dark2",14,()=>day()>=3&&!Q("desert"),"There is a town down by the smelter that has no light. Four drums of fuel would do it. Mesa Verde has plenty."],
-    ["tanker",7,()=>!/free|over|paid|dead/.test(R("desert")),"Nora's brother drove a tanker down the desert road. The road is still there."],
+    // what one hears of a place before one has been there (what came of it, its own file says: captives.js, bargains.js)
+    ["caged",10,()=>!Q("desert"),"They hold somebody in a cage out in the sand. His sister sits in Mesa Verde with three thousand dollars."],
+    ["yard",15,()=>!Q("north"),"There is a woman in Red Bluff, before the prison. Her brother is inside, and she has four thousand dollars."],
     ["oldlight",13,()=>!(D("vane")&&D("vane").light),"From the orchard you used to see a light out at sea, west of Westhaven. My mother set the clock by it."],
     ["nightboat",12,()=>!!(D("renner")&&!D("renner").gone),"Mondays and Thursdays the dogs along the coast bark at midnight. There is no light out there. There is a boat."]];
   const nice=s=>String(s||"").toLowerCase().replace(/(^|[\s&-])([a-z])/g,(m,a,b)=>a+b.toUpperCase()),hail=h=>h<11.5?"Morning.":h<17.5?"Afternoon.":"Evening.";
