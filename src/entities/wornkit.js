@@ -396,12 +396,14 @@
   function apron(M, B, hex, len, bib, on, over) {
     const was = M.cloth; M.cloth = true;
     const S = B.S, m = B.m, N = 20, R = 7, rows = [], at = (k, y) => (on && on(k, y)) || hex, yT = S.pTop + 0.02 * m, yB = S.hipY * (1 - len), half = 1.25;
-    if (bib) for (let r = 0; r < 4; r++) { const t = r / 4, y = lerp(S.shoulderY - 0.17 * m, yT, t), row = []; for (let k = 0; k <= N; k++) { const u = k / N * 2 - 1, th = u * lerp(0.62, half, t * t), p = B.out(y, th, 0.020); row.push([p[0], p[1], p[2], dim(at(k, t * 0.4), 0.96 - 0.05 * Math.abs(u)), 0.35, 0]); } rows.push(row); }
+    // the bib: over the breast, and hanging from it (it ended under it, and its two straps went in there)
+    const yB0 = S.shoulderY - 0.080 * m, F = (x, y) => (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x, y) : B.reach(y, 0)) + 0.022, hung = [];
+    if (bib) for (let r = 0; r < 6; r++) { const t = r / 6, y = lerp(yB0, yT, t), row = []; for (let k = 0; k <= N; k++) { const u = k / N * 2 - 1, p = B.out(y, u * lerp(0.62, half, t * t), 0.020); let z = Math.abs(p[0]) < 0.8 * S.AX ? Math.max(p[2], F(p[0], y)) : p[2]; if (r) z = Math.max(z, hung[k] - 0.010 * m); hung[k] = z; row.push([p[0], y, z, dim(at(k, t * 0.4), 0.96 - 0.05 * Math.abs(u)), 0.35, 0]); } rows.push(row); }
     for (let r = 0; r <= R; r++) { const t = r / R, y = lerp(yT, yB, t), row = []; for (let k = 0; k <= N; k++) { const u = k / N * 2 - 1, th = u * half, yy = Math.max(y, S.hipY - 0.05), q = B.reach(yy, th) * (1 + (over || 0) * Math.pow(cl01((S.hipY + 0.05 - y) / (S.hipY * 0.5)), 1.15) * (0.30 + 0.70 * Math.cos(th) * Math.cos(th))) + (over ? 0.062 : 0.026) + (over ? 0.016 : 0.05) * t * (1 - 0.4 * u * u) + 0.012 * t * Math.sin(k * 1.33); row.push([Math.sin(th) * q, y, Math.cos(th) * q, dim(at(k, 0.4 + 0.6 * t), 0.98 - 0.10 * t - (k === 0 || k === N ? 0.12 : 0)), 0.5, 0.15 * t]); } rows.push(row); }
     M.sheet(rows, false);
     const s = []; for (let k = 0; k <= 16; k++) s.push(B.out(yT - 0.006 * m, lerp(half - 0.05, TAU - half + 0.05, k / 16), 0.020)); strap(M, s, 0.010 * m, dim(hex, 0.86));
     const b = B.out(yT, Math.PI, 0.032); for (const g of [-1, 1]) { M.cord([b, [b[0] + g * 0.045 * m, b[1] + 0.018 * m, b[2] - 0.018 * m], [b[0] + g * 0.060 * m, b[1] - 0.008 * m, b[2] - 0.012 * m], b], 0.0065 * m, dim(hex, 0.9), 4); M.cord([b, [b[0] + g * 0.02 * m, b[1] - 0.07 * m, b[2] - 0.01 * m], [b[0] + g * 0.032 * m, b[1] - 0.15 * m, b[2] - 0.004 * m]], 0.006 * m, dim(hex, 0.84), 4); }
-    if (bib) for (const g of [-1, 1]) { const x = g * 0.40 * S.AX, F = (yy) => (B.ch.torsoFrontZ ? B.ch.torsoFrontZ(x, yy) : B.reach(yy, 0)) + 0.024; strap(M, [[x * 1.15, S.shoulderY - 0.165 * m, F(S.shoulderY - 0.165 * m)], [x, S.shoulderY - 0.04 * m, F(S.shoulderY - 0.04 * m)], [x * 0.80, S.shoulderY + 0.070 * m, 0.02], [x * 0.75, S.shoulderY + 0.050 * m, -0.10]], 0.011 * m, dim(hex, 0.88)); }
+    if (bib) for (const g of [-1, 1]) { const c = rows[0][0], x0 = g * Math.abs(c[0]) * 0.94, x = g * 0.40 * S.AX, y1 = S.shoulderY - 0.02 * m; strap(M, [[x0, yB0 - 0.014 * m, c[2] + 0.006], [lerp(x0, x, 0.6), lerp(yB0, y1, 0.55), F(lerp(x0, x, 0.6), lerp(yB0, y1, 0.55)) + 0.004], [x, y1, F(x, y1)], [x * 0.80, S.shoulderY + 0.070 * m, 0.02], [x * 0.75, S.shoulderY + 0.050 * m, -0.10]], 0.011 * m, dim(hex, 0.88)); }
     M.cloth = was;
   }
   function beltOf(M, B, hex, hw) { const p = []; for (let k = 0; k <= 32; k++) p.push(B.out(B.S.pTop - 0.012 * B.m, k / 32 * TAU, 0.018)); strap(M, p, hw * B.m, hex); }
@@ -660,7 +662,7 @@
       _v.set(0, foot ? foot.position.y : lo.position.y, 0).applyQuaternion(_ql.multiply(lo.quaternion)); q.ax = q.kx + _v.x; q.ay = q.ky + _v.y; q.az = q.kz + _v.z;
     }
     // (both legs straight down: it hangs as it was cut)
-    const still = Math.abs(_hip[0].flex) < 0.05 && Math.abs(_hip[1].flex) < 0.05; if (still && !own) return;
+    const over = ch._skirtMesh && ch._skirtMesh.visible ? 0.036 : 0, still = !over && Math.abs(_hip[0].flex) < 0.05 && Math.abs(_hip[1].flex) < 0.05;      // (over a skirt that the legs push out: outside that) if (still && !own) return;
     let W = own;
     if (!W || W.base !== base) { const g = base.clone(); g.morphAttributes = {}; g._shared = false; g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45; if (W) W.g.dispose(); W = o.userData.own = { g, base, out: new Float32Array(low.length) }; }
     if (o.geometry !== W.g) { o.geometry = W.g; o.userData.pedInstSkip = true; }
@@ -673,7 +675,7 @@
         else { t = cl01((q.ky - y) / Math.max(0.05, q.ky - q.ay)); x = q.kx + (q.ax - q.kx) * t; z = q.kz + (q.az - q.kz) * t; r = w * (0.82 - 0.22 * t); }
         if (i) { bx = x; bz = z; } else { ax = x; az = z; } if (r > rad) rad = r;
       }
-      rad += 0.030; let ex = bx - ax, ez = bz - az; const len = Math.sqrt(ex * ex + ez * ez) || 1e-6; ex /= len; ez /= len;
+      rad += 0.030 + over; let ex = bx - ax, ez = bz - az; const len = Math.sqrt(ex * ex + ez * ez) || 1e-6; ex /= len; ez /= len;
       const s0 = Math.max(0, Math.min(len, -(ax * ex + az * ez))), ox = ax + ex * s0, oz = az + ez * s0; let dx = x0 - ox, dz = z0 - oz; const R0 = Math.sqrt(dx * dx + dz * dz) || 1e-6; dx /= R0; dz /= R0;
       const ds = dx * ex + dz * ez, dq = Math.abs(dz * ex - dx * ez); let T = Math.min(dq > 1e-4 ? rad / dq : 9, ds > 1e-4 ? (len - s0) / ds : ds < -1e-4 ? -s0 / ds : 9);
       for (let e = 0; e < 2; e++) { const b = (e ? len - s0 : -s0) * ds, h = e ? len - s0 : s0, disc = rad * rad - h * h + b * b; if (disc > 0) { const t = b + Math.sqrt(disc); if (t > T) T = t; } }

@@ -1914,7 +1914,10 @@
     T.fill(tc);
     if (cut === "knit") {
       for (const col of ALL3) for (let x = 0.02; x < 1; x += col === "front" ? 0.032 : 0.064) { T.rect(col, x, 0, 0.010, 0.80, "rgba(0,0,0,0.075)"); }
-      A.fill(tc); for (const col of ALL3) for (let x = 0.06; x < 1; x += 0.16) A.rect(col, x, 0, 0.05, 1, "rgba(0,0,0,0.06)"); T.rect("front", 0.28, 0, 0.44, 0.045, lo2); if (c.mark === 1) mark(T, 1); else for (const col of ALL3) if (c.mark === 7) for (let y = 0.20; y < 0.5; y += 0.06) { const n = col === "front" ? 8 : 4; for (let i = 0; i < n; i++) T.poly(col, [[i / n, y], [(i + 0.5) / n, y - 0.03], [(i + 1) / n, y], [(i + 0.5) / n, y + 0.03]], (Math.round(y * 50) & 1) ? ac : uc); }
+      A.fill(tc); for (const col of ALL3) for (let x = 0.06; x < 1; x += 0.16) A.rect(col, x, 0, 0.05, 1, "rgba(0,0,0,0.06)"); T.rect("front", 0.28, 0, 0.44, 0.045, lo2); if (c.mark === 1) mark(T, 1); else if (c.mark === 7) for (const [R, y0, h] of [[T, 0.215, 0.050], [A, 0.110, 0.036]]) for (const col of ALL3) {      // (a band round the chest, and on round the sleeves: it stopped at the arm like a patch)
+        const n = R === A ? 5 : col === "front" ? 13 : 6; R.rect(col, 0, y0 - h * 0.75, 1, h * 0.22, uc); R.rect(col, 0, y0 + h * 2.55, 1, h * 0.22, uc);
+        for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { const y = y0 + (k + 0.05) * h, o = k === 1 ? 0.5 : 0, w = k === 1 ? 0.46 : 0.30; R.poly(col, [[(i + o + 0.5 - w) / n, y], [(i + o + 0.5) / n, y - h * 0.42], [Math.min(1, (i + o + 0.5 + w) / n), y], [(i + o + 0.5) / n, y + h * 0.42]].map((q) => [Math.min(1, q[0]), q[1]]), k === 1 ? ac : uc); }
+      }
       hemBand(T, lo2, 0.76, 0.05); cuffs(lo2); return done({ torso: 1, arms: 1, legs: 1 });
     }
     if (cut === "tank") {                                     // a vest that was white once
