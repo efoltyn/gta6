@@ -1003,6 +1003,10 @@
     sports: { idleRPM: 950, maxRPM: 8400, cyl: 8, vol: 0.26, ex: 165, body: 560, q1: 3.2, q2: 2.4, resp: 0.035, rate: 1.16, intake: 0.5 },
     v12:    { idleRPM: 1050, maxRPM: 9000, cyl: 12, vol: 0.28, ex: 205, body: 720, q1: 3.0, q2: 2.7, resp: 0.026, rate: 1.32, intake: 0.62 },     // twelve small ones: high, smooth, and all lungs
     limo:   { idleRPM: 580, maxRPM: 5800, cyl: 8, vol: 0.12, ex: 84, body: 290, q1: 2.4, q2: 1.6, resp: 0.075, rate: 0.84, intake: 0.16 },     // eight big ones behind three walls: one hears the tyres first
+    hyper:  { idleRPM: 1100, maxRPM: 9600, cyl: 12, vol: 0.31, ex: 240, body: 840, q1: 2.7, q2: 3.0, resp: 0.020, rate: 1.44, intake: 0.80 },     // the Saetta: a hand behind one's ears, with nothing between but glass
+    hush:   { idleRPM: 520, maxRPM: 5400, cyl: 12, vol: 0.075, ex: 70, body: 230, q1: 1.9, q2: 1.3, resp: 0.090, rate: 0.76, intake: 0.08 },      // the Obelisk: one looks at the needle to know that it runs
+    spyder: { idleRPM: 900, maxRPM: 7600, cyl: 12, vol: 0.30, ex: 185, body: 610, q1: 3.6, q2: 3.2, resp: 0.034, rate: 1.22, intake: 0.90 },     // the Lido: a dozen brass trumpets under a thin lid, and no roof
+    massif: { idleRPM: 650, maxRPM: 6600, cyl: 8, vol: 0.30, ex: 98, body: 330, q1: 4.0, q2: 2.3, resp: 0.055, rate: 0.88, intake: 0.34 },        // the Massiv: out of both flanks, under the doors
     muscle: { idleRPM: 720, maxRPM: 6200, cyl: 8, vol: 0.32, ex: 105, body: 360, q1: 3.6, q2: 2.2, resp: 0.06, rate: 0.92, intake: 0.4 },
     sedan:  { idleRPM: 820, maxRPM: 6000, cyl: 4, vol: 0.2, ex: 130, body: 430, q1: 3.0, q2: 2.0, resp: 0.05, rate: 1.0, intake: 0.35 },
     truck:  { idleRPM: 620, maxRPM: 4200, cyl: 8, vol: 0.32, ex: 88, body: 300, q1: 3.8, q2: 2.2, resp: 0.085, rate: 0.8, intake: 0.45 },

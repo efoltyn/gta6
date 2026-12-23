@@ -1223,6 +1223,7 @@
       const paint = function (cc) { if (CBZ.cityRecolorCar) { try { CBZ.cityRecolorCar(cc, rec.color); } catch (e) {} } };
       if (CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(car, paint); else paint(car);
     }
+    if (rec.wreck && CBZ.carWreck) CBZ.carWreck.put(car, rec.wreck);                 // as it was put away, not as it was made
     live.set(rec, car);
     return car;
   }
@@ -1259,6 +1260,7 @@
         rec.lx = r2(l.x); rec.lz = r2(l.z); rec.lh = r2(lh); _dirty = true;
       }
       if (car.color != null && rec.color !== car.color) { rec.color = car.color; _dirty = true; }
+      if (CBZ.carWreck && CBZ.carWreck.keep(car, rec)) _dirty = true;                // shot at in its bay, or mended there
       // a stolen car behind a shut door is yours
       if (rec.hot && pl.shutAt(rec.lx)) {
         delete rec.hot; car.stolen = false; car.owned = true; car._propParked = false; _dirty = true;
@@ -1277,6 +1279,7 @@
           const rec = { place: pl.key, name: carName(c), lx: r2(l.x), lz: r2(l.z), lh: r2(wrap((c.heading || 0) - headIn(pl))) };
           if (c.color != null) rec.color = c.color;
           if (c.mods) { try { rec.mods = clone(c.mods); } catch (e) {} }
+          if (CBZ.carWreck) { c._wreckSig = null; CBZ.carWreck.keep(c, rec); }
           // GTA garage/hangar storage: parking it inside your owned property makes it yours and keeps it!
           c.stolen = false; c.owned = true; c._propParked = false;
           c._lockupWasPersist = !!c._persist; c._persist = true; c._lockupRec = rec; c._lockupFull = false;

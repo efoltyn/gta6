@@ -277,6 +277,10 @@
     cover:   { face: 0.55, lugs: 0, metal: "steel" },                                             // a steel wheel under a plastic trim, silver once
     fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
     wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
+    blade:   { face: 0.56, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Saetta's: ten blades that lean into the wind, a nut of gold
+    plate:   { face: 0.58, lugs: 0, metal: "chrome", silver: true },                                 // the Obelisk's: one polished dish; its middle has the mark on it
+    wire48:  { face: 0.10, lugs: 0, metal: "chrome", silver: true },                                  // the Lido's: four dozen spokes and an eared nut
+    mono:    { face: 0.48, lugs: 5, metal: "alloy", twoTone: true, silver: true },                   // the Massiv's: five blocks one could stand on
   };
   const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
 
@@ -381,8 +385,8 @@
     lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr * 1.04, -0.74 * h, COL.shield, CH.satin)], 16);
 
     // ---- HUB boss + centre cap ----------------------------------------------
-    const rHub = rr * (S === "wye" ? 0.27 : S === "wire" ? 0.24 : S === "steel" ? 0.30 : 0.34);
-    const rise = S === "wire" ? 0.30 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
+    const rHub = rr * (S === "wye" || S === "blade" ? 0.27 : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);
+    const rise = S === "wire" || S === "wire48" ? 0.42 * h : S === "plate" ? 0.05 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
     const yH = yF + rise;                                 // hub face sits proud of the lip end: concave spokes
     const rCap = rHub * 0.5;
     const hubC = st.twoTone ? COL.pocket : mc, hubCh = st.twoTone ? CH.pocket : mch;
@@ -416,7 +420,25 @@
         }, extra.col || faceC, extra.ch == null ? faceCh : extra.ch);
       }
     }
-    if (S === "wye") {
+    if (S === "blade") {
+      // ten blades in pairs, each twisted a little so the lit edge runs from hub to lip in a curve
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + (i & 1 ? 0.10 : -0.10); spoke(acc, { a0: a, a1: a + 0.34, r0: s0, r1: s1, w0: rr * 0.085, w1: rr * 0.15, yf0: yH, yf1: yF, t: t * 1.15, caps: false }, COL.pocket, CH.pocket); spoke(acc, { a0: a + 0.045, a1: a + 0.395, r0: s0 * 1.02, r1: s1, w0: rr * 0.026, w1: rr * 0.050, yf0: yH + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh); }
+      const nut = [0.62, 0.42, 0.12]; lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });
+    } else if (S === "plate") {
+      // one dish of polished alloy, a groove near its edge with ten slots in it for the brakes, a low dome in the middle
+      lathe(acc, [pt(rr * 1.0, yF + 0.000, COL.chrome, CH.silver), pt(rr * 0.93, yF + 0.010, COL.chrome, CH.silver, true), pt(rr * 0.90, yF + 0.004, COL.pocket, CH.pocket, true), pt(rr * 0.80, yF + 0.004, COL.pocket, CH.pocket, true), pt(rr * 0.785, yF + 0.012, COL.chrome, CH.silver), pt(rr * 0.52, yF + 0.028, COL.chrome, CH.silver), pt(rHub, yH + 0.012, COL.chrome, CH.silver)], CBZ.isMobileDevice ? 16 : SEG_RIM + 8);
+      const np = CBZ.isMobileDevice ? 10 : 20; for (let i = 0; i < np; i++) { const a = i / np * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: rr * 0.785, r1: rr * 0.915, w0: rr * (np < 20 ? 0.16 : 0.090), w1: rr * (np < 20 ? 0.19 : 0.105), yf0: yF + 0.011, yf1: yF + 0.009, t: 0.010, caps: false, back: false }, COL.chrome, CH.silver); }
+      lathe(acc, [pt(rHub * 0.98, yH + 0.013, COL.cap, CH.gloss), pt(rHub * 0.90, yH + 0.020, COL.cap, CH.gloss), pt(0, yH + 0.024, COL.cap, CH.gloss)], CBZ.isMobileDevice ? 10 : 18); lathe(acc, [pt(rHub * 0.36, yH + 0.0245, COL.chrome, CH.chrome), pt(0, yH + 0.030, COL.chrome, CH.chrome)], 4, { smooth: false });
+    } else if (S === "wire48") {
+      // two nets of wires, one from the front of a deep hub to the inner edge, one from its root to the outer: they cross
+      const nw = CBZ.isMobileDevice ? 14 : 24; for (let i = 0; i < nw; i++) { const a = i / nw * Math.PI * 2, k = i & 1 ? 1 : -1; spoke(acc, { a0: a, a1: a + k * 0.26, r0: rHub * 0.80, r1: s1, w0: 0.0075, w1: 0.0065, yf0: yH - 0.004, yf1: yF - 0.030, t: 0.006, caps: false, back: false }, COL.chrome, CH.silver); spoke(acc, { a0: a + 0.13, a1: a + 0.13 - k * 0.34, r0: rHub * 0.95, r1: s1, w0: 0.0075, w1: 0.0065, yf0: yH - 0.045, yf1: yF + 0.004, t: 0.006, caps: false, back: false }, COL.chrome, CH.silver); }
+      lathe(acc, [pt(rHub * 0.95, yH - 0.055, COL.chrome, CH.silver), pt(rHub * 0.86, yH - 0.004, COL.chrome, CH.silver), pt(rHub * 0.55, yH + 0.008, COL.chrome, CH.silver, true), pt(rHub * 0.50, yH + 0.030, COL.chrome, CH.chrome), pt(0, yH + 0.036, COL.chrome, CH.chrome)], 14);
+      for (let e = 0; e < 2; e++) { const a = e * Math.PI + 0.35; spoke(acc, { a0: a, a1: a, r0: rHub * 0.15, r1: rHub * 1.35, w0: rHub * 0.42, w1: rHub * 0.26, yf0: yH + 0.044, yf1: yH + 0.030, t: 0.014, caps: true }, COL.chrome, CH.chrome); }
+    } else if (S === "mono") {
+      // five broad blocks with a pocket milled into each, the lip as thick as a thumb
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: s0, r1: s1, w0: rr * 0.42, w1: rr * 0.52, yf0: yH, yf1: yF, t: t * 1.3, caps: false, sideCol: flankC, sideCh: flankCh }, faceC, faceCh); spoke(acc, { a0: a, a1: a, r0: rr * 0.46, r1: rr * 0.88, w0: rr * 0.17, w1: rr * 0.30, yf0: lerpN(yH, yF, 0.4) + 0.0015, yf1: yF + 0.0015, t: 0.004, caps: false, back: false }, COL.pocket, CH.pocket); }
+      lathe(acc, [pt(rr * 0.99, yF + 0.002, faceC, faceCh), pt(rr * 0.92, yF + 0.012, faceC, faceCh)], SEG_RIM);
+    } else if (S === "wye") {
       // five Ys: a stem from the hub, two arms that part and reach the lip; dark, with a machined edge down each arm
       for (let i = 0; i < 5; i++) {
         const a = i / 5 * Math.PI * 2, rj = rr * 0.52, yj = lerpN(yH, yF, 0.45), dark = COL.pocket, dc = CH.pocket;

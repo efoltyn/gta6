@@ -204,21 +204,22 @@
       put(root, cached("tk_gl", () => new THREE.BoxGeometry(1.18, 0.045, 0.06)), m.dark, 0, gy, 4.71);
     }
     // Cab lower body + doors
-    RB(root, m.cab, -1.18, 1.18, 0.92, 2.02, 1.78, 3.26, 0.06);
-    RB(root, m.accent, -1.20, 1.20, 1.24, 1.48, 1.80, 3.24, 0.02);
+    const DZ = [2.085, 3.020]; K.cabTub(root, m.cab, { x: 1.18, y0: 0.92, floor: 1.26, y1: 2.02, zB: 1.78, zF: 3.26, z0: DZ[0], z1: DZ[1] });
+    for (const s of [-1, 1]) for (const q of [[1.80, DZ[0] - 0.006], [DZ[1] + 0.006, 3.24]]) RB(root, m.accent, s * 1.17, s * 1.196, 1.24, 1.48, q[0], q[1], 0.006);
+    // the doors: the stripe runs over them
+    for (const s of [1, -1]) K.plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: 1.184, t: 0.07, z0: DZ[0], z1: DZ[1], zu: 2.955, y0: 0.975, y1: 2.668, belt: 2.005, paint: m.cab, glass: m.glass, dark: m.dark, chrome: m.chrome, pull: 1.72,
+      extra: function (g, X, Z) { RB(g, m.accent, X(-0.002), X(0.012), 1.24, 1.48, Z(DZ[0] + 0.006), Z(DZ[1] - 0.006), 0.004); } });
     // Cab greenhouse (roof, rear bulkhead, pillars, tinted windshield + side glass)
     RB(root, m.cab, -1.14, 1.14, 2.66, 2.94, 1.80, 3.10, 0.07);
     RB(root, m.cab, -1.14, 1.14, 2.00, 2.72, 1.78, 2.04, 0.04);
     for (const s of [-1, 1]) {
       // A-pillars & B-pillars
       put(root, cached("tk_ap", () => new THREE.BoxGeometry(0.10, 0.72, 0.12)), m.cab, s * 1.08, 2.34, 3.06, -0.22, 0, 0);
-      // side windows
-      put(root, cached("tk_sw", () => new THREE.BoxGeometry(0.05, 0.62, 0.92)), m.glass, s * 1.15, 2.34, 2.52);
       // West-Coast chrome mirrors on twin brackets
       put(root, cached("tk_mir", () => new THREE.BoxGeometry(0.06, 0.44, 0.18)), m.chrome, s * 1.38, 2.28, 3.02);
       put(root, cached("tk_mbr", () => new THREE.BoxGeometry(0.24, 0.03, 0.03)), m.chrome, s * 1.26, 2.46, 3.02);
       put(root, cached("tk_mbr", () => new THREE.BoxGeometry(0.24, 0.03, 0.03)), m.chrome, s * 1.26, 2.10, 3.02);
-      // door chrome grab handles
+      // a grab handle behind each door
       put(root, cached("tk_hdl", () => new THREE.BoxGeometry(0.05, 0.36, 0.04)), m.chrome, s * 1.20, 1.72, 2.02);
       // Twin gleaming vertical chrome exhaust stacks behind cab!
       put(root, cached("tk_exh", () => new THREE.CylinderGeometry(0.075, 0.08, 2.35, 12)), m.chrome, s * 1.06, 2.25, 1.62);
@@ -230,10 +231,8 @@
     for (let li = -2; li <= 2; li++) {
       put(root, cached("tk_cl", () => new THREE.BoxGeometry(0.11, 0.06, 0.09)), m.amber, li * 0.42, 2.95, 3.08);
     }
-    // Simple visible interior (dashboard + steering wheel + two seats)
-    put(root, cached("tk_dash", () => new THREE.BoxGeometry(1.96, 0.28, 0.42)), m.dark, 0, 2.02, 2.92);
-    put(root, cached("tk_st", () => new THREE.BoxGeometry(0.52, 0.66, 0.48)), m.seat, -0.52, 2.02, 2.32);
-    put(root, cached("tk_st", () => new THREE.BoxGeometry(0.52, 0.66, 0.48)), m.seat, 0.52, 2.02, 2.32);
+    // the room: the one solver every cab uses (seats, wheel, dials; whoever drives it is seen)
+    K.dressCabin(root, { cabW: 2.20, zR: 1.95, zF: 3.16, zTR: 2.05, zTF: 3.02, roofW: 2.16, beltY: 2.015, roofY: 2.655, floorY: 1.285, rows: 1, seatLayout: "cab2", doorSpans: [DZ], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ[0], z1: DZ[1] })) });
 
     // ---- 3. THE ICONIC POLISHED CYLINDRICAL FUEL TANK (z: -4.55 .. +1.35) ----
     const tankGroup = new THREE.Group();

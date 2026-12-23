@@ -465,9 +465,11 @@
   //             is a fleet-livery Vista)
   //   voltra  — the EV disruptor              (Ion / Halo / Surge / Nova /
   //             Colossus)
-  //   adler   — German precision marque       (Kanzler / 901 Turbo)
-  //   falcone — Italian exotic house          (Furia / Rondine / Tempesta)
+  //   adler   — German precision marque       (Kanzler / 901 Turbo / Massiv)
+  //   falcone — Italian exotic house          (Furia / Rondine / Tempesta /
+  //             Saetta / Lido)
   //   vitesse — French hyper-luxury           (Millenne)
+  //   albion  — British coachbuilder          (Obelisk)
   // `detailStyle` still selects the playercars.js SILHOUETTE (those keys are
   // load-bearing across racing/modshop/net code); `designStyle` + `brand`
   // drive the carparts.js identity chain. `maker` ("KAI" = Kaido Motors for
@@ -490,6 +492,17 @@
     { name: "Voltra Halo",     brand: "voltra", maker: "VLT",  value: 39000, rarity: 0.78, color: 0x1470e3, s: 1.04, body: "suv",    detailStyle: "tesla-y", designStyle: "halo" },
     { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 88000, rarity: 0.88, color: 0x18213c, s: 1.1,  body: "sedan",  detailStyle: "kanzler", designStyle: "kanzler",
       paints: [[0x18213c, 50], [0x0e0f12, 28], [0x14281f, 7], [0x3a1016, 7], [0x5c6166, 8]] },     // (what it is ordered in: deep blue, then black),
+    /* FOUR THERE IS ONE OF. They cost what a house costs. `single`: nobody meets two of a kind
+       (pickCar below, and the kerb does not grow them: vehicles.js parkedModelAt); one stands in the
+       GRAND MARQUE, one in a rich man's yard, and once in a long while one drives past. */
+    { name: "Adler Massiv",    brand: "adler", maker: "VLT",   value: 185000, rarity: 0.984, color: 0x3c4334, s: 1.16, body: "suv",    detailStyle: "massiv", designStyle: "massiv", single: true,
+      paints: [[0x3c4334, 34], [0x0f1012, 30], [0xc9c4b8, 14], [0x6d5a42, 12], [0x23303c, 10]] },
+    { name: "Albion Obelisk",  brand: "albion", maker: "VLT",  value: 460000, rarity: 0.993, color: 0x101f1c, s: 1.2,  body: "sedan",  detailStyle: "obelisk", designStyle: "obelisk", single: true,
+      paints: [[0x101f1c, 34], [0x0b0c0f, 30], [0x2b1220, 18], [0xb4b0a6, 18]] },
+    { name: "Falcone Saetta",  brand: "falcone", maker: "VLT", value: 640000, rarity: 0.996, color: 0x1337c4, s: 0.97, body: "coupe",  detailStyle: "saetta", designStyle: "saetta", single: true,
+      paints: [[0x1337c4, 50], [0xb51208, 20], [0xd8dadd, 15], [0x0d1a16, 15]] },
+    { name: "Falcone Lido",    brand: "falcone", maker: "VLT", value: 890000, rarity: 0.999, color: 0x6d1016, s: 0.94, body: "coupe",  detailStyle: "lido", designStyle: "lido", single: true,
+      paints: [[0x6d1016, 50], [0xa9b7bd, 20], [0x0f2a1c, 15], [0xe3dcc4, 15]] },
     { name: "Voltra Surge",    brand: "voltra", maker: "VLT",  value: 54000, rarity: 0.86, color: 0xd1262f, s: 1.06, body: "sedan",  detailStyle: "tesla-s", designStyle: "surge" },
     { name: "Voltra Nova",     brand: "voltra", maker: "VLT",  value: 61000, rarity: 0.9,  color: 0x185bd6, s: 1.12, body: "suv",    detailStyle: "tesla-x", designStyle: "nova" },
     { name: "Voltra Colossus", brand: "voltra", maker: "VLT",  value: 68000, rarity: 0.91, color: 0xa8afb2, s: 1.18, body: "pickup", detailStyle: "cybertruck", designStyle: "colossus" },
@@ -1322,6 +1335,11 @@
   }
 
   // ---- car helpers ----------------------------------------------------------
+  /* ONE OF A KIND (CARS `single`). free(model): nobody has met one yet, no such car stands or
+     drives anywhere in the world that is built. COMMON: the catalogue without them, for whoever
+     fills a car park by drawing from it. */
+  const COMMON = CARS.filter((c) => !c.single);
+  function free(model) { if (!model || !model.single) return true; for (const c of CBZ.cityCars || []) if (c && c.model && c.model.name === model.name && !c._scrapped) return false; return true; }
   function pickCar(rare) {
     // rarity-weighted: bias toward common unless `rare` asks for the good stuff
     // (deliberately CARS-only, never SPECIAL_VEHICLES — a boat has no business
@@ -1330,7 +1348,7 @@
     const r = rare ? Math.pow(rng(), 0.4) : Math.pow(rng(), 2.2);  // skew
     // map r∈[0,1] onto the rarity-sorted list
     let best = CARS[0], bd = 9;
-    for (const c of CARS) { const d = Math.abs(c.rarity - r); if (d < bd) { bd = d; best = c; } }
+    for (const c of CARS) { const d = Math.abs(c.rarity - r); if (d < bd && !(c.single && !free(c))) { bd = d; best = c; } }
     return best;
   }
   // Resolve a model by name across BOTH catalogs — old real-world names are
@@ -1672,7 +1690,7 @@
     SLOTS, equip, unequip, slotOf, isEquipped, outfit, resetOutfit, playerDrip,
     stockFor(kind) { return SHOP_STOCK[kind] || []; },
     streetPrice, recordSale, recordBuy, initMarket,
-    rollCash, rollCashFor, rollValuables, rollWallet, pickCar, carByName,
+    rollCash, rollCashFor, rollValuables, rollWallet, pickCar, carByName, free: free, COMMON: COMMON,
     // --- living street market (supply & demand, per district) ---
     DISTRICTS, districtAt, districtAtPos, districtName, playerDistrict,
     bestMarket, activeTip, fenceBonus, bumpFenceRep,
