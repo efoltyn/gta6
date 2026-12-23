@@ -623,6 +623,7 @@
       return { sets: SETS.length, boxes: SPOTS.length, room: ROOM.length, inView: VIEW.length, on: st ? st.ch : null, near: near ? { ch: near.ch, on: near.on, mute: !!near.mute, d: +near.d.toFixed(1) } : null, watching: !!WATCH.o, live: LIVE.spec ? LIVE.spec.kind || "address" : null,
         painted: STAT.painted, filmed: STAT.filmed, others: STAT.others, last: STAT.last, ms: +STAT.ms.toFixed(2), worst: +STAT.worst.toFixed(2), worstOf: STAT.worstOf || null, faces: CBZ.cityMugshotAudit ? safe(function () { const m = CBZ.cityMugshotAudit(); return { taken: m.renders, waiting: m.waiting, msStep: m.msStep, step: m.step }; }, null) : null, msFilm: +STAT.film.toFixed(2), canvases: CH.filter(function (d) { return d.cv; }).length + (OV ? 1 : 0) + (UN ? 1 : 0), err: STAT.err || null, hears: S.kind };
     },
+    _spots: function () { return SPOTS.filter(function (q) { return stands(q.host); }).map(function (q) { where(q); const l = Math.hypot(q.NX, q.NZ) || 1; return { x: q.X, y: q.Y, z: q.Z, nx: q.NX / l, nz: q.NZ / l, kind: q.kind || "" }; }); },
     _tick: tick, _paint: function (id, c, o) { Object.assign(E, { t: CLOCK, dt: 0.1, hour: hour(), watch: false }, o); const d = BY[id], it = onAir(d) ? d.paint(c, E) : testCard(c, d); if (it && it.next) while (!it.next().done); return E; }, _by: BY, _E: E, _stat: STAT,
   };
 })();
