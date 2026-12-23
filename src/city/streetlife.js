@@ -504,9 +504,11 @@
     const lots = (A.lots || []).slice();
     if (A.annex && A.annex.lots) for (const l of A.annex.lots) lots.push(l);
     for (const lot of lots) {
-      const b = lot && lot.building, d = b && b.door;
-      if (!d || !isFinite(d.x) || !isFinite(d.nx)) continue;
-      const ex = -d.nx, ez = -d.nz;
+      // THE DOOR IN THE WALL. The record is a point 1.6 m inside it (buildings.js doorPt): measured from that, whoever
+      // smoked, queued or talked at a shop's door stood in its front wall or behind the glass
+      const b = lot && lot.building, d0 = b && b.door, d = d0 && isFinite(d0.x) && CBZ.cityLotFront ? CBZ.cityLotFront(lot) : null;
+      if (!d) continue;
+      const ex = d.ox, ez = d.oz;
       const q = nearestSide(site, d.x + ex * 3, d.z + ez * 3, 12);
       if (!q) continue;
       // the side must face the door: its road side (-v) points along the door's outside
@@ -1815,19 +1817,24 @@
         gWide[g] = 0.45; gLat[g] = v;
       } else if (sp.type === "door") {
         const ex = sp.ex, ez = sp.ez, tx = sp.tx * side, tz = sp.tz * side;
-        if (kind === KIND.CHAT) {
+        // (a front right on a two metre footway: they keep to the wall, and half of it stays free)
+        const tight = !site.town && sp.kd + hw < 2.8;
+        if (kind === KIND.CHAT && tight) {
+          const ru = 0.45 + 0.05 * n, rr = n < 3 ? 0.06 : 0.34, out = rr + 0.15, cx = sp.x + ex * out + tx * (1.3 + ru), cz = sp.z + ez * out + tz * (1.3 + ru), th = i * TAU / n;
+          x = cx + tx * Math.cos(th) * ru + ex * Math.sin(th) * rr; z = cz + tz * Math.cos(th) * ru + ez * Math.sin(th) * rr; face = Math.atan2(cx - x, cz - z); clip = 1;
+        } else if (kind === KIND.CHAT) {
           // (a town's shop doors are right on the pavement: a smaller circle, close to the wall)
           const out = site.town ? clamp(sp.kd * 0.6, 0.85, 1.6) : clamp(sp.kd * 0.45, 1.2, 1.8), cx = sp.x + ex * out + tx * 1.7, cz = sp.z + ez * out + tz * 1.7;
           const rr = site.town ? 0.5 : Math.min(0.5 + 0.07 * n, out - 0.4), th = th0 + i * TAU / n;
           x = cx + Math.cos(th) * rr; z = cz + Math.sin(th) * rr; face = Math.atan2(cx - x, cz - z); clip = 1;
         } else if (kind === KIND.QUEUE) {
-          x = sp.x + ex * 0.75 + tx * (1.0 + i * 0.78); z = sp.z + ez * 0.75 + tz * (1.0 + i * 0.78);
+          const o = tight ? 0.2 : 0.75; x = sp.x + ex * o + tx * (1.0 + i * 0.78); z = sp.z + ez * o + tz * (1.0 + i * 0.78);
           face = Math.atan2(-tx, -tz); clip = rnd() < 0.3 ? 2 : 0;
         } else if (kind === KIND.SMOKE) {
-          x = sp.x + ex * 0.55 + tx * (1.9 + i * 0.75); z = sp.z + ez * 0.55 + tz * (1.9 + i * 0.75);
+          const o = tight ? 0.1 : 0.55; x = sp.x + ex * o + tx * (1.9 + i * 0.75); z = sp.z + ez * o + tz * (1.9 + i * 0.75);
           face = Math.atan2(ex + tx * (i & 1 ? 0.8 : -0.8), ez + tz * (i & 1 ? 0.8 : -0.8)); clip = i === 1 ? 1 : 3;
         } else {
-          x = sp.x + ex * 0.6 + tx * (2.4 + i * 0.6); z = sp.z + ez * 0.6 + tz * (2.4 + i * 0.6);
+          const o = tight ? 0.1 : 0.6; x = sp.x + ex * o + tx * (2.4 + i * 0.6); z = sp.z + ez * o + tz * (2.4 + i * 0.6);
           face = Math.atan2(-ex, -ez); clip = 0;
         }
       } else {
@@ -1854,7 +1861,7 @@
     }
     gX[g] = sp.x; gZ[g] = sp.z; gY[g] = sp.type === "place" ? sp.y : y;
     // whoever stands at a door that opens on the pavement stands ON the pavement: people go round them
-    if (site.town && sp.type === "door" && n) {
+    if (sp.type === "door" && n) {
       let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
       for (let i = 0; i < n; i++) { const q = project(site, e, mTX[ms[i]], mTZ[ms[i]]); u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v); }
       if (v0 - 0.3 < hw && v1 + 0.3 > -hw) { gU0[g] = u0 - 0.2; gU1[g] = u1 + 0.2; gLat[g] = (v0 + v1) / 2; gWide[g] = (v1 - v0) / 2 + 0.34; }

@@ -5520,11 +5520,13 @@
     return roleHash(ped, 0x51EE) >= 0.1;
   }
   CBZ.cityInForNight = inForNight;
-  // the floor behind his door, if a man can stand there: he goes in at it like anybody, and is out of sight in there
-  function behindDoor(door, y) {
-    if (!door || !(door.nx || door.nz)) return null;
-    const x = door.x + (door.nx || 0) * 1.8, z = door.z + (door.nz || 0) * 1.8;
-    return probeBlocked(x, z, y || 0) ? null : { x: x, z: z };
+  // his front door as he sees it: the step before it, and the floor behind it if a man can stand there (he goes in
+  // at it like anybody, and is out of sight in there). The door's own record is a point 1.6 m inside the wall on a
+  // city block and 1.6 m outside it in a town: the wall is cityLotFront's.
+  function frontDoor(lot, y) {
+    const f = CBZ.cityLotFront ? CBZ.cityLotFront(lot) : null, d = lot.building.door; if (!f) return { x: d.x, z: d.z, inn: null };
+    const q = { x: f.x - f.ox * 1.9, z: f.z - f.oz * 1.9 };
+    return { x: f.x + f.ox * 1.0, z: f.z + f.oz * 1.0, inn: probeBlocked(q.x, q.z, y || 0) ? null : q };
   }
 
   // pick a destination weighted by the ped's archetype + the time of day.
@@ -5539,8 +5541,8 @@
       if (h && !h.demolished) {
         const door = h.building && h.building.door;
         if (door && phase === "night" && inForNight(ped)) {
-          const inn = ped._noKey > (CBZ.now || 0) ? null : behindDoor(door, ped.pos.y);
-          if (inn || Math.hypot(ped.pos.x - door.x, ped.pos.z - door.z) > 3) return { x: door.x, z: door.z, enter: true, home: true, inn: inn };
+          const f = frontDoor(h, ped.pos.y), inn = ped._noKey > (CBZ.now || 0) ? null : f.inn;
+          if (inn || Math.hypot(ped.pos.x - f.x, ped.pos.z - f.z) > 3) return { x: f.x, z: f.z, enter: true, home: true, inn: inn };
           // (at his door with somebody looking, and no way in to be seen taking: once round the corner, and he tries again)
           return stroll(ped, A, 120);
         }
