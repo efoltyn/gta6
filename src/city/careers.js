@@ -759,8 +759,7 @@
 
   /* FREELANCE WORK, FROM THE PERSON WHO HAS IT. You ask the man behind a
      counter about work (his card's "Ask about work", city/shops.js) and he
-     tells you ONE job: what it is and what it pays. Your answers are on him:
-     Take it, or What else (he thinks of the next one). Walking off is a no.
+     tells you ONE job: what it is and what it pays. Accept, Reject; walking off is a no. Asked again, he thinks of another.
      Taken, he writes it down and hands you the paper (city/paper.js).
      WHO HAS WHAT: a bar, a trap house, a pawnbroker, a chop shop and a casino
      know people who need things done; every other counter has a package of
@@ -805,7 +804,7 @@
   }
   function pitchLine(j) {
     const d = String(j.desc || "Work").replace(/\s*·\s*/g, ", ");
-    return d.charAt(0).toUpperCase() + d.slice(1) + ". $" + Math.round(j.reward).toLocaleString("en-US") + " when it's done.";
+    return d.charAt(0).toUpperCase() + d.slice(1) + ". $" + Math.round(j.reward).toLocaleString("en-US") + ".";
   }
   CBZ.cityWorkPitch = function (v) { const w = pitchOf(v); return w ? w.list[w.i] : null; };
   CBZ.cityAskWork = function (v) {
@@ -821,13 +820,9 @@
     tellFrom(v, pitchLine(list[0]));
     return true;
   };
-  CBZ.cityWorkNext = function (v) {
-    const w = pitchOf(v);
-    if (!w) return false;
-    w.t = (CBZ.now || 0) / 1000;
-    if (w.list.length < 2) { tellFrom(v, "That's all I've got."); return true; }
-    w.i = (w.i + 1) % w.list.length;
-    tellFrom(v, (w.i === 0 ? "Then it's back to this. " : "") + pitchLine(w.list[w.i]));
+  CBZ.cityWorkNo = function (v) {
+    if (!pitchOf(v)) return false;
+    v._work = null; tellFrom(v, "Then don't stand at my counter.", 2.4);
     return true;
   };
   /* THE BAG. (Taken "off a corner" there was nothing on that corner, and nothing in his hand afterwards.) One of them, for the one job he

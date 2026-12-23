@@ -80,8 +80,8 @@
   // the message, and the map has it
   function told(B, c, again) {
     const f = K.first(c.name), at = c.who === "vic" ? null : lotBy(c.lot);
-    if (c.who === "vic") { const m = man(); post("There's one more. " + c.name + ". Two thousand. He hands out parcels on a corner, you know the kind."); if (m && CBZ.fullMap && CBZ.fullMap.setWaypoint) K.safe(function () { CBZ.fullMap.setWaypoint(m.x, m.z, f); }, 0); return; }
-    if (B.k === 1 && !again) post("It's Sal." + (CBZ.frontier ? " I collect for Marek Holub, and he collects for Renner." : "") + " You can work some of it off. " + c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + "." + shuts(at) + " Ask nicely. I'm by the motel till one.");
+    if (c.who === "vic") { const m = man(); post(c.name + " owes us two thousand. He stands on his corner."); if (m && CBZ.fullMap && CBZ.fullMap.setWaypoint) K.safe(function () { CBZ.fullMap.setWaypoint(m.x, m.z, f); }, 0); return; }
+    if (B.k === 1 && !again) post(c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + ". Bring it to the motel, and it comes off yours." + shuts(at));
     else post((B.list ? "" : "Tonight: ") + c.name + ", " + nameOf(at) + ". " + money(c.owes) + "." + shuts(at)); pin(at, c.name);
   }
 
@@ -99,7 +99,6 @@
   const left = function () { const d = Math.round(g.cityDebt || 0); return d >= 1000 && d < 100000 && d % 1000 === 0 ? K.num(d / 1000).replace(/^./, function (c) { return c.toUpperCase(); }) + " thousand" : money(d); };
   const again = function (B) { return !B.cur && !B.square && B.n < 3 && late() < 24 && (owes() || B.list); };
 
-  const lead = function (m, l, fn) { m.asked = (m.asked | 0) + 1; if (fn) fn(); return l; };
   function owesDef(par) {
     const c = function () { const B = book(), q = B && B.cur; return q && q.who !== "vic" && q.i % 2 === par ? q : null; }; let last = null; const L = function () { return c() || last || FIRST[0]; };
     return { get name() { return L().name; }, get g() { return L().g; }, get age() { return L().age; }, get wears() { return L().wears; }, get tough() { return L().how === "hits" ? 1 : 0; }, near: 95,

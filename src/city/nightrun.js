@@ -42,28 +42,28 @@
     const d = dests[Math.floor(H(B.k, 1, 0x7d1) * dests.length) % dests.length], far = home ? Math.hypot(d.x - home.x, d.z - home.z) : 3000, h = heart(B), base = pay ? pay(d.id, true, h ? 40 : 90) : 1500;
     return { id: "N" + B.k + (h ? "L" : "H"), night: B.k, heart: h, name: h ? "A heart, on ice" : "One passenger", destId: d.id, hot: !h, cargoKg: h ? 12 : 90, payout: Math.round(base * (h ? 2 : 3) / 50) * 50, half: Math.round(base / 2 / 50) * 50, limit: Math.round(50 + far / 75), defect: -1, defectFound: false, defectFixed: false, fixArmed: false, stations: [false, false, false, false] };
   }
-  const says = function (j, to, sum) { return j.heart ? "This one's a heart. For " + to + ". " + sum + " if it's there in " + (j.limit > 100 ? K.num(Math.round(j.limit / 60)) + " minutes" : "a minute and a half") + "." : "One passenger, to " + to + ". " + sum + ". He won't talk to you. Don't talk to him."; };
-  const takes = function (j) { return j.heart ? "Then go. The clock runs from the runway." : "He's sitting in her already. You never saw him."; };
+  const says = function (j, to, sum) { return j.heart ? "A heart, for " + to + ". " + (j.limit > 100 ? K.num(Math.round(j.limit / 60)).replace(/^./, function (c) { return c.toUpperCase(); }) + " minutes" : "A minute and a half") + ". " + sum + "." : "A man has to be gone tonight. Fly him to " + to + ". " + sum + "."; };
+  const takes = function (j) { return j.heart ? "Then go." : "He's in the plane already."; };
   // he is over the light: the words on the radio
   function out(j, t) {
-    const B = book(); if (!B) return ""; if (j.heart) { B.lateHeart = t > j.limit ? 1 : 0; if (B.lateHeart) j.payout = j.half; K.save(); return B.lateHeart ? "We have it. ... They called from the hospital a minute ago." : "We have it. They're running with it. Come home."; }
-    B.bag = 1; K.save(); return "He's out, he's walking. Four-oh-seven, he says to mind the seat.";
+    const B = book(); if (!B) return ""; if (j.heart) { B.lateHeart = t > j.limit ? 1 : 0; if (B.lateHeart) j.payout = j.half; K.save(); return B.lateHeart ? "Too late. Come home." : "We have it. Come home."; }
+    B.bag = 1; K.save(); return "He's out. Come home.";
   }
   function paid(j) {
-    const B = book(); if (!B || B.end) return ""; if (!B.k) { after(B, 1, 1); return "Tomorrow night there's one that isn't on the board. After eight."; }
+    const B = book(); if (!B || B.end) return ""; if (!B.k) { after(B, 1, 1); return "There's one tomorrow night that isn't on the board."; }
     if (!j || !j.night) return ""; const h = j.heart, was = B.lateHeart, bag = B.bag === 1; after(B, B.k + 1, 2);
-    return h ? (was ? "It didn't get there. Go home. I'll have something the day after tomorrow." : "She's fourteen. They rang me. The day after tomorrow, after eight.") : bag ? "They say he left a bag. Did he?" : "The day after tomorrow, after eight.";
+    return h ? (was ? "It was too late." : "It was in time.") : bag ? "They say he left a bag. Did he?" : "";
   }
   const bag = function () { const B = book(); return !!B && B.bag === 1; };
-  function give() { const B = book(); if (!B) return ""; B.bag = 0; K.save(); CBZ.city.addCash(500); if (CBZ.sfx) CBZ.sfx("coin"); return "I don't want to know how heavy it is. Here. The day after tomorrow, after eight."; }
-  function keep() { const B = book(); if (!B) return ""; B.bag = 2; B.men = day() + 1; K.save(); CBZ.city.addCash(KEPT); return "No? Then I heard it wrong. The day after tomorrow, then."; }
+  function give() { const B = book(); if (!B) return ""; B.bag = 0; K.save(); CBZ.city.addCash(500); if (CBZ.sfx) CBZ.sfx("coin"); return "Good. Here's " + money(500) + "."; }
+  function keep() { const B = book(); if (!B) return ""; B.bag = 2; B.men = day() + 1; K.save(); CBZ.city.addCash(KEPT); return "Then I heard it wrong."; }
 
   /* ---- TWO MEN ASK */
   let S = null, lived = 0;                                                // { L: [p, p], ph, t, go }
   function men(B, d) {
     if (!S) {
       if (B.men == null || day() < B.men || hour() < 10 || hour() > 22 || lived < 40 || !K.free() || !K.outside() || P()._aircraft) return; const me = P().pos, L = []; for (let i = 0; i < 2; i++) { const q = K.spot({ x: me.x, y: me.y || 0, z: me.z }, 22, 42, day() + i * 0.5), p = q && K.person(q, { k: "bag" + i, seed: "bag:" + day() + ":" + i, outfit: i ? "leather" : "suit", aggr: 0.8, hp: 140 }); if (p) L.push(p); } if (!L.length) return; for (const p of L) K.keys(p);
-      S = { L: L, ph: "come", t: 0, go: 0 }; post("They asked me about a bag. I said you'd know."); return;
+      S = { L: L, ph: "come", t: 0, go: 0 }; post("Two men asked me about a bag."); return;
     }
     S.t += d; const p = S.L[0], me = P(); if (K.gone(p)) { for (const q of S.L) if (!K.gone(q) && !q.rage) K.off(q); S = null; B.men = null; B.bag = 0; K.save(); return; } if (S.L.some(function (q) { return !K.gone(q) && K.upset(q); })) { if (S.ph !== "fight") { S.ph = "fight"; S.t = 0; for (const q of S.L) if (!K.gone(q) && !q.rage) K.fights(q, true); B.men = null; B.bag = 0; K.save(); } if (S.t > 60) S = null; return; }
     const D = hyp(p.pos, me.pos); if (S.ph === "come") { if (D > 100 || S.t > 90) { for (const q of S.L) K.off(q); S = null; return; } if (D < 2.8 && K.free()) { for (const q of S.L) K.stand(q, me.pos); K.say(p, "You flew a friend of ours. He's missing a bag.", 3.6); S.ph = "ask"; S.t = 0; return; } if ((S.go -= d) <= 0) { S.go = 0.6; S.L.forEach(function (q, i) { CBZ.cityErrand.go(q, me.pos.x + i * 1.2, me.pos.z); }); } return; }
@@ -78,9 +78,9 @@
   CBZ.onUpdate(46.68, function (dt) {
     if (CFG.NIGHT_RUN === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; S = null; lived = 0; } if (g.state !== "playing" || !w || w.origin !== "pilot") return;
     if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; const B = book(); if (!B || !P() || !P().pos || P().dead) return; men(B, d); if (!B.k || B.end) return;
-    if (day() === B.day && hour() >= 18.8 && hour() < 23 && !B.told && K.free()) { B.told = 1; K.save(); post(heart(B) ? "After eight. This one can't wait." : "After eight. You know which one."); }
+    if (day() === B.day && hour() >= 18.8 && hour() < 23 && !B.told && K.free()) { B.told = 1; K.save(); post(heart(B) ? "A heart, tonight after eight. It can't wait." : "Somebody has to be gone tonight. After eight."); }
     // the night went by without him (it is over at five, and the sun's day turns at six)
-    if (day() > B.day && hour() >= 9 && hour() < 20) { const n = (B.miss | 0) + 1, h = heart(B); if (n >= 2) { B.end = 1; K.save(); post("I've got a man for the nights now. The board's still here."); return; } B.day = day() + 1; B.told = 0; B.miss = n; K.save(); post(h ? "I had to send it by road. Tomorrow night, if you want one." : "I gave him to somebody else. Tomorrow night there's another."); }
+    if (day() > B.day && hour() >= 9 && hour() < 20) { const n = (B.miss | 0) + 1, h = heart(B); if (n >= 2) { B.end = 1; K.save(); post("I've got somebody else for the nights."); return; } B.day = day() + 1; B.told = 0; B.miss = n; K.save(); post("Somebody else flew it. There's one tomorrow night."); }
   });
   CBZ.nightRun = { job: job, says: says, takes: takes, out: out, paid: paid, bag: bag, give: give, keep: keep, state: function () { const B = book(); return B ? Object.assign({ there: S ? S.ph : "" }, B) : null; } };
 })();
