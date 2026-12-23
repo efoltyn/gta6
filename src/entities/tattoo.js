@@ -1582,9 +1582,9 @@
   /* A family chosen by someone who knows the man (heritage.js: his car's
      ink culture). "" = clean skin. `seed` makes a named man look the same
      every boot. Refreshes whatever is already bare. */
-  function assign(ch, fam, o) {
+  function assign(ch, fam, o, his) {                         // his: back to what the dice gave him
     if (!ch) return null;
-    ch._inkFam = fam || "";
+    ch._inkFam = his ? null : fam || "";
     ch._inkSeed2 = (o && o.seed) || null;
     ch._inkProfile = undefined;
     const p = profile(ch);
