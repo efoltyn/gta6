@@ -140,6 +140,32 @@
     }
   }
 
+  // the same pair, thrown open inward against the reveals: one walks through
+  function openDoor(F, c, z, w, h, y0, leafKey, ironKey) {
+    for (const s of [-1, 1]) {
+      const px = c + s * (w / 2 - 0.05), lz = z + w / 4 + 0.06;
+      F.box(leafKey, px, y0 + h / 2, lz, 0.07, h, w / 2 - 0.02);
+      for (const hy of [0.32, h - 0.32]) F.box(ironKey, px - s * 0.045, y0 + hy, lz, 0.02, 0.07, w / 2 - 0.12);
+    }
+  }
+  // WALLS THAT ARE WALLS. A hall was one solid block, doors painted on it, nothing inside (Eli, Dec 23: "a lot of completely
+  // fake buildings"). Now four slabs round a room, a gap in the front wall (-z) at cx, a lintel over the gap, a floor to walk on.
+  function hall(F, x0, x1, z0, z1, t, y1, cx, gapHalf, headY, floorY, backGap) {
+    F.solid(x0, x0 + t, z0, z1, 0, y1); F.solid(x1 - t, x1, z0, z1, 0, y1);
+    if (backGap) { F.solid(x0 + t, cx - backGap, z1 - t, z1, 0, y1); F.solid(cx + backGap, x1 - t, z1 - t, z1, 0, y1); F.solid(cx - backGap, cx + backGap, z1 - t, z1, headY, y1); }
+    else F.solid(x0 + t, x1 - t, z1 - t, z1, 0, y1);
+    F.solid(x0 + t, cx - gapHalf, z0, z0 + t, 0, y1); F.solid(cx + gapHalf, x1 - t, z0, z0 + t, 0, y1);
+    F.solid(cx - gapHalf, cx + gapHalf, z0, z0 + t, headY, y1);
+    F.plat(x0 + t, x1 - t, z0, z1, floorY);                      // (under the sills as well: a doorway is floor)
+  }
+  // a pew: seat, back, two ends, and a body that stops a walker (x0..x1 along the row)
+  function pew(F, key, x0, x1, z, y) {
+    const w = x1 - x0, cx = (x0 + x1) / 2;
+    F.box(key, cx, y + 0.45, z, w, 0.07, 0.46); F.box(key, cx, y + 0.82, z + 0.25, w, 0.6, 0.06);
+    for (const e of [x0 + 0.04, x1 - 0.04]) F.box(key, e, y + 0.4, z, 0.08, 0.8, 0.5);
+    F.solid(x0, x1, z - 0.27, z + 0.3, y, y + 0.9, { noLook: true });
+  }
+
   // ===================================================================
   //  THE CHURCH. o: { root, x, z, y, nx, nz (front faces this way, toward
   //  town), style: "spire" | "chapel" | "mission" | "mosque", name }
@@ -172,7 +198,7 @@
     // ---- gable walls: the back one has a round window
     const gable = [[-HW, PL], [HW, PL], [HW, WH], [0, WH + RH], [-HW, WH]];
     const rose = []; for (let i = 0; i < 12; i++) { const a = (Math.PI * 2 * i) / 12; rose.push([Math.cos(a) * 0.8, WH + 0.5 + Math.sin(a) * 0.8]); }
-    wallX(k, F, "wall", gable, Z0 + T / 2, T, null);
+    wallX(k, F, "wall", gable, Z0 + T / 2, T, [rectPts(-0.8, 0.8, PL + 0.04, PL + 2.5)]);                  // (the way from the porch into the nave)
     wallX(k, F, "wall", gable, Z1 - T / 2, T, [rose]);
     F.box("stained", 0, WH + 0.5, Z1 - T / 2, 1.6, 1.6, 0.03);
     F.box("lead", 0, WH + 0.5, Z1 - T / 2, 1.6, 0.05, 0.06); F.box("lead", 0, WH + 0.5, Z1 - T / 2, 0.05, 1.6, 0.06);
@@ -182,7 +208,14 @@
       const len = Math.hypot(HW + 0.45, RH + 0.4);
       F.box("trim", sx * (HW + 0.45) / 2, WH + RH / 2 - 0.12, Z1 + 0.36, len, 0.2, 0.06, 0, 0, sx * -Math.atan2(RH, HW));
     }
-    F.solid(-HW, HW, Z0, Z1, 0, WH + RH);
+    // the nave: walls, the way in from the tower, a floor at the plinth's top, the roof's body over one's head, pews, an altar
+    hall(F, -HW, HW, Z0, Z1, T, WH + RH, 0, 0.8, PL + 2.5, PL);
+    F.solid(-HW, HW, Z0, Z1, WH, WH + RH);
+    F.solid(-HW - 0.15, -HW, Z0 - 0.15, Z1 + 0.15, 0, PL, { noLook: true }); F.solid(HW, HW + 0.15, Z0 - 0.15, Z1 + 0.15, 0, PL, { noLook: true });
+    for (const sx of [-1, 1]) for (let r = 0; r < 6; r++) pew(F, "wood", sx > 0 ? 0.75 : -3.75, sx > 0 ? 3.75 : -0.75, Z0 + 1.6 + r * 1.7, PL);
+    F.box("stone", 0, PL + 0.45, Z1 - 1.3, 2.4, 0.9, 0.9); F.box("stoneDk", 0, PL + 0.95, Z1 - 1.3, 2.6, 0.1, 1.1); F.solid(-1.3, 1.3, Z1 - 1.85, Z1 - 0.75, PL, PL + 1.0);
+    F.box("bell", 0, PL + 2.9, Z1 - T - 0.04, 0.12, 1.2, 0.05); F.box("bell", 0, PL + 3.2, Z1 - T - 0.04, 0.7, 0.12, 0.05);               // (the cross over it)
+    F.box("wood", -2.4, PL + 0.55, Z1 - 2.2, 0.5, 1.1, 0.4); F.solid(-2.65, -2.15, Z1 - 2.4, Z1 - 2.0, PL, PL + 1.1, { noLook: true });   // (the lectern)
     // ---- the tower: four walls with their openings, a string course, the belfry
     const BY = TH - 2.7;                                          // belfry sill
     const belf = function (c) { return lancet(c, BY, 1.1, 1.5, 0.6); };
@@ -229,9 +262,13 @@
       F.cyl("iron", 0, TH + SH + 0.45, (TZ0 + Z0) / 2, 0.035, 0.035, 0.9, 6);
       F.box("iron", 0, TH + SH + 0.62, (TZ0 + Z0) / 2, 0.5, 0.06, 0.06);
     }
-    F.solid(-TW, TW, TZ0, Z0, 0, TH);
-    // ---- the door: a pointed head, two plank leaves set back in the wall, three steps
-    doubleDoor(F, 0, TZ0 + T - 0.06, DW, DH - 0.5, PL, "door", "iron");
+    // the tower's foot is the porch: walls, the door's gap under its lintel, a ceiling a man's height and a half up, solid above that
+    hall(F, -TW, TW, TZ0, Z0, T, TH, 0, DW / 2, PL + 2.2, PL, 0.8);
+    F.solid(-TW, TW, TZ0, Z0, PL + 3.4, TH);
+    F.box("wall", 0, PL + 3.5, (TZ0 + Z0) / 2, TW * 2 - T * 2, 0.16, Z0 - TZ0 - T);
+    F.solid(-TW - 0.15, -DW / 2 - 0.5, TZ0 - 0.15, TZ0, 0, PL, { noLook: true }); F.solid(DW / 2 + 0.5, TW + 0.15, TZ0 - 0.15, TZ0, 0, PL, { noLook: true });
+    // ---- the door: a pointed head, two plank leaves thrown back against the reveals, three steps
+    openDoor(F, 0, TZ0 + T - 0.06, DW, DH - 0.5, PL, "door", "iron");
     { const g = k.K.prism([[-DW / 2, PL + DH - 0.5], [DW / 2, PL + DH - 0.5], [0, PL + DH + 0.3]], 0.07); g.translate(0, 0, TZ0 + T - 0.1); F.put("door", g); }
     for (let s = 0; s < 3; s++) {
       const top = PL - (s * PL) / 3, dz = 0.34 * (s + 1);
@@ -305,13 +342,18 @@
     for (const bx of [-1.2, 1.2]) { F.cyl("bell", bx, WH + RH + 0.8, Z0 + T / 2, 0.14, 0.33, 0.5, 10); F.box("wood", bx, WH + RH + 1.3, Z0 + T / 2, 0.9, 0.1, 0.12); }
     F.box("stained", 0, 4.4, Z0 + T / 2, 0.7, 1.05, 0.03);
     F.box("wood", 0, TOP + 0.6, Z0 + T / 2, 0.12, 1.2, 0.12); F.box("wood", 0, TOP + 0.85, Z0 + T / 2, 0.7, 0.12, 0.12);
-    doubleDoor(F, 0, Z0 + T - 0.08, 1.8, 2.0, 0.4, "door", "iron");
+    openDoor(F, 0, Z0 + T - 0.08, 1.8, 2.0, 0.4, "door", "iron");
     { const pts = [[-0.9, 2.4]]; for (let i = 0; i <= 6; i++) { const a = Math.PI - (Math.PI * i) / 6; pts.push([Math.cos(a) * 0.9, 2.4 + Math.sin(a) * 0.9]); } const g = k.K.prism(pts, 0.07); g.translate(0, 0, Z0 + T - 0.12); F.put("door", g); }
     for (let s = 0; s < 2; s++) { F.box("adobeDk", 0, 0.1 + s * 0.1, Z0 - 0.3 - (1 - s) * 0.35, 2.8, 0.2 + s * 0.2, 0.35); F.plat(-1.4, 1.4, Z0 - 0.65 + s * 0.35, Z0 - 0.3 + s * 0.35, 0.2 + s * 0.2); }
     wallX(k, F, "adobe", [[-HW, 0.4], [HW, 0.4], [HW, WH], [0, WH + RH], [-HW, WH]], Z1 - T / 2, T, null);
     roofZ(F, "tile", "tileDk", HW, WH, WH + RH, 0.3, Z1 - Z0 - 0.2, 0.5, 0.16);
     for (let z = Z0 + 1.0; z < Z1; z += 0.9) for (const sx of [-1, 1]) F.box("tileDk", sx * (HW + 0.5) / 2, WH + RH / 2 + 0.14, z, Math.hypot(HW + 0.5, RH), 0.05, 0.08, 0, 0, sx * -Math.atan2(RH, HW + 0.5));
-    F.solid(-HW, HW, Z0, Z1, 0, WH + RH);
+    // the nave: four walls, the doorway under its lintel, a floor, the roof's body overhead, pews and an altar
+    hall(F, -HW, HW, Z0, Z1, T, WH + RH, 0, 0.9, 2.3, 0.4);
+    F.solid(-HW, HW, Z0, Z1, WH, WH + RH);
+    for (const sx of [-1, 1]) for (let r = 0; r < 6; r++) pew(F, "wood", sx > 0 ? 0.8 : -3.9, sx > 0 ? 3.9 : -0.8, Z0 + 2.4 + r * 1.6, 0.4);
+    F.box("adobeDk", 0, 0.85, Z1 - 1.4, 2.4, 0.9, 0.9); F.box("wood", 0, 1.35, Z1 - 1.4, 2.6, 0.1, 1.1); F.solid(-1.3, 1.3, Z1 - 1.95, Z1 - 0.85, 0.4, 1.4);
+    F.box("wood", 0, 3.2, Z1 - T - 0.04, 0.12, 1.5, 0.05); F.box("wood", 0, 3.5, Z1 - T - 0.04, 0.8, 0.12, 0.05);                          // (the cross over it)
     // the walled forecourt, a well-worn path, a few wooden crosses
     const YX = (o.w || 18) / 2 - 0.4, YZ0 = -(o.d || 30) / 2 + 0.3;
     yardWall(F, "adobe", "adobeDk", -YX, YZ0, -1.6, YZ0, 1.1, 0.45);
@@ -431,14 +473,19 @@
     F.cyl("bell", 0, CY + 1.1, ZB, 0.16, 0.36, 0.5, 10);
     F.box("white", 0, CY + 1.4, ZB, 1.2, 0.12, 0.12); for (const sz of [-1, 1]) F.box("white", 0, CY + 1.4, ZB + sz * 0.6, 1.2, 0.12, 0.12); F.box("white", 0, CY + 1.4, ZB, 0.12, 0.12, 1.2);      // (the beams it hangs from)
     { const g = new THREE.CylinderGeometry(0.02, 1.25, 1.3, 4, 1); g.rotateY(Math.PI / 4); g.translate(0, CY + 2.55, ZB); F.put("roof", g); }
-    F.solid(-HW, HW, z0, z1, 0, WH + RH);
+    // the classroom: walls round it, the door's gap under its lintel, a floor, rows of desks facing the board
+    hall(F, -HW, HW, z0, z1, T, WH + RH, 0, 0.75, PL + 2.3, PL);
+    F.solid(-HW, HW, z0, z1, WH, WH + RH);
+    for (let r = 0; r < 3; r++) for (const x of [-5.4, -2.7, 2.7, 5.4]) { F.box("doorDk", x, PL + 0.72, z0 + 2.4 + r * 1.6, 0.9, 0.06, 0.6); F.box("bell", x, PL + 0.36, z0 + 2.4 + r * 1.6, 0.06, 0.72, 0.5); F.solid(x - 0.45, x + 0.45, z0 + 2.1 + r * 1.6, z0 + 2.7 + r * 1.6, PL, PL + 0.78, { noLook: true }); }
+    F.box("doorDk", 0, PL + 0.75, z1 - 1.3, 1.6, 0.08, 0.8); F.solid(-0.8, 0.8, z1 - 1.7, z1 - 0.9, PL, PL + 0.8, { noLook: true });
+    F.box("doorDk", 0, PL + 1.9, z1 - T - 0.03, 4.2, 1.2, 0.04);                                                                          // (the board)
     // the porch: a slab and two steps, two posts, a little gabled roof; the door
     F.box("conc", 0, PL / 2, z0 - 1.1, 3.4, PL, 2.2); F.plat(-1.7, 1.7, z0 - 2.2, z0, PL);
     for (let s = 0; s < 2; s++) { const top = PL - ((s + 1) * PL) / 3; F.box("conc", 0, top / 2, z0 - 2.2 - 0.3 * s - 0.15, 3.0, top, 0.3); F.plat(-1.5, 1.5, z0 - 2.5 - 0.3 * s, z0 - 2.2 - 0.3 * s, top); }
     for (const sx of [-1, 1]) { F.box("white", sx * 1.45, PL + 1.45, z0 - 2.0, 0.16, 2.9, 0.16); F.solid(sx * 1.45 - 0.1, sx * 1.45 + 0.1, z0 - 2.1, z0 - 1.9, 0, 3.3); }
     for (const sx of [-1, 1]) F.box("roof", sx * 0.95, PL + 3.45, z0 - 1.05, 2.15, 0.1, 2.5, 0, 0, sx * -0.5);
     { const g = k.K.prism([[-1.8, PL + 2.95], [1.8, PL + 2.95], [0, PL + 3.95]], 0.1); g.translate(0, 0, z0 - 2.25); F.put("white", g); }
-    F.box("door", 0, PL + 1.05, z0 + T / 2, 1.44, 2.1, 0.06);
+    F.box("door", -0.69, PL + 1.05, z0 + T + 0.72, 0.06, 2.1, 1.44);                                                                    // (the leaf, thrown back inward)
     F.box("white", 0, PL + 2.14, z0 + T / 2 - 0.02, 1.5, 0.08, 0.1);
     F.box("glass", 0, PL + 2.52, z0 + T / 2, 1.44, 0.68, 0.03);
     for (const sy of [0.55, 1.5]) for (const sx of [-1, 1]) F.box("doorDk", sx * 0.36, PL + sy, z0 + T / 2 - 0.04, 0.5, 0.7, 0.02);

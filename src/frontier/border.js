@@ -36,7 +36,7 @@
         K.box("roofB",px,y+9.45,z,4.2,.16,4.2);for(let k=0;k<17;k++)K.box("post",px+2,y+.4+k*.4,z+.9,.05,.05,.5);for(const q of [.65,1.15])K.box("post",px+2,y+3.55,z+q,.06,7.1,.06);for(const q of [.5,3.6,6.8])K.box("post",px+1.75,y+q,z+.9,.55,.06,.5);K.box("lampB",px+1.9,y+9.2,z,.24,.3,.5);K.solid(px-1.9,px+1.9,z-1.9,z+1.9,y,y+7);F.lightAt?.(A,X+px+3,6,Z+z,0);
       }
       // ---- the station's own side of the road: a booth, its arm's housing, blocks, a searching bench, a flag
-      K.box("wallB",-1.2,1.35,s*13.6,3.2,2.7,2.2);K.box("glassB",-1.2,1.75,s*12.47,2.4,.95,.04);K.box("roofB",-1.2,2.78,s*13.4,3.8,.16,3);K.box("dark",-1.2,1.1,s*14.72,.95,2.1,.05);K.box("lampB",-1.2,2.67,s*12.3,1.6,.08,.16);K.solid(-2.9,.5,s*13.6-1.15,s*13.6+1.15,0,2.8);
+      F.hut(K,{x:-1.2,z:s*13.6,w:3.2,d:2.2,h:2.7,face:s>0?"z+":"z-",at:0,dw:.95,dh:2.1,wall:"wallB",leaf:"post",iron:"post",floor:"post"});K.box("glassB",-1.2,1.75,s*12.47,2.4,.95,.04);K.box("roofB",-1.2,2.78,s*13.4,3.8,.16,3);K.box("lampB",-1.2,2.67,s*12.3,1.6,.08,.16);
       K.box("yellow",2.6,.6,s*12.1,.6,1.2,.6);K.solid(2.3,2.9,s*12.1-.3,s*12.1+.3,0,1.2);
       for(let k=0;k<5;k++){const x=-9-k*3.4;K.box(k%2?"whiteB":"redB",x,.42,s*12.6,2,.84,.5);K.solid(x-1,x+1,s*12.6-.25,s*12.6+.25,0,.85);}
       K.box("steelB",-9,.92,s*17.5,4.6,.08,1.3);for(const a of [-2,2])for(const b of [-.5,.5])K.box("post",-9+a,.45,s*17.5+b,.07,.9,.07);K.solid(-11.3,-6.7,s*17.5-.65,s*17.5+.65,0,.95);

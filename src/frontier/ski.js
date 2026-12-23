@@ -45,7 +45,7 @@
       K.cyl("yellow",c[0],top+.05,c[1],1.75,1.75,.16,24);K.cyl("dark",c[0],top-.02,c[1],.35,.35,.5,12);K.rod("steel",c[0],y-.5,c[1],c[0],top,c[1],.4,12);K.solid(c[0]-.6,c[0]+.6,c[1]-.6,c[1]+.6,y-1,top);
       for(const a of [-1,1])for(const b of [0,1]){const e=P(s+dir*(1.2+(b?3.4:-3.0)),a*3.6);K.rod("wood",e[0],y-1,e[1],e[0],top+2.0,e[1],.2,6);K.solid(e[0]-.2,e[0]+.2,e[1]-.2,e[1]+.2,y-1,top+2);}
       const r=P(s+dir*1.4,0);K.box("green",r[0],top+2.15,r[1],8.8,.24,8.2,ry);K.box("snow",r[0],top+2.42,r[1],8.6,.32,8.0,ry);K.box("woodB",...[P(s+dir*-2.9,0)].flatMap(e=>[e[0],top+1.6,e[1]]),8.6,.7,.12,ry);
-      const h=P(s+dir*4.4,-6.2),hy=F.height(...h);K.box("wood",h[0],hy+1.35,h[1],3.4,2.9,3,ry);K.box("snow",h[0],hy+3.0,h[1],4,.34,3.6,ry);K.box("dark",...[P(s+dir*2.86,-6.2)].flatMap(e=>[e[0],hy+1.6,e[1]]),2.2,1,.06,ry);K.box("lamp",...[P(s+dir*2.8,-6.2)].flatMap(e=>[e[0],hy+2.6,e[1]]),1.6,.12,.14,ry);K.solid(h[0]-2,h[0]+2,h[1]-2,h[1]+2,hy-1,hy+3);F.lightAt?.(A,...[P(s,-3)].flatMap(e=>[e[0],y+4.4,e[1]]),0);
+      F.lightAt?.(A,...[P(s,-3)].flatMap(e=>[e[0],y+4.4,e[1]]),0);
       if(s===0)for(const o of [2.9,4.6,6.3]){const a=P(-9,o),b=P(-1.6,o);K.bar("steel",a[0],y+1,a[1],b[0],y+1,b[1],.06,.06);for(let j=0;j<4;j++){const e=P(-9+j*2.4,o);K.rod("steel",e[0],y,e[1],e[0],y+1,e[1],.035,6);}}
     }
     // ---- the run: marker poles down both edges, gates, nets on the outside of its bends, guns, the finish

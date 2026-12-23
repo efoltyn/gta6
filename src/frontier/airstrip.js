@@ -56,13 +56,13 @@
       for(let k=0;k<5;k++)for(let q=0;q<n;q++){const a=arc[q],b=arc[q+1];K.bar("rust",x-d/2+.6+k*(d-1.2)/4,a[1]*.98,z-a[0]*.98,x-d/2+.6+k*(d-1.2)/4,b[1]*.98,z-b[0]*.98,.12,.12);}
       // the back wall, and the front: leaves run out to the sides, or shut
       const wall=(X,gap)=>{for(let q=0;q<w/.3;q++){const zz=-R+.15+q*.3,e=Math.min(R,Math.abs(zz)+.15),h=H*Math.sqrt(Math.max(.002,1-(e/R)*(e/R)))+.04;if(Math.abs(zz)<gap){if(h>6)K.box("tinB",x+X,(h+5.9)/2,z+zz,.07,h-5.9,.3);continue;}K.box((q>>1)%2?"tin":"tinB",x+X,h/2,z+zz,.07,h,.3);}};
-      wall(-d/2+.1,0);wall(d/2-.1,i===1?0:8.2);if(i===1){for(const s of [-1,1])K.box("rust",x+d/2+.05,3,z+s*.35,.06,1.4,.1);K.solid(x+d/2-.2,x+d/2+.1,z-R,z+R,0,7);}else{for(const s of [-1,1])K.solid(x+d/2-.2,x+d/2+.1,z+(s<0?-R:8.2),z+(s<0?-8.2:R),0,7);}
+      wall(-d/2+.1,0);wall(d/2-.1,8.2);for(const s of [-1,1])K.solid(x+d/2-.2,x+d/2+.1,z+(s<0?-R:8.2),z+(s<0?-8.2:R),0,7);      // (all three stand open to the apron: the middle one was shut, a barrel one could not enter)
       K.solid(x-d/2,x-d/2+.3,z-R,z+R,0,7);for(const s of [-1,1])K.solid(x-d/2,x+d/2,z+s*R-.5,z+s*R+.5,0,4);
       K.box("conc",x,.03,z,d,.05,w-1);K.box("white",x+d/2+.12,7.1,z,.06,.9,7.5);K.box(["red","green","yellow"][i],x+d/2+.16,7.1,z,.03,.5,6.2);
-      if(i!==1){K.box("lamp",x,7.2,z,3,.08,.4);F.lightAt?.(A,x0+x+2,6,z0+z,0);K.box("wood",x-d/2+1.2,.9,z-5,.9,.1,4);for(const s of [-1,1])K.box("wood",x-d/2+1.2,.45,z-5+s*1.8,.7,.9,.1);K.box("red",x-d/2+1.1,.6,z+4,.8,1.2,1.6);for(let k=0;k<3;k++)K.cyl("rust",x-d/2+1.4+k*.7,.45,z+7,.29,.29,.88,12);K.cyl("dark",x-4,.35,z+6.4,.55,.55,.3,14);}
+      {K.box("lamp",x,7.2,z,3,.08,.4);F.lightAt?.(A,x0+x+2,6,z0+z,0);K.box("wood",x-d/2+1.2,.9,z-5,.9,.1,4);for(const s of [-1,1])K.box("wood",x-d/2+1.2,.45,z-5+s*1.8,.7,.9,.1);K.box("red",x-d/2+1.1,.6,z+4,.8,1.2,1.6);for(let k=0;k<3;k++)K.cyl("rust",x-d/2+1.4+k*.7,.45,z+7,.29,.29,.88,12);K.cyl("dark",x-4,.35,z+6.4,.55,.55,.3,14);}
     });
     // ---- the hut with a glass top, the fuel, the sock, a cable drum table
-    { const [x,z]=P.hut;K.box("white",x,1.5,z,6,3,5);K.box("wood",x,3.1,z,6.6,.2,5.6);K.box("dark",x,4.1,z,3.4,1.8,3.4);K.box("wood",x,5.1,z,4.2,.18,4.2);K.box("dark",x+3.04,1.1,z-1,.05,2.1,1);K.box("dark",x+3.04,1.7,z+1.2,.05,1,1.6);K.cyl("steel",x-1.2,6.8,z,.04,.05,3.4,6);K.box("lamp",x+3.1,2.7,z-1,.1,.14,.7);K.solid(x-3,x+3,z-2.5,z+2.5,0,5);F.lightAt?.(A,x0+x+4,3,z0+z-1,0);}
+    { const [x,z]=P.hut;F.hut(K,{x,z,w:6,d:5,h:3,face:"x+",at:-1,dw:1,dh:2.1,wall:"white",leaf:"wood",iron:"dark",floor:"dark"});K.box("wood",x,3.1,z,6.6,.2,5.6);K.box("dark",x,4.1,z,3.4,1.8,3.4);K.box("wood",x,5.1,z,4.2,.18,4.2);K.box("dark",x+3.04,1.7,z+1.2,.05,1,1.6);K.cyl("steel",x-1.2,6.8,z,.04,.05,3.4,6);K.box("lamp",x+3.1,2.7,z-1,.1,.14,.7);F.lightAt?.(A,x0+x+4,3,z0+z-1,0);}
     { const [x,z]=P.pumps;K.cyl("white",x,1.5,z,1.05,1.05,4.4,18,Math.PI/2);for(const s of [-1,1])K.box("conc",x,.3,z+s*1.4,1.8,.6,.4);K.box("red",x-1.5,.8,z+2.8,.6,1.6,.5);K.box("red",x,1.6,z+2.22,1.2,.4,.02);K.solid(x-1.1,x+1.1,z-2.3,z+2.3,0,2.7);
       const list=C.fuelTanks||(C.fuelTanks=[]);if(!list.some(t=>t.A===A&&t.kind==="avgas"))list.push({A,x:x0+x,y:0,z:z0+z,r:1.3,h:2.8,hp:60,scale:.9,leak:true,kind:"avgas",blow(){}}); }
     F.finishPaint(K,M,{lamp:false,edge:false});
