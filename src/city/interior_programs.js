@@ -4279,7 +4279,7 @@
       const st = lot && lot.building && lot.building.stash;
       if (st && !st.looted && rec.kind === "countroom" && CBZ.cityRobStash) {
         const extra = K.cash[0] + ((Math.random() * (K.cash[1] - K.cash[0])) | 0);
-        const got = CBZ.cityRobStash(lot, { extra: extra, note: function (n) { return "$" + n + " off the count table, rubber bands and all."; } });
+        const got = CBZ.cityRobStash(lot, { extra: extra });
         LOOT_TALLY.cash += got | 0;
         return true;
       }

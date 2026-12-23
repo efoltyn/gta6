@@ -39,6 +39,7 @@
   function copAnim(c, camx, camz) {
     if (!c || !c.pos) return false;
     const dx = c.pos.x - camx, dz = c.pos.z - camz, d2 = dx * dx + dz * dz;
+    if (c._outN > 8 && d2 > 20 * 20 && !c.sees) return false;             // (out of the picture for eight steps: peds.js hiddenPose)
     return d2 < ANIM_D2 || (!!(c.group && c.group.visible !== false) && d2 < COP_VIS_ANIM_D2);
   }
   /* THE WORLD THE FORCE POLICES. Gang City's arena, or the island in force
@@ -895,7 +896,12 @@
     this._bcMass = this._bcSess = this._bcSkip = this._bcStepAt = this._bcT = this._bcTight = this._bcVx = this._bcVz = this._bcWith = this._bcX =
     this._bcX0 = this._bcZ = this._bcZ0 = this._bf = this._bumpCount = this._contactGrudge = this._contactIndex = this._deathSeed = this._downBy =
     this._downT = this._fallSeen = this._gd = this._grNear = this._lastContact = this._markTill = this._markYaw = this._mcond = this._offMarkAt =
-    this._offMarkLast = this._phys = this._pivotAt = this._pk = this._preAim = this._vb = this._weaponProp = this.chin = this.moveOrder = undefined;
+    this._offMarkLast = this._phys = this._pivotAt = this._pk = this._preAim = this._vb = this._weaponProp = this.chin = this.moveOrder = this._outN =
+    this._armorKit = this._armorKitMap = this._armorMax = this._armorMeshes = this._sweepAt = this._challenged = this._flank = this._bnTp =
+    this._rankShown = this._mass = this._airPilot = this._airPilotPrev = this._airCrewPrevJob = this._seatHold = this._npcAttached = this._parked =
+    this._seatSlumped = this._checkpoint = this._aimElevCur = this._raid = this._raidBack = this._doorCD = this._doorGoal = this.lkx = this.lkz =
+    this._aimTgt = this._aimTgtT = this._lawShotT = this._flankT = this._flankSide = this._blobSlot = this._vLad = this._office = this._carHitUntil =
+    this._morgueDeathAt = this._fell = this._morgueInScene = this._morgueD2 = this._askT = undefined;
   }
   Cop.prototype = Object.prototype;
   function copRecord(o) { const c = new Cop(); for (const k in o) c[k] = o[k]; return c; }

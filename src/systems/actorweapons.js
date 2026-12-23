@@ -2812,9 +2812,9 @@
       // posing arms nobody can see is a walk over ~700 actors for nothing.
       if (a.culled) continue;
       let dt = dt0;
-      if (phone && cam && a.pos && a.group && a.group.visible === false) {
+      if (phone && cam && a.pos && a.group && (a.group.visible === false || a._outN > 8)) {      // (_outN: out of the picture, entities/pedinstance.js)
         const fx = a.pos.x - cam.x, fz = a.pos.z - cam.z;
-        if (fx * fx + fz * fz > FAR_D2) {
+        if (fx * fx + fz * fz > (a._outN > 8 ? 30 * 30 : FAR_D2)) {
           a._awBank = (a._awBank || 0) + dt0;
           if (((i + _awFrame) & 3) !== 0) continue;
           dt = a._awBank;

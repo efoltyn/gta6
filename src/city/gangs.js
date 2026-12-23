@@ -2588,7 +2588,7 @@
   }
 
   /* WHO SAYS IT. These things went to CBZ.city.note, which passes on what has a sender and drops the rest (city/mode.js
-     phoneWorthy): of a hundred and thirty-seven lines about the crews eighty-five were never read by anybody, and "sent a hit
+     phoneWorthy): of a hundred and thirty-seven lines about the crews eighty-two were never read by anybody, and "sent a hit
      squad after you" came from the police dispatcher. What is true, and near him, is said by somebody who knows it: a man of
      his, to his face or down the telephone; the boss of the set he rides with; whoever is passing. Else nobody says it, and he
      sees it or he does not. `{ mine, boss: gang, street, r (m, who passes), lot (put it on his map) }` -> was it said */
@@ -3134,11 +3134,10 @@
 
   // ---- rob a gang's stash: THE one robbery. Two hands reach it: the count
   // table's take in a fitted hideout (interior_programs.js "countroom", which
-  // passes the table's loose count as opts.extra and its own line as
-  // opts.note), and interact.js's bare grab for a stash with no count room.
+  // passes the table's loose count as opts.extra), and interact.js's bare grab for a stash with no count room.
   CBZ.cityRobStash = function (lot, opts) {
     const st = lot && !lot.demolished && lot.building && lot.building.stash;
-    if (!st || st.looted) { CBZ.city && CBZ.city.note("Nothing left here.", 1.4); return 0; }
+    if (!st || st.looted) return 0;
     st.looted = true;
     const econ = CBZ.cityEcon;
     const take = Math.max(0, (st.cash | 0) + ((opts && opts.extra) | 0));
@@ -3147,7 +3146,6 @@
     if (st.weapon && econ) econ.add(st.weapon, 1);
     setStashLook(st, true);
     CBZ.city.addRespect(8);
-    CBZ.city.note(opts && opts.note ? opts.note(take) : "Their stash. $" + take + ". They will know by morning.", 2.6);
     if (CBZ.sfx) CBZ.sfx("coin");
     // the whole gang knows + the cops get a tip
     if (st.gang) CBZ.cityGangProvoke(st.gang, 1);

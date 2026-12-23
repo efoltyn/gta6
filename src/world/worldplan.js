@@ -347,6 +347,7 @@
   const SPEEDWAY_ROAD_Z = at("speedway")[1] - 190;                 // the speedway's own access road off the annex (city/island_speedway.js ACCESS_Z)
   const V = at("veridia"), KS = at("kesh"), SO = at("solara"), MB = at("mbeya");
   const COAST_X = -2380;                                           // the Coast Freeway's line
+  const GOLD_AVE_Z = 520;                                          // Goldspire's northmost avenue (metroplan.js lays it; half width 10)
   const GATE_ROAD_Z = -292;                                        // the Gate Road's line: between the airport's north fence (-280) and the causeway's foot (-308)
   const CROSSTOWN_Z = -1180;                                       // the Crosstown Freeway's line: the Coast Freeway ends on it
   // THE PORT AVENUE: the Kingsport arterial the Coast Freeway ends on (the
@@ -401,8 +402,10 @@
       pts: [[MERCY_X, KARVEL_EDGE_Z], [700, KARVEL_EDGE_Z, 600], [1000, VALLEY_Z, 600], [2830, VALLEY_Z, 420], [3080, KARVEL_EDGE_Z, 420],
         [7050, KARVEL_EDGE_Z], [7050, V[1]], [V[0] - 128, V[1]]], trimA: 14.4, trimB: 7 },
     // Gang City's south bank: the finance city to the downtown causeway
-    { id: "R2", name: "Goldspire Run", kind: "freeway",
-      pts: [[150, 470], [150, -420], [0, -420]], trimB: 14.4 },
+    // (it stopped on the grass forty metres short of the city it is named after, since that city moved south: now it runs
+    //  up to Goldspire's first avenue and tees into it, as the Coast Freeway does into the port avenue)
+    { id: "R2", name: "Goldspire Run", kind: "freeway", dock: "A",
+      pts: [[150, GOLD_AVE_Z], [150, -420], [0, -420]], trimA: 10, trimB: 14.4 },
     /* FROM THE TWO HIGHWAYS ONTO THE CAUSEWAY. The causeway goes over both at (0, -420) and comes down again
        before the airport's gate. There this road meets it, on the level, a tee from either side: from the West
        Shore Highway a hundred metres south and round one bend, from the Goldspire Run straight across. So the

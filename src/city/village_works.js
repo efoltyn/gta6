@@ -47,8 +47,12 @@
     const ends = []; for (const r of L) for (const e of [-1, 1]) ends.push({ x: r.vertical ? r.x : r.x + e * r.len / 2, z: r.vertical ? r.z + e * r.len / 2 : r.z, fx: r.vertical ? 0 : e, fz: r.vertical ? e : 0, w: r.w || 6, r: r });
     let inX = s.cx, inZ = s.cz, bd = 1e9;                       // the way in: where another road's end meets one of these
     for (const q of city.roads || []) if (q && q.district !== s.id && isFinite(q.x)) for (const e of [-1, 1]) { const x = q.vertical ? q.x : q.x + e * q.len / 2, z = q.vertical ? q.z + e * q.len / 2 : q.z; for (const p of ends) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd && d < 30) { bd = d; inX = p.x; inZ = p.z; } } }
+    // (and where a road of the plan will come in: the country roads are laid after this, and the brickfield stood on the Mbeya Road's last forty metres)
+    const come = []; for (const r of (CBZ.worldPlan && CBZ.worldPlan.routes) || []) for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) come.push(q);
+    const met = function (p) { return come.some(function (q) { return Math.hypot(p.x - q[0], p.z - q[1]) < 34; }); }; if (bd > 1e8) for (const p of ends) if (met(p)) { inX = p.x; inZ = p.z; bd = 0; }
     let best = null, B = -1;
     for (const p of ends) {
+      if (met(p)) continue;
       if (L.some(function (o) { return o !== p.r && (o.vertical ? Math.abs(o.x - p.x) < 9 && Math.abs(o.z - p.z) < o.len / 2 + 4 : Math.abs(o.z - p.z) < 9 && Math.abs(o.x - p.x) < o.len / 2 + 4); })) continue;      // (it goes on from here)
       if ((city.roads || []).some(function (q) { return q && q.district !== s.id && isFinite(q.x) && (q.vertical ? Math.abs(q.x - p.x) < 26 && Math.abs(q.z - p.z) < q.len / 2 + 26 : Math.abs(q.z - p.z) < 26 && Math.abs(q.x - p.x) < q.len / 2 + 26); })) continue;  // (a road is there)
       const d = Math.hypot(p.x - inX, p.z - inZ) + 0.01; if (d > B) { B = d; best = p; }
