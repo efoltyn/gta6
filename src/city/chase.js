@@ -223,7 +223,7 @@
   function start(lot, o) {
     o = o || {};
     if (!on() || !E() || !lot || !lot.building || lot.demolished || !(CBZ.cityTill && CBZ.cityTill.points(lot).indexOf("register") >= 0)) return null;
-    if (RUNS.some(function (r) { return r.lot === lot || (o.ped && r.ped === o.ped); }) || RUNS.length >= 2) return null;
+    if (RUNS.some(function (r) { return r.lot === lot || (o.ped && r.ped === o.ped); }) || RUNS.filter(function (r) { return !r.gang === !o.gang; }).length >= 2) return null;       // (two of the street's own, two a crew sends)
     const way = E().wayIn(lot), ped = o.ped || cast(lot) || cast(lot, 140);
     if (!way || !ped) return null;
     const run = { lot: lot, ped: ped, gang: o.gang || null, by: o.by || (o.gang ? o.gang.id : "npc"), home: o.home || null, way: way, phase: "case", t: 0, all: 0, leg: 0,
@@ -321,7 +321,7 @@
     let ok = false;
     try { ok = CBZ.cityNpcTakeCar(run.ped, c, null, { pad: T.OFF_ROAD }); } catch (e) { ok = false; }
     if (!ok) { run.dumped = true; return false; }
-    run.car = c; run.phase = "car"; run.t = 0; run.stuck = 0; run.carAt = null; run.turned = false; run.rammed = 0; run.flatT = 0;
+    run.car = c; run.phase = "car"; run.t = 0; run.stuck = 0; run.topV = 0; run.carAt = null; run.turned = false; run.rammed = 0; run.flatT = 0;
     const m = motelFor(c.pos.x, c.pos.z, 120), q = m && !run.hid ? { x: m.lot.cx, z: m.lot.cz, m: m } : roadOut(run);
     run.plan = q.m ? { kind: "motel", lot: q.m.lot, room: q.m.room, x: q.m.room.walk.x, z: q.m.room.walk.z } : { kind: "road", x: q.x, z: q.z };
     drive(c, run.plan.x, run.plan.z);
@@ -627,18 +627,20 @@
       const v = Math.abs(c.v || 0), w = run.carAt; if (!w || hyp(c.pos.x, c.pos.z, w.x, w.z) > 5) { run.carAt = { x: c.pos.x, z: c.pos.z }; run.stuck = 0; } else run.stuck = (run.stuck || 0) + dt;
       const left = hyp(c.pos.x, c.pos.z, run.plan.x, run.plan.z), close = d < 45 || tailed(run);
       // put off the road: as soon as it has come to rest. A burst tyre: he limps on, and gives it up
-      const spun = !!(c._crash && c._crash.on) || c.wreckT > 0; if (spun) run.rammed = 3; else if (run.rammed > 0) run.rammed -= dt;
+      run.topV = Math.max(run.topV || 0, v); const spun = !!(c._crash && c._crash.on) || c.wreckT > 0; if (spun && (run.topV > 5 || c._crash && c._crash.hard > 4)) run.rammed = 3; else if (run.rammed > 0) run.rammed -= dt;
       let flats = 0; for (let b = c._flats | 0; b; b >>= 1) flats += b & 1;
       if (flats && c._routeDrive) c._routeDrive.topV = flats > 1 ? 5.5 : 9;
       run.flatT = flats ? (run.flatT || 0) + dt * flats : 0;
       const hurt = (c.engineHp != null && c.engineHp < 35) || c._fuse > 0 || (run.rammed > 0 && !spun && v < 2.5 && close) || run.flatT > 9 || (flats && d < 14 && v < 7);
-      if (run.stuck > 3 && !close && !run.turned && !hurt && left >= 16) {
+      // (out of a row of parked cars it takes a length back and one forward, and a touch of the next man's bumper: two of two gave the car up there)
+      const slow = run.topV > 5 ? 3 : 8;
+      if (run.stuck > slow && !close && !run.turned && !hurt && left >= 16) {
         run.turned = true; run.stuck = 0; run.carAt = null; const q = roadOut(run, true); run.plan = { kind: "road", x: q.x, z: q.z };
         const rd = drive(c, q.x, q.z, { revT: 1.35, revSign: rng() < 0.5 ? -1 : 1 }); if (rd && !rd.route) rd.dirty = true;
         return;
       }
       if (spun) return;
-      if (left < 16 || run.stuck > 3 || hurt) {
+      if (left < 16 || run.stuck > slow || hurt) {
         const pl = run.plan;
         leaveCar(run);
         run.phase = "run"; run.leg = 2; run.t = 0; run.stuck = 0; run.carAt = null; run.breath = T.SPRINT;
