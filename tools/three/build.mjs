@@ -45,6 +45,34 @@ function threePackage() {
 
 /* [file (relative to the package), find, replace, expected count, why] */
 const PATCHES = [
+  // ---- ONE SHAPE FOR EVERY THING OF A KIND ---------------------------------
+  // What the game hangs on a node, a geometry or an attribute later on stands here from
+  // the start, empty. An engine keeps one map per set of fields and the order they came in;
+  // the 31,000 meshes of a street were of 109 such shapes, their geometries of 290, the
+  // attributes of 98 (looks/r107/shapes, 2026-12-23), and to read a field of things of many
+  // shapes takes ten to two hundred times what it takes with one (city/peds.js Ped). Every
+  // walk of the scene pays that, the game's and three's own. Data only: a method somebody
+  // puts on ONE thing (raycast, onBeforeRender) still makes a shape. Whoever adds a field
+  // that hundreds of things get writes it here and builds the file again.
+  ["build/three.core.js",
+    "\t\tthis.pivot = null;\n",
+    "\t\tthis.pivot = null;\n\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
+      "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
+  ["build/three.core.js",
+    "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
+    "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n\t\t" + ["_cbzArr", "_cbzSeen", "_cbzUploadCb", "_cbzUploaded", "_cbzGone", "_cbzGO", "_cbzPrevCb", "_cbzOn", "_cbzTurn",
+      "_cbzBytes", "_cbzHv", "_cbzHeld", "_cbzDrop", "_cbzZ", "_cbzFresh", "_cbzWas", "_cbzQ", "_cbzQn", "_cbzSheet", "_cbzKeep", "_cbzPack", "_cbzBuf", "_cbzNoPack", "_cbzPkIndex", "_cbzAsk"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferAttribute: one shape"],
+  ["build/three.core.js",
+    "\t\tthis._transformed = false;\n",
+    "\t\tthis._transformed = false;\n\t\t" + ["parameters", "_listeners", "_shared", "_cbzProto", "_cbzQuantized", "_cbzMet", "_cbzMetV", "_cbzFreed", "_cbzPinL", "_cbzStands", "_evictable", "_cbzTintGeo", "_kinAsked", "_cbzUnit",
+      "_cbzNoDraw", "_cbzGOSharedDone", "_cbzPkRaw", "_cbzPk", "_cbzPackNo", "_cbzPoolOf", "_cbzKitPacked", "_furnShape", "_cbzHalf", "_cbzSheet", "_cbzRoofShared", "_carLodSrc", "_cbzWornAt", "_losPacks"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferGeometry: one shape"],
+  // (a copy read the lazy `up` and `animations` of what it copied and so made both, on both)
+  ["build/three.core.js",
+    "\t\tthis.up.copy( source.up );\n",
+    "\t\tif ( Object.prototype.hasOwnProperty.call( source, 'up' ) ) this.up.copy( source.up );\n", 1, "Object3D: a copy keeps up lazy"],
+  ["build/three.core.js",
+    "\t\tthis.animations = source.animations.slice();\n",
+    "\t\tif ( Object.prototype.hasOwnProperty.call( source, 'animations' ) && source.animations.length > 0 ) this.animations = source.animations.slice();\n", 1, "Object3D: a copy keeps animations lazy"],
   // ---- the lean Object3D (r128 vendor patch 26b79386, ported) -------------
   // Phones: the city builds ~10^5 Object3Ds. modelViewMatrix, normalMatrix,
   // up, animations and uuid are made on first use instead of per object, and
