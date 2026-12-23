@@ -4598,7 +4598,8 @@
     w._presCauseWrap = true;
     CBZ.cityKillPed = w;
   }
-  function news(headline, opts) {
+  // (a second "news" in this file hid the first: what City Desk had for the telephone went to the office wall)
+  function onAir(headline, opts) {
     const O = CBZ.presidentOffice;
     if (O && typeof O.news === "function") { try { O.news(headline, opts || { kind: "breaking" }); return; } catch (e) {} }
   }
@@ -4658,9 +4659,9 @@
     emitEvent("emergency", { level: (pol && pol.emergencyPowers) || 0, reason: "assassination" });
     for (let i = 0; i < SEAM.subs.length; i++) { try { SEAM.subs[i](payload); } catch (e) {} }
     const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) && (CBZ.presStorm.army && CBZ.presStorm.army() ? "army" : "crowd") || (wasPlayer && CBZ.presRun && CBZ.presRun.on() ? "run" : false);
-    news(who + " is dead", { kind: "breaking" });
-    if (successor.how === "junta") news("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });
-    else if (successor.sid) news(successor.name + " sworn in", { kind: "breaking" });
+    onAir(who + " is dead", { kind: "breaking" });
+    if (successor.how === "junta") onAir("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });
+    else if (successor.sid) onAir(successor.name + " sworn in", { kind: "breaking" });
     // THE PLAYER'S OWN DEATH IN OFFICE is the end of the story he was in. It
     // gets the one full-screen beat the phone keeps for endings, dressed as
     // what it is in the world: tomorrow's front page. The world goes on
@@ -4708,8 +4709,8 @@
     const p = { victim: victim, how: o.how || null, why: o.why || null, successor: successor, day: day() };
     emitEvent("ousted", p);
     emitEvent("succession", { successor: successor, day: day() });
-    news(victim.name + " is out of office", { kind: "breaking" });
-    if (successor.how === "junta") news("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });      // (a Vice President's oath: president_office.js says it, on "succession")
+    onAir(victim.name + " is out of office", { kind: "breaking" });
+    if (successor.how === "junta") onAir("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });      // (a Vice President's oath: president_office.js says it, on "succession")
     if (wasPlayer && CBZ.campaignUI && CBZ.campaignUI.takeover) {
       setTimeout(function () {
         try {
