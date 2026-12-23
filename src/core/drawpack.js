@@ -940,6 +940,67 @@
   // core/batch.js cuts a hole into a merged wall, or a house out of a street: the corners here are no longer his
   CBZ.standChanged = function (g) { const L = g && g._cbzStands; if (L) for (const q of L) q.old = true; };
 
+  /* ---- THE COUNTRY GROUND, IN ONE DRAW ---------------------------------------
+     A square grid of land kilometres wide (city/continent.js: 320 cells a side, 36 tiles over one set of corners) was a dozen
+     draws and 26,000 triangles in a street, most of them two pixels wide and a tenth of one high. In the packer's own picture
+     one mesh stands for the tiles, over the same corners. It is picked by blocks of 8 by 8 cells: none that is out of the lens
+     or behind houses, and a block a way off that is flat and of one colour, or thinner on the screen than a pixel and a half
+     whatever is on it, is laid in four triangles. An edge it shares with a finer block keeps all its corners, so no crack opens.
+     Another camera has the tiles, as ever.  CBZ.landPick(group of tiles) */
+  CBZ.landPick = function (group) {
+    const T = group && group.children.filter((m) => m.isMesh && m.userData.underlay && m.geometry.index); if (!T || T.length < 2 || !phone() || CBZ.CONFIG.DRAW_PACK_LAND === false) return null;
+    const G0 = T[0].geometry, P = G0.attributes.position, ya = held(P), W = Math.round(Math.sqrt(P.count)), SEG = W - 1, B = 8, N = SEG / B;
+    if (!ya || W * W !== P.count || N % 1 || T.some((m) => m.geometry.attributes.position !== P || !held(m.geometry.index) || m.material !== T[0].material)) return null;
+    const cx = Math.abs(ya[3] - ya[0]), cz = Math.abs(ya[W * 3 + 2] - ya[2]), up = ya[3] > ya[0] && ya[W * 3 + 2] > ya[2]; if (!(cx > 0) || !(cz > 0) || !up) return null;
+    // which of its triangles are there (the ground is cut out under the floors that stay)
+    const kept = new Uint8Array(SEG * SEG * 2 + 7 >> 3); for (const m of T) { const x = held(m.geometry.index); for (let i = 0; i < x.length; i += 3) { const a = x[i], b = x[i + 1], c = x[i + 2], lo = Math.min(a, b, c), k = Math.min(a % W, b % W, c % W), j = Math.floor(lo / W), t = (j * SEG + k) * 2 + (a === j * W + k || b === j * W + k || c === j * W + k ? 0 : 1); kept[t >> 3] |= 1 << (t & 7); } }
+    const nb = N * N, F = new Float32Array(nb * 8), whole = new Uint8Array(nb), ca = G0.attributes.color ? held(G0.attributes.color) : null, uc = ca ? unit(G0.attributes.color, ca) : 1, zc = ca ? G0.attributes.color.itemSize : 3;
+    for (let J = 0; J < N; J++) for (let I = 0; I < N; I++) {
+      const at = (i, j) => (J * B + j) * W + I * B + i, q = [at(0, 0), at(B, 0), at(B, B), at(0, B)], m = at(B / 2, B / 2), o = (J * N + I) * 8; let lo = 1e9, hi = -1e9, gx = 0, gz = 0, er = 0, ce = 0, n = 0;
+      for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const t = ((J * B + j) * SEG + I * B + i) * 2; n += (kept[t >> 3] >> (t & 7) & 1) + (kept[t + 1 >> 3] >> (t + 1 & 7) & 1); }
+      whole[J * N + I] = n === B * B * 2 ? 2 : n ? 1 : 0;
+      for (let j = 0; j <= B; j++) for (let i = 0; i <= B; i++) {
+        const v = at(i, j), Y = ya[v * 3 + 1]; if (Y < lo) lo = Y; if (Y > hi) hi = Y; if (i < B) gx = Math.max(gx, Math.abs(ya[v * 3 + 4] - Y) / cx); if (j < B) gz = Math.max(gz, Math.abs(ya[(v + W) * 3 + 1] - Y) / cz);
+        // (how far the four triangles would lie off it, and how far their colour)
+        const X = i / B * 2 - 1, Z = j / B * 2 - 1, r = Math.max(Math.abs(X), Math.abs(Z)); let A = m, D = m, t = 0; if (r > 1e-9) { if (Math.abs(Z) >= Math.abs(X)) { A = Z < 0 ? q[0] : q[3]; D = Z < 0 ? q[1] : q[2]; t = (X / r + 1) / 2; } else { A = X < 0 ? q[0] : q[1]; D = X < 0 ? q[3] : q[2]; t = (Z / r + 1) / 2; } }
+        const mix = (a, z, e, k) => (a[m * z + e] * (1 - r) + r * (a[A * z + e] * (1 - t) + a[D * z + e] * t)) * k; er = Math.max(er, Math.abs(mix(ya, 3, 1, 1) - Y)); if (ca) for (let e = 0; e < 3; e++) ce = Math.max(ce, Math.abs(Math.sqrt(mix(ca, zc, e, uc)) - Math.sqrt(ca[v * zc + e] * uc)));
+      }
+      F[o] = lo; F[o + 1] = hi; F[o + 2] = gx; F[o + 3] = gz; F[o + 4] = er; F[o + 5] = ce; F[o + 6] = ya[at(B / 2, 0) * 3]; F[o + 7] = ya[at(0, B / 2) * 3 + 2];
+    }
+    const g = new THREE.BufferGeometry(); for (const k in G0.attributes) g.setAttribute(k, G0.attributes[k]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    const mesh = new THREE.Mesh(g, T[0].material); mesh.name = "continent-underlay-one"; mesh.frustumCulled = false; mesh.receiveShadow = T[0].receiveShadow; mesh.renderOrder = T[0].renderOrder; mesh.matrixAutoUpdate = false; mesh.raycast = function () {};
+    const st = new Uint8Array(nb), have = new Uint8Array(nb), rec = { i: null, k: 0, new: false }, half = cx * B / 2, halfz = cz * B / 2, R = Math.hypot(half, halfz), box = new Float32Array(6); let ep = -1, fat = 0, need = 0;
+    // 0: not to be seen, 1: every cell, 2: in four
+    function look(wide) {
+      const e = mesh.matrixWorld.elements, ph = V.ph, oc = V.oc; let n = 0;
+      for (let b = 0, o = 0; b < nb; b++, o += 8) {
+        const x = F[o + 6] + e[12], z = F[o + 7] + e[14], dx = x - V.x, dz = z - V.z, f0 = Math.hypot(dx, dz), d = Math.max(1, f0 - R), lo = F[o] + e[13], hi = F[o + 1] + e[13], was = have[b] === 2 ? 1.2 : 1;
+        const flat = whole[b] === 2 && d > 250 && F[o + 4] * ph / d < 0.4 * was && (F[o + 4] < 0.03 && F[o + 5] < 0.03 || B * cx * Math.min(1, Math.abs(V.y - (lo + hi) / 2) / d + Math.abs(dx) / f0 * F[o + 2] + Math.abs(dz) / f0 * F[o + 3]) * ph / d < 1.5 * was);
+        let s = flat ? 2 : 1; st[b] = whole[b] === 2 ? s | 4 : whole[b] ? 1 | 4 : 0; if (!whole[b]) continue;
+        const y = (lo + hi) / 2, r = Math.hypot(R, (hi - lo) / 2);
+        if (!seen(x, y, z, wide ? r + d * 0.07 : r + HOLD_M, 1e6, wide, false)) { st[b] &= 3; continue; }
+        if (oc !== null && d > 18) { box[0] = x - half; box[1] = lo; box[2] = z - halfz; box[3] = x + half; box[4] = hi; box[5] = z + halfz; if (oc.box(box, 0, wide ? 2 : 0.4)) { st[b] &= 3; continue; } }
+        n += s === 2 ? 48 : 384;
+      }
+      return n;
+    }
+    mesh.userData = { terrain: true, underlay: true, packOnly: 1, packSelf: function () {
+      if (ep === V.epoch) return need ? rec : 0; ep = V.epoch; need = look(false); if (!need) return 0;
+      let ok = rec.i !== null; for (let b = 0; ok && b < nb; b++) if (st[b] & 4 && have[b] !== (st[b] & 3)) ok = false;
+      if (ok && rec.k > need * 2 + 3000) { if (++fat > 12) ok = false; } else fat = 0;
+      if (ok) return rec;
+      fat = 0; const n = look(true), out = room(rec, "i", n, 1, P.count > 65535 ? Uint32Array : Uint16Array, THREE.BufferAttribute), d = out.array; let w = 0;
+      for (let J = 0, b = 0; J < N; J++) for (let I = 0; I < N; I++, b++) {
+        const s = st[b]; have[b] = s & 4 ? s & 3 : 0; if (!(s & 4)) continue; const v0 = J * B * W + I * B;
+        if ((s & 3) === 1) { for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const a = v0 + j * W + i, t = ((J * B + j) * SEG + I * B + i) * 2; if (whole[b] === 2 || kept[t >> 3] >> (t & 7) & 1) { d[w++] = a; d[w++] = a + W; d[w++] = a + 1; } if (whole[b] === 2 || kept[t + 1 >> 3] >> (t + 1 & 7) & 1) { d[w++] = a + W; d[w++] = a + W + 1; d[w++] = a + 1; } } continue; }
+        const m = v0 + B / 2 * W + B / 2, fine = (o) => !(o >= 0 && (st[o] & 3) === 2), side = (p, step, f) => { if (f) for (let k = 0; k < B; k++) { d[w++] = m; d[w++] = p + k * step; d[w++] = p + (k + 1) * step; } else { d[w++] = m; d[w++] = p; d[w++] = p + B * step; } };
+        side(v0 + B, -1, fine(J ? b - N : -1)); side(v0, W, fine(I ? b - 1 : -1)); side(v0 + B * W, 1, fine(J < N - 1 ? b + N : -1)); side(v0 + B * W + B, -W, fine(I < N - 1 ? b + 1 : -1));
+      }
+      rec.k = w; rec.new = true; out.clearUpdateRanges(); out.addUpdateRange(0, w); out.needsUpdate = true; return rec;
+    } };
+    group.add(mesh); mesh.updateMatrix(); mesh.updateWorldMatrix(true, false); for (const m of T) m.userData.packIn = mesh; return mesh;
+  };
+
   /* ---- the renderer asks: false = draw it (as handed back), true = leave it out */
   const swapped = [];
   let poolMs = 0;      // (this frame's, on pools)
@@ -996,7 +1057,7 @@
     if (!o.isMesh) return false;
     if (!V.on || cam !== V.cam) {
       if (o.isInstancedMesh) { allOfIt(o); return false; }
-      if (o.userData && o.userData.packPage) return true;      // (its parts are here themselves)
+      if (o.userData && (o.userData.packPage || o.userData.packOnly)) return true;      // (its parts are here themselves)
       if (o._cbzSt) return false;
       const g = o.geometry, X = g && g.index;
       if (X && X.count >= MESH_MIN * 3 && !g._cbzPk && !g._cbzPackNo && !g._cbzPkRaw && phone() && !(STAND() && mayStand(o, g)) && fit(o)) hold(o, g);
@@ -1009,6 +1070,7 @@
     const u = o.userData;
     if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; if (!P.parts.size || !seen(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6, true, false)) { S.skipped++; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
     if (o._cbzSt !== null && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
+    if (u && u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
     if (u && u.packSelf) {
       const r = u.packSelf(V, o); if (r === 0) { S.skipped++; return true; }
       if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }

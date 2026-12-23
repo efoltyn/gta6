@@ -1203,6 +1203,7 @@
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         Object.defineProperty(o.userData, "packReach", { enumerable: true, get: function () { const c = CBZ.camera; return c && (c.position.y > SEA_Y + 1.6 || !seaWet(c.position.x, c.position.z)) ? 360 : 1e9; } });
       });
+      if (CBZ.landPick) try { root.traverse(function (o) { if (o.isGroup && o.name === "continent-underlay" && !o.userData.packOne) { o.userData.packOne = true; CBZ.landPick(o); } }); } catch (e) { console.error("[land pick]", e); }
       root.add(sea);
       CBZ.citySea = sea;
       CBZ.citySeaMaterial = seaMat2;
