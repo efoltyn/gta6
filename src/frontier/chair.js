@@ -68,6 +68,8 @@
   const HAVE=n=>"$"+round(n).toLocaleString("en-US");
   function rowsFor(i){
     const t=T(i),m=mayor(i);if(!t||!m||S)return[];const d=day(),sex=m.gender==="f";
+    // (somebody else's soldiers are in the town: it is not his to give: realm.js)
+    {const o=F.realm&&F.realm.of(i).over;if(o!=null&&!holds(seat(i)))return[{id:"chair-over",label:"Ask who rules",fn(){said(i,F.realm.short(o)+". I only sign what comes from there.");}}];}
     if(holds(seat(i)))return[{id:"chair-take",label:t.tax===2?"Lower tax":t.tax===0?"Tax shops":"Ask income",fn(){if(t.tax===2){t.tax=1;said(i,"Good. I was tired of the looks.");}else if(t.tax===0){t.tax=1;said(i,"They expected it. I'll go round.");}else said(i,LAST.st==="in"?"Shall I ask them for more?":cap(K.num(min(99,max(1,shops(i)))))+" shops, "+HAVE(due(i))+" a day. It is in your account by nine.");LAST.st=LAST.st==="in"?"":"in";K.save();}}].concat(
       t.tax!==2&&LAST.st==="in"?[{id:"chair-more",label:"Double tax",fn(){t.tax=2;LAST.st="";said(i,"They'll pay. They won't forget it, though.");K.save();}},{id:"chair-none",label:"Drop tax",fn(){t.tax=0;LAST.st="";said(i,"All of it? ... I'll tell them who said so.");K.save();}}]
       :[{id:"chair-name",label:"Rename town",fn(){if(F.renameVerb)F.renameVerb.onSelect(m);}},{id:"chair-how",label:"Ask mood",fn(){const c=count(i),w=best(i,c.pct<50?-1:1);said(i,w?w[1]+(c.pct<50?" I hear that every day.":" I hear that a lot."):c.pct<50?"Quiet. I don't like it quiet.":"Nobody complains. That's a good day.");}}]);
@@ -87,7 +89,7 @@
      when somebody comes up to him he stops, and looks at him, until that one goes. */
   function attend(d){
     const p=P().pos,h=hour();for(const t of F.towns){
-      const m=mayor(t.id);if(!m)continue;const D=hypot(m.pos.x-p.x,m.pos.z-p.z);if(D>140||K.upset(m)||m.ko>0){if(m._chair){m._chair=0;if(!K.upset(m))E().free(m);}continue;}
+      const m=mayor(t.id);if(!m||F.taken&&F.taken.now&&F.taken.now.i===t.id)continue;const D=hypot(m.pos.x-p.x,m.pos.z-p.z);if(D>140||K.upset(m)||m.ko>0){if(m._chair){m._chair=0;if(!K.upset(m))E().free(m);}continue;}
       if(D<(m._chair===2?9:6.5)&&K.level(m)&&!P().driving&&!P().dead){m._chair=2;K.stand(m,p);continue;}
       if(h<7.5||h>=20.5){if(m._chair){m._chair=0;E().free(m);}continue;}
       const q=spot(t.id),far=hypot(m.pos.x-q.x,m.pos.z-q.z);if(far<(m._chair===1?1.6:1.1)){if(m._chair!==3){m._chair=3;K.stand(m,null);}}else if(m._chair!==3||far>3){m._chair=1;if((m._chairT=(m._chairT||0)-d)<=0){m._chairT=1.5;E().go(m,q.x,q.z);}}

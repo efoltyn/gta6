@@ -79,6 +79,8 @@
     // two clipped bushes at the porch, and at every size its flag to the right of the walk
     for(const e of [-1,1]){const x=e*(k===1?4.6:k===2?7.4:11);box("hedge",x,.5,p0+.9,k===1?1.6:3.4,1,1.1);K.solid(x-(k===1?.8:1.7),x+(k===1?.8:1.7),p0+.35,p0+1.45,0,.9);}
     const fx=k===1?6.2:k===2?8.4:10.5,fz=p0+(k===3?9:6),P=W(s,fx,fz);if(C.flags&&C.flags.pole){C.flags.pole(A.root,{x:P.x,y:0,z:P.z,height:q.pole,base:true,finial:k===3?"eagle":"ball",id:F.realm.id(s.i)});K.solid(fx-.4,fx+.4,fz-.4,fz+.4,0,3);}
+    // and on two small poles across the walk the flags of its friends (moves.js: a pact)
+    if(C.flags&&C.flags.pole)F.realm.of(s.i).allies.slice(0,2).forEach((a,n)=>{const x=-fx-n*2.6,w=W(s,x,fz);C.flags.pole(A.root,{x:w.x,y:0,z:w.z,height:q.pole*.66,base:true,finial:"ball",id:F.realm.id(a)});K.solid(x-.35,x+.35,fz-.35,fz+.35,0,3);});
     for(let i=0;i<k*2;i++)post((i%2?-1:1)*(wide+1),p0+4+Math.floor(i/2)*(k===3?6.4:9),2.9);
     // its name by the walk, on stone
     {const x=-(wide+3.6),z=HD-.6-(k>1?2.4:0),w=W(s,x,z+.22);box("stone",x,.75,z,4.2,1.5,.38);box("cap",x,1.56,z,4.5,.12,.56);K.solid(x-2.1,x+2.1,z-.2,z+.2,0,1.6);if(F.board)F.board(A,F.realm.name(s.i).toUpperCase(),3.8,.5,w.x,.86,w.z,s.ry,"#b9b2a3","#23272b");}
@@ -105,7 +107,7 @@
       const raise=()=>{
         const k=F.realm.size(s.i,"house")||1,q=shape(s,bd,k);
         const b=C.cityMakeBuilding&&C.cityMakeBuilding(A.root,bd.x,bd.z,bd.w,bd.d,q.st,WHITE,side,{facade:"house",stairs:q.st>1,fh:q.fh,dress:{style:q.style,body:WHITE,wall:WHITE}});if(!b)return;
-        lot.building=Object.assign(b,bd);lot.cx=bd.x;lot.cz=bd.z;s.built=k;s.desk=null;lot.ownPlan=PLAN[k];if(C.cityHouse&&C.cityHouse.furnish)C.cityHouse.furnish(b,lot);
+        lot.building=Object.assign(b,bd);lot.cx=bd.x;lot.cz=bd.z;s.built=k;s.key=key(s.i);s.desk=null;lot.ownPlan=PLAN[k];if(C.cityHouse&&C.cityHouse.furnish)C.cityHouse.furnish(b,lot);
         yard(A,s,k,q);
         // two of them behind his desk
         if(C.flags&&C.flags.staff)for(const e of [-1,1]){const w=W(s,e*1.75,FRONT-q.d+.55);C.flags.staff(A.root,{x:w.x,y:.14,z:w.z,flyX:-e*s.nz,flyZ:e*s.nx,id:F.realm.id(s.i)});}
@@ -118,15 +120,16 @@
 
   // ================================================================ it has grown, or shrunk: again, when nobody looks. Its far copy as well: he flies over the towns
   const afar=s=>{const b=s.plan,f=b.far;return!!(C.metroBuiltRedo&&C.metroBuiltRedo(s.lot,{x:b.x,z:b.z,y:0,w:b.w,d:b.d,storeys:f.storeys,fh:f.fh,color:f.color,facade:f.facade,masonry:f.masonry,isHouse:true,lived:true,roof:f.roof,style:f.style}));};
+  const key=i=>(F.realm.size(i,"house")||1)+"|"+F.realm.of(i).allies.slice(0,2).join();
   const due=new Set();F.realm.onSize.push((i,what)=>{if(what==="house"&&S[i])due.add(i);});
   let acc=0;
   if(C.onUpdate)C.onUpdate(48.32,dt=>{
     if((acc+=dt||0)<1.5)return;acc=0;const p=C.player&&C.player.pos;if(!p||g.mode&&g.mode!=="city")return;
     // (another life, another size: whoever stands there with the wrong one is built again as well)
-    for(const s of S)if(s&&s.built&&s.built!==F.realm.size(s.i,"house"))due.add(s.i);
-    for(const i of due){const s=S[i];const k=F.realm.size(i,"house")||1;if(!s.built||s.built===k){if(s.lot&&!s.built&&s.plan.size!==k){shape(s,s.plan,k);afar(s);}due.delete(i);continue;}
+    for(const s of S)if(s&&s.built&&s.key!==key(s.i))due.add(s.i);
+    for(const i of due){const s=S[i];const k=F.realm.size(i,"house")||1;if(!s.built||s.key===key(i)){if(s.lot&&!s.built&&s.plan.size!==k){shape(s,s.plan,k);afar(s);}due.delete(i);continue;}
       if(hyp(p.x-s.x,p.z-s.z)<95||C.leave&&C.leave.unseen&&!(C.leave.unseen({x:s.x,y:4,z:s.z})&&C.leave.unseen({x:s.lot.cx,y:7,z:s.lot.cz})))continue;
-      const had=s.built;s.built=0;shape(s,s.plan,k);afar(s);if(C.streamAgain&&s.job&&C.streamAgain(s.job))due.delete(i);else s.built=had;return;}
+      const had=s.built;s.built=0;if(s.plan.size!==k){shape(s,s.plan,k);afar(s);}if(C.streamAgain&&s.job&&C.streamAgain(s.job))due.delete(i);else s.built=had;return;}
   });
 
   // ================================================================ at the desk
@@ -145,11 +148,12 @@
   const NEXT=(i,what)=>{const Q=F.realm,k=Q.size(i,what),n=Q.STEPS[what][k];return n==null?0:Math.max(0,n-Q.of(i).put[what]);};
   let turn=0;
   function words(){
-    const s=near();if(!s)return null;const i=s.i,Q=F.realm,mine=Q.yours(i),set=[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}];
+    const s=near();if(!s){if(F.moves)F.moves.close();return null;}const i=s.i,Q=F.realm,mine=Q.yours(i)&&Q.of(i).over==null;{const p=mine&&F.moves?F.moves.page(i):null;if(p)return p;}const set=[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}];
     if(mine)for(const [what,word] of [["house","Fund house"],["base","Fund army"]]){const n=NEXT(i,what),sum=Math.min(Q.money(i),n||0,1e5);if(sum>=1000)set.push({id:"seat-"+what,label:word+" "+$(sum),fn(){const x=Q.put(i,what,sum);if(!x)return;if(C.sfx)C.sfx("coin");const left=NEXT(i,what);say(left?"Entered. "+$(left)+" more, and it is "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".":"Entered. They begin in the morning: "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".",5);}});}
+    if(mine&&F.moves)set.push({id:"seat-lands",label:"Countries",fn(){F.moves.open(i);}});
     return{name:mine?Q.short(i):Q.ruler(i).name,set};
   }
   F.deskWords=words;(C.dockWords=C.dockWords||[]).push(()=>C.touchMode===false?null:words());
   const I=C.interactions;if(I&&I.registerFixtures)I.registerFixtures({id:"seat-desk",kind:"seat-desk",prio:12,list:()=>{const s=near();return s?[{x:s.desk.x,y:.9,z:s.desk.z,i:s.i}]:null;},reach:()=>2.8,dot:()=>.2,name:()=>{const w=words();return w?w.name:"";},
-    verbs:[0,1,2].map(n=>({id:"seat-desk"+n,slot:["e","q","f"][n],prio:12-n,label:()=>{const w=words();return w&&w.set[n]?w.set[n].label:"";},canShow:()=>{const w=words();return!!(w&&w.set[n]);},onSelect:()=>{const w=words();if(w&&w.set[n])w.set[n].fn();}}))});
+    verbs:[0,1,2,3,4].map(n=>({id:"seat-desk"+n,slot:n?"q":"e",prio:12-n,label:()=>{const w=words();return w&&w.set[n]?w.set[n].label:"";},canShow:()=>{const w=words();return!!(w&&w.set[n]);},onSelect:()=>{const w=words();if(w&&w.set[n])w.set[n].fn();}}))});
 })(window.CBZ);

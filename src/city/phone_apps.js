@@ -528,6 +528,8 @@
     }
     gangs().forEach(function (gn) { out.push({ id: "gang:" + gn.id, name: gn.bossName, role: gn.name, kind: "gang" }); });
     if (me) foreignCountries().forEach(function (c) { const L = leaderOf(c.id); if (L) out.push({ id: "leader:" + c.id, name: L.display, role: countryName(c.id), kind: "leader" }); });
+    // (whoever else has people to ring: CBZ.phoneBook [{ contacts() -> rows, script(id) -> { line, choices } | null }], src/frontier/moves.js)
+    for (const B of CBZ.phoneBook || []) { try { for (const c of B.contacts() || []) out.push(c); } catch (e) {} }
     let air = null;
     try { air = CBZ.cityAirServices ? CBZ.cityAirServices() : null; } catch (e) { air = null; }
     // your assistant: brings a car or a helicopter you own (city/assistant.js)
@@ -633,6 +635,7 @@
     return s;
   }
   function scriptOf(id) {
+    for (const B of CBZ.phoneBook || []) { let s = null; try { s = B.script(id); } catch (e) { s = null; } if (s) return s; }
     const me = us(), Wr = W(), st = dissentStage();
     if (id === "general" && me && Wr) {
       const foe = enemy();
