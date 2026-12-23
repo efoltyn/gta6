@@ -100,7 +100,7 @@
     if(D.kerbs)kerbs(K,lay,x0,z0);
     // ---- out of the water for the winter: on blocks and shored up, the ladder still against her
     for(const [kind,x,z,ry,k] of D.hauled||[]){
-      const big=kind==="trawler",up=big?1.3:.78,T=thing(x,z,ry,up),G=thing(x,z,ry,0),[hw,hl]=BOATS[kind](T,k);
+      const big=kind==="trawler",up=big?1.3:.71,T=thing(x,z,ry,up),G=thing(x,z,ry,0),[hw,hl]=BOATS[kind](T,k);
       if(big){
         for(const q of [-4.4,-1.6,1.3,3.9]){G.box("pile",0,.17,q,1.7,.34,.36);G.box("wood",0,.47,q,1.2,.28,.32);}
         for(const s of [-1,1])for(const q of [-3.4,-.4,2.4]){G.beam("pile",s*3.05,.03,q,s*1.72,1.72,q,.15);G.box("wood",s*3.05,.03,q,.5,.06,.3);}

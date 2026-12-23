@@ -24,6 +24,12 @@
     return out;
   }
   F.along=along;
+  /* THE WALLS THAT STAND ON A LOT, not the lot: a shop in the row fills it to 15 cm,
+     one with a porch leaves two metres, and what is fixed to a wall (a meter, a hotel's
+     sign) was fixed to the lot's line and hung in the air. */
+  F.shellOf=(A,l)=>{const r=(A.lots||[]).find(q=>q.cx===l.cx&&q.cz===l.cz&&q.w&&q.d);const o=r?{w:r.w,d:r.d,at:0}:{w:l.w-1.5,d:l.d-1.5,at:0},q=r&&r.building&&r.building.door;
+    if(q)o.at=(q.x-l.cx)*-l.door.nz+(q.z-l.cz)*l.door.nx;                // (at: how far along the street its middle stands from the lot's)
+    return o;};
   /* A STREET'S THINGS ARE ONE DRAW. The kit makes a mesh a colour and a town asks
      for sixty colours. Whatever is plain paint (no picture, no glow, not see-through)
      goes into one mesh with its colour in the vertices; what casts no shadow into a
@@ -218,11 +224,11 @@
         K.box("gst",s*W,1.4,0,11,2.8,11);K.box("gst",s*W,12,0,9.4,19,9.4);K.box("gdk",s*W,21.7,0,10.8,1.2,10.8);for(let i=0;i<4;i++)for(const q of [-1,1]){K.box("gst",s*W+(i-1.5)*2.9,23.1,q*4.9,1.7,1.7,.9);K.box("gst",s*W+q*4.9,23.1,(i-1.5)*2.9,.9,1.7,1.7);}
         K.box("gst",s*W,22.4,0,9.6,.3,9.6);for(const y of [7,12.5,18])for(const q of [-1,1]){K.box("gbk",s*W,y,q*4.72,.7,2.3,.08);K.box("gbk",s*W+q*4.72,y,0,.08,2.3,.7);}for(const y of [5.2,10,15.4])K.box("gdk",s*W,y,0,9.7,.3,9.7);
         for(let j=0;j<9;j++)for(const q of [-1,1])K.box("gdk",s*W-4.3+(j%3)*3.1+(j>2?.7:0),3.4+j*1.9,q*4.71,1.5+(j%2)*.6,.75,.05);
-        K.solid(s*W-5.5,s*W+5.5,-5.5,5.5,0,22);K.cyl("gdk",s*W-s*3,26.2,0,.07,.07,6,6);K.box("gred",s*W-s*3+1.1,28.2,0,2.2,1.3,.04);
+        K.solid(s*W-5.5,s*W+5.5,-5.5,5.5,0,22);K.cyl("gdk",s*W-s*3,25.85,0,.07,.07,6.7,6);K.box("gred",s*W-s*3+1.1,28.2,0,2.2,1.3,.04);
       }
       // the arch: each stone as wide as its share of the curve, square to it
       const RX=15.2,RY=7.6,n=23;for(let i=0;i<n;i++){const p=q=>[Math.cos(q)*RX,Math.sin(q)*RY],a=i/n*Math.PI,b=(i+1)/n*Math.PI,[ax,ay]=p(a),[ex,ey]=p(b),L=Math.hypot(ex-ax,ey-ay),z=Math.atan2(ay-ey,ax-ex);K.box(i%2?"gst":"gdk",(ax+ex)/2,6.4+(ay+ey)/2,0,L*1.12,i===11?3.3:2.7,6.6,0,0,z);}
-      K.box("gst",0,17.2,0,29,3.4,6);K.box("gdk",0,19.05,0,29.4,.4,6.6);for(let i=0;i<9;i++)for(const q of [-1,1])K.box("gst",(i-4)*3.2,19.9,q*2.9,1.7,1.4,.7);for(let i=0;i<8;i++)K.box("giron",(i-3.5)*3.2,14.9,-1.2,.16,1.9-Math.abs(i-3.5)*.25,.16);
+      K.box("gst",0,17.2,0,29,3.4,6);K.box("gdk",0,19.05,0,29.4,.4,6.6);for(let i=0;i<9;i++)for(const q of [-1,1])K.box("gst",(i-4)*3.2,19.9,q*2.9,1.7,1.4,.7);for(let i=0;i<8;i++){const h=1.9-Math.abs(i-3.5)*.25;K.box("giron",(i-3.5)*3.2,15.7-h/2,-1.2,.16,h,.16);}
       K.box("gdk",0,17.3,3.05,7,2.2,.12);K.box("gst",0,17.3,3.14,6.2,1.5,.06);
       K.finish({gst:L.conc(0x958d7c),gdk:L.conc(0x6f695c),gbk:L.paint(0x14130f),gred:L.paint(0x8f2b22),giron:L.paint(0x23211f)},{});
       for(const s of [-1,1])F.lightAt?.(A,x0+m.x+s*12,4.6,z0+m.z+7,0);
@@ -231,7 +237,7 @@
     function mill(K,m){
       for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){K.bar("steel",m.x+a*1.5,0,m.z+b*1.5,m.x+a*.22,11,m.z+b*.22,.09,.09);}
       for(let j=1;j<6;j++){const y=j*1.8,s=1.5-1.28*y/11;for(const [a,b,c,d] of [[-1,-1,1,-1],[1,-1,1,1],[1,1,-1,1],[-1,1,-1,-1]]){K.bar("steel",m.x+a*s,y,m.z+b*s,m.x+c*s,y,m.z+d*s,.05,.05);const t=1.5-1.28*(y-1.8)/11;K.bar("steel",m.x+a*t,y-1.8,m.z+b*t,m.x+c*s,y,m.z+d*s,.04,.04);}}
-      for(let i=0;i<14;i++){const a=i/14*Math.PI*2,c=Math.cos(a),s=Math.sin(a);K.box("tinM",m.x+c*1.25,11.3+s*1.25,m.z+.55,.95,.34,.03,0,.3,a);}K.cyl("steel",m.x,11.3,m.z+.45,.14,.14,.3,10,Math.PI/2);K.box("steel",m.x,11.3,m.z-.9,.06,.06,2.6);K.box("redM",m.x,11.35,m.z-2.3,.04,.95,1.1);
+      for(let i=0;i<14;i++){const a=i/14*Math.PI*2,c=Math.cos(a),s=Math.sin(a);K.box("tinM",m.x+c*1.25,11.3+s*1.25,m.z+.55,.95,.34,.03,0,.3,a);}K.cyl("steel",m.x,11.3,m.z+.45,.14,.14,.3,10,Math.PI/2);K.box("steel",m.x,11.3,m.z-.9,.06,.06,2.6);K.box("steel",m.x,11.12,m.z,.5,.42,.56);K.box("redM",m.x,11.35,m.z-2.3,.04,.95,1.1);
       K.cyl("tinM",m.x+3.4,1.1,m.z,1.5,1.5,2.2,18);K.cyl("steel",m.x+3.4,2.24,m.z,1.56,1.56,.08,18);K.solid(m.x-1.4,m.x+1.4,m.z-1.4,m.z+1.4,0,2.4);K.solid(m.x+2,m.x+4.8,m.z-1.4,m.z+1.4,0,2.3);
     }
     // the smelter: 42 m of chimney seen from ten kilometres off, the hall it

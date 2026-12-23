@@ -351,7 +351,7 @@
       F.box("adobe", 0, WH + 0.35, CZ + s * (HW - 0.2), HW * 2, 0.7, 0.4); F.box("adobe", s * (HW - 0.2), WH + 0.35, CZ, 0.4, 0.7, HW * 2);
       for (let i = -4; i <= 4; i++) { F.box("adobe", i * 1.1, WH + 0.88, CZ + s * (HW - 0.2), 0.5, 0.36, 0.4); F.box("adobe", s * (HW - 0.2), WH + 0.88, CZ + i * 1.1, 0.4, 0.36, 0.5); }
     }
-    F.cyl("adobe", 0, WH + 0.9, CZ, 3.3, 3.4, 1.5, 8);
+    F.cyl("adobe", 0, WH + 0.82, CZ, 3.3, 3.4, 1.66, 8);
     { const g = new THREE.SphereGeometry(3.2, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 1.08, 1); g.translate(0, WH + 1.65, CZ); F.put("dome", g); }
     F.cyl("brass", 0, WH + 5.45, CZ, 0.05, 0.05, 0.9, 6); F.cyl("brass", 0, WH + 5.35, CZ, 0.16, 0.16, 0.16, 8);
     F.solid(-HW, HW, Z0, Z1, 0, WH + 1.2);
@@ -429,6 +429,7 @@
     F.box("white", 0, CY + 0.25, ZB, 1.5, 0.5, 1.5);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) F.box("white", sx * 0.6, CY + 1.2, ZB + sz * 0.6, 0.14, 1.4, 0.14);
     F.cyl("bell", 0, CY + 1.1, ZB, 0.16, 0.36, 0.5, 10);
+    F.box("white", 0, CY + 1.4, ZB, 1.2, 0.12, 0.12); for (const sz of [-1, 1]) F.box("white", 0, CY + 1.4, ZB + sz * 0.6, 1.2, 0.12, 0.12); F.box("white", 0, CY + 1.4, ZB, 0.12, 0.12, 1.2);      // (the beams it hangs from)
     { const g = new THREE.CylinderGeometry(0.02, 1.25, 1.3, 4, 1); g.rotateY(Math.PI / 4); g.translate(0, CY + 2.55, ZB); F.put("roof", g); }
     F.solid(-HW, HW, z0, z1, 0, WH + RH);
     // the porch: a slab and two steps, two posts, a little gabled roof; the door
