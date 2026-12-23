@@ -794,17 +794,44 @@
     }
     return n;
   }
-  // how far the nearest wall is from a point, of the first n in _near
-  function room(x, z, n) {
-    let m = 9; for (let i = 0; i < n; i++) { const c = _near[i], a = Math.max(c.minX - x, 0, x - c.maxX), b = Math.max(c.minZ - z, 0, z - c.maxZ), d = Math.hypot(a, b); if (d < m) m = d; }
-    return m;
+  // how far the nearest wall is from a point, of the first n in _near; or -1 once one is nearer than `least`
+  function room(x, z, n, least) {
+    let m = 81; const l2 = least > 0 ? least * least : 0;
+    for (let i = 0; i < n; i++) {
+      const c = _near[i], u = c.minX - x, v = x - c.maxX, p = c.minZ - z, q = z - c.maxZ, a = u > v ? u : v, b = p > q ? p : q, d = (a > 0 ? a * a : 0) + (b > 0 ? b * b : 0);
+      if (d < m) { if (d < l2) return -1; m = d; }
+    }
+    return Math.sqrt(m);
   }
-  // the point of a shut square where a man fits best, or null
+  /* the point of a shut square where a man fits best, or null. (Asked for a few thousand squares under one way out of a
+     corner: 35 ms of one step, 2026-12-23. The walls are fetched once for eight squares by eight; the nearest to a square's
+     middle says how far off a wall can still matter; and a point that is worse than the best so far is let go at the first
+     wall that says so. The same points as before.) */
+  const _blk = new Map(), _bd = new Float64Array(512);
+  function wallsRound(j, k) {
+    const key = (k >> 3) * 4096 + (j >> 3); let L = _blk.get(key);
+    if (!L) { const n = solidNear(cx(((j >> 3) << 3) + 3.5), cz(((k >> 3) << 3) + 3.5), 0.8 + STEP * 5.7); L = _near.slice(0, n); _blk.set(key, L); }
+    return L;
+  }
   function fits(id) {
     let q = _fit.get(id); if (q !== undefined) return q; q = null;
-    const x = cx(id % nx), z = cz((id / nx) | 0), n = solidNear(x, z, 0.8);
-    if (room(x, z, n) < 0.23) { _fit.set(id, null); return null; }      // (the best point of a square is a quarter of a metre from its middle)
-    let best = FIT; for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) { const u = x + i * 0.09, v = z + k * 0.09, d = room(u, v, n); if (d >= best + 0.001) { best = d; q = { x: u, z: v }; } }
+    const j = id % nx, k0 = (id / nx) | 0, x = cx(j), z = cz(k0), L = wallsRound(j, k0), N = Math.min(L.length, 512);
+    let m = 81, near = -1;
+    for (let i = 0; i < N; i++) {
+      const c = L[i], u = c.minX - x, v = x - c.maxX, p = c.minZ - z, t = z - c.maxZ, a = u > v ? u : v, b = p > t ? p : t, d = (a > 0 ? a * a : 0) + (b > 0 ? b * b : 0);
+      _bd[i] = d; if (d < m) { m = d; near = i; }
+    }
+    m = Math.sqrt(m);
+    if (m < 0.23) { _fit.set(id, null); return null; }      // (the best point of a square is a quarter of a metre from its middle)
+    let n = 0; const far2 = (m + 0.52) * (m + 0.52);          // (and no point of it is further than that from a wall it could be worse for)
+    if (near >= 0) _near[n++] = L[near];
+    for (let i = 0; i < N; i++) if (i !== near && _bd[i] <= far2) _near[n++] = L[i];
+    let best = FIT;
+    for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) {
+      if (m + 0.09 * Math.sqrt(i * i + k * k) < best) continue;        // (no point is further from every wall than its middle is and the way there)
+      const u = x + i * 0.09, v = z + k * 0.09, d = room(u, v, n, best);
+      if (d >= best + 0.001) { best = d; q = { x: u, z: v }; }
+    }
     _fit.set(id, q); return q;
   }
   // may a man walk this line, measured against the walls themselves
@@ -856,7 +883,7 @@
     if (Math.hypot(to.x - from.x, to.z - from.z) > 34) return null;
     if (!side) side = lockedIn(start, goal, CORNER) ? 1 : lockedIn(goal, start, CORNER) ? 2 : 0;
     if (!side) return null;
-    _fit.clear();
+    _fit.clear(); _blk.clear();
     let raw = side === 1 ? squeeze(from, to) : squeeze(to, from); if (!raw) return null; if (side === 2) raw.reverse();
     const out = []; let p = raw[0], i = 1;
     while (i < raw.length) { let j = i; while (j + 1 < raw.length && legClear(p.x, p.z, raw[j + 1].x, raw[j + 1].z)) j++; p = raw[j]; out.push({ x: p.x, z: p.z }); i = j + 1; }
