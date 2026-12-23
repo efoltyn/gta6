@@ -705,7 +705,7 @@
     // joystick's corner anchor now sits over its left-hand cells. A slot tap
     // must reach the slot, not start a walk.
     "#hotbar, #weaponStrip, " +
-    "#phone, #dashboard, button, [data-act], .iopt, .tpill, #cRadar, #minimap, #verbWheel, #prisonTrade";
+    "#phone, #dashboard, #originWheel, button, [data-act], .iopt, .tpill, #cRadar, #minimap, #verbWheel, #prisonTrade";
   const inUI = (t) => t && t.closest && t.closest(UI_SEL);
 
   // The stick's ANALOG reading, published for anything that flies. WASD are
@@ -774,6 +774,33 @@
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 ? r : null;
   }
+  function gunOut() {
+    return !!((CBZ.cityHasGun && CBZ.cityHasGun()) || (CBZ.fps && CBZ.fps.active && CBZ.fpsHasWeapon && CBZ.fpsHasWeapon()));
+  }
+  /* BY THE THUMB (css/campaign.css, css/interact_touch.css: .near). Answers and
+     a man's verbs stood 280 to 430 px from the corner the right thumb rests in.
+     On foot with no gun out they stand in an arc round the upper left of FIRE
+     instead; with a gun a slip would shoot him, at a wheel the dial is there.
+     Whoever puts them on the glass says come() when they appear and go() when
+     they are gone. The place is chosen ONCE, on appearing, with the measures of
+     that moment written on the element: a gun drawn or a slot more in the bag
+     moves nothing that already stands under a thumb. */
+  const HELD = ["--tb-lift", "--sv-right", "--sv-bottom"];
+  function wantNear() {
+    if (!enabled || !document.body || !CBZ.game || CBZ.game.mode !== "city" || document.body.classList.contains("tveh-on") || gunOut()) return false;      // (the disaster game's dock is where he likes it)
+    const P = CBZ.player;
+    return !!(P && !P.driving && !P._aircraft && !visibleRect(document.getElementById("tExit")));
+  }
+  CBZ.byThumb = {
+    want: wantNear,
+    come: function (el, never) {
+      const near = !never && wantNear(), root = document.documentElement;
+      el.classList.toggle("near", near);
+      for (const k of HELD) { const v = near ? root.style.getPropertyValue(k) : ""; if (v) el.style.setProperty(k, v); else el.style.removeProperty(k); }
+      return near;
+    },
+    go: function (el) { el.classList.remove("near"); for (const k of HELD) el.style.removeProperty(k); },
+  };
   function syncTouchFloor() {
     if (!enabled || (floorTick++ % 6)) return;
     const root = document.documentElement;
@@ -800,7 +827,7 @@
        (190 px at most), and on a phone held upright it then ends at 24 px: over the middle of the
        ring he walks with. When it reaches that far it stands above the ring. */
     const sv = visibleRect(document.getElementById("survVerbs")), st = visibleRect(document.getElementById("tstick"));
-    if (sv && st && sv.left < st.left + st.width * 0.7 && sv.right > st.left) bottom = Math.max(bottom, Math.round(innerHeight - st.top + 8));
+    if (sv && st && !document.getElementById("survVerbs").classList.contains("near") && sv.left < st.left + st.width * 0.7 && sv.right > st.left) bottom = Math.max(bottom, Math.round(innerHeight - st.top + 8));
     // the column of a boat, a tank, a swimmer: ASTERN and the dial lay on the slots
     let tv = 0; const tr = document.getElementById("tveh");
     if (tr && hb && document.body.classList.contains("tveh-on") && !tr.classList.contains("tv-deck")) {
@@ -1859,8 +1886,7 @@
     // was never the problem; it correctly returns false until equippedWeapon()
     // finds something you own. First person now has to answer the same
     // question the city path does, via fpsmode's own ownership test.
-    const armed = !!((CBZ.cityHasGun && CBZ.cityHasGun()) ||
-      (CBZ.fps && CBZ.fps.active && CBZ.fpsHasWeapon && CBZ.fpsHasWeapon()));
+    const armed = gunOut();
     const sw = document.getElementById("tswap"), rl = document.getElementById("treload");
     if (sw) sw.style.display = armed ? "" : "none";
     if (rl) rl.style.display = armed ? "" : "none";

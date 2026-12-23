@@ -876,8 +876,9 @@ body.touch .dz-btn { top: calc(200px + env(safe-area-inset-top, 0px)); left: cal
 body.touch #tveh:not(.tv-deck) { bottom: calc(18px + var(--tv-lift, 0px) + env(safe-area-inset-bottom, 0px)); }
 /* the contracts: longer than the glass on its side, with "Close" 80 px under its edge, and rows of 30 px */
 #cityOrderBoard { max-height: calc(100vh - 24px); max-height: calc(100svh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
-body.touch #cityOrderBoard { min-width: min(380px, calc(100vw - 20px)) !important; }
+body.touch #cityOrderBoard { min-width: min(380px, calc(100vw - 20px)) !important; top: calc(50% + (env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 2) !important; max-height: calc(100svh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 body.touch #cityOrderBoard [data-act] { min-height: 44px !important; box-sizing: border-box; padding-top: 11px !important; }
+body.touch #cityOrderBoard [data-act="close"] { position: sticky; bottom: -2px; background: #0e1016; }      /* (it stood under two pages of work) */
 /* upright, their dial lay on the stick: it stands on top of the column, where the car's stands on the brake */
 @media (max-width: 560px) { body.touch #tveh:not(.tv-deck) #tvDial { right: 0; bottom: calc(100% + 10px); width: 104px; height: 104px; } }
 /* on the smallest one the rocket truck's line lay on the way out: beside the radar */

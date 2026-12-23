@@ -478,6 +478,13 @@ body.touch #title .origin-plane-btn{min-height:44px;}
   body.touch #title .card-box{padding-top:12px;}
   body.touch #title .hub-kicker{display:none;}
 }
+/* the pause card on a phone's side: a fourth button (city/origins.js: another of your lives) stands beside Settings */
+@media (max-height:480px){
+  #pause .card-box{flex-flow:row wrap;}
+  #pause .logo{flex:0 0 100%;}
+  #pause .btn{flex:0 0 100%; width:auto;}
+  #pause #settingsOpenBtn, #pause #pauseLivesBtn{flex:1 1 40%; padding:15px 6px; font-size:18px; letter-spacing:.08em;}
+}
 /* the prison's end on a phone's side: three answers under each other ran into the home bar */
 @media (max-height:480px){
   #escEnd .card-box{width:min(680px,92vw); flex-flow:row wrap; padding:12px 16px;}

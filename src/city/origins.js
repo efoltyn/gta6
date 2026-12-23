@@ -2599,6 +2599,7 @@
     fadeEl.style.cssText = "position:fixed;inset:0;z-index:70;background:#000;opacity:0;pointer-events:none;transition:opacity .45s ease;";
     document.body.appendChild(fadeEl);
     wheelEl.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("[data-shut]")) { closeWheel(); return; }
       const btn = e.target && e.target.closest ? e.target.closest("[data-char]") : null;
       if (btn) doSwitch(btn.getAttribute("data-char"));
     });
@@ -2634,10 +2635,26 @@
     wheelEl.innerHTML =
       "<div style='display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px'>" +
       "<b style='letter-spacing:.6px'>SWITCH CHARACTER</b>" +
-      "<span style='color:#8a93a3;font-size:12px'>[U] close</span></div>" + rows +
+      (CBZ.touchMode ? "<button type='button' data-shut='1' style='min-height:44px;padding:0 16px;margin:-6px -6px 0 0;border:1px solid #333c4b;border-radius:22px;background:#171b22;color:inherit;font:inherit;cursor:pointer'>Close</button></div>"
+        : "<span style='color:#8a93a3;font-size:12px'>[U] close</span></div>") + rows +
       "<div style='margin-top:7px;color:#8a93a3;font-size:11px;font-weight:500'>Everyone keeps their own money, gear and record, the city is shared.</div>";
   }
 
+  /* A PHONE HAS NO [U]. The way to another of your lives is on the pause card,
+     and only for whoever has one waiting: with a single life the card is what
+     it was. (systems/state.js asks when the card comes up.) */
+  CBZ.cityLivesOnPause = function () {
+    const menu = document.getElementById("pauseMenuBtn"); if (!menu || !menu.parentNode) return;
+    let b = document.getElementById("pauseLivesBtn"), other = false;
+    if (CBZ.touchMode && g.mode === "city" && !(CBZ.cityCampaignActive && CBZ.cityCampaignActive())) { const v = loadVault(), act = activeCharId(); for (const id in v.chars) if (v.chars[id] && id !== act && IDS[id]) other = true; }
+    if (!b) {
+      if (!other) return;
+      b = document.createElement("button"); b.type = "button"; b.id = "pauseLivesBtn"; b.className = "btn"; b.textContent = "Another life";
+      b.addEventListener("click", function (e) { e.preventDefault(); if (CBZ.resumeGame && CBZ.resumeGame()) openWheel(); });
+      menu.parentNode.insertBefore(b, menu);
+    }
+    b.style.display = other ? "" : "none";
+  };
   // THE STORIES ON THE TITLE ARE THE SAVE SLOTS: a tap switches lives and never
   // wipes one, and nothing on a card said which of them had been lived. Its
   // money stands under its name (systems/state.js asks when the title shows).

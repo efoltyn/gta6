@@ -564,6 +564,26 @@ body.touch .cine-deck { column-gap: 12px; }
 /* A PHONE ON ITS SIDE is 340 px high, and 244 + 21 of them were under the answers: a second row stood above the glass, and
    three long ones reached into the notch. There the middle of the bottom is free: between the stick and FIRE, over the bar. */
 @media (max-height: 480px) { body.touch .cine-prompt { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); width: min(980px, calc(100vw - 420px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); } body.touch .cine-deck { row-gap: 8px !important; } }
+/* BY THE THUMB: on foot, no gun out (systems/touch.js byThumb sets .near when they appear). The lowest answer ends left of the
+   jump button, the ones above it run out over it; the nearest stands 55 px from the edge of FIRE, 45 on a phone's side. Numbers:
+   tools/glass.mjs "asks" --reach. In a car it would lie on the dial. */
+@media (max-width: 560px) {
+  body.touch:not(.tveh-on) #cinePrompt.near { left: auto; right: 12px; width: calc(100vw - 24px); transform: none; bottom: calc(max(178px, 133px + var(--tb-lift, 0px)) + env(safe-area-inset-bottom, 0px)); align-items: flex-end; }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-deck { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 8px !important; }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-ans[data-row="0"], body.touch:not(.tveh-on) #cinePrompt.near .cine-timer { margin-right: 92px; }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-timer { width: min(240px, 50vw); }
+}
+@media (max-width: 560px) and (max-height: 600px) {      /* (there the ring he walks with reaches higher than the jump button: all of them stand above both) */
+  body.touch:not(.tveh-on) #cinePrompt.near { bottom: max(178px, 155px + var(--tb-lift, 0px)); }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-ans[data-row="0"], body.touch:not(.tveh-on) #cinePrompt.near .cine-timer { margin-right: 0; }
+}
+@media (max-height: 480px) {
+  body.touch:not(.tveh-on) #cinePrompt.near { left: auto; right: calc(14px + env(safe-area-inset-right, 0px)); transform: none; width: min(440px, calc(100vw - 230px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); align-items: flex-end; }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-deck { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-ans[data-row="0"], body.touch:not(.tveh-on) #cinePrompt.near .cine-timer { margin-right: 114px; }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-ans[data-row="1"] { margin-right: 82px; }
+  body.touch:not(.tveh-on) #cinePrompt.near .cine-ans[data-row="2"] { margin-right: min(82px, var(--tb-lift, 0px) * 4); }      /* (a full bag lifts the jump button into that row) */
+}
 @media (max-width: 720px) {
   .cine-ans { font-size: 15px; }
   .cine-sub { font-size: 16px; }
