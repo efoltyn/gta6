@@ -183,7 +183,7 @@
   // player) and it is drawn. Parked fixtures and wrecks sit dark.
   function lit(c) {
     // drawn = its own meshes or the instanced pools (city/carinstances.js)
-    if (!c || !c.pos || !c.group || (!c.group.visible && !c._proxy) || c.dead) return false;
+    if (!c || !c.pos || !c.group || (!c.group.visible && !c._proxy && !(c._farBody && CBZ.farForms && CBZ.farForms.has(c))) || c.dead) return false;
     if (c.lightsOff) return false;                 // switched off by whoever drives it (CBZ.carLights below)
     if (c.player) return true;
     if (c._propParked || c.abandoned || c._husk) return false;

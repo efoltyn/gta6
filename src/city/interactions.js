@@ -1520,6 +1520,9 @@
        look: false      wherever he looks (his line is in the water; the gun he stands at)
        rides: true      its ride counts as a word: nothing else tells of it. (A car has its own button on its door.)
        only: (t) =>     for which of them (a boat, a motorbike: a hull without doors has no such button) */
+  // (a heading says what one cannot see: whose flat it is, what the thing costs. That it is a couch one sees)
+  const PLAIN = /^(?:an? |the )?(?:bench|chair|couch|sofa|armchair|stool|seat|bed|double bed|door|front door|back door|container|wardrobe|closet|cupboard|cabinet|locker|dresser|drawers?|nightstand|fridge|table|desk|toilet|shower|bath|sink|window|bin|dumpster|trash can|ladder|gate|shelf|shelves|counter|stairs?|lift|elevator|light|lamp|radio|television|tv)s?$/i;
+  const unseen = function (t) { return PLAIN.test(String(t || "").trim()) ? "" : t; };
   const thingDock = { gen: -1, v: null, t: null };
   function thingNear() {
     if (thingDock.gen === scanGen) return thingDock.v;
@@ -1554,7 +1557,7 @@
       const c = cands[i]; if (!c.gunpoint || !c.t || !c.t.pos) continue; const q = lies(c.t.pos.x, c.t.pos.z); if (q.d >= bd || q.f < 0.75) continue;
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
       const L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && o.thumb !== false && !isHand(o); }).slice(0, 2); if (!L.length) continue;
-      bd = q.d; aimDock.v = { name: z.thumb === "last" ? "" : roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; aimDock.gen = -1; } }; }) };
+      bd = q.d; aimDock.v = { name: z.thumb === "last" ? "" : unseen(roleTitle(c)), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; aimDock.gen = -1; } }; }) };
     }
     return aimDock.v;
   }

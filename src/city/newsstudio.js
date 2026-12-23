@@ -34,12 +34,8 @@
        safety cables, aimed at the anchor; two LED panels in yokes on tripod
        stands where the old glowing boxes were.
      - THE VIDEO WALL: a curved LED wall of 0.5 m cabinets (seams, a frame, a
-       plinth) behind the desk. It shows the REAL CITY by the real light (the
-       game's downtown across the south harbour, drawn into a small texture
-       at most once per light, day and night, per session; once on a phone),
-       or, before there is a picture for that light and while downtown is not
-       standing to be seen, the channel's graphics by the hour. See "THE
-       VIDEO WALL'S PICTURE".
+       plinth) behind the desk. It shows downtown from the air as it stands
+       (city/aerial.js), by day or by night, painted a few strokes a picture.
    Lights: three directional and a hemisphere (no point or spot lights:
    core/lightpin.js budgets those for the world scene only).
 
@@ -48,21 +44,28 @@
    calls and triangles of the last studio picture (from the renderer) and the
    set's own counts.
 
-   THE PICTURE (one for every TV): two 512x288 WebGLRenderTargets, ping-
-   ponged. Each frame draws (1) the content, which is the studio, or the REAL
-   CITY seen from a field camera on a kerb near the player (a "field report"),
-   or nothing (the weather map is a full-frame graphic), then (2) newsroom's
-   overlay canvas (bug, lower third, headline, bottom line) on a screen quad
-   on top. The TV material then samples the target just drawn. Ping-pong is
-   why a TV inside a field shot never samples the target being written.
+   THE PICTURE (one for every TV): two 640x360 WebGLRenderTargets, ping-
+   ponged. Each frame draws, one over the other,
+     (1) what is behind: the studio with its anchor ("anchor"), or a canvas of
+         the channel's own (o.under: the weather map, a place from the air);
+     (2) whoever stands before it (o.stand: "reporter", "weather"): a person of
+         the game in a scene of their own, lit by the hour of the place, so the
+         reporter is in the picture of the street and never in the street;
+     (3) the channel's furniture: its overlay canvas, and the crawl, a strip
+         that slides without being painted again (o.strip).
+   The TV material then samples the target just drawn.
 
-   WHO DECIDES WHEN: city/newsroom.js. It calls render() only while a screen
-   is ON SCREEN and within 40 m, at 8 fps (anchor) or 5 fps (field). This file
-   never ticks on its own.
+   THE WORLD IS NEVER DRAWN A SECOND TIME FOR A SCREEN IN IT. A field camera on a
+   kerb did, some times a second, and the wall behind the desk once for each light:
+   a whole frame more each time, and into a target the card waits for every program
+   that is not linked (seconds). Both are drawn places now.
 
-   PUBLIC: CBZ.newsStudio = { ok, prepare(overlayTex) -> can it be drawn yet?,
-     render(shot, overlayTex, dt), say(text),
-     framing(kind), field(), fieldSpot, texture(), audit() }
+   WHO DECIDES WHEN: city/television.js. This file never ticks on its own.
+
+   PUBLIC: CBZ.newsStudio = { ok, prepare(go) -> can it be drawn yet? (go: and if
+     not, build the next piece), render(shot, overlayTex, dt,
+     {under, stand, strip}), say(text), framing(kind), stand(who, go) -> is he
+     there yet?, rehearse() (all of it, a piece a step: the menu), texture(), audit() }
 ============================================================ */
 (function () {
   "use strict";
@@ -70,24 +73,21 @@
   const THREE = window.THREE;
   if (!CBZ || !THREE) return;
 
-  const RW = 512, RH = 288;
+  const RW = 640, RH = 360;
   const VFOV = 26;                       // the studio lens (deg, vertical)
-  const FIELD_FOV = 52;
-  const FIELD_FAR = 320;
   const FLOOR = -0.18;                   // the studio floor; the riser top (the set floor) is 0
 
   const S = {
     built: false, failed: false, why: null,
-    scene: null, cam: null, fieldCam: null,
+    scene: null, cam: null,
     ov: null, ovCam: null, ovMat: null,
     rtA: null, rtB: null, front: null,
     anchors: {}, anchor: null, shift: null,
     framing: "desk",
-    wallCtx: null, wallTex: null, wallMat: null, wallRaw: false, wallNight: null, wallBox: null, wallShows: null,
-    cityRT: [null, null], cityHave: [false, false], cityCam: null, cityTry: -1e9, cityShots: 0, msCity: 0, msCityMax: 0, desk: null,
+    wallCtx: null, wallTex: null, wallMat: null, wallRaw: false, wallNight: null, wallBox: null, wallShows: null, wallJob: null, desk: null,
     setMeshes: 0, setTris: 0, chairMat: null,
-    renders: 0, fieldRenders: 0, ms: 0, msLast: 0, msField: 0, last: 0, calls: 0, tris: 0,
-    fieldSpot: null, say: null, firstKey: null,
+    renders: 0, ms: 0, msLast: 0, last: 0, calls: 0, tris: 0,
+    say: null, firstKey: null,
   };
 
   function ok() {
@@ -243,130 +243,27 @@
   }
 
   /* ---- THE VIDEO WALL'S PICTURE ------------------------------------------
-     THE REAL CITY when it can be seen: CBZ.scene drawn from a camera across
-     the south harbour from downtown, at the real hour, into the wall's own
-     target (THREE.screenTarget: the screen's tone curve, as cctv.js's
-     feeds). Taken the first time the wall needs a picture for this light,
-     never per frame. The city streams and far-culls what is
-     away from the player: from the Executive Mansion, 3.8 km out, a picture of
-     downtown is black sky and hollow towers. So it is taken only while
-     downtown is standing round the player (downtownStanding). Otherwise the
-     wall shows the city as last seen by the same light, or, before there is
-     one, the channel's graphics by the hour (paintWall); a TV on screen asks
-     again every few seconds of picture (a cheap check, no drawing).
-     COST. A shot is one more draw of the city, so there are few of them: at
-     most one per light (day, night) per session, and on a phone one per
-     session; into a small target (512 x 220, 320 x 138 on a phone), with a
-     1400 m far plane and the sun's shadow map left alone. The first shot
-     after the player reaches downtown can also pay for uploading buffers the
-     far-cull had evicted (whoever draws them first pays that). */
-  const WALL_W = 1024, WALL_H = 440;           // the wall is 7 x 3 m (the graphics canvas)
-  const CITY_FOV = 22;                          // the city camera (deg, vertical): a long lens across the water
-  function phone() { return CBZ.deviceClass === "phone"; }
-  function downtownStanding() {
-    const A = CBZ.city && CBZ.city.arena, C = CBZ.CITY && CBZ.CITY.center, P = CBZ.player, V = vantage();
-    if (!A || !C || !P || !P.pos || !V) return false;
-    // the camera must stand inside the sky dome (850 m round the player)
-    if (Math.hypot(P.pos.x - V.x, P.pos.z - V.z) > 600) return false;
-    const lots = A.lots || [];
-    let n = 0, up = 0;
-    for (let i = 0; i < lots.length; i++) {
-      const l = lots[i], b = l && l.building;
-      if (!b || Math.abs(l.cx - C.x) > 210 || Math.abs(l.cz - C.z) > 210) continue;
-      n++;
-      let p = b.group;
-      while (p && p.visible !== false && !p.isScene) p = p.parent;
-      if (p && p.isScene) up++;
-    }
-    return n >= 10 && up >= 0.85 * n;
+     Downtown from over the harbour, drawn from what stands there (city/aerial.js),
+     once for the day and once for the night, a few strokes a picture into the
+     wall's canvas; it goes to the card when it is whole. Where there is no city to
+     draw, the channel's graphics. */
+  const WALL_W = 1024, WALL_H = 440;           // the wall is 7 x 3 m (its canvas)
+  function* wallPieces() {
+    const C = CBZ.CITY && CBZ.CITY.center, nt = night(), A = CBZ.aerial, c = S.wallCtx; S.wallNight = nt;
+    if (!C || !A || !A.strokes) { paintWall(); return; }
+    try { yield* A.strokes(c, 0, 0, WALL_W, WALL_H, { x: C.x + 30, z: C.z - 40, r: 150, az: 0.3, dist: 250, h: 92, live: false, light: nt ? 0 : 1, t: 0 }); } catch (e) { paintWall(); return; }
+    // (it is a picture on a wall, behind somebody: bluer and darker than the day outside)
+    const g = c.createLinearGradient(0, 0, 0, WALL_H); g.addColorStop(0, nt ? "rgba(4,10,30,.30)" : "rgba(10,40,96,.42)"); g.addColorStop(1, nt ? "rgba(4,10,30,.12)" : "rgba(10,40,96,.26)"); c.fillStyle = g; c.fillRect(0, 0, WALL_W, WALL_H);
+    wallMark(c); S.wallShows = "city"; S.wallTex.needsUpdate = true;
   }
-  // 440 m south of downtown and 26 m up, across the water. The lens is aimed
-  // at the middle of downtown, which lands a little left of the wall's middle
-  // (behind the anchor), and tipped up so the rooftops and the sky fall in the
-  // lower half of the wall: the half the desk shot sees.
-  let _vant = null;
-  function vantage() {
-    if (_vant) return _vant;
-    const C = CBZ.CITY && CBZ.CITY.center;
-    if (!C) return null;
-    const x = C.x + 35, y = 26, z = C.z + 440, D = 440;
-    const tanH = Math.tan(THREE.MathUtils.degToRad(CITY_FOV / 2)) * WALL_W / WALL_H;
-    const yaw = Math.atan2(C.x - x, -(C.z - z)) - Math.atan((0.42 - 0.5) * 2 * tanH);   // bearing: 0 = north (-z)
-    _vant = { x: x, y: y, z: z, lx: x + Math.sin(yaw) * D, ly: y + D * Math.tan(THREE.MathUtils.degToRad(2.5)), lz: z - Math.cos(yaw) * D };
-    return _vant;
-  }
-  // one picture per light: [day, night]. A PHONE TAKES NONE: all that the harbour sees
-  // went to its GPU for this one picture behind a head on a screen, in one frame, 3.3 s
-  // of the 3.9; its wall shows the channel's own graphics.
-  function cityShot(k) {
-    const R = CBZ.renderer, sc = CBZ.scene;
-    if (!R || !sc || !S.wallMat || phone() || !downtownStanding()) return false;
-    return shoot(k);
-  }
-  const _clear = new THREE.Color();
-  function shoot(k) {
-    const R = CBZ.renderer, sc = CBZ.scene, V = vantage();
-    if (!R || !sc || !V) return false;
-    if (!S.cityRT[k]) {
-      const w = phone() ? 320 : 512, h = Math.round(w * WALL_H / WALL_W);
-      const t = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat });
-      t.texture.generateMipmaps = false;
-      if (S.wallRaw) THREE.screenTarget(t); else if (THREE.SRGBColorSpace != null) t.texture.colorSpace = THREE.SRGBColorSpace;
-      S.cityRT[k] = t;
-    }
-    if (!S.cityCam) S.cityCam = new THREE.PerspectiveCamera(CITY_FOV, WALL_W / WALL_H, 2, 1400);
-    const cm = S.cityCam;
-    cm.position.set(V.x, V.y, V.z); cm.lookAt(V.lx, V.ly, V.lz); cm.updateMatrixWorld(true);
-    const prevTarget = R.getRenderTarget(), prevAutoClear = R.autoClear, sm = R.shadowMap;
-    const prevAuto = sm ? sm.autoUpdate : false, prevNeeds = sm ? sm.needsUpdate : false;
-    const fog = sc.fog && sc.fog.isFog ? sc.fog : null, fn = fog ? fog.near : 0, ff = fog ? fog.far : 0;
-    R.getClearColor(_clear);
-    const prevAlpha = R.getClearAlpha();
-    const t0 = now();
-    let done = false;
-    try {
-      if (sm) { sm.autoUpdate = false; sm.needsUpdate = false; }       // the sun's shadow map is left as it is
-      // a clear day's haze over the harbour, not a phone's short draw distance;
-      // past the far plane, the haze's own colour
-      if (fog) {
-        if (ff < 1000) { fog.near = Math.max(fn, 480); fog.far = 1000; }
-        R.setClearColor(fog.color, 1);
-      }
-      R.setRenderTarget(S.cityRT[k]);
-      R.autoClear = true;
-      R.render(sc, cm);
-      done = true;
-    } catch (e) {
-      S.why = String(e && e.message || e);
-    } finally {
-      if (fog) { fog.near = fn; fog.far = ff; }
-      R.setClearColor(_clear, prevAlpha);
-      R.autoClear = prevAutoClear;
-      R.setRenderTarget(prevTarget || null);
-      if (sm) { sm.autoUpdate = prevAuto; sm.needsUpdate = prevNeeds; }
-    }
-    S.msCity = now() - t0;
-    if (S.msCity > S.msCityMax) S.msCityMax = S.msCity;
-    if (!done) return false;
-    S.cityHave[k] = true;
-    S.cityShots++;
+  // -> true while there is more of it
+  function wallStep(ms) {
+    if (!S.wallJob) { if (S.wallNight === night() && S.wallShows) return false; S.wallJob = wallPieces(); }
+    const t0 = now(); do { if (S.wallJob.next().done) { S.wallJob = null; return false; } } while (now() - t0 < ms);
     return true;
-  }
-  function showCity(k) {
-    const tex = S.cityRT[k].texture;
-    if (S.wallMat.map !== tex) { S.wallMat.map = tex; S.wallMat.needsUpdate = true; }
-  }
-  // the wall's picture for this hour: the city by this light (taken now if
-  // there is none yet and downtown can be seen), else the channel's graphics
-  function wallPicture() {
-    S.cityTry = _clock;
-    const nt = night(), k = nt ? 1 : 0;
-    if (S.cityHave[k] || cityShot(k)) { showCity(k); S.wallNight = nt; S.wallShows = "city"; return; }
-    if (S.wallShows !== "graphics" || S.wallNight !== nt) paintWall();
   }
   function paintWall() {
     S.wallShows = "graphics";
-    if (S.wallMat && S.wallMat.map !== S.wallTex) { S.wallMat.map = S.wallTex; S.wallMat.needsUpdate = true; }
     const c = S.wallCtx, W = WALL_W, H = WALL_H, nt = night();
     S.wallNight = nt;
     const bg = c.createLinearGradient(0, 0, 0, H);
@@ -393,6 +290,11 @@
     for (let i = -3; i <= 3; i++) { c.beginPath(); c.ellipse(gx, gy + i * gr * 0.27, Math.sqrt(Math.max(0, 1 - Math.pow(i * 0.27, 2))) * gr, 3, 0, 0, Math.PI * 2); c.stroke(); }
     for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(gx, gy, Math.abs(Math.cos(i * Math.PI / 6)) * gr + 1, gr, 0, 0, Math.PI * 2); c.stroke(); }
     c.beginPath(); c.arc(gx, gy, gr, 0, Math.PI * 2); c.stroke();
+    wallMark(c);
+    if (S.wallTex) S.wallTex.needsUpdate = true;
+  }
+  function wallMark(c) {
+    const W = WALL_W, H = WALL_H, B = S.wallBox || { anchorU: 0.42, markU: 0.2, rowV: 0.55 };
     // the channel's mark in the clear left of the anchor, at shoulder height
     const mx = W * B.markU, my = H * (1 - B.rowV), mw = W * (B.markW || 0.09), mh = mw * (WALL_W / WALL_H) * (3 / 7) * 0.36;
     c.fillStyle = "#c0392b"; c.fillRect(mx - mw / 2, my - mh / 2, mw, mh);
@@ -402,7 +304,6 @@
     c.fillStyle = "#ffffff"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("NEWS ONE", mx, my + 1);
     c.fillStyle = "rgba(255,255,255,.85)"; c.fillRect(mx - mw / 2, my + mh / 2 + 6, mw, 3);
     c.textAlign = "left";
-    if (S.wallTex) S.wallTex.needsUpdate = true;
   }
   // the desk's mark: the channel's name, backlit in a panel (painted once)
   function markTexture() {
@@ -426,7 +327,6 @@
     day:   { build: "f", outfit: "exec_navy", seed: "newsone|anchor|day" },
     night: { build: "m", outfit: "official_suit", seed: "newsone|anchor|night" },
   };
-  function buildAnchor(key) { const it = anchorPieces(key); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
   function* anchorPieces(key) {
     const A = ANCHORS[key];
     const fem = A.build === "f";
@@ -884,8 +784,7 @@
     ledStand(K, Math.max(cx + TL / 2 + 0.3, rx1 + 0.5), hc.z - 0.85, aim);
 
     // ---- the meshes: one per material ----
-    // the wall shows a canvas or a screen target with one material: both are
-    // raw sRGB bytes that the material decodes (THREE.screenTargetMap)
+    // the wall's canvas: raw sRGB bytes that the material decodes (THREE.screenTargetMap)
     const cv = document.createElement("canvas"); cv.width = WALL_W; cv.height = WALL_H;
     S.wallCtx = cv.getContext("2d");
     S.wallTex = new THREE.CanvasTexture(cv);
@@ -896,7 +795,7 @@
     wallMat.toneMapped = false;
     if (S.wallRaw) THREE.screenTargetMap(wallMat);
     S.wallMat = wallMat;
-    paintWall();
+    paintWall(); S.wallNight = null;                 // (till downtown is drawn)
     const parts = [
       K.mesh("set", vc(0.62, 0.05), "newsone-set"),
       K.mesh("gloss", vc(0.24, 0.08), "newsone-set-gloss"),
@@ -929,10 +828,12 @@
 
   /* THE STUDIO COMES IN PIECES. The first television in view built it, took the wall's
      picture of the city and drew the lot into a texture with ten programs nobody had
-     asked for: 3.9 s in one frame (2026-12-22, looks/r49/prog, frame 286). newsroom.js
-     asks prepare() once a tick now and keeps its flat picture until that says yes: a
-     piece of the building a call, then the programs, and the first picture when they
-     are linked. render() by itself still builds what is left of it at once. */
+     asked for: 3.9 s in one frame (2026-12-22, looks/r49/prog, frame 286). A piece is a
+     body, a suit, a desk: 10 to 60 ms on a phone, and nothing of that belongs into a
+     street he walks down. So it is all made in the menu while he reads (rehearse,
+     after all else is done there: city/mode.js lookRound), both anchors
+     and the two who stand; and in the game only when he sits down to watch and it is
+     not there. Until prepare() says yes the television paints the news flat. */
   let job = null, linked = null;
   function build() {
     while (buildStep()) {}
@@ -943,19 +844,30 @@
     if (!job) job = pieces();
     try { return !job.next().done; } catch (e) { S.failed = true; S.why = String(e && e.message || e); return false; }
   }
-  function prepare(overlay) {
+  let turns = 0;
+  function prepare(go) {
     if (S.ready || S.failed || !ok()) return true;                 // (render() has the last word)
+    if (!go || ++turns % 3) return false;                           // (a frame of the game between two pieces)
     if (!S.built) { buildStep(); return false; }
     if (!linked) {
-      if (overlay && S.ovMat.map !== overlay) { S.ovMat.map = overlay; S.ovMat.needsUpdate = true; }
       const ch = S.anchor && S.anchor.ch, H = CBZ.human;
       if (ch) { ch.group.visible = true; try { if (H.faceLod) H.faceLod(ch, true); if (H.faceMid) H.faceMid(ch, false); } catch (e) {} }     // (the lens is close: the near face)
       const ask = CBZ.shaderAskScene || function () { return function () { return true; }; };
-      linked = [ask(S.scene, S.cam, S.rtA), ask(S.ov, S.ovCam, S.rtA)];
+      S.strip.visible = true; linked = [ask(S.scene, S.cam, S.rtA), ask(S.ov, S.ovCam, S.rtA), ask(S.un, S.ovCam, S.rtA)]; S.strip.visible = false;
       return false;
     }
     for (const f of linked) if (!f()) return false;
     return (S.ready = true);
+  }
+  function* rehearse() {
+    if (S.failed || !ok() || CBZ.memory && CBZ.memory.tight) return;
+    const once = function (f) { let n = 0; return function () { return f() || ++n > 400; }; };
+    yield; { const f = once(function () { turns = 2; return prepare(true); }); while (!f()) yield; }
+    if (!S.built || S.failed) return;
+    while (wallStep(4)) yield;
+    for (const k in ANCHORS) while (!S.anchors[k] && !S.failed && nextAnchor(k)) yield;
+    for (const k of Object.keys(STANDS)) { const f = once(function () { return !STANDS[k] || stand(k, true); }); while (!f()) yield; }
+    idle();
   }
   function* pieces() {
       S.scene = new THREE.Scene();
@@ -963,7 +875,6 @@
       S.scene.background = new THREE.Color(0x05080f);
       S.cam = new THREE.PerspectiveCamera(VFOV, RW / RH, 0.1, 40);
       S.scene.add(S.cam);                         // facial.js reads its matrixWorld
-      S.fieldCam = new THREE.PerspectiveCamera(FIELD_FOV, RW / RH, 0.3, FIELD_FAR);
       const opts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat };
       S.rtA = new THREE.WebGLRenderTarget(RW, RH, opts);
       S.rtB = new THREE.WebGLRenderTarget(RW, RH, opts);
@@ -971,14 +882,21 @@
         rt.texture.generateMipmaps = false;
         if (THREE.SRGBColorSpace != null) rt.texture.colorSpace = THREE.SRGBColorSpace;   // like the canvas it replaces
       });
-      // the overlay pass: newsroom's canvas on a screen quad
+      // the overlay pass: the channel's canvas on a screen quad, the crawl on a strip under it
+      // (a picture in each from the first, a black one: with its first map a material is another program)
+      const none = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat); if (THREE.SRGBColorSpace != null) none.colorSpace = THREE.SRGBColorSpace; none.needsUpdate = true;
       S.ov = new THREE.Scene();
       S.ovCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-      S.ovMat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+      S.ovMat = new THREE.MeshBasicMaterial({ map: none, transparent: true, depthTest: false, depthWrite: false });
       S.ovMat.toneMapped = false;
       const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), S.ovMat);
-      q.frustumCulled = false;
+      q.frustumCulled = false; q.renderOrder = 2;
       S.ov.add(q);
+      S.stripMat = new THREE.MeshBasicMaterial({ map: none, depthTest: false, depthWrite: false }); S.stripMat.toneMapped = false;
+      S.strip = new THREE.Mesh(q.geometry.clone(), S.stripMat); S.strip.geometry.scale(0.5, 0.5, 1); S.strip.frustumCulled = false; S.strip.renderOrder = 1; S.strip.visible = false; S.ov.add(S.strip);
+      // and what is behind it all, when that is a canvas
+      S.un = new THREE.Scene(); S.unMat = new THREE.MeshBasicMaterial({ map: none, depthTest: false, depthWrite: false }); S.unMat.toneMapped = false;
+      const uq = new THREE.Mesh(q.geometry, S.unMat); uq.frustumCulled = false; S.un.add(uq);
       yield;
       // the set is built round whichever anchor is on shift first
       const first = yield* anchorPieces(shiftNow());
@@ -994,8 +912,7 @@
   function shiftNow() { const h = hour(); return h >= 5 && h < 17 ? "day" : "night"; }
   function useAnchor(key) {
     if (S.anchor && S.anchor.key === key) return;
-    let rec = S.anchors[key];
-    if (!rec) { try { rec = buildAnchor(key); } catch (e) { rec = null; } if (rec) S.anchors[key] = rec; }
+    const rec = S.anchors[key];
     if (!rec) return;
     if (S.anchor) {
       S.anchor.ch.group.visible = false;
@@ -1024,6 +941,15 @@
     if (S.say) rec.ch._say = S.say;
     aim();
   }
+  // whoever has the next shift comes in a piece a call. -> true while there is more to do
+  let coming = null;
+  function nextAnchor(key) {
+    if (!coming || coming.key !== key) coming = { key: key, it: anchorPieces(key) };
+    let q; try { q = coming.it.next(); } catch (e) { q = { done: true, value: null }; S.why = String(e && e.message || e); }
+    if (!q.done) return true;
+    coming = null; if (q.value) S.anchors[key] = q.value; else delete ANCHORS[key];
+    return false;
+  }
   function aim() {
     if (!S.anchor) return;
     const c = S.anchor.frame.cams[S.framing] || S.anchor.frame.cams.desk;
@@ -1047,55 +973,93 @@
     return out;
   }
 
-  /* ---- the field camera: a kerb near the player, looking down the street -- */
-  function groundY(x, z, fromY) {
-    try { if (CBZ.groundAt) { const y = +CBZ.groundAt(x, z, fromY); if (isFinite(y)) return y; } } catch (e) {}
-    try { if (CBZ.cityGroundHeightAt) return +CBZ.cityGroundHeightAt(x, z) || 0; } catch (e) {}
-    return 0;
+  /* ---- WHOEVER STANDS: the reporter before the place, the one before the map ----
+     One rig each, made the first time it is wanted, a piece a call, in a scene
+     that holds nothing else. The lens is fitted to the body: head and chest,
+     the person to one side (fx: 0 the left edge, 1 the right). */
+  const STANDS = {
+    reporter: { build: "m", outfit: "exec_suit", hairStyle: "short", seed: "newsone|reporter", fx: 0.76, tall: 1.18, mic: true },
+    weather: { build: "f", outfit: "official_suit", seed: "barometer|weather", fx: 0.83, tall: 1.34 },
+  };
+  const ST = { scene: null, cam: null, who: Object.create(null), job: null, sun: null, sky: null, rim: null, on: null, hue: [new THREE.Color(), new THREE.Color()] };
+  function standScene() {
+    if (ST.scene) return;
+    ST.scene = new THREE.Scene(); ST.scene.name = "newsone-stand"; ST.cam = new THREE.PerspectiveCamera(VFOV, RW / RH, 0.1, 30); ST.scene.add(ST.cam);
+    // as many lights of each kind as the studio has: the same programs draw both
+    ST.sky = new THREE.HemisphereLight(0xdfe9ff, 0x4a4438, 0.7); ST.scene.add(ST.sky);
+    const t = new THREE.Object3D(); t.position.set(0, 1.5, 0); ST.scene.add(t);
+    const L = function (hex, k, x, y, z) { const q = new THREE.DirectionalLight(hex, k); q.position.set(x, y, z); q.target = t; q.castShadow = false; ST.scene.add(q); return q; };
+    ST.sun = L(0xfff2dc, 1.2, -1.4, 3.2, 2.4); ST.fill = L(0xdce8ff, 0.4, 2.4, 1.8, 2.2); ST.rim = L(0xbfd4ff, 0.6, 0.8, 2.6, -2.6);
   }
-  function field() {
-    const P = CBZ.player;
-    if (!P || !P.pos) return null;
-    const px = P.pos.x, pz = P.pos.z, py = P.pos.y || 0;
-    const roads = CBZ.city && CBZ.city.roads;
-    const RG = CBZ.roadGraph;
-    const G = roads && RG && RG.of ? RG.of(roads) : null;
-    let spot = null;
-    for (let i = 0; i < 8 && !spot && G && RG.snap; i++) {
-      const a = Math.random() * Math.PI * 2, r = 35 + Math.random() * 60;
-      const s = RG.snap(G, px + Math.cos(a) * r, pz + Math.sin(a) * r);
-      if (!s || !G.segs[s.si]) continue;
-      const sg = G.segs[s.si];
-      if (sg.r && (sg.r.district === "highway" || sg.r.elevated || sg.r.bridge)) continue;
-      // stand on the kerb, look along the street toward the player's side
-      const nx = -sg.uz, nz = sg.ux, side = Math.random() < 0.5 ? 1 : -1;
-      const x = s.x + nx * sg.hw * 0.85 * side, z = s.z + nz * sg.hw * 0.85 * side;
-      let dx = sg.ux, dz = sg.uz;
-      if ((px - x) * dx + (pz - z) * dz < 0) { dx = -dx; dz = -dz; }
-      spot = { x: x, z: z, dx: dx, dz: dz };
-    }
-    if (!spot) {
-      const a = Math.random() * Math.PI * 2;
-      spot = { x: px + Math.cos(a) * 26, z: pz + Math.sin(a) * 26, dx: -Math.cos(a), dz: -Math.sin(a) };
-    }
-    const gy = groundY(spot.x, spot.z, py + 3);
-    spot.y = gy + 1.9;
-    // a slow pan across the street while the shot is up
-    spot.yaw = Math.atan2(spot.dx, spot.dz) + (Math.random() - 0.5) * 0.5;
-    spot.pan = (Math.random() < 0.5 ? 1 : -1) * 0.035;
-    spot.t = 0;
-    S.fieldSpot = spot;
-    return spot;
+  function* standPieces(key) {
+    standScene(); const D = STANDS[key], fem = D.build === "f", look = CBZ.heritageRoll ? CBZ.heritageRoll(null, D.seed) : null;
+    const body = { build: D.build, legs: 0x1d2433, torso: 0x1d2433, collar: 0x1d2433, arms: 0x1d2433, shoes: 0x16161a, skin: look ? look.skin : 0xc9a07a, hair: look ? look.hair : 0x2a1f18 };
+    if (look) { if (look.eye != null) body.eye = look.eye; body.nose = look.nose; body.lips = look.lips; body.eyeShape = look.eyeShape; }
+    if (fem) { body.longHair = true; body.hairStyle = D.hairStyle || "long"; } else body.hairStyle = look && look.bald ? "buzz" : D.hairStyle || "short";
+    const ch = CBZ.human.build(body); if (!ch || !ch.group) throw new Error("nobody to stand there"); yield;
+    try { CBZ.human.dress(ch, D.outfit); } catch (e) {} yield;
+    ch._facePlayer = true; ch.faceCamera = ST.cam; ch.group.name = "newsone-" + key; ST.scene.add(ch.group);
+    const R = { key: key, D: D, ch: ch, ready: false, mic: null };
+    if (D.mic) R.mic = microphone();
+    for (let i = 0; i < 24; i++) standStep(R, 1 / 30, i / 30, false); yield;
+    ch.group.updateMatrixWorld(true); _b.setFromObject(ch.head); R.hc = _b.getCenter(new THREE.Vector3());
+    const Fh = D.tall, Fw = Fh * RW / RH, d = Fh / 2 / Math.tan(THREE.MathUtils.degToRad(VFOV / 2)), cx = R.hc.x - (D.fx - 0.5) * Fw, cy = R.hc.y - 0.15 * Fh;
+    R.pos = new THREE.Vector3(cx, R.hc.y + 0.02, R.hc.z + d); R.at = new THREE.Vector3(cx, cy, R.hc.z);
+    ch.group.rotation.y = Math.atan2(R.pos.x - R.hc.x, d) * 0.8; yield;
+    standOn(R);
+    const H = CBZ.human; try { if (H.faceLod) H.faceLod(ch, true); if (H.faceMid) H.faceMid(ch, false); } catch (e) {}
+    const linked = CBZ.shaderAskScene ? CBZ.shaderAskScene(ST.scene, ST.cam, S.rtA) : null;
+    while (linked && !linked()) yield;
+    R.ready = true; return R;
   }
-  function aimField(dt) {
-    const s = S.fieldSpot;
-    if (!s) return false;
-    s.t += dt;
-    const yaw = s.yaw + s.pan * s.t, c = S.fieldCam;
-    c.position.set(s.x, s.y, s.z);
-    c.lookAt(s.x + Math.sin(yaw) * 10, s.y - 0.9, s.z + Math.cos(yaw) * 10);
-    c.updateMatrixWorld(true);
-    return true;
+  // a microphone with the channel's cube on it, in the right hand
+  function microphone() {
+    const K = new Kit();
+    K.cyl("m", 0x15161a, 0.013, 0.016, 0.17, 10, 0, 0, 0); K.put("m", 0x26282d, new THREE.SphereGeometry(0.031, 12, 9), 0, 0.105, 0);
+    K.box("m", 0xc21a22, 0.052, 0.05, 0.052, 0, 0.045, 0); for (const s of [-1, 1]) { K.box("m", 0xffffff, 0.034, 0.012, 0.001, 0, 0.05, s * 0.0265); K.box("m", 0xffffff, 0.001, 0.012, 0.034, s * 0.0265, 0.05, 0); }
+    const m = K.mesh("m", vc(0.55, 0.1), "newsone-mic"); m.matrixAutoUpdate = true; ST.scene.add(m); return m;
+  }
+  function standOn(R) {
+    ST.on = R; for (const k in ST.who) { const q = ST.who[k]; q.ch.group.visible = q === R; if (q.mic) q.mic.visible = q === R; }
+    ST.cam.position.copy(R.pos); ST.cam.lookAt(R.at); ST.cam.updateMatrixWorld(true);
+  }
+  const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3();
+  function standStep(R, dt, t, talk) {
+    const ch = R.ch, P = ch.parts, J = ch.low; try { CBZ.animChar(ch, 0, dt); } catch (e) {} if (!P || !J) return;
+    // now and then the free hand says it as well: up, open, down again
+    const cyc = 4.2, k = Math.floor(t / cyc), u = (t - k * cyc) / 1.9, q = talk && u < 1 ? Math.pow(Math.sin(Math.PI * u), 2) : 0;
+    if (R.mic) {
+      if (P.ra) P.ra.rotation.set(-0.50, 0.34, -0.06); if (J.ra) J.ra.rotation.set(-1.72, 0, 0);
+      if (P.la) P.la.rotation.set(-0.06 - q * 0.42, -0.1 * q, 0.07 + q * 0.12); if (J.la) J.la.rotation.set(-0.14 - q * 1.12, 0, 0);
+      if (ch.setHandPose) { try { ch.setHandPose("r", "grip"); ch.setHandPose("l", q > 0.35 ? "open" : "relaxed"); } catch (e) {} }
+    } else {
+      // the map is at her right hand: it goes out to it and rests there while she speaks of it
+      const m = talk && k % 3 !== 2 ? Math.min(1, Math.max(0, Math.sin(Math.PI * Math.min(1, (t - k * cyc) / 3.6)) * 1.6)) : 0;
+      if (P.ra) P.ra.rotation.set(-0.28 - m * 0.42, 0.16 - m * 0.5, -0.10 - m * 0.86); if (J.ra) J.ra.rotation.set(-1.32 + m * 0.72, 0, 0);
+      if (P.la) P.la.rotation.set(-0.26 - q * 0.14, -0.2, 0.10); if (J.la) J.la.rotation.set(-1.36 - q * 0.24, 0, 0);
+      if (ch.setHandPose) { try { ch.setHandPose("r", m > 0.3 ? "open" : "relaxed"); ch.setHandPose("l", "relaxed"); } catch (e) {} }
+    }
+    if (CBZ.human.clampArm) { try { CBZ.human.clampArm(ch); } catch (e) {} }
+    if (ch.neck) { const n = talk ? 0.05 * Math.sin(t * 2.2) * Math.max(0, Math.sin(t * 0.83)) : 0; ch.neck.rotation.set(0.01 + n + 0.012 * Math.sin(t * 0.29), 0.05 * Math.sin(t * 0.21), 0.02 * Math.sin(t * 0.17 + 1)); }
+    if (R.mic && J.ra) {
+      ch.group.updateMatrixWorld(true);
+      const grip = ch.sockets && (ch.sockets.thirdPersonWeapon || ch.sockets.rightHand) || J.ra; grip.getWorldPosition(_h1); if (R.hc) _h2.copy(R.hc); else ch.head.getWorldPosition(_h2); _h2.y -= 0.09; _h2.z += 0.17;
+      // out of the fist, up to the mouth
+      _dir.copy(_h2).sub(_h1).normalize(); _dir.y += 0.5; _dir.normalize(); R.mic.position.copy(_h1).addScaledVector(_dir, 0.045); R.mic.quaternion.setFromUnitVectors(_up, _dir);
+    }
+  }
+  function stand(key, go) {
+    if (!S.built || S.failed || !STANDS[key]) return false;
+    const R = ST.who[key]; if (R) return R.ready;
+    if (!go) return false;
+    if (!ST.job || ST.job.key !== key) { if (ST.job && ST.job.key !== key) return false; ST.job = { key: key, it: standPieces(key) }; }
+    try { const q = ST.job.it.next(); if (q.done) { ST.who[key] = q.value; standOn(q.value); ST.job = null; } } catch (e) { S.why = String(e && e.message || e); delete STANDS[key]; ST.job = null; }
+    return false;
+  }
+  // the light on them is the light of the place: the sun, or the lamp on the camera
+  function standLight(outside) {
+    const n = outside ? Math.max(0, Math.min(1, CBZ.nightAmount == null ? (night() ? 1 : 0) : CBZ.nightAmount)) : 0;
+    ST.sky.intensity = outside ? 0.85 - 0.62 * n : 0.7; ST.sun.intensity = outside ? 1.25 - 0.2 * n : 1.15; ST.sun.color.setHex(n > 0.5 ? 0xf3f6ff : 0xfff0d8); ST.sun.position.set(n > 0.5 ? 0.15 : -1.4, n > 0.5 ? 1.9 : 3.2, n > 0.5 ? 3 : 2.4); ST.fill.intensity = outside ? 0.35 * (1 - n) : 0.45; ST.rim.intensity = outside ? 0.35 + 0.5 * n : 0.8;
   }
 
   /* ---- speaking: the words on screen, read aloud by the anchor's mouth ---- */
@@ -1115,23 +1079,26 @@
   /* ---- ONE PICTURE ------------------------------------------------------ */
   let _clock = 0;
   function now() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
-  function render(shot, overlay, dt) {
+  function quad(tex) { S.unMat.map = tex; return S.un; }
+  function render(shot, overlay, dt, o) {
     if (!ok() || !build()) return null;
+    o = o || {};
     const R = CBZ.renderer;
     dt = Math.min(0.4, Math.max(0, dt || 0));
     _clock += dt;
-    const t0 = now(), shots0 = S.cityShots;
-    // the anchor on shift, the wall's picture by the hour (and, while the
-    // graphics are up, another try at the city every few seconds)
+    const t0 = now();
+    // the anchor on shift, the wall's picture by the hour
     if (shot === "anchor") {
       const sh = shiftNow();
-      if (sh !== S.shift) useAnchor(sh);
-      if (S.wallNight !== night() || (S.wallShows !== "city" && _clock - S.cityTry > 6)) wallPicture();
+      if (sh !== S.shift && ANCHORS[sh]) { if (S.anchors[sh]) useAnchor(sh); else if (o.go) nextAnchor(sh); }      // (till then the other one stays on)
+      wallStep(1.2);
       const ch = S.anchor.ch;
       ch.group.visible = true;
       step(S.anchor, dt, _clock, talking());
     } else if (S.anchor) S.anchor.ch.group.visible = false;
-    if (shot === "field" && !(CBZ.scene && aimField(dt))) shot = "weather";
+    const W0 = o.stand && ST.who[o.stand] && ST.who[o.stand].ready ? ST.who[o.stand] : null;
+    if (W0) { if (ST.on !== W0 || !W0.ch.group.visible) standOn(W0); W0.ch._say = S.say; standLight(o.stand === "reporter"); standStep(W0, dt, _clock, talking()); }
+    else if (ST.on) ST.on.ch.group.visible = false;
 
     const back = S.front === S.rtA ? S.rtB : S.rtA;
     const prevTarget = R.getRenderTarget();
@@ -1153,22 +1120,27 @@
         R.render(S.scene, S.cam);
         if (info) { S.calls = info.calls - c0; S.tris = info.triangles - n0; }
         R.toneMappingExposure = prevExp;
-      } else if (shot === "field") {
-        // Avoid expanding all culled city cars for a small background TV screen
-        // and skip live world RT re-renders while the player is driving fast.
-        const _sg = CBZ.sight ? CBZ.sight() : null;
-        if (!(_sg && _sg.speed > 6)) {
-          R.render(CBZ.scene, S.fieldCam);
-          S.fieldRenders++;
-        } else {
-          R.clear(true, true, false);
-        }
+      } else if (o.under) {
+        R.render(quad(o.under), S.ovCam);
       } else {
         R.clear(true, true, false);
       }
+      R.autoClear = false;
+      if (W0) {
+        R.clear(false, true, false);
+        if (CBZ.toneMappingOn) R.toneMappingExposure = CBZ.renderExposureBase || 1;
+        const bg = ST.scene.background; ST.scene.background = null; R.render(ST.scene, ST.cam); ST.scene.background = bg;
+        R.toneMappingExposure = prevExp;
+      }
       if (overlay) {
-        if (S.ovMat.map !== overlay) { S.ovMat.map = overlay; S.ovMat.needsUpdate = true; }
-        R.autoClear = false;
+        S.ovMat.map = overlay;
+        // the crawl: a long strip behind its own window in the overlay, slid along
+        const st = o.strip; S.strip.visible = !!st;
+        if (st) {
+          S.stripMat.map = st.tex;
+          S.strip.position.set((st.x + st.w / 2) / RW * 2 - 1, 1 - (st.y + st.h / 2) / RH * 2, 0); S.strip.scale.set(st.w / RW * 2, st.h / RH * 2, 1);
+          st.tex.repeat.set(st.w / st.long, 1); st.tex.offset.set(st.at / st.long, 0);
+        }
         R.render(S.ov, S.ovCam);
       }
       drawn = true;
@@ -1180,10 +1152,7 @@
       R.setRenderTarget(prevTarget || null);
       if (sm) { sm.autoUpdate = prevAuto; sm.needsUpdate = prevNeeds; }
     }
-    // the picture's own cost: a city shot taken in this call is counted apart (msCity)
-    const ms = Math.max(0, now() - t0 - (S.cityShots !== shots0 ? S.msCity : 0));
-    if (shot === "field") S.msField = S.msField ? S.msField * 0.8 + ms * 0.2 : ms;
-    else { S.ms = S.ms ? S.ms * 0.8 + ms * 0.2 : ms; S.msLast = ms; }
+    const ms = now() - t0; S.ms = S.ms ? S.ms * 0.8 + ms * 0.2 : ms; S.msLast = ms;
     S.renders++;
     S.last = CBZ.now || 0;
     if (!drawn) return null;
@@ -1191,7 +1160,7 @@
     return back.texture;
   }
   // nothing on screen: stop the face work (facial.js skips a hidden rig)
-  function idle() { if (S.anchor) S.anchor.ch.group.visible = false; }
+  function idle() { if (S.anchor) S.anchor.ch.group.visible = false; if (ST.on) ST.on.ch.group.visible = false; }
 
   CBZ.newsStudio = {
     ok: ok,
@@ -1201,33 +1170,20 @@
     say: say,
     talking: talking,
     framing: function (k) { if (k && k !== S.framing && (k === "desk" || k === "close")) { S.framing = k; aim(); } return S.framing; },
-    field: field,
-    fieldSpot: function () { return S.fieldSpot; },
+    stand: stand, rehearse: rehearse, ready: function () { return !!S.ready; },
     texture: function () { return S.front ? S.front.texture : null; },
     audit: function () {
       return {
         built: S.built, failed: S.failed, why: S.why, shift: S.shift, framing: S.framing,
-        anchors: Object.keys(S.anchors), renders: S.renders, fieldRenders: S.fieldRenders,
-        msStudio: +S.ms.toFixed(2), msLast: +S.msLast.toFixed(2), msField: +S.msField.toFixed(2), target: RW + "x" + RH + " x2",
+        anchors: Object.keys(S.anchors), ready: !!S.ready, renders: S.renders,
+        msStudio: +S.ms.toFixed(2), msLast: +S.msLast.toFixed(2), target: RW + "x" + RH + " x2",
         studioMeshes: S.scene ? (function () { let n = 0; S.scene.traverse(function (o) { if (o.isMesh && o.visible) n++; }); return n; })() : 0,
         // the last studio picture, as the renderer counted it, and the set alone
         drawCalls: S.calls, triangles: S.tris, setMeshes: S.setMeshes, setTriangles: Math.round(S.setTris),
         wall: S.wallShows ? S.wallShows + (S.wallNight ? " night" : " day") : null,
-        cityShots: S.cityShots, msCity: +S.msCity.toFixed(2), msCityMax: +S.msCityMax.toFixed(2),
+        stands: Object.keys(ST.who),
         fit: fit(),
       };
-    },
-    // harness hook only: take the wall's city picture again now (downtown must
-    // be standing) and say what it cost; a second call is the warm cost
-    _cityShot: function () {
-      if (!S.built || !downtownStanding()) return null;
-      const R = CBZ.renderer, info = R.info && typeof R.info.reset === "function" ? R.info.render : null, ar = R.info ? R.info.autoReset : true;
-      if (info) { R.info.autoReset = false; R.info.reset(); }
-      const k = night() ? 1 : 0, okk = shoot(k);
-      const out = { ok: okk, ms: +S.msCity.toFixed(2), calls: info ? info.calls : null, triangles: info ? info.triangles : null };
-      if (info) R.info.autoReset = ar;
-      if (okk) { showCity(k); S.wallNight = night(); S.wallShows = "city"; }
-      return out;
     },
   };
 })();

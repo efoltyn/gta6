@@ -457,7 +457,7 @@
   // ...or in its far form while it has no body (src/frontier/far_forms.js): somebody may be looking at it all the same
   function carShown(c) { return carDrawn(c) || !!(CBZ.farForms && CBZ.farForms.has(c)); }
   function seatCar(c, dt, extraY, near) {
-    const base = terrainSeat(c, near == null ? carDrawn(c) : !!near, dt || 0);
+    const base = terrainSeat(c, near == null ? carDrawn(c) || c._farBody === true : !!near, dt || 0);
     let y = base + (extraY || 0);
     let px = c._terrPitch || 0, rz = c._terrRoll || 0;
     const C = c._crash;
@@ -4042,7 +4042,7 @@
     this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
     this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._matSwapN = this._prevLaneIdx = this._sleep =
     this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
-    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farPass = this._home = this._proxyRec = this._wasShed =
+    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._home = this._proxyRec = this._wasShed =
     this._kerbParked = this._lotParked = this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned =
     this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
     this._luck = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp =
@@ -10572,17 +10572,17 @@
   }
   function takeBack(c) { const q = c._roll; q.on = false; if (Math.abs(c.pos.x - q.px) > 1.5 || Math.abs(c.pos.z - q.pz) > 1.5) return;          // (somebody has put it elsewhere)
     c.pos.x -= q.dx; c.pos.y -= q.dy; c.pos.z -= q.dz; c.heading -= q.dh; }
-  /* A PHONE DRAWS A CAR'S BODY WHILE THE CAR IS TWENTY POINTS LONG. Its simplified body is still thirteen thousand triangles,
+  /* A PHONE DRAWS A CAR'S BODY WHILE THE CAR IS TWENTY-FOUR POINTS LONG. Its simplified body is still ten thousand triangles,
      and it was drawn so out to the fog: 100,000 triangles and eighty draws of far traffic in one street (looks/r94). Its far
      form (src/frontier/far_forms.js: two hundred, all of them one draw) was already what stood at a kerb before a body was
-     built. Now it takes over by its size on the screen: 74 m with the phone held sideways, up to 160 m upright or through a
+     built. Now it takes over by its size on the screen: 65 m with the phone held sideways, up to 150 m upright or through a
      scope. Whoever has no far form, or a light bar on his roof, keeps his body as before. */
   let _bodyD2 = 1e9, _bodyF = -1;
   function bodyD2(c) {
     const FF = CBZ.farForms; if (CBZ.deviceClass !== "phone" || !FF || !FF.can || !FF.can(c)) return 1e12;
     if (_bodyF !== _vframe) {
       _bodyF = _vframe; const cam = CBZ.camera, ph = (window.innerHeight || 800) * ((cam && cam.zoom) || 1) / (2 * Math.tan(((cam && cam.fov) || 60) * Math.PI / 360));
-      const d = Math.max(70, Math.min(160, 4.6 * ph / 21)); _bodyD2 = d * d;
+      const d = Math.max(60, Math.min(150, 4.6 * ph / 24)); _bodyD2 = d * d;
     }
     return _bodyD2;
   }

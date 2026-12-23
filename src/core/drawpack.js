@@ -638,7 +638,8 @@
            r, y    a ball round all of it, and how high its middle is
            above   it lies flat on a roof: nothing of it for an eye below that roof
            part    { box: [w, h, d] | tube: [radius, length] or [rx, length, rz], at: [x, y, z], turn: [rx, ry, rz], hex, min, flat }
-                   min   metres: this part goes when it is thinner than half a pixel. flat: it lies on the ground, this deep
+                   min   metres: this part goes when that much is less than half a pixel; max: and this one comes then, in its place
+                   flat  it lies on the ground, this deep
                    or { geo, mat, key }: a shape of its own, one draw for each key. rgb: linear, for hex; srgb: hex is a paint, not a corner's colour
        CBZ.plainForms.clear()              a new world is being built: whoever is not in the scene any more is let go
      Only where the pack is: another camera, a tablet and a desk see the things themselves, as ever. */
@@ -660,14 +661,13 @@
       if (box) _sc.set(box[0], box[1], box[2]); else if (t) _sc.set(t[0] * 2, t[1], (t[2] || t[0]) * 2); else _sc.set(1, 1, 1);
       const at = p.at || [0, 0, 0], r = p.turn || [0, 0, 0]; _qq.setFromEuler(_e.set(r[0], r[1], r[2]));
       const h = p.hex == null ? 0xffffff : p.hex, k = p.rgb ? p.rgb : p.srgb ? _c.setHex(h).toArray() : [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];      // (the kits write their vertex colours as they stand)
-      return { q: q, e: new THREE.Matrix4().compose(_v.set(at[0], at[1], at[2]), _qq, _sc).elements.slice(), k: k, min: p.min || 0, flat: p.flat || 0 };
+      return { q: q, e: new THREE.Matrix4().compose(_v.set(at[0], at[1], at[2]), _qq, _sc).elements.slice(), k: k, min: p.min || 0, max: p.max || 0, flat: p.flat || 0 };
     });
     return (kind._made = { L: L, err: kind.err, reach: kind.reach || 1e6, r: kind.r || 1, y: kind.y || 0, above: !!kind.above });
   }
-  const isPhone = CBZ.deviceClass === "phone";
   CBZ.plainForms = {
     add: function (im, kind) {
-      if (!isPhone || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
+      if (CBZ.deviceClass !== "phone" || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
       const K = plainKind(kind); im.userData.packNear = kind.err; if (kind.above) im.userData.packAbove = 1;
       PL.src.push({ im: im, attr: im.instanceMatrix, col: im.instanceColor, n: im.count, K: K }); PL.epoch = -1; im.addEventListener("dispose", plainGone); return true;
     },
@@ -683,8 +683,8 @@
     PL.pools.forEach((q) => { q.n = 0; }); PL.n = 0; V.limit = 1e9; V.flim = V.fog;
     for (let s = 0; s < PL.src.length; s++) {
       const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!stands(im)) continue;
-      const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;
       const c = im._cellC; if (c && !seen(c.x, c.y, c.z, c.r, 1e6, true, false)) continue;
+      const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
       const near = nearOf(K.err), far = K.reach * V.eph / MIN_PX, N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
       for (let i = 0, o = 0; i < n; i++, o += 16) {
         let x = a[o + 12], y = a[o + 13], z = a[o + 14]; if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
@@ -692,7 +692,7 @@
         const sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]); if (!(sy > 1e-4) || !seen(x, y + K.y * sy, z, K.r * sy, 1e6, true, false)) continue;
         const d = Math.sqrt(d2), px = V.eph / d / MIN_PX;
         for (let p = 0; p < L.length; p++) {
-          const Q = L[p]; if (Q.min && Q.min * px < 1 || Q.flat && Q.flat * Math.abs(dy) / d * px < 1) continue;
+          const Q = L[p]; if (Q.min && Q.min * px < 1 || Q.max && Q.max * px >= 1 || Q.flat && Q.flat * Math.abs(dy) / d * px < 1) continue;
           const q = Q.q, t = q.n * 16, k = q.n * 3; if (t + 16 > q.M.length) { q.M = more(q.M, t + 16); q.K = more(q.K, k + 3); }
           const M = q.M, P = Q.e; for (let j = 0; j < 16; j += 4) { const u = P[j], v = P[j + 1], w = P[j + 2], g = P[j + 3]; M[t + j] = a[o] * u + a[o + 4] * v + a[o + 8] * w + a[o + 12] * g; M[t + j + 1] = a[o + 1] * u + a[o + 5] * v + a[o + 9] * w + a[o + 13] * g; M[t + j + 2] = a[o + 2] * u + a[o + 6] * v + a[o + 10] * w + a[o + 14] * g; M[t + j + 3] = g; }
           if (!flat0) { _m4.fromArray(M, t).premultiply(W).toArray(M, t); }
@@ -712,11 +712,7 @@
     return false;
   }
   // (a box is sent by its first three sides, CBZ.shape)
-  function halve(g) {
-    if (!g._cbzHalf) return; const s = g.boundingSphere;
-    const n = g._cbzSheet && s && Math.hypot(s.center.x - V.x, s.center.y - V.y, s.center.z - V.z) - s.radius > PANE_M ? g._cbzSheet : g._cbzHalf;
-    swapped.push(3, g, n, 0, 0); g.drawRange.count = n;
-  }
+  function halve(g) { if (g._cbzHalf) { swapped.push(3, g, 0, 0, 0); g.drawRange.count = g._cbzHalf; } }
 
   /* ---- what may be divided ------------------------------------------------- */
   const NOOP = THREE.Object3D.prototype.onBeforeRender;
@@ -1001,7 +997,7 @@
   }
   function again(L) {
     for (let i = 0; i < L.length;) {
-      if (L[i] === 3) { L[i + 1].drawRange.count = L[i + 2]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
+      if (L[i] === 3) { L[i + 1].drawRange.count = L[i + 1]._cbzHalf; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 0 && L[i + 1].userData.packPlain) { const im = L[i + 1], q = im.userData.packPlain; im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else if (L[i] === 2) { L[i + 1][L[i + 2]] = L[i + 4]["x_" + L[i + 2]]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }

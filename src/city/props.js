@@ -1012,7 +1012,7 @@
     K.hydrant.plain = { err: 0.05, reach: 0.4, r: 0.6, y: 0.4, parts: [
       { tube: [0.121, 0.67], at: [0, 0.34, 0], hex: 0x942921 }, { tube: [0.15, 0.05], at: [0, 0.675, 0], hex: 0x7a2019, min: 0.05 }, { tube: [0.105, 0.13], at: [0, 0.75, 0], hex: 0x962a21 },
       { tube: [0.05, 0.5], at: [0, 0.53, 0], turn: [0, 0, HP], hex: 0xb0776a, min: 0.09 }, { box: [0.155, 0.155, 0.13], at: [0, 0.47, -0.185], hex: 0xb58f82, min: 0.12 }, { tube: [0.165, 0.06], at: [0, 0.03, 0], hex: 0x6d1f19, min: 0.05 }] };
-    K.bin.plain = { err: 0.05, reach: 0.5, r: 0.6, y: 0.4, parts: [{ tube: [0.274, 0.72], at: [0, 0.36, 0], hex: 0x23362b }, { tube: [0.288, 0.075], at: [0, 0.745, 0], hex: 0x1c2c23, min: 0.07 }] };
+    K.bin.plain = { err: 0.08, reach: 0.5, r: 0.6, y: 0.4, parts: [{ tube: [0.274, 0.72], at: [0, 0.36, 0], hex: 0x23362b }, { tube: [0.288, 0.075], at: [0, 0.745, 0], hex: 0x1c2c23, min: 0.07 }] };
     K.meter.plain = { err: 0.05, reach: 0.25, r: 0.75, y: 0.7, parts: [
       { tube: [0.038, 1.03], at: [0, 0.515, 0], hex: 0x666c72 }, { box: [0.19, 0.235, 0.152], at: [0, 1.145, 0], hex: 0x3c4448 }, { tube: [0.096, 0.15], at: [0, 1.28, 0], turn: [HP, 0, 0], hex: 0x6d747a }, { box: [0.105, 0.105, 0.156], at: [0, 1.285, 0], hex: 0x2b3632, min: 0.1 }] };
     K.grate.plain = { err: 0.05, reach: 1.2, r: 0.9, parts: [{ box: [1.24, 0.018, 1.24], at: [0, 0.011, 0], hex: 0x2d2b29, flat: 1.24 }, { box: [1.12, 0.012, 1.12], at: [0, 0.018, 0], hex: 0x32281e, flat: 1.12 }] };
@@ -4118,7 +4118,7 @@
       if (GRAM && trunkItems.length) {
         if (CBZ.gpuOnlyAttrs) { CBZ.gpuOnlyAttrs(trunkGeo, ["normal", "color"]); CBZ.gpuOnlyAttrs(crownGeo, ["normal", "color"]); }
         KERB_SETS._trunk = HW.chunked("kerb-tree-trunk", trunkGeo, trunkM, trunkItems, { cast: true, maxDist: "sight",
-          plain: VKIT ? { err: 0.05, reach: 0.6, r: 1.6, y: 1.4, parts: [{ tube: [0.135, 1.4], at: [0, 0.7, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.105, 1.6], at: [0, 2.1, 0], rgb: [0.0998, 0.0488, 0.0183] }] } : null }).addTo(root);
+          plain: VKIT ? { err: 0.05, reach: 0.6, r: 1.6, y: 1.4, parts: [{ tube: [0.12, 2.9], at: [0, 1.45, 0], rgb: [0.0945, 0.0462, 0.0173] }] } : null }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS._trunk.meshes.length;
         for (let c = 0; c < 2; c++) {
           if (!crownItems[c].length) continue;

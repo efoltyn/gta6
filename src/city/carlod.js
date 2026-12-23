@@ -89,9 +89,12 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
 
-  const EPS = 0.03;                 // m: max geometric deviation of a LOD surface
-  const LOD_IN_PX = 0.75;           // EPS projects below this -> LOD
-  const LOD_OUT_PX = 1.0;           // EPS projects above this -> full detail again
+  // (a phone has two or three of its own pixels to a point, and a car is a third of the size on it: 5 cm, while that is under a point.
+  // The twin stands from 22 m on with the phone held sideways, 49 m upright, and under twenty-four points of length the far form)
+  const PH = CBZ.deviceClass === "phone";
+  const EPS = PH ? 0.05 : 0.03;     // m: max geometric deviation of a LOD surface
+  const LOD_IN_PX = PH ? 1.5 : 0.75;     // EPS projects below this -> LOD
+  const LOD_OUT_PX = PH ? 2.0 : 1.0;     // EPS projects above this -> full detail again
   const MIN_SAVE = 0.1;             // a LOD that saves < 10% of the tris is not worth a buffer (and a far-tier pool)
   const DEFAULT_K = 1080 / (2 * Math.tan(Math.PI / 6));   // 1080p / 60 deg, before a camera exists
 
