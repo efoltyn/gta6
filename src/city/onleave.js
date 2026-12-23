@@ -48,7 +48,7 @@
   }
   function come(l, b) {
     const w = CBZ.cityErrand && CBZ.cityErrand.wayIn ? safe(function () { return CBZ.cityErrand.wayIn(l); }, null) : null, q = w && w.inside; if (!q || !unseen(q.x, q.z, 22)) return; const nx = w.nx || 0, nz = w.nz || 0;
-    B.lot = l; B.men = []; B.out = B.armed = null; B.battle = b; B.said = 0;
+    B.lot = l; B.men = []; B.out = B.armed = null; B.battle = b; B.said = 0; B.outSaid = B.no = false;
     for (let i = 0; i < 3; i++) {
       const s = (i - 1) * 0.9, x = q.x + nx * (1.2 + i * 0.5) + nz * s, z = q.z + nz * (1.2 + i * 0.5) - nx * s, gun = i === 1 && soldFor !== b.war + ":" + b.n, p = man(x, z, { src: "war:leave", armed: gun, weapon: gun ? "Rifle" : null, floorY: l.building.y0 || l.building.baseY || 0 }); if (!p) continue;
       p.milRank = "private"; p.organization = "military"; B.men.push(p); if (gun) { B.armed = p; wireGun(p); }
@@ -72,8 +72,9 @@
   // ---- the way out of town ----------------------------------------------------------------------------
   function wireRide(p, b) {
     const I = CBZ.interactions; if (!I || !I.registerFor) return;
-    I.registerFor(p, { id: "leave-ride", offer: true, slot: "e", prio: 52, campaignSafe: true, label: keep("Give a ride " + money(RIDE)), canShow: function () { return !gone(p) && !R && !p.rage; }, onSelect: function () {
-      R = { p: p, x: p.pos.x, z: p.pos.z, t: T, told: false }; rodeFor = b.war + ":" + b.n; p.staffPost = null; p.companion = true; p._leaveRide = true; p.state = "walk"; say(p, "Any road that doesn't go up there. I pay when we're out."); } });
+    I.registerFor(p, { id: "leave-ride", offer: true, slot: "e", prio: 52, campaignSafe: true, label: keep("Accept"), canShow: function () { return !gone(p) && !R && !p.rage && B.outSaid && !B.no; }, onSelect: function () {
+      R = { p: p, x: p.pos.x, z: p.pos.z, t: T, told: false }; rodeFor = b.war + ":" + b.n; p.staffPost = null; p.companion = true; p._leaveRide = true; p.state = "walk"; say(p, "Any road but that one."); } });
+    I.registerFor(p, { id: "leave-no", offer: true, slot: "i", prio: 51, campaignSafe: true, label: keep("Reject"), canShow: function () { return !gone(p) && !R && !p.rage && B.outSaid && !B.no; }, onSelect: function () { B.no = true; say(p, "Then you never saw me."); } });
   }
   function ride() {
     const p = R.p, P = you(); if (gone(p) || p.rage || !p.companion) { if (p) { p.companion = false; p._leaveRide = false; } R = null; return; }
@@ -85,7 +86,7 @@
 
   function speak(P) {
     if (T < sayT || CBZ.player.driving) return; const b = B.battle, L = [];
-    if (B.out && !R && !gone(B.out) && d2(B.out.pos, P) < 6 && !B.outSaid) { B.outSaid = true; sayT = T + 8; say(B.out, "You've got a car? I'm not going back up there."); return; }
+    if (B.out && !R && !gone(B.out) && d2(B.out.pos, P) < 6 && !B.outSaid) { B.outSaid = true; sayT = T + 8; say(B.out, "I won't go back up there. Drive me out of town. " + money(RIDE) + "."); return; }
     if (b.ours > 0) L.push("We left " + b.ours + " up there. I knew " + (b.ours > 4 ? "four" : "one") + " of them."); else L.push("Nobody of ours fell. Nobody. Drink."); if (b.theirs > 0) L.push(b.theirs > b.ours ? "They had it worse. " + b.theirs + " of them, on the road." : b.theirs + " of theirs lie up there too."); L.push(b.won ? "We held them. This time." : b.lost ? "They're further down that road than they were yesterday." : "And nobody moved a metre.");
     if (B.said >= L.length) return; let q = null, bd = 6; for (const p of B.men) { if (gone(p) || p.rage || p.state === "flee") continue; const d = d2(p.pos, P); if (d < bd) { bd = d; q = p; } } if (!q) return; say(q, L[B.said++]); sayT = T + 10;
   }
