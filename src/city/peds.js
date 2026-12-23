@@ -5520,11 +5520,13 @@
     return roleHash(ped, 0x51EE) >= 0.1;
   }
   CBZ.cityInForNight = inForNight;
-  // the floor behind his door, if a man can stand there: he goes in at it like anybody, and is out of sight in there
-  function behindDoor(door, y) {
-    if (!door || !(door.nx || door.nz)) return null;
-    const x = door.x + (door.nx || 0) * 1.8, z = door.z + (door.nz || 0) * 1.8;
-    return probeBlocked(x, z, y || 0) ? null : { x: x, z: z };
+  // his front door as he sees it: the step before it, and the floor behind it if a man can stand there (he goes in
+  // at it like anybody, and is out of sight in there). The door's own record is a point 1.6 m inside the wall on a
+  // city block and 1.6 m outside it in a town: the wall is cityLotFront's.
+  function frontDoor(lot, y) {
+    const f = CBZ.cityLotFront ? CBZ.cityLotFront(lot) : null, d = lot.building.door; if (!f) return { x: d.x, z: d.z, inn: null };
+    const q = { x: f.x - f.ox * 1.9, z: f.z - f.oz * 1.9 };
+    return { x: f.x + f.ox * 1.0, z: f.z + f.oz * 1.0, inn: probeBlocked(q.x, q.z, y || 0) ? null : q };
   }
 
   // pick a destination weighted by the ped's archetype + the time of day.
@@ -5539,8 +5541,8 @@
       if (h && !h.demolished) {
         const door = h.building && h.building.door;
         if (door && phase === "night" && inForNight(ped)) {
-          const inn = ped._noKey > (CBZ.now || 0) ? null : behindDoor(door, ped.pos.y);
-          if (inn || Math.hypot(ped.pos.x - door.x, ped.pos.z - door.z) > 3) return { x: door.x, z: door.z, enter: true, home: true, inn: inn };
+          const f = frontDoor(h, ped.pos.y), inn = ped._noKey > (CBZ.now || 0) ? null : f.inn;
+          if (inn || Math.hypot(ped.pos.x - f.x, ped.pos.z - f.z) > 3) return { x: f.x, z: f.z, enter: true, home: true, inn: inn };
           // (at his door with somebody looking, and no way in to be seen taking: once round the corner, and he tries again)
           return stroll(ped, A, 120);
         }
@@ -5741,26 +5743,22 @@
   /* THE TOWN WALKS ON ITS PAVEMENTS. A far errand went by way of the middle of the junction nearest to it, and to
      that in a straight line: along the carriageway and through the centre of every crossroads. By the corners of
      the blocks now: along his own block to its corner, over the crossing, on along the same side of the street,
-     round the corner where he has to turn, and to the door. In his own block he crosses nothing. */
+     round the corner where he has to turn, and to the door. In his own block he crosses nothing. A point he
+     reaches over a roadway says so (`over`: 1 going along x, 2 along z; `free`: no lights there): move() waits. */
   CBZ.cityByCorners = function (px, pz, goal, A) {
     const X = A.xLines, Z = A.zLines, WX = A.xWidths, WZ = A.zWidths, P = [];
     if (!(X && Z && WX && WZ && X.length > 1 && Z.length > 1)) { P.push(goal); return P; }
     const at = (L, v) => { let k = 0; while (k < L.length - 2 && v >= L[k + 1]) k++; return k; };
     const i = at(X, px), j = at(Z, pz), gi = at(X, goal.x), gj = at(Z, goal.z); if (i === gi && j === gj) { P.push(goal); return P; }
     const o = 1 + (rng() - 0.5) * 0.7, lo = (L, W, k) => L[k] + W[k] / 2 + o, hi = (L, W, k) => L[k + 1] - W[k + 1] / 2 - o;
-    const side = (L, W, k, v) => Math.abs(v - lo(L, W, k)) < Math.abs(v - hi(L, W, k)) ? lo(L, W, k) : hi(L, W, k);
+    // the end of block k that is nearer to v: 0 its low side, 1 its high one
+    const side = (L, W, k, v) => (Math.abs(v - lo(L, W, k)) < Math.abs(v - hi(L, W, k)) ? 0 : 1), pos = (L, W, k, s) => (s ? hi(L, W, k) : lo(L, W, k));
+    const free = (a, b) => { const q = A.intersections && A.intersections[a * Z.length + b]; return !!(q && q.noSignal); };
+    const alongX = (from, to, row, s) => { for (let k = from; k !== to; k += to > from ? 1 : -1) { const up = to > from, z = pos(Z, WZ, row, s), f = free(up ? k + 1 : k, row + s); P.push({ x: pos(X, WX, k, up ? 1 : 0), z: z }); P.push({ x: pos(X, WX, k + (up ? 1 : -1), up ? 0 : 1), z: z, over: 1, free: f }); } };
+    const alongZ = (from, to, col, s) => { for (let k = from; k !== to; k += to > from ? 1 : -1) { const up = to > from, x = pos(X, WX, col, s), f = free(col + s, up ? k + 1 : k); P.push({ x: x, z: pos(Z, WZ, k, up ? 1 : 0) }); P.push({ x: x, z: pos(Z, WZ, k + (up ? 1 : -1), up ? 0 : 1), over: 2, free: f }); } };
     // along x first or along z first: either way is a walk
-    const xFirst = gi !== i && (gj === j || rng() < 0.5);
-    const zRun = gj > j ? hi(Z, WZ, j) : gj < j ? lo(Z, WZ, j) : side(Z, WZ, j, pz), xRun = gi > i ? hi(X, WX, i) : gi < i ? lo(X, WX, i) : side(X, WX, i, px);
-    if (xFirst) {
-      P.push({ x: gi > i ? hi(X, WX, i) : lo(X, WX, i), z: zRun });
-      if (gj === j) P.push({ x: gi > i ? lo(X, WX, gi) : hi(X, WX, gi), z: zRun });
-      else { const x = side(X, WX, gi, goal.x); P.push({ x: x, z: zRun }); P.push({ x: x, z: gj > j ? lo(Z, WZ, gj) : hi(Z, WZ, gj) }); }
-    } else {
-      P.push({ x: xRun, z: gj > j ? hi(Z, WZ, j) : lo(Z, WZ, j) });
-      if (gi === i) P.push({ x: xRun, z: gj > j ? lo(Z, WZ, gj) : hi(Z, WZ, gj) });
-      else { const z = side(Z, WZ, gj, goal.z); P.push({ x: xRun, z: z }); P.push({ x: gi > i ? lo(X, WX, gi) : hi(X, WX, gi), z: z }); }
-    }
+    if (gi !== i && (gj === j || rng() < 0.5)) { alongX(i, gi, j, gj > j ? 1 : gj < j ? 0 : side(Z, WZ, j, pz)); alongZ(j, gj, gi, side(X, WX, gi, goal.x)); }
+    else { alongZ(j, gj, i, gi > i ? 1 : gi < i ? 0 : side(X, WX, i, px)); alongX(i, gi, gj, side(Z, WZ, gj, goal.z)); }
     P.push(goal);
     return P;
   };
@@ -8539,7 +8537,7 @@
       // (as near as the wall lets him is there, too: his errand was a door he could not get into, and he stood a metre from it for good)
       if (pdx * pdx + pdz * pdz <= pass * pass || (ped.path.length === 1 && ped._mv && ped._mv.arrived && pdx * pdx + pdz * pdz < 5)) {
         ped.path.shift();
-        if (ped.path.length) ped.target.set(ped.path[0].x, 0, ped.path[0].z);
+        if (ped.path.length) { ped.target.set(ped.path[0].x, 0, ped.path[0].z); ped._kerb = ped.path[0].over ? 0.01 : 0; }
         else {
           ped.path = null;
           // "goes in" (hidden a few seconds, then back out) ONLY where nobody
@@ -8551,7 +8549,18 @@
         }
       }
     }
-    if (!order && CBZ.pedNav) CBZ.pedNav.step(ped, dt);
+    /* AT THE KERB. Who comes to a crossing waits there for the walk, facing the road, by the rule the crowd waits by
+       (streetlife.js mayCross: the cars have had their red, and there is time to get over); no lights, he looks and
+       goes. Once over he does not dawdle. Whoever runs, fights or walks by order does not ask. */
+    const legOver = !order && ped.path && ped.path[0] && ped.path[0].over && (st === "walk" || st === "wander") ? ped.path[0] : null;
+    if (ped._kerb > 0) {
+      ped._kerb += dt;
+      const L = CBZ.streetLife;
+      if (!legOver || lod >= 2 || ped._boardRun || ped._vHurryT > 0 || !L || !L.mayCross || L.mayCross(legOver.over, ped._kerb, legOver.free) || ped._kerb > 16) ped._kerb = 0;
+      else { spd = 0; faceTo(ped, legOver.x, legOver.z, 0.3); }
+    }
+    if (legOver && !(ped._kerb > 0) && spd > 0) spd = Math.max(spd, 1.55);
+    if (!order && !(ped._kerb > 0) && CBZ.pedNav) CBZ.pedNav.step(ped, dt);
     const gx = order ? order.x : ped.target.x, gz = order ? order.z : ped.target.z;
     const dx = gx - ped.pos.x, dz = gz - ped.pos.z, dist = Math.hypot(dx, dz);
     if (ped.pause > 0) ped.pause -= dt;
