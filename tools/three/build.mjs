@@ -250,7 +250,7 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // dispose does inside three, without telling the game's own listeners.
   ["build/three.module.js",
     "function WebGLAttributes( gl ) {\n",
-    "const _cbzCard = globalThis.__cbzCard || ( globalThis.__cbzCard = { t: 0, g: null, o: null, put: null, take: null, w: null, bare: 0, lost: null } );\nfunction WebGLAttributes( gl ) {\n\n\tconst _cbzK = {};\n", 1, "card: the list"],
+    "const _cbzCard = globalThis.__cbzCard || ( globalThis.__cbzCard = { t: 0, g: null, o: null, put: null, take: null, w: null, bare: 0, lost: null, keep: null, force: false } );\nfunction WebGLAttributes( gl ) {\n\n\tconst _cbzK = {};\n", 1, "card: the list"],
   ["build/three.module.js",
     "\t\t\tbuffers.set( attribute, createBuffer( attribute, bufferType ) );\n\n\t\t} else if ( data.version < attribute.version ) {",
     "\t\t\tif ( attribute.array === null || attribute.array === undefined ) { // CBZ: neither here nor on the card (a shape that lost its corners, below)\n\n\t\t\t\t_cbzCard.bare ++;\n\t\t\t\treturn;\n\n\t\t\t}\n\n\t\t\tconst made = createBuffer( attribute, bufferType );\n\t\t\tbuffers.set( attribute, made );\n\t\t\tmade.at = _cbzCard.t; made.k = _cbzK;\n\t\t\tif ( _cbzCard.put !== null ) _cbzCard.put( made, attribute );\n\n\t\t} else if ( ( data.at = _cbzCard.t, data.version < attribute.version ) ) {", 1, "card: put, and drawn now"],
@@ -285,7 +285,7 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\t\t\tif ( attribute === undefined ) { // CBZ: drawn without; asked again in the next frame\n\n\t\t\t\t\t\tif ( _cbzCard.lost !== null ) _cbzCard.lost( object, geometry, geometryAttribute, name );\n\t\t\t\t\t\tif ( programAttribute.locationSize === 1 ) {\n\n\t\t\t\t\t\t\tif ( name === 'color' || name === 'instanceColor' ) gl.vertexAttrib4f( programAttribute.location, 1, 1, 1, 1 );\n\t\t\t\t\t\t\telse if ( name === 'normal' ) gl.vertexAttrib4f( programAttribute.location, 0, 1, 0, 1 );\n\n\t\t\t\t\t\t}\n\n\t\t\t\t\t\tcurrentState.attributesNum = - 1;\n\t\t\t\t\t\tcontinue;\n\n\t\t\t\t\t}", 1, "lost arrays: drawn without a normal, a colour, a uv"],
   ["build/three.module.js",
     "\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\tbuffers.delete( attribute );",
-    "\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\tbuffers.delete( attribute );\n\t\t\tif ( _cbzCard.take !== null ) _cbzCard.take( data, attribute );", 1, "card: take"],
+    "\t\t\tif ( _cbzCard.keep !== null && _cbzCard.keep( data, attribute, gl ) === true ) return; // CBZ: the only copy (core/heldpack.js)\n\n\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\tbuffers.delete( attribute );\n\t\t\tif ( _cbzCard.take !== null ) _cbzCard.take( data, attribute );", 1, "card: take"],
   ["build/three.module.js",
     "\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );",
     "\t\t\t_cbzCard.g = buffergeometry; _cbzCard.o = null; _cbzCard.w = object;\n\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );", 1, "card: whose buffers (a shape)"],

@@ -1167,7 +1167,7 @@
     const out = [];
     for (let i = 0; i < regs.length; i++) {
       const g = regs[i];
-      if (!g || g.underlay) continue;                       // ownership underlay, not a place
+      if (!g || g.underlay || g.astride) continue;          // ownership underlay, not a place; a border post stands across its road and does not end it
       if (CONNECTOR_RE.test(g.name || "")) continue;        // a causeway IS a road
       const s = shapeOf(g, g.name || "?");
       if (s) out.push(s);

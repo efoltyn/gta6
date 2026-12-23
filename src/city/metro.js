@@ -574,7 +574,7 @@
     for (const s of P.streets) {
       if (s.k !== "art" && s.k !== "rural") continue;
       const lanes = s.k === "art" ? 2 : 1;
-      const ovSpans = (ov[s.id] || []).map(function (o) { const l = o.ramp || 90; return [Math.max(s.a0, o.a0 - l), Math.min(s.a1, o.a1 + l), l]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
+      const ovSpans = (ov[s.id] || []).map(function (o) { const l = o.ramp || 90; return [Math.max(s.a0, o.a0 - l), Math.min(s.a1, o.a1 + l), l, !!o.interchange]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
       const brSpans = (br[s.id] || []).map(function (b) { return [Math.max(s.a0, b.a0), Math.min(s.a1, b.a1)]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
       const pts = [s.a0, s.a1];
       for (const sp of ovSpans) pts.push(sp[0], sp[1]);
@@ -590,7 +590,7 @@
         if (!elevated && !bridge && a1 - a0 <= 8) continue;
         const prev = pieces[pieces.length - 1];
         if (prev && prev.elevated === elevated && prev.bridge === bridge && Math.abs(prev.a1 - a0) < 1e-2) prev.a1 = a1;
-        else pieces.push({ a0: a0, a1: a1, elevated: elevated, bridge: bridge, ramp: over ? over[2] : 0 });
+        else pieces.push({ a0: a0, a1: a1, elevated: elevated, bridge: bridge, ramp: over ? over[2] : 0, slips: !!(over && over[3]) });
       }
       for (const p of pieces) {
         const len = p.a1 - p.a0, mid = (p.a0 + p.a1) / 2;
@@ -605,7 +605,7 @@
         };
         // the piece over a freeway carries its approach ramps (90 m, or what the plan gave it)
         // (CBZ.roadDeckY reads y/ramp: flat at y, straight ramps at the ends)
-        if (p.elevated) { rec.elevated = true; rec.y = 7.6; rec.ramp = p.ramp || 90; }
+        if (p.elevated) { rec.elevated = true; rec.y = 7.6; rec.ramp = p.ramp || 90; if (p.slips) rec.slips = true; }       // (slips: a diamond, four ramps down to the freeway: metro_ground.js. The other bridges only cross it)
         if (p.bridge) rec.bridge = true;
         out.push(rec);
       }
