@@ -265,7 +265,7 @@
   const cellKey = (ix, iy, iz, k) => ((ix & 4095) << 20) | ((iz & 4095) << 8) | ((iy < 0 ? 0 : iy > 31 ? 31 : iy) << 3) | k;
   const more = (a, n) => { if (a.length >= n) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 
-  const STAND = () => CBZ.CONFIG.DRAW_PACK_STAND !== false, LETS = () => CBZ.CONFIG.DRAW_PACK_LETS !== false && !!SH.gl && !!cardList();
+  const STAND = () => CBZ.CONFIG.DRAW_PACK_STAND !== false, LETS = () => CBZ.CONFIG.DRAW_PACK_LETS === true && !!SH.gl && !!cardList();
   const PT = new Table(); let pI = new Float32Array(4096), pC = new Int32Array(1024), pS = new Float64Array(1280);
   function buildPool(im, rec) {
     GROW = im.userData.packGrow || 0;
@@ -974,7 +974,9 @@
        WHO   a pool of plain Lambert or Basic material, solid; or one out of a texture page of pedinstance.js, whose cloth is
              the page and whose slot on it comes with each instance. One list for each cloth, each kind of side, and one each for
              what moves and what stands, so that standing things are not sent again in every picture.
-     Another camera draws the pools themselves. ?cfg_DRAW_PACK_LETS=0: every pool draws itself, as before. */
+     Another camera draws the pools themselves. ?cfg_DRAW_PACK_LETS=1 turns it on.
+     OFF SINCE DEC 23: flowers laid at a gate stood there as the heads of traffic signals (a shape that joins the table later
+     was read from another's place). Every pool draws itself, until a list proves each new shape. */
   const LET = 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 65535, SHAPE_MAX = 3000;
   const LT = { tex: { value: null }, d: null, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0 };
   const LOOK_L = { position: 1, normal: 1, color: 1, uv: 1, bodyFx: 1 };
