@@ -78,21 +78,8 @@
       &&all.every(l=>{const ax=l.door.x,az=l.door.z,dx=l.laneTarget.x-ax,dz=l.laneTarget.z-az,q=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-ax-dx*q,z-az-dz*q)>1.3+r;})
       &&lay.lanes.every(s=>s.pts.every(p=>Math.hypot(p[0]-x,p[1]-z)>s.half+(s===own?.4:1.6)));
 
-    // ---- the shops nobody opened: the shell, planks across the glass and the door
-    F.hulks?.(A,lay.dead.filter(l=>l.hulk));                                 // (whole derelict blocks: hulks.js)
-    lay.dead.forEach((l,k)=>{
-      if(l.hulk&&F.hulks)return;
-      const deep=!!l.door.nz,w=l.w-1,d=l.d-1,side=l.door.nz<0?0:l.door.nz>0?1:l.door.nx<0?2:3;
-      const raise=()=>{
-        const b=C.cityMakeBuilding(A.root,l.cx,l.cz,w,d,1,(D.biome==="desert"?[0x9a8258,0x8d7a5c,0xa08a66]:[0x5a4238,0x64574c,0x4c4a48])[k%3],side,{retail:true,stairs:false,dress:D.biome==="desert"?{style:"mainstreet",flavor:"desert"}:{style:"brick"}});
-        if(!b||!C.outskirts?.Frame)return;
-        const L=C.outskirts.mats(),half=(deep?w:d)/2,out=(deep?d:w)/2+.07,K=new C.outskirts.Frame(A.root,l.cx+l.door.nx*out,0,l.cz+l.door.nz*out,Math.atan2(l.door.nx,l.door.nz));
-        for(let r=0;r<6;r++)for(const s of [-1,1])K.box((r+k+(s>0?1:0))%3?"plank":"plankB",s*half*.48,.42+r*.44,.02+.02*(r%2),half*.98,.26,.035,0,0,.035*((r*7+k*3+(s>0?2:0))%5-2));
-        K.solid(-half,half,-.05,.1,0,3);
-        K.finish({plank:L.paint(0x6d6047),plankB:L.paint(0x594d3a)},{});
-      };
-      if(C.sliceAt)C.sliceAt({minX:l.cx-12,maxX:l.cx+12,minZ:l.cz-12,maxZ:l.cz+12},raise,{name:"dead shop "+town.name+" "+k});else raise();
-    });
+    // ---- the shops nobody opened, the tenements, blocks and warehouses: real shells with a door and a bare inside (hulks.js)
+    F.derelicts?.(A,town,lay);
 
     // ---- what is only here
     if(D.mine)C.outskirts?.mineHead?.({root:A.root,x:x0+D.mine.x,y:0,z:z0+D.mine.z,ry:D.mine.ry||0});
