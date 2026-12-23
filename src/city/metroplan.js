@@ -2965,7 +2965,11 @@
     // one per freeway leg (never two within 1.2 km on one leg)
     (function pickInterchanges() {
       const byFw = {};
-      for (const o of P.overpasses) if (o.k === "art") (byFw[o.over + "|" + o.fwAt] = byFw[o.over + "|" + o.fwAt] || []).push(o);
+      // (a freeway that only country roads cross, along a city's edge, needs its way in too: the capital had three
+      // bridges over the Valley Highway and no ramp on any of them)
+      const legOf = function (o) { return o.over + "|" + o.fwAt; }, big = new Set();
+      for (const o of P.overpasses) if (o.k === "art") big.add(legOf(o));
+      for (const o of P.overpasses) if (o.k === "art" || (o.k === "rural" && !big.has(legOf(o)))) (byFw[legOf(o)] = byFw[legOf(o)] || []).push(o);
       for (const key in byFw) {
         const list = byFw[key].slice().sort(function (p, q) {
           const pp = p.axis === "x" ? { x: p.at, z: p.fwAt } : { x: p.fwAt, z: p.at };
