@@ -43,13 +43,29 @@
     14:["Keep out of Ash Alley after dark. They are not bad people. They are hungry.","School is out at three. Mind how you drive.","Up on Crown Hill the lawns have more light than the Bottoms has rooms."],
     15:["The burner goes day and night. You will smell of it till Sunday.","Past the last lamp it is only forest, and there are wolves in it.","One street, one mill, one bar. You choose the order."]};
   // what he did elsewhere and people talk about: told by two of them, then it is old
-  const D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
+  const Q=n=>F.first&&F.first[n]||null,R=n=>Q(n)&&Q(n).s||"",D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
     ["nell",14,()=>!!(F.first&&F.first.nell==="friend"),"You drove Nell down from the White House road. She says you can hold a wheel. From her that is a medal."],
     ["nellrob",14,()=>!!(F.first&&F.first.nell==="robbed"),"That was Nell's truck. We all know that truck."],
     ["light",3,()=>!!(D("vane")&&D("vane").light),"There is a light on Vane Rock again. I was a child when it went out."],
     ["vane",3,()=>!!(D("vane")&&D("vane").gone),"The old lady on the rock is gone. Thirty years of dinners for a dead man, and now nobody lays the table."],
     ["holub",12,()=>!!(D("renner")&&(D("renner").done||0)>=2),"You do things for Holub. Then I have not seen you."],
-    ["hunt",12,()=>!!(D("renner")&&D("renner").hunt),"There were two men here asking what you look like. I said I had never seen you. I had."]];
+    ["hunt",12,()=>!!(D("renner")&&D("renner").hunt),"There were two men here asking what you look like. I said I had never seen you. I had."],
+    // the north road and the desert road (north_road.js, desert_road.js): what they came to
+    ["caleb",15,()=>R("north")==="home","Caleb Reeve eats at his sister's table. We have all seen it, and nobody has seen anything."],
+    ["calebout",8,()=>/out|home/.test(R("north")),"They count them every morning. Since the wall it is one short, and every morning they count again."],
+    ["calebtold",8,()=>R("north")==="told","The yard is half empty. Somebody went to the gate and told them something. Fifteen hundred, they say that pays."],
+    ["powder",9,()=>/out|home/.test(R("north")),"That was our powder, the wall in Red Bluff. Otto has not said a word about it. That is how you know."],
+    ["bendlit",11,()=>F.first&&F.first.desert&&F.first.desert.light>day(),"The bulbs are burning. My wife sat outside last night and read a newspaper. Only because she could."],
+    ["eddie",7,()=>/over|paid/.test(R("desert")),"Nora Pike laughed the other day. The whole yard stopped to look."],
+    ["eddiedead",7,()=>R("desert")==="dead","Nora does not ask the drivers any more whether they have seen a tanker."],
+    // and what one hears of them somewhere else, before one has been there
+    ["saw",14,()=>day()>=2&&!R("north"),"If you have a car: the woman at the saw in Timberline pays for a load of planks to Red Bluff. Nobody wants to drive it."],
+    ["saw2",2,()=>!R("north"),"At the mill in Timberline she has a load for Red Bluff and nobody to take it. It is only planks. It is where they go."],
+    ["dark",4,()=>!Q("desert"),"I came through Copper Bend at night. Not one bulb along the road. The woman in the diner would pay for fuel, if anybody brought it."],
+    ["dark2",14,()=>day()>=3&&!Q("desert"),"There is a town down by the smelter that has no light. Four drums of fuel would do it. Mesa Verde has plenty."],
+    ["tanker",7,()=>!/free|over|paid|dead/.test(R("desert")),"Nora's brother drove a tanker down the desert road. The road is still there."],
+    ["rock",13,()=>!(D("vane")&&D("vane").light),"From the orchard you used to see a light out at sea, west of Westhaven. My mother set the clock by it."],
+    ["boat",12,()=>!!(D("renner")&&!D("renner").gone),"Mondays and Thursdays the dogs along the coast bark at midnight. There is no light out there. There is a boat."]];
   const nice=s=>String(s||"").toLowerCase().replace(/(^|[\s&-])([a-z])/g,(m,a,b)=>a+b.toUpperCase()),hail=h=>h<11.5?"Morning.":h<17.5?"Afternoon.":"Evening.";
   F.localSays=(rec,town,h,bad)=>{
     if(bad){rec.bad=day();return["They say you cleaned out "+bad+". Walk on.","I know what you did at "+bad+". So does everybody.","We had a quiet street until you went into "+bad+"."][(rec.k||0)%3];}
