@@ -463,7 +463,7 @@
     }
     if (!(t > 0)) {
       // service counters, priced off what this game already charges:
-      if (kind === "barber") { let s = 0; for (const h of HAIRCUTS) s += h.cost; t = s / HAIRCUTS.length; }   // = $45.7
+      if (kind === "barber" && CBZ.barber) { let s = 0; const C = CBZ.barber.cuts(); for (const h of C) s += h.cost; t = s / C.length; }   // = $45.7
       else if (kind === "gym") t = 100;               // train()
       else if (kind === "hospital") t = 200;          // healFull()
       // a bar is a marked-up drink: the mark-up IS the trade (≈3× off-licence).
@@ -681,7 +681,7 @@
   // drinks are not stock either: priced off the bar's own ticket
   function serviceOf(kind) {
     if (kind === "bar") { const d = Math.max(4, Math.round(ticketOf("bar"))); return [["A beer", d, 5], ["Two beers", d * 2, 4], ["A round", d * 4, 2], ["Whiskey", d + 4, 3]]; }
-    if (kind === "barber") return HAIRCUTS.map(function (h) { return [h.name, h.cost, 3]; });
+    if (kind === "barber" && CBZ.barber) return CBZ.barber.cuts().map(function (h) { return [h.name, h.cost, 3]; });
     return SERVICE[kind] || [];
   }
   function lcg(h) { let v = (h * 4294967296) >>> 0; return function () { v = (v + 0x6D2B79F5) >>> 0; let t = Math.imul(v ^ (v >>> 15), 1 | v); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1537,31 +1537,6 @@
       if (CBZ.cityDrink) CBZ.cityDrink(1);
     });
   }
-  // THE CHAIR. A cut is the hair on your head (entities/character.js
-  // CBZ.charRestyleHair rebuilds the rig's hair in that style), not a word in
-  // a record.
-  const HAIRCUTS = [
-    { name: "Buzz cut", cost: 25, style: "buzz" },
-    { name: "Fade", cost: 35, style: "crop" },
-    { name: "Short back and sides", cost: 30, style: "short" },
-    { name: "Curls", cost: 55, style: "curly" },
-    { name: "Afro", cost: 60, style: "afro" },
-    { name: "Locs", cost: 70, style: "locs" },
-  ];
-  function cutHair(v, cut) {
-    const rig = CBZ.playerChar || null;
-    if (!CBZ.charRestyleHair || !rig) { tell(v, "Chair's broken. Come back."); return; }
-    if (CBZ.charHairStyle && CBZ.charHairStyle(rig) === cut.style) { tell(v, "That's the cut you've got."); return; }
-    if (!CBZ.city.spend(cut.cost)) { tell(v, "It's " + fmt$(cut.cost) + " for that."); return; }
-    if (!CBZ.charRestyleHair(rig, cut.style)) { CBZ.city.addCash(cut.cost); tell(v, "Nothing there for me to cut."); return; }
-    v.cash = (v.cash | 0) + cut.cost;
-    look().hair = cut.name;
-    g.cityHairStyle = cut.style;
-    CBZ.city.addRespect(2);
-    if (CBZ.sfx) CBZ.sfx("coin");
-    tell(v, "There you go. Sharp.");
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-  }
   // a thing he keeps behind the counter: money to him, the thing out of his hand
   function overCounter(v, lot, name) {
     const price = priceAt(v, name);
@@ -1577,7 +1552,7 @@
      is not standing on its floor: a dealer's product, a counter's coffee),
      what he buys, the civic desk's business. Memoised per clerk for a moment
      (every option's gate and label asks). */
-  const ROW_MAX = 14;
+  const ROW_MAX = 3;
   /* WHAT ELSE A CLERK DOES. A file that gives a counter a job registers one
      function here: fn(v, lot, kind, add) is asked every time the rows are
      built and calls add(id, label, run(v), sub?) for each thing this clerk
@@ -1616,7 +1591,7 @@
     //  cut down to its verb, city/verbword.js)
     const VW = CBZ.cityVerbWord;
     const add = function (id, label, fn, sub) {
-      if (R.length >= ROW_MAX * 2 || (owned && SIDE[id])) return;
+      if (owned && SIDE[id]) return;
       if (VW && VW.keep) VW.keep(label);
       R.push({ id: id, label: label, fn: fn, sub: sub || "" });
     };
@@ -1631,7 +1606,7 @@
     if (kind === "hospital") add("heal", "Heal " + fmt$(200), heal);
     if (kind === "gym") add("train", "Train " + fmt$(100), train);
     if (kind === "bar") add("round", "Buy round " + fmt$(12), drink);
-    if (kind === "barber") for (const cut of HAIRCUTS) add("cut-" + cut.style, cut.name + " " + fmt$(cut.cost), function (vv) { cutHair(vv, cut); });
+    if (kind === "barber" && CBZ.barber) add("haircut", "Haircut", function (vv) { CBZ.barber.ask(vv); });      // (which one is said in the chair: city/barber.js)
     if (kind === "racepark") {
       add("horses", "Bet the horses", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("horses", vv); });
       add("dogs", "Bet the dogs", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("dogs", vv); });
@@ -1649,9 +1624,9 @@
     // ---- the civic desks (city/civic.js keeps its rows next to their logic)
     if (CBZ.civic && CBZ.civic.services) {
       for (const r of CBZ.civic.services(kind)) {
-        if (!r || !r.fn) continue;
+        if (!r || !r.fn && !r.next) continue;
         const parts = String(r.label || "").split(/<span[^>]*>/);
-        add("civic-" + r.key, parts[0].trim(), r.fn, parts[1] ? parts[1].replace(/<[^>]+>/g, "").trim() : "");
+        add("civic-" + r.key, parts[0].trim(), r.fn, parts[1] ? parts[1].replace(/<[^>]+>/g, "").trim() : ""); if (r.next) R[R.length - 1].next = r.next;
       }
     }
     // ---- what he keeps behind the counter and hands over
@@ -1678,15 +1653,71 @@
     // ---- the price, the job, the crew
     // (a jeweller's pieces are priced on their cards: nothing there is rung up to be talked down)
     if (canRobTill(kind) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind) || []).length) add("haggle", "Haggle", haggle);
-    if (kind === "drugs") add("corner", "Work a corner", function () { career("dealer"); });
-    if (kind === "bar") add("crew", "Run night crew", function () { career("pimp"); });
-    if (CBZ.cityAskWork) add("work", "Ask about work", function (vv) { CBZ.cityAskWork(vv); });
-    /* WHAT HE SELLS FIRST, then what else one can want of a man behind a counter, then the rest of his shelf: the first two
-       stand by the thumb on a phone (city/interactions.js), the first four on I J K L. */
-    const main = R.filter(function (r) { return !LATE[r.id]; }), late = R.filter(function (r) { return LATE[r.id]; });
-    return (_rows = main.slice(0, 2).concat(late, main.slice(2)).slice(0, ROW_MAX));
+    if (kind === "drugs") add("corner", "Work corner", function () { career("dealer"); });
+    if (kind === "bar") add("crew", "Night crew", function () { career("pimp"); });
+    if (CBZ.cityAskWork && !presiding()) add("work", "Work", function (vv) { CBZ.cityAskWork(vv); });
+    return (_rows = three(kind, R));
   }
-  const LATE = { "rk-offer": 1, haggle: 1, corner: 1, crew: 1, work: 1 };
+  function presiding() { try { return !!(CBZ.presidency && CBZ.presidency.seat && CBZ.presidency.seat()); } catch (e) { return false; } }
+
+  /* THREE WORDS AT THE MOST, AND EACH LEADS ON (owner, 2026-12-23: "I hate the More option. One option leads to another").
+     A clerk had up to fourteen rows on him, his whole shelf among them. Now: what he does (Heal, Train, Haircut, Room, Drink),
+     what he hands over ("Buy", and then the thing, by its kind when there are many), and what else one wants of a man behind a
+     counter ("Work", or "Business" when there is more than that). To talk the price down belongs to buying.
+     (`next`: city/interactions.js, ONE WORD LEADS TO THE NEXT) */
+  const BUSINESS = { "rk-offer": 1, corner: 1, crew: 1, work: 1, guard: 1 };
+  // the catalogue: every word says what is behind it, three at the most behind each. (A new thing in economy.js SHOP_STOCK
+  // has its place here too, else it stands under "Things" and the console says so.)
+  const SORTS = {
+    Drugs: ["Weed", "Pills"],
+    Food: {
+      Drink: { "": ["Water"], Coffee: ["Coffee", "Milk"], Soda: ["Soda", "Energy Drink"] },
+      Eat: { Fruit: ["Apple", "Banana", "Orange"], Snacks: { "": ["Chips", "Beef Jerky"], Sweets: ["Candy Bar", "Gum"] },
+        Food: { "": ["Sandwich"], Hot: { "": ["Hotdog", "Burger"], Sides: ["Pizza Slice", "Fries"] }, Groceries: ["Bread", "Canned Beans", "Cereal"] } } },
+    Wear: {
+      Clothes: { Shirts: ["Tee", "Hoodie", "Silk Shirt"], Trousers: ["Cargo Pants", "Ripped Jeans", "Designer Jeans"], Jackets: { Jackets: ["Bomber Jacket", "Designer Jacket", "Fur"], Suits: ["Tracksuit", "Velvet Blazer", "Tailored Suit"] } },
+      Shoes: { "": ["Sneakers", "Jordans"], Smart: ["Loafers", "Dress Shoes"] },
+      Extras: { Hats: ["Beanie", "Snapback", "Fedora"], Glasses: { Shades: ["Sunglasses", "Sport Wraps", "Aviators"], Frames: ["Retro Frames", "Designer Shades"] }, "": ["Earrings"] } },
+    Arms: {
+      Guns: { Pistols: ["Pistol", "Revolver", "Desert Eagle"], "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: ["Rifle", "AK-47", "Sniper"], "": ["Shotgun"] }, Explosives: { "": ["Grenade", "C4 Charge"], Launchers: ["Grenade Launcher", "Bazooka", "Rocket Launcher"] } },
+      Blades: { "": ["Knife", "Bat"], Swords: ["Machete", "Sword", "Katana"] },
+      Armor: ["Ammo Box", "Body Armor", "Air-to-Ground Missile"] },
+    Goods: {
+      Medicine: { "": ["Bandage", "Painkillers"], Kit: ["First Aid Kit", "Medkit"] },
+      Hardware: { Tools: { Small: ["Crowbar", "Lockpick", "Toolbox"], Heavy: ["Hatchet", "Pickaxe", "Power Drill"] }, Supplies: { Tape: ["Duct Tape", "Zip Ties"], Light: ["Flashlight", "Batteries"], Car: ["Motor Oil", "Gas Can"] }, Doors: ["Deadbolt", "Steel Door"] },
+      Things: { Electronics: { Phones: ["Phone", "Burner Phone", "Phone Charger"], Screens: ["Laptop", "Flat TV", "Game Console"], Sound: ["Boombox", "Speakers", "Camera"] }, Kiosk: { "": ["Newspaper"], Smokes: ["Cigarettes", "Lighter"] }, "": ["Flowers"] } },
+  };
+  // a word that leads on is opened at once where its words still have room beside the others
+  function fit(L) {
+    for (;;) { let k = -1; for (let i = 0; i < L.length; i++) if (L[i]._L && L.length - 1 + L[i]._L.length <= 3 && (k < 0 || L[i]._L.length < L[k]._L.length)) k = i; if (k < 0) return L; L = L.slice(0, k).concat(L[k]._L, L.slice(k + 1)); }
+  }
+  function lead(id, label, L) { return L.length === 1 ? L[0] : { id: id, label: label, _L: L, next: function () { return L; } }; }
+  function branch(T, by) {
+    if (Array.isArray(T)) return T.filter(function (n) { return by[n]; }).map(function (n) { const r = by[n]; delete by[n]; return r; });
+    let L = [], one = null, n = 0; for (const w in T) { const q = branch(T[w], by); if (!q.length) continue; n++; if (w === "") L = L.concat(q); else { one = q._as || w; L.push(lead("of-" + w, one, q)); } }
+    L = fit(L); if (n === 1 && one) L._as = one; return L;               // (goods that are medicine only are called medicine)
+  }
+  function shelf(goods) {
+    if (goods.length <= 3) return goods;
+    const by = {}; for (const r of goods) by[r.id.slice(4)] = r; const L = branch(SORTS, by), rest = Object.keys(by);
+    if (rest.length) { L.push(lead("of-things", "Things", rest.map(function (n) { return by[n]; }))); told("goods of no kind: " + rest.join(", ")); }
+    return L;
+  }
+  const TOLD = {}; function told(t) { if (!TOLD[t]) { TOLD[t] = 1; console.warn("[counter] " + t); } }
+  const GROUP = { bar: "Drink", motel: "Room", lodging: "Room", guns: "Ammo crates" };
+  function three(kind, R) {
+    const is = function (re) { return R.filter(function (r) { return re.test(r.id); }); }, goods = is(/^buy-/), hag = is(/^haggle$/)[0], biz = R.filter(function (r) { return BUSINESS[r.id]; });
+    let own = R.filter(function (r) { return r !== hag && biz.indexOf(r) < 0 && goods.indexOf(r) < 0; }); const pack = function (re, id, label) { const q = own.filter(function (r) { return re.test(r.id); }); if (q.length > 1) own = [lead(id, label, q)].concat(own.filter(function (r) { return q.indexOf(r) < 0; })); };
+    if (GROUP[kind]) pack(/^(round|bottles|lodging|crate)/, "of-own", GROUP[kind]);
+    pack(/^(sell|bring|goods-sell)/, "of-sell", "Sell");                    // (what he takes off your hands)
+    let G = shelf(goods), B = biz;
+    // (the price is talked down where one buys; where the goods stand on the floor, to his face)
+    if (hag) { if (G.length && G.length < 3) G = G.concat([hag]); else if (!G.length && own.length + (B.length ? 1 : 0) < 3) own = own.concat([hag]); else B = B.concat([hag]); }
+    while (own.length > 1 && own.length + (G.length ? 1 : 0) + (B.length ? 1 : 0) > 3 && B.length < 3) B = B.concat([own.pop()]);      // (a gym's fight card)
+    const L = fit(own.concat(G.length ? [lead("buy", "Buy", G)] : [], B.length ? [lead("business", "Business", B)] : []));
+    if (L.length > 3) told(kind + " has more than three words: " + L.map(function (r) { return r.label; }).join(" | "));
+    return L.slice(0, ROW_MAX);
+  }
   /* A SHOWPIECE SHOP'S FLOOR, FOR ITS CLERK: each such file (jewelry, gunstore, clothingstore, pawnshop) pushes a function here,
      fn(lot) -> [{ name, price, sell(v) -> false when he is short }] | null. */
   const FLOOR = CBZ.counterGoods || (CBZ.counterGoods = []);
@@ -1694,7 +1725,7 @@
     let L = []; for (let i = 0; i < FLOOR.length; i++) { let q = null; try { q = FLOOR[i](lot); } catch (e) { console.error("[counter goods]", e); } if (q) L = L.concat(q); }
     const seen = {}; return L.sort(function (a, b) { return a.price - b.price; }).filter(function (q) { return q.price > 0 && !seen[q.name] && (seen[q.name] = 1); }).slice(0, 2);
   }
-  CBZ.cityCounterRows = function (v) { return counterRows(v).map(function (r) { return { id: r.id, label: r.label }; }); };
+  CBZ.cityCounterRows = function (v) { const go = function (r) { return { id: r.id, label: r.label, next: r.next ? r.next(v).map(go) : undefined }; }; return counterRows(v).map(go); };
   // (other files' "the shop menu is open" guards: there is no menu to be open)
   CBZ.cityShopOpen = function () { return false; };
 
@@ -2635,7 +2666,7 @@
         canShow: (v) => !!v.vendor && !!counterRows(v)[i],
         label: (v) => { const r = counterRows(v)[i]; return r ? r.label : ""; },
         sub: (v) => { const r = counterRows(v)[i]; return r ? r.sub : ""; },
-        onSelect: (v) => { const r = counterRows(v)[i]; _rowsAt = -1; if (r) r.fn(v); },
+        onSelect: (v) => { const r = counterRows(v)[i]; _rowsAt = -1; if (!r) return; if (r.fn) r.fn(v); if (r.next) I.then(v, r.next(v)); },
       });
     }
     // YOUR trade pays at the counter too: a player working security collects a
