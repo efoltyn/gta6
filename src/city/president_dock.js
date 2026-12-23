@@ -138,13 +138,24 @@
   let desk = null;
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
     if (!desk || !desk.length || CBZ.player && CBZ.player.driving) return null;
-    // THREE WORDS AT THE MOST: past three, the two that matter and "Others" (what stands after it hangs on the desk: one word leads to the next)
-    const O = CBZ.presidentOffice, dp = O && O.deskPoint ? O.deskPoint() : null, P = CBZ.player && CBZ.player.pos, at = dp || (P ? { x: P.x, z: P.z } : null);
-    const fold = function (L) {
-      if (L.length <= 3 || !at || !CBZ.interactions || !CBZ.interactions.then) return L.slice(0, 3);
-      return [L[0], L[1], { id: "pres-others", label: "Others", fn: function () { const R = L.slice(2); CBZ.interactions.then(at, R.length > 3 ? fold(R) : R, { name: "" }); } }];
-    };
-    return { name: "", set: fold(desk.slice().sort(function (a, b) { return (b.lead ? 1 : 0) - (a.lead ? 1 : 0) || (a.bad ? 1 : 0) - (b.bad ? 1 : 0); }).map(function (a) { return { id: "pres-" + a.id, label: a.label, fn: function () { a.run(); render(); } }; })) };
+    // THREE WORDS AT THE MOST, each saying what stands behind it: "Calls" (call back, send for), "Room" (the briefing book, the map,
+    // the chair). One word leads to the next: the rest hangs on the desk.
+    const O = CBZ.presidentOffice, dp = O && O.deskPoint ? O.deskPoint() : null, Pp = CBZ.player && CBZ.player.pos, at = dp || (Pp ? { x: Pp.x, z: Pp.z } : null);
+    const GR = { "phone-call": "Calls", "send-for": "Calls", "bk-open": "Room", "map": "Room", "sit": "Room" };
+    const L = desk.slice().sort(function (a, b) { return (b.lead ? 1 : 0) - (a.lead ? 1 : 0) || (a.bad ? 1 : 0) - (b.bad ? 1 : 0); });
+    const words = [], groups = {};
+    L.forEach(function (a) {
+      const w = { id: "pres-" + a.id, label: a.label, fn: function () { a.run(); render(); } }, k = GR[a.id];
+      if (!k || !CBZ.interactions || !CBZ.interactions.then || !at) { words.push(w); return; }
+      let G = groups[k]; if (!G) { G = groups[k] = { id: "pres-" + k.toLowerCase(), label: k, kids: [] }; words.push(G); }
+      G.kids.push(w);
+    });
+    const set = words.map(function (w) {
+      if (!w.kids) return w;
+      if (w.kids.length === 1) return w.kids[0];
+      return { id: w.id, label: w.label, fn: function () { CBZ.interactions.then(at, w.kids, { name: "" }); } };
+    });
+    return { name: "", set: set.slice(0, 3) };
   });
   function render() {
     syncSeatedCombat();
@@ -196,7 +207,7 @@
      Annex them ...), sent through the same door as every other order
      (CBZ.presGame.submit). The pan and pinch are one pointer map, the way
      warlord/territory.js does it: a press that did not move is a tap. */
-  const MV = { open: false, el: null, cv: null, s: 1, cx: 0.5, cy: 0.5, sel: null, msg: "", msgT: 0, ver: "", skip: 0 };
+  const MV = { open: false, el: null, cv: null, s: 1, cx: 0.5, cy: 0.5, sel: null, msg: "", msgT: 0, ver: "", path: [] };
   function game() { return CBZ.presGame && CBZ.presGame.on ? CBZ.presGame : null; }
   function mapCss() {
     const st = document.createElement("style");
@@ -244,7 +255,7 @@
       const k = b.getAttribute("data-k");
       if (k === "close") closeMap();
       else if (k === "phone") { closeMap(); const v = ringVerb(); if (v) v.run(); }
-      else if (k === "others") { MV.skip += 2; MV.ver = ""; card(); }
+      else if (k && k.indexOf("g:") === 0) { MV.path.push(+k.slice(2)); MV.ver = ""; card(); }
       else if (k && k.indexOf("a:") === 0) act(+k.slice(2));
     });
     bindMap(MV.cv);
@@ -369,7 +380,7 @@
     if (!S || MV.sel == null || !S.c[MV.sel] || !S.c[MV.sel].alive) { box.classList.remove("on"); MV.ver = ""; return; }
     const me = G2.me(), c = S.c[MV.sel], mine = S.c[me];
     const acts = MV.sel === me ? [] : (CBZ.presPapers.actions(S, me, MV.sel) || []);
-    const v = [S.day, MV.sel, c.lord, mine.war.indexOf(MV.sel), mine.posture[MV.sel], mine.allies.indexOf(MV.sel), acts.map(function (a) { return a.label; }).join("|"), MV.skip].join(":");
+    const v = [S.day, MV.sel, c.lord, mine.war.indexOf(MV.sel), mine.posture[MV.sel], mine.allies.indexOf(MV.sel), acts.map(function (a) { return a.label; }).join("|"), MV.path.join(".")].join(":");
     if (v === MV.ver && box.classList.contains("on")) return;
     MV.ver = v;
     box.classList.add("on");
@@ -377,22 +388,33 @@
     box.querySelector(".h b").textContent = c.name;
     const tag = MV.sel === me ? "You." : mine.war.indexOf(MV.sel) >= 0 ? "At war with us." : c.lord === me ? "Our puppet." : c.lord >= 0 ? "Puppet of " + S.c[c.lord].short + "." : mine.allies.indexOf(MV.sel) >= 0 ? "Our ally." : "";
     box.querySelector(".h span").textContent = c.leader.name + ", " + (c.leader.title || "leader").toLowerCase() + ". " + Math.round(c.div) + " divisions. " + tag;
-    // THREE WORDS AT THE MOST, the orders that matter most here first (the briefing book keeps the whole file). Past three, the
-    // two likeliest and "Others": one word leads to the next, and there is no "More".
-    const ORDER = ["annex", "release", "posture", "surrender", "peace", "strike", "war", "ally", "deal", "sanction", "threaten"];
-    const all = acts.filter(function (a) { return ORDER.indexOf(a.id) >= 0; }).sort(function (a, b) { return ORDER.indexOf(a.id) - ORDER.indexOf(b.id); }).slice(MV.skip);
-    if (!all.length && MV.skip) { MV.skip = 0; MV.ver = ""; return card(); }
-    const pickA = all.length > 3 ? all.slice(0, 2) : all;
-    MV.acts = pickA;
+    /* THE SAME WORDS AS THE FRONTIER'S COUNTRIES (frontier/moves.js), in the same order: to a friend Ally / Trade / Threaten, to
+       anybody cooler Threaten / Trade / Ally, and at war Make peace / Army / Strike. Three at the most, each saying what stands
+       behind it; a word that leads on shows its next words when it is tapped, and there is no way back (another country, or an order, ends it). */
+    const by = {}; acts.forEach(function (a) { by[a.id] = a; });
+    const leaf = function (id, label) { return by[id] ? { label: label || by[id].label, a: by[id] } : null; };
+    const grp = function (label, kids) { kids = kids.filter(Boolean); return !kids.length ? null : kids.length === 1 ? kids[0] : { label: label, kids: kids }; };
+    const rel = S.rel && S.rel[me] ? S.rel[me][MV.sel] : 0;
+    let tree;
+    if (by.annex || by.release) tree = [leaf("annex"), leaf("release")];
+    else if (by.peace || by.posture) tree = [leaf("peace", "Make peace"), grp("Army", [leaf("posture"), leaf("surrender"), grp("Threaten", [leaf("threaten"), leaf("kill")])]), grp("Strike", [leaf("strike"), leaf("power"), leaf("nuke")])];
+    else {
+      const ally = grp("Ally", [leaf("ally"), leaf("lend")]), trade = grp("Trade", [leaf("deal"), leaf("tariff"), leaf("untariff")]);
+      const thr = grp("Threaten", [leaf("threaten"), leaf("sanction"), grp("War", [leaf("war"), leaf("nuke"), leaf("kill")])]);
+      tree = rel > -10 ? [ally, trade, thr] : [thr, trade, ally];
+    }
+    tree = tree.filter(Boolean);
+    let nodes = tree; MV.path.forEach(function (i) { const n = nodes[i]; nodes = n && n.kids ? n.kids : nodes; });
+    MV.nodes = nodes;
+    MV.acts = nodes.map(function (n) { return n.a ? n.a : null; });
     const row = box.querySelector(".acts"); row.innerHTML = "";
-    pickA.forEach(function (a, i) {
-      const b = document.createElement("button"); b.type = "button"; b.setAttribute("data-k", "a:" + i);
-      b.className = a.style === "war" ? "war" : a.style === "go" ? "go" : ""; b.textContent = a.label; row.appendChild(b);
+    nodes.forEach(function (n, i) {
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("data-k", (n.a ? "a:" : "g:") + i);
+      b.className = n.a ? (n.a.style === "war" ? "war" : n.a.style === "go" ? "go" : "") : ""; b.textContent = n.label; row.appendChild(b);
     });
-    if (all.length > 3) { const b = document.createElement("button"); b.type = "button"; b.setAttribute("data-k", "others"); b.textContent = "Others"; row.appendChild(b); }
   }
   function select(t) {
-    MV.sel = t; MV.skip = 0;
+    MV.sel = t; MV.path = [];
     const G2 = game(); if (G2 && G2.ui) G2.ui.sel = t != null && t !== G2.me() ? t : G2.ui.sel;
     MV.ver = "";
     card(); drawMap();
@@ -402,6 +424,7 @@
   function act(i) {
     const a = MV.acts && MV.acts[i], G2 = game();
     if (!a || !G2) return;
+    MV.path = [];
     const r = G2.submit(JSON.parse(JSON.stringify(a.act)));
     say(!r ? "" : r.queued ? "Sent." : r.pending ? "Waiting for their answer." : r.ok ? "Done." : WHY[r.why] || "It did not work.");
     MV.ver = ""; card();
@@ -424,7 +447,7 @@
 
   CBZ.presDock = {
     audit: function () { return { on: !!(el && el.classList.contains("on")), reading: !!(el && el.classList.contains("reading")), buttons: acts.map(function (a) { return a.label + (a.dim ? " (dim)" : ""); }),
-      map: { open: MV.open, sel: MV.sel, zoom: +MV.s.toFixed(2), card: MV.acts ? MV.acts.map(function (a) { return a.label; }) : [] } }; },
+      map: { open: MV.open, sel: MV.sel, zoom: +MV.s.toFixed(2), card: MV.nodes ? MV.nodes.map(function (n) { return n.label; }) : [] } }; },
     openMap: openMap, closeMap: closeMap, _select: select, _act: act,
     _press: function (label) { for (const a of acts) if (a.label === label && !a.dim) { a.run(); fp = ""; return true; } return false; },
     _list: list,

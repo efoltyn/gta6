@@ -259,21 +259,37 @@ T("PRESIDENT'S WAR MAP + PHONES + THE GENERAL'S BUYS (presidency.js)", () => {
   oldIds(A, [["pres-buy-jet", /Buy jet/], ["pres-buy-heavy", /Buy B-52/], ["pres-buy-b2", /Buy B-2/], ["pres-buy-warhead", /Buy warhead/], ["pres-buy-mop", /Buy MOP/]]);
 });
 
-T("PRESIDENT'S DESK DOCK (president_dock.js) + DESK PHONE + FOLDERS (president_office.js)", () => {
+T("PRESIDENT'S DESK DOCK AND MAP CARD (president_dock.js)", () => {
   const s = src("president_dock.js");
-  const f = between(s, "    const fold = function (L) {", "    return { name: \"\", set: fold(");
+  // the desk dock: the block between "const GR" and its return, run on the desk's real ids
+  const f = between(s, "    const O = CBZ.presidentOffice, dp", "    return { name: \"\", set: set.slice(0, 3) };");
   const thens = [];
-  const run = new Function("CBZ", "at", f + "\nreturn fold;")({ interactions: { then: (t, set) => thens.push(set) } }, { x: 0, z: 0 });
-  const mk = (...ids) => ids.map((i) => ({ id: "pres-" + i, label: i, fn: () => {} }));
-  const asOpts = (L) => L;
-  for (const [n, L] of [["a phone ringing, nothing else", mk("Answer phone")], ["a folder, a call back, send for, briefing, sit, map", mk("Folders 2", "Call back", "Send for", "Briefing", "Sit", "Map")], ["a folder open", mk("Sign", "Veto", "Put down")]]) {
-    P("   " + n + ":"); const top = run(L); P("      " + top.length + " words: " + top.map((w) => w.label).join(" | "));
-    let cur = top; for (let d = 1; d < 4; d++) { const o = cur.find((w) => w.label === "Others"); if (!o) break; thens.length = 0; o.fn(); cur = thens[0]; P("      ".repeat(d + 1) + "[Others] -> " + cur.length + " words: " + cur.map((w) => w.label).join(" | ")); }
+  const run = new Function("CBZ", "desk", "render", f + "\nreturn set;");
+  const mk = (...ids) => ids.map((i) => ({ id: i[0], label: i[1], run() {} }));
+  const deskStates = [["a phone ringing, standing, game on", [["phone-answer", "Answer phone"], ["fold-open", "Folders 2"], ["bk-open", "Briefing"], ["sit", "Sit"], ["map", "Map"]]], ["seated: folders, call back, send for, briefing, map", [["fold-open", "Folders 2"], ["phone-call", "Call back"], ["send-for", "Send for"], ["bk-open", "Briefing"], ["map", "Map"]]], ["a folder open", [["fold-yes", "Sign"], ["fold-no", "Veto"], ["fold-down", "Put down"]]]];
+  const fakeC = { player: { pos: { x: 0, z: 0 } }, interactions: { then: (t, set) => thens.push(set) } };
+  for (const [n, L] of deskStates) {
+    const set = run(fakeC, mk(...L), () => {}); const all = [];
+    P("   " + n + ":"); walk({}, set.map((w) => ({ id: w.id, label: w.label, onSelect: w.fn, next: /^(Calls|Room)$/.test(w.label) ? () => { thens.length = 0; w.fn(); return thens[0] || null; } : null })), "      ", [n], all);
   }
-  P("   (the map card's country orders: the first two, then the 'Others' button which stands the next ones; the 'More' button is gone: president_dock.js `others`.)");
-  const o = src("president_office.js");
-  P("   desk phone: Answer | Call | Dial (Dial on the wheel), never more than two at once (Answer while it rings, Call while it is quiet).");
-  P("   folders: Open | Sign | (hold) Send back | Put down: Open only while closed, the other three only once open = at most three.");
+  // the map card: the tree between "const by = {}" and "MV.nodes = nodes;" on a fake card
+  const g1 = between(s, "    const by = {};", "    MV.nodes = nodes;");
+  const act = (id, label, style) => ({ id, label, style, act: {} });
+  const sit = [
+    ["a friend, no pact", -1 + 30, [act("war", "Declare war", "war"), act("ally", "Offer an alliance", "go"), act("deal", "Offer a trade deal", "go"), act("tariff", "Tariff their wheat"), act("sanction", "Sanction them", "war"), act("lend", "Lend $20 bn"), act("threaten", "Threaten them", "war"), act("kill", "Have him killed", "war"), act("nuke", "Nuclear strike", "war")]],
+    ["a cold neighbour, we trade, allied", -30, [act("war", "Declare war", "war"), act("ally", "Leave the alliance", "war"), act("tariff", "Tariff their wheat"), act("untariff", "Lift our tariffs", "go"), act("sanction", "Lift sanctions", "go"), act("lend", "Lend $20 bn"), act("threaten", "Threaten them", "war"), act("kill", "Have him killed", "war")]],
+    ["at war", -60, [act("posture", "Attack", "war"), act("surrender", "Demand surrender", "war"), act("peace", "Offer peace", "go"), act("strike", "Bomb Harbor", "war"), act("power", "Bomb their power", "war"), act("threaten", "Threaten them", "war"), act("nuke", "Nuclear strike", "war"), act("kill", "Have him killed", "war")]],
+    ["our puppet", 10, [act("annex", "Annex them", "war"), act("release", "Set them free", "go"), act("threaten", "Threaten them", "war")]],
+  ];
+  const A2 = [];
+  for (const [n, rel, acts] of sit) {
+    const MV = { path: [], sel: 1 }, S = { rel: { 0: { 1: rel } } }, me = 0;
+    const tree = new Function("acts", "MV", "S", "me", g1 + "\nreturn tree;")(acts, MV, S, me);
+    P("   " + n + ":"); const mkOpts = (ns) => ns.map((x) => ({ id: x.a ? x.a.id : "g-" + x.label, label: x.label, next: x.kids ? () => mkOpts(x.kids) : null }));
+    walk({}, mkOpts(tree), "      ", [n], A2);
+  }
+  oldIds(A2, ["annex", "release", "posture", "surrender", "peace", "strike", "power", "war", "ally", "deal", "tariff", "untariff", "sanction", "lend", "threaten", "nuke", "kill"].map((id) => [id, null]));
+  P("   desk phone: Answer | Call | Dial (Dial on the wheel), never more than two at once. Folders: Open | Sign | (hold) Send back | Put down, at most three at once. The book's own page-turn buttons (Back / Next on the open book) are pages, not a menu.");
 });
 
 head("SUMMARY");

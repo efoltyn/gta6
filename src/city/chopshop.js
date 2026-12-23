@@ -459,11 +459,24 @@
   }
   /* ONE WORD LEADS TO THE NEXT (owner, 2026-12-23: no "More"). Nothing here has more than three words at once: a word is
      { label, run, kids, price }, and a word with `kids` leads to the next three. The man: Sell car / Strip / Fit. The side of the car
-     one stands at: Fit / Repair / Paint (the parts that go there, the colours). More parts than three for one place: the likeliest
-     two, then "Others" (nothing is lost, it is a step further). Dearest last. */
+     one stands at: Fit / Repair / Paint (the parts that go there, the colours). More parts than three for one place: grouped by
+     what they are (see KIND). Dearest last. */
   const plural = { door: "doors", wheel: "wheels", bump: "bumpers" };
   const byPrice = (L) => L.slice().sort((a, b) => (a.price || 0) - (b.price || 0));
-  function fold(L) { L = byPrice(L.filter(Boolean)); return L.length <= 3 ? L : [L[0], L[1], { label: "Others", kids: () => fold(L.slice(2)) }]; }
+  /* WHAT THE PARTS ARE, in a mechanic's words. A set of more than three is grouped by that (Bumpers / Plates / Weapons / Engine /
+     Wheels / Lights), and a kind with one part is that part itself. Past that, by price: "$1,200 to $5,000". */
+  const KIND = { bar: "Bumpers", wedge: "Bumpers", booster: "Engine", perf: "Engine", quiet: "Exhaust", runflat: "Wheels", lift: "Wheels", glow: "Lights", launcher: "Weapons", "gun-roof": "Weapons", "gun-bed": "Weapons" };
+  const BROAD = { Bumpers: "Armour", Plates: "Armour", Exhaust: "Engine", Weapons: "Weapons", Engine: "Engine", Wheels: "Wheels", Lights: "Lights" };
+  const kindOfFit = (f) => KIND[f.id] || (/^plates/.test(f.id) ? "Plates" : f.name.charAt(0).toUpperCase() + f.name.slice(1));
+  function sets(R) {
+    R = byPrice(R.filter(Boolean)); if (R.length <= 3) return R;
+    for (const key of ["kind", "broad"]) {
+      const G = []; for (const r of R) { const k = key === "kind" ? r.kind : BROAD[r.kind] || r.kind; let g = G.find((x) => x.k === k); if (!g) G.push(g = { k: k, rows: [] }); g.rows.push(r); }
+      if (G.length >= 2 && G.length <= 3) return G.map((g) => (g.rows.length === 1 ? g.rows[0] : { label: g.k, price: Math.max.apply(null, g.rows.map((r) => r.price || 0)), kids: () => sets(g.rows) }));
+    }
+    const n = Math.ceil(R.length / 3), C = []; for (let i = 0; i < R.length; i += n) C.push(R.slice(i, i + n));
+    return C.map((c) => (c.length === 1 ? c[0] : { label: money(c[0].price || 0) + " to " + money(c[c.length - 1].price || 0), price: c[c.length - 1].price, kids: () => sets(c) }));
+  }
   function sellRow(S, L, only, name) {
     const P = L.parts.filter(only); if (!P.length) return null; const n = P.reduce((a, p) => a + p.pay, 0);
     return { label: "Sell " + (P.length > 1 && plural[P[0].kind] ? plural[P[0].kind] : name || W.PART[P[0].kind].name) + " " + money(n), price: n, run: () => start(S, { kind: "strip", only: only }) };
@@ -472,21 +485,21 @@
   function fitRows(S, place) {
     const R = [], car = S.car;
     for (const f of FITS) { if (f.place !== place || (f.when && !f.when(car))) continue; let L = []; try { L = f.rows(car) || []; } catch (e) { L = []; }
-      const G = [];
+      const kind = kindOfFit(f), G = [];
       const mine = S.floor.find((p) => p.fit === f.id && p.mine && (!f.sameBody || p.body === styleOf(car)));
       if (mine && !(f.has && f.has(car))) G.push({ label: "Fit " + f.name + " " + money(f.labour || 400), price: f.labour || 400, run: () => start(S, { kind: "fit", fit: f, item: mine, price: f.labour || 400 }) });
       for (const q of L) G.push({ label: q.label + " " + money(q.price), price: q.price, run: () => (q.run ? pay(S, q) : start(S, { kind: "fit", fit: f, tier: q.tier, price: q.price })) });
       if (f.has && f.has(car)) G.push({ label: "Remove " + f.name, price: 0, run: () => start(S, { kind: "unfit", fit: f }) });
-      if (G.length > 1) { const top = Math.max.apply(null, G.map((g) => g.price)); R.push({ label: f.name.charAt(0).toUpperCase() + f.name.slice(1), price: top, kids: () => fold(G) }); } else R.push.apply(R, G); }
+      for (const g of G) { g.kind = kind; R.push(g); } }
     return R;
   }
   function pay(S, q) { if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(q.price))) { note("That runs " + money(q.price) + ".", 1.8); return; } q.run(); }
-  const fitWord = (R) => R.length ? [{ label: "Fit", price: 0, kids: () => fold(R) }] : [];
+  const fitWord = (R) => R.length ? [{ label: "Fit", price: 0, kids: () => sets(R) }] : [];
   // Strip: everything, or one part of it (front, then the rest)
   function stripWord(S, c, L, go) {
     if (notNow(c)) return [{ label: "Strip at night", run: go({ kind: "strip" }) }];
     if (!(L.strip > 0)) return [];
-    const front = fold([sellRow(S, L, (p) => p.kind === "motor"), sellRow(S, L, (p) => p.kind === "hood")]), rest = fold([sellRow(S, L, (p) => p.kind === "door"), sellRow(S, L, (p) => p.kind === "wheel"), sellRow(S, L, (p) => p.kind === "bump")]);
+    const front = sets([sellRow(S, L, (p) => p.kind === "motor"), sellRow(S, L, (p) => p.kind === "hood")]), rest = sets([sellRow(S, L, (p) => p.kind === "door"), sellRow(S, L, (p) => p.kind === "wheel"), sellRow(S, L, (p) => p.kind === "bump")]);
     const kids = [{ label: "Strip all " + money(L.strip + L.shell), run: go({ kind: "strip" }) }];
     if (front.length) kids.push(front.length === 1 ? front[0] : { label: "Front", kids: () => front });
     if (rest.length) kids.push(rest.length === 1 ? rest[0] : { label: "Sides", kids: () => rest });
