@@ -1558,6 +1558,9 @@
   // (a heading says what one cannot see: whose flat it is, what the thing costs. That it is a couch one sees)
   const PLAIN = /^(?:an? |the )?(?:bench|chair|couch|sofa|armchair|stool|seat|bed|double bed|door|front door|back door|container|wardrobe|closet|cupboard|cabinet|locker|dresser|drawers?|nightstand|fridge|table|desk|toilet|shower|bath|sink|window|bin|dumpster|trash can|ladder|gate|shelf|shelves|counter|stairs?|lift|elevator|light|lamp|radio|television|tv)s?$/i;
   const unseen = function (t) { return PLAIN.test(String(t || "").trim()) ? "" : t; };
+  // somebody stands there and serves: a drawer that can only be robbed says nothing while he does ("Clear the drawer" was all
+  // a bank said to whoever stood before its teller). With a gun in the hand it does
+  function served() { for (let i = 0; i < cands.length; i++) { const c = cands[i], t = c.t; if (t && (t.vendor || t._venueStaff) && !t.dead && !(t.ko > 0) && !t.surrender && t.state !== "flee" && c.d < 5) return true; } return false; }
   const thingDock = { gen: -1, v: null, t: null };
   function thingNear() {
     if (thingDock.gen === scanGen) return thingDock.v;
@@ -1574,6 +1577,7 @@
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
       let L = (pool || []).filter(function (o) { const says = typeof o.thumb === "function" ? !!o.thumb(c.t) : o.thumb; return !o.speak && says !== false && (!o.wheel || says) && (!isRide(o) || z.rides) && (!gun || o.bad || armed); });
       if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || o.thumb; });
+      if (!gun && !held && L.length && L.every(function (o) { return o.bad; }) && served()) continue;
       if (!(L = L.slice(0, z.three ? 3 : 2)).length) continue;
       const set = L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; });
       bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: last ? "" : unseen(roleTitle(c)), set: set };
