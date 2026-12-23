@@ -405,7 +405,7 @@
        ten men: slot 0 leads, 1-4 alpha, 5-9 bravo. The host names the id. */
     const SQ = { n: 0, side: new U8(0), mem: new I32(0), cnt: new U8(0), task: new U8(0), at: new F(0), lead: new I32(0),
       cx: new F(0), cz: new F(0), contact: new F(0), bound: new U8(0), boundT: new F(0), thx: new F(0), thz: new F(0), hurt: new U8(0), fx: new F(0), fz: new F(0),
-      lostT: new F(0), brkX: new F(0), brkZ: new F(0), brkT: new F(0), lastC: new F(0),
+      keep: new F(0), most: new I32(0), lostT: new F(0), brkX: new F(0), brkZ: new F(0), brkT: new F(0), lastC: new F(0),
       oK: new U8(0), oD: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), eyX: new F(0), eyZ: new F(0), eyT: new F(0), fast: new U8(0), wX: new F(0), wZ: new F(0), wT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0), nadT: new F(0) };
     const TASK = { advance: 0, contact: 1, base: 2, bound: 3, assault: 4, hold: 5, breakc: 6, gone: 7, overwatch: 8, flank: 9 };
     I.TASK = TASK;
@@ -433,7 +433,7 @@
       if (sq < 0) return;
       sqGrow(sq + 1);
       if (!o) { SQ.oK[sq] = 0; SQ.oD[sq] = 0; return; }
-      (SQ.keep || (SQ.keep = []))[sq] = o.keep || 28;       // (press: how near)
+      SQ.keep[sq] = o.keep || 28;       // (press: how near)
       SQ.oK[sq] = o.kind === "hold" ? 2 : o.kind === "move" ? 3 : o.kind === "press" ? 4 : 1; SQ.oX[sq] = o.x; SQ.oZ[sq] = o.z; SQ.oD[sq] = o.dig ? 1 : 0;
     };
     function orderOf(sq, side) {
@@ -3357,7 +3357,7 @@
         if (p) { SQ.lastC[sq] = I.simT; SQ.thx[sq] = p.x; SQ.thz[sq] = p.z; }
       }
       // (men who got out of hulls are in a squad with the crews that stayed in: after one man it counts who was ever on his feet)
-      const most = SQ.most || (SQ.most = []); if (!o.press) most[sq] = 0; else most[sq] = Math.max(most[sq] || 0, nAlive);
+      const most = SQ.most; if (!o.press) most[sq] = 0; else most[sq] = Math.max(most[sq] || 0, nAlive);
       const losses = 1 - nFight / Math.max(1, o.press ? most[sq] : SQ.cnt[sq]);
       /* MORALE. The pressure on the squad is its losses (men down and dead,
          the ones they can see) plus the mean stress its men carry (cracks,

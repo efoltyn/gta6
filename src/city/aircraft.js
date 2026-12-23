@@ -2755,7 +2755,10 @@
           const d3 = Math.hypot(x - P0.pos.x, y - ((P0.pos.y || 0) + 1.2), z - P0.pos.z);
           const arP = Math.max(22, Math.min(34, (((pc.dims && pc.dims.span) || 12) * 0.55) + 14));
           if (d3 <= arP) {
-            const dmg = Math.max(10, Math.round(32 * (1 - (d3 / arP) * 0.65)));
+            /* A MISSILE THAT GETS THERE IS NO SCRATCH. It took 32 of 220: three of theirs let go everything they had in ninety seconds,
+               nearly all of it hit, and he who never touched his flares flew on with two thirds of her (measured with the real
+               pilots and a beginner's thumb). At 78 he is down in nine fights of twelve; with flares in none. */
+            const dmg = Math.max(10, Math.round((type === "aam" ? 78 : 40) * (1 - (d3 / arP) * 0.65)));
             try { CBZ.cityPlayerAircraftDamage(dmg, x, z); } catch (e) {}
           }
         }

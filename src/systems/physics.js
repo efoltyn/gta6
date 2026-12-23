@@ -4719,7 +4719,11 @@
       // turn RATE ramps in over ~0.25s (camera.js camFacingEase) so the body
       // sweeps to its new target instead of whipping.
       const faceEase = CBZ.camFacingEase ? CBZ.camFacingEase() : 1;
-      playerChar.group.rotation.y = lerpAngle(playerChar.group.rotation.y, tYaw, 1 - Math.pow(0.0006, fdt * faceEase));
+      const y0 = playerChar.group.rotation.y; let y1 = lerpAngle(y0, tYaw, 1 - Math.pow(0.0006, fdt * faceEase));
+      // (eighty kilos by the collar do not come round with a flick of the thumb: he swung after you like a flag, his
+      // hips seventy centimetres in a frame)
+      if (loadScale < 1) { const d = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)), most = (loadScale < 0.6 ? 2.0 : 4.2) * fdt; if (Math.abs(d) > most) y1 = y0 + Math.sign(d) * most; }
+      playerChar.group.rotation.y = y1;
     }
     // crouch: a real pose (knees/hips fold — entities/character.js) instead of
     // the old scale.y accordion squash; ease any legacy squash back out.
