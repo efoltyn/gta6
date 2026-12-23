@@ -43,7 +43,7 @@
       // where it looks, in turn: two places in the yard, two before the wall
       J.beams.push({b,arm,pool,x:X+ox,z:Z+oz,k:H(x,z,4)*20,way:[[x*.45,z*.25],[x*.95+Math.sign(x)*15,z*.55],[x*.2,z*.62],[x+Math.sign(x)*21,z*.12]].map(q=>[X+q[0],Z+q[1]])});F.lightAt?.(A,X+x-Math.sign(x)*4,6,Z+z-Math.sign(z)*4,0);}
     // ---- the gatehouse outside, its sign
-    K.box("conc",P.w+6.4,1.7,-9.6,6.4,3.4,5);K.box("dark",P.w+6.4,3.5,-9.6,7,.24,5.6);K.box("snow",P.w+6.4,3.7,-9.6,6.8,.18,5.4);K.box("glass",P.w+9.62,1.9,-9.6,.05,1.1,3);K.box("dark",P.w+6.4,1.15,-7.06,1,2.2,.05);K.box("lamp",P.w+6.4,2.9,-6.98,1.4,.12,.12);K.solid(P.w+3.2,P.w+9.6,-12.1,-7.1,0,3.5);F.lightAt?.(A,X+P.w+6.4,3.4,Z-6,0);for(const s of [-1,1]){K.box("yellow",P.w+2.6,.5,s*6.2,.4,1,.4);K.solid(P.w+2.3,P.w+2.9,s*6.2-.3,s*6.2+.3,0,1);}
+    F.hut(K,{x:P.w+6.4,z:-9.6,w:6.4,d:5,h:3.4,face:"z+",at:0,dw:1,dh:2.2,wall:"conc",leaf:"dark",iron:"dark",floor:"conc"});K.box("dark",P.w+6.4,3.5,-9.6,7,.24,5.6);K.box("snow",P.w+6.4,3.7,-9.6,6.8,.18,5.4);K.box("glass",P.w+9.62,1.9,-9.6,.05,1.1,3);K.box("lamp",P.w+6.4,2.9,-6.98,1.4,.12,.12);F.lightAt?.(A,X+P.w+6.4,3.4,Z-6,0);for(const s of [-1,1]){K.box("yellow",P.w+2.6,.5,s*6.2,.4,1,.4);K.solid(P.w+2.3,P.w+2.9,s*6.2-.3,s*6.2+.3,0,1);}
     K.box("white",P.w+.62,4.3,12,.3,1.6,10.6);F.board?.(A,"RED BLUFF STATE PRISON",10.2,1.3,X+P.w+.79,4.3,Z+12,Math.PI/2,"#d8d3c4","#1f2326");
     // ---- the yard: a court, tables, iron to lift, telephones, a painted line nobody crosses
     F.patch&&F.patch(A.root,[{x:X+P.court[0],z:Z+P.court[1],w:P.court[2]+5,d:P.court[3]+5},{x:X+19,z:Z+19,w:24,d:16},{x:X+41,z:Z+20,w:12,d:7}],"slabs");

@@ -15,7 +15,13 @@
    freed behind him. Nothing is drawn twice, and nothing stands in a town that one cannot walk into.
 
      F.derelictPlan(lot, biome)    pure: what a dead lot is { kind, storeys, fh, color, prog, opts }
-     F.derelicts(A, town, lay)     every dead lot of the layout as a lot and a streamed job; returns how many             */
+     F.derelicts(A, town, lay)     every dead lot of the layout as a lot and a streamed job; returns how many
+     F.hut(K, o)                   a one-room hut on a Frame K that one walks into (port gate, airstrip office, oil control hut,
+                                   border booths, prison gatehouse, the auction's pay hut, the ticket hut): four walls and the
+                                   door's gap under its lintel, a floor, the door thrown open, a desk, a stove. The caller keeps
+                                   its roof, its windows and its lamp.
+        o { x, z, w, d, h, face: "z-"|"z+"|"x-"|"x+" (the wall the door is in), at (the door's middle along it, from the hut's),
+            dw, dh, y, wall (key of the walls), leaf (the door and the desk), iron (the stove), floor (key), inside: "office"|"bare" } */
 (function(C){
   "use strict";
   const F=C&&C.frontier;
@@ -30,6 +36,24 @@
     if(kind==="tenement")return{kind,storeys:3+(h(1)<.45?1:0),fh:3.2,color:BRICKS[Math.floor(h(2)*5)],prog:"empty",opts:flats};
     const desert=biome==="desert",pal=desert?DESERT:COLD;
     return{kind:"shop",storeys:1,fh:3.2,color:pal[Math.floor(h(3)*3)],prog:"empty",opts:{retail:true,stairs:false,dress:desert?{style:"mainstreet",flavor:"desert"}:{style:"brick"}}};
+  };
+  F.hut=(K,o)=>{
+    const x=o.x,z=o.z,w=o.w,d=o.d,h=o.h,y=o.y||0,t=o.t||.22,dw=o.dw||1.1,dh=o.dh||2.2,at=o.at||0,face=o.face||"z-",X=face[0]==="x",L=X?d:w,D=X?w:d,wall=o.wall,leaf=o.leaf||wall,iron=o.iron||leaf,floor=o.floor||wall;
+    // (a, b): a along the door's wall, b in from it; the same boxes whichever way the door looks
+    const wx=(a,b)=>face==="z-"?x+a:face==="z+"?x+a:face==="x-"?x-D/2+b:x+D/2-b,wz=(a,b)=>face==="z-"?z-D/2+b:face==="z+"?z+D/2-b:z+a;
+    const box=(k,a0,a1,b0,b1,y0,y1)=>{const cx=wx((a0+a1)/2,(b0+b1)/2),cz=wz((a0+a1)/2,(b0+b1)/2),la=a1-a0,lb=b1-b0;K.box(k,cx,y+(y0+y1)/2,cz,X?lb:la,y1-y0,X?la:lb);},
+      sol=(a0,a1,b0,b1,y0,y1)=>{const p=wx(a0,b0),q=wx(a1,b1),r=wz(a0,b0),s=wz(a1,b1);K.solid(Math.min(p,q),Math.max(p,q),Math.min(r,s),Math.max(r,s),y+y0,y+y1);},
+      part=(a0,a1,b0,b1,y0,y1)=>{box(wall,a0,a1,b0,b1,y0,y1);sol(a0,a1,b0,b1,y0,y1+.2);};
+    part(-L/2,-L/2+t,0,D,0,h);part(L/2-t,L/2,0,D,0,h);part(-L/2+t,L/2-t,D-t,D,0,h);                         // the sides and the back
+    part(-L/2+t,at-dw/2,0,t,0,h);part(at+dw/2,L/2-t,0,t,0,h);part(at-dw/2,at+dw/2,0,t,dh,h);               // the front, the gap, the lintel
+    const f=[wx(-L/2+t,0),wx(L/2-t,D),wz(-L/2+t,0),wz(L/2-t,D)];box(floor,-L/2+t,L/2-t,0,D,0,.1);
+    K.plat(Math.min(f[0],f[1]),Math.max(f[0],f[1]),Math.min(f[2],f[3]),Math.max(f[2],f[3]),y+.1);
+    box(leaf,at-dw/2+.02,at-dw/2+.07,t,t+dw-.1,.1,dh);                                                       // (the door, thrown back against the jamb)
+    if(o.inside!=="bare"){
+      const n=Math.min(2.4,L-t*2-1.4);box(leaf,-n/2,n/2,D-t-.8,D-t-.1,.1,.85);sol(-n/2,n/2,D-t-.8,D-t-.1,0,.85);    // the desk at the back wall
+      const sa=L/2-t-.45,sb=D-t-.45;box(iron,sa-.25,sa+.25,sb-.25,sb+.25,.1,1.0);sol(sa-.25,sa+.25,sb-.25,sb+.25,0,1.0);           // the stove in the corner
+      K.cyl(iron,wx(sa,sb),y+1.0+(h-1.0)/2+.1,wz(sa,sb),.06,.06,h-1.0+.2,6);
+    }
   };
   F.derelicts=(A,town,lay)=>{
     let n=0;
