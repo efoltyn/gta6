@@ -389,6 +389,7 @@
       add("towns",F.settlements);
       add("motels",F.lodgings);
       add("crew houses",F.crewHouses);
+      if(F.seatsStand)add("seats",F.seatsStand);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
     if(level>=3)add("estates",F.estates);

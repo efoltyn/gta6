@@ -189,7 +189,7 @@
       records.republic.name = N.name;
       for (const s of N.states) {
         addRecord(Object.assign({ id: s.id, kind: "state", name: s.name, parent: "republic", rect: s.rect }, seedMutable("state")));
-        for (const t of s.towns) addRecord(Object.assign({ id: t.id, kind: "city", name: t.name, parent: s.id, rect: t.rect, tier: "town" }, t.id === "libertyville" ? { econ: t.id } : {}, seedMutable("city")));
+        for (const t of s.towns) addRecord(Object.assign({ id: t.id, kind: "city", name: t.name, parent: s.id, rect: t.rect, tier: "town" }, t.id === "libertyville" ? { econ: t.id } : {}, seedMutable("city"), t.start || {}));
       }
       addRecord(Object.assign({ id: "fortbrandt", kind: "federal", name: "Fort Brandt", parent: "republic", rect: N.fort }, seedMutable("federal")));
       foreign();

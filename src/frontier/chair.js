@@ -34,7 +34,7 @@
   F.keeps=id=>{const r=C.polity&&C.polity.get(id);return holds(r)&&(r.kind==="city"||r.kind==="state");};
   const post=(from,text)=>{if(C.phoneNotify)K.safe(()=>C.phoneNotify({app:"messages",from,text,priority:2}),0);};
   const pin=(x,z,l)=>{const M=C.fullMap;if(M&&M.setWaypoint)K.safe(()=>M.setWaypoint(x,z,l),0);};
-  const mayor=i=>{const t=F.towns&&F.towns[i],p=t&&t.mayor;return p&&!p.dead&&p.pos&&!K.gone(p)?p:null;},spot=i=>{const t=F.towns[i],at=t.layout&&t.layout.def.mayor;return{x:t.x+(at?at.x:t.id?8.2:12.5),z:t.z+(at?at.z:t.id?-13:-18)};};
+  const mayor=i=>{const t=F.towns&&F.towns[i],p=t&&t.mayor;return p&&!p.dead&&p.pos&&!K.gone(p)?p:null;},spot=i=>{const q=F.seatFront&&F.seatFront(i);if(q)return q;const t=F.towns[i],at=t.layout&&t.layout.def.mayor;return{x:t.x+(at?at.x:t.id?8.2:12.5),z:t.z+(at?at.z:t.id?-13:-18)};};
   const shops=i=>((F.towns[i]||{}).shops||[]).filter(l=>l&&l.building&&l.building.vendorSpot&&!l.demolished).length;
 
   // ---------------------------------------------------------------- what a town thinks of him: [points, said for or against]

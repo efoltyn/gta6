@@ -18,7 +18,7 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.routes||!F.places)return;
-  const hyp=Math.hypot,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5,LANE=5.4,FAR=2900,LEAST=3,MOST=5,V=16.5,TOP=19;
+  const hyp=Math.hypot,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5,LANE=5.4,FAR=2900,LEAST=2,MOST=5,V=16.5,TOP=19;
   // ---------------------------------------------------------------- the road, as corners: every crossing and every end of a highway is one
   let net=null;
   function nodes(){
@@ -45,7 +45,7 @@
   const townOf=F.townOfLot=l=>{const m=l&&/^frontier(\d+)$/.exec(typeof l.district==="string"?l.district:"");return m?+m[1]:l&&l.grid&&l.plan?0:-1;};
   const spare=q=>(q.bench||[]).reduce((s,b)=>s+Math.max(0,(b.ranks||[]).length-1),0);
   /* o: { houses, crews, friends(id), took: whom he took his ground from, day }. The one he took it from if they can still send
-     somebody, else whoever is near and has most against him. Three of them at least, and nobody from the same town. */
+     somebody, else whoever is near and has most against him. Two of them at least, and nobody from the same town. */
   F.comersWho=o=>{
     let b=null,bs=-1e9;for(const q of o.crews||[]){
       if(!q||q.isPlayer||q.absorbed||q.playerFriendly||q.kind==="militia"||q.warRemain>0||o.friends&&o.friends(q.id))continue;const n=spare(q);if(n<LEAST)continue;
