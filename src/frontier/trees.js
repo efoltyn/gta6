@@ -100,9 +100,36 @@
     for(const [y0,R,y1,t,w] of [[.10,.185,.74,0,snow?.10:0],[.44,.125,1,.7854,snow?.30:0]]){const Q=ring(y0,R,t),c=[mix(.032,.62,w),mix(.060,.67,w),mix(.036,.72,w)],d=[mix(.024,.58,w*1.2),mix(.044,.63,w*1.2),mix(.030,.68,w*1.2)];for(let i=0;i<4;i++)T.push([0,y1,0,...d],[...Q[(i+1)%4],...c],[...Q[i],...c]);}
     return build(T);
   }
+  // the other tall ones from there: a crown on a stem, a star of fronds, a dark spindle
+  const tri=(T,a,b,c,A,B)=>T.push([...a,...A],[...b,...(B||A)],[...c,...(B||A)]);
+  function crownFar(y0,y1,R,stem,A,B,n){const T=[],m=(y0+y1)*.52,p=i=>{const a=i/n*6.2832;return[Math.cos(a)*R,m,Math.sin(a)*R];};for(let i=0;i<n;i++){tri(T,[0,y1,0],p(i+1),p(i),A,B);tri(T,[0,y0,0],p(i),p(i+1),B,B);}if(stem){tri(T,[0,m,0],[-stem,0,0],[stem,0,0],[.12,.092,.066]);tri(T,[0,m,0],[0,0,-stem],[0,0,stem],[.12,.092,.066]);}return build(T);}
+  const appleFar=()=>crownFar(.34,.98,.33,.03,[.10,.16,.055],[.060,.105,.036],5),cypressFar=()=>crownFar(.02,1,.075,0,[.052,.108,.052],[.036,.082,.038],4);
+  function palmFar(){const T=[],y=.93,N=7;for(let i=0;i<N;i++){const a=i/N*6.2832,c=Math.cos(a),s=Math.sin(a),L=.37,w=.055;tri(T,[.09,y,.06],[.09+c*L*.6-s*w,y+.03,.06+s*L*.6+c*w],[.09+c*L,y-.13,.06+s*L],[.07,.15,.046],[.098,.185,.058]);tri(T,[.09,y,.06],[.09+c*L,y-.13,.06+s*L],[.09+c*L*.6+s*w,y+.03,.06+s*L*.6-c*w],[.07,.15,.046],[.098,.185,.058]);}
+    tri(T,[.09,y,.06],[-.028,0,0],[.028,0,0],[.18,.142,.098]);tri(T,[.09,y,.06],[0,0,-.028],[0,0,.028],[.18,.142,.098]);return build(T);}
+  const FAR={fir:()=>firFar(false),firSnow:()=>firFar(true),apple:appleFar,palm:palmFar,cypress:cypressFar},FGEO={};
+  const shape=k=>{const g=GEO[k]||(GEO[k]=KIND[k]());g._shared=true;return g;},farShape=k=>{const g=FGEO[k]||(FGEO[k]=FAR[k]());g._shared=true;return g;};
   const KIND={cypress,apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
-  F.grow=(root,kind,points)=>{
+  /* EVERY TREE STANDS FROM THE START. A tree over three metres is drawn twice: whole within SWAP of the eye, and from there on,
+     to the end of the air, in sixteen triangles, the same trees in the same places, many hundreds to a draw; they pass into
+     each other as the wood on the range does. Before, a wood was drawn whole or not at all: a town's stood once one was near and
+     slow enough for the streamer (core/citystream.js: from an aircraft never), and the groves came out of clear air at fifteen
+     hundred metres. far: false, the far ones are there already (F.farWoodsSteps). */
+  const SWAP={value:C.deviceClass==="phone"?300:430},END={value:680};let NEAR=null,ending=false;
+  const stuff=(which,name)=>new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-"+which});
+  function farStuff(ready){
+    if(!ending){ending=true;C.onAlways?.(94.06,()=>{const V=C.sight&&C.sight();if(V)END.value=V.horizon;});}
+    const m=stuff("far");F.highAir?.(m,null,"frontier-trees-far",END);m.userData.cbzInstanceBounded=true;C.sightFade(m,"far",{anchor:"instance",swap:SWAP,ready});return m;
+  }
+  let FARMAT=null;
+  function growFar(root,kind,points,mat){const L=lay(root,kind,farShape(kind),mat||(FARMAT||(FARMAT=farStuff({value:1}))),points,1700,"Frontier "+kind+", far");for(const m of L){m.castShadow=false;m.userData.dynamic=true;}return L;}
+  F.grow=(root,kind,points,opt)=>{
     if(!points.length)return 0;
+    if(FAR[kind]&&C.sightFade){
+      if(!NEAR){NEAR=leaf(stuff("near"));C.sightFade(NEAR,"near",{anchor:"instance",swap:SWAP});}
+      for(const m of lay(root,kind,shape(kind),NEAR,points,CELL,"Frontier "+kind)){m.userData.drawDist=Math.hypot(SWAP.value+20,300);if(opt&&opt.near)opt.near.push(m);}
+      if(!opt||opt.far!==false)growFar(root,kind,points);
+      return points.length;
+    }
     const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));if(!MAT.userData.air)leaf(MAT,true);
     lay(root,kind,geo,MAT,points,CELL,"Frontier "+kind);return points.length;
   };
@@ -136,7 +163,7 @@
       // (they grow smaller toward the tree line)
       pts[z<-2050+120*H(x,z,0x74)?"firSnow":"fir"].push({x,y,z,h:(10+10*H(x,z,0x75))*(1-.45*Math.max(0,Math.min(1,(y-120)/150))),tint:.74+.42*H(x,z,0x76)});
     }}
-    const SWAP={value:phone?300:430},make=which=>{const m=leaf(new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-wood-"+which}));C.sightFade?.(m,which,{anchor:"instance",swap:SWAP});return m;},near=make("near"),far=make("far");
+    const make=which=>{const m=leaf(new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-wood-"+which}));C.sightFade?.(m,which,{anchor:"instance",swap:SWAP});return m;},near=make("near"),far=make("far");
     far.userData._cbzFogScaled=true;                                              // (no fog takes it, so no one leaves it out for the fog's sake)
     for(const k in pts){
       if(!pts[k].length)continue;yield;
@@ -148,8 +175,30 @@
   };
   F.highWood=root=>{const it=F.highWoodSteps(root);let r=it.next();while(!r.done)r=it.next();return r.value;};
   F.treesFor=(root,i)=>{const it=F.treesForSteps(root,i);let r=it.next();while(!r.done)r=it.next();return r.value;};
+  /* THE WOODS OF THE TOWNS, FROM AFAR: where their trees stand is asked while the world is built, and all of them stand in their
+     far form. When a town's own are laid (treesForSteps, as one comes near) and in the scene, theirs give way within SWAP. */
+  const TOWNS=[];
+  F.farWoodsSteps=function*(A){
+    TOWNS.length=0;if(!C.sightFade)return;
+    for(let i=0;i<F.places.length;i++){
+      const P=yield*points(i);if(!P)continue;yield;const T={i,ready:{value:0},near:[],root:A.root};let any=false;
+      for(const [k,L] of [[P.W.kind,P.pts],[P.W.rare&&P.W.rare.kind,P.rare]])if(k&&FAR[k]&&L.length){any=true;growFar(A.root,k,L,T.mat||(T.mat=farStuff(T.ready)));}
+      if(any)TOWNS.push(T);yield;
+    }
+    if(!F._woodsTick){F._woodsTick=true;C.onAlways?.(94.07,dt=>{
+      for(const T of TOWNS){let on=false;const m=T.near[0];if(m)for(let o=m.parent;o;o=o.parent)if(o===T.root){on=true;break;}
+        T.ready.value=on?Math.min(1,T.ready.value+(dt||.016)*2):0;}});}      // (gone with their parcel: the far ones are whole in the same frame)
+  };
   F.treesForSteps=function*(root,i){
-    const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return 0;
+    const P=yield*points(i);if(!P)return 0;const {W,pts,rare}=P,T=TOWNS.find(t=>t.i===i&&FAR[W.kind]),opt=T?{far:false,near:T.near=[]}:null;
+    // (a trunk you walk into, where people walk)
+    if(C.colliders&&!LOW[W.kind])for(const p of pts)if(W.rows||F.townReach(i,p.x,p.z)<70){const r=W.rows?.2:.22;C.colliders.push({minX:p.x-r,maxX:p.x+r,minZ:p.z-r,maxZ:p.z+r,y0:W.rows?0:p.y,y1:W.rows?p.h*.5:p.y+p.h*.7,noCam:true});}
+    if(rare.length)F.grow(root,W.rare.kind,rare,opt);
+    return F.grow(root,W.kind,pts,opt)+rare.length;
+  };
+  // where they stand
+  function*points(i){
+    const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return null;
     const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),noise=(x,z,f)=>F._landTest?F._landTest.S(0,x/f+.37,z/f+.11):.5,pts=[],rare=[];
     const keep=L.lots.concat(L.dead),off=LOW[W.kind]?13:17;                     // (flowers come up to the shoulder; a tree stands off it)
     // an orchard stands in lines
@@ -158,9 +207,9 @@
         const X=cx+x+(H(x,z,0x59)-.5)*.5,Z=cz+z+(H(z,x,0x5a)-.5)*.5;
         if(H(X,Z,0x5b)<.05||F.townReach(i,X,Z)+L.def.level<W.from||keep.some(l=>Math.abs(l.cx-X)<l.w/2+3.5&&Math.abs(l.cz-Z)<l.d/2+3.5)||(F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-X)<25&&Math.abs(m.z-Z)<25)||F.routes.some(([u,v,s,t])=>X>Math.min(u,s)-18&&X<Math.max(u,s)+18&&Z>Math.min(v,t)-18&&Z<Math.max(v,t)+18))continue;
         if(Object.keys(F.MARKS).some(k=>L.def[k]&&Math.hypot(x-L.def[k].x,z-L.def[k].z)<F.MARKS[k]+3))continue;
-        const h=W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5c);pts.push({x:X,y:F.height(X,Z),z:Z,h,tint:.82+.36*H(X,Z,0x5d)});if(C.colliders)C.colliders.push({minX:X-.2,maxX:X+.2,minZ:Z-.2,maxZ:Z+.2,y0:0,y1:h*.5,noCam:true});
+        const h=W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5c);pts.push({x:X,y:F.height(X,Z),z:Z,h,tint:.82+.36*H(X,Z,0x5d)});
       }
-      return F.grow(root,W.kind,pts);
+      return{W,pts,rare};
     }
     // an avenue of them, both sides of a street
     if(W.avenue){
@@ -193,9 +242,7 @@
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
       (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:LOW[W.kind]?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});
     }}
-    yield;if(rare.length){for(const p of rare)p.h=W.rare.h[0]+(W.rare.h[1]-W.rare.h[0])*H(p.x,p.z,0x58);F.grow(root,W.rare.kind,rare);}
-    // (a trunk you walk into, where people walk)
-    if(C.colliders&&!LOW[W.kind])for(const p of pts)if(F.townReach(i,p.x,p.z)<70)C.colliders.push({minX:p.x-.22,maxX:p.x+.22,minZ:p.z-.22,maxZ:p.z+.22,y0:p.y,y1:p.y+p.h*.7,noCam:true});
-    return F.grow(root,W.kind,pts)+rare.length;
-  };
+    yield;for(const p of rare)p.h=W.rare.h[0]+(W.rare.h[1]-W.rare.h[0])*H(p.x,p.z,0x58);
+    return{W,pts,rare};
+  }
 })(window.CBZ);

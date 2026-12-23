@@ -73,7 +73,7 @@
   }
   let MAT=null,pass=0,shown=0,held=0;const IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
   function cars(root,V){
-    const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);pass++;shown=held=0;IN.length=OUT.length=0;const far=Math.min(V.far+14,900),far2=far*far;
+    const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);pass++;shown=held=0;IN.length=OUT.length=0;const far=Math.min(V.far+14,V.airborne?TWO(4.6):900),far2=far*far-(V.airborne?V.y*V.y:0);      // (by the air, not over the ground)
     pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,sx=2.8*cam.projectionMatrix.elements[0],sy=2.8*cam.projectionMatrix.elements[5];
     for(let i=0;i<L.length;i++){
       const c=L[i],G=c&&c.group;if(!G||c.dead||c.player||c._proxy||G.visible&&!c._deferred||!G.parent||!c.model)continue;
@@ -116,7 +116,7 @@
   const stands=(o,root)=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===root)return true;}return false;};
   let was="";
   function motels(root,V){
-    if(!motelMesh(root))return;let n=0,now="";const far=V.far+34;
+    if(!motelMesh(root))return;let n=0,now="";const far=(V.airborne?V.horizon:V.far)+34;
     for(let i=0;i<F.motels.length;i++){const m=F.motels[i],o=m.lot;if(!o||o.demolished||Math.hypot(m.x-V.x,m.z-V.z)>far)continue;const M=o.building&&o.building.motelOf;if(M&&M.group&&stands(M.group,root))continue;
       now+=i+",";const a=L.instanceMatrix.array,k=n++*16;a.fill(0,k,k+16);a[k]=m.nz;a[k+2]=-m.nx;a[k+5]=1;a[k+8]=m.nx;a[k+10]=m.nz;a[k+12]=m.x;a[k+13]=0;a[k+14]=m.z;a[k+15]=1;}
     if(now!==was){was=now;L.instanceMatrix.needsUpdate=true;}L.count=n;L.visible=n>0;NT.value=Math.max(0,Math.min(1,C.litAmount||0));
@@ -162,11 +162,15 @@
     for(const k of KIND.values())if(k){const im=k.im;if(im.count||k.n)im.instanceMatrix.needsUpdate=true;im.count=k.n;im.visible=k.n>0;}
   }
   // after every pool has said what it draws itself this frame (city/carinstances.js, 999.5)
-  // (from the air everything is under six pixels before it is a car: nothing far is drawn)
+  // (from the air too. None of it was drawn there: the motels came at three hundred metres and every car on a street at a
+  // hundred and fifteen, eleven points long, out of nothing. A car goes when it is two points long, and over that height there
+  // are none; the motels stand to the end of the air)
+  const TWO=l=>l*(window.innerHeight||800)/(2*Math.tan((C.camera&&C.camera.fov||60)*Math.PI/360))/2;
   C.onAlways(999.55,dt=>{
-    const A=C.city&&C.city.arena,V=C.sight&&C.sight();live=!!(A&&A.root&&V&&g.mode==="city"&&!V.airborne);
-    if(!live){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;return;}
-    cars(A.root,V);if(F){motels(A.root,V);herd(A.root,V,Math.min(.1,dt||.016));}
+    const A=C.city&&C.city.arena,V=C.sight&&C.sight(),on=!!(A&&A.root&&V&&g.mode==="city"),low=on&&(!V.airborne||V.y<TWO(4.6)*.8);live=low;
+    if(!on){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;return;}
+    if(low)cars(A.root,V);else if(M)M.visible=false;
+    if(F){motels(A.root,V);if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
   C.farForms={has,stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
 })(window.CBZ);
