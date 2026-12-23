@@ -1087,8 +1087,9 @@
     const BED = LAY.BED, DR = LAY.DRESSER, TB = LAY.TABLE, RAIL = LAY.RAIL, RK = LAY.RACK;
     // ---- the bed: frame, mattress, spread, two pillows, headboard ----
     const bl = BED.x1 - BED.x0, bw = BED.z1 - BED.z0, bcx = (BED.x0 + BED.x1) / 2, bcz = (BED.z0 + BED.z1) / 2;
-    S.rbox("walnut", bl - 0.04, 0.24, bw - 0.02, 0.02, bcx + 0.01, 0.18, bcz);
-    for (const sx of [BED.x0 + 0.1, BED.x1 - 0.08]) for (const sz of [BED.z0 + 0.08, BED.z1 - 0.08]) S.box("walnut", 0.06, 0.08, 0.06, sx, 0.04, sz);
+    // (24 cm under it: city/hiding.js)
+    S.rbox("walnut", bl - 0.04, 0.09, bw - 0.02, 0.02, bcx + 0.01, 0.285, bcz);
+    for (const sx of [BED.x0 + 0.1, BED.x1 - 0.08]) for (const sz of [BED.z0 + 0.08, BED.z1 - 0.08]) S.box("walnut", 0.06, 0.25, 0.06, sx, 0.125, sz);
     S.rbox("linen", bl - 0.1, 0.24, bw - 0.08, 0.05, bcx + 0.03, 0.425, bcz, 0, 0, 0, 3);
     S.rbox("spread", bl - 0.42, 0.07, bw + 0.02, 0.03, bcx + 0.2, BED.top - 0.02, bcz, 0, 0, 0, 3);
     S.rbox("spread", 0.06, 0.36, bw + 0.02, 0.025, BED.x1 - 0.02, BED.top - 0.2, bcz);
@@ -2111,6 +2112,7 @@
     // the beds of the rooms that are let: whose is it tonight is city/lodging.js's to say
     if (CBZ.propRegisterBed) for (const b of beds) {
       const r = CBZ.propRegisterBed(b.x, site.gy + SL, b.z, b.hx, b.hz, b.len, site.gy + SL + LAY.BED.top, "bed", site.lot || null);
+      if (r) { r.under = { w: LAY.BED.z1 - LAY.BED.z0, l: LAY.BED.x1 - LAY.BED.x0, h: 0.24 }; if (CBZ.hideUnder) CBZ.hideUnder(r); }
       if (r) { r.motelBed = b.room.label; r.isMine = function () { return !!(CBZ.cityLodgingMotelBed && CBZ.cityLodgingMotelBed(r)); }; }
     }
 
@@ -2563,8 +2565,8 @@
     _nt = nt;
     MATS.signMotel.emissiveIntensity = 0.06 + nt * 0.7; MATS.signBoard.emissiveIntensity = 0.04 + nt * 0.6;
     MATS.signOffice.emissiveIntensity = 0.06 + nt * 0.7; MATS.signIce.emissiveIntensity = 0.04 + nt * 0.6;
-    MATS.signVacancy.emissiveIntensity = 0.3 + nt * 0.7; MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
-    MATS.signRed.emissiveIntensity = 0.3 + nt * 0.9; MATS.lampOn.emissiveIntensity = 0.5 + nt * 0.6; MATS.porch.emissiveIntensity = 0.5 + nt * 0.6;
+    MATS.signVacancy.emissiveIntensity = 0.12 + nt * 0.88; MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
+    MATS.signRed.emissiveIntensity = 0.06 + nt * 1.14; MATS.lampOn.emissiveIntensity = 0.06 + nt * 1.04; MATS.porch.emissiveIntensity = 0.04 + nt * 1.06;      // (the lamps of the walk burned at noon)
   });
 
   CBZ.motelKit = {

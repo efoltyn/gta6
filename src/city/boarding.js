@@ -681,7 +681,7 @@
   function standUp(a) {
     const ped = a.ped, veh = a.veh, seat = a.seat;
     const w = worldOf(veh, seat.doorX, 0, seat.doorZ, _v);
-    const gy = (w && CBZ.floorAt) ? (+CBZ.floorAt(w.x, w.z) || 0) : 0;
+    const gy = (w && CBZ.floorAt) ? (+CBZ.floorAt(w.x, w.z, ((veh.group && veh.group.position.y) || 0) + 0.5) || 0) : 0;
     // (the cabin fit is npclife's: detach hands the body back at its own size)
     if (ped._npcAttached && CBZ.cityUnseat) {
       // the ONE sanctioned exit — a detach at the door, not a shove
@@ -1347,7 +1347,7 @@
     };
     if (opts.alight) {
       const w = V.toWorld(C.x, 0, C.z, {});
-      V.groundY = CBZ.floorAt ? (+CBZ.floorAt(w.x, w.z) || 0) : ((veh.group && veh.group.position.y) || 0);
+      V.groundY = CBZ.floorAt ? (+CBZ.floorAt(w.x, w.z, ((veh.group && veh.group.position.y) || 0) + 0.5) || 0) : ((veh.group && veh.group.position.y) || 0);
     }
     V.beat = doorBeat(actor, veh, seat, V);
     return V;

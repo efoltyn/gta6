@@ -52,14 +52,22 @@
   const ENGINE = {
     hatch: "i4", vista: "i4", van: "i4", "tesla-3": "ev", "tesla-s": "ev", kanzler: "v8", "tesla-x": "ev", "tesla-y": "ev", cybertruck: "ev",
     suv: "v6", interceptor: "v6", ambulance: "v6", pickup: "v8", pursuit: "v8", muscle: "v8c", lowrider: "v8c",
-    bearcat: "v8", semi: "i6", armored: "i6", tanker: "i6",
+    bearcat: "v8", semi: "i6", armored: "i6", tanker: "i6", firetruck: "midi6",
     porsche: "flat6", ferrari: "mid8", enzo: "mid12", aventador: "mid12", veyron: "mid12",
+    saetta: "mid12g", obelisk: "v12", lido: "v12c", massiv: "v8t",
   };
   const BY_BRAND = {
     "tesla-3": { kotori: "i4", adler: "i4" }, "tesla-s": { bison: "v6" },
     "tesla-y": { bison: "v6" }, "tesla-x": { bison: "v6" }, porsche: { kotori: "v6", bison: "v8" },
   };
   const isRear = (k) => /^(flat6|mid)/.test(k || "");
+  /* WHAT LIES UNDER WHICH LID. An engine behind the seats leaves a box in the nose; a body
+     whose cover is at the back and whose engine stands in front (a Kaze, an Apex on the
+     901's shell) has its box under that cover. */
+  function under(car, end) {
+    const k = kindOf(car); if (!k) return null; if (end !== "rear") return isRear(k) ? "boot" : k; if (isRear(k)) return k;
+    const st = styleOf(car); return st && !PLATE[st] && frameOf(st, "rear") ? "boot" : null;
+  }
   function styleOf(car) { const u = car && car.group && car.group.userData; return (u && u.carStyle) || null; }
   function kindOf(car) {
     const st = styleOf(car), b = car && car.model && car.model.brand, B = BY_BRAND[st];
@@ -375,6 +383,10 @@
           const s = i % 2 ? 1 : -1, z = -half + 0.055 + (i >> 1) * (2 * half - 0.11) / (n - 1);
           K.tube("D", o.lead || 0xb02a18, [[s * 0.03, 0.495, -half], [s * 0.19, 0.50, lerp(-half, z, 0.6)], [s * 0.275, 0.33, z]], 0.0065, 3, 3);
         }
+      } else if (o.hot) {
+        // the two turbos lie IN the valley, side by side under a shield with holes in it; the air comes in from both ends
+        for (const s of [1, -1]) { K.cyl("M", 0x6a5546, [s * 0.062, 0.40, -0.13], [s * 0.062, 0.40, -0.02], 0.058, 0.062, 12, 1); K.cyl("M", 0xc3c7ca, [s * 0.062, 0.40, 0.005], [s * 0.062, 0.40, 0.085], 0.066, 0.046, 12, 3); K.tube("M", 0xc3c7ca, [[s * 0.062, 0.455, 0.03], [s * 0.16, 0.485, 0.07], [s * 0.25, 0.42, 0.12], [s * 0.30, 0.34, 0.20]], 0.026, 7, 3); K.box("D", 0x141517, Math.min(s * 0.17, s * 0.33), Math.max(s * 0.17, s * 0.33), 0.37, 0.46, -half + 0.01, half - 0.10, 0.028); K.box("M", 0xb9bdc1, Math.min(s * 0.20, s * 0.30), Math.max(s * 0.20, s * 0.30), 0.46, 0.466, -half + 0.06, half - 0.15); }
+        K.box("M", 0x9ea3a7, -0.105, 0.105, 0.455, 0.475, -0.15, 0.00, 0.012); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) K.box("D", 0x0c0c0d, -0.075 + j * 0.043, -0.055 + j * 0.043, 0.475, 0.4755, -0.13 + i * 0.043, -0.11 + i * 0.043);
       } else {
         // the modern one: plastic plenum over the valley, a duct to the front, coil packs under a cover
         const pc = o.plen ? "M" : "D";                       // a V6 wears its cast intake bare, a V8 a black cover with a silver lid
@@ -427,15 +439,34 @@
       K.cyl("D", 0x1c1e21, [-0.13, 0.42, 0.20], [-0.13, 0.47, 0.20], 0.028, 0.024, 8, 2);
       belts(K, 0.25, [[0, 0.13, 0.07], [0.13, 0.33, 0.034], [-0.11, 0.31, 0.04]], st >= 2);
     } },
+    /* the twelve of the sixties: two long banks of alloy, black crackle on the cam boxes with the ribs polished
+       bare, and down the valley six twin carburettors, each with two trumpets of spun brass breathing the air
+       that is there; two distributors at the back with their dozen leads, two oil filters standing in front */
+    v12old: { draw: function (K, st) {
+      const n = 6, half = 0.055 * n + 0.02, brass = 0xc79a4a;
+      K.box("M", 0xa7abae, -0.14, 0.14, 0.05, 0.27, -half, half, 0.01); K.box("M", 0x8f9396, -0.11, 0.11, 0, 0.06, -half + 0.05, half - 0.08);
+      for (let i = 0; i < 7; i++) { const z = -half + 0.05 + i * 0.1; K.box("M", 0xb7bbbe, -0.112, 0.112, -0.012, 0.0, z, z + 0.02); }        // fins on the sump
+      [1, -1].forEach(function (s) {
+        K.push(s * 0.03, 0.14, 0, 0, 1, -s * 0.52); K.box("M", 0xa7abae, -0.08, 0.08, 0.03, 0.20, -half, half, 0); K.box("M", 0xb4b8bb, -0.09, 0.09, 0.20, 0.27, -half - 0.006, half + 0.006, 0.008);
+        K.box("D", 0x141416, -0.066, 0.066, 0.27, 0.335, -half + 0.01, half - 0.03, 0.020); for (let i = 0; i < 5; i++) K.box("M", 0xc9cdd0, -0.044 + i * 0.020, -0.038 + i * 0.020, 0.335, 0.341, -half + 0.05, half - 0.07); K.pop();
+        for (let b = 0; b < 2; b++) { for (let i = 0; i < 3; i++) { const z = -half + 0.07 + (b * 3 + i) * 0.112; K.tube("M", 0xc8c0b0, [[s * 0.225, 0.29, z], [s * 0.30, 0.25, z - 0.02], [s * 0.305, 0.14, z - 0.05 + (1 - i) * 0.03]], 0.018, 6, 3); } K.cyl("M", 0xc8c0b0, [s * 0.305, 0.15, -half + 0.12 + b * 0.33], [s * 0.29, 0.03, -half + 0.03 + b * 0.33], 0.034, 0.030, 8, 0); }      // three into one, twice a side
+        K.cyl("D", 0x17181a, [s * 0.075, 0.30, -half + 0.03], [s * 0.095, 0.41, -half - 0.05], 0.036, 0.041, 9, 2); for (let i = 0; i < 6; i += PHONE ? 2 : 1) { const z = -half + 0.09 + i * 0.105; K.tube("D", 0x1d1d20, [[s * 0.095, 0.42, -half - 0.05], [s * 0.15, 0.415, lerp(-half, z, 0.5)], [s * 0.172, 0.345, z]], 0.005, 3, 3); }
+        K.cyl("M", 0xc65a14, [s * 0.075, 0.22, half + 0.02], [s * 0.075, 0.36, half + 0.02], 0.045, 0.045, 11, 3);
+      });
+      K.box("M", 0xb0b4b7, -0.055, 0.055, 0.26, 0.335, -half + 0.05, half - 0.09, 0.012);
+      for (let i = 0; i < 6; i++) { const z = -half + 0.085 + i * 0.108; K.box("M", 0xaaaeb0, -0.050, 0.050, 0.335, 0.405, z - 0.036, z + 0.036, 0.008); K.cyl("M", 0xcfd3d6, [-0.052, 0.355, z], [-0.075, 0.355, z], 0.014, 0.010, 6, 2); [1, -1].forEach(function (s) { K.cyl("M", brass, [s * 0.023, 0.405, z], [s * 0.023, 0.452, z], 0.0165, 0.019, 9, 0); K.cyl("M", brass, [s * 0.023, 0.452, z], [s * 0.023, 0.466, z], 0.019, 0.0235, 9, 2, 0x050505); }); }
+      K.tube("M", brass, [[0.062, 0.375, -half + 0.05], [0.062, 0.375, 0], [0.062, 0.375, half - 0.10]], 0.005, 5, 3);                             // the petrol rail
+      belts(K, half + 0.01, [[0, 0.11, 0.07], [0.17, 0.27, 0.034], [0, 0.31, 0.050, 0x909499]], st >= 2); K.cyl("M", 0x9b9fa2, [0, 0.17, -half], [0, 0.15, -half - 0.20], 0.16, 0.09, 12, 0);
+    } },
     // the exotic, lengthways between the seats and the rear axle
     mid: { draw: function (K, st, o) {
-      const n = o.n, half = 0.055 * n + 0.03, red = 0x8c1410;
+      const n = o.n, half = 0.055 * n + 0.03, red = o.crackle || 0x8c1410, rib = o.crackle ? 0xc9a24a : 0xa82018;
       K.box("M", CAST, -0.16, 0.16, 0.03, 0.26, -half, half, 0.01);
       [1, -1].forEach(function (s) {
         K.push(s * 0.02, 0.13, 0, 0, 1, -s * 0.72);
         K.box("M", CAST, -0.09, 0.09, 0.03, 0.26, -half, half, 0.01);
         K.box("D", red, -0.075, 0.075, 0.26, 0.33, -half + 0.01, half - 0.01, 0.02);
-        for (let i = 0; i < 2; i++) K.box("D", 0xa82018, -0.03 + i * 0.04, -0.016 + i * 0.04, 0.33, 0.338, -half + 0.05, half - 0.05);
+        for (let i = 0; i < 2; i++) K.box(o.crackle ? "M" : "D", rib, -0.03 + i * 0.04, -0.016 + i * 0.04, 0.33, 0.338, -half + 0.05, half - 0.05);
         K.pop();
         K.cyl("D", red, [s * 0.10, 0.45, -half + 0.03], [s * 0.10, 0.45, half - 0.03], 0.062, 0.062, 10, 3);     // a crackle-red plenum along each bank
         for (let i = 0; i < n; i++) { const z = -half + 0.06 + i * (2 * half - 0.12) / (n - 1); K.tube("M", ALU, [[s * 0.10, 0.44, z], [s * 0.0, 0.40, z + 0.012], [-s * 0.12, 0.33, z + 0.012]], 0.018, 5, 2); K.tube("M", 0x8a7460, [[s * 0.25, 0.24, z], [s * 0.33, 0.21, z], [s * 0.34, 0.13, z - 0.04]], 0.018, 5, 2); }
@@ -463,8 +494,10 @@
   };
   const ENG_OF = {
     i4: ["i4", {}], v6: ["vee", { n: 3, cover: 0x2c2f34, rib: 0x5b6067, plen: 0xb3b8bd }], v8: ["vee", { n: 4, cover: 0x7d838a, rib: 0xa5abb1 }],
-    v8c: ["vee", { n: 4, carb: 1, cover: 0xb8bcc0, rib: 0x7a7e82, block: 0x9a3410 }], i6: ["i6", {}],
+    v8c: ["vee", { n: 4, carb: 1, cover: 0xb8bcc0, rib: 0x7a7e82, block: 0x9a3410 }], i6: ["i6", {}], midi6: ["i6", {}],      // (a pumper's: across its tail, behind the hatch there, emergencykit.js)
     flat6: ["flat6", {}], mid8: ["mid", { n: 4 }], mid12: ["mid", { n: 6 }], ev: ["ev", {}],
+    // the Saetta's: black crackle, the ribs in gold. The Obelisk's: twelve under one long lid of satin alloy. The Massiv's: a turbo each, in the valley
+    mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
   };
 
   const sizes = new Map();
@@ -957,7 +990,7 @@
       const y0 = e1 * R[a] + e5 * R[a + 1] + e9 * R[a + 2] + e13, y1 = e1 * R[b] + e5 * R[b + 1] + e9 * R[b + 2] + e13, y2 = e1 * R[c] + e5 * R[c + 1] + e9 * R[c + 2] + e13;
       // under the skin (a wheel well, the undertray, a lamp's back): not the hood's
       const zm = clamp((zl + zh) / 2, zMin, zMax), yh = Math.max(y0, y1, y2);
-      if (yh < (F.box ? q.rim(zm) : q.rim(zm) - 0.05)) continue;
+      if (yh < (F.box ? q.rim(zm) : q.rim(zm) - 0.05) || Math.min(y0, y1, y2) > q.top(0, zm) + 0.45) continue;          // (nor what hangs half a metre over it: a tractor's sun visor went up with the hood)
       const x0 = e0 * R[a] + e4 * R[a + 1] + e8 * R[a + 2] + e12, x1 = e0 * R[b] + e4 * R[b + 1] + e8 * R[b + 2] + e12, x2 = e0 * R[c] + e4 * R[c + 1] + e8 * R[c + 2] + e12;
       if (x0 * x1 > 0 && x1 * x2 > 0 && Math.min(Math.abs(x0), Math.abs(x1), Math.abs(x2)) > q.cutX(zm) + 0.35) continue;
       near.push(t); NP.push([x0, y0, z0, x1, y1, z1, x2, y2, z2]);
@@ -1103,7 +1136,7 @@
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);
     const F = frameFor(car, end), root = rootOf(car);
     if (!F || !root) return null;
-    const kEng = kindOf(car), kind = end === "front" ? (isRear(kEng) ? "boot" : kEng) : (isRear(kEng) ? kEng : null);
+    const kind = under(car, end);
     if (!kind) return null;
     if (CBZ.carLodRestore) { try { CBZ.carLodRestore(car); } catch (e) {} }
     root.updateWorldMatrix(true, true);
@@ -1260,7 +1293,7 @@
     const lid = H.lid; let r = null;
     if (!lid) return null;
     lid.updateWorldMatrix(true, true);
-    if (CBZ.debris && CBZ.debris.adopt) {
+    if (spin !== false && CBZ.debris && CBZ.debris.adopt) {
       try { r = CBZ.debris.adopt(lid, { whole: "all", kind: "metal", owner: "wreck", velocity: new THREE.Vector3(vx || 0, vy || 0, vz || 0), angular: spin || new THREE.Vector3(H.F.sign * 3, 0.6, 0.8) }); } catch (e) { r = null; }
     }
     if (lid.parent) lid.parent.remove(lid);
@@ -1277,7 +1310,7 @@
     out.hp = hp; out.stage = stageOf(car); out.kind = k; out.ev = k === "ev"; out.rear = rear; out.runs = hp > 0 && !(car && car._husk);
     out.leak = !!k && hp < 85 && !(car && car._husk);
     if (root) {
-      if (F) _at.set(0, F.top(0, (F.z0 + F.z1) / 2) - 0.12, (F.z0 + F.z1) / 2); else _at.set(0, 0.8, ((root.userData && root.userData.vehicleDims && root.userData.vehicleDims.length) || 4.4) * 0.34);
+      if (F) _at.set(0, F.top(0, (F.z0 + F.z1) / 2) - 0.12, (F.z0 + F.z1) / 2); else _at.set(0, 0.8, ((root.userData && root.userData.vehicleDims && root.userData.vehicleDims.length) || 4.4) * (rear ? -0.34 : 0.34));
       root.updateWorldMatrix(true, false); root.localToWorld(_at);
       out.at.x = _at.x; out.at.y = _at.y; out.at.z = _at.z;
     }
@@ -1286,9 +1319,8 @@
   CBZ.carHoodSpec = function (car, end) {
     end = end || "front";
     const F = frameFor(car, end); if (!F) return null;
-    const k = kindOf(car);
-    if (end === "rear" && !isRear(k)) return null;
-    return { kind: end === "front" && isRear(k) ? "boot" : k, z0: F.z0, z1: F.z1, halfX: F.cutX(F.z1), y: F.top(0, F.z1), open: F.open };
+    const k = under(car, end); if (!k) return null;
+    return { kind: k, z0: F.z0, z1: F.z1, halfX: F.cutX(F.z1), y: F.top(0, F.z1), open: F.open };
   };
   CBZ.carHoodState = function (car, end) {
     const H = get(car, end); if (!H) return CBZ.carHoodSpec(car, end) ? "shut" : null;

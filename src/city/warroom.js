@@ -64,6 +64,7 @@
 
   const RAID_FIRST = [45, 75];   // s after war reaches you before the first raid
   const RAID_GAP = [140, 230];   // s between raids
+  const RAID_PLAIN = 4;          // (times as long between them where no President is the one they are after)
   const RETALIATE_S = 40;        // s from their country burning to their bomber rolling
   const NUKE_MATCH_R = 1600;     // m: a detonation this close to an ordered aimpoint is that order
   const STATION = { w: 170, d: 80 };
@@ -116,6 +117,8 @@
     return (h && h.kind === "country" && h.rec) ? h : null;
   }
   function nation() { const h = seat(); return h ? h.id : null; }
+  // whose war is his: the country he holds, or else the one he lives in
+  function home() { return nation() || "republic"; }
   function enemyOf(id) {
     const pw = PW(); if (!id || !pw || !pw.activeWarFor) return null;
     const w = pw.activeWarFor(id);
@@ -1413,17 +1416,17 @@
     return null;
   }
   function tickRaids() {
-    const us = nation();
-    const foe = us ? enemyOf(us) : null;
+    const us = home(), rare = nation() ? 1 : RAID_PLAIN;
+    const foe = enemyOf(us);
     if (!foe) { RAID.t = null; return; }
     if (RAID.foe !== foe) { RAID.foe = foe; RAID.t = null; }
     const P = CBZ.player;
     if (!P || P.dead || !P.pos || nationAt(P.pos.x, P.pos.z) !== us) return;
     if (count(foe, "jet") - (OUT[foe] | 0) <= 0) return;      // their jets, counted
-    if (RAID.t == null) RAID.t = RAID_FIRST[0] + (RAID_FIRST[1] - RAID_FIRST[0]) * h01(day(), RAID.n, 907);
+    if (RAID.t == null) RAID.t = rare * (RAID_FIRST[0] + (RAID_FIRST[1] - RAID_FIRST[0]) * h01(day(), RAID.n, 907));
     RAID.t -= 1;
     if (RAID.t > 0) return;
-    RAID.t = RAID_GAP[0] + (RAID_GAP[1] - RAID_GAP[0]) * h01(RAID.n, day(), 909);
+    RAID.t = rare * (RAID_GAP[0] + (RAID_GAP[1] - RAID_GAP[0]) * h01(RAID.n, day(), 909));
     const tgt = raidPoint(us, P);
     if (!tgt) return;
     RAID.n++;
@@ -1811,7 +1814,7 @@
   }
 
   CBZ.warroom = {
-    nation: nation, enemy: enemy, warheads: warheads, target: target, nationAt: nationAt, fleet: fleet,
+    nation: nation, home: home, enemy: enemy, warheads: warheads, target: target, nationAt: nationAt, fleet: fleet,
     canWar: canWar, war: war, canPeace: canPeace, peace: peace,
     // seconds until the enemy's jets are ordered at the place you are in, or null (city/warhome.js: the siren)
     raidIn: function () { return RAID.t; },

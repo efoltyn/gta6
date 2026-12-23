@@ -2771,6 +2771,7 @@
     });
   }
   CBZ.cityDespawnPed = removeVendor;
+  CBZ.cityPostVendor = postVendor;      // (city/shopnight.js: the keeper who comes in at his door, the one who comes down the stairs)
 
   /* ---- THE PHONE POPULATION BUDGET: the crowd nobody can see sleeps ------
      Measured on the phone profile (390x844 iPhone UA, seed 90210, Gang City
@@ -3853,6 +3854,8 @@
       // a bar's busiest hours are after dark, a front desk never shuts
       const openNow = CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : (open || lot.kind === "gas" || lot.kind === "lodging");
       const want = openNow && d2 <= VEND_IN2;
+      // (he is shutting up, on his way home, or coming in at his door: nobody posts him or takes him away meanwhile)
+      if (CBZ.shopNight && CBZ.shopNight.busy(lot)) continue;
       const v = b.vendor;
       if (v) {
         if (v.dead) continue;                            // robbed/downed — leave the body, don't churn it
@@ -5219,7 +5222,16 @@
   function _naCop(p) { return p.kind === "cop"; }
   function _naCopHuntingMe(p, self) { return p.kind === "cop" && p.npcTarget === self; }
   function _naWeakerCivilian(p, self) { return !p.vendor && p.kind === "civilian" && p.aggr < self.aggr - 0.15; }
-  function _naRivalGang(p, self) { return !!p.gang && p.gang !== self.gang; }
+  /* A MAN OF ANOTHER SET WHO COMES BY is not shot for it: only when the two are at it (their war, a raid on this ground, a
+     grudge that is out in the open: city/turf.js relations). Anybody in other colours within twelve metres was a target, an
+     ally too, and thirteen crews who live a street apart were down to half in ten minutes without a war between them. */
+  function _naRivalGang(p, self) {
+    if (!p.gang || p.gang === self.gang) return false; if (p.raidT > 0 && p.raidGang === self.gang) return true;
+    const G = CBZ.cityGangById ? CBZ.cityGangById(self.gang) : null; if (!G) return true;
+    if (G.warRemain > 0 && G.warWith === p.gang) return true;
+    if (p.gang === "player") return (G.provoke || 0) > 0.4 || (G.hostility || 0) >= 2 || !!(CBZ.cityAtWar && CBZ.cityAtWar("player", self.gang));
+    return !!(p.rage && p.rage.gang === self.gang);
+  }
   function _naRampageVictim(p) {
     return !p.dead && !p.rampage && (p.kind === "cop" || (p.kind === "civilian" && !p.companion && !p.controlled));
   }
@@ -5542,10 +5554,11 @@
     return _reach.length ? _reach[(rng() * _reach.length) | 0] : best;
   }
   const doorAt = (l, d) => !!d;
+  const openDoor = (l, d) => !!d && (!CBZ.cityShopOpenNow || CBZ.cityShopOpenNow(l));      // (nobody walks to a shop that has shut: city/shopnight.js)
   // a point of the pavement within a walk, or a few steps from here
   function stroll(ped, A, R) {
     let best = null, bd = R * R;
-    for (let i = 0; i < 8; i++) { const p = A.randomSidewalkPoint(); if (!p) break; const d2 = (p.x - ped.pos.x) * (p.x - ped.pos.x) + (p.z - ped.pos.z) * (p.z - ped.pos.z); if (d2 > 64 && d2 < bd) { bd = d2; best = p; } }
+    for (let i = 0; i < 8; i++) { const p = A.randomSidewalkPoint(ped.pos); if (!p) break; const d2 = (p.x - ped.pos.x) * (p.x - ped.pos.x) + (p.z - ped.pos.z) * (p.z - ped.pos.z); if (d2 > 64 && d2 < bd) { bd = d2; best = p; } }
     if (best) return { x: best.x, z: best.z };
     roleHash(ped, 1);      // (where he was born: he does not drift off from it, a mayor from his town least of all)
     if (Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) > 30 && Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) < 400) return { x: ped._roleSeedX + (rng() - 0.5) * 6, z: ped._roleSeedZ + (rng() - 0.5) * 6 };
@@ -5627,14 +5640,14 @@
     if (phase === "morning" || phase === "work") {
       if (ped.archetype === "merchant") return null;   // vendors are posted; don't pull them
       const w = workLot(ped, A);
-      if (w && !w.demolished && w.building && w.building.door) return { x: w.building.door.x, z: w.building.door.z, enter: true };
+      if (w && !w.demolished && w.building && w.building.door && !(CBZ.shopNight && CBZ.shopNight.shut(w))) return { x: w.building.door.x, z: w.building.door.z, enter: true };
     }
     // by day, gravitate to the kind of place that fits the hour / archetype
     let prefer = null;
     if (phase === "lunch") prefer = rng() < 0.6 ? "food" : "bar";
     else if (phase === "evening") prefer = ["bar", "casino", "food", "gym"][(rng() * 4) | 0];
     if (prefer) {
-      const l = lotNear(A.shopLots, ped, 260, (q, d) => !!d && q.kind === prefer);
+      const l = lotNear(A.shopLots, ped, 260, (q, d) => q.kind === prefer && openDoor(q, d));
       if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true };
     }
     return null;
@@ -5914,7 +5927,7 @@
     let goal = (rng() < 0.7 ? roleGoal(ped, A) : null);
     if (!goal) goal = scheduledGoal(ped, A);     // try a time-of-day destination
     if (!goal) {
-      const shop = r < 0.25 ? lotNear(A.shopLots, ped, 220, doorAt) : null, lot = !shop && r < 0.4 ? lotNear(A.lots, ped, 160) : null;
+      const shop = r < 0.25 ? lotNear(A.shopLots, ped, 220, openDoor) : null, lot = !shop && r < 0.4 ? lotNear(A.lots, ped, 160) : null;
       if (shop) goal = { x: shop.building.door.x, z: shop.building.door.z, enter: true };
       else if (lot && lot.cx != null) goal = { x: lot.cx + (rng() - 0.5) * (lot.w || 6), z: lot.cz + (rng() - 0.5) * (lot.d || lot.w || 6) };
       else goal = stroll(ped, A, 200);
@@ -6229,7 +6242,8 @@
     const take = Math.max(5, Math.min(have, 15 + ((rng() * 60) | 0)));
     if (take > 0 && CBZ.city) { CBZ.city.addCash(-take); ped.cash = (ped.cash || 0) + take; }
     ped.stoleT = 0;
-    CBZ.city && CBZ.city.note("" + ped.name + " lifted $" + take + " off you!", 1.8);
+    // (somebody saw it, or nobody did, and then he finds out by himself)
+    if (CBZ.cityGangWord) CBZ.cityGangWord({ street: "Hey! He's got your money!", r: 11 });
     if (CBZ.sfx) CBZ.sfx("coin");
     // now they BOLT with your money; chase them down to get it back
     ped.state = "flee"; fleeFrom(ped, P.pos.x, P.pos.z); ped.reactCD = 8;
@@ -7012,7 +7026,8 @@
       ped._sfCD = 1.4 + rng() * 1.6;
       let ctx = null, bias = 0;
       // (a) TURF. A crew you have already crossed, on ground they own.
-      if (ped.gang && CBZ.cityGangOf && CBZ.cityGangOf(px, pz) === ped.gang) {
+      const hood = ped.gang && CBZ.cityGangOf ? CBZ.cityGangOf(px, pz) : null;      // (the crew itself, not its name: the two were compared, and no crew ever stood on its own ground)
+      if (hood && hood.id === ped.gang) {
         const prov = CBZ.cityGangProvoked ? CBZ.cityGangProvoked(ped.gang) : 0;
         const stand = CBZ.cityGangStanding ? CBZ.cityGangStanding(ped.gang) : 0;
         if (prov > 0.35 || stand < -10) { ctx = "turf"; bias = Math.min(0.12, prov * 0.1); }
@@ -7508,7 +7523,7 @@
       const A = pedArena();
       let placed = false;
       for (let t = 0; t < 4; t++) {
-        const p = A.randomSidewalkPoint();
+        const p = A.randomSidewalkPoint(ped.pos);
         const ux = p.x - ped.pos.x, uz = p.z - ped.pos.z, um = Math.hypot(ux, uz) || 1;
         if (dirClear(ped, ux / um, uz / um, Math.min(7, um))) { ped.target.set(p.x, 0, p.z); placed = true; break; }
       }
@@ -9707,7 +9722,8 @@
       if (vis && p.char && p.char.setHandLod) {
         // On a phone at 15 m: his light body is a third of the whole one's 13,000 triangles, and the crowd's goes over at nine
         // (entities/crowdgpu.js TIERS). A street with its keepers at their counters was two hundred thousand triangles dearer for it.
-        const hl = p._handLod === 2 ? (d2 < LOD_IN2 ? 1 : 2) : (d2 > LOD_OUT2 ? 2 : 1);
+        // (one of a crowd that is packed round you, city/mob.js: from six metres)
+        const hl = p._handLod === 2 ? (d2 < (p._mobLod ? 25 : LOD_IN2) ? 1 : 2) : (d2 > (p._mobLod ? 36 : LOD_OUT2) ? 2 : 1);
         // (his clothes for that distance are cut first, a piece a frame: character.js lodReady; at arm's length there is no waiting)
         if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }

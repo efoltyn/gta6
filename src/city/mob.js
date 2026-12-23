@@ -1876,7 +1876,7 @@
   function makeRig(i) {
     const m = MOBS[amob[i]]; if (!m) return false;
     let ped = null, cop = aside[i] === 1;
-    const x = ax[i], z = az[i];
+    const x = ax[i], z = az[i], small = !!CBZ.isMobileDevice;      // (the light limbs from six metres, the middle head from seven: forty whole people stood round the microphone)
     try {
       if (cop) {
         const L = lineOf(i);
@@ -1889,6 +1889,7 @@
         }
         if (ped && CBZ.cityArmorDressPed) { try { CBZ.cityArmorDressPed(ped, ["helmet"]); } catch (e) {} }
         if (ped) giveShield(ped);
+        if (ped && small) { ped._mobLod = true; if (ped.char) ped.char.inCrowd = true; }
       } else if (CBZ.cityPostNpc) {
         const k = m.agents.indexOf(i);
         // THE SAME PERSON: built with the crowd member's body, skin, shirt and
@@ -1907,6 +1908,7 @@
           // invisible wall a few metres in front of the visible crowd.
           allowVisibleSpawn: true,
         }, lo));
+        if (ped && small) { ped._mobLod = true; if (ped.char) ped.char.inCrowd = true; }
         if (ped && ped.char && G && alook[i] >= 0) {
           G.dressRig(ped.char, alook[i]);
           // and in step: the stride carries on from the crowd's gait phase

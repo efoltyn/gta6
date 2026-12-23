@@ -286,6 +286,14 @@
     return p;
   }
 
+  /* THE SHOP HE WORKS IN HAS SHUT (city/shopnight.js). A bank's tellers stood at their windows in the dark, behind a
+     locked door, till the next morning. They go when nobody looks, as they came; the watchmen stay. */
+  function wentHome(p) {
+    const SN = CBZ.shopNight, A = CBZ.city && CBZ.city.arena; if (!SN || !A || p.adopt || p.at || /guard|watch|security/i.test(p.job || "")) return false;
+    if (p._inA !== A || p._inN !== (A.shopLots || []).length) { p._inA = A; p._inN = (A.shopLots || []).length; p._in = p.lot || SN.at(p.x, p.z); }
+    return !!p._in && SN.shut(p._in);
+  }
+
   function man(p) {
     // (a) BIND TO THE WORLD FIRST. contracts.js's law: never spawn a body the
     //     simulation already runs. boatyard's broker IS marina's broker.
@@ -389,6 +397,7 @@
         if (roster && !ped._dormant && roster.indexOf(ped) < 0) { dropPost(p, "swept"); continue; }
         if (ped.player || ped.driving) continue;   // somebody else owns this body now
         const dx = ped.pos ? ped.pos.x - P.x : p.x - P.x, dz = ped.pos ? ped.pos.z - P.z : p.z - P.z;
+        if (!ped.surrender && !ped.rage && !ped._keepFree && wentHome(p) && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) { dropPost(p, "home"); continue; }
         const far = Math.max(p.far, Math.max(p.near, minNear) + 40);
         if (dx * dx + dz * dz > far * far && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) dropPost(p, "far");
         continue;
@@ -396,7 +405,7 @@
       if (p.lost || manned >= MAN_PER_TICK) continue;
       postAt(p);
       const dx = p.x - P.x, dz = p.z - P.z, near = Math.max(p.near, minNear);
-      if (dx * dx + dz * dz > near * near) continue;
+      if (dx * dx + dz * dz > near * near || wentHome(p)) continue;
       if (t0 && manned > 0 && performance.now() - t0 > 3.0) continue;
       // THE CAP KEEPS THE NEAREST. At VENUE_STAFF_MAX a post round you used to
       // wait behind bodies still standing at desks 300 m back; the farthest of

@@ -959,6 +959,7 @@
       const m = marks(root);
       const shells = root.userData && root.userData.shells, n0 = shells ? shells.length : 0;
       const opts = { stairs: false, house: true, openRoof: false, dress: { style: "metrohouse", house: Sp, toShell: toShell } };
+      if (HK.backDoor) { const bd = HK.backDoor(wS, dS, Sp.st, side, Q.x, Q.z, opts.fh, lot); if (bd) opts.backDoor = bd; }      // (a way out the back)
       const built = CBZ.cityMakeBuilding(root, Q.x, Q.z, wS, dS, Sp.st, Sp.wall, side, opts);
       // out of the shell registry: metro.js would give it a far copy (the tile has one)
       if (shells && shells.length > n0) shells.splice(n0, shells.length - n0);

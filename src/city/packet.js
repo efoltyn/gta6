@@ -1,5 +1,5 @@
 /* ============================================================
-   city/packet.js: THE HUSTLER'S FIRST PACKET. (Gang City)
+   city/packet.js: THE HUSTLER'S FIRST PACKET, and that of a life drawn at random. (Gang City)
 
    Read as the Hustler: three parcels for a hundred and ninety dollars, "the man at the
    pawnbroker's pays better", and from the second day on the same three parcels. The
@@ -27,10 +27,10 @@
   if (!CBZ || !CBZ.onUpdate || !CBZ.game || !K || CBZ.packet) return;
   const g = CBZ.game, CFG = (CBZ.CONFIG = CBZ.CONFIG || {}); if (CFG.PACKET == null) CFG.PACKET = true;
   const day = K.day, hour = K.hour, money = K.money, hyp = K.hyp, P = function () { return CBZ.player; }, A = function () { return CBZ.city && CBZ.city.arena; };
-  const WHAT = "Weed", TEN = 10, DUES = 100;
+  const WHAT = "Weed", TEN = 10, DUES = 100, MINE = { hustler: 1, random: 1 };                  // (and whoever began as nobody in particular)
   /* { since: the day his three were done, ask, no: the day he said no, out: { day, owe, told }, paid: times, last: the day of the last ten, late: times,
        knows, man: the day somebody comes, gid, end: "in" | "third" | "mine" } */
-  function book() { const w = K.ledger(); return CFG.PACKET !== false && w && w.originPlayed && w.origin === "hustler" && !CBZ.frontier && CBZ.cityEcon ? w.packet || (w.packet = {}) : null; }
+  function book() { const w = K.ledger(); return CFG.PACKET !== false && w && w.originPlayed && MINE[w.origin] && !CBZ.frontier && CBZ.cityEcon ? w.packet || (w.packet = {}) : null; }
   const has = function () { return (g.cityInv && g.cityInv[WHAT]) | 0; }, cash = function () { return Math.floor(g.cash || 0); };
   const price = function () { const E = CBZ.cityEcon; return Math.max(20, Math.round((E.streetPrice ? K.safe(function () { return E.streetPrice(WHAT); }, 60) : 60) / 5) * 5); };
   const up1 = function (s) { return s.replace(/^./, function (c) { return c.toUpperCase(); }); };
@@ -110,7 +110,7 @@
 
   let acc = 0, WAS = null;
   CBZ.onUpdate(46.73, function (dt) {
-    if (CFG.PACKET === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; S = null; WHO = null; lived = 0; } if (g.state !== "playing" || !w || w.origin !== "hustler") return;
+    if (CFG.PACKET === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; S = null; WHO = null; lived = 0; } if (g.state !== "playing" || !w || !MINE[w.origin]) return;
     if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; if (!P() || !P().pos || P().dead || !CBZ.cityErrand) return; const B = book(); if (!B) return; turns(B); sent(B, d);
   });
   CBZ.packet = { words: words, hail: hail, state: function () { const B = book(); return B ? Object.assign({ has: has(), there: S ? S.ph : "" }, B) : null; } };
