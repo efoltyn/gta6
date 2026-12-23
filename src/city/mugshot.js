@@ -144,6 +144,8 @@
       skin: spec.skin != null ? spec.skin : (ch && ch.skinTone != null ? ch.skinTone : 0xcf9a72),
       hair: spec.hair != null ? spec.hair : hexOf(hm, 0x4a3526),
       hairStyle: spec.hairStyle || (hm && hm.userData ? hm.userData.hairStyle : null) || null,
+      // his own face and growth, as he was made (entities/character.js): the nose, the lips, the eyes, the beard
+      own: (ch && ch.look) || null,
       build: spec.build || ((p && p.gender === "f") ? "f" : "m"),
       age: spec.age !== undefined ? spec.age : (p ? p.ageYears : null),
       cap: cap, capColor: capHex, capKind: wornKind || (rec && rec.hat) || undefined,
@@ -159,7 +161,8 @@
     return [c.legs, c.torso, c.collar, c.arms, c.shoes, c.gloss ? 1 : 0].join(".");
   }
   function bodySigOf(L) {
-    return [L.build, L.age == null ? "-" : Math.round(L.age), L.skin, L.hair, L.hairStyle || "-",
+    const o = L.own || {};
+    return [L.build, o.nose, o.lips, o.eye, o.eyeShape, o.beard, o.bodySeed, L.age == null ? "-" : Math.round(L.age), L.skin, L.hair, L.hairStyle || "-",
       L.cap ? L.capColor + (L.capKind || "") : "-", L.shortSleeve ? 1 : 0].join("|");
   }
   function lookSig(L, w, h) {
@@ -171,12 +174,12 @@
 
   /* ---------------- the shot -------------------------------------------- */
   function bodyOf(L) {
-    const c = {
+    const c = Object.assign({}, L.own, { cap: null, capKind: null, badge: null }, {
       legs: 0x39414f, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c,
       skin: L.skin, hair: L.hair, shoes: 0x2b2b2b,
       build: L.build === "f" ? "f" : "m",
       shortSleeve: L.shortSleeve,
-    };
+    });
     if (L.age != null) c.age = L.age;
     if (L.hairStyle) c.hairStyle = L.hairStyle;
     // the role hat is decided here too, so a body without an outfit record
@@ -269,7 +272,7 @@
   function card(im, w, h, clear) {
     const canvas = document.createElement("canvas");
     canvas.width = w; canvas.height = h;
-    const cc = canvas.getContext("2d");
+    const cc = canvas.getContext("2d", { willReadFrequently: true });     // (whoever lays it down paints on the processor: city/television.js pen)
     if (!cc) return null;
     if (!clear) backdrop(cc, w, h);
     cc.drawImage(im, 0, 0, w, h);
@@ -305,7 +308,7 @@
   }
 
   /* ---------------- one after the other, a step a frame ----------------- */
-  const LINE = [], NEVER = new Map(); let turn = null, worst = 0;
+  const LINE = [], NEVER = new Map(); let turn = null, worst = 0, worstAt = 0;
   const clock = function () { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); };
   function* sitting(O) {
     const B = booth(); if (!B) return null; yield;
@@ -340,7 +343,7 @@
   function step() {
     if (!turn) { if (!LINE.length) return; const O = LINE.shift(); turn = { O: O, it: sitting(O) }; }
     const t = clock(); let q; try { q = turn.it.next(); } catch (e) { q = { done: true, value: null }; if (window.console) console.warn("[mugshot]", e); }
-    worst = Math.max(worst, clock() - t);
+    turn.n = (turn.n || 0) + 1; if (clock() - t > worst) { worst = clock() - t; worstAt = turn.n; }
     if (!q.done) return;
     if (q.value) keep(turn.O.sig, q.value); else { NEVER.set(turn.O.sig, clock()); if (NEVER.size > 40) NEVER.delete(NEVER.keys().next().value); }
     turn = null;
@@ -366,11 +369,12 @@
     return rec.name || null;
   };
 
-  CBZ.cityMugshotAudit = function () {
+  CBZ.cityMugshotAudit = function (anew) {
+    if (anew) worst = worstAt = 0;
     return {
       enabled: CFG.CITY_MUGSHOT !== false, booth: !!R, broken: broken,
       sharedContext: !!(R && !R.owned),          // 1 = borrowing charpanel's renderer (the goal)
-      cached: cache.length, renders: renders, waiting: LINE.length + (turn ? 1 : 0), msStep: +worst.toFixed(1),
+      cached: cache.length, renders: renders, waiting: LINE.length + (turn ? 1 : 0), msStep: +worst.toFixed(1), step: worstAt,
     };
   };
 })();

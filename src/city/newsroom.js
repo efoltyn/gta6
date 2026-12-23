@@ -58,8 +58,12 @@
 
   // ---------------------------------------------------------------- text law
   // Signage law: no em dashes, no middle dots, plain words, short lines.
+  /* A country is called what everybody calls it: Kesh, not the Kingdom of Kesh. (But a
+     state of emergency is one, and the Bank of Veridia a bank.) */
+  const FORMAL = /\b(?:[Tt]he )?(?:(?:People's|United|Free|Grand|Holy|Democratic|Federal|Sovereign|Oil) )*(?:Republic|Kingdom|Federation|Empire|State|Emirate|Sultanate|Commonwealth|Commons|Union|Duchy|Principality|Port|Valley|City|Protectorate|Confederation) of (?:the )?(?=[A-Z])(?!Emergency|Siege|War|Mourning)/g;
+  const AFTER = /\b(?!The |A |This |Our |New |Old )([A-Z][a-z]+) (?:Federation|Republic|Kingdom|Empire)\b/g, OFTHE = /\b[Tt]he ([A-Z][a-z]+(?: [A-Z][a-z]+)?) (?:Territory|Compact|Command)\b/g;
   function clean(s) {
-    return String(s == null ? "" : s)
+    return String(s == null ? "" : s).replace(FORMAL, "").replace(AFTER, "$1").replace(OFTHE, "$1")
       .replace(/\s*[·•—–]\s*/g, ", ")
       .replace(/…/g, "...")
       .replace(/\((s|es)\)/g, "s")
@@ -73,7 +77,10 @@
     let cut = s.slice(0, n);
     const sp = cut.lastIndexOf(" ");
     if (sp > n * 0.6) cut = cut.slice(0, sp);
-    return cut.replace(/[,:;]$/, "");
+    // (a sentence that is too long ends where one could end: after a clause, else not on a word that waits for the next)
+    const cl = Math.max(cut.lastIndexOf(", "), cut.lastIndexOf(". ")); if (cl > n * 0.5) cut = cut.slice(0, cl);
+    for (let k = 0; k < 4 && cut.indexOf(" ") > 0 && /[ ](?:in|at|on|of|the|a|an|to|for|and|or|as|by|with|from|is|are|was|has|his|her|their|its|than|that|who|over|into|after|before|governor|minister|head|president|mayor)$/i.test(cut); k++) cut = cut.slice(0, cut.lastIndexOf(" "));
+    return cut.replace(/[,:;.]$/, "");
   }
   function money(n) {
     n = Math.round(+n || 0);
@@ -179,7 +186,7 @@
   }
   function push(headline, opts) {
     opts = opts || {};
-    const h = short(headline, 64);
+    const h = short(headline, 76).replace(/([^.])\.$/, "$1");
     if (!h || h.length < 4) return false;
     if (opts.key && seenKey(opts.key, opts.hold != null ? opts.hold : 60)) return false;
     const up = h.toUpperCase();

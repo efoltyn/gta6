@@ -961,8 +961,8 @@
       } while (at < here.length);
     }
   };
-  // and when he still reads the menu: the people of the television and their studio (city/newsstudio.js)
-  city.lookRound = function* () { yield* around(); const N = CBZ.newsStudio; if (N && N.rehearse) yield* N.rehearse(); };
+  // and when he still reads the menu: the television, its people and their studio (city/television.js)
+  city.lookRound = function* () { yield* around(); if (CBZ.tv && CBZ.tv.rehearse) yield* CBZ.tv.rehearse(); };
   // (what the menu runs: the world, and all of the above)
   const early = function* () { yield* CBZ.stepped(build, null); yield* settle(true); const A = city.arena; if (!A || !A.root) return;
     if (CBZ.cityLiftsBuild && A.lots) yield* CBZ.stepped(CBZ.cityLiftsBuild, null, [A]);       // (they stand on the settled world, as at the first step)

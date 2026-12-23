@@ -309,6 +309,7 @@
     // the TV on its cabinet against the other wall, facing the bed
     K.lbox(x0 + 0.24, fk + 0.25, bzc, 0.45, 0.5, 1.2, 0x3b2c22, { solid: true, noStep: true });
     K.lbox(x0 + 0.08, fk + 1.15, bzc, 0.05, 0.6, 1.0, 0x0e1013);
+    K.tv(x0 + 0.106, fk + 1.15, bzc, Math.PI / 2, 0.97, 0.57, "motel");
     // a table and a chair by the window
     if (F) {
       F("table", host, x1 - 0.65, fk, z0 + 0.85, 0, { len: 0.8, deep: 0.7, seats: 0, tone: { wood: 0x6f5139 } });

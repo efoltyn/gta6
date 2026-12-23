@@ -610,7 +610,7 @@
     const wp = function (d, t) { const p = R.P(d, t); return { x: F.ox + p.x, z: F.oz + p.z }; };
     // ---- the bed, its head on the wall ----
     const bc = bedSpot(R);
-    let bedRec = null;
+    let bedRec = null, tvAt = null;
     if (FU && FU.bed) {
       const p = wp(bc.d, bc.t);
       const r = FU.bed(p.x, fy, p.z, yawOf(0, -bc.foot), { box: host, ox: 0, oz: 0, solid: true, len: bc.len, wide: bc.wide, tone: { cloth: 0x2d3a4f, wood: 0x3a2b1e, frame: 0x2e2620, duvet: 0xe9e4da, linen: 0xf2f0ea } });
@@ -640,6 +640,7 @@
       rb(kit, td, fyL + 0.51, tvT, 1.32, 0.03, 0.47, 0x2a1f18);
       rb(kit, td, fyL + 1.22, tvT - f * 0.17, 1.12, 0.64, 0.05, 0x0e1013);
       rb(kit, td, fyL + 1.22, tvT - f * 0.142, 1.06, 0.58, 0.005, 0x050608);
+      { const q = wp(td, tvT - f * 0.139), n = R.dir(0, f); tvAt = { world: true, x: q.x, y: F.gy + fyL + 1.22, z: q.z, nx: n.x, nz: n.z, w: 1.06, h: 0.58, kind: "motel" }; }
       rc(td, tvT, 1.3, 0.45, 0, 0.53);
     }
     // ---- a chair and a small table at the window, past the bed's foot ----
@@ -694,7 +695,8 @@
     // ---- a runner at the foot of the bed, the ceiling light ----
     rb(kit, bc.d, fyL + 0.006, bc.tHead + bc.foot * (bc.len + 0.35), bc.wide + 0.3, 0.012, 0.5, 0x6b3a32);
     { const c = R.P(R.deep ? (R.bd + R.D) / 2 : R.D / 2, R.bath === "lo" ? (R.tb + R.W) / 2 : R.tb / 2); glow.box(c.x, ceilL - 0.08, c.z, 0.4, 0.04, 0.4, 0xf6efe0); }
-    own.add(kit.mesh(false, "island-hotel-room"));
+    const inRoom = kit.mesh(false, "island-hotel-room"); own.add(inRoom);
+    if (tvAt && inRoom && CBZ.tv && CBZ.tv.spot) CBZ.tv.spot(Object.assign(tvAt, { host: inRoom }));
     own.add(glow.mesh(true, "island-hotel-room-glow"));
 
     // ---- THE DOOR: a leaf on its hinge, shut unless you hold the key ----

@@ -8209,6 +8209,8 @@
       b.lbox(x, Y + y, z, w, h, d, c, { emissive: c, ei: ei || 0.5, cast: false });
       return true;
     }
+    // the glass of a television on something put there: it looks along z (city/television.js spot)
+    function tv(x, y, z, nz, w, h) { if (CBZ.tv && CBZ.tv.spot && b.group) CBZ.tv.spot({ host: b.group, x: x, y: Y + y, z: z, nx: 0, nz: nz, w: w, h: h, kind: "home" }); }
     // a partition never crosses a reserved stair core / lift chase / stair
     // landing: its runs are cut where one lies across its line (the core's own
     // wall closes the end)
@@ -8275,7 +8277,7 @@
     // `b` rides along so the furniture sets below can reach b.lbox / b.ox /
     // b.oz / b.clearFloorPoint and hand a whole piece to CBZ.furnish (see
     // kitPiece) instead of re-typing it out of raw boxes.
-    return { b: b, W: W, D: D, FHl: FHl, Y: Y, xLo: xLo, xHi: xHi, zLo: zLo, zHi: zHi, put: put, glow: glow, wallX: wallX, wallZ: wallZ, seatAt: seatAt, bedAt: bedAt };
+    return { b: b, W: W, D: D, FHl: FHl, Y: Y, xLo: xLo, xHi: xHi, zLo: zLo, zHi: zHi, put: put, glow: glow, tv: tv, wallX: wallX, wallZ: wallZ, seatAt: seatAt, bedAt: bedAt };
   }
 
   // ---- THE KIT BRIDGE ------------------------------------------------------
@@ -8383,7 +8385,8 @@
     if (!kitPiece(k, "coffee", cx, cz, 0, { len: 1.4, deep: 0.8 }, 0.9))
       k.put(cx, 0.34, cz, 1.4, 0.34, 0.8, 0x6b4a2a, 0.9);              // coffee table
     k.put(cx, 0.4, r.z0 + 0.3, Math.min(r.x1 - r.x0 - 0.8, 3.2), 0.8, 0.4, 0x2a2f37, 0.9);  // media wall console
-    k.put(cx, 1.4, r.z0 + 0.22, Math.min(r.x1 - r.x0 - 1.4, 2.6), 1.2, 0.1, 0x14171c, 0.9);  // TV on the media wall
+    if (k.put(cx, 1.4, r.z0 + 0.22, Math.min(r.x1 - r.x0 - 1.4, 2.6), 1.2, 0.1, 0x14171c, 0.9) && k.tv)  // TV on the media wall
+      k.tv(cx, 1.4, r.z0 + 0.22 + 0.05 + SCREEN_GAP + 0.052, 1, Math.min(r.x1 - r.x0 - 1.46, 2.54), 1.14);
     k.glow(cx, 1.4, r.z0 + 0.22 + 0.05 + SCREEN_GAP + 0.025,
       Math.min(r.x1 - r.x0 - 1.8, 2.2), 0.9, 0.05, 0x39516a, 0.4, 0.9);  // glass faces the sofa
   }
@@ -8576,6 +8579,8 @@
     b.lbox(wx - fx * screenOff, Y + 1.4, wz - fz * screenOff,
       fx ? 0.05 : across - 0.9, 0.85, fx ? across - 0.9 : 0.05,
       0x39516a, { emissive: 0x39516a, ei: 0.4, cast: false });
+    const o1 = screenOff + 0.026;
+    if (CBZ.tv && CBZ.tv.spot && b.group) CBZ.tv.spot({ host: b.group, x: wx - fx * o1, y: Y + 1.4, z: wz - fz * o1, nx: -fx, nz: -fz, w: across - 0.66, h: 1.04, kind: "home" });
   }
 
   // ---- interior furnishing ------------------------------------------------
@@ -9640,7 +9645,8 @@
     // a TV on a low STAND / console facing the couch (dark screen + under-glow)
     decor(W / 2 - 1.6, 0.35, 0, 1.8, 0.5, 0.5, 0x2a2f37, 1.0);                       // stand
     const tvW = t >= 4 ? 2.2 : 1.4;
-    decor(W / 2 - 1.6, 1.1, 0, tvW, 1.0, 0.08, 0x14171c, 1.0);                       // screen
+    if (decor(W / 2 - 1.6, 1.1, 0, tvW, 1.0, 0.08, 0x14171c, 1.0) && CBZ.tv && CBZ.tv.spot && b.group)  // screen
+      CBZ.tv.spot({ host: b.group, x: W / 2 - 1.6, y: Y + 1.1, z: -0.04 - SCREEN_GAP - 0.052, nx: 0, nz: -1, w: tvW - 0.06, h: 0.94, kind: "home" });
     glowAt(W / 2 - 1.6, 1.1, -0.04 - SCREEN_GAP - 0.025,
       tvW - 0.3, 0.7, 0.05, 0x39516a, 0.4, 1.0);                         // glass faces couch
 

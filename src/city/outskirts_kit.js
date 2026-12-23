@@ -360,7 +360,7 @@
     }
 
     // ---- the rooms
-    const doorsOut = [], beds = [];
+    const doorsOut = [], beds = [], tvs = [];
     for (let i = 0; i < ROOMS; i++) {
       const x0 = XR0 + i * RW, x1 = x0 + RW, mx = x0 + RW / 2;
       // front: door near the left, window on the right, AC unit under it
@@ -420,6 +420,7 @@
       F.cyl("shade", x1 - 0.35, yS + 0.95, bedZ - 1.1, 0.12, 0.17, 0.22, 10, 0, 0, true);
       F.box("wood", x0 + 0.38, yS + 0.42, bedZ - 0.1, 0.5, 0.84, 1.5);
       F.box("dark", x0 + 0.42, yS + 1.15, bedZ - 0.1, 0.12, 0.5, 0.82);               // TV
+      tvs.push({ at: F.wp(x0 + 0.482, yS + 1.15, bedZ - 0.1), to: F.dir(1, 0) });
       F.box("metal", x0 + 0.4, yS + 0.87, bedZ - 0.1, 0.18, 0.05, 0.25);
       F.solid(x0 + 0.1, x0 + 0.65, bedZ - 0.85, bedZ + 0.65, yS, yS + 0.9);
       // a chair under the window
@@ -539,6 +540,7 @@
     };
     mats["paint" + 0x3a6ea5] = L.paint(0x3a6ea5);
     const grp = F.finish(mats, { glass: false, frost: false, line: false, asphalt: false, soffit: false, glowSign: false, carpet0: false, carpet1: false, tileF: false });
+    if (CBZ.tv && CBZ.tv.spot) for (const q of tvs) CBZ.tv.spot({ host: grp, world: true, x: q.at.x, y: q.at.y, z: q.at.z, nx: q.to.x != null ? q.to.x : q.to[0], nz: q.to.z != null ? q.to.z : q.to[1], w: 0.8, h: 0.47, kind: "motel" });
     return {
       group: grp, frame: F,
       office: { door: F.wp(XO0 + 4.95, yS, ZF - 1.2), clerk: F.wp(XO0 + 3.6, yS, 7.3), dir: F.dir(0, -1) },
