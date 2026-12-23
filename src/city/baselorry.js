@@ -51,16 +51,21 @@
   function kit() { return CBZ.motorcade && CBZ.motorcade.kit || null; }
 
   function build(B) {
-    const S = B.plan && standOf(B.plan), M = CBZ.milModels, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (!S || !M || !M.has("truck") || !root || !CBZ.cityRegisterVehicle) return null;
-    const made = M.truck({ seed: 77 }); if (!made || !made.group) return null; const g = made.group, x = B.center.x + S.x, z = B.center.z + S.z;
-    g.position.set(x, 0, z); g.rotation.y = S.yaw; g.userData.dynamic = true; g.userData.milName = "Army Lorry"; root.add(g);
+    const S = B.plan && standOf(B.plan), c = S && make(B.center.x + S.x, B.center.z + S.z, S.yaw, 77); if (!c) return null;
+    c._lorry = true; if (CBZ.fortStores) CBZ.fortStores.lorry(c, []); return c;
+  }
+  // one of them, standing at (x, z) with nobody in it (also the one that takes men to the front: city/warlorry.js)
+  function make(x, z, yaw, seed) {
+    const M = CBZ.milModels, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (!M || !M.has("truck") || !root || !CBZ.cityRegisterVehicle) return null;
+    const made = M.truck({ seed: seed }); if (!made || !made.group) return null; const g = made.group;
+    g.position.set(x, 0, z); g.rotation.y = yaw; g.userData.dynamic = true; g.userData.milName = "Army Lorry"; root.add(g);
     const dims = { width: 2.44, length: 6.93, height: 3.1, wheelbase: 4.17 }, cab = { cabW: 2.1, zR: 1.46, zF: 3.3, beltY: 2.08, roofY: 2.86, floorY: 1.42 };
     const SL = CBZ.carSeats ? CBZ.carSeats.layout(cab, "cab2") : null, D = SL && SL.drive, one = SL && SL.seats[0];
     if (D) g.userData.cabinInfo = { dressed: true, baseY: 2.08, peakY: 0.78, cx: 2.38, w: 2.1, beltY: 2.08, roofY: 2.86, floorY: D.floorY, zRear: 1.46, zFront: 3.3, zRoofRear: D.zTR, rows: 1, kind: SL.kind, cushionY: D.cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: null,
       wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, rake: 0.42 }, eye: { x: one.eye.x, y: one.eye.y, z: one.eye.z }, doorX: 1.17, windowTopY: 2.8, seatLayout: { kind: SL.kind, rows: SL.rows, seats: SL.seats, doors: SL.doors } };
-    const c = CBZ.cityRegisterVehicle(g, { body: "truck", style: "armylorry", heading: S.yaw, persist: true, color: 0x4a5238, dims: dims, model: { name: "Army Lorry", value: 78000, rarity: 0.3, body: "truck", s: 1 } });
+    const c = CBZ.cityRegisterVehicle(g, { body: "truck", style: "armylorry", heading: yaw, persist: true, color: 0x4a5238, dims: dims, model: { name: "Army Lorry", value: 78000, rarity: 0.3, body: "truck", s: 1 } });
     if (!c) { root.remove(g); return null; }
-    c.ai = false; c.parked = true; c.stolen = false; c._propParked = true; c._arenaRoot = root; c._lorry = true; c._papers = false; c.name = "Army Lorry"; c._unit = made.veh; shape(c, false); if (CBZ.fortStores) CBZ.fortStores.lorry(c, []); return c;
+    c.ai = false; c.parked = true; c.stolen = false; c._propParked = true; c._arenaRoot = root; c._papers = false; c.name = "Army Lorry"; c._unit = made.veh; shape(c, false); return c;
   }
   /* ITS SHAPE FOR FEET AND HANDS (systems/physics.js carProfile): a cab, and behind it a
      bed. Over the tailgate you can climb; through the canvas at its sides you cannot. */
@@ -98,14 +103,17 @@
   }
   function inside(x) { return x < L.base.maxX + 10; }
   // whoever stands in its way: metres to the nearest, along the way it is going
-  function ahead(c, back) {
-    const h = c.heading + (back ? Math.PI : 0), sx = Math.sin(h), sz = Math.cos(h), t = L.man; let b = 1e9;
+  function ahead(c, back, his, aboard) {
+    const h = c.heading + (back ? Math.PI : 0), sx = Math.sin(h), sz = Math.cos(h), t = his || L.man; let b = 1e9;
     const see = function (x, z, r) { const dx = x - c.pos.x, dz = z - c.pos.z, f = dx * sx + dz * sz, o = Math.abs(dx * sz - dz * sx); if (f > 0 && f < 34 && o < 1.5 + r) b = Math.min(b, Math.max(0, f - HALF - r)); };
-    const P = CBZ.player; if (P && P.pos && !P.dead && !inBack(P.pos)) see(P.pos.x, P.pos.z, P.driving ? 2.2 : 0.4);
+    const P = CBZ.player; if (P && P.pos && !P.dead && !aboard && !inBack(P.pos)) see(P.pos.x, P.pos.z, P.driving ? 2.2 : 0.4);
     const N = CBZ.cityPeds || []; for (let i = 0; i < N.length; i++) { const p = N[i]; if (p && p !== t && !p.dead && !p._parked && !p.inCar && p.pos && Math.abs(p.pos.x - c.pos.x) < 36 && Math.abs(p.pos.z - c.pos.z) < 36) see(p.pos.x, p.pos.z, 0.4); }
     const C = CBZ.cityCars || []; for (let i = 0; i < C.length; i++) { const q = C[i]; if (q && q !== c && q.pos && !q._gone && Math.abs(q.pos.x - c.pos.x) < 36 && Math.abs(q.pos.z - c.pos.z) < 36) see(q.pos.x, q.pos.z, 2); }
     // the army's own columns (city/army.js; down the middle of the gate road): it waits at the side until they are past
-    const A = CBZ.army, F = A && A.forces ? A.forces() : null; for (let i = 0; F && i < F.length; i++) { let s = null; try { s = A.status(F[i]); } catch (e) {} if (s && s.vehicles > 0 && Math.hypot(s.x - c.pos.x, s.z - c.pos.z) < 55 && ((s.x - c.pos.x) * sx + (s.z - c.pos.z) * sz > -12)) b = 0; }
+    const A = CBZ.army, F = A && A.forces ? A.forces() : null;
+    // (the one to the front goes the same way as they do: it only keeps off the hull before it)
+    if (his) { for (let i = 0; F && i < F.length; i++) { if (F[i].gone || !F[i].rf || !A.realm || !A.realm.units) continue; const U = A.realm.units(F[i].rf); for (let j = 0; j < U.length; j++) if (U[j].vehicle && !U[j].dead && U[j].pos) see(U[j].pos.x, U[j].pos.z, 2.6); } return b; }
+    for (let i = 0; F && i < F.length; i++) { let s = null; try { s = A.status(F[i]); } catch (e) {} if (s && s.vehicles > 0 && Math.hypot(s.x - c.pos.x, s.z - c.pos.z) < 55 && ((s.x - c.pos.x) * sx + (s.z - c.pos.z) * sz > -12)) b = 0; }
     return b;
   }
   function horn(c) { const P = CBZ.player, d = P && P.pos ? Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z) : 1e9; if (d < 90 && CBZ.sfx) { try { CBZ.sfx("horn", { dist: d }); } catch (e) {} } }
@@ -171,6 +179,6 @@
   function K0() { const c = L.car, K = kit(); L.v = 0; if (K) K.poseCar(c, { x: c.pos.x, z: c.pos.z, h: c.heading }, 0); }
   if (CBZ.onUpdate) CBZ.onUpdate(36.64, tick);     // (after the traffic, with the President's column: city/motorcade.js)
 
-  CBZ.fortLorry = { rules: { ways: ways, due: due, wish: wish, TRIPS: TRIPS }, man: man, stage: stage, hides: hides, inBack: inBack, car: function () { return L.car; },
+  CBZ.fortLorry = { rules: { ways: ways, due: due, wish: wish, TRIPS: TRIPS }, man: man, stage: stage, hides: hides, inBack: inBack, make: make, shape: shape, ahead: ahead, look: look, horn: horn, local: local, BED: BED, car: function () { return L.car; },
     state: function () { return { state: L.state, s: L.s, of: L.P && L.P.path ? L.P.path.len : 0, v: L.v, man: L.man ? L.man.name || true : null, papers: L.papers, block: L.block, x: L.car ? L.car.pos.x : null, z: L.car ? L.car.pos.z : null }; } };
 })();

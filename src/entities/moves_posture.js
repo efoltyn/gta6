@@ -1560,6 +1560,13 @@
     live.length = 0;
   };
 
+  // THE SEAT HAS MOVED UNDER HIM (a bench on a lorry): he goes with it. Asked every frame, before the hold (41.5)
+  MV.seatMoved = function (a, x, y, z, face) {
+    const R = a && a._pz, sd = R && R.state === "sit" && !R.seq ? R.seat : null; if (!sd) return false;
+    sd.S.x = x; sd.S.y = y; sd.S.z = z; sd.face = face; const fx = Math.sin(face), fz = Math.cos(face); sd.B.x = x + fx * sd.reach; sd.B.z = z + fz * sd.reach; sd.E.x = x + fx * 0.8; sd.E.z = z + fz * 0.8; sd.exit.x = sd.E.x; sd.exit.z = sd.E.z;
+    return true;
+  };
+
   MV.releaseToFall = function (a) {
     const R = a && a._pz;
     if (!R) return false;

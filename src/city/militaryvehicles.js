@@ -1504,7 +1504,7 @@
     if (cars && cars.length) {
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
-        if (!c || c.player || !c.pos) continue;
+        if (!c || c.player || !c.pos || c === rec.self) continue;
         const cd = c.dims || {};
         const cw = (cd.width || 2.0) * 0.5, cl = (cd.length || 4.4) * 0.5;
         const reach = maxR + Math.max(cw, cl) + 0.5;
