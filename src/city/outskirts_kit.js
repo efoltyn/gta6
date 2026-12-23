@@ -338,7 +338,7 @@
       F.box("paint" + 0x3a6ea5, XO1 - 0.5, yS + 0.8, 5.8, 0.4, 1.6, 0.3);
       // partition with a door: back office (desk, safe, files) + toilet
       wallX(F, "wall", XO0, XO1, 9.0, 0.12, WH, [{ x0: XO0 + 6.6, x1: XO0 + 7.5, y0: 0, y1: 2.1 }], yS);
-      wallZ(F, "wall", 9.0, ZB, XO0 + 3.9, 0.12, WH, [{ z0: 10.6, z1: 11.4, y0: 0, y1: 2.1 }], yS);
+      wallZ(F, "wall", 9.0, ZB, XO0 + 3.9, 0.12, WH, [{ z0: 10.5, z1: 11.5, y0: 0, y1: 2.1 }], yS);
       // back office
       F.box("wood", XO0 + 6.8, yS + 0.74, 11.5, 1.5, 0.05, 0.7);
       for (const k of [-1, 1]) F.box("wood", XO0 + 6.8 + k * 0.7, yS + 0.37, 11.5, 0.05, 0.74, 0.66);
@@ -685,7 +685,7 @@
     }
     // ---- the kitchen wall: the pass-through hatch with a shelf and a ticket
     //      rail, and the swing door at the flap end
-    wallX(F, "tile", -HW, HW, ZK, 0.15, WH, [{ x0: -1.2, x1: 1.2, y0: 1.05, y1: 1.85 }, { x0: 5.6, x1: 6.6, y0: 0, y1: 2.15 }, { x0: -7.7, x1: -6.9, y0: 0, y1: 2.1 }], yS);
+    wallX(F, "tile", -HW, HW, ZK, 0.15, WH, [{ x0: -1.2, x1: 1.2, y0: 1.05, y1: 1.85 }, { x0: 5.6, x1: 6.6, y0: 0, y1: 2.15 }, { x0: -7.7, x1: -6.7, y0: 0, y1: 2.1 }], yS);
     F.box("chrome", 0, yS + 1.06, ZK, 2.5, 0.04, 0.6);
     F.box("chrome", 0, yS + 1.8, ZK - 0.15, 2.4, 0.03, 0.03);
     for (let k = 0; k < 4; k++) F.box("paper", -0.8 + k * 0.5, yS + 1.68, ZK - 0.16, 0.12, 0.22, 0.005);
@@ -740,7 +740,7 @@
       F.box("china", -7.6, yS + 0.55, HD - 0.18, 0.42, 0.35, 0.18);
       F.box("china", -5.9, yS + 0.82, 4.4, 0.38, 0.12, 0.5);
       F.box("mirror", -5.68, yS + 1.5, 4.4, 0.02, 0.7, 0.5);
-      F.box("steelDk", -7.3, yS + 1.07, ZK + 0.4, 0.8, 2.1, 0.05, 1.2);              // its door, ajar
+      F.box("steelDk", -7.52, yS + 1.07, ZK + 0.49, 0.94, 2.1, 0.05, -1.2);           // its door, ajar on its hinge (it stood across the middle of the doorway)
     }
     // ---- floor: a checker tile on the public side, quarry tile in the kitchen
     F.box("checker", 0, yS + 0.02, (-HD + ZK) / 2, HW * 2 - 0.3, 0.01, ZK + HD - 0.2);
@@ -1158,9 +1158,10 @@
         F.box("iron", (xa + xb) / 2, 2.22, z, Math.abs(xb - xa), 0.06, 0.06);
         F.window(Math.min(xa, xb), Math.max(xa, xb), z - 0.05, z + 0.05, 0, 2.2, 1.4, 2.2);
         if (i === 5 || z + BAY > HD - 0.5) continue;
-        // the stall front on the aisle: a sliding stall door, half open in
-        // the first stall on each side
-        const zc = z + BAY / 2, open = i === 0;
+        // the stall front on the aisle: a sliding stall door, half open in the
+        // first stall on the left and all down the right (the bales stand
+        // behind those: with their doors shut nobody got into them)
+        const zc = z + BAY / 2, open = i === 0 || sx > 0;
         F.box("wood", xa, 0.75, open ? zc - 0.9 : zc, 0.08, 1.4, open ? 1.8 : BAY - 0.1);
         for (let zz = (open ? z + 0.1 : z + 0.15); zz < z + BAY - 0.1; zz += 0.25) if (!open || zz < zc) F.cyl("iron", xa, 1.8, zz, 0.018, 0.018, 0.8, 5);
         F.box("iron", xa, 2.22, zc, 0.06, 0.06, BAY);
@@ -1182,7 +1183,7 @@
     for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) F.box(((r + k) % 3) ? "hay" : "hayDk", 7.2, 0.25 + r * 0.46, 4.5 + k * 1.0, 2.4, 0.45, 0.95);
     F.solid(6.0, 8.4, 4.0, 8.0, 0, 1.9);
     // the tack room: boarded walls with a door, saddles on wall racks, bridles
-    wallX(F, "wood", -HW + 0.1, -6.0, -6.0, 0.1, 2.6, [{ x0: -7.6, x1: -6.8, y0: 0, y1: 2.1 }], 0.12);
+    wallX(F, "wood", -HW + 0.1, -6.0, -6.0, 0.1, 2.6, [{ x0: -7.85, x1: -6.85, y0: 0, y1: 2.1 }], 0.12);
     wallZ(F, "wood", -HD + 0.1, -6.0, -6.0, 0.1, 2.6, [], 0.12);
     for (let k = 0; k < 3; k++) {
       const z = -HD + 1.3 + k * 1.6;
@@ -1253,8 +1254,8 @@
     // the back to leave the way in
     F.box("board", -HW + 0.04, yF + 0.5, 0, 0.06, 1.0, HD * 2 - 0.2);
     F.solid(-HW - 0.05, -HW + 0.1, -HD, HD, 0, yF + 1.0);
-    F.box("board", HW - 0.04, yF + 0.5, -0.4, 0.06, 1.0, HD * 2 - 1.0);
-    F.solid(HW - 0.1, HW + 0.05, -HD, HD - 0.9, 0, yF + 1.0);
+    F.box("board", HW - 0.04, yF + 0.5, -0.525, 0.06, 1.0, HD * 2 - 1.25);
+    F.solid(HW - 0.1, HW + 0.05, -HD, HD - 1.15, 0, yF + 1.0);      // (0.9 less the back wall's boards was a gap of 0.78 for a body of 0.76)
     // the front counter: boarded front, a top, crates tilted to the road
     const cz = -HD + 0.35;
     F.box("board", 0, yF + 0.48, cz, HW * 2 - 0.2, 0.96, 0.06);
