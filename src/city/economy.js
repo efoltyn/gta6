@@ -1335,6 +1335,11 @@
   }
 
   // ---- car helpers ----------------------------------------------------------
+  /* ONE OF A KIND (CARS `single`). free(model): nobody has met one yet, no such car stands or
+     drives anywhere in the world that is built. COMMON: the catalogue without them, for whoever
+     fills a car park by drawing from it. */
+  const COMMON = CARS.filter((c) => !c.single);
+  function free(model) { if (!model || !model.single) return true; for (const c of CBZ.cityCars || []) if (c && c.model && c.model.name === model.name && !c._scrapped) return false; return true; }
   function pickCar(rare) {
     // rarity-weighted: bias toward common unless `rare` asks for the good stuff
     // (deliberately CARS-only, never SPECIAL_VEHICLES — a boat has no business
@@ -1343,7 +1348,7 @@
     const r = rare ? Math.pow(rng(), 0.4) : Math.pow(rng(), 2.2);  // skew
     // map r∈[0,1] onto the rarity-sorted list
     let best = CARS[0], bd = 9;
-    for (const c of CARS) { const d = Math.abs(c.rarity - r); if (d < bd) { bd = d; best = c; } }
+    for (const c of CARS) { const d = Math.abs(c.rarity - r); if (d < bd && !(c.single && !free(c))) { bd = d; best = c; } }
     return best;
   }
   // Resolve a model by name across BOTH catalogs — old real-world names are
@@ -1685,7 +1690,7 @@
     SLOTS, equip, unequip, slotOf, isEquipped, outfit, resetOutfit, playerDrip,
     stockFor(kind) { return SHOP_STOCK[kind] || []; },
     streetPrice, recordSale, recordBuy, initMarket,
-    rollCash, rollCashFor, rollValuables, rollWallet, pickCar, carByName,
+    rollCash, rollCashFor, rollValuables, rollWallet, pickCar, carByName, free: free, COMMON: COMMON,
     // --- living street market (supply & demand, per district) ---
     DISTRICTS, districtAt, districtAtPos, districtName, playerDistrict,
     bestMarket, activeTip, fenceBonus, bumpFenceRep,

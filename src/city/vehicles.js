@@ -3948,7 +3948,7 @@
     if (!_parkPool || _parkPool.n !== econ.CARS.length) {
       const list = []; let tot = 0;
       for (const m of econ.CARS) {
-        const w = m.livery ? 0.5 : m.rarity < 0.5 ? 6 : m.rarity < 0.8 ? 2.2 : m.rarity < 0.92 ? 0.6 : 0.12;
+        const w = m.single ? 0 : m.livery ? 0.5 : m.rarity < 0.5 ? 6 : m.rarity < 0.8 ? 2.2 : m.rarity < 0.92 ? 0.6 : 0.12;
         tot += w; list.push({ m: m, c: tot });
       }
       for (const e of list) e.c /= tot;

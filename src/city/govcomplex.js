@@ -8289,7 +8289,7 @@
       if (parked || !on()) return;
       if (!CBZ.cityMakeCar || !CBZ.cityEcon || !CBZ.cityEcon.CARS || !CBZ.city || !CBZ.city.arena) return;
       parked = true;
-      const CARS = CBZ.cityEcon.CARS;
+      const CARS = CBZ.cityEcon.COMMON || CBZ.cityEcon.CARS;          // (a clerk does not drive the one car there is of its kind)
       if (!CARS.length) return;
       // one stream per BAY (not per site), so the draw count on any one stream
       // cannot change when a site's parking layout does.
