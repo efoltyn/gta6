@@ -44,24 +44,24 @@
     const K=C.cityCarKit,H=K.shape,root=new THREE.Group(),RB=H.RBX,hw=M.hw,box=(m,x0,x1,y0,y1,z0,z1)=>K.addBox(root,Math.abs(x1-x0),Math.abs(y1-y0),Math.abs(z1-z0),(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,m);
     const green=K.paintMat("coach",0x2f5a4c,{metalness:.2,roughness:.45,envMapIntensity:.7}),cream=K.sharedMat("coach-cream",0xded5ba),dark=K.roleMat("coach-dark","plastic",0x1b1e20),steel=K.chromeMat(),glass=K.glassMat(),red=K.sharedMat("coach-red",0x8c2f24);
     const glow=(k,c,e)=>{const m=K.sharedMat("coach-"+k,c,{emissive:c,ei:0});if(!lit.some(q=>q[0]===m))lit.push([m,e]);return m;},lining=glow("lining",0xb9ae92,.36),chair=glow("chair",0x7c3f34,.3),floor=glow("floor",0x4b443b,.24),tube=glow("tube",0xffe3b0,1.15);
-    const sides=f=>{f(1);f(-1);},wall=(m,s,y0,y1,z0,z1,t)=>box(m,s*(hw-(t||.05)),s*hw,y0,y1,z0,z1);
+    const sides=f=>{f(1);f(-1);},wall=(m,s,y0,y1,z0,z1,t,o)=>box(m,s*(hw-(t||.05)),s*(hw+(o||0)),y0,y1,z0,z1);          // (o: how far it stands out; two in one plane flicker)
     // ---- the flanks: green to the belt, two chrome strips, the doors of the luggage lockers, arches over the wheels
     sides(s=>{
       const D=s<0?M.door:null;
       for(const [a,b] of [[-5.36,M.zR-.66],[M.zR+.66,M.zF-.66]])wall(green,s,.46,1.06,a,b);
       wall(green,s,1.06,M.belt,-5.36,D?D[0]:5.3);if(D)wall(green,s,.46,M.belt,D[1],5.3);else wall(green,s,.46,1.06,M.zF+.66,5.3);
       for(const z of [M.zF,M.zR])H.arc(root,dark,M.R+.13,.34,.05,0,Math.PI,s*(hw-.16),M.R,z,14);
-      wall(cream,s,1.06,1.13,-5.38,D?D[0]:5.32,.065);wall(steel,s,1.3,1.335,-5.38,D?D[0]:5.32,.066);wall(steel,s,1.4,1.435,-5.38,D?D[0]:5.32,.066);
-      for(const [a,b] of [[-1.85,-.45],[-.38,1.02],[1.09,2.4]]){box(dark,s*hw,s*(hw+.004),.54,.555,a,b);box(dark,s*hw,s*(hw+.004),1.0,1.015,a,b);for(const z of [a,b])box(dark,s*hw,s*(hw+.004),.54,1.015,z-.008,z+.008);box(steel,s*hw,s*(hw+.02),.76,.79,(a+b)/2-.09,(a+b)/2+.09);}
+      wall(cream,s,1.06,1.13,-5.38,D?D[0]:5.32,.065,.014);wall(steel,s,1.3,1.335,-5.38,D?D[0]:5.32,.066,.018);wall(steel,s,1.4,1.435,-5.38,D?D[0]:5.32,.066,.018);
+      for(const [a,b] of [[-1.85,-.45],[-.38,1.02],[1.09,2.4]]){box(dark,s*(hw-.02),s*(hw+.012),.54,.56,a,b);box(dark,s*(hw-.02),s*(hw+.012),1.0,1.02,a,b);for(const z of [a,b])box(dark,s*(hw-.02),s*(hw+.012),.54,1.02,z-.01,z+.01);box(steel,s*hw,s*(hw+.026),.76,.79,(a+b)/2-.09,(a+b)/2+.09);}
       // the windows: a pane, a post, a pane
       for(const z of [-5.3,-4.45,-3.45,-2.45,-1.45,-.45,.55,1.55,2.55,3.55].concat(D?[]:[4.62]))wall(cream,s,M.belt,M.head,z-.05,z+.05,.06);
-      box(glass,s*(hw-.035),s*(hw-.02),M.belt,M.head,-5.3,D?D[0]-.04:5.16);wall(cream,s,M.belt-.03,M.belt+.03,-5.38,D?D[0]:5.3,.07);wall(cream,s,M.head-.04,M.head+.06,-5.38,5.3,.06);
+      box(glass,s*(hw-.035),s*(hw-.02),M.belt,M.head,-5.3,D?D[0]-.04:5.16);wall(cream,s,M.belt-.03,M.belt+.03,-5.38,D?D[0]:5.3,.07,.012);wall(cream,s,M.head-.04,M.head+.06,-5.38,5.3,.06,.008);
       box(lining,s*(hw-.075),s*(hw-.052),M.floor,M.belt,-5.24,D?D[0]-.05:5.1);
-      for(const z of [-4.9,4.95])if(!(D&&z>0))box(red,s*hw,s*(hw+.012),1.18,1.24,z-.05,z+.05);
+      for(const z of [-4.9,4.95])if(!(D&&z>0))box(red,s*(hw-.02),s*(hw+.02),1.18,1.24,z-.05,z+.05);
     });
     // ---- the roof, round at its edges; a hump for the air, a lamp down the middle of the ceiling
     H.loft(root,cream,[{z:-5.42,y:2.66,hw:1.2,hh:.24,p:4},{z:-5.2,y:2.72,hw:hw+.005,hh:.29,p:4},{z:4.9,y:2.72,hw:hw+.005,hh:.29,p:4},{z:5.36,y:2.67,hw:1.2,hh:.23,p:4}],24);
-    RB(root,green,-.8,.8,2.98,3.12,-3.3,-1.2,.05);box(lining,-1.17,1.17,2.405,2.42,-5.2,5.0);box(tube,-.09,.09,2.385,2.405,-4.9,3.4);
+    RB(root,cream,-.62,.62,2.94,3.13,-3.05,-1.55,.07);RB(root,dark,-.5,.5,2.98,3.09,-3.075,-3.0,.015);for(let i=0;i<4;i++)box(steel,-.46,.46,3.0+i*.024,3.008+i*.024,-3.085,-3.07);RB(root,cream,-.36,.36,2.96,3.045,1.1,1.75,.03);box(lining,-1.17,1.17,2.405,2.42,-5.2,5.0);box(tube,-.09,.09,2.385,2.405,-4.9,3.4);
     // ---- the face: two panes with a post, the board over them, the lamps, a bumper
     RB(root,green,-hw,hw,.5,1.66,5.2,5.44,.1);RB(root,steel,-1.2,1.2,.44,.66,5.36,5.54,.05);for(let i=0;i<5;i++)box(dark,-.55,.55,.8+i*.09,.84+i*.09,5.44,5.452);box(cream,-hw+.02,hw-.02,1.3,1.345,5.44,5.455);
     const pane=(m,x,w,h,z)=>{const q=K.addBox(root,w,h,.02,x,(1.66+2.48)/2,z,m);q.rotation.x=-.2;return q;};pane(glass,.6,1.12,.84,5.29);pane(glass,-.6,1.12,.84,5.29);for(const x of [0,-1.19,1.19])pane(cream,x,.09,.86,5.3);
@@ -86,8 +86,8 @@
     {const d=new THREE.Group(),z0=M.door[0]+.02,z1=M.door[1]-.02,X=-hw+.03,p=(m,y0,y1,a,b,t)=>K.addBox(d,t||.05,y1-y0,b-a,X,(y0+y1)/2,(a+b)/2,m);p(green,.5,.98,z0,z1);p(green,2.38,2.48,z0,z1);p(green,.98,2.38,z0,z0+.08);p(green,.98,2.38,z1-.08,z1);p(green,1.52,1.58,z0,z1);p(glass,1.0,2.38,z0+.06,z1-.06,.018);d.name="coach_door";root.add(d);}
     // ---- wheels: one before, two behind
     sides(s=>{const f=K.makeWheel(M.R,.27,"steel",.55);f.rotation.z=-s*Math.PI/2;f.position.set(s*1.07,M.R,M.zF);root.add(f);for(const x of [1.07,.78]){const r=K.makeWheel(M.R,.26,"steel",.55);r.rotation.z=-s*Math.PI/2;r.position.set(s*x,M.R,M.zR);root.add(r);}});
-    for(const s of [-1,1]){const m=word(root,K,2.1,.245,s*(hw+.006),1.575,-.4,s*Math.PI/2,false);if(m.material.map){m.material=flank||(flank=new THREE.MeshLambertMaterial({map:m.material.map}));flank._shared=true;}}      // (paint on its side: only the board in front is lit)
-    root.userData.cabinInfo=cabin();root.userData._cabinBuilt=true;root.userData.loftBody=true;root.userData.vehicleDims={width:M.W,length:M.L,height:M.top+.1,wheelbase:M.zF-M.zR};
+    for(const s of [-1,1]){const m=word(root,K,2.1,.245,s*(hw+.012),1.575,-.4,s*Math.PI/2,false);if(m.material.map){m.material=flank||(flank=new THREE.MeshLambertMaterial({map:m.material.map}));flank._shared=true;}}      // (paint on its side: only the board in front is lit)
+    root.userData.cabinInfo=cabin();root.userData._cabinBuilt=true;root.userData.loftBody=true;root.userData.vehicleDims={width:M.W,length:M.L,height:M.top+.13,wheelbase:M.zF-M.zR};
     return root;
   }
   C.carStyleBuilders=C.carStyleBuilders||{};C.carStyleBuilders.coach=build;

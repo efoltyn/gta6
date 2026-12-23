@@ -919,7 +919,7 @@
     const present = car
       ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: carViewOk(), lamps: lampsOk(!!els.seat), horn: !!(els.horn && CBZ.road && CBZ.road.horn),
           fire: carFireOk() || podsOk(), boost: boostOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl }
-      : { take: !!els.take, view: carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
+      : { take: !!els.take && (!CBZ.cityPaxWheelFree || CBZ.cityPaxWheelFree()), view: carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
     if (car && present.lamps) paintLamps(els.lamps);
     for (const id in els) if (id !== "dial" && id !== "cluster" && els[id]) show(els[id], present[id]);
     const L = CBZ.touchLayout;
