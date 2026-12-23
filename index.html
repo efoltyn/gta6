@@ -412,7 +412,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=r42c"></script>
+<script src="src/vendor/three.r187.js?v=perf1223y"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -726,9 +726,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
 <script src="src/entities/verbposes.js?v=r41a"></script>
 <script src="src/entities/meleeposes.js?v=r27b"></script>
-<script src="src/systems/verbs_strike.js?v=perf1223w+beach1207+fall1208+mem1220e"></script>
+<script src="src/systems/verbs_strike.js?v=perf1223y+beach1207+fall1208+mem1220e"></script>
 <script src="src/systems/melee.js?v=anim1125+fall1208"></script>
-<script src="src/systems/bodyfall.js?v=perf1223w+beach1207+fall1208+reach1212+corpse1213"></script>
+<script src="src/systems/bodyfall.js?v=perf1223y+beach1207+fall1208+reach1212+corpse1213"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
      (a staffer, an aide, the dismissed, a crowd going home) walks him out by a
      door or away from the camera and takes him off the world only when nobody
@@ -1109,8 +1109,8 @@ document.body.appendChild(b);}}catch(e){}})();
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=pres1028"></script>
 <script src="src/systems/fpsmode.js?v=lift1222"></script>
-<script src="src/systems/surfacehit.js?v=r33a+mem1220b+mem1220j"></script>
-<script src="src/systems/gunfx.js?v=r45a+plume1206b+marks1208+muzout1209+glass1213+mem1220b-nb11"></script>
+<script src="src/systems/surfacehit.js?v=perf1223y+mem1220b+mem1220j"></script>
+<script src="src/systems/gunfx.js?v=perf1223y+plume1206b+marks1208+muzout1209+glass1213+mem1220b-nb11"></script>
 <script src="src/systems/intimidate.js?v=hold1122"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
@@ -1637,13 +1637,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=perf1223v"></script>
+<script src="src/city/peds.js?v=perf1223y"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
      brain.rep. After peds.js (fleeFrom / markGunpoint / the report visuals it
      drives) and systems/brain.js; nothing here runs at parse. -->
-<script src="src/city/brain_city.js?v=fw31"></script>
+<script src="src/city/brain_city.js?v=perf1223y"></script>
 <!-- city/ladder.js: CBZ.cityLadder, the city body for CBZ.brain.demand (the
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
@@ -1699,7 +1699,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/medics.js?v=r42b+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222-forget-nb8"></script>
 <script src="src/city/vips.js?v=r50b+pr4+pop1209-nb18"></script>
-<script src="src/city/police.js?v=perf1223v+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5"></script>
+<script src="src/city/police.js?v=perf1223y+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5"></script>
 <script src="src/city/aircraftphysics.js?v=r42c+fly1221"></script>
 <script src="src/city/airfight.js?v=away1222a"></script>
 <script src="src/city/airwound.js?v=bang1222a"></script>
@@ -1751,7 +1751,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
 <script src="src/city/vehicles.js?v=perf1223v"></script>
-<script src="src/city/carinstances.js?v=perf1223x+nat3+front1221"></script>
+<script src="src/city/carinstances.js?v=perf1223y+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=war1222zh+fx1029"></script>
 <script src="src/city/playeraircraft.js?v=word1223+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
@@ -2189,7 +2189,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/turftags.js?v=perf1222s+phone3+mem1220c+mem1220e+mem1220i"></script>
 <script src="src/city/promotion.js?v=rank1"></script>
 <script src="src/city/schedule.js?v=w09290219"></script>
-<script src="src/city/aigoals.js?v=fw31-nb20"></script>
+<script src="src/city/aigoals.js?v=perf1223y"></script>
 <script src="src/city/officejobs.js?v=mk2203"></script>
 <script src="src/city/cityevents.js?v=moves1222"></script>
 <script src="src/city/story.js?v=night1"></script>
@@ -2473,7 +2473,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=perf1222zl+corpse1213b+fix1214+mem1220e+mem1220l"></script>
+<script src="src/systems/gore.js?v=perf1223y+corpse1213b+fix1214+mem1220e+mem1220l"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
