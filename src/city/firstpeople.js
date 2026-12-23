@@ -184,7 +184,7 @@
       const b = Math.min(g.cityBank || 0, g.cityDebt || 0, DUE.broker * o.strikes); if (b > 0) { g.cityBank -= b; g.cityDebt = Math.max(0, g.cityDebt - b); answered("Then it comes out of your account. Good day."); save(); return; }
       g.cityDebt = Math.round(g.cityDebt * 1.01); answered("It grows while we talk, sir. Until tomorrow."); return;
     }
-    if (o.strikes <= 1) { answered(once && no ? "Think about it. " + money(DUE.shark) + " tomorrow." : money(DUE.shark) + " tomorrow. I'll find you. I always do."); return; }
+    if (o.strikes <= 1) { answered(once && no ? "Think about it. " + money(due(o)) + " tomorrow." : money(due(o)) + " tomorrow. I'll find you. I always do."); return; }
     if (o.strikes === 2) { answered(no ? "No?" : "You said that yesterday.", thrown); return; }
     answered("I'm done asking.", function () { const q = C.p; C = null; o.day = day(); fights(q, true); watch(q, o); });
   }
@@ -297,8 +297,9 @@
   }
   TALKS.push({ who: function () { return M.p && !onIt() && free() && level(M.p) && hyp(M.p.pos, P().pos) < 5 ? M.p : null; }, name: function () { return M.p ? first(M.p.name) : ""; }, set: function () {
     const X = CBZ.workoff && CBZ.workoff.vic(M.p); if (X) return X;                                 // (somebody has sent him to this man: city/workoff.js)
-    const m = errand(); if (!m || !M.p || onIt() || m.n >= PAYS.length) return [];
-    if (!M.asked) return [{ id: "errand-what", label: "What for?", fn: function () { M.to = whereTo(m); if (!M.to) { say(M.p, "Nothing right now."); return; } M.asked = true; say(M.p, "This goes to " + M.to.name + ". Don't open it."); } }];
+    const m = errand(), Y = m && CBZ.packet ? CBZ.packet.words(M.p, m) : null, more = Y ? Y.set : []; if (Y && Y.only) return more;      // (ten packets: city/packet.js)
+    if (!m || !M.p || onIt() || m.n >= PAYS.length) return more;
+    if (!M.asked) return more.concat([{ id: "errand-what", label: "What for?", fn: function () { M.to = whereTo(m); if (!M.to) { say(M.p, "Nothing right now."); return; } M.asked = true; say(M.p, "This goes to " + M.to.name + ". Don't open it."); } }]);
     return [{ id: "errand-yes", label: "Give it here", fn: take }, { id: "errand-in", label: "What's in it?", fn: function () { say(M.p, "Somebody's birthday. " + spoken(pays(m)).replace(/^./, function (c) { return c.toUpperCase(); }) + " dollars. Yes or no?"); } }];
   } });
   const SUIT = /suit|tux|designer/;
@@ -316,9 +317,11 @@
     }
     if (!(M.stay && d < 9)) { M.stay = false; if (going(p, m, dt)) return; }
     stand(p, d < 14 ? me.pos : null); if (!onIt() && m.n < PAYS.length && p.char && HELD !== p.char && LIVED > M.quiet) carry(p.char);      // (the next one)
-    if (d < 12 && level(p) && LIVED > M.quiet && free() && !curtain() && M.hailed !== day() * 10 + m.n && !onIt() && m.n < PAYS.length && !wall(p.pos, me.pos, p.pos.y)) {
+    const big = CBZ.packet ? CBZ.packet.hail(m, p) : "";
+    if (d < 12 && level(p) && LIVED > M.quiet && free() && !curtain() && M.hailed !== day() * 10 + m.n && !onIt() && (m.n < PAYS.length || big) && !wall(p.pos, me.pos, p.pos.y)) {
       M.hailed = day() * 10 + m.n; m.met = 1; M.stay = true; save(); const o = g.cityWornOutfit, s = spoken(pays(m));
-      if (m.took && m.who && !m.knows) { m.knows = 1; say(p, "You're him. The one who came for " + first(m.was || "the last man") + ". I stand here now.", 4); }
+      if (big) say(p, big, 4);
+      else if (m.took && m.who && !m.knows) { m.knows = 1; say(p, "You're him. The one who came for " + first(m.was || "the last man") + ". I stand here now.", 4); }
       else say(p, m.all ? "You again. Want another one? " + s.replace(/^./, function (c) { return c.toUpperCase(); }) + " this time." : o && SUIT.test(o.id || "") ? "Nice suit. You look like a man who needs " + s + " dollars." : "You. You look like you could use " + s + " dollars.", 3.6);
       // (the gold watch the crash left on his wrist: half of what it cost is a room and a car, and nobody told him)
       const w = !m.all && g.cityInv && g.cityInv["Gold Watch"] > 0 && CBZ.cityEcon && CBZ.cityEcon.sellPrice ? CBZ.cityEcon.sellPrice("Gold Watch", "pawn") : 0; M.next = w >= 1000 ? { at: LIVED + 4.2, line: "The pawnbroker would give you " + num(Math.min(99, Math.round(w / 1000))) + " thousand for that watch." } : null;
