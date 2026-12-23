@@ -123,6 +123,7 @@
       face(B, x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0, r, g2, bl);      // +x
       face(B, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, r, g2, bl);     // -x
     }
+    const tvs = [];
     const K = {
       b: b, F: F, cols: cols, plats: plats,
       lw: F.w, yaw: F.wyaw,
@@ -167,6 +168,11 @@
           if (CBZ.platformAddMany && !opts.raw) CBZ.platformAddMany([p]); else (CBZ.platforms || (CBZ.platforms = [])).push(p);
         }
         return rec;        // the collider record when it is solid (a door that opens needs it)
+      },
+      // a television's glass in the building's frame: its middle, the way it looks, what there is of it (city/television.js spot)
+      tv: function (lx, ly, lz, lyaw, w, h, kind) {
+        const c = F.w(lx, lz), q = F.wyaw(lyaw);
+        tvs.push({ world: true, x: c.x, y: oy + ly, z: c.z, nx: Math.sin(q), nz: Math.cos(q), w: w, h: h, kind: kind });        // (it stands as long as the walls it was drawn with)
       },
       // the same box, in the building's frame (y over the building's ground)
       lbox: function (lx, ly, lz, w, h, d, col, o) {
@@ -239,6 +245,7 @@
             if (ud.roomsOn !== true) { ud.roomsOn = false; m.visible = false; }
           }
           buckets[k] = Buf();
+          if (k === "solid" && CBZ.tv && CBZ.tv.spot) for (const q of tvs.splice(0)) CBZ.tv.spot(Object.assign(q, { host: m }));
           if (late()) yield 0;
         }
         return meshes;

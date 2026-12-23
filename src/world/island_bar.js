@@ -115,6 +115,7 @@
     // the television up in the front corner, over the counter
     K.lbox(R.x1 - 0.08, ceil - 0.55, cz0 + 0.1, 0.06, 0.5, 0.86, 0x111214);
     K.lbox(R.x1 - 0.115, ceil - 0.55, cz0 + 0.1, 0.005, 0.44, 0.8, 0x1c3a4e, { glow: true });
+    K.tv(R.x1 - 0.12, ceil - 0.55, cz0 + 0.1, -Math.PI / 2, 0.82, 0.46, "bar");
     // pendants low over the counter
     for (let z = cz0 + 0.6; z < cz1 - 0.3; z += 1.5) pendant(K, cx - 0.05, z, ceil, y + 1.95);
 

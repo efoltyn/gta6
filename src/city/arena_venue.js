@@ -1561,6 +1561,7 @@ CBZ.arenaVenue = {
             B("steel", 0.97, 3.03, near, near + dr * 0.05, 0.96, 1.0);
             B("dark", 0, 0.12, m1 + dr * 0.8, m1 + dr * 2.0, 1.9, 2.6);                 // TV
             B("lamp", 0.12, 0.13, m1 + dr * 0.86, m1 + dr * 1.94, 1.95, 2.55);
+            if (CBZ.tv && CBZ.tv.spot) { var tq = straightPoint(side, dB - 0.133, m1 + dr * 1.4); CBZ.tv.spot({ host: V, x: tq.x, y: PY + 2.25, z: tq.z, nx: -tq.nx, nz: -tq.nz, w: 1.1, h: 0.62, kind: "gym" }); }
             B("banner", RD - 0.05, RD, near + dr * 0.4, near + dr * 1.5, 2.2, 3.2, { c: col });   // corner colours
           });
         } else if (R.kind === "aid") {

@@ -239,6 +239,7 @@
   function scan() {
     VIEW.length = 0; ROOM.length = 0;
     const P = CBZ.player, cam = CBZ.camera; if (!P || !P.pos || !cam) return;
+    lay(P.pos);
     if (!fr) { fr = new THREE.Frustum(); pm = new THREE.Matrix4(); sph = new THREE.Sphere(); cp = new THREE.Vector3(); }
     cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); cp.setFromMatrixPosition(cam.matrixWorld);
     for (let i = SETS.length - 1; i >= 0; i--) {
@@ -450,6 +451,44 @@
   }
 
   /* ========================================================================
+     4b. THE BOXES OF OTHER HANDS
+     ======================================================================== */
+  /* spot(o): a black box somebody has drawn into his own walls (a motel's rooms, a
+     flat, a dressing room, a bar on an island) is a set too. o.host the group it was
+     drawn into; o.x, y, z the middle of its glass and o.nx, nz the way it looks, in
+     that group's space (o.world: in the world's); o.w, h what there is of glass;
+     o.kind the sort of place. It costs a line in a list: a few real panes go to the
+     nearest of them, from REACH on, and a box is no longer black before one can see
+     what is on it. */
+  const SPOTS = [], PANES = [], REACH = 30;
+  function spot(o) { if (!o || !o.host || !(o.w > 0) || !(o.h > 0)) return null; SPOTS.push(o); if (SPOTS.length > 1500) SPOTS.shift(); return o; }
+  function stands(g) { let p = g; for (let i = 0; i < 64 && p; i++) { if (p.visible === false || p.userData && p.userData.demolished) return false; if (p.isScene) return true; p = p.parent; } return false; }
+  function where(q) {
+    const e = q.host.matrixWorld.elements; if (q.X != null && (q.world || q.hx === e[12] && q.hy === e[13] && q.hz === e[14])) return q;
+    if (q.world) { q.X = q.x; q.Y = q.y; q.Z = q.z; q.NX = q.nx; q.NZ = q.nz; return q; }
+    q.host.updateWorldMatrix(true, false); q.hx = e[12]; q.hy = e[13]; q.hz = e[14];
+    q.X = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12]; q.Y = e[1] * q.x + e[5] * q.y + e[9] * q.z + e[13]; q.Z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14]; q.NX = e[0] * q.nx + e[8] * q.nz; q.NZ = e[2] * q.nx + e[10] * q.nz; return q;
+  }
+  let swept = 0;
+  function lay(P) {
+    if (!SPOTS.length || !CBZ.scene) return;
+    if (CLOCK - swept > 20 || CLOCK < swept) { swept = CLOCK; for (let i = SPOTS.length - 1; i >= 0; i--) if (!SPOTS[i].host.parent) SPOTS.splice(i, 1); }       // (its walls are gone)
+    const L = [], n = phone() ? 3 : 6;
+    for (const q of SPOTS) { if (q.X != null && (Math.abs(q.X - P.x) > REACH + 40 || Math.abs(q.Z - P.z) > REACH + 40) && q.world) continue; where(q); const dx = q.X - P.x, dz = q.Z - P.z; if (Math.abs(dx) > REACH || Math.abs(dz) > REACH || Math.abs(q.Y - P.y) > STOREY) continue; q.d = Math.hypot(dx, dz); if (q.d < REACH && stands(q.host) && !taken(q)) L.push(q); }
+    L.sort(function (a, b) { return a.d - b.d; }); if (L.length > n) L.length = n;
+    for (const m of PANES) if (m.userData.spot && L.indexOf(m.userData.spot) < 0 && WATCH.o !== m) { m.userData.spot = null; m.visible = false; m.position.set(0, -4000, 0); m.updateMatrixWorld(true); }
+    for (const q of L) {
+      if (PANES.some(function (m) { return m.userData.spot === q; })) continue;
+      let m = PANES.find(function (m) { return !m.userData.spot; }); if (!m) { m = screen(1, 1); if (!m) return; PANES.push(m); }
+      if (m.parent !== CBZ.scene) CBZ.scene.add(m); if (SETS.indexOf(m) < 0) SETS.push(m);
+      const w = Math.min(q.w, q.h * 16 / 9), l = Math.hypot(q.NX, q.NZ) || 1; m.userData.spot = q; m.userData.tv = { ch: null, on: true, key: null, o: { kind: q.kind || "", ch: q.ch } }; m.visible = true;
+      m.scale.set(w, w * 9 / 16, 1); m.position.set(q.X + q.NX / l * 0.008, q.Y, q.Z + q.NZ / l * 0.008); m.rotation.y = Math.atan2(q.NX, q.NZ); m.updateMatrixWorld(true);
+    }
+  }
+  // (a set of its own hangs there already: the room was fitted out over the old furniture)
+  function taken(q) { for (const o of SETS) if (!o.userData.spot && PANES.indexOf(o) < 0) { const e = o.matrixWorld.elements; if (Math.abs(e[12] - q.X) < 4 && Math.abs(e[14] - q.Z) < 4 && Math.abs(e[13] - q.Y) < 1.6) return true; } return false; }
+
+  /* ========================================================================
      5. WHAT ONE HEARS: a small loudspeaker across the room. No words can be
         made out, as through a wall; louder when he watches.
      ======================================================================== */
@@ -547,7 +586,7 @@
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; wire();
     if (WATCH.o && (!CBZ.hmInspect || !CBZ.hmInspect.active())) hold(null);
-    if (!SETS.length) return;
+    if (!SETS.length && !SPOTS.length) return;
     picture();
     if ((hearAcc += dt) >= 0.12) { hearAcc = 0; hear(); }
     if ((tidy += dt) > 5) { tidy = 0; for (const d of CH) if (d.cv && CLOCK - d.need > FORGET) giveBack(d); }
@@ -555,10 +594,10 @@
   if (typeof CBZ.onUpdate === "function") CBZ.onUpdate(48.6, tick);
 
   // where the sets are that are on, for the people watching them (city/address.js)
-  function screens() { const out = []; for (const o of SETS) { const st = o.userData.tv, e = o.matrixWorld.elements; if (st.on && attached(o)) out.push({ x: e[12], y: e[13], z: e[14] }); } return out; }
+  function screens() { const out = []; for (const o of SETS) { const st = o.userData.tv, e = o.matrixWorld.elements; if (st.on && o.visible !== false && attached(o)) out.push({ x: e[12], y: e[13], z: e[14] }); } return out; }
 
   CBZ.tv = {
-    screen: screen, set: set, parts: parts, channel: channel, channels: airing, tune: tune, power: power, sound: sound, stateOf: stateOf, watch: watch, leave: leave, step: step, rehearse: rehearse,
+    screen: screen, set: set, parts: parts, spot: spot, channel: channel, channels: airing, tune: tune, power: power, sound: sound, stateOf: stateOf, watch: watch, leave: leave, step: step, rehearse: rehearse,
     // (what it has cost is counted anew from here: a look at one channel after the other)
     count: function () { STAT.ms = STAT.film = STAT.slice = STAT.worst = 0; STAT.worstOf = null; if (CBZ.cityMugshotAudit) CBZ.cityMugshotAudit(true); },
     live: live, liveState: function () { return LIVE.spec ? Object.assign({ since: LIVE.since }, LIVE.spec) : null; }, screens: screens, kit: kit,
@@ -566,7 +605,7 @@
     paintNow: function () { scanAt = -9; for (const d of CH) d.at = -9; return true; },
     audit: function () {
       const f = VIEW[0], st = f && f.userData.tv, near = ROOM[0] && ROOM[0].userData.tv;
-      return { sets: SETS.length, room: ROOM.length, inView: VIEW.length, on: st ? st.ch : null, near: near ? { ch: near.ch, on: near.on, mute: !!near.mute, d: +near.d.toFixed(1) } : null, watching: !!WATCH.o, live: LIVE.spec ? LIVE.spec.kind || "address" : null,
+      return { sets: SETS.length, boxes: SPOTS.length, room: ROOM.length, inView: VIEW.length, on: st ? st.ch : null, near: near ? { ch: near.ch, on: near.on, mute: !!near.mute, d: +near.d.toFixed(1) } : null, watching: !!WATCH.o, live: LIVE.spec ? LIVE.spec.kind || "address" : null,
         painted: STAT.painted, filmed: STAT.filmed, others: STAT.others, last: STAT.last, ms: +STAT.ms.toFixed(2), worst: +STAT.worst.toFixed(2), worstOf: STAT.worstOf || null, faces: CBZ.cityMugshotAudit ? safe(function () { const m = CBZ.cityMugshotAudit(); return { taken: m.renders, waiting: m.waiting, msStep: m.msStep, step: m.step }; }, null) : null, msFilm: +STAT.film.toFixed(2), canvases: CH.filter(function (d) { return d.cv; }).length + (OV ? 1 : 0) + (UN ? 1 : 0), err: STAT.err || null, hears: S.kind };
     },
     _tick: tick, _paint: function (id, c, o) { Object.assign(E, { t: CLOCK, dt: 0.1, hour: hour(), watch: false }, o); const d = BY[id], it = onAir(d) ? d.paint(c, E) : testCard(c, d); if (it && it.next) while (!it.next().done); return E; }, _by: BY, _E: E, _stat: STAT,
