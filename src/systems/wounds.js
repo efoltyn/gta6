@@ -2279,7 +2279,7 @@
     const i0 = idx ? idx[bi * 3] : bi * 3, i1 = idx ? idx[bi * 3 + 1] : bi * 3 + 1, i2 = idx ? idx[bi * 3 + 2] : bi * 3 + 2;
     SEAT.t = best; SEAT.tri = bi;
     SEAT.p.copy(d).multiplyScalar(best).add(o);
-    if (na) {
+    if (na && na.array) {                      // (a phone gives a limb's normals away: the attribute stays, its numbers do not; one shot in a hundred threw here)
       _ra.fromBufferAttribute(na, i0).multiplyScalar(1 - bu - bv);
       _rb.fromBufferAttribute(na, i1).multiplyScalar(bu);
       _rc.fromBufferAttribute(na, i2).multiplyScalar(bv);

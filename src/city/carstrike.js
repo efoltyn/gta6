@@ -1002,7 +1002,7 @@
     const u = o.userData;
     if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.charRig || u.pilot)) return false;
     const mat = o.material;
-    if (!mat || Array.isArray(mat) || mat.visible === false || mat.polygonOffset) return false;
+    if (!mat || Array.isArray(mat) || mat.visible === false || mat.polygonOffset || mat._lampGlass) return false;
     if (u && u.carGlass) return true;
     if (mat._bodyPaint || mat._playerCarOwned) return false;
     return !!(mat.transmission > 0 || (mat.transparent && (mat.opacity == null || mat.opacity < 0.95)));

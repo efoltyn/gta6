@@ -1114,8 +1114,29 @@
     /* ---- THE BODY ---- */
     const wf = zR + 0.66, wb = zR - 0.66, wTop = 1.24;
     RB(root, paint, -hw, hw, F.bodyBot, wTop, wf, F.bodyF, 0.03);
-    RB(root, paint, -hw, hw, F.bodyBot, wTop, F.bodyB, wb, 0.03);
-    RB(root, paint, -hw, hw, wTop, F.bodyTop, F.bodyB, F.bodyF, 0.03);
+    /* THE ENGINE IS IN THE TAIL (a rear-engined pumper: the cab stays quiet and the crew
+       can talk). Behind the roll-up there used to be a painted block. Now the last metre
+       and a half is a room between two walls of compartments, a straight six stands in it,
+       belts to the back, and the hatch before it goes up like any other lid (it is drawn only
+       while the hatch is up: cartrunk.js poseLid). */
+    const eB = F.bodyB, eF = eB + 1.45, ex = 0.585, eT = 2.285, eY = 0.645;
+    RB(root, paint, -hw, hw, F.bodyBot, wTop, eF, wb, 0.03);
+    RB(root, paint, -hw, hw, wTop, F.bodyTop, eF, F.bodyF, 0.03);
+    sides(function (s) { RB(root, paint, s * ex, s * hw, F.bodyBot, F.bodyTop, eB, eF + 0.03, 0.02); BX(root, dark, s * (ex - 0.006), s * (ex + 0.004), eY, eT, eB + 0.02, eF); });
+    RB(root, paint, -ex - 0.01, ex + 0.01, eT, F.bodyTop, eB, eF + 0.03, 0.01); RB(root, paint, -ex - 0.01, ex + 0.01, F.bodyBot, eY, eB, eF + 0.03, 0.01);
+    BX(root, dark, -ex, ex, eY, eT, eF - 0.004, eF + 0.006); BX(root, M.steel(), -ex, ex, eY, eY + 0.004, eB + 0.01, eF); BX(root, dark, -ex, ex, eT - 0.004, eT, eB + 0.02, eF);
+    (function () {
+      const E = CBZ.engineBay, m0 = E && E.motor ? E.motor("midi6", 1) : null;
+      if (m0) { const m = m0.clone(), z = m0.userData.size, k = Math.min(1.25, 1.05 / z.w, 1.30 / z.h, 1.22 / z.l); m.scale.setScalar(k); m.position.set(0, eY + 0.10, (eB + eF) / 2); m.rotation.y = Math.PI; m.name = "fire_motor"; m.visible = false; m.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.userData.engineBay = true; } }); root.add(m); }
+      sides(function (s) { BX(root, M.steel(), s * 0.30, s * 0.38, eY, eY + 0.12, eB + 0.12, eF - 0.12); CYL(root, coat("hoseR", 0xb8202a, 0.0, 0.8), 0.028, 1.1, s * 0.50, 1.86, (eB + eF) / 2, "z", 8); });
+      // the hatch: a sheet of steel with a grating for the heat, hung from its top edge
+      const g = new THREE.Group(), h = eT - eY - 0.02; g.name = "trunk_lid"; g.position.set(0, eT - 0.006, eB - 0.004);
+      RB(g, paint, -ex + 0.006, ex - 0.006, -h, 0, -0.018, 0.012, 0.008); BX(g, dark, -0.44, 0.44, -h * 0.60, -h * 0.13, -0.022, -0.016); for (let i = 0; i < 9; i++) BX(g, alu, -0.44, 0.44, -h * 0.60 + 0.03 + i * 0.085, -h * 0.60 + 0.065 + i * 0.085, -0.040, -0.020);
+      BX(g, dark, -ex + 0.04, ex - 0.04, -h + 0.04, -0.04, 0.012, 0.016); RB(g, chrome, -0.16, 0.16, -h + 0.10, -h + 0.14, -0.055, -0.018, 0.01); sides(function (s) { CYL(g, chrome, 0.018, 0.14, s * 0.40, -0.004, -0.018, "x", 8); });
+      for (const m of g.children) { m.castShadow = false; m.userData.noSeal = true; }
+      g.userData.carLid = { kind: "engine", hy: eT, hz: eB, openRx: 1.45, cutY: eY, halfX: ex, deckHalfX: ex, cavity: { z0: eB + 0.02, z1: eF, halfX: ex - 0.02, floorY: eY, topY: eT, tub: null } };
+      root.add(g);
+    })();
     sides(function (s) {
       BX(root, M.well(), s * (hw - 0.40), s * hw, wTop - 0.02, wTop + 0.001, wb, wf);
       fenderCrown(root, chrome, s * (hw + 0.004), F.R, zR, 0.68, 0.03);
@@ -1168,10 +1189,8 @@
       [-0.62, -3.68].forEach(function (z) { CYL(root, chrome, 0.075, 0.08, hw + 0.08, y, z, "z", 12); });
     });
     [-1.0, -3.3].forEach(function (z) { BX(root, dark, hw, hw + 0.15, 2.18, 2.52, z - 0.03, z + 0.03); });
-    // THE REAR: a centre roll-up, chevron panels, round stacked tails, the tailboard
+    // THE REAR: the engine's hatch in the middle (above), chevron panels, round stacked tails, the tailboard
     const rz = F.bodyB;
-    BX(root, dark, -0.58, 0.58, 0.64, F.bodyTop - 0.06, rz - 0.006, rz);
-    if (D.rollup()) flatDecal(root, D.rollup(), 1.10, F.bodyTop - 0.75, 0, (0.66 + F.bodyTop - 0.09) / 2, rz - 0.008, "-z");
     sides(function (s) {
       flatDecal(root, s > 0 ? D.chevL() : D.chevR(), hw - 0.64, F.bodyTop - 0.62, s * (hw + 0.62) / 2, (0.62 + F.bodyTop) / 2, rz - 0.004, "-z");
       [[0.86, M.tail()], [1.08, M.amber()], [1.30, M.rev()]].forEach(function (lp) {

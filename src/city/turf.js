@@ -65,6 +65,7 @@
     zones = []; zonesBuilt = false;
     const A = CBZ.city && CBZ.city.arena;
     if (!A || !A.lots || !A.lots.length) return;
+    if (CBZ.frontier && CBZ.frontier.places) return townZones(A, CBZ.frontier);
     // GANG_SEEDED: this build's stream derives from the world seed
     if (seededOn()) _sStream = CBZ.seedStream("turf");
     else _sStream = null;
@@ -115,6 +116,43 @@
     recomputeZones(true);
   }
 
+  /* IN FRONTIER A ZONE IS A TOWN. The nine quarters are Gang City's: here only the
+     three of the first town were found, under names nobody in this country has heard,
+     and the nearest of them was the answer everywhere: a robbery in Cape Harbor was
+     "in Eastgate" on the television, and sixteen towns of crews, shops and envelopes
+     (city/racket.js) counted for nothing. Now a town is held by whoever has the most of
+     it: his house, his corners, the shops that pay him. Between the towns it is nobody's. */
+  function townZones(A, F) {
+    if (seededOn()) _sStream = CBZ.seedStream("turf"); else _sStream = null;
+    zones = F.places.map(function (p, i) {
+      const z = { id: "t" + i, abbr: String(p[0]).slice(0, 2).toUpperCase(), town: i, lots: [], cx: p[1], cz: p[2],
+        owner: null, strength: 0, heldStr: 0, t: 0, contestedBy: null };
+      Object.defineProperty(z, "name", { enumerable: true, get: function () { const t = F.towns && F.towns[i]; return (t && t.name) || p[0]; } });      // (a mayor may rename it: frontier/life.js)
+      return z;
+    });
+    for (const lot of A.lots) {
+      const m = /^frontier(\d+)$/.exec(typeof lot.district === "string" ? lot.district : ""), z = m ? zones[+m[1]] : lot.grid && lot.plan ? zones[0] : null;
+      if (z) z.lots.push(lot);
+    }
+    zones = zones.filter(function (z) { return z.lots.length; });
+    for (const z of zones) {
+      const box = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+      for (const l of z.lots) { box.minX = Math.min(box.minX, l.cx - 14); box.maxX = Math.max(box.maxX, l.cx + 14); box.minZ = Math.min(box.minZ, l.cz - 14); box.maxZ = Math.max(box.maxZ, l.cz + 14); }
+      z.box = box; z.cx = (box.minX + box.maxX) / 2; z.cz = (box.minZ + box.maxZ) / 2;
+    }
+    zonesBuilt = zones.length > 0;
+    recomputeZones(true);
+  }
+  // the town (x, z) is in, or null out on the road
+  function townZoneAt(x, z) {
+    let best = null, bd = Infinity;
+    for (const q of zones) { const b = q.box, d = Math.hypot(Math.max(b.minX - x, 0, x - b.maxX), Math.max(b.minZ - z, 0, z - b.maxZ)); if (d < bd) { bd = d; best = q; } }
+    return bd < 60 ? best : null;
+  }
+  const inTowns = function () { return !!(zones.length && zones[0].town != null); };
+  // the men of a far block are a list (gangs.js A FAR BLOCK'S CREW): they hold it all the same
+  function benchIn(gang, z) { let n = 0; for (const b of gang.bench || []) if (lotInZone(b.lot, z)) n += b.ranks.length + (b.boss ? 1 : 0); return n; }
+
   // which gang controls the most turf inside a zone → that's the owner.
   // "control" = a gang's claimed turf-lots that lie inside the zone, weighted
   // by the gang's live bodies near the zone. Neutral if nobody holds turf there.
@@ -136,6 +174,7 @@
           const dx = m.pos.x - z.cx, dz = m.pos.z - z.cz;
           if (dx * dx + dz * dz < (z._r2 || (z._r2 = zoneR2(z)))) bodies++;
         }
+        bodies += benchIn(gang, z);
         tally[gang.id] = { lots, bodies, gang };
       }
       // THE RACKET COUNTS (city/racket.js, feature-detected): a store paying
@@ -199,7 +238,7 @@
     const nm = you ? "YOU" : (gangName(newId) || "A crew");
     const ctrl = CBZ.cityZoneControl();
     const held = (ctrl.byGang && ctrl.byGang[newId]) || 0;
-    const score = held + "/" + ctrl.total + " districts";
+    const what = z.town != null ? "towns" : "districts", score = held + "/" + ctrl.total + " " + what;
     // signage law: no em dashes, no middle dots
     const line = you
       ? z.name.toUpperCase() + " is YOURS, " + score
@@ -211,7 +250,7 @@
       const zn = z.name.charAt(0).toUpperCase() + z.name.slice(1).toLowerCase();
       try {
         CBZ.news.push(zn + " falls to " + (/^(the |a )/i.test(crew) ? crew : "the " + crew),
-          { cat: "STREETS", look: "turf", sub: held + " of " + ctrl.total + " districts now theirs", key: "turf:" + z.id + ":" + newId, hold: 120 });
+          { cat: "STREETS", look: "turf", sub: held + " of " + ctrl.total + " " + what + " now theirs", key: "turf:" + z.id + ":" + newId, hold: 120 });
       } catch (e) {}
     }
     if (typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify(notice);
@@ -232,6 +271,7 @@
   };
   CBZ.cityZoneOwner = function (x, z) {
     if (!zonesBuilt) return null;
+    if (inTowns()) { const t = townZoneAt(x, z); return t ? t.owner : null; }
     const pz = plannedZoneAt(x, z);
     if (pz) return pz.owner;
     let best = null, bd = Infinity;
@@ -251,6 +291,7 @@
   }
   CBZ.cityZoneAt = function (x, z) {
     if (!zonesBuilt) return null;
+    if (inTowns()) return townZoneAt(x, z);
     const pz = plannedZoneAt(x, z);
     if (pz) return pz;
     let best = null, bd = Infinity;
@@ -346,7 +387,7 @@
     // owning EVERY zone wins the city for the player
     if (owned >= zones.length && zones.length > 0) {
       won = true;
-      if (CBZ.city) { CBZ.city.big("YOU OWN THE CITY"); CBZ.city.note("Every district flies your colours. The city is yours.", 5); }
+      if (CBZ.city) { CBZ.city.big(inTowns() ? "EVERY TOWN IS YOURS" : "YOU OWN THE CITY"); CBZ.city.note(inTowns() ? "From the mill to the harbour they pay you." : "Every district flies your colours. The city is yours.", 5); }
       // no jingle here (no-jingle rule); cityWin owns the real victory payoff/fanfare.
       if (CBZ.cityWin) CBZ.cityWin("takeover");
     }
@@ -388,7 +429,7 @@
   //  zone has been emptied of its owner.
   // ============================================================
   function defendersInZone(gang, z) {
-    let n = 0;
+    let n = benchIn(gang, z);
     for (const m of gang.members) {
       if (m.dead || m.ko) continue;
       const dx = m.pos.x - z.cx, dz = m.pos.z - z.cz;
@@ -488,6 +529,7 @@
     if (owner && !owner.isPlayer && CBZ.cityStartGangWar) {
       CBZ.cityStartGangWar(gang, owner, { lot: targetLot, assault: true });
     } else if (!owner) {
+      if (z.town != null && !gang.turf.some((l) => Math.hypot(l.cx - targetLot.cx, l.cz - targetLot.cz) < 420)) { z.contestedBy = null; return; }      // (nobody walks to the next town)
       // unopposed land grab — send a small squad to plant the flag
       sendSquad(gang, targetLot, 3 + ((rng() * 2) | 0));
       if (nearPlayer(targetLot.cx, targetLot.cz, 150))
@@ -541,7 +583,7 @@
         if (gang.turf.indexOf(lot) < 0) gang.turf.push(lot);
         lot.building = lot.building || {};
         lot.building.gang = gang.id; lot.building.gangColor = gang.color;
-        if (gang.center) { let sx = 0, sz = 0; for (const l of gang.turf) { sx += l.cx; sz += l.cz; } gang.center.x = sx / gang.turf.length; gang.center.z = sz / gang.turf.length; }
+        if (gang.center && z.town == null) { let sx = 0, sz = 0; for (const l of gang.turf) { sx += l.cx; sz += l.cz; } gang.center.x = sx / gang.turf.length; gang.center.z = sz / gang.turf.length; }
       }
       z.contestedBy = null;
     }

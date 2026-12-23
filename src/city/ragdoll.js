@@ -32,6 +32,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
+  const rigWorld = function (o) { if (CBZ.rigWorld) CBZ.rigWorld(o); else o.updateMatrixWorld(true); };      // (core/matrixskip.js)
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
 
@@ -329,7 +330,7 @@
   function seedFromRig(s, ch, grp) {
     const P = ch.parts, L = ch.low || {}, S = ch.sockets || {};
     if (!P || !P.la || !P.ra || !P.ll || !P.rl || !L.la || !L.ra || !L.ll || !L.rl || !ch.neck || !ch.head || !ch.body) return false;
-    grp.updateMatrixWorld(true);
+    rigWorld(grp);
     const src = [ch.head, P.la, P.ra, P.ll, P.rl, L.la, L.ra, S.leftHand || L.la, S.rightHand || L.ra, L.ll, L.rl, P.ll.userData.foot || L.ll, P.rl.userData.foot || L.rl];
     for (let i = 0; i < 13; i++) {
       const e = src[i].matrixWorld.elements;
@@ -1548,7 +1549,7 @@
     const ch = s.ch, g = s.ped && s.ped.group;
     if (!ch || !g) return;
     writePose(s);
-    g.updateMatrixWorld(true);
+    rigWorld(g);
     angles(ch);
     _sea = s.sea; const low = deepestUnder(g, s.cy + 0.5, flatUnder(s)); _sea = false;
     s.lift = Number.isFinite(low) && low > 0.004 ? Math.min(0.12, low - 0.002) : 0;

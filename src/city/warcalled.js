@@ -96,19 +96,26 @@
   function shutFront(q) {
     const b = q.lot && q.lot.building; if (!b || q.shutB === b) return; q.shutB = b;
     (b.doors || []).forEach(function (dr) { if (!dr || dr.escape || dr._homeLot) return; dr._calledUp = q; dr._ownerLock = true; dr._playerLock = held; dr._kicked = false; dr.open = false; dr.stay = false; dr.hold = 0; });
-    const RB = b.rollBay, FO = CBZ.facadeOpenings, A = CBZ.city && CBZ.city.arena; if (!RB || !FO || !FO.faces || b.w == null || !A || !A.root || !THREE) return;
-    const f = FO.faces(b.w, b.d)[RB.s], ox = b.ox == null ? q.lot.cx : b.ox, oz = b.oz == null ? q.lot.cz : b.oz, p = f && FO.at(f, (RB.t0 + RB.t1) / 2, 0, 0, 1, 1, 1); if (!p) return;
+    q.roll = roller(q.lot);
+  }
+  // a hall's roller, down in its bay (also every night: city/shopnight.js); null: it has none
+  function roller(lot) {
+    const b = lot.building, RB = b.rollBay, FO = CBZ.facadeOpenings, A = CBZ.city && CBZ.city.arena; if (!RB || !FO || !FO.faces || b.w == null || !A || !A.root || !THREE) return null;
+    const f = FO.faces(b.w, b.d)[RB.s], ox = b.ox == null ? lot.cx : b.ox, oz = b.oz == null ? lot.cz : b.oz, p = f && FO.at(f, (RB.t0 + RB.t1) / 2, 0, 0, 1, 1, 1); if (!p) return null;
     const w = RB.t1 - RB.t0, h = RB.y1, nx = f.horiz ? 0 : -f.out, nz = f.horiz ? -f.out : 0, x = ox + p[0] + nx * 0.2, z = oz + p[2] + nz * 0.2, y = b.y0 || b.baseY || 0, G = new THREE.Group(), m = ink(0x7d868f), dark = ink(0x5d6268); G.name = "war-shutter";
     const put = function (yy, hh, dd, zz, mm) { const o = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, hh, dd), mm); o.position.set(0, yy, zz); o.castShadow = yy > 1; o.receiveShadow = true; G.add(o); };
     put(h / 2 + 0.06, h - 0.12, 0.05, 0, m); for (let i = 1, n = Math.round(h / 0.24); i < n; i++) put(0.06 + i * 0.24, 0.02, 0.03, 0.03, dark);
     G.position.set(x, y, z); G.rotation.y = Math.atan2(-nx, -nz); A.root.add(G);
     const hx = f.horiz ? w / 2 : 0.12, hz = f.horiz ? 0.12 : w / 2, col = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: y, y1: y + h, ref: null, tag: "war:shutter" }; if (CBZ.colliders) { CBZ.colliders.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-    q.roll = { G: G, col: col, x: x - nx * 0.05, z: z - nz * 0.05, nx: nx, nz: nz };
+    return { G: G, col: col, x: x - nx * 0.05, z: z - nz * 0.05, nx: nx, nz: nz };
   }
   function held(dr) { return !!(dr._calledUp && !dr._kicked); }
   function openFront(q) {
     const b = q.shutB, r = q.roll; q.shutB = q.roll = null; if (b) (b.doors || []).forEach(function (dr) { if (!dr || dr._calledUp !== q) return; dr._calledUp = null; dr._ownerLock = false; dr._playerLock = null; dr._kicked = false; });
-    if (r) { if (r.G.parent) r.G.parent.remove(r.G); r.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); const i = CBZ.colliders ? CBZ.colliders.indexOf(r.col) : -1; if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+    if (r) rollUp(r);
+  }
+  function rollUp(r) {
+    { if (r.G.parent) r.G.parent.remove(r.G); r.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); const i = CBZ.colliders ? CBZ.colliders.indexOf(r.col) : -1; if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
   }
   function fronts() { return C ? C.list.filter(function (q) { return q.shutB; }).map(function (q) { return q.lot; }) : []; }
   function dropCard(q, all) { if (all !== false) openFront(q); const c = q.card; q.card = null; if (!c) return; if (c.m.parent) c.m.parent.remove(c.m); c.tex.dispose(); c.m.geometry.dispose(); c.m.material.dispose(); }
@@ -209,5 +216,5 @@
   function listen() { const P = CBZ.presidency; if (heard || !P || !P.on) return; heard = true; P.on("battle-ended", function (e) { if (e && C && e.warId === C.war && e.dead) lost(Math.round(e.dead[home()] || 0)); }); }
   function step(dt) { T += dt; acc += dt; if (acc < 0.5) return; acc = 0; if (!CBZ.game || CBZ.game.mode !== "city") return; const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (w !== W) { W = w; load(); } listen(); neighbours(); look(); }      // (another life: another list)
   if (CBZ.onUpdate) CBZ.onUpdate(46.48, step);
-  CBZ.warCalled = { shut: shut, fronts: fronts, hall: hall, sheet: sheet, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? { x: q.card.m.position.x, y: q.card.m.position.y, z: q.card.m.position.z } : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { asking: !!her.asking, name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
+  CBZ.warCalled = { shut: shut, fronts: fronts, hall: hall, sheet: sheet, roller: roller, rollUp: rollUp, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? { x: q.card.m.position.x, y: q.card.m.position.y, z: q.card.m.position.z } : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { asking: !!her.asking, name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
 })();

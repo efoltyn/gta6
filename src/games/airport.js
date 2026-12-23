@@ -380,6 +380,7 @@
       (land ? " And " + fmt$(land) + " more for setting her down like that." : rating === "HARD" ? " Go easier on her next time." : ""));
     C.wallet.give(pay, "REDEYE run: " + j.name);          // yours the moment she counts it out; the reach is the handing over
     handed(DISPATCH, function () { if (CBZ.sfx) CBZ.sfx("coin"); });
+    const more = CBZ.nightRun ? CBZ.nightRun.paid(j) : ""; if (more) setTimeout(function () { sayBy(DISPATCH, more); }, 4600);
     endRun();
   }
   // customs keeps the cargo: the run is flown, nothing is paid
@@ -514,11 +515,14 @@
   }
   function pitchSay(j) {
     const d = destOf(j);
+    if (j.night) { sayBy(DISPATCH, CBZ.nightRun.says(j, d.name, fmt$(j.payout))); return; }
     sayBy(DISPATCH, j.name + " for " + d.name + ". " + j.cargoKg + " kilos. " + fmt$(j.payout) + "." + (j.hot ? " No paper on it." : ""));
   }
   function pitchStart() {
     if (bag().ending) { sayBy(DISPATCH, "Your ticket's pulled. I can't put you on anything."); return; }
     if (!R.board.length) rollBoard();
+    // (what she has tonight beside the board: city/nightrun.js)
+    R.board = R.board.filter((k) => !k.night); const N = CBZ.nightRun ? CBZ.nightRun.job(DESTS, payoutFor, APRON_REF) : null; if (N) R.board.unshift(N);
     PITCH.i = 0;
     pitchSay(R.board[0]);
   }
@@ -540,7 +544,7 @@
     R.board = R.board.filter((k) => k !== j);
     PITCH.i = -1;
     const d = destOf(j);
-    sayBy(DISPATCH, j.hot ? "No manifest on this one. You didn't get it from me." : "Walk the jet, then take it to " + d.name + ".");
+    sayBy(DISPATCH, j.night ? CBZ.nightRun.takes(j) : j.hot ? "No manifest on this one. You didn't get it from me." : "Walk the jet, then take it to " + d.name + ".");
     handed(DISPATCH, manifestPaper);
   }
   function abortRun() {
@@ -592,6 +596,8 @@
   // ---- what you can say to Marla, best first ----
   const MARLA_ASKS = [
     { id: "collect", key: "e", label: () => "Collect " + fmt$(R.job ? R.job.payout : 0), show: () => !!(R.job && R.delivered), run: collectRun },
+    { id: "bag", key: "e", label: () => "Here's the bag", show: () => !R.job && !!(CBZ.nightRun && CBZ.nightRun.bag()), run: () => sayBy(DISPATCH, CBZ.nightRun.give()) },
+    { id: "nobag", key: "hold", bad: true, label: () => "What bag?", show: () => !R.job && !!(CBZ.nightRun && CBZ.nightRun.bag()), run: () => sayBy(DISPATCH, CBZ.nightRun.keep()) },
     { id: "license", key: "e", label: () => "Apply for a new license", show: () => bag().ending === "LOSE", run: relicense },
     { id: "take", key: "e", label: () => "Take it", show: () => !!pitched(), run: () => acceptJob(pitched()) },
     { id: "ask", key: "e", label: () => "Ask about work", show: () => !R.job && !pitched() && !bag().ending, run: pitchStart },
@@ -751,7 +757,7 @@
         if (!R.delivered && nearDest(craft)) {
           R.delivered = true; R.phase = "returning";
           const d = DESTS.find((k) => k.id === j.destId);
-          radio(d.name + " has it. Bring her home, runway two seven.");
+          radio(j.night ? CBZ.nightRun.out(j, R.airborneT) : d.name + " has it. Bring her home, runway two seven.");
         }
       } else {
         // ON GROUND: detect a fresh touchdown at home to grade the landing

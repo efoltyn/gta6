@@ -98,6 +98,8 @@
     // answered on the window's 1.6 m tier and string-pulled back against the
     // fine one. (The prison never sets this: fine A* reaches its whole world.)
     if (!G.focus(P.x, P.z, HALF, { coarseOver: 34 })) { G.idle(); return; }
-    G.frame(PLANS_PER_FRAME, PLAN_MS_PER_FRAME);
+    // (in a hard moment the ways are looked for one after the other: core/loop.js stepLoad)
+    const load = CBZ.stepLoad ? CBZ.stepLoad() : 0;
+    G.frame(load ? (load > 1 ? 1 : 3) : PLANS_PER_FRAME, load ? (load > 1 ? 1 : 1.6) : PLAN_MS_PER_FRAME);
   });
 })();

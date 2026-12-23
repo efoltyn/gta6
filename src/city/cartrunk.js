@@ -101,6 +101,8 @@
     const zTail = ctx.rearZ != null ? ctx.rearZ : (L ? L.cavity.z0 - 0.03 : null);
     if (L && zTail != null) {
       const C = L.cavity;
+      // a hatch with an engine behind it (the pumper): it opens and shuts, and nobody is put in there
+      if (L.kind === "engine") return { kind: "engine", lid: true, cap: 0, floorY: C.floorY, zc: (C.z0 + C.z1) / 2, depth: 0, halfX: 0, topY: C.topY, tubX: null, stand: { x: 0, z: zTail - 0.75 }, top: { x: 0, y: 1.45, z: zTail }, fold: null };
       if (L.kind === "boot") {
         const z0 = C.z0, z1 = C.z1;
         let zc = (z0 + z1) / 2, half = C.halfX;
@@ -151,8 +153,33 @@
         stand: { x: 0, z: zTail - 0.62 },
         top: { x: 0, y: bed.floorY + 0.4, z: zTail + 0.3 }, fold: null };
     }
+    return underHood(car, ctx);
+  }
+  /* A CAR WITH ITS ENGINE BEHIND THE SEATS HAS ITS TRUNK IN THE NOSE (and a Kaze or an Apex
+     has a small one under the cover at the back): the box city/enginebay.js lines with felt,
+     under the lid it already opens. `lid` is then which hood: "front" | "rear"; nose: one
+     stands before the car and not behind it. */
+  function underHood(car, ctx) {
+    const E = CBZ.engineBay; if (!E || !E.frameFor || !CBZ.carHoodSpec) return null;
+    for (const end of ["front", "rear"]) {
+      const h = CBZ.carHoodSpec(car, end), F = h && h.kind === "boot" ? E.frameFor(car, end) : null; if (!F) continue;
+      const nose = end === "front", dir = F.dir, za = F.zw + dir * 0.06, zb = F.z1 - dir * 0.05, z0 = Math.min(za, zb); let z1 = Math.max(za, zb), half = 9, floorY = -9, topY = 9;
+      // as wide as it is between the wheels, as deep as its floor lets it, up to the lowest edge of the hole
+      for (let i = 0; i <= 6; i++) { const z = z0 + (z1 - z0) * i / 6, mid = i > 0 && i < 6; if (mid) half = Math.min(half, F.low(z)); floorY = Math.max(floorY, F.floor(z)); topY = Math.min(topY, F.rim(z)); }
+      if (!(half > 0.3) || topY - floorY < 0.14) return null; if (!nose) z1 = Math.max(z1, z0 + 0.55);          // (the cover is short: the box runs on under the shelf behind the seats)
+      const depth = z1 - z0, zEnd = nose ? (ctx.frontZ != null ? ctx.frontZ : F.zMax + 0.2) : (ctx.rearZ != null ? ctx.rearZ : F.zMin - 0.2), out = nose ? 1 : -1;
+      return { kind: "nose", lid: true, end: end, nose: nose, cap: 1, floorY: floorY + 0.02, zc: (z0 + z1) / 2, depth: depth, halfX: half - 0.02, z0: z0, z1: z1, topY: topY, boxHalfX: half - 0.02, tubX: null,
+        stand: { x: 0, z: zEnd + out * 0.62 }, top: { x: 0, y: F.top(0, F.z1), z: zEnd - out * 0.1 }, fold: null };
+    }
     return null;
   }
+  // the lid of whichever kind, 0 shut .. 1 up
+  function poseLid(car, T, t) {
+    if (T.kind === "engine") { const f = frameOf(car), m = f && f.getObjectByName("fire_motor"); if (m) m.visible = t > 0.001 && !(car._parts && car._parts.motor); }
+    return T.end ? (CBZ.carHoodPose ? CBZ.carHoodPose(car, t, T.end) : false) : (CBZ.carLidPose ? CBZ.carLidPose(car, t) : false);
+  }
+  // (a hood that a crash tore off is open for good)
+  function openAlready(car) { const T = specOf(car); if (T && T.end) return CBZ.carHoodState && CBZ.carHoodState(car, T.end) === "gone" ? 1 : 0; return CBZ.carLidOpenT ? CBZ.carLidOpenT(car) : 0; }
   // the pose a body holds in it: on his side across the car, head to the
   // driver's side, face to the lid, knees up (character.js lying.tight)
   function anchorFor(T, i, ch) {
@@ -165,6 +192,7 @@
     const k = scale * hs;
     // two in a bed lie one behind the other
     const dz = T.cap > 1 ? (i === 0 ? 0.32 : -0.32) : 0;
+    if (T.nose) return { x: span / 2, y: T.floorY + 0.15 * scale * hs, z: T.zc - 0.08, yaw: 0, roll: Math.PI / 2, pitch: 0, pose: "lie", state: "sit", scale: scale };      // (face to the lid there too)
     return {
       x: -(BODY.x0 + BODY.x1) / 2 * k, y: T.floorY - BODY.y0 * k + 0.01, z: T.zc - (BODY.z0 + BODY.z1) / 2 * k + dz,
       yaw: Math.PI, roll: Math.PI / 2, pitch: 0,
@@ -179,7 +207,7 @@
   function stateOf(car, make) {
     if (car._trunk) return car._trunk;
     if (!make) return null;
-    car._trunk = { peds: [], openT: CBZ.carLidOpenT ? CBZ.carLidOpenT(car) : 0, want: 0, lastV: 0,
+    car._trunk = { peds: [], openT: openAlready(car), want: 0, lastV: 0,
       thumpT: 2 + Math.random() * 2, jolt: 0, copCD: 0, cop: null, seenT: 0 };
     if (cars.indexOf(car) < 0) cars.push(car);
     return car._trunk;
@@ -199,7 +227,7 @@
     st.want = want ? 1 : 0;
     return true;
   }
-  function lidOpen(car) { const st = car && car._trunk; return st ? st.openT : (CBZ.carLidOpenT ? CBZ.carLidOpenT(car) : 0); }
+  function lidOpen(car) { const st = car && car._trunk; return st ? st.openT : openAlready(car); }
   function shadows(p, on) {
     if (!p || !p.group) return;
     p.group.traverse(function (o) {
@@ -270,7 +298,7 @@
       }
     }
     let at = opts.at || null;
-    if (!at && T) { const w = toWorld(car, T.stand.x + (Math.random() - 0.5) * 0.6, 0, T.stand.z - 0.2); if (w) at = { x: w.x, z: w.z }; }
+    if (!at && T) { const w = toWorld(car, T.stand.x + (Math.random() - 0.5) * 0.6, 0, T.stand.z + (T.nose ? 0.2 : -0.2)); if (w) at = { x: w.x, z: w.z }; }
     if (!at) at = { x: (car.pos && car.pos.x) || p.pos.x, z: (car.pos && car.pos.z) || p.pos.z };
     const limp = !!p.char && !!p.group && (p.dead || !awake(p));
     const held = !!p._trunkOutTw, wp = limp ? new THREE.Vector3() : null, wq = limp ? new THREE.Quaternion() : null;
@@ -286,7 +314,7 @@
         if (held) p.group.position.set(wp.x, Math.max(y, wp.y), wp.z); else p.group.position.y = y;
         p.group.quaternion.copy(wq);
         if (p.pos && p.pos !== p.group.position) p.pos.copy(p.group.position);
-      } else p.group.rotation.set(0, car.heading != null ? car.heading + Math.PI : p.group.rotation.y, 0);
+      } else p.group.rotation.set(0, car.heading != null ? car.heading + (T && T.nose ? 0 : Math.PI) : p.group.rotation.y, 0);
       p.group.scale.setScalar(1);
       p.group.visible = true;
     }
@@ -335,7 +363,7 @@
     if (up && p.char) p.char.lying = null;
     p._trunkOutTw = { t: 0, up: up, opts: opts || {},
       from: { x: a.x, y: a.y, z: a.z, roll: a.roll || 0 },
-      to: { x: up ? T.stand.x + 0.45 : a.x, y: up ? 0 : 0.5, z: T.stand.z + 0.1, roll: up ? 0 : a.roll || 0 } };
+      to: { x: up ? T.stand.x + 0.45 : a.x, y: up ? 0 : 0.5, z: T.stand.z + (T.nose ? -0.1 : 0.1), roll: up ? 0 : a.roll || 0 } };
     return true;
   }
   function spill(car) {
@@ -391,9 +419,9 @@
         if (was > 0.001 && st.openT <= 0.001 && car.pos) sfxAt("door_close", car.pos.x, car.pos.z, { volume: 1 });
         st.jolt = Math.max(0, st.jolt - dt);
         const e = st.openT * st.openT * (3 - 2 * st.openT);
-        const k = st.openT <= 0.001 && st.jolt > 0 ? 0.012 * Math.sin(st.jolt * 60) : 0;
+        const k = st.openT <= 0.001 && st.jolt > 0 && !T.end ? 0.012 * Math.sin(st.jolt * 60) : 0;          // (a hood is cut out of the body when it opens: it does not jump for a knock)
         const pose = Math.max(0, e + Math.abs(k));
-        if (CBZ.carLidPose && pose !== st.posed) { st.posed = pose; CBZ.carLidPose(car, pose); }
+        if (pose !== st.posed) { st.posed = pose; poseLid(car, T, pose); }
       }
       // ---- the car's motion: a crash is felt in the box ----
       const sp = speedOf(car);
@@ -565,7 +593,7 @@
     // keep the wider reach strictly around the rear end of the car so it
     // never steals prompts while you stand beside the front/side doors
     const loc = toLocal(c, px, py != null ? py : (c.pos.y || 0), pz, _loc);
-    if (loc && loc.z > T.stand.z + 1.17) return Infinity;
+    if (loc && (T.nose ? loc.z < T.stand.z - 1.17 : loc.z > T.stand.z + 1.17)) return Infinity;
     return d2;
   }
   function nearestTrunk(px, py, pz, r) {
@@ -611,8 +639,9 @@
     if (!worldPoint) return false;
     const loc = toLocal(car, worldPoint.x, worldPoint.y, worldPoint.z, _loc);
     if (!loc) return false;
+    const maxX = Math.max(0.85, (T.boxHalfX || T.halfX || 0.7) + 0.35), zEnd = T.stand.z - 0.62;
+    if (T.nose) return loc.z >= zEnd - 0.85 && loc.z <= zEnd + 0.5 && Math.abs(loc.x) <= maxX;
     const zTail = T.stand.z + 0.62;
-    const maxX = Math.max(0.85, (T.boxHalfX || T.halfX || 0.7) + 0.35);
     return loc.z <= zTail + 0.85 && loc.z >= zTail - 0.5 && Math.abs(loc.x) <= maxX;
   }
   const _pin = { x: 0, y: 0, z: 0 };

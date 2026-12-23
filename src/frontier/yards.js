@@ -79,7 +79,7 @@
       // (twenty-five materials were twenty-five draws a yard, seen from six hundred metres. What is one plain colour is one mesh, the colour in its corners)
       const plain={},kinds={tin:L.corr(0x8a7a6a),tinB:L.corr(0x6f7a78),plank:L.paint(0x5b5347),plankB:L.paint(0x494237),timber:L.paint(0x3c352d),ply:L.paint(0x87795f),plyB:L.paint(0x6f634e),   /* (weathered, flat: the kit's grain ran down a 20 cm board as tiger stripes) */
         rust:L.paint(0x74402a),rustDk:L.paint(0x4d2f22),
-        ember:L.glow(0xff6a1c,1),bulb:L.glow(0xffd890,.9),dark:L.paint(0x1a1a1b),bucket:L.paint(0xb9b4a4),bottle:L.paint(0x3f5a34),cloth:L.paint(0x5d5244),clothDk:L.paint(0x493f35),ash:L.paint(0x8a8a86),tyre:L.paint(0x17171a),iron:L.paint(0x4b4f55),oil:L.decal(0x17140f,-1,-2),bag:L.paint(0x141518)};
+        ember:L.glow(0xff6a1c,1,true),bulb:L.glow(0xffd890,.9),dark:L.paint(0x1a1a1b),bucket:L.paint(0xb9b4a4),bottle:L.paint(0x3f5a34),cloth:L.paint(0x5d5244),clothDk:L.paint(0x493f35),ash:L.paint(0x8a8a86),tyre:L.paint(0x17171a),iron:L.paint(0x4b4f55),oil:L.decal(0x17140f,-1,-2),bag:L.paint(0x141518)};
       for(const k in R.bk){const q=kinds[k],iron=k==="tin"||k==="tinB",into=iron?"iron2":"flat";if(!q||q.map&&!iron||q.transparent||q.polygonOffset||q.emissive&&q.emissive.getHex())continue;
         for(const g of R.bk[k]){const n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)q.color.toArray(a,i*3);g.setAttribute("color",new THREE.BufferAttribute(a,3));(plain[into]||(plain[into]=[])).push(g);}
         delete R.bk[k];}

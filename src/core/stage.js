@@ -169,7 +169,10 @@
         // a texture a material owns goes with it, unless it is shared too
         for (const k of ["map", "normalMap", "emissiveMap", "alphaMap", "roughnessMap"]) {
           const t = mm[k];
-          if (t && !t._shared && t.dispose) t.dispose();
+          // (by the one rule, core/texfree.js: what cannot be uploaded again is not thrown away)
+          if (!t || t._shared || !t.dispose) continue;
+          if (!CBZ.texDispose) t.dispose();
+          else if (t.isCanvasTexture || CBZ.texDisposable(t)) CBZ.texDispose(t);
         }
         if (mm.dispose) { mm.dispose(); freed++; }
       }
