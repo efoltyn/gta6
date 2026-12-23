@@ -2825,7 +2825,7 @@
       if (qx * qx + qy * qy + qz * qz <= (b.r + 0.1) * (b.r + 0.1)) _ccRoots.push(g);
     }
     if (!_ccRoots.length) return false;
-    gatherMeshes(_ccRoots);
+    gatherMeshes(_ccRoots, dbFrame);
     const hit = vehicleRay(ox, oy, oz, ux, uy, uz, len);
     _vMeshes.length = 0; _vRoots.length = 0; _ccRoots.length = 0;
     if (!hit) return false;
@@ -2875,7 +2875,7 @@
     }
   }
   function updateAir(dt) {
-    airSweeps = 0; dbFrame++;
+    airSweeps = 0; dbFrame++; if (_vStep.size && !airN) _vStep.clear();              // (never pin a car that later leaves the world)
     if (!airGeo) { flushMarks(); return; }
     nearCars();
     const sb = sweepBudget();
@@ -5507,11 +5507,17 @@
   const VH = { root: null, mesh: null, p: new THREE.Vector3(), n: new THREE.Vector3(), d: 0, glass: false };
   // the drawn meshes of these roots, world matrices fresh: once per event,
   // not once per chord of the arc
-  function gatherMeshes(roots) {
+  // (`now`: for the drops of one step, which meet the same cars where they stand: gathered once a step)
+  const _vStep = new Map(); let _vStepAt = -1;
+  function gatherMeshes(roots, now) {
     _vMeshes.length = 0; _vRoots.length = 0;
+    if (now != null && now !== _vStepAt) { _vStepAt = now; _vStep.clear(); }
     for (let r = 0; r < roots.length; r++) {
+      const had = now != null ? _vStep.get(roots[r]) : null;
+      if (had) { for (let i = 0; i < had.length; i++) { _vMeshes.push(had[i]); _vRoots.push(roots[r]); } continue; }
       roots[r].updateWorldMatrix(true, true);
       vehMeshes(roots[r], _vTmp, true);
+      if (now != null) _vStep.set(roots[r], _vTmp.slice());
       for (let i = 0; i < _vTmp.length; i++) { _vMeshes.push(_vTmp[i]); _vRoots.push(roots[r]); }
     }
     _vTmp.length = 0;
@@ -5526,7 +5532,7 @@
     for (let i = 0; i < _vMeshes.length; i++) {
       const m = _vMeshes[i];
       _vHits.length = 0;
-      try { m.raycast(_vRay, _vHits); } catch (e) { continue; }
+      try { if (CBZ.rayMesh) CBZ.rayMesh(m, _vRay, _vHits); else m.raycast(_vRay, _vHits); } catch (e) { continue; }
       for (let k = 0; k < _vHits.length; k++) {
         const h = _vHits[k];
         if (h.distance >= bestD || !h.face) continue;
