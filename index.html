@@ -789,7 +789,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=dark1222e"></script>
-<script src="src/systems/actorweapons.js?v=perf1222g+floors1209+fix1214"></script>
+<script src="src/systems/actorweapons.js?v=first1222+floors1209+fix1214"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=anatomy1122+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -1091,7 +1091,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
-<script src="src/systems/touch.js?v=thumb1222c+trunkped1214+fix1214"></script>
+<script src="src/systems/touch.js?v=first1222+trunkped1214+fix1214"></script>
 <script src="src/systems/touch_vehicle.js?v=glass1222a+dog1222b+nukerocket1213+front1221"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
@@ -1467,7 +1467,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/race/race_session.js?v=speedway1009"></script>
 <script src="src/race/race_car.js?v=r187a"></script>
 <script src="src/city/island_speedway.js?v=iphone1201c+sites3+gnd1209"></script>
-<script src="src/city/speedway_race.js?v=l3drace1205"></script>
+<script src="src/city/speedway_race.js?v=first1222"></script>
 <!-- CIVIL AIRFRAMES. The loft/aerofoil/lathe kit and every civil aircraft
      type drawn from it at real dimensions (narrowbody, widebody, turboprop,
      business jet, light single, helicopter variants), shared per type, with
@@ -1609,12 +1609,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/outfits.js?v=perf1222zg"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <script src="src/entities/wornkit.js?v=r29a"></script>
-<script src="src/city/hunger.js?v=night1222j"></script>
+<script src="src/city/hunger.js?v=hour1222"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=word1222+copcar1209+fc1221"></script>
-<script src="src/city/wanted.js?v=fw8+copcar1209+floors1209"></script>
+<script src="src/city/wanted.js?v=hour1222+copcar1209+floors1209"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=islesave1022+pr4+mem1220h+mem1220m&frontier1220"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
@@ -1914,6 +1914,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/windowman.js?v=bd1222"></script>
 <!-- somebody waits for whoever you killed (city/missed.js) -->
 <script src="src/city/missed.js?v=nm1223"></script>
+<!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
+<script src="src/city/firstpeople.js?v=first1222"></script>
 <!-- those who lived (city/hospital.js) -->
 <script src="src/city/hospital.js?v=ar1223"></script>
 <!-- one voice at night: the day, read out of its own books (city/nightradio.js) -->
@@ -1939,11 +1941,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=perf1222s+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
+<script src="src/city/interactions.js?v=hour1222+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
-<script src="src/city/verbwheel.js?v=glass1222a"></script>
+<script src="src/city/verbwheel.js?v=first1222"></script>
 <!-- FUEL. The world has been generating "Pump & Go Fuel" lots since long
      before this file — they just had nothing to sell, because no vehicle had
      a tank. Player vehicle only (a hundred NPC cars silently running dry is a
@@ -2359,7 +2361,7 @@ document.body.appendChild(b);}}catch(e){}})();
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
      bank.js, housing.js, minicities.js, citytemplates.js and club.js — all
      already loaded above — so it goes last in the city block. -->
-<script src="src/city/origins.js?v=thumb1222b&frontier1220+front1221"></script>
+<script src="src/city/origins.js?v=first1222&frontier1220+front1221"></script>
 <!-- The one hitman pipe + the motel room HQ (wall of marks, gear case, the
      tiered ladder of marks) — activities' Crime doors and the campaign's
      merged opening both route through it. -->
@@ -2373,7 +2375,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman.js?v=jobs1122c-ph7"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
 <script src="src/city/hitman_fallout.js?v=roofscene1122"></script>
-<script src="src/city/agency.js?v=jobs1122+civ3"></script>
+<script src="src/city/agency.js?v=hour1222+civ3"></script>
 <!-- AUTHORED HITMAN JOBS (one file each, registered with CBZ.hitmanJobs in
      city/hitman.js; delivered by the burner, the envelope and the folder).
      sawyou: the man on the pavement looks up your scope, draws a hand across
@@ -2848,7 +2850,7 @@ document.body.appendChild(b);}}catch(e){}})();
      marina hard stand. Loads after piracy.js (marineAutopilot, pirateProvoke)
      and before water_helm; every cross-read is feature-detected.
      Revert with ?cfg_CAPTAIN_V1=0. -->
-<script src="src/city/captain.js?v=cmd1022o+bld1122f"></script>
+<script src="src/city/captain.js?v=first1222+bld1122f"></script>
 <!-- BOAT WALK — the jump key at the wheel stands you up onto your own deck
      (CBZ.boatStandUp, called by water_helm's Space edge and the touch GET UP
      pill), and a "take the helm" walk-up card at every hull's helm station
@@ -2887,7 +2889,7 @@ document.body.appendChild(b);}}catch(e){}})();
      jail's transport). AFTER govcomplex.js (reads CBZ.govComplexes); every
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
-<script src="src/city/presidency.js?v=perf1222j"></script>
+<script src="src/city/presidency.js?v=first1222"></script>
 <script src="src/city/politics.js?v=btn1011+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings

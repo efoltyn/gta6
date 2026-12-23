@@ -312,6 +312,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/campaign_ui.js',
   'src/city/cinematics.js',
   'src/city/origins.js',
+  'src/city/firstpeople.js',
   'src/city/mob.js',
   'src/city/gangops.js',
   'src/city/turf.js',

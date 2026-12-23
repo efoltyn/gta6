@@ -132,6 +132,7 @@
   let pendingStart = null;       // { t } while the origin launch waits on the world
   let armedUp = false;           // all-hands-armed posture
   let venueDeclared = false;
+  let greet = 0, greetTry = 0;   // s until the mate speaks to his new skipper
   let firstMission = null;       // the shakedown objective (walk to the table)
   let offers = null, offerT = 0; // cached voyage offers (rolled near the table)
   let offersHM = null, offerHMT = 0; // the harbourmaster's premium cache
@@ -414,11 +415,9 @@
     rigFlagship(car);
     crewBoat(car);
 
-    big("THE CAPTAIN");
-    // the boat is a pick now, so she is NAMED — you should be told which hull
-    // the harbour actually gave you rather than a line about a diesel you may
-    // not be standing on
-    note(fit().label + ". Your crew, your water. The chart table has the work.", 4.2);
+    // (a headline and a line of prose on his telephone, "the chart table has the
+    // work", said by nobody: his mate says it, and asks for the wheel)
+    greet = 4.5; greetTry = 0;
     if (C.CAPTAIN_VOYAGES !== false && CBZ.mission && CBZ.mission.start) {
       try {
         firstMission = CBZ.mission.start({
@@ -764,6 +763,24 @@
       speed: num(S.cruiseMs, 4.5) * 0.8,
     };
 
+  }
+  /* THE MATE SPEAKS FIRST. A man who has never played stands at a wheel on open
+     water with a compass and a throttle. What there is to do lies on the chart
+     table two metres behind him, and to go there somebody else must steer: the
+     order for that sat on a key (J) and in a list no finger could open. */
+  function greeting(dt) {
+    if (CBZ.camIntroActive && CBZ.camIntroActive()) return;
+    if ((greet -= dt) > 0) return;
+    const m = mateAboard(), P = CBZ.player, UI = CBZ.campaignUI;
+    // (his crew come aboard a moment after her; if nobody ever does, nobody speaks)
+    if (!boat || !P || P.dead || !m || !UI || !UI.say) { greet = ++greetTry < 60 ? 0.5 : 0; return; }
+    greet = 0;
+    const r = UI.say(m, "Morning, skipper. There's work on the chart table. Shall I take the wheel?",
+      [{ id: "yes", label: "Take the wheel" }, { id: "no", label: "Not yet" }], { actor: m, cinematic: true, timeout: 16 });      // (on the keys too: nobody can be spoken to with E from behind a wheel)
+    if (r && r.then) r.then(function (v) {
+      if (v === "yes") { tell([m], "go", takeHelm); if (CBZ.speech) CBZ.speech.say(m, "I have her. The charts are right there.", { secs: 3.4, force: true }); }
+      else if (v === "no" && CBZ.speech) CBZ.speech.say(m, "Whenever you like, skipper.", { secs: 2.6, force: true });
+    });
   }
   function handBack(p) {
     helm = null;
@@ -1536,6 +1553,7 @@
         note("The harbour never sent your boat out. She'll be at the marina when the water clears.", 3.4);
       }
     }
+    if (greet > 0) greeting(dt);
     if (!boat) {
       // a reload / a redelivery through the boatyard: adopt the owned hull the
       // moment it exists again, and re-crew her.

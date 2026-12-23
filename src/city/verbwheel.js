@@ -405,6 +405,7 @@
   CBZ.verbWheel = {
     open: open, openFor: openFor, close: close,
     isOpen: function () { return W.open; },
+    justClosed: function () { return Date.now() - W.closedAt < RETAP_MS; },      // (the tap that closed it does not open it again)
     audit: function () {
       return { open: W.open, verbs: W.items.map(function (it) { return it.more ? "More" : short(it.label); }),
         all: W.all.length, more: W.more, side: W.side, sel: W.sel,
