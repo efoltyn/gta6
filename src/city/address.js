@@ -331,7 +331,7 @@
         return { ok: true, order: "martial" };
       }
       case "crisis": {
-        const res = P.act("policy", Object.assign(base, { verbWord: o.verbWord || "crisis", vec: o.vec || {} }));
+        const res = P.act("policy", { by: "self", news: true, headline: o.headline || null, verbWord: o.verbWord || "crisis", vec: o.vec || {} });
         if (o.scandal) {
           const pr = politicsRec();
           if (pr) pr.scandal = clamp((+pr.scandal || 0) + o.scandal, 0, 100);

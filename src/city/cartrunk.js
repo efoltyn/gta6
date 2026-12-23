@@ -192,7 +192,7 @@
     const k = scale * hs;
     // two in a bed lie one behind the other
     const dz = T.cap > 1 ? (i === 0 ? 0.32 : -0.32) : 0;
-    if (T.nose) return { x: span / 2, y: T.floorY + 0.15 * scale * hs, z: T.zc - 0.08, yaw: 0, roll: Math.PI / 2, pitch: 0, pose: "lie", state: "sit", scale: scale };      // (face to the lid there too)
+    if (T.nose) return { x: (BODY.x0 + BODY.x1) / 2 * k, y: T.floorY - BODY.y0 * k + 0.01, z: T.zc + (BODY.z0 + BODY.z1) / 2 * k, yaw: 0, roll: Math.PI / 2, pitch: 0, pose: "lie", state: "sit", scale: scale };      // (face to the lid there too)
     return {
       x: -(BODY.x0 + BODY.x1) / 2 * k, y: T.floorY - BODY.y0 * k + 0.01, z: T.zc - (BODY.z0 + BODY.z1) / 2 * k + dz,
       yaw: Math.PI, roll: Math.PI / 2, pitch: 0,

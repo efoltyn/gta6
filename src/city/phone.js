@@ -1587,7 +1587,7 @@
     hit(410, cy, 80, 52, function () {
       if (Ap && Ap.camsGps) {
         const res = Ap.camsGps(sel);
-        toast(res && res.msg ? res.msg : ("GPS set to " + sel.propName), !!(res && res.ok));
+        showToast(res && res.msg ? res.msg : ("GPS set to " + sel.propName), !!(res && res.ok));
       }
     });
 

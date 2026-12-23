@@ -8980,7 +8980,7 @@
     if (!(C && C.tip)) { if (!CP.tips(S.ay, R) && Math.abs(S.lt + 0.07 * S.ltv) < 1) return; C = crashOf(car); C.tip = true; C.p = Math.sign(S.lt) * Math.min(1.1, 0.15 + Math.abs(S.ltv) * 0.22); C.a = Math.sign(S.lt) * 0.004; }      // (the body swung out: it takes the wheels up with it)
     _rl.a = C.a; _rl.p = C.p; CP.rolling(_rl, dt, S.ay, R, 0); C.a = _rl.a; C.p = _rl.p; C.y = _rl.y;
     S.lt = Math.max(-1, Math.min(1, S.lt)); if (Math.abs(C.a) > Math.atan2(R.t / 2, R.h) * 0.96) { C.tip = false; C.on = true; return; }
-    if (_rl.still || (Math.abs(C.a) < 0.012 && C.p * C.a <= 0 && !CP.tips(S.ay, R))) { if (car._susp) CD.suspKick(car._susp, -Math.min(0.5, 0.12 + Math.abs(C.p) * 0.3)); C.tip = false; C.a = C.p = C.y = 0; }
+    if (_rl.still || (Math.abs(C.a) < 0.012 && C.p * C.a <= 0 && !CP.tips(S.ay, R))) { if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(0.5, 0.12 + Math.abs(C.p) * 0.3)); C.tip = false; C.a = C.p = C.y = 0; }
   }
   const wrapPi = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
   // PUBLIC: straight again, every way a crash bent it (a shop, a sale, a pooled car handed out new)

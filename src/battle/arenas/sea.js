@@ -206,6 +206,40 @@ function seaReef(cx, cz) {
    sky in the top of the glass, dark below), rust weeping from the frames
    and a salt-and-dirt skirt. It replaces a dark slab that was 2 cm WIDER
    than the cabin it sat on, poking out of both sides. */
+// (weathered pine boards: the decks)
+function pineTex() {
+  return texPair("pine", 256, function (g, S) {
+    g.fillStyle = "#a5835a"; g.fillRect(0, 0, S, S);
+    const B = S / 6;
+    for (let y = 0; y < S; y += B) {
+      const k = trand();
+      g.fillStyle = k < 0.5 ? "rgba(255,236,200," + (0.04 + trand() * 0.1) + ")" : "rgba(60,38,16," + (0.05 + trand() * 0.12) + ")";
+      g.fillRect(0, y, S, B);
+    }
+    for (let i = 0; i < 140; i++) {
+      g.strokeStyle = "rgba(70,44,18," + (0.06 + trand() * 0.12) + ")"; g.lineWidth = 1;
+      const y = trand() * S; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(S * 0.3, y + 2 + trand() * 3, S * 0.6, y - 3, S, y); g.stroke();
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = trand() * S, y = trand() * S;
+      g.fillStyle = "rgba(80,48,20,0.55)"; g.beginPath(); g.ellipse(x, y, 4 + trand() * 3, 2 + trand() * 2, 0, 0, 6.283); g.fill();
+    }
+    blotches(g, S, 8, 20, 60, function () { return "rgba(70,72,66,0.18)"; });     // weathering to silver-grey
+    g.fillStyle = "rgba(30,20,10,0.75)";
+    for (let y = 0; y < S; y += B) g.fillRect(0, y, S, 2);                         // board gaps
+    g.fillStyle = "rgba(40,40,44,0.8)";
+    for (let y = 0; y < S; y += B) { g.fillRect(10, y + B / 2 - 1, 3, 3); g.fillRect(S - 13, y + B / 2 - 1, 3, 3); }
+  }, function (g, S) {
+    g.fillStyle = "#909090"; g.fillRect(0, 0, S, S);
+    const B = S / 6;
+    for (let i = 0; i < 160; i++) {
+      g.strokeStyle = "rgba(0,0,0," + (0.1 + trand() * 0.2) + ")"; g.lineWidth = 1;
+      const y = trand() * S; g.beginPath(); g.moveTo(0, y); g.lineTo(S, y + (trand() - 0.5) * 4); g.stroke();
+    }
+    g.fillStyle = "#101010";
+    for (let y = 0; y < S; y += B) g.fillRect(0, y - 1, S, 3);
+  }, 2.2);
+}
 function wheelhouseTex() {
   if (TEX.wheelhouse) return TEX.wheelhouse;
   const c = cvs(256, 128), g = c.getContext("2d");

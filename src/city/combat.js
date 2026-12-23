@@ -752,6 +752,7 @@
     }
     if (CBZ.shake) CBZ.shake(0.18);
   }
+  const BLADE_W = { kind: "shank", blade: true, mass: 0.2 };      // (as in systems/combat.js: the blade in his hand)
   function corpseSwing(c, heavy) {
     const V = CBZ.verbs, pa = playerActor();
     const blade = weaponFeel().name === "blade";
