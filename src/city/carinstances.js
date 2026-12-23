@@ -358,7 +358,7 @@
   function shapeLeave(geo, r) { AT.of.delete(geo); geo.removeEventListener("dispose", shapeGone); for (const k of ["pic", "own"]) if (r[k]) { r[k].gone = true; shapeFree(r[k]); } }
   function shapeGone(e) { const r = AT.of.get(e.target); if (r) shapeLeave(e.target, r); }
   const shapeFree = function (s) { if (s.gone && !s.used) { s.gone = false; AT.all.delete(s); shapeBack(s.at, s.n); } };
-  const PULL = "int cbzI = gl_VertexID, cbzS = cbzI >> " + SHEET_V + "; ivec2 cbzA = ivec2( ( cbzS & 63 ) * 6, cbzS >> 6 );\n" +
+  const PULL = "int cbzI = gl_VertexID, cbzRow = cbzI >> " + SHEET_V + "; ivec2 cbzA = ivec2( ( cbzRow & 63 ) * 6, cbzRow >> 6 );\n" +
     "vec4 cbz0 = texelFetch( cbzPlaces, cbzA, 0 ), cbz1 = texelFetch( cbzPlaces, cbzA + ivec2( 1, 0 ), 0 ), cbz2 = texelFetch( cbzPlaces, cbzA + ivec2( 2, 0 ), 0 ), cbz3 = texelFetch( cbzPlaces, cbzA + ivec2( 3, 0 ), 0 ), cbz4 = texelFetch( cbzPlaces, cbzA + ivec2( 4, 0 ), 0 ), cbz5 = texelFetch( cbzPlaces, cbzA + ivec2( 5, 0 ), 0 );\n" +
     "cbzM = mat4( cbz0.x, cbz1.x, cbz2.x, 0.0, cbz0.y, cbz1.y, cbz2.y, 0.0, cbz0.z, cbz1.z, cbz2.z, 0.0, cbz0.w, cbz1.w, cbz2.w, 1.0 ); cbzH = cbz3.rgb;\n" +
     "int cbzV = int( cbz3.w + 0.5 ) + ( cbzI & " + ((1 << SHEET_V) - 1) + " ); uvec4 cbzQ = texelFetch( cbzShapes, ivec2( cbzV & " + (ROW - 1) + ", cbzV >> 11 ), 0 );\n" +
@@ -374,10 +374,13 @@
     if (m.transparent || m.opacity !== 1 || m.side !== THREE.FrontSide || m.alphaTest > 0 || !m.depthWrite || !m.depthTest || m.blending !== THREE.NormalBlending || m.flatShading || m.polygonOffset || !m.fog || !m.toneMapped || m.wireframe || !m.visible || !m.colorWrite || m.alphaHash || wearsPicture(m) || !std && m.envMap) return "";
     let h = m.onBeforeCompile === HOOKLESS ? null : m._cbzTrimHooks ? m._cbzTrimHooks.filter(function (f) { return !/cbzEmis/.test(f); }) : m._cbzVcMerge ? null : [m.onBeforeCompile];
     if (h && !h.length) h = null; if (h && (h.length > 1 || !("envMap" in m) || !/cbzEnvK/.test(h[0]))) return "";
-    const k = "P|" + (std ? "S" + (m.envMap ? m.envMap.uuid : "") + (h ? "|e" : "") : "L"); if (!CLASS.has(k)) CLASS.set(k, { std: std, env: std ? m.envMap : null, hook: h && h[0], mat: null }); return k;
+    // (the people in a car wear the look of people, world/materials.js: without it every driver was drawn pale. Any other word: not plain)
+    let look = false; if (m.defines) for (const w in m.defines) if (w === "CBZ_LOOK") look = true; else if (w !== "STANDARD") return "";
+    const k = "P|" + (std ? "S" + (m.envMap ? m.envMap.uuid : "") + (h ? "|e" : "") : "L") + (look ? "|look" : ""); if (!CLASS.has(k)) CLASS.set(k, { std: std, env: std ? m.envMap : null, hook: h && h[0], look: look, mat: null }); return k;
   }
   function classMat(k) {
     const c = CLASS.get(k); if (c.mat) return c.mat; const m = c.mat = c.std ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 1, envMap: c.env || null }) : new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    if (c.look) { m.defines = Object.assign({}, m.defines, { CBZ_LOOK: "" }); m._cbzLook = true; }
     m.name = "cars, " + (c.std ? "metal and gloss" : "plain"); m._shared = true;
     m.onBeforeCompile = function (sh, r) {
       if (c.hook) c.hook.call(m, sh, r);

@@ -125,11 +125,11 @@
   const FX_VPARS = "\n#ifdef CBZ_LOOK\n\tattribute vec4 bodyFx;\n\tvarying vec4 vBodyFx;\n\tvarying vec3 vBodyP;\n#endif\n";
   // position in metres in the part's own axes, whatever scale it is drawn at
   // (a pooled limb is a unit shape under its instance matrix)
-  const FX_VERT = "\n#ifdef CBZ_LOOK\n" +
-    "\tvBodyFx = bodyFx.w > 0.25 && bodyFx.w < 0.76 ? vec4( bodyFx.xyz, ( bodyFx.w - 0.502 ) * 4.0 ) : vec4( 0.0 );\n" +
+  // (CBZ.lookVertex(record, scale, place): the same lines for a corner that comes out of a table, core/drawpack.js)
+  CBZ.lookVertex = (rec, size, at) => "\tvBodyFx = " + rec + ".w > 0.25 && " + rec + ".w < 0.76 ? vec4( " + rec + ".xyz, ( " + rec + ".w - 0.502 ) * 4.0 ) : vec4( 0.0 );\n" + size + "\tvBodyP = " + at + " * cbzS;\n";
+  const FX_VERT = "\n#ifdef CBZ_LOOK\n" + CBZ.lookVertex("bodyFx",
     "\tvec3 cbzS = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n" +
-    "\t#ifdef USE_INSTANCING\n\t\tcbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );\n\t#endif\n" +
-    "\tvBodyP = position * cbzS;\n#endif\n";
+    "\t#ifdef USE_INSTANCING\n\t\tcbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );\n\t#endif\n", "position" ) + "#endif\n";
   const FX_FPARS = "\n#ifdef CBZ_LOOK\n" +
     "varying vec4 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0;\n" +
     // (warped sines, no lattice: a hash of floor() cells is only continuous if

@@ -656,9 +656,13 @@
   // (a bucket must be homogeneous or BufferGeometryUtils/our splice would
   // mismatch attribute counts). The inert deco pass keeps allowColored=false
   // so its behaviour is byte-identical to before.
+  // a material with a word of its own in `defines` (the look of people's cloth and skin, world/materials.js, on a coat on a
+  // rail as well) is not only its colour: merged by colour a red shirt is pink
+  function worded(mat) { if (mat.defines) for (const k in mat.defines) if (k !== "STANDARD" && k !== "PHYSICAL") return true; return false; }
   function mergeableKey(m, allowColored) {
     const mat = m.material;
     if (!mat || Array.isArray(mat)) return null;
+    if (worded(mat)) return null;
     if (mat.map || mat.transparent || mat.opacity < 1) return null;
     // the one ground skin is a shader, not a colour: merged under a shared
     // Lambert it would lose the turf (a lawn back to one flat green)
@@ -694,6 +698,7 @@
   function mergeableKeyV2(m) {
     const mat = m.material;
     if (!mat || Array.isArray(mat)) return null;
+    if (worded(mat)) return null;
     if (mat.map || mat.transparent || mat.opacity < 1) return null;
     if (mat.userData && mat.userData.groundSkin) return null;   // see mergeableKey
     if (mat.polygonOffset) return null;                   // see mergeableKey

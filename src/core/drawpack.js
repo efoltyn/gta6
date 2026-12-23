@@ -812,13 +812,26 @@
     q.customProgramCacheKey = function () { return "cbz-stand-glow-1"; }; return q;
   }, put: function (w, o) { const m = o.material, k = m.emissiveIntensity; w[0] = m.emissive.r * k; w[1] = m.emissive.g * k; w[2] = m.emissive.b * k; } };
   const PLAIN = { key: "", attrs: [], mat: function () { if (!PG.mat) { PG.mat = new THREE.MeshLambertMaterial({ vertexColors: true }); PG.mat.name = "what stands still"; PG.mat._shared = true; } return PG.mat; }, put: null };
+  /* WHAT ELSE DOES A MATERIAL SAY? What is drawn for a thing, on a sheet or out of a list, wears another material than the thing
+     has, and whatever that one was not told of is missing from the picture. The people's look (world/materials.js, a word in
+     `defines`) was: whoever walked past was drawn in the colour of his number, pale, a red shirt pink, and it was live for a
+     night (looks/r112/tone.jpg). So nothing is taken on trust: every field of a material that is not as three makes it, and that
+     whoever asks here does not carry over himself (below), keeps its thing to itself; and so does a word in `defines`. */
+  const CARRIED = new Set(["uuid", "name", "type", "version", "userData", "color", "emissive", "emissiveIntensity", "map", "side", "vertexColors", "opacity", "transparent", "depthWrite", "visible", "_alphaTest", "alphaTest"]);
+  const IDLE = /^(blend(Src|Dst|Equation|Color|Alpha)|stencil(Func|Ref|Fail|ZFail|ZPass|FuncMask)|stencilWriteMask|polygonOffset(Factor|Units)|(reflectivity|refractionRatio|combine|envMap(Rotation|Intensity)|specularIntensity)$|(lightMap|aoMap)Intensity|bumpScale|normal(MapType|Scale)|displacement(Scale|Bias)|wireframeLine|clip(Shadows|Intersection)|forceSinglePass|allowOverride|gradientMap$|_listeners$)/;
+  const MADE = new Map();
+  function oddField(m) {
+    let L = MADE.get(m.type); if (!L) { const d = m.isMeshBasicMaterial ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); MADE.set(m.type, L = Object.keys(d).filter((k) => !CARRIED.has(k) && !IDLE.test(k) && (d[k] === null || typeof d[k] !== "object")).map((k) => [k, d[k]])); }
+    for (let i = 0; i < L.length; i++) if (m[L[i][0]] !== L[i][1]) return L[i][0]; return null;
+  }
+  const words = (m) => { let n = 0; if (m.defines) for (const k in m.defines) n += k === "CBZ_LOOK" ? 1 : k === "CBZ_HAIR" ? 2 : 64; return n; };      // (1 the look, 3 hair)
   const glows = (m) => m.emissiveIntensity > 0 && !!m.emissive && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
   const kindOfMat = (m) => { if (!m || Array.isArray(m)) return null; const k = m.userData && m.userData.stand; return k ? typeof k.mat === "function" ? k : null : plainMat(m) ? (glows(m) ? GLOW : PLAIN) : null; };
   function plainMat(m) {
     if (!m || !m.isMeshLambertMaterial || m.transparent || m.opacity !== 1 || m.alphaTest > 0 || m.side !== 0 || m.polygonOffset || !m.fog || m.flatShading || m.wireframe || !m.depthTest || !m.depthWrite || !m.colorWrite || !m.visible || m.stencilWrite || m.blending !== 1 || !m.toneMapped || m.alphaHash || m.clippingPlanes || m.shadowSide || m.dithering) return false;
-    if (OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey")) return false;
+    if (OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey") || words(m)) return false;
     for (let i = 0; i < PICS.length; i++) if (m[PICS[i]]) return false;
-    return true;
+    return oddField(m) === null;
   }
   const JUST = { position: 1, normal: 1, color: 1, uv: 1 };
   // (built after the city was frozen, a lift's penthouse: it hangs on what is frozen, all the way up, and nothing hangs on it)
@@ -847,7 +860,7 @@
   }
   function same(q, o, g) {
     const m = o.material, c = m.color, e = o.matrixWorld.elements, W = q.W;
-    if (q.old || g !== q.g || g.attributes.position !== q.P || q.P.version !== q.pv || g.index !== q.X0 || m !== q.m || m.version !== q.mv || c.r !== q.r || c.g !== q.gr || c.b !== q.bl || m.transparent || m.opacity !== 1 || !q.kind.own && (m.emissive.r * m.emissiveIntensity !== q.er || m.emissive.g * m.emissiveIntensity !== q.eg || m.emissive.b * m.emissiveIntensity !== q.eb)) return false;
+    if (q.old || o.receiveShadow !== q.recv || g !== q.g || g.attributes.position !== q.P || q.P.version !== q.pv || g.index !== q.X0 || m !== q.m || m.version !== q.mv || c.r !== q.r || c.g !== q.gr || c.b !== q.bl || m.transparent || m.opacity !== 1 || !q.kind.own && (m.emissive.r * m.emissiveIntensity !== q.er || m.emissive.g * m.emissiveIntensity !== q.eg || m.emissive.b * m.emissiveIntensity !== q.eb)) return false;
     for (let i = 0; i < 16; i++) if (W[i] !== e[i]) return false;
     return true;
   }
@@ -909,7 +922,7 @@
     const flip = o.matrixWorld.determinant() < 0;
     for (let t = 0; t < nt; t++) { let a = R.x ? R.x[t * 3] : t * 3, b = R.x ? R.x[t * 3 + 1] : t * 3 + 1, c = R.x ? R.x[t * 3 + 2] : t * 3 + 2; if (flip) { const s = b; b = c; c = s; } RX[faces(P3, a * 3, b * 3, c * 3)].push(at + a, at + b, at + c); }
     const X = new Uint16Array(nt * 3), run = new Uint32Array(ANY + 2); let w = 0; for (let k = 0; k <= ANY; k++) { X.set(RX[k], w); w += RX[k].length; run[k + 1] = w; RX[k].length = 0; }
-    const q = { o: o, g: g, m: m, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame - 1, ep: -1, old: false };      // (seen: not in this picture yet, he may just have been hidden)
+    const q = { o: o, g: g, m: m, recv: o.receiveShadow, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame - 1, ep: -1, old: false };      // (seen: not in this picture yet, he may just have been hidden)
     o._cbzSt = q; P.parts.add(q); P.box.expandByPoint(_v.set(box[0], box[1], box[2])).expandByPoint(_v.set(box[3], box[4], box[5])); PG.parts++; P.dirty = true;
     if (!g._cbzStands) { g._cbzStands = []; g.addEventListener("dispose", function () { for (const p of g._cbzStands.slice()) { p.old = true; leave(p, true); } }); }
     g._cbzStands.push(q);
@@ -1003,7 +1016,8 @@
     if (!page && (m.alphaTest > 0 || m.map)) return null;
     for (let i = 1; i < PICS.length; i++) if (m[PICS[i]]) return null;
     for (const k in g.attributes) if (!LOOK_L[k] && !(k === "pinUv" && page)) return null;
-    return (rec.lkey = (m.side === 2 ? "2" : "1") + (page ? "p" + m.map.uuid + "|" + m.alphaTest : ""));
+    const w = words(m); if (w > 3 || w === 2 || w && !m.isMeshLambertMaterial || oddField(m)) return null;
+    return (rec.lkey = (m.side === 2 ? "2" : "1") + (w ? w === 3 ? "H" : "L" : "") + (page ? "p" + m.map.uuid + "|" + m.alphaTest : ""));
   }
   /* A PICTURE THAT IS NEW TO THE CARD GOES THERE WHOLE. Three makes room for it and then sends the ranges that were named, if any
      were: when the table had grown and another shape joined it in the same picture, that one was all the card got, and every
@@ -1012,58 +1026,65 @@
      pictures; whoever is still drawn joins it again. */
   const LFULL = 6000;
   function table(d, r) {
-    const T = new THREE.DataTexture(d, LW, r, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T.name = "shapes";
+    const T = new THREE.DataTexture(d, LW, r, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T.name = "shapes";
     T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; T.clearUpdateRanges(); }); T.needsUpdate = true; return T;
   }
   function newTable() {
-    if (LT.n < LFULL || V.frame - (LT.born || 0) < 1800) return; LT.born = V.frame; if (LT.tex.value) LT.tex.value.dispose(); LT.tex.value = LT.d = null; LT.rows = LT.n = 0; LT.by = new WeakMap(); LT.sets.forEach((Z) => { Z.sig = -1; });
+    if (LT.n < LFULL || V.frame - (LT.born || 0) < 1800) return; LT.born = V.frame; if (LT.tex.value) LT.tex.value.dispose(); LT.tex.value = LT.d = LT.u = null; LT.rows = LT.n = 0; LT.by = new WeakMap(); LT.sets.forEach((Z) => { Z.sig = -1; });
   }
-  // where its shape lies among the shapes; undefined: not now, null: never
+  // where its shape lies among the shapes; undefined: not now, null: never. Two times four whole numbers a corner: where it is (floats), its
+  // normal (three bytes); what the look reads of it (world/materials.js bodyFx, four bytes; none: 255), its place on a picture
+  // (two of sixteen bits, -0.5 to 1.5; s.wide: it has some beyond that, and joins nobody who wears one), its colour (three of sixteen)
   function shapeOf(g, m) {
-    const A = g.attributes, P = A.position, X = g.index, C = m.vertexColors && A.color || null, U = A.uv || null; let L = LT.by.get(P); if (!L) LT.by.set(P, L = []);
-    for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.X === X && s.U === U && (s.C === C || s.white && C && /~tint/.test(g.name || ""))) return s.no ? null : s.pv === P.version ? s : null; }
-    const s = { X: X, C: C, U: U, pv: P.version, at: 0, k: 0, white: true, no: false }, nt = (X ? X.count : P.count) / 3 | 0;
+    const A = g.attributes, P = A.position, X = g.index, C = m.vertexColors && A.color || null, U = A.uv || null, F = A.bodyFx || null; let L = LT.by.get(P); if (!L) LT.by.set(P, L = []);
+    for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.X === X && s.U === U && s.F === F && (s.C === C || s.white && C && /~tint/.test(g.name || ""))) return s.no || s.wide && m.map ? null : s.pv === P.version ? s : null; }
+    const s = { X: X, C: C, U: U, F: F, pv: P.version, at: 0, k: 0, white: true, no: false, wide: false }, nt = (X ? X.count : P.count) / 3 | 0;
     if (nt > SHAPE_MAX || nt < 1 || LT.n + Math.ceil(nt / LET) > LMAX) { s.no = true; L.push(s); return null; }
-    const p = held(P), n = held(A.normal), x = X ? held(X) : null, c = C ? held(C) : null, u = U ? held(U) : null; if (!p || !n || X && !x || C && !c || U && !u) return undefined;
+    const p = held(P), n = held(A.normal), x = X ? held(X) : null, c = C ? held(C) : null, u = U ? held(U) : null, f = F ? held(F) : null; if (!p || !n || X && !x || C && !c || U && !u || F && !f) return undefined;
     L.push(s); s.at = LT.n; s.k = Math.ceil(nt / LET); LT.n += s.k; const need = Math.ceil(LT.n * LV * 2 / LW), T0 = LT.tex.value;
     if (need > LT.rows) {
-      let r = Math.max(32, LT.rows); while (r < need) r *= 2; const d = new Float32Array(LW * r * 4); if (LT.d) d.set(LT.d); LT.d = d; LT.rows = r;
+      let r = Math.max(32, LT.rows); while (r < need) r *= 2; const d = new Uint32Array(LW * r * 4); if (LT.d) d.set(LT.d); LT.d = d; LT.u = new Float32Array(d.buffer); LT.rows = r;
       LT.tex.value = table(d, r); if (T0) T0.dispose();
     }
-    const d = LT.d, up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b12 = (v) => Math.max(0, Math.min(4095, Math.round(v * 4095))); let o = s.at * LV * 8;
+    const d = LT.d, df = LT.u, up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, uf = F ? unit(F, f) * 255 : 1, zf = F ? F.itemSize : 4, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), by = (v) => Math.max(0, Math.min(255, Math.round(v * uf))), at = (v) => { if (!(v >= -0.5 && v <= 1.5)) s.wide = true; return b16((v + 0.5) / 2); }; let o = s.at * LV * 8;
     const o0 = o;
     for (let i = 0; i < nt * 3; i++, o += 8) {
-      const v = x ? x[i] : i; d[o] = p[v * zp] * up; d[o + 1] = p[v * zp + 1] * up; d[o + 2] = p[v * zp + 2] * up; d[o + 3] = b8(n[v * zn] * un) * 65536 + b8(n[v * zn + 1] * un) * 256 + b8(n[v * zn + 2] * un);
+      const v = x ? x[i] : i; df[o] = p[v * zp] * up; df[o + 1] = p[v * zp + 1] * up; df[o + 2] = p[v * zp + 2] * up; d[o + 3] = b8(n[v * zn] * un) | b8(n[v * zn + 1] * un) << 8 | b8(n[v * zn + 2] * un) << 16;
       let r = 1, gg = 1, bb = 1; if (C) { r = c[v * zc] * uc; gg = c[v * zc + 1] * uc; bb = c[v * zc + 2] * uc; if (r < 0.999 || gg < 0.999 || bb < 0.999) s.white = false; }
-      d[o + 4] = U ? u[v * zu] * uu : 0; d[o + 5] = U ? u[v * zu + 1] * uu : 0; d[o + 6] = b12(r) * 4096 + b12(gg); d[o + 7] = b12(bb);
+      d[o + 4] = F && zf > 3 ? by(f[v * zf]) | by(f[v * zf + 1]) << 8 | by(f[v * zf + 2]) << 16 | by(f[v * zf + 3]) << 24 : 255 << 24; d[o + 5] = U ? at(u[v * zu] * uu) | at(u[v * zu + 1] * uu) << 16 : 0; d[o + 6] = b16(r) | b16(gg) << 16; d[o + 7] = b16(bb);
     }
     for (const e = (s.at + s.k) * LV * 8; o < e; o += 8) { d[o] = d[o0]; d[o + 1] = d[o0 + 1]; d[o + 2] = d[o0 + 2]; d[o + 3] = d[o + 4] = d[o + 5] = d[o + 6] = d[o + 7] = 0; }      // (the rest of the last packet: triangles of no size)
     const T = LT.tex.value; if (T === T0) { if (T._cbzUp) for (let a = s.at * LV * 8, e = (s.at + s.k) * LV * 8; a < e;) { const end = Math.min(e, (Math.floor(a / (LW * 4)) + 1) * LW * 4); T.addUpdateRange(a, end - a); a = end; } T.needsUpdate = true; }
-    return s;
+    return s.wide && m.map ? null : s;
   }
-  const LET_PARS = "attribute float aV;\nattribute vec2 aLet;\nuniform highp sampler2D uShapes, uRows;\n";
+  const LET_PARS = "attribute float aV;\nattribute vec2 aLet;\nuniform highp usampler2D uShapes;\nuniform highp sampler2D uRows;\n";
   const LET_GET = "int lk = int( aLet.x + 0.5 ) * " + LV + " + int( aV + 0.5 ), lr = int( aLet.y + 0.5 ); ivec2 lp = ivec2( ( lk % " + LW / 2 + " ) * 2, lk / " + LW / 2 + " ), lq = ivec2( ( lr % " + LROWS + " ) * 6, lr / " + LROWS + " );\n" +
-    "vec4 l0 = texelFetch( uShapes, lp, 0 ), l1 = texelFetch( uShapes, lp + ivec2( 1, 0 ), 0 ), r0 = texelFetch( uRows, lq, 0 ), r1 = texelFetch( uRows, lq + ivec2( 1, 0 ), 0 ), r2 = texelFetch( uRows, lq + ivec2( 2, 0 ), 0 );\n";
-  const LET_COLOR = "vec4 r3 = texelFetch( uRows, lq + ivec2( 3, 0 ), 0 ), r4 = texelFetch( uRows, lq + ivec2( 4, 0 ), 0 ); vec3 lc = vec3( floor( l1.z / 4096.0 ), mod( l1.z, 4096.0 ), l1.w ) / 4095.0; vTint = r3.rgb * lc; vGlow = r4.rgb * mix( vec3( 1.0 ), lc, r4.w );\n";
-  const LET_NORMAL = "vec3 ln = vec3( floor( l0.w / 65536.0 ), floor( mod( l0.w, 65536.0 ) / 256.0 ), mod( l0.w, 256.0 ) ) / 127.5 - 1.0, la = vec3( r0.x, r1.x, r2.x ), lb = vec3( r0.y, r1.y, r2.y ), le = vec3( r0.z, r1.z, r2.z );\n" +
+    "uvec4 l0 = texelFetch( uShapes, lp, 0 ), l1 = texelFetch( uShapes, lp + ivec2( 1, 0 ), 0 ); vec3 lv = uintBitsToFloat( l0.xyz ); vec4 r0 = texelFetch( uRows, lq, 0 ), r1 = texelFetch( uRows, lq + ivec2( 1, 0 ), 0 ), r2 = texelFetch( uRows, lq + ivec2( 2, 0 ), 0 );\n";
+  const LET_COLOR = "vec4 r3 = texelFetch( uRows, lq + ivec2( 3, 0 ), 0 ), r4 = texelFetch( uRows, lq + ivec2( 4, 0 ), 0 ); vec3 lc = vec3( float( l1.z & 65535u ), float( l1.z >> 16 ), float( l1.w & 65535u ) ) / 65535.0; vTint = r3.rgb * lc; vGlow = r4.rgb * mix( vec3( 1.0 ), lc, r4.w );\n";
+  const LET_LOOK = () => "#ifdef CBZ_LOOK\n{ vec4 lf = vec4( float( l1.x & 255u ), float( ( l1.x >> 8 ) & 255u ), float( ( l1.x >> 16 ) & 255u ), float( l1.x >> 24 ) ) / 255.0;\n" +
+    (CBZ.lookVertex ? CBZ.lookVertex("lf", "vec3 cbzS = vec3( length( vec3( r0.x, r1.x, r2.x ) ), length( vec3( r0.y, r1.y, r2.y ) ), length( vec3( r0.z, r1.z, r2.z ) ) );\n", "lv") : "") + "}\n#endif\n";
+  const LET_NORMAL = "vec3 ln = vec3( float( l0.w & 255u ), float( ( l0.w >> 8 ) & 255u ), float( ( l0.w >> 16 ) & 255u ) ) / 127.5 - 1.0, la = vec3( r0.x, r1.x, r2.x ), lb = vec3( r0.y, r1.y, r2.y ), le = vec3( r0.z, r1.z, r2.z );\n" +
     "ln /= vec3( dot( la, la ), dot( lb, lb ), dot( le, le ) ); vec3 objectNormal = la * ln.x + lb * ln.y + le * ln.z;\n";
-  const LET_POS = "vec3 transformed = vec3( dot( r0, vec4( l0.xyz, 1.0 ) ), dot( r1, vec4( l0.xyz, 1.0 ) ), dot( r2, vec4( l0.xyz, 1.0 ) ) );\n";
+  const LET_POS = "vec3 transformed = vec3( dot( r0, vec4( lv, 1.0 ) ), dot( r1, vec4( lv, 1.0 ) ), dot( r2, vec4( lv, 1.0 ) ) );\n";
   const WARM_MAP = new THREE.Texture(); WARM_MAP.colorSpace = THREE.SRGBColorSpace;
   function letMesh(m0, rows, cast, recv) {
     const page = m0.map || null, m = new THREE.MeshLambertMaterial({ side: m0.side, map: page, alphaTest: page ? m0.alphaTest : 0 });
-    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box";
+    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box"; const w = words(m0); if (w) { m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true; if (w > 1) m._cbzHair = true; }
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows;
       sh.vertexShader = LET_PARS + "varying vec3 vTint, vGlow;\n" + sh.vertexShader
-        .replace("#include <uv_vertex>", LET_GET + LET_COLOR + "#include <uv_vertex>\n#ifdef USE_MAP\n{ vec4 r5 = texelFetch( uRows, lq + ivec2( 5, 0 ), 0 ); vMapUv = ( mapTransform * vec3( l1.xy, 1.0 ) ).xy * r5.zw + r5.xy; }\n#endif")
+        .replace("#include <uv_vertex>", LET_GET + LET_COLOR + "#include <uv_vertex>\n#ifdef USE_MAP\n{ vec4 r5 = texelFetch( uRows, lq + ivec2( 5, 0 ), 0 ); vMapUv = ( mapTransform * vec3( vec2( float( l1.y & 65535u ), float( l1.y >> 16 ) ) / 32767.5 - 0.5, 1.0 ) ).xy * r5.zw + r5.xy; }\n#endif")
+        .replace("#include <color_vertex>", "#include <color_vertex>\n" + LET_LOOK())      // (asked when it is built: world/materials.js comes after this file)
+       
         .replace("#include <beginnormal_vertex>", LET_NORMAL).replace("#include <begin_vertex>", LET_POS);
-      sh.fragmentShader = "varying vec3 vTint, vGlow;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vTint;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;");
+      sh.fragmentShader = "varying vec3 vTint, vGlow;\n" + sh.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= vTint;\n#include <color_fragment>").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;");
     };
-    m.customProgramCacheKey = function () { return "cbz-lets-2"; };
+    m.customProgramCacheKey = function () { return "cbz-lets-3"; };
     const g = new THREE.InstancedBufferGeometry(), v = new Float32Array(LV); for (let i = 0; i < LV; i++) v[i] = i;
-    g.setAttribute("aV", new THREE.BufferAttribute(v, 1)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(LV * 3), 3)); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6));
+    g.setAttribute("aV", new THREE.BufferAttribute(v, 1)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(LV * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(LV * 4), 4, true)); g.instanceCount = 0;      // (nobody reads it; but three draws a thing without normals in facets, and so everything round out of a list was)
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6));
     const mesh = new THREE.Mesh(g, m); mesh.name = "many shapes"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = recv; mesh.userData.dynamic = true;
-    if (cast) { const q = new THREE.MeshDepthMaterial({ side: m0.side }); q.onBeforeCompile = function (sh) { sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows; sh.vertexShader = LET_PARS + sh.vertexShader.replace("#include <uv_vertex>", LET_GET + "#include <uv_vertex>").replace("#include <begin_vertex>", LET_POS); }; q.customProgramCacheKey = function () { return "cbz-lets-depth-2"; }; mesh.customDepthMaterial = q; }
+    if (cast) { const q = new THREE.MeshDepthMaterial({ side: m0.side }); q.onBeforeCompile = function (sh) { sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows; sh.vertexShader = LET_PARS + sh.vertexShader.replace("#include <uv_vertex>", LET_GET + "#include <uv_vertex>").replace("#include <begin_vertex>", LET_POS); }; q.customProgramCacheKey = function () { return "cbz-lets-depth-3"; }; mesh.customDepthMaterial = q; }
     return mesh;
   }
   function letSet(key, im, moving) {
@@ -1112,7 +1133,8 @@
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "packer-sheets", order: 3, upload: false, ready: function () { return wanted(); }, make: function () {
     const a = (n) => new THREE.BufferAttribute(new Float32Array(3 * n), n), L = [];
     for (const k of [PLAIN, GLOW].concat(CBZ.roofDeckMaterial && CBZ.roofDeckMaterial().userData.stand || [])) { const g = new THREE.BufferGeometry(); g.setAttribute("position", a(3)); g.setAttribute("normal", a(4)); g.setAttribute("color", a(4)); for (const q of k.attrs) g.setAttribute(q[0], a(q[1])); L.push(new THREE.Mesh(g, k.mat())); }
-    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }]) L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
+    const K = { CBZ_LOOK: "" }, H = { CBZ_LOOK: "", CBZ_HAIR: "" };
+    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
     return L;
   } });
   function letsTidy() { LT.sets.forEach((Z, k) => { if (V.frame - Z.used < 3600) return; if (Z.mesh.parent) Z.mesh.parent.remove(Z.mesh); if (Z.a) freeGL(Z.a); if (Z.rows.value) Z.rows.value.dispose(); Z.g.dispose(); Z.mesh.material.dispose(); if (Z.mesh.customDepthMaterial) Z.mesh.customDepthMaterial.dispose(); LT.sets.delete(k); }); }
