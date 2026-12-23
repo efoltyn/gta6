@@ -1392,7 +1392,7 @@
     }
     const dur = B.isPlayer && !o.force ? Math.min(o.dur != null ? o.dur : 1.4, 2.2) : (o.dur != null ? o.dur : 2.0);
     const grp = t.group || (ch && ch.group);
-    const wasLying = !!(t._propLie || ch.lying || (grp && Math.abs(grp.rotation.z || 0) > 0.9));
+    const wasLying = !!(t._propLie || ch.lying || (grp && (CBZ.bodyTipped ? CBZ.bodyTipped(grp) : Math.abs(grp.rotation.z || 0) > 0.9)));
     if (wasLying && !B.isPlayer) {
       const dir0 = o.dir || null;
       if (CBZ.body && CBZ.body.knockdown) {

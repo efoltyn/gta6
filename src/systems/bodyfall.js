@@ -388,6 +388,11 @@
     return true;
   }
 
+  /* IS THIS ROOT LAID OVER (more than fifty degrees)? By where its own up points. It was read off one of its three
+     angles, and those are a manner of speaking: a man who has been held is turned by a quaternion, and one standing
+     with his back to the north reads (180, 0, 180) in them. He was taken for lying: set down on his feet he was
+     flat on the ground, turned right round, in the same frame. */
+  CBZ.bodyTipped = function (g) { const q = g && g.quaternion; return !!q && 1 - 2 * (q.x * q.x + q.z * q.z) < 0.62; };
   function rigOf(a) { return a ? (a.char || (a.isPlayer ? CBZ.playerChar : null)) : null; }
   function grpOf(a) { const ch = rigOf(a); return (a && a.group) || (ch && ch.group) || null; }
   function moverVel(a, o) {
@@ -545,7 +550,7 @@
     // seamlessly into bodyfall's hips-origin lieBack pose at phase="down".
     const bed = a._propBed || (a._pz && a._pz.spot && a._pz.spot.lieY != null ? a._pz.spot : null);
     const unrolling = !!(a._pz && a._pz.seq && a._pz.seq.names[a._pz.seq.i] === "unroll");
-    const wasLying = !!(o.alreadyLying || a._propLie || unrolling || (ch && ch.lying) || Math.abs(g.rotation.z || 0) > 0.9);
+    const wasLying = !!(o.alreadyLying || a._propLie || unrolling || (ch && ch.lying) || CBZ.bodyTipped(g));
     if (wasLying) {
       let px = pos.x, pz = pos.z, ux = -Math.cos(g.rotation.y || 0), uz = Math.sin(g.rotation.y || 0);
       const THREE = typeof window !== "undefined" ? window.THREE : null;
@@ -782,6 +787,7 @@
   // Core spine/torso/legs move the root; arm extremities fold inward when pinched
   // in a narrow doorway instead of shoving the whole torso back and forth.
   const CORE_IDX = [0, 11, 14, 15, 16, 9, 10, 12, 13, 17, 18, 5, 6, 19, 20, 7, 8];
+  const LEG_IDX = [17, 18, 5, 6, 19, 20, 7, 8];                 // (sat with his back on a wall: only his legs have another to be got out of)
   const ARM_L_IDX = [1, 3], ARM_R_IDX = [2, 4];
   let _V = null;
 
@@ -876,7 +882,7 @@
     }
   }
 
-  function unwall(ch, g, pos, dt, R) {
+  function unwall(ch, g, pos, dt, R, seated) {
     const THREE = window.THREE;
     if (!THREE || (!CBZ.collide && !CBZ.sweepCircle)) return false;
     const V = _V || (_V = new THREE.Vector3());
@@ -885,9 +891,10 @@
     // nothing solid within a body's length of him: nothing to be got out of
     if (CBZ.solidNear && !(R && (R._tuckL > 0.01 || R._tuckR > 0.01)) && !CBZ.solidNear(pos.x, baseY + 0.4, pos.z, 1.7, 1.4)) return false;
 
+    const CORE = seated ? LEG_IDX : CORE_IDX;
     // 0) Keep the root/hips clear of solid walls & parked cars first so anchor -> extremity sweeps
     //    always originate on the valid side of every thin wall.
-    if (CBZ.collide) {
+    if (CBZ.collide && !seated) {
       _e.x = pos.x; _e.y = baseY; _e.z = pos.z;
       CBZ.collide(_e, 0.24, baseY + 0.08, baseY + 0.72, _carColO);
       if (Math.abs(_e.x - pos.x) + Math.abs(_e.z - pos.z) > 1e-4) {
@@ -941,37 +948,30 @@
       ancX = _e.x; ancZ = _e.z;
     }
 
-    // 1) Conflict-aware multi-pass resolution over CORE points (head, spine, shoulders, hips, legs).
-    //    Tracking signed per-axis extrema (posX/negX, posZ/negZ) eliminates two-jamb
-    //    doorway ping-pong oscillation: opposing pushes center cleanly instead of bouncing!
-    let sx = 0, sz = 0;
-    let pinchedX = false, pinchedZ = false;
+    /* 1) OUT OF THE WALLS, head to feet. Each place on him that is in one says how far he must go; what they ask is a
+       lower and an upper bound on each axis, kept over the passes. Between two walls that both want him elsewhere he
+       is put half way, and there both ask the same of him and he stays: he used to be pushed clear of one, then of
+       the other, and lay in a corridor for good going three centimetres to and fro every frame, dead and twitching. */
+    let sx = 0, sz = 0, loX = -9, hiX = 9, loZ = -9, hiZ = 9;
     for (let pass = 0; pass < 3; pass++) {
-      let posX = 0, negX = 0, posZ = 0, negZ = 0;
       let any = false;
-      for (let k = 0; k < CORE_IDX.length; k++) {
-        const i = CORE_IDX[k];
+      for (let k = 0; k < CORE.length; k++) {
+        const i = CORE[k];
         if (PY[i] !== PY[i]) continue;
         if (!jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) continue;
         any = true;
         const dx = _ptRes.dx, dz = _ptRes.dz;
-        if (dx > posX) posX = dx;
-        if (dx < negX) negX = dx;
-        if (dz > posZ) posZ = dz;
-        if (dz < negZ) negZ = dz;
+        if (dx > 1e-4) loX = Math.max(loX, sx + dx); else if (dx < -1e-4) hiX = Math.min(hiX, sx + dx);
+        if (dz > 1e-4) loZ = Math.max(loZ, sz + dz); else if (dz < -1e-4) hiZ = Math.min(hiZ, sz + dz);
       }
       if (!any) break;
-      const pX = posX > 0.012 && negX < -0.012;
-      const pZ = posZ > 0.012 && negZ < -0.012;
-      if (pX) pinchedX = true;
-      if (pZ) pinchedZ = true;
-      // Non-pinched axis: move the full clearance; pinched axis (between two doorway jambs):
-      // move to the balanced midpoint so the body NEVER oscillates back and forth!
-      const stepX = pX ? 0.5 * (posX + negX) : (posX + negX);
-      const stepZ = pZ ? 0.5 * (posZ + negZ) : (posZ + negZ);
-      if (stepX * stepX + stepZ * stepZ < 1e-8) break;
-      sx += stepX; sz += stepZ;
+      const nx = loX > hiX ? (loX + hiX) * 0.5 : Math.min(hiX, Math.max(loX, 0)), nz = loZ > hiZ ? (loZ + hiZ) * 0.5 : Math.min(hiZ, Math.max(loZ, 0));
+      if ((nx - sx) * (nx - sx) + (nz - sz) * (nz - sz) < 1e-8) break;
+      sx = nx; sz = nz;
     }
+    const pinchedX = loX > hiX + 0.02, pinchedZ = loZ > hiZ + 0.02;
+    // (and no faster than a man is shoved: half a metre in one frame, out of a doorway he had fallen across, was a jump)
+    if (R && dt > 0) { const l = Math.hypot(sx, sz), most = 4 * Math.min(0.05, dt); if (l > most) { sx *= most / l; sz *= most / l; } }
 
     // 2) If spine is pinched crossways across a doorway (head hitting jamb A, feet hitting jamb B),
     //    gently pivot the body's yaw toward the doorway's open axis so it aligns naturally through
@@ -998,15 +998,17 @@
     // 3) Check outstretched arms: if an arm hits a doorway jamb / wall, tuck that arm cleanly
     //    against the body (and only translate the root slightly if it doesn't pinch the core).
     let armHitL = false, armHitR = false;
+    // (a seated man's arms rest against the wall behind him; only one beside him folds them in)
+    const ya = g.rotation.y || 0, side = () => !seated || Math.abs(_ptRes.dx * Math.cos(ya) - _ptRes.dz * Math.sin(ya)) > Math.abs(_ptRes.dx * Math.sin(ya) + _ptRes.dz * Math.cos(ya));
     for (let k = 0; k < ARM_L_IDX.length; k++) {
       const i = ARM_L_IDX[k];
-      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) {
+      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY) && side()) {
         armHitL = true; break;
       }
     }
     for (let k = 0; k < ARM_R_IDX.length; k++) {
       const i = ARM_R_IDX[k];
-      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) {
+      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY) && side()) {
         armHitR = true; break;
       }
     }
@@ -1322,8 +1324,10 @@
     let tx = 0, tz = 0;
     const kd = fall && fall.phase === "getup" ? Math.max(0, 1 - (fall.gt || 0) / 0.8)
       : down ? 1 : Math.min(1, k * 1.2);
+    // (getting up he sits no more: his back comes off the wall, and his arms stay on his side of it)
+    const seated = sat(R.style) && !(fall && fall.phase === "getup");
     // sat against a wall he sits on the floor: nothing to lie along
-    if (kd > 0.3 && !sat(R.style)) {
+    if (kd > 0.3 && !seated) {
       lieSlope(pos.x, pos.z, gy, ya, R.variant); tx = _ls.x * kd; tz = _ls.z * kd;
     }
     // any tumble the body arrived with (a throw) eases out as it settles
@@ -1335,8 +1339,8 @@
     //      plus 13-capsule mesh separation & stacking against nearby corpses. ----
     let uwMoved = false;
     // (not one who sits with his back ON the wall: it held him a quarter of a metre off it, leaning on air)
-    if ((CBZ.collide || CBZ.sweepCircle) && !sat(R.style)) {
-      uwMoved = !!unwall(ch, g, pos, dt, R);
+    if (CBZ.collide || CBZ.sweepCircle) {
+      uwMoved = !!unwall(ch, g, pos, dt, R, seated);
       if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
     }
     if (R.t >= R.fallT * 0.45 && CBZ.bodyParts && CBZ.bodyParts.corpsesNear) {
@@ -1344,7 +1348,7 @@
       if (ucMoved) {
         uwMoved = true;
         // Re-check walls/cars right after corpse separation so we never push into a wall
-        if ((CBZ.collide || CBZ.sweepCircle) && !sat(R.style)) unwall(ch, g, pos, dt, R);
+        if (CBZ.collide || CBZ.sweepCircle) unwall(ch, g, pos, dt, R, seated);
         pos.y = floorAt(pos.x, pos.z, pos.y + 0.5) + (R.corpseLift || 0);
         if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
       }
@@ -1352,7 +1356,7 @@
     if (ch._ease && !upright) CBZ.rigEaseStep(ch, g, dt);
     // (sat against a wall, his back is on the wall: only the limbs)
     { const kk = Math.min(1, R.t / Math.max(0.2, R.fallT)), up = fall && fall.phase === "getup" ? M.landed(ch) : 1;
-      CBZ.fallFloorFit(ch, g, sat(R.style) ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
+      CBZ.fallFloorFit(ch, g, seated ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
     const settlingWall = uwMoved && R.t < R.fallT + 2.8;
     const still = down && !jolting && !settlingWall && !(ch._ease && (ch._ease.t > 0 || !ch._ease.stay)) && Math.hypot(R.vx, R.vz) < 0.05;

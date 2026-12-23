@@ -1120,7 +1120,6 @@
 
   const _a = new THREE.Vector3();
   const _qt = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qa = new THREE.Quaternion();
-  const _c = { x: 0, y: 0, z: 0 };
   const _np = { x: 0, y: 0, z: 0 }, _nd = { x: 0, y: 0, z: 0 };
 
   function charOf(t) { return t.char || (t.isPlayer ? CBZ.playerChar : null); }
@@ -1788,9 +1787,36 @@
      (the driven car at 11, traffic at 37, resolveCars at 37.6), so the
      bodies still touching one are fitted to where it actually ended the
      frame and redrawn. Only struck bodies; nothing else pays. */
+  /* A SHOT MAN IS SOLID TO A CAR TOO. Whoever was thrown lies here, and a car that comes to him meets him (lyingInPath);
+     whoever was shot lies in his own fall (systems/bodyfall.js), and every car in the city drove through him as if he
+     were painted on the road. One that is about to be reached is taken over as he lies, and is under the car like any
+     other. No place for him: he is shoved along where he lies. */
+  const _under = [], LIE_AT = [0, 0.5, 0.95, -0.35, -0.6];
+  function wakeUnder(CS, dt) {
+    const BP = CBZ.bodyParts, M = CS.movingCars ? CS.movingCars() : null;
+    if (!M || !M.length || !BP || !BP.corpsesNear) return;
+    for (let m = 0; m < M.length; m++) {
+      const car = M[m], D = CS.dims(car), half = (D.length || 4.4) * 0.5, hw = (D.width || 2) * 0.5 + 0.2, v = car.v || 0, lead = Math.abs(v) * dt * 1.5 + 0.15;
+      const h = car.heading != null ? car.heading : car.group ? car.group.rotation.y : 0, sn = Math.sin(h), cs = Math.cos(h), go = v < 0 ? -1 : 1, cy = car.group ? car.group.position.y : car.pos.y || 0;
+      BP.corpsesNear(car.pos.x, car.pos.z, half + 1.6 + lead, null, _under);
+      for (let i = 0; i < _under.length; i++) {
+        const a = _under[i], R = a._bf, p = a.group && a.group.position;
+        if (!p || !a.dead || a._ragSlot != null || !R || !R.on || Math.abs(p.y - cy) > 1.2 || (a._phys && a._phys.heldBy)) continue;
+        let on = false;
+        for (let k = 0; k < LIE_AT.length && !on; k++) {
+          const dx = p.x + R.hx * LIE_AT[k] - car.pos.x, dz = p.z + R.hz * LIE_AT[k] - car.pos.z, lz = (dx * sn + dz * cs) * go;
+          on = Math.abs(dx * cs - dz * sn) < hw && lz < half + lead && lz > -half;
+        }
+        if (!on) continue;
+        if (start(a, null, null, 1, false, false, true, { vx: 0, vy: 0, vz: 0, wx: 0, wz: 0 })) continue;
+        if (CBZ.bodyFall && !((a._shoveT || 0) > (CBZ.now || 0))) { a._shoveT = (CBZ.now || 0) + 400; CBZ.bodyFall.poke(a, sn * go, cs * go, Math.min(10, 2 + Math.abs(v))); }
+      }
+    }
+  }
   CBZ.ragdollCarPost = function (dt) {
     const CS = CBZ.carStrike;
     if (!CS) return;
+    wakeUnder(CS, dt);
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       if (!s.used) continue;

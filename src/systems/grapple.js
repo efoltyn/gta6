@@ -708,6 +708,9 @@
     // and a second topple here would drop him twice)
     const cityKO = inCity && (a.ko || 0) > 0 && !a.dead && !(a.char && a.char.fall && a.char.fall.on);
     if (cityKO && p.down < a.ko) p.down = a.ko;                  // lie for as long as KO'd
+    // (out cold with nothing laying him down, a needle, a taser, up on his own clock while he is still out: his legs
+    // go like anybody's. He went over on his heels like a plank and lay half a metre up in the air.)
+    if (cityKO && BF && a.char && a.char.parts && !(a._bf && a._bf.on) && BF.start(a, { force: 0, hold: true })) { p.kx = p.kz = 0; BF.tick(a, dt); return true; }
     const cityFlat = Math.abs(grp.rotation.x) > 0.04;            // still laid/laying flat
     const cityGround = inCity && (p.down > 0 || a.dead || cityKO || cityFlat);
 
