@@ -71,7 +71,8 @@
   const gate=()=>{const T=F.towns&&F.towns[RIVER],l=T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");return l&&l.building.door;};
   function meet(){
     if(N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+17.5,S.z-1.0,{src:"first:load",face:-Math.PI/2,archetype:"resident",kind:"civilian",name:"Dana Marsh",gender:"f",age:36,outfit:"denim_jacket",wealth:.35,aggr:.25});if(!p)return false;N.ped=p;p.controlled=true;p.state="idle";p.speed=0;p.cash=Math.max(p.cash|0,S.fare);
-    const c=N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;
+    // (her nose to the road and to the west, where Rivergate is, and nothing before it: she stood along the kerb, and whoever gave it gas took the shelter with him)
+    const c=N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI*.75,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;
     if(c){c._persist=true;if(L())for(let i=0;i<CASES;i++){const b=L().put(c.pos.x,.6,c.pos.z,{id:"medicine",of:"hers"});if(b&&!L().hand(b,c,L().place(c),0))L().gone(b);}}
     N.phase="come";N.t=0;ear(p,64);return true;
   }
