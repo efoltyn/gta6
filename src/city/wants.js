@@ -67,7 +67,7 @@
     if (up && !/^resident$/i.test(up)) return up + (till != null ? ", till " + (till % 12 || 12) + (till < 12 ? " in the morning" : "") : "") + ".";
     return d && d !== "the city" ? "Lives " + (/^(down|up)town$/i.test(d) ? d.toLowerCase() : /island|waterfront|docks/i.test(d) ? "on the " + d.replace(/^the /i, "") : "in " + d.replace(/^The /, "the ")) + "." : of(p, "I'll send you where he is.");
   }
-  const asker = function (test) { let b = null, bs = 1e9; const B = book(), had = B && B.who || []; for (const p of CBZ.cityPeds || []) { if (!about(p) || had.indexOf(p.name) >= 0 || test && !test(p)) continue; const d = hyp(p.pos, P().pos); if (d < 9 || d > 80) continue; const s = d + hash(p.pos.x, p.pos.z, 0x3a1) * 30; if (s < bs) { bs = s; b = p; } } return b; };
+  const asker = function (test) { let b = null, bs = 1e9; const B = book(), had = B && B.who || []; for (const p of CBZ.cityPeds || []) { if (!about(p) || had.indexOf(p.name) >= 0 || test && !test(p)) continue; const d = hyp(p.pos, P().pos); if (d < 9 || d > 80) continue; const s = d + hash(p.pos.x, p.pos.z, 0x3a1) * 30 + (p._crowd ? 60 : 0); if (s < bs) { bs = s; b = p; } } return b; };
   // (a man with a name and a life of his own: not a post, not a uniform)
   // (nor one with a price on his head already: who shoots him is paid that as well, and this husband was worth 24,000 more than she had said)
   const lives = function (p) { return p && !p.gang && !(p.bounty > 0) && !p._sid && !p.staffPost && !p._post && !p.guard && !p.vendor && p.kind === "civilian" && /\s/.test(p.name || "") && !/guard|officer|security|sentinel|driver$/i.test(p.name); };
@@ -145,6 +145,7 @@
   }
   /* A PHONE keeps the street past ninety metres as records, off the roster: whoever had asked was "gone" there, and nobody was paid for a man shot three
      blocks away. She stays whole till it is over (city/peds.js cityPersonWake), and only her death is the end of it. */
+  // (the same for a figure the street has only lent: city/streetlife.js busy)
   function whole(p, on) { if (p && !p.ghost && CBZ.cityPersonWake) safe(function () { CBZ.cityPersonWake(p, on); }, 0); }
   function letGo(p) { if (!p) return; p._part = null; if (!p.dead && !p.rage) { E().free(p); p.pause = 0; } }
   // over, and what there was to tidy away
@@ -310,7 +311,8 @@
 
   function debt(d) {
     const m = L.mark, w = L.who, q = L.d, half = q.sum - L.pay, t = now() - L.at; if (w.dead) { end("the one who asked is dead"); return; }
-    if (L.s === "back") { if (t > 1) { msg(w.name, "He says you have my money."); one(half, "That money wasn't yours."); end("kept it"); } return; }
+    // (she stops for him when he comes with it)
+    if (L.s === "back") { if (near(w, 7) && !K.upset(w)) { L.stood = true; K.stand(w, P().pos); } else if (L.stood) { L.stood = false; if (!K.upset(w)) E().free(w); } if (t > 1) { msg(w.name, "He says you have my money."); one(half, "That money wasn't yours."); end("kept it"); } return; }
     if (m.robbed || (m.cash | 0) < q.sum * 0.3) { L.s = "back"; L.at = now(); m._hitMark = false; if (!m.dead && !m.rage) E().free(m); pinOn(w, w.name, money(half) + " of it is not yours."); keep(); return; }
     if (K.gone(m) && !m.dead) { const n = person(L.name); if (n) { L.mark = n; wire(n); n.cash = Math.max(n.cash | 0, q.sum); } else if ((L.goneT = (L.goneT || 0) + d) > 20) { msg(w.name, "Left town, they say. Forget it."); end("left town"); } return; }
     if (L.owe && L.owe.said === 1 && hyp(m.pos, P().pos) > 10) { L.owe.said = 0; if (!m.rage) E().free(m); } if (t > 2) { msg(w.name, "Forget it. I found somebody who gets it."); end("too late"); }
