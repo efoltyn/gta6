@@ -4042,7 +4042,7 @@
     this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
     this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._matSwapN = this._prevLaneIdx = this._sleep =
     this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
-    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farPass = this._home = this._proxyRec = this._wasShed =
+    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._home = this._proxyRec = this._wasShed =
     this._kerbParked = this._lotParked = this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned =
     this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
     this._luck = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp =
