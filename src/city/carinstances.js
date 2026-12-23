@@ -1211,8 +1211,9 @@
     }
   }
 
-  // Is this proxy still exactly the car it was captured from?
-  function stillExact(rec) {
+  // Is this proxy still exactly the car it was captured from? `deep`: down to each of its pieces (a lamp
+  // lit, a dent), sixty things a car: every picture within 30 m, further off one in four.
+  function stillExact(rec, deep) {
     const c = rec.car, grp = c.group;
     if (!grp || grp.visible !== false || !grp.parent || c.dead) return false;
     if (!rec.mover) {
@@ -1225,6 +1226,7 @@
     const sl = CBZ.cityCarSleepable;
     if (!rec.mover && sl && !sl(c)) return false;
     if (rec.mover && moverRefused(c, carDist2(c))) return false;
+    if (!deep) return true;
     const H = rec.hid;
     for (let i = 0; i < H.length; i++) if (H[i].visible !== false) return false;
     const E = rec.entries;
@@ -1313,7 +1315,7 @@
       // 1,100+ raw meshes for 10 seconds; only flashing lightbars (4+ swaps in
       // 60 frames) back off to 120 frames.
       _rekeyMiss = false; _matSwap = false;
-      if (!stillExact(rec)) {
+      if (!stillExact(rec, ((frame + i) & 3) === 0 || carDist2(c) < 900)) {
         release(c);
         if (_rekeyMiss) {
           c._proxyRetry = frame + 3;

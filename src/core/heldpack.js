@@ -402,13 +402,18 @@
       const idle = now - d.at; if (idle > 300 && leave(d, idle)) off++;
     }
   }
+  let waited = 0;
   function frame(dt) {
     if (!on()) return;
     if (CARD) CARD.t = tick();
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && !M.tight && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
-    if (play) { played++; walk(t0 + (late ? 0.1 : 0.3)); if (!late || !(played & 7)) sweep(); }
+    if (play) played++;
+    // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
+    // takes one step in three for all it has to do, unless half of what may wait is waiting)
+    if (late && play && freshB < BACKLOG / 2 && (++waited % 3)) return;
+    if (play) { walk(t0 + (late ? 0.1 : 0.3)); if (!late || !(waited % 12)) sweep(); }
     work(t0 + (CBZ.cardUp ? 8 : late ? 0.2 : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }
