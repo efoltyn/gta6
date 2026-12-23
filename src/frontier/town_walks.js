@@ -47,6 +47,10 @@
     "GATE NEWS & TOBACCO":{hours:[7.5,19],busy:at([[7.6,10.4,"QUEUE",4],[12,13.4,"QUEUE",3]])},                              // (the papers, and Nell from ten)
     "THE HIRING HALL":{hours:[12,19],busy:at([[12.4,13.9,"QUEUE",6],[13.9,17,"SMOKE",3]])},                                    // (Holub sits there from one)
   };
+  // WHEN A SHOP IS OPEN: [from, till], till past midnight as a small number; null = always. The one table: whoever shuts the doors (city/shopnight.js:
+  // CBZ.shopHours(kind,name)) is asked first, so nobody walks to a door that is locked.
+  F.hoursOf=(kind,name)=>{let h;try{h=C.shopHours&&C.shopHours(kind,name);}catch(e){}return h!==undefined&&h!==false?h:OWN[name]&&OWN[name].hours||HOURS[kind]||null;};
+  F.shopOpen=(kind,name,h)=>{const q=F.hoursOf(kind,name);if(h==null)h=C.citySunHour?C.citySunHour():12;return !q||(q[0]<q[1]?h>=q[0]&&h<q[1]:h>=q[0]||h<q[1]);};
   F.weekday=()=>((C.dayCount?C.dayCount()|0:0)+1)%7;                                                                      // (0 is Monday)
   // a school: the break and noon in its yard, and out through the gate at three to whoever is waiting there
   const schoolDay=f=>h=>F.weekday()<5?f(h):null;
@@ -118,7 +122,7 @@
     for(const [a,b,k] of edges)if(!k){const r=root(a);len.set(r,(len.get(r)||0)+Math.hypot(nodes[a][0]-nodes[b][0],nodes[a][1]-nodes[b][1]));}
     const keep=edges.filter(([a])=>(len.get(root(a))||0)>=70),now=new Map(),N=[],to=k=>{if(!now.has(k)){now.set(k,N.length);N.push(nodes[k]);}return now.get(k);};
     const E=keep.map(([a,b,k,r])=>[to(a),to(b),k,r]);
-    const doors=lay.lots.map(l=>Object.assign({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,kind:l.pick.shopKind||null,home:l.pick.lotKind==="home",name:l.pick.name||"",street:l.street,hours:HOURS[l.pick.shopKind]||null,busy:BUSY[l.pick.shopKind]||null},OWN[l.pick.name]));
+    const doors=lay.lots.map(l=>Object.assign({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,kind:l.pick.shopKind||null,home:l.pick.lotKind==="home",name:l.pick.name||"",street:l.street,busy:BUSY[l.pick.shopKind]||null},OWN[l.pick.name],{hours:F.hoursOf(l.pick.shopKind,l.pick.name)}));
     const D=lay.def,[,X,Z]=F.places[i],places=D.school?school(D,X,Z):[];
     for(const [x,z] of D.stops||[])for(const d of [-1.4,1.6])places.push({type:"bus",x:X+x+d,z:Z+z,name:"the coach stop",busy:at([[6,21,"BUS",3]])});
     return made[i]={nodes:N,edges:E,rings,doors,places};
