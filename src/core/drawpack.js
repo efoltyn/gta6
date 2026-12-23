@@ -222,7 +222,8 @@
       if (r > b[u + 3]) b[u + 3] = r;
       const q = c * 6, e = pI[o + 3]; for (let j = 0; j < 3; j++) { const v = pI[o + j]; if (v - e < B[q + j]) B[q + j] = v - e; if (v + e > B[q + 3 + j]) B[q + 3 + j] = v + e; }
     }
-    C.own = NOBODY; rec.C = C; rec.of = Int32Array.from(pC.subarray(0, n));      // (a pool's owner says himself how far his things are seen) rec.n = n; rec.k = -1; rec.epoch = -1;
+    C.own = NOBODY; rec.C = C; rec.of = Int32Array.from(pC.subarray(0, n));      // (a pool's owner says himself how far his things are seen)
+    rec.n = n; rec.k = -1; rec.epoch = -1;
     rec.W = plain ? null : W.elements.slice();
     return true;
   }
