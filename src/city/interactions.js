@@ -1836,7 +1836,8 @@
     const nm = t.name || (t.data && t.data.name) || "";
     if (ask) {
       const his = ask.t === t && r ? set.slice(0, 3) : [];
-      const who = roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
+      // (who has something of his own to say is called by his name if you know it, and by nothing if you do not: "a woman with a truck" one can see)
+      const who = ask.own && !ask.desk ? (ask.t.nameKnown && ask.t.name) || "" : roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
       H.dock.show(ask.set.concat(his), { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
     }
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined });
