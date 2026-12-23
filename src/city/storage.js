@@ -349,6 +349,15 @@
     }
     return false;
   }
+  // (the lots and roads round a place are laid beside each other as numbers once, by the first who asks: a search goes through
+  // three hundred of them for each of some thousand candidates, 58 ms in one frame, looks/r111/v61)
+  function hitRects(ob, r) {
+    const L = ob.rects; let B = ob.box;
+    if (!B || ob.boxN !== L.length) { B = ob.box = new Float64Array(L.length * 4); ob.boxN = L.length; for (let i = 0, q = 0; i < L.length; i++, q += 4) { const a = L[i]; B[q] = a.minX; B[q + 1] = a.maxX; B[q + 2] = a.minZ; B[q + 3] = a.maxZ; } }
+    const x0 = r.minX, x1 = r.maxX, z0 = r.minZ, z1 = r.maxZ;
+    for (let q = 0, n = L.length * 4; q < n; q += 4) if (B[q + 1] > x0 && B[q] < x1 && B[q + 3] > z0 && B[q + 2] < z1) return true;
+    return false;
+  }
   /* WHAT IS ALREADY THERE, within R of a point: every solid the world has
      (CBZ.colliders), every lot, road, narrow region rect (a link road, a
      bridge approach), the beach, the other units, the city's parked
@@ -426,7 +435,7 @@
   }
   function siteClear(ob, r, A0, usePlacement) {
     if (A0 && A0.within) { const w = A0.within; if (r.minX < w.minX || r.maxX > w.maxX || r.minZ < w.minZ || r.maxZ > w.maxZ) return false; }
-    if (hitAny(ob.rects, r)) return false;
+    if (hitRects(ob, r)) return false;
     if (usePlacement && CBZ.placement && CBZ.placement.isFree) { try { if (!CBZ.placement.isFree(r)) return false; } catch (e) {} }
     if (hitSolid(ob, r)) return false;
     return groundOk(r);
