@@ -787,7 +787,8 @@
   function syncWords(hb) {
     const TL = CBZ.touchLayout; if (!TL || !TL.wordPlace) return; const W = innerWidth, H = innerHeight, seat = document.body.classList.contains("tveh-on"), fire = seat ? null : rectOf("tfire");
     let deck = null; if (seat) { deck = []; for (const q of document.querySelectorAll("#tveh .tvbtn, #tvDial, #tvStores")) { const r = visibleRect(q); if (r) deck.push({ x: r.left, y: r.top, w: r.width, h: r.height }); } }
-    const ex = document.getElementById("tExit"), er = ex && ex.style.display !== "none" ? ex.getBoundingClientRect() : null, exit = er && er.width > 0 ? { x: er.left, y: er.top, w: er.width, h: er.height } : null;      // (under a question it is not to be seen, and its place is still the place)
+    const ex = document.getElementById("tExit"), er = ex && ex.style.display !== "none" ? ex.getBoundingClientRect() : null, exit0 = er && er.width > 0 ? { x: er.left, y: er.top, w: er.width, h: er.height } : null; const fu = seat && exit0 ? rectOf("cCluster") : null, exit = fu && fu.y < exit0.y && fu.y + fu.h > exit0.y - 40 && fu.x + fu.w > exit0.x ? { x: exit0.x, y: fu.y, w: exit0.w, h: exit0.y + exit0.h - fu.y } : exit0;      // (the tank's gauge rides on the way out: the words stand over both)
+         // (under a question it is not to be seen, and its place is still the place)
     if (!seat && !fire && footP && footP.W === W && footP.H === H && !exit) place = footP;          // (at his desk the round buttons are gone: the words stay where they are)
     else { place = Object.assign(TL.wordPlace({ W: W, H: H, fire: fire, deck: deck, exit: exit, bar: hb ? { x: hb.left, y: hb.top, w: hb.width, h: hb.height } : null }), { W: W, H: H }); if (!seat && fire && !exit) footP = place; }
     const S = document.documentElement.style, a = W - place.x + "px", b = H - place.y + "px"; if (S.getPropertyValue("--wc-right") !== a) S.setProperty("--wc-right", a); if (S.getPropertyValue("--wc-bottom") !== b) S.setProperty("--wc-bottom", b);
@@ -799,7 +800,7 @@
   CBZ.byThumb = {
     come: function (el) { const S = document.documentElement.style; for (const k of HELD) { const v = S.getPropertyValue(k); if (v) el.style.setProperty(k, v); else el.style.removeProperty(k); } },
     // (another corner altogether: he has sat down, or the glass was turned)
-    moved: function (el) { const S = document.documentElement.style; for (const k of HELD) if (Math.abs(parseFloat(S.getPropertyValue(k)) - parseFloat(el.style.getPropertyValue(k))) > 40) return true; return false; },
+    moved: function (el) { const S = document.documentElement.style, lim = document.body.classList.contains("tveh-on") ? 6 : 40; for (const k of HELD) if (Math.abs(parseFloat(S.getPropertyValue(k)) - parseFloat(el.style.getPropertyValue(k))) > lim) return true; return false; },      // (in a seat the way out finds its own place a moment later, and lay on the word that had come first)
     go: function (el) { for (const k of HELD) el.style.removeProperty(k); },
   };
   function syncTouchFloor() {
