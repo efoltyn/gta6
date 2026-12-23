@@ -1113,7 +1113,7 @@
       }
     };
     I.registerZone({
-      id: "address-podium", kind: "addresspodium", radius: 1.6, prio: 17,
+      id: "address-podium", kind: "addresspodium", radius: 1.6, prio: 17, thumb: true,
       find: function (px, pz) {
         if (A.live || !seat()) return null;
         const q = podium(), P = player();

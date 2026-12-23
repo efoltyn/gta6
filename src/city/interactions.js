@@ -1688,6 +1688,25 @@
     }
     return askDock.v;
   }
+  /* A THING WITH WORDS OF ITS OWN. A phone draws no card (detectTail: "the world is the button"), so what stood on one, "Haul
+     $900" at a skipper's chart table, "Step out" at a balcony door, "Open the cupboard" with a crowd behind him, was there for
+     a finger that knew where to tap, and for nobody else. A zone with `thumb: true` has its words by the thumb while one stands
+     at it and does not turn his back on it; `thumb: "armed"` with a gun in the hand as well. (A ride has its own button.) */
+  const thingDock = { gen: -1, v: null };
+  function thingNear() {
+    if (thingDock.gen === scanGen) return thingDock.v;
+    thingDock.gen = scanGen; thingDock.v = null;
+    let ctx = null, bd = 1e9; const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), P = CBZ.player && CBZ.player.pos;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i], z = c.zone; if (!z || !z.thumb || c.gunpoint || !c.t) continue;
+      const tx = c.t.pos ? c.t.pos.x : c.t.x, tz = c.t.pos ? c.t.pos.z : c.t.z, d = P && tx != null ? Math.hypot(tx - P.x, tz - P.z) : c.d, s = d - (c.base || 0) * 0.02; if (s >= bd) continue;
+      if (P && tx != null && d > 0.9 && ((tx - P.x) * fx + (tz - P.z) * fz) / d < -0.35) continue;
+      ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
+      const L = (pool || []).filter(function (o) { return !o.speak && !isRide(o); }).slice(0, 5); if (!L.length) continue;
+      bd = s; thingDock.v = { d: d, armed: z.thumb === "armed", name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: esc(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; }) };
+    }
+    return thingDock.v;
+  }
   // the body verbs for `t` (a man the hands found down), else the nearest body the scan found
   function bodyVerbsFor(t) {
     if (bodyDock.gen === scanGen && (!t || bodyDock.t === t)) return bodyDock;
@@ -1755,6 +1774,9 @@
       let A = null; try { A = CBZ.campaignUI && CBZ.campaignUI.replies ? CBZ.campaignUI.replies() : null; } catch (e) { A = null; }
       if (A && A.labels && A.labels.length) { handsDockOff(); return; }
     }
+    // (who asks him something is nearer than the thing: he comes first)
+    const thing = !inHands && !P.driving ? thingNear() : null;
+    if (thing && (!gunUp || thing.armed) && !((P._fighting || 0) > 0) && !(asks && asks.cand.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
       r = H.near();
       // HIS OWN PEOPLE STAND CLOSE TO HIM ALL DAY: the four big buttons lay over
