@@ -322,7 +322,9 @@
         { id: "showcar-buy", slot: "e", prio: 7, label: function (rec) { return "Buy " + fmt$(priceOf(rec)); },
           canShow: function (rec) { return !(rec.soldT > 0) && !!salesman(rec.lot); }, onSelect: buy },
         { id: "showcar-finance", prio: 5, label: function (rec) { const o = note(rec); return "Finance " + fmt$(o ? o.payment : 0); },
-          canShow: function (rec) { return !(rec.soldT > 0) && !!salesman(rec.lot) && funds() < priceOf(rec) && !!note(rec); }, onSelect: finance },
+          canShow: function (rec) { return !(rec.soldT > 0) && !!salesman(rec.lot) && funds() < priceOf(rec) && !!note(rec); }, onSelect: function () {},
+          // the terms are an offer: Accept / Reject, standing on the car alone
+          next: function (rec) { return [{ id: "showcar-finance-yes", label: "Accept", fn: function () { finance(rec); } }, { id: "showcar-finance-no", label: "Reject" }]; } },
       ],
     });
   }

@@ -1101,19 +1101,35 @@
   function mirrorVerbs() {
     const asIs = function (s) { const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s); return s; };
     const out = [];
-    for (let n = 0; n < 10; n++) {
-      out.push({ id: "clothes-own-" + n, wheel: true, prio: 3,
-        canShow: (s) => s.kind === "mirror" && !!mirrorRows()[n],
-        label: () => { const r = mirrorRows()[n]; return r ? asIs((r.worn ? "Take off the " : "Put on the ") + r.label) : ""; },
-        onSelect: () => {
-          const r = mirrorRows()[n]; _mirAt = -1;
-          if (!r) return;
-          if (r.worn) { if (CBZ.cityUnwear) CBZ.cityUnwear(r.visualId); }
-          else if (CBZ.cityWear) CBZ.cityWear(r.visualId);
-        } });
+    /* CHANGE: the mirror asks what part of him (Top / Trousers / Neck), then his own pieces; three words at the most at every
+       step; by what they are past that. */
+    const GROUPS = [["Top", { shirt: 1, jacket: 1, outfit: 1 }], ["Trousers", { legs: 1 }], ["Accessories", { neck: 1 }]];
+    const piece = (r) => ({ id: "clothes-own-" + r.visualId, label: asIs((r.worn ? "Take off the " : "Put on the ") + r.label),
+      fn: () => { _mirAt = -1; if (r.worn) { if (CBZ.cityUnwear) CBZ.cityUnwear(r.visualId); } else if (CBZ.cityWear) CBZ.cityWear(r.visualId); } });
+    // three at the most: by what they are (Shirts / Jackets / Ties), and past that by the alphabet ("Navy to Tan")
+    const bits = (L) => {
+      if (L.length <= 3) return L.map(piece);
+      const n = Math.ceil(L.length / 3), C = []; L = L.slice().sort((a, b) => String(a.label).localeCompare(b.label));
+      for (let i = 0; i < L.length; i += n) C.push(L.slice(i, i + n));
+      return C.map((c) => (c.length === 1 ? piece(c[0]) : { id: "clothes-range-" + c[0].visualId, label: String(c[0].label).split(" ")[0] + " to " + String(c[c.length - 1].label).split(" ")[0], next: () => bits(c) }));
+    };
+    const sub = (id, label, P, parts) => {
+      if (P.length <= 3 || parts.length < 2) return P.length === 1 ? piece(P[0]) : { id: id, label: label, next: () => bits(P) };
+      return { id: id, label: label, next: () => parts.map((q) => sub(id + "-" + q[0].toLowerCase(), q[0], q[1], [])) };
+    };
+    function changeSet() {
+      const rows = mirrorRows().slice(), W = [];
+      for (const G of GROUPS) {
+        const P = rows.filter((r) => G[1][r.slot] || (G[0] === "Accessories" && !GROUPS.some((H) => H[1][r.slot]))); if (!P.length) continue;
+        const parts = G[0] === "Top" ? [["Shirts", P.filter((r) => r.slot === "shirt")], ["Jackets", P.filter((r) => r.slot !== "shirt")]].filter((q) => q[1].length) : G[0] === "Accessories" ? [["Ties", P.filter((r) => r.slot === "neck")], ["Shoes and the rest", P.filter((r) => r.slot !== "neck")]].filter((q) => q[1].length) : [];
+        W.push(sub("clothes-group-" + G[0].toLowerCase(), G[0], P, parts));
+      }
+      return W;
     }
+    out.push({ id: "clothes-change", slot: "e", prio: 5, label: "Change",
+      canShow: (s) => s.kind === "mirror" && !!mirrorRows().length, onSelect: () => {}, next: () => changeSet() });
     const tuxSlot = (S) => { const t = S.tux; return { store: S, name: t.name, visualId: t.visualId, label: tuxLabel(t) }; };
-    out.push({ id: "clothes-tux", wheel: true, prio: 2,
+    out.push({ id: "clothes-tux", slot: "e", prio: 4,
       canShow: (s) => s.kind === "mirror" && !!(s.store && s.store.tux),
       label: (s) => {
         const t = s.store.tux;

@@ -1246,6 +1246,15 @@
     kind.m = m; voyage = kind; offWeGo("Then we run her down. God help us.");
   }
 
+  // what the water offers on its own: fish, a wreck to salvage, a prize to raid
+  function seaWords() {
+    const L = [];
+    if (voyage || !offers) return L;
+    if (offers.fish) L.push({ id: "cv-fish", label: "Fish", fn: function () { if (offers && offers.fish) startFish(offers.fish); } });
+    if (offers.salvage) L.push({ id: "cv-salvage", label: "Salvage " + money(offers.salvage.pay), fn: function () { if (offers && offers.salvage) startSalvage(offers.salvage); } });
+    if (offers.raid) L.push({ id: "cv-raid", label: "Raid", bad: true, fn: function () { if (offers && offers.raid) startRaid(offers.raid); } });
+    return L;
+  }
   /* ---- the chart table zone: the option LIST is the whole board ---------- */
   let zonesWired = false;
   function wireZones() {
@@ -1254,7 +1263,7 @@
     const I = CBZ.interactions;
 
     I.registerZone({
-      id: "captain-chart", kind: "chartTable", radius: 2.6, thumb: true, more: true,
+      id: "captain-chart", kind: "chartTable", radius: 2.6, thumb: true, three: true,
       find: function (px, pz) {
         if (!on() || C.CAPTAIN_VOYAGES === false || !boat || !chartGrp) return null;
         if (CBZ.player && CBZ.player.driving) return null;
@@ -1267,6 +1276,8 @@
         if (firstMission && firstMission.alive && firstMission.alive()) { try { firstMission.complete(); } catch (e) {} firstMission = null; }
         return { x: w.x, z: w.z, name: "Chart table" };
       },
+      /* THE CHART TABLE SAYS THREE WORDS (owner, 2026-12-23: one word leads to the next): Charter (a fare: a passenger on the quay) /
+         Haul (a cargo) / Sea -> Fish, Salvage, Raid (what the water itself offers). A single one of those stands on its own. */
       options: [
         { id: "cv-charter", slot: "e",
           canShow: function () { return !voyage && offers && !!offers.charter; },
@@ -1276,18 +1287,11 @@
           canShow: function () { return !voyage && offers && !!offers.cargo; },
           label: function () { const o = offers.cargo; return "Haul " + money(o.pay); },
           onSelect: function () { if (offers && offers.cargo) startCargo(offers.cargo, false); } },
-        { id: "cv-fish", slot: "j",
-          canShow: function () { return !voyage && offers && !!offers.fish; },
-          label: function () { return "Fish"; },
-          onSelect: function () { if (offers && offers.fish) startFish(offers.fish); } },
-        { id: "cv-salvage", slot: "k",
-          canShow: function () { return !voyage && offers && !!offers.salvage; },
-          label: function () { return "Salvage " + money(offers.salvage.pay); },
-          onSelect: function () { if (offers && offers.salvage) startSalvage(offers.salvage); } },
-        { id: "cv-raid", slot: "l", bad: true,
-          canShow: function () { return !voyage && offers && !!offers.raid; },
-          label: function () { return "Raid"; },
-          onSelect: function () { if (offers && offers.raid) startRaid(offers.raid); } },
+        { id: "cv-sea", slot: "j",
+          canShow: function () { return seaWords().length > 0; },
+          label: function () { const L = seaWords(); return L.length === 1 ? L[0].label : "Sea"; },
+          onSelect: function () { const L = seaWords(); if (L.length === 1) L[0].fn(); },
+          next: function () { const L = seaWords(); return L.length > 1 ? L : null; } },
         { id: "cv-none", slot: "e",
           canShow: function () { return false; },   // "nothing on the board" is a status, not a button
           label: function () { return "Wait"; },
