@@ -28,8 +28,9 @@
        button, verb chip or the wheel whose box crosses the handset is hidden
        (coverHud), the handset stands above the hotbar, and the voice on the
        line is drawn beside it (CBZ.phoneScreenRect, systems/speech.js).
-   Apps: News, Calls (opens on the call log), Holler, and the Map (which is the full map). All the
-   logic is city/phone_apps.js; this file only draws it and routes input.
+   Apps: News, Calls (opens on the call log), Holler (city/holler_screen.js draws it), and the Map
+   (which is the full map). The logic is city/phone_apps.js and city/holler.js; this file draws and
+   routes input.
 
    KEYS: P take out / put away, Esc back (home: put away).
 
@@ -253,7 +254,7 @@
     syncCamFeed(null);
     if (VIEW) VIEW.visible = false;
     ST.drag = null;
-    if (CBZ.isMobileDevice) clearThumbCache();
+    if (CBZ.isMobileDevice) { clearThumbCache(); if (CBZ.hollerScreen) CBZ.hollerScreen.clear(); }
     releaseCanvas();
     if (relock !== false && CBZ.requestLock && g.state === "playing" && !CBZ.touchMode && !(CBZ.fullMap && CBZ.fullMap.active)) {
       try { CBZ.requestLock(); } catch (e) {}
@@ -304,10 +305,10 @@
     return out;
   }
   let _clipTop = HEAD_Y;
-  function hit(x, y, w, h, fn, clip) {
+  function hit(x, y, w, h, fn, clip, word) {
     const ct = typeof clip === "number" ? clip : (clip ? _clipTop : 0);
     if (clip && (y + h < ct || y > BAR_Y)) return;
-    ST.hits.push({ x: x, y: y, w: w, h: h, fn: fn, clip: !!clip, clipTop: ct });
+    ST.hits.push({ x: x, y: y, w: w, h: h, fn: fn, clip: !!clip, clipTop: ct, word: word || null });
   }
   function clockText() {
     let h = 12;
@@ -339,6 +340,7 @@
   }
   function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.dirty = true; }
   function setApp(a) {
+    if (a === "social" && CBZ.hollerScreen) CBZ.hollerScreen.open(CBZ.holler && CBZ.holler.live().on ? "live" : "home");
     ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.dirty = true;
     const Ap = A(); if (Ap && Ap.markRead) Ap.markRead(a);
   }
@@ -375,11 +377,10 @@
     ctx.restore();
   }
   function iconHoller(x, y, s) {
-    ctx.fillStyle = "#fff";
-    rr(x + s * 0.18, y + s * 0.24, s * 0.64, s * 0.42, s * 0.12); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(x + s * 0.32, y + s * 0.62); ctx.lineTo(x + s * 0.28, y + s * 0.8); ctx.lineTo(x + s * 0.47, y + s * 0.64); ctx.fill();
-    ctx.fillStyle = C.blue;
-    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + s * (0.36 + i * 0.14), y + s * 0.45, s * 0.04, 0, Math.PI * 2); ctx.fill(); }
+    // a shout: a mouth, and what goes out of it
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x + s * 0.3, y + s * 0.5, s * 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = s * 0.075; ctx.lineCap = "round";
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + s * 0.3, y + s * 0.5, s * (0.22 + i * 0.14), -0.72, 0.72); ctx.stroke(); }
   }
   function iconMap(x, y, s) {
     ctx.fillStyle = "#f3e7c9";
@@ -524,7 +525,7 @@
     const tiles = [
       { id: "news", label: "News", col: "#b3261e", icon: iconNews, n: un.news },
       { id: "calls", label: "Calls", col: C.green, icon: iconCalls, n: un.calls },
-      { id: "social", label: "Holler", col: C.blue, icon: iconHoller, n: un.social },
+      { id: "social", label: "Holler", col: "#ff5a36", icon: iconHoller, n: un.social },
       { id: "map", label: "Map", col: "#2f6b4f", icon: iconMap, n: 0 },
       { id: "zillow", label: "Zillow", col: "#0f62fe", icon: iconZillow, n: 0 },
       { id: "carvana", label: "Carvana", col: "#00a8c6", icon: iconCarvana, n: 0 },
@@ -572,27 +573,23 @@
     return function (y) { font(28, "500"); ctx.fillStyle = C.dim; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(t, CW / 2, y + 120); return 200; };
   }
 
+  /* NEWS: the stories of News One, the newest over the whole width with its
+     picture, the others under it, each with the place or the face it is about. */
+  function newsAgo(t) { return t < 90 ? "Just now" : t < 3600 ? Math.round(t / 60) + " min" : Math.floor(t / 3600) + " h"; }
+  function framed(im, x, y, w, h, r) { ctx.save(); rr(x, y, w, h, r); ctx.clip(); ctx.fillStyle = "#1d2636"; ctx.fillRect(x, y, w, h); if (im) { const k = Math.max(w / im.width, h / im.height), sw = w / k, sh = h / k; ctx.drawImage(im, (im.width - sw) / 2, (im.height - sh) * (im.height > im.width * 0.9 ? 0.2 : 0.5), sw, sh, x, y, w, h); } ctx.restore(); }
   function drawNews() {
-    header("News");
-    const Ap = A(), items = Ap ? Ap.news() : [];
-    const rows = items.length ? items.map(function (s) {
+    const Ap = A(), items = Ap ? Ap.news() : [], HS = CBZ.hollerScreen, tag = function (s, x, y) { font(20, "800"); ctx.fillStyle = s.breaking ? C.red : C.amber; ctx.textAlign = "left"; ctx.textBaseline = "top"; const t = s.breaking ? "Breaking" : s.cat ? s.cat.charAt(0) + s.cat.slice(1).toLowerCase() : "News"; ctx.fillText(t, x, y); const w = ctx.measureText(t).width; if (s.age != null) { font(20, "500"); ctx.fillStyle = C.dim; ctx.fillText(newsAgo(s.age), x + w + 14, y); } };
+    header("News One");
+    const rows = items.length ? items.map(function (s, i) {
       return function (y) {
-        let h = 18;
-        if (s.cat || s.breaking) {
-          font(20, "800"); ctx.fillStyle = s.breaking ? C.red : C.amber; ctx.textAlign = "left"; ctx.textBaseline = "top";
-          ctx.fillText((s.breaking ? "BREAKING  " : "") + (s.cat || ""), 32, y + h); h += 32;
-        }
-        font(32, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
-        const L = lines(s.h, CW - 64, 3);
-        L.forEach(function (l) { ctx.fillText(l, 32, y + h); h += 40; });
-        if (s.sub) {
-          font(25, "500"); ctx.fillStyle = C.dim;
-          const L2 = lines(s.sub, CW - 64, 2);
-          L2.forEach(function (l) { ctx.fillText(l, 32, y + h + 2); h += 32; });
-        }
-        h += 18;
-        ctx.fillStyle = C.line; ctx.fillRect(32, y + h - 1, CW - 64, 2);
-        return h;
+        const pic = HS && s.story ? HS.story(s.story) : null, big = i === 0 && pic; let h = 16;
+        if (big) { framed(pic.cv, 24, y + h, CW - 48, 250, 20); h += 266; }
+        const w = CW - 56 - (pic && !big ? 150 : 0), x = 28; tag(s, x, y + h); h += 30;
+        font(big ? 36 : 28, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top"; const lh = big ? 43 : 35;
+        lines(s.h, w, 3).forEach(function (l) { ctx.fillText(l, x, y + h); h += lh; });
+        if (s.sub) { font(24, "500"); ctx.fillStyle = C.dim; lines(s.sub, w, 2).forEach(function (l) { ctx.fillText(l, x, y + h + 2); h += 31; }); }
+        if (pic && !big) { framed(pic.cv, CW - 24 - 134, y + 20, 134, 108, 14); h = Math.max(h, 134); }
+        h += 18; ctx.fillStyle = C.line; ctx.fillRect(28, y + h - 1, CW - 56, 2); return h;
       };
     }) : [emptyRow("Nothing yet.")];
     list("news", rows);
@@ -663,58 +660,13 @@
     list("calls", rows);
   }
 
-  function ago(s) {
-    s = Math.max(0, +s || 0);
-    return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h";
-  }
-  function drawSocial() {
-    header("Holler");
-    const Ap = A();
-    const opts = Ap ? Ap.postOptions() : [];
-    const posts = Ap ? Ap.feed() : [];
-    const rows = [];
-    opts.forEach(function (o) {
-      rows.push(function (y) {
-        const h = 84;
-        ctx.fillStyle = "rgba(61,139,255,.16)"; rr(28, y + 8, CW - 56, h - 16, 18); ctx.fill();
-        ctx.strokeStyle = "rgba(61,139,255,.55)"; ctx.lineWidth = 2; rr(28, y + 8, CW - 56, h - 16, 18); ctx.stroke();
-        font(27, "700"); ctx.fillStyle = "#cfe1ff"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-        ctx.fillText(lines(o.label, CW - 110, 1)[0] || "", 52, y + h / 2);
-        hit(28, y + 8, CW - 56, h - 16, function () {
-          const r = Ap.post(o.id);
-          if (r && !r.ok) { ST.toast = r.why; ST.toastUntil = (ST.clock || 0) + 3.5; }
-          ST.scroll.social = 0; ST.dirty = true;
-        }, true);
-        return h;
-      });
-    });
-    if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
-      const t = ST.toast;
-      rows.push(function (y) { font(23, "600"); ctx.fillStyle = C.red; ctx.textAlign = "left"; ctx.textBaseline = "top"; const L = lines(t, CW - 64, 2); L.forEach(function (l, i) { ctx.fillText(l, 32, y + 6 + i * 30); }); return 16 + L.length * 30; });
-    }
-    if (opts.length) rows.push(function (y) { ctx.fillStyle = C.line; ctx.fillRect(0, y + 10, CW, 4); return 22; });
-    if (!posts.length) rows.push(emptyRow("Quiet out there."));
-    posts.forEach(function (p) {
-      rows.push(function (y) {
-        const x0 = p.reply ? 60 : 0;
-        avatar(x0 + 62, y + 52, 28, p.name, kindColor(p.kind));
-        const tx = x0 + 104, tw = CW - 32 - tx;
-        font(25, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
-        ctx.fillText(lines(p.name, tw, 1)[0] || "", tx, y + 20);
-        font(21, "500"); ctx.fillStyle = C.dim;
-        ctx.fillText(lines(p.handle + "  " + ago(p.age), tw, 1)[0] || "", tx, y + 52);
-        font(27, "500"); ctx.fillStyle = "#dfe5ee";
-        const L = lines(p.text, tw, 5);
-        const ty = y + 86;
-        L.forEach(function (l, i) { ctx.fillText(l, tx, ty + i * 35); });
-        const h = (ty - y) + L.length * 35 + 22;
-        ctx.fillStyle = C.line; ctx.fillRect(tx, y + h - 1, tw, 2);
-        return h;
-      });
-    });
-    list("social", rows);
-  }
-
+  /* HOLLER draws itself (city/holler_screen.js): this is what it gets of the
+     telephone, its canvas, its letters, its touch and its live picture. */
+  const UI = {
+    get ctx() { return ctx; }, font: font, rr: rr, lines: lines, hit: hit, VP: CAM_VP,
+    list: function (top, rows) { listIn("social", top, rows); }, scrollY: function () { return ST.scroll.social; }, scrollTo: function (y) { ST.scroll.social = y; ST.dirty = true; },
+    clock: function () { return ST.clock || 0; }, home: function () { goHome(); }, status: function () { statusBar(); }, feed: function (cam) { syncCamFeed(cam); },
+  };
   /* ON A CALL, laid out like a real phone: who (name, title) and the timer
      at the top, his answers as the phone's own buttons in the middle, and
      the red hang-up ALONE at the bottom. The answers used to stack down from
@@ -1713,7 +1665,7 @@
     else if (ring) { syncCamFeed(null); drawIncoming(ring); }
     else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
     else if (ST.app === "calls") { syncCamFeed(null); drawCalls(); }
-    else if (ST.app === "social") { syncCamFeed(null); drawSocial(); }
+    else if (ST.app === "social" && CBZ.hollerScreen) CBZ.hollerScreen.draw(UI);
     else if (ST.app === "stocks") { syncCamFeed(null); drawStocks(); }
     else if (ST.app === "rounds") { syncCamFeed(null); drawRounds(); }
     else if (ST.app === "zillow") { syncCamFeed(null); drawZillow(); }
@@ -2021,6 +1973,7 @@
         else if (Ap && Ap.conv() && Ap.conv().state === "talk") { Ap.hangup(); paint(); }
         else if (ST.app === "zillow" && ST.zSel) { ST.zSel = null; paint(); }
         else if (ST.app === "carvana" && ST.cSel) { ST.cSel = null; paint(); }
+        else if (ST.app === "social" && CBZ.hollerScreen && CBZ.hollerScreen.back()) paint();
         else if (ST.app !== "home") { goHome(); paint(); }
         else close();
       }
@@ -2094,6 +2047,8 @@
     const moved = ST.app === "zillow" && ST.zSort === "nearest" && !ST.zSel && pos &&
       Math.hypot(pos.x - nearestX, pos.z - nearestZ) >= 1;
     ST.paintT += dt;
+    if (ST.app === "news" && CBZ.hollerScreen && CBZ.hollerScreen.work(dt)) ST.dirty = true;
+    if (ST.app === "social" && CBZ.hollerScreen) { const HS = CBZ.hollerScreen, n = CBZ.holler ? CBZ.holler.changed() : 0; if (HS.work(dt) || n !== ST.hollerN || ST.paintT > 1 / HS.busy()) { ST.hollerN = n; ST.dirty = true; } }
     const live = !!(ST.app === "stocks" || ST.app === "rounds" || moved || ring || (Ap && Ap.conv()));
     const toastDone = !!(ST.toast && (ST.clock || 0) >= ST.toastUntil);
     if (toastDone) { ST.toast = null; ST.dirty = true; }
@@ -2111,7 +2066,7 @@
   };
   // tests: tap a canvas pixel directly, read the hit list, set tab/sort
   CBZ._phoneTap = function (px, py) { if (ST.open) { paint(); return tapAt(px, py); } return false; };
-  CBZ._phoneHits = function () { return ST.hits.map(function (h) { return { x: h.x, y: h.y, w: h.w, h: h.h }; }); };
+  CBZ._phoneHits = function () { return ST.hits.map(function (h) { return { x: h.x, y: h.y, w: h.w, h: h.h, word: h.word }; }); };
   CBZ._phoneState = function () { return { app: ST.app, zTab: ST.zTab, zSort: ST.zSort, zSel: ST.zSel, cTab: ST.cTab, cSort: ST.cSort, cSel: ST.cSel, camTab: ST.camTab, camId: ST.camId }; };
   CBZ._phoneView = function (opts) {
     opts = opts || {};

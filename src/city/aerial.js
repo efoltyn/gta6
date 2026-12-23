@@ -21,7 +21,8 @@
 
    PUBLIC: CBZ.aerial = {
      paint(c, X, Y, W, H, o)     o: { x, z, r (metres across, half), az, h, ir, t,
-                                  mark: {x, z, label}, smoke: [{x, z, k}], live (cars, people), beam: {x, z} }
+                                  mark: {x, z, label}, smoke: [{x, z, k}], live (cars, people), beam: {x, z},
+                                  dist (how far off the eye stands), light (0 night .. 1 day, else as it is now) }
      find(name) -> {x, z} | null where a place of that name is
      name(x, z) -> "Coldwater" | null
      spot(c...) the projection of the last picture: spot(x, z, y) -> [px, py] | null }
@@ -150,7 +151,7 @@
   function hourLight() { const n = CBZ.nightAmount; if (n != null) return 1 - Math.max(0, Math.min(1, n)); const h = CBZ.citySunHour ? +CBZ.citySunHour() : 12; return h < 5 || h > 21 ? 0 : h < 7 ? (h - 5) / 2 : h > 19 ? (21 - h) / 2 : 1; }
 
   function paint(c, X, Y, W, H, o) {
-    const Q = read(o.x, o.z, o.r || 150), ir = !!o.ir, day = hourLight(), t = o.t || 0;
+    const Q = read(o.x, o.z, o.r || 150), ir = !!o.ir, day = o.light != null ? o.light : hourLight(), t = o.t || 0;
     // the light on a thing: by day as it is, at night blue and little; in the heat camera its warmth
     const lit = function (col, k, warm) {
       if (ir) { const g = 38 + (warm || 0) * 190 + (col[0] * 0.3 + col[1] * 0.5 + col[2] * 0.2) * 0.2 * k; return "rgb(" + (g | 0) + "," + (g | 0) + "," + ((g * 1.02) | 0) + ")"; }
@@ -244,7 +245,7 @@
       for (const s of [-0.7, 0.7]) { const h = at(hl, s * hw), b = at(-hl, s * hw); if (pt(h[0], y + 0.8, h[1])) { c.fillStyle = "#fffbe8"; c.fillRect(P[0] - 1, P[1] - 1, 2.4, 2.4); } if (pt(b[0], y + 0.8, b[1])) { c.fillStyle = "#ff3a2c"; c.fillRect(P[0] - 1, P[1] - 1, 2.2, 2.2); } }
     }
     if (law && ((v.siren || 0) > 0 || CBZ.game && CBZ.game.wanted > 0) && pt(p.x, y + 1.9, p.z)) {
-      const on = Math.floor(t * 5) & 1, r = Math.max(3, 5.5 * V.k / P[2]); for (const s of [0, 1]) { const g = c.createRadialGradient(P[0] + (s ? 2 : -2), P[1], 0, P[0] + (s ? 2 : -2), P[1], r); const k = ir ? "255,255,255" : s ? "60,110,255" : "255,50,50", al = (s === on ? 0.95 : 0.12); g.addColorStop(0, "rgba(" + k + "," + al + ")"); g.addColorStop(1, "rgba(" + k + ",0)"); c.fillStyle = g; c.beginPath(); c.arc(P[0] + (s ? 2 : -2), P[1], r, 0, 6.2832); c.fill(); }
+      const on = Math.floor(t * 5) & 1, r = Math.max(3, Math.min(26, 5.5 * V.k / P[2])); for (const s of [0, 1]) { const g = c.createRadialGradient(P[0] + (s ? 2 : -2), P[1], 0, P[0] + (s ? 2 : -2), P[1], r); const k = ir ? "255,255,255" : s ? "60,110,255" : "255,50,50", al = (s === on ? 0.95 : 0.12); g.addColorStop(0, "rgba(" + k + "," + al + ")"); g.addColorStop(1, "rgba(" + k + ",0)"); c.fillStyle = g; c.beginPath(); c.arc(P[0] + (s ? 2 : -2), P[1], r, 0, 6.2832); c.fill(); }
     }
   }
   function man(c, Q, v, ir, day) {

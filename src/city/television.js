@@ -22,10 +22,10 @@
    are filmed in the studio (city/newsstudio.js) when it stands, into one
    picture, and drawn flat until it does.
 
-   BY THE THUMB AND ON THE KEYS. Before a set: "Watch", "Switch it off" (a
+   BY THE THUMB AND ON THE KEYS. Before a set: "Watch", "Turn off" (a
    fixture like a bench or a bed: city/interactions.js, `thumb: "last"`).
    Watching, the lens leans in on the glass (CBZ.hmInspect, the one way to look
-   at something closely) and the words are: next channel, sound, off, enough
+   at something closely) and the words are: next channel, sound, off, leave
    (CBZ.dockWords). A swipe, or A and D, goes through the channels too.
 
    THE SET ITSELF. parts() is the box: a 12 mm bezel, a thicker chin, the back
@@ -326,8 +326,8 @@
       name: function (f) { return f.st.on ? (LIVE.spec ? "On every channel" : BY[f.st.ch].name) : "Television"; },
       verbs: [
         { id: "tv-watch", slot: "e", prio: 3, label: "Watch", canShow: function (f) { return f.st.on && !!CBZ.hmInspect; }, onSelect: function (f) { watch(f.o); } },
-        { id: "tv-on", slot: "e", prio: 3, label: "Switch it on", canShow: function (f) { return !f.st.on; }, onSelect: function (f) { power(f.o, true); } },
-        { id: "tv-off", slot: "f", prio: 2, label: "Switch it off", canShow: function (f) { return f.st.on; }, onSelect: function (f) { switchOff(f.o); } },
+        { id: "tv-on", slot: "e", prio: 3, label: "Turn on", canShow: function (f) { return !f.st.on; }, onSelect: function (f) { power(f.o, true); } },
+        { id: "tv-off", slot: "f", prio: 2, label: "Turn off", canShow: function (f) { return f.st.on; }, onSelect: function (f) { switchOff(f.o); } },
         { id: "tv-mute", slot: "q", prio: 1, label: function (f) { return f.st.mute ? "Sound on" : "Sound off"; }, canShow: function (f) { return f.st.on; }, onSelect: function (f) { sound(f.o, !!f.st.mute); } },
       ],
     });
@@ -337,8 +337,8 @@
       return { name: LIVE.spec ? "On every channel" : BY[st.ch].name, set: [
         { id: "tv-next", label: "Next channel", fn: function () { WATCH.stop(1); } },
         { id: "tv-sound", label: st.mute ? "Sound on" : "Sound off", fn: function () { sound(o, !!st.mute); } },
-        { id: "tv-out", label: "Switch it off", fn: function () { switchOff(o); } },
-        { id: "tv-enough", label: "Enough", fn: leave }] };
+        { id: "tv-out", label: "Turn off", fn: function () { switchOff(o); } },
+        { id: "tv-enough", label: "Leave", fn: leave }] };
     };
     wordsOf.armed = true; (CBZ.dockWords = CBZ.dockWords || []).unshift(wordsOf);
   }

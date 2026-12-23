@@ -38,7 +38,7 @@
    A MASS CASUALTY (entities/crowdstore.js) arrives through the death ledger as
    ONE entry carrying the count; massStory() phrases it.
 
-   PUBLIC: CBZ.news = { push, event, wire, massHeadline, turn, current, breaking,
+   PUBLIC: CBZ.news = { push, on(fn(story)), event, wire, massHeadline, turn, current, breaking,
      age, stories, ambient, around, world, text, audit }
 ============================================================ */
 (function () {
@@ -165,6 +165,7 @@
     const t = N.keys[key];
     return t != null && CLOCK - t < secs;
   }
+  const HEAR = [];                          // whoever wants to know at once (city/holler.js)
   let FROM = null;                          // {x, z} of the event that is being told just now
   function point(d) {
     const p = d && (d.at && typeof d.at === "object" ? d.at : d.pos || d.p || (d.x != null ? d : null));
@@ -197,6 +198,7 @@
     N.stories.push(s);
     if (N.stories.length > 16) N.stories.shift();
     N.pushed++;
+    for (const f of HEAR) { try { f(s); } catch (e) {} }
     if (s.kind === "breaking") {
       N.cur = s; N.curAt = CLOCK; N.breakingUntil = CLOCK + BREAK_HOLD;
       if (opts.phone && CLOCK - N.lastPhone > 60 && CBZ.phoneNotify) {
@@ -773,7 +775,7 @@
   if (typeof CBZ.onUpdate === "function") CBZ.onThird(48.5, tick);
 
   CBZ.news = {
-    push: push,
+    push: push, on: function (f) { if (typeof f === "function") HEAR.push(f); },
     event: event,
     massHeadline: massHeadline,     // the words for a crowdstore.js casualty event
     wire: wire,

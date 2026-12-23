@@ -5,7 +5,7 @@
    OWNER: "PHONE ADDED TO GANG CITY SO PRES CAN SEE NEWS, AND THEN ALSO CALL
    PEOPLE AND THINGS AND DECLARE WAR OVER IN-GAME FAKE TWITTER ETC".
 
-   THREE APPS, ALL REAL:
+   TWO APPS, BOTH REAL:
      NEWS    NEWS ONE's own stories (city/newsroom.js): the same store every
              TV paints, read as a list. Nothing here writes a headline of its
              own; dissent.js, warroom.js, polwar.js, the presidency put them
@@ -31,16 +31,10 @@
              set, when the officers meet, when the troops move; the desk
              phone's own matters (president_office.cellCall) when you are
              away from the desk; a contact with work for you.
-     HOLLER  the social feed (an invented name). Citizens, News One, foreign
-             leaders and gangs post about what actually happened (the
-             presidency bus and the city event ledger). You post from a few
-             options tied to the moment, and the post IS the act: "Declare
-             war on Kesh" declares it (warroom.war with that foe), "Threaten
-             <leader>" moves relations and he answers, "Address the protests"
-             is the address order, "Call out <gang>" provokes them. A big
-             post is a headline on NEWS ONE ("President declares war on Kesh
-             in a post"): every post and call goes out on the presidency bus
-             as "social-post" / "phone-call" with a text field.
+     HOLLER  is city/holler.js. What a ruler says there is done here
+             (decree): "Declare war" declares it (warroom.war with that foe),
+             a threat moves relations and he answers, and it is a headline on
+             NEWS ONE ("social-post" on the presidency bus; a call: "phone-call").
 
    The messages sink is here too: CBZ.cityPhoneNotify (every city system's
    one text channel). News goes to NEWS ONE's wire; a message from a person
@@ -57,7 +51,7 @@
 
    PUBLIC: CBZ.phoneApps = { news, log, missedCount, callBack, missed, pending,
      recents, contacts, call, choose, hangup,
-     conv, ringing, answer, decline, ring, feed, postOptions, post, unread,
+     conv, ringing, answer, decline, ring, unread, land,
      markRead, isPresident, audit } and CBZ.cityPhoneNotify / cityPhoneNews.
 ============================================================ */
 (function () {
@@ -79,8 +73,6 @@
   function day() { try { return CBZ.worldDay ? (CBZ.worldDay() | 0) : 0; } catch (e) { return 0; } }
   function surname(n) { const a = String(n || "").trim().split(/\s+/); return a[a.length - 1] || n; }
   function strHash(s) { s = String(s || ""); let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) & 0x7fffff; return h; }
-  let SEQ = 0;
-  function pick(list, salt) { return list.length ? list[(strHash(String(salt)) + SEQ) % list.length] : null; }
 
   // ---------------------------------------------------------------- world reads
   function W() { return CBZ.warroom || null; }
@@ -158,7 +150,7 @@
   const CONTROL_COPY_RE = /\[[A-Za-z0-9/\- ]{1,8}\]|\b(?:press|click|hold|tap)\b|\bLMB\b|\bRMB\b|Shift\+|\bWASD\b/i;
   const META_COPY_RE = /\b(?:NPC|HUD|UI|reticle|crosshair|respawn(?:ing)?|game over|tutorial|keybind|hotbar|controller|keyboard|mouse|frame ?rate|FPS|first[- ]person|third[- ]person)\b/i;
   const notices = [];            // every accepted notice (tests read CBZ.cityPhoneNews)
-  const UNREAD = { news: 0, calls: 0, social: 0 };
+  const UNREAD = { news: 0, calls: 0 };
   let newsSeen = 0;
   function sender(from, app) {
     const s = clean(from);
@@ -228,7 +220,7 @@
     const out = [];
     for (let i = list.length - 1; i >= 0; i--) {
       const s = list[i];
-      out.push({ h: clean(s.h), sub: clean(s.sub || ""), cat: s.cat || "", breaking: s.kind === "breaking", t: s.t });
+      out.push({ h: clean(s.h), sub: clean(s.sub || ""), cat: s.cat || "", breaking: s.kind === "breaking", t: s.t, age: N.age ? N.age(s) : null, story: s });
     }
     if (!out.length) {
       for (let i = notices.length - 1; i >= 0; i--) if (notices[i].app === "news") out.push({ h: notices[i].text, sub: "", cat: "", breaking: false });
@@ -238,265 +230,23 @@
   function newsCount() { const N = CBZ.news; try { return N && N.audit ? (N.audit().pushed | 0) : 0; } catch (e) { return 0; } }
 
   /* ========================================================================
-     HOLLER: the social feed
+     WHAT WHOEVER RULES SAYS IN PUBLIC (city/holler.js): the post is the act. The
+     fifteen of Frontier do it among themselves by frontier/moves.js; this is the
+     Republic's war room. -> { ok, why, answer() what the other one writes back }
      ======================================================================== */
-  const feed = [];
-  const CITIZENS = [];
-  function citizen(i) {
-    if (!CITIZENS.length) {
-      let rng = null;
-      if (CBZ.seedStream) { try { rng = CBZ.seedStream("phone:holler"); } catch (e) { rng = null; } }
-      if (!rng) { let x = 0x7a11; rng = function () { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; }
-      const F = ["Dana", "Marco", "Keisha", "Tomas", "Priya", "Jake", "Lucia", "Andre", "Mei", "Sam", "Rosa", "Eli"];
-      const L = ["Reyes", "Novak", "Grant", "Okafor", "Lind", "Haas", "Moreno", "Clarke", "Duarte", "Sato", "Kale", "Brooks"];
-      for (let k = 0; k < 12; k++) {
-        let n = null;
-        if (CBZ.cityMintName) { try { n = CBZ.cityMintName(rng, rng() < 0.5 ? "f" : "m"); } catch (e) { n = null; } }
-        if (!n) n = F[(rng() * F.length) | 0] + " " + L[(rng() * L.length) | 0];
-        const p = String(n).split(/\s+/);
-        CITIZENS.push({ name: n, handle: "@" + (p[0][0] + (p[p.length - 1] || "")).toLowerCase().replace(/[^a-z0-9]/g, "") + (k * 7 + 3), kind: "citizen" });
-      }
-    }
-    return CITIZENS[Math.abs(i | 0) % CITIZENS.length];
-  }
-  const PRESS = { name: "News One", handle: "@newsone", kind: "press" };
-  function leaderAuthor(cid) {
-    const L = leaderOf(cid);
-    if (!L) return null;
-    return { name: L.display, handle: "@" + shortName(cid).toLowerCase().replace(/[^a-z]/g, "") + "gov", kind: "leader", cid: cid };
-  }
-  function gangAuthor(gn) { return { name: gn.name, handle: "@" + String(gn.name || "crew").toLowerCase().replace(/[^a-z0-9]/g, ""), kind: "gang", gid: gn.id }; }
-  function youAuthor() {
-    if (isPresident()) return { name: "President " + surname(playerName()), handle: "@president", kind: "you" };
-    const n = playerName();
-    return { name: n, handle: "@" + String(n).toLowerCase().replace(/[^a-z0-9]/g, ""), kind: "you" };
-  }
-  function addPost(author, text, opts) {
-    text = clean(text);
-    if (!author || !text) return null;
-    for (let i = feed.length - 1; i >= 0 && i >= feed.length - 10; i--) {
-      if (feed[i].text === text && CLOCK - feed[i].t < 30) return null;
-    }
-    SEQ++;
-    const p = { id: "h" + SEQ, name: author.name, handle: author.handle, kind: author.kind, text: text, t: CLOCK, day: day(), reply: !!(opts && opts.reply) };
-    feed.push(p);
-    if (feed.length > 40) feed.shift();
-    if (author.kind !== "you") UNREAD.social++;
-    return p;
-  }
-  // a post that lands a few seconds later (a reply, a leader answering)
-  const LATER = [];
-  function later(secs, fn) { LATER.push({ at: CLOCK + secs, fn: fn }); }
-
-  // ---- the world posts about what happened ----
-  function onBus(evt, d) {
-    d = d || {};
-    const me = us();
-    const c = function (k) { return citizen(strHash(evt) + k + SEQ); };
-    // ANY MOMENT MAY CARRY ITS OWN POSTS: [{kind:"press"|"citizen"|"leader", name?, text, cid?}].
-    // The mob, the address and the transfer of power say what people would
-    // post; this is the one place they land, a breath apart.
-    if (Array.isArray(d.holler)) {
-      for (let k = 0; k < d.holler.length && k < 6; k++) {
-        const hp = d.holler[k];
-        if (!hp || !hp.text) continue;
-        const au = hp.kind === "press" ? PRESS : hp.kind === "leader" && hp.cid ? (leaderAuthor(hp.cid) || PRESS)
-          : hp.name ? { name: hp.name, handle: "@" + String(hp.name).toLowerCase().replace(/[^a-z0-9]/g, ""), kind: "citizen" } : c(20 + k);
-        if (k === 0) addPost(au, hp.text);
-        else later(1.5 + k * 1.8, function () { addPost(au, hp.text); });
-      }
-    }
-    switch (evt) {
-      case "war-declared": {
-        const a = d.attackerName ? shortName(d.attacker) : null, b = d.defenderName ? shortName(d.defender) : null;
-        if (!a || !b) return;
-        addPost(PRESS, a + " declares war on " + b + ".");
-        if (d.byPlayer) {
-          addPost(c(1), pick(["Not in my name.", "About time somebody stood up to them.", "My brother ships out tomorrow."], evt + b));
-          const la = leaderAuthor(d.defender);
-          if (la) later(4, function () { addPost(la, a + " will regret this.", { reply: true }); });
-        } else if (d.defender === me) {
-          addPost(c(2), pick(["They attacked us. Stay inside tonight.", "Sirens all over the city."], evt + a));
-        }
-        return;
-      }
-      case "war-ended":
-        if (d.winnerName && d.loserName) addPost(PRESS, "The war between " + shortName(d.winner) + " and " + shortName(d.loser) + " is over.");
-        addPost(c(1), "Thank God it's over.");
-        return;
-      case "airstrike":
-        if (d.label) {
-          addPost(PRESS, "Airstrike on " + d.label + ".");
-          addPost(c(3), pick(["Heard the jets over " + d.label + ". My windows shook.", "Smoke over " + d.label + ". Is everyone ok?"], d.label));
-        }
-        return;
-      case "nuke": {
-        const where = d.label ? " near " + d.label : "";
-        addPost(PRESS, "Nuclear blast" + where + ".");
-        addPost(c(4), "Is this it?");
-        const others = foreignCountries().filter(function (x) { return x.id !== d.attacker && x.id !== d.nation; });
-        const o = others.length ? leaderAuthor(others[SEQ % others.length].id) : null;
-        if (o && d.attackerName) later(5, function () { addPost(o, shortName(d.attacker) + " crossed a line nobody crosses.", { reply: true }); });
-        return;
-      }
-      case "dissent": {
-        const nm = String(d.name || "");
-        if (nm === "unrest") addPost(c(5), pick(["Everyone I know is out on the street tonight.", "Prices up, wages down, and he gives speeches."], nm));
-        else if (nm === "movement") {
-          if (d.leader) addPost({ name: d.leader, handle: "@" + String(d.leader).toLowerCase().replace(/[^a-z]/g, ""), kind: "citizen" }, "We march tomorrow. Bring your neighbors.");
-          addPost(c(6), "Thousands at the rally. This is real.");
-        } else if (nm === "army") addPost(PRESS, "Sources say senior officers met last night without the President.");
-        else if (nm === "coup-armed") { addPost(c(7), "Tanks on the ring road. What is going on?"); addPost(PRESS, d.headline || "Troops on the move."); }
-        else if (nm === "coup") { addPost(PRESS, d.headline || "The army has taken power."); addPost(c(8), "Stay home. Soldiers everywhere."); }
-        else if (nm === "coup-failed") addPost(PRESS, "Coup attempt crushed. The plotters are under arrest.");
-        else if (nm === "coup-split") addPost(PRESS, "The army has split. Fighting reported.");
-        else if (nm === "calm") addPost(c(10), "Quiet night for once.");
-        return;
-      }
-      case "protest":
-        if (d.phase === "start") addPost(c(11), d.groupName ? "The " + d.groupName.toLowerCase() + " are at the Mansion gate. It's packed." : "At the Mansion gate. It's packed.");
-        return;
-      // the President's people (city/president_staff.js)
-      case "dismissal":
-        if (d.headline) addPost(PRESS, d.headline + ".");
-        addPost(c(9), d.role === "general" ? "He fired the General? Something is happening." : pick(["Another one gone.", "Who's left in there?"], evt + d.name));
-        return;
-      case "appointment":
-        if (d.headline && d.ok === false) addPost(PRESS, d.headline + ".");
-        return;
-      case "former": {
-        if (!d.name || !d.text) return;
-        const who = { name: d.name, handle: "@" + String(d.name).toLowerCase().replace(/[^a-z]/g, ""), kind: "citizen" };
-        addPost(who, d.text);
-        if (d.kind === "leak" && d.headline) addPost(PRESS, d.headline + ".");
-        return;
-      }
-      case "speech":
-        if (+d.approvalDelta > 0.5) addPost(c(12), "Good speech. Didn't expect that.");
-        else if (+d.approvalDelta < -0.5) addPost(c(12), "Same old lines.");
-        return;
-      case "impeach":
-        addPost(PRESS, "Articles of impeachment filed against the President.");
-        return;
-      // THE ACT RECORD (city/politics.js): the groups that minded most say so
-      // in their own voices; a Congress vote is a line from the press
-      case "act": {
-        const R0 = d.reactions || [];
-        for (let i = 0; i < R0.length; i++) {
-          const x = R0[i];
-          if (!x || !x.text || !x.name) continue;
-          later(1 + i * 2, function () { addPost({ name: x.name, handle: x.handle || ("@" + String(x.name).toLowerCase().replace(/[^a-z]/g, "")), kind: "citizen", group: x.group }, x.text); });
-        }
-        if (d.headline && d.news !== false) addPost(PRESS, d.headline + ".");
-        return;
-      }
-      case "vote":
-        if (d.headline) addPost(PRESS, d.headline + ".");
-        return;
-      default:
-        return;
-    }
-  }
-  function onCity(type, d) {
-    const t = String(type || "").toLowerCase();
-    d = d || {};
-    if (/heist/.test(t) && (d.tier === "bank" || d.tier === "armored")) addPost(citizen(SEQ + 13), d.tier === "bank" ? "Somebody just hit the bank. Cops everywhere." : "Armored truck got cracked open on my street.");
-    else if (/jail-escape|breakout/.test(t)) addPost(PRESS, "An inmate has broken out of jail.");
-    else if (/quake/.test(t)) addPost(citizen(SEQ + 14), "Did everyone feel that?");
-    else if (/tsunami/.test(t)) addPost(citizen(SEQ + 15), "Get to high ground. Now.");
-  }
-
-  // ---- what YOU can post (few, tied to the moment, and each one does it) ----
-  function postOptions() {
-    const out = [];
-    const me = us();
-    const Wr = W();
-    if (me && Wr) {
-      const foe = enemy();
-      if (!foe) {
-        let cw = null;
-        try { cw = Wr.canWar ? Wr.canWar() : null; } catch (e) { cw = null; }
-        if (cw && cw.ok) out.push({ id: "war:" + cw.foe, label: "Declare war on " + shortName(cw.foe) });
-      } else {
-        out.push({ id: "peace", label: "Offer " + shortName(foe) + " peace" });
-      }
-      // threaten the enemy, else whoever we get on with worst
-      let tgt = foe, worst = Infinity;
-      if (!tgt) foreignCountries().forEach(function (c) { const v = rel(me, c.id); if (v < worst) { worst = v; tgt = c.id; } });
-      const L = tgt ? leaderOf(tgt) : null;
-      if (L) out.push({ id: "threat:" + tgt, label: "Threaten " + L.display });
-      if (dissentStage() >= 1) out.push({ id: "address", label: "Address the protests" });
-    } else {
-      // anyone: call out the crew whose blocks are nearest
-      const P = CBZ.player;
-      let best = null, bd = Infinity;
-      gangs().forEach(function (gn) {
-        const c = gn.center || (gn.turf && gn.turf[0]);
-        if (!c || !P || !P.pos) { if (!best) best = gn; return; }
-        const d = Math.hypot((c.x != null ? c.x : c.cx) - P.pos.x, (c.z != null ? c.z : c.cz) - P.pos.z);
-        if (d < bd) { bd = d; best = gn; }
-      });
-      if (best) out.push({ id: "callout:" + best.id, label: "Call out " + best.name });
-    }
-    return out.slice(0, 3);
-  }
-  function post(id) {
-    id = String(id || "");
-    const me = us(), Wr = W();
-    let r = { ok: false, why: "" }, text = "", headline = null, breaking = false;
-    if (id.indexOf("war:") === 0 && me && Wr) {
-      const foe = id.slice(4);
-      r = Wr.war ? Wr.war({ foe: foe }) : r;
-      if (r && r.ok) {
-        text = "As of today we are at war with " + shortName(foe) + ". They chose this.";
-        headline = "President declares war on " + shortName(foe) + " in a post"; breaking = true;
-      }
-    } else if (id === "peace" && me && Wr) {
-      const foe = enemy();
-      r = Wr.peace ? Wr.peace() : r;
-      if (r && r.ok && foe) { text = "The war with " + shortName(foe) + " is over. Our people come home."; headline = "President ends the war with " + shortName(foe) + " in a post"; }
-    } else if (id.indexOf("threat:") === 0 && me) {
-      const cid = id.slice(7);
-      const L = leaderOf(cid);
-      if (!L || !CBZ.relations || !CBZ.relations.event) r = { ok: false, why: "Nobody to threaten." };
-      else {
-        // THE POST IS THE ACT (city/politics.js): a threat at a country
-        const Po = CBZ.politics;
-        let v;
-        if (Po && Po.act && Po.owns && Po.owns(me)) { Po.act("threaten", { target: cid, by: "self", scale: 1.2 }); v = rel(me, cid); }
-        else v = CBZ.relations.event(me, cid, "insult", 15);
-        r = { ok: true };
-        text = L.display + ", one more move against us and you will answer for it.";
-        headline = "President threatens " + L.display + " in a post";
-        const la = leaderAuthor(cid), ap = approvalOf(me);
-        later(5, function () {
-          if (v <= -85 && !enemy() && CBZ.polwar && CBZ.polwar.declareWar) {
-            let w = null;
-            try { w = CBZ.polwar.declareWar(cid, me, {}); } catch (e) { w = null; }
-            if (w) { addPost(la, "So be it.", { reply: true }); return; }
-          }
-          addPost(la, ap < 40 ? "Big words from a man his own people want gone." : "We will see.", { reply: true });
-        });
-      }
-    } else if (id === "address" && me) {
-      r = CBZ.dissent ? CBZ.dissent.concede() : { ok: false, why: "" };
-      if (r && r.ok) { text = "I hear you. Tonight I speak to the nation."; headline = "President promises to answer the protests"; }
-    } else if (id.indexOf("callout:") === 0) {
-      const gn = gangById(id.slice(8));
-      if (!gn) r = { ok: false, why: "They're gone." };
-      else {
-        if (CBZ.cityGangProvoke) { try { CBZ.cityGangProvoke(gn.id, 0.6); } catch (e) {} }
-        if (CBZ.cityGangAddStanding) { try { CBZ.cityGangAddStanding(gn.id, -10); } catch (e) {} }
-        r = { ok: true };
-        text = gn.name + ", stay off our blocks.";
-        const ga = gangAuthor(gn);
-        later(4, function () { addPost(ga, "Come find out.", { reply: true }); });
-      }
-    } else r = { ok: false, why: "" };
-    if (!r || !r.ok) return { ok: false, why: clean((r && r.why) || "It didn't go out.") };
-    const p = addPost(youAuthor(), text);
-    emit("social-post", { text: text, by: youAuthor().name, option: id, headline: headline, breaking: breaking });
-    return { ok: true, post: p, text: text, headline: headline };
+  function decree(k, cid) {
+    const me = us(), Wr = W(), out = function (r, headline, breaking, answer) { if (!r || !r.ok) return { ok: false, why: clean((r && r.why) || "It did not go out.") }; emit("social-post", { by: playerName(), option: k + ":" + cid, headline: headline, breaking: breaking }); return { ok: true, answer: answer || null }; };
+    if (!me || !cid) return { ok: false, why: "Nobody to say it to." };
+    const Ld = leaderOf(cid), nm = Ld ? Ld.display : shortName(cid);
+    if (k === "war") return out(Wr && Wr.war ? Wr.war({ foe: cid }) : null, "President declares war on " + shortName(cid) + " in a post", true, function () { return shortName(me) + " will regret this."; });
+    if (k === "peace") return out(Wr && Wr.peace ? Wr.peace() : null, "President ends the war with " + shortName(cid) + " in a post", false, function () { return "It is enough. For all of us."; });
+    if (k !== "threaten" || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "It did not go out." };
+    const Po = CBZ.politics; let v;
+    if (Po && Po.act && Po.owns && Po.owns(me)) { Po.act("threaten", { target: cid, by: "self", scale: 1.2 }); v = rel(me, cid); } else v = CBZ.relations.event(me, cid, "insult", 15);
+    return out({ ok: true }, "President threatens " + nm + " in a post", false, function () {
+      if (v <= -85 && !enemy() && CBZ.polwar && CBZ.polwar.declareWar) { let w = null; try { w = CBZ.polwar.declareWar(cid, me, {}); } catch (e) { w = null; } if (w) return "So be it."; }
+      return approvalOf(me) < 40 ? "Big words from a man his own people want gone." : "We will see.";
+    });
   }
   function approvalOf(id) { const r = polGet(id); return r && r.approval != null ? +r.approval : 50; }
 
@@ -1119,16 +869,12 @@
       onMissed: c.ignore });
   }
 
-  let hookedBus = false, hookedCity = false;
+  let hookedBus = false;
   function hook() {
     const p = Pres();
     if (!hookedBus && p && p.on) {
       hookedBus = true;
-      try { p.on("*", function (payload, evt) { try { onBus(String(evt || ""), payload); onBusCalls(String(evt || ""), payload); } catch (e) {} }); } catch (e) {}
-    }
-    if (!hookedCity && typeof CBZ.onCityEvent === "function") {
-      hookedCity = true;
-      try { CBZ.onCityEvent(function (type, data) { try { onCity(type, data); } catch (e) {} }); } catch (e) {}
+      try { p.on("*", function (payload, evt) { try { onBusCalls(String(evt || ""), payload); } catch (e) {} }); } catch (e) {}
     }
   }
 
@@ -1136,7 +882,6 @@
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
-    for (let i = LATER.length - 1; i >= 0; i--) if (CLOCK >= LATER[i].at) { const f = LATER[i].fn; LATER.splice(i, 1); try { f(); } catch (e) {} }
     // the conversation ends a beat after the last word
     if (CONV && CONV.state === "done" && CONV.endAt != null && CLOCK >= CONV.endAt) CONV = null;
     // ringing: one at a time, a gap between, unanswered = missed
@@ -2275,9 +2020,10 @@
     contacts: contacts,
     call: call, choose: choose, hangup: hangup, conv: publicConv,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
-    feed: function () { return feed.slice().reverse().map(function (p) { return Object.assign({ age: CLOCK - p.t }, p); }); },
-    postOptions: postOptions, post: post,
-    unread: function () { return { news: UNREAD.news, calls: UNREAD.calls, social: UNREAD.social, total: UNREAD.news + UNREAD.calls + UNREAD.social + (RINGING ? 1 : 0) }; },
+    unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },
+    // the country, for whoever posts about it (city/holler.js)
+    land: { us: us, isPresident: isPresident, playerName: playerName, leaderOf: leaderOf, shortName: shortName, foreignCountries: foreignCountries, enemy: enemy, dissentStage: dissentStage, gangs: gangs,
+      canWar: function () { const w = W(); try { return w && w.canWar ? w.canWar() : null; } catch (e) { return null; } }, decree: decree },
     markRead: function (app) { if (app in UNREAD) UNREAD[app] = 0; },
     isPresident: isPresident,
     // Zillow & Carvana apps
@@ -2305,8 +2051,8 @@
     camsGps: camsGps,
     catalogSlug: catalogSlug,
     fmtMoney: fmtMoney,
-    audit: function () { return { posts: feed.length, log: LOG.length, missed: LOG.filter(function (e) { return e.dir === "missed" && !e.returned; }).length, pending: Object.keys(PENDING).length, notices: notices.length, queue: QUEUE.length, ringing: !!RINGING, conv: CONV ? CONV.id : null, hooked: hookedBus }; },
+    audit: function () { return { log: LOG.length, missed: LOG.filter(function (e) { return e.dir === "missed" && !e.returned; }).length, pending: Object.keys(PENDING).length, notices: notices.length, queue: QUEUE.length, ringing: !!RINGING, conv: CONV ? CONV.id : null, hooked: hookedBus }; },
     // tests
-    _tick: tick, _hook: hook, _onBus: onBus,
+    _tick: tick, _hook: hook,
   };
 })();
