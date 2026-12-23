@@ -526,7 +526,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=r47a"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1223k"></script>
+<script src="src/core/drawpack.js?v=r55b"></script>
 <script src="src/core/heldpack.js?v=perf1222zn"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
@@ -594,11 +594,11 @@ document.body.appendChild(b);}}catch(e){}})();
      television.js: every set in the game, its channel, its sound, switching it
      over; channels.js: what is on. Before world/lounge.js (the prison dayroom
      set) and every city/ room that hangs a TV. -->
-<script src="src/city/newsroom.js?v=tv1223c"></script>
+<script src="src/city/newsroom.js?v=r55b"></script>
 <script src="src/city/aerial.js?v=tv1223d"></script>
 <script src="src/city/newsstudio.js?v=tv1223d+gov3"></script>
-<script src="src/city/television.js?v=tv1223d"></script>
-<script src="src/city/channels.js?v=tv1223d"></script>
+<script src="src/city/television.js?v=r55b"></script>
+<script src="src/city/channels.js?v=r55b"></script>
 <!-- FURNITURE MOVES WHEN YOU WALK INTO IT (owner: "physics, not another
      f***ing button"). CBZ.pushables.add(spec) — still exported as CBZ.pushProp —
      makes a drawn prop a mass on a floor:
@@ -1295,7 +1295,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r37a+house1122"></script>
-<script src="src/city/buildings.js?v=perf1223k+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
+<script src="src/city/buildings.js?v=r55b+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1492,7 +1492,7 @@ document.body.appendChild(b);}}catch(e){}})();
      this file has parsed. -->
 <script src="src/city/airport_kit.js?v=r36a+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
-<script src="src/city/outskirts_kit.js?v=r42a+gnd1209"></script>
+<script src="src/city/outskirts_kit.js?v=r55b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
 <script src="src/city/townkit.js?v=r41d"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
@@ -1591,7 +1591,7 @@ document.body.appendChild(b);}}catch(e){}})();
      vomitories, roof truss, light rig, jumbotron, instanced crowd);
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
      so either order works — keep them adjacent, still landmass order 40. -->
-<script src="src/city/arena_venue.js?v=fl2302+gnd1209"></script>
+<script src="src/city/arena_venue.js?v=r55b+gnd1209"></script>
 <script src="src/city/arena_fights.js?v=r49c+sites3+gnd1209+mem1220c+mem1220e"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
@@ -1610,7 +1610,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=dts3"></script>
-<script src="src/city/mode.js?v=tv1223d+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
+<script src="src/city/mode.js?v=r55b+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2"></script>
 <script src="src/city/economy.js?v=r48d"></script>
 <script src="src/city/clothes.js?v=r45a+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=r45a"></script>
@@ -1748,7 +1748,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- city/carlod.js: the far-car LOD (one simplified twin per shared car
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
-<script src="src/city/carlod.js?v=r54a"></script>
+<script src="src/city/carlod.js?v=r55b"></script>
 <script src="src/city/vehicles.js?v=r54a"></script>
 <script src="src/city/carinstances.js?v=r52d+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
@@ -1798,7 +1798,7 @@ document.body.appendChild(b);}}catch(e){}})();
      disaster_arena.js, survivorbot.js, modes/survival.js and island_vehicles.js. -->
 <script src="src/world/archipelago_map.js?v=isles1022"></script>
 <script src="src/world/archipelago.js?v=water1122a+l3d2+l3d3ven"></script>
-<script src="src/world/island_lodging.js?v=fl2310+l3d2+l3d3h"></script>
+<script src="src/world/island_lodging.js?v=r55b+l3d2+l3d3h"></script>
 <script src="src/world/island_town.js?v=opensea1029"></script>
 <script src="src/world/island_police.js?v=word1223+l3d2"></script>
 <!-- THE ISLANDS' PEOPLE (world/island_people.js): Gang City's street crowd
@@ -2120,11 +2120,11 @@ document.body.appendChild(b);}}catch(e){}})();
      office (island_civic.js), the flats over the shops (island_homes.js) and
      the office towers (island_offices.js). After island_venue.js (the seam),
      exec_office.js, furniture.js, propuse.js and city/interactions.js. -->
-<script src="src/world/island_fitkit.js?v=word1223+shell1222"></script>
-<script src="src/world/island_lots.js?v=stutter1022+l3d3ven"></script>
+<script src="src/world/island_fitkit.js?v=r55b+shell1222"></script>
+<script src="src/world/island_lots.js?v=r55b+l3d3ven"></script>
 <script src="src/world/island_dealers.js?v=misleopisleso+l3d3"></script>
-<script src="src/world/island_civic.js?v=r187a"></script>
-<script src="src/world/island_homes.js?v=fl2312+l3d3"></script>
+<script src="src/world/island_civic.js?v=r55b"></script>
+<script src="src/world/island_homes.js?v=r55b+l3d3"></script>
 <script src="src/world/island_offices.js?v=perf1222zg"></script>
 <!-- THE ISLES REMEMBER (world/isles_save.js): the archipelago's slice of the one
      character ledger (city/worldstate.js CBZ.cityWorldIsles): the island and
@@ -2132,7 +2132,7 @@ document.body.appendChild(b);}}catch(e){}})();
      book, hot goods, the dead. After archipelago.js, island_lodging.js,
      island_people.js, islandmoney.js, island_dealers/civic/homes. -->
 <script src="src/world/isles_save.js?v=islesold1022+l3d3"></script>
-<script src="src/world/island_bar.js?v=isleclose1022"></script>
+<script src="src/world/island_bar.js?v=r55b"></script>
 <script src="src/world/island_emergency.js?v=isleclose1022+l3d3ven"></script>
 <!-- THE WALK-IN FIT-OUT (city/fitout.js + its planners): the building you are
      in or at the door of is fitted out for real (finished floors, bathrooms,
@@ -2351,7 +2351,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE PHOTO BOOTH: one offscreen rig that photographs any body in the
      outfit it is ACTUALLY wearing (CBZ.cityMugshot). The hitman contract
      card on the phone shows the mark instead of describing him. -->
-<script src="src/city/mugshot.js?v=tv1223d"></script>
+<script src="src/city/mugshot.js?v=r55b"></script>
 <!-- WHAT YOU DROP AND STASH (CBZ.CONFIG.INVENTORY_V2): world item-drop
      pickups, chests you set down and fill by hand (verbs on the chest, no
      grid, no screen), cash bags, and the gun that leaves your hand when you
