@@ -1288,7 +1288,7 @@
       // a knot behind the muster point, facing what they came for; angry, it
       // packs up against what is in front of it and leans, in waves
       let gx = arx[i], gz = arz[i];
-      if (m.press > 0 || m.give > 0) {
+      if (m.press > 0 || m.give > 0 || m.back > 0) {
         const fx = Math.sin(m.face), fz = Math.cos(m.face), dep = gx * fx + gz * fz;      // (dep: how far back he stands, negative)
         const f = advOf(m) - dep * 0.18 * m.press + (dep > -6 ? Math.sin(m.t * 1.5 + dep * 0.5) * 0.22 * m.press : 0);
         gx += fx * f; gz += fz * f;

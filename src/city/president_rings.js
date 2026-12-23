@@ -187,7 +187,7 @@
     const c = safe(function () { return PS().person("vp"); }, null); if (!c) return;
     W.asked = true;
     OF().offer({ id: "a:vp:" + sun(), via: "aide", topic: "schedule", who: { name: c.name, role: "vp" }, expires: 900, line: "Who do you want in here?", briefOnly: true, yes: { label: "Yes" }, no: { label: "No" },
-      speak: function (ped, done) { W.want = false; if (!scene(ped, done)) W.at = CLOCK + 60; },
+      speak: function (ped, done) { W.want = W.asked = false; W.at = CLOCK + 60; scene(ped, done); },      // (and tomorrow morning again)
       ifIgnored: function () { W.asked = false; W.want = true; W.at = CLOCK + 45; } });
   }
   // ---- "give me a name" -----------------------------------------------------------
