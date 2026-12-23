@@ -65,6 +65,7 @@
     // yawed hull, not a wall, and blood (gore.js) must land on the hull
     if (rec.collider && !rec.collider.ref) rec.collider.veh = rec.group;
     props.push(rec);
+    if (CBZ.carLod && CBZ.carLod.watch) CBZ.carLod.watch(rec.group);
     return rec;
   }
   CBZ.cityRegisterMilitaryVehicle = registerVehicle;

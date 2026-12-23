@@ -500,6 +500,8 @@
     im.receiveShadow = true;
     im.userData.shore = "riprap";
     root.add(im);
+    // (from across the water a stone is a stone of eight sides: core/drawpack.js plainForms)
+    if (CBZ.plainForms) CBZ.plainForms.add(im, { err: 0.14, reach: 0.9, r: 1.6, parts: [{ geo: new THREE.OctahedronGeometry(1.06, 0), mat: im.material, key: "stone" }] });
     // EVERY STONE IS A STONE: solid as drawn, and its top is ground. The
     // land-side stones stood up to 0.85 m out of the bank and you walked
     // through them; now you step onto the low ones, walk round (or climb)

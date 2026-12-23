@@ -6981,7 +6981,8 @@
     //      avoid and clear out around the crew, no popup. Active/near crowd only,
     //      and it never overrides a ped already fighting/surrendering/fleeing a worse
     //      threat (those branches returned above). Cheap: bounded local scan, gated.
-    if (active && ped.kind !== "gang" && !ped.rage && ped.state !== "fight" &&
+    // (whoever rules a country does not run from a man on the corner: he has soldiers. Hazel Banks was off across the yard before she could say a word)
+    if (active && ped.kind !== "gang" && ped.frontierMayor == null && !ped.rage && ped.state !== "fight" &&
         ped.aggr < (B.bold || 0.5) && (ped._gangFearT || 0) <= 0) {
       ped._gangFearT = 0.4 + rng() * 0.25;
       let gx = 0, gz = 0, gd2 = 16 * 16, sawGang = false;

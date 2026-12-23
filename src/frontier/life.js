@@ -260,7 +260,9 @@
       if(C.game.mode!=="city"||C.game.state!=="playing"){run=false;return;}
       if(run)return;
       run=true;
-      if(!F.towns.some(t=>t.mayor&&C.cityPeds.includes(t.mayor)))citizens();
+      // (a phone keeps them asleep, off the roster: after every pause there were sixteen more)
+      const has=new Set();if(C.cityPersonsEach)C.cityPersonsEach(p=>{if(Number.isInteger(p.frontierMayor))has.add(p);});else for(const p of C.cityPeds)if(Number.isInteger(p.frontierMayor))has.add(p);
+      if(!F.towns.some(t=>t.mayor&&has.has(t.mayor)))citizens();
     });
   };
 })(window.CBZ);

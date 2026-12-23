@@ -526,7 +526,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=r47a"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=perf1223e"></script>
+<script src="src/core/drawpack.js?v=r55b"></script>
 <script src="src/core/heldpack.js?v=perf1222zn"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
@@ -589,11 +589,11 @@ document.body.appendChild(b);}}catch(e){}})();
      television.js: every set in the game, its channel, its sound, switching it
      over; channels.js, programmes.js: what is on. Before world/lounge.js (the prison dayroom
      set) and every city/ room that hangs a TV. -->
-<script src="src/city/newsroom.js?v=tv1223e"></script>
+<script src="src/city/newsroom.js?v=r55b"></script>
 <script src="src/city/aerial.js?v=tv1223d"></script>
 <script src="src/city/newsstudio.js?v=tv1223d+gov3"></script>
-<script src="src/city/television.js?v=tv1223e"></script>
-<script src="src/city/channels.js?v=tv1223e"></script>
+<script src="src/city/television.js?v=r55b"></script>
+<script src="src/city/channels.js?v=r55b"></script>
 <script src="src/city/programmes.js?v=tv1223e"></script>
 <!-- FURNITURE MOVES WHEN YOU WALK INTO IT (owner: "physics, not another
      f***ing button"). CBZ.pushables.add(spec) — still exported as CBZ.pushProp —
@@ -1160,7 +1160,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=perf1223g+fl2302+nat1206+city1213+airhz1220+real786ff5"></script>
+<script src="src/world/water_spec.js?v=fl2314+fl2302+nat1206+city1213+airhz1220+real786ff5"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1265,7 +1265,7 @@ document.body.appendChild(b);}}catch(e){}})();
      continent plate reads its relief-corridor gate). -->
 <!-- THE INTERCHANGE: the R5/R1 flyover (planned by highwaynet at order 91,
      built in highways.js's late pass at 97.5). -->
-<script src="src/city/interchange.js?v=r42b+l3d3rd"></script>
+<script src="src/city/interchange.js?v=perf1223k+l3d3rd"></script>
 <!-- 4d-3. SIMS-STYLE WORLD FOUNDATION: asset catalog + occupancy/anti-overlap
      placement + per-biome town generator (loaded before biome/island builders). -->
 <!-- 4d-3b. F4 — the player-building ENABLING ENGINE (additive, zero call
@@ -1331,7 +1331,7 @@ document.body.appendChild(b);}}catch(e){}})();
      their gear/surface/door/light animation and a distance LOD. Before every
      module that parks, flies or boards one. -->
 <script src="src/city/airframe_kit.js?v=iphone1201c"></script>
-<script src="src/city/airframes.js?v=iphone1201c+sites3"></script>
+<script src="src/city/airframes.js?v=perf1223m+sites3"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1410,7 +1410,7 @@ document.body.appendChild(b);}}catch(e){}})();
      so either order works — keep them adjacent, still landmass order 40. -->
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=r52d"></script>
+<script src="src/city/street_hardware.js?v=r54a"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
@@ -1469,7 +1469,7 @@ document.body.appendChild(b);}}catch(e){}})();
      no dynamic lights); pushes the shared lamp emissives up after dark.
      After blobshadows.js (same pool shape) and before vehicles.js: it only
      READS the fleet at order 37.7, after vehicles.js has moved it at 37. -->
-<script src="src/city/carlamps.js?v=r37a+crash1222"></script>
+<script src="src/city/carlamps.js?v=r54a+crash1222"></script>
 <!-- everybody else's light: officers' torches, a passer-by's phone, and the one
      real lamp that goes to whichever of them or of the headlights is on you -->
 <!-- whoever stands in one of those beams: his shadow on the ground and the wall, his eyes -->
@@ -1520,8 +1520,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- city/carlod.js: the far-car LOD (one simplified twin per shared car
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
-<script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=r52d"></script>
+<script src="src/city/carlod.js?v=r55b"></script>
+<script src="src/city/vehicles.js?v=r54a"></script>
 <script src="src/city/carinstances.js?v=r52d+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=word1223+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -1562,7 +1562,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each one and dropped behind you. archipelago_map.js is the map as data;
      archipelago.js the sea, the far forms, the streamer and the mode. After
      disaster_arena.js, survivorbot.js, modes/survival.js and island_vehicles.js. -->
-<script src="src/world/island_lodging.js?v=tv1223e+l3d2+l3d3h"></script>
+<script src="src/world/island_lodging.js?v=r55b+l3d2+l3d3h"></script>
 <!-- THE ISLANDS' PEOPLE (world/island_people.js): Gang City's street crowd
      (city/peds.js) on the island in force, with homes and work in its
      buildings, the trades' hours and shutters, and the posted staff
@@ -1688,7 +1688,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/packet.js?v=r49c"></script>
 <script src="src/city/payback.js?v=r49c"></script>
 <!-- what somebody wants done: a husband dead, a rich man, the Vice President. Accept, Reject, or something else done to them (city/wants.js) -->
-<script src="src/city/wants.js?v=nb23"></script>
+<script src="src/city/wants.js?v=nb24"></script>
 <script src="src/city/workoff.js?v=r49c-nb22"></script>
 <!-- a room by the week, and the woman who has the keys (city/landlady.js) -->
 <script src="src/city/landlady.js?v=r49c"></script>
@@ -1712,7 +1712,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=r49c"></script>
-<script src="src/city/interactions.js?v=r51c"></script>
+<script src="src/city/interactions.js?v=r54b"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -1847,7 +1847,7 @@ document.body.appendChild(b);}}catch(e){}})();
      where you stood, the clock, cars, flats, the room, the army, the shark's
      book, hot goods, the dead. After archipelago.js, island_lodging.js,
      island_people.js, islandmoney.js, island_dealers/civic/homes. -->
-<script src="src/world/island_bar.js?v=tv1223e"></script>
+<script src="src/world/island_bar.js?v=r55b"></script>
 <script src="src/world/island_emergency.js?v=isleclose1022+l3d3ven"></script>
 <!-- THE WALK-IN FIT-OUT (city/fitout.js + its planners): the building you are
      in or at the door of is fitted out for real (finished floors, bathrooms,
@@ -1922,7 +1922,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=trolley1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=perf1223b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=perf1223k+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -2728,7 +2728,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=r47a+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=perf1223f+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222"></script>
+<script src="src/core/batch.js?v=perf1223m+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
@@ -2737,7 +2737,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/gfx.js?v=r36a"></script>
 <script src="src/core/loop.js?v=perf1222zl+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=perf1223b&frontier1220+front1221+mtn1221+fc1221-feet"></script>
-<script src="src/frontier/far_roads.js?v=perf1223a"></script>
+<script src="src/frontier/far_roads.js?v=r54d"></script>
 <script src="src/frontier/land.js?v=perf1223b"></script>
 <script src="src/frontier/trees.js?v=perf1223b"></script>
 <script src="src/frontier/towns.js?v=perf1223a"></script>
@@ -2810,19 +2810,19 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/coach.js?v=r49c"></script>
 <!-- a crew of the next town, in a truck, on its way to a house of his; the clerk who saw them leave -->
 <script src="src/frontier/comers.js?v=fw38"></script>
-<script src="src/frontier/taken.js?v=fw43"></script>
+<script src="src/frontier/taken.js?v=fw43-nb24"></script>
 <script src="src/frontier/moves.js?v=fw42"></script>
 <!-- a ruler has been shot: the flag, his soldiers, who comes after him, and who paid (src/frontier/ruler_dead.js) -->
-<script src="src/frontier/ruler_dead.js?v=nb23"></script>
+<script src="src/frontier/ruler_dead.js?v=nb24"></script>
 <script src="src/frontier/fort_adar.js?v=r48c"></script>
 <!-- a country has fallen: its ruler led out, shot or running, soldiers of the other flag at the gate -->
 <script src="src/frontier/town_wars.js?v=own1223+war1223"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=arms1223"></script>
-<script src="src/frontier/life.js?v=fw38"></script>
+<script src="src/frontier/life.js?v=fw38-nb24"></script>
 <script src="src/frontier/far_bases.js?v=fl2311"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
-<script src="src/frontier/chair.js?v=fw43-nb23"></script>
+<script src="src/frontier/chair.js?v=fw43-nb24"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->
 <script src="src/frontier/faces.js?v=chr1222"></script>
 <script src="src/main.js?v=sharkmode1"></script>

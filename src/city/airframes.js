@@ -2185,6 +2185,7 @@
       root.userData.rotorDisc = rig.disc;
     }
     _live.add(rig);
+    if (CBZ.carLod && CBZ.carLod.watch) CBZ.carLod.watch(root);
     return root;
   }
   function rigOf(grp) { return grp && grp.userData ? grp.userData._af || null : null; }

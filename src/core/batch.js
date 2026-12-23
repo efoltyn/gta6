@@ -464,6 +464,7 @@
   function rangeSet(attr, start, count, hidden, holder, geo, permanent) {
     const i0 = start * 3, n = count * 3;
     if (hidden ? holder._stash : !holder._stash) return true;       // already there
+    if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);      // (its corners stand on a sheet of the packer's too, core/drawpack.js)
     const Q = !attr.array && attr._cbzQ;
     if (Q) {
       if (hidden) {
@@ -1110,6 +1111,7 @@
   function idxWrite(g, i0, vals) {
     const ix = g && g.index;
     if (!ix) return false;
+    if (g._cbzStands && CBZ.standChanged) CBZ.standChanged(g);
     const own = ix._cbzPkIndex ? ix._cbzPkArr : ix.array;      // (a phone's divided mesh keeps its index in JS: core/drawpack.js)
     if (own) {
       if (i0 + vals.length > own.length) return false;

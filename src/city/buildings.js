@@ -310,16 +310,25 @@
   // calls city-wide instead of tens of thousands of meshes.
   const GLASS_SECT = 320;
   function sectorKey(r) { return Math.floor(r.x / GLASS_SECT) + "," + Math.floor(r.z / GLASS_SECT); }
+  // the pools' own glass on a phone, a shade like its original in all else, and dimmed with it at night (selfLit)
+  const _turned = new Map();
+  function turnedGlass(m) {
+    let q = _turned.get(m); if (q) return q;
+    q = CBZ.shape.paneMat(m); _turned.set(m, q);
+    if (m._cbzDayEi != null) { q.emissiveIntensity = m._cbzDayEi; selfLit(q); }
+    return q;
+  }
   function pooledIM(recs, mat) {
     // per-pool geometry clone so the bounding sphere can be OURS: centred on
     // the recs' true extents (+ the fattest pane half-span as margin).
-    const geo = unitBox().clone();
+    const turn = !!(CBZ.shape && CBZ.shape.pane) && CBZ.deviceClass === "phone";      // (a phone is sent the sides that look at him)
+    const geo = turn ? CBZ.shape.pane() : unitBox().clone(); if (turn) mat = turnedGlass(mat);
     // Panes are vertical sheets: their ±Y faces are millimetre top/bottom
     // slivers nobody can see, yet they were a third of every pool's triangles
     // (the pools carry ~2/3 of ALL drawn city tris). Keep faces ±X,±Z only.
     // r128 BoxGeometry index layout verified: 6 indices per face in order
     // +X,-X,+Y,-Y,+Z,-Z. Groups are cleared (single material ignores them).
-    (function () {
+    if (!turn) (function () {
       const idx = geo.index.array;
       const kept = new idx.constructor(24);
       kept.set(idx.subarray(0, 12), 0);      // +X, -X
