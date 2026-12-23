@@ -54,6 +54,7 @@
     // the card has it: a phone does not keep a second copy (a tool that draws in Node does)
     t.onUpdate=()=>{if(!C.keepTextures&&PHONE()&&t.image){t.image={data:null,width:w,height:h};t.onUpdate=null;C.freedStaticArrays=true;}};return t;
   }
+  F.landSample=S;
   F.landNoise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
 
   // ---- the mountains ----------------------------------------------------------
@@ -137,17 +138,23 @@
      parcel is not drawn past LIM (farLand below), and a fir on a slope has cleared nearly all of it, but past the fog's end the
      pools leave firs out by how far AHEAD they are (core/drawpack.js): facing a slope one saw it bare, and turning, wooded. So the
      low land outside the range (BELT: how far from its middle line, world.js country, and past its ends) is wholly haze a little before LIM, and a tree (`seen`)
-     dissolves a little before the fog's end, by its distance. */
+     dissolves a little before the fog's end, by its distance.
+
+     AND ONLY THE RANGE STANDS OUT OF IT. The rule was by height alone: the two mesas behind Mesa Verde (sixty metres, in the middle of
+     the desert) kept their caps when the ground round them, and their own feet, had gone white: two dark blocks hung in the fog. What
+     stands outside the belt has the haze of the ground at the same distance, however high it is. */
   const AIR=4300,CLEAR=.92,BELT=1150,axis=(x,z)=>Math.max(Math.abs(z+2380+310*Math.sin(x/770)+180*Math.cos(x/350)),Math.abs(x+195)-1825),LIM={value:1400},SEEN={value:680};let clock=false;
+  const axisGL=v=>`max(abs(${v}.z+2380.0+310.0*sin(${v}.x/770.0)+180.0*cos(${v}.x/350.0)),abs(${v}.x+195.0)-1825.0)`;                  // (axis, for the card)
   function range(){const V=C.sight&&C.sight();if(V){LIM.value=Math.max(1400,V.horizon+180);SEEN.value=V.far;}}
   F.highAir=(m,own,key,seen,land)=>{
     if(!clock){clock=true;C.aerialHaze?.(new THREE.MeshBasicMaterial());C.onAlways?.(94.05,range);}          // (the first starts the tick that keeps the air's colour by the hour)
-    m.userData.air=(y,d,x,z)=>{const h=sm(8,90,y);return{clear:h*CLEAR,air:h*(1-Math.exp(-d/AIR)),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y))*sm(BELT-300,BELT,axis(x,z)):0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
+    m.userData.air=(y,d,x,z)=>{const off=sm(BELT-300,BELT,axis(x,z)),h=sm(8,90,off>0?mix(y,Math.min(y,8),off):y);return{clear:h*CLEAR,air:h*(1-Math.exp(-d/AIR)),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y)*(1-off))*off:0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
     m.onBeforeCompile=sh=>{
       const U=C.aerialHazeUniforms||{};sh.uniforms.uCbzHazeCol=U.uCbzHazeCol||{value:new THREE.Color(.22,.26,.33)};sh.uniforms.uCbzHazeSun=U.uCbzHazeSun||{value:new THREE.Vector3(0,.96,-.28)};
       if(sh.vertexShader.indexOf("#include <fog_vertex>")>=0&&sh.fragmentShader.indexOf("#include <tonemapping_fragment>")>=0&&sh.fragmentShader.indexOf("#include <fog_fragment>")>=0){
         sh.vertexShader="varying vec2 vHighAir;\n"+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
-{ float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vHighAir=vec2(eyeY<-0.4?0.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY,length(mvPosition.xyz)); }`);
+{ float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vec3 aw=cameraPosition+mvPosition.xyz*mat3(viewMatrix);
+  float ah=eyeY<-0.4?0.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz)); }`);
         if(land)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEEN;const dith=seen&&C.SIGHT_DITHER_GLSL;
         sh.fragmentShader="varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\n"+(land?"uniform float uLim;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
 gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,highAir*(1.0-exp(-vHighAir.y/${AIR}.0)));
@@ -155,7 +162,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,highAir*(1.0-exp(-vHighAir.y/$
 #include <fog_fragment>
 gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`+(land?`
 #ifdef USE_FOG
-gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*(1.0-smoothstep(45.0,62.0,vHighAir.x))*smoothstep(${BELT-300}.0,${BELT}.0,max(abs(vLandW.z+2380.0+310.0*sin(vLandW.x/770.0)+180.0*cos(vLandW.x/350.0)),abs(vLandW.x+195.0)-1825.0)));
+float offBelt=smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("vLandW")});
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*mix(1.0-smoothstep(45.0,62.0,vLandW.y),1.0,offBelt)*offBelt);
 #endif`:""));
       }
       own&&own(sh);
@@ -178,7 +186,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
-  F.landSkin=opts=>{
+  F.landSkin=(opts,seen)=>{                                                          // (seen: it stands out of the land, and dissolves before the fog's end as a tree does)
     // (THE LAND IS WHAT EVERYTHING LIES ON: streets six centimetres over it, yards, the painted ground of a base four and a half.
     //  It is pushed back in depth as Gang City's is, city/continent.js, and whatever lies on it wins at any distance)
     const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts));
@@ -190,7 +198,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
         .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz;\nvLandN=mat3(modelMatrix)*objectNormal;");
       sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
-    },"frontier-land-5",false,true);
+    },"frontier-land-6"+(seen?"s":""),seen,true);
   };
 
   /* THE MOUNTAIN STANDS TO ITS TOP. On the ground the camera drew 1400 m and no further, so from a town one saw where that
@@ -201,10 +209,11 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   let LOW=null;
   F.farLand=root=>{
     const low=[],B=new Map();let high=0;
-    for(const m of root.children)if(m.name==="Frontier land"&&!m.userData.block){
+    for(const m of root.children)if((m.name==="Frontier land"||m.name==="Frontier mesa")&&!m.userData.block){
       const g=m.geometry,a=g.attributes.position.array;if(!a)continue;if(!g.boundingSphere)g.computeBoundingSphere();const s=g.boundingSphere,o={m,x:s.center.x,z:s.center.z,r:s.radius};
-      let top=-1e9,mid=1e9;for(let i=1;i<a.length;i+=3){if(a[i]>top)top=a[i];mid=Math.min(mid,axis(a[i-1],a[i+1]));}
-      if(top<=45&&mid>=BELT){low.push(o);continue;}
+      // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
+      let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
+      if(mid>=BELT){low.push(o);continue;}
       high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200);B.has(k)?B.get(k).push(o):B.set(k,[o]);
     }
     if(!high)return{low,high,blocks:0};
