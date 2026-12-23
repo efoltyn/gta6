@@ -921,6 +921,24 @@
     const r = CBZ.renderer;
     try { return !!(r && r.extensions && r.extensions.has && r.extensions.has("KHR_parallel_shader_compile")); } catch (e) { return false; }
   })();
+  /* "IS IT LINKED?" IS A ROUND TRIP: on an iPhone the page's words to the card go through
+     another process, and a question waits for all that was said before it. Six lists here
+     and every draw that is held back asked each for themselves: 10,300 questions in the
+     first eighty seconds of Frontier (looks/r84), two to five a frame, most of them about
+     the same few programs that take the driver a second each. Now a program is asked about
+     once in four frames, whoever wants to know, and the answer serves all of them; behind
+     the loading card, where nothing else is done, every frame. */
+  function askSeldom(p) {
+    const ask = p.isReady; if (typeof ask !== "function" || !KHR) return;
+    let ok = false, at = -99, t = 0;
+    p.isReady = function () {
+      if (ok) return ok;
+      const now = performance.now();
+      if (frameNo - at < (CBZ.cardUp ? 1 : 4) && now - t < 150) return ok;      // (the clock: where no frames go by, he who waits still hears it)
+      at = frameNo; t = now;
+      return (ok = ask.call(p) === true);
+    };
+  }
   (function watchPrograms() {
     const r = CBZ.renderer, arr = r && r.info && r.info.programs;
     if (!arr || arr._cbzLedger) return;
@@ -935,6 +953,7 @@
         const ph = inPlay ? (asking ? "warm" : "draw") : playing || !everPlayed ? "boot" : "other";
         if (inPlay) everPlayed = true;
         LEDGER[ph]++;
+        askSeldom(p);
         OPEN.push(p);
         /* IT STAYS FOR AS LONG AS THE PAGE DOES. three takes a program down with the
            last material that wears it, and materials go with every parcel the
