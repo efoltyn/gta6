@@ -750,7 +750,7 @@
     CBZ.cityCounterAsk(function (v, lot, kind, add) {
       if (kind !== "motel") return;
       const r = near(lot);
-      if (r) add("motel-seen", "Anybody just come in?", function (vv) {
+      if (r) add("motel-seen", "Ask who came", function (vv) {
         r.last.x = r.ped.pos.x; r.last.z = r.ped.pos.z; mark(r, true, true);
         say(vv, "Paid cash, wouldn't look at me. Room " + r.room.label + ".", 3.4);
       });

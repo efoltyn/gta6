@@ -73,7 +73,7 @@
     if (!who) return null; if (stars() > 0) no = "law"; return { pay: worth(rec), who: who, no: no };
   }
   const NO = { dark: "In daylight? Bring it back after eight.", law: "Not with them behind you. Lose them first." };
-  function label(rec) { const o = offer(rec), s = !o ? "" : o.no === "dark" ? "Sell it, after dark" : o.no === "law" ? "Sell it, once nobody follows you" : "Sell it " + money(o.pay), V = CBZ.cityVerbWord; if (s && V && V.keep) V.keep(s); return s; }
+  function label(rec) { const o = offer(rec), s = !o ? "" : o.no === "dark" ? "Sell at night" : o.no === "law" ? "Lose police first" : "Sell it " + money(o.pay), V = CBZ.cityVerbWord; if (s && V && V.keep) V.keep(s); return s; }
   function sell(rec) {
     const o = offer(rec), p = P(); if (!o || !p || p._aircraft || p.driving) return false; if (o.no) { say(o.who, NO[o.no]); return false; }
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(o.pay); if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(20); if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }

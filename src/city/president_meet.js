@@ -359,21 +359,21 @@
     const T = function (id, label, line, o) { return Object.assign({ id: id, label: label, line: line }, o || {}); };
     if (P.kind === "envoy") {
       if (W.enemy === P.org) return T("peace", "Offer peace", "Say you'll stop shooting, and I'll come.");
-      return W.treasury >= 20000 ? T("aid", "$20,000 in aid", "Bring something to the table and I'll sit at it.", { cost: 20000 }) : null;
+      return W.treasury >= 20000 ? T("aid", "Give $20,000", "Bring something to the table and I'll sit at it.", { cost: 20000 }) : null;
     }
     if (P.kind === "gang") {
       const h = held(P.org);
-      if (h) return T("release", "Let " + surname(h.name) + " go", "You're holding " + surname(h.name) + ". He walks, I come.", { sid: h.sid });
-      return T("word", "You have my word", "Give me your word I walk out again.");
+      if (h) return T("release", "Free " + surname(h.name), "You're holding " + surname(h.name) + ". He walks, I come.", { sid: h.sid });
+      return T("word", "Promise safety", "Give me your word I walk out again.");
     }
-    if (P.kind === "crowd") return T("word", "You have my word", "Give me your word I walk out again.");
-    if (P.kind === "sen") return W.treasury >= 20000 ? T("state", "$20,000 for the state", "My state needs a bridge. Then we can talk.", { cost: 20000 }) : null;
-    if (P.kind === "gov") return W.treasury >= 25000 ? T("state", "$25,000 for the state", "Send my state its money first.", { cost: 25000 }) : null;
-    if (P.kind === "rival") return T("cameras", "Bring the cameras", "Only with cameras in the room when I walk in.");
-    if (P.kind === "biz") return T("tax", "A lower tax", "If this is about taxes going down, I'm free.");
-    if (P.kind === "press") return T("cameras", "On the record", "On the record, or I stay here.");
-    if (P.kind === "met") return (g.cash || 0) >= 500 ? T("cash", "$500 for the trip", "I'd lose a day's pay.", { cost: 500, own: true }) : null;
-    return T("about", "I need you", "Is this about my job? Tell me you still need me.");
+    if (P.kind === "crowd") return T("word", "Promise safety", "Give me your word I walk out again.");
+    if (P.kind === "sen") return W.treasury >= 20000 ? T("state", "Give $20,000", "My state needs a bridge. Then we can talk.", { cost: 20000 }) : null;
+    if (P.kind === "gov") return W.treasury >= 25000 ? T("state", "Give $25,000", "Send my state its money first.", { cost: 25000 }) : null;
+    if (P.kind === "rival") return T("cameras", "Allow cameras", "Only with cameras in the room when I walk in.");
+    if (P.kind === "biz") return T("tax", "Lower tax", "If this is about taxes going down, I'm free.");
+    if (P.kind === "press") return T("cameras", "Allow recording", "On the record, or I stay here.");
+    if (P.kind === "met") return (g.cash || 0) >= 500 ? T("cash", "Pay $500", "I'd lose a day's pay.", { cost: 500, own: true }) : null;
+    return T("about", "Reassure", "Is this about my job? Tell me you still need me.");
   }
 
   /* answerFor(id) -> { verdict, why, line, etaSecs, at, price, sub, headline }
@@ -547,11 +547,11 @@
   }
   const FAV = {
     speak: { label: "Speak for me", cost: 34 }, hill: { label: "Work Congress", cost: 34 }, street: { label: "Calm the street", cost: 40 },
-    truth: { label: "Tell me the truth", cost: 30 }, withme: { label: "I need you with me", cost: 26 },
-    vote: { label: "I need your vote", cost: 50 }, stop: { label: "Stop the vote on me", cost: 62 },
-    back: { label: "Stand with me", cost: 54 }, quiet: { label: "Keep the streets quiet", cost: 48 }, name: { label: "Give me a name", cost: 58 },
-    fund: { label: "Money for the treasury", cost: 56 }, bury: { label: "Bury the story", cost: 66 }, fair: { label: "Hear my side", cost: 40 },
-    order: { label: "There's a name", cost: 0 }, calloff: { label: "Call them off", cost: 0 }, trade: { label: "A trade deal", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Call off your people", cost: 44 }, word: { label: "What do people say?", cost: 10 },
+    truth: { label: "Ask the truth", cost: 30 }, withme: { label: "Ask loyalty", cost: 26 },
+    vote: { label: "Ask for vote", cost: 50 }, stop: { label: "Stop the vote", cost: 62 },
+    back: { label: "Ask backing", cost: 54 }, quiet: { label: "Calm the street", cost: 48 }, name: { label: "Ask for a name", cost: 58 },
+    fund: { label: "Ask for money", cost: 56 }, bury: { label: "Bury the story", cost: 66 }, fair: { label: "Tell my side", cost: 40 },
+    order: { label: "Name target", cost: 0 }, calloff: { label: "Call them off", cost: 0 }, trade: { label: "Ask for trade", cost: 48 }, peace: { label: "End the war", cost: 30 }, truce: { label: "Ask for truce", cost: 44 }, word: { label: "Ask opinion", cost: 10 },
   };
   function SM() { return CBZ.sentMen || null; }                         // (an order about somebody who is not here: city/sentmen.js)
   function favours(P, W) {
@@ -568,11 +568,11 @@
   }
   function offers(P, W, v) {
     const out = [];
-    if (P.kind === "gang" && held(P.org)) out.push(["pardon", "Let " + surname(held(P.org).name) + " go"]);
+    if (P.kind === "gang" && held(P.org)) out.push(["pardon", "Free " + surname(held(P.org).name)]);
     if (!v.sub && !P.role && P.kind !== "envoy" && P.kind !== "gang") { const r = vacancy(); if (r) out.push(["job", STAFF_TITLE[r]]); }
-    if (P.kind === "met") { if ((g.cash || 0) >= 500) out.push(["cash", "$500"]); }
-    else if (P.kind !== "envoy" && P.kind !== "vp" && W.treasury >= 20000) out.push(["money", "$20,000, quietly"]);
-    out.push(["thanks", P.role ? "You've earned more say" : "Thank " + him(P) + " in public"]);
+    if (P.kind === "met") { if ((g.cash || 0) >= 500) out.push(["cash", "Give $500"]); }
+    else if (P.kind !== "envoy" && P.kind !== "vp" && W.treasury >= 20000) out.push(["money", "Bribe $20,000"]);
+    out.push(["thanks", P.role ? "Give power" : "Praise " + him(P)]);
     return out.slice(0, 3);
   }
   // the choices on him right now, three at most
@@ -588,23 +588,23 @@
       if (!v.heard) L.push(["cr:hear", "Hear " + him(P) + " out"]);
       if (P.give) L.push(["cr:give", P.give]);
       L.push(["lean", "Lean on " + him(P)]);
-      if (L.length < 3) L.push(["bye", "That's all"]);
+      if (L.length < 3) L.push(["bye", "End talk"]);
       return L.map(function (o) { return { id: o[0], label: o[1] }; });
     }
     if (s === "favour") L = favours(P, W).map(function (k) { return ["f:" + k, FAV[k].label]; });
     else if (s === "who") {
       const N = SM() ? SM().names(P.role) : [], i = (v.page | 0) * 2 % Math.max(2, N.length);
-      L = N.slice(i, i + 2).map(function (q) { return ["w:" + q.id, q.name]; }); if (N.length > 2) L.push(["w:more", "Somebody else"]);
+      L = N.slice(i, i + 2).map(function (q) { return ["w:" + q.id, q.name]; }); if (N.length > 2) L.push(["w:more", "More names"]);
     } else if (s === "how") {
       const T = who(v.name), o = T ? him(T) : "him";
-      L = [["h:detain", "Bring " + o + " in"], ["h:kill", "Have " + o + " killed"], ["h:no", "Never mind"]];
+      L = [["h:detain", "Arrest " + o], ["h:kill", "Kill " + o], ["h:no", "Cancel"]];
     } else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
     else if (s === "lean") {
       L = [["l:threat", "Threaten " + him(P)]];
-      if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Resign"]);
-      L.push(["l:detain", "Take " + him(P) + " away"]);
-    } else if (s === "counter") L = [["c:yes", v.counter.label], ["c:no", "No"]];
-    else if (s === "again") L = [["again", "Something else"], ["bye", "That's all"]];
+      if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Make " + him(P) + " quit"]);
+      L.push(["l:detain", "Arrest " + him(P)]);
+    } else if (s === "counter") L = [["c:yes", v.counter.label], ["c:no", "Reject"]];
+    else if (s === "again") L = [["again", "Ask more"], ["bye", "End talk"]];
     else L = ROOT.concat([["lean", "Lean on " + him(P)]]);
     return L.map(function (o) { return { id: o[0], label: o[1] }; });
   }
@@ -675,9 +675,9 @@
   function counter(P, W) {
     const p = price(P, W);
     if (!p || p.id === "cameras" || p.id === "peace" || p.id === "word") {
-      if (P.kind === "press") return { id: "cameras", label: "You get it first" };
-      if (P.kind === "gang") return W.treasury >= 20000 ? { id: "cash20", label: "$20,000", cost: 20000 } : null;
-      if (P.kind === "rival") return { id: "thanks", label: "A seat at the table" };
+      if (P.kind === "press") return { id: "cameras", label: "Give exclusive" };
+      if (P.kind === "gang") return W.treasury >= 20000 ? { id: "cash20", label: "Pay $20,000", cost: 20000 } : null;
+      if (P.kind === "rival") return { id: "thanks", label: "Give a seat" };
       return null;
     }
     return p;

@@ -263,16 +263,16 @@
     return false;
   }
   const on = function () { return !!S && S.ph === "you" && !S.said; }, ROWS = [
-    { id: "missed-never", slot: "e", prio: 60, label: function () { return "Never seen " + (S ? HIM(S.c) : "him"); }, ok: on, a: function () { return "never"; } },
-    { id: "missed-what", slot: "i", prio: 59, label: function () { return "What happened?"; }, ok: function () { return on() && !S.asked; }, a: function () { return "what"; } },
+    { id: "missed-never", slot: "e", prio: 60, label: function () { return "Deny it"; }, ok: on, a: function () { return "never"; } },
+    { id: "missed-what", slot: "i", prio: 59, label: function () { return "Ask more"; }, ok: function () { return on() && !S.asked; }, a: function () { return "what"; } },
     { id: "missed-money", slot: "j", prio: 58, label: function () { return "Give $" + MONEY; }, ok: function () { return on() && (g.cash | 0) >= MONEY; }, a: function () { return "money"; } },
-    { id: "missed-me", slot: "k", prio: 57, label: function () { return S && S.c.me ? "It was me" : "I saw who did it"; }, ok: on, a: function () { return S.c.me ? "me" : "saw"; } }];
+    { id: "missed-me", slot: "k", prio: 57, label: function () { return S && S.c.me ? "Confess" : "Name killer"; }, ok: on, a: function () { return S.c.me ? "me" : "saw"; } }];
   function rows(p) {
     const I = CBZ.interactions; if (!I || !I.registerFor || p._missedRows) return; p._missedRows = true; const his = function () { return !!S && S.p === p; };
     for (const r of ROWS) I.registerFor(p, { id: r.id, slot: r.slot, prio: r.prio, campaignSafe: true, label: r.label, canShow: function () { return his() && r.ok(); }, onSelect: function () { answer(r.a()); } });
   }
   // the same answers by the thumb (city/interactions.js)
-  (CBZ.dockWords = CBZ.dockWords || []).push(function () { return on() ? { name: (S.c.g === "f" ? "Her " : "His ") + S.c.rel.k, set: ROWS.filter(function (r) { return r.ok(); }).map(function (r) { return { id: r.id, label: r.label(), fn: function () { answer(r.a()); } }; }) } : null; });
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () { return on() ? { name: "", set: ROWS.filter(function (r) { return r.ok(); }).map(function (r) { return { id: r.id, label: r.label(), fn: function () { answer(r.a()); } }; }) } : null; });
 
   /* ---- the sheet on the lamp post */
   const ROUND = 0.158; let paper = null; const UP = new Map();                     // case -> what hangs there
@@ -309,8 +309,8 @@
     const I = CBZ.interactions; if (zoned || !I || !I.registerZone) return; zoned = true; const T = { x: 0, y: 0, z: 0, c: null };
     I.registerZone({ id: "zone-missed-sheet", kind: "missedsheet", prio: 6, driving: false,
       find: function (px, pz) { for (const u of UP.values()) if (u.G && Math.hypot(u.x - px, u.z - pz) < 1.7) { T.x = u.x; T.y = u.y; T.z = u.z; T.c = u.c; return T; } return null; },
-      options: [{ id: "missed-sheet-down", slot: "i", bad: true, label: "Take it down", canShow: function (t) { return !!(t && t.c); }, onSelect: function (t) { takeDown(t.c); } }] });
-    if (I.describe) I.describe("missedsheet", function (t) { return { label: t.c.n, note: t.c.found || t.c.masked || t.c.knows ? "Who saw it?" : "Missing" }; });
+      options: [{ id: "missed-sheet-down", slot: "i", bad: true, label: "Tear down", canShow: function (t) { return !!(t && t.c); }, onSelect: function (t) { takeDown(t.c); } }] });
+    if (I.describe) I.describe("missedsheet", function (t) { return { label: t.c.n, note: t.c.found || t.c.masked || t.c.knows ? "Dead" : "Missing" }; });
   }
 
   /* SOMEBODY POINTS AT YOU. An amount alone is not a star: sixty makes 96 of heat and the first star stands at 300, so an officer

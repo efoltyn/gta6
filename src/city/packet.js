@@ -49,14 +49,14 @@
     const B = book(); if (!B || !p || !m) return null; const say = function (l, t) { K.say(p, l, t); };
     if (B.out) {
       const L = [], owe = B.out.owe;
-      if (cash() >= owe) L.push({ id: "pack-half", label: "Your half, " + money(owe), fn: function () { half(B, m, say); } });
-      else L.push({ id: "pack-wait", label: "I'm not done yet", fn: function () { say(hour() >= 19 ? "Then hurry. They count at midnight." : "The day's long. Don't come without it.", 3.4); } });
-      if (has() >= TEN) L.push({ id: "pack-back", label: "Take them back", fn: function () { if (!CBZ.cityEcon.take(WHAT, TEN)) return; B.out = null; B.last = day(); K.save(); say("All ten. All right. Not everybody can.", 3.4); } });
+      if (cash() >= owe) L.push({ id: "pack-half", label: "Pay " + money(owe), fn: function () { half(B, m, say); } });
+      else L.push({ id: "pack-wait", label: "Ask for time", fn: function () { say(hour() >= 19 ? "Then hurry. They count at midnight." : "The day's long. Don't come without it.", 3.4); } });
+      if (has() >= TEN) L.push({ id: "pack-back", label: "Return drugs", fn: function () { if (!CBZ.cityEcon.take(WHAT, TEN)) return; B.out = null; B.last = day(); K.save(); say("All ten. All right. Not everybody can.", 3.4); } });
       return { only: true, set: L };
     }
     if (!open(B)) return null;
-    if (B.ask !== day()) return { set: [{ id: "pack-more", label: B.paid ? "Ten more" : "Anything bigger?", fn: function () { B.ask = day(); K.save(); say(B.paid ? "Same as before. Half's mine, tonight." : "Ten packets. People give you " + money(price()) + " for one. Half's mine, tonight.", 5); } }] };
-    return { only: true, set: [{ id: "pack-yes", label: "Give me the ten", fn: function () { takes(B, say); } }, { id: "pack-no", label: "Not me", fn: function () { B.no = day(); K.save(); say("Then parcels. Parcels are honest.", 3); } }] };
+    if (B.ask !== day()) return { set: [{ id: "pack-more", label: B.paid ? "Get ten more" : "Ask for work", fn: function () { B.ask = day(); K.save(); say(B.paid ? "Same as before. Half's mine, tonight." : "Ten packets. People give you " + money(price()) + " for one. Half's mine, tonight.", 5); } }] };
+    return { only: true, set: [{ id: "pack-yes", label: "Accept", fn: function () { takes(B, say); } }, { id: "pack-no", label: "Reject", fn: function () { B.no = day(); K.save(); say("Then parcels. Parcels are honest.", 3); } }] };
   }
   function takes(B, say) {
     if (CBZ.cityEcon.add(WHAT, TEN) === false) { say("Your pockets are full. Come back with room in them.", 3.2); return; }
@@ -101,10 +101,10 @@
   }
   const bye = function (l, more) { K.say(S.p, l, 3.8); S.more = more || null; S.ph = "bye"; S.t = 0; };
   K.TALKS.push({ who: function () { return S && S.ph === "ask" && K.free() && K.level(S.p) && hyp(S.p.pos, P().pos) < 5 ? S.p : null; }, name: function () { return short(S.c); }, set: function () {
-    const B = book(), c = S.c, L = []; if (!B) return L; const no = { id: "crew-no", label: "It's my corner", fn: function () { const p = S.p; B.end = "mine"; B.man = null; K.save(); K.say(p, "Then it's a short street.", 2.6); if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(c.id, 0.5); S.ph = "gone"; setTimeout(function () { if (!K.gone(p)) K.fights(p, true); }, 1500); S = null; } };
-    if (!S.asked && B.end !== "third") return [{ id: "crew-what", label: "What do you want?", fn: function () { S.asked = 1; S.t = 0; K.say(S.p, "Work for us, and it's yours. Or a third of it's ours.", 4.4); } }, no];
-    if (CBZ.cityProspectGang) L.push({ id: "crew-in", label: "I'll work for you", fn: function () { B.end = "in"; B.man = null; K.save(); const ok = K.safe(function () { return CBZ.cityProspectGang(c); }, false); bye(ok === false ? "Not today. Ask one of us when you mean it." : "Then come round. Do what they ask you.", "And knock on a few doors. A shop pays to be left alone."); } });
-    if (cash() >= DUES) L.push({ id: "crew-third", label: "Here's " + money(DUES), fn: function () { if (!CBZ.city.spend(DUES)) return; S.p.cash = (S.p.cash | 0) + DUES; B.end = "third"; B.man = day() + 7; if (CBZ.sfx) CBZ.sfx("coin"); K.save(); bye("Good. Nobody touches you here for a week.", "The shops pay us, too. That's where the money is."); } }); else L.push({ id: "crew-poor", label: "I haven't got it", fn: function () { B.man = day() + 1; K.save(); bye("Tomorrow, then."); } });
+    const B = book(), c = S.c, L = []; if (!B) return L; const no = { id: "crew-no", label: "Refuse", fn: function () { const p = S.p; B.end = "mine"; B.man = null; K.save(); K.say(p, "Then it's a short street.", 2.6); if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(c.id, 0.5); S.ph = "gone"; setTimeout(function () { if (!K.gone(p)) K.fights(p, true); }, 1500); S = null; } };
+    if (!S.asked && B.end !== "third") return [{ id: "crew-what", label: "Ask terms", fn: function () { S.asked = 1; S.t = 0; K.say(S.p, "Work for us, and it's yours. Or a third of it's ours.", 4.4); } }, no];
+    if (CBZ.cityProspectGang) L.push({ id: "crew-in", label: "Join them", fn: function () { B.end = "in"; B.man = null; K.save(); const ok = K.safe(function () { return CBZ.cityProspectGang(c); }, false); bye(ok === false ? "Not today. Ask one of us when you mean it." : "Then come round. Do what they ask you.", "And knock on a few doors. A shop pays to be left alone."); } });
+    if (cash() >= DUES) L.push({ id: "crew-third", label: "Pay " + money(DUES), fn: function () { if (!CBZ.city.spend(DUES)) return; S.p.cash = (S.p.cash | 0) + DUES; B.end = "third"; B.man = day() + 7; if (CBZ.sfx) CBZ.sfx("coin"); K.save(); bye("Good. Nobody touches you here for a week.", "The shops pay us, too. That's where the money is."); } }); else L.push({ id: "crew-poor", label: "Refuse", fn: function () { B.man = day() + 1; K.save(); bye("Tomorrow, then."); } });
     L.push(no); return L;
   } });
 

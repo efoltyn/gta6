@@ -297,7 +297,7 @@
   /* ---- THE ORDER --------------------------------------------------------- */
   const ANSWERS = [
     { id: "fire", dir: "up", label: "Fire" },
-    { id: "lower", dir: "left", label: "Lower your weapon" },
+    { id: "lower", dir: "left", label: "Lower gun" },
     // the wrong thing to do with an armed officer at your shoulder: he draws
     // the moment you do it (CBZ.cinematicShoot)
     { id: "turn", dir: "right", label: "Turn on him", fatal: true },

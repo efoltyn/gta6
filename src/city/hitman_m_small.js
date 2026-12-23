@@ -82,11 +82,11 @@
   }
   K.TALKS.push({ who: function () { return LIVE && LIVE.ph === "ask" && K.free() && hyp(LIVE.S.ped.pos, P().pos) < 5 ? LIVE.S.ped : null; }, name: function () { return LIVE.S.name; }, set: function () {
     const L = LIVE, p = L.S.ped; if (L.k === "decent") return [
-      { id: "small-go", label: "Tonight. Don't come back", fn: function () { K.say(p, "Thank you. God. Thank you."); walks("spared", 2, "He's gone, they say. The whole house. Somebody told him. I've got nothing for you for a while."); } },
-      { id: "small-no", label: "Go home", fn: function () { K.say(p, "Then not in front of them. Please."); L.ph = "told"; CBZ.cityErrand.free(p); } }];
+      { id: "small-go", label: "Let him run", fn: function () { K.say(p, "Thank you. God. Thank you."); walks("spared", 2, "He's gone, they say. The whole house. Somebody told him. I've got nothing for you for a while."); } },
+      { id: "small-no", label: "Refuse", fn: function () { K.say(p, "Then not in front of them. Please."); L.ph = "told"; CBZ.cityErrand.free(p); } }];
     const n = L.pay * 2; return [
-      { id: "small-take", label: "Give me the " + money(n), fn: function () { CBZ.city.addCash(n); if (CBZ.sfx) CBZ.sfx("coin"); K.say(p, "There. All of it. I'm going. I'm gone."); L.st.paid = 1; L.ph = "told"; note("He paid me " + money(n) + "."); CBZ.cityErrand.free(p); L.gone = 0; K.save(); } },
-      { id: "small-keep", label: "Keep it", fn: function () { K.say(p, "What are you, then? What do you want?"); L.ph = "told"; CBZ.cityErrand.free(p); } }];
+      { id: "small-take", label: "Take " + money(n), fn: function () { CBZ.city.addCash(n); if (CBZ.sfx) CBZ.sfx("coin"); K.say(p, "There. All of it. I'm going. I'm gone."); L.st.paid = 1; L.ph = "told"; note("He paid me " + money(n) + "."); CBZ.cityErrand.free(p); L.gone = 0; K.save(); } },
+      { id: "small-keep", label: "Refuse", fn: function () { K.say(p, "What are you, then? What do you want?"); L.ph = "told"; CBZ.cityErrand.free(p); } }];
   } });
 
   CBZ.hitmanJobs.add({ id: "small", order: 99, again: true, from: "Nico",

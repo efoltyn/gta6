@@ -50,12 +50,12 @@
     const a = safe(function () { return o.audit(); }, null); if (!a || !a.inOffice || a.aide) return false;
     SH.at = now(); SH.tries++; const who = S && S.person ? safe(function () { return S.person("chief"); }, null) : null;
     return !!safe(function () { return o.offer({ id: "show:" + Math.floor(P.startT * 1000) + ":" + SH.tries, topic: "crowd", kind: "security", via: "aide", urgent: true, expires: 60, who: { name: (who && who.name) || "Chief of Staff", role: "chief" },
-      line: "Look at this, sir. You can't see it from in here.", yes: { label: "Show me", run: function () {} }, no: { label: "Not now", run: function () {} }, speak: ask }); });
+      line: "Look at this, sir. You can't see it from in here.", yes: { label: "Look", run: function () {} }, no: { label: "Reject", run: function () {} }, speak: ask }); });
   }
   function ask(ped, done) {
     const x = X(), UI = CBZ.campaignUI, P = x.prot; SH.asked = P.startT;
     if (!P.active || P.breached || !UI || !UI.say) { done(null); return; }
-    let pr = null; try { pr = UI.say(ped.name, "Look at this, sir. You can't see it from in here.", [{ id: "yes", label: "Show me", dir: "left" }, { id: "no", label: "Not now", dir: "right" }], { actor: ped, cinematic: true, timeout: 16 }); } catch (e) { pr = null; }
+    let pr = null; try { pr = UI.say(ped.name, "Look at this, sir. You can't see it from in here.", [{ id: "yes", label: "Look", dir: "left" }, { id: "no", label: "Reject", dir: "right" }], { actor: ped, cinematic: true, timeout: 16 }); } catch (e) { pr = null; }
     if (!pr || !pr.then) { done(null); return; }
     pr.then(function (c) {
       done(c);
@@ -110,7 +110,7 @@
       if (SH.i === 0 && SH.t > 0.7) { SH.i = 1; say(thousand(ms.size) + ", sir. " + (ms.total > ms.size * 1.05 || x.heavy() < 0.9 ? "And they're still coming." : "They've filled the road."), 3.4); }
       if (SH.i === 1 && SH.t > 3.2) { SH.i = 2; P.mute *= 0.75; safe(function () { CBZ.mob.react("boo", P.mob); }); }
       if (SH.i === 2 && SH.t > 5) { SH.i = 3; say("They've seen you.", 2.2); }
-      if (SH.i === 3 && SH.t > 7.4) { SH.i = 4; SH.ph = "take"; const UI = CBZ.campaignUI; let pr = null; try { pr = UI.say(SH.ped.name, "Take the glasses, sir.", [{ id: "yes", label: "Look through them", dir: "left" }, { id: "no", label: "I've seen enough", dir: "right" }], { actor: SH.ped, cinematic: true, timeout: 14 }); } catch (e) { pr = null; }
+      if (SH.i === 3 && SH.t > 7.4) { SH.i = 4; SH.ph = "take"; const UI = CBZ.campaignUI; let pr = null; try { pr = UI.say(SH.ped.name, "Take the glasses, sir.", [{ id: "yes", label: "Accept", dir: "left" }, { id: "no", label: "Reject", dir: "right" }], { actor: SH.ped, cinematic: true, timeout: 14 }); } catch (e) { pr = null; }
         if (!pr || !pr.then) { decide(x); return; }
         pr.then(function (c) { if (SH.ph !== "take") return; if (c === "yes") { SH.ph = "glass"; SH.t = 0; SH.i = 0; eyesOn(crowdAt() || P.at, 1.5); glasses(true); } else decide(x); }); }
     } else if (SH.ph === "glass") {

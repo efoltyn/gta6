@@ -1387,7 +1387,7 @@
       balconyBeats: [
         {
           line: "Everyone in this country is talking about the sealed client list.",
-          a: { label: "Unseal every name", say: "No more secrets. By sundown every single name in that vault goes public!", fit: 2.2, pro: true },
+          a: { label: "Unseal names", say: "No more secrets. By sundown every single name in that vault goes public!", fit: 2.2, pro: true },
           b: { label: "Call it a smear", say: "Those files are a weaponized hoax cooked up by our enemies. I won't touch them!", fit: -1.6 },
         },
         {
@@ -1410,7 +1410,7 @@
         {
           line: "The cameras are rolling and the barricades are shaking.",
           a: { label: "Summon loyalists", say: "Real patriots, come down to the Mansion gate right now and drown them out!", action: "rally", anger: 0.14, pressure: 8, news: "President calls loyalists to face off against Mansion protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "You had your warning. Captain, tear-gas this avenue and clear the gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
+          b: { label: "Use tear gas", say: "You had your warning. Captain, tear-gas this avenue and clear the gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1448,7 +1448,7 @@
         },
         {
           line: "The mayors say they will defy federal orders.",
-          a: { label: "Arrest sanctuary mayors", say: "Any mayor who blocks federal agents will be led out in handcuffs.", fit: -1.1 },
+          a: { label: "Arrest mayors", say: "Any mayor who blocks federal agents will be led out in handcuffs.", fit: -1.1 },
           b: { label: "Pass border reform", say: "We secure the border without turning neighborhoods into war zones.", fit: 1.6 },
         },
       ],
@@ -1466,7 +1466,7 @@
         {
           line: "The street is packed wall to wall.",
           a: { label: "Call loyalists", say: "Every citizen who wants a secure border, get down to this gate right now!", action: "rally", anger: 0.14, pressure: 8, news: "President summons border hardliners to clash with Mansion protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "Enough talking. Captain, tear-gas the street and push them back!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
+          b: { label: "Use tear gas", say: "Enough talking. Captain, tear-gas the street and push them back!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1499,7 +1499,7 @@
       balconyBeats: [
         {
           line: "Wall Street wants four hundred billion dollars from your pockets.",
-          a: { label: "Tax billionaires 70%", say: "Not one dime for reckless bankers. We are taxing billionaires seventy percent!", fit: 2.1, pro: true },
+          a: { label: "Tax billionaires", say: "Not one dime for reckless bankers. We are taxing billionaires seventy percent!", fit: 2.1, pro: true },
           b: { label: "Save the banks", say: "If the banks go under Monday, every paycheck in this city dies with them.", fit: -1.4 },
         },
         {
@@ -1522,7 +1522,7 @@
         {
           line: "Protesters are shaking the iron gate.",
           a: { label: "Call supporters", say: "Every taxpayer tired of socialist mobs, come down to the Mansion gate!", action: "rally", anger: 0.14, pressure: 8, news: "President calls counter-protesters to Mansion gate", react: "roar" },
-          b: { label: "Tear gas street", say: "Clear the avenue! Captain, fire tear gas and take back this street!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
+          b: { label: "Use tear gas", say: "Clear the avenue! Captain, fire tear gas and take back this street!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1577,8 +1577,8 @@
         },
         {
           line: "The barricade is bending under the crowd.",
-          a: { label: "Summon gun-ban rally", say: "Every citizen who wants safe streets, come down here and face this mob!", action: "rally", anger: 0.14, pressure: 8, news: "President summons rival demonstrators to Executive Mansion gate", react: "roar" },
-          b: { label: "Tear gas street", say: "Back off the fence! Captain, launch tear gas and clear the road!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
+          a: { label: "Call supporters", say: "Every citizen who wants safe streets, come down here and face this mob!", action: "rally", anger: 0.14, pressure: 8, news: "President summons rival demonstrators to Executive Mansion gate", react: "roar" },
+          b: { label: "Use tear gas", say: "Back off the fence! Captain, launch tear gas and clear the road!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.0, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1634,7 +1634,7 @@
         {
           line: "Bottles are flying over the bike racks.",
           a: { label: "Call loyalists", say: "Law-and-order citizens, get down to the Mansion gate and back your country!", action: "rally", anger: 0.14, pressure: 8, news: "President calls security hawks to confront Mansion protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "Clear this street! Captain, fire tear gas right now!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
+          b: { label: "Use tear gas", say: "Clear this street! Captain, fire tear gas right now!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
         },
       ],
       addrStmts: [
@@ -1689,8 +1689,8 @@
         },
         {
           line: "The front line is slamming into the barricades.",
-          a: { label: "Call patriots here", say: "Every patriot who backs our troops, get down to this gate right now!", action: "rally", anger: 0.14, pressure: 8, news: "President summons war hawks to face Mansion anti-war protesters", react: "roar" },
-          b: { label: "Tear gas street", say: "Enough! Captain, tear-gas this mob and clear my gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
+          a: { label: "Call patriots", say: "Every patriot who backs our troops, get down to this gate right now!", action: "rally", anger: 0.14, pressure: 8, news: "President summons war hawks to face Mansion anti-war protesters", react: "roar" },
+          b: { label: "Use tear gas", say: "Enough! Captain, tear-gas this mob and clear my gate!", action: "gas", anger: 0.16, pressure: -12, scandal: 5, shock: -2.2, react: "boo" },
         },
       ],
       addrStmts: [
@@ -2344,20 +2344,20 @@
   function pz(fn) { try { return fn(); } catch (e) { return null; } }
   function policyBack(vec) { return !!pz(function () { return CBZ.politics.act("policy", { by: "self", verbWord: "withdraw", vec: vec, news: false }); }); }
   const UNDO = {
-    curfew: { ask: "Lift the curfew.", label: "Lift the curfew", say: "The curfew is over. As of now.", keep: "The curfew stays until this city is safe at night.", run: function () { return pz(function () { return CBZ.gov.lift("curfew"); }) !== null; } },
-    surge: { ask: "Take the police off our corners.", label: "Pull the police back", say: "The extra police go home tonight.", keep: "The police stay where they are.", run: function () { return pz(function () { return CBZ.gov.lift("surge"); }) !== null; } },
-    martial: { ask: "Get the soldiers off our streets.", label: "Call the soldiers back", say: "The soldiers are going back to their barracks. Tonight.", keep: "The soldiers stay until there is order.", run: function () { return pz(function () { return CBZ.gov.lift("martial"); }) !== null; } },
+    curfew: { ask: "Lift the curfew.", label: "Lift curfew", say: "The curfew is over. As of now.", keep: "The curfew stays until this city is safe at night.", run: function () { return pz(function () { return CBZ.gov.lift("curfew"); }) !== null; } },
+    surge: { ask: "Take the police off our corners.", label: "Recall police", say: "The extra police go home tonight.", keep: "The police stay where they are.", run: function () { return pz(function () { return CBZ.gov.lift("surge"); }) !== null; } },
+    martial: { ask: "Get the soldiers off our streets.", label: "Recall army", say: "The soldiers are going back to their barracks. Tonight.", keep: "The soldiers stay until there is order.", run: function () { return pz(function () { return CBZ.gov.lift("martial"); }) !== null; } },
     crackdown: { ask: "Let go of everybody you took.", label: "Let them all go", say: "Everybody who was taken goes home tonight.", keep: "They broke the law, and they answer for it.", run: function () { return policyBack({ police: -0.2, liberty: 0.2 }); } },
-    taxup: { ask: "Take the tax back.", label: "Drop the tax", say: "The tax is gone. You will not pay it.", keep: "Somebody has to pay for this country, and it is all of us.", run: function () { const p = Pres(), r = p && p.order ? pz(function () { return p.order("taxdown"); }) : null; return !!(r && r.ok !== false); } },
-    emergency: { ask: "End the emergency.", label: "End the emergency", say: "The emergency is over. I am giving those powers back.", keep: "The emergency ends when the danger does.", run: function () { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null, q = w && w.politics; if (!q) return false; q.emergencyPowers = 0; return policyBack({ liberty: 0.2 }); } },
-    surveillance: { ask: "Stop listening to us.", label: "Stop the listening", say: "Nobody listens to your calls after tonight.", keep: "That program keeps you alive.", run: function () { return policyBack({ surveillance: -0.35, liberty: 0.15 }); } },
+    taxup: { ask: "Take the tax back.", label: "Drop tax", say: "The tax is gone. You will not pay it.", keep: "Somebody has to pay for this country, and it is all of us.", run: function () { const p = Pres(), r = p && p.order ? pz(function () { return p.order("taxdown"); }) : null; return !!(r && r.ok !== false); } },
+    emergency: { ask: "End the emergency.", label: "End emergency", say: "The emergency is over. I am giving those powers back.", keep: "The emergency ends when the danger does.", run: function () { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null, q = w && w.politics; if (!q) return false; q.emergencyPowers = 0; return policyBack({ liberty: 0.2 }); } },
+    surveillance: { ask: "Stop listening to us.", label: "End wiretaps", say: "Nobody listens to your calls after tonight.", keep: "That program keeps you alive.", run: function () { return policyBack({ surveillance: -0.35, liberty: 0.15 }); } },
     nationalise: { ask: "Give people back what is theirs.", label: "Give it back", say: "What was taken will be given back.", keep: "Those companies belong to everybody now.", run: function () { return policyBack({ welfare: -0.2, taxes: -0.1 }); } },
-    war: { ask: "Stop the war.", label: "End the war", say: "I am ending this war. Your sons are coming home.", keep: "We finish what they started.", run: function () { const r = pz(function () { return CBZ.warroom.peace(); }); return !!(r && r.ok); } },
+    war: { ask: "Stop the war.", label: "End war", say: "I am ending this war. Your sons are coming home.", keep: "We finish what they started.", run: function () { const r = pz(function () { return CBZ.warroom.peace(); }); return !!(r && r.ok); } },
     // (somebody you have invited: city/statevisit.js. Once he is in the house it is too late)
     visit: { ask: "Send him home.", label: "Send him home", say: "There is no dinner. He goes home tonight.", keep: "He is my guest, and he stays for dinner.", run: function () { const V = CBZ.stateVisit; return !!(V && V.sendHome && V.sendHome()); } },
     wall: { ask: "Stop building that wall.", label: "Stop the wall", say: "Not one more stone of it.", keep: "The wall gets built.", run: function () { return policyBack({ nation: -0.25 }); } },
   };
-  const SORRY = { sorry: true, ask: "Say it. Say you did it.", label: "Say it was wrong", say: "I did that. It was wrong, and I can't undo it. There will be an inquiry, and it starts with me.", keep: "I did what had to be done." };
+  const SORRY = { sorry: true, ask: "Say it. Say you did it.", label: "Apologize", say: "I did that. It was wrong, and I can't undo it. There will be an inquiry, and it starts with me.", keep: "I did what had to be done." };
   function undoOf(R) {
     if (!R) return SORRY;
     if (R.key === "crisis" || !R.key) {
@@ -3163,19 +3163,19 @@
     });
     I.registerFor(cap, {
       id: "pv-cap-more", prio: 30, campaignSafe: true, forceYes: true,
-      label: "More men",
+      label: "Add guards",
       canShow: function () { return !cap.dead && PROT.active && playerPres() && hasLiveLine(); },
       onSelect: function () { gateOrder("more", cap); },
     });
     I.registerFor(cap, {
       id: "pv-cap-between", slot: "e", prio: 35, campaignSafe: true, forceYes: true,
-      label: "Keep them apart",
+      label: "Split crowds",
       canShow: function () { const q = PROT.rival && CBZ.mob ? CBZ.mob.get(PROT.mob) : null; return !cap.dead && PROT.active && playerPres() && !!(q && q.foe && !q.apart); },
       onSelect: function () { const r = gateOrder("between", cap); if (!r.ok) say(cap, r.why, "#ffd6b0", 2.6); },
     });
     I.registerFor(cap, {
       id: "pv-cap-leader", prio: 29, campaignSafe: true, forceYes: true,
-      label: "Bring me their leader",
+      label: "Ask for leader",
       canShow: function () { const T = CBZ.presidentMeet; return !cap.dead && PROT.active && playerPres() && !!crowdLeader() && !!(T && T.who && pz(function () { return T.who("crowd"); }) && !pz(function () { return T.expected("crowd"); })); },
       onSelect: function () { say(cap, "I'll ask them, sir.", "#cfe0ff", 2); askLeader(); },
     });
@@ -3204,8 +3204,8 @@
     const L = gateBeats0(), his = PROT.rival && CBZ.mob ? CBZ.mob.get(PROT.rival) : null;
     // TWO CROWDS HEAR HIM: what he says to his own decides whether they stand there, and how
     return his && his.stage !== "disperse" ? [{ line: "I see both of you. All the way down this street.",
-      a: { label: "Thank my people", say: "You came here for me, and I won't forget it. Stand where you are!", hearten: 0.35, anger: 0.06, shock: -0.4, react: "roar", news: "The President thanks the crowd that came for him. The other one hears it." },
-      b: { label: "Send my people home", say: "You who came for me: go home. Nobody gets hurt in my name today.", sendHome: true, anger: -0.06, shock: 0.8, react: "cheer", news: "The President sends his own supporters home from the Mansion." } }].concat(L) : L;
+      a: { label: "Thank them", say: "You came here for me, and I won't forget it. Stand where you are!", hearten: 0.35, anger: 0.06, shock: -0.4, react: "roar", news: "The President thanks the crowd that came for him. The other one hears it." },
+      b: { label: "Send them home", say: "You who came for me: go home. Nobody gets hurt in my name today.", sendHome: true, anger: -0.06, shock: 0.8, react: "cheer", news: "The President sends his own supporters home from the Mansion." } }].concat(L) : L;
   }
   function gateBeats0() {
     const R = PROT.why || whyNow(), C = crisis();
@@ -3214,10 +3214,10 @@
     return [
       { line: "You are here about " + R.what + ".",
         a: { label: U.label, say: U.say, give: true, react: "cheer" },
-        b: { label: "Stand by it", say: U.keep, anger: 0.18, pressure: 14, shock: -1, news: "The President stands by " + R.what + ", to the faces of the crowd at his gate.", react: "boo" } },
+        b: { label: "Refuse", say: U.keep, anger: 0.18, pressure: 14, shock: -1, news: "The President stands by " + R.what + ", to the faces of the crowd at his gate.", react: "boo" } },
       { line: "I can't hear all of you at once.",
-        a: { label: "Send me one of you", say: "Send me one of you. In through that gate, out through that gate, and I listen.", action: "leader", anger: -0.06, react: "roar" },
-        b: { label: "Go home", say: "You have been heard. Go home to your families.", home: true } },
+        a: { label: "Ask for envoy", say: "Send me one of you. In through that gate, out through that gate, and I listen.", action: "leader", anger: -0.06, react: "roar" },
+        b: { label: "Send them home", say: "You have been heard. Go home to your families.", home: true } },
     ];
   }
   function beginGateSpeech() {
@@ -3317,7 +3317,7 @@
       return;
     }
     const rs = M.get(PROT.rival);
-    if (rs && ms.fighting && !PROT.told.clash) { PROT.told.clash = true; if (!gateAsks("between", "They're at each other, sir! The whole avenue! Do I put men between them?", "Get between them", "Let them fight", function (yes) { if (yes && !gateOrder("between").ok) gateSays("nomen", "I can't get anybody in there, sir. There's no way through."); })) gateSays("clash", "They're at each other, sir! The whole avenue!"); shock(-0.8); if (PROT.called) why("clash", "the people you set on us", 0.45); }
+    if (rs && ms.fighting && !PROT.told.clash) { PROT.told.clash = true; if (!gateAsks("between", "They're at each other, sir! The whole avenue! Do I put men between them?", "Split them", "Let them fight", function (yes) { if (yes && !gateOrder("between").ok) gateSays("nomen", "I can't get anybody in there, sir. There's no way through."); })) gateSays("clash", "They're at each other, sir! The whole avenue!"); shock(-0.8); if (PROT.called) why("clash", "the people you set on us", 0.45); }
     if (rs && ms.apart && !PROT.told.apart) { PROT.told.apart = true; gateSays("apart", "We're between them, sir. It's holding."); }
     if (!rs || rs.stage === "disperse") {
       if (PROT.told.clash && !PROT.told.rivalEnd) { PROT.told.rivalEnd = true; if (ms.stage !== "disperse") gateSays("rivalsran", "Your people have run, sir. The others have the street, and they're pleased with themselves."); shock(-0.6); }
@@ -3711,8 +3711,8 @@
      in with it; elsewhere on the grounds it is the telephone. */
   function people(n) { return n >= 20000 ? "tens of thousands of people" : n >= 2000 ? Math.round(n / 1000) + " thousand people" : n >= 200 ? "hundreds of people" : "people"; }
   function threeOf() {
-    const S = CBZ.presidentStaff, give = { id: "give", label: undoOf(PROT.why || whyNow()).label, run: function () { giveIn(false); } }, out = { id: "out", label: "I'll go out to them", run: goOut };
-    return [out, S && S.vpTask && !pz(function () { return S.vacant("vp"); }) ? { id: "vp", label: "Send the Vice President", run: sendVp } : null, give].filter(Boolean);
+    const S = CBZ.presidentStaff, give = { id: "give", label: undoOf(PROT.why || whyNow()).label, run: function () { giveIn(false); } }, out = { id: "out", label: "Go out", run: goOut };
+    return [out, S && S.vpTask && !pz(function () { return S.vacant("vp"); }) ? { id: "vp", label: "Send VP", run: sendVp } : null, give].filter(Boolean);
   }
   function chiefSays(ms) {
     if (!playerPres() || PROT.told.chief || (CBZ.presidentShow && CBZ.presidentShow.state().ph) || ms.stage === "disperse" || PROT.speech || PROT.promised || (ms.mood !== "angry" && ms.mood !== "furious" && heavy() < 0.42)) return;

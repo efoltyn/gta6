@@ -321,7 +321,7 @@
       verbs: [
         { id: "showcar-buy", slot: "e", prio: 7, label: function (rec) { return "Buy " + fmt$(priceOf(rec)); },
           canShow: function (rec) { return !(rec.soldT > 0) && !!salesman(rec.lot); }, onSelect: buy },
-        { id: "showcar-finance", prio: 5, label: function (rec) { const o = note(rec); return "Finance it, " + fmt$(o ? o.payment : 0) + " a cycle"; },
+        { id: "showcar-finance", prio: 5, label: function (rec) { const o = note(rec); return "Finance " + fmt$(o ? o.payment : 0); },
           canShow: function (rec) { return !(rec.soldT > 0) && !!salesman(rec.lot) && funds() < priceOf(rec) && !!note(rec); }, onSelect: finance },
       ],
     });

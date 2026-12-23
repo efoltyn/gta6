@@ -1623,23 +1623,23 @@
     // ---- he has just told you about a job (city/careers.js): your answers
     //      to it are the only things on him until you give one or walk off
     if (CBZ.cityWorkPitch && CBZ.cityWorkPitch(v)) {
-      add("work-take", "Take it", function (vv) { CBZ.cityWorkTake(vv); });
-      add("work-next", "What else", function (vv) { CBZ.cityWorkNext(vv); });
+      add("work-take", "Accept", function (vv) { CBZ.cityWorkTake(vv); });
+      add("work-next", "Next job", function (vv) { CBZ.cityWorkNext(vv); });
       return R;
     }
     // ---- the trade
-    if (kind === "hospital") add("heal", "Get patched up " + fmt$(200), heal);
+    if (kind === "hospital") add("heal", "Heal " + fmt$(200), heal);
     if (kind === "gym") add("train", "Train " + fmt$(100), train);
-    if (kind === "bar") add("round", "A round " + fmt$(12), drink);
+    if (kind === "bar") add("round", "Buy round " + fmt$(12), drink);
     if (kind === "barber") for (const cut of HAIRCUTS) add("cut-" + cut.style, cut.name + " " + fmt$(cut.cost), function (vv) { cutHair(vv, cut); });
     if (kind === "racepark") {
       add("horses", "Bet the horses", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("horses", vv); });
       add("dogs", "Bet the dogs", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("dogs", vv); });
     }
-    if (kind === "gym" || kind === "arena") add("card", "Fight card", fightCard);
+    if (kind === "gym" || kind === "arena") add("card", "See fights", fightCard);
     // a security firm's desk takes on guards first; its kit is sold after
-    if (kind === "security") add("guard", "Guard work", function () { career("security"); });
-    if (kind === "realtor" && CBZ.cityHomeMenu && !(CBZ.cityRealtyLive && CBZ.cityRealtyLive(lot))) add("homes", "Homes", function () { CBZ.cityHomeMenu(); });
+    if (kind === "security") add("guard", "Work as guard", function () { career("security"); });
+    if (kind === "realtor" && CBZ.cityHomeMenu && !(CBZ.cityRealtyLive && CBZ.cityRealtyLive(lot))) add("homes", "See homes", function () { CBZ.cityHomeMenu(); });
     // ---- what another file has this clerk do (CBZ.cityCounterAsk above):
     //      the car dealer's trade-in, your own manager's takings and books,
     //      the yacht broker's hulls, the bookmaker's card
@@ -1669,7 +1669,7 @@
     else for (const q of floorGoods(lot)) add("buy-" + q.name, q.name + " " + fmt$(q.price), function (vv) { if (q.sell(vv) === false) tell(vv, fmt$(q.price) + ". You're short."); else vsay(vv, "Thank you."); });
     // ---- what he is short of this morning, and you have it (city/nightgoods.js)
     const NG = CBZ.nightGoods, bring = NG && NG.bring ? NG.bring(lot) : null;
-    if (bring) add("bring", (bring.n > 1 ? bring.n + " x " : "") + bring.w + " for " + fmt$(bring.pay), function (vv) { const r = NG.sell(lot); if (r && r.line) vsay(vv, r.line); });
+    if (bring) add("bring", "Sell " + (bring.n > 1 ? bring.n + " " : "") + bring.w + " " + fmt$(bring.pay), function (vv) { const r = NG.sell(lot); if (r && r.line) vsay(vv, r.line); });
     // ---- crates from another town (Frontier: src/frontier/goods.js)
     if (CBZ.frontier && CBZ.frontier.tradeCounter) CBZ.frontier.tradeCounter(lot, add, vsay);
     // ---- what he buys
@@ -1679,7 +1679,7 @@
     // (a jeweller's pieces are priced on their cards: nothing there is rung up to be talked down)
     if (canRobTill(kind) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind) || []).length) add("haggle", "Haggle", haggle);
     if (kind === "drugs") add("corner", "Work a corner", function () { career("dealer"); });
-    if (kind === "bar") add("crew", "Run the night crew", function () { career("pimp"); });
+    if (kind === "bar") add("crew", "Run night crew", function () { career("pimp"); });
     if (CBZ.cityAskWork) add("work", "Ask about work", function (vv) { CBZ.cityAskWork(vv); });
     /* WHAT HE SELLS FIRST, then what else one can want of a man behind a counter, then the rest of his shelf: the first two
        stand by the thumb on a phone (city/interactions.js), the first four on I J K L. */

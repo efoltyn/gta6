@@ -197,15 +197,15 @@
   /* THE LOCK. Broken with whatever lies about it rings through the camp, and they are all on their feet. With an iron bar the door comes off its
      hinges and nobody turns over. */
   const bar = function () { return !!(CBZ.cityEcon && CBZ.cityEcon.count && CBZ.cityEcon.count("Crowbar") > 0); };
-  function lockWord() { return bar() ? "Lever the door out" : "Break the lock"; }
+  function lockWord() { return bar() ? "Pry door open" : "Break lock"; }
   function unlock(c) { const quiet = bar(); if (!free(c)) return false; if (!quiet) heard(c, "lock"); return true; }
   // (by the thumb too: on a phone nothing in a camp could be touched but by hitting the thing itself with a finger)
   function thumb() {
     if (!S.camps.length || CBZ.player && (CBZ.player._fighting || 0) > 0) return null; const t = nearestThing(); if (!t) return null; const c = t.c, one = function (id, label, fn) { return { id: id, label: label, fn: fn }; };
     const set = t.k === "money" ? [one("kites-money", "Take $" + Math.round(c.purse || 0), function () { take(c, "money"); })] : t.k === "stash" ? [one("kites-rifle", "Take a rifle", function () { take(c, "rifle"); })]
-      : t.k === "fuel" ? [one("kites-can", "Fill a can", function () { take(c, "can"); }), one("kites-burn", "Light the fuel", function () { burn(c, PA(), 6); })] : t.k === "mast" ? [one("kites-mast", "Cut the wire", function () { fell(c, PA()); })]
+      : t.k === "fuel" ? [one("kites-can", "Fill a can", function () { take(c, "can"); }), one("kites-burn", "Burn fuel", function () { burn(c, PA(), 6); })] : t.k === "mast" ? [one("kites-mast", "Cut the wire", function () { fell(c, PA()); })]
       : t.k === "cage" ? [one("kites-cage", lockWord(), function () { unlock(c); })] : null;
-    return set && { name: { money: "The headman's tent", stash: "Rifles", fuel: "Fuel", mast: "The mast", cage: "A tin cage" }[t.k], set: set };
+    return set && { name: { money: "", stash: "Rifles", fuel: "Fuel", mast: "Mast", cage: "Cage" }[t.k], set: set };
   }
   (CBZ.dockWords = CBZ.dockWords || []).push(thumb);
   function wire() {
@@ -214,7 +214,7 @@
     CBZ.interactions.registerZone({ id: "zone-kites", kind: "camp", prio: 40, radius: 2.7, find: nearestThing, options: [
       { id: "kites-money", slot: "e", prio: 20, label: function (t) { return "Take $" + Math.round(t && t.c.purse || 0); }, canShow: only("money"), onSelect: function (t) { take(t.c, "money"); } },
       { id: "kites-rifle", slot: "e", prio: 20, label: "Take a rifle", canShow: only("stash"), onSelect: function (t) { take(t.c, "rifle"); } },
-      { id: "kites-burn", slot: "e", prio: 22, label: "Light the fuel", canShow: only("fuel"), onSelect: function (t) { burn(t.c, PA(), 6); if (CBZ.sfx) CBZ.sfx("whoosh"); } },
+      { id: "kites-burn", slot: "e", prio: 22, label: "Burn fuel", canShow: only("fuel"), onSelect: function (t) { burn(t.c, PA(), 6); if (CBZ.sfx) CBZ.sfx("whoosh"); } },
       { id: "kites-can", slot: "j", prio: 12, label: "Fill a can", canShow: only("fuel"), onSelect: function (t) { take(t.c, "can"); } },
       { id: "kites-mast", slot: "e", prio: 20, label: "Cut the wire", canShow: only("mast"), onSelect: function (t) { fell(t.c, PA()); } },
       { id: "kites-cage", slot: "e", prio: 30, label: lockWord, canShow: only("cage"), onSelect: function (t) { unlock(t.c); } },

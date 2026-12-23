@@ -64,7 +64,7 @@
   function keep(s) { const V = CBZ.cityVerbWord; if (V && V.keep) V.keep(s); return s; }
   function wireGun(p) {
     const I = CBZ.interactions; if (!I || !I.registerFor) return;
-    I.registerFor(p, { id: "leave-rifle", offer: true, slot: "e", prio: 52, campaignSafe: true, label: keep("Buy his rifle, " + money(RIFLE)), canShow: function () { return !gone(p) && B.armed === p && !p.rage; }, onSelect: function () {
+    I.registerFor(p, { id: "leave-rifle", offer: true, slot: "e", prio: 52, campaignSafe: true, label: keep("Buy rifle " + money(RIFLE)), canShow: function () { return !gone(p) && B.armed === p && !p.rage; }, onSelect: function () {
       if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(RIFLE)) { say(p, "Nine hundred. I know what they cost now."); return; }
       B.armed = null; soldFor = B.battle.war + ":" + B.battle.n; p.cash = (p.cash | 0) + RIFLE; p.armed = false; p.weapon = null; if (CBZ.syncActorWeapon) safe(function () { CBZ.syncActorWeapon(p); }); if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon("Rifle"); if (CBZ.fpsAddAmmo) CBZ.fpsAddAmmo(HIS, "carbine"); if (CBZ.sfx) safe(function () { CBZ.sfx("coin"); });
       say(p, "I'll say I lost it in the river."); } });
@@ -72,7 +72,7 @@
   // ---- the way out of town ----------------------------------------------------------------------------
   function wireRide(p, b) {
     const I = CBZ.interactions; if (!I || !I.registerFor) return;
-    I.registerFor(p, { id: "leave-ride", offer: true, slot: "e", prio: 52, campaignSafe: true, label: keep("Drive him out of town, " + money(RIDE)), canShow: function () { return !gone(p) && !R && !p.rage; }, onSelect: function () {
+    I.registerFor(p, { id: "leave-ride", offer: true, slot: "e", prio: 52, campaignSafe: true, label: keep("Give a ride " + money(RIDE)), canShow: function () { return !gone(p) && !R && !p.rage; }, onSelect: function () {
       R = { p: p, x: p.pos.x, z: p.pos.z, t: T, told: false }; rodeFor = b.war + ":" + b.n; p.staffPost = null; p.companion = true; p._leaveRide = true; p.state = "walk"; say(p, "Any road that doesn't go up there. I pay when we're out."); } });
   }
   function ride() {

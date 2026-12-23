@@ -660,7 +660,7 @@
       note: function (sp) { return sp._rvJimmied ? "Coin box already popped" : "Coin box, one screw, no camera"; },
       bad: true,
       can: function (sp) { return !sp._rvJimmied; },
-      label: function () { return "Jimmy"; },
+      label: function () { return "Force open"; },
       run: function (sp) {
         if (sp._rvJimmied) { note("Nothing left in it.", 1.4); return; }
         sp._rvJimmied = true;

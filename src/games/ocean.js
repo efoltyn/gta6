@@ -1627,10 +1627,10 @@
     const s = bag;
     const o2 = function () { const b = s(); return b.o2Tier < 3 ? { secs: O2_TIERS[b.o2Tier + 1], cost: O2_COST[b.o2Tier + 1] } : null; };
     return [
-      { id: "sell", slot: "e", label: function () { return asIs("Sell the hold, $" + cargoValue().toLocaleString("en-US")); },
+      { id: "sell", slot: "e", label: function () { return asIs("Sell all $" + cargoValue().toLocaleString("en-US")); },
         canShow: function () { return s().cargo.length > 0; }, onSelect: function (c) { sellSalvage(c); } },
-      { id: "shark", slot: "e", hold: true, label: function () { return asIs("Go out as the shark"); }, canShow: function () { return RT.role !== "shark"; }, onSelect: function () { setRole("shark"); } },
-      { id: "salvage", slot: "e", hold: true, label: function () { return asIs("Go out as a salvage diver"); }, canShow: function () { return RT.role !== "salvage"; }, onSelect: function () { setRole("salvage"); } },
+      { id: "shark", slot: "e", hold: true, label: function () { return asIs("Play as shark"); }, canShow: function () { return RT.role !== "shark"; }, onSelect: function () { setRole("shark"); } },
+      { id: "salvage", slot: "e", hold: true, label: function () { return asIs("Play as diver"); }, canShow: function () { return RT.role !== "salvage"; }, onSelect: function () { setRole("salvage"); } },
       { id: "o2", wheel: true, label: function () { const n = o2(); return asIs(n ? "A " + n.secs + " second tank $" + n.cost : ""); },
         canShow: function () { return RT.role === "salvage" && !!o2(); },
         onSelect: function () { const n = o2(), b = s(); if (n && C.wallet.spend(n.cost)) { b.o2Tier++; RT.o2 = o2cap(); save(); } } },

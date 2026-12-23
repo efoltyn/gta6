@@ -140,7 +140,7 @@
      nobody. */
   CBZ.cityHandsUp = function () { return !!UP || !!g.busted || !!g._citySurrender || !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on()); };
   // the same thing for the bar under the thumb (city/interactions.js); asked every frame, looked up four times a second
-  const OFFER = { id: "army-hands-up", label: "Hands up", name: "", fn: function () { offT = -1; handsUp(); } };
+  const OFFER = { id: "army-hands-up", label: "Surrender", name: "", fn: function () { offT = -1; handsUp(); } };
   OFFER.alone = [OFFER];
   let offT = -1, offer_ = null;
   function offer() {
@@ -171,7 +171,7 @@
     const I = CBZ.interactions; if (!I || !I.registerFixtures) return false;
     I.registerFixtures({ id: "soldiers", kind: "soldiers", prio: 40, reach: function () { return 80; }, dot: function () { return 0.35; }, name: function () { const s = facing(); return s && s.kind === "cop" ? "Police" : "Soldiers"; },
       list: function () { const s = after() && !UP ? facing() : null; return s ? [{ x: s.pos.x, z: s.pos.z, y: s.pos.y }] : null; },
-      verbs: [{ id: "army-hands-up", prio: 90, forceYes: true, label: "Hands up", canShow: function () { return !UP && !g.busted; }, onSelect: function () { handsUp(); } }] });
+      verbs: [{ id: "army-hands-up", prio: 90, forceYes: true, label: "Surrender", canShow: function () { return !UP && !g.busted; }, onSelect: function () { handsUp(); } }] });
     return true;
   }
   let wired = wire();

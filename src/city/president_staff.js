@@ -1125,7 +1125,7 @@
       label: "Talk", canShow: free, onSelect: function () { vpTalk(p); } });
     // he rings anybody you name (city/president_rings.js)
     CBZ.interactions.registerFor(p, { id: "pres-vp-ring", slot: "i", prio: 31, campaignSafe: true, forceYes: true,
-      label: "Get me somebody", canShow: function () { return free() && !!CBZ.presidentRings; }, onSelect: function () { VP.talking = true; p._faceT = 4; CBZ.presidentRings.scene(p, function () { VP.talking = false; VP.tryAt = CLOCK + 2.5; }); } });
+      label: "Summon someone", canShow: function () { return free() && !!CBZ.presidentRings; }, onSelect: function () { VP.talking = true; p._faceT = 4; CBZ.presidentRings.scene(p, function () { VP.talking = false; VP.tryAt = CLOCK + 2.5; }); } });
     wire(p, "vp");
   }
   // walked up to in his own office (or at the table): the same conversation a

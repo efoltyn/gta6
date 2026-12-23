@@ -94,9 +94,9 @@
     let col = null; if (CBZ.colliders && CBZ.orientedCollider) { col = CBZ.orientedCollider(at.x, at.z, 0.86, 0.38, at.h, y, y + 0.78); if (col) { col.tag = "war:desk"; CBZ.colliders.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
     const p = CBZ.cityPostNpc(at.x - Math.sin(at.h) * 0.85, at.z - Math.cos(at.h) * 0.85, { src: "war:desk", parent: A.root, job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Pistol", aggr: 0.2, hp: 150, gender: "m", face: at.h, pin: true });
     desk = { G: G, tex: tex, col: col, p: p, x: at.x, z: at.z, h: at.h, called: false }; if (!p) return;
-    p.milRank = "sergeant"; p.organization = "military"; p._campaignTarget = true; const I = CBZ.interactions, VW = CBZ.cityVerbWord, price = "Sign up, " + money(PAY) + " a battle"; if (VW && VW.keep) VW.keep(price); if (!I || !I.registerFor) return;
+    p.milRank = "sergeant"; p.organization = "military"; p._campaignTarget = true; const I = CBZ.interactions, VW = CBZ.cityVerbWord, price = "Enlist " + money(PAY); if (VW && VW.keep) VW.keep(price); if (!I || !I.registerFor) return;
     I.registerFor(p, { id: "war-sign", offer: true, slot: "e", prio: 60, campaignSafe: true, label: price, canShow: function () { return !gone(p) && !!war() && !V; }, onSelect: function () { sign(p); } });
-    I.registerFor(p, { id: "war-where", offer: true, slot: "e", prio: 58, campaignSafe: true, label: "Where are they?", canShow: function () { return !gone(p) && !!V && V.stage === "road"; }, onSelect: function () { tell([where()], p); goThere(); } });
+    I.registerFor(p, { id: "war-where", offer: true, slot: "e", prio: 58, campaignSafe: true, label: "Ask the way", canShow: function () { return !gone(p) && !!V && V.stage === "road"; }, onSelect: function () { tell([where()], p); goThere(); } });
   }
   function dropDesk() {
     const k = desk; desk = null; if (!k) return; if (k.G.parent) k.G.parent.remove(k.G); k.tex.dispose(); k.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });

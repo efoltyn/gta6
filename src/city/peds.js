@@ -6325,7 +6325,7 @@
     if (ped._swapWired) return;
     ped._swapWired = true;
     I.registerFor(ped, { id: "ped-swap", slot: "e", prio: 60, offer: true, say: true,
-      label: function (q) { const o = q._swap; return !o ? "" : (o.his ? "I'll take it, $" : "It's yours for $") + o.n; },
+      label: function (q) { const o = q._swap; return !o ? "" : (o.his ? "Buy $" : "Sell $") + o.n; },
       canShow: function (q) { const o = q._swap; return !!o && (q.offersSwap || 0) > 0 && !q.dead && !(q.ko > 0) && !q.rage && (!o.his || (g.cash | 0) >= o.n); },
       onSelect: function (q) { const o = q._swap; q._swap = null; if (o) swap(q, o); } });
   }

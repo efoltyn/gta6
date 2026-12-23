@@ -930,7 +930,7 @@
     const helis = list.filter(function (v) { return v.kind === "heli"; });
     const choices = [];
     cars.slice(0, 3).forEach(function (v, i) {
-      choices.push({ id: "car" + i, label: "Bring the " + v.label, run: function () { return bringCar(v, "assistant"); } });
+      choices.push({ id: "car" + i, label: "Bring " + v.label, run: function () { return bringCar(v, "assistant"); } });
     });
     if (helis.length) {
       const v = helis[0];

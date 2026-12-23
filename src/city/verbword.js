@@ -32,7 +32,7 @@
      noun is the thing the button sits on. When the object is NOT that thing
      (the cigarette you ask him for, the way you ask him for) the bare verb
      is a riddle. These whole phrases print as authored. Keep it short. */
-  const WHOLE = ["Clear room", "No comment", "Shake hands", "Take question"];
+  const WHOLE = ["Clear room", "No comment", "Shake hands", "Take question", "Take beating"];
   /* AN ANSWER IS A DECISION, NOT A VERB ON A THING. The replies a person
      waits on (city/campaign_ui.js pins them on him: E, hold E, the wheel)
      are authored as one or two words ("Raid", "Go on air", "Not now") and
@@ -42,6 +42,9 @@
      2026-10-11: "a lot of slop buttons that don't make sense, like a Let's
      button"). campaign_ui registers each reply label here as it pins it. */
   const KEEP = new Set();
+  /* AND SOME VERBS SAY NOTHING WITHOUT THE WORD AFTER THEM: "Ask price" printed "Ask", "Let him go" printed "Let". One
+     or two plain words as they are authored, up to sixteen letters (owner, 2026-12-23: "accept, reject"). */
+  const NEEDS = /^(ask|let|give|hand|get|make|call|collect|demand|report|run|play|say|name|end|fake|tell|send|show|join|put|do)$/i;
   function keep(label) {
     const s = String(label == null ? "" : label).replace(/[?.!]+$/, "").replace(/\s+/g, " ").trim();
     if (s) KEEP.add(s.toLowerCase());
@@ -60,6 +63,7 @@
     s = s.replace(PRICE, " ").replace(/[?!.…,;"“”]+/g, " ").replace(/\p{Extended_Pictographic}/gu, " ").replace(/\s+/g, " ").trim();
     const w = s.split(" ").filter(Boolean);
     if (!w.length) return price ? "Pay " + price : "";
+    if (!price && w.length > 1 && w.length < 4 && s.length < 17 && NEEDS.test(w[0])) return s.charAt(0).toUpperCase() + s.slice(1);
     const out = [w[0]];
     let i = 1;
     for (; i < w.length && out.length < 3; i++) {
