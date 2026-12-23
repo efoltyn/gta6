@@ -11,6 +11,11 @@
    THE MOTELS. One is ninety meshes, and stands once one is within three hundred metres. From there to the haze it is its own
    court in a thousand triangles (far_motel.js), one pool for all twenty-one; its sign is lit at night as the real one is.
 
+   WHAT ELSE STANDS. The White House, the Capitol, the camps in the desert, the filling stations, the shut shops, the chimney of
+   Copper Bend: the streamer builds each when one is near and slow, and from an aircraft never. All of them stand to the end of
+   the air in one draw (far_things.js, written by tools/frontier-far-things.mjs), and where the real one is in the scene its far
+   form dissolves off it in half a second, as a house's does (core/sight.js sightFade).
+
    THE ANIMALS. A deer appeared at ninety or a hundred and thirty metres. Past that ring it is drawn as itself standing still:
    the body of its kind, everything in it one mesh, a pool for each kind (city/wildlife.js moves it as it always did).
 
@@ -122,6 +127,44 @@
     if(now!==was){was=now;L.instanceMatrix.needsUpdate=true;}L.count=n;L.visible=n>0;NT.value=Math.max(0,Math.min(1,C.litAmount||0));
   }
 
+  // ---- what else stands: [name of its job, x, z, triangles]
+  let W=null;const CH=.05;
+  function thingMesh(root){
+    if(W&&W.m.parent===root)return W;const L=C.farThings;if(!F||!L||!L.length||!C.sightFade)return null;
+    let n=0;const D=L.map(q=>{const s=atob(q[3]),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);const a=new Int16Array(b.buffer);n+=a.length/10;return a;});
+    const P=new Float32Array(n*9),N=new Int8Array(n*9),K=new Uint16Array(n*9),I=new Uint8Array(n*3);let o=0;
+    D.forEach((a,k)=>{const X=L[k][1],Z=L[k][2];for(let i=0;i<a.length;i+=10,o+=9){
+      for(let j=0;j<9;j+=3){P[o+j]=X+a[i+j]*CH;P[o+j+1]=a[i+j+1]*CH;P[o+j+2]=Z+a[i+j+2]*CH;}
+      const ux=P[o+3]-P[o],uy=P[o+4]-P[o+1],uz=P[o+5]-P[o+2],wx=P[o+6]-P[o],wy=P[o+7]-P[o+1],wz=P[o+8]-P[o+2],x=uy*wz-uz*wy,y=uz*wx-ux*wz,z=ux*wy-uy*wx,l=127/(Math.hypot(x,y,z)||1),c=a[i+9];
+      for(let j=0;j<9;j+=3){N[o+j]=x*l;N[o+j+1]=y*l;N[o+j+2]=z*l;K[o+j]=((c>>10&31)/31)**2*65535;K[o+j+1]=((c>>5&31)/31)**2*65535;K[o+j+2]=((c&31)/31)**2*65535;I[(o+j)/3]=k;}}});
+    const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(P,3));G.setAttribute("normal",new THREE.BufferAttribute(N,3,true));G.setAttribute("color",new THREE.BufferAttribute(K,3,true));G.setAttribute("aFarId",new THREE.BufferAttribute(I,1));G.computeBoundingSphere();
+    const R=new Uint8Array(L.length*4),tex=new THREE.DataTexture(R,L.length,1,THREE.RGBAFormat,THREE.UnsignedByteType);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.needsUpdate=true;
+    const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
+    if(W){W.m.geometry.dispose();}
+    W={m:new THREE.Mesh(G,m),R,tex,t:0,S:L.map(q=>({name:q[0],x:q[1],z:q[2],kind:/^(street|dead shop|town lot|gov site|the Kites)/.exec(q[0])[0],job:null,probe:null,ready:0,gone:false}))};
+    W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=()=>{};root.add(W.m);return W;
+  }
+  // the real one: its job is built, and what is biggest in it is neither parked nor put away by the cull
+  function here(q,root){
+    const J=C.streamJobs||[];
+    if(!q.job||J.indexOf(q.job)<0){q.job=null;q.probe=null;for(let i=0;i<J.length;i++){const j=J[i],r=j.rect;if(j.name&&r&&j.name.startsWith(q.kind)&&q.x>=r.minX-1&&q.x<=r.maxX+1&&q.z>=r.minZ-1&&q.z<=r.maxZ+1){q.job=j;break;}}}
+    if(!q.job){      // (built with the world, not by the streamer: a seat of government one began beside, or everything, on a desktop)
+      const s=q.kind==="gov site"&&(C.govComplexes||[]).find(s=>"gov site "+s.id===q.name),g=s&&s.lot&&s.lot._rawMain&&s.lot._rawMain.group;if(s)return g?stands(g,root):!C.slice||!C.slice.stream;
+      // (nothing of the kind is built there any more: a far form of nothing would be a house one drives through)
+      if(C.slice&&C.slice.stream&&!q.said){q.said=true;console.warn("[far things] nothing is built any more where "+q.name+" stands from afar: node tools/frontier-far-things.mjs");}return true;}
+    if(q.job.state!=="built"||!q.job.objs)return false;
+    if(!q.probe||!stands(q.probe,root)){let best=-1,p=null;for(const o of q.job.objs)if(o.o)for(const c of o.o.name==="stream-job"?o.o.children:[o.o]){if(!c.isMesh&&!c.isGroup)continue;const s=c.geometry&&c.geometry.boundingSphere,w=(stands(c,root)?1e4:0)+(c.userData&&c.userData.bld?1e3:0)+(s?Math.min(900,s.radius):1);if(w>best){best=w;p=c;}}q.probe=p;}
+    return!!q.probe&&stands(q.probe,root);
+  }
+  const fell=q=>{let hit=false;for(const o of q.job&&q.job.objs||[])if(o.o&&!hit)o.o.traverse(c=>{const b=c.userData&&c.userData.bld;if(b&&!hit&&(c._cbzCutShell||b._tornDown||b.fallen||C.isBuildingDown&&C.isBuildingDown(null,b)))hit=true;});return hit;};
+  function things(root,dt){
+    const w=thingMesh(root);if(!w)return;let dirty=false;const look=(w.t-=dt)<=0;if(look)w.t=.25;
+    for(let k=0;k<w.S.length;k++){const q=w.S[k];const on=look?here(q,root):q.on&&(!q.job||!q.probe||stands(q.probe,root));if(q.on&&!on&&!q.gone&&fell(q))q.gone=true;q.on=on;
+      // (gone from the scene, its far form is whole in the same frame; come, it dissolves off it)
+      const r=q.on?Math.min(1,q.ready+dt*2):0;if(q.on&&r<1||r!==q.ready||q.gone!==q.told){q.ready=r;q.told=q.gone;w.R[k*4]=Math.round(r*255);w.R[k*4+1]=q.gone?255:0;dirty=true;}}
+    if(dirty)w.tex.needsUpdate=true;
+  }
+
   // ---- the animals
   const KIND=new Map(),v=new THREE.Vector3(),nm=new THREE.Matrix3(),POOL=24;
   function still(body){
@@ -168,9 +211,9 @@
   const TWO=l=>l*(window.innerHeight||800)/(2*Math.tan((C.camera&&C.camera.fov||60)*Math.PI/360))/2;
   C.onAlways(999.55,dt=>{
     const A=C.city&&C.city.arena,V=C.sight&&C.sight(),on=!!(A&&A.root&&V&&g.mode==="city"),low=on&&(!V.airborne||V.y<TWO(4.6)*.8);live=low;
-    if(!on){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;return;}
-    if(low)cars(A.root,V);else if(M)M.visible=false;
-    if(F){motels(A.root,V);if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
+    if(!on){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;if(W)W.m.visible=false;return;}
+    if(W)W.m.visible=true;if(low)cars(A.root,V);else if(M)M.visible=false;
+    if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
-  C.farForms={has,stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
+  C.farForms={has,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
 })(window.CBZ);
