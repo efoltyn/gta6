@@ -71,6 +71,7 @@
 
   const F = {
     built: false, ses: null, cars: [], fx: null, root: null,
+    told: false,             // his crew has said what the money is good for
     word: 0,                 // s until his crew says the one thing he has to know
     wantSeat: 0,             // s left to put the player in his car on the grid (the racer origin)
     staff: [],               // the pit crews and the marshals (posted rigs)
@@ -166,7 +167,9 @@
           const pay = PURSE[place - 1] || 0;
           if (pay && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(pay);
           if (pay && CBZ.city && CBZ.city.note) CBZ.city.note("P" + place + "   +$" + pay.toLocaleString("en-US"), 3);
-          if (pay) radio((place === 1 ? "You won it." : ORD[place - 1] + ".") + " That's " + pay.toLocaleString("en-US") + " dollars. Sit in any car for the next one.");
+          if (pay) radio((place === 1 ? "You won it." : ORD[place - 1] + ".") + " That's " + pay.toLocaleString("en-US") + " dollars. Walk out through the tunnel and back, and they line up again.");
+          // (the first money he has: what one does with it)
+          if (pay && place && !F.told && CBZ.phoneNotify && CBZ.game.cityOrigin === "racer" && (g.cash || 0) >= 1200) { F.told = true; setTimeout(function () { try { CBZ.phoneNotify({ app: "messages", from: "Dale", text: "That's a car, that money. Go and see the dealer. You can't take number 17 home.", priority: 2 }); } catch (e) {} }, 14000); }
         },
       },
     });

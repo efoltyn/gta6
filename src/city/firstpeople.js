@@ -16,6 +16,9 @@
      THE ERRAND      a man by a shop door near where you begin has forty dollars
                      for whoever carries something to another door and comes
                      back. Sixty, ninety, then tomorrow. For whoever is broke
+     THE EVENING     the first time it gets dark and he has no bed, somebody who
+                     knows him writes where there is one (Marla, his crew, the
+                     man with the errands), and the map has it
      THE HUNTERS     a price on you: somebody in the street looks twice, says it,
                      and only then goes for his gun. One at a time, two at most.
                      After twelve of them whoever paid calls it off
@@ -223,7 +226,7 @@
     const n = pays(m), who = first(M.p.name);
     M.live = CBZ.mission.start({ id: "errand", title: "For " + who, giver: who, announce: false, reward: n, stages: [
       { id: "there", text: "To the door of " + to.name, goal: "reach", at: { x: to.x, z: to.z }, label: to.name, radius: 3.4, onDone: function () { putDown(to); if (CBZ.sfx) safe(function () { CBZ.sfx("pickup"); }, 0); } },
-      { id: "back", text: "Back to " + who, goal: "reach", at: { x: m.x, z: m.z }, label: who, radius: 4.5, onDone: function () { m.n++; m.all++; M.to = null; M.asked = false; M.quiet = LIVED + 8; save(); say(M.p, m.n >= PAYS.length ? "That's all for today. Come by tomorrow." : "That was quick. " + spoken(n).replace(/^./, function (c) { return c.toUpperCase(); }) + "."); } }] });
+      { id: "back", text: "Back to " + who, goal: "reach", at: { x: m.x, z: m.z }, label: who, radius: 4.5, onDone: function () { m.n++; m.all++; M.to = null; M.asked = false; M.quiet = LIVED + 8; save(); say(M.p, m.n >= PAYS.length ? "That's all I have today. Any shop will pay you to carry something. Ask them." : "That was quick. " + spoken(n).replace(/^./, function (c) { return c.toUpperCase(); }) + "."); } }] });
     say(M.p, "Leave it at the door. Then come back to me."); carry(CBZ.playerChar || null);
   }
   TALKS.push({ who: function () { return M.p && !onIt() && free() && level(M.p) && hyp(M.p.pos, P().pos) < 5 ? M.p : null; }, name: function () { return M.p ? first(M.p.name) : ""; }, set: function () {
@@ -234,7 +237,7 @@
   const SUIT = /suit|tux|designer/;
   function errandMan(dt) {
     const m = errand(), me = P(); if (!m || !me || !me.pos) return; const D = hyp(m, me.pos);
-    if (!M.p) { if (D > 95 || D < 9 && !curtain() || !unseen({ x: m.x, y: floor(m.x, m.z), z: m.z }) || m.dead >= day() - 1) return; const p = person(m, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; M.asked = false; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
+    if (!M.p) { if (D > 95 || D < 9 && !curtain() || !unseen({ x: m.x, y: floor(m.x, m.z), z: m.z }) || m.dead >= day() - 1) return; const p = person(m, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; m.name = p.name; M.asked = false; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
     const p = M.p; if (gone(p)) { if (p.dead) { m.dead = day(); m.who = (m.who | 0) + 1; save(); if (onIt()) M.live.retire("he is dead"); if (HELD) carry(null); } M.p = null; return; }
     if (upset(p)) return; if (D > 140 && CBZ.cityUnpostNpc) { safe(function () { CBZ.cityUnpostNpc(p); }, 0); M.p = null; return; }
     const d = hyp(p.pos, me.pos); if (hyp(p.pos, m) > 2.5) { if ((M.t -= dt) <= 0) { M.t = 1; E().go(p, m.x, m.z); } return; }
@@ -242,7 +245,24 @@
     if (d < 12 && level(p) && LIVED > M.quiet && free() && !curtain() && M.hailed !== day() * 10 + m.n && !onIt() && m.n < PAYS.length && !wall(p.pos, me.pos, p.pos.y)) {
       M.hailed = day() * 10 + m.n; const o = g.cityWornOutfit, s = spoken(pays(m));
       say(p, m.all ? "You again. Want another one? " + s.replace(/^./, function (c) { return c.toUpperCase(); }) + " this time." : o && SUIT.test(o.id || "") ? "Nice suit. You look like a man who needs " + s + " dollars." : "You. You look like you could use " + s + " dollars.", 3.6);
+      // (the gold watch the crash left on his wrist: half of what it cost is a room and a car, and nobody told him)
+      const w = !m.all && g.cityInv && g.cityInv["Gold Watch"] > 0 && CBZ.cityEcon && CBZ.cityEcon.sellPrice ? CBZ.cityEcon.sellPrice("Gold Watch", "pawn") : 0; M.next = w >= 1000 ? { at: LIVED + 4.2, line: "The pawnbroker would give you " + num(Math.min(99, Math.round(w / 1000))) + " thousand for that watch." } : null;
     }
+    if (M.next && LIVED > M.next.at) { const l = M.next.line; M.next = null; if (d < 16) say(p, l, 4); }
+  }
+
+  /* ================================================================
+     THE EVENING. It is dark nineteen minutes after a life begins, a man is
+     tired out after half an hour, and whoever sleeps on a bench is robbed.
+     Not one word of it had been said to anybody.
+     ================================================================ */
+  let evT = 0;
+  function evening(dt) {
+    const B = book(), w = ledger(), h = hour(); if (!B || B.bed || (evT -= dt) > 0) return; evT = 3; if (h < 19 || h > 23.5 || !free()) return;
+    if (/^(contract|tenant|president|captain)$/.test(w.origin) || g.cityHome || CBZ.cityLodgingRoom && safe(CBZ.cityLodgingRoom, null)) { B.bed = 1; save(); return; }
+    const who = { pilot: "Marla", racer: "Dale", wick: "Ines" }[w.origin] || (B.man && B.man.all && B.man.name ? first(B.man.name) : ""), lot = CBZ.cityFindMotelLot ? safe(CBZ.cityFindMotelLot, null) : null, q = lot && lot.kind === "motel" ? doorway(lot) : null; if (!who || !q || !CBZ.phoneNotify) return;
+    B.bed = 1; save(); safe(function () { CBZ.phoneNotify({ app: "messages", from: who, text: "Got a bed for tonight? " + nameOf(lot) + " has a room from thirty dollars. Don't sleep outside.", priority: 2 }); }, 0);
+    const F = CBZ.fullMap; if (F && F.setWaypoint && !(F.waypoint && safe(function () { return F.waypoint(); }, null))) safe(function () { F.setWaypoint(q.out.x, q.out.z, nameOf(lot)); }, 0);
   }
 
   /* ================================================================
@@ -272,7 +292,7 @@
     if (CFG.FIRST_PEOPLE === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; reset(); } if (g.state !== "playing" || !w) return;
     acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; LIVED += d; if (!P() || !P().pos || !E()) return;
     if (P().dead) { if (C) { const o = owed(); if (o) { o.day = day(); o.strikes = Math.min(1, o.strikes); } off(C.p); C = null; } hunters(d); return; }
-    collector(d); foe(); slate(d); errandMan(d); hands(); hunters(d);
+    collector(d); foe(); slate(d); errandMan(d); hands(); evening(d); hunters(d);
   });
   CBZ.cityFirst = {
     hunt: hunt, bar: function (lot) { const w = ledger(); if (w && lot) (w.first || (w.first = {})).bar = { x: lot.cx, z: lot.cz }; },

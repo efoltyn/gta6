@@ -1080,11 +1080,8 @@
     if (CBZ.playerChar) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.rotation.set(0, facing, 0); }
     if (CBZ.cam) { CBZ.cam.yaw = facing + Math.PI; CBZ.cam.pitch = lapPose ? 0.5 : 0.32; }
 
-    // Home spawn = this tower's door so dying later doesn't yeet you to the airport.
-    try {
-      if (b.door) g.citySpawnPoint = { x: b.door.x, z: b.door.z };
-      else g.citySpawnPoint = { x: lot.cx, z: lot.cz };
-    } catch (e) {}
+    // (the tower's door was his place to wake up after a death, under the word HOME: the firm is gone
+    //  and he does not live there. He wakes where anybody without a home does: city/death.js)
 
     // (no narrator card: the suite, the suit and the laptop say who he is)
 
@@ -1689,7 +1686,8 @@
           if (c) { m.data.flew = true; m.data.c = c; m.data.down = !!c.onGround && Math.abs(c.airspeed != null ? c.airspeed : c.speed || 0) < 12; return false; }
           if (!m.data.flew) return false;
           const q = m.data.c;
-          if (m.data.down && q && !q.destroyed && !q.dead) return true;
+          if (m.data.down && q && !q.destroyed && !q.dead) { afterFlight(true); return true; }
+          afterFlight(false);
           if (m.retire) m.retire("she did not come down whole");
           return false;
         },
@@ -2111,6 +2109,18 @@
   }
 
   let onAirT = 0;
+  /* WHAT A PILOT DOES NEXT. There is a whole trade for him at Halloran (games/
+     airport.js: runs to fly, a jet to pay off until it is his), and he stood on
+     the grass beside his aircraft and nobody had ever named the woman who has it. */
+  function afterFlight(whole) {
+    const P = CBZ.player; if (airStart() || !P || P.dead) return;
+    setTimeout(function () {
+      if (g.mode !== "city" || g.state !== "playing" || !CBZ.speech || !CBZ.speech.phone || (CBZ.player && CBZ.player.dead)) return;
+      CBZ.speech.phone(whole ? "Good landing. Marla at the charter desk has work for a pilot." : "We saw the parachute. Marla at the charter desk still needs a pilot.", { secs: 5 });
+      let m = null; for (const p of CBZ.cityPeds || []) if (p && !p.dead && p.name === "Marla" && p.pos) { m = p; break; }
+      const F = CBZ.fullMap; if (m && F && F.setWaypoint) { try { F.setWaypoint(m.pos.x, m.pos.z, "Charter desk"); } catch (e) {} }
+    }, 3500);
+  }
   function tickAirborne(dt) {
     if (onAirT > 0 && !(CBZ.camIntroActive && CBZ.camIntroActive()) && (onAirT -= dt) <= 0 && CBZ.speech && CBZ.speech.phone && CBZ.player && CBZ.player._aircraft) {
       const heli = CBZ.player._aircraft.kind === "heli";
