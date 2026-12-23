@@ -6424,7 +6424,7 @@
      something of each kind comes once by day and once by night, work once in a day and only to a man with a name, and never two of
      them within two and a half minutes. Who has a reason of his own (a grudge, a war, a provocation) does not ask this. */
   const CAME = {}; let cameAt = -1e9;
-  function mayCome(kind) { const t = CBZ.now || 0, s = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); return CAME[kind] !== s && !(t - cameAt < 150000 && t >= cameAt) && !ear.who(); }
+  function mayCome(kind) { const t = CBZ.now || 0, s = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); return CAME[kind] !== s && !(t - cameAt < 150000 && t >= cameAt) && !ear.who() && !(kind !== "want" && CBZ.wants && CBZ.wants.at()); }
   function comes(kind, ped) { if (ped) ear.take(ped, 12); CAME[kind] = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); cameAt = CBZ.now || 0; }
   CBZ.cityCameNot = function (kind) { delete CAME[kind]; };          // (he set out and came to nothing: it is still to come)
   CBZ.cityMayCome = function (kind, take, ped) { if (!mayCome(kind)) return false; if (take) comes(kind, ped); return true; };
