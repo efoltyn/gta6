@@ -441,6 +441,9 @@
                            a crowd that stood before the picture came up)
        temper {top, rise}  what their anger climbs to by itself, and how fast
        bar                 the barrier they stand at (bar() below)
+       full                how many it can come to (swell() below): what is drawn of it
+                           grows with it, instead of a device's whole budget
+                           standing there from the first minute
        kind                "rally" | "protest" | "march" | "riot" (the news word)
        place               a name for the news                                  */
   function form(spec) {
@@ -463,7 +466,7 @@
       coarse: false, centroid: { x: spec.at.x, z: spec.at.z }, gone: false, events: [], width: spec.width || 16,
       support: spec.side !== "opposition",
       total: size, first: 0, born: 0, arrS: 0, arrT: 0, arrAcc: 0, inletN: 0, rad: 1, knotR: 1, kc: { x: 0, z: 0 },
-      clash: null, foeN: 0, foeL: [], heart: 1, men0: 0,
+      clash: null, foeN: 0, foeL: [], heart: 1, men0: 0, full: Math.max(size, Math.round(+spec.full || 0)),
       top: null, rise: 0.002, jolt: 0, hotT: 0, mood: 0, press: 0, bar: null, give: 0, coolT: 0, push: 0, holdF: 0,
     };
     if (spec.arrive && spec.arrive.secs > 0) { m.arrS = +spec.arrive.secs; m.first = Math.min(size, Math.max(4, spec.arrive.first | 0 || 40)); m.size = m.first; }
@@ -491,7 +494,7 @@
     // the people who came, as many as the budget simulates: a new crowd may
     // take simulated bodies from crowds farther from the player (their souls,
     // the number the news counts, do not change)
-    m.cap = Math.min(size, Math.floor(BUD.agents * 0.9 * shareOf(m)));
+    m.cap = capOf(m);
     m.nLead = Math.max(2, Math.min(12, Math.round(m.cap * 0.004)));
     if (!m.arrS) {
       if (room() < m.cap && ST.make) ST.make(m.cap, m.G);
@@ -504,6 +507,13 @@
     if (spec.route) march(m.id, spec.route, !!spec.marchNow);
     note(m, "form");
     return m.id;
+  }
+  function capOf(m) { return Math.min(m.total, Math.floor(BUD.agents * 0.9 * shareOf(m) * Math.min(1, m.total / m.full))); }
+  /* MORE OF THEM COME. A crowd that nobody answers is told of, and grows: they walk in from behind as the first ones did
+     (arrive), and stand further out. Never past what form() was told it can come to. */
+  function swell(id, total, secs) {
+    const m = mobById(id); if (!m || m.stage === "disperse" || m.breached) return false; total = Math.min(m.full, Math.round(+total || 0)); if (total <= m.total) return false;
+    m.first = m.size; m.total = total; m.arrT = 0; m.arrS = secs > 0 ? +secs : 60; m.cap = Math.max(m.cap, capOf(m)); return true;
   }
   /* TWO CROWDS IN ONE STREET SHARE WHAT IS DRAWN by how many of them there are: a
      second crowd used to take every body from the first (3000 against 3000 stood
@@ -721,6 +731,8 @@
   function tickBar(m, dt) {
     const B = m.bar;
     if (m.breached || m.stage === "disperse") return;
+    // (with the others at their throats down the avenue nobody has a hand free for a gate)
+    if (m.clash && m.clash.on) { m.push = 0; m.hotT = Math.min(m.hotT, HOT_FOR * 0.5); m.give = Math.max(0, m.give - 0.04 * dt); return; }
     if (m.stage === "rally" && m.hotT >= HOT_FOR) { m.coolT = 0; setStage(m, "confront", { line: m.line && !m.line.broken ? m.line.kind : "gate" }); }
     let push = 0; const hold = holdOf(m);
     if (m.stage === "confront") {
@@ -1103,8 +1115,10 @@
       if (!c.on) {
         c.thrA -= dt; c.thrB -= dt;
         if (c.thrA <= 0) { c.thrA = 1.6 + h01(stepN, 1, 3) * 3; throwAcross(a, b); } if (c.thrB <= 0) { c.thrB = 1.6 + h01(stepN, 2, 3) * 3; throwAcross(b, a); }
-        if (c.t > WARM && (a.mood >= 2 || b.mood >= 2) && !(a.scareT > 0) && !(b.scareT > 0)) {
-          c.on = true; c.t = 0; front(c); note(a.support ? b : a, "clash", { foe: (a.support ? a : b).id });
+        // (not while the second of them is still coming up the street: the first thirty of eleven thousand went for the other crowd by themselves, and it
+        // was over before anybody saw it. Two crowds, then the fight; and what each has to lose is counted from there)
+        if (c.t > WARM && (a.mood >= 2 || b.mood >= 2) && a.size > a.total * 0.7 && b.size > b.total * 0.7 && !(a.scareT > 0) && !(b.scareT > 0)) {
+          c.on = true; c.t = 0; front(c); for (const m of [a, b]) { m.men0 = m.agents.length; m.heart = Math.max(m.heart, 0.35 + 0.65 * m.anger); } note(a.support ? b : a, "clash", { foe: (a.support ? a : b).id });
           if (CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(c.x, c.z, 1.2); } catch (e) {} }
         }
         continue;
@@ -1209,7 +1223,8 @@
     for (const m of [c.a, c.b]) { m.clash = null; if (m.foeL) m.foeL.length = 0; for (let k = 0; k < RIGS.length; k++) { const R = RIGS[k], p = R && R.ped; if (p && p._clash && amob[R.i] === m.slot) { p._clash = false; p.rage = null; if (p.state === "fight") p.state = "walk"; } } }
     if (!lost) return;
     const won = lost === c.a ? c.b : c.a;
-    note(lost, "routed", { by: won.id, down: c.down }); won.jolt = clamp(won.jolt + 0.08, -0.6, 0.5); won.won = (won.won | 0) + 1;
+    note(lost, "routed", { by: won.id, down: c.down }); won.jolt = clamp(won.jolt * 0.5 + 0.08, -0.6, 0.5);      // (it has gone out of them a little, and they have the street)
+    won.won = (won.won | 0) + 1;
     for (let k = 0; k < won.agents.length; k++) { const i = won.agents[k]; if (aside[i] === 0 && aact[i] === 0 && h01(i, stepN, 96) < 0.5) { aact[i] = ACT.cheer; atim[i] = 2 + h01(i, k, 3) * 2; } }
     disperse(lost.id, true, { x: c.x, z: c.z });
   }
@@ -3363,7 +3378,7 @@
     return out;
   }
   CBZ.mob = {
-    form: form,
+    form: form, swell: swell,
     march: march,
     line: line,
     confront: function (id) {

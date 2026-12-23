@@ -1076,6 +1076,7 @@
     m.channel = via;
     if (via === "folder") addFolder(m);
     else if (via === "aide") M.aideQ.push(m);
+    else if (m.now) M.phoneQ.unshift(m);             // (they are fighting in the avenue: it does not wait its turn)
     else M.phoneQ.push(m);
     return m.id;
   }
@@ -1274,6 +1275,7 @@
     ROOM.phone.getWorldPosition(v);
     return v;
   }
+  function gap() { return M.phoneQ[0] && M.phoneQ[0].now ? 3 : CALL_GAP; }
   function tickPhone(dt) {
     // queue upkeep: a matter that waited past its life is decided without you
     for (let i = M.phoneQ.length - 1; i >= 0; i--) {
@@ -1291,7 +1293,7 @@
         M.nextBurst = CLOCK + RING_PERIOD;
         ringBurst();
       }
-    } else if (!M.onCall && M.phoneQ.length && rec && ROOM.phone && CLOCK - M.lastCallEnd >= CALL_GAP &&
+    } else if (!M.onCall && M.phoneQ.length && rec && ROOM.phone && CLOCK - M.lastCallEnd >= gap() &&
                CLOCK >= M.holdUntil && inOffice(rec) && !READ.f && !AIDE.talking) {
       M.ringing = M.phoneQ.shift();
       M.ringT = 0; M.nextBurst = CLOCK + 0.2;
@@ -1324,7 +1326,7 @@
   // the same decide(), the same "he says why". In the office the desk keeps it.
   function cellCall() {
     if (!seated() || M.ringing || M.onCall || !M.phoneQ.length) return null;
-    if (CLOCK - M.lastCallEnd < CALL_GAP) return null;
+    if (CLOCK - M.lastCallEnd < gap()) return null;
     const rec = ROOM.rec || office();
     if (rec && inOffice(rec)) return null;
     return cellFor(M.phoneQ.shift());
@@ -3822,6 +3824,17 @@
     dayLine: dayLine,
     ringing: function () { return !!M.ringing; },
     here: function () { return inOffice(ROOM.rec); },
+    talking: function () { return !!(AIDE.talking || M.onCall || READ.f); },       // somebody has his ear: what can wait, waits
+    /* TO THE GATE AND BACK, on foot, for somebody of the house (the Vice President, the two who go ahead of him): the house's
+       own ways to the arch, through it, and along the fence to q, a spot between it and the racks. */
+    toGate: function (p, q, o) {
+      const G = gateway(); if (!G || !p || p.dead) return false; const inn = houseRoute(p.pos, { x: G.inn.x, y: 0, z: G.inn.z }); if (!inn) return false;
+      return walkHouse(p, { x: q.x, y: 0, z: q.z, pts: inn.concat([{ x: G.arch.x, z: G.arch.z, y: 0 }, { x: G.arch.x, z: G.arch.z + 2, y: 0 }], outsideRoute({ x: G.arch.x, y: 0, z: G.arch.z + 2 }, { x: q.x, y: 0, z: q.z })) }, o);
+    },
+    fromGate: function (p, o) {
+      const G = gateway(); if (!G || !p || p.dead) return false;
+      return walkHouse(p, { x: G.inn.x, y: 0, z: G.inn.z, pts: outsideRoute(p.pos, { x: G.arch.x, y: 0, z: G.arch.z + 2 }).concat([{ x: G.arch.x, z: G.arch.z, y: 0 }, { x: G.inn.x, z: G.inn.z, y: 0 }]) }, o);
+    },
     cellCall: cellCall,
     callBack: callBack,
     deskPoint: deskPoint,

@@ -1044,7 +1044,10 @@
   function vpPlan(h) {
     if (vacant("vp")) return null;
     const s = S(), P = CBZ.player, Zp = Pz();
-    if (s.vpTask) return null;                                        // out, doing what you asked
+    if (s.vpTask) {                                                   // out, doing what you asked: at the gate, if that is where the people are
+      const PG = CBZ.presidentPublic, q = s.vpTask.k === "street" && !s.vpTask.did && PG && PG.vpSpot ? PG.vpSpot() : null;
+      return q ? { key: "gate", x: q.x, y: q.y || 0, z: q.z, face: q.face } : null;
+    }
     h = h == null ? sunHour() : h;
     // at your side: a speech or an appearance of yours that is on now
     const PP = CBZ.presidentPublic;
@@ -1188,6 +1191,16 @@
     }
     let plan = vpPlan();
     const O = Ofc();
+    if (VP.job === "gateback") { if (p && O && O.walkBusy && O.walkBusy(p)) return; VP.job = null; }
+    /* HE GOES DOWN TO THEM. It was a line on the telephone and a Vice President who walked out of the house and off the world:
+       now he is on the drive, through the arch, at the microphone (president_public.js vpSpeaks), and back. */
+    if (p && plan && plan.key === "gate") {
+      if (VP.job === "gate" && O && O.walkBusy && O.walkBusy(p) || VP.at === "gate") return;
+      const over = function (said, mine) { const t = S().vpTask; if (t) { t.did = true; t.gate = said ? (mine ? 1 : 2) : 0; t.until = skyT(); } VP.at = null; VP.job = null; if (W.vp === p && !p.dead && O && O.fromGate) { VP.job = "gateback"; if (!O.fromGate(p, { tag: "vp:gateback", done: function () { VP.job = null; } })) VP.job = null; } };
+      vpHalt(); VP.job = "gate"; VP.at = null;
+      if (!O || !O.toGate || !O.toGate(p, plan, { tag: "vp:gate", speed: 2.1, done: function (ok) { VP.job = null; if (W.vp !== p || p.dead) return; if (!ok) { over(false); return; } vpSettle(p, plan); CBZ.presidentPublic.vpSpeaks(p, loyaltyOf("vp") >= 42, over); } })) over(false);
+      return;
+    }
     if (p && VP.at !== "stage" && onBalcony(p)) VP.at = "stage";
     const out = p ? onBalcony(p) : null;
     if (out && !(plan && plan.key === "stage")) {                     // it is over: in again
@@ -1210,7 +1223,7 @@
       const far = plan.key === "stage" ? !(Pp && Pp.pos && Math.hypot(Pp.pos.x - plan.x, Pp.pos.z - plan.z) < postR() + 25) : plan.key === "office" ? !vpNear(postR()) : !vpNear(postR() + 60);
       if (far) return;
       let at = plan;
-      if (seenAt2(at)) {
+      if (plan.key === "gate" || seenAt2(at)) {        // (nobody comes to be at a microphone: he walks there)
         const o = vpOffice(), L = o && Math.hypot(o.x - plan.x, o.z - plan.z) < 200 ? o.landmarks : null;
         at = L ? [{ x: L.chair.x, z: L.chair.z, y: o.floorY }, { x: L.doorIn.x, z: L.doorIn.z, y: o.floorY }].filter(function (q) { return !seenAt2(q); })[0] : null;
         if (!at) return;
@@ -1218,7 +1231,7 @@
       p = W.vp = vpBody(at, plan);
       if (!p) return;
       if (at === plan) { vpSettle(p, plan); return; }
-      VP.at = null;
+      VP.at = null; if (plan.key === "gate") return;
     }
     if (VP.job) {
       if (plan && plan.key === VP.job && O && O.walkBusy && O.walkBusy(p)) return;
@@ -1312,7 +1325,7 @@
       ev(mine ? { all: 1.6 } : { all: -0.8 });
       hl(mine ? "Vice President " + who.name + " walks out to the protesters" : "Vice President " + who.name + " marches with the protesters", "");
     }
-    const line = mine ? VPJOB[t.k].ok : VPJOB[t.k].bad;
+    const line = t.gate === 1 ? "They let me finish. It won't hold unless you say something yourself." : mine ? VPJOB[t.k].ok : VPJOB[t.k].bad;
     if (CBZ.cityPhoneNotify) { try { CBZ.cityPhoneNotify({ app: "messages", from: who.name, text: line }); } catch (e) {} }
   }
   // HIS LOYALTY TURNS. A President who is winning keeps him; one who is

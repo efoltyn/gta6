@@ -25,6 +25,12 @@
      A PRESIDENT WHO IS OUT when he comes gets it as a message, and the visit
        waits for the next time he is in the office
 
+   AND THE GENERAL RINGS, once, after the first time he has had somebody taken or
+   killed by the men beside him: for somebody who is not in the room there are
+   men too (city/sentmen.js), he only has to give a name. That was one line in a
+   list, four taps into a call nobody had a reason to make. Three names, those who
+   are most against him first; what he wants done; and the General can say no.
+
    No body and no walk of its own: he is city/president_staff.js's man, the way
    in and out is city/president_office.js's, the answers are president_meet.js's.
    Saved with the presidency (staff().rings). One look a second.
@@ -184,13 +190,31 @@
       speak: function (ped, done) { W.want = false; if (!scene(ped, done)) W.at = CLOCK + 60; },
       ifIgnored: function () { W.asked = false; W.want = true; W.at = CLOCK + 45; } });
   }
+  // ---- "give me a name" -----------------------------------------------------------
+  const NM = { at: 0, role: null };
+  function heardOf(e) { const B = book(); if (!B || B.name || NM.at || !e || !/^(attack|kill|detain)$/.test(e.mode || "") || !CBZ.sentMen || !seated()) return; NM.role = PS().vacant("general") ? PS().vacant("bureau") ? null : "bureau" : "general"; if (NM.role) NM.at = CLOCK + 40; }
+  function offerName() {
+    const B = book(), c = safe(function () { return PS().person(NM.role); }, null); NM.at = 0; if (!B || !c) return; B.name = 1;
+    OF().offer({ id: "p:name", via: "phone", topic: "names", kind: "people", who: { name: c.name, role: NM.role }, expires: 240,
+      line: "I heard what your men did, sir. If it's ever somebody who isn't in the room, give me a name. I'll send people.",
+      yes: { label: "I have a name", reply: "Who is it, sir?", run: function () { NM.ask = CLOCK + 3.9; } }, no: { label: "Not today", reply: "You know where I am." } });
+  }
+  function askName() {
+    const UI = CBZ.campaignUI, SM = CBZ.sentMen, c = safe(function () { return PS().person(NM.role); }, null), N = safe(function () { return SM.names(NM.role); }, []).slice(0, 3); NM.ask = 0; if (!UI || !UI.say || !c || !N.length) return;
+    const D = ["left", "up", "right"], q = function (line, L, then) { let pr = null; try { pr = UI.say(c.name, line, L.map(function (o, i) { return { id: o.id, label: o.label, dir: D[i] }; }), { phone: true, cinematic: true, timeout: 25 }); } catch (e) { pr = null; } if (pr && pr.then) pr.then(function (k) { const o = L.filter(function (x) { return x.id === k; })[0]; if (o) then(o); }); };
+    q("Who?", N.map(function (n) { return { id: n.id, label: n.name, n: n }; }), function (o) {
+      const p = o.n.gender === "f" ? "her" : "him";
+      q("What do you want done?", [{ id: "detain", label: "Bring " + p + " in" }, { id: "kill", label: "Have " + p + " killed" }, { id: "no", label: "Never mind" }], function (v) { if (v.id === "no") return; const r = safe(function () { return SM.ask(NM.role, o.id, v.id); }, null); if (r && r.line && CBZ.speech) CBZ.speech.phone(r.line, { secs: 3.6 }); });
+    });
+  }
   let acc = 0, el = 0, hooked = false;
   CBZ.onUpdate(38.79, function (dt) {
     const e = g.elapsed || 0; if (e < el) { reset(); W.since = CLOCK; } el = e;
     if (g.state !== "playing") return; CLOCK += Math.min(0.1, dt || 0);
     if (S) { for (let i = S.at.length - 1; S && i >= 0; i--) if (CLOCK >= S.at[i].t) { const f = S.at.splice(i, 1)[0].fn; f(); } if (S && !live()) end(true); }
     if ((acc += dt) < 1) return; acc = 0;
-    if (!hooked && Pz() && Pz().on) { hooked = true; safe(function () { Pz().on("sworn", function () { reset(); W.since = CLOCK; }); }, 0); }
+    if (!hooked && Pz() && Pz().on) { hooked = true; safe(function () { Pz().on("sworn", function () { reset(); W.since = CLOCK; NM.at = NM.ask = 0; }); Pz().on("guards-order", heardOf); }, 0); }
+    if (NM.at && CLOCK > NM.at && seated()) offerName(); if (NM.ask && CLOCK > NM.ask) { if (seated()) askName(); else NM.ask = 0; }
     if (!seated() || W.asked || S || CLOCK < W.at) return;
     const B = book(), h = hour(); if (!B || PS().vacant("vp") || B.day === sun() || h < 7.5 || h > 19 || (B.n | 0) > 0 && safe(function () { return PS().loyalty("vp"); }, 60) < 30) return;
     // the Chief of Staff speaks first; then he is already on his way over

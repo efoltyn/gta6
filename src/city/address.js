@@ -936,9 +936,11 @@
     if (CBZ.transfer && CBZ.transfer.onRally) { try { CBZ.transfer.onRally(id, P.id, size); } catch (e) {} }
     else if (P.route) CBZ.mob.march(id, P.route, false);
     // a rally nobody marches is a few minutes of flags and chanting, then home
-    later(240, function () {
+    // (with the others across the street from them they stay longer, and nobody goes home out of the middle of a fight)
+    later(across ? 420 : 240, function home() {
       const T = CBZ.transfer && CBZ.transfer.state ? CBZ.transfer.state() : null;
       if (T && T.mob === id && !/done|idle/.test(T.phase)) return;
+      const M0 = CBZ.mob && CBZ.mob.get ? CBZ.mob.get(id) : null; if (M0 && M0.fighting) { later(20, home); return; }
       if (CBZ.mob && CBZ.mob.stage(id) && CBZ.mob.stage(id) !== "breach" && CBZ.mob.stage(id) !== "inside") CBZ.mob.disperse(id, false);
       if (P.id === "mansion") closeMansionPen();
     });
