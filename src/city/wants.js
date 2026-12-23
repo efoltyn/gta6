@@ -372,7 +372,7 @@
     if (D.ph === "come") { if (r > 100 || D.t > 80) { m.forEach(K.off); B.debt = Object.assign({}, D.q, { at: now() + 0.2 }); D = null; return; } if (r < 2.8 && !me.driving) { D.ph = "ask"; D.t = 0; say(p, D.q.line + " " + money(D.q.n) + ".", 3.4); } else if ((D.go -= d) <= 0) { D.go = 0.6; m.forEach(function (x) { E().go(x, me.pos.x, me.pos.z); }); } return; }
     m.forEach(function (x) { K.stand(x, me.pos); }); if (D.t > 12 || r > 8) { say(p, "Wrong answer.", 1.8); m.forEach(function (x) { K.fights(x, guns); }); D = null; }
   }
-  K.TALKS.push({ who: function () { return D && D.ph === "ask" && alive(D.men[0]) && near(D.men[0], 5) ? D.men[0] : null; }, name: function () { return ""; }, set: function () { const n = D.q.n, R = []; if ((g.cash | 0) >= n) R.push({ id: "want-back", label: "Here's " + money(n), fn: function () { if (!CBZ.city.spend(n)) return; say(D.men[0], "Smart.", 2); D.men.forEach(K.off); D = null; if (CBZ.sfx) CBZ.sfx("coin"); } }); R.push({ id: "want-no", label: "Come and take it", fn: function () { D.t = 99; } }); return R; } });
+  K.TALKS.push({ who: function () { return D && D.ph === "ask" && alive(D.men[0]) && near(D.men[0], 5) ? D.men[0] : null; }, name: function () { return ""; }, set: function () { const n = D.q.n, R = []; if ((g.cash | 0) >= n) R.push({ id: "want-back", label: "Pay " + money(n), fn: function () { if (!CBZ.city.spend(n)) return; say(D.men[0], "Smart.", 2); D.men.forEach(K.off); D = null; if (CBZ.sfx) CBZ.sfx("coin"); } }); R.push({ id: "want-no", label: "Refuse", fn: function () { D.t = 99; } }); return R; } });
 
   /* ---- A DRIVE, A NIGHT, A DEBT, A BODY */
   const hand = function (n, t) { const w = L.who; w.cash = Math.max(0, (w.cash | 0) - n); gets(n); say(w, t, 3); };
