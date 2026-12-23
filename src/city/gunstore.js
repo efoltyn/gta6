@@ -210,7 +210,8 @@
       });
       return this;
     };
-    function packKitGeo(gg, kind) {
+    // (in steps: some thousand corners, then a pause)
+    function* packKitGeo(gg, kind) {
       if (!gg || gg._cbzKitPacked || kind === "paper") return gg;     // paper keeps its uv
       const pa = gg.attributes && gg.attributes.position;
       if (!pa || !pa.count) return gg;
@@ -236,6 +237,7 @@
         const uPos = new Float32Array(n * 3), uNrm = new Int8Array(n * 3), uCol = needCol ? new Uint8Array(n * 3) : null;
         let unique = 0;
         for (let i = 0; i < n; i++) {
+          if (i % 5000 === 4999) yield;
           const i3 = i * 3;
           const x = posSrc[i3], y = posSrc[i3 + 1], z = posSrc[i3 + 2];
           let nx = 0, ny = 127, nz = 0;
@@ -285,6 +287,19 @@
       gg._cbzKitPacked = true;
       return gg;
     }
+    /* a thousand parts into one (all of them loose corners with place, normal, picture and colour: put and box see to that), in
+       steps: three's own merge takes them all in one breath */
+    function* mergeKit(list) {
+      const A = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]; let n = 0;
+      for (const g of list) { for (const q of A) { const a = g.attributes[q[0]]; if (!a || g.index || a.itemSize !== q[1] || !(a.array instanceof Float32Array)) return null; } n += g.attributes.position.count; }
+      const out = A.map(function (q) { return new Float32Array(n * q[1]); }); let at = 0, since = 0;
+      for (const g of list) {
+        for (let q = 0; q < 4; q++) out[q].set(g.attributes[A[q][0]].array, at * A[q][1]);
+        const c = g.attributes.position.count; at += c; since += c; g.dispose(); if (since > 12000) { since = 0; yield; }
+      }
+      const gg = new THREE.BufferGeometry(); for (let q = 0; q < 4; q++) gg.setAttribute(A[q][0], new THREE.BufferAttribute(out[q], A[q][1]));
+      return gg;
+    }
     // another kit's parts, to be built with one's own (each frame is baked into its parts already)
     Kit.prototype.take = function (k) { for (const kind in k.parts) { const L = this.parts[kind] || (this.parts[kind] = []); for (const g of k.parts[kind]) L.push(g); } k.parts = {}; return this; };
     Kit.prototype.build = function (parent) { const it = this.buildSteps(parent); for (;;) { const r = it.next(); if (r.done) return r.value; } };
@@ -296,13 +311,15 @@
         const list = this.parts[k];
         if (!list || !list.length) continue;
         let geos = list;
-        if (BGU && BGU.mergeBufferGeometries && list.length > 1) {
+        const one = list.length > 1 ? yield* mergeKit(list) : null;
+        if (one) geos = [one];
+        else if (BGU && BGU.mergeBufferGeometries && list.length > 1) {
           let merged = null;
           try { merged = BGU.mergeBufferGeometries(list, false); } catch (e) { merged = null; }
           if (merged) { for (let i = 0; i < list.length; i++) list[i].dispose(); geos = [merged]; }
         }
         for (let i = 0; i < geos.length; i++) {
-          const gg = mob ? packKitGeo(geos[i], k) : geos[i];
+          const gg = mob ? yield* packKitGeo(geos[i], k) : geos[i];
           gg.computeBoundingSphere(); gg.computeBoundingBox();
           if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gg, ["normal", "color"]);
           const mesh = new THREE.Mesh(gg, kitMat(k));
@@ -484,7 +501,40 @@
     // a deterministic stream (layout variety without Math.random churn)
     function rng(seed) { let s = (seed >>> 0) || 1; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
-    CBZ.storeFixtureKit = { create: function () { return new Kit(); }, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
+    /* THE SAME MESH FOR WHO STANDS TWENTY METRES OFF: corners that lie in one cell (a few centimetres) come to one place, and what
+       has no width left is not drawn. A garment's cloth goes from thousands of triangles to a hundred or two. In steps; null
+       where it would save little. */
+    function* coarse(mesh, cell) {
+      const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < 3000) return null;
+      const N = A.normal.array, C = A.color.array, nv = P.length / 3, nk = N instanceof Int8Array ? 1 : 127, ck = C instanceof Uint8Array ? 1 : 255, id = new Int32Array(nv), cells = new Map(), corners = new Map();
+      const mid = [], pos = [], nor = [], col = [];
+      for (let v = 0; v < nv; v++) {
+        if (v % 3000 === 2999) yield;
+        const q = v * 3, key = (Math.round(P[q] / cell) + 4194304) % 16384 * 268435456 + (Math.round(P[q + 1] / cell) + 8192) % 16384 * 16384 + (Math.round(P[q + 2] / cell) + 4194304) % 16384;
+        let c = cells.get(key); if (c === undefined) { c = mid.length / 4; cells.set(key, c); mid.push(0, 0, 0, 0); }
+        const m = c * 4; mid[m] += P[q]; mid[m + 1] += P[q + 1]; mid[m + 2] += P[q + 2]; mid[m + 3]++;
+        const a = Math.round(N[q] * nk / 64) + 2, b = Math.round(N[q + 1] * nk / 64) + 2, d = Math.round(N[q + 2] * nk / 64) + 2, r = Math.round(C[q] * ck) >> 4, e = Math.round(C[q + 1] * ck) >> 4, f = Math.round(C[q + 2] * ck) >> 4;
+        const k2 = c * 1048576 + (a * 25 + b * 5 + d) * 4096 + (r << 8 | e << 4 | f);
+        let w = corners.get(k2); if (w === undefined) { w = pos.length; corners.set(k2, w); pos.push(c); nor.push(Math.round(N[q] * nk), Math.round(N[q + 1] * nk), Math.round(N[q + 2] * nk)); col.push(Math.round(C[q] * ck), Math.round(C[q + 1] * ck), Math.round(C[q + 2] * ck)); }
+        id[v] = w;
+      }
+      const X = [], seen = new Set();
+      for (let i = 0; i < I.length; i += 3) {
+        if (i % 9000 === 8997) yield;
+        const a = id[I[i]], b = id[I[i + 1]], d = id[I[i + 2]], ca = pos[a], cb = pos[b], cd = pos[d]; if (ca === cb || cb === cd || ca === cd) continue;
+        const lo = Math.min(ca, cb, cd), hi = Math.max(ca, cb, cd), key = (lo * 131072 + (ca + cb + cd - lo - hi)) * 131072 + hi; if (seen.has(key)) continue; seen.add(key);
+        X.push(a, b, d);
+      }
+      if (X.length > I.length * 0.6) return null;
+      const n = pos.length, O = new Float32Array(n * 3); for (let v = 0; v < n; v++) { const m = pos[v] * 4, w = mid[m + 3]; O[v * 3] = mid[m] / w; O[v * 3 + 1] = mid[m + 1] / w; O[v * 3 + 2] = mid[m + 2] / w; }
+      const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.BufferAttribute(O, 3)); out.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(nor), 3, true)); out.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(col), 3, true));
+      out.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(X) : new Uint16Array(X), 1)); out.computeBoundingSphere(); out.computeBoundingBox();
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal", "color"]);
+      const m2 = new THREE.Mesh(out, mesh.material); m2.name = "from afar"; m2.castShadow = false; m2.receiveShadow = mesh.receiveShadow; m2.renderOrder = mesh.renderOrder; m2.matrixAutoUpdate = false; m2.updateMatrix();
+      return m2;
+    }
+
+    CBZ.storeFixtureKit = { create: function () { return new Kit(); }, coarse: coarse, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
   })();
   const KIT = CBZ.storeFixtureKit;
   const SF = function () { return CBZ.shopFloor || null; };
@@ -787,9 +837,9 @@
     });
     slot.bank = this;
   };
-  Bank.prototype.build = function (group) {
+  Bank.prototype.buildSteps = function* (group) {
     const kinds = Object.keys(this.k.parts).filter((kk) => this.k.parts[kk] && this.k.parts[kk].length);
-    const out = this.k.build(group);
+    const out = yield* this.k.buildSteps(group);
     if (out.length !== kinds.length) return;                 // a merge failed: the guns draw, they just cannot be lifted off singly
     const src = {};
     for (let i = 0; i < kinds.length; i++) {
@@ -800,6 +850,7 @@
       g.index.setUsage(THREE.DynamicDrawUsage);
       if (kinds[i] !== "glass" && A.color) src[kinds[i]] = { p: A.position.array, n: A.normal.array, c: A.color.array, nk: A.normal.normalized ? 1 : 127, ck: A.color.normalized ? 1 : 255 };
     }
+    yield;
     for (const s of this.slots) { let x = 0, y = 0, z = 0, m = 0; for (const r of s.rng) { const I = this.idx[r[0]], P = this.mesh[r[0]].geometry.attributes.position.array; for (let i = r[1]; i < r[1] + r[2]; i += 7) { const v = I[i] * 3; x += P[v]; y += P[v + 1]; z += P[v + 2]; m++; } } s.mid = m ? [x / m, y / m, z / m] : null; s.lv = 0; }
     if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar" });
   };
@@ -861,8 +912,7 @@
   Bank.prototype.show = function (slot, on) { if (slot && slot.rng && slot.off !== !on) { slot.off = !on; this.stale = true; } };
 
   const RESTOCK = 150;       // seconds a SOLD slot stays a gap (the truck's coming)
-  const VIS_R = 55;          // display group draws only when you're near the shop
-  const DRESS_R = CBZ.isMobileDevice ? 26 : 45;        // past the draw gate, with room to build it unseen without mid-drive spikes
+  const DRESS_R = 45;        // (within this the man behind the counter sees to who is in his shop; when it is furnished: city/shopfloor.js range)
   const RACK_REACH = 6.0;    // long guns come ACROSS the counter (real gun-store style)
   const CASE_REACH = 3.0;    // counter glass / ammo shelf: walk right up
   const RACK_DOT = 0.60;     // look-cone for the wall (farther away, more central)
@@ -941,6 +991,7 @@
     return S;
   }
   function disposeStore(S) {
+    if (S && S.making) S.making.drop();
     if (S.bank && S.bank.job && !S.bank.job.done) S.bank.job.drop();
     if (!S || S.dead) return;
     S.dead = true;
@@ -964,10 +1015,10 @@
   function gunSlot(S, name) {
     return { name: name, gun: true, store: S, sold: false, held: false, restockT: 0, x: 0, y: 0, z: 0, reach: 3, dot: CASE_DOT };
   }
-  function buildDisplays(S) {
+  function* buildDisplays(S) {
     const e = econ();
     const group = new THREE.Group();
-    group.name = "gun-store";
+    group.name = "gun-store"; group.visible = false;
     S.group = group;
     (S.root || CBZ.scene).add(group);
     const FY = S.FY;
@@ -984,21 +1035,21 @@
       const model = buildModel(n);
       if (!model) continue;
       (isHandgun(model) ? S.pistolNames : S.longNames).push(n);
+      yield;
     }
-    if (S.plan) cityRoom(S, group, FY, R0);
-    else oneRoom(S, group, FY, R0);
-    S.fit.build(group); S.fit = null;
-    S.bank.build(group);
+    if (S.plan) yield* cityRoom(S, group, FY, R0);
+    else yield* oneRoom(S, group, FY, R0);
+    yield;
+    yield* S.fit.buildSteps(group); S.fit = null;
+    yield* S.bank.buildSteps(group);
     S.sheet.build(group);
+    yield;
     if (S.kind === "city" && CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("gun-store", S.lot.building, group);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
   // an axis-aligned solid the store owns (removed with it)
   function solidBox(S, x, z, w, d, y0, y1) {
     const c = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: y0, y1: y1 };
-    CBZ.colliders.push(c);
-    S.cols.push(c);
-    return c;
+    return SF().wall(S, c);
   }
   // a printed tag (the piece's name and its price) hung at (x, y, z) in k's
   // frame, its top edge at y. It leaves with the piece.
@@ -1032,9 +1083,9 @@
      small to partition): the rack on the back wall, the counter in front of
      it with the handguns under glass, the ammo gondola and the grenade crate
      past its end, the armoury forms past the other, the bench. */
-  function oneRoom(S, group, FY, R0) {
+  function* oneRoom(S, group, FY, R0) {
     const e = econ(), C = S.gs.counter;
-    buildRack(S, group, S.longNames.map((n) => gunSlot(S, n)), FY);
+    yield* buildRack(S, group, S.longNames.map((n) => gunSlot(S, n)), FY);
     const L = Math.max(C.w, C.d), D = Math.min(C.w, C.d);
     const ck = KIT.create().frame(C.x, 0, C.z, KIT.yawOf(C.tx, C.tz));
     const top = KIT.dressCounter(ck, L, D, C.top, FY);
@@ -1044,6 +1095,7 @@
     const z0 = Math.max(-L / 2 + 1.15, 0.05), z1 = L / 2 - c4Zone - 0.06;
     buildShowcase(S, ck, S.pistolNames.map((n) => gunSlot(S, n)), top, (z0 + z1) / 2, Math.max(0.8, Math.min(2.2, z1 - z0)), Math.min(0.62, D + 0.02));
     // the + end of the floor: the ammo gondola, then the grenade crate
+    yield;
     const ends = buildEnd(S, C, L, D, FY, R0);
     if (e.ITEMS["C4 Charge"]) {
       if (c4Zone) buildC4(S, ck, L / 2 - 0.25, top, 0.02);
@@ -1052,7 +1104,9 @@
     S.fit.take(ck).take(ends.kit);
     // the counter is solid where the shell has no counter box of its own
     if (S.kind === "island") solidBox(S, C.x, C.z, (Math.abs(C.tx) > 0.5 ? L : D) + 0.08, (Math.abs(C.tx) > 0.5 ? D : L) + 0.1, FY, C.top + 0.05);
-    buildArmorRack(S, group, C, L, FY);
+    yield;
+    yield* buildArmorRack(S, group, C, L, FY);
+    yield;
     if (S.bench) buildBench(S, group, C, L, D, FY);
   }
 
@@ -1077,7 +1131,7 @@
     k.box(0, y, out, len - 0.2, 0.045, 0.09, 0x2a2d31, "metal");
     k.box(0, y - 0.024, out, len - 0.26, 0.006, 0.06, 0xfff4e0, "glow");
   }
-  function buildRack(S, group, longs, FY) {
+  function* buildRack(S, group, longs, FY) {
     const R = S.gs.rack;
     const wx = R.x - R.nx * 0.18, wz = R.z - R.nz * 0.18;
     const yaw = KIT.yawOf(R.tx, R.tz);
@@ -1099,6 +1153,7 @@
         mu = raw.localToWorld(raw.userData.muzzle.clone());
       }
       racked.push({ s, holder, w: sz.x, h: sz.y, th: sz.z, mu: mu || new THREE.Vector3(0, sz.y, sz.z / 2) });
+      yield;
     }
     // tallest in the middle, falling away to both ends: a rack reads as a display
     racked.sort(function (a, b) { return b.h - a.h; });
@@ -1385,7 +1440,7 @@
     for (let i = 0; i < 9; i++) { g2.fillRect(12, 44 + i * 18, w - 24, 2); g2.strokeStyle = "#555b62"; g2.lineWidth = 1.5; if (i > 4) g2.strokeRect(12, 34 + i * 18, 9, 9); }
   }
 
-  function cityRoom(S, group, FY, R0) {
+  function* cityRoom(S, group, FY, R0) {
     const e = econ(), P = S.plan, sh = S.sheet;
     const k = KIT.create();
     const at = function (u, v, du, dv) { const w = P.w(u, v); return k.frame(w.x, 0, w.z, P.yaw(du, dv)); };
@@ -1404,10 +1459,12 @@
     const nStand = Math.max(S.longNames.length, Math.floor((S.gs.rack.span - 0.5) / 0.4));
     const stand = [];
     for (let i = 0; i < nStand; i++) stand.push(gunSlot(S, nextLong()));
-    const wall = buildRack(S, group, stand, FY);
+    yield;
+    const wall = yield* buildRack(S, group, stand, FY);
     at((P.rackU0 + P.rackU1) / 2, P.SD, 0, -1);
     sh.quad(k, sh.cell("brand", 1024, 128, artSign([name.toUpperCase()], "#20251f", "#e2c98a", { border: "#8a7a4a" })), 0, FY + 2.7, 0.02, Math.min(3.6, wall.len - 0.4), 0.2);
 
+    yield;
     // ---- 2. THE DISPLAY COUNTER: the till section, then glass bays of handguns ----
     const L = P.cu1 - P.cu0, D = P.CD, TOP = FY + 1.0, BASE = 0x2a2d32, AL = 0xb2b6bb;
     at((P.cu0 + P.cu1) / 2, P.cv, 0, -1);                // +X = +u, +Z to the customer
@@ -1426,6 +1483,7 @@
     k.cyl(-L / 2 + 1.1, TOP + 0.036, 0.22, 0.004, 0.004, 0.14, 0x1a2a55, "solid", 0, 0, Math.PI / 2 - 0.5);
     const GL = L - TW, nb = Math.max(1, Math.round(GL / 1.9)), bl = GL / nb;
     for (let b = 0; b < nb; b++) {
+      yield; at((P.cu0 + P.cu1) / 2, P.cv, 0, -1);
       const xb = -L / 2 + TW + bl * (b + 0.5);
       k.box(xb, FY + 0.29, 0, bl, 0.38, D, BASE);                                         // the cabinet under the glass
       k.box(xb, FY + 0.3, D / 2 + 0.002, bl - 0.02, 0.012, 0.004, 0xa3a7ac, "metal");
@@ -1465,6 +1523,7 @@
     k.box(0, FY + 0.006, 0.1, 1.5, 0.012, P.cv - V0 - 1.5, 0x08090a);
     k.box(0, FY + 0.013, 0.1, 1.38, 0.002, P.cv - V0 - 1.62, 0x101113);
 
+    yield;
     // ---- 3. TWO GLASS CASES OF HANDGUNS on the floor, either side of the aisle ----
     if (S.pistolNames.length) for (const side of [-1, 1]) {
       const cu = P.doorU + side * 2.3, cvv = V0 + 4.5, LEN = 2.3, WID = 0.8, H0 = 0.86, GH = 0.3;
@@ -1494,7 +1553,8 @@
     }
 
     // ---- 4. THE SIDE WALLS: long guns on hooks, three rows, over the ammunition shelving ----
-    const wallRack = function (side, vA, vB, seed) {
+    yield;
+    const wallRack = function* (side, vA, vB, seed) {
       const uW = side < 0 ? P.ua : P.ub, len = vB - vA;
       if (len < 1.6) return;
       at(uW, (vA + vB) / 2, -side, 0);
@@ -1546,12 +1606,14 @@
           s.x = gp.x; s.y = rowsY[r] + sz.y / 2; s.z = gp.z; s.ay = s.y; s.ar = Math.min(0.16, Math.max(0.08, sz.y * 0.55)); s.reach = 3.2; s.dot = 0.8; s.row = true;
           S.slots.push(s);
           x += sz.x + 0.13;
+          yield;
         }
       }
     };
-    wallRack(-1, V0 + 3.3, P.cv - P.CD / 2 - 0.25, 0);
-    wallRack(1, V0 + 2.9, P.cv - P.CD / 2 - 0.9, 3);
+    yield* wallRack(-1, V0 + 3.3, P.cv - P.CD / 2 - 0.25, 0);
+    yield* wallRack(1, V0 + 2.9, P.cv - P.CD / 2 - 0.9, 3);
 
+    yield;
     // ---- 5. THE ACCESSORY WALL: optics, cans, grips and magazines, each a part on its card ----
     const cat = CBZ.gunModsCatalog && CBZ.gunModsPartModel ? CBZ.gunModsCatalog() : [];
     if (cat.length) {
@@ -1569,7 +1631,9 @@
       ledBar(k, len, FY + 2.57, 0.3);
       sh.quad(k, sh.cell("hdr:acc", 512, 64, artSign(["OPTICS  SUPPRESSORS  GRIPS  MAGAZINES"], "#20251f", "#e2c98a")), 0, FY + 2.42, 0.034, len - 0.16, 0.1);
       const per = Math.ceil(cat.length / 2), pitch = (len - 0.2) / per;
-      cat.forEach(function (m, i) {
+      for (let i = 0; i < cat.length; i++) {
+        const m = cat[i];
+        if (i % 3 === 2) yield;
         const row = (i / per) | 0, col = i - row * per;
         const lx = -len / 2 + 0.1 + pitch * (col + 0.5), ly = FY + (row ? 1.4 : 1.98);
         const s = { name: m.name, acc: true, modId: m.id, price: m.price, store: S, sold: false, held: false, restockT: 0 };
@@ -1589,18 +1653,20 @@
         const gp = k.world(lx, 0.2);
         s.x = gp.x; s.y = ly; s.z = gp.z; s.ay = ly; s.ar = 0.12; s.reach = 2.8; s.dot = 0.84; s.row = true;
         S.slots.push(s);
-      });
+      }
       uvBox(P.ub - 0.26, vc, 0.52, len, FY, FY + 0.93);
     }
 
+    yield;
     // ---- 6. THE ARMOURY: the forms just inside the door, down the other wall ----
     S.armorSpots = [];
     for (let i = 0; i < 3; i++) { const w = P.w(P.ua + 0.55, V0 + 0.85 + i * 0.85); S.armorSpots.push({ x: w.x, z: w.z, face: P.yaw(1, 0) }); }
-    buildArmorRack(S, group, S.gs.counter, L, FY);
+    yield* buildArmorRack(S, group, S.gs.counter, L, FY);
     at(P.ua, V0 + 1.7, 1, 0);
     k.box(0, FY + 0.03, 0.55, 2.7, 0.06, 1.1, 0x23262b, "gloss");                           // the forms' plinth
     sh.quad(k, sh.cell("hdr:armor", 384, 64, artSign(["BODY ARMOR"], "#20251f", "#e2c98a")), 0, FY + 2.3, 0.02, 1.5, 0.22);
 
+    yield;
     // ---- 7. BATS in a tub by the staff end, grenades in their crate at the till ----
     if (e.ITEMS["Bat"] && CBZ.itemAsset) {
       at(P.ub - 0.4, P.cv - P.CD / 2 - 0.45, -1, 0);
@@ -1618,9 +1684,11 @@
     }
     if (e.ITEMS["Grenade"]) { at(P.cu0 + 1.35, P.cv - P.CD / 2 - 0.32, 0, -1); grenadeCrate(S, k, R0, 0, FY, 0); }
 
+    yield;
     // ---- 8. THE BACK ROOM behind the barred door: the stock, the bench, the safe ----
     cityBackRoom(S, group, k, at, FY, R0, uvBox);
 
+    yield;
     // ---- 9. WHAT WATCHES THE ROOM: cameras, the door chime, the house rules ----
     cityWatch(S, group, k, at, FY);
     at(P.ua, P.SD - 0.85, 1, 0);                              // the wall behind the till
@@ -1804,7 +1872,7 @@
     group.add(leaf);
     const c = P.w(P.gateU, P.SD + T / 2), alongX = Math.abs(P.tx) > 0.5;
     const col = { minX: c.x - (alongX ? hw : 0.07), maxX: c.x + (alongX ? hw : 0.07), minZ: c.z - (alongX ? 0.07 : hw), maxZ: c.z + (alongX ? 0.07 : hw), y0: FY, y1: FY + 2.12 };
-    CBZ.colliders.push(col); S.cols.push(col);
+    SF().wall(S, col);
     const front = P.w(P.gateU, P.SD - 0.35);
     const G = S.gate = { leaf: leaf, yaw: k.yaw, col: col, open: false, swing: 0, x: c.x, z: c.z, y: FY,
       id: "guncage:" + Math.round(S.cx) + "," + Math.round(S.cz), label: "Back Room Key, " + ((S.lot.building && S.lot.building.name) || "gun shop") };
@@ -1944,7 +2012,7 @@
      drift from the vest you walk out wearing. Missing armor.js or rig builder
      → the row is skipped rather than faked. */
   const FORM_SKIN = 0xd8d2c6, FORM_DARK = 0x2c2f36;
-  function armorMannequin(S, group, x, z, faceY, kitId, y) {
+  function* armorMannequin(S, group, x, z, faceY, kitId, y) {
     if (!CBZ.makeCharacter || !CBZ.cityArmorDressPed) return null;
     let rig = null;
     try {
@@ -1960,10 +2028,14 @@
     // (batch merge / matrix freeze) never fold a body into the shell.
     rig.group.userData.dynamic = true;
     group.add(rig.group);
+    yield;
+    // (a helmet is fitted to the head it is put on, a tenth of a second the first time: made with pauses, found by who puts it on)
+    if (((armorKit(kitId) || {}).slot === "head" || kitId === "helmet") && CBZ.headwear && CBZ.headwear.steps) { try { yield* CBZ.headwear.steps(rig, "ballistic", { variant: "swat" }); } catch (e) { /* he makes it himself */ } }
     try { CBZ.cityArmorDressPed({ char: rig }, [kitId]); } catch (e) { /* undressed form still stands */ }
     /* A FORM IS NOT A MAN. He is thirty plain parts in one colour, because a man has to move them; three forms were fifty-six draws
        behind a shop window (looks/r98). What is plain on him goes into the bank with the guns, as fine as one sees it (the same finish,
        no draw of its own); his eyes and what he wears, which have pictures on them, stay on him. */
+    yield;
     if (S.bank && CBZ.isMobileDevice) {
       rig.group.updateMatrixWorld(true); const seen = new Set();
       const plain = function (o) {
@@ -1980,7 +2052,7 @@
   // the armoury row past the counter's - end, facing the customer side. The
   // pitch tightens to fit the room; forms that still don't fit step into a
   // second row in front.
-  function buildArmorRack(S, group, C, L, FY) {
+  function* buildArmorRack(S, group, C, L, FY) {
     if (!CBZ.ARMOR_KITS) return;
     const sells = ARMOR_FOR_SALE.filter((sp) => armorKit(sp.kit));
     if (!sells.length) return;
@@ -1988,18 +2060,18 @@
     // the way round the counter to the back room stays open) stands them there
     if (S.armorSpots) {
       const k0 = KIT.create().frame(0, 0, 0, 0);
-      sells.forEach((sp, i) => {
-        const at = S.armorSpots[i];
-        if (!at) return;
+      for (let i = 0; i < sells.length; i++) {
+        const sp = sells[i], at = S.armorSpots[i];
+        if (!at) continue;
         k0.cyl(at.x, FY + 0.012, at.z, 0.3, 0.31, 0.024, 0x111214);
         k0.cyl(at.x, FY + 0.04, at.z, 0.28, 0.28, 0.032, 0x23262b, "gloss", 0, 0, 0, 32);
         k0.torus(at.x, FY + 0.056, at.z, 0.28, 0.006, 0xa7abb0, "metal", Math.PI / 2, 0, 0, null, 32);
-        const rig = armorMannequin(S, group, at.x, at.z, at.face, sp.kit, FY + 0.056);
+        const rig = yield* armorMannequin(S, group, at.x, at.z, at.face, sp.kit, FY + 0.056);
         const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
         solidBox(S, at.x, at.z, 0.6, 0.6, FY, FY + 1.8);
         S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
                        sold: false, x: at.x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: at.z, reach: CASE_REACH, dot: CASE_DOT });
-      });
+      }
       S.fit.take(k0);
       return;
     }
@@ -2012,7 +2084,8 @@
     const pitch = sells.length > 1 ? Math.max(0.72, Math.min(0.95, avail / (sells.length - 1))) : 0;
     const perRow = Math.max(1, Math.floor(avail / Math.max(pitch, 0.72)) + 1);
     const k = KIT.create().frame(0, 0, 0, 0);
-    sells.forEach((sp, i) => {
+    for (let i = 0; i < sells.length; i++) {
+      const sp = sells[i];
       const row = (i / perRow) | 0, col = i - row * perRow;
       const off = -(first + col * pitch);
       const fwd = 0.35 + row * 0.85;
@@ -2021,19 +2094,19 @@
       k.cyl(x, FY + 0.012, z, 0.3, 0.31, 0.024, 0x111214);
       k.cyl(x, FY + 0.04, z, 0.28, 0.28, 0.032, 0x23262b, "gloss", 0, 0, 0, 32);
       k.torus(x, FY + 0.056, z, 0.28, 0.006, 0xa7abb0, "metal", Math.PI / 2, 0, 0, null, 32);
-      const rig = armorMannequin(S, group, x, z, faceY, sp.kit, FY + 0.056);
+      const rig = yield* armorMannequin(S, group, x, z, faceY, sp.kit, FY + 0.056);
       const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
       if (S.kind === "island") solidBox(S, x, z, 0.6, 0.6, FY, FY + 1.8);
       S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
                      sold: false, x: x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: z, reach: CASE_REACH, dot: CASE_DOT });
-    });
+    }
     S.fit.take(k);
   }
   // headless / harness handle: what the armoury row is actually WEARING.
   CBZ.cityGunstoreArmoury = function () {
     const S = ensureCity();
     if (!S) return [];
-    dress(S);
+    dress(S, true);
     const out = [];
     for (const s of S.slots) {
       if (!s.armor) continue;
@@ -2611,10 +2684,9 @@
       try { TOWN.set(L, storeOfLot(L, arena)); } catch (e) { console.error("[town gun shop]", e); }
     }
   }
-  function dress(S) {
+  function dress(S, now) {
     if (!S || S.dressed || S.dead || isHostDown(S.lot, S.lot && S.lot.building)) return;
-    S.dressed = true;
-    buildDisplays(S);
+    SF().stand(S, buildDisplays, now);
   }
 
   /* ---- THE ISLANDS: one store per gun shop (CBZ.islandVenue "guns") --------
@@ -2680,6 +2752,7 @@
     const B = CBZ.cityBreaches; if (B) for (let i = 0; i < B.length; i++) if (B[i] && Math.abs(B[i].x - b.ox) < b.w / 2 + 3 && Math.abs(B[i].z - b.oz) < b.d / 2 + 3) return true;
     return false;
   }
+  SF().part(STORES);
   // ---- per-frame --------------------------------------------------------------
   function tickStore(S, dt, live) {
     const P = CBZ.player;
@@ -2701,9 +2774,9 @@
       if (s.restockT <= 0) setSold(s, false);
     }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
-    const skipDress = !!(P._aircraft || P.driving || (CBZ.isMobileDevice && P.pos.y > 25));
-    if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R) dress(S);
-    const near = d2 < VIS_R * VIS_R && seenInto(S, P);
+    const far = SF().range(S);
+    if (!S.dressed && far) dress(S);
+    const near = S.dressed && far > 1 && seenInto(S, P);
     if (S.group && S.group.visible !== near) S.group.visible = near;
     S.near = near;
     if (near && S.bank) S.bank.look(CBZ.camera && CBZ.camera.position, dt);
@@ -2796,7 +2869,7 @@
   CBZ.cityGunstoreBuy = function (name) {
     const S = ensureCity();
     if (!S) return false;
-    dress(S);
+    dress(S, true);
     const s = S.slots.find((x) => x.name === name);
     if (!s) return false;
     buySlot(s);
