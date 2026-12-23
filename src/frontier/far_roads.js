@@ -81,6 +81,8 @@
       if(k<n)for(let q=0;q<ACROSS.length-1;q++){const a=o+q,b=a+1,d=a+ACROSS.length,e=d+1;c.up?I.push(a,d,b,b,d,e):I.push(a,b,d,b,e,d);}}
     const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("color",new THREE.Float32BufferAttribute(K,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(T,2));g.setIndex(I);g.computeVertexNormals();g.computeBoundingSphere();
     const m=new THREE.Mesh(g,skin.material);m.receiveShadow=true;m.name="Frontier causeway";m.userData.terrain=true;m.raycast=()=>{};A.root.add(m);
+    // (the land is pushed back in depth for the bases' sake, world.js; this strip lies a hand over the sea and went under it, road and all)
+    let off=false;m.onBeforeRender=(r,s,c,q,w)=>{off=w.polygonOffset;w.polygonOffset=false;};m.onAfterRender=(r,s,c,q,w)=>{w.polygonOffset=off;};
   }
   /* THE REAL DECK GOES PALE WITH THE DISTANCE AS ITS PICTURE DOES (city/highways.js makes its materials, one for each of eight
      depths; they are dressed here before anything is drawn): where the asphalt ends that has been laid, the picture goes on. */
