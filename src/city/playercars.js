@@ -127,6 +127,8 @@
     armored: "Armored Cash Truck",
     // city/fueltanker.js: 3-axle cylindrical fuel tanker truck
     tanker: "Fuel Tanker",
+    // frontier/coach_body.js: the coach between the towns (a registered builder; same rule as `semi`)
+    coach: "Rivergate Lines coach",
   };
 
   // ---- per-style HANDLING FEEL hooks (GTA vehicle-class inspired) ----
@@ -185,6 +187,7 @@
     bearcat:     { class: "van",    accel: 0.70, top: 0.84, turn: 0.66, grip: 0.82, brake: 0.72, drift: 1.10, roll: 1.25 },
     // the CIT truck drove on the van silhouette before it had a body: same numbers
     armored:     { class: "van",    accel: 0.86, top: 0.88, turn: 0.78, grip: 0.82, brake: 0.86, drift: 1.1, roll: 1.3 },
+    coach:       { class: "truck",  accel: 0.46, top: 0.70, turn: 0.52, grip: 0.72, brake: 0.60, drift: 1.0, roll: 1.5 },
     tanker:      { class: "truck",  accel: 0.52, top: 0.74, turn: 0.48, grip: 0.70, brake: 0.56, drift: 1.05, roll: 1.40 },
   };
   const DEFAULT_FEEL = { class: "sedan", accel: 1.0, top: 1.0, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.6 };

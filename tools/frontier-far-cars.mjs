@@ -14,7 +14,8 @@ const C=globalThis.CBZ={game:{mode:"city",state:"playing"},CITY:{},CONFIG:{},col
 C.cmat=C.mat=C.lambert=c=>new THREE.MeshLambertMaterial({color:typeof c==="number"?c:0xffffff});
 const listed=[...new Set([...page.matchAll(/<script src="(src\/[^"?]+)/g)].map(m=>m[1]))],want=/src\/(core\/seed|city\/(economy|carparts|carbody|carkanzler|carvista|carfuria|carsaetta|carlido|carobelisk|carmassiv|carwheels|carfittings|carplates|carseats|playercars|emergencykit))\.js$/;for(const f of listed)if(want.test(f))load(f);
 
-const E=C.cityEcon,EK=C.emergencyKit,OUT={};const models=E.CARS.concat(EK&&EK.models?Object.values(EK.models).flat().filter(m=>m&&m.name):[]);
+C.frontier={};load("src/frontier/coach_body.js");                                      // (the coach is Frontier's own body)
+const E=C.cityEcon,EK=C.emergencyKit,OUT={};const models=E.CARS.concat(EK&&EK.models?Object.values(EK.models).flat().filter(m=>m&&m.name):[],[C.frontier.COACH].filter(Boolean));
 const cls=(m,g)=>{if(m._bodyPaint)return 1;let c=m.color||{r:0,g:0,b:0};if(m.vertexColors&&g.attributes.color){const q=g.attributes.color;let r=0,s=0,b=0;for(let i=0;i<q.count;i+=7){r+=q.getX(i);s+=q.getY(i);b+=q.getZ(i);}const n=Math.ceil(q.count/7);c={r:c.r*r/n,g:c.g*s/n,b:c.b*b/n};}const hi=Math.max(c.r,c.g,c.b),lo=Math.min(c.r,c.g,c.b);if(m.type==="MeshPhysicalMaterial"&&m.transparent||m.transparent||m.color&&m.color.getHexString()==="1c3346")return 2;if(c.r>.35&&c.g<.3&&c.b<.35)return 4;if(lo>.6)return 3;return hi<.35?2:5;};
 const CELL=.04;
 function shape(model){

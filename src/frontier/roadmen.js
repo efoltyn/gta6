@@ -60,8 +60,9 @@
 
   // ---------------------------------------------------------------- what the next half kilometre holds
   F.roadRoll=o=>{if(!(o.m>=420))return"";const r=H(o.k*3.7+o.d*17,o.k,0xf01);if(o.tip&&o.load>250)return r<.5?"follow":"";if(o.night)return r<(o.load>200?.36:.05)?(H(o.k,o.d,0xf02)<.62?"trap":"follow"):"";return o.load>1500&&r<.09?"follow":"";};
-  function trap(R){
-    const B=C.pedDrawBand?C.pedDrawBand():null,n=Math.max(phone?165:200,B?B.post+8:0),q=R.at(n,2.2),b=R.at(n-17,10.8),e=R.at(n+46)     /* (past the last man one can see: nearer, on a phone, nobody may come into being before him, and no car ever stood there) */;if(!q.in||peopled(q.x,q.z,130)||!e.in||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,60)||!unseen(q.x,q.z))return false;
+  // o: {force: he cannot see (he sleeps), far: how far on, side: how far to the right it stands} (coach.js)
+  function trap(R,o){
+    o=o||{};const B=C.pedDrawBand?C.pedDrawBand():null,n=o.far||Math.max(phone?165:200,B?B.post+8:0),q=R.at(n,o.side||2.2),b=R.at(n-17,10.8),e=R.at(n+46)     /* (past the last man one can see: nearer, on a phone, nobody may come into being before him, and no car ever stood there) */;if(!q.in||peopled(q.x,q.z,130)||!e.in||!o.force&&(C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,60)||!unseen(q.x,q.z)))return false;
     if((C.cityCars||[]).some(c=>c&&!c.dead&&c.pos&&hyp(c.pos.x-q.x,c.pos.z-q.z)<16))return false;
     S.decoy=make(q.x,q.z,R.h+1.25,"Bison Vista",0x6b6f73);S.truck=make(b.x,b.z,R.h+.1,                                                           /* (its tail to whoever stops: a dozen steps from yours, and its nose to the road out) */
       "Bison Rampart",[0x3a3f38,0x5c4a3a,0x2f3a46][S.n%3]);if(!S.decoy||!S.truck){clear(true);return false;}
@@ -76,6 +77,7 @@
   const draws=m=>{if(m._holstered&&C.actorHolster)C.actorHolster(m,false);aim(m);};
   function fight(){for(const m of men()){m._carry=null;fell(m);pose(m,"stand");m.poseAimBack=false;if(m._holstered&&C.actorHolster)C.actorHolster(m,false);m.controlled=false;if(C.cityPostRelease&&m._post)C.cityPostRelease(m,"fight");m.rage=actor();m.state="fight";}S.mode="fight";S.t=0;}
   function hold(){
+    if(F.coach&&F.coach.heldUp&&F.coach.heldUp(S))return;                                             // (a whole coach of people: coach.js)
     S.mode="hold";S.t=0;const p=C.player.pos,c=S.car=yours(),L0=men();S.p0={x:p.x,z:p.z};for(const m of L0){draws(m);pose(m,"stand");}offers(L0[0]);
     say(L0[1]||L0[0],worth(c)?["Hands where I can see them. We only want what is in the back.","Stay in it. Hands on the wheel. This does not take long."][S.n%2]:"Hands where I can see them. What have you got on you?",4);if(C.cityHudDirty)C.cityHudDirty();
   }
@@ -100,7 +102,7 @@
   }
   function step(dt){
     const P=C.player,p=P.pos,c=S.truck,L0=men(),me=P.driving&&P._vehicle,v=me?Math.abs(me.v||0):P.speed||0;S.t+=dt;
-    if(P.dead&&!/left|off/.test(S.mode)){end("he is dead");return;}
+    if(P.dead&&!/left|off/.test(S.mode)){end("he is dead");return;}if(S.mode==="coach")return;
     if(/trap|hold|take|board/.test(S.mode)){if(!L0.length){end("all of them");return;}if(L0.some(m=>m.rage)||L0.length<S.men.filter(Boolean).length&&S.men.some(m=>m&&m.dead)){fight();return;}
       if(S.mode!=="trap"&&S.mode!=="board"&&S.t>.6&&C.cityHasGun&&C.cityHasGun()&&C.isAimingWeapon&&C.isAimingWeapon()){fight();return;}}
     if(S.mode==="trap"){
@@ -156,9 +158,9 @@
     for(const j of JOBS.slice())carry(j,t);if(S.mode){step(t);}
     const c=C.player.driving&&C.player._vehicle,v=c?Math.abs(c.v||0):0,R=c&&v>6?road(p,c.heading||0):null;lorry(t,p,R);if(S.mode)return;
     if(S.cool>0)S.cool-=t*(S.tip&&S.cool>25?6:1);if(S.tip>0)S.tip-=t;if(!R||peopled(p.x,p.z,40))return;S.m+=v*t;if(S.m<420||S.cool>0)return;
-    const w=worth(c),k=F.roadRoll({m:S.m,night:dark(),load:w,tip:S.tip>0,k:++S.n,d:day()});S.m=0;if(k==="trap")trap(R)||follow(R);else if(k==="follow")follow(R);if(S.mode)S.tip=0;
+    const w=worth(c),k=F.roadRoll({m:S.m,night:dark(),load:w,tip:S.tip>0,k:++S.n,d:day()});S.m=0;if(F.coach&&F.coach.car===c){if(k)trap(R,{side:4.8});}else if(k==="trap")trap(R)||follow(R);else if(k==="follow")follow(R);if(S.mode)S.tip=0;
   });
   // somebody at the yard counts what you load (goods.js)
   F.roadTip=cost=>{if(cost>=380&&H(day()*3.1,++S.n,0xf04)<(dark()?.6:.28))S.tip=400;};
-  Object.assign(S,{trap,follow,hold,takeIt,step,road,worth,clear,end,jobs:JOBS});
+  Object.assign(S,{trap,follow,hold,takeIt,step,road,worth,clear,end,jobs:JOBS,menNow:men,draws,aim,walk,fight,leave});
 })(window.CBZ);

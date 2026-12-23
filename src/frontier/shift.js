@@ -40,7 +40,7 @@
       pay(FACE);w.got+=FACE;w.A={x:w.face.x,z:w.face.z,a:0};lay(w,LOOSE);say(m,"That was a good one! "+LOOSE+" tubs came down. "+$(w.wage)+" apiece.",5);return;
     }
     let left=0;for(const b of L.all().slice()){if(!b.goods||b.goods.shift!==w.i||b.dead)continue;
-      if(!b.car&&!b.carried&&!b.air&&hyp(b.x-S.x,b.z-S.z)<3.1){L.gone(b);w.done++;w.got+=w.wage;pay(w.wage);const B=T.book();B.made[w.i]=Math.min(23,(B.made[w.i]||0)+1);if(w.n-w.done===Math.ceil(w.n/2))say(m,"Half of it. You are quicker than the last one.",3.2);continue;}left++;}
+      if(!b.car&&!b.carried&&!b.air&&hyp(b.x-S.x,b.z-S.z)<3.1){L.gone(b);w.done++;w.got+=w.wage;pay(w.wage);if(F.did)F.did(w.i,"carried");const B=T.book();B.made[w.i]=Math.min(23,(B.made[w.i]||0)+1);if(w.n-w.done===Math.ceil(w.n/2))say(m,"Half of it. You are quicker than the last one.",3.2);continue;}left++;}
     if(!left){say(m,w.done?"That is all of it. "+$(w.got)+". "+(times(w.i)<2?"There is more this afternoon, if your back allows.":"For today there is nothing more."):"And where are they?",5);W.on=null;}
   }
   Object.assign(W,{start,step,from,times});

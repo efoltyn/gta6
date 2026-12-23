@@ -340,7 +340,8 @@
     const w = CBZ.equippedWeapon ? CBZ.equippedWeapon() : null;
     return !!(w && !w.melee);
   }
-  CBZ.cityRideVehicle = function (car, seatId) {
+  // opts.quiet: whoever let you in says it himself, and thinks what he likes of a gun (frontier/coach.js)
+  CBZ.cityRideVehicle = function (car, seatId, opts) {
     if (!on() || !inCity() || !car || car.dead || car.player) return false;
     const P = CBZ.player;
     if (!P || P.dead || P.driving || P._aircraft) return false;
@@ -355,7 +356,7 @@
     TALLY.ridesStarted++; TALLY.npcRides++;
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = true;
     const keys = CBZ.touchMode ? "" : "  [G] seat";   // the way out is pinned on the door (systems/seat_exit.js)
-    if (gunOut()) {
+    if (opts && opts.quiet) {} else if (gunOut()) {
       // a gun in the back of the car: the driver does what he is told, fast
       car.reckless = true;
       car.baseV = Math.max(car.baseV || 0, (((CBZ.CITY && CBZ.CITY.traf && CBZ.CITY.traf.cruise) || [7, 12])[1]) * 1.5);
@@ -388,6 +389,7 @@
        second one at speed is you going out of the door. */
     if (ride && ride.npc && ride.veh === car && speed > STEP_OUT_MS && !ride.stopAsked) {
       ride.stopAsked = true;
+      if (typeof car.onStopAsked === "function") { car.onStopAsked(); return true; }      // (a coach stops when it has found the kerb: frontier/coach.js)
       if (CBZ.cityCarPullover) CBZ.cityCarPullover(car);
       note("You tell the driver to pull over.", 2.0);   // the door label now says Jump
       return true;

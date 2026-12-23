@@ -43,7 +43,8 @@
       const pos=t=>axis?{x:c,z:t}:{x:t,z:c};
       const run=(s,e)=>{
         if(e<=s)return;
-        C.buildHighway(A.root,{path:[pos(s),pos(e)],cityRoads:A.roads,owner:"frontier",
+        C.buildHighway(A.root,{path:[pos(s),pos(e)],cityRoads:A.roads,owner:"frontier",through:true,                       /* (the southern one ended, for whoever asks the way, at the edge of the desert: Lantern Key and half of Mesa Verde hung on nothing) */
+         
           lanesPerDir:2,width:22,median:false,laneW:3.6,markings:true,theme:"asphalt",
           elevated:!axis&&z===1900&&s>2400,guardrail:!axis&&z===1900&&s>2400,rng});
       };
