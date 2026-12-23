@@ -395,6 +395,21 @@
   // frame's light state, so its program keys carry the same counts and
   // shadowMapEnabled (true only when some light casts).
   let cachedLights = null;
+  /* THE LAMPS OF THE LIST ARE NOBODY'S. It named the three street lamps nearest when it was made, and three asks each
+     of them, at every question that uses the list, whether it is lit (its layers): he walks on, the pin (core/lightpin.js)
+     lights three others and puts those out, and from then on every program was asked for with two lamps in its key,
+     or one, or none. In Frontier the sun's switch had a whole town linked for it like that, half a minute long, for a
+     picture nobody ever drew (`3 -> 0` from 13.6 to 41 s), and then the 53 of the real one came in one frame (looks/r111/
+     v60/frontier.programs.json). A key holds only how many there are: so there are as many, and they are always lit. */
+  const LAMPS = { point: [], spot: [] };
+  function steady(lights) {
+    let p = 0, s = 0;
+    return lights.map(function (l) {
+      if (l.castShadow || !(l.isPointLight || l.isSpotLight)) return l;
+      const L = l.isPointLight ? LAMPS.point : LAMPS.spot, i = l.isPointLight ? p++ : s++;
+      return L[i] || (L[i] = l.isPointLight ? new THREE.PointLight(0, 0, 0.001) : new THREE.SpotLight(0, 0, 0.001));
+    });
+  }
   function subtreeHasLight(roots) {
     const list = Array.isArray(roots) ? roots : [roots];
     let hit = false;
@@ -451,7 +466,7 @@
       if (CBZ.lightPinApply) { try { CBZ.lightPinApply(); } catch (e) {} }   // the frame's light counts, now
       lights = [];
       sc.traverseVisible(function (o) { if (o.isLight && o.layers.test(cam.layers)) lights.push(o); });
-      cachedLights = lights;
+      cachedLights = lights = steady(lights);
     }
     const n = { D: 0, P: 0, S: 0, H: 0, A: 0, R: 0, s: 0 };
     for (let i = 0; i < lights.length; i++) {
