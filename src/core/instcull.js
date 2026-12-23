@@ -130,7 +130,7 @@
     const m = o.material;
     // Shader-billboarded impostors (world/treelod.js) expand in the vertex
     // shader to fit g.boundingSphere; honour their declared sphere.
-    if (m && !Array.isArray(m) && m.userData && m.userData.cbzInstanceBounded) {
+    if (m && !Array.isArray(m) && m.userData && m.userData.cbzInstanceBounded === true) {
       if (!g.boundingSphere) g.computeBoundingSphere();
       return g.boundingSphere;
     }

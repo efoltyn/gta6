@@ -821,7 +821,7 @@
   function fcProtoSphere(o) {
     const g = o.geometry;
     const m = o.material;
-    if (m && !Array.isArray(m) && m.userData && m.userData.cbzInstanceBounded) {
+    if (m && !Array.isArray(m) && m.userData && m.userData.cbzInstanceBounded === true) {
       if (!g.boundingSphere) g.computeBoundingSphere();
       return g.boundingSphere;
     }

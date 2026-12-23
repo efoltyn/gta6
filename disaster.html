@@ -423,7 +423,7 @@ document.body.appendChild(b);}}catch(e){}})();
      r128 build and its separate loader scripts are gone. -->
 <script src="src/vendor/three.r187.js?v=r42c"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
-<script src="src/core/instcull.js?v=r35c"></script>
+<script src="src/core/instcull.js?v=r52d"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
      the terrain builder. BOTH must load before city/world.js runs, since
      buildCity() calls CBZ.buildTerrain() and routes groundHeightAt →
@@ -500,7 +500,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/treeaudit.js?v=allmain1+nat1206"></script>
 <!-- Shared scenery-scale vegetation archetypes. Biomes own ecology/placement;
      this owns mature wood, irregular crowns, canopy roof and thicket grammar. -->
-<script src="src/world/vegetation.js?v=r187a"></script>
+<script src="src/world/vegetation.js?v=r52d"></script>
 <!-- one tree at every distance: near -> mid copy -> octahedral impostor, dithered crossfades (CBZ.treeLod) -->
 <script src="src/world/treelod.js?v=r187a+airhz1220"></script>
 <!-- where a tree meets the ground: instanced contact shade + mulch rings every
@@ -1405,7 +1405,7 @@ document.body.appendChild(b);}}catch(e){}})();
      so either order works — keep them adjacent, still landmass order 40. -->
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=r35c"></script>
+<script src="src/city/street_hardware.js?v=r52d"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
@@ -1516,8 +1516,8 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=perf1222zo"></script>
-<script src="src/city/carinstances.js?v=perf1222zo+nat3+front1221"></script>
+<script src="src/city/vehicles.js?v=r52d"></script>
+<script src="src/city/carinstances.js?v=r52d+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=word1223+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
@@ -1798,7 +1798,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.econ.itemStore in systems/economy.js.) -->
 <script src="src/systems/helditems.js?v=lights1222"></script>
 <script src="src/city/ragdoll.js?v=r41a+corpse1213+mem1220e"></script>
-<script src="src/city/carstrike.js?v=r42a+chop1222"></script>
+<script src="src/city/carstrike.js?v=r52d+chop1222"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
      and belts, the writing stand, waiting seats, staff desks, cabinets, the
@@ -2737,7 +2737,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/far_car_shapes.js?v=fw35"></script>
 <script src="src/frontier/far_motel.js?v=fw20"></script>
 <script src="src/frontier/far_things.js?v=perf1223c"></script>
-<script src="src/frontier/far_forms.js?v=perf1223b"></script>
+<script src="src/frontier/far_forms.js?v=r52d"></script>
 <script src="src/frontier/town_walks.js?v=fw31"></script>
 <script src="src/frontier/locals.js?v=fw31-nb21"></script>
 <script src="src/frontier/first_hour.js?v=fw36-nb21"></script>

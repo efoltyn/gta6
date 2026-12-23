@@ -81,6 +81,7 @@
   function sleepD2() { return CBZ.carSleepD2 ? CBZ.carSleepD2() : 150 * 150; }
   // a MOVING car's ring (vehicles.js CBZ.carMoverD2: out to the fog, capped
   // per device; never nearer than the parked ring)
+  const bodyOf = (c) => (CBZ.carBodyD2 ? CBZ.carBodyD2(c) : 1e12);
   function moverD2() { return CBZ.carMoverD2 ? CBZ.carMoverD2() : sleepD2(); }
   const CHUNK = 16;                             // first pool capacity; doubles on demand
   const NEW_SHADERS_PER_FRAME = 3;              // NEW shader-variant compiles spread over frames (avoids getProgramParameter stalls)
@@ -706,6 +707,7 @@
     if ((!mover && grp.visible === false) || !grp.parent) return false;
     const d2 = carDist2(c);
     if (mover ? (d2 <= MOVE_IN2 || d2 >= moverD2()) : (d2 <= PROXY_IN2 || d2 >= sleepD2())) return false;
+    if (d2 >= bodyOf(c)) return false;                              // (its far form is what is seen of it out there: city/vehicles.js bodyD2)
     const wasVis = grp.visible; grp.visible = true;               // collect() walks what would draw
     _mover = !!mover;
     const CF = CBZ.cabinFar;
@@ -1076,7 +1078,7 @@
     }
     if (!proxies.length && !poolList.length) return;
     const view = scratch() && frustumReady();
-    const SD2 = sleepD2(), MD2 = moverD2();
+    const SD0 = sleepD2(), MD0 = moverD2();
     for (let i = proxies.length - 1; i >= 0; i--) {
       const rec = proxies[i];
       if (i >= proxies.length) continue;          // a release above swapped the list
@@ -1101,7 +1103,7 @@
         }
         continue;
       }
-      const d2 = carDist2(c);
+      const d2 = carDist2(c), body = bodyOf(c), SD2 = Math.min(SD0, body), MD2 = Math.min(MD0, body);
       if (rec.mover) {
         // near again: the real car draws itself; past the fog: hidden (vehicles.js's cull)
         if (d2 < MOVE_OUT2) { release(c); continue; }
