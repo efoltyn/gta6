@@ -113,6 +113,7 @@
      CBZ.cityVehicleGetOut()     the door — step out, or jump at speed
      CBZ.cityPaxAboard(veh)      is the player riding shotgun in this thing
      CBZ.cityPaxRiding()         the vehicle he is riding, or null
+     CBZ.cityPaxWheelFree()      he rides, and nobody sits at the wheel
      CBZ.cityPaxChauffeured(veh) somebody else is integrating this car
      CBZ.cityPaxRelease(veh)     drop the ride (cityExitVehicle calls it)
      CBZ.cityPaxAudit()          THE RATCHET
@@ -214,6 +215,14 @@
     return !!(d && !d.dead && d._cbzDriving);
   };
   CBZ.cityPaxNpcRide = function (veh) { return !!(ride && ride.npc && veh && ride.veh === veh); };
+  // the wheel is there to be taken: he sits in the car, and nobody holds it. (The button on the glass said TAKE THE WHEEL behind
+  // the driver of a full coach, and moved him one chair on.)
+  CBZ.cityPaxWheelFree = function () {
+    if (!ride || !ride.veh || ride.npc) return false;
+    const S = CBZ.carSeats, m = S && !marine(ride.veh) ? S.of(ride.veh) : null; if (!m) return true;
+    const d = m.seats.find(function (s) { return s.isDriver; }), o = d && S.occupant(ride.veh, d.id);
+    return !!d && (!o || o.ref === CBZ.player);
+  };
   CBZ.cityPaxRelease = function (veh) {
     if (!ride) return false;
     if (veh && ride.veh !== veh) return false;

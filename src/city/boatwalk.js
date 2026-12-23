@@ -174,7 +174,7 @@
     wired = true;
     const I = CBZ.interactions;
     I.registerZone({
-      id: "boat-helm", kind: "boatHelm", radius: REACH,
+      id: "boat-helm", kind: "boatHelm", radius: REACH, thumb: true,
       find: function (px, pz) {
         if (!on()) return null;
         if (!CBZ.game || CBZ.game.mode !== "city") return null;

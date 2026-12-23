@@ -168,7 +168,8 @@
      survival_interact.js, so only the disaster game could show it; every game
      that docks the hands on touch now calls this one copy. The LOOK is
      css/interact_touch.css (#survVerbs / .svbtn); this builds the element.
-       dock.show(set, { name, off, swim })   set = [{ id, label, fn }]
+       dock.show(set, { name, off, swim, seat })   set = [{ id, label, fn }]
+                      seat: he sits in a vehicle, the words stand over its way out
        dock.hide()
      `off[id]` greys a verb that needs him at your fist (a tap does nothing).
      The rebuild key carries the LABELS, so a verb that renames itself in
@@ -191,12 +192,14 @@
   }
   function dockShow(set, o) {
     o = o || {};
-    const off = o.off || OFF_NONE, nm = o.name || "", swim = !!o.swim;
-    let key = (swim ? "swim:" : "") + nm + "#";
+    const off = o.off || OFF_NONE, nm = o.name || "", swim = !!o.swim, seat = !!o.seat;
+    let key = (swim ? "swim:" : seat ? "seat:" : "") + nm + "#";
     for (let i = 0; i < set.length; i++) key += set[i].label + (off[set[i].id] ? "~" : "") + "|";
     const el = dockEl(), B = CBZ.byThumb, now = wall(), up = el.classList.contains("show");
-    if (up && B && !swim && el.classList.contains("near") !== B.want()) { dockHide(); D.away = now + AWAY; return; }
-    if (!up) { if (now < D.away) return; if (B) B.come(el, swim); }
+    if (up && (el.classList.contains("seat") !== seat || B && !swim && !seat && el.classList.contains("near") !== B.want())) { dockHide(); D.away = now + AWAY; return; }
+    if (!up) { if (now < D.away) return; if (B) B.come(el, swim || seat); el.classList.toggle("seat", seat); }
+    const E = seat && CBZ.touchDeckExit ? CBZ.touchDeckExit() : null, lift = E ? Math.round(window.innerHeight - E.y + 14) + "px" : "";
+    if (el.style.bottom !== lift) el.style.bottom = lift;
     for (let i = 0; i < 6; i++) { const was = up && D.set && D.set[i] ? D.set[i].label : null, is = set[i] ? set[i].label : null; if (was !== is) D.born[i] = now; }
     D.set = set; D.off = off;
     if (D.key !== key) {

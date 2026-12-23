@@ -2071,7 +2071,7 @@
     };
     const markMap = function () { if (CBZ.fullMap && CBZ.fullMap.open) { try { CBZ.fullMap.open(); } catch (e) {} } };
     CBZ.interactions.registerZone({
-      id: "pres-war-phone", kind: "preswarphone", radius: 1.6, prio: 14,
+      id: "pres-war-phone", kind: "preswarphone", radius: 1.6, prio: 14, thumb: true,
       find: function (px, pz) { return thing(ROOM.redPhones && ROOM.redPhones[0], 1.6, px, pz, "preswarphone"); },
       options: [{
         id: "pres-war", slot: "e", prio: 20, campaignSafe: true,
@@ -2080,7 +2080,7 @@
       }],
     });
     CBZ.interactions.registerZone({
-      id: "pres-nuke-phone", kind: "presnukephone", radius: 1.6, prio: 14,
+      id: "pres-nuke-phone", kind: "presnukephone", radius: 1.6, prio: 14, thumb: true,
       find: function (px, pz) { return thing(ROOM.redPhones && ROOM.redPhones[1], 1.6, px, pz, "presnukephone"); },
       options: [{
         id: "pres-nuke", slot: "e", prio: 20, campaignSafe: true, bad: true,
@@ -2093,7 +2093,7 @@
       }],
     });
     CBZ.interactions.registerZone({
-      id: "pres-war-map", kind: "preswarmap", radius: 1.7, prio: 14,
+      id: "pres-war-map", kind: "preswarmap", radius: 1.7, prio: 14, thumb: true,
       find: function (px, pz) { return thing(ROOM.mapPt, 1.7, px, pz, "preswarmap"); },
       options: [{
         id: "pres-map-strike", slot: "e", prio: 20, campaignSafe: true,

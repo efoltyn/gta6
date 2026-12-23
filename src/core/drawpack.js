@@ -342,6 +342,88 @@
   }
   function sent(a, n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; S.bytes += n * a.array.BYTES_PER_ELEMENT; S.repacks++; }
 
+  /* ONE SHEET FOR WHAT MOVES. Every set of body parts, every kind of car is a pool that is
+     written again in each frame, and each sent its picks by itself: 44 pieces a frame on the
+     first minute of Frontier, two kilobytes apiece (looks/r84), up to 140. A piece costs an
+     iPhone far more than its bytes: the page's words go to another process, and a buffer the
+     card may still be reading has to be set aside for it. So the pools that move have their
+     picks in one buffer, each in a place of its own that stays its own: sixteen numbers for
+     where it is, four for its colour, four for what else it carries (a page of pictures).
+     What was written in a frame goes up once, after the whole scene has been asked and before
+     anything is drawn (three calls shadowMap.render there, whether or not the sun casts), in
+     as few ranges as it lies in.
+     What stands still keeps its own buffer, as before. */
+  const LINE = 24, GAP = 48;                   // numbers a place; places between two ranges that are cheaper sent along than apart
+  const SH = { buf: null, arr: null, cap: 0, end: 0, holes: [], recs: new Set(), wet: [], need: 0, on: false };
+  function sheetFits(rec, im) {
+    if (!SH.on) return false;
+    const q = im.instanceMatrix, c = im.instanceColor;
+    if (!(rec.runs >= HOT_AFTER || q.usage === THREE.DynamicDrawUsage) || !(q.array instanceof Float32Array)) return false;
+    if (c && (c.itemSize > 4 || c.normalized || !(c.array instanceof Float32Array))) return false;
+    let e = 0;
+    if (rec.x) for (const k of rec.x) { const a = im.geometry.attributes[k]; e += a.itemSize; if (a.normalized || a.gpuType !== undefined && a.gpuType !== THREE.FloatType || !(a.array instanceof Float32Array)) return false; }
+    return e <= 4;
+  }
+  function views(rec, im) {
+    const at = rec.at * LINE, V4 = (n, o) => { const a = new THREE.InterleavedBufferAttribute(SH.buf, n, at + o); a._cbzPack = true; return a; };
+    rec.m = V4(16, 0); rec.c = im.instanceColor ? V4(im.instanceColor.itemSize, 16) : null;
+    let o = 20; if (rec.x) for (const k of rec.x) { const n = im.geometry.attributes[k].itemSize; rec["x_" + k] = V4(n, o); o += n; }
+  }
+  function hole(at, n) {                       // a place given back, joined to the ones beside it
+    const H = SH.holes; let i = 0; while (i < H.length && H[i][0] < at) i++;
+    H.splice(i, 0, [at, n]);
+    if (i + 1 < H.length && at + n === H[i + 1][0]) { H[i][1] += H[i + 1][1]; H.splice(i + 1, 1); }
+    if (i > 0 && H[i - 1][0] + H[i - 1][1] === at) { H[i - 1][1] += H[i][1]; H.splice(i, 1); }
+    const L = H[H.length - 1]; if (L && L[0] + L[1] === SH.end) { SH.end = L[0]; H.pop(); }
+  }
+  function leaveSheet(rec) {
+    if (!(rec.room > 0)) return;
+    hole(rec.at, rec.room); rec.room = 0; SH.recs.delete(rec);
+    rec.m = rec.c = null; if (rec.x) for (const k of rec.x) rec["x_" + k] = null;
+  }
+  function spot(n) {
+    const H = SH.holes;
+    for (let i = 0; i < H.length; i++) if (H[i][1] >= n) { const at = H[i][0]; if (H[i][1] === n) H.splice(i, 1); else { H[i][0] += n; H[i][1] -= n; } return at; }
+    if (SH.end + n > SH.cap) return -1;
+    const at = SH.end; SH.end += n; return at;
+  }
+  // room for n places on it. False: there is none now, he goes by himself this once, and the next picture has a larger sheet
+  function onSheet(rec, im, n) {
+    if (rec.room >= n) { if (!rec.c !== !im.instanceColor) views(rec, im); return true; }
+    const want = (Math.ceil(n * 1.4) + 7) & ~7;
+    if (rec.room > 0) leaveSheet(rec);
+    const at = SH.buf ? spot(want) : -1;
+    if (at < 0) { SH.need += want; return false; }
+    dropOwn(rec);
+    rec.at = at; rec.room = want; rec.im = im; SH.recs.add(rec); views(rec, im);
+    return true;
+  }
+  /* Before a picture is begun, never in one: whoever has been asked already draws from the
+     sheet as it was. Who has not been drawn for ten seconds gives his place up; then a
+     sheet as large as was wanting. */
+  function growSheet() {
+    const need = SH.need; SH.need = 0;
+    for (const q of SH.recs) if (V.frame - q.seen > 600) { leaveSheet(q); q.k = -1; q.pk = null; q.epoch = -1; }
+    if (SH.buf && SH.end + need <= SH.cap) return;
+    const cap = Math.max(1024, Math.ceil((SH.end + need) * 1.5)), arr = new Float32Array(cap * LINE), old = SH.buf;
+    if (SH.arr) arr.set(SH.arr.subarray(0, SH.end * LINE));
+    SH.buf = new THREE.InstancedInterleavedBuffer(arr, LINE, 1); SH.buf.setUsage(THREE.DynamicDrawUsage); SH.buf._cbzSheet = true;
+    SH.arr = arr; SH.cap = cap; SH.wet.length = 0;
+    for (const q of SH.recs) views(q, q.im);
+    if (old) cardList().remove(old);
+  }
+  const cardList = () => self.__cbzGLAttr && self.__cbzGLAttr.get(SH.gl) || null;
+  function flush() {
+    const W = SH.wet, K = W.length ? cardList() : null; if (!K) return;
+    const on = K.get(SH.buf), gl = SH.gl; if (!on || !on.buffer) return;        // (not on the card yet: it goes up whole when it is first asked for)
+    W.sort((a, b) => a[0] - b[0]);
+    let a = W[0][0], b = W[0][1];
+    gl.bindBuffer(gl.ARRAY_BUFFER, on.buffer);
+    const send = () => { gl.bufferSubData(gl.ARRAY_BUFFER, a * LINE * 4, SH.arr, a * LINE, (b - a) * LINE); S.bytes += (b - a) * LINE * 4; S.repacks++; };
+    for (let i = 1; i < W.length; i++) { if (W[i][0] <= b + GAP) { if (W[i][1] > b) b = W[i][1]; } else { send(); a = W[i][0]; b = W[i][1]; } }
+    send(); W.length = 0;
+  }
+
   // what a pool carries per instance besides three's own two (a pinned picture, a tile): the same picks, in the same order
   function extras(rec, im, pick, n) {
     rec.xv = 0;
@@ -359,6 +441,7 @@
      the later wins: gathered by cluster, a broken building's inside was another
      picture (593 places of 8 px, the same frozen moment drawn both ways). */
   function gather(rec, im) {
+    leaveSheet(rec);
     const on = rec.C.on, of = rec.of, N = rec.n, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array;
     const ca = col && col.array, cs = col ? col.itemSize : 0, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null, P = rec.x ? pickRoom(n) : null;
     if (co) co.normalized = col.normalized;
@@ -391,9 +474,24 @@
     for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain) && seen(I.x, I.y, I.z, I.r, I.t, true, cast)) P[w++] = i;
     let same = !fresh && rec.k === w && rec.pk && rec.pk.length >= w;
     for (let i = 0; same && i < w; i++) if (rec.pk[i] !== P[i]) same = false;
+    if (rec.room > 0) rec.seen = V.frame;
     if (same || !w) { rec.k = w; return w; }      // (the same ones, as they were: the buffer stands)
     if (!rec.pk || rec.pk.length < w) rec.pk = new Uint32Array(Math.ceil(w * 1.4)); rec.pk.set(P.subarray(0, w));
-    const col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0, out = room(rec, "m", w, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array, co = ca ? room(rec, "c", w, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
+    const col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0;
+    if (sheetFits(rec, im) && onSheet(rec, im, w)) {
+      const d = SH.arr, X = rec.x, G = im.geometry.attributes;
+      for (let v = 0, t = rec.at * LINE; v < w; v++, t += LINE) {
+        const s = P[v] * 16; for (let e = 0; e < 16; e++) d[t + e] = a[s + e];
+        if (ca) { const u = P[v] * cs; for (let e = 0; e < cs; e++) d[t + 16 + e] = ca[u + e]; }
+        if (X) for (let j = 0, o = t + 20; j < X.length; j++) { const q = G[X[j]], z = q.itemSize, u = P[v] * z, f = q.array; for (let e = 0; e < z; e++) d[o++] = f[u + e]; }
+      }
+      if (X) { rec.xv = 0; for (const k of X) rec.xv += G[k].version; }
+      SH.wet.push([rec.at, rec.at + w]); rec.seen = V.frame;
+      rec.cv = col ? col.version : -1; rec.k = w;
+      return w;
+    }
+    leaveSheet(rec);
+    const out = room(rec, "m", w, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array, co = ca ? room(rec, "c", w, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
     if (co) co.normalized = col.normalized;
     for (let v = 0; v < w; v++) {
       const s = P[v] * 16, t = v * 16; for (let e = 0; e < 16; e++) d[t + e] = a[s + e];
@@ -607,7 +705,8 @@
     return false;
   }
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-  function drop(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
+  function drop(rec) { if (rec.room > 0) leaveSheet(rec); dropOwn(rec); }
+  function dropOwn(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
 
   // (its picks leave the card and are made again when it is next drawn: core/heldpack.js asks)
   function letGo(o) { const rec = o._cbzPk; if (rec) { drop(rec); rec.k = -1; rec.pk = null; if (!rec.C) rec.epoch = -1; } }
@@ -630,11 +729,19 @@
   function begin(cam) {
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
+    if (SH.need) growSheet();
     V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns();
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
   function end() { V.on = false; V.cam = null; putBack(); }
+  // (three calls this once a picture, when everything in it has been asked and nothing is drawn yet)
+  function between(R) {
+    const M = R && R.shadowMap, f = M && M.render; if (!f || M._cbzSheet) return;
+    M._cbzSheet = true; M.render = function () { flush(); return f.apply(this, arguments); };
+    // (three's own list of what is on the card, tools/three/build.mjs: without it nobody could send, so no sheet)
+    SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
+  }
   self.__cbzPack = ask;
   const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
 
@@ -642,6 +749,7 @@
   function wrap(R) {
     if (!R || R._cbzPackWrap || !R.render || R.isWebGPURenderer) return;
     R._cbzPackWrap = true;
+    between(R);
     const draw = R.render;
     R.render = function (scene, cam) {
       drawing++;

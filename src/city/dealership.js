@@ -302,7 +302,7 @@
     if (wired || !I || !I.registerFixtures) return;
     wired = true;
     I.registerFixtures({
-      id: "showcar", kind: "showcar", prio: 8,
+      id: "showcar", kind: "showcar", prio: 8, thumb: true,
       list: function (ctx, px, pz) {
         if (!LIVE) return null;
         const py = ctx && ctx.pos ? ctx.pos.y : (CBZ.player ? CBZ.player.pos.y : 0);

@@ -37,6 +37,9 @@
   function town(i){
     const L=[],add=(n,s)=>{if(n)L.push([Math.round(n),s]);},q=F.data&&F.data.trade&&F.data.trade.did&&F.data.trade.did[i]||{};
     for(const [t,f,s] of DID)if(t===i)add(safe(f,0),s);
+    // they came for his house, here (comers.js): it is what he did about it that counts
+    let met=0,held=0,lost=0;for(const q of one("comers").log||[])if(q[1]===i&&day()>q[0]){if(/stopped|turned/.test(q[4]))met++;else if(q[4]==="held")held++;else if(q[4]==="lost")lost++;}
+    if(met)add(Math.min(28,met*14),"They were on their way here, and he stood in the road.");if(held)add(Math.min(14,held*7),"They came for his house in the night, and he sent them home.");if(lost)add(-Math.min(16,lost*8),"There was shooting because of him, and now we have the others.");
     const n=faces(i);if(n)add(Math.min(28,n*4),"I know him. He is about here a good deal.");
     // what he brought, and what there was none of before he came; what he carried like anybody else
     let short=null,all=0;for(const k in q){if(k==="carried")continue;const none=/^no:/.test(k);if(none){if(!short||q[k]>q[short])short=k;}else all+=q[k];}

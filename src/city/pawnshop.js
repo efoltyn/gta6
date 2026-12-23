@@ -752,7 +752,7 @@
     fixturesWired = true;
     const open = (d) => !!(d.store && d.store.till && d.store.till.open());
     CBZ.interactions.registerFixtures({
-      id: "pawn-desk", kind: "pawn-desk", prio: 9, islands: true,
+      id: "pawn-desk", kind: "pawn-desk", prio: 9, islands: true, thumb: true,
       list: function (ctx, px, pz) {
         const S = storeAt(px, pz);
         if (!S) return null;

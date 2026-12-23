@@ -162,5 +162,5 @@
   });
   // somebody at the yard counts what you load (goods.js)
   F.roadTip=cost=>{if(cost>=380&&H(day()*3.1,++S.n,0xf04)<(dark()?.6:.28))S.tip=400;};
-  Object.assign(S,{trap,follow,hold,takeIt,step,road,worth,clear,end,jobs:JOBS,menNow:men,draws,aim,walk,fight,leave});
+  Object.assign(S,{trap,follow,hold,takeIt,step,road,worth,clear,end,jobs:JOBS,menNow:men,draws,aim,walk,fight,leave,make,roll,stop});
 })(window.CBZ);

@@ -242,7 +242,7 @@
   }
   function verbs() {
     if (X.wired) return; const I = CBZ.interactions; if (!I || !I.registerZone || !CBZ.presidency || !CBZ.presidency.on) return; X.wired = true; CBZ.presidency.on("address", onAddress); CBZ.presidency.on("assassinated", function (e) { if (e && e.victim && e.victim.kind === "player") died(); });
-    I.registerZone({ id: "presrun-speak", kind: "presrun", radius: PLACE_R, prio: 28, driving: false, find: function () { const r = R(); if (!r || r.heard || X.live) return null; return near() ? { x: P().pos.x, y: (P().pos.y || 0) + 1.2, z: P().pos.z } : null; },
+    I.registerZone({ id: "presrun-speak", kind: "presrun", radius: PLACE_R, prio: 28, thumb: "armed", driving: false, find: function () { const r = R(); if (!r || r.heard || X.live) return null; return near() ? { x: P().pos.x, y: (P().pos.y || 0) + 1.2, z: P().pos.z } : null; },
       options: [{ id: "presrun-speak-e", slot: "e", prio: 40, campaignSafe: true, canShow: function () { return true; }, label: "Speak to the country", onSelect: begin }] });
   }
   function tell(r, k, at, line) { if (r.told[k] || r.t < at) return; r.told[k] = 1; const s = typeof line === "function" ? line() : line; if (s) radio(s); }

@@ -1038,7 +1038,7 @@
     const isItem = (s) => s.kind === "item";
     const mirrorish = (s) => s.kind === "mirror" || s.kind === "booth";
     CBZ.interactions.registerFixtures({
-      id: "clothes-rack", kind: "clothes-rack", prio: 9, islands: true,
+      id: "clothes-rack", kind: "clothes-rack", prio: 9, islands: true, thumb: true,
       list: function (ctx, px, pz) {
         _list.length = 0;
         for (const S of STORES) if (S.dressed && S.near && inStore(S, px, pz)) for (const s of S.slots) _list.push(s);

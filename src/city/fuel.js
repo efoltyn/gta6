@@ -316,7 +316,7 @@
     CBZ.interactions.registerZone({
       id: "gas-pump",
       kind: "gaspump",
-      prio: 16,
+      prio: 16, thumb: "seat",
       find: function (px, pz) {
         if (!on()) return null;
         const P = CBZ.player;

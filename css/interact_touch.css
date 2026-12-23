@@ -186,6 +186,9 @@
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
+/* IN A SEAT somebody else drives from: over the way out (systems/handverbs.js puts the bottom edge there) */
+#survVerbs.seat{ right: calc(12px + env(safe-area-inset-right, 0px)); align-items: flex-end; }
+
 /* BY THE THUMB, on foot with no gun out (systems/touch.js byThumb): four verbs stacked over each other ended 430 px from the
    corner the thumb rests in. Upright they stand two in a row, the first left of the jump button, the next over it. A small
    phone and a phone on its side have them near enough where they are. */

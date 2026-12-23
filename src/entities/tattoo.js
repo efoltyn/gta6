@@ -1557,7 +1557,8 @@
     const fam = pickW(fem
       ? [["fine", 5], ["trad", 2], ["color", 1], ["script", 1.2], ["armband", 0.3]]
       : [["trad", 3], ["fine", 2], ["armband", 1.5], ["script", 1.5], ["geo", 1], ["color", 0.8], ["sleeve", 0.4], ["chicano", 0.6], ["block", 0.4], ["blackwork", 0.4]], r());
-    return build(fam, r, { prison: false });
+    // (a number on the throat is one man in twenty of those who have ink, not two in three: cooks and cab drivers wore them)
+    return build(fam, r, { prison: false, head: (HEAD_ODDS[fam] || 0) * 0.2 });
   }
   function profile(ch) {
     if (!ch) return null;
@@ -1582,9 +1583,9 @@
   /* A family chosen by someone who knows the man (heritage.js: his car's
      ink culture). "" = clean skin. `seed` makes a named man look the same
      every boot. Refreshes whatever is already bare. */
-  function assign(ch, fam, o) {
+  function assign(ch, fam, o, his) {                         // his: back to what the dice gave him
     if (!ch) return null;
-    ch._inkFam = fam || "";
+    ch._inkFam = his ? null : fam || "";
     ch._inkSeed2 = (o && o.seed) || null;
     ch._inkProfile = undefined;
     const p = profile(ch);

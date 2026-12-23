@@ -2329,7 +2329,7 @@
     fixturesWired = true;
     const piece = (s) => !!(s.gun || s.melee || s.acc);
     CBZ.interactions.registerFixtures({
-      id: "gunwall", kind: "gunwall", prio: 9, islands: true,
+      id: "gunwall", kind: "gunwall", prio: 9, islands: true, thumb: true,
       list: function (ctx, px, pz) {
         const S = storeAt(px, pz);
         if (!S) return null;

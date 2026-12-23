@@ -172,7 +172,7 @@
   }
   function comes(o) {
     const p0 = P(), q = spot({ x: p0.pos.x, y: p0.pos.y || 0, z: p0.pos.z }, curtain() ? 12 : 24, curtain() ? 16 : 46, hash(day(), o.sent, 0x611) * 6); if (!q) return;
-    const p = person(q, { k: "collector", seed: "collector:" + (ledger().origin || "") + ":" + o.sent, outfit: o.k === "broker" ? "suit" : "leather", name: o.k === "shark" && !o.sent ? "Sal Moroz" : undefined, aggr: 0.7, hp: 160, wealth: 0.6 }); if (!p) return;
+    const p = person(q, { k: "collector", seed: "collector:" + (ledger().origin || "") + ":" + o.sent, outfit: o.k === "broker" ? "suit" : "collector", name: o.k === "shark" && !o.sent ? "Sal Moroz" : undefined, aggr: 0.7, hp: 160, wealth: 0.6 }); if (!p) return;
     p.nameKnown = false; keys(p); C = { p: p, ph: "come", t: 0, go: 0, said: 0 };
   }
   function hold(ph) { C.ph = ph; C.t = 0; }

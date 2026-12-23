@@ -557,7 +557,7 @@
       trimMatCache.set(k, m);
       return m;
     }
-    const _mn = new THREE.Matrix3(), _mv = new THREE.Vector3(), _mnv = new THREE.Vector3();
+    const _mn = new THREE.Matrix3();
     /* The parts may have been packed away with a parked job (core/citystream.js:
        the array is null, the values wait in _cbzQ): they come back first, as
        getPool above brings its own back. A part whose arrays live only on the
@@ -569,7 +569,45 @@
       if (need.some(gone) && CBZ.geoExpandAll) CBZ.geoExpandAll(g);
       return !need.some(gone);
     }
-    function buildMergedCarGeo(items, withColors, withSurf) {
+    /* one part into the arrays from corner `off` on (off counts numbers, three a corner).
+       The numbers are read from the arrays themselves (vehicles.js CBZ.attrNumbers), packed
+       ones as three would give them back: getX again and again was most of the merge */
+    function bakePart(it, off, pos, nrm, col, emi, surf) {
+      const g = it.geo, A = g.attributes, m4 = it.relM.elements, idx = g.index ? g.index.array : null, count = idx ? g.index.count : A.position.count;
+      const NO = CBZ.attrNumbers, P = NO(A.position), N = A.normal ? NO(A.normal) : null, C = col && A.color && it.mat && it.mat.vertexColors ? NO(A.color) : null, E = emi && A.cbzEmis ? NO(A.cbzEmis) : null;
+      _mn.getNormalMatrix(it.relM);
+      const n9 = _mn.elements, M = Math.max, pa = P.a, na = N && N.a, c = it.mat && it.mat.color, mr = c ? c.r : 1, mg = c ? c.g : 1, mb = c ? c.b : 1;
+      const byte = function (v) { return v < 0 ? 0 : v > 255 ? 255 : (v + 0.5) | 0; };
+      const cr0 = Math.max(0, Math.min(255, Math.round(mr * 255))), cg0 = Math.max(0, Math.min(255, Math.round(mg * 255))), cb0 = Math.max(0, Math.min(255, Math.round(mb * 255)));
+      const ro = surf ? Math.round(255 * Math.min(1, it.mat.roughness != null ? it.mat.roughness : 1)) : 0, me = surf ? Math.round(255 * Math.min(1, it.mat.metalness || 0)) : 0;
+      for (let k = 0; k < count; k++) {
+        const vi = idx ? idx[k] : k;
+        let q = vi * P.s + P.o;
+        const x = M(pa[q] / P.k, P.lo), y = M(pa[q + 1] / P.k, P.lo), z = M(pa[q + 2] / P.k, P.lo), w = 1 / (m4[3] * x + m4[7] * y + m4[11] * z + m4[15]);
+        pos[off] = (m4[0] * x + m4[4] * y + m4[8] * z + m4[12]) * w; pos[off + 1] = (m4[1] * x + m4[5] * y + m4[9] * z + m4[13]) * w; pos[off + 2] = (m4[2] * x + m4[6] * y + m4[10] * z + m4[14]) * w;
+        if (N) {
+          q = vi * N.s + N.o;
+          const a = M(na[q] / N.k, N.lo), b = M(na[q + 1] / N.k, N.lo), d = M(na[q + 2] / N.k, N.lo);
+          const X = n9[0] * a + n9[3] * b + n9[6] * d, Y = n9[1] * a + n9[4] * b + n9[7] * d, Z = n9[2] * a + n9[5] * b + n9[8] * d, l = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
+          nrm[off] = X * l; nrm[off + 1] = Y * l; nrm[off + 2] = Z * l;
+        } else { nrm[off] = 0; nrm[off + 1] = 1; nrm[off + 2] = 0; }
+        if (C) {
+          // (a byte colour is 0 to 1 here. It was divided by 255 again once, and a phone keeps
+          // all of a car's colours in bytes: number plate, grille, lamp frames, stripes and the
+          // driver were BLACK on every moving car from 75 m on, every parked one from 26, and
+          // right again near by. "black squares on cars hoods far away that disappears",
+          // iPhone, 2026-12-22)
+          q = vi * C.s + C.o;
+          col[off] = byte(M(C.a[q] / C.k, C.lo) * mr * 255); col[off + 1] = byte(M(C.a[q + 1] / C.k, C.lo) * mg * 255); col[off + 2] = byte(M(C.a[q + 2] / C.k, C.lo) * mb * 255);
+        } else if (col) { col[off] = cr0; col[off + 1] = cg0; col[off + 2] = cb0; }
+        if (surf) { const t = off / 3 * 2; surf[t] = ro; surf[t + 1] = me; }
+        if (E) { q = vi * E.s + E.o; for (let e = 0; e < 3; e++) emi[off + e] = Math.min(255, M(E.a[q + e] / E.k, E.lo) * 255 + 0.5) | 0; }
+        off += 3;
+      }
+      return off;
+    }
+    // (stops between two parts: core/loop.js inPieces)
+    function* mergedCarGeo(items, withColors, withSurf) {
       let totalV = 0;
       for (let i = 0; i < items.length; i++) if (!readable(items[i].geo, withColors)) return null;
       for (let i = 0; i < items.length; i++) {
@@ -580,55 +618,12 @@
       const pos = new Float32Array(totalV * 3);
       const nrm = new Float32Array(totalV * 3);
       const col = withColors ? new Uint8Array(totalV * 3) : null;
-      let emi = null, off = 0; const surf = withSurf ? new Uint8Array(totalV * 2) : null;
+      let emi = null, off = 0, since = 0; const surf = withSurf ? new Uint8Array(totalV * 2) : null;
       if (withColors) for (let i = 0; i < items.length && !emi; i++) if (items[i].geo.attributes.cbzEmis) emi = new Uint8Array(totalV * 3);
       for (let i = 0; i < items.length; i++) {
-        const it = items[i], g = it.geo, mat4 = it.relM;
-        const pa = g.attributes.position, na = g.attributes.normal, ca = withColors ? g.attributes.color : null, idx = g.index;
-        const ea = emi ? g.attributes.cbzEmis : null;
-        _mn.getNormalMatrix(mat4);
-        const mr = (it.mat && it.mat.color) ? it.mat.color.r : 1;
-        const mg = (it.mat && it.mat.color) ? it.mat.color.g : 1;
-        const mb = (it.mat && it.mat.color) ? it.mat.color.b : 1;
-        const cr0 = Math.max(0, Math.min(255, Math.round(mr * 255)));
-        const cg0 = Math.max(0, Math.min(255, Math.round(mg * 255)));
-        const cb0 = Math.max(0, Math.min(255, Math.round(mb * 255)));
-        const count = idx ? idx.count : pa.count;
-        for (let k = 0; k < count; k++) {
-          const vi = idx ? idx.getX(k) : k;
-          _mv.fromBufferAttribute(pa, vi).applyMatrix4(mat4);
-          pos[off] = _mv.x; pos[off + 1] = _mv.y; pos[off + 2] = _mv.z;
-          if (na) {
-            _mnv.fromBufferAttribute(na, vi).applyMatrix3(_mn).normalize();
-            nrm[off] = _mnv.x; nrm[off + 1] = _mnv.y; nrm[off + 2] = _mnv.z;
-          } else {
-            nrm[off] = 0; nrm[off + 1] = 1; nrm[off + 2] = 0;
-          }
-          if (col) {
-            if (ca && it.mat && it.mat.vertexColors) {
-              // (getX gives a byte colour back as 0 to 1 by itself. It was divided by 255
-              // again here, and a phone keeps all of a car's colours in bytes: number
-              // plate, grille, lamp frames, stripes and the driver were BLACK on every
-              // moving car from 75 m on, every parked one from 26, and right again near by.
-              // "black squares on cars hoods far away that disappears", iPhone, 2026-12-22)
-              const vr = ca.getX(vi) * mr * 255;
-              const vg = ca.getY(vi) * mg * 255;
-              const vb = ca.getZ(vi) * mb * 255;
-              col[off] = vr < 0 ? 0 : vr > 255 ? 255 : (vr + 0.5) | 0;
-              col[off + 1] = vg < 0 ? 0 : vg > 255 ? 255 : (vg + 0.5) | 0;
-              col[off + 2] = vb < 0 ? 0 : vb > 255 ? 255 : (vb + 0.5) | 0;
-            } else {
-              col[off] = cr0; col[off + 1] = cg0; col[off + 2] = cb0;
-            }
-          }
-          if (surf) { const q = off / 3 * 2; surf[q] = Math.round(255 * Math.min(1, it.mat.roughness != null ? it.mat.roughness : 1)); surf[q + 1] = Math.round(255 * Math.min(1, it.mat.metalness || 0)); }
-          if (ea) {
-            emi[off] = Math.min(255, ea.getX(vi) * 255 + 0.5) | 0;
-            emi[off + 1] = Math.min(255, ea.getY(vi) * 255 + 0.5) | 0;
-            emi[off + 2] = Math.min(255, ea.getZ(vi) * 255 + 0.5) | 0;
-          }
-          off += 3;
-        }
+        if (since > 9000) { since = 0; yield; }
+        if (!readable(items[i].geo, withColors)) return null;             // (put away meanwhile)
+        const was = off; off = bakePart(items[i], off, pos, nrm, col, emi, surf); since += off - was;
       }
       const out = new THREE.BufferGeometry();
       out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -639,6 +634,29 @@
       out.computeBoundingSphere();
       out._shared = true;
       return out;
+    }
+    /* THE FAR BODY OF A CAR, MADE BESIDE THE GAME. The first of a kind to be far enough away
+       had all its parts merged in the step it got there, sixteen samples of one frame in
+       looks/r84. In play it is made after the steps, and the car draws itself until then, as
+       it does while its pools warm up. undefined: not yet. null: it cannot be merged. */
+    const mergeJobs = new Map();
+    function farBody(ck, items, withColors, withSurf) {
+      let geo = protoGeoCache.get(ck);
+      if (geo) return geo;
+      const g = CBZ.game;
+      if (!CBZ.inPieces || !g || g.state !== "playing" || CBZ.cardUp) {
+        const it = mergedCarGeo(items, withColors, withSurf); let q; do q = it.next(); while (!q.done); geo = q.value;
+      } else {
+        let J = mergeJobs.get(ck);
+        if (!J) {
+          if (mergeJobs.size > 40) mergeJobs.forEach(function (j, k) { if (j.done) mergeJobs.delete(k); });
+          mergeJobs.set(ck, J = CBZ.inPieces(mergedCarGeo(items, withColors, withSurf), { name: "far car" }));
+        }
+        if (!J.done) return undefined;
+        mergeJobs.delete(ck); geo = J.value || null;
+      }
+      if (geo) protoGeoCache.set(ck, geo);
+      return geo;
     }
     function q4(x) { return Math.round(x * 200); }
     function matSigLocal(e) {
@@ -747,6 +765,7 @@
       }
       rawItems.push({ o: o, geo: geo, m: m, paint: paint, sig: sig, neg: neg, isMerged: false });
     }
+    let waiting = false;
     if (foldBuckets) {
       foldBuckets.forEach(function (bk) {
         if (bk.items.length < 2) {
@@ -760,11 +779,8 @@
           const it = bk.items[i], mc = it.mat && it.mat.color;
           ck += it.geo.id + "@" + matSigLocal(it.relM.elements) + (bk.kind === "trim" && mc ? ":" + Math.round(mc.r * 31) + "," + Math.round(mc.g * 31) + "," + Math.round(mc.b * 31) + (bk.isStd ? "s" + Math.round((it.mat.roughness || 0) * 100) + "/" + Math.round((it.mat.metalness || 0) * 100) : "") + (it.mat.vertexColors ? "v" : "") : "") + ";";
         }
-        let mGeo = protoGeoCache.get(ck);
-        if (!mGeo) {
-          mGeo = buildMergedCarGeo(bk.items, bk.kind === "trim", bk.kind === "trim" && bk.isStd);
-          if (mGeo) protoGeoCache.set(ck, mGeo);
-        }
+        const mGeo = farBody(ck, bk.items, bk.kind === "trim", bk.kind === "trim" && bk.isStd);
+        if (mGeo === undefined) { waiting = true; return; }
         if (!mGeo) {
           for (let i = 0; i < bk.items.length; i++) {
             const it = bk.items[i];
@@ -781,6 +797,7 @@
       });
     }
 
+    if (waiting) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 3; return false; }
     let missing = 0;
     for (let i = 0; i < rawItems.length; i++) {
       const it = rawItems[i], o = it.o, m = it.m, paint = it.paint, sig = it.sig, neg = it.neg, geo = it.geo;

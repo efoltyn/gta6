@@ -44,7 +44,7 @@
     const v=X.D;if(v.rock||!v.gone||v.gone.why==="died"||v.mine||!running()||day()-v.gone.day<3)return;v.rock=day();save();if(C.city&&C.city.note)C.city.note("Vane Rock has been sold to a freight company in Southport.",5);
   }
   function men(){
-    if(rpost||!X.D.rock||!C.cityStaffPost)return;rpost=true;[[4,-3.4],[4,3.4]].forEach(([a,b],i)=>C.cityStaffPost({venue:"first",id:"first:rock"+i,x:X.x+X.way.x1+a,z:X.z+b,face:Math.PI/2,near:110,far:200,job:"Renner's man",archetype:"security",alive:()=>!!X.D.rock&&running(),opts:{kind:"security",faction:"renner",outfit:"security",aggr:.6,armed:true,weapon:"SMG",wealth:.4,hp:130},after:p=>{p._renner=1;p.ammo=60;p.job="Renner's man";guard=p;if(C.cityPostStand)C.cityPostStand(p,{x:p.pos.x,z:p.pos.z,face:Math.PI/2,kind:"checkpoint",relaxed:true,minStars:9,tag:"first:rock",job:"Renner's man"});}}));
+    if(rpost||!X.D.rock||!C.cityStaffPost)return;rpost=true;[[4,-3.4],[4,3.4]].forEach(([a,b],i)=>C.cityStaffPost({venue:"first",id:"first:rock"+i,x:X.x+X.way.x1+a,z:X.z+b,face:Math.PI/2,near:110,far:200,job:"Renner's man",archetype:"security",alive:()=>!!X.D.rock&&running(),opts:{kind:"security",faction:"renner",outfit:"henchman",aggr:.6,armed:true,weapon:"SMG",wealth:.4,hp:130},after:p=>{p._renner=1;p.ammo=60;p.job="Renner's man";guard=p;if(C.cityPostStand)C.cityPostStand(p,{x:p.pos.x,z:p.pos.z,face:Math.PI/2,kind:"checkpoint",relaxed:true,minStars:9,tag:"first:rock",job:"Renner's man"});}}));
   }
   let guard=null;
 

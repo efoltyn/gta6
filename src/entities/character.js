@@ -2165,9 +2165,10 @@
   }
   // life: 0 none, 1 a day's growth (a man's), 2 hard living, 3 that, in a hood's shadow
   function skullGeometry(F, ni, tier, life) {                // tier: 0 near, 1 far, 2 middle
-    const stub = life >= 1 && F.id === "m", hard = life >= 2, hood = life >= 3;
+    const stub = life >= 1 && F.id === "m", hard = life === 2 || life === 3, hood = life === 3, lined = life === 4, scar = life === 5;
     const far = tier === 1, H = far ? HEAD_GRID.far : tier === 2 ? HEAD_GRID.mid : HEAD_GRID.near, R = 0.18, C = 0.12;
-    const gx = H.x.slice(1).reverse().map((v) => -v).concat(H.x), gy = H.u.map((v) => v - 0.30), gz = H.z, L = [gx, gy, gz];
+    const gx = H.x.slice(1).reverse().map((v) => -v).concat(H.x), gy = (lined && !tier ? H.u.filter((v) => v < 0.40 || v > 0.48).concat([0.409, 0.426, 0.442, 0.458, 0.474]).sort((a, b) => a - b) : H.u).map((v) => v - 0.30), gz = H.z,      // (a forehead with lines has rows to put them in)
+      L = [gx, gy, gz];
     const g = new THREE.BoxGeometry(2, 2, 2, gx.length - 1, gy.length - 1, gz.length - 1);
     const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv, A = HEAD_ATLAS, p = [0, 0, 0], q = [0, 0, 0], d = [0, 0, 0];
     for (let i = 0; i < pos.count; i++) {
@@ -2255,6 +2256,21 @@
             + 0.62 * sm01((n - 0.50) / 0.26) * (gss(u - 0.46, 0.060) + gss(ax - 0.17, 0.060) * gss(u - 0.225, 0.050) + 0.7 * gss(ax, 0.05) * gss(u - 0.05, 0.03)) + 0.12;
           o[1] *= 1.7;                                          // (the wind has been at it)
         }
+        // (YEARS, and years out of doors: the forehead, the corners of the eyes, the bags
+        // under them, the fold from the nose to the mouth. Whoever was seventy had the
+        // face of thirty under white hair)
+        if (lined) {
+          const w = 0.010 * Math.sin(ax * 24);
+          o[0] += 0.34 * sm01((0.17 - ax) / 0.06) * (gss(u - E.y - 0.092 - w, 0.0065) + 0.9 * gss(u - E.y - 0.124 - w, 0.0065) + 0.7 * gss(u - E.y - 0.156 - w, 0.0065)) + 0.24 * gss(ax, 0.010) * gss(u - E.y - 0.030, 0.026)
+            + 0.36 * gss(ax - E.x - 0.066, 0.018) * (gss(u - E.y - 0.012, 0.0065) + gss(u - E.y + 0.012, 0.0065)) + 0.44 * gss(ax - E.x, 0.046) * gss(u - E.y + 0.047, 0.011) + 0.14 * gss(ax - E.x, 0.052) * gss(u - E.y + 0.030, 0.022)
+            + 0.52 * gss(ax - 0.080 - 0.26 * (T.mouth + 0.06 - u), 0.011) * sm01((N[0] + 0.012 - u) / 0.02) * sm01((u - T.mouth + 0.030) / 0.02) + 0.26 * gss(ax - 0.165, 0.040) * gss(u - 0.150, 0.050) + 0.30 * gss(ax - 0.088, 0.010) * gss(u - T.mouth + 0.036, 0.020);
+          o[1] *= F.id === "m" ? 1.55 : 1.1;
+        }
+        // (a knife, once: through the brow and down the cheek)
+        if (scar) {
+          const t = cl01((E.y + 0.100 - u) / (E.y + 0.100 - T.mouth - 0.045)), on = sm01((E.y + 0.108 - u) / 0.012) * sm01((u - T.mouth - 0.038) / 0.014), at = E.x - 0.012 + 0.075 * t + 0.008 * Math.sin(t * 9), a = gss(x - at, 0.0115) * on;
+          o[1] += 0.62 * a; o[0] += 0.34 * gss(x - at - 0.018, 0.0095) * on + 0.10; o[3] += 0.55 * a;
+        }
         // (a hood's own shadow: from the cheekbones up there is hardly a face)
         if (hood) o[0] += 0.95 * sm01((u - 0.165) / 0.120) + 0.22;
         if (stub) o[0] += 0.17 * Math.max(sm01((T.mouth + 0.030 + 0.125 * cl01((ax - 0.06) / 0.17) - u) / 0.050) * (1 - 0.85 * gss(ax, 0.075) * gss(u - T.mouth, 0.018)), 0.9 * gss(ax, 0.075) * gss(u - T.mouth - 0.034, 0.013)) * sm01((z - 0.02) / 0.05);
@@ -2272,14 +2288,15 @@
     });
   }
   // shade: the same head with what its life has painted into the skin: 1 a day's
-  // growth on the jaw (men only), 2 hard living, 3 that in the shadow of a hood
+  // growth on the jaw (men only), 2 hard living, 3 that in the shadow of a hood,
+  // 4 years, 5 an old scar
   function headGeometry(form, nose, tier, shade) {           // tier: 0 / false near, 1 / true far, 2 middle
     const fk = HEAD_FORMS[form] ? form : "m";
     const ni = Math.max(0, Math.min(2, nose | 0));
     tier = tier === true ? 1 : tier | 0;
     const far = tier > 0;                                    // (the ears and the neck of a small head are the light ones)
-    const st = shade >= 2 ? shade | 0 : (shade && !far && fk === "m" ? 1 : 0);
-    return shared("head|" + fk + "|" + ni + (tier === 1 ? "|far" : tier === 2 ? "|mid" : "|near") + (st ? ["", "|stubble", "|hard", "|hood"][st] : ""), function () {
+    const st = shade >= 4 ? (far ? 0 : shade | 0) : shade >= 2 ? shade | 0 : (shade && !far && fk === "m" ? 1 : 0);
+    return shared("head|" + fk + "|" + ni + (tier === 1 ? "|far" : tier === 2 ? "|mid" : "|near") + (st ? ["", "|stubble", "|hard", "|hood", "|lined", "|scar"][st] : ""), function () {
       const F = HEAD_FORMS[fk];
       const parts = [skullGeometry(F, ni, tier, st)];
       // EARS — a real ear each side (see earGeometry), inside HAIR_EAR
@@ -2505,7 +2522,7 @@
   function lidGeometry(kind, shape, form, mid, life) {
     const fk = FACE[form] ? form : "m";
     const si = Math.max(0, Math.min(2, shape | 0));
-    const dark = life >= 3 ? 0.95 : life >= 2 ? 0.30 : 0;       // (the skin round them is: headGeometry's shade)
+    const dark = life === 3 ? 0.95 : life === 2 ? 0.30 : 0;       // (the skin round them is: headGeometry's shade)
     return shared("lid|" + kind + "|" + si + "|" + fk + (mid ? "|mid" : "") + (dark ? "|" + dark : ""), function () {
       const S = lidShape(si, fk), R = eyeR(fk);
       const up = kind === "U";
@@ -2664,6 +2681,7 @@
     snarl:   { lift: -0.004, wide: 1.04, tU: 1.00, tL: 0.95, sn: 0.016, back: 0 },
     grimace: { lift: -0.008, wide: 1.16, tU: 0.68, tL: 0.68, sn: 0.004, back: 0.004 },
     fear:    { lift: -0.010, wide: 1.08, tU: 0.85, tL: 0.90, sn: 0,     back: 0.002 },
+    down:    { lift: -0.009, wide: 0.98, tU: 0.84, tL: 0.90, sn: 0,     back: 0 },      // (at rest, on a face that has nothing to smile about)
   };
   // (a mouth 4.8 cm wide with lips 1.6 cm tall on a man, fuller on a woman: they
   // were 2.3 cm tall on everyone, a sticker of a mouth)
@@ -2781,7 +2799,7 @@
      it; tools/face-check.mjs proves it). p:
        blink 0..1 (1 = shut)    lidU  rad, + lowers the upper lid (squint), - widens
        lidL  rad, + raises the lower lid        yaw / pitch  gaze (rad, + left / up)
-       open  lip gap in face units (0 = closed) mouth  n|smile|snarl|grimace|fear
+       open  lip gap in face units (0 = closed) mouth  n|smile|snarl|grimace|fear|down
        brow  n|a|f                              browY  brow lift (face units) */
   const REST_POSE = { blink: 0, lidU: 0, lidL: 0, yaw: 0, pitch: 0, open: 0, mouth: "n", brow: "n", browY: 0 };
   function facePose(rig, p) {
@@ -6289,7 +6307,7 @@
     // CBZ.tintOf): writers go through CBZ.paintMesh / CBZ.ownMaterial
     if (!_headBase) _headBase = mat(0xcf9a72);
     // (a day's growth on two men in five: painted into the skin, no beard mesh)
-    const jawShade = form === "m" && !c.beard && (c.stubbleShade != null ? !!c.stubbleShade : hashN(skinHex ^ bodySalt(c), hairHex + 0x71) % 5 < 2);
+    const jawShade = elder > 0 && (form === "m" || form === "f") ? 4 : form === "m" && !c.beard && (c.stubbleShade != null ? !!c.stubbleShade : hashN(skinHex ^ bodySalt(c), hairHex + 0x71) % 5 < 2);
     const head = new THREE.Mesh(headGeometry(form, noseV, false, jawShade), CBZ.tintOf(_headBase, skinHex) || mat(skinHex));
     head.position.y = headSize / 2; head.scale.setScalar(hk); head.castShadow = true;
     head.name = "head";
@@ -8971,6 +8989,7 @@
     if (ch._wornKit) coatPosture(ch);
     ankleSolve(ch, dt, false);
     if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
+    if (ch._wornKit && CBZ.wornKit.follow) CBZ.wornKit.follow(ch, dt);
     // handed over from another pose system this third of a second (bodyfall.js rigEase)
     if (ch._ease && CBZ.rigEaseStep) CBZ.rigEaseStep(ch, ch.group, dt);
     if (ch._ffY && !(ch.fall && ch.fall.on)) CBZ.fallFloorDrop(ch);
@@ -12536,7 +12555,7 @@
     if (M && M.teethUp && !!rig._badTeeth !== bad) { rig._badTeeth = bad; M.teethUp.geometry = teethGeometry("U", bad); M.teethLow.geometry = teethGeometry("L", bad); M.teethUp.material = M.teethLow.material = cmat(bad ? TEETH_BAD : TEETH); }
     // the eyes under it, and the lips the cold has split
     const em = F.eyeL && F.eyeL.material; if (was.eye === undefined) { was.eye = em; was.lip = F.mouth.material; }
-    const tired = !!(g && g.life), ik = tired && was.eye ? Object.keys(_eyeMats).find((k) => _eyeMats[k] === was.eye) : null;
+    const tired = !!(g && (g.life === 2 || g.life === 3)), ik = tired && was.eye ? Object.keys(_eyeMats).find((k) => _eyeMats[k] === was.eye) : null;
     F.eyeL.material = F.eyeR.material = ik != null && ik.indexOf("|") < 0 ? eyeMat(+ik, true) : was.eye;
     F.mouth.material = F.lipLow.material = g && g.lip != null ? cmat(g.lip) : tired ? cmat(mixHex(mixHex(lipTone(rig.skinTone, "m"), rig.skinTone, 0.45), 0x3a2620, R.shade >= 3 ? 0.45 : 0.24)) : was.lip;
     R.heavy = tired ? 0.17 : 0;

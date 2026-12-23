@@ -830,7 +830,7 @@
     });
     // a house door that is locked to you
     I.registerZone({
-      id: "home-door-locked", kind: "homedoor", radius: 2.4, prio: 7, driving: false,
+      id: "home-door-locked", kind: "homedoor", radius: 2.4, prio: 7, driving: false, thumb: "armed", near: 1.9,
       find: function (px, pz) {
         const dr = lockedDoorAt(px, pz, 2.4); if (!dr) return null;
         const t = dr._lockTgt || (dr._lockTgt = { pos: { x: 0, y: 1.2, z: 0 } });
@@ -838,8 +838,8 @@
         return t;
       },
       options: [
-        { id: "home-door-try", slot: "e", prio: 4, campaignSafe: true, label: "Try the door", onSelect: function () { sfx("empty"); } },
-        { id: "home-door-kick", slot: "e", hold: true, bad: true, prio: 4, label: "Kick it in", onSelect: function (t) { kickIn(t.door); } },
+        { id: "home-door-try", slot: "e", prio: 4, campaignSafe: true, label: "Try the door", onSelect: function (t) { t.tried = performance.now(); sfx("empty"); } },
+        { id: "home-door-kick", slot: "e", hold: true, bad: true, prio: 4, thumb: function (t) { return performance.now() - (t.tried || -1e9) < 15000; }, label: "Kick it in", onSelect: function (t) { kickIn(t.door); } },
       ],
     });
     if (I.describe) {

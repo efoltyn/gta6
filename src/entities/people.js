@@ -2349,6 +2349,7 @@
       if (f.mouth === "smile") e[2] = 0.75;
       else if (f.mouth === "grimace") e[3] = 0.85;
       else if (f.mouth === "fear") e[4] = 0.8;
+      else if (f.mouth === "down") e[4] = 0.25;
       else if (f.mouth === "snarl") e[5] = 0.8;
       if (f.brow === "a") e[6] = Math.max(e[6], 0.8);
       else if (f.brow === "f") e[4] = Math.max(e[4], 0.6);

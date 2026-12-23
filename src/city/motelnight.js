@@ -263,7 +263,7 @@
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
     const T = { x: 0, y: 0, z: 0, R: null };
-    I.registerZone({ id: "zone-motel-bag", kind: "motelbag", prio: 9, driving: false,
+    I.registerZone({ id: "zone-motel-bag", kind: "motelbag", prio: 9, driving: false, thumb: "armed",
       find: function (px, pz) {
         for (const R of REC.values()) {
           const B = R.bag, m = B && !B.taken && B.mesh; if (!m || Math.hypot(B.x - px, B.z - pz) > 1.5 || Math.abs((CBZ.player.pos.y || 0) - (m.position.y - 0.73)) > 1.2) continue;

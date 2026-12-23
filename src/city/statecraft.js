@@ -1106,7 +1106,7 @@
     const R = 8;
     try {
       CBZ.interactions.registerZone({
-        id: "gov-command", kind: "govcommand", radius: R,
+        id: "gov-command", kind: "govcommand", radius: R, thumb: true,
         find: function (px, pz) {
           if (!CBZ.CONFIG.GOV_MILITARY || !holds()) return null;
           const dx = tok.x - px, dz = tok.z - pz;

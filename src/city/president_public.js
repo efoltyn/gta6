@@ -2889,7 +2889,7 @@
     B.zonesWired = true;
     const I = CBZ.interactions;
     I.registerZone({
-      id: "prespub-balcony-out", kind: "presbalcony", radius: 2.2, prio: 16,
+      id: "prespub-balcony-out", kind: "presbalcony", radius: 2.2, prio: 16, thumb: true,
       find: function (px, pz) {
         if (!inCity() || !B.group) return null;
         const P = playerPos();
@@ -2901,7 +2901,7 @@
         onSelect: function () { movePlayer(B.cx + 2.4, B.deckY + 0.02, B.facadeZ + 1.6, 0); } }],
     });
     I.registerZone({
-      id: "prespub-balcony-in", kind: "presbalcony", radius: 1.8, prio: 16,
+      id: "prespub-balcony-in", kind: "presbalcony", radius: 1.8, prio: 16, thumb: true,
       find: function (px, pz) {
         if (!inCity() || !B.group) return null;
         const P = playerPos();
@@ -2913,7 +2913,7 @@
         onSelect: function () { const q = B.inside; movePlayer(q.x, q.y + 0.02, q.z, Math.PI); } }],
     });
     I.registerZone({
-      id: "prespub-lectern", kind: "preslectern", radius: 1.4, prio: 18,
+      id: "prespub-lectern", kind: "preslectern", radius: 1.4, prio: 18, thumb: true,
       find: function (px, pz) {
         const L = APP.live;
         if (!inCity() || !L || L.who !== "player" || !L.sp || L.sp.started || !L.stage) return null;
@@ -2932,7 +2932,7 @@
     // FRONT-GATE PA MICROPHONE: walk straight up behind the bollards and
     // confront the 12,000-person mob face-to-face on the live controversy
     I.registerZone({
-      id: "prespub-gate-mic", kind: "presgatemicrophone", radius: 2.2, prio: 22,
+      id: "prespub-gate-mic", kind: "presgatemicrophone", radius: 2.2, prio: 22, thumb: true,
       find: function (px, pz) {
         if (!inCity() || !PROT.active || !PROT.micAt || !playerPres() || PROT.speech) return null;
         const P = playerPos();
