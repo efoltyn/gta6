@@ -132,7 +132,9 @@
     const front = Math.max(bd, plan.kitchen && !plan.kitchen.behindBath ? plan.kitchen.d1 : 0);
     if (D - front >= 6.2 && W >= 3.0) {
       plan.kind = "onebed";
-      const dB = D - Math.min(3.4, Math.max(3.0, (D - front) * 0.42));
+      // (3.16 m at the least: the bed is 2.23 off the partition, and a body is 0.77 wide. At 3.0 the way
+      // round its foot was 0.70, and in a wide flat the half of the bedroom beyond the bed was shut off)
+      const dB = D - Math.min(3.4, Math.max(3.16, (D - front) * 0.42));
       const gapT = edgeK - sK * 0.68;                   // bedroom door on the kitchen side (0.98 m wide)
       plan.bedroom = { d: dB, gapT: gapT, gapW: 0.98 };
       const wide = Math.max(1.2, Math.min(1.6, W - 1.9));

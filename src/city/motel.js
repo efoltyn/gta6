@@ -1725,10 +1725,12 @@
       S.rbox("oak", hx - CX0 + 0.04, 0.045, 0.72, 0.012, (CX0 + hx) / 2 - 0.02, 1.045, ccz);
       S.box("black", hx - CX0 - 0.06, 0.1, 0.4, (CX0 + hx) / 2, 0.05, ccz - 0.06);
       osolid(CX0, CZ0, hx, CZ1 + 0.03, 0, 1.07, { noStep: true });
-      S.rbox("oak", CX0 + hx - 0.04, 0.04, 0.6, 0.01, (CX0 - hx) / 2, 1.045, ccz);          // the flap, down
-      S.box("walnut", CX0 + hx - 0.06, 0.86, 0.035, (CX0 - hx) / 2, 0.52, CZ1 - 0.12);                         // the half door under it
-      osolid(-hx, CZ0, CX0, CZ1, 0, 1.07, { noStep: true });
-      plaque(S, "STAFF ONLY", 0.26, (CX0 - hx) / 2, 0.72, CZ1 - 0.1, 0);
+      // the flap is up and the half door under it stands open against the wall: the way to the clerk's side,
+      // the key board and the safe (down, it was a wall: nobody but the clerk could ever be back there)
+      const FW = CX0 + hx;
+      S.rbox("oak", 0.04, FW - 0.04, 0.6, 0.01, -hx + 0.03, 1.065 + (FW - 0.04) / 2, ccz);
+      S.box("walnut", 0.035, 0.86, FW - 0.06, -hx + 0.045, 0.52, CZ1 - 0.12 - (FW - 0.06) / 2);
+      plaque(S, "STAFF ONLY", 0.26, CX0 + 0.55, 0.72, ccz + 0.216, 0);
       // on the counter: the bell, the register, the card pad and its pen, the plate
       S.add(new THREE.CylinderGeometry(0.045, 0.05, 0.012, 14), "black", 0.4, 1.074, ccz + 0.12);
       const bell = new THREE.SphereGeometry(0.04, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -1764,11 +1766,11 @@
       // wall clock on the back office wall
       S.add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 20).rotateX(Math.PI / 2), "ceramic", -0.4, 2.2, -hz + 0.015);
       S.box("black", 0.012, 0.1, 0.006, -0.4, 2.24, -hz + 0.033); S.box("black", 0.012, 0.07, 0.006, -0.37, 2.2, -hz + 0.033, 0, 0, -1.2);
-      // the public side: two chairs and a low table under the side window, a rack of leaflets by the door, a plant behind it
-      chair(S, -3.3, 0.85, -Math.PI / 2); chair(S, -3.3, 2.1, -Math.PI / 2);
-      S.rbox("oak", 0.45, 0.03, 0.45, 0.01, -3.35, 0.45, 1.47); S.box("oak", 0.05, 0.44, 0.05, -3.35, 0.22, 1.47);
-      S.box("kraft", 0.2, 0.01, 0.27, -3.35, 0.47, 1.47, 0, 0.3, 0);
-      osolid(-hx, 0.6, -3.05, 2.35, 0, 0.5, { noStep: true });
+      // the public side: a chair and a low table under the side window, a chair under the shop window, a rack of leaflets by the door, a plant behind it
+      chair(S, -3.3, 2.52, -Math.PI / 2); chair(S, -2.35, hz - 0.32, 0);
+      S.rbox("oak", 0.45, 0.03, 0.45, 0.01, -3.35, 0.45, 1.89); S.box("oak", 0.05, 0.44, 0.05, -3.35, 0.22, 1.89);
+      S.box("kraft", 0.2, 0.01, 0.27, -3.35, 0.47, 1.89, 0, 0.3, 0);
+      osolid(-hx, 1.6, -3.05, 2.77, 0, 0.5, { noStep: true }); osolid(-2.59, hz - 0.55, -2.11, hz - 0.05, 0, 0.5, { noStep: true });      // (clear of the way to the flap)
       S.box("black", 0.42, 0.9, 0.05, 1.24, 1.35, hz - 0.03);
       for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) S.box(["kraft", "ceramic", "machineRed"][(r + c) % 3], 0.11, 0.2, 0.012, 1.11 + c * 0.13, 1.05 + r * 0.29, hz - 0.066, 0.1, 0, 0);
       S.add(new THREE.CylinderGeometry(0.19, 0.15, 0.34, 12), "brick", 3.35, 0.17, hz - 0.45);
