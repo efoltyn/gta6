@@ -703,10 +703,11 @@
   let beg = null, begT = 20;
   function vagrantOk(p) { return p && p.vagrant && !p.dead && !(p.ko > 0) && !p._parked && !p.inCar && !p._nightJob && !p.controlled && !p.rage && !p.surrender && !p._ladder && !p._scene && !p._bumHunt; }
   function approach(P) {
+    if (CBZ.cityEar && CBZ.cityEar.who()) return;
     const L = CBZ.cityPeds || []; let best = null, bd = 24;
     for (let i = 0; i < L.length; i++) { const p = L[i]; if (!vagrantOk(p) || p._nightDone === nightNo()) continue; const d = hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < bd && d > 6 && (d < 16 || sees(p, P)) && !(CBZ.wallBetween && CBZ.wallBetween(p.pos.x, p.pos.z, P.pos.x, P.pos.z, (P.pos.y || 0) + 1.4))) { bd = d; best = p; } }
     if (!best) return;
-    beg = { kind: "beggar", man: best, t: 0, at: 0, said: false, gave: false };
+    beg = { kind: "beggar", man: best, t: 0, at: 0, said: false, gave: false }; if (CBZ.cityEar) CBZ.cityEar.take(best, 25);
     hire(best, beg); best._nightDone = nightNo();
   }
   // what five dollars buy: he sits here all night and sees who else does
@@ -975,7 +976,7 @@
   function witness(P, dt) {
     if (!took || (sawT -= dt) > 0) return; sawT = 1; if (alive(took.man) && !took.man.rage) hold(took.man);
     if (nightNo() - took.night > 1 || !took.man || took.man.dead || !took.told && hyp(P.pos.x - took.x, P.pos.z - took.z) > 60) { lose(); return; }
-    if (took.told || beg || pack || S.off || busy()) return; let best = null, bd = 34;
+    if (took.told || beg || pack || S.off || busy() || CBZ.cityEar && CBZ.cityEar.who()) return; let best = null, bd = 34;
     for (const p of CBZ.cityPeds || []) { if (!vagrantOk(p) || p._bumHunter) continue; const d = hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < bd) { bd = d; best = p; } }
     if (!best) return;
     beg = { kind: "beggar", man: best, t: 0, at: 0, said: false, gave: false, saw: true }; hire(best, beg);

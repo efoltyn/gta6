@@ -1,5 +1,5 @@
 /* ============================================================
-   city/firstpeople.js: WHO SPEAKS TO A NEW MAN. (Gang City; Frontier has Nell)
+   city/firstpeople.js: WHO SPEAKS TO A NEW MAN. (Gang City)
 
    Read as somebody who has never played: the Debtor owed 48,000 dollars to
    nobody, and nothing in the game could lower the number. The Marked had a
@@ -56,6 +56,8 @@
   function say(p, line, secs) { if (p && !p.dead && CBZ.speech && CBZ.speech.say) safe(function () { return CBZ.speech.say(p, line, { secs: secs || Math.max(2.2, 1 + line.length * 0.05), ear: 24, force: true }); }, 0); }
   function voice(line) { if (CBZ.speech && CBZ.speech.phone) safe(function () { return CBZ.speech.phone(line, { secs: Math.max(2.6, 1.2 + line.length * 0.05) }); }, 0); }
   // he can be spoken to: on his feet, outside of everything that has a hold of him
+  // (somebody else is speaking to him, or on his way: peds.js cityEar)
+  const hears = function (p) { const e = CBZ.cityEar && CBZ.cityEar.who(); return !e || e === p; };
   function free() { const p = P(); return !!(p && p.pos && !p.dead && !p.driving && !p._aircraft && !p._cityArrested && !g.busted && !(g.wanted > 0) && !(p.ko > 0) && !((p._fighting || 0) > 0) && !(CBZ.cityNoTime && CBZ.cityNoTime()) && !CBZ.cityMenuOpen && !(CBZ.campaignUI && CBZ.campaignUI.cinematic && CBZ.campaignUI.cinematic())); }
   const level = function (p) { return Math.abs((p.pos.y || 0) - (P().pos.y || 0)) < 2.5; };                // (he is in the street, not eleven floors over it)
   const outside = function () { const p = P(); return !indoors(p.pos.x, p.pos.z) && Math.abs((p.pos.y || 0) - floor(p.pos.x, p.pos.z)) < 1.6; };
@@ -68,7 +70,7 @@
     if (p) { p._first = o.k; E().hold(p); } return p;
   }
   const gone = function (p) { return !p || p.dead || p.collected || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0); };
-  const upset = function (p) { return p.rage || p.surrender || p.state === "fight" || p.state === "flee" || p.ko > 0 || p.restraint || p.hostage; };
+  const upset = function (p) { return p.rage || p.surrender || p.state === "fight" || E().flees(p) || p.ko > 0 || p.restraint || p.hostage; };
   function off(p) { if (!p || p.dead) return; E().free(p); if (CBZ.leave && CBZ.leave.go && !p.rage) safe(function () { return CBZ.leave.go(p, { tag: "first" }); }, 0); }
   function stand(p, q) { E().stand(p); if (q && CBZ.cityPedFaceTo) safe(function () { CBZ.cityPedFaceTo(p, q.x, q.z, 1); }, 0); }
   function fights(p, gun) {
@@ -115,7 +117,7 @@
       if (gone(p) || p.ko > 0) { if (!m.fell && (p.dead || p.ko > 0)) { m.fell = true; if (m.D.down) m.D.down(p); } if (gone(p)) { delete MEN[m.id]; if (T === m) T = null; } return; }
       if (upset(p)) { if (T === m) T = null; return; } if (!m.D.here()) { if (T !== m || m.t > 3 && !m.more.length) out(m, true); else if (m.more.length && m.t > 3) { say(p, m.more.shift()); m.t = 0; } return; }
       if (going(p, m.q, dt)) return; stand(p, D < 12 ? me.pos : null); if (m.more.length && m.t > 3.2) { say(p, m.more.shift()); m.t = 0; }
-      if (m.ph === "wait" && D < 5.5 && (!T || D < hyp(T.p.pos, me.pos) - 0.7) && free() && level(p) && !curtain() && !wall(p.pos, me.pos, p.pos.y)) { m.ph = "ask"; if (T) T.ph = "said"; T = m; lines(m, m.D.says()); }
+      if (m.ph === "wait" && D < 5.5 && hears(p) && (!T || D < hyp(T.p.pos, me.pos) - 0.7) && free() && level(p) && !curtain() && !wall(p.pos, me.pos, p.pos.y)) { m.ph = "ask"; if (T) T.ph = "said"; T = m; lines(m, m.D.says()); }
       if (m.ph === "ask" && D > 7) { m.ph = "said"; m.t = 0; if (T === m) T = null; } if (m.ph === "said" && (m.t > 20 || D > 12)) { m.ph = "wait"; m.used = {}; }
     }
     TALKS.push({ who: function () { return T && T.ph === "ask" && free() && hyp(T.p.pos, P().pos) < 4.5 ? T.p : null; }, name: function () { return T.D.name; }, set: function () {
@@ -144,10 +146,10 @@
   let HOLD = null; const clock = function () { return CBZ.now != null ? CBZ.now / 1000 : LIVED; };          // (his own clock stands still in a world without his people)
   function speaker(not) {
     let best = null, bd = 1e9; const H = HOLD && clock() - HOLD.at < 25 ? HOLD : null;
-    for (const t of TALKS) { if (t === not) continue; const p = t.who(); if (!p || gone(p) || upset(p)) continue; const d = hyp(p.pos, P().pos) + (H && H.t === t && H.p === p ? -60 : 0) + (t.low && t.low() ? 30 : 0); if (d < bd && t.set().length) { bd = d; best = t; } }
+    for (const t of TALKS) { if (t === not) continue; const p = t.who(); if (!p || gone(p) || upset(p) || !hears(p) && hyp(CBZ.cityEar.who().pos, P().pos) < 5.5) continue; const d = hyp(p.pos, P().pos) + (H && H.t === t && H.p === p ? -60 : 0) + (t.low && t.low() ? 30 : 0); if (d < bd && t.set().length) { bd = d; best = t; } }
     return best;
   }
-  (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = speaker(null); return t ? { name: t.name(), set: t.set().map(function (r) { return Object.assign({}, r, { fn: function () { HOLD = { t: t, p: t.who(), at: clock() }; r.fn(); } }); }) } : null; });
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = speaker(null); if (t && CBZ.cityEar && hears(t.who())) CBZ.cityEar.take(t.who(), 1.5); return t ? { name: t.name(), set: t.set().map(function (r) { return Object.assign({}, r, { fn: function () { HOLD = { t: t, p: t.who(), at: clock() }; r.fn(); } }); }) } : null; });
 
   /* ================================================================
      THE COLLECTOR
@@ -251,7 +253,7 @@
      THE ERRAND
      ================================================================ */
   const PAYS = [40, 60, 90], POOR = 300, WHOM = { hustler: 1, debtor: 1, tenant: 1, barfly: 1, exec: 1, random: 1 };
-  const M = { p: null, live: null, hailed: -1, asked: false, t: 0, quiet: 0, over: 0, stay: false };
+  const M = { p: null, live: null, hailed: -1, t: 0, quiet: 0, over: 0, stay: false };
   const nameOf = function (l) { return String(l && l.building && l.building.name || "").trim(); };
   const shop = function (l) { return !!(l && !l.demolished && l.building && l.building.door && nameOf(l) && l.kind && !/^(tower|home|house|hideout|park|arena|raceway|casino|federal|cityhall)$/.test(l.kind)); };
   function doorway(l) { return E() && E().wayIn ? safe(function () { return E().wayIn(l); }, null) : null; }
@@ -301,23 +303,21 @@
     const n = pays(m), who = first(M.p.name);
     M.live = CBZ.mission.start({ id: "errand", title: "For " + who, giver: who, announce: false, reward: n, stages: [
       { id: "there", text: "To the door of " + to.name, goal: "reach", at: { x: to.x, z: to.z }, label: to.name, radius: 3.4, onDone: function () { putDown(to); if (CBZ.sfx) safe(function () { CBZ.sfx("pickup"); }, 0); } },
-      { id: "back", text: "Back to " + who, goal: "reach", at: { x: m.x, z: m.z }, label: who, radius: 4.5, onDone: function () { m.n++; m.all++; M.to = null; M.asked = false; M.quiet = LIVED + 8; save(); say(M.p, m.n >= PAYS.length ? lastWord(m) : "That was quick. " + spoken(n).replace(/^./, function (c) { return c.toUpperCase(); }) + "."); } }] });
+      { id: "back", text: "Back to " + who, goal: "reach", at: { x: m.x, z: m.z }, label: who, radius: 4.5, onDone: function () { m.n++; m.all++; M.to = null; M.quiet = LIVED + 8; save(); say(M.p, m.n >= PAYS.length ? lastWord(m) : "That was quick. " + spoken(n).replace(/^./, function (c) { return c.toUpperCase(); }) + "."); } }] });
     say(M.p, "Leave it at the door. Then come back to me."); carry(CBZ.playerChar || null);
   }
-  const ERRAND = { low: function () { return !M.asked && !(CBZ.workoff && CBZ.workoff.vic(M.p)); }, who: function () { return M.p && !onIt() && free() && level(M.p) && hyp(M.p.pos, P().pos) < 5 ? M.p : null; }, name: function () { return M.p ? first(M.p.name) : ""; }, set: function () {
+  const ERRAND = { low: function () { return !(CBZ.workoff && CBZ.workoff.vic(M.p)); }, who: function () { return M.p && !onIt() && free() && level(M.p) && hyp(M.p.pos, P().pos) < 5 ? M.p : null; }, name: function () { return M.p ? first(M.p.name) : ""; }, set: function () {
     const X = CBZ.workoff && CBZ.workoff.vic(M.p); if (X) return X;                                 // (somebody has sent him to this man: city/workoff.js)
     const m = errand(), Y = m && CBZ.packet ? CBZ.packet.words(M.p, m) : null, more = Y ? Y.set : []; if (Y && Y.only) return more;      // (ten packets: city/packet.js)
-    if (!m || !M.p || onIt() || m.n >= PAYS.length) return more;
-    if (!M.asked) return more.concat([{ id: "errand-what", label: "What for?", fn: function () { M.to = whereTo(m); if (!M.to) { say(M.p, "Nothing right now."); return; } M.asked = true; say(M.p, "This goes to " + M.to.name + ". Don't open it."); } }]);
-    return [{ id: "errand-yes", label: "Give it here", fn: take }, { id: "errand-in", label: "What's in it?", fn: function () { say(M.p, "Somebody's birthday. " + spoken(pays(m)).replace(/^./, function (c) { return c.toUpperCase(); }) + " dollars. Yes or no?"); } }];
+    if (!m || !M.p || onIt() || m.n >= PAYS.length || !M.to) return more;
+    return [{ id: "errand-yes", label: "Accept", fn: take }, { id: "errand-no", label: "Reject", fn: function () { M.to = null; M.quiet = LIVED + 900; say(M.p, "Then somebody else.", 2); } }];
   } };
   TALKS.push(ERRAND);
   // (another man's money in his coat, or somebody standing before him who wants an answer: this one keeps his forty dollars to himself)
-  const busy = function () { return !!(CBZ.workoff && CBZ.workoff.coat && CBZ.workoff.coat()) || !!speaker(ERRAND); };
-  const SUIT = /suit|tux|designer/;
+  const busy = function () { return !!(CBZ.workoff && CBZ.workoff.coat && CBZ.workoff.coat()) || !hears(M.p) || !!speaker(ERRAND); };
   function errandMan(dt) {
     const m = errand(), me = P(); if (!m && M.p && !onIt()) { if (!gone(M.p)) off(M.p); if (HELD) carry(null); M.p = null; } if (!m || !me || !me.pos) return; const D = hyp(m, me.pos);
-    if (!M.p) { if (D > 95 || D < 9 && !curtain() || m.dead >= day() - 1 || (M.t -= dt) > 0) return; M.t = 1; const lot = m.l ? ((CBZ.city.arena && CBZ.city.arena.lots) || []).filter(function (l) { return l && Math.round(l.cx) === m.l[0] && Math.round(l.cz) === m.l[1]; })[0] : null, p = bring(m, lot && doorway(lot), lot && lot.building, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; m.name = p.name; M.asked = false; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
+    if (!M.p) { if (D > 95 || D < 9 && !curtain() || m.dead >= day() - 1 || (M.t -= dt) > 0) return; M.t = 1; const lot = m.l ? ((CBZ.city.arena && CBZ.city.arena.lots) || []).filter(function (l) { return l && Math.round(l.cx) === m.l[0] && Math.round(l.cz) === m.l[1]; })[0] : null, p = bring(m, lot && doorway(lot), lot && lot.building, { k: "errand", seed: "errand:" + (ledger().origin || "") + ":" + (m.who | 0), outfit: "puffer", aggr: 0.2 }); if (!p) return; M.p = p; m.name = p.name; keys(p); if (!onIt() && m.n < PAYS.length && p.char) carry(p.char); return; }
     const p = M.p; if (gone(p)) { if (p.dead) { m.dead = day(); m.who = (m.who | 0) + 1; save(); if (onIt()) M.live.retire("he is dead"); if (HELD) carry(null); } M.p = null; return; }
     if (p._leaves) { if (HELD) carry(null); M.p = null; return; }                                    // (he has packed up and gone: city/workoff.js)
     if (upset(p)) return; if (D > 140 && CBZ.cityUnpostNpc) { safe(function () { CBZ.cityUnpostNpc(p); }, 0); M.p = null; return; }
@@ -325,16 +325,16 @@
     /* THE FIRST TIME HE COMES OVER. He stood by the next shop's door and spoke to whoever came within twelve metres of
        him: the Hustler, with sixty dollars in the middle of the street, never knew there was somebody (r65, fifty seconds). */
     if (!m.met && !m.all && !onIt() && !p._via && LIVED > 3 && D < 70 && M.over < 60 && !curtain() && free() && outside() && level(p) && !busy()) {
-      M.over += dt; if (d > 3.4) { if ((M.t -= dt) <= 0) { M.t = 0.6; E().go(p, me.pos.x, me.pos.z); } return; } M.stay = true;
+      M.over += dt; if (CBZ.cityEar) CBZ.cityEar.take(p, 2); if (d > 3.4) { if ((M.t -= dt) <= 0) { M.t = 0.6; E().go(p, me.pos.x, me.pos.z); } return; } M.stay = true;
     }
     if (!(M.stay && d < 9)) { M.stay = false; if (going(p, m, dt)) return; }
     stand(p, d < 14 ? me.pos : null); if (!onIt() && m.n < PAYS.length && p.char && HELD !== p.char && LIVED > M.quiet) carry(p.char);      // (the next one)
     const big = CBZ.packet ? CBZ.packet.hail(m, p) : "";
-    if (d < 12 && level(p) && LIVED > M.quiet && free() && !curtain() && M.hailed !== day() * 10 + m.n && !onIt() && (m.n < PAYS.length || big) && !busy() && !wall(p.pos, me.pos, p.pos.y)) {
-      M.hailed = day() * 10 + m.n; m.met = 1; M.stay = true; save(); const o = g.cityWornOutfit, s = spoken(pays(m));
+    if (d < 12 && level(p) && LIVED > M.quiet && free() && !curtain() && M.hailed !== day() * 10 + m.n && !onIt() && (m.n < PAYS.length && (M.to || (M.to = whereTo(m))) || big) && !busy() && !wall(p.pos, me.pos, p.pos.y)) {
+      M.hailed = day() * 10 + m.n; m.met = 1; M.stay = true; save();
       if (big) say(p, big, 4);
-      else if (m.took && m.who && !m.knows) { m.knows = 1; say(p, "You're him. The one who came for " + first(m.was || "the last man") + ". I stand here now.", 4); }
-      else say(p, m.all ? "You again. Want another one? " + s.replace(/^./, function (c) { return c.toUpperCase(); }) + " this time." : o && SUIT.test(o.id || "") ? "Nice suit. You look like a man who needs " + s + " dollars." : "You. You look like you could use " + s + " dollars.", 3.6);
+      else if (m.took && m.who && !m.knows) { m.knows = 1; M.hailed = -1; M.quiet = LIVED + 5; say(p, "You're him. The one who came for " + first(m.was || "the last man") + ". I stand here now.", 4); }
+      else say(p, (m.all ? "Another one, to " : "Take this to ") + M.to.name + ". " + money(pays(m)) + ".", 4);
       // (the gold watch the crash left on his wrist: half of what it cost is a room and a car, and nobody told him)
       const w = !m.all && g.cityInv && g.cityInv["Gold Watch"] > 0 && CBZ.cityEcon && CBZ.cityEcon.sellPrice ? CBZ.cityEcon.sellPrice("Gold Watch", "pawn") : 0; M.next = w >= 1000 ? { at: LIVED + 4.2, line: "The pawnbroker would give you " + num(Math.min(99, Math.round(w / 1000))) + " thousand for that watch." + (function () { const A = CBZ.city && CBZ.city.arena, l = ((A && A.lots) || []).filter(function (e) { return e && e.kind === "pawn" && e.building; })[0]; return l ? opens(l) : ""; })() } : null;
     }
@@ -397,7 +397,7 @@
   const away = function () { const F = CBZ.frontier; if (!F) return false; const w = ledger(); return !(F.lives && w && F.lives[w.origin] != null); };
   CBZ.cityFirstKit = { away: away, person: person, spot: spot, bring: bring, beside: beside, company: company, fights: fights, parcel: carry, putDown: putDown, going: going, stand: stand, off: off, keys: keys, TALKS: TALKS, doorway: doorway, say: say, gone: gone, upset: upset, free: free, level: level, outside: outside, curtain: curtain, unseen: unseen, floor: floor, wall: wall, hyp: hyp, money: money, num: num, first: first, ledger: ledger, save: save, safe: safe, day: day, hour: hour };      // (city/landlady.js)
   let acc = 0, WAS = null, LIVED = 0;
-  function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; barNext = null; HOLD = null; M.p = null; M.live = null; M.to = null; M.asked = false; M.hailed = -1; M.over = 0; M.stay = false; M.t = 0; H.list.length = 0; H.told = 0; H.next = 26; H.wait = false; H.tok++; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
+  function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; barNext = null; HOLD = null; M.p = null; M.live = null; M.to = null; M.hailed = -1; M.over = 0; M.stay = false; M.t = 0; H.list.length = 0; H.told = 0; H.next = 26; H.wait = false; H.tok++; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
   CBZ.onUpdate(46.6, function (dt) {
     if (CFG.FIRST_PEOPLE === false || g.mode !== "city" || away()) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; reset(); } if (g.state !== "playing" || !w) return;
     acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; LIVED += d; if (!P() || !P().pos || !E()) return;

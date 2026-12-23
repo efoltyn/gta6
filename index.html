@@ -827,7 +827,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/keycard.js?v=day1122"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
-<script src="src/entities/npclife.js?v=r41a+slump1209"></script>
+<script src="src/entities/npclife.js?v=r41a+slump1209-nb18"></script>
 <!-- Who is in this prison: ten heritages (skin range, hair, facial hair, ink,
      jumpsuit tied at the waist). Rolled by npc.js; the ink is painted by
      city/clothes.js and the head atlas below. -->
@@ -1617,14 +1617,14 @@ document.body.appendChild(b);}}catch(e){}})();
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=r45a+copcar1209+fc1221-nb11"></script>
-<script src="src/city/wanted.js?v=r49c+r41d+copcar1209+floors1209"></script>
+<script src="src/city/wanted.js?v=r49c+r41d+copcar1209+floors1209-nb18"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
 <script src="src/city/factions.js?v=verbs2b"></script>
-<script src="src/city/gangs.js?v=r42b-nb12"></script>
+<script src="src/city/gangs.js?v=r42b-nb17"></script>
 <script src="src/city/social.js?v=hostage1207"></script>
 <script src="src/city/realestate.js?v=r49c+r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212"></script>
 <script src="src/city/view.js?v=dark1222a"></script>
@@ -1632,7 +1632,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=r49c"></script>
+<script src="src/city/peds.js?v=r49c-nb18"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1671,7 +1671,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the crowd store (entities/crowdstore.js) drawn by crowdgpu; the nearest
      few promoted to real peds. Replaced city/crowd.js (48 lone rigs). After
      peds.js (cityPanic / clearCityPeds / cityMakePed it wraps and uses). -->
-<script src="src/city/streetlife.js?v=r45a+tl1+dts3-feet-same-nb11"></script>
+<script src="src/city/streetlife.js?v=r45a+tl1+dts3-feet-same-nb19"></script>
 <!-- WHO STANDS DOWN THE STREET (city/far_people.js): in Frontier whoever is too far for his body is drawn as the crowd is, till he is six pixels tall. Needs crowdgpu.js and peds.js above. -->
 <script src="src/city/far_people.js?v=perf1223b"></script>
 <!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): near what far_people.js shows far. -->
@@ -1693,7 +1693,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wetmirror.js?v=dark1222a"></script>
 <script src="src/city/medics.js?v=r42b+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222-forget-nb8"></script>
-<script src="src/city/vips.js?v=perf1222s+pr4+pop1209"></script>
+<script src="src/city/vips.js?v=perf1222s+pr4+pop1209-nb18"></script>
 <script src="src/city/police.js?v=perf1222zl+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5"></script>
 <script src="src/city/aircraftphysics.js?v=r42c+fly1221"></script>
 <script src="src/city/airfight.js?v=away1222a"></script>
@@ -1924,7 +1924,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- somebody waits for whoever you killed (city/missed.js) -->
 <script src="src/city/missed.js?v=r49c"></script>
 <!-- who speaks to a new man: the collector, the man with an errand, whoever wants the price on his head (city/firstpeople.js) -->
-<script src="src/city/firstpeople.js?v=chr1222-nb11"></script>
+<script src="src/city/firstpeople.js?v=chr1222-nb17"></script>
 <!-- the Executive's way back up (city/comeback.js) -->
 <script src="src/city/comeback.js?v=cb1222"></script>
 <!-- the Debtor works it off: Sal, the names, and the third of them (city/workoff.js) -->
@@ -1933,6 +1933,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/doorman.js?v=r49c"></script>
 <script src="src/city/packet.js?v=r49c"></script>
 <script src="src/city/payback.js?v=r49c"></script>
+<!-- what somebody wants done: a husband dead, a rich man, the Vice President. Accept, Reject, or something else done to them (city/wants.js) -->
+<script src="src/city/wants.js?v=nb18"></script>
 <script src="src/city/workoff.js?v=r49c"></script>
 <!-- a room by the week, and the woman who has the keys (city/landlady.js) -->
 <script src="src/city/landlady.js?v=r49c"></script>
@@ -1961,7 +1963,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=r49c"></script>
-<script src="src/city/interactions.js?v=word1223"></script>
+<script src="src/city/interactions.js?v=word1223-nb18"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -2171,14 +2173,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/construction.js?v=news0930+mem1220c"></script>
 <script src="src/city/companies.js?v=fallstay1-ph7+city1213+mem1220n"></script>
 <script src="src/city/citystaff.js?v=r42a+fixB2+pop1209"></script>
-<script src="src/city/playergang.js?v=r49c"></script>
+<script src="src/city/playergang.js?v=r49c-nb18"></script>
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in
      its colour on the front of every building it claims. Reads the lot record
      through CBZ.cityLotFront (playergang.js above). -->
 <script src="src/city/turftags.js?v=perf1222s+phone3+mem1220c+mem1220e+mem1220i"></script>
 <script src="src/city/promotion.js?v=rank1"></script>
 <script src="src/city/schedule.js?v=w09290219"></script>
-<script src="src/city/aigoals.js?v=fw31-nb12"></script>
+<script src="src/city/aigoals.js?v=fw31-nb17"></script>
 <script src="src/city/officejobs.js?v=mk2203"></script>
 <script src="src/city/cityevents.js?v=moves1222"></script>
 <script src="src/city/story.js?v=night1"></script>
@@ -2237,7 +2239,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/spawnplaces.js?v=sim2"></script>
 <script src="src/city/scenedirector.js?v=r41a+pop1209+fc1221"></script>
 <!-- city/nightstreet.js: the street after dark: packs that wait in the dark and follow, the homeless man, corners, the thin night watch, and what sleeping in the wrong place costs (hunger.js keeps the hours awake, propuse.js asks it before a night in a bed) -->
-<script src="src/city/nightstreet.js?v=r49c"></script>
+<script src="src/city/nightstreet.js?v=r49c-nb18"></script>
 <!-- city/roomsafe.js: the safe in the motel room you rented, on the house safe's own ledger (after motel, lodging, realestate, itemassets) -->
 <script src="src/city/roomsafe.js?v=r49c"></script>
 <script src="src/systems/custom_dialogue.js?v=ce1"></script>
@@ -2257,12 +2259,12 @@ document.body.appendChild(b);}}catch(e){}})();
      crews and feeds zone control). Flag: RACKET_V1. -->
 <script src="src/city/racket.js?v=r49c"></script>
 <!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
-<script src="src/city/errand.js?v=r41a"></script>
+<script src="src/city/errand.js?v=r41a-nb17"></script>
 <script src="src/city/customers.js?v=r37a-nb3"></script>
 <script src="src/city/chase.js?v=r49c"></script>
 <script src="src/city/stickup.js?v=c1122+vbag1209"></script>
 <script src="src/city/aim_dossier.js?v=notag1122+fix1214"></script>
-<script src="src/city/millionaires.js?v=word1223"></script>
+<script src="src/city/millionaires.js?v=word1223-nb18"></script>
 <script src="src/city/regionlife.js?v=mk2203+pop1209x"></script>
 <!-- the chop shop: what a car and its parts are worth, the man and his lift, what he can bolt on -->
 <script src="src/city/carworth.js?v=r42a"></script>
@@ -2841,7 +2843,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/militantroad.js?v=fw23"></script>
 <!-- ...and what a camp has: the money, the arms, the fuel, the mast, somebody in the
      cage; what bombs, bullets and you can do to it, and what the days bring back. -->
-<script src="src/city/militantdeeds.js?v=r49c"></script>
+<script src="src/city/militantdeeds.js?v=r49c-nb18"></script>
 <!-- FORT RESPONSE. A base that answers for itself: one alert bus rung from the
      two names every loud thing in the game already goes through (cityAlarm,
      cityCrime — installed as wraps, so no call site is edited), a section that
@@ -2976,7 +2978,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/refugees.js?v=r49c"></script>
 <script src="src/city/onleave.js?v=r49c"></script>
 <!-- a shop has its hours: its keeper locks up and goes home, the window is dark, and who breaks in is heard (city/shopnight.js) -->
-<script src="src/city/shopnight.js?v=r49c"></script>
+<script src="src/city/shopnight.js?v=r49c-nb18"></script>
 <!-- into the wardrobe, under the bed, when they come (city/hiding.js) -->
 <script src="src/city/hiding.js?v=fl2310"></script>
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
@@ -3179,17 +3181,17 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/far_things.js?v=perf1223c"></script>
 <script src="src/frontier/far_forms.js?v=perf1223b"></script>
 <script src="src/frontier/town_walks.js?v=fw31"></script>
-<script src="src/frontier/locals.js?v=fw31"></script>
-<script src="src/frontier/first_hour.js?v=fw36"></script>
+<script src="src/frontier/locals.js?v=fw31-nb14"></script>
+<script src="src/frontier/first_hour.js?v=fw36-nb17"></script>
 <script src="src/frontier/capital.js?v=r26a"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
 <script src="src/frontier/estate_south.js?v=fw31"></script>
 <script src="src/frontier/renner.js?v=r45a"></script>
 <script src="src/frontier/renner_in.js?v=r49c"></script>
-<script src="src/frontier/renner_take.js?v=r49c"></script>
+<script src="src/frontier/renner_take.js?v=r49c-nb18"></script>
 <script src="src/frontier/renner_after.js?v=r49c"></script>
 <script src="src/frontier/renner_party.js?v=fw31"></script>
-<script src="src/frontier/renner_work.js?v=fw19"></script>
+<script src="src/frontier/renner_work.js?v=fw19-nb14"></script>
 <script src="src/frontier/estate_west.js?v=ft1334"></script>
 <script src="src/frontier/vane_rooms.js?v=ft1334"></script>
 <script src="src/frontier/vane.js?v=fw5"></script>
@@ -3205,10 +3207,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_bases.js?v=r50a"></script>
 <script src="src/frontier/mesas.js?v=fl2311"></script>
 <script src="src/frontier/nation.js?v=fw38"></script>
-<script src="src/frontier/street.js?v=r42a"></script>
+<script src="src/frontier/street.js?v=r49a"></script>
 <script src="src/frontier/harbour.js?v=fw31"></script>
 <script src="src/frontier/hulks.js?v=fw29"></script>
-<script src="src/frontier/border.js?v=fw28"></script>
+<script src="src/frontier/border.js?v=fw28-nb15"></script>
 <script src="src/frontier/resort.js?v=r41d"></script>
 <script src="src/frontier/carlots.js?v=fw41"></script>
 <script src="src/frontier/oil.js?v=fl2302"></script>
@@ -3222,10 +3224,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/thrift.js?v=ft1321"></script>
 <script src="src/frontier/law.js?v=r40a+mn3-nb4"></script>
 <script src="src/frontier/town_work.js?v=fw31"></script>
-<script src="src/frontier/fifth.js?v=fw15"></script>
-<script src="src/frontier/marshal.js?v=r45a"></script>
+<script src="src/frontier/marshal.js?v=r45a-nb17"></script>
 <script src="src/frontier/night_boat.js?v=r45a"></script>
-<script src="src/frontier/bargains.js?v=r45a"></script>
+<script src="src/frontier/bargains.js?v=r45a-nb14"></script>
 <script src="src/frontier/packs.js?v=fw14"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->
 <script src="src/city/nightgoods.js?v=r49c"></script>
@@ -3236,10 +3237,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/north_road.js?v=fw26"></script>
 <script src="src/frontier/desert_road.js?v=fw29"></script>
 <script src="src/frontier/shift.js?v=fw41"></script>
+<script src="src/frontier/captives.js?v=nb15-nb17"></script>
 <!-- the coach between the towns: its body, its three lines and its stops, and a night one that is held up -->
 <script src="src/frontier/squares.js?v=fw34"></script>
 <script src="src/frontier/lives.js?v=fw34"></script>
-<script src="src/frontier/regard.js?v=fw36"></script>
+<script src="src/frontier/regard.js?v=fw36-nb17"></script>
 <script src="src/frontier/coach_body.js?v=fw35"></script>
 <script src="src/frontier/coach.js?v=r49c"></script>
 <!-- a crew of the next town, in a truck, on its way to a house of his; the clerk who saw them leave -->

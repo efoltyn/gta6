@@ -1,54 +1,41 @@
 /* The first hour of a new life in Frontier. Nobody explains anything.
 
-   He comes by coach. It puts him down at a quarter past ten where the road to the White House
-   turns off, with forty dollars, and drives on. There it stands, under the mountain, at the
-   end of its avenue; down the highway, half a kilometre back, are the first houses of Juniper
-   and the sign of a motel. Beside an old pickup waits a woman with her
-   hand in plaster and the post for Rivergate, and asks whether he can drive.
+   He comes by coach. It puts him down at a quarter past ten where the road to the White House turns off, with forty
+   dollars, and drives on. There it stands, under the mountain, at the end of its avenue; down the highway, half a
+   kilometre back, are the first houses of Juniper and the sign of a motel.
 
-     Nell Ferris, 60   sells papers and tobacco in Rivergate. Sixty dollars for the drive, and
-                       she talks about what they pass, once, as somebody does who is from there:
-                       the motel, who pays, who is lonely, and to be inside by dark. After that
-                       one knows a face, and it has work on the mornings of the coach.
-                       Whoever has no car takes hers for the day, and brings it back that night.
-                       Or one takes her truck and leaves her in the road. Or gets out at the lights
-                       and leaves her sitting in it: she waits a minute, calls, gets out, takes the
-                       coach, and is behind her counter in the morning. She has not forgotten.
-     Ray               stands by Rivergate's motel with a car for sale, for about what one has.
-                       It is not his car.
-     the night         comes nineteen minutes after the coach. A bed is thirty dollars.
+     THE LOAD      a woman, a pickup with four cases in its bed, and two men who want them. She walks up to him: three
+                   hundred to Rivergate, now, a hundred of it in his hand.
+                     Accept       he drives and she sits beside him, and then there are two lights in the mirror
+                                  (roadmen.js follow). What is still in the bed at the gate of Rivergate is what she pays for
+                     Reject       she drives it herself, and is gone
+                     or he takes the truck with what is in it, with her or without: it is worth nine hundred, the police
+                                  are told, the two men are still behind it, and one day two others come for the money
+                                  (city/wants.js owes)
+     Ray           stands by Rivergate's motel with a car for sale, for about what one has. It is not his car.
+     the night     comes nineteen minutes after the coach. A bed is thirty dollars.
 
      F.arrive(game)    city/origins.js: a new life begins here
      F.viewReach(x,z)  the open meadow between the stop and the white house (world.js clearance)
-     F.nellSays(x,z)   which of her lines belongs to this place on the road                      */
+     F.load            the scene: {phase, ped, car, left()} (tools)
+   Kept with the life: F.first { load: "" | done | lost | left | robbed | dead | wreck, ray, ... }                       */
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F)return;
-  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:60},RIVER=14,NEW={came:false,nell:"",ride:-9,post:null,ray:null,truck:null,back:null,lent:null,fare:null,fifth:null,quill:null,tale:null,boat:null,voss:null,lens:null,north:null,desert:null,coach:null},D=F.first=Object.assign({},NEW);
+  const g=C.game||{},S=F.stop={x:648,z:-683,purse:40,fare:300,now:100},RIVER=14,NEW={came:false,load:"",ride:-9,ray:null,quill:null,tale:null,boat:null,voss:null,lens:null,north:null,desert:null,coach:null},D=F.first=Object.assign({},NEW);
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
   const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
   // (whom one robbed or shot in another life is alive in this one)
-  F.anewAll=()=>{for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.tradeAnew)F.tradeAnew();if(F.northAnew)F.northAnew();if(F.desertAnew)F.desertAnew();if(F.shiftAnew)F.shiftAnew();if(F.coach&&F.coach.anew)F.coach.anew();if(F.comers&&F.comers.anew)F.comers.anew();if(F.dogsAnew)F.dogsAnew();if(F.fifthAnew)F.fifthAnew();if(F.quillAnew)F.quillAnew();if(F.bargainsAnew)F.bargainsAnew();};
+  F.anewAll=()=>{for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();if(F.localsAnew)F.localsAnew();if(F.tradeAnew)F.tradeAnew();if(F.captivesAnew)F.captivesAnew();if(F.shiftAnew)F.shiftAnew();if(F.coach&&F.coach.anew)F.coach.anew();if(F.comers&&F.comers.anew)F.comers.anew();if(F.dogsAnew)F.dogsAnew();if(F.quillAnew)F.quillAnew();if(F.bargainsAnew)F.bargainsAnew();};
   // the first hour as it is for somebody else: his own, or none (lives.js)
-  F.firstAs=q=>{if(F.nell&&F.nell.clear)F.nell.clear();for(const k in D)delete D[k];Object.assign(D,NEW,q||{});if(F.data)F.data.first=D;};
-  F.arrive=game=>{if(F.asLife)F.asLife("exec");if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;F.anewAll();
+  F.firstAs=q=>{if(F.load&&F.load.clear)F.load.clear();for(const k in D)delete D[k];Object.assign(D,NEW,q||{});if(F.data)F.data.first=D;};
+  F.arrive=game=>{if(F.asLife)F.asLife("exec");if(F.load)F.load.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,NEW,{came:true});if(F.data)F.data.first=D;F.anewAll();
     fresh={t:0};save();return{x:p.x,z:p.z};};
-
-  /* ---- WHAT SHE SAYS, AND WHERE. [where, line]: said once, in this order, when the car is there */
-  const ROAD=F.nellRoad=[
-    [(x,z)=>x>300,"Through the town, then left at the lights. ... That is the President's, yes. One may look. Keep off his grass, they are quick."],
-    [(x,z)=>x<196&&x>60&&z<-640,"The motel. Thirty for the small room. You will want that by dark."],
-    [(x,z)=>x<52&&z<-640,"The bank. And over there the pawnbroker. Mostly the same customers."],
-    [(x,z)=>x<60&&z>-560&&z<-120,"Since autumn there are men in the desert with a black kite on their cars. If you see smoke out east, go round."],
-    [(x,z)=>z>-60&&z<230,"If you want to earn: Holub. He sits in THE HIRING HALL in Southport, one till five. I never asked him what for."],
-    [(x,z)=>z>270&&z<450,"And there is an old lady on a rock, out west, past Westhaven. Vane. She likes a new face. God knows she sees few."],
-    [(x,z)=>z>470,"Rivergate. Wind your window up. It is the shop with the papers outside."]];
-  F.nellSays=(x,z,k)=>{for(let i=k||0;i<ROAD.length;i++)if(ROAD[i][0](x,z))return i;return -1;};
 
   // ---------------------------------------------------------------- the stop, drawn
   if(!window.THREE)return;
-  const THREE=window.THREE;let A=null,box=null;
+  let A=null;
   const stopPaint=L=>({conc:L.conc(0x9c978c),steel:L.paint(0x4c5559),green:L.paint(0x2f5a4c),cream:L.paint(0xd9cfb4),glass:L.glass(),wood:L.paint(0x7b6042),dark:L.paint(0x22262a),lamp:L.glow(0xffe2ae,1.1),red:L.paint(0x9c3a2c),paper:L.paint(0xd8d2c0)});
   // a coach shelter, open to the road (ry 0: the road lies north of it): three walls, a bench, a timetable, a lamp
   F.shelter=(A,x,z,ry,name,times)=>{
@@ -64,82 +51,67 @@
     const M=stopPaint(L);
     F.patch?.(A.root,[{x:S.x+9,z:S.z-1.6,w:42,d:8}],"slabs");
     F.shelter(A,S.x,S.z,0,"WHITE HOUSE ROAD","COACH   "+(F.coachTimes?F.coachTimes("W:E",3):"10.15"));
-    // the pole with the sign, a bin, a crate with yesterday's papers, tufts of grass at the wall
-    K.cyl("steel",-4.6,1.5,-1.2,.05,.05,3,8);b("red",-4.6,2.7,-1.2,.62,.62,.05);b("cream",-4.6,2.7,-1.235,.4,.12,.01);K.cyl("dark",3.6,.45,.5,.26,.22,.9,10);K.solid(3.3,3.9,.2,.8,0,.9);b("wood",-3.7,.22,.6,.7,.44,.5);b("paper",-3.7,.47,.6,.5,.08,.36,.2);
+    // the pole with the sign, a bin
+    K.cyl("steel",-4.6,1.5,-1.2,.05,.05,3,8);b("red",-4.6,2.7,-1.2,.62,.62,.05);b("cream",-4.6,2.7,-1.235,.4,.12,.01);K.cyl("dark",3.6,.45,.5,.26,.22,.9,10);K.solid(3.3,3.9,.2,.8,0,.9);
     F.finishPaint(K,M,{lamp:false,glass:false});
-    // the post for Rivergate, on the kerb
-    {const k=new O.Frame(new THREE.Group(),0,0,0,0);k.box("wood",0,.24,0,.8,.48,.56);k.box("paper",0,.52,0,.62,.1,.42,.1);k.box("paper",.06,.61,.02,.5,.08,.36,-.12);for(const s of [-.41,.41])k.box("dark",s,.32,0,.02,.06,.2);box=F.finishPaint(k,M,{});box.name="the post";box.userData.dynamic=true;box.traverse(o=>{o.matrixAutoUpdate=true;});box.position.set(S.x+13.4,.02,S.z-2.2);box.visible=false;A.root.add(box);}
     // (the coach itself, and every other stop it has: coach.js)
     if(F.coachSigns)try{F.coachSigns(A);}catch(e){console.error("[coach stops]",e);}
     if(C.markCollidersDirty)C.markCollidersDirty();
   };
-  // ---------------------------------------------------------------- Nell
-  const N=F.nell={ped:null,car:null,phase:"",t:0,said:0,k:0,off:0};
-  // A NEW LIFE: nobody and nothing of the last one stands about (each arrival had put another of her, and another truck, beside the first)
-  N.clear=()=>{const p=N.ped;if(p){if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A&&A.root,state:"idle"});p.inCar=null;if(p.dead)p.collected=true;if(C.cityUnpostNpc)C.cityUnpostNpc(p);}
-    for(const c of [N.car,R.car])if(c&&!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,said:0,k:0,off:0,in:false,has:false,hop:0,wait:false,home:null,lift:0,tell:0,fast:false,pause:0,call:0,hurt:false});if(box)box.visible=false;};
-  const shop=()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");};
-  // (nobody talks to her through the window)
-  F.inNells=(x,z)=>{const l=shop(),d=l&&F.doorIn(l.building);return !d||(x-d.x)*d.nx+(z-d.z)*d.nz>-.4;};
-  const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
-  const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.LatheGeometry([[.050,.146],[.066,.140],[.069,.10],[.066,0],[.058,-.10],[.055,-.138],[.040,-.146]].reverse().map(q=>new THREE.Vector2(q[0],q[1])),18),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;p.char.badArm=1;}};
+  // ---------------------------------------------------------------- the load
+  const N=F.load={ped:null,car:null,phase:"",t:0,off:0,hop:0,in:false,hunt:0,huntT:0},CASES=4,L=()=>C.loads,B=()=>C.boarding&&C.boarding.board?C.boarding:null;
+  N.left=()=>N.car&&L()?L().inCar(N.car).filter(b=>b.goods&&b.goods.of==="hers").length:0;
+  // A NEW LIFE: nobody and nothing of the last one stands about
+  N.clear=()=>{const p=N.ped;if(p){if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A&&A.root,state:"idle"});p.inCar=null;if(p.dead)p.collected=true;if(C.cityUnpostNpc)C.cityUnpostNpc(p);}drop();
+    if(R.car&&!R.car._scrapped&&C.cityScrapCar)C.cityScrapCar(R.car);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,off:0,hop:0,in:false,hunt:0,huntT:0,rolls:false});};
+  // the truck and what is in it, gone together
+  function drop(){const c=N.car;if(!c)return;if(L())for(const b of L().inCar(c))if(b.goods&&b.goods.of==="hers")L().gone(b);if(!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);N.car=null;}
+  // (he is spoken to by her: nobody else begins meanwhile, city/peds.js)
+  const ear=(p,n)=>{const e=C.cityEar;if(e)n?e.take(p,n):e.drop(p);};
+  const gate=()=>{const T=F.towns&&F.towns[RIVER],l=T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");return l&&l.building.door;};
   function meet(){
-    if(N.ped&&F.body.of("nell")===N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+15.2,S.z-1.0,F.same("nell",Object.assign({src:"first:nell",face:-Math.PI/2,archetype:"resident",kind:"civilian"},looks)));if(!p)return false;N.ped=p;dress(p,"stop");p.controlled=true;p.state="idle";p.speed=0;
-    if(!N.car||N.car._scrapped)N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;if(N.car)N.car._persist=true;if(box){box.position.set(S.x+13.4,.02,S.z-2.2);box.visible=true;}N.phase="wait";N.t=0;N.said=0;return true;
+    if(N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+17.5,S.z-1.0,{src:"first:load",face:-Math.PI/2,archetype:"resident",kind:"civilian",name:"Dana Marsh",gender:"f",age:36,outfit:"denim_jacket",wealth:.35,aggr:.25});if(!p)return false;N.ped=p;p.controlled=true;p.state="idle";p.speed=0;p.cash=Math.max(p.cash|0,S.fare);
+    const c=N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;
+    if(c){c._persist=true;if(L())for(let i=0;i<CASES;i++){const b=L().put(c.pos.x,.6,c.pos.z,{id:"medicine",of:"hers"});if(b&&!L().hand(b,c,L().place(c),0))L().gone(b);}}
+    N.phase="come";N.t=0;ear(p,64);return true;
   }
-  const sit=()=>{const p=N.ped,c=N.car;if(!p||!c||!C.npcLife||!C.carSeatPlacement)return false;const s=C.carSeatPlacement(c,"shotgun")||C.carSeatPlacement(c,"rearR");if(!s||!C.npcLife.attach(p,s.parent,s.anchor))return false;p.inCar=c;p.controlled=true;N.in=true;if(box){box.visible=false;N.has=true;}return true;};
-  const out=()=>{const p=N.ped,c=N.car;if(!p||!N.in)return;if(aboard()&&B()&&C.boarding.alight(p)){N.in=false;return;}if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A.root,state:"walk"});p.inCar=null;const h=c&&c.heading!=null?c.heading:0,x=(c?c.pos.x:p.pos.x)-Math.cos(h)*1.9,z=(c?c.pos.z:p.pos.z)+Math.sin(h)*1.9;p.pos.set(x,0,z);if(p.group){p.group.position.set(x,0,z);p.group.visible=true;}N.in=false;};
-  // round the truck, the door, and in beside him: the city's own way of getting into a car (city/boarding.js). Nobody
-  // else has her in the meantime: given to the street she took fright and ran off along the road
-  const B=()=>C.boarding&&C.boarding.board?C.boarding:null,aboard=()=>N.ped&&N.ped._cbzSeat&&N.ped._cbzSeat.veh===N.car;
-  function board(dt){
-    const m=N.ped,c=N.car,b=B();m.controlled=true;if(!b){if((N.hop=(N.hop||0)+dt)>2.1&&c.player)sit();return;}
-    if(aboard()){N.in=true;if(box){box.visible=false;N.has=true;}return;}if(m._cbzArc)return;if((N.hop=(N.hop||0)+dt)<1)return;N.hop=0;
-    if(Math.hypot(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<13)b.board(m,c,{slot:"shotgun",role:"partner",run:false});
-  }
-  const goHome=(x,z)=>{const p=N.ped;if(!p)return;p.controlled=false;if(C.cityPostStand)C.cityPostStand(p,{x,z,kind:"watch",relaxed:true,minStars:9,tag:"first:nell",radius:.8});};
-  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;(N.ped._calls=N.ped._calls||[]).push("Nell");N.hop=1;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
-  function robbed(){N.phase="robbed";D.nell="robbed";const c=N.car;if(c){c.owned=false;c.stolen=true;}say(N.ped,"That is my truck! That is MY TRUCK!",5);if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(N.ped)goHome(S.x+1,S.z-.6);save();}
-  function there(){
-    N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&F.doorIn(l.building);if(d)N.home=[d.x-d.nx*1.1,d.z-d.nz*1.1];
-  }
-  function nellTick(dt){
-    const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||!m)return;if(m.dead){if(N.phase!=="over"){N.phase="over";D.nell="dead";if(c&&!c.player)c.owned=false;save();}return;}
-    N.t+=dt;const d=Math.hypot(m.pos.x-p.x,m.pos.z-p.z);
-    if(N.phase==="wait"){
-      if(m.group&&d<30)m.group.rotation.y=Math.atan2(p.x-m.pos.x,p.z-m.pos.z);
-      if(c&&c.player){robbed();return;}
-      if(N.said===0&&N.t>3.2&&d<14){N.said=1;say(m,"You. Can you drive?",4);}else if(N.said===1&&N.t>10&&d<14){N.said=2;say(m,"My hand is in plaster and the post will not walk to Rivergate. Sixty dollars. It is ten minutes.",6.5);}else if(N.said===2&&d>34&&N.t>16){N.said=3;say(m,"Suit yourself. There is not another coach till tomorrow.",4.5);}
-      // she does not stand there for ever: at noon somebody else drives her
-      if(hour()>12.5&&hour()<22&&d>120){N.phase="over";D.nell="met";D.ride=day();save();if(C.cityUnpostNpc)C.cityUnpostNpc(m);if(c&&!c.player&&C.cityScrapCar)C.cityScrapCar(c);if(box)box.visible=false;}return;
+  const aboard=()=>N.ped&&N.ped._cbzSeat&&N.ped._cbzSeat.veh===N.car,seat=()=>aboard()&&N.ped._cbzSeat.id;
+  function out(){const p=N.ped;N.in=false;if(aboard()&&B())B().alight(p);}
+  // round the truck, the door, and in: the city's own way of getting into a car (city/boarding.js)
+  function board(dt,slot){const m=N.ped,c=N.car,b=B();m.controlled=true;if(!b||m._cbzArc)return;if((N.hop+=dt)<1)return;N.hop=0;if(Math.hypot(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<13)b.board(m,c,{slot,role:slot==="driver"?"driver":"partner",run:true});else if(C.cityErrand)C.cityErrand.go(m,c.pos.x,c.pos.z,true);}
+  // she takes the wheel, and is gone
+  function goes(word,why){const m=N.ped;ear(m,0);if(word)say(m,word,3);N.phase="off";N.t=0;N.hop=1;N.rolls=false;N.in=false;if(why)D.load=why;D.ride=day();if(N.car&&!N.car.player)N.car.owned=false;save();}
+  function robbed(){const c=N.car,n=N.left();N.phase="over";D.load="robbed";D.ride=day();if(c){c.owned=false;c.stolen=true;}say(N.ped,"That's my truck! Stop!",4);if(aboard())out();if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(C.wants&&C.wants.owes)C.wants.owes(200+n*240,"That truck wasn't yours.",2,.7);save();}
+  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;ear(m,0);N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+" now. The rest at the gate.",3);save();};
+  F.loadNo=()=>{if(N.phase==="ask")goes("Then get out of my way.","left");};
+  function loadTick(dt){
+    const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||N.phase==="over"||!m)return;N.t+=dt;const d=Math.hypot(m.pos.x-p.x,m.pos.z-p.z);
+    if(m.dead){N.phase="over";D.load="dead";if(c&&!c.player)c.owned=false;save();return;}
+    if(!c||c.dead||c.exploded||c._scrapped||c._sold){if(aboard())out();N.phase="over";D.load="wreck";m.controlled=false;if(c&&c._sold)robbed();else say(m,"You idiot! Do you know what that was worth?",4);save();return;}
+    if(N.phase==="come"||N.phase==="ask"){
+      if(c.player){robbed();return;}if(m.rage||C.cityErrand.flees(m)||m.restraint){N.phase="over";m.controlled=false;D.load="left";save();return;}
+      if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;ear(m,42);say(m,"Two men want my truck. Drive it to Rivergate. "+$(S.fare)+".",5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
+      if(m.group)m.group.rotation.y=Math.atan2(p.x-m.pos.x,p.z-m.pos.z);if(N.t>40||d>14)goes("Forget it. I drive myself.","left");return;
     }
     if(N.phase==="go"){
-      if(!c||c.dead||c.exploded||c._scrapped||c._sold){out();if(c&&c._sold)robbed();else{N.phase="over";say(m,"Thirty years I had that truck.",5);D.nell="wreck";save();}return;}
-      if(N.in&&m._cbzSeat==null&&B())N.in=false;                                              // (he got out for a moment and she with him)
-      if(!N.in){board(dt);if(c.player&&!m._cbzArc&&!aboard()&&d>26){robbed();return;}if(c.player&&!N.in&&Math.abs(c.v||0)>2&&!N.wait){N.wait=true;say(m,"Wait. WAIT! I am not in yet!",3);}if(!N.in)return;}
+      if(N.in&&!m._cbzSeat)N.in=false;if(!N.in){if(aboard())N.in=true;else{board(dt,"shotgun");if(c.player&&!m._cbzArc&&d>26){robbed();return;}return;}}
       // (he got in on her side: he is the one who drives)
       if(c.player&&C.carSeats&&C.carSeats.seatOf&&C.citySeatShift&&C.carSeats.seatOf(c,C.player)&&C.carSeats.seatOf(c,C.player)!=="driver")C.citySeatShift({to:"driver",quiet:true});
-      // he has got out and left her sitting there: she calls after him, twice, and then she does not wait
-      if(!c.player){N.off+=dt;if(C.player.dead||C.player._cityArrested)N.hurt=true;if(N.in&&d>5&&N.off>9&&!N.call){N.call=1;say(m,"Hello? ... It does not drive itself.",4);}else if(N.in&&N.off>40&&N.call===1){N.call=2;say(m,"I am sitting in the middle of the road here!",4);}
-        if(N.off>70){out();c.owned=false;N.phase="left";N.t=0;D.nell=N.hurt?"met":"left";D.ride=day();if(!N.hurt)say(m,"I could have walked by now.",5);save();}return;}N.off=0;N.call=0;
-      const reads=!!(C.controls&&C.controls.open&&C.controls.open());if(reads)N.pause=Math.max(N.pause||0,1.2);   // (she waits until he has read how one drives)
-      const x=c.pos.x,z=c.pos.z;if((N.pause=(N.pause||0)-dt)<=0){const i=F.nellSays(x,z,N.k);if(i>=0){N.k=i+1;N.pause=9;say(m,ROAD[i][1],6.5);}}
-      const v=Math.abs(c.v||0);if(v>34&&!N.fast&&!reads){N.fast=true;N.pause=5;say(m,"It is post. It is not a heart.",3.5);}
-      const l=shop(),q=l&&l.building.door;if(q&&Math.hypot(x-q.x,z-q.z)<21&&v<1.4)there();return;
+      const M=F.roadmen,v=Math.abs(c.v||0);if(M&&/hold|take/.test(M.mode))N.off=0;
+      if(!c.player){N.off+=dt;if(N.off>12&&d>7&&!/hold|take|fight/.test(M&&M.mode||"")){goes("Then I drive myself.","left");}return;}N.off=0;
+      // the two men: behind him on the open road, once he is under way, and once more if he shook them off
+      if(M&&M.follow&&!M.mode&&v>7&&N.hunt<2&&N.left()&&(N.huntT-=dt)<=0){N.huntT=1;const q=M.road(p,c.heading||0);if(q&&M.follow(q)){N.hunt++;N.huntT=45;say(m,N.hunt>1?"There they are again!":"That's them, behind us. Don't stop.",3.6);}}
+      const q=gate();if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)<21&&v<1.4){const n=N.left(),w=Math.round((S.fare-S.now)*n/CASES);if(w)pay(w);goes(n===CASES?$(w)+". You never saw me.":n?$(w)+". That's for what is left.":"They got it. Then there's nothing to pay you with.",n?"done":"lost");}return;
     }
-    // LEFT IN THE ROAD: to the kerb, where the coach stops for somebody it has known for thirty years. What stands about of hers she sends for
-    if(N.phase==="left"){
-      if(m._cbzArc||m._cbzSeat)return;
-      if(c&&c.player){if(d<16&&N.t<90&&!m._cbzArc){if(m._post&&C.cityPostRelease)try{C.cityPostRelease(m,"done");}catch(e){}N.phase="go";N.off=0;N.call=0;N.hop=1;D.nell="";c.owned=true;save();say(m,"Oh. Now he is in a hurry.",4);}else{robbed();N.phase="over";}return;}
-      if(!N.kerb){const h=c&&c.heading||0,s=c?5.2:0;N.kerb=[m.pos.x-Math.cos(h)*s,m.pos.z+Math.sin(h)*s];goHome(N.kerb[0],N.kerb[1]);}
-      if(N.t>6&&N.call<3&&d<14){N.call=3;say(m,"The coach stops for me wherever I stand. You it takes at a stop, for twelve dollars.",4.5);}
-      if(N.t>15&&d>26&&(!C.leave||C.leave.unseen(m.pos))){N.phase="over";N.kerb=null;if(C.cityUnpostNpc)C.cityUnpostNpc(m);N.ped=null;}return;}
-    if(N.phase==="there"){if(N.home&&!m._cbzArc&&!m._cbzSeat){goHome(N.home[0],N.home[1]);N.home=null;}if(c&&c.owned&&!c._scrapped){const l=shop(),q=l&&l.building.door;if(!c.player){c.owned=false;c.stolen=false;}else if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)>45){robbed();N.phase="over";}}
-      if(N.t>25&&Math.hypot(m.pos.x-p.x,m.pos.z-p.z)>12&&(!C.leave||C.leave.unseen(m.pos))){N.phase="over";if(C.cityUnpostNpc)C.cityUnpostNpc(m);N.ped=null;}}
+    if(N.phase==="off"){
+      if(c.player){if(N.t>25||Math.hypot(c.pos.x-(N.at?N.at.x:c.pos.x),c.pos.z-(N.at?N.at.z:c.pos.z))>45){N.at=null;robbed();}else if(!N.at)N.at={x:c.pos.x,z:c.pos.z};return;}N.at=null;
+      if(!N.rolls){if(seat()==="driver"&&!m._cbzArc){N.rolls=true;c.npcDriver=m;m.inCar=c;c.abandoned=false;const h=c.heading||0;if(F.roadmen&&F.roadmen.roll)F.roadmen.roll(c);if(C.cityRouteDrive)C.cityRouteDrive(c,{mode:"goto",goalX:p.z>-100?2400:-1200,goalZ:p.z>-100?600:-620,topV:18,offRoadTopV:9,allowOffRoad:true,stopDist:6,dirty:true});N.h=h;}else if(aboard()&&!m._cbzArc){if((N.hop+=dt)>1){N.hop=0;B()&&B().alight(m);}}else board(dt,"driver");}
+      const e=Math.hypot(c.pos.x-p.x,c.pos.z-p.z);if(e>(N.rolls?150:60)&&(!C.leave||C.leave.unseen(c.pos))&&(aboard()||C.leave&&C.leave.unseen(m.pos))||N.t>200&&e>60){N.phase="over";if(C.cityUnpostNpc)C.cityUnpostNpc(m);N.ped=null;drop();}
+    }
   }
 
   // ---------------------------------------------------------------- Ray, and a car
-  const R=F.ray={ped:null,car:null,post:false,bar:false,find:0},HE=()=>F.same("ray",{name:"Ray",gender:"m",age:34,outfit:"tracksuit",wealth:.3,aggr:.2});
+  const R=F.ray={ped:null,car:null,post:false,bar:false,find:0,no:-9,said:-9},HE=()=>F.same("ray",{name:"Ray",gender:"m",age:34,outfit:"tracksuit",wealth:.3,aggr:.2});
   const motel=()=>{const q=F.places[RIVER];let b=null,bd=420;for(const m of C.cityMotels?C.cityMotels():[]){const d=m.lot&&m.lot.building&&m.lot.building.door;if(!d)continue;const e=Math.hypot(d.x-q[1],d.z-q[2]);if(e<bd){bd=e;b=d;}}return b;};
   F.rayPrice=cash=>Math.max(60,Math.min(450,Math.floor(cash*.92/5)*5));
   function ray(){
@@ -152,7 +124,8 @@
     if(!C.cityStaffPost)return;const b=(()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE PORTCULLIS");})();if(b&&C.interiorDoorPost){const q=C.interiorDoorPost(b.building,4,1.8)||C.interiorDoorPost(b.building,3.2,-1.8);if(q){R.bar=true;C.cityStaffPost({venue:"first",id:"first:ray2",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"hustler",alive:()=>{const h=hour();return(h>=19||h<1)&&!!(D.ray&&D.ray.hot&&!D.ray.even)&&!(D.tale&&(D.tale.s!=="paid"||D.tale.day===day()));},opts:F.same("ray",Object.assign({occlusion:true},HE())),after:p=>{R.ped=F.part(p);}});}}
   }
   function rayTick(dt){
-    if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos;
+    if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos,he=R.ped;
+    if(he&&!he.dead&&he.pos&&R.car&&!(D.ray&&D.ray.sold!=null)&&R.said!==day()&&!C.player.driving&&Math.hypot(he.pos.x-p.x,he.pos.z-p.z)<4){R.said=day();say(he,"That one. "+$(F.rayPrice(g.cash||0))+". Don't ask whose.",4);}
     if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<(C.sight?C.sight().far+60:150)&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.sightMayStand||C.sightMayStand(R.lot.x,R.lot.z,3,R.wait=(R.wait||0)+dt)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
     // somebody in uniform looks at the number plate
     const c=R.car,q=D.ray;
@@ -163,61 +136,31 @@
   }
 
   // ---------------------------------------------------------------- what one can say
+  const sells=()=>!!R.car&&!(D.ray&&D.ray.sold!=null)&&R.no!==day()&&R.said===day();
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(m,px,pz,r)=>m&&!m.dead&&!m._gone&&m.pos&&!(m.ko>0)&&!m.rage&&Math.hypot(m.pos.x-px,m.pos.z-pz)<r;
     F.fixtures({id:"first-hour",kind:"firsthour",prio:10,
-      list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2)&&F.inNells(px,pz))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
-        if(D.post===1&&box&&box.visible&&Math.hypot(box.position.x-px,box.position.z-pz)<2.6)o.push({who:"box",x:box.position.x,y:.6,z:box.position.z});return o.length?o:null;},
-      reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with a truck",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
+      list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="ask"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
+return o.length?o:null;},
+      reach:()=>5,dot:()=>-.2,name:()=>"",
       verbs:[
-        {id:"first-yes",slot:"e",prio:13,label:()=>"I can drive",canShow:r=>r.who==="ask",onSelect:()=>F.nellYes()},
-        {id:"first-post",slot:"e",prio:12,label:()=>"Anything to fetch?",canShow:r=>r.who==="nell"&&!D.post,onSelect:r=>{if(D.nell==="robbed"){say(r.ped,"You. ... Buy something or get out.");return;}if(D.nell==="wreck"){say(r.ped,"On what? You drove it into a wall.");return;}if(D.nell==="sold"){say(r.ped,"Not by you.");return;}if(D.nell==="cold"){say(r.ped,"Somebody else fetches it now.");return;}if(D.nell==="left"){if(D.ride===day()||hour()>14){say(r.ped,"You have some nerve. Not today.");return;}D.post=1;D.fare=30;save();say(r.ped,"You left me sitting at a crossing with forty letters. ... The post is at the stop by half past ten. Thirty, this time. And I count them.",6.5);return;}if(D.ride===day()||hour()>14){say(r.ped,"Tomorrow. The coach comes at a quarter past ten.");return;}D.post=1;save();say(r.ped,"The post is at the stop in Juniper by half past ten. Forty-five. In whatever you drive.",5);}},
-        {id:"first-give",slot:"e",prio:12,label:()=>"Here is the post",canShow:r=>r.who==="nell"&&D.post===2,onSelect:r=>{const n=D.fare||45,made=D.nell==="left";D.post=null;D.fare=null;D.ride=day();if(made||D.nell==="met")D.nell="friend";save();pay(n);say(r.ped,made?"Forty. I counted. ... Thirty. So you do arrive, now and then.":"Not even wet. Forty-five.");}},
-        // whoever has no car: hers, for the day
-        {id:"first-truck",slot:"q",prio:11,label:()=>"I have no car",canShow:r=>r.who==="nell"&&D.post===1&&D.truck==null&&/friend|met/.test(D.nell)&&!mine(),onSelect:r=>{F.nellLends();save();say(r.ped,"Then take mine, it is outside. It pulls to the right. I want it back tonight.",5.5);}},
-        {id:"first-back",slot:"q",prio:11,label:()=>"Your truck is outside",canShow:r=>r.who==="nell"&&D.truck!=null&&D.post==null&&(D.truck!==day()||hour()>(D.lent||0)+.7)&&home(N.car),onSelect:r=>{got();say(r.ped,"So it is. With all its wheels.");}},
-        {id:"first-who",slot:"q",prio:9,label:()=>"Who pays around here?",canShow:r=>r.who==="nell"&&D.nell==="friend",onSelect:r=>{N.tell=(N.tell||0)+1;say(r.ped,["Holub. THE HIRING HALL, Southport. One till five.","The old lady on Vane Rock pays in kindness. It is a currency. The road goes when the tide comes, six o'clock.","Somebody in this town pays for everything. That is what is wrong with it.","There are two parties a week at a house south of Southport. In a good suit one eats for nothing."][(N.tell-1)%4],5.5);}},
-        {id:"first-box",slot:"e",prio:12,label:()=>"Take the post",canShow:r=>r.who==="box",onSelect:()=>{D.post=2;box.visible=false;save();}},
-        {id:"first-buy",slot:"e",prio:12,label:()=>"That one, "+$(F.rayPrice(g.cash||0)),canShow:r=>r.who==="ray"&&!!R.car&&!(D.ray&&D.ray.sold!=null),onSelect:r=>{const n=F.rayPrice(g.cash||0);if((g.cash||0)<n||!take(n)){say(r.ped,"Come back with sixty.");return;}D.ray={sold:day(),paid:n};if(R.car){R.car.owned=true;R.car.stolen=false;R.car._persist=true;}save();say(r.ped,"Goes like a dream. The papers come by post.",4.5);}},
-        {id:"first-money",slot:"e",prio:12,bad:true,label:()=>"My money",canShow:r=>r.who==="ray"&&!!(D.ray&&D.ray.hot&&!D.ray.even),onSelect:r=>{const q=D.ray,gun=!!(C.cityHasGun&&C.cityHasGun());if(!gun&&q.asked!==day()){q.asked=day();save();say(r.ped,"What money? ... Who are you?");return;}q.even=true;save();pay(gun?q.paid+80:q.paid);say(r.ped,gun?"All right! All right. And what I have on me. Take it.":"You are a bore, you know that? Here.",4);}},
+        {id:"load-yes",slot:"e",prio:14,label:()=>"Accept",canShow:r=>r.who==="ask",onSelect:()=>F.loadYes()},
+        {id:"load-no",slot:"q",prio:13,label:()=>"Reject",canShow:r=>r.who==="ask",onSelect:()=>F.loadNo()},
+        {id:"ray-yes",slot:"e",prio:12,label:()=>"Accept",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{const n=F.rayPrice(g.cash||0);if((g.cash||0)<n||!take(n)){say(r.ped,"Come back with sixty.");return;}D.ray={sold:day(),paid:n};if(R.car){R.car.owned=true;R.car.stolen=false;R.car._persist=true;}save();say(r.ped,"Don't let a policeman look at it for long.",4);}},
+        {id:"ray-no",slot:"q",prio:11,label:()=>"Reject",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{R.no=day();say(r.ped,"Your feet.",2.4);}},
+        {id:"first-money",slot:"e",prio:12,bad:true,label:()=>"My money",canShow:r=>r.who==="ray"&&!!(D.ray&&D.ray.hot&&!D.ray.even),onSelect:r=>{const q=D.ray,gun=!!(C.cityHasGun&&C.cityHasGun());if(!gun&&q.asked!==day()){q.asked=day();save();say(r.ped,"What money? Who are you?");return;}q.even=true;save();pay(gun?q.paid+80:q.paid);say(r.ped,gun?"All right! Take it. Take all of it.":"Here. Now leave me alone.",4);}},
       ]});
   }
-  // she stands in her shop, every day from eight to seven
-  let kept=false;function keep(){const l=shop();if(kept||!l||!C.interiorDoorPost||!C.cityStaffPost)return;const q=C.interiorDoorPost(l.building,3,1.7)||C.interiorDoorPost(l.building,3.4,-1.7)||C.interiorDoorPost(l.building,4.4,0);if(!q)return;kept=true;C.cityStaffPost({venue:"first",id:"first:nell",x:q.x,z:q.z,face:q.face,near:60,far:120,job:null,archetype:"resident",alive:()=>{const h=hour();return(h>=8&&h<19||!!(F.fifthLamp&&F.fifthLamp()))&&/friend|robbed|left|met|wreck|sold|cold/.test(D.nell)&&(N.phase==="over"||!N.phase||N.phase==="robbed"&&D.ride!==-9)&&F.body.may("nell","shop");},opts:F.same("nell",Object.assign({occlusion:true,kind:"civilian"},looks)),after:p=>{N.keep=p;dress(p,"shop");}});}
-
-  /* HER TRUCK FOR A DAY. It stands before the shop, or is put there where nobody looks; it is his till the night,
-     and at half past seven in the morning she looks out of the window. There: well. Not there: he has stolen it. */
-  const R2={t:0},door=()=>{const l=shop();return l&&l.building.door;},home=c=>{const d=door();return !!(d&&c&&!c._scrapped&&!c.dead&&!c.exploded&&!c.player&&c.pos&&Math.hypot(c.pos.x-d.x,c.pos.z-d.z)<70);};
-  // (has he one of his own about? her truck is for somebody who came on foot)
-  F.nellLends=()=>{if(mine())return false;D.truck=day();D.lent=hour();D.back=null;R2.t=0;return true;};
-  const mine=()=>{const p=C.player.pos;return (C.cityCars||[]).some(c=>c&&c!==N.car&&(c.owned||c===R.car&&D.ray&&!D.ray.hot)&&!c.dead&&c.pos&&Math.hypot(c.pos.x-p.x,c.pos.z-p.z)<60);};
-  function got(b){D.truck=null;D.back=b||null;if(N.car){N.car.owned=false;N.car.stolen=false;}save();}
-  function truckTick(t){
-    const p=C.player.pos,k=N.keep;
-    if(D.back&&D.nell!=="friend")D.back=null;if(D.back&&k&&!k.dead&&!k._gone&&Math.hypot(k.pos.x-p.x,k.pos.z-p.z)<4.5){D.back=null;save();say(k,"It was outside this morning. I looked before I put the kettle on.",5);}
-    // (left somewhere, she has it fetched)
-    if(D.truck==null){const c=N.car;if(c&&!c.player&&!c._scrapped&&N.phase==="over"&&/left|met/.test(D.nell)&&!home(c)&&Math.hypot(c.pos.x-p.x,c.pos.z-p.z)>60&&(!C.leave||C.leave.unseen(c.pos))){N.car=null;c._persist=false;if(C.cityScrapCar)C.cityScrapCar(c);}return;}
-    let c=N.car;if(c&&c._scrapped)c=N.car=null;
-    if(!c){const d=door(),q=d&&F.kerbAt&&F.kerbAt(RIVER,"GATE NEWS & TOBACCO");if(!q||Math.hypot(d.x-p.x,d.z-p.z)>150)return;
-      for(const s of [0,7,-7,14,-14,22,-22]){const x=q.x+q.fx*s,z=q.z+q.fz*s;if((R2.t<20&&C.npcMintSafe&&!C.npcMintSafe(x,z,9))||(C.cityCars||[]).some(o=>o&&!o.dead&&o.pos&&Math.hypot(o.pos.x-x,o.pos.z-z)<6))continue;c=N.car=C.cityAddParkedCar?C.cityAddParkedCar(x,z,Math.atan2(q.fx,q.fz),{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;if(c)c._persist=true;break;}
-      R2.t+=t;if(!c)return;}
-    if(D.truck===day()||hour()<7.5){if(!c.owned&&!c._sold){c.owned=true;c.stolen=false;}return;}
-    // the morning after
-    if(home(c)){got(true);return;}
-    D.truck=null;c.owned=false;if(c.dead||c.exploded)D.nell="wreck";else{D.nell="robbed";c.stolen=true;}save();
-  }
-
   let acc=0,loaded=false;
   if(C.onUpdate)C.onUpdate(41.86,dt=>{
     if(!A||!C.player||g.mode&&g.mode!=="city"||g.state&&g.state!=="playing")return;dt=Math.min(dt||0,.1);
-    if(!loaded&&F.data){loaded=true;if(F.data.first&&F.data.first!==D&&!fresh)Object.assign(D,F.data.first);F.data.first=D;if(C.cityStaffVenue)C.cityStaffVenue("first",{stations:3,note:"Nell and Ray"});}
+    if(!loaded&&F.data){loaded=true;if(F.data.first&&F.data.first!==D&&!fresh)Object.assign(D,F.data.first);F.data.first=D;if(C.cityStaffVenue)C.cityStaffVenue("first",{stations:3,note:"Ray"});}
     if(fresh){
-      // the first frame: the coach at the kerb, she by her truck, and he looks across the meadow at the white house
+      // the first frame: the coach at the kerb, a truck behind it, and he looks across the meadow at the white house
       if(fresh.t===0){if(F.coach&&F.coach.first)F.coach.first(4.5);meet();const p=C.player.pos,y=Math.atan2(770-p.x,-930-p.z);if(C.cam){C.cam.yaw=y+Math.PI;C.cam.pitch=.04;}if(C.playerChar)C.playerChar.group.rotation.y=y;}
       fresh.t+=dt;if(fresh.t>.6){meet();fresh=null;}
     }
-    nellTick(dt);if((acc+=dt)<.5)return;const t=acc;acc=0;wire();keep();rayTick(t);truckTick(t);
-    if(D.post===1&&box&&!box.visible&&hour()>=10.3&&hour()<18){box.position.set(S.x+3.2,.02,S.z-1.6);box.visible=true;}
+    loadTick(dt);if((acc+=dt)<.5)return;const t=acc;acc=0;wire();rayTick(t);
   });
 })(window.CBZ);

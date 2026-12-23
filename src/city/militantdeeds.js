@@ -129,7 +129,7 @@
 
   // ---- WHO IS IN THE CAGE --------------------------------------------------------------------
   const HELP = ["Hey! Over here. Quiet!", "Please. There's a lock on it. Hurry.", "They want money from my wife. Get me out."];
-  /* `who`: a man with a name (src/frontier/desert_road.js) { opts, job, help: [...], after(ped), free(ped) }. Nobody buys him out, and
+  /* `who`: a man with a name (src/frontier/captives.js) { opts, job, help: [...], after(ped), free(ped) }. Nobody buys him out, and
      who breaks his lock has him along in that story's way, not in follow()'s. */
   function hold(c, who) {                                                  // somebody they took off the road
     const q = goods(c); if (c.dead) return null; if (q.captive && who && !q.captive.who && !q.captive.free) { if (q.captive.post) q.captive.post.lost = true; q.captive = null; }

@@ -1,4 +1,4 @@
-/* tools/night-page.js — ONE EVENING AND ONE NIGHT, SEVEN TO SEVEN, by hands and feet, in the real page (as tools/frontier-play-page.js plays the first hour).
+/* tools/night-page.js — ONE EVENING AND ONE NIGHT, SEVEN TO SEVEN, by hands and feet, in the real page.
    One expression that returns JSON (await it), on a phone: index.html?mode=city&frontier=1&seed=90210, after PLAY. Every call plays the NEXT station and stands still there for the picture. Call it till it answers {done:true}.
      window.__nw = "restart"   begin again (it sets itself back to null)
    He walks with the keys, looks with the camera and presses what is on the glass. Set by hand, and said each time in "helped" or "cut": he is brought to the town, somebody of that town is shot in the afternoon before his eyes (not by him: the law would hunt him all evening), the clock between the stations.

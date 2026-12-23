@@ -275,6 +275,7 @@
     if (p.controlled || p.companion || p.recruited || p.vagrant || p._crowd || p._parked || p.inCar || p.enterT > 0) return false;
     if ((p.npcWanted | 0) || p.bounty || p.rage || p.surrender || p.reportState || p.approach || p.ko > 0) return false;
     if (p.isFamily || p.protectGang || p._clubLine || p._clubGoingIn || p.hostage || p.kidnapped) return false;
+    if (CBZ.npcLife && CBZ.npcLife.placed && CBZ.npcLife.placed(p)) return false;        // (somebody with a part of his own: millionaires.js asks the same)
     if (!unseen(p.pos.x, p.pos.z)) return false;   // never morph anyone in view
     return true;
   }

@@ -70,8 +70,7 @@
   /* A tower has one street door for the shop at its foot and for everybody over it: that one is not the shop's to lock.
      Its floor goes dark and its keeper goes home like the others. */
   function locks(l) { const b = l.building; return keeps(l) && !!b.doors && b.doors.length > 0 && (b.storeys | 0) < 4; }
-  function lamp(l) { const F = CBZ.frontier; return !!(F && F.fifthLamp && l.building.name === "GATE NEWS & TOBACCO" && safe(F.fifthLamp, false)); }      // (she sits up behind it that night, and has visitors: src/frontier)
-  function open(l) { return CBZ.cityShopOpenNow ? !!CBZ.cityShopOpenNow(l) || lamp(l) : true; }
+  function open(l) { return CBZ.cityShopOpenNow ? !!CBZ.cityShopOpenNow(l) : true; }
   function lives(l) { const H = CBZ.household; return !!(H && H.over && (l.building.storeys | 0) > 1 && safe(function () { return H.over(l) !== null; }, false)); }      // (his flat is over it)
   function shut(l) { const r = R.get(l); return r ? r.shut : keeps(l) && !open(l); }
   function dark(l) { const r = R.get(l); return r ? r.dark && !r.up : keeps(l) && !open(l); }

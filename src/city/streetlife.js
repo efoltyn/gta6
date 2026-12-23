@@ -2287,7 +2287,9 @@
     if (!ped || ped.dead || (ped.ko || 0) > 0) return true;
     const s = ped.state;
     if (s && s !== "walk" && s !== "idle" && s !== "chat") return true;
-    return !!(ped.rage || ped.controlled || ped.companion || ped.recruited || ped.restraint || ped.inCar || ped.enterT > 0 ||
+    // (_recKeep: somebody has asked for him whole, peds.js cityPersonWake. The woman who wanted her husband dead was put away at twenty-five metres
+    // and her body lent to somebody else, and he who came for the money found nobody)
+    return !!(ped.rage || ped._recKeep || ped.controlled || ped.companion || ped.recruited || ped.restraint || ped.inCar || ped.enterT > 0 ||
       ped._clubLine || ped._clubGoingIn || (ped.poseCower || 0) > 0 || ped.surrender || (ped.alarmed || 0) > 3.5 || ped.vendor);
   }
   function paintRig(ped, look) {

@@ -319,6 +319,9 @@
   // ---- casting a tycoon ----------------------------------------------------
   function castTycoon(p, def) {
     if (isChildPed(p)) return;
+    // (what he had and did before: he gets it back when the part goes to somebody else. The same accountant was cast three times in half a minute,
+    // and carried the last one's money and trade about with him)
+    p._milliWas = { cash: p.cash | 0, job: p.job, wealth: p.wealth, vals: p.valuables };
     p._milli = def;
     p._milliTitle = def.title;
     p._milliBag = ri(def.bag[0], def.bag[1]);     // the fortune you shake them down for
@@ -470,6 +473,7 @@
       p._milli = null; p._milliTitle = null; p._milliBag = 0; p._milliTagText = null; p._milliTagMat = null;
       restoreFit(p);
       p.archetype = "resident"; p.affluent = false; p.state = "walk"; p.path = null; p.pause = 0.4 + rng();
+      const was = p._milliWas; if (was) { p.cash = Math.min(p.cash | 0, was.cash); p.job = was.job; p.wealth = was.wealth; if (p.valuables && p.valuables.length) p.valuables = was.vals || []; p._milliWas = null; }
       p._lvlShown = -1; p._lvlMat = null; p._drip = null; p._dripKey = null;
       p._officeAt = null;                              // stop parking him; back to street life
       if (p.pos && p.pos.y > 0.1) p.pos.y = 0;         // drop off any upper slab so he doesn't float

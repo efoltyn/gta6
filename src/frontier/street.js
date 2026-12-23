@@ -249,7 +249,7 @@
   {const was=C.speechGate,scared=p=>p.alarmed>0||p.fear>25||p.ko>0||!!p.rage||!!p.restraint||p.maxHp>0&&p.hp<p.maxHp*.75||/flee|fight|surrender/.test(p.state||"");
     C.speechGate=(p,o)=>p&&p._part&&!p._says&&!scared(p)?false:typeof was==="function"?was(p,o):true;}
   /* WHAT A PERSON OFFERS HANGS ON THE PERSON. registerFixtures is for things: a finger on somebody's body
-     asks the body, and what stood beside it as a thing of its own (Nell's "I can drive") was never found on
+     asks the body, and what stood beside it as a thing of its own (somebody's Accept) was never found on
      a phone. So a row of `list` with a `ped` puts its verbs on him, once, before the street's own; the rest
      stay things. The verbs still get the row: it is asked for again where he stands. On a phone they are the
      first in the bar by the thumb (`offer`: city/interactions.js).                                          */
