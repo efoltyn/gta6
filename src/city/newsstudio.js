@@ -48,21 +48,28 @@
    calls and triangles of the last studio picture (from the renderer) and the
    set's own counts.
 
-   THE PICTURE (one for every TV): two 512x288 WebGLRenderTargets, ping-
-   ponged. Each frame draws (1) the content, which is the studio, or the REAL
-   CITY seen from a field camera on a kerb near the player (a "field report"),
-   or nothing (the weather map is a full-frame graphic), then (2) newsroom's
-   overlay canvas (bug, lower third, headline, bottom line) on a screen quad
-   on top. The TV material then samples the target just drawn. Ping-pong is
-   why a TV inside a field shot never samples the target being written.
+   THE PICTURE (one for every TV): two 640x360 WebGLRenderTargets, ping-
+   ponged. Each frame draws, one over the other,
+     (1) what is behind: the studio with its anchor ("anchor"), or the REAL
+         CITY from a field camera on a kerb ("field"), or a canvas of the
+         channel's own (o.under: the weather map, a place from the air);
+     (2) whoever stands before it (o.stand: "reporter", "weather"): a person of
+         the game in a scene of their own, lit by the hour of the place, so the
+         reporter is in the picture of the street and never in the street;
+     (3) the channel's furniture: its overlay canvas, and the crawl, a strip
+         that slides without being painted again (o.strip).
+   The TV material then samples the target just drawn. Ping-pong is why a TV
+   inside a field shot never samples the target being written.
 
-   WHO DECIDES WHEN: city/newsroom.js. It calls render() only while a screen
-   is ON SCREEN and within 40 m, at 8 fps (anchor) or 5 fps (field). This file
-   never ticks on its own.
+   A PHONE THAT CANNOT DRAW THE STREET TWICE gets the street as it stood: one
+   picture of it a report (S.still), and the reporter moves in front of that.
+
+   WHO DECIDES WHEN: city/television.js. This file never ticks on its own.
 
    PUBLIC: CBZ.newsStudio = { ok, prepare(overlayTex) -> can it be drawn yet?,
-     render(shot, overlayTex, dt), say(text),
-     framing(kind), field(), fieldSpot, texture(), audit() }
+     render(shot, overlayTex, dt, {under, stand, strip}), say(text),
+     framing(kind), field(at), fieldSpot, stand(who) -> is he there yet?,
+     texture(), audit() }
 ============================================================ */
 (function () {
   "use strict";
@@ -70,7 +77,7 @@
   const THREE = window.THREE;
   if (!CBZ || !THREE) return;
 
-  const RW = 512, RH = 288;
+  const RW = 640, RH = 360;
   const VFOV = 26;                       // the studio lens (deg, vertical)
   const FIELD_FOV = 52;
   const FIELD_FAR = 320;
@@ -929,7 +936,7 @@
 
   /* THE STUDIO COMES IN PIECES. The first television in view built it, took the wall's
      picture of the city and drew the lot into a texture with ten programs nobody had
-     asked for: 3.9 s in one frame (2026-12-22, looks/r49/prog, frame 286). newsroom.js
+     asked for: 3.9 s in one frame (2026-12-22, looks/r49/prog, frame 286). television.js
      asks prepare() once a tick now and keeps its flat picture until that says yes: a
      piece of the building a call, then the programs, and the first picture when they
      are linked. render() by itself still builds what is left of it at once. */
@@ -971,14 +978,19 @@
         rt.texture.generateMipmaps = false;
         if (THREE.SRGBColorSpace != null) rt.texture.colorSpace = THREE.SRGBColorSpace;   // like the canvas it replaces
       });
-      // the overlay pass: newsroom's canvas on a screen quad
+      // the overlay pass: the channel's canvas on a screen quad, the crawl on a strip under it
       S.ov = new THREE.Scene();
       S.ovCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       S.ovMat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
       S.ovMat.toneMapped = false;
       const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), S.ovMat);
-      q.frustumCulled = false;
+      q.frustumCulled = false; q.renderOrder = 2;
       S.ov.add(q);
+      S.stripMat = new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false }); S.stripMat.toneMapped = false;
+      S.strip = new THREE.Mesh(q.geometry.clone(), S.stripMat); S.strip.geometry.scale(0.5, 0.5, 1); S.strip.frustumCulled = false; S.strip.renderOrder = 1; S.strip.visible = false; S.ov.add(S.strip);
+      // and what is behind it all, when that is a canvas
+      S.un = new THREE.Scene(); S.unMat = new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false }); S.unMat.toneMapped = false;
+      const uq = new THREE.Mesh(q.geometry, S.unMat); uq.frustumCulled = false; S.un.add(uq);
       yield;
       // the set is built round whichever anchor is on shift first
       const first = yield* anchorPieces(shiftNow());
@@ -1047,22 +1059,113 @@
     return out;
   }
 
+  /* ---- WHOEVER STANDS: the reporter before the place, the one before the map ----
+     One rig each, made the first time it is wanted, a piece a call, in a scene
+     that holds nothing else. The lens is fitted to the body: head and chest,
+     the person to one side (fx: 0 the left edge, 1 the right). */
+  const STANDS = {
+    reporter: { build: "m", outfit: "exec_suit", hairStyle: "short", seed: "newsone|reporter", fx: 0.76, tall: 1.18, mic: true },
+    weather: { build: "f", outfit: "official_suit", seed: "barometer|weather", fx: 0.83, tall: 1.34 },
+  };
+  const ST = { scene: null, cam: null, who: Object.create(null), job: null, sun: null, sky: null, rim: null, on: null, hue: [new THREE.Color(), new THREE.Color()] };
+  function standScene() {
+    if (ST.scene) return;
+    ST.scene = new THREE.Scene(); ST.scene.name = "newsone-stand"; ST.cam = new THREE.PerspectiveCamera(VFOV, RW / RH, 0.1, 30); ST.scene.add(ST.cam);
+    // as many lights of each kind as the studio has: the same programs draw both
+    ST.sky = new THREE.HemisphereLight(0xdfe9ff, 0x4a4438, 0.7); ST.scene.add(ST.sky);
+    const t = new THREE.Object3D(); t.position.set(0, 1.5, 0); ST.scene.add(t);
+    const L = function (hex, k, x, y, z) { const q = new THREE.DirectionalLight(hex, k); q.position.set(x, y, z); q.target = t; q.castShadow = false; ST.scene.add(q); return q; };
+    ST.sun = L(0xfff2dc, 1.2, -1.4, 3.2, 2.4); ST.fill = L(0xdce8ff, 0.4, 2.4, 1.8, 2.2); ST.rim = L(0xbfd4ff, 0.6, 0.8, 2.6, -2.6);
+  }
+  function* standPieces(key) {
+    standScene(); const D = STANDS[key], fem = D.build === "f", look = CBZ.heritageRoll ? CBZ.heritageRoll(null, D.seed) : null;
+    const body = { build: D.build, legs: 0x1d2433, torso: 0x1d2433, collar: 0x1d2433, arms: 0x1d2433, shoes: 0x16161a, skin: look ? look.skin : 0xc9a07a, hair: look ? look.hair : 0x2a1f18 };
+    if (look) { if (look.eye != null) body.eye = look.eye; body.nose = look.nose; body.lips = look.lips; body.eyeShape = look.eyeShape; }
+    if (fem) { body.longHair = true; body.hairStyle = D.hairStyle || "long"; } else body.hairStyle = look && look.bald ? "buzz" : D.hairStyle || "short";
+    const ch = CBZ.human.build(body); if (!ch || !ch.group) throw new Error("nobody to stand there"); yield;
+    try { CBZ.human.dress(ch, D.outfit); } catch (e) {} yield;
+    ch._facePlayer = true; ch.faceCamera = ST.cam; ch.group.name = "newsone-" + key; ST.scene.add(ch.group);
+    const R = { key: key, D: D, ch: ch, ready: false, mic: null };
+    if (D.mic) R.mic = microphone();
+    for (let i = 0; i < 24; i++) standStep(R, 1 / 30, i / 30, false); yield;
+    ch.group.updateMatrixWorld(true); _b.setFromObject(ch.head); R.hc = _b.getCenter(new THREE.Vector3());
+    const Fh = D.tall, Fw = Fh * RW / RH, d = Fh / 2 / Math.tan(THREE.MathUtils.degToRad(VFOV / 2)), cx = R.hc.x - (D.fx - 0.5) * Fw, cy = R.hc.y - 0.15 * Fh;
+    R.pos = new THREE.Vector3(cx, R.hc.y + 0.02, R.hc.z + d); R.at = new THREE.Vector3(cx, cy, R.hc.z);
+    ch.group.rotation.y = Math.atan2(R.pos.x - R.hc.x, d) * 0.8; yield;
+    standOn(R);
+    const H = CBZ.human; try { if (H.faceLod) H.faceLod(ch, true); if (H.faceMid) H.faceMid(ch, false); } catch (e) {}
+    const linked = CBZ.shaderAskScene ? CBZ.shaderAskScene(ST.scene, ST.cam, S.rtA) : null;
+    while (linked && !linked()) yield;
+    R.ready = true; return R;
+  }
+  // a microphone with the channel's cube on it, in the right hand
+  function microphone() {
+    const K = new Kit();
+    K.cyl("m", 0x15161a, 0.013, 0.016, 0.17, 10, 0, 0, 0); K.put("m", 0x26282d, new THREE.SphereGeometry(0.031, 12, 9), 0, 0.105, 0);
+    K.box("m", 0xc21a22, 0.052, 0.05, 0.052, 0, 0.045, 0); for (const s of [-1, 1]) { K.box("m", 0xffffff, 0.034, 0.012, 0.001, 0, 0.05, s * 0.0265); K.box("m", 0xffffff, 0.001, 0.012, 0.034, s * 0.0265, 0.05, 0); }
+    const m = K.mesh("m", vc(0.55, 0.1), "newsone-mic"); m.matrixAutoUpdate = true; ST.scene.add(m); return m;
+  }
+  function standOn(R) {
+    ST.on = R; for (const k in ST.who) { const q = ST.who[k]; q.ch.group.visible = q === R; if (q.mic) q.mic.visible = q === R; }
+    ST.cam.position.copy(R.pos); ST.cam.lookAt(R.at); ST.cam.updateMatrixWorld(true);
+  }
+  const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3();
+  function standStep(R, dt, t, talk) {
+    const ch = R.ch, P = ch.parts, J = ch.low; try { CBZ.animChar(ch, 0, dt); } catch (e) {} if (!P || !J) return;
+    // now and then the free hand says it as well: up, open, down again
+    const cyc = 4.2, k = Math.floor(t / cyc), u = (t - k * cyc) / 1.9, q = talk && u < 1 ? Math.pow(Math.sin(Math.PI * u), 2) : 0;
+    if (R.mic) {
+      if (P.ra) P.ra.rotation.set(-0.50, 0.34, -0.06); if (J.ra) J.ra.rotation.set(-1.72, 0, 0);
+      if (P.la) P.la.rotation.set(-0.06 - q * 0.42, -0.1 * q, 0.07 + q * 0.12); if (J.la) J.la.rotation.set(-0.14 - q * 1.12, 0, 0);
+      if (ch.setHandPose) { try { ch.setHandPose("r", "grip"); ch.setHandPose("l", q > 0.35 ? "open" : "relaxed"); } catch (e) {} }
+    } else {
+      // the map is at her right hand: it goes out to it and rests there while she speaks of it
+      const m = talk && k % 3 !== 2 ? Math.min(1, Math.max(0, Math.sin(Math.PI * Math.min(1, (t - k * cyc) / 3.6)) * 1.6)) : 0;
+      if (P.ra) P.ra.rotation.set(-0.28 - m * 0.42, 0.16 - m * 0.5, -0.10 - m * 0.86); if (J.ra) J.ra.rotation.set(-1.32 + m * 0.72, 0, 0);
+      if (P.la) P.la.rotation.set(-0.26 - q * 0.14, -0.2, 0.10); if (J.la) J.la.rotation.set(-1.36 - q * 0.24, 0, 0);
+      if (ch.setHandPose) { try { ch.setHandPose("r", m > 0.3 ? "open" : "relaxed"); ch.setHandPose("l", "relaxed"); } catch (e) {} }
+    }
+    if (CBZ.human.clampArm) { try { CBZ.human.clampArm(ch); } catch (e) {} }
+    if (ch.neck) { const n = talk ? 0.05 * Math.sin(t * 2.2) * Math.max(0, Math.sin(t * 0.83)) : 0; ch.neck.rotation.set(0.01 + n + 0.012 * Math.sin(t * 0.29), 0.05 * Math.sin(t * 0.21), 0.02 * Math.sin(t * 0.17 + 1)); }
+    if (R.mic && J.ra) {
+      ch.group.updateMatrixWorld(true);
+      const grip = ch.sockets && (ch.sockets.thirdPersonWeapon || ch.sockets.rightHand) || J.ra; grip.getWorldPosition(_h1); if (R.hc) _h2.copy(R.hc); else ch.head.getWorldPosition(_h2); _h2.y -= 0.09; _h2.z += 0.17;
+      // out of the fist, up to the mouth
+      _dir.copy(_h2).sub(_h1).normalize(); _dir.y += 0.5; _dir.normalize(); R.mic.position.copy(_h1).addScaledVector(_dir, 0.045); R.mic.quaternion.setFromUnitVectors(_up, _dir);
+    }
+  }
+  function stand(key) {
+    if (!S.built || S.failed || !STANDS[key]) return false;
+    const R = ST.who[key]; if (R) return R.ready;
+    if (!ST.job || ST.job.key !== key) { if (ST.job && ST.job.key !== key) return false; ST.job = { key: key, it: standPieces(key) }; }
+    try { const q = ST.job.it.next(); if (q.done) { ST.who[key] = q.value; standOn(q.value); ST.job = null; } } catch (e) { S.why = String(e && e.message || e); delete STANDS[key]; ST.job = null; }
+    return false;
+  }
+  // the light on them is the light of the place: the sun, or the lamp on the camera
+  function standLight(outside) {
+    const n = outside ? Math.max(0, Math.min(1, CBZ.nightAmount == null ? (night() ? 1 : 0) : CBZ.nightAmount)) : 0;
+    ST.sky.intensity = outside ? 0.85 - 0.62 * n : 0.7; ST.sun.intensity = outside ? 1.25 - 0.2 * n : 1.15; ST.sun.color.setHex(n > 0.5 ? 0xf3f6ff : 0xfff0d8); ST.sun.position.set(n > 0.5 ? 0.15 : -1.4, n > 0.5 ? 1.9 : 3.2, n > 0.5 ? 3 : 2.4); ST.fill.intensity = outside ? 0.35 * (1 - n) : 0.45; ST.rim.intensity = outside ? 0.35 + 0.5 * n : 0.8;
+  }
+
   /* ---- the field camera: a kerb near the player, looking down the street -- */
   function groundY(x, z, fromY) {
     try { if (CBZ.groundAt) { const y = +CBZ.groundAt(x, z, fromY); if (isFinite(y)) return y; } } catch (e) {}
     try { if (CBZ.cityGroundHeightAt) return +CBZ.cityGroundHeightAt(x, z) || 0; } catch (e) {}
     return 0;
   }
-  function field() {
+  // `at`: where it happened, when that is near enough to be standing (the world
+  // round the player is all there is); then the lens looks at it
+  function field(at) {
     const P = CBZ.player;
+    S.stillAt = -1;
     if (!P || !P.pos) return null;
-    const px = P.pos.x, pz = P.pos.z, py = P.pos.y || 0;
+    const near = at && Math.hypot(at.x - P.pos.x, at.z - P.pos.z) < 170, px = near ? at.x : P.pos.x, pz = near ? at.z : P.pos.z, py = P.pos.y || 0;
     const roads = CBZ.city && CBZ.city.roads;
     const RG = CBZ.roadGraph;
     const G = roads && RG && RG.of ? RG.of(roads) : null;
     let spot = null;
     for (let i = 0; i < 8 && !spot && G && RG.snap; i++) {
-      const a = Math.random() * Math.PI * 2, r = 35 + Math.random() * 60;
+      const a = Math.random() * Math.PI * 2, r = near ? 22 + Math.random() * 26 : 35 + Math.random() * 60;
       const s = RG.snap(G, px + Math.cos(a) * r, pz + Math.sin(a) * r);
       if (!s || !G.segs[s.si]) continue;
       const sg = G.segs[s.si];
@@ -1072,6 +1175,7 @@
       const x = s.x + nx * sg.hw * 0.85 * side, z = s.z + nz * sg.hw * 0.85 * side;
       let dx = sg.ux, dz = sg.uz;
       if ((px - x) * dx + (pz - z) * dz < 0) { dx = -dx; dz = -dz; }
+      if (near) { const l = Math.hypot(px - x, pz - z) || 1; dx = (px - x) / l; dz = (pz - z) / l; }
       spot = { x: x, z: z, dx: dx, dz: dz };
     }
     if (!spot) {
@@ -1082,7 +1186,8 @@
     spot.y = gy + 1.9;
     // a slow pan across the street while the shot is up
     spot.yaw = Math.atan2(spot.dx, spot.dz) + (Math.random() - 0.5) * 0.5;
-    spot.pan = (Math.random() < 0.5 ? 1 : -1) * 0.035;
+    if (near) spot.yaw = Math.atan2(spot.dx, spot.dz) - 0.2;                       // (what happened to the left of whoever stands on the right)
+    spot.pan = (Math.random() < 0.5 ? 1 : -1) * (near ? 0.008 : 0.02);
     spot.t = 0;
     S.fieldSpot = spot;
     return spot;
@@ -1115,8 +1220,12 @@
   /* ---- ONE PICTURE ------------------------------------------------------ */
   let _clock = 0;
   function now() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
-  function render(shot, overlay, dt) {
+  // a phone below the second tier draws the street once a report and keeps it
+  function weak() { return CBZ.getQualityLevel ? CBZ.getQualityLevel() < 2 : false; }
+  function quad(tex) { if (S.unMat.map !== tex) { S.unMat.map = tex; S.unMat.needsUpdate = true; } return S.un; }
+  function render(shot, overlay, dt, o) {
     if (!ok() || !build()) return null;
+    o = o || {};
     const R = CBZ.renderer;
     dt = Math.min(0.4, Math.max(0, dt || 0));
     _clock += dt;
@@ -1131,7 +1240,10 @@
       ch.group.visible = true;
       step(S.anchor, dt, _clock, talking());
     } else if (S.anchor) S.anchor.ch.group.visible = false;
-    if (shot === "field" && !(CBZ.scene && aimField(dt))) shot = "weather";
+    if (shot === "field" && !(CBZ.scene && aimField(dt))) shot = "under";
+    const W0 = o.stand && ST.who[o.stand] && ST.who[o.stand].ready ? ST.who[o.stand] : null;
+    if (W0) { if (ST.on !== W0 || !W0.ch.group.visible) standOn(W0); W0.ch._say = S.say; standLight(o.stand === "reporter"); standStep(W0, dt, _clock, talking()); }
+    else if (ST.on) ST.on.ch.group.visible = false;
 
     const back = S.front === S.rtA ? S.rtB : S.rtA;
     const prevTarget = R.getRenderTarget();
@@ -1142,6 +1254,10 @@
     let drawn = false;
     try {
       if (sm) { sm.autoUpdate = false; sm.needsUpdate = false; }   // never steal or spend the world's shadow refresh
+      if (shot === "field" && weak() && S.stillAt < 0) {
+        if (!S.still) { S.still = new THREE.WebGLRenderTarget(RW, RH, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat }); S.still.texture.generateMipmaps = false; if (THREE.SRGBColorSpace != null) S.still.texture.colorSpace = THREE.SRGBColorSpace; }
+        R.setRenderTarget(S.still); R.autoClear = true; R.render(CBZ.scene, S.fieldCam); S.fieldRenders++; S.stillAt = _clock;
+      }
       R.setRenderTarget(back);
       R.autoClear = true;
       if (shot === "anchor") {
@@ -1153,6 +1269,8 @@
         R.render(S.scene, S.cam);
         if (info) { S.calls = info.calls - c0; S.tris = info.triangles - n0; }
         R.toneMappingExposure = prevExp;
+      } else if (shot === "field" && weak()) {
+        R.render(quad(S.still.texture), S.ovCam);
       } else if (shot === "field") {
         // Avoid expanding all culled city cars for a small background TV screen
         // and skip live world RT re-renders while the player is driving fast.
@@ -1163,12 +1281,27 @@
         } else {
           R.clear(true, true, false);
         }
+      } else if (o.under) {
+        R.render(quad(o.under), S.ovCam);
       } else {
         R.clear(true, true, false);
       }
+      R.autoClear = false;
+      if (W0) {
+        R.clear(false, true, false);
+        if (CBZ.toneMappingOn) R.toneMappingExposure = CBZ.renderExposureBase || 1;
+        const bg = ST.scene.background; ST.scene.background = null; R.render(ST.scene, ST.cam); ST.scene.background = bg;
+        R.toneMappingExposure = prevExp;
+      }
       if (overlay) {
         if (S.ovMat.map !== overlay) { S.ovMat.map = overlay; S.ovMat.needsUpdate = true; }
-        R.autoClear = false;
+        // the crawl: a long strip behind its own window in the overlay, slid along
+        const st = o.strip; S.strip.visible = !!st;
+        if (st) {
+          if (S.stripMat.map !== st.tex) { S.stripMat.map = st.tex; S.stripMat.needsUpdate = true; }
+          S.strip.position.set((st.x + st.w / 2) / RW * 2 - 1, 1 - (st.y + st.h / 2) / RH * 2, 0); S.strip.scale.set(st.w / RW * 2, st.h / RH * 2, 1);
+          st.tex.repeat.set(st.w / st.long, 1); st.tex.offset.set(st.at / st.long, 0);
+        }
         R.render(S.ov, S.ovCam);
       }
       drawn = true;
@@ -1191,7 +1324,7 @@
     return back.texture;
   }
   // nothing on screen: stop the face work (facial.js skips a hidden rig)
-  function idle() { if (S.anchor) S.anchor.ch.group.visible = false; }
+  function idle() { if (S.anchor) S.anchor.ch.group.visible = false; if (ST.on) ST.on.ch.group.visible = false; }
 
   CBZ.newsStudio = {
     ok: ok,
@@ -1202,6 +1335,7 @@
     talking: talking,
     framing: function (k) { if (k && k !== S.framing && (k === "desk" || k === "close")) { S.framing = k; aim(); } return S.framing; },
     field: field,
+    stand: stand,
     fieldSpot: function () { return S.fieldSpot; },
     texture: function () { return S.front ? S.front.texture : null; },
     audit: function () {
@@ -1213,7 +1347,7 @@
         // the last studio picture, as the renderer counted it, and the set alone
         drawCalls: S.calls, triangles: S.tris, setMeshes: S.setMeshes, setTriangles: Math.round(S.setTris),
         wall: S.wallShows ? S.wallShows + (S.wallNight ? " night" : " day") : null,
-        cityShots: S.cityShots, msCity: +S.msCity.toFixed(2), msCityMax: +S.msCityMax.toFixed(2),
+        stands: Object.keys(ST.who), cityShots: S.cityShots, msCity: +S.msCity.toFixed(2), msCityMax: +S.msCityMax.toFixed(2),
         fit: fit(),
       };
     },

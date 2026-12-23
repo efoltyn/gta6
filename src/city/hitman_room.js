@@ -20,7 +20,7 @@
      board.set(items) / items() / reset() / defaults() / refresh()
      phone.ring({from, onAnswer}) / stop() / ringing()
      door.deliver(kind, {canvas | paint(ctx, canvas), verb, onPick}) / clear(kind) / waiting(kind)
-     tv.show(canvas) / tv.idle()
+     tv.news()   the set is on the news
      gunCase.open() / close() / isOpen()
      closet.open()
      sleep.now() / sleep.until(hour, done)
@@ -487,25 +487,13 @@
     } catch (e) {}
   }
 
-  /* ---------------- the TV --------------------------------------------------- */
+  /* ---------------- the TV ---------------------------------------------------
+     A set like every other (city/television.js): its own channel, switched over
+     and off by whoever stands before it. What the Bureau does is in the news. */
   function buildTV() {
-    const dcx = (DRESSER.x0 + DRESSER.x1) / 2;
-    const scr = new THREE.MeshBasicMaterial({ color: 0xdadada, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    scr.toneMapped = false;
-    B.ownMats.push(scr);
-    const m = mesh(new THREE.PlaneGeometry(0.7, 0.394), scr, B.group, dcx - 0.001, DRESSER.top + 0.34, TV_Z, 0, -Math.PI / 2, 0);   // proud of the bezel
-    m.receiveShadow = false;
-    B.tv = { mesh: m, scr: scr, tex: null, canvas: null, own: true };
-    tvIdle();
-  }
-  // a story the Bureau put on the set (agency.js: hitman_paper's broadcast
-  // with its own photo) owns the screen until tv.idle()
-  function tvSet(c, own) {
-    const T = B && B.tv; if (!T || !c) return;
-    if (T.tex && T.canvas === c) { T.tex.needsUpdate = true; T.own = own; return; }
-    if (T.tex) T.tex.dispose();
-    T.tex = paperTex(c); T.canvas = c; T.own = own;
-    T.scr.map = T.tex; T.scr.needsUpdate = true;
+    const m = CBZ.tv ? CBZ.tv.screen(0.7, 0.394, { kind: "motel" }) : null; if (!m) return;
+    m.position.set((DRESSER.x0 + DRESSER.x1) / 2 - 0.006, DRESSER.top + 0.34, TV_Z); m.rotation.y = -Math.PI / 2;   // proud of the bezel
+    B.group.add(m); B.tv = { mesh: m };
   }
   // district names for the old clippings on the board (cityEcon's own names)
   const DKEYS = ["downtown", "projects", "waterfront", "uptown", "island"];
@@ -529,20 +517,6 @@
     } catch (e) { h = null; }
     return h || "City Edition";
   }
-  // otherwise the motel set is on NEWS ONE like every TV in the city
-  // (city/newsroom.js: the real stories of this session, never invented
-  // filler; one shared canvas, painted only while you are near a screen)
-  function tvIdle() {
-    const T = B && B.tv; if (!T) return;
-    T.own = true;
-    if (T.tex) { T.tex.dispose(); T.tex = null; T.canvas = null; }
-    const N = CBZ.news;
-    if (N && N.texture) {
-      T.scr.map = N.texture(); T.scr.needsUpdate = true;
-      N.watch(T.mesh);
-    }
-  }
-
   /* ---------------- the rail of clothes -------------------------------------- */
   // only looks outfits.js can actually put on (CBZ.cityWearOutfit ids)
   const LOOKS = [
@@ -822,7 +796,6 @@
     for (let i = 0; i < B.ownMats.length; i++) { try { B.ownMats[i].dispose(); } catch (e) {} }
     for (let i = 0; i < B.ownTex.length; i++) { try { B.ownTex[i].dispose(); } catch (e) {} }
     if (B.phone && B.phone.tex) B.phone.tex.dispose();
-    if (B.tv && B.tv.tex) B.tv.tex.dispose();
     B = null;
     if (CBZ.cityMotelRoom) { try { CBZ.cityMotelRoom(false); } catch (e) {} }
   }
@@ -901,7 +874,7 @@
       geos: [], ownMats: [], ownTex: [], mat: {},
       inside: false, deliveries: {}, sleeping: false,
       built3D: false,
-      pending: { boardCustom: undefined, deliveries: {}, phoneRing: null, tvShow: undefined },
+      pending: { boardCustom: undefined, deliveries: {}, phoneRing: null },
     };
     const sp = W(SPAWN.x, 0, SPAWN.z), bc = W(BOARD.x, BOARD.y, PZ), bs = W(BOARD.x, 0, PZ + 0.75);
     const heading = Math.atan2(-(bc.x - sp.x), -(bc.z - sp.z));   // forward = (-sin, -cos) * yaw
@@ -972,10 +945,7 @@
         boardDraw(B.board.custom);
       }
       if (pend.phoneRing) ring(pend.phoneRing);
-      if (pend.tvShow !== undefined && B.tv) {
-        if (pend.tvShow) tvSet(pend.tvShow, false);
-        else { B.tv.own = true; B.tv.canvas = null; tvIdle(); }
-      }
+      if (pend.tvNews && B.tv) CBZ.tv.tune(B.tv.mesh, "news");
       for (const k in pend.deliveries) {
         if (pend.deliveries[k]) deliver(k, pend.deliveries[k]);
       }
@@ -1187,14 +1157,6 @@
     void cur;
   }
 
-  /* ---------------- the TV --------------------------------------------------- */
-  function watchTV() {
-    if (!B || !B.tv) return;
-    const dcx = (DRESSER.x0 + DRESSER.x1) / 2;
-    const d = fitDist(0.7, 0.394);
-    inspect({ pos: W(dcx - d, DRESSER.top + 0.34, TV_Z), look: W(dcx, DRESSER.top + 0.34, TV_Z) });
-  }
-
   /* ---------------- sleep --------------------------------------------------- */
   function advanceTo(hour) {
     if (!CBZ.dayPhase) return;
@@ -1314,16 +1276,6 @@
       },
       verb: "Change",
       onUse: function () { openCloset(); },
-    });
-    V.add({
-      id: "hmroom-tv", prio: 15,
-      find: function (px, pz, P0) {
-        if (!B || !B.tv || !pinside(P0)) return null;
-        if (!near(P0, DRESSER.x0 - 1.2, TV_Z, 1.7)) return null;
-        return T("tv", DRESSER.x0, DRESSER.top + 0.34, TV_Z);
-      },
-      verb: "Watch",
-      onUse: function () { watchTV(); },
     });
     V.add({
       id: "hmroom-bed", prio: 10,
@@ -1568,8 +1520,6 @@
       gm.opacity = 0.35 + 0.35 * n;
     }
     if (B.sunStripes) B.sunStripes.material.opacity = 0.32 * (1 - n) * (1 - n);
-    // the TV: a slow flicker (NEWS ONE paints itself, newsroom.js)
-    if (B.tv) B.tv.scr.color.setScalar(0.86 + Math.random() * 0.06);
     // board textures whose photographs are still loading
     if (B.board && B.board.refreshT > 0) {
       B.board.refreshT -= dt;
@@ -1636,21 +1586,8 @@
       close: function () { if (B && B.built3D) setDoor(0); },
       isOpen: function () { return !!(B && B.doorWant > 0.5); },
     },
-    tv: {
-      show: function (canvas) {
-        if (!ensure() || !canvas) return false;
-        if (!B.built3D) { if (B.pending) B.pending.tvShow = canvas; return true; }
-        if (!B.tv) return false;
-        tvSet(canvas, false); return true;
-      },
-      idle: function () {
-        if (!ensure()) return false;
-        if (!B.built3D) { if (B.pending) B.pending.tvShow = null; return true; }
-        if (!B.tv) return false;
-        B.tv.own = true; B.tv.canvas = null; tvIdle(); return true;
-      },
-      watch: function () { if (ensure3D()) watchTV(); },
-    },
+    // the set is on the news (the Bureau's man is in it: city/agency.js)
+    tv: { news: function () { if (!ensure()) return false; if (!B.built3D) { if (B.pending) B.pending.tvNews = true; return true; } return !!B.tv && CBZ.tv.tune(B.tv.mesh, "news"); } },
     gunCase: {
       open: function () { if (ensure3D()) openCase(); },
       close: function () { if (B && B.built3D) B.lidWant = 0; },

@@ -789,8 +789,8 @@
     buildCrew(A.set);
     staffSay(A.staff || CREW.peds[0], "Cameras are rolling, sir. We are live on every network.");
     const F = CBZ.flags;
-    const N = CBZ.news;
-    if (N && N.live) N.live({ kind: "address", who: presTitle(), set: A.set, flag: F && F.home ? F.home() : null, title: "Address to the nation", line: "" });
+    const N = CBZ.tv;
+    if (N) N.live({ kind: "address", who: presTitle(), set: A.set, flag: F && F.home ? F.home() : null, title: "Address to the nation", line: "" });
     S().count++;
     emit("address", { phase: "start", set: A.set, reason: A.reason });
     return { ok: true, set: A.set };
@@ -844,7 +844,7 @@
     if (A.said.length >= MAX_SAID || s.verb === "resign" || s.verb === "concede") { A.phase = "closing"; A.waitT = 2.6; }
     return rec;
   }
-  function setLine(line) { const N = CBZ.news; if (N && N.live) { try { N.live({ line: line }); } catch (e) {} } }
+  function setLine(line) { const N = CBZ.tv; if (N) { try { N.live({ line: line }); } catch (e) {} } }
   // the acts that put bodies on the street or move the seat
   function afterAct(s, r) {
     if (r && r.ok === false) return;
@@ -993,8 +993,7 @@
   const BOO = ["Boo!", "Liar!", "Unbelievable.", "Turn it off.", "Shame!"];
   const PRESS_REACT = ["Mr. President! Is that even legal?!", "Breaking news, get that on the wire!", "Wait, are you serious right now?!", "Sir! Follow-up question!", "The whole country just heard that!"];
   function react(s, r) {
-    const N = CBZ.news;
-    const scr = N && N.screens ? N.screens() : [];
+    const scr = CBZ.tv ? CBZ.tv.screens() : [];
     const peds = CBZ.cityPeds || [];
     const B = CBZ.cityBrain;
     const props = CBZ.presidentPublic && CBZ.presidentPublic.props;
@@ -1061,8 +1060,8 @@
     if (!A.live) return null;
     A.live = false; A.phase = null; A.opts = null;
     dropCrew();
-    const N = CBZ.news;
-    if (N && N.live) { try { N.live(null); } catch (e) {} }
+    const N = CBZ.tv;
+    if (N) { try { N.live(null); } catch (e) {} }
     if (CBZ.campaignUI && CBZ.campaignUI.clearDialogue) { try { CBZ.campaignUI.clearDialogue(); } catch (e) {} }
     // the reaction: the hottest thing said is the story
     let top = null;
