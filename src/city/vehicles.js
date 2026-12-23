@@ -886,8 +886,47 @@
   /* The same result as toNonIndexed()/clone() + applyMatrix4 per part and
      mergeGeometryCopies, written straight into the merged arrays: no per-part
      copies (they were ~16 MB of garbage per city build, all at the build's peak). */
-  const _mnm = new THREE.Matrix3(), _mv = new THREE.Vector3();
-  function mergeTransformed(parts) {
+  const _mnm = new THREE.Matrix3();
+  /* (an attribute's numbers themselves: getX looks up the array, the stride and the kind of
+     number anew for each of a hundred thousand corners. k, lo: what three divides a packed
+     number by, and where it stops) */
+  const PACKED = { Int8Array: 127, Uint8Array: 255, Uint8ClampedArray: 255, Int16Array: 32767, Uint16Array: 65535, Int32Array: 2147483647, Uint32Array: 4294967295 };
+  function numbersOf(a) {
+    const L = a.isInterleavedBufferAttribute, arr = L ? a.data.array : a.array, k = a.normalized ? PACKED[arr.constructor.name] || 1 : 1;
+    return { a: arr, s: L ? a.data.stride : a.itemSize, o: L ? a.offset : 0, k: k, lo: k > 1 && /^Int/.test(arr.constructor.name) ? -1 : -Infinity };
+  }
+  CBZ.attrNumbers = numbersOf;                 // (city/carinstances.js merges a far car the same way)
+  function mergePart(p, o, pos, nrm, col, uvs) {
+    const g = p.g, idx = g.index ? g.index.array : null, A = g.attributes, P = numbersOf(A.position), n = idx ? idx.length : A.position.count, e = p.m.elements;
+    const N = A.normal ? numbersOf(A.normal) : null, C = col && A.color && A.color.itemSize === 3 ? numbersOf(A.color) : null, U = uvs && A.uv ? numbersOf(A.uv) : null;
+    _mnm.getNormalMatrix(p.m);
+    const ne = _mnm.elements, pa = P.a, na = N && N.a, ca = C && C.a, ua = U && U.a, M = Math.max;
+    for (let i = 0; i < n; i++, o += 3) {
+      const v = idx ? idx[i] : i;
+      let q = v * P.s + P.o;
+      const x = M(pa[q] / P.k, P.lo), y = M(pa[q + 1] / P.k, P.lo), z = M(pa[q + 2] / P.k, P.lo);
+      const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      pos[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+      pos[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+      pos[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      if (N) {
+        q = v * N.s + N.o;
+        const a = M(na[q] / N.k, N.lo), b = M(na[q + 1] / N.k, N.lo), c = M(na[q + 2] / N.k, N.lo);
+        const X = ne[0] * a + ne[3] * b + ne[6] * c, Y = ne[1] * a + ne[4] * b + ne[7] * c, Z = ne[2] * a + ne[5] * b + ne[8] * c, k = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
+        nrm[o] = X * k; nrm[o + 1] = Y * k; nrm[o + 2] = Z * k;
+      }
+      if (col) {
+        if (C) { q = v * C.s + C.o; col[o] = M(ca[q] / C.k, C.lo); col[o + 1] = M(ca[q + 1] / C.k, C.lo); col[o + 2] = M(ca[q + 2] / C.k, C.lo); }
+        else { col[o] = 1; col[o + 1] = 1; col[o + 2] = 1; }
+      }
+      if (U) { const t = (o / 3) * 2; q = v * U.s + U.o; uvs[t] = M(ua[q] / U.k, U.lo); uvs[t + 1] = M(ua[q + 1] / U.k, U.lo); }
+    }
+    return o;
+  }
+  const toEnd = function (it) { let q; do q = it.next(); while (!q.done); return q.value; };
+  /* (these stop between two parts, core/loop.js inPieces: the first van of a kind in the
+     street was merged in one go, eighteen milliseconds and more in one step, looks/r84) */
+  function* mergeTransformed(parts) {
     let vertices = 0, anyColor = false, anyUv = false;
     for (const p of parts) {
       vertices += p.g.index ? p.g.index.count : p.g.attributes.position.count;
@@ -900,32 +939,10 @@
     // merged without them samples one texel everywhere and vanishes under its
     // alphaTest. Buckets are per material, so a textured bucket is all textured.
     const uvs = anyUv ? new Float32Array(vertices * 2) : null;
-    let o = 0;
+    let o = 0, since = 0;
     for (const p of parts) {
-      const g = p.g, idx = g.index ? g.index.array : null;
-      const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, U = g.attributes.uv;
-      const n = idx ? idx.length : P.count;
-      const e = p.m.elements;
-      _mnm.getNormalMatrix(p.m);
-      const ne = _mnm.elements;
-      for (let i = 0; i < n; i++, o += 3) {
-        const v = idx ? idx[i] : i;
-        const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
-        const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
-        pos[o] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
-        pos[o + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
-        pos[o + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
-        if (N) {
-          const a = N.getX(v), b = N.getY(v), c = N.getZ(v);
-          _mv.set(ne[0] * a + ne[3] * b + ne[6] * c, ne[1] * a + ne[4] * b + ne[7] * c, ne[2] * a + ne[5] * b + ne[8] * c).normalize();
-          nrm[o] = _mv.x; nrm[o + 1] = _mv.y; nrm[o + 2] = _mv.z;
-        }
-        if (col) {
-          if (C && C.itemSize === 3) { col[o] = C.getX(v); col[o + 1] = C.getY(v); col[o + 2] = C.getZ(v); }
-          else { col[o] = 1; col[o + 1] = 1; col[o + 2] = 1; }
-        }
-        if (uvs && U) { const q = (o / 3) * 2; uvs[q] = U.getX(v); uvs[q + 1] = U.getY(v); }
-      }
+      const was = o; o = mergePart(p, o, pos, nrm, col, uvs);
+      if ((since += o - was) > 9000) { since = 0; yield; }
     }
     const out = new THREE.BufferGeometry();
     out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -935,17 +952,19 @@
     out.computeBoundingSphere();
     return out;
   }
-  function sharedMerge(parts) {
+  function* sharedMerge(parts) {
     const key = mergeKey(parts);
     let geo = _mergeCache.get(key);
     if (geo) return geo;
-    geo = mergeTransformed(parts);
+    geo = yield* mergeTransformed(parts);
+    if (_mergeCache.has(key)) return _mergeCache.get(key);      // (somebody could not wait, and made it meanwhile)
     geo._shared = true;
     _mergeCache.set(key, geo);
     return geo;
   }
 
-  function mergeStaticCarParts(grp, keep) {
+  function mergeStaticCarParts(grp, keep) { return toEnd(mergeStaticSteps(grp, keep)); }
+  function* mergeStaticSteps(grp, keep) {
     const isMesh = (o) => !!(o && o.geometry && o.material);
     const sourceParts = grp.children.reduce((n, o) => n + (isMesh(o) ? 1 : 0), 0);
     const buckets = new Map();
@@ -960,12 +979,12 @@
         mesh.renderOrder | 0].join("|");
       (buckets.get(key) || buckets.set(key, []).get(key)).push(mesh);
     }
-    buckets.forEach((meshes) => {
-      if (meshes.length < 2) return;
+    for (const meshes of buckets.values()) {
+      if (meshes.length < 2) continue;
       const proto = meshes[0];
       let mergedGeo;
       if (proto.updateMatrix && proto.geometry.attributes && proto.geometry.attributes.position && proto.geometry.clone && proto.geometry.applyMatrix4) {
-        mergedGeo = sharedMerge(meshes.map((mesh) => { mesh.updateMatrix(); return { g: mesh.geometry, m: mesh.matrix.clone() }; }));
+        mergedGeo = yield* sharedMerge(meshes.map((mesh) => { mesh.updateMatrix(); return { g: mesh.geometry, m: mesh.matrix.clone() }; }));
       } else {
         // Lightweight test renderers do not implement BufferGeometry baking.
         mergedGeo = proto.geometry;
@@ -978,10 +997,12 @@
       merged.matrixAutoUpdate = false;
       grp.add(merged);
       meshes.forEach((mesh) => grp.remove(mesh));
-    });
-    mergePlainColourParts(grp, keep);
+      yield;
+    }
+    yield* mergePlainColourParts(grp, keep);
     if (CBZ.deviceClass === "phone" && CBZ.quantizeStaticAttrs) {
-      CBZ.quantizeStaticAttrs(grp);
+      yield;
+      yield* CBZ.stepped(CBZ.quantizeStaticAttrs, null, [grp]);
       if (CBZ.gpuOnlyAttrs) {
         grp.traverse(function (o) {
           const g = o.geometry;
@@ -1106,7 +1127,7 @@
     return rec;
   }
   const _vcGeoCache = new Map();
-  function mergeVcParts(parts) {
+  function* mergeVcParts(parts) {
     let key = "vcE|" + mergeKey(parts);
     for (let i = 0; i < parts.length; i++) {
       const c = parts[i].col, e = parts[i].emi;
@@ -1114,7 +1135,8 @@
     }
     let geo = _vcGeoCache.get(key);
     if (geo) return geo;
-    geo = mergeTransformed(parts);
+    geo = yield* mergeTransformed(parts);
+    if (_vcGeoCache.has(key)) return _vcGeoCache.get(key);
     const n = geo.attributes.position.count;
     const col = new Float32Array(n * 3), emi = new Float32Array(n * 3);
     let o = 0;
@@ -1186,7 +1208,7 @@
   CBZ.cityCarCachePrune = cachePrune;
   CBZ.cityCarCacheSizes = function () { return { merge: _mergeCache.size, vc: _vcGeoCache.size, vcMats: _vcMats.size }; };
 
-  function mergePlainColourParts(grp, keep) {
+  function* mergePlainColourParts(grp, keep) {
     if (CBZ.CONFIG && CBZ.CONFIG.CAR_VC_MERGE === false) return;
     if (!THREE.BufferGeometry.prototype.deleteAttribute) return;
     const buckets = new Map();
@@ -1194,8 +1216,8 @@
       const k = plainColourKey(o, keep);
       if (k) (buckets.get(k) || buckets.set(k, []).get(k)).push(o);
     }
-    buckets.forEach((meshes, key) => {
-      if (meshes.length < 2) return;
+    for (const [key, meshes] of buckets) {
+      if (meshes.length < 2) continue;
       const parts = [];
       for (const mesh of meshes) {
         const m = mesh.material, L = m._cbzPbr ? m._cbzTwin : m;
@@ -1205,7 +1227,7 @@
         parts.push({ g: mesh.geometry, m: mesh.matrix.clone(), col: L.color, emi: [em.r * ei, em.g * ei, em.b * ei] });
       }
       let geo;
-      try { geo = mergeVcParts(parts); } catch (e) { return; }
+      try { geo = yield* mergeVcParts(parts); } catch (e) { continue; }
       const proto = meshes[0], pm = proto.material;
       const mats = vcMatsFor(key, meshes.map((mesh) => mesh.material._cbzPbr ? mesh.material._cbzTwin : mesh.material));
       const merged = new THREE.Mesh(geo, (pm._cbzPbr && mats.lam._cbzTwin) || mats.lam);
@@ -1217,7 +1239,8 @@
       merged.matrixAutoUpdate = false;
       grp.add(merged);
       meshes.forEach((mesh) => grp.remove(mesh));
-    });
+      yield;
+    }
   }
 
   /* ---- THE DOORS: shut ones are baked, open ones are live -----------------
@@ -1232,7 +1255,7 @@
      live groups; the last one shutting puts the bake back. Nothing is ever
      rebuilt, so a door costs nothing until somebody goes through it. */
   const DOOR_ARC = 1.15;   // rad, fully open — a real front door stops at ~65°
-  function bakeShutDoors(visual) {
+  function* bakeShutDoors(visual) {
     const doors = [];
     let lid = null;
     for (const o of visual.children.slice()) {
@@ -1256,10 +1279,10 @@
       g._cbzOpenT = 0;
     }
     const shut = [];
-    buckets.forEach((b) => {
+    for (const b of buckets.values()) {
       let merged;
-      try { merged = new THREE.Mesh(sharedMerge(b.parts), b.proto.material); }
-      catch (e) { return; }
+      try { merged = new THREE.Mesh(yield* sharedMerge(b.parts), b.proto.material); }
+      catch (e) { continue; }
       merged.castShadow = false;
       merged.receiveShadow = b.proto.receiveShadow;
       merged.renderOrder = b.proto.renderOrder;
@@ -1268,7 +1291,8 @@
       merged.matrixAutoUpdate = false;
       visual.add(merged);
       shut.push(merged);
-    });
+      yield;
+    }
     visual._cbzDoorRig = { doors: doors, lid: lid, shut: shut, split: false };
   }
   function doorRigOf(car) {
@@ -3588,7 +3612,7 @@
       else if (m) m._shared = true;
     });
   }
-  function finishBody(style, model) { const it = finishSteps(style, model); let q; do q = it.next(); while (!q.done); return q.value; }
+  function finishBody(style, model) { return toEnd(finishSteps(style, model)); }
   function* finishSteps(style, model) {
     let visual = null;
     // model rides along so carparts.js can apply the BRAND face + per-model
@@ -3614,9 +3638,9 @@
       if (!visual.userData.loftBody) addInteriorShell(visual, dims, null);
     }
     yield;
-    if (mergeStaticCarParts) mergeStaticCarParts(visual, keep);
+    yield* mergeStaticSteps(visual, keep);
     yield;
-    bakeShutDoors(visual);
+    yield* bakeShutDoors(visual);
     markShared(visual);
     const rig = visual._cbzDoorRig;
     if (rig) { rig.doors.forEach(markShared); if (rig.lid) markShared(rig.lid); }

@@ -410,12 +410,12 @@
     SH.buf = new THREE.InstancedInterleavedBuffer(arr, LINE, 1); SH.buf.setUsage(THREE.DynamicDrawUsage); SH.buf._cbzSheet = true;
     SH.arr = arr; SH.cap = cap; SH.wet.length = 0;
     for (const q of SH.recs) views(q, q.im);
-    const on = old && old._cbzOn; if (on && on.k && on.k.remove) on.k.remove(old);
+    if (old) cardList().remove(old);
   }
+  const cardList = () => self.__cbzGLAttr && self.__cbzGLAttr.get(SH.gl) || null;
   function flush() {
-    const W = SH.wet, on = SH.buf && SH.buf._cbzOn, R = CBZ.renderer;
-    if (!W.length || !on || !on.buffer || !R) return;                          // (not on the card yet: it goes up whole when it is first asked for)
-    const gl = R.getContext();
+    const W = SH.wet, K = W.length ? cardList() : null; if (!K) return;
+    const on = K.get(SH.buf), gl = SH.gl; if (!on || !on.buffer) return;        // (not on the card yet: it goes up whole when it is first asked for)
     W.sort((a, b) => a[0] - b[0]);
     let a = W[0][0], b = W[0][1];
     gl.bindBuffer(gl.ARRAY_BUFFER, on.buffer);
@@ -739,7 +739,8 @@
   function between(R) {
     const M = R && R.shadowMap, f = M && M.render; if (!f || M._cbzSheet) return;
     M._cbzSheet = true; M.render = function () { flush(); return f.apply(this, arguments); };
-    SH.on = CBZ.CONFIG.DRAW_PACK_SHEET !== false;
+    // (three's own list of what is on the card, tools/three/build.mjs: without it nobody could send, so no sheet)
+    SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
   }
   self.__cbzPack = ask;
   const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
