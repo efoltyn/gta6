@@ -80,9 +80,12 @@
   const TOWN_SHELVED = { guns: 1, pawn: 1, clothing: 1, boutique: 1, jewelry: 1 };
 
   const isLow = !!(CBZ.lowPowerGPU || CBZ.deviceClass === "phone");
-  const LIVE_R = isLow ? 28 : 64;    // a store BUILDS this far out (no pop-in at the glass)
-  const SHOW_R = isLow ? 26 : 36;    // …and DRAWS its goods only this close
-  const MAX_LIVE = isLow ? 1 : 3;    // never more than this many stores standing at once
+  /* A STORE STANDS WHILE ITS GLASS CAN SHOW IT (city/interiorlight.js THE VEIL): stocked before the painted room in its
+     windows thins, unstocked when it is back. A phone built one, 28 m off, whole, and drew only the nearest one's goods from
+     26 m: one saw the shelves fill up. Metres from the shell. */
+  const VEIL = CBZ.roomVeil || { near: 26, far: 34 };
+  const LIVE_R = VEIL.far + 10, SHOW_R = VEIL.far + 2;
+  const MAX_LIVE = isLow ? 5 : 6;    // never more than this many stores standing at once
   const REACH = 2.6;                 // arm's length at the shelf
   // A STORE HAS A STOCK BUDGET, in units on the shelves and in the triangles
   // they cost (a phone draws this). Past it the boards left over stand EMPTY,
@@ -207,8 +210,9 @@
     // instanced through this one material. It takes the fit-out's night share
     // like the fixtures, so a lit shop's goods are lit with it.
     const stock = litHook(new THREE.MeshLambertMaterial({ vertexColors: true }));
-    for (const m of [fix, perf, glass, glow, stock]) m._shared = true;
-    _mats = { fix: fix, perf: perf, glass: glass, glow: glow, stock: stock };
+    const block = litHook(new THREE.MeshLambertMaterial({ color: 0xffffff }));      // (a unit from across the street: plainOf)
+    for (const m of [fix, perf, glass, glow, stock, block]) m._shared = true;
+    _mats = { fix: fix, perf: perf, glass: glass, glow: glow, stock: stock, block: block };
     return _mats;
   }
 
@@ -1061,7 +1065,23 @@
     for (let k = 0; k < n; k++) pr.mesh.setMatrixAt(sl.base + k, k >= n - left ? unitMatrix(sl.units[k], _m4) : ZERO);
     pr.mesh.instanceMatrix.needsUpdate = true;
   }
-  function drawStock(plan, group) {
+  /* ON A PHONE, PAST TWENTY METRES a tin on a shelf is a mark of two pixels: it is drawn as a block of its size in its own
+     colour, all the blocks of all the shops in one draw (core/drawpack.js plainForms), so three shops across a street cost
+     what one did. */
+  let UNIT = null;
+  function plainOf(P) {
+    if (P.plain) return P.plain;
+    const c = P.geo.attributes.color, a = P.geo.attributes.position, n = a.count, sum = [0, 0, 0]; let all = 0;
+    if (!UNIT) UNIT = new THREE.BoxGeometry(1, 1, 1);
+    for (let i = 0; i + 2 < n; i += 3) {                    // (its models are loose triangles: each by its size)
+      const ux = a.getX(i + 1) - a.getX(i), uy = a.getY(i + 1) - a.getY(i), uz = a.getZ(i + 1) - a.getZ(i), vx = a.getX(i + 2) - a.getX(i), vy = a.getY(i + 2) - a.getY(i), vz = a.getZ(i + 2) - a.getZ(i);
+      const S = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) + 1e-9; all += S;
+      if (c) { sum[0] += c.getX(i) * S; sum[1] += c.getY(i) * S; sum[2] += c.getZ(i) * S; } else { sum[0] += S; sum[1] += S; sum[2] += S; }
+    }
+    return P.plain = { err: 0.06, r: Math.hypot(P.w, P.h, P.d) / 2, y: P.h / 2,
+      parts: [{ key: "goods", geo: UNIT, mat: mats().block, box: [P.w, P.h, P.d], at: [0, P.h / 2, 0], rgb: [sum[0] / all, sum[1] / all, sum[2] / all] }] };
+  }
+  function* drawStock(plan, group) {
     const M = mats(), out = [];
     const by = Object.create(null);
     for (const sl of plan.slots) (by[sl.name] || (by[sl.name] = [])).push(sl);
@@ -1078,6 +1098,8 @@
       plan.prod[name] = { mesh: im, slots: list, day: today() };
       for (const sl of list) syncSlot(sl);
       group.add(im); out.push(im);
+      if (isLow && CBZ.plainForms && !P.geo.index) CBZ.plainForms.add(im, plainOf(P));
+      yield;
     }
     return out;
   }
@@ -1099,7 +1121,8 @@
     if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
     return false;
   }
-  function buildPlan(plan) {
+  // a store is a thousand units of stock: made in pieces (core/loop.js inPieces), and in the house when all of it is there
+  function* planSteps(plan) {
     if (plan.built || isPlanDown(plan)) return;
     if (!plan.livedOnce) { plan.livedOnce = true; refreshWorld(plan); }
     const root = (plan.lot.building && plan.lot.building.group) ||
@@ -1108,7 +1131,6 @@
     const grp = new THREE.Group();
     grp.userData.storeGoods = plan.kind;
     grp.userData.dynamic = true;                 // never folded by core/batch.js
-    root.add(grp);
     plan.group = grp;
     const fix = new THREE.Group(); fix.name = "storegoods:fixtures";
     const goods = new THREE.Group(); goods.name = "storegoods:goods";
@@ -1116,13 +1138,24 @@
     plan.fixGroup = fix; plan.goodsGroup = goods;
     const kit = Kit(plan.FY);
     try { drawFixtures(plan, kit); } catch (err) { /* a half-drawn fixture set still stands */ }
-    plan.meshes = kit.finish(fix).concat(drawStock(plan, goods));
+    yield;
+    plan.meshes = kit.finish(fix);
+    yield;
+    plan.meshes = plan.meshes.concat(yield* drawStock(plan, goods));
+    root.add(grp);
     plan.cols = fixtureCols(plan);
     if (plan.cols.length && CBZ.colliders) {
-      for (const c of plan.cols) { c.ref = grp; CBZ.colliders.push(c); }
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      for (const c of plan.cols) c.ref = grp;
+      if (CBZ.colliderAddMany) CBZ.colliderAddMany(plan.cols);          // (filed in place: a dirty mark filed the whole city again)
+      else { for (const c of plan.cols) CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
     }
     plan.built = true;
+  }
+  function buildPlan(plan) { dropWork(plan); const it = planSteps(plan); while (!it.next().done) { /* at once */ } }
+  let work = null;                       // the store in hand: { plan, J }
+  function dropWork(plan) {
+    const w = work; if (!w || plan && w.plan !== plan) return;
+    work = null; w.J.drop(); if (!w.plan.built && w.plan.group) { w.plan.built = true; w.plan.meshes = []; w.plan.group.traverse(function (o) { if (o.isMesh) w.plan.meshes.push(o); }); teardownPlan(w.plan); }
   }
 
   function teardownPlan(plan) {
@@ -1137,16 +1170,19 @@
     plan.meshes = [];
     if (plan.cols.length && CBZ.colliders) {
       const set = new Set(plan.cols), C = CBZ.colliders;
-      let w = 0;
-      for (let i = 0; i < C.length; i++) if (!set.has(C[i])) C[w++] = C[i];
-      C.length = w;
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(set);
+      else {
+        let w = 0;
+        for (let i = 0; i < C.length; i++) if (!set.has(C[i])) C[w++] = C[i];
+        C.length = w;
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
     }
     plan.cols = [];
     plan.group = null; plan.fixGroup = null; plan.goodsGroup = null;
     plan.built = false;
   }
-  function teardownAll() { for (let i = 0; i < PLANS.length; i++) teardownPlan(PLANS[i]); S.live.length = 0; }
+  function teardownAll() { dropWork(); for (let i = 0; i < PLANS.length; i++) teardownPlan(PLANS[i]); S.live.length = 0; }
 
   // one unit off the shelf and into a hand (bought, pocketed or carried to
   // the till): the front one goes, the column behind it stays
@@ -1176,28 +1212,34 @@
     const P = CBZ.player;
     if (!P) return;
     if (!S.refreshed) { S.refreshed = true; for (let i = 0; i < PLANS.length; i++) refreshWorld(PLANS[i]); }
-    const px = P.pos.x, pz = P.pos.z;
-    const near = [];
+    // how far the shell is from him, or from the lens; and where he will be when a store has been made
+    const px = P.pos.x, pz = P.pos.z, E = CBZ.sight ? CBZ.sight() : null, w0 = S.was, moved = w0 && Math.hypot(px - w0.x, pz - w0.z) < 25, vx = moved ? (px - w0.x) / 0.4 : 0, vz = moved ? (pz - w0.z) / 0.4 : 0;
+    S.was = { x: px, z: pz };
+    const off = function (p, x, z) { const b = p.lot && p.lot.building || {}, a = p._island ? 0 : 1; return a && !b.frameYaw ? Math.hypot(Math.max(0, Math.abs(x - p.cx) - (b.w || 16) / 2), Math.max(0, Math.abs(z - p.cz) - (b.d || 16) / 2)) : Math.max(0, Math.hypot(x - p.cx, z - p.cz) - Math.min(b.w || 16, b.d || 16) / 2); };
+    const near = [], quick = Math.hypot(vx, vz) > 26 || P._aircraft && P.pos.y > 20;
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
       if (!p._island && !cityOn) continue;
-      if (isPlanDown(p)) continue;
-      const d = Math.hypot(p.cx - px, p.cz - pz);
-      if (d <= LIVE_R) near.push([d, p]);
+      if (Math.abs(p.cx - px) > 180 || Math.abs(p.cz - pz) > 180) continue;
+      const d = p.off = E ? Math.min(off(p, px, pz), Math.hypot(off(p, E.x, E.z), Math.max(0, E.y - (P.pos.y || 0) - 9))) : off(p, px, pz);
+      const s2 = quick ? d : Math.min(d, off(p, px + vx * 2.5, pz + vz * 2.5) + 6, off(p, px + vx * 1.2, pz + vz * 1.2) + 3);
+      if (s2 > (p.built ? LIVE_R + 10 : quick ? -1 : LIVE_R) || isPlanDown(p)) continue;
+      near.push([s2, p]);
     }
     near.sort(function (a, b) { return a[0] - b[0]; });
     if (near.length > MAX_LIVE) near.length = MAX_LIVE;
     const want = near.map(function (r) { return r[1]; });
-    const dOf = new Map();
-    for (let i = 0; i < near.length; i++) dOf.set(near[i][1], near[i][0]);
-    let builtThisTick = false;
     const day = today();
+    if (work && (work.J.done || want.indexOf(work.plan) < 0)) { if (work.J.done) work = null; else dropWork(); }
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
-      if (isPlanDown(p) || want.indexOf(p) < 0) { if (p.built) teardownPlan(p); continue; }
-      // ONE store built per scan: a store is a thousand units of stock
-      if (!p.built) { if (builtThisTick) continue; buildPlan(p); builtThisTick = true; }
-      else {
+      if (want.indexOf(p) < 0) {
+        if (!p.built) continue;
+        // (never in his sight: only once the painting is back in its windows, or the house is gone)
+        if (p.off > VEIL.far + 1 || Math.abs(p.cx - px) > 180 || Math.abs(p.cz - pz) > 180 || isPlanDown(p)) teardownPlan(p); else want.push(p);
+        continue;
+      }
+      if (p.built) {
         // the day turned while the store stood: the shelves are faced up again
         for (const name in p.prod) {
           const pr = p.prod[name];
@@ -1205,15 +1247,26 @@
           pr.day = day;
           for (const sl of pr.slots) syncSlot(sl);
         }
+        p.group.visible = p.off < SHOW_R;            // (built is not drawn: past that its windows are a painting)
       }
-      // BUILT IS NOT DRAWN: the goods show only once you are close enough to
-      // read a shelf; the fixtures stand at the glass from further out.
-      // and only the NEAREST store's goods: you are only ever inside one shop,
-      // and two neighbours on a strip would double the stock on screen.
-      if (p.goodsGroup) p.goodsGroup.visible = want[0] === p && (dOf.get(p) || 0) < SHOW_R;
+    }
+    if (!work) for (let i = 0; i < near.length; i++) {
+      const p = near[i][1]; if (p.built) continue;
+      if (CBZ.inPieces) work = { plan: p, J: CBZ.inPieces(planSteps(p), { name: "shelves", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return p.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } }) };
+      else buildPlan(p);
+      break;
     }
     S.live = want;
   });
+  // (its glass is cleared when the goods are on the shelves: city/fitout.js)
+  if (CBZ.roomPart) CBZ.roomPart(dueAt);
+  function dueAt(b) {
+    for (let i = 0; i < PLANS.length; i++) {
+      const p = PLANS[i], h = p.lot && p.lot.building; if (!h || h !== b && h.group !== b.group || p.built || isPlanDown(p)) continue;
+      return p.off == null ? true : p.off < LIVE_R + 10 ? 2 : false;
+    }
+    return false;
+  }
   if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
     const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
     const refB = realB || b || (lot && lot.building);
@@ -1225,7 +1278,7 @@
           Math.abs(p.cz - (refB.oz != null ? refB.oz : (lot ? lot.cz : 0))) <= (refB.d || 16) * 0.5 + 2) ||
         isPlanDown(p);
       if (match) {
-        if (p.built) teardownPlan(p);
+        dropWork(p); if (p.built) teardownPlan(p);
         const li = S.live.indexOf(p); if (li >= 0) S.live.splice(li, 1);
       }
     }
@@ -1315,7 +1368,7 @@
       plan: p,
       dispose: function () {
         if (p.till) { p.till.dropAll(); if (p.till.clerk && p.till.clerk.standDown) p.till.clerk.standDown(); }
-        teardownPlan(p);
+        dropWork(p); teardownPlan(p);
         const i = PLANS.indexOf(p); if (i >= 0) PLANS.splice(i, 1);
         const k = S.live.indexOf(p); if (k >= 0) S.live.splice(k, 1);
         BY_LOT.delete(lot);
