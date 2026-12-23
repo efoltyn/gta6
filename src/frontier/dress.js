@@ -71,6 +71,8 @@
     const keep=all.map(box);
     for(const m of F.motels||[])if(m.town===town.id){keep.push({x0:m.x-15,x1:m.x+15,z0:m.z-15,z1:m.z+15});/* and its drive out to the road */const a=m.x+m.nx*15,b=m.z+m.nz*15,c=m.x+m.nx*32,d=m.z+m.nz*32,w=9;keep.push({x0:Math.min(a,c)-(m.nx?0:w),x1:Math.max(a,c)+(m.nx?0:w),z0:Math.min(b,d)-(m.nz?0:w),z1:Math.max(b,d)+(m.nz?0:w)});}
     for(const m of F.crewLots||[])if(m.town===town.id)keep.push({x0:m.x-12,x1:m.x+12,z0:m.z-(m.nz<0?17:12),z1:m.z+(m.nz>0?17:12)});
+    // where they come together to hear somebody, and where they wait for the coach (squares.js, coach.js)
+    {const q=F.squareOf&&F.squareOf(town.id),b=(x,z,r)=>keep.push({x0:x-r,x1:x+r,z0:z-r,z1:z+r});if(q){b(q.x,q.z,11);for(const d of [15,25])b(q.x+Math.sin(q.face)*d,q.z+Math.cos(q.face)*d,8);}if(F.coachStops)for(const s of F.coachStops())if(s.node===town.id){b(s.wait.x,s.wait.z,1.8);b(s.shelter.x,s.shelter.z,3);}}
     // clear of every lot, the way from every door to its street, and every street
     const clear=(x,z,r,own)=>keep.every(k=>x<k.x0-r||x>k.x1+r||z<k.z0-r||z>k.z1+r)
       &&all.every(l=>{const ax=l.door.x,az=l.door.z,dx=l.laneTarget.x-ax,dz=l.laneTarget.z-az,q=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-ax-dx*q,z-az-dz*q)>1.3+r;})
