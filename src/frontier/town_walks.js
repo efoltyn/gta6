@@ -47,6 +47,10 @@
     "GATE NEWS & TOBACCO":{hours:[7.5,19],busy:at([[7.6,10.4,"QUEUE",4],[12,13.4,"QUEUE",3]])},                              // (the papers, and Nell from ten)
     "THE HIRING HALL":{hours:[12,19],busy:at([[12.4,13.9,"QUEUE",6],[13.9,17,"SMOKE",3]])},                                    // (Holub sits there from one)
   };
+  // WHEN A SHOP IS OPEN: [from, till], till past midnight as a small number; null = always. The one table: whoever shuts the doors (city/shopnight.js:
+  // CBZ.shopHours(kind,name)) is asked first, so nobody walks to a door that is locked.
+  F.hoursOf=(kind,name)=>{let h;try{h=C.shopHours&&C.shopHours(kind,name);}catch(e){}return h!==undefined&&h!==false?h:OWN[name]&&OWN[name].hours||HOURS[kind]||null;};
+  F.shopOpen=(kind,name,h)=>{const q=F.hoursOf(kind,name);if(h==null)h=C.citySunHour?C.citySunHour():12;return !q||(q[0]<q[1]?h>=q[0]&&h<q[1]:h>=q[0]||h<q[1]);};
   F.weekday=()=>((C.dayCount?C.dayCount()|0:0)+1)%7;                                                                      // (0 is Monday)
   // a school: the break and noon in its yard, and out through the gate at three to whoever is waiting there
   const schoolDay=f=>h=>F.weekday()<5?f(h):null;
@@ -118,10 +122,24 @@
     for(const [a,b,k] of edges)if(!k){const r=root(a);len.set(r,(len.get(r)||0)+Math.hypot(nodes[a][0]-nodes[b][0],nodes[a][1]-nodes[b][1]));}
     const keep=edges.filter(([a])=>(len.get(root(a))||0)>=70),now=new Map(),N=[],to=k=>{if(!now.has(k)){now.set(k,N.length);N.push(nodes[k]);}return now.get(k);};
     const E=keep.map(([a,b,k,r])=>[to(a),to(b),k,r]);
-    const doors=lay.lots.map(l=>Object.assign({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,kind:l.pick.shopKind||null,home:l.pick.lotKind==="home",name:l.pick.name||"",street:l.street,hours:HOURS[l.pick.shopKind]||null,busy:BUSY[l.pick.shopKind]||null},OWN[l.pick.name]));
+    const doors=lay.lots.map(l=>Object.assign({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,kind:l.pick.shopKind||null,home:l.pick.lotKind==="home",name:l.pick.name||"",street:l.street,busy:BUSY[l.pick.shopKind]||null},OWN[l.pick.name],{hours:F.hoursOf(l.pick.shopKind,l.pick.name)}));
     const D=lay.def,[,X,Z]=F.places[i],places=D.school?school(D,X,Z):[];
     for(const [x,z] of D.stops||[])for(const d of [-1.4,1.6])places.push({type:"bus",x:X+x+d,z:Z+z,name:"the coach stop",busy:at([[6,21,"BUS",3]])});
     return made[i]={nodes:N,edges:E,rings,doors,places};
   };
   C.walkTowns=F.places.map((p,i)=>i).filter(i=>F.hasLayout(i)).map(i=>({key:"town:"+i,id:i,name:F.places[i][0],get rect(){return F.layoutOf(i).rect;},walks:()=>F.walks(i)}));
+  /* A POINT OF THE PAVEMENT IN THE TOWN HE IS IN. The city's A.randomSidewalkPoint() draws from every lot of the
+     country: whoever asked it for somewhere to stroll to was sent to a town a mile off. With a place given it answers for
+     the town round that place (nobody walks farther than that), before a door, on the street side. `rich`: only doors of
+     houses that have cost something. Null where there is no town, or no such street in it. */
+  const DOORS=[];
+  F.pavement=(at,r,rich)=>{
+    let i=-1,bd=1e9;F.places.forEach((p,k)=>{const L=F.layoutOf(k),R=L?L.rect:{minX:p[1]-160,maxX:p[1]+160,minZ:p[2]-108,maxZ:p[2]+108},d=Math.hypot(Math.max(R.minX-at.x,0,at.x-R.maxX),Math.max(R.minZ-at.z,0,at.z-R.maxZ));if(d<bd){bd=d;i=k;}});
+    if(i<0||bd>260)return null;
+    let Q=DOORS[i];if(!Q){const L=F.layoutOf(i);if(L)Q=DOORS[i]=L.lots.map(l=>({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,w:Math.min(18,l.w||10),rich:(l.wealth||0)>=.75}));
+      else{const A=C.city&&C.city.arena;if(!A||!A.lots)return null;Q=[];for(const l of A.lots)if(l.grid&&l.plan&&Math.hypot(l.cx-F.places[i][1],l.cz-F.places[i][2])<240)for(const e of l.fronts||[0,1,2,3]){const nx=[0,0,-1,1][e],nz=[-1,1,0,0][e];Q.push({x:l.cx+nx*(l.w/2-.9),z:l.cz+nz*((l.d||l.w)/2-.9),nx,nz,w:(nx?l.d||l.w:l.w)*.92,rich:false});}DOORS[i]=Q;}}
+    const L=rich?Q.filter(q=>q.rich):Q;if(!L.length)return null;const q=L[Math.floor(r()*L.length)%L.length],t=(r()-.5)*q.w;
+    return{x:q.x+q.nx*1.9-q.nz*t,z:q.z+q.nz*1.9+q.nx*t,nx:q.nx,nz:q.nz};
+  };
+  F.pavements=A=>{const all=A.randomSidewalkPoint;if(!all||all._towned)return;const r=C.seedStream?C.seedStream("frontier-pavement"):()=>.5,f=at=>at&&F.pavement(at,r)||(at?{x:at.x+(r()-.5)*30,z:at.z+(r()-.5)*30}:all());f._towned=true;A.randomSidewalkPoint=f;};
 })(window.CBZ);

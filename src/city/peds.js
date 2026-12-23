@@ -5539,7 +5539,7 @@
   // a point of the pavement within a walk, or a few steps from here
   function stroll(ped, A, R) {
     let best = null, bd = R * R;
-    for (let i = 0; i < 8; i++) { const p = A.randomSidewalkPoint(); if (!p) break; const d2 = (p.x - ped.pos.x) * (p.x - ped.pos.x) + (p.z - ped.pos.z) * (p.z - ped.pos.z); if (d2 > 64 && d2 < bd) { bd = d2; best = p; } }
+    for (let i = 0; i < 8; i++) { const p = A.randomSidewalkPoint(ped.pos); if (!p) break; const d2 = (p.x - ped.pos.x) * (p.x - ped.pos.x) + (p.z - ped.pos.z) * (p.z - ped.pos.z); if (d2 > 64 && d2 < bd) { bd = d2; best = p; } }
     if (best) return { x: best.x, z: best.z };
     roleHash(ped, 1);      // (where he was born: he does not drift off from it, a mayor from his town least of all)
     if (Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) > 30 && Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) < 400) return { x: ped._roleSeedX + (rng() - 0.5) * 6, z: ped._roleSeedZ + (rng() - 0.5) * 6 };
@@ -7502,7 +7502,7 @@
       const A = pedArena();
       let placed = false;
       for (let t = 0; t < 4; t++) {
-        const p = A.randomSidewalkPoint();
+        const p = A.randomSidewalkPoint(ped.pos);
         const ux = p.x - ped.pos.x, uz = p.z - ped.pos.z, um = Math.hypot(ux, uz) || 1;
         if (dirClear(ped, ux / um, uz / um, Math.min(7, um))) { ped.target.set(p.x, 0, p.z); placed = true; break; }
       }

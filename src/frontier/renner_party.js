@@ -19,7 +19,7 @@
   // two and two on the terrace
   P.guests=[[-52.4,-19.6,.5,1],[-51.5,-18.6,.5+Math.PI,0],[-70.6,-7,W+.5,1],[-70.4,-5.4,W-.6,0],[-49,8,W,0],[-50.2,8.6,Math.PI*.6,1]].slice(0,few?4:6);
   // where they left their cars: round the ring, noses to the tree
-  P.guestCars=[["Adler 901 Turbo",0xb9bcc0,2.5],["Voltra Nova",0x20304a,2.0],["Falcone Furia",0xc9a227,1.45],["Bison Eldorado",0x5a1f22,-2.35],["Vitesse Millenne",0xe9e5da,-1.75]].slice(0,few?3:5).map(([model,color,a])=>({x:P.court.x+Math.sin(a)*12.4,z:P.court.z+Math.cos(a)*12.4,face:a+Math.PI,model,color}));
+  P.guestCars=[["Adler 901 Turbo",0xb9bcc0,2.5],["Albion Obelisk",0x101f1c,2.0],["Falcone Furia",0xc9a227,1.45],["Bison Eldorado",0x5a1f22,-2.35],["Vitesse Millenne",0xe9e5da,-1.75]].slice(0,few?3:5).map(([model,color,a])=>({x:P.court.x+Math.sin(a)*12.4,z:P.court.z+Math.cos(a)*12.4,face:a+Math.PI,model,color}));
   P.party=S=>{
     const X=P.x,Z=P.z;if(C.cityStaffPost)P.guests.forEach(([x,z,face,f],i)=>{const q=(f?lady:gent)(16+i);C.cityStaffPost({venue:"renner",id:"renner:guest"+i,x:X+x,z:Z+z,face,near:120,far:210,job:"guest",archetype:"laborer",alive:()=>!!q.when(P.now()),opts:{gender:q.gender,outfit:q.outfit,wealth:.9,aggr:.1}});});
     if(F.parked)P.guestCars.forEach(q=>F.parked.push({x:X+q.x,z:Z+q.z,face:q.face,model:q.model,color:q.color,A:S.A,car:null,guest:1,when:()=>{const d=P.now();return d.party&&d.n<25.6;}}));
