@@ -791,7 +791,7 @@
     },
   });
   I.registerSource({
-    id: "src-car", kind: "vehicle", layers: ["vehicle"], prio: 3, driving: false,
+    id: "src-car", thumb: "armed", rides: true, only: function (c) { return !(CBZ.carSeats && CBZ.carSeats.of(c)); }, kind: "vehicle", layers: ["vehicle"], prio: 3, driving: false,
     find: function (px, pz, ctx, push) { if (!CBZ.cityNearestCar) return; const c = CBZ.cityNearestCar(px, pz, REACH); if (c) push(c, dist(c, px, pz)); },
   });
   // behind the wheel: the only target is the car you're IN (exit lives here now)

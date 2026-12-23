@@ -1765,7 +1765,7 @@
     verbsWired = true;
     const I = CBZ.interactions;
     I.registerZone({
-      id: "ck-gate", kind: "gate", radius: 5.5,
+      id: "ck-gate", thumb: "armed", near: 3.5, kind: "gate", radius: 5.5,
       find: function (px, pz) {
         let best = null, bd = 5.5 * 5.5;
         live.gate.forEach(function (p) { if (!p.alive) return; const d = gateDist2(p, px, pz); if (d < bd) { bd = d; best = p; } });
@@ -1792,7 +1792,7 @@
       ],
     });
     I.registerZone({
-      id: "ck-stash", kind: "stash", radius: 2.8,
+      id: "ck-stash", thumb: true, kind: "stash", radius: 2.8,
       find: function (px, pz) { return nearestLive(live.stash, px, pz, 2.8); },
       // THE CAGE IS A BOX YOU PUT MONEY IN: what you carry goes in on E, what
       // is in it comes out on hold E, and a part of it round the wheel (the

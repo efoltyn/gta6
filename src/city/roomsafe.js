@@ -194,7 +194,7 @@
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return;
     wired = true;
     I.registerZone({
-      id: "room-safe", kind: "roomsafe", radius: 1.9, prio: 9, driving: false,
+      id: "room-safe", thumb: "armed", kind: "roomsafe", radius: 1.9, prio: 9, driving: false,
       find: function (px, pz, ctx) {
         if (!R) return null; const at = placeOf(recOf(R.lot, R.label)); if (!at || Math.hypot(at.x - px, at.z - pz) > 1.9) return null;
         const y = ctx && ctx.pos ? ctx.pos.y : at.y; if (Math.abs(y - at.y) > 1.6) return null;

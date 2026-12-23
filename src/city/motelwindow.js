@@ -73,7 +73,7 @@
   }
   CBZ.onUpdate(39.38, function () {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
-    I.registerZone({ id: "zone-motel-window", kind: "motelwindow", prio: 8, driving: false, find: find,
+    I.registerZone({ id: "zone-motel-window", thumb: "armed", kind: "motelwindow", prio: 8, driving: false, find: find,
       options: [{ id: "motel-window-climb", slot: "e", label: function () { return near === "in" ? "Climb in" : "Climb out"; }, canShow: function (s) { return !!s && !W; }, onSelect: function (s) { climb(s, near); } }] });
     if (I.describe) I.describe("motelwindow", function () { return { label: "The bathroom window", note: "" }; });
   });

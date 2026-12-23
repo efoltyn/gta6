@@ -143,7 +143,7 @@
     return o;
   }
   function register(layer, opt) {
-    prep(opt); opt.layer = layer; if (opt.thumb) THUMB.push(opt);
+    prep(opt); opt.layer = layer; if (opt.thumb && /^ped/.test(layer)) THUMB.push(opt);
     (layers[layer] || (layers[layer] = [])).push(opt);
     dirty = true;
     return opt.id;
@@ -303,7 +303,7 @@
     const dot = spec.dot || function () { return 0.55; };
     registerSource({
       id: spec.id, kind: kind, layers: [kind], prio: spec.prio || 8, driving: spec.driving != null ? spec.driving : false,
-      islands: !!spec.islands, fixture: true, thumb: spec.thumb, near: spec.near,
+      islands: !!spec.islands, fixture: true, thumb: spec.thumb, near: spec.near, after: spec.after, look: spec.look, rides: spec.rides, only: spec.only,
       find: function (px, pz, ctx, push) {
         const list = spec.list(ctx, px, pz);
         if (!list) return;
@@ -1712,24 +1712,31 @@
        thumb: "armed"   as well with a gun in the hand (a door, a hatch)
        thumb: "last"    a small thing of the street or the room (a bench, a bin): after everybody who stands about
        thumb: "seat"    from the seat of a car (the pump), over the way out, once it stands
+       thumb: "held"    while he has somebody in his hands: over Throw, Carry, Drop (the desk at the station)
+                        (several words together: "foot seat" at a garage door, "last armed" for the money on his shoulder)
        near: metres     how near that is, where the zone itself reaches further
-     (A ride has its own button.) */
+       after: metres    it stands back as if it were that much further off (the door of an aeroplane behind its "Board")
+       look: false      wherever he looks (his line is in the water; the gun he stands at)
+       rides: true      its ride counts as a word: nothing else tells of it. (A car has its own button on its door.)
+       only: (t) =>     for which of them (a boat, a motorbike: a hull without doors has no such button) */
   const thingDock = { gen: -1, v: null, t: null };
   function thingNear() {
     if (thingDock.gen === scanGen) return thingDock.v;
     const was = thingDock.t; thingDock.gen = scanGen; thingDock.v = null; thingDock.t = null; if (still < STAND) return null;
-    const P = CBZ.player, seat = !!(P && P.driving), gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()); let ctx = null, bd = 1e9;
+    const P = CBZ.player, seat = !!(P && P.driving), gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()), held = !!(CBZ.handVerbs && CBZ.handVerbs.held && CBZ.handVerbs.held()); let ctx = null, bd = 1e9;
     for (let i = 0; i < cands.length; i++) {
-      const c = cands[i], z = c.zone || c.src; if (!z || !z.thumb || c.gunpoint || !c.t || seat !== (z.thumb === "seat")) continue;
-      const q = lies(c.t.pos ? c.t.pos.x : c.t.x, c.t.pos ? c.t.pos.z : c.t.z); if (!seat && (z.near && q.d > z.near || q.d > 0.9 && q.f < -0.35)) continue;
-      let s = nigh(q) - (c.base || 0) * 0.02 + (z.thumb === "last" ? 3 : 0) - (c.t === was ? 0.3 : 0);
+      const c = cands[i], z = c.zone || c.src; if (!z || !z.thumb || c.gunpoint || !c.t) continue;
+      const w = z.thumb === true ? "foot" : z.thumb, last = w.indexOf("last") >= 0, armed = w.indexOf("armed") >= 0; if (held ? w.indexOf("held") < 0 : seat ? w.indexOf("seat") < 0 : w === "seat" || w === "held") continue;
+      const q = lies(c.t.pos ? c.t.pos.x : c.t.x, c.t.pos ? c.t.pos.z : c.t.z); if (c.d < q.d || c.t.pos == null && c.t.x == null) q.d = c.d; if (z.look === false) q.f = 1; if (z.only && !z.only(c.t)) continue;        // (c.d: to the hull of a big thing, not to its middle)
+      if (!seat && (z.near && q.d > z.near || q.d > 0.9 && q.f < -0.35)) continue;
+      let s = nigh(q) - (c.base || 0) * 0.02 + (z.after || 0) + (last ? 3 : 0) - (c.t === was ? 0.3 : 0);
       if (c.t.row != null && c.t.y != null && P) s += Math.min(1.2, Math.abs(c.t.y - ((P.pos.y || 0) + 1.62 - Math.tan((CBZ.cam && CBZ.cam.pitch || 0) - 0.1) * q.d)));      // (a rack three rows high: the one at his eye)
       if (s >= bd) continue;
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      let L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && !isRide(o) && (!gun || o.bad || z.thumb === "armed"); });
+      let L = (pool || []).filter(function (o) { return !o.speak && o.thumb !== false && (!o.wheel || o.thumb === true) && (!isRide(o) || z.rides) && (!gun || o.bad || armed); });
       if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || typeof o.thumb === "function" && o.thumb(c.t); });
       if (!(L = L.slice(0, 2)).length) continue;
-      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: z.thumb === "last", name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; }) };
+      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; }) };
     }
     return thingDock.v;
   }
@@ -1804,7 +1811,8 @@
     }
     // (whoever asks him something comes before any thing; whoever only stands there with his trade, or a body on the ground,
     // when he is nearer to where he looks. A small thing waits till nobody is left)
-    const fists = (P._fighting || 0) > 0, thing = !inHands && !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;
+    const fists = (P._fighting || 0) > 0, thing = !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;
+    if (thing && inHands) { H.dock.show(thing.set.concat(r.set || []).slice(0, 5), { name: thing.name, off: r.off }); handDock = true; return; }
     if (thing && !thing.last && !(asks && (asks.own || asks.s <= thing.s)) && !(body.set.length && body.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
     if (asks && asks.desk && !fists) { H.dock.show(asks.set, { name: roleTitle(asks.cand) }); handDock = true; return; }
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
