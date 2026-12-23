@@ -135,7 +135,6 @@
     const r = gangRec(gid); return r ? r.color : 0x8a93a3;
   }
   function note(msg, secs, opts) { if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, secs || 2, opts); }
-  function big(msg) { if (CBZ.city && CBZ.city.big) CBZ.city.big(msg); }
   function news(text) {
     const n = { app: "news", from: "Street Desk", text: text };
     if (typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify(n);
@@ -558,7 +557,6 @@
       // into your hands: notes in your pocket, or duffels on the floor when it
       // is more than a jacket holds (city/shops.js toHands, CBZ.cashBags)
       if (CBZ.cityTakeToHands) CBZ.cityTakeToHands(lot, take); else CBZ.city.addCash(take);
-      big((armed ? "REGISTER EMPTIED" : "TILL GRABBED") + " +$" + take);
       if (CBZ.sfx) CBZ.sfx("coin");
     } else {
       note("The drawer is empty — this place was already bled.", 2.2);
@@ -715,7 +713,7 @@
     // ONE line from the owner carries the whole arrangement — the price, the
     // drawer, the plea. No narrator explains a mechanic the man just agreed to.
     if (v && CBZ.citySay) CBZ.citySay(v, "Okay. Okay. " + money(trib) + " a day.", "#ffd9a8", 3.2);
-    big(prevGang ? ("TERRITORY TAKEN — " + storeName(lot)) : ("PROTECTION SIGNED — " + storeName(lot)));
+    // (nobody prints it: "PROTECTION SIGNED" came from the newspaper, and what he collected from his bank)
     CBZ.city.addRespect(prevGang ? 8 : 4);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud();  // zones re-derive with the new store
@@ -727,6 +725,7 @@
     // Either way the CREW speaks, by name, on the phone — never a narrator.
     if (courting && mySide === courting) {
       if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(courting, 12);
+      if (CBZ.cityProspectShop) CBZ.cityProspectShop(courting);
       note(storeName(lot) + "? That was you? That's earner work, kid. The boss heard your name today.", 3.6, { from: bossNameOf(courting) });
     } else if (mySide !== "player" && g.cityMembership && g.cityMembership.gangId === mySide) {
       if (CBZ.cityMemberPutInWork) { CBZ.cityMemberPutInWork("order", 1); CBZ.cityMemberPutInWork("cash", trib * 2); }
@@ -777,10 +776,8 @@
       const gp = gangRec(m.gangId);
       if (gp) gp.treasury = Math.min(8000, (gp.treasury || 0) + (paid - cut));
       if (CBZ.cityMemberPutInWork) CBZ.cityMemberPutInWork("cash", paid - cut);
-      big("COLLECTED +$" + cut + " (kicked up $" + (paid - cut) + ")");
     } else {
       CBZ.city.addCash(paid);
-      big("PROTECTION COLLECTED +$" + paid);
     }
     if (CBZ.sfx) CBZ.sfx("coin");
     if (v && CBZ.citySay) CBZ.citySay(v, rec.short > 0 ? "That's what there is. I'm " + money(rec.short) + " short." : "We're square. Keep the wolves off, yeah?", "#cfe6ff", 2.2);
@@ -877,7 +874,7 @@
     if (easy) { rec.glad = Math.max(rec.glad || 0, 0.6); rec.trust = clamp(rec.trust + 0.12, 0, 1); rec.fear = clamp(rec.fear - 0.05, 0, 1); say2("You mean it? Next week, then. All of it."); return true; }
     const r = CBZ.cityTill.take(lot, { point: "safe", max: n, by: "racket" }), got = (r && r.taken) | 0;
     rec.fear = clamp(rec.fear + 0.14, 0, 1); rec.trust = clamp(rec.trust - 0.16, 0, 1); rec.favor = rec.glad = 0;
-    if (got > 0) { CBZ.city.addCash(got); big("PROTECTION COLLECTED +$" + got); if (CBZ.sfx) CBZ.sfx("coin"); }
+    if (got > 0) { CBZ.city.addCash(got); if (CBZ.sfx) CBZ.sfx("coin"); }
     say2(got >= n ? "That was the rent. Here. Take it." : got > 0 ? "That's all there is. He had the rest." : "There IS nothing. Look for yourself.", "#ffb09b");
     if (rec.trust <= 0.02) dropYou(lot, rec, "First him, then you. I'm better off with nobody.", { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
     return true;
@@ -1016,7 +1013,6 @@
         if (near) {
           if (CBZ.cityMemberPutInWork) { CBZ.cityMemberPutInWork("body", 1); CBZ.cityMemberPutInWork("standing", 0.15); }
           if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(gid, 8);
-          big("DEBT SETTLED — " + storeName(crewJob.lot));
           note("Heard. " + ownerFirst(crewJob.lot) + " saw us answer, and the boss knows whose work it was.", 3.6, { from: bossNameOf(gid) });
         } else {
           note(((crewJob.ped && crewJob.ped.name) || "The robber") + "'s done. The block heard.", 2.6, { from: bossNameOf(gid) });
