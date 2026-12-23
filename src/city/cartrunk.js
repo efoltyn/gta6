@@ -604,7 +604,7 @@
     // a duffel on your shoulder: the bag's own card owns the trunk then
     // ([K] opens the lid and puts it in, city/interact.js), and an [E] pin
     // here would fight that card's [E] "Put down" for the same key
-    if (CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) return;
+    if (CBZ.cashBags && CBZ.cashBags.full && CBZ.cashBags.full()) return;
     const hit = nearestTrunk(P.pos.x, P.pos.y, P.pos.z, TRUNK_REACH);
     if (!hit) return;
     const car = hit.car, T = hit.T;

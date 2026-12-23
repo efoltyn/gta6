@@ -272,7 +272,7 @@ MASS.begin = function (asBench, how) {
    with a stadium between them two platoons stood at its two walls until the clock ran
    out. The page's field for hulls (physics.js NAV) has four-metre squares, and a hedge
    falls between two of them. Solved by the same solver, a side every second and a half. */
-const FOOT = { C: 2, w: 0, h: 0, x0: 0, z0: 0, block: null, dist: null, at: [-9, -9], seeds: new Int32Array(256), solves: 0, ms: 0 };
+const FOOT = { C: 2, w: 0, h: 0, x0: 0, z0: 0, block: null, dist: null, at: [-9, -9], seeds: new Int32Array(256), until: new Int32Array(64), solves: 0, ms: 0 };
 function footBuild() {
   FOOT.block = FOOT.dist = null;
   const K = MASS.cover;
@@ -321,7 +321,15 @@ function footSolve(side) {
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (!m.dead && m.team !== team) seed(m.pos.x, m.pos.z); }
   MASS.seedNav(team, seed);
   F.at[side] = simT;
-  if (n) { CBZ.battleFlow.solve(F.block, w, w, F.seeds, n, F.dist[side]); F.solves++; }
+  // (no farther than his own squads: most of the field is nobody's way)
+  const Q = MASS.I.squads; let u = 0;
+  if (F.until.length < Q.n) F.until = new Int32Array(Q.n + 32);
+  for (let q = 0; q < Q.n; q++) {
+    if (Q.side[q] !== side || Q.lead[q] < 0 || !Q.cnt[q]) continue;
+    const i = Math.floor((STORE.cols.x[Q.lead[q]] - F.x0) / C), j = Math.floor((STORE.cols.z[Q.lead[q]] - F.z0) / C), k = i < 0 || j < 0 || i >= w || j >= w ? -1 : footOpen(i, j);
+    if (k >= 0) F.until[u++] = k;
+  }
+  if (n) { CBZ.battleFlow.solve(F.block, w, w, F.seeds, n, F.dist[side], null, F.until, u); F.solves++; }
   F.ms += performance.now() - t0;
 }
 const FOOT_AHEAD = [9, 6, 4, 2, 1];
@@ -336,7 +344,7 @@ function footClear(x, z, gx, gz) {
 function footWay(side, x, z, out) {
   const F = FOOT, C = F.C, w = F.w;
   if (!F.dist) return false;
-  if (simT - F.at[side] > 1.5 && !(simT - F.at[1 - side] < 0.4)) footSolve(side);
+  if (simT - F.at[side] > 2.6 && !(simT - F.at[1 - side] < 0.4)) footSolve(side);
   const i = Math.floor((x - F.x0) / C), j = Math.floor((z - F.z0) / C);
   if (i < 0 || j < 0 || i >= w || j >= w) return false;
   const q = footOpen(i, j, F.dist[side], x, z);

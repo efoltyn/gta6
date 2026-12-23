@@ -913,7 +913,7 @@
     if (!on() || !holds.length || !CBZ.prisonPrompt || !inCity()) return;
     const gm = CBZ.game, P = CBZ.player;
     if (!gm || gm.state !== "playing" || !P || !P.pos || P.dead || P.driving || P._aircraft || P._doorArc || P._swim) return;
-    if (CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) return;
+    if (CBZ.cashBags && CBZ.cashBags.full && CBZ.cashBags.full()) return;
     const H = CBZ.handVerbs, held = H && H.held ? H.held() : null;
     if (held && held.t && !held.t.dead) return;
     const px = P.pos.x, py = P.pos.y || 0, pz = P.pos.z;

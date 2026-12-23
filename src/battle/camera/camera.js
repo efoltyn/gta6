@@ -488,10 +488,11 @@ function clearYaw(fx, fz, want, dist, spread) {
   for (let i = 0; i < tries.length; i++) {
     const y = want + tries[i];
     const px = fx + Math.sin(y) * dist * 0.86, pz = fz + Math.cos(y) * dist * 0.86;
+    if (MAP.bare && MAP.bare(px, pz) && !MAP.bare(fx + Math.sin(want + Math.PI) * dist * 0.86, fz + Math.cos(want + Math.PI) * dist * 0.86)) continue;      // (over four hundred metres of empty earth: the other side)
     const py = Math.max(MAP.camFloor(px, pz), fy + dist * Math.sin(Math.max(0.1, cam.wPitch)));
     if (!CBZ.micro.segmentBlocked || !CBZ.micro.segmentBlocked(fx, fy, fz, px, py, pz)) return y;
   }
-  return want;
+  return MAP.bare && MAP.bare(fx + Math.sin(want) * dist * 0.86, fz + Math.cos(want) * dist * 0.86) ? want + Math.PI : want;
 }
 /* THE WAR'S MIDDLE AND ITS SPREAD, AS THE LENS SEES THEM. teamCOM is
    re-counted every 0.6 s (tick.js) and a death or a rout moves it in a
