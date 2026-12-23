@@ -341,7 +341,6 @@
     touchRows: [
       ["STICK", "Pitch and roll, bank to turn"],
       ["THR + / THR −", "Throttle up / down"],
-      ["VIEW", "Cockpit view"],
       ["FIRE / EXIT", "Fire weapons / get out"],
     ],
     note: "Throttle is Space, not W. W and S fly the nose. You need speed before the wings will lift you, hold Space down the runway first.",
@@ -385,7 +384,6 @@
     touchRows: [
       ["STICK", "Fly forward / back and turn"],
       ["UP / DOWN", "Climb / descend"],
-      ["VIEW", "Cockpit view"],
       ["FIRE / EXIT", "Fire weapons / get out"],
     ],
   });
@@ -420,9 +418,7 @@
     touchRows: [
       ["GAS / BRAKE", "Accelerate / brake and reverse"],
       ["LEFT / RIGHT", "Steer"],
-      ["TILT", "Optional gentle tilt steering"],
       ["SEAT", "Slide over to the passenger seat"],
-      ["LIGHTS", "Headlights on or off, after dark"],
       ["HORN", "As long as you hold it"],
       ["EXIT / JUMP OUT", "Get out — moving, that means jump"],
     ],
@@ -444,7 +440,6 @@
       ["STICK", "Throttle and steer"],
       ["ASTERN", "Crash-stop / reverse thrust"],
       ["GET UP", "Out of the seat, onto your deck"],
-      ["VIEW", "The wheel view"],
       ["EXIT", "Over the side"],
     ],
   });

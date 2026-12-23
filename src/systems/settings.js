@@ -131,6 +131,20 @@
       "</div>";
   }
 
+  function checkRow(id, label) { return "<div class='stg-row'><label for='" + id + "'>" + label + "</label><input type='checkbox' id='" + id + "'></div>"; }
+
+  /* HOW HE SITS (owner, Dec 23: tilt and view "should be in settings not fucking buttons"). Kept, and there again after a
+     reload: the two views as soon as their files are (the page fetches them late), the tilt at the first touch, because an
+     iPhone gives the motion of the phone only to a finger. */
+  (function sitAsBefore() {
+    if (!("carIn" in prefs) && !("airIn" in prefs) && !prefs.tilt) return;
+    let n = 0; const id = setInterval(function () {
+      if (!(CBZ.carFpSetView && CBZ.cockpitSetView) && ++n < 240) return; clearInterval(id);
+      if (CBZ.carFpSetView && "carIn" in prefs) CBZ.carFpSetView(prefs.carIn); if (CBZ.cockpitSetView && "airIn" in prefs) CBZ.cockpitSetView(prefs.airIn);
+    }, 500);
+    if (prefs.tilt) document.addEventListener("touchend", function first() { if (!CBZ.touchCarTiltSet) return; document.removeEventListener("touchend", first, true); CBZ.touchCarTiltSet(true); }, true);
+  })();
+
   // ---- ratchet declaration (see CBZ.prisonPromptAudit in interactions.js).
   // act:null = the key glyph is gone but the ACTION already had a touch
   // surface (the panel's own Done button), so a pill would be duplicate chrome.
@@ -147,6 +161,13 @@
       "<div class='stg-head'>" +
         "<div class='stg-title'>SETTINGS</div>" +
         "<div class='stg-hint' id='stgCloseHint'>Close <b>[Esc]</b></div>" +
+      "</div>" +
+      "<div class='stg-section'>" +
+        "<h4>DRIVING AND FLYING</h4>" +
+        checkRow("stgCarIn", "See the road from inside the car") +
+        checkRow("stgAirIn", "Fly from inside the cockpit") +
+        checkRow("stgTilt", "Steer cars by tilting the phone") +
+        "<div class='stg-note' id='stgSeatNote'></div>" +
       "</div>" +
       "<div class='stg-section'>" +
         "<h4>PERFORMANCE. QUALITY</h4>" +
@@ -222,6 +243,22 @@
       savePrefs(prefs);
       refreshQualityUI();
     });
+    const elCar = panel.querySelector("#stgCarIn"), elAir = panel.querySelector("#stgAirIn"), elTilt = panel.querySelector("#stgTilt"), elSeatNote = panel.querySelector("#stgSeatNote");
+    function refreshSeatUI() {
+      elCar.closest(".stg-section").style.display = CBZ.carFpSetView || CBZ.cockpitSetView || CBZ.touchCarTiltSet ? "" : "none";
+      elCar.checked = !!(prefs.carIn || (CBZ.carFpActive && CBZ.carFpActive())); elAir.checked = !!(prefs.airIn || (CBZ.cockpitViewActive && CBZ.cockpitViewActive()));
+      elTilt.closest(".stg-row").style.display = CBZ.touchMode && CBZ.touchCarTiltSet ? "" : "none";
+      const T = CBZ.touchCarTiltState && CBZ.touchCarTiltState(); elTilt.checked = !!(T && T.enabled);
+    }
+    elCar.addEventListener("change", function () { prefs.carIn = elCar.checked; savePrefs(prefs); if (CBZ.carFpSetView) CBZ.carFpSetView(prefs.carIn); });
+    elAir.addEventListener("change", function () { prefs.airIn = elAir.checked; savePrefs(prefs); if (CBZ.cockpitSetView) CBZ.cockpitSetView(prefs.airIn); });
+    elTilt.addEventListener("change", function () {
+      const want = elTilt.checked; elSeatNote.textContent = "";
+      Promise.resolve(CBZ.touchCarTiltSet ? CBZ.touchCarTiltSet(want) : false).then(function (ok) {
+        prefs.tilt = !!ok; savePrefs(prefs); elTilt.checked = !!ok;
+        if (want && !ok) elSeatNote.textContent = "The phone did not allow it. Let this page use motion and orientation, then try again.";
+      });
+    });
     // DEBUG (systems/debugview.js): saved, so it is back on after a reload —
     // and config.js reads the saved value at load to keep the file names of
     // the code that moves each body.
@@ -244,7 +281,7 @@
     });
     panel.querySelector("#stgCloseBtn").addEventListener("click", close);
 
-    panel._refresh = function () { refreshQualityUI(); refreshDebugUI(); };
+    panel._refresh = function () { refreshSeatUI(); refreshQualityUI(); refreshDebugUI(); };
     return panel;
   }
 
