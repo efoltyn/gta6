@@ -56,7 +56,7 @@
   function say(p, line, secs) { if (p && !p.dead && CBZ.speech && CBZ.speech.say) safe(function () { return CBZ.speech.say(p, line, { secs: secs || Math.max(2.2, 1 + line.length * 0.05), ear: 24, force: true }); }, 0); }
   function voice(line) { if (CBZ.speech && CBZ.speech.phone) safe(function () { return CBZ.speech.phone(line, { secs: Math.max(2.6, 1.2 + line.length * 0.05) }); }, 0); }
   // he can be spoken to: on his feet, outside of everything that has a hold of him
-  function free() { const p = P(); return !!(p && p.pos && !p.dead && !p.driving && !p._aircraft && !p._cityArrested && !g.busted && !(g.wanted > 0) && !(p.ko > 0) && !((p._fighting || 0) > 0) && !CBZ.cityMenuOpen && !(CBZ.campaignUI && CBZ.campaignUI.cinematic && CBZ.campaignUI.cinematic())); }
+  function free() { const p = P(); return !!(p && p.pos && !p.dead && !p.driving && !p._aircraft && !p._cityArrested && !g.busted && !(g.wanted > 0) && !(p.ko > 0) && !((p._fighting || 0) > 0) && !(CBZ.cityNoTime && CBZ.cityNoTime()) && !CBZ.cityMenuOpen && !(CBZ.campaignUI && CBZ.campaignUI.cinematic && CBZ.campaignUI.cinematic())); }
   const level = function (p) { return Math.abs((p.pos.y || 0) - (P().pos.y || 0)) < 2.5; };                // (he is in the street, not eleven floors over it)
   const outside = function () { const p = P(); return !indoors(p.pos.x, p.pos.z) && Math.abs((p.pos.y || 0) - floor(p.pos.x, p.pos.z)) < 1.6; };
 

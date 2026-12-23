@@ -1155,7 +1155,7 @@
     const s0 = 1 + rnd() * (L - 2), dir = rnd() < 0.5 ? 1 : -1;
     const u = dir > 0 ? s0 : L - s0;
     const x = eX(site, e, u, 0), z = eZ(site, e, u, 0);
-    if (!initial && !hidden(x, z)) return 0;
+    if (!initial && (!hidden(x, z) || CBZ.cityQuiet && !CBZ.cityQuiet(x, z))) return 0;
     const gr = rollGroup(ring.mix, h), cs = cast(gr.kind, gr.n);
     const g = allocGroup(); if (g < 0) return 0;
     gKind[g] = gr.kind; gSite[g] = si; gMode[g] = MODE.WALK; gE[g] = e; gDir[g] = dir; gS[g] = s0;
@@ -1243,7 +1243,7 @@
   }
   function standAt(si, best, initial) {
     const site = SITES[si];
-    if (!initial && !hidden(best.x, best.z)) return 0;
+    if (!initial && (!hidden(best.x, best.z) || CBZ.cityQuiet && !CBZ.cityQuiet(best.x, best.z))) return 0;      // (nobody stands down for a smoke where they are shooting)
     const ring = site.rings[site.ering[best.e]], h = HOUR, on = best.now;
     const kind = on ? KIND[on.kind] : best.hours && !inH(h, best.hours[0], best.hours[1]) ? -1 : spotKind(best, h, ring.mix);
     if (!(kind >= 0)) return 0;
@@ -1296,7 +1296,7 @@
       }
     }
     if (!best) return 0;
-    if (!hidden(best.x, best.z)) return 0;
+    if (!hidden(best.x, best.z) || CBZ.cityQuiet && !CBZ.cityQuiet(best.x, best.z)) return 0;
     const ring = site.rings[site.ering[best.e]];
     const gr = rollGroup(ring.mix, HOUR), cs = cast(gr.kind, gr.n);
     const g = allocGroup(); if (g < 0) return 0;
