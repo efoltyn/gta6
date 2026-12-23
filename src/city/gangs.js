@@ -71,6 +71,7 @@
 
   CBZ.cityGangs = CBZ.cityGangs || [];
   let warT = 0;          // ambient rival-vs-rival war director cooldown
+  let deskSlot = -1;
   let warClock = 60;     // seconds until any two of them may go at it again (launchWar)
   let incomeT = 0;       // territory payday cooldown (GTA: turf = money)
   let reprisalT = 0;     // escalation tick for provoked gangs hunting the player
@@ -849,7 +850,7 @@
       if (CBZ.cityRedressPed) { try { CBZ.cityRedressPed(m); } catch (e) {} }
     }
     const s = memStats(m); s.loyalty = 0.5; s.joined = "defect"; s.bodies = 0; s.contrib = 0;
-    if (!toGang.isPlayer && CBZ.citySay && nearPlayer(m.pos.x, m.pos.z, 30)) CBZ.citySay(m, "I'm done with the " + bare(fromGang) + ".", "#ffffff", 2.6);
+    if (!toGang.isPlayer && CBZ.citySay && nearPlayer(m.pos.x, m.pos.z, 14)) CBZ.citySay(m, "I'm done with the " + bare(fromGang) + ".", "#ffffff", 2.6);
     return true;
   }
 
@@ -1039,7 +1040,7 @@
       sent++;
     }
     if (sent) {
-      if (!opts.free) warClock = 150 + rng() * 210;
+      if (!opts.free) warClock = 240 + rng() * 300;
       // the highest rank on the push CALLS it — a bark, then he holds the
       // centre-back of his own arc instead of leading the charge.
       if (callLead) {
@@ -1069,7 +1070,11 @@
       if (!opts.free && !b.isPlayer) {
         if (mem && mem.gangId === a.id) word({ boss: a, bossSays: "We're hitting the " + bare(b) + " " + placeOf(targetLot) + ". " + many(sent) + " of us. Be there.", lot: targetLot, label: "The " + bare(b) });
         else if (mem && mem.gangId === b.id) word({ boss: b, bossSays: "The " + bare(a) + " are on our block " + placeOf(targetLot) + ". Get over here.", lot: targetLot, label: "Our block" });
-        else if (close && !nearPlayer(targetLot.cx, targetLot.cz, 70) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "news", from: "City Desk", text: "Shooting " + placeOf(targetLot) + ", between the " + bare(a) + " and the " + bare(b) + ". Police ask people to keep away.", priority: 0 });
+        else if (close && !nearPlayer(targetLot.cx, targetLot.cz, 70) && CBZ.phoneNotify) {
+          // (once by day and once by night: he hears the others for himself)
+          const slot = (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 + ((CBZ.nightAmount || 0) > 0.5 ? 1 : 0), at = placeOf(targetLot), A = "the " + bare(a), B = "the " + bare(b);
+          if (slot !== deskSlot) { deskSlot = slot; CBZ.phoneNotify({ app: "news", from: "City Desk", text: ["Shooting " + at + ", between " + A + " and " + B + ". Police ask people to keep away.", "Shots " + at + ". " + A.replace(/^t/, "T") + " and " + B + " again. Nobody has said how many are hurt.", "People " + at + " are told to stay indoors: " + A + " and " + B + " are shooting at each other."][Math.abs(slot + String(a.id).length) % 3] }); }
+        }
       }
       // a war push rolls a drive-by car into the rival block — common on a heavy
       // assault, a real chance on any raid (capped in spawnDriveby so it's safe).
@@ -3755,7 +3760,7 @@
           // treasury bar) so the land-hungry factions wage real, visible wars.
           const assault = (a.treasury || 0) > 650 || (a.warIntensity || 0) >= 1 || (a.expandW || 1) > 1.2;
           // (two times in three it is a block near him, if they have one there: a war nobody sees is only a list getting shorter)
-          const by = rng() < 0.67 ? b.turf.filter((l) => nearPlayer(l.cx, l.cz, 260) && !tooFar(a, l)) : [];
+          const by = rng() < 0.5 ? b.turf.filter((l) => nearPlayer(l.cx, l.cz, 260) && !tooFar(a, l)) : [];
           launchWar(a, b, { assault, lot: by.length ? by[(rng() * by.length) | 0] : undefined });
         }
       }

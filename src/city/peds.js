@@ -6416,6 +6416,15 @@
   /* THIS IS NO MOMENT. Nor is there anything to ask, to sell or to say to a man who stands where they are shooting, or were a moment ago
      (city/law.js cityQuiet). Everybody who comes up to him with something of his own asks this. */
   const noTime = CBZ.cityNoTime = function () { return youAreTheVictim() || !!(CBZ.cityQuiet && !CBZ.cityQuiet()); };
+  /* HOW OFTEN ANYBODY COMES UP TO HIM AT ALL. Everybody on the street threw his own dice, with twenty seconds' rest for himself and none for
+     the street: in a minute and a half five people asked a man who was only walking about whether he was hiring, twenty more set out to,
+     children among them, and others walked up, looked at him and went away again. So the street has one memory: whoever offers or wants
+     something of each kind comes once by day and once by night, work once in a day and only to a man with a name, and never two of
+     them within two and a half minutes. Who has a reason of his own (a grudge, a war, a provocation) does not ask this. */
+  const CAME = {}; let cameAt = -1e9;
+  function mayCome(kind) { const t = CBZ.now || 0, s = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); return CAME[kind] !== s && !(t - cameAt < 150000 && t >= cameAt); }
+  function comes(kind) { CAME[kind] = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); cameAt = CBZ.now || 0; }
+  CBZ.cityMayCome = function (kind, take) { if (!mayCome(kind)) return false; if (take) comes(kind); return true; };
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
     if (P.dead || noTime()) { ped.approach = null; ped.wantsWork = 0; return false; }
@@ -6444,7 +6453,7 @@
       if (dpl < 2.2 || ped._approachT <= 0) {
         const intent = ped.approach; ped.approach = null; ped.speed = 0;
         ped.reactCD = 5 + rng() * 5;
-        if (dpl >= 2.6) return true;          // never reached you — give up quietly
+        if (dpl >= 2.6) { if (intent !== "beat") CAME[intent] = null; return true; }          // never reached you: gives up quietly, and another may come later
         if (intent === "steal") { pedSteal(ped); return true; }
         if (intent === "beat") { beginViolentWindup(ped, "beat"); return true; }
         if (intent === "work") {
@@ -6457,9 +6466,6 @@
           ped.offersDeal = 10; return true;
         }
         if (intent === "trade") { pedTrade(ped); return true; }
-        // talk / favor: he looked you over and thought better of it. No small
-        // talk (owner: random dialogue sucks); the look is the whole beat.
-        faceTo(ped, P.pos.x, P.pos.z, 1.2);
         return true;
       }
       return true;
@@ -6582,7 +6588,8 @@
     }
     // BEAT-DOWN: a crook with no gun fancies their chances against an UNARMED
     // player (won't melee-charge a drawn gun). Walks up, then throws hands.
-    if (ped.aggr >= (B.crook || 0.7) && !ped.armed && !playerArmed && dpl < 10 &&
+    const grown = !ped.child && !(CBZ.cityIsChild && CBZ.cityIsChild(ped));
+    if (ped.aggr >= (B.crook || 0.7) && !ped.armed && !playerArmed && dpl < 10 && grown && (grudge2 > 20 || prov > 0.2 || mayCome("beat")) &&
         (!CBZ.citySizeUp || CBZ.citySizeUp(ped, CBZ.city.playerActor))) {
       let s = 0.18 + (ped.aggr - (B.crook || 0.7)) * 1.6 + grudge2 / 160;
       s -= respect2 / 180;
@@ -6592,14 +6599,15 @@
     // to a DISTRACTED player and lifts cash — more tempting if you're visibly
     // loaded, less if they already fear/respect you (don't bite the hand).
     const opportunist = ped.snitch < 0.4 && ped.aggr < (B.crook || 0.7) && ped.aggr >= (B.flee || 0.3);
-    if (opportunist && !ped.armed && !hot && cash > 25 && dpl < 9) {
+    if (opportunist && !ped.armed && !hot && cash > 25 && dpl < 9 && grown && mayCome("steal")) {
       let s = 0.14 + (cash > 1000 ? 0.18 : cash > 200 ? 0.1 : 0.04) + (1 - ped.snitch) * 0.12;
       s -= (fear2 + respect2) / 220;
       cand.push(["steal", Math.max(0, s) * (0.85 + rng() * 0.3)]);
     }
     // WORK FOR YOU: a have-respect-for-you, broke, willing soul offers to run
     // with you (you've made a name / have a gang). Walks up and pitches.
-    if (!ped.gang && !ped.recruited && respect >= 3 && ped.wealth < 0.5 && !hot && dpl < 10) {
+    const pgN = g.playerGang && g.playerGang.founded;
+    if (!ped.gang && !ped.recruited && (respect >= 8 || pgN) && !(g.cityMembership) && ped.wealth < 0.5 && !hot && dpl < 10 && grown && mayCome("work")) {
       let s = 0.1 + Math.min(1, respect / 20) * 0.3 + (0.5 - ped.wealth) * 0.3 + loyalty2 / 150;
       cand.push(["work", Math.max(0, s) * (0.85 + rng() * 0.3)]);
     }
@@ -6609,25 +6617,18 @@
     // STEAL (nobody needs to be "distracted" for an honest trade).
     const traderish = ped.archetype === "merchant" || ped.archetype === "hustler" ||
       (ped.snitch < 0.55 && ped.aggr < (B.crook || 0.7));
-    if (traderish && _tradeAt !== tradeSlot() && !ped.vendor && !hot && dpl < 10 && (ped.loot || (ped.valuables && ped.valuables.length) || cash > 60)) {
+    if (traderish && grown && mayCome("trade") && _tradeAt !== tradeSlot() && !ped.vendor && !hot && dpl < 10 && (ped.loot || (ped.valuables && ped.valuables.length) || cash > 60)) {
       let s = 0.13 + (ped.archetype === "merchant" || ped.archetype === "hustler" ? 0.18 : 0) + loyalty2 / 200;
       cand.push(["trade", Math.max(0, s) * (0.85 + rng() * 0.3)]);
     }
     // DEAL / drugs: a dealer-ish ped sidles up to sell PRODUCT when you're not a threat.
     // (a street pitch: never on ground the world closed to the street — the
     // racing surface, the pit lane, an airside apron)
-    if ((ped.archetype === "dealer" || ped.drugUser) && !hot && dpl < 9 &&
+    if ((ped.archetype === "dealer" || ped.drugUser) && !hot && dpl < 9 && grown && mayCome("deal") &&
         !(CBZ.cityKeepOutAt && (CBZ.cityKeepOutAt(P.pos.x, P.pos.z, 0) || CBZ.cityKeepOutAt(ped.pos.x, ped.pos.z, 0)))) {
       let s = 0.16 + (ped.archetype === "dealer" ? 0.22 : 0.08);
       cand.push(["deal", Math.max(0, s) * (0.85 + rng() * 0.3)]);
     }
-    // TALK / ask a favor: a friendly local just wants a word (the common,
-    // cheap, low-stakes fallback — always eligible for a non-violent band).
-    if (bnd !== "violent" && !playerArmed && dpl < 8) {
-      let s = 0.09 + (1 - ped.aggr) * 0.06 + respect2 / 220;
-      cand.push(["talk", Math.max(0, s) * (0.85 + rng() * 0.3)]);
-    }
-
     if (!cand.length) return false;
     cand.sort((a, b) => b[1] - a[1]);
     // weighted-random among the top few (unpredictability — the strongest
@@ -6644,20 +6645,20 @@
       return true;
     }
     if (picked === "beat") {
-      ped.approach = "beat"; ped._approachT = 3.5; ped.reactCD = 7;
+      ped.approach = "beat"; ped._approachT = 3.5; ped.reactCD = 7; comes("beat");
       sayTopic(ped, "startBeat", 1.6);
       return true;
     }
     if (picked === "steal") {
-      ped.approach = "steal"; ped._approachT = 4; ped.reactCD = 11;
+      ped.approach = "steal"; ped._approachT = 4; ped.reactCD = 11; comes("steal");
       return true;
     }
     if (picked === "work") {
-      ped.approach = "work"; ped._approachT = 4; ped.reactCD = 20;
+      ped.approach = "work"; ped._approachT = 4; ped.reactCD = 20; comes("work");
       return true;
     }
     if (picked === "trade") {
-      ped.approach = "trade"; ped._approachT = 4; ped.reactCD = 15;
+      ped.approach = "trade"; ped._approachT = 4; ped.reactCD = 15; comes("trade");
       // WHAT THEY PITCH DEPENDS ON WHO YOU ARE (owner: "if I'm a hitman they
       // offer me jobs"). city/read.js sizes the pitch to the level gap and, if
       // the street knows you as somebody who takes work, offers work instead of
@@ -6665,12 +6666,10 @@
       return true;
     }
     if (picked === "deal") {
-      ped.approach = "deal"; ped._approachT = 4; ped.reactCD = 14;
+      ped.approach = "deal"; ped._approachT = 4; ped.reactCD = 14; comes("deal");
       return true;
     }
-    // talk
-    ped.approach = "talk"; ped._approachT = 4; ped.reactCD = 13;
-    return true;
+    return false;
   }
 
   // ============================================================
