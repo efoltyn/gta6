@@ -1102,7 +1102,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
-<script src="src/systems/touch_layout.js?v=word1223+front1221"></script>
+<script src="src/systems/touch_layout.js?v=more1223+front1221"></script>
 <script src="src/systems/seat_exit.js?v=war1222j+pres1028"></script>
 <!-- Xbox / gamepad support (GTA-style scheme). Loads before loop.js so its
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
@@ -1235,7 +1235,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/disasters.js?v=tsu1130+real78803b"></script>
 <!-- THE HANDS' VERBS (Grab, and the hold set that swaps in), one copy shared by
      the disaster dock (survival_interact.js) and the prison (interact.js). -->
-<script src="src/systems/handverbs.js?v=r51c"></script>
+<script src="src/systems/handverbs.js?v=more1223"></script>
 <script src="src/systems/survival_interact.js?v=hands1022"></script>
 <script src="src/systems/survivalhud.js?v=pace1015"></script>
 <!-- THE DEAD PLAYER'S CAMERA on the disaster island: death orbit, pull-back,
@@ -1563,7 +1563,7 @@ document.body.appendChild(b);}}catch(e){}})();
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
 <script src="src/city/wildlife.js?v=word1223&frontier1220+fa1221"></script>
-<script src="src/city/wildlife_tame.js?v=word1223+fa1221"></script>
+<script src="src/city/wildlife_tame.js?v=more1223+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=body1209f"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
@@ -1576,7 +1576,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/units/kit/loft.js?v=dog1122a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
 <script src="src/city/dogbrain.js?v=dogs1009b+fa1221"></script>
-<script src="src/city/dogs.js?v=word1223+copcar1209+sit1209b&frontier1220+fa1221"></script>
+<script src="src/city/dogs.js?v=more1223+copcar1209+sit1209b&frontier1220+fa1221"></script>
 <!-- 4d-5. FIGHTING — shared creature-combat (animal fight anims), trait-driven
      companion defense, and the walk-in Fight Arena venue (boxing/MMA/beast pit). -->
 <!-- THE ANGLE LAW loads first because it is the one thing all three biters
@@ -1901,7 +1901,7 @@ document.body.appendChild(b);}}catch(e){}})();
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
 <script src="src/city/shopfloor.js?v=fc1222+glass1213b+fc1221"></script>
-<script src="src/city/gunstore.js?v=perf1223p+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221"></script>
+<script src="src/city/gunstore.js?v=more1223+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
      sales floor and the rooms behind it). After gunstore.js (the store
@@ -1976,7 +1976,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
-<script src="src/city/verbwheel.js?v=word1223"></script>
+<script src="src/city/verbwheel.js?v=more1223"></script>
 <!-- FUEL. The world has been generating "Pump & Go Fuel" lots since long
      before this file — they just had nothing to sell, because no vehicle had
      a tank. Player vehicle only (a hundred NPC cars silently running dry is a
@@ -2095,7 +2095,7 @@ document.body.appendChild(b);}}catch(e){}})();
      bank.js (CBZ.cityVaultOpenBy) and interact.js (the registry). -->
 <script src="src/city/keepers.js?v=r49c+safe1203+fc1221-nb4"></script>
 <script src="src/city/pawnshop.js?v=word1223+ts3+fix1214+fc1221"></script>
-<script src="src/city/clothingstore.js?v=word1223+safe1203+fix1214+mem1220c+mem1220i+fc1221"></script>
+<script src="src/city/clothingstore.js?v=more1223+safe1203+fix1214+mem1220c+mem1220i+fc1221"></script>
 <!-- THE SHOP FLOOR (city/storegoods.js): every generic store stands wall bays,
      gondola aisles, a cooler bank and its packaged goods for the few stores
      near you, plus its real catalog stock as the real item models, buyable
@@ -2106,7 +2106,7 @@ document.body.appendChild(b);}}catch(e){}})();
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
      interactions.js and bank.js (the auto note). -->
-<script src="src/city/dealership.js?v=r49c"></script>
+<script src="src/city/dealership.js?v=more1223"></script>
 <!-- THE ISLANDS' SHOPS (world/island_shops.js): every island outfitter, tailor,
      optician, phone shop and trade fitted with the store systems above, per
      building, through CBZ.islandVenue; a counter and a clerk in each. -->
@@ -2277,7 +2277,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/regionlife.js?v=mk2203+pop1209x"></script>
 <!-- the chop shop: what a car and its parts are worth, the man and his lift, what he can bolt on -->
 <script src="src/city/carworth.js?v=r42a"></script>
-<script src="src/city/chopshop.js?v=r49c"></script>
+<script src="src/city/chopshop.js?v=more1223"></script>
 <script src="src/city/modshop.js?v=r49c+chop1222"></script>
 <script src="src/city/carfittings.js?v=r49c"></script>
 <script src="src/city/carplates.js?v=r49c"></script>
@@ -2286,7 +2286,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carrocket.js?v=r49c"></script>
 <script src="src/city/crewdriver.js?v=r49c"></script>
 <script src="src/city/stuntjumps.js?v=r43a+bld1122g+gnd1209"></script>
-<script src="src/city/storage.js?v=perf1224g+assist1212+front1220"></script>
+<script src="src/city/storage.js?v=more1223+assist1212+front1220"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
      well, IALA Region B buoyage, and a dealer with three demo hulls floating
      at its own dock. Buying reuses zillow.js's cash AND financed paths (no 7th
@@ -2888,7 +2888,7 @@ document.body.appendChild(b);}}catch(e){}})();
      marina hard stand. Loads after piracy.js (marineAutopilot, pirateProvoke)
      and before water_helm; every cross-read is feature-detected.
      Revert with ?cfg_CAPTAIN_V1=0. -->
-<script src="src/city/captain.js?v=r49c+bld1122f"></script>
+<script src="src/city/captain.js?v=more1223+bld1122f"></script>
 <!-- BOAT WALK — the jump key at the wheel stands you up onto your own deck
      (CBZ.boatStandUp, called by water_helm's Space edge and the touch GET UP
      pill), and a "take the helm" walk-up card at every hull's helm station
@@ -2927,7 +2927,7 @@ document.body.appendChild(b);}}catch(e){}})();
      jail's transport). AFTER govcomplex.js (reads CBZ.govComplexes); every
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
-<script src="src/city/presidency.js?v=word1223"></script>
+<script src="src/city/presidency.js?v=more1223"></script>
 <script src="src/city/politics.js?v=r49c+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings
@@ -2969,7 +2969,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/president_storm.js?v=see1222+r26a"></script>
 <script src="src/city/prestunnel.js?v=thmb1223+war1222zi"></script>
 <script src="src/city/presjunta.js?v=r49c"></script>
-<script src="src/city/president_dock.js?v=word1223+vp1221"></script>
+<script src="src/city/president_dock.js?v=more1223+vp1221"></script>
 <script src="src/city/president_game.js?v=r49c"></script>
 <!-- THE COMMANDER IN CHIEF (city/warroom.js): war / peace / airstrike / nuke
      for a sitting President, ordered from the Situation Room's red phones and
