@@ -772,12 +772,102 @@
      know no doors. Asked when the lane of a near way did not hold: is the room he wants
      locked to him (up to 1,800 squares, 288 m2)? Then the search ends at the door. */
   const ROOM = 1800, NO_NEARER_SQ = 900;
+  /* ROUND THE END OF A COUNTER. A wall is grown by a man and then every square it so much as touches is shut: of a
+     gap of 1.25 m, the one a shop leaves its keeper beside the counter, a free square is left only where the squares
+     happen to fall right, and they fall anew with every window. In 119 of the towns' 169 shops the keeper did not always
+     get out, in 39 never (own bench, nine windows a shop, 2026-12-23): he walked to and fro behind his counter at closing time, and whoever was sent to his place was
+     sent to the customers' side of it.
+     So where a search ends in a small place that is shut in, or the free square next to somebody lies on the other
+     side of what he stands behind, that place is looked at once more with the man's own width against the walls
+     themselves (`fits`): from the shut-in side, so that a room with a locked door costs its own few squares and no
+     more. The legs of such a way (`tight`) are measured the same way, and walked closer to their points. */
+  const FIT = 0.49, LEG = 0.44, SQUEEZE = 1600, CORNER = 500;      // (squares looked at; and what is no corner any more but a room, 80 m2)
+  const _near = [], _fit = new Map(), _no = new Set(); let _noV = -1;
+  function solidNear(x, z, r) {
+    const cityOn = !CBZ.game || CBZ.game.mode === "city", prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
+    gather(x, z, r, _near); let n = 0;
+    for (let i = 0; i < _near.length; i++) {                              // (what `mark` counts, and a door only while it is shut to him)
+      const c = _near[i];
+      if ((c._city && !cityOn) || (c._prison && !prisonOn) || (c.y0 != null && (c.y0 >= HEAD || c.y1 <= FOOT))) continue;
+      if (c._bd && CBZ.bodyDoors && CBZ.bodyDoors.passable(planActor, c)) continue;
+      _near[n++] = c;
+    }
+    return n;
+  }
+  // how far the nearest wall is from a point, of the first n in _near
+  function room(x, z, n) {
+    let m = 9; for (let i = 0; i < n; i++) { const c = _near[i], a = Math.max(c.minX - x, 0, x - c.maxX), b = Math.max(c.minZ - z, 0, z - c.maxZ), d = Math.hypot(a, b); if (d < m) m = d; }
+    return m;
+  }
+  // the point of a shut square where a man fits best, or null
+  function fits(id) {
+    let q = _fit.get(id); if (q !== undefined) return q; q = null;
+    const x = cx(id % nx), z = cz((id / nx) | 0), n = solidNear(x, z, 0.8);
+    if (room(x, z, n) < 0.23) { _fit.set(id, null); return null; }      // (the best point of a square is a quarter of a metre from its middle)
+    let best = FIT; for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) { const u = x + i * 0.09, v = z + k * 0.09, d = room(u, v, n); if (d >= best + 0.001) { best = d; q = { x: u, z: v }; } }
+    _fit.set(id, q); return q;
+  }
+  // may a man walk this line, measured against the walls themselves
+  function legClear(ax, az, bx, bz) {
+    const n = solidNear((ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) / 2 + 1), dx = bx - ax, dz = bz - az;
+    for (let i = 0; i < n; i++) {
+      const c = _near[i]; let t0 = 0, t1 = 1;
+      const X0 = c.minX - LEG, X1 = c.maxX + LEG, Z0 = c.minZ - LEG, Z1 = c.maxZ + LEG;
+      if (Math.abs(dx) < 1e-6) { if (ax <= X0 || ax >= X1) continue; } else { let u = (X0 - ax) / dx, v = (X1 - ax) / dx; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; }
+      if (Math.abs(dz) < 1e-6) { if (az <= Z0 || az >= Z1) continue; } else { let u = (Z0 - az) / dz, v = (Z1 - az) / dz; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; }
+      if (t1 - t0 > 1e-4) return false;
+    }
+    return true;
+  }
+  // he stands (or is to stand) at a place he fits in, and the free square `id` beside it is behind something
+  function wrongSide(q, id) {
+    if (id < 0 || (blocked[iz(q.z) * nx + ix(q.x)] | 0) === 0) return false;
+    return room(q.x, q.z, solidNear(q.x, q.z, 0.8)) >= LEG - 0.02 && !legClear(q.x, q.z, cx(id % nx), cz((id / nx) | 0));
+  }
+  // from a, out of its corner, to b: [{x, z}, ...] or null
+  function squeeze(a, b) {
+    if (!inWindow(a.x, a.z) || !inWindow(b.x, b.z)) return null;
+    // (whoever cannot get out of there is not asked again till the walls are looked at anew)
+    const ida = iz(a.z) * nx + ix(a.x), idb = iz(b.z) * nx + ix(b.x), gj = idb % nx, gk = (idb / nx) | 0;
+    if (_noV !== version) { _noV = version; _no.clear(); }
+    if (_no.has(ida)) return null;
+    fresh(); { const s = at(ida); vG[s] = 0; vFrom[s] = -1; } heapPush(ida, 0);
+    let nodes = 0, hit = -1;
+    while (heapN) {
+      const cur = heapPop(), j = cur % nx, k = (cur / nx) | 0, h = Math.hypot(gj - j, gk - k), base = vG[at(cur)];
+      if (h <= 1.5 && legClear(pointOf(cur).x, pointOf(cur).z, b.x, b.z)) { hit = cur; break; }
+      if (popS > base + h * STEP * HEUR_W + 1e-3) continue;
+      if (++nodes > SQUEEZE) break;
+      for (let d = 0; d < DIRS.length; d += 3) {
+        const x = j + DIRS[d], z = k + DIRS[d + 1]; if (x < 0 || x >= nx || z < 0 || z >= nz) continue;
+        const ni = z * nx + x, s = at(ni), tight = blocked[ni], next = base + DIRS[d + 2] * STEP * (tight ? 1.6 : 1);
+        if (next >= vG[s] || (dgrid && dgrid[ni] && !doorOk(dgrid[ni])) || (tight && !fits(ni))) continue;
+        if (DIRS[d] && DIRS[d + 1] && ((blocked[k * nx + x] && !fits(k * nx + x)) || (blocked[z * nx + j] && !fits(z * nx + j)))) continue;
+        vG[s] = next; vFrom[s] = cur; heapPush(ni, next + Math.hypot(gj - x, gk - z) * STEP * HEUR_W);
+      }
+    }
+    if (hit < 0) { if (_no.size > 400) _no.clear(); _no.add(ida); return null; }
+    const raw = [{ x: b.x, z: b.z }]; for (let n = hit; n >= 0; n = vFrom[at(n)]) raw.push(pointOf(n));
+    raw[raw.length - 1] = { x: a.x, z: a.z }; return raw.reverse();
+  }
+  function pointOf(id) { return (blocked[id] && fits(id)) || { x: cx(id % nx), z: cz((id / nx) | 0) }; }
+  // a way out of (or into) a tight place, or null: `side` says whose corner it is, 1 his, 2 the goal's, 0 nobody knows yet
+  function tightWay(from, to, side, start, goal) {
+    if (Math.hypot(to.x - from.x, to.z - from.z) > 34) return null;
+    if (!side) side = lockedIn(start, goal, CORNER) ? 1 : lockedIn(goal, start, CORNER) ? 2 : 0;
+    if (!side) return null;
+    _fit.clear();
+    let raw = side === 1 ? squeeze(from, to) : squeeze(to, from); if (!raw) return null; if (side === 2) raw.reverse();
+    const out = []; let p = raw[0], i = 1;
+    while (i < raw.length) { let j = i; while (j + 1 < raw.length && legClear(p.x, p.z, raw[j + 1].x, raw[j + 1].z)) j++; p = raw[j]; out.push({ x: p.x, z: p.z }); i = j + 1; }
+    out.partial = false; out.sealed = false; out.tight = true; plans++; return out;
+  }
   let _rq = null;
-  function lockedIn(goal, start) {
-    if (!_rq) _rq = new Int32Array(ROOM + 4);
+  function lockedIn(goal, start, most) {
+    const lim = most || ROOM; if (!_rq) _rq = new Int32Array(ROOM + 4);
     const N = nx; let qh = 0, qt = 0; fresh(); vG[at(goal)] = 0; _rq[qt++] = goal;
     while (qh < qt) {
-      if (qt >= ROOM) return false;
+      if (qt >= lim) return false;
       const id = _rq[qh++], x = id % N, z = (id / N) | 0;
       if (x === 0 || z === 0 || x === N - 1 || z === nz - 1) return false;
       for (let q = 0; q < 4; q++) {
@@ -788,7 +878,7 @@
         if (dgrid && dgrid[n] && !doorOk(dgrid[n])) continue;
         if (n === start) return false;
         vG[s] = 0; _rq[qt++] = n;
-        if (qt >= ROOM) return false;
+        if (qt >= lim) return false;
       }
     }
     return true;
@@ -886,6 +976,10 @@
     const ctrZ = (i) => oZ + (((i / gn) | 0) + 0.5) * gs;
     const start = nearestFreeIn(g, gn, gs, from.x, from.z, 14, true), goal = nearestFreeIn(g, gn, gs, to.x, to.z, 14);
     if (start < 0 || goal < 0) { planFails++; return null; }
+    if (!(opts && opts.portals && opts.portals.length)) {
+      const side = wrongSide(from, start) ? 1 : wrongSide(to, goal) ? 2 : 0, way = side ? tightWay(from, to, side) : null;
+      if (way) return way;
+    }
     if (start === goal) return [{ x: to.x, z: to.z }];
 
     const portals = opts && opts.portals;
@@ -959,6 +1053,10 @@
     if (found || !inLane || (dry && bestH <= PS.bestH * COARSE + COARSE)) break search;
     inLane = false; dry = locked = lockedIn(goal, start); nodes = bestAt = 0; bestNode = start; bestH = Math.hypot(gx1 - (start % gn), gz1 - ((start / gn) | 0));
     }
+    // (the squares of the way are read off before anybody uses the scratch again)
+    const chain = [], ranDry = heapN === 0;
+    for (let n = found ? goal : bestNode; n >= 0; n = vFrom[at(n)]) { chain.push(n); if (n === start) break; }
+    if (!found && !pMap) { const way = tightWay(from, to, 0, start, goal); if (way) return way; }
     lastNodes = nodes;
     lastPlanMs = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
     const end = found ? goal : bestNode;
@@ -971,7 +1069,7 @@
        (measured 23:00: three men, 9 s each, at locked cell fronts). A best
        cell that close with no line to the goal is a door that is shut. */
     const bestX = ctrX(bestNode), bestZ = ctrZ(bestNode);
-    const sealed = !found && (dry || heapN === 0
+    const sealed = !found && (dry || ranDry
       || (bestH * gs < 2.5 && lineBlocked(bestX, bestZ, to.x, to.z, 0)));
     if (!found) {
       // a partial walk is not a failed plan — it is the honest answer to a
@@ -1002,10 +1100,9 @@
     // straight line to the next one is blocked. A grid path is a staircase;
     // a man walks the diagonal.
     const raw = [];
-    for (let n = end; n >= 0; n = vFrom[at(n)]) {
+    for (const n of chain) {
       const label = portalOf ? portalOf.get(n) : null;
       raw.push({ x: ctrX(n), z: ctrZ(n), portal: label || null });
-      if (n === start) break;
     }
     raw.reverse();
     return pull(raw, from, to, found, sealed);
@@ -1119,7 +1216,7 @@
         S.gx = t.x; S.gz = t.z; S.snap = 0;
         if (!standable(S.gx, S.gz)) {
           const id = nearestFree(S.gx, S.gz, 6);
-          if (id >= 0) { S.gx = cx(id % nx); S.gz = cz((id / nx) | 0); S.snap = 1; }
+          if (id >= 0 && !(inWindow(S.gx, S.gz) && wrongSide({ x: S.gx, z: S.gz }, id))) { S.gx = cx(id % nx); S.gz = cz((id / nx) | 0); S.snap = 1; }
         }
       }
     }
@@ -1185,8 +1282,15 @@
 
     // ---- follow an existing route ----
     if (S.pts) {
-      const arrive = o.arrive || ARRIVE;
-      while (S.i < S.pts.length && Math.hypot(S.pts[S.i].x - p.x, S.pts[S.i].z - p.z) <= arrive) S.i++;
+      const arrive = S.pts.tight ? 0.4 : o.arrive || ARRIVE;
+      /* A CORNER IS REACHED WHEN ONE SEES ROUND IT. The point at the end of a counter counted as reached 0.85 m before it; from
+         there the next leg went through the counter's end, the way was thrown away for it, and till a new one might be
+         looked for he walked straight at his goal, back along the counter: to and fro (page, 2026-12-23, a keeper at closing). */
+      while (S.i < S.pts.length) {
+        const q = S.pts[S.i], e = Math.hypot(q.x - p.x, q.z - p.z); if (e > arrive) break;
+        const f = S.pts[S.i + 1]; if (f && e > 0.3 && (S.pts.tight ? !legClear(p.x, p.z, f.x, f.z) : lineBlocked(p.x, p.z, f.x, f.z, 0.45))) break;
+        S.i++;
+      }
 
       if (S.i >= S.pts.length) {
         const last = S.pts[S.pts.length - 1];
@@ -1218,8 +1322,8 @@
          skip this dropped the route every 0.3 s and the body re-planned in
          place forever (measured: 10 legs planned, leg 1 never passed). */
       const stale = S.stall > STALL_SPAN * 2
-        || (S.chk <= 0 && lineBlocked(p.x, p.z, w.x, w.z, 0.75));
-      if (!stale) {
+        || (S.chk <= 0 && (S.pts.tight ? lineBlocked(p.x, p.z, w.x, w.z, 0.75) && !legClear(p.x, p.z, w.x, w.z) : lineBlocked(p.x, p.z, w.x, w.z, 0.75)));
+      if (!stale || S.cool > 0 || budget <= 0 || spent >= msBudget) {      // (and he keeps the way he has till he may ask for another)
         if (S.chk <= 0) S.chk = CHECK_MIN;
         setT(t, w.x, w.z);
         S.wx = w.x; S.wz = w.z;

@@ -179,7 +179,7 @@
   }
   (CBZ.dockWords = CBZ.dockWords || []).unshift(function () {
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return null;
-    if (S) return { name: S.u ? "Under the bed" : "In the wardrobe", set: [{ id: "hide-out", label: S.u ? "Crawl out" : "Step out", fn: function () { out(false); } }] };
+    if (S) return { name: "", set: [{ id: "hide-out", label: S.u ? "Crawl out" : "Step out", fn: function () { out(false); } }] };
     if (!SPOTS.size || !can() || !trouble()) return null;
     return { name: "", set: [{ id: "hide-in", label: option.label(), fn: go }] };
   });
@@ -192,7 +192,7 @@
         const q = near(); if (!q || q.kind !== "in") return null; tz.x = tz.pos.x = q.x; tz.z = tz.pos.z = q.z; return tz;                              // (a bed carries the verb itself, beside Sleep)
       },
       options: [option, { id: "hide-out", slot: "e", prio: 9, campaignSafe: true, label: function () { return S && S.u ? "Crawl out" : "Step out"; }, canShow: function () { return !!S; }, onSelect: function () { out(false); } }] });
-    if (I.describe) I.describe("hide", function () { return { label: S ? S.u ? "Under the bed" : "In the wardrobe" : "Wardrobe", note: "" }; });
+    if (I.describe) I.describe("hide", function () { return { label: "", note: "" }; });
     return true;
   }
   let wired = false; CBZ.onUpdate(39.21, function () { if (!wired) wired = wire(); });
