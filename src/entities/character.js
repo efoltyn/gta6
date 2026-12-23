@@ -2681,6 +2681,7 @@
     snarl:   { lift: -0.004, wide: 1.04, tU: 1.00, tL: 0.95, sn: 0.016, back: 0 },
     grimace: { lift: -0.008, wide: 1.16, tU: 0.68, tL: 0.68, sn: 0.004, back: 0.004 },
     fear:    { lift: -0.010, wide: 1.08, tU: 0.85, tL: 0.90, sn: 0,     back: 0.002 },
+    down:    { lift: -0.009, wide: 0.98, tU: 0.84, tL: 0.90, sn: 0,     back: 0 },      // (at rest, on a face that has nothing to smile about)
   };
   // (a mouth 4.8 cm wide with lips 1.6 cm tall on a man, fuller on a woman: they
   // were 2.3 cm tall on everyone, a sticker of a mouth)
@@ -2798,7 +2799,7 @@
      it; tools/face-check.mjs proves it). p:
        blink 0..1 (1 = shut)    lidU  rad, + lowers the upper lid (squint), - widens
        lidL  rad, + raises the lower lid        yaw / pitch  gaze (rad, + left / up)
-       open  lip gap in face units (0 = closed) mouth  n|smile|snarl|grimace|fear
+       open  lip gap in face units (0 = closed) mouth  n|smile|snarl|grimace|fear|down
        brow  n|a|f                              browY  brow lift (face units) */
   const REST_POSE = { blink: 0, lidU: 0, lidL: 0, yaw: 0, pitch: 0, open: 0, mouth: "n", brow: "n", browY: 0 };
   function facePose(rig, p) {

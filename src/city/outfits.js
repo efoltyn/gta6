@@ -908,6 +908,9 @@
     // and so does a dead man's who is left in somebody else's clothes: a body
     // that BECOMES somebody else is put right by redressPed.
     if (rec && rec.groom && CBZ.charGroom && ch !== CBZ.playerChar) CBZ.charGroom(ch, rec.groom);
+    // ..and it is on his face when nothing is going on: a crew, a killer and a militant look at you from under
+    // their brows, who sleeps in a doorway looks tired. Everybody rested in the same kindly half smile (systems/facial.js).
+    if (ch.faceRest && ch !== CBZ.playerChar) { const g = rec && rec.groom; ch.faceRest.mood = !rec ? undefined : g && (g.life === 2 || g.life === 3) ? "worn" : g && g.life === 5 || rec.id === "militant" || rec.id === "swat" || rec.hard || String(rec.id).indexOf("gang:") === 0 ? "hard" : undefined; }
     // THE COMBAT KIT (entities/combatkit.js): rec.kit names a soldier's loadout
     // (plate carrier, helmet, eye pro, gloves, knee pads, boots, the nation's
     // camouflage) and it IS armour (systems/armour.js); any other fit strips it.
@@ -2278,7 +2281,8 @@
   // Jobs that legally tie hair back (kitchen, medical, uniformed services) get
   // a bun or a ponytail — free realism, and it keeps long hair off a fry cook.
   const TIED_BACK = /chef|line cook|cook\b|kitchen|nurse|scrubs|doctor|surgeon|paramedic|ambulance|\bems\b|waiter|waitress|server|barista|soldier|military|firefight/i;
-  const SHORN = /police|officer|soldier|military|marine|swat/i;
+  const SHORN = /police|officer|soldier|military|marine|swat|\barmy|troop|sergeant|lieutenant|colonel|sheriff|\bguard\b/i;      // (asked of his kind too: a soldier is often no job but an archetype)
+  const served = (spec) => (spec.job || "") + " " + (spec.archetype || "") + " " + (spec.kind || "");
   function hairStyleFor(spec) {
     if (!on("CITY_HAIR_CASTING")) return null;
     spec = spec || {};
@@ -2288,14 +2292,14 @@
     if (fem) {
       if (band === "toddler") return pickBy(["pigtail", "bob", "bob"], seed, 131);
       if (band === "child" || band === "preteen") return pickBy(["pigtail", "bob", "pony", "bun", "pony"], seed, 137);
-      if (TIED_BACK.test(job) || (spec.kind === "cop" || spec.cop)) return pickBy(["bun", "pony"], seed, 139);
+      if (TIED_BACK.test(job) || SHORN.test(served(spec)) || spec.cop) return pickBy(["bun", "pony"], seed, 139);
       if (deepSkin(spec.skin)) return pickBy(["curly", "afro", "locs", "bun", "curly", "long", "pony", "bob"], seed, 141);
       // adults + teens: long/pony/bun dominate — the silhouette cue — with a
       // bob for variety and a rare crop so short-haired women exist too.
       return pickBy(["long", "long", "pony", "bun", "bob", "pony", "long", "crop"], seed, 141);
     }
     if (band !== "adult") return pickBy(["crop", "crop", "short", "buzz"], seed, 143);
-    if (SHORN.test(job) || spec.cop || spec.kind === "cop" || spec.swat) return "buzz";
+    if (SHORN.test(served(spec)) || spec.cop || spec.kind === "cop" || spec.swat) return "buzz";
     if (deepSkin(spec.skin)) return pickBy(["buzz", "curly", "buzz", "afro", "crop", "locs"], seed, 149);
     return pickBy(["short", "short", "crop", "buzz", "curly"], seed, 149);
   }
@@ -2307,7 +2311,7 @@
   function deepSkin(hex) { return hex != null && 0.30 * (hex >> 16 & 255) + 0.59 * (hex >> 8 & 255) + 0.11 * (hex & 255) < 112; }
   CBZ.cityHairColorFor = function (hair, skin) { return deepSkin(skin) && (hair === 0x7a4a2e || hair === 0x4a3526) ? (hair === 0x7a4a2e ? 0x17120f : 0x241a14) : hair; };
   CBZ.cityBeardFor = function (spec) {                       // c.beard for makeCharacter, or nothing (two in five have a day's growth anyway)
-    if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(spec.job || "") || /chef|cook|nurse|doctor|pilot|secret service|butler|valet|president|minister|senator|mayor|official|anchor/i.test(spec.job || "")) return undefined;
+    if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(served(spec)) || /chef|cook|nurse|doctor|pilot|secret service|butler|valet|president|minister|senator|mayor|official|anchor/i.test(spec.job || "")) return undefined;
     const k = rollBy(Math.abs(spec.seed | 0), 263); return k < 9 ? "full" : k < 16 ? "goatee" : k < 21 ? "moustache" : k < 29 ? "stubble" : undefined;
   };
 
@@ -2429,8 +2433,14 @@
   function adultFitFor(spec) {
     if (spec.kind === "cop" || spec.cop) return lawFit(spec);
     if (spec.gang && CAT["gang:" + spec.gang]) return crewFit(spec, Math.abs((spec.seed | 0) || 0));
-    const a = spec.archetype || "";
-    const seed = Math.abs((spec.seed | 0) || 0);
+    const seed = Math.abs((spec.seed | 0) || 0), title = spec.job || "";
+    // (who is out for the night is dressed for it, whatever he is by day)
+    const a = /clubgoer|club member|vip patron|club girl|out on the town/i.test(title) ? "nightlife" : spec.archetype || "";
+    // the desks that recruit and the men at the top wear their rank, not a jumper
+    if (/desk sergeant/i.test(title)) return dressed("rank:sergeant", CAT.police, LAW_RANK.sergeant);
+    if (/police commissioner|police chief/i.test(title)) return dressed("rank:chief", CAT.police, LAW_RANK.chief);
+    if (/^general$/i.test(title) && CAT.service_dress) { pinDetail(); return CAT.service_dress; }
+    if (/army lieutenant|recruiting sergeant/i.test(title)) return dressed("army:desk", CAT.soldier, { kit: undefined, nation: undefined, hat: "beret", capColor: 0x2b3a2a, footwear: "combat", name: "Barrack Fatigues", colors: {} });
     if (spec.vendor || spec.job === "vendor") return tradeFit(spec, seed) || (spec.job !== "vendor" && jobFit(spec.job)) || tradeFit(spec, seed, "keeper of a shop");
     const jf = jobFit(spec.job);
     if (a === "military") return armyFit(spec.job, spec.rank);              // (before the trades: a mechanic in the army is a soldier)
@@ -2652,28 +2662,28 @@
       { cut: "hoodie", torso: 0x4b3a45, legs: 0x3a3d44, wear: 3, foot: "sneaker", shoes: 0x6b675c, hat: "beanie", hatHex: 0x2c3a33, groom: { life: 2, teeth: "bad", beard: "stubble", stoop: 0.12 } }], f: [
       { cut: "hood", torso: 0x6a4d5b, collar: 0xb7ae98, legs: 0x46515f, denim: 1, wear: 3, foot: "sneaker", shoes: 0x8a867a, groom: { life: 2, teeth: "bad", hair: "long", stoop: 0.10 } },
       { cut: "tank", torso: 0xbcb4a4, legs: 0x2f3138, wear: 3, foot: "slipon", shoes: 0x55504a, groom: { life: 2, teeth: "bad", hair: "bob", stoop: 0.08 } }] },
-    { re: /burglar|housebreaker|prowler/, name: "Night Work", who: "the ones who come in by the window", tier: "street", ink: "", m: [
+    { re: /burglar|housebreaker|prowler/, name: "Night Work", hard: 1, who: "the ones who come in by the window", tier: "street", ink: "", m: [
       { cut: "knit", torso: 0x1a1c21, legs: 0x202329, cargo: 1, wear: 1, foot: "sneaker", shoes: 0x141518, hat: "beanie", hatHex: 0x121317, gloves: 0x141517, worn: "rucksack", groom: { beard: "stubble" } },
       { cut: "hoodie", up: 1, torso: 0x22262c, legs: 0x1c1f25, wear: 1, foot: "sneaker", shoes: 0x141518, hat: "hood:mask", hatHex: 0x22262c, hatAcc: 0x3a3d42, gloves: 0x141517, worn: "rucksack" }] },
-    { re: /terror attacker|gunman|bomber/, name: "Black, and Loaded", who: "whoever has come to do it", tier: "law", ink: "", m: [
+    { re: /terror attacker|gunman|bomber/, name: "Black, and Loaded", hard: 1, who: "whoever has come to do it", tier: "law", ink: "", m: [
       { cut: "hoodie", up: 1, torso: 0x23241f, legs: 0x33352c, cargo: 1, wear: 2, foot: "combat", hat: "balaclava", hatHex: 0x151513, gloves: 0x1b1b19, worn: "carrier" },
       { cut: "work", torso: 0x3c3a2c, collar: 0x1b1b1c, accent: 0x2a2a22, legs: 0x2b2c24, wear: 2, foot: "combat", hat: "shemagh:veil", hatHex: 0x5a5140, gloves: 0x1b1b19, worn: "belts" }] },
-    { re: /mugger|\brobber|\bcriminal\b|carjacker|arch:thug\b|getaway/, name: "Hood and Rag", who: "whoever waits in the doorway", tier: "street", ink: "teardrop", m: [
+    { re: /mugger|\brobber|\bcriminal\b|carjacker|arch:thug\b|getaway/, name: "Hood and Rag", hard: 1, who: "whoever waits in the doorway", tier: "street", ink: "teardrop", m: [
       { cut: "hoodie", up: 1, torso: 0x24262c, legs: 0x2b3442, denim: 1, wear: 2, foot: "sneaker", shoes: 0x17181b, hat: "hood:mask", hatHex: 0x24262c, hatAcc: 0x5a1f22, gloves: 0x1b1b19, groom: { life: 5 } },
       { cut: "work", torso: 0x2b2420, collar: 0x6b675c, accent: 0x17150f, legs: 0x23272e, wear: 2, foot: "combat", hat: "beanie", hatHex: 0x17181c, groom: { life: 5, beard: "stubble" } },
       { cut: "hood", torso: 0x3a4038, collar: 0x8a8474, legs: 0x343c49, denim: 1, wear: 2, foot: "sneaker", shoes: 0x2b2b2b, hat: "ballcap", hatHex: 0x1f2420, groom: { life: 5, beard: "goatee" } },
       { cut: "tank", torso: 0x3a3c42, legs: 0x4a4a3a, cargo: 1, wear: 2, foot: "work", hat: "bandana:mask", hatHex: 0x17181c, hatAcc: 0x17181c, groom: TOUGH }], f: [
       { cut: "hoodie", up: 1, torso: 0x2c2a33, legs: 0x23262c, wear: 1, foot: "sneaker", shoes: 0x17181b, hat: "hood", hatHex: 0x2c2a33, gloves: 0x1b1b19, groom: { life: 5, hair: "pony" } }] },
-    { re: /loan shark/, name: "Camel and Gold", who: "who lends it to you", tier: "money", m: [
+    { re: /loan shark/, name: "Camel and Gold", hard: 1, who: "who lends it to you", tier: "money", m: [
       { cut: "coat", torso: 0x9c7a49, collar: 0x201a17, legs: 0x26221f, foot: "loafer", shoes: 0x3a2114, worn: "longcoat", shades: 1, gloves: 0x2a1c12, groom: { beard: "goatee" } }] },
-    { re: /\bhitman\b|contract killer|hired killer|assassin/, name: "Grey Mackintosh", who: "nobody you would remember", tier: "street", ink: "", m: [
+    { re: /\bhitman\b|contract killer|hired killer|assassin/, name: "Grey Mackintosh", hard: 1, who: "nobody you would remember", tier: "street", ink: "", m: [
       { cut: "coat", torso: 0x6c6a62, collar: 0x1b1c20, legs: 0x26282d, foot: "oxford", worn: "longcoat", hat: "trilby", hatHex: 0x34332f, hatAcc: 0x17181c, gloves: 0x111214, groom: { life: 1 } },
       { cut: "coat", torso: 0x24262c, collar: 0x3a3d44, legs: 0x1c1d22, foot: "oxford", worn: "longcoat", gloves: 0x111214, groom: { hair: "buzz", life: 4 } }] },
     { re: /collector|\bmuscle\b|enforcer|holding your people|\bheavy\b/, name: "Black Leather", who: "who comes for it", tier: "street", ink: "block", m: [
       { cut: "coat", torso: 0x1b1a1c, collar: 0x5a1f24, legs: 0x23252b, foot: "combat", worn: "longcoat", gloves: 0x0f1012, groom: TOUGH },
       { cut: "work", torso: 0x1f1c1c, collar: 0x8d9095, accent: 0x2c2826, legs: 0x2b3340, denim: 1, wear: 1, foot: "combat", gloves: 0x0f1012, groom: { life: 5, hair: "buzz", beard: "goatee" } },
       { cut: "tank", torso: 0x26282d, legs: 0x2a2c31, wear: 1, foot: "combat", gloves: 0x0f1012, worn: "chainbelt", groom: { hair: "buzz", beard: "full", life: 5 } }] },
-    { re: /\bbiker\b/, name: "Road Leathers", who: "whoever rides", tier: "street", ink: "trad", m: [
+    { re: /\bbiker\b/, name: "Road Leathers", hard: 1, who: "whoever rides", tier: "street", ink: "trad", m: [
       { cut: "work", torso: 0x1d1a19, collar: 0x8f8b82, accent: 0x2c2826, legs: DENIM, denim: 1, wear: 2, foot: "combat", hat: "headband", hatHex: 0x7a2a22, groom: { life: 4, beard: "full", hair: "long" } },
       { cut: "tee", torso: 0x26282c, mark: 2, accent: 0xb87a3a, legs: 0x2a3340, denim: 1, wear: 2, foot: "combat", hat: "bandana", hatHex: 0x17181c, worn: "hem", groom: { life: 4, beard: "full" } }], f: [
       { cut: "work", torso: 0x1d1a19, collar: 0x7a2a22, accent: 0x2c2826, legs: 0x23262c, wear: 1, foot: "combat", groom: { hair: "long" } }] },
@@ -2775,7 +2785,7 @@
     { re: /press correspondent|reporter|journalist|cameraman/, name: "Trench Coat and Pass", who: "the press", tier: "work", m: [
       { cut: "coat", torso: 0xa89066, collar: 0x2f3a4a, legs: 0x34373e, foot: "oxford", worn: "longcoat+pass", groom: { life: 1 } }], f: [
       { cut: "coat", torso: 0xa89066, collar: 0x7a2f3a, legs: 0x26282e, foot: "court", worn: "longcoat+pass", groom: { hair: "bob" } }] },
-    { re: /federal agent|^agent\b/, name: "Raid Jacket", who: "the bureau", tier: "law", ink: "", m: [
+    { re: /^(?!.*arch:(professional|office|exec)).*federal agent|^agent\b/, name: "Raid Jacket", who: "the bureau", tier: "law", ink: "", m: [
       { cut: "wind", torso: 0x1c2740, collar: 0xe9eaec, accent: 0xe2b53a, mark: 5, legs: 0x2b2e36, foot: "oxford", duty: "detective" }], f: [
       { cut: "wind", torso: 0x1c2740, collar: 0xe9eaec, accent: 0xe2b53a, mark: 5, legs: 0x2b2e36, foot: "loafer", duty: "detective", groom: { hair: "pony" } }] },
     { re: /chief of staff|campaign manager|speechwriter|scheduler/, name: "Jacket Off, Sleeves Up", who: "the corridor", tier: "work", ink: "", m: [
@@ -2840,7 +2850,7 @@
     const c = { torso: V.torso, arms: flat, collar: under, legs, shoes: V.shoes != null ? V.shoes : V.foot === "work" ? 0x4a3322 : V.foot === "loafer" ? 0x33231a : V.foot === "slipon" ? 0x33363c : 0x1a1a1d, gloves: V.gloves };
     for (const k of ["cut", "accent", "wear", "mark", "tie", "denim", "cargo", "bands", "oil", "dust", "skirt", "stripe", "long", "rolled", "garter", "piping", "brass", "comb", "up", "sheer"]) if (V[k] != null) c[k] = V[k];
     return (_trade[key] = {
-      id: "trade", name: T.name, tier: T.tier || "street", who: T.who || "the street", price: 0, drip: T.tier === "money" ? 6 : 1, footwear: V.foot || "sneaker", trade: key,
+      id: "trade", name: T.name, tier: T.tier || "street", who: T.who || "the street", price: 0, hard: T.hard, drip: T.tier === "money" ? 6 : 1, footwear: V.foot || "sneaker", trade: key,
       worn: V.worn, wornHex: V.worn ? (V.wornHex != null ? V.wornHex : V.torso) : undefined, cap: !!V.hat, hat: V.hat, capColor: V.hatHex, capAccent: V.hatAcc, duty: V.duty, kit: V.shades ? { shades: true } : undefined, ink: T.ink,
       groom: V.groom && fem && V.groom.beard ? Object.assign({}, V.groom, { beard: undefined }) : V.groom, colors: c,
     });
@@ -3123,7 +3133,7 @@
       return suitRecord({ archetype: a, affluent: true, seed });
     }
     if (a === "mobster" || a === "made" || a === "boss" || a === "exec") return suitRecord({ archetype: a, seed });
-    return null;
+    return band === "adult" && on("CITY_CIV_WARDROBE") && !p.isPlayer ? fitOf(p) : null;      // (the street's own clothes: painted ones cannot be read off him)
   }
 
   // what is THIS body wearing? (corpse-swap + interact's "Take their X").
