@@ -236,7 +236,7 @@
     if (L.ph === "ask" && p === L.who) return [{ label: "Accept", fn: accept }, { label: "Reject", fn: reject }];
     if (L.ph === "on" && own(L)) return KINDS[L.k].rows ? KINDS[L.k].rows(p) : [];
     if (L.ph === "turn" && p === L.mark) return [{ label: "Accept", fn: turned }, { label: "Reject", fn: unturned }];
-    if (L.ph === "on" && p === L.mark && !L.told && !K.upset(p)) return [{ label: "Somebody wants you dead", fn: tell }];
+    if (L.ph === "on" && p === L.mark && !L.told && !K.upset(p)) return [{ label: "Warn", fn: tell }];
     return [];
   }
 
