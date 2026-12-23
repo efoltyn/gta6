@@ -182,6 +182,20 @@
       { id: "republic", kind: "country", name: "Republic of Liberty", parent: null, rect: null, currencyId: "LBD" },
       seedMutable("country")));
 
+    // ANOTHER MAP HAS ITS OWN STATES AND TOWNS (src/frontier/nation.js), and none of the ones below. Asked at every build
+    // of the records: a run begins with a reset, and what a builder had registered before it was gone.
+    const N = CBZ.frontier && CBZ.frontier.nation ? CBZ.frontier.nation() : null;
+    if (N) {
+      records.republic.name = N.name;
+      for (const s of N.states) {
+        addRecord(Object.assign({ id: s.id, kind: "state", name: s.name, parent: "republic", rect: s.rect }, seedMutable("state")));
+        for (const t of s.towns) addRecord(Object.assign({ id: t.id, kind: "city", name: t.name, parent: s.id, rect: t.rect, tier: "town" }, t.id === "libertyville" ? { econ: t.id } : {}, seedMutable("city")));
+      }
+      addRecord(Object.assign({ id: "fortbrandt", kind: "federal", name: "Fort Brandt", parent: "republic", rect: N.fort }, seedMutable("federal")));
+      foreign();
+      return;
+    }
+
     addRecord(Object.assign(
       { id: "liberty", kind: "state", name: "Liberty", parent: "republic", rect: mainlandRect() },
       seedMutable("state")));
@@ -238,6 +252,9 @@
     // way — city/elections.js's govType guard then skips EVERY kesh office,
     // not just the crown, with one shared check).
     // ============================================================
+    foreign();
+  }
+  function foreign() {
     const extraCountries = CBZ.COUNTRIES || [];
     for (let ci = 0; ci < extraCountries.length; ci++) {
       const cd = extraCountries[ci];

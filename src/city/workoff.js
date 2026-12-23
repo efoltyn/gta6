@@ -45,7 +45,7 @@
 
   /* { k: names he has had, day: this evening's, n: how many of them tonight, cur: { i, who, name, g, age, lot, owes, has, ask, done, how }, has: in his coat, from: whose,
        lies, last: the last evening he brought something, vic: "took" | "warned" | "paid", at: his corner, list: 1 he carries it himself, end } */
-  function book() { const w = K.ledger(); return CFG.WORKOFF !== false && w && w.originPlayed && w.origin === "debtor" && !CBZ.frontier ? w.work || (w.work = { k: 0, day: -1, n: 0 }) : null; }
+  function book() { const w = K.ledger(); return CFG.WORKOFF !== false && w && w.originPlayed && w.origin === "debtor" && !K.away() ? w.work || (w.work = { k: 0, day: -1, n: 0 }) : null; }
   const owes = function () { return (g.cityDebt || 0) > 0; };
   const V = function () { const B = book(); return K.first(B && B.vname || "") || "Vic"; }, v_ = function (l) { return l.replace(/\{v\}/g, V()); };                 // (his name is whatever name he was given: firstpeople.js)
 
@@ -81,7 +81,7 @@
   function told(B, c, again) {
     const f = K.first(c.name), at = c.who === "vic" ? null : lotBy(c.lot);
     if (c.who === "vic") { const m = man(); post("There's one more. " + c.name + ". Two thousand. He hands out parcels on a corner, you know the kind."); if (m && CBZ.fullMap && CBZ.fullMap.setWaypoint) K.safe(function () { CBZ.fullMap.setWaypoint(m.x, m.z, f); }, 0); return; }
-    if (B.k === 1 && !again) post("It's Sal. You can work some of it off. " + c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + "." + shuts(at) + " Ask nicely. I'm by the motel till one.");
+    if (B.k === 1 && !again) post("It's Sal." + (CBZ.frontier ? " I collect for Marek Holub, and he collects for Renner." : "") + " You can work some of it off. " + c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + "." + shuts(at) + " Ask nicely. I'm by the motel till one.");
     else post((B.list ? "" : "Tonight: ") + c.name + ", " + nameOf(at) + ". " + money(c.owes) + "." + shuts(at)); pin(at, c.name);
   }
 
@@ -167,7 +167,7 @@
 
   let acc = 0, WAS = null, lived = 0;
   CBZ.onUpdate(46.72, function (dt) {
-    if (CFG.WORKOFF === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; lived = 0; HEARD.clear(); CO.clear(); } if (g.state !== "playing" || !w || w.origin !== "debtor") return;
+    if (CFG.WORKOFF === false || g.mode !== "city" || K.away()) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; lived = 0; HEARD.clear(); CO.clear(); } if (g.state !== "playing" || !w || w.origin !== "debtor") return;
     if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; if (!P() || !P().pos || !CBZ.cityErrand || lived < 6) return; const B = book(); if (!B) return; turns(B); if (P().dead) return; CO.tick(d); street(d);
   });
   CBZ.workoff = { working: function () { const B = book(); return !!(B && owes() && !(K.ledger().first && K.ledger().first.owed && K.ledger().first.owed.kept) && (B.cur && B.k > 1 || B.has || B.last != null && B.last >= day() - 1)); }, vic: vic, coat: function () { const B = book(); return !!(B && (B.has || B.cur && !B.cur.done)); }, feel: feel, vname: V,

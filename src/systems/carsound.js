@@ -57,14 +57,14 @@
   const even = (n, banks) => { const o = []; for (let i = 0; i < n; i++) o.push([720 / n * i, banks ? banks[i % banks.length] : 0]); return o; };
   const LAYOUT = {
     i4: { fire: even(4), uneven: 0.10, soft: 0.55 },
-    i4hi: { fire: even(4), uneven: 0.07, soft: 0.38 },
+    i4hi: { fire: even(4), uneven: 0.14, soft: 0.38 },
     v6: { fire: even(6, [0, 1]), uneven: 0.16, soft: 0.55 },
     flat6: { fire: even(6, [0, 1]), uneven: 0.30, soft: 0.34 },
     i6d: { fire: even(6), uneven: 0.12, soft: 0.50, knock: 0.75 },                                   // a diesel: every stroke a hammer blow
     v8c: { fire: even(8, [0, 1, 1, 0, 1, 0, 0, 1]), uneven: 0.34, soft: 0.46 },                        // the crossed crank
     v8q: { fire: even(8, [0, 1, 1, 0, 1, 0, 0, 1]), uneven: 0.12, soft: 0.90 },                        // the same, behind three silencers
-    v8f: { fire: even(8, [0, 1]), uneven: 0.10, soft: 0.30 },                                         // the flat one: two fours screaming in turn
-    v12: { fire: even(12, [0, 1]), uneven: 0.09, soft: 0.28 },
+    v8f: { fire: even(8, [0, 1]), uneven: 0.16, soft: 0.30 },                                         // the flat one: two fours screaming in turn
+    v12: { fire: even(12, [0, 1]), uneven: 0.19, soft: 0.28 },
     v12c: { fire: even(12, [0, 1]), uneven: 0.22, soft: 0.34 },                                       // an old one: no two of its trumpets the same length
     v12q: { fire: even(12, [0, 1]), uneven: 0.05, soft: 1.10 },
     twin: { fire: [[0, 0], [315, 0]], uneven: 0.05, soft: 0.60 },                                     // forty-five degrees apart: potato, potato
@@ -89,10 +89,10 @@
     };
     for (let c = 0; c < TURNS; c++) for (const y of cyl) {
       const at = c * CYCLE + y.at + y.late;
-      lay(on, at + (rnd() - 0.5) * 7, y.amp * (0.95 + rnd() * 0.10), Y.soft * y.dull, 0.34, 300);
+      lay(on, at + (rnd() - 0.5) * 7, y.amp * (0.95 + rnd() * 0.10), Y.soft * y.dull, 0.25, 300);
       if (Y.knock) lay(on, at + 6, Y.knock * (0.5 + rnd() * 0.5), 0.05, 1.6, 90);
       // on the overrun nothing burns but what is left over: weaker, duller, no two alike, now and then a miss or a late one
-      const k = rnd(); lay(off, at + (rnd() - 0.5) * 34, y.amp * (k < 0.06 ? 0.15 : k > 0.95 ? 1.5 : 0.62 + rnd() * 0.40), Y.soft * 1.9 * y.dull + 0.25, 0.20, 420);
+      const k = rnd(); lay(off, at + (rnd() - 0.5) * 15, y.amp * (k < 0.06 ? 0.15 : k > 0.95 ? 1.5 : 0.62 + rnd() * 0.40), Y.soft * 1.9 * y.dull + 0.25, 0.20, 420);
       if (Y.knock) lay(off, at + 6, Y.knock * 0.45 * rnd(), 0.05, 1.4, 90);
     }
     for (const d of [on, off]) { let m = 0, e = 0; for (let i = 0; i < n; i++) m += d[i]; m /= n; for (let i = 0; i < n; i++) { d[i] -= m; e += d[i] * d[i]; } const g = 0.20 / Math.sqrt(e / n || 1); for (let i = 0; i < n; i++) d[i] *= g; }
@@ -198,7 +198,7 @@
     R.stone = own(src(buf.grain, 1, 0.2)); R.stoneF = filt("bandpass", 1900, 0.8); R.stones = gain(); chain(R.stone, R.stoneF, R.stones, out);
     R.windF = filt("bandpass", 520, 0.5); R.wind = gain(); own(src(buf.noise, 0.61, 1.7)).connect(R.windF); chain(R.windF, R.wind, out);
     // the tyres' cry: two tones that rub against each other, broken by the tread; and metal along a wall
-    R.cry = gain(); R.cryF = filt("bandpass", 1150, 3.2); R.c1 = C.createOscillator(); R.c2 = C.createOscillator(); R.c1.type = R.c2.type = "sawtooth"; R.c1.frequency.value = 610; R.c2.frequency.value = 655; const rough = gain(70); R.stone.connect(rough); rough.connect(R.c1.frequency); rough.connect(R.c2.frequency); R.c1.connect(R.cryF); R.c2.connect(R.cryF); chain(R.cryF, R.cry, out); R.c1.start(); R.c2.start(); own(R.c1); own(R.c2);
+    R.cry = gain(); R.cryF = filt("bandpass", 1150, 3.2); R.c1 = C.createOscillator(); R.c2 = C.createOscillator(); R.c1.type = R.c2.type = "sawtooth"; R.c1.frequency.value = 610; R.c2.frequency.value = 655; const rough = gain(900), rasp = gain(0.55); nz.connect(rasp); rasp.connect(R.cryF); R.stone.connect(rough); rough.connect(R.c1.frequency); rough.connect(R.c2.frequency); R.c1.connect(R.cryF); R.c2.connect(R.cryF); chain(R.cryF, R.cry, out); R.c1.start(); R.c2.start(); own(R.c1); own(R.c2);
     R.scrF = filt("bandpass", 2300, 2.2); R.scr = gain(); nz.connect(R.scrF); R.stone.connect(R.scrF); chain(R.scrF, R.scr, out);
     fed = now(); rig = R; starter(R);
   }
@@ -275,9 +275,9 @@
     to(R.wet.gain, 0.0001 + down * wet * (0.35 + h * 0.65) * 0.060 * Math.pow(q, 1.1), 0.08);
     const pebbles = down * G.grain[1] * (0.45 + h * 0.4) * (0.20 * Math.pow(Math.min(1.4, q), 0.8) + skid * loose * 0.22); to(R.stoneF.frequency, G.grain[0] * (0.8 + 0.4 * Math.min(1.5, q)), 0.08); to(R.stone.playbackRate, clamp(0.35 + q * 0.75 + skid * loose * 0.4, 0.2, 2), 0.08); to(R.stones.gain, 0.0001 + pebbles, 0.05);
     // the wind goes with the square of it, in gusts, and through an open car it is most of what one hears
-    R.gust += ((0.72 + rnd() * 0.56) - R.gust) * Math.min(1, dt * 3.2); const open = S.open == null ? 0 : S.open; to(R.windF.frequency, (330 + 330 * Math.min(2, v / 40)) * (s ? 1.7 : 1), 0.1); to(R.wind.gain, 0.0001 + dry * (h * 0.65 + open * 1.1) * 0.105 * Math.pow(v / 40, 2.1) * R.gust, 0.09);
+    R.gust += ((0.72 + rnd() * 0.56) - R.gust) * Math.min(1, dt * 3.2); const open = S.open == null ? 0 : S.open; to(R.windF.frequency, (330 + 330 * Math.min(2, v / 40)) * (s ? 1.7 : 1), 0.1); to(R.wind.gain, 0.0001 + dry * (h * 0.65 + open * 1.1) * 0.080 * Math.pow(v / 40, v < 40 ? 2.1 : 1.1) * R.gust, 0.09);
     // rubber cries on what is hard and dry, hisses in the wet, and scrabbles on the rest (stones, above)
-    const cry = (S.air ? 0 : skid * skid) * G.cry * (1 - wet * 0.72), hz = 520 + skid * 260 + Math.min(1, v / 30) * 130; to(R.c1.frequency, hz, 0.05); to(R.c2.frequency, hz * 1.071, 0.05); to(R.cryF.frequency, hz * 1.95, 0.05); to(R.cry.gain, 0.0001 + cry * 0.15, skid > 0.05 ? 0.035 : 0.08);
+    const cry = (S.air ? 0 : skid * skid) * G.cry * (1 - wet * 0.72), hz = (520 + skid * 260 + Math.min(1, v / 30) * 130) * (1 + (R.gust - 1) * 0.30); to(R.c1.frequency, hz, 0.05); to(R.c2.frequency, hz * 1.071, 0.05); to(R.cryF.frequency, hz * 1.95, 0.05); to(R.cry.gain, 0.0001 + cry * 0.15, skid > 0.05 ? 0.035 : 0.08);
     if (wet > 0.2 && skid > 0.1) to(R.wet.gain, 0.0001 + wet * (0.03 + skid * 0.10), 0.04);
     to(R.scr.gain, 0.0001 + clamp(S.scrape || 0, 0, 1) * 0.34, 0.03);
   }

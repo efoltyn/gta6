@@ -296,11 +296,13 @@
     // is a brand-new person with a rolled name — "Rosa Vale" is a specific
     // dead woman by then, not a job title.
     const useStubName = isMayor && founding;
-    const gender = useStubName ? "f" : (rng() < 0.5 ? "f" : "m");
+    // (a town that has its mayor already: src/frontier/nation.js. The draws are made all the same, so nobody after him changes)
+    const his = founding && CBZ.frontier && CBZ.frontier.holder ? CBZ.frontier.holder(id) : null;
+    const roll = useStubName ? "f" : (rng() < 0.5 ? "f" : "m"), gender = his ? his.gender : roll;
     // X1 (owner call): NO stub names — every official, founding mayors
     // included, gets a minted name like every other person in the world.
     // The old worldstate "Mayor Rosa Vale" flavor string stays retired.
-    const name = mintName(gender);
+    const drawn = mintName(gender), name = his ? his.name : drawn;
     // job label: titleFor() needs rec.office.holder set to read the JUST-
     // rolled gender for a monarchy's King/Queen pick, so mint the identity
     // with a generic "official" job first, then correct it below once the
@@ -662,7 +664,8 @@
     if (!CBZ.polity) return [];
     const cityRec = CBZ.polity.of(door.x, door.z);
     if (!cityRec || cityRec.kind !== "city") return [];
-    const out = [{ rec: cityRec, kind: "city" }];
+    // (a mayor who stands in his town already is not put before his hall a second time: src/frontier/life.js)
+    const out = CBZ.frontier && CBZ.frontier.holder && CBZ.frontier.holder(cityRec.id) ? [] : [{ rec: cityRec, kind: "city" }];
     const stateRec = CBZ.polity.stateOf(cityRec.id);
     if (stateRec && stateRec.kind === "state" && capitalCityOf(stateRec) === cityRec) out.push({ rec: stateRec, kind: "state" });
     const countryRec = CBZ.polity.countryOf(cityRec.id);
@@ -850,6 +853,8 @@
       return true;
     },
     identityOf: identityOf,
+    // an office that stands empty is given back to the one who had it from the first day (src/frontier/chair.js)
+    reseat: function (id) { const rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null; if (!rec || !rec.office || rec.office.holder) return false; mintHolder(rec, true); return !!rec.office.holder; },
     /* A CITY'S COUNCIL. The polity has a mayor and a deputy per city and
        nothing below them, so the chamber at City Hall (games/government.js)
        used to seat whoever held ANY office anywhere: foreign presidents, a

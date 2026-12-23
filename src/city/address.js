@@ -196,6 +196,14 @@
     if (!out.length) out.push({ label: "the state of this country", from: null });
     return out;
   }
+  /* BEFORE CITY HALL: its gate where it has grounds of its own (govcomplex.js), else the pavement before its street door
+     (a town whose hall is a house in the row: Juniper, src/frontier). { x, z, face: towards it } | null */
+  CBZ.cityHallFront = function () {
+    const c = complex("cityhall"); if (c && c.gate) return { x: c.gate.x, z: c.gate.z, face: Math.atan2(c.cx - c.gate.x, c.cz - c.gate.z), site: c };
+    const A = CBZ.city && CBZ.city.arena, l = ((A && A.lots) || []).filter(function (q) { return q && q.kind === "cityhall" && !q.demolished && q.building && q.building.door; })[0]; if (!l) return null;
+    const d = l.building.door, nx = d.nx || 0, nz = d.nz || 0, k = nx * (l.cx - d.x) + nz * (l.cz - d.z) < 0 ? 1 : -1;      // (away from the house)
+    return { x: d.x + nx * k * 4, z: d.z + nz * k * 4, face: Math.atan2(l.cx - d.x, l.cz - d.z), lot: l };
+  };
   // the places a President can send people to
   function complex(id) { const L = CBZ.govComplexes; if (Array.isArray(L)) for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === id) return L[i]; return null; }
   function places() {
@@ -212,8 +220,8 @@
       const n = Math.hypot(m.gate.x - m.cx, m.gate.z - m.cz) || 1, ux = (m.gate.x - m.cx) / n, uz = (m.gate.z - m.cz) / n;
       out.push({ id: "mansion", name: "the Mansion", at: { x: m.gate.x + ux * 22, z: m.gate.z + uz * 22 }, face: Math.atan2(-ux, -uz) });
     }
-    const ch = complex("cityhall");
-    if (ch && ch.gate) out.push({ id: "cityhall", name: "City Hall", at: { x: ch.gate.x, z: ch.gate.z }, face: Math.atan2(ch.cx - ch.gate.x, ch.cz - ch.gate.z) });
+    const ch = CBZ.cityHallFront();
+    if (ch) out.push({ id: "cityhall", name: "City Hall", at: { x: ch.x, z: ch.z }, face: ch.face });
     return out;
   }
   function model() {

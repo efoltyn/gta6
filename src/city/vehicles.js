@@ -2538,6 +2538,7 @@
       const h = carHash(hx, hz, 601 + i * 7);
       let want;
       if (S.isDriver) want = true;                                // somebody is driving it
+      else if (c.model && c.model.seatFill != null) want = h < c.model.seatFill;      // (a coach: so many of its chairs are taken)
       else if (S.row === 0) want = h < (S.side ? pFront : pFront * 0.25);
       else if (S.row === 1) want = h < (S.side < 0 ? pRear : S.side > 0 ? pRear * 0.34 : pRear * 0.15);
       else want = h < pRear * 0.2;                                 // a third row is family day out
@@ -5960,6 +5961,13 @@
     return true;
   };
   CBZ.carOccupancyJack = occJack;
+  // everybody who is painted in it becomes a person, now: a scene that needs them (frontier/coach.js). -> the living ones, driver first
+  // (with a seat's name: only whoever sits there)
+  CBZ.carOccupantsReal = function (c, slot) {
+    if (!c || !c.occ) return [];
+    if (slot) { const s = c.occ.seats.find(function (q) { return q.slot === slot && !q.gone; }); if (s && !s.ped && occPromoteSeat(c, s) && !c._occRigged) { c._occRigged = true; occRigCars++; } return s && s.ped && !s.ped.dead ? [s.ped] : []; }
+    occPromote(c, true); return c.occ.seats.filter(function (s) { return s.ped && !s.ped.dead && !s.gone; }).map(function (s) { return s.ped; });
+  };
   // THIS PERSON GETS OUT (a driver whose errand is done: city/assistant.js):
   // through their own door, on the shared car beats when the camera is near.
   CBZ.carOccupantStepOut = function (c, ped, opts) {
