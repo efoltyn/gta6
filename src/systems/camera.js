@@ -1968,9 +1968,10 @@
         (TP || CBZ.game.mode === "escape" || CBZ.game.mode === "survival"))
       ? senseRoom(player.pos.x, player.pos.y + roomProbeH(), player.pos.z, fdt)
       : (encK = 0);
-    const wantDist = roomK > 0
+    // (cam.close: what he is having done to himself is looked at from near by, city/barber.js. In, never out)
+    const wantDist = Math.min(cam.close > 0 ? cam.close : 1e9, roomK > 0
       ? Math.min(desiredZoom, desiredZoom + (roomBoom() - desiredZoom) * roomK)
-      : desiredZoom;
+      : desiredZoom);
     camDist += (wantDist - camDist) * (1 - Math.pow(0.0015, fdt));
 
     // smoothed rig height (crouch dips the whole rig). Survival frames the

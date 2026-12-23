@@ -44,7 +44,7 @@
     if (s) { CBZ.cityErrand.go(v, s.x, s.z); GO.push({ v: v, s: s, t: 0 }); } else { CBZ.cityErrand.free(v); v._keepFree = false; }
   }
   const GO = [];                   // (on his way back to the counter)
-  function end() { const q = S; S = null; if (q && CBZ.interactions && CBZ.interactions.stepOf && (CBZ.interactions.stepOf() || {}).t === q.seat) CBZ.interactions.then(q.seat, []); if (q) home(q.v, q.lot); }
+  function end() { const q = S; S = null; if (CBZ.cam) CBZ.cam.close = 0; if (q && CBZ.interactions && CBZ.interactions.stepOf && (CBZ.interactions.stepOf() || {}).t === q.seat) CBZ.interactions.then(q.seat, []); if (q) home(q.v, q.lot); }
 
   // ---- THE WORDS ----------------------------------------------------------------------
   function words() {
@@ -81,16 +81,16 @@
       S = { v: v, lot: lot, seat: seat, ph: "asked", t: 0 }; come();
     }
     S.t += dt; const v = S.v, q = behind(S.seat);
-    if (!able(v)) { const w = S; S = null; if (w.v && !w.v.dead) { w.v._keepFree = false; CBZ.cityErrand.free(w.v); } return; }
+    if (!able(v)) { const w = S; S = null; if (CBZ.cam) CBZ.cam.close = 0; if (w.v && !w.v.dead) { w.v._keepFree = false; CBZ.cityErrand.free(w.v); } return; }
     // he sits in another of the chairs than the one that was meant: that one
     if (S.ph === "asked" && his(seat) && seat !== S.seat) { S.seat = seat; come(); }
     if (!S.at && hyp(v.pos.x - q.x, v.pos.z - q.z) < 0.55) { S.at = true; CBZ.cityErrand.stand(v); }
     if (!S.at && S.t > 14) { S.at = true; CBZ.cityErrand.stand(v); }      // (something is in his way: he does it from where he got to)
     if (S.at && v.group) v.group.rotation.y = S.seat.face;
-    if (S.ph === "asked") { if (seat === S.seat) { S.ph = "chair"; S.t = 0; S.eye = 0.7; } else if (S.t > 45 || hyp(P.pos.x - S.lot.cx, P.pos.z - S.lot.cz) > 26) end(); return; }
+    if (S.ph === "asked") { if (seat === S.seat) { S.ph = "chair"; S.t = 0; S.eye = 0.9; if (CBZ.cam) CBZ.cam.close = 1.9; } else if (S.t > 45 || hyp(P.pos.x - S.lot.cx, P.pos.z - S.lot.cz) > 26) end(); return; }
     if (seat !== S.seat) { end(); return; }                      // (he has got up)
     // the first look is at his own head, from the side he has more room on; from then on it is his
-    if (S.eye > 0 && CBZ.cam) { S.eye -= dt; const to = S.seat.face + 0.95; let d = to - CBZ.cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); CBZ.cam.yaw += d * Math.min(1, dt * 7); CBZ.cam.pitch += (0.06 - CBZ.cam.pitch) * Math.min(1, dt * 7); }
+    if (S.eye > 0 && CBZ.cam) { S.eye -= dt; const to = S.seat.face + 0.8; let d = to - CBZ.cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); CBZ.cam.yaw += d * Math.min(1, dt * 7); CBZ.cam.pitch += (0.2 - CBZ.cam.pitch) * Math.min(1, dt * 7); }
     if (S.ph === "chair") { const st = CBZ.interactions && CBZ.interactions.stepOf ? CBZ.interactions.stepOf() : null; if (S.at && (!st || st.t !== S.seat)) words(); return; }
     if (S.ph === "cut") {
       if (!S.at) { S.t = 0; return; }
