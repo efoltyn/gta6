@@ -376,7 +376,7 @@
   function colourWord(h) {
     const r = (h >> 16) & 255, g2 = (h >> 8) & 255, b = h & 255, mx = Math.max(r, g2, b), mn = Math.min(r, g2, b), l = (mx + mn) / 510, d = mx - mn;
     if (l > 0.88) return "white"; if (l < 0.16) return "black";
-    if (d < 30) return l > 0.78 ? "white" : l < 0.3 ? "black" : "grey";
+    if (d < 30) return l > 0.64 ? "white" : l < 0.3 ? "black" : "grey";      // (a white shirt is dyed 0xb4 to 0xe0 here, and light in the sun)
     let hu = mx === r ? ((g2 - b) / d + 6) % 6 : mx === g2 ? (b - r) / d + 2 : (r - g2) / d + 4; hu *= 60;
     if (hu < 15 || hu >= 345) return l > 0.7 ? "pink" : "red";
     if (hu < 45) return mx / 255 < 0.62 || l < 0.4 ? "brown" : "orange";
