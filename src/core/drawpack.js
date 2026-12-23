@@ -610,8 +610,8 @@
     PL.pools.forEach((q) => { q.n = 0; }); PL.n = 0; V.limit = 1e9; V.flim = V.fog;
     for (let s = 0; s < PL.src.length; s++) {
       const S = PL.src[s], im = S.im, K = S.K, L = K.L; if (!stands(im)) continue;
-      const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;
       const c = im._cellC; if (c && !seen(c.x, c.y, c.z, c.r, 1e6, true, false)) continue;
+      const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
       const near = nearOf(K.err), far = K.reach * V.eph / MIN_PX, N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
       for (let i = 0, o = 0; i < n; i++, o += 16) {
         let x = a[o + 12], y = a[o + 13], z = a[o + 14]; if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
