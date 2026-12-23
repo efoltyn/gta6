@@ -29,7 +29,7 @@
 
    One record, saved with the city. Cost: nothing without a war; a look four times a
    second with one.
-   PUBLIC: CBZ.warVolunteer = { side(), at(war), duty(), state(), sign(), step(dt) }
+   PUBLIC: CBZ.warVolunteer = { side(), at(war), duty(), stops(war), war(), state(), sign(), step(dt) }
    LOAD: after city/warcalled.js (the hall), city/frontvisit.js (the place).
 ============================================================ */
 (function () {
@@ -121,9 +121,9 @@
   function front(w) { return FL() && FL().frontAt ? safe(function () { return FL().frontAt(w.sides[0], w.sides[1], w.fronts[0].position); }, null) : null; }
   // behind our own men: at their start line if they are to go across, nearer the front if they dig in. Before the
   // armies have left that is read off the same plan they will leave with (a guess put him four hundred metres wrong)
+  function digs(w) { const F = FL(), C = camp(w); return C && C.spec ? C.spec[C.spec.hold].id === home() : safe(function () { const s = F.specFor(w, CBZ.worldDay ? CBZ.worldDay() : 0, { red: home() }); return s ? s.hold === "red" : true; }, true); }
   function place(w) {
-    const F = FL(), C = camp(w); if (!F || !F.placeOf) return null;
-    const holds = C && C.spec ? C.spec[C.spec.hold].id === home() : safe(function () { const s = F.specFor(w, CBZ.worldDay ? CBZ.worldDay() : 0, { red: home() }); return s ? s.hold === "red" : true; }, true);
+    const F = FL(); if (!F || !F.placeOf) return null; const holds = digs(w);
     const s = CBZ.frontVisit && CBZ.frontVisit.site ? safe(function () { return CBZ.frontVisit.site(w, home(), holds); }, null) : null; return s || safe(function () { return F.placeOf(w, home(), (holds ? F.HOLD_BACK : F.ATTACK_BACK) + BEHIND); }, null);
   }
   function where() { const w = war(), q = w && (site || place(w)), P = you(); return q && P ? "They stand " + metres(d2(q, P)) + " from here. It's on your map." : "They are still on the road. It's on your map."; }
@@ -133,7 +133,7 @@
     if (stars() > 0) { tell(["Not with the police behind you. Come back alone."], p); return false; }
     const r = CBZ.seedStream ? CBZ.seedStream("volunteer:" + w.id + ":" + (CBZ.worldDay ? CBZ.worldDay() : 0)) : function () { return 0.4; }, n = CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(r, "m"); }, "") : "";
     V = { war: w.id, foe: foeOf(w), stage: "road", serg: String(n || "Tom Hale").split(" ").pop(), k: 0, kb: 0, fought: 0, missed: 0, got: 0, n: -1, here: 0, secs: 0, on: false, late: false, t: T };
-    goThere(); tell(["That's your name on it. The trucks have left, so you drive yourself.", where() + " Ask for " + sergeant() + "."], p); save(); return true;
+    goThere(); tell([CBZ.warLorry && CBZ.warLorry.waits() ? "That's your name on it. The lorry goes when you're on it, or drive yourself." : "That's your name on it. The lorries have left, so you drive yourself.", where() + " Ask for " + sergeant() + "."], p); save(); return true;
   }
 
   // ---- at the line --------------------------------------------------------------------------------------
@@ -232,6 +232,9 @@
 
   CBZ.warVolunteer = {
     step: step, sign: function () { return sign(null); },
+    // on the war's road: where the lorry sets him down, and where it goes on to (city/warlorry.js)
+    stops: function (w) { const F = FL(); if (!w || !F || !F.placeOf) return null; const b = digs(w) ? F.HOLD_BACK : F.ATTACK_BACK; return safe(function () { return { stop: F.placeOf(w, home(), b + BEHIND), end: F.placeOf(w, home(), b + 50) }; }, null); },
+    war: war,
     // he shoots because he was told to: at the line, with the rifle they gave him (city/wanted.js: that is no crime)
     duty: function () { const P = you(); return !!(V && V.stage === "line" && site && P && d2(P, site) < 1100); },
     side: function () { return V && V.stage === "line" && !office() ? home() : null; },

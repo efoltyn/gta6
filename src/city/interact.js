@@ -1592,7 +1592,10 @@
   // a feared ped hands over cash without a fight
   I.register("ped:civ", { id: "ped-shakedown", slot: "k", prio: 42, bad: true, canShow: (p) => !isKo(p) && fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
   // (Recruit is city/playergang.js's: the question, and what he says to it.)
-  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, role: "dealer", thumb: true, canShow: (p) => !isKo(p) && !(p.boughtT && CBZ.now - p.boughtT < 8000), needsItem: drugIn, label: "Sell", onSelect: (p) => CBZ.cityDealTo(p) });
+  // (a dealer or a man with a crew, with whatever he has; and whoever has no trade and carries three of them. Asked in every scan of everybody: no price here)
+  const toSell = function (ctx) { const d = drugIn(ctx); return d && (ctx.role === "dealer" || ctx.role === "gangster" || !ctx.role && ctx.items[d] >= 3) ? d : null; };
+  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, thumb: true, canShow: (p) => !isKo(p) && !(p.boughtT && CBZ.now - p.boughtT < 8000), needsItem: toSell,
+    label: (p) => { const o = CBZ.cityDealPrice && CBZ.cityDealPrice(p), t = o ? "Sell $" + o.price : "Sell"; if (o && CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(t); return t; }, onSelect: (p) => CBZ.cityDealTo(p) });
 
   // ---- LIVING PED, slot L ----
   I.register("ped:civ", { id: "ped-leave-crew", slot: "l", prio: 50, bad: true, canShow: (p) => !isKo(p) && crewmate(p), label: "Quit", onSelect: () => CBZ.cityLeaveGang && CBZ.cityLeaveGang() });

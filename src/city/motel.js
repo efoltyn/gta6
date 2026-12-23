@@ -2546,7 +2546,7 @@
       try { const c = CBZ.cityAddParkedCar(M.stalls[0].x, M.stalls[0].z, M.stalls[0].heading, {}); if (c) c._motelParked = M.name; } catch (e) {}
     }
   }
-  let _nt = -1;
+  let _nt = -1, _full = false;
   if (CBZ.onUpdate) CBZ.onUpdate(39.3, function (dt) {
     if (!MOTEL && !STOOD.length) return;
     if (MOTEL && isMotelHostDown(MOTEL)) {
@@ -2561,11 +2561,12 @@
     for (const e of STOOD) if (e.M && e.M.group.parent) tend(e.M, live);
     if (!live || !MATS) return;
     const nt = CBZ.litAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.litAmount));
-    if (Math.abs(nt - _nt) <= 0.03) return;
-    _nt = nt;
+    const full = !!(CBZ.refugees && CBZ.refugees.full());                        // (nothing left to let: the light under the name is off. city/refugees.js)
+    if (Math.abs(nt - _nt) <= 0.03 && full === _full) return;
+    _nt = nt; _full = full;
     MATS.signMotel.emissiveIntensity = 0.06 + nt * 0.7; MATS.signBoard.emissiveIntensity = 0.04 + nt * 0.6;
     MATS.signOffice.emissiveIntensity = 0.06 + nt * 0.7; MATS.signIce.emissiveIntensity = 0.04 + nt * 0.6;
-    MATS.signVacancy.emissiveIntensity = 0.12 + nt * 0.88; MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
+    MATS.signVacancy.emissiveIntensity = full ? 0 : 0.12 + nt * 0.88; if (MATS.signVacancy.color) MATS.signVacancy.color.setScalar(full ? 0.3 : 1); MATS.machines.emissiveIntensity = 0.1 + nt * 0.5;
     MATS.signRed.emissiveIntensity = 0.06 + nt * 1.14; MATS.lampOn.emissiveIntensity = 0.06 + nt * 1.04; MATS.porch.emissiveIntensity = 0.04 + nt * 1.06;      // (the lamps of the walk burned at noon)
   });
 

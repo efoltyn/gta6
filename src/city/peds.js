@@ -5984,8 +5984,9 @@
     // detected: with boarding.js absent this reads exactly as it always did.
     if (CBZ.boardingHolds && CBZ.boardingHolds(ped)) return;
     ped.fear = 0; ped.alarmed = 0; ped.surrender = false; ped.rage = null;   // never panic/flee
-    if (!ped.armed) { ped.armed = true; ped.weapon = ped.weapon || "Pistol"; ped.ammo = ped.ammo || 999; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped); }
-    if (ped.ammo < 6) ped.ammo = 999;                          // crew never runs dry (they're on payroll)
+    // (he carries what he came with or what you gave him: whoever followed you had a pistol in his hand a moment later, a date too, and to
+    // give a man a gun meant nothing)
+    if (ped.armed && ped.ammo < 6) ped.ammo = 999;                          // crew never runs dry (they're on payroll)
     if (!P || P.dead) { ped.state = "walk"; ped.target.set(ped.pos.x, 0, ped.pos.z); ped.path = null; return; }
     const threat = companionThreat(ped);
     // THE CREW HAS NERVE TOO (brain morale, group "crew:player"): lose enough
@@ -6004,7 +6005,8 @@
       ped.state = "walk";
       faceTo(ped, threat.pos.x, threat.pos.z, 1.5);
       const d = Math.hypot(threat.pos.x - ped.pos.x, threat.pos.z - ped.pos.z);
-      ped.target.set(d > 13 ? threat.pos.x : ped.pos.x, 0, d > 13 ? threat.pos.z : ped.pos.z);   // close to ~13m, then hold + fire
+      const off = ped.armed ? 13 : 1.3;                          // with a gun he closes to ~13 m, then holds and fires; with his hands he goes up to him
+      ped.target.set(d > off ? threat.pos.x : ped.pos.x, 0, d > off ? threat.pos.z : ped.pos.z);
       // your crew fights with the same competence model everyone else does —
       // posture writes the cover/standoff point over the plain hold above.
       if (CBZ.combatIQ && CBZ.combatIQ.posture && CBZ.CONFIG.NPC_COMBAT_IQ !== false && ped.armed) {
@@ -7621,7 +7623,10 @@
 
   // is there an intruder in this gangster's turf they should attack?
   function turfIntruder(ped, px, pz, playerArmed) {
-    const G = ped.guard, R2 = 13 * 13;
+    /* AT WAR THEY SEE EACH OTHER ACROSS THE STREET. A corner's eye is twelve metres; a firing line stands eight to fourteen from the door,
+       so the men of both sides stood in view of each other and did nothing. */
+    const G = ped.guard, R2 = 13 * 13, rec = CBZ.cityGangById ? CBZ.cityGangById(ped.gang) : null, war = ped.raidT > 0 || !!(rec && rec.warRemain > 0), eye = war ? 30 : 12;
+    if (ped.raidT > 0 && ped.raidGang === "player" && !CBZ.player.dead && Math.hypot(px - ped.pos.x, pz - ped.pos.z) < 22 && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) return CBZ.city.playerActor;      // it is his they came for
     // the player, if hot/armed/provoked the gang, standing in turf
     const dP = (px - G.x) * (px - G.x) + (pz - G.z) * (pz - G.z);
     const prov = CBZ.cityGangProvoked ? CBZ.cityGangProvoked(ped.gang) : 0;
@@ -7631,10 +7636,10 @@
       return CBZ.city.playerActor;
     }
     // a rival gangster in turf
-    const rival = nearestActor(ped, 12, _naRivalGang);
+    const rival = nearestActor(ped, eye, _naRivalGang);
     if (rival) {
       const dr = (rival.pos.x - G.x) * (rival.pos.x - G.x) + (rival.pos.z - G.z) * (rival.pos.z - G.z);
-      if (dr < R2 * 1.6) {
+      if (dr < (war ? 34 * 34 : R2 * 1.6)) {
         if ((ped._rallyT || 0) <= 0) { rallyGang(ped, rival); ped._rallyT = 6; }
         return rival;
       }
@@ -7664,7 +7669,8 @@
       gdx * gdx + gdz * gdz < 16 * 16 && dpl < 15 && (playerArmed || host >= 1);
   }
   function turfStandoff(ped, px, pz, dpl, playerArmed) {
-    if (!ped.gang || CBZ.player.dead || ped.surrender || ped.restraint) { standDown(ped); return false; }
+    // (on a raid nobody asks a stranger to walk on: five men got out before his house, saw him at the door, and said "Ay. Put that away.")
+    if (!ped.gang || CBZ.player.dead || ped.surrender || ped.restraint || ped.raidT > 0) { standDown(ped); return false; }
     const gang = CBZ.cityGangById ? CBZ.cityGangById(ped.gang) : null;
     const host = gang ? gangHostility(ped) : 0;
     if (!gang || gang.isPlayer || gang.playerFriendly || host < 0) { standDown(ped); return false; }
