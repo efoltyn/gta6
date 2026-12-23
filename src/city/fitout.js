@@ -3,8 +3,8 @@ float fitN(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0
   return mix(mix(mix(fitH(i), fitH(i + vec3(1.0,0.0,0.0)), f.x), mix(fitH(i + vec3(0.0,1.0,0.0)), fitH(i + vec3(1.0,1.0,0.0)), f.x), f.y),
              mix(mix(fitH(i + vec3(0.0,0.0,1.0)), fitH(i + vec3(1.0,0.0,1.0)), f.x), mix(fitH(i + vec3(0.0,1.0,1.0)), fitH(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z); }
 float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }
-`,FIT_LIT={value:.12},FIT_DARK={value:new Float32Array(32)},FIT_DARK_Y={value:new Float32Array(16)};for(let i=0;i<32;i++)FIT_DARK.value[i]=i&2?-1e9:1e9;CBZ.fitoutDark=FIT_DARK.value,CBZ.fitoutDarkY=FIT_DARK_Y.value;const FIT_ON_HEAD=`uniform vec4 uFitDark[8];
-uniform vec2 uFitDarkY[8];
+`,FIT_LIT={value:.12},NDARK=14,FIT_DARK={value:new Float32Array(NDARK*4)},FIT_DARK_Y={value:new Float32Array(NDARK*2)};for(let i=0;i<NDARK*4;i++)FIT_DARK.value[i]=i&2?-1e9:1e9;CBZ.fitoutDark=FIT_DARK.value,CBZ.fitoutDarkY=FIT_DARK_Y.value;const FIT_ON_HEAD="uniform vec4 uFitDark["+NDARK+`];
+uniform vec2 uFitDarkY[`+NDARK+`];
 varying float vFitOn;
 `,FIT_ON=`
 	vec4 fitP = vec4(transformed, 1.0);
@@ -13,7 +13,7 @@ varying float vFitOn;
 #endif
 	fitP = modelMatrix * fitP;
 	vFitOn = 1.0;
-	for (int i = 0; i < 8; i++) { vec4 q = uFitDark[i]; vec2 h = uFitDarkY[i]; if (fitP.x > q.x && fitP.x < q.z && fitP.z > q.y && fitP.z < q.w && fitP.y > h.x && fitP.y < h.y) vFitOn = 0.08; }`;function glowShader(sh){sh.uniforms.uFitDark=FIT_DARK,sh.uniforms.uFitDarkY=FIT_DARK_Y,sh.vertexShader=sh.vertexShader.replace("void main() {",FIT_ON_HEAD+"void main() {").replace("#include <project_vertex>","#include <project_vertex>"+FIT_ON),sh.fragmentShader=sh.fragmentShader.replace("void main() {",`varying float vFitOn;
+	for (int i = 0; i < `+NDARK+"; i++) { vec4 q = uFitDark[i]; vec2 h = uFitDarkY[i]; if (fitP.x > q.x && fitP.x < q.z && fitP.z > q.y && fitP.z < q.w && fitP.y > h.x && fitP.y < h.y) vFitOn = 0.08; }";function glowShader(sh){sh.uniforms.uFitDark=FIT_DARK,sh.uniforms.uFitDarkY=FIT_DARK_Y,sh.vertexShader=sh.vertexShader.replace("void main() {",FIT_ON_HEAD+"void main() {").replace("#include <project_vertex>","#include <project_vertex>"+FIT_ON),sh.fragmentShader=sh.fragmentShader.replace("void main() {",`varying float vFitOn;
 void main() {`).replace("#include <color_fragment>",`#include <color_fragment>
 	diffuseColor.rgb *= vFitOn;`)}function lampShader(sh){sh.uniforms.uFitDark=FIT_DARK,sh.uniforms.uFitDarkY=FIT_DARK_Y,sh.vertexShader=sh.vertexShader.replace("void main() {",FIT_ON_HEAD+"void main() {").replace("#include <project_vertex>","#include <project_vertex>"+FIT_ON),sh.fragmentShader=sh.fragmentShader.replace("void main() {",`varying float vFitOn;
 void main() {`).replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
