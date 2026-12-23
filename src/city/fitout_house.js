@@ -1043,7 +1043,7 @@
       if (!hatch) return;
       // THE COUNTER: across the hatch, just inside it, with a lift flap at the
       // far end for the clerk; a bell and the register on it
-      const FL = 0.86;                                       // (a body is 0.76 wide: at 0.62 nobody got behind his own counter)
+      const FL = 0.94;                                       // (as wide as a room door: a body is 0.76, and at 0.62 nobody got behind his own counter)
       const cL = hatch.w - FL, ca = hatch.a - FL / 2;
       const W = wallOf(r, O.spine);
       const p0 = at(r, O.spine, ca, 0.3);
@@ -1293,7 +1293,8 @@
         const tv = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.42, 0.6);
         if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.2);
       } else {
-        const sofaLen = Math.min(T.sofa, (r.t1 - r.t0) - 1.6);
+        // (the way in passes between its end and the kitchen's front: 0.66 of units, 0.86 of floor)
+        const sofaLen = Math.min(T.sofa, (r.t1 - r.t0) - 1.86);
         const sofa = sofaLen >= 1.5 ? put(r, "back", O.sd > 0 ? r.t1 - sofaLen / 2 - 0.3 : r.t0 + sofaLen / 2 + 0.3, sofaLen, 0.9, 0.9) : null;
         if (sofa) {
           kit("sofa", sofa, { len: sofaLen, tone: tone });
