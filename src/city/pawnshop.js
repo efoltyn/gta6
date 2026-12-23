@@ -729,21 +729,24 @@
     for (const s of sellable(false)) if (s.it.tag !== "weapon") t += fencePrice(s.name) * s.n;
     return t;
   }
-  function offerVerb(i) {
-    return {
-      id: "pawn-offer-" + i, slot: i === 0 ? "e" : undefined, prio: 6 - i * 0.1,
-      label: () => { const t = sellable(false)[i]; return t ? "Sell " + t.name : "Sell"; },
-      canShow: (d) => d.mode === "sell" && !d.store.offer && !!d.store.till && d.store.till.open() && sellable(false).length > i,
-      onSelect: (d) => { const t = sellable(false)[i]; if (t) offerItem(d.store, t.name); },
-    };
+  /* ONE WORD LEADS TO THE NEXT (city/interactions.js `next`): at the sell end "Sell" leads to what (the two he would pay
+     most for, and All), what is chosen sits on his counter and the offer is Accept / Reject, nothing else. At the loan end
+     "Pawn", and "Redeem" only with a ticket (which one, when there are several). */
+  const kept = (raw) => (t, c) => { const s0 = typeof raw === "function" ? raw(t, c) : raw; const VW = CBZ.cityVerbWord; if (VW && VW.keep) VW.keep(s0); return s0; };
+  const word = (id, label, fn, next) => ({ id, label: kept(label), fn, next, say: true });
+  const sellable3 = () => sellable(false).filter((s) => s.it.tag !== "weapon");
+  function offerSet(d) {
+    if (!d.store.offer) return [];
+    return [word("pawn-accept", "Accept", () => acceptOffer(d.store)), word("pawn-decline", "Reject", () => cancelOffer(d.store, false))];
   }
-  function redeemVerb(i) {
-    return {
-      id: "pawn-redeem-" + i, slot: "e", prio: 4 - i * 0.1,
-      label: () => { const t = liveTickets()[i]; return t ? "Redeem " + t.name + " " + fmt$(t.redeem) : "Redeem"; },
-      canShow: (d) => d.mode === "loan" && !!d.store.till && d.store.till.open() && liveTickets().length > i,
-      onSelect: () => { const t = liveTickets()[i]; if (t) redeemTicket(t); },
-    };
+  function sellSet(d) {
+    const list = sellable(false), all = sellable3().length > 1, L = [];
+    for (const s of list.slice(0, all ? 2 : 3)) L.push(word("pawn-offer-" + L.length, s.name, () => offerItem(d.store, s.name), () => offerSet(d)));
+    if (all) L.push(word("pawn-sell-all", "All " + fmt$(sellAllTotal()), () => sellAll(d.store)));
+    return L;
+  }
+  function ticketSet() {
+    return liveTickets().slice(0, 3).map((t, i) => word("pawn-redeem-" + i, t.name + " " + fmt$(t.redeem), () => redeemTicket(t)));
   }
   const _list = [];
   let fixturesWired = false;
@@ -773,21 +776,22 @@
           canShow: (d) => !!d.good && !d.sold && !d.held && !d._taking, onSelect: takeGood },
         { id: "pawn-return", slot: "e", prio: 6, label: "Put back",
           canShow: (d) => !!d.good && d.held && !!(d.store.till && d.store.till.holding(d)), onSelect: returnGood },
-        // his number for what is on the counter
-        { id: "pawn-accept", slot: "e", prio: 8, forceYes: true, label: (d) => "Take " + fmt$(d.store.offer.price),
+        // his number for what is on the counter: Accept / Reject, alone (said again if the words went)
+        { id: "pawn-accept", slot: "e", prio: 8, forceYes: true, say: true, label: kept("Accept"),
           canShow: (d) => d.mode === "sell" && !!d.store.offer && open(d), onSelect: (d) => acceptOffer(d.store) },
-        { id: "pawn-decline", prio: 4, label: "No deal",
+        { id: "pawn-decline", prio: 4, say: true, label: kept("Reject"),
           canShow: (d) => d.mode === "sell" && !!d.store.offer, onSelect: (d) => cancelOffer(d.store, false) },
-        offerVerb(0), offerVerb(1), offerVerb(2),
-        { id: "pawn-sell-all", prio: 3, forceYes: true, label: () => "Sell all " + fmt$(sellAllTotal()),
-          canShow: (d) => d.mode === "sell" && !d.store.offer && open(d) && sellable(false).filter((s) => s.it.tag !== "weapon").length > 1,
-          onSelect: (d) => sellAll(d.store) },
+        { id: "pawn-sell", slot: "e", prio: 6, forceYes: true, say: true, label: kept("Sell"),
+          canShow: (d) => d.mode === "sell" && !d.store.offer && open(d) && sellable(false).length > 0, onSelect: () => {}, next: (d) => sellSet(d) },
         // the loan end
-        { id: "pawn-loan", slot: "e", prio: 6, forceYes: true,
-          label: () => { const t = sellable(true)[0]; return t ? "Pawn " + t.name + " " + fmt$(loanOffer(t.name).principal) : "Pawn"; },
+        { id: "pawn-loan", slot: "e", prio: 6, forceYes: true, say: true,
+          label: kept(() => { const t = sellable(true)[0]; return t ? "Pawn " + t.name + " " + fmt$(loanOffer(t.name).principal) : "Pawn"; }),
           canShow: (d) => d.mode === "loan" && open(d) && sellable(true).length > 0,
           onSelect: () => { const t = sellable(true)[0]; if (t) pawnLoan(t.name); } },
-        redeemVerb(0), redeemVerb(1), redeemVerb(2),
+        { id: "pawn-redeem", slot: "e", prio: 4, say: true,
+          label: kept(() => { const L = liveTickets(); return L.length === 1 ? "Redeem " + L[0].name + " " + fmt$(L[0].redeem) : "Redeem"; }),
+          canShow: (d) => d.mode === "loan" && !!d.store.till && d.store.till.open() && liveTickets().length > 0,
+          onSelect: () => { const L = liveTickets(); if (L.length === 1) redeemTicket(L[0]); }, next: () => (liveTickets().length > 1 ? ticketSet() : []) },
       ],
     });
   }
