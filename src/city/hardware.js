@@ -60,8 +60,9 @@
      police of its own). In Frontier it is Marigold and the broker there: he sells them by day and asks nothing. */
   function strip() {
     const F = CBZ.frontier && CBZ.frontier.on ? CBZ.frontier : null, f = F && F.airfields && F.airfields[0]; if (F) return f && f.broker ? { x: f.broker[0], z: f.broker[1], name: "Marigold", broker: true, r: 90 } : null;
-    let ap = null; for (const q of CBZ.airports || []) if (!q.hub && (!ap || q.id === "capeharbor-air")) ap = q; if (!ap || !ap.toWorld) return null;
-    const w = ap.toWorld(0, ap.runway.w / 2 + 16); return { x: w.x, z: w.z, yaw: ap.yaw || 0, name: ap.city || ap.name, r: NEAR_MAN };
+    // (standing, or as it will stand: a phone builds the field when you come near it, and until then he had no strip to name)
+    let ap = null; for (const q of (CBZ.airports || []).concat(CBZ.airportPlans || [])) if (!q.hub && q.runway && (!ap || q.id === "capeharbor-air" && ap.id !== q.id)) ap = q; if (!ap) return null;
+    const off = ap.runway.w / 2 + 16, c = Math.cos(ap.yaw || 0), s = Math.sin(ap.yaw || 0), w = { x: ap.x + off * s, z: ap.z + off * c }; return { mid: { x: ap.x, z: ap.z }, x: w.x, z: w.z, yaw: ap.yaw || 0, name: ap.city || ap.name, r: NEAR_MAN };
   }
   const manAt = () => (D.man && !D.man.dead && !(D.man.ko > 0) ? D.man : null);
   // null: nobody here buys it. no: he would, but not like this (and says so)
@@ -113,7 +114,7 @@
   function radio(dt) {
     const p = P(), c = p && p._aircraft, rec = c && c.sourceRec; if (!c || !rec || !c.hot || c.onGround || c.destroyed || !(listed(rec) > 0)) { D.quiet = 0; return; }
     rec.left = c.maxHp > 0 ? Math.max(0, c.hp / c.maxHp) : 1; if (rec !== D.rec) { D.rec = rec; D.said = 0; D.quiet = 0; D.watch = 0; }
-    if (stars() > 0) { D.quiet = 0; return; } if (D.said || (D.quiet += dt) < QUIET) return; D.said = 1; const s = strip(); if (!s) return;
+    if (stars() > 0) { D.quiet = 0; return; } if (D.said || (D.quiet += dt) < QUIET) return; const s = strip(); if (!s) return; D.said = 1;
     D.at = s; const who = { name: "A voice you do not know", secs: 5.2 }; phone("Nobody is behind you any more. That thing you sit in is worth " + money(worth(rec)) + " to me.", who);
     D.line = { t: 5.6, who: who, s: s.broker ? s.name + ". Roll up to the hut, get out, and I will be there." : "The strip at " + s.name + ". Roll up to the pickup on the grass and get out.",
       then: () => { const M = CBZ.fullMap; if (M && M.setWaypoint) { try { M.setWaypoint(s.x, s.z, "The strip at " + s.name, { exact: true }); } catch (e) {} } } };
