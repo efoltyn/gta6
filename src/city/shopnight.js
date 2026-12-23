@@ -340,7 +340,7 @@
         return null;
       },
       options: [{ id: "shop-light", slot: "k", prio: 5, label: function (q) { return CBZ.household.shopLit(q.lot) ? "Light off" : "Light on"; }, onSelect: function (q) { CBZ.household.flip(q.lot.building, you()); } }] });
-    if (I.describe) I.describe("shoplight", function (q) { return { label: q.lot.building.name || "The shop", note: "" }; });
+    if (I.describe) I.describe("shoplight", function (q) { return { label: q.lot.building.name || "Shop", note: "" }; });
   }
   // inside it, by its door: the light
   function switch_() {
@@ -351,7 +351,7 @@
   // (a thumb must not break into a shop by a slip: the handle first, and only then the foot)
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
     if (g.mode !== "city" || !R.size) return null; const dr = atDoor(); if (!dr) return switch_(); const l = lotOf(dr), again = tried === dr && T - triedT < 15;
-    return { name: l.building.name || "", set: again ? [{ id: "shop-kick", label: "Kick it in", fn: function () { if (CBZ.cityHome && CBZ.cityHome.kickIn) CBZ.cityHome.kickIn(dr); } }]
+    return { name: l.building.name || "", set: again ? [{ id: "shop-kick", label: "Kick in", fn: function () { if (CBZ.cityHome && CBZ.cityHome.kickIn) CBZ.cityHome.kickIn(dr); } }]
       : [{ id: "shop-try", label: "Try the door", fn: function () { tried = dr; triedT = T; if (CBZ.sfx) CBZ.sfx("empty"); if (CBZ.city && CBZ.city.note) CBZ.city.note(note(dr) + ".", 2.6); } }] };
   });
 

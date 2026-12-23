@@ -141,7 +141,7 @@
     tell(voice(P), a.line, function () {
       if (!live()) { end(true); return; }
       if (a.verdict === "price") {
-        put("What do I say?", [{ id: "pay", label: a.price.label }, { id: "no", label: "No" }], function (c) {
+        put("What do I say?", [{ id: "pay", label: a.price.label }, { id: "no", label: "Reject" }], function (c) {
           if (c !== "pay") { safe(function () { MT().declined(P.id); }, 0); s.ped._onCall = false; more("Then we leave it."); return; }
           const b = safe(function () { return MT().pay(P.id); }, null); tell(voice(P), b && b.line || "", function () { if (!S) return; s.ped._onCall = false; more(b ? relay(P, b) : ""); });
         });
@@ -154,7 +154,7 @@
   function more(line) {
     const s = S; if (!live()) { end(true); return; }
     if (!s.left.length || s.n > 2) { bye(line); return; }
-    put((line ? line + " " : "") + "Who else?", s.left.slice(0, 2).map(function (p) { return { id: p.id, label: label(p) }; }).concat([{ id: "bye", label: "That's all" }]), function (c) {
+    put((line ? line + " " : "") + "Who else?", s.left.slice(0, 2).map(function (p) { return { id: p.id, label: label(p) }; }).concat([{ id: "bye", label: "End" }]), function (c) {
       const P = c && s.left.filter(function (q) { return q.id === c; })[0]; if (P) ring(P); else bye("");
     });
   }
@@ -197,14 +197,14 @@
     const B = book(), c = safe(function () { return PS().person(NM.role); }, null); NM.at = 0; if (!B || !c) return; B.name = 1;
     OF().offer({ id: "p:name", via: "phone", topic: "names", kind: "people", who: { name: c.name, role: NM.role }, expires: 240,
       line: "I heard what your men did, sir. If it's ever somebody who isn't in the room, give me a name. I'll send people.",
-      yes: { label: "I have a name", reply: "Who is it, sir?", run: function () { NM.ask = CLOCK + 3.9; } }, no: { label: "Not today", reply: "You know where I am." } });
+      yes: { label: "Name target", reply: "Who is it, sir?", run: function () { NM.ask = CLOCK + 3.9; } }, no: { label: "Reject", reply: "You know where I am." } });
   }
   function askName() {
     const UI = CBZ.campaignUI, SM = CBZ.sentMen, c = safe(function () { return PS().person(NM.role); }, null), N = safe(function () { return SM.names(NM.role); }, []).slice(0, 3); NM.ask = 0; if (!UI || !UI.say || !c || !N.length) return;
     const D = ["left", "up", "right"], q = function (line, L, then) { let pr = null; try { pr = UI.say(c.name, line, L.map(function (o, i) { return { id: o.id, label: o.label, dir: D[i] }; }), { phone: true, cinematic: true, timeout: 25 }); } catch (e) { pr = null; } if (pr && pr.then) pr.then(function (k) { const o = L.filter(function (x) { return x.id === k; })[0]; if (o) then(o); }); };
     q("Who?", N.map(function (n) { return { id: n.id, label: n.name, n: n }; }), function (o) {
       const p = o.n.gender === "f" ? "her" : "him";
-      q("What do you want done?", [{ id: "detain", label: "Bring " + p + " in" }, { id: "kill", label: "Have " + p + " killed" }, { id: "no", label: "Never mind" }], function (v) { if (v.id === "no") return; const r = safe(function () { return SM.ask(NM.role, o.id, v.id); }, null); if (r && r.line && CBZ.speech) CBZ.speech.phone(r.line, { secs: 3.6 }); });
+      q("What do you want done?", [{ id: "detain", label: "Arrest " + p }, { id: "kill", label: "Kill " + p }, { id: "no", label: "Cancel" }], function (v) { if (v.id === "no") return; const r = safe(function () { return SM.ask(NM.role, o.id, v.id); }, null); if (r && r.line && CBZ.speech) CBZ.speech.phone(r.line, { secs: 3.6 }); });
     });
   }
   let acc = 0, el = 0, hooked = false;

@@ -92,7 +92,7 @@
   /* THE GENERAL SAYS IT ONCE, over the telephone: out with his hands empty, and nobody dies. */
   function ask() {
     const UI = CBZ.campaignUI, run = J.run; J.asked = true; J.askT = 0; if (!UI || !UI.say) return;
-    const pr = safe(function () { return UI.say(J.general.name, "Mr. President. The army is at your door. Come out and nobody has to die for you.", [{ id: "no", label: "Come and get me", dir: "left" }, { id: "out", label: "I'm coming out", dir: "right" }], { phone: true, cinematic: true, timeout: 9, silent: { as: "no" } }); }, null);
+    const pr = safe(function () { return UI.say(J.general.name, "Mr. President. The army is at your door. Come out and nobody has to die for you.", [{ id: "no", label: "Refuse", dir: "left" }, { id: "out", label: "Surrender", dir: "right" }], { phone: true, cinematic: true, timeout: 9, silent: { as: "no" } }); }, null);
     if (pr && pr.then) pr.then(function (c) { const id = c && typeof c === "object" ? c.id : c; if (J.run !== run || !J.on || J.phase === "over" || id !== "out") return; J.log.push(Math.round(J.t) + "s he gives himself up"); J.gives = true; if (J.phase === "house" && CBZ.presStorm.giveUp) CBZ.presStorm.giveUp(); });
   }
   function storm() {

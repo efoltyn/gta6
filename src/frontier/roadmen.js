@@ -150,11 +150,11 @@
   // ---------------------------------------------------------------- the word on the man at your door, and the clock
   let wired=false,acc=0,world=null;
   // (at the wheel nothing is asked of him: who sits still has said yes, and there is no room for a word between the pedals. On foot it stands by the thumb)
-  const word=()=>S.car&&L.inCar(S.car).length?"Take it, then":"Here, take it";
+  const word=()=>S.car&&L.inCar(S.car).length?"Give cargo":"Give money";
   function offers(m){if(!m||m._roadWord||!C.interactions||!C.interactions.registerFor)return;m._roadWord=true;C.interactions.registerFor(m,{id:"road-let",slot:"e",prio:130,forceYes:true,campaignSafe:true,label:word,canShow:()=>S.mode==="hold"&&!m.dead,onSelect:takeIt});}
   C.onUpdate(41.87,dt=>{
     const A=C.city&&C.city.arena,p=C.player&&C.player.pos;if(!A||!p||g.mode!=="city"||g.state&&g.state!=="playing")return;if(world!==A){world=A;S.men=[];S.truck=S.decoy=null;S.mode="";V.car=null;JOBS.length=0;}
-    if((acc+=Math.min(dt||0,.1))<.1)return;const t=acc;acc=0;if(!wired){wired=true;(C.dockWords=C.dockWords||[]).push(()=>S.mode==="hold"&&S.t>.6&&!C.player.driving?{name:"Three men, one gun each".replace("Three",["No","One","Two","Three"][men().length]||"Three").replace("One men","One man"),set:[{id:"road-let",label:word(),fn:takeIt}]}:null);}
+    if((acc+=Math.min(dt||0,.1))<.1)return;const t=acc;acc=0;if(!wired){wired=true;(C.dockWords=C.dockWords||[]).push(()=>S.mode==="hold"&&S.t>.6&&!C.player.driving?{name:"",set:[{id:"road-let",label:word(),fn:takeIt}]}:null);}
     for(const j of JOBS.slice())carry(j,t);if(S.mode){step(t);}
     const c=C.player.driving&&C.player._vehicle,v=c?Math.abs(c.v||0):0,R=c&&v>6?road(p,c.heading||0):null;lorry(t,p,R);if(S.mode)return;
     if(S.cool>0)S.cool-=t*(S.tip&&S.cool>25?6:1);if(S.tip>0)S.tip-=t;if(!R||peopled(p.x,p.z,40))return;S.m+=v*t;if(S.m<420||S.cool>0)return;

@@ -1330,7 +1330,7 @@
         makePuppet(S, c, T);
         addMatter(S, T, "surrender", "leader:" + c.id, { t: c.id }, [
           { label: "Annex them", act: { type: "annex", t: c.id } },
-          { label: "Keep their government", act: { type: "noop" } },
+          { label: "Keep regime", act: { type: "noop" } },
         ], 30);
       } else {
         let left = 0, mine = 0;
@@ -1655,7 +1655,7 @@
       const up = taylor > c.rate;
       addMatter(S, c, "rates", "bank", { up: up, infl: +c.infl.toFixed(1), rate: +c.rate.toFixed(2) }, [
         { label: up ? "Let him raise" : "Let him cut", act: { type: "rate", v: +(c.rate + (up ? 1.5 : -1.5)).toFixed(2), free: 1 } },
-        { label: up ? "Hold rates" : "Keep them high", act: { type: "rate", v: +c.rate.toFixed(2) } },
+        { label: up ? "Hold rates" : "Hold rates", act: { type: "rate", v: +c.rate.toFixed(2) } },
       ], 20);
     }
     // someone tariffed us
@@ -1685,7 +1685,7 @@
       }
       if (best >= 0 && c.cab.general.hawk > 0.35) addMatter(S, c, "opening", "general", { t: best, ratio: +bs.toFixed(1) }, [
         { label: "Invade", act: { type: "war", t: best } },
-        { label: "Not now", act: { type: "noop" } },
+        { label: "Reject", act: { type: "noop" } },
       ], 25);
     }
     // at war: the General picks a target worth hitting
@@ -1694,7 +1694,7 @@
       const tgt = bestTarget(S, e);
       if (tgt) addMatter(S, c, "target", "general", { t: e, p: tgt.p, what: tgt.what }, [
         { label: "Strike it", act: { type: "strike", t: e, p: tgt.p, what: tgt.what } },
-        { label: "Hold the planes", act: { type: "noop" } },
+        { label: "Hold planes", act: { type: "noop" } },
       ], 15);
     }
     // the street
@@ -1708,7 +1708,7 @@
     // the polls before an election
     if (c.elections && c.nextElection - S.day < 120 && c.nextElection - S.day > 20 && voteShare(S, c) < 50 && !has("polls") && due("polls", 200)) {
       addMatter(S, c, "polls", "security", { share: +voteShare(S, c).toFixed(0), days: c.nextElection - S.day }, [
-        { label: "Postpone the election", act: { type: "postpone" } },
+        { label: "Delay election", act: { type: "postpone" } },
         { label: "Let it run", act: { type: "noop" } },
       ], 20);
     }
@@ -1720,7 +1720,7 @@
         if (o.loans.some(function (l) { return l.from === c.id; })) continue;
         const amt = Math.round(o.gdp * 0.12);
         addMatter(S, c, "bailoutAsk", "leader:" + o.id, { t: o.id, amt: amt, y: +o.yld.toFixed(1) }, [
-          { label: "Lend for an alliance", act: { type: "bailout", t: o.id, amt: amt, strings: "alliance" } },
+          { label: "Lend for ally", act: { type: "bailout", t: o.id, amt: amt, strings: "alliance" } },
           { label: "Lend for bases", act: { type: "bailout", t: o.id, amt: amt, strings: "bases" } },
           { label: "Refuse", act: { type: "noop" } },
         ], 25);
@@ -1731,7 +1731,7 @@
     if (c.cab.general.loyalty < 28 && c.cab.general.ambition > 0.5 && !has("warning") && due("warning", 150)) {
       addMatter(S, c, "warning", "security", { name: c.cab.general.name }, [
         { label: "Fire the General", act: { type: "fire", role: "general" } },
-        { label: "Raise his budget", act: { type: "budget", k: "military", v: c.budget.military + 1 } },
+        { label: "Raise budget", act: { type: "budget", k: "military", v: c.budget.military + 1 } },
         { label: "Ignore it", act: { type: "noop" } },
       ], 25);
     }

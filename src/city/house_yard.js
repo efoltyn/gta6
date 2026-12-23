@@ -475,7 +475,7 @@
         { id: "house-garage-shut", slot: "e", prio: 3, campaignSafe: true, label: "Shut the garage",
           canShow: function (t) { return !!(t && t.rec && t.rec.want > 0.5); },
           onSelect: function (t) { t.rec.want = 0; if (CBZ.sfx) { try { CBZ.sfx("door_open"); } catch (e) {} } } },
-        { id: "house-garage-force", slot: "e", prio: 2, hold: true, bad: true, label: "Force the garage door",
+        { id: "house-garage-force", slot: "e", prio: 2, hold: true, bad: true, label: "Force door",
           canShow: function (t) { return !!(t && t.rec && t.rec.want < 0.5 && !t.rec.forced && !holdsKey(t.rec)); },
           onSelect: function (t) {
             const rec = t.rec;

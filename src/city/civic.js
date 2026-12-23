@@ -1012,7 +1012,7 @@
           { key: "t", label: qLabel(), fn: takeTicket, note: "the queue is the mechanic" },
           { key: "n", label: regLabel(), fn: registerCar, note: "writes car.stolen / car.owned" },
         ];
-        if (run() && run().rig) s.push({ key: "m", label: "Grease the records clerk " + fmt$(RIG_COST) + dim("a crime"), fn: rigRecords });
+        if (run() && run().rig) s.push({ key: "m", label: "Bribe clerk " + fmt$(RIG_COST) + dim("a crime"), fn: rigRecords });
         return s;
       }
       case "library":
@@ -1029,7 +1029,7 @@
         const s = [
           { key: "i", label: informLabel(), fn: inform, note: "real gang treasury + real hostility" },
         ];
-        if (gangList().length > 1) s.push({ key: "n", label: "Name a different crew" + dim("pull the next file"), fn: informNext });
+        if (gangList().length > 1) s.push({ key: "n", label: "Next crew" + dim("pull the next file"), fn: informNext });
         const seat = canRequest() ? holdsSeat() : null;
         if (seat) s.push({ key: "u", label: "Post the Guard" + dim("as " + titleOf(seat.rec)), fn: federalRequest });
         return s;
@@ -1041,7 +1041,7 @@
           { key: "l", label: polLabel(), fn: cyclePolice },
         ];
         const o = offices();
-        if (o && o.length > 1) s.push({ key: "o", label: "Another seat on the list" + dim(o.length + " up"), fn: nextOffice });
+        if (o && o.length > 1) s.push({ key: "o", label: "Next seat" + dim(o.length + " up"), fn: nextOffice });
         return s;
       }
       case "firestation":

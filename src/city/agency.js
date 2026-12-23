@@ -215,10 +215,10 @@
       paperLegs: [0, 1, 2],
       security: "One bodyguard. Pistol. Stays close.",
       approaches: [
-        { id: "poison", label: "His cup", detail: "It sits alone on the cafe table while he is away. One vial." },
-        { id: "long", label: "From a distance", detail: "He stands still on the office steps. Sixty meters or more." },
-        { id: "disguise", label: "His guard's clothes", detail: "A man in the guard's suit can stand next to him." },
-        { id: "loud", label: "Loud", detail: "It works. It costs." },
+        { id: "poison", label: "Poison cup", detail: "It sits alone on the cafe table while he is away. One vial." },
+        { id: "long", label: "Snipe him", detail: "He stands still on the office steps. Sixty meters or more." },
+        { id: "disguise", label: "Dress as guard", detail: "A man in the guard's suit can stand next to him." },
+        { id: "loud", label: "Go in loud", detail: "It works. It costs." },
       ],
       brief: [
         "Teodor Brandt moves the President's money. Every account the palace has passes through his hands.",
@@ -249,10 +249,10 @@
       paperLegs: [0, 1, 2],
       security: "Three guards. SMGs. One of them stays near the car.",
       approaches: [
-        { id: "charge", label: "His car", detail: "Plant it while the car sits alone. It goes when his door closes." },
-        { id: "long", label: "From a distance", detail: "He stands at the curb. Sixty meters or more." },
-        { id: "disguise", label: "His guard's clothes", detail: "The guards know each other by the suit, not the face." },
-        { id: "loud", label: "Loud", detail: "Three SMGs. Your call." },
+        { id: "charge", label: "Bomb his car", detail: "Plant it while the car sits alone. It goes when his door closes." },
+        { id: "long", label: "Snipe him", detail: "He stands at the curb. Sixty meters or more." },
+        { id: "disguise", label: "Dress as guard", detail: "The guards know each other by the suit, not the face." },
+        { id: "loud", label: "Go in loud", detail: "Three SMGs. Your call." },
       ],
       brief: [
         "Casimir Dranov sells the Presidential Guard its rifles. He is in town to close an order.",
@@ -282,9 +282,9 @@
       paperLegs: [0, 1],
       security: "Four men with rifles and two sentries at the roadblock.",
       approaches: [
-        { id: "long", label: "From a distance", detail: "He stands in the open at the roadblock. Sixty meters or more." },
-        { id: "disguise", label: "A sentry's clothes", detail: "The sentries are relieved on foot. Nobody looks twice at a uniform." },
-        { id: "loud", label: "Loud", detail: "Six rifles." },
+        { id: "long", label: "Snipe him", detail: "He stands in the open at the roadblock. Sixty meters or more." },
+        { id: "disguise", label: "Dress as sentry", detail: "The sentries are relieved on foot. Nobody looks twice at a uniform." },
+        { id: "loud", label: "Go in loud", detail: "Six rifles." },
       ],
       brief: [
         "General Ruben Varga runs the President's guard. The President does not move without him.",
@@ -299,12 +299,12 @@
     role: "President. Cancelled the election. Rules by decree.",
     security: "The Presidential detail. Rifles. Counter-snipers on the roof. Police front and back on the road.",
     approaches: [
-      { id: "long", label: "From a distance", detail: "Past two hundred and fifty meters, or from real cover. Closer than that the roof team sees you first." },
-      { id: "roof", label: "The roof team", detail: "Two rifles over the Mansion. Take them off the roof, or find the one who takes money." },
-      { id: "disguise", label: "One of his agents", detail: "Every man on the detail has a price or a uniform. Either one walks you closer." },
-      { id: "charge", label: "His car", detail: "The state car drives the route the paper prints. A charge goes when it pulls away." },
-      { id: "speech", label: "The balcony", detail: "He speaks to the crowd at the times the paper prints. A crowd hides a man." },
-      { id: "loud", label: "Through the gate", detail: "It can be done. You will not walk out." },
+      { id: "long", label: "Snipe him", detail: "Past two hundred and fifty meters, or from real cover. Closer than that the roof team sees you first." },
+      { id: "roof", label: "Take the roof", detail: "Two rifles over the Mansion. Take them off the roof, or find the one who takes money." },
+      { id: "disguise", label: "Pose as agent", detail: "Every man on the detail has a price or a uniform. Either one walks you closer." },
+      { id: "charge", label: "Bomb his car", detail: "The state car drives the route the paper prints. A charge goes when it pulls away." },
+      { id: "speech", label: "Hit the balcony", detail: "He speaks to the crowd at the times the paper prints. A crowd hides a man." },
+      { id: "loud", label: "Storm the gate", detail: "It can be done. You will not walk out." },
     ],
     legs: [
       { at: "residence", label: "The residence", detail: "Inside the Mansion with his detail. Nobody sees him." },

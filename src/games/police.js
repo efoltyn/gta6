@@ -1692,14 +1692,14 @@
   /* ---- LOU: the word on the sergeant, and the loan ---- */
   function louDebt() { return bag().debt | 0; }
   const LOU_ASKS = [
-    { id: "word-buy", label: () => "Buy the word " + money(BOND.PASSWORD), show: () => quoted("word") && !S.password, run: buyWord },
-    { id: "loan-take", label: () => "Take the loan, " + money(BOND.LOAN_NOW) + " now", show: () => quoted("loan") && !louDebt(), run: takeLoan },
-    { id: "word-ask", label: () => "Ask about the sergeant", show: () => !S.password && !quoted("word"), run: function () {
+    { id: "word-buy", label: () => "Buy password " + money(BOND.PASSWORD), show: () => quoted("word") && !S.password, run: buyWord },
+    { id: "loan-take", label: () => "Borrow " + money(BOND.LOAN_NOW), show: () => quoted("loan") && !louDebt(), run: takeLoan },
+    { id: "word-ask", label: () => "Ask sergeant", show: () => !S.password && !quoted("word"), run: function () {
       quote("word", "LOU"); tell("LOU", ["The sergeant on the front desk is on the take.", "I sell the word that opens him. " + money(BOND.PASSWORD) + "."]); } },
     { id: "loan-ask", label: () => "Ask for a loan", show: () => !louDebt() && !quoted("loan"), run: function () {
       quote("loan", "LOU"); tell("LOU", [money(BOND.LOAN_NOW) + " in your hand tonight.", money(BOND.LOAN_OWED) + " comes back to me. That's the vig."]); } },
-    { id: "loan-pay", label: () => "Pay Lou back " + money(louDebt()), show: () => louDebt() > 0, run: payLou },
-    { id: "word-again", wheel: true, label: () => "Ask for the word again", show: () => S.password && !S.bribed && !S.released, run: function () {
+    { id: "loan-pay", label: () => "Repay " + money(louDebt()), show: () => louDebt() > 0, run: payLou },
+    { id: "word-again", wheel: true, label: () => "Ask password", show: () => S.password && !S.bribed && !S.released, run: function () {
       tell("LOU", ["Half-caf, extra vig. Say it to the sergeant.", "And bring him " + money(BOND.BRIBE) + "."]); wordNote(); } },
   ];
   function buyWord() {
@@ -1743,7 +1743,7 @@
   const BAIL_ASKS = [
     { id: "pay", label: () => "Post bail " + money(bailQuote(S.charges) || 0), show: () => quoted("bail") && bailOpen() && bailQuote(S.charges) != null && atWindow(), run: postBail },
     { id: "ask", label: () => "Ask about bail", show: atWindow, run: askBail },
-    { id: "sheet", label: () => "Ask for the charge sheet", show: atWindow, run: chargeSheet },
+    { id: "sheet", label: () => "Ask charges", show: atWindow, run: chargeSheet },
   ];
   function askBail() {
     if (!bailOpen()) { say("DASILVA", S.released ? "He's been released. Try the lobby." : "You're square. He's being processed."); return; }
@@ -1791,7 +1791,7 @@
   function canBribe() { return S.password && !S.bribed && !S.released && S.releaseAt == null; }
   const SARGE_ASKS = [
     { id: "pay", label: () => "Pay him " + money(BOND.BRIBE), show: () => quoted("bribe") && canBribe(), run: bribe },
-    { id: "word", label: () => "Say the word", show: () => canBribe() && !quoted("bribe"), run: function () {
+    { id: "word", label: () => "Say password", show: () => canBribe() && !quoted("bribe"), run: function () {
       quote("bribe", "KOWALCZYK"); tell("KOWALCZYK", ["Half-caf, extra vig. Huh.", "That order runs " + money(BOND.BRIBE) + ". And a sheet goes missing."]); } },
     { id: "ask", label: () => "Ask about Decker", show: () => true, run: function () {
       say("KOWALCZYK", S.bribed ? (S.released ? "Never heard of him. Take him home." : "Paperwork's moving. Slow. Like me.")
@@ -1816,10 +1816,10 @@
     return c && alive(c) && atPost(c) ? c : null;
   }
   const CAGE_ASKS = [
-    { id: "take", label: () => "Take the duffel", show: () => !!(S.fetch && S.fetch.dir === 0), run: takeFromClerk },
-    { id: "show", label: () => (S.inv.badge ? "Show the badge and case" : "Give the case number"),
+    { id: "take", label: () => "Take bag", show: () => !!(S.fetch && S.fetch.dir === 0), run: takeFromClerk },
+    { id: "show", label: () => (S.inv.badge ? "Show badge" : "Give number"),
       show: () => quoted("sign") && !!S.inv.caseNo && S.stashLoc === "cage" && !!cageMan(), run: () => signOut() },
-    { id: "ask", label: () => "Sign out the duffel", show: () => S.stashLoc === "cage" && !!cageMan(), run: function () {
+    { id: "ask", label: () => "Sign out bag", show: () => S.stashLoc === "cage" && !!cageMan(), run: function () {
       const c = cageMan(); if (!c) return;
       quote("sign", c);
       say(c, S.inv.caseNo ? "Case number and a badge. Let's see them." : "Sign-out needs a case number and a badge, pal."); } },
@@ -1962,7 +1962,7 @@
   function haul() { return !!(S.inv.duffel || (S.released && S.following)); }
   function minutesLeft() { return Math.max(1, Math.ceil((SHIFT_LEN - S.t) / 60)); }
   const TINO_ASKS = [
-    { id: "go", label: () => "Tell him to drive", show: haul, run: () => finishRun() },
+    { id: "go", label: () => "Drive off", show: haul, run: () => finishRun() },
     { id: "job", label: () => "Ask about the job", show: () => !haul(), run: tellJob },
     { id: "off", wheel: true, bad: true, label: () => "Call it off", show: () => !haul(), run: () => finishRun() },
   ];
@@ -2021,7 +2021,7 @@
     ctx.zone({ id: "gate", name: "Cage gate", note: "Padlocked", pos: [-6.5, -12.7], at: [-6.97, -12.25], y: 1.15, r: 1.25,
       verbs: one("pick", "Pick the lock", function () { return !S.cageOpen && !S.fetch && S.inv.picks && S.stashLoc === "cage"; }, pickLock) });
     ctx.zone({ id: "grab", name: "Evidence shelf", note: "E-3312", pos: [-11, -14.0], at: [-11, -15], y: 0.9, r: 1.7,
-      verbs: one("take", "Take the duffel", function () { return S.cageOpen && S.stashLoc === "cage" && !S.fetch; }, grabDuffel) });
+      verbs: one("take", "Take bag", function () { return S.cageOpen && S.stashLoc === "cage" && !S.fetch; }, grabDuffel) });
     ctx.zone({ id: "lawyer", name: "Viewing window", note: "Document tray", pos: [5.0, -12.4], at: [6, -12.4], y: 1.25, r: 1.6,
       verbs: one("slide", "Slide Ferro's card through", function () { return S.inv.card && !S.lawyered && S.deckerLoc === "interrogation"; }, slideLawyer) });
     ctx.zone({ id: "fridge", name: "Break room fridge", pos: [-13.5, -5.2], at: [-14.25, -5.2], y: 1.2, r: 1.5,
@@ -2432,7 +2432,7 @@
   // if you are standing in that lane), down the alley to the gate, which
   // swings in for him, to the shelf, the bag onto his shoulder, back out, the
   // gate shut behind him, and up to you at arm's length (dir 0: your row on
-  // him is "Take the duffel").
+  // him is "Take bag").
   function fetchPath() {
     const P = CBZ.player, o = V.origin, px = P.pos.x - o.x, pz = P.pos.z - o.z;
     const z = (px > -7.6 && px < -3.2 && pz > -12.2 && pz < -10.0) ? pz + 1.25 : -11.2;

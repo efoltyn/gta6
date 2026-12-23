@@ -1659,8 +1659,8 @@
       if (!on() || !racketable(lot) || kind === "bank") return;
       const rec = state.get(lot), B = bookFor();
       if (rec && rec.gone > 0 && isPlayerSide(rec.gang) && rec.by === "player") {
-        add("rk-easy", "Let it go this week", function (vv) { settle(vv.vendor || lot, true); }, "the thief had your " + money(rec.gone));
-        add("rk-hard", "I want mine anyway", function (vv) { settle(vv.vendor || lot, false); }, money(rec.gone) + " out of his safe");
+        add("rk-easy", "Forgive", function (vv) { settle(vv.vendor || lot, true); }, "the thief had your " + money(rec.gone));
+        add("rk-hard", "Demand " + money(rec.gone), function (vv) { settle(vv.vendor || lot, false); }, money(rec.gone) + " out of his safe");
       }
       if (rec && rec.gang && (isPlayerSide(rec.gang) || rec.gang === B.side)) return;
       add("rk-offer", "Offer protection", function (vv) { offerProtection(vv.vendor || lot); }, rec && rec.gang ? "pays the " + sideName(rec.gang) : "pays nobody");

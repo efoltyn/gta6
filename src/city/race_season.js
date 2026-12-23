@@ -150,16 +150,16 @@
       if (R.rest !== day() || R.told) return ["She's fuelled. Look at the table if you like."]; R.told = 1; const p = R.lastPlace;
       if (p >= BAD) return R.own ? ["Bad day, boss. She'll be right tomorrow."] : R.bad === 1 ? ["That was a bad one. You get three of those.", "After that somebody else sits in her."] : ["That's two. One more, and I find somebody else."];
       return p < 5 ? ["Top five in the final. I'll take that.", R.day === 1 ? "Your name's on the wall. Have a look." : ""] : ["You brought her home. That's something.", ""]; },
-      ask: function (R) { return [["When's the next one?", next(R)], ["How do I stand?", table(R).length ? behind(R) : "Nobody has a point yet."]]; } },
+      ask: function (R) { return [["Ask next race", next(R)], ["Ask standings", table(R).length ? behind(R) : "Nobody has a point yet."]]; } },
     pryce: { name: "Walt Pryce", g: "m", age: 61, wears: "racer", s: DOOR + 9, m: 1.6, here: function (R) { return R.rest === day(); }, says: function (R) {
       const d = R.day; if (R.shoved === d - 1) return ["He got you. He gets everybody once."]; return [d === 1 ? "First day? You drove clean." : d < 3 ? "You're quicker than the last one he had." : d === DAYS ? (rank(R) ? "You'll have him next year." : "Thirty years, and I never had that. Well done.") : R.tow ? "Last lap, on my bumper. I'll be there." : "I'm too old to win this. You're not."]; },
-      ask: function (R) { const d = R.day, L = []; if (R.shoved === d - 1) L.push(["What do I do about him?", "Never sit beside him. Go by, or stay behind."]); if (d === 1) L.push(["Who's the one in eleven?", "Brandt. He'll put you in the wall. You'll see."]); if (d < 3) L.push(["How do you take turn two?", "Low. She wants to climb. Don't let her."]);
-        if (d >= 3 && d < DAYS && !R.tow) L.push(["Then help me", "Last lap, sit on my bumper. I'll open the door.", function (Q) { Q.tow = 1; }]); return L; } },
+      ask: function (R) { const d = R.day, L = []; if (R.shoved === d - 1) L.push(["Ask advice", "Never sit beside him. Go by, or stay behind."]); if (d === 1) L.push(["Ask rival", "Brandt. He'll put you in the wall. You'll see."]); if (d < 3) L.push(["Ask turn two", "Low. She wants to climb. Don't let her."]);
+        if (d >= 3 && d < DAYS && !R.tow) L.push(["Ask for help", "Last lap, sit on my bumper. I'll open the door.", function (Q) { Q.tow = 1; }]); return L; } },
     brandt: { name: "Cole Brandt", g: "m", age: 31, wears: "racer", s: DOOR - 14, m: 1.6, tough: 1, here: function (R) { return R.rest === day() && !R.dead && R.hurt !== R.day - 1 && R.hurt !== R.day; }, says: function (R) {
       const d = R.day; return [d === DAYS && R.own && R.done === 1 ? "Enjoy it. It's one year." : R.shoved === d - 1 ? "You were in my way." : R.beat ? "Enjoy it. It won't happen twice." : d === 1 ? "That's Dale's car. He finds a new one every spring." : "Still here? I thought you'd be home by now."]; },
-      ask: function (R) { return R.shoved === R.day - 1 ? [["Try that again", "I'm right here."], ["That's racing", "Now you're learning."]] : [["See you tomorrow", "In your mirror."]]; } },
-    dawson: { name: "Joan Dawson", g: "f", age: 44, wears: "suit", s: DOOR - 9, m: 1.3, here: function (R) { return R.rest === day() && !R.tyres && R.day < DAYS && (R.lastPlace < 5 || R.seen); }, says: function (R) { R.seen = 1; return ["Dawson Tyres. I liked that."]; },
-      ask: function (R) { return [["What do you pay?", money(TYRES[R.day]) + " tomorrow for a top five. More every day."], ["Put your name on it", "Good. Top five in the final, that's all we ask.", function (Q) { Q.tyres = 1; }]]; } },
+      ask: function (R) { return R.shoved === R.day - 1 ? [["Threaten", "I'm right here."], ["Forgive", "Now you're learning."]] : [["Taunt", "In your mirror."]]; } },
+    dawson: { name: "Joan Dawson", g: "f", age: 44, wears: "suit", s: DOOR - 9, m: 1.3, here: function (R) { return R.rest === day() && !R.tyres && R.day < DAYS && (R.lastPlace < 5 || R.seen); }, says: function (R) { R.seen = 1; return ["Dawson Tyres. I liked that.", money(TYRES[R.day]) + " tomorrow for a top five, with my name on your car."]; },
+      ask: function (R) { return [["Accept", "Good. Top five in the final, that's all we ask.", function (Q) { Q.tyres = 1; }], ["Reject", "Think about it."]]; } },
   };
   const IN = {}, OUT = {}; let CO = null, BUSY = false;
   function folk() {

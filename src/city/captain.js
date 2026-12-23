@@ -718,7 +718,7 @@
     const over = function () {
       const P = CBZ.player; if (!on() || C.CAPTAIN_ORDERS === false || !boat || !P || !P.driving || P._vehicle !== boat || !mateAboard()) return null;
       const UI = CBZ.campaignUI, A = UI && UI.replies ? UI.replies() : null; if (A && A.labels && A.labels.length) return null;       // (she is asking it herself just now)
-      const m = mateAboard(); return { name: String(m.name || "The mate").split(" ")[0], set: [{ id: "capt-over", label: "Hand over the wheel", fn: function () { tell([m], "go", takeHelm); } }] };
+      const m = mateAboard(); return { name: String(m.name || "The mate").split(" ")[0], set: [{ id: "capt-over", label: "Give up wheel", fn: function () { tell([m], "go", takeHelm); } }] };
     };
     over.seated = true; (CBZ.dockWords = CBZ.dockWords || []).push(over);
   }
@@ -797,7 +797,7 @@
     if (!boat || !P || P.dead || !m || !UI || !UI.say) { greet = ++greetTry < 60 ? 0.5 : 0; return; }
     greet = 0;
     const r = UI.say(m, askedOnce++ ? "That work's still on the table, skipper. Shall I take her?" : "Morning, skipper. There's work on the chart table. Shall I take the wheel?",
-      [{ id: "yes", label: "Take the wheel" }, { id: "no", label: "Not yet" }], { actor: m, cinematic: true, timeout: 16 });      // (on the keys too: nobody can be spoken to with E from behind a wheel)
+      [{ id: "yes", label: "Take wheel" }, { id: "no", label: "Wait" }], { actor: m, cinematic: true, timeout: 16 });      // (on the keys too: nobody can be spoken to with E from behind a wheel)
     if (r && r.then) r.then(function (v) {
       if (v === "yes") { tell([m], "go", takeHelm); if (CBZ.speech) CBZ.speech.say(m, "I have her. The charts are right there.", { secs: 3.4, force: true }); }
       else { if (v === "no" && CBZ.speech) CBZ.speech.say(m, "Whenever you like, skipper.", { secs: 2.6, force: true }); if (askedOnce < 2) greet = 150; }      // (once more, when he has had his look at the sea)
@@ -1198,7 +1198,7 @@
   // over the fish: the lines went out one man at a time, each of them tapped, and nobody had said so
   function askLines() {
     const m = mateAboard(), UI = CBZ.campaignUI; if (!m || !UI || !UI.say || voyage.asked) return; voyage.asked = true;
-    const r = UI.say(m, "This is the place. Lines out?", [{ id: "yes", label: "Lines out" }, { id: "no", label: "Not yet" }], { actor: m, timeout: 14 });
+    const r = UI.say(m, "This is the place. Lines out?", [{ id: "yes", label: "Cast lines" }, { id: "no", label: "Wait" }], { actor: m, timeout: 14 });
     if (r && r.then) r.then(function (v) { if (v === "no") { mateSays("Tell the hands when you want them."); return; } for (const c of liveCrew()) if (!(helm && helm.ped === c) && !c._captFishing) tell([c], "go", function (q) { orderLines(q, true); }); mateSays("Lines out!"); });
   }
 

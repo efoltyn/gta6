@@ -1238,14 +1238,14 @@
     tell(V.fixer, wind + ", about " + (Math.round(Math.hypot(dx, dz) / 10) * 10) + " metres in. It's on your map. " + tip);
   }
   const FIXER_ASKS = [
-    { id: "take", key: "e", label: () => "Take the contract", show: () => !nightBag().active && RT.briefed, run: startNight },
+    { id: "take", key: "e", label: () => "Accept", show: () => !nightBag().active && RT.briefed, run: startNight },
     { id: "ask", key: "e", label: () => "Ask about the job", show: () => !nightBag().active && !RT.briefed, run: briefJob },
-    { id: "sheet", key: "hold", label: () => "Read the job sheet", show: () => nightBag().active || RT.briefed, run: jobSheet },
-    { id: "proto", key: "wheel", label: () => "Ask where the prototype is", show: () => nightBag().active && !nightBag().photo,
+    { id: "sheet", key: "hold", label: () => "Read job", show: () => nightBag().active || RT.briefed, run: jobSheet },
+    { id: "proto", key: "wheel", label: () => "Find prototype", show: () => nightBag().active && !nightBag().photo,
       run: () => pointOut(V.proto, "Prototype", "Behind the sand walls. Shoot it from the open side.") },
-    { id: "mast", key: "wheel", label: () => "Ask where the mast is", show: () => nightBag().active && !nightBag().tap,
+    { id: "mast", key: "wheel", label: () => "Find mast", show: () => nightBag().active && !nightBag().tap,
       run: () => pointOut(V.comms, "Comms mast", "The box at its foot.") },
-    { id: "gen", key: "wheel", label: () => "Ask about the lights", show: () => nightBag().active,
+    { id: "gen", key: "wheel", label: () => "Find generator", show: () => nightBag().active,
       run: () => pointOut(V.gen && { wx: V.origin.x + V.gen.lx, wz: V.origin.z + V.gen.lz }, "Generator", "Throw the breakers: a minute of dark. They'll notice.") },
   ];
   function giveFixerVerbs() {

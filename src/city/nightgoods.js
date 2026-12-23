@@ -151,9 +151,9 @@
   F.keepBoxes = function (stack) { const keep = J ? DOORS.concat([J.door]) : DOORS; for (const b of stack) if (!keep.some(function (o) { return o.boxes.indexOf(b) >= 0; }) && b.parent) b.parent.remove(b); };
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
-    I.registerZone({ id: "zone-goods-box", kind: "goodsbox", prio: 10, driving: false, find: near, options: [{ id: "goods-take", slot: "e", bad: true, label: function (t) { return t && t.car ? "Take a box out" : "Take the box"; }, onSelect: function () { take(); } }] });
+    I.registerZone({ id: "zone-goods-box", kind: "goodsbox", prio: 10, driving: false, find: near, options: [{ id: "goods-take", slot: "e", bad: true, label: function (t) { return t && t.car ? "Take box" : "Take box"; }, onSelect: function () { take(); } }] });
     // (and by the thumb: the guard of the shop stands there too, and the bar offered to tackle him. In a fight it is his)
-    (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = (CBZ.player && CBZ.player._fighting || 0) > 0 ? null : near(); return t ? { name: "For " + (t.box ? t.door.shop : t.car._cargoFor), set: [{ id: "goods-take", label: t.car ? "Take a box out" : "Take the box", fn: function () { take(); } }] } : null; });
+    (CBZ.dockWords = CBZ.dockWords || []).push(function () { const t = (CBZ.player && CBZ.player._fighting || 0) > 0 ? null : near(); return t ? { name: "For " + (t.box ? t.door.shop : t.car._cargoFor), set: [{ id: "goods-take", label: t.car ? "Take box" : "Take box", fn: function () { take(); } }] } : null; });
     if (I.describe) I.describe("goodsbox", function (t) { return { label: "For " + (t.box ? t.door.shop : t.car._cargoFor), note: t.car ? t.car._cargo.length + (t.car._cargo.length === 1 ? " box left" : " boxes left") : "" }; });
   }
   CBZ.onUpdate(41.84, step);

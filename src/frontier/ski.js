@@ -88,9 +88,9 @@
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
     I.registerFixtures({id:"skilift",kind:"skilift",prio:8,thumb:true,
       list:(ctx,px,pz)=>{const o=[],P=you();if(lift.state!=="none"||P&&P._snowboard)return null;for(const H of HILLS){if(H.A!==C.city?.arena)continue;for(const [w,p] of [["base",H.base],["down",H.down],["run",H.R.pts[2]]])if(Math.hypot(px-p[0],pz-p[1])<(w==="run"?13:6))o.push({H,w,x:p[0],y:F.height(p[0],p[1]),z:p[1]});}return o.length?o:null;},
-      reach:r=>r.w==="run"?12:5.5,dot:()=>-1,name:r=>r.w==="run"?"The run":"Chairlift",
+      reach:r=>r.w==="run"?12:5.5,dot:()=>-1,name:r=>r.w==="run"?"Ski run":"Chairlift",
       verbs:[{id:"lift-up",slot:"e",prio:9,label:()=>"Ride up $"+FARE,canShow:r=>r.w==="base",onSelect:r=>F.liftBoard(r.H)},{id:"lift-down",prio:6,label:()=>"Ride down",canShow:r=>r.w==="down",onSelect:r=>F.liftBoard(r.H,true)},
-        {id:"run-go",slot:"e",prio:9,label:()=>"Strap in and go",canShow:r=>r.w==="run"&&!!C.mountSnowboard,onSelect:r=>{const a=r.H.R.pts[2],b=r.H.R.pts[8];C.mountSnowboard({dirX:b[0]-a[0],dirZ:b[1]-a[1],speed:4});}}]});
+        {id:"run-go",slot:"e",prio:9,label:()=>"Ski",canShow:r=>r.w==="run"&&!!C.mountSnowboard,onSelect:r=>{const a=r.H.R.pts[2],b=r.H.R.pts[8];C.mountSnowboard({dirX:b[0]-a[0],dirZ:b[1]-a[1],speed:4});}}]});
   }
   let acc=0;
   C.onUpdate&&C.onUpdate(10.6,dt=>{                                                    // (after the body's own physics, order 10)

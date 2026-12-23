@@ -1700,7 +1700,7 @@ function openBetOverlay(cfg){
     picks:[{id:"a",label:cfg.aLabel,odds:cfg.aOdds},
            {id:"b",label:cfg.bLabel,odds:cfg.bOdds}],
     onPlace:function(p,stake,odds){ cfg.onPlace(p.id,stake,odds); done(); },
-    skip:{label:"No bet, let them fight",fn:done},
+    skip:{label:"Skip bet",fn:done},
     onClose:done
   });
 }

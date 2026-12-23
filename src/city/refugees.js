@@ -87,7 +87,7 @@
     const W = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (W) W.borderCar = CAMP.w.id; if (CBZ.sfx) safe(function () { CBZ.sfx("coin"); }); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); say("The key's in it. There's not much in the tank.");
   }
   function wire(p) {
-    const I = CBZ.interactions, V = CBZ.cityVerbWord; if (!p || !I || !I.registerFor) return; const label = function () { const s = "Buy his car, " + money(price()); if (V && V.keep) V.keep(s); return s; };
+    const I = CBZ.interactions, V = CBZ.cityVerbWord; if (!p || !I || !I.registerFor) return; const label = function () { const s = "Buy car " + money(price()); if (V && V.keep) V.keep(s); return s; };
     I.registerFor(p, { id: "border-car", offer: true, slot: "e", prio: 50, campaignSafe: true, label: label, canShow: function () { return !!CAMP.car && !gone(p) && !CAMP.car.dead && !CAMP.car.player && !CAMP.car.stolen; }, onSelect: buys });
   }
   function leave() {

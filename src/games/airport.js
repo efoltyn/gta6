@@ -596,22 +596,22 @@
   // ---- what you can say to Marla, best first ----
   const MARLA_ASKS = [
     { id: "collect", key: "e", label: () => "Collect " + fmt$(R.job ? R.job.payout : 0), show: () => !!(R.job && R.delivered), run: collectRun },
-    { id: "bag", key: "e", label: () => "Here's the bag", show: () => !R.job && !!(CBZ.nightRun && CBZ.nightRun.bag()), run: () => sayBy(DISPATCH, CBZ.nightRun.give()) },
-    { id: "nobag", key: "hold", bad: true, label: () => "What bag?", show: () => !R.job && !!(CBZ.nightRun && CBZ.nightRun.bag()), run: () => sayBy(DISPATCH, CBZ.nightRun.keep()) },
-    { id: "license", key: "e", label: () => "Apply for a new license", show: () => bag().ending === "LOSE", run: relicense },
-    { id: "take", key: "e", label: () => "Take it", show: () => !!pitched(), run: () => acceptJob(pitched()) },
+    { id: "bag", key: "e", label: () => "Hand over bag", show: () => !R.job && !!(CBZ.nightRun && CBZ.nightRun.bag()), run: () => sayBy(DISPATCH, CBZ.nightRun.give()) },
+    { id: "nobag", key: "hold", bad: true, label: () => "Deny it", show: () => !R.job && !!(CBZ.nightRun && CBZ.nightRun.bag()), run: () => sayBy(DISPATCH, CBZ.nightRun.keep()) },
+    { id: "license", key: "e", label: () => "Get new license", show: () => bag().ending === "LOSE", run: relicense },
+    { id: "take", key: "e", label: () => "Accept", show: () => !!pitched(), run: () => acceptJob(pitched()) },
     { id: "ask", key: "e", label: () => "Ask about work", show: () => !R.job && !pitched() && !bag().ending, run: pitchStart },
-    { id: "next", key: "hold", label: () => "What else", show: () => !!pitched(), run: pitchNext },
-    { id: "manifest", key: "e", label: () => (R.job && R.job.hot ? "Read her note again" : "Read the manifest"), show: () => !!(R.job && !R.delivered), run: manifestPaper },
-    { id: "pay500", key: "wheel", label: () => "Pay " + fmt$(Math.min(500, bag().debt)) + " on the plane", show: () => bag().debt > 0, run: () => payDebt(500) },
-    { id: "payoff", key: "wheel", label: () => "Pay off the plane, " + fmt$(bag().debt), show: () => bag().debt > 500 && C.wallet.cash() >= bag().debt, run: () => payDebt(bag().debt) },
-    { id: "note", key: "wheel", label: () => "Ask what you owe", show: () => true, run: () => {
+    { id: "next", key: "hold", label: () => "Next job", show: () => !!pitched(), run: pitchNext },
+    { id: "manifest", key: "e", label: () => (R.job && R.job.hot ? "Read note" : "Read manifest"), show: () => !!(R.job && !R.delivered), run: manifestPaper },
+    { id: "pay500", key: "wheel", label: () => "Pay " + fmt$(Math.min(500, bag().debt)), show: () => bag().debt > 0, run: () => payDebt(500) },
+    { id: "payoff", key: "wheel", label: () => "Pay off " + fmt$(bag().debt), show: () => bag().debt > 500 && C.wallet.cash() >= bag().debt, run: () => payDebt(bag().debt) },
+    { id: "note", key: "wheel", label: () => "Ask debt", show: () => true, run: () => {
       const s = bag();
       sayBy(DISPATCH, s.debt > 0 ? fmt$(s.debt) + " still on four-oh-seven." + (s.strikes ? " And " + NTH[s.strikes] + (s.strikes > 1 ? " strikes" : " strike") + " on your ticket." : "")
         : "Nothing. She's yours.");
       handed(DISPATCH, notePaper);
     } },
-    { id: "abandon", key: "wheel", bad: true, label: () => "Abandon the run", show: () => !!(R.job && !R.delivered), run: abortRun },
+    { id: "abandon", key: "wheel", bad: true, label: () => "Quit job", show: () => !!(R.job && !R.delivered), run: abortRun },
   ];
 
   // ---- what you can ask Bo ----
@@ -620,7 +620,7 @@
     return d + " at " + Math.round(R.wind.speed * 1.94) + " knots";
   }
   const BO_ASKS = [
-    { id: "wind", key: "e", label: () => "Ask about the wind", show: () => true, run: () => {
+    { id: "wind", key: "e", label: () => "Ask wind", show: () => true, run: () => {
       sayBy(FUEL, "Wind's " + windSpoken() + ". " + (R.wind.speed > 5 ? "It'll push you off the line. Watch the sock." : "Sock's barely lifting."));
     } },
     { id: "vann", key: "hold", label: () => "Ask about Vann", show: () => true, run: () => {
@@ -665,9 +665,9 @@
     if (R.job) seizeRun();
   }
   const VANN_ASKS = [
-    { id: "bribe", key: "e", label: () => "Slip him " + fmt$(R.job ? bribeCostFor(R.job.payout) : 0), show: inspectionDue, run: bribeVann },
-    { id: "submit", key: "hold", label: () => "Let him look in the back", show: inspectionDue, run: submitToVann },
-    { id: "idle", key: "e", label: () => "Ask what he's checking", show: () => !inspectionDue(), run: () => sayBy(CUSTOMS, "I only care when you come home heavy.") },
+    { id: "bribe", key: "e", label: () => "Bribe " + fmt$(R.job ? bribeCostFor(R.job.payout) : 0), show: inspectionDue, run: bribeVann },
+    { id: "submit", key: "hold", label: () => "Allow search", show: inspectionDue, run: submitToVann },
+    { id: "idle", key: "e", label: () => "Ask why", show: () => !inspectionDue(), run: () => sayBy(CUSTOMS, "I only care when you come home heavy.") },
   ];
 
   // the same asks as rows on a spot (ctx.zone verbs) and on the person himself
