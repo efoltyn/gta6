@@ -1016,6 +1016,8 @@
         if (ch.setHandLod) ch.setHandLod(2);
       } catch (e) { console.error("[rehearsal] " + c.archetype, e); }
     }
+    // (then the people of the television and their studio: city/newsstudio.js)
+    if (CBZ.newsStudio && CBZ.newsStudio.rehearse) yield* CBZ.newsStudio.rehearse();
   };
 
   // ---- GLOVES: a gloved uniform (SWAT, soldier, all-black tactical) paints

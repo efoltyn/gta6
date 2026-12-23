@@ -17,12 +17,17 @@
 
    COST. A place is read once (roads, boxes, a coarse grid of ground) and kept;
    a picture is a few hundred filled shapes on a 2D canvas, about as much as a
-   page of the phone. No scene, no target, no program.
+   page of the phone. No scene, no target, no program. And none of it has to be
+   done in one go: strokes() is the same picture as a generator that stops every
+   few shapes, for whoever paints between two frames (city/television.js).
 
    PUBLIC: CBZ.aerial = {
      paint(c, X, Y, W, H, o)     o: { x, z, r (metres across, half), az, h, ir, t,
                                   mark: {x, z, label}, smoke: [{x, z, k}], live (cars, people), beam: {x, z},
                                   dist (how far off the eye stands), light (0 night .. 1 day, else as it is now) }
+     strokes(the same)           a generator: a piece of the picture a step
+     read(x, z, r)              a generator: what a picture of it will want to know
+     road(what read() gave, x, z) -> { x, z, az } on the nearest road, and down it
      find(name) -> {x, z} | null where a place of that name is
      name(x, z) -> "Coldwater" | null
      spot(c...) the projection of the last picture: spot(x, z, y) -> [px, py] | null }
@@ -80,19 +85,20 @@
 
   // ---------------------------------------------------------------- the place, read once
   const KEPT = new Map(), KEEP = 5, FRESH = 20000;                 // ms: houses fall, others are raised
-  function read(x, z, r) {
+  function* read(x, z, r) {
     const key = Math.round(x / 60) + "," + Math.round(z / 60) + "," + Math.round(r / 40), old = KEPT.get(key);
     if (old && now() - old.at < FRESH && now() >= old.at) { KEPT.delete(key); KEPT.set(key, old); return old; }
     const A = CBZ.city && CBZ.city.arena || {}, R = r * 1.9;
     const G = CBZ.cityGroundHeightAt || function () { return 0; }, y0 = safe(function () { return +G(x, z); }, 0);
     const Q = { at: now(), x: x, z: z, R: R, y0: y0, n: PHONE() ? 11 : 16, hs: [], cells: [], roads: [], boxes: [] };
     const n = Q.n, s = 2 * R / n;
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) Q.hs.push(safe(function () { return +G(x - R + i * s, z - R + j * s) - y0; }, 0));
+    for (let j = 0; j <= n; j++) { if (j % 3 === 2) yield; for (let i = 0; i <= n; i++) Q.hs.push(safe(function () { return +G(x - R + i * s, z - R + j * s) - y0; }, 0)); }
     const wet = CBZ.cityWaterAt, bio = CBZ.cityBiomeAt;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) { if (j % 2 === 0) yield; for (let i = 0; i < n; i++) {
       const cx = x - R + (i + 0.5) * s, cz = z - R + (j + 0.5) * s, w = !!safe(function () { return wet && wet(cx, cz); }, false), h = Q.hs[j * (n + 1) + i] + y0;
       Q.cells.push({ i: i, j: j, w: w, c: w ? SEA : soilOf(bio ? safe(function () { return bio(cx, cz); }, "") : "", h) });
-    }
+    } }
+    yield;
     const add = function (ax, az, bx, bz, w, hw) {
       // (only what lies in the picture, and in pieces: a highway is three kilometres long)
       const L = Math.hypot(bx - ax, bz - az); if (!(L > 1)) return;
@@ -108,6 +114,7 @@
       if (e.ax != null) add(e.ax, e.az, e.bx, e.bz, w, hw);
       else { const l = (e.len || 0) / 2; if (e.vertical) add(e.x, e.z - l, e.x, e.z + l, w, hw); else add(e.x - l, e.z, e.x + l, e.z, w, hw); }
     }
+    yield;
     const seen = new Set();
     const box = function (bx, bz, w, d, h, col, rot, roof) {
       if (!(w > 1 && d > 1 && h > 1) || Math.abs(bx - x) > R || Math.abs(bz - z) > R) return;
@@ -118,12 +125,19 @@
       const g = b && b.group; if (!b || b.park || g && (g._cbzCutShell || g.userData && g.userData.demolished)) continue;
       box(b.ox, b.oz, +b.w, +b.d, +b.h, b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, g && g.rotation ? g.rotation.y : 0, b.roofKind || b.roof || (b.isHouse ? "gable" : ""));
     }
-    for (const e of safe(function () { return CBZ.metroBuiltRecords(); }, null) || []) if (e && !e.gone && !e.held && !(e.lot && e.lot.demolished)) box(e.x, e.z, +e.w, +e.d, e.fab ? +e.fab.h : 7, e.fab ? e.fab.wall : null, 0, e.fab && e.fab.roof);
+    yield; let far = 0;
+    for (const e of safe(function () { return CBZ.metroBuiltRecords(); }, null) || []) if ((++far & 1023) === 0 && (yield), e && !e.gone && !e.held && !(e.lot && e.lot.demolished)) box(e.x, e.z, +e.w, +e.d, e.fab ? +e.fab.h : 7, e.fab ? e.fab.wall : null, 0, e.fab && e.fab.roof);
     // the nearest hundred and forty are the picture; a phone draws ninety
-    const M = PHONE() ? 90 : 140;
+    const M = PHONE() ? 90 : 140; yield;
     if (Q.boxes.length > M) { Q.boxes.sort(function (a, b) { return Math.hypot(a.x - x, a.z - z) - a.h * 2 - Math.hypot(b.x - x, b.z - z) + b.h * 2; }); Q.boxes.length = M; }
     KEPT.set(key, Q); while (KEPT.size > KEEP) KEPT.delete(KEPT.keys().next().value);
     return Q;
+  }
+  // the road nearest to a point of it: { x, z } on it, az where one stands to look down it. null: there is none
+  function road(Q, x, z) {
+    let b = null, bd = 60;
+    for (const e of Q.roads) { const L = Math.hypot(e[2] - e[0], e[3] - e[1]) || 1, ux = (e[2] - e[0]) / L, uz = (e[3] - e[1]) / L, t = Math.max(0, Math.min(L, (x - e[0]) * ux + (z - e[1]) * uz)), px = e[0] + ux * t, pz = e[1] + uz * t, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; b = { x: px, z: pz, az: Math.atan2(ux, uz) }; } }
+    return b;
   }
   function lie(Q, x, z) {
     const n = Q.n, s = 2 * Q.R / n, u = Math.max(0, Math.min(n - 0.001, (x - Q.x + Q.R) / s)), v = Math.max(0, Math.min(n - 0.001, (z - Q.z + Q.R) / s)), i = u | 0, j = v | 0, a = u - i, b = v - j, H = Q.hs, m = n + 1;
@@ -131,7 +145,8 @@
   }
 
   // ---------------------------------------------------------------- the eye
-  const V = { ex: 0, ey: 0, ez: 0, r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], k: 1, cx: 0, cy: 0, Q: null };
+  // (one a picture: two may be under way at once, the television's and the telephone's)
+  const eye = function () { return { ex: 0, ey: 0, ez: 0, r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], k: 1, cx: 0, cy: 0, Q: null }; }; let V = eye();
   function look(o, X, Y, W, H, Q) {
     const h = o.h != null ? o.h : o.r * 0.95, D = o.dist != null ? o.dist : o.r * 1.5, az = o.az || 0;
     V.ex = o.x + Math.sin(az) * D; V.ez = o.z + Math.cos(az) * D; V.ey = h; V.Q = Q;
@@ -150,16 +165,20 @@
 
   function hourLight() { const n = CBZ.nightAmount; if (n != null) return 1 - Math.max(0, Math.min(1, n)); const h = CBZ.citySunHour ? +CBZ.citySunHour() : 12; return h < 5 || h > 21 ? 0 : h < 7 ? (h - 5) / 2 : h > 19 ? (21 - h) / 2 : 1; }
 
-  function paint(c, X, Y, W, H, o) {
-    const Q = read(o.x, o.z, o.r || 150), ir = !!o.ir, day = o.light != null ? o.light : hourLight(), t = o.t || 0;
+  function paint(c, X, Y, W, H, o) { const it = strokes(c, X, Y, W, H, o); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
+  function* strokes(c, X, Y, W, H, o) {
+    const mine = eye(), Q = yield* read(o.x, o.z, o.r || 150), ir = !!o.ir, day = o.light != null ? o.light : hourLight(), t = o.t || 0;
     // the light on a thing: by day as it is, at night blue and little; in the heat camera its warmth
     const lit = function (col, k, warm) {
       if (ir) { const g = 38 + (warm || 0) * 190 + (col[0] * 0.3 + col[1] * 0.5 + col[2] * 0.2) * 0.2 * k; return "rgb(" + (g | 0) + "," + (g | 0) + "," + ((g * 1.02) | 0) + ")"; }
       const nt = [col[0] * 0.16, col[1] * 0.2, col[2] * 0.32]; return css(mix(nt, col, day), k);
     };
-    look(o, X, Y, W, H, Q);
+    V = mine; look(o, X, Y, W, H, Q);
     c.save(); c.beginPath(); c.rect(X, Y, W, H); c.clip();
     c.fillStyle = lit(SOIL.wilds, 0.9); c.fillRect(X, Y, W, H);
+    // from low down one sees the sky over the far end of the place
+    pt(V.ex + V.f[0] * 1e5, V.ey, V.ez + V.f[2] * 1e5); const top = P[1] - Y, low = top > 2;
+    if (low) { const g = c.createLinearGradient(0, Y, 0, Y + top); g.addColorStop(0, ir ? "rgb(16,16,17)" : css(mix([8, 11, 24], [96, 146, 196], day), 1)); g.addColorStop(1, ir ? "rgb(34,34,35)" : css(mix([34, 38, 58], [210, 222, 230], day), 1)); c.fillStyle = g; c.fillRect(X, Y, W, Math.min(H, top + 1)); }
     // the ground, cell by cell, those of one colour in one go
     const n = Q.n, s = 2 * Q.R / n, m = n + 1, by = new Map();
     for (const q of Q.cells) {
@@ -171,12 +190,16 @@
       for (const q of L) { const x = Q.x - Q.R + q.i * s, z = Q.z - Q.R + q.j * s, i = q.j * m + q.i; poly(c, [x, Q.hs[i], z, x + s, Q.hs[i + 1], z, x + s, Q.hs[i + m + 1], z + s, x, Q.hs[i + m], z + s]); }
       c.fill(); c.stroke();
     });
+    yield; V = mine;
     // the roads: the bed first, all of it, then the lines on it
     const bed = function (grow, col, only) { c.fillStyle = col; c.beginPath(); for (const e of Q.roads) { if (only && !e[5]) continue; const L = Math.hypot(e[2] - e[0], e[3] - e[1]), nx = -(e[3] - e[1]) / L * (e[4] / 2 + grow), nz = (e[2] - e[0]) / L * (e[4] / 2 + grow), a = lie(Q, e[0], e[1]) + 0.2, b = lie(Q, e[2], e[3]) + 0.2; poly(c, [e[0] + nx, a, e[1] + nz, e[2] + nx, b, e[3] + nz, e[2] - nx, b, e[3] - nz, e[0] - nx, a, e[1] - nz]); } c.fill(); };
-    bed(2.2, lit([158, 156, 148], 1, 0.16)); bed(0, lit([84, 86, 90], 1, 0.3));
+    bed(2.2, lit([158, 156, 148], 1, 0.16)); bed(0, lit([84, 86, 90], 1, 0.3)); yield; V = mine;
     c.strokeStyle = ir ? "rgba(150,150,150,.5)" : css([232, 208, 120], 0.35 + 0.65 * day, 0.75); c.lineWidth = 1; c.beginPath();
     for (const e of Q.roads) { const L = Math.hypot(e[2] - e[0], e[3] - e[1]), k = Math.max(1, Math.min(16, Math.round(L / 9))); for (let i = 0; i < k; i++) { const a = (i + 0.2) / k, b = (i + 0.7) / k, x1 = e[0] + (e[2] - e[0]) * a, z1 = e[1] + (e[3] - e[1]) * a, x2 = e[0] + (e[2] - e[0]) * b, z2 = e[1] + (e[3] - e[1]) * b; if (!pt(x1, lie(Q, x1, z1) + 0.3, z1)) continue; const px = P[0], py = P[1]; if (!pt(x2, lie(Q, x2, z2) + 0.3, z2)) continue; c.moveTo(px, py); c.lineTo(P[0], P[1]); } }
     c.stroke();
+    // (the haze over the far end of it, behind what stands before it)
+    if (!ir && low) { const h = H * 0.16, y = Y + top - h * 0.45, a = css(mix([34, 38, 58], [210, 222, 230], day), 1, 0), g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, a); g.addColorStop(0.45, css(mix([34, 38, 58], [210, 222, 230], day), 1, 0.55)); g.addColorStop(1, a); c.fillStyle = g; c.fillRect(X, y, W, h); }
+    yield; V = mine;
     // everything that stands up, from the back to the front
     const L = [];
     for (const b of Q.boxes) if (pt(b.x, b.y + b.h / 2, b.z)) L.push([P[2], 0, b]);
@@ -191,11 +214,13 @@
     for (const q of o.smoke || []) if (pt(q.x, lie(Q, q.x, q.z) + 2, q.z)) L.push([P[2] - 6, 3, q]);
     L.sort(function (a, b) { return b[0] - a[0]; });
     // (a fire burns behind the house that stands before it; its smoke stands over all of them)
-    for (const e of L) { if (e[1] === 0) house(c, e[2], lit, ir, day); else if (e[1] === 1) car(c, Q, e[2], lit, ir, day, t); else if (e[1] === 2) man(c, Q, e[2], ir, day); else flames(c, Q, e[2], ir, t); }
+    let n8 = 0;
+    for (const e of L) { if ((++n8 & 7) === 0) { yield; V = mine; } if (e[1] === 0) house(c, e[2], lit, ir, day); else if (e[1] === 1) car(c, Q, e[2], lit, ir, day, t); else if (e[1] === 2) man(c, Q, e[2], ir, day); else flames(c, Q, e[2], ir, t); }
+    yield; V = mine;
     for (const e of L) if (e[1] === 3) smoke(c, Q, e[2], ir, t);
     if (o.beam && !ir && day < 0.5) { const b = o.beam; if (pt(b.x, lie(Q, b.x, b.z) + 0.3, b.z)) { const r = 13 * V.k / P[2], g = c.createRadialGradient(P[0], P[1], 1, P[0], P[1], r); g.addColorStop(0, "rgba(255,250,225,.55)"); g.addColorStop(0.7, "rgba(255,248,215,.32)"); g.addColorStop(1, "rgba(255,248,215,0)"); c.save(); c.globalCompositeOperation = "lighter"; c.translate(0, P[1] * 0.42); c.scale(1, 0.58); c.fillStyle = g; c.beginPath(); c.arc(P[0], P[1], r, 0, 6.2832); c.fill(); c.restore(); } }
     // the air between: haze on what is far, and the dark at the edges of a long lens
-    if (!ir) { const g = c.createLinearGradient(0, Y, 0, Y + H * 0.45); g.addColorStop(0, css(mix([20, 28, 44], [206, 218, 228], day), 1, 0.5)); g.addColorStop(1, css(mix([20, 28, 44], [206, 218, 228], day), 1, 0)); c.fillStyle = g; c.fillRect(X, Y, W, H * 0.45); }
+    if (!ir && !low) { const g = c.createLinearGradient(0, Y, 0, Y + H * 0.45); g.addColorStop(0, css(mix([20, 28, 44], [206, 218, 228], day), 1, 0.5)); g.addColorStop(1, css(mix([20, 28, 44], [206, 218, 228], day), 1, 0)); c.fillStyle = g; c.fillRect(X, Y, W, H * 0.45); }
     const v = c.createRadialGradient(X + W / 2, Y + H / 2, H * 0.45, X + W / 2, Y + H / 2, W * 0.66); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, ir ? "rgba(0,0,0,.6)" : "rgba(0,0,0,.36)"); c.fillStyle = v; c.fillRect(X, Y, W, H);
     c.restore();
     return Q;
@@ -267,7 +292,7 @@
   }
 
   CBZ.aerial = {
-    paint: paint, find: find, within: within, name: nameAt, places: places, light: hourLight,
+    paint: paint, strokes: strokes, read: read, road: road, find: find, within: within, name: nameAt, places: places, light: hourLight,
     spot: function (x, z, y) { return V.Q && pt(x, lie(V.Q, x, z) + (y || 0), z) ? [P[0], P[1], P[2], V.k / P[2]] : null; },
     forget: function () { KEPT.clear(); },
   };

@@ -572,7 +572,7 @@
     let m;
     if (key.indexOf("decal:") === 0) {
       m = new THREE.MeshLambertMaterial({ map: DECALS[key.slice(6)] || null, vertexColors: true, alphaTest: 0.5 });
-    } else if (key === "flat") m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    } else if (key === "flat" || key === "set") m = new THREE.MeshLambertMaterial({ vertexColors: true });
     else if (key === "glow") m = new THREE.MeshBasicMaterial({ vertexColors: true });
     else if (key === "glass") m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false });
     else {
@@ -597,7 +597,10 @@
     // one shared uniform the tick raises with CBZ.nightAmount. Same program
     // for every fit-out material, so it compiles once.
     m.onBeforeCompile = key !== "glow" ? fitShader : glowShader;
-    if (key !== "glass") {
+    // ("set", a television's box, is not pulled: seen aslant the pull is centimetres, more than
+    // a pane lies before its case, so the case covered the picture and the box behind it showed
+    // its sides through both. Every set hung in a room was a dark board: page, r94)
+    if (key !== "glass" && key !== "set") {
       m.polygonOffset = true;
       // Floor coverings sit over eager interior_programs shells (-1, -2); pull
       // fit-out surfaces slightly closer so 12 mm overlays never z-fight at range.
@@ -713,7 +716,7 @@
     function inCore(x0, x1, z0, z1) { return hits(SHAFTS, x0, x1, z0, z1) || hits(MOUTHS, x0, x1, z0, z1); }
     function bucket(key) {
       let k = buckets[key];
-      if (!k) k = buckets[key] = { key: key, pos: [], nor: [], col: [], uv: [], idx: [], tex: key !== "flat" && key !== "glow" && key !== "glass" };
+      if (!k) k = buckets[key] = { key: key, pos: [], nor: [], col: [], uv: [], idx: [], tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
       return k;
     }
     // ONE box. (x,y,z) is the CENTRE in building-local space; o.mat picks a
@@ -1330,14 +1333,14 @@
       for (let i = 0; i < T.parts.length; i++) {
         const p = T.parts[i];
         box(x + p.u * lx + p.v * fx, cy + p.y, z + p.u * lz + p.v * fz,
-          alongX ? p.w : p.d, p.h, alongX ? p.d : p.w, p.c, p.glow ? { glow: true } : null);
+          alongX ? p.w : p.d, p.h, alongX ? p.d : p.w, p.c, p.glow ? { glow: true } : { mat: "set" });
       }
       const on = o.on !== false;
       if (on) {
-        screens.push({ x: x + fx * 0.0015, y: cy, z: z + fz * 0.0015, yaw: Math.atan2(fx, fz), w: T.sw, h: T.sh, ch: o.ch });
+        screens.push({ x: x + fx * 0.003, y: cy, z: z + fz * 0.003, yaw: Math.atan2(fx, fz), w: T.sw, h: T.sh, ch: o.ch });
         if (o.spill !== false) lamp(x + fx * 0.9, z + fz * 0.9, cy, { r: 2.4, i: 0.2, color: 0x9fb8d8 });
       } else {
-        box(x + fx * 0.0015, cy, z + fz * 0.0015, alongX ? T.sw : 0.002, T.sh, alongX ? 0.002 : T.sw, 0x07080a);   // dark glass
+        box(x + fx * 0.0015, cy, z + fz * 0.0015, alongX ? T.sw : 0.002, T.sh, alongX ? 0.002 : T.sw, 0x07080a, { mat: "set" });   // dark glass
       }
       pieces.push({ tag: "tv", x: x, z: z, w: alongX ? T.sw : 0.3, d: alongX ? 0.3 : T.sw, yaw: yaw || 0 });
       return { y: cy, w: T.sw, h: T.sh };

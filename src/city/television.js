@@ -16,14 +16,21 @@
 
    WHAT IT COSTS. Nothing, while nobody looks: a set counts when it is in the
    picture, turned this way, near (NEAR) and not behind a wall. ONE canvas is
-   painted at a time: the one of the set he looks at, some times a second; the
-   others in view (a shop window) take turns, one every OTHER_GAP seconds. A
+   painted at a time: the one of the set he looks at, some times a second and
+   fewer the further off he is (rate); the others in view (a shop window) take
+   turns, one every OTHER_GAP seconds. And never a whole picture in one frame:
+   a painter is a generator that stops every few shapes, it gets SLICE ms a
+   frame, and the finished canvas goes to the card in a frame of its own (work).
+   Faces (city/mugshot.js cityMugshotSoon), flags, the map and the places are
+   made ahead, for the sets in the room and for the next channel (ahead). A
    canvas nobody has needed for a while is given back. The news and the weather
    are filmed in the studio (city/newsstudio.js) when it stands, into one
-   picture, and drawn flat until it does.
+   picture, and drawn flat until it does. It is built in the menu, while he
+   reads; in the game only for somebody who sits down to watch.
 
-   BY THE THUMB AND ON THE KEYS. Before a set: "Watch", "Turn off" (a
-   fixture like a bench or a bed: city/interactions.js, `thumb: "last"`).
+   BY THE THUMB AND ON THE KEYS. Whoever faces a set within four metres, or
+   sits before one, has "Watch" and "Turn off" (a fixture: city/interactions.js;
+   ahead of the bench he stands beside, behind whoever speaks to him).
    Watching, the lens leans in on the glass (CBZ.hmInspect, the one way to look
    at something closely) and the words are: next channel, sound, off, leave
    (CBZ.dockWords). A swipe, or A and D, goes through the channels too.
@@ -67,9 +74,9 @@
   function font(c, w, px, fam) { c.font = w + " " + px + "px " + (fam || COND); }
   // as large as fits, not under `min`; then whole words are left off
   function fit(c, s, maxW, w, px, min, fam) {
-    s = String(s == null ? "" : s); let q = px; font(c, w, q, fam);
-    while (q > (min || 10) && c.measureText(s).width > maxW) { q--; font(c, w, q, fam); }
-    if (c.measureText(s).width > maxW) {
+    s = String(s == null ? "" : s); min = min || 10; let q = px; font(c, w, q, fam); let l = c.measureText(s).width;
+    if (l > maxW) { q = Math.max(min, Math.min(px - 1, Math.floor(px * maxW / l) + 1)); font(c, w, q, fam); while ((l = c.measureText(s).width) > maxW && q > min) { q--; font(c, w, q, fam); } }
+    if (l > maxW) {
       const L = s.split(" "); while (L.length > 1 && c.measureText(L.join(" ")).width > maxW) L.pop();
       while (L.length > 2 && /^(in|at|on|of|the|a|an|to|for|and|as|by|with|from|is|are)$/i.test(L[L.length - 1])) L.pop();
       s = L.join(" ").replace(/[,:;]$/, "");
@@ -86,52 +93,64 @@
   function clock(h) { if (h == null) h = safe(function () { return +CBZ.citySunHour(); }, 12); const a = Math.floor(h) % 24, m = Math.floor((h - Math.floor(h)) * 60); return a + ":" + (m < 10 ? "0" : "") + m; }
   // the picture `im` filling a box, cut and not squeezed
   function cover(c, im, x, y, w, h, up) { const iw = im.width || im.naturalWidth, ih = im.height || im.naturalHeight; if (!(iw > 0 && ih > 0)) return false; const k = Math.max(w / iw, h / ih), sw = w / k, sh = h / k; c.drawImage(im, (iw - sw) / 2, (ih - sh) * (up == null ? 0.5 : up), sw, sh, x, y, w, h); return true; }
+  // something drawn once and laid down from then on: draw(c, w, h) -> false when there was nothing to draw
+  const KEPT = new Map();
+  function still(key, w, h, draw) {
+    w = Math.round(w); h = Math.round(h); key += "|" + w + "|" + h; let e = KEPT.get(key);
+    if (!e || CLOCK - e.at > 90 || CLOCK < e.at) { const cv = e && e.cv || document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d"); e = { cv: cv, at: CLOCK, ok: safe(function () { return draw(x, w, h) !== false; }, false) }; }
+    KEPT.delete(key); KEPT.set(key, e); if (KEPT.size > (phone() ? 6 : 10)) KEPT.delete(KEPT.keys().next().value);
+    return e.ok ? e.cv : null;
+  }
   function flag(c, id, x, y, w, h) {
-    const Fl = CBZ.flags; if (!Fl || !Fl.paint || !Fl.designFor) return false;
-    c.save(); let ok = false; try { c.translate(x, y); Fl.paint(c, Fl.designFor(id || (Fl.home ? Fl.home() : "republic")), w, h, { grain: false }); ok = true; } catch (e) {} c.restore();
-    // cloth: soft folds across it
-    if (ok) for (let i = 0; i < 5; i++) { const gr = c.createLinearGradient(x + w * i / 5, 0, x + w * (i + 1) / 5, 0); gr.addColorStop(0, "rgba(0,0,0,.16)"); gr.addColorStop(0.45, "rgba(255,255,255,.10)"); gr.addColorStop(1, "rgba(0,0,0,.16)"); c.fillStyle = gr; c.fillRect(x + w * i / 5, y, w / 5, h); }
-    return ok;
+    const Fl = CBZ.flags; if (!Fl || !Fl.paint || !Fl.designFor) return false; id = id || (Fl.home ? Fl.home() : "republic");
+    const cv = still("flag:" + id, w, h, function (q, w, h) {
+      Fl.paint(q, Fl.designFor(id), w, h, { grain: false });
+      // cloth: soft folds across it
+      for (let i = 0; i < 5; i++) { const gr = q.createLinearGradient(w * i / 5, 0, w * (i + 1) / 5, 0); gr.addColorStop(0, "rgba(0,0,0,.16)"); gr.addColorStop(0.45, "rgba(255,255,255,.10)"); gr.addColorStop(1, "rgba(0,0,0,.16)"); q.fillStyle = gr; q.fillRect(w * i / 5, 0, w / 5, h); }
+    });
+    if (cv) c.drawImage(cv, x, y, w, h); return !!cv;
   }
   /* A PERSON'S PICTURE: the booth of city/mugshot.js, the rig itself in the
-     clothes he has on. One is taken at most every 0.7 s, so a page of them comes
-     one after the other and never in one frame. -> canvas | null (not yet) */
-  const FACES = new Map(); let shotAt = -9;
+     clothes he has on. It is taken a step a frame, so whoever asks gets the one
+     from before, or null: not yet. */
+  const FACES = new Map();
   function face(id, spec, o) {
     const e = FACES.get(id); if (e && CLOCK - e.at < 60) return e.cv;
-    if (!CBZ.cityMugshotCanvas || !spec || CLOCK - shotAt < 0.7 && FACES.size) return e ? e.cv : null;
-    shotAt = CLOCK;
-    const cv = safe(function () { return CBZ.cityMugshotCanvas(spec, Object.assign({ w: 220, h: 260, frame: "bust", clear: true }, o)); }, null);
-    FACES.set(id, { cv: cv, at: CLOCK }); if (FACES.size > 14) FACES.delete(FACES.keys().next().value);
-    return cv;
+    if (!CBZ.cityMugshotSoon || !spec) return e ? e.cv : null;
+    const cv = safe(function () { return CBZ.cityMugshotSoon(spec, Object.assign({ w: 220, h: 260, frame: "bust", clear: true }, o)); }, null);
+    if (cv) { FACES.delete(id); FACES.set(id, { cv: cv, at: CLOCK }); if (FACES.size > 14) FACES.delete(FACES.keys().next().value); }
+    return cv || (e ? e.cv : null);
   }
 
   /* THE CRAWL: whole sentences, one behind the other, at one pace. Drawn where a
      channel paints flat; in the studio it is a strip of its own that slides
      (city/newsstudio.js), so nothing is painted for it. */
-  function Crawl(px, sep) { this.x = 0; this.L = []; this.px = px || 17; this.sep = sep || "#d5141d"; this.i = 0; this.at = -1; }
+  function Crawl(px, sep) { this.x = 0; this.L = []; this.gone = 0; this.px = px || 17; this.sep = sep || "#d5141d"; this.i = 0; this.at = -1; }
   Crawl.prototype.feed = function (items) { this.src = items; };
   Crawl.prototype.fill = function (c, need) {
     font(c, 600, this.px); let w = -this.x; for (const q of this.L) w += q.w;
     let n = 0; while (w < need && n++ < 24) { const S = this.src || []; if (!S.length) return; const s = S[this.i++ % S.length], q = { s: s, w: Math.ceil(c.measureText(s).width) + 44 }; this.L.push(q); w += q.w; }
   };
-  Crawl.prototype.step = function (dt) { this.x += dt * 62; while (this.L.length && this.x >= this.L[0].w) { this.x -= this.L.shift().w; this.turned = true; } };
+  Crawl.prototype.step = function (dt) { this.x += dt * 62; while (this.L.length && this.x >= this.L[0].w) { const w = this.L.shift().w; this.x -= w; this.gone += w; } };
   Crawl.prototype.draw = function (c, x, y, w, h, col) {
     this.fill(c, w + 60); c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); font(c, 600, this.px);
     let q = x - this.x; for (const e of this.L) { if (q > x + w) break; words(c, e.s, q, y + h / 2 + 1, col || "#fff"); c.fillStyle = this.sep; c.fillRect(q + e.w - 26, y + h / 2 - 4, 8, 8); q += e.w; }
     c.restore();
   };
 
-  const kit = { W: W, H: H, COND: COND, TEXT: TEXT, MONO: MONO, clamp: clamp, ease: ease, font: font, fit: fit, wrap: wrap, pill: pill, words: words, clock: clock, cover: cover, flag: flag, face: face, Crawl: Crawl, safe: safe, phone: phone };
+  const kit = { W: W, H: H, COND: COND, TEXT: TEXT, MONO: MONO, clamp: clamp, ease: ease, font: font, fit: fit, wrap: wrap, pill: pill, words: words, clock: clock, cover: cover, still: still, flag: flag, face: face, Crawl: Crawl, safe: safe, phone: phone };
 
   /* ========================================================================
      2. THE CHANNELS (each registered by city/channels.js)
         { id, name, no, hue,            what it is called on the words
           fps, fpsPhone                  pictures a second when he looks at it
           on(hour) -> bool               is there a programme now? else the test card
-          paint(c, e)                    the whole picture, flat
-          stage(e) -> null | { shot, over(c, e), under(c, e), underKey, stand, strip }
-                                         filmed instead (city/newsstudio.js)
+          paint(c, e)                    the whole picture, flat. A generator stops between its
+                                         pieces; e is its own copy and stands still meanwhile
+          stage(e) -> null | { shot, key, over(c, e), under(c, e), underKey, stand, strip }
+                                         filmed instead (city/newsstudio.js); a new key or
+                                         underKey: not before that canvas is painted
+          warm(e)                        a generator: what its next pictures will want
           sound(e) -> null | "talk:f" | "talk:m" | "rotor" | "tone" }
      ======================================================================== */
   const CH = [], BY = Object.create(null);
@@ -143,19 +162,22 @@
     t.generateMipmaps = !!mip; if (!mip) t.minFilter = THREE.LinearFilter; else t.anisotropy = 4;
     return { cv: cv, ctx: x, tex: t };
   }
+  // (it has a picture from the first day, a black one: a material that gets its first later is another program, and is not drawn until the driver has it)
+  let BLACK = null;
+  function black() { if (!BLACK) { BLACK = new THREE.DataTexture(new Uint8Array([4, 5, 6, 255]), 1, 1, THREE.RGBAFormat); if (THREE.SRGBColorSpace != null) BLACK.colorSpace = THREE.SRGBColorSpace; BLACK.needsUpdate = true; } return BLACK; }
   function matFor(d) {
     if (d.mat) return d.mat;
-    d.mat = new THREE.MeshBasicMaterial({ color: 0x050607 }); d.mat.toneMapped = false; d.mat._shared = true; d.mat.name = "tv-" + d.id;
+    d.mat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, map: black() }); d.mat.toneMapped = false; d.mat._shared = true; d.mat.name = "tv-" + d.id;
     return d.mat;
   }
-  function show(d, tex) { const m = matFor(d); if (m.map === tex) return; const was = !!m.map; m.map = tex; m.color.setHex(tex ? 0xe8e8e8 : 0x050607); if (was !== !!tex) m.needsUpdate = true; }
+  function show(d, tex) { matFor(d).map = tex || black(); }
   function own(d) { if (!d.cv) Object.assign(d, canvas(W, H, true)); return d; }
   function giveBack(d) { if (!d.cv) return; if (d.mat && d.mat.map === d.tex) show(d, null); d.tex.dispose(); d.cv.width = d.cv.height = 1; d.cv = d.ctx = d.tex = null; }
   let OFFMAT = null;
   function offMat() { if (!OFFMAT) { OFFMAT = new THREE.MeshLambertMaterial({ color: 0x0a0b0d }); OFFMAT._shared = true; OFFMAT.name = "tv-off"; } return OFFMAT; }
 
   // what cuts into everything
-  const LIVE = channel({ id: "live", name: "Live", no: 99, fps: 6, fpsPhone: 4, spec: null, since: 0, lineAt: 0, paint: function (c, e) { const p = CBZ.tv.paintLive; if (p) p(c, LIVE, e); }, sound: function () { return "talk:m"; } });
+  const LIVE = channel({ id: "live", name: "Live", no: 99, fps: 6, fpsPhone: 4, spec: null, since: 0, lineAt: 0, paint: function (c, e) { const p = CBZ.tv.paintLive; return p ? p(c, LIVE, e) : null; }, sound: function () { return "talk:m"; } });
   function live(spec) {
     if (spec == null) { if (!LIVE.spec) return false; LIVE.spec = null; scanAt = 0; return true; }
     if (!LIVE.spec || spec.kind && spec.kind !== LIVE.spec.kind) { LIVE.spec = {}; LIVE.since = CLOCK; }
@@ -236,41 +258,81 @@
 
   // ---- the picture ----------------------------------------------------------------
   const E = { t: 0, dt: 0, hour: 12, watch: false, kit: kit, near: 99 };
-  const STAT = { painted: 0, filmed: 0, ms: 0, last: null, others: 0 };
-  let OV = null, UN = null, otherAt = 0, otherI = 0;
+  const STAT = { painted: 0, filmed: 0, ms: 0, last: null, others: 0, slice: 0, worst: 0, film: 0 };
+  let OV = null, UN = null, FILM = null, otherAt = 0, otherI = 0;
   const now = function () { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); };
-  function rate(d) { return phone() ? d.fpsPhone || 4 : E.near < 9 || E.watch ? d.fps || 8 : Math.min(5, d.fps || 5); }
+  // pictures a second: as many as the channel has for whoever watches; fewer for whoever only passes
+  function rate(d) { return Math.max(1.2, (phone() ? d.fpsPhone || 4 : d.fps || 8) * (E.watch ? 1 : E.near < 5 ? 0.6 : E.near < 10 ? 0.4 : 0.25)); }
   function onAir(d) { return !d.on || d.on(E.hour) ? d : null; }
+
+  /* A FRAME HAS ONE THING TO DO: a slice of painting, or a canvas that is done on its
+     way to the card, or a picture filmed. The card keeps the old picture until the new
+     one is whole, so what one sees is never half of one. */
+  const SLICE = 2.2;                         // ms
+  let JOB = null, SEND = null;
+  function begin(d, on, fn, done) {
+    const c = on ? on.ctx : null; if (c) { if (c.setTransform) c.setTransform(1, 0, 0, 1, 0, 0); c.save(); }
+    JOB = { d: d, on: on, c: c, cv: on ? on.cv : null, e: Object.assign({}, E), fn: fn, it: null, done: done, ms: 0 };
+  }
+  function work() {
+    const J = JOB, t0 = now(); let fin = false;
+    try {
+      if (!J.it) { const q = J.c ? J.fn(J.c, J.e) : J.fn(J.e); if (q && typeof q.next === "function") J.it = q; else fin = true; }
+      while (!fin && now() - t0 < SLICE) fin = J.it.next().done;
+    } catch (e) { STAT.err = String(e && e.stack || e).slice(0, 300); fin = true; }
+    const ms = now() - t0; J.ms += ms; STAT.slice = STAT.slice * 0.95 + ms * 0.05; if (ms > STAT.worst) { STAT.worst = ms; STAT.worstOf = J.d.id; }
+    if (!fin) return;
+    JOB = null; if (J.c) { J.c.restore(); STAT.ms = STAT.ms * 0.9 + J.ms * 0.1; if (J.on.cv === J.cv) SEND = J.done; }
+  }
+  // painted flat: the whole picture on the channel's own canvas
   function flat(d, dt) {
-    own(d); const t0 = now(), c = d.ctx; E.dt = dt; if (c.setTransform) c.setTransform(1, 0, 0, 1, 0, 0);
-    c.save(); try { if (onAir(d)) d.paint(c, E); else testCard(c, d); } catch (e) { STAT.err = String(e && e.stack || e).slice(0, 300); } c.restore();
-    // the first moment of a channel just switched to: the set finds it
-    d.tex.needsUpdate = true; show(d, d.tex); d.at = CLOCK; STAT.painted++; STAT.ms = STAT.ms * 0.9 + (now() - t0) * 0.1; STAT.last = d.id;
+    own(d); E.dt = dt; d.at = CLOCK; const air = onAir(d);
+    begin(d, d, air ? d.paint : function (c) { testCard(c, d); }, function () { d.tex.needsUpdate = true; if (FILM !== d) show(d, d.tex); STAT.painted++; STAT.last = d.id; });
   }
-  // filmed: the studio, the place or the presenter, with the channel's furniture over it
-  function film(d, dt) {
-    const NS = CBZ.newsStudio; if (!NS || !d.stage || !onAir(d) || !NS.ok()) return false;
-    const P = CBZ.player; if (CLOCK < 4.5 || E.near > 18 || P && P.driving) { NS.idle(); return false; }
+  /* filmed: the studio, the place or the presenter, with the channel's furniture over it.
+     -> 0 it is painted flat, 1 this frame filmed it, 2 nothing (it is not time yet, or its canvases are being painted) */
+  function film(d) {
+    const NS = CBZ.newsStudio; if (!NS || !d.stage || !onAir(d) || !NS.ok()) return 0;
+    const P = CBZ.player; if (CLOCK < 4.5 || E.near > 18 || P && P.driving) { NS.idle(); FILM = null; return 0; }
     if (!OV) OV = canvas(W, H, false);
-    if (!NS.prepare(OV.tex)) return false;                                      // (it is built and linked a piece at a time)
-    const S = d.stage(E); if (!S || !S.shot) { NS.idle(); return false; }
-    const t0 = now(); E.dt = dt;
-    if (S.over && (S.fresh || CLOCK - (d.overAt || -9) >= (S.overGap || 0.25))) { d.overAt = CLOCK; const c = OV.ctx; c.clearRect(0, 0, W, H); c.save(); S.over(c, E); c.restore(); OV.tex.needsUpdate = true; OV.by = d; }
-    if (S.under && (!UN || UN.key !== S.underKey || CLOCK - UN.at >= (S.underGap || 0.25))) { if (!UN) UN = canvas(W, H, false); UN.key = S.underKey; UN.at = CLOCK; UN.ctx.save(); S.under(UN.ctx, E); UN.ctx.restore(); UN.tex.needsUpdate = true; }
-    const tex = NS.render(S.shot, OV.tex, dt, { under: S.under ? UN.tex : null, stand: S.stand, strip: S.strip });
-    if (!tex) return false;
-    show(d, tex); d.at = CLOCK; d.need = CLOCK; STAT.filmed++; STAT.ms = STAT.ms * 0.9 + (now() - t0) * 0.1; STAT.last = d.id + "*"; return true;
+    if (!NS.prepare(E.watch)) return 0;                                 // (it is built and linked a piece at a time)
+    if (d.waits ? JOB || SEND : CLOCK - d.at < 1 / rate(d) && CLOCK >= d.at) return FILM === d ? 2 : 0;
+    E.dt = Math.min(0.4, d.at < 0 ? 0.1 : Math.max(0, CLOCK - d.at));
+    const S = d.stage(E); if (!S || !S.shot) { NS.idle(); FILM = null; return 0; }
+    d.at = CLOCK; FILM = d;
+    const kO = d.id + "|" + S.key, kU = d.id + "|" + S.underKey;
+    if (S.under && !UN) UN = canvas(W, H, false);
+    if (!JOB && !SEND) {
+      const put = function (Q, key, gap, fn) { if (Q.key === key && CLOCK - Q.at < gap && CLOCK >= Q.at) return false; const at = CLOCK; begin(d, Q, fn, function () { Q.key = key; Q.at = at; Q.tex.needsUpdate = true; }); return true; };
+      if (!(S.over && OV.key !== kO && put(OV, kO, 0, wipe(S.over)))) if (!(S.under && put(UN, kU, S.underGap || 0.25, S.under)) && S.over) put(OV, kO, S.overGap || 0.25, wipe(S.over));
+    }
+    if ((d.waits = !!(S.over && OV.key !== kO || S.under && UN.key !== kU))) return 2;           // (the picture from before stands until these are there)
+    const t0 = now(), tex = NS.render(S.shot, OV.tex, Math.min(0.4, CLOCK - (d.shotAt == null ? CLOCK - 0.1 : d.shotAt)), { under: S.under ? UN.tex : null, stand: S.stand, strip: S.strip, go: E.watch });
+    d.shotAt = CLOCK; if (!tex) { FILM = null; return 0; }
+    const ms = now() - t0; STAT.film = STAT.film * 0.9 + ms * 0.1; if (ms > STAT.worst) { STAT.worst = ms; STAT.worstOf = d.id + "*"; }
+    show(d, tex); STAT.filmed++; STAT.last = d.id + "*"; return 1;
   }
-  function picture(dt) {
+  function wipe(over) { return function (c, e) { c.clearRect(0, 0, W, H); return over(c, e); }; }
+  // what the sets in the room will want, and the channel after this one: nobody waits for it, so it is done when nothing else is
+  function ahead() {
+    const L = []; for (const o of ROOM) { const st = o.userData.tv; if (st.d > 16) break; if (st.on && BY[st.ch]) L.push(BY[st.ch]); }
+    if (WATCH.o) { const A = airing(), i = A.indexOf(BY[stateOf(WATCH.o).ch]); L.push(A[(i + 1) % A.length]); }
+    for (const d of L) if (d.warm && !(CLOCK - d.warmAt < 20) && onAir(d)) { d.warmAt = CLOCK; begin(d, null, d.warm); return; }
+  }
+  function picture() {
     if (CLOCK - scanAt >= 0.25 || CLOCK < scanAt) { scanAt = CLOCK; scan(); }
+    if (SEND) { const f = SEND; SEND = null; f(); return; }
     const NS = CBZ.newsStudio;
-    if (!VIEW.length) { if (NS) NS.idle(); return; }
+    if (!VIEW.length) { if (NS && FILM) NS.idle(); FILM = null; E.t = CLOCK; E.hour = hour(); E.watch = false; if (JOB) work(); else ahead(); return; }
     const f = WATCH.o && VIEW.indexOf(WATCH.o) >= 0 ? WATCH.o : VIEW[0], st = f.userData.tv, d = LIVE.spec ? LIVE : BY[st.ch];
     E.t = CLOCK; E.hour = hour(); E.near = st.d; E.watch = WATCH.o === f; d.need = CLOCK;
-    if (CLOCK - d.at >= 1 / rate(d) || CLOCK < d.at) { const el = Math.min(0.4, d.at < 0 ? 0.1 : CLOCK - d.at); if (!film(d, el)) flat(d, el); return; }
-    // (one canvas a frame: the others in view take turns between his pictures)
-    if (VIEW.length < 2 || LIVE.spec || CLOCK - otherAt < OTHER_GAP * (phone() ? 2 : 1)) return;
-    for (let k = 0; k < VIEW.length; k++) { const q = BY[VIEW[otherI++ % VIEW.length].userData.tv.ch]; if (q && q !== d) { otherAt = CLOCK; q.need = CLOCK; E.watch = false; flat(q, Math.min(0.4, CLOCK - Math.max(0, q.at))); STAT.others++; return; } }
+    const q = film(d); if (q === 1) return;
+    if (!JOB && q === 0 && (CLOCK - d.at >= 1 / rate(d) || CLOCK < d.at)) flat(d, d.at < 0 ? 0.1 : Math.min(0.4, Math.max(0, CLOCK - d.at)));
+    // (the others in view take turns between his pictures)
+    if (!JOB && VIEW.length > 1 && !LIVE.spec && CLOCK - otherAt >= OTHER_GAP * (phone() ? 2 : 1)) for (let k = 0; k < VIEW.length; k++) {
+      const o = BY[VIEW[otherI++ % VIEW.length].userData.tv.ch]; if (!o || o === d) continue; otherAt = CLOCK; o.need = CLOCK; E.watch = false; flat(o, Math.min(0.4, CLOCK - Math.max(0, o.at))); STAT.others++; break;
+    }
+    if (JOB) work(); else ahead();
   }
   // nobody has asked for it: the test card, the hour under it
   function testCard(c, d) {
@@ -317,12 +379,20 @@
     let b = null, bd = 6; for (const p of CBZ.cityPeds || []) { if (!p || p.dead || p.ko > 0 || p.asleep || p._dormant || p._propBed || p.rage || !p.pos || Math.abs((p.pos.y || 0) - (st.y || 0)) > 2.6) continue; const d = Math.hypot(p.pos.x - st.x, p.pos.z - st.z); if (d < bd && d > 0.6 && (p.pos.x - st.x) * st.nx + (p.pos.z - st.z) * st.nz > 0) { bd = d; b = p; } }
     if (b && CBZ.citySay) safe(function () { const L = b.vendor ? ["Leave it on. It keeps me company.", "Hey. That stays on."] : ["Hey. I was watching that.", "Do you mind?", "Turn it back on, will you?"]; CBZ.citySay(b, L[Math.floor(h01((b.name || "") + Math.floor(CLOCK)) * L.length)], null, 2.4); }, 0);
   }
+  /* WHO IS BEFORE A SET: he faces it from its bright side within some four metres; in a
+     seat six, and half turned to it (a waiting room's rows face each other). */
+  const seated = function () { const P = CBZ.player; return !!(P && P._propSeat); }, far = function () { return seated() ? 6.4 : 4.2; };
+  function before(f) {
+    const P = CBZ.player && CBZ.player.pos, st = f.st, yaw = CBZ.cam ? CBZ.cam.yaw : 0; if (!P) return false;
+    const dx = st.x - P.x, dz = st.z - P.z, d = Math.hypot(dx, dz) || 0.01; if (dx * st.nx + dz * st.nz > -0.12 * d) return false;
+    return d < 0.7 || (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d >= (seated() ? 0.3 : 0.7);
+  }
   let wired = false;
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true;
     I.registerFixtures({
-      id: "television", kind: "television", prio: 2, thumb: "last", near: 3.4, islands: true, reach: function (f) { return 2.4 + f.st.w * 0.7; }, dot: function () { return 0.6; },
-      list: function () { if (WATCH.o || !ROOM.length || LIVE.gone) return null; const L = []; for (const o of ROOM) { const st = o.userData.tv; if (st.d > 4.2) break; const f = st.f || (st.f = { st: st, o: o }); f.x = st.x; f.z = st.z; f.y = st.y; L.push(f); } return L; },
+      id: "television", kind: "television", prio: 2, thumb: true, after: -1, only: before, islands: true, reach: far, dot: function () { return 0.6; },
+      list: function () { if (WATCH.o || !ROOM.length || LIVE.gone) return null; const L = []; for (const o of ROOM) { const st = o.userData.tv; if (st.d > far()) break; const f = st.f || (st.f = { st: st, o: o }); f.x = st.x; f.z = st.z; f.y = st.y; L.push(f); } return L; },
       name: function (f) { return f.st.on ? (LIVE.spec ? "On every channel" : BY[f.st.ch].name) : "Television"; },
       verbs: [
         { id: "tv-watch", slot: "e", prio: 3, label: "Watch", canShow: function (f) { return f.st.on && !!CBZ.hmInspect; }, onSelect: function (f) { watch(f.o); } },
@@ -442,7 +512,7 @@
     dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; wire();
     if (WATCH.o && (!CBZ.hmInspect || !CBZ.hmInspect.active())) WATCH.o = null;
     if (!SETS.length) return;
-    picture(dt);
+    picture();
     if ((hearAcc += dt) >= 0.12) { hearAcc = 0; hear(); }
     if ((tidy += dt) > 5) { tidy = 0; for (const d of CH) if (d.cv && CLOCK - d.need > FORGET) giveBack(d); }
   }
@@ -453,14 +523,16 @@
 
   CBZ.tv = {
     screen: screen, set: set, parts: parts, channel: channel, channels: airing, tune: tune, power: power, sound: sound, stateOf: stateOf, watch: watch, leave: leave, step: step,
+    // (what it has cost is counted anew from here: a look at one channel after the other)
+    count: function () { STAT.ms = STAT.film = STAT.slice = STAT.worst = 0; STAT.worstOf = null; },
     live: live, liveState: function () { return LIVE.spec ? Object.assign({ since: LIVE.since }, LIVE.spec) : null; }, screens: screens, kit: kit,
     room: function () { scan(); return ROOM.slice(); }, watching: function () { return WATCH.o; },
     paintNow: function () { scanAt = -9; for (const d of CH) d.at = -9; return true; },
     audit: function () {
       const f = VIEW[0], st = f && f.userData.tv, near = ROOM[0] && ROOM[0].userData.tv;
       return { sets: SETS.length, room: ROOM.length, inView: VIEW.length, on: st ? st.ch : null, near: near ? { ch: near.ch, on: near.on, mute: !!near.mute, d: +near.d.toFixed(1) } : null, watching: !!WATCH.o, live: LIVE.spec ? LIVE.spec.kind || "address" : null,
-        painted: STAT.painted, filmed: STAT.filmed, others: STAT.others, last: STAT.last, ms: +STAT.ms.toFixed(2), canvases: CH.filter(function (d) { return d.cv; }).length + (OV ? 1 : 0) + (UN ? 1 : 0), err: STAT.err || null, hears: S.kind };
+        painted: STAT.painted, filmed: STAT.filmed, others: STAT.others, last: STAT.last, ms: +STAT.ms.toFixed(2), worst: +STAT.worst.toFixed(2), worstOf: STAT.worstOf || null, msFilm: +STAT.film.toFixed(2), canvases: CH.filter(function (d) { return d.cv; }).length + (OV ? 1 : 0) + (UN ? 1 : 0), err: STAT.err || null, hears: S.kind };
     },
-    _tick: tick, _paint: function (id, c, o) { Object.assign(E, { t: CLOCK, dt: 0.1, hour: hour(), watch: false }, o); const d = BY[id]; if (onAir(d)) d.paint(c, E); else testCard(c, d); return E; }, _by: BY, _E: E,
+    _tick: tick, _paint: function (id, c, o) { Object.assign(E, { t: CLOCK, dt: 0.1, hour: hour(), watch: false }, o); const d = BY[id], it = onAir(d) ? d.paint(c, E) : testCard(c, d); if (it && it.next) while (!it.next().done); return E; }, _by: BY, _E: E, _stat: STAT,
   };
 })();

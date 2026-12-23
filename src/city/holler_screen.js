@@ -15,9 +15,9 @@
 
    PICTURES. Faces come out of the photo booth (city/mugshot.js), one at a time
    and only for whoever is on the glass. A picture somebody else took is drawn
-   (city/aerial.js), once. His own is one frame of the world from where he
-   holds the phone, read back off the card: that is the shutter, and it costs a
-   shutter's blink, once a press.
+   (city/aerial.js), once, a few strokes a frame. His own is a frame of the game
+   itself, seen for that one frame from where he holds the phone, under the white
+   of the flash (THE SHUTTER).
 
    PUBLIC: CBZ.hollerScreen = { draw(ui), back(), work(dt), busy(), open(page, id), page, photo, story }
 ============================================================ */
@@ -32,39 +32,83 @@
   let ui = null, c = null;
 
   // ---------------------------------------------------------------- pictures
-  const FACES = new Map(), PICS = new Map(); let wantF = null, wantP = null, gapF = 0, gapP = 0, fresh = false;
+  const FACES = new Map(), PICS = new Map(); let wantF = null, wantP = null, drawP = null, gapF = 0, gapP = 0, fresh = false;
   function faceOf(a) { const f = H().face(a); if (!f) return null; const e = FACES.get(f.id); if (e) { FACES.delete(f.id); FACES.set(f.id, e); return e.cv; } if (!wantF) wantF = f; return null; }
   function picOf(p) {
     if (!p) return null; if (p.k === "own") return p.cv; const key = p.x + "," + p.z + "," + p.a + "," + p.r, e = PICS.get(key); if (e) { PICS.delete(key); PICS.set(key, e); return e; } if (!wantP) wantP = { key: key, p: p }; return null;
   }
-  // between two frames: one face, one drawing
+  const now = function () { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); };
+  // between two frames: a face, or a few strokes of a drawing
   function work(dt) {
     gapF -= dt; gapP -= dt;
-    if (wantF && gapF <= 0) { const f = wantF; wantF = null; gapF = CBZ.deviceClass === "phone" ? 0.5 : 0.2; const cv = CBZ.cityMugshotCanvas ? safe(function () { return CBZ.cityMugshotCanvas(f.spec, f.wall ? { w: 224, h: 180, frame: "bust" } : { w: 128, h: 128, frame: "bust", clear: true }); }, null) : null; FACES.set(f.id, { cv: cv }); if (FACES.size > 26) FACES.delete(FACES.keys().next().value); fresh = true; }
-    else if (wantP && gapP <= 0) { const q = wantP; wantP = null; gapP = 0.25; const cv = document.createElement("canvas"); cv.width = 448; cv.height = 268; const p = q.p; safe(function () { CBZ.aerial.paint(cv.getContext("2d"), 0, 0, 448, 268, { x: p.x, z: p.z, r: p.r, az: p.a, h: p.h, dist: p.d || undefined, light: 1 - p.n, t: 1, smoke: p.f ? [{ x: p.x, z: p.z, k: p.f }] : [] }); }, 0); PICS.set(q.key, cv); if (PICS.size > 8) PICS.delete(PICS.keys().next().value); fresh = true; }
+    if (wantF && gapF <= 0) { const f = wantF; wantF = null; gapF = 0.1; const cv = CBZ.cityMugshotSoon ? safe(function () { return CBZ.cityMugshotSoon(f.spec, f.wall ? { w: 224, h: 180, frame: "bust" } : { w: 128, h: 128, frame: "bust", clear: true }); }, null) : false; if (cv === null) { gapF = 0.05; wantF = f; return false; } FACES.set(f.id, { cv: cv || null }); if (FACES.size > 26) FACES.delete(FACES.keys().next().value); fresh = true; }
+    else if (drawP) { const t0 = now(); let q = false; try { do q = drawP.it.next().done; while (!q && now() - t0 < 2.2); } catch (e) { q = true; } if (q) { PICS.set(drawP.key, drawP.cv); if (PICS.size > 8) PICS.delete(PICS.keys().next().value); drawP = null; gapP = 0.1; fresh = true; } }
+    else if (wantP && gapP <= 0) {
+      const q = wantP, p = q.p, cv = document.createElement("canvas"); wantP = null; cv.width = 448; cv.height = 268; if (!CBZ.aerial) return false;
+      drawP = { key: q.key, cv: cv, it: CBZ.aerial.strokes(cv.getContext("2d"), 0, 0, 448, 268, { x: p.x, z: p.z, r: p.r, az: p.a, h: p.h, dist: p.d || undefined, light: 1 - p.n, t: 1, smoke: p.f ? [{ x: p.x, z: p.z, k: p.f }] : [] }) };
+    }
     const r = fresh; fresh = false; return r;
   }
-  /* THE SHUTTER. One frame of the world into a target, and off the card. Himself:
-     from the length of his arm, a little above his eyes; else what he looks at. */
-  function photo(self) {
-    const R = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, P = CBZ.player, ch = CBZ.playerChar;
-    if (!R || !R.readRenderTargetPixels || !sc || !cam || !P || !P.pos) return null;
-    const w = 448, h = 336, rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true }); rt.texture.generateMipmaps = false; if (THREE.screenTarget) THREE.screenTarget(rt); else if (THREE.SRGBColorSpace != null) rt.texture.colorSpace = THREE.SRGBColorSpace;
-    const eye = new THREE.PerspectiveCamera(self ? 54 : 60, w / h, 0.08, 1400), at = new THREE.Vector3(), g0 = ch && ch.group, was = g0 ? g0.visible : null, hid = [], sm = R.shadowMap, au = sm && sm.autoUpdate, ac = R.autoClear, old = R.getRenderTarget();
-    let cv = null;
-    try {
-      for (const k of cam.children) if (k.visible) { k.visible = false; hid.push(k); }                                    // (the handset, the hands before the lens)
-      if (ch && ch.head) { ch.head.updateWorldMatrix(true, false); ch.head.getWorldPosition(at); } else at.set(P.pos.x, (P.pos.y || 0) + 1.6, P.pos.z);
-      if (self && g0 && !P.driving) { g0.visible = true; if (g0.parent) g0.updateMatrixWorld(true); const a = g0.rotation.y, fx = Math.sin(a), fz = Math.cos(a); eye.position.set(at.x + fx * 0.86 + fz * 0.26, at.y + 0.12, at.z + fz * 0.86 - fx * 0.26); eye.lookAt(at.x - fz * 0.1, at.y - 0.05, at.z + fx * 0.1); }
-      else { if (g0) g0.visible = false; const d = new THREE.Vector3(); cam.getWorldDirection(d); d.y = Math.max(-0.25, Math.min(0.35, d.y)); d.normalize(); eye.position.set(at.x + d.x * 0.3, at.y + 0.02, at.z + d.z * 0.3); eye.lookAt(eye.position.x + d.x, eye.position.y + d.y, eye.position.z + d.z); }
-      eye.updateMatrixWorld(true); if (sm) sm.autoUpdate = false; R.autoClear = true; R.setRenderTarget(rt); R.render(sc, eye);
-      const px = new Uint8Array(w * h * 4); R.readRenderTargetPixels(rt, 0, 0, w, h, px); cv = document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d"), im = x.createImageData(w, h); for (let j = 0; j < h; j++) im.data.set(px.subarray(j * w * 4, (j + 1) * w * 4), (h - 1 - j) * w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; x.putImageData(im, 0, 0);
-      // a telephone's picture: a little darker at its edges
-      const v = x.createRadialGradient(w / 2, h / 2, h * 0.5, w / 2, h / 2, w * 0.68); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.3)"); x.fillStyle = v; x.fillRect(0, 0, w, h);
-    } catch (e) { cv = null; } finally { R.setRenderTarget(old); R.autoClear = ac; if (sm) sm.autoUpdate = au; if (g0) g0.visible = was; for (const k of hid) k.visible = true; rt.dispose(); }
-    if (cv && CBZ.sfx) safe(function () { CBZ.sfx("switch", { volume: 0.4, pitch: 1.8 }); }, 0);
+  /* THE SHUTTER. It drew the world a second time into a target and read it back: 2.7 s for
+     the first press, 1.0 for the next (page, phone, r94). Into a target the card waits
+     for every program the driver still has (three.r187 cbzDeferUnlinked holds for the
+     screen alone, core/fxwarm.js), another lens is given the whole undivided city
+     (core/drawpack.js begin), and the reading waits for all of it.
+     Now nothing is drawn beside the game. For one frame the game's own camera stands
+     where the telephone is (himself: at the length of his arm), so its culling, its
+     packing and its programs are the ones of every frame; the white of the flash lies
+     over the glass meanwhile; and before that frame is shown a piece of it is copied off
+     the canvas. What is still with the driver is given a few frames more to come. */
+  const PW = 448, PH = 336; let SHOT = null, veil = null;
+  function white(on) {
+    if (!veil) { if (!document.body) return; veil = document.createElement("div"); veil.style.cssText = "position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2147483000"; document.body.appendChild(veil); }
+    veil.style.transition = on ? "none" : "opacity .26s ease-out"; veil.style.opacity = on ? "1" : "0";
+  }
+  function shoot(self) {
+    const R = CBZ.renderer, cam = CBZ.camera, P = CBZ.player; if (SHOT) return;
+    if (!R || !R.domElement || !CBZ.scene || !cam || !P || !P.pos) { say("It did not work."); return; }
+    SHOT = { self: self, n: 0, t: now(), lens: null };
+    if (CBZ.sfx) safe(function () { CBZ.sfx("switch", { volume: 0.4, pitch: 1.8 }); }, 0);
+  }
+  // the lens: kept as it was, then put where the telephone is
+  function aim() {
+    const cam = CBZ.camera, P = CBZ.player, ch = CBZ.playerChar, g0 = ch && ch.group, self = SHOT.self && g0 && !P.driving, a = cam.aspect || 1.6;
+    SHOT.lens = { p: cam.position.clone(), q: cam.quaternion.clone(), fov: cam.fov, near: cam.near }; cam.updateWorldMatrix(true, false);
+    const at = new THREE.Vector3(), to = new THREE.Vector3(), eye = new THREE.Vector3(), D = cam.getWorldDirection(new THREE.Vector3());
+    if (ch && ch.head) { ch.head.updateWorldMatrix(true, false); ch.head.getWorldPosition(at); } else at.set(P.pos.x, (P.pos.y || 0) + 1.6, P.pos.z);
+    if (self) { const y = g0.rotation.y, fx = Math.sin(y), fz = Math.cos(y); eye.set(at.x + fx * 0.86 + fz * 0.26, at.y + 0.12, at.z + fz * 0.86 - fx * 0.26); to.set(at.x - fz * 0.1, at.y - 0.05, at.z + fx * 0.1); }
+    else { D.y = Math.max(-0.25, Math.min(0.35, D.y)); D.normalize(); eye.set(at.x + D.x * 0.3, at.y + 0.02, at.z + D.z * 0.3); to.copy(eye).add(D); }
+    if (cam.parent) { cam.parent.updateWorldMatrix(true, false); cam.parent.worldToLocal(eye); }
+    cam.position.copy(eye); cam.lookAt(to);
+    // (four by three out of the middle; a telephone held upright sees less, not a hundred and twenty degrees)
+    const tall = Math.min(1, a * PH / PW), half = Math.tan((self ? 27 : 30) * Math.PI / 180) / tall; cam.fov = Math.min(86, 2 * Math.atan(half) * 180 / Math.PI); cam.near = Math.min(cam.near, 0.1);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  }
+  function putBack() { const cam = CBZ.camera, L = SHOT.lens; if (!L) return; cam.position.copy(L.p); cam.quaternion.copy(L.q); cam.fov = L.fov; cam.near = L.near; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); SHOT.lens = null; }
+  // after the camera of this frame, before whatever asks where it stands
+  function lens() { if (!SHOT) return; if (SHOT.lens) putBack(); if (!CBZ.renderer || !CBZ.player) { SHOT = null; white(false); return; } white(true); aim(); }
+  // the last thing before the frame is drawn: neither the telephone nor his hands before the lens; and the picture as soon as it is drawn
+  function press() {
+    if (!SHOT || !SHOT.lens) return; const cam = CBZ.camera, R = CBZ.renderer, g0 = CBZ.playerChar && CBZ.playerChar.group, was = g0 ? g0.visible : null, hid = [], held = R.cbzDeferred | 0;
+    for (const k of cam.children) if (k.visible) { k.visible = false; hid.push(k); }
+    if (g0) g0.visible = !!SHOT.self && !CBZ.player.driving; const S = SHOT; S.n++;
+    Promise.resolve().then(function () {                       // (this frame's own task: the canvas still has it)
+      for (const k of hid) k.visible = true; if (g0) g0.visible = was;
+      if (SHOT !== S) return; const late = (R.cbzDeferred | 0) - held; S.late = late;
+      if (late > 0 && now() - S.t < 420) { putBack(); return; }
+      const cv = safe(copy, null); putBack(); SHOT = null; white(false);
+      STAT.frames = S.n; STAT.missing = late; STAT.ms = Math.round(now() - S.t); if (cv) H().picture(cv); else say("It did not work."); fresh = true;
+    });
+  }
+  const STAT = { frames: 0, missing: 0, ms: 0 };
+  function copy() {
+    const el = CBZ.renderer.domElement, w = Math.min(el.width, el.height * PW / PH), h = w * PH / PW, cv = document.createElement("canvas"), x = cv.getContext("2d"); if (!(w > 1)) return null; cv.width = PW; cv.height = PH;
+    x.imageSmoothingQuality = "medium"; x.drawImage(el, (el.width - w) / 2, (el.height - h) / 2, w, h, 0, 0, PW, PH);
+    // a telephone's picture: a little darker at its edges
+    const v = x.createRadialGradient(PW / 2, PH / 2, PH * 0.5, PW / 2, PH / 2, PW * 0.68); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.3)"); x.fillStyle = v; x.fillRect(0, 0, PW, PH);
     return cv;
   }
+  if (CBZ.onAlways) { CBZ.onAlways(53.9, lens); CBZ.onAlways(99.95, press); }
 
   // ---------------------------------------------------------------- the parts
   const F = function (px, w) { ui.font(px, w); };
@@ -182,7 +226,6 @@
       const L = t.words.map(function (w) { return { label: w.label, red: w.id === "threaten", fn: function () { const r = h.write(id, w.id); if (r && !r.ok) say(r.why); } }; }); F(23, "700"); c.fillStyle = BG; c.fillRect(0, NAV - 136, W, 136); c.fillStyle = LINE; c.fillRect(0, NAV - 136, W, 2); pills(L, 24, NAV - 124, W - 48); bar(t.a.name.split(" ")[0]); tabs();
     },
   };
-  function shoot(self) { const cv = photo(self); if (cv) H().picture(cv); else say("It did not work."); }
   function live() { if (H().live().on || H().goLive()) go("live"); else say("Not now."); }
   function draw(u) {
     ui = u; c = u.ctx; c.fillStyle = BG; c.fillRect(0, 0, W, 1024); if (S.page !== "live") ui.feed(null);
@@ -194,9 +237,9 @@
   function story(s) { const p = CBZ.tv && CBZ.tv._channels ? CBZ.tv._channels.who(s) : null; if (s.photo && (s.photo.width || s.photo.naturalWidth)) return { cv: s.photo }; if (p) { const e = FACES.get("n" + p.id); if (!e && !wantF) wantF = { id: "n" + p.id, spec: p.spec, wall: true }; return { cv: e ? e.cv : null }; } if (!s.at) return null; const a = s.at.about; return { cv: picOf({ k: "air", x: Math.round(s.at.x), z: Math.round(s.at.z), r: a ? 150 : 95, h: a ? 110 : 74, a: 0.8, n: 0, f: /fire|strike|war|nuke|collapse/.test(s.look || "") && !a ? 1.3 : 0 }) }; }
   CBZ.hollerScreen = {
     story: story,
-    draw: draw, back: function () { return back(); }, work: work, photo: photo, page: function () { return S.page + (S.id ? ":" + S.id : ""); },
+    draw: draw, back: function () { return back(); }, work: work, photo: shoot, shutter: function () { return Object.assign({ busy: !!SHOT }, STAT); }, page: function () { return S.page + (S.id ? ":" + S.id : ""); },
     open: function (page, id) { S.stack.length = 0; if (page && page !== "home") S.stack.push(["home", null]); show(page || "home", id); },
     // does it want painting again by itself? (how often a second)
-    busy: function () { return S.page === "live" ? 4 : S.say ? 2 : 0.8; }, clear: function () { FACES.clear(); PICS.clear(); wantF = wantP = null; },
+    busy: function () { return S.page === "live" ? 4 : S.say ? 2 : 0.8; }, clear: function () { FACES.clear(); PICS.clear(); wantF = wantP = drawP = null; },
   };
 })();

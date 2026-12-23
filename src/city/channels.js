@@ -18,6 +18,8 @@
 
    A picture is made of the kit in television.js (type, faces from the photo
    booth, flags) and of city/aerial.js (a true place, drawn from the air).
+   Whatever paints more than a few shapes is a generator (function*): it stops
+   between them, and television.js gives it a slice of each frame.
 ============================================================ */
 (function () {
   "use strict";
@@ -50,7 +52,11 @@
   }
   const FIRE = { fire: 1, strike: 1, war: 1, nuke: 1, collapse: 1 };
   function smokeOf(s) { return s && s.at && FIRE[s.look] && News().age(s) < 420 ? [{ x: s.at.x, z: s.at.z, k: s.look === "nuke" ? 4 : s.look === "fire" ? 1.3 : 1.8 }] : []; }
-  function overPlace(c, x, y, w, h, s, e, r) { return Air() && s.at && safe(function () { Air().paint(c, x, y, w, h, { x: s.at.x, z: s.at.z, r: r || (s.at.about ? 170 : 105), az: 0.5 + e.t * 0.045, h: (r || (s.at.about ? 170 : 105)) * 0.86, t: e.t, smoke: smokeOf(s), ir: false }); return true; }, false); }
+  const near_ = function (s, r) { return r || (s.at.about ? 170 : 105); };
+  function* overPlace(c, x, y, w, h, s, e, r) {
+    if (!Air() || !s.at) return false;
+    try { yield* Air().strokes(c, x, y, w, h, { x: s.at.x, z: s.at.z, r: near_(s, r), az: 0.5 + e.t * 0.045, h: near_(s, r) * 0.86, t: e.t, smoke: smokeOf(s), ir: false }); return true; } catch (q) { return false; }
+  }
 
   /* ========================================================================
      1. NEWS ONE
@@ -61,26 +67,28 @@
   function direct(e) {
     const s = News().turn(), S = NS();
     if (s !== ND.s) {
-      ND.s = s; ND.at = e.t; ND.n++; ND.shot = "anchor"; ND.shotAt = e.t; ND.plan = "anchor"; ND.cut = true;
+      ND.s = s; ND.at = e.t; ND.n++; ND.shot = "anchor"; ND.shotAt = e.t; ND.plan = "anchor";
       const P = CBZ.player && CBZ.player.pos, near = s.at && P && hyp(s.at.x - P.x, s.at.z - P.z) < 170;
       if (near && !s.ambient && fieldOK() && e.t - ND.fieldAt > 24) ND.plan = "field"; else if (s.at && !s.ambient) ND.plan = "air";
       if (S && S.say) S.say(sayOf(s)); if (S && S.framing) S.framing(News().breaking() ? "close" : ND.n % 3 ? "desk" : "close");
     }
     const T = e.t - ND.at;
     if (ND.shot === "anchor" && ND.plan !== "anchor" && T > 4.2) {
-      if (ND.plan === "field") { if (S && S.field && S.field(s.at)) { ND.fieldAt = e.t; cut("field", e); S.say(fromThere(s)); } else ND.plan = "air"; }
+      if (ND.plan === "field") { if (S && S.stand && S.stand("reporter")) { ND.fieldAt = e.t; cut("field", e); S.say(fromThere(s)); } else ND.plan = "air"; }
       if (ND.plan === "air" && ND.shot === "anchor") cut("air", e);
       ND.plan = "anchor";
     } else if (ND.shot !== "anchor" && e.t - ND.shotAt > 7.6) cut("anchor", e);
     return s;
   }
-  function cut(k, e) { ND.shot = k; ND.shotAt = e.t; ND.cut = true; }
+  function cut(k, e) { ND.shot = k; ND.shotAt = e.t; }
   // what the reporter adds: only what is known, where he stands and how it looks there
   function fromThere(s) {
     const n = placeName(s), wv = g.wanted | 0, d = day();
     return "I am in " + (n || "the street") + ". " + (s.t != null ? ago(s) + ", " : "") + say(s.h).replace(/^./, function (q) { return q.toLowerCase(); }) + "." + (wv >= 2 ? " The police are still looking for whoever did it." : /police|crime/i.test((s.look || "") + s.cat) ? " It is quiet here now." : "") + (d < 0.3 ? " People are told to stay indoors tonight." : "");
   }
-  function crawlOf() {
+  const CR = { at: -99, L: null, of: null };
+  function crawlOf(t) { if (!CR.L || CR.of !== ND.s || t - CR.at > 4 || t < CR.at) { CR.at = t; CR.of = ND.s; CR.L = crawlNow(); } return CR.L; }
+  function crawlNow() {
     const out = [], cur = ND.s && ND.s.h, L = News().stories();
     for (let i = L.length - 1; i >= 0 && out.length < 9; i--) if (L[i].h !== cur) out.push(L[i].h + (L[i].sub ? ". " + L[i].sub : ""));
     for (const q of News().around()) if (q.h !== cur && out.length < 14) out.push(q.h + (q.sub ? ". " + q.sub : ""));
@@ -93,11 +101,16 @@
     c.fillStyle = "#e9edf4"; c.fillRect(BAR.x + BAR.w, BAR.y, W - BAR.x - BAR.w, BAR.h); K.font(c, 700, 18); K.words(c, K.clock(e.hour), (W + BAR.x + BAR.w) / 2, BAR.y + 15.5, INK, "center");
     if (own) ND.crawl.draw(c, BAR.x + 8, BAR.y, BAR.w - 8, BAR.h);
   }
+  /* The strip is longer than its window by as much again: when its first sentence has gone
+     by it is written anew at leisure (inkStrip, with the canvas over it), and until then the window goes on along the old one. */
   function crawlStrip(e) {
     const Q = ND.strip || (ND.strip = (function () { const cv = document.createElement("canvas"); cv.width = 1152; cv.height = BAR.h; cv._cbzRead = "board"; const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { cv: cv, ctx: cv.getContext("2d"), tex: t }; })());
-    ND.crawl.feed(crawlOf()); ND.crawl.step(e.dt);
-    if (ND.crawl.turned || !Q.done || e.t - Q.at > 60) { ND.crawl.turned = false; Q.done = true; Q.at = e.t; const c = Q.ctx, x = ND.crawl.x; c.fillStyle = NAVY; c.fillRect(0, 0, 1152, BAR.h); ND.crawl.x = 0; ND.crawl.draw(c, 8, 0, 1144, BAR.h); ND.crawl.x = x; Q.tex.needsUpdate = true; }
-    return Object.assign({ tex: Q.tex, long: 1152, at: ND.crawl.x }, BAR);
+    ND.crawl.feed(crawlOf(e.t)); ND.crawl.step(e.dt); Q.want = !Q.done || ND.crawl.gone > 0 || e.t - Q.at > 60;
+    if (ND.crawl.x + ND.crawl.gone > 1152 - BAR.w - 40) inkStrip(e);                 // (nobody came to it in time)
+    return Object.assign({ tex: Q.tex, long: 1152, at: ND.crawl.x + ND.crawl.gone }, BAR);
+  }
+  function inkStrip(e) {
+    const Q = ND.strip; if (!Q || !Q.want && Q.done) return; Q.want = false; Q.done = true; Q.at = e.t; const c = Q.ctx, x = ND.crawl.x; c.fillStyle = NAVY; c.fillRect(0, 0, 1152, BAR.h); ND.crawl.x = 0; ND.crawl.draw(c, 8, 0, 1144, BAR.h); ND.crawl.x = x; ND.crawl.gone = 0; Q.tex.needsUpdate = true;
   }
   // the words under the picture: a tag, the headline, and the line that belongs to it; they come in from the left
   function third(c, s, e, o) {
@@ -120,13 +133,13 @@
     let t = since; for (const q of L) { const n = q.join(" ").length / 13 + 0.5; if (t < n) { const w = Math.max.apply(null, q.map(function (z) { return c.measureText(z).width; })) + 22, h = q.length * 22 + 8, x = (x0 == null ? W / 2 : x0) - w / 2; c.fillStyle = "rgba(0,0,0,.72)"; K.pill(c, x, y - h, w, h, 5); c.fill(); q.forEach(function (z, i) { K.words(c, z, x + 11, y - h + 15.5 + i * 22, "#fff"); }); return; } t -= n; }
   }
   // the picture beside the anchor
-  function beside(c, s, e, x, y, w, h) {
+  function* beside(c, s, e, x, y, w, h) {
     c.save(); c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = 16; c.shadowOffsetY = 5; c.fillStyle = "#0b1a38"; c.fillRect(x, y, w, h); c.restore();
-    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); const lab = about(c, s, e, x, y, w, h); c.restore();
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); const lab = yield* about(c, s, e, x, y, w, h); c.restore(); yield;
     c.strokeStyle = "rgba(255,255,255,.92)"; c.lineWidth = 2.5; c.strokeRect(x, y, w, h);
     if (lab) { const q = K.fit(c, lab, w - 24, 700, 17, 13), t = c.measureText(q.s).width + 20; c.fillStyle = "rgba(8,18,42,.9)"; c.fillRect(x, y + h - 27, t, 27); K.words(c, q.s, x + 10, y + h - 13); }
   }
-  function about(c, s, e, x, y, w, h) {
+  function* about(c, s, e, x, y, w, h) {
     const blue = function () { const q = c.createLinearGradient(x, y, x + w, y + h); q.addColorStop(0, "#1d4d9c"); q.addColorStop(1, "#0a1d44"); c.fillStyle = q; c.fillRect(x, y, w, h); };
     if (s.photo && (s.photo.width || s.photo.naturalWidth)) { if (safe(function () { return K.cover(c, s.photo, x, y, w, h, 0.25); }, false)) return s.sub ? null : placeName(s); }
     const p = whoOf(s), f = p && K.face(p.id, p.spec);
@@ -135,22 +148,24 @@
     if (s.look === "poll" || /approval/.test(s.h)) { if (poll(c, s, x, y, w, h)) return null; }
     if (s.look === "turf" && board(c, x, y, w, h)) return "Who holds what";
     if (s.look === "weather") { sky(c, x, y, w, h, e); return placeName(s); }
-    if (s.at && overPlace(c, x, y, w, h, s, e)) return placeName(s);
+    if (s.at && (yield* overPlace(c, x, y, w, h, s, e))) return placeName(s);
     blue(); const id = s.flag || null; K.flag(c, id, x + w * 0.16, y + h * 0.12, w * 0.68, h * 0.62); return s.place || null;
   }
-  function overAnchor(c, e) { const s = ND.s; beside(c, s, e, 338, 30, 276, 178); third(c, s, e); bottom(c, e, e.flat); if (e.watch) caption(c, sayOf(s), e.t - ND.at, 232, 168, 290); }
-  function overField(c, e) { const s = ND.s; live(c, s, true); third(c, s, e, { live: true, sub: REPORTER + (placeName(s) ? ", " + placeName(s) : "") }); bottom(c, e, e.flat); if (e.watch) caption(c, fromThere(s), e.t - ND.shotAt, 232, 236, 400); }
-  function overAir(c, e) { live(c, ND.s); third(c, ND.s, e, { live: true }); bottom(c, e, e.flat); }
+  function* overAnchor(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } yield* beside(c, s, e, 338, 30, 276, 178); third(c, s, e); yield; bottom(c, e, e.flat); if (e.watch) caption(c, sayOf(s), e.t - ND.at, 232, 168, 290); }
+  function* overField(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } live(c, s, true); third(c, s, e, { live: true, sub: REPORTER + (placeName(s) ? ", " + placeName(s) : "") }); yield; bottom(c, e, e.flat); if (e.watch) caption(c, fromThere(s), e.t - ND.shotAt, 232, 236, 400); }
+  // what lies behind him: the street he stands in, from a little over the heads
+  function* there(c, s, e) { try { const R = Air().road(yield* Air().read(s.at.x, s.at.z, 46), s.at.x, s.at.z), at = R || s.at; yield* Air().strokes(c, 0, 0, W, H, { x: at.x, z: at.z, r: 34, az: R ? R.az + (ND.n & 1 ? Math.PI : 0) + 0.06 : 0.5 + ND.n * 1.3, h: 9, dist: 48, t: e.t, smoke: smokeOf(s) }); } catch (q) { c.fillStyle = "#26303c"; c.fillRect(0, 0, W, H); } }
+  function* overAir(c, e) { if (!e.flat) { inkStrip(e); yield; } live(c, ND.s); third(c, ND.s, e, { live: true }); yield; bottom(c, e, e.flat); }
   // the anchor is not there (the studio is being built, or this machine has none): the news in pictures
-  function flatNews(c, e) {
-    const s = direct(e); e.flat = true;
-    if (!overPlace(c, 0, 0, W, H, s, e)) {
+  function* flatNews(c, e) {
+    const s = direct(e); e.flat = true; yield;
+    if (!(yield* overPlace(c, 0, 0, W, H, s, e))) {
       const q = c.createLinearGradient(0, 0, W, H); q.addColorStop(0, "#123a7e"); q.addColorStop(1, "#071430"); c.fillStyle = q; c.fillRect(0, 0, W, H);
       const p = whoOf(s), f = p && K.face(p.id, p.spec);
       if (f) { c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(0, 0, 300, H); c.drawImage(f, 24, 8, 232, 232 * f.height / f.width); K.font(c, 800, 34); K.wrap(c, p.name, 300, 2).forEach(function (l, i) { K.words(c, l, 300, 100 + i * 38); }); }
       else if (s.look === "market") chart(c, 60, 40, W - 120, 190); else if (s.look === "turf" && board(c, 60, 30, W - 120, 200)) { /* drawn */ } else if (s.look === "weather") sky(c, 0, 0, W, 330, e); else { c.save(); c.globalAlpha = 0.9; K.flag(c, s.flag || null, 180, 26, 280, 186); c.restore(); }
     }
-    if (s.t != null && s.at) live(c, s); third(c, s, e); ND.crawl.feed(crawlOf()); ND.crawl.step(e.dt); bottom(c, e, true); e.flat = false;
+    yield; if (s.t != null && s.at) live(c, s); third(c, s, e); yield; ND.crawl.feed(crawlOf(e.t)); ND.crawl.step(e.dt); ND.crawl.gone = 0; if (ND.strip) ND.strip.done = false; bottom(c, e, true);
   }
   // ---- small true pictures: the exchange, the districts, the polls, the sky
   const MK = { L: [], at: -9 };
@@ -177,12 +192,14 @@
     icon(c, q.kind, x + w * 0.32, y + h * 0.46, h * 0.36, d, e.t); K.font(c, 800, h * 0.3); K.words(c, temp(q.x, q.z, e.hour) + "°", x + w * 0.6, y + h * 0.44);
   }
 
-  TV.channel({ id: "news", no: 1, name: "News One", hue: RED, fps: 8, fpsPhone: 5, paint: flatNews,
+  // (the place or the face of what is told now, before anybody looks)
+  function* readAhead(s) { if (!s) return; const p = whoOf(s); if (p) K.face(p.id, p.spec); if (s.at && Air()) yield* Air().read(s.at.x, s.at.z, near_(s)); }
+  TV.channel({ id: "news", no: 1, name: "News One", hue: RED, fps: 8, fpsPhone: 5, paint: flatNews, warm: function () { return readAhead(ND.s || News().turn()); },
     stage: function (e) {
-      const S = NS(); if (!S) return null; const s = direct(e), fresh = ND.cut; ND.cut = false; const moving = e.t - ND.at < 0.8 || s.kind === "breaking" && e.t - ND.at < 6, strip = crawlStrip(e);
-      if (ND.shot === "field") { const who = S.stand("reporter"); return { shot: "field", over: overField, strip: strip, stand: who ? "reporter" : null, fresh: fresh, overGap: 0.4 }; }
-      if (ND.shot === "air") return { shot: "under", under: function (c) { overPlace(c, 0, 0, W, H, s, e); }, underKey: "air" + ND.n, underGap: K.phone() ? 0.3 : 0.14, over: overAir, strip: strip, fresh: fresh, overGap: 0.5 };
-      return { shot: "anchor", over: overAnchor, strip: strip, fresh: fresh, overGap: moving ? 0.1 : K.phone() ? 0.7 : 0.35 };
+      const S = NS(); if (!S) return null; const s = direct(e), moving = e.t - ND.at < 0.8 || s.kind === "breaking" && e.t - ND.at < 6, strip = crawlStrip(e);
+      if (ND.shot === "field") return { shot: "under", key: "field" + ND.n, under: function (c, e) { return there(c, s, e); }, underKey: "field" + ND.n, underGap: K.phone() ? 0.5 : 0.3, over: overField, strip: strip, stand: "reporter", overGap: 0.5 };
+      if (ND.shot === "air") return { shot: "under", key: "air" + ND.n, under: function (c, e) { return overPlace(c, 0, 0, W, H, s, e); }, underKey: "air" + ND.n, underGap: K.phone() ? 0.35 : 0.2, over: overAir, strip: strip, overGap: 0.7 };
+      return { shot: "anchor", key: "anchor" + ND.n, over: overAnchor, strip: strip, overGap: moving ? 0.1 : K.phone() ? 0.8 : 0.5 };
     },
     sound: function (e) { return ND.shot === "field" ? "talk:m" : ND.shot === "air" ? "rotor" : e.hour >= 5 && e.hour < 17 ? "talk:f" : "talk:m"; } });
 
@@ -207,7 +224,7 @@
     c.save(); if (k === "clear") sun(false); else if (k === "part") { sun(true); cloud("#f2f6fa", r * 0.14); } else { cloud(k === "storm" ? "#7d8b9c" : "#e6ecf2", -r * 0.16); if (k === "rain" || k === "storm") { c.strokeStyle = "#58b7ff"; c.lineWidth = Math.max(1.5, r * 0.09); c.lineCap = "round"; c.beginPath(); for (let i = 0; i < 4; i++) { const o = ((t || 0) * 1.6 + i * 0.3) % 1 * r * 0.24; c.moveTo(x - r * 0.42 + i * r * 0.3, y + r * 0.4 + o); c.lineTo(x - r * 0.52 + i * r * 0.3, y + r * 0.66 + o); } c.stroke(); } if (k === "storm") { c.fillStyle = "#ffd34d"; c.beginPath(); c.moveTo(x + r * 0.12, y + r * 0.1); c.lineTo(x - r * 0.14, y + r * 0.56); c.lineTo(x + r * 0.06, y + r * 0.54); c.lineTo(x - r * 0.06, y + r * 0.98); c.lineTo(x + r * 0.36, y + r * 0.4); c.lineTo(x + r * 0.14, y + r * 0.42); c.closePath(); c.fill(); } if (k === "snow") { c.fillStyle = "#fff"; for (let i = 0; i < 6; i++) { const o = ((t || 0) * 0.7 + i * 0.37) % 1; c.beginPath(); c.arc(x - r * 0.5 + (i % 3) * r * 0.44, y + r * 0.42 + o * r * 0.5, r * 0.075, 0, 6.2832); c.fill(); } } }
     c.restore();
   }
-  /* THE MAP: the land as it lies, read once, a few rows a picture, into a small
+  /* THE MAP: the land as it lies, read once, a row a step, into a small
      canvas that is drawn large (so its shores are soft, as from very high up). */
   const MAP = { cv: null, row: 0, box: null, nx: 96, ny: 54 };
   const LAND = { desert: [206, 172, 112], amber: [206, 172, 112], snow: [236, 241, 246], alpine: [226, 233, 240], forest: [70, 116, 66], farmland: [146, 158, 78], meadow: [116, 152, 76], beach: [226, 208, 160], city: [128, 142, 104], wilds: [112, 142, 84] };
@@ -216,22 +233,23 @@
     // the towns on the left two thirds, over the panel; whoever stands before it on the right
     const k = Math.min(400 / Math.max(400, x1 - x0), 152 / Math.max(300, z1 - z0)); return { k: k, ox: 236 - (x0 + x1) / 2 * k, oy: 160 - (z0 + z1) / 2 * k };
   }
-  function land() {
+  function* land() {
     const key = (CBZ.frontier ? "f" : "c") + (g.mode || ""); if (!MAP.cv || MAP.key !== key) { const cv = document.createElement("canvas"); cv.width = MAP.nx; cv.height = MAP.ny; cv._cbzRead = "board"; MAP.cv = cv; MAP.x = cv.getContext("2d"); MAP.x.fillStyle = "#17456b"; MAP.x.fillRect(0, 0, MAP.nx, MAP.ny); MAP.row = 0; MAP.box = mapBox(); MAP.key = key; }
-    const B = MAP.box, t0 = Date.now(), G = CBZ.cityGroundHeightAt;
-    while (MAP.row < MAP.ny && Date.now() - t0 < 4) { const j = MAP.row++, z = ((j + 0.5) * H / MAP.ny - B.oy) / B.k; let was = safe(function () { return +G((-B.ox) / B.k, z); }, 0); for (let i = 0; i < MAP.nx; i++) { const x = ((i + 0.5) * W / MAP.nx - B.ox) / B.k; if (safe(function () { return CBZ.cityWaterAt(x, z); }, false)) { MAP.x.fillStyle = "#17456b"; MAP.x.fillRect(i, j, 1.05, 1.05); was = 0; continue; } const h = safe(function () { return +G(x, z); }, 0), b = String(safe(function () { return CBZ.cityBiomeAt(x, z); }, "")).toLowerCase(); let q = LAND.wilds; for (const k in LAND) if (b.indexOf(k) >= 0) { q = LAND[k]; break; } if (h > 150) q = LAND.snow; const s = Math.max(0.62, Math.min(1.3, 1 + (h - was) * 0.012)); was = h; MAP.x.fillStyle = "rgb(" + (q[0] * s | 0) + "," + (q[1] * s | 0) + "," + (q[2] * s | 0) + ")"; MAP.x.fillRect(i, j, 1.05, 1.05); } }
+    const B = MAP.box, G = CBZ.cityGroundHeightAt;
+    while (MAP.row < MAP.ny) { yield; if (MAP.row >= MAP.ny) break; const j = MAP.row++, z = ((j + 0.5) * H / MAP.ny - B.oy) / B.k; let was = safe(function () { return +G((-B.ox) / B.k, z); }, 0); for (let i = 0; i < MAP.nx; i++) { const x = ((i + 0.5) * W / MAP.nx - B.ox) / B.k; if (safe(function () { return CBZ.cityWaterAt(x, z); }, false)) { MAP.x.fillStyle = "#17456b"; MAP.x.fillRect(i, j, 1.05, 1.05); was = 0; continue; } const h = safe(function () { return +G(x, z); }, 0), b = String(safe(function () { return CBZ.cityBiomeAt(x, z); }, "")).toLowerCase(); let q = LAND.wilds; for (const k in LAND) if (b.indexOf(k) >= 0) { q = LAND[k]; break; } if (h > 150) q = LAND.snow; const s = Math.max(0.62, Math.min(1.3, 1 + (h - was) * 0.012)); was = h; MAP.x.fillStyle = "rgb(" + (q[0] * s | 0) + "," + (q[1] * s | 0) + "," + (q[2] * s | 0) + ")"; MAP.x.fillRect(i, j, 1.05, 1.05); } }
     return B;
   }
-  function weatherMap(c, e) {
-    const B = land(), d = day(), q = now_(); c.imageSmoothingEnabled = true; c.drawImage(MAP.cv, 0, 0, W, H);
+  function* weatherMap(c, e) {
+    const B = yield* land(), d = day(), q = now_(); c.imageSmoothingEnabled = true; c.drawImage(MAP.cv, 0, 0, W, H);
     if (d < 0.98) { c.fillStyle = "rgba(6,12,38," + (0.6 * (1 - d)).toFixed(2) + ")"; c.fillRect(0, 0, W, H); }
     // the cloud there is, drifting with the wind there is
     const n = Math.round(3 + q.over * 11), sx = (q.wx || 0.8) * (6 + q.wind * 1.5), sz = (q.wz || 0.2) * (6 + q.wind * 1.5);
     if (q.over > 0.12) for (let i = 0; i < n; i++) { const x = ((i * 131 + e.t * sx) % 760 + 760) % 760 - 60, y = ((i * 77 + e.t * sz) % 340 + 340) % 340 - 30, r = 46 + (i * 29) % 44, gr = c.createRadialGradient(x, y, 4, x, y, r); gr.addColorStop(0, "rgba(240,244,248," + Math.min(0.8, 0.3 + q.over * 0.5).toFixed(2) + ")"); gr.addColorStop(1, "rgba(240,244,248,0)"); c.fillStyle = gr; c.beginPath(); c.ellipse(x, y, r * 1.5, r * 0.72, 0, 0, 6.2832); c.fill(); }
     if (q.kind === "rain" || q.kind === "storm" || q.kind === "snow") { c.strokeStyle = q.kind === "snow" ? "rgba(255,255,255,.8)" : "rgba(110,196,255,.55)"; c.lineWidth = 1.4; c.beginPath(); const o = e.t * 70 % 22; for (let x = 0; x < W; x += 19) for (let y = -22; y < 262; y += 22) { c.moveTo(x + (y % 44 ? 9 : 0), y + o); c.lineTo(x + (y % 44 ? 9 : 0) - 3, y + o + (q.kind === "snow" ? 1.5 : 9)); } c.stroke(); }
+    yield;
     // the towns: how warm it is there now
     const put = []; const L = Air().places().filter(function (p, i, a) { return a.findIndex(function (z) { return z.name === p.name; }) === i; });
-    for (const p of L) { const x = B.ox + p.x * B.k, y = B.oy + p.z * B.k; if (x < 26 || x > 470 || y < 60 || y > 246 || put.some(function (z) { return Math.abs(z[0] - x) < 74 && Math.abs(z[1] - y) < 34; })) continue; put.push([x, y]); if (put.length > 11) break; const T = temp(p.x, p.z, e.hour); c.fillStyle = T < 2 ? "#2f7fe0" : T < 14 ? "#1da3a0" : T < 25 ? "#e99b1c" : "#e2552a"; c.beginPath(); c.arc(x, y - 6, 14, 0, 6.2832); c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.stroke(); K.font(c, 800, 16); K.words(c, T + "°", x + 1, y - 5, "#fff", "center"); K.font(c, 700, 13.5); c.save(); c.shadowColor = "rgba(0,10,30,.9)"; c.shadowBlur = 4; K.words(c, p.name, x, y + 16, "#fff", "center"); c.restore(); }
+    for (const p of L) { const x = B.ox + p.x * B.k, y = B.oy + p.z * B.k; if (x < 26 || x > 470 || y < 60 || y > 246 || put.some(function (z) { return Math.abs(z[0] - x) < 74 && Math.abs(z[1] - y) < 34; })) continue; put.push([x, y]); if (put.length > 11) break; const T = temp(p.x, p.z, e.hour); c.fillStyle = T < 2 ? "#2f7fe0" : T < 14 ? "#1da3a0" : T < 25 ? "#e99b1c" : "#e2552a"; c.beginPath(); c.arc(x, y - 6, 14, 0, 6.2832); c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.stroke(); K.font(c, 800, 16); K.words(c, T + "°", x + 1, y - 5, "#fff", "center"); K.font(c, 700, 13.5); c.save(); c.shadowColor = "rgba(0,10,30,.9)"; c.shadowBlur = 4; K.words(c, p.name, x, y + 16, "#fff", "center"); c.restore(); if ((put.length & 3) === 3) yield; }
     if (q.wind > 1.5) { const a = Math.atan2(q.wz, q.wx); for (let i = 0; i < 6; i++) { const x = 60 + i * 74, y = 90 + (i % 3) * 58, o = (e.t * 0.8 + i * 0.4) % 1; c.save(); c.translate(x + Math.cos(a) * o * 18, y + Math.sin(a) * o * 18); c.rotate(a); c.globalAlpha = Math.sin(o * Math.PI) * 0.8; c.strokeStyle = "#fff"; c.lineWidth = 2.5; c.lineCap = "round"; c.beginPath(); c.moveTo(-14, 0); c.lineTo(10, 0); c.moveTo(4, -5); c.lineTo(10, 0); c.lineTo(4, 5); c.stroke(); c.restore(); } }
   }
   const WN = { at: -99, s: "" };
@@ -243,19 +261,19 @@
     const wind = q.wind > 8 ? " The wind is strong enough to take a roof." : q.wind > 3 ? " It blows." : "", next = q.driven ? " It will not last: it clears behind it." : dark ? " It is light again at six." : h > 14 ? " Dark at eight." : "";
     return W1 + wind + (q.water > 0.3 ? " There is water on the roads." : q.white > 0.3 ? " Snow lies on the roads." : "") + (dark || !hot ? "" : " Up to " + hot[1] + " degrees in " + hot[0] + ".") + (cold ? " Before morning it is " + (cold[1] < 0 ? -cold[1] + " below" : cold[1] + " degrees") + " in " + cold[0] + (cold[1] < 0 ? ", so mind the ice." : ".") : "") + next;
   }
-  function hours(c, e) {
+  function* hours(c, e) {
     // the coming hours, for the place where the set stands
     const q = now_(), y = 268, h = 80, x0 = 22, w = 456, n = 6, cw = w / n; c.fillStyle = "rgba(4,26,46,.88)"; K.pill(c, x0, y, w, h, 8); c.fill();
-    for (let i = 0; i < n; i++) { const H1 = (Math.floor(e.hour) + i * 3) % 24, d = H1 >= 6 && H1 < 20 ? 1 : 0, k = i === 0 ? q.kind : q.driven && i === 1 ? "part" : q.driven ? "clear" : q.kind === "cloud" && i < 2 ? "cloud" : q.kind === "part" && i < 3 ? "part" : "clear", x = x0 + cw * (i + 0.5); if (i === 0) { c.fillStyle = "#12b3a6"; K.pill(c, x0, y, cw, h, 8); c.fill(); } else { c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(x0 + cw * i, y + 12, 1, h - 24); } K.font(c, 700, 15); K.words(c, i ? H1 + ":00" : "Now", x, y + 14, i ? "#bfe3e6" : "#fff", "center"); icon(c, k, x, y + 38, 15, d, i ? 0 : e.t); K.font(c, 800, 20); K.words(c, temp(q.x, q.z, i ? H1 : e.hour) + "°", x + 2, y + 66, "#fff", "center"); }
+    for (let i = 0; i < n; i++) { const H1 = (Math.floor(e.hour) + i * 3) % 24, d = H1 >= 6 && H1 < 20 ? 1 : 0, k = i === 0 ? q.kind : q.driven && i === 1 ? "part" : q.driven ? "clear" : q.kind === "cloud" && i < 2 ? "cloud" : q.kind === "part" && i < 3 ? "part" : "clear", x = x0 + cw * (i + 0.5); if (i === 0) { c.fillStyle = "#12b3a6"; K.pill(c, x0, y, cw, h, 8); c.fill(); } else { c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(x0 + cw * i, y + 12, 1, h - 24); } K.font(c, 700, 15); K.words(c, i ? H1 + ":00" : "Now", x, y + 14, i ? "#bfe3e6" : "#fff", "center"); icon(c, k, x, y + 38, 15, d, i ? 0 : e.t); K.font(c, 800, 20); K.words(c, temp(q.x, q.z, i ? H1 : e.hour) + "°", x + 2, y + 66, "#fff", "center"); if (i % 3 === 2) yield; }
   }
-  function overWeather(c, e) {
+  function* overWeather(c, e) {
     c.fillStyle = "#12b3a6"; c.fillRect(22, 20, 128, 27); K.font(c, 800, 19); K.words(c, "BAROMETER", 32, 34.5); const where = News().world.here(); const t = (where ? where + ", " : "") + K.clock(e.hour); K.font(c, 700, 17); const w = c.measureText(t).width + 22; c.fillStyle = "rgba(4,26,46,.88)"; c.fillRect(150, 20, w, 27); K.words(c, t, 161, 34.5);
-    hours(c, e); if (e.watch) caption(c, WN.s, e.t - WN.at, 262, 250, 440);
+    yield* hours(c, e); if (e.watch) caption(c, WN.s, e.t - WN.at, 262, 250, 440);
   }
   function speakWeather(e) { if (e.t - WN.at > 24 || e.t < WN.at) { WN.at = e.t; WN.s = outlook(e); if (NS() && NS().say) NS().say(WN.s); } }
   TV.channel({ id: "weather", no: 2, name: "Barometer", hue: "#0f8f86", fps: 6, fpsPhone: 4,
-    paint: function (c, e) { speakWeather(e); weatherMap(c, e); overWeather(c, e); },
-    stage: function (e) { const S = NS(); if (!S || !S.stand) return null; const who = S.stand("weather"); speakWeather(e); return { shot: "under", under: weatherMap, underKey: "map", underGap: K.phone() ? 0.5 : 0.2, over: overWeather, overGap: 0.4, stand: who ? "weather" : null }; },
+    paint: function* (c, e) { speakWeather(e); yield; yield* weatherMap(c, e); yield; yield* overWeather(c, e); }, warm: land,
+    stage: function (e) { const S = NS(); if (!S || !S.stand) return null; const who = S.stand("weather", e.watch); speakWeather(e); if (!who) return null; return { shot: "under", key: "w", under: weatherMap, underKey: "map", underGap: K.phone() ? 0.5 : 0.2, over: overWeather, overGap: 0.6, stand: "weather" }; },
     sound: function () { return "talk:f"; } });
 
   /* ========================================================================
@@ -280,15 +298,16 @@
     const T = Air().places(); if (!T.length) return p ? { id: "here", x: p.x, z: p.z, r: 130, h: "From the air", sub: "" } : null; const i = Math.floor(e.t / 26) % T.length, q = T[(i * 5) % T.length]; let n = 0; for (const v of CBZ.cityCars || []) { const c = v && (v.pos || v.group && v.group.position); if (c && !v.dead && Math.abs(c.x - q.x) < 170 && Math.abs(c.z - q.z) < 170) n++; }
     return { id: "t" + q.name, x: q.x, z: q.z, r: 150, h: q.name + " from the air", sub: n > 14 ? "A lot of cars about" : n > 3 ? "A few cars about" : e.hour < 6 || e.hour > 21 ? "Hardly anybody about" : "Quiet on the roads" };
   }
-  function eagle(c, e) {
-    const s = subject(e); if (!s) { c.fillStyle = "#101214"; c.fillRect(0, 0, W, H); return; }
+  function* eagle(c, e) {
+    const s = subject(e); yield; if (!s) { c.fillStyle = "#101214"; c.fillRect(0, 0, W, H); return; }
     if (s.id !== EG.on) { const far = hyp(s.x - EG.x, s.z - EG.z) > 200; EG.on = s.id; EG.at = e.t; EG.zoom = 1.5; if (far) { EG.x = s.x; EG.z = s.z; } }
     const k = Math.min(1, e.dt * 2.6); EG.x += (s.x - EG.x) * k; EG.z += (s.z - EG.z) * k; EG.zoom += (1 - EG.zoom) * Math.min(1, e.dt * 0.9);
     const dark = day() < 0.45, ir = dark && (s.hot ? Math.floor(e.t / 13) % 3 !== 2 : Math.floor(e.t / 13) % 2 === 0), az = 0.4 + e.t * 0.055, sh = 0.35, r = s.r * EG.zoom;
     const cx = EG.x + Math.sin(e.t * 1.7) * sh + Math.sin(e.t * 4.1) * 0.2, cz = EG.z + Math.cos(e.t * 1.3) * sh, hgt = r * 1.02;
-    Air().paint(c, 0, 0, W, H, { x: cx, z: cz, r: r, az: az, h: hgt, ir: ir, t: e.t, smoke: s.smoke, beam: s.beam });
+    yield* Air().strokes(c, 0, 0, W, H, { x: cx, z: cz, r: r, az: az, h: hgt, ir: ir, t: e.t, smoke: s.smoke, beam: s.beam });
     const m = s.mark && Air().spot(s.mark.x, s.mark.z, 1), mono = ir ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.92)";
     c.strokeStyle = mono; c.lineWidth = 2; if (m) { const q = Math.max(16, Math.min(40, 5.2 * m[3])); corner(c, m[0], m[1], q); } else { c.beginPath(); c.moveTo(W / 2 - 22, H / 2); c.lineTo(W / 2 - 7, H / 2); c.moveTo(W / 2 + 7, H / 2); c.lineTo(W / 2 + 22, H / 2); c.moveTo(W / 2, H / 2 - 22); c.lineTo(W / 2, H / 2 - 7); c.moveTo(W / 2, H / 2 + 7); c.lineTo(W / 2, H / 2 + 22); c.stroke(); }
+    yield;
     // what the camera writes on its own picture
     K.font(c, 500, 12.5, K.MONO); const deg = Math.round(((az + Math.PI) * 57.3) % 360), ft = Math.round((180 + hgt * 1.6) * 3.28 / 10) * 10; c.save(); c.shadowColor = "rgba(0,0,0,.9)"; c.shadowBlur = 3; K.words(c, "HDG " + ("00" + deg).slice(-3), W - 22, 58, mono, "right"); K.words(c, "ALT " + ft + " FT", W - 22, 75, mono, "right"); K.words(c, (ir ? "HEAT" : "TV") + "  x" + (150 / r * 4).toFixed(1), W - 22, 92, mono, "right"); if (s.speed != null) K.words(c, "TGT " + Math.round(s.speed * 2.237) + " MPH", W - 22, 109, mono, "right"); c.restore();
     c.fillStyle = "#f2b705"; c.fillRect(22, 20, 92, 27); K.font(c, 800, 19); K.words(c, "EAGLE 3", 32, 34.5, "#14161a"); c.fillStyle = s.hot && Math.floor(e.t * 1.5) % 2 ? "#e01b22" : "#b3151b"; c.fillRect(114, 20, 50, 27); K.words(c, "LIVE", 139, 34.5, "#fff", "center"); K.font(c, 700, 17); K.words(c, K.clock(e.hour), W - 22, 34.5, "#fff", "right");
@@ -297,7 +316,7 @@
     if (EG.ir !== ir) { EG.ir = ir; c.fillStyle = "rgba(255,255,255,.55)"; for (let i = 0; i < 26; i++) c.fillRect(0, (i * 53 + (e.t * 1000 | 0)) % H, W, 2); }
   }
   function corner(c, x, y, r) { const l = r * 0.42; c.beginPath(); for (const a of [-1, 1]) for (const b of [-1, 1]) { c.moveTo(x + a * r, y + b * (r - l)); c.lineTo(x + a * r, y + b * r); c.lineTo(x + a * (r - l), y + b * r); } c.stroke(); }
-  TV.channel({ id: "eagle", no: 3, name: "Eagle 3", hue: "#8a6a08", fps: 10, fpsPhone: 5, paint: eagle, sound: function () { return "rotor"; } });
+  TV.channel({ id: "eagle", no: 3, name: "Eagle 3", hue: "#8a6a08", fps: 10, fpsPhone: 6, paint: eagle, warm: function* (e) { const s = subject(e); yield; if (s) yield* Air().read(s.x, s.z, s.r); }, sound: function () { return "rotor"; } });
 
   /* ========================================================================
      4. CASEBOOK, who is wanted
@@ -319,45 +338,51 @@
     return out;
   }
   function tape(c, y, t) { c.save(); c.beginPath(); c.rect(0, y, W, 15); c.clip(); c.fillStyle = YEL; c.fillRect(0, y, W, 15); c.fillStyle = "#15161a"; const o = t * 14 % 34; for (let x = -34; x < W + 34; x += 34) { c.beginPath(); c.moveTo(x + o, y + 15); c.lineTo(x + o + 12, y); c.lineTo(x + o + 27, y); c.lineTo(x + o + 15, y + 15); c.closePath(); c.fill(); } c.restore(); }
-  function casebook(c, e) {
-    if (e.t - CB.t > 2 || e.t < CB.t) { CB.t = e.t; const was = CB.L[CB.i] && CB.L[CB.i].k; CB.L = files(); const i = CB.L.findIndex(function (q) { return q.k === was; }); CB.i = i >= 0 ? i : 0; if (i < 0) CB.since = e.t; }
+  // (their pictures are taken one after the other while the first is shown)
+  function* casefiles(e) { CB.L = CB.L.length ? CB.L : files(); yield; for (const q of CB.L) if (q.id && !q.masked) { K.face(q.id, q.spec); yield; } }
+  function* casebook(c, e) {
+    if (e.t - CB.t > 2 || e.t < CB.t) { CB.t = e.t; const was = CB.L[CB.i] && CB.L[CB.i].k; CB.L = files(); const i = CB.L.findIndex(function (q) { return q.k === was; }); CB.i = i >= 0 ? i : 0; if (i < 0) CB.since = e.t; yield; yield* casefiles(e); }
     if (CB.L.length > 1 && e.t - CB.since > 10) { CB.i = (CB.i + 1) % CB.L.length; CB.since = e.t; }
     const q = CB.L[CB.i], a = e.t - CB.since, p = K.ease(a / 0.5);
     const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#22252c"); bg.addColorStop(1, "#0d0f13"); c.fillStyle = bg; c.fillRect(0, 0, W, H);
     if (!q) {
-      const P = CBZ.player && CBZ.player.pos, n = P && Air().name(P.x, P.z); if (P) Air().paint(c, 0, 0, W, H, { x: P.x, z: P.z, r: 150, az: e.t * 0.04, h: 120, t: e.t, live: true }); c.fillStyle = "rgba(10,11,14,.62)"; c.fillRect(0, 0, W, H); K.font(c, 800, 40); K.words(c, "Nobody is wanted today", W / 2, 168, "#fff", "center"); K.font(c, 600, 20); K.words(c, n ? "All quiet in " + n : "All quiet", W / 2, 206, "#cfd3da", "center");
+      const P = CBZ.player && CBZ.player.pos, n = P && Air().name(P.x, P.z); if (P) yield* Air().strokes(c, 0, 0, W, H, { x: P.x, z: P.z, r: 150, az: e.t * 0.04, h: 120, t: e.t, live: true }); c.fillStyle = "rgba(10,11,14,.62)"; c.fillRect(0, 0, W, H); K.font(c, 800, 40); K.words(c, "Nobody is wanted today", W / 2, 168, "#fff", "center"); K.font(c, 600, 20); K.words(c, n ? "All quiet in " + n : "All quiet", W / 2, 206, "#cfd3da", "center");
     } else if (q.open) {
-      const s = q.s; overPlace(c, 0, 0, W, H, s, e, 95); const gr = c.createLinearGradient(0, 0, W * 0.75, 0); gr.addColorStop(0, "rgba(8,9,12,.92)"); gr.addColorStop(0.55, "rgba(8,9,12,.7)"); gr.addColorStop(1, "rgba(8,9,12,0)"); c.fillStyle = gr; c.fillRect(0, 0, W, H);
-      const sp = s.at && Air().spot(s.at.x, s.at.z, 1.5); if (sp) { const r = 20 + 5 * Math.sin(e.t * 3); c.strokeStyle = YEL; c.lineWidth = 3; c.beginPath(); c.arc(sp[0], sp[1], r, 0, 6.2832); c.stroke(); }
+      const s = q.s; yield* overPlace(c, 0, 0, W, H, s, e, 95); const sp = s.at && Air().spot(s.at.x, s.at.z, 1.5); yield; const gr = c.createLinearGradient(0, 0, W * 0.75, 0); gr.addColorStop(0, "rgba(8,9,12,.92)"); gr.addColorStop(0.55, "rgba(8,9,12,.7)"); gr.addColorStop(1, "rgba(8,9,12,0)"); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+      if (sp) { const r = 20 + 5 * Math.sin(e.t * 3); c.strokeStyle = YEL; c.lineWidth = 3; c.beginPath(); c.arc(sp[0], sp[1], r, 0, 6.2832); c.stroke(); }
       c.save(); c.translate((1 - p) * -40, 0); c.globalAlpha = p; c.fillStyle = YEL; c.fillRect(28, 78, 118, 25); K.font(c, 800, 17); K.words(c, "WHO DID IT?", 38, 91.5, "#15161a"); K.font(c, 800, 33); let y = 128; K.wrap(c, say(s.h), 330, 3).forEach(function (l) { K.words(c, l, 28, y + 4); y += 36; }); K.font(c, 600, 19); if (s.sub) K.wrap(c, say(s.sub), 320, 2).forEach(function (l) { K.words(c, l, 28, y + 6, "#d5d8de"); y += 24; }); K.words(c, [ago(s), placeName(s)].filter(Boolean).join(", "), 28, y + 10, YEL); c.restore();
       foot(c, "Were you there? Tell the police", e);
     } else {
       // his file: the picture taken in the booth, and what is known
       const f = K.face(q.id, q.spec), x = 30 + (1 - p) * -30, y = 66, w = 206, h = 232; c.save(); c.globalAlpha = p; c.fillStyle = "#f4f1e8"; c.fillRect(x - 6, y - 6, w + 12, h + 12); const wl = c.createLinearGradient(0, y, 0, y + h); wl.addColorStop(0, "#8f979f"); wl.addColorStop(1, "#5d656d"); c.fillStyle = wl; c.fillRect(x, y, w, h); c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 1; c.beginPath(); for (let i = 1; i < 8; i++) { c.moveTo(x, y + h * i / 8); c.lineTo(x + w, y + h * i / 8); } c.stroke();
       c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); if (f && !q.masked) c.drawImage(f, x - 6, y + h - (w + 12) * f.height / f.width, w + 12, (w + 12) * f.height / f.width); else { c.fillStyle = "#1a1d22"; c.beginPath(); c.ellipse(x + w / 2, y + h * 0.42, w * 0.2, h * 0.23, 0, 0, 6.2832); c.fill(); c.beginPath(); c.moveTo(x + w * 0.1, y + h); c.quadraticCurveTo(x + w * 0.14, y + h * 0.72, x + w * 0.5, y + h * 0.7); c.quadraticCurveTo(x + w * 0.86, y + h * 0.72, x + w * 0.9, y + h); c.closePath(); c.fill(); if (q.masked) { K.font(c, 700, 17); K.words(c, "Wore a mask", x + w / 2, y + h * 0.44, "#e9e6dc", "center"); } } c.restore();
-      if (q.wanted) { c.fillStyle = "#c4161d"; c.fillRect(x - 6, y + h - 32, w + 12, 38); K.font(c, 800, 27); K.words(c, "WANTED", x + w / 2, y + h - 12, "#fff", "center"); } c.restore();
+      if (q.wanted) { c.fillStyle = "#c4161d"; c.fillRect(x - 6, y + h - 32, w + 12, 38); K.font(c, 800, 27); K.words(c, "WANTED", x + w / 2, y + h - 12, "#fff", "center"); } c.restore(); yield;
       const X = 264; let Y = 84; c.save(); c.globalAlpha = K.ease((a - 0.2) / 0.5); K.font(c, 700, 17); K.words(c, q.wanted ? "Wanted by the police" : "Known to the police", X, Y - 4, YEL); Y += 28; const nm = K.fit(c, q.name, W - X - 26, 800, 38, 24); K.words(c, nm.s, X, Y); Y += 36;
       for (const r of q.rows) { if (!r) continue; K.font(c, 600, 16); K.words(c, r[0], X, Y, "#a4abb6"); const v = K.fit(c, r[1], W - X - 134, 700, 20, 14); K.words(c, v.s, X + 108, Y); Y += 28; }
       if (q.price > 0) { Y += 4; c.fillStyle = YEL; c.fillRect(X, Y - 13, W - X - 26, 38); K.font(c, 700, 18); K.words(c, "On his head", X + 12, Y + 6.5, "#15161a"); K.font(c, 800, 28); K.words(c, cash(q.price), W - 38, Y + 7, "#15161a", "right"); } c.restore();
       foot(c, q.warn, e);
     }
-    tape(c, 0, e.t); c.fillStyle = "#15161a"; c.fillRect(0, 15, W, 32); K.font(c, 800, 21); K.words(c, "CASEBOOK", 28, 32, YEL); K.font(c, 700, 17); K.words(c, K.clock(e.hour), W - 28, 32, "#fff", "right"); if (CB.L.length > 1) for (let i = 0; i < CB.L.length; i++) { c.fillStyle = i === CB.i ? YEL : "rgba(255,255,255,.25)"; c.fillRect(138 + i * 18, 30, 13, 4); }
+    yield; tape(c, 0, e.t); c.fillStyle = "#15161a"; c.fillRect(0, 15, W, 32); K.font(c, 800, 21); K.words(c, "CASEBOOK", 28, 32, YEL); K.font(c, 700, 17); K.words(c, K.clock(e.hour), W - 28, 32, "#fff", "right"); if (CB.L.length > 1) for (let i = 0; i < CB.L.length; i++) { c.fillStyle = i === CB.i ? YEL : "rgba(255,255,255,.25)"; c.fillRect(138 + i * 18, 30, 13, 4); }
   }
   function foot(c, s, e) { c.fillStyle = "#15161a"; c.fillRect(0, H - 40, W, 40); c.fillStyle = YEL; c.fillRect(0, H - 40, W, 2); K.font(c, 700, 19); K.words(c, s, 28, H - 19); }
-  TV.channel({ id: "wanted", no: 4, name: "Casebook", hue: "#6b5806", fps: 6, fpsPhone: 4, back: "six", on: function (h) { return h >= 6 || h < 2; }, paint: casebook, sound: function () { return "talk:m"; } });
+  TV.channel({ id: "wanted", no: 4, name: "Casebook", hue: "#6b5806", fps: 6, fpsPhone: 4, back: "six", on: function (h) { return h >= 6 || h < 2; }, paint: casebook, warm: casefiles, sound: function () { return "talk:m"; } });
 
   /* ========================================================================
      ON EVERY CHANNEL: the President speaks; the votes are counted
      ======================================================================== */
-  function address(c, L, e) {
-    const S = L.spec, desk = S.set === "desk", q = c.createLinearGradient(0, 0, 0, H), d = day();
-    if (desk) { q.addColorStop(0, "#6b4f2a"); q.addColorStop(1, "#2e2110"); } else { q.addColorStop(0, "#1a3568"); q.addColorStop(1, "#0a1838"); } c.fillStyle = q; c.fillRect(0, 0, W, H);
+  function* address(c, L, e) {
+    const S = L.spec, desk = S.set === "desk", d = day();
     // the hangings behind him, in folds
-    for (let i = 0; i < 20; i++) { const x = i * 33, f = c.createLinearGradient(x, 0, x + 33, 0); f.addColorStop(0, "rgba(0,0,0,.24)"); f.addColorStop(0.4, "rgba(255,255,255,.08)"); f.addColorStop(1, "rgba(0,0,0,.24)"); c.fillStyle = f; c.fillRect(x, 0, 33, H); }
+    c.drawImage(K.still("hangings" + desk, W, H, function (c) {
+      const q = c.createLinearGradient(0, 0, 0, H); if (desk) { q.addColorStop(0, "#6b4f2a"); q.addColorStop(1, "#2e2110"); } else { q.addColorStop(0, "#1a3568"); q.addColorStop(1, "#0a1838"); } c.fillStyle = q; c.fillRect(0, 0, W, H);
+      for (let i = 0; i < 20; i++) { const x = i * 33, f = c.createLinearGradient(x, 0, x + 33, 0); f.addColorStop(0, "rgba(0,0,0,.24)"); f.addColorStop(0.4, "rgba(255,255,255,.08)"); f.addColorStop(1, "rgba(0,0,0,.24)"); c.fillStyle = f; c.fillRect(x, 0, 33, H); }
+    }), 0, 0);
+    yield;
     if (desk) { c.fillStyle = d > 0.5 ? "#a8cdea" : "#101a36"; c.fillRect(236, 24, 168, 170); c.strokeStyle = "#e9dfc6"; c.lineWidth = 8; c.strokeRect(236, 24, 168, 170); c.lineWidth = 4; c.beginPath(); c.moveTo(320, 24); c.lineTo(320, 194); c.moveTo(236, 109); c.lineTo(404, 109); c.stroke(); }
     for (const s of [0, 1]) { const x = s ? 470 : 64; c.fillStyle = "#c9a44a"; c.fillRect(x + (s ? 108 : -6), 26, 5, 220); c.beginPath(); c.arc(x + (s ? 110.5 : -3.5), 24, 7, 0, 6.2832); c.fill(); K.flag(c, S.flag, x, 36, 106, 170); }
     const you = CBZ.city && CBZ.city.playerActor || CBZ.player, f = S.who && you ? K.face("address", { ped: you, rig: CBZ.playerChar }, { w: 300, h: 340 }) : null, talk = e.t - L.lineAt < 4, b = talk ? Math.sin(e.t * 5.3) * 1.2 : 0;
     if (f) c.drawImage(f, W / 2 - 122, 12 + b, 244, 244 * f.height / f.width);
+    yield;
     // the lectern with the seal, or the desk
     const wd = c.createLinearGradient(0, 214, 0, 270); wd.addColorStop(0, "#7a4b24"); wd.addColorStop(1, "#3b220e"); c.fillStyle = wd; if (desk) c.fillRect(70, 222, 500, 60); else { c.beginPath(); c.moveTo(226, 216); c.lineTo(414, 216); c.lineTo(402, 300); c.lineTo(238, 300); c.closePath(); c.fill(); c.fillStyle = "#c9a44a"; c.beginPath(); c.arc(320, 246, 24, 0, 6.2832); c.fill(); c.fillStyle = "#14305f"; c.beginPath(); c.arc(320, 246, 20, 0, 6.2832); c.fill(); }
     c.strokeStyle = "#1a1b1f"; c.lineWidth = 3; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(320 + s * 34, 220); c.quadraticCurveTo(320 + s * 30, 196, 320 + s * 14, 190); c.stroke(); }
@@ -372,6 +397,6 @@
     const D = S.districts || [], n = 4, w = (W - 56 - 18) / n; for (let i = 0; i < D.length && i < 12; i++) { const d = D[i], x = 28 + (i % n) * (w + 6), y = 180 + Math.floor(i / n) * 28; c.fillStyle = d.called ? (d.a >= d.b ? CA : CB1) : "rgba(255,255,255,.1)"; c.fillRect(x, y, w, 23); const t = K.fit(c, say(d.name), w - 14, 700, 15, 11); K.words(c, t.s, x + 8, y + 12, d.called ? "#fff" : "#9fb0cf"); }
     c.fillStyle = S.call ? RED : "#1450a8"; c.fillRect(22, 272, 122, 24); K.font(c, 800, 16); K.words(c, S.call ? "DECIDED" : "COUNTING", 34, 285); c.fillStyle = "rgba(250,251,253,.97)"; c.fillRect(22, 296, W - 44, 38); const u = K.fit(c, S.call ? say(S.call).toLowerCase().replace(/\b[a-z]/g, function (z) { return z.toUpperCase(); }) : say(S.line || S.reporting || "Votes are being counted"), W - 80, 800, 25, 15); K.words(c, u.s, 40, 316, INK);
   }
-  TV.paintLive = function (c, L, e) { if (!L.spec) return; if (L.spec.kind === "results") results(c, L, e); else address(c, L, e); };
+  TV.paintLive = function (c, L, e) { if (!L.spec) return null; return L.spec.kind === "results" ? results(c, L, e) : address(c, L, e); };
   TV._channels = { files: files, subject: subject, outlook: outlook, temp: temp, news: ND, who: whoOf };
 })();
