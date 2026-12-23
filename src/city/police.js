@@ -2451,7 +2451,7 @@
     const v = q.lot && q.lot.building && q.lot.building.vendor;
     if (v && !v.dead) standIdle(c, Math.atan2(v.pos.x - c.pos.x, v.pos.z - c.pos.z), dt, near); else standIdle(c, c.group.rotation.y, dt, near);
     if (!q.asked && c._callAt > 0.8) {
-      q.asked = true; copBark(c, ["Which way did he go?", "What did he look like? Which way?", "Everybody all right in here?"]);
+      q.asked = true; copBark(c, q.lot ? ["Which way did he go?", "What did he look like? Which way?", "Everybody all right in here?"] : ["Somebody rang. You all right? Which way did they go?", "Easy. They're gone. Which way?"]);
       if (v && !v.dead && !v.surrender && CBZ.citySay) { const l = q.last && q.last(); setTimeoutCall(v, l); }
     }
     if (c._callAt > 5) {
