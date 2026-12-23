@@ -374,25 +374,38 @@
     if (t.format !== THREE.RGBAFormat || t.type !== THREE.UnsignedByteType || t.premultiplyAlpha) return false;
     return true;
   }
-  function pageClass(t) {
+  /* WHO STANDS IN FRONT OF YOU WEARS HIS CLOTHES WHOLE. A phone's page holds every painted
+     coat at half its width and half its height, a quarter of what was painted, and that was
+     drawn on the man two metres off as well: a tie, a badge, a stain and a seam were a blur
+     on the one body one looks at. The clothes of whoever is within NEAR_M (and your own) go
+     onto one small page of their own at full size: NEAR_ROWS rows of seven, 2 MB at the most
+     where every coat of the street at that size would be thirty. One coat moves at a time,
+     and only while you stand or stroll: its picture has to be painted again for it, and
+     nobody reads a badge at a run. */
+  const NEAR_M = 4.5, NEAR_ROWS = 2, NEAR_FOR = 240;
+  let nearMoves = 0, _nearX = 0, _nearZ = 0;
+  const nearNow = (t) => t._cbzNearAt !== undefined && stamp - t._cbzNearAt < NEAR_FOR;
+  function pageClass(t, near) {
     const im = srcDims(t), srcW = im.w, srcH = im.h;
     const phone = CBZ.deviceClass === "phone";
     const mobile = !!CBZ.isMobileDevice || phone;
-    const pageMax = mobile ? 1024 : PAGE_MAX;
+    const full = mobile && (near || nearNow(t));
+    const pageMax = full ? Math.min(1024, (srcH + 2) * NEAR_ROWS) : mobile ? 1024 : PAGE_MAX;
     const mips = mobile ? false : (t.generateMipmaps !== false && t.minFilter !== THREE.NearestFilter && t.minFilter !== THREE.LinearFilter);
     const minFilter = mips ? t.minFilter : (t.minFilter === THREE.NearestFilter ? THREE.NearestFilter : THREE.LinearFilter);
     const aniso = mips ? t.anisotropy : 1;
-    const halve = phone ? (srcW >= 96 || srcH >= 96) : (mobile ? (srcW >= 256 || srcH >= 256) : false);
+    const halve = full ? false : phone ? (srcW >= 96 || srcH >= 96) : (mobile ? (srcW >= 256 || srcH >= 256) : false);
     const w = halve ? Math.max(16, srcW >> 1) : srcW;
     const h = halve ? Math.max(16, srcH >> 1) : srcH;
-    const key = srcW + "x" + srcH + ">" + w + "x" + h + "|" + minFilter + "|" + t.magFilter + "|" + (mips ? 1 : 0) + "|" + aniso + "|" + t.colorSpace;
+    const own = full && (phone ? srcW >= 96 || srcH >= 96 : srcW >= 256 || srcH >= 256);      // (what was never halved has no other page to go to)
+    const key = (own ? "near|" : "") + srcW + "x" + srcH + ">" + w + "x" + h + "|" + minFilter + "|" + t.magFilter + "|" + (mips ? 1 : 0) + "|" + aniso + "|" + t.colorSpace;
     let C = pageClasses.get(key);
     if (C !== undefined) return C;
     const g = mips ? 8 : 1, sw = w + 2 * g, sh = h + 2 * g;
     /* A page is pageMax wide and starts one slot-row tall (power of two on
        WebGL1 or when mipped; exact slot-row on WebGL2 non-mipped mobile pages
        so a few slots cost a slim strip, not a huge padded sheet). */
-    const PW = pageMax;
+    const PW = full ? 1024 : pageMax;
     const R = CBZ.renderer;
     const npot = !!(R && R.capabilities && R.capabilities.isWebGL2);
     let PH0;
@@ -407,7 +420,7 @@
       C = { key: key, srcW: srcW, srcH: srcH, w: w, h: h, scaled: (w !== srcW || h !== srcH),
         g: g, sw: sw, sh: sh, PW: PW, PH0: PH0, pageMax: pageMax, cols: Math.floor(PW / sw),
         mips: mips, minFilter: minFilter, aniso: aniso,
-        pages: [], proto: t, block: new Uint8Array(sw * sh * 4) };
+        near: own, pages: [], proto: t, block: new Uint8Array(sw * sh * 4) };
     }
     pageClasses.set(key, C);
     return C;
@@ -897,6 +910,38 @@
     const s = slotOf.get(t.uuid);
     if (s && s.tex === t) { slotOf.delete(t.uuid); s.tex = null; }
   }
+  // a coat to another page: whoever wears it is bound afresh when he is next walked (claim)
+  function moveSlot(t) {
+    const s = slotOf.get(t.uuid);
+    if (s && s.tex === t) { slotOf.delete(t.uuid); s.tex = null; s.moved = true; }
+  }
+  function roomNear(C) {
+    if (!C || !C.near) return false;
+    const P = C.pages[0];
+    if (!P || P.next < P.cap || P.PH < C.pageMax && C.cols * Math.floor(nextRows(P) / C.sh) > P.cap) return true;
+    let old = null;
+    for (const c of P.slots) { if (c.refs === 0) return true; if (c.tex && !nearNow(c.tex) && (!old || c.tex._cbzNearAt < old.tex._cbzNearAt)) old = c; }
+    if (!old) return false;
+    // its wearers have gone past: those out of the picture let go of it now, the others as they are walked
+    moveSlot(old.tex);
+    rigs.forEach(function (r) { if (r.parked) for (let i = r.recs.length - 1; i >= 0; i--) if (r.recs[i].ps === old) release(r.recs[i]); });
+    return old.refs === 0;
+  }
+  // every tenth picture: whose clothes are near, and one of them that is not yet on the near page
+  function nearClothes() {
+    if (_driving || !_stagger || CBZ.CONFIG.PED_NEAR_CLOTH === false || !(CBZ.isMobileDevice || CBZ.deviceClass === "phone")) return;
+    let one = null; const slow = Math.abs(_px - _nearX) + Math.abs(_pz - _nearZ) < 0.4; _nearX = _px; _nearZ = _pz;
+    rigs.forEach(function (r) {
+      const g = r.group.position, dx = g.x - _px, dz = g.z - _pz;
+      if (r.parked || dx * dx + dz * dz > NEAR_M * NEAR_M) return;
+      for (let i = 0; i < r.recs.length; i++) {
+        const c = r.recs[i], t = c.map; if (!c.ps || !t || !c.mat._cbzClothKey) continue;
+        if (c.ps.page.cls.near) t._cbzNearAt = stamp;
+        else if (slow && !one && !c.ps.moved && c.ps.tex === t) { const C = pageClass(t, true); if (C && C.near && roomNear(C)) one = t; }
+      }
+    });
+    if (one) { one._cbzNearAt = stamp; moveSlot(one); nearMoves++; }
+  }
   function onSourceDispose(ev) {
     if (ev && ev.target && ev.target._cbzPageEvicting) return;
     freeSlotOf(ev.target);
@@ -960,10 +1005,11 @@
     s = takeCell(C) || reuseSlot(C, true);
     // grow before opening a new page: every page is a pool per shape
     for (let i = 0; !s && i < C.pages.length; i++) if (growPage(C.pages[i])) s = takeCell(C);
-    if (!s && C.pages.length < PAGES_PER_CLASS && newPage(C)) s = takeCell(C);
+    if (!s && C.pages.length < (C.near ? 1 : PAGES_PER_CLASS) && newPage(C)) s = takeCell(C);
     if (!s) s = reuseSlot(C, false);
+    if (!s && C.near) { t._cbzNearAt = undefined; return slotFor(t); }      // (no room beside you: the street's size)
     if (!s) { _pageNew++; _pageMs += performance.now() - pt0; return null; }
-    s.tex = t;
+    s.tex = t; s.moved = false;
     s.uv = slotUv(s);
     slotOf.set(t.uuid, s);
     if (!t._cbzPageHooked) { t._cbzPageHooked = true; t.addEventListener("dispose", onSourceDispose); }
@@ -1631,7 +1677,7 @@
           rec.ei !== (m.emissiveIntensity != null ? m.emissiveIntensity : 1) ||
           (em && (em.r !== rec.er || em.g !== rec.eg || em.b !== rec.eb))) {
         release(rec); rec = null;
-      } else if (rec.ps && rec.ps.ver !== rec.map.version) {
+      } else if (rec.ps && (rec.ps.moved || rec.ps.ver !== rec.map.version)) {
         // the source canvas was repainted: re-copy its slot (or re-bind if
         // the slot no longer belongs to it)
         if (rec.ps.tex === rec.map) paintSlot(rec.ps);
@@ -2395,6 +2441,7 @@
     }
     // torn limbs (systems/gore.js), until it takes them away
     const GL = CBZ.goreLimbs;
+    if (stamp % 10 === 0) nearClothes();
     if (GL && GL.length) { for (let i = GL.length - 1; i >= 0; i--) if (!GL[i].group.parent) GL.splice(i, 1); scan(GL); }
     // Park anything the walk did not reach this frame (a severed limb, a
     // subtree someone hid, a rig that stopped drawing) and retire the rigs
@@ -2814,6 +2861,7 @@
       pageMB: Math.round(pageTexels * 4 / 1e5) / 10, // level-0 RGBA bytes of every page (mips add a third)
       pageList: pageList,               // per page: source size, slots used / capacity, height
       pageCopies: pageCopies, pageFullUploads: pageFullUploads,
+      nearMoves: nearMoves,             // coats put on the full-size page of whoever stands by you (phones)
       pageRefused: pageRefused,         // sources left unpaged: unreadable, or read back with no opaque texel (a dead canvas)
       pageGpuCopies: pageGpuCopies,     // slots copied GPU to GPU (a GPU-drawn source: never read back)
       pageDeferred: pageDeferred,       // new sources put off to a later frame by the per-frame paging budget (PAGE_MS)

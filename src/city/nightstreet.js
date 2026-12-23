@@ -1170,7 +1170,7 @@
     else if (night && !pack && !S.off && !P.dead && !S.child && S.crowd < 3 && (begT -= dt) <= 0) { begT = 6; if (!busy()) approach(P); }
   }
   // somebody is already in your face
-  function busy() { const L = CBZ.cityLadder && CBZ.cityLadder.live; return !!(L && L.length) || !!(CBZ.player && CBZ.player._phys && CBZ.player._phys.down > 0); }
+  function busy() { const L = CBZ.cityLadder && CBZ.cityLadder.live; return !!(L && L.length) || !!(CBZ.cityQuiet && !CBZ.cityQuiet()) || !!(CBZ.player && CBZ.player._phys && CBZ.player._phys.down > 0); }
   function reset() {
     if (pack) { const k = pack; pack = null; k.men.forEach(letGo); }
     if (beg) { const b = beg; beg = null; letGo(b.man); }

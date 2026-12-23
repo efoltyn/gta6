@@ -937,26 +937,22 @@
     // keep the legacy global level alive too (other code may read it)
     for (const k in g.cityDrugMkt) g.cityDrugMkt[k] += (1 - g.cityDrugMkt[k]) * drift;
 
-    // expire / roll a hot tip-off. A new one fires every ~35–70s: one district
-    // suddenly pays a premium for one drug for ~20–40s. Sell into the spike.
+    /* ONE PART OF TOWN CANNOT GET ENOUGH OF ONE THING, for eight to fourteen minutes, a few times a day: long enough to go there. (It was
+       twenty to forty seconds, at the other end of town, and told by a note every three quarters of a minute that nobody could read.) Who
+       buys from him says so (city/careers.js) */
     g.cityMktClock = (g.cityMktClock || 0) + dt;
     const tip = g.cityDrugTip;
     const expired = !tip || (CBZ.now != null && CBZ.now >= tip.until);
-    if (expired && g.cityMktClock > (tip ? 12 : 8)) {
-      if (rng() < dt * 0.06) {            // sparse: a real "word on the street" moment
+    if (expired && g.cityMktClock > (tip ? 420 : 60)) {
+      if (rng() < dt * 0.01) {
         const dk = DISTRICT_KEYS[(rng() * DISTRICT_KEYS.length) | 0];
         const drug = DRUGS[(rng() * DRUGS.length) | 0];
-        const mult = 1.6 + rng() * 1.1;   // 1.6×–2.7× premium
-        const dur = (20 + rng() * 22) * 1000;   // CBZ.now is in ms
-        g.cityDrugTip = { dk, drug, mult, until: (CBZ.now || 0) + dur, started: CBZ.now || 0 };
+        const mult = 1.4 + rng() * 0.6;
+        const dur = (480 + rng() * 360) * 1000;   // CBZ.now is in ms
+        g.cityDrugTip = { dk, drug, mult, until: (CBZ.now || 0) + dur, started: CBZ.now || 0, at: CBZ.frontier ? townIn(dk, (CBZ.now || 0) / 1000) : DISTRICTS[dk].name };
         g.cityMktClock = 0;
         // also create the scarcity that justifies the premium
         const lvl = distLevels(dk); lvl[drug] = Math.min(2.6, lvl[drug] + 0.6);
-        // (said to whoever has something to sell: five times in one night a man with a suitcase was told the price of weed)
-        const mine = g.cityInv || {}, at = CBZ.frontier ? townIn(dk, (CBZ.now || 0) / 1000) : DISTRICTS[dk].name;
-        if (at && CBZ.city && CBZ.city.note && DRUGS.some(function (d) { return mine[d] > 0; })) {
-          CBZ.city.note("Word on the street: " + at + " is paying big for " + drug + ".", 2.6);
-        }
       }
     }
   });

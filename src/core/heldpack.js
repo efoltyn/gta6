@@ -370,6 +370,7 @@
   const flags = (g) => { for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false; if (g.index) g.index._cbzUploaded = false; };
   function leave(d, idle) {
     const a = d.a, g = d.g, o = d.o, K = d.k;
+    if (a._cbzSheet) return false;                                             // (core/drawpack.js: every set that moves has its places in it)
     if (o) {
       const own = a === o.instanceMatrix || a === o.instanceColor;
       if (past(o, idle)) { o.dispose(); if (d.a) K.remove(a); return true; }

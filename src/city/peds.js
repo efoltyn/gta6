@@ -1035,7 +1035,8 @@
     /* A NAME IS AN OUTFIT, NOT A COLOUR. "leather", "waiter", "denim_jacket" went into the shirt as if they were
        a hex number: THREE does not know that colour and leaves it white, so the collector, the woman with the post,
        the maid and the man in the tuxedo all stood there in a white shirt and jeans. */
-    const named = typeof opts.outfit === "string" && CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[opts.outfit] || null : null;
+    let named = typeof opts.outfit === "string" && CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[opts.outfit] || null : null;
+    if (named && gender === "f" && CBZ.cityHerCut) named = CBZ.cityHerCut(named, opts.rigSeed != null ? opts.rigSeed : String(opts.name || opts.job || "").length * 7);      // (a suit on a woman is cut for one)
     const outfit = named && named.colors ? named.colors.torso : (typeof opts.outfit !== "string" && opts.outfit) || (demo && demo.shirt != null ? demo.shirt : pick(SHIRT, r()));
     // P9 MIGRATION: opts.skin is a direct override — a migrant arrival minted
     // at the republic's docks/airport (x,z here) still resolves the MAINLAND's
@@ -1088,7 +1089,8 @@
     const hairFor = (roll) => {
       if (!isChild && roll >= 0.88) return HAIR[roll < 0.955 ? 3 : 5];   // grey, then white
       const t = isChild ? roll : roll / 0.88;
-      return HAIR[NATURAL_HAIR[Math.min(3, (t * 4) | 0)]];
+      const h = HAIR[NATURAL_HAIR[Math.min(3, (t * 4) | 0)]];
+      return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin) : h;
     };
     // SHORT SLEEVE: the two-segment rig has a real forearm mesh now —
     // makeCharacter paints it skin-colored when shortSleeve is set, which
@@ -1119,9 +1121,10 @@
          and makeCharacter falls back to the legacy longHair boolean. */
       hairStyle: opts.hairStyle || (CBZ.cityHairStyleFor ? CBZ.cityHairStyleFor({
         seed: (skin ^ outfit) | 0, sex: gender, band: (ageYears == null ? "adult" : null),
-        age: ageYears, job: opts.job, archetype: opts.archetype, cop: !!opts.cop,
+        age: ageYears, job: opts.job, archetype: opts.archetype, cop: !!opts.cop, skin: skin,
       }) : null),
     };
+    if (gender === "m" && !isChild && !opts.guard && opts.beard === undefined && CBZ.cityBeardFor) _look.beard = CBZ.cityBeardFor({ seed: (Math.imul(skin ^ outfit, 40503) ^ (_faceSeed | 0)) | 0, sex: gender, job: opts.job, cop: !!opts.cop, kind: opts.kind });
     /* GREY HAIR IS OLD. One grown-up in eight got a grey or a white head on the
        body and the face of a thirty-year-old: nobody in the city was old, though
        the rig has an older body (torsoSpec `elder`) and the near face a skin for
@@ -1210,7 +1213,7 @@
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" }), fit = named && named.colors ? named : cast;
+      const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
       if (fit && fit.colors) {
         if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
         else _deferredFit = fit;
@@ -5883,8 +5886,15 @@
   };
 
   // ---- routine waypoint picking (route through an intersection to cross) ----
+  const _loud = { x: 0, z: 0 };
   function pickRoutineGoal(ped) {
     const A = pedArena();
+    // where they are shooting, or were a moment ago, nobody has an errand: away from there, and at a good pace
+    if (A && !ped.gang && !ped.guard && !ped._emerge && ped.kind === "civilian" && CBZ.cityLoudFrom && CBZ.cityLoudFrom(ped.pos.x, ped.pos.z, _loud)) {
+      const dx = ped.pos.x - _loud.x, dz = ped.pos.z - _loud.z; let b = null, bs = -1e9;
+      for (let i = 0; i < 7; i++) { const p = A.randomSidewalkPoint(ped.pos); if (!p) break; const d = Math.hypot(p.x - _loud.x, p.z - _loud.z), s = Math.min(d, 110) + ((p.x - ped.pos.x) * dx + (p.z - ped.pos.z) * dz > 0 ? 40 : 0) - Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) * 0.25; if (s > bs) { bs = s; b = p; } }
+      if (b) { ped._goalKind = "away"; ped.finalGoal = { x: b.x, z: b.z }; ped.path = CBZ.cityByCorners ? CBZ.cityByCorners(ped.pos.x, ped.pos.z, ped.finalGoal, A) : [ped.finalGoal]; const q = ped.path[0] || ped.finalGoal; ped.target.set(q.x, 0, q.z); ped.pause = 0; ped.state = "walk"; return; }
+    }
     // ===== SCHED-1: EMERGE first-leg ========================================
     // A place-spawned resident (SPAWN-1 / H5 set ped._emerge at their home door)
     // first walks a SHORT leg AWAY from that door into the street — so they read
@@ -6406,9 +6416,12 @@
     return _vic;
   }
   CBZ.cityYouAreTheVictim = youAreTheVictim;
+  /* THIS IS NO MOMENT. Nor is there anything to ask, to sell or to say to a man who stands where they are shooting, or were a moment ago
+     (city/law.js cityQuiet). Everybody who comes up to him with something of his own asks this. */
+  const noTime = CBZ.cityNoTime = function () { return youAreTheVictim() || !!(CBZ.cityQuiet && !CBZ.cityQuiet()); };
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
-    if (P.dead || youAreTheVictim()) { ped.approach = null; return false; }
+    if (P.dead || noTime()) { ped.approach = null; ped.wantsWork = 0; return false; }
     // The street's own ideas (a beating, a lifted wallet, "You hiring?") are for the street. One of a crowd is there for something else, and nobody asks a
     // man for work whom others have by the arms. (Page, storm7: put out of office alive, and beaten to death a quarter of a minute later by a woman of the
     // crowd who had taken him for a passer-by; and "I can drive. I can keep quiet." on his own doorstep.) Whoever he hits still hits back: struck().

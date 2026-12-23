@@ -1369,6 +1369,10 @@
   function trawlerDeck() {
     const SHEER = 2.35, decks = [
       { x: 0, z: -4.25, w: 4.4, d: 8.6, top: SHEER + 0.08 },
+      // BETWEEN THE WORKING DECK AND THE WHEELHOUSE there was planking to see and nothing to stand on, two metres of it,
+      // right before the door: the skipper who gave the mate the wheel, and whoever walked aft from the chart table, went
+      // through his own deck into the sea
+      { x: 0, z: 0.98, w: 4.4, d: 1.9, top: SHEER + 0.08 },
       { x: 0, z: 3.0, w: 3.4, d: 2.2, top: SHEER + 0.24 },
     ];
     K_stairDecks(decks, 1.5, 0.8, 1.0, 1, SHEER + 0.08, SHEER + 0.24, 3);

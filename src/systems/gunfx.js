@@ -665,6 +665,7 @@
   CBZ.tracer = function (from, to, opts) {
     opts = opts || {};
     if (!from || !to) return null;
+    if (CBZ.cityHearRound) CBZ.cityHearRound(from, opts);      // (every gun in the city, whoever holds it: city/law.js)
     // ---- is this round travelling AT the player? Closest approach of the
     // shot segment to the player's chest line (inc 0..1). It drives the
     // SUPPRESSION below, and a muzzle flash seen from the front is the
