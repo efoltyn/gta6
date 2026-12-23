@@ -335,7 +335,60 @@
     if (!im || !im.data || !(im.width > 1) || !b) return null;
     return { data: im.data, w: im.width, h: im.height, x0: b.x, z0: b.y, x1: b.z, z1: b.w };
   }
-  let _still = 0;                          // of the last fieldDepth: 0 the open sea .. 1 between two quays (1 - A)
+  /* WHAT IS ENCLOSED. The field's A carries two things, one above the other: 0 .. 1/4 how far a place is from being a
+     harbour (0: land close by on both sides; the shader's `still`), 1/4 .. 1 how open it lies to the surf, as it was.
+     A alone, the surf's measure, was taken for both at first: it reads the shore function as a distance and only within
+     forty metres of the shore, so in Frontier it fell in patches and in a band along the beaches, and the shallows of
+     Lantern Key had a dark straight edge. So a harbour is looked for by itself, on the picture of land and water: sixteen
+     ways out from each square of water near land. Between two quays only the two along the canal are long; on any coast
+     half of them are, in the corner of a bay a quarter. It has to be a hundred and fifty metres long, and runs out over four squares, never at a line.
+     sgn: the shore function at each square, + land; tx, tz: a square's size. Returns 1 enclosed .. 0 open. */
+  CBZ.waterEnclosed = function (sgn, MS, tx, tz) {
+    const enc = new Float32Array(MS * MS), st = Math.min(tx, tz) * 0.5, near = [];
+    const land = function (ix, iz) { return sgn[(iz < 0 ? 0 : iz >= MS ? MS - 1 : iz) * MS + (ix < 0 ? 0 : ix >= MS ? MS - 1 : ix)] >= 0; };
+    for (let z = 0; z < MS; z++) for (let x = 0; x < MS; x++) {
+      const i = z * MS + x; if (sgn[i] >= 0) continue;
+      let by = false; for (let b = -2; b <= 2 && !by; b++) for (let a = -2; a <= 2; a++) if (land(x + a, z + b)) { by = true; break; }
+      if (!by) continue;
+      let open = 0;
+      for (let k = 0; k < 16; k++) {
+        const ca = Math.cos(k * Math.PI / 8) / tx, sa = Math.sin(k * Math.PI / 8) / tz; let free = 300;
+        for (let d = st; d < 300; d += st) if (land(Math.round(x + ca * d), Math.round(z + sa * d))) { free = d; break; }
+        open += smooth(140, 230, free);
+      }
+      enc[i] = 1 - smooth(0.16, 0.27, open / 16); if (enc[i] > 0) near.push(i);
+    }
+    // a harbour has a length: a nook of the shore under a hundred and fifty metres is none, and a trace is none
+    const done = new Uint8Array(MS * MS), keep = [];
+    for (const c0 of near) {
+      if (done[c0] || enc[c0] < 0.3) continue; const q = [c0]; done[c0] = 1; let x0 = MS, x1 = 0, z0 = MS, z1 = 0;
+      for (let h = 0; h < q.length; h++) { const x = q[h] % MS, z = q[h] / MS | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const i = (z + b) * MS + x + a; if (x + a < 0 || x + a >= MS || i < 0 || i >= done.length || done[i] || enc[i] < 0.3) continue; done[i] = 1; q.push(i); } }
+      if (Math.max((x1 - x0 + 1) * tx, (z1 - z0 + 1) * tz) >= 150) for (const i of q) keep.push(i);
+    }
+    const raw = enc.slice(); enc.fill(0); near.length = 0;
+    for (const i of keep) { enc[i] = raw[i]; near.push(i); }
+    if (!near.length) return enc;
+    // even within (the best of a square and its neighbours), soft at its ends (over water only: a canal one square wide keeps all of
+    // it), then onto the land beside it, which the picture blends in
+    let from = enc;
+    for (let pass = 0; pass < 4; pass++) {
+      const to = new Float32Array(MS * MS), best = pass === 0, last = pass === 3, seen = new Set();
+      for (const c of near) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) {
+        const x = c % MS + a, z = (c / MS | 0) + b, i = z * MS + x; if (x < 0 || z < 0 || x >= MS || z >= MS || seen.has(i)) continue; seen.add(i);
+        const dry = sgn[i] >= 0; if (dry !== last) { to[i] = from[i]; continue; }
+        let n = 0, s = 0, m = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const p = x + u, q = z + v; if (p < 0 || q < 0 || p >= MS || q >= MS || sgn[q * MS + p] >= 0) continue; n++; s += from[q * MS + p]; m = Math.max(m, from[q * MS + p]); }
+        to[i] = best ? m : n ? s / n : 0;
+      }
+      from = to;
+    }
+    // (and a rim of next to nothing round it: A goes up to 1/4 there, and only one square on to the surf's part, so that the last
+    // of the harbour runs out over a whole square and not in the first metres of the next)
+    const all = []; for (let i = 0; i < from.length; i++) if (from[i] > 0) all.push(i);
+    for (const c of all) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = c % MS + a, i = c + b * MS + a; if (x >= 0 && x < MS && i >= 0 && i < from.length && !(from[i] > 0)) from[i] = 1e-6; }
+    return from;
+  };
+  CBZ.waterShoreA = function (surf, enclosed) { return enclosed > 0 ? 0.25 * (1 - enclosed) : 0.25 + 0.75 * surf; };
+  let _still = 0;                          // of the last fieldDepth: 0 the open sea .. 1 between two quays
   function fieldDepth(G, x, z) {
     _still = 0;
     if (!G) return 30;
@@ -350,7 +403,7 @@
     const a = (z0 * G.w + x0) * 4, b = (z0 * G.w + x1) * 4, c = (z1 * G.w + x0) * 4, e = (z1 * G.w + x1) * 4;
     const g = ((d[a + 1] * (1 - tx) + d[b + 1] * tx) * (1 - tz) + (d[c + 1] * (1 - tx) + d[e + 1] * tx) * tz) / 255;
     const bl = ((d[a + 2] * (1 - tx) + d[b + 2] * tx) * (1 - tz) + (d[c + 2] * (1 - tx) + d[e + 2] * tx) * tz) / 255;
-    _still = 1 - ((d[a + 3] * (1 - tx) + d[b + 3] * tx) * (1 - tz) + (d[c + 3] * (1 - tx) + d[e + 3] * tx) * tz) / 255;
+    _still = Math.max(0, 1 - ((d[a + 3] * (1 - tx) + d[b + 3] * tx) * (1 - tz) + (d[c + 3] * (1 - tx) + d[e + 3] * tx) * tz) / 63.75);
     const k = Math.min(1, Math.min(u, 1 - u, v, 1 - v) / 0.03), dep = Math.max(bl * 30, (1 - g) * 2.4);
     return k < 1 && dep > 0.8 ? 30 + (dep - 30) * k * k * (3 - 2 * k) : dep;
   }
@@ -2130,7 +2183,7 @@
     L.push("float wDist = length(wXZ - cameraPosition.xz);");
     L.push(arena ? "float wInland = 0.0; float wRiver = 0.0;" : "float wInland = cbzInlandFactor(wXZ); float wRiver = cbzFlowAt(wXZ).z;");
     L.push("vec4 wF = cbzWaterField(wXZ);");
-    L.push("float wCalm = min(mix(1.0, " + gnum(INLAND_CALM) + ", wInland) * mix(1.0, " + gnum(RIVER_CALM) + ", wRiver), " + (arena ? "1.0" : "mix(" + gnum(HARBOUR_CALM) + ", 1.0, wF.a)") + ");");
+    L.push("float wCalm = min(mix(1.0, " + gnum(INLAND_CALM) + ", wInland) * mix(1.0, " + gnum(RIVER_CALM) + ", wRiver), " + (arena ? "1.0" : "mix(" + gnum(HARBOUR_CALM) + ", 1.0, min(1.0, wF.a * 4.0))") + ");");
     L.push("float wDepth = cbzFieldDepth(wF) * (1.0 - max(wInland, wRiver));");
     L.push("float wSp = " + (opts && opts.meshMinGLSL ? "max(cbzMeshSpacing(wDist), " + opts.meshMinGLSL + ")" : "cbzMeshSpacing(wDist)") + ";");
     L.push("vec3 wDisp = cbzWaveDisp(wXZ, uSeaTime, uSeaMul.xy, wDepth, wCalm, wSp);");
@@ -2254,14 +2307,14 @@
          silt): dark water out to the shallows at its shore. */
       kind === "external" ? "  float depth = 30.0; float fresh = 0.0;"
         : "  float fresh = vSeaMisc.z; float depth = mix(cbzFieldDepth(field), 2.4, fresh);",
-      /* ENCLOSED WATER (the shore field's A: no open water within reach) keeps
+      /* ENCLOSED WATER (the shore field's A, CBZ.waterEnclosed) keeps
          the ripples the wind makes on the spot. Being sheltered takes the big
          waves away; it was taking the small ones with them, to a fourteenth,
          and water without ripples at a flat angle is a mirror of the horizon.
          Between its slicks they come and go in lanes. The bed of a harbour is
          out of sight at its quays, whatever a field of forty-metre squares
          makes of the depth there. */
-      kind === "external" ? "  float still = 0.0;" : "  float still = (1.0 - field.a) * (1.0 - fresh) * (1.0 - smoothstep(0.1, 0.5, uSwash.w));",
+      kind !== "city" ? "  float still = 0.0;" : "  float still = max(0.0, 1.0 - field.a * 4.0) * (1.0 - fresh) * (1.0 - smoothstep(0.1, 0.5, uSwash.w));",
       "  float rip = mix(max(calm, 0.8), 0.6, still);",
       "  float lane = 1.0;",
       "  if (still > 0.01) lane = mix(1.0, mix(0.35, 1.45, smoothstep(0.25, 0.75, cbzSNoise(sp * 0.13 + uWindDir * (uSeaTime * 0.06)))), still);",
@@ -2287,7 +2340,7 @@
       "  float allow = uClarity.x * (1.0 - smoothstep(uClarity.z, uClarity.w, eyeD));",
       // the wave-made foam is kept apart so a surface's own inputs can gate it
       // (the flood owns its froth inside the run-up field)
-      kind === "external" ? "  float surfF = 0.0;" : "  float surfF = cbzSurfFoam(vSeaWorld.xz, depth, wst.x, field.a, uSeaTime);",
+      kind === "external" ? "  float surfF = 0.0;" : "  float surfF = cbzSurfFoam(vSeaWorld.xz, depth, wst.x, " + (kind === "city" ? "max(0.0, field.a - 0.25) / 0.75" : "field.a") + ", uSeaTime);",
       "  float capF = cbzWhitecap(J, hN, fp, vSeaWorld.xz, uSeaTime) * calm;",
       "  capF *= 1.0 - 0.8 * smoothstep(0.2, 0.9, uSwash.w) * (1.0 - smoothstep(uSwash.w, uSwash.w + 1.5, depth));",
       "  if (uWater2.z > 0.5 && dist < 240.0) foamC = max(foamC, cbzContactFoam(vSeaWorld.xz) * 0.85);",
