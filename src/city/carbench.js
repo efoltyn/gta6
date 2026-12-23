@@ -31,6 +31,7 @@
   // ---- MAKING THINGS ------------------------------------------------------------------
   const V = (x, y, z) => [x, y, z], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k) => [a[0] + b[0] * (k == null ? 1 : k), a[1] + b[1] * (k == null ? 1 : k), a[2] + b[2] * (k == null ? 1 : k)], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
   const mixV = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  /* (a material that is null is one this device does without: nothing is laid) */
   /* A bench: everything of one material lies in one heap and becomes one mesh.
      tri / quad: flat, facing `to`; poly: a flat polygon with holes; bar: a beam from
      a to b; tube: a round one; wall: the inside of a hole, from loop to loop */
@@ -48,7 +49,7 @@
   function Bench() { this.h = new Map(); }
   Bench.prototype = {
     m: function (mat) { const M = mat.dye ? mat.of : mat; let q = this.h.get(M); if (!q) this.h.set(M, q = { p: [], n: [], c: mat.dye || M.userData.sheen ? [] : null }); return q; },
-    tri: function (mat, a, b, c, to, na, nb, nc) { let n = unit(cross(sub(b, a), sub(c, a))); if (to && dot(n, to) < 0) { const t = b; b = c; c = t; const u = nb; nb = nc; nc = u; n = [-n[0], -n[1], -n[2]]; } const q = this.m(mat); q.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (const k of [na || n, nb || n, nc || n]) { q.n.push(k[0], k[1], k[2]); if (mat.dye) { const t = mat.sheen ? sheen(k[1]) : 1; q.c.push(mat.dye[0] * t, mat.dye[1] * t, mat.dye[2] * t); } else if (mat.userData && mat.userData.sheen) { const t = sheen(k[1]); q.c.push(t, t, t); } } },
+    tri: function (mat, a, b, c, to, na, nb, nc) { if (!mat) return; let n = unit(cross(sub(b, a), sub(c, a))); if (to && dot(n, to) < 0) { const t = b; b = c; c = t; const u = nb; nb = nc; nc = u; n = [-n[0], -n[1], -n[2]]; } const q = this.m(mat); q.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (const k of [na || n, nb || n, nc || n]) { q.n.push(k[0], k[1], k[2]); if (mat.dye) { const t = mat.sheen ? sheen(k[1]) : 1; q.c.push(mat.dye[0] * t, mat.dye[1] * t, mat.dye[2] * t); } else if (mat.userData && mat.userData.sheen) { const t = sheen(k[1]); q.c.push(t, t, t); } } },
     quad: function (mat, a, b, c, d, to) { this.tri(mat, a, b, c, to); this.tri(mat, a, c, d, to); },
     poly: function (mat, ring, holes, at, to) { const v2 = (L) => L.map((q) => new THREE.Vector2(q[0], q[1])), A = v2(ring), H = (holes || []).map(v2), T = THREE.ShapeUtils.triangulateShape(A, H), all = ring.concat(...(holes || [])); for (const t of T) this.tri(mat, at(all[t[0]]), at(all[t[1]]), at(all[t[2]]), to); },
     bar: function (mat, a, b, w, h, up) { const d = unit(sub(b, a)), s = unit(cross(d, up || [0, 1, 0])), u = cross(s, d), c = (p, i, j) => add(add(p, s, i * w / 2), u, j * h / 2), A = [c(a, -1, -1), c(a, 1, -1), c(a, 1, 1), c(a, -1, 1)], B = [c(b, -1, -1), c(b, 1, -1), c(b, 1, 1), c(b, -1, 1)]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, m = mixV(mixV(A[i], A[j], 0.5), mixV(B[i], B[j], 0.5), 0.5); this.quad(mat, A[i], A[j], B[j], B[i], sub(m, mixV(a, b, 0.5))); } if (PHONE && w * h < 6e-4) return; this.quad(mat, A[0], A[1], A[2], A[3], [-d[0], -d[1], -d[2]]); this.quad(mat, B[0], B[1], B[2], B[3], d); },      // (on a phone a thin one has no ends)
@@ -106,15 +107,16 @@
   // where on a section the skin is y high (between rocker and belt): a station's path point
   function atY(sec, z, y) { const p = sec(z).pts; for (let i = P.R; i < P.G0; i++) if (y >= p[i][1] && y <= p[i + 1][1]) return i + (y - p[i][1]) / Math.max(1e-6, p[i + 1][1] - p[i][1]); return y < p[P.R][1] ? P.R : P.G0; }
   /* A STRIP standing on the skin along a path of [z, point]: chrome round the glass, a
-     blade along the sill. w across, h proud. */
+     blade along the sill. w across, h proud. A point may say how high it lies instead,
+     [z, null, y]: then the strip keeps that height over whatever the skin does between. */
   function strip(B, mat, S, sec, s, path, w, h) {
     const at = (q) => { const p = sec(q[0]).pts, i = Math.min(P.RC - 1, Math.floor(q[1])), t = q[1] - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], t); return V(s * x, lerp(a[1], b[1], t), q[0] + (S.sweep ? S.sweep(x, q[0]) : 0)); };
     const out = (q) => { const a = at(q), b = at([q[0] + 0.012, q[1]]), c = at([q[0], q[1] % 1 > 0.5 ? q[1] - 0.2 : q[1] + 0.2]), n = unit(cross(sub(b, a), sub(c, a))); return dot(n, [a[0], a[1] - 0.45, 0]) < 0 ? [-n[0], -n[1], -n[2]] : n; };
-    for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / (PHONE ? 0.34 : 0.14) + Math.abs(E[1] - A[1]) * (PHONE ? 0.7 : 1.5))); for (let j = 0; j < n; j++) { const f = (t) => [lerp(A[0], E[0], t), lerp(A[1], E[1], t)], a = f(j / n), b = f((j + 1) / n), na = out(a), nb = out(b), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), wa = unit(cross(d, na)), q = (o, m, v, y) => add(add(o, wa, v * w / 2), m, y);
+    for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / (PHONE ? 0.34 : 0.14) + (A[2] != null ? 0 : Math.abs(E[1] - A[1]) * (PHONE ? 0.7 : 1.5)))); for (let j = 0; j < n; j++) { const f = (t) => { const z = lerp(A[0], E[0], t); return [z, A[2] != null && E[2] != null ? atY(sec, z, lerp(A[2], E[2], t)) : lerp(A[1], E[1], t)]; }, a = f(j / n), b = f((j + 1) / n), na = out(a), nb = out(b), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), wa = unit(cross(d, na)), q = (o, m, v, y) => add(add(o, wa, v * w / 2), m, y);
       // three faces, the outer one rounded by its normals
       const L = [[pa, na], [pb, nb]].map(([o, m]) => [q(o, m, -1, -0.002), q(o, m, -0.7, h), q(o, m, 0.7, h), q(o, m, 1, -0.002)]), nl = (m, v) => unit(add(m, wa, v));
       B.tri(mat, L[0][1], L[1][1], L[1][2], na, nl(na, -0.8), nl(nb, -0.8), nl(nb, 0.8)); B.tri(mat, L[0][1], L[1][2], L[0][2], na, nl(na, -0.8), nl(nb, 0.8), nl(na, 0.8));
-      for (const [i0, i1, v] of [[0, 1, -1], [3, 2, 1]]) B.quad(mat, L[0][i0], L[1][i0], L[1][i1], L[0][i1], add(na, wa, v * 2)); } }
+      if (!PHONE || w > 0.03) for (const [i0, i1, v] of [[0, 1, -1], [3, 2, 1]]) B.quad(mat, L[0][i0], L[1][i0], L[1][i1], L[0][i1], add(na, wa, v * 2)); } }
   }
 
   /* A POCKET IN THE SKIN where S.holes left cells out (b0..b1, z0..z1): its dark walls

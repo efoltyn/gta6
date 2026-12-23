@@ -917,7 +917,7 @@
         //  MB of plain number arrays per page. The skin is SH.section(z).)
         shoulderY: mid[P.S][1],
         handle: (function () {
-          const z = d.z0 + Math.min(0.2, (d.z1 - d.z0) * 0.22);
+          const z = d.coach ? d.z1 - 0.16 : d.z0 + Math.min(0.2, (d.z1 - d.z0) * 0.22);      // (a door hung at its back edge is opened at its front one)
           const sc = SH.section(z);
           const y = sc.pts[P.S][1] - 0.075;
           // skin x at that height: between M and S

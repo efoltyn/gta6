@@ -2105,13 +2105,13 @@
                    cowl: -0.78, rf: -1.56, rr: -3.52, deck: -4.02, yN: 0.985, yC: 1.10, yD: 1.12, yT: 0.98, roof: 1.655,
                    tum: 0.83, rcN: 0.12, rcT: 0.16, bulge: 0.008, tuck: 0.004, doors: 2, bp: -1.82, sgR: -3.30, rows: 2,
                    hoodC: 0.045, roofC: 0.045, deckC: 0.03, winF: 0.14, winR: 0.30, eTN: 0.045, eTT: 0.06, roll: 0.020, hoodBow: 0.03, fp: 0.0,
-                   shIn: 0.055, shD: 0.040, cl: 0.0, cy: 0.74, lid: "boot", ant: false, fuel: false, seats: "salon4" },
+                   shIn: 0.055, shD: 0.040, cl: 0.0, cy: 0.74, lid: "boot", ant: false, fuel: false, seats: "state4" },
     // the Massiv (city/carmassiv.js): four walls, a roof, and wheels one has to look up to
     massiv:      { L: 4.92, W: 2.02, FO: 0.84, WB: 2.96, R: 0.435, WW: 0.305, gap: 0.070, yB: 0.40, nL: 0.12, tL: 0.10,
                    cowl: -0.66, rf: -0.98, rr: -3.86, deck: -3.92, yN: 1.235, yC: 1.285, yD: 1.285, yT: 1.28, roof: 2.00,
                    tum: 0.935, rcN: 0.05, rcT: 0.04, bulge: 0.0, tuck: 0.0, doors: 2, bp: -1.66, sgR: -3.88, dp: [-2.72], rows: 2,
                    hoodC: 0.022, roofC: 0.025, winF: 0.04, winR: 0.03, eTN: 0.0, eTT: 0.0, archTrim: true, roll: 0.0, hoodBow: 0.0,
-                   lid: "gate", ant: false, fuel: false, shIn: 0.020, shD: 0.018, cl: 0.0, seats: "salon4" },
+                   lid: "gate", ant: false, fuel: false, shIn: 0.020, shD: 0.018, cl: 0.0, seats: "rover4" },
     // -- muscle: long hood, short deck, blunt nose --
     muscle:      { L: 5.02, W: 1.96, FO: 0.95, WB: 2.95, R: 0.36, WW: 0.275, gap: 0.035, yB: 0.15, nL: 0.06, tL: 0.08,
                    cowl: -0.86, rf: -1.66, rr: -2.52, deck: -3.18, yN: 0.88, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.40,
@@ -2280,7 +2280,7 @@
     if (gm) { gm.userData.carGlass = true; gm.userData.carPaneId = "door_" + d.id; }
     g.userData.carDoor = {
       id: d.id, side: side, row: d.row, z0: d.z0, z1: d.z1, len: len,
-      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1, up: d.up,
+      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1, up: d.up, coach: d.coach ? len : 0,
       // the pull bar's axis centre in THIS group's frame (it swings with the
       // leaf), its run (the car's length) and the skin's outward lean there:
       // where a hand closes on it (city/boarding.js, CBZ.verbs.touch "handle")
@@ -2491,7 +2491,8 @@
     const cabDark = cabinMat();
     _loftStyle = style; B.doors.forEach(function (D) { loftDoor(root, D, paint, glass, cabDark); }); _loftStyle = null;
     // the boot lid / tailgate, cut from the shell too (carbody.js cutLid)
-    if (B.lid) loftLid(root, B.lid, paint, glass, trim);
+    if (B.lid && CBZ.isMobileDevice && B.lid.geos && B.lid.geos.dark && !B.lid.geos.dark.attributes.color) { const g = B.lid.geos.dark; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.55), 3)); }
+    if (B.lid) loftLid(root, B.lid, paint, glass, CBZ.isMobileDevice ? cabDark : trim);      // (a phone: its inside in the black of the door cards, one draw less for every saloon there is)
     // the cabin, read off the same shell
     const zF = S.axles[0], zR = S.axles[1];
     const midCab = B.section((S.zRoofF + S.zRoofR) / 2);

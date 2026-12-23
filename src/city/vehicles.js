@@ -1295,7 +1295,7 @@
     if (!g || !rig.shut.length) return false;
     t = Math.max(0, Math.min(1, +t || 0));
     g._cbzOpenT = t;
-    const d = g.userData.carDoor; if (d.up) doorUp(g, d, t); else g.rotation.y = -d.side * DOOR_ARC * t;
+    const d = g.userData.carDoor; if (d.up) doorUp(g, d, t); else if (d.coach) doorCoach(g, d, t); else g.rotation.y = -d.side * DOOR_ARC * t;
     rigSplit(rig);
     return true;
   };
@@ -1308,6 +1308,8 @@
     const e = t * t * (3 - 2 * t), out = Math.min(1, t * 4); g.rotation.order = "YXZ"; g.rotation.set(d.up.a * e, -d.side * 0.13 * out, d.side * (d.up.r || 0) * e);
     _dp.set(0, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
   }
+  // A DOOR HUNG AT ITS BACK EDGE (carDoor.coach, how long it is): it opens against the wind, and one steps out forward (an Obelisk's rear ones)
+  function doorCoach(g, d, t) { const a = d.side * 1.30 * t; g.rotation.y = a; g.position.set(d.hx + Math.sin(a) * d.coach, 0, d.hz - d.coach + Math.cos(a) * d.coach); }
   /* The first leaf that opens (a door or the lid) hides the bake and hangs
      every live leaf; the last one shutting puts the bake back. */
   function rigSplit(rig) {
