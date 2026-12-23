@@ -1366,6 +1366,7 @@
   // Order 60 (PRESENTATION): after vehicles, buoyancy (38.5) and the swimmer
   // (45.8) have settled every position this reads, before the field steps
   // (60.5) and before the HUD.
+  let _hidBank = 0;
   CBZ.onUpdate(CBZ.PRIO ? CBZ.PRIO.PRESENTATION : 60, function (dt) {
     frameSeq++;
     if (!fxOn()) { hideAll(); return; }
@@ -1387,6 +1388,14 @@
         !(CBZ.cityWaterAt && CBZ.cityWaterAt(_wCam.x, _wCam.z));
       if ((_highAir || _inlandDry) && count === 0) return;
     }
+    // Nearer the sea, and houses between it and him (core/drawpack.js: no water in the last picture):
+    // the wakes go on, a stride at a time.
+    if (CBZ.seaShown === false && _wCam && _wCam.y < 32 && CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 40) {
+      _hidBank += dt || 0;
+      if (frameSeq % 3) return;
+      dt = _hidBank;
+    }
+    _hidBank = 0;
     dt = Math.min(0.1, dt || 0);
     sweepHulls(dt);
     sweepSwimmers(dt);

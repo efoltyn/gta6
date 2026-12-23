@@ -48,7 +48,7 @@
     // Deep inland downtown: stride boat seakeeping to 1-in-4 frames (zero visible
     // difference from behind skyscrapers; full 60 Hz whenever near coast or in a boat).
     const inlandSkip = !arch && cam && cam.y < 32 && !(CBZ.player && CBZ.player._vehicle && isMarine(CBZ.player._vehicle)) &&
-      CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > 160;
+      CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > (CBZ.seaShown === false ? 40 : 160);      // (no water in the last picture: core/drawpack.js)
     if (inlandSkip && (_wbFrame & 3) !== 0) return;
     if (inlandSkip) dt = Math.min(0.1, dt * 4);
 

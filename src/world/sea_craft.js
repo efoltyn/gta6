@@ -2192,7 +2192,7 @@
     const _cam = CBZ.camera && CBZ.camera.position;
     const _inlandOrAir = _cam && ((CBZ.player && CBZ.player._aircraft && _cam.y > 80) ||
       (_cam.y < 32 && !(CBZ.player && CBZ.player._aquaticMount) && CBZ.waterField &&
-       typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > 150));
+       typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > (CBZ.seaShown === false ? 40 : 150)));      // (no water in the last picture: core/drawpack.js)
     if (_inlandOrAir) {
       _scBank += num(dt, 0.016);
       if ((++_scFrame & 3) !== 0) return;

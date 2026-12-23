@@ -1251,7 +1251,7 @@
     if (o._cbzSt !== null && STAND()) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
     if (u && u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
     if (u && u.packSelf) {
-      const r = u.packSelf(V, o); if (r === 0) { S.skipped++; return true; }
+      const r = u.packSelf(V, o); if (u.waterSurface) CBZ.seaShown = r !== 0; if (r === 0) { S.skipped++; return true; }
       if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
       return false;
     }

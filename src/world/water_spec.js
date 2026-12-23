@@ -752,7 +752,7 @@
       0.30 + Math.min(0.65, v * 0.06) * (moving ? 1 : 0.5));
   }
   const _occ = [];
-  let occTick = 0;
+  let occTick = 0, foamWait = 0;
   function gatherFoam() {
     candN = 0;
     const cam = CBZ.camera;
@@ -1035,7 +1035,7 @@
     sceneStamp = stamp;
     windTick();
     if (inlandAll.length > MAX_INLAND && ++pickT % 90 === 0) inlandPick();
-    gatherFoam();
+    if (CBZ.seaShown !== false || !(++foamWait & 3)) gatherFoam();          // (behind the houses, core/drawpack.js: now and then, for when he turns the corner)
     gatherFlow();
     gatherSky();
     lightTick();

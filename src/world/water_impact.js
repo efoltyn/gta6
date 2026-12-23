@@ -1181,7 +1181,7 @@
     if (!g || !(CBZ.waterModeOn ? CBZ.waterModeOn() : g.mode === "city")) { entryAcc = 0; return; }
 
     entryAcc += dt;
-    if (entryAcc >= ENTRY_DT) {
+    if (entryAcc >= (CBZ.seaShown === false ? ENTRY_DT * 2.5 : ENTRY_DT)) {          // (no water in the last picture: core/drawpack.js)
       const step = entryAcc;
       entryAcc = 0;
       try { sweepEntries(step); } catch (e) {}
