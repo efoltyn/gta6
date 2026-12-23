@@ -782,7 +782,7 @@
      neighbours (a sheet for each PAGE metres of ground), in the world and in its colour, and each picture has an index of what was
      asked for: three asks for a part only when it is visible, with all that it hangs on, so what the game hides is gone here in
      the same picture. Of each part only the sides that look at him are sent (faces, above), and none that stands behind houses.
-       WHO   a frozen mesh (core/staticfreeze.js) of a plain Lambert material: no picture, no glow, no shader of its own, solid,
+       WHO   a frozen mesh (core/staticfreeze.js) of a plain Lambert material: no picture, no shader of its own, solid,
              one side, in the common fog. At most PART_MAX triangles; what is larger is divided by itself (below).
        WHEN IT CHANGES, in any way (its geometry, a carved wall, its colour, its material, its place), it leaves the sheet in that
              picture and draws itself; it is taken on again a while later, and not a third time.
@@ -790,9 +790,20 @@
   const PAGE = 192, PAGE_MAX = 65535, PART_MAX = 4000, AGAIN = 300, FORGET = 5400;
   const PG = { by: new Map(), all: [], wait: [], mat: null, parts: 0 };
   const PICS = ["map", "alphaMap", "aoMap", "emissiveMap", "lightMap", "envMap", "specularMap", "bumpMap", "normalMap", "displacementMap", "gradientMap"], OWN = Object.prototype.hasOwnProperty;
+  /* THE KINDS OF SHEET. plain; glow: a plain colour that also shines by itself (a lamp's box, a lit sign's edge), its light a
+     colour at each corner; and a material that says itself how its things go on a sheet (userData.stand: { key, mat(), attrs:
+     [[name, numbers a corner]], put(write, o, x, y, z) }, the roof decks of world/building_dress.js). */
+  const GLOW = { key: "g", own: false, attrs: [["aGlow", 3]], made: null, mat: function (m) {
+    if (this.made) return this.made; const q = this.made = new THREE.MeshLambertMaterial({ vertexColors: true }); q.name = "what stands and glows"; q._shared = true;
+    q.onBeforeCompile = function (sh) { sh.vertexShader = "attribute vec3 aGlow;\nvarying vec3 vGlow;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlow = aGlow;"); sh.fragmentShader = "varying vec3 vGlow;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;"); };
+    q.customProgramCacheKey = function () { return "cbz-stand-glow-1"; }; return q;
+  }, put: function (w, o) { const m = o.material, k = m.emissiveIntensity; w[0] = m.emissive.r * k; w[1] = m.emissive.g * k; w[2] = m.emissive.b * k; } };
+  const PLAIN = { key: "", attrs: [], mat: function (m) { if (!PG.mat) { PG.mat = m.clone(); PG.mat.color.setRGB(1, 1, 1); PG.mat.vertexColors = true; PG.mat.name = "what stands still"; PG.mat._shared = true; } return PG.mat; }, put: null };
+  const glows = (m) => m.emissiveIntensity > 0 && !!m.emissive && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
+  const kindOfMat = (m) => { if (!m || Array.isArray(m)) return null; const k = m.userData && m.userData.stand; return k ? typeof k.mat === "function" ? k : null : plainMat(m) ? (glows(m) ? GLOW : PLAIN) : null; };
   function plainMat(m) {
     if (!m || !m.isMeshLambertMaterial || m.transparent || m.opacity !== 1 || m.alphaTest > 0 || m.side !== 0 || m.polygonOffset || !m.fog || m.flatShading || m.wireframe || !m.depthTest || !m.depthWrite || !m.colorWrite || !m.visible || m.stencilWrite || m.blending !== 1 || !m.toneMapped || m.alphaHash || m.clippingPlanes || m.shadowSide || m.dithering) return false;
-    if (OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey") || m.emissiveIntensity > 0 && m.emissive && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0)) return false;
+    if (OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey")) return false;
     for (let i = 0; i < PICS.length; i++) if (m[PICS[i]]) return false;
     return true;
   }
@@ -803,7 +814,7 @@
     if (u && (u.packReach || u.packSelf || u.packAll || u.packGrow || u.packPage || u.dynamic || u.mover)) return false;
     const n = g.index ? g.index.count : P.count; if (!(n >= 3) || n > PART_MAX * 3 || g._cbzPk || g._cbzNoDraw || g.drawRange.start || g.drawRange.count !== Infinity || g.morphAttributes.position && g.morphAttributes.position.length) return false;      // (a box has six groups; with one material they mean nothing)
     for (const k in g.attributes) if (!JUST[k]) return false;
-    return plainMat(o.material);
+    return kindOfMat(o.material) !== null;
   }
   // true: he is on the sheet, do not draw him. false: he draws himself
   function standing(o, g) {
@@ -821,7 +832,7 @@
   }
   function same(q, o, g) {
     const m = o.material, c = m.color, e = o.matrixWorld.elements, W = q.W;
-    if (q.old || g !== q.g || g.attributes.position !== q.P || q.P.version !== q.pv || g.index !== q.X0 || m !== q.m || m.version !== q.mv || c.r !== q.r || c.g !== q.gr || c.b !== q.bl || m.transparent || m.opacity !== 1 || m.emissiveIntensity > 0 && m.emissive.r + m.emissive.g + m.emissive.b > 0) return false;
+    if (q.old || g !== q.g || g.attributes.position !== q.P || q.P.version !== q.pv || g.index !== q.X0 || m !== q.m || m.version !== q.mv || c.r !== q.r || c.g !== q.gr || c.b !== q.bl || m.transparent || m.opacity !== 1 || !q.kind.own && (m.emissive.r * m.emissiveIntensity !== q.er || m.emissive.g * m.emissiveIntensity !== q.eg || m.emissive.b * m.emissiveIntensity !== q.eb)) return false;
     for (let i = 0; i < 16; i++) if (W[i] !== e[i]) return false;
     return true;
   }
@@ -837,48 +848,49 @@
     const L = H[H.length - 1]; if (L && L[0] + L[1] === P.end) { P.end = L[0]; H.pop(); }
   }
   // a place for n corners on a sheet of that square (a second sheet when the first is full)
-  function placeFor(key, n) {
+  function placeFor(key, n, kind, m0) {
     let L = PG.by.get(key); if (!L) PG.by.set(key, L = []);
     for (const P of L) {
       for (let i = 0; i < P.holes.length; i++) if (P.holes[i][1] >= n) { const at = P.holes[i][0]; if (P.holes[i][1] === n) P.holes.splice(i, 1); else { P.holes[i][0] += n; P.holes[i][1] -= n; } return [P, at]; }
       if (P.end + n <= PAGE_MAX) { const at = P.end; if (P.end + n > P.cap) growPage(P, P.end + n); P.end += n; return [P, at]; }
     }
-    const g = new THREE.BufferGeometry(), m = PG.mat, mesh = new THREE.Mesh(g, m), P = { key: key, mesh: mesh, g: g, cap: 0, end: n, holes: [], parts: new Set(), i: null, k: 0, epoch: -1, dirty: false, fat: 0, box: new THREE.Box3(), last: V.frame };
+    const g = new THREE.BufferGeometry(), m = kind.mat(m0), mesh = new THREE.Mesh(g, m), P = { key: key, kind: kind, mesh: mesh, g: g, cap: 0, end: n, holes: [], parts: new Set(), i: null, k: 0, epoch: -1, dirty: false, fat: 0, box: new THREE.Box3(), last: V.frame };
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); mesh.name = "what stands still"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = key.charAt(key.length - 1) === "s"; mesh.userData.packPage = P; mesh.userData.dynamic = true;
     growPage(P, n); L.push(P); PG.all.push(P); CBZ.scene.add(mesh); return [P, 0];
   }
   function growPage(P, n) {
     let cap = Math.max(4096, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g;
     const put = (k, T, z, norm) => { const was = g.attributes[k], d = new T(cap * z); if (was) { d.set(was.array); freeGL(was); } const a = new THREE.BufferAttribute(d, z, norm); a.setUsage(THREE.DynamicDrawUsage); a._cbzPack = a._cbzKeep = true; g.setAttribute(k, a); };
-    put("position", Float32Array, 3, false); put("normal", Int8Array, 4, true); put("color", Uint16Array, 4, true); P.cap = cap;
+    put("position", Float32Array, 3, false); put("normal", Int8Array, 4, true); put("color", Uint16Array, 4, true); for (const a of P.kind.attrs) put(a[0], Float32Array, a[1], false); P.cap = cap;
   }
   const _n3 = new THREE.Matrix3(), unit = (a, arr) => !a.normalized ? 1 : arr instanceof Int16Array ? 1 / 32767 : arr instanceof Uint16Array ? 1 / 65535 : arr instanceof Int8Array ? 1 / 127 : arr instanceof Uint8Array ? 1 / 255 : 1;
   const RX = []; for (let i = 0; i <= ANY; i++) RX.push([]);
   function take(R) {
     const o = R.o, g = R.g, m = o.material, A = g.attributes, e = o.matrixWorld.elements, n = A.position.count, nt = Math.floor((R.x ? R.x.length : n) / 3);
     if (n > PAGE_MAX) { o._cbzSt = null; return; }
-    if (!PG.mat) { PG.mat = m.clone(); PG.mat.color.setRGB(1, 1, 1); PG.mat.vertexColors = true; PG.mat.name = "what stands still"; PG.mat._shared = true; }
+    const kind = kindOfMat(m), own = !!kind.own;      // (own: the sheet wears a twin of this very material, its colour and all)
     const box = new Float32Array([1e9, 1e9, 1e9, -1e9, -1e9, -1e9]), P3 = new Float32Array(n * 3), zp = A.position.itemSize, up = unit(A.position, R.p);
     for (let i = 0; i < n; i++) {
       const x = R.p[i * zp] * up, y = R.p[i * zp + 1] * up, z = R.p[i * zp + 2] * up;
       for (let k = 0; k < 3; k++) { const v = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; P3[i * 3 + k] = v; if (v < box[k]) box[k] = v; if (v > box[3 + k]) box[3 + k] = v; }
     }
     if (!(box[3] >= box[0])) { o._cbzSt = null; return; }
-    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE) + (o.receiveShadow ? "s" : ""), n), P = S0[0], at = S0[1], G = P.g.attributes;
+    const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2, S0 = placeFor(Math.floor(cx / PAGE) + "," + Math.floor(cz / PAGE) + kind.key + (o.receiveShadow ? "s" : ""), n, kind, m), P = S0[0], at = S0[1], G = P.g.attributes;
     G.position.array.set(P3, at * 3);
-    _n3.getNormalMatrix(o.matrixWorld); const N = _n3.elements, zn = A.normal.itemSize, dn = G.normal.array, zc = R.c ? A.color.itemSize : 0, uc = R.c ? unit(A.color, R.c) : 1, dc = G.color.array, cr = m.color.r, cg = m.color.g, cb = m.color.b, w16 = (v) => v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
+    _n3.getNormalMatrix(o.matrixWorld); const N = _n3.elements, zn = A.normal.itemSize, dn = G.normal.array, zc = R.c ? A.color.itemSize : 0, uc = R.c ? unit(A.color, R.c) : 1, dc = G.color.array, cr = own ? 1 : m.color.r, cg = own ? 1 : m.color.g, cb = own ? 1 : m.color.b, w16 = (v) => v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535);
     for (let i = 0, t = at * 4; i < n; i++, t += 4) {
       const x = R.n[i * zn], y = R.n[i * zn + 1], z = R.n[i * zn + 2], a = N[0] * x + N[3] * y + N[6] * z, b = N[1] * x + N[4] * y + N[7] * z, c = N[2] * x + N[5] * y + N[8] * z, l = 127 / (Math.sqrt(a * a + b * b + c * c) || 1);
       dn[t] = Math.round(a * l); dn[t + 1] = Math.round(b * l); dn[t + 2] = Math.round(c * l);
       if (R.c) { dc[t] = w16(R.c[i * zc] * uc * cr); dc[t + 1] = w16(R.c[i * zc + 1] * uc * cg); dc[t + 2] = w16(R.c[i * zc + 2] * uc * cb); } else { dc[t] = w16(cr); dc[t + 1] = w16(cg); dc[t + 2] = w16(cb); }
       dc[t + 3] = 65535;
     }
+    for (let k = 0, w = kind.attrs; k < w.length; k++) { const A1 = G[w[k][0]], z = w[k][1], d = A1.array, one = [0, 0, 0, 0]; for (let i = 0; i < n; i++) { kind.put(one, o, R.p[i * zp] * up, R.p[i * zp + 1] * up, R.p[i * zp + 2] * up, k); for (let c = 0; c < z; c++) d[(at + i) * z + c] = one[c]; } A1.addUpdateRange(at * z, n * z); A1.needsUpdate = true; }
     G.position.addUpdateRange(at * 3, n * 3); G.normal.addUpdateRange(at * 4, n * 4); G.color.addUpdateRange(at * 4, n * 4); G.position.needsUpdate = G.normal.needsUpdate = G.color.needsUpdate = true;
     // its triangles by the way they face; a mirrored one turned the right way round
     const flip = o.matrixWorld.determinant() < 0;
     for (let t = 0; t < nt; t++) { let a = R.x ? R.x[t * 3] : t * 3, b = R.x ? R.x[t * 3 + 1] : t * 3 + 1, c = R.x ? R.x[t * 3 + 2] : t * 3 + 2; if (flip) { const s = b; b = c; c = s; } RX[faces(P3, a * 3, b * 3, c * 3)].push(at + a, at + b, at + c); }
     const X = new Uint16Array(nt * 3), run = new Uint32Array(ANY + 2); let w = 0; for (let k = 0; k <= ANY; k++) { X.set(RX[k], w); w += RX[k].length; run[k + 1] = w; RX[k].length = 0; }
-    const q = { o: o, g: g, m: m, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, r: cr, gr: cg, bl: cb, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame, ep: -1, old: false };
+    const q = { o: o, g: g, m: m, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame, ep: -1, old: false };
     o._cbzSt = q; P.parts.add(q); P.box.expandByPoint(_v.set(box[0], box[1], box[2])).expandByPoint(_v.set(box[3], box[4], box[5])); PG.parts++; P.dirty = true;
     if (!g._cbzStands) { g._cbzStands = []; g.addEventListener("dispose", function () { for (const p of g._cbzStands.slice()) { p.old = true; leave(p, true); } }); }
     g._cbzStands.push(q);
