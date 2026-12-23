@@ -807,7 +807,7 @@
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
     const x = s.x, r = s.r, v = s.v, w = s.w, xo = s.xo, ro = s.ro, sk = s.k;
-    floorScan(s, dt);
+    _sea = s.sea; floorScan(s, dt); _sea = false;
     s.solid = solidNear(s, dt); wallScan(s, dt);
     // small steps are for landing: a man in clear air, one who has as good as
     // stopped, and one whose head is a dozen pixels tall (twenty, on a phone) have no use for them
@@ -824,13 +824,16 @@
     for (let k = 0; k < 2; k++) if (!s.on[s.tc[k] + 1] && Math.abs(s.ft[k] - FOOT_SLACK) > 0.002) { s.ft[k] += (FOOT_SLACK - s.ft[k]) * (1 - Math.exp(-7 * dt)); footAt(s, s.dim, k); }
     if (s.dyt > 0) s.dyt = Math.max(0, s.dyt - dt);
     const live = s.live && s.airT < 9;
-    const kj = 1 - Math.exp(-(live ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
+    const kj = 1 - Math.exp(-(live || s.pin ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
+    const kn = 1 - Math.exp(-40 * h);                        // (hung from a shoulder a head on a loose neck went round and round, thirty degrees a frame, for as long as he was carried)
     const lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.8, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
     let hard = 0;
     if (s.live && s.ped && s.ped.dead) s.live = false;        // he died in the air, or of the landing: nobody holds on any more
     if (s.airT > 0.3) s.thud = false;                         // (off the ledge he touched: the street is still to come)
     const came = Math.max(0, -v[1]), cameAt = Math.hypot(v[0], v[2]);
+    const pin = s.pin && holdAt(s, s.pin, 0) ? s.pin : null;
     for (let sub = 0; sub < n; sub++) {
+      if (pin && sub) holdAt(s, pin, h);
       xo.set(x); ro.set(r);
       floorBefore(s);
       for (let b = 0; b < NB; b++) {
@@ -865,8 +868,10 @@
       }
       let out = 0;
       for (let j = 0; j < NJ; j++) { if (s.tolN >= NJ && s.tol[j] > 0) s.tol[j] = Math.max(0, s.tol[j] - 9 * h); if (limits(s, j)) out |= 1 << j; pinJoint(s, j); }
+      if (pin) hang(s, pin);
       floorPush(s, h); if (s.nW) wallPush(s, h);
       for (let j = NJ - 1; j >= 0; j--) { pinJoint(s, j); if (out & (1 << j)) limits(s, j); }
+      if (pin) hang(s, pin);
       /* A LANDING IS HEAVY. Thirty-seven kilos of trunk come down through one
          thigh, and one round of give and take leaves the knee under the floor
          and the hip out of its socket. While the joints still disagree, ask
@@ -918,12 +923,13 @@
         if (l < 1e-6) continue;
         const ux = dx / l, uy = dy / l, uz = dz / l;
         invI(s, JP[j], ux, uy, uz); const px = O[0], py = O[1], pz = O[2], gp = O[0] * ux + O[1] * uy + O[2] * uz;
-        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * kj / (gp + gc);
+        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * (pin && JK[j] === NECK ? kn : kj) / (gp + gc);
         w[C] -= O[0] * J; w[C + 1] -= O[1] * J; w[C + 2] -= O[2] * J;
         w[P] += px * J; w[P + 1] += py * J; w[P + 2] += pz * J;
       }
       // a body on the floor stops rolling, and lies still in the end
       if (s.onT) { w[0] *= lie; w[1] *= lie; w[2] *= lie; }
+      if (pin) { const c = PB[pin.pts[0]] * 3, k = Math.exp(-5 * h); w[c] *= k; w[c + 1] *= k; w[c + 2] *= k; }      // (hands on him: he swings, and stops)
       // ..and nothing he meets on the way down turns him like a top: shoes and cloth drag on the ground he turns over
       if (s.onN) w[1] *= grip;
       // ---- twice a frame the points meet the walls, the car, the holder and the other dead
@@ -975,7 +981,6 @@
     let any = false;
     if (s.strike && CBZ.carStrike) { CBZ.carStrike.substep(s, p, q, p0, hh, half, dt, RAD); any = true; }
     if (corpsePass(s, p, q, sk)) any = true;
-    if (s.pin) { applyPin(s); any = true; }
     if (any && pushPoints(s, hh)) pullPoints(s, hh);
     if (s.nearWall > 0) s.nearWall -= hh;
     if (s.strike && CBZ.carStrike) offTheCar(s, hh);
@@ -1096,7 +1101,7 @@
       // across him the blow went, dyFold how far they fold
       dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1, slump: 0, drop: 0,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
-      pin: null, wet: false, seaY: 0, seaDy: 0,
+      pin: null, wet: false, sea: false, seaY: 0, seaDy: 0,
       down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, props: 0,     // chest on the floor / wall / resting on another corpse
       live: false,                           // a LIVING body: gets up after (liveHandoff)
       strike: null,                          // the car this body is in contact with (city/carstrike.js)
@@ -1125,9 +1130,15 @@
   function charOf(t) { return t.char || (t.isPlayer ? CBZ.playerChar : null); }
   // platform-aware support under a point (stairs are ramps, roofs count) —
   // this is what lets a body drape over a ledge and slide down a stairwell.
+  /* OVER THE SEA groundAt says 0 out to the horizon, half a metre above the water: a man blown off a quay came down on
+     that, two metres out, and lay in the air on nothing. Whoever is over water asks what is built there (a pier, a
+     deck, a slipway) and then the seabed (city/waterfield.js, the one seabed). */
+  let _sea = false;
   function groundUnder(x, z, y) {
-    if (CBZ.groundAt) return CBZ.groundAt(x, z, y);
-    return CBZ.floorAt ? CBZ.floorAt(x, z) : 0;
+    const g = CBZ.groundAt ? CBZ.groundAt(x, z, y) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0;
+    if (!_sea || g > 0 || !(CBZ.citySeaBedDepth && CBZ.citySeaBedDepth(x, z) > 0)) return g;
+    const b = CBZ.builtTopAt ? CBZ.builtTopAt(x, z, y == null ? 0.3 : y) : -Infinity;
+    return b > -Infinity ? b : CBZ.citySeaBedY(x, z);
   }
   // grounded-corpse contract: down=9999 keeps CBZ.body.busy true forever (peds.js
   // skips the body), and the fling is zeroed so grapple never moves it under us.
@@ -1154,7 +1165,7 @@
     s.asleep = false; s.still = 0; s.life = 0; s.thud = false;
     s.kicked = false; s.v.fill(0); s.w.fill(0);
     s.dyt = 0; s.dyMax = 0; s.dyLat = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.onN = s.onT = 0;
-    s.pin = null; s.wet = false; s.seaY = 0; s.seaDy = 0;
+    s.pin = null; s.wet = s.sea = false; s.seaY = 0; s.seaDy = 0;
     s.owed = 0; s.down = s.lies = s.lain = false; s.press = 0; s.wallT = 0; s.corpseT = 0; s.liftN = 0;
     s.live = false; s.strike = null; s.anyMode = false;
   }
@@ -1406,44 +1417,49 @@
   }
 
   // ============================================================
-  //  PIN — one point of the skeleton is owned by something else.
+  //  PIN: one place on him is somebody else's (a shoulder, a jaw, a trunk).
   //
-  //  Run AFTER the stick relaxation and the ground clamp, so nothing gets a
-  //  later say than the hold: the sticks then relax the other twelve points
-  //  around a fixed anchor on the next iteration, which is exactly the whip we
-  //  want. Setting q alongside p is the whole trick — leave q behind and the
-  //  verlet integrator reads a huge implicit velocity at the held point and
-  //  spends the next frames trying to fling the body away from the thing
-  //  holding it, which looks like a physics bug rather than a grip.
+  //  It is a joint like his own, asked in the same substep as they are: the held
+  //  bone hangs from the hold by that place and turns about it, and what that
+  //  does to the rest of him comes out as speeds he can have. It was a push at
+  //  his points twice a frame instead, two centimetres of it at a walk, which the
+  //  next substep took for six metres a second at every joint: a dead man on a
+  //  medic's shoulder kicked, and about one in thirty flew apart, every bone of
+  //  him over the whole town.
+  //
+  //  TAKEN UP, NOT SNATCHED: the hold goes where its holder goes at once, and
+  //  what is between them when it takes hold is made up at `pull` metres a second.
+  //  (He was on the shoulder in the next picture, folded backwards.)
   // ============================================================
   const _pinAt = { x: 0, y: 0, z: 0 };
-  function applyPin(s) {
-    const pin = s.pin;
-    if (!pin) return;
+  function heldPlace(s, pin) {                               // the middle of the held points, from the middle of their bone
+    const L = s.pl, n = pin.pts.length; let x = 0, y = 0, z = 0;
+    for (let k = 0; k < n; k++) { const i = pin.pts[k] * 3; x += L[i]; y += L[i + 1]; z += L[i + 2]; }
+    turn(s.r, PB[pin.pts[0]], x / n, y / n, z / n);
+  }
+  // where the hold is now (h: this substep's time); false = its holder says nowhere
+  function holdAt(s, pin, h) {
+    if (!pin.at) return true;
+    // (another system's callback, a jaw that moves every substep: it may not allocate, and it may not take the frame down with it)
     _pinAt.x = pin.x; _pinAt.y = pin.y; _pinAt.z = pin.z;
-    if (pin.at) {
-      // the anchor is another system's callback (a jaw socket that moves every
-      // substep). It is not allowed to allocate and it is not allowed to take
-      // the frame down with it if it throws.
-      try { pin.at(_pinAt); } catch (e) { return; }
+    try { pin.at(_pinAt); } catch (e) { return false; }
+    if (!(isFinite(_pinAt.x) && isFinite(_pinAt.y) && isFinite(_pinAt.z))) return false;
+    if (!pin.took) {
+      heldPlace(s, pin); const c = PB[pin.pts[0]] * 3;
+      pin.took = true; pin.gx = s.x[c] + O[0] - _pinAt.x; pin.gy = s.x[c + 1] + O[1] - _pinAt.y; pin.gz = s.x[c + 2] + O[2] - _pinAt.z;
     }
-    if (!(isFinite(_pinAt.x) && isFinite(_pinAt.y) && isFinite(_pinAt.z))) return;
-    pin.x = _pinAt.x; pin.y = _pinAt.y; pin.z = _pinAt.z;
-    const p = s.p, q = s.q, pts = pin.pts, n = pts.length;
-    let mx = 0, my = 0, mz = 0;
-    for (let k = 0; k < n; k++) { const i = pts[k] * 3; mx += p[i]; my += p[i + 1]; mz += p[i + 2]; }
-    const inv = 1 / n;
-    // translate the held point(s) as a unit: a pair keeps its own separation,
-    // so pinning a torso never squeezes the shoulders together.
-    const st = pin.stiff;
-    const pox = (_pinAt.x - mx * inv) * st, poy = (_pinAt.y - my * inv) * st, poz = (_pinAt.z - mz * inv) * st;
-    const keep = 1 - st;                       // stiff 1 = the hold is absolute
-    for (let k = 0; k < n; k++) {
-      const i = pts[k] * 3;
-      const vx = p[i] - q[i], vy = p[i + 1] - q[i + 1], vz = p[i + 2] - q[i + 2];
-      p[i] += pox; p[i + 1] += poy; p[i + 2] += poz;
-      q[i] = p[i] - vx * keep; q[i + 1] = p[i + 1] - vy * keep; q[i + 2] = p[i + 2] - vz * keep;
-    }
+    const l = Math.hypot(pin.gx, pin.gy, pin.gz), k = l > 1e-4 ? Math.max(0, 1 - pin.pull * h / l) : 0;
+    pin.x = _pinAt.x + (pin.gx *= k); pin.y = _pinAt.y + (pin.gy *= k); pin.z = _pinAt.z + (pin.gz *= k);
+    return true;
+  }
+  function hang(s, pin) {
+    heldPlace(s, pin);
+    const b = PB[pin.pts[0]], c = b * 3, rx = O[0], ry = O[1], rz = O[2], x = s.x;
+    let nx = pin.x - x[c] - rx, ny = pin.y - x[c + 1] - ry, nz = pin.z - x[c + 2] - rz;
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (l < 1e-6) return;
+    nx /= l; ny /= l; nz /= l;
+    shift(s, b, rx, ry, rz, nx, ny, nz, l * pin.stiff / give(s, b, rx, ry, rz, nx, ny, nz));
   }
 
   // ONE water query per body per frame — never per point, never per substep.
@@ -1460,13 +1476,16 @@
   // poisoning p[] with NaN and taking out computeBoundingSphere downstream.
   function waterProbe(s) {
     s.seaDy = 0;
+    s.sea = false;
     if (!buoyOn() || !CBZ.waterSubmergence) { s.wet = false; return; }
     const py = s.cy - 3;
     const d = CBZ.waterSubmergence(s.cx, py, s.cz);
     if (!(d > 0)) { s.wet = false; return; }
     const ny = py + d;
-    if (s.wet) { const dy = ny - s.seaY; if (dy > -1 && dy < 1) s.seaDy = dy; }
-    s.wet = true; s.seaY = ny;
+    s.sea = true;                                            // there is water below him..
+    const was = s.wet; s.wet = ny > s.cy - (was ? 0.8 : 0.3);           // ..and this is him in it (on a pier, a boat, still in the air over it, he is not)
+    if (was) { const dy = ny - s.seaY; if (dy > -1 && dy < 1) s.seaDy = dy; }
+    s.seaY = ny;
   }
   // a FROZEN body still has to ride the swell. Its pose is locked, but the sea
   // it settled on keeps rolling, and a corpse pinned at a fixed Y while the
@@ -1529,7 +1548,7 @@
     writePose(s);
     g.updateMatrixWorld(true);
     angles(ch);
-    const low = deepestUnder(g, s.cy + 0.5, flatUnder(s));
+    _sea = s.sea; const low = deepestUnder(g, s.cy + 0.5, flatUnder(s)); _sea = false;
     s.lift = Number.isFinite(low) && low > 0.004 ? Math.min(0.12, low - 0.002) : 0;
     s.liftN = s.lift ? 12 : 0; s.lift /= 12;
   }
@@ -2007,6 +2026,7 @@
   //             substep, MUST NOT allocate. Omitted → the body is held exactly
   //             where it is right now (a snag, not a carry).
   //     until : seconds (default 3, hard max PIN_MAX)
+  //     pull  : metres a second the hold makes up the way to `at` (default 6)
   //     stiff : 0..1, 1 = the hold always wins (default 1)
   //  A target with no live slot gets one spun up through the SAME start()
   //  path as any other kill, so RANGE2 / MAX_ACTIVE / LRU still bound the
@@ -2028,9 +2048,10 @@
     const p = s.p;
     let mx = 0, my = 0, mz = 0;
     for (let k = 0; k < pts.length; k++) { const i = pts[k] * 3; mx += p[i]; my += p[i + 1]; mz += p[i + 2]; }
-    const inv = 1 / pts.length;
+    const inv = 1 / pts.length, was = s.pin && s.pin.at && s.pin.pts === pts ? s.pin : null;      // (asked again every frame, it is one hold)
     s.pin = {
-      pts,
+      pts, pull: opts.pull > 0 ? opts.pull : 6,
+      took: !!was && was.took, gx: was ? was.gx : 0, gy: was ? was.gy : 0, gz: was ? was.gz : 0,
       at: typeof opts.at === "function" ? opts.at : null,
       t: Math.max(0.05, Math.min(PIN_MAX, opts.until == null ? 3 : opts.until)),
       stiff: Math.max(0, Math.min(1, opts.stiff == null ? 1 : opts.stiff)),
