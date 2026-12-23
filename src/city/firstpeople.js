@@ -9,8 +9,8 @@
 
      THE COLLECTOR   for whoever owes: once a day, on foot, to where you are.
                      He asks, you give him something or you do not. The first
-                     "tomorrow" is a word, the second one he throws you down,
-                     after the third he does not ask. Dead, he is missed, and
+                     visit is a word, whatever you answer; the second time he
+                     throws you down, after the third he does not ask. Dead, he is missed, and
                      the next one adds what he cost. Paid, it is over
      THE SLATE       the Barfly owes the bar: he pays the man behind it
      THE ERRAND      a man by a shop door near where you begin has forty dollars
@@ -122,12 +122,12 @@
     save();
   }
   function wont(no) {
-    const o = owed(), p = C && C.p; if (!o || !p || C.ph !== "ask") return; o.n++; o.lost = 0; o.strikes = no ? Math.max(1, o.strikes) + 1 : o.strikes + 1; save();
+    const o = owed(), p = C && C.p; if (!o || !p || C.ph !== "ask") return; const once = !o.n; o.n++; o.lost = 0; o.strikes = once ? 1 : no ? Math.max(1, o.strikes) + 1 : o.strikes + 1; save();      // (the first time he comes, it is a word, whatever you say: a life saved before he existed has never met him)
     if (o.k === "broker") {                                                // (he does not raise his hand: it comes out of the account)
       const b = Math.min(g.cityBank || 0, g.cityDebt || 0, DUE.broker * o.strikes); if (b > 0) { g.cityBank -= b; g.cityDebt = Math.max(0, g.cityDebt - b); answered("Then it comes out of your account. Good day."); save(); return; }
       g.cityDebt = Math.round(g.cityDebt * 1.01); answered("It grows while we talk, sir. Until tomorrow."); return;
     }
-    if (o.strikes <= 1) { answered(money(DUE.shark) + " tomorrow. I'll find you. I always do."); return; }
+    if (o.strikes <= 1) { answered(once && no ? "Think about it. " + money(DUE.shark) + " tomorrow." : money(DUE.shark) + " tomorrow. I'll find you. I always do."); return; }
     if (o.strikes === 2) { answered(no ? "No?" : "You said that yesterday.", thrown); return; }
     answered("I'm done asking.", function () { const q = C.p; C = null; o.day = day(); fights(q, true); watch(q, o); });
   }
