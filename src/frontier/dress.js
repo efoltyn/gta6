@@ -99,7 +99,7 @@
     if(D.church)C.townKit?.church?.({root:A.root,x:x0+D.church.x,y:0,z:z0+D.church.z,nx:D.church.nx,nz:D.church.nz,w:16,d:22,name:town.name,style:D.church.style});
     if(D.church)keep.push({x0:x0+D.church.x-13,x1:x0+D.church.x+13,z0:z0+D.church.z-13,z1:z0+D.church.z+13});
     if(D.school){const q=D.school;C.townKit?.school?.({root:A.root,x:x0+q.x,y:0,z:z0+q.z,nx:q.nx||0,nz:q.nz==null?-1:q.nz,w:28,d:35,name:town.name});keep.push({x0:x0+q.x-18,x1:x0+q.x+18,z0:z0+q.z-18,z1:z0+q.z+18});F.patch?.(A.root,[{path:[[x0+q.x,z0+q.z-17],[x0+q.x,z0+12]],half:1.3}],"slabs");}
-    for(const [x,z] of D.stops||[]){F.shelter?.(A,x0+x,z0+z+Math.sign(z)*3.4,z<0?Math.PI:0,"RIVERGATE","COACH  10.15  DAILY");keep.push({x0:x0+x-4,x1:x0+x+4,z0:z0+z-6,z1:z0+z+1});}
+    for(const [x,z] of D.stops||[]){F.shelter?.(A,x0+x,z0+z+Math.sign(z)*3.4,z<0?Math.PI:0,"RIVERGATE","COACH   "+(F.coachTimes?F.coachTimes("14:W",3):"10.15"));keep.push({x0:x0+x-4,x1:x0+x+4,z0:z0+z-6,z1:z0+z+1});}
     if(D.light){F.lighthouse?.(A,town,D.light);keep.push({x0:x0+D.light.x-6,x1:x0+D.light.x+11,z0:z0+D.light.z-6,z1:z0+D.light.z+6});}
     if(D.border){F.borderPost?.(A,town,D.border);keep.push({x0:x0+D.border.x-22,x1:x0+D.border.x+12,z0:z0-20,z1:z0+20},{x0:x0+D.border.x-10,x1:x0+D.border.x+3,z0:z0-D.border.half,z1:z0+D.border.half});}
     if(D.wheel)F.bigWheel?.(A,town,D.wheel);
