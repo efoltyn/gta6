@@ -5,7 +5,8 @@
   if (!C || !C.FRONTIER) return;
   const params = new URLSearchParams(location.search);
   const level = /^[0-7]$/.test(params.get("layer")) ? +params.get("layer") : 7;
-  const F = C.frontier = { level, costs: [], towns: [], signs: [], plots: [], homes: [] };
+  // (on: city/frontline.js, armyhunt.js and basestores.js ask for it, and nobody had ever said it: a war here had Gang City's gates)
+  const F = C.frontier = { on: true, level, costs: [], towns: [], signs: [], plots: [], homes: [] };
   const {abs, max, min, sin, cos, sqrt, floor} = Math;
   const smooth = n => (n = min(1,max(0,n)), n*n*(3-2*n));
   const mix = (a,b,t) => a+(b-a)*t;

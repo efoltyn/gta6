@@ -359,7 +359,15 @@
      THE HUNTERS
      ================================================================ */
   const ENOUGH = 12, SEEN = ["That's him.", "Hey. That's the face.", "It's him. It's really him.", "Quarter of a million dollars."];
-  const H = { list: [], next: 26, told: 0 };
+  const H = { list: [], next: 26, told: 0, wait: false, tok: 0 };
+  /* WHERE A COACH RUNS THEY COME BY COACH (src/frontier/coach.js brings). One stands at the stop and sees who gets out: a man
+     with no bag, who looks at everybody once. He has to find him first, and that is time to be somewhere else. */
+  function byCoach(Q, me) {
+    const F = CBZ.frontier, B = F && F.coach; if (!B || !B.brings || H.wait || !F.places) return; let i = -1, bd = 900; F.places.forEach(function (q, k) { const d = Math.hypot(q[1] - me.pos.x, q[2] - me.pos.z); if (d < bd) { bd = d; i = k; } }); if (i < 0) return;
+    const tok = H.tok, mine = function () { const b = book(); return tok === H.tok && b && b.price; };
+    H.wait = !!safe(function () { return B.brings(i, function () { return mine() ? person({ x: me.pos.x + 60, y: 0, z: me.pos.z + 60 }, { k: "hunter", seed: "hunter:" + day() + ":" + Q.k, outfit: "leather", aggr: 0.9, hp: 130 }) : null; },
+      function (p) { if (tok === H.tok) H.wait = false; if (!p) return; if (!mine() || H.list.length >= 3) { off(p); return; } E().hold(p); H.list.push({ p: p, ph: "come", t: 0 }); }); }, false);
+  }
   // (late: it is off, and this one has not heard: city/payback.js)
   function hunt(n, open, late) { const w = ledger(); if (!w || !(n > 0)) return; const F = w.first || (w.first = {}); F.price = { open: open ? 1 : 0, left: open ? ENOUGH : n, k: 0, late: late ? 1 : 0 }; H.next = 26; H.told = 0; H.list.length = 0; }
   function spots(me) {
@@ -370,9 +378,16 @@
     if (H.told < 1 && !curtain() && LIVED > 4.5) { H.told = 1; voice(Q.late ? "Somebody hasn't heard that it's off. Look out." : Q.k ? "It's still on. Keep your head down." : Q.open ? "There's a quarter of a million on your head. Everybody has your picture." : "They sent " + Q.left + " men for you. They know your face."); if (CBZ.phoneNotify && !Q.k && !Q.late) safe(function () { CBZ.phoneNotify({ app: "messages", from: "Ines", text: Q.open ? "Don't stay where you are. Trust nobody who looks at you twice. When it has cost him enough men he'll call it off." : "Trust nobody who looks at you twice.", priority: 2 }); }, 0); }
     for (let i = H.list.length - 1; i >= 0; i--) { const h = H.list[i], p = h.p; h.t += dt;
       if (p.dead || gone(p)) { if (p.dead) { Q.k++; Q.left--; save(); if (Q.left <= 0) { B.price = null; g.cityBounty = 0; if (Q.late) { save(); H.list.length = 0; return; } if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(40); save(); voice("He paid for men and got funerals. He's called it off."); H.list.length = 0; if (CBZ.payback) CBZ.payback.off(); return; } } H.list.splice(i, 1); continue; }
+      if (h.ph === "come") {
+        if (upset(p)) { H.list.splice(i, 1); continue; } const d = hyp(p.pos, me.pos);
+        if (d < 15 && level(p) && !me._aircraft && !wall(p.pos, me.pos, p.pos.y)) { h.ph = "look"; h.t = 0; stand(p, me.pos); say(p, SEEN[Math.floor(hash(p.pos.x, p.pos.z, 0x633) * 3)], 2.2); continue; }
+        if (h.t > 240 || d > 420) { off(p); H.list.splice(i, 1); continue; }                              // (he asks about for four minutes, and goes)
+        if ((h.go = (h.go || 0) - dt) <= 0) { h.go = 1.6; E().go(p, me.pos.x, me.pos.z); } continue;
+      }
       if (h.ph === "look") { stand(p, me.pos); if (upset(p)) { H.list.splice(i, 1); continue; } if (h.t > 2) { h.ph = "fight"; h.t = 0; fights(p, hash(p.pos.x, p.pos.z, 0x631) < 0.6); } continue; }
       if (!p.rage && h.t > 6 || h.t > 90) { H.list.splice(i, 1); } }
     if (me.dead) { H.next = 40; return; } if ((H.next -= dt) > 0 || H.list.length >= (Q.open ? 2 : 1) || H.list.length >= Q.left || me._aircraft || g.busted || CBZ.cityMenuOpen) return;
+    byCoach(Q, me);
     const p = spots(me); H.next = p ? (Q.open ? 28 : 45) + hash(Q.k, day(), 0x632) * 30 : 2.5; if (!p) return; E().hold(p); stand(p, me.pos); say(p, SEEN[Math.floor(hash(p.pos.x, p.pos.z, 0x633) * (Q.open ? 4 : 3))], 2.2); H.list.push({ p: p, ph: "look", t: 0 });
   }
 
@@ -382,7 +397,7 @@
   const away = function () { const F = CBZ.frontier; if (!F) return false; const w = ledger(); return !(F.lives && w && F.lives[w.origin] != null); };
   CBZ.cityFirstKit = { away: away, person: person, spot: spot, bring: bring, beside: beside, company: company, fights: fights, parcel: carry, putDown: putDown, going: going, stand: stand, off: off, keys: keys, TALKS: TALKS, doorway: doorway, say: say, gone: gone, upset: upset, free: free, level: level, outside: outside, curtain: curtain, unseen: unseen, floor: floor, wall: wall, hyp: hyp, money: money, num: num, first: first, ledger: ledger, save: save, safe: safe, day: day, hour: hour };      // (city/landlady.js)
   let acc = 0, WAS = null, LIVED = 0;
-  function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; barNext = null; HOLD = null; M.p = null; M.live = null; M.to = null; M.asked = false; M.hailed = -1; M.over = 0; M.stay = false; M.t = 0; H.list.length = 0; H.told = 0; H.next = 26; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
+  function reset() { for (const p of [C && C.p, M.p]) if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); C = null; FOE = null; barMan = null; barNext = null; HOLD = null; M.p = null; M.live = null; M.to = null; M.asked = false; M.hailed = -1; M.over = 0; M.stay = false; M.t = 0; H.list.length = 0; H.told = 0; H.next = 26; H.wait = false; H.tok++; LIVED = 0; M.quiet = 0; if (BOX) carry(null); }
   CBZ.onUpdate(46.6, function (dt) {
     if (CFG.FIRST_PEOPLE === false || g.mode !== "city" || away()) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; reset(); } if (g.state !== "playing" || !w) return;
     acc += dt; if (acc < 0.25) return; const d = acc; acc = 0; LIVED += d; if (!P() || !P().pos || !E()) return;
