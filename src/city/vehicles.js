@@ -322,15 +322,17 @@
      backs of the people in it. It cost the motor a little and nobody anything: off a ledge of
      eight metres at a hundred and on. (Vehicles fall at 19.2: h is what counts, so v is taken back to 9.81.) */
   const FALL_K = Math.sqrt(9.81 / 19.2), _drop = { dv: 0, v0x: 0, v0z: 0 };
-  function touchDown(car, v) {
+  // (`ride`: share of it that counts, for a jump that was meant: off a ramp it comes down along its own flight, on all four)
+  function touchDown(car, v, ride) {
     if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(v, 16) * LAND_HEAVE);
     if (v < 3) return;
     if (car.player) { if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05)); if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump"); }
-    const soft = CBZ.ground && CBZ.ground.under ? !/asphalt|setts/.test(CBZ.ground.under(car).on) : false, r = v * FALL_K * (soft ? 0.88 : 1);
-    if (r <= CP.DROP || car.dead || car._husk || car._raceCar || !car.group || (car._playerCarFeel && (car._playerCarFeel.twoWheel || car._playerCarFeel.marine))) return;
-    CP.partsOf(car).flats = car._flats | 0; let hurt = false;
-    CP.fall(car._parts, r, (car._terrPitch || 0) * 2.5, function (k, i) { hurt = true; if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
-    damageEngine(car, (r - 6) * 2.4, false);
+    const soft = CBZ.ground && CBZ.ground.under ? !/asphalt|setts/.test(CBZ.ground.under(car).on) : false, r = v * FALL_K * (soft ? 0.88 : 1) * (ride || 1);
+    if (r <= CP.DROP || car.dead || car._husk || car._raceCar || !car.group || (car._playerCarFeel && car._playerCarFeel.marine)) return;
+    let hurt = false; const two = onTwoWheels(car);
+    if (!two) CP.partsOf(car).flats = car._flats | 0;
+    if (!two) CP.fall(car._parts, r, (car._terrPitch || 0) * 2.5, function (k, i) { hurt = true; if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
+    if (r > 6) damageEngine(car, (r - 6) * 2.4, false);
     if (hurt) {
       crashOf(car).jam = CP.drive(100, car._parts, 0, _hurtB).lock | car._parts.gone;
       if (CBZ.carFluids) CBZ.carFluids.add(car); if (car._flats) applyFlatVisual(car); if (CBZ.carDents) CBZ.carDents.show(car);
@@ -8066,7 +8068,7 @@
         const impactV = -car._airVy;
         car._airY = 0; car._airVy = 0; car._airborne = false;
         // the body slams down onto its springs and bounces back up
-        touchDown(car, impactV);
+        touchDown(car, impactV, 0.7);
       }
     }
     // ---- WALLS: only the speed going INTO one is the hit (crashWall)
@@ -8430,11 +8432,14 @@
      his seat, the side that was hit and how far the door came in. You put your
      belt on once you are under way: jump in and floor it and you have none. */
   const BELT_T = 7, _iw = { belt: true, bag: false, rear: false, face: null, near: false, intr: 0, rolls: 0, hole: false, u: 0 }, _io = {};
+  // two wheels: no belt, no bag, no cage; he goes over the bars
+  const onTwoWheels = (car) => bodyKind(car) === "motorcycle" || !!(car._playerCarFeel && car._playerCarFeel.twoWheel);
   function fare(car, b, face, fold, row, side, z, belt, u, rolls) {
     const w = _iw, P = car._parts, G = CBZ.carGlass, id = (row ? "R" : "F") + (side > 0 ? "L" : "R"); w.belt = belt; w.face = face; w.rear = row > 0; w.rolls = rolls || 0; w.u = u;
     w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar;
     w.near = !!fold && fold.side && side !== 0 && (fold.p.x > 0) === (side > 0); w.intr = w.near ? CP.intrusion(fold, side * (vehicleDims(car).width || 1.9) * 0.42, z) : 0;
     w.hole = !!(G && G.isBroken(car, face === "front" ? "windshield" : "door_" + id)) || !!(P && P.doors[id] >= 2);
+    w.open = onTwoWheels(car); if (w.open) { w.belt = w.bag = false; w.hole = true; w.near = false; }
     return CP.inside(b.dv, w, _io);
   }
   function hurtInside(car, b, face, fold, rolls) {
@@ -8538,7 +8543,7 @@
     P.pos.y = (car.group ? car.group.position.y : 0) + (front ? (d.height || 1.5) * 0.68 : 0.4);
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
     try { CBZ.body.fling(P, { dir: v > 1 ? { x: vx / v, z: vz / v } : { x: c, z: -s }, force: Math.max(4, Math.min(15, v * 0.6)), up: 1.6 + Math.min(2, v * 0.05) }); } catch (e) {}
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("No belt.", 1.6);
+    if (CBZ.city && CBZ.city.note) CBZ.city.note(onTwoWheels(car) ? "Over the bars." : "No belt.", 1.6);
   }
   /* THEY GET OUT OF IT, one after the other: a car that is not going anywhere, on
      its wheels, its side or its roof. Whoever was upside down goes out on his

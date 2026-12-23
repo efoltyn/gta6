@@ -462,7 +462,7 @@
     if (w.rolls) e += Math.min(w.rolls, 2) * (w.belt ? 0.8 : 3);
     if (w.face === "under") e *= 1.15;                                                     // straight up the spine: neither belt nor bag is in the way of that
     const h = Math.max(0, e - 12); out.harm = (3 * Math.max(0, e - 6) + 0.35 * h * h) * (0.8 + 0.4 * w.u);
-    out.out = w.belt ? null : w.face === "front" && !w.rear && dv > (w.hole ? 10 : 14) ? "front" : w.rolls && w.hole && w.u < 0.45 ? "side" : null;
+    out.out = w.belt ? null : w.face === "front" && !w.rear && dv > (w.open ? 5.5 : w.hole ? 10 : 14) ? "front" : w.open && dv > 5.5 ? "side" : w.rolls && w.hole && w.u < 0.45 ? "side" : null;
     out.word = out.harm < 4 ? "fine" : out.harm < 25 ? "shaken" : out.harm < 100 ? "hurt" : "dead";
     return out;
   }
