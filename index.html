@@ -608,7 +608,7 @@ document.body.appendChild(b);}}catch(e){}})();
      after core/batch.js has run would already be welded into a static buffer.
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
-<script src="src/systems/pushables.js?v=r37a+arms1208+corpse1213"></script>
+<script src="src/systems/pushables.js?v=see1222+arms1208+corpse1213"></script>
 <script src="src/world/carfx.js?v=r26c+mem1220b"></script>
 <script src="src/world/ground.js?v=outside1122"></script>
 <script src="src/world/cellblock.js?v=crowd1222"></script>
@@ -949,7 +949,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=cm1222+ceil1210+duck1210+fa1221"></script>
-<script src="src/systems/physics.js?v=r41a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
+<script src="src/systems/physics.js?v=see1222+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1631,7 +1631,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=vp1222-nb7"></script>
+<script src="src/city/peds.js?v=see1222"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -2656,7 +2656,7 @@ document.body.appendChild(b);}}catch(e){}})();
      decisions (roles, stable slots, smoothed follow, sector scans, the panic
      protocol, counter-snipers) for every detail in the city. -->
 <script src="src/city/brain_protection.js?v=mladdervoice1+pr4"></script>
-<script src="src/city/protection.js?v=r34a"></script>
+<script src="src/city/protection.js?v=see1222"></script>
 <script src="src/city/officials.js?v=perf1222s+pop1209"></script>
 <script src="src/city/approval.js?v=boot1013"></script>
 <script src="src/city/elections.js?v=address1008"></script>
@@ -2882,7 +2882,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=fl2304+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220"></script>
+<script src="src/city/govcomplex.js?v=see1222+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
@@ -2902,7 +2902,7 @@ document.body.appendChild(b);}}catch(e){}})();
      jail's transport). AFTER govcomplex.js (reads CBZ.govComplexes); every
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
-<script src="src/city/presidency.js?v=vp1222"></script>
+<script src="src/city/presidency.js?v=see1222"></script>
 <script src="src/city/politics.js?v=vp1222+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings
@@ -2913,7 +2913,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the Mansion when the republic falls. Security (the detail, the gate
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
-<script src="src/city/president_office.js?v=vp1222+odoor1222b"></script>
+<script src="src/city/president_office.js?v=see1222+odoor1222b"></script>
 <script src="src/city/motorcade.js?v=r34b+gov3"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
@@ -2941,9 +2941,9 @@ document.body.appendChild(b);}}catch(e){}})();
      president/*.js world files itself, under ITS OWN ?v= below: bump it when
      any of them changes. -->
 <script src="src/city/president_book.js?v=r34b"></script>
-<script src="src/city/president_storm.js?v=war1222zg+r26a"></script>
+<script src="src/city/president_storm.js?v=see1222+r26a"></script>
 <script src="src/city/prestunnel.js?v=said1222+war1222zi"></script>
-<script src="src/city/presjunta.js?v=war1222zh"></script>
+<script src="src/city/presjunta.js?v=see1222"></script>
 <script src="src/city/president_dock.js?v=r34b+vp1221"></script>
 <script src="src/city/president_game.js?v=big1222"></script>
 <!-- THE COMMANDER IN CHIEF (city/warroom.js): war / peace / airstrike / nuke
@@ -2960,8 +2960,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/frontcamp.js?v=war1222h"></script>
 <script src="src/city/warhome.js?v=war1222k"></script>
 <script src="src/city/warcalled.js?v=war1222r"></script>
-<script src="src/city/perimeter.js?v=guards1222"></script>
-<script src="src/city/president_public.js?v=vp1222b"></script>
+<script src="src/city/perimeter.js?v=see1222"></script>
+<script src="src/city/president_public.js?v=see1222"></script>
 <script src="src/city/president_show.js?v=show1222"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -2976,7 +2976,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a rally the President calls, the Capitol march): the nearest are ordinary
      rigs, the rest one instanced fill, capped per device. -->
 <script src="src/city/crowd_rest.js?v=rest1222"></script>
-<script src="src/city/mob.js?v=vp1222b"></script>
+<script src="src/city/mob.js?v=see1222"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
      "Fire." as CBZ.command.bigOrder's three answers. After mob.js, coup.js,
@@ -2985,7 +2985,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE NATIONAL ADDRESS (city/address.js): the address order puts the
      President on every TV (newsroom.js live feed); 3 to 5 statements, verb x
      target off the real world, each one a CBZ.politics.act. After politics.js. -->
-<script src="src/city/address.js?v=vp1222b+big1222"></script>
+<script src="src/city/address.js?v=see1222+big1222"></script>
 <script src="src/city/presrun.js?v=war1222zj+visit1222b"></script>
 <!-- THE TRANSFER OF POWER (city/transfer.js): election night on every TV, the
      held count, concede or refuse, the Capitol march and breach, the Guard's
