@@ -342,14 +342,22 @@
       options: [{ id: "shop-light", slot: "k", prio: 5, label: function (q) { return CBZ.household.shopLit(q.lot) ? "Light off" : "Light on"; }, onSelect: function (q) { CBZ.household.flip(q.lot.building, you()); } }] });
     if (I.describe) I.describe("shoplight", function (q) { return { label: q.lot.building.name || "The shop", note: "" }; });
   }
+  // inside it, by its door: the light
+  function switch_() {
+    const p = you(), H = CBZ.household; if (!p || !H || !H.switchable) return null;
+    for (const r of R.values()) if (r.shut && r.way && hyp(r.way.inside, p.x, p.z) < 2.2 && inside(r.lot)) { const b = r.lot.building; if (!H.switchable(b, p)) return null; return { name: "", set: [{ id: "shop-light", label: H.shopLit(r.lot) ? "Light off" : "Light on", fn: function () { H.flip(b, you()); } }] }; }
+    return null;
+  }
   // (a thumb must not break into a shop by a slip: the handle first, and only then the foot)
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
-    if (g.mode !== "city" || !R.size) return null; const dr = atDoor(); if (!dr) return null; const l = lotOf(dr), again = tried === dr && T - triedT < 15;
+    if (g.mode !== "city" || !R.size) return null; const dr = atDoor(); if (!dr) return switch_(); const l = lotOf(dr), again = tried === dr && T - triedT < 15;
     return { name: l.building.name || "", set: again ? [{ id: "shop-kick", label: "Kick it in", fn: function () { if (CBZ.cityHome && CBZ.cityHome.kickIn) CBZ.cityHome.kickIn(dr); } }]
       : [{ id: "shop-try", label: "Try the door", fn: function () { tried = dr; triedT = T; if (CBZ.sfx) CBZ.sfx("empty"); if (CBZ.city && CBZ.city.note) CBZ.city.note(note(dr) + ".", 2.6); } }] };
   });
 
   CBZ.onUpdate(35.2, step);                                        // (before city/peds.js staffs the counters: 35.4)
-  CBZ.shopNight = { shut: shut, dark: dark, keeps: keeps, busy: busy, fronts: fronts, at: at, lets: lets, lotOf: lotOf, note: note, broken: broken, glass: glass, took: took, step: step,
+  CBZ.shopNight = { who: function (l) { const r = R.get(l); return r ? r.man || r.up : null; },      // (the keeper on his way, or the one who has come down)
+    shutsAt: function (l) { const q = CBZ.shopHours ? CBZ.shopHours(l.kind, l.building.name, l) : null; return q ? q[1] + 0.7 * h01(l, 7108) : null; },      // (shops.js SALT.shuts)
+    shut: shut, dark: dark, keeps: keeps, busy: busy, fronts: fronts, at: at, lets: lets, lotOf: lotOf, note: note, broken: broken, glass: glass, took: took, step: step,
     state: function (l) { const r = R.get(l); return r ? { shut: r.shut, dark: dark(l), ph: r.ph, man: !!r.man, up: !!r.up, call: r.call, sent: r.sent, who: l._burgled && l._burgled.who } : null; } };
 })();

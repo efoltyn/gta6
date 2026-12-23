@@ -459,7 +459,36 @@
     // event in the world — 55 dB is a desk bell across a room.
     win: fx([R + "jingle3.mp3", R + "chime1.mp3", R + "chime2.mp3"], 0.095, 0.5), // 55 dB
     doorbell: fx([R + "chime1.mp3", R + "chime2.mp3"], 0.072, 1.2), // 50 dB, behind somebody's door (city/plots.js)
-    shopalarm: fx([R + "alarm4.mp3"], 0.16, 2.4),                    // the box over a shop's door, once somebody has broken in (city/shopnight.js): placed, never global
+    // the box over a shop's door, once somebody has robbed or broken in (city/shopnight.js, keepers.js, gunstore.js, jewelry.js):
+    // placed at the shop, never global. The recording is a tone at full scale for two seconds, 28 dB denser than a punch, so it
+    // sits well under its peak on the scale above.
+    shopalarm: fx([R + "alarm4.mp3"], 0.075, 2.4),
+    // the same bell inside a building that has one (games/police.js: the arch at the door, the desk)
+    alarm: fx([R + "alarm4.mp3"], 0.055, 2.4),
+    /* NAMES THAT WERE ASKED FOR AND WERE NOT HERE. sfx() says "unmapped" on the console and plays nothing: a crash, a splash, a
+       welder's hiss, the thud of a bag, a beeping charge were silent in twelve files. (tools: compare every quoted name in src
+       with these keys.) */
+    click: fx([R + "click6.mp3", R + "click7.mp3"], 0.062, 0.05),                              // 50 dB
+    cloth: fx([K + "cloth1.m4a", K + "cloth2.m4a"], 0.07, 0.08),                               // 40 dB
+    paper: layers([part([K + "cloth1.m4a", K + "cloth2.m4a"], 0.05, 1.5, 1.8, 0, { hp: 1800 })], 0.08),      // 35 dB
+    thud: layers([part([W + "thud_real.m4a"], 0.12, 0.82, 0.98, 0, { lp: 1400 })], 0.05),      // 75 dB
+    land: layers([
+      part([W + "thud_real.m4a"], 0.13, 0.74, 0.86, 0, { lp: 900, bass: 3 }),                  // 75 dB: two feet and a man's weight
+      part([K + "cloth2.m4a"], 0.05, 0.9, 1.0, 0.03),
+    ], 0.2),
+    metal_hit: fx([K + "impactMetal_medium_000.m4a", K + "impactMetal_medium_001.m4a", O + "sfx100v2_metal_hit_01.m4a"], 0.15, 0.06),  // 90 dB
+    crash: layers([
+      part([K + "impactMetal_heavy_000.m4a", K + "impactMetal_heavy_001.m4a"], 0.22, 0.72, 0.86),              // 105 dB
+      part([W + "thud_real.m4a"], 0.22, 0.62, 0.74, 0, { lp: 420, bass: 5 }),
+      part([K + "impactGlass_medium_000.m4a", K + "impactGlass_medium_001.m4a"], 0.12, 0.86, 1.0, 0.05),
+    ], 0.12),
+    steam: layers([part([O + "sfx100v2_air_03.m4a", O + "sfx100v2_air_02.m4a"], 0.11, 1.15, 1.35, 0, { hp: 1100 })], 0.12),       // 75 dB
+    splash: layers([part([R + "splash1.mp3"], 0.18, 0.92, 1.08)], 0.12),                       // 80 dB
+    blip: fx([K + "confirmation_001.m4a"], 0.04, 0.1),                                         // 55 dB: a pump's counter, a charge
+    engineOff: layers([
+      part([W + "thud_real.m4a"], 0.09, 0.62, 0.70, 0, { lp: 320, bass: 4 }),                  // 70 dB: it shakes itself still
+      part([K + "metalLatch.m4a"], 0.03, 0.72, 0.80, 0.14),
+    ], 0.4),
 
     thunder: fx([O + "sfx100v2_thunder_01.m4a"], 0.46, 0.8),           // 120 dB
     /* A STRIKE YOU ARE STANDING NEXT TO. `thunder` is the same energy heard
@@ -1384,6 +1413,7 @@
     const entry = gun || horn ? null : BANK[name];
     if (!gun && !horn && !entry) { console.warn("[audio] unmapped sfx:", name); return null; }
     opts = opts || {};
+    if (opts.volume == null && opts.vol != null) opts.volume = opts.vol;      // (27 calls say `vol`; they were played at full)
     const row = auditRow(name);
     row.req++;
     if (opts.dist == null) row.global++; else row.spatial++;
