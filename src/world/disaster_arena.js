@@ -249,6 +249,38 @@
      calls for a yield inside it, so nothing pays a step's bookkeeping (the
      venue census) per yield for a run that never hands the frame back. */
   CBZ.sliceSync = function (fn) { syncN++; try { return fn(); } finally { syncN--; } };
+  /* CBZ.sliceLater(gen, o): A ROOM THAT IS MADE WHILE YOU WALK UP TO IT. A phone fits out a
+     flat, an office floor, a hotel's rooms when you come near, and each did it whole in
+     the one step in which you did. `gen` (a generator that yields on the slice clock) is
+     run three milliseconds a step instead, one after the other. o.alive() false: it is
+     left where it is (the house came down). o.took({cols, plats, beds, seats}): what the
+     world's lists got from it in one step (others file theirs in between). o.over(): it
+     is through. -> { over, now() }: now() has the rest at once, for who stands at the door. */
+  const laters = [];
+  CBZ.sliceLater = function (gen, o) {
+    const L = { over: false, now: function () { while (!L.over) laterStep(L); } };
+    L.it = gen; L.o = o || {}; laters.push(L);
+    return L;
+  };
+  const LISTS = [["cols", "colliders"], ["plats", "platforms"], ["beds", "propBeds"], ["seats", "propSeats"]];
+  function laterStep(L) {
+    const o = L.o; let over = true;
+    if (!o.alive || o.alive()) {
+      const was = LISTS.map(function (l) { return CBZ[l[1]] ? CBZ[l[1]].length : 0; });
+      CBZ.sliceBegin();
+      try { over = !!L.it.next().done; } catch (e) { console.error("[slice later]", e); }
+      let got = null;
+      for (let i = 0; i < 4; i++) { const A = CBZ[LISTS[i][1]]; if (A && A.length > was[i]) (got || (got = {}))[LISTS[i][0]] = A.slice(was[i]); }
+      if (got && o.took) o.took(got);
+      if (over && o.over) { try { o.over(); } catch (e) { console.error("[slice later]", e); } }
+    }
+    if (over) { L.over = true; const i = laters.indexOf(L); if (i >= 0) laters.splice(i, 1); }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(47.955, function () {
+    if (!laters.length) return;
+    const t0 = performance.now();
+    do laterStep(laters[0]); while (laters.length && performance.now() - t0 < 3);
+  });
   const late = CBZ.sliceLate;
   function noop() {}
   const MAP_MEAN = new WeakMap();      // a surface map -> its mean linear colour (islandSteps mapMean)

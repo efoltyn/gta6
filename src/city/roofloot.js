@@ -304,7 +304,9 @@
     return null;
   }
 
-  CBZ.onUpdate(36.7, function (dt) {            // after elevators (36.6) so the lift/escape tags exist
+  if (CBZ.atStart) CBZ.atStart(function () { stashTick(0); });       // (config.js: while he reads the menu; the lifts stand)
+  CBZ.onUpdate(36.7, stashTick);                // after elevators (36.6) so the lift/escape tags exist
+  function stashTick(dt) {
     if (g.mode !== "city") return;
     const A = CBZ.city && CBZ.city.arena;
     if (built && A !== builtA) { built = false; stashes.length = 0; access.length = 0; }   // arena rebuilt → re-seed
@@ -324,7 +326,7 @@
 
     // Prying the box is ONE shove of the bar, not a 0.9 s "Prying it
     // open..." chip: a pickup never shows a loading beat (owner).
-  });
+  }
 
   let zoned = false;
   CBZ.onUpdate(99.63, function () {

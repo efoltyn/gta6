@@ -415,7 +415,8 @@
   const BROW_Y = 0.448, BROW_Z = 0.303, BROW_RAISE = 0.013, LIP_Y = 0.16;
   // BODY_PTS: the same body as points (xyz, hat frame) for the exact pass below
   const BODY_PTS = new WeakMap(), BODY_RAW = new WeakMap();
-  function bodyMap(form, beardGeo) {
+  function bodyMap(form, beardGeo) { const it = bodyMapSteps(form, beardGeo); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* bodyMapSteps(form, beardGeo) {
     const bkey = form + (beardGeo ? "|" + beardGeo.uuid : "");
     if (BODY[bkey]) return BODY[bkey];
     const pts = [];
@@ -425,7 +426,7 @@
     };
     if (beardGeo) {
       // the wearer's beard on top of the bare head: a chin cup rides ON it
-      const base = bodyMap(form), M = Float32Array.from(base), a = geoArrays(beardGeo);
+      const base = yield* bodyMapSteps(form), M = Float32Array.from(base), a = geoArrays(beardGeo);
       const bp = BODY_RAW.get(base);
       if (bp) for (let i = 0; i < bp.length; i++) pts.push(bp[i]);
       ras(M, a.pos, a.ix);
@@ -437,7 +438,9 @@
     if (G && G.head) {
       for (const far of [false, true]) for (let n = 0; n < 3; n++) {
         const a = geoArrays(G.head(form, n, far));
+        yield;
         ras(M, a.pos, a.ix, 0, 0.30, 0);
+        yield;
       }
       if (G.brow) for (const ex of ["n", "a", "f"]) for (const dy of [0, BROW_RAISE]) {
         try { const a = geoArrays(G.brow(form, ex)); ras(M, a.pos, a.ix, 0, BROW_Y + dy, BROW_Z); } catch (e) { /* older body file */ }
@@ -2228,7 +2231,9 @@
   (CBZ.heldShelves = CBZ.heldShelves || []).push(CACHE);        // (core/heldpack.js: what waits here unread is packed)
   // the kinds whose chinstrap runs under the jaw: built per beard, so the cup sits on it
   const STRAPPED = { ballistic: 1, pasgt: 1, b6b47: 1 };
-  function geometry(kind, form, variant, lod, beardGeo) {
+  function geometry(kind, form, variant, lod, beardGeo) { const it = geometrySteps(kind, form, variant, lod, beardGeo); let r; do r = it.next(); while (!r.done); return r.value; }
+  // (the same with pauses, for whoever makes them beforehand: the head's map, the hat, its fitting)
+  function* geometrySteps(kind, form, variant, lod, beardGeo) {
     const k = canon(kind);
     if (!k) return null;
     const f = form === "f" || form === "c" || form === "t" ? form : "m";
@@ -2236,10 +2241,15 @@
     const key = k + "|" + f + "|" + (variant || "") + "|" + (lod ? 1 : 0) + (bg ? "|" + bg.uuid : "");
     let c = CACHE[key];
     if (c) return c;
+    yield* bodyMapSteps(f, bg);
+    yield;
     const out = BUILDERS[k](lod ? 1 : 0, f, variant || "");
+    yield;
     // off the REAL head: skull, ears, nose, neck, brows (raised too), lips
     clearHead(out.P, f, CLEAR_M, bg);
+    yield;
     exactPass(out.P, f, CLEAR_M * 0.5, bg);
+    if (CACHE[key]) return CACHE[key];                 // (somebody could not wait for it)
     const geos = {};
     // a stable role order so a hat's meshes always come out the same way round
     const P = out.P;
@@ -2841,6 +2851,13 @@
         kind = pk.kind;
       }
       return wear(rig, kind, opts);
+    },
+    // the shape of the hat this body would be given, made with pauses (then `wear` finds it)
+    steps: function* (rig, kind, opts) {
+      let variant = opts && opts.variant;
+      if (typeof kind === "string" && kind.indexOf(":") > 0) { const pk = parseKind(kind); variant = variant || pk.variant; kind = pk.kind; }
+      if (!rig || !kind || !canon(kind)) return;
+      yield* geometrySteps(canon(kind), rig.headForm || "m", variant != null ? variant : VARIANT_OF[kind] || "", rig._hw ? rig._hw.lod : 0, beardOf(rig));
     },
     setHidden, setLod, worn, build, kindFor, parseKind, canon,
     geometry, compressHair, fitHair,
