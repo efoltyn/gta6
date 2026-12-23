@@ -65,8 +65,8 @@
 
   // ---- tuning ---------------------------------------------------------------
   const TUNE = {
-    spawnEvery: [80, 140],     // seconds between truck appearances (random in range)
-    firstDelay: 35,            // grace before the first one can roll
+    spawnEvery: [540, 1000],   // seconds between truck appearances: twice or three times in a day, now that it does come by (it was 80 to 140 s of a truck nobody met)
+    firstDelay: 240,           // grace before the first one can roll
     spawnFarFrom: 70,          // don't pop one right on top of the player
     maxAlive: 1,               // hard cap: one rolling score at a time
     hullHp: 1000,              // armored-health pool (separate from engineHp); explosives chew this
@@ -360,7 +360,14 @@
 
     // pick a road segment whose chosen seat is far enough from the player
     let r = null, x = 0, z = 0, along = 0, dirSign = 1, lane = 0, laneIdx = 0, heading = 0, tries = 0;
-    do {
+    /* ON A ROAD NEAR YOU, WHERE YOU DO NOT SEE IT COME. It was drawn from every road in the
+       world and taken away again past 360 m: in a land of sixteen towns that was the same
+       breath, every time, and nobody ever met one. */
+    if (CBZ.roadPick) {
+      const q = CBZ.roadPick({ near: { x: P.pos.x, z: P.pos.z }, minDist: 110, maxDist: 330, unseen: true, spacing: 9, tries: 30, rng: rng });
+      if (!q) return false;
+      r = q.road; x = q.x; z = q.z; dirSign = q.dirSign; laneIdx = q.laneIdx; lane = q.lane; heading = q.heading;
+    } else do {
       r = A.roads[(rng() * A.roads.length) | 0];
       along = (rng() - 0.5) * r.len * 0.8;
       dirSign = rng() < 0.5 ? 1 : -1;
@@ -394,6 +401,7 @@
     c.armoredHaul = c.fullRoute
       ? Math.round(ri(TUNE.haulFullMin, TUNE.haulFullMax) / 1000) * 1000
       : Math.round(ri(TUNE.haulMin, TUNE.haulMax) / 1000) * 1000;
+    if (CBZ.FRONTIER) c.armoredHaul = Math.round(c.armoredHaul * 0.12 / 1000) * 1000;      // (the takings of towns, not of a city: thirty thousand to a quarter of a million)
     // A TAKE IS A TRANSFER (city/shops.js's CBZ.cityTill). Two things change,
     // and the second is the one that matters:
     //  (1) A TRUCK CARRIES WHAT THE NEIGHBOURHOOD BANKS. The researched
@@ -738,8 +746,7 @@
       if (loot.length === 0 && !bagsOnGround()) {
         nextSpawnT -= dt;
         if (nextSpawnT <= 0) {
-          spawnTruck();
-          nextSpawnT = ri(TUNE.spawnEvery[0], TUNE.spawnEvery[1]);
+          nextSpawnT = spawnTruck() === false ? 9 : ri(TUNE.spawnEvery[0], TUNE.spawnEvery[1]);         // (no such road just now: look again soon)
         }
       }
     } else {
