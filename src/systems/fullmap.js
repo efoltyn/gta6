@@ -2895,7 +2895,7 @@
         const hx = hex6(col), mx = p.x(z.cx), mz = p.z(z.cz);
         // (a planned district is drawn as the ground its lots cover: turf.js z.box)
         const w = (z.box ? z.box.maxX - z.box.minX : zw * 0.97) * p.sc, d = (z.box ? z.box.maxZ - z.box.minZ : zd * 0.97) * p.sc;
-        ctx.fillStyle = hx; ctx.globalAlpha = z.owner ? (0.1 + 0.3 * (z.strength || 0.4)) : 0.05;
+        ctx.fillStyle = hx; ctx.globalAlpha = (z.owner ? (0.1 + 0.3 * (z.strength || 0.4)) : 0.05) * (frontier() ? 0.35 : 1);      // (a town keeps its own ground under it)
         ctx.fillRect(mx - w / 2, mz - d / 2, w, d);
         ctx.globalAlpha = z.owner ? 0.72 : 0.22; ctx.strokeStyle = hx; ctx.lineWidth = isPlayer ? 2.6 : 1.6;
         ctx.setLineDash(z.owner && (z.strength || 1) < 0.5 ? [6, 5] : []);
@@ -3720,7 +3720,7 @@
     // Tactical block/actor ink is useful only when zoomed into a city. At the
     // geographic fit it disappears so terrain and named cities own the map.
     if (detail) {
-      if (!FR) { drawGangTurf(p); drawStoreControl(p); }   // Gang City's crews; Frontier has none
+      drawGangTurf(p); drawStoreControl(p);   // (in Frontier a quarter is a town, city/turf.js; and the shops that pay you, with what is waiting there)
       for (let i = 0; i < (CBZ.cityPeds || []).length; i += Math.max(1, Math.ceil(CBZ.cityPeds.length / 380))) {
         const ped = CBZ.cityPeds[i]; if (!ped.dead) dot(ped.pos.x, ped.pos.z, p,
           CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(ped) ? "#ff3b35" : "rgba(232,238,245,.62)",
