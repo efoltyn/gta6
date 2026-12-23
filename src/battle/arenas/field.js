@@ -170,7 +170,7 @@ function placeStarts(groundAt, land, H, want, front, need) {
     if (y0 > gc + 1.2 || y1 < gc + 0.45) continue;
     const i0 = Math.max(0, Math.floor((c.minX - x0) / S) - 1), i1 = Math.min(n - 1, Math.floor((c.maxX - x0) / S) + 1), j0 = Math.max(0, Math.floor((c.minZ - z0) / S) - 1), j1 = Math.min(n - 1, Math.floor((c.maxZ - z0) / S) + 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!shut[j * n + i] && has(x0 + (i + 0.5) * S, z0 + (j + 0.5) * S, 1.4)) shut[j * n + i] = 1;      // (wide enough that a wire fence is never between two squares)
-    if (y1 < gc + 1.8) continue;
+    if (y1 < gc + 1.8 || c.isFence || c.fencePanel) continue;      // (a wire fence stops him, not a look)
     const a0 = Math.max(0, Math.floor(c.minX - x0)), a1 = Math.min(N1 - 1, Math.floor(c.maxX - x0)), b0 = Math.max(0, Math.floor(c.minZ - z0)), b1 = Math.min(N1 - 1, Math.floor(c.maxZ - z0));
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) if (has(x0 + a + 0.5, z0 + b + 0.5, 0.1)) tall[b * N1 + a] = 1;
   }
@@ -333,7 +333,7 @@ function buildMap(id) {
   if (SET.gap && id !== "water") gap = SET.gap;
   let gapOverride = 0;      // measured venues size their own no-man's land
   let groundAt = function () { return 0; };
-  let cx = 0, cz = 0, spawners = null, wet = null;
+  let cx = 0, cz = 0, spawners = null, wet = null, bare = null;
 
   if (id === "arena") {
     // a walled container yard, 210 x 150 m inside the block wall (THE YARD above)
@@ -598,6 +598,7 @@ function buildMap(id) {
         const main = M.main ? { x0: H.box.min.x - 420, x1: H.box.min.x + 3, z0: H.box.min.z - 420, z1: H.box.max.z + 420, y: H.heightAt(H.box.min.x + 4, H.midZ) } : null;
         if (main) apron(main.x0, main.x1, main.z0, main.z1, M.apronColor || 0x7d7a6c, main.y);
         const onMain = function (x, z) { return main && x > main.x0 && x < main.x1 && z > main.z0 && z < main.z1; };
+        if (main) bare = onMain;                           // (nothing stands on it: the lens looks from the water, not over it. camera.js clearYaw)
         land = function (x, z) { return onMain(x, z) || (H.land(x, z) && H.heightAt(x, z) > wl + 0.15); };
         groundAt = function (x, z) { return onMain(x, z) ? main.y : Math.max(wl - 0.3, H.heightAt(x, z)); };
       } else {
@@ -703,7 +704,7 @@ function buildMap(id) {
     }
   }
   return {
-    id: id, gap: gap, cx: cx, cz: cz, groundAt: groundAt, relief: relief, wet: wet,
+    id: id, gap: gap, cx: cx, cz: cz, groundAt: groundAt, relief: relief, wet: wet, bare: bare,
     // THE COVER the battle core may ask for (battle/core/host.js): points
     // that hide a man from a threat, props, walls, crests, crater lips
     coverNear: CBZ.battleCover.near, coverFrom: CBZ.battleCover.from,

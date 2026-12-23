@@ -207,8 +207,10 @@
   // NOSE TO DOOR: whoever has stood so for a while backs off two metres, if nobody is behind him -> true while he does
   R.back = function (c, dt) {
     if (!(c._backT > 0)) return false; c._backT -= dt; const s = Math.sin(c.heading), k = Math.cos(c.heading), h = half(c), L = CBZ.cityCars, P = people(), m = 1.1 * dt; c.v = c.vx = c.vz = 0;
-    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.pos || (o.dead && !o._husk)) continue; const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z, a = -(dx * s + dz * k), ho = half(o); if (a > 0 && a < h.l + ho.l + 0.5 && Math.abs(dx * k - dz * s) < h.w + ho.w) { c._backT = 0; return false; } }
-    for (let i = 0; i < P.length; i++) { const dx = P[i].pos.x - c.pos.x, dz = P[i].pos.z - c.pos.z, a = -(dx * s + dz * k); if (a > 0 && a < h.l + 1 && Math.abs(dx * k - dz * s) < h.w + 0.5) { c._backT = 0; return false; } }
+    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.pos || (o.dead && !o._husk)) continue; const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z, a = -(dx * s + dz * k), ho = half(o); if (a > 0 && a < h.l + ho.l + 0.5 && Math.abs(dx * k - dz * s) < h.w + ho.w) { c._backT = 0; c._backH = null; return false; } }
+    for (let i = 0; i < P.length; i++) { const dx = P[i].pos.x - c.pos.x, dz = P[i].pos.z - c.pos.z, a = -(dx * s + dz * k); if (a > 0 && a < h.l + 1 && Math.abs(dx * k - dz * s) < h.w + 0.5) { c._backT = 0; c._backH = null; return false; } }
+    // (on an arc of five metres until he stands along the road again)
+    if (c._backH != null) { const q = Math.atan2(Math.sin(c._backH - c.heading), Math.cos(c._backH - c.heading)); c.heading += clamp(q, -m / 5, m / 5); if (!(c._backT > 0)) c._backH = null; }
     c.pos.x -= s * m; c.pos.z -= k * m; return true;
   };
 

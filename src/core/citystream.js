@@ -1681,6 +1681,14 @@
   CBZ.streamParkColliders = function (rect, cols, plats) {
     jobs.push({ rect: rect, name: "colliders", pure: false, state: "parked", objs: [], cols: cols || [], plats: plats || [] });
   };
+  // what a parked town took out of CBZ.colliders, inside a rectangle: a fight goes on there whether it is drawn or not (battle/mass.js WALLS)
+  CBZ.streamParkedSolids = function (x0, z0, x1, z1, fn) {
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i], r = j.rect;
+      if (j.state !== "parked" || !j.cols || !j.cols.length || (r && (r.minX > x1 || r.maxX < x0 || r.minZ > z1 || r.maxZ < z0))) continue;
+      for (let k = 0; k < j.cols.length; k++) { const c = j.cols[k]; if (c.maxX > x0 && c.minX < x1 && c.maxZ > z0 && c.minZ < z1) fn(c); }
+    }
+  };
   // a pruned LOS blocker rides with the parked job that holds its subtree
   CBZ.streamParkLos = function (top, m) {
     const job = jobOfTop.get(top); if (!job) return;

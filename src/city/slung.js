@@ -5,6 +5,7 @@
    thing one looks for. It hangs where the player's own hangs (muzzle up past the shoulder),
    one mesh a gun, its colours in the corners, the same geometry for all who carry that gun. The frame it is in his hands it is
    not on his back. Past his body the far picture shows it (far_people.js, crowdgpu.js outline()).
+   A rifle is three thousand triangles and a draw of its own: past twenty metres it is four boxes, all of them in one draw.
 
      CBZ.slungGuns()      how many hang on a back now */
 (function(){
@@ -44,14 +45,28 @@
     let q=p._slung;
     if(!q||q.userData.gun!==G.id){if(q&&q.parent)q.parent.remove(q);if(!mat){mat=new THREE.MeshLambertMaterial({vertexColors:true,name:"slung-guns"});mat._shared=true;}q=p._slung=new THREE.Mesh(G.geo,mat);q.name="slung gun";q.scale.setScalar(G.k);q.castShadow=false;q.userData.gun=G.id;if(G.ud&&G.ud.anchors)q.userData.anchors=G.ud.anchors;}
     if(q.parent!==back){back.add(q);seat(q,G,ch);}
-    q.visible=true;if(ON.indexOf(p)<0)ON.push(p);
+    q.userData.box=G.geo.boundingBox;if(ON.indexOf(p)<0)ON.push(p);
+  }
+  // ---- the same from twenty metres: barrel, body, stock and magazine, in the measure of that gun's own box (muzzle at -z)
+  const NEAR=18*18,OUT=21*21,CAP=96;let far=null;const m4=new THREE.Matrix4(),mb=new THREE.Matrix4(),v3=new THREE.Vector3();
+  function farMesh(){
+    const root=C.scene;if(far&&far.parent===root)return far;if(!root)return null;if(!far){const P=[],N=[],K=[],c=new THREE.Color(),bx=(h,x,y,z,w,t,d)=>{const o=new THREE.BoxGeometry(w,t,d).toNonIndexed();o.translate(x,y,z);const a=o.attributes.position.array,n=o.attributes.normal.array;c.setHex(h);for(let i=0;i<a.length;i++){P.push(a[i]);N.push(n[i]);}for(let i=0;i<a.length/3;i++)K.push(c.r,c.g,c.b);o.dispose();};
+      bx(0x17181a,0,.3,-.29,.36,.12,.42);bx(0x222427,0,.27,.07,.7,.36,.34);bx(0x2b2620,0,.12,.38,.55,.36,.24);bx(0x17181a,0,-.2,.01,.45,.6,.1);
+      const o=new THREE.BufferGeometry();o.setAttribute("position",new THREE.Float32BufferAttribute(P,3));o.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));o.setAttribute("color",new THREE.Float32BufferAttribute(K,3));
+      far=new THREE.InstancedMesh(o,new THREE.MeshLambertMaterial({vertexColors:true,name:"slung-guns-far"}),CAP);far.name="slung guns, far";far.count=0;far.visible=false;far.frustumCulled=false;far.castShadow=false;far.userData.dynamic=true;}
+    root.add(far);return far;
   }
   // after the guns of the frame are up or down (actorweapons.js), before the bodies are drawn (96)
   C.onAlways(95.7,dt=>{
     if(g.mode!=="city")return;
-    for(let i=ON.length-1;i>=0;i--){const p=ON[i],q=p._slung;if(q&&calm(p)&&p.char&&q.parent){if(!q.visible)q.visible=true;continue;}if(q)q.visible=false;ON.splice(i,1);}
+    const cam=C.camera&&C.camera.position;let n=0,F=null;
+    for(let i=ON.length-1;i>=0;i--){const p=ON[i],q=p._slung;if(q&&calm(p)&&p.char&&q.parent){
+      const o=p.group,d=o&&cam?(o.position.x-cam.x)**2+(o.position.z-cam.z)**2:0,near=d<(q.visible?OUT:NEAR);if(q.visible!==near)q.visible=near;
+      if(!near&&o&&o.visible!==false&&n<CAP&&(F=F||farMesh())&&q.userData.box){const b=q.userData.box;q.updateWorldMatrix(true,false);v3.set((b.min.x+b.max.x)/2,(b.min.y+b.max.y)/2,(b.min.z+b.max.z)/2);m4.copy(q.matrixWorld).multiply(mb.makeTranslation(v3.x,v3.y,v3.z)).multiply(mb.makeScale(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z));F.setMatrixAt(n++,m4);}
+      continue;}if(q)q.visible=false;ON.splice(i,1);}
+    if(far){if(far.count!==n){far.count=n;far.visible=n>0;}if(n)far.instanceMatrix.needsUpdate=true;}
     if((t-=dt)>0)return;t=.3;
-    for(const L of [C.cityPeds,C.cityCops])if(L)for(let i=0;i<L.length;i++){const p=L[i];if(p&&p.armed&&p.char&&p.group&&p.group.visible!==false&&!(p._slung&&p._slung.visible&&ON.indexOf(p)>=0)&&calm(p))hang(p);}
+    for(const L of [C.cityPeds,C.cityCops])if(L)for(let i=0;i<L.length;i++){const p=L[i];if(p&&p.armed&&p.char&&p.group&&p.group.visible!==false&&!(p._slung&&ON.indexOf(p)>=0)&&calm(p))hang(p);}
   });
   C.slungGuns=()=>ON.length;
 })();

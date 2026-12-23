@@ -252,6 +252,10 @@
     const n = Math.round((CBZ.game.cash || 0) * 0.85); if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(-n); g.c.purse = (g.c.purse || 0) + n;
     if (CBZ.sfx) CBZ.sfx("coin"); say(flagger(g), n > 40 ? "We'll take all of it, then." : "Nothing? Then walk home and tell them."); event("robbed", { group: g.id, n: n });
     T0.pass = T0.t + 300; T0.camps.forEach(function (c) { c.pass = T0.pass; }); g.toll = null; g.done = T0.t;
+    // and what is in the back of it: half a dozen crates, carried over by hand, set down behind their block. There they stand (src/frontier/roadmen.js)
+    const F = CBZ.frontier, car = CBZ.player.driving && CBZ.player._vehicle, two = (g.men || []).filter(function (p) { return p && !p.dead; }).slice(0, 2), b = blockAt(g);
+    if (F && F.carryOff && car && b && two.length && CBZ.loads.inCar(car).length) { const r = b.h != null ? { x: Math.cos(b.h), z: -Math.sin(b.h) } : { x: 1, z: 0 }, at = two.map(function (p) { return p._post ? { x: p._post.x, z: p._post.z } : null; });
+      say(two[0], "And the crates. Out with them."); F.carryOff(two, car, { x: b.x + r.x * 7.5, z: b.z + r.z * 7.5 }, 6, function () { two.forEach(function (p, i) { const q = p._stand || at[i]; if (p._post && q) { p._post.x = q.x; p._post.z = q.z; } }); }); }
   }
   function tollStep(g, dt) {
     const P = you(), b = blockAt(g), d = dist(P, b), car = CBZ.player.driving && CBZ.player._vehicle, v = car ? Math.abs(car.v || 0) : 0, man = flagger(g);

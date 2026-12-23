@@ -255,7 +255,7 @@
     if (CBZ.ragdollPin) {
       // re-issued every frame with a short `until` so the hold lapses by itself
       // the instant this medic stops asking (killed mid-carry, van despawned).
-      try { pinned = CBZ.ragdollPin(b, { point: "torso", at: carryAnchor(m), until: 0.6, stiff: 1 }); } catch (e) { pinned = false; }
+      try { pinned = CBZ.ragdollPin(b, { point: "torso", at: carryAnchor(m), until: 0.6, stiff: 1, pull: 1.7 }); } catch (e) { pinned = false; }
     }
     if (!pinned) {
       // no verlet slot available — carry it the cheap way (the pre-existing

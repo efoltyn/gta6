@@ -266,6 +266,9 @@
     // On-foot/mode cards stay reachable on [?] and never auto-pop (except
     // survival's "island" card, which pops once and fades on first key).
     if (now === "foot" || now === "pax" || now === "escape" || now === "gungame" || now === "sharksim") { seen[now] = true; return; }
+    // A CAR ON A PHONE NEEDS NO CARD: GAS, BRAKE, LEFT, RIGHT, HORN stand on the buttons themselves, and the
+    // card stood over the road, the radar and half of them, in the Racer's first lap too (page, r67/race).
+    if (now === "drive" && isTouch()) { seen[now] = true; return; }
     C.show(now);
   });
 

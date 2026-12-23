@@ -140,9 +140,11 @@
     const range = sign ? sign.range : (o && o.range) || 70;
     if (d > range) return null;
     if (d > 12 && duneBetween(ped.pos.x, (ped.pos.y || 0) + 1.6, ped.pos.z, p.x, (p.y || 0) + (sign && sign.why === "dust" ? 3.2 : 1.2), p.z)) return null;
-    if (!CBZ.brain || !CBZ.brain.sees) return { why: sign ? sign.why : "seen", d: d };
-    const q = sign ? { range: range, light: ALWAYS, fovHalf: PI * 0.75 } : { range: range, fovHalf: o && o.wide ? PI : undefined };
-    return CBZ.brain.sees(ped, a, q) ? { why: sign ? sign.why : "seen", d: d } : null;
+    /* (they asked CBZ.brain.sees, which is not there: it is brain.perception.sees. So nobody in a camp had eyes and everybody had second sight:
+       whoever was within seventy-five metres was seen, by night, through the wall of wrecks, by a man with his back to him) */
+    const eyes = CBZ.brain && CBZ.brain.perception && CBZ.brain.perception.sees; if (!eyes) return { why: sign ? sign.why : "seen", d: d };
+    const q = sign ? { range: range, light: ALWAYS, fovHalf: PI * 0.75 } : { range: range, fovHalf: o && o.wide ? PI : o && o.half };
+    return eyes(ped, a, q) ? { why: sign ? sign.why : "seen", d: d } : null;
   }
 
   // ---- THE ROADS -----------------------------------------------------------------
@@ -313,14 +315,16 @@
     c.covers.forEach(function (q) {
       if (c.men.some(function (o) { return o !== m && o.cover === q && o.alive && o.ped; })) return;
       const from = m.tent || ped.pos; let d = Math.hypot(q.x - from.x, q.z - from.z); if (!clear(c, from.x, from.z, q.x, q.z)) d += 9;
-      if (c.foe && c.foe.pos) { const fx = c.foe.pos.x - c.x, fz = c.foe.pos.z - c.z, L = Math.hypot(fx, fz) || 1; d -= ((q.x - c.x) * fx + (q.z - c.z) * fz) / L * 0.7; }   // (the side he is on)
+      const sd = c.foe && c.foe.pos || c.side; if (sd) { const fx = sd.x - c.x, fz = sd.z - c.z, L = Math.hypot(fx, fz) || 1; d -= ((q.x - c.x) * fx + (q.z - c.z) * fz) / L * 0.7; }   // (the side he is on)
       if (d < bd) { bd = d; best = q; }
     });
     m.cover = best; if (best) send(c, m, best, { kind: "guard", radius: 1.2, leash: 26 });
   }
-  function raise(c, foe, why) {
+  // (`at`: where it banged, when nobody knows who it was)
+  function raise(c, foe, why, at) {
     const fresh = !c.up;
-    c.up = true; c.upT = S.t; c.wary = S.t + 420; if (foe) { c.foe = foe; c.seenT = S.t; if (foe.pos) { c.seenX = foe.pos.x; c.seenZ = foe.pos.z; } }
+    c.up = true; c.upT = S.t; c.wary = S.t + 420; if (foe) { c.foe = foe; c.seenT = S.t; if (foe.pos) { c.seenX = foe.pos.x; c.seenZ = foe.pos.z; } } else if (at) { c.seenX = at.x; c.seenZ = at.z; }
+    const side = foe && foe.pos || at; if (fresh) c.side = side ? { x: side.x, z: side.z } : null;
     if (!fresh) return false;
     c.why = why || "seen"; c.warn = 0;
     c.men.forEach(function (m) { if (m.ped) alarm(c, m); });
@@ -374,7 +378,7 @@
       const m = c.men[c.eye = (c.eye + 1) % c.men.length], ped = m.ped;
       if (!ped || ped.dead || ped.asleep) continue;
       n++;
-      const q = P && sees(ped, you, { range: /^look/.test(m.at || "") ? 130 : 75, wide: c.up || c.warn > 0 });
+      const q = P && sees(ped, you, { range: /^look/.test(m.at || "") ? 130 : 75, wide: c.up && !!c.foe || c.warn > 0, half: c.up ? undefined : AT[m.at] === "tend" ? 0.55 : /^sit/.test(m.at || "") ? 0.8 : undefined });      // (a man at his radio looks at his radio. And woken by a bang, with nobody seen, they look out over the bags, each his own way, and not round behind them)
       if (q) { saw = q; c.by = m; c.seenT = S.t; c.seenX = P.x; c.seenZ = P.z; break; }
     }
     if (c.up) {

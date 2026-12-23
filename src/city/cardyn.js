@@ -433,7 +433,9 @@
       if (drive === 0 && vx !== 0 && nvx * vx < 0) nvx = 0;
       let nvy = vy + (Fy - vx * r) * h;
       let nr = r + (Mz / P.k2) * h;
-      const wDyn = air ? 1 : sstep(KIN_V0, KIN_V1, avx);
+      // (at a crawl, whichever way it goes: a car sliding broadside has no speed along its nose, and by that alone it was
+      // standing. Every spin stopped dead at a quarter turn: 100 mph to 7 in one frame, 106 g)
+      const wDyn = air ? 1 : sstep(KIN_V0, KIN_V1, Math.max(avx, Math.abs(vy) - Math.abs(r) * P.b));
       if (wDyn < 1) {
         // below KIN_V1 the wheels roll where they point: yaw from wheelbase
         // geometry (turning circle = L / tan(lock)); lateral speed of a car
@@ -452,8 +454,10 @@
       S.axF += (Fx - S.axF) * Math.min(1, h * P.wP * 1.05);   // the weight comes forward as the nose goes down, not before
       S.ltv += (P.wR * P.wR * ((air ? 0 : Fy) * P.h * 2 / (G * P.t) - S.lt) - 2 * P.zR * P.wR * S.ltv) * h; S.lt += S.ltv * h;
     }
-    if (S.vx > P.top * 1.02) S.vx = P.top * 1.02;
-    if (S.vx < -REV_MAX) S.vx = -REV_MAX;
+    // faster than its own engine takes it (down a hill, or a rocket pushes): nothing holds it there, the air brings it
+    // back. (It was held at that speed in the same frame, and a rocket burned against a wall at 111 mph)
+    const most = P.top * 1.02; if (S.vx > most) S.vx = In.push > 0 ? Math.min(S.vx, Math.max(most, In.push)) : Math.max(most, S.vx - (2.5 + 0.00055 * S.vx * S.vx) * dt);
+    // (backwards there is no such stop: the engine drives it no faster than REV_MAX, a car that has spun round slides as fast as it came)
     // settle to a true stop instead of creeping on float dust
     if (!air && drive === 0 && Math.abs(S.vx) < 0.05 && Math.abs(S.vy) < 0.05) { S.vx = 0; S.vy = 0; S.r *= 0.5; }
     S.ax = axSum / n; S.ay = aySum / n;

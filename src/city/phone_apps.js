@@ -666,6 +666,17 @@
       const PS = CBZ.presidentStaff;
       const job = function (k, label) { return { id: "vp-" + k, label: label, run: function () { const r = PS.vpTask(k); return r && r.ok ? { ok: true, line: r.line } : { ok: false, why: (r && r.line) || "Not today." }; } }; };
       const ch = PS && PS.vpTask ? [job("speak", "Speak for me"), job("hill", "Work Congress")] : [];
+      // HE RINGS THEM for you: three names of the hour, not the list of thirty (city/president_rings.js)
+      const RG = CBZ.presidentRings, T3 = Meet();
+      if (RG && T3) ch.unshift({ id: "getme", label: "Get me somebody", run: function () {
+        const L = RG.three(); if (!L.length) return { ok: false, why: "There is nobody left to ask today." };
+        return { ok: false, pending: true, why: "Who do you want? They can say no.", choices: L.map(function (P) { return { id: "get:" + P.id, label: RG.label(P), run: function () {
+          const o = summon(P.id), r = o ? o.run() : null; if (!r) return { ok: false, why: "Nobody picks up." };
+          const said = (r.line || r.why || ""), q = said ? "\"" + said + "\" " : "";
+          if (r.pending) return Object.assign(r, { why: q + "What do I say?" });
+          return { ok: r.ok, line: q + RG.relay(P, { verdict: r.meeting }), why: q + RG.relay(P, { verdict: r.meeting }) };
+        } }; }) };
+      } });
       if (st >= 1 && ch.length) ch.push(job("street", "Calm the street"));
       return { line: (PS && PS.vpOpinion && PS.vpOpinion()) || "Yes?", choices: ch.concat([resign("vp")]) };
     }

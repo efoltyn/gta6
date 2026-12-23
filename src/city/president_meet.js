@@ -89,7 +89,7 @@
     return {
       approval: Math.round(rec.approval != null ? +rec.approval : 50), scandal: +p.scandal || 0,
       treasury: +rec.treasury || 0, tax: rec.taxRate != null ? +rec.taxRate : 0.1,
-      hour: hour(), day: day(), auth: auth, enemy: enemy(),
+      hour: hour(), day: day(), auth: auth, enemy: enemy(), held: st.beganDay != null ? day() - st.beganDay : 99,
       impeachIn: st.impeachDay != null ? Math.max(0, st.impeachDay - day()) : null,
       party: con ? con.presParty : null, congress: con,
       danger: !!(storm || safe(function () { return CBZ.presidentOffice.shut(); }, null) || (lock && lock.active) || (st.threat && st.threat.armed)),
@@ -316,6 +316,7 @@
     press: "I'm on air. I'll be there at {h}.", envoy: "My day is full. {H} suits us.", met: "I'm at work. I could come at {h}.",
   };
   const NO = {
+    first: { all: "You've had that chair since this morning. Ask me when you've done something with it." },
     danger: { all: "There's shooting at your gate. I'm not driving into that.", staff: "They won't let me through the gate, {s}." },
     vote: { all: "They vote on you in {d}. I can't be seen in that room.", vp: "They vote on you in {d}. If I walk in there, I'm part of it." },
     war: { all: "We are at war. Send your surrender and I'll read it." },
@@ -335,7 +336,7 @@
     crowd: { all: "Come out here and say it to all of us." },
   };
   const WHY = { deed: "What happened to others was cited", danger: "Shots were reported near the gate", vote: "Congress is about to vote on removing the President", war: "The two countries are at war", trap: "Others were detained in that office",
-    afraid: "Fears of being detained were cited", numbers: "The President's approval was cited", threat: "Threats by the President were cited", waited: "", broke: "A broken promise was cited", refused: "", scene: "", hate: "" };
+    afraid: "Fears of being detained were cited", numbers: "The President's approval was cited", first: "The President had held the office for one morning", threat: "Threats by the President were cited", waited: "", broke: "A broken promise was cited", refused: "", scene: "", hate: "" };
   const SENDS = { gang: { title: "Lieutenant", line: "I don't go to your house. My cousin will hear you out." }, biz: { title: "Company lawyer", line: "I'll send my lawyer. She speaks for me." },
     envoy: { title: "Embassy counsellor", line: "I'm not available. My deputy will come." }, sen: { title: "Senate aide", line: "I can't come myself. My chief aide will." }, gov: { title: "Lieutenant Governor", line: "I'll send my lieutenant governor." },
     rival: { title: "Campaign manager", line: "You can talk to my campaign manager." } };
@@ -343,7 +344,7 @@
     o = o || {};
     const T = lastTrap(), hw = hourWord(o.at || 0);
     return String(t).replace(/\{s\}/g, sir()).replace(/\{n\}/g, String(W.approval)).replace(/\{h\}/g, hw).replace(/\{H\}/g, hw.charAt(0).toUpperCase() + hw.slice(1))
-      .replace(/\{who\}/g, T ? surname(T.name) : "The last one").replace(/\{dead\}/g, o.dead || "them").replace(/\{d\}/g, W.impeachIn != null && W.impeachIn > 1 ? W.impeachIn + " days" : W.impeachIn === 0 ? "a few hours" : "a day");
+      .replace(/\{who\}/g, T ? surname(T.name) : "The last one").replace(/\{dead\}/g, o.dead || "them").replace(/\{d\}/g, CBZ.paceWords ? CBZ.paceWords(W.impeachIn || 0, true) : "a few hours");
   }
   function lineOf(T, kind) { const v = T[kind] || T.all; return Array.isArray(v) ? v : [v]; }
   function held(gid) { return safe(function () { return Pol().held().filter(function (x) { return x.gang === gid; })[0] || null; }, null); }
@@ -388,7 +389,7 @@
       const dt = why === "deed" ? deeds(P).top : null;
       const a = out("no", why, fill(ls[hash(P.id + W.day) % ls.length], W, dt ? { dead: dt.name ? surname(dt.name) : dt.gender === "f" ? "that woman" : "that man" } : null));
       // a refusal by somebody the country knows gets out, when he has a reason to let it
-      if (P.notable >= 0.6 && P.kind !== "gang" && (L < 42 || why === "vote" || why === "numbers") && m.news !== W.day)
+      if (P.notable >= 0.6 && P.kind !== "gang" && (L < 42 || why === "vote" || why === "numbers" || why === "first") && m.news !== W.day)
         a.headline = { h: (P.title ? P.title.replace(/^News One /, "") + " " : "") + P.name + " refuses to meet the President", sub: WHY[why] || "" };
       return a;
     };
@@ -415,6 +416,8 @@
       if (P.kind === "gang" && !(m.wrong === "broke" && W.day - m.wrongDay < 20)) { const p = price(P, W); return out("price", "afraid", p.line, { price: p }); }
       return no("afraid");
     }
+    // the one who leads the other side does not run to a man who has held it for an hour (the first twenty minutes of a term)
+    if ((P.rival || P.kind === "rival") && W.held >= 0 && W.held < 8) return no("first");
     // you did something to him, and he has not forgotten it
     if (m.wrong && W.day - m.wrongDay < 5 && L < 45) return no(m.wrong);
     // a vote on removing you: nobody in Congress wants to be in the picture

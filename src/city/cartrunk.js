@@ -67,7 +67,7 @@
   }
   function sfxAt(n, x, z, o) { if (CBZ.sfxAt) { try { CBZ.sfxAt(n, x, z, o); } catch (e) {} } }
 
-  const _v = new THREE.Vector3(), _m = new THREE.Matrix4();
+  const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
   function toWorld(car, lx, ly, lz, out) {
     const f = frameOf(car); if (!f) return null;
     f.updateWorldMatrix(true, false);
@@ -220,6 +220,7 @@
     const from = toLocal(car, gw.x, gw.y, gw.z, new THREE.Vector3());
     const V = CBZ.verbs, S = V && V.sessionOf ? V.sessionOf(p) : null;
     if (S && S.cancel) { try { S.cancel(); } catch (e) {} }
+    if (CBZ.rigEase) CBZ.rigEase(p.char, p.group);           // (off the shoulder as he hung there: he curls up on the way in)
     if (CBZ.bodyFall && CBZ.bodyFall.active && CBZ.bodyFall.active(p) && CBZ.bodyFall.clear) CBZ.bodyFall.clear(p);
     const a = anchorFor(T, st.peds.length, p.char);
     p._seatHold = true;
@@ -266,15 +267,21 @@
     let at = opts.at || null;
     if (!at && T) { const w = toWorld(car, T.stand.x + (Math.random() - 0.5) * 0.6, 0, T.stand.z - 0.2); if (w) at = { x: w.x, z: w.z }; }
     if (!at) at = { x: (car.pos && car.pos.x) || p.pos.x, z: (car.pos && car.pos.z) || p.pos.z };
-    if (p.char) { p.char.lying = null; p.char.sitting = false; }
+    const limp = !!p.char && !!p.group && (p.dead || !awake(p));
+    const held = !!p._trunkOutTw, wp = limp ? new THREE.Vector3() : null, wq = limp ? new THREE.Quaternion() : null;
+    if (limp) { p.group.updateWorldMatrix(true, true); p.group.matrixWorld.decompose(wp, wq, _s); }
+    else if (p.char) { p.char.lying = null; p.char.sitting = false; }
     p._trunkTw = null; p._trunkOutTw = null;
     if (CBZ.cityUnseat) { try { CBZ.cityUnseat(p, { x: at.x, z: at.z, ground: true, state: p.dead ? "dead" : "walk" }); } catch (e) {} }
     else if (CBZ.npcLife && CBZ.npcLife.detach) CBZ.npcLife.detach(p, { state: p.dead ? "dead" : "walk" });
     if (p.group) {
-      const yaw = car.heading != null ? car.heading + Math.PI : p.group.rotation.y;
-      // a body comes out lying on its side; a living man on his feet
-      p.group.rotation.set(0, yaw, p.dead ? Math.PI / 2 : 0);
-      if (p.dead && p.pos) { p.pos.y += 0.15; p.group.position.copy(p.pos); }
+      if (limp) {
+        // as he lay in it, a hand over the road: the body falls from there (below)
+        const y = p.group.position.y + 0.42;
+        if (held) p.group.position.set(wp.x, Math.max(y, wp.y), wp.z); else p.group.position.y = y;
+        p.group.quaternion.copy(wq);
+        if (p.pos && p.pos !== p.group.position) p.pos.copy(p.group.position);
+      } else p.group.rotation.set(0, car.heading != null ? car.heading + Math.PI : p.group.rotation.y, 0);
       p.group.scale.setScalar(1);
       p.group.visible = true;
     }
@@ -288,10 +295,18 @@
       if (CBZ.cityRestrain && CBZ.cityRestrain.release) { r.state = "cuffed"; r.vehicle = null; r.trunk = false; if (r.loose) CBZ.cityRestrain.release(p, { silent: true }); }
       else p.restraint = null;
     }
-    if (p.dead) return true;
-    if (!awake(p)) {
-      // out cold: he is laid on the road where he was lifted out
-      if (CBZ.body && CBZ.body.hit) { try { CBZ.body.hit(p, { dir: { x: 0, z: 0 }, force: 0.5, knockdown: Math.max(1.5, p.ko || 0) }); } catch (e) {} }
+    if (limp) {
+      /* HE COMES OUT LIMP: the one body solver takes him in the pose he had in there and lets go of him over the road.
+         (He was stood on his side like a plank, half into the tarmac, and handed to nobody: the dead man you lifted
+         out of a boot thrashed there, arms through half a turn a frame, for as long as you looked.) */
+      let took = false;
+      try { took = !!(CBZ.ragdollTake && CBZ.ragdollTake(p, { vx: 0, vy: 0, vz: 0 })); } catch (e) { took = false; }
+      p.char.lying = null; p.char.sitting = false;
+      if (!took && CBZ.bodyFall) {
+        if (CBZ.rigEase) CBZ.rigEase(p.char, p.group, true);
+        p.group.rotation.set(0, p.group.rotation.y, 0);
+        if (CBZ.bodyFall.start(p, { dead: !!p.dead, hold: true, force: 0, alreadyLying: true })) CBZ.bodyFall.tick(p, 1e-4);
+      }
       return true;
     }
     p.controlled = false;
@@ -315,7 +330,7 @@
     if (up && p.char) p.char.lying = null;
     p._trunkOutTw = { t: 0, up: up, opts: opts || {},
       from: { x: a.x, y: a.y, z: a.z, roll: a.roll || 0 },
-      to: { x: T.stand.x + 0.45, y: 0, z: T.stand.z + 0.1, roll: up ? 0 : Math.PI / 2 } };
+      to: { x: up ? T.stand.x + 0.45 : a.x, y: up ? 0 : 0.5, z: T.stand.z + 0.1, roll: up ? 0 : a.roll || 0 } };
     return true;
   }
   function spill(car) {
@@ -395,7 +410,6 @@
           rec.anchor.y = ow.from.y + (ow.to.y - ow.from.y) * e + Math.sin(Math.PI * u) * 0.35;
           rec.anchor.roll = ow.from.roll + (ow.to.roll - ow.from.roll) * e;
           if (u >= 1) {
-            p._trunkOutTw = null;
             const w = toWorld(car, ow.to.x, 0, ow.to.z, new THREE.Vector3());
             out(p, Object.assign({}, ow.opts, { at: w ? { x: w.x, z: w.z } : null }));
           }
@@ -604,7 +618,7 @@
     // a duffel on your shoulder: the bag's own card owns the trunk then
     // ([K] opens the lid and puts it in, city/interact.js), and an [E] pin
     // here would fight that card's [E] "Put down" for the same key
-    if (CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) return;
+    if (CBZ.cashBags && CBZ.cashBags.full && CBZ.cashBags.full()) return;
     const hit = nearestTrunk(P.pos.x, P.pos.y, P.pos.z, TRUNK_REACH);
     if (!hit) return;
     const car = hit.car, T = hit.T;

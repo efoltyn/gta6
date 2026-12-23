@@ -87,7 +87,9 @@
     bench(T,o){for(const s of [-1,1])for(const z of [-.16,.16])T.box("timber",s*.72,.21,z,.08,.42,.08);for(const z of [-.13,.04,.2])T.box("plank",0,.44,z,1.7,.045,.15);for(const y of [.68,.86])T.box("plank",0,y,-.22,1.7,.12,.04,0,-.12);for(const s of [-1,1])T.box("timber",s*.72,.67,-.235,.07,.54,.05,0,-.12);T.solid(.85,.26,.45);
       const f=o.ry;o.seats=[-.42,.42].map(a=>{const p=T.w(a,.05);return C.propRegisterSeat?.(o.x0+p.x,0,o.z0+p.z,f,"bench",null,{cushion:.46,floorBelow:0});});return 1.5;},
     // the board everybody reads: shifts, a lost dog, wages
-    board(T){for(const s of [-1,1])T.box("timber",s*.9,1.05,0,.1,2.1,.1);T.box("plankB",0,1.45,0,1.8,1.0,.05);T.box("timber",0,2.12,.05,2.1,.06,.36,0,.2);[[-.55,1.62,.3,.4],[-.1,1.5,.34,.46],[.38,1.68,.26,.3],[.62,1.32,.28,.36],[-.5,1.2,.24,.28]].forEach(([a,y,w,h],i)=>T.box(i%2?"paper":"paperB",a,y,.032,w,h,.006,0,0,(i-2)*.035));T.solid(.95,.1,2);return 1.4;},
+    board(T,o){for(const s of [-1,1])T.box("timber",s*.9,1.05,0,.1,2.1,.1);T.box("plankB",0,1.45,0,1.8,1.0,.05);T.box("timber",0,2.12,.05,2.1,.06,.36,0,.2);[[-.55,1.62,.3,.4],[-.1,1.5,.34,.46],[.38,1.68,.26,.3],[.62,1.32,.28,.36],[-.5,1.2,.24,.28]].forEach(([a,y,w,h],i)=>T.box(i%2?"paper":"paperB",a,y,.032,w,h,.006,0,0,(i-2)*.035));T.solid(.95,.1,2);if(o&&F.tradeBoard)F.tradeBoard(o,T.w(0,.05));return 1.4;},
+    // what this town makes, on two pallets by the road, and what a crate of it costs (the crates: goods.js)
+    stock(T,o){for(const s of [-.7,.7]){for(const q of [-.5,0,.5])T.box("timber",s+q,.05,0,.1,.1,1.0);for(const z of [-.4,-.13,.13,.4])T.box(z>0?"plank":"plankB",s,.115,z,1.24,.03,.2);}T.box("timber",1.62,.95,-.1,.09,1.9,.09);T.solid(1.35,.52,.5);if(F.tradeStand)F.tradeStand(o,T.w(0,0),T.w(1.62,-.03));return 1.8;},
     // a kennel, and the dog whose it is
     kennel(T,o){T.box("plankB",0,.4,0,.9,.72,1.1);T.box("dark",0,.32,.556,.42,.52,.01);for(const s of [-1,1])T.box("tin",s*.27,.86,0,.68,.04,1.24,0,0,-s*.55);T.cyl("steel",.75,.06,.7,.13,.1,10);T.solid(.45,.55,1);const p=T.w(0,1.5);(C.cityDogSpawnRequests||(C.cityDogSpawnRequests=[])).push({x:o.x0+p.x,z:o.z0+p.z,breed:o.n%2?"shepherd":"pit",role:"guard",homeRadius:6,soft:false});return 1.6;},
     // a mast with a lamp, the only light at the far end
@@ -151,16 +153,16 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={skis:1.8,snowman:1,crushed:2.7,logs:3.4,fire:2,plough:5.1,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
+    const SIZE={stock:2.05,skis:1.8,snowman:1,crushed:2.7,logs:3.4,fire:2,plough:5.1,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;
     // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
     for(const [cx,cz] of D.camps||[]){
       const X=x0+cx,Z=z0+cz,o={A,x0,z0,n:n++,ry:0,snow};mine.push({x:X,z:Z,r:4.9});THINGS.fire(thing(K,cx,cz,0),o);
       for(const [what,r,far,want] of [["shanty",1.9,7.0,2],["junk",1.5,6.7,1],["tyres",1.3,6.5,1]])for(let k=0,put=0;k<48&&put<want;k++){const a=(k*.31+H(X,Z,0x81+r*10)*TAU)%TAU,x=X+Math.cos(a)*far,z=Z+Math.sin(a)*far;if(!free(x,z,r))continue;mine.push({x,z,r});THINGS[what](thing(K,x-x0,z-z0,Math.atan2(X-x,Z-z)),{A,x0,z0,n:n++,ry:0,snow});put++;}
     }
-    for(const q of D.life||[]){
+    for(const q of (D.life||[]).concat(F.tradeLife?F.tradeLife(town.id,lay):[])){
       const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
-      if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow};mine.push({x:p.x,z:p.z,r});
+      if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow,town:town.id};mine.push({x:p.x,z:p.z,r});
       THINGS[what](thing(K,p.x-x0,p.z-z0,ry),o);if(tag)spots[tag]={x:p.x,z:p.z,ry,seats:o.seats};
     }
     // ---- round every house: wood by the wall, washing, a dog (its fence comes with it: city/house_yard.js)
@@ -189,13 +191,14 @@
     // ---- who is about
     const post=(id,x,z,face,o)=>C.cityStaffPost&&C.cityStaffPost(Object.assign({venue:"frontier"+town.id,id:"frontier"+town.id+":"+id,x,z,face,near:150,far:260},o));
     if(C.cityStaffVenue)C.cityStaffVenue("frontier"+town.id,{stations:(D.people||[]).length+2,note:"the people about in "+town.name});
-    (D.people||[]).forEach((q,i)=>{
+    (D.people||[]).concat(F.tradePeople?F.tradePeople(town.id):[]).forEach((q,i)=>{
       const [tag,a,b,job,o]=q;let p=spots[tag];
       if(!p&&tag.startsWith("door:")){const l=lay.lots.find(l=>l.pick&&l.pick.name.toLowerCase().includes(tag.slice(5)));if(l)p={x:l.door.x,z:l.door.z,ry:Math.atan2(l.door.nx,l.door.nz)};}
       if(!p&&D[tag])p={x:x0+D[tag].x,z:z0+D[tag].z,ry:0};if(!p)return;
       const co=Math.cos(p.ry),si=Math.sin(p.ry),x=p.x+a*co+b*si,z=p.z-a*si+b*co,seat=o&&o.sit!=null&&p.seats?p.seats[o.sit]:null,face=o&&o.face!=null?p.ry+o.face:Math.atan2(p.x-x,p.z-z);
-      const id=town.id+":"+i,l=tag.startsWith("door:")&&lay.lots.find(l=>l.pick&&l.pick.name.toLowerCase().includes(tag.slice(5))),who=F.localPlan?F.localPlan(id,{id,town:town.id,job,tag,kind:l?l.pick.shopKind:null}):null;
-      post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,alive:who?()=>F.localOn(id):null,after:who?p=>F.local(p,who):null,opts:F.same("local:"+id,Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts))});
+      const id=town.id+":"+(tag==="stock"?"stock":i),l=tag.startsWith("door:")&&lay.lots.find(l=>l.pick&&l.pick.name.toLowerCase().includes(tag.slice(5))),who=F.localPlan?F.localPlan(id,{id,town:town.id,job,tag,kind:l?l.pick.shopKind:null}):null;
+      const made=post(tag==="stock"?"stock":i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,alive:who?()=>F.localOn(id):null,after:who?p=>F.local(p,who):null,opts:F.same("local:"+id,Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts))});
+      if(tag==="stock"&&F.tradeAt&&F.tradeAt[town.id])F.tradeAt[town.id].post=made;
     });
     // ---- and somebody at his own door of an evening, arms folded, looking who comes by: one a town, two in a big one (locals.js: after a while he says good evening)
     const own=lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home"&&!l.grand).sort((a,b)=>H(a.cx,a.cz,0x91)-H(b.cx,b.cz,0x91));
