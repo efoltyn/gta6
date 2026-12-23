@@ -66,7 +66,6 @@
     if(n===3&&!rec.first)return["Back again. Good.","You again. That is how I like it.",hail(h)+" The same as last time?"][(rec.k||0)%3];
     if(n===3)return[hail(h)+" "+rec.first+", since we keep meeting.","You are about a good deal. "+rec.first+".",rec.first+" is the name. You have a face one remembers."][(rec.k||0)%3];
     const K=heard();for(const [id,t,on,line] of NEWS)if(t===town&&(K[id]||0)<2&&!(rec.told||"").includes(id)&&on()){K[id]=(K[id]||0)+1;rec.told=(rec.told||"")+" "+id;return line;}
-    if(F.localCold&&F.localCold(town))return"";                                                        // (they have seen what he carried: fifth.js)
     const L=TALK[town]||[],k=rec.t||0;if(k<L.length){rec.t=k+1;return L[(k+(rec.k||0))%L.length];}return hail(h);
   };
   // the shop he robbed in this town, by its own ledger (city/racket.js), or null
