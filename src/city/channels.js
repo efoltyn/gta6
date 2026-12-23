@@ -34,6 +34,7 @@
   // ---------------------------------------------------------------- what a story is about
   function sayOf(s) { const sub = s.sub && s.sub !== s.h ? s.sub : ""; return say(s.h) + "." + (sub ? " " + say(sub) + "." : ""); }
   function ago(s) { if (s == null || s.t == null) return ""; const a = News().age(s); return a < 90 ? "Just now" : a < 3600 ? Math.round(a / 60) + " minutes ago" : "Earlier today"; }
+  function whereWhen(p, a) { return p && a ? p + ", " + a.charAt(0).toLowerCase() + a.slice(1) : p || a; }
   function placeName(s) { return s.place || s.at && Air() && Air().name(s.at.x, s.at.z) || News().world.here() || News().world.home().name || ""; }
   /* THE PERSON IN IT: given (a ped, a name, a look), or the one its words name,
      when he is somebody who lives here */
@@ -104,7 +105,7 @@
   /* The strip is longer than its window by as much again: when its first sentence has gone
      by it is written anew at leisure (inkStrip, with the canvas over it), and until then the window goes on along the old one. */
   function crawlStrip(e) {
-    const Q = ND.strip || (ND.strip = (function () { const cv = document.createElement("canvas"); cv.width = 1152; cv.height = BAR.h; cv._cbzRead = "board"; const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { cv: cv, ctx: cv.getContext("2d"), tex: t }; })());
+    const Q = ND.strip || (ND.strip = (function () { const cv = document.createElement("canvas"); cv.width = 1152; cv.height = BAR.h; cv._cbzRead = "board"; const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { cv: cv, ctx: K.pen(cv), tex: t }; })());
     ND.crawl.feed(crawlOf(e.t)); ND.crawl.step(e.dt); Q.want = !Q.done || ND.crawl.gone > 0 || e.t - Q.at > 60;
     if (ND.crawl.x + ND.crawl.gone > 1152 - BAR.w - 40) inkStrip(e);                 // (nobody came to it in time)
     return Object.assign({ tex: Q.tex, long: 1152, at: ND.crawl.x + ND.crawl.gone }, BAR);
@@ -120,9 +121,9 @@
     K.font(c, 800, 16); const tw = c.measureText(tag).width + 24; c.fillStyle = hue; c.fillRect(x, y - 23, tw * p, 23); if (p > 0.6) K.words(c, tag, x + 12, y - 11);
     if (brk && a < 6) { const q = (a * 0.8) % 1.6 * tw; const gr = c.createLinearGradient(x + q - 30, 0, x + q + 30, 0); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); c.save(); c.beginPath(); c.rect(x, y - 23, tw, 23); c.clip(); c.fillStyle = gr; c.fillRect(x, y - 23, tw, 23); c.restore(); }
     c.fillStyle = "rgba(250,251,253,.97)"; c.fillRect(x, y, w * p, 38); c.fillStyle = hue; c.fillRect(x, y, 6, 38);
-    const q = K.fit(c, say(s.h), w - 34, 800, 28, 19); c.save(); c.beginPath(); c.rect(x, y, w * p, 38); c.clip(); K.words(c, q.s, x + 18, y + 20, INK); c.restore();
+    const q = K.fit(c, say(s.h), w - 34, 800, 28, 16); c.save(); c.beginPath(); c.rect(x, y, w * p, 38); c.clip(); K.words(c, q.s, x + 18, y + 20, INK); c.restore();
     c.fillStyle = "rgba(8,18,42,.93)"; c.fillRect(x, y + 38, w * p2, 24);
-    const sub = o.sub || say(s.sub || "") || [placeName(s), ago(s)].filter(Boolean).join(", "); const u = K.fit(c, sub, w - 34, 600, 17, 13); c.save(); c.beginPath(); c.rect(x, y + 38, w * p2, 24); c.clip(); K.words(c, u.s, x + 18, y + 50.5, "#dce6f7"); c.restore();
+    const sub = o.sub || say(s.sub || "") || whereWhen(placeName(s), ago(s)); const u = K.fit(c, sub, w - 34, 600, 17, 13); c.save(); c.beginPath(); c.rect(x, y + 38, w * p2, 24); c.clip(); K.words(c, u.s, x + 18, y + 50.5, "#dce6f7"); c.restore();
     c.restore();
   }
   // (live is what is going on; what is over is a picture of where it was)
@@ -134,7 +135,7 @@
   }
   // the picture beside the anchor
   function* beside(c, s, e, x, y, w, h) {
-    c.save(); c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = 16; c.shadowOffsetY = 5; c.fillStyle = "#0b1a38"; c.fillRect(x, y, w, h); c.restore();
+    for (let i = 6; i > 0; i--) { c.fillStyle = "rgba(0,0,0,.09)"; c.fillRect(x - i * 2, y - i * 2 + 5, w + i * 4, h + i * 4); } c.fillStyle = "#0b1a38"; c.fillRect(x, y, w, h);
     c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); const lab = yield* about(c, s, e, x, y, w, h); c.restore(); yield;
     c.strokeStyle = "rgba(255,255,255,.92)"; c.lineWidth = 2.5; c.strokeRect(x, y, w, h);
     if (lab) { const q = K.fit(c, lab, w - 24, 700, 17, 13), t = c.measureText(q.s).width + 20; c.fillStyle = "rgba(8,18,42,.9)"; c.fillRect(x, y + h - 27, t, 27); K.words(c, q.s, x + 10, y + h - 13); }
@@ -234,7 +235,7 @@
     const k = Math.min(400 / Math.max(400, x1 - x0), 152 / Math.max(300, z1 - z0)); return { k: k, ox: 236 - (x0 + x1) / 2 * k, oy: 160 - (z0 + z1) / 2 * k };
   }
   function* land() {
-    const key = (CBZ.frontier ? "f" : "c") + (g.mode || ""); if (!MAP.cv || MAP.key !== key) { const cv = document.createElement("canvas"); cv.width = MAP.nx; cv.height = MAP.ny; cv._cbzRead = "board"; MAP.cv = cv; MAP.x = cv.getContext("2d"); MAP.x.fillStyle = "#17456b"; MAP.x.fillRect(0, 0, MAP.nx, MAP.ny); MAP.row = 0; MAP.box = mapBox(); MAP.key = key; }
+    const key = (CBZ.frontier ? "f" : "c") + (g.mode || ""); if (!MAP.cv || MAP.key !== key) { const cv = document.createElement("canvas"); cv.width = MAP.nx; cv.height = MAP.ny; cv._cbzRead = "board"; MAP.cv = cv; MAP.x = K.pen(cv); MAP.x.fillStyle = "#17456b"; MAP.x.fillRect(0, 0, MAP.nx, MAP.ny); MAP.row = 0; MAP.box = mapBox(); MAP.key = key; }
     const B = MAP.box, G = CBZ.cityGroundHeightAt;
     while (MAP.row < MAP.ny) { yield; if (MAP.row >= MAP.ny) break; const j = MAP.row++, z = ((j + 0.5) * H / MAP.ny - B.oy) / B.k; let was = safe(function () { return +G((-B.ox) / B.k, z); }, 0); for (let i = 0; i < MAP.nx; i++) { const x = ((i + 0.5) * W / MAP.nx - B.ox) / B.k; if (safe(function () { return CBZ.cityWaterAt(x, z); }, false)) { MAP.x.fillStyle = "#17456b"; MAP.x.fillRect(i, j, 1.05, 1.05); was = 0; continue; } const h = safe(function () { return +G(x, z); }, 0), b = String(safe(function () { return CBZ.cityBiomeAt(x, z); }, "")).toLowerCase(); let q = LAND.wilds; for (const k in LAND) if (b.indexOf(k) >= 0) { q = LAND[k]; break; } if (h > 150) q = LAND.snow; const s = Math.max(0.62, Math.min(1.3, 1 + (h - was) * 0.012)); was = h; MAP.x.fillStyle = "rgb(" + (q[0] * s | 0) + "," + (q[1] * s | 0) + "," + (q[2] * s | 0) + ")"; MAP.x.fillRect(i, j, 1.05, 1.05); } }
     return B;
