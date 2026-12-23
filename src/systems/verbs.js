@@ -775,18 +775,49 @@
     g.updateMatrixWorld(true); P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
     const x = _kh.x, y = _kh.y, z = _kh.z;
     if (CBZ.rigEase) CBZ.rigEase(B.ch, g);
+    // (the pose he was held in goes with the hands: let fade after them, it was written over his fall every frame
+    // for a third of a second, and his legs stood sixty centimetres down in the road)
+    if (VP() && VP().kill) VP().kill(B.ch);
     uprightGroup(B);
     moveBody(B, x, groundY(x, z, y + 0.3), z, "lie");
   }
+  /* ..AND THE OTHER WAY ABOUT, when hands take hold of a man who lies in his own fall (the lie is in his rig, his root
+     is level under his hips). A hold turns him about his heels: taken as he was he stood up straight in the frame he
+     was touched, and was leaned back from there. His root goes to his heels, tipped flat, and his joints are eased
+     out of the lie. */
+  function rootToHeels(B) {
+    const ch = B.ch, g = ch && ch.group, f = ch && ch.fall, P = ch && ch.parts;
+    if (!g || !f || !f.on || !P || !P.ll || !P.rl || !ch.head || Math.cos(g.rotation.x) * Math.cos(g.rotation.z) < 0.7) return false;
+    g.updateMatrixWorld(true); P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
+    ch.head.getWorldPosition(_kh2).sub(_kh);
+    const l = Math.hypot(_kh2.x, _kh2.z); if (l < 0.35) return false;               // (kneeling, or sat up: he is not lying)
+    const hx = _kh2.x / l, hz = _kh2.z / l, x = _kh.x - hx * B.hipY, z = _kh.z - hz * B.hipY, y = groundY(_kh.x, _kh.z, _kh.y + 0.3);
+    if (CBZ.rigEase) CBZ.rigEase(ch, g);
+    endFall(ch);
+    orient(B, Math.atan2(-hx, -hz), -PI / 2, 0);
+    setPos(B, x, y, z);
+    return true;
+  }
   function knock(a, dir, dur, lying) {
     if (!a) return;
-    const B = body(a);
+    const B = body(a), g0 = B.ch && B.ch.group;
+    // set down on his feet he is not lying, whatever he was when he was picked up: he goes down from there
+    if (lying && g0 && Math.cos(g0.rotation.x) * Math.cos(g0.rotation.z) > 0.7) { lying = false; uprightGroup(B); if (a._bf && a._bf.on && CBZ.bodyFall) CBZ.bodyFall.clear(a);
+      if (grappleSteps(a) && CBZ.body.knockdown) { CBZ.body.knockdown(a, { dir: dir, t: Math.max(dur || 0, a.ko || 0), force: 1.5 }); return; }
+    }
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
         if (lying) rootToHips(B);
         V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined });
         const f = B.ch.fall, MP = CBZ.meleePoses;
         if (lying && f && f.on && MP && MP.fallTimes) { f.t = MP.fallTimes(f.variant || "back").fall; f.phase = "down"; }
+        // (and he is posed lying NOW: this frame is drawn, and between the hands that let go of him and the fall
+        // that takes him over he stood up in it)
+        const R = a._bf, yaw = B.yaw();
+        if (lying && R && R.on && f && CBZ.bodyFall) {
+          CBZ.bodyFall.resume(a); R.held = false; R.dead = !!a.dead; R.variant = f.variant; R.style = ""; R.hx = -Math.sin(yaw); R.hz = -Math.cos(yaw); R.vx = R.vz = 0;
+          CBZ.bodyFall.tick(a, 1e-4);
+        }
         return;
       } catch (e) { /* fall through */ }
     }
@@ -1631,16 +1662,38 @@
     if (S.opts.noMove || !S.x0.set) return;
     const R = S.roll;
     let yaw = S.gTyaw, roll = 0, lift = 0;
+    let turned = false;
     if (R && S.phase === "align") {
-      const th = PI * smooth(S.k);
-      if (!R.sw && th >= PI / 2) rollSwitch(S);
+      const th = PI * smooth((S.k - 0.2) / 0.8);            // (his arms come in first: groundTuck)
+      if (!R.sw && th >= PI / 2) { if (CBZ.rigEase && T.ch.group) CBZ.rigEase(T.ch, T.ch.group); rollSwitch(S); turned = true; }
       roll = R.sw ? R.rs * (PI - th) : R.rs * th;
       yaw = R.sw ? S.gTyaw : R.yaw0;
-      lift = Math.sin(th) * T.width * 0.5;                // on his side for a moment: up on his shoulder
+      lift = rolledUp(T, th);                              // on his side for a moment: up on his shoulder
     } else if (R && !R.sw) { rollSwitch(S); yaw = S.gTyaw; }
     setPos(T, S.x0.x, S.x0.y + lift, S.x0.z);
     orient(T, yaw, 0, roll);
+    /* FROM ON HIS BACK TO ON HIS FACE, half way over: the two lies are two poses and two sides of him, and the root of
+       the one is on the other side of his hips from the root of the other. He was drawn once with the one under the
+       root of the other: turned right round, half a metre to the side. He is posed in the new one at once and eased
+       out of how he lay (bodyfall.js rigEase). */
+    if (turned && CBZ.animChar && !T.isPlayer) CBZ.animChar(T.ch, 0, 1e-4);
   }
+  // rolling over, his arms are at his sides: thrown out, the one on that side went down through the floor to the shoulder
+  function groundTuck(S) {
+    if (!S.roll || S.phase !== "align") return;
+    const t = smooth(S.k / 0.2) * (1 - smooth((S.k - 0.86) / 0.14)), P = S.T.ch.parts, L = S.T.ch.low || {};
+    if (!(t > 0) || !P || !P.la || !P.ra) return;
+    const one = (a, l, sd) => { const r = a.rotation; r.set(lerp(r.x, 0.02, t), r.y * (1 - t), lerp(r.z, sd * 0.07, t)); if (l) l.rotation.x = lerp(l.rotation.x, -0.12, t); };
+    one(P.la, L.la, 1); one(P.ra, L.ra, -1);
+  }
+  /* A BODY TIPPED BACK ABOUT ITS SOLES goes under them with its heels, its seat and its back; one turned about its
+     long axis, with a shoulder. By his own measures (city/ragdoll.js bodyDims) that is how far he is raised. */
+  const DIMS = { rear: 0.153, front: 0.178, wide: 0.241, heel: 0.097 };
+  function dimsOf(T) { return (CBZ.bodyDims && T.ch && T.ch.parts && T.ch.parts.ll && CBZ.bodyDims(T.ch)) || DIMS; }
+  function tippedUp(T, p) { const D = dimsOf(T), s = Math.sin(p); return Math.max(0, D.heel * s, D.rear * s - T.hipY * Math.cos(p)); }
+  // (LIE: his middle over the ground as he lies, and the root is that far under it)
+  const LIE = 0.19;
+  function rolledUp(T, th) { const D = dimsOf(T), c = Math.abs(Math.cos(th)); return Math.max(0, Math.sin(th) * D.wide + c * (LIE - 0.01) - LIE * c); }
   // which wrist is taken first: the one nearest the officer
   const _gw = new THREE.Vector3();
   function groundFirst(S) {
@@ -1713,7 +1766,7 @@
     T._yawLock = null;
     if (f && f.on) {
       f.hold = false;
-      if (ch.cuffed) { f.t = 0; f.dur = Math.max(1.5, Math.min(f.dur || 0, 4)); }
+      if (ch.cuffed) { f.t = 0; f.dur = Math.max(1.5, Math.min(f.dur || 0, 4), S.t.ko || 0); }
     }
   }
 
@@ -2208,6 +2261,7 @@
     if (ph === "align" || (ph === "drive" && S.from)) {
       // from here on the verb has him: capture where he was so align can blend
       const T = S.T;
+      if (S.wasDown && !S.ground) rootToHeels(T);
       S.x0.x = T.pos.x; S.x0.y = T.pos.y; S.x0.z = T.pos.z; S.x0.yaw = T.yaw();
       const g = T.ch.group;
       S.x0.pitch = 0;
@@ -2470,8 +2524,9 @@
       // ON THE FLOOR: his body is his fall's (held down), his root stays
       // where he lies, only his arms are taken
       holdFall(S);
-      if (S.ownT && CBZ.animChar && !T.isPlayer) CBZ.animChar(T.ch, 0, dt);
       groundTarget(S);
+      if (S.ownT && CBZ.animChar && !T.isPlayer) CBZ.animChar(T.ch, 0, dt);
+      groundTuck(S);
       if (vp) groundArms(S, vp);
     } else if (!S.tFree) {
       if (S.ownT && CBZ.animChar && !T.isPlayer) CBZ.animChar(T.ch, S.tSpeed, dt);
@@ -2785,7 +2840,7 @@
       // (release): the heels slide, so his head never sweeps the grabber's legs
       const p = lerp(PI / 2 * 0.98, lean, k);
       const horiz = L * Math.sin(p);
-      x = _W.x - fx * horiz; z = _W.z - fz * horiz; y = gy;
+      x = _W.x - fx * horiz; z = _W.z - fz * horiz; y = gy + tippedUp(T, p);
       pitch = -p;
     }
 
