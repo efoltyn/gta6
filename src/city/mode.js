@@ -331,6 +331,8 @@
         return { x: w.lastPos.x, z: w.lastPos.z };
       }
     } catch (e) {}
+    const gov = CBZ.frontier && CBZ.frontier.government;                       // (another map, another place for the same house)
+    if (picked === "president" && gov) return { x: gov.execmansion[0], z: gov.execmansion[1] };
     if (picked === "president" && SL.estate) return { x: SL.estate.x, z: SL.estate.z };
     if (picked === "captain" && SL.harbor) return { x: SL.harbor.x, z: SL.harbor.z };
     if (picked === "racer") {

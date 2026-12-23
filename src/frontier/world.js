@@ -356,8 +356,9 @@
     for(const [name,biome,minX,maxX,minZ,maxZ] of [
       ["Frostback Range","snow",-3690,3690,-4050,-2010],["Amber Desert","desert",1400,3690,-2010,3060],
       ["High Meadow","forest",-3690,1400,-2010,3060]])
-      C.registerCityRegion(A,{name,biome,minX,maxX,minZ,maxZ});
-    for(const [x,z,w,h] of F.islands)C.registerCityRegion(A,{name:"Outer Isles",biome:"beach",kind:"circle",cx:x,cz:z,r:min(w,h)});
+      C.registerCityRegion(A,{name,biome,country:"republic",minX,maxX,minZ,maxZ});
+    for(const [x,z,w,h] of F.islands)C.registerCityRegion(A,{name:"Outer Isles",biome:"beach",country:"republic",kind:"circle",cx:x,cz:z,r:min(w,h)});
+    F.nationLand?.(A);                                                                    // (behind the crossing: nation.js)
   });
   F.prepare=function(A){
     F.arena=A;if(F.pavements)F.pavements(A);                                                       // (a stroll stays in its town: town_walks.js)

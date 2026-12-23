@@ -73,8 +73,7 @@
     sign(A,-17,-400,Math.PI,()=>name(4),()=>"SOUTH   •   2.3 KM");
   };
   function register(i){
-    const [,x,z]=F.places[i];
-    const rec=C.polity?.registerCity({id:"frontier"+i,name:name(i),rect:{cx:x,cz:z,hx:i?132:180,hz:132}});
+    const rec=C.polity?.get(F.townId?F.townId(i):"frontier"+i);
     if(rec)rec.name=name(i);
     return rec;
   }

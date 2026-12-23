@@ -296,11 +296,13 @@
     // is a brand-new person with a rolled name — "Rosa Vale" is a specific
     // dead woman by then, not a job title.
     const useStubName = isMayor && founding;
-    const gender = useStubName ? "f" : (rng() < 0.5 ? "f" : "m");
+    // (a town that has its mayor already: src/frontier/nation.js. The draws are made all the same, so nobody after him changes)
+    const his = founding && CBZ.frontier && CBZ.frontier.holder ? CBZ.frontier.holder(id) : null;
+    const roll = useStubName ? "f" : (rng() < 0.5 ? "f" : "m"), gender = his ? his.gender : roll;
     // X1 (owner call): NO stub names — every official, founding mayors
     // included, gets a minted name like every other person in the world.
     // The old worldstate "Mayor Rosa Vale" flavor string stays retired.
-    const name = mintName(gender);
+    const drawn = mintName(gender), name = his ? his.name : drawn;
     // job label: titleFor() needs rec.office.holder set to read the JUST-
     // rolled gender for a monarchy's King/Queen pick, so mint the identity
     // with a generic "official" job first, then correct it below once the

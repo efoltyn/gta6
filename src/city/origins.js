@@ -2413,6 +2413,7 @@
      built meanwhile (city/mode.js `early`). It reads the map and touches nothing. */
   CBZ.cityOriginWhere = function (id) {
     id = normOrigin(id);
+    if (id === "president") { const m = mansionSpawn(); return m ? { x: m.x, y: 0, z: m.z } : null; }
     if (CBZ.frontier && id !== "pilot") { const s = CBZ.frontier.stop || (arena() || {}).spawn; return s ? { x: s.x, y: 0, z: s.z } : null; }
     const o = ORIGINS[id], lot = o && o.findSpawn ? o.findSpawn() : null, b = lot && lot.building;
     if (!b || !Number.isFinite(lot.cx) || !Number.isFinite(lot.cz)) return null;
@@ -2542,7 +2543,9 @@
       // FRONTIER'S OWN START: a new life in Juniper, for every story except
       // the Pilot, whose opening needs only sky and an airframe and so plays
       // exactly as it does in Gang City (src/frontier/life.js offers the two).
-      if (CBZ.frontier && selected !== "pilot") {
+      // The President too: the house, the gate and the people in it are Gang City's own, the country is Frontier's
+      // (src/frontier/nation.js), and he wakes in it as ever.
+      if (CBZ.frontier && selected !== "pilot" && selected !== "president") {
         // (he comes by coach, with forty dollars: src/frontier/first_hour.js)
         const s = CBZ.frontier.arrive ? CBZ.frontier.arrive(game) : CBZ.city.arena.spawn;
         if (!CBZ.frontier.arrive) CBZ.player.pos.set(s.x,0.19,s.z);
