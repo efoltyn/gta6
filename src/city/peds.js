@@ -1011,7 +1011,7 @@
     this._vendetta = this._kinBase = this._kinHeld = this._keepBusy = this._hireAggr = this._climb = this._st = this._secMan = this._secCar =
     this._woundN = this._posture = this._pushN = this._pushAt = this._yawLock = this._verbS = this._aimElevCur = this._ragActive = this._cbGo =
     this._cbBang = this._leavePath = this._subornT = this._pz = this._protOff = this._scanT = this._aboard = this._customer = this._pgOwnFit =
-    this._bornDay = this._kidInside = this._kidHeld = undefined;
+    this._bornDay = this._kidInside = this._kidHeld = this._outN = undefined;
   }
   Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
   function pedRecord(o) { const p = new Ped(); for (const k in o) p[k] = o[k]; return p; }
@@ -9770,7 +9770,15 @@
       // camera finalize (50) and buildOcclusion (94.6), so NEVER read stale-frame
       // occlusion here (that froze limbs for 1-2 frames when rounding corners or
       // turning the camera). Only skip animChar when strictly far behind camera.
-      let hiddenPose = false;
+      /* OUT OF THE PICTURE, NOT ONLY BEHIND THE LENS. A phone held upright sees 32 degrees of the
+         street, and everybody beside that, or behind a house, was posed joint by joint in every
+         step. entities/pedinstance.js knows it body by body, from the true camera and the houses
+         before it, and counts the pictures he has been out of sight (_outN): after eight of them
+         his limbs rest and he walks on. It looks 2.4 m past the edge of the picture, so he moves
+         again before he comes into it. Nearer than 20 m only who is about his own business, and
+         nobody within seven: those have him in reach. */
+      let hiddenPose = vis && p._outN > 8 && !p._npcAttached && (d2 > 20 * 20 ? !(p.armed && (p.rage || p.state === "fight"))
+        : d2 > 7 * 7 && quiet && !p.companion && !p.recruited && !p._phys && p.state !== "fight" && p.state !== "flee" && !(p.char && p.char.handsUp));
       if (vis && p.enterT <= 0 && d2 > 18 * 18) {
         if ((dx * _cfx + dz * _cfz) < -0.55 * Math.sqrt(d2)) hiddenPose = true;
       }
@@ -9787,7 +9795,7 @@
       // Every visible ped in front of the camera ALWAYS integrates at full frame
       // rate (moveStride = 1) so distant runners never hitch or stutter. Only
       // strictly behind-camera quiet peds (4x) and off-screen (!vis, 6-8x) stride.
-      const moveStride = (vis && !hiddenPose) ? 1 : (vis ? (quiet ? 4 : 1) : (d2 > 48 * 48 ? 8 : 6));
+      const moveStride = (vis && !hiddenPose) ? 1 : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
       if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration
