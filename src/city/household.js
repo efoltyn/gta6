@@ -29,6 +29,13 @@
    keeper stands in it, and over it he lives (over, below); an office keeps its
    windows, unless the building has no power (a derelict, or one shot to
    pieces).
+
+   THE LIGHT GOES WITH THE PEOPLE. A house that was lit had six in ten of its
+   windows lit, whichever they were, from dusk to bedtime. Now it is its rooms
+   (rooms, below): the kitchen at supper, the living room after it, the
+   bathroom and then a bedroom before the house goes dark, and any room that
+   somebody goes into. The room you stand in is dark if its light is off, in a
+   house where they sit next door with theirs on.
    ============================================================ */
 (function () {
   "use strict";
@@ -102,9 +109,103 @@
     const lamp = function (y0, y1, share) { CBZ.cityInteriorGlowLamp(c.x - h.x - 1.2, c.x + h.x + 1.2, y0, y1, c.z - h.z - 1.2, c.z + h.z + 1.2, share); };
     if (!CBZ.cityInteriorGlowLamp) return; lamp(y - 1, f, on ? 0.85 : 0); if (o !== null) lamp(f, y + (b.h || 12) + 3, o ? SHARE : 0);
   }
+  // ---------------------------------------------------------------- the rooms
+  const SORT = { living: "live", studio: "live", kitchen: "cook", mess: "cook", dining: "dine", study: "study", bed: "bed", bunks: "bed", guest: "bed", bath: "bath", wc: "bath", ensuite: "bath", hall: "hall", foyer: "hall", corridor: "hall" };
+  // the rooms of a house as boxes in the world, off its own plan (city/house_plan.js); null: it has none, or its street lies crooked
+  function roomsOf(l) {
+    const b = l.building, plan = b._house; if (!plan || !plan.F || b.frameYaw || plan.use === "inn" || plan.use === "flats") return null;
+    if (b._lampRooms && b._lampRooms.plan === plan) return b._lampRooms.list;
+    const F = plan.F, bx = b.ox || 0, bz = b.oz || 0, by = Number.isFinite(b.oy) ? b.oy : 0, list = [], E = 0.06;
+    plan.floors.forEach(function (fl, i) {
+      const up = plan.floors[i + 1], y0 = by + fl.y - 0.1, y1 = by + (up ? up.y : fl.y + (b.FH || 3.4)) - 0.1;
+      for (const r of fl.rooms || []) for (const q of r.alc ? [r, r.alc] : [r]) {
+        const R = F.R(q.d0, q.d1, q.t0, q.t1), W = 0.6;
+        // (its windows stand in the outer walls: that far past it on those sides only, or it would light the next room's)
+        list.push({ room: true, t: true, big: !!r.master, l: l, b: b, what: SORT[r.type] || "", h: h01(r.d0 * 3 + bx, r.t0 * 3 + bz, fl.k), at: -1e9, x0: bx + R.x0, x1: bx + R.x1, z0: bz + R.z0, z1: bz + R.z1, y0: y0, y1: y1,
+          wx0: bx + R.x0 - (R.x0 < F.ix0 + E ? W : 0), wx1: bx + R.x1 + (R.x1 > F.ix1 - E ? W : 0), wz0: bz + R.z0 - (R.z0 < F.iz0 + E ? W : 0), wz1: bz + R.z1 + (R.z1 > F.iz1 - E ? W : 0) });
+      }
+    });
+    const beds = list.filter(function (r) { return r.what === "bed"; }); if (beds.length) (beds.find(function (r) { return r.big; }) || beds[0]).main = true;
+    b._lampRooms = { plan: plan, list: list };
+    return list.length ? list : null;
+  }
+  /* WHICH OF THEM IS LIT, in a house whose people are up. `left`: hours to bedtime; `since`: hours since they rose, in the
+     morning, else null. Some lights go on and off again (m: another roll every ten minutes). */
+  function wants(r, h, left, since) {
+    const a = r.h, m = h01(a * 97, Math.floor(h * 6), night());
+    if (since !== null) switch (r.what) {
+      case "live": return since > 0.5 && a < 0.5;
+      case "cook": return since > 0.3 && since < 1.7;
+      case "bed": return since > a * 0.5 && since < a * 0.5 + 0.3;
+      case "bath": return since > 0.1 && since < 0.9 && m < 0.6;
+      case "hall": return since < 1.2;
+      default: return false;
+    }
+    switch (r.what) {
+      case "live": return left > 0.35;
+      case "cook": return h >= 16.5 && h < 20 ? m < 0.8 : left > 0.5 && m < 0.2;
+      case "dine": return h >= 17.5 && h < 20.2;
+      case "study": return left > 0.6 && a < 0.4;
+      case "bed": { const z = r.main ? 0 : a * 1.6; return left > z && left < z + 0.45 || h > 18.5 && m < 0.12; }        // (not all at once: the last to go is the big room)
+      case "bath": return m < (left < 0.7 ? 0.5 : 0.14);
+      case "hall": return left > 0.15 && a < 0.7;
+      default: return false;
+    }
+  }
+  const LINGER = 25000;                                            // ms a light stays on in a room they have left
+  function light(l, rooms) {                                       // sets r.on for every room; true if any is
+    const P = CBZ.player && CBZ.player.pos, now = CBZ.now || 0, mine = CBZ.nightSight.yours(l), c = centre(l), h = hour();
+    const mark = function (p) { for (const r of rooms) if (inFlat(r, p, 0.1)) r.at = now; };
+    if (mine && P && youIn(l)) mark(P);
+    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && CBZ.nightSight.within(l, a.pos)) mark(a.pos); }
+    const roll = !mine && up(c.x, c.z) && !gone(key(c.x, c.z), l.building, null), t = h < 12 ? h + 24 : h;
+    const since = h < 12 && h >= rises(c.x, c.z) ? h - rises(c.x, c.z) : null, left = painted.has(key(c.x, c.z)) ? Math.max(1, bedtime(c.x, c.z) - t) : bedtime(c.x, c.z) - t;
+    let any = false, first = null;
+    for (const r of rooms) { r.on = now - r.at < LINGER && now >= r.at || roll && wants(r, h, left, since); any = any || r.on; if (r.what && (!first || r.what === "live" && first.what !== "live")) first = r; }
+    if (!any && roll && first) first.on = any = true;              // (somebody is up in there: one light at the least)
+    return any;
+  }
+  function roomLit(r) { if (lit(r.l) === false) return false; const L = roomsOf(r.l); if (!L) return true; light(r.l, L); return !!r.on; }
+  /* WHERE NOBODY LIVES. A tower of offices had fifteen windows in a hundred lit at six in the evening
+     and the same fifteen at four in the morning; so had the hospital. An office is lit while it is at
+     work, goes dark floor by floor through the evening and keeps the cleaners' few; where they work at
+     night the light is on; a house of pleasure is lit until it shuts. (The windows go one by one: which
+     is lit is its own number under the share.) */
+  const ALWAYS = /^(hospital|police|sheriff|firestation|security|gas|power|jail|transit|airport)$/, LATE = /^(casino|club|stripclub|bar|lodging|hotel|motel|arena)$/;
+  function works(l, h) {
+    const b = l.building, k = l.kind || ""; if (b.home || b.resBlock || b._house || b.motel || b.motelOf || k === "home" || !(b.w > 0 && b.d > 0) || byLot.has(key(b.ox || 0, b.oz || 0))) return null;
+    if (h == null) h = hour();
+    if (ALWAYS.test(k)) return 0.7;
+    if (LATE.test(k)) return h >= 4 && h < 11 ? 0.12 : 0.75;
+    const t = h < 5 ? h + 24 : h, s = function (a, z) { const q = Math.max(0, Math.min(1, (t - a) / (z - a))); return q * q * (3 - 2 * q); };
+    return t < 12 ? 0.06 + 0.7 * s(5.5, 8) : 0.76 - 0.58 * s(17.5, 21) - 0.12 * s(21, 25);
+  }
+  function workWindows(l, q) {
+    q = Math.round(q * 25) / 25; const seq = CBZ.cityInteriorGlowSeq ? CBZ.cityInteriorGlowSeq() : 0;
+    if (!CBZ.cityInteriorGlowLamp || l._workLit === q && l._workSeq === seq) return;
+    l._workLit = q; l._workSeq = seq;
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0;
+    CBZ.cityInteriorGlowLamp(c.x - h.x - 1.2, c.x + h.x + 1.2, y - 1, y + (b.h || 12) + 3, c.z - h.z - 1.2, c.z + h.z + 1.2, q);
+  }
   function window_(l) {
     if (shop(l)) return shopWindows(l);
-    const v = lit(l); if (v === null && l._lampOff !== true) return;
+    const v = lit(l), w = v === null ? works(l) : null; if (w !== null) return workWindows(l, w);
+    l._workLit = null;
+    if (v === null && l._lampOff !== true) return;
+    const rooms = v === true && CBZ.cityInteriorGlowLamp ? roomsOf(l) : null;
+    if (rooms) {
+      light(l, rooms);
+      const seq = CBZ.cityInteriorGlowSeq ? CBZ.cityInteriorGlowSeq() : 0, sig = seq + ":" + rooms.map(function (r) { return r.on ? 1 : 0; }).join("");
+      if (l._roomSig === sig) return;
+      l._roomSig = sig; l._lampOff = false;
+      const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, q = 2.9, day = rooms.some(function (r) { return r.on && r.what === "live"; });
+      // everything out, a bay's or a dormer's own pane with the living room, then the rooms that are lit
+      CBZ.cityInteriorGlowLamp(c.x - h.x - q, c.x + h.x + q, y - 1, y + (b.h || 12) + 6, c.z - h.z - q, c.z + h.z + q, 0, function (x, z, keep) { return keep || Math.abs(x - c.x) < h.x + 1.2 && Math.abs(z - c.z) < h.z + 1.2; });
+      if (day) CBZ.cityInteriorGlowLamp(c.x - h.x - q, c.x + h.x + q, y - 1, y + (b.h || 12) + 6, c.z - h.z - q, c.z + h.z + q, 1, function (x, z, keep) { return keep; });
+      for (const r of rooms) if (r.on) CBZ.cityInteriorGlowLamp(r.wx0, r.wx1, r.y0, r.y1, r.wz0, r.wz1, 1, function (x, z, keep) { return !keep; });
+      return;
+    }
+    l._roomSig = null;
     // its windows stand in its walls; the panes of a bay, a turret or a porch gable up to three metres before them
     const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2, q = 2.9;
     l._lampOff = v === false;
@@ -145,8 +246,11 @@
     }
   }
   function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1 && (!f.own || f.own(p.x, p.z, pad)); }
-  function flatAt(b, p) { takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
+  function flatAt(b, p) {
+    if (b._house) { for (const l of near) if (l.building === b || l.building._house === b._house) { const L = CBZ.nightSight.house(l) ? roomsOf(l) : null; if (L) for (const r of L) if (inFlat(r, p, 0.08)) return r; } return null; }
+    takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
   function flatLit(f) {
+    if (f.room) return roomLit(f);
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
     if (f.t.vacant || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
     const k = key(f.t.x, f.t.z);
@@ -162,7 +266,14 @@
     let n = 0; const h = CBZ.nightSight && CBZ.nightSight.unlitBox ? CBZ.nightSight.unlitBox() : null;
     const put = function (x0, z0, x1, z1, y0, y1) { if (n < D.length / 4) { D[n * 4] = x0; D[n * 4 + 1] = z0; D[n * 4 + 2] = x1; D[n * 4 + 3] = z1; Y[n * 2] = y0; Y[n * 2 + 1] = y1; n++; } };
     if (h && !h.turned) { if (h.t) put(h.x0 - 0.05, h.z0 - 0.05, h.x1 + 0.05, h.z1 + 0.05, h.y0, h.y1); else put(h.x0 - 0.6, h.z0 - 0.6, h.x1 + 0.6, h.z1 + 0.6, -1e4, 1e4); }
-    if ((CBZ.nightAmount || 0) > 0.3) for (const l of near) { const b = l.building; if (!b || lit(l) !== false) continue; const c = centre(l), s = span(b); put(c.x - s.x - 0.3, c.z - s.z - 0.3, c.x + s.x + 0.3, c.z + s.z + 0.3, -1e4, 1e4); }
+    if ((CBZ.nightAmount || 0) > 0.3) for (const l of near) {
+      const b = l.building, v = b ? lit(l) : null; if (v === null) continue;
+      if (v) {                                                                // the rooms with no light in a house that has some: where one can see into them
+        const L = Math.abs(l.cx - P.x) < 24 && Math.abs(l.cz - P.z) < 24 ? roomsOf(l) : null; if (!L) continue;
+        light(l, L); for (const r of L) if (!r.on && r !== h) put(r.x0 - 0.05, r.z0 - 0.05, r.x1 + 0.05, r.z1 + 0.05, r.y0, r.y1);
+        continue;
+      }
+      const c = centre(l), s = span(b); put(c.x - s.x - 0.3, c.z - s.z - 0.3, c.x + s.x + 0.3, c.z + s.z + 0.3, -1e4, 1e4); }
     if ((CBZ.nightAmount || 0) > 0.3) for (const f of nearF) if (f !== h && !flatLit(f)) put(f.x0 - 0.05, f.z0 - 0.05, f.x1 + 0.05, f.z1 + 0.05, f.y0, f.y1);
     for (; n < D.length / 4; n++) for (let k = 0; k < 4; k++) D[n * 4 + k] = NONE[k];
   }
@@ -193,5 +304,7 @@
 
   CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, over: over, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
     painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
+    works: works,                                                                                                          // the share of an office's windows that are lit at an hour (null: not one)
+    rooms: function (l) { const v = lit(l), L = v ? roomsOf(l) : null; if (L) light(l, L); return L; },                         // (each with .what and .on, or null)
     seated: function (x, z) { seats.set(key(x, z), { came: false }); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
 })();

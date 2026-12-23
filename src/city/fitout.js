@@ -521,15 +521,15 @@
     "float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }\n";
   const FIT_LIT = { value: 0.12 };
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
-     eight boxes (x0 z0 x1 z1, and floor and lid: a flat is dark, the one over it
-     is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */
-  const FIT_DARK = { value: new Float32Array(32) }, FIT_DARK_Y = { value: new Float32Array(16) };
-  for (let i = 0; i < 32; i++) FIT_DARK.value[i] = (i & 2) ? -1e9 : 1e9;
+     fourteen boxes (x0 z0 x1 z1, and floor and lid: a flat or a room is dark, the one
+     beside it is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */
+  const NDARK = 14, FIT_DARK = { value: new Float32Array(NDARK * 4) }, FIT_DARK_Y = { value: new Float32Array(NDARK * 2) };
+  for (let i = 0; i < NDARK * 4; i++) FIT_DARK.value[i] = (i & 2) ? -1e9 : 1e9;
   CBZ.fitoutDark = FIT_DARK.value; CBZ.fitoutDarkY = FIT_DARK_Y.value;
-  const FIT_ON_HEAD = "uniform vec4 uFitDark[8];\nuniform vec2 uFitDarkY[8];\nvarying float vFitOn;\n";
+  const FIT_ON_HEAD = "uniform vec4 uFitDark[" + NDARK + "];\nuniform vec2 uFitDarkY[" + NDARK + "];\nvarying float vFitOn;\n";
   const FIT_ON =
     "\n\tvec4 fitP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n\tfitP = instanceMatrix * fitP;\n#endif\n\tfitP = modelMatrix * fitP;\n\tvFitOn = 1.0;\n" +
-    "\tfor (int i = 0; i < 8; i++) { vec4 q = uFitDark[i]; vec2 h = uFitDarkY[i]; if (fitP.x > q.x && fitP.x < q.z && fitP.z > q.y && fitP.z < q.w && fitP.y > h.x && fitP.y < h.y) vFitOn = 0.08; }";
+    "\tfor (int i = 0; i < " + NDARK + "; i++) { vec4 q = uFitDark[i]; vec2 h = uFitDarkY[i]; if (fitP.x > q.x && fitP.x < q.z && fitP.z > q.y && fitP.z < q.w && fitP.y > h.x && fitP.y < h.y) vFitOn = 0.08; }";
   function glowShader(sh) {
     sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader.replace("void main() {", FIT_ON_HEAD + "void main() {").replace("#include <project_vertex>", "#include <project_vertex>" + FIT_ON);
