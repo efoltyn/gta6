@@ -7190,6 +7190,13 @@
       const bias = occ * (0.55 + 0.9 * floorLit);
       return CBZ.hash01(wx + cy * 0.7, wz, 0x5ad + k * 7) < Math.min(0.62, bias);
     }
+    /* A SHOP'S PANES look into ITS room, from across the town: until he is near enough to see the real one (city/interiorlight.js
+       THE VEIL). They used to have no painting, for the room behind them was real: but nobody had furnished it yet, and one
+       looked through the whole front of a street into bare shells that filled up as one came. */
+    function shopRoom(f, t0, t1, y0, y1) {
+      const half = (f.horiz ? w : d) / 2 - WT, t = (t0 + t1) / 2, right = f.horiz ? f.out : -f.out;       // (the pane's own right hand, along the face)
+      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: h01b(0x9d2) * 10 };
+    }
     const residential = punched || doorKind === "townhouse" || doorKind === "house" || doorKind === "lobby";
     for (const op of openings) {
       const f = FACES[op.s];
@@ -7210,7 +7217,7 @@
       const warm = CBZ.hash01 ? (CBZ.hash01(wx, wz, 0x3a7 + op.k * 17) < (residential ? 0.72 : 0.28) ? 0.8 : 0.22) : 0.5;
       FO.window(E, f, op, S, Object.assign({ frame: framePick(op.style) }, WPAL), {
         sill: op.bare !== false, lintel: !!op.lintel, arch: !!op.arch, archCol: shadeHex(color, 0.88),
-        tint: tintIdx, kind: "clear", role: op.role || "", glow: op.front ? null : { lit: lit, warm: warm },
+        tint: tintIdx, kind: "clear", role: op.role || "", glow: opts.showroom && op.front ? null : op.front && op.k === 0 ? { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, room: shopRoom(f, op.t0, op.t1, op.y0, op.y1) } : { lit: lit, warm: warm },
       });
       if (op.civicBay && !op.civicBay.last && op.civicBay.pierW > 0.3 && !(op.k === 0 && f.s === doorSide && Math.abs(op.t1 + op.civicBay.pierW) < DOORHALF + 0.5)) {
         // an engaged pilaster on the pier between civic bays, standing on the wall
@@ -7275,6 +7282,9 @@
           paint: FO.DOOR_PAINTS ? FO.DOOR_PAINTS[(h01b(0x1d4) * FO.DOOR_PAINTS.length) | 0] : null,
           weathered: doorKind === "derelict" });
         if (dr) doorRecs.push(dr);
+        // (a shop's door is glass too)
+        if (cityRetail && doorKind === "shop" && CBZ.cityInteriorGlow) E.glow(f.horiz ? 0 : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : 0, DOORW / 1.04, (doorTop - 0.14) / 1.04,
+          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop) });
       }
       doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
@@ -7670,6 +7680,7 @@
       kitSign: kitSign,                              // the grammar's sign panel {s, y, h, w, proj} (building-local)
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
+      openFront: !!opts.showroom,                    // (its cars stand behind clear glass from any distance: no painted room in it, city/interiorlight.js)
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
       rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer

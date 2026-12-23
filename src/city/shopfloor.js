@@ -636,6 +636,54 @@
       if (o.material) { const m = o.material; if (Array.isArray(m)) m.forEach(function (x) { if (x && !x._shared && x.dispose) x.dispose(); }); else if (!m._shared && m.dispose) m.dispose(); }
     });
   }
+  /* A SHOP IS FURNISHED A FEW THINGS AT A TIME, unseen till it is whole. The gun shop, the pawnbroker, the jeweller and the
+     outfitter each stood up everything they show in one step as he came near: 110 and 245 thousandths of a second on the Mac
+     for the last two (three times that on a phone), and in his sight. Now `make` is a generator that fills S.group and says
+     where it can pause (core/loop.js inPieces), begun while the windows still show their painted room (city/interiorlight.js
+     THE VEIL), and they are cleared when S.dressed.
+       stand(S, make, now)   now: whoever cannot wait (a harness, somebody set down in the shop)
+       wall(S, c)            a solid the shop owns; filed with the rest when it stands
+       off(S)                metres from its walls, of him or of the lens, whichever is nearer
+       range(S)              0 nothing yet, 1 furnish it, 2 and show it */
+  function stand(S, make, now) {
+    if (S.making) { if (now) S.making.finish(); return; }
+    let J = null;
+    const it = (function* () {
+      try {
+        yield* make(S);
+        if (S.cols && S.cols.length && CBZ.colliders) {
+          if (CBZ.colliderAddMany) CBZ.colliderAddMany(S.cols);
+          else { for (const c of S.cols) CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+        }
+        S.dressed = true;
+      } finally { S.making = null; }
+    })();
+    S.making = {
+      finish: function () { if (J) J.finish(); },
+      drop: function () { if (J) J.drop(); try { it.return(); } catch (e) {} S.making = null; if (S.cols) S.cols.length = 0; },
+    };
+    if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return S.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
+    else while (!it.next().done) { /* at once */ }
+  }
+  function wall(S, c) {
+    S.cols.push(c);
+    if (!S.making) { if (CBZ.colliderAddMany) CBZ.colliderAddMany([c]); else { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+    return c;
+  }
+  const FAR = (CBZ.roomVeil && CBZ.roomVeil.far) || 34;
+  function range(S) {
+    const b = S.lot && S.lot.building, P = CBZ.player, fly = P && P._aircraft && P.pos.y > 25;
+    const shell = !S.island && S.kind !== "island" && b && b.w > 0 && b.ox != null;
+    S.off = CBZ.houseOff ? CBZ.houseOff(shell ? b : null, shell ? b.ox : S.cx, shell ? b.oz : S.cz) : 0;
+    return S.off < FAR + 2 ? 2 : S.off < FAR + 8 + (CBZ.roomLead ? CBZ.roomLead() : 0) && !fly ? 1 : 0;
+  }
+  // (city/fitout.js asks whoever has a part in a room before it clears the glass)
+  function part(list) {
+    if (CBZ.roomPart) CBZ.roomPart(function (b) {
+      for (const S of list) { const h = S.lot && S.lot.building; if (h && (h === b || h.group && h.group === b.group)) return S.making ? 2 : !S.dressed && !S.dead; }
+      return false;
+    });
+  }
   function dropCols(cols) {
     if (!cols || !cols.length) return;
     if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(cols);
@@ -769,6 +817,7 @@
     plan: plan, shell: shell, shellSteps: shellSteps, gunDescriptor: gunDescriptor, counterZone: counterZone, register: register, dressShop: dressShop, dressShopSteps: dressShopSteps,
     // the clerk whose goods you are holding unpaid (he put them in your hands)
     handedBy: function (v) { return tillOfClerk(v); },
+    stand: stand, wall: wall, range: range, part: part,
     whereKey: whereKey, disposeTree: disposeTree, dropCols: dropCols, yawToward: yawToward, fmt$: fmt$,
     audit: function () { return { glass: IG.length, hot: Object.keys(hotMap()).length }; },
   };

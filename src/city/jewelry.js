@@ -49,8 +49,6 @@
   const g = CBZ.game;
 
   const RESTOCK = 600;       // seconds an EMPTIED case stays bare (insurance re-stock)
-  const VIS_R = 28;          // display group draws only when you're approaching/inside the shop
-  const DRESS_R = 110;
   const REACH = 2.8;         // you smash/grab/pry at arm's length
   const LOOK_DOT = 0.55;     // you act on the case you're LOOKING at
   const PRY_TIME = 4.2;      // seconds a quiet pry takes (slow = the price of silence)
@@ -202,7 +200,7 @@
     if (S.kind === "island") {
       const a = k.world(-L / 2 - 0.04, -D / 2 - 0.06), b = k.world(L / 2 + 0.04, D / 2 + 0.06);
       const c = { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), y0: FY, y1: C.top + 0.05 };
-      CBZ.colliders.push(c); S.cols.push(c);
+      SF().wall(S, c);
     }
   }
 
@@ -256,6 +254,7 @@
   }
   function disposeStore(S) {
     if (!S || S.dead) return;
+    if (S.making) S.making.drop();
     S.dead = true;
     const i = STORES.indexOf(S); if (i >= 0) STORES.splice(i, 1);
     for (const p of S.panes) if (CBZ.islandGlass) CBZ.islandGlass.remove(p);
@@ -269,10 +268,10 @@
   }
 
   // ---- build the four cases once per store ----------------------------------
-  function buildDisplays(S) {
+  function* buildDisplays(S) {
     const jw = S.jw;
     const group = new THREE.Group();
-    group.name = "jewelry-store";
+    group.name = "jewelry-store"; group.visible = false;
     S.group = group;
     (S.root || CBZ.scene).add(group);
     const FY = S.FY;
@@ -284,7 +283,9 @@
     const k = KIT.create();
     const BRASS = 0xc9a44a;
 
-    jw.cases.forEach((anchor, idx) => {
+    for (let idx = 0; idx < jw.cases.length; idx++) {
+      const anchor = jw.cases[idx];
+      yield;
       const vault = !!anchor.vault;
       // a case on a side wall faces into the room (anchor.fx, fz: its front)
       const aT = anchor.fx != null ? { x: anchor.fz, z: -anchor.fx } : { x: tx, z: tz };
@@ -319,7 +320,7 @@
       // keep the body solid for walkers
       const col = { minX: anchor.x - gwA / 2 - 0.04, maxX: anchor.x + gwA / 2 + 0.04,
                     minZ: anchor.z - gdA / 2 - 0.04, maxZ: anchor.z + gdA / 2 + 0.04, y0: FY - 0.1, y1: FY + DECK + GLASS_H };
-      CBZ.colliders.push(col); S.cols.push(col);
+      SF().wall(S, col);
 
       const cs = { idx, store: S, x: anchor.x, z: anchor.z, ay: FY + DECK + GLASS_H * 0.55, ar: 0.15, tier: anchor.tier | 0, vault,
                    pane, pieces: [], smashed: false, charged: false, restockT: 0 };
@@ -327,7 +328,9 @@
       const resolved = [];
       for (let s = 0; s < slots.length; s++) { const r = resolvePiece(slots[s]); if (r) resolved.push(r); }
       const stepTop = FY + DECK + 0.012 + STEP_H;
-      resolved.forEach((r, i) => {
+      for (let i = 0; i < resolved.length; i++) {
+        const r = resolved[i];
+        yield;
         const lat = (i - (resolved.length - 1) / 2) * ((W - 0.4) / Math.max(resolved.length - 1, 1));
         const mt = buildMount(k, r.kind, lat, stepTop, STEP_Z, vault);
         props++;
@@ -349,13 +352,13 @@
         props++;
         cs.pieces.push({ name: r.name, label: r.label, value: r.value, drip: r.drip, visualId: r.visualId,
                          buyable: !!r.buyable, model, card, taken: false, showpiece: !!r.showpiece });
-      });
+      }
       cs.props = props;
       S.cases.push(cs);
-    });
-    k.build(group);
+    }
+    yield* k.buildSteps(group);
     dressCounter(S, group, FY);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    yield;
     if (S.kind === "city" && CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("jewelry-store", S.lot.building, group);
   }
 
@@ -604,15 +607,13 @@
     // within DRESS_R (tickStore calls dress(S) cleanly, and cityJewelryBuy
     // ensures it on demand). Desktop keeps it eager for instant glass showcase.
     if (!CBZ.isMobileDevice) {
-      cityStore.dressed = true;
-      buildDisplays(cityStore);
+      dress(cityStore);
     }
     return cityStore;
   }
-  function dress(S) {
+  function dress(S, now) {
     if (!S || S.dressed || S.dead || isHostDown(S.lot, S.lot && S.lot.building)) return;
-    S.dressed = true;
-    buildDisplays(S);
+    SF().stand(S, buildDisplays, now);
   }
 
   /* THE TOWNS' JEWELLERS: the same room (city/towngen.js plans a town
@@ -770,7 +771,8 @@
       return;
     }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
-    if (!S.dressed && d2 < DRESS_R * DRESS_R) dress(S);
+    const far = SF().range(S);
+    if (!S.dressed && far) dress(S);
     for (const cs of S.cases) {
       // someone (you, a bullet, a bumper) just broke this case's glass → ALARM.
       if (cs.pane && cs.pane.shattered && !cs.smashed) { cs.smashed = true; startAlarm(S, cs); }
@@ -779,7 +781,7 @@
       if (cs.restockT > 0) { cs.restockT -= dt; if (cs.restockT <= 0) restock(cs); }
     }
     if (S.alarmT > 0) S.alarmT -= dt;
-    const near = d2 < VIS_R * VIS_R;
+    const near = S.dressed && far > 1;
     if (S.group && S.group.visible !== near) S.group.visible = near;
     S.near = near;
     const inside = S.inStore(P.pos.x, P.pos.z);
@@ -803,6 +805,7 @@
       }
     }
   }
+  SF().part(STORES);
   CBZ.onUpdate(38, function (dt) {
     const econMode = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityLive = econMode && !!(CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
@@ -856,7 +859,7 @@
   CBZ.cityJewelryBuy = function (idOrLabel) {
     const S = ensureCity();
     if (!S) return false;
-    if (!S.dressed) dress(S);
+    if (!S.dressed) dress(S, true);
     for (const cs of S.cases) for (const p of cs.pieces) {
       if (p.taken || !p.buyable) continue;
       if (p.visualId === idOrLabel || p.label === idOrLabel || p.name === idOrLabel) return buyPiece(cs, p);

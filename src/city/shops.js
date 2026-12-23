@@ -1848,7 +1848,8 @@
      draw calls). Pop it with [E], hold up the clerk, or shoot the register to
      spring the drawer open and visibly clean out the bills inside.
      ========================================================================== */
-  const REG_IN = 42, REG_OUT = 68;
+  // (a drawer deep in the shop stands before the window shows the shop: city/interiorlight.js THE VEIL)
+  const REG_IN = Math.max(42, ((CBZ.roomVeil && CBZ.roomVeil.far) || 0) + 22), REG_OUT = REG_IN + 26;
   const REG_SLIDE = 0.255;          // drawer travel out toward clerk (metres)
   const REG_SITES = [];             // active register site records for current arena
   const KIT_POINTS = [];            // world points published by KIT.till / downtown_rooms

@@ -44,12 +44,10 @@
   const THREE = window.THREE;
   const g = CBZ.game;
 
-  const VIS_R = 24;          // racks only draw when you're basically at the door
   const RACK_REACH = 3.0;    // walk right up to a garment / form / mirror
   const RACK_DOT = 0.62;     // you act on the fixture you're LOOKING at
   const HERO_FORMS = 3;      // dressed forms that greet you at the door (the rest hang)
   const ARM_Y = 1.72;        // face-out arm height above the finished floor
-  const WIN_R = 26;          // how far down the pavement the window display reads
 
   // Per-store variation comes off the LOT's own coordinates, never Math.random
   // in a build path: the world must be identical per seed on every client.
@@ -544,11 +542,14 @@
   }
 
   // ---- build the displays (lazily, when you come down the street) ----------
-  function buildDisplays(S) {
-    const cs = S.cs, KIT = CBZ.storeFixtureKit;
+  // (in steps, city/shopfloor.js stand: a garment, a form, a finish at a time. FIN is said again after each pause: another
+  // shop may have been furnished meanwhile)
+  function* buildDisplays(S) {
+    const cs = S.cs, KIT = CBZ.storeFixtureKit, fin = S.tailor ? FIN_TAILOR : FIN_SHOP;
     if (!KIT) return;
-    FIN = S.tailor ? FIN_TAILOR : FIN_SHOP;
+    FIN = fin;
     const group = new THREE.Group();
+    group.name = "clothing-store"; group.visible = false;
     S.group = group;
     const root = S.root || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     root.add(group);
@@ -631,7 +632,9 @@
       while (curRun < runs.length - 1 && inRun >= (runCount[curRun] || 0)) { curRun++; inRun = 0; }
       runOf[i] = curRun; posOf[i] = inRun++;
     }
-    wall.forEach(function (it, i) {
+    yield; FIN = fin;
+    for (let i = 0; i < wall.length; i++) {
+      const it = wall[i];
       const run = runs[runOf[i]], n = runCount[runOf[i]] || 1;
       const t = n > 1 ? (posOf[i] / (n - 1)) : 0.5;
       const depth = run.d0 + t * (run.d1 - run.d0);
@@ -643,13 +646,15 @@
       garment(kit, xf(gp.x, y, gp.z, faceYaw(run.face, 0)), L);
       const w = at(run.lat, depth);
       S.slots.push(itemSlot(it, w.x, y, w.z));
-    });
+      yield; FIN = fin;
+    }
 
     // ---- THE ENTRANCE HEROES ----------------------------------------------
     // Clustered to one side of the door (the lot's own coin) so no form ever
     // stands in the lane you walk in by.
     const heroSide = cs.heroSide || (h01(cs.cx, cs.cz, "heroes") < 0.5 ? -1 : 1);
-    forms.forEach(function (it, i) {
+    for (let i = 0; i < forms.length; i++) {
+      const it = forms[i];
       const lat = heroSide * Math.min(halfTan - 0.9, 1.4 + i * 1.1);
       const depth = Math.max(2.15, walk + 0.5) + (i % 2) * 0.35;
       const p = L2(lat, depth), seed = h01(cs.cx + i, cs.cz, "form");
@@ -659,7 +664,8 @@
       const w = at(lat, depth);
       col(lat - 0.2, lat + 0.2, depth - 0.2, depth + 0.2, 1.8);
       S.slots.push(itemSlot(it, w.x, FF + 1.2, w.z, { mannequin: true }));
-    });
+      yield; FIN = fin;
+    }
     S._forms = forms.length;
 
     // ---- THE FOLDED TABLE (the other side of the door lane) -----------------
@@ -704,7 +710,7 @@
         ck.box(ex - 0.7, top + 0.01, 0.08, 0.05, 0.012, 0.03, 0xf2f0ea);
         for (let i = 0; i < 4; i++) ck.box(ex - 1.25 + i * 0.012, top + 0.006 + i * 0.004, -0.05, 0.12, 0.004, 0.08, [0x1c2433, 0x3a3a40, 0x5a4632, 0x22303a][i]);
       }
-      ck.build(group);
+      yield* ck.buildSteps(group); FIN = fin;
       const tw = { x: C.x - C.inx * (CD / 2 + 0.5), z: C.z - C.inz * (CD / 2 + 0.5) };
       S.till = { kind: "till", store: S, x: tw.x, y: top, ay: top + 0.08, ar: 0.16, z: tw.z, reach: RACK_REACH, dot: 0.4 };
       S.slots.push(S.till);
@@ -779,14 +785,13 @@
     if (!S.till) S.till = S.slots[S.slots.length - 1];
     S._alcove = !!fr;
     S.tux = tux;
-    kit.build(group);
-    if (S.cols.length) {
-      if (CBZ.colliderAddMany) CBZ.colliderAddMany(S.cols);
-      else if (CBZ.colliders) {
-        for (let i = 0; i < S.cols.length; i++) CBZ.colliders.push(S.cols[i]);
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-      }
+    yield;
+    const racks = yield* kit.buildSteps(group);
+    if (CBZ.deviceClass === "phone" && KIT.coarse) {
+      S.coarse = []; S.plain = false;
+      for (const m of racks) { const f = yield* KIT.coarse(m, 0.045); if (f) { f.visible = false; group.add(f); S.coarse.push({ near: m, far: f }); } }
     }
+    FIN = fin;
     if (CBZ.interiorTrackFixture && !S.island) CBZ.interiorTrackFixture("clothing-store", b, group);
 
     // ---- THE WINDOW (street-facing, display only) --------------------------
@@ -794,6 +799,7 @@
     // (r128 cannot cull a hung garment behind an opaque wall), the window runs
     // the opposite gate and draws from the pavement in front of the glass.
     const wg = new THREE.Group();
+    wg.name = "clothing-window"; wg.visible = false;
     S.winGroup = wg;
     root.add(wg);
     const wk = KIT.create().frame(cs.cx, 0, cs.cz, yaw);
@@ -825,14 +831,16 @@
           cy(wk, PR, hx, ty - 0.203, hz - 0.035, 0.036, 0.006, 0xfff1d6, "glow", ax);
         }
         nWin++;
+        yield; FIN = fin;
       }
     }
-    wk.build(wg);
+    yield* wk.buildSteps(wg);
     S._window = nWin;
     if (CBZ.interiorTrackFixture && !S.island) CBZ.interiorTrackFixture("clothing-window", b, wg);
   }
 
   function undress(S) {
+    if (S.making) S.making.drop();
     // the dressed forms are real rigs on the shared body cache: lift them out
     // whole before the fixture buffers are disposed
     if (S.formRigs) { S.formRigs.forEach(function (r) { if (r.parent) r.parent.remove(r); }); S.formRigs = null; }
@@ -851,6 +859,7 @@
         if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       }
     }
+    S.coarse = null; S.plain = false;
     S.cols = []; S.group = null; S.winGroup = null; S.slots = []; S.till = null; S.dressed = false; S.near = false;
   }
 
@@ -1310,13 +1319,11 @@
     }
   }
   const PHONE = CBZ.deviceClass === "phone";
-  const DRESS_R = PHONE ? 18 : 80;     // past the window's 26 m read, with room to build it unseen
-  const UNDRESS_R = PHONE ? 32 : 0;    // phone: release 6.4 MB racks after leaving the high street
-  let _lastPX = NaN, _lastPZ = NaN, _teleCool = 0;
-  function dress(S) {
+  // (a phone lets go of the racks, 4 to 6 MB, when he has left the street: past the painting's return to its windows, with room to turn back)
+  const UNDRESS_R = PHONE ? ((CBZ.roomVeil && CBZ.roomVeil.far) || 34) + 22 : 0;
+  function dress(S, now) {
     if (!S.built || S.dressed || isHostDown(S.lot, S.lot && S.lot.building)) return;
-    S.dressed = true;
-    buildDisplays(S);
+    SF().stand(S, buildDisplays, now);
   }
 
   /* ---- AN ISLAND OUTFITTER OR TAILOR ------------------------------------------
@@ -1351,6 +1358,7 @@
   };
 
   // ---- per-frame --------------------------------------------------------------
+  SF().part(STORES);
   CBZ.onThirdDriving(38.6, function (dt) {
     const econOn = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityOn = econOn && (CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
@@ -1364,14 +1372,6 @@
     if (!STORES.length) return;
     wireFixtures();
     const P = CBZ.player;
-    if (PHONE && P && P.pos) {
-      if (isFinite(_lastPX)) {
-        const pdx = P.pos.x - _lastPX, pdz = P.pos.z - _lastPZ;
-        if (pdx * pdx + pdz * pdz > 40 * 40) _teleCool = 12;
-        else if (_teleCool > 0) _teleCool--;
-      }
-      _lastPX = P.pos.x; _lastPZ = P.pos.z;
-    }
     for (let si = STORES.length - 1; si >= 0; si--) {
       const S = STORES[si];
       const down = isHostDown(S.lot, S.lot && S.lot.building);
@@ -1386,31 +1386,19 @@
         }
         continue;
       }
-      const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz;
-      const d2 = dx * dx + dz * dz;
-      const skipDress = !!(P._aircraft || P.driving || P.pos.y > 25 || (PHONE && (_teleCool > 0 || (CBZ.cityArmorActive && CBZ.cityArmorActive()) || Math.abs((P.pos.y || 0) - ((S.cs && S.cs.ff) || 0)) > 8)));
-      if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R && (CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ())) dress(S);
-      else if (UNDRESS_R && S.dressed && d2 > UNDRESS_R * UNDRESS_R && HELD.store !== S) undress(S);
-      // The racks may ONLY render when the player is actually INSIDE the store
-      // shell (plus a small doorway lip). r128's raycaster can't cull a hung
-      // garment behind opaque walls, so the merch was reading through the glass
-      // from the street ("White Trousers $80" floating outside). Gating on the
-      // walkable bounds — not a 55m radius — keeps every sample sealed in the room.
-      const inside = inStore(S, P.pos.x, P.pos.z, 1.2);
-      const near = inside && (dx * dx + dz * dz) < VIS_R * VIS_R;
-      if (S.group && S.group.visible !== near) S.group.visible = near;
-      // THE WINDOW runs the opposite gate to the sales floor: it is meant to be
-      // seen THROUGH the storefront glass, so it draws when you are out on the
-      // pavement in front of this shop (or inside). Standing behind or beside the
-      // building shows you nothing — that is the wall-see-through bug this file
-      // already paid for once.
-      if (S.winGroup) {
-        const ox = P.pos.x - S.cs.dwx, oz = P.pos.z - S.cs.dwz;
-        const out = ox * -S.cs.inx + oz * -S.cs.inz;                 // metres out from the shopfront
-        const side = Math.abs(ox * S.cs.tx + oz * S.cs.tz);          // metres along it
-        const winVis = near || (out > 0.2 && out < WIN_R && side < S.cs.halfTan + 4);
-        if (S.winGroup.visible !== winVis) S.winGroup.visible = winVis;
-      }
+      const far = SF().range(S), over = PHONE && (CBZ.cityArmorActive && CBZ.cityArmorActive() || Math.abs((P.pos.y || 0) - ((S.cs && S.cs.ff) || 0)) > 12);
+      if (!S.dressed && far && !over && CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ()) dress(S);
+      else if (UNDRESS_R && S.off > UNDRESS_R && (S.dressed || S.making) && HELD.store !== S) undress(S);
+      /* WHAT HANGS IN THERE IS SEEN FROM THE STREET, through its glass, as in any outfitter's. The racks were drawn only for
+         who stood inside: one walked through the door and forty garments came. (They had been hidden for a tag that hung in
+         the air outside, "White Trousers $80": a garment is offered only to who is inside, `near`.) Where he can see in at
+         all: from inside, at the door, from the side with the glass. */
+      const inside = inStore(S, P.pos.x, P.pos.z, 1.2), near = S.dressed && inside, b0 = S.lot && S.lot.building, E = CBZ.camera && CBZ.camera.position;
+      const see = S.dressed && far > 1 && (inside || S.off < 3 || S.island || !b0 || !!b0.frameYaw || !CBZ.roomGlass || CBZ.roomGlass(b0, P.pos.x, P.pos.z) || !!E && CBZ.roomGlass(b0, E.x, E.z));
+      if (S.group && S.group.visible !== see) S.group.visible = see;
+      if (S.winGroup && S.winGroup.visible !== see) S.winGroup.visible = see;
+      // (past twenty metres their folds are under a pixel: the plainer racks, storeFixtureKit.coarse)
+      if (S.coarse && see) { const plain = S.off > (S.plain ? 19 : 20); if (plain !== S.plain) { S.plain = plain; for (const c of S.coarse) { c.near.visible = !plain; c.far.visible = plain; } } }
       S.near = near;
     }
     // what is in your hands: out of the door with it is the clerk's business;
@@ -1462,7 +1450,7 @@
     if (CITY.built || ensureCity()) { /* the city store counts too */ }
     for (const S of STORES) { const d = P ? Math.hypot(P.pos.x - S.cx, P.pos.z - S.cz) : 0; if (d < bd) { bd = d; best = S; } }
     if (!best) return false;
-    dress(best);
+    dress(best, true);
     let slot = best.slots.find((x) => x.kind === "item" && (x.name === labelOrName || x.label === labelOrName));
     if (!slot && best.tux && (best.tux.name === labelOrName || best.tux.label === labelOrName || labelOrName === "Tuxedo"))
       slot = { store: best, name: best.tux.name, visualId: best.tux.visualId, label: "Tuxedo" };
@@ -1474,7 +1462,7 @@
   };
   CBZ.cityClothingState = function () {
     if (!CITY.built) return null;
-    dress(CITY);
+    dress(CITY, true);
     return {
       lot: !!CITY.lot,
       items: CITY.slots.filter((s) => s.kind === "item").map((s) => ({
@@ -1498,7 +1486,7 @@
   CBZ.cityClothingDressAudit = function (which) {
     const S = which === "island" ? STORES.find(function (x) { return x.island; }) : CITY;
     if (!S || !S.built) return null;
-    dress(S);
+    dress(S, true);
     let meshes = 0, sprites = 0, winMeshes = 0;
     const count = function (o) { if (o.isMesh) meshes++; else if (o.isSprite) sprites++; };
     if (S.group) S.group.traverse(count);

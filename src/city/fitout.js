@@ -53,10 +53,15 @@
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
 
   // ---- tunables ------------------------------------------------------------
-  const R_IN = 9;          // m outside the footprint at which a building fits out
-  const R_OUT = 20;        // …and at which it is freed again (hysteresis)
-  const MAX_SITES = 2;     // buildings fitted out at once
-  const TICK = 0.2;        // s between scans; ONE floor is built per scan
+  /* WHEN A ROOM STANDS (metres outside the footprint). The glass shows it from VEIL.far in (city/interiorlight.js); past
+     that the window is its painting. So it must be whole by then, and is begun so much earlier as he is quick (R_MAKE, and
+     the two and a half seconds before him, below); it goes only where the painting is back in the window. A phone holds
+     twelve houses' rooms, three to six megabytes of corners; it held two, nine metres off, and one watched them being made. */
+  const VEIL = CBZ.roomVeil || (CBZ.isMobileDevice ? { near: 26, far: 34 } : { near: 40, far: 52 });
+  const R_MAKE = VEIL.far + 7;
+  const R_OUT = VEIL.far + 15;                        // …and at which it is freed again (hysteresis)
+  const MAX_SITES = CBZ.isMobileDevice ? 12 : 20;     // buildings fitted out at once
+  const TICK = 0.25;       // s between looks round
   const FLOOR_SPAN = 1;    // floors above/below yours that are kept built
   const _noopRaycast = function () {};
 
@@ -66,7 +71,23 @@
      1. THE FLOOR LOG — what each floor of each building IS.
      ======================================================================== */
   const SITES = new Map();           // key -> site
-  let SITE_LIST = [];
+  /* WHERE THEY STAND, by squares of 48 m: a house is filed when it is declared and taken out when it goes. (Every new house
+     had the whole country filed again at the next look round, thousands of them, while one drove and a town was being built.) */
+  let GRID = new Map(), FRESH = [];
+  const cellOf = function (x, z) { return Math.floor(x / 48) + "," + Math.floor(z / 48); };
+  function filed() {
+    if (!FRESH.length) return;
+    const L = FRESH; FRESH = [];
+    for (const s of L) {
+      if (s.cell || SITES.get(s.key) !== s) continue;
+      if (!siteWorld(s)) { if ((s.tries = (s.tries | 0) + 1) < 60) FRESH.push(s); continue; }
+      s.cell = cellOf(s.wx, s.wz); const a = GRID.get(s.cell); if (a) a.push(s); else GRID.set(s.cell, [s]);
+    }
+  }
+  function unfile(s) {
+    const c = s.cell, a = c && GRID.get(c), i = a ? a.indexOf(s) : -1; s.cell = null; s.tries = 0;
+    if (i >= 0) { a.splice(i, 1); if (!a.length) GRID.delete(c); }
+  }
   function siteKey(b) { return Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4); }
   function floorTopOf(b, k) {
     const t = b.floorTops;
@@ -86,9 +107,9 @@
     let s = SITES.get(key);
     if (!s) {
       s = { key: key, b: b, lot: null, floors: Object.create(null), live: Object.create(null),
-            wx: null, wz: null, dist: 1e9, building: 0 };
+            wx: null, wz: null, dist: 1e9, eye: 1e9, near: 1e9, half: null, glass: Object.create(null), clear: Object.create(null) };
       SITES.set(key, s);
-      SITE_LIST = null;
+      FRESH.push(s);
     }
     // the eager `b` carries the whole record (group, lbox, clearFloorPoint);
     // a spread copy handed in later must not replace it.
@@ -100,10 +121,9 @@
        towns ever showed its floor, its counter or its rooms. The new shell's
        declarations replace the old site's. */
     else if (b.group && s.b.group && b.group !== s.b.group) {
-      freeSite(s);
+      freeSite(s); unfile(s); FRESH.push(s);
       s.b = b; s.wx = null; s.wy = null; s.wz = null;
-      s.floors = Object.create(null); s.live = Object.create(null);
-      SITE_LIST = null;
+      s.floors = Object.create(null); s.live = Object.create(null); s.glass = Object.create(null); s.clear = Object.create(null);
     }
     return s;
   }
@@ -112,7 +132,7 @@
   if (CBZ.streamBusHook) CBZ.streamBusHook({
     mark: function () { return SITES.size; },
     since: function (m) { return SITES.size > m ? Array.from(SITES.keys()).slice(m) : []; },
-    drop: function (keys) { for (const k of keys) { const s = SITES.get(k); if (s) { freeSite(s); SITES.delete(k); } } SITE_LIST = null; },
+    drop: function (keys) { for (const k of keys) { const s = SITES.get(k); if (s) { freeSite(s); unfile(s); SITES.delete(k); } } },
   });
   // DECLARE a floor. `prog` names the planner; `rect` is the host-local usable
   // band; `info` rides along to the planner (units, door, kind, gang…).
@@ -134,8 +154,17 @@
     const rec = { k: k, y: floorTopOf(b, k), prog: prog, rect: rect || null, info: info || null,
                   extra: prev ? (prev.extra || []).concat([{ prog: prev.prog, info: prev.info, rect: prev.rect }]) : [] };
     s.floors[k] = rec;
+    if (k === 0 && prog === "shop") shopLook(b, rec.info);
     return rec;
   };
+  // what its windows show from afar (city/interiorlight.js: shelves, or tables and a bar, or a desk and chairs)
+  const EATS = /diner|grill|caf|spoon|automat|deli|burger|pizza|noodle|kitchen|bar\b|club|tap\b|saloon|tavern|casino/i, DESK = /barber|bank|lodging|motel|hotel|security|realtor|hospital|gym|jewel|tattoo|salon|laundry|transit|cuts/i;
+  function shopLook(b, info) {
+    if (!CBZ.cityInteriorGlowLook || !info || b.ox == null) return;
+    const w = (info.kind || "") + " " + (info.name || ""), h = Math.floor(h01(b.ox, b.oz, 0x9d2) * 3), hw = b.w / 2 + 0.3, hd = b.d / 2 + 0.3;
+    const look = DESK.test(w) ? 13 + h : EATS.test(w) || info.kind === "food" && !/grocer|market|mart|store|news|foods/i.test(w) ? 10 + h : Math.floor(h01(b.oz, b.ox, 0x9d2) * 10);
+    CBZ.cityInteriorGlowLook(b.ox - hw, b.ox + hw, b.oz - hd, b.oz + hd, look);
+  }
   // the same record for a whole building of one kind (a gang hideout, a
   // warehouse): every floor gets `prog`, the ground floor `groundProg`.
   CBZ.fitoutDeclareBuilding = function (b, prog, info, groundProg) {
@@ -145,13 +174,13 @@
         CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, Object.assign({ floor: k, floors: n }, info || {}));
   };
   CBZ.fitoutSiteOf = function (b) { return b ? SITES.get(siteKey(b)) || null : null; };
-  CBZ.fitoutReset = function () { disposeAll(); SITES.clear(); SITE_LIST = null; };
+  CBZ.fitoutReset = function () { disposeAll(); SITES.clear(); GRID.clear(); FRESH.length = 0; };
   // a building that is gone for good (city/house_metro.js: a metro house that
   // went back to being part of its tile): its rooms are freed, its site forgotten
   CBZ.fitoutForget = function (b) {
     const key = b ? siteKey(b) : null, s = key ? SITES.get(key) : null;
     if (!s) return false;
-    freeSite(s); SITES.delete(key); SITE_LIST = null;
+    freeSite(s); unfile(s); SITES.delete(key);
     return true;
   };
 
@@ -676,6 +705,11 @@
     // live (pushables files them itself), so they ride their own ledger and
     // freeFloor takes them with the rest.
     const FG = new THREE.Group();
+    /* DRAWN UP NOW, MADE LATER. A plan says what stands where (and hears at once whether it may: the core, the seats, the
+       colliders), and until now every box of it was turned into corners in the same breath, then lit, all in one step: ten to
+       forty milliseconds. What makes corners is put on this list instead and done after the plan, in its order, a few at a
+       time (finish.steps): the same corners in the same places, in as many steps as it takes. */
+    const later = [];
     const looseCols = [];
     const unitDoors = [];
     const OWNER = "fitout:" + site.key + ":" + floor.k;
@@ -740,8 +774,9 @@
       }
       const key = o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat");
       const bk = bucket(key);
-      const c = hexRGB(color == null ? 0xffffff : color);
       const hw = w / 2, hh = h / 2, hd = d / 2;
+      later.push(function () {
+      const c = hexRGB(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       let mask = o.faces == null ? 63 : o.faces;
       if (o.faces == null && y - hh <= fy + 0.03) mask &= ~8;            // no underside on the floor
@@ -777,6 +812,7 @@
         }
         bk.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
+      });
       if (o.solid) { const c = solid(x - rx, x + rx, z - rz, z + rz, y - hh, y + hh); if (c && o.mat && /glass/i.test(o.mat)) c.noLook = true; }
       return true;
     }
@@ -792,9 +828,12 @@
        o.seg sides (default 12). Normals are smooth round the barrel, so the
        baked light rolls over it the way it rolls over a turned thing. */
     function prim(x, y, z, w, h, d, color, o) {
-      const yaw = o.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const key = o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat");
-      const bk = bucket(key);
+      const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat"));
+      later.push(function () { primNow(bk, x, y, z, w, h, d, color, o); });
+      return true;
+    }
+    function primNow(bk, x, y, z, w, h, d, color, o) {
+      const yaw = o.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw), key = bk.key;
       const c = hexRGB(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       const faces = o.faces == null ? 63 : o.faces;
@@ -884,6 +923,7 @@
       const vx = lz * ay, vy = lx * az - lz * ax, vz = -lx * ay;   // the bar's own up
       const key = o.glow ? "glow" : (o.mat || "flat");
       const bk = bucket(key);
+      later.push(function () {
       const c = hexRGB(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
@@ -909,6 +949,7 @@
         face(V, A, S, sg, L / 2, sl / 2);
         face(S, A, V, sg, L / 2, sv / 2);
       }
+      });
       return true;
     }
     function solid(x0, x1, z0, z1, ya, yb) {
@@ -955,6 +996,9 @@
     }
     function planeRect(x0, z0, x1, z1, y, matKey, tint, o) {
       const bk = bucket(matKey);
+      later.push(function () { planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o); });
+    }
+    function planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o) {
       const c = hexRGB(tint == null ? 0xffffff : tint);
       const cell = o.cell || 1.0;
       const nxc = Math.max(1, Math.ceil((x1 - x0) / cell)), nzc = Math.max(1, Math.ceil((z1 - z0) / cell));
@@ -1265,6 +1309,7 @@
     B.decal = function (id, x, z, w, d, y, yaw, cell) {
       if (!DECALS[id]) return false;
       const bk = bucket("decal:" + id);
+      later.push(function () {
       const c = hexRGB(0xffffff), cy = Math.cos(yaw || 0), sy = Math.sin(yaw || 0);
       cell = cell || 0.6;
       const nu = Math.max(1, Math.ceil(w / cell)), nv = Math.max(1, Math.ceil(d / cell));
@@ -1281,6 +1326,7 @@
         // wound to face up
         bk.idx.push(a, c2, b2, b2, c2, d2);
       }
+      });
       return true;
     };
     /* THE SAME, ON A WALL: paint that is on a wall and not a thing (a sprayed
@@ -1290,6 +1336,7 @@
     B.decalWall = function (id, x, y, z, w, h, nx, nz, cell) {
       if (!DECALS[id]) return false;
       const bk = bucket("decal:" + id);
+      later.push(function () {
       const c = hexRGB(0xffffff);
       nx = Math.round(nx); nz = Math.round(nz);
       const tx = -nz, tz = nx;                          // along the wall, so the picture reads left to right from the room
@@ -1307,6 +1354,7 @@
         const a = base + j * (nu + 1) + i, b2 = a + 1, c2 = a + nu + 1, d2 = c2 + 1;
         bk.idx.push(a, b2, c2, b2, d2, c2);
       }
+      });
       return true;
     };
 
@@ -1346,45 +1394,53 @@
       return { y: cy, w: T.sw, h: T.sh };
     };
 
-    // ---- FINISH: arrays -> meshes, light baked into the vertex colours ----
-    B.finish = function (parent) {
-      const g = FG;
+    /* ---- FINISH: corners, light, meshes; in steps ----
+       What the plan put on the list is made (`later`), each material's corners are lit and packed, and its mesh stands, without
+       being drawn, in the floor's group; then the group goes into the house, with its walls and whoever works there. It
+       pauses every `ms` thousandths of a second: nothing of this is seen before its end (B.finish: all of it at once). */
+    B.finishSteps = function* (parent, ms) {
+      const g = FG; let t0 = performance.now(); const long = function () { return performance.now() - t0 > ms; };
       g.name = "fitout:" + site.key + ":" + floor.k;
       g.userData.dynamic = true;                        // never folded by core/batch.js
       g.userData.fitout = true;
-      const meshes = [];
+      g.visible = false;
+      for (let i = 0; i < later.length; i++) { later[i](); if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); } }
+      later.length = 0;
+      const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB, small = !!CBZ.isMobileDevice;
       for (const key in buckets) {
         const bk = buckets[key];
         if (!bk.idx.length) continue;
-        const n = bk.pos.length / 3;
-        const pos = new Float32Array(bk.pos), nor = new Float32Array(bk.nor), col = new Float32Array(bk.col);
-        if (key !== "glow") bake(pos, nor, col, n, lights, fy, ceil, floor.info && floor.info.amb != null ? floor.info.amb : AMB);
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        if (CBZ.isMobileDevice) {
-          const qn = new Int8Array(n * 3), qc = new Uint8Array(n * 3);
-          for (let qi = 0; qi < n * 3; qi++) {
+        if (long()) { yield; t0 = performance.now(); }
+        const n = bk.pos.length / 3, big = n > 65535;
+        const pos = new Float32Array(bk.pos), nor = new Float32Array(bk.nor), col = new Float32Array(bk.col), uv = bk.tex ? new Float32Array(bk.uv) : null, idx = big ? new Uint32Array(bk.idx) : new Uint16Array(bk.idx);
+        buckets[key] = null;
+        const qn = small ? new Int8Array(n * 3) : null, qc = small ? new Uint8Array(n * 3) : null;
+        for (let a = 0; a < n; a += 600) {
+          const e = Math.min(n, a + 600);
+          if (key !== "glow") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
+          if (small) for (let qi = a * 3; qi < e * 3; qi++) {
             const nv = Math.round(nor[qi] * 127); qn[qi] = nv < -127 ? -127 : (nv > 127 ? 127 : nv);
             const cv = Math.round(col[qi] * 255); qc[qi] = cv < 0 ? 0 : (cv > 255 ? 255 : cv);
           }
-          geo.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
-          geo.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
-        } else {
-          geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-          geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+          if (e < n && long()) { yield; t0 = performance.now(); }
         }
-        if (bk.tex) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(bk.uv), 2));
-        geo.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(bk.idx), 1) : new THREE.BufferAttribute(new Uint16Array(bk.idx), 1));
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute("normal", small ? new THREE.BufferAttribute(qn, 3, true) : new THREE.BufferAttribute(nor, 3));
+        geo.setAttribute("color", small ? new THREE.BufferAttribute(qc, 3, true) : new THREE.BufferAttribute(col, 3));
+        if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        geo.setIndex(new THREE.BufferAttribute(idx, 1));
         geo.computeBoundingSphere();
-        if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
+        if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
         const m = new THREE.Mesh(geo, texMat(key));
         m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "glass";
         m.matrixAutoUpdate = false;
-        if (CBZ.isMobileDevice) m.raycast = _noopRaycast;
+        if (small) m.raycast = _noopRaycast;
         if (key === "glass") m.renderOrder = 2;
         g.add(m);
         meshes.push(m);
       }
+      if (long()) { yield; t0 = performance.now(); }
       // the televisions' glass (one material to a channel; city/television.js
       // paints the one he looks at)
       if (screens.length && CBZ.tv) {
@@ -1415,6 +1471,8 @@
       postPeople(site, floor.k, people, out);
       return out;
     };
+    // what was begun and is not wanted any more: the loose pieces and the doors it put out already
+    B.drop = function () { return { group: FG, meshes: FG.children.filter(function (o) { return o.isMesh && o.geometry && !o.isInstancedMesh; }), cols: looseCols, owner: OWNER, unitDoors: unitDoors, live: true }; };
     return B;
   }
 
@@ -1429,8 +1487,7 @@
   // cell its radius touches), so a vertex tests the handful of fixtures that
   // can reach it instead of every lamp on the storey.
   const BIN = 2.0;
-  function bake(pos, nor, col, n, lights, fy, ceil, amb) {
-    if (amb == null) amb = AMB;
+  function binLights(lights) {
     const grid = new Map();
     for (let l = 0; l < lights.length; l++) {
       const L = lights[l];
@@ -1445,8 +1502,12 @@
           if (a) a.push(L); else grid.set(k, [L]);
         }
     }
-    const NONE = [];
-    for (let v = 0; v < n; v++) {
+    return grid;
+  }
+  const NONE = [];
+  // (the corners from..to of one mesh)
+  function bake(pos, nor, col, from, to, grid, fy, ceil, amb) {
+    for (let v = from; v < to; v++) {
       const i3 = v * 3;
       const px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
       const nx = nor[i3], ny = nor[i3 + 1], nz = nor[i3 + 2];
@@ -1530,8 +1591,10 @@
     return true;
   }
   function footDist(s, px, pz) {
-    const dx = Math.max(0, Math.abs(px - s.wx) - s.b.w / 2);
-    const dz = Math.max(0, Math.abs(pz - s.wz) - s.b.d / 2);
+    let x = px - s.wx, z = pz - s.wz; const a = +s.b.frameYaw || 0;
+    if (a) { const c = Math.cos(a), n = Math.sin(a), u = x * c - z * n; z = x * n + z * c; x = u; }      // (a house on a crooked street: its own walls)
+    const dx = Math.max(0, Math.abs(x) - s.b.w / 2);
+    const dz = Math.max(0, Math.abs(z) - s.b.d / 2);
     return Math.sqrt(dx * dx + dz * dz);
   }
   function isSiteDown(s) {
@@ -1550,65 +1613,79 @@
     if (g && !g.visible && !g._cbzFarcullHid) return true;
     return false;
   }
-  function buildFloor(s, k) {
+  // the panes of one floor (interiorlight.js), in the world: the box round them, and whose they are
+  function glassOf(s, k) {
+    const b = s.b, a = +b.frameYaw || 0, c = Math.cos(a), n = Math.sin(a), hw = b.w / 2 + 0.3, hd = b.d / 2 + 0.3;
+    const ex = Math.abs(hw * c) + Math.abs(hd * n), ez = Math.abs(hw * n) + Math.abs(hd * c);
+    return { x0: s.wx - ex, x1: s.wx + ex, z0: s.wz - ez, z1: s.wz + ez, y0: (s.wy || 0) + floorTopOf(b, k) + 0.05, y1: (s.wy || 0) + floorTopOf(b, k + 1) - 0.05,
+      mine: a ? function (x, z) { const dx = x - s.wx, dz = z - s.wz; return Math.abs(dx * c - dz * n) < hw && Math.abs(dx * n + dz * c) < hd; } : null };
+  }
+  function showGlass(s, k, on, now) {
+    const G = s.glass[k] || (s.glass[k] = glassOf(s, k)); if (!CBZ.cityInteriorGlowClear || s.clear[k] === on) return;
+    s.clear[k] = on;
+    try { CBZ.cityInteriorGlowClear(G.x0, G.x1, G.y0, G.y1, G.z0, G.z1, on, now, G.mine); } catch (e) {}
+  }
+  /* ONE FLOOR, IN STEPS: the plan (what stands where, in one breath), then its corners, its light and its meshes, a pause
+     every `ms` (B.finishSteps). It is not in the house before the last of them. */
+  function* floorSteps(s, k, ms) {
     const f = s.floors[k];
     if (!f || s.live[k] || isSiteDown(s)) return false;
     if (!f.rect && CBZ.interiorFloorRoom) f.rect = CBZ.interiorFloorRoom(s.b, k);
-    if (!f.rect) { s.live[k] = { empty: true }; return false; }
-    const t0 = performance.now();
-    const B = makeBuilder(s, f);
-    const bedStart = (CBZ.propBeds || []).length;
+    // only a program somebody wrote a fit-out for is fitted out: a state
+    // room, a checkpoint or a vault keeps exactly what its owner drew.
+    const fn = f.rect && (PLANS[f.prog] || (f.prog === "base" ? basePlan : null));
+    if (!fn) { s.live[k] = { empty: true }; return false; }
+    const t0 = performance.now(), B = makeBuilder(s, f), bedStart = (CBZ.propBeds || []).length;
+    let done = false, worked = 0, from = t0;
     try {
-      // only a program somebody wrote a fit-out for is fitted out: a state
-      // room, a checkpoint or a vault keeps exactly what its owner drew.
-      const fn = PLANS[f.prog] || (f.prog === "base" ? basePlan : null);
-      if (!fn) { s.live[k] = { empty: true }; return false; }
-      fn(B, f);
-      drawPlacements(B, s, k);
-    } catch (e) {
-      STATS.errors++; STATS.lastError = String(e && e.stack || e);
-      if (window.console) console.warn("[fitout] plan " + f.prog + " failed", e);
-    }
-    const parent = s.b.group || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-    s.live[k] = B.finish(parent);
-    if (CBZ.propBeds) s.live[k].beds = CBZ.propBeds.slice(bedStart);
-    // THE REAL ROOM IS BEHIND THE GLASS NOW: city/interiorlight.js stops
-    // hanging its painted room-gradient in this storey's windows (it restores
-    // them when the floor is freed), so from the street you see into THIS.
-    if (CBZ.cityInteriorGlowHideBox && s.wx != null) {
-      const hb = { x0: s.wx - s.b.w / 2 - 1, x1: s.wx + s.b.w / 2 + 1, z0: s.wz - s.b.d / 2 - 1, z1: s.wz + s.b.d / 2 + 1,
-                   y0: (s.wy || 0) + floorTopOf(s.b, k) + 0.05, y1: (s.wy || 0) + floorTopOf(s.b, k + 1) - 0.05 };
-      s.live[k].glowBox = hb;
-      try { CBZ.cityInteriorGlowHideBox(hb.x0, hb.x1, hb.y0, hb.y1, hb.z0, hb.z1, true); } catch (e) {}
-    }
+      try {
+        fn(B, f);
+        drawPlacements(B, s, k);
+      } catch (e) {
+        STATS.errors++; STATS.lastError = String(e && e.stack || e);
+        if (window.console) console.warn("[fitout] plan " + f.prog + " failed", e);
+      }
+      const beds = CBZ.propBeds ? CBZ.propBeds.slice(bedStart) : null;
+      s.half = { k: k, rec: function () { return Object.assign(B.drop(), { beds: beds }); } };
+      if (ms < 1e6) { worked += performance.now() - from; yield; from = performance.now(); }          // (the plan is one breath: one to six thousandths of a second)
+      const it = B.finishSteps(s.b.group || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene, ms); let r;
+      while (!(r = it.next()).done) { worked += performance.now() - from; yield; from = performance.now(); }
+      s.half = null;
+      s.live[k] = r.value; if (beds) r.value.beds = beds;
+      r.value.at = performance.now(); r.value.group.visible = true;
+      done = true;
+    } finally { if (!done && s.half) letGoHalf(s); }          // (nobody wants it any more, or it broke)
     STATS.built++;
-    const ms = performance.now() - t0;
-    STATS.lastMs = ms; STATS.maxMs = Math.max(STATS.maxMs, ms);
+    worked += performance.now() - from;
+    STATS.lastMs = worked; STATS.maxMs = Math.max(STATS.maxMs, worked);
     return true;
   }
+  function letGoHalf(s) { const H = s.half; s.half = null; if (H) freeRec(s, H.rec()); }
+  function buildFloor(s, k) { const it = floorSteps(s, k, 1e9); let r; while (!(r = it.next()).done) { /* at once */ } return !!r.value; }
   // ---- THE PEOPLE (citystaff.js posts, one venue for the whole fit-out) ----
   const PEOPLE = { opened: false, serial: 0, live: 0 };
-  const PEOPLE_MAX = 28;       // posts, your floor's first (a tenant is a day post and a night post)
+  const PEOPLE_MAX = CBZ.isMobileDevice ? 28 : 44;       // posts, of all the rooms that stand (a tenant is a day post and a night post)
   function postPeople(site, k, list, rec) {
     if (!list.length || !CBZ.cityStaffPost || CFG.INTERIOR_LIFE_V1 === false) return;
     if (!PEOPLE.opened) { PEOPLE.opened = true; if (CBZ.cityStaffVenue) CBZ.cityStaffVenue("fitout", { stations: 0, note: "people at home and at work" }); }
     const wx = site.wx != null ? site.wx : (site.b.ox || 0), wz = site.wz != null ? site.wz : (site.b.oz || 0);
     // (a building on a crooked street is turned about its middle after it is drawn: so are the people in it)
     const turn = +site.b.frameYaw || 0, tc = Math.cos(turn), ts = Math.sin(turn);
+    rec.unposted = null;
     for (let i = 0; i < list.length; i++) {
-      if (PEOPLE.live >= PEOPLE_MAX) break;
+      if (PEOPLE.live >= PEOPLE_MAX) { rec.unposted = list.slice(i); break; }       // (when a house farther back has been let go of)
       const sp = list[i];
       const when = sp.when || null;
       PEOPLE.live++;
       rec.posted = (rec.posted | 0) + 1;
-      CBZ.cityStaffPost({
+      const post = CBZ.cityStaffPost({
         venue: "fitout", id: "fit:" + site.key + ":" + k + ":" + i + ":" + (++PEOPLE.serial),
         x: wx + sp.x * tc + sp.z * ts, z: wz - sp.x * ts + sp.z * tc, face: (sp.face || 0) + turn, job: sp.job || null,
         seat: sp.seat || null, bed: sp.bed || null, pose: sp.pose || null,
         // (as they are, not copied: somebody with a name brings his own dice, thrown afresh each
         // time he comes into the room, or he had another face at every return)
         opts: Object.defineProperties({ floorY: floorTopOf(site.b, k) }, Object.getOwnPropertyDescriptors(sp.opts || {})),
-        near: 34, far: 48,
+        near: VEIL.far + 14, far: VEIL.far + 24,
         after: sp.after || null,
         // the post lives exactly as long as the floor it was drawn on (and only
         // at the hour it belongs to): a freed floor's body is reaped next tick.
@@ -1623,6 +1700,7 @@
           return true;
         },
       });
+      if (post) (rec.posts || (rec.posts = [])).push(post);
     }
     if (CBZ.cityStaffStations) CBZ.cityStaffStations("fitout", PEOPLE.live);
   }
@@ -1631,12 +1709,13 @@
     if (!L) return;
     delete s.live[k];
     if (L.empty) return;
+    showGlass(s, k, false, true);
+    freeRec(s, L);
+    STATS.freed++;
+  }
+  function freeRec(s, L) {
     if (L.beds && CBZ.propUnregister) CBZ.propUnregister(L.beds);
     L.live = false;
-    if (L.glowBox && CBZ.cityInteriorGlowHideBox && !isSiteDown(s)) {
-      const hb = L.glowBox;
-      try { CBZ.cityInteriorGlowHideBox(hb.x0, hb.x1, hb.y0, hb.y1, hb.z0, hb.z1, false); } catch (e) {}
-    }
     if (L.posted) PEOPLE.live = Math.max(0, PEOPLE.live - L.posted);
     if (L.group && L.group.parent) L.group.parent.remove(L.group);
     for (let i = 0; i < L.meshes.length; i++) { try { L.meshes[i].geometry.dispose(); } catch (e) {} }
@@ -1656,9 +1735,12 @@
         if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       }
     }
-    STATS.freed++;
   }
-  function freeSite(s) { for (const k in s.live) freeFloor(s, +k); const i = LIVE.indexOf(s); if (i >= 0) LIVE.splice(i, 1); }
+  function freeSite(s) {
+    if (JOB && JOB.s === s) dropJob();
+    for (const k in s.live) freeFloor(s, +k);
+    const i = LIVE.indexOf(s); if (i >= 0) LIVE.splice(i, 1);
+  }
   function disposeAll() {
     for (let i = LIVE.length - 1; i >= 0; i--) freeSite(LIVE[i]);
     LIVE.length = 0;
@@ -1673,19 +1755,26 @@
     const s = b && SITES.get(siteKey(b));
     if (!s || !s.floors[k]) return null;
     siteWorld(s);
+    if (JOB && JOB.s === s) dropJob();
     if (s.live[k]) freeFloor(s, k);
     buildFloor(s, k);
     if (LIVE.indexOf(s) < 0) LIVE.push(s);
     return s.live[k] || null;
   };
   CBZ.fitoutLiveOn = function (b, k) { const s = b && SITES.get(siteKey(b)); if (!s || LIVE.indexOf(s) < 0) return false; if (k != null) return !!s.live[k]; for (const q in s.live) return true; return false; };     // is any floor of it (or storey k) fitted out now
-  CBZ.fitoutLive = function () { return LIVE; };      // the buildings that are fitted out now: { b, lot, dist, live } (two at most; read only)
+  CBZ.fitoutLive = function () { return LIVE; };      // the buildings that are fitted out now: { b, lot, dist, live } (read only)
   CBZ.fitoutFloorY = floorTopOf;
   CBZ.fitoutRebuild = function (b, k) {
     const s = b && SITES.get(siteKey(b));
     if (!s) return false;
-    if (k == null) { for (const kk in s.live) freeFloor(s, +kk); }
-    else freeFloor(s, k);
+    if (JOB && JOB.s === s && (k == null || JOB.k === k)) dropJob();
+    for (const kk in s.live) if (k == null || +kk === k) {
+      // (somebody looks: the new one stands in the same picture as the old one goes)
+      const seen = LIVE.indexOf(s) >= 0 && s.eye < VEIL.far + 1, clear = s.clear[kk];
+      if (!seen) { freeFloor(s, +kk); continue; }
+      const L = s.live[kk]; delete s.live[kk]; if (!L.empty) { freeRec(s, L); STATS.freed++; }
+      buildFloor(s, +kk); if (s.live[kk]) s.live[kk].ready = !!clear;
+    }
     return true;
   };
 
@@ -1696,25 +1785,47 @@
   CBZ.fitoutHere = function (q) {
     const g = CBZ.game, p = q || (CBZ.player && CBZ.player.pos); if (!p || !g || g.mode !== "city" || CFG.FITOUT === false || !SITES.size) return false;
     const s = CBZ.fitoutSiteAt(p.x, p.z); if (!s || isSiteDown(s)) return false; s.dist = footDist(s, p.x, p.z); if (s.dist > 1.2) return false;
-    const k = floorIndexOf(s.b, p.y - (s.wy || 0)); if (k < 0 || !s.floors[k]) return false; if (s.live[k]) return true;
-    if (LIVE.indexOf(s) < 0) { for (let i = LIVE.length - 1; i >= 0; i--) if (LIVE.length >= MAX_SITES || footDist(LIVE[i], p.x, p.z) > R_OUT) freeSite(LIVE[i]); LIVE.push(s); }
-    return buildFloor(s, k) || !!s.live[k];
+    const k = floorIndexOf(s.b, p.y - (s.wy || 0)); if (k < 0 || !s.floors[k]) return false;
+    if (!s.live[k]) {
+      if (JOB && JOB.s === s && JOB.k === k) JOB.J.finish(); else { if (JOB && JOB.s === s) dropJob(); buildFloor(s, k); }
+      if (LIVE.indexOf(s) < 0) LIVE.push(s);
+    }
+    if (!s.live[k]) return false;
+    showGlass(s, k, true, true); scanT = 0;
+    return true;
   };
 
-  let scanT = 0;
-  let GRID = null;
-  function gridBuild() {
-    GRID = new Map();
-    SITE_LIST = Array.from(SITES.values());
-    for (let i = 0; i < SITE_LIST.length; i++) {
-      const s = SITE_LIST[i];
-      if (!siteWorld(s)) continue;
-      const k = Math.floor(s.wx / 48) + "," + Math.floor(s.wz / 48);
-      let a = GRID.get(k); if (!a) GRID.set(k, a = []); a.push(s);
-    }
+  /* ---- WHO IS NEXT ----------------------------------------------------------
+     Four times a second: which houses stand round him or will in the next two and a half seconds, by when he is there. One
+     floor is made at a time, in the pieces core/loop.js takes up after the step; the nearest in time first, and if he is at
+     its door before it is done it gets as much of the frame as a frame can give. A floor that is whole (its fit-out, its
+     goods, its keeper: whoever else has a part in it says so, CBZ.roomPart) has its glass cleared. */
+  // HE IS ON HIS WAY to a floor of this house (a lift he rides in: city/elevators.js): it is made before his own ones
+  CBZ.fitoutSoon = function (b, y) { const s = b && SITES.get(siteKey(b)); if (!s) return; s.goal = floorIndexOf(s.b, y || 0); s.goalAt = performance.now(); scanT = 0; };
+  let scanT = 0, JOB = null, was = null;
+  const PARTS = CBZ.roomParts || [];              // (city/interiorlight.js roomPart)
+  // (whoever works or lives there and is in at this hour: city/citystaff.js puts two a round)
+  if (CBZ.roomPart) CBZ.roomPart(function (b, lot, k, L) {
+    if (L.posts) for (const p of L.posts) if (!p.ped && !p.lost && p.fails < 3 && p.alive(p)) return true;
+    return false;
+  });
+  if (CBZ.roomPart) CBZ.roomPart(function (b, lot, k) { return k === 0 && CBZ.batchRoomDue && CBZ.batchRoomDue(b) ? 2 : false; });
+  function dropJob() { const j = JOB; if (!j) return; JOB = null; j.J.drop(); try { j.it.return(); } catch (e) {} if (j.s.half) letGoHalf(j.s); }
+  function make(s, k) {
+    const it = floorSteps(s, k, CBZ.isMobileDevice ? 1.2 : 0.8), run = CBZ.inPieces;
+    if (!run) { let r; while (!(r = it.next()).done) { /* no loop to give it to */ } return; }
+    const j = JOB = { s: s, k: k, it: it, J: null };
+    // (at the door, or in the house: now; else what the step leaves over)
+    j.J = run((function* () { try { yield* it; } finally { if (JOB === j) JOB = null; scanT = 0; } })(), { name: "rooms", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return s.near < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
+  }
+  function whole(s, k) {
+    const L = s.live[k]; if (!L) return false; if (L.empty || L.ready) return true;
+    // (2: it will come, however long it takes; true: he has four seconds)
+    for (let i = 0, late = performance.now() - L.at > (s.eye < 12 ? 1200 : 4000); i < PARTS.length; i++) { let due = false; try { due = PARTS[i](s.b, s.lot, k, L); } catch (e) {} if (due === 2 || due && !late) return false; }
+    return (L.ready = true);
   }
   const _fitCand = [];
-  function _cmpFitDist(a, b2) { return a.dist - b2.dist; }
+  function _cmpFitDist(a, b2) { return a.near - b2.near; }
   CBZ.onThirdDriving(37.7, function (dt) {
     const g = CBZ.game;
     if (!g || g.mode !== "city" || CFG.FITOUT === false) { if (LIVE.length) disposeAll(); return; }
@@ -1722,60 +1833,98 @@
       const night = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
       FIT_LIT.value = 0.12 + 0.42 * Math.max(0, Math.min(1, night));
     }
+    const P = CBZ.player; if (!P || !P.pos || !SITES.size) return;
+    const E = CBZ.sight ? CBZ.sight() : null, px = P.pos.x, pz = P.pos.z, py = P.pos.y, ex = E ? E.x : px, ez = E ? E.z : pz, ey = E ? E.y : py;
     scanT -= dt;
-    if (scanT > 0) return;
-    scanT = Math.max(TICK, 0.55);
-    const P = CBZ.player;
-    if (!P || !P.pos || !SITES.size) return;
-    if (P._aircraft && P.pos.y > 20) return;
-    const sightSpd = (CBZ.sight && CBZ.sight().speed) || 0;
-    const vehSpd = P.veh ? Math.abs(P.veh.speed || P.veh.v || 0) : 0;
-    const moveSpd = Math.max(Math.abs(P.speed || 0), sightSpd, vehSpd);
-    if (moveSpd > 6.0 || ((P.driving || P.inCar || P.veh) && moveSpd > 3.5)) return;
-    if (!SITE_LIST || !GRID) gridBuild();
-    const px = P.pos.x, pz = P.pos.z, py = P.pos.y;
-    const movingFast = moveSpd > 3.6;
-    // candidates: the 3×3 grid cells round you (zero-alloc pooled array)
-    const gx = Math.floor(px / 48), gz = Math.floor(pz / 48);
+    const jump = was && Math.abs(px - was.x) + Math.abs(pz - was.z) > 25;       // (set down somewhere: a look round now)
+    if (scanT > 0 && !jump) return;
+    const T = TICK - scanT, vx = was && !jump && T > 0.05 ? (px - was.x) / T : 0, vz = was && !jump && T > 0.05 ? (pz - was.z) / T : 0;
+    scanT = TICK; was = { x: px, z: pz };
+    filed();
+    const v = Math.hypot(vx, vz), fly = P._aircraft && py > 20, fast = v > 26 || fly;           // (nobody looks into a shop at a hundred an hour; what stands may stay)
+    const reach = R_MAKE + (fast ? 0 : v * 2.5) + 24, n = Math.ceil(reach / 48), gx = Math.floor(px / 48), gz = Math.floor(pz / 48);
     _fitCand.length = 0;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
       const a = GRID.get((gx + i) + "," + (gz + j));
       if (!a) continue;
       for (let q = 0; q < a.length; q++) {
         const s = a[q];
-        if (isSiteDown(s)) continue;
         s.dist = footDist(s, px, pz);
-        if (s.dist < (s.live && LIVE.indexOf(s) >= 0 ? R_OUT : R_IN)) _fitCand.push(s);
+        const eye = Math.hypot(footDist(s, ex, ez), Math.max(0, ey - (s.wy || 0) - 9));
+        s.eye = Math.min(s.dist, eye);
+        // near: how far off he is, or will be shortly (a metre later counts as so many metres farther)
+        s.near = s.eye;
+        if (v > 1.5 && !fast) for (let t = 0.8; t <= 2.5; t += 0.85) s.near = Math.min(s.near, footDist(s, px + vx * t, pz + vz * t) + t * 3);
+        if (s.near < R_MAKE && !isSiteDown(s)) _fitCand.push(s);
       }
     }
     _fitCand.sort(_cmpFitDist);
     if (_fitCand.length > MAX_SITES) _fitCand.length = MAX_SITES;
-    for (let i = LIVE.length - 1; i >= 0; i--) if (_fitCand.indexOf(LIVE[i]) < 0) freeSite(LIVE[i]);
+    // gone: past the painting's return, never within it (unless the house is down)
+    for (let i = LIVE.length - 1; i >= 0; i--) {
+      const s = LIVE[i]; if (_fitCand.indexOf(s) >= 0) continue;
+      s.dist = footDist(s, px, pz); s.eye = Math.min(s.dist, Math.hypot(footDist(s, ex, ez), Math.max(0, ey - (s.wy || 0) - 9))); s.near = s.eye;
+      if (isSiteDown(s) || s.eye > (LIVE.length > MAX_SITES ? VEIL.far + 1 : R_OUT)) freeSite(s);
+    }
     if (!LIVE.length && PEOPLE.opened) disposeAll();
-    let budget = (P.dead || (P._phys && P._phys.air) || (CBZ.collapse && CBZ.collapse.stats && CBZ.collapse.stats().bodies > 0)) ? 0 : 1; // one floor built per scan; skip while dead/ragdolled/collapsing
+    const still = fast || P.dead || (P._phys && P._phys.air) || (CBZ.collapse && CBZ.collapse.stats && CBZ.collapse.stats().bodies > 0);       // (nothing is begun while he lies on the ground or a tower comes down)
+    let next = null;
     for (let i = 0; i < _fitCand.length; i++) {
       const s = _fitCand[i];
-      if (LIVE.indexOf(s) < 0) LIVE.push(s);
-      const inside = s.dist <= 1.2;
-      const kp = inside ? floorIndexOf(s.b, py - (s.wy || 0)) : 0;
-      // floors to hold: yours ± FLOOR_SPAN indoors; from the street only ground floor (k=0)
-      const span = inside ? FLOOR_SPAN : 0;
-      for (const kk in s.live) if (Math.abs(+kk - kp) > span + 1) freeFloor(s, +kk);
-      // Do not build new outdoor building floors while sprinting/jogging past
-      // on the sidewalk (kills 29.9 ms walk hitches; builds immediately on approach/stop).
-      if (!inside && movingFast && s.dist > 5.0) continue;
-      if (!inside && CBZ.deviceClass === "phone" && s.dist > 14) continue;
-      const order = [kp];
-      for (let d = 1; d <= span; d++) { order.push(kp + d); order.push(kp - d); }
-      for (let q = 0; q < order.length && budget > 0; q++) {
-        const k = order[q];
-        if (k < 0 || !s.floors[k] || s.live[k]) continue;
-        if (buildFloor(s, k)) budget--;
+      const inside = s.dist <= 1.2, kp = inside ? floorIndexOf(s.b, py - (s.wy || 0)) : 0;
+      if (LIVE.indexOf(s) < 0) {
+        if (still || LIVE.length >= MAX_SITES) continue;
+        LIVE.push(s);
+        if (s.floors[0] && (PLANS[s.floors[0].prog] || s.floors[0].prog === "base")) { s.clear[0] = null; showGlass(s, 0, false, true); }       // (a shop's panes thin by themselves: not before this room is whole)
+      }
+      // floors to hold: his, one up and one down; from the street the ground floor
+      const goal = inside && s.goal != null && performance.now() - s.goalAt < 20000 ? s.goal : -1;
+      if (inside) for (const kk in s.live) if (Math.abs(+kk - kp) > FLOOR_SPAN + 1 && +kk !== goal) freeFloor(s, +kk);
+      if (goal >= 0 && s.floors[goal] && !s.live[goal] && !(JOB && JOB.s === s && JOB.k === goal)) { if (JOB) dropJob(); next = { s: s, k: goal }; }
+      if (!still && !next) for (let d = 0; d <= (inside ? 2 * FLOOR_SPAN : 0); d++) {
+        const k = kp + (d & 1 ? (d + 1) / 2 : -d / 2);
+        if (k >= 0 && s.floors[k] && !s.live[k] && !(JOB && JOB.s === s && JOB.k === k)) { next = { s: s, k: k }; break; }
       }
     }
-    let n = 0; for (let i = 0; i < LIVE.length; i++) for (const kk in LIVE[i].live) n++;
-    STATS.floorsLive = n;
+    if (JOB && isSiteDown(JOB.s)) dropJob();
+    if (next && !JOB) make(next.s, next.k);
+    let nl = 0;
+    for (let i = 0; i < LIVE.length; i++) {
+      const s = LIVE[i], inside = s.dist <= 1.2;
+      // drawn where one can look in: from inside, at the door, through a pane that is not its painting
+      const see = inside || s.eye < 7 || s.eye < VEIL.far + 2 && (!CBZ.roomGlass || !!s.b.frameYaw || CBZ.roomGlass(s.b, ex, ez) || CBZ.roomGlass(s.b, px, pz));
+      for (const kk in s.live) {
+        const L = s.live[kk]; nl++;
+        if (L.empty) continue;
+        if (L.group.visible !== see) L.group.visible = see;
+        if (L.unposted && PEOPLE.live < PEOPLE_MAX) postPeople(s, +kk, L.unposted, L);
+        if (!s.clear[kk] && whole(s, +kk)) showGlass(s, +kk, true, s.eye > VEIL.far + 1);
+      }
+    }
+    STATS.floorsLive = nl;
   });
+  /* WHAT THE PAINTING HIDES (config.js npcMintSafe asks here whether a wall stands before a place): a room whose panes are its
+     painting is as good as behind a wall, so its keeper and its guests may come while one walks towards it. */
+  const occluded0 = CBZ.npcOccluded;
+  if (occluded0) CBZ.npcOccluded = function (x, footY, z, camera) {
+    return veiled(x, footY, z, camera || CBZ.camera) || occluded0(x, footY, z, camera);
+  };
+  function veiled(x, y, z, cam) {
+    if (!cam || !cam.matrixWorld || !CBZ.cityInteriorGlowClear || !SITES.size) return false;
+    filed();
+    const e = cam.matrixWorld.elements, gx = Math.floor(x / 48), gz = Math.floor(z / 48);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const a = GRID.get((gx + i) + "," + (gz + j)); if (!a) continue;
+      for (let q = 0; q < a.length; q++) {
+        const s = a[q]; if (footDist(s, x, z) > 0 || isSiteDown(s)) continue;
+        const k = floorIndexOf(s.b, y - (s.wy || 0)), d = footDist(s, e[12], e[14]);
+        if (s.b.openFront && k === 0) return false;
+        if (y - (s.wy || 0) > floorTopOf(s.b, Math.max(1, s.b.storeys | 0)) - 0.5 || d < 2 || !s.floors[k]) return false;       // (on its roof; or the eye is in the house)
+        return d > VEIL.far + 1 || s.clear[k] === false || k > 0 && !s.clear[k] && (s.b.storeys | 0) < 5;       // (a tower's own suites have clear glass)
+      }
+    }
+    return false;
+  }
 
   if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (_lot, b, realB) {
     if (b) CBZ.fitoutForget(b);
@@ -1786,7 +1935,7 @@
   // …and every declared site learns its LOT (ownership, loot, furnishing ask
   // the lot; the eager programs only ever saw the shell).
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
-    disposeAll(); GRID = null; SITE_LIST = null;
+    disposeAll(); was = null; SITES.forEach(function (s) { unfile(s); s.wx = null; s.glass = Object.create(null); FRESH.push(s); });
     const A = city || (CBZ.city && CBZ.city.arena) || null;
     const lots = (A && A.lots) || [];
     for (let i = 0; i < lots.length; i++) {
@@ -1805,7 +1954,7 @@
   };
   // the site the player is standing in (or nearest to), for tools and presets
   CBZ.fitoutSiteAt = function (x, z) {
-    if (!GRID) gridBuild();
+    filed();
     let best = null, bd = 1e9;
     SITES.forEach(function (s) { if (!siteWorld(s)) return; const d = footDist(s, x, z); if (d < bd) { bd = d; best = s; } });
     return best;
