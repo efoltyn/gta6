@@ -535,6 +535,7 @@
      Three r187 WebGL and WebGPU, 1 draw call per cell). */
   let numPending = [], numAtlas = null, numMat = null;
   const numPools = [];
+  if (CBZ.streamBus) CBZ.streamBus(numPools, "numberPools");        // (a freed parcel's go with it)
   function numberAtlas() {
     if (numAtlas || typeof document === "undefined" || !window.THREE) return numAtlas;
     const c = document.createElement("canvas"); c.width = 640; c.height = 80;
