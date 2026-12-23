@@ -374,7 +374,8 @@
       CARS_BY_TIER = {
         poor: all.filter(function (c) { return ok(c) && c.value <= 9500; }),
         mid: all.filter(function (c) { return ok(c) && c.value >= 4000 && c.value <= 42000; }),
-        rich: all.filter(function (c) { return ok(c) && c.value >= 30000; }),
+        rich: all.filter(function (c) { return ok(c) && c.value >= 30000 && !c.single; }),
+        one: all.filter(function (c) { return ok(c) && c.single; }),            // (one rich house in ten has a car there is one of)
       };
     }
     const L = CARS_BY_TIER[tier];
@@ -406,7 +407,8 @@
     if (h01(rec.cx, rec.cz, 0x7f6) > 0.7 || !lived(rec)) { rec.carDone = true; return false; }   // out, or nobody's home
     if (carAtStand(st, 3.2)) return false;
     const L = carsFor(rec.tier);
-    const m = L ? L[(h01(rec.cx, rec.cz, 0x7f7) * L.length) | 0] : null;
+    let m = L ? L[(h01(rec.cx, rec.cz, 0x7f7) * L.length) | 0] : null;
+    if (rec.tier === "rich" && h01(rec.cx, rec.cz, 0x7f8) < 0.10) { const O = carsFor("one"), o = O && O[(h01(rec.cx, rec.cz, 0x7f9) * O.length) | 0]; if (o && (!CBZ.cityEcon.free || CBZ.cityEcon.free(o))) m = o; }
     let c = null;
     try { c = CBZ.cityAddParkedCar(st.x, st.z, st.heading, m ? { modelName: m.name } : {}); } catch (e) { c = null; }
     if (!c) { rec.carDone = true; return false; }

@@ -272,6 +272,8 @@
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena;if(!p||!A||A.kerbParked==null||!C.cityAddParkedCar)return;
     if(Math.hypot(p.x-lx,p.z-lz)>200)calm=4;lx=p.x;lz=p.z;if(calm>0)calm--;const far=(C.sight?C.sight().far:680)+90;
-    for(const q of PARKED)if(!q.car&&q.A===A&&(!q.when||q.when())&&(d=>d<far&&(calm>0||d>far-150||!C.sightCanSee||!C.sightCanSee(q.x,1,q.z,3)))(Math.hypot(p.x-q.x,p.z-q.z)))q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
+    // (of some cars there is one: while it stands or drives anywhere, its other place stays empty. city/economy.js `single`)
+    const E=C.cityEcon,met=n=>{const m=n&&E&&E.free&&E.carByName(n);return!!m&&!!m.single&&!E.free(m);};
+    for(const q of PARKED)if(!q.car&&q.A===A&&(!q.when||q.when())&&(d=>d<far&&(calm>0||d>far-150||!C.sightCanSee||!C.sightCanSee(q.x,1,q.z,3)))(Math.hypot(p.x-q.x,p.z-q.z))&&!met(q.model))q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
   });
 })(window.CBZ);

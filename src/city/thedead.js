@@ -202,7 +202,7 @@
     for (const s of C.morgueScenes || []) for (const p of s.bodies) {
       if (!p || !p.dead || p._found || n > 2) continue;
       if (p._askT == null) p._askT = now + 1.6; if (p._askT > now || !lies(p) || hyp(p.pos.x - P.x, p.pos.z - P.z) > 130) continue;
-      n++; p._askT = now + 1; const f = finder(p, 15); if (f) sees(p, f);
+      n++; p._askT = now + 1; const f = finder(p, 30); if (f) sees(p, f);
     }
     // a dumpster is looked into by somebody who walks by it, from the next morning on, when you are not standing there
     for (const p of C.cityPeds || []) {

@@ -691,7 +691,7 @@
         if (carGone(c)) { live.delete(r); continue; }                 // the world dropped it: it comes back
         if (Math.hypot(c.pos.x - st.x, c.pos.z - st.z) > 22) {         // you took it
           live.delete(r); const i = gar.indexOf(r); if (i >= 0) gar.splice(i, 1); commit();
-        }
+        } else if (CBZ.carWreck && CBZ.carWreck.keep(c, r)) commit();         // shot at on the drive, or mended there: it is kept as it is
       }
       // a car you own, left standing on the drive, stays
       if (carsOf(lot).length < cap) {
@@ -702,6 +702,7 @@
           const rec = { name: c.model ? c.model.name : "Sedan", lot: lotKey(lot) };
           if (c.color != null) rec.color = c.color;
           if (c.mods) { try { rec.mods = JSON.parse(JSON.stringify(c.mods)); } catch (e) {} }
+          if (CBZ.carWreck) { c._wreckSig = null; CBZ.carWreck.keep(c, rec); }
           gar.push(rec); live.set(rec, c); commit();
           if (carsOf(lot).length >= cap) break;
         }
@@ -725,6 +726,7 @@
           if (car.pos) { car.pos.x = sp.x; car.pos.z = sp.z; }
           if (car.group) { car.group.position.x = sp.x; car.group.position.z = sp.z; car.group.rotation.y = sp.heading; }
           if (CBZ.cityRestoreCarMods) { try { CBZ.cityRestoreCarMods(car, r); } catch (e) {} }
+          if (r.wreck && CBZ.carWreck) CBZ.carWreck.put(car, r.wreck);                // (a night in the garage mends nothing)
           live.set(r, car);
         }
       }

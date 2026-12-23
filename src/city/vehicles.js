@@ -1295,7 +1295,7 @@
     if (!g || !rig.shut.length) return false;
     t = Math.max(0, Math.min(1, +t || 0));
     g._cbzOpenT = t;
-    const d = g.userData.carDoor; if (d.up) doorUp(g, d, t); else g.rotation.y = -d.side * DOOR_ARC * t;
+    const d = g.userData.carDoor; if (d.up) doorUp(g, d, t); else if (d.coach) doorCoach(g, d, t); else g.rotation.y = -d.side * DOOR_ARC * t;
     rigSplit(rig);
     return true;
   };
@@ -1308,6 +1308,8 @@
     const e = t * t * (3 - 2 * t), out = Math.min(1, t * 4); g.rotation.order = "YXZ"; g.rotation.set(d.up.a * e, -d.side * 0.13 * out, d.side * (d.up.r || 0) * e);
     _dp.set(0, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
   }
+  // A DOOR HUNG AT ITS BACK EDGE (carDoor.coach, how long it is): it opens against the wind, and one steps out forward (an Obelisk's rear ones)
+  function doorCoach(g, d, t) { const a = d.side * 1.30 * t; g.rotation.y = a; g.position.set(d.hx + Math.sin(a) * d.coach, 0, d.hz - d.coach + Math.cos(a) * d.coach); }
   /* The first leaf that opens (a door or the lid) hides the bake and hangs
      every live leaf; the last one shutting puts the bake back. */
   function rigSplit(rig) {
@@ -3438,7 +3440,8 @@
     /* WEIGHT is a real one now (city/crashphys.js BODY, kg): `mass` is the same
        number in the 1.35 t cars everything else counts in (carstrike.js, the
        cook-off). A loaded tractor-trailer is 27 t, not four saloons. */
-    let mass = CBZ.crashPhys.kg(bk) / CAR_T, armor = 0.05, repair = 1.0;
+    const own = model && model.detailStyle && CBZ.crashPhys.BODY[model.detailStyle];
+    let mass = CBZ.crashPhys.kg(own && own.own ? model.detailStyle : bk) / CAR_T, armor = 0.05, repair = 1.0;
     if (bk === "coupe") { armor = 0.02; repair = 1.18; }
     else if (bk === "muscle") { armor = 0.08; repair = 1.1; }
     else if (bk === "suv") { armor = 0.16; repair = 1.12; }
@@ -3454,7 +3457,7 @@
       mass = mSpec && mSpec.massT > 0 ? mSpec.massT : 2.2;
       armor = 0.22; repair = 1.15;
     }
-    if (s > 1.35) { mass *= 0.94; repair *= 1.25; }     // exotics are lighter and expensive to fix
+    if (s > 1.35 && !(own && own.own)) { mass *= 0.94; repair *= 1.25; }     // exotics are lighter and expensive to fix
     if (model && model.armor != null) armor = model.armor;
     return { mass, armor, repair };
   }
@@ -3945,7 +3948,7 @@
     if (!_parkPool || _parkPool.n !== econ.CARS.length) {
       const list = []; let tot = 0;
       for (const m of econ.CARS) {
-        const w = m.livery ? 0.5 : m.rarity < 0.5 ? 6 : m.rarity < 0.8 ? 2.2 : m.rarity < 0.92 ? 0.6 : 0.12;
+        const w = m.single ? 0 : m.livery ? 0.5 : m.rarity < 0.5 ? 6 : m.rarity < 0.8 ? 2.2 : m.rarity < 0.92 ? 0.6 : 0.12;
         tot += w; list.push({ m: m, c: tot });
       }
       for (const e of list) e.c /= tot;
@@ -3956,6 +3959,53 @@
     return L[L.length - 1].m;
   }
   CBZ.cityParkedModelAt = parkedModelAt;
+  /* ONE SHAPE FOR EVERY CAR'S RECORD, as for people (entities/character.js Rig says why):
+     what cars get sooner or later stands here from the start, empty. */
+  function Car() {
+    this.group = this.pos = this.heading = this.vertical = this.model = this.v = this.vx = this.vz = this.color = this.stolen = this.player =
+    this.ai = this.lane = this.road = this.dirSign = this.dead = this.driver = this.pullover = this.ranRedCD = this.turnCD = this.npcWanted =
+    this.npcDriver = this.dwell = this.stopT = this.roadRageTarget = this.roadRageT = this.playerHitCD = this._bk = this.dims = this.mass =
+    this.armor = this.repair = this._deferred = this.mods = this._builtN = this._world = this._persist = this.engineHp = this.baseV = this.abandoned =
+    this.owned = this.wreckT = this.reckless = this.spin = this.parked = this.tgt = this.loadKg = this.turning = this.crumple = this.speed =
+    this.laneIdx = this.flung = this.armoredAggroed = this.seatOcc = this.destX = this.destZ = this.style = this.armoredHull = this.detailStyle =
+    this.lightsOff = this.occ = this.lastCrashScore = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._pullHoldT =
+    this._arrestRide = this._parkX = this._flats = this._terrPitch = this._terrRoll = this._parkZ = this._parkH = this._onFire = this._occOwnsDriver =
+    this._pursuit = this._drivebyInRange = this._lift = this._driveby = this._yawRate = this._fuse = this._burnByPlayer = this._smkT =
+    this._perfBaseFeel = this._cbzDrive = this._airY = this._mustTurn = this._airVy = this._captive = this._unitResp = this._occRigged = this._parts =
+    this._crewIn = this._roll = this._flooded = this._liftUp = this._mark = this._trunk = this._anchor = this._tankHp = this._hullSpec = this._backT =
+    this._scrapeAmt = this._playerCarFeel = this._pitch = this._airPitch = this._gunSeenT = this._gigFare = this._offGround = this._boatRec =
+    this._gigLate = this._berthId = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._thread =
+    this._runaway = this._fluid = this._playerLeft = this._fireT = this._gunMount = this._fuel = this._rimT = this._steerInput = this._isFuelTanker =
+    this._afterBuild = this._burnTickCD = this._modLaunchCD = this._intActive = this._huskT = this._gig = this._gigBest = this._standing =
+    this._tankLeaks = this._burnsOut = this._deckTried = this._fuseOnly = this._tankExploded = this._cruiser = this._sweepX = this._crash =
+    this._everDriven = this._anchorLight = this._sweepZ = this._agroundNoted = this._post = this._deadNoted = this._terrVy = this._boatKey =
+    this._suspGy = this._waveHeave = this._gigProp = this._deckRig = this._scrapeT = this._beltT = this._terrGZ = this._waterT =
+    this._engineCutNoted = this._islandCar = this._stopJ = this._proxyRetry = this._campaignBaseV0 = this._susp = this._mpBites = this._lockupRec =
+    this._seatModel = this._sweepF = this._fencePushAt = this._propParked = this._stopT = this._patrolCar = this._suspGv = this._tireT =
+    this._terrGX = this._wheelRolled = this._duty = this._pullFleeT = this._prevLane = this._dress = this._rageT = this._waitT = this._callWay =
+    this._outT = this._calmT = this._backH = this._lampsOn = this._jamT = this._lawMv = this._lostYou = this._v0 = this._round = this._kept =
+    this._cside = this._heldBy = this._goes = this._twCol = this._standByT = this._steerAngle = this._trunkSpec = this._rocketSide = this._black =
+    this._losCD = this._lockupWasPersist = this._captSalvaged = this._cineLocked = this._repo = this._yachtHoldCar = this._unitShotT = this._gigKind =
+    this._yacht = this._dyn = this._swatDeployT = this._bentT = this._roadBody = this._csBrakeT = this._captives = this._pirArena = this._modFx =
+    this._lorry = this._throttleCmd = this._roadblock = this._shotT = this._rbLeave = this._passed = this._unitRamT = this._twLift = this._drift =
+    this._noseT = this._skid = this._panicT = this._slipAngle = this._sentMen = this._unitFiredT = this._scrapped = this._faceT = this._trim =
+    this._reap = this._exploded = this._dynP = this._modPodPick = this._custodyRide = this._crewCar = this._drvHeading = this._deliveryStation =
+    this._kites = this._fenceBreakAt = this._engAt = this._dynLast = this._tankMaxHp = this._military = this._captCrewed = this._fuelCap =
+    this._unitRamTier = this._rocket = this._rocketKg = this._custodyUnit = this._seatX = this._brakeOn = this._gear = this._gigGoal = this._yield =
+    this._stopRefused = this._seatZ = this._rollNow = this._steerZ = this._bagCargo = this._csShapeKey = this._suspV = this._planing = this._askew =
+    this._callStuck = this._seaCrewed = this._cage = this._garageTried = this._islandSpot = this._husk = this._swatPhase = this._surfProf =
+    this._pauseT = this._rev = this._steerX = this._gigTarget = this._crashFire = this._cbzCrew = this._shotDmg = this._perf = this._lastThrottle =
+    this._gunFree = this._left = this._weaponPropId = this._pitchNow = this._cbzCrushed = this._presGateCar = this._wallHit = this._twRolled =
+    this._pane = this._waveY = this._csShape = this._onApproach = this._islandBoat = this._prisonStaffCar = this._solids = this._drvOut =
+    this._stuckT = this._csTable = this._uturn = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany =
+    this._occFrame = this._proxySwF = this._beatT = this._mate = this._lodTrack = this._proxy = this._returned = this._beltGun = this._occDriver =
+    this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT = this._occPass = this._swatDeployIdx = this._callBest =
+    this._radioT = this._iqSlot = this._wayHit = this._holdFireT = this._matSwapN = this._stagDt = this._seizing = this._exitPt = this._prevLaneIdx =
+    this._sleep = this._panicBailed = this._swO = this._tailMeshes = this._lead = this._rageBoost = this._through = this._barred = this._sweepGoal =
+    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = undefined;
+  }
+  Car.prototype = Object.prototype;
+  function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
   // `paint`: a hex to build the body in, null for the model's own colour,
   // undefined for a street car's paint (streetPaint above)
   function makeCar(x, z, heading, vertical, model, aggr, paint) {
@@ -3988,7 +4038,7 @@
       if (paint != null) grp.userData.paintHex = paint;      // materializeCar builds it in this paint
       vehicleRoot().add(grp);
       const prof0 = vehicleProfile(model, null);
-      const c = {
+      const c = carRecord({
         group: grp, pos: grp.position, heading, vertical, model: model || null,
         v: 0, vx: 0, vz: 0, color: paint != null ? paint : (model ? model.color : 0x3c6fd6), stolen: false, player: false, ai: true,
         lane: 0, road: null, dirSign: 1, dead: false,
@@ -3998,7 +4048,7 @@
         _bk: null, dims: Object.assign({}, DEFER_DIMS),
         mass: prof0.mass, armor: prof0.armor, repair: prof0.repair,
         _deferred: true,
-      };
+      });
       if (model && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
       if (outOfSlice) {
@@ -4012,7 +4062,7 @@
     grp.position.set(x, 0, z); grp.rotation.y = heading;
     vehicleRoot().add(grp);
     const prof = vehicleProfile(model, grp.userData && grp.userData.bodyKind);
-    const c = {
+    const c = carRecord({
       group: grp, pos: grp.position, heading, vertical, model: model || null,
       v: 0, vx: 0, vz: 0, color: paint != null ? paint : (model ? model.color : 0x3c6fd6), stolen: false, player: false, ai: true,
       lane: 0, road: null, dirSign: 1, dead: false,
@@ -4021,7 +4071,7 @@
       roadRageTarget: null, roadRageT: 0, playerHitCD: 0,
       _bk: grp.userData && grp.userData.bodyKind, dims: grp.userData && grp.userData.vehicleDims,
       mass: prof.mass, armor: prof.armor, repair: prof.repair,
-    };
+    });
     // A tiny fraction of genuine halo cars leave the factory/tuner scene with
     // the same purchasable chop-shop booster already fitted. This is rarity,
     // not random clutter: only the top catalog tier can roll it.
@@ -4398,7 +4448,7 @@
     grp.userData.carStyle = opts.style || "van";
     grp.userData.bodyKind = body;
     grp.userData.vehicleDims = dims;
-    const c = opts.record || {};
+    const c = opts.record || carRecord({});
     const defaults = {
       group: grp, pos: grp.position, heading: opts.heading || 0, vertical: false,
       model: opts.model || null, v: 0, vx: 0, vz: 0,
@@ -5583,7 +5633,7 @@
       if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzBroken || o.userData.goreDecal || o.userData.decal)) return;
       if (o.name === "cabin_screens" || o.name === "cabin_room") return;
       const m = o.material;
-      if (!m || Array.isArray(m)) return;
+      if (!m || Array.isArray(m) || m._lampGlass) return;
       if ((o.userData && o.userData.carGlass) || m.transmission > 0 || (m.transparent && m.opacity < 0.92 && !m._bodyPaint && !m._playerCarOwned)) {
         out.push(o);
       }
@@ -6590,17 +6640,16 @@
   // scale.x/z shrink the cylinder's radius and stay invariant under the spin
   // applied by cityUpdatePlayerCarVisual. Box rigs merge their wheels — they
   // skip the squash and keep just the body lean.
+  function wheelsSeen(vis) {
+    const wheels = (vis && vis.userData && vis.userData.playerWheels) || []; if (wheels.length || !vis) return wheels;
+    const out = []; vis.traverse(function (o) { if (o.userData && o.userData.playerWheel) out.push(o); }); return out;
+  }
   function applyFlatVisual(car) {
     const ud = car.group && car.group.userData;
     const vis = car._playerCarVisual || (ud && ud.carVisual);
     car._flatVis = vis || null;
     if (!vis) return;
-    const wheels = (vis.userData && vis.userData.playerWheels) || [];
-    const list = wheels.length ? wheels : (function () {
-      const out = [];
-      vis.traverse(function (o) { if (o.userData && o.userData.playerWheel) out.push(o); });
-      return out;
-    })();
+    const list = wheelsSeen(vis);
     for (let i = 0; i < list.length; i++) {
       const w = list[i];
       const bit = 1 << ((w.position.z > 0 ? 0 : 2) + (w.position.x > 0 ? 0 : 1));
@@ -6613,10 +6662,12 @@
   }
   // new rubber all round
   function inflate(car) {
-    car._flats = 0; const ud = car.group && car.group.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = (vis && vis.userData && vis.userData.playerWheels) || [];
+    car._flats = 0; const ud = car.group && car.group.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = wheelsSeen(vis);
     for (let i = 0; i < list.length; i++) { const w = list[i]; if (!w._flatSq) continue; w._flatSq = false; const r = (w.geometry && w.geometry.parameters && w.geometry.parameters.radiusTop) || 0.4; w.scale.x /= 0.68; w.scale.z /= 0.68; w.position.y += r * 0.3; }
   }
   CBZ.cityTyresMend = inflate;
+  // the flats it already has, seen (a car taken out of a garage as it was put away)
+  CBZ.cityTyresShow = function (car) { applyFlatVisual(car); const L = flatLean(car); if (L && !car.player && car.group) { car.group.rotation.x = L.pitch; car.group.rotation.z = L.roll; } };
   // PUBLIC: a bullet landed at `point` — if that's a wheel, blow the tire.
   // Returns true when the round hit rubber (callers soften engine damage).
   CBZ.cityCarTireHit = function (car, point) {
@@ -7052,6 +7103,8 @@
   // an SUV/pickup is heavy & numb), the model's rarity (s) scales top speed +
   // grunt, and accumulated DAMAGE (engine HP) eats accel/grip/top-speed and
   // adds a bent-axle pull so a beat-up car drives like a beat-up car.
+  // how its metal behaves: its own way if it has one (crashphys.js BODY own), else its kind's
+  function metalOf(car) { const s = car && car.model && car.model.detailStyle, B = s && CP.BODY[s]; return B && B.own ? s : bodyKind(car); }
   function bodyKind(car) {
     if (car._bk) return car._bk;
     car._bk = modelBodyKind(car.model); return car._bk;
@@ -7134,6 +7187,7 @@
     if (feel) {
       accel *= feel.accel; top *= feel.top; turn *= feel.turn; grip *= feel.grip; brake *= feel.brake;
       roll = feel.roll == null ? 0.6 : feel.roll; drift = feel.drift == null ? 1.0 : feel.drift;
+      if (feel.wb) wheelbase = feel.wb;
       if (feel.twoWheel) roll = 0;   // a bike leans via its own rider rig, not whole-body roll
       // MARINE: a hull doesn't carve like a car — it comes around SLOW and WIDE.
       // FEEL.boat's turn:1.0 is a straight sedan-rate multiplier (playercars.js
@@ -7912,7 +7966,7 @@
     rideDown(car, dt);                 // a crash is a tenth of a second long
     if (!(car._beltT > BELT_T)) car._beltT = (car._beltT || 0) + dt;
     const S = car._dyn || (car._dyn = CD.newState());
-    const DP = car._dynP = CD.params(D, (car._playerCarFeel && car._playerCarFeel.class) || bodyKind(car), car._dynP);
+    const DP = car._dynP = CD.params(D, (car._playerCarFeel && (car._playerCarFeel.dyn || car._playerCarFeel.class)) || bodyKind(car), car._dynP);
     if (car._perfGearTorque) DP.torque = car._perfGearTorque;   // modshop Stage N reshapes the band
     const Hu = hurtOf(car, _hurt);                              // the car as it stands: crashphys.js drive
     DP.engine *= Hu.power; DP.fBias *= Hu.gripF; DP.rBias *= Hu.gripR; DP.brake *= Hu.brake;
@@ -8437,7 +8491,7 @@
   const onTwoWheels = (car) => bodyKind(car) === "motorcycle" || !!(car._playerCarFeel && car._playerCarFeel.twoWheel);
   function fare(car, b, face, fold, row, side, z, belt, u, rolls) {
     const w = _iw, P = car._parts, G = CBZ.carGlass, id = (row ? "R" : "F") + (side > 0 ? "L" : "R"); w.belt = belt; w.face = face; w.rear = row > 0; w.rolls = rolls || 0; w.u = u;
-    w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar;
+    w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar && !(w.bare = !!CP.body(metalOf(car)).bare);
     w.near = !!fold && fold.side && side !== 0 && (fold.p.x > 0) === (side > 0); w.intr = w.near ? CP.intrusion(fold, side * (vehicleDims(car).width || 1.9) * 0.42, z) : 0;
     w.hole = !!(G && G.isBroken(car, face === "front" ? "windshield" : "door_" + id)) || !!(P && P.doors[id] >= 2);
     w.open = onTwoWheels(car); if (w.open) { w.belt = w.bag = false; w.hole = true; w.near = false; }
@@ -8602,12 +8656,12 @@
     if (CBZ.road && CBZ.road.met) CBZ.road.met(a, b, o.vn, px, pz);
     meeting(_rcA, _rcB, nx, nz, _mt);
     const fa = faceAt(a, nx, nz), fb = faceAt(b, -nx, -nz), Ca = crashOf(a), Cb = crashOf(b);
-    const Fa = steel(a, fa, CP.faceOf(bodyKind(a), kindFace(fa), Ca[fa])), Fb = steel(b, fb, CP.faceOf(bodyKind(b), kindFace(fb), Cb[fb]));
+    const Fa = steel(a, fa, CP.faceOf(metalOf(a), kindFace(fa), Ca[fa])), Fb = steel(b, fb, CP.faceOf(metalOf(b), kindFace(fb), Cb[fb]));
     let w = CP.width(_mt.over, _mt.sn, 0.4), k = CP.crush(o.E, w, Fa, Fb, _ck);
     if (_mt.sn > 0.09) { w = CP.width(_mt.over, _mt.sn, k.a + k.b); k = CP.crush(o.E, w, Fa, Fb, _ck); }
     const T = CP.rideTime(k.a + k.b, o.vn), ea = CP.barrier(k.Ea, A.m), eb = CP.barrier(k.Eb, B.m), ebs = Math.max(ea, eb), hard = ebs >= CP.HARD;
     const aInto = Math.max(0, A.vx * nx + A.vz * nz), bInto = Math.max(0, -(B.vx * nx + B.vz * nz)), aRammer = aInto >= bInto;
-    const own = a.player || b.player, sev = 2 * ebs, y = (CP.body(bodyKind(a)).b + CP.body(bodyKind(b)).b) / 2;
+    const own = a.player || b.player, sev = 2 * ebs, y = (CP.body(metalOf(a)).b + CP.body(metalOf(b)).b) / 2;
     /* YOU RAMMED SOMEBODY (you brought the speed into the contact): into a
        police car it is the officers' own report (police.js cityPoliceUnitHit);
        a hard hit into an occupied car is reckless driving, called in by whoever
@@ -8650,7 +8704,7 @@
     const face = faceAt(car, nx, nz), Cr = crashOf(car);
     let over = 1.6, sn = 0;
     if (col) { VC.setColliderBox(_wb, col); meeting(box, _wb, nx, nz, _mt); over = _mt.over; sn = _mt.sn; }
-    const F = steel(car, face, CP.faceOf(bodyKind(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]));
+    const F = steel(car, face, CP.faceOf(metalOf(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]));
     let w = CP.width(over, sn, 0.4), k = CP.crush(o.E, w, F, null, _ck);
     if (sn > 0.09) { w = CP.width(over, sn, k.a); k = CP.crush(o.E, w, F, null, _ck); }
     Cr.n = (Cr.n || 0) + 1; Cr.vIn = o.vn;                                                 // (the probes count these)
@@ -8660,7 +8714,7 @@
     const vn = o.vn, slip = o.slip, E = pole ? 0 : o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD, own = !!car.player;
     handOver(car, o.ax, o.az, o.aw, CP.rideTime(k.a, vn));
     share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, G ? null : col); _ba.trip = trip;
-    takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(bodyKind(car)).b, _ba);
+    takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(metalOf(car)).b, _ba);
     crashShow(hit.px, hit.pz, vn, ebs, { x: hit.nx, z: hit.nz }, own);
     // what the building makes of it is the next frames' work (impactbus.js later): the car has enough to do in this one
     const cx = box.cx, cz = box.cz, px = hit.px, pz = hit.pz, after = (name, fn) => { if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later(name, fn))) fn(); };
@@ -8688,7 +8742,7 @@
   const _sl = { h: 0, vx: 0, vz: 0, w: 0, ay: 0 }, _slP = { w2: 0.8, l2: 1.35, W: 1.9, L: 4.6, mu: 1, lock: 0, roll: 0.35, steel: false, dig: 0 };
   const _rlP = { h: 0.5, t: 1.6, W: 1.9, H: 1.5 }, _rl = { a: 0, p: 0, y: 0, still: true, hit: 0 };
   function rollOf(car) {
-    const b = CP.body(bodyKind(car)), d = vehicleDims(car);
+    const b = CP.body(metalOf(car)), d = vehicleDims(car);
     // (what stands on its roof lifts its middle: a gun up there and it goes over sooner)
     const up = CBZ.carGun ? CBZ.carGun.top(car) : 0, m0 = up > 0 ? carKg(car) - up : 0;
     const tall = CBZ.carFittings && car.mods && car.mods.lift ? CBZ.carFittings.high(car) : 0;
@@ -8836,7 +8890,7 @@
   // PUBLIC: straight again, every way a crash bent it (a shop, a sale, a pooled car handed out new)
   CBZ.cityCarUncrumple = function (car) {
     if (!car) return;
-    car.crumple = 0; car._crash = null; car.wreckT = 0; car.spin = 0; car._deadNoted = false;
+    car.crumple = 0; car._crash = null; car._wreckRec = null; car._kept = false; car.wreckT = 0; car.spin = 0; car._deadNoted = false;
     if (car._v0 != null) { car.baseV = car._v0; car._v0 = null; }
     if (car.group) car.group.scale.set(1, 1, 1);
     if (CBZ.cityCarImpactReset) CBZ.cityCarImpactReset(car);

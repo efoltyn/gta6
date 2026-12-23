@@ -58,6 +58,8 @@
     coupe4: { rows: ["LR", "LR"], coupe: true, minPitch: 0.52 },   // a 2+2: knees in the seatback, as real
     sedan5: { rows: ["LR", "LCR"], minPitch: 0.64 },
     salon4: { rows: ["LR", "LR"], minPitch: 0.70, pitch: 1.06 },    // two chairs behind, and room to cross one's legs
+    state4: { rows: ["LR", "LR"], minPitch: 0.70, pitch: 1.34 },    // and stretch them (the Obelisk)
+    rover4: { rows: ["LR", "LR"], minPitch: 0.70, pitch: 0.95 },    // four chairs in a box (the Massiv)
     suv6:   { rows: ["LR", "LR", "LR"], minPitch: 0.56 },
     suv7:   { rows: ["LR", "LCR", "LR"], minPitch: 0.56 },
     pickup6: { rows: ["LCR", "LCR"], bench: true, minPitch: 0.62 },
@@ -69,6 +71,7 @@
      is building (makeProcedural); a body that passes `seatLayout` explicitly
      wins over this table. */
   const KIND_BY_STYLE = {
+    saetta: "coupe2", lido: "coupe2", obelisk: "state4", massiv: "rover4",
     ferrari: "coupe2", enzo: "coupe2", aventador: "coupe2", veyron: "coupe2",
     porsche: "coupe4", muscle: "coupe4", lowrider: "coupe4",
     "tesla-s": "sedan5", kanzler: "salon4", vista: "sedan5", "tesla-3": "sedan5", "tesla-y": "sedan5", hatch: "sedan5",

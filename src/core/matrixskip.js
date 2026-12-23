@@ -72,6 +72,18 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
+  /* WHERE HIS JOINTS ARE NOW, for whoever is about to take his body over: updateMatrixWorld as three means it. Both
+     skips below leave a body the matrices it was last drawn with: somebody hit by a car or thrown by a blast while he
+     was out of the picture (hidden past 78 m on a phone, or not let into view yet) was taken up where he had last
+     been seen, and lay there: ninety metres off, or at the origin of the world (2026-12-22). */
+  CBZ.rigWorld = function (o) {
+    const v = o.visible, own = o._cbzMatrixOwnedFrame;
+    if (own !== undefined) o._cbzMatrixOwnedFrame = undefined;
+    if (v === false) o.visible = true;
+    o.updateMatrixWorld(true);
+    if (v === false) o.visible = false;
+    if (own !== undefined) o._cbzMatrixOwnedFrame = own;
+  };
   if (CBZ.CONFIG.MATRIX_SKIP_HIDDEN == null) CBZ.CONFIG.MATRIX_SKIP_HIDDEN = true;
   if (!CBZ.CONFIG.MATRIX_SKIP_HIDDEN) return;
 

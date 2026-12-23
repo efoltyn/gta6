@@ -237,8 +237,8 @@
     const A = CBZ.city && CBZ.city.arena, lot = ((A && A.lots) || []).filter(function (l) { return l && Math.abs(l.cx - B.bar.x) < 1 && Math.abs(l.cz - B.bar.z) < 1; })[0], v = lot && lot.building && lot.building.vendor; if (v && !v.dead && v.pos) { barMan = v; keys(v); }
   }
   TALKS.push({ who: function () { return barMan && (g.cityDebt || 0) > 0 && free() && hyp(barMan.pos, P().pos) < 3.6 ? barMan : null; }, name: function () { return first(barMan && barMan.name); }, set: function () {
-    const n = Math.min(Math.floor(g.cash || 0), g.cityDebt || 0); if (!(n > 0)) return []; return [{ id: "slate", label: "Pay the slate, " + money(n), fn: function () {
-      if (!CBZ.city.spend(n)) return; g.cityDebt = Math.max(0, g.cityDebt - n); if (CBZ.sfx) safe(function () { CBZ.sfx("coin"); }, 0); if (g.cityDebt > 0) say(barMan, money(g.cityDebt) + " still on it."); else { const B = book(); B.bar = null; if (CBZ.city.addRespect) CBZ.city.addRespect(5); say(barMan, "Then you can drink here again."); barNext = { p: barMan, at: LIVED + 3.4 }; } save(); } }];
+    const n = Math.min(Math.floor(g.cash || 0), g.cityDebt || 0), D = CBZ.doorman ? CBZ.doorman.words(barMan) : []; if (!(n > 0)) return D; return D.concat([{ id: "slate", label: "Pay the slate, " + money(n), fn: function () {
+      if (!CBZ.city.spend(n)) return; g.cityDebt = Math.max(0, g.cityDebt - n); if (CBZ.sfx) safe(function () { CBZ.sfx("coin"); }, 0); if (g.cityDebt > 0) say(barMan, money(g.cityDebt) + " still on it."); else { const B = book(); B.bar = null; if (CBZ.city.addRespect) CBZ.city.addRespect(5); say(barMan, "Then you can drink here again."); barNext = { p: barMan, at: LIVED + 3.4 }; } save(); } }]);
   } });
 
   /* ================================================================

@@ -75,6 +75,12 @@
     pays:(i,id,n,night)=>{let s=0;for(let k=0;k<n;k++)s+=T.pay(i,id,k,night);return s;},
     want:i=>F.tradeUses(i).map(id=>({id,have:T.have(i,id),pay:T.pay(i,id,0)})).sort((a,b)=>a.have-b.have||b.pay-a.pay),
     sold(i,id,n){const q=book().have[i];q[id]=Math.min(MAX+10,(q[id]||0)+n);save();T.changed(i);},
+    // What somebody took off a shelf is gone from the town: six pieces are a crate. A shelf bare in the morning buys dear.
+    // (asked by a break-in: city/shopnight.js; answers the crates that went)
+    taken(lot,ware,n){
+      const i=T.townOf(lot);if(i<0||!(n>0))return 0;const B=book(),bits=B.bits||(B.bits={});let c=0;
+      for(const id of T.buys(lot))if(G[id].wares.includes(ware)){const k=i+id,q=B.have[i];bits[k]=(bits[k]||0)+n;const m=Math.min(q[id]||0,Math.floor(bits[k]/6));bits[k]=q[id]-m>0?bits[k]%6:0;if(m){q[id]-=m;c+=m;}break;}
+      save();if(c)T.changed(i);return c;},
     left:i=>book().made[i]||0,
     bought(i,n){const B=book();B.made[i]=Math.max(0,(B.made[i]||0)-n);save();},
     short(i,ware){const L=F.tradeUses(i);for(let k=0;k<L.length;k++)if(G[L[k]].wares.includes(ware))return T.have(i,L[k])<=0;return false;},

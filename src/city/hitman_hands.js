@@ -57,6 +57,9 @@
     "-webkit-mask-image:radial-gradient(circle at 37% 50%,transparent 0 23.5vmin,#000 25.5vmin),radial-gradient(circle at 63% 50%,transparent 0 23.5vmin,#000 25.5vmin);",
     "mask-image:radial-gradient(circle at 37% 50%,transparent 0 23.5vmin,#000 25.5vmin),radial-gradient(circle at 63% 50%,transparent 0 23.5vmin,#000 25.5vmin);",
     "-webkit-mask-composite:source-in;mask-composite:intersect;}",
+    // (held upright they were a quarter of the picture's height: the two rings nearer each other, as wide as the screen)
+    "@media (orientation:portrait){.hm-bino i{-webkit-mask-image:radial-gradient(circle at 45% 50%,transparent 0 42.5vmin,#000 45vmin),radial-gradient(circle at 55% 50%,transparent 0 42.5vmin,#000 45vmin);",
+    "mask-image:radial-gradient(circle at 45% 50%,transparent 0 42.5vmin,#000 45vmin),radial-gradient(circle at 55% 50%,transparent 0 42.5vmin,#000 45vmin);}}",
     ".hm-fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:69;transition:opacity .6s ease;}",
   ].join("");
   let dom = null;

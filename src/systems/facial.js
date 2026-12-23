@@ -472,7 +472,7 @@
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
       const R = rig.faceRest;
       if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !nearHeadReady(rig)) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
-      if (R.mid && px * eyeK > MID_OFF && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
+      if (R.mid && px * eyeK > (rig.inCrowd ? 33 : MID_OFF) && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
     }
     return promoted;
   }
@@ -540,7 +540,8 @@
       if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
-        if (!R.mid && px > 0 && px * eyeK < MID_ON && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
+        // (one of a crowd packed round you: the middle head from seven metres, city/mob.js)
+        if (!R.mid && px > 0 && px * eyeK < (rig.inCrowd ? 28 : MID_ON) && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
       } else continue;                                      // a light head is promoted by the camera that sees it (measure)
       if (px <= 0 && !rig.faceCamera) continue;             // on nobody's screen: he keeps the face he had
       // (a blink is a tenth of a second and a few pixels: how often a face is worked out goes by its size too)

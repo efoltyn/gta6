@@ -149,10 +149,17 @@
   // ============================================================
 
   // pick a shop/workplace lot to head to (optionally by kind)
-  function shopByKind(A, kind) {
+  /* IN FRONTIER HE STAYS IN HIS TOWN. The list of shops, homes and pavements is the
+     whole country's there: a man with nothing to do picked a point of it and set off
+     for a town a mile away, straight over the hills. Whatever he picks is within a walk
+     (world.js randomSidewalkPoint(at): frontier/town_walks.js answers for the town). */
+  const WALK = CBZ.FRONTIER ? 330 : 1e5;
+  function shopByKind(A, kind, ped) {
     if (!A.shopLots || !A.shopLots.length) return null;
-    if (kind) { const m = A.shopLots.filter((l) => l.kind === kind); if (m.length) return m[(rng() * m.length) | 0]; return null; }
-    return A.shopLots[(rng() * A.shopLots.length) | 0];
+    let L = A.shopLots;
+    if (WALK < 1e5 && ped && ped.pos) L = L.filter((l) => Math.hypot(l.cx - ped.pos.x, l.cz - ped.pos.z) < WALK);
+    if (kind) L = L.filter((l) => l.kind === kind);
+    return L.length ? L[(rng() * L.length) | 0] : null;
   }
 
   // route a ped to a {x,z} goal, crossing at the nearest intersection if far.
@@ -331,7 +338,7 @@
     if (!kinds || !kinds.length) return null;
     if (ped._jobLot && A.shopLots && A.shopLots.indexOf(ped._jobLot) >= 0 &&
         ped._jobLot.building && ped._jobLot.building.door) return ped._jobLot;
-    ped._jobLot = lotNear(A, ped.pos.x, ped.pos.z, kinds, 1e5);
+    ped._jobLot = lotNear(A, ped.pos.x, ped.pos.z, kinds, WALK);
     return ped._jobLot;
   }
   // is this ped a DESK worker (a job flagged office:true in the table)? A desk
@@ -653,7 +660,7 @@
       // no anchor free / none registered → fall through to the wander fallback.
     }
 
-    const lot = mine || shopByKind(A, null);
+    const lot = mine || shopByKind(A, null, ped);
     if (!lot || !lot.building || !lot.building.door) return false;
     const d = lot.building.door;
     routeTo(ped, A, { x: d.x, z: d.z, enter: true });
@@ -676,10 +683,10 @@
       return true;
     }
     // no buyer in range — post up on a corner near the trap (a dealer's spot)
-    const trap = shopByKind(A, "drugs");
+    const trap = shopByKind(A, "drugs", ped);
     const spot = trap && trap.building && trap.building.door
       ? { x: trap.building.door.x + (rng() - 0.5) * 8, z: trap.building.door.z + (rng() - 0.5) * 8 }
-      : A.randomSidewalkPoint();
+      : A.randomSidewalkPoint(ped.pos);
     routeTo(ped, A, spot);
     ped._goalKind = "post";
     return true;
@@ -694,7 +701,7 @@
       ped._goalKind = "score"; ped._scoreFrom = dealer;
       return true;
     }
-    const trap = shopByKind(A, "drugs");
+    const trap = shopByKind(A, "drugs", ped);
     if (trap && trap.building && trap.building.door) {
       routeTo(ped, A, { x: trap.building.door.x, z: trap.building.door.z, enter: true });
       ped._goalKind = "score"; ped._scoreFrom = null;
@@ -812,7 +819,7 @@
       }
     }
     // a bold soul strides somewhere far (brief speed nudge, restored on lapse)
-    const p = A.randomSidewalkPoint();
+    const p = A.randomSidewalkPoint(ped.pos);
     if (ped.aggr >= (A0().bold || 0.5) && Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) < A.step * 2) {
       const it = A.nearestIntersection(A.maxX, A.maxZ); p.x = it.x; p.z = it.z;
       if (!ped._joyT) { ped._baseSpeed0 = ped.baseSpeed; ped.baseSpeed = ped.baseSpeed * 1.6; }
@@ -854,7 +861,7 @@
       goal = door ? { x: door.x, z: door.z, enter: true }
         : { x: h.cx + (rng() - 0.5) * (h.w || 6), z: h.cz + (rng() - 0.5) * (h.d || 6) };
     } else {
-      const p = A.randomSidewalkPoint(); goal = { x: p.x, z: p.z };
+      const p = A.randomSidewalkPoint(ped.pos); goal = { x: p.x, z: p.z };
     }
     routeTo(ped, A, goal);
     ped._homeAt = { x: goal.x, z: goal.z };
@@ -1022,14 +1029,14 @@
     } else if (act === "corner") {
       ok = goDeal(ped, A, N);
     } else if (act === "layup") {
-      const trap = shopByKind(A, "drugs");
+      const trap = shopByKind(A, "drugs", ped);
       if (trap && trap.building && trap.building.door) {
         const d = trap.building.door;
         ok = hangAt(ped, A, d.x + (rng() - 0.5) * 7, d.z + (rng() - 0.5) * 7, 8 + rng() * 8, false);
       }
     } else if (act === "stash") {
       // the take walks to the trap — rob him on the corner BEFORE this run
-      const trap = shopByKind(A, "drugs");
+      const trap = shopByKind(A, "drugs", ped);
       if (trap && trap.building && trap.building.door) {
         const d = trap.building.door;
         ped._stashRun = true;
