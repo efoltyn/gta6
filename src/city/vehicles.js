@@ -173,6 +173,16 @@
     if (feel) return !!feel.marine;
     return !!(car.model && car.model.body === "boat");
   }
+  /* DOES A BOAT LIE IN WATER? Two dozen of them are moored round a city and were asked it in every step by whoever solves
+     contacts here, and by whoever does it at sea (world/sea_craft.js): a tenth of a millisecond, for boats that lay
+     where they had lain. Asked again when one has moved at all, and twice a second (the water itself comes and goes). */
+  function hullAfloat(c) {
+    if (!CBZ.cityWaterAt || !c.pos) return false;
+    const x = c.pos.x, z = c.pos.z, t = CBZ._matrixOwnStamp || 0;
+    if (t > 0 && c._wetX === x && c._wetZ === z && t >= c._wetT && t - c._wetT < 30) return c._wet;
+    c._wetX = x; c._wetZ = z; c._wetT = t; return (c._wet = !!CBZ.cityWaterAt(x, z));
+  }
+  CBZ.hullAfloat = hullAfloat;
   // feature-detected: swim.js exposes "is this point open water" (used for the
   // player's own swim state); reuse it here instead of re-deriving shorelines.
   function overWater(x, z) { return !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)); }
@@ -4044,7 +4054,7 @@
     this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
     this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._home = this._proxyRec = this._wasShed =
     this._kerbParked = this._lotParked = this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned =
-    this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
+    this._wetX = this._wetZ = this._wetT = this._wet = this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
     this._luck = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp =
     this._wakePrevV = this._wakeThr = this.npcViolation = this.hold = this._marinaResident = this._wakeOx = this._wakeOz = this._motelParked =
     this.swayPhase = this._panicWait = this._panicX = this._panicZ = this._occTryT = this._parked = this._milliCar = this._engLeak = this._indoorCar =
@@ -9018,7 +9028,7 @@
     if (!c || (c.dead && !c._husk) || c._raceCar || c._disaster || !CBZ.vehicleInWorld(c, g.mode)) return false;
     // Marine boats over water are solved by the unified marine boat collider
     // (world/sea_craft.js @38.2), never the 9 m sedan road solver.
-    if (isMarineCar(c) && CBZ.cityWaterAt && c.pos && CBZ.cityWaterAt(c.pos.x, c.pos.z)) return false;
+    if (isMarineCar(c) && hullAfloat(c)) return false;
     return true;
   }
   // something that can drive INTO a contact this frame (a parked car shoved
@@ -11093,7 +11103,8 @@
       const cy = CBZ.camera && CBZ.camera.position ? CBZ.camera.position.y : (P && P.pos ? P.pos.y : 0);
       const dy = (c.group && c.group.position ? c.group.position.y : (c.pos.y || 0)) - cy;
       // (a shed body is built again on waking: share frame build cap on phone)
-      if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < Math.min(WAKE_D2, bodyD2(c) * 0.8) && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
+      const near3 = dx * dx + dy * dy + dz * dz;            // (how far a body of his is drawn is asked last: it asks twelve things of him)
+      if (c.dead || !sleepable(c) || (near3 < WAKE_D2 && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
           if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
           builds++;
@@ -11390,7 +11401,7 @@
             const pdx = c.pos.x - camx, pdz = c.pos.z - camz, pd2 = pdx * pdx + pdz * pdz;
             const pdy = c.group.position.y - CBZ.camera.position.y;
             const pd3 = pd2 + pdy * pdy;
-            if (pd3 > Math.min(SLEEP_D2, bodyD2(c)) && sleepable(c)) { sleepCar(c); continue; }
+            if ((pd3 > SLEEP_D2 || pd3 > 3600 && pd3 > bodyD2(c)) && sleepable(c)) { sleepCar(c); continue; }      // (nobody's is under 60 m)
             // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
             const highIndoorPhone = CBZ.deviceClass === "phone" && Math.abs(pdy) > 35 && !(CBZ.player && CBZ.player._aircraft);
             if (!c._deferred && !highIndoorPhone && pd3 > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;

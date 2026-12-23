@@ -1138,8 +1138,15 @@
     for (const k in inv) { const it = ITEMS[k]; if (it && it.value) s += it.value * inv[k] * (it.tag === "drug" ? 1.5 : 1); }
     return s | 0;
   }
-  // property + business equity, asked from zillow/empire if present
+  // property + business equity, asked from zillow/empire if present. (Every guard round a man of rank asks how rich you
+  // are, and each time every property in the city was asked whether it is yours: once a step now, and at once when money moves.)
+  let _hwAt = -1, _hwCash = 0, _hwBank = 0, _hw = 0;
   function holdingsWorth() {
+    const t = CBZ._matrixOwnStamp || 0;
+    if (t > 0 && t === _hwAt && g.cash === _hwCash && g.cityBank === _hwBank) return _hw;
+    _hw = holdingsNow(); _hwAt = t; _hwCash = g.cash; _hwBank = g.cityBank; return _hw;
+  }
+  function holdingsNow() {
     let s = 0;
     if (CBZ.cityZillow && CBZ.cityZillow.portfolioValue) s += CBZ.cityZillow.portfolioValue() | 0;
     else if (g.cityProps) { for (const p of g.cityProps) s += (p.equity || p.value || 0); }

@@ -1673,7 +1673,7 @@
         const c = _hulls[i];
         if (c.dead || c._airborne || !c.group || !c.group.parent || !c.pos) continue;
         if (inWorld && mode && !inWorld(c, mode)) continue;
-        if (CBZ.cityWaterAt && !CBZ.cityWaterAt(c.pos.x, c.pos.z) && !(c._stab && c._stab.wet)) continue;
+        if (CBZ.cityWaterAt && !(CBZ.hullAfloat ? CBZ.hullAfloat(c) : CBZ.cityWaterAt(c.pos.x, c.pos.z)) && !(c._stab && c._stab.wet)) continue;
         hullSpecOf(c);
         addBoat(c);
       }
