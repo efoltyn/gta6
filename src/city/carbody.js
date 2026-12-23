@@ -1024,7 +1024,7 @@
     const zr = S.backGlassR != null ? S.backGlassR : S.zDeck;
     return {
       front: z1 - z0 > 0.25 ? { z0: z0, z1: z1, xk: S.hoodXk || 0.9, zw: S.zCowl + 0.02 } : null,
-      rear: S.rearLid === "engine" && zr - zT > 0.4 ? { z0: zr - 0.03, z1: zT + 0.12, xk: 0.82, zw: zr - 0.055 } : null,
+      rear: S.rearLid === "engine" && zr - zT > 0.4 ? { z0: zr - 0.03, z1: zT + (S.engineLip || 0.12), xk: 0.82, zw: zr - 0.055 } : null,
     };
   }
   function addDetails(S, SH, out, doors, zs, lidOut) {

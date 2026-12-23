@@ -174,7 +174,7 @@
     // saddle hide over a black tub, sewn in gold
     cabin: { tone: { struct: [0.34, 0.34, 0.36], door: [0.62, 0.36, 0.19], dash: [0.28, 0.28, 0.30], carpet: [0.30, 0.29, 0.30], head: [0.55, 0.54, 0.53], leather: [0.24, 0.235, 0.235], trim: [1.25, 1.15, 0.95] }, radio: true, seat: [1.32, 0.72, 0.36], insert: [1.10, 0.58, 0.28], seam: [1.9, 1.35, 0.5], badge: { tone: [1.9, 1.35, 0.4], sides: 3 } },
     spec: function (S, b) {
-      S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.60; S.hoodLip = 0.62; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
+      S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.60; S.hoodLip = 0.62; S.engineLip = 0.35; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
       S.hoodKeys = [[1.29, 0.822], [1.70, 0.672], [2.10, 0.470]]; S.beltKeys = [[0.30, 0.752], [-0.50, 0.785], [-1.30, 0.812]]; S.deckKeys = [];
       for (const d of S.doors) d.up = { y: 0.62, z: -0.12, a: 0.98, r: 0.42 };
       S.holes = [LAMP, SLOT, PANE, NOSTRIL]; S.extraStations = K.phone ? [-0.66, -0.10, 2.24] : [-1.9, -1.0, -0.72, -0.62, -0.30, 0.10, 0.45, 1.80, 1.95, 2.24];
