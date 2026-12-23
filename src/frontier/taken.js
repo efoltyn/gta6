@@ -20,6 +20,9 @@
   const F=C&&C.frontier,Q=F&&F.realm;if(!F||!Q||!F.seats)return;
   const g=C.game||{},hyp=Math.hypot,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5,E=()=>C.cityErrand,safe=(f,d)=>{try{const v=f();return v==null?d:v;}catch(e){return d;}},day=()=>C.dayCount?C.dayCount()|0:0,row=i=>{const w=C.cityWorldEnsure?C.cityWorldEnsure():null;return w&&w.realm&&w.realm.r[i]||null;},save=()=>safe(()=>C.cityWorldCommit&&C.cityWorldCommit());
   const S=F.seats,at=(i,x,z)=>{const s=S[i],c=Math.round(Math.cos(s.ry)),n=Math.round(Math.sin(s.ry)),q={x:s.x+x*c+z*n,z:s.z-x*n+z*c};q.y=F.height?Math.max(0,F.height(q.x,q.z)):0;return q;},unseen=q=>!C.leave||!C.leave.unseen||C.leave.unseen({x:q.x,y:(q.y||0)+1,z:q.z}),pp=()=>C.player&&C.player.pos,far=q=>{const p=pp();return p?hyp(p.x-q.x,p.z-q.z):1e9;};
+  /* OFF THE STAGE: behind something, or further than anybody is drawn (peds.js pedDrawBand post, a hundred metres on a phone). `unseen` alone calls a
+     place in front of him seen up to two hundred: whoever came up the straight road to Red Bluff looked at the gate all the way, and nobody stood there */
+  const off_=q=>{const B=C.pedDrawBand&&C.pedDrawBand();return!!B&&far(q)>B.post+6||unseen(q);};F.offstage=off_;
   const say=(p,t,s)=>!!(p&&!p.dead&&F.speak&&F.speak(p,t,s||3.4)),gone=p=>!p||p.dead||(C.cityPeds&&!C.cityPeds.includes(p)&&!p._dormant),      // (asleep, far from everybody, is not gone: peds.js)
     up=p=>!gone(p)&&!(p.ko>0),face=(p,q)=>{if(C.cityPedFaceTo)safe(()=>C.cityPedFaceTo(p,q.x,q.z,1));},hands=(p,on)=>{if(p&&p.char){p.char.handsUp=!!on;p.char.surrender=!!on;}};
   const short=i=>Q.short(i),she=q=>q&&q[1]==="f";
@@ -68,7 +71,7 @@
   F.rulerHome=(i,q,near)=>{
     const t=F.towns&&F.towns[i],m=t&&t.mayor;if(!m||m.dead||!m.pos||!q)return null;const away=hyp(m.pos.x-q.x,m.pos.z-q.z);
     if(!m._dormant&&away<(near||3)&&!m.inCar)return m;if(m.restraint||m._custody||m.rage||m.ko>0||m.hostage||m.surrender)return null;
-    if(!m._dormant&&!unseen(m.pos)||!unseen(q)||far(q)<12)return null;
+    if(!m._dormant&&!off_(m.pos)||!off_(q)||far(q)<12)return null;
     if(C.cityPersonWake)safe(()=>C.cityPersonWake(m,true));if(m._dormant)return null;
     const c=m.inCar||m._occCar;if(m._npcAttached&&C.npcLife&&C.npcLife.detach)safe(()=>C.npcLife.detach(m,{parent:C.city.arena.root,state:"idle"}));
     if(c&&typeof c==="object"){if(c.npcDriver===m)c.npcDriver=null;for(const st of c.occ&&c.occ.seats||[])if(st.ped===m){if(C.carSeats&&C.carSeats.release)safe(()=>C.carSeats.release(c,st.slot));st.ped=null;st.gone=true;}}m.inCar=null;m._occCar=null;m._occSeat=null;m.enterT=0;m._goalKind=null;
