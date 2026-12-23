@@ -136,7 +136,7 @@
     if (CBZ.cityCrime) { try { CBZ.cityCrime(190, { instant: true, x: p.pos.x, z: p.pos.z, type: "armed-robbery" }); } catch (e) {} }
     if (CBZ.cityAlarm && Pl) CBZ.cityAlarm(p.pos.x, p.pos.z, 30, 1.4, PA());
     if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(p.pos.x, p.pos.z, 0.9);
-    if (CBZ.sfx) { try { CBZ.sfx("alarm"); } catch (e) {} }
+    if (CBZ.sfxAt) { try { CBZ.sfxAt("shopalarm", p.pos.x, p.pos.z); } catch (e) {} }
     p._keepAlarmAt = now();
   }
 

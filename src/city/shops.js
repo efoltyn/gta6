@@ -333,7 +333,7 @@
      used to say it, a list of eight kinds, the trading curve and nightfall, and the door said nothing: every shop of
      the city stood lit and open at four in the morning with nobody in it. */
   const HOURS = {
-    food: [6, 23], bar: [11, 4], drugs: [9, 4], casino: [9, 5], store: [7, 22], pharmacy: [8, 21], hardware: [7, 19],
+    food: [6, 23], bar: [9, 4], drugs: [9, 4], casino: [9, 5], store: [7, 22], pharmacy: [8, 21], hardware: [7, 19],
     clothing: [9, 20], electronics: [9, 20], jewelry: [10, 19], guns: [9, 20], security: [8, 20], pawn: [9, 20],
     barber: [9, 19], eyewear: [9, 19], gym: [6, 22], chop: [9, 4], carlot: [9, 20], bank: [8, 18], realtor: [9, 18], cityhall: [7, 21],
     paintball: [10, 21], raceway: [9, 21], racepark: [9, 21], arena: [9, 4],
@@ -1734,9 +1734,19 @@
   /* IS THIS SHOP SHUT. The one answer: who has been called up, the state's own offices (city/civic.js), then its
      hours. Its keeper opens a few minutes early and locks up a few minutes late, every one at his own, so a street
      goes dark one window after the other and not all in one second. */
+  /* A STORY NEEDS HIM TONIGHT: CBZ.shopStays(lot, who, true) keeps this one shop open past its hours, its keeper behind the
+     counter, its light on, until the same `who` says false. (`who`: your file's own word, so that two stories do not shut
+     each other's shop.) Nobody opens the shop of a man at the front. */
+  const STAYS = new Map();
+  CBZ.shopStays = function (lot, who, on) {
+    if (!lot || !who) return false; const S = STAYS.get(lot);
+    if (on) { if (S) S.add(who); else STAYS.set(lot, new Set([who])); } else if (S && S.delete(who) && !S.size) STAYS.delete(lot);
+    return STAYS.has(lot);
+  };
   function shopShut(lot) {
     if (!lot) return false;
     if (calledUp(lot)) return true;
+    if (STAYS.size && STAYS.has(lot)) return false;
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
     const ch = (CBZ.civic && CBZ.civic.hours) ? CBZ.civic.hours(lot.kind) : null;
     if (ch) return h < ch.open || h >= ch.close;

@@ -3829,7 +3829,7 @@
       if (!r || r._over || Math.abs((r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z) > reach) continue;
       r._over = true; PROT.racks++;
       try { PU.tip(r, -pen.out.x, -pen.out.z); } catch (e) {}
-      if (CBZ.sfxAt) { try { CBZ.sfxAt("metal", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
+      if (CBZ.sfxAt) { try { CBZ.sfxAt("metal_hit", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
       return;                                             // one at a time: you see each of them go
     }
   }

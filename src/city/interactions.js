@@ -1674,12 +1674,14 @@
     askDock.gen = scanGen; askDock.v = null;
     let ctx = null, bd = 1e9, deals = false;
     for (let i = 0; i < THUMB.length && !deals; i++) if (!THUMB[i].role || g.career === THUMB[i].role) { ctx = ctx || buildCtx(); deals = trade(ctx); }
+    // (what he lives by is about the one who stands before him, not about his own man four metres behind that one)
+    let first = 1e9; if (deals) for (let i = 0; i < cands.length; i++) { const c = cands[i]; if (c.layers && c.layers.indexOf("ped") >= 0 && c.d < first && !isDownCand(c)) first = c.d; }
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i], own = c.t && c.t._iopts || [];
       if (!own.length && !deals || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter((o) => o.thumb && deals || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
+      const L = (pool || []).filter((o) => o.thumb && deals && c.d <= first + 0.5 || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
       if (!L.length) continue;
       bd = c.d;
       askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };

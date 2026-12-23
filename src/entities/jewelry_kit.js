@@ -827,24 +827,42 @@
   /* ================================================================ necklace
      cache: per (style, body shape, scale) — near/far geometries + drape */
   const _chainCache = new Map();
-  function chainRecord(rig, style) {
+  function chainRecord(rig, style) { const it = chainSteps(rig, style); let q; do q = it.next(); while (!q.done); return q.value; }
+  function* chainSteps(rig, style) {
     const st = CHAIN[style];
     const key = style + "|" + (rig.torsoShape.key || "") + "|" + humanScale(rig).toFixed(3);
     let rec = _chainCache.get(key);
     if (rec) { rec.refs++; return rec; }
     const D = drape(rig, st);
+    yield;
     rec = { key, style, D, refs: 1, near: null, far: null, gem: null };
     if (st.kind === "links") {
       rec.near = linksGeo(D, st);
+      yield;
       rec.far = tubeGeo(D, st.Wo * 0.42 * D.U * D.K, 0.55);
     } else {
       const g = stonesGeo(D, st);
       rec.near = g.metal; rec.gem = g.gem;
+      yield;
       rec.far = tubeGeo(D, st.dMin * 0.55 * D.U * D.K, 0.7);
     }
+    const by = _chainCache.get(key);
+    if (by) { for (const k of ["near", "far", "gem"]) if (rec[k]) rec[k].dispose(); by.refs++; return by; }       // (somebody could not wait for it)
     _chainCache.set(key, rec);
     trimCache();
     return rec;
+  }
+  const chainKey = (rig, style) => style + "|" + (rig.torsoShape.key || "") + "|" + humanScale(rig).toFixed(3);
+  /* In play a chain nobody wears yet is laid in pieces after the step (core/loop.js inPieces),
+     and hung when it is there. One a step it still was 50 ms a step in the first seconds of
+     every look run (@40.5): each new body has a neck of its own. */
+  let _chainJob = null;
+  const inPlay = () => !!(CBZ.inPieces && CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp);
+  function* hangSteps(grp) {
+    const J = grp.userData.jewel;
+    if (!grp.parent || !J || !J.rig) return;
+    if (!_chainCache.has(chainKey(J.rig, J.style))) { const rec = yield* chainSteps(J.rig, J.style); rec.refs--; yield; }
+    if (grp.parent && J.rig) fillNecklace(grp);
   }
   function trimCache() {
     if (_chainCache.size <= 96) return;
@@ -888,7 +906,7 @@
     tag(grp);
     rig.body.add(grp);
     const key = style + "|" + (rig.torsoShape.key || "") + "|" + humanScale(rig).toFixed(3);
-    if (now || _chainCache.has(key) || _buildBudget > 0) {
+    if (now || _chainCache.has(key) || (_buildBudget > 0 && !inPlay())) {
       if (!_chainCache.has(key)) _buildBudget--;
       fillNecklace(grp);
     } else pending.add(grp);
@@ -1322,6 +1340,7 @@
     _buildBudget = 1;
     if (pending.size) {
       for (const grp of pending) {
+        if (inPlay()) { if (!_chainJob || _chainJob.done) { pending.delete(grp); _chainJob = CBZ.inPieces(hangSteps(grp), { name: "chain" }); } break; }
         pending.delete(grp);
         if (grp.parent) { _buildBudget--; fillNecklace(grp); }
         break;

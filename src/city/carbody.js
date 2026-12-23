@@ -1295,7 +1295,8 @@
     }
     return Math.abs(x) <= xo;
   }
-  function faceGrid(B, end, nx, ny) {
+  function faceGrid(B, end, nx, ny) { const it = faceGridSteps(B, end, nx, ny); let q; do q = it.next(); while (!q.done); return q.value; }
+  function* faceGridSteps(B, end, nx, ny) {              // (it may pause after a row: playercars.js roadCarSteps)
     const SH = B.shape, sec = B.section;
     const zTip = end > 0 ? SH.zN : SH.zT;
     const probe = sec(zTip - end * 0.6);
@@ -1304,17 +1305,21 @@
     const xs = [], ys = [], z = [];
     for (let i = 0; i < nx; i++) xs.push(xHi * i / (nx - 1));
     for (let j = 0; j < ny; j++) ys.push(lerp(yLo, yHi, j / (ny - 1)));
+    // (the tip and the nineteen places of the march are the same for every point: worked out once, not ten thousand times)
+    const tip = sec(zTip).pts, march = [];
+    for (let t = 0.03; t <= 0.55; t += 0.03) march.push(sec(zTip - end * t).pts);
     for (let j = 0; j < ny; j++) {
+      if (j) yield;
       const row = [];
       for (let i = 0; i < nx; i++) {
-        if (inSection(sec(zTip).pts, xs[i], ys[j])) { row.push(+zTip.toFixed(4)); continue; }
+        if (inSection(tip, xs[i], ys[j])) { row.push(+zTip.toFixed(4)); continue; }
         // MARCH in from the tip, then bisect the step: the section is not
         // monotone along z (a point level with the wheel sits inside the
         // bumper corner, outside the arch, inside the door), so a plain
         // bisection over the whole overhang lands in the wrong crossing
         let lo = -1, hi = -1;
-        for (let t = 0.03; t <= 0.55; t += 0.03) {         // a face part is never deeper than a bumper corner
-          if (inSection(sec(zTip - end * t).pts, xs[i], ys[j])) { lo = t - 0.03; hi = t; break; }
+        for (let t = 0.03, k = 0; t <= 0.55; t += 0.03, k++) {         // a face part is never deeper than a bumper corner
+          if (inSection(march[k], xs[i], ys[j])) { lo = t - 0.03; hi = t; break; }
         }
         if (hi < 0) { row.push(null); continue; }
         for (let it = 0; it < 18; it++) {
@@ -1339,6 +1344,6 @@
     return out;
   }
 
-  CBZ.carBody = { mono: mono, loft: loft, faceGrid: faceGrid, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
+  CBZ.carBody = { mono: mono, loft: loft, faceGrid: faceGrid, faceGridSteps: faceGridSteps, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
     hoods: new Map() };       // style -> the hood of its template's loft (playercars.js makeProcedural files it)
 })();

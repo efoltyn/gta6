@@ -861,7 +861,12 @@
       yield;
     }
     // (and what others build of the world round him: config.js CBZ.atStart)
-    for (const f of CBZ.atStartList || []) { asIfThere(function () { try { f(); } catch (e) { console.error("[at start]", e); } }); yield; }
+    // (one that can pause is a generator, and he stands there for each piece of it)
+    for (const f of CBZ.atStartList || []) {
+      let it = null, over = false;
+      const piece = function () { try { if (it) over = !!it.next().done; else { const r = f(); if (r && typeof r.next === "function") it = r; else over = true; } } catch (e) { over = true; console.error("[at start]", e); } };
+      while (!over) { asIfThere(piece); yield; }
+    }
     if (CBZ.farcullAtStart) asIfThere(function () { try { CBZ.farcullAtStart(); } catch (e) { console.error("[at start]", e); } });
     S.x = x; S.z = z; S.r = r;            // (the reset finds the middle where the build put it; its own first tick moves it to him)
   };

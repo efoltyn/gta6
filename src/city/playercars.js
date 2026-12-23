@@ -127,6 +127,8 @@
     armored: "Armored Cash Truck",
     // city/fueltanker.js: 3-axle cylindrical fuel tanker truck
     tanker: "Fuel Tanker",
+    // frontier/coach_body.js: the coach between the towns (a registered builder; same rule as `semi`)
+    coach: "Rivergate Lines coach",
   };
 
   // ---- per-style HANDLING FEEL hooks (GTA vehicle-class inspired) ----
@@ -185,6 +187,7 @@
     bearcat:     { class: "van",    accel: 0.70, top: 0.84, turn: 0.66, grip: 0.82, brake: 0.72, drift: 1.10, roll: 1.25 },
     // the CIT truck drove on the van silhouette before it had a body: same numbers
     armored:     { class: "van",    accel: 0.86, top: 0.88, turn: 0.78, grip: 0.82, brake: 0.86, drift: 1.1, roll: 1.3 },
+    coach:       { class: "truck",  accel: 0.46, top: 0.70, turn: 0.52, grip: 0.72, brake: 0.60, drift: 1.0, roll: 1.5 },
     tanker:      { class: "truck",  accel: 0.52, top: 0.74, turn: 0.48, grip: 0.70, brake: 0.56, drift: 1.05, roll: 1.40 },
   };
   const DEFAULT_FEEL = { class: "sedan", accel: 1.0, top: 1.0, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.6 };
@@ -2501,7 +2504,7 @@
     });
   }
 
-  function makeRoadCar(style) {
+  function* roadCarSteps(style) {
     const b = BODY[style] || BODY["tesla-3"];
     const root = new THREE.Group();
     const paint = paintMat(style, BODY_COLOR[style] || 0xd1262f, PAINT_OPTS[style] || PAINT_OPTS_EXTRA[style]);
@@ -2509,7 +2512,8 @@
     const trim = roleMat("body-trim", "plastic", 0x14171c);
     const under = trim;                        // underbody + wheel-well liner: same black, one bucket
     const S = loftSpec(b, style);
-    const B = CBZ.carBody.loft(S);
+    const B = CBZ.carBody.loft(S), cut = CBZ.carBody.last;
+    yield;
     const P = CBZ.carBody.P;
     addBody(root, B.geos.paint, paint, "body");
     addBody(root, B.geos.paintU, paint, "upper");
@@ -2523,6 +2527,7 @@
     // the boot lid / tailgate, cut from the shell too (carbody.js cutLid)
     if (B.lid && CBZ.isMobileDevice && B.lid.geos && B.lid.geos.dark && !B.lid.geos.dark.attributes.color) { const g = B.lid.geos.dark; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.55), 3)); }
     if (B.lid) loftLid(root, B.lid, paint, glass, CBZ.isMobileDevice ? cabDark : trim);      // (a phone: its inside in the black of the door cards, one draw less for every saloon there is)
+    yield; _cabinStyle = style;            // (another body may have been begun meanwhile)
     // the cabin, read off the same shell
     const zF = S.axles[0], zR = S.axles[1];
     const midCab = B.section((S.zRoofF + S.zRoofR) / 2);
@@ -2557,6 +2562,7 @@
       // a tailgate opens onto the cargo floor (no back wall to the room)
       openRear: !!(B.lid && B.lid.kind === "gate"), open: !!S.open,
     });
+    yield;
     // mirrors at the A-pillar base, plates/lamps/grilles come with the brand face
     // on the front door, just behind its leading edge (the A-pillar base)
     const fd = S.doors.filter((d) => d.row === 0)[0];
@@ -2605,9 +2611,16 @@
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
       hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70, saetta: 0.74, lido: 0.64, obelisk: 0.71, massiv: 0.66 })[style] || 0.67;
     const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
+    yield;
     placeWheels(root, S, rimStyle, calMat, rf);
     root.userData.vehicleDims = { width: b.W, length: b.L, height: S.yRoof, wheelbase: b.WB };
-    root.userData.partCtx = loftCtx(style, S, B, b, paint);
+    yield;
+    const grid = {};
+    grid.fz = yield* CBZ.carBody.faceGridSteps(B, 1, 25, 19); yield;
+    grid.rz = yield* CBZ.carBody.faceGridSteps(B, -1, 25, 19); yield;
+    grid.lines = CBZ.carBody.lines(B, 32); yield;
+    root.userData.partCtx = loftCtx(style, S, B, b, paint, grid);
+    CBZ.carBody.last = cut;                // (templateSteps reads the hood's cut off the last shell made)
     return root;
   }
   // wheels at the real axle positions (addWheels is symmetric about z=0, so
@@ -2621,7 +2634,7 @@
   }
   // anchors for the carparts brand face + accessories: the fascia grids let
   // lamps/grilles sit ON the curved skin instead of on a flat plane
-  function loftCtx(style, S, B, b, paint) {
+  function loftCtx(style, S, B, b, paint, grid) {              // (grid: its fz, rz and lines, when they are made already)
     const P = CBZ.carBody.P;
     const secN = B.section(b.L / 2 - 0.02), secT = B.section(-b.L / 2 + 0.02);
     const noseTop = secN.pts[P.RC][1], tailTop = secT.pts[P.RC][1];
@@ -2640,9 +2653,9 @@
       yDeck: +B.section(Math.max(-b.L / 2 + 0.02, Math.min(b.L / 2 - 0.02, S.zDeck))).pts[P.RC][1].toFixed(3),
       // fine grids (4-5 cm): the lamps and intakes are LAID ON these, so a
       // coarse grid's chord error would sink them into the curved corners
-      fz: CBZ.carBody.faceGrid(B, 1, 25, 19), rz: CBZ.carBody.faceGrid(B, -1, 25, 19),
+      fz: grid ? grid.fz : CBZ.carBody.faceGrid(B, 1, 25, 19), rz: grid ? grid.rz : CBZ.carBody.faceGrid(B, -1, 25, 19),
       sport: /^(porsche|ferrari|enzo|aventador|veyron|saetta)$/.test(style),
-      lines: CBZ.carBody.lines(B, 32),
+      lines: grid ? grid.lines : CBZ.carBody.lines(B, 32),
       doors: S.doors.map((d) => [d.z0, d.z1, d.side]),
       // the opening lid (carbody.js cutLid): anything laid on the deck or the
       // tail above lidCutY rides the lid (adoptLidParts), so a face part must
@@ -3781,9 +3794,13 @@
     return n;
   }
 
-  function makeProcedural(style, color, model) {
-    let template = procTemplates.get(style);
-    if (!template) {
+  /* THE FIRST OF A STYLE, A PIECE AT A TIME (city/vehicles.js lookSteps): its shell, its
+     cabin, its wheels, the grids of its face. In one go it was 60 to 600 ms on the Mac
+     (own bench of the 26 street models, 2026-12-22), in the step a new model came down
+     the street. Whoever wants it at once has it at once (makeProcedural). */
+  CBZ.cityCarTemplateSteps = function* (style) { if (!procTemplates.has(style)) yield* templateSteps(style); };
+  function* templateSteps(style) {
+      let template = null;
       _cabinStyle = style;                 // dressCabin: which seat model to upholster
       const loft0 = CBZ.carBody && CBZ.carBody.last;
       if (style === "van") template = makeVan();
@@ -3805,9 +3822,10 @@
       // the one and only authority on the runabout's geometry.
       else if (CBZ.marineHulls && CBZ.marineHulls.buildable(style)) template = CBZ.marineHulls.build(style);
       else if (style === "boat") template = makeBoat();
-      else template = makeRoadCar(style);
+      else template = yield* roadCarSteps(style);
       // where this body's hood is cut (carbody.js hoodCut), for city/enginebay.js.
       // Filed by style: on the template it would be copied for every car.
+      if (procTemplates.has(style)) return procTemplates.get(style);         // (somebody could not wait for it)
       const loft1 = CBZ.carBody && CBZ.carBody.last;
       if (loft1 && loft1 !== loft0 && loft1.hood) CBZ.carBody.hoods.set(style, loft1.hood);
       markGlassOrder(template);
@@ -3824,7 +3842,12 @@
         template.userData.partCtx = slim;
       }
       procTemplates.set(style, template);
-    }
+      procTemplateAt.set(style, performance.now());
+      return template;
+  }
+  function makeProcedural(style, color, model) {
+    let template = procTemplates.get(style);
+    if (!template) { const it = templateSteps(style); let q; do q = it.next(); while (!q.done); template = q.value; if (!template) return null; }
     procTemplateAt.set(style, performance.now());
     const clone = template.clone(true);
     // clone(true) copies userData by reference, so animated-group handles still

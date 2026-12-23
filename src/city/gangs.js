@@ -462,7 +462,7 @@
       for (const lot of gang.turf) {
         if (!farBlock(lot, benchM() + 130)) continue;
         for (const m of gang.members.slice()) {
-          if (!m || m.dead || m._occupyGarrison || m._benchLot !== lot) continue;
+          if (!m || m.dead || m._occupyGarrison || m._away || m._benchLot !== lot) continue;
           if (m.rage || m.raidT > 0 || m.inCar || m.companion || m.restraint || m.controlled || m.ko > 0 || m._wRole || m._op) continue;
           if (CBZ.leave && CBZ.leave.unseen && !CBZ.leave.unseen(m.pos)) continue;
           const boss = m === gang.boss;
@@ -957,20 +957,20 @@
     if (a.playerOwned) return 0;   // P7: a player-owned militia defends turf but never launches wars on its own
     opts = opts || {};
     const targetLot = opts.lot || b.turf[(rng() * b.turf.length) | 0];
-    if (tooFar(a, targetLot)) return 0;
+    if (!opts.men && tooFar(a, targetLot)) return 0;      // (opts.men: these, who stand here already: cityGangLand)
     // BIGGER set-piece battles: a flush treasury / hot war buys a deeper push.
     // GTA SA scales wave size with how heavily a hood is defended; here the
     // attacker's WAR CHEST and current intensity decide how many it commits.
     const warMul = 1 + Math.min(1.6, (a.warIntensity || 0) * 0.5 + (a.treasury || 0) / 2000);
     // BIGGER pushes: more aggressive / expansionist crews commit a deeper squad.
     const base = (opts.assault ? 5 : 3) + ((a.expandW || 1) > 1.2 ? 1 : 0);
-    const count = Math.min(10, Math.round((base + ((rng() * 3) | 0)) * warMul));
+    const count = opts.men ? opts.men.length : Math.min(10, Math.round((base + ((rng() * 3) | 0)) * warMul));
     let sent = 0;
     // spend the chest to field the squad — a poor gang can't mount a big raid.
     // Cheaper per body so wars erupt more readily without bankrupting the economy.
     const cost = count * 32;
     if (!opts.free && (a.treasury || 0) < cost * 0.5) return 0;
-    a.treasury = Math.max(0, (a.treasury || 0) - cost);
+    if (!opts.men) a.treasury = Math.max(0, (a.treasury || 0) - cost);
     // the push AXIS: our block -> theirs. The squad arrives as a FRONT facing the
     // defenders down that street (shooters arced off the lot, melee straight in)
     // instead of a single converging dot that scrums on the stash.
@@ -991,7 +991,7 @@
         pressAt = { x: hx - td.nx * 1.0, z: hz - td.nz * 1.0 };
       } }
     let lane = 0, callLead = null, walk = 0;
-    for (const m of a.members) {
+    for (const m of opts.men || a.members) {
       if (sent >= count) break;
       if (m.dead || m.rage || m.inCar || m.raidT > 0 || m.restraint) continue;   // a zip-tied member can't roll out (or be handed the AK)
       // the HQ garrison HOLDS THE HOUSE — it never rolls out on a raid. It
@@ -2555,6 +2555,68 @@
   }
   CBZ.cityGangComeForHim = comeForHim;      // (and for tools)
 
+  /* THEY COME FROM ANOTHER TOWN (Frontier: the truck, the road and the call are src/frontier/'s). ONE CLOCK for everybody who comes for
+     what is his: comeT above. Who brings them from afar hangs himself on it: CBZ.cityGangComeBy() -> true: it is mine this time.
+       cityGangMuster(gang, n, at)  n men off that set's list, stood down there with a gun each. One stays at every house of theirs, and
+                                    whoever dies on the way is missing there afterwards
+       cityGangRelease(men)         they are nobody's any more: home, on the list, as soon as nobody sees them
+       cityGangLand({ gang, men, lot, done })   the moment the last of them is out: the fight for that house. done(word, more):
+                                    "held" | "lost" | "away" (he has left the town: more.word is how it ended, counted)
+       cityGangCount({ gang, n | men, lot })    nobody was there to see it: { word, his: [names of his dead], theirs: how many } */
+  const manWorth = (m) => (m.armed && m.weapon ? (/AK|Rifle|Carbine|LMG|Shotgun/i.test(m.weapon) ? 1.8 : /SMG|Uzi/i.test(m.weapon) ? 1.6 : 1.3) : 0.5) + rankTier(m) * 0.08;
+  function armFor(gang, m) { if (m.armed && m.weapon) return; m.armed = true; m.weapon = (gang.treasury || 0) > 1500 ? "SMG" : "Pistol"; m.ammo = 60; gang.treasury = Math.max(0, (gang.treasury || 0) - 120); if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(m); }
+  CBZ.cityGangMuster = function (gang, n, at) {
+    const out = [], take = []; if (!gang || gang.isPlayer || gang.absorbed || !at) return out;
+    for (const b of gang.bench || []) while (b.ranks.length > 1 && take.length < n) take.push([b.lot, b.ranks.shift()]);
+    for (const q of take) {
+      const m = spawnGangMember(gang, q[0], q[1]); if (!m) { sendToBench(gang, q[0], q[1]); continue; }
+      const a = out.length * 1.9, x = at.x + Math.cos(a) * (0.9 + out.length * 0.25), z = at.z + Math.sin(a) * (0.9 + out.length * 0.25);
+      m._away = true; m.guard = null; m.path = null; m.pause = 0; m.pos.set(x, CBZ.groundAt ? CBZ.groundAt(x, z, (at.y || 0) + 3) || 0 : at.y || 0, z); if (m.target && m.target.set) m.target.set(x, 0, z); if (CBZ.bodyTeleported) CBZ.bodyTeleported(m); armFor(gang, m); out.push(m);
+    }
+    return out;
+  };
+  // off the street and onto the list again, unless somebody sees it: then he walks, and tendBenches takes him when nobody does
+  CBZ.cityGangRelease = function (men) {
+    for (const m of men || []) {
+      if (!m || m.dead) continue; m._away = false; m.raidT = 0; m.raidLot = null; m.raidGang = null; m._wRole = null; m.rage = null; m.guard = m.homeGuard || null; if (m.state === "fight") m.state = "walk";
+      const gang = gangById(m.gang), i = gang ? gang.members.indexOf(m) : -1; if (i < 0 || !benchM() || !farBlock(m._benchLot, benchM()) || (CBZ.leave && CBZ.leave.unseen && !CBZ.leave.unseen(m.pos))) continue;
+      sendToBench(gang, m._benchLot, RANK_BY_KEY[m.rank] ? m.rank : "soldier", false); gang.members.splice(i, 1); if (CBZ.cityDespawnPed) CBZ.cityDespawnPed(m); else despawnMember(m);
+    }
+  };
+  const LANDED = []; let landT = 0; const upright = (m) => m && !m.dead && !(m.ko > 0) && !m.restraint && !m.surrender;
+  CBZ.cityGangLand = function (o) {
+    const pg = CBZ.cityGangs.find((q) => q && q.isPlayer), men = (o && o.men || []).filter(upright); if (!pg || !o.gang || !o.lot || pg.turf.indexOf(o.lot) < 0) return false;
+    for (const m of men) { m.inCar = null; m._away = true; m.rage = null; m.raidT = 0; } if (!men.length || !launchWar(o.gang, pg, { lot: o.lot, men: men, free: true, hot: true })) return false;
+    LANDED.push({ gang: o.gang, men: men, lot: o.lot, done: o.done, t: 0, n: men.length, pg: pg }); return true;
+  };
+  function landed(L, i, dt) {
+    const P = CBZ.player, up = L.men.filter(upright), end = (word, more) => { LANDED.splice(i, 1); L.gang.warRemain = Math.min(L.gang.warRemain || 0, 4); L.pg.warRemain = Math.min(L.pg.warRemain || 0, 4); if (word === "held") for (const m of up) { m.raidT = 0; m.rage = null; m.state = "flee"; m.fear = 8; } if (L.done) { try { L.done(word, more || null); } catch (e) { console.error(e); } } };
+    L.t += dt; if (L.pg.turf.indexOf(L.lot) < 0) { end("lost"); return; } if (!up.length) { end("held"); return; }
+    if (L.t > 8 && P && P.pos && !nearPlayer(L.lot.cx, L.lot.cz, 420)) { end("away", CBZ.cityGangCount({ gang: L.gang, men: up, lot: L.lot })); return; }
+    // half of them are down and his are more, two in three are down, or it takes too long: nobody dies for another town's money
+    let his = P && P.pos && !P.dead && Math.hypot(P.pos.x - L.lot.cx, P.pos.z - L.lot.cz) < 45 ? 1 : 0; for (const m of L.pg.members) if (upright(m) && m.pos && Math.hypot(m.pos.x - L.lot.cx, m.pos.z - L.lot.cz) < 45) his++;
+    if (L.t > 12 && L.n > 2 && (up.length <= Math.floor(L.n / 3) || up.length <= L.n / 2 && his > up.length) || L.t > 170) { end("held"); return; }
+    for (const m of up) if (m.raidT < 12) m.raidT = 20; if (L.gang.warRemain < 10) L.gang.warRemain = 14; if (L.pg.warRemain < 10) L.pg.warRemain = 14;
+    // the law hears the shooting. A sheriff who has been paid does not (city/playergang.js), and that goes for them as well
+    if (L.t > 24 && !L.rung) { L.rung = true; if (!(CBZ.cityLawPaid && CBZ.cityLawPaid(L.lot.cx, L.lot.cz))) { for (const m of up) m.npcWanted = Math.max(m.npcWanted | 0, 2); if (CBZ.cityPoliceCall) CBZ.cityPoliceCall({ x: L.lot.cx, z: L.lot.cz, lot: L.lot, ped: up[0], alarm: true }); } }
+  }
+  CBZ.cityGangCount = function (o) {
+    const gang = o && o.gang, lot = o && o.lot, pg = CBZ.cityGangs.find((q) => q && q.isPlayer), res = { word: "held", his: [], theirs: 0 }; if (!gang || !lot || !pg) return res;
+    let men = o.men || null, n = men ? men.length : o.n | 0; const taken = []; if (!men) for (const b of gang.bench || []) while (b.ranks.length > 1 && taken.length < n) taken.push([b.lot, b.ranks.shift()]);
+    if (!men) n = taken.length; if (!n) return res;
+    const his = (CBZ.cityPlayerGangMembers ? CBZ.cityPlayerGangMembers() : []).filter((m) => upright(m) && m._post && m._post.kind !== "follow" && (m._post.lot === lot || Math.hypot((m._post.x != null ? m._post.x : m.pos.x) - lot.cx, (m._post.z != null ? m._post.z : m.pos.z) - lot.cz) < 70));
+    const law = !(CBZ.cityLawPaid && CBZ.cityLawPaid(lot.cx, lot.cz)) ? 0.8 : 0;                     // (an unpaid sheriff comes, late)
+    let D = law; for (const m of his) D += manWorth(m) * 1.3; const A = men ? men.reduce((s, m) => s + manWorth(m), 0) : n * 1.4, q = D / (D + A), held = his.length > 0 && rng() < clamp((q - 0.22) / 0.5, 0.03, 0.97);
+    res.word = held ? "held" : "lost"; res.theirs = Math.min(n, Math.round(n * (held ? 0.4 + rng() * 0.35 : 0.1 + rng() * 0.3) * Math.min(1, his.length * 0.8 / n + 0.2))); if (!his.length) res.theirs = 0;
+    const k = Math.min(his.length, Math.round(his.length * (held ? rng() * 0.35 : 0.35 + rng() * 0.4))), L = his.slice(); for (let i = 0; i < k; i++) { const m = L.splice((rng() * L.length) | 0, 1)[0]; res.his.push(m.name || "one of yours"); if (CBZ.cityKillPed) CBZ.cityKillPed(m, { fromX: m.pos.x + 1, fromZ: m.pos.z, attacker: men && men[0] || null }, "gunshot"); }
+    if (men) { const M = men.slice(); for (let i = 0; i < res.theirs; i++) { const m = M.splice((rng() * M.length) | 0, 1)[0]; if (m && CBZ.cityKillPed) CBZ.cityKillPed(m, { fromX: m.pos.x + 1, fromZ: m.pos.z, attacker: L[0] || null }, "gunshot"); } CBZ.cityGangRelease(M); }
+    else for (let i = res.theirs; i < taken.length; i++) sendToBench(gang, taken[i][0], taken[i][1]);
+    if (!held && CBZ.cityPlayerGangLose) CBZ.cityPlayerGangLose(lot, gang);
+    // whoever of his is left says so
+    if (his.length > k && word) { const names = res.his.map((s) => String(s).split(" ")[0]), dead = names.length ? " " + (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] + " are" : names[0] + " is") + " dead." : ""; word({ mine: "The " + bare(gang) + " came for the house, " + many(n).toLowerCase() + " of them." + dead + (held ? " We still have it." : " We couldn't hold it."), lot: lot, label: held ? "Your house" : "What was your house" }); }
+    return res;
+  };
+
   // crew "strength" = live bodies, used by the war director to find the weak
   // gang a rival (or the player) can exploit, and to gate big assaults.
   function gangStrength(gang) {
@@ -3703,7 +3765,8 @@
        ever and his men stood on it for nothing. About once a day, sooner after he has taken a corner off somebody: the set he
        took it from if it is still there, else whoever is nearest and no friend of his. They walk; his people ring him. ---- */
     comeT -= dt;
-    if (comeT <= 0) comeT = comeForHim() ? 1500 + rng() * 1500 : 45;
+    if (comeT <= 0) comeT = (CBZ.cityGangComeBy && CBZ.cityGangComeBy()) || comeForHim() ? 1500 + rng() * 1500 : 45;
+    if (LANDED.length && (landT -= dt) <= 0) { landT = 0.5; for (let i = LANDED.length - 1; i >= 0; i--) landed(LANDED[i], i, 0.5); }
 
     // ---- TURF CAPTURE resolution: a raid that cleared the lot flips it ----
     for (const a of CBZ.cityGangs) {
