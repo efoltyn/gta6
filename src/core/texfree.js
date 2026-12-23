@@ -204,6 +204,15 @@
       this._cbzOwner = CBZ._texOwner || null;
       if (a && typeof a.getContext === "function") trackCanvasRef(a, this);
     }
+    /* THROWN OFF THE CARD BY HAND, by a teardown that asks no rule (CBZ.texDispose, below): the picture the card has
+       the only copy of is let go of, not blanked. The city's battle dropped a Humvee of a column that was sent away
+       with everything it wore (core/stage.js drop); the camouflage is painted once for every machine in that scheme,
+       and the next column drove up black: hulls, doors and shields, for the rest of the run (2026-12-22). */
+    dispose() {
+      if (this._cbzFreed && !bigOne(this) && letGo(this)) return;
+      this._cbzLetGo = false;
+      super.dispose();
+    }
   }
   THREE.CanvasTexture = Watched;
 
@@ -271,14 +280,15 @@
      is what a phone runs out of memory on, and nobody caches one. It goes at
      once when the caller says it is its own (opts.own). */
   const BIG_PX = 1024 * 1024;
+  function bigOne(t) { const im = t.image; return (t._cbzFreed ? (t._cbzW | 0) * (t._cbzH | 0) : im ? im.width * im.height : 0) > BIG_PX; }
   const gone = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(function (r) {
     try { if (r.gl.isTexture(r.h)) { r.gl.deleteTexture(r.h); r.mem.textures--; A.collected = (A.collected || 0) + 1; } } catch (e) {}
   }) : null;
   function letGo(t) {
-    if (!gone) return false;
     if (t._cbzLetGo) return true;
     const R = CBZ.renderer, p = R && R.properties ? R.properties.get(t) : null, gl = R && R.getContext && R.getContext();
     if (!p || !p.__webglTexture || !gl) return false;
+    if (!gone) return true;                                // (a browser that cannot say when: it stays; blank would be worse)
     gone.register(t, { gl: gl, h: p.__webglTexture, mem: R.info.memory });
     t._cbzLetGo = true;
     return true;
@@ -287,9 +297,8 @@
     const d = Object.getOwnPropertyDescriptor(t, "image"), own = !!(opts && opts.own);
     const im = t.isCanvasTexture && !(d && d.get) ? t.image : null;
     if (im && typeof im.getContext === "function" && !t._shared) {
-      const big = (t._cbzFreed ? (t._cbzW | 0) * (t._cbzH | 0) : im.width * im.height) > BIG_PX;
-      if (t._cbzFreed && !big && letGo(t)) return;
-      t.dispose();
+      const big = bigOne(t);
+      t.dispose();                                         // (a small one the card has alone: let go of, Watched.dispose)
       if (own && big && !t._cbzFreed) { giveBack(im); t._cbzFreed = true; }
       return;
     }

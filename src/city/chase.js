@@ -223,6 +223,7 @@
   function start(lot, o) {
     o = o || {};
     if (!on() || !E() || !lot || !lot.building || lot.demolished || !(CBZ.cityTill && CBZ.cityTill.points(lot).indexOf("register") >= 0)) return null;
+    if (CBZ.cityShopOpenNow && !CBZ.cityShopOpenNow(lot)) return null;                     // (shut: there is nobody to hold up. Who comes by night breaks in, and that is another trade)
     if (RUNS.some(function (r) { return r.lot === lot || (o.ped && r.ped === o.ped); }) || RUNS.filter(function (r) { return !r.gang === !o.gang; }).length >= 2) return null;       // (two of the street's own, two a crew sends)
     const way = E().wayIn(lot), ped = o.ped || cast(lot) || cast(lot, 140);
     if (!way || !ped) return null;
@@ -438,6 +439,11 @@
     }
     if (m.ph === "bring") {
       const w = m.way, v = m.lot.building.vendor, leg = [w.out, w.inside, w.counter][m.leg | 0], left = hyp(p.pos.x, p.pos.z, leg.x, leg.z);
+      // the shop has shut meanwhile: he does not stand before a locked door till morning
+      if ((m.leg | 0) < 2 && left < 3 && CBZ.cityShopOpenNow && !CBZ.cityShopOpenNow(m.lot)) {
+        if (m.shop) { if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(m.lot, m.carry); } else { g.cityBank = (g.cityBank || 0) + m.carry; won({ lot: m.lot, mine: true }, m.carry); tell(p, "They've shut. The " + money(m.carry) + " is in your account. They'll want it in the morning.", 4); }
+        m.carry = 0; return next(m, "home");
+      }
       if ((m.leg | 0) === 1) E().through(p, leg, 0, w); else E().go(p, leg.x, leg.z);
       if (left < (m.leg === 2 ? 1.4 : m.leg === 1 ? 0.5 : 0.9)) {
         if ((m.leg | 0) < 2) m.leg = (m.leg | 0) + 1;
@@ -764,7 +770,8 @@
     giveBack: function (lot) {
       const i = WON.findIndex(function (q) { return q.lot === lot; });
       if (i < 0 || !g) return 0;
-      const n = Math.min(WON[i].amt, g.cash | 0);
+      const n = Math.min(WON[i].amt, (g.cash | 0) + (g.cityBank | 0)), purse = g.cash | 0;                    // (what he has not got on him comes out of his account: your man put it there)
+      if (n > purse) { const short = n - purse; g.cityBank -= short; g.cash = purse + short; }
       if (!(n > 0)) return 0;
       WON.splice(i, 1);
       g.cash -= n;

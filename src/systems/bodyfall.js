@@ -75,6 +75,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
+  const rigWorld = function (o) { if (CBZ.rigWorld) CBZ.rigWorld(o); else o.updateMatrixWorld(true); };      // (core/matrixskip.js)
   if (!CBZ) return;
 
   const FALL_DRIFT = 0.5;        // rad: the most the body may turn while it goes down (~29 degrees)
@@ -557,7 +558,7 @@
       const THREE = typeof window !== "undefined" ? window.THREE : null;
       if (THREE && ch.head && ch.parts.ll && ch.parts.rl) {
         if (!_lyH) { _lyH = new THREE.Vector3(); _lyL = new THREE.Vector3(); _lyR = new THREE.Vector3(); }
-        g.updateMatrixWorld(true);
+        rigWorld(g);
         ch.head.getWorldPosition(_lyH);
         ch.parts.ll.getWorldPosition(_lyL);
         ch.parts.rl.getWorldPosition(_lyR);
@@ -923,7 +924,7 @@
       if (R._tuckR > 0.01) applyArmTuck(ch, "R", R._tuckR);
     }
 
-    g.updateMatrixWorld(true);
+    rigWorld(g);
     const P = ch.parts, L = ch.low || {}, S = ch.sockets || {};
     const src = [ch.head, S.leftHand, S.rightHand, L.la, L.ra, L.ll, L.rl,
       P.ll && P.ll.userData && P.ll.userData.cap, P.rl && P.rl.userData && P.rl.userData.cap, P.la, P.ra, ch.neck, P.ll, P.rl];
@@ -1056,7 +1057,7 @@
       if (g.position !== pos) { g.position.x = pos.x; g.position.z = pos.z; }
     }
     const moved = (pos.x - ox0) * (pos.x - ox0) + (pos.z - oz0) * (pos.z - oz0) > 1e-6;
-    if (moved || armHitL || armHitR) g.updateMatrixWorld(true);
+    if (moved || armHitL || armHitR) rigWorld(g);
     return moved;
   }
 
@@ -1082,7 +1083,7 @@
     }
     const baseY = pos.y || 0;
     let anyMoved = false, wantLift = 0;
-    g.updateMatrixWorld(true);
+    rigWorld(g);
     for (let pass = 0; pass < 2; pass++) {
       let passMoved = false;
       for (let i = 0; i < near.length; i++) {
@@ -1158,7 +1159,7 @@
         }
       }
       if (!passMoved) break;
-      g.updateMatrixWorld(true);
+      rigWorld(g);
     }
     if (R) {
       if (wantLift > 0) {
@@ -1173,7 +1174,7 @@
         if (holdLift < R.corpseLift) R.corpseLift = Math.max(holdLift, R.corpseLift - 1.8 * (dt || 0.016));
       }
     }
-    if (anyMoved) g.updateMatrixWorld(true);
+    if (anyMoved) rigWorld(g);
     return anyMoved;
   }
   // THE LIE OF THE LAND under somebody stretched out at (x, z), floor gy, facing ya: how

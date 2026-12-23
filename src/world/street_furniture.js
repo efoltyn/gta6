@@ -493,8 +493,10 @@
     const faces = DK.sheet("sign-face", { cls: "solid", map: signAtlas(), alphaTest: 0.45, unlit: false });
     const bollards = fullFurniture ? DK.batch("bollard", bollardProto(), { cls: "solid", cast: true }) : null;
     const drains = fullFurniture ? DK.batch("storm-drain", drainProto(), { cls: "fine", cast: false }) : null;
-    const dumps = fullFurniture ? DK.batch("dumpster", dumpsterProto(), { cls: "solid", cast: true }) : null;
-    const lids = fullFurniture ? DK.batch("dumplid", dumpsterLids(), { cls: "solid" }) : null;
+    // (not clutter: somebody can be put into one, city/thedead.js. They waited behind the clutter's switch, and Gang City
+    // had not one, whatever the hands offered)
+    const dumps = DK.batch("dumpster", dumpsterProto(), { cls: "solid", cast: true });
+    const lids = DK.batch("dumplid", dumpsterLids(), { cls: "solid" });
     const bags = fullFurniture ? DK.batch("trash-bags", bagProto(), { cls: "fine", cast: false }) : null;
     const bikes = fullFurniture ? DK.batch("bike", bikeProto(), { cls: "decor", cast: false }) : null;
     const litter = fullFurniture ? DK.batch("litter", litterProto(), { cls: "fine", cast: false }) : null;
@@ -784,8 +786,8 @@
     // what makes a block feel inhabited rather than extruded, and it costs
     // nothing where the player rarely looks straight on.
     let dumpN = 0, bagN = 0;
-    const DUMP_MAX = DK.count(55), BAG_MAX = DK.count(110);
-    if (fullFurniture) DK.eachBuilding(city, function (bi) {
+    const DUMP_MAX = DK.count(160), BAG_MAX = DK.count(110);
+    DK.eachBuilding(city, function (bi) {
       const facesOf = DK.buildingFaces(bi);
       // rank faces: never the door face, prefer the one facing away from any road
       const cands = [];
@@ -815,11 +817,11 @@
           // a real dumpster is solid: cars dent on it, you can hide behind it
           const rx = Math.abs(face.nx) > 0.5 ? 0.62 : 1.05;
           const rz = Math.abs(face.nx) > 0.5 ? 1.05 : 0.62;
-          DK.solid(ox, oz, rx, rz, null);
+          DK.solid(ox, oz, rx, rz, null, gY(ox, oz) - 0.1, gY(ox, oz) + 1.34);
           DK.claim(ox, oz);
           dumpN++;
           // bags always pile up beside one
-          for (let k = 0; k < 2 && bagN < BAG_MAX; k++) {
+          for (let k = 0; bags && k < 2 && bagN < BAG_MAX; k++) {
             const gx = ox + tx * (1.5 + k * 0.8) + face.nx * 0.2;
             const gz = oz + tz * (1.5 + k * 0.8) + face.nz * 0.2;
             // bags are 0.3m soft, no collider, and hugging the dumpster that
@@ -866,7 +868,7 @@
     faces.build(root);
     if (bollards) bollards.build(root);
     if (drains) drains.build(root);
-    if (dumps) { dumps.build(root); lids.build(root); }
+    dumps.build(root); lids.build(root);
     if (bags) bags.build(root);
     if (bikes) bikes.build(root);
     if (litter) litter.build(root);
