@@ -212,6 +212,7 @@
      nothing in the world behind them. While you hold the seat it is a PLOT
      now: none in the first days of a term, a cause you can name, a warning
      from your own intelligence people days ahead, and a long quiet after. */
+  const inWords = function (n, bare) { return CBZ.paceWords ? CBZ.paceWords(n, bare) : "soon"; };   // (a world day is an hour and a quarter of his: city/polity.js)
   const PLOT_QUIET_DAYS = 6;                            // the first days of a term (15 min of play)
   const PLOT_GAP_DAYS = 16;                             // between one and the next (40 min)
   const PLOT_LEAD_DAYS = 2;                             // warned this long before it comes
@@ -1728,7 +1729,7 @@
           return { ok: true };
         }
         const out = deploymentOf(kind);
-        if (out) return { ok: false, why: "Already out. They come home on day " + out.until + "." };
+        if (out) return { ok: false, why: "Already out. They come home " + inWords(out.until - day()) + "." };
         if (kind === "martial" && CBZ.gov._martialReason) {
           // statecraft owns the test for whether the world can name a reason;
           // this only READS it, so the pad can say why it is dark instead of
@@ -1760,7 +1761,7 @@
       live: function () { return day() - (st().lastAddressDay || -999) < ADDRESS_COOLDOWN; },
       gate: function (h) {
         const since = day() - (st().lastAddressDay || -999);
-        if (since < ADDRESS_COOLDOWN) return { ok: false, why: "You spoke " + since + " day(s) ago. The country is still digesting it." };
+        if (since < ADDRESS_COOLDOWN) return { ok: false, why: "You spoke " + inWords(since, true) + " ago. The country is still digesting it." };
         if ((h.rec.treasury || 0) < ADDRESS_COST) return { ok: false, why: "Airtime costs " + money(ADDRESS_COST) + " and the treasury is short." };
         return { ok: true };
       },
@@ -2255,7 +2256,7 @@
         key: "crown", yes: "Crown me", no: "Refuse", ok: "It will be done in the morning.", nope: "As you wish.",
       };
       if ((ATT.armed || lastAttackNear()) && gateOk("martial")) return {
-        line: (ATT.armed ? "They are coming again, " + (ATT.armed.at && ATT.armed.at.gate ? "for this gate" : "for the market") : "They hit us yesterday") +
+        line: (ATT.armed ? "They are coming again, " + (ATT.armed.at && ATT.armed.at.gate ? "for this gate" : "for the market") : "They hit us once already") +
           ". Give me soldiers on the streets and I'll have checkpoints up before dark.",
         key: "martial", yes: "Deploy", no: "Refuse", ok: "Trucks are rolling.", nope: "Then we wait for the next one.",
       };
@@ -2320,7 +2321,7 @@
       let protests = 0;
       if (pub && pub.protests) { try { protests = (pub.protests() || []).length; } catch (e) {} }
       if ((protests > 0 || murders >= 5) && gateOk("curfew")) return {
-        line: protests > 0 ? "There are people at your gate and more coming. A curfew clears the streets after dark." : murders + " killings this week. A curfew empties the streets after dark.",
+        line: protests > 0 ? "There are people at your gate and more coming. A curfew clears the streets after dark." : murders + " killings already. A curfew empties the streets after dark.",
         key: "curfew", yes: "Curfew", no: "Refuse", ok: "Sirens at sundown.", nope: "Then we take our chances at night.",
       };
       if ((ATT.armed || lastAttackNear() || T.approval < 35) && gateOk("surge")) return {
@@ -2636,7 +2637,7 @@
         manned: !!W.manned, done: !!W.done,
       } : null,
       raid: RAID.phase || null,
-      began: !!S.began,
+      began: !!S.began, beganDay: S.beganDay,
     };
   }
 
@@ -4126,7 +4127,7 @@
     news("The count is in: " + (h.title || "the President") + " holds " + (h.rec.name || "the country") + " for a second term.");
     const m = recruitBomber();
     orders("Chief of Staff",
-      "Term " + S.terms + "." + (termDay != null ? " The country votes again on day " + termDay + "." : "")
+      "Term " + S.terms + "." + (termDay != null ? " The country votes again " + inWords(termDay - d) + "." : "")
       + (m ? " The Bureau says the cell swore in a new bomber the same night." : ""), 2);
   }
   function lostTerm(d) {
@@ -4193,7 +4194,7 @@
         "The race is called. " + (E.polling != null
           ? "You poll " + Math.round(E.polling) + " to " + Math.round(100 - E.polling) + " against " + (who || "the challenger") + "."
           : "You are on the ballot against " + (who || "a challenger") + ".")
-        + " Vote is day " + E.voteDay + ". Approval is the ballot: address the nation, break the cell, keep the wall standing, and do not let them hit us again.", 2);
+        + " They vote " + inWords(E.voteDay - d) + ". Approval is the ballot: address the nation, break the cell, keep the wall standing, and do not let them hit us again.", 2);
     }
     if (S.voteDay != null && d >= S.voteDay) {
       if (!settleBallot(d)) ballotPending = true;
@@ -4378,12 +4379,12 @@
         S.impeachDay = d + 2;
         emitEvent("impeach", { day: S.impeachDay, scandal: scandal, approval: approval });
         big("ARTICLES OF IMPEACHMENT FILED");
-        orders("Chief of Staff", "They've filed articles, sir. The Senate votes in two days.", 2);
+        orders("Chief of Staff", "They've filed articles, sir. The Senate votes " + inWords(2) + ".", 2);
       } else if (S.impeachDay != null && !bad) {
         S.impeachDay = null;
         news("The impeachment collapses, the scandal went quiet before the vote.");
       } else if (S.impeachDay != null && d < S.impeachDay) {
-        orders("Chief of Staff", "The impeachment vote is tomorrow, sir. Talk to the country.", 2);
+        orders("Chief of Staff", "The impeachment vote is " + inWords(S.impeachDay - d) + ", sir. Talk to the country.", 2);
       } else if (S.impeachDay != null && d >= S.impeachDay && chamber && !Pol.vote("impeach").pass) {
         // THE SENATE ACQUITS: two thirds never came
         const v = Pol.vote("impeach");
