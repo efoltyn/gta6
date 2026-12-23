@@ -1821,6 +1821,11 @@
     return true;
   }
   CBZ.cityGangDriveby = spawnDriveby;
+  // a car of theirs that is after you for as long as it is told to, and as fast as a car goes (city/wants.js: who sits beside you)
+  CBZ.cityGangHunt = function (gang, secs) {
+    const P = CBZ.player; if (!gang || !P || !P.pos || !spawnDriveby(gang, { x: P.pos.x, z: P.pos.z }, null)) return null;
+    const db = drivebys[drivebys.length - 1]; db.huntPlayer = true; db.life = secs || 60; db.maxPasses = 99; if (db.car) db.car.baseV = 23; return db;
+  };
 
   /* THE RATCHET. `offRoad` counts live drive-bys still driving themselves with
      `road:null` and `railCars` counts the flagless placeholder — both may only

@@ -80,7 +80,7 @@
   // she takes the wheel, and is gone
   function goes(word,why){const m=N.ped;if(word)say(m,word,3);N.phase="off";N.t=0;N.hop=1;N.rolls=false;N.in=false;if(why)D.load=why;D.ride=day();if(N.car&&!N.car.player)N.car.owned=false;save();}
   function robbed(){const c=N.car,n=N.left();N.phase="over";D.load="robbed";D.ride=day();if(c){c.owned=false;c.stolen=true;}say(N.ped,"That's my truck! Stop!",4);if(aboard())out();if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(C.wants&&C.wants.owes)C.wants.owes(200+n*240,"That truck wasn't yours.",2,.7);save();}
-  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+". The rest at the gate. Go, go!",3);save();};
+  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+" now. The rest at the gate.",3);save();};
   F.loadNo=()=>{if(N.phase==="ask")goes("Then get out of my way.","left");};
   function loadTick(dt){
     const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||N.phase==="over"||!m)return;N.t+=dt;const d=Math.hypot(m.pos.x-p.x,m.pos.z-p.z);
@@ -88,7 +88,7 @@
     if(!c||c.dead||c.exploded||c._scrapped||c._sold){if(aboard())out();N.phase="over";D.load="wreck";m.controlled=false;if(c&&c._sold)robbed();else say(m,"You idiot! Do you know what that was worth?",4);save();return;}
     if(N.phase==="come"||N.phase==="ask"){
       if(c.player){robbed();return;}if(m.rage||m.state==="flee"||m.restraint){N.phase="over";m.controlled=false;D.load="left";save();return;}
-      if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;say(m,"You drive? Two men want what's in my truck. "+$(S.fare)+" to Rivergate. Now.",5.5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
+      if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;say(m,"Two men want my truck. Drive it to Rivergate. "+$(S.fare)+".",5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
       if(m.group)m.group.rotation.y=Math.atan2(p.x-m.pos.x,p.z-m.pos.z);if(N.t>40||d>14)goes("Forget it. I drive myself.","left");return;
     }
     if(N.phase==="go"){

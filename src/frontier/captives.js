@@ -12,7 +12,6 @@
    Kept with the life: F.first.north { s: yes | no | out | home | dead | told, day, back }, F.first.desert { s: yes | no | free | home | dead, day, back, camp }
 
      F.place { clear, door, by, first }   a place beside a door of a town where nothing stands (shift.js)
-     F.comesAlong(ped)                    somebody who comes along: on foot to your car, in by its door, out where you say
      F.yardMan(i)                         who number i in the prison yard is (prison.js)                                          */
 (function(C){
   "use strict";
@@ -36,23 +35,6 @@
     put("alma",7,21,{name:"Alma Reeve",gender:"f",age:46,outfit:"work",wealth:.6,aggr:.2,hp:120});put("nora",6.5,20.5,{name:"Nora Pike",gender:"f",age:38,outfit:"work",wealth:.4,aggr:.25,hp:110});put("otto",7.5,20,{name:"Otto Lind",gender:"m",age:63,outfit:"work",wealth:.45,aggr:.15,hp:110});
   }
 
-  /* ---------------------------------------------------------------- SOMEBODY COMES ALONG. On foot to whichever car you mean, in by its door,
-     out where you say. tick(dt) -> run | door | ride | dead | gone                                                                      */
-  F.comesAlong=m=>{
-    const R={m,car:null,hop:0,t:0};
-    const wheels=()=>{if(C.player.driving&&C.player._vehicle)return C.player._vehicle;let b=null,bd=40;for(const c of C.cityCars||[]){if(!c||c.dead||!c.pos||!(c.owned||c.stolen))continue;const d=hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z);if(d<bd){bd=d;b=c;}}return b;};
-    R.off=()=>{const c=R.car;if(m._cbzSeat&&C.boarding&&C.boarding.alight&&C.boarding.alight(m))return;if(m._npcAttached&&C.npcLife)C.npcLife.detach(m,{parent:C.city.arena.root,state:"walk"});m.inCar=null;if(c&&c.pos&&!m._cbzArc){const h=c.heading||0;m.pos.set(c.pos.x-Math.cos(h)*1.9,0,c.pos.z+Math.sin(h)*1.9);if(m.group){m.group.visible=true;if(m.group.position!==m.pos)m.group.position.copy(m.pos);}}};
-    // the seat beside you, or one behind it if somebody sits there. (And if that somebody is you, alone in the car: you move over to the wheel)
-    const free=c=>{if(C.cityPaxAboard&&C.cityPaxAboard(c)&&!(C.cityPaxChauffeured&&C.cityPaxChauffeured(c))&&C.citySeatShift)try{C.citySeatShift({to:"driver",quiet:true});}catch(e){}const S=C.carSeats;if(!S||!S.of||!S.occupant)return"shotgun";const q=S.of(c);for(const id of ["shotgun","rearR","rearL"])if(q&&q.byId[id]&&!S.occupant(c,id))return id;return"shotgun";};
-    R.tick=dt=>{
-      R.t+=dt;if(!m||m.dead)return"dead";if(m._gone||m.restraint||m.surrender)return"gone";m.controlled=true;m.fear=Math.min(m.fear||0,20);if(m._cbzArc||m._cbzSeat){if(m.state==="flee")m.state="walk";}if(m._cbzArc)return"door";
-      if(m._cbzSeat){R.car=m._cbzSeat.veh;if(!R.car||R.car.dead){R.off();R.t=0;return"run";}return"ride";}
-      const c=wheels(),p=C.player.pos,v=c?Math.abs(c.v||0):0,d=c?hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z):1e9;if(c&&d<13&&v<2){if((R.hop+=dt)>1){R.hop=0;m.state="walk";m.path=null;m.alarmed=0;                                    /* (whoever runs for his life opens no car door: boarding.js. He is told to run by the word that also means flee) */
-        if(C.boarding&&C.boarding.board)C.boarding.board(m,c,{slot:free(c),role:"partner",run:true});}}
-      else if(E()){const q=c&&d<120?c.pos:p;if(hyp(q.x-m.pos.x,q.z-m.pos.z)>3)E().go(m,q.x,q.z,true);}return"run";
-    };
-    return R;
-  };
   // the one who is out: with him until he is where he wants to be, or has been taken again
   function along(dt){
     const w=W.run;if(!w)return;const m=w.m,k=w.k,p=C.player.pos,back=()=>{D[k].s="yes";D[k].back=day()+1;save();m.controlled=false;if(E())E().free(m);W.run=null;rings(w.who,"They have him again.");};
@@ -65,19 +47,19 @@
   F.yardMan=i=>i===8?{opts:F.same("caleb",{name:"Caleb Reeve",gender:"m",age:31,outfit:"inmate",wealth:.1,aggr:.3,hp:130}),on:()=>!/out|home|dead|told/.test(st("north"))&&!(D.north&&D.north.back>day()),after:p=>{W.caleb=F.part(p);p.nameKnown=/yes/.test(st("north"));}}:null;
   function wall(){
     const m=W.caleb;if(W.run||st("north")!=="yes"||!m)return;const J=(F.prisons||[]).find(j=>j.hole&&j.run),r=J&&J.run.find(r=>r.b===m);if(!r||r.leg<2)return;J.run.splice(J.run.indexOf(r),1);set("north","out");const q=F.places[BLUFF];
-    W.run={k:"north",id:"alma",m,way:F.comesAlong(m),there:c=>hyp(c.x-q[1],c.z-q[2])>700,sum:4000,bye:"Here's good. You never saw me.",who:"Alma Reeve",thanks:"He's out. "+$(4000)+".",rings:"He rang me. "+$(4000)+". Thank you."};m.controlled=true;say(m,"Alma sent you? Where's the car?",3.5);
+    W.run={k:"north",id:"alma",m,way:E().along(m),there:c=>hyp(c.x-q[1],c.z-q[2])>700,sum:4000,bye:"Here's good. You never saw me.",who:"Alma Reeve",thanks:"He's out. "+$(4000)+".",rings:"He rang me. "+$(4000)+". Thank you."};m.controlled=true;say(m,"Alma sent you? Where's the car?",3.5);
   }
   // ---------------------------------------------------------------- the cage
   const camps=()=>(C.militants&&C.militants.camps||[]).filter(c=>c&&!c.dead),MD=()=>C.militantDeeds;
-  const EDDIE={job:"tanker driver",get opts(){return F.same("eddie",{kind:"civilian",name:"Eddie Pike",gender:"m",age:33,outfit:"coveralls",wealth:.2,aggr:.15,hp:130});},help:["Hey. Hey! Over here!","They hear the lock. Be quick.","Get me out of here!"],after:p=>{W.eddie=F.part(p);},free:p=>{W.eddie=p;set("desert","free");const n=W.at&&W.at.nora;W.run={k:"desert",id:"nora",m:p,way:F.comesAlong(p),there:c=>!!n&&hyp(c.x-n.x,c.z-n.z)<45,sum:3000,bye:"Home.",who:"Nora Pike",thanks:"Eddie! Take it. Take it, all of it.",rings:"He's here. "+$(3000)+". I don't know what to say."};say(p,"My sister's in Mesa Verde. Go!",3.5);}};
+  const EDDIE={job:"tanker driver",get opts(){return F.same("eddie",{kind:"civilian",name:"Eddie Pike",gender:"m",age:33,outfit:"coveralls",wealth:.2,aggr:.15,hp:130});},help:["Hey. Hey! Over here!","They hear the lock. Be quick.","Get me out of here!"],after:p=>{W.eddie=F.part(p);},free:p=>{W.eddie=p;set("desert","free");const n=W.at&&W.at.nora;W.run={k:"desert",id:"nora",m:p,way:E().along(p),there:c=>!!n&&hyp(c.x-n.x,c.z-n.z)<45,sum:3000,bye:"Home.",who:"Nora Pike",thanks:"Eddie! Take it. Take it, all of it.",rings:"He's here. "+$(3000)+". I don't know what to say."};say(p,"My sister's in Mesa Verde. Go!",3.5);}};
   function caged(){
     const L0=camps(),q=D.desert;if(!q||!L0.length||!MD()||!MD().hold||(C.militants.camps||[]).some(c=>{const h=MD().captive(c);return h&&h.who;}))return null;let c=L0.find(c=>c.id===q.camp);if(!c){c=L0[Math.floor(H(day(),7,0xf11)*L0.length)%L0.length];q.camp=c.id;save();}MD().hold(c,EDDIE);return c;
   }
 
   // ---------------------------------------------------------------- what is said
   const gate=()=>{for(const J of F.prisons||[]){const p=J.guards&&J.guards[3]&&J.guards[3].ped;if(ok(p))return p;}return null;},KEG=600,TIP=1500;
-  const WANT={alma:{k:"north",line:"My brother's behind that wall. "+$(4000)+" if you get him out.",no:"Then keep walking.",yes:()=>{const o=W.at.otto;mark(o.x,o.z,"Blasting supply");return"He's in the yard till half past six. They sell powder in Iron Pass.";}},
-    nora:{k:"desert",line:"They have my brother in a cage, out in the sand. "+$(3000)+" if he comes home alive.",no:"Then keep driving.",yes:()=>{const c=caged();if(c)mark(c.x,c.z,"The cage");return c?"Two pickups, eight or ten men. I'll show you where.":"I'll find out which camp. Come back tomorrow.";}}};
+  const WANT={alma:{k:"north",line:"My brother's behind that wall. Get him out. "+$(4000)+".",no:"Then keep walking.",yes:()=>{const o=W.at.otto;mark(o.x,o.z,"Blasting supply");return"He's in the yard till half past six. They sell powder in Iron Pass.";}},
+    nora:{k:"desert",line:"They have my brother in a cage. Bring him home. "+$(3000)+".",no:"Then keep driving.",yes:()=>{const c=caged();if(c)mark(c.x,c.z,"The cage");return c?"Two pickups, eight or ten men. I'll show you where.":"I'll find out which camp. Come back tomorrow.";}}};
   const open=id=>{const q=D[WANT[id].k];return !q||!q.s||q.s==="no"&&q.day!==day();};
   function asks(){for(const id of ["alma","nora"]){const m=W[id],p=C.player.pos,d=ok(m)&&!m.rage?hyp(m.pos.x-p.x,m.pos.z-p.z):99;if(d>8)W.asks[id]=false;else if(d<4.6&&!W.asks[id]&&!C.player.driving&&open(id)){W.asks[id]=true;say(m,WANT[id].line,5);}}}
   let wired=false;

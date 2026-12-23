@@ -102,5 +102,36 @@
     p.controlled = false; p._navOk = false; p.moveOrder = null; p._errandTo = null; p._keepThrough = false;
     if (!p.dead && p.state === "idle") p.state = "walk";
   }
-  CBZ.cityErrand = { fit: fit, wayIn: wayIn, toward: toward, hold: hold, go: go, through: through, stand: stand, free: free };
+  /* SOMEBODY COMES ALONG: on foot to whichever car you mean, in by its door, out where you say. (src/frontier/captives.js,
+     city/wants.js)   { tick(dt) -> "run" | "door" | "ride" | "dead" | "gone", off(), car } */
+  function along(m) {
+    const R = { m: m, car: null, hop: 0, t: 0 }, hyp = Math.hypot;
+    const wheels = function () {
+      const P = CBZ.player; if (P.driving && P._vehicle) return P._vehicle; let b = null, bd = 40;
+      for (const c of CBZ.cityCars || []) { if (!c || c.dead || !c.pos || !(c.owned || c.stolen)) continue; const d = hyp(c.pos.x - m.pos.x, c.pos.z - m.pos.z); if (d < bd) { bd = d; b = c; } } return b;
+    };
+    R.wheels = wheels;
+    R.off = function () {
+      const c = R.car; if (m._cbzSeat && CBZ.boarding && CBZ.boarding.alight && CBZ.boarding.alight(m)) return;
+      if (m._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(m, { parent: CBZ.city.arena.root, state: "walk" }); m.inCar = null;
+      if (c && c.pos && !m._cbzArc) { const h = c.heading || 0; m.pos.set(c.pos.x - Math.cos(h) * 1.9, 0, c.pos.z + Math.sin(h) * 1.9); if (m.group) { m.group.visible = true; if (m.group.position !== m.pos) m.group.position.copy(m.pos); } }
+    };
+    // the seat beside you, or one behind it if somebody sits there. (And if that somebody is you, alone in the car: you move over to the wheel)
+    const seat = function (c) {
+      if (CBZ.cityPaxAboard && CBZ.cityPaxAboard(c) && !(CBZ.cityPaxChauffeured && CBZ.cityPaxChauffeured(c)) && CBZ.citySeatShift) try { CBZ.citySeatShift({ to: "driver", quiet: true }); } catch (e) {}
+      const S = CBZ.carSeats; if (!S || !S.of || !S.occupant) return "shotgun"; const q = S.of(c); for (const id of ["shotgun", "rearR", "rearL"]) if (q && q.byId[id] && !S.occupant(c, id)) return id; return "shotgun";
+    };
+    R.tick = function (dt) {
+      R.t += dt; if (!m || m.dead) return "dead"; if (m._gone || m.restraint || m.surrender) return "gone"; m.controlled = true; m.fear = Math.min(m.fear || 0, 20);
+      if ((m._cbzArc || m._cbzSeat) && m.state === "flee") m.state = "walk"; if (m._cbzArc) return "door";
+      if (m._cbzSeat) { R.car = m._cbzSeat.veh; if (!R.car || R.car.dead) { R.off(); R.t = 0; return "run"; } return "ride"; }
+      const c = wheels(), p = CBZ.player.pos, v = c ? Math.abs(c.v || 0) : 0, d = c ? hyp(c.pos.x - m.pos.x, c.pos.z - m.pos.z) : 1e9;
+      if (c && d < 13 && v < 2) {
+        // (whoever runs for his life opens no car door: boarding.js. He is told to run by the word that also means flee)
+        if ((R.hop += dt) > 1) { R.hop = 0; m.state = "walk"; m.path = null; m.alarmed = 0; if (CBZ.boarding && CBZ.boarding.board) CBZ.boarding.board(m, c, { slot: seat(c), role: "partner", run: true }); }
+      } else { const q = c && d < 120 ? c.pos : p; if (hyp(q.x - m.pos.x, q.z - m.pos.z) > 3) go(m, q.x, q.z, true); } return "run";
+    };
+    return R;
+  }
+  CBZ.cityErrand = { fit: fit, wayIn: wayIn, toward: toward, hold: hold, go: go, through: through, stand: stand, free: free, along: along };
 })();

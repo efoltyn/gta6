@@ -1824,12 +1824,14 @@
      means to join, when he has what they asked for or is to take his beating; to a man who has named his price. */
   /* HE HAS THEIR MONEY. You say so, and what he does is who he is: he pays, he hasn't got it (and then he has), he runs with it, or he
      hits you. (It took a tap on the man and Mug on his wheel, and nobody said so.) However it leaves his pocket, it counts. */
-  function debtWords(t, P) {
-    const m = t.mark, n = Math.max(20, m.cash | 0), rec = gangRecById(prospecting.gangId), nerve = (m.aggr != null ? m.aggr : 0.3) + hash01(m, "debt") * 0.5 - Math.min(0.2, (g.respect || 0) / 200);
+  // (city/wants.js asks it too, for somebody else's money: cityDebtWords)
+  CBZ.cityDebtWords = function (t, whom) { return debtWords(t, CBZ.player, whom); };
+  function debtWords(t, P, whom) {
+    const m = t.mark, n = Math.max(20, m.cash | 0), rec = !whom && prospecting ? gangRecById(prospecting.gangId) : null, nerve = (m.aggr != null ? m.aggr : 0.3) + hash01(m, "debt") * 0.5 - Math.min(0.2, (g.respect || 0) / 200);
     const E = CBZ.cityErrand, holds = function () { t.held = T + 9; if (E) E.stand(m); }, lets = function () { t.held = 0; if (E && !m.dead) E.free(m); };        // (whoever is asked for his debt does not stroll on)
     const gives = function (line) { lets(); const c = m.cash | 0; m.cash = 0; m.robbed = true; if (CBZ.city.addCash) CBZ.city.addCash(c); if (CBZ.sfx) CBZ.sfx("coin"); facePlayer(m, 3); say(m, line, 3.2); };
     const goes = function () { lets(); const was = t.said; t.said = 3; if (nerve > 0.74) { say(m, pick(["You want it? Come and take it.", "Tell them to come themselves."]), 2.6); m.rage = playerActor(); m.state = "fight"; m.aggr = Math.max(m.aggr || 0, 0.8); } else { say(m, was ? "Leave me alone!" : "I haven't got it! Leave me alone!", 2.4); m.fear = 9; m.alarmed = 8; m.state = "flee"; m.path = null; const x = m.pos.x - P.pos.x, z = m.pos.z - P.pos.z, l = Math.hypot(x, z) || 1; if (m.target && m.target.set) m.target.set(m.pos.x + x / l * 45, 0, m.pos.z + z / l * 45); } };
-    if (!t.said) return { name: m.name, set: [{ id: "debt-ask", label: "You owe " + (rec ? "the " + bareName(rec) : "us"), fn: function () { facePlayer(m, 6); if (nerve < 0.42) { gives(money(n) + ". It's all there. Tell them we're square."); return; } if (nerve > 0.62) { goes(); return; } t.said = 1; holds(); say(m, "I haven't got it. Next week. I swear.", 3); } }] };
+    if (!t.said) return { name: m.name, set: [{ id: "debt-ask", label: "You owe " + (whom || (rec ? "the " + bareName(rec) : "us")), fn: function () { facePlayer(m, 6); if (nerve < 0.42) { gives(money(n) + ". It's all there."); return; } if (nerve > 0.62) { goes(); return; } t.said = 1; holds(); say(m, "I haven't got it. Next week. I swear.", 3); } }] };
     return t.said === 1 ? { name: m.name, set: [{ id: "debt-now", label: "Turn out your pockets", fn: function () { if (nerve < 0.56) gives("All right! All right. Here."); else goes(); } }, { id: "debt-week", label: "Next week, then", fn: function () { t.said = 0; lets(); say(m, "Thank you. Thank you.", 2.2); } }] } : null;
   }
   function answers() {

@@ -47,7 +47,7 @@
   let said="";
   function talk(){
     const T=D.tale,m=ray.ped,p=C.player.pos;if(!T||T.s!=="asked"||!m||m.dead||m._gone||!m.pos||C.player.driving)return;const k=T.day+(late()>=19?"b":"a")+(T.again||0);if(said===k||hyp(m.pos.x-p.x,m.pos.z-p.z)>5)return;said=k;
-    say(m,"You and the marshal. In the south they pay to hear that. "+$(price())+" and I saw nothing.",5.5);
+    say(m,"I saw you with the marshal. I can forget it. "+$(price())+".",5);
   }
 
   // ---------------------------------------------------------------- the posts
