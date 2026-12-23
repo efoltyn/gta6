@@ -1807,13 +1807,13 @@
   let seenT = 0, seenOf = null, hail = null, hailDay = -1;
   function noticed(dt, P) {
     const loud = !!(CBZ.cityNoTime && CBZ.cityNoTime()); if (loud) { hail = null; seenT = 0; return; }
-    if (hail) { hail.t += dt; if (hail.t > 25 || !hail.p || hail.p.dead || hail.p.rage || dist(hail.p.pos, P.pos) > 9) { hail = null; return; } facePlayer(hail.p, 1); return; }
+    if (hail) { hail.t += dt; if (hail.t > 25 || !hail.p || hail.p.dead || hail.p.rage || dist(hail.p.pos, P.pos) > 9) { hail = null; return; } facePlayer(hail.p, 1); if (CBZ.cityEar) CBZ.cityEar.take(hail.p, 1.5); return; }
     const n = CBZ.dayCount ? CBZ.dayCount() | 0 : 0, h = CBZ.cityHour ? CBZ.cityHour() : 12;
     if (hailDay === n || memb() || prospecting || exists() || P.driving || (g.wanted | 0) > 0 || h < 9 || h >= 23.5 || (P._fighting || 0) > 0 || (CBZ.cityHasGun && CBZ.cityHasGun())) { seenT = 0; return; }
     if (CBZ.cityLadder && CBZ.cityLadder.live && CBZ.cityLadder.live.length) return;
     const rec = CBZ.cityGangs && prospectNear(P); if (!rec) { seenT = Math.max(0, seenT - dt * 0.3); return; }
     if (rec !== seenOf) { seenOf = rec; seenT = 0; } seenT += dt; if (seenT < 5) return;
-    const p = nearOf(rec, 8); if (!p || p === rec.boss || p._occupyGarrison) return;
+    const p = nearOf(rec, 8); if (!p || p === rec.boss || p._occupyGarrison || CBZ.cityEar && CBZ.cityEar.who()) return;
     hailDay = n; seenT = 0; hail = { p: p, rec: rec, t: 0, asked: false }; facePlayer(p, 6); say(p, pick(["You. I see you around here. You working for anybody?", "You looking for something, or looking for work?", "Second time today. You lost, or you want something?"]), 4);
   }
   function prospectNear(P) {
@@ -1831,27 +1831,27 @@
     const E = CBZ.cityErrand, holds = function () { t.held = T + 9; if (E) E.stand(m); }, lets = function () { t.held = 0; if (E && !m.dead) E.free(m); };        // (whoever is asked for his debt does not stroll on)
     const gives = function (line) { lets(); const c = m.cash | 0; m.cash = 0; m.robbed = true; if (CBZ.city.addCash) CBZ.city.addCash(c); if (CBZ.sfx) CBZ.sfx("coin"); facePlayer(m, 3); say(m, line, 3.2); };
     const goes = function () { lets(); const was = t.said; t.said = 3; if (nerve > 0.74) { say(m, pick(["You want it? Come and take it.", "Tell them to come themselves."]), 2.6); m.rage = playerActor(); m.state = "fight"; m.aggr = Math.max(m.aggr || 0, 0.8); } else { say(m, was ? "Leave me alone!" : "I haven't got it! Leave me alone!", 2.4); m.fear = 9; m.alarmed = 8; m.state = "flee"; m.path = null; const x = m.pos.x - P.pos.x, z = m.pos.z - P.pos.z, l = Math.hypot(x, z) || 1; if (m.target && m.target.set) m.target.set(m.pos.x + x / l * 45, 0, m.pos.z + z / l * 45); } };
-    if (!t.said) return { name: m.name, set: [{ id: "debt-ask", label: "You owe " + (whom || (rec ? "the " + bareName(rec) : "us")), fn: function () { facePlayer(m, 6); if (nerve < 0.42) { gives(money(n) + ". It's all there."); return; } if (nerve > 0.62) { goes(); return; } t.said = 1; holds(); say(m, "I haven't got it. Next week. I swear.", 3); } }] };
-    return t.said === 1 ? { name: m.name, set: [{ id: "debt-now", label: "Turn out your pockets", fn: function () { if (nerve < 0.56) gives("All right! All right. Here."); else goes(); } }, { id: "debt-week", label: "Next week, then", fn: function () { t.said = 0; lets(); say(m, "Thank you. Thank you.", 2.2); } }] } : null;
+    if (!t.said) return { name: m.name, set: [{ id: "debt-ask", label: "Demand money", fn: function () { facePlayer(m, 6); if (nerve < 0.42) { gives(money(n) + ". It's all there."); return; } if (nerve > 0.62) { goes(); return; } t.said = 1; holds(); say(m, "I haven't got it. Next week. I swear.", 3); } }] };
+    return t.said === 1 ? { name: m.name, set: [{ id: "debt-now", label: "Threaten", fn: function () { if (nerve < 0.56) gives("All right! All right. Here."); else goes(); } }, { id: "debt-week", label: "Give a week", fn: function () { t.said = 0; lets(); say(m, "Thank you. Thank you.", 2.2); } }] } : null;
   }
   function answers() {
     const P = CBZ.player; if (!P || !P.pos || P.dead || P.driving) return null; if (lawMan) { const w = lawWords(P); if (w) return w; } const near = function (p, r) { return p && !p.dead && !p.rage && dist(p.pos, P.pos) < r; };
     if (hail && near(hail.p, 5)) {
-      const p = hail.p, rec = hail.rec, L = [{ id: "pg-in", label: "I want in", fn: function () { hail = null; CBZ.cityProspectGang(rec); } }];
-      if (!hail.asked) L.push({ id: "pg-whose", label: "Whose corner is this?", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. Look at the colours, look at the walls. Then you know where you are.", 4.4); } });
-      L.push({ id: "pg-pass", label: "Just passing", fn: function () { hail = null; say(p, "Then pass.", 2); } }); return { name: "", set: L };
+      const p = hail.p, rec = hail.rec, L = [{ id: "pg-in", label: "Join gang", fn: function () { hail = null; CBZ.cityProspectGang(rec); } }];
+      if (!hail.asked) L.push({ id: "pg-whose", label: "Ask owner", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. Look at the colours, look at the walls. Then you know where you are.", 4.4); } });
+      L.push({ id: "pg-pass", label: "Leave", fn: function () { hail = null; say(p, "Then pass.", 2); } }); return { name: "", set: L };
     }
     // "You hiring?" was a question nobody could answer: that a man can have people of his own he learns from the first who asks
     if (!memb()) { let w = null, wd = 5; for (const p of CBZ.cityPeds || []) { if (!p || !((p.wantsWork || 0) > 0) || p._pgAsk || p.gang || isMember(p) || !near(p, wd)) continue; wd = dist(p.pos, P.pos); w = p; }
-      if (w) { facePlayer(w, 1); return { name: "", set: [{ id: "pg-hire", label: "What do you want for it?", fn: function () { ask(w); w.wantsWork = 0; } }, { id: "pg-hire-no", label: "Not now", fn: function () { w.wantsWork = 0; say(w, pick(["Alright. You know my face.", "Another time, then."]), 2.2); } }] }; } }
+      if (w) { facePlayer(w, 1); return { name: "", set: [{ id: "pg-hire", label: "Ask price", fn: function () { ask(w); w.wantsWork = 0; } }, { id: "pg-hire-no", label: "Reject", fn: function () { w.wantsWork = 0; say(w, pick(["Alright. You know my face.", "Another time, then."]), 2.2); } }] }; } }
     let who = null, bd = 4.6; for (const p of CBZ.cityPeds || []) { if (!p || !p._pgAsk || !askLive(p) || isMember(p) || p.rage) continue; const d = dist(p.pos, P.pos); if (d < bd) { bd = d; who = p; } }
-    if (who) return { name: who.nameKnown ? who.name : "", set: [{ id: "pg-pay", label: "Pay " + money(who._pgAsk.price), fn: function () { if (who._pgAsk && who._pgAsk.deal) dealPay(who); else pay(who); } }, { id: "pg-pay-no", label: "Too much", fn: function () { who._pgAsk = null; say(who, pick(["Then ask somebody else.", "Your loss."]), 2.2); } }] };
+    if (who) return { name: who.nameKnown ? who.name : "", set: [{ id: "pg-pay", label: "Pay " + money(who._pgAsk.price), fn: function () { if (who._pgAsk && who._pgAsk.deal) dealPay(who); else pay(who); } }, { id: "pg-pay-no", label: "Reject", fn: function () { who._pgAsk = null; say(who, pick(["Then ask somebody else.", "Your loss."]), 2.2); } }] };
     if (prospecting && !memb() && !jumpedIn && !workContract) {
       const rec = gangRecById(prospecting.gangId), t = curTask(), p = rec ? nearOf(rec, 4.6) : null;
       if (t && t.id === "biz" && t.mark && !t.mark.robbed && near(t.mark, 4) && !(t.mark.ko > 0) && !t.mark.surrender && t.mark.state !== "flee") { const w = debtWords(t, P); if (w) return w; }
       if (!p) return null;
-      if (initiationReady()) return { name: "", set: [{ id: "pg-jump", label: "Take the beating", fn: function () { CBZ.cityGangInitiate("jump"); } }, { id: "pg-hit", label: "Do a hit instead", fn: function () { CBZ.cityGangInitiate("work"); } }] };
-      if (t && t.id === "money" && !t.done && !prospecting.wait && (g.cash | 0) >= DOOR_MONEY) return { name: "", set: [{ id: "pg-money", label: "Here's " + money(DOOR_MONEY), fn: function () { broughtMoney(p); } }] };
+      if (initiationReady()) return { name: "", set: [{ id: "pg-jump", label: "Take beating", fn: function () { CBZ.cityGangInitiate("jump"); } }, { id: "pg-hit", label: "Do a hit", fn: function () { CBZ.cityGangInitiate("work"); } }] };
+      if (t && t.id === "money" && !t.done && !prospecting.wait && (g.cash | 0) >= DOOR_MONEY) return { name: "", set: [{ id: "pg-money", label: "Pay " + money(DOOR_MONEY), fn: function () { broughtMoney(p); } }] };
     }
     return null;
   }
@@ -1877,9 +1877,9 @@
   }
   function lawWords(P) {
     if (!lawMan || dist(lawMan.c.pos, P.pos) > 5) return null; const c = lawMan.c, pg = ensure(), sayC = function (l, s) { if (CBZ.citySay) CBZ.citySay(c, l, "#cfe6ff", s || 3.4); };
-    if (lawMan.ph === "hint") return { name: "", set: [{ id: "law-what", label: "What would help?", fn: function () { lawMan.ph = "sum"; lawMan.t = 0; sayC(money(LAW_WEEK) + " a week. Then we hear nothing when there's shooting at your place. Whoever does it. Think about that.", 6); } }, { id: "law-no", label: "Good night, officer", fn: function () { lawMan = null; } }] };
-    const L = []; if ((g.cash | 0) >= LAW_WEEK) L.push({ id: "law-pay", label: "Here's " + money(LAW_WEEK), fn: function () { if (!(CBZ.city.spend && CBZ.city.spend(LAW_WEEK))) return; c.cash = (c.cash | 0) + LAW_WEEK; pg.law[lawMan.town] = dayN() + 7; if (CBZ.sfx) CBZ.sfx("coin"); sayC("We're all a bit deaf out here."); lawMan = null; } });
-    L.push({ id: "law-no", label: "Do your job", fn: function () { lawMan = null; sayC("We will. For everybody."); } }); return { name: "", set: L };
+    if (lawMan.ph === "hint") return { name: "", set: [{ id: "law-what", label: "Ask price", fn: function () { lawMan.ph = "sum"; lawMan.t = 0; sayC(money(LAW_WEEK) + " a week. Then we hear nothing when there's shooting at your place. Whoever does it. Think about that.", 6); } }, { id: "law-no", label: "Leave", fn: function () { lawMan = null; } }] };
+    const L = []; if ((g.cash | 0) >= LAW_WEEK) L.push({ id: "law-pay", label: "Bribe " + money(LAW_WEEK), fn: function () { if (!(CBZ.city.spend && CBZ.city.spend(LAW_WEEK))) return; c.cash = (c.cash | 0) + LAW_WEEK; pg.law[lawMan.town] = dayN() + 7; if (CBZ.sfx) CBZ.sfx("coin"); sayC("We're all a bit deaf out here."); lawMan = null; } });
+    L.push({ id: "law-no", label: "Refuse", fn: function () { lawMan = null; sayC("We will. For everybody."); } }); return { name: "", set: L };
   }
 
   /* GETTING MADE, asked of a member of the set you have been courting, once

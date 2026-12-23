@@ -1611,14 +1611,15 @@
     // before Tackle, Shove, Punch, Grab. CBZ.dockWords: functions, each { name, set: [{ id, label, fn }] } or null.
     // (with a gun in the hand only those that are said with one: fn.armed)
     const gunUp = !!(CBZ.cityHasGun && CBZ.cityHasGun());
-    if (!inHands && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
+    // (and whoever has his ear, peds.js cityEar, comes before anybody else who also has something to say)
+    const asks = !inHands && !gunUp ? offersNear() : null, his = asks && asks.own && CBZ.cityEar && CBZ.cityEar.who() === asks.t;
+    if (!inHands && !his && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
       if (gunUp && !CBZ.dockWords[i].armed) continue; const W = CBZ.dockWords[i](); if (!W) continue; if (W.set.length) { H.dock.show(W.set, { name: W.name || "" }); handDock = true; } else handsDockOff(); return;
     }
     // WHAT SOMEBODY ASKS OR OFFERS COMES BEFORE THE FISTS (a woman at the roadside asks
     // "Can you drive?" and the bar said Tackle, Shove, Punch, Grab): the verbs that hang on
     // this very person stand by the thumb, two at most, as Hands up and Resign do, and take the
     // place of as many of the hands'. They are his `_iopts`, through the same gates as E and the wheel.
-    const asks = !inHands && !(CBZ.cityHasGun && CBZ.cityHasGun()) ? offersNear() : null;
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not
     // the one who stands beside him and not himself. A man in your hands stays
@@ -1666,9 +1667,10 @@
     if (!t || ((!set || !set.length) && !ask)) { const W = gunUp && !inHands ? aimNear() || thing : thing; if (W && (W.last || W !== thing)) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
     if (ask) {
-      // (who has something of his own to say is called by his name if you know it, and by nothing if you do not: "a woman with a truck" one can see)
+      // (his hand goes with it, "Grab", where the column has room: who hires you can be robbed. She has her name if you know it, else nothing: what stands there one can see)
+      const his = ask.t === t && r && set ? set.filter((v) => v.id === "grab") : [];
       const who = ask.own && !ask.desk ? (ask.t.nameKnown && ask.t.name) || "" : roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
-      H.dock.show(ask.set, { name: who }); handDock = true; return;
+      H.dock.show(ask.set.length < 3 ? ask.set.concat(his) : ask.set, { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
     }
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined, low: !inHands && !!r && r.kind === "free" });
     handDock = true;

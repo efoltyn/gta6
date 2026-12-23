@@ -253,7 +253,7 @@
   }
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
     const v = clerk(), lot = near; if (!v || !motelOf(lot)) return null; const L = live(); if (L && L.lot === lot) return null;
-    const set = []; for (const k of ["good", "cheap"]) if (CBZ.cityMotelRoomFree(lot, k)) set.push({ id: "motel-" + k, label: (k === "good" ? "By the office, " : "The cheap one, ") + fmt$(ask(k)), fn: function () { rentMotel(v, lot, k); } });
+    const set = []; for (const k of ["good", "cheap"]) if (CBZ.cityMotelRoomFree(lot, k)) set.push({ id: "motel-" + k, label: (k === "good" ? "Rent room " : "Rent cheap ") + fmt$(ask(k)), fn: function () { rentMotel(v, lot, k); } });
     return set.length ? { name: v.nameKnown ? v.name || "" : "", set: set } : null;
   });
   if (CBZ.onUpdate) CBZ.onUpdate(38.6, function (dt) { if (!wired) wire(); if (R.motel) tendLock(dt || 0.016); });

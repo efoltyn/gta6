@@ -4,7 +4,7 @@
 
      HE LAUGHS, or he is afraid: it is what the town thinks of you (F.regard), and he knows it before you do.
      THE COUNT    at noon the next day, before him, on the street. Whoever is about comes, and they put up a hand. What
-                  you did is why: the lamps in the Bend, the planks, the shop you robbed. Somebody says it out loud.
+                  you did is why: the truck you got through, the shop you robbed. Somebody says it out loud.
                   Who does not come has lost
      A MAYOR      the shops send him their share every morning, light or heavy; the sheriff loses a paper for him once a
                   day; the town is called what he says. And when it has had enough of him it wants its count: noon
@@ -39,13 +39,11 @@
 
   // ---------------------------------------------------------------- what a town thinks of him: [points, said for or against]
   const DEEDS=[
-    [11,()=>{const d=F.first&&F.first.desert;return d&&d.light>day()?45:0;},"The lamps burn again in the Bend."],
-    [11,()=>{const d=F.first&&F.first.desert;return d&&d.light&&d.light<=day()?12:0;},"We had light once. That was him."],
-    [8,()=>F.first&&F.first.north&&/home|free|done|paid/.test(F.first.north.s||"")?35:0,"He drove the planks up here when nobody would."],
-    [15,()=>F.first&&F.first.north&&/home|free|done|paid/.test(F.first.north.s||"")?18:0,"He is good for a load, Timberline knows that."],
+    [15,()=>F.first&&F.first.north&&F.first.north.s==="home"?35:0,"Caleb Reeve is home. That was him."],
+    [7,()=>F.first&&F.first.desert&&F.first.desert.s==="home"?35:0,"He got Nora's brother out of a cage."],
     [3,()=>F.vane&&F.vane.D&&F.vane.D.light?30:0,"There is a light on the rock again."],
     [13,()=>F.vane&&F.vane.D&&F.vane.D.light?18:0,"One sees the light from the orchard."],
-    [14,()=>F.first&&F.first.nell==="friend"?22:0,"Ask Nell about him."],[14,()=>F.first&&/robbed|dead/.test(F.first.nell||"")?-45:0,"That was Nell's truck."]];
+    [14,()=>F.first&&F.first.load==="done"?22:0,"He got that truck through. Two men were behind it."],[14,()=>F.first&&/robbed|dead|wreck/.test(F.first.load||"")?-45:0,"That was Dana Marsh's truck."]];
   function own(i){
     const L=[],M=F.data&&F.data.locals||{};let faces=0;for(const k in M){const r=M[k];if(r&&!r.dead&&(r.n||0)>=3&&(k.indexOf("keeper:"+i+":")===0||r.town===i))faces++;}
     if(faces)L.push([min(28,faces*4),"I know him. He is about here a good deal."]);const bad=F.badName&&F.badName(i);if(bad)L.push([-40,"And who robbed "+bad+"?"]);

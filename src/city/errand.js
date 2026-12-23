@@ -97,6 +97,8 @@
     return best;
   }
   function stand(p) { hold(p); p.moveOrder = null; p.state = "idle"; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); }
+  // Who is told to run has the word that also means running away (go, above). This is the one of the two that is afraid
+  function flees(p) { return p.state === "flee" && !(p.controlled && p._errandTo && p._errandTo.run); }
   function free(p) {
     if (!p) return;
     p.controlled = false; p._navOk = false; p.moveOrder = null; p._errandTo = null; p._keepThrough = false;
@@ -133,5 +135,5 @@
     };
     return R;
   }
-  CBZ.cityErrand = { fit: fit, wayIn: wayIn, toward: toward, hold: hold, go: go, through: through, stand: stand, free: free, along: along };
+  CBZ.cityErrand = { fit: fit, wayIn: wayIn, toward: toward, hold: hold, go: go, through: through, stand: stand, free: free, along: along, flees: flees };
 })();

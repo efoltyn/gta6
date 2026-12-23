@@ -145,8 +145,8 @@
   }
   const asks = function () { return !!S && S.ph === "ask" && !!S.price; }, ROWS = [
     { id: "window-pay", slot: "e", prio: 60, label: "Pay $" + PRICE, what: "pay", ok: function () { return asks() && (g.cash | 0) >= PRICE; } },
-    { id: "window-nothing", slot: "k", prio: 59, label: "You saw nothing", what: "nothing", ok: asks },
-    { id: "window-never", slot: "j", prio: 58, label: "That wasn't me", what: "never", ok: asks }];
+    { id: "window-nothing", slot: "k", prio: 59, label: "Threaten", what: "nothing", ok: asks },
+    { id: "window-never", slot: "j", prio: 58, label: "Deny it", what: "never", ok: asks }];
   function rows(p) {
     const I = CBZ.interactions; if (!I || !I.registerFor) return;
     for (const r of ROWS) I.registerFor(p, { id: r.id, slot: r.slot, prio: r.prio, campaignSafe: true, label: r.label, canShow: function () { return !!S && S.p === p && r.ok(); }, onSelect: function () { answer(r.what); } });

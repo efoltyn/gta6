@@ -272,7 +272,7 @@
         return null;
       },
       options: [{ id: "motel-bag-take", slot: "e", bad: true, label: "Take the bag", canShow: function (t) { return !!(t && t.R && !t.R.bag.taken); }, onSelect: function (t) { takeBag(t.R); } }] });
-    if (I.describe) I.describe("motelbag", function () { return { label: "A holdall", note: "" }; });
+    if (I.describe) I.describe("motelbag", function () { return { label: "Bag", note: "" }; });
   }
   function takeBag(R, by) {
     const B = R.bag; if (!B || B.taken) return 0;

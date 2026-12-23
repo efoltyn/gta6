@@ -606,7 +606,7 @@
       I.registerFor(shark, { id: "casino-shark-take", prio: 91, forceYes: true, campaignSafe: true,
         label: function () { return asIs("Take his marker, " + fmt(LIMITS.LOAN_GIVE) + " in chips"); }, canShow: sharkOffered, onSelect: sharkTake });
       I.registerFor(shark, { id: "casino-shark-ask", prio: 90, forceYes: true, campaignSafe: true,
-        label: function () { return asIs("Ask him for a marker"); }, canShow: function () { return !sharkOffered(); }, onSelect: sharkAsk });
+        label: function () { return asIs("Ask for credit"); }, canShow: function () { return !sharkOffered(); }, onSelect: sharkAsk });
     }
   }
   // a town casino's cashier is the clerk behind its counter (city/shops.js rows)
@@ -1508,7 +1508,7 @@
         id: "shark", name: "The Shark", note: chipsNote, pos: [w2({ x: cx, z: cz, yaw: syaw }, 0, 1.65).x, w2({ x: cx, z: cz, yaw: syaw }, 0, 1.65).z], at: [cx, cz], y: ff + 1.25, r: 1.6,
         verbs: [
           { id: "take", slot: "e", label: function () { return asIs("Take his marker, " + fmt(LIMITS.LOAN_GIVE) + " in chips"); }, canShow: function () { return !!(V && V.shark) && sharkOffered(); }, onSelect: sharkTake },
-          { id: "ask", slot: "e", label: function () { return asIs("Ask him for a marker"); }, canShow: function () { return !!(V && V.shark) && !sharkOffered(); }, onSelect: sharkAsk },
+          { id: "ask", slot: "e", label: function () { return asIs("Ask for credit"); }, canShow: function () { return !!(V && V.shark) && !sharkOffered(); }, onSelect: sharkAsk },
         ],
       });
       { const lp = w2({ x: cx, z: cz, yaw: syaw }, -0.25, 0.6); ctx.light(lp.x, ff + 1.3, lp.z, 0xff9a4e, 0.6, 5.5); }

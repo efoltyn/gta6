@@ -855,7 +855,7 @@
           { id: "chest-take-all", slot: "e", hold: true, prio: 5, canShow: function (c) { return chestList(c).length > 0; },
             label: "Take everything", onSelect: function (c) { chestTakeAll(c); } },
           { id: "chest-put-loot", prio: 4, canShow: function () { return lootOnYou().length > 0; },
-            label: "Put in what you're carrying", onSelect: function (c) { putLoot(c); } },
+            label: "Put in all", onSelect: function (c) { putLoot(c); } },
           { id: "chest-pack", wheel: true, prio: 1, canShow: function (c) { return chestEmpty(c); },
             label: "Pick up the chest", onSelect: function (c) { pickupEmptyChest(c); } },
         ];

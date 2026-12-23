@@ -1884,7 +1884,7 @@
       name: function () { return "Teller's drawer"; },
       verbs: [
         { id: "island-drawer-take", slot: "f", prio: 6, bad: true,
-          label: function (dr) { return "Clear the drawer " + fmt$(drawerHolds(dr)); },
+          label: function (dr) { return "Empty drawer " + fmt$(drawerHolds(dr)); },
           canShow: function (dr) { return drawerHolds(dr) > 0 && cowed(dr.teller); },
           onSelect: function (dr) {
             if (CBZ.cityBankDrawerTake && CBZ.cityBankDrawerTake(dr) && dr.venue) dr.venue.alarm("drawer", dr.teller);

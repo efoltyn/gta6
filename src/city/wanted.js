@@ -1515,9 +1515,9 @@
   CBZ.cityBailWords = function () {
     const sc = arrestScene; if (!sc || sc.phase !== "booking" || sc.finished) return null;
     const T = bailTerms(sc.bail, g.cash || 0, crewCount()), L = [];
-    if (T.self) L.push({ id: "bail-self", label: "Post " + money(T.amount), fn: function () { CBZ.cityBail("self"); } });
-    else if (T.bond) L.push({ id: "bail-bond", label: "Lou's Bonds, " + money(T.bondFee), fn: function () { CBZ.cityBail("bond"); } });
-    if (T.crew) L.push({ id: "bail-crew", label: "Call your crew", fn: function () { CBZ.cityBail("crew"); } });
+    if (T.self) L.push({ id: "bail-self", label: "Pay bail " + money(T.amount), fn: function () { CBZ.cityBail("self"); } });
+    else if (T.bond) L.push({ id: "bail-bond", label: "Call bondsman " + money(T.bondFee), fn: function () { CBZ.cityBail("bond"); } });
+    if (T.crew) L.push({ id: "bail-crew", label: "Call crew", fn: function () { CBZ.cityBail("crew"); } });
     return L.length ? { name: "Bail", set: L } : null;
   };
   // the asks, on the desk (a zone that exists only while you stand at one)
@@ -1530,11 +1530,11 @@
       id: "arrest-booking-bail", kind: "booking", radius: 6, prio: 50,
       find: function () { const sc = live(); const P = CBZ.player; return sc && P ? { x: P.pos.x, z: P.pos.z, pos: P.pos } : null; },
       options: [
-        { id: "bail-self", cuffOk: true, campaignSafe: true, label: function () { const t = terms(); return "Post bail " + money(t ? t.amount : 0); },
+        { id: "bail-self", cuffOk: true, campaignSafe: true, label: function () { const t = terms(); return "Pay bail " + money(t ? t.amount : 0); },
           canShow: function () { const t = terms(); return !!(t && t.self); }, onSelect: function () { CBZ.cityBail("self"); } },
-        { id: "bail-bond", cuffOk: true, campaignSafe: true, label: function () { const t = terms(); return "Call Lou's Bonds (" + money(t ? t.bondFee : 0) + ")"; },
+        { id: "bail-bond", cuffOk: true, campaignSafe: true, label: function () { const t = terms(); return "Call bondsman " + money(t ? t.bondFee : 0); },
           canShow: function () { const t = terms(); return !!(t && !t.self && t.bond); }, onSelect: function () { CBZ.cityBail("bond"); } },
-        { id: "bail-crew", cuffOk: true, campaignSafe: true, label: function () { return "Call your crew"; },
+        { id: "bail-crew", cuffOk: true, campaignSafe: true, label: function () { return "Call crew"; },
           canShow: function () { const t = terms(); return !!(t && t.crew); }, onSelect: function () { CBZ.cityBail("crew"); } },
       ],
     });

@@ -307,7 +307,7 @@
     I.register("ped:civ", {
       id: "loyal-slip-cash", slot: "l", prio: 40,
       canShow: function (p) { return isCrew(p) && canAfford(cheapestGun()); },
-      label: function () { return "Slip $" + slipAmount(); },
+      label: function () { return "Bribe $" + slipAmount(); },
       onSelect: function (p) {
         const amt = slipAmount();
         if (!canAfford(amt)) { note("Not enough on you.", 1.4); return; }

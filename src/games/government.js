@@ -665,15 +665,15 @@
     } catch (e) {}
   }
   const SPEAKER_ASKS = [
-    { id: "convene", label: function () { return "Convene the session"; },
+    { id: "convene", label: function () { return "Open session"; },
       show: function () { return !G.active && !G.rolling && startable(); }, run: convene },
     { id: "count", label: function () { return "Ask the count"; },
       show: function () { return G.active; }, run: function () { sayLines(V.speaker, [countLine(), timeLine()]); } },
     { id: "vote", harm: true, label: function () { return "Call the vote"; },
       show: function () { return G.active; }, run: function () { gavel("early"); } },
-    { id: "gavel", bad: true, label: function () { return "Gavel it through"; },
+    { id: "gavel", bad: true, label: function () { return "Force it"; },
       show: function () { return G.active && playerChairsHere() && !tallyOf(COUNCIL).pass; }, run: chairOverride },
-    { id: "when", label: function () { return "Ask when they sit"; },
+    { id: "when", label: function () { return "Ask when"; },
       show: function () { return !G.active && !G.rolling && !startable(); },
       run: function () { sayLines(V.speaker, G.result ? [cap(resultLine()) + ".", "The council sits again tomorrow."] : ["The council sits again tomorrow."]); } },
   ];
@@ -759,17 +759,17 @@
   }
   function clerkAsks() {
     const asks = [
-      { id: "file", harm: true, label: function () { const o = pitched(); return "File the papers " + fmt((o && o.fee) || 0); },
+      { id: "file", harm: true, label: function () { const o = pitched(); return "File " + fmt((o && o.fee) || 0); },
         show: function () { const o = pitched(); return !!runApi() && !filed() && !!o && o.canFile !== false; }, run: clerkFile },
       { id: "ask", label: function () { return "Ask about running"; },
         show: function () { return !!runApi() && !filed() && !pitched(); },
         run: function () { CP.at = 0; CP.i = officeRows().length ? 0 : -1; if (CP.i < 0) say(V.clerk, "No seat is open."); else clerkPitch(); } },
-      { id: "next", label: function () { return "Ask about another office"; },
+      { id: "next", label: function () { return "Next office"; },
         show: function () { return !!runApi() && !filed() && !!pitched() && officeRows().length > 1; },
         run: function () { CP.i = (CP.i + 1) % officeRows().length; clerkPitch(); } },
-      { id: "mine", label: function () { return "See my filing"; },
+      { id: "mine", label: function () { return "Read filing"; },
         show: function () { return !!runApi() && filed(); }, run: function () { say(V.clerk, "Here is where it stands."); filingPaper(null); } },
-      { id: "withdraw", bad: true, label: function () { return "Withdraw the papers"; },
+      { id: "withdraw", bad: true, label: function () { return "Withdraw"; },
         show: function () { return !!runApi() && filed(); }, run: clerkWithdraw },
     ];
     const govs = (CBZ.regimeDoctrines && CBZ.regimeDoctrines()) || [];
@@ -793,12 +793,12 @@
     const m = function () { return COUNCIL[i]; };
     const open = function () { const mm = m(); return !!mm && G.active && !gone(mm) && mm.stance !== "for"; };
     return [
-      { id: "file", label: function () { return "Show the file"; },
+      { id: "file", label: function () { return "Show file"; },
         show: function () { return open() && !!G.dirt[m().key]; },
         run: function () { handed(m().handle, function () { blackmailMember(i); }, "card"); } },
       { id: "give", label: function () { return "Give " + m().want.short; },
         show: function () { return open() && !!G.satchel[m().want.id]; }, run: function () { giveWant(i); } },
-      { id: "bribe", harm: true, label: function () { return "Slip an envelope, " + fmt(BRIBE_COST); }, show: open,
+      { id: "bribe", harm: true, label: function () { return "Bribe " + fmt(BRIBE_COST); }, show: open,
         run: function () {
           if (C.wallet.cash() < BRIBE_COST) { say(m().handle, "Come back with " + fmt(BRIBE_COST) + "."); return; }
           handed(m().handle, function () { bribeMember(i); });
@@ -833,9 +833,9 @@
   const PRESS_ASKS = [
     { id: "confirm", harm: true, label: function () { return "Confirm it"; }, show: function () { return !!rumour(); },
       run: function () { const m = rumour(); if (m) pressLeak(m.i); } },
-    { id: "heard", label: function () { return "Ask what she's heard"; }, show: function () { return G.active && !rumour(); },
+    { id: "heard", label: function () { return "Ask rumours"; }, show: function () { return G.active && !rumour(); },
       run: function () { const h = holdouts(); if (!h.length) say(V.reporter, "Nobody left worth a headline."); else pressPitch(h[0]); } },
-    { id: "else", label: function () { return "Ask about someone else"; }, show: function () { return !!rumour() && holdouts().length > 1; },
+    { id: "else", label: function () { return "Ask another"; }, show: function () { return !!rumour() && holdouts().length > 1; },
       run: function () { const h = holdouts(), k = h.indexOf(PR.i); pressPitch(h[(k + 1) % h.length]); } },
   ];
 
@@ -1783,7 +1783,7 @@
     zone({ id: "register", name: "Gift register",
       note: function () { return G.ledger.length ? "A page with your envelopes on it" : (G.torn.length ? "A page is missing" : "Nothing entered tonight"); },
       pos: [L.reg.x + S * 0.95, L.reg.z], at: [L.reg.x, L.reg.z], y: 1.2, r: 1.2,
-      verbs: [{ id: "tear", label: function () { return asIs("Tear out the page"); },
+      verbs: [{ id: "tear", label: function () { return asIs("Tear out page"); },
         canShow: function () { return G.ledger.length > 0; },
         onSelect: function () { const w = worldPt(L.reg.x + S * 0.1, 1.1, L.reg.z); reachFor({ x: w.x, y: w.y, z: w.z, kind: "card" }, tearPage); } }] });
     for (let i = 0; i < L.shelfZ.length; i++) {
@@ -1857,7 +1857,7 @@
     zone({ id: "shredder", name: "Shredder",
       note: function () { return G.torn.length ? "The page is in your coat" : ""; },
       pos: [L.shred.x, L.shred.z + 0.9], at: [L.shred.x, L.shred.z], y: 1.05, r: 1.1,
-      verbs: [{ id: "feed", label: function () { return asIs("Feed it the page"); },
+      verbs: [{ id: "feed", label: function () { return asIs("Shred page"); },
         canShow: function () { return G.torn.length > 0; },
         onSelect: function () { const w = worldPt(L.shred.x, 0.95, L.shred.z + 0.05); setDown({ x: w.x, y: w.y, z: w.z, kind: "card" }, shredPage); } }] });
 

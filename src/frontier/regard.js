@@ -7,26 +7,21 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.places)return;
   const day=()=>C.dayCount?C.dayCount()|0:0,safe=(f,o)=>{try{const v=f();return v==null?o:v;}catch(e){return o;}},one=s=>F.first&&F.first[s]||{},R=()=>F.renner&&F.renner.D||{},V=()=>F.vane&&F.vane.D||{};
-  const BLUFF=8,PASS=9,MILL=15,BEND=11,MESA=7,LINE=1,CAPE=4,SOUTH=12,WEST=3,ROW=13,RIVER=14;
-  // ---- each thing: the town, how much, and what is said. North and desert road, the rock, the harbour, Nell, the coach
-  const north=()=>one("north").s||"",desert=()=>one("desert").s||"",fifth=()=>one("fifth"),coach=()=>one("coach");
+  const BLUFF=8,PASS=9,MILL=15,MESA=7,CAPE=4,SOUTH=12,WEST=3,ROW=13,RIVER=14;
+  // ---- each thing: the town, how much, and what is said. The two brothers, the rock, the harbour, the truck, the coach
+  const north=()=>one("north").s||"",desert=()=>one("desert").s||"",coach=()=>one("coach");
   const DID=[
-    [BLUFF,()=>/letter|asked|yes|no|out|home|dead|told/.test(north())?24:0,"He drove the planks up here when nobody would."],
     [BLUFF,()=>north()==="home"?16:0,"One of ours is home. We do not ask who had the powder."],
     [MILL,()=>north()==="home"?38:0,"Caleb Reeve is home. Ask his sister who fetched him."],
     [MILL,()=>north()==="told"?-55:0,"He went to the gate, and Caleb is still in there."],
     [PASS,()=>north()==="home"?10:0,"He bought a keg here, and there was a wall less in Red Bluff. I like that."],
-    [BEND,()=>one("desert").light>day()?45:0,"The lamps burn again. That was him."],
-    [BEND,()=>one("desert").light&&one("desert").light<=day()?14:0,"We had light once. That was him."],
-    [MESA,()=>/over|paid/.test(desert())?36:0,"He got Nora's brother out of a tin cage in the desert."],
+    [MESA,()=>desert()==="home"?36:0,"He got Nora's brother out of a cage in the desert."],
     [MESA,()=>desert()==="dead"?-22:0,"Nora's brother was nearly home. He was the one who drove."],
-    [LINE,()=>/over|paid/.test(desert())?12:0,"He took somebody past the man with the pen, and did not sell him."],
     [WEST,()=>V().light?30:0,"There is a light on the rock again."],[ROW,()=>V().light?18:0,"One sees the light from the orchard."],[CAPE,()=>V().light?8:0,"There is a light in the west again. One steers by it."],
     [WEST,()=>V().gone&&V().gone.why==="killed"?-60:0,"The old lady on the rock did not fall down the stairs."],
     [SOUTH,()=>R().gone?26:0,"Since Renner is gone a man can unload his own boat."],[CAPE,()=>R().gone?14:0,"Nobody comes for a fifth any more."],
     [SOUTH,()=>!R().gone&&(R().done||0)>=2?-10:0,"He carries envelopes for Holub."],
-    [RIVER,()=>F.first&&F.first.nell==="friend"?22:0,"Ask Nell about him."],[RIVER,()=>/robbed|dead|wreck/.test(F.first&&F.first.nell||"")?-45:0,"That was Nell's truck."],[RIVER,()=>F.first&&F.first.nell==="sold"?-30:0,"He took the envelope from Nell. From Nell!"],
-    [RIVER,()=>fifth().s==="stood"||fifth().s==="free"?26:0,"Three men came for Nell's window, and he was sitting there."],
+    [RIVER,()=>F.first&&F.first.load==="done"?22:0,"He got that truck through. Two men were behind it."],[RIVER,()=>/robbed|dead|wreck/.test(F.first&&F.first.load||"")?-45:0,"That was Dana Marsh's truck."],
     [RIVER,()=>one("quill").s==="done"?12:0,"The marshal says good morning to him, and means it."],
     [RIVER,()=>coach().kind!=null?12:0,"He paid eighty dollars so that old Mrs. Amery keeps her ring."],
     [RIVER,()=>coach().free?20:0,"My sister was in that coach. She would not be here."],[RIVER,()=>coach().rob!=null?-34:0,"He had them stand in the road with their hands up, the whole coach."]];

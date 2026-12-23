@@ -66,29 +66,31 @@
     if(R.car&&!R.car._scrapped&&C.cityScrapCar)C.cityScrapCar(R.car);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,off:0,hop:0,in:false,hunt:0,huntT:0,rolls:false});};
   // the truck and what is in it, gone together
   function drop(){const c=N.car;if(!c)return;if(L())for(const b of L().inCar(c))if(b.goods&&b.goods.of==="hers")L().gone(b);if(!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);N.car=null;}
+  // (he is spoken to by her: nobody else begins meanwhile, city/peds.js)
+  const ear=(p,n)=>{const e=C.cityEar;if(e)n?e.take(p,n):e.drop(p);};
   const gate=()=>{const T=F.towns&&F.towns[RIVER],l=T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");return l&&l.building.door;};
   function meet(){
     if(N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+17.5,S.z-1.0,{src:"first:load",face:-Math.PI/2,archetype:"resident",kind:"civilian",name:"Dana Marsh",gender:"f",age:36,outfit:"denim_jacket",wealth:.35,aggr:.25});if(!p)return false;N.ped=p;p.controlled=true;p.state="idle";p.speed=0;p.cash=Math.max(p.cash|0,S.fare);
     const c=N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;
     if(c){c._persist=true;if(L())for(let i=0;i<CASES;i++){const b=L().put(c.pos.x,.6,c.pos.z,{id:"medicine",of:"hers"});if(b&&!L().hand(b,c,L().place(c),0))L().gone(b);}}
-    N.phase="come";N.t=0;return true;
+    N.phase="come";N.t=0;ear(p,64);return true;
   }
   const aboard=()=>N.ped&&N.ped._cbzSeat&&N.ped._cbzSeat.veh===N.car,seat=()=>aboard()&&N.ped._cbzSeat.id;
   function out(){const p=N.ped;N.in=false;if(aboard()&&B())B().alight(p);}
   // round the truck, the door, and in: the city's own way of getting into a car (city/boarding.js)
   function board(dt,slot){const m=N.ped,c=N.car,b=B();m.controlled=true;if(!b||m._cbzArc)return;if((N.hop+=dt)<1)return;N.hop=0;if(Math.hypot(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<13)b.board(m,c,{slot,role:slot==="driver"?"driver":"partner",run:true});else if(C.cityErrand)C.cityErrand.go(m,c.pos.x,c.pos.z,true);}
   // she takes the wheel, and is gone
-  function goes(word,why){const m=N.ped;if(word)say(m,word,3);N.phase="off";N.t=0;N.hop=1;N.rolls=false;N.in=false;if(why)D.load=why;D.ride=day();if(N.car&&!N.car.player)N.car.owned=false;save();}
+  function goes(word,why){const m=N.ped;ear(m,0);if(word)say(m,word,3);N.phase="off";N.t=0;N.hop=1;N.rolls=false;N.in=false;if(why)D.load=why;D.ride=day();if(N.car&&!N.car.player)N.car.owned=false;save();}
   function robbed(){const c=N.car,n=N.left();N.phase="over";D.load="robbed";D.ride=day();if(c){c.owned=false;c.stolen=true;}say(N.ped,"That's my truck! Stop!",4);if(aboard())out();if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(C.wants&&C.wants.owes)C.wants.owes(200+n*240,"That truck wasn't yours.",2,.7);save();}
-  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+" now. The rest at the gate.",3);save();};
+  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;ear(m,0);N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+" now. The rest at the gate.",3);save();};
   F.loadNo=()=>{if(N.phase==="ask")goes("Then get out of my way.","left");};
   function loadTick(dt){
     const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||N.phase==="over"||!m)return;N.t+=dt;const d=Math.hypot(m.pos.x-p.x,m.pos.z-p.z);
     if(m.dead){N.phase="over";D.load="dead";if(c&&!c.player)c.owned=false;save();return;}
     if(!c||c.dead||c.exploded||c._scrapped||c._sold){if(aboard())out();N.phase="over";D.load="wreck";m.controlled=false;if(c&&c._sold)robbed();else say(m,"You idiot! Do you know what that was worth?",4);save();return;}
     if(N.phase==="come"||N.phase==="ask"){
-      if(c.player){robbed();return;}if(m.rage||m.state==="flee"||m.restraint){N.phase="over";m.controlled=false;D.load="left";save();return;}
-      if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;say(m,"Two men want my truck. Drive it to Rivergate. "+$(S.fare)+".",5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
+      if(c.player){robbed();return;}if(m.rage||C.cityErrand.flees(m)||m.restraint){N.phase="over";m.controlled=false;D.load="left";save();return;}
+      if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;ear(m,42);say(m,"Two men want my truck. Drive it to Rivergate. "+$(S.fare)+".",5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
       if(m.group)m.group.rotation.y=Math.atan2(p.x-m.pos.x,p.z-m.pos.z);if(N.t>40||d>14)goes("Forget it. I drive myself.","left");return;
     }
     if(N.phase==="go"){

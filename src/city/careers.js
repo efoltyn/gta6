@@ -853,14 +853,14 @@
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
     const j = g.cityJob; if (!j || g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return null; const one = (label, fn) => ({ name: "", set: [{ id: "job-bag", label, fn }] }), clean = () => ((g.wanted | 0) === 0 ? 1 : 0);
     if (j.type === "smuggle") {
-      if (!j.got) return lies(j.pickup, 2.6) ? one("Take the bag", () => { j.got = true; bagTo("hand"); if (CBZ.sfx) CBZ.sfx("pickup"); makeBeacon(j.dest.x, j.dest.z, 0x7ed957); fromSet(j, "You've got it? Then straight there. Don't look inside."); }) : null;
-      return lies(j.dest, 4) ? one("Leave it here", () => { bagTo({ x: j.dest.x, z: j.dest.z }); finishJob(clean() * 120, "They've got it."); }) : null;
+      if (!j.got) return lies(j.pickup, 2.6) ? one("Take bag", () => { j.got = true; bagTo("hand"); if (CBZ.sfx) CBZ.sfx("pickup"); makeBeacon(j.dest.x, j.dest.z, 0x7ed957); fromSet(j, "You've got it? Then straight there. Don't look inside."); }) : null;
+      return lies(j.dest, 4) ? one("Drop bag", () => { bagTo({ x: j.dest.x, z: j.dest.z }); finishJob(clean() * 120, "They've got it."); }) : null;
     }
     if (j.type !== "deaddrop") return null;
-    if (j.stage === "fence") return handOver(j) ? one("Here it is", () => { bagTo(null); finishJob(clean() * 60, "That's the one."); }) : null;
+    if (j.stage === "fence") return handOver(j) ? one("Hand it over", () => { bagTo(null); finishJob(clean() * 60, "That's the one."); }) : null;
     const d = j.roof.drop; if (!lies(d, 2.6, d.y)) return null;
-    return j.place ? one("Leave it here", () => { bagTo({ x: d.x, y: d.y, z: d.z }); finishJob(clean() * 60, "Somebody will come for it."); })
-      : one("Take it", () => { j.stage = "fence"; bagTo("hand"); if (CBZ.sfx) CBZ.sfx("pickup"); makeBeacon(j.fence.x, j.fence.z, 0x7ed957); fromSet(j, "Good. Now bring it to me."); });
+    return j.place ? one("Drop bag", () => { bagTo({ x: d.x, y: d.y, z: d.z }); finishJob(clean() * 60, "Somebody will come for it."); })
+      : one("Take bag", () => { j.stage = "fence"; bagTo("hand"); if (CBZ.sfx) CBZ.sfx("pickup"); makeBeacon(j.fence.x, j.fence.z, 0x7ed957); fromSet(j, "Good. Now bring it to me."); });
   });
   // to the man himself, or at his door when he is not behind his counter
   function handOver(j) { const v = j.by; return v && !v.dead && v.pos && !v.culled ? lies(v.pos, 4.2, v.pos.y || 0) : lies(j.fence, 3.4); }

@@ -6325,7 +6325,7 @@
     if (ped._swapWired) return;
     ped._swapWired = true;
     I.registerFor(ped, { id: "ped-swap", slot: "e", prio: 60, offer: true, say: true,
-      label: function (q) { const o = q._swap; return !o ? "" : (o.his ? "I'll take it, $" : "It's yours for $") + o.n; },
+      label: function (q) { const o = q._swap; return !o ? "" : (o.his ? "Buy $" : "Sell $") + o.n; },
       canShow: function (q) { const o = q._swap; return !!o && (q.offersSwap || 0) > 0 && !q.dead && !(q.ko > 0) && !q.rage && (!o.his || (g.cash | 0) >= o.n); },
       onSelect: function (q) { const o = q._swap; q._swap = null; if (o) swap(q, o); } });
   }
@@ -6425,9 +6425,15 @@
      something of each kind comes once by day and once by night, work once in a day and only to a man with a name, and never two of
      them within two and a half minutes. Who has a reason of his own (a grudge, a war, a provocation) does not ask this. */
   const CAME = {}; let cameAt = -1e9;
-  function mayCome(kind) { const t = CBZ.now || 0, s = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); return CAME[kind] !== s && !(t - cameAt < 150000 && t >= cameAt); }
-  function comes(kind) { CAME[kind] = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); cameAt = CBZ.now || 0; }
-  CBZ.cityMayCome = function (kind, take) { if (!mayCome(kind)) return false; if (take) comes(kind); return true; };
+  function mayCome(kind) { const t = CBZ.now || 0, s = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); return CAME[kind] !== s && !(t - cameAt < 150000 && t >= cameAt) && !ear.who(); }
+  function comes(kind, ped) { if (ped) ear.take(ped, 12); CAME[kind] = kind === "work" ? (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 2 : tradeSlot(); cameAt = CBZ.now || 0; }
+  CBZ.cityMayCome = function (kind, take, ped) { if (!mayCome(kind)) return false; if (take) comes(kind, ped); return true; };
+  /* ONE AT A TIME. A woman came up to him to have her husband killed, a man three metres off began to talk of a parcel in the same second, and the
+     buttons were his. Whoever is on his way to him with something to say, or stands there for his answer, has his ear till he is through: nobody
+     else begins, and what stands by the thumb is his. take(p, secs), drop(p), who() (city/firstpeople.js hears). */
+  const EAR = { p: null, till: 0 }, ear = CBZ.cityEar = {
+    take: function (p, secs) { EAR.p = p; EAR.till = (CBZ.now || 0) + (secs || 2) * 1000; }, drop: function (p) { if (!p || EAR.p === p) EAR.p = null; },
+    who: function () { const p = EAR.p, P = CBZ.player; if (p && ((CBZ.now || 0) > EAR.till || p.dead || p.ko > 0 || p.rage || !p.pos || !P || !P.pos || Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) > 120)) EAR.p = null; return EAR.p; } };
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
     if (P.dead || noTime()) { ped.approach = null; ped.wantsWork = 0; return false; }
@@ -6648,20 +6654,20 @@
       return true;
     }
     if (picked === "beat") {
-      ped.approach = "beat"; ped._approachT = 3.5; ped.reactCD = 7; comes("beat");
+      ped.approach = "beat"; ped._approachT = 3.5; ped.reactCD = 7; comes("beat", ped);
       sayTopic(ped, "startBeat", 1.6);
       return true;
     }
     if (picked === "steal") {
-      ped.approach = "steal"; ped._approachT = 4; ped.reactCD = 11; comes("steal");
+      ped.approach = "steal"; ped._approachT = 4; ped.reactCD = 11; comes("steal", ped);
       return true;
     }
     if (picked === "work") {
-      ped.approach = "work"; ped._approachT = 4; ped.reactCD = 20; comes("work");
+      ped.approach = "work"; ped._approachT = 4; ped.reactCD = 20; comes("work", ped);
       return true;
     }
     if (picked === "trade") {
-      ped.approach = "trade"; ped._approachT = 4; ped.reactCD = 15; comes("trade");
+      ped.approach = "trade"; ped._approachT = 4; ped.reactCD = 15; comes("trade", ped);
       // WHAT THEY PITCH DEPENDS ON WHO YOU ARE (owner: "if I'm a hitman they
       // offer me jobs"). city/read.js sizes the pitch to the level gap and, if
       // the street knows you as somebody who takes work, offers work instead of
@@ -6669,7 +6675,7 @@
       return true;
     }
     if (picked === "deal") {
-      ped.approach = "deal"; ped._approachT = 4; ped.reactCD = 14; comes("deal");
+      ped.approach = "deal"; ped._approachT = 4; ped.reactCD = 14; comes("deal", ped);
       return true;
     }
     return false;

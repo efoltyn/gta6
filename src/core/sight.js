@@ -146,6 +146,25 @@
   const S = { far: 1000, horizon: 1000, near: 160, detail: 1036, reach: 1400, horizonReach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
   let _airSince = 0;
 
+  /* THE AIR OPENS, IT DOES NOT JUMP. "In the air" is a yes or a no (24 m over the ground), and
+     with it the haze went from 680 m to 1,800 and more from one frame to the next: a whole
+     country stood there at once, and was gone at once on the way down (owner, 2026-12-23, B-2:
+     "I NEVER WANT TO SEE SHIT SPAWN IN VIEW"). It takes about two seconds now, both ways, so
+     that things come out of the haze and go into it. At once where nobody sees it: behind the
+     card, off the game, after a jump of the lens. */
+  const OPEN_S = 0.75; let _op = 0, _ox = 0, _oz = 0, _of = 0, _oh = 0;
+  function opening(x, z, ground) {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now(), dt = (now - _op) / 1000, G = CBZ.game;
+    const still = _op > 0 && dt < 1.5 && Math.abs(x - _ox) + Math.abs(z - _oz) < 300 && !CBZ.cardUp && G && G.state === "playing" && G.mode === "city";
+    _op = now; _ox = x; _oz = z;
+    // (the ground's own haze, a step of the quality or of the memory watch, is not the air's: only what is over it is eased)
+    if (still && (_of > ground + 1 || S.far > ground + 1)) {
+      const k = 1 - Math.exp(-dt / OPEN_S), go = function (a, b) { return Math.abs(b - a) < 4 ? b : a + (b - a) * k; };
+      S.far = Math.max(ground, go(Math.max(ground, _of), S.far)); S.horizon = Math.max(S.far, go(Math.max(ground, _oh), S.horizon));
+    }
+    _of = S.far; _oh = S.horizon;
+  }
+
   /* ASKED FOR EVERY CELL AND EVERY JOB (core/citystream.js planTick, core/slice.js: hundreds
      of times a step, 0.3 ms of it at Rivergate), it is worked out once: as long as it is the
      same step, the same eye in the same place with the same lens and the same settings,
@@ -202,6 +221,7 @@
     const open = S.airborne ? Math.max(g, heights ? Math.min(rim, Math.max(airFar(eyeY), AIR_FLOOR * eyeY)) : airFar(eyeY)) : g;
     S.far = S.airborne && isPhone ? Math.max(g, Math.min(PHONE_AIR_FAR, open)) : open;
     S.horizon = S.airborne && isPhone && heights ? Math.max(S.far, Math.min(rim, heights * eyeY)) : S.far;
+    opening(ex, ez, g);
     // Start scene fog at 54% of fogFar so mid-distance architecture and avenues
     // stay crisp with deep clarity while still saturating cleanly onto fog.color at fogFar.
     S.near = Math.max(140, Math.round(S.horizon * 0.54));
@@ -382,8 +402,13 @@
      crossfade in the game calls this one function (world/treelod.js's
      bands too: CBZ.SIGHT_DITHER_GLSL). */
   const GLSL_DITHER = [
+    "",
+    "#ifndef CBZ_DITHER",                       // (a material may have two reasons to dissolve: its haze and its far form)
+    "#define CBZ_DITHER",
     "float cbzBayer2( vec2 a ) { a = floor( a ); return fract( a.x * 0.5 + a.y * a.y * 0.75 ); }",
     "float cbzDither( vec2 p ) { return cbzBayer2( 0.5 * p ) * 0.25 + cbzBayer2( p ) + 0.03125; }",
+    "#endif",
+    "",
   ].join("\n");
   CBZ.SIGHT_DITHER_GLSL = GLSL_DITHER;
   CBZ.sightFade = function (mat, which, o) {

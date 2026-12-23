@@ -80,7 +80,7 @@
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
     I.registerZone({ id: "zone-inn-door", kind: "inndoor", prio: 9, driving: false, find: door, options: [{ id: "inn-knock", slot: "e", campaignSafe: true, label: "Knock", canShow: function () { return !K || K.over; }, onSelect: function () { knock(); } }] });
-    if (I.describe) I.describe("inndoor", function (t) { return { label: (t.lot.building && t.lot.building.name) || "The door", note: K && !K.over ? "" : "Shut since eleven" }; });
+    if (I.describe) I.describe("inndoor", function (t) { return { label: (t.lot.building && t.lot.building.name) || "", note: K && !K.over ? "" : "Shut since eleven" }; });
   }
   /* BY THE THUMB, the two things one comes here for. On a phone neither stood there: the
      room was a tap on her and a wheel, the knock a tap on a door in the dark, and the bar
@@ -94,7 +94,7 @@
     if (g.mode !== "city" || !here || !CBZ.player) return null;
     if (door()) return { name: here.lot.building.name || "", set: !K || K.over ? [{ id: "inn-knock", label: "Knock", fn: function () { knock(); } }] : [] };
     const v = CBZ.cityLodgingRent && CBZ.cityLodgingRate ? hatch() : null; if (!v) return null; const lot = here.lot;
-    return { name: v.name || "", set: [{ id: "inn-room", label: "A room for the night $" + CBZ.cityLodgingRate(), fn: function () { CBZ.cityLodgingRent(v, lot); } }] };
+    return { name: v.name || "", set: [{ id: "inn-room", label: "Rent room $" + CBZ.cityLodgingRate(), fn: function () { CBZ.cityLodgingRent(v, lot); } }] };
   });
   CBZ.onUpdate(38.7, step);
   CBZ.cityInn = { shut: shut, late: late, knock: knock, at: function () { return here; }, step: step, rate: function (base) { return late() ? base + LATE : base; }, _K: function () { return K; } };

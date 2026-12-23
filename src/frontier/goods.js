@@ -101,7 +101,7 @@
   }
   const many=S=>{const c=S.c=carBy(S.x,S.z,8.5,true);return c?Math.min(L.room(c,L.place(c)),left(S),Math.floor((g.cash||0)/G[S.id].cost)):0;};
   const pay=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true);
-  const word=c=>{const k=c&&L.place(c)==="trunk"&&C.carTrunk&&C.carTrunk.of?C.carTrunk.of(c):null;return !c?"":k?k.kind==="bed"?"the bed":"the boot":"the van";};
+  const word=c=>{const k=c&&L.place(c)==="trunk"&&C.carTrunk&&C.carTrunk.of?C.carTrunk.of(c):null;return !c?"":k?k.kind==="bed"?"bed":"trunk":"van";};
   F.crateFresh=b=>{const s=b.goods.id&&G[b.goods.id].spoil;return s?Math.max(.25,1-Math.max(0,(sky()-(b.goods.t0||sky()))*24-s*.4)/s):1;};
   function buy(S,n,c){
     n=Math.min(n,left(S));const id=S.id,cost=n*G[id].cost,p=me();if(!(n>0)||!p||!pay(cost))return 0;const far=left(S);T.bought(S.i,n);sfx("coin");
@@ -200,7 +200,7 @@
   // a box of the shops' wares: into the pockets, one after another
   function open(b){const gd=b.goods;if(!gd.w||!C.cityEcon)return;L.gone(b);C.cityEcon.add(gd.w,gd.q||1);sfx("pickup");note((gd.q>1?gd.q+" x ":"")+gd.w+".",2.6);chips(b,0xa98358,2);if(C.cityHudDirty)C.cityHudDirty();}
   // at his counter too, with one in your arms or a stack before his door
-  F.tradeCounter=(lot,add,speak)=>{const i=T.townOf(lot);if(i<0||!T.buys(lot).length)return;const o=offer(lot);if(o.n)add("goods-sell",(o.n>1?o.n+" crates for ":"The crate for ")+$(o.pay),()=>sell(lot));add("goods-need","What are you short of?",vv=>speak(vv,F.tradeSays(lot,late())));};
+  F.tradeCounter=(lot,add,speak)=>{const i=T.townOf(lot);if(i<0||!T.buys(lot).length)return;const o=offer(lot);if(o.n)add("goods-sell","Sell "+(o.n>1?o.n+", ":"crate, ")+$(o.pay),()=>sell(lot));add("goods-need","Ask needs",vv=>speak(vv,F.tradeSays(lot,late())));};
 
   // ---------------------------------------------------------------- what can happen to it
   let bits=null;

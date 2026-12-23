@@ -70,7 +70,7 @@
   // what a man says on such a day (city/address.js puts them before everything else)
   function words() {
     const r = R(); if (!r || r.heard) return []; const G = r.general, L = [
-      { verb: "alive", kind: "promise", tid: "alive", label: "I am alive", line: "They told you I was gone. I am standing right here, and I am still your President.", w: 40, heat: 6, headline: "The President is alive and speaks at " + ((near() || {}).name || "the Capitol") },
+      { verb: "alive", kind: "promise", tid: "alive", label: "Prove alive", line: "They told you I was gone. I am standing right here, and I am still your President.", w: 40, heat: 6, headline: "The President is alive and speaks at " + ((near() || {}).name || "the Capitol") },
       { verb: "oath", kind: "praise", tid: "army", institution: "army", label: "To the soldiers", line: "Soldiers. You swore an oath to this country and not to a general. Keep it.", w: 39, heat: 5, headline: "The President calls the army back to its oath" },
       { verb: "traitor", kind: "promise", tid: "trial", label: "Name the traitor", line: G + " is a traitor. He will stand trial, and so will everyone who gives an order for him.", w: 38, heat: 6, headline: "The President calls " + G + " a traitor" },
       { verb: "mercy", kind: "promise", tid: "mercy", label: "Let them come home", line: "Any soldier who puts his rifle down today goes home tonight. No trial. No questions.", w: 37, heat: 4, headline: "The President offers mercy to soldiers who come back" }];
@@ -156,7 +156,7 @@
     if (r.asked) return { line: r.asked.id === cid ? (r.asked.what === "arms" ? "What I promised is on its way. Win." : "The offer stands. Come to us.") : "You have asked somebody already. I won't be the second.", choices: [] };
     if (v < FRIEND) return { line: v <= -40 ? r.general + " rang me before you did. I wished him luck." : m.said && m.said.alone != null && !m.met ? "I stood on your steps once, and nobody came. Good luck." : "I am sorry. We talk to whoever holds the capital.", choices: [] };
     return { line: m.promise != null ? "You're alive. Good. I gave you my word in your own office. One thing, before anybody notices. Which?" : m.met ? "You're alive. Good. I still remember your handshake. I can do one thing for you before anybody notices. Which?" : "You're alive. Good. I can do one thing for you before anybody notices. Which?", choices: [
-      { id: "arms", label: "Money and arms", run: function () { return arms(cid); } }, { id: "way", label: "A way over the border", run: function () { return way(cid); } }, { id: "later", label: "Not yet", run: function () { return { ok: true, line: "Don't wait too long." }; } }] };
+      { id: "arms", label: "Get weapons", run: function () { return arms(cid); } }, { id: "way", label: "Cross border", run: function () { return way(cid); } }, { id: "later", label: "Wait", run: function () { return { ok: true, line: "Don't wait too long." }; } }] };
   }
   function arms(cid) {
     const r = R(), a = rec(cid), b = r && rec(r.seat), m = r && mil(r.seat); if (!r || r.asked || !a || !b) return { ok: false, why: "The line is dead." }; const pay = Math.min(a.treasury || 0, Math.round(clamp(4000, 90000, (a.treasury || 0) * 0.12)));
@@ -243,7 +243,7 @@
   function verbs() {
     if (X.wired) return; const I = CBZ.interactions; if (!I || !I.registerZone || !CBZ.presidency || !CBZ.presidency.on) return; X.wired = true; CBZ.presidency.on("address", onAddress); CBZ.presidency.on("assassinated", function (e) { if (e && e.victim && e.victim.kind === "player") died(); });
     I.registerZone({ id: "presrun-speak", kind: "presrun", radius: PLACE_R, prio: 28, thumb: "armed", driving: false, find: function () { const r = R(); if (!r || r.heard || X.live) return null; return near() ? { x: P().pos.x, y: (P().pos.y || 0) + 1.2, z: P().pos.z } : null; },
-      options: [{ id: "presrun-speak-e", slot: "e", prio: 40, campaignSafe: true, canShow: function () { return true; }, label: "Speak to the country", onSelect: begin }] });
+      options: [{ id: "presrun-speak-e", slot: "e", prio: 40, campaignSafe: true, canShow: function () { return true; }, label: "Give speech", onSelect: begin }] });
   }
   function tell(r, k, at, line) { if (r.told[k] || r.t < at) return; r.told[k] = 1; const s = typeof line === "function" ? line() : line; if (s) radio(s); }
   function stop(why) { const r = R(); if (!r) return; r.on = false; r.over = why || "over"; X.after = null; X.abroad = X.asked = false; waiting(r).forEach(function (u) { goes(r, u, "his"); });       // (whoever still stood in barracks is the country's army again, whosever it is now)

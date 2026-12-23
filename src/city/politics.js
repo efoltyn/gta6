@@ -1383,7 +1383,7 @@
       s.fx.dealDay[k] = d;
       deliver({ id: "pol:deal:" + k + ":" + d, via: "any", topic: "deal", who: { name: head.name, role: role }, expires: 300,
         line: "Sir, my people are restless. Something quiet would settle them. Forty thousand.",
-        yes: { label: "Arrange it", run: function () { deal(k, { kind: "bribe", amount: 40000 }); } }, no: { label: "Refuse", run: function () { personLoyalty(head, -4); } } });
+        yes: { label: "Accept", run: function () { deal(k, { kind: "bribe", amount: 40000 }); } }, no: { label: "Reject", run: function () { personLoyalty(head, -4); } } });
     });
     // the held ask for a pardon through someone
     const HL = heldList();
