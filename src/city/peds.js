@@ -9647,7 +9647,8 @@
       if (vis && p.char && p.char.setHandLod) {
         // On a phone at 15 m: his light body is a third of the whole one's 13,000 triangles, and the crowd's goes over at nine
         // (entities/crowdgpu.js TIERS). A street with its keepers at their counters was two hundred thousand triangles dearer for it.
-        const hl = p._handLod === 2 ? (d2 < LOD_IN2 ? 1 : 2) : (d2 > LOD_OUT2 ? 2 : 1);
+        // (one of a crowd that is packed round you, city/mob.js: from six metres)
+        const hl = p._handLod === 2 ? (d2 < (p._mobLod ? 25 : LOD_IN2) ? 1 : 2) : (d2 > (p._mobLod ? 36 : LOD_OUT2) ? 2 : 1);
         // (his clothes for that distance are cut first, a piece a frame: character.js lodReady; at arm's length there is no waiting)
         if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }
