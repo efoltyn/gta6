@@ -49,6 +49,8 @@
     bottles(T){T.slats(PLA,PLB,.25);T.box(0xb79a5c,0,.12,0,W-.06,.16,D-.06);for(let i=0;i<5;i++)for(let j=0;j<3;j++){const x=-.2+i*.1,z=-.11+j*.11;T.can(i%2===j%2?0x9b7a22:0x6d5a1c,x,.24,z,.034,.14,6,.026,0,1);T.can(0x7c6a2a,x,.335,z,.018,.07,5,.012);}},
     keg(T){T.can(0x6d4a2c,0,.09,0,.15,.18,14,.185);T.can(0x6d4a2c,0,.275,0,.185,.18,14,.15);for(const [y,r] of [[.03,.158],[.12,.183],[.25,.183],[.34,.158]])T.can(0x26282a,0,y,0,r,.03,14);T.box(0xb3352a,0,.185,.185,.12,.11,.014);T.can(0x3a2a1c,0,.368,0,.13,.01,14);},
     carton(T){T.box(0xa98358,0,.17,0,.5,.34,.36);T.box(0xc9b48a,0,.17,0,.504,.344,.06);T.box(0xe9e4d4,.13,.2,.182,.14,.1,.004);},
+    // any of them from twenty-five metres off: a box, in the colour of the most of it
+    far(T){T.box(0xffffff,0,.17,0,W-.02,.34,D-.02);},
     // the end of a fuse, burning
     spark(T){for(let i=0;i<7;i++)T.box(i%2?0xffd27a:0xff8a2a,(H(i,1,3)-.5)*.13,TALL+.05+H(i,2,3)*.16,(H(i,3,3)-.5)*.13,.022,.022,.05,H(i,4,3)*6,0,H(i,5,3)*3);T.box(0xfff2c8,0,TALL+.03,0,.03,.06,.03);},
     // the strap over whatever stands in an open bed
@@ -62,22 +64,24 @@
   }
   const put=(how,m,tone)=>{const q=im(how);if(q.n>=q.cap)return;q.m.setMatrixAt(q.n,m);q.m.setColorAt(q.n++,tone);};
   const toneOf=(gd,k)=>{const t=(gd.id&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
+  const FAR={apples:0xa66a40,fish:0xa9bcc4,planks:0xb8925b,jars:0xb8843c,rounds:0xc49a50,scrap:0x6f5646,drum:0x2b527d,chest:0x454c32,bottles:0x9d8048,keg:0x5a4030,carton:0xa98358,case:0},FARD=phone?25:45,farTone=(gd,how)=>{const c=gd.id&&G[gd.id].tone||FAR[how]||0xb0a890;return col.setHex(c).multiplyScalar(gd.burnt?.25:1);};
   const howOf=gd=>gd.how||(gd.id&&G[gd.id].how)||"carton",shown=o=>{for(let q=o;q;q=q.parent)if(q.visible===false)return false;return true;};
   // where crate k stands on a stand's two pallets: two by two on each, then the next four
   const pile=(S,k,o)=>{const l=(k/8)|0,i=k%8,x=(i<4?-.7:.7)+((i%2)-.5)*.6,z=(((i%4)/2|0)-.5)*.44,j=(H(k,S.i,0xe2)-.5)*.09,c=Math.cos(S.ry),s=Math.sin(S.ry);o.x=S.x+x*c+z*s;o.z=S.z-x*s+z*c;o.y=S.y+.13+l*L.H;o.rot=S.ry+j;return o;};
   let drew=0;
   function draw(){
-    const cam=C.camera&&C.camera.position,p=me();if(!p)return;const cx=cam?cam.x:p.x,cz=cam?cam.z:p.z;for(const k in IM)IM[k].n=0;let any=0;
+    const cam=C.camera&&C.camera.position,p=me();if(!p)return;const cx=cam?cam.x:p.x,cz=cam?cam.z:p.z,e=C.camera&&C.camera.matrixWorld&&C.camera.matrixWorld.elements,lx=e?-e[8]:0,lz=e?-e[10]:0;for(const k in IM)IM[k].n=0;let any=0;const behind=(x,z,d)=>d>6&&(x-cx)*lx+(z-cz)*lz<-2.5;
     for(const b of L.all()){
       const gd=b.goods;if(!gd||!b.mesh||b.dead)continue;if(!b.carried&&Math.abs(b.x-cx)+Math.abs(b.z-cz)>NEAR*1.4&&!b.car)continue;const o=b.mesh;
-      if(!o.visible)continue;o.updateWorldMatrix(true,false);v0.setFromMatrixPosition(o.matrixWorld);if(hyp(v0.x-cx,v0.z-cz)>NEAR)continue;
+      if(!o.visible)continue;o.updateWorldMatrix(true,false);v0.setFromMatrixPosition(o.matrixWorld);const dd=hyp(v0.x-cx,v0.z-cz);if(dd>NEAR||behind(v0.x,v0.z,dd))continue;
       if(b.carried&&!shown(o)){                          // through your own eyes: the top of it, before you
         if(b.by||!C.camera)continue;const y=C.cam?C.cam.yaw:0;m0.compose(v0.set(cam.x-Math.sin(y)*.62,cam.y-.86,cam.z-Math.cos(y)*.62),q0.setFromAxisAngle(UP,y),one);put(howOf(gd),m0,toneOf(gd,b.x));any++;continue;}
+      if(dd>FARD&&!(gd.lit>0)){put("far",o.matrixWorld,farTone(gd,howOf(gd)));any++;continue;}
       put(howOf(gd),o.matrixWorld,toneOf(gd,parseInt(b.id.slice(3),10)||0));any++;
       if(gd.lit>0&&(gd.lit*14|0)%2){m1.copy(o.matrixWorld);put("spark",m1,col.setHex(0xffffff).multiplyScalar(1.6));}
       if(b.where==="trunk"&&b.car&&!b.fly&&b.car._bagCargo&&b.car._bagCargo.trunk&&b.car._bagCargo.trunk.kind==="bed")put("strap",/drum|keg/.test(howOf(gd))?m1.copy(o.matrixWorld).scale(thin):o.matrixWorld,col.setHex(0xffffff));
     }
-    const q={};for(const i in STANDS){const S=STANDS[i],d=hyp(S.x-cx,S.z-cz);if(d>NEAR)continue;const n=left(S),gd={id:S.id};for(let k=0;k<n;k++){pile(S,k,q);m0.compose(v0.set(q.x,q.y,q.z),q0.setFromAxisAngle(UP,q.rot),one);put(howOf(gd),m0,toneOf(gd,k+S.i*31));}any+=n;}
+    const q={};for(const i in STANDS){const S=STANDS[i],d=hyp(S.x-cx,S.z-cz);if(d>NEAR||behind(S.x,S.z,d))continue;const n=left(S),gd={id:S.id};for(let k=0;k<n;k++){pile(S,k,q);m0.compose(v0.set(q.x,q.y,q.z),q0.setFromAxisAngle(UP,q.rot),one);if(d>FARD)put("far",m0,farTone(gd,howOf(gd)));else put(howOf(gd),m0,toneOf(gd,k+S.i*31));}any+=n;}
     if(!any&&!drew)return;drew=any;for(const k in IM){const q=IM[k];if(!q.m)continue;q.m.count=q.n;q.m.visible=q.n>0;if(q.n){q.m.instanceMatrix.needsUpdate=true;q.m.instanceColor.needsUpdate=true;}}
   }
 

@@ -244,6 +244,7 @@
   // shadow pass). Toggled only on threshold crossings, so it's ~free per frame.
   let VIS_D2 = 95 * 95, SHADOW_D2 = 42 * 42;
   const CORPSE_VIS_D2 = 200 * 200;
+  const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
   // core/quality.js publishes a tier LOD here; re-derive the squared cutoffs.
   CBZ.refreshPedLOD = function () {
     const lod = CBZ.pedLOD;
@@ -9636,7 +9637,9 @@
       // swaps to the 51-triangle far hand; back to the default inside 26 m
       // (hysteresis, so a body on the line never flips geometry each frame).
       if (vis && p.char && p.char.setHandLod) {
-        const hl = p._handLod === 2 ? (d2 < 26 * 26 ? 1 : 2) : (d2 > 30 * 30 ? 2 : 1);
+        // On a phone at 15 m: his light body is a third of the whole one's 13,000 triangles, and the crowd's goes over at nine
+        // (entities/crowdgpu.js TIERS). A street with its keepers at their counters was two hundred thousand triangles dearer for it.
+        const hl = p._handLod === 2 ? (d2 < LOD_IN2 ? 1 : 2) : (d2 > LOD_OUT2 ? 2 : 1);
         // (his clothes for that distance are cut first, a piece a frame: character.js lodReady; at arm's length there is no waiting)
         if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }
