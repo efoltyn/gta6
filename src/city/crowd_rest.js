@@ -161,7 +161,7 @@
   const HOT = [0.04, 0.2, 0.52, 0.8];
   function draw(e) {
     const m = e.m, GP = CBZ.crowdGPU; if (!GP || !GP.ok()) return;
-    if (!e.layer) e.layer = GP.layer({ name: "rest:" + e.id, cap: e.N, maxDraw: SEEN });
+    if (!e.layer) e.layer = GP.layer({ name: "rest:" + e.id, cap: e.N, maxDraw: SEEN, near: 1, mid: CBZ.deviceClass === "phone" ? 24 : 160 });      // (a whole body is seventeen thousand triangles, and a thousand of them stand in front of these: page, r74, four and a half million at the microphone)
     const Q = e.layer, P = H.player(), C = CBZ.camera && CBZ.camera.position, cam = e.cam, cl = clips();
     cam.x = C ? C.x : P ? P.x : 0; cam.y = C ? C.y : 1.6; cam.z = C ? C.z : P ? P.z : 0;
     const back = m.gone ? 0 : m.back || 0, off = m.gone || m.stage === "disperse", T = GP.time ? GP.time() : 0;

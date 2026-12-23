@@ -1203,10 +1203,15 @@
     }
     const ask = function (last) {
       if (tok0 !== SAY_TOKEN) return;          // another conversation took over
-      let pr = null;
+      /* A QUESTION HE DOES NOT ANSWER ENDS. What was no matter of state had no end on a phone ("Go", "Cancel", about a speech
+         in some minutes): the Chief stood before the desk with it for as long as he looked away, and whoever he had sent for sat
+         in the outer office behind her; page, r74: five minutes, until the crowd was in the house. Silence is an answer. */
+      if (!meta.cinematic && meta.timeout == null) meta.timeout = 16;
+      let pr = null, open = true;
       try { pr = UI.say(who, last, choices.map(function (c) { return Object.assign({ dir: c.id === "yes" ? "left" : "right" }, c); }), meta); } catch (e) { pr = null; }
       if (!pr || !pr.then) { ignore(m, source); if (onDone) onDone(null); return; }
-      pr.then(answered);
+      pr.then(function (c) { open = false; answered(c); });
+      M.later.push({ at: CLOCK + (meta.cinematic ? 40 : 24), fn: function () { if (open && tok0 === SAY_TOKEN) clearSay(); } });      // (the keys' own answers have no clock)
     };
     // he says it in breaths; the last one lands on the reply buttons
     if (CBZ.sayThen) CBZ.sayThen(by, line, ask); else ask(line);
