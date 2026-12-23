@@ -35,7 +35,7 @@
 
   /* { n: 0 not off yet | 1 Krall | 2 Thiele | 3 Ines writes | 4 she has work, at: when it was called off (days), krall: "dead" | "paid" | "talked",
        thiele: "dead" | "gave", asked, kase: "hers" | "his", ines: "dead" | "in" | "out", stray: the last day one came, jobs } */
-  function book() { const w = K.ledger(); return CFG.PAYBACK !== false && w && w.originPlayed && w.origin === "wick" && !CBZ.frontier ? w.payer || (w.payer = { n: 0 }) : null; }
+  function book() { const w = K.ledger(); return CFG.PAYBACK !== false && w && w.originPlayed && w.origin === "wick" && !K.away() ? w.payer || (w.payer = { n: 0 }) : null; }
 
   /* ---- WHERE: the same doors every time */
   let AD = null;
@@ -117,7 +117,7 @@
 
   let acc = 0, WAS = null;
   CBZ.onUpdate(46.74, function (dt) {
-    if (CFG.PAYBACK === false || g.mode !== "city" || CBZ.frontier) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; AD = null; lived = 0; MEN.length = 0; CO.clear(); } if (g.state !== "playing" || !w || w.origin !== "wick") return;
+    if (CFG.PAYBACK === false || g.mode !== "city" || K.away()) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; AD = null; lived = 0; MEN.length = 0; CO.clear(); } if (g.state !== "playing" || !w || w.origin !== "wick") return;
     if ((acc += dt) < 0.25) return; const d = acc; acc = 0; lived += d; if (!P() || !P().pos || !CBZ.cityErrand) return; const B = book(); if (!B || !B.n) return; turns(B, d); if (P().dead || B.n < 3 && B.tell) { guards(); if (B.tell) CO.tick(d); return; } CO.tick(d); guards();
     // his men are down, and he has a case in his hand and nobody in front of him
     const t = CO.men.thiele; if (t && B.n === 2 && t.fought && !up("thiele").length && !K.gone(t.p)) { K.say(t.p, "Take it! It's only faces. Take it."); gave(B); }

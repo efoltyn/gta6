@@ -120,7 +120,8 @@
   function offer(l,L0){const B=L0||atDoor(l),i=T.townOf(l),n={};let s=0;for(const b of B){const k=n[b.goods.id]=(n[b.goods.id]||0)+1;s+=T.pay(i,b.goods.id,k-1,late())*F.crateFresh(b)*(b.goods.hurt?.5:1);}return{n:B.length,pay:Math.round(s),B,of:n};}
   function sell(l){
     const o=offer(l),i=T.townOf(l),v=l.building.vendor;if(!o.n)return 0;const lit=v&&!v.dead&&me()&&hyp(v.pos.x-me().x,v.pos.z-me().z)<30;
-    for(const b of o.B){if(b===L.carried())L.drop();b.goods.sold=nameOf(l);b.goods.mine=false;b.goods.lot=l;b.goods.ts=0;}const had=T.uses(i).filter(id=>o.of[id]&&T.have(i,id)<=0);for(const id in o.of)T.sold(i,id,o.of[id]);if(C.city&&C.city.addCash)C.city.addCash(o.pay);else g.cash=(g.cash||0)+o.pay;sfx("coin");
+    for(const b of o.B){if(b===L.carried())L.drop();b.goods.sold=nameOf(l);b.goods.mine=false;b.goods.lot=l;b.goods.ts=0;}const had=T.uses(i).filter(id=>o.of[id]&&T.have(i,id)<=0);for(const id in o.of)T.sold(i,id,o.of[id]);if(F.did&&!o.B.some(b=>b.goods.taken)){for(const id in o.of)for(let k=0;k<o.of[id];k++)F.did(i,id);for(const id of had)F.did(i,"no:"+id);}       /* (what he brought is remembered of him: regard.js) */
+    if(C.city&&C.city.addCash)C.city.addCash(o.pay);else g.cash=(g.cash||0)+o.pay;sfx("coin");
     const old=o.B.some(b=>F.crateFresh(b)<.6),line=old?"This has seen better days. "+$(o.pay)+", because I have nothing else.":late()?"At this hour? "+$(o.pay)+". You are an angel.":had.length?"Finally! "+$(o.pay)+". Leave it there, I will bring it in.":o.n>6?$(o.pay)+". That is all I can use for a while.":$(o.pay)+". Leave it there.";
     if(!(lit&&say(v,line,4)))note(late()?"The money was behind the meter. "+$(o.pay)+".":nice(nameOf(l))+": "+$(o.pay)+".",3.4);save();return o.pay;
   }

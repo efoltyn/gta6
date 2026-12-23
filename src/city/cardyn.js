@@ -534,7 +534,7 @@
       if (on && !free && !S.thIn && S.thH != null && Math.abs(Math.sin(line.rh - S.thH)) > 0.5 && -key * line.dh < 0.12 + 0.24 * Math.abs(S.r)) S.thIn = true;
       if (S.thIn && on) return hands(S, line, P, v, 0.85);
       S.thY = null;
-      const quick = free || !on || (line.cross && (v < 9.5 || S.braking)), slow = clamp((v - 4) / 4, 0, 1), T = (quick ? 0.10 : TURN_T) * slow, u = clamp((S.thT - T) / (0.14 + 0.014 * v), 0, 1);
+      const quick = free || !on || (line.cross && (v < 9.5 || S.braking)), slow = clamp((v - 4) / 4, 0, 1), T = (quick ? 0.10 : TURN_T * long(P)) * slow, u = clamp((S.thT - T) / (0.14 + 0.014 * v), 0, 1);
       if (u >= 1) return key;
       const A = clamp(OVER / Math.max(v, 1), 0.08, 0.2), dh = on ? line.dh : 0, r = clamp((key * A - dh) / 0.34, -0.5, 0.5), n = on ? clamp(wheelFor((r - 0.35 * (S.r - r)) / Math.max(v, 4), v, P), -0.8, 0.8) : key * 0.45;
       return n + (key - n) * u * u;
@@ -543,13 +543,16 @@
     if (on) return hands(S, line, P, v, HANDS);
     S.thY = null; return clamp(wheelFor(-0.9 * S.r / Math.max(v, 4), v, P), -HANDS, HANDS);
   }
+  // A TRUCK COMES ROUND LATER THAN IT IS TOLD. By the time a tanker had moved half a lane the button already meant "turn", and it
+  // went a whole lane too far. Whoever drives one waits longer for it, and looks farther down the road
+  function long(P) { return clamp(P.L / 3.1, 1, 1.75); }
   // along the road it is on, in the lane it points into
   function hands(S, line, P, v, give) {
       if (S.thY == null) {                                                    // where he is going, and the lane that is
         const room = Math.max(0, line.half - 1.3), y = clamp(line.off + v * 0.45 * Math.sin(line.dh), -room, room), w = line.lane || 0;
         S.thY = w > 0 ? clamp((Math.floor(y / w) + 0.5) * w, -room, room) : Math.abs(y) < 1.6 ? 0 : y;
       }
-      const L = 4 + v * 0.62, a = clamp(Math.atan2(S.thY - line.off, L) - line.dh, -0.5, 0.5), kap = 2 * Math.sin(a) / L;
+      const L = 4 + v * 0.62 * (1 + (long(P) - 1) * 0.6), a = clamp(Math.atan2(S.thY - line.off, L) - line.dh, -0.5, 0.5), kap = 2 * Math.sin(a) / L;
       return clamp(wheelFor(kap - 0.25 * (S.r / Math.max(v, 4) - kap), v, P), -give, give);
   }
 

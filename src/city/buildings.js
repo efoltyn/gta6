@@ -10418,10 +10418,12 @@
     // On phone, defer the Mega-Tower's 48 apartment floors + pool + penthouse
     // until the player enters/rises in the tower (keeps ground hangar deck,
     // exterior shell, doors, elevator, and helipad 100% live while saving ~5k meshes at boot).
-    const furnishMegaUpper = function () {
+    // (a floor at a time: config.js CBZ.steps, core/batch.js lazyFurnishSteps)
+    const furnishMegaUpper = CBZ.steps(function* () {
       furnishPenthouse(b, topY);
       for (let k = 1; k < STOREYS - 1; k++) {
         if (k === 1) continue;                               // the hangar's upper storey: the bay is open through it
+        yield;
         if (k === 2) {
           // Floor 2 (first full floor directly above the hangar bay): dedicated
           // multi-screen CCTV Security Control Room watching the tower & city!
@@ -10433,7 +10435,7 @@
         if (k === STOREYS - (EXECF ? 3 : 2)) furnishPoolFloor(b, k * FH);
         else furnishApartmentFloor(b, k * FH, k);
       }
-    };
+    });
     if (EXECF) {
       // exec_office.js (loads after this file; the city builds long after both)
       // owns the suite: one corner office, one meeting room, one reception,
@@ -11438,11 +11440,11 @@
           const dealKind = shop.chop ? "chop" : "carlot";
           // ground floor placed ~ up to 10 cars; continue the catalog upstairs.
           if (deferShopInt) {
-            queueLazyInterior(b, lot.cx, lot.cz, function () {
+            queueLazyInterior(b, lot.cx, lot.cz, CBZ.steps(function* () {
               furnishShop(b, lot, door);
               let carIdx = 10;
-              for (let k = 1; k < shopStoreys; k++) carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx);
-            }, { r: 45 });
+              for (let k = 1; k < shopStoreys; k++) { yield; carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx); }
+            }), { r: 45 });
           } else {
             let carIdx = 10;
             for (let k = 1; k < shopStoreys; k++) carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx);
@@ -11476,15 +11478,16 @@
               furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
           }
           if (deferShopInt) {
-            queueLazyInterior(b, lot.cx, lot.cz, function () {
+            queueLazyInterior(b, lot.cx, lot.cz, CBZ.steps(function* () {
               furnishShop(b, lot, door);
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
+                yield;
                 if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
                   && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
                   furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
               }
-            }, { r: 45 });
+            }), { r: 45 });
           }
         }
         // …and somebody watching the door of the trades that need one. The
@@ -11657,7 +11660,7 @@
           offOpts.reach = setback;
           const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, storeys, color, side, offOpts);
           const v2 = interiorsV2();
-          const dressOfficeTower = function () {
+          const dressOfficeTower = CBZ.steps(function* () {
             const deskAnchors = [];
             // ground-floor LOBBY (the arrival program: one desk facing the door,
             // a waiting row, planters) for every archetype EXCEPT the empty
@@ -11670,6 +11673,7 @@
               if (lr && lr.anchors && lr.anchors.length) reception = lr.anchors[0];
             }
             for (let k = 1; k < storeys; k++) {
+              yield;
               const fa = furnishOfficeFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
               if (fa && fa.length) for (let a = 0; a < fa.length; a++) deskAnchors.push(fa[a]);
             }
@@ -11700,7 +11704,7 @@
             if (walkIns.length && CBZ.cityRegisterOfficeDesks) CBZ.cityRegisterOfficeDesks(lot, walkIns);
             if (lot.building) lot.building.deskCount = walkIns.length;
             return walkIns.length;
-          };
+          });
           if (v2 && officeArchetype(b) !== "empty" && CBZ.CONFIG.INTERIOR_LIFE_V1 !== false)
             declareInteriorGuard(b, "office:" + (lot.i | 0) + ":" + (lot.j | 0), 1);
           lot.kind = "office";
@@ -11801,19 +11805,20 @@
             if (pool2 >= 1) rec.poolY = pool2 * FH;
             if (deferRes) {
               const locRng = makeLocalRng(((hbx | 0) * 73856093) ^ ((hbz | 0) * 19349663));
-              queueLazyInterior(bb, hbx, hbz, function () {
+              queueLazyInterior(bb, hbx, hbz, CBZ.steps(function* () {
                 if (houseK) {
                   try { houseK.furnish(rec, lotRef); } catch (e) { console.warn("[house]", e); }
                 } else {
                   for (let k = 0; k < stC - 1; k++) {
                     if (k === pool2) furnishPoolFloor(bb, k * FH);
                     else furnishApartmentFloor(bb, k * FH, (lotRef.i | 0) * 5 + (lotRef.j | 0) * 3 + k);
+                    yield;
                   }
                   furnishHome(bb, locRng, tierC, topY2, lotRef);
                   if (bb.unitRects0) rec.unitRects0 = bb.unitRects0;
                   if (bb.lobbyRect0) rec.lobbyRect0 = bb.lobbyRect0;
                 }
-              }, { r: 45 });
+              }), { r: 45 });
             } else if (houseK) {
               try { houseK.furnish(rec, lotRef); } catch (e) { console.warn("[house]", e); }
             }
@@ -11835,17 +11840,18 @@
         const poolStorey = (tierDef.tier >= 4 && storeys >= 3) ? Math.max(1, Math.min(storeys - 2, storeys - 2)) : -1;   // ∈ [1, storeys-2]
         if (isFarForPhone(lot.cx, lot.cz, city, 85)) {
           const locRng = makeLocalRng(((lot.cx | 0) * 73856093) ^ ((lot.cz | 0) * 19349663));
-          queueLazyInterior(b, lot.cx, lot.cz, function () {
+          queueLazyInterior(b, lot.cx, lot.cz, CBZ.steps(function* () {
             for (let k = 0; k < storeys - 1; k++) {
               if (k === poolStorey) furnishPoolFloor(b, k * FH);
               else furnishApartmentFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
+              yield;
             }
             furnishHome(b, locRng, tierDef, topY, lot);
             if (lot.building) {
               if (b.unitRects0) lot.building.unitRects0 = b.unitRects0;
               if (b.lobbyRect0) lot.building.lobbyRect0 = b.lobbyRect0;
             }
-          }, { r: 45 });
+          }), { r: 45 });
         } else {
           for (let k = 0; k < storeys - 1; k++) {
             if (k === poolStorey) furnishPoolFloor(b, k * FH);

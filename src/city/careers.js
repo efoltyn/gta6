@@ -200,11 +200,11 @@
       // re-hire has to earn the rung again before it earns the gun again.
       if (secCan("carry") && CBZ.cityGiveWeapon) {
         try { CBZ.cityGiveWeapon("Pistol"); } catch (e) {}
-        CBZ.city.note("Promoted to " + r.pip + " · sidearm issued, and the new wage starts today.", 3, { from: "Payroll", app: "bank" });
+        CBZ.city.note("Promoted to " + r.pip + ". You get a sidearm, and the new wage starts today.", 3, { from: "Payroll", app: "bank" });
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
         return;
       }
-      CBZ.city.note("Promoted to " + r.pip + " · the new wage starts today.", 2.4, { from: "Payroll", app: "bank" });
+      CBZ.city.note("Promoted to " + r.pip + ". The new wage starts today.", 2.4, { from: "Payroll", app: "bank" });
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     }
   }
@@ -277,7 +277,7 @@
     const m = MB.start({
       id: id,
       title: JOB_TITLE[j.type] || "Contract",
-      giver: crew ? crew.name : "Dispatch",
+      giver: crew ? crew.name : j.byName || "Somebody",
       brief: j.desc || "",
       reward: j.reward || 0,
       pay: false,                        // finishJob()/finishGangContract() own the wallet
@@ -648,10 +648,10 @@
   }
   CBZ.cityGangContractFail = failGangContract;
 
-  // the man who gave you the job, or whoever runs the set: to your face when he stands there, else he rings
+  // the man who gave you the job (a counter's, or one of the set), else whoever runs the set: to your face when he stands there, else he rings
   function fromSet(j, line) {
-    const P = CBZ.player, w = j && j.by; if (w && !w.dead && w.pos && P && P.pos && Math.hypot(w.pos.x - P.pos.x, w.pos.z - P.pos.z) < 18 && CBZ.citySay) { try { if (CBZ.citySay(w, line, "#ffffff", 3)) return; } catch (e) {} }
-    const c = myCrew(), b = c && c.rec && c.rec.boss, from = w && !w.dead && w.name || b && !b.dead && b.name || (c && c.name) || "The set"; if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: from, text: line, priority: 2 }); } catch (e) {} }
+    const P = CBZ.player, w = j && j.by; if (w && !w.dead && w.pos && P && P.pos && Math.hypot(w.pos.x - P.pos.x, w.pos.z - P.pos.z) < 18 && Math.abs((w.pos.y || 0) - (P.pos.y || 0)) < 3 && CBZ.citySay) { try { if (CBZ.citySay(w, line, "#ffffff", 3)) return; } catch (e) {} }
+    const c = isGangJob(j && j.type) ? myCrew() : null, b = c && c.rec && c.rec.boss, from = w && !w.dead && w.name || b && !b.dead && b.name || j && j.byName || (c && c.name) || "A number you don't know"; if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: from, text: line, priority: 2 }); } catch (e) {} }
   }
   function isGangJob(t) { return t && t.indexOf && t.indexOf("gc") === 0; }
   /* THE SET'S WORK, FROM ONE OF THE SET. You check in with a member of the
@@ -724,9 +724,8 @@
         const dk = e && e.districtAt ? e.districtAt(r.drop.x, r.drop.z) : null;
         const tier = (dk && e.DISTRICTS && e.DISTRICTS[dk]) ? e.DISTRICTS[dk].tier : 1;
         const place = rng() < 0.55;
-        const fence = randSpot();
         jobs.push({
-          type: "deaddrop", roof: r, place, fence, stage: "foot",
+          type: "deaddrop", roof: r, place, stage: "foot",
           reward: Math.max(50, Math.round(payout(place ? 420 : 520, 380) * (0.45 + 0.55 * tier) / 10) * 10),
           desc: place ? ("Stash a package on the " + r.name + " roof")
                       : ("Lift a package off the " + r.name + " roof, walk it back"),
@@ -737,13 +736,12 @@
     // it (drop it / get busted en route and it's blown). A driving job at heart.
     if (lots.length >= 2 && ri >= 1) {
       const a = randSpot(), b = lotDoor(pick(lots));
-      jobs.push({ type: "smuggle", pickup: a, dest: b, got: false, heat: 0, reward: payout(650, 700), desc: "Grab the stash, run it clean across town" });
+      jobs.push({ type: "smuggle", pickup: a, dest: b, got: false, heat: 0, reward: payout(650, 700), desc: "There's a bag on a corner. It goes across town, and nobody opens it" });
     }
-    // GETAWAY DRIVER — be in a car at the rendezvous before the timer, then
-    // shake the heat. Pure wheelman work (GTA Online getaway role).
-    if (ri >= 1) {
-      const a = randSpot();
-      jobs.push({ type: "getaway", rdv: a, phase: "drive", t: 45, reward: payout(550, 600), desc: "Be the wheelman at the marker, then lose the law" });
+    // GETAWAY DRIVER: two men are in a shop with a gun. He stands before it with the engine running, they come out and get in, and he loses the law.
+    if (ri >= 1 && CBZ.cityFirstKit && CBZ.followerOrder) {
+      const P = CBZ.player.pos, near = marks.filter((l) => { const d = Math.hypot(l.cx - P.x, l.cz - P.z); return d > 70 && d < 420 && CBZ.cityFirstKit.doorway(l); });
+      if (near.length) { const s = pick(near), w = CBZ.cityFirstKit.doorway(s).out, d = Math.hypot(w.x - P.x, w.z - P.z); jobs.push({ type: "getaway", lot: s, rdv: { x: w.x, z: w.z }, phase: "drive", t: 60 + d / 5, reward: payout(550, 600), desc: "Two friends of mine come out of " + s.building.name + " in a hurry. Stand there with the engine running" }); }
     }
     // PROTECTION RACKET — lean on a business for the boss. Collect at the door;
     // they may not pay quietly. Repeatable shakedown for steady respect + cash.
@@ -779,7 +777,8 @@
   }
   function jobsFor(v) {
     const lot = lotOf(v), kind = lot && lot.kind;
-    if (SHADY[kind]) return rollJobs().filter((j) => j.type !== "delivery");
+    // (what he says first is something to fetch or to carry: a killing is the last thing he mentions, and only to a man with a name)
+    if (SHADY[kind]) return rollJobs().filter((j) => j.type !== "delivery" && (j.type !== "hit" || rankIdx() >= 1)).map((j) => [j, (j.type === "hit" ? 1 : 0) + rng()]).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
     // a counter's own packages: up to three doors, the far ones pay more
     const from = lot && lot.building && lot.building.door ? lot.building.door : (v && v.pos) || { x: 0, z: 0 };
     // a door in this town (a courier on foot or in a car, not a sea crossing)
@@ -831,6 +830,41 @@
     tellFrom(v, (w.i === 0 ? "Then it's back to this. " : "") + pitchLine(w.list[w.i]));
     return true;
   };
+  /* THE BAG. (Taken "off a corner" there was nothing on that corner, and nothing in his hand afterwards.) One of them, for the one job he
+     has: it lies there until he takes it, it is in his left hand while he walks, and it stays where he leaves it. */
+  let BAG = null, bagAt = null, bagIn = null;
+  function bagMesh() {
+    if (BAG || !THREE || !CBZ.handCarry) return BAG; const ink = (h) => (CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }));
+    BAG = new THREE.Group(); BAG.name = "job-bag"; const add = (w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ink(c)); m.position.set(x, y, z); m.castShadow = true; BAG.add(m); };
+    add(0.2, 0.22, 0.46, 0x2c3138, 0, -0.2, 0); add(0.206, 0.03, 0.466, 0x4a525c, 0, -0.1, 0); add(0.05, 0.226, 0.03, 0x1a1d21, 0.08, -0.2, 0.13); add(0.05, 0.226, 0.03, 0x1a1d21, 0.08, -0.2, -0.13); add(0.02, 0.07, 0.02, 0x1a1d21, 0, -0.055, 0.1); add(0.02, 0.07, 0.02, 0x1a1d21, 0, -0.055, -0.1); add(0.022, 0.02, 0.22, 0x1a1d21, 0, -0.02, 0); return BAG;
+  }
+  function bagOut() { if (bagIn) CBZ.handCarry(bagIn, null); bagIn = null; if (BAG && BAG.parent) BAG.parent.remove(BAG); }
+  // "hand" | a place | null: gone
+  function bagTo(at) {
+    if (!at && !bagAt) return; if (!bagMesh()) return; bagOut(); bagAt = at; if (!at || at === "hand") return;
+    const A = CBZ.city && CBZ.city.arena, y = at.y != null ? at.y : CBZ.groundAt ? CBZ.groundAt(at.x, at.z, 2.5) : 0; if (!A || !A.root) return; BAG.scale.setScalar(1); BAG.position.set(at.x, (isFinite(y) ? y : 0) + 0.31, at.z); BAG.rotation.set(0, 0.7, 0); A.root.add(BAG);
+  }
+  function bagHand() {                                    // (both hands are needed for a gun, a wheel or a fight)
+    if (bagAt !== "hand" || !BAG) return; const p = CBZ.player, ch = CBZ.playerChar, busy = !ch || p.driving || p.dead || (p._fighting || 0) > 0 || !!(CBZ.cityHasGun && CBZ.cityHasGun());
+    if (busy ? bagIn : bagIn !== ch) { bagOut(); if (!busy && CBZ.handCarry(ch, BAG, "l")) bagIn = ch; }
+  }
+  // what is by his thumb at each end of it
+  const lies = (q, r, y) => { const P = CBZ.player; return !P.driving && !P.dead && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < r && (y == null || Math.abs(P.pos.y - y) < 2.5); };
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () {
+    const j = g.cityJob; if (!j || g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return null; const one = (label, fn) => ({ name: "", set: [{ id: "job-bag", label, fn }] }), clean = () => ((g.wanted | 0) === 0 ? 1 : 0);
+    if (j.type === "smuggle") {
+      if (!j.got) return lies(j.pickup, 2.6) ? one("Take the bag", () => { j.got = true; bagTo("hand"); if (CBZ.sfx) CBZ.sfx("pickup"); makeBeacon(j.dest.x, j.dest.z, 0x7ed957); fromSet(j, "You've got it? Then straight there. Don't look inside."); }) : null;
+      return lies(j.dest, 4) ? one("Leave it here", () => { bagTo({ x: j.dest.x, z: j.dest.z }); finishJob(clean() * 120, "They've got it."); }) : null;
+    }
+    if (j.type !== "deaddrop") return null;
+    if (j.stage === "fence") return handOver(j) ? one("Here it is", () => { bagTo(null); finishJob(clean() * 60, "That's the one."); }) : null;
+    const d = j.roof.drop; if (!lies(d, 2.6, d.y)) return null;
+    return j.place ? one("Leave it here", () => { bagTo({ x: d.x, y: d.y, z: d.z }); finishJob(clean() * 60, "Somebody will come for it."); })
+      : one("Take it", () => { j.stage = "fence"; bagTo("hand"); if (CBZ.sfx) CBZ.sfx("pickup"); makeBeacon(j.fence.x, j.fence.z, 0x7ed957); fromSet(j, "Good. Now bring it to me."); });
+  });
+  // to the man himself, or at his door when he is not behind his counter
+  function handOver(j) { const v = j.by; return v && !v.dead && v.pos && !v.culled ? lies(v.pos, 4.2, v.pos.y || 0) : lies(j.fence, 3.4); }
+
   // the paper he hands you: a shop's delivery note, or a few words in pen
   function jobPaper(v, j) {
     const K = CBZ.cityPaper;
@@ -851,7 +885,8 @@
     const j = w.list[w.i];
     v._work = null;
     if (!j || g.cityJob) return false;
-    g.cityJob = j;
+    g.cityJob = j; j.by = v; j.byName = (v.name || "") + (v.name ? ", " : "") + shopName(v);
+    if (j.type === "deaddrop") { const w = lotOf(v); j.fence = w && w.building && w.building.door ? lotDoor(w) : { x: v.pos.x, z: v.pos.z }; }
     if (j.type === "smuggle") makeBeacon(j.pickup.x, j.pickup.z, 0xffd166);
     else if (j.type === "deaddrop") makeBeacon(j.roof.foot.x, j.roof.foot.z, 0xc792ea);
     else if (j.type === "getaway") makeBeacon(j.rdv.x, j.rdv.z, 0x7de7ff);
@@ -864,6 +899,9 @@
       const p = CBZ.player.pos, b = CBZ.loads.put(p.x, p.y || 0, p.z, { name: "a parcel for " + (j.to || "somebody"), how: "carton", job: true, mine: true });
       if (b) { j.crate = b; CBZ.loads.pickup(b); }
     }
+    // Gang City: a bag, in his left hand or lying where it is said to lie
+    if (!j.crate && (j.type === "delivery" || j.type === "deaddrop" && j.place)) bagTo("hand");
+    else if (j.type === "smuggle") bagTo({ x: j.pickup.x, z: j.pickup.z }); else if (j.type === "deaddrop") bagTo({ x: j.roof.drop.x, y: j.roof.drop.y, z: j.roof.drop.z });
     tellFrom(v, j.type === "delivery" ? "It's on the note. Don't drop it." : "Don't come back until it's done.", 2.6);
     // out of his hand into yours, then you are reading it
     const V = CBZ.verbs;
@@ -874,12 +912,13 @@
     return true;
   };
 
-  function finishJob(bonus) {
+  const DONE = { hit: "I heard. We never spoke.", delivery: "They rang me, it's there.", heist: "So that was you.", smuggle: "They've got it.", getaway: "They told me how you drive.", protection: "He paid? Good.", deaddrop: "Good." };
+  function finishJob(bonus, line) {
     const j = g.cityJob; if (!j) return;
     const total = j.reward + (bonus || 0);
     CBZ.city.addCash(total);
     CBZ.city.addRespect(Math.ceil(j.reward / 80));
-    CBZ.city.note("$" + total + " received.", 2.2, { from: "Liberty Bank", app: "bank" });
+    fromSet(j, (line || DONE[j.type] || "Good.") + " $" + total.toLocaleString("en-US") + (bonus > 0 ? ". A little more than I said, for the way you did it." : ", like I said."));
     // every finished contract grows your criminal CV (≈ a fraction of the pay)
     gainNotoriety(Math.round(j.reward * 0.5) + 40);
     g.cityJobsDone = (g.cityJobsDone || 0) + 1;
@@ -890,7 +929,7 @@
   }
   function failJob(why) {
     const j = g.cityJob; if (!j) return;
-    CBZ.city.note("Job blown · " + (why || "you lost it") + ".", 2.4, { from: "Dispatch", app: "missions" });
+    fromSet(j, why || "Then there's no money in it either."); bagTo(null);
     endJobMission("fail", why);
     g.cityJob = null; clearBeacon();
   }
@@ -905,61 +944,22 @@
   // ---- careers ----
   CBZ.cityStartCareer = function (kind) {
     g.career = kind;
-    const msg = {
-      dealer: "You're slinging now. Cop wholesale at the trap house, then deal on the street, turn buyers into regulars, keep the heat off your back. · U buy · I deal",
-      security: "On the books as a " + securityRankInfo().pip + ". Keep your record clean (0 stars) for the salary, clean shifts earn a promotion (and a better wage).",
-      pimp: "You run the night crew now. Recruit earners, they kick up to you while you sleep. · K recruit",
-      gangster: "Putting a crew together. Recruit shooters, they ride with you and answer your orders. · K recruit · O orders",
-    }[kind] || ("Career: " + kind);
-    CBZ.city.note(msg, 3.5);
+    // (the man he asks tells him how it goes; it was a paragraph with keys in it that nobody was shown)
+    const line = { dealer: "Stand where people walk, and stay there. Somebody always comes.", security: "Keep out of trouble. One star and you're out.", pimp: "Ask them properly. They don't work for people who shout.", gangster: "Ask around. Most men have a price." }[kind];
+    const P = CBZ.player; let v = null, bd = 8; for (const p of (P && P.pos && CBZ.cityPeds) || []) { if (!p || !p.vendor || p.dead || !p.pos) continue; const d = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < bd) { bd = d; v = p; } }
+    if (v && line && CBZ.citySay) CBZ.citySay(v, line, "#ffffff", 4);
   };
 
   // ============================================================
   //  DRUG DEALING — the full loop
-  //  buy wholesale → sell on the street → grow a customer base →
+  //  buy at the trap house → sell on the street → grow a customer base →
   //  territory shapes price & risk → get greedy and catch a BUST.
   // ============================================================
   const DRUGS = ["Weed", "Coke", "Meth", "Pills"];
 
-  // ---- WHOLESALE BUY at the trap house (called by interact.js [U] near a
-  // dealer ped or a trap lot). Sources product at the district wholesale
-  // price; buying in bulk drains local supply and nudges the price up.
-  CBZ.cityBuyDrugs = function (drug, qty) {
-    const econ = CBZ.cityEcon;
-    drug = drug || "Weed"; qty = Math.max(1, qty | 0);
-    const it = econ.ITEMS[drug];
-    if (!it || it.tag !== "drug") { CBZ.city.note("That's not product.", 1.6); return false; }
-    const unit = econ.wholesalePrice ? econ.wholesalePrice(drug) : Math.round(it.value * 0.8);
-    const cost = unit * qty;
-    if (!CBZ.city.canAfford(cost)) {
-      const can = Math.floor((g.cash || 0) / Math.max(1, unit));
-      if (can <= 0) { CBZ.city.note("Need $" + cost + " for " + qty + "× " + drug + ".", 1.8); return false; }
-      qty = can; // buy what you can afford instead of failing outright
-    }
-    CBZ.city.spend(unit * qty);
-    econ.add(drug, qty);
-    if (econ.recordBuy) econ.recordBuy(drug, qty);
-    if (!g.career) g.career = "dealer";
-    if (CBZ.sfx) CBZ.sfx("coin");
-    CBZ.city.note("Bought " + qty + "× " + drug + " @ $" + unit + " ($" + (unit * qty) + "). Now go move it.", 2.2);
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    return true;
-  };
-
-  // Open a tiny trap-house buy menu (qty options) — interact.js can call this.
-  CBZ.cityTrapMenu = function (drug) {
-    const econ = CBZ.cityEcon;
-    drug = drug || "Weed";
-    const unit = econ.wholesalePrice ? econ.wholesalePrice(drug) : Math.round((econ.ITEMS[drug] || { value: 30 }).value * 0.8);
-    // default to a 5-pack if affordable, else as many as cash allows
-    const want = CBZ.city.canAfford(unit * 5) ? 5 : 1;
-    return CBZ.cityBuyDrugs(drug, want);
-  };
-
   // ---- the live customer base. Each successful sale can convert a ped into a
   // REGULAR who knows your face: they re-up, pay a loyalty premium, and tip you
   // off to the best market. Bigger base = more passive street demand.
-  function regulars() { return (CBZ.cityPeds || []).filter((p) => p.regular && !p.dead); }
   // send a ped walking to (x,z) the same way the ped AI does (sets finalGoal,
   // a 2-hop path via the nearest intersection if far, target + a short pause so
   // the routine picker doesn't immediately override it).
@@ -980,7 +980,6 @@
       ped.favDrug = drug;
       g.cityCustomers = (g.cityCustomers || 0) + 1;
       ped.tagColor = ped.tagColor || "#c792ea";
-      CBZ.city.note(ped.name + " is a regular now, they'll come back for more.", 2.0);
     } else {
       ped.loyalty = Math.min(1, (ped.loyalty || 0.1) + 0.08);
       if (drug) ped.favDrug = drug;
@@ -999,40 +998,42 @@
     return { mult: 0.88, risk: hostile ? 2.2 : 1.5, where: "rival" };
   }
 
-  // ---- street drug sale to a ped (called by interact.js [I] Deal) ----
-  CBZ.cityDealTo = function (ped) {
-    const econ = CBZ.cityEcon, inv = g.cityInv || {};
-    const drugs = Object.keys(inv).filter((k) => econ.ITEMS[k] && econ.ITEMS[k].tag === "drug");
-    if (!drugs.length) { CBZ.city.note("No product to sell. Buy WHOLESALE at the trap house.", 2.0); return; }
-    if (CBZ.now - (g._lastDealT || 0) < 700) return;   // global anti-spam: one street sale at a time (no fan-the-crowd faucet)
-    g._lastDealT = CBZ.now;
-    if (ped.boughtT && CBZ.now - ped.boughtT < 8000) { CBZ.city.note(ped.name + " isn't interested right now.", 1.4); return; }
-    // a regular wants their drug of choice if you have it; else best earner
-    let drug = (ped.regular && ped.favDrug && inv[ped.favDrug]) ? ped.favDrug : null;
-    if (!drug) { let bp = -1; for (const d of drugs) { const p = econ.streetPrice ? econ.streetPrice(d) : econ.ITEMS[d].value * 2; if (p > bp) { bp = p; drug = d; } } }
+  // what he has in his pocket to sell
+  function goods() { const e = CBZ.cityEcon, inv = g.cityInv || {}, L = []; if (e) for (const k in inv) if (inv[k] > 0 && e.ITEMS[k] && e.ITEMS[k].tag === "drug") L.push(k); return L; }
+  // which of it this one takes, and for how much: { drug, price } | null
+  function offer(ped) {
+    const econ = CBZ.cityEcon, L = econ ? goods() : []; if (!L.length) return null; const of = (d) => (econ.streetPrice ? econ.streetPrice(d) : econ.ITEMS[d].value * 2.2);
+    let drug = ped && ped.regular && L.indexOf(ped.favDrug) >= 0 ? ped.favDrug : null; if (!drug) drug = L.reduce((a, b) => (of(b) > of(a) ? b : a)); if (!ped) return { drug, price: Math.round(of(drug)) };
+    return { drug, price: Math.round(Math.round(of(drug)) * turfFactor(ped).mult * (ped.regular ? 1 + 0.25 * (ped.loyalty || 0.1) : 1)) };
+  }
+  CBZ.cityDealPrice = offer;
+  /* WHO RINGS THE POLICE is who he is, not a throw of the dice when the money is already out: the errand man says "Not the ones who
+     look at your shoes" (city/packet.js), and they do (below). More of them where the ground is somebody else's or he is wanted. */
+  function rings(ped) {
+    if (ped._rings == null) ped._rings = rng(); const t = turfFactor(ped); let c = 0.16 * t.risk + 0.03 * (g.wanted | 0); if (ped.regular) c *= 1 - 0.6 * (ped.loyalty || 0.1);
+    return ped._rings < Math.max(0.02, Math.min(0.6, c));
+  }
+  const buyerSays = (ped, line) => { if (CBZ.citySay) CBZ.citySay(ped, line, "#ffffff", 2.8); };
+  // where it comes from: said by a buyer, and on the map
+  function trapHouse() { const A = CBZ.city && CBZ.city.arena, P = CBZ.player.pos; let b = null, bd = 900; for (const l of (A && A.lots) || []) { if (!l || l.kind !== "drugs" || l.demolished || !l.building || !l.building.door || !l.building.name) continue; const d = Math.hypot(l.cx - P.x, l.cz - P.z); if (d < bd) { bd = d; b = l; } } return b; }
+  function tellSource(ped, first) { const t = trapHouse(); buyerSays(ped, t ? first + " They've got more at " + t.building.name + "." : first); if (t && CBZ.fullMap && CBZ.fullMap.setWaypoint) CBZ.fullMap.setWaypoint(t.building.door.x, t.building.door.z, t.building.name); }
 
-    const turf = turfFactor(ped);
-    // BUST RISK: narcs/undercover refuse and may call it in. Risk rises with the
-    // heat already on you, on hostile turf, with hard drugs, and falls hard for a
-    // loyal regular who trusts you. (GTA crack-dealing: get greedy, get caught.)
-    let bustChance = 0.16 * turf.risk;
-    bustChance += 0.03 * (g.wanted | 0);
-    if (drug === "Meth" || drug === "Coke") bustChance += 0.05;
-    if (ped.regular) bustChance *= (1 - 0.6 * (ped.loyalty || 0.1));
-    bustChance = Math.max(0.02, Math.min(0.6, bustChance));
-    if (rng() < bustChance) {
-      ped.alarmed = 6; CBZ.cityAlarm(ped.pos.x, ped.pos.z, 14, 0.7, CBZ.city.playerActor);
-      const sev = 24 + (g.wanted | 0) * 8 + (turf.where === "rival" ? 16 : 0);
-      CBZ.cityCrime && CBZ.cityCrime(sev, { x: ped.pos.x, z: ped.pos.z, type: "dealing" });
+  // ---- a sale to somebody in the street (Sell: city/interact.js) ----
+  CBZ.cityDealTo = function (ped) {
+    const econ = CBZ.cityEcon, o = offer(ped); if (!o || !ped) return;
+    if (CBZ.now - (g._lastDealT || 0) < 700) return;   // global anti-spam: one street sale at a time (no fan-the-crowd faucet)
+    if (ped.boughtT && CBZ.now - ped.boughtT < 8000) return;
+    g._lastDealT = CBZ.now; if (!g.career) g.career = "dealer"; const drug = o.drug, turf = turfFactor(ped);
+    if (rings(ped)) {
+      ped.alarmed = 6; ped.boughtT = CBZ.now; CBZ.cityAlarm(ped.pos.x, ped.pos.z, 14, 0.7, CBZ.city.playerActor);
+      CBZ.cityCrime && CBZ.cityCrime(24 + (g.wanted | 0) * 8 + (turf.where === "rival" ? 16 : 0), { x: ped.pos.x, z: ped.pos.z, type: "dealing" });
       if (ped.regular) { ped.loyalty = Math.max(0, (ped.loyalty || 0.1) - 0.2); }
-      CBZ.city.note(turf.where === "rival" ? ped.name + " is rival-affiliated, they call it in!" : ped.name + " is a narc, they call it in!", 2.0);
+      buyerSays(ped, turf.where === "rival" ? "You know whose corner this is? I'm calling somebody." : "That's what I thought. I'm calling this in.");
       return;
     }
 
-    // price: market street price × territory factor × loyalty premium
-    let price = econ.streetPrice ? econ.streetPrice(drug) : Math.round(econ.ITEMS[drug].value * 2.2);
-    price = Math.round(price * turf.mult * (ped.regular ? 1 + 0.25 * (ped.loyalty || 0.1) : 1));
-    if (!econ.take(drug, 1)) { CBZ.city.note(ped.name + " · you're out of that product.", 1.4); return; }   // only pay for a unit actually removed
+    const price = o.price; if (!econ.take(drug, 1)) return;   // only pay for a unit actually removed
+    const was = ped.regular;
     if (econ.recordSale) econ.recordSale(drug, 1);
     CBZ.city.addCash(price); CBZ.city.addRespect(1);
     g.cityDrugSales = (g.cityDrugSales || 0) + 1;
@@ -1049,46 +1050,52 @@
     // satisfy the buyer's craving (the NPC need system) so they walk off content
     // instead of immediately hunting another fix; release them from seeking you.
     if (ped._needs) ped._needs.high = Math.min(1, (ped._needs.high || 0.3) + 0.6 + (drug === "Meth" ? 0.2 : 0));
-    ped.seekPlayer = false;
     // a player sale on YOUR turf banks promotion currency for your own gang
     if (CBZ.cityPlayerGangExists && CBZ.cityPlayerGangExists() && g.playerGang) {
       g.playerGang.treasury = (g.playerGang.treasury || 0) + Math.round(price * 0.2);
     }
     if (CBZ.sfx) CBZ.sfx("coin");
-    CBZ.city.note("Sold " + drug + " to " + ped.name + " for $" + price + (turf.where === "home" ? " (your turf)" : "") + ".", 1.8);
+    if (!goods().length) tellSource(ped, "Was that your last?"); else buyerSays(ped, was ? "Same again. Good." : ped.regular ? "You here tomorrow?" : pick(["Alright.", "Never saw you.", "Cheers."]));
   };
 
-  // dealer dashboard line for interact/HUD prompts
-  CBZ.cityDealerStatus = function () {
-    const econ = CBZ.cityEcon, inv = g.cityInv || {};
-    let units = 0; for (const d of DRUGS) units += (inv[d] || 0);
-    const cust = regulars().length;
-    const best = econ.bestMarket ? econ.bestMarket(pick(DRUGS)) : null;
-    const district = econ.playerDistrict ? econ.playerDistrict() : null;
-    return { units, customers: cust, sales: g.cityDrugSales || 0, best, posted: !!g.cityPostedUp, district };
-  };
-
-  // ---- POST UP: hold a corner like a real street dealer. While posted, nearby
-  // addicts — your regulars AND any ped with a live craving (the NPC need
-  // system in aigoals) — walk straight up to you to score. Stop moving much
-  // and the trade comes to you; the better your block's demand, the more buyers
-  // drift over. (GTA San Andreas crack-corner / GTA Online street-dealer vibe.)
-  CBZ.cityPostUp = function () {
-    if (g.career !== "dealer") { CBZ.city.note("Start dealing first, cop product at the trap house.", 2.0); return false; }
-    g.cityPostedUp = !g.cityPostedUp;
-    if (g.cityPostedUp) {
-      g.cityPostX = CBZ.player.pos.x; g.cityPostZ = CBZ.player.pos.z;
-      const econ = CBZ.cityEcon;
-      const dn = econ && econ.districtName ? econ.districtName(econ.playerDistrict ? econ.playerDistrict() : null) : "this block";
-      CBZ.city.note("Posted up on " + dn + ". Word's out, buyers will come to you. · I deal", 2.8);
-    } else {
-      CBZ.city.note("Off the corner. You're moving again.", 1.6);
-      // release any seekers so they get on with their own lives
-      for (const p of (CBZ.cityPeds || [])) if (p.seekPlayer) { p.seekPlayer = false; }
+  /* A CORNER. Whoever has something in his pocket and stays on one spot of the street is found: one at a time they come from round about,
+     stop before him and ask, and Sell is by his thumb. ("Work a corner" at the trap house switched on a mode whose button had gone: he
+     stood there till dark and nobody came.) A regular comes back by himself, and asks also when there is nothing. */
+  const COR = { x: 0, z: 0, t: 0, next: 6, p: null, ph: "", pt: 0, go: 0, day: -1 };
+  let shoeP = null, shoeT = 0, shoeC = 0;
+  function letGo(line) { const p = COR.p; COR.p = null; if (!p) return; p._part = null; if (p.dead) return; if (line) { buyerSays(p, line); p._noT = CBZ.now + 300000; } if (!p.rage) { CBZ.cityErrand.free(p); p.pause = 0; } p.reUpT = p.regular ? CBZ.now + (90 + rng() * 120) * 1000 : p.reUpT; }
+  function buyer(n) {
+    const P = CBZ.player.pos; let b = null, bs = -1e9;
+    for (const p of CBZ.cityPeds || []) {
+      if (!p || p.dead || p.child || p.vendor || p.gang || p.kind !== "civilian" || p.companion || p.controlled || p.recruited || p.inCar || p.culled || p._part || p._post || p.staffPost || p.organization || p.guard || p.rage || p.surrender || p.restraint || p.ko > 0 || p.state === "flee" || p.state === "fight" || !p.pos || Math.abs((p.pos.y || 0) - P.y) > 1.6) continue;
+      const d = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (d < 9 || d > 85 || p.boughtT && CBZ.now - p.boughtT < 150000 || p._noT > CBZ.now) continue; if (!n && !(p.regular && CBZ.now >= (p.reUpT || 0))) continue; if (CBZ.cityIsChild && CBZ.cityIsChild(p)) continue;
+      const s = (p.regular && CBZ.now >= (p.reUpT || 0) ? 60 : 0) + (p.drugUser ? 40 : 0) - (p.affluent ? 40 : 0) - (p._needs ? p._needs.high : 0.5) * 20 - d * 0.4 + rng() * 24; if (s > bs) { bs = s; b = p; }
     }
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    return g.cityPostedUp;
-  };
+    return b;
+  }
+  function corner(dt) {
+    const me = CBZ.player, P = me && me.pos, E = CBZ.cityErrand, K = CBZ.cityFirstKit; if (!P || !E || !K) return; const n = g.career === "dealer" ? goods().length : 0;
+    if (Math.hypot(P.x - COR.x, P.z - COR.z) > 9 || me.driving) { COR.x = P.x; COR.z = P.z; COR.t = 0; } COR.t += dt;
+    const p = COR.p;
+    if (p) {
+      COR.pt += dt; const D = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (K.gone(p) || p.rage || p.surrender || p.alarmed > 0 || p.state === "flee" && !p.controlled) { letGo(); return; }
+      if (COR.ph === "come") { if (D > 100 || COR.pt > 75 || me.driving || (g.wanted | 0) > 1) { letGo(); return; } if (D < 2.4) { E.stand(p); COR.ph = "ask"; COR.pt = 0; const got = goods().length; if (got) buyerSays(p, p.regular ? "Same as last time?" : pick(["You got something?", "You selling?", "Somebody said you've got something."])); else { tellSource(p, "Nothing on you?"); COR.ph = "bye"; } return; } if ((COR.go -= dt) <= 0) { COR.go = 0.7; E.go(p, P.x, P.z); } return; }
+      if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, P.x, P.z, 1); if (COR.ph === "ask" && p.boughtT && CBZ.now - p.boughtT < 2500) { COR.ph = "bye"; COR.pt = 0; }
+      if (COR.ph === "bye" ? COR.pt > 2.4 : COR.pt > 16 || D > 7) letGo(COR.ph === "bye" ? "" : "Forget it."); return;
+    }
+    if (g.career !== "dealer" || COR.t < 14 || (COR.next -= dt) > 0 || (g.wanted | 0) > 0 || !K.free() || !K.outside()) return;
+    const h = CBZ.cityHour ? CBZ.cityHour() : 15, late = h >= 18 || h < 3; COR.next = (late ? 9 : 15) + rng() * (late ? 12 : 20); if (!n && COR.day === (CBZ.dayCount ? CBZ.dayCount() | 0 : 0)) return;
+    const q = buyer(n); if (!q) return; if (!n) COR.day = CBZ.dayCount ? CBZ.dayCount() | 0 : 0; COR.p = q; COR.ph = "come"; COR.pt = 0; COR.go = 0; q._part = "buyer";
+  }
+  // he looks at your shoes: whoever would ring them, while he stands before somebody who has something to sell
+  function shoes(dt) {
+    if ((shoeT -= dt) <= 0) { shoeT = 0.5; let b = null, bd = 5; if (g.career === "dealer" && goods().length) { const P = CBZ.player.pos; for (const p of CBZ.cityPeds || []) { if (!p || p.dead || p.vendor || p.gang || p.kind !== "civilian" || !p.pos || p.rage) continue; const d = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (d < bd && rings(p)) { bd = d; b = p; } } if (COR.p && COR.ph === "ask") b = rings(COR.p) ? COR.p : null; }       // (the one who stands before him, not whoever goes by)
+      if (shoeP && shoeP !== b && shoeP.char && shoeP.char.head) shoeP.char.head.rotation.x = 0; if (b !== shoeP) shoeC = 0; shoeP = b; }
+    const h = shoeP && shoeP.char && shoeP.char.head; if (!h) return; shoeC += dt; const c = shoeC % 2.6, k = c < 1.3 ? Math.sin(Math.min(1, c / 1.3) * Math.PI) : 0; h.rotation.x = 0.62 * Math.min(1, k * 1.6);
+  }
+  let corT = 0;
+  CBZ.onUpdate(60.4, function (dt) { if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return; shoes(dt); bagHand(); if ((corT += dt) >= 0.25) { corner(corT); corT = 0; } });
+  CBZ.cityCornerState = function () { return { on: COR.t >= 14, who: COR.p, ph: COR.ph, next: COR.next }; };      // (a read, for tools)
 
   /* THE HIRE LANDS. Whether somebody says yes is not decided here: a stranger
      is asked, and answers by who he is (city/playergang.js THE ASK); a man
@@ -1206,37 +1213,49 @@
 
   // per-frame progress for a DEAD-DROP run. The chain the fence buys: get to
   // the FOOT of the way up (lift lobby / fire-escape flight), make the roof
-  // point, make the drop (instant: no "Working the drop... Ns" wait for
-  // tucking a package behind a vent) — and on a retrieve, walk the package back
-  // down to the fence. Carrying for a fence demands a LOW PROFILE: spike to
-  // 4 stars and the deal is off (same heat rule the smuggle run lives by).
+  // point, leave it there or take it from there, and in that case bring it to
+  // the man who wants it. The hands are his own: the word is by his thumb (above).
+  // Carrying for somebody demands a LOW PROFILE: spike to 4 stars and the deal
+  // is off (same heat rule the smuggle run lives by).
   function deadDropTick(j, P, dt) {
     const r = j.roof;
-    if ((g.wanted | 0) >= 4) { failJob("too hot, the fence called it off"); return; }
+    if ((g.wanted | 0) >= 4) { failJob("Half the police of this town are after you. Throw it away and forget my name."); return; }
     if (j.stage === "foot") {
       if (Math.hypot(P.x - r.foot.x, P.z - r.foot.z) < 5) {
         j.stage = "roof";
         makeBeacon(r.drop.x, r.drop.z, 0xc792ea, r.drop.y);
-        CBZ.city.note((r.via === "lift" ? "Ride the lift up" : "Take the fire escape up") + " · the drop point's on the roof.", 2.4);
-      }
-    } else if (j.stage === "roof") {
-      const onSpot = Math.abs(CBZ.player.pos.y - r.drop.y) < 2.5 && Math.hypot(P.x - r.drop.x, P.z - r.drop.z) < 2.6;
-      if (onSpot) {
-        if (j.place) {
-          CBZ.city.note("Package tucked in behind the vents. Nobody on the street saw a thing.", 2.2);
-          finishJob((g.wanted | 0) === 0 ? 60 : 0);   // a clean, unseen drop earns the quiet bonus
-        } else {
-          j.stage = "fence";
-          makeBeacon(j.fence.x, j.fence.z, 0x7ed957);
-          CBZ.city.note("Got the package, get back down and walk it to the fence.", 2.4);
-        }
-      }
-    } else { // fence: hand the lifted package over
-      if (Math.hypot(P.x - j.fence.x, P.z - j.fence.z) < 4) {
-        CBZ.city.note("The fence pockets it and peels off your cut.", 2.0);
-        finishJob((g.wanted | 0) === 0 ? 60 : 0);
+        fromSet(j, (r.via === "lift" ? "The lift goes up to the roof." : "Take the fire escape, all the way.") + (j.place ? " Leave it behind the vents." : " It's behind the vents."));
       }
     }
+  }
+
+  /* THE TWO WHO GET IN. ("Crew's in! Lose the cops to get paid.": there was nobody in the car.) They are in the shop until he stands before it;
+     they come out running, the alarm goes, they get in where there is a seat, and when it is quiet they get out again and go. */
+  function getawayTick(j, dt) {
+    const K = CBZ.cityFirstKit, P = CBZ.player, D = Math.hypot(P.pos.x - j.rdv.x, P.pos.z - j.rdv.z), car = P.driving && P._vehicle, slow = !car || Math.abs(car.v || car.speed || 0) < 2.2, w = K && K.doorway(j.lot);
+    if (!K || !w) { failJob("They changed their minds. Forget it."); return; }
+    const M = j.men = j.men || [], live = M.filter((p) => !K.gone(p)), say = (l) => { const p = live.find((q) => !q.rage); if (p) K.say(p, l, 2.6); }, end = (why) => { for (const p of live) { if (p._cbzSeat) CBZ.followerOrder(p, "alight", {}); K.off(p); } failJob(why); };
+    if (j.phase === "drive") {
+      j.t -= dt; if (j.t <= 0) { end("Where were you? They walked home, with the police behind them."); return; }
+      if (!M.length && D < 60 && !((j._tryT = (j._tryT || 0) - dt) > 0) && (j._tryT = 2)) for (let i = 0; i < 2; i++) { const p = K.person({ x: w.inside.x + (i ? 0.7 : -0.7) * w.nz, z: w.inside.z + (i ? 0.7 : -0.7) * w.nx, y: w.inside.y }, { k: "getaway" + i, seed: "getaway:" + Math.round(j.rdv.x) + ":" + i + ":" + (g.cityJobsDone | 0), aggr: 0.6, hp: 130 }); if (p) { p._part = "getaway"; M.push(p); } }
+      if (car && D < 15 && slow && M.length) {
+        j.phase = "in"; j.t = 26; const v = j.lot.building.vendor; if (v && !v.dead) { v.alarmed = 6; v.fear = Math.min(10, (v.fear || 0) + 5); }
+        for (const p of live) p._via = { x: w.out.x, z: w.out.z, t: 0 }; if (CBZ.cityAlarm) CBZ.cityAlarm(w.out.x, w.out.z, 24, 1, live[0]);
+      } else if (!car && D < 9 && !j._foot) { j._foot = true; fromSet(j, "On foot? Get a car. With doors."); }
+      return;
+    }
+    if (j.phase === "in") {
+      j.t -= dt; let sat = 0; for (const p of live) { if (p._cbzSeat) { sat++; continue; } if (p._cbzArc) continue; if (p._via) { K.going(p, w.out, dt); continue; } if (!car) continue; if ((p._goT = (p._goT || 0) - dt) <= 0) { p._goT = 0.8; if (!CBZ.followerOrder(p, "board", { veh: car, role: "crew", run: true })) { if (p._cbzNoSeat > 0 && !j._seat) { j._seat = true; K.say(p, "Where am I supposed to sit?", 2.6); } CBZ.cityErrand.go(p, P.pos.x, P.pos.z, true); } } }
+      if (sat && (sat === live.length || j.t < 8)) {
+        j.phase = "escape"; j.t = 0; markGone(); say("Go! Go!"); if (CBZ.cityCrime) CBZ.cityCrime(120, { x: P.pos.x, z: P.pos.z, type: "robbery" }); for (const p of live) if (!p._cbzSeat) K.off(p);
+      } else if (j.t <= 0 || !live.length) end(live.length ? "They ran. You were no use to them." : "They're dead, both of them. What did you do?");
+      return;
+    }
+    // (the law is off his back, or he has come far enough that nobody looks for him: they want to get out where he stops)
+    j.t += dt; const rode = live.filter((p) => p._cbzSeat); if (!live.length) { failJob("Neither of them got home. There's nobody left to pay you."); return; }
+    if ((g.wanted | 0) > 0 || j.t < 12) return; if (!j._out) { j._out = 1; say("They've lost us. Stop somewhere, we'll walk."); }
+    if (car && !slow) return; for (const p of rode) CBZ.followerOrder(p, "alight", {}); if (j._out === 1) { j._out = 2; j.t = 12; return; }
+    if (j.t < 14.5) return; for (const p of live) { p._part = null; K.off(p); } finishJob(0);
   }
 
   CBZ.cityCareersReset = function () {
@@ -1247,8 +1266,8 @@
     g.cityGangJobsDone = g.cityGangJobsDone || 0;   // crew-contract CV persists too
     g.citySecurityShifts = g.citySecurityShifts || 0;   // legit-job rank ladder CV persists too
     g.cityCustomers = 0; g.cityDrugSales = g.cityDrugSales || 0;
-    g.cityPostedUp = false; g.cityPostX = 0; g.cityPostZ = 0;
-    for (const p of (CBZ.cityPeds || [])) { p.regular = false; p.reUpT = 0; p.loyalty = 0; p.seekPlayer = false; }
+    letGo(); COR.t = 0; COR.next = 6; bagTo(null);
+    for (const p of (CBZ.cityPeds || [])) { p.regular = false; p.reUpT = 0; p.loyalty = 0; }
     if (CBZ.cityPlayerGangReset) CBZ.cityPlayerGangReset();
     if (CBZ.cityStoryReset) CBZ.cityStoryReset();
   };
@@ -1263,16 +1282,16 @@
         if (j.targets && j.targets.length) {
           // multi-target sweep: retarget the beacon to the next live mark
           j.targets = j.targets.filter((t) => t && !t.dead);
-          if (!j.targets.length) { CBZ.city.note("Sweep complete.", 1.6); finishJob(); }
+          if (!j.targets.length) finishJob(0, "All of them? I heard. We never spoke.");
           else moveMark(j.targets[0]);
         } else if (j.target) {
           if (!j.target.dead) moveMark(j.target);
-          if (j.target.dead) { CBZ.city.note("Contract complete.", 1.6); finishJob(); }
+          if (j.target.dead) finishJob();
         }
       } else if (j.type === "delivery" && j.dest) {
         const c = j.crate, at = c && !c.carried ? c : P;
-        if (c && c.dead) { CBZ.city.note("The parcel is gone. So is the job.", 2.4); g.cityJob = null; clearBeacon(); }
-        else if (Math.hypot(at.x - j.dest.x, at.z - j.dest.z) < 4 && !(c && (c.car || c.air))) { CBZ.city.note("Package delivered.", 1.6); if (c) CBZ.loads.gone(c); finishJob(CBZ.player.driving ? 80 : 0); }
+        if (c && c.dead) failJob("It's gone? Then so is the money.");
+        else if (Math.hypot(at.x - j.dest.x, at.z - j.dest.z) < 4 && !(c && (c.car || c.air))) { if (c) CBZ.loads.gone(c); else bagTo({ x: j.dest.x, z: j.dest.z }); finishJob(CBZ.player.driving ? 80 : 0); }
       } else if (j.type === "heist" && j.lot) {
         // "Knock over <place>" is done when money has left that place by your
         // hand since you took the job: its register at gunpoint, the drawer
@@ -1281,34 +1300,12 @@
         // so there is no second way to finish this and no way to fake it.
         const n = (CBZ.cityStickup && CBZ.cityStickup.hits) ? CBZ.cityStickup.hits(j.lot) : 0;
         if (j._robBase === undefined) j._robBase = n;            // baseline at activation: only a fresh one counts
-        if (n > j._robBase) { CBZ.city.note("That's " + ((j.lot.building && j.lot.building.name) || "the place") + " done.", 1.8); finishJob(); }
+        if (n > j._robBase) finishJob();
       } else if (j.type === "smuggle") {
-        if (!j.got) {
-          if (Math.hypot(P.x - j.pickup.x, P.z - j.pickup.z) < 4) {
-            j.got = true; makeBeacon(j.dest.x, j.dest.z, 0x7ed957);
-            CBZ.city.note("Stash secured. Run it to the drop, keep it clean.", 2.4);
-          }
-        } else {
-          // wanted heat while carrying corrupts the load; lose it if it spikes
-          if ((g.wanted | 0) >= 4) { failJob("the cops smelled the stash"); }
-          else if (Math.hypot(P.x - j.dest.x, P.z - j.dest.z) < 4) { CBZ.city.note("Stash dropped, clean run.", 1.6); finishJob(CBZ.player.driving && (g.wanted | 0) === 0 ? 120 : 0); }
-        }
+        // wanted heat while carrying corrupts the load; lose it if it spikes (taking it and leaving it: the word by his thumb, above)
+        if (j.got && (g.wanted | 0) >= 4) failJob("Half the police of this town are after you. Throw it away and forget my name.");
       } else if (j.type === "getaway") {
-        if (j.phase === "drive") {
-          j.t -= dt;
-          if (j.t <= 0) { failJob("you missed the pickup window"); }
-          else if (CBZ.player.driving && Math.hypot(P.x - j.rdv.x, P.z - j.rdv.z) < 6) {
-            // the rendezvous is behind you and the next leg has no location —
-            // drop the mark WITHOUT dropping the job (see markGone).
-            j.phase = "escape"; markGone();
-            // pulling the job draws heat — now SHAKE it to get paid
-            if (CBZ.cityCrime) CBZ.cityCrime(120, { x: P.x, z: P.z, type: "robbery" });
-            CBZ.city.note("Crew's in! Lose the cops to get paid.", 2.6);
-          }
-        } else { // escape: clear your stars while staying in a car
-          if (!CBZ.player.driving) { /* bailing on foot is risky but allowed */ }
-          if ((g.wanted | 0) === 0) { CBZ.city.note("Clean getaway.", 1.6); finishJob(CBZ.player.driving ? 100 : 0); }
-        }
+        getawayTick(j, dt);
       } else if (j.type === "deaddrop") {
         deadDropTick(j, P, dt);
       } else if (j.type === "protection" && j.lot) {
@@ -1320,10 +1317,10 @@
             const ped = j.lot.building.vendor;
             if (ped) { ped.alarmed = 6; ped.fear = Math.min(10, (ped.fear || 0) + 4); }
             if (CBZ.cityCrime) CBZ.cityCrime(40, { x: d.x, z: d.z, type: "robbery" });
-            CBZ.city.note("They balked, lean harder (rob the place) to collect.", 2.6);
+            if (ped && CBZ.citySay) CBZ.citySay(ped, "He can come and ask me himself. I'm not paying.", "#cfe6ff", 3); else fromSet(j, "He won't pay? Then take it out of his till.");
             j.type = "heist"; // resolve via the register being cleared
           } else {
-            CBZ.city.note("Envelope collected. The boss is pleased.", 1.8);
+            const ped = j.lot.building.vendor; if (ped && !ped.dead && CBZ.citySay) CBZ.citySay(ped, "Here. Tell him that's all there is.", "#cfe6ff", 3);
             finishJob();
           }
         }
@@ -1352,7 +1349,7 @@
           const q = crew[0];
           if (CBZ.cityDismiss) CBZ.cityDismiss(q, { line: "No pay, no work. I'm out." });
           else { q.companion = false; q.recruited = false; q.faction = null; if (q.gang === "player") q.gang = null; g.cityCrew = Math.max(0, (g.cityCrew || 0) - 1); }
-          CBZ.city.note("Couldn't make payroll · " + q.name + " walked off.", 2.6);
+          const bye = "You can't pay me. I'm going."; if (!(CBZ.citySay && Math.hypot(q.pos.x - CBZ.player.pos.x, q.pos.z - CBZ.player.pos.z) < 20 && CBZ.citySay(q, bye, "#ffffff", 3)) && CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: q.name || "Somebody", text: bye, priority: 2 });
         }
       }
       if (g.career === "security") {
@@ -1375,52 +1372,13 @@
           }
         } else {
           g.career = null; g.citySecurityShifts = 0;   // busted record — back to the bottom if rehired
-          CBZ.city.note("Security: you went wanted, you're FIRED.", 2.2);
+          CBZ.city.note("The police were here asking about you. Hand your things in. You don't work for us any more.", 3, { from: "Payroll", app: "bank" });
         }
       }
       // CUSTOMER BASE + WALK-UP DEMAND: regulars who are due to re-up seek YOU
       // out, and — when you're POSTED UP on a corner — fresh addicts with a live
       // craving (the NPC need system) drift over to score too. Either way the
       // deal comes to you, passive street demand that scales with your base and
-      // the block's appetite. (GTA street-dealer corner economics.)
-      if (g.career === "dealer") {
-        const inv = g.cityInv || {}; let units = 0; for (const d of DRUGS) units += (inv[d] || 0);
-        const px = CBZ.player.pos.x, pz = CBZ.player.pos.z;
-        // if you've wandered off your posted corner, you're effectively unposted
-        if (g.cityPostedUp && (Math.abs(px - (g.cityPostX || px)) > 14 || Math.abs(pz - (g.cityPostZ || pz)) > 14)) {
-          g.cityPostX = px; g.cityPostZ = pz; // re-anchor to where you stopped
-        }
-        let seekers = 0;
-        // 1) regulars re-upping (works whether or not you're posted)
-        const reg = regulars();
-        for (const p of reg) {
-          if (p.reUpT && CBZ.now >= p.reUpT) {
-            const dx = p.pos.x - px, dz = p.pos.z - pz;
-            const near = (dx * dx + dz * dz) < (60 * 60);
-            if (near && units > 0 && !p.rage && p.state !== "flee" && !p.surrender) { sendPedTo(p, px, pz); p.seekPlayer = true; seekers++; }
-            else if (!near) { p.reUpT = CBZ.now + 25000; } // ms: check back later
-          }
-        }
-        // 2) posted-up walk-up trade: nearby craving addicts come find you. The
-        // hotter the block's demand for what you carry, the more drift over.
-        if (g.cityPostedUp && units > 0) {
-          const econ = CBZ.cityEcon;
-          const demand = econ && econ.streetPrice ? Math.min(1.6, econ.streetPrice(DRUGS[0]) / 60) : 1;
-          let drawn = 0, cap = 2 + Math.round(demand);   // a small, believable trickle
-          for (const p of CBZ.cityPeds) {
-            if (drawn >= cap) break;
-            if (p.dead || p.vendor || p.companion || p.controlled || p.recruited || p.seekPlayer) continue;
-            if (!p.drugUser || p.rage || p.surrender || p.state === "flee") continue;
-            const crave = p._needs ? p._needs.high : 0.3;     // a real craving from aigoals
-            if (crave > 0.45) continue;                       // only the jonesing come over
-            const dx = p.pos.x - px, dz = p.pos.z - pz;
-            if ((dx * dx + dz * dz) > (45 * 45)) continue;     // within a block
-            sendPedTo(p, px, pz); p.seekPlayer = true; drawn++;
-          }
-          seekers += drawn;
-        }
-        if (seekers > 0 && units > 0) CBZ.city.note(seekers + " buyer" + (seekers > 1 ? "s are" : " is") + " coming to score. · I deal", 1.8);
-      }
       // banked cash earns a little interest (the safe, slow way to grow money)
       if ((g.cityBank || 0) > 0 && E.bankRate) { const gain = Math.floor(g.cityBank * E.bankRate * (E.payTick || 6)); if (gain > 0) { g.cityBank += gain; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); } }
     }

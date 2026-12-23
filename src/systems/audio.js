@@ -30,24 +30,9 @@
    Distant fire (>60u) prefers guns/distant.m4a through the far-field
    muffle+slap-echo bus, so far gang wars read as ambience.
 
-   CAR ENGINE V2 (CBZ.carAudio): when car/idle.m4a + car/rev.m4a are
-   loaded, the motor is a TWO-LOOP CROSSFADER — both loops always
-   running, playbackRate riding the revs (~±20%), an equal-power
-   crossfade between them by RPM, plus a filtered-noise intake layer on
-   throttle (how real racing games fake engines; works with any decent
-   loop). Synth fallback is a PULSE-TRAIN engine: a pulse oscillator at
-   the actual cylinder-firing rate (RPM/60 * cyl/2 Hz) shaped through
-   two resonant bandpass formants (exhaust ~90-180Hz, body ~300-600Hz)
-   + intake noise — combustion is PULSES, not tones, which is why this
-   reads as an engine where the saw stack never did. Five flavors kept
-   (sports=higher formants/faster response, truck=lower/slower, bike=
-   single-cylinder thump at half rate). Gear-step pitch drops + the
-   clutch-cut dip kept; update() signature + the 0.4s watchdog kept.
-   Screech prefers car/screech.m4a (rate tracks slip); the synth
-   fallback is gated to CHIRP at slip onset instead of droning.
-   Ignition = car/start.m4a (synth starter-whirr fallback). Horn =
-   car/horn.m4a (else a dual-tone 440+554Hz square — real horns are
-   two notes) via sfx("horn").
+   Horn = car/horn.m4a (else a dual-tone 440+554Hz square — real horns are
+   two notes) via sfx("horn"). Engines, tyres, wind, crashes and passing
+   cars are systems/carsound.js.
 ============================================================ */
 (function () {
   "use strict";
@@ -265,12 +250,7 @@
     "gun.lmg":      A + "guns/lmg.m4a",
     "gun.distant":  A + "guns/distant.m4a",   // far muffled gunfire (far-field bus)
     "gun.tail":     A + "guns/tail.m4a",      // urban gunshot echo tail
-    "car.idle":     A + "car/idle.m4a",       // loopable engine idle
-    "car.rev":      A + "car/rev.m4a",        // loopable mid-high RPM
-    "car.start":    A + "car/start.m4a",      // ignition
-    "car.screech":  A + "car/screech.m4a",    // tire squeal (loop)
     "car.horn":     A + "car/horn.m4a",
-    "car.skid_stop": A + "car/skid_stop.m4a",
   };
   const samples = new Map(); // short key -> AudioBuffer (only successful loads)
   const sampleTried = new Set();
@@ -449,6 +429,11 @@
       part([K + "clothBelt.m4a", K + "beltHandle1.m4a"], 0.047, 0.94, 1.06, 0.08),
     ], 0.26),
     rack: fx([K + "metalLatch.m4a", O + "sfx100v2_metal_04.m4a", O + "sfx100v2_switch_02.m4a"], 0.11, 0.15), // 80 dB
+    // the bang in a crash (systems/carsound.js crash lays the rest round it): a wing, a door, a bumper bar. 110 dB
+    car_metal: layers([
+      part([K + "impactMetal_heavy_000.m4a", K + "impactMetal_heavy_001.m4a", O + "sfx100v2_metal_hit_01.m4a", O + "sfx100v2_metal_hit_02.m4a"], 0.40, 0.92, 1.08),
+      part([K + "impactMetal_medium_000.m4a", K + "impactMetal_medium_001.m4a"], 0.20, 0.72, 0.9, 0.05),
+    ], 0.08),
     shell: fx([K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a", O + "sfx100v2_metal_03.m4a"], 0.082, 0.035), // 60 dB
     switch: layers([
       part([K + "switch_001.m4a", K + "switch_002.m4a", K + "switch_003.m4a"], 0.068, 0.96, 1.08), // 50 dB
@@ -459,7 +444,36 @@
     // event in the world — 55 dB is a desk bell across a room.
     win: fx([R + "jingle3.mp3", R + "chime1.mp3", R + "chime2.mp3"], 0.095, 0.5), // 55 dB
     doorbell: fx([R + "chime1.mp3", R + "chime2.mp3"], 0.072, 1.2), // 50 dB, behind somebody's door (city/plots.js)
-    shopalarm: fx([R + "alarm4.mp3"], 0.16, 2.4),                    // the box over a shop's door, once somebody has broken in (city/shopnight.js): placed, never global
+    // the box over a shop's door, once somebody has robbed or broken in (city/shopnight.js, keepers.js, gunstore.js, jewelry.js):
+    // placed at the shop, never global. The recording is a tone at full scale for two seconds, 28 dB denser than a punch, so it
+    // sits well under its peak on the scale above.
+    shopalarm: fx([R + "alarm4.mp3"], 0.075, 2.4),
+    // the same bell inside a building that has one (games/police.js: the arch at the door, the desk)
+    alarm: fx([R + "alarm4.mp3"], 0.055, 2.4),
+    /* NAMES THAT WERE ASKED FOR AND WERE NOT HERE. sfx() says "unmapped" on the console and plays nothing: a crash, a splash, a
+       welder's hiss, the thud of a bag, a beeping charge were silent in twelve files. (tools: compare every quoted name in src
+       with these keys.) */
+    click: fx([R + "click6.mp3", R + "click7.mp3"], 0.062, 0.05),                              // 50 dB
+    cloth: fx([K + "cloth1.m4a", K + "cloth2.m4a"], 0.07, 0.08),                               // 40 dB
+    paper: layers([part([K + "cloth1.m4a", K + "cloth2.m4a"], 0.05, 1.5, 1.8, 0, { hp: 1800 })], 0.08),      // 35 dB
+    thud: layers([part([W + "thud_real.m4a"], 0.12, 0.82, 0.98, 0, { lp: 1400 })], 0.05),      // 75 dB
+    land: layers([
+      part([W + "thud_real.m4a"], 0.13, 0.74, 0.86, 0, { lp: 900, bass: 3 }),                  // 75 dB: two feet and a man's weight
+      part([K + "cloth2.m4a"], 0.05, 0.9, 1.0, 0.03),
+    ], 0.2),
+    metal_hit: fx([K + "impactMetal_medium_000.m4a", K + "impactMetal_medium_001.m4a", O + "sfx100v2_metal_hit_01.m4a"], 0.15, 0.06),  // 90 dB
+    crash: layers([
+      part([K + "impactMetal_heavy_000.m4a", K + "impactMetal_heavy_001.m4a"], 0.22, 0.72, 0.86),              // 105 dB
+      part([W + "thud_real.m4a"], 0.22, 0.62, 0.74, 0, { lp: 420, bass: 5 }),
+      part([K + "impactGlass_medium_000.m4a", K + "impactGlass_medium_001.m4a"], 0.12, 0.86, 1.0, 0.05),
+    ], 0.12),
+    steam: layers([part([O + "sfx100v2_air_03.m4a", O + "sfx100v2_air_02.m4a"], 0.11, 1.15, 1.35, 0, { hp: 1100 })], 0.12),       // 75 dB
+    splash: layers([part([R + "splash1.mp3"], 0.18, 0.92, 1.08)], 0.12),                       // 80 dB
+    blip: fx([K + "confirmation_001.m4a"], 0.04, 0.1),                                         // 55 dB: a pump's counter, a charge
+    engineOff: layers([
+      part([W + "thud_real.m4a"], 0.09, 0.62, 0.70, 0, { lp: 320, bass: 4 }),                  // 70 dB: it shakes itself still
+      part([K + "metalLatch.m4a"], 0.03, 0.72, 0.80, 0.14),
+    ], 0.4),
 
     thunder: fx([O + "sfx100v2_thunder_01.m4a"], 0.46, 0.8),           // 120 dB
     /* A STRIKE YOU ARE STANDING NEXT TO. `thunder` is the same energy heard
@@ -689,6 +703,7 @@
     loopBus = ctx.createGain(); loopBus.gain.value = 0.72; loopBus.connect(pressureFilter);
     warmAudioCache();
     loadSamples();
+    if (CBZ.carAudio && CBZ.carAudio.ready) setTimeout(CBZ.carAudio.ready, 0);
     updateWorldLoops();
   }
 
@@ -983,247 +998,7 @@
     return src;
   }
 
-  // ============================================================
-  //  CAR ENGINE V2 + TYRE SCREECH (CBZ.carAudio)
-  //  city/vehicles.js feeds update(rev, throttle, skid, flavor, shifted)
-  //  every driven frame. One persistent rig (built on enter, torn down on
-  //  exit/watchdog) — never per-frame node churn.
-  //  Two builds, chosen at key-on by what loaded:
-  //   sample = idle+rev loop crossfader (see header)  |  synth = pulse-train
-  // ============================================================
-  // Per-flavor voicing:
-  //   idleRPM/maxRPM = the rev band rev∈[0..1.15] maps onto
-  //   cyl   = cylinders; synth firing rate = RPM/60 * cyl/2 (4-stroke).
-  //           bike cyl=1 -> the half-rate single-cylinder potato-potato
-  //   ex/body = exhaust + body formant centers (Hz); q1/q2 their resonance
-  //   resp  = response time-constant (sports snaps, truck lumbers)
-  //   rate  = sample-mode base playbackRate (bike spins the loops up,
-  //           truck drags them down — one pair of loops, five motors)
-  //   intake= throttle-gated filtered-noise level; vol = presence
-  const ENGINES = {
-    sports: { idleRPM: 950, maxRPM: 8400, cyl: 8, vol: 0.26, ex: 165, body: 560, q1: 3.2, q2: 2.4, resp: 0.035, rate: 1.16, intake: 0.5 },
-    v12:    { idleRPM: 1050, maxRPM: 9000, cyl: 12, vol: 0.28, ex: 205, body: 720, q1: 3.0, q2: 2.7, resp: 0.026, rate: 1.32, intake: 0.62 },     // twelve small ones: high, smooth, and all lungs
-    limo:   { idleRPM: 580, maxRPM: 5800, cyl: 8, vol: 0.12, ex: 84, body: 290, q1: 2.4, q2: 1.6, resp: 0.075, rate: 0.84, intake: 0.16 },     // eight big ones behind three walls: one hears the tyres first
-    hyper:  { idleRPM: 1100, maxRPM: 9600, cyl: 12, vol: 0.31, ex: 240, body: 840, q1: 2.7, q2: 3.0, resp: 0.020, rate: 1.44, intake: 0.80 },     // the Saetta: a hand behind one's ears, with nothing between but glass
-    hush:   { idleRPM: 520, maxRPM: 5400, cyl: 12, vol: 0.075, ex: 70, body: 230, q1: 1.9, q2: 1.3, resp: 0.090, rate: 0.76, intake: 0.08 },      // the Obelisk: one looks at the needle to know that it runs
-    spyder: { idleRPM: 900, maxRPM: 7600, cyl: 12, vol: 0.30, ex: 185, body: 610, q1: 3.6, q2: 3.2, resp: 0.034, rate: 1.22, intake: 0.90 },     // the Lido: a dozen brass trumpets under a thin lid, and no roof
-    massif: { idleRPM: 650, maxRPM: 6600, cyl: 8, vol: 0.30, ex: 98, body: 330, q1: 4.0, q2: 2.3, resp: 0.055, rate: 0.88, intake: 0.34 },        // the Massiv: out of both flanks, under the doors
-    muscle: { idleRPM: 720, maxRPM: 6200, cyl: 8, vol: 0.32, ex: 105, body: 360, q1: 3.6, q2: 2.2, resp: 0.06, rate: 0.92, intake: 0.4 },
-    sedan:  { idleRPM: 820, maxRPM: 6000, cyl: 4, vol: 0.2, ex: 130, body: 430, q1: 3.0, q2: 2.0, resp: 0.05, rate: 1.0, intake: 0.35 },
-    truck:  { idleRPM: 620, maxRPM: 4200, cyl: 8, vol: 0.32, ex: 88, body: 300, q1: 3.8, q2: 2.2, resp: 0.085, rate: 0.8, intake: 0.45 },
-    bike:   { idleRPM: 1150, maxRPM: 9800, cyl: 1, vol: 0.24, ex: 175, body: 600, q1: 3.0, q2: 2.0, resp: 0.03, rate: 1.34, intake: 0.55 },
-  };
-  // pulse-train waveshaper curve, built once: a saw in, a ~9%-duty pulse out
-  // (mostly -0.1 so the cycle is near zero-mean -> no DC thud into the filters)
-  let _pulseCurve = null;
-  function pulseCurve() {
-    if (_pulseCurve) return _pulseCurve;
-    const N = 2048;
-    _pulseCurve = new Float32Array(N);
-    for (let i = 0; i < N; i++) _pulseCurve[i] = i / (N - 1) > 0.91 ? 1 : -0.1;
-    return _pulseCurve;
-  }
-  let eng = null, engFed = 0, engFlavorKey = "";
-  const ENGINE_LP_OFF = 1400;   // Hz: overrun voice cutoff at idle — the muffled lift-off burble
-  const ENGINE_LP_ON = 7000;    // Hz added by full throttle — the bark opens right up
-  function ignition(t) {
-    const sb = S("car.start");
-    if (sb) {
-      playSample(sb, loopBus, 0.5, 0.96 + Math.random() * 0.08, t);
-      debugSoundPlayed("car_start", SAMPLES["car.start"], t);
-      return;
-    }
-    // fallback: a brief starter-motor whirr — a fluttering saw cranking up
-    const o = ctx.createOscillator(); o.type = "sawtooth";
-    o.frequency.setValueAtTime(55, t);
-    o.frequency.linearRampToValueAtTime(95, t + 0.38);
-    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.13, t + 0.05);
-    g.gain.setTargetAtTime(0.0001, t + 0.34, 0.05);
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 13;
-    const lg = ctx.createGain(); lg.gain.value = 0.055;
-    lfo.connect(lg); lg.connect(g.gain);
-    o.connect(lp); lp.connect(g); g.connect(loopBus);
-    o.start(t); lfo.start(t); o.stop(t + 0.5); lfo.stop(t + 0.5);
-    debugSoundPlayed("car_start", "procedural starter synth", t);
-  }
-  function engineStart() {
-    if (eng || !ctx || !loopBus || !sfxBus) return;
-    const e = { stops: [] };
-    e.gain = ctx.createGain(); e.gain.gain.value = 0.0001; e.gain.connect(loopBus);
-    e.mix = ctx.createGain(); e.mix.gain.value = 1;
-    // LOAD FILTER: an engine on the throttle is bright and barking; the same
-    // rpm on the overrun (foot off, the car driving the engine) is muffled and
-    // hollow. One lowpass on the whole voice, opened by the throttle.
-    e.lp = ctx.createBiquadFilter(); e.lp.type = "lowpass"; e.lp.frequency.value = 2400; e.lp.Q.value = 0.7;
-    e.mix.connect(e.lp); e.lp.connect(e.gain);
-    const idleB = S("car.idle"), revB = S("car.rev");
-    if (idleB && revB) {
-      // ---- TWO-LOOP CROSSFADER: both loops always run; RPM rides the rates
-      //      and the equal-power mix — the racing-game trick ----
-      e.kind = "sample";
-      e.gIdle = ctx.createGain(); e.gIdle.gain.value = 0.0001; e.gIdle.connect(e.mix);
-      e.srcIdle = ctx.createBufferSource(); e.srcIdle.buffer = idleB; e.srcIdle.loop = true; e.srcIdle.connect(e.gIdle); e.srcIdle.start();
-      e.gRev = ctx.createGain(); e.gRev.gain.value = 0.0001; e.gRev.connect(e.mix);
-      e.srcRev = ctx.createBufferSource(); e.srcRev.buffer = revB; e.srcRev.loop = true; e.srcRev.connect(e.gRev); e.srcRev.start();
-      e.stops.push(e.srcIdle, e.srcRev);
-    } else {
-      // ---- PULSE-TRAIN: saw at the cylinder-firing rate -> pulse shaper ->
-      //      exhaust + body formants + a lowpassed fundamental for weight ----
-      e.kind = "synth";
-      e.osc = ctx.createOscillator(); e.osc.type = "sawtooth"; e.osc.frequency.value = 55;
-      e.shaper = ctx.createWaveShaper(); e.shaper.curve = pulseCurve(); e.shaper.oversample = "2x";
-      e.osc.connect(e.shaper);
-      e.f1 = ctx.createBiquadFilter(); e.f1.type = "bandpass"; e.f1.frequency.value = 120; e.f1.Q.value = 3.2;
-      e.g1 = ctx.createGain(); e.g1.gain.value = 0.9;
-      e.shaper.connect(e.f1); e.f1.connect(e.g1); e.g1.connect(e.mix);
-      e.f2 = ctx.createBiquadFilter(); e.f2.type = "bandpass"; e.f2.frequency.value = 420; e.f2.Q.value = 2.2;
-      e.g2 = ctx.createGain(); e.g2.gain.value = 0.55;
-      e.shaper.connect(e.f2); e.f2.connect(e.g2); e.g2.connect(e.mix);
-      e.fLo = ctx.createBiquadFilter(); e.fLo.type = "lowpass"; e.fLo.frequency.value = 140;
-      e.gLo = ctx.createGain(); e.gLo.gain.value = 0.8;
-      e.shaper.connect(e.fLo); e.fLo.connect(e.gLo); e.gLo.connect(e.mix);
-      e.osc.start();
-      e.stops.push(e.osc);
-    }
-    // intake hiss: throttle-gated filtered noise — both builds breathe
-    e.nz = ctx.createBufferSource(); e.nz.buffer = noiseBuf(); e.nz.loop = true;
-    e.nbp = ctx.createBiquadFilter(); e.nbp.type = "bandpass"; e.nbp.frequency.value = 950; e.nbp.Q.value = 0.7;
-    e.ng = ctx.createGain(); e.ng.gain.value = 0.0001;
-    e.nz.connect(e.nbp); e.nbp.connect(e.ng); e.ng.connect(e.mix);
-    e.nz.start();
-    e.stops.push(e.nz);
-    // tyre screech
-    e.skGain = ctx.createGain(); e.skGain.gain.value = 0.0001; e.skGain.connect(sfxBus);
-    const scrB = S("car.screech");
-    if (scrB) {
-      e.skKind = "sample";
-      e.skSrc = ctx.createBufferSource(); e.skSrc.buffer = scrB; e.skSrc.loop = true;
-      e.skSrc.connect(e.skGain); e.skSrc.start();
-      e.stops.push(e.skSrc);
-    } else {
-      // synth fallback: vibrato saw through a NARROW bandpass, gated so it
-      // CHIRPS at slip onset (see engineUpdate) instead of droning
-      e.skKind = "synth";
-      e.skBp = ctx.createBiquadFilter(); e.skBp.type = "bandpass"; e.skBp.frequency.value = 1500; e.skBp.Q.value = 8;
-      e.skBp.connect(e.skGain);
-      e.skOsc = ctx.createOscillator(); e.skOsc.type = "sawtooth"; e.skOsc.frequency.value = 1250; e.skOsc.connect(e.skBp);
-      e.skLfoGain = ctx.createGain(); e.skLfoGain.gain.value = 90; e.skLfoGain.connect(e.skOsc.frequency);
-      e.skLfo = ctx.createOscillator(); e.skLfo.type = "sine"; e.skLfo.frequency.value = 31; e.skLfo.connect(e.skLfoGain);
-      e.skOsc.start(); e.skLfo.start();
-      e.stops.push(e.skOsc, e.skLfo);
-    }
-    e.skPrev = 0; e.skChirpAt = 0; e.skidStopAt = 0;
-    e.engineDebugged = false; e.skidDebugged = false;
-    ignition(ctx.currentTime);
-    engFed = performance.now() * 0.001;
-    engFlavorKey = "";
-    eng = e;
-  }
-  function engineStop() {
-    if (!eng) return;
-    const e = eng; eng = null;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    try {
-      e.gain.gain.cancelScheduledValues(t);
-      e.gain.gain.setTargetAtTime(0.0001, t, 0.07);          // key-off, not a click
-      e.skGain.gain.cancelScheduledValues(t);
-      e.skGain.gain.setTargetAtTime(0.0001, t, 0.04);
-      e.stops.forEach(function (o) { o.stop(t + 0.45); });   // everything dies with the rig
-    } catch (err) {}
-  }
-  function engineUpdate(rev, throttle, skid, flavor, shifted) {
-    if (!ctx || ctx.state === "suspended") return;
-    if (!eng) engineStart();                                  // first frame at the wheel
-    if (!eng) return;
-    engFed = performance.now() * 0.001;
-    const F = ENGINES[flavor] || ENGINES.sedan;
-    const e = eng, t = ctx.currentTime;
-    if (!soundDebugEnabled) e.engineDebugged = false;
-    if (soundDebugEnabled && !e.engineDebugged) {
-      e.engineDebugged = true;
-      debugSoundPlayed("car_engine",
-        e.kind === "sample"
-          ? SAMPLES["car.idle"] + " + " + SAMPLES["car.rev"] + " (" + (flavor || "sedan") + ")"
-          : "procedural engine synth (" + (flavor || "sedan") + ")",
-        t);
-    }
-    if (flavor !== engFlavorKey) {                            // retune static voicing once per car class
-      engFlavorKey = flavor;
-      if (e.kind === "synth") { e.f1.Q.value = F.q1; e.f2.Q.value = F.q2; }
-    }
-    rev = Math.max(0, Math.min(1.15, rev || 0));
-    // throttle may be a pedal position (0..1) or the old 0/1 flag
-    const load = Math.max(0, Math.min(1, +throttle || 0));
-    if (e.kind === "sample") {
-      // equal-power crossfade idle<->rev + both loops' rates riding the revs
-      const x = Math.min(1, rev) * Math.PI * 0.5;
-      e.gIdle.gain.setTargetAtTime(Math.cos(x), t, F.resp);
-      e.gRev.gain.setTargetAtTime(Math.sin(x), t, F.resp);
-      // the rev loop spans a wider band than the idle loop: the chassis now
-      // hands over a TRUE in-gear rpm (an upshift drops to ~half, not to idle),
-      // so the pitch sweep through each gear is what you hear change
-      e.srcIdle.playbackRate.setTargetAtTime(F.rate * (0.82 + rev * 0.38 + load * 0.03), t, F.resp);
-      e.srcRev.playbackRate.setTargetAtTime(F.rate * (0.76 + rev * 0.62 + load * 0.05), t, F.resp);
-    } else {
-      // cylinder firing rate: RPM/60 * cyl/2 (4-stroke). The gear-step rev
-      // DROP must read as a snap, so the rate constant is clamped tight.
-      const rpm = F.idleRPM + rev * (F.maxRPM - F.idleRPM);
-      e.osc.frequency.setTargetAtTime((rpm / 60) * F.cyl * 0.5, t, Math.min(F.resp, 0.05));
-      e.f1.frequency.setTargetAtTime(F.ex * (1 + rev * 0.45), t, 0.07);
-      e.f2.frequency.setTargetAtTime(F.body * (1 + rev * 0.55) + load * 120, t, 0.07);
-    }
-    e.ng.gain.setTargetAtTime(load * F.intake * (0.35 + rev * 0.65), t, 0.06);
-    e.lp.frequency.setTargetAtTime(ENGINE_LP_OFF + rev * 2600 + load * ENGINE_LP_ON, t, 0.06);
-    const vol = F.vol * (0.4 + rev * 0.34 + load * 0.28);
-    if (shifted) {
-      // the gear change: a momentary throttle-cut dip while the "clutch" is in
-      e.gain.gain.cancelScheduledValues(t);
-      e.gain.gain.setTargetAtTime(vol * 0.3, t, 0.015);
-      e.gain.gain.setTargetAtTime(vol, t + 0.08, 0.05);
-    } else e.gain.gain.setTargetAtTime(vol, t, 0.07);
-    // ---- tyre screech ----
-    skid = Math.max(0, Math.min(1, skid || 0));
-    const skidOnset = skid >= 0.14 && e.skPrev < 0.14;
-    if (!soundDebugEnabled || skid < 0.08) e.skidDebugged = false;
-    if (soundDebugEnabled && skid >= 0.14 && !e.skidDebugged) {
-      e.skidDebugged = true;
-      debugSoundPlayed("car_screech",
-        e.skKind === "sample" ? SAMPLES["car.screech"] : "procedural tyre synth", t);
-    }
-    if (e.skKind === "sample") {
-      e.skGain.gain.setTargetAtTime(skid * skid * 0.55, t, skid > 0.05 ? 0.03 : 0.09);
-      e.skSrc.playbackRate.setTargetAtTime(0.9 + skid * 0.35, t, 0.06);
-    } else {
-      // CHIRP, don't drone: a burst at slip onset, occasional re-chirps under
-      // a sustained slide, and only a faint bed in between
-      const rechirp = skid > 0.3 && engFed > e.skChirpAt + 0.42 && Math.random() < 0.25;
-      if (skidOnset || rechirp) {
-        e.skChirpAt = engFed;
-        e.skBp.frequency.setValueAtTime(1400 + Math.random() * 500 + skid * 300, t);
-        e.skGain.gain.cancelScheduledValues(t);
-        e.skGain.gain.setValueAtTime(Math.max(0.0001, e.skGain.gain.value), t);
-        e.skGain.gain.linearRampToValueAtTime(0.1 + skid * 0.3, t + 0.03);
-        e.skGain.gain.setTargetAtTime(skid * skid * 0.05, t + 0.1, 0.09);
-      } else {
-        e.skGain.gain.setTargetAtTime(skid * skid * 0.05, t, 0.12);
-      }
-      if (skid > 0.05) e.skOsc.frequency.setTargetAtTime(1250 + skid * 420, t, 0.07);
-    }
-    // slide released hard -> the recorded "skid to a stop" cap (if we have it)
-    if (e.skPrev > 0.45 && skid < 0.1 && engFed > e.skidStopAt + 1.2) {
-      e.skidStopAt = engFed;
-      const b = S("car.skid_stop");
-      if (b) {
-        playSample(b, sfxBus, 0.4, 0.96 + Math.random() * 0.08, t);
-        debugSoundPlayed("car_skid_stop", SAMPLES["car.skid_stop"], t);
-      }
-    }
-    e.skPrev = skid;
-  }
+  // (your engine, the road under you, a crash, the others going by: systems/carsound.js)
 
   // ---- HORN: car/horn.m4a, else the two-note synth (real horns are 2 notes)
   function playHorn(opts, debugCaller) {
@@ -1384,6 +1159,7 @@
     const entry = gun || horn ? null : BANK[name];
     if (!gun && !horn && !entry) { console.warn("[audio] unmapped sfx:", name); return null; }
     opts = opts || {};
+    if (opts.volume == null && opts.vol != null) opts.volume = opts.vol;      // (27 calls say `vol`; they were played at full)
     const row = auditRow(name);
     row.req++;
     if (opts.dist == null) row.global++; else row.spatial++;
@@ -1643,15 +1419,10 @@
     const g = CBZ.game || {};
     const playing = g.state === "playing";
     if (!playing) {
-      engineStop();
       stopAudioLoop("wanted");
       return;
     }
     // NO background bed/music — only diegetic, real loops tied to game state.
-    // ENGINE VOICE watchdog: city/vehicles.js feeds carAudio.update() every
-    // driven frame. If the feed stops for any reason (left the car, died,
-    // busted, a mode switch ate the exit hook) the motor must not drone on.
-    if (eng && performance.now() * 0.001 - engFed > 0.4) engineStop();
   }
 
   /* ---- A CROWD: cheer and boo, synthesised --------------------------------
@@ -2081,8 +1852,6 @@
   };
   CBZ.soundAuditReset = function () { auditRows.clear(); worldLast.clear(); auditStart = performance.now() * 0.001; };
 
-  // your car's voice: start on enter, update every driven frame, stop on exit
-  CBZ.carAudio = { start: engineStart, stop: engineStop, update: engineUpdate };
   CBZ.gunVoice = gunVoice;
   CBZ.gunVoiceName = voiceFor; // weapon name -> bank voice, for player-fired call sites (full volume via CBZ.sfx)
   CBZ.setGunIndoor = function (v) { gunTailScale = v ? 0.35 : 1; }; // interiors choke the echo tail
@@ -2092,6 +1861,7 @@
   // on getAudioCtx() connects HERE, never to ctx.destination (which bypasses
   // the master and every duck).
   CBZ.audioSfxBus = function () { return sfxBus; };
+  CBZ.audioLoopBus = function () { return loopBus; };       // ...and for what goes on and on (an engine, the road)
   CBZ.setAudioLoop = setAudioLoop;
   CBZ.stopAudioLoop = stopAudioLoop;
   CBZ.audioManifest = { effects: BANK, loops: LOOPS, guns: GUNS, samples: SAMPLES };
@@ -2100,7 +1870,7 @@
       loaded: buffers.size, loading: loading.size, failed: Array.from(failed),
       total: allFiles().length, loops: loopSlots.size,
       samples: samples.size, samplesTotal: Object.keys(SAMPLES).length,
-      engine: eng ? eng.kind : null,
+      engine: CBZ.carAudio && CBZ.carAudio.state ? CBZ.carAudio.state() : null,
     };
   };
 

@@ -658,7 +658,7 @@
     const reach = rootId && SG && SG.reach > 0 ? SG.reach : Infinity;
     const now = performance.now();
     const kids = root.children;
-    let n = 0, nf = 0, no = 0, measures = MEASURES_PER_FRAME, loneMeasures = CBZ.deviceClass === "phone" ? 24 : 120, fogMeasures = FOG_MEASURES_PER_FRAME, safeChecks = FOG_SAFE_PER_FRAME;
+    let n = 0, nf = 0, no = 0, spent = 0, measures = MEASURES_PER_FRAME, loneMeasures = CBZ.deviceClass === "phone" ? 24 : 120, fogMeasures = FOG_MEASURES_PER_FRAME, safeChecks = FOG_SAFE_PER_FRAME;
     for (let i = 0; i < kids.length; i++) {
       const o = kids[i];
       if (!o.visible) continue;                                   // farcull's (or anyone's) hide — theirs
@@ -689,11 +689,15 @@
       // Lone THREE.Mesh measurement is O(1) (boundingBox already cached) — do
       // NOT consume MEASURES_PER_FRAME so batch-wall/batch-inert occlusion-cull on frame 1!
       if (!cache.has(o)) {
+        // (and no more than three milliseconds of them: a street that has just come has groups of thousands, and two
+        // dozen of those were 71 ms in one step, r80 @999.9. What is not measured yet is drawn, as ever)
+        if (spent > 3) continue;
         if (o.isGroup || o.isInstancedMesh) { if (measures <= 0) continue; measures--; }
         else if (o.name !== "batch-wall" && o.name !== "batch-inert") { if (loneMeasures <= 0) continue; loneMeasures--; }
         A.measures++;
       }
-      const b = CBZ.subtreeSphere(o);
+      const fresh = !cache.has(o), q0 = fresh ? performance.now() : 0, b = CBZ.subtreeSphere(o);
+      if (fresh) spent += performance.now() - q0;
       if (b.dyn) continue;
       if (b.loose && !(occValid && o.userData && o.userData.bld && b.hasBox)) continue;
       if (o.position.x !== b.px || o.position.z !== b.pz) { b.dyn = true; continue; }   // it moved: an actor, not a building

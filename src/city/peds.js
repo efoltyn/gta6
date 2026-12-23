@@ -1003,15 +1003,17 @@
     this._farHat = this._farN = this._powerOf = this._vsX = this._vsZ = this._npcLifeSpawned = this._npcProfile = this._npcLife = this._crowd =
     this._street = this._streetK = this._wasParked = this._squad = this.activityState = this._errandFood = this._qUntil = this._streetRow =
     this._pendingSpawnReveal = this._pendingVisReveal = this._rentDay = this._winUntil = this._meetT = this._watchUntil = this._smokeUntil =
-    this._hangUntil = this.witnessType = this._rkNamed = this._slung = this._vipStash = this._shared = this.moveOrder = this._faceT = this._iOnly =
-    this._post = this._boardRun = this._campaignTarget = this._navOk = this._seatHold = this._sid = this._gunLowered = this._hitMark = this._parked =
-    this._holstered = this._gunHidden = this._digs = this._stateStaff = this._unit = this._occSeat = this._occupyPost = this._goalKind = this._beg =
-    this._boardOwn = this._deskAnchor = this._occCar = this._doorArc = this._goalCD = this._cbzBag = this._faceAt = this._atkAnim = this._poseOwn =
-    this._sched = this._pubProp = this._presStaff = this._pitch = this._keepFree = this._jobLot = this._household = this._occupyY = this._cbzDriving =
-    this._protRole = this._payIsJob = this._cbzWait = this._vaultStaff = this._anchorSpot = this._homeAt = this._watch = this._mugFleeT =
-    this._holdAt = this._sicOn = this._cbzJob = this._keepThrough = this._airCrewPrevJob = this._propLie = this._protUnit = this._beltGun =
-    this._clockedIn = this._reactHold = this._schedAct = this._workAnchor = this._formerCopFlavor = this._venueStaff = this._campaignAnchor =
-    this._outN = undefined;
+    this._hangUntil = this.witnessType = this._rkNamed = this._slung = this._vipStash = this.moveOrder = this._faceT = this._iOnly = this._post =
+    this._boardRun = this._navOk = this._seatHold = this._sid = this._gunLowered = this._parked = this._digs = this._unit = this._occSeat =
+    this._occupyPost = this._goalKind = this._beg = this._deskAnchor = this._occCar = this._goalCD = this._cbzBag = this._faceAt = this._sched =
+    this._keepFree = this._jobLot = this._household = this._occupyY = this._protRole = this._payIsJob = this._cbzWait = this._vaultStaff =
+    this._anchorSpot = this._homeAt = this._watch = this._sicOn = this._cbzJob = this._keepThrough = this._propLie = this._protUnit =
+    this._clockedIn = this._reactHold = this._schedAct = this._workAnchor = this._venueStaff = this._outN = this._aimElevCur = this._rampArmed =
+    this._rampHeatT = this._rampT = this._rampPanicT = this._snitch0 = this._protGate = this._needs = this._rentLowSince = this._cbThreatSrc =
+    this._payAt = this._floorReal = this._occChk = this._feud = this._woundN = this._cbResp = this._cbUntil = this._cbAfter = this._lean =
+    this._dayCast = this._streetPose = this._dealTo = this._scoreFrom = this._joyT = this._officeJob = this._gigCar = this._gigDrop = this._gigAt =
+    this._gigPhase = this._gigPickup = this._eatAt = this._eatFace = this._qSlot = this._qFace = this._winAt = this._winFace = this._meetWith =
+    this._smokeAt = this._smokeFace = this._paceA = this._paceB = this._paceN = this._momCD = this._hangAt = undefined;
   }
   Ped.prototype = Object.prototype;                       // (a plain record to whoever asks)
   function pedRecord(o) { const p = new Ped(); for (const k in o) p[k] = o[k]; return p; }
@@ -3714,7 +3716,14 @@
       wakePed(p, k, "lens"); woke++;
     }
   });
-  let _dormT = 0;
+  let _dormT = 0, _relWork = null;
+  function* relSteps(L) {
+    for (const p of L) {
+      if (!p._dormant || p._rigRel || p._rigKeep || p.dead || !rigReleasable(p)) continue;      // (woken meanwhile)
+      try { rigRelease(p); } catch (e) { p._rigKeep = true; rigStats.kept++; }
+      yield;
+    }
+  }
   CBZ.onUpdate(35.45, function (dt) {
     const budget = +CBZ.CONFIG.PHONE_PED_BUDGET || 0;
     const rec = recOn();
@@ -3737,20 +3746,21 @@
     }
     recStats.rows = _dorm.length; recStats.far = far;
     const peds = CBZ.cityPeds;
-    // THE SLEEPER'S RIG: the ones asleep long enough let theirs go, a few a beat
-    if (DORM_ON && CBZ.CONFIG.PHONE_RIG_RELEASE !== false && _dorm.length) {
-      const now = CBZ.now || performance.now();
-      let n = 0;
-      for (let k = 0; k < _dorm.length && n < RIG_REL_PER_BEAT; k++) {
+    // THE SLEEPER'S RIG: the ones asleep long enough let theirs go, a few a beat, one a step: each has a second
+    // body made for him to compare with, and six of them in one step were 50 ms on the Mac (r80 @35.45)
+    if (DORM_ON && CBZ.CONFIG.PHONE_RIG_RELEASE !== false && _dorm.length && (!_relWork || _relWork.done)) {
+      const now = CBZ.now || performance.now(), away = [];
+      for (let k = 0; k < _dorm.length && away.length < RIG_REL_PER_BEAT; k++) {
         const p = _dorm[k];
         // (a far record keeps his rig longer: most of the ones that wake, a
         // war, a draft, the player turning back, wake within seconds, and a
         // rig built again costs a phone ~2-8 ms)
         const relT = rCls[k] === REC_CLS_FAR ? REC_RIG_REL_T : RIG_REL_T;
         if (p._rigRel || p._rigKeep || now - (p._dormAt || now) < relT * 1000 || !rigReleasable(p)) continue;
-        try { rigRelease(p); } catch (e) { p._rigKeep = true; rigStats.kept++; }
-        n++;
+        away.push(p);
       }
+      const work = relSteps(away);
+      if (away.length) { if (CBZ.inPieces) _relWork = CBZ.inPieces(work, { name: "bodies put away" }); else while (!work.next().done); }
     }
     // THE FAR RECORD: anybody quiet past recM() (a post upstairs past its own
     // closer range: walls hide him), a few dozen a beat. The two rules below
@@ -5977,8 +5987,9 @@
     // detected: with boarding.js absent this reads exactly as it always did.
     if (CBZ.boardingHolds && CBZ.boardingHolds(ped)) return;
     ped.fear = 0; ped.alarmed = 0; ped.surrender = false; ped.rage = null;   // never panic/flee
-    if (!ped.armed) { ped.armed = true; ped.weapon = ped.weapon || "Pistol"; ped.ammo = ped.ammo || 999; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped); }
-    if (ped.ammo < 6) ped.ammo = 999;                          // crew never runs dry (they're on payroll)
+    // (he carries what he came with or what you gave him: whoever followed you had a pistol in his hand a moment later, a date too, and to
+    // give a man a gun meant nothing)
+    if (ped.armed && ped.ammo < 6) ped.ammo = 999;                          // crew never runs dry (they're on payroll)
     if (!P || P.dead) { ped.state = "walk"; ped.target.set(ped.pos.x, 0, ped.pos.z); ped.path = null; return; }
     const threat = companionThreat(ped);
     // THE CREW HAS NERVE TOO (brain morale, group "crew:player"): lose enough
@@ -5997,7 +6008,8 @@
       ped.state = "walk";
       faceTo(ped, threat.pos.x, threat.pos.z, 1.5);
       const d = Math.hypot(threat.pos.x - ped.pos.x, threat.pos.z - ped.pos.z);
-      ped.target.set(d > 13 ? threat.pos.x : ped.pos.x, 0, d > 13 ? threat.pos.z : ped.pos.z);   // close to ~13m, then hold + fire
+      const off = ped.armed ? 13 : 1.3;                          // with a gun he closes to ~13 m, then holds and fires; with his hands he goes up to him
+      ped.target.set(d > off ? threat.pos.x : ped.pos.x, 0, d > off ? threat.pos.z : ped.pos.z);
       // your crew fights with the same competence model everyone else does —
       // posture writes the cover/standoff point over the plain hold above.
       if (CBZ.combatIQ && CBZ.combatIQ.posture && CBZ.CONFIG.NPC_COMBAT_IQ !== false && ped.armed) {
@@ -7614,7 +7626,10 @@
 
   // is there an intruder in this gangster's turf they should attack?
   function turfIntruder(ped, px, pz, playerArmed) {
-    const G = ped.guard, R2 = 13 * 13;
+    /* AT WAR THEY SEE EACH OTHER ACROSS THE STREET. A corner's eye is twelve metres; a firing line stands eight to fourteen from the door,
+       so the men of both sides stood in view of each other and did nothing. */
+    const G = ped.guard, R2 = 13 * 13, rec = CBZ.cityGangById ? CBZ.cityGangById(ped.gang) : null, war = ped.raidT > 0 || !!(rec && rec.warRemain > 0), eye = war ? 30 : 12;
+    if (ped.raidT > 0 && ped.raidGang === "player" && !CBZ.player.dead && Math.hypot(px - ped.pos.x, pz - ped.pos.z) < 22 && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) return CBZ.city.playerActor;      // it is his they came for
     // the player, if hot/armed/provoked the gang, standing in turf
     const dP = (px - G.x) * (px - G.x) + (pz - G.z) * (pz - G.z);
     const prov = CBZ.cityGangProvoked ? CBZ.cityGangProvoked(ped.gang) : 0;
@@ -7624,10 +7639,10 @@
       return CBZ.city.playerActor;
     }
     // a rival gangster in turf
-    const rival = nearestActor(ped, 12, _naRivalGang);
+    const rival = nearestActor(ped, eye, _naRivalGang);
     if (rival) {
       const dr = (rival.pos.x - G.x) * (rival.pos.x - G.x) + (rival.pos.z - G.z) * (rival.pos.z - G.z);
-      if (dr < R2 * 1.6) {
+      if (dr < (war ? 34 * 34 : R2 * 1.6)) {
         if ((ped._rallyT || 0) <= 0) { rallyGang(ped, rival); ped._rallyT = 6; }
         return rival;
       }
@@ -7657,7 +7672,8 @@
       gdx * gdx + gdz * gdz < 16 * 16 && dpl < 15 && (playerArmed || host >= 1);
   }
   function turfStandoff(ped, px, pz, dpl, playerArmed) {
-    if (!ped.gang || CBZ.player.dead || ped.surrender || ped.restraint) { standDown(ped); return false; }
+    // (on a raid nobody asks a stranger to walk on: five men got out before his house, saw him at the door, and said "Ay. Put that away.")
+    if (!ped.gang || CBZ.player.dead || ped.surrender || ped.restraint || ped.raidT > 0) { standDown(ped); return false; }
     const gang = CBZ.cityGangById ? CBZ.cityGangById(ped.gang) : null;
     const host = gang ? gangHostility(ped) : 0;
     if (!gang || gang.isPlayer || gang.playerFriendly || host < 0) { standDown(ped); return false; }

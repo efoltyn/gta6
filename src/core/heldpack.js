@@ -312,7 +312,9 @@
       const J = job;
       if (moved(J)) { job = null; if (J.f) settled(J.h); continue; }
       if (step(J)) { job = null; if (J.f) settled(J.h); finish(J); }
-    } while (performance.now() < until || freshB > BACKLOG);
+      // (over the backlog it goes on, but not for ever: 326 ms stood in one step when a district had just been sent up, r80.
+      // Twice the backlog waits for nothing)
+    } while (performance.now() < until || (freshB > BACKLOG && (freshB > 2 * BACKLOG || performance.now() < until + 5)));
   }
   const on = () => CFG.HELD_PACKED !== false && !!CBZ.isMobileDevice && !!CBZ.arrayDoor && typeof WeakRef === "function";
   /* ---- WHAT THE CARD HAS -------------------------------------------------------

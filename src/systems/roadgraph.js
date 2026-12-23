@@ -105,21 +105,44 @@
     const cz0 = Math.floor(z0 / CELL), cz1 = Math.floor(z1 / CELL);
     for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) fn(ckey(cx, cz));
   }
-  /* TWO LINES THAT CROSS ON THE MAP, AND A BRIDGE WITHOUT A RAMP BETWEEN THEM. The West Shore Highway and the Goldspire
-     Run end under the Downtown Causeway, which goes over them seven metres up (city/highwaynet.js, 0,-420). Whoever
-     drove by this graph turned left there into the concrete of the ramp: the army's column stood in front of it, and so
-     did the line on your own map. Where a crossing says of itself that it is an overpass (city/interchange.js), the road
-     over it and the road under it do not meet. (The bridges of the big cities have ramps that are no records: those join.) */
-  function overpasses() { const L = CBZ.cityInterchanges ? CBZ.cityInterchanges() || [] : []; return L.filter(function (o) { return o && o.overpass && o.S && o.S.length; }).map(function (o) { return { x: o.X0, z: o.Z0, v: !!o.alongZ, half: Math.abs(o.S[0].along) - 10 }; }); }
-  function apart(OV, A, B, x, z) {
-    for (let i = 0; i < OV.length; i++) {
-      const o = OV[i], along = o.v ? z - o.z : x - o.x, lat = o.v ? x - o.x : z - o.z; if (Math.abs(along) > o.half || Math.abs(lat) > 16) continue;
-      const a = Math.abs(o.v ? A.uz : A.ux) > 0.9, b = Math.abs(o.v ? B.uz : B.ux) > 0.9; if (a !== b) return true;
+  /* TWO LINES THAT CROSS ON THE MAP, AND A BRIDGE BETWEEN THEM. Whoever drove by this graph turned left off the West
+     Shore Highway into the concrete of the causeway that goes over it: the army's column stood in front of it, and so did
+     the line on your own map; and off every freeway up onto the city street that only crosses it. Two roads meet where
+     they are at one height: a record that is raised says how high it is (CBZ.roadDeckY: the causeway, interchange.js; the
+     cities' bridges, metro.js). A city bridge with four ramps down to the freeway says that too (`slips`), and joins. */
+  function apart(A, B, x, z) {
+    const a = A.r, b = B.r; if (!a.elevated && !b.elevated || a.slips || b.slips || !CBZ.roadDeckY) return false;
+    return Math.abs(CBZ.roadDeckY(a, x, z) - CBZ.roadDeckY(b, x, z)) > 0.6;
+  }
+  /* A LANE THAT STARTS A FEW METRES ON. A village's lanes are laid one after the other with a step of six metres between
+     them, and the country road stops at its edge: to the graph the village was a dozen roads in the middle of nowhere, and
+     nobody found the way there. The end of a road and the nearest road of another piece of the net, no more than 26 m
+     apart, are joined, the nearest first, until nothing more meets. Inside one piece nothing is joined: a dead end stays one. */
+  function pieces(segs, grid, nx, adj, edge, node) {
+    const up = new Int32Array(nx.length + segs.length * 2 + 8); for (let i = 0; i < up.length; i++) up[i] = i;
+    const root = function (i) { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let n = 0; n < adj.length; n++) for (let q = 0; q < adj[n].length; q += 3) { const a = root(n), b = root(adj[n][q]); if (a !== b) up[a] = b; }
+    let one = -1, many = false; for (let i = 0; i < segs.length && !many; i++) { const r = root(segs[i].na); if (one < 0) one = r; else if (r !== one) many = true; } if (!many) return;
+    const L = [];
+    for (let i = 0; i < segs.length; i++) for (let e = 0; e < 2; e++) {
+      const A = segs[i], x = e ? A.bx : A.ax, z = e ? A.bz : A.az, n = e ? A.nb : A.na, me = root(n), cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), seen = new Set();
+      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+        const a = grid.get(ckey(cx + ox, cz + oz)); if (!a) continue;
+        for (let q = 0; q < a.length; q++) { const j = a[q]; if (j === i || seen.has(j)) continue; seen.add(j); const B = segs[j]; if (root(B.na) === me) continue; const t = project(B, x, z), p = pt(B, t), d = d2(x, z, p.x, p.z); if (d <= 26 && !apart(A, B, p.x, p.z)) L.push([d, n, j, t]); }
+      }
     }
-    return false;
+    L.sort(function (p, q) { return p[0] - q[0]; });
+    for (const l of L) {
+      const B = segs[l[2]], a = root(l[1]), b = root(B.na); if (a === b) continue;
+      // onto the nearest of its own ends or crossings, or a new one between two of them
+      const p = pt(B, l[3]), st = B.st; let k = 0; while (k + 1 < st.length && st[k + 1].t <= l[3]) k++;
+      let m = st[k]; if (k + 1 < st.length && Math.abs(st[k + 1].t - l[3]) < Math.abs(m.t - l[3])) m = st[k + 1];
+      if (Math.abs(m.t - l[3]) > 4 && k + 1 < st.length) { const v = node(p.x, p.z), u = st[k], w = st[k + 1], si = segs.indexOf(B); edge(u.n, v, Math.max(0.001, (l[3] - u.t) * B.cost), si); edge(v, w.n, Math.max(0.001, (w.t - l[3]) * B.cost), si); m = { t: l[3], n: v }; st.splice(k + 1, 0, m); up[v] = b; }
+      edge(l[1], m.n, Math.max(0.01, l[0]), -1); up[root(l[1])] = root(m.n);
+    }
   }
   function build(roads) {
-    const segs = [], OV = overpasses();
+    const segs = [];
     for (let i = 0; i < roads.length; i++) { const s = toSeg(roads[i]); if (s) segs.push(s); }
     const nx = [], nz = [], adj = [];
     function node(x, z) { nx.push(x); nz.push(z); adj.push([]); return nx.length - 1; }
@@ -149,7 +172,7 @@
           const ta = (wx * B.uz - wz * B.ux) / den, tb = (wx * A.uz - wz * A.ux) / den;
           const ea = B.hw + 2, eb = A.hw + 2;
           if (ta < -ea || ta > A.len + ea || tb < -eb || tb > B.len + eb) continue;
-          const p = pt(A, ta); if (OV.length && apart(OV, A, B, p.x, p.z)) continue; const n = node(p.x, p.z);
+          const p = pt(A, ta); if (apart(A, B, p.x, p.z)) continue; const n = node(p.x, p.z);
           A.st.push({ t: ta, n: n }); B.st.push({ t: tb, n: n });
         }
       });
@@ -170,7 +193,7 @@
             const B = segs[j];
             const tb = project(B, px, pz), qp = pt(B, tb);
             const d = d2(px, pz, qp.x, qp.z);
-            if (d > Math.max(6, B.hw + 2) || (OV.length && apart(OV, A, B, qp.x, qp.z))) continue;
+            if (d > Math.max(6, B.hw + 2) || apart(A, B, qp.x, qp.z)) continue;
             const m = node(qp.x, qp.z);
             B.st.push({ t: tb, n: m });
             edge(n, m, Math.max(0.01, d), -1);
@@ -183,6 +206,7 @@
       st.sort(function (a, b) { return a.t - b.t || a.n - b.n; });
       for (let k = 0; k + 1 < st.length; k++) edge(st[k].n, st[k + 1].n, Math.max(0.001, (st[k + 1].t - st[k].t) * sg.cost), i);
     }
+    pieces(segs, grid, nx, adj, edge, node);
     return { segs: segs, nx: nx, nz: nz, adj: adj, grid: grid, pt: pt, closed: new Set(), ver: 0 };
   }
   const CACHE = new WeakMap();

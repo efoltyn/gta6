@@ -601,6 +601,16 @@
   // ============================================================
   //  CALL / CAMPAIGN / RESOLVE
   // ============================================================
+  /* WHO HAS TO HEAR OF IT. Every office in the world announced its count to him: the chief of a village in Mbeya, and
+     sixteen mayors at one stroke. A country's election is news everywhere, a state's in its own country, a town's in the
+     town; and whatever he stands for himself. */
+  function heard(rec, race) {
+    if (rec.kind === "country" || (race && race.candidates || []).some(function (c) { return isPlayerSid(c.sid); })) return true;
+    const P = CBZ.player, Pl = CBZ.polity, x = P && P.pos ? P.pos.x : 0, z = P && P.pos ? P.pos.z : 0;
+    if (rec.kind === "city" || rec.kind === "federal") { const at = Pl.of(x, z); return !!at && at.id === rec.id; }
+    const c = Pl.countryOf(rec.id); return !!c && (CBZ.countryAt ? CBZ.countryAt(x, z) : "republic") === c.id;
+  }
+  function tell(rec, race, text, color) { if (CBZ.cityFeed && heard(rec, race)) CBZ.cityFeed(text, color); }
   function callElection(id, rec, race, day, isSnap) {
     const title = titleFor(rec);
     const candidates = [];
@@ -644,7 +654,7 @@
     const names = race.candidates.map(function (c) {
       return (c.type === "incumbent" ? nameOf(c.sid) + " (incumbent)" : nameOf(c.sid) + " (" + c.type + ")");
     }).join(" vs ");
-    if (CBZ.cityFeed) CBZ.cityFeed("Election called for " + title + " of " + rec.name + ": " + names, "#8fc1ff");
+    tell(rec, race, "Election called for " + title + " of " + rec.name + ": " + names, "#8fc1ff");
   }
 
   // momentum accrues on the CANDIDATE RECORD for an NPC, but the player's
@@ -680,7 +690,7 @@
     const blocs = buildBlocs(rec);
     const place = blocs.length ? blocs[(rng() * blocs.length) | 0].name : rec.name;
     addMomentum(cand, 0.3 + rng() * 0.9);
-    if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(cand.sid) + " rallies supporters in " + place + ".", "#e8c84a");
+    tell(rec, race, "" + nameOf(cand.sid) + " rallies supporters in " + place + ".", "#e8c84a");
 
     // THE CAMPAIGN-EVENT CREDIT. w.politics.support is moved by the player's
     // own "Campaign Event" activity (activities.js:194) — real money, a real
@@ -709,7 +719,7 @@
       const poll = pollFor(rec, race.candidates);
       race.lastPoll = poll;
       const a = race.candidates[0], b = race.candidates[1];
-      if (CBZ.cityFeed) CBZ.cityFeed("Poll: " + nameOf(a.sid) + " " + poll.aPct + " - " + nameOf(b.sid) + " " + poll.bPct, "#9aa6bd");
+      tell(rec, race, "Poll: " + nameOf(a.sid) + " " + poll.aPct + " - " + nameOf(b.sid) + " " + poll.bPct, "#9aa6bd");
     }
   }
 
@@ -755,7 +765,7 @@
     if (incumbent && !winnerIsIncumbent) {
       const e = CBZ.cityLedgerEntry && CBZ.cityLedgerEntry(incumbent.sid);
       if (e) e.job = "politician";
-      if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(incumbent.sid) + " concedes defeat.", "#ff9a6a");
+      tell(rec, race, "" + nameOf(incumbent.sid) + " concedes defeat.", "#ff9a6a");
     }
 
     if (winner) {
@@ -769,8 +779,10 @@
 
     const headline = (winnerIsIncumbent ? "" + winnerName + " RE-ELECTED " : "" + winnerName + " ELECTED ")
       + title.toUpperCase() + " OF " + rec.name.toUpperCase();
-    if (CBZ.city && CBZ.city.big) CBZ.city.big(headline);
-    if (CBZ.cityFeed) CBZ.cityFeed(headline, "#8fe08a");
+    if (heard(rec, race)) {
+      if (CBZ.city && CBZ.city.big) CBZ.city.big(headline);
+      if (CBZ.cityFeed) CBZ.cityFeed(headline, "#8fe08a");
+    }
 
     // "spent" — halved, not zeroed (V.2's own wording); the next cycle's
     // polling/momentum starts from wherever that lands.
@@ -831,6 +843,10 @@
     // per-office special-casing needed.
     if (rec.govType === "monarchy") return;
     const race = ensureRace(id);
+    // What the player holds in Frontier is kept or lost by the count at noon (src/frontier/chair.js), and by nothing else:
+    // a campaign that was on when he took the chair would have put its winner in it a day later.
+    const FR = CBZ.frontier;
+    if (FR && FR.keeps && FR.keeps(id)) { race.phase = null; race.candidates = []; race.pledged = false; return; }
     if (race.phase === "campaign") {
       if (day >= race.electionDay) { resolve(id, rec, race, day); return; }
       campaignDay(id, rec, race, day);
@@ -842,6 +858,12 @@
       rec.vacuum = null;
       callElection(id, rec, race, day, true);
       campaignDay(id, rec, race, day);
+      return;
+    }
+    // A MAYOR WHO STANDS IN HIS TOWN (src/frontier) stays in office until somebody comes for the chair: a count every
+    // seventeen minutes put a stranger's name on it while the same woman went on standing before her hall.
+    if (FR && FR.holder && FR.holder(id) && !race.pledged && rec.office.holder && !isPlayerSid(rec.office.holder)) {
+      if (rec.office.termDay != null && day >= rec.office.termDay - CAMPAIGN_DAYS) rec.office.termDay = day + termDaysFor(rec);
       return;
     }
     // NORMAL CYCLE: called at termDay-2, resolved at termDay.

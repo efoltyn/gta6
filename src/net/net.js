@@ -369,7 +369,7 @@
       CBZ.verbs.react(a, { zone: "jaw", kind: heavy ? "hook" : "jab", dir: { x: dx / l, z: dz / l }, power: heavy ? 0.85 : 0.5 });
     }
     if (CBZ.body && CBZ.body.flash) { try { CBZ.body.flash(a); } catch (e) {} }
-    if (CBZ.sfx) CBZ.sfx(heavy ? "punch2" : "punch");
+    if (CBZ.sfx) CBZ.sfx(heavy ? "ko" : "punch");
     if (CBZ.doHitstop) CBZ.doHitstop(heavy ? 0.07 : 0.045);
     return true;
   };

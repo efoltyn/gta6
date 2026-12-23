@@ -5,7 +5,8 @@
   if (!C || !C.FRONTIER) return;
   const params = new URLSearchParams(location.search);
   const level = /^[0-7]$/.test(params.get("layer")) ? +params.get("layer") : 7;
-  const F = C.frontier = { level, costs: [], towns: [], signs: [], plots: [], homes: [] };
+  // (on: city/frontline.js, armyhunt.js and basestores.js ask for it, and nobody had ever said it: a war here had Gang City's gates)
+  const F = C.frontier = { on: true, level, costs: [], towns: [], signs: [], plots: [], homes: [] };
   const {abs, max, min, sin, cos, sqrt, floor} = Math;
   const smooth = n => (n = min(1,max(0,n)), n*n*(3-2*n));
   const mix = (a,b,t) => a+(b-a)*t;
@@ -356,8 +357,9 @@
     for(const [name,biome,minX,maxX,minZ,maxZ] of [
       ["Frostback Range","snow",-3690,3690,-4050,-2010],["Amber Desert","desert",1400,3690,-2010,3060],
       ["High Meadow","forest",-3690,1400,-2010,3060]])
-      C.registerCityRegion(A,{name,biome,minX,maxX,minZ,maxZ});
-    for(const [x,z,w,h] of F.islands)C.registerCityRegion(A,{name:"Outer Isles",biome:"beach",kind:"circle",cx:x,cz:z,r:min(w,h)});
+      C.registerCityRegion(A,{name,biome,country:"republic",minX,maxX,minZ,maxZ});
+    for(const [x,z,w,h] of F.islands)C.registerCityRegion(A,{name:"Outer Isles",biome:"beach",country:"republic",kind:"circle",cx:x,cz:z,r:min(w,h)});
+    F.nationLand?.(A);                                                                    // (behind the crossing: nation.js)
   });
   F.prepare=function(A){
     F.arena=A;if(F.pavements)F.pavements(A);                                                       // (a stroll stays in its town: town_walks.js)
@@ -395,6 +397,7 @@
       for(const b of legacy)if(b.bootKey==="lm:dogs.js")add("dogs",b.fn);
     }
     if(level>=5)for(const b of legacy)if(/^lm:island_military\.js/.test(b.bootKey))add("fort",b.fn);
+    if(level>=5&&F.fortAdarBuild)add("fort adar",F.fortAdarBuild);                                    // (the other army's: fort_adar.js)
     if(level>=5)reuse(["strategic.js","militants.js"]);                    // (militants.js: the camps on F.reserved's camp plots)
     if(level>=6)for(const b of legacy)if(/^lm:govcomplex\.js/.test(b.bootKey))add("government",b.fn);
     if(level>=1) for(const b of legacy)if(b.bootKey==="lm:highways.js#2")add("highway decks",b.fn);

@@ -859,10 +859,19 @@
       const dd = (l.d || 24) * 0.22;
       PLACES.rallies.push({ name: (l.building && l.building.name) || "City Park", x: l.cx, y: 0, z: l.cz - dd, face: 0, stage: "rally", road: { x: l.cx, z: l.cz } });
     }
+    /* THE TOWNS HE GOVERNS (another map has them on its roads: src/frontier/nation.js). A stage on a town's open ground, and
+       the people who come are that town's; the nearest first, so that a morning's drive is a morning's drive. */
+    const TW = CBZ.frontier && CBZ.frontier.squares ? CBZ.frontier.squares() : [];
+    TW.map(function (q) { return { q: q, d: Math.hypot(q.x - gx, q.z - gz) }; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 6).forEach(function (e) {
+      const q = e.q; PLACES.rallies.push({ name: q.name, x: q.x, y: 0, z: q.z, face: q.face || 0, stage: "rally", road: q.road || { x: q.x, z: q.z } });
+      PLACES.visits.push({ id: q.id, name: q.name, x: (q.road || q).x, y: 0, z: (q.road || q).z });
+    });
     // VISITS: the other seats of the state, arrived at by their gate
     const VIS = ["capitol", "cityhall", "defence", "governor", "agency"];
     for (let i = 0; i < VIS.length; i++) {
       const c = complex(VIS[i]);
+      const hall = !c && VIS[i] === "cityhall" && CBZ.cityHallFront ? CBZ.cityHallFront() : null;
+      if (hall) { PLACES.visits.push({ id: "cityhall", name: "City Hall", x: hall.x, y: 0, z: hall.z }); continue; }
       if (!c || !c.gate) continue;
       PLACES.visits.push({ id: c.id, name: (c.def && c.def.name) || c.name || c.id, x: c.gate.x, y: 0, z: c.gate.z });
     }
@@ -3820,7 +3829,7 @@
       if (!r || r._over || Math.abs((r.x - gp.x) * pen.along.x + (r.z - gp.z) * pen.along.z) > reach) continue;
       r._over = true; PROT.racks++;
       try { PU.tip(r, -pen.out.x, -pen.out.z); } catch (e) {}
-      if (CBZ.sfxAt) { try { CBZ.sfxAt("metal", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
+      if (CBZ.sfxAt) { try { CBZ.sfxAt("metal_hit", r.x, r.z, { volume: 0.6 }); } catch (e) {} }
       return;                                             // one at a time: you see each of them go
     }
   }

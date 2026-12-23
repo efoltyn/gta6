@@ -329,7 +329,7 @@
   function touchDown(car, v, ride) {
     if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(v, 16) * LAND_HEAVE);
     if (v < 3) return;
-    if (car.player) { if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05)); if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump"); }
+    if (car.player) { if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05)); if (CBZ.carAudio && CBZ.carAudio.land) CBZ.carAudio.land(v); }
     const soft = CBZ.ground && CBZ.ground.under ? !/asphalt|setts/.test(CBZ.ground.under(car).on) : false, r = v * FALL_K * (soft ? 0.88 : 1) * (ride || 1);
     if (r <= CP.DROP || car.dead || car._husk || car._raceCar || !car.group || (car._playerCarFeel && car._playerCarFeel.marine)) return;
     let hurt = false; const two = onTwoWheels(car);
@@ -2538,6 +2538,7 @@
       const h = carHash(hx, hz, 601 + i * 7);
       let want;
       if (S.isDriver) want = true;                                // somebody is driving it
+      else if (c.model && c.model.seatFill != null) want = h < c.model.seatFill;      // (a coach: so many of its chairs are taken)
       else if (S.row === 0) want = h < (S.side ? pFront : pFront * 0.25);
       else if (S.row === 1) want = h < (S.side < 0 ? pRear : S.side > 0 ? pRear * 0.34 : pRear * 0.15);
       else want = h < pRear * 0.2;                                 // a third row is family day out
@@ -3494,8 +3495,37 @@
     const style = CBZ.cityInferCarStyle(model) || "tesla-3";
     const key = lookKey(style, model);
     let tpl = _bodyTpl.get(key);
-    if (tpl === undefined) { tpl = finishBody(style, model); _bodyTpl.set(key, tpl); }
+    if (tpl === undefined) {
+      const J = lookJobs.get(key); if (J) { lookJobs.delete(key); J.finish(); tpl = _bodyTpl.get(key); }        // (under way: the rest of it, now)
+      if (tpl === undefined) { tpl = finishBody(style, model); _bodyTpl.set(key, tpl); }
+    }
     return { style: style, tpl: tpl, key: key };
+  }
+  /* THE FIRST OF A LOOK ON A PHONE. The catalogue is never warmed there (MBs a look), so
+     the first Hauler to come down your street was modelled from nothing in the step it was
+     given its body: 45 to 1,100 ms on the Mac, by the model (own bench of the 26 street
+     cars, 2026-12-22; 107 to 277 ms in the look runs), three times that on a phone, and
+     again whenever a look had been let go of. Now it is begun when a car of it is on its
+     way, a piece at a time after the steps (core/loop.js inPieces), and the car is given
+     its body when the look is there. lookReady asks and answers; who cannot wait calls
+     lookOf as ever. */
+  const lookJobs = new Map();                  // key -> the job at it
+  const lookWait = [];                         // cars whose cell has come and whose look has not (wakeSlice)
+  function* lookSteps(model, style, key) {
+    if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps(style); yield; }
+    if (_bodyTpl.has(key)) return true;
+    const tpl = yield* finishSteps(style, model);
+    if (!_bodyTpl.has(key)) _bodyTpl.set(key, tpl);
+    return true;
+  }
+  function lookReady(model) {
+    if (CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
+    const style = CBZ.cityInferCarStyle(model) || "tesla-3", key = lookKey(style, model);
+    if (_bodyTpl.has(key)) { lookJobs.delete(key); return true; }
+    let J = lookJobs.get(key);
+    if (J && J.done) { lookJobs.delete(key); if (J.value !== true) return true; J = null; }        // (it threw: the old way finds out. Made and let go of since: again)
+    if (!J) { if (lookJobs.size >= 4) return false; lookJobs.set(key, J = CBZ.inPieces(lookSteps(model, style, key), { name: "car " + style })); }
+    return false;
   }
   /* THE FIRST OF A LOOK IS BUILT BEFORE IT IS NEEDED. Finishing a look the
      first time is the expensive part (the style's loft, cabin and doors in
@@ -3558,12 +3588,14 @@
       else if (m) m._shared = true;
     });
   }
-  function finishBody(style, model) {
+  function finishBody(style, model) { const it = finishSteps(style, model); let q; do q = it.next(); while (!q.done); return q.value; }
+  function* finishSteps(style, model) {
     let visual = null;
     // model rides along so carparts.js can apply the BRAND face + per-model
     // identity (incl. the taxi roof sign the unified path used to drop).
     try { visual = CBZ.cityBuildPlayerCarVisual(style, null, null, model); } catch (e) { visual = null; }
     if (!visual) return null;
+    yield;
     // Wheels stay as individual meshes (tagged playerWheel) so the driven car can
     // spin them; everything else merges into a few meshes — the city is draw-call
     // bound (core/profile.js), and an unmerged hero mesh per car would blow that.
@@ -3581,7 +3613,9 @@
       // only poke through its curved hood and deck, so it gets none.
       if (!visual.userData.loftBody) addInteriorShell(visual, dims, null);
     }
+    yield;
     if (mergeStaticCarParts) mergeStaticCarParts(visual, keep);
+    yield;
     bakeShutDoors(visual);
     markShared(visual);
     const rig = visual._cbzDoorRig;
@@ -3969,54 +4003,54 @@
     this.group = this.pos = this.heading = this.vertical = this.model = this.v = this.vx = this.vz = this.color = this.stolen = this.player =
     this.ai = this.lane = this.road = this.dirSign = this.dead = this.driver = this.pullover = this.ranRedCD = this.turnCD = this.npcWanted =
     this.npcDriver = this.dwell = this.stopT = this.roadRageTarget = this.roadRageT = this.playerHitCD = this._bk = this.dims = this.mass =
-    this.armor = this.repair = this._deferred = this.mods = this._builtN = this._world = this._persist = this.engineHp = this.baseV = this.abandoned =
-    this.owned = this.wreckT = this.reckless = this.spin = this.parked = this.tgt = this.loadKg = this.turning = this.crumple = this.speed =
-    this.laneIdx = this.flung = this.armoredAggroed = this.seatOcc = this.destX = this.destZ = this.style = this.armoredHull = this.detailStyle =
-    this.lightsOff = this.occ = this.lastCrashScore = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._pullHoldT =
-    this._arrestRide = this._parkX = this._flats = this._terrPitch = this._terrRoll = this._parkZ = this._parkH = this._onFire = this._occOwnsDriver =
-    this._pursuit = this._drivebyInRange = this._lift = this._driveby = this._yawRate = this._fuse = this._burnByPlayer = this._smkT =
-    this._perfBaseFeel = this._cbzDrive = this._airY = this._mustTurn = this._airVy = this._captive = this._unitResp = this._occRigged = this._parts =
-    this._crewIn = this._roll = this._flooded = this._liftUp = this._mark = this._trunk = this._anchor = this._tankHp = this._hullSpec = this._backT =
-    this._scrapeAmt = this._playerCarFeel = this._pitch = this._airPitch = this._gunSeenT = this._gigFare = this._offGround = this._boatRec =
-    this._gigLate = this._berthId = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._thread =
-    this._runaway = this._fluid = this._playerLeft = this._fireT = this._gunMount = this._fuel = this._rimT = this._steerInput = this._isFuelTanker =
-    this._afterBuild = this._burnTickCD = this._modLaunchCD = this._intActive = this._huskT = this._gig = this._gigBest = this._standing =
-    this._tankLeaks = this._burnsOut = this._deckTried = this._fuseOnly = this._tankExploded = this._cruiser = this._sweepX = this._crash =
-    this._everDriven = this._anchorLight = this._sweepZ = this._agroundNoted = this._post = this._deadNoted = this._terrVy = this._boatKey =
-    this._suspGy = this._waveHeave = this._gigProp = this._deckRig = this._scrapeT = this._beltT = this._terrGZ = this._waterT =
-    this._engineCutNoted = this._islandCar = this._stopJ = this._proxyRetry = this._campaignBaseV0 = this._susp = this._mpBites = this._lockupRec =
-    this._seatModel = this._sweepF = this._fencePushAt = this._propParked = this._stopT = this._patrolCar = this._suspGv = this._tireT =
-    this._terrGX = this._wheelRolled = this._duty = this._pullFleeT = this._prevLane = this._dress = this._rageT = this._waitT = this._callWay =
-    this._outT = this._calmT = this._backH = this._lampsOn = this._jamT = this._lawMv = this._lostYou = this._v0 = this._round = this._kept =
-    this._cside = this._heldBy = this._goes = this._twCol = this._standByT = this._steerAngle = this._trunkSpec = this._rocketSide = this._black =
-    this._losCD = this._lockupWasPersist = this._captSalvaged = this._cineLocked = this._repo = this._yachtHoldCar = this._unitShotT = this._gigKind =
-    this._yacht = this._dyn = this._swatDeployT = this._bentT = this._roadBody = this._csBrakeT = this._captives = this._pirArena = this._modFx =
-    this._lorry = this._throttleCmd = this._roadblock = this._shotT = this._rbLeave = this._passed = this._unitRamT = this._twLift = this._drift =
-    this._noseT = this._skid = this._panicT = this._slipAngle = this._sentMen = this._unitFiredT = this._scrapped = this._faceT = this._trim =
-    this._reap = this._exploded = this._dynP = this._modPodPick = this._custodyRide = this._crewCar = this._drvHeading = this._deliveryStation =
-    this._kites = this._fenceBreakAt = this._engAt = this._dynLast = this._tankMaxHp = this._military = this._captCrewed = this._fuelCap =
-    this._unitRamTier = this._rocket = this._rocketKg = this._custodyUnit = this._seatX = this._brakeOn = this._gear = this._gigGoal = this._yield =
-    this._stopRefused = this._seatZ = this._rollNow = this._steerZ = this._bagCargo = this._csShapeKey = this._suspV = this._planing = this._askew =
-    this._callStuck = this._seaCrewed = this._cage = this._garageTried = this._islandSpot = this._husk = this._swatPhase = this._surfProf =
-    this._pauseT = this._rev = this._steerX = this._gigTarget = this._crashFire = this._cbzCrew = this._shotDmg = this._perf = this._lastThrottle =
-    this._gunFree = this._left = this._weaponPropId = this._pitchNow = this._cbzCrushed = this._presGateCar = this._wallHit = this._twRolled =
-    this._pane = this._waveY = this._csShape = this._onApproach = this._islandBoat = this._prisonStaffCar = this._solids = this._drvOut =
-    this._stuckT = this._csTable = this._uturn = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany =
-    this._occFrame = this._proxySwF = this._beatT = this._mate = this._lodTrack = this._proxy = this._returned = this._beltGun = this._occDriver =
-    this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT = this._occPass = this._swatDeployIdx = this._callBest =
-    this._radioT = this._iqSlot = this._wayHit = this._holdFireT = this._matSwapN = this._stagDt = this._seizing = this._exitPt = this._prevLaneIdx =
-    this._sleep = this._panicBailed = this._swO = this._tailMeshes = this._lead = this._rageBoost = this._through = this._barred = this._sweepGoal =
-    this._reacqCD = this._skirtT = this._tailVisual = this._hootT = this._arenaRoot = this._swatRetarget = this._callTry = this._shed = this._wiOx =
-    this._wiOz = this._wiOver = this._farD = this._farPass = this._home = this._proxyRec = this._wasShed = this._kerbParked = this._lotParked =
-    this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned = this._vsl = this._acc = this._mul =
-    this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar = this._luck = this._wheelList = this._wheelVis =
-    this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp = this._wakePrevV = this._wakeThr = this.npcViolation =
-    this.hold = this._marinaResident = this._wakeOx = this._wakeOz = this._motelParked = this.swayPhase = this._panicWait = this._panicX =
-    this._panicZ = this._occTryT = this._parked = this._milliCar = this._tankCrushUntil = this._engLeak = this._indoorCar = this._indoorKind =
-    this._indoorFloorY = this._showroomRec = this._noParkReclaim = this._govParked = this._stab = this._stabLift = this._flowVx = this._flowVz =
-    this._skAir = this._grounded = this._stabDrop = this._emergency = this.kind = this.state = this._emgClaimed = this._swatVan = this._swatAge =
-    this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse = this._firehouseBay = this._off = this._shooT = this._heldT =
-    this._tankCrushed = this._fixture = this._asks = undefined;
+    this.armor = this.repair = this._deferred = this.mods = this._builtN = this._persist = this.engineHp = this.baseV = this.abandoned = this.wreckT =
+    this.reckless = this.spin = this.parked = this.turning = this.crumple = this.laneIdx = this.seatOcc = this.destX = this.destZ = this.style =
+    this.occ = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
+    this._parkH = this._occOwnsDriver = this._drivebyInRange = this._driveby = this._smkT = this._mustTurn = this._occRigged = this._parts =
+    this._crewIn = this._roll = this._tankHp = this._hullSpec = this._backT = this._playerCarFeel = this._offGround = this._berthId = this._thread =
+    this._runaway = this._fluid = this._playerLeft = this._fuel = this._isFuelTanker = this._afterBuild = this._intActive = this._tankLeaks =
+    this._deckTried = this._tankExploded = this._cruiser = this._sweepX = this._crash = this._sweepZ = this._terrVy = this._waveHeave =
+    this._deckRig = this._terrGZ = this._stopJ = this._proxyRetry = this._susp = this._seatModel = this._sweepF = this._fencePushAt =
+    this._propParked = this._stopT = this._patrolCar = this._terrGX = this._wheelRolled = this._prevLane = this._dress = this._rageT = this._waitT =
+    this._outT = this._lampsOn = this._jamT = this._v0 = this._round = this._cside = this._trunkSpec = this._yacht = this._roadBody = this._passed =
+    this._panicT = this._faceT = this._deliveryStation = this._engAt = this._tankMaxHp = this._fuelCap = this._seatX = this._brakeOn = this._yield =
+    this._seatZ = this._rollNow = this._suspV = this._askew = this._seaCrewed = this._garageTried = this._swatPhase = this._surfProf = this._shotDmg =
+    this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
+    this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._matSwapN = this._prevLaneIdx = this._sleep =
+    this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
+    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farPass = this._home = this._proxyRec = this._wasShed =
+    this._kerbParked = this._lotParked = this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned =
+    this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
+    this._luck = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp =
+    this._wakePrevV = this._wakeThr = this.npcViolation = this.hold = this._marinaResident = this._wakeOx = this._wakeOz = this._motelParked =
+    this.swayPhase = this._panicWait = this._panicX = this._panicZ = this._occTryT = this._parked = this._milliCar = this._engLeak = this._indoorCar =
+    this._indoorKind = this._indoorFloorY = this._showroomRec = this._noParkReclaim = this._govParked = this._stab = this._stabLift = this._flowVx =
+    this._flowVz = this._skAir = this._grounded = this._stabDrop = this._emergency = this.kind = this.state = this._emgClaimed = this._swatVan =
+    this._swatAge = this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse = this._firehouseBay = this._off = this._shooT =
+    this._heldT = this._fixture = this._asks = this._from = this._matSwapF = this._segT = this._seg = this._asideT = this._world = this.owned =
+    this.tgt = this.loadKg = this.speed = this.flung = this.armoredAggroed = this.armoredHull = this.detailStyle = this.lightsOff =
+    this.lastCrashScore = this._pullHoldT = this._arrestRide = this._flats = this._onFire = this._pursuit = this._lift = this._yawRate = this._fuse =
+    this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
+    this._liftUp = this._mark = this._trunk = this._anchor = this._scrapeAmt = this._pitch = this._airPitch = this._gunSeenT = this._gigFare =
+    this._boatRec = this._gigLate = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._fireT =
+    this._gunMount = this._rimT = this._steerInput = this._burnTickCD = this._modLaunchCD = this._huskT = this._gig = this._gigBest = this._standing =
+    this._burnsOut = this._fuseOnly = this._everDriven = this._anchorLight = this._agroundNoted = this._post = this._deadNoted = this._boatKey =
+    this._suspGy = this._gigProp = this._scrapeT = this._beltT = this._waterT = this._engineCutNoted = this._islandCar = this._campaignBaseV0 =
+    this._mpBites = this._lockupRec = this._suspGv = this._tireT = this._duty = this._pullFleeT = this._callWay = this._calmT = this._backH =
+    this._lawMv = this._lostYou = this._kept = this._heldBy = this._goes = this._twCol = this._standByT = this._steerAngle = this._rocketSide =
+    this._black = this._losCD = this._lockupWasPersist = this._captSalvaged = this._cineLocked = this._repo = this._yachtHoldCar = this._unitShotT =
+    this._gigKind = this._dyn = this._swatDeployT = this._bentT = this._csBrakeT = this._captives = this._pirArena = this._modFx = this._lorry =
+    this._throttleCmd = this._roadblock = this._shotT = this._rbLeave = this._unitRamT = this._twLift = this._drift = this._noseT = this._skid =
+    this._slipAngle = this._sentMen = this._unitFiredT = this._scrapped = this._trim = this._reap = this._exploded = this._dynP = this._modPodPick =
+    this._custodyRide = this._crewCar = this._drvHeading = this._kites = this._fenceBreakAt = this._dynLast = this._military = this._captCrewed =
+    this._unitRamTier = this._rocket = this._rocketKg = this._custodyUnit = this._gear = this._gigGoal = this._stopRefused = this._steerZ =
+    this._bagCargo = this._csShapeKey = this._planing = this._callStuck = this._cage = this._islandSpot = this._husk = this._pauseT = this._rev =
+    this._steerX = this._gigTarget = this._crashFire = this._cbzCrew = this._perf = this._lastThrottle = this._gunFree = this._weaponPropId =
+    this._cbzCrushed = this._presGateCar = this._twRolled = this._pane = this._csShape = this._onApproach = this._islandBoat = this._prisonStaffCar =
+    this._drvOut = this._uturn = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany = this._beatT =
+    this._mate = this._returned = this._beltGun = this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT =
+    this._swatDeployIdx = this._callBest = this._radioT = this._iqSlot = this._holdFireT = this._stagDt = this._seizing = this._exitPt = this._swO =
+    this._lead = this._rageBoost = this._sweepGoal = undefined;
   }
   Car.prototype = Object.prototype;
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
@@ -4066,7 +4100,7 @@
       if (model && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
       if (outOfSlice) {
-        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { materializeCar(c); }, { name: "car" });
+        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || lookReady(c.model)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
       } else {
         _phoneDeferred.push(c);
       }
@@ -5927,6 +5961,13 @@
     return true;
   };
   CBZ.carOccupancyJack = occJack;
+  // everybody who is painted in it becomes a person, now: a scene that needs them (frontier/coach.js). -> the living ones, driver first
+  // (with a seat's name: only whoever sits there)
+  CBZ.carOccupantsReal = function (c, slot) {
+    if (!c || !c.occ) return [];
+    if (slot) { const s = c.occ.seats.find(function (q) { return q.slot === slot && !q.gone; }); if (s && !s.ped && occPromoteSeat(c, s) && !c._occRigged) { c._occRigged = true; occRigCars++; } return s && s.ped && !s.ped.dead ? [s.ped] : []; }
+    occPromote(c, true); return c.occ.seats.filter(function (s) { return s.ped && !s.ped.dead && !s.gone; }).map(function (s) { return s.ped; });
+  };
   // THIS PERSON GETS OUT (a driver whose errand is done: city/assistant.js):
   // through their own door, on the shared car beats when the camera is near.
   CBZ.carOccupantStepOut = function (c, ped, opts) {
@@ -7247,24 +7288,27 @@
   function vehicleDims(car) {
     return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
   }
-  // ---- ENGINE VOICE class + fake gearbox ----------------------------------
-  // The audio synth (systems/audio.js CBZ.carAudio) has five crank voices; map
-  // whatever you're sitting in onto one so a stolen Veyron SOUNDS exotic and a
-  // work van sounds like a work van. Re-checked every frame (string compare,
-  // free) so the [C] style-cycler retunes the motor the moment the body swaps.
+  /* WHICH VOICE (systems/carsound.js): the engine that lies under its lid says it (enginebay.js kindOf), a car
+     with a file of its own says it itself, a motorcycle by what it is built as. */
+  const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", ev: "ev" };
   function engineFlavor(car) {
-    const feel = car._playerCarFeel, cls = feel && feel.class;
-    if (cls === "motorcycle") return "bike";
-    const own = CBZ.carHero && car.group && car.group.userData && CBZ.carHero[car.group.userData.carStyle]; if (own && own.voice) return own.voice;     // a car with a file of its own
-    if (CBZ.engineBay && CBZ.engineBay.kindOf && CBZ.engineBay.kindOf(car) === "mid12") return "v12";
+    const feel = car._playerCarFeel, cls = feel && feel.class, u = car.group && car.group.userData;
+    if (cls === "motorcycle") return /chopper|cruiser|bobber|scrambler/i.test((car.model && (car.model.name + " " + (car.model.designStyle || ""))) || "") ? "twin" : "bike";
+    const own = CBZ.carHero && u && CBZ.carHero[u.carStyle]; if (own && own.voice) return own.voice;
+    const kind = CBZ.engineBay && CBZ.engineBay.kindOf ? CBZ.engineBay.kindOf(car) : null; if (kind && VOICE[kind]) return kind === "v8" && cls === "sports" ? "muscle" : VOICE[kind];
     if (cls === "super" || cls === "sports") return "sports";
     if (cls === "muscle" || cls === "lowrider") return "muscle";
     if (cls === "suv" || cls === "van" || cls === "boat" || cls === "helicopter") return "truck";
-    const bk = bodyKind(car);
-    if (bk === "coupe") return "sports";
-    if (bk === "muscle") return "muscle";
-    if (bk === "suv" || bk === "pickup" || bk === "van" || bk === "semi" || bk === "truck") return "truck";
-    return "sedan";
+    const bk = bodyKind(car); return bk === "coupe" ? "sports" : bk === "muscle" ? "muscle" : /^(suv|pickup|van)$/.test(bk) ? "truck" : /^(semi|truck)$/.test(bk) ? "diesel" : "sedan";
+  }
+  // what it is doing, for the ear (one record, filled every driven frame)
+  const _snd = {};
+  function hear(car, S, D, voice) {
+    const n = _snd, G = D.ground || {}, nm = (car.model && car.model.name) || ""; n.voice = voice; n.rev = 0.06 + S.rpm * 0.9; n.throttle = S.throttleOut; n.shifted = S.shifted; n.gear = S.gear; n.v = Math.hypot(S.vx, S.vy);
+    n.skid = S.squeal; n.scrape = car._scrapeAmt || 0; n.air = !!(car._airborne || car._offGround); n.ground = G.on || "asphalt"; n.wet = G.wet || 0;
+    if (car._sndTone == null) { let h = 7; for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) % 9973; car._sndTone = 0.96 + (h % 100) / 1250; } n.tone = car._sndTone;      // no two models quite alike
+    const u = car.group && car.group.userData; n.open = (car._playerCarFeel && car._playerCarFeel.twoWheel) || (u && u.carStyle === "lido") ? 1 : car._parts && car._parts.roof > 0.6 ? 0.6 : 0;
+    return n;
   }
   // THE GEARBOX lives in city/cardyn.js now (gear points, per-gear torque
   // bands, the auto box with its upshift torque cut) — one owner, read by the
@@ -8094,7 +8138,7 @@
     car._gear = S.gear;
     car._rev = S.rpm;                 // the cabin tach reads the same rev the engine voice gets
     if (CBZ.carAudio && Hu.power > 0) {
-      CBZ.carAudio.update(0.06 + S.rpm * 0.9, S.throttleOut, Math.max(S.squeal, car._scrapeAmt || 0), engineFlavor(car), S.shifted);   // a wall grind screams too
+      CBZ.carAudio.drive(hear(car, S, D, engineFlavor(car)));
     }
     // ---- THE BODY ON ITS SPRINGS: pitch / roll / heave from the specific
     //      forces the tyres just produced (cardyn.suspStep). Applied to the
@@ -8122,7 +8166,6 @@
       if (launch) {
         car._airborne = true; car._airY = Math.max(0.12, car._airY || 0);
         car._airVy = launch.vy; car._airPitch = -0.16; car._airRoll = 0;
-        if (CBZ.sfx) CBZ.sfx("jump");
         if (CBZ.shake) CBZ.shake(0.32);
       }
     }
@@ -8645,7 +8688,7 @@
     crashBurst(x, z, v, hard, cat, dir);
     // felt through the car: shake and sound, never by slowing the world or taking your view
     if (CBZ.shake) CBZ.shake(own ? (cat ? 2.0 : hard ? 1.1 : Math.min(0.45, 0.08 + ebs * 0.05)) : Math.min(0.7, 0.08 + ebs * 0.04));
-    if (CBZ.sfx) { CBZ.sfx(hard ? "ko" : "punch"); if (cat) CBZ.sfx("punch"); }
+    if (CBZ.carAudio && CBZ.carAudio.crash) { const q = !own && CBZ.player && CBZ.player.pos; CBZ.carAudio.crash(ebs, q ? { dist: Math.hypot(x - q.x, z - q.z) } : null); }        // (it was the sound of a fist, as loud across the road as in your own car)
   }
 
   const _co = {}, _ck = { a: 0, b: 0, Ea: 0, Eb: 0 }, _ba = {}, _bb = {};
@@ -10831,6 +10874,7 @@
   };
   const PROXY_IN2 = 26 * 26;            // == carinstances.js PROXY_IN (it re-checks the band itself)
   const PHONE_DEF_WAKE2 = 60 * 60;
+  const LOOK_AHEAD2 = 100 * 100;             // (a parked one is due at sixty metres, a moving one is begun forty before it is due)
   const PHONE_DEF_NEAR2 = 24 * 24;
   const PHONE_MAX_ACTIVE = CBZ.deviceClass === "phone" ? 10 : 20;
   /* A MOVING CAR HAS ITS BODY BEFORE IT CAN BE SEEN (phone; owner 2026-12-21:
@@ -10903,7 +10947,7 @@
     if (P && !P._aircraft && py > 25 && py - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(px, pz) : 0) > 25) return 0;
     const phone = CBZ.deviceClass === "phone";
     const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
-    const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR;
+    const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR, ahead2 = (leadR + 40) * (leadR + 40);
     if (lead && phone) {
       const out = leadR + TRAFFIC_SHED_PAD;
       shedFarTraffic(camx, camz, px, pz, out * out);
@@ -10932,14 +10976,16 @@
       const dpx = c.pos.x - px, dpz = c.pos.z - pz;
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
-      if (lead && movingCar(c)) {
+      // (its look is begun well before the car is due: lookReady)
+      const goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : LOOK_AHEAD2) && dy < DY ? lookReady(c.model) : false;
+      if (goes) {
         // the nearest moving car in this slice that is due a body
-        if (d2 < lead2 && dy < DY && d2 < bestD2) { best = c; bestD2 = d2; }
+        if (d2 < lead2 && dy < DY && d2 < bestD2 && (ready || d2 < 28 * 28)) { best = c; bestD2 = d2; }
         _phoneDefCursor++;
         continue;
       }
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
-      if (d2 < PHONE_DEF_WAKE2 && dy < DY && ((CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
+      if (d2 < PHONE_DEF_WAKE2 && dy < DY && (ready || d2 < 12 * 12) && ((CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
         if (slow && !builds && (CBZ.FRONTIER || d2 < PHONE_DEF_NEAR2) && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
         else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
@@ -10980,6 +11026,11 @@
   }
   function wakeSlice(camx, camz, dt) {
     let builds = pumpPhoneDeferred(camx, camz, dt) || 0;
+    for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
+      const c = lookWait.shift(); if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) continue;
+      const dx = c.pos.x - camx, dz = c.pos.z - camz;
+      if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28) { materializeCar(c); builds++; } else lookWait.push(c);
+    }
     sleepRing();                        // the fog can change with the quality tier / weather
     const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
     const n = Math.min(WAKE_SLICE, sleepers.length);
@@ -10997,7 +11048,7 @@
       // (a shed body is built again on waking: share frame build cap on phone)
       if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < WAKE_D2 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
-          if (builds >= maxBuilds) { _wakeCursor++; continue; }
+          if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
           builds++;
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper

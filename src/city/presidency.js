@@ -490,6 +490,17 @@
     if (site && p._govSite === site.id && p !== site.actor) return "staff";
     return null;
   }
+  /* WHERE THE CELL IS, IN WORDS AND ON THE GROUND. Gang City has Dry Gulch on its desert highway; another map says what it
+     has (src/frontier/nation.js cell: the market in Salt Flats, the camps in the Amber Desert). */
+  const GULCH = { town: "Dry Gulch", market: "the Dry Gulch market", den: "a safehouse in Dry Gulch", land: "the Saltlands" };
+  function cellPlace() { return (CBZ.frontier && CBZ.frontier.cell) || GULCH; }
+  // the Bureau's own gate, or, where it has no house, the precinct: its people start from there
+  function raidBase() {
+    const a = agencySite(); if (a) return a;
+    let s = null; try { s = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null; } catch (e) { s = null; }
+    const k = s && (s.kerb && isFinite(s.kerb.x) ? s.kerb : s);
+    return k && isFinite(k.x) ? { cx: k.x, cz: k.z, gate: { x: k.x, z: k.z } } : null;
+  }
   function agencySite() {
     const L = CBZ.govComplexes;
     if (!Array.isArray(L)) return null;
@@ -1847,7 +1858,7 @@
         if (!CFG.PRESIDENCY_RAIDS) return { ok: false, why: "The Bureau is dark." };
         if (RAID.phase) return { ok: false, why: "A raid is already running (" + RAID.phase + ")." };
         if (cabinetDead("bureau")) return { ok: false, why: "The Bureau has no director." };
-        if (!agencySite()) return { ok: false, why: "The Bureau built no headquarters this world." };
+        if (!raidBase()) return { ok: false, why: "The Bureau has nobody here." };
         const S = st();
         if (!S.intelKnown) return { ok: false, why: "No actionable intelligence yet. The cell has to surface once." };
         if (!livingCell().length) return { ok: false, why: "The Bureau's board is clear. The cell is broken." };
@@ -2305,7 +2316,7 @@
     if (role === "bureau") {
       if (RAID.phase) return { line: "My people are already moving. Pray it's clean." };
       if (gateOk("bureau")) return {
-        line: "We have a thread on the Sons of the Dune. " + T.threat.members + " of them, a safehouse in Dry Gulch. Give me the word and my people go in.",
+        line: "We have a thread on the Sons of the Dune. " + T.threat.members + " of them, " + cellPlace().den + ". Give me the word and my people go in.",
         key: "bureau", yes: "Raid", no: "Watch", ok: "Cars are leaving the gate now.", nope: "We keep watching. They keep planning.",
       };
       if (gateOk("wall") && T.threat.supply > 0) return {
@@ -3473,7 +3484,9 @@
       if (l.cx < R.minX || l.cx > R.maxX || l.cz < R.minZ || l.cz > R.maxZ) continue;
       cands.push(l);
     }
-    if (!cands.length) return [];
+    // NO HOUSE OF THEIRS THERE, BUT A CAMP (city/militants.js; in Frontier all of them): that is where they sleep, and the
+    // men in it are the cell's already. Asked anew each time: one that has been taken is none any more.
+    if (!cands.length) return (CBZ.militants && CBZ.militants.camps || []).filter(function (c) { return c && !c.dead && isFinite(c.x); }).slice(0, 2).map(function (c) { return { cx: c.x, cz: c.z, camp: c }; });
     // deterministic pick — position hash, stable per seed
     cands.sort(function (a, b) { return h01(a.cx, a.cz, 0x7e11) - h01(b.cx, b.cz, 0x7e11); });
     _safehouses = cands.slice(0, Math.min(2, cands.length));
@@ -3493,6 +3506,7 @@
     const list = safehouses();
     for (let i = 0; i < list.length; i++) {
       const l = list[i];
+      if (l.camp) continue;                              // (peopled by city/militants.js)
       const key = Math.round(l.cx) + ":" + Math.round(l.cz);
       const d = Math.hypot(l.cx - P.pos.x, l.cz - P.pos.z);
       if (d > 220 || OCC.done[key]) continue;
@@ -3588,7 +3602,7 @@
         const h = seat();
         if (h) shock(h.id, 2);
         news(P0.gate ? "Police stop a car on the road to the Executive Mansion. Three men and their rifles are in custody."
-          : "Police stop a truck outside Dry Gulch. The men in it were on their way to the market.");
+          : "Police stop a truck outside " + cellPlace().town + ". The men in it were on their way to the market.");
         emitEvent("plot", { phase: "stopped", gate: P0.gate, cause: P0.cause, who: P0.who });
         return;
       }
@@ -3610,6 +3624,8 @@
   // world event when you are not. Either way the numbers moved are real.
   const ATT = { armed: null };
   function marketTarget() {
+    const own = cellPlace().at;
+    if (own) return { x: own.x, z: own.z, name: cellPlace().market };
     // the market: Dry Gulch's centre; the highway spine z is published
     const R = saltlandsRegion();
     if (!R) return null;
@@ -3795,8 +3811,8 @@
     } else {
       big("ATTACK IN THE SALTLANDS");
       news(realStaged
-        ? "Gunfire at the Dry Gulch market, the Sons of the Dune claim the attack."
-        : "A bomb tears through the Dry Gulch market. The Sons of the Dune claim it; the count is still coming in.");
+        ? "Gunfire at " + cellPlace().market + ", the Sons of the Dune claim the attack."
+        : "A bomb tears through " + cellPlace().market + ". The Sons of the Dune claim it; the count is still coming in.");
     }
     // `at` is the PLACE AS A NAME here (the HUD prints it straight); the
     // coordinates ride along as `where` for anyone who wants a waypoint.
@@ -3835,7 +3851,7 @@
           orders("Mansion Detail", "Vehicle running the access road, twenty seconds out. Get off the lawn or get behind the wall.", 2);
           feed("A car is coming up the drive to YOUR gate.", "#ff9a6a");
         } else {
-          feed("Something is about to happen at the Dry Gulch market.", "#ff9a6a");
+          feed("Something is about to happen at " + cellPlace().market + ".", "#ff9a6a");
         }
         emitEvent("attack-armed", armedPayload(A.at, ATTACK_WARN_SEC));
         return;
@@ -3863,7 +3879,7 @@
   const RAID = { phase: null, t: 0, agents: [], car: null, target: null, engaged: false };
   function orderRaid(h) {
     const S = st();
-    const site = agencySite();
+    const site = raidBase();
     const sh = safehouses()[0];
     if (!site || !sh) return { ok: false, why: "No target on the board." };
     if (!payTreasury(h.rec, RAID_COST)) return { ok: false, why: "The treasury would not cover it." };
@@ -3891,7 +3907,7 @@
         if (RAID.car) { RAID.car.ai = false; RAID.car.v = 0; RAID.car.parked = true; RAID.car.road = null; }
       } catch (e) { RAID.car = null; }
     }
-    orders("Bureau Director", "Team of " + RAID.agents.length + " rolling on the Saltlands safehouse in " + RAID_MUSTER_SEC + "s. Ride along or watch the wire.", 2);
+    orders("Bureau Director", "Team of " + RAID.agents.length + " rolling on " + cellPlace().den + " in " + RAID_MUSTER_SEC + "s. Ride along or watch the wire.", 2);
     news("Bureau vehicles seen leaving headquarters at speed.");
     emitEvent("raid", { phase: RAID.phase, agents: RAID.agents.length });
     return { ok: true, why: "" };
@@ -3924,12 +3940,12 @@
       if (CBZ.cityEvent) { try { CBZ.cityEvent("counterterror", {}); } catch (e) {} }
       if (recId) shock(recId, RAID_WIN_APPROVAL);
       big("SAFEHOUSE TAKEN");
-      news("Bureau raid in the Saltlands: " + killed + " cell member(s) dead, " + held + " in custody" + (raidCasualties() ? ", " + raidCasualties() + " agent(s) lost." : "."));
+      news("Bureau raid in " + cellPlace().land + ": " + killed + " cell member(s) dead, " + held + " in custody" + (raidCasualties() ? ", " + raidCasualties() + " agent(s) lost." : "."));
       if (!livingCell().length) { big("THE CELL IS BROKEN"); news("The Sons of the Dune are finished, the board is clear."); }
     } else {
       S.raidsLost++;
       if (recId) shock(recId, RAID_LOSS_APPROVAL);
-      news("Bureau raid repelled at the Saltlands safehouse, " + raidCasualties() + " agent(s) down. The cell is emboldened.");
+      news("Bureau raid repelled in " + cellPlace().land + ", " + raidCasualties() + " agent(s) down. The cell is emboldened.");
       if (CBZ.cityEvent) { try { CBZ.cityEvent("terror-threat", { panic: 3 }); } catch (e) {} }
     }
     // walk survivors home (their post is done); the dead stay where they fell
@@ -3987,6 +4003,8 @@
           const a = RAID.agents[i % RAID.agents.length];
           if (a && !a.dead) { p.rage = a; a.rage = p; a.state = "fight"; a.guard = null; }
         }
+        const camp = RAID.target.lot && RAID.target.lot.camp, first = RAID.agents.filter(function (a) { return a && !a.dead; })[0];
+        if (camp && first && CBZ.militants && CBZ.militants.raise) { try { CBZ.militants.raise(camp, first, "shot"); } catch (e) {} }      // (the whole camp gets up, its guns with it)
       }
       if (RAID.engaged) {
         // resolved when one side is done
@@ -5045,10 +5063,11 @@
       const R = saltlandsRegion();
       if (!R) return null;
       const sh = safehouses();
-      if (sh.length) return { x: sh[0].cx, z: sh[0].cz, name: "Dry Gulch" };
+      if (sh.length) return { x: sh[0].cx, z: sh[0].cz, name: sh[0].camp ? "their camp" : "Dry Gulch" };
       return { x: (R.minX + R.maxX) / 2, z: (R.minZ + R.maxZ) / 2, name: "the Saltlands" };
     },
     cellRegion: function () { return saltlandsRegion(); },
+    cellPlace: cellPlace,
     // the plot his intelligence people have told him of, and his word to stop it
     plot: function () { const p = st().plot; return p ? Object.assign({}, p) : null; },
     guardPlot: function () { const p = st().plot; if (!p) return false; p.guarded = true; p.answer = "stop"; return true; },

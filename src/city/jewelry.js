@@ -379,7 +379,7 @@
 
   // ---- the ALARM + the charge (the normal wanted flow) -----------------------
   function startAlarm(S, cs) {
-    if (S.alarmT <= 0 && CBZ.sfx) CBZ.sfx("alarm");
+    if (S.alarmT <= 0 && CBZ.sfxAt) CBZ.sfxAt("shopalarm", cs && cs.x != null ? cs.x : CBZ.player.pos.x, cs && cs.z != null ? cs.z : CBZ.player.pos.z);
     S.alarmT = ALARM_TIME;
     chargeCase(S, cs, 140, "burglary");
     if (S.clerk && S.clerk.sees(cs.x, cs.z)) S.clerk.say("thief");

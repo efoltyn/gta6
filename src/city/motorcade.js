@@ -318,7 +318,9 @@
     return to.x >= R.minX - 20 && to.x <= R.maxX + 20 && to.z >= R.minZ - 20 && to.z <= R.maxZ + 30;
   }
   function seatOfPower(id, label) {
-    const s = govSite(id); if (!s) return null;
+    const s = govSite(id);
+    if (!s && id === "cityhall") { const h = CBZ.cityHallFront ? CBZ.cityHallFront() : null; return h ? { id: id, label: label || "City Hall", name: "City Hall", x: h.x, z: h.z } : null; }
+    if (!s) return null;
     return { id: id, label: label || s.name, name: s.name, x: s.gate.x, z: s.gate.z, site: s };
   }
   function nextAppearance() {
