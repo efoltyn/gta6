@@ -135,6 +135,7 @@
   // grunty but loose tail, Lowrider = floaty soft, SUV/Van = heavy & numb with
   // tippy body roll, Motorcycle = razor turn + low grip wheelspin. Helicopter
   // and Boat are flagged aircraft/marine so movement code can branch.
+  // dyn: the chassis it stands on, if it is not its class's (cardyn.js CLASS); wb: its wheelbase, m
   const FEEL = {
     ferrari:    { class: "super",  accel: 1.18, top: 1.20, turn: 1.12, grip: 1.16, brake: 1.12, drift: 0.9, roll: 0.4 },
     enzo:       { class: "super",  accel: 1.20, top: 1.22, turn: 1.10, grip: 1.18, brake: 1.12, drift: 0.9, roll: 0.4 },
@@ -145,13 +146,13 @@
     lowrider:   { class: "lowrider", accel: 0.92, top: 0.96, turn: 0.90, grip: 0.92, brake: 0.92, drift: 1.2, roll: 1.1 },
     "tesla-s":  { class: "sports", accel: 1.20, top: 1.08, turn: 1.04, grip: 1.10, brake: 1.05, drift: 0.9, roll: 0.5 },
     // nothing is quicker into a bend or out of it, and nothing tells one sooner when that was enough
-    saetta:     { class: "super",  accel: 1.30, top: 1.30, turn: 1.20, grip: 1.24, brake: 1.20, drift: 0.82, roll: 0.25 },
+    saetta:     { class: "super", dyn: "arrow", wb: 2.72, accel: 1.30, top: 1.30, turn: 1.20, grip: 1.24, brake: 1.20, drift: 0.82, roll: 0.25 },
     // thin tyres, drums behind them, three hundred horses: it is steered with the right foot
-    lido:       { class: "sports", accel: 1.02, top: 1.00, turn: 1.06, grip: 0.80, brake: 0.76, drift: 1.55, roll: 0.95 },
+    lido:       { class: "sports", dyn: "roadster", wb: 2.40, accel: 0.92, top: 0.86, turn: 1.06, grip: 0.80, brake: 0.76, drift: 1.55, roll: 0.95 },
     // two and three quarter tons on air: it neither hurries nor leans nor lets anybody hear about the road
-    obelisk:    { class: "sedan",  accel: 0.90, top: 1.12, turn: 0.80, grip: 1.02, brake: 1.06, drift: 0.85, roll: 0.95 },
+    obelisk:    { class: "sedan", dyn: "state", wb: 3.66, accel: 0.90, top: 1.12, turn: 0.80, grip: 1.02, brake: 1.06, drift: 0.85, roll: 0.95 },
     // it goes up what others go round, and stands on its outer wheels when asked to hurry through a bend
-    massiv:     { class: "suv",    accel: 1.22, top: 1.10, turn: 0.86, grip: 0.98, brake: 1.02, drift: 1.05, roll: 1.05 },
+    massiv:     { class: "suv", dyn: "rover", wb: 2.96, accel: 1.22, top: 1.10, turn: 0.86, grip: 0.98, brake: 1.02, drift: 1.05, roll: 1.05 },
     // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
     vista:      { class: "compact", accel: 0.87, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
     // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
@@ -864,7 +865,7 @@
   };
   /* A CAR WITH A FILE OF ITS OWN BRINGS ITS OWN ROOM (CBZ.carHero[style].cabin):
        tone   what differs from TONE (a black dash, a cream headliner); also
-              `door` (the cards), `dash` (the slab under the glass)
+              `door` (the cards), `frame` (what of a door stands beside its glass), `dash` (the slab under the glass)
        seat insert   its hide
        seam   a thread's colour: round the wheel, along the doors and the dash
        wood   a strip of it across the dash and along the doors
@@ -2253,17 +2254,18 @@
        shadow behind it, not a black tab. */
     const H = D.handle, tilt = (H.tilt || 0) * side;
     const onSkin = (g, out) => { g.rotateZ(tilt); g.translate(H.x + side * out, H.y, H.z); return g; };
-    darkGeos.push(onSkin(new THREE.BoxGeometry(0.006, 0.046, 0.19).toNonIndexed(), 0.002));            // recess
+    const hero = CBZ.carHero && CBZ.carHero[_loftStyle], ownPull = !!(hero && hero.handles);          // (it brings its own)
+    if (!ownPull) darkGeos.push(onSkin(new THREE.BoxGeometry(0.006, 0.046, 0.19).toNonIndexed(), 0.002));            // recess
     const bar = new THREE.CylinderGeometry(0.0125, 0.0125, 0.16, 8, 1).toNonIndexed();
     bar.rotateX(Math.PI / 2); bar.scale(0.9, 1, 1);
-    const paintGeos = [D.geos.paint, onSkin(bar, 0.014)];
+    const paintGeos = ownPull ? [D.geos.paint] : [D.geos.paint, onSkin(bar, 0.014)];
     const mk = (geos, mat, shade) => {
       const list = geos.filter(Boolean).map((x) => (x.index ? x.toNonIndexed() : x));
       if (!list.length) return null;
       const geo = concatGeos(list);
       if (shade) {
         shadeDoorCard(geo, D.y0, D.belt);
-        if (own) { const c = geo.attributes.color; let o = 0; geos.filter(Boolean).forEach((x, i) => { const n = list[i].attributes.position.count, t = tones.get(x) || base; if (t) for (let k = o; k < o + n; k++) c.setXYZ(k, Math.min(1, c.getX(k) * t[0]), Math.min(1, c.getY(k) * t[1]), Math.min(1, c.getZ(k) * t[2])); o += n; }); }
+        if (own) { const c = geo.attributes.color; let o = 0; geos.filter(Boolean).forEach((x, i) => { const n = list[i].attributes.position.count, t0 = tones.get(x) || base, fr = own.tone && own.tone.frame && x === D.geos.dark ? own.tone.frame : null, py = list[i].attributes.position; if (t0 || fr) for (let k = o; k < o + n; k++) { const t = fr && py.getY(k - o) > D.belt + 0.012 ? fr : t0 || fr; c.setXYZ(k, Math.min(1, c.getX(k) * t[0]), Math.min(1, c.getY(k) * t[1]), Math.min(1, c.getZ(k) * t[2])); } o += n; }); }
       }
       geo.translate(-hx, 0, -hz);
       geo._shared = true;
@@ -2623,7 +2625,7 @@
       bed: S.bed ? { z0: S.bed.z0, z1: S.bed.z1, floorY: S.bed.floorY,
         halfX: B.section((S.bed.z0 + S.bed.z1) / 2).pts[P.G0][0] - 0.07,
         wallY: +B.section((S.bed.z0 + S.bed.z1) / 2).yEdge.toFixed(3) } : null,
-      paint: paint,
+      paint: paint, open: !!S.open,
     };
   }
   // pickup bed: rail caps, a ribbed floor, tie-down hooks, a tailgate seam

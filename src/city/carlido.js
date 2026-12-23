@@ -137,7 +137,7 @@
     if (thin && !slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (thin && trim) slim.deep = slim.dark = slim.rib = trim; return thin ? slim : set;
   }
   CBZ.carHero.lido = {
-    pit: (I) => cockpit(I, mats()), live: live, voice: "spyder", plateY: 0.402,
+    pit: (I) => cockpit(I, mats()), live: live, voice: "spyder", plateY: 0.402, handles: !thin,
     // hide the colour of a good cigar, a rim of mahogany, no screen, no heads on the seats
     cabin: { tone: { struct: [0.50, 0.26, 0.16], door: [0.92, 0.44, 0.24], dash: [0.36, 0.20, 0.14], carpet: [0.52, 0.17, 0.13], leather: [0.50, 0.26, 0.16], trim: [2.0, 2.0, 2.05], chrome: [2.9, 2.9, 3.0] }, seat: [1.38, 0.66, 0.34], insert: [1.26, 0.58, 0.29], seam: [2.0, 1.8, 1.4], badge: { tone: [1.9, 1.5, 0.3], sides: 16 }, radio: true, rim: [0.92, 0.34, 0.12], spokes: [2.6, 2.6, 2.7], low: 0.42, gate: true },
     spec: function (S, b) {

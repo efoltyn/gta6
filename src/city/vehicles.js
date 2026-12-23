@@ -3440,7 +3440,8 @@
     /* WEIGHT is a real one now (city/crashphys.js BODY, kg): `mass` is the same
        number in the 1.35 t cars everything else counts in (carstrike.js, the
        cook-off). A loaded tractor-trailer is 27 t, not four saloons. */
-    let mass = CBZ.crashPhys.kg(bk) / CAR_T, armor = 0.05, repair = 1.0;
+    const own = model && model.detailStyle && CBZ.crashPhys.BODY[model.detailStyle];
+    let mass = CBZ.crashPhys.kg(own && own.own ? model.detailStyle : bk) / CAR_T, armor = 0.05, repair = 1.0;
     if (bk === "coupe") { armor = 0.02; repair = 1.18; }
     else if (bk === "muscle") { armor = 0.08; repair = 1.1; }
     else if (bk === "suv") { armor = 0.16; repair = 1.12; }
@@ -3456,7 +3457,7 @@
       mass = mSpec && mSpec.massT > 0 ? mSpec.massT : 2.2;
       armor = 0.22; repair = 1.15;
     }
-    if (s > 1.35) { mass *= 0.94; repair *= 1.25; }     // exotics are lighter and expensive to fix
+    if (s > 1.35 && !(own && own.own)) { mass *= 0.94; repair *= 1.25; }     // exotics are lighter and expensive to fix
     if (model && model.armor != null) armor = model.armor;
     return { mass, armor, repair };
   }
@@ -7054,6 +7055,8 @@
   // an SUV/pickup is heavy & numb), the model's rarity (s) scales top speed +
   // grunt, and accumulated DAMAGE (engine HP) eats accel/grip/top-speed and
   // adds a bent-axle pull so a beat-up car drives like a beat-up car.
+  // how its metal behaves: its own way if it has one (crashphys.js BODY own), else its kind's
+  function metalOf(car) { const s = car && car.model && car.model.detailStyle, B = s && CP.BODY[s]; return B && B.own ? s : bodyKind(car); }
   function bodyKind(car) {
     if (car._bk) return car._bk;
     car._bk = modelBodyKind(car.model); return car._bk;
@@ -7136,6 +7139,7 @@
     if (feel) {
       accel *= feel.accel; top *= feel.top; turn *= feel.turn; grip *= feel.grip; brake *= feel.brake;
       roll = feel.roll == null ? 0.6 : feel.roll; drift = feel.drift == null ? 1.0 : feel.drift;
+      if (feel.wb) wheelbase = feel.wb;
       if (feel.twoWheel) roll = 0;   // a bike leans via its own rider rig, not whole-body roll
       // MARINE: a hull doesn't carve like a car — it comes around SLOW and WIDE.
       // FEEL.boat's turn:1.0 is a straight sedan-rate multiplier (playercars.js
@@ -7914,7 +7918,7 @@
     rideDown(car, dt);                 // a crash is a tenth of a second long
     if (!(car._beltT > BELT_T)) car._beltT = (car._beltT || 0) + dt;
     const S = car._dyn || (car._dyn = CD.newState());
-    const DP = car._dynP = CD.params(D, (car._playerCarFeel && car._playerCarFeel.class) || bodyKind(car), car._dynP);
+    const DP = car._dynP = CD.params(D, (car._playerCarFeel && (car._playerCarFeel.dyn || car._playerCarFeel.class)) || bodyKind(car), car._dynP);
     if (car._perfGearTorque) DP.torque = car._perfGearTorque;   // modshop Stage N reshapes the band
     const Hu = hurtOf(car, _hurt);                              // the car as it stands: crashphys.js drive
     DP.engine *= Hu.power; DP.fBias *= Hu.gripF; DP.rBias *= Hu.gripR; DP.brake *= Hu.brake;
@@ -8439,7 +8443,7 @@
   const onTwoWheels = (car) => bodyKind(car) === "motorcycle" || !!(car._playerCarFeel && car._playerCarFeel.twoWheel);
   function fare(car, b, face, fold, row, side, z, belt, u, rolls) {
     const w = _iw, P = car._parts, G = CBZ.carGlass, id = (row ? "R" : "F") + (side > 0 ? "L" : "R"); w.belt = belt; w.face = face; w.rear = row > 0; w.rolls = rolls || 0; w.u = u;
-    w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar;
+    w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar && !(w.bare = !!CP.body(metalOf(car)).bare);
     w.near = !!fold && fold.side && side !== 0 && (fold.p.x > 0) === (side > 0); w.intr = w.near ? CP.intrusion(fold, side * (vehicleDims(car).width || 1.9) * 0.42, z) : 0;
     w.hole = !!(G && G.isBroken(car, face === "front" ? "windshield" : "door_" + id)) || !!(P && P.doors[id] >= 2);
     w.open = onTwoWheels(car); if (w.open) { w.belt = w.bag = false; w.hole = true; w.near = false; }
@@ -8604,12 +8608,12 @@
     if (CBZ.road && CBZ.road.met) CBZ.road.met(a, b, o.vn, px, pz);
     meeting(_rcA, _rcB, nx, nz, _mt);
     const fa = faceAt(a, nx, nz), fb = faceAt(b, -nx, -nz), Ca = crashOf(a), Cb = crashOf(b);
-    const Fa = steel(a, fa, CP.faceOf(bodyKind(a), kindFace(fa), Ca[fa])), Fb = steel(b, fb, CP.faceOf(bodyKind(b), kindFace(fb), Cb[fb]));
+    const Fa = steel(a, fa, CP.faceOf(metalOf(a), kindFace(fa), Ca[fa])), Fb = steel(b, fb, CP.faceOf(metalOf(b), kindFace(fb), Cb[fb]));
     let w = CP.width(_mt.over, _mt.sn, 0.4), k = CP.crush(o.E, w, Fa, Fb, _ck);
     if (_mt.sn > 0.09) { w = CP.width(_mt.over, _mt.sn, k.a + k.b); k = CP.crush(o.E, w, Fa, Fb, _ck); }
     const T = CP.rideTime(k.a + k.b, o.vn), ea = CP.barrier(k.Ea, A.m), eb = CP.barrier(k.Eb, B.m), ebs = Math.max(ea, eb), hard = ebs >= CP.HARD;
     const aInto = Math.max(0, A.vx * nx + A.vz * nz), bInto = Math.max(0, -(B.vx * nx + B.vz * nz)), aRammer = aInto >= bInto;
-    const own = a.player || b.player, sev = 2 * ebs, y = (CP.body(bodyKind(a)).b + CP.body(bodyKind(b)).b) / 2;
+    const own = a.player || b.player, sev = 2 * ebs, y = (CP.body(metalOf(a)).b + CP.body(metalOf(b)).b) / 2;
     /* YOU RAMMED SOMEBODY (you brought the speed into the contact): into a
        police car it is the officers' own report (police.js cityPoliceUnitHit);
        a hard hit into an occupied car is reckless driving, called in by whoever
@@ -8652,7 +8656,7 @@
     const face = faceAt(car, nx, nz), Cr = crashOf(car);
     let over = 1.6, sn = 0;
     if (col) { VC.setColliderBox(_wb, col); meeting(box, _wb, nx, nz, _mt); over = _mt.over; sn = _mt.sn; }
-    const F = steel(car, face, CP.faceOf(bodyKind(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]));
+    const F = steel(car, face, CP.faceOf(metalOf(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]));
     let w = CP.width(over, sn, 0.4), k = CP.crush(o.E, w, F, null, _ck);
     if (sn > 0.09) { w = CP.width(over, sn, k.a); k = CP.crush(o.E, w, F, null, _ck); }
     Cr.n = (Cr.n || 0) + 1; Cr.vIn = o.vn;                                                 // (the probes count these)
@@ -8662,7 +8666,7 @@
     const vn = o.vn, slip = o.slip, E = pole ? 0 : o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD, own = !!car.player;
     handOver(car, o.ax, o.az, o.aw, CP.rideTime(k.a, vn));
     share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, G ? null : col); _ba.trip = trip;
-    takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(bodyKind(car)).b, _ba);
+    takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(metalOf(car)).b, _ba);
     crashShow(hit.px, hit.pz, vn, ebs, { x: hit.nx, z: hit.nz }, own);
     // what the building makes of it is the next frames' work (impactbus.js later): the car has enough to do in this one
     const cx = box.cx, cz = box.cz, px = hit.px, pz = hit.pz, after = (name, fn) => { if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later(name, fn))) fn(); };
@@ -8690,7 +8694,7 @@
   const _sl = { h: 0, vx: 0, vz: 0, w: 0, ay: 0 }, _slP = { w2: 0.8, l2: 1.35, W: 1.9, L: 4.6, mu: 1, lock: 0, roll: 0.35, steel: false, dig: 0 };
   const _rlP = { h: 0.5, t: 1.6, W: 1.9, H: 1.5 }, _rl = { a: 0, p: 0, y: 0, still: true, hit: 0 };
   function rollOf(car) {
-    const b = CP.body(bodyKind(car)), d = vehicleDims(car);
+    const b = CP.body(metalOf(car)), d = vehicleDims(car);
     // (what stands on its roof lifts its middle: a gun up there and it goes over sooner)
     const up = CBZ.carGun ? CBZ.carGun.top(car) : 0, m0 = up > 0 ? carKg(car) - up : 0;
     const tall = CBZ.carFittings && car.mods && car.mods.lift ? CBZ.carFittings.high(car) : 0;

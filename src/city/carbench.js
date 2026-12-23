@@ -16,6 +16,7 @@
      engine                { kind, fit(group, size) }: an engine one sees through glass, near only
      well                  the name of the group under that glass (it goes when the lid is up)
      voice                 its engine's voice (systems/audio.js ENGINES)
+     handles               its doors have pulls of their own
      door                  [open, shut]: what its doors sound like (systems/audio.js)
    All of it goes into the car's own mesh, so dents, lids, plates, lamps and the far
    copy treat it like the rest of the car. Metres; +z nose, y from the road, +x left.

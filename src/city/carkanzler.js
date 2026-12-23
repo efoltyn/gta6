@@ -205,7 +205,7 @@
   function live(pit) { const u = pit.userData; if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")]; const now = CBZ.now || 0; if (now !== when) { when = now; hour = CBZ.cityHour ? CBZ.cityHour() : 12; } if (u.hands[0]) { u.hands[0].rotation.z = -(hour % 12) / 12 * Math.PI * 2; u.hands[1].rotation.z = -(hour % 1) * Math.PI * 2; } }
 
   const HERO = CBZ.carHero;
-  HERO.kanzler = { rear: salonRear,
+  HERO.kanzler = { rear: salonRear, handles: true,
     // cream hide, a black dash, walnut, thread the colour of tea
     cabin: { tone: { struct: [0.46, 0.34, 0.25], door: [0.94, 0.67, 0.43], dash: [0.26, 0.20, 0.16], carpet: [0.62, 0.46, 0.32], belt: [0.42, 0.30, 0.21], head: [1.18, 0.93, 0.68], leather: [0.28, 0.20, 0.15], trim: [1.30, 1.22, 1.10] }, seat: [1.05, 0.75, 0.48], insert: [0.95, 0.67, 0.42], seam: [0.26, 0.12, 0.05], wood: [0.56, 0.18, 0.05], badge: { tone: [1.5, 1.5, 1.55], sides: 12 } },
     pit: (I) => salon(I, mats()), live: live,
