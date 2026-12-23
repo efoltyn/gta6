@@ -2093,7 +2093,7 @@
       }],
     });
     CBZ.interactions.registerZone({
-      id: "pres-war-map", kind: "preswarmap", radius: 1.7, prio: 14, thumb: true,
+      id: "pres-war-map", kind: "preswarmap", radius: 1.7, prio: 14, thumb: true, more: true,
       find: function (px, pz) { return thing(ROOM.mapPt, 1.7, px, pz, "preswarmap"); },
       options: [{
         id: "pres-map-strike", slot: "e", prio: 20, campaignSafe: true,

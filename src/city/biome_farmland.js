@@ -1158,7 +1158,7 @@
       const coopSpot = { x: coopX, z: coopZ + 3.2, kind: "coop-eggs" };
       let nextEggT = 0;
       CBZ.interactions.registerZone({
-        id: "farm-coop-eggs", kind: "coop-eggs", radius: 3.0,
+        id: "farm-coop-eggs", thumb: true, near: 2.4, kind: "coop-eggs", radius: 3.0,
         find: function (px, pz) {
           const dx = coopSpot.x - px, dz = coopSpot.z - pz;
           return (dx * dx + dz * dz) < 3.0 * 3.0 ? coopSpot : null;

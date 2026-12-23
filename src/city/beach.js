@@ -1735,7 +1735,7 @@
     zoned = true;
     CBZ.interactions.describe("beachbag", function () { return { label: "Somebody's things", note: "" }; });
     CBZ.interactions.registerZone({
-      id: "zone-beachbag", kind: "beachbag", prio: 11,
+      id: "zone-beachbag", thumb: true, near: 2.2, kind: "beachbag", prio: 11,
       find: function () { return (built && g.mode === "city") ? lootNear() : null; },
       options: [{
         id: "beachbag-rifle", slot: "e", bad: true,

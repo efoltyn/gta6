@@ -116,7 +116,7 @@
   const recOf=p=>C.cityZillow?.recById?.(p.id)||null;
   const owns=p=>!!C.cityZillow?.isOwned?.(p.id);
   const buildLabel=k=>asIs("Build "+buildOptions[k].title.toLowerCase()+" "+cash(buildOptions[k].cost));
-  F.lotZone={id:"frontier-lot",kind:"frontier-lot",radius:4.6,
+  F.lotZone={id:"frontier-lot",kind:"frontier-lot",radius:4.6,thumb:true,near:3.6,
     find(px,pz){
       if(F.level<3)return null;
       let best=null,bd=4.6*4.6;

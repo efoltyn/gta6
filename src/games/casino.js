@@ -547,7 +547,7 @@
     if (wired || !I || !I.registerZone) return;
     wired = true;
     I.registerZone({
-      id: "casino-play", kind: "casinoplay", prio: 9, driving: false,
+      id: "casino-play", thumb: true, kind: "casinoplay", prio: 9, driving: false,
       find: function (px, pz, c) {
         const py = c && c.pos ? c.pos.y : ((CBZ.player && CBZ.player.pos.y) || 0);
         return stationAt(px, pz, py);

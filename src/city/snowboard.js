@@ -302,7 +302,7 @@
     if (CBZ.interactions && CBZ.interactions.registerZone) {
       const target = { x: rackX, z: rackZ, kind: "snowboard-rental" };
       CBZ.interactions.registerZone({
-        id: "mount-mercy-snowboard-rental", kind: "snowboard-rental", radius: 4.2, prio: 24, driving: false,
+        id: "mount-mercy-snowboard-rental", thumb: true, near: 3.4, kind: "snowboard-rental", radius: 4.2, prio: 24, driving: false,
         find: function (x, z) { return Math.hypot(x - target.x, z - target.z) <= 4.2 ? target : null; },
         options: [{
           id: "snowboard-lift-run", slot: "e",

@@ -202,7 +202,7 @@
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true;
     I.registerFixtures({
-      id: "fort-stores", kind: "fortstore", prio: 9, list: list, reach: function (t) { return t.what === "door" ? 2.4 : 2.2; }, dot: function () { return 0.35; },
+      id: "fort-stores", thumb: "armed", kind: "fortstore", prio: 9, list: list, reach: function (t) { return t.what === "door" ? 2.4 : 2.2; }, dot: function () { return 0.35; },
       name: function (t) { const d = t.what === "pallet" ? def(t.id) : null; return t.what === "door" ? "Magazine " + (t.k.i + 1) : d ? d.label : "Army lorry"; },
       verbs: [
         { id: "fort-door-break", slot: "e", prio: 6, bad: true, label: function () { return words("Break the lock"); }, canShow: function (t) { return t.what === "door" && !t.k.open && !S.work && !book().bunk[t.k.i].broke; }, onSelect: function (t) { S.work = { k: t.k, t: 0, hit: 0.2 }; } },

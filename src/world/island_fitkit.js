@@ -324,7 +324,7 @@
   /* ---- THE CARD: a venue's things, asked only on the islands ------------- */
   const pending = [];
   function fixtures(kind, spec) {
-    spec.id = spec.id || kind; spec.kind = kind; spec.islands = true;
+    spec.id = spec.id || kind; spec.kind = kind; spec.islands = true; if (spec.thumb == null) spec.thumb = true;       // (by the thumb: city/interactions.js thingNear)
     pending.push(spec);
     wire();
   }

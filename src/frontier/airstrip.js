@@ -96,7 +96,7 @@
       const d=q.rec.aircraftDims||{length:8.3,fuselage:1.2,height:2.7},s=Math.abs(Math.sin(q.face))>.7,a=(d.length||8)*.42,b=(d.fuselage||1.2)*.6,col={minX:q.x-(s?a:b),maxX:q.x+(s?a:b),minZ:q.z-(s?b:a),maxZ:q.z+(s?b:a),y0:.2,y1:Math.min(3.2,(d.height||2.7)*.8),ref:null,veh:q.rec.group};
       q.rec.collider=col;q.rec.colliderW=b*2;q.rec.colliderL=a*2;if(C.colliderAdd)C.colliderAdd(col);else if(C.colliders){C.colliders.push(col);if(C.markCollidersDirty)C.markCollidersDirty();}
     }
-    if(!wired&&I&&I.registerFixtures){wired=true;I.registerFixtures({id:"planesale",kind:"planesale",prio:7,
+    if(!wired&&I&&I.registerFixtures){wired=true;I.registerFixtures({id:"planesale",kind:"planesale",prio:7,thumb:true,near:6,
       list:(ctx,px,pz)=>{const o=[];for(const f of FIELDS)for(const q of f.planes)if(q.rec&&!q.sold&&!q.rec.taken&&!q.rec.destroyed&&Math.hypot(px-q.x,pz-q.z)<9&&Math.hypot(q.rec.pos.x-q.x,q.rec.pos.z-q.z)<3)o.push({q,x:q.x,y:0,z:q.z});return o.length?o:null;},
       reach:()=>7.5,dot:()=>-1,name:r=>r.q.name+", "+money(r.q.price),verbs:[{id:"plane-buy",prio:6,label:r=>"Buy it "+money(r.q.price),canShow:r=>funds()>=r.q.price,onSelect:r=>F.buyPlane(r.q)}]});}
   });

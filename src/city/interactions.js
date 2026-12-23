@@ -977,6 +977,11 @@
     }
     return rows;
   }
+  // hands-up ONLY under a genuinely DRAWN firearm (ctx.gunDrawn already gates
+  // on cityHasGun: not melee, not holstered, a real gun) — never on an unarmed
+  // / holstered approach, even if some gunpoint-flagged source slips through.
+  // (On a phone too: it stood behind the card a phone does not draw, and nobody there ever put his hands up.)
+  function under(pick, ctx) { if (pick.gunpoint && ctx.gunDrawn && CBZ.cityMarkGunpoint) CBZ.cityMarkGunpoint(pick.t, 0.55); }
   function detectTail(pick, rows, ctx) {
 
     // WHAT THE CARD SHOWS. The target is live either way (E / F / Q reach it);
@@ -998,6 +1003,7 @@
     const shown = rows.filter((r) => !r.alias && !(SILENT_RIDE[pick.kind] && r.key === "f") && !(pinE && r.key === "e" && !r.hold))
       .map((r) => (r.hold ? Object.assign({}, r, { key: "hold " + r.key }) : r));
     if (!shown.length || CBZ.touchMode || (CBZ.verbWheel && CBZ.verbWheel.isOpen())) {
+      if (CBZ.touchMode && shown.length) under(pick, ctx);
       quietPanel(pick.kind);
       return;
     }
@@ -1006,10 +1012,7 @@
     // whoever the panel is offering interactions on turns to LOOK at you
     const t = pick.t;
     if (t && t.group && !t.dead && (t.kind || t.vendor) && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t))) t._faceT = 0.45;
-    // hands-up ONLY under a genuinely DRAWN firearm (ctx.gunDrawn already gates
-    // on cityHasGun: not melee, not holstered, a real gun) — never on an unarmed
-    // / holstered approach, even if some gunpoint-flagged source slips through.
-    if (pick.gunpoint && ctx.gunDrawn && CBZ.cityMarkGunpoint) CBZ.cityMarkGunpoint(t, 0.55);
+    under(pick, ctx);
 
     const desc = (descs[pick.kind] && descs[pick.kind](t, ctx)) || { label: "", note: "" };
     // fingerprint = target + the resolved rows; rebuild DOM only on a real change
@@ -1707,7 +1710,8 @@
      $900" at a skipper's chart table, "Fill up $45" at the pump, "Sleep" at a bed, was there for a finger that knew where to
      tap, and for nobody else. A zone (or the fixtures of a room) with `thumb` has its words by the thumb while one stands at
      it and does not turn his back on it. Two at most, the likeliest first; the rest is a tap on the thing, as ever. No crime stands
-     beside an honest word ("Buy $900", "Smash"), where a thumb slips: an option may say when it does, `thumb: (t) => ...`.
+     beside an honest word ("Buy $900", "Smash"), where a thumb slips, unless the option says that it does. An option of its own:
+     `thumb: true` (also from the wheel), `false` (never), `(t) => ...` (then).
        thumb: true      on foot, with empty hands. With a gun in the hand only what one does with a gun (options marked `bad`)
        thumb: "armed"   as well with a gun in the hand (a door, a hatch)
        thumb: "last"    a small thing of the street or the room (a bench, a bin): after everybody who stands about
@@ -1716,6 +1720,7 @@
                         (several words together: "foot seat" at a garage door, "last armed" for the money on his shoulder)
        near: metres     how near that is, where the zone itself reaches further
        after: metres    it stands back as if it were that much further off (the door of an aeroplane behind its "Board")
+       more: true       a third button, "More", when it holds more than two (the chart table, the war map): its wheel
        look: false      wherever he looks (his line is in the water; the gun he stands at)
        rides: true      its ride counts as a word: nothing else tells of it. (A car has its own button on its door.)
        only: (t) =>     for which of them (a boat, a motorbike: a hull without doors has no such button) */
@@ -1733,12 +1738,29 @@
       if (c.t.row != null && c.t.y != null && P) s += Math.min(1.2, Math.abs(c.t.y - ((P.pos.y || 0) + 1.62 - Math.tan((CBZ.cam && CBZ.cam.pitch || 0) - 0.1) * q.d)));      // (a rack three rows high: the one at his eye)
       if (s >= bd) continue;
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      let L = (pool || []).filter(function (o) { return !o.speak && o.thumb !== false && (!o.wheel || o.thumb === true) && (!isRide(o) || z.rides) && (!gun || o.bad || armed); });
-      if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || typeof o.thumb === "function" && o.thumb(c.t); });
+      let L = (pool || []).filter(function (o) { const says = typeof o.thumb === "function" ? !!o.thumb(c.t) : o.thumb; return !o.speak && says !== false && (!o.wheel || says) && (!isRide(o) || z.rides) && (!gun || o.bad || armed); });
+      if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || o.thumb; });
       if (!(L = L.slice(0, 2)).length) continue;
-      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; }) };
+      const set = L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; });
+      if (z.more && pool.filter(function (o) { return !o.speak && !isRide(o); }).length > 2) set.push({ id: "more", label: "More", fn: function () { if (CBZ.verbWheel) CBZ.verbWheel.open(c); } });
+      bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: roleTitle(c), set: set };
     }
     return thingDock.v;
+  }
+  /* WHOM HE HOLDS A GUN ON, AND WHAT HE WANTS OF HIM. "Rob $450" and "Extort" at a counter, "Rob" and "Grab" in the street: the
+     hands step back for these demands when a gun comes out, and on a phone nothing stepped forward. The two likeliest, once
+     he stands and has the man before him within a room's width. */
+  const aimDock = { gen: -1, v: null };
+  function aimNear() {
+    if (aimDock.gen === scanGen) return aimDock.v;
+    aimDock.gen = scanGen; aimDock.v = null; if (still < STAND) return null; let ctx = null, bd = 4.2;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i]; if (!c.gunpoint || !c.t || !c.t.pos) continue; const q = lies(c.t.pos.x, c.t.pos.z); if (q.d >= bd || q.f < 0.75) continue;
+      ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
+      const L = (pool || []).filter(function (o) { return !o.speak && !o.wheel && o.thumb !== false && !isHand(o); }).slice(0, 2); if (!L.length) continue;
+      bd = q.d; aimDock.v = { name: roleTitle(c), set: L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; aimDock.gen = -1; } }; }) };
+    }
+    return aimDock.v;
   }
   // the body verbs for `t` (a man the hands found down), else the nearest body the scan found
   function bodyVerbsFor(t) {
@@ -1840,7 +1862,7 @@
     // (a man on the ground whom you look at comes first: he wants picking up)
     const ask = r && r.kind === "down" || asks && asks.desk ? null : asks;
     if (ask) { t = t || ask.t; set = set || []; }
-    if (!t || ((!set || !set.length) && !ask)) { if (thing && thing.last) { H.dock.show(thing.set, { name: thing.name }); handDock = true; } else handsDockOff(); return; }
+    if (!t || ((!set || !set.length) && !ask)) { const W = gunUp && !inHands ? aimNear() || thing : thing; if (W && (W.last || W !== thing)) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
     if (ask) {
       const his = ask.t === t && r ? set.slice(0, 3) : [];

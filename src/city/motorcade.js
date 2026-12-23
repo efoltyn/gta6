@@ -1743,7 +1743,7 @@
     if (wired || !I || !I.registerZone) return;
     wired = true;
     I.registerZone({
-      id: "motorcade-door", kind: "motorcade", prio: 16, radius: 6,
+      id: "motorcade-door", thumb: "armed", rides: true, kind: "motorcade", prio: 16, radius: 6,
       find: function (px, pz) {
         if (!playerPresident() || BOARD) return null;
         if (RUN && (RUN.phase === "drive" || RUN.phase === "evac")) return null;
