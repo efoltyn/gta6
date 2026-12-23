@@ -467,7 +467,7 @@
   // Unstrap take I J K exactly as a knocked-out man's do. They were a thing's
   // card (one tap E, everything else on the wheel).
   function personRows(cand) {
-    return living(cand) || !!(cand && cand.layers && cand.layers.indexOf("corpse") >= 0);
+    return living(cand) || !!(cand && cand.layers && cand.layers.indexOf("corpse") >= 0) || !!(STEP && cand && same(STEP.t, cand.t) && stepLives());      // (what follows from a word: a key each)
   }
   // THE HANDS (city/restrain.js): the only verbs on a person's E. Grab /
   // Pick up is hold E, the man in your hands goes down on tap E and is tied
@@ -489,8 +489,42 @@
     }
     return s;
   }
+  /* ONE WORD LEADS TO THE NEXT (owner, 2026-12-23: "I hate how there's just these More buttons. You can ask for a haircut,
+     and then it adds more interaction options. You can grab someone, and then it adds more").
+     Nobody and nothing has more than three words at once, and there is no word for "the rest": what comes after a word is
+     hung on whoever it was said to, and while he stands there these are the only words that one has: on the phone's
+     column, on the keys, on a tap.
+       an option with   next: (t, ctx) => set        (instead of onSelect, or after it)
+       from anywhere    CBZ.interactions.then(t, set, o)
+         set   [{ id, label, fn, bad, say, next }], three at the most
+         o     { name, reach: metres (4.5), secs: how long it stands unanswered (20), armed: with a gun in the hand too, seat: in a car }
+     They go when one of them is said (whose own `next`, or a `then` in its fn, hangs the following), when he walks off, when
+     the one they hang on is dead or down, and when the time is up. */
+  let STEP = null;
+  const posOf = (t) => t && (t.pos || (t.x != null ? t : null));
+  function then(t, set, o) {
+    o = o || {}; const L = (typeof set === "function" ? set(t) : set || []).filter(Boolean); if (!t || !L.length) { STEP = null; dirty = true; return false; }
+    if (L.length > 3) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
+    const S = STEP = { t: t, o: o, until: nowS() + (o.secs || 20), was: !!t.dead, opts: null };
+    S.opts = L.map((v, i) => ({ id: v.id || "next-" + i, label: v.label, bad: !!v.bad, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next,
+      onSelect: function (q, ctx) { if (STEP === S) STEP = null; if (v.fn) v.fn(q, ctx); } }));
+    dirty = true; return true;
+  }
+  function stepLives() {
+    const S = STEP; if (!S) return null; const p = posOf(S.t), P = CBZ.player && CBZ.player.pos;
+    if (nowS() > S.until || !P || (S.t.dead && !S.was) || p && Math.hypot(p.x - P.x, (p.z || 0) - P.z) > (S.o.reach || 4.5) || (!S.o.armed && CBZ.cityHasGun && CBZ.cityHasGun())) { STEP = null; dirty = true; return null; }
+    return S;
+  }
+  const same = (a, b) => a === b || !!a && !!b && a.id != null && a.id === b.id && !a.pos && !b.pos;
+  function stepFor(t) { const S = STEP && same(STEP.t, t) ? stepLives() : null; if (!S) return null; const L = S.opts.filter((o) => !o.canShow || o.canShow(t)); return L.length ? L : null; }
+  // the same for the phone's column: { name, set } or null
+  function stepWords(seat) {
+    const S = stepLives(); if (!S || !!S.o.seat !== !!seat) return null; const L = stepFor(S.t); if (!L) return null; const ctx = buildCtx();
+    return { name: S.o.name || "", set: L.map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, S.t, ctx) || "")), fn: function () { fireOn({ t: S.t, layers: [], d: 0 }, o); } })) };
+  }
   function gatedPool(cand, ctx) {
     const t = cand.t, gp = !!cand.gunpoint;
+    if (STEP) { const L = stepFor(t); if (L) return L; }
     let pool = [];
     // `_iOnly`: a person who is his job (the President's staff, an agent of
     // the detail) offers only his own verbs, never the street's. An option
@@ -690,7 +724,7 @@
   /* ---- THE CLUSTER (for the tap-a-person surface) -----------------------
      CBZ.cityVerbCluster(rows, { placed }) -> HTML for the verbs a person or
      thing offers: `.vcluster` holding `.vpill` buttons, the first row (the
-     likely one) as `.vpill.lead`, a row with { more: true } as `.vpill.more`.
+     likely one) as `.vpill.lead`.
      With placed:true every pill is absolutely positioned by the caller
      (city/verbwheel.js measures the pills and lays them out through
      systems/touch_layout.js); without it the pills stack in a column.
@@ -699,8 +733,8 @@
     rows = rows || [];
     const placed = !!(opts && opts.placed);
     const pills = rows.map((r, i) => {
-      const word = r.more ? "More" : esc(verbText(r));
-      const cls = "vpill" + (i === 0 && !r.more ? " lead" : "") + (r.bad ? " bad" : "") + (r.more ? " more" : "");
+      const word = esc(verbText(r));
+      const cls = "vpill" + (i === 0 ? " lead" : "") + (r.bad ? " bad" : "");
       const key = r.key ? `<span class="vkey">${esc(keyChip(r.key))}</span>` : "";
       return `<button type="button" class="${cls}" data-i="${i}" aria-label="${word}">${key}<span class="vword">${word}</span></button>`;
     }).join("");
@@ -717,7 +751,7 @@
   // ONE dispatch for every input: the E / F keys (a row), the Q wheel and a
   // touch tap (an option on a candidate).
   function fireOn(cand, opt) {
-    if (!cand || !opt || typeof opt.onSelect !== "function") return false;
+    if (!cand || !opt || typeof opt.onSelect !== "function" && !opt.next) return false;
     const ctx = buildCtx();
     // Re-check ownership at dispatch too. This closes the sub-100ms window in
     // which a row resolved before a campaign/state change could otherwise fire
@@ -736,7 +770,8 @@
       return false;
     }
     rememberChoice(t, verb, true);
-    opt.onSelect(t, ctx);
+    if (opt.onSelect) opt.onSelect(t, ctx);
+    if (opt.next) then(t, opt.next(t, ctx), { name: opt.nextName });
     dirty = true;              // verbs change state → re-resolve next pass
     return true;
   }
@@ -1007,9 +1042,8 @@
       quietPanel(pick.kind);
       return;
     }
-    // (three at the most, as on a phone: the two likeliest and, when there is more, the wheel's own key. The keys of the
-    // rows that are not drawn work all the same)
-    if (shown.length > 3) shown = shown.slice(0, 2).concat([{ key: "q", label: "More", proposal: "More", wheel: true }]);
+    // (three at the most, as on a phone: the likeliest. Whoever has more to offer has them after a word: `next`)
+    if (shown.length > 3) shown = shown.slice(0, 3);
     shownRows = shown;
 
     // whoever the panel is offering interactions on turns to LOOK at you
@@ -1476,8 +1510,8 @@
   function lies(x, z) { const P = CBZ.player && CBZ.player.pos, yaw = CBZ.cam ? CBZ.cam.yaw : 0; if (!P || x == null) return { d: 0, f: 1 }; const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return { d: d, f: d < 0.3 ? 1 : (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d }; }
   const nigh = function (q) { return q.d + (q.d > 0.6 ? (1 - q.f) * 1.2 : 0); };       // (what he faces before what stands behind him)
   /* WHOEVER STANDS BEHIND A COUNTER IS THERE FOR WHAT HE SELLS. On a phone it hung on his wheel, behind a tap on the man, and
-     the bar offered to tackle, shove, punch or grab the grocer. His first two rows stand by the thumb, and the rest of them
-     behind "More" (the same wheel). A teller who is no keeper: options marked `counter`. */
+     the bar offered to tackle, shove, punch or grab the grocer. His words stand by the thumb, three at the most (what
+     follows from one of them: `next`). A teller who is no keeper: options marked `counter`. */
   function serves(o, c) { return !o.bad && !o.wheel && !o.speak && (o.counter || o.layer === "ped:vendor" && !!c.t.vendor); }
   function offersNear() {
     if (askDock.gen === scanGen) return askDock.v;
@@ -1493,10 +1527,9 @@
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
       const L = (pool || []).filter((o) => o.thumb && deals && c.d <= first + 0.5 || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
       const q = lies(c.t.pos ? c.t.pos.x : null, c.t.pos ? c.t.pos.z : null);
-      const S = desk && q.f > 0.45 ? (pool || []).filter((o) => serves(o, c) && L.indexOf(o) < 0) : [], n = Math.max(0, 2 - L.length);
+      const S = desk && q.f > 0.45 ? (pool || []).filter((o) => serves(o, c) && L.indexOf(o) < 0) : [], n = Math.max(0, 3 - L.length);
       const rank = c.d + (L.length ? 0 : 10); if (!L.length && !S.length || rank >= bd) continue;            // (who asks him something before who only sells)
       const rows = S.slice(0, n).map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } }));
-      if (S.length > n) rows.push({ id: "more", label: "More", fn: function () { if (CBZ.verbWheel) CBZ.verbWheel.open(c); } });
       bd = rank;
       askDock.v = { cand: c, t: c.t, own: L.some((o) => own.indexOf(o) >= 0), desk: S.length > 0, s: nigh(q), set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })).concat(rows) };
     }
@@ -1516,7 +1549,7 @@
                         (several words together: "foot seat" at a garage door, "last armed" for the money on his shoulder)
        near: metres     how near that is, where the zone itself reaches further
        after: metres    it stands back as if it were that much further off (the door of an aeroplane behind its "Board")
-       more: true       a third button, "More", when it holds more than two (the chart table, the war map): its wheel
+       three: true      three words instead of two (the chart table, the war map)
        look: false      wherever he looks (his line is in the water; the gun he stands at)
        rides: true      its ride counts as a word: nothing else tells of it. (A car has its own button on its door.)
        only: (t) =>     for which of them (a boat, a motorbike: a hull without doors has no such button) */
@@ -1539,9 +1572,8 @@
       ctx = ctx || buildCtx(); let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
       let L = (pool || []).filter(function (o) { const says = typeof o.thumb === "function" ? !!o.thumb(c.t) : o.thumb; return !o.speak && says !== false && (!o.wheel || says) && (!isRide(o) || z.rides) && (!gun || o.bad || armed); });
       if (!gun && L.some(function (o) { return !o.bad; })) L = L.filter(function (o) { return !o.bad || o.thumb; });
-      if (!(L = L.slice(0, 2)).length) continue;
+      if (!(L = L.slice(0, z.three ? 3 : 2)).length) continue;
       const set = L.map(function (o) { return { id: o.id, label: sayHTML(String(labelOf(o, c.t, ctx) || "")), fn: function () { fireOn(c, o); dirty = true; thingDock.gen = -1; } }; });
-      if (z.more && pool.filter(function (o) { return !o.speak && !isRide(o); }).length > 2) set.push({ id: "more", label: "More", fn: function () { if (CBZ.verbWheel) CBZ.verbWheel.open(c); } });
       bd = s; thingDock.t = c.t; thingDock.v = { d: q.d, s: s, last: last, name: last ? "" : unseen(roleTitle(c)), set: set };
     }
     return thingDock.v;
@@ -1591,6 +1623,8 @@
     const hk = H.game ? H.game() : null;
     // at the booking desk his hands are tied, and he can still say how it is paid
     if (g.state === "playing" && P && !P.dead && CBZ.cityBailWords) { let W = null; try { W = CBZ.cityBailWords(); } catch (e) { W = null; } if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; return; } }
+    // (what follows from the word he has just said comes before everything else)
+    if (STEP && g.state === "playing" && P && !P.dead && !CBZ.cityMenuOpen && !(CBZ.verbWheel && CBZ.verbWheel.isOpen())) { const W = stepWords(!!P.driving); if (W) { H.dock.show(W.set, { name: W.name, seat: !!P.driving }); handDock = true; return; } }
     // IN A SEAT the hands have nothing to offer, but whoever rides may still be asked something, or have something to say to
     // whoever drives: a function that says so itself (fn.seated) has its words over the way out
     if (g.state === "playing" && P && !P.dead && P.driving && !P._aircraft && !CBZ.cityMenuOpen && !(CBZ.verbWheel && CBZ.verbWheel.isOpen()) && CBZ.dockWords) for (let i = 0; i < CBZ.dockWords.length; i++) {
@@ -1651,7 +1685,7 @@
         ((CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t)) || (r.t._mob && CBZ.mob && CBZ.mob.brawl && CBZ.mob.brawl(r.t)))) r = null;
     }
     let t = r && r.t, set = r && r.set;
-    // (whoever has somebody in his hands wants to throw him or to let him go; the rest is under "More")
+    // (whoever has somebody in his hands wants to throw him or to let him go)
     if (inHands && set && set.length > 3) { const i = set.findIndex((v) => v.id === "setDown" || v.id === "letGo"); if (i > 1) { set = set.slice(); set.splice(1, 0, set.splice(i, 1)[0]); } }
     // a body: its Loot / Strip / Unstrap join (or, for the dead, make) the dock;
     // a drawn gun does not hide them (the shooting is over, the pockets are not)
@@ -1699,7 +1733,7 @@
     },
     // a tap on a person: he says his piece first (once per approach)
     approach: function (cand) { if (!cand) return false; const r = resolveRows(cand, buildCtx()); return r ? approach(cand, r) : false; }, tapPick: tapPick, liveLike: liveLike, candidateFor: candidateFor, anchorOf: anchorOf,
-    registerFixtures: registerFixtures, aimed: aimed,
+    registerFixtures: registerFixtures, aimed: aimed, then: then, stepOf: function () { const S = stepLives(); return S ? { t: S.t, set: S.opts } : null; },
     pickFrom: pickFrom,   // the pure targeting step (tools/interact-pick-check.mjs)
     useOwner: useOwner,
     rowsFor: function () { return currentRows.map((r) => ({ key: r.key, hold: !!r.hold, id: r.opt && r.opt.id, label: r.label })); },

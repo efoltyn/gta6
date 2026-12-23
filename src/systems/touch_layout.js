@@ -48,7 +48,7 @@
 
   /* ---- THE VERB COLUMN ------------------------------------------------------
      o.W, o.H        viewport
-     o.sizes         [{w,h}] in reading order: the likely verb first, "More" last
+     o.sizes         [{w,h}] in reading order: the likely verb first
      o.body          the person's rect on screen (head to hips); nothing covers it
      o.anchor        {x,y} the point the column is beside (his chest)
      o.avoid         [rect] other controls on the glass (stick, buttons, radar)
