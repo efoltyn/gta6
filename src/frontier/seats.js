@@ -141,17 +141,26 @@
     const Q=F.realm,o=Q.of(i),f=Q.friends(i),m=C.polwar&&C.polwar.militaryOf?C.polwar.militaryOf(Q.id(i)):null,L=[];
     L.push(Q.name(i)+". "+$(Q.money(i))+" in the treasury, "+$(Q.income(i))+" comes in a day, "+$(Q.keep(i))+" goes on what stands.");
     L.push((m?Math.round(m.soldiers)+" soldiers, "+(m.planes?m.planes+(m.planes===1?" aircraft, ":" aircraft, "):""):"")+BASE[o.base]+(m&&m.warheads?", and "+m.warheads+" of the things nobody names.":"."));
-    if(o.over!=null)L.push("We do what "+Q.short(o.over)+" says. Six dollars in ten go there.");
+    if(o.over!=null){const v=Q.GOV[Q.governor(i)],c=Q.calm(i);L.push("We do what "+Q.short(o.over)+" says. "+$(Q.income(i)*v.share)+" a day goes there.");L.push((c>62?"They have got used to it.":c>38?"They put up with it.":c>24?"They spit when a soldier goes by.":"It will not be quiet much longer.")+" At the desk sits "+(F.mayors&&F.mayors[i]?F.mayors[i][0]:"somebody")+", "+v.n+".");}
+    {const h=Q.holds(i);if(h.length)L.push(h.map(k=>Q.short(k)+" pays us "+$(Q.income(k)*Q.GOV[Q.governor(k)].share)).join(", ")+" a day.");}
     if(f.best&&f.best[1]>=20)L.push(Q.short(f.best[0])+" is a friend. "+(Q.why(i,f.best[0])||""));if(f.worst&&f.worst[1]<=-20)L.push(Q.short(f.worst[0])+" is not. "+(Q.why(i,f.worst[0])||""));
     if(o.allies.length)L.push("We have a pact with "+o.allies.map(Q.short).join(" and ")+".");return L;
   };
   const NEXT=(i,what)=>{const Q=F.realm,k=Q.size(i,what),n=Q.STEPS[what][k];return n==null?0:Math.max(0,n-Q.of(i).put[what]);};
-  let turn=0;
+  let turn=0,naming=-1;
+  /* the desk of a town he has taken: who governs there, and whether it goes free */
+  function held(i){
+    const Q=F.realm,T=F.taken;if(naming===i)return{name:"Governor",set:[["doctor","Name doctor"],["soldier","Name soldier"],["trader","Name trader"]].map(([k,l])=>({id:"gov-"+k,label:l,fn(){const n=T.name(k,i);naming=-1;if(n)say(n+". "+({doctor:"They like him here. Not much will come in.",soldier:"Does as told. They will not love it here.",trader:"The money will come. So will the trouble."})[k],4.5);}})).concat([{id:"gov-back",label:"Back",fn(){naming=-1;}}])};
+    return{name:Q.short(i),set:[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}].concat(T&&T.name?[{id:"seat-gov",label:"Governor",fn(){naming=i;}}]:[],[{id:"seat-free",label:"Free town",fn(){const n=Q.short(i);if(!(C.smallWar&&C.smallWar.free&&C.smallWar.free(i)))Q.free(i);if(F.favor)F.favor(i,40,"He gave it back to us. Who does that?","gave");say(n+" is its own again.",4);}}])};
+  }
+  // what one can take out of a treasury that is one's own to sign for: once a day, and people can count
+  const TAKE=i=>Math.min(8e3,Math.floor(F.realm.money(i)*.06/500)*500);
   function words(){
-    const s=near();if(!s){if(F.moves)F.moves.close();return null;}const i=s.i,Q=F.realm,mine=Q.yours(i)&&Q.of(i).over==null;{const p=mine&&F.moves?F.moves.page(i):null;if(p)return p;}const set=[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}];
+    const s=near();if(!s){naming=-1;if(F.moves)F.moves.close();return null;}const i=s.i,Q=F.realm,mine=Q.yours(i)&&Q.of(i).over==null;if(Q.yours(i)&&Q.of(i).over!=null)return held(i);{const p=mine&&F.moves?F.moves.page(i):null;if(p)return p;}const set=[{id:"seat-read",label:"Read report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}];
     if(mine)for(const [what,word] of [["house","Fund house"],["base","Fund army"]]){const n=NEXT(i,what),sum=Math.min(Q.money(i),n||0,1e5);if(sum>=1000)set.push({id:"seat-"+what,label:word+" "+$(sum),fn(){const x=Q.put(i,what,sum);if(!x)return;if(C.sfx)C.sfx("coin");const left=NEXT(i,what);say(left?"Entered. "+$(left)+" more, and it is "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".":"Entered. They begin in the morning: "+(what==="house"?HOUSE:BASE)[Q.size(i,what)+1]+".",5);}});}
     if(mine&&F.moves)set.push({id:"seat-lands",label:"Countries",fn(){F.moves.open(i);}});
-    return{name:mine?Q.short(i):Q.ruler(i).name,set};
+    if(mine&&i){const n=TAKE(i),w=C.cityWorldEnsure?C.cityWorldEnsure():null,r=w&&w.realm&&w.realm.r[i],d=C.dayCount?C.dayCount()|0:0;if(r&&n>=500&&r.tookDay!==d)set.push({id:"seat-take",label:"Take "+$(n),fn(){if(!Q.pay(i,n))return;r.tookDay=d;r.took=(r.took||0)+1;if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(F.favor)F.favor(i,-Math.min(40,Math.round(6*r.took)),"He takes it out of the treasury. We can count.","took");say("It is in your pocket, and it is missing here.",3.6);}});}
+    return{name:mine?Q.short(i):F.mayors&&F.mayors[i]?F.mayors[i][0]:Q.ruler(i).name,set};
   }
   F.deskWords=words;(C.dockWords=C.dockWords||[]).push(()=>C.touchMode===false?null:words());
   const I=C.interactions;if(I&&I.registerFixtures)I.registerFixtures({id:"seat-desk",kind:"seat-desk",prio:12,list:()=>{const s=near();return s?[{x:s.desk.x,y:.9,z:s.desk.z,i:s.i}]:null;},reach:()=>2.8,dot:()=>.2,name:()=>{const w=words();return w?w.name:"";},

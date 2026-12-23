@@ -23,7 +23,7 @@
        ally(a, b, on) allied(a, b)      a pact
        conquer(by, i) free(i)           it has lost: the other flag, the other's word, most of the money. And back
        day()                            one day of all sixteen; a pure step over what is saved
-   Kept with the life: cityWorld.realm { v, day, r: { i: { h: [put, size], b: [put, size], over } }, pact: ["a|b"], feel: { "a|b": n } }
+   Kept with the life: cityWorld.realm { v, day, r: { i: { h: [put, size], b: [put, size], over, calm, gk: who governs } }, pact: ["a|b"], feel: { "a|b": n } }
    LOAD: after places.js and flags.js, before nation.js (polity.js asks it what a country begins with)                       */
 (function(C){
   "use strict";
@@ -76,7 +76,10 @@
     const p=F.places[a],q=F.places[b],d=hyp(p[1]-q[1],p[2]-q[2]),G=F.GOODS||{};let s=(H(Math.min(a,b),Math.max(a,b),0x5ea)-.5)*22;
     for(const x in G)if(G[x].from===a||G[x].from===b)s+=1.6;let both=0;for(const x in G)if(G[x].from===a)for(const y in G)if(G[y].from===b)both++;s+=both?5:0;if(d<1300)s-=4;return was[k]=Math.round(clamp(-24,24,s));
   }
-  const R=F.realm={STEPS,LAND,onSize:[],id,index,short,N,
+  /* WHO SITS THERE FOR THE ONE WHO TOOK IT: how much of what comes in goes to him, and what the town feels about it a day. When it
+     has had enough (calm, 0..100) it rises, and he is out. */
+  const GOV={old:{share:.45,mood:.5,n:"the old mayor"},soldier:{share:.6,mood:-1.2,n:"a soldier"},trader:{share:.8,mood:-2.6,n:"a trader"},doctor:{share:.35,mood:1.4,n:"the doctor"}};
+  const R=F.realm={STEPS,LAND,GOV,onSize:[],calm:i=>{const q=row(i);return q.calm==null?55:q.calm;},stir(i,n){const q=row(i);q.calm=clamp(0,100,(q.calm==null?55:q.calm)+n);return q.calm;},governor:i=>GOV[row(i).gk]?row(i).gk:"soldier",id,index,short,N,
     name:i=>LAND[i]?LAND[i].n(short(i)):"",
     // whose ground: the nearest town's, as far as its base lies out (Juniper's reaches to the White House and the Capitol)
     at(x,z){let b=-1,bd=1e9;for(let i=0;i<N;i++){const p=F.places[i],d=hyp(p[1]-x,p[2]-z)-(i?0:280);if(d<bd){bd=d;b=i;}}if(hyp(x+3160,z+2350)<420)return 0;return bd<640?b:-1;},
@@ -108,11 +111,11 @@
     // it has lost. (Whoever it had taken itself is free again: nobody holds a country for somebody else.)
     conquer(by,i){
       by=R.head(by);if(by===i||!LAND[by]||!LAND[i]||!i)return false;const q=row(i),P=book().pact;for(const k of R.holds(i))R.free(k);for(let k=P.length-1;k>=0;k--)if(P[k].split("|").map(Number).includes(i))P.splice(k,1);
-      const m=Math.round(R.money(i)*.6);if(m>0&&R.pay(i,m))R.earn(by,m);q.over=by;R.worn(i,"base",.6);R.worn(i,"house",.25);flags();save();tell("taken",{by,i});return true;
+      const m=Math.round(R.money(i)*.6);if(m>0&&R.pay(i,m))R.earn(by,m);q.over=by;q.calm=55;q.gk="soldier";R.worn(i,"base",.6);R.worn(i,"house",.25);flags();save();tell("taken",{by,i});return true;
     },
-    free(i){const q=row(i);if(q.over==null)return false;const by=q.over;q.over=null;flags();save();tell("freed",{by,i});return true;},
+    free(i,why){const q=row(i);if(q.over==null)return false;const by=q.over;q.over=null;delete q.calm;delete q.gk;flags();save();tell("freed",{by,i,why:why||rose===i&&"rose"||""});return true;},
     on:[]};
-  const tell=(what,o)=>{for(const f of R.on)try{f(what,o);}catch(e){console.error("[realm]",e);}};
+  let rose=-1;const tell=(what,o)=>{for(const f of R.on)try{f(what,o);}catch(e){console.error("[realm]",e);}};
 
   // ---------------------------------------------------------------- one day
   const income=R.income=i=>{const r=rec(i);if(!r)return 0;return 100*Math.round((3e3+26e3*LAND[i].w)/100*clamp(0,3,num(r.taxRate)/.1)*(.55+clamp(0,100,num(r.approval))/120));},keep=R.keep=i=>Math.round(KEEP*((i?row(i).h[0]:0)+(i?row(i).b[0]:0)));
@@ -120,13 +123,16 @@
   function grow(i,what){const q=row(i)[KEY[what]],up=want(what,q[0]),s=q[1],to=up>s?s+1:up<s&&q[0]<STEPS[what][s-1]*HOLD?s-1:s;if(to!==s){q[1]=to;for(const f of R.onSize)try{f(i,what,s,to);}catch(e){console.error("[realm]",e);}}}
   R.day=()=>{
     {const f=old(book());for(const k in f){f[k]=Math.round((f[k]-Math.sign(f[k])*Math.min(1.5,Math.abs(f[k])))*10)/10;if(!f[k])delete f[k];}}      // (time heals, slowly)
+    const up=[];
     for(let i=1;i<N;i++){
-      const q=row(i),n=income(i);if(q.over!=null){R.earn(i,n*.4);R.earn(q.over,n*.6);}else R.earn(i,n);
+      const q=row(i),n=income(i);if(q.over!=null){const v=GOV[R.governor(i)];R.earn(i,n*(1-v.share));R.earn(q.over,n*v.share);if(R.stir(i,v.mood)<18&&H(i,sun(),0x9a7)<.45)up.push(i);}else R.earn(i,n);if(q.took)q.took=Math.max(0,q.took-.25);
       const k=keep(i);if(k&&!R.pay(i,k)){R.worn(i,"house",KEEP);R.worn(i,"base",KEEP);}
       // whoever rules here puts what is left into the walls. (Where he rules himself he does that, or does not.)
       if(!R.yours(i)){const left=R.money(i)-n*3;if(left>0){const x=Math.round(left*.4/500)*500,b=q.over!=null?0:LAND[i].arms;R.put(i,"base",Math.round(x*b));R.put(i,"house",Math.round(x*(1-b)*(q.over!=null?.3:1)));}}
       grow(i,"house");grow(i,"base");
     }
+    // (the soldiers in its base are the army's to count: town_wars.js)
+    for(const i of up){rose=i;if(!(C.smallWar&&C.smallWar.free&&C.smallWar.free(i))&&row(i).over!=null)R.free(i,"rose");rose=-1;}
   };
 
   // ---------------------------------------------------------------- the cloth

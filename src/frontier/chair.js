@@ -153,7 +153,8 @@
     for(const s of ["liberty","frostback","amber","coast"]){const r=C.polity.get(s);if(holds(r))for(let i=0;i<F.places.length;i++)if(!L.includes(i)&&C.polity.get(F.townId(i))&&C.polity.get(F.townId(i)).parent===s)sum+=shops(i)*6;}
     if(!first&&sum>0){g.cityBank=(g.cityBank||0)+round(sum);if(C.cityHudDirty)C.cityHudDirty();post(L.length>1?"The clerks":(mayor(L[0])||{}).name||"The clerk",(L.length>1?cap(K.num(L.length))+" towns, ":name(L[0])+", ")+HAVE(sum)+". It's in your account.");}
     // it has had enough of him
-    for(const i of L){const t=T(i);if(t.s!=="recall"&&count(i).pct<38&&d-(t.day||0)>=WAIT){call(i,d+1,"recall");post((mayor(i)||{}).name||name(i),"They want their count. Noon tomorrow, before my door. It was your door.");break;}}
+    for(const i of L){const t=T(i);if(F.realm&&F.realm.of(i).over!=null)continue;                 // (taken by force: they do not vote, they rise: realm.js)
+      if(t.s!=="recall"&&count(i).pct<38&&d-(t.day||0)>=WAIT){call(i,d+1,"recall");post((mayor(i)||{}).name||name(i),"They want their count. Noon tomorrow, before my door. It was your door.");break;}}
     K.save();
   }
   let lost=-1,paper=0;
