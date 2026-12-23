@@ -67,7 +67,7 @@
   const SLACK = 0.07;          // rad: a cluster is packed this far outside the lens, so a slow turn re-uses the buffer
   const SLACK_M = 1.5;         // ... and this many metres
   const HOLD = 0.026, HOLD_M = 0.5;      // ... and asked again only when the lens has turned or moved this much since
-  const CELL = 18;             // m: a cluster's ground cell
+  const CELL = 12, TALL = 8;   // m: a cluster's ground cell, and how high it is (small enough that a house stands before the whole of it)
   const THICK = [0.06, 0.11, 0.2, 0.36, 0.65, 1.2];      // m: thickness classes inside a cell (a window bar goes long before its wall)
   const MESH_MIN = 1200;       // triangles: a smaller mesh is judged whole
   const FEW = 96;              // a pool no bigger is asked instance by instance: no clusters to make
@@ -76,8 +76,8 @@
 
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
-    th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
-  const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0, waiting: 0, waited: 0 };
+    th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, oc: null, eoc: -1, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
+  const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, behind: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0, waiting: 0, waited: 0 };
 
   function lens(cam) {
     const e = cam.matrixWorld.elements, p = cam.projectionMatrix.elements;
@@ -89,13 +89,17 @@
     V.th2 = Math.tan(Math.min(1.5, Math.atan(V.th) + SLACK)); V.tv2 = Math.tan(Math.min(1.5, Math.atan(V.tv) + SLACK));
     V.sh2 = Math.sqrt(1 + V.th2 * V.th2); V.sv2 = Math.sqrt(1 + V.tv2 * V.tv2);
     V.ph = (window.innerHeight || 800) * p[5] / 2;
-    V.far = CBZ.game && CBZ.game.mode === "city" && CBZ.sight && +CBZ.cityCullRadius > 0 ? CBZ.sight().detail + 50 : 1e9; V.limit = 1e9;      // (only the city has far copies)
+    V.far = CBZ.game && CBZ.game.mode === "city" && CBZ.sight && +CBZ.cityCullRadius > 0 ? (phone() && CBZ.cityHouseR > 0 ? CBZ.cityHouseR + 40 : CBZ.sight().detail + 50) : 1e9; V.limit = 1e9;      // (only the city has far copies)
     // past the fog's end a thing is one flat patch of the fog's own colour (a little
     // farther for a raised eye, whose air is thinner: core/sight.js reach)
     const F = CBZ.scene && CBZ.scene.fog; V.fog = F && F.isFog && F.far > 0 ? F.far * 1.06 + Math.max(0, V.y) * 2 : 1e9;
     // A LENS THAT HAS HARDLY MOVED ASKS NOTHING. What was chosen holds until it has
     // turned HOLD or gone HOLD_M (what is chosen has that much to spare)
     V.th1 = Math.tan(Math.min(1.5, Math.atan(V.th) + HOLD)); V.tv1 = Math.tan(Math.min(1.5, Math.atan(V.tv) + HOLD)); V.sh1 = Math.sqrt(1 + V.th1 * V.th1); V.sv1 = Math.sqrt(1 + V.tv1 * V.tv1);
+    // (the houses round him as they stand in this very lens: core/viewscope.js)
+    const Q = CBZ.CONFIG.DRAW_PACK_OCC === false ? null : CBZ.occ;
+    V.oc = Q && Q.on && Math.abs(Q.x - V.x) + Math.abs(Q.y - V.y) + Math.abs(Q.z - V.z) < 0.05 && Q.fx * V.fx + Q.fy * V.fy + Q.fz * V.fz > 0.99999 ? Q : null;
+    const oc = V.oc ? Q.stamp : -1; if (oc !== V.eoc) { V.eoc = oc; V.epoch++; }
     const C1 = Math.cos(HOLD), mx = V.x - V.ex, my = V.y - V.ey, mz = V.z - V.ez, rad = V.sun ? 1 : 0;
     if (mx * mx + my * my + mz * mz > HOLD_M * HOLD_M || V.fx * V.efx + V.fy * V.efy + V.fz * V.efz < C1 || V.ux * V.eux + V.uy * V.euy + V.uz * V.euz < C1 || Math.abs(V.ph - V.eph) > V.eph * 0.01 || V.far !== V.efar || Math.abs(V.fog - V.efog) > 5 || rad) {
       V.epoch++; V.ex = V.x; V.ey = V.y; V.ez = V.z; V.efx = V.fx; V.efy = V.fy; V.efz = V.fz; V.eux = V.ux; V.euy = V.uy; V.euz = V.uz; V.eph = V.ph; V.efar = V.far; V.efog = V.fog;
@@ -113,8 +117,9 @@
     const f = dx * V.fx + dy * V.fy + dz * V.fz;
     let hit = f > -m && f - r <= V.flim;
     if (hit) {
-      const a = Math.abs(dx * V.rx + dy * V.ry + dz * V.rz), b = Math.abs(dx * V.ux + dy * V.uy + dz * V.uz);
+      const A = dx * V.rx + dy * V.ry + dz * V.rz, B = dx * V.ux + dy * V.uy + dz * V.uz, a = Math.abs(A), b = Math.abs(B);
       hit = wide ? a <= f * V.th2 + m * V.sh2 && b <= f * V.tv2 + m * V.sv2 : a <= f * V.th + m * V.sh && b <= f * V.tv + m * V.sv;
+      if (hit && V.oc !== null && f > 18 && V.oc.hid(A, B, f, r + (wide ? 2.2 : 0.4)) && !V.oc.indoors(x, y, z)) hit = false;
     }
     if (hit) {
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
@@ -165,7 +170,17 @@
   const sameM = (a, e) => { for (let i = 0; i < 16; i++) if (a[i] !== e[i]) return false; return true; };
   const klass = (t) => { let k = 0; while (k < 6 && t >= THICK[k]) k++; return k; };
 
-  function Clusters(n) { this.n = n; this.b = new Float32Array(n * 5); this.at = new Uint32Array(n + 1); this.on = new Uint8Array(n); }
+  /* A PIECE OF A HOUSE GOES WITH ITS HOUSE. Sills, cornices and rails of forty houses are one merged mesh with the benches of the
+     street between them (core/batch.js), and it was drawn as far as the benches: over the far copy of a house that had long
+     gone (core/farcull.js), another house's worth of trim. Each piece knows its house now (null: the street's). */
+  const NOBODY = [];
+  function owners(C) {
+    const Q = CBZ.occ; if (!Q || !Q.house) return (C.own = NOBODY); let any = false; const L = new Array(C.n).fill(null);
+    for (let i = 0; i < C.n; i++) { const o = i * 5; if (C.b[o + 3] < 60 && (L[i] = Q.house(C.b[o], C.b[o + 1], C.b[o + 2], 1.3))) any = true; }
+    return (C.own = any ? L : NOBODY);
+  }
+  const away = (h) => { const g = h.group; return !!(g && g._cbzFarcullHid === true && !g.visible && CBZ.metroBuiltCovers && CBZ.metroBuiltCovers(g)); };
+  function Clusters(n) { this.own = null; this.box = null; this.n = n; this.b = new Float32Array(n * 5); this.at = new Uint32Array(n + 1); this.on = new Uint8Array(n); }
   /* CELL NUMBERS TO CLUSTER NUMBERS, in flat arrays that are kept and used again:
      a new street divides a hundred pools and meshes, and a Map of lists for each
      was more garbage than work. A cell's number is 32 bits: 12 of x, 12 of z, 5 of
@@ -193,19 +208,21 @@
     pI = more(pI, n * 4); pC = more(pC, n); PT.clear();
     for (let i = 0; i < n; i++) {
       if (!inst(a, i, p, W, plain)) { pC[i] = -1; continue; }
-      const had = PT.n, c = PT.of(cellKey(Math.floor(I.x / CELL), Math.floor(I.y / (CELL * 1.5)) + 2, Math.floor(I.z / CELL), klass(I.t))), o = i * 4, u = c * 5;
+      const had = PT.n, c = PT.of(cellKey(Math.floor(I.x / CELL), Math.floor(I.y / TALL) + 2, Math.floor(I.z / CELL), klass(I.t))), o = i * 4, u = c * 5;
       if (PT.n > had) { if (u + 5 > pS.length) pS = more(pS, u + 5); pS[u] = pS[u + 1] = pS[u + 2] = pS[u + 3] = pS[u + 4] = 0; }
       pI[o] = I.x; pI[o + 1] = I.y; pI[o + 2] = I.z; pI[o + 3] = I.r; pC[i] = c;
       pS[u] += I.x; pS[u + 1] += I.y; pS[u + 2] += I.z; pS[u + 3]++; if (I.t > pS[u + 4]) pS[u + 4] = I.t;
     }
     const m = PT.n, C = new Clusters(m), b = C.b, at = C.at;
     for (let c = 0; c < m; c++) { const u = c * 5, k = pS[u + 3]; b[u] = pS[u] / k; b[u + 1] = pS[u + 1] / k; b[u + 2] = pS[u + 2] / k; b[u + 3] = 0; b[u + 4] = pS[u + 4]; at[c + 1] = at[c] + k; }
+    const B = C.box = new Float32Array(m * 6); for (let c = 0; c < m * 6; c++) B[c] = c % 6 < 3 ? 1e9 : -1e9;
     for (let i = 0; i < n; i++) {
       const c = pC[i]; if (c < 0) continue;
       const u = c * 5, o = i * 4, dx = pI[o] - b[u], dy = pI[o + 1] - b[u + 1], dz = pI[o + 2] - b[u + 2], r = Math.sqrt(dx * dx + dy * dy + dz * dz) + pI[o + 3];
       if (r > b[u + 3]) b[u + 3] = r;
+      const q = c * 6, e = pI[o + 3]; for (let j = 0; j < 3; j++) { const v = pI[o + j]; if (v - e < B[q + j]) B[q + j] = v - e; if (v + e > B[q + 3 + j]) B[q + 3 + j] = v + e; }
     }
-    rec.C = C; rec.of = Int32Array.from(pC.subarray(0, n)); rec.n = n; rec.k = -1; rec.epoch = -1;
+    C.own = NOBODY; rec.C = C; rec.of = Int32Array.from(pC.subarray(0, n));      // (a pool's owner says himself how far his things are seen) rec.n = n; rec.k = -1; rec.epoch = -1;
     rec.W = plain ? null : W.elements.slice();
     return true;
   }
@@ -223,15 +240,15 @@
     if (!g.boundingBox) g.computeBoundingBox();
     const bb = g.boundingBox, k = Math.max(Math.hypot(W[0], W[1], W[2]), Math.hypot(W[4], W[5], W[6]), Math.hypot(W[8], W[9], W[10]));
     if (!bb || !(k > 0)) return null;
-    const ext = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * k, cell = Math.max(CELL, ext / 28) / k;      // (never more than 28 cells a side: the sea is one mesh)
+    const ext = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * k, cell = Math.max(CELL, ext / 44) / k;      // (never more than 44 cells a side)
     MT.clear(); mS = more(mS, 8);
     // cluster 0: what has no size now. A piece of a building that is out just then (its corners all put on one
     // point, or its indices, core/batch.js) comes back in its own place without a word: drawn wherever the mesh is
     MT.of(-1); mS[0] = bb.min.x; mS[1] = bb.min.y; mS[2] = bb.min.z; mS[3] = bb.max.x; mS[4] = bb.max.y; mS[5] = bb.max.z; mS[6] = 1e6; mS[7] = 0;
-    return { o: o, g: g, x: x, pa: pa, X: X, P: P, pv: P.version, st: P.itemSize, q: q, k: k, inv: 1 / cell, x0: bb.min.x, y0: bb.min.y, z0: bb.min.z, i: 0, nI: X.count - X.count % 3, runs: 0, last: -1 };
+    return { o: o, g: g, x: x, pa: pa, X: X, P: P, pv: P.version, st: P.itemSize, q: q, k: k, inv: 1 / cell, inh: k / Math.max(TALL, ext / 44 * TALL / CELL), x0: bb.min.x, y0: bb.min.y, z0: bb.min.z, i: 0, nI: X.count - X.count % 3, runs: 0, last: -1 };
   }
   function scanMesh(J, until) {
-    const x = J.x, pa = J.pa, st = J.st, q = J.q, k = J.k, inv = J.inv, x0 = J.x0, y0 = J.y0, z0 = J.z0, nI = J.nI;
+    const x = J.x, pa = J.pa, st = J.st, q = J.q, k = J.k, inv = J.inv, inh = J.inh, x0 = J.x0, y0 = J.y0, z0 = J.z0, nI = J.nI;
     let i = J.i, runs = J.runs, last = J.last, left = ASK_EVERY;
     while (i < nI) {
       if (--left < 0) { if (performance.now() >= until) break; left = ASK_EVERY; }
@@ -243,7 +260,7 @@
       if (w !== 0 || h !== 0 || d !== 0) {
         a0 *= q; a1 *= q; a2 *= q; b0 *= q; b1 *= q; b2 *= q;
         if (n === 36) t = Math.max(Math.min(w, h), Math.min(Math.max(w, h), d)) * k;
-        const had = MT.n; c = MT.of(cellKey(Math.floor(((a0 + b0) / 2 - x0) * inv), Math.floor(((a1 + b1) / 2 - y0) * inv), Math.floor(((a2 + b2) / 2 - z0) * inv), klass(t)));
+        const had = MT.n; c = MT.of(cellKey(Math.floor(((a0 + b0) / 2 - x0) * inv), Math.floor(((a1 + b1) / 2 - y0) * inh), Math.floor(((a2 + b2) / 2 - z0) * inv), klass(t)));
         const u = c * 8;
         if (MT.n > had) { if (u + 8 > mS.length) mS = more(mS, u + 8); mS[u] = a0; mS[u + 1] = a1; mS[u + 2] = a2; mS[u + 3] = b0; mS[u + 4] = b1; mS[u + 5] = b2; mS[u + 6] = t; mS[u + 7] = 0; }
         else { if (a0 < mS[u]) mS[u] = a0; if (a1 < mS[u + 1]) mS[u + 1] = a1; if (a2 < mS[u + 2]) mS[u + 2] = a2; if (b0 > mS[u + 3]) mS[u + 3] = b0; if (b1 > mS[u + 4]) mS[u + 4] = b1; if (b2 > mS[u + 5]) mS[u + 5] = b2; if (t > mS[u + 6]) mS[u + 6] = t; }
@@ -262,8 +279,13 @@
     // place in it (core/batch.js idxWrite). So a cluster is a list of runs in it: a box is one, and neighbours join
     const C = new Clusters(m), runs = new Uint32Array(R * 2), of = new Uint32Array(R);
     for (let i = 0; i < R; i++) { runs[i * 2] = rA[i]; runs[i * 2 + 1] = rN[i]; of[i] = rC[i]; }
+    C.box = new Float32Array(m * 6); const E = o.matrixWorld.elements;
     for (let c = 0; c < m; c++) {
-      const u = c * 8; _v.set((mS[u] + mS[u + 3]) / 2, (mS[u + 1] + mS[u + 4]) / 2, (mS[u + 2] + mS[u + 5]) / 2).applyMatrix4(o.matrixWorld);
+      const u = c * 8; { // (its box, in the world)
+        const hx = (mS[u + 3] - mS[u]) / 2, hy = (mS[u + 4] - mS[u + 1]) / 2, hz = (mS[u + 5] - mS[u + 2]) / 2, mx = mS[u] + hx, my = mS[u + 1] + hy, mz = mS[u + 2] + hz;
+        for (let k = 0; k < 3; k++) { const p = E[k] * mx + E[k + 4] * my + E[k + 8] * mz + E[k + 12], q = Math.abs(E[k]) * hx + Math.abs(E[k + 4]) * hy + Math.abs(E[k + 8]) * hz + (o.userData.packGrow || 0); C.box[c * 6 + k] = p - q; C.box[c * 6 + 3 + k] = p + q; }
+      }
+      _v.set((mS[u] + mS[u + 3]) / 2, (mS[u + 1] + mS[u + 4]) / 2, (mS[u + 2] + mS[u + 5]) / 2).applyMatrix4(o.matrixWorld);
       C.b[c * 5] = _v.x; C.b[c * 5 + 1] = _v.y; C.b[c * 5 + 2] = _v.z; C.b[c * 5 + 3] = Math.hypot(mS[u + 3] - mS[u], mS[u + 4] - mS[u + 1], mS[u + 5] - mS[u + 2]) / 2 * J.k + (o.userData.packGrow || 0); C.b[c * 5 + 4] = mS[u + 6];
       C.at[c + 1] = C.at[c] + mS[u + 7];
     }
@@ -301,13 +323,19 @@
   function mark(C, on, wide, cast) {
     const b = C.b, at = C.at, n = C.n, X = V.x, Y = V.y, Z = V.z, fx = V.fx, fy = V.fy, fz = V.fz, rx = V.rx, ry = V.ry, rz = V.rz, ux = V.ux, uy = V.uy, uz = V.uz;
     const th = wide ? V.th2 : V.th1, sh = wide ? V.sh2 : V.sh1, tv = wide ? V.tv2 : V.tv1, sv = wide ? V.sv2 : V.sv1, M = wide ? SLACK_M : HOLD_M, px = V.ph / (wide ? MIN_PX * 0.85 : MIN_PX), lim = V.limit, flim = V.flim, sun = cast && V.sun;
+    const oc = V.oc, ow = wide ? 2 : 0.4, own = C.own || owners(C), mine = own !== NOBODY, box = C.box;
     let k = 0, ok = 1;
     for (let i = 0, o = 0; i < n; i++, o += 5) {
       const r = b[o + 3], m = r + M, dx = b[o] - X, dy = b[o + 1] - Y, dz = b[o + 2] - Z, f = dx * fx + dy * fy + dz * fz;
       let hit = 0;
       if (f > -m && f - m <= flim) {
         const a = dx * rx + dy * ry + dz * rz, c = dx * ux + dy * uy + dz * uz, A = f * th + m * sh, B = f * tv + m * sv;
-        if (a <= A && a >= -A && c <= B && c >= -B) { const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - m; if (d <= 0.5 || (b[o + 4] * px >= d && d <= lim)) hit = 1; }
+        if (a <= A && a >= -A && c <= B && c >= -B) {
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - m; if (d <= 0.5 || (b[o + 4] * px >= d && d <= lim)) hit = 1;
+          // (behind a house there is nothing to see. Nearer than eighteen metres one may look in at a window)
+          if (hit && oc !== null && f > 18 && (box !== null ? oc.box(box, i * 6, ow) : oc.hid(a, c, f, r + ow)) && !(box !== null ? oc.indoors((box[i * 6] + box[i * 6 + 3]) / 2, (box[i * 6 + 1] + box[i * 6 + 4]) / 2, (box[i * 6 + 2] + box[i * 6 + 5]) / 2, (box[i * 6 + 3] - box[i * 6]) / 2, (box[i * 6 + 4] - box[i * 6 + 1]) / 2, (box[i * 6 + 5] - box[i * 6 + 2]) / 2) : oc.indoors(b[o], b[o + 1], b[o + 2]))) { hit = 0; S.behind += at[i + 1] - at[i]; }
+          if (hit && mine && own[i] !== null && f > 60 && away(own[i])) hit = 0;
+        }
       }
       if (!hit && sun && Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - r < V.sr) hit = 1;
       if (wide) on[i] = hit; else if (hit && !on[i]) ok = 0;
@@ -617,7 +645,7 @@
   function moveMesh(rec, o) {
     _m4.fromArray(rec.W).invert(); _m5.multiplyMatrices(o.matrixWorld, _m4);
     const b = rec.C.b; for (let i = 0; i < b.length; i += 5) { _v.set(b[i], b[i + 1], b[i + 2]).applyMatrix4(_m5); b[i] = _v.x; b[i + 1] = _v.y; b[i + 2] = _v.z; }
-    rec.W = o.matrixWorld.elements.slice(); rec.k = -1; rec.epoch = -1;
+    rec.C.box = null; rec.W = o.matrixWorld.elements.slice(); rec.k = -1; rec.epoch = -1;      // (what moves is asked by its ball)
   }
   function tiny(o, g) {
     if (o.frustumCulled === false) return false;      // (its owner says its bounds are not to be gone by)
@@ -628,6 +656,7 @@
     const c = s.center, dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x, dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y, dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r; if (d < 8) return false;
     if (dx * V.fx + dy * V.fy + dz * V.fz - r > V.fog && foggy(o.material)) { S.skipped++; return true; }
+    if (V.oc !== null && d > 18 && !(o.castShadow && V.sun) && V.oc.hid(dx * V.rx + dy * V.ry + dz * V.rz, dx * V.ux + dy * V.uy + dz * V.uz, dx * V.fx + dy * V.fy + dz * V.fz, r + 0.4) && !V.oc.indoors(dx + V.x, dy + V.y, dz + V.z)) { S.skipped++; return true; }
     // (a sign seen from behind: one flat face, one side of it, and it looks the other way. It was a draw all the
     // same. Its front is local +z, mirrored or not: three turns the winding with the matrix)
     if (g.type === "PlaneGeometry" && o.material && o.material.side === 0 && s.center.z === 0 && okMat(o.material) && dx * e[8] + dy * e[9] + dz * e[10] > 0) { S.skipped++; return true; }
@@ -731,7 +760,7 @@
     if (cam.parent === null) cam.updateMatrixWorld();
     if (SH.need) growSheet();
     V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns();
-    S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = 0;
+    S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
   function end() { V.on = false; V.cam = null; putBack(); }

@@ -522,7 +522,7 @@
     // measure the viewer BEFORE anything reads hysBand() this tick
     trackViewer(P, now, kids.length, slice);
     const sweepN = _jumped ? kids.length : slice;
-    const RB = R0 ? Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0) : 0;
+    const RB = R0 ? swapR(SG, R0) : 0;
     if (!R0) {                      // OFF (high tiers / flag) — restore and idle
       restoreAllHid();
       return;
@@ -617,6 +617,10 @@
     }
     return false;
   }
+  /* WHERE A HOUSE GIVES WAY TO ITS FAR COPY. The copy covers its house whenever the house is not there (city/metro.js BUILT:
+     `ready`, not a distance), so on a phone it is the quality's own ring (200 m, 262 at the next setting: past that the trim of
+     a real one is under a pixel there, core/quality.js), and no longer sixty metres of houses farther. */
+  function swapR(SG, R0) { return CBZ.cityHouseR = CBZ.deviceClass === "phone" ? R0 : Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0); }
   const sizeOf = function (b) { return Math.max(2 * b.r, b.tall || 0); };
   // points of the screen a metre is at one metre's distance
   let _pts = 0, _ptsAt = 0;
@@ -721,7 +725,7 @@
     const SG = CBZ.sight();
     const R0 = CBZ.cityCullRadius;
     const RV = Math.max(SG.far + 30, R0);
-    const RB = Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0);
+    const RB = swapR(SG, R0);
     o.updateWorldMatrix(true, true);
     const P = { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne, end: SG.horizon + 30 };
     const covers = CBZ.metroBuiltCovers || null;
