@@ -11182,10 +11182,12 @@
       // and braked there, bonnet in the crosswalk. A car already past the bar
       // (distToInt below the stop point by more than a metre) clears the box
       // instead of stopping in it.
-      const redLookahead = Math.max(stopGap, stopBack) + 5 + Math.min(11, c.v * 0.75);
+      // (and as far as he needs to stop from: at thirty miles an hour he saw the red twenty-six metres off its middle)
+      const redLookahead = Math.max(Math.max(stopGap, stopBack) + 5 + Math.min(11, c.v * 0.75), stopBack + 4 + c.v * c.v / 5.5);
       // (it turned as he was all but over the bar: he goes on through and the others let him. He braked, could not
       // stop, and stood in the box of a street that had green)
-      c._late = red && it != null && distToInt > 0 && c.v > 3 && (distToInt - stopBack < c.v * c.v / 13 || c._late === true);
+      if (!red) c._greenAt = CBZ.now || 0;
+      c._late = red && it != null && distToInt > 0 && c.v > 3 && (c._late === true || (distToInt - stopBack < c.v * c.v / 13 && (CBZ.now || 0) - (c._greenAt || -1e9) < 900));          // (just now: one that has been red for a while he has seen)
       if (red && !c._late && !panicking && distToInt > Math.max(1.2, stopBack - 1.0) && distToInt < redLookahead) {   // nobody waits for a light under fire
         if (!c.reckless || c.driver.aggr < 0.8) {
           target = Math.min(target, Math.max(0, (distToInt - stopBack) * 1.25));
