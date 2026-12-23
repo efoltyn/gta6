@@ -899,8 +899,11 @@
     if (typeof D.onEvent === "function" && !opts.silent) try { D.onEvent({ t: "rebuild", x: Math.round(lot.cx), z: Math.round(lot.cz) }); } catch (e) {}
   }
 
+  function atWar() { const W = CBZ.polwar; return !!(W && W.activeWarFor && W.activeWarFor("republic")); }
   function phaseFor(rec) {
     const now = CBZ.paceTime ? CBZ.paceTime() : 0;
+    // (nobody builds while the country is at war: the lot is cleared and waits behind its fence for the peace)
+    if (!rec.held && now - rec.at > T_CLEARED + 0.02 && now - rec.at < T_SCAFFOLD && atWar()) rec.at = now - T_CLEARED - 0.01;
     const el = now - rec.at;
     if (rec.held) return el >= T_HELD_CLEAR ? 4 : 1;
     return el >= T_SCAFFOLD ? 3 : el >= T_CLEARED ? 2 : 1;
