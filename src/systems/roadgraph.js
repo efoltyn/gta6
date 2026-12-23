@@ -77,7 +77,7 @@
   function ckey(cx, cz) { return (cx + 32768) * 65536 + (cz + 32768); }
   function segCost(r) {
     if (r.access === "service") return 2.5;            // other compounds' private spurs
-    if (r.district === "highway") return 0.85;         // a column takes the fast road
+    if (r.district === "highway") return r.rural ? 1 : 0.85;         // a column takes the fast road (not the two-lane one beside it)
     return 1;
   }
   // one record -> a segment from a to b (t runs 0..len along u)
