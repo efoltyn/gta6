@@ -38,13 +38,13 @@
       if(!q.leg){const b=j.left>0&&near(j.from.pos,j.p0||(j.p0={x:j.from.pos.x,z:j.from.pos.z}))<3&&L.inCar(j.from).filter(b=>!b.fly).sort((a,b)=>b.slot-a.slot)[0];if(!b||!L.arms(b,m)){m._carry=null;busy--;continue;}j.left--;pose(m,"carryBox");q.b=b;q.leg=1;}
       else{const b=q.b;pose(m,"stand");if(b&&b.by===m){const y=Math.max(0,F.height(a.x,a.z));if(car){L.down(b,m.pos.x,y+1,m.pos.z,b.rot);if(!L.hand(b,j.to,L.place(j.to),0))L.down(b,a.x+(j.n%3)*.6,y,a.z,b.rot);}else L.down(b,a.x+(j.n%3)*.64,y+((j.n/3|0)%3)*L.H,a.z+((j.n/9)|0)*.5,b.rot);b.goods.taken=true;j.n++;}q.leg=0;q.b=null;}
     }
-    if(!busy||j.t>62){for(const m of j.who){fell(m);if(m._carry)pose(m,"stand");m._carry=null;}JOBS.splice(JOBS.indexOf(j),1);if(j.done)j.done(j);}
+    if(!busy||j.t>78){for(const m of j.who){fell(m);if(m._carry)pose(m,"stand");m._carry=null;}JOBS.splice(JOBS.indexOf(j),1);if(j.done)j.done(j);}
   }
 
   // ---------------------------------------------------------------- the road he is on: which, and which way
   function road(p,h){for(const [a,b,u,v] of F.routes||[]){const along=a!==u,o=along?Math.abs(p.z-b):Math.abs(p.x-a),t=along?p.x:p.z,lo=Math.min(along?a:b,along?u:v),hi=Math.max(along?a:b,along?u:v);if(o>13||t<lo||t>hi)continue;const s=(along?Math.sin(h):Math.cos(h))<0?-1:1;return{along,s,c:along?b:a,t,lo,hi,at:(n,side)=>{const q=t+s*n;return along?{x:q,z:b+(side||0)*s,in:q>lo+20&&q<hi-20}:{x:a-(side||0)*s,z:q,in:q>lo+20&&q<hi-20};},h:along?s*Math.PI/2:s>0?0:Math.PI};}return null;}
   function make(x,z,h,name,color){const c=C.cityAddParkedCar&&C.cityAddParkedCar(x,z,h,{modelName:name,color,force:true});if(!c||!c.pos)return null;c._persist=true;c.npcDriver=null;if(c._deferred&&C.cityMaterializeCar)try{C.cityMaterializeCar(c);}catch(e){}return c;}
-  function man(x,z,k){const W=["Shotgun","Pistol","Pistol"][k%3],m=C.cityPostNpc&&C.cityPostNpc(x,z,{src:"roadmen",kind:"civilian",archetype:"laborer",outfit:["hoodie","work","hoodie"][k%3],aggr:.75,armed:true,weapon:W,hp:105,wealth:.2,behavior:"defensive"});if(!m)return null;m.ammo=30;m.job="highwayman";m._roadman=1;if(C.actorHolster)C.actorHolster(m,true);walk(m,x,z);return m;}
+  function man(x,z,k){const W=["Shotgun","Pistol","Pistol"][k%3],m=C.cityPostNpc&&C.cityPostNpc(x,z,{src:"roadmen",kind:"civilian",archetype:"laborer",outfit:["hoodie","work","hoodie"][k%3],aggr:.75,armed:true,weapon:W,hp:105,wealth:.2,behavior:"defensive"});if(!m)return null;F.part(m);m.ammo=30;m.job="highwayman";m._roadman=1;if(C.actorHolster)C.actorHolster(m,true);walk(m,x,z);return m;}
   const gone=m=>{if(!m)return;fell(m);if(m.dead)return;if(C.cityPostRelease)try{C.cityPostRelease(m,"off");}catch(e){}if(C.cityUnpostNpc)C.cityUnpostNpc(m);};
   const roll=c=>{c._propParked=false;c._crewIn=true;c.ai=true;c.abandoned=false;c.road=null;};
   const drive=(c,to,v)=>{roll(c);if(C.cityRouteDrive)C.cityRouteDrive(c,Object.assign({topV:v||17,offRoadTopV:9,allowOffRoad:true,stopDist:6,dirty:true},to.target?{mode:"pursuit",target:to.target}:{mode:"goto",goalX:to.x,goalZ:to.z}));};
@@ -61,9 +61,10 @@
   // ---------------------------------------------------------------- what the next half kilometre holds
   F.roadRoll=o=>{if(!(o.m>=420))return"";const r=H(o.k*3.7+o.d*17,o.k,0xf01);if(o.tip&&o.load>250)return r<.5?"follow":"";if(o.night)return r<(o.load>200?.36:.05)?(H(o.k,o.d,0xf02)<.62?"trap":"follow"):"";return o.load>1500&&r<.09?"follow":"";};
   function trap(R){
-    const n=phone?165:200,q=R.at(n,2.2),b=R.at(n-15,10.6),e=R.at(n+46);if(!q.in||peopled(q.x,q.z,130)||!e.in||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,60)||!unseen(q.x,q.z))return false;
+    const B=C.pedDrawBand?C.pedDrawBand():null,n=Math.max(phone?165:200,B?B.post+8:0),q=R.at(n,2.2),b=R.at(n-17,10.8),e=R.at(n+46)     /* (past the last man one can see: nearer, on a phone, nobody may come into being before him, and no car ever stood there) */;if(!q.in||peopled(q.x,q.z,130)||!e.in||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,60)||!unseen(q.x,q.z))return false;
     if((C.cityCars||[]).some(c=>c&&!c.dead&&c.pos&&hyp(c.pos.x-q.x,c.pos.z-q.z)<16))return false;
-    S.decoy=make(q.x,q.z,R.h+1.25,"Bison Vista",0x6b6f73);S.truck=make(b.x,b.z,R.h+Math.PI*.96,"Bison Rampart",[0x3a3f38,0x5c4a3a,0x2f3a46][S.n%3]);if(!S.decoy||!S.truck){clear(true);return false;}
+    S.decoy=make(q.x,q.z,R.h+1.25,"Bison Vista",0x6b6f73);S.truck=make(b.x,b.z,R.h+.1,                                                           /* (its tail to whoever stops: a dozen steps from yours, and its nose to the road out) */
+      "Bison Rampart",[0x3a3f38,0x5c4a3a,0x2f3a46][S.n%3]);if(!S.decoy||!S.truck){clear(true);return false;}
     const w=R.at(n-5,1),u=R.at(n-17,13.4),v=R.at(n-11,13.2);S.men=[man(w.x,w.z,1),man(u.x,u.z,0),man(v.x,v.z,2)].filter(Boolean);if(S.men.length<2){clear(true);return false;}
     S.at={x:q.x,z:q.z};S.mode="trap";S.t=0;S.R=R;S.best=1e9;return true;
   }
@@ -82,16 +83,19 @@
   function takeIt(){
     if(S.mode!=="hold")return;const c=S.car,L0=men();if(!L0.length)return;
     if(!c||!L.inCar(c).length){const n=Math.min(600,Math.round((g.cash||0)*.6));if(n>0){if(C.city.addCash)C.city.addCash(-n);L0[0].cash=(L0[0].cash||0)+n;if(C.sfx)C.sfx("coin");}say(L0[0],n>20?"That will do. Drive.":"Nothing. Who drives at night with nothing?");leave();return;}
-    S.mode="take";S.t=0;const two=L0.slice(-2),j=F.carryOff(two,c,S.truck,6,q=>{if(S.mode!=="take")return;S.got=q.n;if(!men().length)return;say(men()[0],q.n?"That will do. Get in!":"Forget it. Get in!");leave();});j.mine=true;const m=L0.find(q=>!two.includes(q));if(m)draws(m);
+    S.mode="take";S.t=0;const two=L0.slice(-2),j=F.carryOff(two,c,S.truck,6,q=>{if(S.mode!=="take")return;S.got=q.n;if(!men().length)return;say(men()[0],q.n>=4||!q.left?"That will do. Get in!":q.n?"Leave the rest! Get in!":"Forget it. Get in!");leave();});j.mine=true;const m=L0.find(q=>!two.includes(q));if(m)draws(m);
   }
   // into their pickup and off, the way you came from or the way you were going: the further town
-  function leave(){const c=S.truck;S.mode="board";S.t=0;S.ask=0;for(const m of men()){m.poseAimBack=false;pose(m,"stand");}if(!c||c.dead){end("no truck");return;}}
+  // (whoever was painted at the wheel while it drove behind you is one of the two who got out: the seat is theirs again)
+  function leave(){const c=S.truck;S.mode="board";S.t=0;S.ask=0;S.sat=false;if(c){c._crewIn=false;c.npcDriver=null;if(C.carOccupancyClear)try{C.carOccupancyClear(c);}catch(e){}}for(const m of men()){m.poseAimBack=false;pose(m,"stand");}if(!c||c.dead){end("no truck");return;}}
   const SEATS=["driver","shotgun","rearR"];
   function board(dt){
     const c=S.truck,L0=men();if(!c||c.dead||!L0.length){end("nobody left");return;}const sits=m=>m._cbzSeat&&m._cbzSeat.veh===c&&!m._cbzArc;
     if((S.ask-=dt)<=0){S.ask=2;L0.slice(0,3).forEach((m,k)=>{if(sits(m)||m._cbzArc)return;if(C.boarding&&C.boarding.board&&near(m.pos,c.pos)<5.5){if(m._post&&C.cityPostRelease)C.cityPostRelease(m,"board");m.controlled=true;C.boarding.board(m,c,{slot:SEATS[k],role:k?"partner":"driver"});}else{const h=c.heading||0,s=k%2?-1:1;walk(m,c.pos.x+Math.cos(h)*2*s,c.pos.z-Math.sin(h)*2*s);}});}
+    // (who is at the door and does not get in by it gets in all the same)
+    if(S.t>10&&!S.sat){S.sat=true;L0.slice(0,3).forEach((m,k)=>{if(sits(m)||near(m.pos,c.pos)>6)return;if(m._cbzArc&&C.boarding&&C.boarding.alight)try{C.boarding.alight(m);}catch(e){}if(m._post&&C.cityPostRelease)C.cityPostRelease(m,"board");m.controlled=true;m.inCar=c;let ok2=false;try{ok2=!!(C.carOccupancySeat&&C.carOccupancySeat(c,SEATS[k],m,{armed:true,spawned:false}));}catch(e){}if(ok2)m._cbzSeat=m._cbzSeat||{veh:c,id:SEATS[k]};});}
     if(sits(L0[0])&&(L0.slice(1,3).every(sits)||S.t>12)||S.t>20){
-      const d=L0[0];if(!sits(d)&&!unseen(d.pos.x,d.pos.z)){fight();return;}S.men=S.men.filter(m=>{if(sits(m)||!ok(m))return true;if(unseen(m.pos.x,m.pos.z)){gone(m);return false;}return true;});
+      const d=L0[0];if(!sits(d)&&!unseen(d.pos.x,d.pos.z)){say(d,"Leave it! Run!");for(const m of L0){if(sits(m)&&C.boarding&&C.boarding.alight)try{C.boarding.alight(m);}catch(e){}if(m._post&&C.cityPostRelease)C.cityPostRelease(m,"run");m.controlled=false;if(C.leave&&C.leave.go)C.leave.go(m,{tag:"roadmen"});}end("on foot");return;}S.men=S.men.filter(m=>{if(sits(m)||!ok(m))return true;if(unseen(m.pos.x,m.pos.z)){gone(m);return false;}return true;});
       c.npcDriver=d;d.inCar=c;c.abandoned=false;const R=S.R,far=R?R.at((S.n%2?-1:1)*1400):{x:c.pos.x+900,z:c.pos.z};S.goal={x:Math.max(-3500,Math.min(5000,far.x)),z:Math.max(-3800,Math.min(2800,far.z))};drive(c,S.goal,17);S.mode="off";S.t=0;S.tick=0;}
   }
   function step(dt){
@@ -133,7 +137,7 @@
      (Six to eight crates in an open bed and one man at the wheel. If it gets there, that town has them.)                              */
   const V=F.haul={car:null,t:0,wait:40,n:0};
   function lorry(dt,p,R){
-    const c=V.car;if(!c){if((V.wait-=dt)>0||dark()||!R||S.mode||(g.wanted|0)>0)return;V.wait=20;const side=V.n%2?1:-1,q=R.at(230,side>0?-2.8:2.8);         // (coming towards you, or before you on the same road: one catches up with it)
+    const c=V.car;if(!c){if((V.wait-=dt)>0||dark()||!R||S.mode||(g.wanted|0)>0)return;V.wait=20;const side=V.n%2?1:-1,q=R.at(Math.max(230,Math.min(460,(C.sight?C.sight().far:0)+8)),side>0?-2.8:2.8);         // (coming towards you, or before you on the same road: one catches up with it)
       if(!q.in||peopled(q.x,q.z,60)||!unseen(q.x,q.z)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,80))return;
       const h=R.h+(side>0?Math.PI:0),e=R.at(side>0?-1600:1900),i=F.trade.near(e.x,e.z),w=F.trade.want(i).filter(x=>x.have<=5)[0];if(!w)return;const k=make(q.x,q.z,h,V.n%3===1?"Bison Hauler":"Bison Rampart",[0xb9b8b0,0x7a2f2a,0x3f6b57,0xc9a23a][V.n%4]);if(!k)return;V.n++;
       const n=5+Math.floor(H(V.n,day(),0xf03)*4);for(let j=0;j<n;j++){const b=L.put(q.x,.6,q.z,{id:w.id,of:"haul"});if(!b)break;if(!L.hand(b,k,L.place(k),0)){L.gone(b);break;}}V.car=k;V.t=0;V.to=i;V.goal={x:F.places[i][1],z:F.places[i][2]};drive(k,V.goal,14);V.wait=150;return;}

@@ -1630,6 +1630,10 @@
       seat = nd.seat; door = nd.door;
     }
     if (!seat || seat.isDriver) return { mode: "drive", seat: m.byId.driver || null, door: door };
+    /* ALONE, BY WHICHEVER DOOR, HE DRIVES. On a phone one taps the car, not a door: whoever stood on its right got the
+       passenger's seat of an empty car and two buttons, View and Take the wheel, and no pedals. SEAT is still there for who
+       wants to sit beside the wheel; with a crew about, and with somebody at the wheel, it is as it was. */
+    if (CBZ.touchMode && !(opts && opts.seat) && !npc && !S.occupant(car, "driver") && !squad(45).some(function (q) { return q.role !== "captive" && q.role !== "hostage"; })) return { mode: "drive", seat: m.byId.driver || null, door: door };
     const o = S.occupant(car, seat.id);
     if (o && o.ref !== P) return { mode: "drive", seat: m.byId.driver || null, door: door };
     return { mode: npc ? "ride" : "sit", seat: seat, door: door };

@@ -470,7 +470,7 @@
       if (actor.group.updateMatrixWorld) actor.group.updateMatrixWorld(true);
       if (actor.group.getWorldPosition) actor.group.getWorldPosition(actor.pos);
       actor.speed = 0;
-      if (actor.char && !actor._seatSlumped) {
+      if (actor.char && !actor._seatSlumped && !actor.char.lying) {        // (in a boot he lies: he stays as he lay)
         actor._seatSlumped = true;
         // the shove of the killing round, in the seated body's own frame, and
         // whether that body was at a wheel: the slump goes where it was pushed

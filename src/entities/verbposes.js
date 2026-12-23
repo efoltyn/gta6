@@ -869,7 +869,12 @@
     for (let i = live.length - 1; i >= 0; i--) {
       const ch = live[i], s = ch._vp;
       if (!s) { live.splice(i, 1); continue; }
-      if (s.stamp !== frame) { clear(ch); write(ch, dt); }
+      if (s.stamp === frame) continue;
+      /* A HOLD THAT HAS LET GO DOES NOT POSE A FALLING MAN. Dropped off a shoulder or let go of on the ground he is
+         the solver's or his fall's (city/ragdoll.js, systems/bodyfall.js) in the next frame, and this wrote what was
+         left of the hold over them, every frame for a third of a second: his hand half a metre down in the road. */
+      if ((ch.fall && ch.fall.on) || (ch.parts && ch.parts.la && ch.parts.la._solved)) { kill(ch); continue; }
+      clear(ch); write(ch, dt);
     }
   }
   function weight(ch) {

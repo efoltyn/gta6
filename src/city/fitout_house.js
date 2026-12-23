@@ -162,9 +162,9 @@
       }
       // the passage that crosses the hall is a way, not a place for a sideboard: one stood half a
       // metre into it, and a bungalow lost its living room and a bedroom behind the 60 cm left
-      if (r.cor) r._keep.push({ d0: r.cor.d0, d1: r.cor.d1, t0: Math.min(r.cor.t0, r.t0), t1: Math.max(r.cor.t1, r.t1) });
+      if (r.cor) r._keep.push({ d0: r.cor.d0, d1: r.cor.d1, t0: Math.min(r.cor.t0, r.t0), t1: Math.max(r.cor.t1, r.t1), way: true });
       // the street door's own floor: nothing stands in the way in
-      if (k === 0 && r.ext.front && r.t0 < 0.8 && r.t1 > -0.8) r._keep.push({ d0: 0, d1: 1.5, t0: -1.05, t1: 1.05 });
+      if (k === 0 && r.ext.front && r.t0 < 0.8 && r.t1 > -0.8) r._keep.push({ d0: 0, d1: 1.5, t0: -1.05, t1: 1.05, way: true });
       // the owner's fixtures have their places (city/realestate.js)
       for (const nm in plan.spots) {
         const sp = plan.spots[nm];
@@ -184,8 +184,76 @@
       for (const q of r._keep) if (hit(R, q)) return false;
       return true;
     };
+    /* DOES THE ROOM STAY ONE ROOM with a piece standing on R? A table with
+       chairs round it is 2.2 m across; in the middle of a kitchen 3.1 m wide
+       it left 0.4 m on either side, and the back half of the ground floor of
+       a terrace was behind it. The floor a body's middle can stand on (0.39
+       off the walls and off what stands here; a door's floor and a passage
+       are floor), walked from the doors: how many square metres of it are
+       cut off by R. The room as it stands is walked once per piece. */
+    const SC = 0.16, SB = 0.39;
+    const roomGrid = function (r) {
+      if (r._sg && r._sg.n === r._keep.length) return r._sg;
+      const A = r.alc, U = A ? { d0: Math.min(r.d0, A.d0), d1: Math.max(r.d1, A.d1), t0: Math.min(r.t0, A.t0), t1: Math.max(r.t1, A.t1) } : r;
+      const nd = Math.floor((U.d1 - U.d0 - 2 * SB) / SC) + 1, nt = Math.floor((U.t1 - U.t0 - 2 * SB) / SC) + 1;
+      const S = (r._sg = { n: r._keep.length, d0: U.d0, t0: U.t0, nd: nd, nt: nt, G: null, seeds: [] });
+      if (nd < 2 || nt < 2) return S;
+      const G = (S.G = new Uint8Array(nd * nt));
+      if (A) {      // (an L: what is in neither part is wall; the two are one floor where they meet)
+        const inn = function (q, d, t, e) { return d > q.d0 + e && d < q.d1 - e && t > q.t0 + e && t < q.t1 - e; };
+        const a0 = Math.max(r.d0, A.d0), a1 = Math.min(r.d1, A.d1), b0 = Math.max(r.t0, A.t0), b1 = Math.min(r.t1, A.t1), byD = a1 - a0 < b1 - b0;
+        const J = byD ? { d0: Math.min(a0, a1) - SB - 0.1, d1: Math.max(a0, a1) + SB + 0.1, t0: b0 + SB, t1: b1 - SB } : { d0: a0 + SB, d1: a1 - SB, t0: Math.min(b0, b1) - SB - 0.1, t1: Math.max(b0, b1) + SB + 0.1 };
+        for (let i = 0; i < nd; i++) for (let j = 0; j < nt; j++) {
+          const d = U.d0 + SB + i * SC, t = U.t0 + SB + j * SC;
+          if (!inn(r, d, t, SB - 0.01) && !inn(A, d, t, SB - 0.01) && !inn(J, d, t, -0.01)) G[i * nt + j] = 1;
+        }
+      }
+      for (const q of r._keep) if (!q.door && !q.way) gridLay(S, q, 1);
+      for (const q of r._keep) if (q.door) {
+        const i = clamp(Math.round(((q.d0 + q.d1) / 2 - U.d0 - SB) / SC), 0, nd - 1), j = clamp(Math.round(((q.t0 + q.t1) / 2 - U.t0 - SB) / SC), 0, nt - 1);
+        if (!G[i * nt + j]) S.seeds.push(i * nt + j);
+      }
+      if (S.seeds.length) gridWalk(S, S.seeds, 1, 4);
+      else {      // (a room whose doors are elsewhere: its largest piece of floor)
+        let best = 0, at0 = -1;
+        for (let c = 0; c < G.length; c++) if (!(G[c] & 9)) { const n = gridWalk(S, [c], 1, 8); if (n > best) { best = n; at0 = c; } }
+        if (at0 >= 0) { S.seeds.push(at0); gridWalk(S, S.seeds, 1, 4); }
+      }
+      return S;
+    };
+    const gridLay = function (S, q, v) {
+      const i0 = Math.max(0, Math.ceil((q.d0 - S.d0 - 2 * SB) / SC)), i1 = Math.min(S.nd - 1, Math.floor((q.d1 - S.d0) / SC));
+      const j0 = Math.max(0, Math.ceil((q.t0 - S.t0 - 2 * SB) / SC)), j1 = Math.min(S.nt - 1, Math.floor((q.t1 - S.t0) / SC));
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) S.G[i * S.nt + j] |= v;
+    };
+    const gridWalk = function (S, from, bar, mark) {
+      const G = S.G, nt = S.nt, nd = S.nd, no = bar | mark, Q = []; let n = 0;
+      for (const c of from) if (!(G[c] & no)) { G[c] |= mark; Q.push(c); }
+      while (Q.length) {
+        const c = Q.pop(), i = (c / nt) | 0, j = c - i * nt; n++;
+        if (i > 0 && !(G[c - nt] & no)) { G[c - nt] |= mark; Q.push(c - nt); }
+        if (i < nd - 1 && !(G[c + nt] & no)) { G[c + nt] |= mark; Q.push(c + nt); }
+        if (j > 0 && !(G[c - 1] & no)) { G[c - 1] |= mark; Q.push(c - 1); }
+        if (j < nt - 1 && !(G[c + 1] & no)) { G[c + 1] |= mark; Q.push(c + 1); }
+      }
+      return n;
+    };
+    const cutOff = function (r, R, R2) {
+      const S = roomGrid(r), G = S.G;
+      if (!G || !S.seeds.length) return 0;
+      for (let c = 0; c < G.length; c++) G[c] &= 5;
+      gridLay(S, R, 2); if (R2) gridLay(S, R2, 2);
+      const from = S.seeds.find(function (c) { return !(G[c] & 2); });
+      if (from != null) gridWalk(S, [from], 3, 16);
+      let lost = 0;
+      for (let c = 0; c < G.length; c++) if ((G[c] & 4) && !(G[c] & 18)) lost++;
+      return lost * SC * SC;
+    };
+    const splits = function (r, R) { return cutOff(r, R) > 0.5; };
     /* a piece `len` along wall w, `deep` off it, with `front` of floor kept
-       before it: slid along the wall from `pref` until it is clear. Returns
+       before it: slid along the wall from `pref` until it is clear and cuts
+       no floor off. Where every place cuts some off, a bed or a sofa takes
+       the one that cuts least and a small piece is left out. Returns
        { d, t (its centre), yaw (facing the room), a, R } or null. */
     const put = function (r, w, pref, len, deep, front, o) {
       o = o || {};
@@ -195,7 +263,19 @@
       const wins = o.noWin ? winsOn(r, w) : null;
       const span = Math.max(hi - lo, 0);
       const start = clamp(pref == null ? (lo + hi) / 2 : pref, lo, hi);
-      for (let s = 0; s <= span + 0.01; s += 0.1) {
+      // (o.chair: what is sat at has its chair out on the floor before it, 0.7 past its edge)
+      const seatAt = function (T) {
+        const c = at(r, w, T.a, gap + deep + 0.36);
+        return { d0: c.d - 0.34, d1: c.d + 0.34, t0: c.t - 0.34, t1: c.t + 0.34 };
+      };
+      const stand = function (T) {
+        r._keep.push(T.body);
+        if (o.chair) r._keep.push(seatAt(T));
+        const p = F.P(T.c.d, T.c.t);
+        return { d: T.c.d, t: T.c.t, x: p.x, z: p.z, yaw: F.yaw(W.dd, W.dt), a: T.a, wall: w, dd: W.dd, dt: W.dt, R: T.body };
+      };
+      let least = null, leastA = 1e9, tries = 0;
+      for (let s = 0; s <= span + 0.01 && tries < 24; s += 0.1) {
         for (const a of (s ? [start - s, start + s] : [start])) {
           if (a < lo - 1e-6 || a > hi + 1e-6) continue;
           if (wins && wins.some(function (q) { return q.a1 > a - len / 2 - 0.05 && q.a0 < a + len / 2 + 0.05 && q.y0 - y0 < (o.tall || 2.0); })) continue;
@@ -207,12 +287,15 @@
           const body = W.d != null
             ? { d0: Math.min(W.d, c.d + W.dd * deep / 2), d1: Math.max(W.d, c.d + W.dd * deep / 2), t0: a - len / 2, t1: a + len / 2 }
             : { d0: a - len / 2, d1: a + len / 2, t0: Math.min(W.t, c.t + W.dt * deep / 2), t1: Math.max(W.t, c.t + W.dt * deep / 2) };
-          r._keep.push(body);
-          const p = F.P(c.d, c.t);
-          return { d: c.d, t: c.t, x: p.x, z: p.z, yaw: F.yaw(W.dd, W.dt), a: a, wall: w, dd: W.dd, dt: W.dt, R: body };
+          // (once it is about the way round it, a step of 0.3 will do)
+          if (least && Math.round(s * 10) % 3) continue;
+          tries++;
+          const T = { c: c, a: a, body: body }, off = cutOff(r, body, o.chair ? seatAt(T) : null);
+          if (off <= 0.5) return stand(T);
+          if (off < leastA) { leastA = off; least = T; }
         }
       }
-      return null;
+      return least && (deep > 0.8 || leastA < 0.9) ? stand(least) : null;
     };
     const kit = function (name, P, o) { return P ? B.furn(name, P.x, P.z, o && o.yaw != null ? o.yaw : P.yaw, o) : null; };
     const lightAt = function (r, d, t, o) {
@@ -609,19 +692,43 @@
     };
     // a table and its chairs, as near (d, t) as the room allows; a smaller one
     // where the one asked for does not fit. Returns { d, t, len } or null.
-    const tableSet = function (r, d, t, len, deep, seats, alongD) {
+    // Its chairs reach 0.65 past its edge. Where it would cut the room in two
+    // (`splits`) it is turned a quarter, or stands with one long side against a
+    // wall and its chairs on the other; `must`: a dining room has its table,
+    // whatever is behind it. (`along`: it lies along d.)
+    const tableSet = function (r, d, t, len, deep, seats, alongD, must) {
+      const set = function (L, al, side, n, dd, tt, body) {
+        r._keep.push(body);
+        const p = F.P(dd, tt);
+        const piece = B.furn("table", p.x, p.z, al ? F.yaw(0, 1) : F.yaw(1, 0), { len: L, deep: deep, seats: n, side: side, tone: { wood: look.wood, cloth: look.sofa } });
+        return { d: dd, t: tt, len: L, along: al, x: p.x, z: p.z, piece: piece };
+      };
+      const RING = [[0, 0]];
+      for (let q = 1; q <= 6; q++) RING.push([q, 0], [-q, 0], [0, q], [0, -q], [q, q], [-q, -q], [q, -q], [-q, q]);
       for (let L = len; L >= 0.85; L -= 0.3) {
         const n = L >= 1.9 ? Math.min(seats, 6) : L >= 1.3 ? Math.min(seats, 4) : Math.min(seats, 2);
-        const hx = (alongD ? L : deep) / 2 + (n > 2 || !alongD ? 0.5 : 0.1), ht = (alongD ? deep : L) / 2 + (n > 2 || alongD ? 0.5 : 0.1);
-        for (let ring = 0; ring <= 6; ring++) {
-          for (const o of (ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring], [ring, -ring], [-ring, ring]] : [[0, 0]])) {
-            const dd = d + o[0] * 0.25, tt = t + o[1] * 0.25;
-            if (!free(r, { d0: dd - hx, d1: dd + hx, t0: tt - ht, t1: tt + ht })) continue;
-            r._keep.push({ d0: dd - hx + 0.1, d1: dd + hx - 0.1, t0: tt - ht + 0.1, t1: tt + ht - 0.1 });
-            const p = F.P(dd, tt);
-            const piece = B.furn("table", p.x, p.z, alongD ? F.yaw(0, 1) : F.yaw(1, 0), { len: L, deep: deep, seats: n, tone: { wood: look.wood, cloth: look.sofa } });
-            return { d: dd, t: tt, len: L, x: p.x, z: p.z, piece: piece };
+        for (const al of [alongD, !alongD]) {
+          const hx = al ? L / 2 + 0.05 : deep / 2 + 0.65, ht = al ? deep / 2 + 0.65 : L / 2 + 0.05;
+          for (const o of RING) {
+            const dd = d + o[0] * 0.25, tt = t + o[1] * 0.25, body = { d0: dd - hx, d1: dd + hx, t0: tt - ht, t1: tt + ht };
+            if (free(r, body) && !splits(r, body)) return set(L, al, 0, n, dd, tt, body);
           }
+        }
+        for (const al of [alongD, !alongD]) for (const side of [1, -1]) {
+          const lo = al ? r.t0 : r.d0, hi = al ? r.t1 : r.d1, c = side > 0 ? lo + deep / 2 + 0.03 : hi - deep / 2 - 0.03, want = al ? d : t;
+          for (let q = 0; q <= 24; q++) {
+            const a = want + (q & 1 ? 1 : -1) * Math.ceil(q / 2) * 0.25, c0 = c - (side > 0 ? deep / 2 : deep / 2 + 0.65), c1 = c + (side > 0 ? deep / 2 + 0.65 : deep / 2);
+            const body = al ? { d0: a - L / 2 - 0.05, d1: a + L / 2 + 0.05, t0: c0, t1: c1 } : { d0: c0, d1: c1, t0: a - L / 2 - 0.05, t1: a + L / 2 + 0.05 };
+            if (free(r, body) && !splits(r, body)) return set(L, al, side, Math.max(1, n >> 1), al ? a : c, al ? c : a, body);
+          }
+        }
+      }
+      if (must) for (let L = len; L >= 0.85; L -= 0.3) {
+        const n = L >= 1.9 ? Math.min(seats, 6) : L >= 1.3 ? Math.min(seats, 4) : Math.min(seats, 2);
+        const hx = (alongD ? L : deep) / 2 + (n > 2 || !alongD ? 0.5 : 0.1), ht = (alongD ? deep : L) / 2 + (n > 2 || alongD ? 0.5 : 0.1);
+        for (const o of RING) {
+          const dd = d + o[0] * 0.25, tt = t + o[1] * 0.25;
+          if (free(r, { d0: dd - hx, d1: dd + hx, t0: tt - ht, t1: tt + ht })) return set(L, alongD, 0, n, dd, tt, { d0: dd - hx + 0.1, d1: dd + hx - 0.1, t0: tt - ht + 0.1, t1: tt + ht - 0.1 });
         }
       }
       return null;
@@ -640,8 +747,8 @@
         // a small child's chair at the head of the table, where there is floor for it (the run used
         // to end with one: in a kitchen whose doorway comes after the run it stood in the doorway)
         if (tb && plan.tier !== "poor" && H(salt, 31, 0x7E4) < 0.3) for (const s of [1, -1]) {
-          const q = tb.d + s * (tb.len / 2 + 0.4), Q = { d0: q - 0.27, d1: q + 0.27, t0: tb.t - 0.27, t1: tb.t + 0.27 };
-          if (free(r, Q)) { FP.highChair(B, F, q, tb.t); r._keep.push(Q); break; }
+          const q = tb.d + (tb.along ? s * (tb.len / 2 + 0.4) : 0), v = tb.t + (tb.along ? 0 : s * (tb.len / 2 + 0.4)), Q = { d0: q - 0.27, d1: q + 0.27, t0: v - 0.27, t1: v + 0.27 };
+          if (free(r, Q) && !splits(r, Q)) { FP.highChair(B, F, q, v); r._keep.push(Q); break; }
         }
         if (tb) { B.light(tb.x, tb.z, { kind: plan.tier === "poor" ? "bulb" : "pendant", drop: 0.75, r: 3.6, i: 0.55, rect: loc(r), shade: look.accent }); hb(tb.d, fy + 0.8, tb.t, 0.24, 0.1, 0.24, 0x8a9a6a); }
       }
@@ -656,10 +763,10 @@
       const dc = (r.d0 + r.d1) / 2, tc = (r.t0 + r.t1) / 2, dp = r.d1 - r.d0, wd = r.t1 - r.t0;
       const alongD = dp > wd, room = Math.max(dp, wd);
       const len = clamp(room - 2.0, 1.2, plan.tier === "rich" ? 2.6 : 2.0);
-      const tb = tableSet(r, dc, tc, len, 0.95, len >= 1.9 ? 6 : 4, alongD);
+      const tb = tableSet(r, dc, tc, len, 0.95, len >= 1.9 ? 6 : 4, alongD, true);
       if (tb) {
         B.light(tb.x, tb.z, { kind: "pendant", drop: 0.8, r: 4.6, i: 0.6, rect: loc(r), shade: look.accent });
-        rug(tb.d, tb.t, alongD ? tb.len + 1.3 : 2.5, alongD ? 2.5 : tb.len + 1.3, look.rug);
+        rug(tb.d, tb.t, tb.along ? tb.len + 1.3 : 2.5, tb.along ? 2.5 : tb.len + 1.3, look.rug);
         hb(tb.d, fy + 0.8, tb.t, 0.3, 0.12, 0.3, 0x7a8a9a);
       } else lightAt(r, dc, tc, { kind: "dome" });
       const sb = put(r, innerOf(r), dc, 1.5, 0.45, 0.6);
@@ -669,7 +776,7 @@
     const R_study = function (r) {
       const outer = outerOf(r);
       // the desk at the back window, looking out
-      const dk = put(r, "back", outer === "hi" ? r.t1 - 1.3 : r.t0 + 1.3, 1.5, 0.72, 0.95) || put(r, outer, (r.d0 + r.d1) / 2, 1.5, 0.72, 0.95);
+      const dk = put(r, "back", outer === "hi" ? r.t1 - 1.3 : r.t0 + 1.3, 1.5, 0.72, 0.95, { chair: true }) || put(r, outer, (r.d0 + r.d1) / 2, 1.5, 0.72, 0.95, { chair: true });
       if (dk) {
         const p = F.P(dk.d, dk.t);
         B.furn("desk", p.x, p.z, F.yaw(-dk.dd, -dk.dt), { len: 1.5, deep: 0.7 });
@@ -769,7 +876,7 @@
       }
       // a second bedroom is somebody's: a desk at the window, or a child's things
       if (!r.master && !small && plan.tier !== "poor") {
-        const dk = put(r, "back", null, 1.2, 0.66, 0.9) || put(r, "front", null, 1.2, 0.66, 0.9);
+        const dk = put(r, "back", null, 1.2, 0.66, 0.9, { chair: true }) || put(r, "front", null, 1.2, 0.66, 0.9, { chair: true });
         if (dk) { const p = F.P(dk.d, dk.t); B.furn("desk", p.x, p.z, F.yaw(-dk.dd, -dk.dt), { len: 1.2, deep: 0.62 }); FP.drawLaptop(B, p.x, p.z, fy + 0.745); }
       }
       if (plan.tier === "poor") {
@@ -1070,7 +1177,7 @@
         if (H(salt, i, 0xB0A) < 0.7) hb(kb.d - 0.035, ky - 0.07, kt, 0.012, 0.1, 0.035, [0xb3221c, 0x2a5a9a, 0x3a7a3a][i % 3]);
       }
       // the clerk's desk and chair, a filing cabinet, a safe-coloured cash box
-      const dk = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.62, 0.8);
+      const dk = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.62, 0.8, { chair: true });
       if (dk) { B.furn("desk", dk.x, dk.z, F.yaw(-dk.dd, -dk.dt), { len: 1.2, deep: 0.6 }); FP.tableLamp(B, F.P(dk.d, dk.t).x, F.P(dk.d, dk.t).z, fy + 0.745, { rect: loc(r) }); }
       const fc = put(r, "back", O.sd > 0 ? r.t1 - 0.4 : r.t0 + 0.4, 0.48, 0.62, 0.5);
       if (fc) { hb(fc.d, fy + 0.66, fc.t, W_isD("back") ? 0.6 : 0.46, 1.32, W_isD("back") ? 0.46 : 0.6, 0x7d8288); for (let q = 0; q < 4; q++) { const f2 = at(r, "back", fc.a, 0.62 + 0.004); hb(f2.d, fy + 0.2 + q * 0.32, f2.t, 0.012, 0.27, 0.4, 0x8a9096); } }
@@ -1080,7 +1187,7 @@
       let inBed = null; r._bedRec = null;                     // (the floor may have stood here before, with another bed)
       const O = sideOf(r), L = 2.05, len = r.d1 - r.d0, zone = r.t1 - r.t0;
       // the entry's mouth into the bedroom stays clear
-      if (r.alc) r._keep.push({ d0: r.alc.d0 + (r.ens === "a" ? 0.45 : 0), d1: r.alc.d1 - (r.ens === "z" ? 0.45 : 0), t0: O.sd > 0 ? r.t0 : r.t1 - 0.8, t1: O.sd > 0 ? r.t0 + 0.8 : r.t1 });
+      if (r.alc) r._keep.push({ d0: r.alc.d0 + (r.ens === "a" ? 0.45 : 0), d1: r.alc.d1 - (r.ens === "z" ? 0.45 : 0), t0: O.sd > 0 ? r.t0 : r.t1 - 0.8, t1: O.sd > 0 ? r.t0 + 0.8 : r.t1, way: true });
       const wide = len >= 3.6 || r.master ? 1.5 : 1.35;
       // the bed's head on the wall behind the shower room, along the room
       const headW = r.ens === "z" || r.endBath === "z" ? "back" : "front";

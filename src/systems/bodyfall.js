@@ -144,24 +144,28 @@
   let _eT = null;
   function easeTmp() {
     const T = window.THREE;
-    return _eT || (_eT = { q: [], p: new T.Vector3(), s: new T.Vector3(), m: new T.Quaternion(), g: new T.Quaternion(), i: new T.Quaternion(), h: new T.Vector3(), a: new T.Vector3() });
+    return _eT || (_eT = { q: [], p: new T.Vector3(), s: new T.Vector3(), m: new T.Quaternion(), g: new T.Quaternion(), i: new T.Quaternion(), h: new T.Vector3(), a: new T.Vector3(), w: new T.Vector3() });
   }
   const EASE_ON = [-1, 0, 0, 0, 2, 3, 0, 0, 6, 7];             // which bone each hangs from (the legs from the trunk too)
   function asJoints(q, tmp) { for (let k = 9; k > 0; k--) q[k].premultiply(tmp.copy(q[EASE_ON[k]]).invert()); }
   function easeNodes(ch) { const P = ch.parts, L = ch.low; return [ch.body, ch.neck, P.la, P.ra, L.la, L.ra, P.ll, P.rl, L.ll, L.rl]; }
   function hipsOf(ch, out) { const a = ch.parts.ll.matrixWorld.elements, b = ch.parts.rl.matrixWorld.elements; return out.set((a[12] + b[12]) / 2, (a[13] + b[13]) / 2, (a[14] + b[14]) / 2); }
-  CBZ.rigEase = function (ch, g) {
+  /* HIS ARMS LIE WHERE THEY FELL (stay: the solver laid him down, city/ragdoll.js). The keyed lie has its own place
+     for them, and the short way there from an arm thrown over his head is through the ground: hands went a quarter
+     of a metre into the road and came up on the other side, for no reason a man has. They stay as they landed until
+     he gets up (or somebody moves him: poke), and are blended from there. */
+  CBZ.rigEase = function (ch, g, stay) {
     const T = window.THREE;
     if (!T || !ch || !g || !ch.body || !ch.neck || !ch.parts || !ch.low || !ch.parts.ll) return false;
     const E = easeTmp(), e = ch._ease || (ch._ease = { q: Array.from({ length: 10 }, () => new T.Quaternion()), off: new T.Vector3(), d: new T.Vector3(), t: 0 });
-    if (ch.model) ch.model.position.sub(e.d);
-    e.d.set(0, 0, 0);
     up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
     const N = easeNodes(ch);
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, e.q[k], E.s);
     asJoints(e.q, E.i);
     hipsOf(ch, e.off);                                       // in the world: the root is about to be put somewhere else
-    e.tied = false; e.t = EASE_T; e.w = 1;
+    if (ch.model) ch.model.position.sub(e.d);                // (handed on again in the middle of a hand-over: from where he is drawn)
+    e.d.set(0, 0, 0);
+    e.tied = false; e.t = e.ta = EASE_T; e.w = e.wa = 1; e.stay = !!stay;
     // the solver throws an arm a little past what a man does on purpose, and is
     // drawn doing it: the everyday clamp comes back with the end of the blend,
     // not on its first frame
@@ -175,11 +179,13 @@
     if (!e || !g || !ch.model) return;
     const E = easeTmp(), N = easeNodes(ch), M = ch.model;
     M.position.sub(e.d); e.d.set(0, 0, 0);
-    if (!e.tied) { e.tied = true; e.off.sub(g.position); }   // ..and rides the new root from here (he may still be sliding)
-    e.t -= dt;
-    if (e.t <= 0) { if (e.free) unbound(ch, false); ch._ease = null; return; }
+    g.updateWorldMatrix(true, false); E.w.setFromMatrixPosition(g.matrixWorld);                       // (in the world: put into a car he hangs from the car)
+    if (!e.tied) { e.tied = true; e.off.sub(E.w); }   // ..and rides the new root from here (he may still be sliding)
+    if (e.stay && !(ch.fall && ch.fall.on && ch.fall.phase !== "getup")) e.stay = false;
+    e.t = Math.max(0, e.t - dt); if (!e.stay) e.ta -= dt;
+    if (e.t <= 0 && e.ta <= 0) { if (e.free) unbound(ch, false); ch._ease = null; return; }
     if (e.free) unbound(ch, true);
-    let w = e.t / EASE_T; w = w * w * (3 - 2 * w);
+    let w = e.t / EASE_T, wa = Math.max(0, e.ta / EASE_T); w = w * w * (3 - 2 * w); wa = wa * wa * (3 - 2 * wa);
     up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
     while (E.q.length < 10) E.q.push(new window.THREE.Quaternion());
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, E.q[k], E.s);
@@ -187,10 +193,10 @@
     // (from where the joint is drawn NOW, the share of the way that is left: two
     // poses half a turn apart have no one way between them, and measured from
     // the start each time an arm changed its mind and was on the other side)
-    const go = 1 - w / e.w; e.w = w;
-    for (let k = 0; k < 10; k++) E.q[k].copy(e.q[k].slerp(E.q[k], go));
+    const go = w > 0 ? 1 - w / e.w : 1, arms = e.stay ? 0 : wa > 0 ? 1 - wa / e.wa : 1; e.w = w; e.wa = wa;
+    for (let k = 0; k < 10; k++) E.q[k].copy(e.q[k].slerp(E.q[k], k > 1 && k < 6 ? arms : go));
     hipsOf(ch, E.h);
-    E.a.copy(g.position).add(e.off).sub(E.h).multiplyScalar(w);
+    E.a.copy(E.w).add(e.off).sub(E.h).multiplyScalar(w);
     M.matrixWorld.decompose(E.p, E.m, E.s);
     // the trunk hangs from the model, and so do the legs, which were remembered off the trunk
     ch.body.quaternion.copy(E.i.copy(E.m).invert()).multiply(E.q[0]);
@@ -350,7 +356,16 @@
       if (a > st) { was[k].slerp(F.q, st / a); J[k].quaternion.copy(raw[k]).multiply(was[k]); }
       else was[k].copy(F.q);
     }
+    // (what is drawn is what the blend goes on from: an arm that stays where it fell while his trunk rolls flat is
+    // laid ON the ground once, not held up out of it every frame)
+    if (ch._ease && ch._ease.tied) { easeFrom(ch); for (let k = 0; k < J.length; k++) was[k].identity(); }
   };
+  function easeFrom(ch) {
+    const E = easeTmp(), N = easeNodes(ch), q = ch._ease.q;
+    up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
+    for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, q[k], E.s);
+    asJoints(q, E.i);
+  }
   function fitJoints(ch) {
     const P = ch.parts, L = ch.low, f = (l) => (l.userData && l.userData.foot) || null;
     return [P.ll, L.ll, f(P.ll), P.rl, L.rl, f(P.rl), P.la, L.la, P.ra, L.ra];
@@ -374,6 +389,11 @@
     return true;
   }
 
+  /* IS THIS ROOT LAID OVER (more than fifty degrees)? By where its own up points. It was read off one of its three
+     angles, and those are a manner of speaking: a man who has been held is turned by a quaternion, and one standing
+     with his back to the north reads (180, 0, 180) in them. He was taken for lying: set down on his feet he was
+     flat on the ground, turned right round, in the same frame. */
+  CBZ.bodyTipped = function (g) { const q = g && g.quaternion; return !!q && 1 - 2 * (q.x * q.x + q.z * q.z) < 0.62; };
   function rigOf(a) { return a ? (a.char || (a.isPlayer ? CBZ.playerChar : null)) : null; }
   function grpOf(a) { const ch = rigOf(a); return (a && a.group) || (ch && ch.group) || null; }
   function moverVel(a, o) {
@@ -531,7 +551,7 @@
     // seamlessly into bodyfall's hips-origin lieBack pose at phase="down".
     const bed = a._propBed || (a._pz && a._pz.spot && a._pz.spot.lieY != null ? a._pz.spot : null);
     const unrolling = !!(a._pz && a._pz.seq && a._pz.seq.names[a._pz.seq.i] === "unroll");
-    const wasLying = !!(o.alreadyLying || a._propLie || unrolling || (ch && ch.lying) || Math.abs(g.rotation.z || 0) > 0.9);
+    const wasLying = !!(o.alreadyLying || a._propLie || unrolling || (ch && ch.lying) || CBZ.bodyTipped(g));
     if (wasLying) {
       let px = pos.x, pz = pos.z, ux = -Math.cos(g.rotation.y || 0), uz = Math.sin(g.rotation.y || 0);
       const THREE = typeof window !== "undefined" ? window.THREE : null;
@@ -722,13 +742,25 @@
     // explicitly requested (a caller that wants to pin the player sets hold:true)
     const fo = (dead || o.hold !== undefined) ? o : Object.assign({}, o, { hold: false });
     const how = floorRig(ch, P, fo, dead, rd, seed);
-    if (ch.fall) ch.fall.dead = dead;
+    if (ch.fall) { ch.fall.dead = dead; if (how !== "kept") ch.fall.uw = null; }
     if (o.landed && ch.fall && how !== "kept") onTheFloor(ch.fall, P, rd);
     // the fall owns the body: no roll left over from anything before it
     g.rotation.x = 0; g.rotation.z = 0;
     if (rd.round && how !== "kept") roundKick(ch, g, o, dx, dz, rd.E);
     if (ch === CBZ.playerChar && !dead) mindStep(CBZ.player, ch, dx * 0.6, dz * 0.6, o.landed || how === "kept");
     return ch.fall;
+  }
+
+  /* YOUR FALL IS KEPT AS TICK KEEPS EVERYBODY'S: out of the walls and on the floor, every frame of it, from the end of
+     your animChar (entities/character.js). The controller did half of it in one branch, the other half in another and
+     neither while you got up: knocked down with your back to a wall you lay two thirds of a metre inside it, and
+     out cold your hand went fourteen centimetres into the ground. */
+  function mine(ch, dt) {
+    const f = ch.fall, M = MP(), g = ch.group, pos = CBZ.player && CBZ.player.pos;
+    if (!f || !f.on || !pos || !g || ch.verbHold || CBZ.player._ragOn || (f.phase === "getup" && M && M.standing(ch))) return;
+    const seated = sat(f.style) && f.phase !== "getup", R = f.uw || (f.uw = {});
+    if (CBZ.collide || CBZ.sweepCircle) unwall(ch, g, pos, dt, R, seated);
+    CBZ.fallFloorFit(ch, g, seated ? 0 : null, dt);
   }
 
   function lieEnds(R) {
@@ -768,6 +800,7 @@
   // Core spine/torso/legs move the root; arm extremities fold inward when pinched
   // in a narrow doorway instead of shoving the whole torso back and forth.
   const CORE_IDX = [0, 11, 14, 15, 16, 9, 10, 12, 13, 17, 18, 5, 6, 19, 20, 7, 8];
+  const LEG_IDX = [17, 18, 5, 6, 19, 20, 7, 8];                 // (sat with his back on a wall: only his legs have another to be got out of)
   const ARM_L_IDX = [1, 3], ARM_R_IDX = [2, 4];
   let _V = null;
 
@@ -862,7 +895,7 @@
     }
   }
 
-  function unwall(ch, g, pos, dt, R) {
+  function unwall(ch, g, pos, dt, R, seated) {
     const THREE = window.THREE;
     if (!THREE || (!CBZ.collide && !CBZ.sweepCircle)) return false;
     const V = _V || (_V = new THREE.Vector3());
@@ -871,9 +904,10 @@
     // nothing solid within a body's length of him: nothing to be got out of
     if (CBZ.solidNear && !(R && (R._tuckL > 0.01 || R._tuckR > 0.01)) && !CBZ.solidNear(pos.x, baseY + 0.4, pos.z, 1.7, 1.4)) return false;
 
+    const CORE = seated ? LEG_IDX : CORE_IDX;
     // 0) Keep the root/hips clear of solid walls & parked cars first so anchor -> extremity sweeps
     //    always originate on the valid side of every thin wall.
-    if (CBZ.collide) {
+    if (CBZ.collide && !seated) {
       _e.x = pos.x; _e.y = baseY; _e.z = pos.z;
       CBZ.collide(_e, 0.24, baseY + 0.08, baseY + 0.72, _carColO);
       if (Math.abs(_e.x - pos.x) + Math.abs(_e.z - pos.z) > 1e-4) {
@@ -927,37 +961,30 @@
       ancX = _e.x; ancZ = _e.z;
     }
 
-    // 1) Conflict-aware multi-pass resolution over CORE points (head, spine, shoulders, hips, legs).
-    //    Tracking signed per-axis extrema (posX/negX, posZ/negZ) eliminates two-jamb
-    //    doorway ping-pong oscillation: opposing pushes center cleanly instead of bouncing!
-    let sx = 0, sz = 0;
-    let pinchedX = false, pinchedZ = false;
+    /* 1) OUT OF THE WALLS, head to feet. Each place on him that is in one says how far he must go; what they ask is a
+       lower and an upper bound on each axis, kept over the passes. Between two walls that both want him elsewhere he
+       is put half way, and there both ask the same of him and he stays: he used to be pushed clear of one, then of
+       the other, and lay in a corridor for good going three centimetres to and fro every frame, dead and twitching. */
+    let sx = 0, sz = 0, loX = -9, hiX = 9, loZ = -9, hiZ = 9;
     for (let pass = 0; pass < 3; pass++) {
-      let posX = 0, negX = 0, posZ = 0, negZ = 0;
       let any = false;
-      for (let k = 0; k < CORE_IDX.length; k++) {
-        const i = CORE_IDX[k];
+      for (let k = 0; k < CORE.length; k++) {
+        const i = CORE[k];
         if (PY[i] !== PY[i]) continue;
         if (!jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) continue;
         any = true;
         const dx = _ptRes.dx, dz = _ptRes.dz;
-        if (dx > posX) posX = dx;
-        if (dx < negX) negX = dx;
-        if (dz > posZ) posZ = dz;
-        if (dz < negZ) negZ = dz;
+        if (dx > 1e-4) loX = Math.max(loX, sx + dx); else if (dx < -1e-4) hiX = Math.min(hiX, sx + dx);
+        if (dz > 1e-4) loZ = Math.max(loZ, sz + dz); else if (dz < -1e-4) hiZ = Math.min(hiZ, sz + dz);
       }
       if (!any) break;
-      const pX = posX > 0.012 && negX < -0.012;
-      const pZ = posZ > 0.012 && negZ < -0.012;
-      if (pX) pinchedX = true;
-      if (pZ) pinchedZ = true;
-      // Non-pinched axis: move the full clearance; pinched axis (between two doorway jambs):
-      // move to the balanced midpoint so the body NEVER oscillates back and forth!
-      const stepX = pX ? 0.5 * (posX + negX) : (posX + negX);
-      const stepZ = pZ ? 0.5 * (posZ + negZ) : (posZ + negZ);
-      if (stepX * stepX + stepZ * stepZ < 1e-8) break;
-      sx += stepX; sz += stepZ;
+      const nx = loX > hiX ? (loX + hiX) * 0.5 : Math.min(hiX, Math.max(loX, 0)), nz = loZ > hiZ ? (loZ + hiZ) * 0.5 : Math.min(hiZ, Math.max(loZ, 0));
+      if ((nx - sx) * (nx - sx) + (nz - sz) * (nz - sz) < 1e-8) break;
+      sx = nx; sz = nz;
     }
+    const pinchedX = loX > hiX + 0.02, pinchedZ = loZ > hiZ + 0.02;
+    // (and no faster than a man is shoved: half a metre in one frame, out of a doorway he had fallen across, was a jump)
+    if (R && dt > 0) { const l = Math.hypot(sx, sz), most = 4 * Math.min(0.05, dt); if (l > most) { sx *= most / l; sz *= most / l; } }
 
     // 2) If spine is pinched crossways across a doorway (head hitting jamb A, feet hitting jamb B),
     //    gently pivot the body's yaw toward the doorway's open axis so it aligns naturally through
@@ -984,15 +1011,17 @@
     // 3) Check outstretched arms: if an arm hits a doorway jamb / wall, tuck that arm cleanly
     //    against the body (and only translate the root slightly if it doesn't pinch the core).
     let armHitL = false, armHitR = false;
+    // (a seated man's arms rest against the wall behind him; only one beside him folds them in)
+    const ya = g.rotation.y || 0, side = () => !seated || Math.abs(_ptRes.dx * Math.cos(ya) - _ptRes.dz * Math.sin(ya)) > Math.abs(_ptRes.dx * Math.sin(ya) + _ptRes.dz * Math.cos(ya));
     for (let k = 0; k < ARM_L_IDX.length; k++) {
       const i = ARM_L_IDX[k];
-      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) {
+      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY) && side()) {
         armHitL = true; break;
       }
     }
     for (let k = 0; k < ARM_R_IDX.length; k++) {
       const i = ARM_R_IDX[k];
-      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) {
+      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY) && side()) {
         armHitR = true; break;
       }
     }
@@ -1308,8 +1337,10 @@
     let tx = 0, tz = 0;
     const kd = fall && fall.phase === "getup" ? Math.max(0, 1 - (fall.gt || 0) / 0.8)
       : down ? 1 : Math.min(1, k * 1.2);
+    // (getting up he sits no more: his back comes off the wall, and his arms stay on his side of it)
+    const seated = sat(R.style) && !(fall && fall.phase === "getup");
     // sat against a wall he sits on the floor: nothing to lie along
-    if (kd > 0.3 && !sat(R.style)) {
+    if (kd > 0.3 && !seated) {
       lieSlope(pos.x, pos.z, gy, ya, R.variant); tx = _ls.x * kd; tz = _ls.z * kd;
     }
     // any tumble the body arrived with (a throw) eases out as it settles
@@ -1321,8 +1352,8 @@
     //      plus 13-capsule mesh separation & stacking against nearby corpses. ----
     let uwMoved = false;
     // (not one who sits with his back ON the wall: it held him a quarter of a metre off it, leaning on air)
-    if ((CBZ.collide || CBZ.sweepCircle) && !sat(R.style)) {
-      uwMoved = !!unwall(ch, g, pos, dt, R);
+    if (CBZ.collide || CBZ.sweepCircle) {
+      uwMoved = !!unwall(ch, g, pos, dt, R, seated);
       if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
     }
     if (R.t >= R.fallT * 0.45 && CBZ.bodyParts && CBZ.bodyParts.corpsesNear) {
@@ -1330,7 +1361,7 @@
       if (ucMoved) {
         uwMoved = true;
         // Re-check walls/cars right after corpse separation so we never push into a wall
-        if ((CBZ.collide || CBZ.sweepCircle) && !sat(R.style)) unwall(ch, g, pos, dt, R);
+        if (CBZ.collide || CBZ.sweepCircle) unwall(ch, g, pos, dt, R, seated);
         pos.y = floorAt(pos.x, pos.z, pos.y + 0.5) + (R.corpseLift || 0);
         if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
       }
@@ -1338,10 +1369,10 @@
     if (ch._ease && !upright) CBZ.rigEaseStep(ch, g, dt);
     // (sat against a wall, his back is on the wall: only the limbs)
     { const kk = Math.min(1, R.t / Math.max(0.2, R.fallT)), up = fall && fall.phase === "getup" ? M.landed(ch) : 1;
-      CBZ.fallFloorFit(ch, g, sat(R.style) ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
+      CBZ.fallFloorFit(ch, g, seated ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
     const settlingWall = uwMoved && R.t < R.fallT + 2.8;
-    const still = down && !jolting && !settlingWall && !ch._ease && Math.hypot(R.vx, R.vz) < 0.05;
+    const still = down && !jolting && !settlingWall && !(ch._ease && (ch._ease.t > 0 || !ch._ease.stay)) && Math.hypot(R.vx, R.vz) < 0.05;
     R.still = still ? R.still + dt : 0;
     if (R.still > (CBZ.rigEyePx && CBZ.rigEyePx(ch) < FIT_EYE ? SETTLE_FAR : SETTLE_T) && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
     if (!fall || !fall.on) {                         // a living man finished his get-up
@@ -1428,6 +1459,7 @@
       M.limpKick(ch, nearestPart(ch, point), lx >= 0 ? 1 : -1, Math.min(1.6, 0.1 + 0.06 * F), fz, 0);
     }
     R.asleep = false; R.still = 0;
+    if (ch._ease) ch._ease.stay = false;                     // (hit where he lies, his arms are loose again)
     return true;
   }
   function clear(a) {
@@ -1713,7 +1745,7 @@
   }
 
   CBZ.bodyFall = {
-    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, drag, roundOf, mindStep,
+    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep,
     active(a) { return !!(a && a._bf && a._bf.on); },
     asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
     FALL_DRIFT,

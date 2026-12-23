@@ -412,7 +412,8 @@
         pill("tvTilt", "TILT OFF", "tv-sm tv-tilt") + SEAT_BTN + VIEW_BTN + pill("tvLamps", "LIGHTS", "tv-sm tv-tilt") + pill("tvHorn", "HORN", "tv-sm") +
         // THE WINDOW: shown only in the seat view with a gun in hand
         // (city/view.js CAR_FP_LEAN). Hold = lean out and fire.
-        FIRE_BTN;
+        // ... and rocket pods, which fire where you look (city/modshop.js)
+        FIRE_BTN + pill("tvBoost", "BOOST", "tv-big tv-warn");
       resetTiltCenter();
     } else if (next === "boat") {
       // Boats keep the exact joystick helm the owner likes. ASTERN is the
@@ -474,6 +475,7 @@
     if (q("tvCarBrake")) holdBtn(q("tvCarBrake"), "s");
     if (q("tvTilt")) tapBtn(q("tvTilt"), () => { setTilt(!tiltOn); });
     if (q("tvHorn")) holdBtn(q("tvHorn"), "h");
+    if (q("tvBoost")) holdFn(q("tvBoost"), (down) => { if (CBZ.carRocket && CBZ.carRocket.hold) CBZ.carRocket.hold(down); });
     if (q("tvLamps")) tapBtn(q("tvLamps"), () => { if (CBZ.carLights) CBZ.carLights(); paintLamps(q("tvLamps")); });
     if (q("tvUp")) holdBtn(q("tvUp"), " ");
     if (q("tvDown")) holdBtn(q("tvDown"), "control");
@@ -487,6 +489,7 @@
       // the fighter's trigger is held (its cannon) or tapped (a missile): playeraircraft.js cityAircraftTrigger decides which
       if (mode === "wing" && CBZ.cityAircraftTrigger) holdFn(q("tvFire"), function (down) { CBZ.cityAircraftTrigger(!!down); });
       else if (mode === "drive") holdFn(q("tvFire"), function (down) {
+        if (podsOk() && !carFireOk()) { if (down) CBZ.carPods.fire(); return; }
         if (CBZ.carLeanOut) CBZ.carLeanOut(down);
         if (CBZ.fpsFire) CBZ.fpsFire(!!down);
       });
@@ -813,6 +816,9 @@
     const gun = !!(w && !w.melee && !(CBZ.game && CBZ.game.cityMeleeWeapon));
     return !!(CBZ.carFpActive && CBZ.carFpActive() && gun);
   }
+  // what a chop shop has bolted on: the pods with something in them, the rocket with fuel in it
+  function podsOk() { return !!(CBZ.carPods && CBZ.player && CBZ.carPods.left(CBZ.player._vehicle) > 0); }
+  function boostOk() { const c = CBZ.player && CBZ.player._vehicle, R = CBZ.carRocket, L = CBZ.touchLayout; return !!(c && R && R.hold && R.kg(c) > 0 && R.good(c) > 0.25 && !(L && L.boostFit && !L.boostFit(window.innerWidth || 800, window.innerHeight || 600))); }
   /* THE LIMIT-AND-FUEL CLUSTER (city/carcluster.js #cCluster, .handoff on
      touch) is a row of the car's deck: it sat at a fixed top:96px and the
      right-hand column of pills climbed into it. The deck measures it and
@@ -898,11 +904,11 @@
     clusterEl = cl;
     const els = car
       ? { steerL: q("tvLeft"), steerR: q("tvRight"), brake: q("tvCarBrake"), gas: q("tvGas"),
-          tilt: q("tvTilt"), seat: q("tvSeat"), view: q("tvView"), lamps: q("tvLamps"), horn: q("tvHorn"), fire: q("tvFire"), dial: dial, cluster: cl }
+          tilt: q("tvTilt"), seat: q("tvSeat"), view: q("tvView"), lamps: q("tvLamps"), horn: q("tvHorn"), fire: q("tvFire"), boost: q("tvBoost"), dial: dial, cluster: cl }
       : { take: q("tvSeat"), view: q("tvView"), dial: dial, cluster: cl };
     const present = car
       ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: carViewOk(), lamps: lampsOk(!!els.seat), horn: !!(els.horn && CBZ.road && CBZ.road.horn),
-          fire: carFireOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl }
+          fire: carFireOk() || podsOk(), boost: boostOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl }
       : { take: !!els.take, view: carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
     if (car && present.lamps) paintLamps(els.lamps);
     for (const id in els) if (id !== "dial" && id !== "cluster" && els[id]) show(els[id], present[id]);
@@ -1010,8 +1016,11 @@
         if (a !== ammoEl.textContent) ammoEl.textContent = a;
       }
     } else if (mode === "drive") {
-      // the window gun shows by the deck (refreshCarDeck: carFireOk)
-      if (ammoEl) ammoEl.style.display = "none";
+      // the window gun shows by the deck (refreshCarDeck: carFireOk); the pods say how many are left
+      if (ammoEl) {
+        const pods = podsOk() && !carFireOk(), a = pods ? String(CBZ.carPods.left(P._vehicle)) : "";
+        if (ammoEl.textContent !== a) ammoEl.textContent = a; ammoEl.style.display = pods ? "" : "none";
+      }
     } else if (mode === "armor") {
       // The main gun carries no magazine (militaryvehicles.js gates it on a
       // 0.85 s fireCD, not on rounds), so the ammo badge is HIDDEN rather than
@@ -1139,6 +1148,8 @@
     V("cockpit-view", { ctx: "air", key: "V", hook: "cockpitToggleView" }); W("cockpit-view", "#tvView");
     V("driver-seat", { ctx: "drive", key: "V", hook: "carFpToggle" }); W("driver-seat", "#tvView");
     V("headlights", { ctx: "drive", key: "L", hook: "carLights" }); W("headlights", "#tvLamps");
+    V("car-rocket", { ctx: "drive", key: "Shift", hook: "carRocket" }); W("car-rocket", "#tvBoost");
+    V("car-pods", { ctx: "drive", key: "LMB", hook: "carPods" }); W("car-pods", "#tvFire");
     V("horn", { ctx: "drive", key: "H", hook: null }); W("horn", "#tvHorn");
     V("heli-collective", { ctx: "heli", key: "Space/Ctrl", hook: null }); W("heli-collective", "#tvUp/#tvDown");
     V("wing-throttle", { ctx: "wing", key: "Space/Ctrl", hook: null }); W("wing-throttle", "#tvThrUp/#tvThrDn");

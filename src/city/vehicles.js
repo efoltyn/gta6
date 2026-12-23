@@ -317,13 +317,31 @@
      (car._terrGX/_terrGZ) for the drive step's gravity along the hill. */
   const BELLY_CLEAR = 0.17;        // m, tyre contact to floor pan (a saloon's ~15-20 cm)
   const BUMPER_CLEAR = 0.24;       // m, tyre contact to the bumpers' lower edge
-  // the fall is over: the body goes down onto its springs, and yours hurts it if it was high
-  function touchDown(car, v) {
+  /* THE FALL IS OVER: the body goes down onto its springs, and past what they can take it
+     costs what a fall of that height costs (crashphys.js fall): wheels, tyres, the sump, the
+     backs of the people in it. It cost the motor a little and nobody anything: off a ledge of
+     eight metres at a hundred and on. (Vehicles fall at 19.2: h is what counts, so v is taken back to 9.81.) */
+  const FALL_K = Math.sqrt(9.81 / 19.2), _drop = { dv: 0, v0x: 0, v0z: 0 };
+  // (`ride`: share of it that counts, for a jump that was meant: off a ramp it comes down along its own flight, on all four)
+  function touchDown(car, v, ride) {
     if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(v, 16) * LAND_HEAVE);
-    if (!car.player || v < 3) return;
-    if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05));
-    if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump");
-    if (v > 10) damageEngine(car, (v - 9) * 1.8, false);
+    if (v < 3) return;
+    if (car.player) { if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05)); if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump"); }
+    const soft = CBZ.ground && CBZ.ground.under ? !/asphalt|setts/.test(CBZ.ground.under(car).on) : false, r = v * FALL_K * (soft ? 0.88 : 1) * (ride || 1);
+    if (r <= CP.DROP || car.dead || car._husk || car._raceCar || !car.group || (car._playerCarFeel && car._playerCarFeel.marine)) return;
+    let hurt = false; const two = onTwoWheels(car);
+    if (!two) CP.partsOf(car).flats = car._flats | 0;
+    if (!two) CP.fall(car._parts, r, (car._terrPitch || 0) * 2.5, function (k, i) { hurt = true; if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
+    if (r > 6) damageEngine(car, (r - 6) * 2.4, false);
+    if (hurt) {
+      crashOf(car).jam = CP.drive(100, car._parts, 0, _hurtB).lock | car._parts.gone;
+      if (CBZ.carFluids) CBZ.carFluids.add(car); if (car._flats) applyFlatVisual(car); if (CBZ.carDents) CBZ.carDents.show(car);
+      if (r > 9 && CBZ.carHoodPose && CBZ.cityCarImpact) { const s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), L = vehicleDims(car).length / 2; CBZ.cityCarImpact(car, { x: car.pos.x + s * L, y: (car._terrY || 0) + 0.3, z: car.pos.z + c * L }, { x: -s * 0.4, y: 0.9, z: -c * 0.4 }, Math.min(14, r)); }      // the nose has met the road
+      crashBurst(car.pos.x, car.pos.z, r, r > 9, false, { x: 0, z: 0 });
+    }
+    if (!car.player) { crashOf(car).on = true; car._crash.hard = Math.max(car._crash.hard || 0, r); car.wreckT = Math.max(car.wreckT || 0, 0.4); }
+    _drop.dv = r; _drop.v0x = car.vx || 0; _drop.v0z = car.vz || 0;
+    peopleHit(car, _drop, "under", null, 0); if (car.player) hurtInside(car, _drop, "under", null, 0);
   }
   function terrainSeat(car, near, dt) {
     if (!TERRAIN_ON()) { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; return 0; }
@@ -381,6 +399,10 @@
         gC - BELLY_CLEAR,
         gN + tp * halfL - BUMPER_CLEAR, gT - tp * halfL - BUMPER_CLEAR);
     }
+    // PUT SOMEWHERE ELSE (traffic taken from a hill to a valley, out of your sight) it stands on the ground there: it fell
+    // the difference out of the sky, and a fall costs something now. (Nobody drives fourteen metres in a step)
+    const px0 = car._seatX, pz0 = car._seatZ; car._seatX = car.pos.x; car._seatZ = car.pos.z;
+    if (px0 != null && Math.abs(car.pos.x - px0) + Math.abs(car.pos.z - pz0) > 14) car._terrY = null;
     const prev = car._terrY;
     if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; car._offGround = false; return sup; }
     // off the ground it falls (the drive step's own gravity, CBZ.PHYS.G_VEHICLE);
@@ -394,7 +416,7 @@
       const cv = Number.isFinite(car.vx) && Number.isFinite(car.vz) ? car.vx * (car._terrGX || 0) + car.vz * (car._terrGZ || 0) : (car.v || 0) * (fx * (car._terrGX || 0) + fz * (car._terrGZ || 0));
       // down again out of the air: onto its springs. And a kerb lifts the wheels at once, the body after them:
       // it stays where it was and the springs bring it up (the whole car went up thirteen centimetres in one frame)
-      if (car._offGround && vy < -1.5 && near) touchDown(car, -vy);
+      if (car._offGround && vy < -1.5 && near) touchDown(car, Math.max(0, cv - vy));          // (down a hill it meets the ground softly, against one hard)
       const step = sup - prev - Math.abs(cv) * dt * 1.15 - 0.012; if (step > 0.015 && near && !car._offGround && car._susp) car._susp.h = Math.max(-0.16, car._susp.h - step);
       vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup; car._offGround = false;
     } else if (y > sup + 0.05) car._offGround = true;
@@ -7913,6 +7935,7 @@
     if (D.limit > 0 && S.vx > D.limit - 1) _dynIn.throttle *= Math.max(0, D.limit - S.vx);          // the governor takes the gas, never the brakes
     _dynIn.brake = throttle < 0 ? -throttle : 0;
     _dynIn.handbrake = handbrake;
+    _dynIn.push = CBZ.carRocket && car.mods && car.mods.booster && CBZ.carRocket.burning(car) ? CBZ.carRocket.TOP : 0;      // m/s a rocket takes it to
     _dynIn.steer = steer;
     _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05) || !!car._offGround;
     _dynIn.flatPull = Hu.pull + (Hu.shake ? Math.sin(car._bentT) * Hu.shake * 0.006 : 0);
@@ -7940,7 +7963,9 @@
     const Cr = car._crash;
     _dynIn.aidsOff = !!(Cr && Cr.aids > 0);
     if (Cr && Cr.aids > 0) Cr.aids -= dt;
-    if (Cr && !Cr.tip && (Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5) || CP.digs(S.vy, D.ground.dig))) thrown(car, Cr, S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
+    // (a car nobody has hit yet ploughs in as any other: it asked for a crash first, and an unhurt one never went over on grass)
+    const plough = !_dynIn.air && CP.digs(S.vy, D.ground.dig);
+    if ((plough || Cr) && !(Cr && Cr.tip) && (plough || Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5))) thrown(car, Cr || crashOf(car), S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
     else {
       // a thumb on LEFT and RIGHT is not a wheel (cardyn.js thumb); tilting the phone is one, and so are keys
       if (CBZ.touchMode && !Number.isFinite(touchSteer) && !_dynIn.aidsOff && !_dynIn.air && k !== NO_KEYS) _dynIn.steer = CD.thumb(S, Math.sign(steer), CBZ.ground ? CBZ.ground.line(car) : null, DP, dt, handbrake);
@@ -8043,7 +8068,7 @@
         const impactV = -car._airVy;
         car._airY = 0; car._airVy = 0; car._airborne = false;
         // the body slams down onto its springs and bounces back up
-        touchDown(car, impactV);
+        touchDown(car, impactV, 0.7);
       }
     }
     // ---- WALLS: only the speed going INTO one is the hit (crashWall)
@@ -8339,7 +8364,8 @@
   }
   const kindFace = (f) => (f === "left" || f === "right" ? "side" : f);
   // bolted-on steel is in the way: plate on that side, a bar or a blade in front of the nose
-  const steel = (car, face, F) => { if (!car.mods) return F; const k = (car.mods.plates && CBZ.carPlates ? CBZ.carPlates.cover(car, face) : 0) + (face === "front" && CBZ.carFittings ? CBZ.carFittings.front(car) : 0); return k > 0 ? CP.plated(F, k) : F; };
+  const steelOn = (car, face) => (!car.mods ? 0 : (car.mods.plates && CBZ.carPlates ? CBZ.carPlates.cover(car, face) : 0) + (face === "front" && CBZ.carFittings ? CBZ.carFittings.front(car) : 0));
+  const steel = (car, face, F) => { const k = steelOn(car, face); return k > 0 ? CP.plated(F, k) : F; };
   function nearCam2(x, z, r) { const c = CBZ.camera.position; return (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r; }
 
   const _spec = { W: 1.9, L: 4.6, wb: 2.8, t: 1.6, rear: false, doors: null }, _hurtB = {};
@@ -8351,7 +8377,7 @@
     const C = crashOf(car), d = vehicleDims(car), W = kindFace(face) === "side" ? d.length || 4.6 : d.width || 1.9;
     C[face] += b.depth * Math.min(1, b.w / W);
     if (b.col && b.w < 0.75 && b.depth > 0.12 && kindFace(face) !== "side") { C.post = b.col; C.postF = face; C.postD = Math.max(b.depth, C.post === b.col ? C.postD + b.depth : 0); }
-    const sev = 2 * b.ebs; let fold = null;
+    const sev = 2 * b.ebs, shield = steelOn(car, face); let fold = null;                     // (as it was when it was hit: it may be off a moment later)
     if (b.depth > 0.015) {
       const s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), rx = px - car.pos.x, rz = pz - car.pos.z, D = CBZ.carDoors ? CBZ.carDoors(car) : null;
       fold = CP.foldOf(face, rx * c - rz * s, rx * s + rz * c, -(nx * c - nz * s), -(nx * s + nz * c), b.depth, b.w, d.width || 1.9, d.length || 4.6);
@@ -8373,7 +8399,8 @@
         CBZ.cityCarImpact(car, at, into, e, o);                                             // (crashdeform.js spreads what it costs over the next frames)
       }
       if (car._flats) applyFlatVisual(car);
-      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")), false);
+      // (the bar, the blade and the plate take it before the motor does)
+      damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")) / (1 + 0.55 * shield), false);
     }
     // the blow lands above or below its middle: it rocks on its springs, or goes over
     const P = rollOf(car), s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0);
@@ -8405,17 +8432,20 @@
      his seat, the side that was hit and how far the door came in. You put your
      belt on once you are under way: jump in and floor it and you have none. */
   const BELT_T = 7, _iw = { belt: true, bag: false, rear: false, face: null, near: false, intr: 0, rolls: 0, hole: false, u: 0 }, _io = {};
+  // two wheels: no belt, no bag, no cage; he goes over the bars
+  const onTwoWheels = (car) => bodyKind(car) === "motorcycle" || !!(car._playerCarFeel && car._playerCarFeel.twoWheel);
   function fare(car, b, face, fold, row, side, z, belt, u, rolls) {
     const w = _iw, P = car._parts, G = CBZ.carGlass, id = (row ? "R" : "F") + (side > 0 ? "L" : "R"); w.belt = belt; w.face = face; w.rear = row > 0; w.rolls = rolls || 0; w.u = u;
     w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar;
     w.near = !!fold && fold.side && side !== 0 && (fold.p.x > 0) === (side > 0); w.intr = w.near ? CP.intrusion(fold, side * (vehicleDims(car).width || 1.9) * 0.42, z) : 0;
     w.hole = !!(G && G.isBroken(car, face === "front" ? "windshield" : "door_" + id)) || !!(P && P.doors[id] >= 2);
+    w.open = onTwoWheels(car); if (w.open) { w.belt = w.bag = false; w.hole = true; w.near = false; }
     return CP.inside(b.dv, w, _io);
   }
   function hurtInside(car, b, face, fold, rolls) {
     if (!canHurtDriver()) return;
     const S = playerSeatOf(car), o = fare(car, b, face, fold, (S && S.row) || 0, S ? S.side || 0 : 1, (S && S.z) || 0, (car._beltT || 0) > BELT_T, carHash(car.pos.x, car.pos.z, 911), rolls), out = o.out, dmg = Math.round(o.harm);
-    if (dmg >= 6) hurtDriver(dmg, car.pos.x, car.pos.z, rolls ? "rolled the car" : "car crash", false, null, dmg < 100);
+    if (dmg >= 6) hurtDriver(dmg, car.pos.x, car.pos.z, rolls ? "rolled the car" : face === "under" ? "came down hard" : "car crash", false, null, dmg < 100);
     if (out && !CBZ.player.dead) throwYou(car, out, b);
   }
   // everybody else in it. A face behind glass is made a person only if something happens to him that you can see.
@@ -8513,7 +8543,7 @@
     P.pos.y = (car.group ? car.group.position.y : 0) + (front ? (d.height || 1.5) * 0.68 : 0.4);
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
     try { CBZ.body.fling(P, { dir: v > 1 ? { x: vx / v, z: vz / v } : { x: c, z: -s }, force: Math.max(4, Math.min(15, v * 0.6)), up: 1.6 + Math.min(2, v * 0.05) }); } catch (e) {}
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("No belt.", 1.6);
+    if (CBZ.city && CBZ.city.note) CBZ.city.note(onTwoWheels(car) ? "Over the bars." : "No belt.", 1.6);
   }
   /* THEY GET OUT OF IT, one after the other: a car that is not going anywhere, on
      its wheels, its side or its roof. Whoever was upside down goes out on his
@@ -9016,6 +9046,16 @@
     }
   }
 
+  /* WHAT A CAR COSTS SOMEBODY ON FOOT, in hundredths of a life: by the energy, and his own
+     luck. 20 mph breaks a leg, 30 half kills him, at 40 most die and at 50 all. It was a
+     line at 31 mph: over it always dead, under it nothing at all, as often as you liked. */
+  const pedHarm = (p, v) => { const k = v / CRASH.pedLethal; return 64 * k * k * (0.7 + 0.8 * carHash(p.pos.x * 3.7, p.pos.z * 2.9, 37)); };
+  // he lives: it hurts, he lies the longer for it, and who is badly hurt is an ambulance's
+  function pedHurt(p, harm) {
+    p.hp = Math.max(1, (p.hp == null ? 100 : p.hp) - harm); p.ko = Math.max(p.ko || 0, 2.2 + harm * 0.11);
+    if (harm > 42 && CBZ.morgueWounded) { try { CBZ.morgueWounded(p); } catch (e) {} }
+  }
+
   const _pBody = { pos: null, radius: 0.38 };
   /* any moving car against the people near it — for cars this file does not
      step (a Bullring stock car runs on the racing model, city/speedway_race.js) */
@@ -9121,7 +9161,7 @@
         const imp = { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.35, fling: 4 + vmag * 0.3, car: car, strike: !!CS };
         if (hitInfo.x != null) imp.point = { x: hitInfo.x, y: hitInfo.y, z: hitInfo.z };
         if (!car.player) { imp.attacker = car.npcDriver || null; imp.byPlayer = false; }
-        const lethal = vmag >= CRASH.pedLethal && !p.dead;   // a genuine kill THIS contact
+        const harm = cityHit ? pedHarm(p, vmag) : 0, lethal = !p.dead && (cityHit ? harm >= (p.hp == null ? 100 : p.hp) : vmag >= CRASH.pedLethal);   // a genuine kill THIS contact
         // THE BODY MEETS THE CAR: dead (the kill just ragdolled him) or alive,
         // the strike engages his body with this car's real shape; false = no
         // full body for him (far, over budget): the cheap paths below stand
@@ -9153,14 +9193,14 @@
             if (!struck && CBZ.body) CBZ.body.hit(p, { dir: imp.dir, force: imp.force, knockdown: 1.2 + k * 1.6 });
             if (CBZ.hurtWorldActor) CBZ.hurtWorldActor(p, Math.round(70 * k * k), imp);
           }
-        } else if (vmag >= CRASH.pedLethal) {
+        } else if (lethal) {
           CBZ.cityKillPed && CBZ.cityKillPed(p, imp, "run over");
           if (CS && p.dead) struck = CS.strike(p, car, hitInfo, vmag);
           // no full strike for him (over the body budget): the bumper still wears him
           if (CS && !struck && car.player && hitInfo.x != null && CBZ.goreCarStrike) CBZ.goreCarStrike(car, hitInfo.x, hitInfo.y + 0.1, hitInfo.z, car.pos.x - hitInfo.x, 0, car.pos.z - hitInfo.z, 0.8);
         } else {
           const offender = car.player ? CBZ.city.playerActor : (car.npcDriver || null);
-          p.ko = Math.max(p.ko || 0, 2.2 + vmag * 0.2);
+          pedHurt(p, harm); p.ko = Math.max(p.ko || 0, 2.2 + vmag * 0.2);
           p.alarmed = Math.max(p.alarmed || 0, 6);
           p.fear = Math.min(10, (p.fear || 0) + 3);
           if (offender) {
@@ -9210,7 +9250,7 @@
         // 1.4 t car is a few percent: the strike's contact impulses take it
         // off the car as they happen; a body with no full strike takes the
         // plastic-collision share here.
-        if (!struck) { if (CS) CS.cheapLoss(car); else car.v *= vmag >= CRASH.pedLethal ? 0.9 : 0.72; }
+        if (!struck) { if (CS) CS.cheapLoss(car); else car.v *= lethal ? 0.9 : 0.72; }
       }
     }
     // ---- THE CROWDS (entities/crowdstore.js): a car into a march or a rally
@@ -9282,10 +9322,11 @@
       if (cHit) {
         if ((c._carHitUntil || 0) > (CBZ.now || 0)) continue;
         c._carHitUntil = (CBZ.now || 0) + 850;
-        let struck = false;
-        if (vmag >= CRASH.pedLethal) {
-          CBZ.cityHurtCop && CBZ.cityHurtCop(c, 90, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player });
-          if (CS && c.dead) struck = CS.strike(c, car, cHit, vmag);
+        let struck = false; const harm = pedHarm(c, vmag);
+        if (harm > 12) {
+          CBZ.cityHurtCop && CBZ.cityHurtCop(c, harm, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player });
+          if (!c.dead) c.ko = Math.max(c.ko || 0, 2.2 + harm * 0.11);
+          if (CS) struck = CS.strike(c, car, cHit, vmag);
         } else {
           if (CS) { c.ko = Math.max(c.ko || 0, 2 + vmag * 0.2); struck = CS.strike(c, car, cHit, vmag); }
           if (!struck && CBZ.body) CBZ.body.hit(c, { fromX: car.pos.x, fromZ: car.pos.z, force: 5 + vmag * 0.4, knockdown: true });
@@ -9301,11 +9342,12 @@
       if (mHit) {
         if ((m._carHitUntil || 0) > (CBZ.now || 0)) continue;
         m._carHitUntil = (CBZ.now || 0) + 850;
-        let struck = false;
-        if (vmag >= CRASH.pedLethal) {
+        let struck = false; const harm = pedHarm(m, vmag);
+        if (harm >= (m.hp == null ? 100 : m.hp)) {
           CBZ.cityKillPed && CBZ.cityKillPed(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player }, "run over");
           if (CS && m.dead) struck = CS.strike(m, car, mHit, vmag);
         } else {
+          pedHurt(m, harm);
           if (CS) { m.ko = Math.max(m.ko || 0, 2 + vmag * 0.2); struck = CS.strike(m, car, mHit, vmag); }
           if (!struck && CBZ.body) CBZ.body.hit(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 5 + vmag * 0.4, knockdown: true });
         }

@@ -1012,7 +1012,9 @@
     }
     const top = DT ? p.put(0, 0.705, 0, L, 0.035, D, wood, { round: 0.01 }) : p.put(0, 0.66, 0, L, 0.08, D, wood);   // top → 0.74, eased edge
     // ring: half the chairs down each long side, the remainder at the +x end
-    const perSide = Math.floor(n / 2), ends = n - perSide * 2;
+    // (opts.side 1 / -1: every chair on that one long side, the other against a wall)
+    const one = opts.side > 0 ? 1 : opts.side < 0 ? -1 : 0;
+    const perSide = one ? n : Math.floor(n / 2), ends = one ? 0 : n - perSide * 2;
     const so = sub(opts, p);
     so.frameCol = opts.frameCol != null ? opts.frameCol : wood;          // the chairs are the table's set
     const place = function (lat, fwd, face) {
@@ -1021,8 +1023,8 @@
     };
     for (let i = 0; i < perSide; i++) {
       const lat = -L / 2 + L * (i + 0.5) / perSide;
-      place(lat, D / 2 + 0.42, yaw + Math.PI);      // far side looks back along -fwd
-      place(lat, -(D / 2 + 0.42), yaw);             // near side looks along +fwd
+      if (one >= 0) place(lat, D / 2 + 0.42, yaw + Math.PI);      // far side looks back along -fwd
+      if (one <= 0) place(lat, -(D / 2 + 0.42), yaw);             // near side looks along +fwd
     }
     for (let e = 0; e < ends; e++)
       place((e === 0 ? 1 : -1) * (L / 2 + 0.42), 0, yaw + (e === 0 ? -HALF_PI : HALF_PI));

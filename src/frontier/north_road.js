@@ -26,8 +26,11 @@
   const clear=(x,z,r)=>!(C.colliders||[]).some(c=>x>c.minX-r&&x<c.maxX+r&&z>c.minZ-r&&z<c.maxZ+r&&!(c.y0>2)&&!(c.y1<.3));
   const beside=(S,a,b)=>{const c=Math.cos(S.ry),s=Math.sin(S.ry);return{x:S.x+a*c+b*s,z:S.z-a*s+b*c};};
   const doorOf=(i,f)=>{const lay=F.layoutOf&&F.layoutOf(i),l=lay&&lay.lots.find(f);return l?{x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz}:null;},by=(d,s)=>({x:d.x+d.nx*1.5-d.nz*s,z:d.z+d.nz*1.5+d.nx*s,face:Math.atan2(d.nx,d.nz)});
+  // the first of these places where nothing stands
+  const first=(L0,f)=>{for(const q of L0){const p=f(q);if(clear(p.x,p.z,.32))return p;}return f(L0[0]);};
+  F.place={clear,door:doorOf,by,first};
   F.northAt=()=>{
-    const S=F.tradeAt&&F.tradeAt[MILL],o=doorOf(PASS,l=>l.pick.name==="BLASTING SUPPLY"),r=doorOf(BLUFF,l=>l.pick.lotKind==="home"&&l.street==="Widows' Row"&&/trailer/i.test(l.pick.name)),first=(L0,f)=>{for(const q of L0){const p=f(q);if(clear(p.x,p.z,.32))return p;}return f(L0[0]);},a=S&&first([[3.1,.8],[3.1,1.8],[2.2,2],[-3.4,1.4],[0,2.4]],q=>Object.assign(beside(S,q[0],q[1]),{q}));
+    const S=F.tradeAt&&F.tradeAt[MILL],o=doorOf(PASS,l=>l.pick.name==="BLASTING SUPPLY"),r=doorOf(BLUFF,l=>l.pick.lotKind==="home"&&l.street==="Widows' Row"&&/trailer/i.test(l.pick.name)),a=S&&first([[3.1,.8],[3.1,1.8],[2.2,2],[-3.4,1.4],[0,2.4]],q=>Object.assign(beside(S,q[0],q[1]),{q}));
     return{alma:a&&{x:a.x,z:a.z,face:S.ry,next:beside(S,a.q[0]+(a.q[0]<0?-1.2:1.2),a.q[1]+.2)},otto:o&&first([1.9,-1.9,2.6,-2.6,1.3],s=>by(o,s)),ruth:r&&Object.assign(first([1.7,-1.7,2.4,-2.4],s=>by(r,s)),{door:r})};
   };
   let posted=0;
@@ -49,23 +52,42 @@
   }
 
   // ---------------------------------------------------------------- he is over the wall, or rather through it
-  const wheels=p=>{if(C.player.driving&&C.player._vehicle)return C.player._vehicle;let b=null,bd=40;for(const c of C.cityCars||[]){if(!c||c.dead||!c.pos||!(c.owned||c.stolen))continue;const d=hyp(c.pos.x-p.x,c.pos.z-p.z);if(d<bd){bd=d;b=c;}}return b;};
-  function off(){const m=W.caleb,c=W.car;if(!m)return;if(m._cbzSeat&&C.boarding&&C.boarding.alight&&C.boarding.alight(m))return;if(m._npcAttached&&C.npcLife)C.npcLife.detach(m,{parent:C.city.arena.root,state:"walk"});m.inCar=null;if(c&&c.pos&&!m._cbzArc){const h=c.heading||0;m.pos.set(c.pos.x-Math.cos(h)*1.9,0,c.pos.z+Math.sin(h)*1.9);}}
-  const out=w=>{W.mode="";W.t=0;W.why=w;};
+  /* SOMEBODY COMES ALONG. On foot to whichever car you mean, in by its door, out where you say; and in a van with a load he
+     lies in front of it, where nobody looks who does not unload (desert_road.js). tick(dt) -> run | door | ride | dead | gone */
+  F.comesAlong=(m,o)=>{
+    const R={m,car:null,hop:0,t:0,back:false};o=o||{};
+    const wheels=()=>{if(C.player.driving&&C.player._vehicle)return C.player._vehicle;let b=null,bd=40;for(const c of C.cityCars||[]){if(!c||c.dead||!c.pos||!(c.owned||c.stolen))continue;const d=hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z);if(d<bd){bd=d;b=c;}}return b;};
+    R.off=()=>{const c=R.car;R.back=false;if(m._cbzSeat&&C.boarding&&C.boarding.alight&&C.boarding.alight(m))return;if(m._npcAttached&&C.npcLife)C.npcLife.detach(m,{parent:C.city.arena.root,state:"walk"});m.inCar=null;if(c&&c.pos&&!m._cbzArc){const h=c.heading||0;m.pos.set(c.pos.x-Math.cos(h)*1.9,0,c.pos.z+Math.sin(h)*1.9);if(m.group){m.group.visible=true;if(m.group.position!==m.pos)m.group.position.copy(m.pos);}}};
+    // the seat beside you, or one behind it if somebody sits there. (And if that somebody is you, alone in the car: you move over to the wheel)
+    const free=c=>{if(C.cityPaxAboard&&C.cityPaxAboard(c)&&!(C.cityPaxChauffeured&&C.cityPaxChauffeured(c))&&C.citySeatShift)try{C.citySeatShift({to:"driver",quiet:true});}catch(e){}const S=C.carSeats;if(!S||!S.of||!S.occupant)return"shotgun";const q=S.of(c);for(const id of ["shotgun","rearR","rearL"])if(q&&q.byId[id]&&!S.occupant(c,id))return id;return"shotgun";};
+    // behind eight crates in a van: in by the back
+    const hide=c=>{if(!o.hide||L.place(c)!=="cab"||L.inCar(c).length<8||!C.npcLife||!C.carSeatPlacement)return false;const s=C.carSeatPlacement(c,"shotgun")||C.carSeatPlacement(c,"driver");return!!(s&&C.npcLife.attach(m,s.parent,{x:0,y:.6,z:.1,yaw:0,pose:"sit",state:"sit"}));};
+    R.tick=dt=>{
+      R.t+=dt;if(!m||m.dead)return"dead";if(m._gone||m.restraint||m.surrender)return"gone";m.controlled=true;m.fear=Math.min(m.fear||0,20);if(m._cbzArc||m._cbzSeat){if(m.state==="flee")m.state="walk";}if(m._cbzArc)return"door";
+      if(m._cbzSeat||R.back){if(m._cbzSeat)R.car=m._cbzSeat.veh;if(!R.car||R.car.dead){R.off();R.t=0;return"run";}return"ride";}
+      const c=wheels(),p=C.player.pos,v=c?Math.abs(c.v||0):0;
+      if(c&&o.hide&&L.place(c)==="cab"&&L.inCar(c).length>=8&&v<2){const q=F.crates.tail(c);if(hyp(q.x-m.pos.x,q.z-m.pos.z)<1.6){if(hide(c)){R.car=c;R.back=true;m.inCar=c;if(C.sfx)C.sfx("door_close");return"ride";}}else if(hyp(q.x-m.pos.x,q.z-m.pos.z)<60){if(E())E().go(m,q.x,q.z,true);return"run";}}
+      const d=c?hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z):1e9;if(c&&d<13&&v<2){if((R.hop+=dt)>1){R.hop=0;m.state="walk";m.path=null;m.alarmed=0;                                    /* (whoever runs for his life opens no car door: boarding.js. He is told to run by the word that also means flee) */
+        if(C.boarding&&C.boarding.board)C.boarding.board(m,c,{slot:free(c),role:"partner",run:true});}}
+      else if(E()){const q=c&&d<120?c.pos:p;if(hyp(q.x-m.pos.x,q.z-m.pos.z)>3)E().go(m,q.x,q.z,true);}return"run";
+    };
+    return R;
+  };
+  const out=w=>{W.mode="";W.t=0;W.why=w;W.way=null;};
   function ride(dt){
     const m=W.caleb,p=C.player.pos;
-    if(!W.mode){const J=(F.prisons||[]).find(j=>j.hole&&j.run),r=J&&m&&J.run.find(r=>r.b===m);if(!r||st()==="told"||r.leg<2)return;J.run.splice(J.run.indexOf(r),1);W.mode="run";W.t=0;W.car=null;W.said=0;if(st()==="yes"||st()==="asked"){set("out");say(m,hyp(m.pos.x-p.x,m.pos.z-p.z)<40?"Alma sent you? ... Where is the car?":"Which way? Which way?",5);}m.controlled=true;return;}
-    W.t+=dt;if(!m||m.dead){if(st()==="out")set("dead");out("dead");return;}if(m._gone||m.restraint||m.surrender){D.north=Object.assign(D.north||{},{s:st()==="out"?"yes":st(),back:day()+1});save();out("caught");return;}
+    if(!W.mode){const J=(F.prisons||[]).find(j=>j.hole&&j.run),r=J&&m&&J.run.find(r=>r.b===m);if(!r||st()==="told"||r.leg<2)return;J.run.splice(J.run.indexOf(r),1);W.mode="run";W.t=0;W.said=0;W.way=F.comesAlong(m);if(st()==="yes"||st()==="asked"){set("out");say(m,hyp(m.pos.x-p.x,m.pos.z-p.z)<40?"Alma sent you? ... Where is the car?":"Which way? Which way?",5);}m.controlled=true;return;}
+    W.t+=dt;const now=W.mode==="there"?"":W.way.tick(dt),c=W.way.car;W.car=c;if(!m||m.dead){if(st()==="out")set("dead");out("dead");return;}
+    const again=()=>{D.north=Object.assign(D.north||{},{s:st()==="out"?"yes":st(),back:day()+1});save();};if(m._gone||m.restraint||m.surrender){again();out("caught");return;}
     if(W.mode==="run"){
-      const c=wheels(m.pos),d=c?hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z):1e9;if(m._cbzSeat){W.car=m._cbzSeat.veh;W.mode="ride";W.t=0;say(m,"Drive. Drive! Which way is north?",4);return;}
-      if(!m._cbzArc){if(c&&d<13&&Math.abs(c.v||0)<2){if((W.hop+=dt)>1){W.hop=0;if(C.boarding&&C.boarding.board)C.boarding.board(m,c,{slot:"shotgun",role:"partner",run:true});}}else if(E()){const q=c&&d<120?c.pos:p;if(hyp(q.x-m.pos.x,q.z-m.pos.z)>3)E().go(m,q.x,q.z,true);}}
+      if(now==="ride"){W.mode="ride";W.t=0;say(m,"Drive. Drive! Which way is north?",4);return;}
       // (nobody came: he is a man in orange on an open field)
-      if(W.t>75&&hyp(m.pos.x-p.x,m.pos.z-p.z)>70){D.north=Object.assign(D.north||{},{s:st()==="out"?"yes":st(),back:day()+1});save();m.controlled=false;if(E())E().free(m);out("caught");note("They have him again. He will be in the yard tomorrow.",5);}return;
+      if(W.t>75&&hyp(m.pos.x-p.x,m.pos.z-p.z)>70){again();m.controlled=false;if(E())E().free(m);out("caught");note("They have him again. He will be in the yard tomorrow.",5);}return;
     }
     if(W.mode==="ride"){
-      const c=W.car,a=W.at&&W.at.alma;if(!c||c.dead){off();W.mode="run";W.t=0;return;}if(!m._cbzSeat&&!m._cbzArc){W.mode="run";W.t=0;return;}
+      const a=W.at&&W.at.alma;if(now==="run"){W.mode="run";W.t=0;return;}if(!c)return;
       if(!W.said&&W.t>16){W.said=1;say(m,"I said forty-one. That was the number. Forty-one men, and they had written down nine.",7);}else if(W.said===1&&W.t>60){W.said=2;say(m,"What does it smell of, up there? Still of resin?",5);}
-      if(a&&hyp(c.pos.x-a.x,c.pos.z-a.z)<26&&Math.abs(c.v||0)<1.5){off();W.mode="there";W.t=0;}return;
+      if(a&&hyp(c.pos.x-a.x,c.pos.z-a.z)<26&&Math.abs(c.v||0)<1.5){W.way.off();W.mode="there";W.t=0;}return;
     }
     if(W.mode==="there"){
       const a=W.at.alma;if(m._cbzArc)return;m.controlled=true;const d=hyp(a.next.x-m.pos.x,a.next.z-m.pos.z);if(d>1.3&&E()&&W.t<25){E().go(m,a.next.x,a.next.z,d>8);return;}

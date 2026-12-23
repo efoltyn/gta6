@@ -40,7 +40,7 @@ function cwOpen(cx, cz) {
   MAP = HOST;
   STORE = CBZ.battleStore.create(1024);
   cwNav(cx, cz);
-  MASS.open({ capHint: (REALM_PAGE && REALM_PAGE.capHint) || 2048, groundAt: HOST.groundAt });
+  MASS.open({ capHint: (REALM_PAGE && REALM_PAGE.capHint) || 2048, groundAt: HOST.groundAt, walls: true });
   AIR.on = false;
   ORDER.red = ORDER.blue = "hold";
   started = true; over = false;
@@ -555,11 +555,35 @@ function cwEscort(u) {
   const L = F.esc; return L && !L.dead && L.cv ? { x: L.pos.x, z: L.pos.z, h: L.h } : null;
 }
 
+/* WHERE THE WALLS ARE WANTED (mass.js WALLS): the middle of the men who stand within a
+   hundred and thirty metres of the one nearest to you, and you with them when you are
+   among them. A second fight at the other end of the world has none till you come near. */
+const CWW = { t: -9, x: 0, z: 0, on: false };
+function cwWalls() {
+  if (!MASS.walls || !MASS.walls.K) return;
+  if (simT - CWW.t > 0.5 || simT < CWW.t) {
+    CWW.t = simT;
+    const P = CBZ.player && CBZ.player.pos, cp = CBZ.camera && CBZ.camera.position, ex = P ? P.x : cp ? cp.x : 0, ez = P ? P.z : cp ? cp.z : 0;
+    const C = STORE.cols; let bx = 0, bz = 0, bd = 900 * 900; CWW.on = false;
+    const look = function (f) {
+      for (let k = 0; k < CITYWAR.forces.length; k++) { const F = CITYWAR.forces[k]; if (F.gone) continue; for (let j = 0; j < F.rows.length; j++) { const r = F.rows[j]; if (C.life[r] === 1 || C.life[r] === 2) f(C.x[r], C.z[r]); } }
+    };
+    look(function (x, z) { const d = (x - ex) * (x - ex) + (z - ez) * (z - ez); if (d < bd) { bd = d; bx = x; bz = z; CWW.on = true; } });
+    if (CWW.on) {
+      let x = 0, z = 0, n = 0;
+      look(function (a, b) { if ((a - bx) * (a - bx) + (b - bz) * (b - bz) < 130 * 130) { x += a; z += b; n++; } });
+      if (Math.hypot(ex - bx, ez - bz) < 130) { x += ex * Math.max(1, n * 0.5); z += ez * Math.max(1, n * 0.5); n += Math.max(1, n * 0.5); }
+      CWW.x = x / n; CWW.z = z / n;
+    }
+  }
+  if (CWW.on) MASS.wallsStep(CWW.x, CWW.z, CBZ.battleLod && CBZ.battleLod.device() === "phone" ? (CWW.k = !CWW.k) ? 1 : 0 : 3);
+}
 /* ---------------------------------------------------------------- the clock */
 function cwFrame(dt) {
   if (!CITYWAR.open || !(dt > 0)) return;
   dt = Math.min(dt, 0.25);
   cwYouSync();
+  cwWalls();
   const sub = Math.min(6, Math.max(1, Math.ceil(dt / 0.055)));
   const sdt = dt / sub;
   for (let s = 0; s < sub; s++) {
@@ -582,6 +606,7 @@ function cwAudit() {
         order: F.order && F.order.type, x: Math.round(F.cx), z: Math.round(F.cz), contact: F.contact };
     }),
     nav: NAV.on ? { at: CITYWAR.navAt, blocked: NAV.blocked } : null,
+    walls: MASS.walls && MASS.walls.K ? { at: MASS.walls.at, tiles: MASS.walls.tiles, ms: Math.round(MASS.walls.ms * 10) / 10, worst: Math.round(MASS.walls.max * 10) / 10, ways: FOOT.solves, waysMs: Math.round(FOOT.ms * 10) / 10 } : null,
     mass: MASS.audit(), arms: CBZ.battleArms && CBZ.battleArms.audit ? CBZ.battleArms.audit() : null,
   };
 }
