@@ -324,6 +324,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/packet.js',
   'src/city/doorman.js',
   'src/city/fare.js',
+  'src/city/nightrun.js',
   'src/city/crowd_rest.js',
   'src/city/mob.js',
   'src/city/gangops.js',
