@@ -273,13 +273,18 @@
           _lastFeedAt = now;
           const label = FEED_LABEL[c] || c;
           const msg = label + " prices " + (dev > 0 ? "climbing" : "dropping");
-          if (CBZ.cityFeed) CBZ.cityFeed(msg, dev > 0 ? "#ff9e6b" : "#7ed957");
+          if (CBZ.cityFeed) CBZ.cityFeed(msg, dev > 0 ? "#ff9e6b" : "#7ed957", atWar() ? { app: "news", from: "City Desk" } : undefined);
         }
       } else if (Math.abs(dev) < BIGMOVE_RESET) {
         m.bigFired[c] = null;   // settled back near baseline — can re-arm
       }
     }
   }
+
+  /* A COUNTRY AT WAR RUNS SHORT: its army drinks the fuel, its lorries carry shells and no flour, and everybody wants a
+     gun. What a price goes back to is that much higher while it lasts: there in about four minutes, and back as slowly. */
+  const WAR_WANT = { fuel: 1.45, guns: 1.3, food: 1.2, materials: 1.15 };
+  function atWar() { const W = CBZ.polwar; return !!(W && W.activeWarFor && W.activeWarFor("republic")); }
 
   // ---- the hourly-ish tick: mean-revert + noise, day-boundary snapshot ---
   function hourTick(m) {
@@ -288,9 +293,10 @@
     // so day one (activity starts at 1.0) and a missing econstate.js are both
     // byte-identical to the old flat-1.0 behavior.
     const target = (CBZ.econState && typeof CBZ.econState.activity === "function") ? CBZ.econState.activity() : 1.0;
+    const war = atWar();
     for (const c of CATS) {
       const lv = m.lvl[c];
-      lv.p += (target - lv.p) * REVERT;          // mean-revert toward activity
+      lv.p += (target * (war && WAR_WANT[c] || 1) - lv.p) * REVERT;          // mean-revert toward activity
       lv.p += (rng() - 0.5) * 2 * NOISE;         // seeded noise, ±NOISE/hr
       lv.p = clamp(lv.p, c);
       // E3: one hourly sample into this category's sparkline ring.

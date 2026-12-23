@@ -143,7 +143,7 @@
     return o;
   }
   function register(layer, opt) {
-    prep(opt); opt.layer = layer;
+    prep(opt); opt.layer = layer; if (opt.thumb) THUMB.push(opt);
     (layers[layer] || (layers[layer] = [])).push(opt);
     dirty = true;
     return opt.id;
@@ -1663,17 +1663,23 @@
   }
   // the nearest person of this pass with something of his own to say to you: { cand, t, set } | null
   const askDock = { gen: -1, v: null };
+  /* WHAT HE LIVES BY STANDS BY THE THUMB. A man with ten packets in his pocket ("Ask people") stood before people and was
+     offered Tackle, Shove, Punch, Grab: Sell was in the wheel behind a tap on the man. An option with `thumb` comes to the
+     thumb like something a person asks, for whoever has the trade and the goods. */
+  const THUMB = [];
+  function trade(ctx) { for (let i = 0; i < THUMB.length; i++) { const o = THUMB[i]; if ((!o.role || ctx.role === o.role) && (!o.needsItem || hasItem(ctx, o.needsItem))) return true; } return false; }
   function roleTitle(cand) { let d = null; try { d = descs[cand.kind] ? descs[cand.kind](cand.t, buildCtx()) : null; } catch (e) { d = null; } return d ? String(d.label || "") : ""; }
   function offersNear() {
     if (askDock.gen === scanGen) return askDock.v;
     askDock.gen = scanGen; askDock.v = null;
-    let ctx = null, bd = 1e9;
+    let ctx = null, bd = 1e9, deals = false;
+    for (let i = 0; i < THUMB.length && !deals; i++) if (!THUMB[i].role || g.career === THUMB[i].role) { ctx = ctx || buildCtx(); deals = trade(ctx); }
     for (let i = 0; i < cands.length; i++) {
-      const c = cands[i], own = c.t && c.t._iopts;
-      if (!own || !own.length || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
+      const c = cands[i], own = c.t && c.t._iopts || [];
+      if (!own.length && !deals || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter((o) => o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
+      const L = (pool || []).filter((o) => o.thumb && deals || o.offer && own.indexOf(o) >= 0).sort((a, b) => (b.prio || 0) - (a.prio || 0)).slice(0, 2);      // (what matters most to him first, not what was hung on him first)
       if (!L.length) continue;
       bd = c.d;
       askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };

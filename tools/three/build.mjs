@@ -250,16 +250,45 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // dispose does inside three, without telling the game's own listeners.
   ["build/three.module.js",
     "function WebGLAttributes( gl ) {\n",
-    "const _cbzCard = globalThis.__cbzCard || ( globalThis.__cbzCard = { t: 0, g: null, o: null, put: null, take: null } );\nfunction WebGLAttributes( gl ) {\n\n\tconst _cbzK = {};\n", 1, "card: the list"],
+    "const _cbzCard = globalThis.__cbzCard || ( globalThis.__cbzCard = { t: 0, g: null, o: null, put: null, take: null, w: null, bare: 0, lost: null } );\nfunction WebGLAttributes( gl ) {\n\n\tconst _cbzK = {};\n", 1, "card: the list"],
   ["build/three.module.js",
     "\t\t\tbuffers.set( attribute, createBuffer( attribute, bufferType ) );\n\n\t\t} else if ( data.version < attribute.version ) {",
-    "\t\t\tconst made = createBuffer( attribute, bufferType );\n\t\t\tbuffers.set( attribute, made );\n\t\t\tmade.at = _cbzCard.t; made.k = _cbzK;\n\t\t\tif ( _cbzCard.put !== null ) _cbzCard.put( made, attribute );\n\n\t\t} else if ( ( data.at = _cbzCard.t, data.version < attribute.version ) ) {", 1, "card: put, and drawn now"],
+    "\t\t\tif ( attribute.array === null || attribute.array === undefined ) { // CBZ: neither here nor on the card (a shape that lost its corners, below)\n\n\t\t\t\t_cbzCard.bare ++;\n\t\t\t\treturn;\n\n\t\t\t}\n\n\t\t\tconst made = createBuffer( attribute, bufferType );\n\t\t\tbuffers.set( attribute, made );\n\t\t\tmade.at = _cbzCard.t; made.k = _cbzK;\n\t\t\tif ( _cbzCard.put !== null ) _cbzCard.put( made, attribute );\n\n\t\t} else if ( ( data.at = _cbzCard.t, data.version < attribute.version ) ) {", 1, "card: put, and drawn now"],
+  // ---- A SHAPE THAT LOST ITS CORNERS IS NOT DRAWN, AND THE FRAME IS ----------
+  // The game lets go of arrays the card has (core/batch.js, core/citystream.js,
+  // core/heldpack.js). One whose card copy went too, or that was told to upload
+  // again, had nothing to send: createBuffer read `byteLength` off null and threw,
+  // out of render(), in every frame for as long as the thing stood in the scene.
+  // One gun on the ground and the game was a still picture (2026-12-22, a column
+  // in the street; and in Frontier that noon). Now: no index, no corners or no
+  // places means that thing is left out; a lost normal, colour or uv means it is
+  // drawn without (lit from above, white). What it was is kept by name in
+  // globalThis.__cbzCard.lost (CBZ.lostArrays) and said once on the console. When
+  // its array is there again it is whole again.
+  ["build/three.core.js",
+    "\t\tconst morphAttributesPosition = this.morphAttributes.position;\n\n\t\tif ( position && position.isGLBufferAttribute ) {\n\n\t\t\terror( 'BufferGeometry.computeBoundingSphere()",
+    "\t\tconst morphAttributesPosition = this.morphAttributes.position;\n\n\t\tif ( position && ( position.array === null || position.array === undefined ) && ! position.isInterleavedBufferAttribute && ! position.isGLBufferAttribute ) { // CBZ: it lost its corners: nobody can say how big it is\n\n\t\t\tthis.boundingSphere.set( new Vector3(), Infinity );\n\t\t\treturn;\n\n\t\t}\n\n\t\tif ( position && position.isGLBufferAttribute ) {\n\n\t\t\terror( 'BufferGeometry.computeBoundingSphere()", 1, "lost arrays: measuring a shape"],
+  ["build/three.core.js",
+    "\t\tconst geometry = this.geometry;\n\t\tconst count = this.count;\n\n\t\tif ( this.boundingSphere === null ) {\n\n\t\t\tthis.boundingSphere = new Sphere();\n\n\t\t}\n",
+    "\t\tconst geometry = this.geometry;\n\t\tconst count = this.count;\n\n\t\tif ( this.boundingSphere === null ) {\n\n\t\t\tthis.boundingSphere = new Sphere();\n\n\t\t}\n\n\t\tif ( this.instanceMatrix && ( this.instanceMatrix.array === null || this.instanceMatrix.array === undefined ) ) { // CBZ: a pool that lost its places\n\n\t\t\tthis.boundingSphere.set( new Vector3(), Infinity );\n\t\t\treturn;\n\n\t\t}\n", 1, "lost arrays: measuring a pool"],
+  ["build/three.module.js",
+    "\t\t\tif ( data.size !== attribute.array.byteLength ) {",
+    "\t\t\tif ( attribute.array === null || attribute.array === undefined ) { // CBZ: told to upload again with nothing to send: the card keeps what it has\n\n\t\t\t\t_cbzCard.bare ++;\n\t\t\t\tdata.version = attribute.version;\n\t\t\t\tif ( _cbzCard.lost !== null ) _cbzCard.lost( _cbzCard.w, _cbzCard.g, attribute, 'again' );\n\t\t\t\treturn;\n\n\t\t\t}\n\n\t\t\tif ( data.size !== attribute.array.byteLength ) {", 1, "lost arrays: an update with nothing to send"],
+  ["build/three.module.js",
+    "\tfunction setup( object, material, program, geometry, index ) {\n\n\t\tlet updateBuffers = false;\n",
+    "\tfunction cbzBare( attribute ) { return attribute !== undefined && attribute !== null && attributes.get( attribute ) === undefined; }\n\n\tfunction setup( object, material, program, geometry, index ) {\n\n\t\tlet updateBuffers = false;\n\n\t\t// CBZ: a shape that lost its corners (tools/three/build.mjs)\n\t\tif ( index !== null && cbzBare( index ) && ( index.array === null || index.array === undefined ) ) {\n\n\t\t\tif ( _cbzCard.lost !== null ) _cbzCard.lost( object, geometry, index, 'index' );\n\t\t\treturn false;\n\n\t\t}\n\n\t\tif ( _cbzCard.bare > 0 && ( cbzBare( geometry.attributes.position ) || ( object.isInstancedMesh && cbzBare( object.instanceMatrix ) ) ) ) {\n\n\t\t\tif ( _cbzCard.lost !== null ) _cbzCard.lost( object, geometry, cbzBare( geometry.attributes.position ) ? geometry.attributes.position : object.instanceMatrix, cbzBare( geometry.attributes.position ) ? 'position' : 'places' );\n\t\t\treturn false;\n\n\t\t}\n", 1, "lost arrays: draw nothing"],
+  ["build/three.module.js",
+    "\t\t\tbindingStates.setup( object, material, program, geometry, index );\n\n\t\t\tlet attribute;",
+    "\t\t\tif ( bindingStates.setup( object, material, program, geometry, index ) === false ) return; // CBZ: it lost its corners\n\n\t\t\tlet attribute;", 1, "lost arrays: the draw"],
+  ["build/three.module.js",
+    "\t\t\t\t\tif ( attribute === undefined ) continue;",
+    "\t\t\t\t\tif ( attribute === undefined ) { // CBZ: drawn without; asked again in the next frame\n\n\t\t\t\t\t\tif ( _cbzCard.lost !== null ) _cbzCard.lost( object, geometry, geometryAttribute, name );\n\t\t\t\t\t\tif ( programAttribute.locationSize === 1 ) {\n\n\t\t\t\t\t\t\tif ( name === 'color' || name === 'instanceColor' ) gl.vertexAttrib4f( programAttribute.location, 1, 1, 1, 1 );\n\t\t\t\t\t\t\telse if ( name === 'normal' ) gl.vertexAttrib4f( programAttribute.location, 0, 1, 0, 1 );\n\n\t\t\t\t\t\t}\n\n\t\t\t\t\t\tcurrentState.attributesNum = - 1;\n\t\t\t\t\t\tcontinue;\n\n\t\t\t\t\t}", 1, "lost arrays: drawn without a normal, a colour, a uv"],
   ["build/three.module.js",
     "\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\tbuffers.delete( attribute );",
     "\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\tbuffers.delete( attribute );\n\t\t\tif ( _cbzCard.take !== null ) _cbzCard.take( data, attribute );", 1, "card: take"],
   ["build/three.module.js",
     "\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );",
-    "\t\t\t_cbzCard.g = buffergeometry; _cbzCard.o = null;\n\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );", 1, "card: whose buffers (a shape)"],
+    "\t\t\t_cbzCard.g = buffergeometry; _cbzCard.o = null; _cbzCard.w = object;\n\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );", 1, "card: whose buffers (a shape)"],
   ["build/three.module.js",
     "\t\t\t\tattributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );",
     "\t\t\t\t_cbzCard.o = object;\n\t\t\t\tattributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );", 1, "card: whose buffers (a pool)"],

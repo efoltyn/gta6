@@ -2708,6 +2708,44 @@
     const pf = p.char && p.char.profile;
     return pf ? (pf.fem ? "f" : "m") : null;
   }
+  function fitOf(ped) {
+    return CBZ.cityOutfitFor({
+      archetype: ped.archetype, affluent: !!ped.affluent, job: ped.job, gang: ped.gang, vendor: ped.vendor,
+      kind: ped.kind, cop: ped.kind === "cop", swat: ped.swat, rank: ped.copRank || ped.milRank, seed: pedSeed(ped),
+      // the age/sex axes ride along on EVERY re-dress too (crowd promotion, the
+      // hour recast, a schedule deal-in) — the grey-tycoon bug's age twin.
+      sex: pedSex(ped), age: pedAge(ped), band: pedBand(ped),
+    });
+  }
+  /* THE STREET CHANGES ITS CLOTHES AT DUSK, one person a second, each out of sight. A coat
+     painted and a hat cut for him took up to 25 ms in the one step it was done in (own
+     bench on the Mac, 2026-12-22), a hitch every second for as long as the hour turns. His
+     things are made a piece at a time first, 2 ms a step, and then he is dressed in them;
+     asked for twice (a new hour and a new face), he is dressed once. */
+  const changing = []; let atHim = null;
+  function redressSoon(ped) {
+    if (!ped || !ped.char || !CBZ.cityDressSteps) return redressPed(ped);
+    if (atHim && atHim.ped === ped) atHim = null;                       // (somebody else by now: begin again)
+    if (changing.indexOf(ped) < 0) changing.push(ped);
+  }
+  function* changeSteps(ped) {
+    if (!ped._outfitPinned && !ped._wornOutfit && ped.char.skinSlots) {
+      const fit = fitOf(ped); yield;
+      if (fit && fit.colors) yield* CBZ.cityDressSteps(ped.char, fit.colors, fit);
+      yield;
+    }
+    redressPed(ped);
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(34.85, function () {
+    if (!atHim && !changing.length) return;
+    const until = performance.now() + 2;
+    do {
+      if (!atHim) { const p = changing.shift(); if (!p) return; if (p.dead || p.culled || p._parked || !p.char) continue; atHim = { ped: p, it: changeSteps(p) }; }
+      let done = true;
+      try { done = !atHim || atHim.it.next().done; } catch (e) { console.error("[redress]", e); }
+      if (done) atHim = null;
+    } while (performance.now() < until);
+  });
   function redressPed(ped) {
     if (!ped || ped.isPlayer || ped.dead || !ped.char || !ped.char.skinSlots) return;
     const opts = ped._crowd ? { iso: true } : null;   // pooled rigs get isolated materials (setLook tints in place)
@@ -2718,13 +2756,7 @@
     // branch at the bottom is the guaranteed look, so fall straight to it.
     if (ped._outfitPinned) { plainRedress(ped, opts, true); return; }
     if (ped._wornOutfit) { dressRig(ped.char, ped._wornOutfit.colors, ped._wornOutfit, opts); return; }
-    const fit = CBZ.cityOutfitFor({
-      archetype: ped.archetype, affluent: !!ped.affluent, job: ped.job, gang: ped.gang, vendor: ped.vendor,
-      kind: ped.kind, cop: ped.kind === "cop", swat: ped.swat, rank: ped.copRank || ped.milRank, seed: pedSeed(ped),
-      // the age/sex axes ride along on EVERY re-dress too (crowd promotion, the
-      // hour recast, a schedule deal-in) — the grey-tycoon bug's age twin.
-      sex: pedSex(ped), age: pedAge(ped), band: pedBand(ped),
-    });
+    const fit = fitOf(ped);
     if (ped.char._groomed && !(fit && fit.groom) && CBZ.charGroom) CBZ.charGroom(ped.char, null);      // (somebody else's body now: his own hair again)
     if (fit && fit.colors) { dressRig(ped.char, fit.colors, fit, opts); ped._castFit = fit.id; return; }
     if (ped._castFit || ped._crowd) plainRedress(ped, opts);
@@ -2784,12 +2816,12 @@
   function ensureCastWraps() {
     const rc = CBZ.cityRecastForHour;
     if (typeof rc === "function" && !rc._fitWrap) {
-      const w = function (ped, r) { const changed = rc(ped, r); if (changed) redressPed(ped); return changed; };
+      const w = function (ped, r) { const changed = rc(ped, r); if (changed) redressSoon(ped); return changed; };
       w._fitWrap = true; CBZ.cityRecastForHour = w;
     }
     const dl = CBZ.cityPedDeal;
     if (typeof dl === "function" && !dl._fitWrap) {
-      const w2 = function (ped) { const out = dl(ped); redressPed(ped); return out; };
+      const w2 = function (ped) { const out = dl(ped); redressSoon(ped); return out; };
       w2._fitWrap = true; CBZ.cityPedDeal = w2;
     }
   }

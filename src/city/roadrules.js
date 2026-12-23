@@ -385,6 +385,10 @@
     if (!r || !r.elevated || !Number.isFinite(r.y)) return 0;
     const half = (r.len || 0) / 2, along = Math.abs(r.vertical ? z - r.z : x - r.x);
     if (along > half + 0.5) return 0;
+    if (r.prof) {                                   // its height every so many metres, from its low end (interchange.js raise)
+      const a = Math.max(0, Math.min(r.len, (r.vertical ? z - r.z : x - r.x) + half)) / r.len * (r.prof.length - 1), i = Math.min(r.prof.length - 2, Math.floor(a));
+      return r.prof[i] + (r.prof[i + 1] - r.prof[i]) * (a - i);
+    }
     const ramp = r.ramp > 0 ? r.ramp : 0;
     if (!ramp) return r.y;
     return r.y * Math.max(0, Math.min(1, (half - along) / ramp));
@@ -1163,7 +1167,7 @@
     const out = [];
     for (let i = 0; i < regs.length; i++) {
       const g = regs[i];
-      if (!g || g.underlay) continue;                       // ownership underlay, not a place
+      if (!g || g.underlay || g.astride) continue;          // ownership underlay, not a place; a border post stands across its road and does not end it
       if (CONNECTOR_RE.test(g.name || "")) continue;        // a causeway IS a road
       const s = shapeOf(g, g.name || "?");
       if (s) out.push(s);

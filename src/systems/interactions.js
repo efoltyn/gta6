@@ -499,6 +499,16 @@
   /* NEVER UNDER A CONTROL OR OVER THE PLAYER. A lone pill pinned low on the
      glass could land under the weapon bar, the fire cluster, the hotbar, or
      on top of the third-person player character. Shift it clear. */
+  // where the pill stands: its size and how it hangs on its point are measured four times a second, its place is known
+  function pillRect(p) {
+    const now = performance.now(); let c = p._cr;
+    if (!c || c.flip !== p._flip || now - c.at > 250 || now < c.at) {
+      const r = p.wrap.getBoundingClientRect();
+      c = p._cr = { at: now, flip: p._flip, x: r.left - p._sx, y: r.top - p._sy, w: r.width, h: r.height };
+    }
+    const l = p._sx + c.x, t = p._sy + c.y;
+    return { left: l, top: t, right: l + c.w, bottom: t + c.h, width: c.w, height: c.h };
+  }
   function clearHud(p, sx, sy) {
     const obs = hudObstacles(onTouch());
     const pr = playerScreenRect(8);
@@ -506,7 +516,7 @@
     if (!obs.length) return;
     const W = window.innerWidth || 800, H = window.innerHeight || 600;
     for (let k = 0; k < 4; k++) {
-      const r = p.wrap.getBoundingClientRect();
+      const r = pillRect(p);
       if (r.width < 2) return;
       let hitP = false, lift = 0;
       if (pr && r.left < pr.r + 4 && r.right > pr.l - 4 && r.top < pr.b + 4 && r.bottom > pr.t - 4) {
@@ -672,22 +682,28 @@
   /* WHAT ELSE IS ON THE GLASS. Touch: every control a thumb uses. Keyboard:
      the readouts a column must not sit on. The element list is re-queried
      every half second (controls come and go: RELOAD while armed, the belt
-     once you carry something); their rects are read when asked. */
+     once you carry something); their rects four times a second. They were read at every
+     asking, in every step a prompt stood on the glass: thirty rectangles and thirty
+     styles, just after the prompt had been moved, so the browser laid the whole page
+     out anew each time (0.25 ms of Rivergate's step on the Mac, r80). Controls do not
+     walk about. */
   const TOUCH_SEL = "#touch button, #tstick, #hudPauseBtn, #planBtn, #hotbar, #weaponStrip, #ammo, #tExit, #tveh button, #survVerbs .svbtn";
   const DESK_SEL = "#hotbar, #weaponStrip, #ammo, #hint, #planBtn, #escapePlan, #hudPauseBtn";
-  const obsCache = { t: 0, touch: null, els: [] };
+  const obsCache = { t: 0, touch: null, els: [], at: -1e9, rects: [] };
   function hudObstacles(touch) {
     const now = performance.now();
     if (obsCache.touch !== touch || now - obsCache.t > 500) {
       obsCache.t = now; obsCache.touch = touch;
       obsCache.els = Array.prototype.slice.call(document.querySelectorAll(touch ? TOUCH_SEL : DESK_SEL));
     }
-    const out = [];
-    for (let i = 0; i < obsCache.els.length; i++) {
-      const r = shownRect(obsCache.els[i]);
-      if (r) out.push(r);
+    if (obsCache.t === now || now - obsCache.at > 250 || now < obsCache.at) {
+      obsCache.at = now; obsCache.rects.length = 0;
+      for (let i = 0; i < obsCache.els.length; i++) {
+        const r = shownRect(obsCache.els[i]);
+        if (r) obsCache.rects.push(r);
+      }
     }
-    return out;
+    return obsCache.rects.slice();              // (whoever asks adds the player's own outline to it)
   }
   CBZ.prisonHudObstacles = hudObstacles;
   function clearOf(rect, obs, pad) {
@@ -726,7 +742,7 @@
   try {
     if (document.fonts && document.fonts.addEventListener) {
       document.fonts.addEventListener("loadingdone", function () {
-        pills.forEach(function (p) { p._nat = null; if (!p.label) p.wrap.style.width = ""; });
+        pills.forEach(function (p) { p._nat = p._cr = null; if (!p.label) p.wrap.style.width = ""; });
       });
     }
   } catch (e) { /* no FontFaceSet: sizes stay as measured */ }
@@ -737,7 +753,7 @@
       p.wrap.classList.remove("wabs", "wdock");
       p.wrap.classList.add(cls);
       p.wrap.style.width = "";
-      p._lay = cls; p._nat = null;
+      p._lay = cls; p._nat = p._cr = null;
     }
     /* "Set do…" (owner, iPad 2026-10-19) WAS THIS LINE. offsetWidth rounds
        the column's widest word to a whole pixel, often DOWN (84.4 -> 84); the
