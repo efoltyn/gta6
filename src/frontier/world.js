@@ -47,7 +47,8 @@
     [-2400,-2900,-2400,-700],[2400,-700,2400,1900],[0,1900,5000,1900],
     [-2920,-2350,-2400,-2350],[-240,-700,-240,-1025],[-2400,-2900,-2400,-3620]];
   if(F.expanded)F.routes.push([0,-2900,2400,-2900],[2400,-2900,2400,-700],
-    [-2400,-700,-2400,1900],[-2400,1900,0,1900],[-2400,600,2400,600]);
+    [-2400,-700,-2400,1900],[-2400,1900,0,1900],[-2400,600,2400,600],
+    [3440,-700,3440,-150],[3440,-150,3390,-150]);                                     // (the other army's road: from the end of the highway down to its gate)
   /* A MOTEL IN EVERY TOWN, AND MORE ON THE ROAD (city/motel.js cityMotelStand).
      Owner, 2026-12-21: "I want you to add in the motels from Gang City". There
      was exactly one, on Juniper's grid: the other towns come off recipes that

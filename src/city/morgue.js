@@ -123,7 +123,7 @@
     if (a._npcAttached || a.inCar || a._airPilot || a._milPilot || a._swatPassenger) return true;
     if (!a.pos) return true;
     // airborne: more than a body-height above the floor under it
-    const fy = CBZ.floorAt ? CBZ.floorAt(a.pos.x, a.pos.z) : 0;
+    const fy = CBZ.floorAt ? CBZ.floorAt(a.pos.x, a.pos.z, a.pos.y) : 0;
     if (Number.isFinite(fy) && (a.pos.y - fy) > 2.2) return true;
     return false;
   }

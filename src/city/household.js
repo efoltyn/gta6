@@ -126,9 +126,9 @@
     return r;
   }
   function shopLit(l) {
-    const r = shopRoom(l); if (!r) return null; if (CBZ.nightSight && !CBZ.nightSight.powered(l)) return false;
-    if (r.sw != null && left_(r, CBZ.player && CBZ.player.pos) != null) return r.sw;
-    return !CBZ.shopNight.dark(l);
+    if (!l.building.vendorSpot) return null; const r = shopRoom(l), n = CBZ.now || 0; if (!r) return null;
+    if (n - r.asked < 250 && n >= r.asked) return r.lit;              // (nightsight.js asks it for many rooms in one pass)
+    r.asked = n; return (r.lit = CBZ.nightSight && !CBZ.nightSight.powered(l) ? false : r.sw != null && left_(r, CBZ.player && CBZ.player.pos) != null ? r.sw : !CBZ.shopNight.dark(l));
   }
   // ---------------------------------------------------------------- the rooms
   const SORT = { living: "live", studio: "live", kitchen: "cook", mess: "cook", dining: "dine", study: "study", bed: "bed", bunks: "bed", guest: "bed", bath: "bath", wc: "bath", ensuite: "bath", hall: "hall", foyer: "hall", corridor: "hall" };
@@ -187,7 +187,7 @@
   }
   function flip(b, p) {
     const f = switchable(b, p); if (!f) return null;
-    f.sw = !flatLit(f); if (f.room) { f.l._roomSig = null; window_(f.l); } else flatWindow(f);
+    f.sw = !flatLit(f); f.asked = -1e9; if (f.room) { f.l._roomSig = null; window_(f.l); } else flatWindow(f);
     if (CBZ.sfx) CBZ.sfx("switch"); stepT = nearT = 0; return f.sw;
   }
   const left_ = function (f, p) { if (f.sw != null && (!p || (CBZ.nightAmount || 0) < 0.2 || (f.room ? !CBZ.nightSight.within(f.l, p) : !inFlat(f, p, 1.5)))) f.sw = null; return f.sw; };

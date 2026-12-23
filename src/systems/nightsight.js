@@ -452,6 +452,7 @@
   function scale(obs, x, z) {
     const P = CBZ.player && CBZ.player.pos;
     askY = P && Math.abs(P.x - x) < 0.05 && Math.abs(P.z - z) < 0.05 ? P.y : null;
+    if (askY != null && CBZ.hiding && CBZ.hiding.in()) return 0.03;            // (in a wardrobe, under a bed)
     const v = RIG.scale(obs, x, z);
     askY = null;
     return v;

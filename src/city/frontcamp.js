@@ -28,7 +28,7 @@
 
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function you() { const P = CBZ.player; return P && P.pos ? P.pos : null; }
-  function me() { return CBZ.warroom && CBZ.warroom.nation ? CBZ.warroom.nation() : null; }
+  function me() { return CBZ.warroom && CBZ.warroom.home ? CBZ.warroom.home() : null; }
   function war() { const id = me(), W = CBZ.polwar; return id && W && W.activeWarFor ? W.activeWarFor(id) : null; }
   function d2(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
   function floor(x, z) { return CBZ.floorAt ? +safe(function () { return CBZ.floorAt(x, z, 80); }, 0) || 0 : 0; }

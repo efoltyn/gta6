@@ -220,7 +220,7 @@
     // ON THE FLOOR HE WALKS ON (CBZ.moves' feet, every AI body's rule): the
     // bare terrain height put a medic in a lobby slab to the shins and under
     // any storey he was sent up to
-    if (!(CBZ.moves.feet && CBZ.moves.feet(m, m.pos, dt) != null)) m.pos.y = CBZ.floorAt ? CBZ.floorAt(m.pos.x, m.pos.z) : 0;
+    if (!(CBZ.moves.feet && CBZ.moves.feet(m, m.pos, dt) != null)) m.pos.y = CBZ.floorAt ? CBZ.floorAt(m.pos.x, m.pos.z, (m.pos.y || 0) + 0.5) : 0;
     if (CBZ.animChar) CBZ.animChar(m.char, mv.gs, dt);
     return dist;
   }
@@ -272,7 +272,7 @@
   // the floor under a body, asked from its own height: a storey, not the street
   function floorUnder(b) {
     const f = CBZ.walkGroundAt || CBZ.groundAt;
-    const y = f ? f(b.pos.x, b.pos.z, (b.pos.y || 0) + 0.5) : (CBZ.floorAt ? CBZ.floorAt(b.pos.x, b.pos.z) : 0);
+    const y = f ? f(b.pos.x, b.pos.z, (b.pos.y || 0) + 0.5) : (CBZ.floorAt ? CBZ.floorAt(b.pos.x, b.pos.z, (b.pos.y || 0) + 0.5) : 0);
     return Number.isFinite(y) ? y : 0;
   }
   function dropBody(m) {

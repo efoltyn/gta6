@@ -50,10 +50,10 @@
     if (CBZ.queryCollidersNear) { _q.length = 0; const a = safe(function () { return CBZ.queryCollidersNear(x, z, 11, _q); }, _q); for (let i = 0; i < a.length; i++) if (a[i].y1 == null || a[i].y1 > y + 0.5) return false; }
     return !(CBZ.airspace && CBZ.airspace.topNear && safe(function () { return CBZ.airspace.topNear(x, z, 12); }, 0) > hi + 4);
   }
-  function site(w) {
-    const F = FL(), id = me(); if (!F || !F.placeOf || !w) return null;
+  function site(w, of, holds) {
+    const F = FL(), id = of || me(); if (!F || !F.placeOf || !w) return null;
     // our men stand at their start line, or in their holes nearer the front (frontline.js)
-    const s0 = F.status(), from = (s0.holds === false ? F.ATTACK_BACK : F.HOLD_BACK) + BEHIND; let road = null;
+    const s0 = F.status(), from = ((holds == null ? s0.holds : holds) === false ? F.ATTACK_BACK : F.HOLD_BACK) + BEHIND; let road = null;
     for (let back = from; back <= from + 480; back += 60) {
       const p = F.placeOf(w, id, back), h = Math.atan2(p.face.x - p.x, p.face.z - p.z); road = road || p;
       for (const s of [42, -42, 70, -70, 105, -105]) { const x = p.x + Math.cos(h) * s, z = p.z - Math.sin(h) * s; if (open(x, z)) return { x: x, z: z, y: floor(x, z), h: h, side: s }; }

@@ -275,6 +275,9 @@
     if (self && !self.player && self.road && self.road.elevated && CBZ.roadDeckY) {
       const dy = CBZ.roadDeckY(self.road, x, z);
       if (dy > b) b = dy;
+    } else if (self && !self.player && CBZ.roadDeckUnder) {                 // (left standing on a bridge, or driven there without a road of its own)
+      const dy = CBZ.roadDeckUnder(x, z, self._from != null ? self._from : self._terrY || 0);
+      if (dy > b) b = dy;
     }
     if (fromY != null && self && (self.player || self._indoorCar) && CBZ.groundAt) {
       try {
@@ -440,8 +443,9 @@
     if (!TERRAIN_ON() || !c || !c.group || !c.pos) return;
     if (c._parkX === c.pos.x && c._parkZ === c.pos.z && c._parkH === c.heading) return;
     c._parkX = c.pos.x; c._parkZ = c.pos.z; c._parkH = c.heading;
+    c._from = c._terrY != null ? c._terrY : c.group.position.y || 0;      // (up on a bridge it stays up there)
     c._terrY = c._terrPitch = c._terrRoll = null;     // snap onto the hill, no drop-in
-    seatCar(c, 0, 0, true);
+    seatCar(c, 0, 0, true); c._from = null;
   }
   /* DRAWN = its own meshes OR the instanced pools (city/carinstances.js).
      Everything that animates what you see (wheels, springs, brake lamps,
@@ -8581,7 +8585,7 @@
     if (!p.dead) p.ko = Math.max(p.ko || 0, 3 + harm * 0.05);                                 // read when he comes to rest: how long he lies there
     const v = { vx: vx * 0.9 + (front ? 0 : c * sd * 2.8), vy: front ? 2.4 : 1.4, vz: vz * 0.9 - (front ? 0 : s * sd * 2.8) };
     let ok = false; try { ok = !!CBZ.ragdollThrow(p, v, p.pos); } catch (e) {}
-    if (!ok) { const gy = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z) || 0 : 0; p.pos.y = gy; if (p.group) p.group.position.copy(p.pos); }      // no slot for him: he lies where he came out
+    if (!ok) { const gy = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z, (car.group ? car.group.position.y : 0) + 0.5) || 0 : 0; p.pos.y = gy; if (p.group) p.group.position.copy(p.pos); }      // no slot for him: he lies where he came out
     if (st.slot === "driver") car.abandoned = true;
     return true;
   }
@@ -11383,6 +11387,8 @@
       // to exceed its cruise, and a free term pinned to cruise would cap it).
       const useIdm = IDM_ON();
       let idmA = 1e9;                    // most restrictive hazard so far
+      // a tight bend of the road ahead (highwaynet.js says how fast each can be taken): slower before it, not in it
+      if (r.district === "highway" && CBZ.highwayBendFor) { const e = CBZ.highwayBendFor(r, c.dirSign), d = e && e.v < 28 ? (e.along - (r.vertical ? c.pos.z : c.pos.x)) * c.dirSign : -1; if (d > 0 && d < 150) target = Math.min(target, Math.sqrt(e.v * e.v + 4 * d)); }
       let idmDesired = target;           // v0 for the free-road term (a panicked driver floors it)
 
       // red-light stop (calm drivers; the reckless gamble on it). HIGHWAY +
@@ -12136,7 +12142,7 @@
     c.turning = { poly: poly, cum: cum, seg: 0, len: cum[cum.length - 1], t: 0, P2: endP,
       road: X, vertical: vert, dirSign: e.exitDir, lane: lane, laneIdx: idx,
       endH: vert ? (e.exitDir > 0 ? 0 : Math.PI) : (e.exitDir > 0 ? Math.PI / 2 : -Math.PI / 2),
-      vMax: 31 };                                         // a 750 m sweep is taken at cruise
+      vMax: e.v || 31 };                                  // a 750 m sweep is taken at cruise, a corner of forty metres at 25 mph
     c._mustTurn = false;
     return true;
   }
