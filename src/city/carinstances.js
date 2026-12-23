@@ -432,19 +432,44 @@
   function sendPlaces() { if (!ST.rows.size) return; ST.rows.forEach(function (r) { sheetSent(ST, PLACE_W, r * PLACE_W, PLACE_W); }); ST.rows.clear(); }
   // it has moved: a pool of matrices is written again, a place on the sheet at once
   const moved = function (e) { if (e.pool.sheet) writePlace(e); else e.pool.dirty = true; };
+  /* THE LIST IS KEPT, NOT WRITTEN AGAIN. All cars of a street are in one list, a megabyte of numbers, and it was
+     written anew, and sent, whenever one of them came into the lens or went behind a corner: in every step of a scene
+     with some traffic (1 to 2 ms on a Mac, 2026-12-23), for one car of a hundred. Now who comes in is put at its end,
+     who goes out stays in it unseen for as long as it takes, and whose place is taken away has his corners drawn into
+     one point. When a third of it is such leftovers it is written again. (What is glass is drawn from the far to the
+     near and keeps its order: those lists are short.) */
+  const listedWhole = (p) => fullDraw || p.cast && CASTS;
+  function touched(p, from, n) {
+    const X = p.mesh.geometry.index; if (X.updateRanges.length > 60) { X.clearUpdateRanges(); X.addUpdateRange(0, Math.max(p.nIn, p.nAll)); } else X.addUpdateRange(from, n); X.needsUpdate = true;
+  }
+  function putIdx(d, w, e) {
+    const X = e.shape.idx, n = X.length, b = e.place * (1 << SHEET_V); e.start = w; e.listed = true;
+    if (e.neg) for (let i = 0; i < n; i += 3) { d[w++] = b + X[i]; d[w++] = b + X[i + 2]; d[w++] = b + X[i + 1]; } else for (let i = 0; i < n; i++) d[w++] = b + X[i];
+    return w;
+  }
+  const spare = function (p, n) { p.stale += n; if (p.stale > 6000 && p.stale > p.nIn * 0.33) p.dirty = true; };
+  function sheetIn(p, e) {                                     // he is to be seen in it from now on
+    if (p.dirty) return; if (e.listed) { p.stale = Math.max(0, p.stale - e.shape.idx.length); return; }
+    const n = e.shape.idx.length; if (p.mat.transparent || p.warmUntil || p.nIn + n > p.ix.length) { p.dirty = true; return; }
+    const from = p.nIn; p.nIn = putIdx(p.ix, from, e); if (p.nAll > from) p.short = true; p.nAll = p.nIn; touched(p, from, n); sheetShow(p, p.nIn);      // (short: who is out of the lens is not behind it any more)
+  }
+  function sheetOut(p, e, seen) {                              // he is no longer in this list at all
+    if (!e.listed) return; e.listed = false; if (p.dirty) return; if (p.mat.transparent) { p.dirty = true; return; }
+    const n = e.shape.idx.length; p.ix.fill(0, e.start, e.start + n); touched(p, e.start, n); if (seen) spare(p, n);
+  }
+  function sheetNew(p, e, seen) { if (seen || listedWhole(p)) sheetIn(p, e); else p.short = true; }
   function rebuildSheet(p) {
-    const all = fullDraw || p.cast && CASTS; let need = 3; for (const e of p.members) need += e.shape.idx.length;
+    const all = listedWhole(p); let need = 3; for (const e of p.members) { need += e.shape.idx.length; e.listed = false; }
     if (need > p.ix.length) { const g = p.mesh.geometry; g.dispose(); p.ix = new Uint32Array(Math.ceil(need * 1.4)); const X = new THREE.BufferAttribute(p.ix, 1); X.setUsage(THREE.DynamicDrawUsage); X._cbzKeep = true; g.setIndex(X); }
     const d = p.ix; let w = 0; if (p.warmUntil && !p.members.length) { d[0] = d[1] = d[2] = 0; w = 3; }
     let L = p.members; if (p.mat.transparent && L.length > 1) { const D = new Map(); for (const e of L) if (!D.has(e.rec)) D.set(e.rec, carDist2(e.rec.car)); L = L.slice().sort(function (a, b) { return D.get(b.rec) - D.get(a.rec); }); }      // (glass: the farther car first)
     for (let pass = 0; pass < 2; pass++) {
       for (const e of L) {
-        if ((all || e.rec.inView) !== (pass === 0)) continue; const X = e.shape.idx, n = X.length, b = e.place * (1 << SHEET_V);
-        if (e.neg) for (let i = 0; i < n; i += 3) { d[w++] = b + X[i]; d[w++] = b + X[i + 2]; d[w++] = b + X[i + 1]; } else for (let i = 0; i < n; i++) d[w++] = b + X[i];
+        if ((all || e.rec.inView) !== (pass === 0)) continue; w = putIdx(d, w, e); if (pass) e.listed = false;
       }
       if (pass === 0) p.nIn = w;
     }
-    p.nAll = w; const X = p.mesh.geometry.index; X.clearUpdateRanges(); X.addUpdateRange(0, w); X.needsUpdate = true;
+    p.nAll = w; p.stale = 0; p.short = false; const X = p.mesh.geometry.index; X.clearUpdateRanges(); X.addUpdateRange(0, w); X.needsUpdate = true;
     sheetShow(p, p.nIn); p.dirty = false; if (!p.members.length && !p.emptyAt) p.emptyAt = frame || 1;
   }
   let CASTS = false; const casts = function () { const s = CBZ.sun, R = CBZ.renderer; return !!(s && s.castShadow && R && R.shadowMap && R.shadowMap.enabled); };
@@ -516,7 +541,7 @@
     p = {
       key: key, geo: sheet ? null : geo, sheet: !!sheet, mat: null, paintRec: null, colored: false,
       cast: !!src.castShadow, recv: !!src.receiveShadow, order: src.renderOrder | 0, neg: neg && !sheet,
-      mesh: null, cap: 0, members: [], dirty: true, emptyAt: 0, warmUntil: isNewShader ? (frame + 3) : 0,
+      mesh: null, cap: 0, members: [], dirty: true, emptyAt: 0, warmUntil: isNewShader ? (frame + 3) : 0, nIn: 0, nAll: 0, stale: 0, short: false, ix: null,
     };
     if (paint) { p.paintRec = paintShared(paintSigKey, src.material); p.paintRec.refs++; p.mat = p.paintRec.mat; p.colored = true; }
     else if (plain) { p.mat = classMat(plain); p.colored = true; } else p.mat = src.material;
@@ -598,10 +623,10 @@
   /* ---- records ------------------------------------------------------------ */
   function newEntry() {
     return freeEntries.pop() || { pool: null, idx: -1, rec: null, src: null, mat: null, geo: null, paint: false,
-      m: new Float32Array(16), cr: 1, cg: 1, cb: 1, er: 0, eg: 0, eb: 0, ro: 1, me: 0, en: 1, place: 0, shape: null, stamp: 0, neg: false, plain: "", env: null };
+      m: new Float32Array(16), cr: 1, cg: 1, cb: 1, er: 0, eg: 0, eb: 0, ro: 1, me: 0, en: 1, place: 0, shape: null, stamp: 0, neg: false, plain: "", env: null, start: 0, listed: false };
   }
   function newRec() {
-    return freeRecs.pop() || { mover: false, exact: false, car: null, entries: [], hid: [], cx: 0, cy: 0, cz: 0, r: 0, inView: true, px: 0, pz: 0, ph: 0,
+    return freeRecs.pop() || { mover: false, exact: false, car: null, entries: [], hid: [], cx: 0, cy: 0, cz: 0, r: 0, inView: true, out: 0, px: 0, pz: 0, ph: 0,
       gx: 0, gy: 0, gz: 0, rx: 0, ry: 0, rz: 0, vis: null, gch: 0, vch: 0, lod: false, lodPending: false, cabOff: false, hasCab: false,
       vpx: 0, vpy: 0, vpz: 0, vrx: 0, vry: 0, vrz: 0, st: 0, hung: [], pose: [] };
   }
@@ -658,7 +683,8 @@
       if (poolList.length && !this.getRenderTarget() && !sameView(camera)) {
         for (let i = 0; i < poolList.length; i++) {
           const p = poolList[i];
-          if (p.nAll > p.nIn && !p.warmUntil) { p._flip = true; show(p, p.nAll); flipped = true; }
+          if (p.short && !p.warmUntil) { fullDraw = true; rebuild(p); fullDraw = false; p.dirty = true; }
+          else if (p.nAll > p.nIn && !p.warmUntil) { p._flip = true; show(p, p.nAll); flipped = true; }
         }
       }
       try { return orig.apply(this, arguments); }
@@ -1072,7 +1098,7 @@
       e.idx = p.members.length;
       p.members.push(e);
       if (p.members.length > p.cap) grow(p, p.members.length);
-      p.dirty = true; p.emptyAt = 0;
+      if (!p.sheet) p.dirty = true; e.listed = false; p.emptyAt = 0;
       rec.entries.push(e);
       if (it.isMerged && it.mergedSrcs) {
         for (let j = 0; j < it.mergedSrcs.length; j++) {
@@ -1090,7 +1116,8 @@
       rad = Math.max(rad, d + bs.radius * mw.getMaxScaleOnAxis());
     }
     rec.r = rad;
-    rec.inView = view ? sphereInView(rec) : true;
+    rec.inView = view ? sphereInView(rec) : true; rec.out = 0;
+    for (let i = 0; i < rec.entries.length; i++) { const e = rec.entries[i]; if (e.pool.sheet) sheetNew(e.pool, e, rec.inView); }
     rec.lod = lod; rec.lodPending = lodPending;
     rec.cabOff = _cabOff; rec.hasCab = _cabSeen;
     _found.length = 0; _keys.length = 0; _sigs.length = 0; _geos.length = 0;
@@ -1192,7 +1219,7 @@
       const e = rec.entries[i], p = e.pool, mem = p.members;
       const last = mem.pop();                    // swap-remove
       if (last !== e) { mem[e.idx] = last; last.idx = e.idx; }
-      p.dirty = true;
+      if (!p.sheet || !mem.length) p.dirty = true; else sheetOut(p, e, rec.inView || listedWhole(p));
       if (e.shape) { ST.free.push(e.place); e.shape.used--; e.shape.last = frame; shapeFree(e.shape); e.shape = null; e.place = 0; e.plain = ""; }
       e.pool = null; e.rec = null; e.src = null; e.mat = null; e.geo = null; e.idx = -1; e.isMerged = false;
       if (e.rel) e.rel = null;
@@ -1276,11 +1303,11 @@
     if (!p2 || p2.warmUntil) { _rekeyMiss = true; return false; }
     const mem = p0.members, last = mem.pop();   // swap-remove from the old pool
     if (last !== e) { mem[e.idx] = last; last.idx = e.idx; }
-    p0.dirty = true;
-    e.pool = p2; e.mat = m; e.env = m.envMap || null; e.plain = plain; if (plain) plainNow(e); else e.er = e.eg = e.eb = 0; if (p0.sheet) writePlace(e); e.idx = p2.members.length;
+    const seen = e.rec.inView; if (!p0.sheet || !mem.length) p0.dirty = true; else sheetOut(p0, e, seen || listedWhole(p0));
+    e.listed = false; e.pool = p2; e.mat = m; e.env = m.envMap || null; e.plain = plain; if (plain) plainNow(e); else e.er = e.eg = e.eb = 0; if (p0.sheet) writePlace(e); e.idx = p2.members.length;
     p2.members.push(e);
     if (p2.members.length > p2.cap) grow(p2, p2.members.length);
-    p2.dirty = true; p2.emptyAt = 0;
+    if (p2.sheet) sheetNew(p2, e, seen); else p2.dirty = true; p2.emptyAt = 0;
     return true;
   }
 
@@ -1368,10 +1395,13 @@
         continue;
       }
       if (view) {
-        const iv = sphereInView(rec);
-        if (iv !== rec.inView) {
-          rec.inView = iv;
-          for (let k = 0; k < rec.entries.length; k++) rec.entries[k].pool.dirty = true;
+        // (at once when he comes in; out again after most of a second: behind a lamp post and out of it is no reason to touch the list)
+        if (sphereInView(rec)) {
+          rec.out = 0;
+          if (!rec.inView) { rec.inView = true; for (let k = 0; k < rec.entries.length; k++) { const e = rec.entries[k], p = e.pool; if (!p.sheet) p.dirty = true; else if (!listedWhole(p)) sheetIn(p, e); } }
+        } else if (rec.inView) {
+          if (!rec.out) rec.out = frame;
+          else if (frame - rec.out > 24) { rec.inView = false; for (let k = 0; k < rec.entries.length; k++) { const e = rec.entries[k], p = e.pool; if (!p.sheet) p.dirty = true; else if (!listedWhole(p) && !p.dirty) spare(p, e.shape.idx.length); } }
         }
       }
     }
