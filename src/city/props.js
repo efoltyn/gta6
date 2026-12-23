@@ -4118,7 +4118,7 @@
       if (GRAM && trunkItems.length) {
         if (CBZ.gpuOnlyAttrs) { CBZ.gpuOnlyAttrs(trunkGeo, ["normal", "color"]); CBZ.gpuOnlyAttrs(crownGeo, ["normal", "color"]); }
         KERB_SETS._trunk = HW.chunked("kerb-tree-trunk", trunkGeo, trunkM, trunkItems, { cast: true, maxDist: "sight",
-          plain: VKIT ? { err: 0.05, reach: 0.6, r: 1.6, y: 1.4, parts: [{ tube: [0.135, 1.4], at: [0, 0.7, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.105, 1.6], at: [0, 2.1, 0], rgb: [0.0998, 0.0488, 0.0183] }] } : null }).addTo(root);
+          plain: VKIT ? { err: 0.05, reach: 0.6, r: 1.6, y: 1.4, parts: [{ tube: [0.12, 2.9], at: [0, 1.45, 0], rgb: [0.0945, 0.0462, 0.0173] }] } : null }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS._trunk.meshes.length;
         for (let c = 0; c < 2; c++) {
           if (!crownItems[c].length) continue;
