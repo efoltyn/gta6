@@ -518,6 +518,22 @@
       return cover.mats[cover.mat[iz * cover.w + ix]] || "concrete";
     }
     I.coverAt = coverAt;
+    // what stops a BODY here: that, or a wire fence, a window (cover.walk: a look and a round go through)
+    function barAt(x, z) {
+      if (!cover) return 0;
+      const ix = Math.floor((x - cover.x0) / cover.cell), iz = Math.floor((z - cover.z0) / cover.cell);
+      if (ix < 0 || iz < 0 || ix >= cover.w || iz >= cover.h) return 0;
+      const q = iz * cover.w + ix;
+      return cover.walk && cover.walk[q] ? 9 : cover.top[q];
+    }
+    // does anything stand in this 8 m square? (the pyramid's own flag; a city's map brings one: cover.c8)
+    function coverHere(x, z) {
+      if (cov) { const ix = Math.floor((x - mx0) / MIPC), iz = Math.floor((z - mz0) / MIPC); return ix >= 0 && iz >= 0 && ix < mw && iz < mh && cov[iz * mw + ix] === 1; }
+      if (!cover) return false;
+      if (!cover.c8) return true;
+      const w8 = cover.w >> 3, ix = Math.floor((x - cover.x0) / 8), iz = Math.floor((z - cover.z0) / 8);
+      return ix >= 0 && iz >= 0 && ix < w8 && iz < (cover.h >> 3) && cover.c8[iz * w8 + ix] === 1;
+    }
     /* A SIGHT LINE over the ground and the cover. The ends are sampled fine
        (a lip of earth a stride in front of a prone man is what hides him)
        and the middle coarse. The two footings never count. */
@@ -602,10 +618,31 @@
       const fine = Math.min(7, d * 0.5);
       const coarse = ground ? Math.max(ground.cell * 0.8, Math.min(3, d / 100)) : Math.max(1.5, Math.min(4, d / 80));
       if (!mip) {
+        /* THE WALLS FIRST (a city's map: no roof and no wall is in its floor). Square by
+           square of 8 m, and by 70 cm where anything stands in one: a wall is one metre thick here, and
+           the ground's own steps went over two in three. The floor is asked only where something stands. */
+        if (cover) {
+          const ux = dx / d, uz = dz / d, wk = cover.walk;
+          let s = s0, pane = -9, panes = 0;
+          while (s < s1) {
+            const x = ax + ux * s, z = az + uz * s;
+            if (coverHere(x, z)) {
+              const ix = Math.floor((x - cover.x0) / cover.cell), iz = Math.floor((z - cover.z0) / cover.cell), q = iz * cover.w + ix, c = cover.top[q];
+              if (c > 0.05 && hAt(x, z) + c > ay + dy * s / d) return false;
+              // through one window he sees who stands in the room; not through the house and out at the back (daylight on the glass)
+              if (wk && wk[q] === 2) { if (s - pane > 2.4 && ++panes > 1) return false; pane = s; }
+              s += 0.7; continue;
+            }
+            // to the edge of this empty square
+            const lx = x - cover.x0, lz = z - cover.z0, fx = lx - Math.floor(lx / 8) * 8, fz = lz - Math.floor(lz / 8) * 8;
+            const sx = ux > 1e-6 ? (8 - fx) / ux : ux < -1e-6 ? -fx / ux : 1e9, sz = uz > 1e-6 ? (8 - fz) / uz : uz < -1e-6 ? -fz / uz : 1e9;
+            s += Math.max(0.05, Math.min(sx, sz) + 0.02);
+          }
+        }
         let s = s0;
         while (s < s1) {
           const t = s / d, x = ax + dx * t, z = az + dz * t;
-          if (hAt(x, z) + (cover ? coverAt(x, z) : 0) > ay + dy * t) return false;
+          if (hAt(x, z) > ay + dy * t) return false;
           s += (s < fine || s > d - fine) ? 0.5 : coarse;
         }
         return true;
@@ -632,7 +669,7 @@
           while (s < se) {
             const xx = ax + ux * s, zz = az + uz * s;
             if (hAt(xx, zz) + coverAt(xx, zz) > ay + slope * s) return false;
-            s += (s < fine || s > d - fine) ? 0.5 : coarse;
+            s += (s < fine || s > d - fine) ? 0.5 : Math.min(0.75, coarse);          // (a wall is a metre thick)
           }
         } else {
           /* bare ground: sphere-trace it. From a point where the line is c
@@ -1212,7 +1249,11 @@
     }
     // is there any cover standing within R of here? (the 8 m cells' own flag: open ground costs a few reads)
     function coverIn(x, z, R) {
-      if (!cov) return !!cover;
+      if (!cov) {
+        if (!cover || !cover.c8) return !!cover;
+        for (let a = -R; a <= R + 7.9; a += 8) for (let b = -R; b <= R + 7.9; b += 8) if (coverHere(x + Math.min(a, R), z + Math.min(b, R))) return true;
+        return false;
+      }
       const a0 = Math.max(0, Math.floor((x - R - mx0) / MIPC)), a1 = Math.min(mw - 1, Math.floor((x + R - mx0) / MIPC));
       const c0 = Math.max(0, Math.floor((z - R - mz0) / MIPC)), c1 = Math.min(mh - 1, Math.floor((z + R - mz0) / MIPC));
       for (let iz = c0; iz <= c1; iz++) for (let ix = a0; ix <= a1; ix++) if (cov[iz * mw + ix]) return true;
@@ -1513,7 +1554,7 @@
         }
         march(r);
         // (near enough to where he is said to be: down, and watch it)
-        if (sq >= 0 && SQ.oK[sq] === 4 && Math.hypot(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]) < SQ.keep[sq]) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; G.face[r] = Math.atan2(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]); if (G.post[r] === POST.stand && G.postT[r] <= 0) setPost(r, POST.kneel); return; }
+        if (sq >= 0 && SQ.oK[sq] === 4 && Math.hypot(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]) < SQ.keep[sq] && openTo(r, SQ.oX[sq], SQ.oZ[sq])) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; G.face[r] = Math.atan2(SQ.oX[sq] - G.x[r], SQ.oZ[sq] - G.z[r]); if (G.post[r] === POST.stand && G.postT[r] <= 0) setPost(r, POST.kneel); return; }
         if (task === TASK.overwatch && (G.mv[r] === MOVE.walk || G.mv[r] === MOVE.march) && sq >= 0 && SQ.oK[sq] === 4) G.mv[r] = MOVE.run;      // (after one man, and they know where he is: at a run, five seconds each)
         return;
       }
@@ -1523,7 +1564,8 @@
       G.pin[r] = pinned ? 1 : 0;
       const dd = known ? Math.hypot(tx - G.x[r], tz - G.z[r]) : 1e9;
       // AFTER ONE MAN (order "press") he stops short of him, whatever he was running for: a bound, a wall, a better view
-      const press = sq >= 0 && SQ.oK[sq] === 4, keep = press ? SQ.keep[sq] : 0;
+      // (with a house between them he is not near enough at any distance: he goes round, or in)
+      const press = sq >= 0 && SQ.oK[sq] === 4, keep = !press ? 0 : known && dd < SQ.keep[sq] + 4 && !openTo(r, tx, tz) ? 4 : SQ.keep[sq];
       if (press && known && dd < keep && (G.mv[r] === MOVE.rush || G.mv[r] === MOVE.glide || G.mv[r] === MOVE.run || G.mv[r] === MOVE.walk) && Math.hypot(tx - G.gx[r], tz - G.gz[r]) < dd - 0.5) {
         G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; leaveSpot(r); if (G.post[r] === POST.stand) setPost(r, POST.kneel);
       }
@@ -1849,12 +1891,14 @@
       return lineClear(x, gy + EYE[0], z, tx, ty, tz) ? POST.stand : POST.prone;
     }
 
+    // can he see a man standing there from where he stands?
+    function openTo(r, tx, tz) { return !cover || lineClear(G.x[r], G.y[r] + 1.5, G.z[r], tx, hAt(tx, tz) + 1.3, tz); }
     // is there something between him and that place he can not climb over?
     function walled(r, gx, gz) {
       if (!cover) return false;
       const dx = gx - G.x[r], dz = gz - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
-      for (let s = 1; s <= d; s += 0.9) if (coverAt(G.x[r] + dx * s / d, G.z[r] + dz * s / d) > 1.3) return true;
-      return coverAt(gx, gz) > 0.55;
+      for (let s = 1; s <= d; s += 0.7) if (barAt(G.x[r] + dx * s / d, G.z[r] + dz * s / d) > 1.3) return true;
+      return barAt(gx, gz) > 0.55;
     }
     /* ---- the march: the squad's formation slot on its leader ---- */
     function march(r) {
@@ -1874,7 +1918,7 @@
           const back = 4 + k * 4.2, lat = side * (5 + k * 4.2);
           gx = G.x[lead] - fx * back + rx * lat; gz = G.z[lead] - fz * back + rz * lat;
           // (his place is beyond a wall, or in one: he goes the way the leader went)
-          if (I.way && SQ.wT[sq] > I.simT && walled(r, gx, gz) && I.way(SQ.side[sq], G.x[r], G.z[r], _wp)) { gx = _wp.x; gz = _wp.z; }
+          if (I.way && SQ.wT[sq] > I.simT && walled(r, gx, gz) && I.way(SQ.side[sq], G.x[r], G.z[r], _wp, sq)) { gx = _wp.x; gz = _wp.z; }
         }
       }
       G.gx[r] = gx; G.gz[r] = gz;
@@ -2307,7 +2351,10 @@
         }
         prev = s;
         // fine near the muzzle and around the mark, coarser between
-        s += (s < fine || Math.abs(s - sT) < 8) ? 0.5 : Math.max(1.5, Math.min(4, (sEnd - s) / 60));
+        let st = (s < fine || Math.abs(s - sT) < 8) ? 0.5 : Math.max(1.5, Math.min(4, (sEnd - s) / 60));
+        // (never over a wall: they are a metre thick, and every other round went through one)
+        if (st > 0.7 && cover && (coverHere(x, z) || coverHere(x + dx * st, z + dz * st) || coverHere(x + dx * st * 0.5, z + dz * st * 0.5))) st = 0.7;
+        s += st;
         // a round more than 2.5 m over the ground cannot hit anybody and does not land:
         // skip ahead while it is high (exact for a heightfield that changes slowly)
       }
@@ -2801,7 +2848,7 @@
       const x = G.x[r], z = G.z[r];
       if (cover) {
         const ax = x + ux * wayL, az = z + uz * wayL;
-        if (coverAt(x + ux * 0.5, z + uz * 0.5) > 0.55 || coverAt(ax, az) > 0.55 || coverAt(ax + uz * 0.3, az - ux * 0.3) > 0.55 || coverAt(ax - uz * 0.3, az + ux * 0.3) > 0.55) return 1;
+        if (barAt(x + ux * 0.5, z + uz * 0.5) > 0.55 || barAt(ax, az) > 0.55 || barAt(ax + uz * 0.3, az - ux * 0.3) > 0.55 || barAt(ax - uz * 0.3, az + ux * 0.3) > 0.55) return 1;
       }
       const Q = _bd;
       Q.r = r; Q.x = x + ux * 0.9; Q.z = z + uz * 0.9; Q.ux = ux; Q.uz = uz; Q.sp = sp; Q.hit = false;
@@ -2827,14 +2874,14 @@
       const x = G.x[r], z = G.z[r];
       let top = 0, far = 0;
       for (let s = 0.3; s < 3.4; s += 0.25) {
-        const h = coverAt(x + ux * s, z + uz * s);
+        const h = barAt(x + ux * s, z + uz * s);
         if (h > 1.3) return false;
         if (h > 0.35) { if (h > top) top = h; far = s; } else if (top > 0 && s > far + 0.5) break;
       }
       if (top < 0.55 || far > 2.6) return false;
       const L = far + 0.75, lx = x + ux * L, lz = z + uz * L;
       // (over a wall that is between him and where he is going, never over the one he is going to)
-      if (coverAt(lx, lz) > 0.35 || Math.hypot(G.gx[r] - x, G.gz[r] - z) < L - 0.2) return false;
+      if (barAt(lx, lz) > 0.35 || Math.hypot(G.gx[r] - x, G.gz[r] - z) < L - 0.2) return false;
       const T = 0.55 + 0.14 * L;
       G.vlt[r] = T; G.dev[r] = T; G.cpx[r] = lx; G.cpz[r] = lz; G.cvl[r] = top; G.cvk[r] = 0; G.up[r] = 1; G.duck[r] = 0;
       I.led.vaults = (I.led.vaults || 0) + 1;
@@ -2884,7 +2931,7 @@
             const v1 = G.spd[r] - 11 * dt, vl = Math.sqrt(G.vx[r] * G.vx[r] + G.vz[r] * G.vz[r]);
             if (v1 > 0 && vl > 0.1) {
               const ux = G.vx[r] / vl, uz = G.vz[r] / vl, nx = G.x[r] + ux * v1 * dt, nz = G.z[r] + uz * v1 * dt;
-              if (!cover || coverAt(nx + ux * 0.3, nz + uz * 0.3) <= 0.55) {
+              if (!cover || barAt(nx + ux * 0.3, nz + uz * 0.3) <= 0.55) {
                 G.spd[r] = v1; G.vx[r] = ux * v1; G.vz[r] = uz * v1; G.x[r] = nx; G.z[r] = nz; G.y[r] = hAt(nx, nz);
                 if (m === MOVE.hold) { G.gx[r] = nx; G.gz[r] = nz; }
                 continue;
@@ -2930,7 +2977,7 @@
         const st = Math.min(d, v * dt);
         const nx = G.x[r] + dx * st, nz = G.z[r] + dz * st;
         // (never into a wall, whatever the steering said)
-        if (cover && coverAt(nx, nz) > 0.55 && coverAt(G.x[r], G.z[r]) <= 0.55) { G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; continue; }
+        if (cover && barAt(nx, nz) > 0.55 && barAt(G.x[r], G.z[r]) <= 0.55) { G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; continue; }
         G.vx[r] = dx * v; G.vz[r] = dz * v;
         G.x[r] = nx; G.z[r] = nz;
         G.y[r] = hAt(nx, nz);
@@ -2969,7 +3016,7 @@
       if (fwd < (as ? 5 : 14)) return null;
       const L = Math.min(fwd - (as ? 3 : 10), SPEED.rush * D.rushMax * (0.62 + 0.35 * trait(r, 0xB0)), as ? 13 : 30);
       // (a house, a hedge between: the bound goes the way round it, not at the wall)
-      if (I.way && L > 5 && walled(r, x + ax * L, z + az * L) && I.way(SQ.side[sq], x, z, _wp)) return openSpot(_wp.x, _wp.z);
+      if (I.way && L > 5 && walled(r, x + ax * L, z + az * L) && I.way(SQ.side[sq], x, z, _wp, sq, true)) return openSpot(_wp.x, _wp.z);
       const sp = pickSpot(r, x + ax * L, z + az * L, 5, 7, tx, tz);
       // (not back the way he came, and not to a stop half way)
       if (sp && (sp.x - x) * ax + (sp.z - z) * az < L * 0.35) return openSpot(x + ax * L, z + az * L);
@@ -3293,7 +3340,7 @@
       let fx = o.x - cx, fz = o.z - cz;
       // (round what stands between, where the host has a map of it: mass.js massWay)
       SQ.wT[sq] = 0;
-      if (I.way && !inContact && !SQ.oK[sq] && o.x === o.x && fx * fx + fz * fz > 900 && I.way(SQ.side[sq], G.x[lead], G.z[lead], _wp)) {
+      if (I.way && !inContact && o.x === o.x && fx * fx + fz * fz > (I.wayMin || 900) && I.way(SQ.side[sq], G.x[lead], G.z[lead], _wp, sq)) {
         SQ.wX[sq] = _wp.x; SQ.wZ[sq] = _wp.z; SQ.wT[sq] = I.simT + 3; fx = _wp.x - G.x[lead]; fz = _wp.z - G.z[lead];
       }
       const fl = Math.hypot(fx, fz) || 1;
@@ -3454,7 +3501,7 @@
          first contact until somebody was dead: two platoons met at 300 m and
          one of them was gone in forty seconds.) */
       const win = nm ? low / nm : 0.3;
-      if (o.press && dTh < SQ.keep[sq] + 3) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }       // near enough to one man: nobody runs into him
+      if (o.press && dTh < SQ.keep[sq] + 3 && openTo(lead, SQ.thx[sq], SQ.thz[sq])) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }       // near enough to one man: nobody runs into him
       if (task0 !== TASK.bound && task0 !== TASK.assault) {
         SQ.task[sq] = TASK.base; SQ.bound[sq] = 0;
         if (SQ.contact[sq] <= 0) SQ.contact[sq] = I.simT;
