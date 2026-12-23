@@ -1360,7 +1360,9 @@
         // the built world's far copies: every tile within the eye's reach
         for (const t of M.tiles) {
           const d = rectDist(t, x, z);
-          if (t.fab && (!t.fab.farBuilt || t.fab.stale) && d < BUILT.reach) farFirst.push({ M: M, t: t, d: d - 1e6 });
+          // (all of them in a world that has only these, Frontier: 27 tiles, 0.3 MB and 60 ms of processor in all.
+          // They were begun when one was near enough to see them, and at take-off that is eight at once, in view)
+          if (t.fab && (!t.fab.farBuilt || t.fab.stale) && (d < BUILT.reach || STREAMED.length === 1)) farFirst.push({ M: M, t: t, d: d - 1e6 });
         }
         continue;
       }

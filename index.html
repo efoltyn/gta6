@@ -461,7 +461,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=perf1222x+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=perf1222zk+airhz1220"></script>
+<script src="src/core/sight.js?v=perf1223b+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
@@ -1673,7 +1673,7 @@ document.body.appendChild(b);}}catch(e){}})();
      peds.js (cityPanic / clearCityPeds / cityMakePed it wraps and uses). -->
 <script src="src/city/streetlife.js?v=r45a+tl1+dts3-feet-same-nb11"></script>
 <!-- WHO STANDS DOWN THE STREET (city/far_people.js): in Frontier whoever is too far for his body is drawn as the crowd is, till he is six pixels tall. Needs crowdgpu.js and peds.js above. -->
-<script src="src/city/far_people.js?v=fw22"></script>
+<script src="src/city/far_people.js?v=perf1223b"></script>
 <!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): near what far_people.js shows far. -->
 <script src="src/city/slung.js?v=fw26"></script>
 <script src="src/city/blobshadows.js?v=cars1+beach1207+mem1220e"></script>
@@ -2230,7 +2230,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=trolley1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=fw38"></script>
+<script src="src/city/metro.js?v=perf1223b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -3148,7 +3148,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/street_furniture.js?v=r41d+dts3"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
 <script src="src/world/building_dress.js?v=roof1-st1+bld1122b+roof1206"></script>
-<script src="src/core/farcull.js?v=perf1222ze+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
+<script src="src/core/farcull.js?v=perf1223b+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1222zl+regbag1208+mem1220l"></script>
 <script src="src/core/losgrid.js?v=perf1222zl+mem1220c"></script>
@@ -3168,15 +3168,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=perf1222zm+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=r35c+mem1220l"></script>
 <script src="src/core/loop.js?v=perf1222zl+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=fw38"></script>
+<script src="src/frontier/world.js?v=perf1223b&frontier1220+front1221+mtn1221+fc1221-feet"></script>
 <script src="src/frontier/far_roads.js?v=perf1223a"></script>
-<script src="src/frontier/land.js?v=fl2311"></script>
-<script src="src/frontier/trees.js?v=fw20"></script>
-<script src="src/frontier/towns.js?v=fl2311"></script>
+<script src="src/frontier/land.js?v=perf1223b"></script>
+<script src="src/frontier/trees.js?v=perf1223b"></script>
+<script src="src/frontier/towns.js?v=perf1223a"></script>
 <script src="src/frontier/far_walls.js?v=fw19"></script>
 <script src="src/frontier/far_car_shapes.js?v=fw35"></script>
 <script src="src/frontier/far_motel.js?v=fw20"></script>
-<script src="src/frontier/far_forms.js?v=fw21"></script>
+<script src="src/frontier/far_things.js?v=perf1223c"></script>
+<script src="src/frontier/far_forms.js?v=perf1223b"></script>
 <script src="src/frontier/town_walks.js?v=fw31"></script>
 <script src="src/frontier/locals.js?v=fw31"></script>
 <script src="src/frontier/first_hour.js?v=fw36"></script>
