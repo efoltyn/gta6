@@ -58,7 +58,7 @@
   // ---- WHAT IS THIS CAR WORTH -------------------------------------------------
   function sheet(car) {
     const EB = CBZ.engineBay, root = bodyOf(car), D = dims(car), E = (CBZ.CITY && CBZ.CITY.econ) || {}, kind = CBZ.carEngine ? CBZ.carEngine(car).kind : null;
-    return W.look({ value: car.model ? car.model.value || 3000 : 3000, owned: !!car.owned && !car.stolen, hp: car.engineHp, burnt: !!car._husk, P: car._parts || null, crash: car._crash || null, flats: car._flats | 0,
+    return W.look({ value: car.model ? car.model.value || 3000 : 3000, owned: !!car.owned && !car.stolen, hp: car.engineHp, burnt: !!car._husk, P: car._parts || null, crash: car._crash || null, glass: CBZ.carGlass && CBZ.carGlass.state ? Object.keys(CBZ.carGlass.state(car) || {}).length : 0, flats: car._flats | 0,
       doors: (CBZ.carDoors && CBZ.carDoors(root) || []).map((d) => d.id), hood: !!(EB && EB.has(car)), motor: kind, bumpers: !!(root && root.userData && root.userData.loftBody && D.height <= 2.3),
       kg: CBZ.carKg ? CBZ.carKg(car) : 1400, rate: { owned: E.chopOwned || W.RATE.owned, stolen: E.chopStolen || W.RATE.stolen } });
   }
@@ -348,7 +348,7 @@
   function drop3(o) { o.traverse((q) => { if (q.geometry && !q.geometry._shared) q.geometry.dispose(); }); }
   function mend(c) {
     c._kept = false; c.engineHp = 100; c._smoking = false; c._flats = 0; if (c._onFire && CBZ.cityCarExtinguish) { try { CBZ.cityCarExtinguish(c); } catch (e) {} }
-    if (CBZ.cityCarUncrumple) CBZ.cityCarUncrumple(c); c.crumple = 0; c._parts = null; c._fluid = null;
+    if (CBZ.cityCarUncrumple) CBZ.cityCarUncrumple(c); c.crumple = 0; c._parts = null; c._wreckRec = null; c._fluid = null;
     if (CBZ.engineBay) { const H = CBZ.engineBay.get(c, "front"); if (H) CBZ.engineBay.close(c, "front"); }
     if (CBZ.cityTyresMend) CBZ.cityTyresMend(c);
   }

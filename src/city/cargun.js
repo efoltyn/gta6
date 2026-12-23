@@ -129,9 +129,10 @@
   const taken = (car) => { const m = of(car); if (!m) return null; if (m.gunner) GM().leave(m); const s = { on: m.on, rounds: m.rounds, shield: m.shield > 0 }; if (car.mods) delete car.mods.turret; GM().off(m, { why: "taken" }); return s; };
   // the thing itself, for his hands: another of the same, standing by itself
   function piece(car) { const t = GM() && GM().template ? GM().template("dshk") : null, o = new THREE.Group(); if (!t) return null; const c = t.clone(true); c.position.y = 0.42; o.add(c); return o; }
+  const bareTop = (c) => { const v = c && c.group && c.group.userData.carVisual, x = v && v.userData.partCtx; return !!(x && x.open); };          // (a Lido has no roof to bolt it to)
   if (SHOP) for (const on of ["roof", "bed"]) SHOP.fits({
     id: "gun-" + on, name: on === "roof" ? "gun" : "gun", place: on === "roof" ? "side" : "rear", at: on === "roof" ? "roof" : "rear", low: true, sec: 22, kg: 220, how: "cut", labour: 900,
-    when: (c) => !!GM() && (on === "bed" ? !!GM().place(c, "bed") : !GM().place(c, "bed")),                     // a pickup's goes on its bed, a car's on its roof
+    when: (c) => !!GM() && (on === "bed" ? !!GM().place(c, "bed") : !GM().place(c, "bed") && !bareTop(c)),                     // a pickup's goes on its bed, a car's on its roof
     rows: function (c) {
       const m = of(c); if (!m) return [{ label: "A 12.7 on the " + on, price: PRICE }]; const R = [];
       if (m.rounds < FULL - 20) R.push({ label: "Fill the belts, " + (FULL - Math.round(m.rounds)), price: Math.round((FULL - m.rounds) * ROUND), run: () => { m.rounds = FULL; if (!m.belt) m.belt = m.G.belt; own(c, m); if (CBZ.sfx) CBZ.sfx("reload"); } });

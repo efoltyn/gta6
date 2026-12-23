@@ -197,21 +197,17 @@
     RBX(root, plate, -0.74, 0.74, 1.34, 1.40, zN - 0.08, zN + 0.02, 0.02);
 
     /* ---- CAB ---- */
-    RBX(root, paint, -cx, cx, 1.0, 1.72, A.cabB, A.cabF, 0.06);                         // lower cab
+    const DZ = [0.600, 1.605]; K.cabTub(root, paint, { x: cx, y0: 1.0, floor: 1.225, y1: 1.72, zB: A.cabB, zF: A.cabF, z0: DZ[0], z1: DZ[1], t: 0.10 });     // lower cab: walls round a room
     RBX(root, paint, -cx + 0.02, cx - 0.02, 2.48, 2.66, A.cabB, 1.42, 0.08);             // roof
     sides(function (s) {
       // the armoured side: thick pillars, a small window, a gun port under it
       RBX(root, paint, s * (cx - 0.10), s * cx, 1.70, 2.52, A.cabB, 0.62, 0.02);
       RBX(root, paint, s * (cx - 0.10), s * cx, 2.30, 2.52, 0.60, 1.46, 0.02);
-      RBX(root, paint, s * (cx - 0.10), s * cx, 1.70, 1.84, 0.60, 1.62, 0.02);
-      RBX(root, glass, s * (cx - 0.05), s * (cx - 0.02), 1.82, 2.32, 0.62, 1.44, 0.01);
+      // the door: as thick as a hand is wide, its glass no bigger than it must be, the port in it
+      K.plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: cx + 0.004, t: 0.105, z0: DZ[0], z1: DZ[1], zu: 1.425, y0: 1.045, y1: 2.302, belt: 1.80, win0: 1.845, win1: 2.225, paint: paint, glass: glass, dark: dark, chrome: chrome, hinge: plate, pull: 1.64,
+        extra: function (g, X, Z) { CYLX(g, plate, 0.07, 0.03, X(0.004), 1.50, Z(1.05), "x", 16); CYLX(g, dark, 0.04, 0.035, X(0.006), 1.50, Z(1.05), "x", 14); for (const z of [0.70, 1.49]) for (const y of [1.12, 1.36, 1.74]) CYLX(g, plate, 0.012, 0.012, X(0.005), y, Z(z), "x", 6); } });
       bar(root, paint, [s * (cx - 0.06), 1.70, A.cabF - 0.04], [s * (cx - 0.06), 2.56, 1.40], 0.14, 0.14);
-      CYLX(root, plate, 0.07, 0.03, s * cx, 1.50, 1.05, "x", 16);
-      CYLX(root, dark, 0.04, 0.035, s * cx, 1.50, 1.05, "x", 14);
-      // door seams, handle, step, grab handle, marker
-      RBX(root, dark, s * (cx - 0.002), s * (cx + 0.006), 1.04, 2.30, 0.58, 0.595, 0.002);
-      RBX(root, dark, s * (cx - 0.002), s * (cx + 0.006), 1.04, 2.30, 1.60, 1.615, 0.002);
-      RBX(root, chrome, s * cx, s * (cx + 0.025), 1.62, 1.66, 0.70, 0.86, 0.01);
+      // step, grab handle, marker
       RBX(root, dark, s * 0.88, s * 1.12, 0.62, 0.66, 0.70, 1.20, 0.01);
       rod(root, chrome, [s * (cx + 0.04), 1.20, 1.66], [s * (cx + 0.04), 2.10, 1.66], 0.016);
       RBX(root, amber, s * (cx - 0.02), s * (cx + 0.015), 2.60, 2.65, 1.30, 1.40, 0.01);
@@ -245,7 +241,7 @@
       cabW: (cx - 0.1) * 2, zR: A.cabB + 0.12, zF: A.cabF - 0.12,
       zTR: A.cabB + 0.12, zTF: 1.36, roofW: (cx - 0.12) * 2,
       beltY: 1.80, roofY: 2.44, floorY: 1.26, rows: 1, seatLayout: "cab2",
-      doorSpans: [[0.60, 1.60]],
+      doorSpans: [DZ], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ[0], z1: DZ[1] })),
     });
 
     /* ---- THE ARMOURED BOX ---- */
