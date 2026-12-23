@@ -103,6 +103,8 @@
   // supercars at the curb — the richest entries in economy.js's CARS.
   const SUPERCARS = ["Bugatti Veyron", "Ferrari 488", "Ferrari Enzo", "Lamborghini Aventador", "Porsche 911 Turbo"];
 
+  const ONE_OF = ["Falcone Saetta", "Falcone Lido", "Albion Obelisk", "Adler Massiv"];          // and one in seven is a car there is one of
+
   const TARGET_TYCOONS = 9;     // how many to keep walking the rich blocks
   const TARGET_CARS = 4;        // parked supercars
   const MAX_FRESH = 7;          // hard cap on bodies WE create (vs. draft existing)
@@ -117,7 +119,18 @@
   CBZ.cityMillionaires = M;   // read-only peek for siblings
 
   // ---- district helpers: only seed the WEALTHY blocks ----------------------
+  /* IN FRONTIER THE RICH LIVE WHERE THE HOUSES COST SOMETHING: Crown Hill in Rivergate, Reef Lane
+     on Lantern Key, Chalet Way in Pinecrest (frontier/town_walks.js F.pavement asks the plan). Nine of
+     them walked round the twenty-four lots of the first town, and nowhere else in the country. */
+  const TOWNS = !!CBZ.FRONTIER, most = function () { return TOWNS ? (richHere() ? 2 : 0) : TARGET_TYCOONS; };
+  function richHere() {
+    const F = CBZ.frontier, P = CBZ.player && CBZ.player.pos; if (!F || !F.pavement || !P) return null;
+    for (let i = 0; i < 9; i++) { const q = F.pavement(P, rng, true); if (!q) return null; if (hyp(q.x - P.x, q.z - P.z) < 120) return q; }
+    return null;                                       // (not one of those streets within a look: nobody walks there for nobody)
+  }
+  const richBy = function (p) { const F = CBZ.frontier, q = F && F.pavement && F.pavement(p.pos, rng, true); return !!q && hyp(q.x - p.pos.x, q.z - p.pos.z) < 90; };
   function richPoint(A) {
+    if (TOWNS) return richHere();
     for (let t = 0; t < 12; t++) {
       const p = A.weightedSidewalkPoint ? A.weightedSidewalkPoint(rng) : A.randomSidewalkPoint();
       const d = A.districtAt ? A.districtAt(p.x, p.z) : null;
@@ -126,14 +139,16 @@
     }
     return A.randomSidewalkPoint();
   }
-  function roadRichPoint(A) {
-    for (let t = 0; t < 10; t++) {
-      const p = A.randomRoadPoint ? A.randomRoadPoint() : (A.weightedSidewalkPoint ? A.weightedSidewalkPoint(rng) : A.randomSidewalkPoint());
-      const d = A.districtAt ? A.districtAt(p.x, p.z) : null;
-      const rich = !d || d.kind === "core" || d.kind === "commercial" || (d.tier && d.tier >= 1.05);
-      if (rich && unseen(p.x, p.z)) return p;
-    }
-    return null;
+  /* A PARKED CAR STANDS IN A BAY. It was put on any lane of any road in the world, turned any way
+     round: four supercars across the highways. Now it takes the place of a car that is parked at a
+     kerb near you, where you do not see it change. */
+  function kerbSpot() {
+    const P = CBZ.player; if (!P || !P.pos || !CBZ.cityScrapCar) return null;
+    const L = (CBZ.cityCars || []).filter(function (c) {
+      if (!c || !c._kerbParked || c.dead || c.player || c.owned || c.stolen || c._milliCar || !c.pos) return false;
+      const d = hyp(c.pos.x - P.pos.x, c.pos.z - P.pos.z); return d > 90 && d < 420 && unseen(c.pos.x, c.pos.z);
+    });
+    return L.length ? pick(L) : null;
   }
 
   // ============================================================
@@ -245,7 +260,7 @@
     // whole, his rig built, before he is dressed)
     let best = null, bw = -1;
     const look = function (p, asleep) {
-      if (!draftableCiv(p)) return;
+      if (!draftableCiv(p) || (TOWNS && !richBy(p))) return;
       // (a record past the recycle range would be let go as soon as drafted)
       if (asleep && camD2(p.pos.x, p.pos.z) > FAR2 * 0.85) return;
       const w = (p.wealth || 0) + rng() * 0.15;     // the well-dressed read as money
@@ -393,7 +408,7 @@
       // back to a sidewalk richPoint and tycoon spawning never stalls.
       anchor = officeAnchor(A);
       const sp = anchor || richPoint(A);
-      if (!unseen(sp.x, sp.z)) return false;
+      if (!sp || !unseen(sp.x, sp.z)) return false;
       try {
         p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.95, archetype: def.title === "Heiress" ? "heiress" : "tycoon", affluent: true });
         if (!p) return false;
@@ -576,12 +591,16 @@
   function spawnSupercar() {
     const A = arena();
     if (!A || !CBZ.cityMakeCar || !CBZ.cityEcon || !CBZ.cityEcon.carByName) return false;
-    const sp = roadRichPoint(A); if (!sp) return false;
-    const model = CBZ.cityEcon.carByName(pick(SUPERCARS)); if (!model) return false;
+    if (TOWNS) return false;                             // (Frontier's stand in its own streets and yards: frontier/towns.js, carlots.js)
+    const old = kerbSpot(); if (!old) return false;
+    let model = CBZ.cityEcon.carByName(pick(rng() < 0.15 ? ONE_OF : SUPERCARS)); if (!model) return false;
+    if (CBZ.cityEcon.free && !CBZ.cityEcon.free(model)) model = CBZ.cityEcon.carByName(pick(SUPERCARS));
     try {
-      const heading = sp.heading != null ? sp.heading : (rng() * Math.PI * 2);
-      const c = CBZ.cityMakeCar(sp.x, sp.z, heading, !!sp.vertical, model, 0);
+      const x = old.pos.x, z = old.pos.z, heading = old.heading || 0, v = !!old.vertical;
+      CBZ.cityScrapCar(old);
+      const c = CBZ.cityMakeCar(x, z, heading, v, model, 0);
       if (!c) return false;
+      c._kerbParked = true;
       c.v = 0; c.vx = 0; c.vz = 0; c.dwell = 9999;   // parked, not driving
       c._parked = true; c._milliCar = true;
       M.cars.push(c);
@@ -637,7 +656,7 @@
       }
     }
     const p = richPoint(A);
-    return { x: p.x, z: p.z };
+    return p ? { x: p.x, z: p.z } : null;
   }
   function galaDonation() {
     // scaled to net worth so it stays a real bite for the loaded (elastic sink)
@@ -810,7 +829,7 @@
     M.spawnCD -= dt;
     if (M.spawnCD <= 0) {
       M.spawnCD = 1.2 + rng();
-      if (M.tycoons.length < TARGET_TYCOONS) spawnTycoon();
+      if (M.tycoons.length < most()) spawnTycoon();
     }
 
     // 2) supercars at the curb

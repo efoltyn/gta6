@@ -371,7 +371,7 @@
   function lotDoor(l) { return { x: l.building.door.x, z: l.building.door.z }; }
   function randSpot() {
     const a = CBZ.city.arena;
-    const p = a.randomSidewalkPoint ? a.randomSidewalkPoint() : { x: (rng() - 0.5) * 120, z: (rng() - 0.5) * 120 };
+    const p = a.randomSidewalkPoint ? a.randomSidewalkPoint(CBZ.player && CBZ.player.pos) : { x: (rng() - 0.5) * 120, z: (rng() - 0.5) * 120 };
     return { x: p.x, z: p.z };
   }
   // reward = base × notoriety cut × small per-gig roll, rounded to a clean number

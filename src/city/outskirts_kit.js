@@ -179,7 +179,13 @@
         const f = factor == null ? -1 : factor, u = units == null ? -4 : units;
         return lam("d" + hex + "|" + f + "|" + u, hex, { polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: u });
       },
-      glow: function (hex, ei) { return lam("g" + hex + "|" + ei, hex, { emissive: hex, emissiveIntensity: ei == null ? 0.6 : ei }); },
+      // a lamp, a tube, a lit pane: dark by day, lit when the street's lamps are (`always`: a fire, an
+      // ember). They burned at noon as at midnight: every lamp, neon and lit window of Frontier
+      glow: function (hex, ei, always) {
+        const e = ei == null ? 0.6 : ei, m = lam("g" + hex + "|" + ei + (always ? "|a" : ""), hex, { emissive: hex, emissiveIntensity: e });
+        if (!always && K.glow && m._afNight == null) K.glow(m, Math.min(e, 0.05), e);
+        return m;
+      },
     };
   }
 
@@ -984,7 +990,7 @@
       log: L.wood(0x7a5634), logB: L.wood(0x5e4128), chink: L.paint(0xb9ab8f), trim: L.wood(0x4a3320),
       plank: L.wood(0x6e4f30), door: L.wood(0x6a4a2c), floor: L.deck(0xa88458), dark: L.paint(0x1f1a15), glass: L.glass(),
       roof: L.wood(0x4b3a2e), snow: L.paint(0xf3f6f8), stone: L.conc(0x8a8680), soot: L.paint(0x1a1714),
-      ember: L.glow(0xff7a2a, 0.9), brass: L.paint(0x8c6a32), sheet: L.paint(0xe9e3d3), blanket: L.paint(0x8c2f2a),
+      ember: L.glow(0xff7a2a, 0.9, true), brass: L.paint(0x8c6a32), sheet: L.paint(0xe9e3d3), blanket: L.paint(0x8c2f2a),
       rug: L.paint(0x7a4a2a), tin: L.steel(0x9da3a8), jar: L.paint(0xc9b27a), metal: L.steel(0xa0a4a8),
     };
     const grp = F.finish(mats, { glass: false, rug: false, chink: false });
@@ -1022,7 +1028,7 @@
     F.box("wood", 0, 2.05, D + 0.05, 0.5, 0.45, 0.18);
     F.solid(-W / 2 - 0.3, W / 2 + 0.3, 0, D + 0.2, 0, H);
     const mats = { stone: L.conc(0x8f877c), wood: L.wood(0x5a3e26), soot: L.paint(0x191512), iron: L.paint(0x2a2a2a),
-      log: L.wood(0x5e4128), ember: L.glow(0xff7a2a, 0.9), brass: L.paint(0x9a7a3a) };
+      log: L.wood(0x5e4128), ember: L.glow(0xff7a2a, 0.9, true), brass: L.paint(0x9a7a3a) };
     const grp = F.finish(mats, { ember: false });
     return { group: grp, frame: F, front: F.wp(0, 0, 1.6) };
   }

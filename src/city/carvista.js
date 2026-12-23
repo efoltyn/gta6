@@ -26,7 +26,7 @@
     if (trim) set.dark = trim; if (!set.dark) set.dark = set.rubber; return set;
   }
   // ten summers: the plastic over the lamps has gone a little yellow and a little blind
-  function pane() { const m = new THREE.MeshLambertMaterial({ color: 0xcfc9a8, transparent: true, opacity: 0.20, depthWrite: false }); m.name = "vista-pane"; m._shared = true; return m; }
+  function pane() { const m = new THREE.MeshLambertMaterial({ color: 0xcfc9a8, transparent: true, opacity: 0.20, depthWrite: false }); m.name = "vista-pane"; m._shared = m._lampGlass = true; return m; }
 
   const G = [[0.300, 0.612], [0.318, 0.660], [0.288, 0.708]];                 // half the grille's outline, from below
   const L = (w) => [[0.350, 0.606], [w - 0.022, 0.612], [w - 0.030, 0.690], [0.430, 0.719], [0.356, 0.713]];

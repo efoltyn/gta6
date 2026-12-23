@@ -1616,6 +1616,12 @@
         label: function (d) { return "Fit the " + CBZ.cityHomeDoor.offer(d).toLowerCase(); },
         onSelect: function (d) { CBZ.cityHomeDoor.fit(d); },
       }, {
+        // the light in the room you stand in, by its door (city/household.js)
+        id: "unit-door-light", slot: "k",
+        canShow: function (d, ctx) { const H = CBZ.household, P = ctx && ctx.pos ? ctx.pos : (CBZ.player && CBZ.player.pos); return !!(d && d.b && H && H.switchable && !(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)) && H.switchable(d.b, P)); },
+        label: function (d) { const f = CBZ.household.switchable(d.b, CBZ.player && CBZ.player.pos); return f && CBZ.household.flatLit(f) ? "Light off" : "Light on"; },
+        onSelect: function (d) { CBZ.household.flip(d.b, CBZ.player && CBZ.player.pos); },
+      }, {
         // the men outside want to know something (city/motelcaller.js)
         id: "unit-door-tell", slot: "i", bad: true,
         canShow: function (d) { return !!(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)); },
@@ -10276,7 +10282,7 @@
     for (let k = 0; k < SCAN; k++) {
       const lot = pool[(robScan + k) % pool.length];
       const b = lot && lot.building;
-      if (!b || !b.door || lot.demolished || !b.localDoor) continue;
+      if (!b || !b.door || lot.demolished || !b.localDoor || CBZ.shopNight && CBZ.shopNight.shut(lot)) continue;
       const dx = b.door.x - P.pos.x, dz = b.door.z - P.pos.z, d2 = dx * dx + dz * dz;
       // near enough to walk into, far enough that nobody watches them arrive
       if (d2 < 55 * 55 || d2 > 150 * 150) continue;

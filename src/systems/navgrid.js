@@ -349,9 +349,9 @@
       if (fx1 - fx0 === COARSE && fz1 - fz0 === COARSE) {
         let shut = 0;
         for (let fz = fz0; fz < fz1; fz++) { const q = fz * N + fx0; shut += (buf[q] ? 1 : 0) + (buf[q + 1] ? 1 : 0) + (buf[q + 2] ? 1 : 0) + (buf[q + 3] ? 1 : 0); }
-        if (!shut) {
+        if (!shut) {                                   // (2: wholly open, planPieces crosses it without a look at its squares)
           for (let fz = fz0; fz < fz1; fz++) { const q = fz * N + fx0; comp[q] = comp[q + 1] = comp[q + 2] = comp[q + 3] = 0; }
-          rep[c * 4] = COARSE + 1; sCoarse[c] = 0; continue;
+          rep[c * 4] = COARSE + 1; sCoarse[c] = 2; continue;
         }
         if (shut === COARSE * COARSE) { sCoarse[c] = 1; continue; }
       }
@@ -538,7 +538,7 @@
     }
     return dir[b] * 64 + (id & 63);
   }
-  let heapId = null, heapScore = null, heapN = 0;
+  let heapId = null, heapScore = null, heapN = 0, popS = 0;     // (popS: the score of what was popped last)
 
   function heapPush(id, score) {
     let i = heapN++;
@@ -554,7 +554,7 @@
     heapId[i] = id; heapScore[i] = score;
   }
   function heapPop() {
-    const top = heapId[0];
+    const top = heapId[0]; popS = heapScore[0];
     const tailId = heapId[--heapN], tailS = heapScore[heapN];
     if (heapN) {
       let i = 0;
@@ -636,35 +636,86 @@
     const j = f % nx, k = (f / nx) | 0;
     return (((k / COARSE) | 0) * cnx + ((j / COARSE) | 0)) * 4 + ccomp[f];
   }
-  function planPieces(from, to, t0) {
-    const sF = nearestFree(from.x, from.z, 14, true), gF = nearestFree(to.x, to.z, 14);
-    if (sF < 0 || gF < 0) { planFails++; return null; }
-    const start = pieceOf(sF), goal = pieceOf(gF);
-    if (start === goal) return undefined;
+  /* THE WALK OVER PIECES, by itself: planPieces takes its ways from it, and a near
+     search on the fine grid the lane it stays in (planCore). Leaves the parents in the
+     scratch and says in `PS` how it ended. */
+  const PS = { found: false, dry: false, end: 0, bestH: 0, nodes: 0, sealed: false };
+  /* A PLACE NOBODY CAN GET TO: a locked yard, a room with no door, a roof. The search
+     looked at everything there is from HIS side before it knew (twelve thousand pieces, 20 ms
+     on the Mac and more than a whole picture on a phone, 2026-12-22). Such places are small,
+     so they are looked at from THEIR side first: when the goal's surroundings run dry within
+     SHUT_IN pieces and he is not in them, there is no way, and the search is over once it
+     has come no nearer for NO_NEARER pieces. */
+  const SHUT_IN = 160, NO_NEARER = 260;
+  const _sq = new Int32Array(SHUT_IN + 40), _ss = new Set();
+  function shutIn(goal, start) {
     const CN = cnx, N = nx;
+    let qh = 0, qt = 0; _ss.clear(); _ss.add(goal); _sq[qt++] = goal;
+    while (qh < qt) {
+      if (qt >= SHUT_IN) return false;
+      const cur = _sq[qh++], c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0;
+      for (let d = 0; d < 12; d += 3) {                                   // (a corner to corner step needs both its sides, so the four sides say it all)
+        const dj = DIRS[d], dk = DIRS[d + 1], nj = cj + dj, nk = ck + dk;
+        if (nj < 0 || nj >= CN || nk < 0 || nk >= CN) return false;       // (it goes on past the window: nobody knows)
+        const nc = nk * CN + nj;
+        if (coarse[nc] === 1) continue;
+        for (let t = 0; t < COARSE; t++) {
+          const x = dj ? (dj > 0 ? cj * COARSE + COARSE - 1 : cj * COARSE) : cj * COARSE + t, z = dj ? ck * COARSE + t : (dk > 0 ? ck * COARSE + COARSE - 1 : ck * COARSE);
+          if (x >= N || z >= N || x + dj >= N || z + dk >= N) continue;
+          const a = z * N + x, b = (z + dk) * N + x + dj;
+          if (blocked[a] || ccomp[a] !== q || blocked[b]) continue;
+          const n = nc * 4 + ccomp[b];
+          if (n === start) return false;
+          if (_ss.has(n) || qt >= _sq.length) continue;
+          _ss.add(n); _sq[qt++] = n;
+        }
+      }
+    }
+    return true;
+  }
+  function pieceSearch(start, goal) {
+    const CN = cnx, N = nx;
+    const shut = shutIn(goal, start);
     fresh();
     const gc = goal >> 2, gj = gc % CN, gk = (gc / CN) | 0;
     { const s = at(start); vG[s] = 0; vFrom[s] = -1; }
     heapPush(start, 0);
-    let nodes = 0, found = false, bestNode = start;
+    let nodes = 0, found = false, bestNode = start, bestAt = 0;
     let bestH = Math.hypot(gj - ((start >> 2) % CN), gk - (((start >> 2) / CN) | 0));
     const open = (x, z) => x >= 0 && z >= 0 && x < N && z < N && !blocked[z * N + x];
     while (heapN) {
       const cur = heapPop();
       if (cur === goal) { found = true; bestNode = goal; break; }
-      if (++nodes > NODE_BUDGET) break;
       const c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, base = vG[at(cur)];
       const h = Math.hypot(gj - cj, gk - ck);
-      if (h < bestH) { bestH = h; bestNode = cur; }
+      if (popS > base + h * CSTEP * HEUR_W + 1e-3) continue;              // (reached again by a shorter way since: it has had its turn)
+      if (++nodes > NODE_BUDGET) break;
+      if (h < bestH) { bestH = h; bestNode = cur; bestAt = nodes; }
+      if (shut && nodes - bestAt > NO_NEARER) break;
+      const whole = coarse[c] === 2;
       for (let d = 0; d < DIRS.length; d += 3) {
         const dj = DIRS[d], dk = DIRS[d + 1];
         const nj = cj + dj, nk = ck + dk;
         if (nj < 0 || nj >= CN || nk < 0 || nk >= CN) continue;
         const nc = nk * CN + nj;
-        if (coarse[nc]) continue;
+        if (coarse[nc] === 1) continue;
+        const xa = dj > 0 ? cj * COARSE + COARSE - 1 : cj * COARSE, za = dk > 0 ? ck * COARSE + COARSE - 1 : ck * COARSE;
+        if (whole && coarse[nc] === 2) {
+          // OPEN GROUND TO OPEN GROUND (most of a street): one piece to one piece, over the same squares as below
+          let a, b;
+          if (dj && dk) {
+            if (blocked[za * N + xa + dj] || blocked[(za + dk) * N + xa]) continue;
+            a = za * N + xa; b = (za + dk) * N + xa + dj;
+          } else if (dj) { a = (ck * COARSE + 2) * N + xa; b = a + dj; }
+          else { a = za * N + cj * COARSE + 2; b = a + dk * N; }
+          const next = base + DIRS[d + 2] * CSTEP, s = at(nc * 4);
+          if (next >= vG[s]) continue;
+          vG[s] = next; vFrom[s] = cur; vOut[s] = a; vIn[s] = b;
+          heapPush(nc * 4, next + Math.hypot(gj - nj, gk - nk) * CSTEP * HEUR_W);
+          continue;
+        }
         let m = 0;
         _ca.fill(-1);
-        const xa = dj > 0 ? cj * COARSE + COARSE - 1 : cj * COARSE, za = dk > 0 ? ck * COARSE + COARSE - 1 : ck * COARSE;
         if (dj && dk) {
           // corner to corner, no cutting between two blocked cells
           if (open(xa, za) && ccomp[za * N + xa] === q && open(xa + dj, za + dk) && open(xa + dj, za) && open(xa, za + dk)) {
@@ -698,12 +749,63 @@
         }
       }
     }
+    PS.found = found; PS.dry = shut || heapN === 0; PS.end = found ? goal : bestNode; PS.bestH = bestH; PS.nodes = nodes;
+  }
+  // the coarse cells a walk over pieces from one square to another goes through, and those round them (planCore)
+  let _lane = null, laneN = 0;
+  function laneOf(from, to) {
+    if (!coarse || !ccomp) return false;
+    const a = pieceOf(from), b = pieceOf(to);
+    if (a === b) return false;
+    pieceSearch(a, b);
+    if (!_lane || _lane.length !== cnx * cnz) { _lane = new Uint16Array(cnx * cnz); laneN = 0; }
+    if (++laneN > 65535) { _lane.fill(0); laneN = 1; }
+    for (let n = PS.end; n >= 0; n = vFrom[at(n)]) {
+      const c = n >> 2, j = c % cnx, k = (c / cnx) | 0;
+      for (let q = Math.max(0, k - 1), q1 = Math.min(cnz - 1, k + 1); q <= q1; q++)
+        for (let p = Math.max(0, j - 1), p1 = Math.min(cnx - 1, j + 1); p <= p1; p++) _lane[q * cnx + p] = laneN;
+      if (n === a) break;
+    }
+    return true;
+  }
+  /* The same question square by square, with the doors he may not open for walls: pieces
+     know no doors. Asked when the lane of a near way did not hold: is the room he wants
+     locked to him (up to 1,800 squares, 288 m2)? Then the search ends at the door. */
+  const ROOM = 1800, NO_NEARER_SQ = 900;
+  let _rq = null;
+  function lockedIn(goal, start) {
+    if (!_rq) _rq = new Int32Array(ROOM + 4);
+    const N = nx; let qh = 0, qt = 0; fresh(); vG[at(goal)] = 0; _rq[qt++] = goal;
+    while (qh < qt) {
+      if (qt >= ROOM) return false;
+      const id = _rq[qh++], x = id % N, z = (id / N) | 0;
+      if (x === 0 || z === 0 || x === N - 1 || z === nz - 1) return false;
+      for (let q = 0; q < 4; q++) {
+        const n = q === 0 ? id - 1 : q === 1 ? id + 1 : q === 2 ? id - N : id + N;
+        if (blocked[n]) continue;
+        const s = at(n);
+        if (vG[s] === 0) continue;
+        if (dgrid && dgrid[n] && !doorOk(dgrid[n])) continue;
+        if (n === start) return false;
+        vG[s] = 0; _rq[qt++] = n;
+        if (qt >= ROOM) return false;
+      }
+    }
+    return true;
+  }
+  function planPieces(from, to, t0) {
+    const sF = nearestFree(from.x, from.z, 14, true), gF = nearestFree(to.x, to.z, 14);
+    if (sF < 0 || gF < 0) { planFails++; return null; }
+    const start = pieceOf(sF), goal = pieceOf(gF);
+    if (start === goal) return undefined;
+    pieceSearch(start, goal);
+    const found = PS.found, bestH = PS.bestH, bestNode = PS.end, nodes = PS.nodes;
     lastNodes = nodes;
     lastPlanMs = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
-    const end = found ? goal : bestNode;
+    const end = bestNode;
     const rp = (n) => { const r = repOf(n), f = r >= 0 ? r : sF; return { x: cx(f % nx), z: cz((f / nx) | 0) }; };
     const bp = rp(bestNode);
-    const sealed = !found && (heapN === 0 || (bestH * CSTEP < 2.5 && lineBlocked(bp.x, bp.z, to.x, to.z, 0)));
+    const sealed = !found && (PS.dry || (bestH * CSTEP < 2.5 && lineBlocked(bp.x, bp.z, to.x, to.z, 0)));
     if (!found) {
       if (end === start || bestH * CSTEP < 1.2) {
         if (sealed) {
@@ -801,24 +903,35 @@
     }
     let portalOf = null;
 
-    fresh();
+    /* THE PIECES FIRST, THE SQUARES IN THEIR LANE. A way of twenty metres round two houses
+       looked at 3,258 squares on average (own bench, 2026-12-22), most of them in yards and
+       rooms that lead nowhere; to a place that is shut in it looked at twelve thousand. The
+       pieces find the lane in a tenth of that, and the squares are searched in it and one
+       coarse cell to each side: the same fine way, or as good as. Where the lane holds none
+       (a door on it he may not open; a fifth piece in a cell counts with the fourth) it is
+       searched without one, as before. */
+    let inLane = !pMap && laneOf(start, goal), dry = inLane && PS.dry && !PS.found;
     const gx1 = goal % gn, gz1 = (goal / gn) | 0;
+    let nodes = 0, found = false, bestAt = 0, locked = false;
+    let bestNode = start, bestH = Math.hypot(gx1 - (start % gn), gz1 - ((start / gn) | 0));
+    search: for (;;) {
+    fresh();
     { const s = at(start); vG[s] = 0; vFrom[s] = -1; }
     heapPush(start, 0);
-    let nodes = 0, found = false;
-    let bestNode = start, bestH = Math.hypot(gx1 - (start % gn), gz1 - ((start / gn) | 0));
     while (heapN) {
       const cur = heapPop();
       if (cur === goal) { found = true; bestNode = goal; break; }
-      if (++nodes > NODE_BUDGET) break;
       const j = cur % gn, k = (cur / gn) | 0, base = vG[at(cur)];
       const h = Math.hypot(gx1 - j, gz1 - k);
-      if (h < bestH) { bestH = h; bestNode = cur; }
+      if (popS > base + h * gs * HEUR_W + 1e-3) continue;                  // (reached again by a shorter way since: it has had its turn)
+      if (++nodes > NODE_BUDGET) break;
+      if (h < bestH) { bestH = h; bestNode = cur; bestAt = nodes; }
+      if (locked && nodes - bestAt > NO_NEARER_SQ) break;
       for (let d = 0; d < DIRS.length; d += 3) {
         const a = j + DIRS[d], b = k + DIRS[d + 1];
         if (a < 0 || a >= gn || b < 0 || b >= gn) continue;
         const ni = b * gn + a;
-        if (g[ni]) continue;
+        if (g[ni] || (inLane && _lane[((b / COARSE) | 0) * cnx + ((a / COARSE) | 0)] !== laneN)) continue;
         if (dgrid && dgrid[ni] && !doorOk(dgrid[ni])) continue;   // a door he may not open
         // no cutting a corner between two walls — a body cannot pass diagonally
         // through a doorjamb, and a route that says it can is a route that grinds
@@ -843,6 +956,9 @@
         }
       }
     }
+    if (found || !inLane || (dry && bestH <= PS.bestH * COARSE + COARSE)) break search;
+    inLane = false; dry = locked = lockedIn(goal, start); nodes = bestAt = 0; bestNode = start; bestH = Math.hypot(gx1 - (start % gn), gz1 - ((start / gn) | 0));
+    }
     lastNodes = nodes;
     lastPlanMs = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
     const end = found ? goal : bestNode;
@@ -855,7 +971,7 @@
        (measured 23:00: three men, 9 s each, at locked cell fronts). A best
        cell that close with no line to the goal is a door that is shut. */
     const bestX = ctrX(bestNode), bestZ = ctrZ(bestNode);
-    const sealed = !found && (heapN === 0
+    const sealed = !found && (dry || heapN === 0
       || (bestH * gs < 2.5 && lineBlocked(bestX, bestZ, to.x, to.z, 0)));
     if (!found) {
       // a partial walk is not a failed plan — it is the honest answer to a

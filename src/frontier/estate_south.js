@@ -214,7 +214,7 @@
     F.ribbon?.(A.root,[{pts:way.map(p=>[p.x,p.z]),half:3.3,land:1,fade0:2,fade1:3}],"avenue",1);
     {const k=new O.Frame(A.root,0,0,0,0),a=way[3];for(const s of [-1,1]){const x=a.x+s*5,z=a.z+2,y=F.height(x,z);k.box("white",x,y+1.1,z,1,2.2,1);k.box("cap",x,y+2.28,z,1.25,.16,1.25);k.solid(x-.5,x+.5,z-.5,z+.5,y,y+2.3);}F.finishPaint(k,{white:M.white,cap:M.cap},{});F.board?.(A,"PRIVATE",.86,.3,a.x+5,F.height(a.x+5,a.z+2)+1.6,a.z+1.48,Math.PI,"#dcd6c8","#2a2c2e");F.lightAt?.(A,a.x+3,3,a.z,0);}
     // what stands in the bays, nose out; and the men's truck by their door
-    if(F.parked){const q=P.garage;[["Vitesse Millenne",0x1c2a3a],["Falcone Tempesta",0x8f1f1c],["Adler Kanzler",0x14161a],["Bison Eldorado",0xd8cfae],["Falcone Rondine",0x4e6a5a]].forEach((c,i)=>F.parked.push({x:X+q.x-q.w/2+.3+(i+.5)*(q.w-.6)/5,z:Z+q.z-.2,face:Math.PI,model:c[0],color:c[1],A,car:null,renner:i+1,when:i===2?()=>!P.now().away:null}));F.parked.push({x:X+30.5,z:Z-1,face:0,model:"Voltra Colossus",color:0x1d2022,A,car:null});}
+    if(F.parked){const q=P.garage;[["Vitesse Millenne",0x1c2a3a],["Falcone Tempesta",0x8f1f1c],["Adler Kanzler",0x14161a],["Falcone Lido",0xd8cfae],["Falcone Rondine",0x4e6a5a]].forEach((c,i)=>F.parked.push({x:X+q.x-q.w/2+.3+(i+.5)*(q.w-.6)/5,z:Z+q.z-.2,face:Math.PI,model:c[0],color:c[1],A,car:null,renner:i+1,when:i===2?()=>!P.now().away:null}));F.parked.push({x:X+30.5,z:Z-1,face:0,model:"Voltra Colossus",color:0x1d2022,A,car:null});}
     if(F.parked)F.parked.push({x:X-73.4-P.landing.len*.55,z:Z+P.landing.z+3.1,face:Math.PI/2,model:"Speedboat",A,car:null,wet:true});
     lights(A,S,way);
     F.rennerLife?.(S);

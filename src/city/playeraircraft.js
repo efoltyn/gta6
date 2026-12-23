@@ -898,6 +898,7 @@
       cameraUp: Math.max(10, Math.min(15, foot * 0.42)),
       cameraAhead: Math.max(6, Math.min(18, foot * 0.5)),
     } : null); if (!craft) return null;
+    if (rec.left != null && rec.left < 1) craft.hp = craft.maxHp * Math.max(0.2, rec.left);      // (shot up when you left it: it has not healed meanwhile)
     // a reused military group has no builder muzzle — pin one to the model's
     // visual nose (respecting its yaw offset) so missiles leave the airframe,
     // not its centroid. An unarmed craft fires nothing, and an airframes.js
