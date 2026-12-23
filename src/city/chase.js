@@ -261,6 +261,7 @@
     if (how === "gone" && p) { p.cash = Math.max(0, (p.cash | 0) - onHim(run)); p._rkLoot = 0; }      // spent, stashed, over the county line
     if (how === "law") { p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(run.lot, run.loot); }
     if (run.gang && how === "home") { run.gang.treasury = Math.min(8000, (run.gang.treasury || 0) + run.loot); p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; }
+    if (how === "law" && run.helped && run.entry) run.entry._helped = true;
     if (run.loot > 0 && CBZ.cityRacketChaseOver) { try { CBZ.cityRacketChaseOver(run.lot, how, run.loot, p, run.entry); } catch (e) {} }
     if (run.mine && (how === "gone" || how === "home" || how === "law") && CBZ.fullMap && CBZ.fullMap.clearWaypoint && run.pin && (!CBZ.fullMap.waypoint || CBZ.fullMap.waypoint("city") === run.pin)) { try { CBZ.fullMap.clearWaypoint("city"); } catch (e) {} }
   }
@@ -329,7 +330,7 @@
   const MEN = [];
   const label = function (m) { return m.name || "Your man"; };
   function tell(m, line, secs) { if (CBZ.city && CBZ.city.note) CBZ.city.note(line, secs || 3, { from: label(m) }); }
-  function tailed(run) { const q = run.ped.pos; return MEN.some(function (m) { return m.run === run && m.ph !== "home" && !m.ped.dead && hyp(m.ped.pos.x, m.ped.pos.z, q.x, q.z) < 70; }); }
+  function tailed(run) { const q = run.ped.pos; if (run.all - (run.lawAt == null ? -9 : run.lawAt) < 4) return true; return MEN.some(function (m) { return m.run === run && m.ph !== "home" && !m.ped.dead && hyp(m.ped.pos.x, m.ped.pos.z, q.x, q.z) < 70; }); }
   function send(ped, list) {
     const run = RUNS.filter(function (r) { return r.ped === ped; })[0]; if (!run) return 0;
     let n = 0;
@@ -445,6 +446,7 @@
     }
     if (run.all > T.MAX_T && run.phase !== "corner") return end(run, "gone");
     // the law has him: what he had on him goes back where it came from
+    if (run.phase === "corner" && run.loot > 0) run.helped = true;
     if (p.restraint || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(p))) return end(run, run.loot > 0 ? "law" : "stopped");
 
     // (he is where his car is: his own place was brought along only on the frames somebody could see it, and the pin and
@@ -523,6 +525,12 @@
       if ((run.pace = (run.pace || 0) + dt) >= 0.5) { const w = run.was || p.pos, gone = hyp(p.pos.x, p.pos.z, w.x, w.z); run.stuck = gone > 0.3 * run.pace ? 0 : (run.stuck || 0) + run.pace; run.was = { x: p.pos.x, z: p.pos.z }; run.pace = 0; }
       if (run.stuck > 2.5) { run.stuck = 0; run.tries = (run.tries | 0) + 1; run.plan = away(run); if (d < 14 || run.tries > 4) return corner(run); }
       if (d < T.CORNER_R && run.breath < 1.5 && you && !you.driving) return corner(run);
+      // an officer at his elbow: he gives up to him as he would to you (they ran beside him shouting, and he ran on)
+      if ((run.copT = (run.copT || 0) - dt) <= 0) {
+        run.copT = 0.3; let near = null;
+        for (const c of CBZ.cityCops || []) if (c && !c.dead && c.pos && c.npcTarget === p) { const q = hyp(c.pos.x, c.pos.z, p.pos.x, p.pos.z); if (q < 60) run.lawAt = run.all; if (q < 26) run.chased = 0.5; if (q < 3.4) near = c; }
+        if (near && (run.breath < 6 || (run.byCop = (run.byCop || 0) + 1) > 4)) return corner(run, near);
+      }
       return;
     }
 
@@ -660,6 +668,9 @@
     start: start, send: send, men: function () { return MEN.slice(); }, live: function () { return RUNS.slice(); }, near: near, tune: T,
     recovered: function () { return WON.slice(); },
     toCar: toCar,
+    // where he was last seen running to, while he is about; and the man you have standing there with his hands up
+    last: function (p) { const r = RUNS.filter(function (q) { return q.ped === p; })[0]; return r ? { x: r.last.x, z: r.last.z } : null; },
+    holding: function () { return RUNS.filter(function (r) { return r.phase === "corner" && !r.fights && (!r.who || r.who === PA()) && dist(r) < 12; })[0] || null; },
     owes: function (lot) { const w = WON.filter(function (q) { return q.lot === lot; })[0]; return w ? w.amt : 0; },
     giveBack: function (lot) {
       const i = WON.findIndex(function (q) { return q.lot === lot; });

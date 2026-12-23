@@ -821,6 +821,7 @@
     if (CBZ.isSittingPresident && CBZ.isSittingPresident()) return;   // police do not gun-stop the sitting President
     const P = CBZ.player;
     if (!openCarry() || (g.wanted | 0) >= 1 || P.driving || P.dead || g.busted) return;
+    if (CBZ.cityThief && CBZ.cityThief.holding && CBZ.cityThief.holding()) return;      // (his gun is on the man they are looking for: they come for that one)
     if (g.cityMenuOpen) return;
     if (copGraceT > 0 || (g.invuln || 0) > 0) return;   // fresh off a respawn / release
     gunStopScanT -= dt;
@@ -2374,6 +2375,67 @@
     return true;
   };
 
+  /* SOMEBODY RANG THE POLICE (city/keepers.js, a shop robbed by another man). It was a word to the ledger and nothing
+     else: the man was wanted, and unless an officer stood within sixty metres of him nobody ever came to the shop.
+     A call is somebody sent: the nearest car with its crew and nothing on, bar and siren, to the door; whoever of
+     the beat is near enough, at a run; and with neither, a man out of the station. They ask which way he went and go
+     and look; he is on the radio, so whoever meets him knows him.
+       CBZ.cityPoliceCall({ x, z, ped, lot, last: () => ({x, z}) }) -> the call | null */
+  const CALLS = [];
+  CBZ.cityPoliceCall = function (o) {
+    if (!o || !econ() || !(o.x === o.x) || CBZ.net && CBZ.net.noSim && CBZ.net.noSim() || CBZ.regimes && CBZ.regimes.policeAllowed && !CBZ.regimes.policeAllowed()) return null;
+    if (o.ped && LAW.radio) LAW.radio(o.ped);
+    for (const q of CALLS) if (Math.hypot(q.x - o.x, q.z - o.z) < 25) return q;
+    if (CALLS.length >= 2) return null;
+    const call = { x: o.x, z: o.z, ped: o.ped || null, lot: o.lot || null, last: o.last || null, t: 0, men: [], unit: null, asked: false };
+    let unit = null, ud = 420;
+    for (const c of _patrolCars) { if (!c || c.dead || c.player || c._unitResp || c._pursuit || crewIn(c) <= 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < ud) { ud = d; unit = c; } }
+    const L = [];
+    if (!((g.wanted | 0) >= 2)) for (const c of CBZ.cityCops) { if (!c || c.dead || !c.ambient || c.swat || c.giveUp || c.npcTarget || c.curTarget || c.gunstop || c._call || c._duty || c._post || c._custodyJob || c.searchT > 0) continue; const d = Math.hypot(c.pos.x - o.x, c.pos.z - o.z); if (d < 150) L.push([d, c]); }
+    L.sort(function (a, b) { return a[0] - b[0]; });
+    for (const q of L.slice(0, unit ? 1 : 2)) { q[1]._call = call; q[1]._callWay = null; call.men.push(q[1]); }
+    if (unit) { call.unit = unit; unitCall(unit, call); }
+    else if (!L.length) { const c = spawnCop(false, false); if (c && c.pos) { c._call = call; c._callWay = null; call.men.push(c); } }
+    if (!call.unit && !call.men.length) return null;
+    CALLS.push(call);
+    return call;
+  };
+  function tickCalls(dt) {
+    for (let i = CALLS.length - 1; i >= 0; i--) {
+      const q = CALLS[i]; q.t += dt;
+      const on = q.men.some(function (c) { return !c.dead && c._call === q; }) || !!(q.unit && q.unit._unitResp && q.unit._unitResp.call === q);
+      if (!on || q.t > 240) { for (const c of q.men) if (c._call === q) c._call = null; CALLS.splice(i, 1); }
+    }
+  }
+  // an officer on his way to it, and at it. -> true: that is what he does this frame
+  function onCall(c, dt, near) {
+    const q = c._call, dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz);
+    if (d > 3.2 && !c._callAt) {
+      // (by the streets, as anybody walks: a straight line went through the houses in between)
+      let W = c._callWay;
+      if (!W) { const A = arenaW(); W = c._callWay = A && CBZ.cityByCorners && d > 14 ? CBZ.cityByCorners(c.pos.x, c.pos.z, { x: q.x, z: q.z }, A) : [{ x: q.x, z: q.z }]; }
+      while (W.length > 1 && Math.hypot(W[0].x - c.pos.x, W[0].z - c.pos.z) < 2.4) W.shift();
+      stepTo(c, W[0].x - c.pos.x, W[0].z - c.pos.z, Math.min(5, c.baseSpeed * 1.05), dt, near);
+      return true;
+    }
+    c._callAt = (c._callAt || 0) + dt;
+    const v = q.lot && q.lot.building && q.lot.building.vendor;
+    if (v && !v.dead) standIdle(c, Math.atan2(v.pos.x - c.pos.x, v.pos.z - c.pos.z), dt, near); else standIdle(c, c.group.rotation.y, dt, near);
+    if (!q.asked && c._callAt > 0.8) {
+      q.asked = true; copBark(c, ["Which way did he go?", "What did he look like? Which way?", "Everybody all right in here?"]);
+      if (v && !v.dead && !v.surrender && CBZ.citySay) { const l = q.last && q.last(); setTimeoutCall(v, l); }
+    }
+    if (c._callAt > 5) {
+      const l = q.last && q.last(), p = q.ped; c._call = null; c._callAt = 0; c._callWay = null;
+      if (l && p && !p.dead && !p.restraint && (p.npcWanted | 0) >= 1 && Math.hypot(l.x - c.pos.x, l.z - c.pos.z) < 220) goSearch(c, { x: l.x, z: l.z });
+    }
+    return true;
+  }
+  function setTimeoutCall(v, l) {
+    if (l && l.x != null) { v.posePoint = 1.6; v._pointAt = { x: l.x, z: l.z }; if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(v, l.x, l.z, 1.6); }
+    try { CBZ.citySay(v, l ? "That way! He's got my money." : "He's long gone.", null, { secs: 2.6, force: true }); } catch (e) {}
+  }
+
   function offenderCount() { let n = 0; for (const p of CBZ.cityPeds) if (!p.dead && (p.npcWanted | 0) >= 1) n++; return n; }
 
   // damage a cop; killing one spikes player heat + drops the cop's gun
@@ -2962,7 +3024,7 @@
     } else if (have > total) {
       // retire surplus non-ambient cops when the heat is gone (never a cop who's
       // mid gun-stop or posted at a wall — let those resolve/tear down first)
-      for (const c of CBZ.cityCops) if (!c.dead && !c.ambient && !c.npcTarget && !c.gunstop && !c._post && stars === 0) { c.giveUp = true; break; }
+      for (const c of CBZ.cityCops) if (!c.dead && !c.ambient && !c.npcTarget && !c.gunstop && !c._post && !c._call && !(c.searchT > 0) && stars === 0) { c.giveUp = true; break; }
     }
 
     // ---- vehicle responses to a DRIVING suspect (3★ PIT + 3★ roadblocks) ----
@@ -3234,6 +3296,15 @@
     if (pc && r.seen && (g.wanted | 0) >= 1) { if (r.phase !== "pursue") unitPursue(car, pc); }
     else if (r.phase !== "stop") unitStop(car);
   }
+  // to a place somebody rang from: by the streets, bar and siren, and the crew gets out at the door
+  function unitCall(car, call) {
+    if (car._unitResp) return;
+    car._unitResp = { phase: "call", call: call, t: 0, flashT: (car._rbBar && car._rbBar.phase) ? 0.12 : 0, seen: false, at: { x: call.x, z: call.z }, crew: [], lane: false, shotHit: false, reactT: 0, unbuckleT: 0, exitQ: null, exiting: 0 };
+    _responding.push(car);
+    if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
+    if (CBZ.sfxAt) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
+    if (CBZ.cityRouteDrive) CBZ.cityRouteDrive(car, { mode: "goto", goalX: call.x, goalZ: call.z, topV: 19, offRoadTopV: 6, stopDist: 5, allowOffRoad: false });
+  }
   function unitPursue(car, tgt) {
     const r = car._unitResp;
     if (pursuers.indexOf(car) < 0) {
@@ -3383,6 +3454,7 @@
       cop.shootCD = Math.max(cop.shootCD || 0, 0.28 + rng() * 0.26);
       const hunt = r.seen && (g.wanted | 0) >= 1;
       if (hunt && CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(cop);
+      else if (r.call) { cop._call = r.call; cop._callWay = null; if (r.call.men.indexOf(cop) < 0) r.call.men.push(cop); }
       else if (r.at) goSearch(cop, r.at);
     }
     let alighted = false;
@@ -3445,6 +3517,13 @@
       if (!r || car.dead || car._exploded || car.player || CBZ.cityCars.indexOf(car) < 0) { if (car) unitStandDown(car); else _responding.splice(i, 1); continue; }
       r.t += dt;
       if (car._rbBar && CBZ.emergencyKit) { r.flashT += dt; CBZ.emergencyKit.flash(car._rbBar, r.flashT); }
+      if (r.phase === "call") {
+        const d = Math.hypot(car.pos.x - r.at.x, car.pos.z - r.at.z), w = r.was;
+        if (!w || Math.hypot(car.pos.x - w.x, car.pos.z - w.z) > 5) { r.was = { x: car.pos.x, z: car.pos.z }; r.stood = 0; } else r.stood = (r.stood || 0) + dt;
+        // there, or as near as the street lets it (or held up on the way: they get out and run the rest)
+        if (d < 17 || d < 60 && r.stood > 4 || r.t > 90) { car._routeDrive = null; if (d > 90) { unitStandDown(car); continue; } unitStop(car); r.lane = false; }
+        continue;
+      }
       if (r.phase === "pursue") {
         if (pursuers.indexOf(car) >= 0) continue;
         if (car._lostYou) { car._lostYou = false; unitStandDown(car); continue; }          // (four hundred metres behind: it has lost you)
@@ -3509,6 +3588,7 @@
     }
   }
   function unitsReset() {
+    CALLS.length = 0;
     for (let i = 0; i < _responding.length; i++) if (_responding[i]) _responding[i]._unitResp = null;
     _responding.length = 0; _unitList.length = 0;
   }
@@ -4556,6 +4636,8 @@
       // calm streets: after a few quiet seconds the sidearm goes back on the belt
       if (stars === 0 && !c.swat && c.armed) { c._calmT = (c._calmT || 0) + dt; if (c._calmT > 2.5) holsterGun(c); }
 
+      if (c._call) { if (stars >= 2) { c._call = null; c._callAt = 0; } else { onCall(c, dt, near); continue; } }
+
       // MOVE-ALONG duty: walk the scene (corpse / brawl / rough sleeper), say the
       // line, wave the block off, hold it a beat. Assigned by scanDuty — one
       // citywide at a time, 0★ only. Vagrants are shooed, never targeted.
@@ -4637,6 +4719,7 @@
     updateChopper(frameDt);
     updatePursuers(frameDt);
     updateUnits(frameDt);
+    tickCalls(frameDt);
     rbUpdate(frameDt);
     updateSwatVan(frameDt);
     updateGunStop(frameDt);

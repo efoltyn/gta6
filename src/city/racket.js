@@ -816,7 +816,9 @@
     }
     if (how === "law") {                                    // nobody's fault, and nobody's credit
       if (e) e.a = 1;
-      if (isPlayerSide(rec.gang) && rec.by === "player") note("The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
+      const env = isPlayerSide(rec.gang) ? Math.min(rec.gone || 0, loot) : 0; if (env > 0) { rec.gone = 0; const r = CBZ.cityTill.take(lot, { point: "safe", max: env, by: "racket" }); rec.owed += (r && r.taken) | 0; }      // (your envelope with it)
+      if (e && e._helped && isPlayerSide(rec.gang) && rec.by === "player") { rec.lost = 0; rec.trust = clamp(rec.trust + 0.14, 0, 1); rec.glad = Math.max(rec.glad || 0, 0.4); note("The police say you had him standing there when they came. That's what I pay for.", 3.6, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" }); }
+      else if (isPlayerSide(rec.gang) && rec.by === "player") note("The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
       return;
     }
     if (!isPlayerSide(rec.gang) || rec.by !== "player") return;
