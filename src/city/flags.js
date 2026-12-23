@@ -141,6 +141,7 @@
   // ============================================================
   const CUSTOM = Object.create(null);   // nation id -> design the President adopted
   const REGIME = Object.create(null);   // nation id -> REGIMES key
+  const OVER = Object.create(null);     // nation id -> whose flag flies there now (it has been conquered: src/frontier/realm.js)
   function h32(s) { s = String(s || ""); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function clone(d) { return JSON.parse(JSON.stringify(d)); }
   function hexStr(n) { return "#" + ("000000" + ((n >>> 0) & 0xffffff).toString(16)).slice(-6); }
@@ -175,6 +176,7 @@
   //             | "gang:<id>" | "city:<id>" | "regime:<key>"
   function designFor(id) {
     id = String(id || "republic");
+    if (OVER[id] && OVER[id] !== id && !OVER[OVER[id]]) return Object.assign(designFor(OVER[id]), { ratio: ratioOf(id) });
     const ci = id.indexOf(":");
     if (ci > 0) {
       const kind = id.slice(0, ci), rest = id.slice(ci + 1);
@@ -224,6 +226,7 @@
   // which nation stands at a world point (city/borders.js, the map's own
   // partition), the Republic at sea
   function nationAt(x, z) {
+    const R = CBZ.frontier && CBZ.frontier.realm; if (R) { const i = R.at(x, z); if (i >= 0) return R.id(i); }
     if (CBZ.countryAt) { try { const id = CBZ.countryAt(x, z); if (id) return id; } catch (e) {} }
     const P = CBZ.polity;
     if (P && P.of && P.countryOf) {
@@ -716,7 +719,8 @@
       case "takbir-border": if (M) takbirBorder(g, e, M); break;
       case "raised-rifle": raisedRifle(g, e, x, y, s); break;
       case "maple": maple(g, e, x, y, s); break;
-      default: star(g, x, y, s * 0.46, col);
+      // (a sign somebody else draws: src/frontier/realm.js)
+      default: if (CBZ.flagSigns && CBZ.flagSigns[e.kind]) CBZ.flagSigns[e.kind](g, e, x, y, s); else star(g, x, y, s * 0.46, col);
     }
   }
 
@@ -1733,6 +1737,12 @@
     return true;
   }
 
+  // whose flag flies over `id` now; null: its own again. Every pole, desk and car of it is painted anew
+  function setOver(id, by) {
+    id = String(id || ""); by = by && by !== id ? String(by) : null; if (!id || (OVER[id] || null) === by) return false;
+    if (by) OVER[id] = by; else delete OVER[id]; refresh(id); return true;
+  }
+
   // persist: stamped onto the city ledger before every commit/collect (the
   // polity's own pattern), hydrated back whenever that ledger changes
   function stamp() {
@@ -1932,7 +1942,7 @@
     designFor: designFor, nationAt: nationAt, home: home, ids: ids, ratioOf: ratioOf,
     paint: paint, dataURL: dataURL, material: material, texture: texture, bannerMaterial: bannerMaterial,
     pole: pole, staff: staff, banner: banner, hand: hand, car: car, flush: flush,
-    setCustom: setCustom, setRegime: setRegime, custom: function (id) { return CUSTOM[id] ? clone(CUSTOM[id]) : null; },
+    setCustom: setCustom, setRegime: setRegime, setOver: setOver, custom: function (id) { return CUSTOM[id] ? clone(CUSTOM[id]) : null; },
     regime: function (id) { return REGIME[id] || null; },
     designer: designer, tagged: function (t) { return (TAGS[t] || []).slice(); },
     audit: audit, tick: tick,

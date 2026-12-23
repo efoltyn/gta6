@@ -1931,6 +1931,9 @@
      again, as soon as you are not standing in it; twice at the most. */
   const lost = new Set();
   CBZ.streamLost = function (o) { const j = jobOf(o); if (!j || !j.fn || j.noFree || j.own || (j._mended || 0) > 1 || (j.state !== "built" && j.state !== "parked")) return false; lost.add(j); return true; };
+  /* LET GO OF, AND BUILT AGAIN, what a builder would make differently today (a house that has grown: src/frontier/seats.js). The
+     same way: when he is not standing in it. Whoever asks sees to it that nobody is looking. */
+  CBZ.streamAgain = function (j) { if (!j || !j.fn || j.own || (j.state !== "built" && j.state !== "parked")) return false; j._mended = 0; lost.add(j); return true; };
   function mend() {
     const P = CBZ.player && CBZ.player.pos;
     for (const j of lost) {
