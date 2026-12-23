@@ -49,6 +49,8 @@
     bottles(T){T.slats(PLA,PLB,.25);T.box(0xb79a5c,0,.12,0,W-.06,.16,D-.06);for(let i=0;i<5;i++)for(let j=0;j<3;j++){const x=-.2+i*.1,z=-.11+j*.11;T.can(i%2===j%2?0x9b7a22:0x6d5a1c,x,.24,z,.034,.14,6,.026,0,1);T.can(0x7c6a2a,x,.335,z,.018,.07,5,.012);}},
     keg(T){T.can(0x6d4a2c,0,.09,0,.15,.18,14,.185);T.can(0x6d4a2c,0,.275,0,.185,.18,14,.15);for(const [y,r] of [[.03,.158],[.12,.183],[.25,.183],[.34,.158]])T.can(0x26282a,0,y,0,r,.03,14);T.box(0xb3352a,0,.185,.185,.12,.11,.014);T.can(0x3a2a1c,0,.368,0,.13,.01,14);},
     carton(T){T.box(0xa98358,0,.17,0,.5,.34,.36);T.box(0xc9b48a,0,.17,0,.504,.344,.06);T.box(0xe9e4d4,.13,.2,.182,.14,.1,.004);},
+    // any of them from twenty-five metres off: a box, in the colour of the most of it
+    far(T){T.box(0xffffff,0,.17,0,W-.02,.34,D-.02);},
     // the end of a fuse, burning
     spark(T){for(let i=0;i<7;i++)T.box(i%2?0xffd27a:0xff8a2a,(H(i,1,3)-.5)*.13,TALL+.05+H(i,2,3)*.16,(H(i,3,3)-.5)*.13,.022,.022,.05,H(i,4,3)*6,0,H(i,5,3)*3);T.box(0xfff2c8,0,TALL+.03,0,.03,.06,.03);},
     // the strap over whatever stands in an open bed
@@ -61,23 +63,25 @@
     return q;
   }
   const put=(how,m,tone)=>{const q=im(how);if(q.n>=q.cap)return;q.m.setMatrixAt(q.n,m);q.m.setColorAt(q.n++,tone);};
-  const toneOf=(gd,k)=>{const t=(gd.id&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
+  const toneOf=(gd,k)=>{const t=gd.tone||(gd.id&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
+  const FAR={apples:0xa66a40,fish:0xa9bcc4,planks:0xb8925b,jars:0xb8843c,rounds:0xc49a50,scrap:0x6f5646,drum:0x2b527d,chest:0x454c32,bottles:0x9d8048,keg:0x5a4030,carton:0xa98358,case:0},FARD=phone?25:45,farTone=(gd,how)=>{const c=gd.id&&G[gd.id].tone||FAR[how]||0xb0a890;return col.setHex(c).multiplyScalar(gd.burnt?.25:1);};
   const howOf=gd=>gd.how||(gd.id&&G[gd.id].how)||"carton",shown=o=>{for(let q=o;q;q=q.parent)if(q.visible===false)return false;return true;};
   // where crate k stands on a stand's two pallets: two by two on each, then the next four
   const pile=(S,k,o)=>{const l=(k/8)|0,i=k%8,x=(i<4?-.7:.7)+((i%2)-.5)*.6,z=(((i%4)/2|0)-.5)*.44,j=(H(k,S.i,0xe2)-.5)*.09,c=Math.cos(S.ry),s=Math.sin(S.ry);o.x=S.x+x*c+z*s;o.z=S.z-x*s+z*c;o.y=S.y+.13+l*L.H;o.rot=S.ry+j;return o;};
   let drew=0;
   function draw(){
-    const cam=C.camera&&C.camera.position,p=me();if(!p)return;const cx=cam?cam.x:p.x,cz=cam?cam.z:p.z;for(const k in IM)IM[k].n=0;let any=0;
+    const cam=C.camera&&C.camera.position,p=me();if(!p)return;const cx=cam?cam.x:p.x,cz=cam?cam.z:p.z,e=C.camera&&C.camera.matrixWorld&&C.camera.matrixWorld.elements,lx=e?-e[8]:0,lz=e?-e[10]:0;for(const k in IM)IM[k].n=0;let any=0;const behind=(x,z,d)=>d>6&&(x-cx)*lx+(z-cz)*lz<-2.5;
     for(const b of L.all()){
       const gd=b.goods;if(!gd||!b.mesh||b.dead)continue;if(!b.carried&&Math.abs(b.x-cx)+Math.abs(b.z-cz)>NEAR*1.4&&!b.car)continue;const o=b.mesh;
-      if(!o.visible)continue;o.updateWorldMatrix(true,false);v0.setFromMatrixPosition(o.matrixWorld);if(hyp(v0.x-cx,v0.z-cz)>NEAR)continue;
+      if(!o.visible)continue;o.updateWorldMatrix(true,false);v0.setFromMatrixPosition(o.matrixWorld);const dd=hyp(v0.x-cx,v0.z-cz);if(dd>NEAR||behind(v0.x,v0.z,dd))continue;
       if(b.carried&&!shown(o)){                          // through your own eyes: the top of it, before you
         if(b.by||!C.camera)continue;const y=C.cam?C.cam.yaw:0;m0.compose(v0.set(cam.x-Math.sin(y)*.62,cam.y-.86,cam.z-Math.cos(y)*.62),q0.setFromAxisAngle(UP,y),one);put(howOf(gd),m0,toneOf(gd,b.x));any++;continue;}
+      if(dd>FARD&&!(gd.lit>0)){put("far",o.matrixWorld,farTone(gd,howOf(gd)));any++;continue;}
       put(howOf(gd),o.matrixWorld,toneOf(gd,parseInt(b.id.slice(3),10)||0));any++;
       if(gd.lit>0&&(gd.lit*14|0)%2){m1.copy(o.matrixWorld);put("spark",m1,col.setHex(0xffffff).multiplyScalar(1.6));}
       if(b.where==="trunk"&&b.car&&!b.fly&&b.car._bagCargo&&b.car._bagCargo.trunk&&b.car._bagCargo.trunk.kind==="bed")put("strap",/drum|keg/.test(howOf(gd))?m1.copy(o.matrixWorld).scale(thin):o.matrixWorld,col.setHex(0xffffff));
     }
-    const q={};for(const i in STANDS){const S=STANDS[i],d=hyp(S.x-cx,S.z-cz);if(d>NEAR)continue;const n=left(S),gd={id:S.id};for(let k=0;k<n;k++){pile(S,k,q);m0.compose(v0.set(q.x,q.y,q.z),q0.setFromAxisAngle(UP,q.rot),one);put(howOf(gd),m0,toneOf(gd,k+S.i*31));}any+=n;}
+    const q={};for(const i in STANDS){const S=STANDS[i],d=hyp(S.x-cx,S.z-cz);if(d>NEAR||behind(S.x,S.z,d))continue;const n=left(S),gd={id:S.id};for(let k=0;k<n;k++){pile(S,k,q);m0.compose(v0.set(q.x,q.y,q.z),q0.setFromAxisAngle(UP,q.rot),one);if(d>FARD)put("far",m0,farTone(gd,howOf(gd)));else put(howOf(gd),m0,toneOf(gd,k+S.i*31));}any+=n;}
     if(!any&&!drew)return;drew=any;for(const k in IM){const q=IM[k];if(!q.m)continue;q.m.count=q.n;q.m.visible=q.n>0;if(q.n){q.m.instanceMatrix.needsUpdate=true;q.m.instanceColor.needsUpdate=true;}}
   }
 
@@ -142,10 +146,13 @@
 
   // Juniper has streets of its own making: its board stands at the first clear corner by the crossing
   function first(){
-    // (on the pavement, both its posts, with its back to the houses: the first corner it was given had one of them in the gutter)
-    const q=F.places[0],A=C.city.arena,free=(x,z)=>!(A.lots||[]).some(l=>l&&l.w&&Math.abs(x-l.cx)<l.w/2+.4&&Math.abs(z-l.cz)<l.d/2+.4)&&!(C.colliders||[]).some(c=>x>c.minX-1.1&&x<c.maxX+1.1&&z>c.minZ-1.4&&z<c.maxZ+1.4&&!(c.y0>2)&&!(c.y1<.3));
-    const near=(A.roads||[]).filter(r=>r&&Math.abs(r.x-q[1])<400&&Math.abs(r.z-q[2])<400),road=(x,z,m)=>near.some(r=>{const w=(r.w||12)/2+m,l=(r.len||0)/2+m;return r.vertical?Math.abs(x-r.x)<w&&Math.abs(z-r.z)<l:Math.abs(z-r.z)<w&&Math.abs(x-r.x)<l;});
-    for(let n=0;n<26;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]])for(const o of [15.6,15,14.4,16.4,17.4,13.8]){const u=14+n*1.8,x=q[1]+a*o,z=q[2]+b*u;if(road(x,z-1,.55)||road(x,z+1,.55)||!free(x,z))continue;const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
+    /* (on the pavement, both its posts: the first corner it was given had one of them in the gutter. The footway there is two metres between
+       the kerb and the houses, so it stands along it in the half metre by the kerb, where the lamps and the bins are, and not at a crossing.
+       Four looks, each a little less particular than the one before: a town has a board) */
+    const q=F.places[0],A=C.city.arena,W=(C.colliders||[]).filter(c=>Math.abs((c.minX+c.maxX)/2-q[1])<90&&Math.abs((c.minZ+c.maxZ)/2-q[2])<90&&!(c.y0>2)&&!(c.y1<.3)),lots=(A.lots||[]).filter(l=>l&&l.w&&Math.abs(l.cx-q[1])<120&&Math.abs(l.cz-q[2])<120),near=(A.roads||[]).filter(r=>r&&Math.abs(r.x-q[1])<(r.vertical?60:400)&&Math.abs(r.z-q[2])<(r.vertical?400:60));
+    const road=(x,z,m)=>near.some(r=>{const w=(r.w||12)/2+m,l=(r.len||0)/2;return r.vertical?Math.abs(x-r.x)<w&&Math.abs(z-r.z)<l:Math.abs(z-r.z)<w&&Math.abs(x-r.x)<l;}),free=(x,z,a,b)=>!lots.some(l=>Math.abs(x-l.cx)<l.w/2+.1&&Math.abs(z-l.cz)<l.d/2+.1)&&!W.some(c=>x>c.minX-a&&x<c.maxX+a&&z>c.minZ-b&&z<c.maxZ+b);
+    const N=near.find(r=>r.vertical&&Math.abs(r.x-q[1])<4),edge=Math.max(11,((N&&N.w)||26)/2);
+    for(const [k,cz,ax,bz] of [[.12,5,.5,1.5],[.05,3.5,.35,1.2],[0,1.4,.25,1.05],[-9,0,.15,.6]])for(let n=0;n<30;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]])for(const o of [edge+.45,edge+.7,edge+1,edge+1.5,edge+2.4]){const u=16+n*1.6,x=q[1]+a*o,z=q[2]+b*u;if(k>-9&&(road(x,z,k)||cz&&(road(x+a*.6,z-cz,0)||road(x+a*.6,z+cz,0)))||!free(x,z,ax,bz))continue;const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
       const ry=a>0?-Math.PI/2:Math.PI/2;G0.name="notice board";G0.position.set(x,Math.max(0,F.height(x,z)),z);G0.rotation.y=ry;A.root.add(G0);BOARDS[0]={i:0,x:x+Math.sin(ry)*.05,z:z+Math.cos(ry)*.05,ry,A,main:true};if(C.colliderAdd)C.colliderAdd({minX:x-.12,maxX:x+.12,minZ:z-.95,maxZ:z+.95,y0:0,y1:2,ref:G0});return;}
     BOARDS[0]=null;delete BOARDS[0];tried=true;
   }
@@ -202,7 +209,7 @@
   function harm(b,hard,by){
     const gd=b.goods;if(!gd||b.dead)return;const d=gd.id?G[gd.id]:gd.charge?{burn:3}:{},how=howOf(gd),x=b.x,y=b.y,z=b.z,car=b.car;
     if(hard>0&&hard<(BRIT[how]||9))return;
-    if(d.burn>=2&&(hard<=0||hard>BRIT[how]*1.25)){const two=d.burn===3;L.gone(b);if(two&&C.cityExplosion)C.cityExplosion(x,z,gd.charge?{y:y+.4,power:1.9,radius:8,byPlayer:!!by,cause:"powder"}:{y:y+.3,power:.8,radius:5.5,byPlayer:!!by,cause:"powder"});else if(C.blastFire)C.blastFire(x,y,z,9,1.1);if(car&&!car.dead&&C.cityCarIgnite)C.cityCarIgnite(car,!!by);return;}
+    if(d.burn>=2&&(hard<=0||hard>BRIT[how]*1.25)){const two=d.burn===3;L.gone(b);if(two&&C.cityExplosion)C.cityExplosion(x,z,gd.soft?{y:y+.4,power:.6,radius:4.5,byPlayer:false,cause:"powder"}:gd.charge?{y:y+.4,power:1.9,radius:8,byPlayer:!!by,cause:"powder"}:{y:y+.3,power:.8,radius:5.5,byPlayer:!!by,cause:"powder"});else if(C.blastFire)C.blastFire(x,y,z,9,1.1);if(car&&!car.dead&&C.cityCarIgnite)C.cityCarIgnite(car,!!by);return;}
     if(hard===-1||gd.hurt||hard>0&&/jars|bottles/.test(how)){chips(b,hard===-1?0x1c1a18:0x94714a,3);if(hard===-1&&d.burn&&C.blastFire&&!car)C.blastFire(x,y,z,6,.7);L.gone(b);return;}
     gd.hurt=1;chips(b,0x94714a,1);sfx("thud");
   }

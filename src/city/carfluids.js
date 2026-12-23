@@ -67,10 +67,18 @@
     const v = Math.hypot(car.vx || 0, car.vz || 0), C = car._crash, over = !!(C && C.a && CP.lying(C.a) !== 0), hp = car.engineHp == null ? 100 : car.engineHp, k = kind(car), L = (car.dims && car.dims.length) || 4.6;
     // the motor turns while somebody has it, and it still can
     _w.ev = k === "ev"; _w.running = hp > 0 && !over && !!(car.player || (car.ai && !car.abandoned) || car.npcDriver);
-    _w.sparks = v > 5 && !!(over || P.gone || P.bump.rear === 1 || car._flats);
+    // steel on the road throws them: a hub, a side, a bumper that hangs; a tyre with no air in it is rubber still until it has run
+    // a while on its rim. (Every car hit from behind stood on two flats with its tank open, and every one of them burned)
+    F.rim = car._flats && v > 9 ? Math.min(9, (F.rim || 0) + dt) : 0;
+    _w.sparks = v > 5 && !!(over || P.gone || P.bump.rear === 1 || F.rim > 4); if (F.u == null) F.u = hash(car.pos.x + car.pos.z * 3.1, L + v); _w.u = F.u;
     const f0 = F.fuel, loss = CP.fluids(F, P, hp, dt, _w);
     if (F.fuel < f0 && car._fuel != null) car._fuel = Math.max(0, Math.min(car._fuel, F.fuel));                            // (the same tank the gauge reads)
     if (loss > 0 && CBZ.cityEngineWear) CBZ.cityEngineWear(car, loss);
+    // you are told while something can still be done about it (the first word was that the engine is dead)
+    if (car.player && _w.running && CBZ.city && CBZ.city.note) {
+      if (!F.said1 && !_w.ev && F.water < 1.5 && F.hot > 0.3) { F.said1 = true; CBZ.city.note("It has lost its water. The needle is in the red.", 2.6); }
+      else if (!F.said2 && !_w.ev && F.oil < 0.6) { F.said2 = true; CBZ.city.note("Oil light. The motor is grinding.", 2.6); }
+    }
     const back = !!(CBZ.engineBay && CBZ.engineBay.isRear(k)), e = L / 2;
     if (P.oil && F.oil > 0.05) spill(car, "oil", 0.1, back ? -e + 0.9 : e - 0.9, 0.55 + P.oil * 0.5);
     if (P.fuel && F.fuel > 0.05 && !_w.ev) spill(car, "fuel", -0.15, back ? e - 1.0 : -e + 1.0, 0.7 + P.fuel * 0.7);

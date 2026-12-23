@@ -38,7 +38,7 @@
       if(!q.leg){const b=j.left>0&&near(j.from.pos,j.p0||(j.p0={x:j.from.pos.x,z:j.from.pos.z}))<3&&L.inCar(j.from).filter(b=>!b.fly).sort((a,b)=>b.slot-a.slot)[0];if(!b||!L.arms(b,m)){m._carry=null;busy--;continue;}j.left--;pose(m,"carryBox");q.b=b;q.leg=1;}
       else{const b=q.b;pose(m,"stand");if(b&&b.by===m){const y=Math.max(0,F.height(a.x,a.z));if(car){L.down(b,m.pos.x,y+1,m.pos.z,b.rot);if(!L.hand(b,j.to,L.place(j.to),0))L.down(b,a.x+(j.n%3)*.6,y,a.z,b.rot);}else L.down(b,a.x+(j.n%3)*.64,y+((j.n/3|0)%3)*L.H,a.z+((j.n/9)|0)*.5,b.rot);b.goods.taken=true;j.n++;}q.leg=0;q.b=null;}
     }
-    if(!busy||j.t>62){for(const m of j.who){fell(m);if(m._carry)pose(m,"stand");m._carry=null;}JOBS.splice(JOBS.indexOf(j),1);if(j.done)j.done(j);}
+    if(!busy||j.t>78){for(const m of j.who){fell(m);if(m._carry)pose(m,"stand");m._carry=null;}JOBS.splice(JOBS.indexOf(j),1);if(j.done)j.done(j);}
   }
 
   // ---------------------------------------------------------------- the road he is on: which, and which way
@@ -61,9 +61,10 @@
   // ---------------------------------------------------------------- what the next half kilometre holds
   F.roadRoll=o=>{if(!(o.m>=420))return"";const r=H(o.k*3.7+o.d*17,o.k,0xf01);if(o.tip&&o.load>250)return r<.5?"follow":"";if(o.night)return r<(o.load>200?.36:.05)?(H(o.k,o.d,0xf02)<.62?"trap":"follow"):"";return o.load>1500&&r<.09?"follow":"";};
   function trap(R){
-    const B=C.pedDrawBand?C.pedDrawBand():null,n=Math.max(phone?165:200,B?B.post+8:0),q=R.at(n,2.2)     /* (past the last man one can see: nearer, on a phone, nobody may come into being before him, and no car ever stood there) */,b=R.at(n-15,10.6),e=R.at(n+46);if(!q.in||peopled(q.x,q.z,130)||!e.in||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,60)||!unseen(q.x,q.z))return false;
+    const B=C.pedDrawBand?C.pedDrawBand():null,n=Math.max(phone?165:200,B?B.post+8:0),q=R.at(n,2.2),b=R.at(n-17,10.8),e=R.at(n+46)     /* (past the last man one can see: nearer, on a phone, nobody may come into being before him, and no car ever stood there) */;if(!q.in||peopled(q.x,q.z,130)||!e.in||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,60)||!unseen(q.x,q.z))return false;
     if((C.cityCars||[]).some(c=>c&&!c.dead&&c.pos&&hyp(c.pos.x-q.x,c.pos.z-q.z)<16))return false;
-    S.decoy=make(q.x,q.z,R.h+1.25,"Bison Vista",0x6b6f73);S.truck=make(b.x,b.z,R.h+Math.PI*.96,"Bison Rampart",[0x3a3f38,0x5c4a3a,0x2f3a46][S.n%3]);if(!S.decoy||!S.truck){clear(true);return false;}
+    S.decoy=make(q.x,q.z,R.h+1.25,"Bison Vista",0x6b6f73);S.truck=make(b.x,b.z,R.h+.1,                                                           /* (its tail to whoever stops: a dozen steps from yours, and its nose to the road out) */
+      "Bison Rampart",[0x3a3f38,0x5c4a3a,0x2f3a46][S.n%3]);if(!S.decoy||!S.truck){clear(true);return false;}
     const w=R.at(n-5,1),u=R.at(n-17,13.4),v=R.at(n-11,13.2);S.men=[man(w.x,w.z,1),man(u.x,u.z,0),man(v.x,v.z,2)].filter(Boolean);if(S.men.length<2){clear(true);return false;}
     S.at={x:q.x,z:q.z};S.mode="trap";S.t=0;S.R=R;S.best=1e9;return true;
   }
@@ -82,7 +83,7 @@
   function takeIt(){
     if(S.mode!=="hold")return;const c=S.car,L0=men();if(!L0.length)return;
     if(!c||!L.inCar(c).length){const n=Math.min(600,Math.round((g.cash||0)*.6));if(n>0){if(C.city.addCash)C.city.addCash(-n);L0[0].cash=(L0[0].cash||0)+n;if(C.sfx)C.sfx("coin");}say(L0[0],n>20?"That will do. Drive.":"Nothing. Who drives at night with nothing?");leave();return;}
-    S.mode="take";S.t=0;const two=L0.slice(-2),j=F.carryOff(two,c,S.truck,6,q=>{if(S.mode!=="take")return;S.got=q.n;if(!men().length)return;say(men()[0],q.n?"That will do. Get in!":"Forget it. Get in!");leave();});j.mine=true;const m=L0.find(q=>!two.includes(q));if(m)draws(m);
+    S.mode="take";S.t=0;const two=L0.slice(-2),j=F.carryOff(two,c,S.truck,6,q=>{if(S.mode!=="take")return;S.got=q.n;if(!men().length)return;say(men()[0],q.n>=4||!q.left?"That will do. Get in!":q.n?"Leave the rest! Get in!":"Forget it. Get in!");leave();});j.mine=true;const m=L0.find(q=>!two.includes(q));if(m)draws(m);
   }
   // into their pickup and off, the way you came from or the way you were going: the further town
   // (whoever was painted at the wheel while it drove behind you is one of the two who got out: the seat is theirs again)

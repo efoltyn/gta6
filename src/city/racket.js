@@ -202,7 +202,8 @@
     return null;
   }
   // robbed today or yesterday (a pace day is two and a half minutes): there is nothing in it, and everybody is looking
-  CBZ.cityRacketFresh = function (lot) { const r = state.get(lot), rb = r && r.robs[r.robs.length - 1]; return !!(rb && dayNow() - rb.d <= 1); };
+  // (one of yours may be tried again the next day: with three shops it was twice in an hour that anybody came)
+  CBZ.cityRacketFresh = function (lot) { const r = state.get(lot), rb = r && r.robs[r.robs.length - 1]; return !!(rb && dayNow() - rb.d <= (isPlayerSide(r.gang) ? 0 : 1)); };
   function unavengedCount(rec) {
     let n = 0;
     for (const rb of rec.robs) if (!rb.a) n++;
@@ -1216,7 +1217,7 @@
      and then a man hard up enough walks into a shop: one of yours if you have
      one here, else any. A shop whose protector answers is a worse idea. */
   function strayThief() {
-    if (!CBZ.cityThief) return false;
+    if (!CBZ.cityThief || CBZ.cityThief.live().length) return false;
     const L = [];
     for (const lot of shopLots()) {
       if (!racketable(lot) || !nearPlayer(lot.cx, lot.cz, 190) || nearPlayer(lot.cx, lot.cz, 16) || lot.kind === "bank" || !vendorOf(lot) || CBZ.cityRacketFresh(lot) || CBZ.cityShopGuardOf && CBZ.cityShopGuardOf(lot)) continue;      // (nor where an armed man stands at the door: he works alone)
@@ -1228,6 +1229,8 @@
     L.sort(function (a, b) { return b[0] - a[0]; });
     return L.slice(0, 5).some(function (q) { return !!CBZ.cityThief.start(q[1]); });
   }
+
+  CBZ.cityStrayThief = strayThief;
 
   // a store worth ROBBING for `gang`: protected by an ENEMY — a crew it's at
   // war with, or the player's side once that crew has real heat on you. This

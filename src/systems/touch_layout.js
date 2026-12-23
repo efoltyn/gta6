@@ -303,7 +303,7 @@
     gas: { w: 88, h: 120 }, brake: { w: 80, h: 84 },
     // (57: at a phone's scale, 0.7 to 0.8, that is a finger; 48 was 34 to 37 px)
     tilt: { w: 88, h: 57 }, seat: { w: 68, h: 57 }, lamps: { w: 72, h: 57 }, horn: { w: 68, h: 57 },
-    take: { w: 176, h: 62 },
+    take: { w: 176, h: 62 }, boost: { w: 84, h: 62 },
   };
   const STORE_CELL = { w: 66, h: 52, gap: 3, pad: 3 };
   const EXIT_SLOT = { w: 136, h: 56 };      // #tExit is not scaled; its slot is not either
@@ -332,6 +332,8 @@
       { id: "steerR", x: { right: ["steerL"] }, floor: 1, row: "steer" },
       { id: "dial", x: { left: ["brake", "gas"] }, floor: 1 },
       { id: "fire", x: { over: ["gas"] }, stack: 1 },
+      // the rocket under the tail (city/carrocket.js), a thumb's width from GAS
+      { id: "boost", x: { over: ["brake"] }, stack: 1, side: { id: "boost", x: { left: ["brake"] } } },
       { id: "exit", x: "R", stack: 1 },
       { id: "cluster", x: "R", stack: 1 },
       { id: "tilt", x: "L", row: "util", stack: 1 },
@@ -349,6 +351,8 @@
       { id: "steerR", x: { right: ["steerL"] }, floor: 1, row: "steer" },
       { id: "dial", x: { flush: ["brake"] }, stack: 1 },
       { id: "fire", x: { over: ["gas"] }, stack: 1 },
+      // the rocket under the tail (city/carrocket.js), a thumb's width from GAS
+      { id: "boost", x: { over: ["brake"] }, stack: 1, side: { id: "boost", x: { left: ["brake"] } } },
       { id: "exit", x: "R", stack: 1 },
       { id: "cluster", x: "R", stack: 1 },
       { id: "tilt", x: "L", row: "util", stack: 1 },
@@ -541,7 +545,9 @@
      phone held sideways (an iPhone SE, 667 px). There the headlight switch waits
      while somebody rides along: SEAT has its place. */
   function lampsFit(W, H, seat) { return !(seat && W > H && W < 700); }
-  const api = { lampsFit: lampsFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
+  // no room for BOOST on the smallest phone held sideways: it pushed the way out off the glass (the choice wheel has it there)
+  function boostFit(W, H) { return !(W > H && W < 640); }
+  const api = { lampsFit: lampsFit, boostFit: boostFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ || (root.CBZ = {});

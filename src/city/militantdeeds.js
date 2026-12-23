@@ -126,23 +126,27 @@
 
   // ---- WHO IS IN THE CAGE --------------------------------------------------------------------
   const HELP = ["Hey! Over here. Quiet!", "Please. There's a lock on it. Hurry.", "They want money from my wife. Get me out."];
-  function hold(c) {                                                       // somebody they took off the road
-    const q = goods(c); if (q.captive || c.dead) return null; q.captive = { day: day(), id: Math.round(c.x) + ":" + day(), ped: null, said: 0, t: 0 };
+  /* `who`: a man with a name (src/frontier/desert_road.js) { opts, job, help: [...], after(ped), free(ped) }. Nobody buys him out, and
+     who breaks his lock has him along in that story's way, not in follow()'s. */
+  function hold(c, who) {                                                  // somebody they took off the road
+    const q = goods(c); if (c.dead) return null; if (q.captive && who && !q.captive.who && !q.captive.free) { if (q.captive.post) q.captive.post.lost = true; q.captive = null; }
+    if (q.captive) return null; q.captive = { who: who || null, day: day(), id: Math.round(c.x) + ":" + day(), ped: null, said: 0, t: 0 };
     event("taken", { camp: c.id }); if (c.place) cage(c); return q.captive;
   }
   function cage(c) {
     const q = goods(c), h = q.captive, p = c.place; if (!h || !p || h.post || !CBZ.cityStaffPost) return;
     CBZ.cityStaffVenue("kites:cage:" + c.id, { stations: 1, note: "somebody they took off the road" });
-    h.post = CBZ.cityStaffPost({ venue: "kites:cage:" + c.id, id: "kites:cage:" + h.id, x: p.cage.x, z: p.cage.z, face: p.cage.face, job: "motorist", archetype: "resident", near: 200, far: 320,
-      opts: { pin: false, kind: "civilian", armed: false, wealth: 0.35 + hash(h.day, 5) * 0.5, aggr: 0.05 },
+    h.post = CBZ.cityStaffPost({ venue: "kites:cage:" + c.id, id: "kites:cage:" + h.id, x: p.cage.x, z: p.cage.z, face: p.cage.face, job: h.who && h.who.job || "motorist", archetype: "resident", near: 200, far: 320,
+      opts: h.who && h.who.opts ? Object.assign(h.who.opts, { pin: false, armed: false }) : { pin: false, kind: "civilian", armed: false, wealth: 0.35 + hash(h.day, 5) * 0.5, aggr: 0.05 },
       alive: function () { return q.captive === h && !h.free; },
-      after: function (ped) { h.ped = ped; ped._kiteHeld = true; if (!h.free) stay(ped, p.cage.x, p.cage.z, p.cage.face); },
+      after: function (ped) { h.ped = ped; ped._kiteHeld = true; if (h.who && h.who.after) h.who.after(ped); if (!h.free) stay(ped, p.cage.x, p.cage.z, p.cage.face); },
       release: function (ped) { if (ped && ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "released"); if (!h.free) h.ped = null; return !!h.free; } });
   }
   function stay(ped, x, z, face, r) { if (CBZ.cityPostStand) CBZ.cityPostStand(ped, { x: x, z: z, face: face, kind: "guard", radius: r || 0.7, relaxed: true, senses: 1, tag: "kites:held", threat: function () { return null; } }); }
   function free(c) {
     const q = goods(c), h = q.captive; if (!h || h.free || !h.ped || h.ped.dead) return false;
     h.free = true; h.from = { x: c.x, z: c.z }; h.ped._kiteHeld = false; if (CBZ.sfx) CBZ.sfx("metal_hit", { volume: 0.5 });
+    if (h.who) { q.captive = null; if (h.ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(h.ped, "freed"); event("freed", { camp: c.id }); h.who.free(h.ped, c); return true; }
     if (CBZ.speech) CBZ.speech.say(h.ped, "I'm right behind you. Go!", { force: true, ear: 40 }); event("freed", { camp: c.id }); return true;
   }
   // he keeps behind you, gets into your car when you do, and gets out where there are people
@@ -223,7 +227,7 @@
     if (q.burnt && d - q.burntDay >= 3) { q.burnt = false; q.fuel = 900; q.hp = 4; if (c.place) c.place.fuel.full = true; }
     if (!c.place && q.mast === false && d - q.mastDay >= 2) q.mast = true;
     if (c.place && c.place.mast.up === false && d - q.mastDay >= 2 && !(you() && dist(you(), c) < 300)) { q.mast = true; c.place.mast.up = true; const m = c.place.mast.mesh; m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.place.mast.face); }
-    if (q.captive && !q.captive.free && d - q.captive.day >= 3) { c.purse += 1200 + Math.round(hash(d, i) * 5200); event("ransom", { camp: c.id }); if (q.captive.post) q.captive.post.lost = true; q.captive = null; }
+    if (q.captive && !q.captive.who && !q.captive.free && d - q.captive.day >= 3) { c.purse += 1200 + Math.round(hash(d, i) * 5200); event("ransom", { camp: c.id }); if (q.captive.post) q.captive.post.lost = true; q.captive = null; }
     else if (!q.captive && hash(d, i + 11) < 0.4) hold(c);
     c.men.forEach(function (m) { if (!m.alive && !m.ped && hash(d, m.i + i * 20) < 0.3 && !(you() && dist(you(), c) < 400)) { m.alive = true; if (m.post) m.post.lost = false; } });        // new men, a few a day
     c.grudge = Math.max(0, (c.grudge || 0) - 0.25);
@@ -285,7 +289,7 @@
       const h = q.captive; if (!h) { if (q.first == null) { q.first = true; if (hash(Math.round(c.z), 17) < 0.6) hold(c); } return; }
       if (c.place && !h.post) cage(c);
       if (h.free) follow(c, h, s);
-      else if (h.ped && P && !c.up && dist(P, h.ped.pos) < 11 && !CBZ.player.driving && (h.t -= s) <= 0 && h.said < HELP.length && CBZ.speech) { CBZ.speech.say(h.ped, HELP[h.said++], { ear: 14, force: true, secs: 3.2 }); h.t = 5; }
+      else if (h.ped && P && !c.up && dist(P, h.ped.pos) < 11 && !CBZ.player.driving && (h.t -= s) <= 0 && h.said < (h.who && h.who.help || HELP).length && CBZ.speech) { CBZ.speech.say(h.ped, (h.who && h.who.help || HELP)[h.said++], { ear: 14, force: true, secs: 3.2 }); h.t = 5; }
     });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(41.96, tick);

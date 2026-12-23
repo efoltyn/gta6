@@ -63,11 +63,12 @@
     // behind eight crates in a van: in by the back
     const hide=c=>{if(!o.hide||L.place(c)!=="cab"||L.inCar(c).length<8||!C.npcLife||!C.carSeatPlacement)return false;const s=C.carSeatPlacement(c,"shotgun")||C.carSeatPlacement(c,"driver");return!!(s&&C.npcLife.attach(m,s.parent,{x:0,y:.6,z:.1,yaw:0,pose:"sit",state:"sit"}));};
     R.tick=dt=>{
-      R.t+=dt;if(!m||m.dead)return"dead";if(m._gone||m.restraint||m.surrender)return"gone";m.controlled=true;if(m._cbzArc)return"door";
+      R.t+=dt;if(!m||m.dead)return"dead";if(m._gone||m.restraint||m.surrender)return"gone";m.controlled=true;m.fear=Math.min(m.fear||0,20);if(m._cbzArc||m._cbzSeat){if(m.state==="flee")m.state="walk";}if(m._cbzArc)return"door";
       if(m._cbzSeat||R.back){if(m._cbzSeat)R.car=m._cbzSeat.veh;if(!R.car||R.car.dead){R.off();R.t=0;return"run";}return"ride";}
       const c=wheels(),p=C.player.pos,v=c?Math.abs(c.v||0):0;
       if(c&&o.hide&&L.place(c)==="cab"&&L.inCar(c).length>=8&&v<2){const q=F.crates.tail(c);if(hyp(q.x-m.pos.x,q.z-m.pos.z)<1.6){if(hide(c)){R.car=c;R.back=true;m.inCar=c;if(C.sfx)C.sfx("door_close");return"ride";}}else if(hyp(q.x-m.pos.x,q.z-m.pos.z)<60){if(E())E().go(m,q.x,q.z,true);return"run";}}
-      const d=c?hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z):1e9;if(c&&d<13&&v<2){if((R.hop+=dt)>1){R.hop=0;if(C.boarding&&C.boarding.board)C.boarding.board(m,c,{slot:free(c),role:"partner",run:true});}}
+      const d=c?hyp(c.pos.x-m.pos.x,c.pos.z-m.pos.z):1e9;if(c&&d<13&&v<2){if((R.hop+=dt)>1){R.hop=0;m.state="walk";m.path=null;m.alarmed=0;                                    /* (whoever runs for his life opens no car door: boarding.js. He is told to run by the word that also means flee) */
+        if(C.boarding&&C.boarding.board)C.boarding.board(m,c,{slot:free(c),role:"partner",run:true});}}
       else if(E()){const q=c&&d<120?c.pos:p;if(hyp(q.x-m.pos.x,q.z-m.pos.z)>3)E().go(m,q.x,q.z,true);}return"run";
     };
     return R;

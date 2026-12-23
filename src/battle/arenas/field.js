@@ -170,7 +170,7 @@ function placeStarts(groundAt, land, H, want, front, need) {
     if (y0 > gc + 1.2 || y1 < gc + 0.45) continue;
     const i0 = Math.max(0, Math.floor((c.minX - x0) / S) - 1), i1 = Math.min(n - 1, Math.floor((c.maxX - x0) / S) + 1), j0 = Math.max(0, Math.floor((c.minZ - z0) / S) - 1), j1 = Math.min(n - 1, Math.floor((c.maxZ - z0) / S) + 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!shut[j * n + i] && has(x0 + (i + 0.5) * S, z0 + (j + 0.5) * S, 1.4)) shut[j * n + i] = 1;      // (wide enough that a wire fence is never between two squares)
-    if (y1 < gc + 1.8) continue;
+    if (y1 < gc + 1.8 || c.isFence || c.fencePanel) continue;      // (a wire fence stops him, not a look)
     const a0 = Math.max(0, Math.floor(c.minX - x0)), a1 = Math.min(N1 - 1, Math.floor(c.maxX - x0)), b0 = Math.max(0, Math.floor(c.minZ - z0)), b1 = Math.min(N1 - 1, Math.floor(c.maxZ - z0));
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) if (has(x0 + a + 0.5, z0 + b + 0.5, 0.1)) tall[b * N1 + a] = 1;
   }
