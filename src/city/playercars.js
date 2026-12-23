@@ -3773,6 +3773,7 @@
       const m = o.material;
       if (!m || Array.isArray(m) || !m.transparent) return;
       o.renderOrder = 1;
+      if (m._lampGlass) return;                 // (over a lamp: bodywork, it folds with the wing and never takes a window's place)
       o.userData.carGlass = true;
       n++;
     });

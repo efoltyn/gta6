@@ -87,6 +87,7 @@
       if (c < 0.97) { cost += w * (1 - c) * 1.15; sec += D.sec * 1.5; jobs.push(id); }
     }
     const b = bodyCond(s); have += BODY * b; if (b < 0.97) { cost += BODY * (1 - b) * 1.4; sec += 30 * (1 - b) + 6; jobs.push("body"); }
+    if (s.glass) { cost += Math.min(8, s.glass) * 0.012; sec += Math.min(8, s.glass) * 3; if (jobs.indexOf("body") < 0) jobs.push("body"); }          // a window out, or crazed
     const kg = Math.max(250, (s.kg || 1400) - gone), pct = clamp(have / all, 0, 1);
     return { parts: parts, body: b, pct: pct, whole: Math.max(Math.round(kg * R.scrap * 0.6), Math.round(value * rate * Math.pow(pct, 1.5))), strip: strip,
       shell: Math.round((kg - parts.reduce((a, p) => a + p.kg, 0)) * R.scrap), right: { cost: Math.round(value * cost), sec: sec, jobs: jobs }, kg: kg };

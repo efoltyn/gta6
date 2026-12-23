@@ -1293,7 +1293,7 @@
     const lid = H.lid; let r = null;
     if (!lid) return null;
     lid.updateWorldMatrix(true, true);
-    if (CBZ.debris && CBZ.debris.adopt) {
+    if (spin !== false && CBZ.debris && CBZ.debris.adopt) {
       try { r = CBZ.debris.adopt(lid, { whole: "all", kind: "metal", owner: "wreck", velocity: new THREE.Vector3(vx || 0, vy || 0, vz || 0), angular: spin || new THREE.Vector3(H.F.sign * 3, 0.6, 0.8) }); } catch (e) { r = null; }
     }
     if (lid.parent) lid.parent.remove(lid);

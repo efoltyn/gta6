@@ -5586,7 +5586,7 @@
       if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzBroken || o.userData.goreDecal || o.userData.decal)) return;
       if (o.name === "cabin_screens" || o.name === "cabin_room") return;
       const m = o.material;
-      if (!m || Array.isArray(m)) return;
+      if (!m || Array.isArray(m) || m._lampGlass) return;
       if ((o.userData && o.userData.carGlass) || m.transmission > 0 || (m.transparent && m.opacity < 0.92 && !m._bodyPaint && !m._playerCarOwned)) {
         out.push(o);
       }
@@ -6593,17 +6593,16 @@
   // scale.x/z shrink the cylinder's radius and stay invariant under the spin
   // applied by cityUpdatePlayerCarVisual. Box rigs merge their wheels — they
   // skip the squash and keep just the body lean.
+  function wheelsSeen(vis) {
+    const wheels = (vis && vis.userData && vis.userData.playerWheels) || []; if (wheels.length || !vis) return wheels;
+    const out = []; vis.traverse(function (o) { if (o.userData && o.userData.playerWheel) out.push(o); }); return out;
+  }
   function applyFlatVisual(car) {
     const ud = car.group && car.group.userData;
     const vis = car._playerCarVisual || (ud && ud.carVisual);
     car._flatVis = vis || null;
     if (!vis) return;
-    const wheels = (vis.userData && vis.userData.playerWheels) || [];
-    const list = wheels.length ? wheels : (function () {
-      const out = [];
-      vis.traverse(function (o) { if (o.userData && o.userData.playerWheel) out.push(o); });
-      return out;
-    })();
+    const list = wheelsSeen(vis);
     for (let i = 0; i < list.length; i++) {
       const w = list[i];
       const bit = 1 << ((w.position.z > 0 ? 0 : 2) + (w.position.x > 0 ? 0 : 1));
@@ -6616,10 +6615,12 @@
   }
   // new rubber all round
   function inflate(car) {
-    car._flats = 0; const ud = car.group && car.group.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = (vis && vis.userData && vis.userData.playerWheels) || [];
+    car._flats = 0; const ud = car.group && car.group.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = wheelsSeen(vis);
     for (let i = 0; i < list.length; i++) { const w = list[i]; if (!w._flatSq) continue; w._flatSq = false; const r = (w.geometry && w.geometry.parameters && w.geometry.parameters.radiusTop) || 0.4; w.scale.x /= 0.68; w.scale.z /= 0.68; w.position.y += r * 0.3; }
   }
   CBZ.cityTyresMend = inflate;
+  // the flats it already has, seen (a car taken out of a garage as it was put away)
+  CBZ.cityTyresShow = function (car) { applyFlatVisual(car); const L = flatLean(car); if (L && !car.player && car.group) { car.group.rotation.x = L.pitch; car.group.rotation.z = L.roll; } };
   // PUBLIC: a bullet landed at `point` — if that's a wheel, blow the tire.
   // Returns true when the round hit rubber (callers soften engine damage).
   CBZ.cityCarTireHit = function (car, point) {
@@ -8842,7 +8843,7 @@
   // PUBLIC: straight again, every way a crash bent it (a shop, a sale, a pooled car handed out new)
   CBZ.cityCarUncrumple = function (car) {
     if (!car) return;
-    car.crumple = 0; car._crash = null; car.wreckT = 0; car.spin = 0; car._deadNoted = false;
+    car.crumple = 0; car._crash = null; car._wreckRec = null; car._kept = false; car.wreckT = 0; car.spin = 0; car._deadNoted = false;
     if (car._v0 != null) { car.baseV = car._v0; car._v0 = null; }
     if (car.group) car.group.scale.set(1, 1, 1);
     if (CBZ.cityCarImpactReset) CBZ.cityCarImpactReset(car);
