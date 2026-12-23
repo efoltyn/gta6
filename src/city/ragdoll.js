@@ -1658,6 +1658,8 @@
     if (CBZ.bodyMove) { _hoMv.baseY = mhy - 0.3; CBZ.bodyMove(g.position, 0, 0, 0, _hoMv); }
     g.position.y = groundUnder(g.position.x, g.position.z, mhy + 0.3);
     if (ch.body) ch.body.rotation.set(0, 0, 0);
+    if (CBZ.gait) CBZ.gait.reset(ch);
+    if (ch._gv) ch._gv.w = 0;                                // (the walk he was thrown out of has no hold on his feet: it turned them half round to where they had stood)
     const P = me ? CBZ.player : null;
     if (P) { P.pos.copy(g.position); P.vy = 0; }
     const ph = me ? P._phys : (CBZ.body && CBZ.body.phys ? CBZ.body.phys(t) : t._phys);
@@ -1667,7 +1669,7 @@
     // and his new owner poses him NOW: this frame is drawn, and his joints are
     // still the ones that went with the root he no longer has
     try {
-      if (me) { CBZ.bodyFall.floorOnly(ch, { dirX: hx, dirZ: hz, landed: true, ko: false }); if (CBZ.animChar) CBZ.animChar(ch, 0, 1e-4); if (CBZ.fallFloorFit) CBZ.fallFloorFit(ch, g); }
+      if (me) { CBZ.bodyFall.floorOnly(ch, { dirX: hx, dirZ: hz, landed: true, ko: false }); P._ragOn = false; if (CBZ.animChar) CBZ.animChar(ch, 0, 1e-4); }
       else if (CBZ.bodyFall.start(t, _ho)) CBZ.bodyFall.tick(t, 1e-4);
     } catch (e) { /* he is just down */ }
   }

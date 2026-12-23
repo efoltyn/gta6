@@ -741,13 +741,25 @@
     // explicitly requested (a caller that wants to pin the player sets hold:true)
     const fo = (dead || o.hold !== undefined) ? o : Object.assign({}, o, { hold: false });
     const how = floorRig(ch, P, fo, dead, rd, seed);
-    if (ch.fall) ch.fall.dead = dead;
+    if (ch.fall) { ch.fall.dead = dead; if (how !== "kept") ch.fall.uw = null; }
     if (o.landed && ch.fall && how !== "kept") onTheFloor(ch.fall, P, rd);
     // the fall owns the body: no roll left over from anything before it
     g.rotation.x = 0; g.rotation.z = 0;
     if (rd.round && how !== "kept") roundKick(ch, g, o, dx, dz, rd.E);
     if (ch === CBZ.playerChar && !dead) mindStep(CBZ.player, ch, dx * 0.6, dz * 0.6, o.landed || how === "kept");
     return ch.fall;
+  }
+
+  /* YOUR FALL IS KEPT AS TICK KEEPS EVERYBODY'S: out of the walls and on the floor, every frame of it, from the end of
+     your animChar (entities/character.js). The controller did half of it in one branch, the other half in another and
+     neither while you got up: knocked down with your back to a wall you lay two thirds of a metre inside it, and
+     out cold your hand went fourteen centimetres into the ground. */
+  function mine(ch, dt) {
+    const f = ch.fall, M = MP(), g = ch.group, pos = CBZ.player && CBZ.player.pos;
+    if (!f || !f.on || !pos || !g || ch.verbHold || CBZ.player._ragOn || (f.phase === "getup" && M && M.standing(ch))) return;
+    const seated = sat(f.style) && f.phase !== "getup", R = f.uw || (f.uw = {});
+    if (CBZ.collide || CBZ.sweepCircle) unwall(ch, g, pos, dt, R, seated);
+    CBZ.fallFloorFit(ch, g, seated ? 0 : null, dt);
   }
 
   function lieEnds(R) {
@@ -1732,7 +1744,7 @@
   }
 
   CBZ.bodyFall = {
-    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, drag, roundOf, mindStep,
+    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep,
     active(a) { return !!(a && a._bf && a._bf.on); },
     asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
     FALL_DRIFT,
