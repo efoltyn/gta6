@@ -226,6 +226,8 @@
     if (downed(spk)) { refused++; return false; }
     if (!headOf(spk, opts, HEAD)) { refused++; return false; }
     if (typeof CBZ.speechGate === "function" && CBZ.speechGate(spk, opts) === false) { refused++; return false; }
+    // (small talk stops where they are shooting: who shouts, runs, fights, is hurt, is on duty, belongs to one of the sides or to you still speaks)
+    if (!opts.phone && !opts.force && !opts.important && !opts.radio && !opts.aloud && CBZ.cityQuiet && spk.kind === "civilian" && !spk.gang && !spk.companion && !spk.recruited && !(spk.alarmed > 0) && !spk.rage && !(spk.fear > 4) && !/flee|fight|confront|surrender/.test(spk.state || "") && !(spk.maxHp > 0 && spk.hp < spk.maxHp * 0.9) && !CBZ.cityQuiet()) { refused++; return false; }
     const d = opts.phone ? 0 : playerDist(HEAD);
     const ear = opts.ear || ((opts.force || engaged(spk)) ? EAR_ENGAGED : EAR);
     if (d > ear) { refused++; return false; }

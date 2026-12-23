@@ -5883,8 +5883,15 @@
   };
 
   // ---- routine waypoint picking (route through an intersection to cross) ----
+  const _loud = { x: 0, z: 0 };
   function pickRoutineGoal(ped) {
     const A = pedArena();
+    // where they are shooting, or were a moment ago, nobody has an errand: away from there, and at a good pace
+    if (A && !ped.gang && !ped.guard && !ped._emerge && ped.kind === "civilian" && CBZ.cityLoudFrom && CBZ.cityLoudFrom(ped.pos.x, ped.pos.z, _loud)) {
+      const dx = ped.pos.x - _loud.x, dz = ped.pos.z - _loud.z; let b = null, bs = -1e9;
+      for (let i = 0; i < 7; i++) { const p = A.randomSidewalkPoint(ped.pos); if (!p) break; const d = Math.hypot(p.x - _loud.x, p.z - _loud.z), s = Math.min(d, 110) + ((p.x - ped.pos.x) * dx + (p.z - ped.pos.z) * dz > 0 ? 40 : 0) - Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) * 0.25; if (s > bs) { bs = s; b = p; } }
+      if (b) { ped._goalKind = "away"; ped.finalGoal = { x: b.x, z: b.z }; ped.path = CBZ.cityByCorners ? CBZ.cityByCorners(ped.pos.x, ped.pos.z, ped.finalGoal, A) : [ped.finalGoal]; const q = ped.path[0] || ped.finalGoal; ped.target.set(q.x, 0, q.z); ped.pause = 0; ped.state = "walk"; return; }
+    }
     // ===== SCHED-1: EMERGE first-leg ========================================
     // A place-spawned resident (SPAWN-1 / H5 set ped._emerge at their home door)
     // first walks a SHORT leg AWAY from that door into the street — so they read
@@ -6406,9 +6413,12 @@
     return _vic;
   }
   CBZ.cityYouAreTheVictim = youAreTheVictim;
+  /* THIS IS NO MOMENT. Nor is there anything to ask, to sell or to say to a man who stands where they are shooting, or were a moment ago
+     (city/law.js cityQuiet). Everybody who comes up to him with something of his own asks this. */
+  const noTime = CBZ.cityNoTime = function () { return youAreTheVictim() || !!(CBZ.cityQuiet && !CBZ.cityQuiet()); };
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
-    if (P.dead || youAreTheVictim()) { ped.approach = null; return false; }
+    if (P.dead || noTime()) { ped.approach = null; ped.wantsWork = 0; return false; }
     // The street's own ideas (a beating, a lifted wallet, "You hiring?") are for the street. One of a crowd is there for something else, and nobody asks a
     // man for work whom others have by the arms. (Page, storm7: put out of office alive, and beaten to death a quarter of a minute later by a woman of the
     // crowd who had taken him for a passer-by; and "I can drive. I can keep quiet." on his own doorstep.) Whoever he hits still hits back: struck().

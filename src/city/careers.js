@@ -1055,7 +1055,10 @@
       g.playerGang.treasury = (g.playerGang.treasury || 0) + Math.round(price * 0.2);
     }
     if (CBZ.sfx) CBZ.sfx("coin");
-    if (!goods().length) tellSource(ped, "Was that your last?"); else buyerSays(ped, was ? "Same again. Good." : ped.regular ? "You here tomorrow?" : pick(["Alright.", "Never saw you.", "Cheers."]));
+    const tip = econ.activeTip && econ.activeTip(), dkNow = econ.playerDistrict ? econ.playerDistrict() : null;
+    if (!goods().length) tellSource(ped, "Was that your last?");
+    else if (tip && !tip.told && tip.at && tip.dk !== dkNow && (g.cityInv || {})[tip.drug] > 0) { tip.told = true; buyerSays(ped, "They can't get " + String(tip.drug).toLowerCase() + " " + (/^(down|up)town$/i.test(tip.at) ? tip.at.toLowerCase() : /island|waterfront|docks/i.test(tip.at) ? "on the " + tip.at.replace(/^the /i, "") : "in " + tip.at.replace(/^The /, "the ")) + ". They'd pay you a lot more there."); }
+    else buyerSays(ped, was ? "Same again. Good." : ped.regular ? "You here tomorrow?" : pick(["Alright.", "Never saw you.", "Cheers."]));
   };
 
   /* A CORNER. Whoever has something in his pocket and stays on one spot of the street is found: one at a time they come from round about,
@@ -1076,7 +1079,7 @@
   function corner(dt) {
     const me = CBZ.player, P = me && me.pos, E = CBZ.cityErrand, K = CBZ.cityFirstKit; if (!P || !E || !K) return; const n = g.career === "dealer" ? goods().length : 0;
     if (Math.hypot(P.x - COR.x, P.z - COR.z) > 9 || me.driving) { COR.x = P.x; COR.z = P.z; COR.t = 0; } COR.t += dt;
-    const p = COR.p;
+    const p = COR.p; if (p && CBZ.cityNoTime && CBZ.cityNoTime()) { letGo(); return; }
     if (p) {
       COR.pt += dt; const D = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (K.gone(p) || p.rage || p.surrender || p.alarmed > 0 || p.state === "flee" && !p.controlled) { letGo(); return; }
       if (COR.ph === "come") { if (D > 100 || COR.pt > 75 || me.driving || (g.wanted | 0) > 1) { letGo(); return; } if (D < 2.4) { E.stand(p); COR.ph = "ask"; COR.pt = 0; const got = goods().length; if (got) buyerSays(p, p.regular ? "Same as last time?" : pick(["You got something?", "You selling?", "Somebody said you've got something."])); else { tellSource(p, "Nothing on you?"); COR.ph = "bye"; } return; } if ((COR.go -= dt) <= 0) { COR.go = 0.7; E.go(p, P.x, P.z); } return; }

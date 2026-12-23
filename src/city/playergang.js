@@ -1806,6 +1806,7 @@
      evening, and not somebody who has just been trouble. What he can say to that stands by the thumb. */
   let seenT = 0, seenOf = null, hail = null, hailDay = -1;
   function noticed(dt, P) {
+    const loud = !!(CBZ.cityNoTime && CBZ.cityNoTime()); if (loud) { hail = null; seenT = 0; return; }
     if (hail) { hail.t += dt; if (hail.t > 25 || !hail.p || hail.p.dead || hail.p.rage || dist(hail.p.pos, P.pos) > 9) { hail = null; return; } facePlayer(hail.p, 1); return; }
     const n = CBZ.dayCount ? CBZ.dayCount() | 0 : 0, h = CBZ.cityHour ? CBZ.cityHour() : 12;
     if (hailDay === n || memb() || prospecting || exists() || P.driving || (g.wanted | 0) > 0 || h < 9 || h >= 23.5 || (P._fighting || 0) > 0 || (CBZ.cityHasGun && CBZ.cityHasGun())) { seenT = 0; return; }
@@ -1863,6 +1864,7 @@
   const dayN = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
   CBZ.cityLawPaid = function (x, z) { const pg = g.playerGang, p = pg && pg.law && townLaw(x, z); return !!p && (pg.law[p.town] || 0) > dayN(); };
   function lawAsks(dt, P) {
+    if (CBZ.cityNoTime && CBZ.cityNoTime()) { lawMan = null; return; }
     if (lawMan) { lawMan.t += dt; const c = lawMan.c; if (c.dead || c.curTarget || lawMan.t > 30 || dist(c.pos, P.pos) > 9 || (g.wanted | 0) > 0) { lawMan = null; return; } facePlayer(c, 1); return; }
     if ((lawT -= dt) > 0) return; lawT = 0.8; const pg = g.playerGang; if (!CBZ.frontier || !pg || !pg.founded || !pg.turf || !pg.turf.length || (g.wanted | 0) > 0 || P.driving || (P._fighting || 0) > 0) return;
     for (const c of CBZ.cityCops || []) {
