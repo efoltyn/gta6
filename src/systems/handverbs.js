@@ -221,7 +221,8 @@
     // (somebody has asked him something: his answers stand in this very place, city/campaign_ui.js)
     if (wc && document.body.classList && document.body.classList.contains("cine-prompt-open")) { away(); return; }
     const o = M.o, now = wall(), el = dockEl(), B = CBZ.byThumb, up = el.classList.contains("show"), swim = !!o.swim, at = wc && CBZ.wordPlace ? CBZ.wordPlace() : null;
-    const set = wc ? columnOf(M, D.main ? D.pins : null, at ? at.rows : 3, now) : M.set, off = wc ? OFF_NONE : o.off || OFF_NONE, nm = o.name || "";
+    // (an offer stands alone, Accept and Reject: a car door beside it had pushed Reject under "More")
+    const offer = M.set.some((v) => v.label === "Reject"), set = wc ? columnOf(M, D.main && !offer ? D.pins : null, at ? at.rows : 3, now) : M.set, off = wc ? OFF_NONE : o.off || OFF_NONE, nm = o.name || "";
     if (!set.length) { away(); return; }
     let key = (swim ? "swim:" : wc ? "wc:" : "") + nm + "#";
     for (let i = 0; i < set.length; i++) key += set[i].label + (off[set[i].id] ? "~" : "") + "|";
