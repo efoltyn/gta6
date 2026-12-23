@@ -134,9 +134,9 @@
     id: "gun-" + on, name: on === "roof" ? "gun" : "gun", place: on === "roof" ? "side" : "rear", at: on === "roof" ? "roof" : "rear", low: true, sec: 22, kg: 220, how: "cut", labour: 900,
     when: (c) => !!GM() && (on === "bed" ? !!GM().place(c, "bed") : !GM().place(c, "bed") && !bareTop(c)),                     // a pickup's goes on its bed, a car's on its roof
     rows: function (c) {
-      const m = of(c); if (!m) return [{ label: "Mount gun, " + on, price: PRICE }]; const R = [];
-      if (m.rounds < FULL - 20) R.push({ label: "Fill belts, " + (FULL - Math.round(m.rounds)), price: Math.round((FULL - m.rounds) * ROUND), run: () => { m.rounds = FULL; if (!m.belt) m.belt = m.G.belt; own(c, m); if (CBZ.sfx) CBZ.sfx("reload"); } });
-      if (!(m.shield > 0)) R.push({ label: "Fit gun shield", price: SHIELD, run: () => { m.shield = 60; if (m.shieldN) m.shieldN.visible = true; own(c, m); } }); return R;
+      const m = of(c); if (!m) return [{ label: "Buy " + on + " gun", price: PRICE }]; const R = [];
+      if (m.rounds < FULL - 20) R.push({ label: "Fill belts", price: Math.round((FULL - m.rounds) * ROUND), run: () => { m.rounds = FULL; if (!m.belt) m.belt = m.G.belt; own(c, m); if (CBZ.sfx) CBZ.sfx("reload"); } });
+      if (!(m.shield > 0)) R.push({ label: "Buy gun shield", price: SHIELD, run: () => { m.shield = 60; if (m.shieldN) m.shieldN.visible = true; own(c, m); } }); return R;
     },
     put: function (c) { (c.mods || (c.mods = {})).turret = { on: on, rounds: FULL, shield: true }; dress(c); }, piece: piece, has: (c) => !!of(c), off: taken,
     back: function (c, s) { (c.mods || (c.mods = {})).turret = { on: on, rounds: s.rounds, shield: s.shield }; dress(c); }, worth: (c) => { const m = of(c); return m ? PRICE * 0.5 + m.rounds * ROUND * 0.4 : 0; },

@@ -131,7 +131,7 @@
   });
   function wire() {
     const I = CBZ.interactions; if (wire.done || !I || !I.register) return; wire.done = true;
-    I.register("vehicle:inside", { id: "car-rocket", wheel: true, prio: 43, canShow: (car) => { const s = state(car); return !!s && s.fuel > 0 && s.hp > 0; }, label: () => (latch ? "Stop rocket" : "Fire rocket"), onSelect: () => { latch = !latch; } });
+    I.register("vehicle:inside", { id: "car-rocket", wheel: true, prio: 43, canShow: (car) => { const s = state(car); return !!s && s.fuel > 0 && s.hp > 0; }, label: () => (latch ? "Stop rocket" : "Start rocket"), onSelect: () => { latch = !latch; } });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.74, function () { if (g.mode === "city") wire(); });
   function hud(car) { const s = state(car); if (!s) return ""; return s.hp <= 0 ? "" : s.fuel <= 0 ? "ROCKET, empty" : "ROCKET " + Math.ceil(s.fuel * R.full) + " kg" + (s.hp < 0.5 ? ", one side" : ""); }

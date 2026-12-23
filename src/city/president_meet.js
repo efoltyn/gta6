@@ -601,7 +601,7 @@
     } else if (s === "offer") L = offers(P, W, v).map(function (o) { return ["o:" + o[0], o[1]]; });
     else if (s === "lean") {
       L = [["l:threat", "Threaten " + him(P)]];
-      if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Fire " + him(P)]);
+      if (P.role || P.kind === "sen" || P.kind === "gov") L.push(["l:resign", "Make " + him(P) + " quit"]);
       L.push(["l:detain", "Arrest " + him(P)]);
     } else if (s === "counter") L = [["c:yes", v.counter.label], ["c:no", "Reject"]];
     else if (s === "again") L = [["again", "Ask more"], ["bye", "End talk"]];
