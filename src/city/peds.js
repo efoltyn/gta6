@@ -5388,7 +5388,7 @@
     if (r < 0.30 && ped.aggr >= (A0().bold || 0.5) && ped.snitch > 0.35) return (ped._role = "watcher"); // cop-watcher
     return (ped._role = "commuter");
   }
-  CBZ.cityPedRole = pedRole;     // social.js / hud can read a ped's life
+  CBZ.cityLifeRole = pedRole;    // what life somebody leads: city/aigoals.js weighs his day by it
 
   // nearest lot of a kind (park/plaza/landmark proxy) — cheap bounded scan. Parks
   // double as plazas (buskers draw crowds, tourists photograph, people sit). A
