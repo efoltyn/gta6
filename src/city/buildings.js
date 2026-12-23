@@ -12161,7 +12161,8 @@
     // awning: over the glazing, never deeper than the parcel in front of it
     // rail at 2.5 + shallow pitch + 15 cm valance: valance lip clears ~2.1 m
     // (was 1.8 m at 2.28/0.26/20 cm: a hem at forehead height on every shop)
-    const AD = Math.max(0.6, Math.min(1.05, reach - 0.2)), PITCH = 0.18;
+    // (no deeper than 0.75: its front edge stood across the lower edge of the name plate for anybody within two metres of the wall)
+    const AD = Math.max(0.6, Math.min(0.75, reach - 0.2)), PITCH = 0.18;
     const railY = 2.42, drop = Math.sin(PITCH) * AD;
     /* ONE AWNING PER WINDOW BAY. It was one 25 m strip from pier to pier,
        its stripes stretched to 1.6 m, so from across the street it read as a
@@ -12288,13 +12289,15 @@
       b.group.add(cap);
     }
     // Full backlit sign cabinet face sitting cleanly 0.03 m proud of the fascia
-    const plH = fasH - 0.06, plW = Math.min(runW - 0.24, Math.max(4.6, plH * 5.8));
+    // The plate is the upper part of the band, its lower edge at 2.57: from the street, at eye height, the awning's front edge
+    // (2.29 at its top) is under it by 0.18 m from 3 m and by 0.09 m from 2 m, where at 2.51 it was 0.12 and 0.06.
+    const plH = 0.56, plW = Math.min(runW - 0.24, Math.max(4.4, plH * 5.8)), plY = fasY1 - 0.03 - plH / 2;
     const nameMat = new THREE.MeshBasicMaterial({
       map: signFaceTex(name, color),
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(plW, plH), nameMat);
-    plate.position.set(di.x + onx * (fasDepth + 0.03), fasC, di.z + onz * (fasDepth + 0.03));
+    plate.position.set(di.x + onx * (fasDepth + 0.03), plY, di.z + onz * (fasDepth + 0.03));
     if (along) plate.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
     else if (di.nz > 0) plate.rotation.y = Math.PI;
     plate.renderOrder = 2; plate.userData.shopSign = true; b.group.add(plate);
