@@ -61,7 +61,7 @@ const PATCHES = [
   ["build/three.core.js",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n\t\t" + ["_cbzArr", "_cbzSeen", "_cbzUploadCb", "_cbzUploaded", "_cbzGone", "_cbzGO", "_cbzPrevCb", "_cbzOn", "_cbzTurn",
-      "_cbzBytes", "_cbzHv", "_cbzHeld", "_cbzDrop", "_cbzZ", "_cbzFresh", "_cbzWas", "_cbzQ", "_cbzQn", "_cbzSheet", "_cbzKeep", "_cbzPack", "_cbzBuf", "_cbzNoPack", "_cbzPkIndex", "_cbzAsk"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferAttribute: one shape"],
+      "_cbzBytes", "_cbzHv", "_cbzHeld", "_cbzDrop", "_cbzZ", "_cbzFresh", "_cbzWas", "_cbzQ", "_cbzQn", "_cbzSheet", "_cbzKeep", "_cbzPack", "_cbzBuf", "_cbzNoPack", "_cbzPkIndex", "_cbzAsk", "_cbzN"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferAttribute: one shape"],
   ["build/three.core.js",
     "\t\tthis._transformed = false;\n",
     "\t\tthis._transformed = false;\n\t\t" + ["parameters", "_listeners", "_shared", "_cbzProto", "_cbzQuantized", "_cbzMet", "_cbzMetV", "_cbzFreed", "_cbzPinL", "_cbzStands", "_evictable", "_cbzTintGeo", "_kinAsked", "_cbzUnit",

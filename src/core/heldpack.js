@@ -127,7 +127,7 @@
       for (let i = 0, w = 0; w < B; i++, w += CHUNK) unpack(Z.p[i], d, w, Math.min(CHUNK, B - w));
       const W = Z.st ? words(a) : null, st = Z.st; if (W) for (let i = st; i < W.length; i++) W[i] += W[i - st];
     }
-    h._cbzZ = null; h._cbzArr = a;
+    h._cbzZ = null; h._cbzArr = a; h._cbzN = (h._cbzN | 0) + 1;
     h._cbzWas = Z; Z.v = h.version; Z.at = tick(); was.push(h);
     S.opened++; S.openMs += performance.now() - t0;
     return a;
@@ -139,7 +139,7 @@
     if (!Z || !h._cbzArr || Z.v !== h.version || Z.at !== tick()) return;
     Z.r = new WeakRef(h._cbzArr.buffer); Z.o = h._cbzArr.byteOffset; Z.at = tick();
     h._cbzArr = null; h._cbzZ = Z; if (h._cbzGO) h._cbzGone = false;
-    S.packed++;
+    S.packed++; h._cbzN = Math.max(0, (h._cbzN | 0) - 1);          // (nobody read it)
   }
   /* The card has it (core/batch.js goDrop, core/citystream.js dropArray): packed, soon.
      True when that is seen to; false, and the caller throws it away as before. */
@@ -178,7 +178,9 @@
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
     if (h._cbzHv !== h.version) { h._cbzHv = h.version; h._cbzSeen = tick(); return; }           // (written since: it is somebody's work)
     if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex) return;                                                      // (in view and not drawn yet: its turn is next)
-    if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2)) return;
+    // (whoever has been opened before is left open longer each time: with memory near its limit an array rests two seconds
+    // only, and one a ray asks every three was opened and packed again all day)
+    if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2) << (M.tight > 1 ? 0 : Math.min(4, h._cbzN | 0))) return;
     if (h._cbzAsk) return;
     h._cbzAsk = true; queue.push(h, st);
   }
@@ -408,13 +410,13 @@
     if (CARD) CARD.t = tick();
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (!play && !fresh.length && !job) return;
-    const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && !M.tight && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
+    const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
     if (play) played++;
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
-    // takes one step in three for all it has to do, unless half of what may wait is waiting)
-    if (late && play && freshB < BACKLOG / 2 && (++waited % 3)) return;
+    // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
+    if (late && play && freshB < BACKLOG / 2 && (++waited % (M.tight ? 2 : 3))) return;
     if (play) { walk(t0 + (late ? 0.1 : 0.3)); if (!late || !(waited % 12)) sweep(); }
-    work(t0 + (CBZ.cardUp ? 8 : late ? 0.2 : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
+    work(t0 + (CBZ.cardUp ? 8 : late ? (M.tight ? 1 : 0.2) : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }
   if (CBZ.onAlways) CBZ.onAlways(99.97, frame);
