@@ -1920,7 +1920,7 @@
         const k = floorIndexOf(s.b, y - (s.wy || 0)), d = footDist(s, e[12], e[14]);
         if (s.b.openFront && k === 0) return false;
         if (y - (s.wy || 0) > floorTopOf(s.b, Math.max(1, s.b.storeys | 0)) - 0.5 || d < 2 || !s.floors[k]) return false;       // (on its roof; or the eye is in the house)
-        return d > VEIL.far + 1 || s.clear[k] === false || k > 0 && !s.clear[k];
+        return d > VEIL.far + 1 || s.clear[k] === false || k > 0 && !s.clear[k] && (s.b.storeys | 0) < 5;       // (a tower's own suites have clear glass)
       }
     }
     return false;
