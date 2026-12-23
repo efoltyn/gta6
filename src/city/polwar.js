@@ -259,6 +259,7 @@
     return Math.round(tax * base * (0.4 + 1.2 * wealthOf(rec.id)));
   }
   function seedMilitary(id) {
+    const own = CBZ.ARSENAL && CBZ.ARSENAL.small && CBZ.ARSENAL.small[id]; if (own) return seedSmall(own);
     const wealth = wealthOf(id), r = mkRng(id);
     const scale = 0.4 + 1.6 * wealth;
     const soldiers = Math.max(40, Math.round(BASE_SOLDIERS * scale * (0.9 + 0.2 * r())));
@@ -276,6 +277,12 @@
       pendingKaido: 0, pendingVolante: 0, lastConscriptDay: -999, desperateDays: 0,
       conscriptedEcon: 0, conscriptedCohort: 0, releaseDaysLeft: 0, releasePerDayEcon: 0, releasePerDayCohort: 0,
     };
+  }
+  // one of Frontier's fifteen (city/arsenal_data.js small): its own numbers, not a fifth of a big country's
+  function seedSmall(q) {
+    return { soldiers: q.soldiers | 0, planes: q.jet | 0, missiles: q.missiles | 0, readiness: q.readiness || 0.5, budgetShare: 0.14, heavy: q.heavy | 0, b2: q.b2 | 0, warheads: q.warhead | 0, mops: 0,
+      seedSoldiers: q.soldiers | 0, warDead: 0, warCrime: false, warCrimeDay: null, pendingKaido: 0, pendingVolante: 0, lastConscriptDay: -999, desperateDays: 0,
+      conscriptedEcon: 0, conscriptedCohort: 0, releaseDaysLeft: 0, releasePerDayEcon: 0, releasePerDayCohort: 0 };
   }
   function ensureMilitary(id) {
     const S = state();
