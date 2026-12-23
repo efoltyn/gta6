@@ -323,6 +323,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/payback.js',
   'src/city/packet.js',
   'src/city/shopnight.js',
+  'src/city/hiding.js',
   'src/city/crowd_rest.js',
   'src/city/mob.js',
   'src/city/gangops.js',

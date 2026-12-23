@@ -751,6 +751,7 @@
         const y = spotY(p), py = ctx && ctx.pos ? ctx.pos.y : (CBZ.player && CBZ.player.pos ? CBZ.player.pos.y : y);
         if (py < y - 1.0 || py > y + 1.9) return null;
         const t = tgt[what]; t.x = t.pos.x = p.x; t.z = t.pos.z = p.z; t.lot = lot;
+        if (what === "wardrobe" && !t._iopts && CBZ.hiding) t._iopts = [CBZ.hiding.option];
         t.pos.y = y + (what === "safe" ? 0.6 : 1.3);
         return t;
       };

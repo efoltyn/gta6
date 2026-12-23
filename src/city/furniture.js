@@ -795,13 +795,15 @@
     const D = det();
     if (D) {
       // the frame stands on FEET with a shadow under its rails (the old base
-      // was a slab on the floor): four turned feet, the base set on them
+      // was a slab on the floor): four turned feet, the base set on them. There
+      // are 24 cm under it, as under most beds: somebody can lie there
+      // (city/hiding.js), and whoever does sees boots.
       for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-        p.put(a * (W / 2 - 0.07), 0, b * (L / 2 - 0.07), 0.07, 0.08, 0.07, frame, { cyl: 1.3 });
-      p.put(0, 0.08, 0, W, 0.18, L, frame, { solid: true, band: seatBand(0.55), round: 0.01 });    // base (the mattress's solid: a jump, not a step)
+        p.put(a * (W / 2 - 0.07), 0, b * (L / 2 - 0.07), 0.07, 0.24, 0.07, frame, { cyl: 1.3 });
+      p.put(0, 0.24, 0, W, 0.09, L, frame, { solid: true, band: seatBand(0.55), round: 0.01 });    // base (the mattress's solid: a jump, not a step)
       for (let a = -1; a <= 1; a += 2)
-        p.put(a * (W / 2 - 0.03), 0.26, 0, 0.06, 0.11, L, frame, { round: 0.012 });   // side rails
-      p.put(0, 0.26, -(L / 2 - 0.04), W, 0.17, 0.08, frame, { round: 0.014 });        // foot rail
+        p.put(a * (W / 2 - 0.03), 0.25, 0, 0.06, 0.12, L, frame, { round: 0.012 });   // side rails
+      p.put(0, 0.25, -(L / 2 - 0.04), W, 0.18, 0.08, frame, { round: 0.014 });        // foot rail
     } else {
       p.put(0, 0, 0, W, 0.32, L, frame, { solid: true, band: seatBand(0.55) });       // base
     }
@@ -831,12 +833,13 @@
       // an UPHOLSTERED inset on the panel's face: the padded board you lean on
       p.put(0, 0.58, L / 2 + 0.0, W - 0.30, 0.22, 0.04, P.head, { round: 0.018 });
       for (let a = -1; a <= 1; a += 2)
-        p.put(a * (W / 2 + 0.01), 0.06, L / 2 + 0.0525, 0.10, 0.86, 0.115, frame, { round: 0.016 });   // posts → 0.92 (their backs 1.5 cm in from the cap rail's)
+        p.put(a * (W / 2 + 0.01), 0, L / 2 + 0.0525, 0.10, 0.92, 0.115, frame, { round: 0.016 });   // posts → 0.92 (their backs 1.5 cm in from the cap rail's)
       p.put(0, 0.84, L / 2 + 0.05, W + 0.14, 0.09, 0.15, P.head, { round: 0.025 });                 // cap rail → 0.93
     } else {
       p.put(0, 0.12, L / 2 + 0.06, W + 0.10, 0.83, 0.12, P.head, { solid: true, band: [0, 0.95] });   // headboard
     }
     const rb = p.bed(L - 0.10, y + 0.55, "bed", top);
+    if (rb && D) { rb.under = { w: W, l: L, h: 0.24 }; if (CBZ.hideUnder) CBZ.hideUnder(rb); }
     /* WHAT THE BED IS MADE OF, for systems/bedcover.js: a sleeper gets a real
        cloth thrown over him, and the cloth has to land on THIS frame, mattress,
        duvet, fold, pillows and headboard, in THIS colour. Boxes are in the
@@ -848,7 +851,7 @@
       const B = [];
       const box = (hw, y0, y1, v0, v1, uc) => B.push([(uc || 0) - hw, (uc || 0) + hw, y0, y1, v0, v1]);
       if (D) {
-        box(W / 2, -0.47, -0.18, -L / 2, L / 2);                              // base + side rails
+        box(W / 2, -0.31, -0.18, -L / 2, L / 2);                              // base + side rails
         box((W - 0.14) / 2, -0.23, 0, -(L - 0.16) / 2, (L - 0.16) / 2);        // mattress
         box((W - 0.08) / 2, -0.17, 0.06, -L / 2 + 0.06, L * 0.09);             // the baked duvet
         box((W - 0.07) / 2, 0.01, 0.11, L * 0.17 - 0.08, L * 0.17 + 0.08);     // turn-down fold
@@ -1179,6 +1182,11 @@
     }
     if (det()) for (let i = 1; i < n; i++)
       p.put(-L / 2 + dw * i, 0.10, D / 2 + 0.004, 0.006, H - 0.16, 0.006, P.darkwood);   // the shadow gap
+    // big enough to stand in (city/hiding.js); filed where it stands in the world, a turned house's too
+    if (!opts.noAnchor && CBZ.hideIn && L >= 0.85 && H >= 1.85 && D >= 0.48) {
+      const an = opts.frameYaw || 0, ca = Math.cos(an), sa = Math.sin(an);
+      CBZ.hideIn((opts.ox || 0) + x * ca + z * sa, y + (opts.oy || 0), (opts.oz || 0) - x * sa + z * ca, (yaw || 0) + an, L, D, H, opts.lot || null);
+    }
     return p.done(L, D + 0.04, H, y + H);
   };
 
