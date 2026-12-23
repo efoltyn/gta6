@@ -693,7 +693,7 @@ document.body.appendChild(b);}}catch(e){}})();
      with its clips baked into a bone texture; LOD1/LOD2 are the rig's own
      tiers, LOD3 impostors rendered from it. mob.js, the arena seats and the
      race grandstands draw through it. Lazy: bakes on first use. -->
-<script src="src/entities/crowdgpu.js?v=perf1222zg+mem1220b"></script>
+<script src="src/entities/crowdgpu.js?v=fw22+mem1220b"></script>
 <!-- THE ONE CROWD STORE (entities/crowdstore.js): every crowd member is a row
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
@@ -1670,7 +1670,9 @@ document.body.appendChild(b);}}catch(e){}})();
      peds.js (cityPanic / clearCityPeds / cityMakePed it wraps and uses). -->
 <script src="src/city/streetlife.js?v=r36a+tl1+dts3-feet-same-nb1"></script>
 <!-- WHO STANDS DOWN THE STREET (city/far_people.js): in Frontier whoever is too far for his body is drawn as the crowd is, till he is six pixels tall. Needs crowdgpu.js and peds.js above. -->
-<script src="src/city/far_people.js?v=fw21"></script>
+<script src="src/city/far_people.js?v=fw22"></script>
+<!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): near what far_people.js shows far. -->
+<script src="src/city/slung.js?v=fw22"></script>
 <script src="src/city/blobshadows.js?v=cars1+beach1207+mem1220e"></script>
 <!-- headlight pools + tail glow on the road at night (instanced ground decals,
      no dynamic lights); pushes the shared lamp emissives up after dark.
