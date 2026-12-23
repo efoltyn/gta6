@@ -950,8 +950,8 @@
   let took = null;
   function lifted(A, P, n) {
     if (!(n > 0)) return; const k = { kind: "rifled", state: "gone" }, men = draft(A, P.pos.x, P.pos.z, 1, k, true), man = men[0]; if (!man) return;
-    letGo(man); man.cash = (man.cash | 0) + n; if (darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 45, 110, 10, null)) set(man, SPOT.x, SPOT.z, A);
-    man.state = "idle"; man.pause = 420; man._recKeep = true;      // (he sleeps it off where he is)
+    man.cash = (man.cash | 0) + n; if (darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 45, 110, 10, null)) set(man, SPOT.x, SPOT.z, A);
+    hold(man);                                             // (he sleeps it off where he is: witness() keeps him there. Left to his own brain he was twice as far off when I was told "he's still there")
     took = { man: man, n: n, night: nightNo(), told: false, x: P.pos.x, z: P.pos.z };
     // two mornings in three somebody sits across the way who was not there when you lay down
     if (hash(71) > 0.66 || (CBZ.cityPeds || []).some(function (p) { return vagrantOk(p) && !p._bumHunter && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 30; })) return;
@@ -970,9 +970,9 @@
     return "I saw him go through your coat. " + compass(m.pos.x - P.pos.x, m.pos.z - P.pos.z).replace(/^./, function (c) { return c.toUpperCase(); }) + ", " + Math.max(10, Math.round(d / 10) * 10) + " metres. He's still there.";
   }
   // in the morning, before you have gone far: a homeless man by the place looks at you. He says it for five dollars, or for the five you gave him
-  let sawT = 0; function lose() { if (took && took.man) took.man._recKeep = false; took = null; }
+  let sawT = 0; function lose() { const m = took && took.man; took = null; if (m) letGo(m); }
   function witness(P, dt) {
-    if (!took || (sawT -= dt) > 0) return; sawT = 1;
+    if (!took || (sawT -= dt) > 0) return; sawT = 1; if (alive(took.man) && !took.man.rage) hold(took.man);
     if (nightNo() - took.night > 1 || !took.man || took.man.dead || !took.told && hyp(P.pos.x - took.x, P.pos.z - took.z) > 60) { lose(); return; }
     if (took.told || beg || pack || S.off || busy()) return; let best = null, bd = 34;
     for (const p of CBZ.cityPeds || []) { if (!vagrantOk(p) || p._bumHunter) continue; const d = hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < bd) { bd = d; best = p; } }
