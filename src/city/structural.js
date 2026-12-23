@@ -1151,6 +1151,12 @@
     if (rec.stage < STAGE.BURNING) { rec.stage = STAGE.BURNING; rec.t = 0; if (typeof S.onStage === "function") { try { S.onStage(rec, rec.stage); } catch (e) {} } }
   }
   S.ignite = function (lot, floor) { const r = lot && ledger.get(lot); if (r) ignite(r, floor | 0); };
+  /* ONE STOREY, SET ALIGHT BY HAND (city/comeback.js): it burns out of its own windows like any other and goes out
+     again. It does not climb, and it does not fell the tower. */
+  S.burnFloor = function (lot, floor) {
+    const r = lot && recFor(lot); if (!r) return false; const was = r.stage; ignite(r, floor | 0);
+    const f = r.fires.find(function (q) { return q.f === (floor | 0); }); if (!f) return false; f.alone = true; f.was = was; return true;
+  };
 
   let fireAcc = 0;
   /* THE SMOKE OF A BURNING BUILDING is a plume volume (systems/smokeplume.js):
@@ -1249,7 +1255,7 @@
       for (let i = rec.fires.length - 1; i >= 0; i--) {
         const f = rec.fires[i];
         f.t += step; f.spread += step;
-        if (f.t >= FIRE_LIFE) { rec.fires.splice(i, 1); continue; }
+        if (f.t >= FIRE_LIFE) { rec.fires.splice(i, 1); if (f.alone && !rec.fires.length && rec.stage === STAGE.BURNING) rec.stage = f.was; continue; }
         // integrity drain on the burning floor — this is the mechanism that
         // eventually trips loadPathFailure() and fells the tower.
         // A floor that burns its FULL life loses 0.55*55/40 = 0.756 integrity.
@@ -1257,15 +1263,14 @@
         // with any impact damage, and just short of it on its own — so fire
         // finishes what a strike started (the plane arc: ~40s from impact to
         // collapse) without a stray fire levelling an untouched block.
-        rec.floors[f.f] = Math.max(0, rec.floors[f.f] - FIRE_STRUCT_DPS * step / 40);
-        structural += FIRE_STRUCT_DPS * step;
+        if (!f.alone) { rec.floors[f.f] = Math.max(0, rec.floors[f.f] - FIRE_STRUCT_DPS * step / 40); structural += FIRE_STRUCT_DPS * step; }
         // spread: up first (heat rises), then sometimes down.
         // DETERMINISM: the ignited floor set feeds loadPathFailure -> collapse
         // -> cityDemolition.destroy, whose ledger is SERIALISED and net-relayed.
         // Math.random here would have two clients on one seed fell different
         // buildings. Position-hashed on the lot + floor + burn generation, so
         // every client spreads the same fire.
-        if (f.spread >= FIRE_SPREAD) {
+        if (f.spread >= FIRE_SPREAD && !f.alone) {
           f.spread = 0;
           f.gen = (f.gen || 0) + 1;
           ignite(rec, f.f + 1);

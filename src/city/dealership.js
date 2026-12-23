@@ -173,6 +173,12 @@
     const v = lot && lot.building && lot.building.vendor;
     return v && !v.dead && !((v.ko || 0) > 0) && !v._keepFree && !v.surrender && !v.poseHandsUp && !v.rage ? v : null;
   }
+  /* HIS FIRST ONE. What a car wants and what one can do with it stood on a card over the road, and on a phone the card is
+     gone (systems/controls.js): the man who sells it to him says it, once in a life, a breath each. */
+  function first(v) {
+    const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null; if (!w || w.carTold) return; w.carTold = 1;
+    ["Walk round her once. Touch a thing and it opens.", "And fill her up when she starts to cough."].forEach(function (l, i) { setTimeout(function () { if (v && !v.dead) say(v, l); }, 3200 * (i + 1)); });
+  }
   function say(v, text) { if (v && CBZ.citySay) { try { CBZ.citySay(v, text, null, { secs: 2.8, force: true }); } catch (e) {} } }
   // hand over the EXACT showroom car on the ground floor (or bring one round for upper floors)
   function deliver(rec, lot, price) {
@@ -216,7 +222,7 @@
     if (funds() < price) { say(v, "She's " + fmt$(price) + ". Come back with it, or talk to the bank."); return; }
     if (!pay(price)) return;
     if (!deliver(rec, lot, price)) { g.cash = (g.cash || 0) + price; say(v, "I can't get one round today."); return; }
-    say(v, "She's out front. Keys are in it.");
+    say(v, "She's out front. Keys are in it."); first(v);
   }
   function note(rec) {
     const L = CBZ.cityBankLoan;
@@ -234,7 +240,7 @@
     // the bank's money came to you; it goes to him
     if (!pay(price)) return;
     if (!deliver(rec, lot, price)) { g.cash = (g.cash || 0) + price; return; }
-    say(v, "Signed. " + fmt$(o.payment) + " a cycle to the bank. She's out front.");
+    say(v, "Signed. " + fmt$(o.payment) + " a cycle to the bank. She's out front."); first(v);
   }
 
   function isDealerDown(lot, b) {

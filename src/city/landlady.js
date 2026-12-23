@@ -129,14 +129,8 @@
     if (B.at && (B.want || !roof()) && B.no !== d) { const l = lotAt(B.at); if (near(l) && Z().rentEstimateForLot(l) != null) { vacate(l); return { lot: l, why: "show" }; } }
     return null;
   }
-  // beside the street door, not before it
-  function step(lot) {
-    const w = K.doorway(lot); if (!w) return null; const y = K.floor(w.out.x, w.out.z);
-    for (const s of [1.9, -1.9, 2.8, -2.8]) { const q = { x: w.door.x - w.nx * 1.3 - w.nz * s, z: w.door.z - w.nz * 1.3 + w.nx * s, y: y }; if (Math.abs(K.floor(q.x, q.z) - y) < 0.5 && !K.wall(q, w.out, y)) return { q: q, w: w }; }
-    return { q: { x: w.out.x - w.nz * 1.2, z: w.out.z + w.nx * 1.2, y: y }, w: w };
-  }
   function comes(r) {
-    const s = step(r.lot); if (!s) return; const w = who(r.lot);
+    const s = K.beside(r.lot); if (!s) return; const w = who(r.lot);
     const p = K.bring(s.q, s.w, r.lot.building, { k: "landlady", seed: "landlady:" + key(r.lot) + ":" + (w.son ? w.age : 0), name: w.name, gender: w.g, age: w.age, outfit: w.wears, aggr: 0.15, wealth: 0.35 }); if (!p) return;
     p.nameKnown = true; K.keys(p); S = { p: p, lot: r.lot, why: r.why, who: w, ph: "wait", t: 0, q: s.q, mute: 0 };
   }
