@@ -299,44 +299,10 @@
       return;
     }
     if ((g.invuln || 0) > 0) return;
-    // ENCLOSED MILITARY ARMOR (city/militaryvehicles.js): while buttoned up
-    // inside a tank, IFV, APC, MRAP, or up-armored military hull, small-arms
-    // bullets, melee, bites, and gunship MG rounds ping harmlessly off the steel
-    // plate instead of shooting, bleeding, or killing the driver.
-    const arm = CBZ.cityArmorProtection ? CBZ.cityArmorProtection() : null;
-    if (arm && arm.armored) {
-      const rStr = String(reason || "");
-      const isNuclear = /nuclear|nuke/i.test(rStr);
-      const isExpl = isExplosionCause(reason) || !!(hit && hit.kind === "blast");
-      const isHeavyThreat = /missile|rocket|rpg|tank|bomb|artillery|shell|torpedo|airstrike|collapse|debris|crush/i.test(rStr)
-        || (hit && typeof hit.pen === "number" && hit.pen > (arm.minPlate || 0));
-      if (!isNuclear) {
-        if (!isExpl && !isHeavyThreat) {
-          // Deflected off steel armor: spark on the facing side of the hull + metallic thud, 0 damage
-          const rp = (arm.rec && arm.rec.pos) || P.pos;
-          if (rp && CBZ.bulletImpact) {
-            let nx = 0, nz = 1;
-            if (fromX != null && fromZ != null) {
-              const dx = fromX - rp.x, dz = fromZ - rp.z, dl = Math.hypot(dx, dz) || 1;
-              nx = dx / dl; nz = dz / dl;
-            }
-            const hr = Math.max(1.4, Math.min(2.6, ((arm.rec && arm.rec.footW) || 3.4) * 0.5));
-            try { CBZ.bulletImpact({ x: rp.x + nx * hr, y: (rp.y || 0) + 1.5, z: rp.z + nz * hr }, { x: nx, y: 0.25, z: nz }, { kind: "spark", power: 0.9 }); } catch (e) {}
-          }
-          if (CBZ.sfx) { try { CBZ.sfx("armor_hit", { volume: 0.55, ghost: true }); } catch (e) {} }
-          if (CBZ.shake) { try { CBZ.shake(arm.heavy ? 0.035 : 0.06); } catch (e) {} }
-          return;
-        }
-        // Heavy armor shrugs off small grenades/car blasts and heavily attenuates AT ordnance
-        headshot = false;
-        if (arm.heavy && dmg < 90 && !isHeavyThreat) {
-          if (CBZ.sfx) { try { CBZ.sfx("armor_hit", { volume: 0.75, ghost: true }); } catch (e) {} }
-          if (CBZ.shake) { try { CBZ.shake(0.18); } catch (e) {} }
-          return;
-        }
-        dmg *= arm.heavy ? 0.15 : 0.35;
-      }
-    }
+    // IN A HULL (a stolen tank, an armoured truck) the hull takes it: plate first, then her structure, and what gets
+    // through reaches you (city/militaryvehicles.js cityArmorHit: null when you sit in none)
+    const thru = CBZ.cityArmorHit ? CBZ.cityArmorHit(dmg, fromX, fromZ, reason, hit) : null;
+    if (thru != null) { if (!(thru > 0) || P.dead) return; dmg = thru; headshot = false; hit = { kind: "blast" }; }
     // WHERE IT CAME FROM: a wedge on the rim pointing at the shooter (eyes.js),
     // on foot, at the wheel or at the stick alike. Nothing takes your camera.
     if (fromX != null && fromZ != null && dmg > 0 && CBZ.eyes && CBZ.eyes.hitFrom) {
