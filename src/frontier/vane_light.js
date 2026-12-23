@@ -2,7 +2,7 @@
 
    It has been out since the ninth of November thirty-one years ago, when Edmund Vane went
    out in a north-wester to see to it. The lens was sold; it stands in the window of SALT &
-   PLEDGE on Lantern Key. A burner can be had at RIGGING & TOOL in Southport. The key to the
+   PLEDGE in Cape Harbor. A burner can be had at RIGGING & TOOL in Southport. The key to the
    lantern hangs in his room, where he hung it. She tells whoever comes to see her twice.
 
    Mended, it burns from dusk to dawn, every night from then on, whoever is there to see:
@@ -19,7 +19,7 @@
   const F=C&&C.frontier;if(!F||!F.vane)return;
   const P=F.vane,D=P.D,g=C.game||{},TURN=.45;Object.assign(D,{ask:D.ask||0,parts:D.parts||{},light:D.light||false});
   const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US");
-  const SELL={lens:{shop:"SALT & PLEDGE",town:5,cost:1800,name:"The lighthouse lens"},burner:{shop:"RIGGING & TOOL",town:12,cost:240,name:"A lamp burner"}};
+  const SELL={lens:{shop:"SALT & PLEDGE",town:4,cost:1800,name:"The lighthouse lens"},burner:{shop:"RIGGING & TOOL",town:12,cost:240,name:"A lamp burner"}};
   P.lit=()=>!!D.light&&(!D.gone||D.gone.why==="died"||!!D.mine&&D.gone.why!=="killed");
   P.ready=()=>!!(D.parts.lens&&D.parts.burner&&D.parts.key);
   // ---- what she says, one thing a visit
@@ -28,11 +28,11 @@
     if(!D.light&&B&&B.broke!=null&&!D.saidIron){D.saidIron=true;return"They came in the night with an iron bar. I gave them tea, one does. ... It burned for a while. I counted the nights.";}
     if(!D.light&&D.litOn!=null&&!D.saidOut&&!(B&&B.broke!=null)){D.saidOut=true;D.kind=Math.max(0,D.kind-3);return"It was dark last night. ... You will have had a reason.";}
     if(D.ask===2&&D.askOn!==d&&!D.saidBoat&&!P.ready()){D.saidBoat=true;D.askOn=d;if(F.first)(F.first.boat||(F.first.boat={})).known=F.first.boat.known||"told";return"On Mondays and Thursdays a boat goes by without a lamp. They used to hoot, for Edmund. These do not.";}
-    if(D.ask===2&&F.lensTaken&&F.lensTaken()&&!D.saidSpoken){D.saidSpoken=true;D.kind=Math.max(0,D.kind-1);return"They write from Lantern Key that the lens is spoken for. ... Well. It was only an idea.";}
+    if(D.ask===2&&F.lensTaken&&F.lensTaken()&&!D.saidSpoken){D.saidSpoken=true;D.kind=Math.max(0,D.kind-1);return"They write from Cape Harbor that the lens is spoken for. ... Well. It was only an idea.";}
     if(D.ask===1&&D.askOn===d)return null;                                                            // (what she wants she says the second time he comes)
     if(D.light)return D.saidLit?null:(D.saidLit=true,"I slept. Do you know how long it is since I slept? ... It goes over the ceiling. Every seven seconds.");
     if(D.ask===0){D.ask=1;D.askOn=d;return"You are looking at the tower. Everybody does. It has not burned since he went out to see to it.";}
-    if(D.ask===1){D.ask=2;D.askOn=d;return"The lens went to Lantern Key, to SALT & PLEDGE. A burner one could get in Southport, at RIGGING & TOOL. The key hangs in his room. I have never asked anybody. I am asking you.";}
+    if(D.ask===1){D.ask=2;D.askOn=d;return"The lens went to Cape Harbor, to SALT & PLEDGE. A burner one could get in Southport, at RIGGING & TOOL. The key hangs in his room. I have never asked anybody. I am asking you.";}
     if(P.ready())return"You have it? All of it? Then go up before I change my mind.";
     const w=[!D.parts.lens&&"the lens",!D.parts.burner&&"the burner",!D.parts.key&&"the key in his room"].filter(Boolean);return"Still "+w.join(" and ")+"? There is no hurry. There has not been for thirty-one years.";
   };
