@@ -51,7 +51,7 @@
   });
   // what one hears of it: in the town itself, and in the one that did it (locals.js tells each line twice)
   let SAYS=[];
-  const TOLD={led:n=>"They brought "+n[0]+" out by the front door, with the hands on the back. Into a lorry. Nobody said where to.",shot:n=>"They shot "+n[0]+" on the lawn. In daylight. My boy saw it.",fled:n=>n[0]+" ran. Straight across the grass. I would have run too.",saved:n=>"Somebody shot four of them on the steps, and "+n[0]+" got away. I hope he is far from here."};
+  const TOLD={led:n=>"They brought "+n[0]+" out by the front door, with the hands on the back. Into a lorry. Nobody said where to.",shot:n=>"They shot "+n[0]+" on the lawn. In daylight. My boy saw it.",fled:n=>n[0]+" ran. Straight across the grass. I would have run too.",saved:n=>"Somebody shot four of them on the steps, and "+n[0]+" got away. The others are still in the base."};
   function news(){
     const N=F.localNews;if(!N)return;for(const q of SAYS){const k=N.indexOf(q);if(k>=0)N.splice(k,1);}SAYS=[];
     for(let i=1;i<Q.N;i++){const f=F.fell(i);if(!f)continue;const on=()=>day()<=f.day+9;SAYS.push(["fell"+f.day+"_"+i,i,on,TOLD[f.how](f.old)],["over"+f.day+"_"+i,i,on,"We belong to "+short(f.by)+" now. They changed the flag first. Then the taxes."],["took"+f.day+"_"+i,f.by,on,short(i)+" is ours now. Nobody asked me either."]);}
@@ -79,7 +79,7 @@
     const X=T.now;if(!X)return;const {i,f,m}=X,d=far(m.pos),L=alive(X);X.t+=dt;
     if(far(S[i])>330&&X.ph==="wait"){for(const p of X.men)off(p);if(X.car&&C.cityScrapCar)C.cityScrapCar(X.car);T.now=null;return;}                                    // (he has turned round: it waits for him)
     // somebody has shot them off the steps
-    if(X.ph!=="over"&&!L.length&&!m.dead){f.how="saved";hands(m,false);say(m,"All four of them. ... I can't stay here. I won't forget who did that.",4.5);if(F.favor&&C.player&&!C.player.dead&&d<90){F.favor(i,30,"He shot them off the steps of that house.","saved"+f.day);F.favor(f.by,-30,"He shot four of our boys in "+short(i)+".","saved"+f.day);}E().free(m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"realm"}));X.ph="over";X.t=0;return;}
+    if(X.ph!=="over"&&!L.length&&!m.dead){f.how="saved";hands(m,false);{const more=Q.size(i,"base")>0;say(m,more?"All four of them. There are more in the base. As long as they sit there, it is not our town.":"All four of them. ... I can't stay here. I won't forget who did that.",5);if(more&&d<90&&C.fullMap&&C.fullMap.setWaypoint&&F.bases&&F.bases[i]){const q=F.bases[i].gate||F.bases[i];safe(()=>C.fullMap.setWaypoint(q.x,q.z,"The base in "+short(i)));}}if(F.favor&&C.player&&!C.player.dead&&d<90){F.favor(i,30,"He shot them off the steps of that house.","saved"+f.day);F.favor(f.by,-30,"He shot four of our boys in "+short(i)+".","saved"+f.day);}E().free(m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"realm"}));X.ph="over";X.t=0;return;}
     for(const c of X.crowd)if(!gone(c.p)&&!c.p.rage&&c.p.state!=="flee"){if(hyp(c.p.pos.x-c.q.x,c.p.pos.z-c.q.z)<1.2){E().stand(c.p);face(c.p,m.pos);}}
     if(X.ph==="wait"){if(!X.crowd.length&&X.t>.5)gather(X);for(const p of L)if(!p.rage)face(p,X.men.indexOf(p)<2?m.pos:at(i,p===X.men[2]?3.6:-3.6,40));X.see=d<62&&!unseen(m.pos)||d<34?X.see+dt:0;if(X.see>.9){X.ph=f.how;X.t=0;X.n=0;if(m.rage||m.dead){X.ph="over";}else say(L[0],{led:"Down the steps. Slowly.",shot:"By order of "+short(f.by)+".",fled:"Hands on the wall!"}[f.how],3);}return;}
     if(X.ph==="led"){

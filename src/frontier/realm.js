@@ -87,7 +87,7 @@
     earn(i,n){const r=rec(i);if(r&&n>0)r.treasury=num(r.treasury)+n;},
     size:(i,what)=>row(i)[KEY[what]][1],
     put(i,what,n){const q=row(i)[KEY[what]];if(!q||!i&&what==="house")return 0;n=Math.min(Math.round(num(n)),Math.max(0,Math.floor(R.money(i))));if(!(n>0)||!R.pay(i,n))return 0;q[0]+=n;return n;},
-    worn(i,what,share){const q=row(i)[KEY[what]];if(q&&share>0&&(i||what==="base"))q[0]=Math.round(q[0]*(1-Math.min(1,share)));},
+    worn(i,what,share){const q=row(i)[KEY[what]];if(q&&share>0&&(i||what==="base"))q[0]=Math.round(q[0]*(1-Math.min(1,share)));if(q&&i&&what==="base"&&row(i).over!=null)q[0]=Math.max(q[0],STEPS.base[0]);},      // (whoever holds a country keeps a post there at least: his men sit in it, and without them it is free, town_wars.js)
     likes:(a,b)=>a===b?100:Math.round(clamp(-100,100,before(a,b)+num(old(book())[pair(a,b)])+(C.relations?num(C.relations.get(id(a),id(b))):0))),
     why:(a,b)=>{const o=OLD.find(q=>pair(q[0],q[1])===pair(a,b));return o?o[3]:"";},
     // (kept here: relations.js forgets a point every pace day, two and a half minutes. A war is there as well, while it is fought)
