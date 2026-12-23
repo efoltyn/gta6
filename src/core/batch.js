@@ -281,8 +281,9 @@
   let _evCamX = NaN, _evCamZ = NaN, _evCooldown = 0;
   const RB = { queued: 0, done: 0, skipped: 0, ms: 0, maxMs: 0, avgMs: 0 };
   CBZ.readbackStats = RB;
-  CBZ.batchQueueEvict = function (g, stillHidden, done) {
-    evictQ.push({ g: g, hidden: stillHidden, done: done }); RB.queued++;
+  // (fail: it did not come to that; the card keeps it, and whoever asked may ask again)
+  CBZ.batchQueueEvict = function (g, stillHidden, done, fail) {
+    evictQ.push({ g: g, hidden: stillHidden, done: done, fail: fail }); RB.queued++;
   };
   /* CHUNKED: a whole merged tile in one getBufferSubData cost 10-25 ms even
      after the fence (measured, M1); so each frame reads at most CHUNK bytes
@@ -291,6 +292,19 @@
   const CHUNK = 256 * 1024;
   const FALLBACK_CHUNK = 64 * 1024;
   let cur = null;
+  function skip(it) { RB.skipped++; if (it && it.fail) { try { it.fail(it.g); } catch (e) {} } }
+  /* WHAT CAME BACK IS LOOKED AT before the card gives its copy up. A buffer that was deleted while
+     it was being fetched, a card that has been lost: getBufferSubData throws nothing, it leaves the
+     noughts that were there, and a block of the city was one point at its own middle for good. */
+  function cameBack(cur, gl) {
+    const g = cur.it.g, M = self.__cbzGLAttr, K = M && M.get(gl); if (gl.isContextLost && gl.isContextLost()) return false;
+    for (const P of cur.parts) {
+      const b = K && K.get(P.a); if (!b || b.buffer !== P.buf) return false;
+      if (P.a !== g.attributes.position && P.a !== g.index || P.dst.length < 9) continue;
+      let i = 0; while (i < P.dst.length && !P.dst[i]) i++; if (i >= P.dst.length) return false;
+    }
+    return true;
+  }
   function startItem(it, gl) {
     const g = it.g, parts = [];
     const M = self.__cbzGLAttr, K = M && M.get(gl);
@@ -349,17 +363,17 @@
     if (!cur) {
       while (evictQ.length && !cur) {
         const it = evictQ.shift(), g = it.g;
-        if (!g || !g.attributes || !g.attributes.position || !g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { RB.skipped++; continue; }
+        if (!g || !g.attributes || !g.attributes.position || !g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { skip(it); continue; }
         if (CBZ.geoReuploadable && CBZ.geoReuploadable(g)) { try { it.done(g); } catch (e) {} RB.done++; continue; }
         cur = startItem(it, gl);
-        if (!cur) RB.skipped++;
+        if (!cur) skip(it);
       }
       if (cur) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; fenceAge = 0; }
       return;
     }
     // a chunk of the current item
     const it = cur.it;
-    if (!it.g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { cur = null; RB.skipped++; return; }
+    if (!it.g.attributes.position || !it.g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { cur = null; skip(it); return; }
     const t0 = performance.now();
     let budget = fallback ? FALLBACK_CHUNK : CHUNK;
     try {
@@ -373,10 +387,11 @@
         if (P.off >= P.dst.length) cur.p++;
       }
       gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-    } catch (e) { cur = null; RB.skipped++; return; }
+    } catch (e) { cur = null; skip(it); return; }
     const ms = performance.now() - t0;
     RB.ms += ms; RB.chunks = (RB.chunks || 0) + 1; RB.avgMs = +(RB.ms / RB.chunks).toFixed(2); if (ms > RB.maxMs) RB.maxMs = +ms.toFixed(2);
     if (cur.p >= cur.parts.length) {
+      if (!cameBack(cur, gl)) { RB.wrong = (RB.wrong || 0) + 1; cur = null; skip(it); return; }
       for (const P of cur.parts) {
         P.a.array = P.dst;
         if (P.a.normalized && P.dst instanceof Int16Array) P.a._normalizationScale = 32767;
@@ -3017,7 +3032,7 @@
               o.raycast = _noop;
               const ix = g.index;
               if (ix && ix.array) {
-                if (ix._cbzUploaded) dropUploaded.call(ix);
+                if (ix._cbzUploaded && (!CBZ.onCard || CBZ.onCard(ix))) dropUploaded.call(ix);
                 else ix.onUpload(dropUploaded);
               }
             }
@@ -3025,7 +3040,7 @@
               if (!gpuOnly && k === "position") continue;
               const a = g.attributes[k];
               if (!a || a.isInterleavedBufferAttribute || !a.array) continue;
-              if (a._cbzUploaded) dropUploaded.call(a);
+              if (a._cbzUploaded && (!CBZ.onCard || CBZ.onCard(a))) dropUploaded.call(a);
               else a.onUpload(dropUploaded);
               freed++;
             }

@@ -64,7 +64,8 @@
 
   const RAID_FIRST = [45, 75];   // s after war reaches you before the first raid
   const RAID_GAP = [140, 230];   // s between raids
-  const RAID_PLAIN = 4;          // (times as long between them where no President is the one they are after)
+  // where no President is the one they are after: rarer, farther off, never what is his, and never just after he has come in
+  const PLAIN_FIRST = [300, 540], PLAIN_GAP = [900, 1500], PLAIN_R = [250, 600], PLAIN_CLEAR = 90, SPARE = { hospital: 1, cityhall: 1, school: 1 };
   const RETALIATE_S = 40;        // s from their country burning to their bomber rolling
   const NUKE_MATCH_R = 1600;     // m: a detonation this close to an ordered aimpoint is that order
   const STATION = { w: 170, d: 80 };
@@ -1415,19 +1416,31 @@
     }
     return null;
   }
+  // an ordinary man's town: a building of it if there is one that far off, else the ground beside it. What is his is
+  // left alone (a house, a shop, a key he has), and so are the beds of the wounded and the town hall
+  function plainPoint(us, P) {
+    const A = CBZ.city && CBZ.city.arena, his = function (l) { return !!(CBZ.cityOwnsLot && CBZ.cityOwnsLot(l) || CBZ.cityHome && CBZ.cityHome.hasKey && CBZ.cityHome.hasKey(l)); };
+    const L = (A && A.lots || []).filter(function (l) { return l && l.building && Math.abs(l.cx - P.pos.x) < PLAIN_R[1] + 200 && Math.abs(l.cz - P.pos.z) < PLAIN_R[1] + 200; }), keep = L.filter(function (l) { return SPARE[l.kind] || his(l); });
+    const clear = function (x, z) { return nationAt(x, z) === us && !keep.some(function (l) { return Math.max(Math.abs(l.cx - x) - (l.building.w || l.w || 12) / 2, Math.abs(l.cz - z) - (l.building.d || l.d || 12) / 2) < PLAIN_CLEAR; }); };
+    const hit = L.filter(function (l) { const d = Math.hypot(l.cx - P.pos.x, l.cz - P.pos.z); return d > PLAIN_R[0] && d < PLAIN_R[1] && !l.demolished && clear(l.cx, l.cz); });
+    if (hit.length) { const l = hit[Math.min(hit.length - 1, Math.floor(h01(RAID.n, hit.length, 917) * hit.length))]; return { x: l.cx, z: l.cz, label: placeName(l.cx, l.cz) || "the city", nation: us }; }
+    for (let k = 0; k < 14; k++) { const a = h01(RAID.n, k, 911) * Math.PI * 2, d = PLAIN_R[0] + (PLAIN_R[1] - PLAIN_R[0]) * h01(k, RAID.n, 913), x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d; if (clear(x, z)) return { x: x, z: z, label: placeName(x, z) || "the road", nation: us }; }
+    return null;
+  }
   function tickRaids() {
-    const us = home(), rare = nation() ? 1 : RAID_PLAIN;
+    const us = home(), plain = !nation(), first = plain ? PLAIN_FIRST : RAID_FIRST, gap = plain ? PLAIN_GAP : RAID_GAP, WD = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null;
+    if (RAID.world !== WD) { RAID.world = WD; RAID.t = null; }                       // (he has just come in: from the start)
     const foe = enemyOf(us);
     if (!foe) { RAID.t = null; return; }
     if (RAID.foe !== foe) { RAID.foe = foe; RAID.t = null; }
     const P = CBZ.player;
     if (!P || P.dead || !P.pos || nationAt(P.pos.x, P.pos.z) !== us) return;
     if (count(foe, "jet") - (OUT[foe] | 0) <= 0) return;      // their jets, counted
-    if (RAID.t == null) RAID.t = rare * (RAID_FIRST[0] + (RAID_FIRST[1] - RAID_FIRST[0]) * h01(day(), RAID.n, 907));
+    if (RAID.t == null) RAID.t = first[0] + (first[1] - first[0]) * h01(day(), RAID.n, 907);
     RAID.t -= 1;
     if (RAID.t > 0) return;
-    RAID.t = rare * (RAID_GAP[0] + (RAID_GAP[1] - RAID_GAP[0]) * h01(RAID.n, day(), 909));
-    const tgt = raidPoint(us, P);
+    RAID.t = gap[0] + (gap[1] - gap[0]) * h01(RAID.n, day(), 909);
+    const tgt = plain ? plainPoint(us, P) : raidPoint(us, P);
     if (!tgt) return;
     RAID.n++;
     const r = order("strike", { nation: foe, target: tgt });
