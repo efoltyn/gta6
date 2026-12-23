@@ -608,7 +608,7 @@
         const near = d < NEAR(); c.shy = near ? (c.shy || 0) + dt : 0;
         if (!(near && d < CLOSE)) c.s = Math.min(c.path.len, c.s + V * dt); const q = c.path.at(c.s); c.x = q.x; c.z = q.z;
         // you were seen somewhere else meanwhile: they turn off for it
-        if ((c.turnT = (c.turnT || 0) + dt) > 6) { c.turnT = 0; const to = goalOf(c); if (to && hyp(to.x, to.z, c.goal.x, c.goal.z) > 110) setPath(c, to); }
+        if ((c.turnT = (c.turnT || 0) + dt) > 6 && !flying()) { c.turnT = 0; const to = goalOf(c); if (to && hyp(to.x, to.z, c.goal.x, c.goal.z) > 110) setPath(c, to); }
         // (at the edge of it at once: three hundred metres off a truck is a dozen points. Only one that is nearer already waits until you look away)
         if (near && (d > NEAR() * 0.88 || unseenAt(q) || c.shy > SHY_T)) makeReal(c);
         if (c.s >= c.path.len - 1) { if (!c.F && d >= NEAR()) { c.state = "there"; c.t = 0; } else if (!c.F && (unseenAt(c) || c.shy > SHY_T)) makeReal(c); }
@@ -676,7 +676,8 @@
     if (five) {
       quietT = 0; waveT -= dt;
       const most = (phone() ? 2 : 3) - (Q && (g.wanted | 0) < 5 ? 1 : 0);
-      if (waveT <= 0 && bases().length) { if (COLS.filter(function (c) { return c.state !== "home" && !c.lift; }).length < most) { waveT = send() ? WAVE_EVERY : 12; fetch(); } else waveT = 6; }
+      // (no truck is sent after an aeroplane: they come where he comes down)
+      if (waveT <= 0 && bases().length && !flying()) { if (COLS.filter(function (c) { return c.state !== "home" && !c.lift; }).length < most) { waveT = send() ? WAVE_EVERY : 12; fetch(); } else waveT = 6; }
     } else if ((quietT += dt) > 6) for (let i = COLS.length - 1; i >= 0; i--) if (!goHome(COLS[i])) { unreal(COLS[i]); COLS.splice(i, 1); }
     for (let i = COLS.length - 1; i >= 0; i--) {
       const c = COLS[i]; c.acc = (c.acc || 0) + dt; if (c.acc < 0.25) continue; const d = c.acc; c.acc = 0;

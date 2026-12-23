@@ -1669,6 +1669,8 @@
     { id: "air:b2_spirit",       airframeType: null,         unitId: "b2_spirit",      name: "B-2 Spirit Stealth",   price: 20000000, sub: "Flying-wing stealth bomber" },
   ];
 
+  CBZ.cityHardwareList = { ground: MIL_GROUND, air: AIR_FLEET };      // (what they cost new: city/hardware.js, who buys a stolen one)
+
   let _proBridged = false;
   function ensureProModelsBridged() {
     if (_proBridged) return;
