@@ -10005,7 +10005,7 @@
       const rem = P.len - rd.s;
       // (in peace he looks less far down his line and takes a bend as the traffic does: at ten metres he cut every
       // left turn over the oncoming lane, and every right one over the car parked at the corner)
-      const calm = rd.heed && !car.reckless && rd.route.kind === "road";
+      const calm = rd.heed && car.ai && !car.reckless && rd.route.kind === "road";
       if (calm && !rd.route.calm) { rd.route.calm = true; rd.route.capC = P.caps(rd.topV, 3.4, 3.6, 1); }
       const lookDist = calm ? Math.max(3.6, Math.min(12, 3 + Math.abs(car.v || 0) * 0.45)) : Math.max(5.0, Math.min(rd.capTop ? 46 : 16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
       const q = RG.pathAt(P, Math.min(P.len, rd.s + lookDist));
@@ -10041,7 +10041,7 @@
       const G = rd._past, a = (G.r.vertical ? car.pos.z : car.pos.x) * G.d;
       if (curSeg !== G.r || a > G.a || (G.t += dt) > 16) { rd._past = null; rd.passT = 0; } else rd.passT = 0.3;
     }
-    const inPeace = !!(rd.heed && !car.reckless && rd.route && rd.route.kind === "road" && rd.route.P && RG);
+    const inPeace = !!(rd.heed && car.ai && !car.reckless && rd.route && rd.route.kind === "road" && rd.route.P && RG);
     const blk = holdingStandoff ? null : inPeace && !rd._about ? lineAhead(car, rd, RG) : carAhead(car);
     if (rd.capTop) {          // a chase threads the traffic (roadsense.js aside, below) and brakes only for what is still in its line
       if (blk && blk.car && blk.car !== targetCar) { const safe = Math.max(0, blk.v) + Math.sqrt(2 * 7 * Math.max(0, blk.gap - 2)); if (safe < wantV) { wantV = safe; waitingTraffic = blk.v > 1.5; } }
@@ -11552,6 +11552,9 @@
 
       // askew and nose to nose with something: a little way back, and he can swing in
       if (c.v < 0.15 && ahead && ahead.gap < 2.6 && Math.abs(ahead.car.v || 0) < 0.4 && Math.abs((r.vertical ? c.pos.x - r.x : c.pos.z - r.z) - c.lane) > 0.8 && !kerbed(c)) { c._askew = (c._askew || 0) + dt; if (c._askew > 2.5 && CBZ.road) { c._backT = 1.8; c._askew = 0; } } else c._askew = 0;
+      // nose against somebody he wants round: five metres back, straight again, and out with more room (he stood before you for
+      // as long as you did: a minute and more, with the street empty)
+      if (c._round && W && W.p && !W.down && W.cap < 0.1 && c.v < 0.15 && !(c._backT > 0)) { c._noseT = (c._noseT || 0) + dt; if (c._noseT > 3.5) { c._backT = 4.6; c._backH = r.vertical ? (c.dirSign > 0 ? 0 : Math.PI) : (c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2); c._noseT = 0; } } else if (c._noseT) c._noseT = 0;
       if (c._backT > 0 && CBZ.road && CBZ.road.back(c, dt)) { seatCar(c, dt); const bx = c.pos.x - CBZ.camera.position.x, bz = c.pos.z - CBZ.camera.position.z; moverVis(c, bx * bx + bz * bz); setBrake(c, true); continue; }
 
       // ---- advance along the road ----
