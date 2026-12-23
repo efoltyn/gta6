@@ -1634,9 +1634,14 @@
     const ay = chopper.pos.y - 0.5;                    // door-gun height (just below belly)
     const py = (P.pos.y || 0) + 1.4;                   // ~chest height
     if (py > ay - CHOP_FIRE_MARGIN) return false;      // player at/above us → no down-angle
-    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(chopper.pos.x, ay, chopper.pos.z, P.pos.x, py, P.pos.z)) return false;
-    return true;
+    // (every officer who wants to know whether the lamp has you asks this: one look a step, for as long as neither has moved)
+    const E = _engage, t = CBZ._matrixOwnStamp || 0, x = P.pos.x, z = P.pos.z, cx = chopper.pos.x, cz = chopper.pos.z;
+    if (t > 0 && E.t === t && E.x === x && E.y === py && E.z === z && E.cx === cx && E.cy === ay && E.cz === cz) return E.ok;
+    E.ok = !(CBZ.clearLineOfFire && !CBZ.clearLineOfFire(cx, ay, cz, x, py, z));
+    E.t = t; E.x = x; E.y = py; E.z = z; E.cx = cx; E.cy = ay; E.cz = cz;
+    return E.ok;
   }
+  const _engage = { t: -1, x: 0, y: 0, z: 0, cx: 0, cy: 0, cz: 0, ok: false };
   const _chopLampOrigin = new THREE.Vector3();
   const _chopDoorMuzzle = new THREE.Vector3();
   const _chopRight = new THREE.Vector3();
