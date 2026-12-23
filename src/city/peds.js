@@ -5437,13 +5437,39 @@
     if (ped._home && ped._home.building && A.homeLots && A.homeLots.indexOf(ped._home) >= 0) return ped._home;
     ped._home = null;
     if (!A.homeLots || !A.homeLots.length) return null;
-    ped._home = A.homeLots[(rng() * A.homeLots.length) | 0];
+    ped._home = lotNear(A.homeLots, ped, 260);
     return ped._home;
   }
   // assign-once a persistent WORK lot. Vendors are posted at their own shop; the
   // rest get a fixed workplace fitting their archetype. When a candidate lot has
   // an owner record (buildings.js stamps lot.building.owner) we keep it tied so
   // the routine reads as "this person works HERE", not a fresh random door daily.
+  /* AN ERRAND IS WITHIN A WALK. The lists hold every shop and home of the whole world, the towns' out in the
+     country with them: one drawn blind sent a man in one town off on foot for a door eight kilometres away (and
+     by way of the downtown corner nearest to it). One of those within `R` of him; none there, the nearest
+     within three times that; else nothing. */
+  const _reach = [];
+  function lotNear(lots, ped, R, ok) {
+    _reach.length = 0; if (!lots) return null;
+    let best = null, bd = 9 * R * R;
+    for (let i = 0; i < lots.length; i++) {
+      const l = lots[i], d = l && l.building && l.building.door; if (!l || l.demolished || (l.cx == null && !d) || ok && !ok(l, d)) continue;
+      const dx = (d ? d.x : l.cx) - ped.pos.x, dz = (d ? d.z : l.cz) - ped.pos.z, d2 = dx * dx + dz * dz;
+      if (d2 < R * R) _reach.push(l); else if (d2 < bd) { bd = d2; best = l; }
+    }
+    return _reach.length ? _reach[(rng() * _reach.length) | 0] : best;
+  }
+  const doorAt = (l, d) => !!d;
+  // a point of the pavement within a walk, or a few steps from here
+  function stroll(ped, A, R) {
+    let best = null, bd = R * R;
+    for (let i = 0; i < 8; i++) { const p = A.randomSidewalkPoint(); if (!p) break; const d2 = (p.x - ped.pos.x) * (p.x - ped.pos.x) + (p.z - ped.pos.z) * (p.z - ped.pos.z); if (d2 > 64 && d2 < bd) { bd = d2; best = p; } }
+    if (best) return { x: best.x, z: best.z };
+    roleHash(ped, 1);      // (where he was born: he does not drift off from it, a mayor from his town least of all)
+    if (Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) > 30 && Math.hypot(ped._roleSeedX - ped.pos.x, ped._roleSeedZ - ped.pos.z) < 400) return { x: ped._roleSeedX + (rng() - 0.5) * 6, z: ped._roleSeedZ + (rng() - 0.5) * 6 };
+    for (let i = 0; i < 5; i++) { const a = rng() * 6.283, L = 7 + rng() * 14, x = Math.sin(a), z = Math.cos(a); if (dirClear(ped, x, z, L)) return { x: ped.pos.x + x * L, z: ped.pos.z + z * L }; }
+    return { x: ped.pos.x, z: ped.pos.z };
+  }
   function workLot(ped, A) {
     if (ped.vendor) { ped._work = ped.vendor; return ped._work; }
     // re-validate the cached workplace still belongs to the live arena (recycled
@@ -5467,9 +5493,7 @@
       const m = A.shopLots.filter((l) => kinds.indexOf(l.kind) >= 0 && l.building && l.building.door);
       if (m.length) pool = m;
     }
-    pool = pool.filter((l) => l.building && l.building.door);
-    if (!pool.length) return null;
-    ped._work = pool[(rng() * pool.length) | 0];
+    ped._work = lotNear(pool, ped, 260, doorAt) || (pool === A.shopLots ? null : lotNear(A.shopLots, ped, 260, doorAt));
     return ped._work;
   }
 
@@ -5509,8 +5533,7 @@
           const inn = ped._noKey > (CBZ.now || 0) ? null : behindDoor(door, ped.pos.y);
           if (inn || Math.hypot(ped.pos.x - door.x, ped.pos.z - door.z) > 3) return { x: door.x, z: door.z, enter: true, home: true, inn: inn };
           // (at his door with somebody looking, and no way in to be seen taking: once round the corner, and he tries again)
-          let best = null; for (let i = 0; i < 6; i++) { const q = A.randomSidewalkPoint(), d = Math.abs(Math.hypot(q.x - ped.pos.x, q.z - ped.pos.z) - 30); if (!best || d < best.d) best = { x: q.x, z: q.z, d: d }; }
-          return { x: best.x, z: best.z };
+          return stroll(ped, A, 120);
         }
         if (door) return { x: door.x, z: door.z, enter: true };
         return { x: h.cx + (rng() - 0.5) * (h.w || 6), z: h.cz + (rng() - 0.5) * (h.d || 6) };
@@ -5527,11 +5550,8 @@
     if (phase === "lunch") prefer = rng() < 0.6 ? "food" : "bar";
     else if (phase === "evening") prefer = ["bar", "casino", "food", "gym"][(rng() * 4) | 0];
     if (prefer) {
-      const matches = A.shopLots.filter((l) => l.kind === prefer && !l.demolished);
-      if (matches.length) {
-        const l = matches[(rng() * matches.length) | 0];
-        return { x: l.building.door.x, z: l.building.door.z, enter: true };
-      }
+      const l = lotNear(A.shopLots, ped, 260, (q, d) => !!d && q.kind === prefer);
+      if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true };
     }
     return null;
   }
@@ -5641,6 +5661,7 @@
         // boost is applied in move() off the role, so nothing to restore later).
         if (!A.intersections || !A.intersections.length) return null;
         const it = A.intersections[(rng() * A.intersections.length) | 0];
+        if (Math.hypot(it.x - ped.pos.x, it.z - ped.pos.z) > 900) return null;      // (laps of his own town, not of the next)
         return { x: it.x + (rng() - 0.5) * 4, z: it.z + (rng() - 0.5) * 4 };
       }
       case "busker": {
@@ -5708,6 +5729,33 @@
     }
   }
 
+  /* THE TOWN WALKS ON ITS PAVEMENTS. A far errand went by way of the middle of the junction nearest to it, and to
+     that in a straight line: along the carriageway and through the centre of every crossroads. By the corners of
+     the blocks now: along his own block to its corner, over the crossing, on along the same side of the street,
+     round the corner where he has to turn, and to the door. In his own block he crosses nothing. */
+  CBZ.cityByCorners = function (px, pz, goal, A) {
+    const X = A.xLines, Z = A.zLines, WX = A.xWidths, WZ = A.zWidths, P = [];
+    if (!(X && Z && WX && WZ && X.length > 1 && Z.length > 1)) { P.push(goal); return P; }
+    const at = (L, v) => { let k = 0; while (k < L.length - 2 && v >= L[k + 1]) k++; return k; };
+    const i = at(X, px), j = at(Z, pz), gi = at(X, goal.x), gj = at(Z, goal.z); if (i === gi && j === gj) { P.push(goal); return P; }
+    const o = 1 + (rng() - 0.5) * 0.7, lo = (L, W, k) => L[k] + W[k] / 2 + o, hi = (L, W, k) => L[k + 1] - W[k + 1] / 2 - o;
+    const side = (L, W, k, v) => Math.abs(v - lo(L, W, k)) < Math.abs(v - hi(L, W, k)) ? lo(L, W, k) : hi(L, W, k);
+    // along x first or along z first: either way is a walk
+    const xFirst = gi !== i && (gj === j || rng() < 0.5);
+    const zRun = gj > j ? hi(Z, WZ, j) : gj < j ? lo(Z, WZ, j) : side(Z, WZ, j, pz), xRun = gi > i ? hi(X, WX, i) : gi < i ? lo(X, WX, i) : side(X, WX, i, px);
+    if (xFirst) {
+      P.push({ x: gi > i ? hi(X, WX, i) : lo(X, WX, i), z: zRun });
+      if (gj === j) P.push({ x: gi > i ? lo(X, WX, gi) : hi(X, WX, gi), z: zRun });
+      else { const x = side(X, WX, gi, goal.x); P.push({ x: x, z: zRun }); P.push({ x: x, z: gj > j ? lo(Z, WZ, gj) : hi(Z, WZ, gj) }); }
+    } else {
+      P.push({ x: xRun, z: gj > j ? hi(Z, WZ, j) : lo(Z, WZ, j) });
+      if (gi === i) P.push({ x: xRun, z: gj > j ? lo(Z, WZ, gj) : hi(Z, WZ, gj) });
+      else { const z = side(Z, WZ, gj, goal.z); P.push({ x: xRun, z: z }); P.push({ x: gi > i ? lo(X, WX, gi) : hi(X, WX, gi), z: z }); }
+    }
+    P.push(goal);
+    return P;
+  };
+
   // ---- routine waypoint picking (route through an intersection to cross) ----
   function pickRoutineGoal(ped) {
     const A = pedArena();
@@ -5747,8 +5795,7 @@
         ped.finalGoal = { x: desk.x, z: desk.z, sitDesk: true, anchor: desk };
         const dGoal = Math.hypot(desk.x - ped.pos.x, desk.z - ped.pos.z);
         if (dGoal > A.step * 0.9) {
-          const it = A.nearestIntersection(desk.x, desk.z);
-          ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, ped.finalGoal];
+          ped.path = CBZ.cityByCorners(ped.pos.x, ped.pos.z, ped.finalGoal, A);
         } else ped.path = [ped.finalGoal];
         ped.target.set(ped.path[0].x, 0, ped.path[0].z);
         ped.pause = 0.3 + rng() * 0.8;
@@ -5764,20 +5811,17 @@
     let goal = (rng() < 0.7 ? roleGoal(ped, A) : null);
     if (!goal) goal = scheduledGoal(ped, A);     // try a time-of-day destination
     if (!goal) {
-      if (r < 0.25 && A.shopLots && A.shopLots.length) {
-        const l = A.shopLots[(rng() * A.shopLots.length) | 0];
-        if (l.demolished) { const p = A.randomSidewalkPoint(); goal = { x: p.x, z: p.z }; }
-        else goal = { x: l.building.door.x, z: l.building.door.z, enter: true };
-      }
-      else if (r < 0.4 && A.lots) { const l = A.lots[(rng() * A.lots.length) | 0]; goal = { x: l.cx + (rng() - 0.5) * l.w, z: l.cz + (rng() - 0.5) * l.d }; }
-      else { const p = A.randomSidewalkPoint(); goal = { x: p.x, z: p.z }; }
+      const shop = r < 0.25 ? lotNear(A.shopLots, ped, 220, doorAt) : null, lot = !shop && r < 0.4 ? lotNear(A.lots, ped, 160) : null;
+      if (shop) goal = { x: shop.building.door.x, z: shop.building.door.z, enter: true };
+      else if (lot && lot.cx != null) goal = { x: lot.cx + (rng() - 0.5) * (lot.w || 6), z: lot.cz + (rng() - 0.5) * (lot.d || lot.w || 6) };
+      else goal = stroll(ped, A, 200);
     }
     ped.finalGoal = goal;
     // 2-hop route: cross at the nearest intersection first if the goal is far
-    const dGoal = Math.hypot(goal.x - ped.pos.x, goal.z - ped.pos.z);
-    if (dGoal > A.step * 0.9) {
-      const it = A.nearestIntersection(goal.x, goal.z);
-      ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, goal];
+    // (the junctions are the downtown grid's alone: a resident of any other town walks straight to it, aigoals.js routeTo)
+    const dGoal = Math.hypot(goal.x - ped.pos.x, goal.z - ped.pos.z), inGrid = (p) => p.x > A.minX - 20 && p.x < A.maxX + 20 && p.z > A.minZ - 20 && p.z < A.maxZ + 20;
+    if (dGoal > 14 && inGrid(goal) && inGrid(ped.pos)) {
+      ped.path = CBZ.cityByCorners(ped.pos.x, ped.pos.z, goal, A);
     } else ped.path = [goal];
     if (goal.inn) ped.path.push(goal.inn);
     ped.target.set(ped.path[0].x, 0, ped.path[0].z);

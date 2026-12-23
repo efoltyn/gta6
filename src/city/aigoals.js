@@ -168,9 +168,8 @@
        a docker at Cape Harbor whose next spot was over 60 m off was sent to
        the corner of the city nearest to it first, kilometres away) */
     const inGrid = function (p) { return p.x > A.minX - 20 && p.x < A.maxX + 20 && p.z > A.minZ - 20 && p.z < A.maxZ + 20; };
-    if (dGoal > A.step * 0.9 && inGrid(goal) && inGrid(ped.pos)) {
-      const it = A.nearestIntersection(goal.x, goal.z);
-      ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, goal];
+    if (dGoal > 14 && inGrid(goal) && inGrid(ped.pos)) {
+      ped.path = CBZ.cityByCorners(ped.pos.x, ped.pos.z, goal, A);
     } else {
       ped.path = [goal];
     }
@@ -1529,8 +1528,8 @@
     // MEET: closing in on an acquainted mate → square up and talk when close
     if (kind === "meet") {
       const m = ped._meetWith;
-      if (!m || !freeMate(m) || now() > (ped._meetT || 0)) { ped._meetWith = null; ped._goalKind = null; return; }
-      if (Math.hypot(ped.pos.x - m.pos.x, ped.pos.z - m.pos.z) < (inRoad(ped) ? 0.9 : 2.6)) { startChat(ped, m); return; }
+      if (!m || !freeMate(m) || inRoad(m) || now() > (ped._meetT || 0)) { ped._meetWith = null; ped._goalKind = null; return; }
+      if (Math.hypot(ped.pos.x - m.pos.x, ped.pos.z - m.pos.z) < 2.6 && !inRoad(ped)) { startChat(ped, m); return; }
       m.pause = Math.max(m.pause || 0, 1.5);            // keep the mate from drifting off
       ped.target.set(m.pos.x, 0, m.pos.z); ped.path = null;
       ped._goalCD = Math.max(ped._goalCD || 0, 2);
