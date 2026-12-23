@@ -682,6 +682,17 @@
         crownM: VK ? [VK.material("foliage", 0x5f9a4c), VK.material("foliage", 0x6f9e50)] : [new THREE.MeshLambertMaterial({ color: 0x3f7d3a }), new THREE.MeshLambertMaterial({ color: 0x4f9942 })],
       };
     }
+    // A LEAF CARD ONCE, AND FAR OFF THE CROWN OF FEWER LEAVES (world/vegetation.js thin, midOf; core/drawpack.js plainForms: a phone
+    // sees the suburb's trees from half a kilometre, 192 triangles each at a dozen pixels)
+    if (!treeKit.far && VK && VK.thin && CBZ.plainForms && CBZ.deviceClass === "phone") {
+      treeKit.far = {};
+      for (const k of ["crownS", "crownL"]) {
+        const one = VK.thin(treeKit[k]), half = one && VK.midOf(treeKit[k]), far = half && VK.thin(half); if (!one || !far) continue;
+        treeKit[k] = one; const h = k === "crownL" ? 4.6 : 3.1, r = k === "crownL" ? 2.6 : 1.5;
+        treeKit.far[k] = [0x5f9a4c, 0x6f9e50].map(function (c) { return { err: r * 0.09, reach: 1e6, r: r + 1.2, y: h / 2, parts: [{ geo: far, mat: VK.thinMaterial(), key: "metro-" + k, hex: c, srgb: true }] }; });
+      }
+      treeKit.thinM = [VK.thinMaterial(0x5f9a4c), VK.thinMaterial(0x6f9e50)];
+    }
     const big = function (k) { return k === "park" || k === "avenue" || k === "hedge"; };
     const lists = { trunk: [], s0: [], s1: [], l0: [], l1: [] };
     const hsh = CBZ.hash01 || function () { return 0.5; };
@@ -711,7 +722,7 @@
     }
     const out = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
-    function pool(name, geo, mat, items, shadow) {
+    function pool(name, geo, mat, items, shadow, far) {
       if (!items.length || !geo) return;
       const im = new THREE.InstancedMesh(geo, mat, items.length);
       for (let i = 0; i < items.length; i++) {
@@ -726,12 +737,15 @@
       im.userData = { vegetationLayer: "metro", metro: P.id };
       root.add(im);
       out.push(im);
+      if (far) CBZ.plainForms.add(im, far);
     }
-    pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true);
-    pool("crowns-s0", treeKit.crownS, treeKit.crownM[0], lists.s0, true);
-    pool("crowns-s1", treeKit.crownS, treeKit.crownM[1], lists.s1, true);
-    pool("crowns-l0", treeKit.crownL, treeKit.crownM[0], lists.l0, true);
-    pool("crowns-l1", treeKit.crownL, treeKit.crownM[1], lists.l1, true);
+    // (the same bark as the kerb's trees, city/props.js: two lengths of it)
+    pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true, treeKit.far && { err: 0.05, reach: 0.4, r: 1.8, y: 1.6, parts: [{ tube: [0.15, 1.6], at: [0, 0.8, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.118, 1.7], at: [0, 2.35, 0], rgb: [0.0998, 0.0488, 0.0183] }] });
+    const crown = function (name, k, i, items) { const F = treeKit.far && treeKit.far[k]; pool(name, treeKit[k], F ? treeKit.thinM[i] : treeKit.crownM[i], items, true, F && F[i]); };
+    crown("crowns-s0", "crownS", 0, lists.s0);
+    crown("crowns-s1", "crownS", 1, lists.s1);
+    crown("crowns-l0", "crownL", 0, lists.l0);
+    crown("crowns-l1", "crownL", 1, lists.l1);
     if (CBZ.treeFoot) for (const m of CBZ.treeFoot.add(root, feet, { name: "metro-" + P.id, fogScale: 0.10 })) { m.userData.metro = P.id; out.push(m); }
     return out;
   }
