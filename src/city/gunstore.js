@@ -755,11 +755,22 @@
      run of vertices it owns remembered: taking it off the wall collapses that
      run, hanging it back restores it. What comes away in your hands is the
      real gun (CBZ.cityGiveWeapon). */
-  function Bank() { this.k = KIT.create().frame(0, 0, 0, 0); this.n = {}; this.mesh = {}; this.keep = {}; }
+  /* THE RUN IS IN THE INDEX. On a phone the kit makes alike corners one (packKitGeo), so a gun's
+     corners are no run any more: taking one down collapsed other guns' corners and left it hanging.
+     The index still names them in the order they were put.
+
+     A GUN AS FINE AS ONE SEES IT. The sixty are 213,000 triangles, and all of them were drawn from
+     across the street, through the window, and from the floor above. Each has three plainer forms now:
+     corners within a centimetre of each other are one, within two and a half, within five. That is a
+     point of the screen from three metres, from eight and a half, from sixteen on. They are made after the store stands,
+     a gun at a time (core/loop.js inPieces); which form of which gun is drawn is asked five times a
+     second and written as one index a finish. */
+  const COARSE = [0.01, 0.026, 0.05], STEPS = [3.2, 8.5, 16];
+  function Bank() { this.k = KIT.create().frame(0, 0, 0, 0); this.n = {}; this.mesh = {}; this.idx = {}; this.slots = []; this.far = null; this.job = null; this.stale = true; this.t = 0; }
   Bank.prototype.add = function (slot, root) {
     root.updateMatrixWorld(true);
     const self = this;
-    slot.rng = slot.rng || [];
+    if (!slot.rng) { slot.rng = []; this.slots.push(slot); }
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       const mt = Array.isArray(o.material) ? o.material[0] : o.material;
@@ -777,22 +788,74 @@
     const kinds = Object.keys(this.k.parts).filter((kk) => this.k.parts[kk] && this.k.parts[kk].length);
     const out = this.k.build(group);
     if (out.length !== kinds.length) return;                 // a merge failed: the guns draw, they just cannot be lifted off singly
+    const src = {};
     for (let i = 0; i < kinds.length; i++) {
-      this.mesh[kinds[i]] = out[i];
-      this.keep[kinds[i]] = new Float32Array(out[i].geometry.attributes.position.array);
+      const g = out[i].geometry, A = g.attributes, n = g.index ? g.index.count : A.position.count;
+      let all = g.index ? g.index.array : null; if (!all) { all = new Uint32Array(n); for (let q = 0; q < n; q++) all[q] = q; }
+      this.mesh[kinds[i]] = out[i]; this.idx[kinds[i]] = all;
+      g.setIndex(new THREE.BufferAttribute(all.slice(), 1));      // (all: where each gun's corners are; this one: what is drawn)
+      g.index.setUsage(THREE.DynamicDrawUsage);
+      if (kinds[i] !== "glass" && A.color) src[kinds[i]] = { p: A.position.array, n: A.normal.array, c: A.color.array, nk: A.normal.normalized ? 1 : 127, ck: A.color.normalized ? 1 : 255 };
+    }
+    for (const s of this.slots) { let x = 0, y = 0, z = 0, m = 0; for (const r of s.rng) { const I = this.idx[r[0]], P = this.mesh[r[0]].geometry.attributes.position.array; for (let i = r[1]; i < r[1] + r[2]; i += 7) { const v = I[i] * 3; x += P[v]; y += P[v + 1]; z += P[v + 2]; m++; } } s.mid = m ? [x / m, y / m, z / m] : null; s.lv = 0; }
+    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar" });
+  };
+  Bank.prototype.coarse = function* (src, group) {
+    const far = {};
+    for (const kind in src) {
+      const S = src[kind], I = this.idx[kind]; let P = new Float32Array(30000), N = new Int8Array(30000), C = new Uint8Array(30000), X = new Uint32Array(60000), nv = 0, nx = 0; const runs = new Map();
+      for (let lv = 0; lv < COARSE.length; lv++) for (const s of this.slots) {
+        const cell = COARSE[lv], own = [], cells = new Map(), corner = new Map(), seen = new Set(), at = nx;
+        const mean = (v) => {                                        // the place all corners of a cell come to
+          const k = Math.round(S.p[v] / cell) * 4194304 * 64 + Math.round(S.p[v + 1] / cell) * 65536 * 16 + Math.round(S.p[v + 2] / cell); let c = cells.get(k); if (!c) cells.set(k, c = [0, 0, 0, 0, cells.size]); return c; };
+        for (const r of s.rng) if (r[0] === kind) for (let i = r[1]; i < r[1] + r[2]; i++) { const v = I[i] * 3, c = mean(v); c[0] += S.p[v]; c[1] += S.p[v + 1]; c[2] += S.p[v + 2]; c[3]++; own.push(v, c); }
+        for (let q = 0; q < own.length; q += 6) {
+          const a = own[q + 1][4], b = own[q + 3][4], d = own[q + 5][4]; if (a === b || b === d || a === d) continue;
+          const lo = Math.min(a, b, d), hi = Math.max(a, b, d), key = (lo * 8192 + (a + b + d - lo - hi)) * 8192 + hi; if (seen.has(key)) continue; seen.add(key);
+          if (nx + 3 > X.length) { const o = X; X = new Uint32Array(o.length * 2); X.set(o); }
+          for (let e = 0; e < 6; e += 2) {
+            const v = own[q + e], c = own[q + e + 1], u = Math.round(S.n[v] * S.nk), w = Math.round(S.n[v + 1] * S.nk), t = Math.round(S.n[v + 2] * S.nk), R = S.c[v] * S.ck, G = S.c[v + 1] * S.ck, B = S.c[v + 2] * S.ck;
+            const ck = (c[4] * 4096 + (((u + 128) >> 4) << 8 | ((w + 128) >> 4) << 4 | (t + 128) >> 4)) * 4096 + ((R >> 4) << 8 | (G >> 4) << 4 | B >> 4); let id = corner.get(ck);
+            if (id === undefined) {
+              if ((nv + 1) * 3 > P.length) { const p = P, n = N, k = C; P = new Float32Array(p.length * 2); P.set(p); N = new Int8Array(P.length); N.set(n); C = new Uint8Array(P.length); C.set(k); }
+              const o = nv * 3; P[o] = c[0] / c[3]; P[o + 1] = c[1] / c[3]; P[o + 2] = c[2] / c[3]; N[o] = u; N[o + 1] = w; N[o + 2] = t; C[o] = R; C[o + 1] = G; C[o + 2] = B; corner.set(ck, id = nv++);
+            }
+            X[nx++] = id;
+          }
+        }
+        let R = runs.get(s); if (!R) runs.set(s, R = []); R[lv] = [at, nx - at];
+        yield;
+      }
+      if (!nx) continue;
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P.slice(0, nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(N.slice(0, nv * 3), 3, true)); g.setAttribute("color", new THREE.BufferAttribute(C.slice(0, nv * 3), 3, true));
+      let most = 0; runs.forEach((R) => { most += Math.max.apply(null, R.map((q) => q[1])); }); g.setIndex(new THREE.BufferAttribute(new (nv > 65535 ? Uint32Array : Uint16Array)(most), 1)); g.index.setUsage(THREE.DynamicDrawUsage); g.setDrawRange(0, 0);
+      const near = this.mesh[kind], m = new THREE.Mesh(g, near.material); near.geometry.computeBoundingSphere(); g.boundingSphere = near.geometry.boundingSphere.clone(); g.boundingBox = near.geometry.boundingBox ? near.geometry.boundingBox.clone() : null;
+      m.name = "guns from afar"; m.receiveShadow = near.receiveShadow; m.matrixAutoUpdate = false; m.updateMatrix(); m.visible = false; group.add(m); far[kind] = { m: m, X: X.slice(0, nx), runs: runs };
+      yield;
+    }
+    this.far = far; this.stale = true;
+    return true;
+  };
+  // what is drawn of them: a run a gun, near ones from the one mesh, far ones from the other; a gap for one that is off the wall
+  function runsInto(g, from, runs) {
+    const X = g.index, a = X.array; let n = 0; for (const r of runs) { a.set(from.subarray(r[0], r[0] + r[1]), n); n += r[1]; }
+    g.setDrawRange(0, n); X.clearUpdateRanges(); if (n) { X.addUpdateRange(0, n); X.needsUpdate = true; } return n;
+  }
+  Bank.prototype.look = function (eye, dt) {
+    if ((this.t -= dt) > 0 && !this.stale) return; this.t = 0.2;
+    if (this.far && eye) for (const s of this.slots) {
+      if (!s.mid) continue; const d = Math.hypot(s.mid[0] - eye.x, s.mid[1] - eye.y, s.mid[2] - eye.z), w = s.lv || 0; let lv = 0; while (lv < STEPS.length && d >= STEPS[lv] + (w <= lv ? 0.3 : 0)) lv++;
+      if (lv !== w) { s.lv = lv; this.stale = true; }
+    }
+    if (!this.stale) return; this.stale = false;
+    for (const kind in this.mesh) {
+      const F = this.far && this.far[kind], near = [], far = [];
+      for (const s of this.slots) { if (s.off) continue; if (F && s.lv) { const r = F.runs.get(s)[s.lv - 1]; if (r[1]) far.push(r); } else for (const r of s.rng) if (r[0] === kind) near.push([r[1], r[2]]); }
+      this.mesh[kind].visible = runsInto(this.mesh[kind].geometry, this.idx[kind], near) > 0;
+      if (F) F.m.visible = runsInto(F.m.geometry, F.X, far) > 0;
     }
   };
-  Bank.prototype.show = function (slot, on) {
-    if (!slot || !slot.rng) return;
-    for (const r of slot.rng) {
-      const m = this.mesh[r[0]];
-      if (!m) continue;
-      const a = m.geometry.attributes.position;
-      if (on) a.array.set(this.keep[r[0]].subarray(r[1] * 3, (r[1] + r[2]) * 3), r[1] * 3);
-      else a.array.fill(0, r[1] * 3, (r[1] + r[2]) * 3);
-      a.needsUpdate = true;
-    }
-  };
+  Bank.prototype.show = function (slot, on) { if (slot && slot.rng && slot.off !== !on) { slot.off = !on; this.stale = true; } };
 
   const RESTOCK = 150;       // seconds a SOLD slot stays a gap (the truck's coming)
   const VIS_R = 55;          // display group draws only when you're near the shop
@@ -875,6 +938,7 @@
     return S;
   }
   function disposeStore(S) {
+    if (S.bank && S.bank.job && !S.bank.job.done) S.bank.job.drop();
     if (!S || S.dead) return;
     S.dead = true;
     if (S.till) S.till.dropAll();
@@ -2588,6 +2652,17 @@
   }
   if (CBZ.islandVenue && CBZ.islandVenue.on) CBZ.islandVenue.on("guns", islandFit);
 
+  /* IS THERE ANYTHING OF IT TO SEE. Not through its own ceiling, from the flat above, and from the
+     street only on a side that has glass in it (core/batch.js CBZ.roomGlass, the same question every
+     furnished room is asked), or from close by, or through a hole somebody made. */
+  function seenInto(S, P) {
+    const b = S.lot && S.lot.building, c = CBZ.camera && CBZ.camera.position; if (S.kind !== "city" || !b || !c || !(b.w > 0)) return true;
+    const dx = Math.abs(c.x - b.ox) - b.w / 2, dz = Math.abs(c.z - b.oz) - b.d / 2;
+    if (dx < 0 && dz < 0) return c.y < S.FY + (b.FH || 4) - 0.15 && c.y > S.FY - 0.8 || S.inStore(P.pos.x, P.pos.z) && P.pos.y < S.FY + 2.5;
+    if (Math.max(dx, dz) < 3 || !CBZ.roomGlass || CBZ.roomGlass(b, c.x, c.z)) return true;
+    const B = CBZ.cityBreaches; if (B) for (let i = 0; i < B.length; i++) if (B[i] && Math.abs(B[i].x - b.ox) < b.w / 2 + 3 && Math.abs(B[i].z - b.oz) < b.d / 2 + 3) return true;
+    return false;
+  }
   // ---- per-frame --------------------------------------------------------------
   function tickStore(S, dt, live) {
     const P = CBZ.player;
@@ -2611,9 +2686,10 @@
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
     const skipDress = !!(P._aircraft || P.driving || (CBZ.isMobileDevice && P.pos.y > 25));
     if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R) dress(S);
-    const near = d2 < VIS_R * VIS_R;
+    const near = d2 < VIS_R * VIS_R && seenInto(S, P);
     if (S.group && S.group.visible !== near) S.group.visible = near;
     S.near = near;
+    if (near && S.bank) S.bank.look(CBZ.camera && CBZ.camera.position, dt);
     const inside = S.inStore(P.pos.x, P.pos.z);
     // a case whose glass just went, with you in the shop
     if (S.cases) for (const cs of S.cases) {

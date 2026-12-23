@@ -1684,6 +1684,8 @@
     if (!f) return false;
     return ((f & 1) && px > I.x + I.hw) || ((f & 2) && px < I.x - I.hw) || ((f & 4) && pz > I.z + I.hd) || ((f & 8) && pz < I.z - I.hd);
   }
+  // (for a room that is not merged here: the gun store, city/gunstore.js)
+  CBZ.roomGlass = function (b, x, z) { return !!(b && b.w > 0 && b.d > 0 && b.ox != null) && seesGlass(glazing(b, b.ox, b.oz), x, z); };
   // a room left behind gives its GPU buffers back (read back and packed first
   // when it kept no JS copy), and comes back through roomFrame like any packed one
   function evictRoom(m) {
