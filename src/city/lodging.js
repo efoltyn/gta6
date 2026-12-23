@@ -195,6 +195,7 @@
     v.cash = (v.cash | 0) + rate();
     if (CBZ.sfx) CBZ.sfx("coin");
     R.lot = lot; R.room = r; R.plan = plan; R.motel = null; R.until = checkout();
+    if (CBZ.landlady) CBZ.landlady.night(v, lot, rate());
     say(v, "Room " + (r.n || "") + ". " + where(r) + (CBZ.cityInn && !CBZ.cityInn.late() ? ". It's yours till noon, and I lock up at eleven." : ". It's yours till noon."));      // (city/innhour.js ; she says it, and no note says it after her)
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
@@ -210,7 +211,7 @@
     R.lot = lot; R.motel = r.label; R.grade = r.grade; R.room = { n: r.label, k: 0 }; R.plan = null; R.until = checkout();
     if (r.door) r.door.playerTenant = true;
     say(v, r.grade === "good" ? "Room " + r.label + ", next to me. Put the chain on. I'm up all night." : "Room " + r.label + ", the far end. It's cheap. You'll hear why.");
-    if (CBZ.city.note) CBZ.city.note("Room " + r.label + " is yours until noon. Sleep in its bed.", 3.0);
+    if (CBZ.landlady) CBZ.landlady.night(v, lot, rate);          // (the third night in a row of them he has something to say)
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint && r.walk) { try { CBZ.fullMap.setWaypoint(r.walk.x, r.walk.z, "Room " + r.label, { exact: true }); } catch (e) {} }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
@@ -238,6 +239,21 @@
       add("lodging-room", "A room for the night " + fmt$(rate()), function (vv) { rent(vv, lot); });
     });
   }
+  /* BY THE THUMB, as at the landlady's hatch (city/innhour.js): on a phone the two rooms were a tap on the
+     clerk and a wheel, and at dusk that is where a man stands who does not know there is one. */
+  let near = null, nearN = 0;
+  function clerk() {
+    const P = CBZ.player, A = CBZ.city && CBZ.city.arena; if (!A || !P || !P.pos || P.driving || P.dead || CBZ.game && CBZ.game.mode !== "city") return null;
+    if (nearN-- <= 0) { nearN = 12; near = null; for (const l of A.shopLots || []) { const v = l && l.kind === "motel" && l.building && l.building.vendor; if (v && !v.dead && v.pos && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 5) { near = l; break; } } }
+    const v = near && near.building && near.building.vendor; if (!v || v.dead || v.ko > 0 || v.rage || v.surrender || !v.pos) return null;
+    const dx = v.pos.x - P.pos.x, dz = v.pos.z - P.pos.z, d = Math.hypot(dx, dz), y = CBZ.cam ? CBZ.cam.yaw : 0;
+    return d < 3.2 && Math.abs((v.pos.y || 0) - (P.pos.y || 0)) < 1.5 && (-Math.sin(y) * dx - Math.cos(y) * dz) / (d || 1) > 0.45 ? v : null;
+  }
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () {
+    const v = clerk(), lot = near; if (!v || !motelOf(lot)) return null; const L = live(); if (L && L.lot === lot) return null;
+    const set = []; for (const k of ["good", "cheap"]) if (CBZ.cityMotelRoomFree(lot, k)) set.push({ id: "motel-" + k, label: (k === "good" ? "By the office, " : "The cheap one, ") + fmt$(MOTEL[k]), fn: function () { rentMotel(v, lot, k); } });
+    return set.length ? { name: v.nameKnown ? v.name || "" : "", set: set } : null;
+  });
   if (CBZ.onUpdate) CBZ.onUpdate(38.6, function (dt) { if (!wired) wire(); if (R.motel) tendLock(dt || 0.016); });
   // a new run lets nothing
   CBZ.cityLodgingReset = function () { R.lot = null; R.room = null; R.plan = null; R.motel = null; R.grade = null; R.until = 0; };

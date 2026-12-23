@@ -723,6 +723,12 @@
     buildHomeVisual(h);
     return net;
   }
+  // he moves: the duffels go into the next home's safe; those that find no room there are money, what a fence gives for them
+  function homeMove(from, to) {
+    const Z = CBZ.cityZillow, id = function (l) { const r = l && Z && Z.listingForLot ? Z.listingForLot(l) : null; return r ? r.id : null; }, a = id(from), b = id(to); if (a == null || !S().homes[a] || !S().homes[a].length) return 0;
+    const L = homeList(a).splice(0), M = b != null ? homeList(b) : null; while (M && L.length && M.length < HOME_CAP) M.push(L.shift()); delete S().homes[a]; if (_homeVis && _homeVis.id === a) dropHomeVisual(); persist();
+    return Math.max(0, valueOf(L) - Math.round(stainedOf(L) * STAINED_FEE));
+  }
   function homeCashOut(h) {
     const L = homeList(h.id);
     if (!L.length) { note("The safe is empty.", 1.6); return 0; }
@@ -973,7 +979,7 @@
     unloadHere: unloadHere, pullBag: pullBag, bankIt: bankIt,
     homeAt: homeAt, homeForLot: homeForLot,
     homeStored: function (id) { const L = homeList(id); return { bags: L.length, cap: HOME_CAP, value: valueOf(L), stained: stainedOf(L) }; },
-    homeBank: homeBank, homeCashOut: homeCashOut, homePull: homePull,
+    homeBank: homeBank, homeCashOut: homeCashOut, homeMove: homeMove, homePull: homePull,
     homeCarBags: homeCarBags, unloadHomeCar: unloadHomeCar,
     buy: function () { return closeSale(false); },
     // the crew ledger — heists.js pushes the debt, the racks settle it

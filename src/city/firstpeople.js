@@ -280,7 +280,7 @@
   let evT = 0;
   function evening(dt) {
     const B = book(), w = ledger(), h = hour(); if (!B || B.bed || (evT -= dt) > 0) return; evT = 3; if (h < 19 || h > 23.5 || !free()) return;
-    if (/^(contract|tenant|president|captain)$/.test(w.origin) || g.cityHome || CBZ.cityLodgingRoom && safe(CBZ.cityLodgingRoom, null)) { B.bed = 1; save(); return; }
+    if (/^(contract|tenant|president|captain)$/.test(w.origin) || g.cityHome || g.cityRentedHome || CBZ.cityLodgingRoom && safe(CBZ.cityLodgingRoom, null)) { B.bed = 1; save(); return; }
     const who = { pilot: "Marla", racer: "Dale", wick: "Ines" }[w.origin] || (B.man && B.man.all && B.man.name ? first(B.man.name) : ""), lot = CBZ.cityFindMotelLot ? safe(CBZ.cityFindMotelLot, null) : null, q = lot && lot.kind === "motel" ? doorway(lot) : null; if (!who || !q || !CBZ.phoneNotify) return;
     B.bed = 1; save(); safe(function () { CBZ.phoneNotify({ app: "messages", from: who, text: "Got a bed for tonight? " + nameOf(lot) + " has a room from thirty dollars. Don't sleep outside.", priority: 2 }); }, 0);
     const F = CBZ.fullMap; if (F && F.setWaypoint && !(F.waypoint && safe(function () { return F.waypoint(); }, null))) safe(function () { F.setWaypoint(q.out.x, q.out.z, nameOf(lot)); }, 0);

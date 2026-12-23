@@ -83,7 +83,8 @@
     const look = { paint: shade(pick(PAINTS, 1), T.paintK), accent: pick(FP.ACCENT, 2), sofa: pick(FP.SOFA, 3), linen: pick(FP.LINEN, 4),
       rug: pick(FP.RUG, 5), wood: pick(FP.WOOD, 6), curtain: pick([0xd8cfc0, 0x6a7a8a, 0x8a5a4a, 0xe8e4dc, 0x4a5a4a, 0x7a6a8a], 7) };
     const WHITE = 0xf2f0ea, TRIM = T.trim, CHROME = 0xc9cdd1, PORC = 0xf4f4f2;
-    const owned = !!(plan.lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot));
+    // (nobody else lives where he does, by deed or by the week, nor where somebody is waiting for a tenant: city/landlady.js)
+    const own0 = plan.lot && plan.lot.building && plan.lot.building.home, owned = !!(plan.lot && (CBZ.cityHomeLives ? CBZ.cityHomeLives(plan.lot) : CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot)) || own0 && own0.vacant);
     const HH = plan.use === "house" && !info.unit ? CBZ.household : null, isUp = function () { return HH.up(B.ox, B.oz); }, isAbed = function () { return HH.asleep(B.ox, B.oz); };
     /* THEY LIVE HERE: break in and one of them has something to say about it
        (city/fitout_plans.js, the tenant's ladder, shared by the whole house).

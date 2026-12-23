@@ -49,9 +49,14 @@
   const SELL_CUT = 0.94;         // simple resale spread
   const YIELD = { residence: 0.0016, commercial: 0.0024, land: 0.0007, illegal: 0 };
   const PORTFOLIO_DRAG = 0.025;
-  // ---- RENT (you renting FROM the market) ----------------------------------
-  const RENT_FRAC = { residence: 0.0045, commercial: 0.006, land: 0.002 };
-  const RENT_DEPOSIT = 0.5;
+  /* ---- RENT (a home you take BY THE WEEK) -----------------------------------
+     It was taken every forty-five seconds: a studio sold for 2,500 cost 640
+     dollars a day to rent, nobody asked for it, no save kept the lease, and one
+     empty pocket put you out without a word. A week is seven of the sun's days,
+     the first is paid on the step, and a person comes for the rest
+     (city/landlady.js). Shops and land could be leased too, by a call nobody
+     made: that is gone. */
+  const WEEK = 7;
   // ---- RENT OUT (NPC tenants in property YOU own) --------------------------
   const TENANT_YIELD = { residence: 0.0032, commercial: 0.0045, land: 0.0012 };
   const VACANCY_BASE = 0;
@@ -506,9 +511,13 @@
   function buyPriceOf(rec) { return round500(mval(rec) * ctrlBuyMul(rec)); }
 
   // ---- RENT (player renting FROM the market) --------------------------------
+  // one lease: { rent: a week, paid: the first day not paid for, shut: the day the lock was changed }
   function rentals() { return (g.cityRentals = g.cityRentals || {}); }
   function isRenting(rec) { return !!rentals()[rec.id]; }
-  function rentFor(rec) { return round5(mval(rec) * (RENT_FRAC[rec.category] || 0.012)); }
+  const today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
+  // a week of it: seven nights at the motel for the smallest, less than that in proportion for a villa. (A town's plain houses say their own: home.rent)
+  function rentFor(rec) { const h = homeObj(rec), v = mval(rec); return h && h.rent > 0 && !h.listed ? h.rent * 4 : round5(Math.min(v, 12000) * 0.08 + Math.max(0, v - 12000) * 0.04); }
+  function weeksOwed(L) { const d = today(); return !L || d < L.paid ? 0 : Math.floor((d - L.paid) / WEEK) + 1; }
 
   // ---- FINANCE / mortgage (financed buys) -----------------------------------
   // A financed property is tracked in g.cityMortgages keyed by listing id. The
@@ -565,8 +574,8 @@
     }
     return rec.ownerId;
   }
-  function canBuy(rec) { return !!rec && rec.marketable !== false && !isOwned(rec) && !isRenting(rec); }
-  function canRent(rec) { return !!rec && rec.legal && rec.marketable !== false && rec.category !== "land" && !isOwned(rec) && !isRenting(rec); }
+  function canBuy(rec) { return !!rec && rec.marketable !== false && !isOwned(rec); }         // (whoever rents it may buy it)
+  function canRent(rec) { return !!rec && rec.legal && rec.marketable !== false && rec.category === "residence" && !!homeObj(rec) && !isOwned(rec) && !isRenting(rec); }
   function canFinance(rec) { return canBuy(rec) && rec.legal && buyPriceOf(rec) >= 8000; }
   // A side-effect-FREE financing quote for a listing — what the realtor (and the
   // listing panel) preview before you commit. 20% down from FIN(); the rest
@@ -643,7 +652,7 @@
         tenure: owned ? (m ? "financed" : "owned") : "rented",
         mortgage: Math.round(bal),
         rentedOut: !!(owned && !isHome(rec) && t && t.occupied),
-        isHome: isHome(rec) || (renting && rentals()[rec.id].isHome),
+        isHome: isHome(rec) || (renting && g.cityRentedHome === rec.id),
       });
     }
     w.assets.properties = list;
@@ -676,6 +685,9 @@
     const tk = {};
     for (const id in takings()) if (takings()[id] > 0 && ownedSet()[id]) tk[id] = Math.floor(takings()[id]);
     w.assets.takings = tk;
+    // the roof you have by the week (no save kept it: a lease was gone with the page)
+    const ls = {}; for (const id in rentals()) ls[id] = Object.assign({}, rentals()[id]);
+    w.assets.realtyLeases = ls;
   }
   /* …and the other half. Hydration is idempotent and self-validating: an id
      that no longer matches a listing in THIS world is dropped rather than
@@ -689,6 +701,8 @@
     if (!CBZ.cityWorldEnsure) return;
     let w = null;
     try { w = CBZ.cityWorldEnsure(); } catch (e) { w = null; }
+    const ls = w && w.assets && w.assets.realtyLeases;
+    if (ls && typeof ls === "object") for (const id in ls) { const rec = r.byId[id]; if (!rec || isOwned(rec) || !(ls[id].rent > 0) || rentals()[id]) continue; rentals()[id] = Object.assign({}, ls[id]); homeHere(rec); }
     const list = w && w.assets && w.assets.realtyOwned;
     if (!Array.isArray(list)) return;
     const set = ownedSet();
@@ -710,8 +724,9 @@
     if (tk && typeof tk === "object") for (const id in tk) if (set[id] && tk[id] > 0) takings()[id] = Math.floor(tk[id]);
   }
 
-  /* WHICH HOUSES ARE YOURS, as PLACES — the seam city/cashstore.js consumes
-     to put a floor safe inside a home you bought on [Z] without re-deriving
+  /* WHICH HOUSES ARE YOURS, as PLACES, bought or by the week (`rented`; not one
+     whose lock has been changed) — the seam city/cashstore.js consumes
+     to put a floor safe inside a home you have without re-deriving
      one word of this file's ownership rules. Doors first (a safe belongs
      inside the threshold), lot centre as the fallback for a lot with no
      stamped door. */
@@ -719,11 +734,11 @@
     const r = reg(); if (!r) return [];
     const out = [];
     for (const rec of r.listings) {
-      if (rec.category !== "residence" || !isOwned(rec)) continue;
+      const L = rentals()[rec.id], own = isOwned(rec); if (rec.category !== "residence" || !own && (!L || L.shut != null)) continue;
       const b = rec.lot.building, d = (b && b.door) || null;
       out.push({
         id: rec.id, name: nameOf(rec), value: mval(rec),
-        tier: rec.homeTier || 0, isHome: isHome(rec),
+        tier: rec.homeTier || 0, isHome: isHome(rec) || !own && g.cityRentedHome === rec.id, rented: !own,
         x: d ? d.x : rec.lot.cx, z: d ? d.z : rec.lot.cz,
         cx: rec.lot.cx, cz: rec.lot.cz, lot: rec.lot,
       });
@@ -794,7 +809,7 @@
       flash(rec.name + " isn't for sale · " + oc + " occupies it.", "bad");
       CBZ.city.note("That property is occupied and off the market.", 2); if (CBZ.sfx) CBZ.sfx("empty"); return;
     }
-    if (isRenting(rec)) endRent(id, true);
+    if (isRenting(rec)) endRent(id);
     const price = buyPriceOf(rec);
     if (((g.cash || 0) + (g.cityBank || 0)) < price) { flash("Need " + money(price) + " cash + bank to close. Try financing.", "bad"); CBZ.city.note("Need " + money(price) + " to close.", 2); if (CBZ.sfx) CBZ.sfx("empty"); return; }
     charge(price);
@@ -907,35 +922,36 @@
 
   }
 
+  // where he lives, when he owns nothing: the map's mark, and where he wakes
+  function homeHere(rec) {
+    if (g.cityHome) return; g.cityRentedHome = rec.id;
+    const door = (rec.lot.building && rec.lot.building.door) || { x: rec.lot.cx, z: rec.lot.cz }; if (!g.citySpawnPoint) g.citySpawnPoint = { x: door.x, z: door.z };
+  }
   function rent(id) {
     const r = reg(); if (!r) return;
-    const rec = r.byId[id]; if (!rec || !canRent(rec)) { flash("Can't rent that.", "bad"); return; }
+    const rec = r.byId[id]; if (!rec || !canRent(rec)) { flash("That one isn't for rent."); return; }
     const per = rentFor(rec);
-    const deposit = round5(per * RENT_DEPOSIT);
-    if (((g.cash || 0) + (g.cityBank || 0)) < deposit) { flash("Need " + money(deposit) + " deposit to move in.", "bad"); if (CBZ.sfx) CBZ.sfx("empty"); return; }
-    if (deposit > 0) charge(deposit);
-    const isHomeRental = rec.category === "residence";
-    rentals()[rec.id] = { rent: per, isHome: isHomeRental, missed: 0 };
-    if (isHomeRental && !g.cityHome && rec.lot.building) {
-      const door = rec.lot.building.door || { x: rec.lot.cx, z: rec.lot.cz };
-      g.citySpawnPoint = { x: door.x, z: door.z };
-      g.cityRentedHome = rec.id;
-    }
-    flash("Leased " + rec.name + ": " + money(per) + "/cycle" + (isHomeRental ? ", respawn set" : "") + ".", "ok");
-    CBZ.city.big("Leased " + rec.name);
+    if (!charge(per)) { flash(money(per) + ", the first week up front."); if (CBZ.sfx) CBZ.sfx("empty"); return; }
+    for (const k in rentals()) endRent(k);                   // (one roof by the week at a time)
+    rentals()[rec.id] = { rent: per, paid: today() + WEEK };
+    if (!g.cityHome) g.citySpawnPoint = null; homeHere(rec);
+    flash("Taken: " + rec.name + ", " + money(per) + " a week.");
     if (CBZ.sfx) CBZ.sfx("coin");
     persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-
   }
-  function endRent(id, quiet) {
-    const rec = reg() && reg().byId[id]; if (!rec) return;
-    const had = rentals()[rec.id]; if (!had) return;
-    delete rentals()[rec.id];
-    if (g.cityRentedHome === rec.id) {
-      g.cityRentedHome = null;
-      if (!g.cityHome) { g.citySpawnPoint = null; if (!quiet) CBZ.city.note("Your lease is up, you\u2019ve got no place to crash until you rent or buy again.", 2.4, { from: "Zillow" }); }
-    }
-    if (!quiet) { flash("Ended your lease on " + rec.name + ".", "ok"); persist(); }
+  // everything he is behind with, in her hand; `bank`: the standing order, only what lies there
+  function payRent(id, bank) {
+    const L = rentals()[id], n = weeksOwed(L), due = n * (L ? L.rent : 0); if (!(due > 0)) return 0;
+    if (bank) { if ((g.cityBank || 0) < due) return 0; g.cityBank -= due; } else if (!charge(due)) return 0;
+    L.paid += n * WEEK; delete L.shut; delete L.asked; delete L.wrote; if (CBZ.sfx) CBZ.sfx("coin");
+    persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return due;
+  }
+  function shutOut(id, on) { const L = rentals()[id]; if (!L) return; if (on) L.shut = today(); else delete L.shut; persist(); }
+  function endRent(id) {
+    const rec = reg() && reg().byId[id], had = rentals()[id]; if (!had) return;
+    delete rentals()[id];
+    if (g.cityRentedHome === id) { g.cityRentedHome = null; if (!g.cityHome) g.citySpawnPoint = null; }
+    if (rec) flash("Ended your lease on " + rec.name + "."); persist();
   }
 
   function sell(id) {
@@ -983,7 +999,6 @@
     const movedFrom = (g.cityHome && g.cityHome.lot !== rec.lot) ? g.cityHome.name : null;
     home.owned = true;
     g.cityHome = { lot: rec.lot, tier: home.tier, id: home.id, name: home.name };
-    g.cityRentTier = null;
     g.cityRentedHome = null;
     const door = (b.door || { x: rec.lot.cx, z: rec.lot.cz });
     g.citySpawnPoint = { x: door.x, z: door.z };
@@ -1059,7 +1074,7 @@
     incomeT -= dt; if (incomeT > 0) return;
     incomeT = INCOME_TICK;
     const r = reg(); if (!r) return;
-    let net = 0, n = 0, vac = 0, evicted = null;
+    let net = 0, n = 0, vac = 0;
     const held = [];
 
     for (const rec of r.listings) {
@@ -1121,19 +1136,6 @@
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       CBZ.city.note("Property upkeep -" + money(-net), 1.8);
     }
-
-    const rs = rentals();
-    for (const id in rs) {
-      const lease = rs[id]; const rec = r.byId[id]; if (!rec) { delete rs[id]; continue; }
-      const due = rentFor(rec); lease.rent = due;
-      if (charge(due)) { /* paid */ }
-      else {
-        evicted = rec.name;
-        delete rs[id];
-        if (g.cityRentedHome === id) { g.cityRentedHome = null; if (!g.cityHome) g.citySpawnPoint = null; }
-      }
-    }
-    if (evicted) CBZ.city.note("Evicted from " + evicted + " after missed rent.", 2.6);
 
     persist();
   }
@@ -1214,6 +1216,10 @@
     rentByLot: (lot) => { const rec = recForLot(lot); if (rec) rent(rec.id); },
     rentEstimateForLot: (lot) => { const rec = recForLot(lot); return rec && canRent(rec) ? rentFor(rec) : null; },
     isRentingLot: (lot) => { const rec = recForLot(lot); return rec ? isRenting(rec) : false; },
+    // the lease on this lot: { id, rent, paid, weeks (owed today), shut } or null, and what is done with it (city/landlady.js)
+    leaseOf: (lot) => { const rec = recForLot(lot), L = rec && rentals()[rec.id]; return L ? { id: rec.id, lot: rec.lot, rent: L.rent, paid: L.paid, weeks: weeksOwed(L), shut: L.shut != null ? L.shut : null, L: L } : null; },
+    leases: () => { const r = reg(), out = []; if (r) for (const id in rentals()) if (r.byId[id]) out.push(r.byId[id].lot); return out; },
+    payRent: (id, bank) => payRent(id, bank), shutOut: (id, on) => shutOut(id, on), endRent: (id) => endRent(id), saveLeases: () => persist(),
     // realestate.js routes home purchases through HERE (single source of truth):
     // registers in g.cityRealtyOwned, mirrors to the world ledger, sets the home.
     buyByLot: (lot) => { const rec = recForLot(lot); if (rec) buy(rec.id, true); return rec ? isOwned(rec) : false; },
