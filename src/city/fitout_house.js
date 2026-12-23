@@ -597,7 +597,7 @@
       const U = { alongX: alongX, inX: dir.x, inZ: dir.z, n: salt & 255, floor: k };
       const tenant = plan.tier === "poor" ? "messy" : (H(salt, 31, 0x7E4) < 0.3 ? "family" : "tidy");
       try {
-        FP.kitchen(B, U, SF, { kitchen: { d0: 0.06, d1: hi - lo, tEdge: 0, tFront: -sK * 0.62, behindBath: false }, sK: sK, sB: -sK, wood: look.wood, tenant: tenant, ownChair: true }, salt, false);
+        FP.kitchen(B, U, SF, { kitchen: { d0: 0.06, d1: hi - lo, tEdge: 0, tFront: -sK * 0.62, behindBath: false }, sK: sK, sB: -sK, wood: look.wood, tenant: tenant }, salt, false);
       } catch (e) { return false; }
       const c0 = at(r, w, lo, 0), c1 = at(r, w, hi, 0.66);
       const body = { d0: Math.min(c0.d, c1.d), d1: Math.max(c0.d, c1.d), t0: Math.min(c0.t, c1.t), t1: Math.max(c0.t, c1.t) };
@@ -1262,7 +1262,10 @@
       const a0 = O.sd > 0 ? W.hi - 0.08 : W.lo + 0.08, a1 = O.sd > 0 ? W.lo + 1.0 : W.hi - 1.0;
       kitchenRun(r, "back", a0, a1);
       const len = r.d1 - r.d0;
-      const tb = tableSet(r, r.d0 + (len - 0.7) * 0.45, (r.t0 + r.t1) / 2, Math.min(2.4, len - 2.2), 0.85, 6, true);
+      // (a narrow one has its table by the outside wall: in the middle it left half a metre on
+      // either side of its chairs, and nobody got past it to the far end)
+      const wide = r.t1 - r.t0, tc = wide >= 3.7 ? (r.t0 + r.t1) / 2 : outerOf(r) === "hi" ? r.t1 - 0.95 : r.t0 + 0.95;
+      const tb = tableSet(r, r.d0 + (len - 0.7) * 0.45, tc, Math.min(2.4, len - 2.2), 0.85, 6, true);
       if (tb) B.light(tb.x, tb.z, { kind: "pendant", drop: 0.7, r: 4.2, i: 0.6, rect: loc(r), shade: look.accent });
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.6, i: 0.5 });
     };
