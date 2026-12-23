@@ -3551,7 +3551,7 @@
       let homes = null;
       for (const d of list) {
         if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z) || !d.label) continue;
-        const e = { x: d.x, z: d.z, gx: d.x, gz: d.z, label: String(d.label), kind: d.kind, owned: !!d.owned, built: d.built || null };
+        const e = { x: d.x, z: d.z, gx: d.x, gz: d.z, label: String(d.label), kind: d.kind, owned: !!d.owned, built: d.built || null, icon: d.icon || null, note: d.note || "" };
         if (e.kind === "home" && !e.owned) {
           if (!homes) { homes = new Map(); for (const l of F.homes || []) if (l && l.building) homes.set(l.building.name, l); }
           e.owned = homeOwned(homes.get(e.label));
@@ -3599,12 +3599,14 @@
     if (d.kind === "lot") return d.owned ? "land" : "lot";
     if (d.kind === "home") return d.owned ? "home" : "estate";
     if (d.kind === "motel") return "motel";
+    if (d.kind === "place") return MAP_ICONS[d.icon] ? d.icon : "_default";      // (what a town is known for: frontier/life.js F.sights)
     return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : /renner|vane rock/i.test(d.label) ? "hq" : "cityhall";
   }
   function frontierSub(d) {
     const money = function (n) { return n > 0 ? " · $" + Math.round(n).toLocaleString("en-US") : ""; };
     if (d.kind === "town") return "Town";
     if (d.kind === "motel") return "Motel · rooms from $30";
+    if (d.kind === "place") return d.note || "Landmark";
     if (d.kind === "lot") return d.owned ? (d.built ? String(d.built) : "Your land") : "Land for sale" + money(d.price);
     if (d.kind === "home") return d.owned ? "Your home" : "House for sale" + money(d.price);
     return "Landmark";
@@ -3637,7 +3639,7 @@
       const ik = frontierIcon(d), mine = ik === "land" || ik === "home";
       const sx = p.x(d.x), sy = p.z(d.z);
       if (sx < -m || sx > W + m || sy < -m || sy > H + m) continue;
-      const minor = !mine && (ik === "lot" || ik === "estate" || ik === "motel");
+      const minor = !mine && (ik === "lot" || ik === "estate" || ik === "motel" || d.kind === "place");
       if (minor && sc < 0.085) continue;   // the survey's lots once a town is more than a dot
       const size = ik === "town" ? (sc < 0.07 ? 7.5 : 8.5) : mine ? 8.5 : (ik === "fort" || ik === "cityhall") ? 8 : 6.5;
       // at street scale a town IS its streets and buildings: its name stands
@@ -3677,7 +3679,7 @@
     for (const q of second) {
       if (boxHit(labelBoxes, q.sx - q.r, q.sy - q.r, q.sx + q.r, q.sy + q.r)) continue;
       put(q);
-      if ((q.ik === "lot" && sc >= 0.22) || (q.ik === "estate" && sc >= 0.3)) {
+      if ((q.ik === "lot" && sc >= 0.22) || (q.ik === "estate" && sc >= 0.3) || (q.d.kind === "place" && sc >= 0.12)) {
         labelAround(q.d.label, q.sx, q.sy, q.r, { size: 10, fill: q.ik === "lot" ? "#ffd58a" : "rgba(236,226,206,.92)", haloC: "rgba(0,0,0,.78)" });
       }
     }

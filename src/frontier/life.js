@@ -215,6 +215,19 @@
     }};
   /* ---- WHERE YOU CAN GO. The full map and the phone read this to offer
      Frontier's destinations; no DOM. Lots route to their survey sign. */
+  /* What the towns are known for, from their plans (towns.js): the map had their names and their motels, and whoever did not
+     happen to drive past never learned that there is an airfield, a prison or a lift. */
+  const KNOWN=[["prison","The county prison","fort","under the bluff"],["auction","The auction yard","carlot","cars, nine to six"],["strip","The airfield","airfield","planes for sale on the apron"],["port","The container port","port",""],
+    ["wheel","The pier and the wheel","racepark",""],["border","The border","sealed","the arms stay down"],["oil","The oil field","gas","a flare that never goes out"],["surplus","The surplus yard","hardware","what the fort has lost"],
+    ["sawmill","The mill","mill","planks"],["light","The lighthouse","light",""],["mine","The mine","mine",""]];
+  let sights=null;
+  F.sights=()=>{
+    if(sights)return sights;if(!F.layoutOf)return[];const L=[];
+    F.places.forEach(([,X,Z],i)=>{const D=(F.layoutOf(i)||{}).def;if(!D)return;
+      for(const [k,label,icon,note] of KNOWN){const q=D[k];if(q)L.push({x:X+(q.x||0),z:Z+(k==="strip"?D.tower?D.tower.z:(q.z0+q.z1)/2:q.z||0),label,icon,note,kind:"place"});}
+      if(D.ski)L.push({x:X+D.ski.base[0],z:Z+D.ski.base[1],label:"The chair lift",icon:"lift",note:"up for twelve dollars, down for nothing",kind:"place"});});
+    return sights=L;
+  };
   F.destinations=()=>{
     const out=F.towns.map(t=>({x:t.x,z:t.z,label:t.name,kind:"town"}));
     // every motel, by its office door (Juniper's is Gang City's own, on its grid)
@@ -234,6 +247,7 @@
     }
     if(F.level>=5)out.push({x:-2920,z:-2350,label:"Fort Brandt",kind:"landmark"});
     if(F.level>=6)for(const site of C.govComplexes||[]){const s=(F.capitals||[]).find(q=>q.id===site.def.id);out.push(s?{x:s.x,z:s.gate+12,label:s.name,kind:"landmark"}:{x:site.cx,z:site.cz,label:site.def.name,kind:"landmark"});}      // (by the name people use, and to the gate)
+    for(const q of F.sights())out.push(q);
     if(F.vane&&F.vane.built)out.push({x:F.vane.x+F.vane.way.x1+4,z:F.vane.z,label:F.vane.name,kind:"landmark"});
     if(F.renner&&F.renner.built)out.push({x:F.renner.x+F.renner.wall.x1+14,z:F.renner.z+F.renner.gate.z,label:F.renner.name,kind:"landmark"});
     return out;
